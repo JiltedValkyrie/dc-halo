@@ -165,6 +165,23 @@ static inline int ffvh_positions(const ff_world_t *w, float out[][3], int16_t id
     return n;
 }
 
+/* The arena's barrier for an AI driver (her report 2026-10-26: "driver ally not aware of the arena border, keeps trying to drive through it"). The barrier is the port's: a circle
+ * (ff_origin_x / ff_origin_y, ff_radius) that bodies cannot leave (firefight_extra_trace / ff_barrier_trace), and a vehicle is stopped by it like by a wall. The departure driver
+ * (vehicle_ai.c vehicle_ai_dir_engage_goal) circles or backs off to 12..25 wu from its target, which is a goal OUTSIDE a 22 wu arena whenever the target stands near the edge, so the
+ * hog drove at the wall for good (the stuck recovery backs off 1.5 s and aims at the same point again). A goal outside the ring is moved onto the circle FFVH_BARRIER_MARGIN inside
+ * it (the Warthog is about 2 wu long and 1.1 wu round its centre). Halo: DCE DEPARTURE, not OpenCE (OpenCE has no barrier). Returns 1 when it moved the goal. */
+#define FFVH_BARRIER_MARGIN 1.5f
+static inline int ffvh_clamp_goal(const ff_world_t *w, float goal[3]) {
+    const float limit = ff_radius(w) - FFVH_BARRIER_MARGIN, ox = ff_origin_x(w), oy = ff_origin_y(w);
+    if (!(limit > 0.0f)) return 0;
+    const shz_vec2_t rel = shz_vec2_init(goal[0] - ox, goal[1] - oy);
+    const float d2 = shz_vec2_magnitude_sqr(rel);
+    if (!(d2 > limit * limit)) return 0;
+    const float k = limit * shz_inv_sqrtf(d2);
+    goal[0] = ox + rel.x * k; goal[1] = oy + rel.y * k;
+    return 1;
+}
+
 /* Where a point (dx, dy from the player) lies from the view, as a clock hour: 12 ahead, 3 right, 6 behind, 9 left. yaw: the camera's (forward = cos yaw, sin yaw;
  * level.c set_camera: right = (sin yaw, -cos yaw), so an angle to the left is positive and the hour runs the other way). */
 static inline int ffvh_clock(float dx, float dy, float yaw) {

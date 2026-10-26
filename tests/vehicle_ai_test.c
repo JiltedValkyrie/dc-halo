@@ -401,6 +401,50 @@ static void test_hog_circles_with_gunner(void) {
     vehicle_ai_set_kind_hook(NULL, NULL);
 }
 
+/* the arena's barrier for the driver (vehicle_fighter_ops_t.clamp_goal): a target near the edge puts the orbit goal (12..25 wu from it) outside a ring, and the hog drove at the wall for good */
+#define BORDER_R 20.0f
+static int border_target(void *user, int slot, float pos[3]) { (void)user; (void)slot; pos[0] = 17.0f; pos[1] = 0.0f; pos[2] = 1.0f; return 1; }
+static int border_clamped;
+static void border_clamp(void *user, float goal[3]) {
+    (void)user;
+    const float d = sqrtf(goal[0] * goal[0] + goal[1] * goal[1]);
+    if (d > BORDER_R) { goal[0] *= BORDER_R / d; goal[1] *= BORDER_R / d; border_clamped++; }
+}
+static float border_run(int clamp, int *goal_outside) {
+    vehicles_init(&vs); vehicle_ai_reset(); memset(ctl, 0, sizeof(ctl)); border_clamped = 0; *goal_outside = 0;
+    vehicle_ai_set_kind_hook(vehicle_ai_dce_kind_hook, &defs);
+    int vi = spawn(hog_placement, 0.0f, 0.0f);
+    seat_actor(vi, 4);
+    int gunner_seat = -1;
+    const dcvh_type_t *t = &defs.types[hog_type];
+    for (int s = 0; s < t->seat_count; s++) if (defs.seats[t->first_seat + s].flags & DCVH_SEAT_GUNNER) gunner_seat = s;
+    vehicle_enter_actor(&vs, &defs, vi, gunner_seat, 6);
+    vehicle_fighter_ops_t ops = { NULL, border_target, NULL, NULL, NULL };
+    vehicle_ai_set_goal_clamp(clamp ? border_clamp : NULL, NULL);
+    float far = 0.0f;
+    for (int i = 0; i < 1500; i++) {
+        memset(ctl, 0, sizeof(ctl));
+        vehicle_ai_frame(&vs, &defs, &ops, &world, ctl);
+        const vehicle_ai_driver_t *d = vehicle_ai_driver(vi);
+        if (d->has_goal && sqrtf(d->goal[0] * d->goal[0] + d->goal[1] * d->goal[1]) > BORDER_R + 0.01f) (*goal_outside)++;
+        vehicles_update(&vs, &defs, &world, ctl, NULL);
+        const float r = sqrtf(vs.v[vi].com[0] * vs.v[vi].com[0] + vs.v[vi].com[1] * vs.v[vi].com[1]);
+        if (r > far) far = r;
+    }
+    vehicle_ai_set_kind_hook(NULL, NULL);
+    vehicle_ai_set_goal_clamp(NULL, NULL);
+    return far;
+}
+static void test_driver_goal_stays_inside_the_border(void) {
+    int outside_free = 0, outside_clamped = 0;
+    const float far_free = border_run(0, &outside_free);
+    const float far_clamped = border_run(1, &outside_clamped);
+    printf("  border: without the hook %d ticks with a goal outside (hog out to %.1f wu); with it %d (out to %.1f wu, %d goals moved)\n", outside_free, far_free, outside_clamped, far_clamped, border_clamped);
+    CHECK(outside_free > 100, "without the hook the orbit goal is outside the ring for most of the run (%d ticks): the bug", outside_free);
+    CHECK(outside_clamped == 0 && border_clamped > 100, "with the hook the driver's goal is never outside (%d ticks outside, %d goals moved)", outside_clamped, border_clamped);
+    CHECK(far_clamped < BORDER_R + 3.0f, "and the hog stays inside the ring plus its own length (%.1f wu)", far_clamped);
+}
+
 /* the same control from a bot or from the player gives the same vehicle state, so the same sound (vehsound_sample reads only the type and vehicle_t: speed,
  * seat power, velocity, forward, flags, airborne ticks) and the same tyre slip / suspension events (matfx, footstep_vehicle, vehsound_play_shot) */
 #define REPLAY_TICKS 600
@@ -482,6 +526,7 @@ int main(int argc, char **argv) {
     test_dir_engage_goal();
     test_hog_slalom();
     test_hog_circles_with_gunner();
+    test_driver_goal_stays_inside_the_border();
     test_bot_and_player_same_state();
     printf("%d checks, %d failures\n", checks, failures);
     printf(failures ? "FAILED\n" : "ok\n");
