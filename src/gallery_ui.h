@@ -7,8 +7,8 @@
  * it); B or START gives it back to the camera and the panel stays; START with the HUD hidden shows it and focuses it.
  * TABS (user 2026-10-24: "the DCM viewer menu is quite messy ... very tall ... tabs can help reduce height creep based on typed groups"): the rows are grouped into five tabs and only
  * the current tab's rows are on screen (at most 5), L / R (Q / E on a keyboard) switch tab: PLAY (ANIMATION, a dropdown of the model's animations; PLAY / PAUSE; RESET; STEP; SPEED),
- * VIEW (STICKS, BACKDROP, FLOOR, CAMERA: reset the pivot and lens), LIGHT (LIGHTS, KEY LIGHT, SHADOW), MODEL (BUMP and DETAIL for the Halo 2 Chief, AGE, COLOUR where the model has
- * variants) and MORE (MUSIC when there is a second track, HELP: every control by the player's own bindings and the lens readout, MODELS). */
+ * VIEW (STICKS, BACKDROP, FLOOR, CAMERA: reset the pivot and lens), LIGHT (LIGHTS, KEY LIGHT, SHADOW), MODEL (BUMP and DETAIL for the Halo 2 Chief, COLOUR where the model has
+ * variants; a model with none of them shows no MODEL tab) and MORE (MUSIC when there is a second track, HELP: every control by the player's own bindings and the lens readout, MODELS). */
 #ifndef DCE_GALLERY_UI_H
 #define DCE_GALLERY_UI_H
 
@@ -22,7 +22,7 @@
 
 enum {
     GUI_ROW_ANIM, GUI_ROW_PLAY, GUI_ROW_RESET,
-    GUI_ROW_STEP, GUI_ROW_SPEED, GUI_ROW_STICKS, GUI_ROW_BACKDROP, GUI_ROW_LIGHTS, GUI_ROW_KEY, GUI_ROW_FLOOR, GUI_ROW_SHADOW, GUI_ROW_BUMP, GUI_ROW_DETAIL, GUI_ROW_AGE, GUI_ROW_COLOUR,
+    GUI_ROW_STEP, GUI_ROW_SPEED, GUI_ROW_STICKS, GUI_ROW_BACKDROP, GUI_ROW_LIGHTS, GUI_ROW_KEY, GUI_ROW_FLOOR, GUI_ROW_SHADOW, GUI_ROW_BUMP, GUI_ROW_DETAIL, GUI_ROW_COLOUR,
     GUI_ROW_MUSIC, GUI_ROW_CAMERA, GUI_ROW_HELP,
     GUI_ROW_MODELS, GUI_ROWS
 };
@@ -152,7 +152,7 @@ typedef struct {
     int key_grab;                   /* the KEY LIGHT row has the light: the sticks and the D-Pad move it (A or B lets go) */
 } gallery_ui_t;
 
-typedef enum { GUI_NONE, GUI_PICK_ANIM, GUI_TOGGLE_PLAY, GUI_RESET, GUI_STEP, GUI_SPEED, GUI_STICKS, GUI_BACKDROP, GUI_LIGHTS, GUI_KEY, GUI_KEY_ELEV, GUI_KEY_GRAB, GUI_FLOOR, GUI_SHADOW, GUI_BUMP, GUI_DETAIL, GUI_AGE, GUI_COLOUR, GUI_MUSIC, GUI_CAMERA, GUI_MODELS } gallery_ui_act_t;
+typedef enum { GUI_NONE, GUI_PICK_ANIM, GUI_TOGGLE_PLAY, GUI_RESET, GUI_STEP, GUI_SPEED, GUI_STICKS, GUI_BACKDROP, GUI_LIGHTS, GUI_KEY, GUI_KEY_ELEV, GUI_KEY_GRAB, GUI_FLOOR, GUI_SHADOW, GUI_BUMP, GUI_DETAIL, GUI_COLOUR, GUI_MUSIC, GUI_CAMERA, GUI_MODELS } gallery_ui_act_t;
 typedef struct { gallery_ui_act_t act; int value; } gallery_ui_event_t;   /* value: the picked entry, or -1 / +1 for a left / right adjust */
 
 static inline void gallery_ui_reset(gallery_ui_t *u) { memset(u, 0, sizeof(*u)); u->visible = 1; }
@@ -167,21 +167,6 @@ static inline float gallery_row_value_room(float row_w, float label_w) {
     return room > 24.0f ? room : 24.0f;
 }
 
-/* ---- CHEST (the viewer's own AGE; f2's AGE slider, level.c jig_set_age): the number 0 (OFF) .. 99, starting at the player's saved AGE, LEFT / RIGHT step 1 and 5 once the
- * direction has been held 700 ms (menu.c's rule), A toggles OFF / 30. Live (jig_set_age), never saved. ---- */
-#define GUI_AGE_MAX 99
-#define GUI_AGE_DEFAULT 30
-#define GUI_AGE_FAST_MS 700u
-static inline int gallery_age_step(uint64_t held_ms) { return held_ms >= GUI_AGE_FAST_MS ? 5 : 1; }
-/* The next AGE: dir -1 / +1 steps by `step`, dir 0 toggles OFF and the default. Clamped to 0..99. */
-static inline int gallery_age_next(int age, int dir, int step) {
-    if (dir == 0) return age > 0 ? 0 : GUI_AGE_DEFAULT;
-    const int next = age + dir * step;
-    return next < 0 ? 0 : next > GUI_AGE_MAX ? GUI_AGE_MAX : next;
-}
-/* The row's text: "OFF" or "AGE n". */
-static inline void gallery_age_text(int age, char *out, size_t cap) { if (age <= 0) snprintf(out, cap, "OFF"); else snprintf(out, cap, "AGE %d", age > GUI_AGE_MAX ? GUI_AGE_MAX : age); }
-
 /* The rows on screen now, top to bottom, into out[GUI_ROWS]: the current tab's; the count. tracks: the music tracks on the disc. */
 static inline int gallery_ui_rows(const gallery_ui_t *u, int tracks, int out[GUI_ROWS]) {
     int n = 0;
@@ -191,7 +176,6 @@ static inline int gallery_ui_rows(const gallery_ui_t *u, int tracks, int out[GUI
         case GUI_TAB_MODEL:
             if (u->has_bump) out[n++] = GUI_ROW_BUMP;
             if (u->has_detail) out[n++] = GUI_ROW_DETAIL;
-            out[n++] = GUI_ROW_AGE;
             if (u->variants > 1) out[n++] = GUI_ROW_COLOUR;
             break;
         case GUI_TAB_MORE:
@@ -201,6 +185,24 @@ static inline int gallery_ui_rows(const gallery_ui_t *u, int tracks, int out[GUI
         default: out[n++] = GUI_ROW_ANIM; out[n++] = GUI_ROW_PLAY; out[n++] = GUI_ROW_RESET; out[n++] = GUI_ROW_STEP; out[n++] = GUI_ROW_SPEED; break;
     }
     return n;
+}
+
+/* The tabs on show, in order, into out[GUI_TABS]; the count. MODEL is left out when the model has nothing for it (no BUMP, DETAIL or COLOUR row): L / R pass over it. */
+static inline int gallery_ui_tabs(const gallery_ui_t *u, int out[GUI_TABS]) {
+    int n = 0;
+    for (int t = 0; t < GUI_TABS; t++) {
+        if (t == GUI_TAB_MODEL && !u->has_bump && !u->has_detail && u->variants <= 1) continue;
+        out[n++] = t;
+    }
+    return n;
+}
+/* A tab that is no longer on show (a model without MODEL rows was picked while the panel stood on it) falls back to PLAY. */
+static inline void gallery_ui_fix_tab(gallery_ui_t *u) {
+    int tabs[GUI_TABS];
+    const int n = gallery_ui_tabs(u, tabs);
+    for (int i = 0; i < n; i++) if (tabs[i] == u->tab) return;
+    u->tab = GUI_TAB_PLAY;
+    u->row = 0;
 }
 
 /* The HUD toggle: shows or hides the whole panel; hiding hands the focus back and closes what is open. */
@@ -251,11 +253,16 @@ static inline gallery_ui_event_t gallery_ui_nav(gallery_ui_t *u, unsigned edges,
         return ev;
     }
     if (edges & (INPUT_TAB_PREV | INPUT_TAB_NEXT)) {   /* L / R (Q / E): the next tab, wrapping; the cursor starts at its first row */
-        u->tab = (u->tab + ((edges & INPUT_TAB_NEXT) ? 1 : GUI_TABS - 1)) % GUI_TABS;
+        int tabs[GUI_TABS];
+        const int nt = gallery_ui_tabs(u, tabs);
+        int at = 0;
+        for (int i = 0; i < nt; i++) if (tabs[i] == u->tab) at = i;
+        u->tab = tabs[(at + ((edges & INPUT_TAB_NEXT) ? 1 : nt - 1)) % nt];
         u->row = 0;
         return ev;
     }
     if (u->tab < 0 || u->tab >= GUI_TABS) u->tab = GUI_TAB_PLAY;
+    gallery_ui_fix_tab(u);
     int rows[GUI_ROWS];
     const int n = gallery_ui_rows(u, tracks, rows);
     if (u->row >= n) u->row = n - 1;
@@ -276,7 +283,6 @@ static inline gallery_ui_event_t gallery_ui_nav(gallery_ui_t *u, unsigned edges,
             case GUI_ROW_SHADOW: ev.act = GUI_SHADOW; break;
             case GUI_ROW_BUMP: ev.act = GUI_BUMP; break;
             case GUI_ROW_DETAIL: ev.act = GUI_DETAIL; break;
-            case GUI_ROW_AGE: ev.act = GUI_AGE; break;
             case GUI_ROW_COLOUR: ev.act = GUI_COLOUR; break;
             case GUI_ROW_MUSIC: ev.act = GUI_MUSIC; break;
             default: break;
@@ -301,7 +307,6 @@ static inline gallery_ui_event_t gallery_ui_nav(gallery_ui_t *u, unsigned edges,
             case GUI_ROW_SHADOW: ev.act = GUI_SHADOW; ev.value = 1; break;
             case GUI_ROW_BUMP: ev.act = GUI_BUMP; ev.value = 1; break;
             case GUI_ROW_DETAIL: ev.act = GUI_DETAIL; ev.value = 1; break;
-            case GUI_ROW_AGE: ev.act = GUI_AGE; ev.value = 0; break;   /* A toggles OFF / the default, as the menu's AGE row does */
             case GUI_ROW_COLOUR: ev.act = GUI_COLOUR; ev.value = 1; break;
             case GUI_ROW_MUSIC: ev.act = GUI_MUSIC; ev.value = 1; break;
             case GUI_ROW_CAMERA: ev.act = GUI_CAMERA; break;

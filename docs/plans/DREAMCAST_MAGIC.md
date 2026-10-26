@@ -81,7 +81,7 @@ Model -> graph is the `antr_tag` of the model rows in the same files. Idle comes
 | characters/marine | 1+2 | 4256t / 3616v | faces 128 | stand idle |
 | characters/marine_armored | 1+2 | 3771t / 3783v | faces 128 | stand idle (marine graph) |
 | characters/crewman | 1 | 2008t / 1578v | crewman_body 512x256 | stand idle (marine graph) |
-| characters/pilot | 1 | 2036t / 1747v | pilot_body 512x512 | bind (only the x30 cinematic graph, no stand seat) |
+| characters/pilot | 1 | 2036t / 1747v | pilot_body 512x512 | idle (the clips of his own x30 cutscene graph, baked for the viewer, see Viewer fixes 2026-10-25) |
 | characters/captain_ingame/fatigues | 2 | not in export | - | stand idle (marine graph) |
 
 ### ENEMY / COVENANT
@@ -152,6 +152,15 @@ sentinel: stand idle (weapon row). monitor (343 Guilty Spark) stays in HEROES.
 - About 8-10 MB of gallery paks per disc. The full set is on both discs (user ruling 2).
 - Biggest single resident model: the lifepod, about 180 KB VRAM (its two 512 maps with mips, plus detail/cube) and about 0.45 MB RAM of geometry.
 - The backdrop sky adds up to about 0.5 MB VRAM. Both fit in the 640x480 pool with the menu shell unloaded.
+
+## Viewer fixes 2026-10-25 (her asks, via the lead)
+
+DEPARTURE, not OpenCE: OpenCE has no model viewer. What the clips are, from the Halo CE tags (a10 antr `cinematics\animations\pilot\x30\x30`, 21 nodes, the same nodes as `characters\pilot\pilot`):
+
+- **Pilot squashed.** His first viewer rows borrowed Cortana's graph, matched by node name; her skeleton is smaller, so his bones were placed at her proportions. a10's own bake of his graph keeps only the clips the cutscene plays (`death_pose`, the talk overlay), because the others are stored compressed and `convert_anims` skips those. `build_gallery.own_anims` bakes the clips of his tag itself with the compressed decoder (`anim_lib.load_antr(decode_compressed=True)`, `convert_anims.bake_values`): `idle` (50 frames, the start clip), `aye_aye_sir` (75), `heads_up` (170), `hell_if_I_know` (90). The model's 21 nodes all map onto the graph's 21 (`DCAR` unmapped 0), so nothing is re-weighted (`follow_parent` and `borrowed_anims` are gone). No clip is invented. Check: the graph's frame 0 bone offsets sit on the model's own bind offsets (mean 0.016 model units, the largest one the root, which the cutscene clip moves); Cortana's own graph on her own model reads 0.0002.
+- **Cortana.** No synthetic or test clip exists in the pak builder or the viewer. Her answer: the flopping clip is `stand unarmed move-front` (the run that 50a7609 made her start clip). Her graph holds `stand unarmed idle%1`, `move-front`, `turn-left`, `turn-right` as base clips plus four overlays the list does not show. The run and both turns are left out of her list (`gallery.h gallery_entry_hidden_clip`); what remains is the idle (`stand unarmed idle%1`, 90 frames), and it is the start clip through `gallery_default_clip` (no named start clip).
+- **AGE.** The viewer's AGE row is gone (`GUI_ROW_AGE`, `GUI_AGE`, the number helpers, the HELP line, the row state in `level.c`). The viewer uses the saved SETTINGS value as the video profile hands it over (`gallery.h gallery_video_profile`, `video_apply_options` -> `jig_set_age`), with the viewer's 10 % amplitude scale as before. The MODEL tab now holds only BUMP, DETAIL and COLOUR, so a model with none of them shows no MODEL tab (`gallery_ui_tabs`; L / R pass over it).
+- **Female Spartans.** HUMANS gets `FEMALE SPARTAN` (OUTPOST body SPARTAN F) and `FEMALE SPARTAN, MARK VI` (the female player's body) as catalog 62 and 63 after the three marines, pak-only rows on the Chief's gameplay graph with the rifle run. Their tinted FIREFIGHT colour copies stay on the hidden body rows only.
 
 ## Open items
 

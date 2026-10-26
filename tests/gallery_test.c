@@ -337,7 +337,26 @@ int main(void) {
             ui.has_bump = ui.has_detail = 1; ui.variants = 3;
             const int most = gallery_ui_rows(&ui, 2, rows);
             ui.has_bump = ui.has_detail = 0; ui.variants = 0;
-            CHECK(n >= 1 && most <= 5, "tab %d holds 1 to 5 rows (%d, %d): the panel stays short", t, n, most);
+            CHECK((n >= 1 || t == GUI_TAB_MODEL) && most >= 1 && most <= 5, "tab %d holds 1 to 5 rows (%d, %d): the panel stays short (MODEL has none on a plain model)", t, n, most);
+        }
+        {   /* a plain model has no MODEL tab: the strip and L / R leave it out, a panel standing on it falls back to PLAY */
+            int tabs[GUI_TABS];
+            gallery_ui_reset(&ui);
+            ui.focus = 1;
+            CHECK(gallery_ui_tabs(&ui, tabs) == GUI_TABS - 1 && tabs[0] == GUI_TAB_PLAY && tabs[2] == GUI_TAB_LIGHT && tabs[3] == GUI_TAB_MORE, "a plain model: PLAY, VIEW, LIGHT, MORE");
+            ui.tab = GUI_TAB_LIGHT;
+            gallery_ui_nav(&ui, INPUT_TAB_NEXT, 5, 1, 1);
+            CHECK(ui.tab == GUI_TAB_MORE, "R from LIGHT passes over MODEL");
+            gallery_ui_nav(&ui, INPUT_TAB_PREV, 5, 1, 1);
+            CHECK(ui.tab == GUI_TAB_LIGHT, "L from MORE passes over MODEL");
+            ui.tab = GUI_TAB_MODEL; ui.row = 2;
+            gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);
+            CHECK(ui.tab == GUI_TAB_PLAY, "standing on MODEL when it goes: back to PLAY");
+            ui.has_detail = 1;
+            CHECK(gallery_ui_tabs(&ui, tabs) == GUI_TABS && tabs[3] == GUI_TAB_MODEL, "DETAIL brings the MODEL tab back");
+            ui.has_detail = 0; ui.variants = 2;
+            CHECK(gallery_ui_tabs(&ui, tabs) == GUI_TABS, "two colours bring it back too");
+            ui.variants = 0;
         }
         ui.tab = GUI_TAB_PLAY; ui.row = 0;
         gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);   /* a model with animations: A on ANIMATION opens the dropdown; the tab keys do nothing meanwhile */
@@ -393,23 +412,20 @@ int main(void) {
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* SHADOW */
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_SHADOW && gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_SHADOW, "A and right on SHADOW");
 
-        /* MODEL: BUMP and DETAIL only for the model that has them (the Halo 2 Chief), AGE always, COLOUR with two or more variants */
+        /* MODEL: BUMP and DETAIL only for the model that has them (the Halo 2 Chief), COLOUR with two or more variants; no AGE row (the saved setting alone) */
         ui.tab = GUI_TAB_MODEL; ui.row = 0;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 1 && rows[0] == GUI_ROW_AGE, "a plain model: AGE alone");
-        CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_AGE, "right on AGE");
-        ev = gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
-        CHECK(ev.act == GUI_AGE && ev.value == 0, "A on AGE toggles (value 0)");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 0, "a plain model: nothing on MODEL");
         ui.variants = 1;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 1, "one colour is no choice: no COLOUR row");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 0, "one colour is no choice: no COLOUR row");
         ui.variants = 3;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 2 && rows[1] == GUI_ROW_COLOUR, "COLOUR with variants");
-        ui.row = 1;
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 1 && rows[0] == GUI_ROW_COLOUR, "COLOUR with variants");
+        ui.row = 0;
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_COLOUR, "right on COLOUR");
         ev = gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1);
         CHECK(ev.act == GUI_COLOUR && ev.value == -1, "left on COLOUR");
         ui.variants = 0;
         ui.has_bump = ui.has_detail = 1;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 3 && rows[0] == GUI_ROW_BUMP && rows[1] == GUI_ROW_DETAIL && rows[2] == GUI_ROW_AGE, "BUMP and DETAIL come before AGE");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 2 && rows[0] == GUI_ROW_BUMP && rows[1] == GUI_ROW_DETAIL, "BUMP and DETAIL");
         ui.row = 0;
         ev = gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
         CHECK(ev.act == GUI_BUMP && ev.value == 1, "A on BUMP");
@@ -417,7 +433,6 @@ int main(void) {
         ui.row = 1;
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_DETAIL && gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_DETAIL, "left / right / A on DETAIL");
         ui.has_bump = ui.has_detail = 0;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 1, "no BUMP or DETAIL row without them");
 
         /* MORE: MUSIC only with a second track, HELP, MODELS */
         ui.tab = GUI_TAB_MORE; ui.row = 0;
@@ -757,23 +772,23 @@ int main(void) {
               "MEDIUM draws geometry 1, HIGH geometry 0");
     }
 
-    /* CHEST (AGE): step 1, 5 after 0.7 s held, clamped 0..99, A toggles OFF / 30, the row text */
+    /* the viewer's clip rules (her asks 2026-10-25): the pilot starts on the idle of his own graph, the female Spartans on the rifle run, Cortana hides her run and turn clips */
     {
-        CHECK(gallery_age_step(0) == 1 && gallery_age_step(699) == 1 && gallery_age_step(700) == 5 && gallery_age_step(5000) == 5, "step 1, then 5 after 0.7 s");
-        CHECK(gallery_age_next(30, 1, 1) == 31 && gallery_age_next(30, -1, 1) == 29 && gallery_age_next(30, 1, 5) == 35 && gallery_age_next(30, -1, 5) == 25, "steps");
-        CHECK(gallery_age_next(98, 1, 5) == 99 && gallery_age_next(99, 1, 1) == 99 && gallery_age_next(2, -1, 5) == 0 && gallery_age_next(0, -1, 1) == 0, "clamped 0..99");
-        CHECK(gallery_age_next(30, 0, 1) == 0 && gallery_age_next(0, 0, 1) == 30 && gallery_age_next(77, 0, 5) == 0, "A toggles OFF and 30");
-        int a = 30;
-        for (int i = 0; i < 100; i++) a = gallery_age_next(a, 1, gallery_age_step((uint64_t)i * 110u));   /* held right for 11 s at the 110 ms repeat: reaches 99 and stays */
-        CHECK(a == 99, "walking up reaches the top (%d)", a);
-        char t[16];
-        gallery_age_text(0, t, sizeof(t));
-        CHECK(!strcmp(t, "OFF"), "0 reads OFF");
-        gallery_age_text(30, t, sizeof(t));
-        CHECK(!strcmp(t, "AGE 30"), "AGE 30");
-        gallery_age_text(120, t, sizeof(t));
-        CHECK(!strcmp(t, "AGE 99"), "capped text");
-        CHECK(GUI_AGE_MAX == VIDEO_AGE_MAX && GUI_AGE_DEFAULT == VIDEO_AGE_DEFAULT, "the same range and default as the menu's AGE");
+        unsigned pilot = GALLERY_ENTRIES, spartan = GALLERY_ENTRIES, mark = GALLERY_ENTRIES, cortana = GALLERY_ENTRIES;
+        for (unsigned i = 0; i < GALLERY_ENTRIES; i++) {
+            const char *tag = gallery_catalog[i].tag;
+            if (!strcmp(tag, "characters\\pilot\\pilot")) pilot = i;
+            if (!strcmp(tag, "outpost\\bodies\\spartan_f_6")) spartan = i;
+            if (!strcmp(tag, "outpost\\bodies\\mark_vi_f_7")) mark = i;
+            if (!strcmp(tag, "characters\\cortana\\cortana")) cortana = i;
+        }
+        CHECK(pilot < GALLERY_ENTRIES && !strcmp(gallery_entry_clip(pilot), "idle"), "the pilot starts on the idle of his own graph");
+        CHECK(spartan < GALLERY_ENTRIES && gallery_catalog[spartan].tab == GALLERY_TAB_HUMANS && !strcmp(gallery_entry_clip(spartan), "stand rifle move-front"), "the female Spartan: HUMANS, the rifle run");
+        CHECK(mark < GALLERY_ENTRIES && gallery_catalog[mark].tab == GALLERY_TAB_HUMANS && !strcmp(gallery_entry_clip(mark), "stand rifle move-front"), "the female Mark VI: HUMANS, the rifle run");
+        CHECK(gallery_entry_pak_only(spartan) && gallery_entry_pak_only(mark), "both are pak-only rows");
+        CHECK(cortana < GALLERY_ENTRIES && gallery_entry_clip(cortana) == NULL, "Cortana names no start clip: her idle by the default rule");
+        CHECK(!strcmp(gallery_entry_hidden_clip(cortana, 0), "STAND UNARMED MOVE-FRONT") && gallery_entry_hidden_clip(cortana, 2) && !gallery_entry_hidden_clip(cortana, 3), "Cortana hides her run and the two turns");
+        CHECK(!gallery_entry_hidden_clip(pilot, 0) && !gallery_entry_hidden_clip(spartan, 0), "nobody else hides a clip");
     }
 
     if (failures) { printf("gallery_test: %d failures\n", failures); return 1; }

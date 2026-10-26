@@ -20,8 +20,7 @@ class AgeMovesTheBody(unittest.TestCase):
         self.assertIn("m->video.age = version >= 38 ? data[SETTINGS_SIZE_V35]", settings)    # ... and read back
         level = read("src/level.c")
         self.assertIn("jig_set_age(video ? video->age : JIG_AGE_DEFAULT);", function("video_apply_options"))   # live: every apply (pause resume, the menu)
-        self.assertIn("gallery_age = vg.age;", level)                                        # the viewer starts at the player's AGE ...
-        self.assertIn("jig_set_age(gallery_age);", level)                                    # ... and its own row is live
+        self.assertNotIn("gallery_age", level)                                               # the viewer has no AGE row: the saved value reaches it through video_apply_options
         prep = function("jig_prepare")
         self.assertIn("jig_params_t jp = jig_age_params(chest_age);", prep)
         self.assertIn("body_prepare(st,m,pl,skin,&jp,dist2);", prep)                         # the hips and the hair get the same AGE params as the chest
