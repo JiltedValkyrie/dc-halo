@@ -86,6 +86,7 @@ static int player_death_resets;
 static int level_ping_clip(void *user,int actor,unsigned kind,unsigned side,unsigned part) { (void)user;(void)actor;(void)kind;(void)side;(void)part;return 1; }   /* level.c: gameplay_set_ping_clip_query's callback (tests/test_actor_death.py runs the real one) */
 static void amove_reset_all(void) {}   /* level.c: the OpenCE mover keeps per actor state (src/actor_mover.c, tests/test_actor_mover.py) */
 static void carrier_burst_reset(void) {}   /* level.c: the forms a carrier burst queued (tests/test_carrier_burst.py runs the real one) */
+static void release_menu_buffers(void) {}   /* level.c: F1-F4 menu buffers (src/menu_buffers.h, tests/test_menu_buffers.py) */
 static void player_death_reset(void) { player_death_resets++; }   /* level.c M4: the revert clock, the dead camera and the player body */
 static float player_head=COLL_HEAD, player_fall;
 static int player_grounded;
