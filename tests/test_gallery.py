@@ -200,7 +200,7 @@ class AnimationTests(unittest.TestCase):
         self.assertIn("case GUI_KEY: gallery_key_step(&gallery_key, ev.value, 0); break;", gallery)
         self.assertIn("case GUI_KEY_ELEV: gallery_key_step(&gallery_key, 0, ev.value); break;", gallery)
         self.assertIn("gallery_key = gallery_key_default(); break;", gallery)   # RESET puts it back
-        self.assertIn("age_row = gallery_ui.key_grab ||", gallery)               # the D-Pad repeats while it is grabbed
+        self.assertIn("all_four = !picker && gallery_ui.focus && gallery_ui.key_grab;", gallery)              # the D-Pad repeats while it is grabbed
         frame = function("gallery_frame")
         self.assertIn("gallery_shadow_dir_of(key, gallery_shadow_light.shadow_dir);", frame)
         self.assertIn("gallery_key_dir(&gallery_key_eff, key);", frame)
@@ -215,14 +215,21 @@ class AnimationTests(unittest.TestCase):
         # ws_part stops at once when the shadow mesh is full (the Halo 2 Chief fills it in his first part)
         self.assertIn("if (ws_cur->full) return;", function("ws_part"))
 
-    def test_chest_row_is_f2s_age_live(self):
+    def test_viewer_has_no_age_row(self):
+        """Her ask 2026-10-25: no AGE slider in the viewer. The AGE is the saved SETTINGS value alone (the video profile applies it); nothing of it on the panel or the HELP page."""
         gallery = function("level_gallery")
-        for text in ("gallery_age = gallery_age_next(gallery_age, ev.value, gallery_age_step(lr_held_ms));", "jig_set_age(gallery_age);", "gallery_age = vg.age;",
-                     "jig_set_age(video ? video->age : JIG_AGE_DEFAULT);", "age_row ? (INPUT_UP | INPUT_DOWN | INPUT_LEFT | INPUT_RIGHT)"):
-            self.assertIn(text, gallery, text)
-        self.assertIn('label_text = "AGE"', function("gallery_hud_draw"))
-        self.assertIn("MODEL > AGE: 0 (OFF) TO 99, HOLD FOR STEPS OF 5", function("gallery_help_draw"))
-        self.assertNotIn("gallery_age", (ROOT / "src/settings.c").read_text(encoding="utf-8"))   # the viewer's own: never saved
+        for text in ("gallery_age", "jig_set_age(gallery_age);", "GUI_AGE", "age_row", "lr_held_ms"):
+            self.assertNotIn(text, gallery, text)
+        for text in ("gallery_age", "GUI_AGE", "gallery_chest"):
+            self.assertNotIn(text, LEVEL, text)
+        ui = (ROOT / "src/gallery_ui.h").read_text(encoding="utf-8")
+        self.assertNotIn("GUI_ROW_AGE", ui)
+        self.assertNotIn("gallery_age", ui)
+        self.assertNotIn('"AGE"', function("gallery_hud_draw"))
+        self.assertNotIn("AGE", function("gallery_help_draw"))
+        self.assertIn("v.age = player ? player->age : VIDEO_AGE_DEFAULT;", (ROOT / "src/gallery.h").read_text(encoding="utf-8"))   # the saved value, used as it is
+        self.assertIn("jig_set_age(video ? video->age : JIG_AGE_DEFAULT);", function("video_apply_options"))   # the profile's apply puts it on the springs
+        self.assertNotIn("gallery_age", (ROOT / "src/settings.c").read_text(encoding="utf-8"))
 
     def test_floor(self):
         """The FLOOR (user 2026-10-22): on by default, a flat disc at the bottom of the model's box, in the opaque list after the backdrop, only while the eye is

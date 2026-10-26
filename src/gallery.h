@@ -101,6 +101,10 @@ static const gallery_entry_t gallery_catalog[] = {
     { GALLERY_TAB_HUMANS, 0, "FEMALE MARINE, LAURA", "outpost\\bodies\\marine_f_3", NULL, 0x000u, 0x000u },
     { GALLERY_TAB_HUMANS, 0, "FEMALE MARINE, LORRAINE", "outpost\\bodies\\marine_f_4", NULL, 0x000u, 0x000u },
     { GALLERY_TAB_HUMANS, 0, "FEMALE MARINE, MICHELLE", "outpost\\bodies\\marine_f_5", NULL, 0x000u, 0x000u },
+    /* The OUTPOST female Spartans (her ask 2026-10-25: "the female Spartans are missing"): the SPARTAN F body and the female player's MARK VI (outpost_bodies.h OB_SPARTAN_F,
+     * OB_SPARTAN_F_MARK_VI), pak only like the marines, on the Chief's graph. Appended last again so no catalog index moves. */
+    { GALLERY_TAB_HUMANS, 0, "FEMALE SPARTAN", "outpost\\bodies\\spartan_f_6", NULL, 0x000u, 0x000u },
+    { GALLERY_TAB_HUMANS, 0, "FEMALE SPARTAN, MARK VI", "outpost\\bodies\\mark_vi_f_7", NULL, 0x000u, 0x000u },
 };
 #define GALLERY_ENTRIES (sizeof(gallery_catalog) / sizeof(gallery_catalog[0]))
 #define GALLERY_EGG_TAG "characters\\masterchief_h2\\masterchief_h2"
@@ -109,22 +113,28 @@ static inline int gallery_entry_is_egg(unsigned index) { return index < GALLERY_
 /* An entry no Halo CE map holds (maps 0): built into gallery.pak from her Halo 2 disc (the egg, the OUTPOST female marines). */
 static inline int gallery_entry_pak_only(unsigned index) { return gallery_entry_is_egg(index) || (index < GALLERY_ENTRIES && !strncmp(gallery_catalog[index].tag, "outpost\\bodies\\", 15)); }
 /* The clip an entry starts on, by name, when its graph has it (her ask 2026-10-25): both Chiefs and the female marines "stand rifle move-front",
- * Cortana "stand unarmed move-front", the pilot Cortana's side-hip "stand unarmed idle"; NULL: gallery_default_clip's rule (the stand idle). build_gallery.py gives the Halo CE
- * Chief the gameplay graph, the Halo 2 Chief his play body on that graph, the female marines on that graph too, the pilot Cortana's. */
+ * Cortana none (her idle by the default rule), the pilot's own "idle"; NULL: gallery_default_clip's rule (the stand idle). build_gallery.py gives the Halo CE
+ * Chief the gameplay graph, the Halo 2 Chief his play body on that graph, the female marines and Spartans on that graph too, the pilot's own graph (the cutscene clips of the pilot's tag: idle, aye_aye_sir, heads_up, hell_if_I_know). */
 static inline const char *gallery_entry_clip(unsigned index) {
     static const struct { const char *tag, *clip; } want[] = {
         { "characters\\cyborg\\cyborg", "stand rifle move-front" }, { "characters\\masterchief_h2\\masterchief_h2", "stand rifle move-front" },
-        { "characters\\cortana\\cortana", "stand unarmed move-front" }, { "characters\\pilot\\pilot", "stand unarmed idle" },
+        { "characters\\pilot\\pilot", "idle" },
         { "outpost\\bodies\\marine_f_3", "stand rifle move-front" }, { "outpost\\bodies\\marine_f_4", "stand rifle move-front" },
-        { "outpost\\bodies\\marine_f_5", "stand rifle move-front" },
+        { "outpost\\bodies\\marine_f_5", "stand rifle move-front" }, { "outpost\\bodies\\spartan_f_6", "stand rifle move-front" },
+        { "outpost\\bodies\\mark_vi_f_7", "stand rifle move-front" },
     };
     if (index >= GALLERY_ENTRIES) return NULL;
     for (size_t i = 0; i < sizeof(want) / sizeof(want[0]); i++) if (!strcmp(gallery_catalog[index].tag, want[i].tag)) return want[i].clip;
     return NULL;
 }
 
-/* The CHEST row (AGE) works on Cortana only (the chest spring is hers): greyed for every other model (user 2026-10-23). */
-static inline int gallery_entry_has_chest(unsigned index) { return index < GALLERY_ENTRIES && !strcmp(gallery_catalog[index].tag, "characters\\cortana\\cortana"); }
+/* The clips an entry's ANIMATION list leaves out (the n-th label as the panel shows it, NULL after the last): Cortana's run and two turn clips (her asks 2026-10-25: the run, move-front, is the
+ * flopping clip; she keeps her idle alone, which is also her start clip by gallery_default_clip). */
+static inline const char *gallery_entry_hidden_clip(unsigned index, unsigned n) {
+    static const char *const cortana[] = { "STAND UNARMED MOVE-FRONT", "STAND UNARMED TURN-LEFT", "STAND UNARMED TURN-RIGHT" };
+    if (index >= GALLERY_ENTRIES || strcmp(gallery_catalog[index].tag, "characters\\cortana\\cortana")) return NULL;
+    return n < sizeof(cortana) / sizeof(cortana[0]) ? cortana[n] : NULL;
+}
 static inline const char *gallery_entry_label(unsigned index, int revealed) { return gallery_entry_is_egg(index) && !revealed ? "" : gallery_catalog[index].label; }
 #define GALLERY_TAB_MAX 16   /* the most entries one tab (or ENEMY sub-tab) has, with room */
 

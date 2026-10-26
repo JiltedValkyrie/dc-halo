@@ -65,13 +65,16 @@ H2_SOURCES = {"characters\\masterchief_h2\\masterchief_h2"}   # catalog tags bui
 ROW_ANIMS, ROW_START_FIRST, ROW_HIDDEN, ROW_BUMP, ROW_DETAIL = 1, 2, 4, 8, 16
 # Borrowed animations (her asks 2026-10-25): the viewer's Halo CE Chief plays his gameplay graph (a10, the map he is built from, points his model at the x30
 # cutscene graph, which has no clip: b30's model row has the gameplay one, 95 clips with the rifle run); the Halo 2 Chief's viewer row is his play body on that
-# graph (h2_chief.alt_item, the Halo 1 skeleton: "he has the same skeleton as Halo 1 Chief"); the pilot (a10's x30 graph holds only death_pose) and the OUTPOST
-# female marines (the Chief's rig; Cortana's graph is her own, smaller, scale and would squash them) play the Chief's gameplay graph; the pilot plays Cortana's, matched by node name (borrowed_anims). gallery.h gallery_entry_clip names the clip each starts on.
+# graph (h2_chief.alt_item, the Halo 1 skeleton: "he has the same skeleton as Halo 1 Chief"); the OUTPOST female marines and Spartans (the Chief's rig; Cortana's
+# graph is her own, smaller, scale and would squash them) play the Chief's gameplay graph. The pilot plays his OWN cutscene graph (OWN_GRAPH): the same 21 nodes as his
+# model, so nothing is borrowed (his first rows borrowed Cortana's graph and drew him at her proportions). gallery.h gallery_entry_clip names the clip each starts on.
 CYBORG = "characters\\cyborg\\cyborg"
 CHIEF_ANIM_MAP = "b30"
-CORTANA_GRAPH = ("a10", "characters\\cortana\\cortana")   # (map, antr tag path)
-BORROW = {"characters\\pilot\\pilot": CORTANA_GRAPH}
-BODY_VIEWS = {"outpost\\bodies\\marine_f_3": 3, "outpost\\bodies\\marine_f_4": 4, "outpost\\bodies\\marine_f_5": 5}   # catalog tag -> outpost_bodies body id
+# model tag -> (map, its own antr tag path, the clips baked into the viewer's graph): a10 bakes this graph for the cutscene only (death_pose and the talk overlay), so the
+# viewer bakes the clips of the tag itself (convert_anims.bake_graph keep)
+OWN_GRAPH = {"characters\\pilot\\pilot": ("a10", "cinematics\\animations\\pilot\\x30\\x30", ("idle", "aye_aye_sir", "heads_up", "hell_if_I_know"))}
+BODY_VIEWS = {"outpost\\bodies\\marine_f_3": 3, "outpost\\bodies\\marine_f_4": 4, "outpost\\bodies\\marine_f_5": 5,
+              "outpost\\bodies\\spartan_f_6": 6, "outpost\\bodies\\mark_vi_f_7": 7}   # catalog tag -> outpost_bodies body id (the female marines, then the female Spartans)
 ROW_BODY = 64  # a hidden OUTPOST / FIREFIGHT bot body (outpost_bodies.py; catalog 0xFE00 | body id): level.c loads it in FIREFIGHT only, beside the Chief
 ROW_ALT = 32   # a hidden row the campaign may load in place of a map's model row (level.c ALT BODY); the viewer never lists it   # pak row flags (level.c GALLERY_ROW_*); ROW_BUMP: the model has a bump map (66's H2 Chief), else HELP says none exists on the Xbox; ROW_DETAIL: its DCMD tier table holds a MEDIUM and a HIGH geometry (MORE > DETAIL)
 CC_COPY_DATA_INDEX = cbm.CC_COPY_DATA_INDEX
@@ -241,10 +244,8 @@ def build_iso_entry(entry, assets, raw_budget_kb, variants=None):
     stats = dict(stats, variants=variants, copies=cc_copies(m, tag, variants))
     if entry["tag"] == CYBORG:
         stats["anims"] = chief_anims(assets)
-    elif entry["tag"] in BORROW:
-        names = [n["name"] for n in tag.node["nodes"]]
-        stats["anims"], mapping = borrowed_anims(assets, *BORROW[entry["tag"]], names)
-        blob = follow_parent(blob, mapping)
+    elif entry["tag"] in OWN_GRAPH:
+        stats["anims"] = own_anims(assets, tag, *OWN_GRAPH[entry["tag"]])
     return mapname, tag.index, blob, stats, maps, upgrades
 
 
@@ -262,36 +263,21 @@ def chief_anims(assets):
     return [("rig", rig), ("graph", graph)]
 
 
-def borrowed_anims(assets, mapname, antr_path, model_names):
-    """Another model's graph for this model, node by node name (convert_anims' DCAR: graph node index, 255 none) -> ([("rig"), ("graph")], the map)."""
+def own_anims(assets, model, mapname, antr_path, clips):
+    """[("rig", DCAR), ("graph", DCN2)] of the model's own animation graph, only the named clips baked (the cutscene graph of a10 is baked for the scene's clips alone).
+    The rig maps the model's nodes onto the graph's by name; every one must be found, a missing node is an error here, not a pose left at the bind."""
+    import convert_anims as ca
     antr = next(t for t in get_map(mapname).tags if t.cls == "antr" and t.path == antr_path)
-    names = [n["name"] for n in antr.node["nodes"]]
-    mapping = [names.index(n) if n in names else 255 for n in model_names]
-    rig = struct.pack("<4sIHH", b"DCAR", antr.index, len(mapping), 0) + bytes(mapping)
-    rig += b"\0" * (-len(rig) % 4)
-    return [("rig", rig), ("graph", map_anim_table(assets, mapname)[GRAPH_KEY | antr.index])], mapping
-
-
-def follow_parent(blob, mapping):
-    """A DCMD whose vertices weighted to a node the borrowed graph lacks (255: the pilot's ponytail and visor) move with the nearest ancestor it has: a rigid
-    follow (rig_skin leaves an unmapped node at its bind pose, so the visor would stay behind while the head plays)."""
-    nodes, = struct.unpack_from("<H", blob, 4)
-    vcount, = struct.unpack_from("<I", blob, 20)
-    off = struct.unpack_from("<9I", blob, 36)
-    parent = [struct.unpack_from("<h", blob, off[0] + 44 * i)[0] for i in range(nodes)]
-    to = list(range(nodes))
-    for i in range(nodes):
-        j = i
-        while j >= 0 and mapping[j] == 255:
-            j = parent[j]
-        to[i] = j if j >= 0 else 0
-    if to == list(range(nodes)):
-        return blob
-    out = bytearray(blob)
-    for v in range(vcount):
-        p = off[7] + v * 24 + 20
-        out[p], out[p + 1] = to[out[p]] if out[p] < nodes else out[p], to[out[p + 1]] if out[p + 1] < nodes else out[p + 1]
-    return bytes(out)
+    raw = ca.read_pak(Path(assets) / mapname)[antr.index][1]
+    nodes, loaded = ca.al.load_antr(raw, decode_compressed=True)   # a cutscene clip is stored compressed
+    keep = {i for i, a in enumerate(loaded) if a.name in clips and a.data is not None}
+    if len(keep) != len(clips):
+        raise ValueError(f"{antr_path}: clips {sorted(set(clips) - {loaded[i].name for i in keep})} have no data in the graph")
+    graph, _count, names = ca.bake_values(nodes, loaded, ca.slots_of(raw), keep=keep)
+    rig, missing = ca.bake_map(antr.index, names, model.node["nodes"])
+    if missing:
+        raise ValueError(f"{antr_path}: {missing} nodes of {model.path} have no graph node")
+    return [("rig", rig), ("graph", graph)]
 
 
 # ---------------------------------------------------------------- colour variants (47's change colours)
@@ -493,7 +479,8 @@ def h2_items(entry, assets=None):
         it = next((b for b in bodies if b[4].get("body") == body), None)
         if it is None or tag not in cat:
             continue
-        st = dict(it[4], row_flags=ROW_ANIMS, anims=chief_anims(assets), name=tag)   # the Chief's rig: his gameplay graph (Cortana's is her own, much smaller, scale: it squashes this body to half height)
+        st = {k: v for k, v in it[4].items() if k != "copies"}   # the viewer shows the body's own colour: the Spartans' tinted copies (FIREFIGHT's armour colours) stay on the hidden body rows
+        st.update(row_flags=ROW_ANIMS, anims=chief_anims(assets), name=tag)   # the Chief's rig: his gameplay graph (Cortana's is her own, much smaller, scale: it squashes this body to half height)
         if cyborg_proxy:
             st["shadow_proxy"] = cyborg_proxy
         views.append((dict(it[0], index=cat[tag]["index"], tab=cat[tag]["tab"], label=cat[tag]["label"], tag=tag, hidden=False), it[1], it[2], it[3], st, it[5], {}))
