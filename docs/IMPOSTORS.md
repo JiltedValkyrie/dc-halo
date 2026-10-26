@@ -341,8 +341,12 @@ flamethrower carriers and the grunts' fuel rod guns. OpenCE attaches every varia
 - Carried today (hand marker, not a kind): energy sword on a50, b30, b40, c40 (`right hand elite`); flamethrower on c20, d20 and fuel rod
   gun on c40, d20, d40 (`right hand`).
 - The energy sword's blade is two additive parts (`es blade top` / `es blade bottom`, kind 2); a card holds only opaque surfaces, so the
-  sword's card is the hilt alone. The runtime is to draw the sword as its mesh (128 triangles near, 46 far; `draw_weapon_mesh`, which draws
-  the additive parts additively); the level.c side of this section is pending. Its dynamic light (`ligh` "energy sword dynamic" at the `flare` marker, the weapon's only attachment) is not
+  sword's card is the hilt alone. The runtime draws the sword as its mesh (128 triangles near, 46 far; `draw_weapon_mesh`, which draws
+  the additive parts additively).
+- Runtime (`level.c`): `hold_weapon` loads the variant's `held_model` for a weapon that is no kind into `held_extra` (4 entries per BSP,
+  by tag; `held_extra_add` marks a model with an additive shader `held_mesh`); `capture_held` takes the model through `actor_held_model`
+  (the kind's `held_models` entry, else the linked variant's `held_extra`); `draw_held_cards` draws a `held_mesh` model as its mesh. The
+  actor's gameplay weapon stays GP_WEAPON_UNKNOWN (the sword elites stay melee only, `gameplay.c` melee_only_weapon). Its dynamic light (`ligh` "energy sword dynamic" at the `flare` marker, the weapon's only attachment) is not
   drawn: weapon lights are not exported (`export_dynamic_lights.py`).
 - Main RAM per BSP that places such an actor: energy sword model 7.6 KB, fuel rod gun 26 KB, flamethrower 40 KB (models.pak blobs).
   VRAM: the sword's 128 x 128 base map (mesh); the fuel rod gun and flamethrower each a held atlas (89 KB) like a kind.
