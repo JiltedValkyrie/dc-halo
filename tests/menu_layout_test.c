@@ -44,7 +44,7 @@ static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, rec_glow };
 static const char *section_name(unsigned s) { return s == 0 ? "BEGINNING" : "FINAL"; }
 
 static void draw(const menu_t *m) {
-    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 1000, "0.3.9", "", "", section_name };
+    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 1000, "0.3.9", "", section_name };
     rect_count = text_count = glow_on = 0;
     menu_draw_page(&sink, m, &info);
 }
@@ -470,42 +470,70 @@ int main(int argc, char **argv) {
             }
         fprintf(stderr, "menu_layout: %d SETTINGS full-list states above the card's bottom\n", states);
     }
-    /* --- the footer under a load failure (her a30_a boot): a long error wraps over two lines at most inside the action safe line (456), in the warning colour; the version moves to the help row and the
-     *     chips or the page's own line (HALO: DREAMCAST EVOLVED, CONNECT DREAMCAST CONTROLLER with no pad) end left of it; at 640 and WIDE, on every page that has a footer */
+    /* --- the failed-load pop-up (her order after the a30_a boot: the footer line was cut, "make it a pop-up error where OK is displayed to go away"): over every kind of page, at 640 and WIDE (the menus
+     *     draw at 640 either way), with the pad's A chip and the keyboard's ENTER plate: the card inside the action safe area, every text inside the screen and the safe line, the title in the warning colour,
+     *     the message whole (a message that fits eight lines loses no byte, a word wider than the line is cut hard) and never "...", the lit OK button holding its chip and its word */
     {
-        static const menu_page_t pages[] = { PAGE_TITLE, PAGE_MAIN, PAGE_PAUSE, PAGE_CAMPAIGN, PAGE_SETTINGS, PAGE_VMU };
-        static const char *const errors[2] = { "Level a30_a failed: Out of RAM: render buffers 11 KB free, 283 KB needed",
-            "Level b30a failed: Out of RAM: render buffers 11 KB free, 283 KB needed after the shadow proxies, the cards and the texture copies took the heap of this map and then some more words" };
+        static const menu_page_t pages[] = { PAGE_TITLE, PAGE_MAIN, PAGE_PAUSE, PAGE_CAMPAIGN, PAGE_SETTINGS, PAGE_VIDEO };
+        char word[260], huge[800];
+        memset(word, 'W', 150); word[150] = 0;   /* a word wider than the line: cut hard (menu_t.load_error holds 159 bytes, campaign_error is 127) */
+        huge[0] = 0;
+        for (int k = 0; k < 14; k++) strcat(huge, "Level a30_a failed: Out of RAM: render buffers 11 KB free. ");
+        const char *const errors[5] = { "NO DISC",
+            "Level a30_a failed: Out of RAM: render buffers 11 KB free, 283 KB needed",
+            "Level b30a failed: Out of RAM: render buffers 11 KB free, 283 KB needed after the shadow proxies, the cards and the texture copies took the heap of this map",
+            word, huge };
         int states = 0;
         for (int wide = 0; wide < 2; wide++)
             for (unsigned pg = 0; pg < sizeof(pages) / sizeof(pages[0]); pg++)
-                for (int pad = 0; pad < 2; pad++)
-                    for (int e = 0; e < 2; e++) {
+                for (int kb = 0; kb < 2; kb++)
+                    for (int e = 0; e < 5; e++) {
                         menu_init(&m);
                         m.page = pages[pg];
                         if (wide) m.video.res_index = VIDEO_RES_WIDE;
-                        menu_draw_info_t info = { pad, 0, 0, 1, 1, 0, 1000, "v0.3.11 build 598 37f61ba-sh4dow-review", "", errors[e], section_name };
-                        rect_count = text_count = glow_on = 0;
-                        menu_draw_page(&sink, &m, &info);
-                        snprintf(g_what, sizeof(g_what), "error footer page %d wide %d pad %d error %d", (int)pages[pg], wide, pad, e);
-                        int error_lines = 0, version_x = -1, plain_right = 0, plain = 0, connect = 0;
-                        for (int i = 0; i < text_count; i++) {
-                            if (texts[i].base < 430 || texts[i].x + texts[i].width > 640) continue;
-                            if (strstr(texts[i].text, "CONNECT DREAMCAST CONTROLLER")) connect = 1;
-                            if (texts[i].argb == MW_WARN) { error_lines++; CHECK(texts[i].base <= 456 && !strstr(texts[i].text, "...")); }
-                            else if (strstr(texts[i].text, "v0.3.11")) version_x = texts[i].x;
-                            else if (texts[i].base == 432) { plain = 1; if (texts[i].x + texts[i].width > plain_right) plain_right = texts[i].x + texts[i].width; }
+                        if (kb) m.controls.scheme = SCHEME_KEY_MOUSE;
+                        menu_show_load_error(&m, errors[e]);
+                        draw(&m);
+                        snprintf(g_what, sizeof(g_what), "load error pop-up page %d wide %d keyboard %d error %d", (int)pages[pg], wide, kb, e);
+                        int first = -1;
+                        for (int i = 0; i < text_count; i++) if (!strcmp(texts[i].text, "COULD NOT LOAD LEVEL")) first = i;
+                        CHECK(first >= 0 && texts[first].argb == MW_WARN);
+                        const rect_t *card = NULL, *button = NULL;
+                        for (int i = 0; i < rect_count; i++) {
+                            if (rects[i].argb == MW_CARD && rects[i].w == 440) card = &rects[i];
+                            if (rects[i].argb == 0x5078cdf5u) button = &rects[i];
                         }
-                        if (error_lines == 0) continue;   /* a page with no footer (the pause menu, in game, draws its own) */
-                        CHECK(error_lines <= 2);
-                        CHECK(pad || connect);   /* no pad: CONNECT DREAMCAST CONTROLLER stays under a wrapped error */
-                        if (error_lines == 2 || version_x >= 0) {
-                            if (version_x >= 0 && plain) CHECK(plain_right < version_x);   /* chips, hint and version side by side */
+                        CHECK(card && button);
+                        CHECK(card->y >= 24 && card->y + card->h <= 456 && card->x >= 0 && card->x + card->w <= 640);
+                        CHECK(button->x >= card->x && button->x + button->w <= card->x + card->w && button->y >= card->y && button->y + button->h <= card->y + card->h);
+                        char got[1200]; got[0] = 0;
+                        int body_lines = 0, ok_seen = 0, chip_seen = 0;
+                        for (int i = first + 1; i < text_count; i++) {
+                            const text_t *t = &texts[i];
+                            double top, bottom;
+                            cap_of(t->font, t->pct, &top, &bottom);
+                            CHECK(t->x >= card->x && t->x + t->width <= card->x + card->w && t->base + top >= card->y && t->base + bottom <= card->y + card->h && t->base <= 456);
+                            CHECK(!strstr(t->text, "..."));
+                            if (!strcmp(t->text, "OK")) {
+                                ok_seen = 1;
+                                CHECK(t->x >= button->x && t->x + t->width <= button->x + button->w && t->base + top >= button->y && t->base + bottom <= button->y + button->h);
+                            } else if (!strcmp(t->text, kb ? "ENTER" : "A")) {
+                                chip_seen = 1;
+                                CHECK(t->x >= button->x && t->x + t->width <= button->x + button->w);
+                            } else { body_lines++; strcat(got, t->text); }
                         }
-                        (void)plain;
+                        CHECK(ok_seen && chip_seen && body_lines >= 1 && body_lines <= 8);
+                        if (e < 4) {   /* fits eight lines: no byte lost (spaces are what a wrap drops) */
+                            char want[1200], have[1200];
+                            int wn = 0, hn = 0;
+                            for (const char *c = errors[e]; *c; c++) if (*c != ' ') want[wn++] = *c;
+                            for (const char *c = got; *c; c++) if (*c != ' ') have[hn++] = *c;
+                            want[wn] = have[hn] = 0;
+                            CHECK(!strcmp(want, have));
+                        }
                         states++;
                     }
-        fprintf(stderr, "menu_layout: %d error footer states, two lines at most, version clear of the hint\n", states);
+        fprintf(stderr, "menu_layout: %d load error pop-up states, whole message, inside the card and the safe area\n", states);
     }
     puts("menu_layout_test: ok");
     return 0;

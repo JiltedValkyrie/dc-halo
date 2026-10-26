@@ -47,7 +47,7 @@ static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, NULL };
 static const char *section_name(unsigned s) { return s == 0 ? "BEGINNING" : "THE LONGEST SECTION NAME"; }
 
 static int draw(const menu_t *m, int controller) {
-    menu_draw_info_t info = { controller, 0, 0, 1, 1, 0, 1234, "0.3.7  b430  25f0f40-dirty", "SAVED TO VMU A1", "", section_name };
+    menu_draw_info_t info = { controller, 0, 0, 1, 1, 0, 1234, "0.3.7  b430  25f0f40-dirty", "SAVED TO VMU A1", section_name };
     g_card = m->page != PAGE_TITLE && m->page != PAGE_HELP && m->page != PAGE_GUIDE;
     g_fail = 0; g_text[0] = 0; rect_count = text_count = 0;
     if (!menu_draw_page(&sink, m, &info)) return -1;

@@ -39,7 +39,7 @@ static void setup(menu_t *m, unsigned seats, unsigned stored) {
     m->ff_table.flags = (uint8_t)ffa_flags_with_players(0u, stored);
 }
 static const char *draw(const menu_t *m) {
-    menu_draw_info_t info = { 0, 0, 0, 1, 1, 0, 1234, "0.3.7  b430  25f0f40-dirty", "", "", NULL };
+    menu_draw_info_t info = { 0, 0, 0, 1, 1, 0, 1234, "0.3.7  b430  25f0f40-dirty", "", NULL };
     page_text[0] = 0;
     if (!menu_draw_page(&sink, m, &info)) page_text[0] = 0;
     return page_text;

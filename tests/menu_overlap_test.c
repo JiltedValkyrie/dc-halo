@@ -54,39 +54,11 @@ static char what[200];
 
 static void analyse(int wide);
 static void check_page(const menu_t *m, int wide) {
-    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 1000, "0.3.9", "", "", section_name };
+    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 1000, "0.3.9", "", section_name };
     text_count = 0; chip_count = 0;
     menu_draw_page(&sink, m, &info);
     states++;
     analyse(wide);
-    /* the footer under a load failure (her a30_a boot): the real build string and an error as long as the cut one, with a pad and without one (CONNECT DREAMCAST CONTROLLER), a one line error and a
-     * longer than two lines one: no text over another, over a chip or off the screen, the page's own hint kept, the error never cut with "..." unless it is longer than two lines (then it ends on a whole word) */
-    static const char *const errors[3] = { "Level a30_a failed: Out of RAM: render buffers 11 KB free, 283 KB needed",
-        "Level b30a failed: Out of RAM: render buffers 11 KB free, 283 KB needed after the shadow proxies, the cards and the texture copies took the heap of this map",
-        "NO DISC" };
-    static const char *const long_version = "v0.3.11 build 598 37f61ba-sh4dow-review";
-    for (int e = 0; e < 3; e++)
-        for (int pad = 0; pad < 2; pad++) {
-            info.campaign_error = errors[e]; info.version = long_version; info.controller = pad;
-            text_count = 0; chip_count = 0;
-            menu_draw_page(&sink, m, &info);
-            states++;
-            char keep[200];
-            snprintf(keep, sizeof(keep), "%s", what);
-            snprintf(what, sizeof(what), "%.150s | error %d pad %d", keep, e, pad);
-            analyse(wide);
-            int error_lines = 0;
-            for (int i = 0; i < text_count; i++) {
-                if (texts[i].base >= 440 && strstr(texts[i].text, "...") && failures++ < 12) fprintf(stderr, "CUT [%s]: \"%s\"\n", what, texts[i].text);
-                if (texts[i].base >= 440 && texts[i].font == MW_FONT_SMALL && texts[i].x == 40 && !strstr(texts[i].text, "WAITING") && !strstr(texts[i].text, "CONNECT") && !strstr(texts[i].text, "DREAMCAST EVOLVED")) error_lines++;
-                if (texts[i].base > 456 && failures++ < 12) fprintf(stderr, "PAST SAFE LINE [%s]: \"%s\" base %d\n", what, texts[i].text, texts[i].base);
-            }
-            int wrapped = 0, connect = 0;
-            for (int i = 0; i < text_count; i++) { wrapped |= texts[i].base == 445 && texts[i].x == 40; connect |= strstr(texts[i].text, "CONNECT DREAMCAST CONTROLLER") != NULL; }
-            if (wrapped && !pad && !connect && failures++ < 12) fprintf(stderr, "PLAIN LOST [%s]: the wrapped error hid CONNECT DREAMCAST CONTROLLER\n", what);
-            if (e == 1 && error_lines > 2 && failures++ < 12) fprintf(stderr, "THREE LINES [%s]\n", what);
-            snprintf(what, sizeof(what), "%s", keep);
-        }
 }
 static void analyse(int wide) {
     const int right = wide ? 768 : 640;
@@ -194,6 +166,24 @@ int main(int argc, char **argv) {
             snprintf(what, sizeof(what), "settings full list wide %d row %d", wide, row);
             check_page(&m, wide);
         }
+    {   /* the failed-load pop-up on its own (it is drawn over a dimmed page, so only its own texts must stay clear of each other): the A chip and the ENTER plate, short, long and unbreakable messages */
+        char word[260];
+        memset(word, 'W', 200); word[200] = 0;
+        const char *const errors[4] = { "NO DISC", "Level a30_a failed: Out of RAM: render buffers 11 KB free, 283 KB needed",
+            "Level b30a failed: Out of RAM: render buffers 11 KB free, 283 KB needed after the shadow proxies, the cards and the texture copies took the heap of this map and then some more words", word };
+        for (int wide = 0; wide < 2; wide++)
+        for (int kb = 0; kb < 2; kb++)
+            for (int e = 0; e < 4; e++) {
+                mw_set_keyboard_keys(kb);
+                text_count = 0; chip_count = 0;
+                menu_draw_load_error(&sink, errors[e]);
+                snprintf(what, sizeof(what), "load error pop-up wide %d keyboard %d error %d", wide, kb, e);
+                states++;
+                analyse(wide);
+                for (int i = 0; i < text_count; i++) if (strstr(texts[i].text, "...") && failures++ < 12) fprintf(stderr, "CUT [%s]: \"%s\"\n", what, texts[i].text);
+            }
+        mw_set_keyboard_keys(0);
+    }
     fprintf(stderr, "menu_overlap: %d page states, %d problems\n", states, failures);
     if (failures) return 2;
     puts("menu_overlap_test: ok");

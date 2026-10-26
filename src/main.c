@@ -147,7 +147,7 @@ static menu_frame_t glow_state = { NULL, W, H, 0, 0, 0, 0, 0 };
 
 static void draw_menu(const menu_t *m, int controller, uint64_t now) {
     menu_draw_info_t info = { controller, resident_menu, level_paused, saved_ok, audio_music_ready(), !m->music_enabled || !m->music_volume, now,
-                              halo_version_string(), level_save_message(), level_campaign_error(), campaign_section_name };
+                              halo_version_string(), level_save_message(), campaign_section_name };
     mw_sink_t sink;
     menu_hud_t hud;
     if (resident_menu) {
@@ -395,6 +395,7 @@ int main(int argc, char **argv) {
                 menu.op = outpost;
                 ot_clear();
                 ff_arenas_refresh(&menu);   /* a clear may have opened the next arena */
+                if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());   /* FIREFIGHT could not start (no tag index, no unit, no map.bin): the same pop-up */
                 if(memcmp(&before,&menu.ff_table,sizeof(before)) || menu.ff_table.flags!=ff_flags_card) { menu.ff_saved=firefight_vmu_save(&menu.ff_table)==0; ff_flags_card=menu.ff_table.flags; }
                 }
                 menu.page=PAGE_FIREFIGHT;   /* after the CARNAGE REPORT (or a pause menu QUIT): the FIREFIGHT page, as the lead asked */
@@ -439,6 +440,7 @@ int main(int argc, char **argv) {
                 ffa_team_cap_set(0);   /* alone */
                 outpost_run_setup(&outpost);
                 level_outpost_range(&menu.controls,&menu.video,menu.music_enabled?menu.music_volume*255/10:0,menu.ff_side,&menu.ff_table);
+                if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());   /* the range is a level_firefight run: the same pop-up when it could not start */
                 ot_clear();
                 menu.page=PAGE_OP_BASE;
             } else if(action==7) {   /* CREDITS (src/credits.h): the roll with its music at the music setting, then the main menu */
@@ -456,6 +458,7 @@ int main(int argc, char **argv) {
             level_campaign(action,(unsigned)menu.difficulty,&menu.controls,&menu.video,
                            menu.music_enabled?menu.music_volume*255/10:0);
             level_paused=level_campaign_active();menu.campaign_active=level_paused;menu.campaign_row=0;
+            if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());   /* a failed load: the pop-up with the whole text and OK (the serial log line stays in level.c) */
             menu.save_present = level_save_peek((unsigned *)&menu.save_map, (unsigned *)&menu.save_difficulty, &menu.save_won);   /* a quit or a win wrote one */
             menu.page=level_paused?PAGE_PAUSE:PAGE_TITLE;menu.pause_row=0;
             }

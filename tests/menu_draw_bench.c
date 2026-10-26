@@ -71,7 +71,7 @@ int main(int argc, char **argv) {
     real = &sink;
     mw_sink_t counted = { sink.user, count_rect, count_text, sink.width, sink.glow };
     static menu_t m;
-    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 400, "0.3.8  b440  6267085", "", "", section_name };
+    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 400, "0.3.8  b440  6267085", "", section_name };
     double worst = 0.0, sum = 0.0;
     int pages = 0;
     printf("%-15s %9s %9s %10s %7s %6s\n", "page", "clear ms", "opaque ms", "rect px", "texts", "chars");

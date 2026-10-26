@@ -340,6 +340,7 @@ typedef struct {
     unsigned previous, direction;
     uint64_t repeat_at, hold_since;   /* hold_since: when the held direction started */
     uint32_t held_ms;                 /* how long it has been held (a number slider steps faster after 700 ms: menu.c MENU_SLIDER_FAST_MS) */
+    char load_error[160];             /* a failed level load, shown as a pop-up over the page until OK (menu_show_load_error); empty: none */
 } menu_t;
 /* FIGHT row: a side is offered when the disc can host it; FORERUNNER (side 2) only with OUTPOST_RELEASE */
 static inline int menu_ff_side_ok(const menu_t *m, int side) { return side >= 0 && side < MENU_FF_SIDES && (m->ff_sides >> side & 1u) && (OUTPOST_RELEASE || side < 2); }
@@ -422,5 +423,8 @@ int menu_help_lines(const char *text);
 /* The pad's part of the menu input (controls_dc.c adds START and the keyboard): D-pad and left stick for UP / DOWN / LEFT / RIGHT, A, B, the triggers for the tabs. With a second analog stick (PantherDC,
  * USB4Maple: controls_input_t.second_stick) the right stick UP / DOWN also gives UP / DOWN, the same threshold, in the menus only. One bit per direction, so the D-pad and the sticks never fire twice. */
 unsigned menu_pad_input(const controls_input_t *in);
+/* A level load failed (main.c, after level_campaign / level_firefight): the whole text is shown as a pop-up until A, ENTER, START or B dismisses it. While it is up the page behind
+ * gets no input (menu_update swallows every press but those). NULL or empty text shows nothing. */
+void menu_show_load_error(menu_t *m, const char *text);
 unsigned menu_pad_dpad(const controls_input_t *in);   /* only the D-pad's four directions as INPUT_* bits (the gallery's KEY LIGHT grab keeps these and drops the sticks') */
 #endif

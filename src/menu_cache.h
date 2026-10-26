@@ -13,7 +13,7 @@ typedef struct {
     menu_t menu;
     int controller, resident, level_paused, saved_ok, music_ready, music_muted;
     unsigned time_key;
-    char version[48], save_message[96], campaign_error[96];
+    char version[48], save_message[96];
 } menu_cache_t;
 
 /* 1 when the frame must be redrawn (nothing was drawn yet, or menu / info / time key differ from the last call that returned 1), else 0. The cache then holds the new state. */

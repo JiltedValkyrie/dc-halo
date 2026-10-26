@@ -27192,6 +27192,7 @@ static void firefight_gravity(float scale) {
 }
 
 int level_firefight(const controls_t *controls, const video_t *video, int music_volume, int side, int arena, ffr_table_t *record) {
+    campaign_error[0] = 0;   /* first: no older campaign failure may survive an early exit below for main.c's pop-up */
     if (!FIREFIGHT_MODE) return 0;
     ff_record_to = record;
     if (side < 0 || side >= FF_SIDES) side = FF_SIDE_COVENANT;

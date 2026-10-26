@@ -24,7 +24,8 @@ font is needed.
 | Card: options | SMALL chips, the current one lit | |
 | SUBTEXT / note | SMALL, wrapped to the card | 0xbed6e6 |
 | HELP strip | SMALL + Dreamcast button chips (A red, B yellow, X blue, Y green), full width at y 408 | |
-| FOOTER | SMALL faint: campaign error (amber), music state, version (title and pause) | 0x50697d |
+| FOOTER | SMALL faint: music state, version (title and pause) | 0x50697d |
+| LOAD ERROR POP-UP | a failed level load: the page dimmed, a 440 px card centred at 640 x 480 (WIDE centres it), COULD NOT LOAD LEVEL in amber, the whole message wrapped over up to 8 lines (70 % before the 8th, a word wider than the line cut hard, never "..."), a lit OK button with the A chip (ENTER plate with the keyboard). A, ENTER, START or B dismiss it; the page behind gets no input until then | MW_WARN, MW_WHITE |
 
 Geometry: list x 40..272, card x 288..614 (text 298..604), card top 140 (164 under a tab strip), bottom 400, help strip from 408 (chips baseline 432, status
 line 454; the action safe line is 456). The compact HALO logo (`scene.c`) is 200x80 from (40, 8) and the header sits under it. Tabs: `mw_draw_tabs`

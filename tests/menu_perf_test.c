@@ -106,7 +106,7 @@ int main(int argc, char **argv) {
     menu_frame_t shown = { frame, 640, 480, 0, 0, 0, 0, 0 };
     menu_frame_sink(&sink, &shown);
     static menu_t m;
-    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 1000, "0.3.8", "", "", section_name };
+    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 1000, "0.3.8", "", section_name };
     menu_init(&m);
     m.page = PAGE_MAIN; m.main_row = 2;
     CHECK(menu_draw_page(&sink, &m, &info) == 1);
@@ -162,11 +162,11 @@ int main(int argc, char **argv) {
     CHECK(menu_cache_changed(&cache, &m, &info) == 1);
     info.level_paused ^= 1;
     CHECK(menu_cache_changed(&cache, &m, &info) == 1 && menu_cache_changed(&cache, &m, &info) == 0);
-    char error[96] = "";
-    info.campaign_error = error;
-    CHECK(menu_cache_changed(&cache, &m, &info) == 0);                       /* the same (empty) text */
-    snprintf(error, sizeof(error), "NO DISC");                               /* the string the pointer names changed */
+    CHECK(menu_cache_changed(&cache, &m, &info) == 0);                       /* no load error */
+    menu_show_load_error(&m, "NO DISC");                                     /* the pop-up appears: the frame is drawn again */
     CHECK(menu_cache_changed(&cache, &m, &info) == 1 && menu_cache_changed(&cache, &m, &info) == 0);
+    m.load_error[0] = 0;
+    CHECK(menu_cache_changed(&cache, &m, &info) == 1 && menu_cache_changed(&cache, &m, &info) == 0);   /* dismissed: drawn again */
     info.save_message = "Saved.";
     CHECK(menu_cache_changed(&cache, &m, &info) == 1 && menu_cache_changed(&cache, &m, &info) == 0);
     m.page = PAGE_TITLE;                                                     /* a page with a clock: PRESS START steps */
