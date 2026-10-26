@@ -226,6 +226,9 @@ static void pfog_load(const char *path) {
 /* Water media (src/water.h): bsp/<name>.dcw, the fog planes of a BSP whose fog tag is water (b30, c10, d20); water_at answers matfx / footsteps
  * "is this point under water" from the point's cluster designator (bsp_cluster.fog). No file: every point is in air. */
 static water_set_t water_set;
+/* VERBOSE SLIP row (warthog fx diagnosis): the tyre slip events the vehicle ticks made (vehicle.c slip_events, OpenCE vehicles.c :1845 speed > 0.03 wu/tick), the vehicle
+ * the player rides [0] against every other vehicle [1] (an ally's Warthog); counted always (a few adds a tick), shown only on the VERBOSE overlay. */
+static struct { uint32_t ev[2], frames[2]; float max_scale[2], throttle[2], strafe[2], speed[2]; } slip_diag;
 static uint32_t water_shots,water_shots_fx;   /* VERBOSE WATER row: water entries the gameplay raised / the ones whose projectile tag has a splash recipe */
 static uint32_t *water_data;         /* the .dcw (water_set points into it) */
 static void water_load(const char *path) {
@@ -14611,13 +14614,24 @@ static void verbose_build(float y) {
             vb_row(y+238,line);
             snprintf(line,sizeof(line),"DETAIL store failed %u  (pool %s)",detail_guard.failures,detail_pool ? "held" : "none");
             vb_row(y+252,line);
+            {   /* SLIP: events 0 while he drives and the ally's are many = clean driving under OpenCE's 0.03 wu/tick; scale 1.00 = 0.25 wu/tick or more. tier_skip / invisible / no_recipe / started are all vehicle and foot effects */
+                const char *w[2]={"YOU","OTHER"};
+                int n=snprintf(line,sizeof(line),"SLIP");
+                for(int c=0;c<2 && n<(int)sizeof(line);c++)
+                    n+=snprintf(line+n,sizeof(line)-(size_t)n,"  %s ev %lu max %.2f thr %.2f str %.2f spd %.3f",w[c],(unsigned long)slip_diag.ev[c],(double)slip_diag.max_scale[c],
+                                (double)slip_diag.throttle[c],(double)slip_diag.strafe[c],(double)slip_diag.speed[c]);
+                vb_row(y+266,line);
+                snprintf(line,sizeof(line),"SLIP fx: seated frames %lu  tier skip %lu  invisible %lu  no recipe %lu  started %lu  recycled %lu  sprites %lu",(unsigned long)slip_diag.frames[0],
+                         (unsigned long)mw->tier_skip,(unsigned long)mw->invisible,(unsigned long)mw->no_recipe,(unsigned long)mw->started,(unsigned long)mw->recycled,(unsigned long)mw->particles);
+                vb_row(y+280,line);
+            }
         }
     }
 }
 
 /* VERBOSE text is rebuilt twice a second (about 45 doubles through newlib dtoa cost ~3.9 ms a frame when rebuilt every frame) and
  * only drawn on the other frames. The timing numbers are 0.5 s averages already. */
-#define VB_ROWS 42   /* the audio rows (dialogue_diag_line, sfx_diag_line) took the last of 32 on a busy gameplay screen */
+#define VB_ROWS 44   /* the audio rows (dialogue_diag_line, sfx_diag_line) took the last of 32 on a busy gameplay screen */
 static char vb_text[VB_ROWS][160];
 static float vb_y[VB_ROWS];
 static int vb_n;
@@ -17434,8 +17448,19 @@ static void matfx_frame_update(float dt) {
     matfx_frame(scripted ? scam.cur : cam, walk_mode && !cinema_mode && !scripted && player_vehicle < 0);
     if (!vehicle_ready) vehicle_slip_events_clear();
     vehicle_slip_event_t ev;
+    if (player_vehicle >= 0 && player_vehicle < VEHICLE_MAX && vehicles.v[player_vehicle].created) {   /* SLIP row: what the player's hands do, with or without an event */
+        const vehicle_t *pv = &vehicles.v[player_vehicle];
+        slip_diag.frames[0]++; slip_diag.throttle[0] = pv->throttle_i; slip_diag.strafe[0] = pv->throttle_j; slip_diag.speed[0] = pv->speed;
+    }
     while (vehicle_pop_slip_event(&ev)) {
         if (ev.vehicle < 0 || ev.vehicle >= VEHICLE_MAX || !vehicles.v[ev.vehicle].created || vehicles.v[ev.vehicle].type >= vehicle_defs.type_count) continue;
+        {
+            const int c = ev.vehicle == player_vehicle ? 0 : 1;
+            const vehicle_t *dv = &vehicles.v[ev.vehicle];
+            slip_diag.ev[c]++;
+            if (ev.scale > slip_diag.max_scale[c]) slip_diag.max_scale[c] = ev.scale;
+            if (c) { slip_diag.frames[1]++; slip_diag.throttle[1] = dv->throttle_i; slip_diag.strafe[1] = dv->throttle_j; slip_diag.speed[1] = dv->speed; }
+        }
         int foot = matfx_vehicle_foot(vehicle_defs.types[vehicles.v[ev.vehicle].type].vehi_tag);
         if (foot >= 0) {
             matfx_vehicle(foot, ev.event, ev.material, ev.pos, ev.forward, ev.scale, ev.vehicle == player_vehicle);
