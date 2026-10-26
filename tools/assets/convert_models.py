@@ -368,7 +368,7 @@ SHADER_CC_MAP = 16
 # Warthog's gauges) is a masked meter driven by a weapon value that OpenCE draws EMPTY at rest. The viewer shows it charging: the gauge's bitmap as an additive part
 # (kind 2) flagged SHADER_METER, whose brightness the runtime breathes between 0.25 and 1.0 (level.c meter_tint).
 SHADER_METER = 32
-# SH4DER-DC (third_party/sh4der-dc, docs/plans/SH4DER_DC.md): material groups that the runtime draws with the library's tube / blocker glow
+# SH4DER-CORE's blade effect (third_party/sh4der-core sh4der_blade.h, docs/plans/SH4DER_DC.md): material groups that the runtime draws with the library's tube / blocker glow
 # (untextured additive, coloured by their base map's average) instead of their texture. Matched by shader tag name: tag indices differ per map.
 # Dreamcast stand-in for the energy sword's two glw! widgets (OpenCE objects/widgets/glow.c), which the port does not render.
 SHADER_SH4DER = 64

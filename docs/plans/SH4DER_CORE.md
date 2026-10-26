@@ -1,8 +1,6 @@
 # SH4DER-CORE: one effect library (merge plan)
 
-**Status, 2026-10-26:** approved by her, the plan and the 4 `git rm` items.
-- **Done before the moves** (the lane B part, in sh4der-dc's own files, which `git mv` keeps): SH4ZAM items 1, 2, 3 and 6; the sh4dow-dc dependency, made real; dynlight item 4; the credits line SH4DER-CORE; the tests.
-- **Waiting for 4b's done and the lead's go:** the moves, the renames, item 5 (level.c), the level.c and Makefile pass, and the module split with 4b.
+**Status, 2026-10-26:** done: the moves, the module split, the renames, SH4ZAM items 1-6, the sh4dow-dc dependency, the merged tests, the level.c and Makefile pass. `third_party/sh4der-dc` is gone (its last README and `tests/test_sh4der_dc.py` by `git rm`, her yes; the empty folders to the Recycle Bin). sh4der-dc's Makefile and AGENTS were moved with `git mv` rather than removed.
 
 **Her ruling:** sh4der-dc and sh4der-core become one top-level library, `third_party/sh4der-core`. It is built for several effects and packaged later for other games. It REQUIRES sh4dow-dc, which stays untouched and is referenced, not copied.
 

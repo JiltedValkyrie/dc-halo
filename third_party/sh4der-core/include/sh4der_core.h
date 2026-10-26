@@ -1,33 +1,28 @@
-/* SH4DER-CORE (an SH4DER-DC effect)
+/* SH4DER-CORE
 
    sh4der_core.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../../sh4der-dc/LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
 */
 
 /** \file    sh4der_core.h
-    \brief   A light inside a translucent body that follows the body's own breathing.
+    \brief   The parts every SH4DER-CORE effect shares.
 
-    A soft ball at one point (a chest marker) lifts the vertex colour around
-    it, and the whole body brightens a little as the animation breathes in.
-    No clock, no flicker term, no vertex movement: the alpha the table carries
-    is constant (the fade), so the fill stays steady.
+    SH4DER-CORE is a set of per-vertex effects for the Dreamcast, each a module
+    of its own (sh4der_blade.h, sh4der_holo.h, ...) built on this header:
 
-    The breath comes from the pose the game already skins with: each frame,
-    the chest marker's offset from the pelvis along the pelvis's forward axis
-    (sh4der_breath_raw). sh4der_breath_push() remembers the last WINDOW frames
-    and turns that into 0 (breath out) .. 1 (breath in), scaled by their
-    range (at least SPAN) around their middle.
+    - The soft edge every effect uses is SH4DOW-DC's column feather
+      (sh4dow_feather_in_ in sh4dow_dc.h). SH4DOW-DC is REQUIRED: put its
+      include directory on the path next to this one and ship the two
+      together.
+    - The shapes: a tube (a soft column of light orbiting the effect's axis)
+      and a blocker (a soft ball on a helix along it).
+    - A breath tracker: a pose's own breathing turned into 0 (out) .. 1 (in).
+    - A glint: a soft quad's brightness by camera depth.
 
-    The core rides the body, so each vertex's weight is taken once, at load,
-    from its bind position (sh4der_core_weights: a byte, 0..LEVELS-1). Per
-    frame sh4der_core_prepare() fills a LEVELS-entry colour table from the
-    breath; per vertex the colour is one table load (sh4der_core_argb). Draw
-    the body alpha blended with its texture modulated by that colour.
-
-    The falloff is SH4DOW-DC's column feather, as in SH4DER-DC. The square
-    root is SH4ZAM. Define SH4DER_CORE_NO_SH4ZAM to build the same steps in
-    plain C.
+    The square roots, sines, cosines, distances and clamps are SH4ZAM. Define
+    SH4DER_CORE_NO_SH4ZAM to build the same steps in plain C (it also sets
+    SH4DOW_DC_NO_SH4ZAM, so both libraries take the same path).
 
     \author Jilted Valkyrie
 */
@@ -42,34 +37,29 @@
 #include <sh4zam/shz_sh4zam.h>
 #else
 #include <math.h>
+#ifndef SH4DOW_DC_NO_SH4ZAM
+#define SH4DOW_DC_NO_SH4ZAM   /* the two libraries take the same path */
 #endif
+#endif
+/* REQUIRED: SH4DOW-DC. The feather of every tube, blocker and core is its own (sh4dow_feather_in_): SH4DER-CORE does not build
+   without it. */
+#include "sh4dow_dc.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#define SH4DER_CORE_LEVELS     64      /**< \brief Weight steps (table entries). */
+#define SH4DER_TUBE_MAX    2    /**< \brief Tubes an effect frame holds. */
+#define SH4DER_BLOCKER_MAX 2    /**< \brief Blockers an effect frame holds. */
 
-/** \name Shipped tuning: a hologram's chest core (sh4der_core_params_default())
-    Lengths in vertex units (the bind model's world units).
+/** \name The breath tracker (sh4der_breath_push())
     @{ */
-#define SH4DER_CORE_BREATH_WINDOW 90   /**< \brief Frames the breath tracker remembers (one 3.0 s idle loop). */
-#define SH4DER_CORE_BREATH_SPAN 0.0013f /**< \brief Least chest travel that counts as a full breath. */
-#define SH4DER_CORE_GLOW_BASE  0.90f   /**< \brief Body level factor, breath out. */
-#define SH4DER_CORE_GLOW_AMP   0.10f   /**< \brief Body level factor added at breath in. */
-#define SH4DER_CORE_BASE       0.60f   /**< \brief Core strength, breath out (never off). */
-#define SH4DER_CORE_AMP        0.40f   /**< \brief Core strength added at breath in. */
-#define SH4DER_CORE_BODY       0.62f   /**< \brief Vertex level away from the core (bake the texture 1 / this brighter). */
-#define SH4DER_CORE_ADD        0.40f   /**< \brief Level the core adds at its centre. */
-#define SH4DER_CORE_X          -0.00642f /**< \brief Core centre x (bind model space). */
-#define SH4DER_CORE_Y          0.0f    /**< \brief Core centre y. */
-#define SH4DER_CORE_Z          0.13477f /**< \brief Core centre z. */
-#define SH4DER_CORE_INNER      0.010f  /**< \brief Full core within this distance. */
-#define SH4DER_CORE_OUTER      0.055f  /**< \brief No core from this distance (> inner). */
+#define SH4DER_BREATH_WINDOW 90     /**< \brief Frames the breath tracker remembers (one 3.0 s idle loop). */
+#define SH4DER_BREATH_SPAN 0.0013f  /**< \brief Least chest travel that counts as a full breath. */
 /** @} */
 
-/** \name The glint: the original game's lens flare on the same light (sh4der_glint())
-    A soft additive quad at the chest marker: half size radius x scale, its
+/** \name The glint: the original game's lens flare on a light (sh4der_glint())
+    A soft additive quad at a marker: half size radius x scale, its
     brightness full within NEAR of the camera and gone past FAR.
     @{ */
 #define SH4DER_GLINT_RADIUS    0.025f  /**< \brief Quad radius before the scale. */
@@ -81,46 +71,33 @@ extern "C" {
 #define SH4DER_GLINT_OFFSET    0.0075f /**< \brief Quad moved this far toward the viewer (depth tested there). */
 /** @} */
 
-typedef struct sh4der_core_params {
-    float glow_base, glow_amp;  /**< \brief Body factor = base + amp x breath (0..1). */
-    float core_base, core_amp;  /**< \brief Core strength = base + amp x breath (0..1). */
-    float body;                 /**< \brief Level away from the core, 0..1. */
-    float add;                  /**< \brief Level the core adds at full weight, 0..1. */
-    float center[3];            /**< \brief Core centre, bind model space. */
-    float inner, outer;         /**< \brief Core feather (SH4DOW-DC's falloff). */
-} sh4der_core_params_t;
+/** \brief A tube: a soft column of light parallel to the axis, orbiting it. */
+typedef struct sh4der_tube {
+    float rho;      /**< \brief Orbit radius. */
+    float inner;    /**< \brief Full light within this distance of the tube's line. */
+    float outer;    /**< \brief No light from this distance (> inner). */
+    float weight;   /**< \brief Brightness 0..1. */
+    float phase;    /**< \brief Start angle, in turns. */
+    int8_t turns;   /**< \brief Whole turns a period; negative turns the other way. */
+} sh4der_tube_t;
 
-/** \brief One instance's frame: sh4der_core_prepare()'s output. */
-typedef struct sh4der_core_frame {
-    float breath;               /**< \brief 0 (out) .. 1 (in) this frame, as given (clamped). */
-    float glow, core;           /**< \brief Body factor and core strength this frame. */
-    float fade;                 /**< \brief 0..1, as given: the table's alpha. */
-    uint32_t argb[SH4DER_CORE_LEVELS];  /**< \brief Grey level x 255 in r, g, b; fade x 255 in a. */
-} sh4der_core_frame_t;
+/** \brief A blocker: a soft ball that slides along the axis on a helix. */
+typedef struct sh4der_blocker {
+    float x0, x1;   /**< \brief Start and end of a pass along the axis. */
+    float rho;      /**< \brief Helix radius. */
+    float inner;    /**< \brief Full mask within this distance of the centre. */
+    float outer;    /**< \brief No mask from this distance (> inner). */
+    float depth;    /**< \brief Light taken at full mask, 0..1. */
+    float phase;    /**< \brief Start, in passes. */
+    uint8_t passes; /**< \brief Passes a period (at least 1). */
+    int8_t turns;   /**< \brief Whole helix turns a period. */
+} sh4der_blocker_t;
 
 /** \brief One instance's breath tracker. Zero it (or sh4der_breath_reset) before the first push. */
 typedef struct sh4der_breath {
-    float ring[SH4DER_CORE_BREATH_WINDOW];
+    float ring[SH4DER_BREATH_WINDOW];
     uint16_t head, count;
 } sh4der_breath_t;
-
-/** \brief The chest core's tuning (the SH4DER_CORE_* values). */
-void sh4der_core_params_default(sh4der_core_params_t *params);
-
-/** \brief Validate params: 1 when sh4der_core_prepare() would accept them. */
-int sh4der_core_params_valid(const sh4der_core_params_t *params);
-
-/** \brief Load time: each vertex's core weight 0..SH4DER_CORE_LEVELS-1 from its
-    bind position (rounded falloff). Bad params give weight 0 everywhere. */
-void sh4der_core_weights(const sh4der_core_params_t *params, const float *xyz, size_t xyz_stride, uint8_t *out, unsigned count);
-
-/** \brief Fill the frame's table for `breath` (0 out .. 1 in, clamped; NaN = 0.5);
-    `fade` is clamped to 0..1. Returns 0 and leaves a clear table (every entry 0)
-    on bad params. */
-int sh4der_core_prepare(sh4der_core_frame_t *frame, const sh4der_core_params_t *params, float breath, float fade);
-
-/** \brief Packed colours of `count` vertices from their weights, out_stride bytes apart. */
-void sh4der_core_shade(const sh4der_core_frame_t *frame, const uint8_t *weight, uint32_t *out, size_t out_stride, unsigned count);
 
 /** \brief The breath signal of one pose: (chest - pelvis origin) . pelvis forward
     axis (unit), all in one space (world or model). */
@@ -137,9 +114,58 @@ float sh4der_breath_push(sh4der_breath_t *breath, float raw);
     view axis), times `fade` (clamped). Behind the camera or NaN: 0. */
 float sh4der_glint(float depth, float fade);
 
-/** \brief One vertex's packed colour (weights past the table read its last entry). */
-static inline uint32_t sh4der_core_argb(const sh4der_core_frame_t *f, uint8_t weight) {
-    return f->argb[weight < SH4DER_CORE_LEVELS ? weight : SH4DER_CORE_LEVELS - 1];
+/* ------------------------------------------------------------------------ */
+/* The effects' shared steps (inline; a trailing underscore: not for callers). */
+
+/* A bit test: under -ffast-math a float compare against NaN folds away. */
+static inline int sh4der_finite_(float x) {
+    union { float f; uint32_t u; } v;
+
+    v.f = x;
+    return (v.u & 0x7f800000u) != 0x7f800000u;
+}
+
+static inline int sh4der_unit_(float x) {
+    return sh4der_finite_(x) && x >= 0.0f && x <= 1.0f;
+}
+
+#ifndef SH4DER_CORE_NO_SH4ZAM
+static inline float sh4der_len2_(float a, float b) { return shz_vec2_magnitude_sqr(shz_vec2_init(a, b)); }
+static inline float sh4der_len3_(float a, float b, float c) { return shz_mag_sqr3f(a, b, c); }
+static inline float sh4der_min1_(float x) { return shz_fminf(x, 1.0f); }
+static inline float sh4der_sat_(float x) { return shz_saturatef(x); }
+static inline float sh4der_frac_(float x) { return shz_fractf(x); }   /* x - floor(x): 0..1, negatives too */
+static inline float sh4der_lerp_(float a, float b, float t) { return shz_lerpf(a, b, t); }
+static inline float sh4der_div_(float a, float b) { return shz_divf(a, b); }
+static inline float sh4der_recip_pos_(float x) { return shz_invf_fsrra(x); }   /* x > 0: every caller checked the sign */
+static inline void sh4der_sincos_(float radians, float *s, float *c) {
+    const shz_sincos_t sc = shz_sincosf(radians);
+
+    *s = sc.sin;
+    *c = sc.cos;
+}
+#else
+static inline float sh4der_len2_(float a, float b) { return a * a + b * b; }
+static inline float sh4der_len3_(float a, float b, float c) { return a * a + b * b + c * c; }
+static inline float sh4der_min1_(float x) { return x > 1.0f ? 1.0f : x; }
+static inline float sh4der_sat_(float x) { return x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x; }
+static inline float sh4der_frac_(float x) { return x - floorf(x); }
+static inline float sh4der_lerp_(float a, float b, float t) { return a + (b - a) * t; }
+static inline float sh4der_div_(float a, float b) { return a / b; }
+static inline float sh4der_recip_pos_(float x) { return 1.0f / x; }
+static inline void sh4der_sincos_(float radians, float *s, float *c) {
+    *s = sinf(radians);
+    *c = cosf(radians);
+}
+#endif
+
+/* SH4DOW-DC's column feather: 1 inside the core, smoothstep down to 0 at the outer radius. Called only with d2 < outer2.
+   Inside the core it answers before any root (FSRRA's 1 / sqrt(0) would make the root of 0 NaN); between the core and the
+   outer radius it is sh4dow_feather_in_ itself, whose contract (inner2 < d2 < outer2) the two tests guarantee. */
+static inline float sh4der_falloff_(float d2, float inner, float inv_feather) {
+    if (d2 <= inner * inner)
+        return 1.0f;
+    return sh4dow_feather_in_(d2, inner, inv_feather);
 }
 
 #ifdef __cplusplus

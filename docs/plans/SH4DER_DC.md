@@ -1,5 +1,7 @@
 # SH4DER-DC: the energy sword's moving glow and its point light
 
+> **Library layout (2026-10-26):** the sword's library is now the blade effect of **SH4DER-CORE**, `third_party/sh4der-core` (`sh4der_blade.h`, `sh4der_blade_*`, `SH4DER_BLADE_*`; it requires SH4DOW-DC). See [SH4DER_CORE.md](SH4DER_CORE.md). Paths below are the current ones. The API names in the design sections are the pre-merge ones: `sh4der_*` is now `sh4der_blade_*` and `SH4DER_*` tuning is `SH4DER_BLADE_*`. The design is unchanged.
+
 Status 2026-10-26: library, converter flag and lane A integration (level.c, dynlight, Makefile, credits) coded in the shared tree; kos-cc clean (level, dynlight, sh4der_dc, credits_text: 0 warnings); host tests green. Pak rebake (a50 b30 b40 c40 d20 d40) by the image build session; dev image and boot pending.
 
 Her request: the energy sword gets a point light just above the handle, and a SH4DOW-DC style effect that oscillates, built as a new library SH4DER-DC on SH4DOW-DC's structure. It targets parts of an item by **material group**, not by bone or texture. It takes its colour from the texture, glows, pulses and moves, using 1-2 tubes and blockers that rotate around and through the blade. She also asked for a labelled storyboard.
@@ -50,15 +52,15 @@ The tag values were read from the a50 map with `tools/assets/halotags.py`. OpenC
 
 ## (a) Design
 
-### The library: `third_party/sh4der-dc`
+### The library: `third_party/sh4der-core`
 
 It is laid out the same way as SH4DOW-DC:
 
 | File | What it holds |
 | --- | --- |
-| `include/sh4der_dc.h` | The API; per-vertex inline |
-| `src/sh4der_dc.c` | `sh4der_prepare`, `sh4der_shade` |
-| `test/sh4der_test.c` | The tests |
+| `include/sh4der_blade.h` | The API; per-vertex inline |
+| `src/sh4der_blade.c` | `sh4der_prepare`, `sh4der_shade` |
+| `test/blade_test.c` | The tests |
 | `example/example.c` | An example caller |
 | `README.md`, `AGENTS.md`, `LICENSE` | Same terms as SH4DOW-DC's |
 | `Makefile` | `test`, `test-shz`, `dc` targets |
@@ -184,7 +186,7 @@ Read as motion: a slow cyan swirl goes round the blade once every 6.4 s and ligh
 ## (d) Tests, integration, lanes, credits
 
 **Host tests (lane B, the real library).**
-- `third_party/sh4der-dc/test/sh4der_test.c` pins the reference numbers from `tools/sh4der_storyboard.py` `sh4der_ref`:
+- `third_party/sh4der-core/test/blade_test.c` pins the reference numbers from `tools/sh4der_storyboard.py` `sh4der_ref`:
   - tick 0: (0.20, 0, 0.06) = 0.4112, (0.20, 0, −0.05) = 0.2200
   - tick 48: 1.0000 / 0.6099; tick 144: 0.4000 / 1.0000
   - tick 24: 0.3100 everywhere tested
@@ -198,7 +200,7 @@ Read as motion: a slow cyan swirl goes round the blade once every 6.4 s and ligh
   - a bad-params refusal
   - `turns` integer validation so the period closes
 - `make test` (plain C) and `make test-shz` (SH4ZAM software back-end, tol 5e-4).
-- `tests/test_sh4der_dc.py`, modelled on `tests/test_sh4dow_dc.py`:
+- `tests/test_sh4der_core.py`, modelled on `tests/test_sh4dow_dc.py`:
   - builds both paths with gcc `-Werror`
   - checks the standalone rule
   - compiles the README C blocks
@@ -212,7 +214,7 @@ Read as motion: a slow cyan swirl goes round the blade once every 6.4 s and ligh
 
 | Lane | Files | When |
 | --- | --- | --- |
-| B (now, shared tree) | `third_party/sh4der-dc/**`, `tests/test_sh4der_dc.py`, `tools/sh4der_storyboard.py`, `docs/images/sh4der_sword_storyboard.png`, this doc | now |
+| B (now, shared tree) | `third_party/sh4der-core/**`, `tests/test_sh4der_core.py`, `tools/sh4der_storyboard.py`, `docs/images/sh4der_sword_storyboard.png`, this doc | now |
 | B (after the lead OKs the format bit) | `tools/assets/convert_models.py` (name table, flag bit 6, effect id, colour into the detail floats, docstring), its test | needs a pak rebuild of a50 / b30 / b40 / c40 / d20 / d40 |
 | A (after 77's held_model piece + "go lane A") | `Makefile` (OBJS + include, like sh4dow); `src/level.c` (model load: `sh4der_mask`; `draw_regions` / held-weapon draw: SH4DER parts → `sh4der_shade` + untextured additive header; the per-instance phase; light push + LIGHTMAP ambient fold; camo fade); `src/dynlight.c/.h` (`dynlight_frame_push`); `src/credits_text.c` + `tests/credits_test.c` | after the go |
 
@@ -244,13 +246,13 @@ The blade vertices in the DCMD record are model space in the bind pose, and a he
 | File | Change |
 | --- | --- |
 | `tools/assets/convert_models.py` | `SHADER_SH4DER = 64` (bit 6; bit 5 is SHADER_METER) and `SH4DER_SHADERS = {"weapons\energy sword\shaders\es blade top": 1, "...\es blade bottom": 1}` (matched by tag name).<br>• The effect id goes in shader flags bits 20..23.<br>• The colour is the UV-area-weighted average of the part's base map, brightest channel 1. It goes into the detail entry's `su`, `sv` and `far_sq`, with an assert that the entry is not detail-eligible.<br>• Docstring rows. A test: flag only on named shaders; with the a50 pak, exactly 2782/2783 of 2779.<br>• Rebuild a50, b30, b40, c40, d20 and d40 paks. |
-| `Makefile` | `SH4DER_DC = third_party/sh4der-dc`, `MATHFLAGS += -I$(SH4DER_DC)/include`, `OBJS += build/sh4der_dc.o`, and a `build/sh4der_dc.o: $(SH4DER_DC)/src/sh4der_dc.c` rule copied from the sh4dow one. No stamp is needed: there are no size macros. |
+| `Makefile` | (Now, after the merge:) `SH4DER_CORE = third_party/sh4der-core`, one `MATHFLAGS += -I$(SH4DER_CORE)/include`, `OBJS += build/sh4der_core.o build/sh4der_blade.o build/sh4der_holo.o`, one rule `build/sh4der_%.o: $(SH4DER_CORE)/src/sh4der_%.c`. No stamp is needed: there are no size macros. |
 | `src/level.c` (model load, about :5226) | `#define MODEL_SHADER_SH4DER 64u`. Each `model_t` gains `uint32_t sh4der_mask` (first 32 shaders) and `float sh4der_rgb[3]` (read from that shader's detail floats; a missing or bad colour falls back to the CE light colour (0, 1, 1)). Reset in the load reset. |
 | `src/level.c` (draw path) | • `held_card_t` gains `int16_t actor` (−1 for a dropped weapon), set in `capture_held`. `draw_weapon_mesh` takes it and sets `draw_sh4der_phase = 57 * actor` (0 for a drop).<br>• In `draw_regions`, about :10017: a kind 2 part whose shader is in `sh4der_mask` uses a new `sh4der_header` (`pvr_poly_cxt_col` TR, blend SRCALPHA/ONE so a fading weapon fades its blades, depth write off, made in `make_glass_header`). Its texture is never looked up.<br>• In `draw_part`, after the base `part_vertices` (where `head_ss_part_vertices` hooks): `sh4der_part_vertices(m, src, n)` = one `sh4der_prepare` per part (`ticks + phase`, fade 1), then `xf_argb[i] = alpha | sh4der colour × brightness` for on-screen vertices.<br>• The port has **no active camouflage** (level.c:13708), so fade is 1. The OpenCE × (1 − camo) applies when camo exists.<br>• No VERBOSE row (it would change VB_ROWS and its pins). |
 | `src/dynlight.h` / `.c` | `int dynlight_frame_push(dynlight_frame_t *f, const dynlight_frame_light_t *l)`. When the frame is full it replaces the farthest from the camera, else it appends. `object = -1`.<br>• `dynlight_pick` / `dynlight_reach` index `s->placement[l->object]` only under DONT_LIGHT_OWN, which the sword light lacks (checked dynlight.c:338, :363). Still to check: the level.c consumers of `l->object` / `l->gel` (`dyn_object_prepare`, `dynlight_draw_world`). |
 | `src/level.c` (`dyn_frame_update`, about :9266) | After `dynlight_frame`, at OBJECT LIGHTING ≥ LIGHTS, push one light per held sword in last frame's `held_cards` (one frame of lag, 33 ms; captures happen during draw):<br>• pos = card pos + r·(0.04, 0, 0.008)<br>• colour (0, 1, 1) × `frame.light`<br>• radius 0.875, flags DYNAMIC \| NO_SPECULAR, fscale 0, gel −1<br>At LIGHTMAP: a `sword_glow_object(c, r, L)` beside `lamp_glow_object` (about :9358) folds the same lights into the ambient of objects within 0.875 + r. |
 | `src/credits_text.c` (:83) + `tests/credits_test.c` (:36) | After the SH4DOW-DC block: `N("SH4DER-DC"), N("(Energy sword glow)"), N("Copyright (c) 2026 Jilted Valkyrie"), B,`. Pin the three lines in credits_test, and check the `last` index still holds. |
-| `tests/test_sh4der_dc.py` | `ClientTests`: Makefile wiring, the level.c call sites (mask, header, part hook, light push), the `dynlight_frame_push` host test, and the converter flag test. |
+| `tests/test_sh4der_core.py` | `ClientTests`: Makefile wiring, the level.c call sites (mask, header, part hook, light push), the `dynlight_frame_push` host test, and the converter flag test. |
 
 **Checks.**
 - kos-cc exit code and a .o check for level.o, dynlight.o and sh4der_dc.o.

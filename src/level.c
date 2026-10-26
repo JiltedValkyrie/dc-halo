@@ -159,8 +159,8 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #include "pilot_fire.h"   /* the AI fighter pilot's fire-state machine (tests/banshee_pilot_fire_test.c) */
 #include "sh4dow_dc.h"   /* third_party/sh4dow-dc/include: the soft limb self-shadow library (head_ss_*) */
 #include "head_ss_cache.h"   /* head_ss_*'s pack cache and vertex runs (tests/head_ss_cache_test.c) */
-#include "sh4der_dc.h"   /* third_party/sh4der-dc/include: the tube / blocker glow of a material group (the energy sword's blades, sh4der_*) */
-#include "sh4der_core.h"   /* CORTANA2: third_party/sh4der-core/include: Cortana's chest core and breath constants (SH4DER_CORE_*) */
+#include "sh4der_blade.h"   /* third_party/sh4der-core/include: SH4DER-CORE's blade effect, the tube / blocker glow of a material group (the energy sword's blades, sh4der_blade_*) */
+#include "sh4der_holo.h"   /* CORTANA2: SH4DER-CORE's holo effect: Cortana's chest core constants (SH4DER_HOLO_*) and the shared breath span (SH4DER_BREATH_SPAN) */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
 #define NEAR_Z_WORLD 0.0625f   /* rasterizer_global_defaults.near_clip_distance */
@@ -577,11 +577,11 @@ static pvr_poly_hdr_t glass_header;
  * vertex colour. glass_rgb: XF_GLASS's and the model glass base pass's colour (the record's tint; the old invented wash without a record). */
 static pvr_poly_hdr_t glass_tint_header;
 static float glass_rgb[3] = { .68f, .78f, .88f };
-/* SH4DER-DC (third_party/sh4der-dc, docs/plans/SH4DER_DC.md): the energy sword's blades are drawn untextured and additive (sh4der_header), each
+/* SH4DER-CORE's blade effect (third_party/sh4der-core, docs/plans/SH4DER_DC.md): the energy sword's blades are drawn untextured and additive (sh4der_header), each
  * vertex coloured by the library's moving tubes, blocker and pulse (sh4der_part_vertices). A Dreamcast stand-in for the sword's two glw! widgets
  * (OpenCE objects/widgets/glow.c: 64 particles each turning round the blade at 1 rad/s), which the port does not render. */
 static pvr_poly_hdr_t sh4der_header;
-static sh4der_params_t sh4der_params;
+static sh4der_blade_params_t sh4der_params;
 static int glass_tint_on;   /* draw_chunk: the chunk is being drawn as the glass tint pass (XF_GLASS whatever its kind) */
 static uint8_t draw_alpha = 255;
 static uint8_t draw_kind;
@@ -1245,7 +1245,7 @@ static void make_glass_header(void) {
     c.blend.src = PVR_BLEND_SRCALPHA;   /* the vertex alpha is draw_alpha: a fading weapon (draw_fade) fades its blades too */
     c.blend.dst = PVR_BLEND_ONE;
     pvr_poly_compile(&sh4der_header, &c);
-    sh4der_params_default(&sh4der_params);   /* the shipped sword (SH4DER_* in sh4der_dc.h; her rulings 2026-10-26) */
+    sh4der_blade_params_default(&sh4der_params);   /* the shipped sword (SH4DER_BLADE_* in sh4der_blade.h; her rulings 2026-10-26) */
 }
 
 /* A linear scan of every texture of the pak. The HUD asks twice per sprite every frame (level_hud_texture, level_hud_size: about 100 asks,
@@ -5069,7 +5069,7 @@ static model_detail_t *load_model_detail(const uint8_t *d, uint32_t size, uint16
     return dt;
 }
 
-/* SH4DER-DC (docs/plans/SH4DER_DC.md): the colour of the model's SH4DER group, which convert_models.py sh4der_colour wrote into its shader's
+/* SH4DER-CORE's blade effect (docs/plans/SH4DER_DC.md): the colour of the model's SH4DER group, which convert_models.py sh4der_colour wrote into its shader's
  * (never eligible) detail entry su, sv, far_sq; the sword light's tag colour (0, 1, 1) when it is missing or not a colour. */
 static void load_model_sh4der(model_t *m, const uint8_t *d, uint32_t size, uint16_t version) {
     static const float fallback[3] = { 0.0f, 1.0f, 1.0f };
@@ -8388,7 +8388,7 @@ static __attribute__((noinline)) void texanim_part_apply(const texanim_xf_t *t, 
 }
 /* SH4DER-DC: the part being drawn is a MODEL_SHADER_SH4DER group (draw_regions sets it with sh4der_fr prepared for this instance). */
 static int draw_sh4der;
-static sh4der_frame_t sh4der_fr;
+static sh4der_blade_frame_t sh4der_fr;
 static uint32_t sh4der_phase;          /* draw_weapon_mesh: 57 x the holder's actor index (OpenCE object_compute_function_values' per object phase), 0 otherwise */
 /* The game's tick for the glow: the gameplay tick in a live campaign (the effect stops with the game), else the wall clock at 30 Hz (dyn_frame_update's). */
 static uint32_t sh4der_tick(void) {
@@ -8401,7 +8401,7 @@ static __attribute__((noinline)) void sh4der_part_vertices(const model_t *m, con
     const float r = m->sh4der_rgb[0] * brightness, g = m->sh4der_rgb[1] * brightness, b = m->sh4der_rgb[2] * brightness;
     for (uint32_t i = 0; i < vertex_count; i++) {
         const float *v = (const float *)(src + i * 24);
-        const float k = sh4der_intensity(&sh4der_fr, v[0], v[1], v[2]);
+        const float k = sh4der_blade_intensity(&sh4der_fr, v[0], v[1], v[2]);
         float *o = &xf[i * XF_STRIDE];
         o[5] = r * k; o[6] = g * k; o[7] = b * k;
         if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD))) xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
@@ -8420,11 +8420,11 @@ static __attribute__((noinline)) void sh4der_part_vertices(const model_t *m, con
 static const float cortana2_pelvis_bind[3] = { -0.006444950f, 0.0f, 0.094386101f };   /* node 0's bind origin (characters\cortana\cortana) */
 typedef struct { int32_t index; uint32_t ms; float average; } cortana2_slot_t;
 static cortana2_slot_t cortana2_slots[2] = { { -1, 0, 0.0f }, { -1, 0, 0.0f } };
-static float cortana2_a = SH4DER_CORE_GLOW_BASE * SH4DER_CORE_BODY, cortana2_k = SH4DER_CORE_BASE * SH4DER_CORE_ADD;
+static float cortana2_a = SH4DER_HOLO_GLOW_BASE * SH4DER_HOLO_BODY, cortana2_k = SH4DER_HOLO_BASE * SH4DER_HOLO_ADD;
 static float cortana2_breath_of(int index, const anim_mat_t *skin, unsigned nodes) {
     if (!skin || nodes <= CORTANA2_SPINE1_NODE) return 0.5f;
     const float *P = skin[CORTANA2_PELVIS_NODE].elem, *S = skin[CORTANA2_SPINE1_NODE].elem;   /* columns: the images of the bind axes; 9..11 the translation */
-    const float cx = SH4DER_CORE_X, cy = SH4DER_CORE_Y, cz = SH4DER_CORE_Z;
+    const float cx = SH4DER_HOLO_X, cy = SH4DER_HOLO_Y, cz = SH4DER_HOLO_Z;
     const float *o = cortana2_pelvis_bind;
     const float chest[3] = { shz_fmaf(S[0], cx, shz_fmaf(S[3], cy, shz_fmaf(S[6], cz, S[9]))), shz_fmaf(S[1], cx, shz_fmaf(S[4], cy, shz_fmaf(S[7], cz, S[10]))),
                              shz_fmaf(S[2], cx, shz_fmaf(S[5], cy, shz_fmaf(S[8], cz, S[11]))) };
@@ -8439,24 +8439,24 @@ static float cortana2_breath_of(int index, const anim_mat_t *skin, unsigned node
     const float dt = (float)(texanim_ms - s->ms) * 0.001f;
     s->ms = texanim_ms;
     s->average = shz_fmaf(raw - s->average, shz_fminf(1.0f, shz_divf(dt, CORTANA2_TAU_S)), s->average);
-    return shz_saturatef(shz_fmaf(raw - s->average, 1.0f / SH4DER_CORE_BREATH_SPAN, 0.5f));
+    return shz_saturatef(shz_fmaf(raw - s->average, 1.0f / SH4DER_BREATH_SPAN, 0.5f));
 }
 /* Once per Cortana placement per frame, before its parts are drawn (draw_models): this placement's a and k. */
 static void cortana2_prepare(int index, const anim_mat_t *skin, unsigned nodes) {
     const float b = cortana2_breath_of(index, skin, nodes);
-    cortana2_a = shz_fmaf(SH4DER_CORE_GLOW_AMP, b, SH4DER_CORE_GLOW_BASE) * SH4DER_CORE_BODY;
-    cortana2_k = shz_fmaf(SH4DER_CORE_AMP, b, SH4DER_CORE_BASE) * SH4DER_CORE_ADD;
+    cortana2_a = shz_fmaf(SH4DER_HOLO_GLOW_AMP, b, SH4DER_HOLO_GLOW_BASE) * SH4DER_HOLO_BODY;
+    cortana2_k = shz_fmaf(SH4DER_HOLO_AMP, b, SH4DER_HOLO_BASE) * SH4DER_HOLO_ADD;
 }
 /* After the base pass wrote xf (PV_FLAT, so her positions are untouched): each vertex's level from its bind position (the vertex record's x y z),
  * on the fly. The packed copy of an unclipped vertex as well; the alpha is the draw's (a fade). */
 static __attribute__((noinline)) void cortana2_part_vertices(const uint8_t *src, uint32_t vertex_count) {
     const uint32_t alpha = (uint32_t)draw_alpha << 24;
-    const float outer2 = SH4DER_CORE_OUTER * SH4DER_CORE_OUTER;
-    const float inv = shz_invf_fsrra(outer2 - SH4DER_CORE_INNER * SH4DER_CORE_INNER);
+    const float outer2 = SH4DER_HOLO_OUTER * SH4DER_HOLO_OUTER;
+    const float inv = shz_invf_fsrra(outer2 - SH4DER_HOLO_INNER * SH4DER_HOLO_INNER);
     const float a = cortana2_a, k = cortana2_k;
     for (uint32_t i = 0; i < vertex_count; i++) {
         const float *v = (const float *)(src + i * 24);
-        const float d2 = shz_mag_sqr3f(v[0] - SH4DER_CORE_X, v[1] - SH4DER_CORE_Y, v[2] - SH4DER_CORE_Z);
+        const float d2 = shz_mag_sqr3f(v[0] - SH4DER_HOLO_X, v[1] - SH4DER_HOLO_Y, v[2] - SH4DER_HOLO_Z);
         const float x = shz_saturatef((outer2 - d2) * inv);
         const float w = x * x * shz_fmaf(x, -2.0f, 3.0f);   /* smoothstep on d^2: 1 within the core, 0 from the outer radius */
         const float level = shz_fminf(1.0f, shz_fmaf(k, w, a)) * brightness;
@@ -9400,7 +9400,7 @@ static int dyn_cluster_visible(int cluster, void *user) {
     return cluster >= 0 && cluster < (int)counts[1] && cluster < 256 && visible[cluster];
 }
 
-/* The held energy sword's light (SH4DER-DC, docs/plans/SH4DER_DC.md (c)): OpenCE attaches ligh 'energy sword dynamic' to the weapon (objects.c:3295-3340
+/* The held energy sword's light (SH4DER-CORE's blade effect, docs/plans/SH4DER_DC.md (c)): OpenCE attaches ligh 'energy sword dynamic' to the weapon (objects.c:3295-3340
  * attachments_new -> object_lights.c:851 light_new): omni, radius 0.875, cyan (0, 1, 1), dynamic, no specular, constant (weapon A out = ready = 1). The port
  * exports no weapon light (export_dynamic_lights.py), so each sword held last frame (held_cards: captured while drawing, one frame behind) makes one here.
  * Her rulings 2026-10-26 (departures): it sits just above the grip, not at the marker 'flare' (0.30, 0, 0.0006), and breathes with the blade's pulse
@@ -9415,18 +9415,18 @@ static void sword_lights_update(void) {
     for (uint32_t k = 0; k < held_count && k < GP_MAX_ACTORS && sword_light_count < SWORD_LIGHTS_MAX; k++) {
         const held_card_t *h = &held_cards[k];
         if (h->model >= model_count || !models[h->model].sh4der_mask) continue;
-        sh4der_frame_t f;
-        if (!sh4der_prepare(&f, &sh4der_params, sh4der_tick() + (h->actor >= 0 ? 57u * (uint32_t)h->actor : 0u), 1.0f)) continue;
+        sh4der_blade_frame_t f;
+        if (!sh4der_blade_prepare(&f, &sh4der_params, sh4der_tick() + (h->actor >= 0 ? 57u * (uint32_t)h->actor : 0u), 1.0f)) continue;
         dynlight_frame_light_t *l = &sword_lights[sword_light_count++];
         memset(l, 0, sizeof(*l));
         for (int a = 0; a < 3; a++) {   /* h->r is row-major: world = pos + r x at */
-            l->pos[a] = h->pos[a] + h->r[a * 3] * sword_light_at[0] + h->r[a * 3 + 1] * sword_light_at[1] + h->r[a * 3 + 2] * sword_light_at[2];
+            l->pos[a] = h->pos[a] + shz_dot6f(h->r[a * 3], h->r[a * 3 + 1], h->r[a * 3 + 2], sword_light_at[0], sword_light_at[1], sword_light_at[2]);
             l->colour[a] = sword_light_rgb[a] * f.light;
         }
         l->fwd[0] = 1.0f;
         l->radius = SWORD_LIGHT_RADIUS;
         l->inv_r2 = 1.0f / (SWORD_LIGHT_RADIUS * SWORD_LIGHT_RADIUS);
-        l->brightness = l->colour[0] * 0.299f + l->colour[1] * 0.587f + l->colour[2] * 0.114f;   /* dynlight.c light_eval's */
+        l->brightness = shz_dot6f(l->colour[0], l->colour[1], l->colour[2], 0.299f, 0.587f, 0.114f);   /* dynlight.c light_eval's luma */
         l->fscale = 0.0f;   /* omni */
         l->foffset = 1.0f;
         l->object = -1;
@@ -10262,7 +10262,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             draw_tint = kind == 2 ? (shader < 32 && (m->meter_mask >> shader & 1u) ? meter_tint : actor_tint_of(m, (unsigned)shader)) : NULL;   /* P2: the actor's tinted additive shader; a viewer gauge breathes */
             draw_cc = (kind == 0 || kind == 3) && m->cc[shader] && !(m->cc[shader] & MODEL_CC_MAP) && cc_colour.m == m ? cc_colour.rgb[(m->cc[shader] & 15u) - 1] : NULL;   /* step 1 */
             if (sh4) {   /* this instance's tubes, blocker and pulse (a few FSCA), its phase from draw_weapon_mesh */
-                sh4der_prepare(&sh4der_fr, &sh4der_params, sh4der_tick() + sh4der_phase, 1.0f);   /* fade 1: the port has no active camouflage */
+                sh4der_blade_prepare(&sh4der_fr, &sh4der_params, sh4der_tick() + sh4der_phase, 1.0f);   /* fade 1: the port has no active camouflage */
                 draw_sh4der = 1;
             }
             draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL);
