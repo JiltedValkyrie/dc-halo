@@ -223,6 +223,12 @@ HALO_LODS_EXCLUDED = {"vehicles\\lifepod\\lifepod"}
 VEHICLE_FAR_CUTS = {"vehicles\\c_dropship\\c_dropship", "vehicles\\wraith\\wraith", "vehicles\\scorpion\\scorpion", "vehicles\\pelican\\pelican"}
 
 
+# The Elite special (her ruling 2026-10-26: "Halo's own medium and low for the special elite are great. Use those for all modes for LODs near
+# and far"): every OBJECT DETAIL draws Halo's own MEDIUM geometry near and its LOW geometry far, whole (no budget cut, no tier paks). Its Halo
+# detail cutoffs are all 0, so the budget rule drew a machine cut of super high near and Halo's super low far, which has no jaw and no teeth.
+CHARACTER_SLOT_LODS = {"characters\\elite\\elite_special\\elite_special": ("medium", "low")}
+
+
 def halo_lods_of(path):
     """The HALO_LODS slots of a model tag path, None when it is converted by the budget rules."""
     if path in HALO_LODS_EXCLUDED:
@@ -682,6 +688,8 @@ def convert(m, tag, only_low=False):
                 low = order[-1] if order else -1   # OpenCE's lowest authored geometry; preserve complete limbs.
                 if char_slot:
                     best = slot_geometry(p, geoms, char_slot)
+                if tag.path in CHARACTER_SLOT_LODS:   # Halo's own near / far slots, whole
+                    best, low = (slot_geometry(p, geoms, s) for s in CHARACTER_SLOT_LODS[tag.path])
             first_marker = len(markers)
             for mk in p["markers"]:
                 markers.append(mk)
@@ -700,6 +708,8 @@ def convert(m, tag, only_low=False):
     prop = tag.index in PROP_MODELS and not vehicle and not only_low
     hand_cut = bool(OVERRIDE) and tag.path in FAR_ONLY   # the lifepod's hand cut (import/3d, blender_decimate_prop.py) is the model: no second machine pass over it
     budget = None if (halo_lods or DECIMATE or only_low or prop or hand_cut or ("\\fp\\") in tag.path or not BUDGETS) else BUDGETS.get(tag.index, DEFAULT_BUDGET)
+    if biped and tag.path in CHARACTER_SLOT_LODS:
+        budget = None   # Halo's own slots are the model: no machine pass
     if char_slot:
         budget = None   # a character tier: the hand cut is the model, no machine pass over it
     if vehicle and budget is not None:
@@ -1069,6 +1079,10 @@ def convert(m, tag, only_low=False):
     if prop:
         far_total = sum(max((gtris(l, True) for _, _, l, _, _ in perms[f:f + c] if l >= 0), default=0) for _, f, c in regions)
         stats["prop_lod"] = {"near_tris": model_total, "far_tris": far_total, "hand_cut": bool(OVERRIDE)}
+    if biped and tag.path in CHARACTER_SLOT_LODS:
+        near_slot, far_slot = CHARACTER_SLOT_LODS[tag.path]
+        stats["slot_lods"] = {"near_slot": near_slot, "far_slot": far_slot, "near_tris": model_total,
+                              "far_tris": sum(max((gtris(l) for _, _, l, _, _ in perms[f:f + c] if l >= 0), default=0) for _, f, c in regions)}
     if weapon_own_far:
         stats["weapon_lod"] = {"far_tris": sum(max((gtris(l) for _, _, l, _, _ in perms[f:f + c] if l >= 0), default=0) for _, f, c in regions)}
     if vehicle and (budget is not None or halo_lods):
@@ -1143,7 +1157,7 @@ def opence_low_slot(tag):
 def low_tier_candidate(tag):
     """An uncut non-hero character (not character_tiered): its Performance blob may be Halo's own lowest drawn slot (LOW_TIER_UNCUT)."""
     return (LOW_TIER_UNCUT and CHARACTER_TIERS_ON and tag.index in BIPED_MODELS and tag.path not in HERO_MODELS and not halo_lods_of(tag.path)
-            and not character_tiered(tag))
+            and tag.path not in CHARACTER_SLOT_LODS and not character_tiered(tag))
 
 
 def convert_low_tier(m, tag):
