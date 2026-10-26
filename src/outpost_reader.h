@@ -1,6 +1,6 @@
 /* The OUTPOST free reader (Halo: DCE DEPARTURE, not OpenCE): the opening's scroll (outpost_intro.h) reused for the diaries and the mission reports. Not the campaign credits: those keep their
  * own timed roll. Each mission unlocks a report of what happened once you beat it (oi_doc_t.unlock_bit); reading one to the end earns extra points the FIRST time only.
- * Behaviour (hers): the text auto-scrolls from the first line, on by default; the moment the player scrolls by hand (up / down arrows, the D-pad, the left or single stick) the auto-scroll
+ * Behaviour (hers): the text auto-scrolls from the first line, on by default; the moment the player scrolls by hand (up / down arrows, the D-pad, the left or single stick, the right stick of a DUAL STICK pad) the auto-scroll
  * pauses; the pause / play button toggles it (the Dreamcast pad has no SELECT: A does it, Space on the keyboard); B, START or Esc closes the page.
  * Portable (no KOS), host tested by tests/outpost_intro_test.c. outpost_intro_play.c (Dreamcast) runs it. */
 #ifndef DCE_OUTPOST_READER_H
@@ -10,9 +10,9 @@
 #include "controls.h"
 #include "outpost_intro.h"
 
-#define OI_READ_SPEED 12.0f     /* px/s of the auto-scroll: a line (21.5 px) every 1.8 s, a calm reading pace (the opening is slower on purpose: it is timed to the song) */
+#define OI_READ_SPEED 15.0f     /* px/s of the auto-scroll: a line (21.5 px) every 1.4 s; was 12 (a line every 1.8 s), 25 % faster at her request (the opening is slower on purpose: it is timed to the song) */
 #define OI_MANUAL_SPEED 150.0f  /* px/s at full stick or a held arrow */
-#define OI_STICK_DEAD 0.25f
+#define OI_STICK_DEAD_RAW 48    /* the menus' stick threshold, of 127 (menu.c MENU_STICK_DEAD): inside it the stick does nothing, past it the speed grows from 0 to OI_MANUAL_SPEED at full deflection */
 /* The reader starts with the first line already inside the text band (its baseline just under the top fade). At y 0 the first line sits at the bottom edge, below the band's fade (baseline
  * 436, the band ends at CREDITS_TEXT_BOTTOM 396): the page showed the title and the stars only, for 3.3 s at OI_READ_SPEED (her boot report: an empty body). The timed opening and the
  * credits start the same way on purpose (the text rolls in from below with the song); a page she reads at her own pace does not. y never goes above OI_READ_START. */
@@ -43,7 +43,7 @@ static inline void outpost_reader_init(oi_reader_t *r, const oi_doc_t *d) {
 static inline int outpost_reader_update(oi_reader_t *r, float dt, const oi_reader_in_t *in) {
     if (in->close) r->closed = 1;
     if (in->toggle) r->auto_on = (uint8_t)!r->auto_on;
-    const float m = in->move > OI_STICK_DEAD ? in->move : in->move < -OI_STICK_DEAD ? in->move : 0.0f;
+    const float m = in->move > 1.0f ? 1.0f : in->move < -1.0f ? -1.0f : in->move;   /* the input has applied the dead zone (outpost_reader_input) */
     if (m != 0.0f) {
         r->auto_on = 0;
         r->y += m * OI_MANUAL_SPEED * dt;
@@ -63,11 +63,24 @@ static inline unsigned outpost_reader_reward(uint32_t *read_mask, unsigned doc, 
     return OI_READ_POINTS;
 }
 
-/* The input mapping from the controls' own input (controls_dc_poll): the arrows (HID Up 0x52, Down 0x51) and the D-pad up / down, the stick's y (DC: up is negative) at the first stick; Space
+/* One stick axis (-128..127, up negative) as a scroll speed -1 .. 1: nothing inside the menus' dead zone, then linear to 1 at full deflection (no jump when it leaves the dead zone). */
+static inline float oi_stick_axis(int d) {
+    const int a = d < 0 ? -d : d;
+    if (a <= OI_STICK_DEAD_RAW) return 0.0f;
+    const float k = (float)(a - OI_STICK_DEAD_RAW) / (float)(127 - OI_STICK_DEAD_RAW);
+    return (k > 1.0f ? 1.0f : k) * (d < 0 ? -1.0f : 1.0f);
+}
+
+/* The input mapping from the controls' own input (controls_dc_poll): the arrows (HID Up 0x52, Down 0x51) and the D-pad up / down, the stick's y (DC: up is negative) at the first stick and, on a pad
+ * with a second stick (DUAL STICK), the right stick measured from where it rests (as menu_pad_input does; the one with the larger deflection wins); Space
  * (0x2c) or A toggles the auto-scroll; B, START (Esc is START in controls_dc.c) or Esc (0x29) closes. `prev` is last frame's input for the edges. */
 static inline int oi_key_down(const controls_input_t *in, unsigned usage) { return (in->keys[usage >> 3] >> (usage & 7)) & 1; }
 static inline void outpost_reader_input(const controls_input_t *cur, const controls_input_t *prev, oi_reader_in_t *out) {
-    float m = (float)cur->ly / 128.0f;
+    float m = oi_stick_axis(cur->ly);
+    if (cur->second_stick) {
+        const float r = oi_stick_axis(cur->ry - cur->ry_rest);
+        if (r * r > m * m) m = r;
+    }
     if (cur->pad >> PAD_DUP & 1u) m = -1.0f;
     if (cur->pad >> PAD_DDOWN & 1u) m = 1.0f;
     if (oi_key_down(cur, 0x52)) m = -1.0f;
