@@ -147,10 +147,10 @@ class RealB40Tests(unittest.TestCase):
         self.assertEqual(9, len(comp.pruned_globals))
         self.assertLessEqual(comp.global_count, cc.SHAKE_TEMP)
 
-    # 132 skipped nodes in 25 ops (133 / 26 before MAP_STARTS P2) (306 with VEHICLES False, 9c P1; 9c P5a made 165 vehicle ops real, 9c P5b the Scorpion's 8). The vehicle ops left are the recordings of units and of
+    # 129 skipped nodes in 24 ops (133 / 26 before MAP_STARTS P2 and P6) (306 with VEHICLES False, 9c P1; 9c P5a made 165 vehicle ops real, 9c P5b the Scorpion's 8). The vehicle ops left are the recordings of units and of
     # the game_win cutscene; the rest is cutscene, presentation and animation leftovers.
     EXPECTED_SKIPS = {
-        "ai_allegiance": 2, "ai_follow_target_ai": 4, "ai_teleport_to_starting_location": 1, "cinematic_set_title": 3, "custom_animation": 24,
+        "ai_allegiance": 2, "ai_follow_target_ai": 4, "ai_teleport_to_starting_location": 1, "custom_animation": 24,
         "device_one_sided_set": 4, "device_set_never_appears_locked": 4, "effect_new_on_object_marker": 1, "object_create_containing": 13,
         "object_destroy_containing": 13, "object_pvs_activate": 3, "object_set_scale": 4, "object_teleport": 4, "objects_attach": 2, "rasterizer_model_ambient_reflection_tint": 2,
         "recording_kill": 2, "recording_play": 3, "recording_time": 1, "sound_class_set_gain": 2, "unit_get_custom_animation_time": 2, "unit_get_health": 4, "unit_set_emotion": 9,
@@ -172,12 +172,18 @@ class RealB40Tests(unittest.TestCase):
         self.assertEqual(round(starts[1]["facing"], 4), round(alt[4], 4))
         self.assertEqual(1, len([n for n in points if n.startswith(b"__startalt_")]))
 
+    def test_chapter_titles_are_screen_events(self):
+        """MAP_STARTS P6: intro / thunder / control (cutscene titles: bounds 425,0,444,597, right, plain, shadow alpha 0, fade 30 / up 120 / 30) are CAMP_SCREEN_TITLE events, no longer skipped."""
+        comp = self.report["compiler"]
+        rows = [(i[2], (int(i[4]) >> 12) & 1, int(i[4]) & 4095) for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["screen"] and i[3] == 2]
+        self.assertEqual([(0, 1, 120), (1, 1, 120), (2, 1, 120)], rows)
+
     def test_the_skip_census(self):
         folded = {}
         for row in self.report["audit"]["skipped"]:
             folded[row["op"]] = folded.get(row["op"], 0) + row["count"]
         self.assertEqual(self.EXPECTED_SKIPS, folded)
-        self.assertEqual(132, sum(folded.values()))   # 133 before MAP_STARTS P2 (game_difficulty_get_real is a predicate now: insertion_turrets wakes on Legendary only); cinematic_set_near_clip_distance is real since CE fidelity A5; ai_exit_vehicle since 9c P1; the palette since 9c P5a / P5b
+        self.assertEqual(129, sum(folded.values()))   # 133 before MAP_STARTS P2 (game_difficulty_get_real is a predicate now: insertion_turrets wakes on Legendary only); cinematic_set_near_clip_distance is real since CE fidelity A5; ai_exit_vehicle since 9c P1; the palette since 9c P5a / P5b
 
     def test_p3_vehicle_ai_ops_are_real_with_the_palette_simulated(self):
         """9c P3 ops on the simulated palette (9c P5a / P5b): 42 ai_vehicle_encounter, 13 radii (Ghosts 10 / 15 / 20 wu, turrets), 3 turret

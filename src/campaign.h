@@ -42,7 +42,7 @@ enum { CAMP_MOVIE, CAMP_SPAWN, CAMP_ERASE, CAMP_CHECKPOINT, CAMP_OBJECTIVE,
        CAMP_OBJECT,                   /* object_create (aux 0) / object_destroy (aux 1) of the named scenario object arg (hs_library_external.c:446, :474) */
        CAMP_AI,                       /* scripted AI order (src/ai.h AI_OP_*, the event value): arg an ai reference, aux the second reference, a list or a flag */
        CAMP_CONVERSATION,             /* ai_conversation arg: aux 0 begins (the level decides conv_status: 1 plays, 5 unable), aux 1 ends (status 6) */
-       CAMP_SCREEN,                   /* presentation: aux CAMP_SCREEN_*, arg the flag / string index / ticks, value the packed rgb of a fade */
+       CAMP_SCREEN,                   /* presentation: aux CAMP_SCREEN_*, arg the flag / string index / ticks, value the packed rgb of a fade; TITLE: value = up_time ticks | no_shadow << 12 */
        CAMP_SHAKE,                    /* player_effect_set_max_translation (aux 0) / _rotation (aux 1): arg the first of three consecutive globals */
        CAMP_PLAYER,                   /* the player's unit and controls: aux CAMP_PLAYER_*, arg and value as listed there */
        CAMP_CAMERA,                   /* scripted camera and cinematic mode: aux CAMP_CAMERA_* */

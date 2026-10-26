@@ -941,7 +941,7 @@ void hud_game_silence(void) { hud_sound_stop_loops(&sounds, &sound_io); }
 
 /* ---- screen effects: the letterbox, the chapter title and the fade ---- */
 static struct { int on, last; float amount; } letterbox;
-static struct { int string, start; } title = { -1, 0 };
+static struct { int string, start, up, no_shadow; } title = { -1, 0, 120, 0 };
 static struct { uint32_t rgb; int ticks, start, out, active; } fade;
 static struct { uint32_t rgb; int ticks, start, active; float intensity; } flash;   /* a damage effect's screen flash */
 
@@ -991,7 +991,9 @@ void hud_game_screen_reset(void) {
 
 void hud_game_screen(int kind, int arg, uint32_t rgb, int now) {
     if (kind == CAMP_SCREEN_LETTERBOX) { letterbox.on = arg != 0; letterbox.last = now; }
-    else if (kind == CAMP_SCREEN_TITLE) { title.string = arg; title.start = now; }
+    else if (kind == CAMP_SCREEN_TITLE) {   /* arg = the string, rgb = the value: up_time ticks | no_shadow << 12 (0: a package from before MAP_STARTS P6, up 120 with a shadow) */
+        title.string = arg; title.no_shadow = (int)((rgb >> 12) & 1u); title.up = (rgb & 4095u) ? (int)(rgb & 4095u) : 120; title.start = now;
+    }
     else if (kind == CAMP_SCREEN_FLASH) {   /* player_effects.c:530: lighten, intensity = maximum * time left / duration (linear) */
         flash.rgb = rgb & 0xffffff; flash.ticks = arg & 0xffff; flash.start = now; flash.intensity = (float)(arg >> 16) * (1.0f / 255.0f);
         flash.active = flash.ticks > 0;
@@ -1002,8 +1004,8 @@ void hud_game_screen(int kind, int arg, uint32_t rgb, int now) {
 }
 
 /* cinematics.c:295 cinematic_render: bars of 12.5% of the screen that grow and shrink by a second; the title of the scenario's chapter
- * titles (all three of a10: bounds 425..446 by 0..597, right justified, plain, white clamped to 0.8 with a black shadow, fade in 30, up
- * 120, fade out 30 ticks, checked by the converter); player_effects.c screen_fade. */
+ * titles (every campaign title: top 425, right 597, right justified, plain, white clamped to 0.8, a black shadow unless the title's shadow alpha is 0,
+ * fade in 30, full until up_time, fade out 30 ticks: cinematics.c:395-502, checked by the converter); player_effects.c screen_fade. */
 static void draw_screen_effects(int now) {
     /* Full screen effects reach both edges in widescreen: the squeeze maps x about 320, so the rect widens by 1/squeeze (4:3 unchanged); in the 768x480 mode
      * the frame is hud_off wider on each side, in HUD units hud_off / hud_scale_x. */
@@ -1022,10 +1024,11 @@ static void draw_screen_effects(int now) {
     }
     if (title.string >= 0) {
         float t = (float)(now - title.start), amount = 1.0f;
-        if (t >= 30.0f + 120.0f + 30.0f) title.string = -1;
+        if (t >= (float)title.up + 30.0f) title.string = -1;   /* cinematics.c:498: gone at up_time + fade_out_time */
         else {
             if (t < 30.0f) amount = t / 30.0f;
-            else if (t > 120.0f) amount = 1.0f - (t - 120.0f) / 30.0f;
+            else if (t > (float)title.up) amount = 1.0f - (t - (float)title.up) / 30.0f;   /* :417 fades out from up_time */
+            amount = amount < 0.0f ? 0.0f : amount > 1.0f ? 1.0f : amount;
             uint32_t size;
             const uint8_t *ustr = hud_game_ready() < 0 ? NULL : tag_blob(NULL, help_text_tag, &size);
             const uint16_t *text;
@@ -1035,7 +1038,7 @@ static void draw_screen_effects(int now) {
                 to_ascii(text, length, line, sizeof(line));
                 uint32_t a = (uint32_t)(amount * 255.0f + 0.5f);
                 float x = 597.0f - hud_text_width(line, MESSAGE_SCALE);
-                hud_text(x + 1.0f, 426.0f, line, MESSAGE_SCALE, 80, a << 24);                       /* the shadow */
+                if (!title.no_shadow) hud_text(x + 1.0f, 426.0f, line, MESSAGE_SCALE, 80, a << 24);   /* the shadow */
                 hud_text(x, 425.0f, line, MESSAGE_SCALE, 80, (a << 24) | 0xcccccc);                 /* white, clamped to 0.8 */
             }
         }
