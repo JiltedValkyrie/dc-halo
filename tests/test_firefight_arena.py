@@ -132,7 +132,9 @@ class ArenaModelM2(unittest.TestCase):
         fn = fn[:fn.index("\n}\n")]
         self.assertIn("if (ff_nogo_kills(a->nogo, cam))", fn)
         self.assertIn("gameplay_damage_player(&gameplay, 10000, &combat_world);", fn)
-        self.assertIn("if (ff_allies_ready) ffa_player_lost(&ff_allies);", fn)   # dead for good: no revive walk into the shaft
+        self.assertIn("if (okz_place(&okz_player, NULL, to) && !ff_nogo_cell(a->nogo, to[0], to[1])) firefight_killz_player_to(to);", fn)   # M3: he dies on his last safe ground, to be revived
+        self.assertIn("else if (ff_allies_ready) ffa_player_lost(&ff_allies);", fn)   # no safe ground (or a no-go cell): dead for good, no revive walk into the shaft
+        self.assertLess(fn.index("firefight_killz_player_to(to)"), fn.index("gameplay_damage_player(&gameplay, 10000, &combat_world);"))   # moved first, then killed
         note = level[level.index("/* OUTPOST M2, INDEX VAULT"):level.index("static void firefight_kill_volumes(void) {")]
         for cite in ("units/bipeds.c biped_falling_damage", "hs_library_external.c hs_damage_object", "objects/damage.c object_cause_damage", "Halo: DCE DEPARTURE"):
             self.assertIn(cite, note)

@@ -10,6 +10,8 @@
  *     64 roster (21 x 8): state u8 | affinity u8 | runs u16 | flags u16 (the bot's 16 topic flags) | last_arena u8 | last_result u8
  *     232 walk-ins (8 x 4): name u8 | archetype u8 | affinity u8 | flags u8
  *     264 global flags u64
+ *     272 reserved 128 bytes (docs/plans/OUTPOST_GLUE.md: the share-code plan's 8 import slots), zero
+ *     400 the MISSIONS chain (M3, docs/plans/OUTPOST_MISSIONS.md 4): cleared mask u32 (27 bits, contract n = bit n - 1) | best score u32 x 27 | best step u8 x 27 (the wave table's step the best was made at)
  * A bad magic, version, size or crc reads as an empty file (ops_default). Every field is clamped on load (ops_sanitize), so a hand edited file cannot break the game.
  * The API for the other OUTPOST pieces is the "ops_" functions at the bottom: one global `outpost` lives in outpost_vmu.c. */
 #ifndef DCE_OUTPOST_SAVE_H
@@ -25,7 +27,12 @@
 #define OPS_MAGIC "HPST"
 #define OPS_VERSION 1
 #define OPS_HEADER_BYTES 16
-#define OPS_BODY_BYTES 272
+#define OPS_BODY_BYTES 272        /* the first version's body: the least a file must use to be read */
+#define OPS_CHAIN_OFF 400         /* the MISSIONS chain block (M3); 272..399 are the share code's reserved slots */
+#define OPS_CHAIN 27              /* outpost_chain.h OPC_CONTRACTS */
+#define OPS_USED_BYTES (OPS_CHAIN_OFF + 4 + 5 * OPS_CHAIN)   /* 539: what this build writes and the crc covers; an older file (272 or 400 used) reads with an empty chain */
+#define OPS_CHAIN_STEPS 7         /* firefight_difficulty.h: steps 0..6 */
+#define OPS_CHAIN_SCORE_MAX 99999999u
 #define OPS_FILE_BYTES 896        /* 128 + 896 = 1024 = two VMU blocks; the unused tail is zero */
 
 #define OPS_ROSTER 21             /* 20 recruitable bots + the reserved reward entry (id 20, CHIEF (SIM)) */
@@ -87,6 +94,10 @@ typedef struct {
     ops_bot_t bot[OPS_ROSTER];
     ops_walkin_t walkin[OPS_WALKINS];
     uint32_t global_lo, global_hi;   /* the 64 bit global flag word (83: first revive, first loss, ...) */
+    /* the MISSIONS chain (outpost_chain.h): contract n is bit n - 1; the best score at any difficulty and the step it was made at */
+    uint32_t chain;
+    uint32_t chain_best[OPS_CHAIN];
+    uint8_t chain_step[OPS_CHAIN];
 } ops_t;
 
 static inline uint32_t ops_crc(const uint8_t *d, unsigned n) {
@@ -125,6 +136,11 @@ static inline void ops_sanitize(ops_t *o) {
     if (o->armoury_pick > 3) o->armoury_pick = 0;
     if (o->mission_difficulty >= FF_DIFFS) o->mission_difficulty = FF_DIFF_NORMAL;
     o->contracts &= (1u << OPS_CONTRACTS) - 1u;
+    o->chain &= (1u << OPS_CHAIN) - 1u;
+    for (int i = 0; i < OPS_CHAIN; i++) {
+        if (o->chain_best[i] > OPS_CHAIN_SCORE_MAX) o->chain_best[i] = OPS_CHAIN_SCORE_MAX;
+        if (o->chain_step[i] >= OPS_CHAIN_STEPS) o->chain_step[i] = 3;   /* a step out of range reads as today's tuning */
+    }
     for (int i = 0; i < OPS_ARENAS; i++) if (o->best_wave[i] > 99) o->best_wave[i] = 99;
     if (o->supply > OPS_SUPPLY_MAX) o->supply = OPS_SUPPLY_MAX;
     if (o->earned > OPS_EARNED_MAX) o->earned = OPS_EARNED_MAX;
@@ -177,10 +193,12 @@ static inline unsigned ops_pack(const ops_t *src, uint8_t *out) {
         w[0] = o.walkin[i].name; w[1] = o.walkin[i].archetype; w[2] = o.walkin[i].affinity; w[3] = o.walkin[i].flags;
     }
     ops_put32(b + 264, o.global_lo); ops_put32(b + 268, o.global_hi);
+    ops_put32(b + OPS_CHAIN_OFF, o.chain);
+    for (int i = 0; i < OPS_CHAIN; i++) { ops_put32(b + OPS_CHAIN_OFF + 4 + 4 * i, o.chain_best[i]); b[OPS_CHAIN_OFF + 4 + 4 * OPS_CHAIN + i] = o.chain_step[i]; }
     memcpy(out, OPS_MAGIC, 4);
     out[4] = OPS_VERSION;
-    ops_put16(out + 6, OPS_BODY_BYTES);
-    ops_put32(out + 8, ops_crc(b, OPS_BODY_BYTES));
+    ops_put16(out + 6, OPS_USED_BYTES);
+    ops_put32(out + 8, ops_crc(b, OPS_USED_BYTES));
     return OPS_FILE_BYTES;
 }
 
@@ -215,6 +233,10 @@ static inline int ops_unpack(ops_t *o, const uint8_t *d, unsigned size) {
         o->walkin[i].name = w[0]; o->walkin[i].archetype = w[1]; o->walkin[i].affinity = w[2]; o->walkin[i].flags = w[3];
     }
     o->global_lo = ops_get32(b + 264); o->global_hi = ops_get32(b + 268);
+    if (used >= OPS_USED_BYTES) {   /* the MISSIONS chain; a file written before it (272 or 400 used) has nothing cleared on the chain */
+        o->chain = ops_get32(b + OPS_CHAIN_OFF);
+        for (int i = 0; i < OPS_CHAIN; i++) { o->chain_best[i] = ops_get32(b + OPS_CHAIN_OFF + 4 + 4 * i); o->chain_step[i] = b[OPS_CHAIN_OFF + 4 + 4 * OPS_CHAIN + i]; }
+    }
     ops_sanitize(o);
     return 0;
 }
@@ -231,6 +253,16 @@ static inline int ops_contract_clear(ops_t *o, unsigned arena, unsigned side) {
     return 1;
 }
 /* 1 when the arena was cleared on at least one side. */
+/* The MISSIONS chain (outpost_chain.h): contract n = 1..27. A first clear returns 1 (the caller grants the unlock); the best score keeps the higher, with the step it was made at. */
+static inline int ops_chain_done(const ops_t *o, unsigned n) { return n >= 1u && n <= OPS_CHAIN && (o->chain >> (n - 1u) & 1u); }
+static inline int ops_chain_clear(ops_t *o, unsigned n, uint32_t score, unsigned step) {
+    if (n < 1u || n > OPS_CHAIN) return 0;
+    const int first = !ops_chain_done(o, n);
+    o->chain |= 1u << (n - 1u);
+    if (score > OPS_CHAIN_SCORE_MAX) score = OPS_CHAIN_SCORE_MAX;
+    if (first || score > o->chain_best[n - 1u]) { o->chain_best[n - 1u] = score; o->chain_step[n - 1u] = (uint8_t)(step < OPS_CHAIN_STEPS ? step : 3u); }
+    return first;
+}
 static inline int ops_arena_cleared(const ops_t *o, unsigned arena) { return arena < OPS_ARENAS && (o->contracts >> (arena * OPS_SIDES) & 7u) != 0; }
 static inline unsigned ops_arenas_cleared(const ops_t *o) { unsigned n = 0; for (unsigned a = 0; a < OPS_ARENAS; a++) n += (unsigned)ops_arena_cleared(o, a); return n; }
 static inline void ops_note_wave(ops_t *o, unsigned arena, unsigned wave) { if (arena < OPS_ARENAS && wave > o->best_wave[arena]) o->best_wave[arena] = (uint8_t)(wave > 99 ? 99 : wave); }
@@ -271,7 +303,8 @@ static inline void ops_global_flag_set(ops_t *o, unsigned bit) { if (bit < 32) o
 /* the base (plan 3.6): a level 0..3 per facility */
 static inline unsigned ops_facility(const ops_t *o, unsigned f) { return f < OPS_FACILITIES ? o->base[f] : 0u; }
 /* the base opens at the first clear of KESTREL YARD (arena 2) */
-static inline int ops_base_open(const ops_t *o) { return ops_arena_cleared(o, 2); }
+#define OPS_CHAIN_BASE 10         /* the chain contract whose first clear opens the BASE (outpost_chain.h: the row whose unlock is OPC_UNLOCK_BASE; the chain test pins it) */
+static inline int ops_base_open(const ops_t *o) { return ops_arena_cleared(o, 2) || ops_chain_done(o, OPS_CHAIN_BASE); }   /* the old KESTREL YARD clear, or the chain's HIGH GROUND (M3) */
 
 /* the profile */
 /* MISSION DIFFICULTY (M3's MISSIONS page sets it; firefight_difficulty.h ff_step_of turns it and a contract's stars into the step) */

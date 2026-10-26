@@ -79,7 +79,8 @@ class MenuBuffersTest(unittest.TestCase):
             code = strip_comments(body)
             if re.search(r"\blevel_pvr_start\(|\blevel_view\(|\blevel_firefight\(", code):
                 starters.append(name)
-        self.assertEqual(sorted(set(starters) - set(ENTRY_POINTS)), [], "a public level_* function that loads but does not release the menu buffers first")
+        self.assertEqual(sorted(set(starters) - set(ENTRY_POINTS) - {"level_firefight_contract"}), [],   # level_firefight_contract only sets the contract and calls level_firefight, which releases first
+                          "a public level_* function that loads but does not release the menu buffers first")
 
     def test_main_releases_before_the_launch(self):
         main = read("src/main.c")

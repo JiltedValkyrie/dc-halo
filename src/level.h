@@ -25,6 +25,7 @@ void ff_tp_swap_shoulder(void);   /* FIREFIGHT third person: the camera to the o
 int level_firefight(const controls_t *controls, const video_t *video, int music_volume, int side, int arena, ffr_table_t *record);   /* FIREFIGHT (firefight.h, firefight_waves.h): side = FF_SIDE_FLOOD / FF_SIDE_COVENANT; 0 the run ended, -1 it did not start */
 const ff_bsp_arena_t *level_firefight_contract_arena(int contract);   /* OUTPOST M2: a contract's arena piece (a resident free-play row, else read from <map>/arenas.bin into a heap block), NULL none; level_firefight frees the block at its exit */
 void level_firefight_contract_free(void);
+int level_firefight_contract(const controls_t *controls, const video_t *video, int music_volume, unsigned contract, unsigned level, ffr_table_t *record);   /* OUTPOST M3: play chain contract 1..27 at MISSION DIFFICULTY level (FF_DIFF_*); docs/plans/OUTPOST_CHAIN_API.md */
 unsigned level_firefight_sides(void);
 unsigned level_firefight_arenas(int side);   /* the ARENA row's picks a side's host offers, one bit each (firefight.h FF_PICKS) */   /* the sides this disc can host, one bit each (FF_SIDE_*): the FIREFIGHT page's FIGHT row */
 int level_gallery(const controls_t *controls, const video_t *video, int *unlocks);   /* unlocks: menu_t.unlocks (MENU_UNLOCK_*), the viewer may set bits */

@@ -363,7 +363,7 @@ class FirefightPins(unittest.TestCase):
         self.assertIn("firefight_mission_clear();", victory)
         record = level[level.index("static void firefight_record_run(void) {"):][:1800]
         self.assertIn("firefight_mission_record();", record)
-        for needle in ("ff.mission = (int8_t)(OUTPOST_RELEASE ? opm_of_pick(run_pick) : -1);",
+        for needle in ("ff.mission = (int8_t)(OUTPOST_RELEASE && !cc ? opm_of_pick(run_pick) : -1);",
                        "if (ff.mission >= 0 && !opm_open(outpost.contracts, (unsigned)ff.mission)) ff.mission = -1;",
                        "ff.mission_first = (uint8_t)ops_contract_clear(&outpost, (unsigned)ff.mission, (unsigned)ff.side);",
                        "if (picks >> opm_arenas[OPM_LANDFALL].bsp_pick & 1u) picks &= ~(1u << ff_row_pick(FF_ARENA_LANDFALL));",
@@ -449,12 +449,12 @@ class FirefightPins(unittest.TestCase):
         self.assertLess(draw.index('list_row(p, 1, "ARENA"'), draw.index('"DIFFICULTY", diff_value'))
         self.assertLess(draw.index('"DIFFICULTY", diff_value'), draw.index('"FRAME RATE", rate_value'))
         self.assertIn("ff_match_level = ffd_level_from_flags(record ? record->flags : 0u);", level)
-        self.assertIn("ff_dir_set_step(&ff.dir, ff.mission >= 0 ? (unsigned)FF_STEP_TODAY : ff_match_step);", level)   # a contract plays step 3 until M3 rates it
+        self.assertIn("ff_dir_set_step(&ff.dir, cc ? ff_step_of(cc->stars, contract_diff) : ff.mission >= 0 ? (unsigned)FF_STEP_TODAY : ff_match_step);", level)   # M3: a chain contract plays ff_step_of(stars, level); an old mission step 3
         self.assertIn("if (!ff.row_diff[row] && ff.dir.step != FF_STEP_TODAY) { ff.row_diff[row] = 1; ff.diff_owed++; }", level)   # the health is owed until the unit is resident
         self.assertIn("firefight_difficulty_owed();", level[level.index("static void firefight_tick("):])
         self.assertIn("ff_step_score(ff_wave_close(&ff.wave, wave, health, &callouts), ff.dir.step)", level)
         self.assertEqual(level.count("ff_step_score("), 2)   # once per wave: the closed wave and the open one, never on the total
-        self.assertIn("ffr_entry_set_difficulty(&e, ff.dir.step, ff.mission >= 0 ? (unsigned)FF_DIFF_NORMAL : ff_match_level, 0u);", level)
+        self.assertIn("ffr_entry_set_difficulty(&e, ff.dir.step, ff.contract ? (unsigned)ff.contract_level : ff.mission >= 0 ? (unsigned)FF_DIFF_NORMAL : ff_match_level, ff.contract);", level)
         self.assertIn("ff_wave_units_at(wave, ff.dir.step)", level)   # the composer's count is the director's
         self.assertIn("DEPARTURE, not OpenCE", read("src/firefight_difficulty.h"))
         note = draw[draw.index("} else if (m->ff_row == MENU_FF_ROW_DIFF) {"):draw.index("} else if (m->ff_row == MENU_FF_ROW_FPS) {")]

@@ -286,7 +286,7 @@ A FIREFIGHT run has no level script. So the bake takes the kill volumes of every
 - `ff_nogo_blocks`: a bot already on the lip may walk out over lip cells, never across a hole.
 - The bake puts no start, ring spot or spawn on a no-go cell.
 
-A body that falls into a kill volume is dead for good, not downed (`ffa_player_lost`, `ffa_bot_lost`; `ff_nogo_fell`: inside the box's xy and under its top). FIREFIGHT's downed state is the port's own, and a revive down the shaft would only send a bot in after it. A player who falls in ends the run, as a death with no bot left does. That is a HYPOTHESIS for the contract rules: M3 may give a contract a respawn instead.
+A body that falls into a kill volume is dead for good, not downed (`ffa_player_lost`, `ffa_bot_lost`; `ff_nogo_fell`: inside the box's xy and under its top). FIREFIGHT's downed state is the port's own, and a revive down the shaft would only send a bot in after it. A BOT that falls in stays lost. The PLAYER (M3, her ruling 2026-10-26: "a fatal fall respawns the player dead, to be revived") is put back on his last safe ground (`okz_place`, as the kill floor does) and killed there, so he is downed where a friend can revive him; with no safe ground on record, or on a no-go cell (the revive walk would follow him in), he is dead for good and the run ends as a death with no bot left does.
 
 **Barrier fix found by the M2 walk test.** A body standing on the barrier could round the crossing root just under 0, and that step went through the barrier. CRASH SITE showed it: a 0.12 wu step out. `ff_barrier_trace` stops such a step at the wall (root 0) on the contract pieces only. The free-play four keep today's arithmetic byte for byte; giving them the same fix is the lead's call.
 

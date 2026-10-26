@@ -41,7 +41,8 @@ int main(void) {
     uint8_t file[OPS_FILE_BYTES];
     CHECK(ops_pack(&o, file) == OPS_FILE_BYTES);
     CHECK(!memcmp(file, "HPST", 4) && file[4] == OPS_VERSION);
-    for (int i = OPS_HEADER_BYTES + OPS_BODY_BYTES; i < OPS_FILE_BYTES; i++) if (file[i]) { CHECK(0); break; }   /* the reserved tail is zero */
+    for (int i = OPS_HEADER_BYTES + OPS_USED_BYTES; i < OPS_FILE_BYTES; i++) if (file[i]) { CHECK(0); break; }   /* the reserved tail is zero */
+    for (int i = OPS_HEADER_BYTES + OPS_BODY_BYTES; i < OPS_HEADER_BYTES + OPS_CHAIN_OFF; i++) if (file[i]) { CHECK(0); break; }   /* 272..399: the share code's slots, zero here */
     ops_t r;
     CHECK(ops_unpack(&r, file, OPS_FILE_BYTES) == 0);
     CHECK(!memcmp(&r, &o, sizeof(r)));
@@ -57,10 +58,10 @@ int main(void) {
     {   /* a file from before (byte 14 a zero pad) and a bad value both read NORMAL; nothing else moves (no version step, used stays 272) */
         uint8_t old[OPS_FILE_BYTES];
         ops_set_mission_difficulty(&o, FF_DIFF_EASY);
-        CHECK(ops_pack(&o, old) == OPS_FILE_BYTES && ops_get16(old + 6) == OPS_BODY_BYTES && OPS_BODY_BYTES == 272 && old[4] == OPS_VERSION);
+        CHECK(ops_pack(&o, old) == OPS_FILE_BYTES && ops_get16(old + 6) == OPS_USED_BYTES && OPS_BODY_BYTES == 272 && OPS_USED_BYTES == 539 && old[4] == OPS_VERSION);
         for (int v = 0; v < 2; v++) {
             old[OPS_HEADER_BYTES + 14] = v ? 9 : 0;
-            ops_put32(old + 8, ops_crc(old + OPS_HEADER_BYTES, OPS_BODY_BYTES));
+            ops_put32(old + 8, ops_crc(old + OPS_HEADER_BYTES, OPS_USED_BYTES));
             CHECK(ops_unpack(&r, old, OPS_FILE_BYTES) == 0 && r.mission_difficulty == FF_DIFF_NORMAL && r.armoury_pick == 2 && !strcmp(r.tag, "A7Z"));
         }
         ops_set_mission_difficulty(&o, 99); CHECK(ops_mission_difficulty(&o) == FF_DIFF_NORMAL);
@@ -76,7 +77,8 @@ int main(void) {
     memcpy(bad, file, sizeof(bad)); bad[4] = 2;
     CHECK(ops_unpack(&r, bad, OPS_FILE_BYTES) == -1);                                      /* a later version */
     CHECK(ops_unpack(&r, file, OPS_HEADER_BYTES + OPS_BODY_BYTES - 1) == -1 && ops_unpack(&r, file, 0) == -1);   /* short */
-    CHECK(ops_unpack(&r, file, OPS_HEADER_BYTES + OPS_BODY_BYTES) == 0);                   /* the used part alone is enough */
+    CHECK(ops_unpack(&r, file, OPS_HEADER_BYTES + OPS_USED_BYTES) == 0);                   /* the used part alone is enough */
+    CHECK(ops_unpack(&r, file, OPS_HEADER_BYTES + OPS_USED_BYTES - 1) == -1);              /* a file that says it uses 539 and is shorter is bad */
 
     /* a hostile struct is clamped when it is packed and again when it is read */
     ops_t h;
@@ -91,6 +93,33 @@ int main(void) {
     CHECK(r.last_arena == 0 && r.last_side == 0 && r.last_result == OPS_RESULT_NONE && r.base[0] == OPS_FACILITY_MAX && r.bot[7].affinity == 100 && r.walkin[1].affinity == 45 && r.walkin[1].archetype == 0);
     CHECK(r.bot[3].state == OPS_BOT_LOCKED && r.slot[0] == OPS_SLOT_NONE && r.slot[1] == 0 && r.slot[2] == OPS_SLOT_NONE);   /* a locked bot cannot hold a slot; a bot holds one slot; REEF is always recruited */
     CHECK(r.bot[0].state == OPS_BOT_RECRUITED && r.backstory[2] == 0 && r.armoury_pick == 0 && r.mission_difficulty == FF_DIFF_NORMAL);
+
+    /* the MISSIONS chain (M3): the tail round trips; a 272 or 400 byte file loads with an empty chain; hostile values are clamped; a first clear is told once */
+    {
+        ops_t c; ops_default(&c);
+        CHECK(ops_chain_clear(&c, 1, 1200, 3) == 1 && ops_chain_clear(&c, 1, 900, 4) == 0 && c.chain_best[0] == 1200 && c.chain_step[0] == 3);   /* the better score stays with its step */
+        CHECK(ops_chain_clear(&c, 1, 5000, 5) == 0 && c.chain_best[0] == 5000 && c.chain_step[0] == 5);
+        CHECK(ops_chain_clear(&c, 27, 77, 0) == 1 && ops_chain_clear(&c, 0, 1, 1) == 0 && ops_chain_clear(&c, 28, 1, 1) == 0);
+        CHECK(ops_chain_done(&c, 1) && ops_chain_done(&c, 27) && !ops_chain_done(&c, 2) && !ops_chain_done(&c, 0) && !ops_chain_done(&c, 28) && c.chain == (1u | 1u << 26));
+        CHECK(ops_chain_clear(&c, 14, 4000000000u, 99) == 1 && c.chain_best[13] == OPS_CHAIN_SCORE_MAX && c.chain_step[13] == 3);
+        uint8_t f2[OPS_FILE_BYTES];
+        ops_t g;
+        CHECK(ops_pack(&c, f2) == OPS_FILE_BYTES && ops_unpack(&g, f2, OPS_FILE_BYTES) == 0);
+        CHECK(g.chain == c.chain && g.chain_best[0] == 5000 && g.chain_step[0] == 5 && g.chain_best[26] == 77 && g.chain_step[26] == 0 && g.chain_best[13] == OPS_CHAIN_SCORE_MAX);
+        CHECK(ops_get16(f2 + 6) == 539 && f2[OPS_HEADER_BYTES + OPS_CHAIN_OFF] == (uint8_t)c.chain);
+        for (int used = OPS_BODY_BYTES; used <= OPS_CHAIN_OFF; used += OPS_CHAIN_OFF - OPS_BODY_BYTES) {   /* a 272 byte file (before the chain) and a 400 byte one (the share code's block, no chain) */
+            uint8_t old[OPS_FILE_BYTES];
+            memcpy(old, f2, sizeof(old));
+            memset(old + OPS_HEADER_BYTES + used, 0, OPS_FILE_BYTES - OPS_HEADER_BYTES - used);
+            ops_put16(old + 6, (uint16_t)used);
+            ops_put32(old + 8, ops_crc(old + OPS_HEADER_BYTES, (unsigned)used));
+            CHECK(ops_unpack(&g, old, OPS_FILE_BYTES) == 0 && g.chain == 0 && g.chain_best[0] == 0 && g.chain_best[26] == 0 && !strcmp(g.tag, c.tag));
+        }
+        ops_t hc; ops_default(&hc);
+        hc.chain = 0xFFFFFFFFu; for (int i = 0; i < OPS_CHAIN; i++) { hc.chain_best[i] = 0xFFFFFFFFu; hc.chain_step[i] = 200; }
+        CHECK(ops_pack(&hc, f2) == OPS_FILE_BYTES && ops_unpack(&g, f2, OPS_FILE_BYTES) == 0 && g.chain == (1u << OPS_CHAIN) - 1u && g.chain_best[5] == OPS_CHAIN_SCORE_MAX && g.chain_step[5] == 3);
+        { ops_t d0; ops_default(&d0); CHECK(d0.chain == 0 && d0.chain_best[3] == 0 && d0.chain_step[3] == 0); }
+    }
 
     /* supply and earned saturate; spending needs the balance */
     ops_default(&o);
