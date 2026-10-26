@@ -4211,6 +4211,7 @@ typedef struct {
     uint8_t machine;            /* a device machine (door, gate, lift ...: a placement of kind 5): always a mesh, never a card */
     uint8_t shared_mesh;        /* a copy of another model's mesh (the first person hands of the other weapons): only its rig is its own */
     uint8_t held_card;          /* gameplay: an armed actor of this BSP holds this weapon model (its atlas is made resident) */
+    uint8_t held_mesh;          /* a held weapon with an additive shader (held_extra_add: the energy sword's blade): drawn as its mesh, not its card */
     uint8_t hand_ok, hand_node; /* an actor variant's hand marker resolved on this model: its node and bind[node] * marker */
     anim_mat_t hand_local;
     uint8_t hand_tried;         /* the hand marker of a body that no spawn variant resolved (an OUTPOST / FIREFIGHT bot's Chief body) was looked up once (model_hand_lazy) */
@@ -4364,6 +4365,12 @@ _Static_assert(WPN_TYPES == GP_WEAPON_KINDS, "gameplay pickups are indexed by we
  * frame's held cards, captured by the opaque model pass at the actor's hand, drawn on the translucent list. */
 static int16_t held_models[WPN_TYPES] = { -1, -1, -1, -1, -1, -1, -1, -1 };   /* one -1 per kind (WPN_TYPES 8) */
 _Static_assert(WPN_TYPES == 8, "held_models initializer lists one -1 per weapon kind");
+/* A held weapon that is no weapons.bin kind (wpn_variant_t.held_model: the energy sword, the flamethrower, a grunt's fuel rod gun; OpenCE
+ * units.c:7639 attaches every variant weapon at its hand marker): its model in this BSP, by tag. A model with an additive shader (the sword's
+ * blade) is drawn as its mesh, never its card: the card bakes opaque surfaces only (docs/IMPOSTORS.md held weapons). */
+#define HELD_EXTRA_MAX 4
+static struct { uint16_t tag; int16_t model; } held_extra[HELD_EXTRA_MAX];
+static unsigned held_extra_count;
 /* A thrown grenade is a card of its equipment model (weapon_grenade()->model, docs/IMPOSTORS.md grenades), -1 none: the old dark ball / blue glow stays. */
 static int16_t grenade_models[2] = { -1, -1 };
 typedef struct { uint16_t model; float pos[3], r[9]; } held_card_t;
@@ -4741,6 +4748,7 @@ static void unload_models(void) {
     lod_pressure = lod_calm_frames = 0; viewmodel = armsmodel = NULL; model_count = placement_count = 0;
     memset(gun_models,0,sizeof(gun_models)); memset(hand_models,0,sizeof(hand_models));
     for(unsigned k=0;k<WPN_TYPES;k++) held_models[k]=-1;
+    held_extra_count=0;
     grenade_models[0]=grenade_models[1]=-1;
     held_count=0;
     static_placement_count=0;
@@ -5281,13 +5289,41 @@ static int model_marker(const model_t *m, const char *name, int variant, unsigne
 static void model_node_bind(const model_t *m, unsigned node, anim_mat_t *out);
 static void placement_matrix(const placement_t *pl, anim_mat_t *place);
 
+/* The model tag of a variant's held weapon that is no WPN_* kind, 0 none (wpn_variant_t.held_model; 0 in a weapons.bin older than it). */
+static uint32_t held_extra_tag(const wpn_variant_t *v) {
+    return v->held_model != WPN_HELD_NONE && v->held_model != 0 && v->hand_marker[0] && weapon_kind_for_tag(v->weapon_tag) < 0 ? v->held_model : 0;
+}
+
+static int held_extra_model(uint32_t tag) {
+    for (unsigned i = 0; i < held_extra_count; i++) if (held_extra[i].tag == tag) return held_extra[i].model;
+    return -1;
+}
+
+static void held_extra_add(uint16_t tag, int16_t model) {
+    if (held_extra_model(tag) >= 0) return;
+    if (held_extra_count >= HELD_EXTRA_MAX) { printf("Held weapon model %u: table full (%u)\n", (unsigned)tag, HELD_EXTRA_MAX); return; }
+    held_extra[held_extra_count].tag = tag;
+    held_extra[held_extra_count++].model = model;
+    model_t *w = &models[model];
+    for (unsigned i = 0; i < w->shaders; i++) if (w->kind[i] == 2) w->held_mesh = 1;   /* additive (the sword's blade): the card would lose it */
+}
+
+/* The model an armed actor holds in this BSP: its kind's (held_models), else its variant's held_model; -1 none loaded, -2 nothing to hold. */
+static int actor_held_model(const gameplay_actor_t *a) {
+    if (a->weapon < WPN_TYPES) return held_models[a->weapon];
+    if (a->weapon != GP_WEAPON_UNKNOWN || a->vlink != GP_VLINK_LINKED) return -2;
+    const wpn_variant_t *v = wpn_variant_at(a->variant);
+    uint32_t tag = v ? held_extra_tag(v) : 0;
+    return tag ? held_extra_model(tag) : -2;
+}
+
 /* units.c:7639 unit_ready_desired_weapon / objects.c:3969 object_attach_to_marker for a spawn: the variant's weapon goes in the
  * hand marker of its stand weapon class (weapons.bin, export_weapons.py). Resolves that hand on the actor model once and loads
  * the weapon's third person model, whose card (not its mesh: docs/IMPOSTORS.md held weapons) the actor will hold. */
 static void hold_weapon(FILE *pakf, const uint32_t *table, uint32_t mcount, int16_t *loaded_as, model_t *m, uint32_t variant_tag) {
     const wpn_variant_t *v = weapon_variant(variant_tag);
     int k = v ? weapon_kind_for_tag(v->weapon_tag) : -1;
-    if (k < 0) return;
+    if (k < 0 && !(v && held_extra_tag(v))) return;   /* unarmed, or an integrated weapon (no hand marker) */
     if (!m->hand_ok && v->hand_marker[0]) {
         unsigned node;
         anim_mat_t marker, bind;
@@ -5299,13 +5335,17 @@ static void hold_weapon(FILE *pakf, const uint32_t *table, uint32_t mcount, int1
         } else
             printf("Hand marker %s missing on model %lu\n", v->hand_marker, (unsigned long)m->tag);
     }
-    uint32_t weapon_model = weapon_def((unsigned)k)->model_tag;
+    uint32_t weapon_model = k >= 0 ? weapon_def((unsigned)k)->model_tag : held_extra_tag(v);
     for (uint32_t slot = 0; slot < mcount; slot++) if (table[slot * 3] == weapon_model) {
         if (loaded_as[slot] < 0) {
             model_t *w = load_slot(pakf, table, slot, weapon_model);
             if (w) loaded_as[slot] = (int16_t)(w - models);
         }
-        if (loaded_as[slot] >= 0) { models[loaded_as[slot]].held_card = 1; held_models[k] = loaded_as[slot]; }
+        if (loaded_as[slot] >= 0) {
+            models[loaded_as[slot]].held_card = 1;
+            if (k >= 0) held_models[k] = loaded_as[slot];
+            else held_extra_add((uint16_t)weapon_model, loaded_as[slot]);
+        }
         break;
     }
 }
@@ -7113,6 +7153,7 @@ static int load_models(const char *name) {
     for (uint32_t j = 0; j < model_count; j++)
         models[j].placement_card = models[j].placement_mesh = models[j].held_card = 0;
     for (unsigned k = 0; k < WPN_TYPES; k++) held_models[k] = -1;
+    held_extra_count = 0;
     grenade_models[0] = grenade_models[1] = -1;
     placement_capacity = pcount + CINEMATIC_MAX_ACTORS + 1 + 2 * VEHICLE_MAX;   /* the gameplay vehicles and their seated riders (sync_vehicle_placements) */
     placements = calloc(placement_capacity, sizeof(placement_t));
@@ -11007,14 +11048,14 @@ static int model_hand_lazy(model_t *m, const char *name) {
  * The weapon origin is the grip (grip marker "" in every a10 weapon class, objects.c:3969). */
 static void capture_held(const model_t *m, const placement_t *pl, const anim_mat_t *skin) {
     const gameplay_actor_t *a = &gameplay.actors[pl->actor];
-    if (a->weapon >= WPN_TYPES || a->state == GP_DEAD || held_count >= GP_MAX_ACTORS) return;
+    int w = actor_held_model(a);   /* a kind's model, or the variant's held_model (a weapon that is no kind: the energy sword) */
+    if (w == -2 || a->state == GP_DEAD || held_count >= GP_MAX_ACTORS) return;
     held_armed++;
     if (!m->hand_ok) { held_no_hand++; return; }
     if (a->ai_flags & GP_AI_SEATED) {   /* 9c P2: a seat that cannot use the weapon has it put away (units.c:3105-3127); a graph with no row for the seat keeps it in hand */
         const vehicle_rider_row_t *r = actor_seat_row(a, NULL, NULL);
         if (r && !actor_seat_armed(a, r)) return;
     }
-    int w = held_models[a->weapon];
     if (w < 0) { held_no_model++; return; }   /* no model of it in this BSP; its card, or failing that its mesh, is chosen when drawn (draw_held_cards) */
     held_captured++;
     anim_mat_t place, local, world;
@@ -11725,7 +11766,7 @@ static void draw_held_cards(uint32_t argb) {
         const held_card_t *h = &held_cards[k];
         const model_t *m = &models[h->model];
         const impostor_t *im = m->card;
-        if (!im || !m->card_mem) {   /* the atlas is not resident (VRAM): the weapon is its mesh */
+        if (!im || !m->card_mem || m->held_mesh) {   /* the atlas is not resident (VRAM), or the card lacks its additive blade (held_mesh): the weapon is its mesh */
             draw_weapon_mesh(h->model, h->pos, h->r);
             continue;
         }

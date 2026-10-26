@@ -37,6 +37,7 @@ enum { WPN_TRIGGER_IDLE, WPN_TRIGGER_CHARGING, WPN_TRIGGER_CHARGED, WPN_TRIGGER_
 #define WPN_TRIGGER_LATCHED (1u << 3)
 #define WPN_TRIGGER_USE_ERROR_WHEN_UNZOOMED (1u << 10)
 #define WPN_NO_PROJECTILE 0xFFFFu   /* projectile_def: no projectile (also the built-in hitscan fallback: flat damage) */
+#define WPN_HELD_NONE 0xFFFFu       /* wpn_variant_t.held_model: nothing in the hand (unarmed, an integrated weapon) */
 #define WPN_NO_TRIGGER 0xFFFFu      /* wpn_variant_t.ai_trigger: the actor is unarmed or its weapon has no trigger */
 #define WPN_MATERIALS 33           /* material responses per projectile (the shipped tags: up to 33) */
 /* projectile_def.render_class. TRACER (53 VF2): an explosive projectile with no model and no light that its tag draws through attachments only (the Scorpion's tank shell: a
@@ -159,7 +160,9 @@ typedef struct {
     uint16_t drop_ammo_lo, drop_ammo_hi;
     float body_vitality, shield_vitality;
     uint32_t dialogue_count, dialogue[6];   /* released maps use at most 6 (unit_dialogue.c:1124) */
-    uint16_t ai_trigger, pad;               /* first trigger of the actor's weapon (weapon_trigger_at), WPN_NO_PROJECTILE: unarmed */
+    uint16_t ai_trigger;                    /* first trigger of the actor's weapon (weapon_trigger_at), WPN_NO_PROJECTILE: unarmed */
+    uint16_t held_model;                    /* the weapon's third person model tag when it goes in the hand marker (export_weapons.py held_model_of),
+                                               WPN_HELD_NONE / 0 (an older file: was pad) none: how a weapon that is no WPN_* kind is held */
     float unit_grenade_velocity;            /* world units per second: units.c:11870 throws at aim * velocity / 30 */
     char weapon_label[24], hand_marker[32];
 } wpn_variant_t;

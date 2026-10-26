@@ -302,6 +302,69 @@ class HeldModelTests(unittest.TestCase):
             self.assertEqual(v["held_model"] != 0xFFFF, bool(v["hand"]) and v["weapon"] != 0xFFFFFFFF, v["path"])
 
 
+class HeldExtraRuntimeTests(unittest.TestCase):
+    """level.c held_extra_*: a variant weapon that is no WPN_* kind is held by its held_model (OpenCE units.c:7639); the energy sword's
+    additive blade makes it a mesh (held_mesh). The functions are copied from src/level.c and run against stubs."""
+
+    def test_variant_record_field(self):
+        header = (ROOT / "src/weapon.h").read_text(encoding="utf-8")
+        self.assertIn("uint16_t held_model;", header)
+        self.assertIn("#define WPN_HELD_NONE 0xFFFFu", header)
+
+    def test_held_extra_functions(self):
+        funcs = "\n".join(level_function(n) for n in ("held_extra_tag", "held_extra_model", "held_extra_add", "actor_held_model"))
+        out = compile_run(r'''
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include "weapon.h"
+#include "gameplay.h"
+typedef struct { unsigned shaders; uint8_t *kind; uint8_t held_mesh; } model_t;
+static model_t models[4];
+static int16_t held_models[WPN_TYPES] = { -1, -1, -1, -1, -1, -1, -1, -1 };
+#define HELD_EXTRA_MAX 4
+static struct { uint16_t tag; int16_t model; } held_extra[HELD_EXTRA_MAX];
+static unsigned held_extra_count;
+static wpn_variant_t variants[2];
+int weapon_kind_for_tag(uint32_t tag) { return tag == 300 ? 1 : -1; }
+const wpn_variant_t *wpn_variant_at(unsigned i) { return i < 2 ? &variants[i] : NULL; }
+''' + funcs + r'''
+int main(void) {
+    static uint8_t sword_kinds[3] = { 0, 2, 2 }, gun_kinds[1] = { 0 };
+    models[2].shaders = 3; models[2].kind = sword_kinds; models[3].shaders = 1; models[3].kind = gun_kinds;
+    variants[0].weapon_tag = 2829; variants[0].held_model = 2830; strcpy(variants[0].hand_marker, "right hand elite");
+    variants[1].weapon_tag = 300; variants[1].held_model = 171; strcpy(variants[1].hand_marker, "right hand");
+    assert(held_extra_tag(&variants[0]) == 2830);
+    assert(held_extra_tag(&variants[1]) == 0);               /* a kind: its record's model, not held_extra */
+    variants[0].hand_marker[0] = 0; assert(held_extra_tag(&variants[0]) == 0); strcpy(variants[0].hand_marker, "right hand elite");
+    variants[0].held_model = 0; assert(held_extra_tag(&variants[0]) == 0);   /* an older weapons.bin: pad 0 */
+    variants[0].held_model = WPN_HELD_NONE; assert(held_extra_tag(&variants[0]) == 0);
+    variants[0].held_model = 2830;
+    gameplay_actor_t a; memset(&a, 0, sizeof(a));
+    a.weapon = GP_WEAPON_UNKNOWN; a.vlink = GP_VLINK_LINKED; a.variant = 0;
+    assert(actor_held_model(&a) == -1);                      /* not loaded in this BSP yet: counted, drawn as nothing */
+    held_extra_add(2830, 2);
+    assert(actor_held_model(&a) == 2 && models[2].held_mesh == 1);   /* the additive blade: its mesh */
+    held_extra_add(2830, 3); assert(held_extra_count == 1);  /* once per tag */
+    held_extra_add(1923, 3); assert(models[3].held_mesh == 0);       /* the fuel rod gun: a card */
+    a.vlink = GP_VLINK_NONE; assert(actor_held_model(&a) == -2);
+    a.weapon = GP_NO_WEAPON; assert(actor_held_model(&a) == -2);
+    a.weapon = 1; held_models[1] = 3; assert(actor_held_model(&a) == 3);   /* a kind as before */
+    puts("held extra ok");
+    return 0;
+}
+''')
+        self.assertIn("held extra ok", out)
+
+    def test_capture_held_takes_the_variant_model(self):
+        body = level_function("capture_held")
+        self.assertIn("int w = actor_held_model(a);", body)
+        self.assertIn("if (w == -2 || a->state == GP_DEAD || held_count >= GP_MAX_ACTORS) return;", body)
+        self.assertIn("m->held_mesh", level_function("draw_held_cards"))
+        self.assertIn("else held_extra_add((uint16_t)weapon_model, loaded_as[slot]);", level_function("hold_weapon"))
+
+
 @unittest.skipUnless((ASSETS / "impostors.json").exists(), "impostors.json not built")
 class HeldAtlasTests(unittest.TestCase):
     def test_held_weapons_get_64px_cells(self):
@@ -356,8 +419,10 @@ class CutsceneHeldWeaponTests(unittest.TestCase):
 
     # capture_held: 9c P2 (b6d2c20) added the seated-rider guard (a seat that cannot use the weapon puts it away, units.c:3105-3127); gameplay riders only, no cutscene change
     # held weapons pieces a + b: capture_held counts the armed bodies (the HELD console row) and also hands the weapon's `primary trigger` muzzle to gameplay (tests/test_held_muzzle.py); the card, its matrix and the cutscene path are unchanged
-    GAMEPLAY = {"capture_held": "1ad557f663e3313e", "capture_held_card": "d541028585941c5a", "draw_held_cards": "83b673abf81fc6c0",
-                "hold_weapon": "66625bf0fc5726a5", "draw_weapon_mesh": "b89cda30f72a5e58"}
+    # held weapons that are no kind (the energy sword, 2026-10-26): hold_weapon loads the variant's held_model, capture_held takes it through
+    # actor_held_model, draw_held_cards draws a held_mesh model (an additive blade) as its mesh; the kinds' path and the cutscene path are unchanged
+    GAMEPLAY = {"capture_held": "ac24c618c2e294ab", "capture_held_card": "d541028585941c5a", "draw_held_cards": "a62b079789aa05f1",
+                "hold_weapon": "e9564e35d7957750", "draw_weapon_mesh": "b89cda30f72a5e58"}
 
     def test_the_gameplay_held_weapon_code_is_unchanged(self):
         import hashlib
