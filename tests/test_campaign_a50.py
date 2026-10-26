@@ -116,10 +116,18 @@ class RealA50Tests(unittest.TestCase):
     EXPECTED_SKIPS = {
         "custom_animation_list": 25, "object_set_permutation": 16, "custom_animation": 14, "device_one_sided_set": 13, "ai_braindead_by_unit": 7,
         "object_teleport": 7, "unit_set_seat": 6, "ai_teleport_to_starting_location_if_unsupported": 5, "sound_class_set_gain": 5, "ai_link_activation": 4, "unit_stop_custom_animation": 4,
-        "units_set_desired_flashlight_state": 4, "ai_allegiance": 3, "camera_set_relative": 3, "object_destroy_containing": 2, "object_set_facing": 2, "activate_team_nav_point_object": 1,
+        "units_set_desired_flashlight_state": 4, "ai_allegiance": 3, "camera_set_relative": 3, "object_destroy_containing": 2, "activate_team_nav_point_object": 1,
         "ai_allegiance_broken": 1, "ai_detach": 1, "camera_set_dead": 1, "cutscene_extraction": 1, "cutscene_rescue": 1, "device_group_change_only_once_more_set": 1, "game_lost": 1,
         "object_create_anew_containing": 1, "objects_attach": 1, "players_unzoom_all": 1, "recording_kill": 1, "recording_play": 1, "unit_get_health": 1,
     }
+
+    def test_the_player_is_turned_to_the_insertion_flag(self):
+        """MAP_STARTS P7. mission_a50 ends the insertion with (object_set_facing (player0) flag) and (object_set_facing (player1) flag): hs_library_external.c hs_object_orient :948 turns
+        the player's look to the flag; player1 is NONE in single player (a noted no-op). One CAMP_PLAYER_FACING event, no skip."""
+        comp = self.report["compiler"]
+        rows = [i for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["player"] and i[3] == cc.PLAYER_AUX["facing"]]
+        self.assertEqual(1, len(rows))
+        self.assertLess(rows[0][2], len(json.loads((ROOT / "assets_build/a50/campaign/inventory.json").read_text())["cutscene flags"]))
 
     def test_general_save_is_woken_and_difficulty_is_read(self):
         """MAP_STARTS P1 / P2: the 24 wakes of general_save (parked by (sleep -1)) are events; the 40 game_difficulty_get reads are difficulty clamped to normal (hs.c:9433)."""
@@ -154,7 +162,7 @@ class RealA50Tests(unittest.TestCase):
         for row in self.report["audit"]["skipped"]:
             folded[row["op"]] = folded.get(row["op"], 0) + row["count"]
         self.assertEqual(self.EXPECTED_SKIPS, folded)
-        self.assertEqual(134, sum(folded.values()))
+        self.assertEqual(132, sum(folded.values()))   # 134 before MAP_STARTS P7 (the two object_set_facing)
 
     def test_no_wait_can_deadlock(self):
         """J1 listed three waits that never ended (ai_status was skipped, so a wait for status 6 never passed): with the ai_status predicate (OpenCE ai_script.c ai_scripting_status) only the two
