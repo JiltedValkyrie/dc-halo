@@ -45,7 +45,7 @@ class WaveScoreOnce(unittest.TestCase):
     def test_a_closed_wave_is_not_added_again(self):
         self.assertIn("uint8_t wave_closed;", LEVEL)
         helper = re.search(r"static int ff_open_wave_score\(int wave, float health\) \{[^\n]*\}", LEVEL).group()
-        self.assertIn("ff.wave_closed || wave <= 0 ? 0 : ff_wave_score(wave, ff.wave.kills, health, ff.wave.style)", helper)
+        self.assertIn("ff.wave_closed || wave <= 0 ? 0 : ff_step_score(ff_wave_score(wave, ff.wave.kills, health, ff.wave.style), ff.dir.step)", helper)   # DIFFICULTY: at the run's step, as a closed wave
         end = body("static void firefight_wave_end(int wave, int by_timer) {")
         self.assertLess(end.index("ff.score += gained;"), end.index("ff.wave_closed = 1;"))
         tick = body("static void firefight_tick(float dt, int accept, int back) {")

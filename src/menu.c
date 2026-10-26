@@ -836,6 +836,15 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             }
             return MENU_SILENT;
         }
+        if (m->ff_row == MENU_FF_ROW_DIFF) {   /* DIFFICULTY: EASY .. LEGENDARY, wrapping; NORMAL until a choice is made (HALOFIRE flags bits 4-6, written with the table like FRAME RATE) */
+            if (movement & (INPUT_LEFT|INPUT_RIGHT)) {
+                const unsigned cur = ffd_level_from_flags(m->ff_table.flags);
+                const unsigned next = (movement & INPUT_RIGHT) ? (cur + 1u) % FF_DIFFS : (cur + FF_DIFFS - 1u) % FF_DIFFS;
+                m->ff_table.flags = (uint8_t)ffd_flags_with_level(m->ff_table.flags, next);
+                return MENU_MOVE;
+            }
+            return MENU_SILENT;
+        }
         if (m->ff_row == MENU_FF_ROW_FPS) {   /* FRAME RATE: 60 / 30, remembered in HALOFIRE (main.c writes it with the table) */
             if (movement & (INPUT_LEFT|INPUT_RIGHT)) { m->ff_table.flags ^= FFR_FLAG_FPS30; return MENU_MOVE; }
             return MENU_SILENT;

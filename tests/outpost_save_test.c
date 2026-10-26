@@ -12,6 +12,7 @@ int main(void) {
     ops_t o;
     ops_default(&o);
     CHECK(o.bot[0].state == OPS_BOT_RECRUITED && o.slot[0] == 0 && o.slot[1] == OPS_SLOT_NONE && (o.flags & OPS_F_ROMANCE));
+    CHECK(ops_mission_difficulty(&o) == FF_DIFF_NORMAL);   /* MISSION DIFFICULTY: a new file is NORMAL */
     CHECK(ops_recruited(&o) == 1 && !strcmp(o.tag, "SPC") && ops_base_open(&o) == 0);
 
     /* round trip */
@@ -25,6 +26,7 @@ int main(void) {
     ops_add_supply(&o, 1234); ops_add_earned(&o, 777); o.medals = 9; o.tier = OPS_TIER_MARK_V; o.seed = 200; o.runs = 12; o.wins = 3;
     o.last_arena = 5; o.last_side = 2; o.last_result = OPS_RESULT_CLEARED;
     o.base[OPS_FAC_MED_BAY] = 2; o.base[OPS_FAC_RANGE] = 3; o.armoury_pick = 2;
+    ops_set_mission_difficulty(&o, FF_DIFF_LEGENDARY);
     CHECK(ops_bot_unlock(&o, 5) == 1 && ops_bot_unlock(&o, 5) == 0 && ops_bot_recruit(&o, 5) == 1 && ops_bot_recruit(&o, 6) == 0);
     CHECK(ops_slot_assign(&o, 2, 5) == 1 && ops_slot_assign(&o, 1, 5) == 1 && o.slot[1] == 5 && o.slot[2] == OPS_SLOT_NONE && ops_slot_of(&o, 5) == 1);
     CHECK(ops_slot_assign(&o, 2, 6) == 0 && ops_slot_assign(&o, 3, 5) == 0);   /* a locked bot, a bad slot */
@@ -47,6 +49,24 @@ int main(void) {
     CHECK(r.slot[1] == 5 && r.walkin[2].name == 40 && r.base[OPS_FAC_RANGE] == 3 && r.last_arena == 5 && r.bot[5].flags == 0x8000);
 
     CHECK(r.armoury_pick == 2);   /* the BASE page's ARMOURY choice, in the profile's old pad byte */
+    CHECK(file[OPS_HEADER_BYTES + 14] == FF_DIFF_LEGENDARY + 1 && ops_mission_difficulty(&r) == FF_DIFF_LEGENDARY && file[OPS_HEADER_BYTES + 15] == 0);   /* MISSION DIFFICULTY: body byte 14 is level + 1, byte 15 stays pad */
+    for (unsigned lv = 0; lv < FF_DIFFS; lv++) {   /* every level round trips */
+        ops_set_mission_difficulty(&o, lv);
+        CHECK(ops_pack(&o, file) == OPS_FILE_BYTES && ops_unpack(&r, file, OPS_FILE_BYTES) == 0 && ops_mission_difficulty(&r) == lv && file[OPS_HEADER_BYTES + 14] == lv + 1u);
+    }
+    {   /* a file from before (byte 14 a zero pad) and a bad value both read NORMAL; nothing else moves (no version step, used stays 272) */
+        uint8_t old[OPS_FILE_BYTES];
+        ops_set_mission_difficulty(&o, FF_DIFF_EASY);
+        CHECK(ops_pack(&o, old) == OPS_FILE_BYTES && ops_get16(old + 6) == OPS_BODY_BYTES && OPS_BODY_BYTES == 272 && old[4] == OPS_VERSION);
+        for (int v = 0; v < 2; v++) {
+            old[OPS_HEADER_BYTES + 14] = v ? 9 : 0;
+            ops_put32(old + 8, ops_crc(old + OPS_HEADER_BYTES, OPS_BODY_BYTES));
+            CHECK(ops_unpack(&r, old, OPS_FILE_BYTES) == 0 && r.mission_difficulty == FF_DIFF_NORMAL && r.armoury_pick == 2 && !strcmp(r.tag, "A7Z"));
+        }
+        ops_set_mission_difficulty(&o, 99); CHECK(ops_mission_difficulty(&o) == FF_DIFF_NORMAL);
+        ops_set_mission_difficulty(&o, FF_DIFF_LEGENDARY);
+        CHECK(ops_pack(&o, file) == OPS_FILE_BYTES);   /* the file the checks below edit */
+    }
     /* a bad file reads as the default */
     uint8_t bad[OPS_FILE_BYTES];
     memcpy(bad, file, sizeof(bad)); bad[OPS_HEADER_BYTES + 20] ^= 1;
@@ -64,13 +84,13 @@ int main(void) {
     memcpy(h.tag, "a!z", 4); h.gender = 9; h.flags = 0xFF; h.interests = 0xFFFF; h.contracts = 0xFFFFFFFFu; h.supply = 0xFFFFFFFFu; h.earned = 0xFFFFFFFFu; h.tier = 9;
     h.last_arena = 99; h.last_side = 99; h.last_result = 99; for (int i = 0; i < OPS_FACILITIES; i++) h.base[i] = 200;
     h.slot[0] = 3; h.slot[1] = 0; h.slot[2] = 0; h.bot[3].state = 77; h.bot[7].affinity = 250; h.walkin[1].affinity = 99; h.walkin[1].archetype = 9; h.bot[0].state = OPS_BOT_LOCKED;
-    h.backstory[2] = 200; h.armoury_pick = 9;
+    h.backstory[2] = 200; h.armoury_pick = 9; h.mission_difficulty = 200;
     CHECK(ops_pack(&h, file) == OPS_FILE_BYTES && ops_unpack(&r, file, OPS_FILE_BYTES) == 0);
     CHECK(!strcmp(r.tag, "SPC") && r.gender == OPS_GENDER_MALE && r.flags == (OPS_F_ROMANCE | OPS_F_INTRO_SEEN | OPS_F_PROFILE) && ops_interest_count(&r) == OPS_INTEREST_PICKS);
     CHECK(r.contracts == (1u << OPS_CONTRACTS) - 1u && r.supply == OPS_SUPPLY_MAX && r.earned == OPS_EARNED_MAX && r.tier == OPS_TIER_VOLUNTEER);
     CHECK(r.last_arena == 0 && r.last_side == 0 && r.last_result == OPS_RESULT_NONE && r.base[0] == OPS_FACILITY_MAX && r.bot[7].affinity == 100 && r.walkin[1].affinity == 45 && r.walkin[1].archetype == 0);
     CHECK(r.bot[3].state == OPS_BOT_LOCKED && r.slot[0] == OPS_SLOT_NONE && r.slot[1] == 0 && r.slot[2] == OPS_SLOT_NONE);   /* a locked bot cannot hold a slot; a bot holds one slot; REEF is always recruited */
-    CHECK(r.bot[0].state == OPS_BOT_RECRUITED && r.backstory[2] == 0 && r.armoury_pick == 0);
+    CHECK(r.bot[0].state == OPS_BOT_RECRUITED && r.backstory[2] == 0 && r.armoury_pick == 0 && r.mission_difficulty == FF_DIFF_NORMAL);
 
     /* supply and earned saturate; spending needs the balance */
     ops_default(&o);

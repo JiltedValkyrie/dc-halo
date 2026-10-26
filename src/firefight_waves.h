@@ -10,7 +10,8 @@
  *
  * Timing (user 2026-10-24, changed after her first playtest 2026-10-25): 30 s before wave 1, then wave w makes 2 + 2 w units, a burst every max(1.0, 4.25 - 0.3 w) s (two units a burst from wave 6), never
  * more than 12 alive at once. A wave ends when its units are all made and all dead; FF_BREAK_S of rest (the ring resupplied) follow; FF_WAVE_MAX_S is a safety only. The player takes ff_wave_damage_scale of the enemies'
- * damage (0.4 in wave 1 to 1.0 from wave 9). Wave 10 cleared is VICTORY; the player may then go on (ENDLESS: wave 11 and up, the same rules). */
+ * damage (0.4 in wave 1 to 1.0 from wave 9). Wave 10 cleared is VICTORY; the player may then go on (ENDLESS: wave 11 and up, the same rules).
+ * DIFFICULTY (2026-10-25, docs/plans/OUTPOST_MISSIONS.md 3.1) moves these numbers by a step (the _at functions below, firefight_difficulty.h's table); NORMAL in free play is step 3, these numbers exactly. */
 #ifndef DCE_FIREFIGHT_WAVES_H
 #define DCE_FIREFIGHT_WAVES_H
 
@@ -19,6 +20,7 @@
 #include <math.h>
 #include "sh4zam/shz_sh4zam.h"
 #include "firefight.h"
+#include "firefight_difficulty.h"   /* DIFFICULTY: the step (FF_STEPS, FF_STEP_TODAY, ff_step_free / ff_step_of) */
 
 #define FF_PRE_WAVE_S 30.0f
 #define FF_WAVES 10
@@ -142,6 +144,37 @@ static inline unsigned ff_roster_reach(unsigned roster, int wave) {
     const unsigned r = (roster * w + FF_WAVES - 1u) / FF_WAVES;
     return r < 1u ? 1u : r > roster ? roster : r;
 }
+
+/* ---- DIFFICULTY: the numbers of a wave at a step (the one table is firefight_difficulty.h ffd_steps; Halo: DCE DEPARTURE). At FF_STEP_TODAY every function takes today's untouched path, so its numbers are today's bit for bit. ---- */
+_Static_assert(FFD_STEP_TODAY_LIVE_CAP == FF_LIVE_CAP && FFD_STEP_TOP_LIVE_CAP <= FF_MAYHEM_LIVE_CAP, "firefight_difficulty.h ffd_steps: step 3's cap is FF_LIVE_CAP; no step above MAYHEM's (level.c's order arrays)");
+static inline unsigned ff_wave_units_at(int wave, unsigned step) {
+    if (step == FF_STEP_TODAY) return ff_wave_units(wave);
+    const float n = (float)ff_wave_units(wave) * ffd_step(step)->units + 0.5f;
+    return n < 1.0f ? 1u : (unsigned)n;
+}
+static inline float ff_wave_interval_at(int wave, unsigned step) { return step == FF_STEP_TODAY ? ff_wave_interval(wave) : ff_wave_interval(wave) * ffd_step(step)->interval; }
+static inline float ff_wave_damage_scale_at(int wave, unsigned step) {
+    if (step == FF_STEP_TODAY) return ff_wave_damage_scale(wave);
+    const float k = ff_wave_damage_scale(wave) + ffd_step(step)->damage_add;
+    return k < FFD_DAMAGE_MIN ? FFD_DAMAGE_MIN : k > FFD_DAMAGE_MAX ? FFD_DAMAGE_MAX : k;
+}
+/* The wave whose kinds and weapons a wave of this step gets: wave + the step's reach shift, clamped to 1..10 (every kind and weapon is open by wave 10, so endless loses nothing). The composer
+ * (firefight_mix.h ffm_compose_at, level.c firefight_spawn) and the director's fallback pick (ff_roster_reach_at) both use it. */
+static inline int ff_kind_wave_at(int wave, unsigned step) {
+    if (step == FF_STEP_TODAY) return wave;
+    int w = (wave < 1 ? 1 : wave) + ffd_step(step)->reach_shift;
+    return w < 1 ? 1 : w > FF_WAVES ? FF_WAVES : w;
+}
+/* The composer's threat budget at this step: the wave's budget x the step's units (rounded), so the extra units are of the wave's mix and not all of the cheapest kind; step 3 keeps it. */
+static inline unsigned ff_budget_at(unsigned budget, unsigned step) { return step == FF_STEP_TODAY ? budget : (unsigned)((float)budget * ffd_step(step)->units + 0.5f); }
+static inline unsigned ff_roster_reach_at(unsigned roster, int wave, unsigned step) { return step == FF_STEP_TODAY ? ff_roster_reach(roster, wave) : ff_roster_reach(roster, ff_kind_wave_at(wave, step)); }
+static inline float ff_step_health(unsigned step) { return step == FF_STEP_TODAY ? 1.0f : ffd_step(step)->health; }
+static inline unsigned ff_step_live_cap(unsigned step) { return step == FF_STEP_TODAY ? (unsigned)FF_LIVE_CAP : (unsigned)ffd_step(step)->live_cap; }
+/* A closed wave's points at this step: once, where level.c adds them (rounded to the nearest point); step 3 keeps them as they are. */
+static inline int ff_step_score(int points, unsigned step) {
+    if (step == FF_STEP_TODAY || points <= 0) return points;
+    return (int)((float)points * ffd_step(step)->score + 0.5f);
+}
 /* One unit of a wave: an index into the first `reach` entries, the newest weighted most (entry j weighs j + 1), from (seed, wave, n). */
 static inline unsigned ff_roster_pick(uint32_t seed, int wave, unsigned n, unsigned reach) {
     if (reach <= 1u) return 0;
@@ -171,9 +204,13 @@ typedef struct {
     int mayhem;             /* the arena's wave 10 is MAYHEM (ff_arena_t.mayhem) */
     float recent[FF_SPAWN_RECENT][2];   /* SPREAD: the last spawn points (a ring) */
     unsigned recent_n, recent_at;
+    unsigned step;          /* DIFFICULTY: the run's step, 0..6 (FF_STEP_TODAY from ff_dir_init; ff_dir_set_step) */
 } ff_dir_t;
 static inline int ff_dir_is_mayhem(const ff_dir_t *d) { return d->mayhem && d->wave >= FF_WAVES; }
-static inline unsigned ff_dir_live_cap(const ff_dir_t *d) { return ff_dir_is_mayhem(d) ? (unsigned)FF_MAYHEM_LIVE_CAP : (unsigned)FF_LIVE_CAP; }
+static inline unsigned ff_dir_live_cap(const ff_dir_t *d) {
+    const unsigned cap = ff_step_live_cap(d->step);
+    return ff_dir_is_mayhem(d) ? (cap > (unsigned)FF_MAYHEM_LIVE_CAP ? cap : (unsigned)FF_MAYHEM_LIVE_CAP) : cap;
+}
 
 /* What a MAYHEM unit is made into (level.c firefight_spawn applies it, within its caps): a GIANT (the side's weakest unit, 2.4 to 5 times its size, slow, tough), a CARRIER, BIG (1.3x) or SMALL (0.7x). */
 enum { FF_WISH_NORMAL, FF_WISH_GIANT, FF_WISH_CARRIER, FF_WISH_BIG, FF_WISH_SMALL };
@@ -189,7 +226,10 @@ static inline void ff_dir_init(ff_dir_t *d, uint32_t seed, unsigned roster, floa
     d->seed = seed; d->roster = roster; d->state = FF_DIR_PRE; d->wave = 0; d->endless = 0; d->clock = 0.0f;
     d->pre_left = FF_PRE_WAVE_S; d->wave_t = 0.0f; d->next_spawn = 0.0f; d->break_left = 0.0f; d->to_spawn = d->made = 0; d->ended_wave = 0; d->ended_by_timer = 0;
     d->recent_n = d->recent_at = 0;
+    d->step = FF_STEP_TODAY;
 }
+/* DIFFICULTY: the run's step (ff_step_free for free play, ff_step_of for a contract), set once after ff_dir_init. */
+static inline void ff_dir_set_step(ff_dir_t *d, unsigned step) { d->step = step < FF_STEPS ? step : (unsigned)(FF_STEPS - 1); }
 /* HUNT: the wave's last few, nothing left to make: the survivors close in on the player. */
 static inline int ff_dir_hunt(const ff_dir_t *d, unsigned live) {
     return (d->state == FF_DIR_WAVE || d->state == FF_DIR_FINISH) && d->to_spawn == 0 && live > 0 && live <= FF_HUNT_LIVE;
@@ -247,7 +287,7 @@ static inline void ff_dir_note_spawn(ff_dir_t *d, float x, float y) {
 
 static inline void ff_dir_begin_wave(ff_dir_t *d, int wave, unsigned *events) {
     d->wave = wave; d->wave_t = 0.0f; d->next_spawn = 0.5f; d->made = 0;
-    d->to_spawn += ff_wave_units(wave) + (ff_dir_is_mayhem(d) ? (unsigned)FF_MAYHEM_EXTRA_UNITS : 0u);   /* units the safety timer left unmade are carried into the next wave */
+    d->to_spawn += ff_wave_units_at(wave, d->step) + (ff_dir_is_mayhem(d) ? (unsigned)FF_MAYHEM_EXTRA_UNITS : 0u);   /* units the safety timer left unmade are carried into the next wave */
     d->state = FF_DIR_WAVE;
     *events |= FF_EV_WAVE_START;
     if (ff_dir_is_mayhem(d)) *events |= FF_EV_MAYHEM;
@@ -276,7 +316,7 @@ static inline unsigned ff_dir_step(ff_dir_t *d, float dt, unsigned live, const f
     if (d->state != FF_DIR_WAVE) return 0;
     d->wave_t += dt;
     d->next_spawn -= dt;
-    const unsigned reach = ff_roster_reach(d->roster, d->wave);
+    const unsigned reach = ff_roster_reach_at(d->roster, d->wave, d->step);
     while (d->next_spawn <= 0.0f && d->to_spawn > 0 && n < cap) {
         unsigned burst = ff_dir_is_mayhem(d) ? FF_MAYHEM_BURST : ff_wave_burst(d->wave), made_now = 0;
         const unsigned live_cap = ff_dir_live_cap(d);
@@ -291,7 +331,7 @@ static inline unsigned ff_dir_step(ff_dir_t *d, float dt, unsigned live, const f
             d->made++; d->to_spawn--; made_now++;
         }
         if (!made_now) { d->next_spawn = 0.0f; break; }   /* the live cap holds the queue: try again next frame */
-        d->next_spawn += ff_wave_interval(d->wave) * (ff_dir_is_mayhem(d) ? FF_MAYHEM_INTERVAL_K : 1.0f);
+        d->next_spawn += ff_wave_interval_at(d->wave, d->step) * (ff_dir_is_mayhem(d) ? FF_MAYHEM_INTERVAL_K : 1.0f);
     }
     const unsigned alive = live + n;
     const int beaten = d->to_spawn == 0 && alive <= FF_CLEAR_LIVE;
