@@ -30,10 +30,10 @@ int main(void) {
     port_end = coffee;
     assert(coffee > 0 && project_lead > coffee && project_lead - port_end == 4);   /* three blank lines between the port and the movie */
     /* the movie's own roll ends on its last name, then two blank lines and the port's closing notices (where the movie put its middleware line: the SH4ZAM and World Series copyright notices) */
-    const unsigned last = credits_line_count - 1, wallace = last - 8;
+    const unsigned last = credits_line_count - 1, wallace = last - 13;
     assert(!strcmp(credits_lines[wallace].text, "B. Wallace - Milo, Castle Argh"));
     assert(credits_lines[wallace + 1].kind == CREDITS_BLANK && credits_lines[wallace + 2].kind == CREDITS_BLANK);
-    assert(!strcmp(credits_lines[wallace + 3].text, "SH4ZAM (c) 2025, 2026") && !strcmp(credits_lines[last].text, "Used with permission by John Brooks"));
+    assert(!strcmp(credits_lines[wallace + 3].text, "SH4ZAM (c) 2025, 2026") && !strcmp(credits_lines[wallace + 6].text, "SH4DOW-DC") && !strcmp(credits_lines[wallace + 7].text, "(Foggy Hill/Fairy Shadows)") && !strcmp(credits_lines[wallace + 8].text, "Implementation: Jilted Valkyrie") && !strcmp(credits_lines[wallace + 9].text, "Collaborator: cypressru") && !strcmp(credits_lines[last].text, "Used with permission by John Brooks"));
 
     /* the scroll: the movie's 37.5 px a second, a little faster for the port's lines */
     float v = credits_speed();

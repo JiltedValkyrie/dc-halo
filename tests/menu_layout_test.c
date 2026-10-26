@@ -382,7 +382,7 @@ int main(int argc, char **argv) {
         CHECK(exact_player >= 2 && exact_row >= 2 && subtitle_row >= 2);
         fprintf(stderr, "menu_layout: %d DISCOGRAPHY states drawn, AnniH8tion exact %d + %d times\n", states, exact_player, exact_row);
     }
-    /* --- FOGGY HILL's note carries the SH4DOW-DC credit (her words, 2026-10-24: "SH4DOW-DC (c) 2026 Jilted Valkyrie"): it is the last line, on ONE line, inside the card, at 4:3 and wide */
+    /* --- FOGGY HILL's note carries the SH4DOW-DC credit (her words, 2026-10-24 and 2026-10-25: "SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie"): it ends the note, whole over its last two lines, inside the card, at 4:3 and wide */
     for (int wide = 0; wide < 2; wide++) {
         menu_init(&m);
         m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = shadows_row; m.video.object_shadows = 10;   /* the stored value of FOGGY HILL */
@@ -391,9 +391,13 @@ int main(int argc, char **argv) {
         draw(&m);
         const text_t *last = NULL;
         for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 300 && texts[i].base < 384 && (!last || texts[i].base > last->base)) last = &texts[i];
-        if (!last || !strstr(last->text, "SH4DOW-DC (c) 2026 Jilted Valkyrie"))   /* say what the card drew */
+        const text_t *before = NULL;   /* the line above the last */
+        for (int i = 0; i < text_count; i++) if (last && texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 300 && texts[i].base < last->base && (!before || texts[i].base > before->base)) before = &texts[i];
+        char tail[200];
+        snprintf(tail, sizeof(tail), "%s %s", before ? before->text : "", last ? last->text : "");
+        if (!last || !strstr(tail, "SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie"))   /* say what the card drew */
             for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].base > 200) fprintf(stderr, "  [%d %d %d%%] %s\n", texts[i].base, texts[i].font, texts[i].pct, texts[i].text);
-        CHECK(last && strstr(last->text, "SH4DOW-DC (c) 2026 Jilted Valkyrie") != NULL);
+        CHECK(last && strstr(tail, "SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie") != NULL && strstr(last->text, "Valkyrie") != NULL);
         CHECK(last->base <= 378 && last->x + last->width <= MD_CARD_R);
     }
     /* --- the CODEX: every bot, scrolled from the top to the end: its text stays inside the card, nothing is cut with "...", the name, the full name and the namesake are all reachable;
