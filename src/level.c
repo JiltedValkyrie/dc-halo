@@ -16997,7 +16997,7 @@ static int resident_pause(void) {
     aivox_silence(&aivox);   /* a unit's line is short; paused, it does not play on over the menu */
     weapon_audio_silence(); ambient_set_paused(1);   /* the ambient loops keep their phase, silent, and ramp back on resume */
     vehsound_set_paused(1);  /* so do the vehicles' */
-    rumble_clear();   /* the pack stops with the game: rumble_update does not run while paused, a kick caught mid way would buzz for the whole pause */
+    rumble_pause(1);   /* the pack stops with the game (a kick caught mid way would buzz for the whole pause); a running scripted shake / rumble waits and carries on after the resume */
     while(!pause_menu->launch_level) {
         int have_input=0;
         unsigned input=controls_dc_menu_input(&have_input);
@@ -17055,6 +17055,7 @@ static int resident_pause(void) {
     dialogue_set_volumes(255,pause_menu->music_enabled?pause_menu->music_volume*255/10:0);
     ambient_set_paused(0);
     vehsound_set_paused(0);
+    rumble_pause(0);
     pause_active=0;stats_previous_end=0;stats_valid=0;
     return action;
 }
@@ -17070,7 +17071,7 @@ static void resident_help_screen(int index) {
     hud_game_silence();
     weapon_audio_silence(); ambient_set_paused(1);
     vehsound_set_paused(1);
-    rumble_clear();   /* as resident_pause: no motor output while paused */
+    rumble_pause(1);   /* as resident_pause: no motor output while paused */
     while(!pause_menu->launch_level) {
         int have_input=0;
         unsigned input=controls_dc_menu_input(&have_input);
@@ -17083,6 +17084,7 @@ static void resident_help_screen(int index) {
     pvr_wait_ready();
     ambient_set_paused(0);
     vehsound_set_paused(0);
+    rumble_pause(0);
     pause_active=0;stats_previous_end=0;stats_valid=0;
 }
 

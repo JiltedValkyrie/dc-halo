@@ -32,6 +32,19 @@ class Host(unittest.TestCase):
         self.assertIn("rumble_fire_test: ok", out.stdout)
 
 
+    def test_pack_behaviour(self):
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc or not (ROOT / "third_party/sh4zam/include/sh4zam/shz_sh4zam.h").exists():
+            self.skipTest("needs a compiler and SH4ZAM")
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "b.exe"
+            subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "tests/rumble_stub"), "-I", str(ROOT / "third_party/sh4zam/include"),
+                            str(ROOT / "tests/rumble_behavior_test.c"), "-o", str(exe), "-lm"], check=True)   # src/rumble.c itself, with a stubbed purupuru_rumble
+            out = subprocess.run([str(exe)], capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("rumble_behavior_test: ok", out.stdout)
+
+
 class Wiring(unittest.TestCase):
     def test_both_modes_call_it_with_halo_2(self):
         level = read("src/level.c")
@@ -60,7 +73,11 @@ class Wiring(unittest.TestCase):
         for fn in ("static int resident_pause(void) {", "static void resident_help_screen(int index) {"):
             body = level[level.index(fn):]
             body = body[:body.index("while(!pause_menu->launch_level) {")]
-            self.assertIn("rumble_clear();", body, fn)   # the pack stops when the pause starts: rumble_update does not run while paused
+            self.assertIn("rumble_pause(1);", body, fn)   # the pack stops when the pause starts, a running scripted effect waits (rumble_clear would drop it)
+            self.assertNotIn("rumble_clear();", body, fn)
+            end = level[level.index(fn):]
+            end = end[:end.index(chr(10) + "}" + chr(10))]
+            self.assertEqual(end.count("rumble_pause(0);"), 1, fn)   # and goes on at the resume
         pause = level[level.index("static int resident_pause(void) {"):]
         pause = pause[:pause.index("int action=pause_menu->launch_level;")]
         self.assertIn("rumble_apply_strength();", pause)   # a RUMBLE STRENGTH change in the paused menu holds on resume

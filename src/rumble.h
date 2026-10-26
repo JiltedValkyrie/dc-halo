@@ -19,6 +19,7 @@ void rumble_scripted_start(float maximum_intensity, float attack_time);
 void rumble_scripted_stop(float duration);
 float rumble_scripted_scale(void);   /* the ramped 0..1 intensity of the scripted player effect: scales the rumble and the camera shake alike */
 void rumble_update(float dt);
+void rumble_pause(int on);   /* the game pauses (1) / resumes (0): silent while paused, the scripted effect survives; rumble_clear ends everything */
 void rumble_clear(void);
 void rumble_shutdown(void);
 
