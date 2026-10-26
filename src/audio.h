@@ -5,6 +5,7 @@
 #include "menu.h"
 
 void audio_init(void);
+size_t audio_release_buffers(void);   /* frees the 64 KB fill buffer unless a live stream reads it; the bytes freed (menu_buffers.h, release_menu_buffers in level.c) */
 void audio_shutdown(void);   /* stops the music and the sound stream so another user of the AICA stream (the opening cutscene) can run; audio_init() again afterwards */
 void audio_update(const menu_t *menu, menu_sound_t event);   /* the menu loop: volume from the menu, one pump, the menu effect */
 void audio_poll(void);       /* one pump of the music stream (menu, viewer frame): AICA refill from the read-ahead, then at most one 64 KB top-up read */

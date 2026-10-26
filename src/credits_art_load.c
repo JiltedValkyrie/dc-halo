@@ -2,6 +2,8 @@
 #include "credits_art.h"
 #include <stdio.h>
 #include <string.h>
+#include <malloc.h>
+#include "menu_buffers.h"
 
 typedef struct {
     pvr_ptr_t memory;
@@ -15,7 +17,10 @@ typedef struct {
 static credits_art_t art;
 static FILE *file;
 static slot_t slot[2];
-static uint8_t chunk[CREDITS_ART_CHUNK] __attribute__((aligned(32)));
+/* The 64 KB staging chunk a picture is read through on its way to video memory (a PVR store-queue copy needs main RAM as the source): taken in credits_art_open, freed in
+ * credits_art_close, NULL outside the roll. It was a static array in .bss (docs/plans/RAM_DEGRADE_LADDER.md F3). */
+static mb_slot_t chunk_slot;
+static void *alloc32(size_t bytes) { return memalign(32, bytes); }
 static uint64_t last_chunk_ms;
 static uint32_t all_chunks, all_ms, worst_chunk_ms, pictures_loaded;   /* the roll's summary */
 
@@ -28,7 +33,7 @@ unsigned credits_art_open(const char *path, credits_motion_t motion[CREDITS_ART_
     last_chunk_ms = 0;
     file = fopen(path ? path : "/cd/credits_art.pak", "rb");
     if (!file) return 0;
-    static uint8_t head[CREDITS_ART_HEADER_BYTES] __attribute__((aligned(32)));
+    uint8_t head[CREDITS_ART_HEADER_BYTES] __attribute__((aligned(32)));   /* 1,296 B on the stack for the one read (was a static) */
     fseek(file, 0, SEEK_END);
     const long size = ftell(file);
     fseek(file, 0, SEEK_SET);
@@ -36,6 +41,11 @@ unsigned credits_art_open(const char *path, credits_motion_t motion[CREDITS_ART_
     if (size <= 0 || credits_art_parse(head, got, (size_t)size, &art)) {
         printf("CREDITS ART: %s is not a credits pack\n", path ? path : "/cd/credits_art.pak");
         fclose(file); file = NULL;
+        return 0;
+    }
+    if (!mb_slot_acquire(&chunk_slot, CREDITS_ART_CHUNK, alloc32)) {   /* no main RAM for the chunk: no carousel, the drawn background (as a missing pack) */
+        printf("CREDITS ART: no main RAM for the %u KB staging chunk\n", (unsigned)(CREDITS_ART_CHUNK / 1024));
+        credits_art_close();
         return 0;
     }
     uint32_t biggest = 0;
@@ -77,8 +87,9 @@ static int read_chunk(slot_t *s) {
     const credits_art_row_t *row = &art.row[s->loading];
     uint32_t n = row->length - s->done;
     if (n > CREDITS_ART_CHUNK) n = CREDITS_ART_CHUNK;
+    uint8_t *chunk = chunk_slot.p;
     const uint64_t t0 = timer_ms_gettime64();
-    if (fseek(file, (long)(row->offset + s->done), SEEK_SET) || fread(chunk, 1, n, file) != n) {
+    if (!chunk || fseek(file, (long)(row->offset + s->done), SEEK_SET) || fread(chunk, 1, n, file) != n) {
         printf("CREDITS ART: read failed in picture %d at %u\n", s->loading, (unsigned)s->done);
         s->loading = -1; s->done = 0;
         return 0;
@@ -142,4 +153,12 @@ void credits_art_close(void) {
         slot[s].memory = NULL;
         slot[s].resident = slot[s].loading = -1;
     }
+    mb_slot_release(&chunk_slot);
+}
+
+/* The chunk's bytes back to the heap (and the file and video slots closed with it): what release_menu_buffers counts. Idempotent. */
+size_t credits_art_release(void) {
+    const size_t held = chunk_slot.p ? chunk_slot.bytes : 0;
+    credits_art_close();
+    return held;
 }

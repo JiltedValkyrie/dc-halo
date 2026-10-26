@@ -377,6 +377,7 @@ int main(int argc, char **argv) {
             scene_shutdown();
             if(!keep_audio) audio_shutdown();   /* DREAMCAST MAGIC keeps the title music looping through its loads (level_gallery feeds it) */
             title_buffers_shutdown();
+            release_menu_buffers();   /* F1-F4: the hard release as the menu goes (the viewer's stream keeps its fill buffer); its HEAP row is the free RAM the level starts from. Every level entry calls it again, idempotent */
             level_set_debug_info(menu.debug_info);
             if(action==6) {   /* DREAMCAST MAGIC (src/gallery.h): its own mode, back to the main menu; no save, no setting changes */
                 const int unlocks_before=menu.unlocks;

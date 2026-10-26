@@ -10,6 +10,10 @@
  * Standalone viewers without a menu binding retain legacy START exit (return 1).
  * Negative return indicates missing assets; campaign transitions use internal statuses. */
 int level_view(const char *name, const controls_t *controls, const video_t *video, int resume);
+/* Frees every main RAM buffer the menu and the credits own only while their screen is up (src/menu_buffers.h: the audio fill buffer unless a live stream reads it, the credits
+ * music buffer and picture chunk) and prints "HEAP menu buffers: free before N KB, after M KB". One place, idempotent. Every load path calls it first (the entry points below,
+ * main.c's launch); tests/test_menu_buffers.py pins the list. Returns the bytes freed. */
+size_t release_menu_buffers(void);
 /* action: 1 new campaign, 2 resume, 3 restart checkpoint, 4 abandon, 5 continue the VMU save (the map and difficulty are the save's).
  * Quitting to the title, abandoning and winning write the last checkpoint to the VMU (docs/SAVEGAME.md).
  * Returns 1 paused, 0 complete/quit, -1 required asset/runtime failure. */

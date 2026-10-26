@@ -9,9 +9,13 @@
 #include <string.h>
 #include "audio.h"
 #include "musicstream.h"
+#include "menu_buffers.h"
 
 #define BUFFER_BYTES (MUSIC_BUFFER_KB * 1024)   /* per channel; KOS asks for at most this many bytes in one fill (both channels) */
-static uint8_t samples[BUFFER_BYTES] __attribute__((aligned(32)));
+/* The AICA fill buffer (65,536 B): taken in audio_init, freed with the stream (audio_shutdown, drop_music, audio_release_buffers), NULL in a level. It was a static array in
+ * the image .bss, so every level carried it (docs/plans/RAM_DEGRADE_LADDER.md F4). The keep-audio launches (the viewer, the OUTPOST opening) keep the stream and so the buffer. */
+static mb_slot_t samples_slot;
+static void *alloc32(size_t bytes) { return memalign(32, bytes); }
 static snd_stream_hnd_t stream = SND_STREAM_INVALID;
 static music_t cur;
 static music_stats_t stats;
@@ -46,8 +50,9 @@ static unsigned underrun_lines;
 
 static void *fill(snd_stream_hnd_t handle, int requested, int *received) {
     (void)handle;
+    uint8_t *samples = samples_slot.p;
     /* Installed KOS snd_stream_fill passes BYTES (its header says samples). */
-    if (!have_music || requested < 0 || (requested & 3) || (size_t)requested > sizeof(samples)) {
+    if (!samples || !have_music || requested < 0 || (requested & 3) || (size_t)requested > BUFFER_BYTES) {
         failed = 1;
         *received = 0;
         return NULL;
@@ -96,6 +101,10 @@ void audio_init(void) {
     ring_mem = MUSIC_READAHEAD ? memalign(32, MUSIC_RING_BYTES) : NULL;
     /* The DCM header's rate: 44100 since 2026-10-22 (tools/extract-menu-audio.py MUSIC_RATE, the retail rate), 22050 in a file made before. The AICA buffer is bytes, not
      * time (64 KB per channel = 0.37 s of 44100 Hz stereo PCM16, 176 KB/s, refilled by every pump). */
+    if (!mb_slot_acquire(&samples_slot, BUFFER_BYTES, alloc32)) {   /* no main RAM for the fill buffer: no menu music, never a NULL read (fill checks it too) */
+        printf("AUDIO: no main RAM for the %u KB stream buffer, no menu music\n", (unsigned)(BUFFER_BYTES / 1024));
+        goto invalid;
+    }
     if (music_open(&cur, fopen(tracks[0].path, "rb"), ring_mem, &stats) != DCM_OK) goto invalid;
     have_music = 1;
     track_present[0] = 1;
@@ -110,10 +119,19 @@ invalid:
     have_music = 0;
     free(ring_mem);
     ring_mem = NULL;
+    mb_slot_release(&samples_slot);   /* no stream was started on this path */
+}
+
+/* The fill buffer back to the heap, unless a live stream still reads it (the viewer and the OUTPOST opening play on the title music through their loads): returns the bytes freed.
+ * release_menu_buffers() (level.c) calls it at the start of every load path; audio_shutdown() frees it with the stream. Idempotent. */
+size_t audio_release_buffers(void) {
+    if (stream != SND_STREAM_INVALID) return 0;
+    return mb_slot_release(&samples_slot);
 }
 
 void audio_shutdown(void) {
     stream_end();
+    mb_slot_release(&samples_slot);   /* the stream is gone: nothing polls fill() any more */
     music_close(&cur);
     have_music = 0;
     free(ring_mem);
@@ -136,6 +154,7 @@ static void drop_music(void) {
         snd_stream_destroy(stream);
         stream = SND_STREAM_INVALID;
     }
+    mb_slot_release(&samples_slot);   /* a dropped stream never restarts without audio_shutdown + audio_init */
     music_close(&cur);
     have_music = 0;
     ready = 0;

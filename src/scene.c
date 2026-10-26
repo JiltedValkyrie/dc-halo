@@ -34,7 +34,10 @@ static uint64_t step_started;
 static unsigned step_index;
 static int loaded, timing_started;
 static pvr_ptr_t ui_texture;
-static uint16_t upload[1024*512] __attribute__((aligned(32)));
+/* The CPU staging copy of the menu texture (1024 x 512 ARGB4444, 1,048,576 B; docs/plans/RAM_DEGRADE_LADDER.md F1): memalign'd in scene_init, freed in scene_shutdown, so no level carries it
+ * (it was a static in the image .bss). Zeroed once: the margin the 640 x 480 frame never covers must reach the texture as transparent black. NULL when the heap said no. */
+#define UPLOAD_BYTES (1024*512*2)
+static uint16_t *upload;
 static pvr_poly_hdr_t ui_header,logo_header,glow_header;
 static int glow_on,glow_x,glow_y,glow_w,glow_h;   /* scene_set_glow */
 static int ui_uploaded,ui_hold;                    /* the frame texture holds the last upload; scene_hold_ui skips the next */
@@ -102,8 +105,16 @@ static void unload_scene(void) {
 }
 
 int scene_init(void) {
-    ui_texture=pvr_mem_malloc(sizeof(upload));
+    ui_texture=pvr_mem_malloc(UPLOAD_BYTES);
     if (!ui_texture) return -1;
+    upload=memalign(32,UPLOAD_BYTES);
+    if (!upload) {
+        printf("SCENE: no main RAM for the %u KB menu upload buffer\n",(unsigned)(UPLOAD_BYTES/1024));
+        pvr_mem_free(ui_texture);
+        ui_texture=NULL;
+        return -1;
+    }
+    memset(upload,0,UPLOAD_BYTES);
     texture_t ui={ui_texture,1024,512};
     make_header(&ui_header,&ui,3);
     ui_uploaded=0;
@@ -181,6 +192,8 @@ void scene_shutdown(void) {
     logo.data=NULL;
     if (ui_texture) pvr_mem_free(ui_texture);
     ui_texture=NULL;
+    free(upload);   /* F1: the 1 MB staging copy goes with the menu */
+    upload=NULL;
     ui_uploaded=0;
     timing_started=0; step_index=0;
 }
@@ -299,11 +312,11 @@ void scene_hold_ui(void) { ui_hold=1; }
 void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
     x_squeeze=xsq;
     pvr_wait_ready();
-    if (!(ui_hold && ui_uploaded)) {   /* an unchanged frame (main.c's page cache) is not copied and uploaded again: about 1 MB a frame */
+    if (upload && !(ui_hold && ui_uploaded)) {   /* an unchanged frame (main.c's page cache) is not copied and uploaded again: about 1 MB a frame */
         /* SH4ZAM shz_memcpy32: a row is 1280 bytes (40 x 32), the upload buffer is aligned(32) and its pitch 2048, the frame a memalign(32) buffer (8 is enough for the source) */
         if (!((uintptr_t)ui & 7)) for (int y=0;y<480;++y) shz_memcpy32(upload+y*1024,ui+y*640,640*2);
         else for (int y=0;y<480;++y) memcpy(upload+y*1024,ui+y*640,640*2);
-        pvr_txr_load(upload,ui_texture,sizeof(upload));
+        pvr_txr_load(upload,ui_texture,UPLOAD_BYTES);
         ui_uploaded=1;
     }
     ui_hold=0;
