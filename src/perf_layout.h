@@ -51,6 +51,15 @@
 
 typedef struct { float x, y, w, h; } pl_rect_t;
 
+/* DEBUG INFO SIMPLE (and the Report rows): the stats line draw_stats() puts under the objective, hud_small_text at PL_SIMPLE_X, PL_SIMPLE_Y (gameplay; inside the top letterbox in a cutscene).
+ * The FIREFIGHT frame line (pale yellow, level.c) used to sit at y 92, centred, 600 px wide: it printed over the SIMPLE line (her report: the text mixed with the yellow). It now ends where
+ * the SIMPLE line starts, and starts under the WAVE plate (src/firefight_wavehud.h, y 30..82; the game HUD does not move: one pixel of the plate's last row is shared, text ink starts lower). */
+#define PL_SIMPLE_X 18.0f
+#define PL_SIMPLE_Y 94.0f
+#define PL_FF_LINE_Y (PL_SIMPLE_Y - PL_ROW_H)
+#define PL_FF_LINE_MAX_W 600.0f   /* about 75 small characters, centred on 320 */
+
+
 enum { PL_TITLE, PL_SYS, PL_FPS, PL_WINDOW, PL_HEADS, PL_ROW0, PL_FRAME = PL_ROW0 + PL_PHASES, PL_GRAPH, PL_CAPTION, PL_TAB0, PL_FOOTER = PL_TAB0 + PL_VIEWS, PL_REGIONS };
 
 static inline pl_rect_t pl_region(int id) {

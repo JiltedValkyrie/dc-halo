@@ -15157,7 +15157,7 @@ static void draw_stats(void) {
     snprintf(line,sizeof(line),"%s  RAM %u%%  VRAM %u%%  UPFAIL %lu  Tris %lu",load,ram,vram,(unsigned long)prof_upload_fails,
              (unsigned long)frame_triangles);
     /* Under the objective in gameplay; inside the top letterbox in cutscenes. */
-    float y=cinema_mode?2:94;
+    float y=cinema_mode?2:PL_SIMPLE_Y;
     if (show_stats == STATS_FOGGY) { draw_foggy(y); return; }
     perf_sync_view();
     if (show_stats == STATS_KOS || (show_stats == 2 && perf_view != PERF_VIEW_REPORT)) { draw_perf_overlay(); return; }   /* VERBOSE: Frame (the default), BSP, Pie, Memory; Report = the rows below. KOS: Pie, Memory, KOS */
@@ -16769,7 +16769,7 @@ static void firefight_hud(void) {
         const double busy = frame_profile.frame_ms - frame_profile.mean[FP_WAIT];
         snprintf(line, sizeof(line), "FF %s  %.0f fps  %.1f ms  busy %.1f  worst %lu  alive %u/%u  tris %lu", ff_fps60 ? "60" : "30", (double)fps_shown,
                  frame_profile.frame_ms, busy, (unsigned long)prof_worst_ms, ff.live, ff_dir_live_cap(d), (unsigned long)last_frame_tris);
-        hud_small_text(320.0f - 4.0f * (float)strlen(line), 92.0f, line, 0xffffe8a0);   /* under the wave plate (it ends at y 82) */
+        hud_small_text(320.0f - 4.0f * (float)strlen(line), PL_FF_LINE_Y, line, 0xffffe8a0);   /* between the wave plate (ends at y 82) and the SIMPLE stats line (y 94): at y 92 the two printed over each other */
     }
     if (ff.banner[0] && ff.banner_age < 3.5f) ff_center(96.0f, ff.banner, 0.7f, ff_fade(0xffd796, 3.5f - ff.banner_age));
     if (ff_veh.notice && ff_veh.notice_age < FFVH_NOTICE_S) {   /* WARTHOG INBOUND: where it stands from the view, live (it may be driven off meanwhile) */
