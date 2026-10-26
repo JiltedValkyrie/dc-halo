@@ -1209,3 +1209,7 @@ Disc: `sfx_play.bin` grows by about 433 KB a host (both forms of all 8 voices). 
 ### Not verified (needs the dev image, the user's ears)
 Nothing here was heard or booted. The by-ear check that the two female banks sound female and the six male banks male is hers: `python tools/assets/h2snd.py --census --listen <folder>` writes one WAV per sampled leaf at the source rate. The 8 kHz clips' quality is unheard. The resident cost per host is
 predicted from a replay, not read from a boot.
+
+## Sentinel sounds (2026-10-25, coded, host tested, not booted, not heard)
+
+A sentinel's weapon trigger has no firing effect in OpenCE (`weap characters\sentinel\sentinel`), so its shots make no muzzle sound: the port used to play the pistol's gunshot on every beam shot (30 a second) and now plays none. What a player hears of the beam is the impact sound of the response effects (`sound\sfx\vehicles\sent_laser_impact`, already emitted by the hitscan, rate limited by `impact_sound_ok`). The two hum loops on the sentinel's biped (`sent_laser`, `sent_engine`, within 8 wu) are not ported yet; see "Sentinel beam and its sound" in docs/CAMPAIGN_RUNTIME.md.

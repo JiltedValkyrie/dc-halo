@@ -1801,8 +1801,18 @@ static void actor_shoot(gameplay_t *g, gameplay_actor_t *a, int slot, const floa
     for (int i = 0; i < n; i++) {
         shz_vec3_t shot = ai_fire_cone(&g->rng, forward, inner, error);
         float dir[3] = { shot.x, shot.y, shot.z };
-        if (hitscan) gameplay_hitscan_def(g, t->projectile_def, from, dir, slot, world, NULL);
-        else if (bolt) {
+        if (hitscan) {
+            gameplay_shot_t shot;
+            gameplay_hitscan_def(g, t->projectile_def, from, dir, slot, world, &shot);
+            if (a->kind == GP_SENTINEL_K) {   /* the sentinel's beam is its projectile's contrail: the level draws a ribbon from the muzzle to where the shot ended (src/sentinel_beam.h) */
+                const wpn_projectile_def_t *pd = pdef(t->projectile_def);
+                const float range = pd && pd->max_range > 0.0f ? pd->max_range : GP_FLAT_REACH;
+                const int stopped = shot.hit_world || shot.bodies;
+                const float end[3] = { stopped ? shot.point[0] : from[0] + dir[0] * range, stopped ? shot.point[1] : from[1] + dir[1] * range,
+                                       stopped ? shot.point[2] : from[2] + dir[2] * range };
+                emit(g, world, GP_EVENT_ACTOR_BEAM, a->id, from, end);
+            }
+        } else if (bolt) {
             if (flying + i >= GP_AI_MAX_IN_FLIGHT) continue;
             float origin[3] = { from[0] + dir[0] * 0.3f, from[1] + dir[1] * 0.3f, from[2] + dir[2] * 0.3f };
             gameplay_fire_projectile(g, t->projectile_def, origin, dir, slot, a->target >= -1 ? a->target : GP_TARGET_NONE);

@@ -92,7 +92,8 @@ enum { GP_EVENT_PLAYER_HURT = 1, GP_EVENT_PLAYER_DEAD = 2,
        GP_EVENT_ACTOR_HURT = 256, GP_EVENT_ACTOR_SIGHTED = 512, GP_EVENT_ACTOR_SCREAM = 1024, GP_EVENT_SOUND = 2048,
        GP_EVENT_ACTOR_MELEE = 4096, GP_EVENT_CARRIER_BURST = 8192, GP_EVENT_GRENADE_RETURNED = 16384,
        GP_EVENT_PROJECTILE_WATER = 32768,
-       GP_EVENT_VEHICLE_DEATH = 65536 };   /* a vehicle's body was depleted (damage.c:1346 object_deplete_body): id = the vehicle table slot, pos = where it blew (its centre), target[0] = the blast's cutoff radius, target[1] = its falloff radius (0 / 0: no blast). The area damage has been dealt by gameplay.c; the effect, the sound and the riders' deaths are the level's. */
+       GP_EVENT_VEHICLE_DEATH = 65536,   /* a vehicle's body was depleted (damage.c:1346 object_deplete_body): id = the vehicle table slot, pos = where it blew (its centre), target[0] = the blast's cutoff radius, target[1] = its falloff radius (0 / 0: no blast). The area damage has been dealt by gameplay.c; the effect, the sound and the riders' deaths are the level's. */
+       GP_EVENT_ACTOR_BEAM = 131072 };   /* a sentinel's beam shot (OpenCE characters\sentinel\beam, a hitscan whose contrail is the visible beam): id = the actor's id, pos = the muzzle, target = where the beam ends (the first body or wall, else the projectile's range); src/sentinel_beam.h */
 /* GP_EVENT_PROJECTILE_WATER id: bits 0-12 the projectile definition index (wpn_projectile_def_t), bit 13 the player fired it, bits 14-15 the
  * effect (0 the response's default effect, 1 its potential effect, 2 its detonation effect), bits 16-23 the effect scale 0..1 as 0..255. */
 #define GP_WATER_ID(def, mine, which, scale) ((uint32_t)(def) | ((uint32_t)(mine) << 13) | ((uint32_t)(which) << 14) | ((uint32_t)((scale) * 255.0f + 0.5f) << 16))
