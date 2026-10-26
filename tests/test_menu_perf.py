@@ -9,31 +9,43 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PACK = ROOT / "assets_build" / "menu" / "fonts.pak"
+MSYS_GCC = Path("C:/msys64/mingw64/bin/gcc.exe")
+
+
+def host_cc():
+    """gcc on PATH, else msys's own (the host tests must run, not skip, where msys is installed); None only when neither exists"""
+    return shutil.which(os.environ.get("CC", "gcc")) or (str(MSYS_GCC) if MSYS_GCC.exists() else None)
+
+
+def host_env(cc):
+    env = dict(os.environ)
+    env["PATH"] = str(Path(cc).parent) + os.pathsep + env.get("PATH", "")   # msys gcc finds its cc1 and DLLs
+    return env
 SOURCES = ("menu_draw.c", "menu_widgets.c", "menu_sink_frame.c", "menu_cache.c", "font.c", "menu.c", "controls.c", "map.c", "video_costs.c")
 
 
 class MenuSpeedTests(unittest.TestCase):
     def test_host_checks(self):
-        cc = shutil.which(os.environ.get("CC", "gcc"))
+        cc = host_cc()
         if not cc or not PACK.exists():
             self.skipTest("needs compiler and fonts.pak")
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "menu_perf_test.exe"
             subprocess.run([cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/menu_perf_test.c"),
-                            *[str(ROOT / "src" / s) for s in SOURCES], "-o", str(exe)], check=True)
-            result = subprocess.run([str(exe), str(PACK)], capture_output=True, text=True)
+                            *[str(ROOT / "src" / s) for s in SOURCES], "-o", str(exe)], check=True, env=host_env(cc))
+            result = subprocess.run([str(exe), str(PACK)], capture_output=True, text=True, env=host_env(cc))
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("menu_perf_test: ok", result.stdout)
 
     def _host(self, test, extra_sources, *args):
-        cc = shutil.which(os.environ.get("CC", "gcc"))
+        cc = host_cc()
         if not cc or not PACK.exists():
             self.skipTest("needs compiler and fonts.pak")
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "t.exe"
             subprocess.run([cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests" / test),
-                            *[str(ROOT / "src" / f) for f in extra_sources], "-o", str(exe), "-lm"], check=True)
-            result = subprocess.run([str(exe), *args], capture_output=True, text=True)
+                            *[str(ROOT / "src" / f) for f in extra_sources], "-o", str(exe), "-lm"], check=True, env=host_env(cc))
+            result = subprocess.run([str(exe), *args], capture_output=True, text=True, env=host_env(cc))
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             return result.stdout
 
