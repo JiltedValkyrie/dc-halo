@@ -121,7 +121,8 @@ class AnimationTests(unittest.TestCase):
         self.assertIn("level_pvr_start(&vg);", gallery)   # the PVR modifier list opens for the default value
         self.assertIn("shadow_options_set(video_shadow_order[gallery_shadow]);", gallery)
         self.assertIn("static int gallery_shadow = GALLERY_SHADOW_DEFAULT;", LEVEL)
-        self.assertIn('val = "NEEDS THE FLOOR"', function("gallery_hud_draw"))   # greyed with a reason when the floor is off
+        self.assertNotIn("GUI_ROW_SHADOW", function("gallery_hud_draw"))   # no SHADOW row: the shadow is fixed (her ask 2026-10-26)
+        self.assertNotIn("GUI_SHADOW", gallery)
 
     def test_the_halo_2_egg_is_a_blank_last_row_until_the_first_a(self):
         picker = function("gallery_picker_draw")
@@ -481,15 +482,34 @@ class WiringTests(unittest.TestCase):
         self.assertNotIn("*video =", gallery)
         self.assertIn("gallery_ss = 0;", gallery[gallery.rindex("for (;;)"):])
 
+    def test_held_weapons_load_on_both_paths_and_sit_at_their_marker(self):
+        # B1: the disc's gallery.pak holds every entry, so the Chief and the Elite take the row path; the weapon must load there too
+        load = function("gallery_load_entry")
+        self.assertIn("gallery_held_load_row(gallery_entry_held(index))", load)
+        self.assertIn("gallery_held_load(model_pak, model_index, model_index_count, gallery_entry_held(index))", load)
+        self.assertIn("model_capacity = gallery_entry_held(index) ? 2 : 1;", load)   # both paths: the model and its weapon
+        self.assertIn("gallery_choose_textures(&models[gallery_held], e->label);", load)   # the weapon's maps uploaded behind the loading screen
+        self.assertIn("gallery_held = -1;", load[load.index("unload_models();"):])   # reset after the unload, not before the early returns
+        # B2: each held weapon sits at its own marker, passed through to model_hand_lazy on both paths
+        self.assertIn("model_hand_lazy(&models[0], h->marker)", function("gallery_held_load"))
+        self.assertIn("model_hand_lazy(&models[0], h->marker)", function("gallery_held_load_row"))
+        gh = (ROOT / "src/gallery.h").read_text(encoding="utf-8")
+        self.assertIn('"right hand elite"', gh)   # the Elite's sword marker (node 21, docs/IMPOSTORS.md)
+        self.assertIn('"right hand" }', gh)       # the Chief's rifle marker
+        # the narrowed map pick falls back to the model's own maps when no map holds the weapon too
+        self.assertIn("if (map < 0 && held_e.maps != e->maps)", load)
+
     def test_lights_are_fixed_in_the_world_and_leave_the_room_alone(self):
         p = function("gallery_model_pass")
         self.assertIn("GALLERY_LIGHTS_USE_KEY(gallery_lights)", p)
+        self.assertIn("gallery_key_fill(&key_fill);", p)   # the lights of the model and of its held weapon (gallery_key_fill, shared)
+        p = function("gallery_key_fill")
         self.assertIn("gallery_key_dir(&gallery_key_eff", p)   # the swept key lights the model, the floor shadow and the bump pass alike
         self.assertIn("gallery_key_swayed(&gallery_key, gallery_lights == GALLERY_LIGHTS_KEY_SWEEP", LEVEL)
         self.assertIn('gallery_clips_drop(&m->graph->set, gallery_clips, clips, "POSTER")', function("gallery_load_entry"))   # the Halo 2 Chief's reversed-hands pose is hidden
         self.assertIn("gallery_key_dir(&gallery_key_eff, k);", p)
         self.assertNotIn("GALLERY_KEY_TO_LIGHT", p)   # the key is the KEY LIGHT row's now (gallery_ui.h); the constant is only its default
-        self.assertNotIn("cam[", p[p.index("objlight_lighting_t key_fill;"):p.index("build_ctx(")])   # the lights never read the camera: the model turns under them
+        self.assertNotIn("cam[", p)   # the lights never read the camera: the model turns under them
         self.assertIn("shz_vec3_init(cam[0],cam[1],cam[2])", function("bump_setup"))   # the room's bump light stays camera side
         self.assertNotIn("gallery_lights", function("bump_setup"))
 

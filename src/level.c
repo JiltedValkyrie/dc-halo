@@ -15772,7 +15772,7 @@ static int video_option(int value, int count, int fallback) { return value >= 0 
 
 /* The VIDEO options that cost no VRAM: widescreen, HUD margin and the Dreamcast performance options (draw distance, object
  * detail, particles, flashlight on objects, detail distance, bump distance). Level start and every resume; NULL = the defaults. */
-/* One OBJECT SHADOWS value's switches (menu.h video_shadow_*), from video_apply_options; DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): the viewer's SHADOW row calls it too. */
+/* One OBJECT SHADOWS value's switches (menu.h video_shadow_*), from video_apply_options; DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): the viewer calls it too (FOGGY HILL (HIGH), fixed). */
 static void shadow_options_set(int s) {
     shadow_cap = (unsigned)video_shadow_cap[s];
     shadow_cast = video_shadow_cast[s];
@@ -26281,7 +26281,7 @@ static int gallery_action_trigger(const controls_map_t *map, int act, const cont
     }
     return -1;
 }
-static int gallery_shadow = GALLERY_SHADOW_DEFAULT;   /* gallery.h SHADOW: a position in video_shadow_order, the viewer's own, never saved */
+static int gallery_shadow = GALLERY_SHADOW_DEFAULT;   /* gallery.h SHADOW: a position in video_shadow_order; fixed at FOGGY HILL (HIGH) (no row, her ask 2026-10-26) */
 static int gallery_egg_revealed;   /* the Halo 2 Chief row's label shows from the first A on it; found once, kept for good (MENU_UNLOCK_H2_CHIEF in HALOCFG) */
 static int *gallery_unlocks;        /* level_gallery's: menu_t.unlocks */
 static int gallery_floor = 1;            /* gallery.h FLOOR: GALLERY_FLOOR_MATCHING by default (OFF / MATCHING / WHITE) */
@@ -26289,6 +26289,7 @@ _Static_assert(GALLERY_SKY_MAPS == MAP_COUNT, "a sky backdrop per map");
 static uint16_t gallery_sky_maps;          /* maps on this disc with a sky backdrop (a10: its SPACE), from each map.bin (gallery_sky_scan) */
 static float gallery_sky_fog[MAP_COUNT][3];   /* each map's first sky's outdoor fog colour (sky tag): the MATCHING floor over its sky */
 static int gallery_entry = -1;             /* the catalog entry on show */
+static int gallery_held = -1;              /* models[] index of the entry's held weapon (gallery.h gallery_entry_held), -1 none: drawn at the model's right hand (gallery_held_pass) */
 static int gallery_force_map = -1;         /* gallery_load_entry: the map a gallery.pak entry opens (a backdrop of another map), -1 the current one */
 /* HALO 2: OLD MOMBASA (gallery.h GALLERY_BACK_H2): /cd/gallery_h2sky.bin ("DCSK", tools/assets/export_h2_sky.py) loaded into gsky with its own textures while it is
  * the backdrop, freed when another is picked. Not OpenCE (a Halo 2 asset, the user's unlock reward). */
@@ -26816,12 +26817,69 @@ static void gallery_choose_textures(model_t *m, const char *label) {
     }
 }
 
+/* The held weapon of a models.pak entry (gallery.h gallery_entry_held): loaded from the map's models.pak after the model, models[1]. Its hand is the marker
+ * of the entry (model_hand_lazy); no hand, or no weapon in this pak: nothing is held. */
+static void gallery_held_load(FILE *pakf, const uint32_t *table, uint32_t count, const gallery_held_t *h) {
+    const uint32_t slot = find_tag(table, count, h->weapon);
+    if (slot >= count || model_count >= model_capacity || !load_slot(pakf, table, slot, table[slot * 3])) {
+        printf("GALLERY held weapon %s did not load\n", h->weapon);
+        return;
+    }
+    if (!model_hand_lazy(&models[0], h->marker)) {
+        printf("GALLERY held weapon: no %s on the model, %s not held\n", h->marker, h->weapon);
+        return;
+    }
+    gallery_held = (int)model_count - 1;
+    printf("GALLERY held weapon: %s in models[%d] at %s\n", h->weapon, gallery_held, h->marker);
+}
+
+/* The held weapon of a gallery.pak entry: the weapon's own row (gallery_row_of, its maps appended behind the model's and read the same way) and its model
+ * into models[1]; the hand is the entry's marker. No row, no hand: nothing is held. */
+static void gallery_held_load_row(const gallery_held_t *h) {
+    const int w = gallery_index_of(h->weapon);
+    const gallery_row_t *row = w >= 0 ? gallery_row_of((unsigned)w) : NULL;
+    if (!row || !row->model_size || row->tex_count > 64 || model_count >= model_capacity) {
+        printf("GALLERY held weapon %s: no row in gallery.pak\n", h->weapon);
+        return;
+    }
+    const uint32_t n = row->tex_count, base = entry_count;
+    pak_texture *grown = realloc(entries, (base + n + 1) * sizeof(pak_texture));
+    gpu_texture *tex = realloc(textures, (base + n + 1) * sizeof(gpu_texture));
+    if (grown) entries = grown;
+    if (tex) textures = tex;
+    if (!grown || !tex || !read_at(gallery_pak_file, row->tex_off, entries + base, n * sizeof(pak_texture))) {
+        printf("GALLERY held weapon %s: its maps did not read\n", h->weapon);
+        return;
+    }
+    memset(textures + base, 0, (n + 1) * sizeof(gpu_texture));
+    for (uint32_t i = 0; i < n; i++) entries[base + i].pad[1] = GALLERY_PAK_MARK;
+    entry_count = base + n;
+    entry_epoch++;
+    const uint32_t table[3] = { row->model_tag, row->model_off, row->model_size };
+    gallery_name_override = h->weapon;
+    model_t *m = load_slot(model_pak, table, 0, row->model_tag);
+    gallery_name_override = NULL;
+    if (!m) {
+        printf("GALLERY held weapon %s did not load from gallery.pak\n", h->weapon);
+        return;
+    }
+    if (!model_hand_lazy(&models[0], h->marker)) {
+        printf("GALLERY held weapon: no %s on the model, %s not held\n", h->marker, h->weapon);
+        return;
+    }
+    gallery_held = (int)model_count - 1;
+    printf("GALLERY held weapon: %s in models[%d] at %s (gallery.pak)\n", h->weapon, gallery_held, h->marker);
+}
+
 /* Loads catalog entry `index` as the one placement, centred on the origin. 0 ok, -1 (gallery_note says why). */
 static int gallery_load_entry(unsigned index) {
     const gallery_entry_t *e = &gallery_catalog[index];
     gallery_vehicle = e->tab == GALLERY_TAB_VEHICLES;
+    gallery_entry_t held_e = *e;   /* a held weapon narrows the model's maps to the ones that hold the weapon too (gallery_held_maps) */
+    held_e.maps = gallery_held_maps(index, e->maps);
     int alt = 0;
-    int map = gallery_pick_map(e, gallery_disc, pak ? (int)map_current() : -1, &alt);
+    int map = gallery_pick_map(&held_e, gallery_disc, pak ? (int)map_current() : -1, &alt);
+    if (map < 0 && held_e.maps != e->maps) map = gallery_pick_map(e, gallery_disc, pak ? (int)map_current() : -1, &alt);   /* no map holds the weapon too: the model alone, the weapon not held */
     gallery_note[0] = 0;
     const gallery_row_t *row = gallery_row_of(index);
     gallery_entry = (int)index;
@@ -26840,6 +26898,7 @@ static int gallery_load_entry(unsigned index) {
     }
     render_drain();
     unload_models();   /* the last entry's model, its graphs, the model index and the tier pak */
+    gallery_held = -1;   /* ... and its held weapon, models[1] */
     gallery_proxy_catalog = row ? index : UINT32_MAX;
     for (uint32_t i = gallery_map_entries; i < entry_count; i++)   /* the last entry's own maps leave with it */
         if (textures[i].mem) { pvr_mem_free(textures[i].mem); memset(&textures[i], 0, sizeof(textures[i])); }
@@ -26888,7 +26947,7 @@ static int gallery_load_entry(unsigned index) {
             unload_models();
             return -1;
         }
-        model_capacity = 1;
+        model_capacity = gallery_entry_held(index) ? 2 : 1;   /* the model and its held weapon (gallery_held_load_row) */
         models = calloc(model_capacity, sizeof(model_t));
         placements = calloc(1, sizeof(placement_t));
         gallery_name_override = e->tag;
@@ -26913,7 +26972,7 @@ static int gallery_load_entry(unsigned index) {
     }
     model_index_count = head[1];
     tier_pak_open();   /* hero_tier is Xtreme here: models_f.pak, the map's top tier */
-    model_capacity = 1;
+    model_capacity = gallery_entry_held(index) ? 2 : 1;   /* the model and its held weapon (gallery_held_load) */
     models = calloc(model_capacity, sizeof(model_t));
     placements = calloc(1, sizeof(placement_t));
     const uint32_t slot = find_tag(model_index, model_index_count, tag);
@@ -26923,6 +26982,10 @@ static int gallery_load_entry(unsigned index) {
         snprintf(gallery_note, sizeof(gallery_note), "%s did not load from %s", e->label, map_info((unsigned)map)->id);
         unload_models();
         return -1;
+    }
+    if (gallery_entry_held(index)) {   /* the held weapon: from gallery.pak's row on that path, else from the map's models.pak */
+        if (row) gallery_held_load_row(gallery_entry_held(index));
+        else gallery_held_load(model_pak, model_index, model_index_count, gallery_entry_held(index));
     }
     placement_capacity = placement_count = static_placement_count = 1;
     placement_t *pl = &placements[0];
@@ -26953,6 +27016,7 @@ static int gallery_load_entry(unsigned index) {
     if (m->has_sheen && !matcap_tex_ready()) snprintf(gallery_note, sizeof(gallery_note), "%s: no VRAM for the chrome picture", e->label);   /* the shared chrome, uploaded now, behind the loading screen */
     trim_scene_textures();   /* keeps this model's maps and the backdrop's, frees the last model's */
     gallery_choose_textures(m, e->label);   /* the largest entry of each map, uploaded now behind the loading screen, not on the first frame */
+    if (gallery_held >= 0) gallery_choose_textures(&models[gallery_held], e->label);   /* the weapon's too, here and not mid-frame */
     gallery_bump_prepare(m, e->label);
     for (uint32_t i = gallery_map_entries; i < entry_count && gallery_var_count; i++)   /* the tinted copies of the base maps (change colours step 2) */
         if (entries[i].data_index >= CC_COPY_DATA_INDEX && entries[i].data_index < CC_COPY_DATA_INDEX + CC_COPY_ROWS && !texture_for((int)i))
@@ -27149,6 +27213,22 @@ static void gallery_bump_pass(void) {
     draw_tier = hero_tier;
 }
 
+/* The viewer's two fixed lights and ambient (LIGHTS: KEY + FILL), as a room's lighting for build_ctx. The key is LIGHT > KEY LIGHT (KEY SWEEP moves it). */
+static void gallery_key_fill(objlight_lighting_t *key_fill) {
+    float k[3];
+    const float f[3] = GALLERY_FILL_TO_LIGHT;
+    gallery_key_dir(&gallery_key_eff, k);   /* fixed in the room, the same vector the shadow and the bump pass take */
+    const shz_vec3_t kn = shz_vec3_normalize(shz_vec3_init(k[0], k[1], k[2])), fn = shz_vec3_normalize(shz_vec3_init(f[0], f[1], f[2]));
+    memset(key_fill, 0, sizeof(*key_fill));
+    key_fill->light0_dir[0] = -kn.x; key_fill->light0_dir[1] = -kn.y; key_fill->light0_dir[2] = -kn.z;   /* OpenCE stores the direction the light travels */
+    key_fill->light1_dir[0] = -fn.x; key_fill->light1_dir[1] = -fn.y; key_fill->light1_dir[2] = -fn.z;
+    const float key_c[3] = { 0.50f, 0.47f, 0.42f }, fill_c[3] = { 0.16f, 0.20f, 0.27f }, amb_c[3] = { 0.20f, 0.20f, 0.22f };
+    memcpy(key_fill->light0_color, key_c, sizeof(key_c));
+    memcpy(key_fill->light1_color, fill_c, sizeof(fill_c));
+    memcpy(key_fill->ambient, amb_c, sizeof(amb_c));
+    key_fill->reflection_tint[0] = ENV_LIGHT_ALPHA; key_fill->reflection_tint[1] = key_fill->reflection_tint[2] = key_fill->reflection_tint[3] = ENV_LIGHT_RGB;
+}
+
 static void gallery_model_pass(int translucent) {
     if (!models || !placement_count || !xf) return;
     const placement_t *pl = &placements[0];
@@ -27169,21 +27249,9 @@ static void gallery_model_pass(int translucent) {
     }
     const int jig_key = 1; jig_schedule(&jig_key, !pl->corpse && ((m->cortana && dist2 < BODY_RANGE*BODY_RANGE) || (m->soft_groups && dist2 < BODY_SOFT_RANGE*BODY_SOFT_RANGE)) ? 1 : 0);
     jig_prepare(m, pl, 0, gallery_posed ? gallery_skin : NULL, dist2);   /* CHEST MOTION: Cortana's spring follows the clip's skin (paused: it settles, the skin is the same); the bind pose leaves it at rest */
+    if (CORTANA2 && m->cortana) cortana2_prepare(-2, gallery_posed ? gallery_skin : NULL, m->nodes);   /* CORTANA2: her breath in the viewer (its own slot) */
     objlight_lighting_t key_fill;
-    if (GALLERY_LIGHTS_USE_KEY(gallery_lights)) {   /* two fixed world lights + ambient (gallery_ui.h LIGHTS): the model's placement turns under them */
-        float k[3];
-        const float f[3] = GALLERY_FILL_TO_LIGHT;
-        gallery_key_dir(&gallery_key_eff, k);   /* LIGHT > KEY LIGHT (KEY SWEEP moves it): fixed in the room, the same vector the shadow and the bump pass take */
-        const shz_vec3_t kn = shz_vec3_normalize(shz_vec3_init(k[0], k[1], k[2])), fn = shz_vec3_normalize(shz_vec3_init(f[0], f[1], f[2]));
-        memset(&key_fill, 0, sizeof(key_fill));
-        key_fill.light0_dir[0] = -kn.x; key_fill.light0_dir[1] = -kn.y; key_fill.light0_dir[2] = -kn.z;   /* OpenCE stores the direction the light travels */
-        key_fill.light1_dir[0] = -fn.x; key_fill.light1_dir[1] = -fn.y; key_fill.light1_dir[2] = -fn.z;
-        const float key_c[3] = { 0.50f, 0.47f, 0.42f }, fill_c[3] = { 0.16f, 0.20f, 0.27f }, amb_c[3] = { 0.20f, 0.20f, 0.22f };
-        memcpy(key_fill.light0_color, key_c, sizeof(key_c));
-        memcpy(key_fill.light1_color, fill_c, sizeof(fill_c));
-        memcpy(key_fill.ambient, amb_c, sizeof(amb_c));
-        key_fill.reflection_tint[0] = ENV_LIGHT_ALPHA; key_fill.reflection_tint[1] = key_fill.reflection_tint[2] = key_fill.reflection_tint[3] = ENV_LIGHT_RGB;
-    }
+    if (GALLERY_LIGHTS_USE_KEY(gallery_lights)) gallery_key_fill(&key_fill);   /* two fixed world lights + ambient (gallery_ui.h LIGHTS): the model's placement turns under them */
     build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, GALLERY_LIGHTS_USE_KEY(gallery_lights) ? &key_fill : NULL);
     draw_fade = 0.0f;
     draw_no_far = 1;
@@ -27207,7 +27275,6 @@ static void gallery_model_pass(int translucent) {
     draw_no_far = 0;
     draw_env_on = 0;
 #if DETAIL_PASS
-    if (CORTANA2 && m->cortana) cortana2_prepare(-2, gallery_posed ? gallery_skin : NULL, m->nodes);   /* CORTANA2: her breath in the viewer (its own slot) */
     if (!translucent && m->detail && verts_left > 6 && !pose_skip && model_detail_count < MODEL_DETAIL_MAX) {
         const float d = shz_sqrtf(dist2) - gallery_radius;
         model_detail_queue_t *q = &model_detail_queue[model_detail_count++];
@@ -27597,11 +27664,6 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
                 else snprintf(value, sizeof(value), "< %s >", key_text);
             } break;
             case GUI_ROW_FLOOR: label_text = "FLOOR"; snprintf(value, sizeof(value), "< %s >", gallery_floor_names[gallery_floor]); break;
-            case GUI_ROW_SHADOW:
-                label_text = "SHADOW";
-                if (!gallery_floor) { val = "NEEDS THE FLOOR"; dim = 1; }
-                else snprintf(value, sizeof(value), "< %s >", gallery_shadow_names[gallery_shadow]);
-                break;
             case GUI_ROW_BUMP:   /* the Halo 2 bump pass: ON, OFF, or the bump texels did not fit in VRAM (the plain look) */
                 label_text = "BUMP";
                 if (!gallery_bump_count) { val = "NO VRAM"; dim = 1; }
@@ -27769,6 +27831,35 @@ static void sb_frame_end(void) {
 }
 #endif
 
+/* The held weapon of the entry on show (gallery_held, gallery.h gallery_entry_held): at the model's right hand, world = place * skin[hand] * bind[hand] * marker, the
+ * composition capture_held gives the game's held weapons (the grip at the hand). Drawn as its mesh, as draw_weapon_mesh draws a dropped one, on the translucent
+ * list, but lit by the viewer's key light. Called after the model's translucent pass. */
+static void gallery_held_pass(void) {
+    if (gallery_held < 0 || !models || !placement_count || !xf || verts_left <= 12) return;
+    const model_t *m = &models[0];
+    const model_t *w = &models[gallery_held];
+    if (!m->hand_ok || !w->data) return;
+    anim_mat_t place, local, world;
+    placement_matrix(&placements[0], &place);
+    if (gallery_posed) anim_mat_mul(&gallery_skin[m->hand_node], &m->hand_local, &local);
+    else local = m->hand_local;
+    anim_mat_mul(&place, &local, &world);
+    placement_t tmp;
+    memset(&tmp, 0, sizeof(tmp));
+    tmp.model = (uint16_t)gallery_held; tmp.actor = -1; tmp.scale = 1.0f; tmp.anim.anim = -1;
+    memcpy(tmp.pos, world.elem + 9, sizeof(tmp.pos));
+    shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)tmp.r);   /* column-major -> row-major, as capture_held */
+    objlight_lighting_t key_fill;
+    const int keyed = GALLERY_LIGHTS_USE_KEY(gallery_lights);
+    if (keyed) gallery_key_fill(&key_fill);
+    build_ctx(w, &tmp, NULL, keyed ? &key_fill : NULL);
+    pose_cull.on = 0;
+    draw_part_missing = 0;
+    draw_fade = 0.996f;   /* draw_weapon_mesh's fade: the translucent list draws every part, nearly opaque */
+    draw_regions(w, 0, 1, 0);
+    draw_fade = 0.0f;
+}
+
 /* One gallery frame from gallery_cam: the camera, the backdrop, the model's passes, its detail, then the picker or the controls text. */
 static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t *list, unsigned count, unsigned row, int back,
                           const char *label, const controls_map_t *map) {
@@ -27834,6 +27925,7 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
     gallery_backdrop_draw(back, 1);
     gallery_bias = (uint8_t)gallery_mip_bias(gallery_surface >= 0.0f ? gallery_surface : nearest > 0.0f ? nearest : 0.0f);
     gallery_model_pass(1);
+    gallery_held_pass();   /* the held weapon (Chief's rifle, the Elite's sword) at the right hand */
     gallery_bias = 0;
     gallery_bump_pass();   /* the Halo 2 Chief's and his SMG's normal maps under the key light */
 #if DETAIL_PASS
@@ -27888,14 +27980,14 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
     const controls_map_t *map = gallery_single_stick ? &gallery_classic_map : &ctl->maps[ctl->scheme];
     const unsigned entry_map = map_current();   /* put back on the way out */
     /* The gallery video profile (gallery.h): every VIDEO knob at its top value on this mode's own copy; the menu's settings are untouched.
-     * The PVR set-up opens the shadow modifier list (131 KB of VRAM at 640x480, 262 KB with 2X) for the SHADOW row's default, WORLD SERIES (LOW). */
+     * The PVR set-up: the fixed shadow, FOGGY HILL (HIGH), has no volume, so the modifier list stays closed. */
     video_t vg;
     gallery_video_profile(&vg, video);
-    level_pvr_start(&vg);   /* the SHADOW row's default (WORLD SERIES LOW) takes the PVR modifier list (VERBOSE VOL row; the KB are in the serial log) */
+    level_pvr_start(&vg);   /* the viewer's fixed shadow (FOGGY HILL HIGH) casts no volume, so no OP_MOD list opens (level_pvr_start); the flat shadow passes need none */
     video_setup(&vg);
     shadow_options_set(video_shadow_order[gallery_shadow]);
-    printf("GALLERY profile: %dx%d AA %s, draw %d%%, detail %d wu, bump %d wu, objects FAR, detail XTREME (tier %u), lighting %d, shadows %d (the PVR modifier list is open:"
-           " the SHADOW row), armour detail %d, walls %d, reflect %d wu, vehicles %d, armour %d, particles %d, flashlight objects %d, texcap OFF"
+    printf("GALLERY profile: %dx%d AA %s, draw %d%%, detail %d wu, bump %d wu, objects FAR, detail XTREME (tier %u), lighting %d, shadows %d (the fixed FOGGY HILL (HIGH)),"
+           " armour detail %d, walls %d, reflect %d wu, vehicles %d, armour %d, particles %d, flashlight objects %d, texcap OFF"
            " (limit %u px), mip bias by distance, super-sample ON; widescreen %d, HUD margin %d (the player's)\n",
            video_res_width[vg.res_index], video_res_width[vg.res_index] * 3 / 4, vg.anti_aliasing == VIDEO_AA_2X ? "2X" : "OFF",
            (int)(video_draw_scale[vg.draw_distance] * 100.0f + 0.5f), (int)video_detail_distance[vg.detail_distance], (int)video_bump_distance[vg.bump_distance],
@@ -28051,13 +28143,6 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
                     case GUI_BUMP: if (gallery_has_bump) gallery_bump_on = !gallery_bump_on; break;
                     case GUI_DETAIL: if (gallery_has_detail) gallery_detail = gallery_detail_step(gallery_detail); break;
                     case GUI_FLOOR: gallery_floor = (gallery_floor + (ev.value < 0 ? GALLERY_FLOORS - 1 : 1)) % GALLERY_FLOORS; break;   /* OFF, MATCHING, WHITE */
-                    case GUI_SHADOW:
-                        if (gallery_floor) {   /* the viewer's own setting: the next value, the switches at once (a modifier list value needs the list opened at the start: always open) */
-                            gallery_shadow = (gallery_shadow + (ev.value < 0 ? GALLERY_SHADOWS - 1 : 1)) % GALLERY_SHADOWS;
-                            shadow_options_set(video_shadow_order[gallery_shadow]);
-                            shadow_proxy_sync();   /* the viewer's shadow switch takes/frees its entry's shell, like pause/resume */
-                        }
-                        break;
                     case GUI_COLOUR: if (gallery_var_count > 1) gallery_var_cur = (gallery_var_cur + (ev.value < 0 ? gallery_var_count - 1 : 1)) % gallery_var_count; break;
                     case GUI_MUSIC: if (audio_music_track_count() > 1) audio_music_cycle(); break;
                     case GUI_CAMERA: gallery_cam_reset(&gallery_cam, gallery_box_lo, gallery_box_hi); break;

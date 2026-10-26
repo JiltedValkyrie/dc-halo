@@ -376,9 +376,9 @@ int main(void) {
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* CAMERA */
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_CAMERA, "A on RESET CAMERA");
 
-        /* LIGHT: LIGHTS, KEY LIGHT (A grabs it), SHADOW */
+        /* LIGHT: LIGHTS, KEY LIGHT (A grabs it); no SHADOW row (her ask 2026-10-26: the shadow is fixed) */
         ui.tab = GUI_TAB_LIGHT; ui.row = 0;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 3 && rows[0] == GUI_ROW_LIGHTS && rows[1] == GUI_ROW_KEY && rows[2] == GUI_ROW_SHADOW, "LIGHT: LIGHTS, KEY LIGHT, SHADOW");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 2 && rows[0] == GUI_ROW_LIGHTS && rows[1] == GUI_ROW_KEY, "LIGHT: LIGHTS, KEY LIGHT");
         CHECK(gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1).act == GUI_LIGHTS && gallery_lights_step(GALLERY_LIGHTS_KEY_FILL, 1) == GALLERY_LIGHTS_SUN &&
               gallery_lights_step(GALLERY_LIGHTS_SUN, -1) == GALLERY_LIGHTS_KEY_FILL, "left on LIGHTS; KEY + FILL and SUN alternate");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* KEY LIGHT: A grabs it, B (or A) lets go; the D-Pad moves it meanwhile and nothing else answers */
@@ -409,8 +409,6 @@ int main(void) {
         CHECK(!ui.key_grab, "hiding the HUD lets it go");
         gallery_ui_hud_toggle(&ui);
         ui.focus = 1;
-        gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* SHADOW */
-        CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_SHADOW && gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_SHADOW, "A and right on SHADOW");
 
         /* MODEL: BUMP and DETAIL only for the model that has them (the Halo 2 Chief), COLOUR with two or more variants; no AGE row (the saved setting alone) */
         ui.tab = GUI_TAB_MODEL; ui.row = 0;
@@ -515,7 +513,7 @@ int main(void) {
     CHECK(g.draw_distance == VIDEO_DRAW_COUNT - 1 && video_draw_scale[g.draw_distance] == 1.0f, "draw 100%%");
     CHECK(g.detail_distance == VIDEO_DETAIL_DISTANCE_COUNT - 1 && g.bump_distance == VIDEO_BUMP_DISTANCE_COUNT - 1, "detail / bump furthest");
     CHECK(g.object_distance == VIDEO_OBJECT_DISTANCE_FAR && g.object_detail == VIDEO_DETAIL_LEVELS - 1, "objects FAR, XTREME");
-    CHECK(g.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL && g.object_shadows == VIDEO_SHADOW_CALIBUR, "lighting top, shadows CALIBUR (the viewer's SHADOW row default)");
+    CHECK(g.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL && g.object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH, "lighting top, shadows FOGGY HILL (HIGH) (the viewer's fixed shadow)");
     CHECK(g.armour_detail == 1 && g.flash_objects == 1 && g.age == 55, "on / on / the player's AGE (CHEST MOTION), not forced to the top");
     { video_t none; gallery_video_profile(&none, NULL); CHECK(none.age == VIDEO_AGE_DEFAULT, "no player: AGE 30"); }
     CHECK(g.reflection_environment == VIDEO_REFL_FULL && g.reflection_vehicles == VIDEO_REFL_FULL && g.reflection_armour == VIDEO_REFL_FULL, "reflections FULL");
@@ -526,10 +524,12 @@ int main(void) {
         video_apply_preset(&q, preset);
         unsigned wq = 0, wg = 0;
         for (unsigned k = 0; k < VIDEO_WALL_COUNT; k++) { if (video_wall_order[k] == q.reflection_environment) wq = k; if (video_wall_order[k] == g.reflection_environment) wg = k; }
+        unsigned sq = 0, sg = 0;   /* the shadow by its cost position (video_shadow_order), not its enum value */
+        for (unsigned k = 0; k < VIDEO_SHADOW_MENU; k++) { if (video_shadow_order[k] == q.object_shadows) sq = k; if (video_shadow_order[k] == g.object_shadows) sg = k; }
         CHECK(g.res_index >= q.res_index && g.draw_distance >= q.draw_distance && g.object_detail >= q.object_detail && g.particles >= q.particles &&
               g.flash_objects >= q.flash_objects && g.detail_distance >= q.detail_distance && g.bump_distance >= q.bump_distance && wg >= wq &&
               g.reflection_vehicles >= q.reflection_vehicles && g.reflection_armour >= q.reflection_armour && g.object_lighting >= q.object_lighting &&
-              g.object_shadows >= q.object_shadows && g.reflection_distance >= q.reflection_distance && g.anti_aliasing >= q.anti_aliasing &&
+              sg >= sq && g.reflection_distance >= q.reflection_distance && g.anti_aliasing >= q.anti_aliasing &&
               g.object_distance >= q.object_distance && g.armour_detail >= q.armour_detail, "preset %d sets a knob above the gallery", preset);
     }
     gallery_video_profile(&g, NULL);
@@ -605,9 +605,9 @@ int main(void) {
         CHECK(after[0][0] < after[1][0] && after[1][0] < after[2][0], "a harder pull zooms out faster (%f %f %f)", after[0][0], after[1][0], after[2][0]);
     }
 
-    /* SHADOW: seven values in the menu's order (OFF, ITALIAN, FAIRY, FOGGY HILL (LOW) / (HIGH), CALIBUR, WORLD SERIES), the default CALIBUR (2026-10-25); each value asks for its passes with the floor, none without */
+    /* SHADOW: seven values in the menu's order (OFF, ITALIAN, FAIRY, FOGGY HILL (LOW) / (HIGH), CALIBUR, WORLD SERIES); the viewer's shadow is fixed at FOGGY HILL (HIGH) (her ask 2026-10-26); each value asks for its passes with the floor, none without */
     {
-        CHECK(GALLERY_SHADOWS == 7 && GALLERY_SHADOW_DEFAULT == 5 && video_shadow_order[GALLERY_SHADOW_DEFAULT] == VIDEO_SHADOW_CALIBUR, "the default is CALIBUR");
+        CHECK(GALLERY_SHADOWS == 7 && GALLERY_SHADOW_DEFAULT == 4 && video_shadow_order[GALLERY_SHADOW_DEFAULT] == VIDEO_SHADOW_FOGGY_HILL_HIGH, "the fixed shadow is FOGGY HILL (HIGH)");
         CHECK(video_shadow_order[0] == 0 && video_shadow_order[1] == VIDEO_SHADOW_ITALIAN && video_shadow_order[2] == VIDEO_SHADOW_FAIRY && video_shadow_order[3] == VIDEO_SHADOW_FOGGY_HILL && video_shadow_order[4] == VIDEO_SHADOW_FOGGY_HILL_HIGH && video_shadow_order[5] == VIDEO_SHADOW_CALIBUR && video_shadow_order[6] == VIDEO_SHADOW_WORLD_SERIES, "the viewer lists the menu's values");
         for (int pos = 0; pos < GALLERY_SHADOWS; pos++) {
             CHECK(gallery_shadow_passes(pos, 0) == 0, "%s: no floor, no shadow pass", gallery_shadow_names[pos]);
@@ -631,6 +631,24 @@ int main(void) {
         CHECK(fabsf(len - 1.0f) < 1e-3f && d[2] < -0.70f && d[2] > -0.72f, "the shadow vector leans at most 45 degrees from straight down (%f %f %f)", d[0], d[1], d[2]);
         const float key[3] = GALLERY_KEY_TO_LIGHT;
         CHECK(d[0] * key[0] + d[1] * key[1] < 0.0f, "and points away from the key light (the shadow falls opposite it)");
+    }
+
+    /* HELD WEAPONS (her ask 2026-10-26): the Chief holds the assault rifle, the Elite his energy sword, no other entry holds one; the model's maps narrow to the weapon's */
+    {
+        int cyborg = -1, elite = -1;
+        for (unsigned i = 0; i < GALLERY_ENTRIES; i++) {
+            if (!strcmp(gallery_catalog[i].tag, "characters\\cyborg\\cyborg")) cyborg = (int)i;
+            if (!strcmp(gallery_catalog[i].tag, "characters\\elite\\elite")) elite = (int)i;
+        }
+        CHECK(cyborg >= 0 && elite >= 0, "the Chief and the Elite are in the catalog");
+        const gallery_held_t *chief = cyborg >= 0 ? gallery_entry_held((unsigned)cyborg) : NULL, *sword = elite >= 0 ? gallery_entry_held((unsigned)elite) : NULL;
+        CHECK(chief && !strcmp(chief->weapon, "weapons\\assault rifle\\assault rifle") && !strcmp(chief->marker, "right hand"), "the Chief holds the assault rifle at his right hand");
+        CHECK(sword && !strcmp(sword->weapon, "weapons\\energy sword\\energy sword") && !strcmp(sword->marker, "right hand elite"), "the Elite holds the energy sword at his right hand elite (node 21)");
+        unsigned holders = 0;
+        for (unsigned i = 0; i < GALLERY_ENTRIES; i++) holders += gallery_entry_held(i) != NULL;
+        CHECK(holders == 2, "two entries hold a weapon (%u)", holders);
+        CHECK(elite >= 0 && gallery_held_maps((unsigned)elite, 0x19fu) == 0x09cu, "the Elite's maps cut to the sword's maps");
+        CHECK(gallery_held_maps(0, 0x3ffu) == 0x3ffu, "an entry with no weapon keeps its maps");
     }
 
     /* BUMP: the per triangle frame and the packed K1 K2 K3 Q (the BSP's bump_setup constants), the light in the triangle's own uv frame */

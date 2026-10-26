@@ -41,6 +41,29 @@ class RenumberTests(unittest.TestCase):
         self.assertLess(bg.LOCAL_BASE + 4096, 1 << 24)   # the env record's mask tag field is 24 bits
         self.assertGreater(bg.LOCAL_BASE, 0x10000)        # above every map's tag ids
 
+    def test_every_row_has_its_own_id_space(self):
+        # B1a (2026-10-26): every row of gallery.pak has its own span of ids, so a holder and its held weapon never share one
+        # (the rifle took the Chief's 512 map, the sword the Elite's, through find_entry's first match)
+        self.assertLessEqual(bg.row_id_base(bg.ROW_ID_ROWS - 1) + bg.ROW_ID_SPAN, 0xC00000)   # the last span ends at the outpost body base
+        spans = [(bg.row_id_base(n), bg.row_id_base(n) + bg.ROW_ID_SPAN) for n in range(bg.ROW_ID_ROWS)]
+        for (a0, a1), (b0, b1) in zip(spans, spans[1:]):
+            self.assertLessEqual(a1, b0)
+        self.assertEqual(bg.row_id_base(0), bg.LOCAL_BASE)
+        with self.assertRaises(ValueError):
+            bg.row_id_base(bg.ROW_ID_ROWS)
+        # a row's ids stay inside its span, and the same source tag in two rows gets two ids
+        blob = synthetic_blob()
+        first, second = bg.Ids(bg.row_id_base(3), bg.row_id_base(3) + bg.ROW_ID_SPAN), bg.Ids(bg.row_id_base(4), bg.row_id_base(4) + bg.ROW_ID_SPAN)
+        a, b = bg.renumber(blob, first), bg.renumber(blob, second)
+        self.assertTrue(all(bg.row_id_base(3) <= i < bg.row_id_base(3) + bg.ROW_ID_SPAN for i in bg.bitmap_ids(a)))
+        self.assertTrue(set(bg.bitmap_ids(a)).isdisjoint(bg.bitmap_ids(b)))
+
+    def test_a_row_past_its_span_is_refused(self):
+        ids = bg.Ids(0, 2)
+        ids(10); ids(11)
+        with self.assertRaises(SystemExit):
+            ids(12)
+
     def test_ids_found_and_renumbered(self):
         blob = synthetic_blob()
         self.assertEqual(bg.bitmap_ids(blob), {21, 31, 41, 51})
