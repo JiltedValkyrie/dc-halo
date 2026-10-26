@@ -614,8 +614,116 @@ static void test_machines(const char *d) {
     sfx_shutdown();
 }
 
+/* ---- actor types: the sentinel's two hum loops (DCVF version 3 rows of vehicle_type 0xFE, tests/test_vehicle_audio.py actor_model: type 7, model tag 7777; laser = clip B on f1
+ * (aiming change), engine = clip C on f2 (flying velocity, always active), both off with f3 (alive)) ---- */
+static vehsnd_source_t mk_actor(uint32_t id, unsigned type, float x) {
+    vehsnd_source_t s;
+    memset(&s, 0, sizeof(s));
+    s.serial = 0x40000000u | id; s.type = (uint16_t)type;
+    s.origin[0] = x; s.r[0] = s.r[4] = s.r[8] = 1.0f;
+    s.in.actor_alive = 1.0f;
+    return s;
+}
+
+static void test_actors(const char *d) {
+    begin(d, "bspA", "vehsfx_actor.bin");
+    assert(vehsound_load(bank, NULL, NULL) == 0);
+    assert(vehsound_actor_count() == 1 && vehsound_machine_count() == 2);                       /* the machines are counted apart from the actors */
+    assert(vehsound_actor_type(7777) == 7 && vehsound_machine_type(7777) == -1 && vehsound_actor_type(900) == -1 && vehsound_machine_type(900) == 5 && vehsound_actor_type(1) == -1);
+    vehsnd_in_t in;
+    memset(&in, 0, sizeof(in));
+    in.actor_alive = 1.0f; in.actor_aim_change = 0.4f; in.actor_fly = 0.7f;
+    const uint8_t m_none[3] = { 0, 0, 0 }, m_alive[3] = { VEHSND_OBJ_ALIVE, 0, 0 }, m_aim[3] = { 0, VEHSND_UNIT_AIMING_CHANGE, 0 }, m_fly[3] = { 0, 0, VEHSND_BIPED_FLYING_VELOCITY },
+                  m_all[3] = { VEHSND_OBJ_ALIVE, VEHSND_UNIT_AIMING_CHANGE, VEHSND_BIPED_FLYING_VELOCITY }, m_other[3] = { 4, 4, 0 };
+    assert(near_f(vehsound_actor_mode_value(m_alive, &in), 1.0f, 1e-6f) && near_f(vehsound_actor_mode_value(m_aim, &in), 0.4f, 1e-6f) && near_f(vehsound_actor_mode_value(m_fly, &in), 0.7f, 1e-6f));
+    assert(vehsound_actor_mode_value(m_none, &in) == 0.0f && vehsound_actor_mode_value(m_other, &in) == 0.0f);   /* a mode the runtime does not compute reads 0 (the baker refuses it) */
+    assert(near_f(vehsound_actor_mode_value(m_all, &in), 0.7f, 1e-6f));                                              /* object, then unit, then biped writes the slot */
+    in.actor_fly = 3.0f; in.actor_aim_change = -1.0f;
+    assert(vehsound_actor_mode_value(m_fly, &in) == 1.0f && vehsound_actor_mode_value(m_aim, &in) == 0.0f);        /* clamped 0..1 */
+    const float cam[3] = { 0, 0, 0 }, near_pos[3] = { 15.5f, 0, 0 }, far_pos[3] = { 16.5f, 0, 0 };
+    assert(vehsound_machine_reach(7, cam, near_pos) && !vehsound_machine_reach(7, cam, far_pos));                  /* maximum distance 8 + the 8 wu margin */
+
+    /* a sentinel that hovers still: the engine hums (always active while alive), the laser is silent (its function is below its lower bound) */
+    vehsnd_source_t s = mk_actor(5, 7, 2.0f);
+    run(&s, 1, 40);
+    assert(chan_of(CLIP_C) >= 0 && chan_of(CLIP_B) < 0 && vehsound_voice_count() == 1);
+    float out[4];
+    assert(vehsound_function_outputs(0x40000005u, out) && near_f(out[1], 0.0f, 1e-6f) && near_f(out[3], 1.0f, 1e-6f));
+    /* it turns and flies: the laser joins, both follow their inputs */
+    s.in.actor_aim_change = 0.6f; s.in.actor_fly = 0.5f;
+    run(&s, 1, 40);
+    assert(chan_of(CLIP_B) >= 0 && vehsound_voice_count() == 2);
+    assert(vehsound_function_outputs(0x40000005u, out) && near_f(out[1], 0.6f, 1e-4f) && near_f(out[2], 0.5f, 1e-4f));
+    const int laser = chan_of(CLIP_B), engine = chan_of(CLIP_C);
+    assert(laser >= 0 && engine >= 0 && chan_vol[laser] > 0 && chan_vol[engine] > 0);
+    assert(chan_hz[laser] > 0 && chan_hz[engine] > 0 && chan_hz[laser] != chan_hz[engine]);                        /* pitch 1 -> 1.5 and 1 -> 1.3 by the scales: not the same note */
+    /* it dies: alive 0 turns both off (turn off with f3), the 1 s fade runs out, both voices go */
+    s.in.actor_alive = 0.0f;
+    run(&s, 1, 90);
+    assert(vehsound_voice_count() == 0 && !chan_live(laser) && !chan_live(engine));
+    /* out of reach: no state at all */
+    vehsnd_source_t far_s = mk_actor(6, 7, 40.0f);
+    run(&far_s, 1, 10);
+    assert(vehsound_voice_count() == 0 && !vehsound_function_outputs(0x40000006u, out));
+    vehsound_shutdown();
+    sfx_shutdown();
+
+    /* two voices for four loops: the nearest sentinel's laser and engine win, the farther one is silent (the vehicle path's rule, gain then distance) */
+    begin(d, "bspA", "vehsfx_actor.bin");
+    assert(vehsound_load(bank, NULL, NULL) == 0);
+    vehsnd_source_t two[2] = { mk_actor(7, 7, 6.0f), mk_actor(8, 7, 2.0f) };
+    for (int i = 0; i < 2; i++) { two[i].in.actor_aim_change = 0.6f; two[i].in.actor_fly = 1.0f; }
+    run(two, 2, 90);
+    assert(vehsound_voice_count() == 2 && count_ev(E_LOOPPLAY) == 2 && chan_of(CLIP_B) >= 0 && chan_of(CLIP_C) >= 0);
+    two[1].in.actor_alive = 0.0f;                                                                                    /* the near one dies: the far one is heard */
+    run(two, 2, 120);
+    assert(vehsound_voice_count() == 2 && count_ev(E_LOOPPLAY) == 4);
+    vehsound_shutdown();
+    sfx_shutdown();
+
+    /* FIREFIGHT's order: the actor loops are not part of vehsound_load (the area "ff" has no block) and come with vehsound_preload_actors, after the weapons, each when it fits */
+    use(d);
+    nev = 0;
+    assert(sfx_init() == 0);
+    (void)sfx_enter_area("ff");
+    bank_path("vehsfx_actor.bin");
+    vehsound_set_actors(1);
+    assert(vehsound_load(bank, NULL, NULL) == 0 && count_ev(E_LOAD) == 0 && vehsound_loaded_bytes() == 0 && vehsound_actor_count() == 1);
+    assert(vehsound_preload_actors() == 128 && count_ev(E_LOAD) == 2 && vehsound_loaded_bytes() == 128 && vehsound_preload_shots() == 0);   /* clips B and C; no vehicle one-shot */
+    s = mk_actor(9, 7, 2.0f);
+    s.in.actor_aim_change = 0.6f; s.in.actor_fly = 0.5f;
+    run(&s, 1, 60);
+    assert(chan_of(CLIP_B) >= 0 && chan_of(CLIP_C) >= 0 && vehsound_voice_count() == 2);
+    vehsound_set_actors(0);
+    vehsound_shutdown();
+    sfx_shutdown();
+    /* the budget holds one clip: the laser (first) is resident, the engine does not fit and is silent; nothing else is lost */
+    use(d);
+    nev = 0;
+    assert(sfx_init() == 0);
+    (void)sfx_enter_area("ff");
+    test_reserved = SFX_AICA_POOL_BYTES - SFX_MARGIN_BYTES - 64;
+    assert(sfx_budget_bytes() == 64);
+    vehsound_set_actors(1);
+    assert(vehsound_load(bank, NULL, NULL) == 0);
+    assert(vehsound_preload_actors() == 64 && count_ev(E_LOAD) == 1);
+    s = mk_actor(9, 7, 2.0f);
+    s.in.actor_aim_change = 0.6f; s.in.actor_fly = 0.5f;
+    run(&s, 1, 60);
+    assert(chan_of(CLIP_B) >= 0 && chan_of(CLIP_C) < 0 && vehsound_voice_count() == 1);
+    test_reserved = 0;
+    vehsound_set_actors(0);
+    vehsound_shutdown();
+    sfx_shutdown();
+    /* without the flag the preload does nothing (the campaign: the area rule loaded the block with the load) */
+    begin(d, "bspA", "vehsfx_actor.bin");
+    assert(vehsound_load(bank, NULL, NULL) == 0 && vehsound_preload_actors() == 0);
+    vehsound_shutdown();
+    sfx_shutdown();
+}
+
 static void test_refusals(const char *d) {
-    const char *bad[] = { "vehsfx_trunc.bin", "vehsfx_magic.bin", "vehsfx_loop.bin", "vehsfx_align.bin", "vehsfx_att.bin", "vehsfx_machbad.bin", "no_such_file.bin" };
+    const char *bad[] = { "vehsfx_trunc.bin", "vehsfx_magic.bin", "vehsfx_loop.bin", "vehsfx_align.bin", "vehsfx_att.bin", "vehsfx_machbad.bin", "vehsfx_actorbad.bin", "no_such_file.bin" };
     for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
         begin(d, "bspA", bad[i]);
         assert(vehsound_load(bank, NULL, NULL) == -1);
@@ -651,6 +759,7 @@ int main(int argc, char **argv) {
     test_runtime(argv[1]);
     test_markers(argv[1]);
     test_machines(argv[1]);
+    test_actors(argv[1]);
     test_refusals(argv[1]);
     for (uint32_t h = 1; h < next_handle; h++) assert(!hn[h].live);   /* nothing leaked */
     puts("vehsound_test: ok");

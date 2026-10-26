@@ -23,6 +23,7 @@
 #define VEHSND_MAX_MACHINE_SRC 48   /* machines handed to vehsound_update in one frame (the a50 holo room has 34 within earshot) */
 #define VEHSND_MAX_SOURCES (VEHICLE_MAX + VEHSND_MAX_MACHINE_SRC)
 #define VEHSND_VT_MACHINE 0xFF   /* vehsnd_type_t.vehicle_type of a machine type: modes[i][2] is the device mode of incoming value i (VEHSND_DEV_*) */
+#define VEHSND_VT_ACTOR 0xFE     /* ... of an actor type (the sentinel's biped): modes[i] = [object, unit, biped] enum indices of incoming value i (VEHSND_OBJ_ / _UNIT_ / _BIPED_), docs/AUDIO.md "Sentinel hum" */
 
 /* ---- vehsfx.bin rows (little endian; sizes asserted in vehsound.c and tests/test_vehicle_audio.py) ---- */
 typedef struct { char magic[4]; uint16_t version, type_count, att_count, fn_count, loop_count, block_count; uint32_t off_types, off_atts, off_fns, off_loops, off_blocks; } vehsnd_header_t;   /* 36 */
@@ -48,7 +49,10 @@ enum { VEHSND_TRACK_FADE_IN = 1, VEHSND_TRACK_FADE_OUT = 2 };
 /* The mode enums of the tags (halotags UnitFunctionIn / VehicleFunctionIn); the baker refuses a sound function that reads any other. */
 /* The tag enum DeviceIn (devices/devices.c device_export_function_values :273-345); the baker refuses a chain that reads `locked`. */
 enum { VEHSND_DEV_NONE = 0, VEHSND_DEV_POWER = 1, VEHSND_DEV_CHANGE_IN_POWER = 2, VEHSND_DEV_POSITION = 3, VEHSND_DEV_CHANGE_IN_POSITION = 4, VEHSND_DEV_LOCKED = 5, VEHSND_DEV_DELAY = 6 };
-enum { VEHSND_UNIT_NONE = 0, VEHSND_UNIT_DRIVER_SEAT_POWER = 1, VEHSND_UNIT_GUNNER_SEAT_POWER = 2 };
+enum { VEHSND_UNIT_NONE = 0, VEHSND_UNIT_DRIVER_SEAT_POWER = 1, VEHSND_UNIT_GUNNER_SEAT_POWER = 2, VEHSND_UNIT_AIMING_CHANGE = 3 };
+/* the actor rows: ObjectFunctionIn `alive` (objects.c :2362), UnitFunctionIn `aiming change` (units.c :1154, above), BipedFunctionIn `flying velocity` (bipeds.c :982) */
+enum { VEHSND_OBJ_NONE = 0, VEHSND_OBJ_ALIVE = 18 };   /* the tag enum's order: ... region 7 = 17, alive = 18, compass = 19 (tests/test_sentinel_hum.py reads it from the schema) */
+enum { VEHSND_BIPED_NONE = 0, VEHSND_BIPED_FLYING_VELOCITY = 1 };
 enum { VEHSND_VEH_NONE = 0, VEHSND_VEH_SPEED_ABSOLUTE = 1, VEHSND_VEH_SPEED_FORWARD = 2, VEHSND_VEH_SPEED_BACKWARD = 3, VEHSND_VEH_CROUCH = 11, VEHSND_VEH_JUMP = 12,
        VEHSND_VEH_HOVER = 33, VEHSND_VEH_THRUST = 34, VEHSND_VEH_ENGINE_HACK = 35, VEHSND_VEH_BOOST = 36 };
 
@@ -67,6 +71,7 @@ typedef struct {
     uint8_t kinematic;           /* moved by a baked path, not by the solver: hover / thrust / seat power are derived from its motion */
     uint8_t pad;
     float dev_power, dev_power_change, dev_position, dev_position_change, dev_delay;   /* a machine: the device datum (devices.h devices_function_inputs), each 0..1 */
+    float actor_alive, actor_aim_change, actor_fly;   /* an actor (the sentinel): alive 0 / 1, the aiming change and the flying speed 0..1 (src/sentinel_hum.h) */
 } vehsnd_in_t;
 
 /* One live vehicle for one frame. serial (vehicle_t.serial) is the identity of its sound state across frames. */
@@ -98,7 +103,16 @@ uint32_t vehsound_loaded_bytes(void);   /* the sfx bytes the last vehsound_load 
  * machine of that type at `pos` can reach the listener at `cam` with any loop (the level hands only those: the room of 34 holo displays costs only its near ones). */
 unsigned vehsound_machine_count(void);
 int vehsound_machine_type(uint32_t tag);
-int vehsound_machine_reach(unsigned type, const float cam[3], const float pos[3]);
+int vehsound_machine_reach(unsigned type, const float cam[3], const float pos[3]);   /* a machine or an actor type */
+/* The actor types (version 3 rows of vehicle_type VEHSND_VT_ACTOR; the machine table's `object` is the unit's MODEL tag, the one campaign spawn rows carry as model_tag): how many, and the
+ * type row of a model tag (-1 none). Their inputs are vehsnd_in_t's actor_* (src/sentinel_hum.h); a source's serial is 0x40000000 | the actor's id. */
+unsigned vehsound_actor_count(void);
+int vehsound_actor_type(uint32_t model_tag);
+float vehsound_actor_mode_value(const uint8_t modes[3], const vehsnd_in_t *in);   /* object_export_function_values, unit_export_function_values, biped_export_function_values: the later one writes the slot */
+/* FIREFIGHT (Halo: DCE DEPARTURE): with this set the next vehsound_load makes NO actor loop resident (the loops of the masked vehicle types as before); vehsound_preload_actors then
+ * reads them best effort, after the weapons (a clip that does not fit the AICA budget is skipped: that hum is silent). Without it (the campaign) the area rule loads them with the block. */
+void vehsound_set_actors(int on);
+uint32_t vehsound_preload_actors(void);   /* the bytes it made resident (0 without the flag, a table or an actor row); added to vehsound_loaded_bytes */
 /* devices.c device_export_function_values for one DeviceIn mode; `locked` reads 0 (no chain of a shipped tag reads it, the baker refuses one). */
 float vehsound_device_mode_value(int mode, const vehsnd_in_t *in);
 /* Stops every loop at once and frees the table. Call before sfx_shutdown. Safe without load and twice. */

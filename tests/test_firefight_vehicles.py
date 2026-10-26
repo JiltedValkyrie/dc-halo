@@ -132,7 +132,8 @@ class LevelGlue(unittest.TestCase):
         self.assertIn("vehsound_set_types(0);", lf)
         self.assertIn("FIREFIGHT vehicle sound: %s, %lu B of loop and impulse clips", self.level)
         vs = (ROOT / "src/vehsound.c").read_text(encoding="utf-8")
-        self.assertIn("for (uint32_t i = 0; i < vs_block_rows && !vs_type_mask; i++) {", vs)   # the campaign's area loop, untouched with no mask
+        self.assertIn("for (uint32_t i = 0; i < vs_block_rows && !MASKED; i++) {", vs)   # the campaign's area loop, untouched with no mask (MASKED = a type mask or the sentinels' deferred hum)
+        self.assertIn("#define MASKED (vs_type_mask || vs_actor_loops)", vs)
 
     def test_ffvsnd_the_engine_loops_load_first(self):
         """9c FFVSND (her 2nd playtest, build 513: "Where are the vehicle sounds when driving?"): a FIREFIGHT run preloads every weapon, projectile, response and
@@ -142,19 +143,19 @@ class LevelGlue(unittest.TestCase):
         view = self.level[self.level.index("    if (sfx_up) {  /* missing sfx files just mean silence */"):]
         view = view[:view.index('    load_phase("sounds");')]
         first = view.index("ff_vs_ok = vehsound_load(map_file(\"sfx/vehsfx.bin\"), vehicle_sound_marker, NULL);")
-        self.assertIn("if (firefight_mode && vehicle_ready) {\n            loading_show(\"Loading vehicle sound\",\"vehsfx.bin\");", view)
+        self.assertIn("if (firefight_mode && (vehicle_ready || FF_HUM)) {   /* a FORERUNNER host without vehicles still has the sentinels' hum */\n            loading_show(\"Loading vehicle sound\",\"vehsfx.bin\");", view)
         self.assertLess(view.index("sfx_enter_area(name);"), first)
         for later in ("preload_sound(x->fire_sound);", "PRELOAD_RESPONSE(rs[i].default_sound);", "weapon_melee_hit_sound(t);", "hud_game_sound_tags[i]",
                       "footstep_preload()", "weapon_audio_load();", "ambient_init(name,"):
             self.assertLess(first, view.index(later), later)
-        shots = view.index("shot_bytes = vehsound_preload_shots();")
+        shots = view.index("shot_bytes = vehsound_preload_shots(), hum_bytes = vehsound_preload_actors();")
         self.assertLess(view.index("ambient_init(name,"), shots)
-        self.assertIn("FIREFIGHT vehicle sound: %s, %lu B of engine loops (first) + %lu B of impulse clips (AICA %lu of %lu B resident)", view)
+        self.assertIn("FIREFIGHT vehicle sound: %s, %lu B of engine loops (first) + %lu B of impulse clips + %lu B of sentinel hum (AICA %lu of %lu B resident)", view)
         campaign = view.index("} else if (vehicle_ready || campaign_mode) {")   # the campaign (and a FIREFIGHT host without vehicles.bin): after ambient, as before
         self.assertLess(view.index("ambient_init(name,"), campaign)
         self.assertEqual(view.count("vehsound_load("), 2)
         vs = (ROOT / "src/vehsound.c").read_text(encoding="utf-8")
-        self.assertIn("if (!vs_type_mask) vs_preload_shots();", vs)               # a masked load: loops only; the campaign's load keeps its one-shots
+        self.assertIn("if (!MASKED) vs_preload_shots();", vs)               # a masked load: loops only; the campaign's load keeps its one-shots
         self.assertIn("vs_loaded_bytes = 0;\n    vehsound_shutdown();", vs)       # a refused load prints 0 B, not the last load's bytes
         frame = body(self.level, "static void vehicle_sound_frame(float dt) {")
         self.assertIn("if (!v->created || v->type >= VEHICLE_TYPES_MAX || v->type >= vehicle_defs.type_count) continue;", frame)   # FIREFIGHT's Warthog and Ghosts, any driver

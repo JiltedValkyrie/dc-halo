@@ -48,6 +48,7 @@
 #include "sfx.h"
 #include "weapon_audio.h"
 #include "footstep.h"
+#include "sentinel_hum.h"   /* the sentinel's two hum loops: their inputs (aiming change, flying speed) and which sentinels are heard */
 #include "sentinel_beam.h"   /* the sentinel's beam: a ribbon from the muzzle to the hit, 0.2 s (OpenCE characters\sentinel\beam contrail) */
 #include "vehicle_fx_density.h"   /* VEHICLE PARTICLES: one density for every vehicle emitter */
 #include "outpost_voice.h"   /* OUTPOST voices (Halo 2 banks, Halo: DCE DEPARTURE) */
@@ -6184,8 +6185,11 @@ static void vehicle_coll_load(const char *pak_path, const char *feat_path) {
 
 /* FFVEH: the host's vehicles for a FIREFIGHT run (load_assets_firefight, before load_models: vehicle_models_load then loads the Warthog's model). ffmaw carries the three
  * files since FFVEH (build_map.FIREFIGHT_HOST_FILES); a host without them, or FIREFIGHT_VEHICLES 0, runs without vehicles as before. */
+/* FORERUNNER runs (the sentinels): their hum loops (src/sentinel_hum.h) come with the run's sound, best effort after the weapons (vehsound_set_actors, vehsound_preload_actors). */
+#define FF_HUM (firefight_mode && ff.side == FF_SIDE_FORERUNNER)
 static void firefight_vehicles_load(void) {
     ff_veh.hog_type = ff_veh.ghost_type = -1;
+    vehsound_set_actors(FF_HUM);
     vehicle_defs_free();
     if (!FIREFIGHT_VEHICLES) return;
     vehicle_defs_load(map_file("vehicles.bin"), NULL, NULL);
@@ -16910,7 +16914,7 @@ static int vehicle_sound_marker(void *user, unsigned type, int marker_index, flo
 /* Once per frame: every created vehicle at its pose, with what its sound functions read, and the listener. The listener is the scripted camera while
  * a cutscene holds it (OpenCE hears from the observer), else the player's view. */
 static void vehicle_sound_frame(float dt) {
-    if (!vehicle_ready && !vehsound_machine_count()) { vehicle_sound_events_clear(); return; }
+    if (!vehicle_ready && !vehsound_machine_count() && !vehsound_actor_count()) { vehicle_sound_events_clear(); return; }
     static vehsnd_source_t src[VEHSND_MAX_SOURCES];   /* the vehicles, then the machines in earshot (docs/AUDIO.md "Machine and control loops") */
     int count = 0;
     for (int slot = 0; slot < VEHICLE_MAX; slot++) {
@@ -16952,6 +16956,34 @@ static void vehicle_sound_frame(float dt) {
             memset(&s->in, 0, sizeof(s->in));
             s->in.dev_power = in[0]; s->in.dev_power_change = in[1]; s->in.dev_position = in[2]; s->in.dev_position_change = in[3]; s->in.dev_delay = in[4];
             count++;
+        }
+    }
+    if (vehsound_actor_count() && !cinema_mode) {   /* the sentinels' hum (src/sentinel_hum.h, docs/AUDIO.md "Sentinel hum"): the SH_MAX_SOURCES nearest whose loops can reach the listener */
+        static sh_track_t track[GP_MAX_ACTORS];
+        int slot_of[GP_MAX_ACTORS], type_of[GP_MAX_ACTORS], pick[SH_MAX_SOURCES], n = 0;
+        float d2[GP_MAX_ACTORS];
+        for (int i = 0; i < GP_MAX_ACTORS; i++) {
+            const gameplay_actor_t *a = &gameplay.actors[i];
+            if (!a->occupied || a->kind != GP_SENTINEL_K) { track[i].live = 0; continue; }
+            const int type = vehsound_actor_type(a->model_tag);
+            if (type < 0 || !vehsound_machine_reach((unsigned)type, view.cam, a->pos)) continue;
+            const float dx = a->pos[0] - view.cam[0], dy = a->pos[1] - view.cam[1], dz = a->pos[2] - view.cam[2];
+            slot_of[n] = i; type_of[n] = type; d2[n] = dx * dx + dy * dy + dz * dz + (a->state == GP_DEAD ? 1.0e6f : 0.0f); n++;   /* a corpse (it stays in its slot until the row is reused) sorts after every live sentinel: it fades out its hum only in a free place */
+        }
+        const int picked = sh_nearest(d2, n, 1.0e30f, pick, SH_MAX_SOURCES);
+        for (int j = 0; j < picked && count < VEHSND_MAX_SOURCES; j++) {
+            const int slot = slot_of[pick[j]];
+            const gameplay_actor_t *a = &gameplay.actors[slot];
+            vehsnd_source_t *s = &src[count++];
+            const shz_sincos_t sc = shz_sincosf(a->yaw);
+            memset(s, 0, sizeof(*s));
+            s->serial = 0x40000000u | a->id;
+            s->type = (uint16_t)type_of[pick[j]];
+            memcpy(s->origin, a->pos, sizeof(s->origin));
+            s->r[0] = sc.cos; s->r[1] = -sc.sin; s->r[3] = sc.sin; s->r[4] = sc.cos; s->r[8] = 1.0f;   /* model -> world: a turn about up */
+            s->in.actor_alive = a->state == GP_DEAD ? 0.0f : 1.0f;   /* objects.c :2362: the dead bit */
+            s->in.actor_aim_change = sh_track(&track[slot], a->id, a->yaw, gameplay.tick);
+            s->in.actor_fly = sh_fly_speed(a->vel);
         }
     }
     vehsound_update(dt, &view, src, count);
@@ -22998,7 +23030,7 @@ resident_fallback:
          * (loaded last, as the campaign does) found no room: the Warthog drove silent. The engine loop is gameplay (OpenCE attachments_new) and never gives way; the
          * one-shots come after the weapons (vehsound_preload_shots below). The campaign's order is unchanged. */
         int ff_vs_ok = -1;
-        if (firefight_mode && vehicle_ready) {
+        if (firefight_mode && (vehicle_ready || FF_HUM)) {   /* a FORERUNNER host without vehicles still has the sentinels' hum */
             loading_show("Loading vehicle sound","vehsfx.bin");
             ff_vs_ok = vehsound_load(map_file("sfx/vehsfx.bin"), vehicle_sound_marker, NULL);
         }
@@ -23104,10 +23136,10 @@ resident_fallback:
         ambient_init(name, map_file("sfx/ambient.bin"), cluster_at);
         /* vehicle sound (docs/AUDIO.md "Vehicle sound"): the lsnd attachments of the gameplay vehicles; the loop clips of this BSP's vehicles in one read
          * each. After ambient: a map that overfills the sound budget loses vehicle sound before gunfire, footsteps and ambience. No table = silent ships. */
-        if (firefight_mode && vehicle_ready) {   /* 9c FFVSND: the loops are in (above); the Warthog's and the Ghost's suspension / crash one-shots, best effort */
-            const uint32_t loop_bytes = vehsound_loaded_bytes(), shot_bytes = vehsound_preload_shots();
-            printf("FIREFIGHT vehicle sound: %s, %lu B of engine loops (first) + %lu B of impulse clips (AICA %lu of %lu B resident)\n", ff_vs_ok == 0 ? "loaded" : "none",
-                   (unsigned long)loop_bytes, (unsigned long)shot_bytes, (unsigned long)sfx_resident_bytes(), (unsigned long)sfx_budget_bytes());
+        if (firefight_mode && (vehicle_ready || FF_HUM)) {   /* 9c FFVSND: the loops are in (above); the Warthog's and the Ghost's suspension / crash one-shots, then the sentinels' hum, best effort */
+            const uint32_t loop_bytes = vehsound_loaded_bytes(), shot_bytes = vehsound_preload_shots(), hum_bytes = vehsound_preload_actors();
+            printf("FIREFIGHT vehicle sound: %s, %lu B of engine loops (first) + %lu B of impulse clips + %lu B of sentinel hum (AICA %lu of %lu B resident)\n", ff_vs_ok == 0 ? "loaded" : "none",
+                   (unsigned long)loop_bytes, (unsigned long)shot_bytes, (unsigned long)hum_bytes, (unsigned long)sfx_resident_bytes(), (unsigned long)sfx_budget_bytes());
         } else if (vehicle_ready || campaign_mode) {   /* a map without gameplay vehicles (a10) still has the loops of its machines */
             loading_show("Loading vehicle sound","vehsfx.bin");
             const int vs_ok = vehsound_load(map_file("sfx/vehsfx.bin"), vehicle_sound_marker, NULL);
@@ -27305,6 +27337,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     vehicle_defs_free(); vehicle_player_clear();   /* FFVEH: the host's vehicles go with the run (a campaign start loads its map's own) */
     vehicle_ai_view = &vehicle_fighter_glue;       /* FFVEH2: the campaign's driver view (vehicle_combat_register sets it again at every load) */
     vehsound_set_types(0);                         /* FFVEH4: the campaign's area rule */
+    vehsound_set_actors(0);                        /* ... which loads the sentinels' hum with the BSP's block */
     ff_veh.hog_type = ff_veh.ghost_type = -1;
     campaign_free(&campaign);
     campaign_valid = checkpoint_valid = 0;

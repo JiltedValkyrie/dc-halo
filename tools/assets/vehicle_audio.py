@@ -57,6 +57,9 @@ DCVF (little endian, rows 4 byte aligned):
   version 3 header 48: version 2's plus the machine table (offset, count).  Its type rows after the vehicle palette rows are the machine types
               (vehicle_type 0xFF, modes[i][2] = the DeviceIn enum index of incoming value i; the shot rows are NONE); mach 8: machine or control TAG
               index u32 (the key campaign/devfx.bin rows carry), type row u16, pad u16.
+  actor types (the sentinel's hum, docs/AUDIO.md "Sentinel hum"): type rows of vehicle_type 0xFE after the machine types, modes[i] = [object, unit, biped] enum indices of incoming
+              value i (alive, aiming change, flying velocity: objects.c :2362, units.c :1154, bipeds.c :982); the machine table's `tag` of such a row is the unit's MODEL tag (the
+              spawn rows' model_tag). A bipd tag with an lsnd attachment that an encounter's squad or a free biped places, the BSPs of those placements (the encounter's bsp index).
 """
 import argparse
 import json
@@ -103,6 +106,8 @@ MAX_ATT = 4        # src/vehsound.h VEHSND_MAX_ATT: the Pelican has three
 MAX_FN = 4         # NUMBER_OF_OUTGOING_OBJECT_FUNCTIONS
 MAX_TYPES = 32     # src/vehsound.h VEHSND_MAX_TYPES: the vehicle palette (12) then the machine types
 MACHINE = 0xFF     # src/vehsound.h VEHSND_VT_MACHINE
+ACTOR = 0xFE       # src/vehsound.h VEHSND_VT_ACTOR: the sentinel's biped (docs/AUDIO.md "Sentinel hum")
+OBJ_ALIVE, UNIT_AIMING_CHANGE, BIPED_FLYING_VELOCITY = 18, 3, 1   # src/vehsound.h VEHSND_OBJ_ALIVE, VEHSND_UNIT_AIMING_CHANGE, VEHSND_BIPED_FLYING_VELOCITY (tests/test_sentinel_hum.py reads them from the schema)
 TIER_DEFAULT = 3   # an attachment whose sound class is unknown: a vehicle engine
 
 # Modes of the incoming values the runtime evaluates (src/vehsound.c vehsound_mode_value); the enum order of the tags
@@ -119,6 +124,10 @@ SCALE_BY = ("none", "a in", "b in", "c in", "d in", "a out", "b out", "c out", "
 DEVICE_MODES = ("none", "power", "change in power", "position", "change in position", "locked", "delay")
 SUPPORTED_DEVICE_MODES = {"none", "power", "change in power", "position", "change in position", "delay"}
 MACHINE_KINDS = (("machines", "machine palette"), ("controls", "control palette"))   # light fixtures are not in the campaign's machine table: no device, no loop
+# An actor type (the sentinel's biped): incoming value i = the object, unit and biped function modes of slot i, the later one writing it (objects.c :2362 object_export_function_values,
+# units.c :1154 unit_export_function_values, bipeds.c :982 biped_export_function_values). The runtime computes alive, aiming change and flying velocity only.
+SUPPORTED_ACTOR_MODES = (("none", "alive"), ("none", "aiming change"), ("none", "flying velocity"))   # object, unit, biped
+ACTOR_UNITS = "\\sentinel\\"   # the unit tags with a hum: characters\sentinel\sentinel (the monitor's loops read periodic functions the runtime does not evaluate)
 # sound/sound_classes.c sound_classes[] priority (sound_manager.c sound_preempts_sound :2138-2166 ranks by it first), by the snd! `sound class` name.
 SOUND_CLASS_PRIORITY = {"projectile impact": 4, "projectile detonation": 5, "weapon fire": 4, "weapon ready": 4, "weapon reload": 4, "weapon empty": 4,
                         "weapon charge": 4, "weapon overheat": 4, "weapon idle": 4, "object impacts": 3, "particle impacts": 3, "slow particle impacts": 3,
@@ -174,8 +183,8 @@ def pack(model):
     if version == 3:
         machines = model["machines"]
         for r in machines:
-            if not 0 <= r["type"] < len(types) or types[r["type"]]["vehicle_type"] != MACHINE:
-                raise ValueError("a machine row names a type row that is not a machine type")
+            if not 0 <= r["type"] < len(types) or types[r["type"]]["vehicle_type"] not in (MACHINE, ACTOR):
+                raise ValueError("a machine row names a type row that is not a machine or an actor type")
         table(machines, MACH, lambda s, r: s.pack(r["tag"], r["type"], 0))
     while len(out) % 4:
         out.append(0)
@@ -522,6 +531,106 @@ def machine_census(m, name, index, boxes):
     return dict(types=types, fns=fns_all, atts=atts_all, snds=snds, machines=machines)
 
 
+def actor_incoming_modes(v, defs):
+    """modes[i] = [object, unit, biped] enum indices of the incoming value i (a..d) of a biped tag, and their names."""
+    obj, unit, bip = (defs[k]["options"] for k in ("ObjectFunctionIn", "UnitFunctionIn", "BipedFunctionIn"))
+    names, modes = [], []
+    for letter in "abcd":
+        o, u, b = v[f"{letter} in"], v[f"unit {letter} in"], v[f"biped {letter} in"]
+        names.append((o, u, b))
+        modes.append([enum_index(obj, o, f"{letter} in"), enum_index(unit, u, f"unit {letter} in"), enum_index(bip, b, f"biped {letter} in")])
+    return modes, names
+
+
+def check_actor_modes(path, refs, start, names):
+    """Raise when the chain of function `start` reads an incoming value whose mode the runtime does not compute (alive, aiming change, flying velocity)."""
+    _, incoming = dependencies(refs, start)
+    bad = []
+    for i in sorted(incoming):
+        for what, mode, ok in zip(("", "unit ", "biped "), names[i], SUPPORTED_ACTOR_MODES):
+            if mode not in ok:
+                bad.append(f"{what}{'abcd'[i]} in = {mode!r}")
+    if bad:
+        raise ValueError(f"{path}: the sound function reads incoming values the runtime does not compute: {', '.join(bad)}")
+
+
+def actor_census(m, name, index, boxes):
+    """The sentinels the scenario places (an encounter's squad, or a free biped) whose biped tag has an lsnd attachment (docs/AUDIO.md "Sentinel hum"): dict(types, fns, atts, snds,
+    machines) like machine_census; the machine row's tag is the biped's MODEL tag (the spawn rows' model_tag), the areas are the BSPs of the placements."""
+    import export_vehicles as ev
+    import halotags as ht
+    scn = m.find("scnr")[0].node
+    defs = ht.schema().defs
+    cls_options = defs["SoundClass"]["options"]
+    models_pak = (ROOT / "assets_build" / name / "models.pak").read_bytes()
+    areas = [e["structure bsp"].path.split("\\")[-1] for e in scn["structure bsps"]]
+    every = {a for a in areas if a in index}
+    used = {}                                     # biped tag index -> (tag, set of areas)
+
+    def add(unit, bsps):
+        if unit is not None and ACTOR_UNITS in unit.tag.path:
+            used.setdefault(unit.tag.index, (unit.tag, set()))[1].update(bsps)
+
+    palette = scn["actor palette"]
+    for enc in scn["encounters"]:
+        b = enc["manual bsp index"] if enc["manual bsp index"] >= 0 else enc["precomputed bsp index"]
+        bsps = {areas[b]} & every if 0 <= b < len(areas) else every
+        for sq in enc["squads"]:
+            t = int(sq["actor type"])
+            if 0 <= t < len(palette) and palette[t]["reference"]:
+                add(palette[t]["reference"].tag.node["unit"], bsps or every)
+    bipeds = scn["biped palette"]
+    for pl in scn["bipeds"]:
+        t = int(pl["type"])
+        if 0 <= t < len(bipeds) and bipeds[t]["name"]:
+            add(bipeds[t]["name"], area_names(boxes, areas, index, tuple(pl["position"])) or every)
+    types, fns_all, atts_all, snds, machines = [], [], [], {}, []
+    for tag_index in sorted(used):
+        tag, bsps = used[tag_index]
+        v = tag.node
+        model_tag = v["model"].tag.index
+        try:
+            dcmd_names = ev.dcmd_tables(models_pak, model_tag)[0]
+        except KeyError:
+            dcmd_names = []                       # no model of its own in the pak: the sentinel's loops sit at the node 0 origin anyway
+        sounds = ev.sound_attachments(v, dcmd_names)
+        if not sounds:
+            continue
+        if len(sounds) > MAX_ATT:
+            raise ValueError(f"{tag.path}: {len(sounds)} lsnd attachments, the runtime keeps {MAX_ATT}")
+        refs = raw_function_refs(v, tag.path)
+        if len(refs) > MAX_FN:
+            raise ValueError(f"{tag.path}: {len(refs)} functions, the runtime keeps {MAX_FN}")
+        modes, mode_names = actor_incoming_modes(v, defs)
+        needed = set()
+        for s in sounds:
+            if s["function"] >= len(refs):
+                raise ValueError(f"{tag.path}: attachment function {s['function']} but the tag has {len(refs)} functions")
+            if s["function"] >= 0:
+                seen, _ = dependencies(refs, s["function"])
+                needed |= seen
+                check_actor_modes(tag.path, refs, s["function"], mode_names)
+        fns = machine_function_rows(v, defs, tag.path, needed)
+        row = dict(modes=modes, att_first=len(atts_all), att_count=len(sounds), fn_first=len(fns_all), fn_count=len(fns), vehicle_type=ACTOR, path=tag.path)
+        k = len(types)
+        types.append(row)
+        fns_all.extend(fns)
+        for s in sounds:
+            lsnd = m.tags[s["lsnd"]].node
+            track = next((t for t in lsnd["tracks"] if t["loop"]), None)
+            att = dict(lsnd=s["lsnd"], path=s["path"], function=s["function"], marker=-1, marker_name=s["marker"], type=k, track=None,
+                       bsps=sorted(bsps), skipped_tracks=0, priority=TIER_DEFAULT)
+            if track is not None:
+                att["track"] = dict(snd=track["loop"].tag.index, snd_path=track["loop"].tag.path, flags=int(track["flags"]) & 3,
+                                    gain=float(track["gain"]), fade_in=float(track["fade in duration"]), fade_out=float(track["fade out duration"]))
+                att["skipped_tracks"] = sum(1 for t in lsnd["tracks"] if t["loop"]) - 1
+                snds[att["track"]["snd"]] = snd_numbers(track["loop"].tag.node, cls_options)
+                att["priority"] = snds[att["track"]["snd"]]["priority"]
+            atts_all.append(att)
+        machines.append(dict(tag=model_tag, type=k))
+    return dict(types=types, fns=fns_all, atts=atts_all, snds=snds, machines=machines)
+
+
 def oneshots(m, name, by_tag, snds_needed_elsewhere):
     """snd! tags of the vehicle sound folder that a script or the globals play as one-shots and that the sound pak cannot play (stereo or too
     long): the lifeboat crash is stereo, so sfx_play never started it.  Returns tag list (sorted)."""
@@ -598,24 +707,27 @@ def build(name, plan_only=False, jobs=None):
     else:
         c = dict(types=[], fns=[], atts=[], snds={}, areas=[], shots=[])
     mc = machine_census(m, name, index, boxes)
-    if not c["atts"] and not mc["atts"]:
+    ac = actor_census(m, name, index, boxes)
+    if not c["atts"] and not mc["atts"] and not ac["atts"]:
         clean(base)
-        print(f"{name}: no gameplay vehicle and no machine with a looping sound, no vehicle sound")
+        print(f"{name}: no gameplay vehicle, no machine and no sentinel with a looping sound, no vehicle sound")
         return None
     machines = []
-    if mc["types"]:                               # the machine types follow the vehicle palette rows
+    for extra in (mc, ac):                        # the machine types, then the actor types (the sentinel's), follow the vehicle palette rows
+        if not extra["types"]:
+            continue
         first = len(c["types"])
-        for t in mc["types"]:
+        for t in extra["types"]:
             t["att_first"] += len(c["atts"])
             t["fn_first"] += len(c["fns"])
-        for a in mc["atts"]:
+        for a in extra["atts"]:
             a["type"] += first
-        machines = [dict(tag=r["tag"], type=r["type"] + first) for r in mc["machines"]]
-        c["types"] += mc["types"]
-        c["atts"] += mc["atts"]
-        c["fns"] += mc["fns"]
-        c["snds"].update(mc["snds"])
-        c["shots"] += [dict(tag=NONE32, path=None, gain=0.0, zero_gain=0.0, one_gain=0.0, min_dist=0.0, max_dist=0.0)] * (2 * len(mc["types"]))
+        machines += [dict(tag=r["tag"], type=r["type"] + first) for r in extra["machines"]]
+        c["types"] += extra["types"]
+        c["atts"] += extra["atts"]
+        c["fns"] += extra["fns"]
+        c["snds"].update(extra["snds"])
+        c["shots"] += [dict(tag=NONE32, path=None, gain=0.0, zero_gain=0.0, one_gain=0.0, min_dist=0.0, max_dist=0.0)] * (2 * len(extra["types"]))
     shared = ab.other_users(m, sa.Reach(m), scn)
     wanted = {}                                   # snd tag -> {area}
     for a in c["atts"]:
