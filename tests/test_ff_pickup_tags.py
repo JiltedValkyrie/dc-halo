@@ -45,7 +45,14 @@ class Wiring(unittest.TestCase):
         self.assertIn("ff_loot[i].pos", fn)       # the list the sprites and the beams read: no second source of truth
         self.assertIn("ffp_collect(&v,", fn)
         self.assertIn("ffp_draw(gallery_mw(), tags, count);", fn)
-        self.assertIn("if (!ff_loot_count) return;", fn)
+        self.assertIn("if (!FFP_FLOATING_TAGS || !ff_loot_count) return;", fn)   # her ruling 2026-10-25: the floating icon and name are back, the code stays behind this switch
+        self.assertIn("#define FFP_FLOATING_TAGS 1\n", self.header)
+        self.assertNotIn("FFP_FLOATING_TAGS 0", self.header)   # no settings row: the switch is a source constant
+        self.assertIn("ffp_collect(&v, feet, (const float (*)[3])pos, top, kinds, (int)ff_loot_count, tags);", fn)
+        self.assertIn("ff_tp_prev_eye[0] : cam[0]", fn)   # the third person view measures from the player, not the camera   # anchored on the real item's top, not on a stand-in
+        self.assertIn("top[i] = ffp_item_top(mi >= 0 && (uint32_t)mi < model_count ? models[mi].hi[2] : -1.0f);", fn)
+        self.assertIn("p.y -= (float)FFP_CLEAR_PX;", self.header)   # the name ends above the model
+        self.assertIn("if (p.y > (float)FFP_BOTTOM_PX) p.y = (float)FFP_BOTTOM_PX;", self.header)   # an item below the screen keeps its tag on the bottom edge
 
     def test_overlay_items_tab(self):
         self.assertIn("enum { FFO_TAB_CONTROLS, FFO_TAB_CHAT, FFO_TAB_WAVE, FFO_TAB_ITEMS, FFO_TAB_CARNAGE, FFO_TABS };", self.overlay)
@@ -66,8 +73,11 @@ class Wiring(unittest.TestCase):
     def test_readme_names_the_colours_and_the_names(self):
         i = self.readme.index("- **Pickups, what they are**")
         text = self.readme[i:self.readme.index("\n- **", i + 10)]
-        for word in ("**green** health", "**blue** shield", "**orange** grenades", "**white** weapons", "**yellow** ammo", "85 m", "24 m", "ITEMS", "impact sparks", "AR AMMO", "ROCKETS"):
+        for word in ("**green** health", "**blue** shield", "**orange** grenades", "**white** weapons", "**yellow** ammo", "ITEMS", "impact sparks", "as in the campaign", "tall coloured **beam**", "until you take it",
+                     "within **9 m**", "small **icon** floats just above it", "AR AMMO", "ROCKETS", "fade in as"):
             self.assertIn(word, text)
+        for gone in (" wu", "triangle", "3 seconds", "no names"):   # README text rule: what only, metres, no engine units, no triangle counts; no 3 second timer any more
+            self.assertNotIn(gone, text)
         self.assertIn("**ITEMS** (every pickup icon, its light colour and the one line legend)", self.readme)
 
     def test_legend_words_match_the_beam_colours(self):

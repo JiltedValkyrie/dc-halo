@@ -31,14 +31,33 @@ class Wiring(unittest.TestCase):
         self.assertIn("if (!firefight_mode || verts_left <= FFL_VERTS) return;", self.level)   # the campaign draws nothing
         self.assertIn('#include "ff_beacon.h"', self.level)
 
+    def test_floor_glow_for_every_pickup_and_the_shaft_as_before(self):
+        level = self.level.replace("\r\n", "\n")
+        body = level[level.index("static void draw_loot_beacons(void) {"):level.index("static void draw_projectiles(void) {")]
+        self.assertIn("draw_floor_glow(p->pos, FFL_FLOOR_HALF, ffl_scale(rgb, FFL_FLOOR_LEVEL))", body)   # one flat glow, the beam colour of the kind, while it lies there
+        # her ruling 2026-10-25 "leave the spires up": the shaft, its pulsing base glow and the rising spark stand on every pickup until it is taken, as HEAD b5ca922 drew them (no clock, no fade-out)
+        for line in ("draw_streak(FX_SHEET_FLASH, 1, top, base, FFL_SHAFT_WIDTH, ffl_scale(rgb, 0.55f * pulse));",
+                     "draw_streak(FX_SHEET_FLASH, 1, glow_top, base, FFL_GLOW_SIZE * pulse, ffl_scale(rgb, 0.8f * pulse));",
+                     "draw_streak(FX_SHEET_FLASH, 1, spark_top, spark, FFL_SPARK_SIZE, ffl_scale(0xffffffffu, 1.0f - rise));"):
+            self.assertIn(line, body)
+        for gone in ("born", "ffl_spire", "ffl_track", "SPIRE_TICKS"):
+            self.assertNotIn(gone, level[level.index("static void draw_floor_glow("):level.index("static void draw_projectiles(void) {")])
+        glow = level[level.index("static void draw_floor_glow("):level.index("static void draw_loot_beacons(void) {")]
+        self.assertIn("verts_left = verts_left > 4 ? verts_left - 4 : 0;", glow)                           # 4 vertices a glow, counted
+        self.assertIn("FFL_FLOOR_LIFT", glow)
+        self.assertIn("fx_hdr[FX_SHEET_FLASH][1]", glow)                                                   # the additive flash sprite
+        beacon = (ROOT / "src/ff_beacon.h").read_text(encoding="utf8")
+        for gone in ("FFL_SPIRE", "ffl_track", "ffl_spire_alpha", "FFL_SEEN_MAX"):
+            self.assertNotIn(gone, beacon)
+
     def test_called_once_after_the_projectiles(self):
         self.assertEqual(self.level.count("draw_loot_beacons()"), 1)   # the one call (the definition says (void))
         self.assertIn("FX_TIMED(2, draw_projectiles()));\n        PROFILE_JOB(FP_FX, FX_TIMED(2, draw_loot_beacons()));", self.level.replace("\r\n", "\n"))
 
     def test_budget_and_min_width_restored(self):
         body = self.level[self.level.index("static void draw_loot_beacons(void) {"):self.level.index("static void draw_projectiles(void) {")]
-        self.assertIn("drawn < FFL_MAX", body)
-        pass
+        self.assertIn("drawn >= FFL_MAX", body)
+        self.assertIn("floors < FFL_FLOOR_MAX", body)
         self.assertIn("streak_min_px = old_min;", body)
         self.assertIn("shz_fmodf(", body)
 

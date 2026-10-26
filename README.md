@@ -329,11 +329,11 @@ progress the row is not listed. This build has the arena, the waves and the high
   needler, shotgun, rocket launcher (the Maw's data has no sniper rifle). The Silent Cartographer (host b30, COVENANT on disc 1): pistol, assault rifle, plasma
   pistol, plasma rifle, needler, rocket launcher (the Silent Cartographer's data has no shotgun and no sniper rifle). A weapon
   appears only when the host map's data holds both its model and its first person model.
-- **Pickups, what they are**: every pickup lying in the arena (the ring, the drops of the dead, the wave-end loot) has a tall **light shaft** and, within **85 m**, a small **icon** floating over it: a red cross
-  for health, a shield for an overshield, a grenade (green frag, blue plasma), the bullets, shells, rocket, battery or needles of the weapon an ammo box feeds, and for a weapon its own silhouette (pistol,
-  assault rifle, plasma pistol, plasma rifle, sniper rifle, shotgun, rocket launcher, needler). Within **24 m** its name appears under the icon (HEALTH, AR AMMO, ROCKETS, SHELLS, PLASMA CELL, SHOTGUN ...) and
-  fades out between 15 and 24 m. The shaft's colour tells the type: **green** health, **blue** shield, **orange** grenades, **white** weapons, **yellow** ammo (the same line is on the pause menu's ITEMS tab,
-  with every icon). The small orange flecks that jump off a wall or the floor where a bullet lands are impact sparks, not pickups; in a run they are smaller (60 %) and redder than before.
+- **Pickups, what they are**: every pickup lying in the arena (the ring, the drops of the dead, the wave-end loot) rests on the ground as in the campaign: the weapon's, the ammo box's, the health pack's or
+  the grenade's own picture. A tall coloured **beam** marks each one until you take it, and a soft **glow** of the same colour lies on the floor under it: **green** health, **blue** shield, **orange** grenades,
+  **white** weapons, **yellow** ammo (the pause menu's ITEMS tab lists the colours and the icons). When you are within **9 m** of a pickup a small **icon** floats just above it (a red cross for health, a shield, a grenade green
+  or blue, the bullets, shells, rocket, battery or needles of the weapon an ammo box feeds, and for a weapon its own silhouette) with its name under the icon (HEALTH, AR AMMO, ROCKETS, SHELLS, PLASMA CELL, SHOTGUN ...); both fade in as
+  you walk up. The small orange flecks that jump off a wall or the floor where a bullet lands are impact sparks, not pickups; in a run they are smaller (60 %) and redder than before.
 - **Music**: through the campaign's sound, at the MUSIC setting. PURGATORY plays "Svet Sinteze" all the way; TERMINUS plays "AnniH8tion (Terminus Arena Song)" for waves 1 to 9 and "No God Amongst Men" from wave 10 (the
   songs the DISCOGRAPHY player lists, carried again on the disc as arena loops). A disc without those loops plays the host map's own looping music instead.
 - **Third person** (departure: Halo has no on-foot third person): the camera sits over the right shoulder, 4.9 m behind, 1.4 m beside and 0.7 m above your eye, and follows

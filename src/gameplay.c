@@ -502,8 +502,15 @@ static float team_row(const gameplay_t *g, unsigned row, int enemy) {
 static int enemy_of_player(const gameplay_t *g, unsigned faction) { return hostile(g, faction, GP_HUMAN); }
 
 /* The collision body (materials, head, bands, shield stun and recharge) of a linked actor. */
+/* FIREFIGHT / OUTPOST (Halo: DCE DEPARTURE): an actor the level names (its bots) takes the PLAYER's body for its resistance (gameplay_set_spartan_actors). The bots stand in for
+ * Spartans on stand-in actors (marine_armored on b30, floodcombat_human on the Flood hosts, whose shield vitality is 0: their shields could never come back, her boot 2026-10-25).
+ * With the cyborg's body they recharge as OpenCE recharges any unit (damage.c:2080-2120 object_damage_update: the stun, then the collision model's recharge velocity x the friend
+ * recharge row), with the cyborg's maxima (75 / 75 before the friend rows), shield stun and materials. NULL: every actor its own body (the campaign). */
+static int (*spartan_actor_fn)(const gameplay_actor_t *a);
+void gameplay_set_spartan_actors(int (*fn)(const gameplay_actor_t *a)) { spartan_actor_fn = fn; }
 static const wpn_body_t *actor_body(const gameplay_actor_t *a) {
     if (a->vlink != GP_VLINK_LINKED || !tables_on()) return NULL;
+    if (spartan_actor_fn && spartan_actor_fn(a)) { const wpn_body_t *c = wpn_player_body(); if (c) return c; }
     const wpn_ai_fire_t *f = wpn_ai_fire_at(a->variant);
     return f ? wpn_body_at(f->body) : NULL;
 }
@@ -1011,6 +1018,7 @@ int gameplay_set_actor_variant(gameplay_t *g, int slot, int index) {
     const wpn_body_t *b = wpn_body_at(f->body);
     float body = f->body_vitality, shield = f->shield_vitality;
     if (!(body > 0.0f) && !(shield > 0.0f) && b) { body = b->max_body; shield = b->max_shield; }
+    if (spartan_actor_fn && spartan_actor_fn(a)) { const wpn_body_t *c = wpn_player_body(); if (c) { body = c->max_body; shield = c->max_shield; } }   /* a FIREFIGHT bot: the cyborg's maxima */
     int enemy = enemy_of_player(g, a->faction);
     if (a->kind == GP_FLOODCOMBAT && b && b->standing_height >= GP_FLOOD_ELITE_FORM_HEIGHT) {   /* the elite form (standing collision height 0.7, tag fact) */
         a->height = b->standing_height; a->radius = 0.20f; a->autoaim_width = 0.07f;

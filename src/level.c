@@ -10877,7 +10877,6 @@ static void draw_models(int translucent) {
     for (uint32_t k = 0; k < placement_count; k++) {
         const placement_t *pl = &placements[k];
         if(pl->hidden || pl->absent) continue;
-        if(firefight_mode && (pl->kind == 3 || pl->kind == 4)) continue;   /* the ring's pickups are sprites (ff_draw_loot_sprites) */
         const model_t *m = &models[pl->model];
         int reach_fades = 0;
         if (translucent) (void)object_reach_rule(m, pl, &reach_fades);
@@ -11445,7 +11444,6 @@ static void draw_held_cards(uint32_t argb) {
 }
 
 static void ff_draw_held_sprites(uint32_t n);
-static void ff_draw_loot_sprites(void);
 static void ff_loot_collect(void);
 static void draw_cards(void) {
     frame_cards = 0;
@@ -11500,10 +11498,15 @@ static void draw_cards(void) {
         ship_vfog_card = ship_vfog = 0;
         ship_fog_oargb = 0;
     }
-    if (firefight_mode) {   /* Halo: DCE DEPARTURE: FIREFIGHT's loot and held weapons are flat sprites, never a card or a mesh (src/ff_sprites.h); draw_held_cards and capture_held stay as the campaign's */
+    if (firefight_mode) {   /* Halo: DCE DEPARTURE: the weapons the ARMED ACTORS hold are flat sprites (src/ff_sprites.h, her playtest 2); every pickup lying on the ground is drawn as in the campaign (her boot feedback
+                             * 2026-10-25): the ring's by draw_models (its card or its model), the drops of the dead and of the player by draw_held_cards' dropped-weapon loop, which is run with no actor card in
+                             * the list so it draws those and only those. The loot list below feeds the floor glow and the first seconds' light shaft (draw_loot_beacons). */
         ff_loot_collect();
-        ff_draw_loot_sprites();
         ff_draw_held_sprites(held_count);
+        const uint32_t actor_cards = held_count;
+        held_count = 0;
+        draw_held_cards(argb);
+        held_count = actor_cards;
         return;
     }
     draw_held_cards(argb);
@@ -11519,11 +11522,6 @@ static void draw_cards(void) {
 #define CARD_VRAM_RESERVE_HELD (192u * 1024u)
 #define CARD_VRAM_MAX ((cinema_mode ? 4096u : 2048u) * 1024u)
 static void load_motion_cards(void);
-static int ff_held_weapon_model(uint32_t i) {   /* a weapon's world model (the one an actor holds) */
-    for (unsigned k = 0; k < WPN_TYPES; k++) if (held_models[k] == (int16_t)i) return 1;
-    return 0;
-}
-
 /* Before the scene begins: a lazy clip card (Cortana's) whose clip a placement plays is copied from RAM into the model's one VRAM slot. The
  * render in flight may still read the slot, so it is waited for first (once per clip change, not per frame). */
 static void motion_cards_prepare(void) {
@@ -11597,7 +11595,6 @@ static void load_cards(void) {
         int pick = -1;
         for (uint32_t i = 0; i < model_count; i++) {
             int requested = model_card_requested(&models[i]);
-            if (firefight_mode && ff_held_weapon_model(i)) continue;   /* Halo: DCE DEPARTURE: FIREFIGHT's held weapons are sprites (ff_draw_held_sprites): no atlas takes the VRAM */
             int held = models[i].held_card && !cinema_mode;   /* a weapon an armed actor holds: drawn only as its card */
             int far = models[i].far_card && !cinema_mode;      /* far scenery: the card stands in past the mesh reach */
             int ship = models[i].enemy_ship && !cinema_mode;   /* an enemy ship's far card (user ruling 2026-10-21) */
@@ -12216,10 +12213,7 @@ static void draw_proj_streak(unsigned sheet, int add, const float head[3], const
     if (verts_left > FFB_CORE_VERTS) draw_streak(FX_SHEET_FLASH, 1, head, tail, ffb_core_size(size), FFB_CORE_RGB);
 }
 
-/* FIREFIGHT only (Halo: DCE DEPARTURE, src/ff_beacon.h): a light shaft, a pulsing glow at its base and a spark rising along it on every pickup within FFL_REACH, coloured by kind, so
- * the wave's drops and the wave-end loot are found across the arena. Additive streaks through draw_streak (3 quads a pickup); at most FFL_MAX, only while the frame has
- * vertices to spare. */
-/* ---- FIREFIGHT's loot and held weapons as flat sprites (Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only; src/ff_sprites.h) ----
+/* ---- FIREFIGHT's held weapons as flat sprites, and the loot list (Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only; src/ff_sprites.h; since 2026-10-25 only the weapons ACTORS hold are sprites, the loot lying on the ground is the campaign's own cards and models) ----
  * OpenCE draws a pickup and a weapon in a hand as the item's own model (source/items/items.c item_new; units.c:7639 unit_ready_desired_weapon / objects.c:3969 object_attach_to_marker). The port drew them as cards, or as the mesh
  * when no atlas was resident (draw_weapon_mesh), and her playtest 2 (build 513) found the ring and the drops heavy and nobody seen holding a gun. Here every one is a flat untextured
  * streak with the weapon's own length and height (the model's bounds, else a table), in a colour by kind, plus a lighter one over it: 8 vertices, no atlas, no VRAM, no mesh. */
@@ -12324,26 +12318,6 @@ static void ff_sprite(const float a[3], const float b[3], float half, uint32_t r
     draw_solid_streak(ta, tb, half * FFS_TOP_WIDTH, ffs_scale(top_rgb, bright));
 }
 
-/* the pickups lying in the arena as sprites, flat on the floor along their yaw */
-static void ff_draw_loot_sprites(void) {
-    for (unsigned i = 0; i < ff_loot_count && verts_left > FFS_VERTS; i++) {
-        const ff_loot_t *e = &ff_loot[i];
-        const float dx = e->pos[0] - cam[0], dy = e->pos[1] - cam[1], dz = e->pos[2] - cam[2];
-        if (dx * dx + dy * dy + dz * dz > FFS_REACH * FFS_REACH) continue;
-        float len = ffs_default_len(e->kind), half = ffs_half_from_len(len);
-        if (e->model >= 0 && (uint32_t)e->model < model_count) {   /* the model's own bounds: x its length, z its height */
-            const model_t *m = &models[e->model];
-            if (m->hi[0] - m->lo[0] > 0.04f) { len = m->hi[0] - m->lo[0]; half = (m->hi[2] - m->lo[2]) * 0.5f; if (half < 0.025f) half = 0.025f; }
-        }
-        len *= FFS_GROW; half *= FFS_GROW;
-        const shz_sincos_t sc = shz_sincosf(e->yaw);
-        const float a[3] = { e->pos[0] - sc.cos * len * 0.5f, e->pos[1] - sc.sin * len * 0.5f, e->pos[2] + half };
-        const float b[3] = { e->pos[0] + sc.cos * len * 0.5f, e->pos[1] + sc.sin * len * 0.5f, e->pos[2] + half };
-        const uint32_t rgb = ffs_rgb(e->kind);
-        ff_sprite(a, b, half, rgb, e->kind == GP_PICKUP_HEALTH ? 0xffd02020u : ffs_top_rgb(rgb));   /* a health kit: white with a red band */
-    }
-}
-
 /* the weapons the armed actors hold (capture_held, held_cards[0 .. n): an actor whose weapon has no model in this host's pak is not captured and holds nothing) as sprites along the weapon's own axis (its x, forward) from the grip: the model's bounds, else the kind's table */
 static void ff_draw_held_sprites(uint32_t n) {
     for (uint32_t k = 0; k < n && verts_left > FFS_VERTS; k++) {
@@ -12372,17 +12346,55 @@ static void ff_draw_held_sprites(uint32_t n) {
     }
 }
 
+/* One flat glow on the floor: a square of `half` wu either side of `pos` lying FFL_FLOOR_LIFT above it, the flash sprite (a soft round glow) additive. Four vertices, projected like draw_streak's
+ * (a corner behind the near plane, or past the far one, skips it: the pickup is under the camera or far away). */
+static void draw_floor_glow(const float pos[3], float half, uint32_t argb) {
+    if (verts_left <= 12 || !fx_sheet_ready(FX_SHEET_FLASH)) return;
+    static const float corner[4][2] = { { -1.0f, -1.0f }, { 1.0f, -1.0f }, { -1.0f, 1.0f }, { 1.0f, 1.0f } };   /* the strip's order, uv bit 0 = the right, bit 1 = the far side */
+    float px[4], py[4], vi[4];
+    for (int k = 0; k < 4; k++) {
+        const float world[3] = { pos[0] + corner[k][0] * half, pos[1] + corner[k][1] * half, pos[2] + FFL_FLOOR_LIFT };
+        float c[3];
+        to_camera(world, c);
+        if (c[2] < near_z || c[2] > FAR_Z) return;
+        const float inv = shz_invf_fsrra(c[2]);
+        px[k] = 320.0f * rscale + scr_off + c[0] * inv * focal * xsq * rscale;
+        py[k] = 240.0f * rscale - c[1] * inv * focal * rscale;
+        vi[k] = inv;
+    }
+    float uv[4];
+    fx_sprite_uv(FX_SHEET_FLASH, 0, uv);
+    pvr_prim(&fx_hdr[FX_SHEET_FLASH][1], sizeof(fx_hdr[0][0]));
+    for (int k = 0; k < 4; k++) {
+        pvr_vertex_t v;
+        v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+        v.oargb = 0; v.argb = argb;
+        v.x = px[k] * fsaa_x; v.y = py[k]; v.z = vi[k];
+        v.u = (k & 1) ? uv[2] : uv[0];
+        v.v = (k & 2) ? uv[3] : uv[1];
+        pvr_prim(&v, sizeof(v));
+    }
+    verts_left = verts_left > 4 ? verts_left - 4 : 0;
+    frame_vertices += 4;
+    frame_triangles += 2;
+}
+
+/* FIREFIGHT only (Halo: DCE DEPARTURE, src/ff_beacon.h): a light shaft, a pulsing glow at its base and a spark rising along it on every pickup within FFL_REACH, coloured by kind, so
+ * the wave's drops and the wave-end loot are found across the arena (as before, until the pickup is taken: her ruling 2026-10-25, "leave the spires up"). Additive streaks through draw_streak (3 quads a pickup);
+ * at most FFL_MAX, only while the frame has vertices to spare. NEW, her boot feedback: ONE flat coloured glow on the floor under every pickup (draw_floor_glow, FFL_FLOOR_MAX of them, 4 vertices each). */
 static void draw_loot_beacons(void) {
     if (!firefight_mode || verts_left <= FFL_VERTS) return;
     const float old_min = streak_min_px;
     streak_min_px = FFL_MIN_PX;
     const float t = (float)gameplay.tick * (1.0f / 30.0f);
-    int drawn = 0;
-    for (unsigned i = 0; i < ff_loot_count && drawn < FFL_MAX && verts_left > FFL_VERTS; i++) {   /* ff_loot_collect: the ring's far records and the drops */
+    int drawn = 0, floors = 0;
+    for (unsigned i = 0; i < ff_loot_count && verts_left > FFL_VERTS; i++) {   /* ff_loot_collect: the ring's far records and the drops */
         const ff_loot_t *p = &ff_loot[i];
         const float dx = p->pos[0] - cam[0], dy = p->pos[1] - cam[1], dz = p->pos[2] - cam[2];
         if (dx * dx + dy * dy + dz * dz > FFL_REACH * FFL_REACH) continue;
         const uint32_t rgb = ffl_rgb(p->kind);
+        if (floors < FFL_FLOOR_MAX) { draw_floor_glow(p->pos, FFL_FLOOR_HALF, ffl_scale(rgb, FFL_FLOOR_LEVEL)); floors++; }
+        if (drawn >= FFL_MAX) continue;
         const float pulse = 0.75f + 0.25f * shz_sinf(shz_fmodf(t * 4.0f + (float)i * 1.3f, 6.2831853f));   /* wrapped: -mfsca's ftrc overflows past ~3.8 h of ticks */
         const float base[3] = { p->pos[0], p->pos[1], p->pos[2] + FFL_BASE_LIFT };
         const float top[3] = { base[0], base[1], base[2] + FFL_SHAFT_HEIGHT };
@@ -16306,19 +16318,24 @@ static void firefight_wave_plate_draw(void) {
 }
 
 /* FIREFIGHT's readable pickups (src/ff_pickup_tags.h; Halo: DCE DEPARTURE, her playtest 2 "Idk what these are"): an icon over every pickup lying in the arena within 28 wu and its name within 8 wu,
- * from the loot list the sprites and the beams read (ff_loot_collect, once a frame in draw_cards). The allies' name tags' camera and sink. */
+ * anchored just above the top of the real item (its model's bounds), from the loot list the floor glow and the shaft read (ff_loot_collect, once a frame in draw_cards). The allies' name tags' camera and sink. */
 static void firefight_pickup_tags_draw(void) {
-    if (!ff_loot_count) return;
-    float pos[FFS_LIST][3];
+    if (!FFP_FLOATING_TAGS || !ff_loot_count) return;   /* on (her ruling 2026-10-25; src/ff_pickup_tags.h): an icon and a name just above the real item lying on the ground */
+    float pos[FFS_LIST][3], top[FFS_LIST];
     uint16_t kinds[FFS_LIST];
-    for (unsigned i = 0; i < ff_loot_count; i++) { memcpy(pos[i], ff_loot[i].pos, sizeof(pos[i])); kinds[i] = ff_loot[i].kind; }
+    for (unsigned i = 0; i < ff_loot_count; i++) {
+        memcpy(pos[i], ff_loot[i].pos, sizeof(pos[i])); kinds[i] = ff_loot[i].kind;
+        const int mi = ff_loot[i].model;   /* the real item's model: its upper bound is where the tag starts (a rocket launcher and an ammo box each get their own gap) */
+        top[i] = ffp_item_top(mi >= 0 && (uint32_t)mi < model_count ? models[mi].hi[2] : -1.0f);
+    }
     fft_view_t v;
     memcpy(v.cam, cam, sizeof(v.cam)); memcpy(v.right, right_axis, sizeof(v.right)); memcpy(v.up, up_axis, sizeof(v.up)); memcpy(v.fwd, fwd_axis, sizeof(v.fwd));
     v.scr_cx = scr_cx; v.scr_cy = scr_cy; v.scr_sx = scr_sx; v.scr_sy = scr_sy;
     v.hud_scale = hud_scale; v.hud_scale_x = hud_scale_x; v.hud_off = hud_off; v.aspect = hud_get_aspect();
     if (v.hud_scale <= 0.0f || v.hud_scale_x <= 0.0f || v.aspect <= 0.0f) return;
     ffp_tag_t tags[FFP_MAX];
-    const int count = ffp_collect(&v, (const float (*)[3])pos, kinds, (int)ff_loot_count, tags);
+    const float feet[2] = { ff_tp_active() && chase_view_on ? ff_tp_prev_eye[0] : cam[0], ff_tp_active() && chase_view_on ? ff_tp_prev_eye[1] : cam[1] };   /* the player, not the over-the-shoulder camera */
+    const int count = ffp_collect(&v, feet, (const float (*)[3])pos, top, kinds, (int)ff_loot_count, tags);
     ffp_draw(gallery_mw(), tags, count);
 }
 
@@ -19045,6 +19062,8 @@ static unsigned firefight_resolve_bots(void) {
 }
 
 /* The bots' actors by row id: the live one if there is one, else the dead one. */
+/* gameplay_set_spartan_actors: in FIREFIGHT the bots' actors take the cyborg's resistance (gameplay.c actor_body; her boot 2026-10-25: their shields never came back on the Flood hosts) */
+static int firefight_spartan_actor(const gameplay_actor_t *a) { return firefight_mode && ff_is_bot_id(a->id); }
 static int firefight_bot_actor(unsigned i) {
     int dead = -1;
     for (int s = 0; s < GP_MAX_ACTORS; s++) {
@@ -19400,7 +19419,7 @@ static void firefight_ghost_prize_seats(void) {
             const int in_it = vehicle_actor_seat(v, b->actor) >= 0;
             const uint8_t order = ff_allies.orders[i].vehicle;
             if (in_it && (order == FFB_DRIVE_GET_OUT || reviver == (int)i || !usable)) { vehicle_actor_try_exit(b->actor); continue; }
-            if (in_it || seat < 0 || v->rider[seat] || v->driver >= 0 || !usable || !hog_wheel_taken || ff_veh.board[i] || reviver == (int)i) continue;
+            if (in_it || seat < 0 || v->rider[seat] || v->driver >= 0 || !usable || !hog_wheel_taken || ff_veh.board[i] || reviver == (int)i || ff_allies.heal[i].from_seat) continue;   /* walking to a pack it got out for: not now */
             if ((order != FFB_DRIVE_DRIVE && order != FFB_DRIVE_PICK_UP) || (gameplay.actors[b->actor].ai_flags & GP_AI_SEATED)) continue;
             if (shz_vec2_distance_sqr(shz_vec2_init(b->pos[0], b->pos[1]), shz_vec2_init(v->com[0], v->com[1])) > FFH_BOARD_WU * FFH_BOARD_WU) continue;
             int walking = 0;
@@ -19432,6 +19451,9 @@ static void firefight_hog_seats(void) {
     }
     if (++ff_veh.seat_timer < FFVH_SEAT_PERIOD) return;
     ff_veh.seat_timer = 0;
+    static uint32_t heal_tick;   /* the seat check runs every FFVH_SEAT_PERIOD world frames: the heal clocks take the game ticks gone since the last (any frame rate) */
+    const float heal_dt = heal_tick && gameplay.tick > heal_tick ? (float)(gameplay.tick - heal_tick > 60u ? 60u : gameplay.tick - heal_tick) * GP_STEP : 0.0f;
+    heal_tick = gameplay.tick;
     firefight_ghost_prize_seats();
     const int vi = firefight_vehicle_find(ff_veh.hog_serial);
     if (vi < 0) return;
@@ -19448,6 +19470,9 @@ static void firefight_hog_seats(void) {
     }
     ffh_bot_t bots[FFA_BOTS];
     const int reviver = ffa_reviver(&gameplay, &ff_allies);
+    ffhl_pack_t packs[GP_MAX_PICKUPS];   /* the packs a hurt bot may get out for (firefight_heal.h ffhl_seat) */
+    ffa_bot_packs(&gameplay, packs);
+    const float hog_speed = shz_sqrtf(v->vel[0] * v->vel[0] + v->vel[1] * v->vel[1]) * 30.0f;   /* wu a second (vel is wu a tick) */
     for (unsigned i = 0; i < FFA_BOTS; i++) {
         const ffa_bot_t *b = &ff_allies.bot[i];
         ffh_bot_t *o = &bots[i];
@@ -19458,6 +19483,11 @@ static void firefight_hog_seats(void) {
         o->drive_skill = ff_allies.skill[i].drive_skill; o->turret_first = (uint8_t)ffs_has(&ff_allies.skill[i], FFS_F_TURRET_FIRST);   /* O3 */
         o->order = ff_allies.orders[i].vehicle;
         o->reviver = reviver == (int)i;
+        if (o->alive && (gameplay.actors[b->actor].ai_flags & GP_AI_SEATED) && vehicle_actor_seat(v, b->actor) >= 0) {   /* a bot in this vehicle: get out for a pack? */
+            ffhl_bot_t hb;
+            ffa_heal_bot(&gameplay.actors[b->actor], ffa_nearest_enemy(&gameplay, b->pos), &hb);
+            o->heal = (uint8_t)ffhl_seat(&ff_allies.heal[i], &hb, packs, GP_MAX_PICKUPS, v->com, hog_speed, heal_dt);
+        } else o->heal = ff_allies.heal[i].from_seat;   /* on foot, walking to the pack it got out for: not boarded until it is done */
         o->dist = o->alive ? shz_sqrtf(shz_vec2_distance_sqr(shz_vec2_init(b->pos[0], b->pos[1]), shz_vec2_init(v->com[0], v->com[1]))) : 1.0e9f;
         if (o->alive) o->role = (int8_t)firefight_hog_seat_role(v, vehicle_actor_seat(v, b->actor));
         if (ff_veh.board[i] && ff_veh.board_vi[i] == vi + 1) o->role = (int8_t)(ff_veh.board[i] - 1);   /* walking to it: it holds that seat for the plan */
@@ -26937,6 +26967,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     if (!asset_tag_count() && asset_tagindex_open(map_file("tagindex.bin")) < 0) snprintf(campaign_error, sizeof(campaign_error), "FIREFIGHT: no tag index on %s", map_info((unsigned)host)->id);
     else if (!firefight_resolve(side)) snprintf(campaign_error, sizeof(campaign_error), "FIREFIGHT: no %s unit on %s", ff_side_names[side], map_info((unsigned)host)->id);
     else for (;;) {   /* one pass = one run: a death (status 5) is a fresh run in a fresh arena, not a revert */
+        gameplay_set_spartan_actors(firefight_spartan_actor);   /* the bots' resistance is the cyborg's (it answers 0 outside FIREFIGHT) */
         campaign_free(&campaign);
         campaign_valid = checkpoint_valid = 0;
         gameplay_release(&gameplay); gameplay_release(&checkpoint.combat); ai_state_release(&ai_state); ai_state_release(&checkpoint.ai); spawn_tables_reserve(0);
