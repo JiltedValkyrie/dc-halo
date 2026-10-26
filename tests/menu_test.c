@@ -587,6 +587,11 @@ int main(void) {
         h.campaign_active = 0;
         tap(&h, 0);
         assert(h.main_row == 0);
+        h.campaign_active = 1; h.run_active = 1;   /* an OUTPOST / FIREFIGHT run: VIDEO is not listed either (not greyed), VIDEO stays on the title's menu */
+        assert(menu_main_rows(&h) == MAIN_ROWS - modes - 2 && menu_main_shown_row_of(&h, MAIN_VIDEO) < 0 && menu_main_shown_row_of(&h, MAIN_SETTINGS) >= 0);
+        for (int row = 0; row < menu_main_rows(&h); row++) assert(menu_main_id(&h, row) != MAIN_VIDEO);
+        h.campaign_active = 0; h.run_active = 0;
+        assert(menu_main_shown_row_of(&h, MAIN_VIDEO) == menu_main_row_of(MAIN_VIDEO));
     }
     tap(&m, INPUT_BACK);
     assert(m.page == PAGE_TITLE);

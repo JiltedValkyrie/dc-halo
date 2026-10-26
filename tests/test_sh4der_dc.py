@@ -158,5 +158,106 @@ class LibraryTests(unittest.TestCase):
         self.assertTrue((LIB / "LICENSE").read_text(encoding="utf-8").startswith("SH4DER-DC\nCopyright (c) 2026 Jilted Valkyrie"))
 
 
+def convert_models():
+    import sys
+    tools = str(ROOT / "tools" / "assets")
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", SyntaxWarning)
+        import convert_models as cm
+    return cm
+
+
+class _Tag:
+    def __init__(self, path, node=None, index=0):
+        self.path, self.node, self.index = path, node or {}, index
+
+
+class _Shader:
+    def __init__(self, path):
+        self.tag, self.cls = _Tag(path), "schi"
+
+
+class ConverterTests(unittest.TestCase):
+    """tools/assets/convert_models.py: the material groups SH4DER-DC targets (SHADER_SH4DER, by shader name) and their colour."""
+
+    def test_flag_bits_are_free(self):
+        cm = convert_models()
+        self.assertEqual(cm.SHADER_SH4DER, 64)
+        others = [1, 2, cm.SHADER_CC, cm.SHADER_CC_MAP, cm.SHADER_METER, 4, 0xFF00, 3 << 16]   # two sided, digits, CC, CC map, meter, rain, digit limit, cc index
+        for o in others:
+            self.assertFalse(cm.SHADER_SH4DER & o, o)
+            self.assertFalse((15 << 20) & o, o)
+        for eff in cm.SH4DER_SHADERS.values():
+            self.assertTrue(1 <= eff <= 15)
+
+    def test_only_named_shaders(self):
+        cm = convert_models()
+        self.assertEqual(cm.sh4der_effect(_Shader("weapons\\energy sword\\shaders\\es blade top")), 1)
+        self.assertEqual(cm.sh4der_effect(_Shader("weapons\\energy sword\\shaders\\es blade bottom")), 1)
+        self.assertEqual(cm.sh4der_effect(_Shader("weapons\\energy sword\\shaders\\es handle")), 0)
+        self.assertEqual(cm.sh4der_effect(_Shader("weapons\\plasma rifle\\shaders\\plasma rifle glow")), 0)
+        self.assertEqual(cm.sh4der_effect(None), 0)
+
+    def test_colour_is_the_covered_texels_brightest_one(self):
+        """Only the texels the triangles cover count (left half red-ish, right half blue): a triangle in the right half gives the blue; a
+        triangle past the edge wraps; an undecodable map gives the sword light's colour."""
+        import numpy as np
+        from PIL import Image
+        cm = convert_models()
+        px = np.zeros((16, 16, 4), np.uint8)
+        px[:, :8] = (200, 50, 0, 255)
+        px[:, 8:] = (0, 64, 128, 255)
+        img = Image.fromarray(px, "RGBA")
+        m = type("M", (), {"tags": [_Tag("b", {"bitmap data": [{}]})]})()
+        Va = np.zeros(3, np.dtype([("p", "<f4", 3), ("n", "i1", 3), ("pad", "u1"), ("uv", "<i2", 2), ("n0", "u1"), ("n1", "u1"), ("w", "<u2")]))
+        Ia = np.array([0, 1, 2], np.uint16)
+        parts = [(0, 0, 0, 3, 0, 3, (0, 0, 0))]
+        old_base, old_decode = cm.cb.base_map, cm.cb.cbm.decode
+        cm.cb.base_map = lambda sh: (0, 2)
+        cm.cb.cbm.decode = lambda mm, bd: img
+        try:
+            Va["uv"] = np.array([[0.6, 0.1], [0.9, 0.1], [0.75, 0.9]]) * 32767   # the right half
+            self.assertEqual(cm.sh4der_colour(m, _Shader("x"), Va, Ia, parts, 0, 1.0, 1.0), (0.0, 0.5, 1.0))
+            Va["uv"] = np.array([[0.55, 0.1], [0.7, 0.1], [0.625, 0.45]]) * 32767   # u 1.1..1.4 at uscale 2: tile 1, the left half once wrapped
+            self.assertEqual(cm.sh4der_colour(m, _Shader("x"), Va, Ia, parts, 0, 2.0, 1.0), (1.0, 0.25, 0.0))
+            cm.cb.cbm.decode = lambda mm, bd: None
+            self.assertEqual(cm.sh4der_colour(m, _Shader("x"), Va, Ia, parts, 0, 1.0, 1.0), cm.SH4DER_FALLBACK)
+        finally:
+            cm.cb.base_map, cm.cb.cbm.decode = old_base, old_decode
+
+    def test_built_paks(self):
+        """Every built models.pak with the energy sword: once rebuilt, exactly its two blade shaders carry SHADER_SH4DER with effect 1, a colour
+        with brightest channel 1, and no detail layer; the hilt never. A pak built before the flag is reported, not failed (the image build session rebuilds)."""
+        import struct
+        seen = 0
+        for pak in sorted((ROOT / "assets_build").glob("*/models.pak")):
+            d = pak.read_bytes()
+            for i in range(struct.unpack_from("<I", d, 4)[0]):
+                tag, off, size = struct.unpack_from("<III", d, 8 + 12 * i)
+                b = d[off:off + size]
+                if b[:4] != b"DCMD":
+                    continue
+                h = struct.unpack_from("<4s8H2I2f9I", b, 0)
+                shaders, so, det = h[5], h[17], struct.unpack_from("<I", b, 72)[0]
+                recs = [struct.unpack_from("<IHHII", b, so + 16 * k) for k in range(shaders)]
+                flagged = [k for k, r in enumerate(recs) if r[4] & 64]
+                if not flagged:
+                    continue
+                seen += 1
+                self.assertEqual(len(flagged), 2, f"{pak.parent.name} model {tag}")
+                for k in flagged:
+                    self.assertEqual(recs[k][2], 2)   # additive blade
+                    self.assertEqual(recs[k][4] >> 20 & 15, 1)
+                    entry = struct.unpack_from("<I3fBBH", b, det + 20 * k)
+                    self.assertEqual(entry[6] & 1, 0)
+                    self.assertAlmostEqual(max(entry[1:4]), 1.0, places=5)
+                    self.assertGreaterEqual(min(entry[1:4]), 0.0)
+        if not seen:
+            self.skipTest("no models.pak rebuilt with SHADER_SH4DER yet")
+
+
 if __name__ == "__main__":
     unittest.main()

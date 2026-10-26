@@ -141,6 +141,7 @@ static inline int model_tier_far_allowed(float dist2) { return dist2 >= MODEL_TI
 #define MODEL_TIER_PAK_NONE 0u       /* every model from models.pak */
 #define MODEL_TIER_PAK_BALANCED 1u   /* models_b.pak */
 #define MODEL_TIER_PAK_FIDELITY 2u   /* models_f.pak: Fidelity and Xtreme */
+#define MODEL_TIER_PAK_ARENA 3u      /* models_a.pak: OUTPOST / FIREFIGHT only, the organic props' one geometry, cut to <= 100 triangles or the user's hand cut (near == far; convert_models.py ARENA_FAR_TRIS) */
 #define MODEL_TIER_PAK_WORDS 4u      /* u32 per side pak row */
 
 #include <stdio.h>
@@ -159,6 +160,7 @@ static inline unsigned model_tier_pak_tier(unsigned object_detail) {
     return MODEL_TIER_PAK_NONE;
 }
 
+#define MODEL_TIER_ARENA_PAK "models_a.pak"
 static inline const char *model_tier_pak_name(unsigned pak_tier) {
     return pak_tier == MODEL_TIER_PAK_BALANCED ? "models_b.pak" : pak_tier == MODEL_TIER_PAK_FIDELITY ? "models_f.pak" : NULL;
 }

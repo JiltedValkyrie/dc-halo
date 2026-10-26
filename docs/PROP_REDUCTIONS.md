@@ -192,6 +192,32 @@ these characters at the next load (the next area, map or new game). Kill switche
 Characters without the cuts (`LOW_TIER_UNCUT`, 2026-10-22): models.pak holds Halo's own low whole (the Flood combat forms' medium), the side
 paks the model as before, so OBJECT DETAIL Performance draws Halo's own model up close until a hand cut replaces it.
 
+## Arena far tier (OUTPOST and FIREFIGHT only; Halo: DCE DEPARTURE, her ask 2026-10-26)
+
+"Everything should be getting its lowest LOD in OUTPOST": in `firefight_mode` the props (far scenery), the ground pickups (kinds 3 and 4) and the vehicles
+the player is not aboard always draw their lowest tier (`level.c ff_lowest_tier`, no near/far distance switch; OBJECT DETAIL is ignored for them;
+characters keep it). OpenCE has no such rule (`models.c:1046-1051` picks a slot by `detail_cutoff_pixels`, every frame): the Dreamcast constraint is the
+SH4 vertex cost of an arena of 40-70 props that are all drawn, always (the props are no longer culled by range, so there is no pop-in). Where Halo has a
+real lower slot that is the tier; for the ORGANIC props (`convert_models.py ARENA_ORGANIC`: shrubs, rocks, bushes, ground cover) that have only
+one geometry, `convert_models.py` writes a second blob to `models_a.pak` (a `DCMT` side pak like the character tiers', `ARENA_PAK`): one geometry, a quadric cut of Halo's mesh to at most
+`ARENA_FAR_TRIS` (100) triangles per geometry (`decimate_to`, open edges free like every far version), stored once (near == far: an arena run draws only the lowest tier, so the blob is smaller than models.pak's). Only an
+OUTPOST / FIREFIGHT run opens it (`level.c arena_pak_open`, `model_row`); `models.pak` is byte for byte what it was, so the campaign is unchanged. The pak
+is optional: absent or unreadable, every prop loads from `models.pak` (`Model tier fallback` if a blob cannot be read) and draws as before. Hard-surface
+props (`c_uplink`, `c_field_generator`, `c_storage`, `blue landing beacon`) are not machine cut: they need Blender hand cuts (listed for the user). The
+collision of every prop is its coll tag whatever is drawn. `convert_models.py` prints each cut's `arena_far` check (`bbox_change`: the largest bounding-box
+change of the far mesh as a share of the near extent; `uv_stretch_p95`: the far texel density over the near's); `--no-arena-far` writes an empty pak.
+Rebake: `python tools/assets/convert_models.py --map <b30|c40|...>` (or `build_map.py --map X --only models`) rewrites `models_a.pak` next to an unchanged
+`models.pak`, then `build_map.py --map X` stages it (`FIREFIGHT_HOST_FILES`, `disc_sort.py PAK_FILES`).
+
+**Trees** are not machine cut (a quadric cut ate the canopy): the user hand cuts them in Blender. A cut is
+`import/3d/<map>/<category>/<name>/<name>_arena.obj` (objects `G<g>_P<p>` of the parts it replaces, UVs from the original), read by
+`import_3d.model_arena_file` into `models_a.pak` only; a tree without one stays whole. `scenery\trees\tree_leafy_doublewide` (b30): the canopy
+583 -> 124 triangles, the trunk unchanged, 717 -> 258 in all, bounding box within 4 %, UV stretch 0.92 (UVs copied from the original canopy in Blender,
+at most 0.36 wu off its surface).
+
+**Rebake note:** the built `assets_build/c40/models_a.pak` is stale when it still holds the two QEM-cut snow pines: rebake c40 so it keeps only the
+four rocks. b30 gets the hand cut doublewide.
+
 ## Looked at and left whole (no cut, measure on a boot first)
 
 Props between 1500 and 3000 triangles, Halo's own mesh: `c_dropship_crashed` 2916 (c10), `halo_destroyed` 2672 (d40), `fighterbomber` as scenery 2514

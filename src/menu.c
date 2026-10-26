@@ -456,7 +456,9 @@ int menu_main_row_of(int id) {
 }
 
 /* Which ids a running campaign hides (menu.h menu_main_rows). */
-static int main_hidden(int id, int campaign) { return campaign && (id == MAIN_FIREFIGHT || id == MAIN_GALLERY || id == MAIN_DISCOGRAPHY || id == MAIN_CREDITS); }
+/* campaign: 0 title, 1 a campaign running, 2 an OUTPOST / FIREFIGHT run running (its pause menu has no VIDEO row either: the arena's props, world and objects are fixed, VIDEO stays on the title's main menu). */
+static int main_mode(const menu_t *m) { return m->campaign_active ? (m->run_active ? 2 : 1) : 0; }
+static int main_hidden(int id, int campaign) { return campaign && (id == MAIN_FIREFIGHT || id == MAIN_GALLERY || id == MAIN_DISCOGRAPHY || id == MAIN_CREDITS || (campaign == 2 && id == MAIN_VIDEO)); }
 static int main_rows_for(int campaign) {
     int n = 0;
     for (int i = 0; i < MAIN_ROWS; i++) n += !main_hidden(menu_main_order[i], campaign);
@@ -479,9 +481,9 @@ static int main_row_for(int campaign, int id) {
     }
     return -1;
 }
-int menu_main_rows(const menu_t *m) { return main_rows_for(m->campaign_active != 0); }
-int menu_main_id(const menu_t *m, int row) { return main_id_for(m->campaign_active != 0, row); }
-int menu_main_shown_row_of(const menu_t *m, int id) { return main_row_for(m->campaign_active != 0, id); }
+int menu_main_rows(const menu_t *m) { return main_rows_for(main_mode(m)); }
+int menu_main_id(const menu_t *m, int row) { return main_id_for(main_mode(m), row); }
+int menu_main_shown_row_of(const menu_t *m, int id) { return main_row_for(main_mode(m), id); }
 
 #define MENU_SLIDER_FAST_MS 700   /* a number slider (AGE): after this long a held LEFT / RIGHT steps 5 */
 void menu_show_load_error(menu_t *m, const char *text) {
@@ -499,9 +501,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (pressed & (INPUT_ACCEPT | INPUT_BACK)) { m->load_error[0] = 0; return (pressed & INPUT_ACCEPT) ? MENU_ACCEPT : MENU_BACK; }
         return MENU_SILENT;
     }
-    if (m->main_seen != (uint8_t)(m->campaign_active != 0)) {   /* the campaign started or ended since the MAIN MENU was laid out: the cursor stays on its row (CAMPAIGN if that row is gone) */
+    if (m->main_seen != (uint8_t)main_mode(m)) {   /* the campaign started or ended since the MAIN MENU was laid out: the cursor stays on its row (CAMPAIGN if that row is gone) */
         const int id = main_id_for(m->main_seen, m->main_row);
-        m->main_seen = (uint8_t)(m->campaign_active != 0);
+        m->main_seen = (uint8_t)main_mode(m);
         const int row = main_row_for(m->main_seen, id);
         m->main_row = row < 0 ? 0 : row;
     }
