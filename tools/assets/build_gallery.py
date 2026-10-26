@@ -50,6 +50,15 @@ import shadow_proxy as sproxy  # noqa: E402
 
 ROOT = ht.ROOT
 LOCAL_BASE = 0x00800000          # entry-local tag ids: above every map's ids, below 2^24 (the env record keeps a mask tag in 24 bits)
+ROW_ID_SPAN = 0x1000             # each row of gallery.pak its own id space of this size (B1a 2026-10-26: a holder and its held weapon must not share ids)
+ROW_ID_ROWS = (0xC00000 - LOCAL_BASE) // ROW_ID_SPAN   # 1024 rows below the outpost body base (0xC00000)
+
+
+def row_id_base(ordinal):
+    """The first local tag id of gallery.pak row `ordinal` (its place in the build order): ids never repeat across rows."""
+    if not 0 <= ordinal < ROW_ID_ROWS:
+        raise ValueError(f"gallery.pak row {ordinal} is outside its id space ({ROW_ID_ROWS} rows)")
+    return LOCAL_BASE + ordinal * ROW_ID_SPAN
 MAPS = ["a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"]
 HERO512_DATA_INDEX = 0xB0
 MASK_LEVELS = (rs.ENV_LEVEL_RING, rs.ENV_LEVEL_SKY_RING)   # the env records whose ext bits 8..31 name a mask bitmap (src/env_levels.h)
@@ -121,13 +130,15 @@ def bytes_16(w, h):
 
 class Ids:
     """The entry's own id space: source tag index -> LOCAL_BASE + n."""
-    def __init__(self, first):
-        self.next, self.map = first, {}
+    def __init__(self, first, limit=None):
+        self.next, self.map, self.limit = first, {}, limit
 
     def __call__(self, src):
         if src in (0xFFFFFFFF, 0):
             return src
         if src not in self.map:
+            if self.limit is not None and self.next >= self.limit:
+                raise SystemExit(f"gallery row has more tag ids than its span ({ROW_ID_SPAN:#x})")
             self.map[src] = self.next
             self.next += 1
         return self.map[src]
@@ -628,11 +639,12 @@ def main(argv):
     print(f"  budget: catalog {used:.2f} of {pak_budget:g} MB, Halo 2 group {h2_used:.2f} MB, total {used + h2_used:.2f} of {TOTAL_CAP_MB:g} MB cap")
     if used + h2_used > TOTAL_CAP_MB:
         raise SystemExit(f"gallery.pak would be {used + h2_used:.2f} MB, over the {TOTAL_CAP_MB} MB cap")
-    for entry, mapname, model_tag, blob, stats, maps, _upgrades in items:
+    for row_no, (entry, mapname, model_tag, blob, stats, maps, _upgrades) in enumerate(items):
         proxy = None if entry.get("hidden") else item_shadow_proxy(stats, assets, mapname, model_tag)
         if proxy:
             proxy_rows.append((entry["index"], proxy))
-        ids = Ids(stats.get("id_base", LOCAL_BASE))   # a body row has its own id space: several are resident with the map at once
+        base = stats.get("id_base", row_id_base(row_no))   # every row its own id space (row_id_base): a holder and its held weapon never share ids (B1a)
+        ids = Ids(base, base + ROW_ID_SPAN)
         ids.model = ids(model_tag | 0x08000000) & 0xFFFFFF
         local_blob = renumber(blob, ids)
         # the pak_texture rows: the maps under their local ids

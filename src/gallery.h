@@ -135,6 +135,30 @@ static inline const char *gallery_entry_hidden_clip(unsigned index, unsigned n) 
     if (index >= GALLERY_ENTRIES || strcmp(gallery_catalog[index].tag, "characters\\cortana\\cortana")) return NULL;
     return n < sizeof(cortana) / sizeof(cortana[0]) ? cortana[n] : NULL;
 }
+/* The held weapon of an entry (her ask 2026-10-26: "Master Chief gets an assault rifle", "the Elite gets his energy sword"; no other entry holds one): the weapon's
+ * tag, and the hand marker it sits at on the model (the class hand of objects.c:3969: the Chief's "right hand"; the Elite's sword "right hand elite", node 21,
+ * docs/IMPOSTORS.md). NULL: none. The viewer loads the weapon (its gallery.pak row, else the map's models.pak) and draws it at that marker (level.c gallery_held_pass). */
+typedef struct { const char *weapon, *marker; } gallery_held_t;
+static inline const gallery_held_t *gallery_entry_held(unsigned index) {
+    static const struct { const char *tag; gallery_held_t held; } table[] = {
+        { "characters\\cyborg\\cyborg", { "weapons\\assault rifle\\assault rifle", "right hand" } },
+        { "characters\\elite\\elite", { "weapons\\energy sword\\energy sword", "right hand elite" } },
+    };
+    if (index >= GALLERY_ENTRIES) return NULL;
+    for (size_t i = 0; i < sizeof(table) / sizeof(table[0]); i++) if (!strcmp(gallery_catalog[index].tag, table[i].tag)) return &table[i].held;
+    return NULL;
+}
+/* The catalog index of the entry with this tag, -1 none. */
+static inline int gallery_index_of(const char *tag) {
+    for (unsigned i = 0; i < GALLERY_ENTRIES; i++) if (!strcmp(gallery_catalog[i].tag, tag)) return (int)i;
+    return -1;
+}
+/* The maps an entry's model and its held weapon share: maps, cut to the weapon's maps when the entry holds one (the Elite's maps 0x19f, the sword's 0x09c). */
+static inline uint16_t gallery_held_maps(unsigned index, uint16_t maps) {
+    const gallery_held_t *h = gallery_entry_held(index);
+    const int w = h ? gallery_index_of(h->weapon) : -1;
+    return w >= 0 ? (uint16_t)(maps & gallery_catalog[w].maps) : maps;
+}
 static inline const char *gallery_entry_label(unsigned index, int revealed) { return gallery_entry_is_egg(index) && !revealed ? "" : gallery_catalog[index].label; }
 #define GALLERY_TAB_MAX 16   /* the most entries one tab (or ENEMY sub-tab) has, with room */
 
@@ -406,11 +430,12 @@ static inline void gallery_floor_match(const float colour[3], float out[3]) {
 }
 
 /* ---- SHADOW (the viewer's own OBJECT SHADOWS; the user 2026-10-22: "offer the various shadow options here, separate from settings. Default it to World Series Low") ----
- * The seven values the VIDEO menu offers (menu.c video_shadow_order), as a viewer setting that is never saved. They need the FLOOR (the receiver the shadows fall on;
- * the shadow code ray traces a BSP in the game, a plane here); with the floor off the row is greyed. The light is the KEY of LIGHTS: its direction leant to at most
+ * The seven values the VIDEO menu offers (menu.c video_shadow_order). The viewer no longer has a SHADOW row (her ask 2026-10-26): it draws GALLERY_SHADOW_DEFAULT, FOGGY HILL (HIGH),
+ * and the names stay for the serial log. They need the FLOOR (the receiver the shadows fall on;
+ * the shadow code ray traces a BSP in the game, a plane here); with the floor off the shadow draws nothing (gallery_shadow_passes). The light is the KEY of LIGHTS: its direction leant to at most
  * 45 degrees from the vertical, as OpenCE's shadow vector is (object_lights.c:2354-2368). KEY + FILL and SUN alike: the shadow follows the key. */
 #define GALLERY_SHADOWS VIDEO_SHADOW_MENU
-#define GALLERY_SHADOW_DEFAULT 5   /* the position of CALIBUR in video_shadow_order (WORLD SERIES (LOW) at 7 until 2026-10-25, when the menu lost it) */
+#define GALLERY_SHADOW_DEFAULT 4   /* the position of FOGGY HILL (HIGH) in video_shadow_order: the viewer's shadow, fixed (her ask 2026-10-26: no SHADOW row; was CALIBUR) */
 static const char *const gallery_shadow_names[GALLERY_SHADOWS] = { "OFF", "ITALIAN", "FAIRY", "FOGGY HILL (LOW)", "FOGGY HILL (HIGH)", "CALIBUR", "WORLD SERIES" };
 /* What a value asks of the viewer: the passes level.c draws for it, a bit each. */
 enum { GALLERY_SH_BLOB = 1, GALLERY_SH_FAIRY = 2, GALLERY_SH_SOFT = 4, GALLERY_SH_LIMBS = 8, GALLERY_SH_MESH = 16, GALLERY_SH_TINT = 32, GALLERY_SH_VOLUMES = 64, GALLERY_SH_VEHICLES = 128 };
@@ -527,7 +552,7 @@ static inline void gallery_video_profile(video_t *out, const video_t *player) {
     v.object_distance = VIDEO_OBJECT_DISTANCE_FAR;                            /* WORLD: FAR */
     v.object_detail = VIDEO_DETAIL_LEVELS - 1;                                /* OBJECTS: XTREME (Halo's best LOD the paks hold) */
     v.object_lighting = VIDEO_LIGHTING_COUNT - 1;                             /* OBJECTS: ROOM + ALL LAMPS */
-    v.object_shadows = VIDEO_SHADOW_CALIBUR;                                /* OBJECTS: CALIBUR, the SHADOW row's default; the row changes it */
+    v.object_shadows = VIDEO_SHADOW_FOGGY_HILL_HIGH;                        /* OBJECTS: FOGGY HILL (HIGH), the viewer's fixed shadow (GALLERY_SHADOW_DEFAULT) */
     v.armour_detail = 1;                                                      /* OBJECTS: ON */
     v.age = player ? player->age : VIDEO_AGE_DEFAULT;                         /* OBJECTS: AGE (CHEST MOTION): the player's saved value; level_gallery scales the amplitude to 10 % (jig_set_viewer_scale) */
     v.frame_rate = VIDEO_FPS_CAP30;                                           /* DISPLAY: the viewer is locked to 30 whatever FRAME RATE says (level_gallery) */

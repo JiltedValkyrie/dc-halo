@@ -7,7 +7,7 @@
  * it); B or START gives it back to the camera and the panel stays; START with the HUD hidden shows it and focuses it.
  * TABS (user 2026-10-24: "the DCM viewer menu is quite messy ... very tall ... tabs can help reduce height creep based on typed groups"): the rows are grouped into five tabs and only
  * the current tab's rows are on screen (at most 5), L / R (Q / E on a keyboard) switch tab: PLAY (ANIMATION, a dropdown of the model's animations; PLAY / PAUSE; RESET; STEP; SPEED),
- * VIEW (STICKS, BACKDROP, FLOOR, CAMERA: reset the pivot and lens), LIGHT (LIGHTS, KEY LIGHT, SHADOW), MODEL (BUMP and DETAIL for the Halo 2 Chief, COLOUR where the model has
+ * VIEW (STICKS, BACKDROP, FLOOR, CAMERA: reset the pivot and lens), LIGHT (LIGHTS, KEY LIGHT; the shadow is fixed, FOGGY HILL (HIGH), her ask 2026-10-26), MODEL (BUMP and DETAIL for the Halo 2 Chief, COLOUR where the model has
  * variants; a model with none of them shows no MODEL tab) and MORE (MUSIC when there is a second track, HELP: every control by the player's own bindings and the lens readout, MODELS). */
 #ifndef DCE_GALLERY_UI_H
 #define DCE_GALLERY_UI_H
@@ -22,7 +22,7 @@
 
 enum {
     GUI_ROW_ANIM, GUI_ROW_PLAY, GUI_ROW_RESET,
-    GUI_ROW_STEP, GUI_ROW_SPEED, GUI_ROW_STICKS, GUI_ROW_BACKDROP, GUI_ROW_LIGHTS, GUI_ROW_KEY, GUI_ROW_FLOOR, GUI_ROW_SHADOW, GUI_ROW_BUMP, GUI_ROW_DETAIL, GUI_ROW_COLOUR,
+    GUI_ROW_STEP, GUI_ROW_SPEED, GUI_ROW_STICKS, GUI_ROW_BACKDROP, GUI_ROW_LIGHTS, GUI_ROW_KEY, GUI_ROW_FLOOR, GUI_ROW_BUMP, GUI_ROW_DETAIL, GUI_ROW_COLOUR,
     GUI_ROW_MUSIC, GUI_ROW_CAMERA, GUI_ROW_HELP,
     GUI_ROW_MODELS, GUI_ROWS
 };
@@ -152,7 +152,7 @@ typedef struct {
     int key_grab;                   /* the KEY LIGHT row has the light: the sticks and the D-Pad move it (A or B lets go) */
 } gallery_ui_t;
 
-typedef enum { GUI_NONE, GUI_PICK_ANIM, GUI_TOGGLE_PLAY, GUI_RESET, GUI_STEP, GUI_SPEED, GUI_STICKS, GUI_BACKDROP, GUI_LIGHTS, GUI_KEY, GUI_KEY_ELEV, GUI_KEY_GRAB, GUI_FLOOR, GUI_SHADOW, GUI_BUMP, GUI_DETAIL, GUI_COLOUR, GUI_MUSIC, GUI_CAMERA, GUI_MODELS } gallery_ui_act_t;
+typedef enum { GUI_NONE, GUI_PICK_ANIM, GUI_TOGGLE_PLAY, GUI_RESET, GUI_STEP, GUI_SPEED, GUI_STICKS, GUI_BACKDROP, GUI_LIGHTS, GUI_KEY, GUI_KEY_ELEV, GUI_KEY_GRAB, GUI_FLOOR, GUI_BUMP, GUI_DETAIL, GUI_COLOUR, GUI_MUSIC, GUI_CAMERA, GUI_MODELS } gallery_ui_act_t;
 typedef struct { gallery_ui_act_t act; int value; } gallery_ui_event_t;   /* value: the picked entry, or -1 / +1 for a left / right adjust */
 
 static inline void gallery_ui_reset(gallery_ui_t *u) { memset(u, 0, sizeof(*u)); u->visible = 1; }
@@ -172,7 +172,7 @@ static inline int gallery_ui_rows(const gallery_ui_t *u, int tracks, int out[GUI
     int n = 0;
     switch (u->tab) {
         case GUI_TAB_VIEW: out[n++] = GUI_ROW_STICKS; out[n++] = GUI_ROW_BACKDROP; out[n++] = GUI_ROW_FLOOR; out[n++] = GUI_ROW_CAMERA; break;
-        case GUI_TAB_LIGHT: out[n++] = GUI_ROW_LIGHTS; out[n++] = GUI_ROW_KEY; out[n++] = GUI_ROW_SHADOW; break;
+        case GUI_TAB_LIGHT: out[n++] = GUI_ROW_LIGHTS; out[n++] = GUI_ROW_KEY; break;
         case GUI_TAB_MODEL:
             if (u->has_bump) out[n++] = GUI_ROW_BUMP;
             if (u->has_detail) out[n++] = GUI_ROW_DETAIL;
@@ -280,7 +280,6 @@ static inline gallery_ui_event_t gallery_ui_nav(gallery_ui_t *u, unsigned edges,
             case GUI_ROW_LIGHTS: ev.act = GUI_LIGHTS; break;
             case GUI_ROW_KEY: ev.act = GUI_KEY; break;   /* a D-Pad step of the azimuth without grabbing it */
             case GUI_ROW_FLOOR: ev.act = GUI_FLOOR; break;
-            case GUI_ROW_SHADOW: ev.act = GUI_SHADOW; break;
             case GUI_ROW_BUMP: ev.act = GUI_BUMP; break;
             case GUI_ROW_DETAIL: ev.act = GUI_DETAIL; break;
             case GUI_ROW_COLOUR: ev.act = GUI_COLOUR; break;
@@ -304,7 +303,6 @@ static inline gallery_ui_event_t gallery_ui_nav(gallery_ui_t *u, unsigned edges,
             case GUI_ROW_LIGHTS: ev.act = GUI_LIGHTS; ev.value = 1; break;
             case GUI_ROW_KEY: u->key_grab = 1; ev.act = GUI_KEY_GRAB; ev.value = 1; break;   /* A grabs the light */
             case GUI_ROW_FLOOR: ev.act = GUI_FLOOR; ev.value = 1; break;
-            case GUI_ROW_SHADOW: ev.act = GUI_SHADOW; ev.value = 1; break;
             case GUI_ROW_BUMP: ev.act = GUI_BUMP; ev.value = 1; break;
             case GUI_ROW_DETAIL: ev.act = GUI_DETAIL; ev.value = 1; break;
             case GUI_ROW_COLOUR: ev.act = GUI_COLOUR; ev.value = 1; break;
