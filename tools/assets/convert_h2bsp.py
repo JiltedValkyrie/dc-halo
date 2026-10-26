@@ -41,6 +41,8 @@ import h2_objects as h2o  # noqa: E402
 
 NONE = 0xFFFFFFFF
 TAG_BASE = 50000     # synthetic bitmaps.pak tag ids of the Halo 2 textures (find_entry matches the u32; detail layers keep 16 bits, so under 65536); P5 checks the host's tag count
+# One block of 1000 ids per arena: all four are merged into the same host bitmaps.pak (stage_h2_arena.merge_bitmaps refuses a clash), the objects variant uses at most 56
+TAG_BASES = {"lockout": 50000, "zanzibar": 51000, "midship": 52000, "cyclotron": 53000}
 LM_GAIN = 1.6   # lightmap -> vertex colour gain, convert_bsp.py's (a Halo 2 value waits for a boot; --lm-gain)
 TEXTURE_LIMIT = cbm.LIMIT["default"]   # the campaign's texture side cap
 INSTANCE_SAMPLES = 24
@@ -456,11 +458,13 @@ def main(argv=None):
     ap.add_argument("--no-collision", action="store_true", help="skip <short>.dcc / <short>.dcm")
     ap.add_argument("--no-instances", action="store_true", help="level collision only, the placed instances left out")
     ap.add_argument("--phys-from", help="a host map's .dcm whose biped physics section the new .dcm carries")
-    ap.add_argument("--tag-base", type=int, default=TAG_BASE, help="first synthetic bitmaps.pak tag id")
+    ap.add_argument("--tag-base", type=int, default=None, help="first synthetic bitmaps.pak tag id (default: the map's own TAG_BASES block, else TAG_BASE)")
     a = ap.parse_args(argv)
     mp = h2bsp.open_map(a.map)
     b = h2bsp.Bsp(mp, a.bsp)
     short = b.name.split("\\")[-1]
+    if a.tag_base is None:
+        a.tag_base = TAG_BASES.get(short, TAG_BASE)
     blob, owners, cones, meta, obj, tex = convert(b, mp, a.obj, not a.no_textures, a.limit, a.tag_base, a.lm_gain, False)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)

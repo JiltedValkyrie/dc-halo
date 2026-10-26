@@ -46,6 +46,14 @@ class Merge(unittest.TestCase):
         with self.assertRaises(ValueError):
             st.merge_bitmaps(host, new)
 
+    def test_every_arena_has_its_own_tag_block(self):
+        """All four arenas are merged into the same host pak: each needs its own id block (one default for all made every map after the first a clash)."""
+        import arena_bake
+        self.assertEqual(set(c2.TAG_BASES), set(arena_bake.H2_ARENAS))
+        bases = sorted(c2.TAG_BASES.values())
+        self.assertTrue(all(b - a >= 1000 for a, b in zip(bases, bases[1:])))
+        self.assertLess(bases[-1] + 1000, 65536)
+
 
 @unittest.skipUnless(LOCKOUT, "no lockout.map")
 class Lockout(unittest.TestCase):
