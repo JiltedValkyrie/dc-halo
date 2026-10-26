@@ -1,0 +1,695 @@
+# OUTPOST M4 story: Disc 2 contracts 15 to 27.
+# Source: docs/plans/OUTPOST_STORY_M4.md (the lore-checked draft). Format: tools/assets/outpost_story.py.
+
+@brief 15
+L SALVAGERS CUT THE OLD SEAL OPEN.
+L HOLD THE MARSH. THE FLOOD IS OUT.
+
+@debrief 15
+L THE MARSH HELD AROUND THE BEACON.
+L A BREACHER WHO HATES WAITING JOINED.
+
+@doc 15 MISSION REPORT
+@unlock 14
+H THE SWAMP / FLOOD
+N SITE: A RING SECTION OF MARSH
+N AND TREES UNDER ITS OWN SKY.
+N A FORERUNNER BUILDING STANDS
+N IN THE WATER. IT WAS OPENED IN
+N THE WAR. THE RING'S MACHINES
+N SEALED IT AGAIN SINCE.
+N FOE: THE FLOOD. A REMNANT
+N SALVAGE CREW CUT THE SEAL.
+N NONE OF THEM CAME BACK.
+N RESULT: HELD FOR TEN WAVES
+N ROUND THE SURVEY BEACON.
+N NOTE: THE BUILDING IS A PEN.
+N IT IS AN OPEN DOOR AGAIN.
+-
+H DIARY OF QUILL
+N Log. Sorrel Aldana, scout.
+N The marsh. Uh. A swamp.
+-
+N Kiln said the next piece was a
+N marsh. I am afraid of deep
+N water. The water was deep.
+N I wrote that down first.
+-
+N Wave three. They came out of
+N the reeds, low and fast, in
+N fog. The small ones pop. The
+N big ones used to be the
+N salvage crew. I did not write
+N their number. Sorry. I could
+N not.
+-
+N {TAG} kept to the dry ground
+N and pulled me back onto it
+N twice. Reef hummed the whole
+N time. It helped.
+-
+N Kiln stood in the water to his
+N knees and did not look at it.
+N He said he knew men who went
+N into this marsh once. He did
+N not say more.
+-
+N The new one, Hasp, kept asking
+N when the next wave was. Then it
+N came, and he stopped asking.
+-
+N I whistled the last wave.
+N Pilar, I am fine. My boots
+N are not.
+
+@brief 16
+L THE YARD AT THE BUILDING'S BACK DOOR.
+L SEAL IT. THE SENTINELS ARE WATCHING.
+
+@debrief 16
+L THE BACK DOOR IS WELDED SHUT.
+L A COOK CAME DOWN OUT OF THE TREES.
+
+@doc 16 MISSION REPORT
+@unlock 15
+H THE FACILITY YARD / FLOOD
+N SITE: THE YARD OUTSIDE THE
+N BUILDING'S OTHER DOOR, WHERE
+N THE WATER MEETS THE STONE.
+N FOE: THE FLOOD, POURING OUT OF
+N THE OPEN DOOR.
+N RESULT: HELD FOR TEN WAVES.
+N THE RIGGERS WELDED IT SHUT.
+N NOTE: SENTINELS HUNG OVER THE
+N TREES AND DID NOT JOIN IN. THE
+N SURVEY AI DOES NOT LIKE IT.
+-
+H DIARY OF BISCUIT
+N Biscuit. Cook, survey team.
+N Three days in a tree. That is
+N not a figure of speech.
+-
+N Our team came to count the
+N building. The salvagers came
+N to rob it. All of us found out
+N what it held.
+-
+N Then a detachment came into
+N the yard at noon and did not
+N leave. {TAG} carried my pack
+N down. Paper looked at my hands
+N and wrote something about them.
+-
+N There were floating machines in
+N the trees. They watched us.
+N They watched the Flood. They
+N did nothing. Paper wrote "yet".
+-
+N I had one tin of biscuits left
+N in the pack. I gave it to the
+N detachment. It went in a breath.
+-
+N I asked to stay. They need a
+N cook. I need a kitchen with a
+N door that shuts.
+
+@brief 17
+L THE TOWER IS AN ARCHIVE. IT IS DARK.
+L CLEAR THE SECOND FLOOR FOR SURVEY.
+
+@debrief 17
+L THE SECOND FLOOR IS LIT AND OURS.
+L A SCOUT WHO HATES THE DARK STAYED.
+
+@doc 17 MISSION REPORT
+@unlock 16
+H THE STACKS / FLOOD
+N SITE: A FORERUNNER TOWER IN THE
+N DEBRIS, FLOOR ON FLOOR OF HALLS
+N ROUND ONE SHAFT. THE SURVEY
+N CALLS IT THE LIBRARY.
+N FOE: THE FLOOD. THEY HAVE
+N NESTED HERE SINCE THE WAR.
+N RESULT: HELD FOR TEN WAVES ON
+N THE SECOND FLOOR.
+N NOTE: THE SURVEY AI WANTS EVERY
+N FLOOR. THERE ARE MANY FLOORS.
+-
+H DIARY OF LANTERN
+N I am afraid of the dark. I said
+N it on the drop, loud, so the
+N tower heard it before I went in.
+-
+N The halls go up and up. The
+N lights sleep until you walk
+N past. Then they wake. Then the
+N Flood wakes too.
+-
+N I put a lamp at every corner.
+N Paper counted them. Quill wrote
+N the count down. That is two of
+N them writing. I am not starting.
+-
+N {TAG} walked point with me.
+N When the lights went, {TAG}
+N said "still here" on the net
+N every few seconds. I did not
+N ask for that. I needed it.
+-
+N The floor is ours. My lamps are
+N still lit. I asked to stay with
+N the detachment. They said yes
+N before I finished asking.
+
+@brief 18
+L THE TOP FLOOR. THE KEY IS LONG GONE.
+L MIND THE SHAFT. A FALL KILLS.
+
+@debrief 18
+L THE TOP FLOOR HELD. NOBODY FELL.
+L A SPARTAN MEDIC CALLED IT A GOOD DAY.
+
+@doc 18 MISSION REPORT
+@unlock 17
+H INDEX VAULT / FLOOD
+N SITE: THE TOWER'S TOP FLOOR, A
+N LEDGE ROUND AN OPEN SHAFT. THE
+N SURVEY SAYS A KEY TO THE RING
+N WAS KEPT HERE. IT WAS TAKEN IN
+N THE WAR.
+N FOE: THE FLOOD, UP FROM EVERY
+N FLOOR BELOW.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: THE SHAFT KILLS WHATEVER
+N FALLS. THE FLOOD FELL. WE DID
+N NOT.
+-
+H DIARY OF SALVE
+N I came up with the medical drop
+N after the second floor. Paper
+N had written to the office in
+N very small handwriting. It
+N worked.
+-
+N The top floor is a ring of
+N ledge round a hole. Something
+N was kept in the middle once.
+N Now there is only the drop.
+-
+N My rule is simple: go to the
+N one who is down. Today the rule
+N was harder. Down meant the edge.
+N I kept low and kept talking.
+-
+N {TAG} held the ledge while I
+N worked. Twice the Flood went
+N over the side. I did not watch
+N them go. I watched my patient.
+-
+N Nobody fell. Nobody stayed down.
+N I wrote "good day" in Paper's
+N book. He underlined it.
+
+@brief 19
+L SIMULATOR RUN. A FACILITY IN ICE.
+L SIMULATED FLOOD. REAL BRUISES.
+
+@debrief 19
+L THE SIMULATION ENDED. WE DID NOT.
+L THE RANGE AI KEPT THE RECORD.
+
+@doc 19 SIMULATION REPORT
+@unlock 18
+H WAR GAMES 3 / FLOOD
+N SITE: THE PLATFORM'S TRAINING
+N CORE. A SIMULATED FORERUNNER
+N FACILITY IN SNOW AND ICE ON
+N ANOTHER RING, FROM RECORDS OUR
+N ELITE ALLIES SHARED.
+N SOME SAY IT WAS USED TO STUDY
+N THE FLOOD.
+N FOE: SIMULATED FLOOD.
+N RESULT: TEN WAVES. NO REAL
+N LOSSES. SOME REAL BRUISES.
+N NOTE: COMMAND ORDERED THE RUN
+N BEFORE THE NEXT SITE. THE NEXT
+N SITE HAS EVERYTHING AT ONCE.
+-
+H DIARY OF {TAG}
+N The core hums under the deck.
+N You step into a grey room, and
+N the room turns into snow.
+-
+N The range AI says the place is
+N real, or was. Elite allies
+N walked it once, far from here,
+N and shared what they saw.
+-
+N The Flood in it are light and
+N numbers. They still made me
+N jump. Lantern said that is the
+N point. Kiln said nothing and
+N shot them the same as real.
+-
+N After, the room went grey
+N again. Reef asked the AI to
+N run it once more. It did.
+N We did better.
+-
+N The next site is not a room.
+
+@brief 20
+L SNOW CANYON. THREE SIDES, ONE FIELD.
+L THE RING'S GUARDS FIGHT EVERYONE.
+
+@debrief 20
+L THE CANYON HELD. SO DID THE GUARDS.
+L A RUNNER LIT US A ROAD OUT.
+
+@doc 20 MISSION REPORT
+@unlock 19
+H ICEFALL / QUARANTINE
+N SITE: A RING SECTION OF SNOW
+N CANYONS, COLD AND BRIGHT, WHERE
+N THE ICE HAS COME DOWN.
+N FOE: QUARANTINE. THE FLOOD CAME
+N UP FROM BELOW. A REMNANT CAME
+N FOR THE MACHINES. THE RING'S
+N SENTINELS WOKE AND FIRED ON
+N BOTH, AND ON US.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: THE SURVEY AI CALLS IT A
+N QUARANTINE. THE RING IS DEAD.
+N ITS GUARDS HAVE NOT HEARD.
+-
+H DIARY OF JUNEBUG
+N My squad came to count the
+N canyon's machines. The canyon
+N had other plans. We sat on a
+N ledge for two days.
+-
+N When the detachment came down
+N I ran a line of flares along
+N the ice, so the drop knew where
+N the ground was. The ice is very
+N good at lying.
+-
+N Then everything came at once.
+N The Flood from the dark, the
+N remnant from the sky, and the
+N floating guards shooting all
+N of us with that thin beam.
+-
+N {TAG} told me to stay behind
+N the rocks. I did, mostly. I am
+N small and fast. Mostly is good
+N for me.
+-
+N I kept one flare for luck. I
+N asked Reef if I could stay.
+N She said they are short.
+
+@brief 21
+L A WIDE BOWL OF SNOW, LITTLE COVER.
+L THREE SIDES WANT IT. KEEP IT.
+
+@debrief 21
+L THE BOWL HELD. THE SNOW IS BLACK.
+L A DEMO MARINE ASKED FOR MORE.
+
+@doc 21 MISSION REPORT
+@unlock 20
+H WHITEOUT / QUARANTINE
+N SITE: A SNOW BOWL DEEPER IN
+N THE SAME SECTION, OPEN TO THE
+N SKY.
+N FOE: QUARANTINE. THE REMNANT
+N LANDED IN STRENGTH. THE FLOOD
+N FOLLOWED THEM. THE SENTINELS
+N FOLLOWED EVERYONE.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: THE REMNANT WAS MARCHING
+N ON THE GENERATOR. IT HAS LIT
+N UP AGAIN. WE GO THERE NEXT.
+-
+H DIARY OF CINDER
+N Marisol Tanaka-Wren, demo,
+N dropped in with the heavy kit
+N and a joke about snowmen.
+N Nobody laughed. Cold mouths.
+-
+N The remnant came down in the
+N middle of the bowl like they
+N owned it. I disagreed with a
+N rocket. Then with another one.
+-
+N The Flood came for the remnant
+N and the sentinels came for the
+N Flood, and for a moment I just
+N watched them argue. Kiln said
+N "eyes up". Fair.
+-
+N {TAG} called targets and I hit
+N them. Good arrangement. I told
+N Reef I would like to stay for
+N the next one. She said there
+N is always a next one.
+-
+N The snow is black now. I grin.
+
+@brief 22
+L THE MACHINE WOKE AGAIN. SHUT IT DOWN.
+L DO NOT BLOW IT UP. IT STAYS WHOLE.
+
+@debrief 22
+L THE GENERATOR IS DARK AND WHOLE.
+L THE DEMOLITION MAN IS NOT UPSET.
+
+@doc 22 MISSION REPORT
+@unlock 21
+H THE GENERATOR / QUARANTINE
+N SITE: A FORERUNNER GENERATOR
+N ROOM, RAMPS ROUND A CORE OF
+N LIGHT. IT WAS SHUT DOWN IN THE
+N WAR. SINCE THEN IT HAS RELIT.
+N THE SURVEY SAYS IT WAS PART OF
+N THE RING'S FIRING CHAIN.
+N FOE: QUARANTINE, ALL THREE,
+N PACKED INTO ONE ROOM.
+N RESULT: HELD FOR TEN WAVES.
+N THE ENGINEERS SHUT THE CORE
+N DOWN.
+N NOTE: THERE IS NOTHING LEFT FOR
+N IT TO FIRE. THE SENTINELS IN
+N THE ROOM WENT QUIET WHEN IT DID.
+-
+H DIARY OF BRIGAND
+N Ruben Okafor, demolitions. I
+N was sent with enough charges
+N to end the room if the plan
+N failed. The plan did not fail.
+N I am not upset.
+-
+N The room is a ring of ramps
+N round a column of light. All
+N three sides came in at once.
+N It was very loud. I approve
+N of loud, in moderation.
+-
+N {TAG} held the foot of the ramp
+N while Tallow worked on the
+N core. I threw grenades where
+N {TAG} pointed. Teamwork.
+-
+N The light went out. The
+N sentinels went quiet and sank
+N to the floor. The survey can
+N count its machine, whole. It
+N stays where it is. My charges
+N are still in the bag. I asked
+N to stay, in case of next time.
+
+@brief 23
+L THE CRUISER AGAIN. THE WELDS BROKE.
+L REMNANT AND FLOOD BOTH CLAIM HER.
+
+@debrief 23
+L THE HANGAR IS OURS. THE DRIVE STAYS.
+L A GUNNER WOULD NOT LEAVE THE MOUNT.
+
+@doc 23 MISSION REPORT
+@unlock 22
+H FLOODED BAY / QUARANTINE
+N SITE: THE TRUTH AND
+N RECONCILIATION AGAIN, THE SAME
+N HANGAR DECK. THE INNER DOORS
+N WE WELDED DID NOT HOLD.
+N FOE: A REMNANT BOARDING PARTY,
+N AND THE FLOOD THAT NEVER LEFT
+N THE SHIP. THEY FOUGHT EACH
+N OTHER, AND US.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: THE REMNANT CAME FOR HER
+N DRIVE. SHE KEEPS IT, AND STAYS
+N WHERE SHE IS.
+-
+H DIARY OF GANTRY
+N Tomasz Idowu, turret. My team
+N came back after the welding to
+N check the doors. The remnant
+N came too, and the doors gave.
+N My team went home hurt. I was
+N told to wait. I waited.
+-
+N The detachment came in through
+N the hangar mouth, the Flood on
+N one side and the remnant on the
+N other. I said "finally" on the
+N open net. Loud. Sorry.
+-
+N {TAG} put me on the mount by
+N the bay doors and left me
+N there. Best order of my life.
+-
+N The remnant wanted the ship's
+N drive. The Flood wanted us.
+N They both got the barrel.
+-
+N I asked to stay. Reef said
+N Holler needs someone to shout
+N back at. I can do that.
+
+@brief 24
+L THE CRUISER'S CONTROL DECK.
+L A NAVY CAPTAIN DIED HERE. HOLD IT.
+
+@debrief 24
+L THE DECK IS HELD, WITH RESPECT.
+L WE TOOK NOTHING FROM IT. NOT A BOLT.
+
+@doc 24 MISSION REPORT
+@unlock 23
+H THE CONTROL DECK / QUARANTINE
+N SITE: THE CRUISER'S CONTROL
+N DECK, HIGH IN THE HULL.
+N FOE: REMNANT AND FLOOD,
+N FIGHTING FOR THE DECK AND THE
+N SHIP.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: THE AUTUMN'S CAPTAIN WAS
+N HELD ON THIS SHIP IN THE WAR,
+N AND DIED ABOARD. THE NAVY
+N ASKED THAT THE DECK BE HELD
+N WITH RESPECT. IT WAS.
+N NOTE: NOTHING WAS TAKEN FROM
+N THE DECK.
+-
+H DIARY OF KILN
+N Dov Reznik. Spartan now, Marine
+N always. Writing, because Quill
+N says a log is not optional.
+-
+N I was on the ring when it fell.
+N I was not on this ship. I knew
+N marines who went down into the
+N swamp with the captain. I will
+N not write the rest.
+-
+N The deck is a high room of
+N purple light. The Flood came up
+N the ramps. The remnant came
+N through the doors. Neither took
+N a step on that deck I did not
+N see.
+-
+N {TAG} held the far side with
+N me. Did not talk. Did not need
+N to. I counted the rounds out
+N loud. {TAG} counted with me.
+-
+N After, the engineers packed up
+N and took nothing. I stood where
+N he died, a minute. I tapped
+N Anja's charm. It held.
+
+@brief 25
+L SIMULATOR RUN. A PARK IN A TOWER.
+L CLOSE QUARTERS. ALL THREE SIDES.
+
+@debrief 25
+L THE DRILL ENDED IN OUR FAVOUR.
+L A SEALED PACKET CAME FROM THE OFFICE.
+
+@doc 25 SIMULATION REPORT
+@unlock 24
+H WAR GAMES 4 / QUARANTINE
+N SITE: THE TRAINING CORE. AN
+N INDOOR PARK HIGH IN A TOWER IN
+N NEW MOMBASA, EARTH, FROM WAR
+N GAMES RECORDS. THE FIRST
+N SPARTANS TRAINED ON THIS ONE.
+N FOE: SIMULATED QUARANTINE. THE
+N RANGE AI ADDED SENTINELS. IT
+N SAYS THE REAL SITE HAS THEM.
+N RESULT: TEN WAVES. NO REAL
+N LOSSES.
+N NOTE: A CLOSE QUARTERS DRILL
+N FOR THE WRECK AT THE MAW. A
+N PACKET FROM THE PROGRAM OFFICE
+N CAME AFTER THE RUN. IT STAYS
+N SEALED UNTIL THE SITE WORK IS
+N DONE.
+-
+H DIARY OF REEF
+N Tamsin Ouko, sergeant. The core
+N built us a garden today, high
+N up in a tower on Earth. Trees
+N indoors. Water in channels.
+-
+N A rigger looks at a building
+N and sees the welds. This one
+N has none I could find. Someone
+N rich lived here once. Then it
+N was a park. Now it is a record.
+-
+N The AI put in the Flood, and
+N the remnant, and then the
+N sentinels too, and said the
+N real wreck will have them all.
+N I believe it. It has not lied.
+-
+N It said the first Spartans ran
+N this same record once. I
+N told the others after. They
+N ran it well anyway.
+-
+N {TAG} knew the halls by the
+N third wave and was waiting at
+N every corner before they came.
+N I told {TAG} so. Kindly.
+-
+N After, a packet came from the
+N office. Sealed. Not for now.
+N Bram, the long job is nearly
+N done. Keep the tug warm.
+
+@brief 26
+L THE AUTUMN'S ENGINE HALL. A WAR GRAVE.
+L NOBODY STRIPS IT. NOBODY NESTS IN IT.
+
+@debrief 26
+L THE ENGINE HALL IS HELD AND QUIET.
+L ONE ROAD LEFT: THE RUN TO THE HANGAR.
+
+@doc 26 MISSION REPORT
+@unlock 25
+H ENGINE ROOM / QUARANTINE
+N SITE: A BURNT SHELL OF THE
+N PILLAR OF AUTUMN'S STERN,
+N FUSED INTO A RING SECTION.
+N THE CREWS CALL IT THE MAW.
+N HER BOW DRIFTS FREE. THIS IS
+N THE OTHER END OF HER.
+N HER REACTORS BROKE THE RING.
+N THE ENGINE HALL SHOULD NOT
+N HAVE SURVIVED. A SHELL OF IT
+N DID. THE SURVEY AI CANNOT SAY
+N WHY.
+N FOE: QUARANTINE. A REMNANT CREW
+N CAME TO STRIP THE WRECK. THE
+N FLOOD LIVE IN IT. SENTINELS
+N CAME FOR BOTH.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: COMMAND HAS NAMED THE
+N WRECK A WAR GRAVE. IT IS TO
+N BE SEALED.
+-
+H DIARY OF QUILL
+N Log. The Maw. Uh, the ship.
+N Everyone knows the ship. They
+N taught it to us in basic.
+-
+N Wave one: remnant, a crew with
+N cutters. They were taking hull
+N plates home as relics. We said
+N no. Wave two, the Flood said no
+N too, in its way.
+-
+N The engine hall is a cave of
+N black metal. Where the
+N reactors stood there is only a
+N hole. I did not write how I
+N felt. I wrote the waves. It is
+N easier.
+-
+N {TAG} found a plate on a rail
+N with the ship's name on it. We
+N left it where it was.
+-
+N Wave ten. Sentinels, Flood and
+N remnant, all at once. Kiln was
+N very quiet. Then very loud.
+-
+N Pilar, it is nearly done. One
+N more run. I am afraid of
+N falling behind. I did not fall
+N behind.
+
+@brief 27
+L THE LONG RUN ENDS IN A HANGAR.
+L HOLD IT UNTIL THE LAST CREW IS OUT.
+
+@debrief 27
+L LAST CREW OUT. THE MAW IS SEALED.
+L THE PACKET IS OPEN. THE CORE IS BUSY.
+
+@doc 27 MISSION REPORT
+@unlock 26
+H THE LAST RUN / QUARANTINE
+N SITE: A HANGAR AT THE END OF
+N THE WRECK'S LONG SERVICE ROAD.
+N A FIGHTER LEFT FROM HERE ONCE,
+N AT THE END OF THE BATTLE.
+N FOE: QUARANTINE, ALL OF IT, AT
+N ONCE. THE WRECK EMPTIED ITSELF
+N AT US.
+N RESULT: HELD FOR TEN WAVES.
+N THE LAST SURVEY CREW FLEW OUT.
+N THE CHARGES SEALED THE WRECK
+N BEHIND THEM.
+N NOTE: SITE WORK COMPLETE. THE
+N PROGRAM OFFICE PACKET IS OPEN.
+N THE TRAINING CORE HAS A NEW
+N RUN: CHIEF (SIM).
+-
+H DIARY OF {TAG}
+N The road through the wreck is
+N long. At the end of it there
+N is a hangar.
+-
+N Everyone says a fighter left
+N from here once, at the very
+N end. Nobody says more than
+N that. Nobody needs to.
+-
+N Wave ten was all of it. The
+N Flood, the remnant, the guards.
+N Reef held. Kiln held. Quill
+N wrote between shots. I do not
+N know how.
+-
+N Brigand got to use his charges
+N at last. Not to break the
+N wreck. To close it. He cried
+N a little. So did I.
+-
+N Back on the platform the core
+N had a new run waiting: a combat
+N simulation of the Chief's
+N recorded engagements.
+-
+N It is not him. Everyone said
+N so, one by one, as if it had to
+N be said out loud. Then we stood
+N beside it on the range, and
+N learned.

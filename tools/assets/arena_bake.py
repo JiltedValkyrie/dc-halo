@@ -97,7 +97,7 @@ ARENAS += [
     row("a10", 0, "a10e", -68.7, 33.7, 12.0, "a10e lifepod bay", "LIFEBOAT BAY", contract=2, cz=2.0, **dict(ROOM, reach=30.0)),
     row("a30", 0, "a30_a", 24.0, -58.3, 22.0, "a30_a lz", "CRASH SITE", contract=3, **NEW),
     row("a30", 0, "a30_b", -523.9, 54.3, 22.0, "a30_b cliff", "THE CLIFFSIDE", contract=4, **NEW),
-    row("a30", 0, "a30_b", -382.9, 174.1, 22.0, "a30_b rubble", "LIFEBOAT RIDGE", contract=5, **NEW),
+    row("a30", 0, "a30_b", -382.9, 174.1, 22.0, "a30_b rubble", "THE RUBBLE", contract=5, **NEW),
     row("a50", 0, "a50_exterior", 25.9, 20.4, 22.0, "a50 grav pad", "GRAV LIFT FIELD", contract=7, **NEW),
     row("a50", 0, "a50_hangar", 37.3, -40.1, 14.0, "a50 hangar", "SHUTTLE BAY", contract=8, cz=-26.8, **ROOM),
     row("b30", 0, "b30b", 13.9, -19.3, 12.0, "b30b shaft a control", "SECURITY CENTRE", contract=11, floor="coll", cz=-13.6, **ROOM),

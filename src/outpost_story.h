@@ -5,10 +5,11 @@
  * tools/assets/outpost_story.py into outpost_story.bin (staged beside the FIREFIGHT hosts like outpost_roster.bin and outpost_lines.bin); nothing here is resident but the document the
  * reader shows (ost_doc_t, about 1.3 KB, the line pointers point into the loaded file).
  *
- *   documents  OST_DOC_OPENING 0, OST_DOC_REPORT(arena, side) 1 + arena * 3 + side (a debrief and a diary page, opened by clearing that contract for the first time), OST_DOC_ENDING 25
- *              (opened by the first TERMINUS clear on any side). The reader's read mask has one bit per document id (outpost_reader.h, documents 0..31).
- *   briefings  ost_brief(arena): 3 lines of 38 characters before START on the CONTRACT page.
- *   debriefs   ost_debrief(arena, side): 2 lines of 38 characters when the contract is first cleared.
+ *   documents  OST_DOC_OPENING 0, OST_DOC_REPORT(n) = n for contract n = 1..27 (a debrief and a diary page, opened by clearing that contract for the first time: bit n - 1 of the chain mask,
+ *              outpost_chain.h), OST_DOC_TIE_IN 28 (THE CONTRACTS, read after the opening), OST_DOC_ENDING 29 (opened by contract 27), OST_DOC_BRIDGE 30 (the disc 2 bridge, opened by contract 14).
+ *              The reader's read mask has one bit per document id (outpost_reader.h, documents 0..31).
+ *   briefings  ost_brief(contract): 2 lines of 38 characters before START on the briefing page (the chain table's enemy line is the page's third).
+ *   debriefs   ost_debrief(contract): 2 lines of 38 characters when the contract is first cleared.
  * A document is an oi_doc_t (outpost_intro.h): outpost_doc_draw, outpost_reader_init and outpost_reader_update take it as it is ({TAG} and {SIR} are filled when a line is drawn). */
 #include <stddef.h>
 #include <stdint.h>
@@ -21,9 +22,14 @@
 #define OST_K_BRIEF 1
 #define OST_K_DEBRIEF 2
 #define OST_DOC_OPENING 0
-#define OST_DOC_ENDING 25
-#define OST_DOC_REPORT(arena, side) (1u + (unsigned)(arena) * 3u + (unsigned)(side))   /* arena 0..7 (LANDFALL .. TERMINUS), side 0..2 (FLOOD, COVENANT, FORERUNNER) */
-#define OST_TERMINUS_MASK (0x7u << 21)                                                 /* the cleared-mask bits of TERMINUS on any side */
+#define OST_CONTRACTS 27
+#define OST_DOC_REPORT(n) ((unsigned)(n))                  /* contract n = 1..27 */
+#define OST_DOC_TIE_IN 28
+#define OST_DOC_ENDING 29
+#define OST_DOC_BRIDGE 30
+#define OST_BRIDGE_BIT 13                                   /* contract 14 */
+#define OST_ENDING_BIT 26                                   /* contract 27 */
+#define OST_MAGIC "OST2"
 
 typedef struct { const uint8_t *d; size_t n; unsigned entries, lines; size_t lines_off, pool; } ost_img_t;
 typedef struct {
@@ -39,7 +45,7 @@ static inline uint32_t ost_u32(const uint8_t *p) { return (uint32_t)p[0] | (uint
 static inline int ost_open(ost_img_t *im, const void *data, size_t n) {
     const uint8_t *d = (const uint8_t *)data;
     memset(im, 0, sizeof(*im));
-    if (!d || n < 12 || memcmp(d, "OST1", 4)) return 0;
+    if (!d || n < 12 || memcmp(d, OST_MAGIC, 4) || d[n - 1]) return 0;   /* the pool ends in a NUL: a file cut mid-string cannot make a text run past the buffer */
     const unsigned entries = ost_u16(d + 4), lines = ost_u16(d + 6);
     const size_t pool = ost_u32(d + 8), lines_off = 12 + 16 * (size_t)entries;
     if (pool != lines_off + 4 * (size_t)lines || pool >= n) return 0;
@@ -56,7 +62,7 @@ static inline int ost_open(ost_img_t *im, const void *data, size_t n) {
     return 1;
 }
 static inline int ost_find(const ost_img_t *im, unsigned kind, unsigned id) {
-    for (unsigned i = 0; i < im->entries; i++) {   /* at most 58 entries: a scan is the binary search */
+    for (unsigned i = 0; i < im->entries; i++) {   /* at most 85 entries: a scan is the binary search */
         const uint8_t *e = im->d + 12 + 16 * (size_t)i;
         if (e[0] == kind && e[1] == id) return (int)i;
     }
@@ -76,7 +82,7 @@ static inline int ost_load_doc(const ost_img_t *im, unsigned id, ost_doc_t *out)
     out->doc.lines = out->line;
     out->doc.count = count;
     out->doc.unlock_bit = OI_ALWAYS;
-    for (unsigned b = 0; b < 24 && out->unlock_mask; b++) if (out->unlock_mask >> b & 1u) { out->doc.unlock_bit = (uint8_t)b; break; }
+    for (unsigned b = 0; b < OST_CONTRACTS && out->unlock_mask; b++) if (out->unlock_mask >> b & 1u) { out->doc.unlock_bit = (uint8_t)b; break; }
     for (unsigned i = 0; i < count; i++) {
         const uint8_t *l = im->d + im->lines_off + 4 * (size_t)(first + i);
         out->line[i].kind = l[0];
@@ -84,7 +90,7 @@ static inline int ost_load_doc(const ost_img_t *im, unsigned id, ost_doc_t *out)
     }
     return 1;
 }
-/* is the document open for this cleared mask (24 bits: arena * 3 + side)? */
+/* is the document open for this cleared mask (27 bits: contract n = bit n - 1)? */
 static inline int ost_doc_unlocked(const ost_doc_t *d, uint32_t cleared) { return d->unlock_mask == 0 || (d->unlock_mask & cleared) != 0; }
 /* the short texts: -> the number of lines (3 / 2), 0 when missing; out[] points into the file */
 static inline int ost_short(const ost_img_t *im, unsigned kind, unsigned id, const char *out[3]) {
@@ -95,16 +101,17 @@ static inline int ost_short(const ost_img_t *im, unsigned kind, unsigned id, con
     for (unsigned i = 0; i < count && i < 3; i++) out[i] = ost_text(im, im->d + im->lines_off + 4 * (size_t)(first + i));
     return (int)(count < 3 ? count : 3);
 }
-static inline int ost_brief(const ost_img_t *im, unsigned arena, const char *out[3]) { return arena < 8 ? ost_short(im, OST_K_BRIEF, arena, out) : 0; }
-static inline int ost_debrief(const ost_img_t *im, unsigned arena, unsigned side, const char *out[3]) { return arena < 8 && side < 3 ? ost_short(im, OST_K_DEBRIEF, arena * 3 + side, out) : 0; }
+static inline int ost_brief(const ost_img_t *im, unsigned contract, const char *out[3]) { return contract >= 1u && contract <= OST_CONTRACTS ? ost_short(im, OST_K_BRIEF, contract, out) : 0; }
+static inline int ost_debrief(const ost_img_t *im, unsigned contract, const char *out[3]) { return contract >= 1u && contract <= OST_CONTRACTS ? ost_short(im, OST_K_DEBRIEF, contract, out) : 0; }
 
-/* The first clear of a contract: the document ids that open, given the cleared mask before and after (the contract's report, and the ending when it is the first TERMINUS clear on any side).
- * -> how many ids written (0..2). */
+/* The first clear of a contract: the document ids that open, given the chain mask before and after (the contract's report, and the ending / the bridge when it is contract 27 / 14). -> how many ids
+ * written (0..2). */
 static inline int ost_opened_by(uint32_t before, uint32_t after, unsigned out[2]) {
     int n = 0;
-    const uint32_t fresh = after & ~before & 0xffffffu;
-    for (unsigned b = 0; b < 24 && !n; b++) if (fresh >> b & 1u) out[n++] = 1u + b;
-    if (!(before & OST_TERMINUS_MASK) && (after & OST_TERMINUS_MASK)) out[n++] = OST_DOC_ENDING;
+    const uint32_t fresh = after & ~before & ((1u << OST_CONTRACTS) - 1u);
+    for (unsigned b = 0; b < OST_CONTRACTS && !n; b++) if (fresh >> b & 1u) out[n++] = 1u + b;
+    if ((fresh >> OST_BRIDGE_BIT & 1u) && n < 2) out[n++] = OST_DOC_BRIDGE;   /* never past out[2]: a mask with several fresh bits (a migrated or debug one) cannot overrun it */
+    if ((fresh >> OST_ENDING_BIT & 1u) && n < 2) out[n++] = OST_DOC_ENDING;
     return n;
 }
 #endif

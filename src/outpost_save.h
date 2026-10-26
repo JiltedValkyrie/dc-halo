@@ -303,8 +303,8 @@ static inline void ops_global_flag_set(ops_t *o, unsigned bit) { if (bit < 32) o
 /* the base (plan 3.6): a level 0..3 per facility */
 static inline unsigned ops_facility(const ops_t *o, unsigned f) { return f < OPS_FACILITIES ? o->base[f] : 0u; }
 /* the base opens at the first clear of KESTREL YARD (arena 2) */
-#define OPS_CHAIN_BASE 10         /* the chain contract whose first clear opens the BASE (outpost_chain.h: the row whose unlock is OPC_UNLOCK_BASE; the chain test pins it) */
-static inline int ops_base_open(const ops_t *o) { return ops_arena_cleared(o, 2) || ops_chain_done(o, OPS_CHAIN_BASE); }   /* the old KESTREL YARD clear, or the chain's HIGH GROUND (M3) */
+#define OPS_CHAIN_BASE 5          /* the chain contract whose first clear opens the BASE (outpost_chain.h: the row whose unlock is OPC_UNLOCK_BASE; the chain test pins it) */
+static inline int ops_base_open(const ops_t *o) { return ops_arena_cleared(o, 2) || ops_chain_done(o, OPS_CHAIN_BASE); }   /* the old KESTREL YARD clear, or the chain's contract 5 THE RUBBLE (M3, M4) */
 
 /* the profile */
 /* MISSION DIFFICULTY (M3's MISSIONS page sets it; firefight_difficulty.h ff_step_of turns it and a contract's stars into the step) */

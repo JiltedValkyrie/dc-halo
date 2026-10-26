@@ -2,6 +2,8 @@
  * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/sh4zam/include tests/outpost_chain_test.c -lm   (DCE_ARENAS_DIR names tools/assets/outpost_arenas) */
 #include <stdio.h>
 #include <string.h>
+#include "firefight.h"
+#include "firefight_waves.h"
 #include "outpost_chain.h"
 #include "outpost_roster_data.h"
 #include "outpost_save.h"
@@ -31,7 +33,7 @@ int main(void) {
             CHECK(!c->bsp && c->pick >= FF_PICK_H2 && c->pick < FF_PICKS && !(h2_used >> c->pick & 1u), "contract %u SIM pick %u", n, c->pick);
             h2_used |= 1u << c->pick;
             CHECK(!strcmp(c->map, c->disc == 1 ? "b30" : "c40"), "contract %u SIM host", n);
-            CHECK(c->unlock == OPC_UNLOCK_NONE, "a SIM contract unlocks nothing");
+            CHECK(c->unlock == OPC_UNLOCK_NONE || (n == 14 && c->unlock == OPC_UNLOCK_UPGRADE), "a SIM contract unlocks no one (WAR GAMES 2 gives the facility slot)");
             continue;
         }
         CHECK(c->bsp != NULL, "contract %u bsp", n);
@@ -54,6 +56,19 @@ int main(void) {
         CHECK(opc_get(n)->side == want, "contract %u side", n);
     }
     CHECK(opc_get(27)->flags == (OPC_F_MAYHEM | OPC_F_REWARD) && opc_get(27)->stars == 4, "the last run");
+    /* the story's table (docs/plans/OUTPOST_STORY_M4.md section 2): who each contract unlocks */
+    {
+        static const char *const who[OPC_CONTRACTS + 1] = { NULL, "KILN", "QUILL", "TALLOW", "MOTHBALL", "#BASE", NULL, "SPUD", "HOLLER", "FLINT", "SLOE", "PAPER", "TORQUE", "NAILS", "#SLOT", "HASP", "BISCUIT", "LANTERN", "SALVE", NULL, "JUNEBUG", "CINDER", "BRIGAND", "GANTRY", NULL, NULL, NULL, "CHIEF" };
+        for (unsigned n = 1; n <= OPC_CONTRACTS; n++) {
+            const unsigned u = opc_get(n)->unlock;
+            if (!who[n]) CHECK(u == OPC_UNLOCK_NONE, "contract %u unlocks nothing", n);
+            else if (who[n][0] == '#') CHECK(u == (who[n][1] == 'B' ? OPC_UNLOCK_BASE : OPC_UNLOCK_UPGRADE), "contract %u", n);
+            else CHECK(u >= 1 && u <= OPR_COUNT && !strcmp(opr_rows[u - 1].callsign, who[n]), "contract %u unlocks %s", n, who[n]);
+        }
+        CHECK(opc_get(6)->pick == 14 && opc_get(14)->pick == 13 && opc_get(19)->pick == 12 && opc_get(25)->pick == 15, "WAR GAMES 1 to 4 are MIDSHIP, ZANZIBAR, LOCKOUT, IVORY TOWER");
+        CHECK(!strcmp(ff_pick_names[opc_get(6)->pick], "MIDSHIP") && !strcmp(ff_pick_names[opc_get(14)->pick], "ZANZIBAR") && !strcmp(ff_pick_names[opc_get(19)->pick], "LOCKOUT") && !strcmp(ff_pick_names[opc_get(25)->pick], "IVORY TOWER"), "SIM names");
+        CHECK(!strcmp(opc_get(5)->place, "THE RUBBLE"), "contract 5");
+    }
     CHECK(opc_stars(1) == 1 && opc_stars(22) == 4 && opc_stars(0) == 0 && opc_stars(28) == 0, "stars");
     /* the unlocks: every roster person but REEF (id 1, there from the start) once, the BASE once, a facility slot once; the reward is the last contract's */
     for (unsigned n = 1; n <= OPC_CONTRACTS; n++) {
@@ -96,8 +111,8 @@ int main(void) {
     }
     CHECK(!opc_pick_is_contract(FF_PICK_CONTRACT) && !opc_pick_is_contract(200), "file pieces are not picks");
     CHECK(opc_get(OPS_CHAIN_BASE)->unlock == OPC_UNLOCK_BASE, "OPS_CHAIN_BASE is the BASE's contract");
-    { ops_t b; ops_default(&b); CHECK(!ops_base_open(&b), "closed"); ops_chain_clear(&b, OPS_CHAIN_BASE - 1, 1, 3); CHECK(!ops_base_open(&b), "9 does not open it"); ops_chain_clear(&b, OPS_CHAIN_BASE, 1, 3); CHECK(ops_base_open(&b), "contract 10 opens the BASE"); }
-    CHECK(opc_ff_side(OPC_COVENANT) == FF_SIDE_COVENANT && opc_ff_side(OPC_FLOOD) == FF_SIDE_FLOOD, "ff sides");
+    { ops_t b; ops_default(&b); CHECK(!ops_base_open(&b), "closed"); ops_chain_clear(&b, OPS_CHAIN_BASE - 1, 1, 3); CHECK(!ops_base_open(&b), "4 does not open it"); ops_chain_clear(&b, OPS_CHAIN_BASE, 1, 3); CHECK(ops_base_open(&b), "contract 5 opens the BASE"); }
+    CHECK(opc_ff_side(OPC_COVENANT) == FF_SIDE_COVENANT && opc_ff_side(OPC_FLOOD) == FF_SIDE_FLOOD && opc_ff_side(OPC_QUARANTINE) == FF_SIDE_FORERUNNER && OPC_PICK_FILE == FF_PICK_CONTRACT, "ff sides");
     /* the award by unlock id is the old award by arena x side, number for number; a chain contract's first clear unlocks its own row once */
     {
         ops_t o1, o2; orun_result_t r1, r2;
@@ -108,14 +123,14 @@ int main(void) {
             CHECK(!memcmp(&r1, &r2, sizeof(r1)) && !memcmp(&o1, &o2, sizeof(o1)), "award %u", k);
         }
         ops_default(&o1);
-        orun_award_unlock(&o1, 5000, 10, 1, 0, 1, opc_get(2)->unlock, &r1);   /* contract 2 unlocks roster id 11 (row 10) */
-        CHECK(r1.unlocked == 10 && o1.bot[10].state == OPS_BOT_UNLOCKED && !r1.base_opened, "contract 2 unlock");
-        orun_award_unlock(&o1, 5000, 10, 1, 0, 0, opc_get(3)->unlock, &r1);   /* not a first clear: nothing */
-        CHECK(r1.unlocked == -1 && o1.bot[14].state == OPS_BOT_LOCKED, "no unlock on a replay");
-        orun_award_unlock(&o1, 5000, 10, 1, 0, 1, opc_get(10)->unlock, &r1);
-        CHECK(r1.base_opened == 1 && r1.unlocked == -1, "contract 10 opens the BASE");
-        orun_award_unlock(&o1, 5000, 10, 1, 0, 1, opc_get(24)->unlock, &r1);
-        CHECK(r1.upgrade_slot == 1, "contract 24 gives the facility slot");
+        orun_award_unlock(&o1, 5000, 10, 1, 0, 1, opc_get(3)->unlock, &r1);   /* contract 3 unlocks roster id 11, TALLOW (row 10) */
+        CHECK(r1.unlocked == 10 && o1.bot[10].state == OPS_BOT_UNLOCKED && !r1.base_opened && !strcmp(opr_rows[10].callsign, "TALLOW"), "contract 3 unlock");
+        orun_award_unlock(&o1, 5000, 10, 1, 0, 0, opc_get(4)->unlock, &r1);   /* not a first clear: nothing */
+        CHECK(r1.unlocked == -1 && o1.bot[15].state == OPS_BOT_LOCKED, "no unlock on a replay");
+        orun_award_unlock(&o1, 5000, 10, 1, 0, 1, opc_get(5)->unlock, &r1);
+        CHECK(r1.base_opened == 1 && r1.unlocked == -1, "contract 5 opens the BASE");
+        orun_award_unlock(&o1, 5000, 10, 1, 0, 1, opc_get(14)->unlock, &r1);
+        CHECK(r1.upgrade_slot == 1, "contract 14 gives the facility slot");
     }
     if (failures) { printf("outpost_chain_test: %d failures\n", failures); return 1; }
     printf("outpost_chain_test: ok\n");

@@ -22,18 +22,21 @@ FIXTURE = """# a hand written file for the loader's test
 H THE FIRST
 -
 N Hello, {TAG}.
-@doc 6 SALT PAN / FORERUNNER
+@doc 6 SIMULATION REPORT
 @unlock 5
 H DEBRIEF
 N Held.
-@doc 25 THE ENDING
-@unlock 21 22 23
+@doc 28 THE CONTRACTS
+@unlock
+H HOW
+N It began.
+@doc 29 THE ENDING
+@unlock 26
 N It is done.
-@brief LANDFALL
+@brief 1
 L OUTPOST CALLING.
-L HOLD THE FIELD FOR
 L TEN WAVES.
-@debrief LANDFALL COVENANT
+@debrief 1
 L THE FIELD HELD.
 L MOVE ON.
 """
@@ -52,29 +55,38 @@ class Tool(unittest.TestCase):
     def test_round_trip(self):
         blob = self.pack_text(FIXTURE)
         magic, entries, lines, pool = struct.unpack_from("<4sHHI", blob)
-        self.assertEqual((magic, entries, lines), (b"OST1", 5, 11))
-        self.assertEqual(pool, 12 + 16 * 5 + 4 * 11)
-        kinds = [(blob[12 + 16 * i], blob[13 + 16 * i]) for i in range(5)]
+        self.assertEqual((magic, entries, lines), (b"OST2", 6, 12))
+        self.assertEqual(pool, 12 + 16 * 6 + 4 * 12)
+        kinds = [(blob[12 + 16 * i], blob[13 + 16 * i]) for i in range(6)]
         self.assertEqual(kinds, sorted(kinds))
 
     def test_rejects(self):
-        bad = ["N before any doc", "@doc 99 TITLE\nN x", "@doc 1 " + "T" * 25 + "\nN x", "@doc 1 T\nN " + "x" * 35, "@doc 1 T\nX no kind", "@doc 1 T\nN café", "@doc 1 T\nN {WHO}",
-               "@doc 1 T\n@unlock 24\nN x", "@doc 1 T\n@unlock x\nN x", "@doc 1 T\nN Chief, move.", "@doc 1 T\nN x\n@doc 1 T\nN y", "@doc 1 T", "@brief NOWHERE\nL a\nL b\nL c",
-               "@brief LANDFALL\nL a\nL b", "@brief LANDFALL\nL " + "x" * 39 + "\nL b\nL c", "@debrief LANDFALL MARS\nL a\nL b", "@debrief LANDFALL FLOOD\nL a", "@brief LANDFALL\nN x\nL b\nL c",
-               "@unlock 3\nN x"]
+        bad = ["N before any doc", "@doc 99 TITLE\nN x", "@doc 1 " + "T" * 25 + "\nN x", "@doc 1 T\nN " + "x" * 35, "@doc 1 T\nX no kind", "@doc 1 T\nN caf\u00e9", "@doc 1 T\nN {WHO}",
+               "@doc 1 T\n@unlock 27\nN x", "@doc 1 T\n@unlock x\nN x", "@doc 1 T\nN Chief, move.", "@doc 1 T\nN x\n@doc 1 T\nN y", "@doc 1 T", "@brief LANDFALL\nL a\nL b", "@brief 0\nL a\nL b",
+               "@brief 28\nL a\nL b", "@brief 1\nL a", "@brief 1\nL a\nL b\nL c", "@brief 1\nL " + "x" * 39 + "\nL b", "@debrief 1 FLOOD\nL a\nL b", "@debrief 1\nL a", "@debrief 28\nL a\nL b", "@brief 1\nN x\nL b",
+               "@unlock 3\nN x", "@brief 1\nL a\nL b\n@brief 1\nL a\nL b"]
         for text in bad:
             with self.assertRaises(ost.StoryError, msg=text):
                 self.pack_text(text)
 
     def test_accepts(self):
-        for text in ["@doc 1 T\nN the Chief walked", "@doc 1 T\nN {TAG} and {SIR}", "@doc 1 T\nN " + "x" * 34, "@doc 1 T\nN The Master Chief is missing.", "@doc 1 T\nH A\n-\nN b"]:
+        for text in ["@doc 1 T\nN the Chief walked", "@doc 1 T\nN {TAG} and {SIR}", "@doc 1 T\nN " + "x" * 34, "@doc 1 T\nN The Master Chief is missing.", "@doc 1 T\nN Roster: CHIEF (SIM).", "@doc 1 T\n@unlock\nN always", "@brief 27\nL a\nL b", "@doc 1 T\nH A\n-\nN b"]:
             self.assertTrue(self.pack_text(text), text)
 
     def test_ids(self):
-        self.assertEqual(ost.report_id("LANDFALL", "FLOOD"), 1)
-        self.assertEqual(ost.report_id("TERMINUS", "FORERUNNER"), 24)
-        self.assertEqual(ost.contract_bit("SALT PAN", "FORERUNNER"), 5)
-        self.assertEqual(ost.DOC_ENDING, 25)
+        self.assertEqual((ost.DOC_OPENING, ost.DOC_TIE_IN, ost.DOC_ENDING, ost.DOC_BRIDGE, ost.CONTRACTS), (0, 28, 29, 30, 27))
+
+    def test_the_repo_sources_are_complete(self):
+        entries = ost.load(ost.DEFAULT_DIR)
+        ost.check_complete(entries)   # contracts 1..27 each once: briefing, debrief, report with bit n - 1; documents 0, 28, 29, 30
+        keys = [(e["kind"], e["id"]) for e in entries]
+        self.assertEqual(len(keys), len(set(keys)))
+        self.assertEqual(len([k for k in keys if k[0] == ost.K_BRIEF]), 27)
+        self.assertEqual(len([k for k in keys if k[0] == ost.K_DEBRIEF]), 27)
+        self.assertEqual(len([k for k in keys if k[0] == ost.K_DOC]), 31)
+        incomplete = [e for e in entries if not (e["kind"] == ost.K_DOC and e["id"] == 7)]
+        with self.assertRaises(ost.StoryError):
+            ost.check_complete(incomplete)
 
 
 class RealTexts(unittest.TestCase):
@@ -83,17 +95,31 @@ class RealTexts(unittest.TestCase):
         docs = {e["id"]: e for e in entries if e["kind"] == ost.K_DOC}
         self.assertIn(0, docs)
         for e in entries:
-            if e["kind"] == ost.K_DOC and 1 <= e["id"] <= 24:
+            if e["kind"] == ost.K_DOC and 1 <= e["id"] <= 27:
                 self.assertEqual(e["mask"], 1 << (e["id"] - 1))
-                arena, side = divmod(e["id"] - 1, 3)
-                self.assertEqual(e["title"], "MISSION REPORT")
-                self.assertEqual(e["lines"][0], (ost.L_HEADING, "%s / %s" % (ost.ARENAS[arena], ost.SIDES[side])))
-                self.assertTrue(any(k == ost.L_HEADING and t.startswith("DIARY OF ") for k, t in e["lines"]))
+                self.assertIn(e["title"], ("MISSION REPORT", "SIMULATION REPORT"))
+                self.assertEqual(e["title"] == "SIMULATION REPORT", e["id"] in (6, 14, 19, 25))   # the four WAR GAMES contracts
+                self.assertEqual(e["lines"][0][0], ost.L_HEADING)
+                self.assertTrue(any(k == ost.L_HEADING and t.startswith("DIARY OF ") for k, t in e["lines"]) or e["id"] in (6, 14, 19, 25), e["id"])
             if e["kind"] == ost.K_DOC and e["id"] == ost.DOC_ENDING:
-                self.assertEqual(e["mask"], 7 << 21)
-        # whatever exists is complete: all 24 reports with a debrief each and the 8 briefings, or none yet
-        reports = [i for i in docs if 1 <= i <= 24]
-        self.assertIn(len(reports), (0, 24))
+                self.assertEqual(e["mask"], 1 << 26)
+            if e["kind"] == ost.K_DOC and e["id"] == ost.DOC_BRIDGE:
+                self.assertEqual(e["mask"], 1 << 13)
+
+    def test_headings_follow_the_chain_table(self):
+        """Each report's first line names its contract's place: the chain table (src/outpost_chain.h) and the story agree."""
+        table = re.findall(r'\{ "([A-Z0-9 ]+)", "([A-Z0-9 ,]+)", "(\w+)", (?:"\w+"|NULL), OPC_(\w+), (\d)', read("src/outpost_chain.h"))
+        self.assertEqual(len(table), 27)
+        entries = ost.load(ost.DEFAULT_DIR)
+        for n, (level, place, mp, side, stars) in enumerate(table, 1):
+            doc = next(e for e in entries if e["kind"] == ost.K_DOC and e["id"] == n)
+            heading = doc["lines"][0][1]
+            if place.startswith("WAR GAMES"):
+                self.assertTrue(heading.endswith(" / " + side), (n, heading))
+            elif n == 23:
+                self.assertEqual(heading, "FLOODED BAY / " + side)   # the page's short heading for SHUTTLE BAY, FLOODED (the column is 34 characters)
+            else:
+                self.assertEqual(heading, "%s / %s" % (place, side), n)
 
     def test_the_opening_is_the_c_table(self):
         src = read("src/outpost_intro_text.c")

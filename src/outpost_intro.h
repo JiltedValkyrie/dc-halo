@@ -18,12 +18,12 @@ extern const oi_line_t outpost_intro_lines[];
 extern const unsigned outpost_intro_line_count;
 
 /* A document the scroll shows: the opening, and the diaries and mission reports OUTPOST adds (docs/plans/OUTPOST.md; one per mission, unlocked by clearing it). The same layout draws them all;
- * the opening runs on its own timeline (below), the others in outpost_reader.h's free reader. unlock_bit: the bit of the 24 bit cleared mask (8 arenas x 3 sides) that opens it, OI_ALWAYS none. */
+ * the opening runs on its own timeline (below), the others in outpost_reader.h's free reader. unlock_bit: the bit of the 27 bit chain mask (contract n = bit n - 1) that opens it, OI_ALWAYS none. */
 #define OI_ALWAYS 0xFFu
 typedef struct oi_doc { const char *title; const oi_line_t *lines; unsigned count; uint8_t unlock_bit; } oi_doc_t;   /* tagged so level.h can name it without this header */
 extern const oi_doc_t outpost_docs[];
 extern const unsigned outpost_doc_count;   /* document 0 is the opening */
-static inline int outpost_doc_unlocked(const oi_doc_t *d, uint32_t cleared_mask) { return d->unlock_bit == OI_ALWAYS || (d->unlock_bit < 24u && (cleared_mask >> d->unlock_bit & 1u)); }
+static inline int outpost_doc_unlocked(const oi_doc_t *d, uint32_t cleared_mask) { return d->unlock_bit == OI_ALWAYS || (d->unlock_bit < 27u && (cleared_mask >> d->unlock_bit & 1u)); }
 
 /* ---- the timeline (seconds from the start). The theme is 347.14 s (44.1 kHz stereo); the text runs from OI_TEXT_IN to OI_TEXT_OUT, the music fades out over the last OI_FADE_S ---- */
 #define OI_SONG_S 347.14f
