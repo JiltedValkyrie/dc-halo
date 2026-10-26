@@ -88,27 +88,27 @@ static inline int ffm_weapon_for(const ffm_entry_t *e, int wave) {
 /* Composes wave `wave` of `count` units over the n roster entries. Deterministic from seed and wave. Rules: kinds from their wave on, at most cap of a kind, a heavy never first, in waves 1-3 at most 2 of a
  * kind that is not the cheapest kind on offer, the cost within the budget leaving the cheapest unit for every unit still to come. When nothing fits (a host whose roster starts high: d40's Covenant has only specops
  * grunts and elites), the cheapest usable entry is taken whatever its kind's wave, so the wave is always full. Returns the units made (count, capped at FFM_PLAN_MAX). */
-static inline unsigned ffm_compose(ffm_plan_t *p, const ffm_entry_t *e, unsigned n, int wave, unsigned count, uint32_t seed) {
+static inline unsigned ffm_compose_at(ffm_plan_t *p, const ffm_entry_t *e, unsigned n, int wave, int tier, unsigned count, uint32_t seed, unsigned budget_base) {
     memset(p, 0, sizeof(*p));
     p->wave = wave;
     if (!n) return 0;
     if (n > FFM_ENTRIES) n = FFM_ENTRIES;
     if (count > FFM_PLAN_MAX) count = FFM_PLAN_MAX;
     unsigned min_cost = 255, spent = 0, made[FFM_K_COUNT] = { 0 };
-    for (unsigned i = 0; i < n; i++) if (ffm_weapon_for(&e[i], wave) >= 0 && ffm_kinds[e[i].kind].wave <= wave && ffm_kinds[e[i].kind].cost < min_cost) min_cost = ffm_kinds[e[i].kind].cost;
+    for (unsigned i = 0; i < n; i++) if (ffm_weapon_for(&e[i], tier) >= 0 && ffm_kinds[e[i].kind].wave <= tier && ffm_kinds[e[i].kind].cost < min_cost) min_cost = ffm_kinds[e[i].kind].cost;
     const int relaxed_kinds = min_cost == 255;   /* no kind of this wave on this host: its cheapest kind comes instead */
-    if (relaxed_kinds) for (unsigned i = 0; i < n; i++) if (ffm_weapon_for(&e[i], wave) >= 0 && ffm_kinds[e[i].kind].cost < min_cost) min_cost = ffm_kinds[e[i].kind].cost;
+    if (relaxed_kinds) for (unsigned i = 0; i < n; i++) if (ffm_weapon_for(&e[i], tier) >= 0 && ffm_kinds[e[i].kind].cost < min_cost) min_cost = ffm_kinds[e[i].kind].cost;
     if (min_cost == 255) min_cost = 1;
-    const unsigned budget = ffm_budget(wave) > count * min_cost ? ffm_budget(wave) : count * min_cost;
+    const unsigned budget = budget_base > count * min_cost ? budget_base : count * min_cost;
     for (unsigned u = 0; u < count; u++) {
         uint8_t cand[FFM_ENTRIES], weap[FFM_ENTRIES];
         unsigned c = 0, weight = 0;
         const unsigned left = budget - spent, reserve = (count - u - 1u) * min_cost;
         for (unsigned i = 0; i < n; i++) {
             const ffm_kind_t *k = &ffm_kinds[e[i].kind];
-            const int w = ffm_weapon_for(&e[i], wave);
-            if (w < 0 || (relaxed_kinds ? k->cost != min_cost : k->wave > wave) || made[e[i].kind] >= k->cap || (k->heavy && u == 0)) continue;   /* relaxed: the host's cheapest kind only */
-            if (wave <= 3 && k->cost > min_cost && made[e[i].kind] >= 2) continue;
+            const int w = ffm_weapon_for(&e[i], tier);
+            if (w < 0 || (relaxed_kinds ? k->cost != min_cost : k->wave > tier) || made[e[i].kind] >= k->cap || (k->heavy && u == 0)) continue;   /* relaxed: the host's cheapest kind only */
+            if (tier <= 3 && k->cost > min_cost && made[e[i].kind] >= 2) continue;
             if (k->cost + reserve > left) continue;
             cand[c] = (uint8_t)i; weap[c] = (uint8_t)w; c++;
             weight += k->cost;   /* the stronger kinds are likelier while the budget allows them */
@@ -116,11 +116,11 @@ static inline unsigned ffm_compose(ffm_plan_t *p, const ffm_entry_t *e, unsigned
         if (!c) {   /* nothing fits: the cheapest usable entry (the wave is always full) */
             int best = -1;
             for (unsigned i = 0; i < n; i++) {
-                if (ffm_weapon_for(&e[i], wave) < 0) continue;
+                if (ffm_weapon_for(&e[i], tier) < 0) continue;
                 if (best < 0 || ffm_kinds[e[i].kind].cost < ffm_kinds[e[best].kind].cost) best = (int)i;
             }
             if (best < 0) best = 0;
-            const int w = ffm_weapon_for(&e[best], wave);
+            const int w = ffm_weapon_for(&e[best], tier);
             p->unit[u].entry = (uint8_t)best; p->unit[u].weapon = (uint8_t)(w >= 0 ? w : e[best].weapon);
             spent += ffm_kinds[e[best].kind].cost; made[e[best].kind]++;
             continue;
@@ -133,6 +133,10 @@ static inline unsigned ffm_compose(ffm_plan_t *p, const ffm_entry_t *e, unsigned
     p->count = count;
     return count;
 }
+/* DIFFICULTY (docs/plans/OUTPOST_MISSIONS.md 3.1; Halo: DCE DEPARTURE): the same composer with the kinds, weapons and early-wave rule of wave `tier` (firefight_waves.h ff_kind_wave_at: the step's reach shift)
+ * and the threat budget budget_base (ff_budget_at: ffm_budget(wave) x the step's units, so a harder step brings more of the stronger kinds, not only more grunts). The hash and p->wave stay the real wave.
+ * ffm_compose is today's: tier = wave, budget ffm_budget(wave), number for number. */
+static inline unsigned ffm_compose(ffm_plan_t *p, const ffm_entry_t *e, unsigned n, int wave, unsigned count, uint32_t seed) { return ffm_compose_at(p, e, n, wave, wave, count, seed, ffm_budget(wave)); }
 /* The next unit of the wave (round robin past its end: units a short wave left over, a MAYHEM wave's extra). */
 static inline const ffm_unit_t *ffm_next(ffm_plan_t *p) {
     if (!p->count) return NULL;

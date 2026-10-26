@@ -501,6 +501,10 @@ static void page_firefight(page_t *p, const menu_t *m) {
     list_row(p, 0, "FIGHT", value, m->ff_row == 0);
     snprintf(arena_value, sizeof(arena_value), "< %s >", arenas[arena]);
     list_row(p, 1, "ARENA", arena_value, m->ff_row == 1);
+    const unsigned diff = ffd_level_from_flags(m->ff_table.flags);   /* DIFFICULTY (src/firefight_difficulty.h): the HALOFIRE flags, NORMAL by default */
+    char diff_value[16], diff_note[400];
+    snprintf(diff_value, sizeof(diff_value), "< %s >", ff_diff_names[diff]);
+    list_row(p, MENU_FF_ROW_DIFF, "DIFFICULTY", diff_value, m->ff_row == MENU_FF_ROW_DIFF);
     snprintf(rate_value, sizeof(rate_value), "< %s >", rates[rate]);
     list_row(p, MENU_FF_ROW_FPS, "FRAME RATE", rate_value, m->ff_row == MENU_FF_ROW_FPS);
     const unsigned players = menu_ff_players_of(m, ffa_players_from_flags(m->ff_table.flags));
@@ -536,6 +540,29 @@ static void page_firefight(page_t *p, const menu_t *m) {
             c.note = arena_note;
             c.status = opm_done(m->op.contracts, (unsigned)mission, (unsigned)side) ? "CONTRACT CLEARED" : "CONTRACT NOT CLEARED YET";
         }
+    } else if (m->ff_row == MENU_FF_ROW_DIFF) {
+        /* the numbers are the step's own (firefight_difficulty.h ffd_steps), so a tuned table never leaves the card behind */
+        const ffd_step_t *st = ffd_step(ff_step_free(diff));
+        const int units = (int)(st->units * 100.0f + 0.5f) - 100, gap = (int)(st->interval * 100.0f + 0.5f) - 100, hp = (int)(st->health * 100.0f + 0.5f) - 100;   /* percent, rounded */
+        const int dmg = (int)(st->damage_add * 100.0f + (st->damage_add >= 0.0f ? 0.5f : -0.5f)), pts = (int)(st->score * 100.0f + 0.5f);
+        if (diff == FF_DIFF_NORMAL) snprintf(diff_note, sizeof(diff_note), "How hard the waves are. NORMAL is the standard fight; easier earns fewer points, harder more. Points x1.00.");
+        else {
+            char health[40] = "", cap[32] = "", reach[48] = "", hurt[112];
+            if (dmg > 0) snprintf(hurt, sizeof(hurt), "you take an extra %d%% of full damage a hit (never over full damage, so none from wave 9)", dmg);   /* added to the wave's share, clamped to full (firefight_waves.h) */
+            else snprintf(hurt, sizeof(hurt), "you take %d%% of full damage less a hit (never under %d%%)", -dmg, (int)(FFD_DAMAGE_MIN * 100.0f + 0.5f));
+            if (hp) snprintf(health, sizeof(health), " Enemies have %d%% %s health.", hp < 0 ? -hp : hp, hp < 0 ? "less" : "more");
+            if (st->live_cap != FFD_STEP_TODAY_LIVE_CAP) snprintf(cap, sizeof(cap), " Up to %u alive at once.", (unsigned)st->live_cap);
+            if (st->reach_shift) snprintf(reach, sizeof(reach), " Stronger enemies come %d wave%s %s.", st->reach_shift < 0 ? -st->reach_shift : st->reach_shift, st->reach_shift == 1 || st->reach_shift == -1 ? "" : "s", st->reach_shift < 0 ? "later" : "sooner");
+            snprintf(diff_note, sizeof(diff_note), "%s: %d%% %s enemies a wave, %d%% %s between them, %s.%s%s%s Points x%d.%02d.", ff_diff_names[diff],
+                     units < 0 ? -units : units, units < 0 ? "fewer" : "more", gap < 0 ? -gap : gap, gap < 0 ? "less time" : "more time", hurt, health, reach, cap, pts / 100, pts % 100);
+        }
+        c.name = "DIFFICULTY";
+        c.value = diff_value;
+        c.adjustable = 1;
+        c.options = ff_diff_names;
+        c.option_count = FF_DIFFS;
+        c.option_current = (int)diff;
+        c.note = diff_note;
     } else if (m->ff_row == MENU_FF_ROW_FPS) {
         c.name = "FRAME RATE";
         c.value = rate_value;
@@ -579,7 +606,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
         c.note = "Who fights beside you: the three bots, their armour colours, names and backstories.";
     } else if (m->ff_row == MENU_FF_ROW_SCORES) {
         c.name = "HIGH SCORES";
-        c.note = m->ff_table.count ? "Your best sixteen runs: score, players, wave, time and favourite weapon." : "No runs yet. Survive a wave to be on the list.";
+        c.note = m->ff_table.count ? "Your best sixteen runs: score, players, wave, difficulty (E N H L), time and favourite weapon." : "No runs yet. Survive a wave to be on the list.";
     } else {
         c.name = "START";
         c.note = ok ? "Clear each wave to end it, rest and take the loot, then the next comes. 10 waves, then endless." : "This disc has no map to host that side.";
@@ -1002,7 +1029,9 @@ static void page_op_interests(page_t *p, const menu_t *m) {
     footer(p, hints_select, 2, NULL, 0);
 }
 
-/* FIREFIGHT HIGH SCORES (a Halo: DCE extra): the sixteen best runs by score; the card shows the highlighted one: wave, side, time survived, kills and the weapon fired most. */
+/* FIREFIGHT HIGH SCORES (a Halo: DCE extra): the sixteen best runs by score; the card shows the highlighted one: wave, side, difficulty, time survived, kills and the weapon fired most.
+ * DIFFICULTY (docs/plans/OUTPOST_MISSIONS.md 3.1): a row ends with the first letter of its word (E, N, H, L: the full words do not fit the row beside the players and the wave) and C and the contract's number for
+ * a contract run; the card spells the word out. A row from before reads NORMAL, free play. */
 static void page_ff_scores(page_t *p, const menu_t *m) {
     static const char *const sides[MENU_FF_SIDES] = { "FLOOD", "COVENANT", "FORERUNNER" };
     const ffr_table_t *t = &m->ff_table;
@@ -1016,13 +1045,15 @@ static void page_ff_scores(page_t *p, const menu_t *m) {
             snprintf(label[i], sizeof(label[i]), "%lu", (unsigned long)t->e[i].score);
             char pl[8];
             ffr_players_text(pl, sizeof(pl), t->e[i].humans ? t->e[i].humans : 1u, t->e[i].bots);
-            snprintf(value[i], sizeof(value[i]), "%s W%u%s", pl, (unsigned)t->e[i].wave, t->e[i].won ? "*" : "");
+            char contract[8] = "";
+            if (t->e[i].contract) snprintf(contract, sizeof(contract), " C%u", (unsigned)t->e[i].contract);
+            snprintf(value[i], sizeof(value[i]), "%s W%u%s %c%s", pl, (unsigned)t->e[i].wave, t->e[i].won ? "*" : "", ff_diff_names[ffr_entry_level(&t->e[i])][0], contract);
         }
         items[i] = (list_item_t){ label[i], value[i][0] ? value[i] : NULL, 0, 0 };
     }
     list_rows(p, items, rows, m->ff_score_row);
     card_t c = { 0 };
-    char name[24], note[160];
+    char name[24], note[200];
     if (t->count) {
         const int k = m->ff_score_row >= 0 && m->ff_score_row < t->count ? m->ff_score_row : 0;
         const ffr_entry_t *e = &t->e[k];
@@ -1030,9 +1061,11 @@ static void page_ff_scores(page_t *p, const menu_t *m) {
         snprintf(name, sizeof(name), "#%d  %lu", k + 1, (unsigned long)e->score);
         char pl[8];
         ffr_players_text(pl, sizeof(pl), e->humans ? e->humans : 1u, e->bots);
-        snprintf(note, sizeof(note), "Wave %u%s, vs %s%s%s, %s. Time %u:%02u. %u kills. Favourite weapon: %s.", (unsigned)e->wave, e->won ? " (all 10 cleared)" : "",
-                 sides[(e->side & 15) < MENU_FF_SIDES ? (e->side & 15) : 0], arena_suffix(e->side >> 4), e->endless ? ", endless" : "", pl, (unsigned)(e->seconds / 60u), (unsigned)(e->seconds % 60u), (unsigned)e->kills,
-                 fav >= 0 ? ffr_weapon_names[fav] : "none");
+        char contract[16] = "";
+        if (e->contract) snprintf(contract, sizeof(contract), ", contract %u", (unsigned)e->contract);
+        snprintf(note, sizeof(note), "Wave %u%s, vs %s%s%s, %s, %s%s. Time %u:%02u. %u kills. Favourite weapon: %s.", (unsigned)e->wave, e->won ? " (all 10 cleared)" : "",
+                 sides[(e->side & 15) < MENU_FF_SIDES ? (e->side & 15) : 0], arena_suffix(e->side >> 4), e->endless ? ", endless" : "", pl, ff_diff_names[ffr_entry_level(e)], contract,
+                 (unsigned)(e->seconds / 60u), (unsigned)(e->seconds % 60u), (unsigned)e->kills, fav >= 0 ? ffr_weapon_names[fav] : "none");
         c.name = name;
         c.note = note;
     } else {

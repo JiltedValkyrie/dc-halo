@@ -362,7 +362,22 @@ int main(void) {
         assert(m.ff_arena == 1);
         assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.launch_level == 0);
         tap(&m, INPUT_DOWN);
-        m.dirty = 0;   /* earlier steps changed settings; the row must not */
+        m.dirty = 0;   /* earlier steps changed settings; the rows below must not */
+        assert(m.ff_row == MENU_FF_ROW_DIFF && MENU_FF_ROW_DIFF == 2 && ffd_level_from_flags(m.ff_table.flags) == FF_DIFF_NORMAL);   /* DIFFICULTY, right after ARENA: NORMAL by default */
+        {
+            const uint8_t others = (uint8_t)(m.ff_table.flags & 0x0Fu);   /* FRAME RATE and PLAYERS stay as they are */
+            assert(tap(&m, INPUT_RIGHT) == MENU_MOVE && ffd_level_from_flags(m.ff_table.flags) == FF_DIFF_HEROIC);
+            tap(&m, INPUT_RIGHT);
+            assert(ffd_level_from_flags(m.ff_table.flags) == FF_DIFF_LEGENDARY);
+            tap(&m, INPUT_RIGHT);
+            assert(ffd_level_from_flags(m.ff_table.flags) == FF_DIFF_EASY);   /* wraps */
+            tap(&m, INPUT_LEFT);
+            assert(ffd_level_from_flags(m.ff_table.flags) == FF_DIFF_LEGENDARY);   /* and back */
+            tap(&m, INPUT_LEFT); tap(&m, INPUT_LEFT);
+            assert(ffd_level_from_flags(m.ff_table.flags) == FF_DIFF_NORMAL && (m.ff_table.flags & 0x0Fu) == others && (m.ff_table.flags & 0x70u) == 0x20u);   /* kept as level + 1 in bits 4-6 */
+            assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.launch_level == 0 && !m.dirty);   /* kept in HALOFIRE, not a HALOCFG setting */
+        }
+        tap(&m, INPUT_DOWN);
         assert(m.ff_row == MENU_FF_ROW_FPS && !(m.ff_table.flags & FFR_FLAG_FPS30));   /* FRAME RATE: 60 by default */
         tap(&m, INPUT_RIGHT);
         assert(m.ff_table.flags & FFR_FLAG_FPS30);   /* 30 */
@@ -408,7 +423,7 @@ int main(void) {
         assert(m.page == PAGE_FIREFIGHT && m.ff_row == MENU_FF_ROW_CODEX);
         tap(&m, INPUT_DOWN);
         assert(m.ff_row == 0);   /* FIGHT again */
-        for (int i = 0; i < MENU_FF_ROW_SCORES; i++) tap(&m, INPUT_DOWN);   /* down to HIGH SCORES (the PLAYERS row is one more than before) */
+        for (int i = 0; i < MENU_FF_ROW_SCORES; i++) tap(&m, INPUT_DOWN);   /* down to HIGH SCORES (PLAYERS and DIFFICULTY are rows more than before) */
         assert(m.ff_row == MENU_FF_ROW_SCORES);
         tap(&m, INPUT_UP);
         assert(m.ff_row == MENU_FF_ROW_START);   /* START */

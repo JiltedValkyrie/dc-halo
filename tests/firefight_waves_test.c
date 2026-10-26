@@ -309,6 +309,102 @@ int main(void) {
         d.state = FF_DIR_BREAK;
         CHECK(!ff_dir_hunt(&d, 2));
     }
+    /* DIFFICULTY (docs/plans/OUTPOST_MISSIONS.md 3.1): step 3 is today's tuning number for number, the steps ramp one way, the clamps hold */
+    {
+        for (int w = -2; w <= 30; w++) {   /* waves 0..30 (endless past 10), and a stray negative */
+            const float iv = ff_wave_interval(w), iv3 = ff_wave_interval_at(w, FF_STEP_TODAY), dm = ff_wave_damage_scale(w), dm3 = ff_wave_damage_scale_at(w, FF_STEP_TODAY);
+            CHECK(ff_wave_units_at(w, FF_STEP_TODAY) == ff_wave_units(w) && !memcmp(&iv, &iv3, sizeof(iv)) && !memcmp(&dm, &dm3, sizeof(dm)));   /* bit for bit */
+            for (unsigned roster = 0; roster <= FF_ROSTER_MAX; roster++) CHECK(ff_roster_reach_at(roster, w, FF_STEP_TODAY) == ff_roster_reach(roster, w));
+            for (unsigned s = 1; s < FF_STEPS; s++) {   /* monotonic: each step at least as hard as the one below */
+                CHECK(ff_wave_units_at(w, s) >= ff_wave_units_at(w, s - 1) && ff_wave_interval_at(w, s) <= ff_wave_interval_at(w, s - 1) && ff_wave_damage_scale_at(w, s) >= ff_wave_damage_scale_at(w, s - 1));
+                for (unsigned roster = 0; roster <= FF_ROSTER_MAX; roster++) CHECK(ff_roster_reach_at(roster, w, s) >= ff_roster_reach_at(roster, w, s - 1));
+            }
+            for (unsigned s = 0; s < FF_STEPS; s++) {
+                const float k = ff_wave_damage_scale_at(w, s);
+                CHECK(ff_wave_units_at(w, s) >= 1u && ff_wave_interval_at(w, s) > 0.0f);
+                if (s != FF_STEP_TODAY) CHECK(k >= FFD_DAMAGE_MIN && k <= FFD_DAMAGE_MAX);   /* the damage taken stays in [0.25, 1.0] */
+                for (unsigned roster = 1; roster <= FF_ROSTER_MAX; roster++) CHECK(ff_roster_reach_at(roster, w, s) >= 1u && ff_roster_reach_at(roster, w, s) <= roster);
+            }
+        }
+        CHECK(ff_wave_units_at(1, 0) == 2 && ff_wave_units_at(10, 0) == 13 && ff_wave_units_at(10, 6) == 33 && ff_wave_units_at(1, 4) == 5);   /* 4 x 0.6 = 2.4, 22 x 0.6 = 13.2, 22 x 1.5, 4 x 1.15 = 4.6: rounded */
+        CHECK(ff_wave_damage_scale_at(1, 0) == 0.25f && ff_wave_damage_scale_at(9, 6) == 1.0f && fabsf(ff_wave_damage_scale_at(1, 6) - 0.55f) < 1e-6f);   /* the clamps, and a plain offset */
+        CHECK(ff_roster_reach_at(10, 1, 6) == ff_roster_reach(10, 4) && ff_roster_reach_at(10, 1, 0) == ff_roster_reach(10, 1) && ff_roster_reach_at(10, 9, 6) == 10u && ff_roster_reach_at(10, 3, 0) == ff_roster_reach(10, 1));
+        for (int w = -2; w <= 30; w++) {   /* the composer's wave and budget (level.c firefight_spawn): step 3 untouched; the others shifted into 1..10, the budget rounded */
+            CHECK(ff_kind_wave_at(w, FF_STEP_TODAY) == w && ff_budget_at(8u + 6u * (unsigned)(w < 1 ? 1 : w), FF_STEP_TODAY) == 8u + 6u * (unsigned)(w < 1 ? 1 : w));
+            for (unsigned s = 0; s < FF_STEPS; s++) if (s != FF_STEP_TODAY) CHECK(ff_kind_wave_at(w, s) >= 1 && ff_kind_wave_at(w, s) <= FF_WAVES);
+            for (unsigned s = 1; s < FF_STEPS; s++) if (s != FF_STEP_TODAY && s - 1 != FF_STEP_TODAY) CHECK(ff_kind_wave_at(w, s) >= ff_kind_wave_at(w, s - 1));
+        }
+        CHECK(ff_kind_wave_at(4, 4) == 5 && ff_kind_wave_at(4, 6) == 7 && ff_kind_wave_at(2, 0) == 1 && ff_kind_wave_at(9, 6) == FF_WAVES && ff_kind_wave_at(15, 0) == FF_WAVES && ff_kind_wave_at(4, 2) == 4);
+        CHECK(ff_budget_at(68u, 6) == 102u && ff_budget_at(14u, 0) == 8u && ff_budget_at(68u, 5) == 88u);   /* 68 x 1.5, 14 x 0.6 = 8.4, 68 x 1.3 = 88.4 */
+        for (unsigned s = 1; s < FF_STEPS; s++) CHECK(ff_step_health(s) >= ff_step_health(s - 1) && ff_step_live_cap(s) >= ff_step_live_cap(s - 1) && ffd_steps[s].score > ffd_steps[s - 1].score);
+        CHECK(ff_step_health(FF_STEP_TODAY) == 1.0f && ff_step_live_cap(FF_STEP_TODAY) == FF_LIVE_CAP && ff_step_live_cap(0) == 8u && ff_step_live_cap(6) == 16u && ff_step_health(6) == 1.4f && ff_step_health(0) == 0.8f);
+        for (unsigned s = 0; s < FF_STEPS; s++) CHECK(ff_step_live_cap(s) <= FF_MAYHEM_LIVE_CAP);   /* level.c's order arrays are FF_MAYHEM_LIVE_CAP long */
+        CHECK(ff_step_live_cap(99) == ff_step_live_cap(FF_STEPS - 1) && ff_wave_units_at(5, 99) == ff_wave_units_at(5, FF_STEPS - 1));   /* a stray step reads as the hardest */
+        /* the score: once, rounded; step 3 keeps the points */
+        for (int pts = -3; pts <= 5000; pts += 7) CHECK(ff_step_score(pts, FF_STEP_TODAY) == pts);
+        CHECK(ff_step_score(1000, 0) == 500 && ff_step_score(1000, 1) == 650 && ff_step_score(1000, 2) == 800 && ff_step_score(1000, 4) == 1150 && ff_step_score(1000, 5) == 1300 && ff_step_score(1000, 6) == 1500);
+        CHECK(ff_step_score(3, 0) == 2 && ff_step_score(1, 0) == 1 && ff_step_score(0, 6) == 0);   /* 1.5 and 0.5 round up */
+        /* the step of a run: free play 3 + offset, a contract stars + offset, clamped to 0..6 (every step is some contract's, none twice for one contract) */
+        static const unsigned want[4][FF_DIFFS] = { { 0, 1, 2, 3 }, { 1, 2, 3, 4 }, { 2, 3, 4, 5 }, { 3, 4, 5, 6 } };   /* stars 1..4 x EASY..LEGENDARY */
+        for (unsigned stars = 1; stars <= FF_STARS_MAX; stars++)
+            for (unsigned lv = 0; lv < FF_DIFFS; lv++) CHECK(ff_step_of(stars, lv) == want[stars - 1][lv]);
+        CHECK(ff_step_free(FF_DIFF_EASY) == 2 && ff_step_free(FF_DIFF_NORMAL) == FF_STEP_TODAY && ff_step_free(FF_DIFF_HEROIC) == 4 && ff_step_free(FF_DIFF_LEGENDARY) == 5 && ff_step_free(99) == 5);
+        CHECK(ff_step_of(0, FF_DIFF_NORMAL) == 1 && ff_step_of(9, FF_DIFF_LEGENDARY) == 6 && ff_step_of(3, FF_DIFF_NORMAL) == ff_step_free(FF_DIFF_NORMAL) && ff_step_of(1, FF_DIFF_NORMAL) == FF_STEP_TODAY - 2);   /* stars clamped to 1..4; 3 stars at NORMAL is free play, 1 star two steps easier */
+        CHECK(ff_step_clamp(-5) == 0 && ff_step_clamp(99) == FF_STEPS - 1 && ff_step_clamp(4) == 4);
+        CHECK(!strcmp(ff_diff_names[FF_DIFF_EASY], "EASY") && !strcmp(ff_diff_names[FF_DIFF_LEGENDARY], "LEGENDARY") && FF_DIFFS == 4 && FF_STEPS == 7);
+        /* the director: ff_dir_init is step 3 (today's run, order for order); a set step makes its own counts, gaps and caps */
+        for (int arena_mayhem = 0; arena_mayhem < 2; arena_mayhem++) {
+            ff_dir_t a, b;
+            ff_dir_init(&a, 77u, 9, 11.0f, arena_mayhem); ff_dir_init(&b, 77u, 9, 11.0f, arena_mayhem);
+            CHECK(a.step == FF_STEP_TODAY);
+            ff_dir_set_step(&b, FF_STEP_TODAY);
+            const float player[2] = { 0.0f, 0.0f };
+            ff_order_t oa[FF_MAYHEM_LIVE_CAP], ob[FF_MAYHEM_LIVE_CAP];
+            unsigned live = 0, same = 1;
+            for (int f = 0; f < 30 * 900 && a.state != FF_DIR_VICTORY; f++) {
+                unsigned ea = 0, eb = 0;
+                const unsigned na = ff_dir_step(&a, 1.0f / 30.0f, live, player, oa, FF_MAYHEM_LIVE_CAP, &ea), nb = ff_dir_step(&b, 1.0f / 30.0f, live, player, ob, FF_MAYHEM_LIVE_CAP, &eb);
+                if (na != nb || ea != eb) same = 0;
+                for (unsigned i = 0; i < na && i < nb; i++)   /* field by field: ff_order_t has padding after wish, which memcmp would read (it differed at -O2) */
+                    if (oa[i].roster_index != ob[i].roster_index || oa[i].x != ob[i].x || oa[i].y != ob[i].y || oa[i].yaw != ob[i].yaw || oa[i].wish != ob[i].wish) same = 0;
+                live += na;
+                if (f % 45 == 0 && live) live--;   /* one dies every 1.5 s */
+                if (a.state == FF_DIR_BREAK || a.state == FF_DIR_FINISH) live = 0;
+            }
+            CHECK(same && a.state == FF_DIR_VICTORY);
+            CHECK(ff_dir_live_cap(&a) == (arena_mayhem ? (unsigned)FF_MAYHEM_LIVE_CAP : (unsigned)FF_LIVE_CAP));
+        }
+        for (unsigned s = 0; s < FF_STEPS; s++) {   /* each step: the wave makes its own count, never more alive than its cap; a MAYHEM wave keeps the larger cap */
+            ff_dir_t d;
+            ff_dir_init(&d, 5u + s, 8, FF_SPAWN_R, 1);
+            ff_dir_set_step(&d, s);
+            CHECK(d.step == s);
+            const float player[2] = { 0.0f, 0.0f };
+            ff_order_t o[FF_MAYHEM_LIVE_CAP];
+            unsigned live = 0, peak = 0, made_in[FF_WAVES + 1] = { 0 };
+            for (int f = 0; f < 30 * 2000 && d.state != FF_DIR_VICTORY; f++) {
+                unsigned ev = 0;
+                const unsigned n = ff_dir_step(&d, 1.0f / 30.0f, live, player, o, FF_MAYHEM_LIVE_CAP, &ev);
+                live += n;
+                if (d.wave >= 1 && d.wave <= FF_WAVES) made_in[d.wave] += n;
+                if (live > peak) peak = live;
+                if (live > ff_dir_live_cap(&d)) CHECK(0);
+                if (f % 20 == 0 && live) live--;
+                if (d.state == FF_DIR_BREAK || d.state == FF_DIR_FINISH) live = 0;
+            }
+            CHECK(d.state == FF_DIR_VICTORY);
+            for (int w = 1; w < FF_WAVES; w++) CHECK(made_in[w] == ff_wave_units_at(w, s));
+            CHECK(made_in[FF_WAVES] == ff_wave_units_at(FF_WAVES, s) + FF_MAYHEM_EXTRA_UNITS && peak <= FF_MAYHEM_LIVE_CAP);
+        }
+        ff_dir_t d;
+        ff_dir_init(&d, 1u, 4, FF_SPAWN_R, 0);
+        ff_dir_set_step(&d, 99);
+        CHECK(d.step == FF_STEPS - 1 && ff_dir_live_cap(&d) == 16u);
+        ff_dir_set_step(&d, 0);
+        CHECK(ff_dir_live_cap(&d) == 8u);
+        d.mayhem = 1; d.wave = FF_WAVES;
+        CHECK(ff_dir_live_cap(&d) == FF_MAYHEM_LIVE_CAP);   /* MAYHEM keeps its cap at an easy step */
+    }
     printf(failures ? "firefight_waves_test: %d FAILED\n" : "firefight_waves_test: ok\n", failures);
     return failures != 0;
 }

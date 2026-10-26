@@ -112,7 +112,7 @@ MISSIONS                                       DISC 1
 Free play and missions use **one table of 7 steps, 0..6. Step 3 is exactly today's tuning**, so free play at NORMAL does not change (a host test pins it to today's functions, number for number).
 
 * Free play: `step = 3 + offset`.
-* A contract: `step = stars - 1 + offset`. So a 3 star contract at NORMAL plays like today's free play, and 1 star at NORMAL is two steps easier.
+* A contract: `step = stars + offset`. So a 3 star contract at NORMAL plays like today's free play, and 1 star at NORMAL is two steps easier. (Corrected in M1: the line said `stars - 1 + offset`, which contradicts both examples and never reaches step 6; `ff_step_of` in `src/firefight_difficulty.h`.)
 * Offset: EASY -1, NORMAL 0, HEROIC +1, LEGENDARY +2. The step is clamped to 0..6.
 * The armour tier, the base facilities and affinity perks never change the step. They make the player stronger, never the stars smaller (her rule).
 
@@ -140,10 +140,10 @@ Display only: a row of 1..4 filled star quads (white, outlined like the menu's o
 | what | where | how old files read |
 |---|---|---|
 | player's MISSION DIFFICULTY | HALOPOST body byte 14 (profile pad), 0..3 | 0 means EASY, so store `level + 1`: 0 reads as NORMAL |
-| free-play DIFFICULTY | HALOFIRE flags byte 5, bits 1-2 as `level + 1` | 0 reads as NORMAL |
+| free-play DIFFICULTY | HALOFIRE flags byte 5, bits 4-6 as `level + 1` (bit 0 is FRAME RATE, bits 1-3 PLAYERS) | 0 reads as NORMAL |
 | contract chain cleared | HALOPOST tail: u32 mask (27 bits used) | old file: nothing cleared on the chain (the old 24 bit mask stays where it is and is no longer read for the list) |
 | best score and difficulty per contract | HALOPOST tail: 27 x (u32 score + u8 step) | old file: none |
-| a HIGH SCORES row's difficulty and contract | HALOFIRE entry byte 7 (`endless`, 0/1 today): bits 1-3 = `step + 1`. Byte 5 (`side`, 0..2 today): bits 2-7 = `contract + 1` | old rows read 0: step 3 and free play (exactly what they were) |
+| a HIGH SCORES row's difficulty and contract | HALOFIRE entry byte 7 (`endless`, 0/1 today): bits 1-3 = `step + 1`, bits 4-6 = `level + 1` (the word, so the list needs no contract table). Byte 6 (`won`, 0/1 today): bits 1-7 = the contract number (1..27, 0 free play). Corrected in M1: byte 5 is not free, it holds the side (bits 0-3) and the ARENA pick (bits 4-7) | old rows read 0: step 3, NORMAL and free play (exactly what they were) |
 
 * **HALOPOST tail:** 4 + 27 x 5 = 139 B. The tail allocation is written into `docs/plans/OUTPOST_GLUE.md`: the share-code plan reserves 272..399 for its 8 import slots, so the missions block takes **400..539** (`used` 540, file still 896 B). Whichever lands first sets `used`. `ops_unpack` already accepts a longer `used` and `ops_sanitize` clamps every new field.
 * **HALOCFG is not touched** (byte 321 is full).
@@ -233,3 +233,43 @@ This replaces the sides in section 2.1 (the table there now shows them) and the 
 * **Chain sides (her yes):** contracts 1 to 14 (disc 1) COVENANT. 343 GUILTY SPARK, THE LIBRARY and WAR GAMES 3 FLOOD. TWO BETRAYALS, KEYES, WAR GAMES 4 and THE MAW QUARANTINE. KEYES has no sentinels, so its mix is Covenant and Flood. The table in 2.1 is read with these sides.
 * **Save:** the old 24 bit mask is not read (Q5), so the side order needs no migration. The HIGH SCORES row's 2 side bits keep their numbers for old rows; new rows store the new order. The side code of a row is mapped once in `ffr_unpack` with a test.
 * **Not this plan's work:** the sentinel beam is not drawn and its sound is wrong today. That fix needs an OpenCE trace of the sentinel beam weapon, its effect and its sound. It is sent to the lead to assign (her answer: "Lead assigns owner"). QUARANTINE waves can ship with sentinels at the low cap before that fix lands; their numbers are tuned after the beam shows.
+
+## 12. The spot census and her answers (2026-10-25)
+
+The census ran read-only over the staged levels (`J:/halo_scratch/outpost_census/CENSUS.md`, with a verify pass appended). Every one of the 23 Halo CE contracts has a spot with 4 starts. The 4 existing pieces re-bake byte for byte. Every contract's side exists in its level's tags (checked the way `level.c firefight_resolve` resolves them). None of a10, a30, a50, b40, c10, c20 or d20 is a FIREFIGHT host today, so running a contract on its own level is M3 code. Thin rosters: a10 resolves 3 Covenant units and d40 resolves 5.
+
+Spots (centre in wu, radius; the verify pass moved 22 and 26 and widened 24):
+
+| # | contract | BSP | centre | r | note |
+|---|---|---|---|---|---|
+| 1 | MESS HALL | a10b | (-22.2, -1.6, 0) | 12 | encounters `cafeteria` |
+| 2 | LIFEBOAT BAY | a10e | (-68.7, 33.7, 2.0) | 12 | `lifepod_1_*`; small (76 cells) |
+| 3 | CRASH SITE | a30_a | (24.0, -58.3) | 22 | `lz_*` |
+| 4 | THE CLIFFSIDE | a30_b | (-523.9, 54.3) | 22 | `cliff_wave` |
+| 5 | LIFEBOAT RIDGE | a30_b | (-382.9, 174.1) | 22 | no "ridge" in the level; the story team may rename it |
+| 7 | GRAV LIFT FIELD | a50_exterior | (25.9, 20.4) | 22 | no spawn out of sight; backup in area 2 has 32 |
+| 8 | SHUTTLE BAY | a50_hangar | (37.3, -40.1, -26.8) | 14 | `hangar_cov_*` |
+| 11 | SECURITY CENTRE | b30b | (13.9, -19.3, -13.4) | 12 | small; needs the collision-floor path |
+| 12 | BRIDGE CANYON | b40_b | (260.7, -531.4) | 22 | under the bridges |
+| 13 | CONTROL ROOM APPROACH | b40_c | (272.3, -651.9) | 22 | `ext_c_cov` |
+| 15 | THE SWAMP | c10_exteriora | (-131.4, -54.1) | 22 | water cells dropped |
+| 16 | THE FACILITY YARD | c10_exteriorb | (-135.9, 64.7) | 18 | `swamp_b_monitor` |
+| 17 | THE STACKS | c20_2 | (78.5, -63.2, 11.4) | 14 | floor 2 |
+| 18 | INDEX VAULT | c20_4 | (28.6, -7.1, 43.4) | 14 | the east ledge; the Index shaft edge is inside |
+| 22 | THE GENERATOR | c40_a3 | (175.8, -45.3, 32.1) | 12 | moved by the verify pass |
+| 23 | SHUTTLE BAY, FLOODED | d20_hangar | (-8.7, -61.5, -82.3) | 12 | |
+| 24 | THE CONTROL DECK | d20_control | (17.7, -100.9) | 14 | widened by the verify pass |
+| 26 | ENGINE ROOM | d40e | (-93.0, -1.3, 2.7) | 14 | the `engine_room` trigger centre |
+| 27 | THE LAST RUN | d40h | (1052.1, -3.8) | 18 | `grand_finale` |
+| 9, 10, 20, 21 | LANDFALL, HIGH GROUND, ICEFALL, WHITEOUT | | | 22 | as baked |
+
+**Her answers:**
+
+* **Contract step = stars + level offset** (she confirmed; section 3.1 is corrected by the M1 patch). A 3 star contract at NORMAL plays like today's free play, a 4 star contract at LEGENDARY is the hardest (x1.5), and a 1 star contract at EASY is the easiest (x0.5).
+* **Rooms stay.** Her words: "Keep rooms. let there be multiple rooms for some maps. Arena can be a variety of sizes. Arena is mostly useful for open maps where we want to contain players. If a map is really small already, no need to contain." So M2 changes the arena model:
+  * A contract's play area is the **connected floor** the bake's flood fill reaches from the start. It may join **several rooms** through doors and halls, up to a cell budget.
+  * The **barrier is optional**. It is on for open ground (radius 18 to 22, as today), and **off** where the rooms' own walls already contain the fight. A contract row says which. Without a barrier, spawns, the weapon ring and the hunt use the joined floor, not a circle.
+  * Arena size varies per contract. The spawn minimum distance (today a fixed 10 wu, `FFSP_NEAR_WU`) and the weapon ring scale with the area, in the bake **and in `level.c`** (the verify pass found the runtime never scales it).
+  * The bake takes floor heights from the collision BSP inside buildings (b30b, c40_a3, d20_control, d40e: the render census misses floors there).
+* **INDEX VAULT: a fall into the shaft kills, as in the campaign.** The bots must keep off the edge; their move and cover picks get the arena's no-go cells.
+* **Halo 2 content in OUTPOST is not a secret** (her words: "Only Master Chief 2 and Cortana jiggles are easter eggs. Having Halo 2 content in Outpost is not."). The WAR GAMES maps, the Halo 2 converter and its notes are named openly in docs, README and commits.

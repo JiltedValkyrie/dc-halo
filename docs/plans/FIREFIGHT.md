@@ -15,6 +15,10 @@ waves, Dummy).
   With the 128 byte package header 620 bytes: two blocks on the card, always (it was ten runs, 292 bytes; FFR1 files read as an empty table, nothing had shipped); no card = the table lives in RAM for the session and the page says so.
 - **When a run is recorded** (`firefight_record_run`, once a run): at death, at B on the victory screen, or when the pause menu quits in a wave (the wave in progress counts with the health
   he has, as at a death); main.c compares the table before and after `level_firefight` and writes the file when it changed. Loaded at start (`menu.ff_table`).
+- **DIFFICULTY** (M1 of docs/plans/OUTPOST_MISSIONS.md, 2026-10-25, no version step): entry byte 6 bit 0 won, bits 1-7 the contract (0 free play); byte 7 bit 0 endless, bits 1-3 step + 1, bits 4-6 level + 1
+  (`ffr_entry_step` / `ffr_entry_level`: 0 in both, every row from before, reads step 3 and NORMAL). Byte 5 stays side | ARENA pick << 4. The FILE flags byte keeps the page's DIFFICULTY in bits 4-6 as
+  level + 1 (`ffd_level_from_flags`), beside FRAME RATE (bit 0) and PLAYERS (bits 1-3). The list shows the word's first letter (E N H L), the card the word. `ffr_entry_set_difficulty` writes step 3 at NORMAL
+  as 0 / 0, so a NORMAL free-play row is byte for byte an old row. KNOWN downgrade gap: an older build (which reads bytes 6 and 7 whole) shows every other new row as endless, and a contract row as won.
 - **Not recorded**: names (no keyboard: the list is by rank), the seed.
 
 ## TP2, third person polish (77, 2026-10-25; plan D:/tmp/patches/77_tp2_plan.md)
@@ -94,6 +98,23 @@ set, `video_apply_preset(PERFORMANCE)`, `frame_rate` UNCAPPED (`frame_pace_inter
 - **Boot checks.** The row (60 first, LEFT / RIGHT, the notes); a 60 run looks like Performance (no AA, 50 % draw), the debug line per wave (1, 5, 10 on both arenas); pause VIDEO changes during a run then QUIT:
   the main menu VIDEO pages show the saved set, and a power cycle too (HALOCFG unchanged); a music volume change in that pause menu is saved; the choice survives a power cycle (HALOFIRE).
 - **Known limit.** QUALITY XTREME at 320x240 in the pause menu during a 60 run asks for the save-and-quit (launch 8) as in the campaign; `menu_save_failed` then puts back `video_before`, the profile.
+
+## DIFFICULTY (88, M1 of docs/plans/OUTPOST_MISSIONS.md, 2026-10-25; coded, host tested, not booted)
+
+**DEPARTURE, not OpenCE** (OpenCE has no Firefight; the words are the campaign's, its difficulty code is not touched). The page row DIFFICULTY sits after ARENA (`MENU_FF_ROW_DIFF` 2; the page rows are now
+FIGHT, ARENA, DIFFICULTY, FRAME RATE, PLAYERS, START, HIGH SCORES, CODEX, `MENU_FF_ROWS` 8): EASY / NORMAL / HEROIC / LEGENDARY, default NORMAL, kept in the HALOFIRE flags (bits 4-6). One table of seven
+steps, `ffd_steps` in `src/firefight_difficulty.h`; **step 3 is today's tuning** and every `_at` function in `firefight_waves.h` takes today's untouched path there (`tests/firefight_waves_test.c` pins it bit for bit,
+waves -2..30). Free play: step = 3 + offset (EASY -1 .. LEGENDARY +2), so 2..5; a contract (M3): `ff_step_of(stars, level)` = stars + offset, 0..6. `level_firefight` reads the row once a visit
+(`ff_match_level` / `ff_match_step`, serial line `FIREFIGHT DIFFICULTY ...`), `ff_dir_set_step` after `ff_dir_init`. An OUTPOST contract run (`ff.mission >= 0`) plays step 3 and records NORMAL until M3
+gives it `ff_step_of(stars, level)`, so the row cannot move a contract's SUPPLY, EARNED or clear before the MISSIONS page explains it. What a step moves: units a wave (`ff_wave_units_at`, rounded, at least 1),
+the composer's plan (`ffm_compose_at` in `firefight_spawn`: the same count, the kinds, weapons and early-wave rule of `ff_kind_wave_at` = wave + the step's reach shift clamped to 1..10, and the threat budget
+`ff_budget_at` = `ffm_budget(wave)` x the step's units, so the extra units are the wave's mix and not all grunts; the hash and the plan's cache key stay the real wave), the burst gap (`ff_wave_interval_at`), the
+damage share (`ff_wave_damage_scale_at`: the step's points added, in [0.25, 1.0], so HEROIC / LEGENDARY add nothing from wave 9), the director's fallback reach (`ff_roster_reach_at`, the same shifted wave),
+the live cap (`ff_dir_live_cap`: a MAYHEM wave keeps the larger of its own 16 and the step's), the enemies' body and shield (`firefight_difficulty_shape`, after MAYHEM's shape, also on a Ghost's driver; owed per
+row in `ff.row_diff` and paid by `firefight_difficulty_owed` on the first tick the unit is resident, since above 12 alive a new unit can wait for an actor slot; KNOWN difference as for the shape: a unit made
+again from its row after a suspension has the variant's health) and the score (`ff_step_score`, once per wave in `firefight_wave_end` and in `ff_open_wave_score`). `tests/firefight_mix_test.c` pins step 3's
+plans byte for byte and that HEROIC's wave 5 can bring stealth elites and the threat of waves 7-10 rises with the step.
+The armour tier, the base and affinity never change the step. MAYHEM's 12 extra units are not scaled.
 
 ## Third person (`FIREFIGHT_THIRD_PERSON`, level.c)
 

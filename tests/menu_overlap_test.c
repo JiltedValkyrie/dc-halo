@@ -147,6 +147,7 @@ int main(int argc, char **argv) {
                         m.op.contracts = (v & 1) ? 0xFFFFFFu : (v & 2) ? 0x49u : 0u;   /* the ARENA row's contract status line, cleared and not */
                         m.ff_table.flags = (uint8_t)((v & 4) ? FFR_FLAG_FPS30 : 0);
                         m.ff_table.flags = (uint8_t)ffa_flags_with_players(m.ff_table.flags, (unsigned)(v % 4) + 1u);
+                        m.ff_table.flags = (uint8_t)ffd_flags_with_level(m.ff_table.flags, (unsigned)(v % FF_DIFFS));   /* DIFFICULTY: every word's card */
                         snprintf(what, sizeof(what), "FIREFIGHT wide %d row %d side %d arena %d v %d", wide, row, side, arena, v);
                         check_page(&m, wide);
                     }
@@ -170,7 +171,7 @@ int main(int argc, char **argv) {
                     for (int q = 0; q < OPS_ROSTER; q++) { m.op.bot[q].state = (uint8_t)((q + v) % 3); m.op.bot[q].affinity = (uint8_t)(q * 5); }
                     m.op_row = row % OP_ROWS; m.you_row = row % YOU_ROWS; m.int_row = row % OPS_INTEREST_BITS; m.you_edit = v & 1; m.you_pos = v % OPS_TAG_LEN;
                     m.ff_codex_row = row % FFB_BOTS; m.ff_score_row = row % 10; m.ff_table.count = (uint8_t)(v * 5); m.ff_saved = v & 1;
-                    for (int q = 0; q < FFR_MAX; q++) { m.ff_table.e[q].score = 999999u - (unsigned)q; m.ff_table.e[q].wave = 99; m.ff_table.e[q].side = (uint8_t)((q % 3) | (q % MENU_FF_ARENAS) << 4); m.ff_table.e[q].seconds = 5999; m.ff_table.e[q].kills = 9999; m.ff_table.e[q].humans = 4; m.ff_table.e[q].bots = 3; m.ff_table.e[q].shots[q % 8] = 9; }
+                    for (int q = 0; q < FFR_MAX; q++) { m.ff_table.e[q].score = 999999u - (unsigned)q; m.ff_table.e[q].wave = 255; m.ff_table.e[q].won = 1; ffr_entry_set_difficulty(&m.ff_table.e[q], (unsigned)(q % FF_STEPS), (unsigned)((q + v) % FF_DIFFS), (q & 1) ? 127u : 0u); m.ff_table.e[q].side = (uint8_t)((q % 3) | (q % MENU_FF_ARENAS) << 4); m.ff_table.e[q].seconds = 5999; m.ff_table.e[q].kills = 9999; m.ff_table.e[q].humans = 4; m.ff_table.e[q].bots = 3; m.ff_table.e[q].shots[q % 8] = 9; }
                     for (int q = 0; q < OPS_BACKSTORY; q++) m.op.backstory[q] = (uint8_t)((row + q + v) % OPS_BACKSTORY_CHOICES);
                     m.op.interests = (uint16_t)(v == 1 ? 0x8001u : v == 2 ? 0xE000u : 0u); memcpy(m.op.tag, v == 3 ? "WWW" : "A0Z", 3);
                     m.dg_view = v % 3; m.dg_row = row % DISCOG_TRACKS; m.dg_album = row & 1; m.dg_button = row % DG_BUTTONS;   /* DISCOGRAPHY, as menu_draw_test sets it */

@@ -3,7 +3,7 @@
  * File = 16 byte header + body, always OPS_FILE_BYTES (896) long so it is two VMU blocks with the 128 byte package header and never has to grow; the body now uses OPS_BODY_BYTES, the rest is zero and reserved.
  *   header: "HPST" | version u8 | pad u8 | used u16 (the body bytes the crc covers) | crc32 u32 of the body[used] | pad u32
  *   body (little endian, field by field, never a struct dump):
- *     0  profile (16): tag[3] A-Z 0-9 | gender u8 | colour u8 | interests u16 | flags u8 | backstory[5] | armoury_pick u8 (the BASE page's ARMOURY choice, 0..3) | pad 2
+ *     0  profile (16): tag[3] A-Z 0-9 | gender u8 | colour u8 | interests u16 | flags u8 | backstory[5] | armoury_pick u8 (the BASE page's ARMOURY choice, 0..3) | mission_difficulty u8 (level + 1, 0 reads NORMAL) | pad 1
  *     16 progress (32): contracts u32 (24 bits: arena * 3 + side) | best_wave[8] | supply u32 | earned u32 | medals u16 | tier u8 | seed u8 | runs u16 | wins u16 | last_arena | last_side | last_result | pad
  *     48 base (8): level[6] 0..3 | pad 2
  *     56 team (8): slot[3] roster id or 0xFF | pad 5
@@ -19,6 +19,7 @@
 #include <string.h>
 
 #include "outpost.h"   /* OUTPOST_RELEASE */
+#include "firefight_difficulty.h"   /* FF_DIFF_*: the MISSIONS page's DIFFICULTY */
 
 #define OPS_FILE_NAME "HALOPOST"
 #define OPS_MAGIC "HPST"
@@ -70,6 +71,7 @@ typedef struct {
     uint8_t flags;
     uint8_t backstory[OPS_BACKSTORY];
     uint8_t armoury_pick;      /* the BASE page's ARMOURY choice: an index into outpost_base.h obase_armoury_picks (0..3); 0 in a file from before it */
+    uint8_t mission_difficulty;   /* the player's MISSION DIFFICULTY (docs/plans/OUTPOST_MISSIONS.md 3.1 and 4): FF_DIFF_* 0..3; body byte 14 (a pad byte before) keeps level + 1, so 0 (an older file) reads NORMAL */
     /* progress */
     uint32_t contracts;        /* bit arena * 3 + side: cleared at wave 10 */
     uint8_t best_wave[OPS_ARENAS];
@@ -103,6 +105,7 @@ static inline void ops_default(ops_t *o) {
     memcpy(o->tag, "SPC", 4);
     o->colour = 160;
     o->flags = OPS_F_ROMANCE;
+    o->mission_difficulty = FF_DIFF_NORMAL;
     memset(o->slot, OPS_SLOT_NONE, sizeof(o->slot));
     o->bot[0].state = OPS_BOT_RECRUITED;
     o->slot[0] = 0;
@@ -120,6 +123,7 @@ static inline void ops_sanitize(ops_t *o) {
     { unsigned n = 0; for (int b = 0; b < OPS_INTEREST_BITS; b++) if (o->interests >> b & 1u) { if (++n > OPS_INTEREST_PICKS) o->interests &= (uint16_t)~(1u << b); } }
     for (int i = 0; i < OPS_BACKSTORY; i++) if (o->backstory[i] >= OPS_BACKSTORY_CHOICES) o->backstory[i] = 0;
     if (o->armoury_pick > 3) o->armoury_pick = 0;
+    if (o->mission_difficulty >= FF_DIFFS) o->mission_difficulty = FF_DIFF_NORMAL;
     o->contracts &= (1u << OPS_CONTRACTS) - 1u;
     for (int i = 0; i < OPS_ARENAS; i++) if (o->best_wave[i] > 99) o->best_wave[i] = 99;
     if (o->supply > OPS_SUPPLY_MAX) o->supply = OPS_SUPPLY_MAX;
@@ -154,6 +158,7 @@ static inline unsigned ops_pack(const ops_t *src, uint8_t *out) {
     b[3] = o.gender; b[4] = o.colour; ops_put16(b + 5, o.interests); b[7] = o.flags;
     memcpy(b + 8, o.backstory, OPS_BACKSTORY);
     b[13] = o.armoury_pick;
+    b[14] = (uint8_t)(o.mission_difficulty + 1u);
     uint8_t *p = b + 16;
     ops_put32(p, o.contracts);
     memcpy(p + 4, o.best_wave, OPS_ARENAS);
@@ -191,6 +196,7 @@ static inline int ops_unpack(ops_t *o, const uint8_t *d, unsigned size) {
     o->gender = b[3]; o->colour = b[4]; o->interests = ops_get16(b + 5); o->flags = b[7];
     memcpy(o->backstory, b + 8, OPS_BACKSTORY);
     o->armoury_pick = b[13];
+    o->mission_difficulty = b[14] >= 1u && b[14] <= FF_DIFFS ? (uint8_t)(b[14] - 1u) : (uint8_t)FF_DIFF_NORMAL;
     const uint8_t *p = b + 16;
     o->contracts = ops_get32(p);
     memcpy(o->best_wave, p + 4, OPS_ARENAS);
@@ -268,6 +274,9 @@ static inline unsigned ops_facility(const ops_t *o, unsigned f) { return f < OPS
 static inline int ops_base_open(const ops_t *o) { return ops_arena_cleared(o, 2); }
 
 /* the profile */
+/* MISSION DIFFICULTY (M3's MISSIONS page sets it; firefight_difficulty.h ff_step_of turns it and a contract's stars into the step) */
+static inline unsigned ops_mission_difficulty(const ops_t *o) { return o->mission_difficulty < FF_DIFFS ? o->mission_difficulty : (unsigned)FF_DIFF_NORMAL; }
+static inline void ops_set_mission_difficulty(ops_t *o, unsigned level) { o->mission_difficulty = (uint8_t)(level < FF_DIFFS ? level : FF_DIFF_NORMAL); }
 static inline int ops_interest_has(const ops_t *o, unsigned bit) { return bit < OPS_INTEREST_BITS && (o->interests >> bit & 1u); }
 static inline unsigned ops_interest_count(const ops_t *o) { unsigned n = 0; for (int b = 0; b < OPS_INTEREST_BITS; b++) n += o->interests >> b & 1u; return n; }
 /* toggles an interest; turning one on past three picks is refused (returns 0) */

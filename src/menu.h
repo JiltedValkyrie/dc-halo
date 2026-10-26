@@ -64,12 +64,13 @@ typedef struct {
 #define FIREFIGHT_MODE 1
 #define MENU_FF_ARENAS 12   /* firefight.h FF_PICKS (level.c asserts it): PURGATORY, TERMINUS, the real-level LANDFALL, HIGH GROUND (b30), ICEFALL, WHITEOUT (c40), then OUTPOST's six flat missions LANDFALL, SALT PAN, KESTREL YARD, VARGA RING, LOW CAIRN, DEAD LIGHT */
 #define MENU_FF_SIDES 3   /* FLOOD, COVENANT, FORERUNNER (OUTPOST O10: the side is offered only with OUTPOST_RELEASE and only when level_firefight_sides has its bit); firefight_waves.h FF_SIDES may be smaller until the sentinels land (level.c asserts >=) */
-#define MENU_FF_ROWS 7    /* PAGE_FIREFIGHT: FIGHT, ARENA, FRAME RATE, PLAYERS, START, HIGH SCORES, CODEX */
-#define MENU_FF_ROW_FPS 2
-#define MENU_FF_ROW_PLAYERS 3   /* 1 to 4: you and up to three Chief bots (src/firefight_allies.h), kept in HALOFIRE (ffa_players_from_flags) */
-#define MENU_FF_ROW_START 4
-#define MENU_FF_ROW_SCORES 5
-#define MENU_FF_ROW_CODEX 6   /* the CODEX of the bots (PAGE_FF_CODEX, src/firefight_bots.h) */
+#define MENU_FF_ROWS 8    /* PAGE_FIREFIGHT: FIGHT, ARENA, DIFFICULTY, FRAME RATE, PLAYERS, START, HIGH SCORES, CODEX */
+#define MENU_FF_ROW_DIFF 2   /* EASY / NORMAL / HEROIC / LEGENDARY (src/firefight_difficulty.h, docs/plans/OUTPOST_MISSIONS.md 3.1), default NORMAL = today's waves, kept in HALOFIRE (ffd_level_from_flags) */
+#define MENU_FF_ROW_FPS 3
+#define MENU_FF_ROW_PLAYERS 4   /* 1 to 4: you and up to three Chief bots (src/firefight_allies.h), kept in HALOFIRE (ffa_players_from_flags) */
+#define MENU_FF_ROW_START 5
+#define MENU_FF_ROW_SCORES 6
+#define MENU_FF_ROW_CODEX 7   /* the CODEX of the bots (PAGE_FF_CODEX, src/firefight_bots.h) */
 /* PAGE_OUTPOST (the hub): one row per OUTPOST screen, in this order; a piece that adds a screen adds its row here and in menu.c / menu_draw.c (op_*) */
 enum { OP_ROW_MISSIONS, OP_ROW_ROSTER, OP_ROW_BASE, OP_ROW_YOU, OP_ROW_CODEX, OP_ROW_STORY, OP_ROWS };
 /* PAGE_OP_BASE (docs/plans/OUTPOST_BASE.md): the six facilities (outpost_base.h OBA_*, the order of HALOPOST base[]), then PRACTICE (the SHOOTING RANGE run, launch 10) */
@@ -310,8 +311,8 @@ typedef struct {
     int scheme_warn_choice;    /* PAGE_SCHEME_WARN: 0 KEEP DUAL STICK, 1 CHOOSE ANOTHER, session only */
     int music_enabled, music_volume, effects_enabled;
     int rumble_strength;       /* RUMBLE STRENGTH: an index into menu_rumble_percent, 0..RUMBLE_STRENGTH_STEPS - 1 (OFF, 25, 50, 75, 100, 125, 150 %); HALOCFG byte 321 bits 5-7 (settings.c) */
-    int ff_side, ff_row, ff_arena;   /* PAGE_FIREFIGHT: the side the waves are made of (firefight_waves.h FF_SIDE_*: 0 FLOOD, 1 COVENANT), the arena (firefight.h FF_ARENA_*: 0 PURGATORY, 1 TERMINUS) and the row (0 FIGHT, 1 ARENA, 2 FRAME RATE, 3 START, 4 HIGH SCORES); session only.
-                                      * FRAME RATE (30 / 60) is ff_table.flags FFR_FLAG_FPS30, kept in HALOFIRE (not HALOCFG) */
+    int ff_side, ff_row, ff_arena;   /* PAGE_FIREFIGHT: the side the waves are made of (firefight_waves.h FF_SIDE_*: 0 FLOOD, 1 COVENANT), the arena (firefight.h FF_ARENA_*: 0 PURGATORY, 1 TERMINUS) and the row (MENU_FF_ROW_*: 0 FIGHT, 1 ARENA, 2 DIFFICULTY, 3 FRAME RATE,
+                                      * 4 PLAYERS, 5 START, 6 HIGH SCORES, 7 CODEX); session only. FRAME RATE (30 / 60) is ff_table.flags FFR_FLAG_FPS30, DIFFICULTY its bits 4-6, kept in HALOFIRE (not HALOCFG) */
     int dg_view, dg_row, dg_album, dg_button;   /* PAGE_DISCOG: the view (DG_VIEW_*), the highlighted row of the list / album, the album being browsed, the player's button; session only */
     uint8_t dg_present[DISCOG_MAX_TRACKS];     /* the tracks whose file is on this disc (main.c probes them when the page opens); the lists show only these */
     uint32_t dg_length_ms[DISCOG_MAX_TRACKS];  /* each present track's length (its DCM header) */

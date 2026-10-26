@@ -81,6 +81,8 @@ int main(int argc, char **argv) {
                 m.ff_arenas[0] = 0x33u; m.ff_arenas[1] = 0x0Fu;   /* the ARENA card with four chips: c40's ICEFALL, WHITEOUT; b30's LANDFALL, HIGH GROUND (the longest name) */
                 if (variant & 2) m.ff_arena = (variant & 1) ? 3 : 5;
                 for (int q = 0; q < 10; q++) m.ff_table.e[q].side = (uint8_t)((m.ff_table.e[q].side & 15u) | (unsigned)(q % MENU_FF_ARENAS) << 4);   /* every arena's name in a HIGH SCORES note */
+                for (int q = 0; q < 10; q++) ffr_entry_set_difficulty(&m.ff_table.e[q], (unsigned)(q % FF_STEPS), (unsigned)((q + variant) % FF_DIFFS), q & 1 ? 127u : 0u);   /* DIFFICULTY: every word, the widest contract number */
+                m.ff_table.flags = (uint8_t)ffd_flags_with_level(m.ff_table.flags, (unsigned)((row + variant) % FF_DIFFS));   /* the DIFFICULTY card at every level */
                 m.story_row = row * 5 % OD_DOCS; m.cdx_tab = variant & 1; m.op.global_hi = variant & 1 ? 0xFFFFFFFFu : 0u; m.op.flags = (uint8_t)(m.op.flags | (variant & 2 ? OPS_F_INTRO_SEEN : 0));
                 m.cdx_row = row; m.cdx_scroll = variant * 5;
                 m.talk_id = row; m.talk_stage = variant & 1; m.talk_sel = row; m.talk_choice_kind = 1 + variant % 3;

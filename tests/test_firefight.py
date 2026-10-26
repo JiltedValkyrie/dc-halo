@@ -378,7 +378,8 @@ class FirefightPins(unittest.TestCase):
         """The composer picks every unit (kind and weapon by the wave); the weapon override is applied every tick; the shot's sound follows the actor's own trigger."""
         level = read("src/level.c")
         spawn = level[level.index("static int firefight_spawn(const ff_order_t *o) {"):]
-        for needle in ("ffm_compose(&ff_mix, ff_mix_e, ff_mix_n, wave, ff_wave_units(wave) + (ff_dir_is_mayhem(&ff.dir) ? FF_MAYHEM_EXTRA_UNITS : 0u), ff.dir.seed);",
+        for needle in ("ffm_compose_at(&ff_mix, ff_mix_e, ff_mix_n, wave, ff_kind_wave_at(wave, ff.dir.step), ff_wave_units_at(wave, ff.dir.step) + (ff_dir_is_mayhem(&ff.dir) ? FF_MAYHEM_EXTRA_UNITS : 0u), ff.dir.seed,",
+                       "ff_budget_at(ffm_budget(wave), ff.dir.step));",
                        "const ffm_unit_t *mu = ffm_next(&ff_mix);", "ff_row_weapon[row] = row_weapon;"):
             self.assertIn(needle, spawn[:4000], needle)
         for needle in ("a->ai_trigger = ff_kind_trigger[k];", "ff_mix_apply_weapons();", "ff_mix_reset();", "m->stance_idle[k] >= 0) e->override_mask |=",
@@ -433,10 +434,38 @@ class FirefightPins(unittest.TestCase):
         for text in (readme, controls):
             self.assertIn("FRAME RATE", text)
             self.assertIn("PERFORMANCE", text)
-        self.assertIn("FIGHT, ARENA, FRAME RATE, PLAYERS, START and HIGH SCORES", controls)
-        self.assertIn("FIGHT, ARENA, FRAME RATE, PLAYERS, START, HIGH SCORES, CODEX", read("docs/MENU_LAYOUT.md"))
+        self.assertIn("FIGHT, ARENA, DIFFICULTY, FRAME RATE, PLAYERS, START and HIGH SCORES", controls)
+        self.assertIn("FIGHT, ARENA, DIFFICULTY, FRAME RATE, PLAYERS, START, HIGH SCORES, CODEX", read("docs/MENU_LAYOUT.md"))
         for word in ("RAM", "VRAM", "memory", "CPU", "GPU"):   # the lead's rule for menu notes: what the option does, not what it costs
             self.assertNotIn(word, draw[draw.index("static const char *const rate_notes"):draw.index("const int rate =")])
+
+    def test_difficulty_row_and_docs(self):
+        """DIFFICULTY (docs/plans/OUTPOST_MISSIONS.md 3.1, M1): the row after ARENA, the HALOFIRE flag bits, the step into the run, the score once, the words on the HIGH SCORES list, the docs.
+        The numbers are host tested by tests/firefight_waves_test.c (step 3 = today), firefight_record_test.c (the bits) and menu_test.c (the row)."""
+        menu_h, menu_c, draw, level = read("src/menu.h"), read("src/menu.c"), read("src/menu_draw.c"), read("src/level.c")
+        self.assertIn("#define MENU_FF_ROW_DIFF 2", menu_h)
+        self.assertIn("m->ff_table.flags = (uint8_t)ffd_flags_with_level(m->ff_table.flags, next);", menu_c)
+        self.assertIn('list_row(p, MENU_FF_ROW_DIFF, "DIFFICULTY", diff_value', draw)
+        self.assertLess(draw.index('list_row(p, 1, "ARENA"'), draw.index('"DIFFICULTY", diff_value'))
+        self.assertLess(draw.index('"DIFFICULTY", diff_value'), draw.index('"FRAME RATE", rate_value'))
+        self.assertIn("ff_match_level = ffd_level_from_flags(record ? record->flags : 0u);", level)
+        self.assertIn("ff_dir_set_step(&ff.dir, ff.mission >= 0 ? (unsigned)FF_STEP_TODAY : ff_match_step);", level)   # a contract plays step 3 until M3 rates it
+        self.assertIn("if (!ff.row_diff[row] && ff.dir.step != FF_STEP_TODAY) { ff.row_diff[row] = 1; ff.diff_owed++; }", level)   # the health is owed until the unit is resident
+        self.assertIn("firefight_difficulty_owed();", level[level.index("static void firefight_tick("):])
+        self.assertIn("ff_step_score(ff_wave_close(&ff.wave, wave, health, &callouts), ff.dir.step)", level)
+        self.assertEqual(level.count("ff_step_score("), 2)   # once per wave: the closed wave and the open one, never on the total
+        self.assertIn("ffr_entry_set_difficulty(&e, ff.dir.step, ff.mission >= 0 ? (unsigned)FF_DIFF_NORMAL : ff_match_level, 0u);", level)
+        self.assertIn("ff_wave_units_at(wave, ff.dir.step)", level)   # the composer's count is the director's
+        self.assertIn("DEPARTURE, not OpenCE", read("src/firefight_difficulty.h"))
+        note = draw[draw.index("} else if (m->ff_row == MENU_FF_ROW_DIFF) {"):draw.index("} else if (m->ff_row == MENU_FF_ROW_FPS) {")]
+        for word in ("RAM", "VRAM", "memory", "CPU", "GPU", " wu", "triangle", "vert"):
+            self.assertNotIn(word, note)
+        readme, controls = read("README.md"), read("docs/CONTROLS.md")
+        self.assertIn("- **DIFFICULTY**", readme)
+        for words in ("**EASY**", "**HEROIC**", "**LEGENDARY**", "points x 0.80", "points x 1.15", "points x 1.30", "**14 alive**"):
+            self.assertIn(words, readme)
+        self.assertIn("on DIFFICULTY EASY, NORMAL, HEROIC or LEGENDARY", controls)
+        self.assertIn("bits 4-6", read("docs/plans/OUTPOST_MISSIONS.md"))
 
 
 if __name__ == "__main__":

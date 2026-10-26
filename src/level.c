@@ -775,6 +775,9 @@ static int ff_fps60, ff_profile_held;
 /* The match about to start (level_firefight sets both from the PLAYERS bits of the HALOFIRE flags): human players and Chief bots. A solo match is 1 and 0; the HIGH SCORES entry and the CARNAGE REPORT
  * carry them (ff.humans / ff.bots; the bots are the ones firefight_allies_start really stood up). */
 static int ff_match_humans = 1, ff_match_bots;
+/* DIFFICULTY (docs/plans/OUTPOST_MISSIONS.md 3.1; Halo: DCE DEPARTURE): the FIREFIGHT page's row, from the HALOFIRE flags (ffd_level_from_flags, NORMAL without a file) and the step it gives free play (ff_step_free: NORMAL is
+ * step 3, today's tuning). Every run of the visit plays it; the HIGH SCORES entry keeps both. M3's contracts will pass ff_step_of(stars, level) instead. */
+static unsigned ff_match_level = FF_DIFF_NORMAL, ff_match_step = FF_STEP_TODAY;
 #define FIREFIGHT_THIRD_PERSON 1   /* 0: the first person view of piece A and B */
 /* FIREFIGHT (OUTPOST too): every object draws to at least this far, at every quality (the user, 2026-10-25: "too hard to see anything"). Enemies and the bots' bodies are not on the OBJECT DISTANCE slider: they
  * use MODEL_FAR (15 wu x the DRAW DISTANCE scale: 6 wu on Balanced, 7.5 on Performance, FRAME RATE 60's profile); props and allies use the slider (12 / 16 wu on Performance / Balanced). An arena is 28-36 wu across.
@@ -827,6 +830,8 @@ static struct {
     float row_scale[FF_SPAWN_ROWS];       /* MAYHEM: the size of the unit in this row (0: 1.0), drawn by sync_actor_models */
     uint8_t row_fresh[FF_SPAWN_ROWS];     /* a unit placed this frame that firefight_mayhem_apply has not shaped yet */
     uint8_t row_wish[FF_SPAWN_ROWS];
+    uint8_t row_diff[FF_SPAWN_ROWS];      /* DIFFICULTY: a unit made at a step other than 3 whose health firefight_difficulty_shape has not scaled yet (it may become resident frames later) */
+    unsigned diff_owed;                   /* rows with row_diff set: firefight_tick scans the actors only while some are owed */
     int score;                      /* the closed waves' scores */
     unsigned kills;
     unsigned shots[WPN_TYPES], kill_with[WPN_TYPES];
@@ -856,7 +861,7 @@ static struct {
     float fly_clock;                          /* O10: the seconds not yet flown (the flight steps whole ticks) */
 } ff;
 /* The score of the wave in progress that is not in ff.score yet: 0 once firefight_wave_end has closed it (BREAK, FINISH). */
-static int ff_open_wave_score(int wave, float health) { return ff.wave_closed || wave <= 0 ? 0 : ff_wave_score(wave, ff.wave.kills, health, ff.wave.style); }
+static int ff_open_wave_score(int wave, float health) { return ff.wave_closed || wave <= 0 ? 0 : ff_step_score(ff_wave_score(wave, ff.wave.kills, health, ff.wave.style), ff.dir.step); }   /* at the run's DIFFICULTY step, as a closed wave */
 /* FIREFIGHT allies (src/firefight_allies_drive.h; Halo: DCE DEPARTURE, not OpenCE: no Firefight, no bots). The Chief bots are the last FF_BOT_ROWS rows of the package: marine class actors (faction
  * human, so the campaign's own fight, sight and death code runs) that are not drawn as actors but as the Chief's body (firefight_bot_bodies, like the third person player). They are not
  * enemies: out of the live count, the wave director and the kill ledger. ff_allies is the match's state (who is downed, who revives whom). */
@@ -18727,6 +18732,25 @@ static void firefight_mayhem_shape(int slot, gameplay_actor_t *a) {
     if (ff.row_wish[row] == FF_WISH_GIANT) gameplay_set_speed_scale(slot, 0.35f);
 }
 
+/* DIFFICULTY: a wave's new unit (and a Ghost's driver) gets the step's health x on its body and shield (ffd_steps; Halo: DCE DEPARTURE). Step 3 leaves the actor as the variant made it. Applied once per row
+ * (ff.row_diff, set by firefight_spawn): where MAYHEM's shape is (after it: a giant has 4x the health, then the step's share), or by firefight_difficulty_owed on the first tick the unit is resident (above 12 alive
+ * a new unit can wait for a free actor slot); KNOWN difference, as for the shape: a unit that suspends and is made again from its row has the variant's health. */
+static void firefight_difficulty_shape(gameplay_actor_t *a) {
+    const uint32_t row = a->id;
+    if (row >= FF_SPAWN_ROWS || !ff.row_diff[row]) return;
+    ff.row_diff[row] = 0;
+    if (ff.diff_owed) ff.diff_owed--;
+    const float hp = ff_step_health(ff.dir.step);
+    a->health *= hp; a->max_body *= hp; a->shield *= hp; a->max_shield *= hp;
+}
+static void firefight_difficulty_owed(void) {
+    if (!ff.diff_owed) return;
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        gameplay_actor_t *a = &gameplay.actors[i];
+        if (a->occupied && a->state != GP_DEAD) firefight_difficulty_shape(a);
+    }
+}
+
 /* FIREFIGHT's music by (arena, wave) (src/discography.h discog_arena_track, 83's table: PURGATORY Svet Sinteze all the way, TERMINUS AnniH8tion for waves 1 to 9 and No God Amongst Men for wave 10 and on). The songs are the arena copies
  * the discs carry in the host map's music pak (mono 32 kHz ADPCM loops with fixed tags, discog_campaign_tag) and play through the campaign's own music path, so a change is dialogue_music_stop then dialogue_music_start, a cut with no fade
  * (the path has none). A copy the pak lacks (a build without them) falls back to the host map's own looping music, or silence; a change is made only when the wanted song changes. DEPARTURE, not OpenCE. */
@@ -18812,7 +18836,9 @@ static int firefight_spawn(const ff_order_t *o) {
     if (!ff_spawn_forced) {   /* the composer: the wave's kind and weapon for this unit, from the run's seed (firefight_mix.h); the director's own pick stays the fallback */
         if (!ff_mix_ready) ff_mix_prepare();
         const int wave = ff.dir.wave < 1 ? 1 : ff.dir.wave;
-        if (ff_mix.wave != wave || !ff_mix.count) ffm_compose(&ff_mix, ff_mix_e, ff_mix_n, wave, ff_wave_units(wave) + (ff_dir_is_mayhem(&ff.dir) ? FF_MAYHEM_EXTRA_UNITS : 0u), ff.dir.seed);
+        if (ff_mix.wave != wave || !ff_mix.count)   /* DIFFICULTY: the step's count, kinds (ff_kind_wave_at) and budget (ff_budget_at); step 3 is ffm_compose's own numbers */
+            ffm_compose_at(&ff_mix, ff_mix_e, ff_mix_n, wave, ff_kind_wave_at(wave, ff.dir.step), ff_wave_units_at(wave, ff.dir.step) + (ff_dir_is_mayhem(&ff.dir) ? FF_MAYHEM_EXTRA_UNITS : 0u), ff.dir.seed,
+                           ff_budget_at(ffm_budget(wave), ff.dir.step));
         const ffm_unit_t *mu = ffm_next(&ff_mix);
         if (mu && mu->entry < ff_ros.count) {
             ri = mu->entry;
@@ -18844,6 +18870,7 @@ static int firefight_spawn(const ff_order_t *o) {
     ff.row_scale[row] = 0.0f;
     ff.row_wish[row] = wish == FF_WISH_CARRIER ? (uint8_t)FF_WISH_NORMAL : wish;
     ff.row_fresh[row] = (uint8_t)(ff.row_wish[row] != FF_WISH_NORMAL);
+    if (!ff.row_diff[row] && ff.dir.step != FF_STEP_TODAY) { ff.row_diff[row] = 1; ff.diff_owed++; }   /* DIFFICULTY: the new unit's health is owed (firefight_difficulty_shape) */
     if (ff.row_fresh[row] && wish == FF_WISH_GIANT) ff.row_scale[row] = ff_ros.kind[ri] == GP_INFECTION ? 5.0f : 2.4f;   /* known now so the draw never shows it small */
     else if (ff.row_fresh[row]) ff.row_scale[row] = wish == FF_WISH_BIG ? 1.3f : 0.7f;
     float at[3] = { o->x, o->y, firefight_bsp_spot_z(o->x, o->y) };   /* z 0 on the plane; a BSP arena's spot's floor */
@@ -18952,7 +18979,7 @@ static void firefight_wave_end(int wave, int by_timer) {
     const float health = (gameplay.player.health + gameplay.player.shield) * 0.5f;
     unsigned callouts = 0;
     const unsigned kills = ff.wave.kills, style_before = ff.wave.style;
-    const int gained = ff_wave_close(&ff.wave, wave, health, &callouts);
+    const int gained = ff_step_score(ff_wave_close(&ff.wave, wave, health, &callouts), ff.dir.step);   /* DIFFICULTY: the wave's points x the step's score, once (step 3 as they are) */
     ff.score += gained;
     ff.wave_closed = 1;
     firefight_callouts(callouts);
@@ -18998,6 +19025,7 @@ static void firefight_record_run(void) {
     e.seconds = (uint16_t)(ff.dir.clock > 65535.0f ? 65535 : (uint16_t)ff.dir.clock);
     e.kills = (uint16_t)(ff.kills > 65535u ? 65535u : ff.kills);
     e.humans = ff.humans; e.bots = ff.bots;
+    ffr_entry_set_difficulty(&e, ff.dir.step, ff.mission >= 0 ? (unsigned)FF_DIFF_NORMAL : ff_match_level, 0u);   /* DIFFICULTY: the step and the row's word (a contract plays NORMAL until M3); contract 0 until M3 passes the chain's number */
     for (unsigned k = 0; k < WPN_TYPES && k < FFR_WEAPONS; k++) e.shots[k] = (uint16_t)(ff.shots[k] > 65535u ? 65535u : ff.shots[k]);
     const int rank = ffr_insert(ff_record_to, &e);
     ff.rep.rank = rank;   /* the report's NEW HIGH SCORE marker */
@@ -19370,6 +19398,7 @@ static void firefight_ghost_wave_start(void) {
         if (!a->occupied || a->id != (uint32_t)row || a->state == GP_DEAD) continue;
         a->target = -1; a->last_seen = 2.0f;
         memcpy(a->last_target, gameplay.player_pos, sizeof(a->last_target));
+        firefight_difficulty_shape(a);   /* DIFFICULTY: the driver is one of the wave's units */
         if (seat >= 0 && vehicle_enter_actor(&vehicles, &vehicle_defs, vi, seat, i)) a->ai_flags |= GP_AI_SEATED;
         printf("FIREFIGHT wave %d: a Ghost (slot %d) driven by %s\n", ff.dir.wave, vi, ff_ros.kind[roster] == GP_ELITE ? "an elite" : "a jackal");
         break;
@@ -19893,6 +19922,7 @@ static void firefight_tick(float dt, int accept, int back) {
                 gameplay_actor_t *a = &gameplay.actors[i];
                 if (!a->occupied || a->id != (uint32_t)rows[k] || a->state == GP_DEAD) continue;
                 if (ff.row_fresh[rows[k]]) firefight_mayhem_shape(i, a);
+                firefight_difficulty_shape(a);
                 if (ff.dir.wave >= 3) {   /* WAVES: from wave 3 they know where he is (no encounter AI sends them: actor_default_state_alert, as a carrier's forms); waves 1 and 2 find him by sight, slower to engage */
                     a->target = -1; a->last_seen = 2.0f;
                     memcpy(a->last_target, gameplay.player_pos, sizeof(a->last_target));
@@ -19900,6 +19930,7 @@ static void firefight_tick(float dt, int accept, int back) {
                 break;
             }
     }
+    firefight_difficulty_owed();   /* DIFFICULTY: a unit that became resident after its spawn frame gets the step's health now */
     ff_mix_apply_weapons();   /* the composer's weapon on the units it gave one (a new unit at once, a re-spawned one again) */
     if (events & FF_EV_WAVE_END) firefight_wave_end(ff.dir.ended_wave, ff.dir.ended_by_timer);
     firefight_vehicles_tick(events);   /* FFVEH: the Warthog at the run's start and at a wave's end */
@@ -19908,7 +19939,7 @@ static void firefight_tick(float dt, int accept, int back) {
         printf("FIREFIGHT MAYHEM: wave %d, live cap %d, %u units, burst %u\n", ff.dir.wave, FF_MAYHEM_LIVE_CAP, ff.dir.to_spawn, FF_MAYHEM_BURST);
     }
     if (events & FF_EV_WAVE_START) {
-        gameplay_set_player_damage_scale(ff_wave_damage_scale(ff.dir.wave));   /* WAVES: the early waves hurt less (ff_wave_damage_scale) */
+        gameplay_set_player_damage_scale(ff_wave_damage_scale_at(ff.dir.wave, ff.dir.step));   /* WAVES: the early waves hurt less (ff_wave_damage_scale; DIFFICULTY moves it by the step) */
         ff_wave_reset(&ff.wave);
         ff.wave.damaged = 0;
         ff.wave_closed = 0;
@@ -19920,7 +19951,7 @@ static void firefight_tick(float dt, int accept, int back) {
         snprintf(t, sizeof(t), "WAVE %d", ff.dir.wave);
         firefight_say(t);
         printf("FIREFIGHT wave %d begins at %.0f s: %u to make, %u alive, damage x%.2f, roster reach %u of %u\n", ff.dir.wave, (double)ff.dir.clock, ff.dir.to_spawn, live,
-               (double)ff_wave_damage_scale(ff.dir.wave), ff_roster_reach(ff.dir.roster, ff.dir.wave), ff.dir.roster);
+               (double)ff_wave_damage_scale_at(ff.dir.wave, ff.dir.step), ff_roster_reach_at(ff.dir.roster, ff.dir.wave, ff.dir.step), ff.dir.roster);
     }
     if (events & FF_EV_VICTORY) {
         firefight_say("VICTORY");
@@ -27126,6 +27157,9 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     ff_fps60 = !(record && (record->flags & FFR_FLAG_FPS30));
     ff_match_humans = 1; ff_match_bots = (int)ffa_bots_for(ffa_players_from_flags(record ? record->flags : 0u));   /* PLAYERS (HALOFIRE flags; default 2: you and REEF) */
     if (ffa_team_cap_get() >= 0 && ff_match_bots > ffa_team_cap_get()) ff_match_bots = ffa_team_cap_get();   /* OUTPOST: no more bots than the team has (outpost_team.h) */
+    ff_match_level = ffd_level_from_flags(record ? record->flags : 0u);   /* DIFFICULTY (HALOFIRE flags bits 4-6; NORMAL without a file) */
+    ff_match_step = ff_step_free(ff_match_level);
+    printf("FIREFIGHT DIFFICULTY %s: step %u, enemies x%.2f, health x%.2f, score x%.2f\n", ff_diff_names[ff_match_level], ff_match_step, (double)ffd_steps[ff_match_step].units, (double)ff_step_health(ff_match_step), (double)ffd_steps[ff_match_step].score);
     printf("FIREFIGHT enter: %s in %s on %s%s%s, FRAME RATE %s, %lu KB RAM free, %lu KB VRAM free\n", ff_side_names[side], ff_arenas[arena].name, map_info((unsigned)host)->id, host_folder ? " from /cd/" : "", host_folder ? host_folder : "", ff_fps60 ? "60 (PERFORMANCE)" : "30 (saved video)",
            (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
     /* FRAME RATE 60: the run's video set is video_firefight_profile (menu.c), in memory only. pause_menu is main.c's menu: its video is what the pause VIDEO page
@@ -27229,6 +27263,10 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         if (ff.mission >= 0 && !opm_open(outpost.contracts, (unsigned)ff.mission)) ff.mission = -1;   /* ... and only an open one counts (a locked arena played from the plain ARENA row is free play) */
         ff.humans = (uint8_t)ff_match_humans; ff.bots = (uint8_t)ff_match_bots;
         ff_dir_init(&ff.dir, ff_world.seed ^ 0xa5a55a5au, ff_ros.count, ff_arenas[arena].spawn_r, ff_arenas[arena].mayhem);
+        /* DIFFICULTY: the run's step (NORMAL: 3, today's waves). An OUTPOST contract plays step 3 until M3 gives it ff_step_of(stars, level): the row must not move a contract's SUPPLY, EARNED or clear before the MISSIONS page says what it does */
+        ff_dir_set_step(&ff.dir, ff.mission >= 0 ? (unsigned)FF_STEP_TODAY : ff_match_step);
+        gameplay_set_player_damage_scale(ff_wave_damage_scale_at(1, ff.dir.step));   /* the 30 s before wave 1 as wave 1, at the step */
+        if (ff.mission >= 0 && ff_match_step != FF_STEP_TODAY) printf("FIREFIGHT DIFFICULTY: contract %d plays NORMAL (step 3), not the row's %s\n", ff.mission, ff_diff_names[ff_match_level]);
         ff_wave_reset(&ff.wave);
         ff.hit_serial = gameplay.player.hit_serial;
         firefight_say("GET READY");
