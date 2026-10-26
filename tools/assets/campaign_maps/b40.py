@@ -8,6 +8,7 @@ NAME = "b40"
 PLAYABLE = True
 STRICT = False
 PRUNE_UNUSED_GLOBALS = True
+PARK_THREADS = True   # MAP_STARTS P4: (sleep -1 <script>) of another thread (kill_all_continuous, dialog_*_clear) parks it until a wake (CAMP_WAKE aux 1), as OpenCE hs_evaluate_sleep
 # 9c P5a: the palette is simulated as in OpenCE: the Ghost and the Wraith (alien scout, vehicle.c G solver, VEHICLES P4 drivers), the Banshee (alien fighter, the P-C4 pilot flown from its
 # command lists), the gun turrets (fixed, J2b), the Warthog (human jeep), the Pelican and the c_dropship (kinematic on baked paths, P-C2 / P-C3). 9c P5b: the Scorpion (human tank,
 # OpenCE units/vehicles.c:1877 update_human_tank_physics) for the player and its marine riders; an AI never drives it (vehicle flags: bit 11 without 12 / 13).

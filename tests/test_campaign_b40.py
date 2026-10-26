@@ -92,7 +92,7 @@ class RealB40Tests(unittest.TestCase):
         names = [t[3] for t in comp.tracks]
         woken = {}
         for ins in comp.code:
-            if ins[0] == cc.OPS["event"] and ins[1] == cc.EVENT["wake"] and names[ins[2]] in {n for n, _ in comp.threads}:
+            if ins[0] == cc.OPS["event"] and ins[1] == cc.EVENT["wake"] and ins[3] == 0 and names[ins[2]] in {n for n, _ in comp.threads}:
                 woken[names[ins[2]]] = woken.get(names[ins[2]], 0) + 1
         self.assertEqual({"general_save": 46, "ext_a_migration": 1}, woken)
         gs = next(t for t in comp.tracks if t[3] == "general_save")
@@ -101,6 +101,17 @@ class RealB40Tests(unittest.TestCase):
         self.assertEqual(170, len(comp.tracks))   # no new track: the thread's own track is woken
         self.assertEqual(12, sum(1 for p in comp.pred if p[0] == cc.PRED["difficulty"]))   # P2: 11 game_difficulty_get (clamped to normal, hs.c:9433) + 1 game_difficulty_get_real
         self.assertEqual(11, sum(1 for p in comp.pred if p[0] == cc.PRED["max"]))
+
+    def test_sleep_minus_one_of_another_thread_parks_it(self):
+        """MAP_STARTS P4. The 24 (sleep -1 <script>) of kill_all_continuous and the dialog_*_clear scripts are CAMP_WAKE aux 1 (the dormant bit): 16 continuous scripts and the dialogue
+        scripts that are running are parked (hs_evaluate_sleep, hs_runtime.c:2570-2645); a woken one resumes."""
+        comp = self.report["compiler"]
+        names = [t[3] for t in comp.tracks]
+        parks = [names[i[2]] for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["wake"] and i[3] == 1]
+        self.assertEqual(24, len(parks))
+        self.assertIn("general_save", parks)
+        self.assertIn("ext_a_migration", parks)
+        self.assertEqual(170, len(comp.tracks))
 
     def test_a_dry_run_writes_nothing(self):
         self.assertEqual(self.before, {p.name: p.stat().st_mtime_ns for p in SOURCE.iterdir()})
