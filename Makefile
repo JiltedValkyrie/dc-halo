@@ -33,6 +33,10 @@ OBJS    += build/sh4dow_dc.o
 SH4DER_DC = third_party/sh4der-dc
 MATHFLAGS += -I$(SH4DER_DC)/include
 OBJS    += build/sh4der_dc.o
+# CORTANA2: SH4DER-CORE (third_party/sh4der-core/, Cortana's chest core and breath, docs/plans/SH4DER_CORTANA.md): the same client arrangement
+SH4DER_CORE = third_party/sh4der-core
+MATHFLAGS += -I$(SH4DER_CORE)/include
+OBJS    += build/sh4der_core.o
 MKDCDISC ?= $(if $(wildcard third_party/mkdcdisc/build/mkdcdisc.exe),third_party/mkdcdisc/build/mkdcdisc.exe,$(if $(wildcard tools/bin/mkdcdisc.exe),tools/bin/mkdcdisc.exe,mkdcdisc))
 MENU_ASSETS ?= assets_build/menu
 # python tools/assets/build_a10.py stages menu files + a10/ (+ every built Alpha map) here; the disc uses it when present
@@ -98,6 +102,10 @@ build/sh4dow_dc.o: $(SH4DOW_DC)/src/sh4dow_dc.c
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) -MMD -MP -c $< -o $@
 
 build/sh4der_dc.o: $(SH4DER_DC)/src/sh4der_dc.c
+	@mkdir -p build
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) -MMD -MP -c $< -o $@
+
+build/sh4der_core.o: $(SH4DER_CORE)/src/sh4der_core.c
 	@mkdir -p build
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) -MMD -MP -c $< -o $@
 

@@ -632,20 +632,26 @@ def package(tiers: dict, h1: dict, tex, rain, out: Path = OUTPUT, glint=None) ->
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(".tmp")
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("actor.json", json.dumps(meta, indent=1) + "\n")
-        z.writestr("model.obj", obj_text(tiers["fidelity"], "fidelity"))
-        z.writestr("skin.json", skin_json(tiers["fidelity"], h1))
+        def put(name: str, data) -> None:
+            """A fixed timestamp, so the same inputs give the same bytes: tools/build-game.ps1 regenerates the package on every build and
+            apply_preferred_models' signature (the package's hash) then rebuilds her model only when something really changed."""
+            info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, data)
+        put("actor.json", json.dumps(meta, indent=1) + "\n")
+        put("model.obj", obj_text(tiers["fidelity"], "fidelity"))
+        put("skin.json", skin_json(tiers["fidelity"], h1))
         for t in ("performance", "balanced"):
-            z.writestr(f"model_{t}.obj", obj_text(tiers[t], t))
-            z.writestr(f"skin_{t}.json", skin_json(tiers[t], h1))
-        z.writestr("textures/cortana.png", png.getvalue())
+            put(f"model_{t}.obj", obj_text(tiers[t], t))
+            put(f"skin_{t}.json", skin_json(tiers[t], h1))
+        put("textures/cortana.png", png.getvalue())
         rain_png = io.BytesIO()
         rain.save(rain_png, "PNG")
-        z.writestr("textures/cortana_rain.png", rain_png.getvalue())
+        put("textures/cortana_rain.png", rain_png.getvalue())
         if glint is not None:
             glint_png = io.BytesIO()
             glint.save(glint_png, "PNG")
-            z.writestr("textures/cortana_glint.png", glint_png.getvalue())
+            put("textures/cortana_glint.png", glint_png.getvalue())
     tmp.replace(out)
     return out
 

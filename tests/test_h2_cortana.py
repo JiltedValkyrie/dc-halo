@@ -241,6 +241,12 @@ class PreferredSwap(unittest.TestCase):
         self.assertEqual(shaders[0][4] & (cu.SHADER_RAIN | cu.SHADER_GLINT), 0)
         flags = {s[3]: s[4] for s in shaders[1:]}
         self.assertEqual(flags, {by_name["cortana_glint"]: cu.SHADER_GLINT, by_name["cortana_rain"]: cu.SHADER_RAIN})
+        # no texanim: a custom model is DCMD version 1 and the runtime reads texanim only from version 3 up (level.c load_model_texanim),
+        # so no gain clock ever multiplies her colour (no flicker; texanim_part_apply never sees her parts)
+        blob = dict(cu.read_models((self.root / "models.pak").read_bytes()))[CORTANA]
+        self.assertLess(struct.unpack_from("<H", blob, 4 + 2 * 7)[0], 3)
+        level = (ROOT / "src" / "level.c").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("if (version < 3 || size < 104) return;", level[level.index("static void load_model_texanim("):][:400])
         import convert_bitmaps as cbm
         fmt = {r[0]: r[5] for r in cu.read_bitmaps((self.root / "bitmaps.pak").read_bytes()) if r[1] == 0}
         self.assertEqual(fmt[by_name["cortana"]], cbm.FMT_4444)    # partial alpha: ARGB4444
@@ -409,6 +415,31 @@ class Cortana2Bake(unittest.TestCase):
         header = (ROOT / "third_party" / "sh4der-core" / "include" / "sh4der_core.h").read_text(encoding="utf-8")
         self.assertAlmostEqual(float(re.search(r"#define SH4DER_CORE_BODY\s+([0-9.]+)f", header).group(1)), hc.C2_BODY, places=6)
         self.assertTrue(hc.CORTANA2)   # she always has the new look
+
+    def test_every_build_generates_her_package_before_the_preferred_models_step(self):
+        """Her ruling ("she HAS to be EXACTLY like this"): tools/build-game.ps1 runs h2_cortana.py (package generation) on every build, right
+        after --prepare-map and before apply_preferred_models, and fails the build if it fails."""
+        script = (ROOT / "tools" / "build-game.ps1").read_text(encoding="utf-8")
+        prep = script.index("& $py $h2prep --prepare-map")
+        gen = script.index("& $py $h2prep --no-preview")
+        apply = script.index("apply_preferred_models.py")
+        self.assertLess(prep, gen)
+        self.assertLess(gen, apply)
+        self.assertIn('throw "Cortana package generation failed', script[gen:apply])
+
+    def test_package_bytes_do_not_depend_on_the_clock(self):
+        """Fixed zip timestamps: the same inputs give the same package, so the per-build regeneration rebuilds her model only on a real change."""
+        import time
+        tiers = {t: dict(positions=np.zeros((3, 3)), normals=np.tile([0.0, 0.0, 1.0], (3, 1)), uvs=np.zeros((3, 2)), triangles=np.array([[0, 1, 2]]),
+                     n0=np.zeros(3, int), n1=np.zeros(3, int), w=np.ones(3)) for t in ("performance", "balanced", "fidelity")}
+        from PIL import Image
+        tex = Image.new("RGBA", (8, 8))
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = Path(tmp) / "a.dcactor", Path(tmp) / "b.dcactor"
+            hc.package(tiers, {"names": ["n0"]}, tex, tex, out=a, glint=tex)
+            time.sleep(2.1)   # past a zip timestamp step
+            hc.package(tiers, {"names": ["n0"]}, tex, tex, out=b, glint=tex)
+            self.assertEqual(a.read_bytes(), b.read_bytes())
 
     @unittest.skipUnless(HAVE_H2, "needs export/h2/maps (Halo 2 disc)")
     def test_texture_trim_opaque_flesh_translucent_and_4444(self):

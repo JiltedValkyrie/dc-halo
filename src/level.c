@@ -160,6 +160,7 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #include "sh4dow_dc.h"   /* third_party/sh4dow-dc/include: the soft limb self-shadow library (head_ss_*) */
 #include "head_ss_cache.h"   /* head_ss_*'s pack cache and vertex runs (tests/head_ss_cache_test.c) */
 #include "sh4der_dc.h"   /* third_party/sh4der-dc/include: the tube / blocker glow of a material group (the energy sword's blades, sh4der_*) */
+#include "sh4der_core.h"   /* CORTANA2: third_party/sh4der-core/include: Cortana's chest core and breath constants (SH4DER_CORE_*) */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
 #define NEAR_Z_WORLD 0.0625f   /* rasterizer_global_defaults.near_clip_distance */
@@ -3136,6 +3137,12 @@ static unsigned env_resident_level(void) {
  * (docs/CAMPAIGN_PRESENTATION.md) and so is this. */
 #define CORTANA_DIM 0.72f
 static float cortana_level = CORTANA_DIM;
+/* CORTANA2 (docs/plans/SH4DER_CORTANA.md, her approval and rulings 2026-10-26: she always has this look): one alpha-blended pass (her package's
+ * material is kind 1, an ARGB4444 texture: opaque trim bands, 55 % flesh) instead of the additive one; no shimmer (cortana_level stays CORTANA_DIM);
+ * each vertex lit by a light inside her chest whose strength follows her own breathing (cortana2_prepare, cortana2_part_vertices); the code rain
+ * kept, drawn a step nearer so it always lands after her body (rain_replay). The switch line is read by tools/assets/apply_preferred_models.py:
+ * her package and this code ship in the same image (the HARD RULE). */
+#define CORTANA2 1
 static float fx_time, holo_flicker = 0.45f, engine_gain = 0.6f;
 /* Texture animation clock (texanim.h): OpenCE's game_time_sec is the game tick count / 30 (rasterizer_xbox.c:2204, render.c:611; retail steps at
  * 30 Hz). DREAMCAST ADAPTATION: the port's simulation does not tick in every mode (cutscene shots, loads), so the clock is the frame time with the
@@ -3164,7 +3171,8 @@ static void update_glow_time(void) {
     if (dip > 0.9f) f *= 0.55f + 0.45f * (1.0f - dip) * 10.0f;
     holo_flicker = f < 0.12f ? 0.12f : f;
     engine_gain = 0.58f + 0.07f * shz_sinf(shz_fmodf(t * 3.1f, 6.2831853f));
-    cortana_level = CORTANA_DIM * (0.93f + 0.05f * shz_sinf(shz_fmodf(t * 2.3f, 6.2831853f)) + 0.025f * shz_sinf(shz_fmodf(t * 8.7f + 0.6f, 6.2831853f)));
+    cortana_level = CORTANA2 ? CORTANA_DIM :   /* CORTANA2: steady, never a shimmer (her ruling) */
+        CORTANA_DIM * (0.93f + 0.05f * shz_sinf(shz_fmodf(t * 2.3f, 6.2831853f)) + 0.025f * shz_sinf(shz_fmodf(t * 8.7f + 0.6f, 6.2831853f)));
     texanim_clock();
 }
 
@@ -8067,6 +8075,10 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
         float *o = &xf[i * XF_STRIDE];
         o[3] *= RAIN_TILE;
         o[4] = o[4] * RAIN_TILE + phase;
+#if CORTANA2   /* CORTANA2: alpha then add does not commute (add over add did): a step nearer (1/z x ENV_Z_BIAS, the overlay passes' proven value), so the
+                * TR autosort always puts the rain after her body and the order cannot flip between frames. Only recorded (unclipped) vertices are sent. */
+        xf_scr[i * 4 + 2] *= ENV_Z_BIAS;
+#endif
     }
     pvr_prim(rain_hdr, sizeof(*rain_hdr));
     mstrip_open = 0;
@@ -8395,6 +8407,64 @@ static __attribute__((noinline)) void sh4der_part_vertices(const model_t *m, con
         if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD))) xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
     }
 }
+/* CORTANA2 (docs/plans/SH4DER_CORTANA.md "Revised runtime plan"): the light inside her chest and her breath. All maths SH4ZAM.
+ * Breath: her animation's own. Halo 1's idle 'stand unarmed idle%1' moves only the spine: marker 'body' (her chest, on node 6 bip01 spine1, the
+ * attachment point of OpenCE's 'he light') goes 0.0013 wu forward of the pelvis and back every 3 s. raw = (the posed chest - the posed pelvis
+ * origin) . the pelvis forward axis (its local y, which in the bind pose is the model's x: so the image of the bind x axis), from skin[] directly; a 3 s average in game time (texanim_ms: a pause freezes
+ * it) takes out leans and postures, so breath = 0.5 + (raw - average) / 0.0013, saturated: 0 out, 1 in. No pose (the bind pose): 0.5.
+ * Its own two slots per placement index; nothing else's state. Level per vertex = min(1, a + k x w) x brightness, w the smoothstep of the bind
+ * distance to the chest (on d^2, no root): a = (0.90 + 0.10 b) x 0.62, k = (0.60 + 0.40 b) x 0.40. Never off: breath out, chest 0.80. */
+#define CORTANA2_PELVIS_NODE 0
+#define CORTANA2_SPINE1_NODE 6
+#define CORTANA2_TAU_S 3.0f
+static const float cortana2_pelvis_bind[3] = { -0.006444950f, 0.0f, 0.094386101f };   /* node 0's bind origin (characters\cortana\cortana) */
+typedef struct { int32_t index; uint32_t ms; float average; } cortana2_slot_t;
+static cortana2_slot_t cortana2_slots[2] = { { -1, 0, 0.0f }, { -1, 0, 0.0f } };
+static float cortana2_a = SH4DER_CORE_GLOW_BASE * SH4DER_CORE_BODY, cortana2_k = SH4DER_CORE_BASE * SH4DER_CORE_ADD;
+static float cortana2_breath_of(int index, const anim_mat_t *skin, unsigned nodes) {
+    if (!skin || nodes <= CORTANA2_SPINE1_NODE) return 0.5f;
+    const float *P = skin[CORTANA2_PELVIS_NODE].elem, *S = skin[CORTANA2_SPINE1_NODE].elem;   /* columns: the images of the bind axes; 9..11 the translation */
+    const float cx = SH4DER_CORE_X, cy = SH4DER_CORE_Y, cz = SH4DER_CORE_Z;
+    const float *o = cortana2_pelvis_bind;
+    const float chest[3] = { shz_fmaf(S[0], cx, shz_fmaf(S[3], cy, shz_fmaf(S[6], cz, S[9]))), shz_fmaf(S[1], cx, shz_fmaf(S[4], cy, shz_fmaf(S[7], cz, S[10]))),
+                             shz_fmaf(S[2], cx, shz_fmaf(S[5], cy, shz_fmaf(S[8], cz, S[11]))) };
+    const float pelvis[3] = { shz_fmaf(P[0], o[0], shz_fmaf(P[3], o[1], shz_fmaf(P[6], o[2], P[9]))), shz_fmaf(P[1], o[0], shz_fmaf(P[4], o[1], shz_fmaf(P[7], o[2], P[10]))),
+                              shz_fmaf(P[2], o[0], shz_fmaf(P[5], o[1], shz_fmaf(P[8], o[2], P[11]))) };
+    const float raw = shz_dot6f(chest[0] - pelvis[0], chest[1] - pelvis[1], chest[2] - pelvis[2], P[0], P[1], P[2]);
+    cortana2_slot_t *s = cortana2_slots[0].index == index ? &cortana2_slots[0] : cortana2_slots[1].index == index ? &cortana2_slots[1] : NULL;
+    if (!s) {   /* a new placement: the older slot, its average starting at this frame (breath 0.5) */
+        s = cortana2_slots[0].ms <= cortana2_slots[1].ms ? &cortana2_slots[0] : &cortana2_slots[1];
+        s->index = index; s->ms = texanim_ms; s->average = raw;
+    }
+    const float dt = (float)(texanim_ms - s->ms) * 0.001f;
+    s->ms = texanim_ms;
+    s->average = shz_fmaf(raw - s->average, shz_fminf(1.0f, shz_divf(dt, CORTANA2_TAU_S)), s->average);
+    return shz_saturatef(shz_fmaf(raw - s->average, 1.0f / SH4DER_CORE_BREATH_SPAN, 0.5f));
+}
+/* Once per Cortana placement per frame, before its parts are drawn (draw_models): this placement's a and k. */
+static void cortana2_prepare(int index, const anim_mat_t *skin, unsigned nodes) {
+    const float b = cortana2_breath_of(index, skin, nodes);
+    cortana2_a = shz_fmaf(SH4DER_CORE_GLOW_AMP, b, SH4DER_CORE_GLOW_BASE) * SH4DER_CORE_BODY;
+    cortana2_k = shz_fmaf(SH4DER_CORE_AMP, b, SH4DER_CORE_BASE) * SH4DER_CORE_ADD;
+}
+/* After the base pass wrote xf (PV_FLAT, so her positions are untouched): each vertex's level from its bind position (the vertex record's x y z),
+ * on the fly. The packed copy of an unclipped vertex as well; the alpha is the draw's (a fade). */
+static __attribute__((noinline)) void cortana2_part_vertices(const uint8_t *src, uint32_t vertex_count) {
+    const uint32_t alpha = (uint32_t)draw_alpha << 24;
+    const float outer2 = SH4DER_CORE_OUTER * SH4DER_CORE_OUTER;
+    const float inv = shz_invf_fsrra(outer2 - SH4DER_CORE_INNER * SH4DER_CORE_INNER);
+    const float a = cortana2_a, k = cortana2_k;
+    for (uint32_t i = 0; i < vertex_count; i++) {
+        const float *v = (const float *)(src + i * 24);
+        const float d2 = shz_mag_sqr3f(v[0] - SH4DER_CORE_X, v[1] - SH4DER_CORE_Y, v[2] - SH4DER_CORE_Z);
+        const float x = shz_saturatef((outer2 - d2) * inv);
+        const float w = x * x * shz_fmaf(x, -2.0f, 3.0f);   /* smoothstep on d^2: 1 within the core, 0 from the outer radius */
+        const float level = shz_fminf(1.0f, shz_fmaf(k, w, a)) * brightness;
+        float *o = &xf[i * XF_STRIDE];
+        o[5] = o[6] = o[7] = level;
+        if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD))) xf_argb[i] = pack_rgb(alpha, level, level, level);
+    }
+}
 /* Detail mode: OpenCE's detail uv is the ANIMATED base uv x the detail scale (rasterizer_xbox_models.c:2107-2141, oT1 = t x c[-84]), less the
  * first vertex's whole texels as draw_part does. */
 static __attribute__((noinline)) void texanim_detail_uv(const texanim_xf_t *t, const uint8_t *src, uint32_t vertex_count, float us, float vs_) {
@@ -8634,7 +8704,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         int mode = PV_FLAT;
         float fr = 1.0f, fg = 1.0f, fb = 1.0f, sh_base = 0.0f, sh_mul = 0.0f;
         if (draw_kind == 4) { fr = glass_rgb[0]; fg = glass_rgb[1]; fb = glass_rgb[2]; }   /* glass: the record's tint pass colour, else the old wash */
-        else if (m->cortana && draw_kind == 2) fr = fg = fb = brightness * cortana_level;
+        else if (m->cortana && (draw_kind == 2 || (CORTANA2 && draw_kind == 1))) fr = fg = fb = brightness * cortana_level;   /* CORTANA2: kind 1 stays flat (the post pass colours it) */
         else if (m->holo && draw_kind == 2) fr = fg = fb = brightness * holo_flicker;
         else if (draw_tint) { fr = brightness * draw_tint[0]; fg = brightness * draw_tint[1]; fb = brightness * draw_tint[2]; }   /* P2: unlit, the shader's tint */
         else if (draw_unlit) fr = fg = fb = brightness * SCREEN_GLOW;   /* an unlit sotr / schi screen (shader_unlit_screen) */
@@ -8672,6 +8742,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         if (draw_cc && mode != PV_FLAT) cc_part_vertices(src, vertex_count, draw_cc);   /* step 1: the change colour over the lit colour */
         if (head_ss.on && mode != PV_FLAT) head_ss_part_vertices(m, src, vertex_count);   /* experimental soft head self-shadow of a volume hero */
         if (draw_sh4der) sh4der_part_vertices(m, src, vertex_count);   /* SH4DER-DC: the sword blade's glow replaces the colour */
+        if (CORTANA2 && m->cortana && draw_kind == 1) cortana2_part_vertices(src, vertex_count);   /* CORTANA2: her chest light and breath */
         texanim_xf_t ta_xf;
         const texanim_rec_t *ta_rec = m->ta ? texanim_part(m, part, &ta_xf) : NULL;
         if (ta_rec) texanim_part_apply(&ta_xf, vertex_count, (ta_rec->flags & TEXANIM_UV) != 0);
@@ -8746,7 +8817,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         float r, g, b;
         if (draw_kind == 4) {
             r = .65f; g = .78f; b = .90f;
-        } else if (m->cortana && draw_kind == 2) {
+        } else if (m->cortana && (draw_kind == 2 || (CORTANA2 && draw_kind == 1))) {   /* CORTANA2: her alpha parts too, never lit */
             r = g = b = brightness * cortana_level;
         } else if (m->holo && draw_kind == 2) {
             r = g = b = brightness * holo_flicker;
@@ -10180,7 +10251,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 for (int k = 0; k < 3; k++) glass_rgb[k] *= SCREEN_GLASS_GAIN;
             screen_feather = screen;
             prim_world(header);   /* the model fog (rasterizer_xbox_models.c); additive parts stay unfogged */
-            if (m->cortana && kind == 2 && translucent && !lod && hero_tier >= MODEL_TIER_BALANCED && draw_fade <= 0.0f) {   /* her code rain: OBJECT DETAIL Balanced and up */
+            if (m->cortana && (kind == 2 || (CORTANA2 && kind == 1)) && translucent && !lod && hero_tier >= MODEL_TIER_BALANCED && draw_fade <= 0.0f) {   /* her code rain: OBJECT DETAIL Balanced and up (CORTANA2: her alpha parts) */
                 gpu_texture *rt = texture_for(m->rain_tex);
                 if (rt) {
                     rain_hdr = &rt->add_full;
@@ -11716,6 +11787,7 @@ static void draw_models(int translucent) {
         draw_veh_matcap = pl->vehicle && m->has_env && vehicle_refl == VIDEO_REFL_BASIC && (int)pl->vehicle - 1 == player_vehicle;
         draw_matcap = (m->has_sheen && armour_refl >= VIDEO_REFL_MEDIUM && (!translucent || mc_mark)) || draw_veh_matcap;   /* the enemy matcap: Balanced and up (ARMOUR REFLECTIONS MEDIUM / FULL), drawn only over a near mesh the opaque pass marked */
         jig_prepare(m, pl, placement_order[k].i, posed ? skin : NULL, dist2);   /* CHEST MOTION: Cortana's spring, read by the build_ctx below */
+        if (CORTANA2 && m->cortana) cortana2_prepare((int)placement_order[k].i, posed ? skin : NULL, m->nodes);   /* CORTANA2: her breath, this placement */
         build_ctx(m, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);
         dyn_object_prepare(m, pl, placement_order[k].i);   /* its dynamic lights (OBJECT LIGHTING value 2), count 0 otherwise */
         if (!translucent && shadow_fairy && fairy_count < FAIRY_CAPTURES && m->character && !pl->corpse && !pl->vehicle && shadow_caster(m, pl) && !pl->seated &&
@@ -27135,6 +27207,7 @@ static void gallery_model_pass(int translucent) {
     draw_no_far = 0;
     draw_env_on = 0;
 #if DETAIL_PASS
+    if (CORTANA2 && m->cortana) cortana2_prepare(-2, gallery_posed ? gallery_skin : NULL, m->nodes);   /* CORTANA2: her breath in the viewer (its own slot) */
     if (!translucent && m->detail && verts_left > 6 && !pose_skip && model_detail_count < MODEL_DETAIL_MAX) {
         const float d = shz_sqrtf(dist2) - gallery_radius;
         model_detail_queue_t *q = &model_detail_queue[model_detail_count++];

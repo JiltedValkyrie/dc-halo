@@ -44,11 +44,18 @@ function Find-WindowsPython {
 }
 
 $h2prep = Join-Path $root "tools\assets\h2_cortana.py"
-if ($DryRun) { Write-Host "[dry run] <Windows Python> $h2prep --prepare-map" }
+if ($DryRun) { Write-Host "[dry run] <Windows Python> $h2prep --prepare-map"; Write-Host "[dry run] <Windows Python> $h2prep --no-preview" }
 else {
     $py = Find-WindowsPython
     & $py $h2prep --prepare-map
     if ($LASTEXITCODE -ne 0) { throw "Halo 2 map preparation failed (exit $LASTEXITCODE)" }
+
+    # CORTANA2 (her ruling 2026-10-26: "she HAS to be EXACTLY like this"): her package is generated on EVERY build from the code
+    # (tools/assets/h2_cortana.py, CORTANA2), so import/prefer can never hold another look than src/level.c draws. Byte-identical
+    # when nothing changed (fixed zip timestamps), so the preferred-models step below rebuilds her model only on a real change.
+    # --no-preview: the Blender preview (export/h2/cortana/preview.npz) is a separate, manual step.
+    & $py $h2prep --no-preview
+    if ($LASTEXITCODE -ne 0) { throw "Cortana package generation failed (exit $LASTEXITCODE)" }
 
     # H2 Cortana is an opt-in replacement written into each already-converted
     # map.  A plain `-SkipProfileBake` disc build used to reuse a10's retail
