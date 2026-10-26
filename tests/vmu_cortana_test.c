@@ -21,7 +21,9 @@ int main(void) {
         CHECK(cortana_seq[a].count > 0 && cortana_seq[a].count <= CORTANA_SEQ_MAX);
         for (int i = 0; i < cortana_seq[a].count; i++) CHECK(cortana_seq[a].step[i].frame < VMU_CORTANA_FRAME_COUNT && cortana_seq[a].step[i].ms >= 50);
         CHECK(cortana_seq_ms(a) < 5000);
-        for (int i = 0; i < cortana_seq[a].count; i++) CHECK(cortana_seq[a].step[i].ms >= VMU_ANIM_MS);   /* a step shorter than the game's tick would be skipped */
+        for (int i = 0; i < cortana_seq[a].count; i++) CHECK(cortana_seq[a].step[i].ms >= VMU_ANIM_MS);   /* no step shorter than the game's tick */
+        if (a == CORTANA_ACT_SWIRL)
+            for (int i = 0; i < cortana_seq[a].count; i++) CHECK(cortana_seq[a].step[i].ms > CORTANA_TICK_WORST_MS);   /* longer than the worst real gap */
         /* A sampler ticking every VMU_ANIM_MS, at any phase, sees every frame of the action. */
         for (unsigned phase = 0; phase < VMU_ANIM_MS; phase++) {
             int hit[VMU_CORTANA_FRAME_COUNT] = { 0 };
@@ -72,6 +74,35 @@ int main(void) {
         int shown[VMU_CORTANA_FRAME_COUNT] = { 0 };
         for (uint32_t t = 1000 + phases[p]; t < 1000 + 600000; t += VMU_ANIM_MS) shown[vmu_cortana_frame(&m, t)] = 1;
         for (int i = 0; i < cortana_seq[CORTANA_ACT_SWIRL].count; i++) CHECK(shown[cortana_seq[CORTANA_ACT_SWIRL].step[i].frame]);
+    }
+    /* Jittered ticks, as the game really has them (VMU_ANIM_MS plus a frame of 0 to 50 ms): every swirl and settle step is seen, over several seeds and start phases. */
+    for (uint32_t seed = 1; seed <= 8; seed++) {
+        vmu_cortana_t m;
+        memset(&m, 0, sizeof(m));
+        uint32_t rng = seed * 2246822519u, t = 1000 + seed * 13;
+        int shown[VMU_CORTANA_FRAME_COUNT] = { 0 };
+        for (; t < 1000 + 1200000; ) {
+            shown[vmu_cortana_frame(&m, t)] = 1;
+            rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
+            t += VMU_ANIM_MS + rng % 51;
+        }
+        for (int i = 0; i < cortana_seq[CORTANA_ACT_SWIRL].count; i++) CHECK(shown[cortana_seq[CORTANA_ACT_SWIRL].step[i].frame]);
+        /* every single swirl, not just one of them: walk the sequence alone with random start phases */
+        for (int run = 0; run < 300; run++) {
+            int hit[VMU_CORTANA_FRAME_COUNT] = { 0 };
+            unsigned total = cortana_seq_ms(CORTANA_ACT_SWIRL), at = 0;
+            rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
+            at = rng % VMU_ANIM_MS;
+            for (;;) {
+                unsigned r = at;
+                if (r >= total) break;
+                for (int i = 0; i < cortana_seq[CORTANA_ACT_SWIRL].count; i++) { if (r < cortana_seq[CORTANA_ACT_SWIRL].step[i].ms) { hit[cortana_seq[CORTANA_ACT_SWIRL].step[i].frame] = 1; break; } r -= cortana_seq[CORTANA_ACT_SWIRL].step[i].ms; }
+                rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
+                at += VMU_ANIM_MS + rng % 51;
+            }
+            /* the steps after the first tick: each must have been hit (the first step is hit only if the start tick falls in it, which it does since at < 160) */
+            for (int i = 0; i < cortana_seq[CORTANA_ACT_SWIRL].count; i++) CHECK(hit[cortana_seq[CORTANA_ACT_SWIRL].step[i].frame]);
+        }
     }
     /* A write the maple layer drops (frame busy) is not noted, so the same frame is written again on the next call. */
     {
