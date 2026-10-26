@@ -34,6 +34,9 @@ import h2bsp  # noqa: E402
 import h2_shader_roles as roles  # noqa: E402
 import convert_bitmaps as cbm  # noqa: E402
 import convert_bsp as cb  # noqa: E402
+import convert_collision as cc  # noqa: E402
+import collision_features as cf  # noqa: E402
+import h2_collision as h2c  # noqa: E402
 
 NONE = 0xFFFFFFFF
 TAG_BASE = 50000     # synthetic bitmaps.pak tag ids of the Halo 2 textures (find_entry matches the u32; detail layers keep 16 bits, so under 65536); P5 checks the host's tag count
@@ -344,6 +347,26 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
     return blob, owners, cones, meta, obj, pack_textures(tex_entries) if tex_entries else b""
 
 
+def host_phys(path):
+    """The biped physics section of a host map's .dcm (collision_features.build_phys output): the mover reads the bipeds' radius, height, slopes and the
+    player's speeds from it, and a Halo 2 level has no such tags, so the host's rows ride along (P5 passes the host's own file)."""
+    d = cf.Dcm(Path(path).read_bytes())
+    return d.data[d.h["off_phys"]:d.h["off_phys"] + d.h["phys_bytes"]]
+
+
+def collision_files(b, instances=True, phys=b""):
+    """(.dcc bytes, .dcm bytes, report): the level collision with the placed instances merged in (h2_collision.py), through convert_collision.py's DCCB v4
+    writer (two-sided sheets, plane materials all NONE) and collision_features.py's DCMF writer. Footstep material types are NONE (the H2 collision
+    materials are shader references; a name map is later work)."""
+    t, stats = h2c.merged_tables(b, instances)
+    blob = h2c.pack(t)
+    dcc, nodes, planes = cc.convert_bsp(blob, 0, [cc.MATERIAL_NONE] * max(1, len(b.coll_shaders)), {})
+    bsp = cf.Bsp(blob, 0)
+    dcm, info = cf.encode(cf.build_model(bsp), len(bsp.n3), len(bsp.pl), phys)
+    return dcc, dcm, dict(merge=stats, nodes=nodes, planes=planes, surfaces=len(t["surf"]), leaves=len(t["leaf"]), dcc_bytes=len(dcc), dcm_bytes=len(dcm),
+                          dcm_sizes=info["sizes"], instances_merged=instances)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("map")
@@ -353,6 +376,9 @@ def main(argv=None):
     ap.add_argument("--no-textures", action="store_true", help="geometry only: every material without a bitmap")
     ap.add_argument("--limit", type=int, default=TEXTURE_LIMIT, help="texture side cap in pixels (the campaign's 128)")
     ap.add_argument("--lm-gain", type=float, default=LM_GAIN, help="lightmap to vertex colour gain")
+    ap.add_argument("--no-collision", action="store_true", help="skip <short>.dcc / <short>.dcm")
+    ap.add_argument("--no-instances", action="store_true", help="level collision only, the placed instances left out")
+    ap.add_argument("--phys-from", help="a host map's .dcm whose biped physics section the new .dcm carries")
     ap.add_argument("--tag-base", type=int, default=TAG_BASE, help="first synthetic bitmaps.pak tag id")
     a = ap.parse_args(argv)
     mp = h2bsp.open_map(a.map)
@@ -366,6 +392,12 @@ def main(argv=None):
     (out / f"{short}.dcn").write_bytes(cb.pack_cones(cones))
     if tex:
         (out / f"{short}.h2bm").write_bytes(tex)   # DCBM pak of the Halo 2 textures only (tag ids from --tag-base); P5 merges it into the host's bitmaps.pak
+    if not a.no_collision:
+        dcc, dcm, rep_ = collision_files(b, not a.no_instances, host_phys(a.phys_from) if a.phys_from else b"")
+        (out / f"{short}.dcc").write_bytes(dcc)
+        (out / f"{short}.dcm").write_bytes(dcm)
+        meta["collision"] = rep_
+        print(f"  collision: .dcc {len(dcc) / 1024:.0f} KB, .dcm {len(dcm) / 1024:.0f} KB, {rep_['nodes']} nodes, {rep_['surfaces']} surfaces, instances merged {rep_['merge']['instances']}")
     (out / f"{short}.h2b.json").write_text(json.dumps(meta, indent=1))
     if obj:
         (out / f"{short}.obj").write_text(obj)
