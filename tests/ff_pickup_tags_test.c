@@ -149,7 +149,17 @@ int main(void) {
     CHECK(ffp_collect(&v, NULL, pos, NULL, kinds, 0, out) == 0);
 
     /* anchored on the real item: the tag starts at the item's own top, lifted FFP_CLEAR_PX over it so the name ends above the model */
-    CHECK(ffp_item_top(-1.0f) == FFP_TOP_DEFAULT && ffp_item_top(0.0f) == FFP_TOP_MIN && ffp_item_top(0.30f) == 0.30f && ffp_item_top(9.0f) == FFP_TOP_MAX);
+    CHECK(ffp_item_top(FFP_TOP_UNKNOWN) == FFP_TOP_DEFAULT && ffp_item_top(0.0f) == FFP_TOP_MIN && ffp_item_top(0.30f) == 0.30f && ffp_item_top(9.0f) == FFP_TOP_MAX);
+    {   /* NaN, infinities and real negative bounds: NaN is "not known", a negative bound is a flat item, never the default and never NaN out */
+        volatile float zero = 0.0f;
+        const float nan = zero / zero, inf = 1.0f / zero;
+        CHECK(ffp_item_top(nan) == FFP_TOP_DEFAULT);
+        CHECK(ffp_item_top(-nan) == FFP_TOP_DEFAULT);
+        CHECK(ffp_item_top(inf) == FFP_TOP_MAX && ffp_item_top(-inf) == FFP_TOP_MIN);
+        CHECK(ffp_item_top(-0.3f) == FFP_TOP_MIN && ffp_item_top(-5.0f) == FFP_TOP_MIN && ffp_item_top(-0.9999f) == FFP_TOP_MIN);   /* only exactly FFP_TOP_UNKNOWN means no model */
+        CHECK(FFP_TOP_UNKNOWN < 0.0f && FFP_TOP_DEFAULT >= FFP_TOP_MIN && FFP_TOP_DEFAULT <= FFP_TOP_MAX);
+        for (float h = -3.0f; h < 3.0f; h += 0.01f) { const float t = ffp_item_top(h); CHECK(t == t && t >= FFP_TOP_MIN && t <= FFP_TOP_MAX); }
+    }
     {
         float one[1][3] = { { 2.0f, 0.0f, 0.0f } };
         uint16_t k1[1] = { GP_PICKUP_WEAPON + WPN_ROCKET };

@@ -64,6 +64,16 @@ class Wiring(unittest.TestCase):
     def test_held_weapon_atlases_load_as_in_the_campaign(self):
         self.assertNotIn("ff_held_weapon_model", self.level)   # the pickups of those weapons are their cards: no FIREFIGHT skip in load_cards
 
+    def test_a_drop_without_a_model_is_a_flat_default_sprite(self):
+        # a dropped weapon whose world model the host's pak lacks (weapon_world_model -1) would draw nothing: the old default sprite, for that case only
+        body = self.level[self.level.index("static void ff_draw_missing_sprites(void) {"):self.level.index("static void ff_draw_held_sprites(uint32_t n) {")]
+        self.assertIn("if (e->model >= 0) continue;", body)
+        self.assertIn("ffs_default_len(e->kind)", body)
+        self.assertIn("ff_sprite(a, b, half, rgb,", body)
+        draw = self.level[self.level.index("static void draw_cards(void) {"):self.level.index("/* Upload the impostor atlases of the loaded models")]
+        self.assertLess(draw.index("draw_held_cards(argb);"), draw.index("ff_draw_missing_sprites();"))
+        self.assertIn("held_count = actor_cards;"+chr(10)+"        ff_draw_missing_sprites();", draw)
+
     def test_solid_streak_is_budgeted(self):
         body = self.level[self.level.index("static void draw_solid_streak("):self.level.index("static void ff_sprite(")]
         self.assertIn("if (verts_left <= 12) return;", body)
