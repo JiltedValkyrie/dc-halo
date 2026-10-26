@@ -281,8 +281,25 @@ static int centres(void) {
     return 0;
 }
 
+/* The dependency: the feather is SH4DOW-DC's. Between the core and the outer radius sh4der_falloff_ equals sh4dow_feather_ (its
+   clamped form), inside the core both are 1. */
+static int feather_is_sh4dow(void) {
+    const float inner = 0.012f, outer = 0.035f, inv = 1.0f / (outer - inner);
+    int k;
+
+    for (k = 0; k <= 400; k++) {
+        const float d = outer * (float)k / 400.0f, d2 = d * d;
+
+        if (d2 >= outer * outer)
+            break;
+        if (!near(sh4der_falloff_(d2, inner, inv), sh4dow_feather_(d2, inner, inv), TOL))
+            return fail("falloff is not sh4dow-dc's feather");
+    }
+    return 0;
+}
+
 int main(void) {
-    if (shipped() || against_reference() || period_and_fade() || bad_params() || loops() || centres())
+    if (shipped() || against_reference() || period_and_fade() || bad_params() || loops() || centres() || feather_is_sh4dow())
         return 1;
     printf("sh4der_test: ok\n");
     return 0;

@@ -8,6 +8,8 @@ SH4DER-DC is built on [SH4DOW-DC](../sh4dow-dc)'s column and reuses it in two wa
 
 One period closes exactly, so the effect loops with no seam.
 
+**SH4DER-DC requires [SH4DOW-DC](../sh4dow-dc).** The soft edge of every tube and blocker is SH4DOW-DC's own column feather (`sh4dow_feather_in_`), called from `sh4dow_dc.h`, not copied. Put SH4DOW-DC's `include` directory on the include path next to this one, and ship the two together. `SH4DER_DC_NO_SH4ZAM` also sets `SH4DOW_DC_NO_SH4ZAM`, so both take the same path.
+
 It was made for Halo: Dreamcast Evolved's energy sword. The two blade parts (two additive material groups of one model) get the effect, coloured with their texture's average colour. The sword has no animated bone of its own, so the effect runs in the blade node's space: x along the blade.
 
 ## The model
@@ -129,7 +131,7 @@ These are the shipped sword values, from `sh4der_params_default`. Lengths are in
 
 ```sh
 make test                        # host, plain C: test/sh4der_test, example/example
-make test-shz SH4ZAM=/path/to/sh4zam   # host, the SH4ZAM path on SH4ZAM's software back-end
+make test-shz SH4ZAM=/path/to/sh4zam   # host, the SH4ZAM path on SH4ZAM's software back-end (every target takes SH4DOW=, default ../sh4dow-dc)
 make dc SH4ZAM=/path/to/sh4zam   # Dreamcast: build/libsh4der_dc.a (KallistiOS environment sourced)
 make test-dc SH4ZAM=/path/to/sh4zam  # Dreamcast: build/sh4der_test.elf
 ```

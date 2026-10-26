@@ -38,12 +38,17 @@ static void sin_cos(float radians, float *s, float *c) {
 #endif
 }
 
-/* The fraction of x past its floor: 0..1. */
-static float wrap01(float x) {
-    float w = x - (float)(int32_t)x;
-
-    return w < 0.0f ? w + 1.0f : w;
-}
+#ifndef SH4DER_DC_NO_SH4ZAM
+static float wrap01(float x) { return shz_fractf(x); }   /* x - floor(x): 0..1, negatives too */
+static float lerp(float a, float b, float t) { return shz_lerpf(a, b, t); }
+static float divide(float a, float b) { return shz_divf(a, b); }
+static float sat(float x) { return shz_saturatef(x); }
+#else
+static float wrap01(float x) { return x - floorf(x); }
+static float lerp(float a, float b, float t) { return a + (b - a) * t; }
+static float divide(float a, float b) { return a / b; }
+static float sat(float x) { return x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x; }
+#endif
 
 static int unit(float x) {
     return is_finite(x) && x >= 0.0f && x <= 1.0f;
@@ -124,11 +129,8 @@ int sh4der_prepare(sh4der_frame_t *f, const sh4der_params_t *p, uint32_t tick, f
         f->tube_count = f->blocker_count = 0;
         return 0;
     }
-    if (!is_finite(fade) || fade < 0.0f)
-        fade = 0.0f;
-    else if (fade > 1.0f)
-        fade = 1.0f;
-    u = (float)(tick % p->period) / (float)p->period;
+    fade = is_finite(fade) ? sat(fade) : 0.0f;   /* the bit test first: -ffast-math folds a NaN compare away */
+    u = divide((float)(tick % p->period), (float)p->period);
 
     sin_cos(TWO_PI * wrap01((float)p->pulses * u), &s, &c);
     f->pulse = 0.5f * (1.0f - c);
@@ -154,7 +156,7 @@ int sh4der_prepare(sh4der_frame_t *f, const sh4der_params_t *p, uint32_t tick, f
     for (i = 0; i < p->blocker_count; i++) {
         const sh4der_blocker_t *k = &p->blocker[i];
 
-        f->blk_x[i] = k->x0 + (k->x1 - k->x0) * wrap01((float)k->passes * u + k->phase);
+        f->blk_x[i] = lerp(k->x0, k->x1, wrap01((float)k->passes * u + k->phase));
         sin_cos(TWO_PI * wrap01((float)k->turns * u), &s, &c);
         f->blk_y[i] = p->axis[0] + k->rho * c;
         f->blk_z[i] = p->axis[1] + k->rho * s;
@@ -178,11 +180,7 @@ void sh4der_shade(const sh4der_frame_t *f, const float *xyz, size_t xyz_stride, 
 }
 
 static uint32_t channel(float c, float k) {
-    float x = c * k * 255.0f + 0.5f;
-
-    if (!(x > 0.0f))
-        return 0;
-    return x >= 255.0f ? 255u : (uint32_t)x;
+    return (uint32_t)(sat(c * k) * 255.0f + 0.5f);   /* c and k are 0..1 (k from sh4der_intensity, c the caller's colour) */
 }
 
 void sh4der_argb(const sh4der_frame_t *f, const float rgb[3], uint8_t a, const float *xyz, size_t xyz_stride,

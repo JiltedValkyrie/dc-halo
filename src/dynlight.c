@@ -326,15 +326,14 @@ void dynlight_frame(const dynlight_set_t *s, dynlight_frame_t *f, const float ca
 }
 
 int dynlight_frame_push(dynlight_frame_t *f, const dynlight_frame_light_t *light, const float cam[3]) {
-    const float dx = light->pos[0] - cam[0], dy = light->pos[1] - cam[1], dz = light->pos[2] - cam[2], dd = dx * dx + dy * dy + dz * dz;
     if (f->count < DYNLIGHT_FRAME_MAX) {
         f->l[f->count++] = *light;
         return 1;
     }
     int far = -1;
-    float far_dd = dd;
+    float far_dd = shz_mag_sqr3f(light->pos[0] - cam[0], light->pos[1] - cam[1], light->pos[2] - cam[2]);
     for (int k = 0; k < f->count; k++) {
-        const float ex = f->l[k].pos[0] - cam[0], ey = f->l[k].pos[1] - cam[1], ez = f->l[k].pos[2] - cam[2], e = ex * ex + ey * ey + ez * ez;
+        const float e = shz_mag_sqr3f(f->l[k].pos[0] - cam[0], f->l[k].pos[1] - cam[1], f->l[k].pos[2] - cam[2]);
         if (e > far_dd) { far_dd = e; far = k; }
     }
     if (far < 0) return 0;
