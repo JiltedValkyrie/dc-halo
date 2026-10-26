@@ -1,5 +1,6 @@
 """SH4DER-CORE (third_party/sh4der-core/): the breathing chest core glow of the cortana2 look (docs/plans/SH4DER_CORTANA.md), and the storyboard's
 reference maths (tools/sh4der_cortana_storyboard.py core_weight / core_ref / Breath) that it must equal."""
+import hashlib
 import importlib.util
 import os
 import re
@@ -12,6 +13,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LIB = ROOT / "third_party" / "sh4der-core"
 SHZ = ROOT / "third_party" / "sh4zam"
+# SHA-256 of the secret feature names (exact case, whole words) that must never appear in the README; digests only, so this file
+# does not name them either.
+SECRET_WORDS = {"6a66adc36ceeb4100f1cd6a97795f5e6d0fc79252d4a6c4098f5904d2cacf4c2",
+                "ab864bbd60c5c26b560d20e36107bf5c61e7eeb7c08c1fa751ad92eb210bc0c9"}
 
 
 def host_cc():
@@ -153,8 +158,10 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(set(table), set(macros))
         for name, value in macros.items():
             self.assertEqual(float(table[name]), float(value), name)
-        for word in ("Halo 2", "jiggle", "Cortana", "AGE"):
+        for word in ("Halo 2", "Cortana"):   # the library stays generic
             self.assertIsNone(re.search(r"\b" + re.escape(word) + r"\b", readme), word)
+        words = {hashlib.sha256(w.encode()).hexdigest() for w in re.findall(r"\w+", readme)}
+        self.assertFalse(words & SECRET_WORDS, "a secret feature name in the README")
         self.assertIn("SH4DER-DC Copyright (c) 2026 Jilted Valkyrie", readme)
         blocks = re.findall(r"```c\n(.*?)```", readme, re.S)
         self.assertEqual(len(blocks), 1)
