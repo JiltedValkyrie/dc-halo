@@ -148,6 +148,7 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #include "outpost_bodies.h"   /* the bots' bodies (REEF, KILN, QUILL) and the stable seed of a callsign (OUTPOST 8.1) */
 #include "discography.h"
 #include "sh4dow_dc.h"   /* third_party/sh4dow-dc/include: the soft limb self-shadow library (head_ss_*) */
+#include "head_ss_cache.h"   /* head_ss_*'s pack cache and vertex runs (tests/head_ss_cache_test.c) */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
 #define NEAR_Z_WORLD 0.0625f   /* rasterizer_global_defaults.near_clip_distance */
@@ -671,6 +672,7 @@ static float fog_sent_clip;
 static int fog_sent_valid;
 /* Object shadows (shadow.h): VIDEO MORE OBJECT SHADOWS, the casters per frame (0 off). */
 static unsigned shadow_cap = 8;
+static uint8_t shadow_cone_layers;   /* menu.h video_shadow_layers: the extra light cones within SHADOW_FOOT_LAYER_RANGE (her tiers 2026-10-25; FOGGY HILL (LOW) 0) */
 static uint8_t shadow_fairy;   /* OBJECT SHADOWS FAIRY 1 / FOGGY HILL 2 (menu.h video_shadow_fairy): the nearest characters' two foot cones (draw_shadows, fairy_capture, shadow.h shadow_fairy_choice) */
 static uint8_t shadow_cast;   /* OBJECT SHADOWS "16 CAST": the round shadow leans along OpenCE's shadow vector; else straight down (menu.h video_shadow_cast) */
 /* Shadow volumes (shadow_volume.h, draw_shadow_volumes; CE fidelity plan Phase H). shadow_volume_mode: menu.h video_shadow_volume of the option
@@ -7837,27 +7839,29 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
  * inline); this file picks the limbs, the light and the distance fade, and keeps its own tint and colour packing. head_ss_params: the HEAD_SS_* numbers above
  * (the library's defaults are the same numbers). str: shadow_soft_strength, the distance fade of this character's darkness. */
 static const sh4dow_params_t head_ss_params = { HEAD_SS_INNER, HEAD_SS_OUTER, HEAD_SS_LENGTH, HEAD_SS_HOLD, HEAD_SS_DARK, HEAD_SS_COLLAR, HEAD_SS_TOP };
-static struct { int on; float str, scale, margin; const model_t *model; sh4dow_frame_t frame; } head_ss;   /* scale: |placement scale|; margin: view units a vertex can sit outside its posed node sphere (head_ss_node_list); model: the one the node lists belong to */
-/* The fast path (SH4DOW-DC ball lists, docs/PERF_NOTES.md "FOGGY HILL fast path"): per node of the character being drawn, the columns its posed node sphere
- * can touch (sh4dow_ball_columns), built on first use this frame (built bit), and the vertex loop runs sh4dow_strength_list over them from one FTRV
- * projection. The posed sphere is model_bounds.h's (node_c / node_r through draw_ctx.row[n], |scale| x MODEL_BOUNDS_REL plus its rounding guard) plus
- * head_ss.margin, the farthest the passes before this one move a vertex (part_vertices' CHEST MOTION jig, body_part_vertices' hip and hair springs): every
- * vertex whose first bone is n lies inside, so the list leaves out only columns that cannot touch it and the darkness is the one every column gives
- * (third_party/sh4dow-dc/test/shade_test.c ball_random, tests/sh4dow_census.c over the shipped models). A two-bone blended vertex lies in the hull of its two nodes'
- * spheres: the pair's capsule list (head_ss_pair_list); past HEAD_SS_PAIRS pairs, every column (sh4dow_strength_rel). */
-#define HEAD_SS_PAIRS 48   /* two-bone pairs with a list this frame (a skeleton has about one per bone); past it a blend takes the generic path */
+static struct { int on; float str, scale, margin; const model_t *model; sh4dow_frame_t frame; } head_ss;   /* scale: |placement scale|; margin: view units a vertex can sit outside its posed node sphere (head_ss_node_ball); model: the one the node packs belong to */
+/* The fast path (SH4DOW-DC packed column lists, third_party/sh4dow-dc 12b9bc1; docs/PERF_NOTES.md "FOGGY HILL fast path"): per node of the character being drawn,
+ * the columns its posed node sphere can touch, packed into consecutive 32-byte entries (sh4dow_ball_pack), and the vertex loop shades a run of that node's
+ * vertices with sh4dow_strength_packed_n (one FTRV a vertex, the next issued before the current one is shaded; an empty pack writes 0s, a solid one 1s
+ * without projecting). The posed sphere is model_bounds.h's (node_c / node_r through draw_ctx.row[n], |scale| x MODEL_BOUNDS_REL plus its rounding guard)
+ * plus head_ss.margin, the farthest the passes before this one move a vertex (part_vertices' CHEST MOTION jig, body_part_vertices' hip and hair springs):
+ * every vertex whose first bone is n lies inside, so the pack leaves out only columns that cannot touch it and the darkness is the one every column gives
+ * (third_party/sh4dow-dc/test/shade_test.c packed lists, tests/sh4dow_census.c over the shipped models, packed against the every-column loop and against the
+ * old list loop). A two-bone blended vertex lies in the hull of its two nodes' spheres: the pair's capsule pack (sh4dow_capsule_pack), one vertex at a time.
+ * The packs live in a cache of HEAD_SS_PACKS slots (head_ss_cache.h: a node table and a pair table, no scan; round robin), emptied for each character. A
+ * character's parts reuse the same nodes and pairs, so a miss mostly rebuilds a pack an earlier part had. tests/head_ss_cache_test.c over the shipped
+ * models: what draw_regions draws of a character (one permutation a region, one geometry) needs 33 keys on average (Cortana 114), 35 to 38 builds at 32
+ * slots of 528 B (SH4DOW_COLUMN_MAX 16, the Makefile's) against 39 to 42 at the 16 slots of 1,040 B before (docs/PERF_NOTES.md). */
+_Static_assert(HEAD_SS_MAX <= SH4DOW_COLUMN_MAX, "a character's columns must fit the library's frame (Makefile SH4DOW_COLUMN_MAX)");
+_Static_assert(ANIM_MAX_NODES <= HEAD_SS_NODE_MAX, "head_ss_cache.h's node table covers every node id");
 static struct {
-    uint64_t built;                           /* bit n: node n's ball and list are built this frame */
+    uint64_t built;                           /* bit n: node n's ball is built this frame */
     float ball[ANIM_MAX_NODES][4];            /* node n's posed sphere in the frame's projection: t, u, w, radius (with the guard and the margin) */
-    uint8_t count[ANIM_MAX_NODES];
-    uint8_t list[ANIM_MAX_NODES][HEAD_SS_MAX];
-    /* a two-bone blended vertex lies in the hull of its two nodes' balls (model_bounds.h: both balls hold it): the pair's capsule list (sh4dow_capsule_columns),
-     * one per (node 0, node 1) pair met this frame */
-    uint64_t pair_built[ANIM_MAX_NODES];      /* row node 0, bit node 1: pair_slot is valid */
-    uint8_t pair_slot[ANIM_MAX_NODES][ANIM_MAX_NODES];
-    uint8_t pairs, pair_count[HEAD_SS_PAIRS];
-    uint8_t pair_list[HEAD_SS_PAIRS][HEAD_SS_MAX];
-} head_ss_nodes;
+    head_ss_cache_t cache;                    /* which slot holds which node's or pair's pack */
+    sh4dow_packed_t pack[HEAD_SS_PACKS];
+} head_ss_nodes __attribute__((aligned(32)));
+static float head_ss_dark[HEAD_SS_RUN] __attribute__((aligned(32)));
+static unsigned foggy_packs, foggy_packs_f, foggy_skips, foggy_skips_f, foggy_xcones, foggy_xcones_f;   /* VERBOSE FOGGY: packs built, node runs skipped (empty or solid packs), the extra light layers' cones (SHADOW_FOOT_LAYER_FRAME) */
 static uint32_t prof_soft_us, soft_us_f;   /* VERBOSE: head_ss_part_vertices' cost (the soft limbs) */
 static uint32_t foggy_prep_us, foggy_prep_f, foggy_floor_us, foggy_floor_f;   /* FOGGY tier: prepare the tubes, draw the floor blobs and cones */
 static unsigned foggy_tubes, foggy_chars, foggy_verts, foggy_blobs, foggy_cones;
@@ -7917,9 +7921,8 @@ static void head_ss_prepare(const model_t *m, const placement_t *pl, uint32_t pl
     head_ss.on = 1;
     head_ss.scale = s;
     head_ss.model = m;
-    head_ss_nodes.built = 0;   /* the ball lists are per character per frame: head_ss_node_list builds each node's on first use */
-    head_ss_nodes.pairs = 0;
-    memset(head_ss_nodes.pair_built, 0, sizeof head_ss_nodes.pair_built);
+    head_ss_nodes.built = 0;   /* the balls and packs are per character per frame: head_ss_node_pack builds each node's on first use */
+    head_ss_cache_reset(&head_ss_nodes.cache);
     /* the margin: the passes before head_ss_part_vertices (part_vertices' jig, body_part_vertices' hip / hair / soft springs) move a vertex at most
      * draw_ctx.jig_pad model units from where its node matrix put it, the same pad the pose cull grows the node spheres by (pose_cull_setup) */
     head_ss.margin = (draw_ctx.jig_on || draw_ctx.body_on || draw_ctx.body_soft_on) ? draw_ctx.jig_pad * s : 0.0f;
@@ -7931,46 +7934,49 @@ static void head_ss_prepare(const model_t *m, const placement_t *pl, uint32_t pl
     if (show_stats == STATS_FOGGY) { foggy_tubes += (unsigned)head_ss.frame.count; foggy_chars++; }
     foggy_lap(&foggy_prep_us, ft);
 }
-/* Node n's ball list (head_ss_nodes), built on first use this frame: the posed node sphere (model_bounds.h's guard, see mb_nodes_classify) plus the
- * motion margin, projected onto the frame's axes, through sh4dow_ball_columns. Returns the count. */
-static unsigned head_ss_node_list(const model_t *m, unsigned n) {
+/* Node n's ball (head_ss_nodes), built on first use this frame: the posed node sphere (model_bounds.h's guard, see mb_nodes_classify) plus the motion
+ * margin, projected onto the frame's axes. */
+static const float *head_ss_node_ball(const model_t *m, unsigned n) {
+    float *ball = head_ss_nodes.ball[n];
     if (!((head_ss_nodes.built >> n) & 1u)) {
         const shz_vec4_t ctr = shz_vec4_init(m->node_c[n * 3], m->node_c[n * 3 + 1], m->node_c[n * 3 + 2], 1.0f);
         const float x = shz_vec4_dot(draw_ctx.row[n][0], ctr), y = shz_vec4_dot(draw_ctx.row[n][1], ctr), z = shz_vec4_dot(draw_ctx.row[n][2], ctr);
-        const float r = m->node_r[n] * head_ss.scale * MODEL_BOUNDS_REL + MODEL_BOUNDS_EPS +
-                        2.0f * MODEL_BOUNDS_EPS_MAG * (shz_fabsf(x) + shz_fabsf(y) + shz_fabsf(z)) + head_ss.margin;   /* two FIPR roundings: the vertex's and the centre's */
-        uint8_t tmp[SH4DOW_COLUMN_MAX];
-        float *ball = head_ss_nodes.ball[n];
-        unsigned k = 0;
         head_ss_nodes.built |= 1ull << n;
         sh4dow_project(&head_ss.frame, x, y, z, ball);
-        ball[3] = r;
-        if (m->node_r[n] >= 0.0f) {   /* radius -1: no vertex uses the node; 0: all its vertices on one point (shipped models have such nodes) */
-            k = sh4dow_ball_columns(&head_ss.frame, ball[0], ball[1], ball[2], r, n, tmp);
-            if (k > HEAD_SS_MAX) k = HEAD_SS_MAX;   /* the frame holds at most HEAD_SS_MAX columns */
-            memcpy(head_ss_nodes.list[n], tmp, k);
-        }
-        head_ss_nodes.count[n] = (uint8_t)k;
+        ball[3] = m->node_r[n] * head_ss.scale * MODEL_BOUNDS_REL + MODEL_BOUNDS_EPS +
+                  2.0f * MODEL_BOUNDS_EPS_MAG * (shz_fabsf(x) + shz_fabsf(y) + shz_fabsf(z)) + head_ss.margin;   /* two FIPR roundings: the vertex's and the centre's */
     }
-    return head_ss_nodes.count[n];
+    return ball;
 }
-/* The (n0, n1) pair's capsule list, built on first use this frame from both nodes' balls. Returns the slot, or -1 when the pair table is full. */
-static int head_ss_pair_list(const model_t *m, unsigned n0, unsigned n1) {
-    if (!((head_ss_nodes.pair_built[n0] >> n1) & 1u)) {
-        uint8_t tmp[SH4DOW_COLUMN_MAX];
-        unsigned k, slot;
-        if (head_ss_nodes.pairs >= HEAD_SS_PAIRS) return -1;
-        head_ss_node_list(m, n0);
-        head_ss_node_list(m, n1);
-        slot = head_ss_nodes.pairs++;
-        k = sh4dow_capsule_columns(&head_ss.frame, head_ss_nodes.ball[n0], head_ss_nodes.ball[n0][3], head_ss_nodes.ball[n1], head_ss_nodes.ball[n1][3], n0, tmp);
-        if (k > HEAD_SS_MAX) k = HEAD_SS_MAX;
-        memcpy(head_ss_nodes.pair_list[slot], tmp, k);
-        head_ss_nodes.pair_count[slot] = (uint8_t)k;
-        head_ss_nodes.pair_slot[n0][n1] = (uint8_t)slot;
-        head_ss_nodes.pair_built[n0] |= 1ull << n1;
+/* The packed list of node n (n1 0xFF) or of the blended pair (n, n1), from the cache or built now into the next slot: sh4dow_ball_pack of the node's ball,
+ * sh4dow_capsule_pack of the hull of both balls (own bone n). A node with radius -1 (no vertex uses it) packs nothing. */
+static const sh4dow_packed_t *head_ss_node_pack(const model_t *m, unsigned n, unsigned n1) {
+    const int hit = head_ss_cache_find(&head_ss_nodes.cache, n, n1);
+    if (hit >= 0) return &head_ss_nodes.pack[hit];
+    sh4dow_packed_t *pk = &head_ss_nodes.pack[head_ss_cache_take(&head_ss_nodes.cache, n, n1)];
+    const float *a = head_ss_node_ball(m, n);
+    if (n1 == HEAD_SS_NODE_KEY) {
+        if (m->node_r[n] >= 0.0f) sh4dow_ball_pack(&head_ss.frame, a[0], a[1], a[2], a[3], n, pk);   /* radius 0: all its vertices on one point (shipped models have such nodes) */
+        else { pk->count = pk->full = pk->solid = 0; }
+    } else {
+        const float *b = head_ss_node_ball(m, n1);
+        sh4dow_capsule_pack(&head_ss.frame, a, a[3], b, b[3], n, pk);
     }
-    return head_ss_nodes.pair_slot[n0][n1];
+    if (show_stats == STATS_FOGGY) foggy_packs++;
+    return pk;
+}
+/* One vertex's darkness into its colour (and its packed colour when it is on screen). */
+static inline void head_ss_shade(uint32_t i, float dark, uint32_t alpha) {
+    float *o = &xf[i * XF_STRIDE];
+    dark *= head_ss.str;   /* the distance fade (shadow_soft_strength) */
+    if (MESH_WORLD_SERIES) {   /* WORLD SERIES: toward Brooks' blue-grey (ws_tint), the same depth on blue (CALIBUR keeps the grey) */
+        for (int ch = 0; ch < 3; ch++) o[5 + ch] *= 1.0f - dark * (1.0f - (1.0f - HEAD_SS_DARK) * ws_tint[ch]);
+    } else {
+        const float k = 1.0f - HEAD_SS_DARK * dark;
+        o[5] *= k; o[6] *= k; o[7] *= k;
+    }
+    if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD)))
+        xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
 }
 static __attribute__((noinline)) void head_ss_part_vertices(const model_t *m, const uint8_t *src, uint32_t vertex_count) {
     const draw_ctx_t *c = &draw_ctx;
@@ -7987,28 +7993,28 @@ static __attribute__((noinline)) void head_ss_part_vertices(const model_t *m, co
         const shz_vec4_t r2 = shz_vec4_init(frame->rows[2][0], frame->rows[2][1], frame->rows[2][2], frame->rows[2][3]);
         shz_xmtrx_load_rows_3x4(&r0, &r1, &r2);
     }
-    unsigned cur = 0xFFFFu, n = 0;
-    const uint8_t *list = NULL;
-    for (uint32_t i = 0; i < vertex_count; i++) {
-        float *o = &xf[i * XF_STRIDE];
+    for (uint32_t i = 0; i < vertex_count;) {
+        const float *o = &xf[i * XF_STRIDE];
         const uint8_t *vb = src + i * 24;
         float dark;
-        SHZ_PREFETCH(o + 2 * XF_STRIDE);   /* the xf record two vertices on (one 32 B line each): part_vertices' stream is past the cache on a big part */
         if (lists) {
             const unsigned n0 = vb[20], n1 = vb[21];
-            /* part_vertices' blend rule: node 1 differs, is valid, and the weight is under 0.999 (32735 / 32767) */
-            if (n0 < nodes && !(n1 != n0 && n1 < nodes && *(const uint16_t *)(vb + 22) < 32735u)) {
-                if (n0 != cur) { cur = n0; n = head_ss_node_list(m, n0); list = head_ss_nodes.list[n0]; }   /* vertices come grouped by node */
-                if (!n) continue;   /* no column can touch this node's vertices */
+            /* part_vertices' blend rule (head_ss_cache.h head_ss_blended) */
+            if (n0 < nodes && !head_ss_blended(vb, nodes)) {
+                /* a run of this node's single-bone vertices (they come grouped by node), shaded in one call */
+                const uint32_t j = head_ss_run_end(src, i, vertex_count, nodes, n0);
+                const sh4dow_packed_t *pk = head_ss_node_pack(m, n0, HEAD_SS_NODE_KEY);
+                if (!pk->count) { if (show_stats == STATS_FOGGY) foggy_skips++; i = j; continue; }   /* no column can touch this node's vertices */
+                if (pk->solid && show_stats == STATS_FOGGY) foggy_skips++;
+                sh4dow_strength_packed_n(frame, pk, o, XF_STRIDE * sizeof(float), head_ss_dark, j - i);   /* the frame stays in XMTRX */
+                for (uint32_t k = i; k < j; k++) if (head_ss_dark[k - i] > 0.0f) head_ss_shade(k, head_ss_dark[k - i], alpha);
+                i = j;
+                continue;
+            } else if (n0 < nodes) {   /* a two-bone blend: between the two nodes' spheres, the pair's capsule pack */
+                const sh4dow_packed_t *pk = head_ss_node_pack(m, n0, n1);
+                if (!pk->count) { i++; continue; }
                 const shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(o[0], o[1], o[2]));
-                dark = sh4dow_strength_list(frame, p.x, p.y, p.z, list, n);
-            } else if (n0 < nodes) {   /* a two-bone blend: between the two nodes' spheres, the pair's capsule list */
-                const int slot = head_ss_pair_list(m, n0, n1);
-                const shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(o[0], o[1], o[2]));
-                if (slot >= 0) {
-                    if (!head_ss_nodes.pair_count[slot]) continue;
-                    dark = sh4dow_strength_list(frame, p.x, p.y, p.z, head_ss_nodes.pair_list[slot], head_ss_nodes.pair_count[slot]);
-                } else dark = sh4dow_strength_rel(frame, p.x, p.y, p.z, n0);   /* the pair table is full: every column */
+                dark = sh4dow_strength_packed(pk, p.x, p.y, p.z);
             } else {   /* an out of range node id (part_vertices used node 0): every column, the raw first bone as the own bone */
                 const shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(o[0], o[1], o[2]));
                 dark = sh4dow_strength_rel(frame, p.x, p.y, p.z, n0);
@@ -8017,16 +8023,8 @@ static __attribute__((noinline)) void head_ss_part_vertices(const model_t *m, co
             const shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(o[0], o[1], o[2]));
             dark = sh4dow_strength_rel(frame, p.x, p.y, p.z, c->skinned ? vb[20] : SH4DOW_BONE_NONE);
         }
-        if (dark <= 0.0f) continue;
-        dark *= head_ss.str;   /* the distance fade (shadow_soft_strength) */
-        if (MESH_WORLD_SERIES) {   /* WORLD SERIES: toward Brooks' blue-grey (ws_tint), the same depth on blue (CALIBUR keeps the grey) */
-            for (int ch = 0; ch < 3; ch++) o[5 + ch] *= 1.0f - dark * (1.0f - (1.0f - HEAD_SS_DARK) * ws_tint[ch]);
-        } else {
-            const float k = 1.0f - HEAD_SS_DARK * dark;
-            o[5] *= k; o[6] *= k; o[7] *= k;
-        }
-        if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD)))
-            xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
+        if (dark > 0.0f) head_ss_shade(i, dark, alpha);
+        i++;
     }
     if (show_stats) prof_soft_us += (uint32_t)(timer_us_gettime64() - t0);
     if (show_stats == STATS_FOGGY) foggy_verts += vertex_count;
@@ -9261,7 +9259,7 @@ static void fairy_capture(const model_t *m, const placement_t *pl, uint32_t plac
     const float layer_range = SHADOW_FOOT_LAYER_RANGE * reflection_zoom();
     const dynlight_frame_light_t *lamps = dyn_lights_on ? dyn_frame.l : object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP ? lamp_bake.lights : NULL;
     const int lamp_count = dyn_lights_on ? dyn_frame.count : object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP ? (int)lamp_bake.light_count : 0;
-    if (f->feet && lamps && lamp_count > 0 && dist2 < layer_range * layer_range) {
+    if (shadow_cone_layers && f->feet && lamps && lamp_count > 0 && dist2 < layer_range * layer_range) {
         float c[3];
         const float rr = object_sphere(m, pl, c);
         int idx[SHADOW_FOOT_LAYERS + 1];
@@ -13263,7 +13261,7 @@ static unsigned fairy_layers(const fairy_figure_t *f, const float room[3], fairy
     float kept[SHADOW_FOOT_LAYERS + 1][3];   /* the travel directions at the first foot: the main cone's, then each kept layer's */
     for (int a = 0; a < 3; a++) kept[0][a] = f->lit ? f->foot[0][a] - f->light[a] : room[a];
     unsigned nk = 1, n = 0;
-    for (unsigned i = 0; i < nc && n < SHADOW_FOOT_LAYERS; i++) {
+    for (unsigned i = 0; i < nc && n < SHADOW_FOOT_LIGHTS - 1; i++) {   /* up to SHADOW_FOOT_LIGHTS lights a foot with the main one (her tiers 2026-10-25) */
         float away[3];
         for (int a = 0; a < 3; a++) away[a] = cand[i].positional ? f->foot[0][a] - cand[i].v[a] : cand[i].v[a];
         unsigned same = 0;
@@ -13346,10 +13344,10 @@ static void draw_shadows(void) {
                     hdr_sent = 3;
                 }
                 shadow_send_quad(quad, shadow_argb(colour, intensity * fade));
-                if (ft) foggy_cones++;
+                if (show_stats == STATS_FOGGY) foggy_cones++;   /* every value's cones (FAIRY too), not only the timed FOGGY HILL ones */
             }
             {   /* the extra layers (user 2026-10-25): a fainter cone per further light, in that light's direction, the farther the fainter (shadow.h SHADOW_FOOT_LAYERS) */
-                const float ext = (fig_f->extra || fig_f->lit) ? shadow_foot_layer_range_fade(shz_sqrtf(q->dist2), reflection_zoom()) : 0.0f;
+                const float ext = shadow_cone_layers && (fig_f->extra || fig_f->lit) ? shadow_foot_layer_range_fade(shz_sqrtf(q->dist2), reflection_zoom()) : 0.0f;   /* FOGGY HILL (LOW): one cone a foot */
                 fairy_layer_t lay[SHADOW_FOOT_LAYERS];
                 const unsigned nl = ext > 0.0f ? fairy_layers(fig_f, L->shadow_dir, lay) : 0;
                 for (unsigned li = 0; li < nl; li++)
@@ -13369,7 +13367,7 @@ static void draw_shadows(void) {
                         }
                         shadow_send_quad(quad, shadow_argb(colour, intensity * lay[li].w * ext * fade));
                         fairy_extra_quads++;
-                        if (ft) foggy_cones++;
+                        if (show_stats == STATS_FOGGY) { foggy_cones++; foggy_xcones++; }
                     }
             }
             foggy_lap(&foggy_floor_us, ft);
@@ -13395,7 +13393,7 @@ static void draw_shadows(void) {
             hdr_sent = 1 + box;
         }
         shadow_send_view_quad(vx, vy, vz, argb);
-        if (ft && !box) foggy_blobs++;
+        if (show_stats == STATS_FOGGY && !box) foggy_blobs++;
         foggy_lap(&foggy_floor_us, ft);
     }
     if (shd_log) {   /* VERBOSE serial line: where a queued caster's shadow was lost (the volumes' prepare calls of this frame included) */
@@ -14540,8 +14538,10 @@ static void foggy_build(float y) {
     vb_row(y + 14, line);
     snprintf(line, sizeof(line), "ms tubes %.2f  floor %.2f  total %.2f", tubes, floor, tubes + floor);
     vb_row(y + 28, line);
-    snprintf(line, sizeof(line), "blobs %u  cones %u", foggy_blobs_f, foggy_cones_f);
+    snprintf(line, sizeof(line), "blobs %u  cones %u (extra %u of %u)  %s", foggy_blobs_f, foggy_cones_f, foggy_xcones_f, SHADOW_FOOT_LAYER_FRAME, shadow_cone_layers ? "HIGH" : "LOW");   /* the cone tier (her ruling 2026-10-25) */
     vb_row(y + 42, line);
+    snprintf(line, sizeof(line), "packed: packs %u  skipped runs %u  us/vert %.3f", foggy_packs_f, foggy_skips_f, foggy_verts_f ? (double)soft_us_f / foggy_verts_f : 0.0);   /* the soft limbs on SH4DOW-DC's packed lists */
+    vb_row(y + 56, line);
 }
 
 static void draw_foggy(float y) {
@@ -15046,6 +15046,7 @@ static void shadow_options_set(int s) {
     shadow_volume_mode = video_shadow_volume[s];
     shadow_soft_limbs = video_shadow_soft[s];
     shadow_soft_actors = video_shadow_soft_actors[s];
+    shadow_cone_layers = video_shadow_layers[s];
     shadow_mesh_mode = video_shadow_mesh[s];
     shadow_vehicle_volumes = video_shadow_vehicles[s];
     shadow_tint = shadow_mesh_mode == 2;   /* WORLD SERIES (HIGH): two-volume receivers (prim_world, ta_mod2) */
@@ -15256,6 +15257,8 @@ static void frame_counters_reset(void) {
     foggy_tubes_f = foggy_tubes; foggy_chars_f = foggy_chars; foggy_verts_f = foggy_verts;
     foggy_blobs_f = foggy_blobs; foggy_cones_f = foggy_cones;
     foggy_tubes = foggy_chars = foggy_verts = foggy_blobs = foggy_cones = 0;
+    foggy_packs_f = foggy_packs; foggy_skips_f = foggy_skips; foggy_packs = foggy_skips = 0;
+    foggy_xcones_f = foggy_xcones; foggy_xcones = 0;
     ws_us_f = prof_ws_us; prof_ws_us = 0;
     prof_mod2_vertices = frame_mod2_vertices; frame_mod2_vertices = 0;   /* WORLD SERIES (HIGH): the VOL row's m2 */
     mc_wall_f = prof_mc_wall; mc_obj_f = prof_mc_obj; prof_mc_wall = prof_mc_obj = 0;

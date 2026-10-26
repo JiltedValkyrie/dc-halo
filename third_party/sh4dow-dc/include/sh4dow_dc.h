@@ -53,7 +53,9 @@
 extern "C" {
 #endif
 
+#ifndef SH4DOW_COLUMN_MAX
 #define SH4DOW_COLUMN_MAX 32    /**< \brief Columns a frame holds. */
+#endif
 #define SH4DOW_BONE_NONE  0xffu /**< \brief Bone id that skips no vertex. */
 
 /** \name Limb flags
