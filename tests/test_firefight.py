@@ -328,7 +328,7 @@ class FirefightPins(unittest.TestCase):
             self.assertIn(needle, block, needle)
         self.assertLess(apply.index("object_far = video_object_distance["), apply.index("if (firefight_mode) {   /* FIREFIGHT: nothing in the arena is hidden by distance"))   # after the slider
         self.assertIn("placement_enemy(pl) || pl->bot ||", level)   # a bot keeps its animation past MODEL_ANIM_FAR
-        self.assertIn("at least **40 wu**", read("README.md"))
+        self.assertIn("at least **122 m**", read("README.md"))   # 40 wu in the engine (FF_OBJECT_REACH), metres in the README
 
     def test_wave_mix_host(self):
         inc = sh4zam_include()

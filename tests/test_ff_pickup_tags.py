@@ -66,7 +66,7 @@ class Wiring(unittest.TestCase):
     def test_readme_names_the_colours_and_the_names(self):
         i = self.readme.index("- **Pickups, what they are**")
         text = self.readme[i:self.readme.index("\n- **", i + 10)]
-        for word in ("**green** health", "**blue** shield", "**orange** grenades", "**white** weapons", "**yellow** ammo", "28 wu", "8 wu", "ITEMS", "impact sparks", "AR AMMO", "ROCKETS"):
+        for word in ("**green** health", "**blue** shield", "**orange** grenades", "**white** weapons", "**yellow** ammo", "85 m", "24 m", "ITEMS", "impact sparks", "AR AMMO", "ROCKETS"):
             self.assertIn(word, text)
         self.assertIn("**ITEMS** (every pickup icon, its light colour and the one line legend)", self.readme)
 
