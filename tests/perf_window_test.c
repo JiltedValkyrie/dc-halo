@@ -122,6 +122,14 @@ static void layout(const char *pack) {
     const pl_rect_t body = pl_body();
     for (int i = PL_TAB0; i < PL_FOOTER; i++) CHECK(!overlap(body, pl_region(i)));
     CHECK(!overlap(body, pl_region(PL_FOOTER)) && !overlap(body, pl_region(PL_TITLE)) && !overlap(body, pl_region(PL_SYS)));
+    {   /* DEBUG INFO SIMPLE line against the FIREFIGHT frame line (both debug text) and the WAVE plate (game HUD, firefight_wavehud.h: y 30..82, fixed) */
+        const pl_rect_t simple = { PL_SIMPLE_X, PL_SIMPLE_Y, 640.0f - 2.0f * PL_SIMPLE_X, PL_ROW_H };
+        const pl_rect_t ff = { 320.0f - PL_FF_LINE_MAX_W / 2.0f, PL_FF_LINE_Y, PL_FF_LINE_MAX_W, PL_ROW_H };
+        const pl_rect_t old_ff = { 20.0f, 92.0f, PL_FF_LINE_MAX_W, PL_ROW_H };
+        CHECK(overlap(simple, old_ff));   /* the bug: y 92 against y 94 */
+        CHECK(!overlap(simple, ff));
+        CHECK(ff.y >= 82.0f - 1.0f && ff.x >= 0.0f && ff.x + ff.w <= 640.0f);
+    }
     CHECK(PL_PHASES <= PW_PHASES);
     CHECK(PL_GRAPH_W / (float)PW_GRAPH == 2.0f);   /* whole pixels a frame */
     const pl_rect_t g = pl_region(PL_GRAPH);
