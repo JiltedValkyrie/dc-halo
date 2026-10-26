@@ -32,6 +32,16 @@ class NodeWalk(unittest.TestCase):
         self.assertEqual((P + s * (np.array([1.0, 2.0, 3.0]) @ R)).tolist(), [12, 24, 36])
 
 
+class Swizzle(unittest.TestCase):
+    def test_square_is_morton_and_a_rectangle_runs_linearly_above_the_shorter_side(self):
+        data = np.arange(16, dtype=np.uint8)
+        sq = h2bsp.unswizzle(data, 4, 4)
+        self.assertEqual(sq[0].tolist(), [0, 1, 4, 5])        # x bits on the even, y bits on the odd positions
+        self.assertEqual(sq[1].tolist(), [2, 3, 6, 7])
+        wide = h2bsp.unswizzle(np.arange(32, dtype=np.uint8), 8, 4)
+        self.assertEqual(wide[0].tolist(), [0, 1, 4, 5, 16, 17, 20, 21])   # the 3rd x bit selects the next 16 texel tile
+
+
 @unittest.skipUnless(LOCKOUT, "no lockout.map")
 class Lockout(unittest.TestCase):
     @classmethod
@@ -63,6 +73,28 @@ class Lockout(unittest.TestCase):
         for pos, tris, mat, ptype, label in self.b.world_triangles():
             if label.startswith("instance"):
                 self.assertTrue(((pos >= lo - 20) & (pos <= hi + 20)).all(), label)
+
+    def test_lightmap_uv_lands_on_lit_texels(self):
+        lm = self.b.light
+        self.assertIsNotNone(lm)
+        hit = tot = 0
+        for ci, c in enumerate(self.b.clusters):
+            if c["lmuv"] is None:
+                continue
+            idx, w, h = lm.page(int(lm.cluster[ci][0]))
+            fill = np.bincount(idx.ravel()).argmax()
+            x = np.clip((c["lmuv"][:, 0] * w).astype(int), 0, w - 1)
+            y = np.clip((c["lmuv"][:, 1] * h).astype(int), 0, h - 1)
+            hit += int((idx[y, x] != fill).sum())
+            tot += len(x)
+        self.assertGreater(hit / tot, 0.97)   # 98.6 % (v flipped: 72 %)
+
+    def test_per_vertex_lit_instances_have_a_bucket_colour_each(self):
+        lm = self.b.light
+        got = [k for k in range(len(self.b.instances)) if lm.instance_rgb(k) is not None]
+        self.assertEqual(len(got), 26)
+        for k in got:
+            self.assertEqual(len(lm.instance_rgb(k)), self.b.defs[self.b.instances[k]["definition"]]["vertices"])
 
     def test_stored_normals_agree_with_winding(self):
         agree = tot = 0
