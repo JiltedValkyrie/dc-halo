@@ -55,10 +55,30 @@ int main(void) {
     rumble_pause(1);
     CHECK(g_last_power == 0);
     const int sent = g_sent;
-    rumble_fire_weapon(WPN_SHOTGUN, 0);   /* a late kick during the pause */
     for (int i = 0; i < 5; i++) rumble_update(0.05f);
     CHECK(g_sent == sent && g_last_power == 0);   /* nothing is sent while paused */
     rumble_pause(0);
+
+    /* the kicks in flight at the pause are gone at the resume (the memset in rumble_pause) */
+    rumble_clear(); rumble_set_strength(100);
+    rumble_fire_weapon(WPN_SHOTGUN, 0);
+    rumble_pause(1);
+    rumble_pause(0);
+    rumble_update(0.0f);
+    CHECK(g_last_power == 0);
+
+    /* a level change or a skipped scene (rumble_clear, rumble_init) while paused leaves no stuck pause: the next kick is sent */
+    rumble_pause(1);
+    rumble_clear();
+    rumble_fire_weapon(WPN_SHOTGUN, 0);
+    rumble_update(0.0f);
+    CHECK(g_last_power > 0);
+    rumble_pause(1);
+    rumble_init();
+    rumble_set_strength(100);
+    rumble_fire_weapon(WPN_SHOTGUN, 0);
+    rumble_update(0.0f);
+    CHECK(g_last_power > 0);
 
     /* a scripted shake / rumble (campaign script, cinematic) keeps running across a pause; rumble_clear ends it */
     rumble_clear(); rumble_set_strength(100);
