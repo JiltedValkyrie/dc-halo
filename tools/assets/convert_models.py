@@ -740,6 +740,12 @@ def convert(m, tag, only_low=False):
         far_ratio = min(1.0, far_target / max(1, far_total))
     if biped:
         far_ratio = 1.0   # Source super-low (fallback lowest available), never decimated.
+    # Weapons (the user, 2026-10-26: "just use the in-game's own super-low"): a third person weapon model whose lowest slot is a geometry of its
+    # own draws Halo's authored super low whole as its far version; FAR_SHARE cut it again from 36-64 triangles to 8-32 (the plasma rifle: a box
+    # and a triangle). One geometry models (first person, energy sword, rocket) keep the rule as before. The near version keeps the "weap" budget.
+    weapon_own_far = tag.path.startswith("weapons\\") and "\\fp\\" not in tag.path and any(0 <= l != b for _, b, l, _, _ in perms)
+    if weapon_own_far:
+        far_ratio = 1.0
     far_only = tag.path in FAR_ONLY and budget is not None and not vehicle
     if far_only:
         ratio = far_ratio
@@ -1063,6 +1069,8 @@ def convert(m, tag, only_low=False):
     if prop:
         far_total = sum(max((gtris(l, True) for _, _, l, _, _ in perms[f:f + c] if l >= 0), default=0) for _, f, c in regions)
         stats["prop_lod"] = {"near_tris": model_total, "far_tris": far_total, "hand_cut": bool(OVERRIDE)}
+    if weapon_own_far:
+        stats["weapon_lod"] = {"far_tris": sum(max((gtris(l) for _, _, l, _, _ in perms[f:f + c] if l >= 0), default=0) for _, f, c in regions)}
     if vehicle and (budget is not None or halo_lods):
         stats["vehicle_lod"] = vehicle_report(regions, perms, geom_map, out_geoms, parts, slots, tag.index in VEHICLE_UNLOCK, bool(halo_lods))
     return bytes(out), stats, (Va, Ia, geom_parts)
