@@ -28,7 +28,8 @@ Model blob (little endian):
                flags u32 (bit 0: two sided, drawn without back-face culling; bit 1: numeric digits, a weapon's ammo / compass display,
                picks the base bitmap tag's bitmap by value, counter limit in bits 8..15, digit position = permutation; bit 3 SHADER_CC: the
                vertex pad carries the change colour mask, the change colour index in bits 16..17; bit 4 SHADER_CC_MAP: the base map has
-               tinted copies per change colour palette row, convert_bitmaps.py cc_copies, same bits 16..17)
+               tinted copies per change colour palette row, convert_bitmaps.py cc_copies, same bits 16..17; bit 5 SHADER_METER; bit 6 SHADER_SH4DER:
+               a SH4DER-DC material group (SH4DER_SHADERS, the energy sword's blades), its effect id in bits 20..23, its colour in the detail entry)
   geom    8B : first_part u16, part_count u16, pad 4
   part   40B : shader s16, flags u16 (Halo's, bit 15 PART_CINEMATIC_ONLY, bit 14 PART_PAD_PACKED: pad = RED high nibble | change colour mask low), first_vertex u32, vertex_count u32, first_index u32, index_count u32,
                centroid 3f, pad 8
@@ -37,7 +38,8 @@ Model blob (little endian):
   detail 20B (v2, after the indices, 32 B aligned, one per shader in shader order): detail bitmap tag u32 (0xFFFFFFFF none),
               su f32, sv f32, far_sq f32, func u8 (0 2ab, 1 ab, 2 a+2b-1), mask u8 (ShaderModelDetailMask, 0 none),
               flags u16 (bit 0: eligible, the runtime draws a detail layer); see detail_entry(). An eligible mask 1 / 2 (MASKED_DETAIL_MODELS, the
-              Chief's armor) reads the multipurpose RED from the vertex pad byte of that shader's parts, near and far meshes
+              Chief's armor) reads the multipurpose RED from the vertex pad byte of that shader's parts, near and far meshes.
+              A SHADER_SH4DER shader is never eligible: its su, sv, far_sq hold the effect colour r, g, b (sh4der_colour, brightest channel 1)
   env    56B (optional, after the detail table, 32 B aligned, one per shader): the Chief visor and armor reflection, see env_reflect.py ENV_ENTRY.
               Header @80 env_off u32, @84 env_count u32 (= shaders); both 0 (the old header padding) when no shader of the model is eligible, and then
               the blob ends at the detail table as before.  The version stays 2.  Eligible vertices carry their reflection mask in the vertex pad
@@ -267,6 +269,22 @@ BIPED_MODELS = set()   # non-hero model tag indices of the map's biped tags (mai
 # "Character cuts".
 CHARACTER_TIERS = (("performance", "low"), ("balanced", "medium"), ("fidelity", "high"))
 CHARACTER_TIER_PAKS = {"balanced": "models_b.pak", "fidelity": "models_f.pak"}
+# OUTPOST / FIREFIGHT arena far tier (her ask 2026-10-26: no prop pop-in, a ~100 triangle LOD; Halo: DCE DEPARTURE, docs/PROP_REDUCTIONS.md "Arena far tier"):
+# an ORGANIC prop (shrub, rock, bush, ground cover; trees are the user's hand cuts; never a hard-surface machine or a hero) whose geometry passes ARENA_FAR_TRIS gets a SECOND blob (one geometry, near == far),
+# written to models_a.pak (a DCMT side pak like the character tiers'): Halo's mesh cut (quadric) to at most ARENA_FAR_TRIS triangles per geometry. Only an OUTPOST / FIREFIGHT run opens models_a.pak (level.c arena_pak_open); models.pak, so the campaign, is byte
+# for byte what it was. Collision is the coll tag (objcoll): the cut only changes what is drawn.
+ARENA_FAR_TRIS = 100
+ARENA_PAK = "models_a.pak"
+# Trees are NOT here (her ruling 2026-10-26: she hand cuts the trees in Blender; QEM ate the canopy): they stay whole until her cut OBJs are wired as the tier.
+ARENA_ORGANIC = ("scenery\\shrubs\\", "scenery\\rocks\\", "scenery\\bushes\\", "scenery\\flowers\\", "scenery\\grass\\",
+                 "levels\\c40\\scenery\\c40_snowbush", "levels\\c40\\scenery\\c40_snow")
+ARENA_BLOB = False   # convert(): True while the models_a.pak blob of a prop is made (main sets and clears it)
+
+
+def arena_organic(path):
+    return path.startswith(ARENA_ORGANIC)
+
+
 CHARACTER_TIERS_ON = True   # main: False with --no-character-tiers (models.pak as before, empty side paks)
 # Johnson uses this model with placement variant 100 in campaign cinematics.  Each
 # character tier blob carries this slot's geometry as an extra near row, so cutscenes
@@ -350,6 +368,12 @@ SHADER_CC_MAP = 16
 # Warthog's gauges) is a masked meter driven by a weapon value that OpenCE draws EMPTY at rest. The viewer shows it charging: the gauge's bitmap as an additive part
 # (kind 2) flagged SHADER_METER, whose brightness the runtime breathes between 0.25 and 1.0 (level.c meter_tint).
 SHADER_METER = 32
+# SH4DER-DC (third_party/sh4der-dc, docs/plans/SH4DER_DC.md): material groups that the runtime draws with the library's tube / blocker glow
+# (untextured additive, coloured by their base map's average) instead of their texture. Matched by shader tag name: tag indices differ per map.
+# Dreamcast stand-in for the energy sword's two glw! widgets (OpenCE objects/widgets/glow.c), which the port does not render.
+SHADER_SH4DER = 64
+SH4DER_SHADERS = {"weapons\\energy sword\\shaders\\es blade top": 1, "weapons\\energy sword\\shaders\\es blade bottom": 1}
+SH4DER_FALLBACK = (0.0, 1.0, 1.0)   # the sword light's tag colour (ligh 'energy sword dynamic'), when the base map cannot be read
 CC_BITMAP_MODELS = ("characters\\elite\\elite", "characters\\grunt\\grunt", "characters\\elite\\elite_special\\elite_special",
                     "characters\\cyborg\\cyborg")   # the Chief: FIREFIGHT's Chief bots draw his armour map in their own colour (convert_bitmaps.py CHIEF_BOT_COLOURS); an actor-less Chief draws the base map as before
 _CC_MASKS = {}
@@ -585,6 +609,9 @@ def prop_census(infos):
     rows = [i for i in infos if "prop_lod" in i]
     if not rows:
         return
+    for i in sorted((i for i in rows if isinstance(i.get("arena_far"), dict)), key=lambda i: -i["arena_far"].get("whole_tris", 0)):
+        c = i["arena_far"]
+        print(f"  arena far tier {i['name']:56} {c.get('whole_tris')} -> {c.get('tris')} tris  bbox {c.get('bbox_change')}  uv x{c.get('uv_stretch_p95')}  blob {c.get('models_pak_bytes')} -> {c.get('blob_bytes')} bytes")
     big = [i for i in rows if i["prop_lod"]["near_tris"] > PROP_MAX_TRIANGLES or i["prop_lod"]["hand_cut"]]
     print(f"prop models: {len(rows)} whole from Halo (far = near unless Halo has a lower slot), {len(big)} over {PROP_MAX_TRIANGLES} or hand cut:")
     for i in sorted(big, key=lambda i: -i["prop_lod"]["near_tris"]):
@@ -593,6 +620,45 @@ def prop_census(infos):
     over = [i["name"] for i in big if i["prop_lod"]["near_tris"] > PROP_MAX_TRIANGLES and not i["prop_lod"]["hand_cut"]]
     if over:
         raise SystemExit(f"prop models over {PROP_MAX_TRIANGLES} triangles without a hand cut in import/3d (blender_decimate_prop.py): {over}")
+
+
+def sh4der_effect(shader):
+    """The SH4DER-DC effect id (1..15) of a shader by its tag name, 0 none."""
+    return SH4DER_SHADERS.get(shader.tag.path, 0) if shader is not None and getattr(shader, "tag", None) else 0
+
+
+def sh4der_colour(m, shader, Va, Ia, parts, i, uscale, vscale):
+    """The average colour of shader i's base map over the texels its stored triangles cover (uv wrapped), brightest channel 1:
+    the SH4DER-DC colour. SH4DER_FALLBACK when the map cannot be decoded or nothing is covered."""
+    from PIL import Image, ImageDraw
+    base = cb.base_map(shader)[0]
+    tags = getattr(m, "tags", None)
+    if base is None or not tags or base >= len(tags):
+        return SH4DER_FALLBACK
+    data = tags[base].node["bitmap data"]
+    img = cb.cbm.decode(m, data[0]) if data else None
+    if img is None:
+        return SH4DER_FALLBACK
+    px = np.asarray(img.convert("RGB"), dtype=np.float64)
+    h, w = px.shape[:2]
+    uv = Va["uv"].astype(np.float64) * (np.array([uscale, vscale]) / 32767.0) * (w, h)
+    mask = Image.new("L", (w, h), 0)
+    draw = ImageDraw.Draw(mask)
+    for sh, _, fv, _, fi, ni, _ in parts:
+        if sh != i:
+            continue
+        for tri in Ia[fi:fi + ni].reshape(-1, 3).astype(np.int64) + fv:
+            p = uv[tri]
+            p = p - np.floor(p.min(axis=0) / (w, h)) * (w, h)   # into the first tile; a triangle crossing the edge is drawn wrapped too
+            for ox in (0, -w):
+                for oy in (0, -h):
+                    draw.polygon([(float(x + ox), float(y + oy)) for x, y in p], fill=255)
+    cover = np.asarray(mask) > 0
+    if not cover.any():
+        return SH4DER_FALLBACK
+    rgb = px[cover].mean(axis=0) / 255.0
+    top = float(rgb.max())
+    return SH4DER_FALLBACK if top <= 0.0 else tuple(round(float(c) / top, 6) for c in rgb)
 
 
 def shader_uv_ratio(Va, Ia, parts, shader, uscale, vscale):
@@ -760,8 +826,12 @@ def convert(m, tag, only_low=False):
     if far_only:
         ratio = far_ratio
 
+    arena_cut = ARENA_BLOB and prop and arena_organic(tag.path) and model_total > ARENA_FAR_TRIS   # the models_a.pak blob: one geometry cut to ARENA_FAR_TRIS, near == far
+
     def target_for(gi, role):
         total = gtris(gi)
+        if arena_cut:   # OUTPOST / FIREFIGHT draws a prop's lowest tier only (level.c ff_lowest_tier): the blob holds that one geometry, near == far, so it is smaller than models.pak's
+            return min(total, ARENA_FAR_TRIS)
         r = ratio if role == "near" else far_ratio
         return total if r >= 1.0 else max(4, int(total * r))
 
@@ -850,7 +920,7 @@ def convert(m, tag, only_low=False):
                 # Articulated models share neck/shoulder seams between shader
                 # parts. Unlocking those edges in far LOD opened visible holes
                 # in the captain's uniform and detached his head.
-                keep_seams = (len(nodes) > 1 or (role == "near" and not far_only)) and tag.index not in VEHICLE_UNLOCK
+                keep_seams = (len(nodes) > 1 or (role == "near" and not far_only)) and tag.index not in VEHICLE_UNLOCK and not arena_cut
                 if vehicle and role == "far":
                     v, tris = decimate_by_bone(v, tris, share, keep_seams, VEHICLE_DEVIATION if tag.index in VEHICLE_UNLOCK else None)
                 else:
@@ -983,7 +1053,8 @@ def convert(m, tag, only_low=False):
     sec["shaders"] = b"".join(struct.pack("<IHHII", s["shader"].tag.index if s["shader"] else 0xFFFFFFFF, max(0, s["permutation"]), kind_map(s["shader"])[1],
                      0xFFFFFFFF if kind_map(s["shader"])[0] is None else kind_map(s["shader"])[0],
                      sides(i, s) | numeric_flags(s["shader"]) | (SHADER_METER if is_meter(s["shader"]) else 0) | ((SHADER_CC | cc_src[i] << 16) if i in cc_src else 0) |
-                     ((SHADER_CC_MAP | cc_map[i] << 16) if i in cc_map else 0)) for i, s in enumerate(shaders))
+                     ((SHADER_CC_MAP | cc_map[i] << 16) if i in cc_map else 0) | ((SHADER_SH4DER | sh4der_effect(s["shader"]) << 20) if sh4der_effect(s["shader"]) else 0))
+                     for i, s in enumerate(shaders))
     sec["geoms"] = b"".join(struct.pack("<HH4x", f, c) for f, c in out_geoms)
     sec["parts"] = b"".join(struct.pack("<hHIIII3fHH4x", sh, fl if isinstance(fl, int) else 0, fv, nv_, fi, ni, *c, *alt_of.get(k, (0, 0)))
                             for k, (sh, fl, fv, nv_, fi, ni, c) in enumerate(parts))
@@ -992,6 +1063,9 @@ def convert(m, tag, only_low=False):
     details = []
     for i, s in enumerate(shaders):
         entry, reason = detail_entry(s["shader"], cb.base_map(s["shader"])[1], shader_uv_ratio(Va, Ia, geom_parts, i, uscale, vscale), i in mask_src)
+        if sh4der_effect(s["shader"]):   # SHADER_SH4DER: the detail floats carry the effect colour; such a shader never draws a detail layer
+            assert reason is not None, f"{tag.path}: SH4DER shader {i} is detail-eligible"
+            entry = (entry[0], *sh4der_colour(m, s["shader"], Va, Ia, geom_parts, i, uscale, vscale), entry[4], entry[5], entry[6])
         details.append((entry, reason))
     sec["detail"] = b"".join(DETAIL_ENTRY.pack(*e) for e, _ in details)
     order = ["nodes", "regions", "perms", "markers", "shaders", "geoms", "parts", "vertices", "indices", "detail"]
@@ -1076,6 +1150,8 @@ def convert(m, tag, only_low=False):
     if "soft" in order:
         stats["soft_groups"] = dict(version=bw.SOFT_VERSION, groups=len(soft_groups), bytes=len(sec["soft"]),
                                     vertices=sum(struct.unpack_from("<H", c)[0] for c in soft_channels.values() if c))
+    if arena_cut or (ARENA_BLOB and prop and OVERRIDE):   # the QEM cut, or the user's hand cut (import/3d <name>_arena.obj, main)
+        stats["arena_far"] = True
     if prop:
         far_total = sum(max((gtris(l, True) for _, _, l, _, _ in perms[f:f + c] if l >= 0), default=0) for _, f, c in regions)
         stats["prop_lod"] = {"near_tris": model_total, "far_tris": far_total, "hand_cut": bool(OVERRIDE)}
@@ -1088,6 +1164,41 @@ def convert(m, tag, only_low=False):
     if vehicle and (budget is not None or halo_lods):
         stats["vehicle_lod"] = vehicle_report(regions, perms, geom_map, out_geoms, parts, slots, tag.index in VEHICLE_UNLOCK, bool(halo_lods))
     return bytes(out), stats, (Va, Ia, geom_parts)
+
+
+def _tri_stats(v, tris):
+    """(bounding box lo, hi, uv area / surface area of the triangles, one per triangle) of a geometry's triangles."""
+    p = v["p"].astype(np.float64)
+    uv = v["uv"].astype(np.float64) / 32767.0
+    t = np.asarray(tris, np.int64).reshape(-1, 3)
+    if not len(t):
+        return None
+    area = 0.5 * np.linalg.norm(np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]), axis=1)
+    e1, e2 = uv[t[:, 1]] - uv[t[:, 0]], uv[t[:, 2]] - uv[t[:, 0]]
+    uva = 0.5 * np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0])
+    used = p[np.unique(t)]
+    return used.min(0), used.max(0), uva[area > 1e-9] / area[area > 1e-9]
+
+
+def arena_far_report(plain, arena):
+    """The silhouette and UV check of an arena cut (her rules: the cut keeps the prop's bounding box and its UVs). plain / arena: convert()'s
+    (vertices, indices, parts) of models.pak's blob and of the models_a.pak blob. bbox_change: the largest bounding-box face movement over the plain
+    extent; uv_stretch_p95: the 95th percentile of uv area / surface area, cut over whole (a cut that stretches its UVs reads far above 1); tris: the
+    triangles stored, whole and cut."""
+    def tris_of(data):
+        V, Ia, parts = data
+        out = []
+        for _, _, vstart, nv, istart, ni, _ in parts:
+            out.append(np.asarray(Ia[istart:istart + ni], np.int64).reshape(-1, 3) + vstart)
+        return V, np.concatenate(out) if out else np.zeros((0, 3), np.int64)
+    (va, ta), (vb, tb) = tris_of(plain), tris_of(arena)
+    a, b = _tri_stats(va, ta.reshape(-1)), _tri_stats(vb, tb.reshape(-1))
+    if a is None or b is None:
+        return {}
+    extent = np.maximum(a[1] - a[0], 1e-6)
+    shrink = float(np.max(np.abs(np.concatenate([b[0] - a[0], b[1] - a[1]])) / np.tile(extent, 2)))
+    stretch = float(np.percentile(b[2], 95) / max(np.percentile(a[2], 95), 1e-9))
+    return dict(whole_tris=len(ta), tris=len(tb), bbox_change=round(shrink, 3), uv_stretch_p95=round(stretch, 3))
 
 
 def vehicle_report(regions, perms, geom_map, out_geoms, parts, slots, unlocked, halo=False):
@@ -1251,7 +1362,7 @@ def replace_model_blobs(archive, replacements):
 
 def main(argv):
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
-    global DECIMATE
+    global DECIMATE, ARENA_BLOB
     everything = None
     if "--decimate" in argv:
         ratio = float(argv[argv.index("--decimate") + 1])
@@ -1293,6 +1404,7 @@ def main(argv):
     global CHARACTER_TIERS_ON
     CHARACTER_TIERS_ON = "--no-character-tiers" not in argv and "--lod-only-low" not in argv and everything is None
     infos, blobs, rows = [], bytearray(), []
+    arena_rows = []   # [(tag, blob, crc32 of its models.pak blob)]: the models_a.pak props (arena_organic, ARENA_FAR_TRIS)
     side = {tier: [] for tier in CHARACTER_TIER_PAKS}   # tier -> [(tag, blob, crc32 of its models.pak blob)]
     proxy_rows = []   # [(tag, row)]: the characters whose shadow proxy beat the clustered far mesh (shadow_proxy.py gate)
     for t in tags:
@@ -1328,6 +1440,28 @@ def main(argv):
             print(f"  FAILED {t}: {e!r}")
             infos.append({"tag": t.index, "name": t.path, "error": repr(e)})
             continue
+        arena_ov = i3.model_overrides(m, t, names, name, arena=True) if "--no-import" not in argv and t.index in PROP_MODELS else {}   # her hand cut of this prop's arena tier
+        if "--no-arena-far" not in argv and not tiers and t.index in PROP_MODELS and (arena_organic(t.path) or arena_ov) and "error" not in stats and "--lod-only-low" not in argv:
+            ARENA_BLOB = True
+            saved_override = dict(OVERRIDE)
+            saved_far = dict(FAR_OVERRIDE)
+            OVERRIDE.clear()
+            FAR_OVERRIDE.clear()   # the vehicles' far hand cuts never reach a prop's arena blob
+            OVERRIDE.update(arena_ov)   # only the arena cut: models.pak's own overrides do not carry over
+            try:
+                a_blob, a_stats, a_data = convert(m, t)
+            finally:
+                ARENA_BLOB = False
+                OVERRIDE.clear()
+                OVERRIDE.update(saved_override)
+                FAR_OVERRIDE.clear()
+                FAR_OVERRIDE.update(saved_far)
+            if "arena_far" in a_stats:
+                arena_rows.append((t.index, a_blob, zlib.crc32(blob)))
+                if "--obj" in argv:   # the arena cut next to the whole mesh, for a look in Blender
+                    (out / "obj").mkdir(exist_ok=True)
+                    write_obj(out / "obj" / f"{t.index:04d}_{t.path.replace(chr(92), '_')[-40:]}_arena.obj", a_data)
+                stats["arena_far"] = dict(arena_far_report(data, a_data), blob_bytes=len(a_blob), models_pak_bytes=len(blob))
         if t.path.startswith(("characters\\", "cinematics\\")):   # the shadow proxy, retargeted by node name onto this skeleton and gated against the clustered far mesh (docs/PERF_NOTES.md)
             try:
                 nodes_t = t.node["nodes"]
@@ -1364,6 +1498,10 @@ def main(argv):
         if only is not None and (out / fname).exists():
             tier_rows = [r for r in read_tier_pak((out / fname).read_bytes()) if r[0] not in only] + tier_rows
         (out / fname).write_bytes(write_tier_pak(tier_rows))
+    if only is not None and (out / ARENA_PAK).exists():
+        arena_rows = [r for r in read_tier_pak((out / ARENA_PAK).read_bytes()) if r[0] not in only] + arena_rows
+    (out / ARENA_PAK).write_bytes(write_tier_pak(arena_rows))   # always written (empty without organic props): a stale pak never outlives a build
+    print(f"arena far tier: {len(arena_rows)} props, {sum(len(r[1]) for r in arena_rows)} bytes ({ARENA_PAK})")
     proxy_pak = out / sproxy.PAK_NAME   # always written (empty without proxies): a stale pak never outlives a build
     if only is not None and proxy_pak.exists():
         proxy_rows = [r for r in sproxy.read_pak(proxy_pak.read_bytes()) if r[0] not in only] + proxy_rows

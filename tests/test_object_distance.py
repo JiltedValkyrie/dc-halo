@@ -29,6 +29,7 @@ FIXTURE = r'''
 #define VEHICLE_MAX_SEATS 4
 #define MODEL_FAR 12.0f
 #define CARD_FAR 70.0f
+#define FF_PROP_REACH 200.0f
 typedef struct { int distant; void *card_mem; int enemy_ship; } model_t;
 typedef struct { int kind, cinema_anim, cull, actor, corpse, vehicle, seated, representation, bot; } placement_t;
 typedef struct { unsigned faction; } gameplay_actor_t;
@@ -119,6 +120,8 @@ int main(void) {
     vehicles.v[0].gunner = -1;
     placement_t bot = {0}; bot.actor = -1; bot.bot = 1;
     assert(near(object_reach_rule(&m, &bot, &fades), 36.0f) && fades);
+    assert(near(object_reach_rule(&m, &prop, &fades), FF_PROP_REACH) && !fades);   /* her ask 2026-10-26: the arena's props are never culled by range and never fade */
+    assert(near(placement_reach(&m, &prop, 0), FF_PROP_REACH));
     firefight_mode = 0;
 
     /* the seated Chief: his vehicle's reach, the far clip, no fade */

@@ -98,7 +98,7 @@ I    = min(1, glow·(floor + (1 − floor)·tube)·mask)·fade
 
 **Targeting by material group.** This is the client's job, done once at load; the library sees only vertex runs.
 - `convert_models.py` keeps a name table: shader tag name → effect id. For the sword: `weapons\energy sword\shaders\es blade top` and `... bottom` → effect 1.
-- A matching shader record gets flag bit 5 `SHADER_SH4DER` and the effect id in bits 20..23.
+- A matching shader record gets flag bit 6 `SHADER_SH4DER` (64; bit 5 is SHADER_METER) and the effect id in bits 20..23.
 - Tag indices differ per map (a50 2782/2783, b30 different), so the match is by name at build time, never by index.
 - At load the game builds a per-model shader bitmask, as `meter_mask` is built today. `draw_regions` sends parts whose shader is in the mask through `sh4der_shade` instead of the textured additive path.
 - Any other model or material group can opt in by adding a name row and a params row. That is "target specific parts of an item by its material grouping".
@@ -213,7 +213,7 @@ Read as motion: a slow cyan swirl goes round the blade once every 6.4 s and ligh
 | Lane | Files | When |
 | --- | --- | --- |
 | B (now, shared tree) | `third_party/sh4der-dc/**`, `tests/test_sh4der_dc.py`, `tools/sh4der_storyboard.py`, `docs/images/sh4der_sword_storyboard.png`, this doc | now |
-| B (after the lead OKs the format bit) | `tools/assets/convert_models.py` (name table, flag bit 5, effect id, colour into the detail floats, docstring), its test | needs a pak rebuild of a50 / b30 / b40 / c40 / d20 / d40 |
+| B (after the lead OKs the format bit) | `tools/assets/convert_models.py` (name table, flag bit 6, effect id, colour into the detail floats, docstring), its test | needs a pak rebuild of a50 / b30 / b40 / c40 / d20 / d40 |
 | A (after 77's held_model piece + "go lane A") | `Makefile` (OBJS + include, like sh4dow); `src/level.c` (model load: `sh4der_mask`; `draw_regions` / held-weapon draw: SH4DER parts → `sh4der_shade` + untextured additive header; the per-instance phase; light push + LIGHTMAP ambient fold; camo fade); `src/dynlight.c/.h` (`dynlight_frame_push`); `src/credits_text.c` + `tests/credits_test.c` | after the go |
 
 **Credits.**
@@ -227,3 +227,34 @@ Read as motion: a slow cyan swirl goes round the blade once every 6.4 s and ligh
 3. The convert_models format bit and the pak rebuild.
 4. cypressru in the credit.
 5. Blocker flow: 96 ticks a pass (readable), or 300 ticks (CE's glow flow, 0.05 wu/s; the period would become 600 ticks).
+
+## (e) Lane A integration plan (file list, her rulings 2026-10-26; waiting for the lead's go)
+
+Her rulings:
+- light at her spot (0.04, 0, 0.008)
+- light swing 0.15
+- blocker 96 ticks
+- the convert_models flag and the pak rebuild for a50, b30, b40, c40, d20 and d40
+- credit line "SH4DER-DC Copyright (c) 2026 Jilted Valkyrie" after SH4DOW-DC
+
+77's piece is in (691ba83, d1be3da). A sword is `held_mesh`, drawn by `draw_weapon_mesh` from `draw_held_cards`.
+
+The blade vertices in the DCMD record are model space in the bind pose, and a held weapon is drawn unposed (`anim = -1`). So the effect's space is the record's raw x y z: x along the blade, axis at z 0.008. No node transform is needed.
+
+| File | Change |
+| --- | --- |
+| `tools/assets/convert_models.py` | `SHADER_SH4DER = 64` (bit 6; bit 5 is SHADER_METER) and `SH4DER_SHADERS = {"weapons\energy sword\shaders\es blade top": 1, "...\es blade bottom": 1}` (matched by tag name).<br>• The effect id goes in shader flags bits 20..23.<br>• The colour is the UV-area-weighted average of the part's base map, brightest channel 1. It goes into the detail entry's `su`, `sv` and `far_sq`, with an assert that the entry is not detail-eligible.<br>• Docstring rows. A test: flag only on named shaders; with the a50 pak, exactly 2782/2783 of 2779.<br>• Rebuild a50, b30, b40, c40, d20 and d40 paks. |
+| `Makefile` | `SH4DER_DC = third_party/sh4der-dc`, `MATHFLAGS += -I$(SH4DER_DC)/include`, `OBJS += build/sh4der_dc.o`, and a `build/sh4der_dc.o: $(SH4DER_DC)/src/sh4der_dc.c` rule copied from the sh4dow one. No stamp is needed: there are no size macros. |
+| `src/level.c` (model load, about :5226) | `#define MODEL_SHADER_SH4DER 64u`. Each `model_t` gains `uint32_t sh4der_mask` (first 32 shaders) and `float sh4der_rgb[3]` (read from that shader's detail floats; a missing or bad colour falls back to the CE light colour (0, 1, 1)). Reset in the load reset. |
+| `src/level.c` (draw path) | • `held_card_t` gains `int16_t actor` (−1 for a dropped weapon), set in `capture_held`. `draw_weapon_mesh` takes it and sets `draw_sh4der_phase = 57 * actor` (0 for a drop).<br>• In `draw_regions`, about :10017: a kind 2 part whose shader is in `sh4der_mask` uses a new `sh4der_add_header` (`pvr_poly_cxt_col` TR, blend ONE/ONE, depth write off, made next to `make_glass_header`). Its texture is never bound.<br>• In `draw_part`, after the base `part_vertices` (where `head_ss_part_vertices` hooks): `sh4der_part_vertices(m, src, n)` = one `sh4der_prepare` per part (`ticks + phase`, fade 1), then `xf_argb[i] = alpha | sh4der colour × brightness` for on-screen vertices.<br>• The port has **no active camouflage** (level.c:13708), so fade is 1. The OpenCE × (1 − camo) applies when camo exists.<br>• The VERBOSE row counts sh4der vertices. |
+| `src/dynlight.h` / `.c` | `int dynlight_frame_push(dynlight_frame_t *f, const dynlight_frame_light_t *l)`. When the frame is full it replaces the farthest from the camera, else it appends. `object = -1`.<br>• `dynlight_pick` / `dynlight_reach` index `s->placement[l->object]` only under DONT_LIGHT_OWN, which the sword light lacks (checked dynlight.c:338, :363). Still to check: the level.c consumers of `l->object` / `l->gel` (`dyn_object_prepare`, `dynlight_draw_world`). |
+| `src/level.c` (`dyn_frame_update`, about :9266) | After `dynlight_frame`, at OBJECT LIGHTING ≥ LIGHTS, push one light per held sword in last frame's `held_cards` (one frame of lag, 33 ms; captures happen during draw):<br>• pos = card pos + r·(0.04, 0, 0.008)<br>• colour (0, 1, 1) × `frame.light`<br>• radius 0.875, flags DYNAMIC \| NO_SPECULAR, fscale 0, gel −1<br>At LIGHTMAP: a `sword_glow_object(c, r, L)` beside `lamp_glow_object` (about :9358) folds the same lights into the ambient of objects within 0.875 + r. |
+| `src/credits_text.c` (:83) + `tests/credits_test.c` (:36) | After the SH4DOW-DC block: `N("SH4DER-DC"), N("(Energy sword glow)"), N("Copyright (c) 2026 Jilted Valkyrie"), B,`. Pin the three lines in credits_test, and check the `last` index still holds. |
+| `tests/test_sh4der_dc.py` | `ClientTests`: Makefile wiring, the level.c call sites (mask, header, part hook, light push), the `dynlight_frame_push` host test, and the converter flag test. |
+
+**Checks.**
+- kos-cc exit code and a .o check for level.o, dynlight.o and sh4der_dc.o.
+- A scan for statements wedged into unbraced ifs.
+- The residency and harness fixtures that regex-copy level.c structs: `held_card_t` and `model_t` gain fields, so add them to the stubs.
+- The full test suite.
+- Dev image only.

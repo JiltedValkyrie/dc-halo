@@ -801,6 +801,7 @@ static unsigned ff_match_level = FF_DIFF_NORMAL, ff_match_step = FF_STEP_TODAY;
  * use MODEL_FAR (15 wu x the DRAW DISTANCE scale: 6 wu on Balanced, 7.5 on Performance, FRAME RATE 60's profile); props and allies use the slider (12 / 16 wu on Performance / Balanced). An arena is 28-36 wu across.
  * Applied by video_apply_options while firefight_mode (so the 60 fps profile and a pause-menu change get it too); a higher setting stays higher; the saved settings are never touched. The cost guards stay:
  * a character's low version past ACTOR_LOW_DISTANCE, the far mesh of bots and enemies only past 12.2 wu, ACTOR_TRIS_ON, OBJECT_VERTEX_BUDGET and the LOD pressure. Halo: DCE DEPARTURE. */
+#define FF_PROP_REACH 200.0f   /* the arena's props are never culled by range (further than any arena is wide; the cluster and frustum tests still apply, as in OpenCE) */
 #define FF_OBJECT_REACH 40.0f   /* her second playtest (items 11 and 22): further than the arena is wide (28-36 wu), so the far side shows; every object fades in over the last 15% (6 wu) of it, enemies, bots and vehicles included */
 #define FF_DRAW_SCALE 0.30f     /* ... and the world's DRAW DISTANCE is fixed at 30% (the menu's lowest step, video_draw_scale[0]) whatever the quality: the world is cheap to leave short, the objects carry the arena */
 /* TP2, the third person camera: its constants are firefight_tp.h's FF_TP_* block (host tested: tests/firefight_tp_test.c pins the response times). */
@@ -4351,6 +4352,9 @@ static FILE *tier_pak;            /* the side pak of tier_pak_tier, NULL: every 
 static uint32_t *tier_index;      /* tier_index_count rows of MODEL_TIER_PAK_WORDS */
 static uint32_t tier_index_count;
 static unsigned tier_pak_tier;    /* MODEL_TIER_PAK_*: the tier this load's models come at */
+static FILE *arena_pak;           /* models_a.pak (OUTPOST / FIREFIGHT only, arena_pak_open): the organic props' far-tier blobs, NULL: models.pak's */
+static uint32_t *arena_index;     /* arena_count rows of MODEL_TIER_PAK_WORDS */
+static uint32_t arena_count;
 static void tier_pak_close(void);
 static model_t *viewmodel;   /* first-person pistol, one of models[] */
 static model_t *armsmodel;   /* first-person hands, animated by the pistol's graph */
@@ -5126,6 +5130,9 @@ static int shader_screen_name(const model_t *m, unsigned i) {
     return name && (strstr(name, "monitor") || strstr(name, "screen") || strstr(name, "display"));
 }
 static void tier_pak_close(void) {
+    if (arena_pak) fclose(arena_pak);
+    free(arena_index);
+    arena_pak = NULL; arena_index = NULL; arena_count = 0;
     if (tier_pak) fclose(tier_pak);
     free(tier_index);
     tier_pak = NULL; tier_index = NULL; tier_index_count = 0; tier_pak_tier = MODEL_TIER_PAK_NONE;
@@ -5133,8 +5140,21 @@ static void tier_pak_close(void) {
 
 /* With models.pak opened for a level: the side pak of OBJECT DETAIL's tier, if the map has one. A missing or bad side pak leaves every
  * model on models.pak (the Performance blobs). */
+/* OUTPOST / FIREFIGHT: the side pak of the arena far tier, optional like the character tiers' (absent, unreadable or of another format: every prop from models.pak, as before). */
+static void arena_pak_open(void) {
+    if (!firefight_mode) return;
+    uint32_t head[2];
+    FILE *f = fopen(map_file(MODEL_TIER_ARENA_PAK), "rb");
+    if (!f) return;
+    if (!read_at(f, 0, head, sizeof(head)) || memcmp(head, "DCMT", 4) || head[1] > 1024) { fclose(f); return; }
+    uint32_t *rows = malloc((size_t)head[1] * MODEL_TIER_PAK_WORDS * 4 + 4);
+    if (!rows || (head[1] && !loading_read(f, 8, rows, (size_t)head[1] * MODEL_TIER_PAK_WORDS * 4))) { free(rows); fclose(f); return; }
+    arena_pak = f; arena_index = rows; arena_count = head[1];
+    printf("Arena far tier pak %s: %lu props\n", MODEL_TIER_ARENA_PAK, (unsigned long)head[1]);
+}
 static void tier_pak_open(void) {
     tier_pak_close();
+    arena_pak_open();
     const unsigned tier = CHARACTER_TIER_PAKS ? model_tier_pak_tier(hero_tier) : MODEL_TIER_PAK_NONE;
     const char *name = model_tier_pak_name(tier);
     if (!name) return;
@@ -5154,6 +5174,12 @@ static void model_row(FILE *pakf, const uint32_t *table, uint32_t slot, int base
     const uint32_t tag = table[slot * 3];
     if (alt_chief_size && tag == alt_chief_tag && gallery_pak_file && alt_chief_owner == entries) {   /* SETTINGS > MASTER CHIEF = HALO 2 */
         *row = (model_row_t){ gallery_pak_file, alt_chief_off, alt_chief_size, 0, MODEL_TIER_PAK_NONE };
+        return;
+    }
+    const int ka = arena_pak && !base ? model_tier_pak_find(arena_index, arena_count, tag) : -1;   /* an organic prop of an OUTPOST / FIREFIGHT arena: its near mesh and the <= 100 triangle far mesh */
+    if (ka >= 0) {
+        const uint32_t *r = arena_index + (uint32_t)ka * MODEL_TIER_PAK_WORDS;
+        *row = (model_row_t){ arena_pak, r[1], r[2], r[3], MODEL_TIER_PAK_ARENA };
         return;
     }
     const int k = tier_pak && !base ? model_tier_pak_find(tier_index, tier_index_count, tag) : -1;
@@ -10756,6 +10782,7 @@ static int placement_enemy(const placement_t *pl) {
  * last REACH_FADE share of the reach the object fades in on the translucent list instead of popping. */
 static float object_far;   /* video_apply_options: wu, 0 = far_gameplay */
 static int scenery_option = VIDEO_DRAW_DEFAULT;
+static uint32_t ffp_solid, ffp_cull_reach, ffp_cull_rects, ffp_cull_cluster, ffp_none;   /* VERBOSE PROPS row: this frame's props with collision, and why one was not drawn (OUTPOST / FIREFIGHT) */
 /* Where far scenery switches to its low version per draw distance (the user's ruling 2026-10-19): 60% always low, 80% at
  * 16 wu, 100% at 24 wu; the 5% steps between (2026-10-21) go linearly, 30% to 55% always low like 60%. */
 static const float scenery_low_by_option[VIDEO_DRAW_COUNT] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 4.0f, 8.0f, 12.0f, 16.0f, 18.0f, 20.0f, 22.0f, 24.0f };
@@ -10785,6 +10812,14 @@ static int vehicle_player_aboard(int slot) {   /* the player drives, mans the gu
     if (slot == player_vehicle || v->driver == 0 || v->gunner == 0) return 1;
     for (int s = 0; s < VEHICLE_MAX_SEATS; s++) if (v->rider[s] == 1) return 1;
     return 0;
+}
+
+/* OUTPOST / FIREFIGHT: the placements that always draw their lowest geometry: props (far scenery), ground pickups (weapons and equipment) and vehicles other than the one the player is aboard
+ * (that one keeps the reach rules' exemption: its seat, driver and passengers are drawn on its near mesh). Characters keep OBJECT DETAIL. */
+static int ff_lowest_tier(const placement_t *pl) {
+    if (!firefight_mode || cinema_mode) return 0;
+    if (pl->vehicle) return !vehicle_player_aboard(pl->vehicle - 1);
+    return far_scenery(pl) || pl->kind == 3 || pl->kind == 4;
 }
 static int vehicle_reach_exempt(int slot) {
     const vehicle_t *v = &vehicles.v[slot];
@@ -10831,6 +10866,7 @@ static float object_reach_rule(const model_t *m, const placement_t *pl, int *fad
         return object_reach();
     }
     if (far_scenery(pl)) {
+        if (firefight_mode) return FF_PROP_REACH;   /* OUTPOST / FIREFIGHT: every prop of the arena is drawn, no OBJECT DISTANCE and no fade (her ask 2026-10-26: no pop-in; OpenCE render_objects.c render_object_list has no distance cull for scenery) */
         *fades = 1;
         return object_reach();
     }
@@ -11192,6 +11228,7 @@ static void draw_models(int translucent) {
     uint32_t n = 0;
     if (!translucent) {
         memset(hot_model, 0, sizeof(hot_model));
+        ffp_solid = ffp_cull_reach = ffp_cull_rects = ffp_cull_cluster = ffp_none = 0;
         occl_frame++;
         door_stamp++;   /* the door gate asks the previous pass's stamp of door_drawn */
         card_count = 0;
@@ -11225,8 +11262,12 @@ static void draw_models(int translucent) {
         float reach = placement_reach(m, pl, translucent);
         /* A live actor shooting at the player is never culled for range (unfair otherwise): card, else far mesh, any quality. */
         int shooter = placement_shooter(pl) || placement_enemy(pl);
-        if (!cinema_mode && !m->distant && !shooter && dist2 > reach * reach)
+        const int ffp = show_stats == 2 && firefight_mode && !translucent && far_scenery(pl) && objcoll_find_model(m->tag) >= 0;   /* a prop with a collision tag (shots stop on it, so it must be drawn); counted for the VERBOSE PROPS row only */
+        if (ffp) ffp_solid++;
+        if (!cinema_mode && !m->distant && !shooter && dist2 > reach * reach) {
+            if (ffp) ffp_cull_reach++;
             continue;
+        }
         /* only what is in a cluster the camera can see (portals, as the world); outside every cluster it must be close */
         {
             uint32_t any = 0;
@@ -11240,13 +11281,17 @@ static void draw_models(int translucent) {
              * find_rendered_objects -> structure_visibility.c:723 has no cutscene exception. The a10b bridge facing rear drew 85 objects / 30k
              * triangles of the rooms behind (blast doors, doors, racked rifles) instead of 14 / 2.3k. Outside every cluster a static row still draws. */
             const int cine_actor = cinema_mode && k >= static_placement_count;
-            if (!cine_actor && !m->distant && !leaked && (has_cluster ? !any : (!cinema_mode && !shooter && !pl->vehicle && dist2 > (MODEL_FAR * 0.5f) * (MODEL_FAR * 0.5f))))
+            if (!cine_actor && !m->distant && !leaked && (has_cluster ? !any : (!cinema_mode && !shooter && !pl->vehicle && dist2 > (MODEL_FAR * 0.5f) * (MODEL_FAR * 0.5f)))) {
+                if (ffp) ffp_cull_cluster++;
                 continue;
+            }
             /* OpenCE structure_visibility_find_objects: the sphere against the frustum of each rendered cluster it is in
              * (render_frustum_sphere_visible), the frustum being what that cluster shows through its portals. Here: the
              * sphere's screen rectangle against the cluster's portal rectangle (chunk_in_view does the same for the world). */
-            if (!cine_actor && !m->distant && !leaked && has_cluster && portal_rects_on && !placement_in_rects(pl, m->radius * pl->scale))
+            if (!cine_actor && !m->distant && !leaked && has_cluster && portal_rects_on && !placement_in_rects(pl, m->radius * pl->scale)) {
+                if (ffp) ffp_cull_rects++;
                 continue;
+            }
         }
         shz_vec3_t eye = shz_vec3_dot3(shz_vec3_init(dx, dy, dz),
             shz_vec3_init(right_axis[0], right_axis[1], right_axis[2]),
@@ -11386,7 +11431,7 @@ static void draw_models(int translucent) {
                       posed_device,   /* the card is baked closed: an open or moving machine is never a card */
             .animated = posed,
             .beyond_mesh = !cinema_mode && !m->distant && dist2 > MODEL_FAR * MODEL_FAR && object_reach_wu <= 0.0f,   /* an object under an OBJECT DISTANCE rule was culled at its reach */
-            .list_full = verts_left <= floor + 60,
+            .list_full = firefight_mode && far_scenery(pl) ? verts_left <= 60 : verts_left <= floor + 60,   /* OUTPOST / FIREFIGHT: an arena prop is dropped only when the list is truly full, not for the object share */
             .pressure = lod_pressure,
             .hero = m->hero,
             .radius_px = dist2 > 1e-6f ? size * shz_inv_sqrtf(dist2) : 1e9f,
@@ -11422,12 +11467,14 @@ static void draw_models(int translucent) {
         } else mode = impostor_choose(&choice);
         if (m->tier.far_pixels > 0.0f && !pl->vehicle && !choice.list_full && (mode == IMPOSTOR_DRAW_NEAR || mode == IMPOSTOR_DRAW_FAR))
             mode = lod_far ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NEAR;   /* OpenCE's switch alone, not the port's pixel and budget rules */
-        if (mode == IMPOSTOR_DRAW_NEAR && far_scenery(pl) && dist2 >= scenery_low_by_option[scenery_option] * scenery_low_by_option[scenery_option])
+        if (mode == IMPOSTOR_DRAW_NEAR && !firefight_mode && far_scenery(pl) && dist2 >= scenery_low_by_option[scenery_option] * scenery_low_by_option[scenery_option])
             mode = IMPOSTOR_DRAW_FAR;   /* far scenery: its low version past the draw distance's LOD line (always at 60%) */
+        if (mode == IMPOSTOR_DRAW_NEAR && ff_lowest_tier(pl))
+            mode = IMPOSTOR_DRAW_FAR;   /* OUTPOST / FIREFIGHT (her ruling 2026-10-26): props, pickups and vehicles always draw their lowest tier, the OBJECT DETAIL slider is ignored for them; a prop's lowest tier is the arena tier of models_a.pak (one geometry of at most 100 triangles, or her hand cut) when it has one */
         {   /* the editor's per-instance detail for every model (placement_lod.h; Auto keeps the character LOD rule above). Heroes and,
              * in a cinematic, movie stars are exempt: OpenCE render_objects.c:454-469 gives a movie star the highest LOD */
             placement_lod_in_t lod_in = {
-                .mode = mode, .lod = placement_lod(pl), .exempt = m->hero || (cinema_mode && pl->movie_star),
+                .mode = mode, .lod = placement_lod(pl), .exempt = m->hero || (cinema_mode && pl->movie_star) || ff_lowest_tier(pl),   /* OUTPOST / FIREFIGHT: the lowest tier wins over an editor HIGH */
                 .character = m->character && !char_floor,   /* a character with a floor: OpenCE's switch above decides, never the 12 wu / 5000 triangle rule */
                 .auto_low = actor_tris_low || dist2 > ACTOR_LOW_DISTANCE * ACTOR_LOW_DISTANCE,
                 .list_full = choice.list_full,
@@ -11459,6 +11506,7 @@ static void draw_models(int translucent) {
             continue;
         }
         if (mode == IMPOSTOR_DRAW_NONE) {
+            if (show_stats == 2 && !translucent && firefight_mode && far_scenery(pl) && objcoll_find_model(m->tag) >= 0) ffp_none++;
             if (!translucent && choice.force_card && !choice.has_card) frame_card_missing++;
             continue;
         }
@@ -14751,13 +14799,18 @@ static void verbose_build(float y) {
                          (unsigned long)mw->tier_skip,(unsigned long)mw->invisible,(unsigned long)mw->no_recipe,(unsigned long)mw->started,(unsigned long)mw->recycled,(unsigned long)mw->particles);
                 vb_row(y+280,line);
             }
+            if(firefight_mode) {   /* OUTPOST / FIREFIGHT: a prop with collision that was not drawn is a shot that stops on nothing */
+                snprintf(line,sizeof(line),"PROPS solid %lu  not drawn: reach %lu  cluster %lu  rects %lu  list %lu",(unsigned long)ffp_solid,(unsigned long)ffp_cull_reach,
+                         (unsigned long)ffp_cull_cluster,(unsigned long)ffp_cull_rects,(unsigned long)ffp_none);
+                vb_row(y+294,line);
+            }
         }
     }
 }
 
 /* VERBOSE text is rebuilt twice a second (about 45 doubles through newlib dtoa cost ~3.9 ms a frame when rebuilt every frame) and
  * only drawn on the other frames. The timing numbers are 0.5 s averages already. */
-#define VB_ROWS 44   /* the audio rows (dialogue_diag_line, sfx_diag_line) took the last of 32 on a busy gameplay screen */
+#define VB_ROWS 45   /* the audio rows (dialogue_diag_line, sfx_diag_line) took the last of 32 on a busy gameplay screen */
 static char vb_text[VB_ROWS][160];
 static float vb_y[VB_ROWS];
 static int vb_n;
@@ -16521,6 +16574,7 @@ static int ff_overlay_lines(int *shown) {   /* the scrolled list of the open tab
  * stay until the run ends). HALOCFG is not written here: the dirty flag stays for main.c's main menu (level_firefight restores the saved video set first when FRAME RATE 60 holds it). */
 static void firefight_overlay_settings_done(void) {
     pause_menu->launch_level = 0;
+    pause_menu->run_active = 0;
     ff_overlay.settings = 0;
     ff_overlay.previous = ~0u;
     video_apply_options(&pause_menu->video);
@@ -16615,7 +16669,7 @@ static int firefight_overlay_frame(void) {
     case FFO_ACT_RESUME: ffo_close(&ff_overlay); break;
     case FFO_ACT_QUIT: ffo_close(&ff_overlay); return 1;
     case FFO_ACT_SETTINGS:   /* the pause menu's SETTINGS row: its main page, B comes back here */
-        pause_menu->page = PAGE_MAIN; pause_menu->campaign_active = 1; pause_menu->launch_level = 0;
+        pause_menu->page = PAGE_MAIN; pause_menu->campaign_active = 1; pause_menu->run_active = 1; pause_menu->launch_level = 0;
         pause_menu->debug_info = show_stats; pause_menu->objective[0] = 0;
         pause_menu->previous = ~0u; pause_menu->direction = 0;
         ff_overlay.settings = 1;
@@ -28236,7 +28290,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     asset_tagindex_close();     /* reopened by the next load */
     ff_record_to = NULL;
     firefight_lines_close();
-    if (pause_menu) pause_menu->campaign_active = menu_campaign_active;
+    if (pause_menu) { pause_menu->campaign_active = menu_campaign_active; pause_menu->run_active = 0; }
     if (ff_profile_held) {   /* FRAME RATE 60: the saved video set again; HALOCFG is not written for the profile */
         pause_menu->video = ff_video_saved;
         uint8_t ff_cfg_after[SETTINGS_SIZE];

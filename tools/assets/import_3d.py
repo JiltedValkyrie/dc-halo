@@ -323,11 +323,16 @@ def model_far_file(map_id, key):
     return import_root(map_id) / key / f"{key.split('/')[-1]}_far.obj"
 
 
-def model_overrides(m, tag, names, map_id="a10", far=False):
+def model_arena_file(map_id, key):
+    """The arena-tier hand cut of a prop (OUTPOST / FIREFIGHT, convert_models.py ARENA_PAK): written to models_a.pak only, models.pak keeps Halo's mesh."""
+    return import_root(map_id) / key / f"{key.split('/')[-1]}_arena.obj"
+
+
+def model_overrides(m, tag, names, map_id="a10", far=False, arena=False):
     """Overrides {(geometry, part): callable(v, tris) -> (v, tris)} for one `mode` tag, from import/3d/<dir>/<name>.obj (far: <name>_far.obj,
     the far version only; the same manifest entry switches both)."""
     d = names[tag.index]
-    f = model_far_file(map_id, d) if far else model_file(map_id, d)
+    f = model_arena_file(map_id, d) if arena else model_far_file(map_id, d) if far else model_file(map_id, d)
     if not f.exists() or not override_enabled(map_id, "model", d, True):
         return {}
     n = tag.node

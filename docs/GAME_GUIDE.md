@@ -303,9 +303,11 @@ progress the row is not listed. This build has the arena, the waves and the high
   grenade leaves 0.27 s after the button, at the throw's release frame, as in Halo) and the melee swing when the data has them (the melee and turning clips are a small FIREFIGHT-only file, about 30 KB per host map,
   read only in OUTPOST FIREFIGHT). The zoom view of the sniper and the scope overlays are off in this view. START does not pause (see PAUSE below).
 
-- **DRAW DISTANCE** and **OBJECT DISTANCE**: in FIREFIGHT the world's DRAW DISTANCE is fixed at **30%** whatever the quality, and everything in the arena (enemies, your allies, the props, the vehicles)
+- **DRAW DISTANCE** and **OBJECT DISTANCE**: in FIREFIGHT the world's DRAW DISTANCE is fixed at **30%** whatever the quality, and everything in the arena (enemies, your allies, the vehicles)
   is drawn out to at least **122 m** at every quality (an arena is 85 to 110 m across), more when OBJECT DISTANCE asks for more. Every one of them fades in over the last 18 m of that
-  distance, and out again, instead of popping (your own vehicle excepted). Your saved settings are not changed.
+  distance, and out again, instead of popping (your own vehicle excepted). **Props are different: every prop of the arena is always drawn, whatever the distance, with no fade**, so a
+  shot never stops on something you cannot see. **Props, weapons on the ground and vehicles are always drawn in their simplest version** in these modes, whatever OBJECT DETAIL says (characters keep it). Your saved settings are not changed.
+- **VIDEO in a run**: the pause menu's main page has no **VIDEO** row while an OUTPOST contract or FIREFIGHT run is going (the row is not listed, not greyed). VIDEO stays on the title's main menu.
 - **PAUSE**: START does **not** stop the game, as in Halo's multiplayer (departure: Halo pauses a solo game). It opens a menu over the running fight: the enemies,
   your allies, the waves, the clock and the music go on, and you stand still and can be hurt or downed while it is open. **LT / RT** change the tab: **CONTROLS** (what each
   button does in your control scheme), **CHAT LOG** (the last 24 chat lines), **WAVE** (the wave, enemies alive against the cap, seconds to the next wave, score, kills, time,

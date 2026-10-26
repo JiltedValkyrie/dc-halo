@@ -36,7 +36,7 @@ class DiagTests(unittest.TestCase):
         verbose = LEVEL[LEVEL.index("static void verbose_build("):LEVEL.index("static char vb_text[")]
         self.assertEqual(verbose.count("dialogue_diag_line(0,line,sizeof(line))"), 2)         # the cutscene branch and the gameplay branch
         self.assertEqual(verbose.count("dialogue_diag_line(2,line,sizeof(line))"), 2)
-        self.assertIn("#define VB_ROWS 44", LEVEL)   # a008d35: the DETAIL store row took the last two
+        self.assertIn("#define VB_ROWS 45", LEVEL)   # the PROPS row (props_outpost_a) took the 45th; before it a008d35's DETAIL store row took the last two
         self.assertEqual(verbose.count("sfx_diag_line(line,sizeof(line))"), 2)
 
 
