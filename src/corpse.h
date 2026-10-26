@@ -76,6 +76,16 @@ void corpse_clear(corpse_pool_t *p);
  * A new body counts as rendered on `frame` (it is drawn on the next one). */
 int corpse_add(corpse_pool_t *p, const corpse_spawn_t *s, uint32_t frame);
 
+/* A scenario "placed dead" body (MAP_STARTS P5a, c10's 25 of swamp A): it only ever takes a FREE actor slot and always leaves CORPSE_ACTOR_RESERVE free for the corpses of kills, so it can
+ * never evict anything (a placed body that does not fit is not drawn: a Dreamcast limit, OpenCE's object pool has no such cap). The same actor_id already resident is left as it is.
+ * Returns the slot, or -1 (no room, bad input). */
+#define CORPSE_ACTOR_RESERVE 6
+int corpse_add_placed(corpse_pool_t *p, const corpse_spawn_t *s, uint32_t frame);
+/* One try per body per load: *attempted is set on the first call and a later call only reports the slot the body still holds (-1 if a kill took it): a sync that runs on every script object
+ * event (c10's bsp_biped_recycler makes about 224 in one tick) never re-adds a body the previous sync dropped or an actor corpse evicted. The caller clears *attempted when the pool is emptied
+ * (a BSP load, a checkpoint restore) or when the body is destroyed. */
+int corpse_placed_try(corpse_pool_t *p, uint8_t *attempted, const corpse_spawn_t *s, uint32_t frame);
+
 /* Stamps a body as rendered on `frame` (call from the draw loop for every corpse that passed the cull). Bad slots are ignored. */
 void corpse_mark_visible(corpse_pool_t *p, int slot, uint32_t frame);
 

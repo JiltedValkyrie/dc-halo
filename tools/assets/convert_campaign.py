@@ -1790,6 +1790,7 @@ class Compiler:
             hits = [i for i, row in enumerate(names) if text in row["name"]]
             for i in hits:
                 if i in self.named_bipeds and names[i].get("object type") == "biped": self.event("actor", CAMP_AI_NAMED | i, ACTOR_DESTROY, 0.0)
+                elif i in self.dead_names and i < MAX_OBJECTS: self.event("object", i, 1)   # a scenario biped placed dead (PLACED_DEAD_OBJECTS): its body is an object of campaign/bodies.bin, destroyed as object_destroy
                 elif names[i].get("object type") == "biped" or i >= MAX_OBJECTS: raise ValueError(f"{self.owner}: {name} {text} matches {names[i]['name']}, which cannot be destroyed here at {datum}")
                 else: self.event("object", i, 1)
             self.note(datum, f"{name} {text}: {len(hits)} scenario object names contain it, each destroyed as object_destroy")
@@ -1803,6 +1804,9 @@ class Compiler:
             for i in hits:
                 if i in self.named_bipeds and names[i].get("object type") == "biped":   # a named biped (a free actor of FREE_ACTORS): the CAMP_SPAWN of its row, as object_create
                     self.event("spawn", CAMP_AI_NAMED | i)
+                    continue
+                if i in self.dead_names and i < MAX_OBJECTS:   # a scenario biped placed dead (PLACED_DEAD_OBJECTS, c10's bsp0_biped_1..25): object_create makes its body (campaign/bodies.bin), as object_create of the name
+                    self.event("object", i, 0)
                     continue
                 if names[i].get("object type") == "biped" or i >= MAX_OBJECTS: raise ValueError(f"{self.owner}: {name} {text} matches {names[i]['name']}, which cannot be created here (biped or beyond the object table) at {datum}")
                 self.event("object", i, 0)

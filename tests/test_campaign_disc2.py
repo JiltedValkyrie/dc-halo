@@ -350,9 +350,25 @@ class RealC10Tests(_MapCase, unittest.TestCase):
     STARTS = (0, 1, 2, 3, 4, 5)
     UNITS = {"characters\\flood_infection\\flood_infection": 63, "characters\\flood_infection\\flood_infection nopop": 802, "characters\\floodcombat elite\\floodcombat elite": 217, "characters\\floodcombat_human\\floodcombat_human": 35, "characters\\grunt\\grunt": 60, "characters\\jackal\\jackal": 43, "characters\\jackal\\jackal major": 1, "characters\\marine\\marine": 22, "characters\\monitor\\monitor": 2, "characters\\sentinel\\sentinel": 4}
     # x50 (Jenkins' helmet camera) and cutscene_extraction are baked scenes: their camera, animation, recording and attach ops are no longer skipped in the level
-    EXPECTED_SKIPS = {"ai_allegiance": 1, "ai_attach": 1, "ai_disregard": 3, "ai_maneuver": 2, "cinematic_set_title": 2, "device_set_position": 1, "garbage_collect_now": 7, "object_create_anew_containing": 5, "object_destroy_containing": 8, "object_teleport": 1, "recording_play_and_delete": 1,
+    EXPECTED_SKIPS = {"ai_allegiance": 1, "ai_attach": 1, "ai_disregard": 3, "ai_maneuver": 2, "cinematic_set_title": 2, "device_set_position": 1, "garbage_collect_now": 7, "object_teleport": 1, "recording_play_and_delete": 1,
                       "recording_play_and_hover": 1, "recording_time": 1, "set": 2, "unit_get_health": 1, "unit_impervious": 6, "unit_set_current_vitality": 1,
                       "unit_set_enterable_by_player": 1, "unit_set_maximum_vitality": 1, "vehicle_hover": 1}
+
+    def test_the_placed_dead_bipeds_are_bodies(self):
+        """MAP_STARTS P5a. units.c:4731 unit_place: a scenario biped with the dead flag is a dead unit at load; bsp_biped_recycler's object_create_anew_containing "bsp0_biped" (the 25 of swamp A) and
+        its object_destroy_containing "biped" are events on the bodies of campaign/bodies.bin (60 B rows, 67 of them: bsp 0 25, bsp 1 21, bsp 2 6, bsp 3 6, bsp 4 9)."""
+        import collections
+        import placed_bodies
+        blob = self.report["files"]["bodies.bin"]
+        count = int.from_bytes(blob[4:8], "little")
+        self.assertEqual(b"DCBD", blob[:4])
+        self.assertEqual(8 + 60 * count, len(blob))
+        rows = [placed_bodies.BODY_ROW.unpack_from(blob, 8 + 60 * i) for i in range(count)]
+        self.assertEqual({0: 25, 1: 21, 2: 6, 3: 6, 4: 9}, dict(collections.Counter(r[2] for r in rows)))
+        self.assertEqual(67, count)
+        comp = self.report["compiler"]
+        creates = [i for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["object"] and i[3] == 0 and i[2] in {r[0] for r in rows}]
+        self.assertGreaterEqual(len(creates), 25)   # the recycler creates a BSP's bodies each time the BSP is entered (one event per body)
 
     def test_x50_and_the_extraction_are_skippable_baked_scenes(self):
         """mission_control (if (cinematic_skip_start) (x50)), mission_swamp_b (if (cinematic_skip_start) (cutscene_extraction)): each movie inside its skip window; cinematics.bin
