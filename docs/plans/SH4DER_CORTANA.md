@@ -1,5 +1,7 @@
 # SH4DER-CORTANA: cortana2, a steady hologram with a light in her chest that follows her breathing
 
+> **Library layout (2026-10-26):** the chest core is now the holo effect of **SH4DER-CORE**, `third_party/sh4der-core` (`sh4der_holo.h`, `sh4der_holo_*`, `SH4DER_HOLO_*`; the breath tracker and the glint are its shared parts in `sh4der_core.h`, `SH4DER_BREATH_*`, `SH4DER_GLINT_*`). See [SH4DER_CORE.md](SH4DER_CORE.md). Paths below are the current ones; API names in the design sections are the pre-merge ones (`sh4der_core_*` is now `sh4der_holo_*`, `SH4DER_CORE_*` tuning `SH4DER_HOLO_*`, `SH4DER_CORE_BREATH_*` `SH4DER_BREATH_*`).
+
 Status 2026-10-26: design + storyboard v2 (after her answers below) + host-tested library (lane B). **Not committed: on hold until she approves the storyboard.** No engine file touched; lane A waits for the lead's go.
 
 Her request: use the energy sword's concept to make Cortana glow, with a light inside her (chest, centre of her mass). Keep the Xbox's opaque and translucent sections. She must NOT flicker or distort; she stays filled like that permanently. The glow may oscillate, but not flicker like the sword. Colour like the Xbox: violet-blue, bright cyan-white matrix strokes, dark opaque trim bands, translucent flesh. It is a `cortana2` switch.
@@ -74,7 +76,7 @@ One additive pass, ONE + ONE, no depth write (`level.c` `add_full`). Black adds 
 
 ### The chest core and the breath: `third_party/sh4der-core`
 
-The sword's library is built on tubes and blockers that move. Cortana needs neither: she needs one still light whose strength follows her breathing. So the core is a small sibling library, `third_party/sh4der-core`, in its own folder (`third_party/sh4der-dc` is the sword session's). It uses the same falloff, SH4DOW-DC's column feather.
+The sword's library is built on tubes and blockers that move. Cortana needs neither: she needs one still light whose strength follows her breathing. So the core is a small sibling library, `third_party/sh4der-core`, in its own folder (`third_party/sh4der-core` is the sword session's). It uses the same falloff, SH4DOW-DC's column feather.
 
 - **Load time, per vertex.** weight = round(63 x falloff(|bind position - chest|, 0.010, 0.055)), one byte.
   - The chest is marker `body`'s bind position (-0.00642, 0, 0.13477).
@@ -156,7 +158,7 @@ The flesh gain (1.6 over 1 / BODY) and the tint mix (0.5) are tuning, set by eye
 ## (d) Tests, lanes, integration
 
 **Host tests (lane B, now).**
-- `third_party/sh4der-core/test/sh4der_core_test.c` checks:
+- `third_party/sh4der-core/test/holo_test.c` checks:
   - the storyboard's weights and table entries at fixed points and breaths
   - the breath tracker over a breathing chest that then leans
   - that the table never gets darker with more weight or more breath

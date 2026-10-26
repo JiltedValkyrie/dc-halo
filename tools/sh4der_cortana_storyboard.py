@@ -9,7 +9,7 @@ idle clip 'stand unarmed idle%1' (90 frames, 3.0 s, the breath of her animation 
 clip, with the cortana2 look: the cortana2 texture (cortana2_texture below, from Halo 2's cortana_alpha + trace_a: dark opaque
 trim bands with cyan-white code strokes, translucent violet-blue flesh), alpha blended over a lit grid so the see-through parts
 show, each vertex coloured by the chest core glow, whose strength follows her breath (breath_push / core_ref).  The maths here
-is the reference the library's host tests pin (third_party/sh4der-core test/sh4der_core_test.c, tests/test_sh4der_core.py);
+is the reference the library's host tests pin (third_party/sh4der-core test/holo_test.c, tests/test_sh4der_core.py);
 change both together.  Needs numpy + Pillow, the built map's tags (--map) and the user's Halo 2 map (tools/assets/h2map.py);
 writes only --out.
 """

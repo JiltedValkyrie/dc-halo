@@ -412,8 +412,8 @@ class Cortana2Bake(unittest.TestCase):
             self.assertAlmostEqual(ours, theirs, places=9)
         for ours, theirs in ((hc.C2_H2_TINT, sb.H2_TINT), (hc.C2_STROKE, sb.STROKE), (hc.GLINT_TINT, sb.GLINT["tint"])):
             self.assertEqual(tuple(ours), tuple(theirs))
-        header = (ROOT / "third_party" / "sh4der-core" / "include" / "sh4der_core.h").read_text(encoding="utf-8")
-        self.assertAlmostEqual(float(re.search(r"#define SH4DER_CORE_BODY\s+([0-9.]+)f", header).group(1)), hc.C2_BODY, places=6)
+        header = (ROOT / "third_party" / "sh4der-core" / "include" / "sh4der_holo.h").read_text(encoding="utf-8")
+        self.assertAlmostEqual(float(re.search(r"#define SH4DER_HOLO_BODY\s+([0-9.]+)f", header).group(1)), hc.C2_BODY, places=6)
         self.assertTrue(hc.CORTANA2)   # she always has the new look
 
     def test_every_build_generates_her_package_before_the_preferred_models_step(self):

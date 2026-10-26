@@ -529,7 +529,7 @@ def rain_texture(mp) -> "Image.Image":
 # this look from now on (her ruling). The package and src/level.c's CORTANA2 code ship in the same image: apply_preferred_models
 # refuses either one without the other (require_cortana2_engine, the HARD RULE).
 CORTANA2 = True
-C2_BODY = 0.62              # sh4der_core.h SH4DER_CORE_BODY: the vertex level away from the core; the flesh is baked 1 / this brighter
+C2_BODY = 0.62              # sh4der_holo.h SH4DER_HOLO_BODY: the vertex level away from the core; the flesh is baked 1 / this brighter
 C2_FLESH_GAIN = 1.0 / C2_BODY * 1.6   # Halo 2 flesh is dim (mean 0.23, 0.23, 0.48); lifted so BODY x it reads like the Xbox
 C2_H2_TINT = (0.41, 0.06, 1.0)        # Halo 2 shad cortana_body colour constant (LIKELY her tint; dce_notes h2_cortana_shader)
 C2_TINT_MIX = 0.5           # flesh x (white mixed half way to the tint): violet-blue
@@ -539,7 +539,7 @@ C2_STROKE = (0.55, 0.75, 1.0)   # the code strokes in the bands (RAIN_TINT)
 C2_STROKE_GAIN = 1.35
 # CE's glint: lens flare 'he lense flare' of ligh 'characters\cortana\halo_enhanced\he light' (OpenCE rasterizer_lights.c:1054-1140):
 # reflection 0, bitmap 5 of effects\particles\lens flare\bitmaps\soft flares (32 px), tint (rgb of its ARGB). The brightness (0.4, by
-# camera depth) is the runtime's vertex colour (sh4der_core.h sh4der_glint), so the tile holds the tinted bitmap at full.
+# camera depth) is the runtime's vertex colour (sh4der_core.h sh4der_glint, the shared glint), so the tile holds the tinted bitmap at full.
 GLINT_BITMAP = "effects\\particles\\lens flare\\bitmaps\\soft flares"
 GLINT_INDEX = 5
 GLINT_TINT = (0.208, 0.475, 0.361)

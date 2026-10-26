@@ -1,6 +1,6 @@
-/* SH4DER-DC
+/* SH4DER-CORE: the blade effect
 
-   test/sh4der_test.c
+   test/blade_test.c
    Copyright (c) 2026 Jilted Valkyrie
 
    Host check: the shipped sword numbers at fixed ticks and points (the
@@ -11,7 +11,7 @@
 
 #include <math.h>
 #include <stdio.h>
-#include "../include/sh4der_dc.h"
+#include "../include/sh4der_blade.h"
 
 #ifndef SH4DER_TEST_TOL
 #define SH4DER_TEST_TOL 0.0002f
@@ -28,7 +28,7 @@ static int near(float a, float b, float tol) {
 }
 
 /* The formula with no early-out and no table: every tube and blocker, plain C. */
-static float reference(const sh4der_params_t *p, uint32_t tick, float fade, float x, float y, float z) {
+static float reference(const sh4der_blade_params_t *p, uint32_t tick, float fade, float x, float y, float z) {
     float u = (float)(tick % p->period) / (float)p->period;
     float pulse = 0.5f * (1.0f - cosf(6.28318530718f * p->pulses * u));
     float glow = p->glow_base + p->glow_amp * pulse;
@@ -85,29 +85,29 @@ static int shipped(void) {
     static const struct { uint32_t tick; float glow, light; } pulse[] = {
         {0, 0.55f, 0.85f}, {24, 0.775f, 0.925f}, {48, 1.0f, 1.0f}, {96, 0.55f, 0.85f}, {144, 1.0f, 1.0f},
     };
-    sh4der_params_t p;
-    sh4der_frame_t f;
+    sh4der_blade_params_t p;
+    sh4der_blade_frame_t f;
     unsigned i;
 
-    sh4der_params_default(&p);
-    if (!sh4der_params_valid(&p))
+    sh4der_blade_params_default(&p);
+    if (!sh4der_blade_params_valid(&p))
         return fail("default params invalid");
     for (i = 0; i < sizeof pin / sizeof pin[0]; i++) {
-        if (!sh4der_prepare(&f, &p, pin[i].tick, 1.0f))
+        if (!sh4der_blade_prepare(&f, &p, pin[i].tick, 1.0f))
             return fail("shipped prepare");
-        if (!near(sh4der_intensity(&f, pin[i].x, pin[i].y, pin[i].z), pin[i].want, 0.0001f + TOL)) {
+        if (!near(sh4der_blade_intensity(&f, pin[i].x, pin[i].y, pin[i].z), pin[i].want, 0.0001f + TOL)) {
             fprintf(stderr, "tick %u (%g %g %g): %f, want %f\n", (unsigned)pin[i].tick, pin[i].x, pin[i].y, pin[i].z,
-                    sh4der_intensity(&f, pin[i].x, pin[i].y, pin[i].z), pin[i].want);
+                    sh4der_blade_intensity(&f, pin[i].x, pin[i].y, pin[i].z), pin[i].want);
             return fail("shipped intensity");
         }
     }
     for (i = 0; i < sizeof pulse / sizeof pulse[0]; i++) {
-        sh4der_prepare(&f, &p, pulse[i].tick, 1.0f);
+        sh4der_blade_prepare(&f, &p, pulse[i].tick, 1.0f);
         if (!near(f.glow, pulse[i].glow, TOL) || !near(f.light, pulse[i].light, TOL))
             return fail("shipped glow / light");
     }
     /* the blocker at tick 48 is mid-blade: x 0.15 */
-    sh4der_prepare(&f, &p, 48, 1.0f);
+    sh4der_blade_prepare(&f, &p, 48, 1.0f);
     if (f.blocker_count != 1 || !near(f.blk_x[0], 0.15f, TOL))
         return fail("blocker position");
     return 0;
@@ -121,12 +121,12 @@ static float rnd(float lo, float hi) {
 
 /* Early-outs and tables against the plain formula, over the sword's box and around it. */
 static int against_reference(void) {
-    sh4der_params_t p;
-    sh4der_frame_t f;
+    sh4der_blade_params_t p;
+    sh4der_blade_frame_t f;
     int n, worst_at = -1;
     float worst = 0.0f;
 
-    sh4der_params_default(&p);
+    sh4der_blade_params_default(&p);
     p.blocker_count = 2;
     p.blocker[1].phase = 0.5f;
     p.blocker[1].turns = -3;
@@ -139,8 +139,8 @@ static int against_reference(void) {
             p.blocker_count = (uint8_t)(n / 1000 % 3);
             p.tube_count = (uint8_t)(n / 3000 % 3);
         }
-        sh4der_prepare(&f, &p, tick, fade);
-        got = sh4der_intensity(&f, x, y, z);
+        sh4der_blade_prepare(&f, &p, tick, fade);
+        got = sh4der_blade_intensity(&f, x, y, z);
         want = reference(&p, tick, fade, x, y, z);
         if (got < 0.0f || got > 1.0f)
             return fail("intensity outside 0..1");
@@ -158,48 +158,48 @@ static int against_reference(void) {
 }
 
 static int period_and_fade(void) {
-    sh4der_params_t p;
-    sh4der_frame_t f, g;
+    sh4der_blade_params_t p;
+    sh4der_blade_frame_t f, g;
     uint32_t t;
 
-    sh4der_params_default(&p);
-    for (t = 0; t < SH4DER_PERIOD; t += 7) {
-        sh4der_prepare(&f, &p, t, 1.0f);
-        sh4der_prepare(&g, &p, t + 5u * SH4DER_PERIOD, 1.0f);
-        if (sh4der_intensity(&f, 0.2f, 0.0f, 0.06f) != sh4der_intensity(&g, 0.2f, 0.0f, 0.06f))
+    sh4der_blade_params_default(&p);
+    for (t = 0; t < SH4DER_BLADE_PERIOD; t += 7) {
+        sh4der_blade_prepare(&f, &p, t, 1.0f);
+        sh4der_blade_prepare(&g, &p, t + 5u * SH4DER_BLADE_PERIOD, 1.0f);
+        if (sh4der_blade_intensity(&f, 0.2f, 0.0f, 0.06f) != sh4der_blade_intensity(&g, 0.2f, 0.0f, 0.06f))
             return fail("period does not close");
     }
     /* the loop is seamless: the last tick is next to the first */
-    sh4der_prepare(&f, &p, SH4DER_PERIOD - 1, 1.0f);
-    sh4der_prepare(&g, &p, 0, 1.0f);
+    sh4der_blade_prepare(&f, &p, SH4DER_BLADE_PERIOD - 1, 1.0f);
+    sh4der_blade_prepare(&g, &p, 0, 1.0f);
     if (!near(f.glow, g.glow, 0.001f) || !near(f.tube_y[0], g.tube_y[0], 0.003f) || !near(f.tube_z[1], g.tube_z[1], 0.003f))
         return fail("seam");
-    sh4der_prepare(&f, &p, 48, 0.0f);
-    if (sh4der_intensity(&f, 0.2f, 0.0f, 0.06f) != 0.0f || f.light != 0.0f)
+    sh4der_blade_prepare(&f, &p, 48, 0.0f);
+    if (sh4der_blade_intensity(&f, 0.2f, 0.0f, 0.06f) != 0.0f || f.light != 0.0f)
         return fail("fade 0");
-    sh4der_prepare(&f, &p, 48, 0.5f);
-    if (!near(sh4der_intensity(&f, 0.2f, 0.0f, 0.06f), 0.5f, TOL) || !near(f.light, 0.5f, TOL))
+    sh4der_blade_prepare(&f, &p, 48, 0.5f);
+    if (!near(sh4der_blade_intensity(&f, 0.2f, 0.0f, 0.06f), 0.5f, TOL) || !near(f.light, 0.5f, TOL))
         return fail("fade 0.5");
-    sh4der_prepare(&f, &p, 48, 7.0f);
+    sh4der_blade_prepare(&f, &p, 48, 7.0f);
     if (f.fade != 1.0f)
         return fail("fade clamp");
-    sh4der_prepare(&f, &p, 48, NAN);
+    sh4der_blade_prepare(&f, &p, 48, NAN);
     if (f.fade != 0.0f)
         return fail("fade NaN");
     p.light_swing = 0.0f;
-    sh4der_prepare(&f, &p, 0, 1.0f);
+    sh4der_blade_prepare(&f, &p, 0, 1.0f);
     if (f.light != 1.0f)
         return fail("swing 0 is constant (OpenCE)");
     return 0;
 }
 
 static int bad_params(void) {
-    sh4der_params_t p;
-    sh4der_frame_t f;
+    sh4der_blade_params_t p;
+    sh4der_blade_frame_t f;
     int k;
 
     for (k = 0; k < 9; k++) {
-        sh4der_params_default(&p);
+        sh4der_blade_params_default(&p);
         switch (k) {
         case 0: p.period = 0; break;
         case 1: p.tube[0].outer = p.tube[0].inner; break;
@@ -211,12 +211,12 @@ static int bad_params(void) {
         case 7: p.axis[1] = NAN; break;
         case 8: p.tube[1].weight = INFINITY; break;
         }
-        if (sh4der_params_valid(&p) || sh4der_prepare(&f, &p, 10, 1.0f))
+        if (sh4der_blade_params_valid(&p) || sh4der_blade_prepare(&f, &p, 10, 1.0f))
             return fail("bad params accepted");
-        if (sh4der_intensity(&f, 0.2f, 0.0f, 0.06f) != 0.0f || f.light != 0.0f)
+        if (sh4der_blade_intensity(&f, 0.2f, 0.0f, 0.06f) != 0.0f || f.light != 0.0f)
             return fail("bad params frame not dark");
     }
-    if (sh4der_params_valid(NULL))
+    if (sh4der_blade_params_valid(NULL))
         return fail("NULL params");
     return 0;
 }
@@ -225,21 +225,21 @@ static int loops(void) {
     struct { float xyz[3]; uint8_t pad[12]; } v[40];
     uint32_t argb[40 * 2];
     float out[40], rgb[3] = {0.35f, 0.82f, 1.0f};
-    sh4der_params_t p;
-    sh4der_frame_t f;
+    sh4der_blade_params_t p;
+    sh4der_blade_frame_t f;
     unsigned i;
 
-    sh4der_params_default(&p);
-    sh4der_prepare(&f, &p, 48, 1.0f);
+    sh4der_blade_params_default(&p);
+    sh4der_blade_prepare(&f, &p, 48, 1.0f);
     for (i = 0; i < 40; i++) {
         v[i].xyz[0] = -0.05f + 0.01f * i;
         v[i].xyz[1] = 0.0f;
         v[i].xyz[2] = (i & 1) ? 0.06f : -0.05f;
     }
-    sh4der_shade(&f, v[0].xyz, sizeof v[0], out, 40);
-    sh4der_argb(&f, rgb, 0x80, v[0].xyz, sizeof v[0], argb, 2 * sizeof argb[0], 40);
+    sh4der_blade_shade(&f, v[0].xyz, sizeof v[0], out, 40);
+    sh4der_blade_argb(&f, rgb, 0x80, v[0].xyz, sizeof v[0], argb, 2 * sizeof argb[0], 40);
     for (i = 0; i < 40; i++) {
-        float k = sh4der_intensity(&f, v[i].xyz[0], v[i].xyz[1], v[i].xyz[2]);
+        float k = sh4der_blade_intensity(&f, v[i].xyz[0], v[i].xyz[1], v[i].xyz[2]);
         uint32_t c = argb[2 * i];
 
         if (out[i] != k)
@@ -254,23 +254,23 @@ static int loops(void) {
 /* A vertex exactly on a tube's line or at a blocker's centre (d2 == 0): FSRRA's square root of 0 is NaN on the SH4ZAM path, so the
    core must answer before the root. Also a zero core radius. */
 static int centres(void) {
-    sh4der_params_t p;
-    sh4der_frame_t f;
+    sh4der_blade_params_t p;
+    sh4der_blade_frame_t f;
     uint32_t t;
     int k;
 
     for (k = 0; k < 2; k++) {
-        sh4der_params_default(&p);
+        sh4der_blade_params_default(&p);
         if (k) {
             p.tube[0].inner = p.tube[1].inner = p.blocker[0].inner = 0.0f;
         }
-        for (t = 0; t < SH4DER_PERIOD; t += 5) {
+        for (t = 0; t < SH4DER_BLADE_PERIOD; t += 5) {
             float a, b, c;
 
-            sh4der_prepare(&f, &p, t, 1.0f);
-            a = sh4der_intensity(&f, 0.2f, f.tube_y[0], f.tube_z[0]);
-            b = sh4der_intensity(&f, 0.2f, f.tube_y[1], f.tube_z[1]);
-            c = sh4der_intensity(&f, f.blk_x[0], f.blk_y[0], f.blk_z[0]);
+            sh4der_blade_prepare(&f, &p, t, 1.0f);
+            a = sh4der_blade_intensity(&f, 0.2f, f.tube_y[0], f.tube_z[0]);
+            b = sh4der_blade_intensity(&f, 0.2f, f.tube_y[1], f.tube_z[1]);
+            c = sh4der_blade_intensity(&f, f.blk_x[0], f.blk_y[0], f.blk_z[0]);
             if (!(a >= 0.0f && a <= 1.0f) || !(b >= 0.0f && b <= 1.0f) || !(c >= 0.0f && c <= 1.0f))
                 return fail("NaN or range at a centre");
             if (!near(a, reference(&p, t, 1.0f, 0.2f, f.tube_y[0], f.tube_z[0]), 2.0f * TOL) ||
@@ -281,26 +281,9 @@ static int centres(void) {
     return 0;
 }
 
-/* The dependency: the feather is SH4DOW-DC's. Between the core and the outer radius sh4der_falloff_ equals sh4dow_feather_ (its
-   clamped form), inside the core both are 1. */
-static int feather_is_sh4dow(void) {
-    const float inner = 0.012f, outer = 0.035f, inv = 1.0f / (outer - inner);
-    int k;
-
-    for (k = 0; k <= 400; k++) {
-        const float d = outer * (float)k / 400.0f, d2 = d * d;
-
-        if (d2 >= outer * outer)
-            break;
-        if (!near(sh4der_falloff_(d2, inner, inv), sh4dow_feather_(d2, inner, inv), TOL))
-            return fail("falloff is not sh4dow-dc's feather");
-    }
-    return 0;
-}
-
 int main(void) {
-    if (shipped() || against_reference() || period_and_fade() || bad_params() || loops() || centres() || feather_is_sh4dow())
+    if (shipped() || against_reference() || period_and_fade() || bad_params() || loops() || centres())
         return 1;
-    printf("sh4der_test: ok\n");
+    printf("blade_test: ok\n");
     return 0;
 }

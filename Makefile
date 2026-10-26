@@ -28,15 +28,12 @@ SH4DOW_DC = third_party/sh4dow-dc
 SH4DOW_COLUMNS = 16
 MATHFLAGS += -I$(SH4DOW_DC)/include -DSH4DOW_COLUMN_MAX=$(SH4DOW_COLUMNS)
 OBJS    += build/sh4dow_dc.o
-# SH4DER-DC (third_party/sh4der-dc/, the standalone tube / blocker glow of a material group: the energy sword's blades, docs/plans/SH4DER_DC.md): the same
-# client arrangement, no size macro shared with level.c
-SH4DER_DC = third_party/sh4der-dc
-MATHFLAGS += -I$(SH4DER_DC)/include
-OBJS    += build/sh4der_dc.o
-# CORTANA2: SH4DER-CORE (third_party/sh4der-core/, Cortana's chest core and breath, docs/plans/SH4DER_CORTANA.md): the same client arrangement
+# SH4DER-CORE (third_party/sh4der-core/, docs/plans/SH4DER_CORE.md): one effect library on SH4DOW-DC (required: its include path above), the same
+# client arrangement: the shared parts (sh4der_core.o: breath, glint), the blade effect (the energy sword, SH4DER_DC.md) and the holo effect (Cortana's
+# chest core, CORTANA2, SH4DER_CORTANA.md); no size macro shared with level.c
 SH4DER_CORE = third_party/sh4der-core
 MATHFLAGS += -I$(SH4DER_CORE)/include
-OBJS    += build/sh4der_core.o
+OBJS    += build/sh4der_core.o build/sh4der_blade.o build/sh4der_holo.o
 MKDCDISC ?= $(if $(wildcard third_party/mkdcdisc/build/mkdcdisc.exe),third_party/mkdcdisc/build/mkdcdisc.exe,$(if $(wildcard tools/bin/mkdcdisc.exe),tools/bin/mkdcdisc.exe,mkdcdisc))
 MENU_ASSETS ?= assets_build/menu
 # python tools/assets/build_a10.py stages menu files + a10/ (+ every built Alpha map) here; the disc uses it when present
@@ -101,11 +98,7 @@ build/sh4dow_dc.o: $(SH4DOW_DC)/src/sh4dow_dc.c
 	@mkdir -p build
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) -MMD -MP -c $< -o $@
 
-build/sh4der_dc.o: $(SH4DER_DC)/src/sh4der_dc.c
-	@mkdir -p build
-	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) -MMD -MP -c $< -o $@
-
-build/sh4der_core.o: $(SH4DER_CORE)/src/sh4der_core.c
+build/sh4der_%.o: $(SH4DER_CORE)/src/sh4der_%.c
 	@mkdir -p build
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) -MMD -MP -c $< -o $@
 
