@@ -52,9 +52,9 @@ class FairyWiringTests(unittest.TestCase):
         shadow_c = (ROOT / "src/shadow.c").read_text(encoding="utf-8")
         self.assertIn("int shadow_fairy_choice(int mode, unsigned rank, int has_feet)", shadow_c)
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
-        self.assertIn("every character in view up to 61 m gets one cone under each foot, pointing away from the nearest light: 2 cones a character. SH4DOW-DC (c) 2026 Jilted Valkyrie", draw)   # LOW: one cone a foot (her tiers 2026-10-25)
-        self.assertIn("in play the 4 nearest characters, enemies too, get the soft limb shade. Within 30 m, up to 3 more lights add a fainter cone each under each foot: up to 8 cones a character. SH4DOW-DC (c) 2026 Jilted Valkyrie", draw)
-        self.assertIn("Every character in view up to 61 m gets a cone under each foot", draw)   # FAIRY's own text says something else
+        self.assertIn("every character up to 61 m gets one cone per foot, pointing away from the nearest light: 2 cones a character. SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie", draw)   # LOW: one cone a foot (her tiers 2026-10-25)
+        self.assertIn("in play the 4 nearest characters, enemies too, get the soft limb shade; within 30 m, up to 3 more lights add a fainter cone each: up to 8 cones a character. SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie", draw)
+        self.assertIn("Every character up to 61 m gets a cone under each foot", draw)   # FAIRY's own text says something else
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("**Foggy Hill (low)** (Balanced): one cone under each foot (2 for a person, no extra light cones) under every character in view up to 61 m", readme)
         self.assertIn("**Foggy Hill (high)** (Fidelity, Xtreme)", readme)
@@ -98,9 +98,9 @@ class FairyLayerTests(unittest.TestCase):
         for text in ("EXTRA LAYERS", "fairy_layers", "dynlight_reach", "shadow_foot_layer_weight"):
             self.assertIn(text, controls)
         menu_draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
-        self.assertIn("Within 30 m, up to 3 more lights add a fainter cone each under each foot: up to 8 cones a character.", menu_draw)   # FAIRY and FOGGY HILL (HIGH)
+        self.assertIn("within 30 m, up to 3 more lights add a fainter cone each: up to 8 cones a character.", menu_draw)   # FAIRY and FOGGY HILL (HIGH)
         self.assertEqual(menu_draw.count("up to 8 cones a character"), 2)
-        self.assertIn("gets one cone under each foot, pointing away from the nearest light: 2 cones a character.", menu_draw)   # FOGGY HILL (LOW)
+        self.assertIn("gets one cone per foot, pointing away from the nearest light: 2 cones a character.", menu_draw)   # FOGGY HILL (LOW)
         self.assertIn("video_shadow_layers", controls)
 
     def test_tiers(self):
@@ -318,7 +318,7 @@ class TwoVolumeTests(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         row = next(line for line in readme.splitlines() if line.startswith("| Object shadows | off,"))
         self.assertIn("Calibur, World Series", row)   # the two values since 2026-10-25
-        self.assertIn("SH4DOW-DC (c) 2026 Jilted Valkyrie", row)   # the Foggy Hill credit (menu text pass 2026-10-24); no cost wording in the row
+        self.assertIn("SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie", row)   # the Foggy Hill credit (menu text pass 2026-10-24); no cost wording in the row
 
 
 class ViewerShadowReview(unittest.TestCase):
