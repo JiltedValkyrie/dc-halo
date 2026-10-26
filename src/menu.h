@@ -5,13 +5,14 @@
 #include "firefight_bots.h"
 #include "outpost.h"        /* OUTPOST_RELEASE */
 #include "outpost_save.h"   /* the hub shows the save (HALOPOST) */
+#include "outpost_story.h"  /* ost_img_t: the briefing texts */
 #include <stdint.h>
 
 #include "controls.h"
 typedef enum { PAGE_TITLE, PAGE_MAIN, PAGE_CAMPAIGN, PAGE_SETTINGS,
                PAGE_CONTROLS, PAGE_GUIDE, PAGE_VIDEO, PAGE_PAUSE, PAGE_REMAP,
                PAGE_HELP, PAGE_VIDEO_CONFIRM, PAGE_VMU, PAGE_WIDE_TEST,
-               PAGE_SCHEME_ASK, PAGE_SCHEME_WARN, PAGE_FIREFIGHT, PAGE_FF_SCORES, PAGE_DISCOG, PAGE_FF_CODEX, PAGE_OUTPOST, PAGE_OP_YOU, PAGE_OP_INTERESTS, PAGE_OP_ROSTER, PAGE_OP_ARMOUR_UP, PAGE_OP_BASE, PAGE_OP_CODEX, PAGE_OP_TALK, PAGE_OP_REWARD } menu_page_t;   /* PAGE_OUTPOST (OUTPOST_RELEASE): the hub that FIREFIGHT's main row opens: MISSIONS (PAGE_FIREFIGHT), CODEX; the roster, YOU and BASE rows join it with their pages */   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
+               PAGE_SCHEME_ASK, PAGE_SCHEME_WARN, PAGE_FIREFIGHT, PAGE_FF_SCORES, PAGE_DISCOG, PAGE_FF_CODEX, PAGE_OUTPOST, PAGE_OP_PROFILE, PAGE_OP_INTERESTS, PAGE_OP_ROSTER, PAGE_OP_ARMOUR_UP, PAGE_OP_BASE, PAGE_OP_CODEX, PAGE_OP_TALK, PAGE_OP_REWARD, PAGE_OP_STORY, PAGE_OP_CONTRACTS, PAGE_OP_BRIEFING } menu_page_t;   /* PAGE_OUTPOST (OUTPOST_RELEASE): the hub opened by the main OUTPOST row: STORY, ROSTER, BASE, FIREFIGHT, CODEX, PROFILE */   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
 enum { INPUT_UP=1, INPUT_DOWN=2, INPUT_LEFT=4, INPUT_RIGHT=8,
        INPUT_ACCEPT=16, INPUT_BACK=32,
        INPUT_TAB_PREV=64, INPUT_TAB_NEXT=128 };   /* the L and R triggers (PAGE_VIDEO's tabs) */
@@ -64,7 +65,7 @@ typedef struct {
 #define FIREFIGHT_MODE 1
 #define MENU_FF_ARENAS 16   /* firefight.h FF_PICKS (level.c asserts it): PURGATORY, TERMINUS, the real-level LANDFALL, HIGH GROUND (b30), ICEFALL, WHITEOUT (c40), then OUTPOST's six flat missions LANDFALL, SALT PAN, KESTREL YARD, VARGA RING, LOW CAIRN, DEAD LIGHT, then the Halo 2 war games LOCKOUT, ZANZIBAR, MIDSHIP, IVORY TOWER */
 #define MENU_FF_SIDES 3   /* FLOOD, COVENANT, FORERUNNER (OUTPOST O10: the side is offered only with OUTPOST_RELEASE and only when level_firefight_sides has its bit); firefight_waves.h FF_SIDES may be smaller until the sentinels land (level.c asserts >=) */
-#define MENU_FF_ROWS 8    /* PAGE_FIREFIGHT: FIGHT, ARENA, DIFFICULTY, FRAME RATE, PLAYERS, START, HIGH SCORES, CODEX */
+#define MENU_FF_ROWS (OUTPOST_RELEASE ? 7 : 8)    /* FIGHT, ARENA, DIFFICULTY, FRAME RATE, PLAYERS, START, HIGH SCORES; non-release only: CODEX */
 #define MENU_FF_ROW_DIFF 2   /* EASY / NORMAL / HEROIC / LEGENDARY (src/firefight_difficulty.h, docs/plans/OUTPOST_MISSIONS.md 3.1), default NORMAL = today's waves, kept in HALOFIRE (ffd_level_from_flags) */
 #define MENU_FF_ROW_FPS 3
 #define MENU_FF_ROW_PLAYERS 4   /* 1 to 4: you and up to three Chief bots (src/firefight_allies.h), kept in HALOFIRE (ffa_players_from_flags) */
@@ -72,7 +73,8 @@ typedef struct {
 #define MENU_FF_ROW_SCORES 6
 #define MENU_FF_ROW_CODEX 7   /* the CODEX of the bots (PAGE_FF_CODEX, src/firefight_bots.h) */
 /* PAGE_OUTPOST (the hub): one row per OUTPOST screen, in this order; a piece that adds a screen adds its row here and in menu.c / menu_draw.c (op_*) */
-enum { OP_ROW_MISSIONS, OP_ROW_ROSTER, OP_ROW_BASE, OP_ROW_YOU, OP_ROW_CODEX, OP_ROW_STORY, OP_ROWS };
+enum { BRIEF_ROW_DIFFICULTY, BRIEF_ROW_START, BRIEF_ROWS };   /* PAGE_OP_BRIEFING: only DIFFICULTY is the player's (her ruling 2026-10-26), then START */
+enum { OP_ROW_STORY, OP_ROW_ROSTER, OP_ROW_BASE, OP_ROW_FIREFIGHT, OP_ROW_CODEX, OP_ROW_PROFILE, OP_ROWS };
 /* PAGE_OP_BASE (docs/plans/OUTPOST_BASE.md): the six facilities (outpost_base.h OBA_*, the order of HALOPOST base[]), then PRACTICE (the SHOOTING RANGE run, launch 10) */
 #define BASE_ROW_PRACTICE OPS_FACILITIES
 #define BASE_ROWS (OPS_FACILITIES + 1)
@@ -81,8 +83,8 @@ enum { OP_ROW_MISSIONS, OP_ROW_ROSTER, OP_ROW_BASE, OP_ROW_YOU, OP_ROW_CODEX, OP
 #define MENU_TALK_LINE 96
 #define MENU_TALK_MAX 24
 enum { BASE_MSG_NONE, BASE_MSG_BOUGHT, BASE_MSG_SHORT, BASE_MSG_MAX, BASE_MSG_CLOSED, BASE_MSG_NOT_YET };   /* the card's status line after A */
-/* PAGE_OP_YOU (your Spartan, O4): TAG, COLOUR, GENDER, INTERESTS (PAGE_OP_INTERESTS), the five backstory picks, ROMANCE FLAVOUR, DONE */
-enum { YOU_TAG, YOU_COLOUR, YOU_GENDER, YOU_INTERESTS, YOU_FIELD0, YOU_ROMANCE = YOU_FIELD0 + OPS_BACKSTORY, YOU_DONE, YOU_ROWS };
+/* PAGE_OP_PROFILE (your Spartan, O4): TAG, COLOUR, GENDER, INTERESTS (PAGE_OP_INTERESTS), the five backstory picks, ROMANCE FLAVOUR, DONE */
+enum { PROFILE_TAG, PROFILE_COLOUR, PROFILE_GENDER, PROFILE_INTERESTS, PROFILE_FIELD0, PROFILE_ROMANCE = PROFILE_FIELD0 + OPS_BACKSTORY, PROFILE_DONE, PROFILE_ROWS };
 /* DISCOGRAPHY (src/discography.h, discog_player.h; main.c discog_host): the music player of the main menu, after FIREFIGHT. A Halo: DCE DEPARTURE, not OpenCE. Kill switch: 0 hides the row. */
 #define DISCOGRAPHY_MODE 1
 #define MAIN_ROWS (5 + GALLERY_MODE + FIREFIGHT_MODE + DISCOGRAPHY_MODE)
@@ -321,15 +323,19 @@ typedef struct {
     discog_player_t dg_player;                 /* what plays; main.c discog_host applies it to the audio stream and reports the clock back */
     int ff_codex_row, ff_codex_scroll;   /* PAGE_FF_CODEX: the bot (0..FFB_BOTS - 1) and the first line of its profile shown; session only */
     ops_t op;                  /* OUTPOST: the session copy of the save (HALOPOST); main.c loads it at start (menu.op = outpost) and writes it back when op_dirty is set and the player has left the editing pages, and around a run */
-    int op_dirty, you_row, you_edit, you_pos, int_row;   /* op changed; PAGE_OP_YOU: the highlighted row (YOU_*), the TAG being edited and its letter; PAGE_OP_INTERESTS: the highlighted interest (session only) */
+    int op_dirty, profile_row, profile_edit, profile_pos, int_row;   /* op changed; PAGE_OP_PROFILE: the highlighted row (PROFILE_*), the TAG being edited and its letter; PAGE_OP_INTERESTS: the highlighted interest (session only) */
     int au_old, au_new;        /* PAGE_OP_ARMOUR_UP: the tier before the run and the one it reached (outpost_armour.h OA_*); main.c sets them with the page after a run */
-    int cdx_tab, story_row, story_doc, reward_next, au_next;   /* PAGE_OP_CODEX: 0 ROSTER (the people), 1 STORY (the documents); story_row: the highlighted document (its id, 0..OD_DOCS - 1); story_doc: the document main.c reads (launch 11); PAGE_OP_REWARD and PAGE_OP_ARMOUR_UP: the page A goes on to (0: MISSIONS) */
+    int cdx_tab, story_row, story_doc, reward_next, au_next;   /* PAGE_OP_CODEX: 0 PEOPLE (the people), 1 ARCHIVE (the documents); story_row: the highlighted document (its id, 0..OD_DOCS - 1); story_doc: the document main.c reads (launch 11); PAGE_OP_REWARD and PAGE_OP_ARMOUR_UP: the page A goes on to (0: FIREFIGHT) */
     int cdx_row, cdx_scroll;   /* PAGE_OP_CODEX: the highlighted person (0..OPS_ROSTER - 1) and the first line of the card shown */
     int talk_id, talk_sel, talk_stage, talk_pending, talk_choice_kind, talk_choice_n, talk_topic_n, talk_log_n;   /* PAGE_OP_TALK: who, the highlighted row, 0 topics / 1 choices, the topic waiting for its choice, ... (outpost_talk.c fills the lists) */
     uint8_t talk_topics[MENU_TALK_MAX], talk_choice[MENU_TALK_MAX], talk_who[MENU_TALK_LOG];   /* topic ids (outpost_chat.h OCT_T_*), the choices of a slot topic, who said each log line: 0 you, 1 the bot, 2 a note */
     char talk_log[MENU_TALK_LOG][MENU_TALK_LINE];
     int base_row, base_msg;    /* PAGE_OP_BASE: the highlighted row (a facility or BASE_ROW_PRACTICE) and the last answer (BASE_MSG_*; session only) */
     int rost_row;              /* PAGE_OP_ROSTER: the highlighted roster row (0..OPS_ROSTER - 1; session only) */
+    int story_menu_row;   /* STORY: CONTINUE / CONTRACTS (session only) */
+    int con_row, brief_n, brief_row, brief_from, launch_contract;   /* CONTRACTS: the highlighted contract (0..OPC_CONTRACTS - 1); PAGE_OP_BRIEFING: the contract shown (1..27), its row (BRIEF_ROW_*) and the page B returns to; launch_contract: the contract main.c starts with launch 13 (outpost_chain.h) */
+    uint32_t con_present;      /* bit n - 1: contract n's map is on the disc in the drive (main.c contracts_present: map.bin found; refreshed when STORY opens and after a disc swap). A contract that is open but not present is still startable: START asks for the disc (disc_prompt_ensure) */
+    const ost_img_t *story;    /* outpost_story.bin while STORY, CONTRACTS or the BRIEFING is on screen (main.c loads and frees it), NULL: the briefing shows the chain table's lines only */
     int op_row, op_codex_hub;  /* PAGE_OUTPOST: the highlighted row (OP_ROW_*); op_codex_hub: the CODEX page was opened from the hub, so B goes back to the hub (session only) */
     ffr_table_t ff_table;      /* PAGE_FF_SCORES: the best sixteen runs (firefight_record.h), read from HALOFIRE at start by main.c, updated by level_firefight, saved by main.c */
     int ff_score_row, ff_saved;   /* the highlighted run; ff_saved: 1 the file is on the card, 0 no card or unwritten */
@@ -358,13 +364,18 @@ static inline unsigned menu_ff_bots_seated(const menu_t *m, uint8_t ids[OPS_SLOT
 }
 static inline unsigned menu_ff_players_max(const menu_t *m) { return 1u + menu_ff_bots_seated(m, NULL); }
 static inline unsigned menu_ff_players_of(const menu_t *m, unsigned stored) { const unsigned top = menu_ff_players_max(m); return stored > top ? top : stored; }
+#define MENU_FF_FREEPLAY_MASK 0xF03Fu   /* picks 0..5 and 12..15 stay free play too (her 2026-10-25 arenas; a contract plays the same piece, outpost_chain.h opc_pick_is_contract, but a custom run writes nothing to the chain); 6..11 are legacy contract-only rooms */
 /* FIREFIGHT's ARENA row: the picks the chosen side's host offers (one bit each, MENU_FF_ARENAS; none known: the flat PURGATORY and TERMINUS), and a choice kept inside them. */
 static inline unsigned menu_ff_arena_mask(const menu_t *m) {
-    const unsigned mask = m->ff_side >= 0 && m->ff_side < MENU_FF_SIDES ? m->ff_arenas[m->ff_side] : 0u;
+    const unsigned mask = (m->ff_side >= 0 && m->ff_side < MENU_FF_SIDES ? m->ff_arenas[m->ff_side] : 0u) & MENU_FF_FREEPLAY_MASK;
     return mask ? mask : 3u;
 }
 static inline void menu_ff_arena_fit(menu_t *m) {
-    if (m->ff_arena < 0 || m->ff_arena >= MENU_FF_ARENAS || !(menu_ff_arena_mask(m) >> m->ff_arena & 1u)) m->ff_arena = 0;
+    const unsigned mask = menu_ff_arena_mask(m);
+    if (m->ff_arena < 0 || m->ff_arena >= MENU_FF_ARENAS || !(mask >> m->ff_arena & 1u)) {
+        m->ff_arena = 0;
+        while (m->ff_arena < MENU_FF_ARENAS - 1 && !(mask >> m->ff_arena & 1u)) m->ff_arena++;
+    }
 }
 
 void menu_init(menu_t *menu);

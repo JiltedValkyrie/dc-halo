@@ -1,11 +1,12 @@
 #include "map.h"
 #include "menu.h"
 #include "firefight_players.h"   /* PLAYERS: ffa_players_from_flags */
-#include "outpost_profile.h"    /* OUTPOST: the YOU page's picklists */
+#include "outpost_profile.h"    /* OUTPOST: the PROFILE page's picklists */
 #include "outpost_roster_data.h"  /* OUTPOST: the ROSTER page */
 #include "outpost_base.h"         /* ... BARRACKS caps the recruits */
 #include "outpost_talk.h"         /* the TALK page's answers (weak: NULL where outpost_talk.c is not linked) */
-#include "outpost_docs.h"         /* the STORY page: which documents are open and read */
+#include "outpost_docs.h"         /* the ARCHIVE: which documents are open and read */
+#include "outpost_chain.h"        /* STORY: the 27 contracts, their state and the unlock rules */
 #include "campaign.h"
 #include <stdio.h>
 #include <string.h>
@@ -188,6 +189,7 @@ void menu_init(menu_t *m) {
     video_defaults(m);
     ops_default(&m->op);
     m->difficulty = 1;
+    m->con_present = OPC_ALL;   /* main.c sets the contracts whose map is on the disc in the drive */
     m->unlocks = (int)(MENU_FLAG_SHADOW_PRESETS | MENU_FLAG_DRAW30);   /* a new profile already has the 2026-10-24 shadow presets (settings_unpack) */
 }
 
@@ -228,6 +230,14 @@ void menu_sanitize(menu_t *m) {
     m->video.age = clamp(m->video.age, 0, VIDEO_AGE_MAX);
     m->video.frame_rate = clamp(m->video.frame_rate, 0, VIDEO_FPS_COUNT - 1);
     video_wide_fix(&m->video);
+}
+
+/* STORY: open the briefing of contract n (1..27); B goes back to `from` */
+static void menu_brief_open(menu_t *m, unsigned n, menu_page_t from) {
+    m->page = PAGE_OP_BRIEFING;
+    m->brief_n = (int)n;
+    m->brief_row = BRIEF_ROW_START;
+    m->brief_from = (int)from;
 }
 
 /* A stepped option row: LEFT/RIGHT step and stop at the ends (silent), A cycles and wraps. 0: nothing changed. */
@@ -577,18 +587,18 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_DISCOG) return discog_page(m, pressed, movement);
-    if (m->page == PAGE_OP_YOU && m->you_edit) {   /* TAG: UP / DOWN change the letter, LEFT / RIGHT move to the next, A or B is done (before the general B, which would leave the page) */
-        m->you_pos = clamp(m->you_pos, 0, OPS_TAG_LEN - 1);
-        if (pressed & (INPUT_ACCEPT | INPUT_BACK)) { m->you_edit = 0; return MENU_ACCEPT; }
-        if (movement & (INPUT_UP | INPUT_DOWN)) { char *c = &m->op.tag[m->you_pos]; *c = opp_tag_step(*c, (movement & INPUT_UP) ? 1 : -1); m->op_dirty = 1; return MENU_MOVE; }
-        if (movement & (INPUT_LEFT | INPUT_RIGHT)) { m->you_pos = (m->you_pos + ((movement & INPUT_RIGHT) ? 1 : OPS_TAG_LEN - 1)) % OPS_TAG_LEN; return MENU_MOVE; }
+    if (m->page == PAGE_OP_PROFILE && m->profile_edit) {   /* TAG: UP / DOWN change the letter, LEFT / RIGHT move to the next, A or B is done (before the general B, which would leave the page) */
+        m->profile_pos = clamp(m->profile_pos, 0, OPS_TAG_LEN - 1);
+        if (pressed & (INPUT_ACCEPT | INPUT_BACK)) { m->profile_edit = 0; return MENU_ACCEPT; }
+        if (movement & (INPUT_UP | INPUT_DOWN)) { char *c = &m->op.tag[m->profile_pos]; *c = opp_tag_step(*c, (movement & INPUT_UP) ? 1 : -1); m->op_dirty = 1; return MENU_MOVE; }
+        if (movement & (INPUT_LEFT | INPUT_RIGHT)) { m->profile_pos = (m->profile_pos + ((movement & INPUT_RIGHT) ? 1 : OPS_TAG_LEN - 1)) % OPS_TAG_LEN; return MENU_MOVE; }
         return MENU_SILENT;
     }
     if (pressed & INPUT_BACK) {
         if (m->page == PAGE_TITLE) return MENU_SILENT;
         if (m->page == PAGE_PAUSE) { m->launch_level=2; return MENU_ACCEPT; }
         if (m->page == PAGE_MAIN && m->campaign_active) { m->page=PAGE_PAUSE; return MENU_BACK; }
-        if (m->page == PAGE_OP_YOU && !(m->op.flags & OPS_F_PROFILE)) { m->op.flags |= OPS_F_PROFILE; m->op_dirty = 1; }   /* seen once: the first visit does not ask again */
+        if (m->page == PAGE_OP_PROFILE && !(m->op.flags & OPS_F_PROFILE)) { m->op.flags |= OPS_F_PROFILE; m->op_dirty = 1; }   /* seen once: the first visit does not ask again */
         if (m->page == PAGE_OP_TALK) {   /* a choice list goes back to the topics, the topics back to the CODEX (the lines image is freed) */
             if (m->talk_stage) { m->talk_stage = 0; m->talk_sel = 0; return MENU_BACK; }
             if (outpost_talk_close) outpost_talk_close();
@@ -596,15 +606,18 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             return MENU_BACK;
         }
         if (m->page == PAGE_OP_REWARD) { m->page = m->reward_next ? (menu_page_t)m->reward_next : PAGE_FIREFIGHT; return MENU_BACK; }
+        if (m->page == PAGE_OP_STORY) { m->page = PAGE_OUTPOST; return MENU_BACK; }
+        if (m->page == PAGE_OP_CONTRACTS) { m->page = PAGE_OP_STORY; return MENU_BACK; }
+        if (m->page == PAGE_OP_BRIEFING) { m->page = m->brief_from ? (menu_page_t)m->brief_from : PAGE_OP_CONTRACTS; return MENU_BACK; }
         if (m->page == PAGE_OP_CODEX) { m->page = PAGE_OUTPOST; return MENU_BACK; }
         if (m->page == PAGE_OP_BASE) { m->page = PAGE_OUTPOST; return MENU_BACK; }
-        if (m->page == PAGE_OP_ARMOUR_UP) { m->page = m->au_next ? (menu_page_t)m->au_next : PAGE_FIREFIGHT; m->au_next = 0; return MENU_BACK; }   /* B or A: on to the MISSIONS page, as after any run (or back where the reading was) */
+        if (m->page == PAGE_OP_ARMOUR_UP) { m->page = m->au_next ? (menu_page_t)m->au_next : PAGE_FIREFIGHT; m->au_next = 0; return MENU_BACK; }   /* B or A: on to the FIREFIGHT page, as after any custom run (or back where the reading was) */
         if (m->page == PAGE_OP_ROSTER) { m->page = PAGE_OUTPOST; return MENU_BACK; }
-        if (m->page == PAGE_OP_YOU && OUTPOST_RELEASE && !(m->op.flags & OPS_F_INTRO_SEEN)) m->launch_level = 12;   /* the first time out of YOUR SPARTAN: the OUTPOST opening (main.c) */
-        if (m->page == PAGE_OP_YOU || m->page == PAGE_OP_INTERESTS) { m->page = m->page == PAGE_OP_YOU ? PAGE_OUTPOST : PAGE_OP_YOU; return MENU_BACK; }
+        if (m->page == PAGE_OP_PROFILE && OUTPOST_RELEASE && !(m->op.flags & OPS_F_INTRO_SEEN)) m->launch_level = 12;   /* the first time out of PROFILE: the OUTPOST opening (main.c) */
+        if (m->page == PAGE_OP_PROFILE || m->page == PAGE_OP_INTERESTS) { m->page = m->page == PAGE_OP_PROFILE ? PAGE_OUTPOST : PAGE_OP_PROFILE; return MENU_BACK; }
         m->page = m->page == PAGE_MAIN ? PAGE_TITLE : (m->page == PAGE_GUIDE || m->page == PAGE_REMAP) ? PAGE_CONTROLS :
                   m->page == PAGE_VMU ? PAGE_SETTINGS : (m->page == PAGE_FF_SCORES || m->page == PAGE_FF_CODEX) ? (m->page == PAGE_FF_CODEX && m->op_codex_hub ? PAGE_OUTPOST : PAGE_FIREFIGHT) :
-                  m->page == PAGE_FIREFIGHT && OUTPOST_RELEASE ? PAGE_OUTPOST : PAGE_MAIN;   /* OUTPOST: MISSIONS (the FIREFIGHT page) and CODEX go back to the hub */
+                  m->page == PAGE_FIREFIGHT && OUTPOST_RELEASE ? PAGE_OUTPOST : PAGE_MAIN;   /* OUTPOST: FIREFIGHT and CODEX go back to the hub */
         return MENU_BACK;
     }
     if (m->page == PAGE_VIDEO) {   /* L / R: the next tab, wrapping; the cursor starts at that tab's first setting. */
@@ -714,20 +727,61 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->op_row = clamp(m->op_row, 0, OP_ROWS - 1);
         if (movement & (INPUT_UP|INPUT_DOWN)) { m->op_row = (m->op_row + ((movement & INPUT_DOWN) ? 1 : OP_ROWS - 1)) % OP_ROWS; return MENU_MOVE; }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
-        if (m->op_row == OP_ROW_MISSIONS) { m->page = PAGE_FIREFIGHT; m->ff_row = 0; return MENU_ACCEPT; }
+        if (m->op_row == OP_ROW_FIREFIGHT) { m->page = PAGE_FIREFIGHT; m->ff_row = 0; return MENU_ACCEPT; }
         if (m->op_row == OP_ROW_ROSTER) { m->page = PAGE_OP_ROSTER; m->rost_row = 0; return MENU_ACCEPT; }
         if (m->op_row == OP_ROW_BASE) { m->page = PAGE_OP_BASE; m->base_row = 0; m->base_msg = BASE_MSG_NONE; return MENU_ACCEPT; }
-        if (m->op_row == OP_ROW_YOU) { m->page = PAGE_OP_YOU; m->you_row = 0; m->you_edit = 0; return MENU_ACCEPT; }
-        if (m->op_row == OP_ROW_STORY) { m->page = PAGE_OP_CODEX; m->cdx_tab = 1; m->cdx_scroll = 0; m->story_row = 0; return MENU_ACCEPT; }   /* the shortcut to the CODEX's STORY section */
+        if (m->op_row == OP_ROW_PROFILE) { m->page = PAGE_OP_PROFILE; m->profile_row = 0; m->profile_edit = 0; return MENU_ACCEPT; }
+        if (m->op_row == OP_ROW_STORY) { m->page = PAGE_OP_STORY; m->story_menu_row = opc_next(m->op.chain) ? 0 : 1; return MENU_ACCEPT; }   /* a finished chain opens on CONTRACTS */
         if (m->op_row == OP_ROW_CODEX) { m->page = PAGE_OP_CODEX; m->cdx_tab = 0; m->cdx_row = 0; m->cdx_scroll = 0; return MENU_ACCEPT; }
         return MENU_SILENT;
+    }
+    /* STORY (OUTPOST, a Halo: DCE DEPARTURE; docs/plans/OUTPOST_CHAIN_API.md): the 27 contracts in one linear chain. CONTINUE opens the briefing of the next contract that is not cleared
+     * (nothing starts by itself); CONTRACTS lists all 27 (A opens the briefing of one that can start); the briefing has DIFFICULTY and START, and START is launch 13 (main.c). */
+    if (m->page == PAGE_OP_STORY) {
+        m->story_menu_row = clamp(m->story_menu_row, 0, 1);
+        if (movement & (INPUT_UP | INPUT_DOWN)) { m->story_menu_row ^= 1; return MENU_MOVE; }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->story_menu_row == 0) {
+            const unsigned n = opc_next(m->op.chain);
+            if (n) { menu_brief_open(m, n, PAGE_OP_STORY); return MENU_ACCEPT; }   /* (the next contract is always open; on the other disc START asks for it) */
+            m->con_row = 0;   /* every contract cleared: the list, nothing starts by itself */
+        } else {
+            const unsigned n = opc_next(m->op.chain);
+            m->con_row = n ? (int)n - 1 : 0;
+        }
+        m->page = PAGE_OP_CONTRACTS;
+        return MENU_ACCEPT;
+    }
+    if (m->page == PAGE_OP_CONTRACTS) {
+        m->con_row = clamp(m->con_row, 0, OPC_CONTRACTS - 1);
+        if (movement & (INPUT_UP | INPUT_DOWN)) { m->con_row = (m->con_row + ((movement & INPUT_DOWN) ? 1 : OPC_CONTRACTS - 1)) % OPC_CONTRACTS; return MENU_MOVE; }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (!opc_open(m->op.chain, (unsigned)m->con_row + 1u)) return MENU_SILENT;   /* locked: the card says why */
+        menu_brief_open(m, (unsigned)m->con_row + 1u, PAGE_OP_CONTRACTS);
+        return MENU_ACCEPT;
+    }
+    if (m->page == PAGE_OP_BRIEFING) {   /* DIFFICULTY is the only choice (her ruling 2026-10-26): LEFT / RIGHT, kept in HALOPOST; START launches the contract */
+        m->brief_row = clamp(m->brief_row, 0, BRIEF_ROWS - 1);
+        if (movement & (INPUT_UP | INPUT_DOWN)) { m->brief_row ^= 1; return MENU_MOVE; }
+        if (m->brief_row == BRIEF_ROW_DIFFICULTY) {
+            if (!(movement & (INPUT_LEFT | INPUT_RIGHT))) return MENU_SILENT;
+            const unsigned d = ops_mission_difficulty(&m->op);
+            ops_set_mission_difficulty(&m->op, (d + ((movement & INPUT_LEFT) ? FF_DIFFS - 1u : 1u)) % FF_DIFFS);
+            m->op_dirty = 1;
+            return MENU_MOVE;
+        }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (!opc_open(m->op.chain, (unsigned)m->brief_n)) return MENU_SILENT;
+        m->launch_contract = m->brief_n;
+        m->launch_level = 13;
+        return MENU_ACCEPT;
     }
     if (m->page == PAGE_OP_REWARD) {   /* the reward: A goes on (B too, above) */
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         m->page = m->reward_next ? (menu_page_t)m->reward_next : PAGE_FIREFIGHT;
         return MENU_ACCEPT;
     }
-    if (m->page == PAGE_OP_CODEX) {   /* CODEX (OUTPOST), two sections: L / R switch between ROSTER (the people: UP / DOWN pick one, LEFT / RIGHT scroll the card, A talks to someone unlocked) and STORY (the 26 documents: UP / DOWN pick, A reads an open one, main.c launch 11), B goes back (above) */
+    if (m->page == PAGE_OP_CODEX) {   /* CODEX (OUTPOST), two sections: L / R switch between PEOPLE (the people: UP / DOWN pick one, LEFT / RIGHT scroll the card, A talks to someone unlocked) and ARCHIVE (the 26 documents: UP / DOWN pick, A reads an open one, main.c launch 11), B goes back (above) */
         if (pressed & (INPUT_TAB_PREV | INPUT_TAB_NEXT)) { m->cdx_tab ^= 1; m->cdx_scroll = 0; return MENU_MOVE; }
         if (m->cdx_tab) {
             m->story_row = clamp(m->story_row, 0, OD_DOCS - 1);
@@ -815,22 +869,22 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->op_dirty = 1;
         return MENU_ACCEPT;
     }
-    if (m->page == PAGE_OP_YOU) {   /* your Spartan (docs/plans/OUTPOST.md O4): UP / DOWN pick a row, LEFT / RIGHT change it, A edits the TAG / opens INTERESTS / finishes, B goes back (above) */
-        m->you_row = clamp(m->you_row, 0, YOU_ROWS - 1);
-        if (movement & (INPUT_UP|INPUT_DOWN)) { m->you_row = (m->you_row + ((movement & INPUT_DOWN) ? 1 : YOU_ROWS - 1)) % YOU_ROWS; return MENU_MOVE; }
+    if (m->page == PAGE_OP_PROFILE) {   /* your Spartan (docs/plans/OUTPOST.md O4): UP / DOWN pick a row, LEFT / RIGHT change it, A edits the TAG / opens INTERESTS / finishes, B goes back (above) */
+        m->profile_row = clamp(m->profile_row, 0, PROFILE_ROWS - 1);
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->profile_row = (m->profile_row + ((movement & INPUT_DOWN) ? 1 : PROFILE_ROWS - 1)) % PROFILE_ROWS; return MENU_MOVE; }
         const int accept = (pressed & INPUT_ACCEPT) != 0, horizontal = (movement & (INPUT_LEFT|INPUT_RIGHT)) != 0, step = (movement & INPUT_LEFT) ? -1 : 1;
         if (!accept && !horizontal) return MENU_SILENT;
-        if (m->you_row == YOU_TAG) { if (!accept) return MENU_SILENT; m->you_edit = 1; m->you_pos = 0; return MENU_ACCEPT; }
-        if (m->you_row == YOU_COLOUR) { if (!horizontal) return MENU_SILENT; m->op.colour = (uint8_t)(m->op.colour + step * 4); m->op_dirty = 1; return MENU_MOVE; }
-        if (m->you_row == YOU_GENDER) { m->op.gender ^= 1u; m->op_dirty = 1; return MENU_MOVE; }
-        if (m->you_row == YOU_INTERESTS) { if (!accept) return MENU_SILENT; m->page = PAGE_OP_INTERESTS; m->int_row = 0; return MENU_ACCEPT; }
-        if (m->you_row >= YOU_FIELD0 && m->you_row < YOU_FIELD0 + OPS_BACKSTORY) {
-            uint8_t *b = &m->op.backstory[m->you_row - YOU_FIELD0];
+        if (m->profile_row == PROFILE_TAG) { if (!accept) return MENU_SILENT; m->profile_edit = 1; m->profile_pos = 0; return MENU_ACCEPT; }
+        if (m->profile_row == PROFILE_COLOUR) { if (!horizontal) return MENU_SILENT; m->op.colour = (uint8_t)(m->op.colour + step * 4); m->op_dirty = 1; return MENU_MOVE; }
+        if (m->profile_row == PROFILE_GENDER) { m->op.gender ^= 1u; m->op_dirty = 1; return MENU_MOVE; }
+        if (m->profile_row == PROFILE_INTERESTS) { if (!accept) return MENU_SILENT; m->page = PAGE_OP_INTERESTS; m->int_row = 0; return MENU_ACCEPT; }
+        if (m->profile_row >= PROFILE_FIELD0 && m->profile_row < PROFILE_FIELD0 + OPS_BACKSTORY) {
+            uint8_t *b = &m->op.backstory[m->profile_row - PROFILE_FIELD0];
             *b = (uint8_t)((*b + (horizontal ? step : 1) + OPS_BACKSTORY_CHOICES) % OPS_BACKSTORY_CHOICES);
             m->op_dirty = 1;
             return MENU_MOVE;
         }
-        if (m->you_row == YOU_ROMANCE) { m->op.flags ^= OPS_F_ROMANCE; m->op_dirty = 1; return MENU_MOVE; }
+        if (m->profile_row == PROFILE_ROMANCE) { m->op.flags ^= OPS_F_ROMANCE; m->op_dirty = 1; return MENU_MOVE; }
         if (!accept) return MENU_SILENT;   /* DONE */
         m->op.flags |= OPS_F_PROFILE;
         m->op_dirty = 1;
@@ -898,7 +952,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             }
             return MENU_SILENT;
         }
-        if (m->ff_row == MENU_FF_ROW_CODEX) {   /* CODEX: the three bots, their profiles (docs/plans/FIREFIGHT_BOTS.md) */
+        if (!OUTPOST_RELEASE && m->ff_row == MENU_FF_ROW_CODEX) {   /* CODEX: the three bots, their profiles (docs/plans/FIREFIGHT_BOTS.md) */
             if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
             m->page = PAGE_FF_CODEX;
             m->op_codex_hub = 0;
@@ -957,10 +1011,10 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         }
         if (FIREFIGHT_MODE && id == MAIN_FIREFIGHT) {   /* FIREFIGHT (DEPARTURE, not OpenCE): its start page (FIGHT, START), then main.c runs level_firefight; not over a campaign in progress (it would drop that map's tables) */
             if (m->campaign_active) return MENU_SILENT;
-            m->page = !OUTPOST_RELEASE ? PAGE_FIREFIGHT : (m->op.flags & OPS_F_PROFILE) ? PAGE_OUTPOST : PAGE_OP_YOU;   /* OUTPOST: the hub (MISSIONS is the FIREFIGHT page), your Spartan first on the first visit; without it FIREFIGHT as before */
+            m->page = !OUTPOST_RELEASE ? PAGE_FIREFIGHT : (m->op.flags & OPS_F_PROFILE) ? PAGE_OUTPOST : PAGE_OP_PROFILE;   /* OUTPOST: the hub (STORY is separate from FIREFIGHT), your Spartan first on the first visit; without it FIREFIGHT as before */
             m->op_row = 0;
-            m->you_row = 0;
-            m->you_edit = 0;
+            m->profile_row = 0;
+            m->profile_edit = 0;
             m->ff_row = 0;
             for (int k = 0; k < MENU_FF_SIDES && !menu_ff_side_ok(m, m->ff_side); k++) m->ff_side = (m->ff_side + 1) % MENU_FF_SIDES;   /* the first side this disc can host */
             menu_ff_arena_fit(m);   /* an arena this side's host offers */

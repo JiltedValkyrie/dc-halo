@@ -8,7 +8,7 @@
 #include "outpost_save.h"
 
 #include "outpost_persona.h"   /* 83's texts: the chat lines read them ("from %s", "worked as %s", "lost %s") */
-/* the 16 interests and the five backstory picks: the texts are outpost_persona.h's, so the YOU page and the lines say the same words */
+/* the 16 interests and the five backstory picks: the texts are outpost_persona.h's, so the PROFILE page and the lines say the same words */
 #define opp_interest_names opx_interest_name
 enum { OPP_HOMETOWN, OPP_JOB, OPP_SERVICE, OPP_WHY, OPP_LOSS, OPP_FIELDS };   /* ops_t.backstory[] index */
 #define opp_field_names opx_backstory_title

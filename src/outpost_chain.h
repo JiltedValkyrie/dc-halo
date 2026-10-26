@@ -3,7 +3,7 @@
  * 27 contracts in one linear chain, in the Halo CE campaign order, split by disc (1 to 14 on disc 1, 15 to 27 on disc 2) with a Halo 2 simulation (WAR GAMES) inside each disc. A contract is a place
  * (a piece of a level: the arena_bake.py row that carries the same contract number, a resident ARENA row for the four free-play pieces, a disc file for the others, src/firefight_arena_file.h),
  * a side, a star rating and (SIM) a Halo 2 pick. Contract n opens when n - 1 is cleared; the disc 2 chain needs disc 1's clears from the same HALOPOST (the mask is one number).
- * This header is the chain table and its rules only: the HALOPOST tail is outpost_save.h (ops_chain_*), the MISSIONS page (menu) and level.c's host selection read this. The old 8 x 3 table
+ * This header is the chain table and its rules only: the HALOPOST tail is outpost_save.h (ops_chain_*), the STORY pages (menu.c, menu_draw.c) and level.c's host selection read this. The old 8 x 3 table
  * (outpost_missions.h) is untouched until the page that uses it is rewritten. Text is upper case ASCII, at most OPC_LINE (38) characters a line. */
 #ifndef DCE_OUTPOST_CHAIN_H
 #define DCE_OUTPOST_CHAIN_H
@@ -90,8 +90,9 @@ static inline unsigned opc_of_pick(const char *map, unsigned pick) {
     }
     return 0u;
 }
-/* The FIREFIGHT ARENA row (free play, custom runs only) must not offer a pick that a contract plays: LANDFALL / HIGH GROUND / ICEFALL / WHITEOUT (b30a, c40_a) and the SIM contracts' Halo 2 picks (12..15) are
- * contract arenas. 1 for such a pick. The menu's ARENA mask drops these (menu_ff_arena_mask); level_firefight_arenas still reports what the host has, so the old MISSIONS page keeps working until the rework. */
+/* A pick a contract plays: LANDFALL / HIGH GROUND / ICEFALL / WHITEOUT (b30a, c40_a) and the SIM contracts' Halo 2 picks (12..15). 1 for such a pick. The FIREFIGHT ARENA row (menu_ff_arena_mask, MENU_FF_FREEPLAY_MASK)
+ * still offers them as free play (her 2026-10-25 arenas): a custom run is the same piece but writes nothing to the chain (ff.contract 0); the file pieces (the other 15 contracts) are never ARENA picks.
+ * level_firefight_arenas() reports every pick the host has. Decided (the lead, 2026-10-26): the ARENA row keeps picks 2..5 and 12..15; only contract-only picks leave it. */
 static inline int opc_pick_is_contract(unsigned pick) {
     if (pick == OPC_PICK_FILE) return 0;
     for (unsigned n = 1; n <= OPC_CONTRACTS; n++) if (opc_contracts[n - 1u].pick == pick) return 1;
@@ -106,6 +107,11 @@ static inline int opc_state(uint32_t cleared, unsigned n, unsigned disc) {
     if (opc_done(cleared, n)) return OPC_ST_CLEARED;
     if (c->disc != disc) return OPC_ST_OTHER_DISC;
     return opc_open(cleared, n) ? OPC_ST_AVAILABLE : OPC_ST_LOCKED;
+}
+/* The contract whose first clear brings roster row `row` (0 REEF .. 20) to the outpost, 0 when none (REEF is there from the start). The roster, BASE and CODEX texts name it: "clear contract n, PLACE". */
+static inline unsigned opc_unlocking(unsigned row) {
+    for (unsigned n = 1; n <= OPC_CONTRACTS; n++) if (opc_contracts[n - 1u].unlock == row + 1u && row + 1u < OPC_UNLOCK_BASE) return n;
+    return 0u;
 }
 _Static_assert(sizeof(opc_contracts) / sizeof(opc_contracts[0]) == OPC_CONTRACTS, "the chain has 27 contracts");
 /* The step of the wave table a contract plays at (outpost_difficulty / firefight_difficulty.h ff_step_of: stars + the player's offset, clamped) is the caller's; here the stars only. */

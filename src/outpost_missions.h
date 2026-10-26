@@ -78,7 +78,7 @@ static inline int opm_of_pick(int pick) {
     }
     return -1;
 }
-/* The ARENA row's picks the open missions use on this host (the OUTPOST MISSIONS page offers these). */
+/* The ARENA row's picks the open missions use on this host (the old eight-mission table; the STORY chain is outpost_chain.h). */
 static inline unsigned opm_picks_open(uint32_t contracts, unsigned host_picks) {
     unsigned picks = 0;
     for (unsigned a = 0; a < OPM_ARENAS; a++) {

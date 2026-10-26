@@ -129,7 +129,7 @@ class ReaderControls(unittest.TestCase):
         guide = read("docs/GAME_GUIDE.md")
         self.assertIn("a line about every 1.4 seconds", guide)
         self.assertIn("on a DUAL STICK pad the right stick", guide)
-        self.assertIn("The reader (the STORY page, the diaries and the mission reports)", read("docs/CONTROLS.md"))
+        self.assertIn("The reader (CODEX > ARCHIVE, the diaries and the mission reports)", read("docs/CONTROLS.md"))
 
 
 if __name__ == "__main__":

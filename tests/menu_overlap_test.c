@@ -141,7 +141,7 @@ int main(int argc, char **argv) {
                     for (int q = 0; q < OPS_FACILITIES; q++) m.op.base[q] = (uint8_t)((q + v + row) % 4);
                     m.rost_row = row % OPS_ROSTER; m.au_old = row % 2; m.au_new = row % 2 + 1; m.op.earned = (uint32_t)(row * 400);
                     for (int q = 0; q < OPS_ROSTER; q++) { m.op.bot[q].state = (uint8_t)((q + v) % 3); m.op.bot[q].affinity = (uint8_t)(q * 5); }
-                    m.op_row = row % OP_ROWS; m.you_row = row % YOU_ROWS; m.int_row = row % OPS_INTEREST_BITS; m.you_edit = v & 1; m.you_pos = v % OPS_TAG_LEN;
+                    m.op_row = row % OP_ROWS; m.profile_row = row % PROFILE_ROWS; m.int_row = row % OPS_INTEREST_BITS; m.profile_edit = v & 1; m.profile_pos = v % OPS_TAG_LEN;
                     m.ff_codex_row = row % FFB_BOTS; m.ff_score_row = row % 10; m.ff_table.count = (uint8_t)(v * 5); m.ff_saved = v & 1;
                     for (int q = 0; q < FFR_MAX; q++) { m.ff_table.e[q].score = 999999u - (unsigned)q; m.ff_table.e[q].wave = 255; m.ff_table.e[q].won = 1; ffr_entry_set_difficulty(&m.ff_table.e[q], (unsigned)(q % FF_STEPS), (unsigned)((q + v) % FF_DIFFS), (q & 1) ? 127u : 0u); m.ff_table.e[q].side = (uint8_t)((q % 3) | (q % MENU_FF_ARENAS) << 4); m.ff_table.e[q].seconds = 5999; m.ff_table.e[q].kills = 9999; m.ff_table.e[q].humans = 4; m.ff_table.e[q].bots = 3; m.ff_table.e[q].shots[q % 8] = 9; }
                     for (int q = 0; q < OPS_BACKSTORY; q++) m.op.backstory[q] = (uint8_t)((row + q + v) % OPS_BACKSTORY_CHOICES);
@@ -158,6 +158,16 @@ int main(int argc, char **argv) {
                     check_page(&m, wide);
                 }
     }
+    for (int wide = 0; wide < 2; wide++)
+        for (int contracts = 0; contracts < 2; contracts++)
+            for (int row = 0; row < 2; row++) {
+                menu_init(&m);
+                if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                m.page = contracts ? PAGE_OP_CONTRACTS : PAGE_OP_STORY;
+                m.story_menu_row = row;
+                snprintf(what, sizeof(what), "story shell wide %d contracts %d row %d", wide, contracts, row);
+                check_page(&m, wide);
+            }
     for (int wide = 0; wide < 2; wide++)   /* SETTINGS with the extra row offered (test only): every row of the full list selected */
         for (int row = 0; row < SETTINGS_ROWS_MAX; row++) {
             menu_init(&m);

@@ -79,6 +79,8 @@ int main(void) {
         else { CHECK(u >= 2 && u <= OPR_COUNT, "contract %u unlock %u", n, u); if (u >= 1 && u <= OPR_COUNT) seen_unlock[u]++; }
     }
     for (unsigned id = 2; id <= OPR_COUNT; id++) CHECK(seen_unlock[id] == 1, "roster id %u unlocked %u times", id, seen_unlock[id]);
+    CHECK(opc_unlocking(0) == 0 && opc_unlocking(1) == 1 && opc_unlocking(2) == 2 && opc_unlocking(OPR_COUNT - 1) == OPC_CONTRACTS && opc_unlocking(OPR_COUNT) == 0, "opc_unlocking: REEF none, KILN and QUILL by contracts 1 and 2, the reward by 27");
+    for (unsigned id = 2; id <= OPR_COUNT; id++) CHECK(opc_get(opc_unlocking(id - 1u))->unlock == id, "opc_unlocking row %u", id - 1u);
     CHECK(base == 1 && upgrade == 1 && seen_unlock[1] == 0 && opc_get(27)->unlock == 21 && (opr_rows[20].flags & OPR_F_REWARD), "base %u upgrade %u", base, upgrade);
     for (unsigned c = 0; c < OPR_CONTRACTS; c++) {   /* the old table (arena x side) unlocks the same set */
         const unsigned u = opr_contract_unlock[c];

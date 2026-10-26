@@ -22,7 +22,8 @@ static int g_page, g_row, g_fail, g_card;   /* g_card: the page has a list colum
 static char g_text[96] = "";
 static const font_id_t font_of[3] = { FONT_INTERSTATE, FONT_LARGE, FONT_SMALL };
 
-static int rect_count, text_count;
+static int rect_count, text_count, hub_rows;
+static const char *const hub_order[OP_ROWS] = { "STORY", "ROSTER", "BASE", "FIREFIGHT", "CODEX", "PROFILE" };
 static void rec_rect(void *u, int x, int y, int w, int h, uint32_t argb) {
     (void)u; (void)argb;
     rect_count++;
@@ -32,6 +33,7 @@ static int rec_width(void *u, mw_font_t f, const char *s, int pct) { (void)u; re
 static void rec_text(void *u, mw_font_t f, int x, int baseline, const char *s, uint32_t argb, int pct) {
     (void)u; (void)argb;
     text_count++;
+    if (g_page == PAGE_OUTPOST && x < MD_CARD_X - 10 && baseline > 120 && baseline < 400 && hub_rows < OP_ROWS && !strcmp(s, hub_order[hub_rows])) hub_rows++;
     if (g_fail) return;   /* keep the first offender in g_text */
     const int w = rec_width(NULL, f, s, pct);
     snprintf(g_text, sizeof(g_text), "%.90s", s);
@@ -49,9 +51,10 @@ static const char *section_name(unsigned s) { return s == 0 ? "BEGINNING" : "THE
 static int draw(const menu_t *m, int controller) {
     menu_draw_info_t info = { controller, 0, 0, 1, 1, 0, 1234, "0.3.7  b430  25f0f40-dirty", "SAVED TO VMU A1", section_name };
     g_card = m->page != PAGE_TITLE && m->page != PAGE_HELP && m->page != PAGE_GUIDE;
-    g_fail = 0; g_text[0] = 0; rect_count = text_count = 0;
+    g_fail = 0; g_text[0] = 0; rect_count = text_count = hub_rows = 0;
     if (!menu_draw_page(&sink, m, &info)) return -1;
     if (g_fail) return 1;
+    if (m->page == PAGE_OUTPOST && hub_rows != OP_ROWS) return 3;
     if (rect_count < 1 || text_count < 3) return 2;
     return 0;
 }
@@ -60,11 +63,20 @@ int main(int argc, char **argv) {
     if (argc < 2) { fprintf(stderr, "usage: menu_draw_test fonts.pak\n"); return 2; }
     if (font_load(argv[1]) != 0) { fprintf(stderr, "fonts.pak not loaded\n"); return 1; }
     static menu_t m;
+    static ost_img_t story;   /* the real briefing texts, when the staged file is there (argv[2] or assets_build/disc/b30): the longest line must fit the card too */
+    {
+        const char *path = argc > 2 ? argv[2] : "assets_build/disc/b30/outpost_story.bin";
+        FILE *f = fopen(path, "rb");
+        static uint8_t buf[1 << 17];
+        const size_t n = f ? fread(buf, 1, sizeof(buf), f) : 0;
+        if (f) fclose(f);
+        if (!n || !ost_open(&story, buf, n)) memset(&story, 0, sizeof(story));
+    }
 
     /* every page, every row of the page */
     static const struct { menu_page_t page; int rows; } pages[] = {
         { PAGE_TITLE, 1 }, { PAGE_MAIN, MAIN_ROWS }, { PAGE_SETTINGS, SETTINGS_ROWS }, { PAGE_CONTROLS, CONTROLS_ROWS }, { PAGE_VMU, VMU_ROWS },
-        { PAGE_PAUSE, 5 }, { PAGE_CAMPAIGN, 7 }, { PAGE_VIDEO_CONFIRM, 1 }, { PAGE_HELP, 1 }, { PAGE_GUIDE, 1 }, { PAGE_SCHEME_ASK, CONTROLS_SCHEMES }, { PAGE_SCHEME_WARN, 2 }, { PAGE_FIREFIGHT, MENU_FF_ROWS }, { PAGE_DISCOG, DISCOG_TRACKS }, { PAGE_FF_CODEX, FFB_BOTS }, { PAGE_FF_SCORES, 10 }, { PAGE_OUTPOST, OP_ROWS }, { PAGE_OP_YOU, YOU_ROWS }, { PAGE_OP_INTERESTS, OPS_INTEREST_BITS }, { PAGE_OP_ROSTER, OPS_ROSTER }, { PAGE_OP_ARMOUR_UP, 3 }, { PAGE_OP_BASE, BASE_ROWS }, { PAGE_OP_CODEX, OD_DOCS }, { PAGE_OP_TALK, 4 }, { PAGE_OP_REWARD, 1 },
+        { PAGE_PAUSE, 5 }, { PAGE_CAMPAIGN, 7 }, { PAGE_VIDEO_CONFIRM, 1 }, { PAGE_HELP, 1 }, { PAGE_GUIDE, 1 }, { PAGE_SCHEME_ASK, CONTROLS_SCHEMES }, { PAGE_SCHEME_WARN, 2 }, { PAGE_FIREFIGHT, MENU_FF_ROWS }, { PAGE_DISCOG, DISCOG_TRACKS }, { PAGE_FF_CODEX, FFB_BOTS }, { PAGE_FF_SCORES, 10 }, { PAGE_OUTPOST, OP_ROWS }, { PAGE_OP_STORY, 2 }, { PAGE_OP_CONTRACTS, OPC_CONTRACTS }, { PAGE_OP_BRIEFING, BRIEF_ROWS }, { PAGE_OP_PROFILE, PROFILE_ROWS }, { PAGE_OP_INTERESTS, OPS_INTEREST_BITS }, { PAGE_OP_ROSTER, OPS_ROSTER }, { PAGE_OP_ARMOUR_UP, 3 }, { PAGE_OP_BASE, BASE_ROWS }, { PAGE_OP_CODEX, OD_DOCS }, { PAGE_OP_TALK, 4 }, { PAGE_OP_REWARD, 1 },
     };
     for (unsigned p = 0; p < sizeof(pages) / sizeof(pages[0]); p++)
         for (int row = 0; row < pages[p].rows; row++)
@@ -85,6 +97,11 @@ int main(int argc, char **argv) {
                 m.ff_table.flags = (uint8_t)ffd_flags_with_level(m.ff_table.flags, (unsigned)((row + variant) % FF_DIFFS));   /* the DIFFICULTY card at every level */
                 m.story_row = row * 5 % OD_DOCS; m.cdx_tab = variant & 1; m.op.global_hi = variant & 1 ? 0xFFFFFFFFu : 0u; m.op.flags = (uint8_t)(m.op.flags | (variant & 2 ? OPS_F_INTRO_SEEN : 0));
                 m.cdx_row = row; m.cdx_scroll = variant * 5;
+                m.con_row = row % OPC_CONTRACTS; m.brief_n = 1 + (row * 7 + variant) % OPC_CONTRACTS; m.brief_row = row & 1; m.con_present = variant & 1 ? 0x3FFFu : OPC_ALL;   /* STORY: every contract's card and briefing, on either disc */
+                m.story = story.d ? &story : NULL;
+                m.op.chain = variant == 3 ? OPC_ALL : variant == 2 ? 0x3FFFu : variant == 1 ? 0x15u : 0u;
+                for (int q = 0; q < OPC_CONTRACTS; q++) { m.op.chain_best[q] = variant == 0 ? 0u : 99999999u - (uint32_t)q; m.op.chain_step[q] = (uint8_t)((q + variant) % FF_STEPS); }
+                ops_set_mission_difficulty(&m.op, (unsigned)((row + variant) % FF_DIFFS));
                 m.talk_id = row; m.talk_stage = variant & 1; m.talk_sel = row; m.talk_choice_kind = 1 + variant % 3;
                 m.talk_topic_n = 20; m.talk_choice_n = 16;
                 for (int q = 0; q < 24; q++) { m.talk_topics[q] = (uint8_t)(OCT_T_GREETING + q % 28); m.talk_choice[q] = (uint8_t)(q % 8); }
@@ -95,7 +112,7 @@ int main(int argc, char **argv) {
                 m.op.armoury_pick = (uint8_t)(variant % 4);
                 m.rost_row = row; m.au_old = row % 2; m.au_new = row % 2 + 1; m.op.earned = (uint32_t)(row * 400);
                 for (int q = 0; q < OPS_ROSTER; q++) { m.op.bot[q].state = (uint8_t)((q + variant) % 3); m.op.bot[q].affinity = (uint8_t)(q * 5); }
-                m.op_row = row; m.you_row = row; m.int_row = row; m.you_edit = variant & 1; m.you_pos = variant % OPS_TAG_LEN;   /* OUTPOST: the hub, your Spartan (the tag being edited), the interests */
+                m.op_row = row; m.story_menu_row = row & 1; m.profile_row = row; m.int_row = row; m.profile_edit = variant & 1; m.profile_pos = variant % OPS_TAG_LEN;   /* OUTPOST: the hub, your Spartan (the tag being edited), the interests */
                 memcpy(m.op.tag, variant == 3 ? "WWW" : "A0Z", 3); m.op.colour = (uint8_t)(variant * 85); m.op.gender = (uint8_t)(variant & 1); m.op.flags = (uint8_t)(variant & 1 ? OPS_F_ROMANCE : 0);
                 m.op.interests = (uint16_t)(variant == 0 ? 0 : variant == 1 ? 0x8001 : 0xE000); m.op.contracts = variant == 3 ? 0xFFFFFFu : 0;
                 for (int q = 0; q < OPS_BACKSTORY; q++) m.op.backstory[q] = (uint8_t)((q + variant + row) % OPS_BACKSTORY_CHOICES);

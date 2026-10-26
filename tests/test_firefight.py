@@ -363,8 +363,8 @@ class FirefightPins(unittest.TestCase):
         self.assertIn("firefight_mission_clear();", victory)
         record = level[level.index("static void firefight_record_run(void) {"):][:1800]
         self.assertIn("firefight_mission_record();", record)
-        for needle in ("ff.mission = (int8_t)(OUTPOST_RELEASE && !cc ? opm_of_pick(run_pick) : -1);",
-                       "if (ff.mission >= 0 && !opm_open(outpost.contracts, (unsigned)ff.mission)) ff.mission = -1;",
+        for needle in ("ff.mission = -1;",
+                       "custom FIREFIGHT has no contract identity",
                        "ff.mission_first = (uint8_t)ops_contract_clear(&outpost, (unsigned)ff.mission, (unsigned)ff.side);",
                        "if (picks >> opm_arenas[OPM_LANDFALL].bsp_pick & 1u) picks &= ~(1u << ff_row_pick(FF_ARENA_LANDFALL));",
                        "if (OUTPOST_RELEASE) for (int row = FF_ARENA_LANDFALL; row < FF_ARENAS; row++) picks |= 1u << ff_row_pick(row);",
@@ -435,7 +435,7 @@ class FirefightPins(unittest.TestCase):
             self.assertIn("FRAME RATE", text)
             self.assertIn("PERFORMANCE", text)
         self.assertIn("FIGHT, ARENA, DIFFICULTY, FRAME RATE, PLAYERS, START and HIGH SCORES", controls)
-        self.assertIn("FIGHT, ARENA, DIFFICULTY, FRAME RATE, PLAYERS, START, HIGH SCORES, CODEX", read("docs/MENU_LAYOUT.md"))
+        self.assertIn("FIGHT, ARENA, DIFFICULTY, FRAME RATE, PLAYERS, START, HIGH SCORES", read("docs/MENU_LAYOUT.md"))
         for word in ("RAM", "VRAM", "memory", "CPU", "GPU"):   # the lead's rule for menu notes: what the option does, not what it costs
             self.assertNotIn(word, draw[draw.index("static const char *const rate_notes"):draw.index("const int rate =")])
 

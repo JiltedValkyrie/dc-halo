@@ -43,7 +43,7 @@ class Players(unittest.TestCase):
         self.assertIn("menu_ff_players_of(m, ffa_players_from_flags(m->ff_table.flags))", draw)
         self.assertIn('"you and %u bot%s: "', draw)
         self.assertIn("c.option_count = (int)top;", draw)
-        self.assertIn("arena_note[360], players_note[200];", draw)   # the card reads the note after the row's block closed: function scope (tests/test_menu_scope.py checks every buffer)
+        self.assertIn("rate_value[12], players_note[200];", draw)   # the card reads the note after the row's block closed: function scope (tests/test_menu_scope.py checks every buffer)
         self.assertEqual(draw.count("players_note[200]"), 1)
         note = draw[draw.index("if (OUTPOST_RELEASE) {   /* OUTPOST: only the bots she has recruited"):][:1500]
         self.assertNotIn("QUILL", note)   # no name is written into the OUTPOST note: the roster row's callsign is
