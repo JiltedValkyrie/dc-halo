@@ -42,7 +42,7 @@ WEAPON_KINDS = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifl
 EVENT = {n: i for i, n in enumerate(("movie", "spawn", "erase", "checkpoint", "objective", "equipment",
                                    "teleport", "door", "dialogue", "win", "bsp", "tutorial", "kill", "music",
                                    "rumble_set", "rumble_start", "rumble_stop", "nav_on", "nav_off", "effect", "actor", "help", "object", "ai", "conversation", "screen", "shake", "player", "camera", "wake", "choreo", "vehicle", "allegiance", "hud_timer", "lost"))}   # allegiance: CAMP_ALLEGIANCE (lane B, wave 2); hud_timer: CAMP_HUD_TIMER (d40)
-PLAYER_AUX = {"input": 0, "hud_show": 1, "hud_blink": 2, "max": 3, "current": 4, "invert_pitch": 5, "rumble": 6, "damage": 7, "facing": 8}   # src/campaign.h CAMP_PLAYER_*
+PLAYER_AUX = {"input": 0, "hud_show": 1, "hud_blink": 2, "max": 3, "current": 4, "invert_pitch": 5, "rumble": 6, "damage": 7, "facing": 8, "suspended": 9}   # src/campaign.h CAMP_PLAYER_*
 HUD_PIECES = {"crosshair": 0, "health": 1, "shield": 2, "motion_sensor": 3}                                         # CAMP_HUD_*
 VEH_OPS = {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 10,                                 # src/campaign.h CAMP_VEH_* (P-B5)
            "load_magic": 7, "hover": 8, "recording": 9, "cargo": 11,                                                  # P-C2
@@ -1426,6 +1426,12 @@ class Compiler:
                 return
             if self.parse(args[0])[0] not in ("player0", "players"): raise ValueError(f"{self.owner}: teleport of a non-player at {datum}")
             self.event("teleport", self.nodes[args[1]]["data"] & 0xffff)
+        elif name == "unit_suspended" and self.parse(args[0])[0] in ("player0", "player1", "players"):
+            # units.c:2299 unit_scripting_suspended: SET_FLAG(_unit_suspended_bit), the velocity zeroed; bipeds.c:4013 then holds the biped at its position (no fall, no walk). (player1) is NONE in single player.
+            if self.parse(args[0])[0] == "player1":
+                self.note(datum, "Single player: player1 does not exist, unit_suspended of NONE does nothing")
+            else:
+                self.event("player", int(self.constant(args[1]) != 0), PLAYER_AUX["suspended"])
         elif name == "object_set_facing" and self.parse(args[0])[0] in ("player0", "player1", "players"):
             # hs_library_external.c hs_object_orient (:948) with set_facing: the player's look turns to the flag's facing (player_control_set_facing); the position stays. (player1) is NONE in single player.
             if self.parse(args[0])[0] == "player1":

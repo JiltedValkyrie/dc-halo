@@ -69,7 +69,8 @@ enum { CAMP_TIMER_SET, CAMP_TIMER_WARNING, CAMP_TIMER_POSITION, CAMP_TIMER_SHOW,
  * DAMAGE (work item F, hs damage_object on the player: damage.c object_cause_damage): value the upper and arg the lower bound (the bits of a float) of the effect's
  * random_range(damage_lower_bound, damage_upper_bound) (damage.c:1458); the runtime draws the amount and puts it through the shield and body pools. */
 enum { CAMP_PLAYER_INPUT, CAMP_PLAYER_HUD_SHOW, CAMP_PLAYER_HUD_BLINK, CAMP_PLAYER_MAX, CAMP_PLAYER_CURRENT, CAMP_PLAYER_INVERT_PITCH, CAMP_PLAYER_RUMBLE, CAMP_PLAYER_DAMAGE,
-       CAMP_PLAYER_FACING /* object_set_facing (player0) flag: arg = the cutscene flag (a point), the player's look turns to its yaw and pitch (hs_library_external.c hs_object_orient :948) */ };
+       CAMP_PLAYER_FACING, /* object_set_facing (player0) flag: arg = the cutscene flag (a point), the player's look turns to its yaw and pitch (hs_library_external.c hs_object_orient :948) */
+       CAMP_PLAYER_SUSPENDED /* unit_suspended (player0) on / off: arg 0 / 1, units.c:2299 unit_scripting_suspended: the unit's physics holds its position (bipeds.c:4013), no fall, no walk */ };
 enum { CAMP_HUD_CROSSHAIR, CAMP_HUD_HEALTH, CAMP_HUD_SHIELD, CAMP_HUD_MOTION };
 /* CAMP_CAMERA aux. CINEMATIC: arg 0 / 1, cinematic_start / _stop (cinematics.c:188, :242). CONTROL: arg 0 / 1, camera_control (the scripted camera
  * replaces the player's view). SET: camera_set, arg the cutscene camera point (campaign/cameras.bin), value the transition in ticks

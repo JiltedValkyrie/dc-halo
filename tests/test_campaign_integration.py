@@ -63,7 +63,7 @@ enum { HUD_PIECE_CROSSHAIR = 1, HUD_PIECE_HEALTH = 2, HUD_PIECE_SHIELD = 4, HUD_
 static unsigned char hud_hide, hud_blink;
 static int god_mode, start_section;
 typedef struct { int on, have; float cur[7], from[7], to[7]; float timer, total; } script_camera_t;
-static int player_input_off, cinematic_on, look_invert_script=-1, look_inverted_now, joystick_normal_now;
+static int player_input_off, cinematic_on, look_invert_script=-1, look_inverted_now, joystick_normal_now, player_suspended;
 #define NEAR_Z_WORLD 0.0625f
 #define NEAR_Z_CINEMATIC_MIN 0.01f
 static float near_z = NEAR_Z_WORLD, world_near_z = NEAR_Z_WORLD;   /* level.c's near plane (CAMP_CAMERA_NEAR_CLIP) */
