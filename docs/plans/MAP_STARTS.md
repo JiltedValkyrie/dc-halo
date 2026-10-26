@@ -165,3 +165,13 @@ A call with no reset on an unarmed player clears weapon_init's hidden pistol fir
 a10's equipment event is in `mission_shoot`, after the x20 movie: the old end-of-x20 gift (`weapon_give pistol 60`, `level.c` movie branch) is removed so a watched x20 and a skipped one (cinematic_skip_start save, unarmed) both reach the event unarmed and get the same 54 rounds.
 Further departure: OpenCE's reset also zeroes the unit's shield and body vitality and then adds the profile's modifier (players.c:4618-4620, :4654-4657); the port keeps the player's health and shield (c20 Easy).
 Test: tests/test_start_profiles.py (real level.c block, weapon.c and weapons.bin, a10 and c20 profiles).
+
+## Rebake list (live, 2026-10-26)
+
+Every map needs its campaign package rebaked at the next image build (`build_map.py --map <m> --only campaign-runtime`, a10 through `build_a10.py --only campaign-runtime`, then restage): the title encoding, the random start point (`__startalt_`),
+the difficulty predicates and `profiles.bin` (every map, a10 included) reach all ten. Per map on top of that:
+- **b40**: thread wake events (P1) and thread parks (P4: 24 `(sleep -1 <script>)`, `PARK_THREADS`).
+- **c10**: placed-dead bodies (`bodies.bin`, 67 rows). **c20**: the skippable intro (P3). **d40**: `unit_suspended` (P8) and placed-dead bodies (`bodies.bin`, 32 rows; asspain_9 / asspain_10 / nipple_flood_* are Flood bodies placed dead, P8b).
+- **a50**: `object_set_facing` (P7), the general_save wakes. **d20**: the enc1_1_exploration wake.
+
+P8b done: `d40.py PLACED_DEAD_OBJECTS = True`; the 32 dead bipeds of d40 (all 'automatic' ones too) now lie where the scenario puts them. `nipple_grunt` (alive, a Grunt Specops) is not matched by the script's `nipple_flood` substring and stays as before.
