@@ -1034,6 +1034,37 @@ static void test_eviction(void) {
     vs.v[vi].serial -= 1000;
     for (unsigned k = 0; k < VEHICLE_IGNORE_MAX + 4; k++) { vs.tick++; vehicle_ignore_set(&vs, 100 + k, vi); }
     CHECK(vehicle_ignored(&vs, 100 + VEHICLE_IGNORE_MAX + 3, vi) && !vehicle_ignored(&vs, 100, vi), "a full table drops the row that ends first");
+    /* physics.c:1136-1139: a unit is not run over by the vehicle it left less than 90 ticks ago (every unit, by spawn id and the vehicle's serial) */
+    vs.tick = 1000;
+    vehicle_exit_note(&vs, 7, vi);
+    CHECK(vehicle_exit_graced(&vs, 7, vi) && !vehicle_exit_graced(&vs, 8, vi) && !vehicle_exit_graced(&vs, 7, vj), "unit 7 is graced for vehicle %d only", vi);
+    vs.tick = 1000 + VEHICLE_RUNOVER_GRACE;
+    CHECK(vehicle_exit_graced(&vs, 7, vi), "tick exit + 90: still graced (damage only when game_time > exit + 90)");
+    vs.tick = 1000 + VEHICLE_RUNOVER_GRACE + 1;
+    CHECK(!vehicle_exit_graced(&vs, 7, vi), "tick exit + 91: over");
+    vs.tick = 1000; vehicle_exit_note(&vs, 7, vi);
+    vs.v[vi].serial += 1000;
+    CHECK(!vehicle_exit_graced(&vs, 7, vi), "another vehicle in the slot (new serial) never inherits the grace");
+    vs.v[vi].serial -= 1000;
+    vs.tick = 0xfffffff0u; vehicle_exit_note(&vs, 9, vi); vs.tick += 60;   /* the tick counter wraps: a signed compare */
+    CHECK(vehicle_exit_graced(&vs, 9, vi), "across the 32 bit wrap: still graced");
+    vs.tick = 0xfffffff0u + 95u; CHECK(!vehicle_exit_graced(&vs, 9, vi), "and over 95 ticks after it, across the wrap");
+    /* the rows hold 16 bit ticks: a row must be freed when its window ends, or it reads as graced again 32768 ticks later (and every 65536) */
+    vs.tick = 5000; vehicle_exit_note(&vs, 31, vi);
+    int graced_after = 0, graced_at_90 = 0;
+    for (unsigned k = 1; k <= 70000u; k++) {   /* 38.9 minutes of ticks, the update runs vehicle_exit_expire after every vs->tick++ */
+        vs.tick = 5000 + k; vehicle_exit_expire(&vs);
+        if (k <= VEHICLE_RUNOVER_GRACE) graced_at_90 += vehicle_exit_graced(&vs, 31, vi);
+        else graced_after += vehicle_exit_graced(&vs, 31, vi);
+    }
+    CHECK(graced_at_90 == VEHICLE_RUNOVER_GRACE && graced_after == 0, "one exit, then 70000 ticks: graced for the 90 ticks of the window, never again (%d, %d); +32768 and +65536 included", graced_at_90, graced_after);
+    for (unsigned k = 0; k < VEHICLE_EXIT_MAX + 3; k++) { vs.tick = 2000 + k; vehicle_exit_note(&vs, 200 + k, vi); }
+    CHECK(!vehicle_exit_graced(&vs, 200, vi) && vehicle_exit_graced(&vs, 200 + VEHICLE_EXIT_MAX + 2, vi), "a full table drops the row that ends first");
+    vs.tick = 1000; vehicle_exit_note(&vs, 7, vi);
+    const vehicles_t copy = vs;
+    vehicles_init(&vs);
+    CHECK(!vehicle_exit_graced(&vs, 7, vi), "vehicles_init (a new run, a map, a revert) clears the grace");
+    CHECK(vehicle_exit_graced(&copy, 7, vi), "the checkpoint copy keeps it (vehicles_t is copied whole)");
 }
 
 static void test_enter_exit_state(void) {

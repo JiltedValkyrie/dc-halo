@@ -19950,6 +19950,7 @@ static void firefight_ghost_prize_seats(void) {
         }
     }
 }
+static uint32_t ff_exit_wait[FFA_BOTS];   /* the game tick a bot began waiting to leave the rolling hog, 0 none (ffh_exit_ok's 5 s bound) */
 static void firefight_hog_seats(void) {
     if (!FIREFIGHT_VEHICLES || !vehicle_ready || ff_allies.players <= 1) return;
     /* the walks under way: the goal beside the seat (after ffa_frame), sit when there */
@@ -20017,15 +20018,23 @@ static void firefight_hog_seats(void) {
     }
     ffh_out_t out;
     ffh_assign(&in, bots, &out);
-    int driver_bot = -1;
+    int driver_bot = -1, brake = 0;
     for (unsigned i = 0; i < FFA_BOTS; i++) {
         const ffa_bot_t *b = &ff_allies.bot[i];
-        if (!bots[i].alive) { ff_veh.board[i] = 0; continue; }
+        if (!bots[i].alive) { ff_veh.board[i] = 0; ff_exit_wait[i] = 0; continue; }
         const int seated = (gameplay.actors[b->actor].ai_flags & GP_AI_SEATED) != 0;
         if (out.bot[i].act == FFH_BOARD && !ff_veh.board[i] && !seated) { ff_veh.board[i] = (uint8_t)(out.bot[i].role + 1); ff_veh.board_vi[i] = (uint8_t)(vi + 1); ff_veh.board_ticks[i] = 0; }
-        else if (out.bot[i].act == FFH_EXIT) { if (seated) vehicle_actor_try_exit(b->actor); ff_veh.board[i] = 0; }
+        else if (out.bot[i].act == FFH_EXIT) {
+            if (seated) {
+                if (!ff_exit_wait[i]) ff_exit_wait[i] = gameplay.tick ? gameplay.tick : 1u;
+                if (ffh_exit_ok(in.usable, hog_speed, (int)(gameplay.tick - ff_exit_wait[i]))) { if (vehicle_actor_try_exit(b->actor)) ff_exit_wait[i] = 0; }
+                else if (bots[i].role == FFH_ROLE_DRIVER) brake = 1;   /* still rolling: it stays in, the driver brakes (firefight_hog.h ffh_exit_ok) */
+            }
+            ff_veh.board[i] = 0;
+        } else ff_exit_wait[i] = 0;
         if (seated && out.bot[i].act == FFH_STAY && out.bot[i].role == FFH_ROLE_DRIVER) driver_bot = (int)i;
     }
+    if (brake) { vehicle_ai_go_to(&vehicles, vi, v->com); return; }
     if (driver_bot < 0) return;
     if (out.driver_hold) { vehicle_ai_go_to(&vehicles, vi, v->com); return; }
     if (in.player_role >= 0) { if (vehicle_ai_driver(vi)->order) vehicle_ai_go_to(&vehicles, vi, NULL); return; }   /* he rides: the arena's positions (only an order is cleared: P4 keeps its choice) */
@@ -22085,6 +22094,7 @@ static void vehicle_actor_leave(int slot) {
         int seat = vehicle_actor_seat(&vehicles.v[vi], slot);
         if (seat < 0) continue;
         vehicle_actor_place_at_seat(vi, seat, a, 0);
+        vehicle_exit_note(&vehicles, a->id, vi);
         vehicle_exit_actor(&vehicles, vi, seat);
         break;
     }
@@ -22135,6 +22145,7 @@ static void vehicle_riders_tick(void) {
             if(!a->occupied || a->state==GP_DEAD || !(a->ai_flags&GP_AI_SEATED)) continue;   /* vehicle_riders_frame lets the dead go */
             if(eject) {
                 vehicle_actor_place_at_seat(vi,s,a,1);
+                vehicle_exit_note(&vehicles,a->id,vi);
                 vehicle_exit_actor(&vehicles,vi,s);
                 a->ai_flags&=(uint16_t)~GP_AI_SEATED;
                 rider_phase_clear(slot,a);   /* unit_exit_seat_end: a clip under way ends with it */
@@ -22707,7 +22718,7 @@ static void vehicle_runover_frame(void) {
             vehicle_runover_t r;
             if (!vehicle_runover(&vehicles, &vehicle_defs, vi, base, 0.0f, a->radius, a->vel, &r)) continue;
             actor_move_slot(NULL, slot, a->pos, r.move);
-            if (r.damage) gameplay_damage_actor(&gameplay, slot, damage, &combat_world);
+            if (r.damage && !vehicle_exit_graced(&vehicles, a->id, vi)) gameplay_damage_actor(&gameplay, slot, damage, &combat_world);   /* physics.c:1136-1139: the 90 tick grace after leaving THIS vehicle (campaign riders too) */
         }
         if (player_vehicle < 0 && !gameplay.player.dead && campaign_mode) {
             const float width = GP_PLAYER_RADIUS, height = 2.0f * COLL_RADIUS + (gameplay.player.crouched ? COLL_CROUCH_HEAD : COLL_HEAD) - 2.0f * GP_PLAYER_RADIUS;
@@ -27745,7 +27756,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         memset(&ff, 0, sizeof(ff));
         ff_range.started = 0; ff_range.downs = 0;   /* O9: a retried range run sets its targets again */
         memset(ff_route, 0, sizeof(ff_route));   /* A2: no unit of the last run keeps a route */
-        ff_veh.started = 0; ff_veh.hog_serial = 0; ff_veh.spawns = 0; ff_veh.seat_timer = 0; ff_veh.notice = 0; ff_veh.pool_started = 0; memset(ff_veh.pool_serial, 0, sizeof(ff_veh.pool_serial));   /* FFVEH: the run's Warthog is made on its first tick (the table is emptied by the load) */
+        ff_veh.started = 0; ff_veh.hog_serial = 0; ff_veh.spawns = 0; ff_veh.seat_timer = 0; ff_veh.notice = 0; ff_veh.pool_started = 0; memset(ff_veh.pool_serial, 0, sizeof(ff_veh.pool_serial)); memset(ff_exit_wait, 0, sizeof(ff_exit_wait));   /* FFVEH: the run's Warthog is made on its first tick (the table is emptied by the load) */
         memset(ff_veh.board, 0, sizeof(ff_veh.board)); memset(ff_veh.board_vi, 0, sizeof(ff_veh.board_vi));
         memset(ff_veh.ghost_serial, 0, sizeof(ff_veh.ghost_serial)); memset(ff_veh.ghost_wave, 0, sizeof(ff_veh.ghost_wave));
         memset(&ff_overlay, 0, sizeof(ff_overlay));   /* a fresh run starts with the overlay closed */

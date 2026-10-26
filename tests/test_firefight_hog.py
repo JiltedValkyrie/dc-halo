@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+NL = chr(10)
 
 
 class HogSeatTests(unittest.TestCase):
@@ -26,6 +27,26 @@ class HogSeatTests(unittest.TestCase):
         drive = (ROOT / "src/firefight_allies_drive.h").read_text(encoding="utf-8")
         loop = drive[drive.index("for (unsigned i = 0; i < FFA_BOTS; i++) {\n        ffa_bot_t *b = &a->bot[i];\n        if (b->state != FFA_ALIVE || b->actor < 0) continue;"):]
         self.assertLess(loop.index("GP_AI_SEATED"), loop.index("ffa_bot_decide("))
+
+    def test_bots_wait_for_the_hog_to_stop_and_are_not_run_over_by_it(self):
+        """Her report 2026-10-26: an ally left the rolling Warthog with her and was run over. The exit waits for the run-over speed (ffh_exit_ok, at most 5 s), the
+        driver brakes meanwhile, and a unit that left a vehicle keeps OpenCE's 90 tick grace for it (physics.c:1136-1139; vehicle_exit_note / vehicle_exit_graced)."""
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        seats = level[level.index("static void firefight_hog_seats(void) {"):]
+        seats = seats[:seats.index(NL + "}" + NL)]
+        self.assertIn("if (!ff_exit_wait[i]) ff_exit_wait[i] = gameplay.tick ? gameplay.tick : 1u;", seats)
+        self.assertIn("memset(ff_exit_wait, 0, sizeof(ff_exit_wait));", level)   # cleared with the run's vehicle state
+        veh = (ROOT / "src/vehicle.c").read_text(encoding="utf-8")
+        self.assertLess(veh.index("vs->tick++;"), veh.index("vehicle_exit_expire(vs);", veh.index("vs->tick++;")))   # every tick, right after the counter moves
+        self.assertIn("if (ffh_exit_ok(in.usable, hog_speed, (int)(gameplay.tick - ff_exit_wait[i]))) { if (vehicle_actor_try_exit(b->actor)) ff_exit_wait[i] = 0; }", seats)
+        self.assertIn("else if (bots[i].role == FFH_ROLE_DRIVER) brake = 1;", seats)
+        self.assertIn("if (brake) { vehicle_ai_go_to(&vehicles, vi, v->com); return; }", seats)
+        self.assertLess(seats.index("if (brake)"), seats.index("if (driver_bot < 0) return;"))
+        run = level[level.index("static void vehicle_runover_frame(void) {"):]
+        run = run[:run.index(NL + "}" + NL)]
+        self.assertIn("!vehicle_exit_graced(&vehicles, a->id, vi)", run)
+        for site in ("vehicle_exit_note(&vehicles, a->id, vi);" + NL + "        vehicle_exit_actor(&vehicles, vi, seat);", "vehicle_exit_note(&vehicles,a->id,vi);" + NL + "                vehicle_exit_actor(&vehicles,vi,s);"):
+            self.assertIn(site, level)
 
     def test_a_bot_dying_in_a_seat_frees_it(self):
         """FFVEH0 (d2 note 3): combat_event returns early for the bot rows, so the seat must be freed by level.c vehicle_riders_frame itself: every
