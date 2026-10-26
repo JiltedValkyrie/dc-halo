@@ -56,7 +56,7 @@ class Wiring(unittest.TestCase):
 
     def test_the_campaign_setting_is_ignored_in_outpost(self):
         fn = body("static void alt_chief_prepare(void) {")
-        self.assertIn("!(outpost_player_active() ? outpost_pl_body.alt_body : alt_chief_want)", fn)
+        self.assertIn("!(outpost_player_active() ? outpost_pl_body.alt_body : alt_chief_want && !alt_chief_block)", fn)   # chief2_menu_ram: a campaign load that failed with the Halo 2 Chief keeps the Halo 1 Chief until the next launch
 
 
 if __name__ == "__main__":
