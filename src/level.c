@@ -59,6 +59,7 @@
 #include "ff_bullets.h"
 #include "ff_beacon.h"
 #include "ff_sprites.h"
+#include "held_muzzle.h"
 #include "vehfx.h"
 #include "ambient.h"
 #include "vehsound.h"
@@ -4168,6 +4169,8 @@ typedef struct {
     uint8_t held_card;          /* gameplay: an armed actor of this BSP holds this weapon model (its atlas is made resident) */
     uint8_t hand_ok, hand_node; /* an actor variant's hand marker resolved on this model: its node and bind[node] * marker */
     anim_mat_t hand_local;
+    uint8_t trig_state;         /* a weapon model's `primary trigger` marker: 0 not looked up, 1 found (trig_local = bind[node] * marker), 2 none (held_muzzle.h) */
+    anim_mat_t trig_local;
     int16_t stance_idle[WPN_TYPES + 1], stance_move[WPN_TYPES + 1];   /* per weapon kind, [WPN_TYPES] unarmed; -1: idle/move */
     int16_t stance_crouch[WPN_TYPES + 1];   /* J2a: the crouch seat's idle of that weapon class (anim_find_in_seat "crouch"), -1 none: the defensive crouch pose */
     int16_t stance_air[WPN_TYPES + 1];   /* the weapon class airborne clip (units.c:10599), -1: none (a10's DCWC has no column: the actor keeps its walk pose in the air) */
@@ -10863,6 +10866,21 @@ static const motion_card_t *placement_motion(const model_t *m, const placement_t
 }
 
 static uint32_t frame_card_missing;
+/* The weapon model's `primary trigger` marker in the weapon's frame (weapons.c:2395 trigger_create_projectiles starts the shot there), looked up once; NULL: the model has none. */
+static const anim_mat_t *weapon_muzzle_local(model_t *wm) {
+    if (!wm->trig_state) {
+        unsigned node;
+        anim_mat_t marker, bind;
+        if (wm->data && model_marker(wm, "primary trigger", 0, &node, &marker)) {
+            model_node_bind(wm, node, &bind);
+            anim_mat_mul(&bind, &marker, &wm->trig_local);
+            wm->trig_state = 1;
+        } else
+            wm->trig_state = 2;
+    }
+    return wm->trig_state == 1 ? &wm->trig_local : NULL;
+}
+
 /* The weapon an armed actor holds, at its hand: world = place * skin[hand] * bind[hand] * marker (bind pose when not posed).
  * The weapon origin is the grip (grip marker "" in every a10 weapon class, objects.c:3969). */
 static void capture_held(const model_t *m, const placement_t *pl, const anim_mat_t *skin) {
@@ -10883,6 +10901,12 @@ static void capture_held(const model_t *m, const placement_t *pl, const anim_mat
     h->model = (uint16_t)w;
     memcpy(h->pos, world.elem + 9, 12);
     shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)h->r);   /* column-major -> row-major */
+    const anim_mat_t *trigger = weapon_muzzle_local(&models[w]);
+    if (trigger) {   /* held weapons piece b: where this actor's shots start (held_muzzle.h) */
+        float muzzle[3];
+        held_muzzle_world(&world, trigger, muzzle);
+        gameplay_set_actor_muzzle(&gameplay, pl->actor, muzzle, a->weapon);
+    }
 }
 
 /* 9c_hog_passenger_fire, FIREFIGHT third person only: the seated Chief holds the weapon his seat lets him fire (units.c:3105-3127: a seat that cannot use it has it put away), at his hand as
