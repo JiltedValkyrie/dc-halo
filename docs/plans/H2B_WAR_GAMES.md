@@ -70,7 +70,7 @@ A Halo CE level for scale: b30a is 42.0k triangles, 2.04 MB `.dcb`, 0.75 MB `.dc
 
 ## 4. Wired (H2b P6, P8) and what is left
 
-LOCKOUT is ARENA pick 12, ZANZIBAR 13, MIDSHIP 14 and IVORY TOWER 15 (`firefight.h FF_PICK_H2`, `FF_PICKS` 16, `ff_pick_names`; `menu.h MENU_FF_ARENAS` 16, `menu_draw.c` names, card notes and HIGH SCORES suffix). They are
+LOCKOUT is ARENA pick 12, ZANZIBAR 13 and MIDSHIP 14 (`firefight.h FF_PICK_H2`, `FF_PICKS` 15, `ff_pick_names`; `menu.h MENU_FF_ARENAS` 15, `menu_draw.c` names, card notes and HIGH SCORES suffix). They are
 free-play ARENA rows like HIGH GROUND: no OUTPOST contract names it yet (`opm_of_pick(12)` and `(13)` are -1; `opm_arenas` is not touched, the linear MISSIONS chain of
 [OUTPOST_MISSIONS.md](OUTPOST_MISSIONS.md) section 2 gives a WAR GAMES contract its `bsp_pick` 12).
 
@@ -90,3 +90,44 @@ free-play ARENA rows like HIGH GROUND: no OUTPOST contract names it yet (`opm_of
 * The mover on the merged collision (`.dcm`): walking on stairs and ramps, crates and railings solid, no snagging at the instance seams; the old mover is the fallback if the `.dcm` is refused.
 * Texture VRAM (0.14 MB VQ for Lockout, about 20 textures), the lightmap gain, vertex light of the per-vertex lit instances, the sky of cluster 0, the alpha of glass and light panels.
 * Footstep sound (silent by design), `.dcv` missing (draw cost), the arena's start / spawn spots by eye.
+
+## 6. Boot-prep checklist (the build session, then her boot)
+
+**Inputs.** Her four maps (`lockout.map`, `zanzibar.map`, `midship.map`, `cyclotron.map` = Ivory Tower) in `export/h2/maps` (git-ignored; `shared.map` must be there too) or in a folder named by
+`DCE_H2_MAPS`. A copy of the four already extracted from her disc image sits in `J:\halo_scratch\outpost_h2bsp\maps`.
+
+**Convert (PC only, once per map; 15 to 40 s each, any order, before staging).** From the repo root, with a Python that has numpy and Pillow:
+
+```
+python tools/assets/convert_h2bsp.py lockout.map   --out assets_build/h2/lockout
+python tools/assets/convert_h2bsp.py zanzibar.map  --out assets_build/h2/zanzibar
+python tools/assets/convert_h2bsp.py midship.map   --out assets_build/h2/midship
+python tools/assets/convert_h2bsp.py cyclotron.map --out assets_build/h2/cyclotron
+```
+
+Plain levels, no objects: that is the dev image. (`--objects` only for the objects build: also `H2_OBJECTS=1` at stage time.) Each folder then holds `<name>.dcb .dco .dcn .dcc .dcm .h2bm .h2b.json`
+(`.h2b.json` is PC only). If a folder is missing the build stages nothing for that map and `level.c` does not offer it: the ARENA row is the check.
+
+**Check the table.** `python tools/assets/arena_bake.py --check` must say `current` (it bakes the eight Halo 2 rows from those four folders; the Halo CE rows need `assets_build/disc`).
+Then `python -m unittest tests.test_h2bsp tests.test_convert_h2bsp tests.test_h2_collision tests.test_stage_h2_arena` (needs her maps) and `tests/test_firefight_arena.py`.
+
+**Stage.** The normal `build_map.py --stage` runs (`stage_h2_arenas` is called for the hosts c40 and b30 and for `ffc40`): after it `disc*/c40/bsp`, `disc*/b30/bsp` and `disc1/ffc40/bsp` each hold
+`lockout.*`, `zanzibar.*`, `midship.*`, `cyclotron.*` and their `bitmaps.pak` grew by the maps' textures (about 0.8 MB together). A log line `Halo 2 arena <name> not staged into ...` means the host had
+no biped rows (no `.dcm` in its `bsp/`) or the tag ids clash: read it, do not ship. Sizes to expect per host (plain): Lockout 0.88 MB dcb + 0.36 MB collision, Zanzibar 1.6 + 0.86, Midship 0.62 + 0.47,
+Ivory Tower 1.99 + 0.50 (all plus their textures); the four together are about 8.1 MB per host that carries them (textures included), so about 16 MB on disc 1 (b30 and ffc40) and 8 MB on disc 2 (c40): **check the disc size budget before the image**.
+
+**Boot checks (hers), every map.** FIREFIGHT, FIGHT row either side, ARENA row lists the four war games after the host's own; START each with the DEBUG INFO panel on:
+
+| map | what to look at | what would be wrong |
+|---|---|---|
+| LOCKOUT | stairs and ramps climb without snagging, crates and railings are solid, light panels glow, snow floor and cool blue sky light outside, warm brown inside; the serial line `LOADRAM` after the BSP | sticking on stair edges, walking through crates, black or white walls (lightmap gain 1.6 is Halo CE's: say too dark / too bright), BSP not found log |
+| ZANZIBAR | the beach, seawall, ramps and decks; the Warthog and Ghost drive on the beach (6 spots); the ocean plane has NO texture (a flat colour: expected); no wheel / gate / crane (the plain level has none) | palms and chunks missing is expected (objects variant only); a vehicle stuck on spawn; frame rate under 20 on open views |
+| MIDSHIP | pillar, ramps, glass and light panels, glass blends (156 transparent parts); tight lanes, 24 spawn spots | glass drawn opaque or missing, z-fight flicker on the panels, frame drops with many panels in view |
+| IVORY TOWER | the plaza, pool, concrete blocks; foliage (alpha tested) and hedges; stairs | frame rate (estimate 20-30 fps plaza, 15-20 across the park; FRAME RATE 60 will not hold), foliage drawn as black boxes (alpha kind 3), RAM: a failed load log |
+
+**Read on the serial log, every map:** `LOADRAM <KB> free` rows (c40 is the tightest map: its campaign headroom is 29 KB; in FIREFIGHT only the arena BSP is loaded, so expect more, say the number), the `FIREFIGHT arena:` lines
+(spots used, `not on this disc` means the staging failed), `VERBOSE MOVE` rows for the mover (the OpenCE mover `.dcm` must load: `OpenCE mover off` or `old mover` in the log means it was refused, then collision still
+works through `.dcc` but stairs may feel different), TEX rows for VRAM (Ivory Tower 0.28 MB and Zanzibar 0.23 MB of base maps are the largest), and the HIGH SCORES row after a run (the arena's name in the suffix).
+
+**Known gaps she will see (all listed above):** silent footsteps, no bump / detail / illumination / glass reflection / water, objects off, the wheel, gate, flywheels, blades and crane absent, Lockout and Midship are interiors
+of about 40 and 70 square wu of floor (small arenas), no PVS (`.dcv`), sky of the host.
