@@ -21,16 +21,16 @@ Always caveman talk. Not use regular talk. We want save token help make code bet
   M8 plan: audit evidence, phase order, boot ladder, OpenCE citations, and the user's pre-authorized decisions (including the
   KOS `-DNDEBUG -DDBGLOG_DISABLED` rebuild). Follow its phases and workflow; log boot results in `docs/PERF_NOTES.md`.
 
-## Player-facing video settings stay in the README
+## Player-facing video settings: menus first, then the game guide (README stays short)
 
-- `README.md` **Video settings** is what a player (and you) read to know what QUALITY and the VIDEO tabs (DISPLAY, WORLD, OBJECTS, REFLECTIONS, EFFECTS) do.
-- When you **add, change, or remove** a video option, a preset value, a quality side-effect (texture cap, scorches,
-  draw-distance scenery, flashlight, detail maps, …), or the default: **update that README section in the same change**.
-  Keep the preset table complete: every knob QUALITY sets, plus display options that QUALITY does not set.
+- The README only says what the project is, how to build it, and the map editor (the user, 2026-10-26: no feature detail there, nothing the menus already say).
+- The in-game menu notes are what a player reads about QUALITY and the VIDEO tabs (DISPLAY, WORLD, OBJECTS, REFLECTIONS, EFFECTS). The longer reference is [docs/GAME_GUIDE.md](docs/GAME_GUIDE.md) **Video settings**.
+- When you **add, change, or remove** a video option, a preset value, a quality side-effect (texture cap, scorches, draw-distance scenery, flashlight, detail maps, ...), or the default:
+  **update the menu note and the docs/GAME_GUIDE.md section in the same change**. Keep the preset table there complete: every knob QUALITY sets, plus display options that QUALITY does not set.
 - If the in-game hint text or [docs/CONTROLS.md](docs/CONTROLS.md) Video settings paragraph would then lie, fix those too.
-  Do not leave README, CONTROLS.md, and `menu.c video_presets` / `video_apply_options` disagreeing.
-- Player needs to know what the setting **does**, in numbers they can match to the menu (counts, seconds, %, wu, on/off).
-  Engine-only comments stay in `src/`; do not dump OpenCE traces into the README.
+  Do not leave GAME_GUIDE, CONTROLS.md, and `menu.c video_presets` / `video_apply_options` disagreeing.
+- A player needs to know what the setting **does**, in numbers they can match to the menu (seconds, %, metres, on/off); no triangle or vertex counts and no wu in player text.
+  Engine-only comments stay in `src/`; do not dump OpenCE traces into the guide or the README.
 
 ## Versioning
 

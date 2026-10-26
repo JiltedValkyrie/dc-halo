@@ -56,7 +56,7 @@ class Pins(unittest.TestCase):
         hold = re.search(r"#define FHIT_HOLD_S ([\d.]+)f", header).group(1)
         life = re.search(r"#define FHIT_LIFE_S ([\d.]+)f", header).group(1)
         n = re.search(r"#define FHIT_MAX (\d+)", header).group(1)
-        readme = " ".join(read("README.md").split())
+        readme = " ".join(read("docs/GAME_GUIDE.md").split())
         layout = " ".join(read("docs/MENU_LAYOUT.md").split())
         self.assertIn("HIT DIRECTION", readme)
         self.assertIn("ENEMY MUZZLE FLASH", readme)

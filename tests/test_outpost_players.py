@@ -51,7 +51,7 @@ class Players(unittest.TestCase):
         for word in (" wu", "triangle", " tris"):
             self.assertNotIn(word, note)
         self.assertIn("recruited bots seated on ROSTER", read("docs/MENU_LAYOUT.md"))
-        self.assertIn("the recruited bots in your ROSTER seats", read("README.md"))
+        self.assertIn("the recruited bots in your ROSTER seats", read("docs/GAME_GUIDE.md"))
 
 
 if __name__ == "__main__":

@@ -1,29 +1,20 @@
 # Halo: Dreamcast Evolved (Halo: DCE)
 
-Dreamcast port of Halo: Combat Evolved (Xbox) for Sega Dreamcast. Title, settings, and a level select
-with all ten campaign maps. The Pillar of Autumn (a10) is the full campaign: cutscenes, combat, doors,
-checkpoints, ending, Thank You, back to title. a30, a50, b30 and b40 are **compiled-campaign bring-ups** (scripts, AI and
-checkpoints run, not complete). The other five are **Alpha maps**: they load and are
-walkable, with placed objects, pickups and the HUD, but no AI, scripts, vehicles or cutscenes yet
-(see [maps](docs/MAPS.md)). Original music, sounds, logo, models and camera paths come from
-your Xbox disc. Story scenes use source cameras/audio with simplified actor poses
-([presentation limitations](docs/CAMPAIGN_PRESENTATION.md)).
+A port of Halo: Combat Evolved (Xbox) to the Sega Dreamcast: a native KallistiOS engine that follows the OpenCE decompilation of the original, plus converters that read
+your own Xbox discs. The original music, sounds, models, maps and camera paths come from your disc; no game files are in this repo. The goal is the whole campaign,
+start to finish, on real hardware.
 
-Status and roadmap: [docs/ROADMAP.md](docs/ROADMAP.md).
-
-Edit `assets_editable/halo-logo.png` (640x256 transparent PNG), then rebuild.
-Extraction preserves edits; `halo-logo-original.png` is the untouched backup.
-Menu labels and the separate DREAMCAST EVOLVED text remain editable in `src/menu_draw.c` (the pages) and `src/main.c` (the title).
+Status and roadmap: [docs/ROADMAP.md](docs/ROADMAP.md). Controls: [docs/CONTROLS.md](docs/CONTROLS.md). What the settings and extras do: the in-game menus, and [docs/GAME_GUIDE.md](docs/GAME_GUIDE.md).
 
 ## Build
 
-You supply your own original Xbox Halo CE and Halo 2 discs (XISOs or extracted folders). Both are required. No game files are included in this repo.
+You supply your own original Xbox Halo CE and Halo 2 discs (XISOs or extracted folders); both are required.
 
 **Install once**
 - Python 3 with `python -m pip install "Pillow>=12.3" numpy` (the editor also needs `PySide6-Essentials PyOpenGL`)
 - MSYS2 (make, git), FFmpeg
-- KallistiOS with the sh-elf toolchain built (`utils/dc-chain`, then `make` in the KOS root)
-- [mkdcdisc](https://gitlab.com/simulant/mkdcdisc) 0.0.4: bootstrap source is `third_party/mkdcdisc/`; put its Windows executable in `third_party/mkdcdisc/build/` or on your MSYS2 PATH
+- KallistiOS with the sh-elf toolchain built (`utils/dc-chain`, then `make` in the KOS root); in an MSYS2 shell, source KOS `environ.sh` first so `kos-cc` is found
+- [mkdcdisc](https://gitlab.com/simulant/mkdcdisc) 0.0.4: source in `third_party/mkdcdisc/`; put its Windows executable in `third_party/mkdcdisc/build/` or on your MSYS2 PATH
 - Demul, or a real Dreamcast, to run it
 
 **Build and run**
@@ -34,14 +25,7 @@ python launcher/launcher.py doctor    # shows what is missing
 python launcher/launcher.py build     # menu assets, then compile
 python launcher/launcher.py run       # or double-click dc-halo.bat
 ```
-Set `HALO_XISO` and `HALO2_XISO` to your own original Xbox Halo CE and Halo 2 discs. Both discs are required; you supply both. No game files are included, downloaded, or linked for download. MCC installed assets are not build input. The build runs `tools/assets/h2_cortana.py --prepare-map`: it uses `tools/audio/xiso.py` to extract `maps/01b_spacestation.map` from a Halo 2 XISO, or copies that map from an extracted Halo 2 disc, into ignored `export/h2/maps/`. If `HALO2_XISO` is missing, it stops before build with:
-
-```
-HALO2_XISO is required: set it to your own Halo 2 Xbox XISO or extracted disc folder; DCE needs maps/01b_spacestation.map for Cortana.
-```
-
-The launcher links to the official [Halo: The Master Chief Collection page](https://www.halowaypoint.com/halo-the-master-chief-collection) for game information only. In an MSYS2 shell, source KOS
-`environ.sh` first so `kos-cc` is found.
+Set `HALO_XISO` and `HALO2_XISO` to your Halo CE and Halo 2 discs. The build stops early if `HALO2_XISO` is missing.
 
 **Campaign disc (all ten maps)**
 ```
@@ -49,366 +33,8 @@ python tools/assets/build_map.py --all   # converts the nine maps other than a10
 python tools/assets/build_a10.py         # converts a10 (models, textures, levels, audio, campaign), stages every built map
 .\tools\build-game.ps1                   # PowerShell: bakes the editor's pinned version, builds the dev image
 ```
-The output is `out/halo-dce-dev.cdi`. Copy it over `out/halo-dce.cdi` by hand once it looks good. Burn the CDI with a
-compatible image writer for a real console, or open it in Demul (the launcher's **Use latest build** picks the newer image).
-Name every image `halo-dce-v<MAJOR.MINOR.PATCH>-b<N>.cdi` (the title-screen version and build number, for example `halo-dce-v0.3.8-b3.cdi`); never `batch##`.
-
-The release is two discs (a10-b40, c10-d40). The development image holds all ten maps and never asks for a disc; on the two real discs every map is
-selectable on both, and starting one that is on the other disc shows INSERT DISC 1 / 2 (B goes back to the menu); see
-[docs/CONTROLS.md](docs/CONTROLS.md) "Level select".
-
-Details, outputs and host tests: [docs/BUILD.md](docs/BUILD.md). Controls: [docs/CONTROLS.md](docs/CONTROLS.md).
-
-**First start.** With no saved settings the game asks, after PRESS START, which controls you have: CLASSIC, SOUTHPAW, DUAL STICK or KEYBOARD + MOUSE. DUAL STICK warns that it needs two
-sticks, so a PantherDC or a USB4Maple adapter, and lets you keep it or choose another. With a second stick, the right stick scrolls the menus up and down like the D-pad (a one-stick pad is unchanged). The answer is saved with the settings (CONTROLS changes it later). With KEYBOARD + MOUSE the menus show
-the keys (ENTER, ESC, Q, E) instead of the pad's buttons and the title says PRESS ENTER. BUTTON GUIDE lists the bindings of the scheme you picked, remaps included.
-
-## Video settings
-
-Main menu (or pause) > VIDEO. The page has five tabs, switched with the **LT and RT triggers** (keyboard: Q and E, or
-PgUp and PgDn): **DISPLAY**, **WORLD**, **OBJECTS**, **REFLECTIONS** and **EFFECTS**. **QUALITY** is in **DISPLAY** only.
-It (Performance, Balanced, Fidelity, Xtreme) sets resolution, anti-aliasing and every performance option on every tab at once. Change any one of those and the label reads **CUSTOM**. Pick a preset again, or **RESTORE DEFAULTS**,
-to set them all. Defaults are **Balanced**. Screen shape and HUD margin are never part of a preset
-(RESTORE DEFAULTS still resets them: screen shape 4:3, HUD margin medium).
-
-Distances are shown in metres. Halo measures in world units (1 world unit = 10 feet = 3.048 m), so 16 world units is 49 m.
-
-Pause-menu changes apply on resume; a resolution
-or anti-aliasing change applies only after exiting to the menu and loading again. **XTREME** recommends 320x240; its confirmation (UP / DOWN choose, A selects) can keep the current resolution instead. Menus and movies stay 640x480.
-
-**768x480 WIDE (experimental).** On the main menu, RESOLUTION has a third value, **768x480 WIDE**. Stepping onto it does not change anything yet: the display switches to 768x480 and a test screen asks **ACCEPT CHANGES** or **CANCEL**, with the focus on CANCEL. Press **UP then A** to accept; A on CANCEL, **B**, or no button for **10 seconds** puts the display back to 640x480 and keeps the old value (nothing is saved). It can make the screen go blank on some TVs and adapters: if it does, do nothing and it comes back by itself in 10 seconds. 768x480 loads a map with the Performance texture cap (128 px actors and landscape). **2X anti-aliasing is forced off** and its row is greyed ("Off at 768x480."), and the screen shape offers 16:10 and 16:9 only (4:3 moves to 16:10). The QUALITY presets keep 768x480; cutscenes, the credits and DREAMCAST MAGIC run at 640x480.
-
-**In a running game** (the pause menu, and the main menu you reach from it) **RESOLUTION cannot be changed at all**: the row is greyed, with "Locked in a running game. Quit to the title to change it.". The four QUALITY presets and RESTORE DEFAULTS set everything else and leave the resolution as it is. The one exception is **XTREME** when the game is at 640x480: it asks first, and **SAVE, MAIN MENU** saves the game to the VMU and leaves for the main menu with XTREME on; **CONTINUE** (loading that save) then runs at 320x240. **KEEP CURRENT** applies XTREME at the current resolution and the game goes on. If the save fails (no VMU, VMU full), nothing changes: you stay in your game and the VIDEO page says why. Saved on the first VMU
-(`HALOCFG`). Menu copy and extra notes: [docs/CONTROLS.md](docs/CONTROLS.md).
-
-Keep this section in sync with `menu.c video_presets` / `video_apply_options` (see AGENTS.md).
-
-### Presets (what QUALITY sets)
-
-Every row climbs from Performance to Xtreme, except Balanced: 40% draw distance (above Performance's 30%), 49 m detail maps, full armour
-shine, objects to 49 m and reflections to 37 m.
-
-| Setting | Performance | Balanced (default) | Fidelity | Xtreme |
-|---|---|---|---|---|
-| Resolution | 640x480 | 640x480 | 640x480 | 320x240 recommended (pixel-doubled) |
-| Draw distance | 30% | 40% | 75% | 90% |
-| Object detail | Low | Medium | High | Super high |
-| Enemies far away | lowest model past 14 m | past 18 m | past 34 m | past 41 m |
-| Particles (live sprites) | 32 | 64 | 128 | 256 (Xtreme) |
-| Vehicle particles (the vehicles' own dust, spray, smoke, fire and exhaust, as a share of Halo's count) | 50% | 70% | 80% | 100% |
-| Steam, fire and smoke from Halo's own emitters (burning wreckage, steam pipes, sparking panels, waterfall spray) | the 4 nearest within 46 m, at half Halo's rate | the 8 nearest within 76 m, 3/4 rate | the 16 nearest within 122 m, Halo's rate | every one in view, Halo's rate and counts |
-| Plasma ground light | the nearest 2 bolts within 37 m light the floor | same | same | same |
-| Scorch marks (count / life / fade) | 24 / 8 s / 2 s | 64 / 22 s / 5 s | 128 / 45 s / 10 s | 128 / 45 s / 10 s |
-| Flashlight on objects | off (world only) | on | on | on |
-| Detail maps | 9 m | 49 m | 49 m | 73 m |
-| Bump maps | off | 9 m | 37 m | 73 m |
-| Object distance | 73 m | 49 m | 168 m | far clip |
-| Wall + glass shine | Off (glass: tint only) | Glass only (chrome on every glass, no wall shine) | Real map (Halo's reflection maps on walls and glass) | Real map |
-| Reflection distance | 18 m | 37 m | 49 m | 73 m |
-| Vehicle shine | Off | Chrome, yours (the vehicle you ride) | Real, near (yours and vehicles in reach) | Real, all |
-| Armour shine | Visor | Full armour (16x finer visor + all his armour + enemies) | Full armour | Full armour |
-| Actor + landscape textures | cap 128 px | baked size | baked size | baked size |
-| Any texture, every preset | never wider than 256 px (the 512 px sky, Warthog and first-person hand maps load at 256) | same | same | same |
-| Character textures in cutscenes | stay at their normal size | up to 512 px for every character in the scene, the main characters first; any that do not fit keep their normal size | same | same |
-| Object lighting | Fixed sun | Room light | Room + lamps | Room + all lamps |
-| Object shadows | Fairy | Foggy Hill (low) | Foggy Hill (high) | Foggy Hill (high) |
-| Armour detail (the Chief's detail map) | off | on | on | on |
-| Anti-aliasing | off | 2X | 2X | 2X |
-| Moving beach surf (Silent Cartographer) | 1 wave layer | 2 | 2 | 2 |
-
-Weapon battery percentage and heat follow the held weapon. Ammo/grenade digits use Halo's own size at Halo anchors, with solid colour and a one-pixel dark shadow for TV readability; empty counts show zero. Plasma pistol hold keeps its charging hum and green glow. Overheated plasma weapons vent at up to 12 puffs/s on all presets.
-
-Live enemies keep their lowest model beyond the "Enemies far away" distance on every preset, including enemies not yet shooting. Animation stays active.
-
-Scorches and the steam / fire / smoke emitters share the **PARTICLES** row (same index as the preset; Xtreme keeps Fidelity's
-scorches). Custom mixes use that row for sprite count, scorch pool and emitters. One black plasma-burn stamp for every weapon: tiny on bullets, larger on explosions.
-
-### Not in a preset (display)
-
-| Setting | Choices | Default |
-|---|---|---|
-| Screen shape (DISPLAY) | 4:3 / 16:10 / 16:9 | 4:3. Your TV's shape: the picture is squeezed into the frame so a TV set to stretch fills with the right proportions. The 3D view and the HUD squeeze to **1.0** (4:3), **0.833** (16:10) or **0.75** (16:9) of their width at 640x480, and **1.0** (16:10) or **0.9** (16:9) at 768x480 WIDE (no 4:3 there). Menus and the intro movie stay at 4:3 proportions. |
-| Resolution (DISPLAY) | 320x240 / 640x480 / 768x480 WIDE (experimental) | 640x480. 768x480 WIDE is chosen on the main menu only, behind a test screen (above); it is never changeable in a running game. |
-| Frame rate (DISPLAY) | 30 cap / uncapped | 30 cap, in every preset (none sets it; RESTORE DEFAULTS puts it back). 30 cap locks the picture to 30 frames a second. Uncapped draws a frame every refresh, up to 60: it mostly smooths the camera and aim, not the actors. Applies at once, also from the pause menu. DREAMCAST MAGIC (the model viewer) is always 30 and ignores the row. OUTPOST FIREFIGHT has its own FRAME RATE row (see OUTPOST FIREFIGHT). |
-| HUD margin | none / small / medium / large | medium (24x18 px in from the edges) |
-
-### Cost pips on the card
-
-Most VIDEO rows show three small meters on the card, **CPU**, **GPU** and **VRAM**, four pips each, filled for the value you are on. They are **relative to that row's own values**: no pips is the cheapest value of the row, four is its dearest, and one row's four pips are not the same size as another's. A dash means the row has no honest figure for that resource. They are estimates from the measurements and notes in `docs/PERF_NOTES.md`, not measurements of your console: the card says "Relative cost, estimated from measurements." The rows with pips: RESOLUTION, FRAME RATE, ANTI-ALIASING, DRAW DISTANCE, DETAIL DISTANCE, BUMP MAP, OBJECT DISTANCE, OBJECT DETAIL, OBJECT LIGHTING, OBJECT SHADOWS, WALL + GLASS SHINE, REFLECTION DISTANCE, VEHICLE SHINE, ARMOUR SHINE, PARTICLES (for example 90 % draw distance is 4 CPU and 4 GPU pips, 40 % is 1 and 1; 2X anti-aliasing is 4 GPU and 4 VRAM against none for OFF). QUALITY, SCREEN SHAPE, HUD MARGIN, FLASHLIGHT ON OBJECTS and ARMOUR DETAIL have no figure, so they show none. The table and where each figure comes from is `src/video_costs.c`.
-
-### Every row, by tab (including values a preset does not pick)
-
-| Tab | Rows |
-|---|---|
-| DISPLAY | Quality, Screen shape, Resolution, Frame rate, HUD margin, Restore defaults |
-| WORLD | Draw distance, Detail distance, Bump map, Object distance |
-| OBJECTS | Object detail, Object lighting, Object shadows, Armour detail |
-| REFLECTIONS | Wall + glass shine, Reflection distance, Vehicle shine, Armour shine |
-| EFFECTS | Particles, Vehicle particles, Flashlight on objects, Anti-aliasing |
-
-
-| Setting | Values | What it does |
-|---|---|---|
-| Draw distance | 30% to 100% in 5% steps | How far the world, models and flat cards are drawn, as a share of the map's full range. Presets: 30 / 40 / 75 / 90%. Below 100% fog thickens from 60% to 90% of the shortened distance and is solid from there, so what appears at the edge is already hidden. Scenery (trees, rocks, crates) switches to its simpler model at once at 30 to 60%, then from 12 / 24 / 37 / 49 m at 65 / 70 / 75 / 80% and 55 / 61 / 67 / 73 m at 85 / 90 / 95 / 100%. Cutscenes and per-placement editor distances are not scaled. [docs/CULLING.md](docs/CULLING.md). |
-| Object detail | low, medium, high, super high (Halo's own names) | How detailed models are up close. **Low**: the simplest models; things past 37 m turn into flat cards. **Medium**: rounder models, flat cards for small far things. **High**: rounder, sharper models up close. **Super high** (Xtreme): the sharpest Chief and vehicles. The Chief, his hands and Cortana change when you resume; other characters (marines, Elites, Grunts, Jackals) change **at each load**: the next area of the map, the next map or a new game. A character closer than about 24 m (marines 37 m) always shows its near model. Riding a vehicle, the Chief uses the low model. In cutscenes at Balanced and up the Chief picks his model by his size on screen, never above this setting; Performance keeps the low one. Cortana's code rain is on at Balanced and up (it slides down her at Balanced and Fidelity). The Pillar of Autumn's hull in the opening space shots is lit per pixel at Fidelity and Xtreme. At Balanced and up the Chief's and Cortana's cutscene textures are drawn at 512 px while the camera is within 3 m of them. |
-| Particles | 32, 64, 128, 256 + all emitters | Live muzzle/impact/explosion/steam/fire sprites (Xtreme: 256). At every value the nearest 2 plasma bolts within 37 m also light the floor. Also sets scorch count and lifetime (table above) and Halo's steam, fire and smoke emitters: 32 the 4 nearest within 46 m at half rate, 64 the 8 nearest within 76 m at 3/4 rate, 128 the 16 nearest within 122 m at Halo's rate, Xtreme every emitter in view at Halo's rate and counts. Splashes and tyre slip (water spray where you or an enemy walk in water; dust, gravel, spray, grass or sparks from a skidding vehicle's tyres): 32 your own feet only, at 1/4 of Halo's sprite count; 64 also the tyres of the vehicle you ride, 1/3 of the count; 128 also enemies' feet and every vehicle within 30 m, 1/2 of the count; Xtreme every vehicle at Halo's full count. Water entry splashes (a bullet, plasma bolt, needle, rocket or grenade crossing the sea, swamp or coolant surface): 32 none, 64 your own shots, 128 also enemies' shots within 30 m, Xtreme every shot, at the same fractions of Halo's count as the tyres. |
-| Vehicle particles | 25, 40, 50, 60, 70, 80, 90, 100 % | How much of Halo's particle count the vehicles' effects make: the dust, dirt and water spray under slipping tyres, the burning particles of a destroyed vehicle, the smoke from a damaged one and its exhaust, steam and damage fire. 100% is Halo's count (the Xtreme preset); Performance 50%, Balanced 70%, Fidelity 80%. Every step keeps at least one particle of each effect, so nothing vanishes at 25%. The fireball of a destroyed vehicle and bullet impacts are not thinned. Visual only: damage, sounds and the vehicles themselves never change. |
-| Flashlight on objects | on / off | Off: the beam lights the world only. On: it lights characters and props too. |
-| Moving beach surf (no menu row, QUALITY only) | 1 or 2 layers | The Silent Cartographer's surf band slides in: the wave picture drifts across a soft mask in two layers at 14 and 19 second speeds. Performance draws one layer (thinner foam), every other tier two. The clouds on that map drift too, once around the sky every 3 minutes. |
-| Anti-aliasing | off, 2X | (Greyed and off at 768x480 WIDE.) Smoother, steadier near-vertical edges (poles, door frames, walls' sides), the HUD included. Horizontal only: flat, near-horizontal edges keep their steps. Performance off, 2X on the others. Applies after exiting to the menu and loading again. |
-| Detail distance | off, 9, 18, 27, 37, 49, 73 m | How far Halo's fine grain detail maps draw on near walls; they fade over the last 30%. Water ripples and the sliding picture on a30's rivers and waterfalls and d20's coolant drain show out to 146 m (the draw distance when that is shorter) at every setting, even with this off. [DETAIL_MAPS.md](docs/DETAIL_MAPS.md), [MAPS.md](docs/MAPS.md) Water. |
-| Bump map | off, 9, 18, 27, 37, 49, 73 m | Real bump lighting on supported walls: the moving light reveals the surface. Range fades over the last 30%. Performance off, Balanced 9 m, Fidelity 37 m, Xtreme 73 m. [DETAIL_MAPS.md](docs/DETAIL_MAPS.md). |
-| Object distance | 37, 49, 73, 110, 168 m, far clip | How far props (rocks, trees, crates, other scenery), vehicles, and friendly or neutral characters (marines and the like) are drawn, never past the draw distance's far clip. They fade in over the last 15% of the distance instead of popping. Performance 73 m, Balanced 49 m, Fidelity 168 m, Xtreme far clip. Doors, panels and wall lights draw to 46 m x draw distance (14 m at 30%, 18 m at 40%, 34 m at 75%, 41 m at 90%) and fade the same way. Not affected: live hostile enemies (they follow "Enemies far away" in the preset table), anyone shooting at you, snipers, the world itself, cutscenes, and anything the map editor gave its own draw distance. A vehicle you ride, or one with a gunner or driver shooting at you, always draws to the far clip, and so does the Chief seated in a vehicle. Enemy ships (Banshee, Ghost, Wraith, Covenant dropship) ignore this slider and DRAW DISTANCE: they draw out to the map's full fog distance (a30 488 m, b40 610 m, most maps 274 m), and once one is under 32 pixels across it becomes a flat picture of itself. Allies past 37 m use their low model and keep animating. |
-| Wall + glass shine | off, glass only, chrome, tinted chrome, real map | Shine on the level's metal walls, floors and pipes, and on every glass (windows, doors, cryo tubes, monitors, lifepods, vehicle windshields). OFF: no shine, glass only tinted. GLASS ONLY (Balanced): the chrome picture on every glass, nothing on the walls. CHROME: a chrome picture slides over metal walls too, as you turn and move (the N64 look), on the nearest reflective walls. TINTED CHROME: the chrome tinted by each map's colour, on twice as many walls. REAL MAP: Halo's own reflection maps over walls and glass. When the allowance runs out, the reach pulls in and fades. Glass shine stops at REFLECTION DISTANCE too. Performance off, Balanced glass only, Fidelity/Xtreme real map. |
-| Reflection distance | 18, 27, 37, 49, 73, 98 m | How far wall and glass shine (and the near vehicles' real reflections) reach; they fade out over the last 30%. Looking through a scope multiplies it by the zoom (2x zoom: twice as far). Performance 18, Balanced 37, Fidelity 49, Xtreme 73 m. |
-| Vehicle shine | off, chrome yours, real near, real all | Shine on vehicle bodies (their glass follows WALL + GLASS SHINE). CHROME, YOURS: chrome on the metal of the vehicle you ride. REAL, NEAR: Halo's reflection maps on yours and every vehicle within REFLECTION DISTANCE. REAL, ALL: every vehicle (most). Performance off, Balanced chrome yours, Fidelity real near, Xtreme real all. |
-| Armour shine | off, visor, fine visor + foes, full armour | Master Chief. VISOR: the visor shine. FINE VISOR, FOES: a 4x finer visor shine, and chrome on near enemies' armour. FULL ARMOUR: a 16x finer visor shine plus all his armour. Cutscenes always use the finest level unless this is OFF. Enemies (Elites, Grunts, Jackals) get chrome armour up close only, never on Performance (Elites fade out between 30 and 37 m). Performance visor, Balanced/Fidelity/Xtreme full armour. |
-| Object lighting | fixed sun, room light, room + lamps, room + all lamps | **Fixed sun**: one grey sun, the same in every room; each lamp's glow is baked into the walls. **Room light**: characters, vehicles, props and your gun take the colour and direction of the light on the floor under them, so they darken in dim rooms and pick up coloured light. **Room + lamps** adds the lights of placed objects: the red alarm lights of the Pillar of Autumn (6 m reach, on while the alarm is powered), the burning fires (4 to 5 m, flickering), the command displays (3 m blue), shield chargers, door and panel lights (a50 and d20 doors 8 to 15 m) and the like. Each character, vehicle or prop takes the two brightest lights that reach it, and the nearest walls within a light's reach are lit too (the 16 nearest lights, the nearest walls first). **Room + all lamps** lights every wall in a lamp's reach, with no cap, as Halo does. Performance Fixed sun, Balanced Room light, Fidelity Room + lamps, Xtreme Room + all lamps. |
-| Object shadows | off, Italian, Fairy (Performance), Foggy Hill (low) (Balanced), Foggy Hill (high) (Fidelity, Xtreme), Calibur, World Series | Off: no shadows. **Italian**: a soft round shadow under the 16 nearest characters and bodies. **Fairy** (like the foot shadows in Ocarina of Time; Performance): every character in view within 61 m of the camera (through a scope, 61 m times its zoom; at most 32 at once) gets a cone under each foot, pointing away from the nearest light, fading out between 55 and 61 m. Within 30 m (half that range), up to 3 further lights add a fainter cone each under each foot, pointing away from their own light, the farther the light the fainter: up to 8 cones a character; beyond 30 m one cone a foot. A character without feet gets a round blob, a vehicle a dark box. SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie. **Foggy Hill (low)** (Balanced): one cone under each foot (2 for a person, no extra light cones) under every character in view up to 61 m, and in cutscenes up to 6 characters (nearest first, never Cortana) also shade their own bodies softly, full strength within 9 m of the camera and gone at 15 m. **Foggy Hill (high)** (Fidelity, Xtreme): Foggy Hill (low), and in gameplay too the 4 nearest characters, enemies included, shade their own bodies the same way; within 30 m Fairy's extra light cones (up to 8 cones a character). SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie. **Calibur** (in no preset): in cutscenes the heroes within 9 m of the camera (the Chief, Keyes, Johnson and the pilot, engineer and crew who speak in the scene), then any other friendly character, cast a dark, hard shadow of their whole body laid FLAT on the floor, leaning along the room's light; farther away, and in gameplay, a character takes Fairy's cones. Up to 4 bodies a frame get one. A vehicle within 15 m of its hull casts the same dark shadow, in gameplay too. Enemies (Covenant, Flood, sentinels) get no volume. In first-person play the Chief has a plain round blob under him. **World Series** (John Brooks' World Series Baseball 2K2 look; Used with permission by John Brooks; in no preset): as Calibur, but the shadow is a softer grey and the shadowed floor, and everything in it, turns soft blue-grey; a vehicle within 15 m of its hull casts a soft grey shadow. Every value but off: vehicles ALWAYS get a dark box about their own size under them (the contact patch under a Calibur or World Series shadow), the 8 nearest vehicles; anyone riding casts none of their own. Blobs, boxes and cones fade out with distance, in bright light and as the object leaves the floor (a jumping character). Calibur and World Series apply on the next level load. |
-| Armour detail | off, on | Halo's fine corroded-metal grain on the Master Chief's armour and first-person hands, in gameplay and cutscenes. Up close it also darkens his metal; farther away (91 m for the armour, 40 to 67 m for the hands) it fades to plain grey. It does not follow DETAIL DISTANCE. Performance off, Balanced/Fidelity/Xtreme on. |
-
-Which materials may reflect at all is chosen per object and per level in the map editor (Details panel, Reflections): an object's
-shiny materials can be switched off. That choice is built into the game files and is not a QUALITY or VIDEO
-setting; the presets above only decide how the materials that are left reflect. By default every shiny material reflects.
-"Use on all maps" in that panel applies one choice to every map for materials with the same file name (a choice made on one map or object still wins); each map must be rebuilt to use it.
-The list groups materials of the same name under one master checkbox, has a search box, and shows the material's texture when you hover its name.
-
-Distance fog is always on: each map uses its sky's fog. On the Pillar of
-Autumn the interior fades to black from 3 m to fully black at 366 m; on a30 the outdoors fades toward blue-grey up to
-half density at 488 m, the interiors toward purple up to 80% at 366 m. Draw distance under 100% adds the fade to the far
-clip described above.
-The thick smoke fog inside the Pillar of Autumn (the Covenant decks of a10a) is drawn at **Object detail
-High and Super high only (Fidelity and Xtreme)**; Performance and Balanced keep just the distance fog.
-
-## DREAMCAST MAGIC (extras: model viewer)
-
-MAIN MENU > DREAMCAST MAGIC shows one model at a time on its own, outside any game. It is an extra, not part of Halo
-(a departure from OpenCE): it changes no setting and writes nothing to the VMU's memory. While a campaign is in progress the
-row is not listed (the main menu over a running game shows RESUME, SETTINGS, VIDEO and CONTROLS only: the credits, the real roll, are the title's main menu only). The title music keeps looping the whole time, through every model load, and is still
-playing when you go back to the menu.
-
-- Tabs: HEROES (the Chief, Cortana's Halo 2 model, Keyes, Johnson, 343 Guilty Spark, the Halo ring), HUMANS, ENEMY
-  (COVENANT / FLOOD / FORERUNNER), VEHICLES, WEAPONS, PROPS. 58 models; an entry from the other disc reads OTHER DISC.
-- Its own video settings, whatever the VIDEO tabs say (yours are not changed): every option at its top value, 640x480,
-  ANTI-ALIASING 2X, DRAW DISTANCE 100%, DETAIL and BUMP 73 m, OBJECT DETAIL XTREME, every reflection at its real map,
-  REFLECTION DISTANCE 98 m, ARMOUR DETAIL on, PARTICLES 256, no texture cap, plus the graphics chip's super-sampled
-  texture filter. Only WIDESCREEN and HUD MARGIN are yours (they describe your TV). OBJECT LIGHTING and OBJECT SHADOWS
-  use the viewer's lights and floor. CALIBUR and WORLD SERIES use each character's custom shadow shell when available.
-- Quality: the HEROES, HUMANS and ENEMY tabs come from the viewer's own pak, gallery.pak (build it with `python tools/assets/build_gallery.py`, which
-  reads the Xbox disc image and writes assets_build/gallery/disc1 and disc2; the disc build stages disc1's, or the one DISC_GALLERY names, in the
-  disc root). Each model is Halo's own super high from the tag whole, every
-  bitmap at its authored size (the Chief's base map 512 px as uncompressed 16 bit with all its mips), with its detail map and reflection;
-  Cortana is the Halo 2 model at 512 px. Vehicles, weapons, props and the ring are still drawn from the maps on the disc as the game draws
-  them at Xtreme (Halo's high cut, built-size maps, 256 px for almost all) until their turn comes; every model uses the largest picture
-  available of each of its bitmaps.
-- LIGHTS (LIGHT) has a third value, KEY SWEEP: the same key and fill, with the key light swinging slowly in a wide pattern about where you put it
-  (LIGHT > KEY LIGHT sets the middle; the sweep pauses while you hold the light).
-- LIGHTS (LIGHT): KEY + FILL (the default) lights the model with two fixed lights, a warm key from the front, left and above and a cool fill
-  from the right, plus a little ambient; SUN is the single grey sun the viewer had. The lights stay where they are in the room, so the camera
-  orbit does not move them and turning the model (STICKS: MODEL) moves the highlights across it. The walls and the backdrop are not lit by them.
-- COLOUR (MODEL, shown when the model has colour variants): the Elites (also Spec Ops), Grunts, Jackals and Crewmen wear the colours the campaign
-  gives each rank (an Elite minor is blue, a major red; up to 8 per model). LEFT / RIGHT steps through them; the armour is tinted exactly where
-  the game tints it.
-- The camera gets as close as you like: zoom stops about 5 cm from the surface in the middle of the screen,
-  then narrows the lens from 70 to 5 degrees. The near plane follows the nearest surface (down to a few millimetres), so a
-  surface in front of the camera is never cut away. The readout shows the lens, the pivot and surface distances.
-- Animation: the model's own animations (the ones the game plays), from the HUD panel (START): a dropdown of every animation the model has
-  (the stand idle first when it has one), PLAY / PAUSE, RESET, and one-frame STEP and SPEED 1x, 0.5x, 0.25x (the panel has five tabs, PLAY, VIEW, LIGHT, MODEL and MORE, switched with LT / RT, or Q / E on a keyboard, so it stays short). The
-  clip plays IN PLACE: nothing walks off camera (the game's walk, run and turn clips already stay put; vehicle enter / exit, dives
-  and machine clips lose their root travel and net turn, keeping their height). A model with none reads NO ANIMATIONS FOR THIS
-  MODEL. Orbit, move the pivot and zoom keep working while paused. STICKS: MODEL makes the sticks turn and slide the model
-  instead of the camera.
-  Lighting is the fixed sun.
-- The HUD is small: the model's name, the playing animation and "START: MENU". Y (or a VMU button) hides all of it for a clean view;
-  HELP in the panel lists every control by your bindings.
-- Backdrops: PILLAR OF AUTUMN SPACE and the sky of every other map on the disc that has one (disc 1: HALO, TRUTH AND RECONCILIATION,
-  SILENT CARTOGRAPHER; disc 2: KEYES, THE MAW), then nine gradients. Picking another map's sky loads that map under the model (a short
-  loading screen after the choice rests 0.6 s). FLOOR: MATCHING (the backdrop's colour; the default), WHITE or OFF.
-- B goes back to the model list, and B there leaves.
-- VMU 1 reads PUSH Y TO TOGGLE HUD and any other VMU shows the Halo screen; the SWITCH WEAPON button (Y) hides or shows the HUD, and so does the VMU's own A or B button when you can reach it (not on a VMU docked in a standard pad). Each VMU shows what it
-  showed before when you leave.
-- Cost: no extra disc space (it reads the maps' own model and texture files); one model is in memory at a time.
-
-Controls: [CONTROLS.md](docs/CONTROLS.md#dreamcast-magic-controls).
-
-## OUTPOST FIREFIGHT (extras: wave arena)
-
-MAIN MENU > OUTPOST FIREFIGHT is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE, which has no
-Firefight). It is its own mode: no campaign map, no save is read or written, no saved setting changes. While a campaign is in
-progress the row is not listed. This build has the arena, the waves and the high score table.
-
-**OUTPOST** (departure, not in Halo): the main menu row reads OUTPOST and opens a hub of four rows. **MISSIONS** is the page below (FIGHT, ARENA, DIFFICULTY, FRAME RATE, PLAYERS, START, HIGH SCORES, CODEX); its ARENA row now carries **eight missions**, each an arena you hold for ten waves against one of three sides (FLOOD, COVENANT, FORERUNNER): LANDFALL is open at the start, a first clear of an arena opens the next, and TERMINUS opens when the other seven are cleared once; the card shows the briefing and whether that contract is cleared. **ROSTER** lists 21 people: 20 you can recruit (REEF is there from the start; every first clear of a contract brings one more) and one reward after TERMINUS. A recruits an unlocked person (free; the BARRACKS caps the recruits at 6 until it is upgraded); A on a recruited person walks them through your team's seats 1, 2, 3 and out. The seats are the bots that fly with you, so PLAYERS never gives you more bots than the team has seats filled. **YOU** is your Spartan: a 3 character tag (it replaces "Chief" in the chat), an armour colour (0 to 255 around the hue circle), gender, up to three interests and five background picks, and ROMANCE FLAVOUR (on by default); it opens by itself the first time. Every run pays SUPPLY (score / 100, +10 for a wave 10 clear, +25 for a contract's first clear) and the same amount of EARNED, which only goes up: 150 EARNED earns MARK V armour and 900 MARK VI, announced on an ARMOUR UP page after the report. Everything is kept in one memory card file, HALOPOST (2 blocks); without a card the progress lasts until you switch the console off.
-
-**BASE** (the hub's third row) opens at the first clear of KESTREL YARD. Six facilities go from level 0 to 3 for SUPPLY (100, 250, then 500): the ARMOURY (a grenade more, then you pick your second weapon: rifle or plasma rifle, later shotgun or rocket launcher), the BARRACKS (6, 10, 15, 20 recruits kept), the MOTOR POOL (more vehicles at the start, a gun turret at level 3; an ENGINEER in your roster takes 10% off its price), the MED BAY (reviving 15, 30, 40% faster), COMMS (affinity grows 10, 20, 30% faster) and the SHOOTING RANGE (6, 10, 14 target dummies). PRACTICE starts a solo run on the range: no waves, no score, your records stay as they are.
-
-**CODEX** (the hub's fourth row) has two sections, switched with LT and RT: ROSTER and STORY. ROSTER shows the card of each of the 21 people (rank and role, hometown, who they are to the others, how they drive, what they say, how they fight, their story). UP / DOWN pick a person, LEFT / RIGHT scroll the card (LT / RT a page), A talks to someone you have unlocked. **TALK** lists what that person can answer now, new topics first; a topic about someone, something you like or a place asks you to choose which. Their answers depend on how well they know you (the trust tiers STRANGER, ACQUAINTED, TRUSTED, CLOSE, BONDED), on what you told them in YOU and on what happened in your last missions. Talking earns trust, +1 the first time you use a topic with a person in a run, for at most three topics a person; a missing lines file on the disc leaves them speechless. While you fly, your seated team speaks in the chat in their own words.
-
-**STORY** (the CODEX's second section, and the hub's last row as a shortcut to it) keeps the outpost's writing for you to read again: the opening (listed once it has played), a report and a diary page for every contract you clear (24), and the ending once TERMINUS is held; an entry you have not earned yet reads ???. A reads one in the reader: it scrolls by itself, UP / DOWN scroll by hand, A pauses, B leaves; reading one to the end the first time earns 25 EARNED, reading it again earns nothing. The opening plays once, right after you finish YOU for the first time. Clearing TERMINUS the first time brings the simulator online and adds CHIEF (SIM) to the ROSTER, announced on a page before the ARMOUR UP page.
-
-- **ARENA**: PURGATORY (the arena below) or **TERMINUS**, a second, tighter arena (departure, not in Halo): the barrier 43 m out (PURGATORY 18), enemies appear 34 m out, the weapon ring 12 m
-  from the start, a dark slate floor fading to black, a red-violet barrier glow. Fewer props (the same models), the same waves and scoring; both discs offer both.
-  **Real-level arenas** (departure): after the two flat ones, ARENA offers two pieces of the map that hosts your side, with that level's own ground, ramps, structures, scenery and
-  lighting, the barrier **67 m** out round them and Halo's own gravity. On the Silent Cartographer (COVENANT on disc 1): **LANDFALL**, the landing beach under the Forerunner pylons
-  and their stairs and decks, and **HIGH GROUND**, the plateau with its structure and slopes down to the shore. On Two Betrayals (disc 2, and FLOOD on disc 1): **ICEFALL**, the snow
-  canyon with its cliffs and rock terraces, and **WHITEOUT**, the open snow bowl by a Forerunner door. LANDFALL and ICEFALL play like PURGATORY (its music), HIGH GROUND and
-  WHITEOUT like TERMINUS (its music and MAYHEM wave 10, without the half gravity). The Warthog and the Ghost drive on their open ground. So a host offers four arenas, and the mission arenas below.
-  **OUTPOST missions** (departure): six more flat arenas, all with normal gravity and PURGATORY's music: **LANDFALL** (barrier 40 m, enemies 30 m out; on the Silent Cartographer
-  LANDFALL is the real beach instead), **SALT PAN** (55 m, a bare white flat), **KESTREL YARD** (46 m, walls and crates), **VARGA RING** (49 m, pillars, dark rust), **LOW CAIRN** (49 m, rocks) and
-  **DEAD LIGHT** (49 m, a floor near black at night). With PURGATORY and TERMINUS they are the eight missions, in that order: one fought against FLOOD, COVENANT or FORERUNNER is a contract (24 in all),
-  cleared by winning wave 10. LANDFALL is open at the start, clearing a mission on any side opens the next, and TERMINUS opens once the first seven are each cleared once.
-  **Half gravity**: the gravity is halved for you, the enemies, bullets with drop, grenades, shell casings, sparks and dust (Halo has one fixed gravity; this is a departure): you jump twice as high and stay
-  up twice as long (about 1.8 m, 1.7 s against 0.9 m, 0.9 s), grenades throw twice as far, falls are gentler.
-  **MAYHEM**: from wave 10 on (TERMINUS only) the wave goes wild: **48 enemies** instead of 36, one every 0.4 s in bursts of three, up to **16 alive** (12 in every other wave); about a fifth of them are
-  **giants** (the side's smallest unit at 2.4 to 5 times its size, slow, four times the health, at most 4 at a time), up to 4 are carriers, the rest are a little bigger or smaller than usual. The screen says MAYHEM!
-  Scoring is unchanged. High scores remember the arena.
-- **FIGHT / START**: the row opens a page. FIGHT (LEFT / RIGHT) picks what the waves are made of: **FLOOD** (both discs),
-  **COVENANT** or **FORERUNNER** (the sentinels; both discs, on Two Betrayals, else the Maw); a side the inserted disc cannot host says NOT ON THIS DISC. START begins. The **host map** (its sky, floor, props, enemies, weapons, music): on disc 2 both sides fight on
-  Two Betrayals (c40); on disc 1 FLOOD fights on Two Betrayals too (disc 1 carries only the Two Betrayals data OUTPOST FIREFIGHT reads; it is still a disc 2 campaign map) and COVENANT on the
-  Silent Cartographer.
-- **DIFFICULTY** (departure: Halo's four words, not Halo's difficulty code): **EASY**, **NORMAL** (the default), **HEROIC** or **LEGENDARY**, LEFT / RIGHT, remembered in HALOFIRE.
-  **NORMAL** is the fight described below, number for number; on the other three a wave's enemy count is rounded to whole enemies and its threat (see Waves) grows or shrinks with the count, so the extra
-  enemies are the wave's usual mix. The damage change is added to the wave's share (40 % in wave 1 ... full from wave 9). **EASY**: 10 % fewer enemies a wave, 10 % more time between them, you take 5 % of full
-  damage less a hit (wave 1: 35 %; never under 25 %); points x 0.80. **HEROIC**: 15 % more enemies a wave, 10 % less time between them, you take an extra 5 % of full damage a hit (never over the full
-  damage, so the same as NORMAL from wave 9), enemies have 10 % more health and shield, the stronger kinds and weapons come one wave sooner (stealth elites from wave 5); points x 1.15. **LEGENDARY**: 30 % more
-  enemies a wave, 20 % less time between them, you take an extra 10 % of full damage a hit (never over the full damage, so the same as NORMAL from wave 9), enemies have 25 % more health and shield,
-  the stronger kinds and weapons come two waves sooner, up to **14 alive** at once; points x 1.30. Your armour, the base and your squad never change the difficulty. Each wave's points (the one you die in too) are
-  multiplied once, rounded to the nearest point. An OUTPOST contract (an ARENA row with a briefing) plays NORMAL for now, whatever this row says.
-- **FRAME RATE**: **60** (the default) or **30** (departure: Halo runs at 30). **60**: for that run only, every video option is the **PERFORMANCE**
-  preset's (resolution 640x480, anti-aliasing off, and the rest of the Performance column of Presets in Video settings) and a frame is drawn every
-  screen refresh, up to **60 fps**; screen shape and HUD margin stay yours. Changes made in the pause menu's VIDEO pages during that run last for the run
-  only. Your saved settings are not changed and nothing is written to HALOCFG for it. 60 is the most it can show, not a promise: a frame that takes longer than
-  a refresh shows at 30, and crowded waves (12 alive, 14 on LEGENDARY, 16 in MAYHEM) will run below 60. The game itself still ticks 30 times a second, so 60 smooths the camera,
-  aim, weapon and particles, not the enemies. **30**: your own video settings and FRAME RATE setting, as in the campaign. The choice is remembered in HALOFIRE.
-  With DEBUG INFO on, a line under the score shows the mode, fps, the frame time in ms (and its busy part), the worst frame, enemies alive against the cap.
-- **PLAYERS**: **1** to **4**, default **2** (remembered in HALOFIRE). The other players are Chief bots: they are the recruited bots in your ROSTER seats, so the row never goes past 1 plus the bots you have seated (**1** only, alone, with none; a stored 4 shows as the bots you have), and its note names them ("2: you and 1 bot: REEF.", then REEF and KILN, then all three) and says to recruit or seat more on ROSTER while a seat is empty. Without OUTPOST the three companions are fixed: **2** adds REEF (Blue), **3** adds KILN
-  (Red), **4** adds QUILL (White); **1** is you alone. A bot follows you (about 18 m), shoots what it sees with its own gun and cannot hurt you. When you die with a bot alive you are **DOWN for 30 seconds**
-  (the countdown shows, the waves go on) and a bot comes to **revive** you: it crouches inside the glowing ring on the ground around you for 5 seconds, and you get up with half your health and shield and
-  2 seconds of invulnerability. The countdown stops while someone is crouched in the ring. If the 30 seconds run out, or every bot is down or dead, the run ends as usual. You can revive a downed bot the same way: crouch inside its ring for 5 seconds.
-- **Waves**: **30 seconds** after the start wave 1 comes (the clock is on the screen), then 10 waves. Wave *w* makes **2 + 2w**
-  enemies and no more (4 in wave 1, 6, 8 ... 22 in wave 10), one every **3.95 s** in wave 1 down to one every **1.25 s** in wave 10 (two at a time from
-  wave 6), never more than **12 alive at once**. A wave **ends when all its enemies are dead**: **12 seconds** of rest follow, with the ring of weapons,
-  ammo, grenades and health put out again (RESUPPLY), then the next wave. (A wave not cleared in 150 seconds lets the next one in, so a stuck enemy cannot stop the run.)
-  You take less damage early: **40 %** of it in wave 1, 50, 60, 70, 80, 85, 90, 95 %, the full damage from wave 9. In waves 1 and 2 the enemies have to find you; from wave 3 they come straight at you. When a wave has made all its enemies and **3 or fewer** are left, they always know where you are and come for you (they still shoot only when they can see you). Enemies appear on a circle at least **30 m** from you and at least **12 m** from where any of the last **8** appeared, so they come from all sides, never in a pile. The enemies are the campaign's own units, mixed per wave: waves 1-2 are grunts (or infection forms and unarmed Flood) with plasma pistols and pistols, jackals and minor elites from wave 3, heavier elites from
-  5, stealth elites from 6, hunters (at most 2, never the first of a wave) from 7, the commander at 10; assault rifles and plasma rifles from wave 3, needlers from 5, shotguns, rocket launchers and fuel rods from 6.
-  A wave's threat grows with it (14 points in wave 1, 68 in wave 10; a grunt costs 1, a hunter 8), the count stays 2 + 2w. A unit may carry a lighter weapon than its kind usually does (it fires at that weapon's
-  rate). What they carry drops
-  for you (at most **8** drops lie on the ground; the oldest goes). Flood: infection forms, combat forms with the guns the
-  campaign gives them (pistol, plasma pistol, assault rifle, needler, plasma rifle, shotgun, rocket launcher), carriers.
-  Covenant: grunts, jackals, elites, hunters (two at a time at most). Forerunner: sentinels (80 health), major sentinels (120) from wave 4, shielded sentinels (60 to 80 health and as much shield) from wave 6. They **fly**:
-  each holds its own height, **3.7 to 8 m** over the floor (higher over you when you stand on something), keeps **15 to 24 m** from what it is shooting and slides **6 m** left and right between bursts,
-  at up to **7 m/s**; their beam reaches **37 m**. One that lost you flies to where it last saw you. They drop nothing. The ring of pickups is full again at the start of every wave.
-- **Score**: each wave scores **wave x kills in the wave + health at its end (0 to 100) x style points x 0.14**, and the run is
-  the sum (each wave's score times the DIFFICULTY's points factor, x 1.00 on NORMAL). Style: headshot 3, melee 2, grenade kill 2, airborne 2 (you or the enemy off the ground), a weapon taken from an
-  enemy +1, a multikill (a kill within 3 s of the last) +1 each kill after the first, a wave with no damage taken +10 (the
-  roadkill, 4, needs a vehicle and does not score here). The callouts (HEADSHOT +3, MULTIKILL +1, ...) show on the screen.
-  Example: wave 3, 14 kills, 80 health, 12 style = 3 x 14 + 80 x 12 x 0.14 = 176.
-- **CODEX**: the OUTPOST FIREFIGHT page's last row opens a character codex of the three bots that fight beside you (REEF in blue armour, KILN in red, QUILL in white). UP / DOWN pick a bot; the card shows its name, full name and age, then rank and role, hometown, relationship, how it feels about driving, its saying, how it shows in a fight, its backstory and what its callsign means in legend; LEFT / RIGHT scroll the card a line (LT / RT a page), B goes back. Original characters invented for this port, not from the game.
-- **HIGH SCORES**: the OUTPOST FIREFIGHT page's last row lists your **best sixteen runs** by score (a tie ranks below the older run; the seventeenth best is dropped, so the list never grows). The list shows the score, the match's
-  players (**1H 1B** = 1 human and 1 bot, as the match started), the wave reached (a star: all 10 waves cleared) and the difficulty's first letter (**E**, **N**, **H**, **L**; a run from
-  before the DIFFICULTY row reads N); the card shows the side you fought, the difficulty in full, whether it went on into endless, the **time survived**, the kills and the
-  **favourite weapon** (the one you fired most). A run is kept when you die, when you finish after the victory, or when you choose QUIT RUN in the START menu during a wave
-  (that wave counts as it stands); a run that never reached wave 1 is not kept. The table is its own VMU file, **HALOFIRE** (492 bytes at most, two blocks, the same size however many runs it holds), written when
-  a run changes it; settings and the campaign save are not touched. With no memory card the page says "No VMU: scores not saved" and the table lasts until you switch off.
-- **End**: clearing wave 10 is **VICTORY**: A goes on (ENDLESS: wave 11 and up, the same rules), B finishes. Dying shows GAME
-  OVER with the wave and the score for 2.5 seconds (when every player is down or dead, or the 30 seconds of being down run out). Both end on the **CARNAGE REPORT** (below). After a death the
-  report has two buttons under it: **RETRY** starts a fresh run at once with the same side, arena and PLAYERS, **MAIN MENU** (or B) leaves to the OUTPOST FIREFIGHT page (LEFT / RIGHT choose, A
-  selects, after half a second). After VICTORY, A or B leaves to the OUTPOST FIREFIGHT page as before.
-- **CARNAGE REPORT**: the end-of-run screen, after GAME OVER or after VICTORY's finish (not after QUIT RUN in the START menu). It is the menus' own look (the same fonts, grey
-  plates and colours as HIGH SCORES) drawn with flat quads and text only: **no picture, nothing on the disc**. The title says RUN SUMMARY, the arena, the side and VICTORY or
-  GAME OVER, and NEW HIGH SCORE #n when the run made the list. **PLAYERS** (left, top): you and your allies in their armour colours, ranked by kills, with SCORE (yours), KILLS and DOWNS; the best KILLS is lit. **Under it**: WAVE (ENDLESS past 10), TIME, HEADSHOTS, MELEE KILLS, GRENADE KILLS, MULTIKILLS (chains of two or more kills each within 3 seconds), BEST CHAIN (the longest chain), ACCURACY (hits over shots fired, at most 100 %: a shotgun blast can hit more than once), DAMAGE TAKEN (percent of one full health and shield bar; a full bar lost is 100, healing is not subtracted), TOP WEAPON (the most kills) and your FAVOURITE (the most fired). **CHAT LOG** (right): the last 12 lines your allies said, newest at the bottom, in their armour colours; the chat goes on while the report is up (and in the pause menu's CARNAGE tab), and when the box is full the oldest line falls off the top (the pause menu's CHAT LOG tab keeps the last 24). A or B (Enter or Esc on the keyboard) continues, after half a second so a held button is no press.
-  The original game's counterpart is the multiplayer-only postgame carnage report (place, name, score, kills, assists, deaths); a run here has one life and no assists.
-
-- **PURGATORY**: an arena with no end inside its barrier. The barrier is a circle of **55 m** (about 55 m, ten seconds of
-  running): a blue wall that only shows within 9 m of it and glows brighter the closer you are; you cannot pass it. The
-  floor is a steel plate taken from the map that hosts the mode (one tiling picture of that map's own level: the Maw's "lt steel", the Silent Cartographer's and Two Betrayals' "metal plate floor"; one repeat
-  every 9 m; a plain colour if the map lacks it); the sky is the sky of the map that hosts the mode (Two Betrayals', the Maw's or the Silent Cartographer's).
-- **Props**: every prop is a real model of the host map, none is a flat box, and every one is solid. About **40** stand in the PURGATORY arena (about 29 in TERMINUS), made from a random **seed** (printed on the serial log,
-  `FIREFIGHT PURGATORY seed`), so a seed always builds the same arena; none stands within 9 m of the start or on a pickup, none overlaps another, and a prop can be turned any way. About **17** of them are **cover**: 8 short walls of 2 or 3 low props of one kind, halfway out from the centre, bent round so you can crouch behind one and be hidden from the middle and the sides. Ten kinds on the Maw (the Pillar of Autumn's
-  small and large barricades, the barricade with a visor and with a gap, an oxy tank, two computer banks, a gun rack and a field generator) and ten on the Silent Cartographer (a storage crate, two fallen trunks, two stumps,
-  three boulders, an uplink and a field generator) and up to ten on Two Betrayals (a storage crate, three Covenant metal blocks, two boulders, a small
-  snow pine, two snow bushes and a field generator; a kind that has no collision shape in the map's data is left out); the field generator and the uplink are at most 2 in an arena. The nearest props are drawn and solid, at most 28 of them
-  (nearest first), with margin so a prop does not appear and vanish as you walk; everything within 12 m of you is always there. You cannot walk, jump or shoot through one, and if one comes up round you (or you or a bot spawn inside one) you are walked out of it in a few ticks, never stuck; a bullet meets the model's own collision shape (it passes through
-  the gap of the barricade with a gap), a body meets the model's bounding box.
-- **Ammo**: generous on purpose. You start with the pistol and the assault rifle, both full (pistol 12 + 108, rifle 60 + 540) and two frag grenades. A weapon lying on the floor carries a FULL reserve (the weapon's maximum: pistol 120, assault rifle 600, shotgun 60, rocket launcher 8, needler 80;
-  the plasma weapons are batteries), an outer ring of **ammo boxes** gives half the maximum each (pistol 60, rifle 300, shotgun 30, rocket 4, needler 40), and the whole ring is put out again at the start of every wave. A weapon an enemy drops is full:
-  its whole magazine and half its maximum in reserve (a battery weapon is fresh).
-- **Weapons**: a ring of pickups lies 15 m from the start: the weapons the host map really has, 2 grenade kinds and 2 health
-  packs. You start with the pistol and 2 frag grenades. Two Betrayals (host c40, disc 2): all eight (pistol, assault rifle, plasma pistol, plasma rifle,
-  needler, shotgun, sniper rifle, rocket launcher), FLOOD on disc 1 too. The Maw (host d40, an older disc 1): pistol, assault rifle, plasma pistol, plasma rifle,
-  needler, shotgun, rocket launcher (the Maw's data has no sniper rifle). The Silent Cartographer (host b30, COVENANT on disc 1): pistol, assault rifle, plasma
-  pistol, plasma rifle, needler, rocket launcher (the Silent Cartographer's data has no shotgun and no sniper rifle). A weapon
-  appears only when the host map's data holds both its model and its first person model.
-- **Pickups, what they are**: every pickup lying in the arena (the ring, the drops of the dead, the wave-end loot) rests on the ground as in the campaign: the weapon's, the ammo box's, the health pack's or
-  the grenade's own picture. A tall coloured **beam** marks each one until you take it, and a soft **glow** of the same colour lies on the floor under it: **green** health, **blue** shield, **orange** grenades,
-  **white** weapons, **yellow** ammo (the pause menu's ITEMS tab lists the colours and the icons). When you are within **9 m** of a pickup a small **icon** floats just above it (a red cross for health, a shield, a grenade green
-  or blue, the bullets, shells, rocket, battery or needles of the weapon an ammo box feeds, and for a weapon its own silhouette) with its name under the icon (HEALTH, AR AMMO, ROCKETS, SHELLS, PLASMA CELL, SHOTGUN ...); both fade in as
-  you walk up. The small orange flecks that jump off a wall or the floor where a bullet lands are impact sparks, not pickups; in a run they are smaller (60 %) and redder than before.
-- **Music**: through the campaign's sound, at the MUSIC setting. PURGATORY plays "Svet Sinteze" all the way; TERMINUS plays "AnniH8tion (Terminus Arena Song)" for waves 1 to 9 and "No God Amongst Men" from wave 10 (the
-  songs the DISCOGRAPHY player lists, carried again on the disc as arena loops). A disc without those loops plays the host map's own looping music instead.
-- **Third person** (departure: Halo has no on-foot third person): the camera sits over the right shoulder, 4.9 m behind, 1.4 m beside and 0.7 m above your eye, and follows
-  you: turning and looking up or down move it at once (no lag), standing still it stays put, running it trails a little (about 0.9 m at a run, never more than 1.8 m) and
-  catches up within 0.2 s of a stop; while a zoom level is on (the ZOOM button) it moves in to
-  2.9 m behind and 1.5 m beside. It goes to the left shoulder by itself when a wall or prop is close on the right, and is pulled in by the arena and its props. Your shots, grenades
-  and melee go to what is under the reticle (the red reticle means that target), never bending more than 25 degrees from where you face. You see the Chief, not his hands: he faces
-  where you aim, walks forward, back and sideways with the stick (when the map's data has those clips), steps when you turn fast standing still, and plays the grenade throw (the
-  grenade leaves 0.27 s after the button, at the throw's release frame, as in Halo) and the melee swing when the data has them (the melee and turning clips are a small FIREFIGHT-only file, about 30 KB per host map,
-  read only in OUTPOST FIREFIGHT). The zoom view of the sniper and the scope overlays are off in this view. START does not pause (see PAUSE below).
-
-- **DRAW DISTANCE** and **OBJECT DISTANCE**: in FIREFIGHT the world's DRAW DISTANCE is fixed at **30%** whatever the quality, and everything in the arena (enemies, your allies, the props, the vehicles)
-  is drawn out to at least **122 m** at every quality (an arena is 85 to 110 m across), more when OBJECT DISTANCE asks for more. Every one of them fades in over the last 18 m of that
-  distance, and out again, instead of popping (your own vehicle excepted). Your saved settings are not changed.
-- **PAUSE**: START does **not** stop the game, as in Halo's multiplayer (departure: Halo pauses a solo game). It opens a menu over the running fight: the enemies,
-  your allies, the waves, the clock and the music go on, and you stand still and can be hurt or downed while it is open. **LT / RT** change the tab: **CONTROLS** (what each
-  button does in your control scheme), **CHAT LOG** (the last 24 chat lines), **WAVE** (the wave, enemies alive against the cap, seconds to the next wave, score, kills, time,
-  side, arena, frame rate and your allies), **ITEMS** (every pickup icon, its light colour and the one line legend), **CARNAGE** (the run so far). **LEFT / RIGHT** and **A**: **RESUME**, **SETTINGS** (the usual settings pages, still over the
-  running game; what you change is saved after the run, on the main menu), **QUIT RUN** (the run is kept on the list as it stands, then the OUTPOST FIREFIGHT page). **B** or **START** goes back to the fight.
-- **ALLY CHAT**: your allies REEF (blue), KILN (red) and QUILL (white) talk to you in the bottom left: the last 5 lines, each shown for 8 seconds and fading over 1.5 (the pause menu's CHAT LOG
-  tab keeps the last 24, the CARNAGE REPORT shows the last 12). They speak about the fight (your kills, headshots and multikills, a new wave, the last wave, big enemies and carriers, a weapon you
-  pick up, low health, running dry, being downed or revived, victory and game over) and each keeps its own manner; a downed ally only cries for help. **Type to them** on a
-  keyboard: **T** or **Enter** opens a line (up to 40 characters), **Enter** sends, **Esc** cancels; they understand plain words ("get close", "cover me", "hold here", "drive", "thanks") and answer
-  in character. Start a line with a name to send it to one of them (a first name, surname, call sign, colour, or a short form such as "tam", "rez" or "sorr"), otherwise all three answer. **On the
-  pad**, HOLD the chat button (**B** where B is only your melee button, as on DUAL STICK and CLASSIC: a quick tap of B is still the melee, a hold of a third of a second opens the wheel; on SOUTHPAW B walks, so there it is the first D-pad direction your scheme does not use, or START held for a third of a second, a quick START tap being the menu), pick one of eight
-  orders with the stick (FOLLOW ME, COVER ME, ATTACK, HELP ME, HOLD, GO AWAY, THANKS, NICE), LEFT / RIGHT chooses who gets it, release sends it, **B** cancels. The orders are real: your allies
-  stay closer or farther, take cover, hold, push or revive you first. The CONTROLS tab of the pause menu and the BUTTON GUIDE show the chat button for your scheme.
-  The first three waves of a run also show a line low on the screen that names it ("HOLD B: CHAT WHEEL   (A QUICK TAP: MELEE)", "HOLD START: CHAT WHEEL   (A QUICK TAP: MENU)" or "HOLD D-PAD UP: CHAT WHEEL   (START: MENU)"), and while you hold B or START
-  a small CHAT WHEEL bar fills for a third of a second: let go before it is full and B is the melee (START opens the menu) instead. With a keyboard beside the pad the same line adds
-  "KEYBOARD ON PORT B: PRESS T TO CHAT" (the port it was found on): T or Enter then opens the typing line.
-- **WAVE PLATE**: a dark plate at the top of the screen is always there: "WAVE 3 OF 10" and the enemies left, the score and the kills; before the first wave "GET READY  WAVE 1 IN 5"; between waves
-  "WAVE 3 CLEARED  NEXT WAVE IN 8"; MAYHEM and ENDLESS say so. When **three enemies or fewer** are left and none is still to arrive, each gets an orange marker: a pointer over its head with the
-  distance in metres when it is on the screen, an arrow on the screen edge when it is not (seen through walls, so the last ones are found fast).
-- **NAME TAGS**: every ally's name floats over its head in its armour colour (REEF blue, KILN red, QUILL white, another player's 3 letter TAG), with a drop shadow so it reads on any floor. A tag is at full strength up to 18 world
-  units, fades out by 30, and is left out when its owner is behind you or off the screen; a downed ally keeps a dim tag, a dead one has none, and your own tag is never shown (in third person it appears only while you
-  type). At most 7 tags are drawn, the nearest. Tags are not hidden behind walls. Halo 2 floats names over allies; Halo: CE does not. **TYPING DOTS**: while an ally is typing, or about to answer (its line is queued),
-  three dots walk over its tag (one, two, three lit, a step every quarter second) and stop the very frame its line appears or is dropped; over your own head they show while your chat line is open.
-- **HIT DIRECTION**: when something hurts you, a red arrow appears on the screen edge at the direction the shot came from, all the way round (in front, behind, either side), in first and third
-  person, and it turns with you as you turn. One arrow per direction (a second hit from about the same way refreshes it), up to four at once, full for one second and gone by one and a half.
-  Halo: CE has four fixed arrows (top, left, bottom, right, one second) that the campaign keeps; here they are replaced by these. An **ENEMY MUZZLE FLASH** (a big bright flash, about five times the size of yours,
-  orange for bullets and blue for plasma, a tenth of a second) shows at every enemy gun that fires within 45 world units, so you can see who is shooting.
-
-Controls: [CONTROLS.md](docs/CONTROLS.md#outpost-firefight-controls).
-
-## DISCOGRAPHY (extras: music player)
-
-MAIN MENU > DISCOGRAPHY is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE, which has no music player). It plays music from the
-menu: nothing else is loaded, so it uses no extra video memory and no extra main RAM (the title music's own stream and 256 KB read-ahead are reused). With a campaign
-in progress the row is not listed, like the other extras. Leaving the page stops the player and the title music comes back.
-
-- **PLAY ALL** is the first row: every album, back to back, in the order below. Then the albums, one row each; A opens an album's track list, A on a track plays it
-  (then NEXT and BACK walk that album only).
-- **HALO** (artist Marty O'Donnell): the six whole pieces of Halo's music this port carries, in this order: TITLE THEME, PILLAR OF AUTUMN OPENING, UNDER COVER OF NIGHT,
-  THE MAW: LONG ENCOUNTER, ENDING, CREDITS. They are the same files the title screen, DREAMCAST MAGIC and the credits already play (no extra disc space). Halo's
-  other music exists in the game as loop layers its scripts mix, not as songs, so it is not listed.
-- **DC EVOLVED**: Svet Sinteze (Jilted Valkyrie), No God Amongst Men (X@GrimfelOfficial) and AnniH8tion (Terminus Arena Song) (X@GrimfelOfficial). These come from
-  your own files: put the full path of each WAV in `config/config.local` (git-ignored) as `DISCOGRAPHY_SVET_SINTEZE`, `DISCOGRAPHY_NO_GOD` and `DISCOGRAPHY_ANNIH8TION`
-  (the empty keys are in `config/paths.example.cfg`), then run `python tools/import-discography.py`. It writes three 32000 Hz stereo files into
-  `assets_build/menu`: 25.1 MB, 24.9 MB and 29.8 MB, **79.8 MB on each disc**. A song whose key is not set is simply not on the disc and not in the list.
-- **The player** shows the title, the artist, the album, and the time as `M:SS / M:SS`. Five buttons, LEFT / RIGHT to pick, A to press: **BACK** (more than 3 seconds
-  into a track it restarts the track, otherwise it goes to the one before), **PLAY / PAUSE**, **NEXT**, **LOOP 1** (repeat this track) and **LOOP ALL** (repeat the album,
-  or all albums after PLAY ALL). Both loops are off when the page opens; LOOP 1 and LOOP ALL switch each other off. With no loop, the last track of the list stops and waits at 0:00.
-  B goes back one step (the music keeps playing while you browse; B on the first list stops it). The keyboard + mouse scheme uses Enter, Esc and the arrow keys, drawn as key plates.
-- Not booted yet: the clock is the stream's position minus what the sound chip has buffered, good to about 0.2 s.
-
-Controls: [CONTROLS.md](docs/CONTROLS.md#discography-controls).
+The output is `out/halo-dce-dev.cdi`; copy it over `out/halo-dce.cdi` by hand once it looks good. Burn the CDI for a real console or open it in Demul. The release is two discs
+(a10-b40, c10-d40); the development image holds all ten maps. More: [docs/BUILD.md](docs/BUILD.md) (outputs, host tests), [docs/VERSIONING.md](docs/VERSIONING.md) (version and image names).
 
 ## dce-map-editor
 
@@ -425,19 +51,18 @@ version (a bare `make disc` needs a Windows Python with numpy and Pillow). See [
 [version settings](docs/CUTSCENE_EDITOR.md).
 
 ## Legal
-No Halo game files here. You must own Xbox Halo CE and supply your own disc
-image via launcher. Halo is Microsoft IP. This project distributes only original code/tools, plus the third-party
-code below, which keeps its own licence and notices.
+No Halo game files here. You must own Xbox Halo CE and Halo 2 and supply your own disc images. Halo is Microsoft IP. This project distributes only original code and tools, plus the
+third-party code below, which keeps its own licence and notices.
 
 ## Credits and third-party code
-- **SH4ZAM** (`third_party/sh4zam`, fetched by `setup-repos.bat` / `launcher ... repos`, not committed here): Dreamcast SH-4 maths library by Falco Girgis, MIT licence (its own licence and notices stay with it). The engine does its vector and matrix maths with it.
-- **World Series 2K2 renderer files** (`third_party/JBrooksBSI`): by John Brooks, copyright Blue Shift, Inc., used with permission by John Brooks; see its `NOTICE.md`. The OBJECT SHADOWS "World Series" values use his technique.
+- **SH4ZAM** (`third_party/sh4zam`, fetched by the launcher's `repos` step, not committed here): Dreamcast SH-4 maths library by Falco Girgis, MIT licence. The engine does its vector and matrix maths with it.
+- **SH4DOW-DC** (`third_party/sh4dow-dc`): soft shadow library, implementation Jilted Valkyrie, collaborator cypressru.
+- **World Series 2K2 renderer files** (`third_party/JBrooksBSI`): by John Brooks, copyright Blue Shift, Inc., used with permission by John Brooks; see its `NOTICE.md`.
 - **KallistiOS**: the Dreamcast SDK the engine is built on (own licence). **mkdcdisc** (Simulant): writes the disc image.
-- **Invader** (SnowyMouse, GPLv3): its tag definitions are fetched separately by the repo bootstrap and read at build time as a reference for the Halo tag layouts; none of its code or files is included here.
+- **Invader** (SnowyMouse, GPLv3): its tag definitions are fetched separately and read at build time as a reference for the Halo tag layouts; none of its code is included here.
 - **OpenCE** and the Halo decompilation behind it (bnunu's halo-1, from punpckhdq's halo): the authoritative reference for how the game behaves. **Halo 64** (Jack Tulli): optimisation ideas.
 - The same names, and the Halo credits as the Xbox movie shows them, roll in the in-game credits.
 
 ## Approach
-A DC-native KallistiOS engine (`src/`) plus asset converters (`tools/assets/`) that read YOUR disc.
-The OpenCE Xbox decomp is the authoritative reference for game behaviour; the engine follows it and
-records each Dreamcast departure (see [AGENTS.md](AGENTS.md)). See docs/DESIGN.md.
+A DC-native KallistiOS engine (`src/`) plus asset converters (`tools/assets/`) that read YOUR disc. The OpenCE Xbox decomp is the authoritative reference for game behaviour; the engine
+follows it and records each Dreamcast departure (see [AGENTS.md](AGENTS.md), [docs/DESIGN.md](docs/DESIGN.md)).

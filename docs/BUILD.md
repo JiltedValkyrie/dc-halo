@@ -110,3 +110,8 @@ Every image that leaves the machine, tester or dev, obeys all of these. They exi
 6. **A failed load names itself.** A level that cannot load shows the last stage and asset in a pop-up over the title (COULD NOT LOAD LEVEL, the whole text, an OK that A, ENTER, START or B dismiss; `menu_show_load_error`, `menu_draw_load_error`) (`Level a30 failed: <stage> <asset>`; an out-of-memory render buffer says `Out of RAM: render buffers` with the KB free and needed). Do not replace that with a generic message.
 7. **Tests before the image:** `python -m unittest discover -s tests` (or the suites for the touched files) and the KOS compile of touched objects. Report failures; do not hide them.
 8. **Nobody boots the emulator but the user.** An image is "built", never "verified", until she says so.
+
+## Logo and menu labels
+
+Edit `assets_editable/halo-logo.png` (640x256 transparent PNG), then rebuild. Extraction preserves edits; `halo-logo-original.png` is the untouched backup.
+Menu labels and the separate DREAMCAST EVOLVED text remain editable in `src/menu_draw.c` (the pages) and `src/main.c` (the title).

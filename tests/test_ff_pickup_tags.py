@@ -33,7 +33,7 @@ class Numbers(unittest.TestCase):
 class Wiring(unittest.TestCase):
     level = source("src/level.c")
     overlay = source("src/firefight_overlay.h")
-    readme = source("README.md")
+    readme = source("docs/GAME_GUIDE.md")
     header = source("src/ff_pickup_tags.h")
 
     def test_drawn_with_the_allies_tags_from_the_loot_list(self):

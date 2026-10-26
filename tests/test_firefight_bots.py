@@ -53,10 +53,10 @@ class Pages(unittest.TestCase):
         self.assertIn("MENU_FF_ROW_CODEX", read("src/menu.h"))
 
     def test_docs_mention_the_codex(self):
-        for doc in ("README.md", "docs/CONTROLS.md", "docs/MENU_LAYOUT.md"):
+        for doc in ("docs/GAME_GUIDE.md", "docs/CONTROLS.md", "docs/MENU_LAYOUT.md"):
             self.assertIn("CODEX", read(doc), doc)
         for secret in ("Itagaki", "jiggle", "Halo 2 Chief"):
-            self.assertNotIn(secret, read("README.md"))
+            self.assertNotIn(secret, read("docs/GAME_GUIDE.md"))
 
     def test_sources_are_cited(self):
         bible = read("docs/plans/FIREFIGHT_BOTS.md")

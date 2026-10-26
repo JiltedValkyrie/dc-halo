@@ -84,7 +84,7 @@ class OutpostSave(unittest.TestCase):
         allies = read("src/firefight_allies.h")
         self.assertIn("ffa_slot_callsign[slot - 1]", allies)
         self.assertIn("ROSTER (O2", read("docs/MENU_LAYOUT.md"))
-        self.assertIn("**ROSTER** lists 21 people", read("README.md"))
+        self.assertIn("**ROSTER** lists 21 people", read("docs/GAME_GUIDE.md"))
 
     def test_run_setup_wiring(self):
         """Before every OUTPOST run main.c sets the player's body (03), the voices (53) and the base (69); the page's song follows the page (53); Mark VI comes from the disc, not a literal."""
@@ -110,7 +110,7 @@ class OutpostSave(unittest.TestCase):
         self.assertIn("level_outpost_range(&menu.controls,&menu.video", main)
         self.assertIn("case PAGE_OP_BASE: return OM_BASE;", main)
         self.assertIn("BASE (O9", read("docs/MENU_LAYOUT.md"))
-        self.assertIn("**BASE** (the hub", read("README.md"))
+        self.assertIn("**BASE** (the hub", read("docs/GAME_GUIDE.md"))
 
     def test_chat_follows_the_seats(self):
         """O8: the chat names, colours, lines, talk weights and typed names follow the seated roster bots; the lines image is opened for a run with a team and freed after it."""

@@ -30,7 +30,7 @@ class MenuText(unittest.TestCase):
         self.assertFalse(FORBIDDEN.search(wide), wide)
 
     def test_readme_video_settings(self):
-        readme = read("README.md")
+        readme = read("docs/GAME_GUIDE.md")
         section = readme[readme.index("## Video settings"):readme.index("## DREAMCAST MAGIC")]
         legend_start = section.index("### Cost pips on the card")
         legend_end = section.index("### Every row, by tab")
@@ -50,7 +50,7 @@ class MenuText(unittest.TestCase):
         """Her ruling 2026-10-25: distances are metres (Halo's world unit is 3.048 m), and no triangle / vertex counts in any description: menu strings and the whole README.
         Engineering docs, comments, debug logs and the DEBUG INFO tiers' own lists keep them."""
         words = re.compile(r"(?i)(wu|tris?|triangles?|verts?|vertex|vertices|polys?|polygons?)")
-        readme = read("README.md")
+        readme = read("docs/GAME_GUIDE.md")
         self.assertEqual(words.findall(readme), [], "wu or a geometry count in the README")
         draw = strip_comments(read("src/menu_draw.c"))
         literals = re.findall(r'"((?:[^"\
@@ -72,9 +72,9 @@ class MenuText(unittest.TestCase):
         self.assertIn("the soft limb shade", draw[i - 300:i])   # FOGGY HILL (HIGH)'s note (stored value 9 comes next)
         j = draw.index(CREDIT, i + 1)
         self.assertIn("Soft limb shade in cutscenes", draw[j - 300:j])   # FOGGY HILL (LOW)'s note
-        row = next(line for line in read("README.md").splitlines() if line.startswith("| Object shadows | off,"))
+        row = next(line for line in read("docs/GAME_GUIDE.md").splitlines() if line.startswith("| Object shadows | off,"))
         self.assertIn(CREDIT, row)
-        self.assertNotIn("Itagaki", read("README.md"))
+        self.assertNotIn("Itagaki", read("docs/GAME_GUIDE.md"))
 
 
 if __name__ == "__main__":

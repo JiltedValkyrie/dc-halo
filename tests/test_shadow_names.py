@@ -15,7 +15,7 @@ class CreditTests(unittest.TestCase):
         self.assertEqual(len(notes), 1, "the one WORLD SERIES help text (2026-10-25: (LOW) and (HIGH) removed)")
         for line in notes:
             self.assertIn(CREDIT, line)
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         shadows = next(line for line in readme.splitlines() if line.startswith("| Object shadows | off,"))
         self.assertIn(CREDIT, shadows)
 
@@ -55,7 +55,7 @@ class FairyWiringTests(unittest.TestCase):
         self.assertIn("every character up to 61 m gets one cone per foot, pointing away from the nearest light: 2 cones a character. SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie", draw)   # LOW: one cone a foot (her tiers 2026-10-25)
         self.assertIn("in play the 4 nearest characters, enemies too, get the soft limb shade; within 30 m, up to 3 more lights add a fainter cone each: up to 8 cones a character. SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie", draw)
         self.assertIn("Every character up to 61 m gets a cone under each foot", draw)   # FAIRY's own text says something else
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         self.assertIn("**Foggy Hill (low)** (Balanced): one cone under each foot (2 for a person, no extra light cones) under every character in view up to 61 m", readme)
         self.assertIn("**Foggy Hill (high)** (Fidelity, Xtreme)", readme)
         self.assertIn("| Object shadows | Fairy | Foggy Hill (low) | Foggy Hill (high) | Foggy Hill (high) |", readme)
@@ -91,7 +91,7 @@ class FairyLayerTests(unittest.TestCase):
         self.assertIn("int dynlight_reach(", (ROOT / "src/dynlight.h").read_text(encoding="utf-8"))
 
     def test_documented(self):
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         for text in ("Within 30 m (half that range), up to 3 further lights add a fainter cone each under each foot", "up to 8 cones a character", "one cone under each foot (2 for a person, no extra light cones)"):
             self.assertIn(text, readme)
         controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
@@ -167,8 +167,8 @@ class CaliburTests(unittest.TestCase):
         header = (ROOT / "src/shadow.h").read_text(encoding="utf-8")
         for text in ("#define SHADOW_VOLUME_RANGE 3.0f", "#define SHADOW_VOLUME_HYSTERESIS 1.2f", "#define SHADOW_CALIBUR_KEEP 0.30f"):
             self.assertIn(text, header)
-        for doc in ("README.md", "docs/CONTROLS.md"):
-            self.assertIn("CALIBUR" if doc != "README.md" else "Calibur", (ROOT / doc).read_text(encoding="utf-8"), doc)
+        for doc in ("docs/GAME_GUIDE.md", "docs/CONTROLS.md"):
+            self.assertIn("CALIBUR" if doc != "docs/GAME_GUIDE.md" else "Calibur", (ROOT / doc).read_text(encoding="utf-8"), doc)
 
 
 class HeroRangeTests(unittest.TestCase):
@@ -206,7 +206,7 @@ class HeroRangeTests(unittest.TestCase):
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
         self.assertIn("the heroes within 9 m (Chief, Keyes, Johnson, speaking crew)", draw)
         self.assertIn("each vehicle within 15 m of its hull", draw)
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         for text in ("the heroes within 9 m of the camera", "within 15 m of its hull", "Enemies (Covenant, Flood, sentinels) get no volume"):
             self.assertIn(text, readme)
         controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
@@ -236,7 +236,7 @@ class ChiefRulesTests(unittest.TestCase):
         self.assertIn("player_shadow_enqueue();", level)
         menu = (ROOT / "src/menu.c").read_text(encoding="utf-8")
         self.assertRegex(menu, r"video_shadow_seated\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1 \}")
-        for doc, text in (("README.md", "first-person"), ("docs/CONTROLS.md", "player_shadow_enqueue"), ("docs/PERF_NOTES.md", "The Chief's shadow rules")):
+        for doc, text in (("docs/GAME_GUIDE.md", "first-person"), ("docs/CONTROLS.md", "player_shadow_enqueue"), ("docs/PERF_NOTES.md", "The Chief's shadow rules")):
             self.assertIn(text, (ROOT / doc).read_text(encoding="utf-8"), doc)
 
 
@@ -260,7 +260,7 @@ class CutsceneVehicleTests(unittest.TestCase):
     def test_the_box_stays_under_a_vehicle_volume(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         self.assertIn("q->volume = !drew || shadow_is_vehicle(q->placement) ? 0 : shadow_mesh_mode ? 1 : 2;", level)   # the contact patch is drawn whatever the volume does
-        for doc in ("README.md", "docs/CONTROLS.md"):
+        for doc in ("docs/GAME_GUIDE.md", "docs/CONTROLS.md"):
             self.assertIn("contact patch", (ROOT / doc).read_text(encoding="utf-8"), doc)
 
 
@@ -281,7 +281,7 @@ class VehicleVolumeTests(unittest.TestCase):
         header = (ROOT / "src/menu.h").read_text(encoding="utf-8")
         for text in ("#define VIDEO_SHADOW_COUNT 15", "#define VIDEO_SHADOW_CALIBUR 13", "#define VIDEO_SHADOW_WORLD_SERIES_HIGH 14", "#define VIDEO_SHADOW_WORLD_SERIES 12"):
             self.assertIn(text, header)
-        for doc, text in (("README.md", "vehicle"), ("docs/CONTROLS.md", "shadow_vehicle_of"), ("docs/PERF_NOTES.md", "Vehicle volumes")):
+        for doc, text in (("docs/GAME_GUIDE.md", "vehicle"), ("docs/CONTROLS.md", "shadow_vehicle_of"), ("docs/PERF_NOTES.md", "Vehicle volumes")):
             self.assertIn(text, (ROOT / doc).read_text(encoding="utf-8"), doc)
 
 
@@ -315,7 +315,7 @@ class TwoVolumeTests(unittest.TestCase):
         self.assertIn("m2 %lu", level)
 
     def test_readme_cost(self):
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         row = next(line for line in readme.splitlines() if line.startswith("| Object shadows | off,"))
         self.assertIn("Calibur, World Series", row)   # the two values since 2026-10-25
         self.assertIn("SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie", row)   # the Foggy Hill credit (menu text pass 2026-10-24); no cost wording in the row
@@ -351,7 +351,7 @@ class VehicleQueueTests(unittest.TestCase):
         header = (ROOT / "src/shadow.h").read_text(encoding="utf-8")
         for text in ("#define SHADOW_VEHICLES 8", "shadow_queue_add("):
             self.assertIn(text, header)
-        for doc in ("README.md", "docs/CONTROLS.md"):
+        for doc in ("docs/GAME_GUIDE.md", "docs/CONTROLS.md"):
             self.assertIn("ALWAYS", (ROOT / doc).read_text(encoding="utf-8"), doc)
 
 
