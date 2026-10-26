@@ -24,6 +24,20 @@ class HostTests(unittest.TestCase):
         self.assertNotIn("FAIL", run.stderr)
         self.assertTrue(run.stdout.rstrip().endswith("ok"), run.stdout)
 
+    def test_placed_bodies_never_evict_a_kill(self):
+        """MAP_STARTS P5a: c10's 24 resident placed-dead bodies against the 15 actor slots, the real corpse.c, 224 syncs per tick."""
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("host gcc unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "corpse_placed_test.exe"
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"),
+                            "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/corpse_placed_test.c"),
+                            str(ROOT / "src/corpse.c"), "-lm", "-o", str(exe)], check=True)
+            run = subprocess.run([str(exe)], capture_output=True, text=True, cwd=ROOT)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertTrue(run.stdout.rstrip().endswith("ok"), run.stdout)
+
     def test_makefile_picks_up_corpse(self):
         # SRCS is a wildcard over src/*.c, so the DC build needs no list edit
         makefile = (ROOT / "Makefile").read_text(encoding="utf-8")

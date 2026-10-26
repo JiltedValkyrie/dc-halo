@@ -10,6 +10,7 @@ STRICT = False
 PRUNE_UNUSED_GLOBALS = True
 VEHICLES = False
 FLAGS = 0
+PLACED_DEAD_OBJECTS = True   # MAP_STARTS P5a: the 69 scenario bipeds placed dead (25 in swamp A) are bodies (campaign/bodies.bin, src/level.c placed_bodies_*), as a30
 # OpenCE encounters.c:2158 encounter_create places min_count actors (Easy, Normal), the average (Hard) or max_count (Impossible): a squad whose counts are both 0 places nothing (as b40).
 OPENCE_ZERO_COUNT = True
 INLINE_DORMANT = ()

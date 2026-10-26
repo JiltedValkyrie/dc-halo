@@ -25,20 +25,22 @@ The real defects are in script and checkpoint compilation:
 
 Stale docs: `docs/CHECKPOINT_AUDIT.md:30-37` (says all three save modes are one immediate event; `src/autosave.c` implements the three).
 
-## Order (risk / impact)
+## Order (risk / impact) and status 2026-10-26
 
-| # | Package | Maps | Patch |
-|---|---|---|---|
-| P1 | Thread `wake` events (general_save etc.) | b40 first, audit all maps | mapstart_wake |
-| P2 | `game_difficulty_get_real` + `game_difficulty_get` clamp (done, patch sent); P2b: easy_start profile table in map.bin so CAMP_EQUIPMENT gives the named profile | c20, b40, c10, d40 | mapstart_difficulty |
-| P3 | c20 skippable intro + tick-0 save | c20 | mapstart_c20_skip |
-| P4 | Thread sleep/kill (`(sleep N <script>)`) | b40 and others | mapstart_threadkill |
-| P5 | c10 opening (insertion, Pelican, title) + placed-dead bodies | c10 | mapstart_c10 |
-| P6 | Chapter titles layout | b40 c20 d20 d40 | mapstart_titles |
-| P7 | a50 `object_set_facing` / flashlight in opening | a50 | mapstart_a50 |
-| P8 | d40 startup objects + `unit_suspended` | d40 | mapstart_d40 |
-| P9 | Random start pick (needs her yes: gameplay change) | all | mapstart_randstart |
-| P10 | Doc fixes (CHECKPOINT_AUDIT, level select note) | docs | mapstart_docs |
+| # | Package | Maps | Patch | Status |
+|---|---|---|---|---|
+| P1 | Thread `wake` events (general_save etc.) | b40, a50, d20 | mapstart_wake | committed 041f056 |
+| P2 | `game_difficulty_get_real` real, `game_difficulty_get` clamped to normal | c20, b40, c10, d40 + every user of get | mapstart_difficulty | committed 323aa22 |
+| P2b | easy_start profile table in map.bin so CAMP_EQUIPMENT gives the named profile (c20 easy: shotgun 12/48 + pistol + 4 frags; ours pistol + 2 grenades) | c20, a10 | not started | open |
+| P3 | c20 skippable intro + tick-0 save | c20 | mapstart_c20_skip | committed 2dd9354 |
+| P4 | Thread sleep/kill (`(sleep N <script>)`) | b40 and others | not started | open, asks the lead: snapshot format |
+| P5a | c10 placed-dead bodies (67 rows) | c10 | mapstart_c10_bodies | v4 sent: a placed body takes only a free slot beyond CORPSE_ACTOR_RESERVE (6), so at most 9 of the 24 resident stand; one try per body per pool emptying; the ordered pass (nearest to the eye first) runs once the recycler's object events are quiet (3 frames) or at a BSP load / checkpoint restore; host harness over the real level.c block + corpse.c |
+| P5b | c10 Pelican insertion, title, recording | c10 | not started | open, needs vehicle assets + a boot |
+| P6 | Chapter titles (own bounds, up time, shadow) | b40 c20 d20 d40 c40 b30 a30 | mapstart_titles | committed da42a85 (value = up_time | no_shadow << 12) |
+| P7 | a50 `object_set_facing` | a50 | mapstart_a50 | committed f98e04d; flashlight state open (needs her call) |
+| P8 | d40 `unit_suspended` | d40 | mapstart_d40 | committed a4ac542; asspain_9 / nipple_flood open |
+| P9 | Random start pick (her answer: match OpenCE) | all but a10 | mapstart_randstart | committed ff6db32 |
+| P10 | Doc fixes | docs | mapstart_docs | patch sent |
 
 Common constraints for every prompt: work in a `git archive` of the lead's base under D:\dc-halo-tmp\<session>\ (TEMP/TMP there), never the shared tree,
 never commit, never delete; trace OpenCE first and cite function + file:line in the code comment and the .msg.txt; departures only for Dreamcast limits and labelled;
@@ -128,5 +130,29 @@ VMU saves of those maps are stale (the game starts that map anew and says so). R
     tools/build-game.ps1 (or the usual restage + `make disc`), dev image first (CDI_OUT=out/halo-dce-dev.cdi)
 
 Needed after P1: b40, a50, d20. After P2 (game_difficulty_get is clamped to normal, game_difficulty_get_real is real): every map with the predicate: a10 a30 a50 b40 c10 c20 c40 d20 d40
-(b30 has none). Rebake them all once, after the last converter patch of the batch; then `python -m unittest discover -s tests -p "test_campaign*.py"` (needs the assets) must be green.
+(b30 has none). P3 c20; P5a c10 (also writes campaign/bodies.bin: stage it); P6 titles: every map with chapter titles (a30 a50 b30 b40 c10 c20 c40 d20 d40); P7 a50; P8 d40; P9 every map
+except a10 (a `__startalt_<bsp>` point). In practice: rebake all ten once, after the last converter patch of the batch; then `python -m unittest discover -s tests -p "test_campaign*.py"` (needs the assets) must be green.
 A map whose package did not change is byte-identical after the rebake: compare `.dccp` sizes before and after if in doubt.
+
+## Open work (not patched)
+
+- **P2b** profile table: OpenCE `players.c:4593 player_add_equipment` gives the profile the script names (c20 `easy_start`); `CAMP_EQUIPMENT` ignores the index and gives pistol + 2 grenades (a10's cryo case).
+  Needs the scenario's profiles in map.bin (3 for c20) and the weapon-kind mapping; trace `player_add_equipment` (weapon, ammo, grenades, shield/health modifiers).
+- **P4** `(sleep N <script>)`: 24 sites in b40 (16 in `kill_all_continuous`): 15 continuous scripts run from tick 0 instead of sleeping. Needs a park op and the parked bit in the snapshot: ask the lead first.
+- **P5b** c10 `insertion`: `VEHICLES False` for c10. Needs: `c10.py` VEHICLES + SIMULATED_VEHICLES (pelican), the vehicle asset steps for c10 (`build_map.py` vehicles, `vehpaths.bin` for `insertion_pelican`, Pelican model, anims, collision),
+  `VEHICLE_PATH_OBJECTS`, then the cutscene ops (`unit_enter_vehicle player0`, `recording_play_and_hover`, `vehicle_hover`, `unit_exit_vehicle`, `cinematic_set_title`) as b40 does (`campaign_maps/b40.py` is the model).
+  The retail map is needed for the bake; the first checkpoint (`game_save_totally_unsafe` at hover exit) needs the exit pose (UNKNOWN until a boot).
+- **P7b** `units_set_desired_flashlight_state` (a50: 4 calls, player and marines): the Dreamcast flashlight is an automatic-brightness switch (`flashlight.h`, no scripted state). Her call.
+- **P8b** `asspain_9` (`mission`: `object_create_containing "asspain"`) and `nipple_flood_1a` (`food_nipple_test`, a startup script): named bipeds outside every encounter. Find out what they are (flood test
+  props or real set dressing) before deciding between a FREE_ACTORS row and a body; `unit_set_seat` of the latter is also unsupported.
+- **game_safe_to_save** completeness (`game/game.c:533`): enemy-sees-player, dangerous projectile/item/effect checks are missing in `src/level.c`.
+- **Level select** START POINT on b40/c40/d20/c20 ends in the opening script (documented in MAPS.md): hide the entries or accept; OpenCE has no start point.
+- **Boot checks** (hers): b40 first load (BSP 0 then 3?), Pelican exit pose, b30 boarding at tick 0, c10 swamp A VRAM and frame rate with 9 bodies (15 actor slots - 6 reserved for kills).
+
+## Gate
+
+`tests/test_campaign_load.py` + `tests/campaign_load_test.c` compile all ten campaign packages with the current converter and load each with the REAL `campaign_load` validator.
+Every converter patch that writes a new event aux, field or range must keep it green: `python -m unittest tests.test_campaign_load` (gcc on PATH, `C:/msys64/mingw64/bin`).
+The review that found the a50 (`CAMP_PLAYER_FACING`) and titles (arg > 65535) refusals ran exactly this; the Python census tests alone never reach `validate()`.
+
+The gate (`tests/test_campaign_load.py`) was committed as 4ae3cc6; it names the maps it could not check on stderr and FAILS when no package compiled.

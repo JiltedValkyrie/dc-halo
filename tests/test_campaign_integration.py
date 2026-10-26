@@ -115,6 +115,9 @@ static float autosave_acc;
 static ai_data_t ai_data;
 static ai_state_t ai_state;
 static void apply_scripted_objects(void) {}
+static void placed_bodies_reset(void) {}
+static void placed_bodies_sync(int now) { (void)now; }
+static void placed_bodies_tick(void) {}   /* level.c: the placed-dead bodies get their one try again after the corpse pool was emptied */
 static int save_wins;
 static void save_write(int won) { save_wins += won != 0; }
 static uint8_t vmu_blob[SAVE_MAX_BYTES];

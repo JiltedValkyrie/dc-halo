@@ -120,7 +120,7 @@ int main(int argc, char **argv) {
 
     int head = anim_damage_head(&marine_graph.damage, ANIM_DAMAGE_SOFT_KILL, ANIM_DAMAGE_BACK, ANIM_PART_GUT);
     CHECK(head >= 0);
-    placed_bodies_sync();
+    placed_bodies_sync(1);
     CHECK(corpse_count_actors(&corpse_pool) == 3);   /* automatic marine, pilot, marine with a foreign custom graph; the script created one waits, the last has no clip */
     int a = corpse_find_by_actor(&corpse_pool, PLACED_BODY_ACTOR_ID | 0), p = corpse_find_by_actor(&corpse_pool, PLACED_BODY_ACTOR_ID | 1);
     int c2 = corpse_find_by_actor(&corpse_pool, PLACED_BODY_ACTOR_ID | 2);
@@ -142,33 +142,33 @@ int main(int argc, char **argv) {
     /* the permutation is the placement's, not the stream: the same on a rebuild, and the gameplay random stream is untouched */
     uint32_t rng_before = gameplay.rng;
     int clip_before = corpse_get(&corpse_pool, a)->clip;
-    corpse_clear(&corpse_pool);
-    placed_bodies_sync();
+    corpse_clear(&corpse_pool); placed_bodies_reset();
+    placed_bodies_sync(1);
     CHECK(gameplay.rng == rng_before && corpse_get(&corpse_pool, corpse_find_by_actor(&corpse_pool, PLACED_BODY_ACTOR_ID | 0))->clip == clip_before);
     CHECK(corpse_count_actors(&corpse_pool) == 3);
 
     /* sync is idempotent: no second body, the slot is kept */
     int slot_before = corpse_find_by_actor(&corpse_pool, PLACED_BODY_ACTOR_ID | 0);
-    placed_bodies_sync(); placed_bodies_sync();
+    placed_bodies_sync(1); placed_bodies_sync(1);
     CHECK(corpse_count_actors(&corpse_pool) == 3 && corpse_find_by_actor(&corpse_pool, PLACED_BODY_ACTOR_ID | 0) == slot_before);
 
     /* object_create makes the script created body (campaign_object_alive), object_destroy removes it, and so for an automatic named one */
     set_object(58, 1);
-    placed_bodies_sync();
+    placed_bodies_sync(1);
     CHECK(corpse_count_actors(&corpse_pool) == 4 && corpse_find_by_actor(&corpse_pool, PLACED_BODY_ACTOR_ID | 3) >= 0);
     set_object(58, 0);
-    placed_bodies_sync();
+    placed_bodies_sync(1);
     CHECK(corpse_count_actors(&corpse_pool) == 3 && corpse_find_by_actor(&corpse_pool, PLACED_BODY_ACTOR_ID | 3) < 0);
     set_object(56, 0);                                                                          /* a named automatic body that a script destroyed */
-    placed_bodies_sync();
+    placed_bodies_sync(1);
     CHECK(corpse_find_by_actor(&corpse_pool, PLACED_BODY_ACTOR_ID | 2) < 0 && corpse_count_actors(&corpse_pool) == 2);
     set_object(56, 1);                                                                          /* ... and a later object_create brings it back */
-    placed_bodies_sync();
+    placed_bodies_sync(1);
     CHECK(corpse_find_by_actor(&corpse_pool, PLACED_BODY_ACTOR_ID | 2) >= 0);
 
     /* a checkpoint restore empties the pool (actor_death_reset) and the sync brings every body that should exist back */
-    corpse_clear(&corpse_pool);
-    placed_bodies_sync();
+    corpse_clear(&corpse_pool); placed_bodies_reset();
+    placed_bodies_sync(1);
     CHECK(corpse_count_actors(&corpse_pool) == 3);
 
     /* an ordinary death body never touches the placed ones while a slot is free, and evicts one of its own kind first */
@@ -188,15 +188,60 @@ int main(int argc, char **argv) {
     }
     for (unsigned i = 0; i < 3; i++) CHECK(corpse_find_by_actor(&corpse_pool, PLACED_BODY_ACTOR_ID | i) >= 0);
 
+    /* MAP_STARTS P5a, c10's bsp_biped_recycler: 24 resident bodies (swamp A and the rest), one object event per body in scenario-name order (destroy "biped", then create "bsp0_biped"),
+     * the ordered pass once the events are quiet: the standing set is the nearest bodies of the complete set, whatever the event order, and the same after a checkpoint restore */
+    {
+        placed_body_row_t many[24];
+        for (unsigned i = 0; i < 24; i++) {   /* name 100 + i; distance from the eye scrambled against the name order: i * 7 mod 24 */
+            many[i] = row_of((int32_t)(100 + i), 347, 0, 1.0f + (float)((i * 7) %% 24), 0.0f, 0.0f, PLACED_BODY_NOT_AUTOMATIC, NONE, "");
+        }
+        placed_body_rows = many; placed_body_count = 24;
+        placed_resident_count = 24;
+        table[2].graph = &no_damage;
+        for (unsigned i = 0; i < 24; i++) placed_resident[i] = (placed_resident_t){ 0, (uint16_t)i };
+        cam[0] = cam[1] = cam[2] = 0.0f;
+        const unsigned cap = CORPSE_ACTOR_SLOTS - CORPSE_ACTOR_RESERVE;
+        unsigned nearest[24];   /* the cap nearest by construction: distance rank r has x = 1 + r, i.e. i * 7 mod 24 == r */
+        for (unsigned i = 0; i < 24; i++) nearest[i] = (i * 7) %% 24 < cap;
+        for (int pass = 0; pass < 3; pass++) {
+            corpse_clear(&corpse_pool); placed_bodies_reset();
+            for (unsigned i = 0; i < 24; i++) set_object((uint32_t)(100 + i), 0);   /* nothing created yet (the recycler's destroy) */
+            placed_bodies_sync(0);
+            CHECK(corpse_count_actors(&corpse_pool) == 0);
+            for (unsigned k = 0; k < 24; k++) {   /* one create event per body: name order, reversed, interleaved */
+                unsigned i = pass == 0 ? k : pass == 1 ? 23 - k : (k * 5) %% 24;
+                set_object((uint32_t)(100 + i), 1);
+                placed_bodies_sync(0);
+                CHECK(corpse_count_actors(&corpse_pool) == 0);   /* nothing is tried per event */
+                placed_bodies_tick();                            /* the frames between two events are fewer than the settle count */
+            }
+            for (unsigned f = 0; f < PLACED_SETTLE_FRAMES + 2; f++) placed_bodies_tick();
+            CHECK(corpse_count_actors(&corpse_pool) == (int)cap);
+            for (unsigned i = 0; i < 24; i++) CHECK((corpse_find_by_actor(&corpse_pool, PLACED_BODY_ACTOR_ID | i) >= 0) == (nearest[i] != 0));
+            /* a checkpoint restore: the pool is emptied, the whole set is known, the same nearest bodies stand at once */
+            corpse_clear(&corpse_pool); placed_bodies_reset();
+            placed_bodies_sync(1);
+            for (unsigned i = 0; i < 24; i++) CHECK((corpse_find_by_actor(&corpse_pool, PLACED_BODY_ACTOR_ID | i) >= 0) == (nearest[i] != 0));
+            /* the recycler destroys and creates again (a BSP change and back): the same set */
+            for (unsigned i = 0; i < 24; i++) set_object((uint32_t)(100 + i), 0);
+            placed_bodies_sync(0);
+            CHECK(corpse_count_actors(&corpse_pool) == 0);
+            for (unsigned k = 0; k < 24; k++) { set_object((uint32_t)(100 + (23 - k + pass) %% 24), 1); placed_bodies_sync(0); }
+            for (unsigned f = 0; f < PLACED_SETTLE_FRAMES + 2; f++) placed_bodies_tick();
+            for (unsigned i = 0; i < 24; i++) CHECK((corpse_find_by_actor(&corpse_pool, PLACED_BODY_ACTOR_ID | i) >= 0) == (nearest[i] != 0));
+        }
+        placed_resident_count = 0;
+    }
+
     /* a row of a BSP whose model is not resident, a missing graph: no body, no crash */
     placed_resident_count = 0;
-    corpse_clear(&corpse_pool);
-    placed_bodies_sync();
+    corpse_clear(&corpse_pool); placed_bodies_reset();
+    placed_bodies_sync(1);
     CHECK(corpse_count(&corpse_pool) == 0);
     placed_resident[0] = (placed_resident_t){ 2, 4 };
     placed_resident_count = 1;
     table[2].graph = NULL;
-    placed_bodies_sync();
+    placed_bodies_sync(1);
     CHECK(corpse_count(&corpse_pool) == 0);
 
     /* bodies.bin: a loader that rejects a bad file and terminates the pose names */
@@ -259,14 +304,18 @@ class PlacedBodiesSourceTests(unittest.TestCase):
         self.assertIn("placed_resident_count=0;", load)
         self.assertIn("b->bsp!=(unsigned)loading_bsp", load)
         self.assertIn("b->model_tag", load)
-        self.assertLess(load.index("placed_resident[placed_resident_count++]"), load.index("placed_bodies_sync();"))
+        self.assertLess(load.index("placed_resident[placed_resident_count++]"), load.index("placed_bodies_sync(1);"))
+        self.assertLess(load.index("placed_bodies_reset();"), load.index("placed_bodies_sync(1);"))   # MAP_STARTS P5a: the one try per body is renewed with the emptied pool
 
     def test_object_events_and_restores_resync_the_bodies(self):
         source = level_source()
         apply = re.search(r"^static void apply_scripted_objects\(void\) \{.*?^\}", source, re.M | re.S).group()
-        self.assertIn("placed_bodies_sync();", apply)
+        self.assertIn("placed_bodies_sync(0);", apply)
         restore = re.search(r"^static int restore_checkpoint\(void\) \{.*?^\}", source, re.M | re.S).group()
         self.assertLess(restore.index("actor_death_reset(0)"), restore.index("apply_scripted_objects()"))   # the pool is emptied first, then re-made
+        self.assertLess(restore.index("actor_death_reset(0)"), restore.index("placed_bodies_reset()"))
+        self.assertLess(restore.index("placed_bodies_reset()"), restore.index("placed_bodies_sync(1)"))
+        self.assertLess(restore.index("placed_bodies_sync(1)"), restore.index("apply_scripted_objects()"))
         events = re.search(r"^static int campaign_events\(float dt\) \{.*?^\}", source, re.M | re.S).group()
         self.assertIn("if(e.type==CAMP_OBJECT) {\n            apply_scripted_objects();", events)
 
@@ -314,7 +363,7 @@ class PlacedBodiesHarness(unittest.TestCase):
         harness = HARNESS % {
             "graph_typedef": graph.group(),
             "corpse_state": blend + "static uint32_t corpse_frame;",
-            "placed_state": sliced(source, "/* Scenario bipeds placed dead (OpenCE units.c:4731 unit_place", "static unsigned placed_resident_count;") + "static unsigned placed_resident_count;",
+            "placed_state": sliced(source, "/* Scenario bipeds placed dead (OpenCE units.c:4731 unit_place", "#define PLACED_SETTLE_FRAMES 3") + "#define PLACED_SETTLE_FRAMES 3\nstatic float cam[3];",
             "placed_block": sliced(source, "static void placed_bodies_free(void)", "/* ---- STUCK hunt (VERBOSE / DEBUG INFO 2+ only;")   # the debug hunt (her a10 report 2026-10-25) sits between the bodies and apply_scripted_objects and is not part of the placed bodies,
         }
         with tempfile.TemporaryDirectory() as tmp:

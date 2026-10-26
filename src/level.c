@@ -4660,7 +4660,7 @@ static inline int player_drawn_body(void) { return ff_player_model >= 0 && outpo
 static uint32_t corpse_frame;
 /* Scenario bipeds placed dead (OpenCE units.c:4731 unit_place, _scenario_unit_dead_bit): campaign/bodies.bin (tools/assets/placed_bodies.py), one
  * row per body of the whole map; the rows of the loaded BSP whose model is resident are listed in placed_resident (row index, models[] index).
- * Their corpse_pool entries are made by placed_bodies_sync (apply_scripted_objects) and carry corpse_t.placed. */
+ * Their corpse_pool entries are made by placed_bodies_sync / placed_bodies_pass (apply_scripted_objects) and carry corpse_t.placed. */
 typedef struct { int32_t name; uint32_t model_tag, bsp; float pos[3], yaw; uint32_t flags, graph; char pose[24]; } placed_body_row_t;
 _Static_assert(sizeof(placed_body_row_t) == 60, "bodies.bin row (tools/assets/placed_bodies.py BODY_ROW)");
 #define PLACED_BODY_NOT_AUTOMATIC 1u   /* flags bit 0: a script's object_create makes the body (the placement is `not placed`) */
@@ -4671,6 +4671,9 @@ static uint32_t placed_body_count;
 typedef struct { uint16_t model, row; } placed_resident_t;
 static placed_resident_t placed_resident[PLACED_BODY_RESIDENT];
 static unsigned placed_resident_count;
+static uint8_t placed_attempted[PLACED_BODY_RESIDENT];
+static uint8_t placed_settle;   /* frames left before the ordered try pass (placed_bodies_sync(0) arms it); 0 = nothing pending */
+#define PLACED_SETTLE_FRAMES 3   /* campaign_step calls (not frames) after the last object event before the ordered placed-body pass runs */
 
 static uint32_t card_vram;   /* bytes of impostor atlases resident */
 static uint32_t motion_card_ram;
@@ -5938,7 +5941,7 @@ static void scripted_objects_load(const char *path) {
  * Dreamcast adaptations: the 16 slot corpse pool stands in for the object pool (placed bodies are evicted last, corpse.c); the permutation of
  * the kill row is hashed from the placement, where OpenCE draws from the game's random stream, so a body shows the same clip on every load and
  * a checkpoint restore, and the gameplay stream (gameplay.rng, the replay) is not consumed. */
-static void placed_bodies_free(void) { free(placed_body_rows);placed_body_rows=NULL;placed_body_count=0;placed_resident_count=0; }
+static void placed_bodies_free(void) { free(placed_body_rows);placed_body_rows=NULL;placed_body_count=0;placed_resident_count=0;memset(placed_attempted,0,sizeof(placed_attempted)); }
 
 static void placed_bodies_load(const char *path) {
     placed_bodies_free();
@@ -5981,32 +5984,73 @@ static int placed_body_add(unsigned i) {
     uint32_t id=PLACED_BODY_ACTOR_ID|res->row;
     int have=corpse_find_by_actor(&corpse_pool,id);
     if(have>=0) return have;
-    if(!m->graph || !m->rig) return -1;
+    if(placed_attempted[i]) return -1;   /* its one try is spent: a kill's corpse took the slot, or it never fitted; never evict to bring it back */
+    if(!m->graph || !m->rig) { placed_attempted[i]=1;return -1; }
     int clip=placed_body_clip(m,r,res->row);
     int frames=clip>=0 ? anim_frame_count(&m->graph->set,clip) : 0;
-    if(clip<0 || frames<=0) return -1;
+    if(clip<0 || frames<=0) { placed_attempted[i]=1;return -1; }
     corpse_spawn_t s={ .model_tag=m->tag, .actor_id=id, .pos={ r->pos[0],r->pos[1],r->pos[2] }, .yaw=r->yaw, .start_tick=gameplay.tick,
                        .clip=(int16_t)clip, .clip_frames=(uint16_t)frames, .placed=1 };
-    int cs=corpse_add(&corpse_pool,&s,corpse_frame);
+    int cs=corpse_placed_try(&corpse_pool,&placed_attempted[i],&s,corpse_frame);   /* a free slot beyond CORPSE_ACTOR_RESERVE only: never evicts a kill's corpse */
     if(cs<0) return -1;
     corpse_blend[cs].prev_anim=-1;corpse_blend[cs].prev_t=0.0f;corpse_blend[cs].ticks=0;
     corpse_vis[cs].valid=0;
     return cs;
 }
 
-/* The bodies that exist now: an automatic one always (unless a script destroyed it), a script-created one once object_create has made it
- * (campaign_object_alive, the same bit the placements use). Idempotent: called at the BSP load, on every object event and after a checkpoint restore
- * (which emptied the pool). */
-static void placed_bodies_sync(void) {
+/* The pool was emptied (a BSP load, a checkpoint restore): every body gets its one try again. */
+static void placed_bodies_reset(void) { memset(placed_attempted,0,sizeof(placed_attempted));placed_settle=0; }
+
+/* The ordered try pass: every wanted body that has not had its one try, nearest to the eye first (swamp A's 25 of c10 do not all fit: CORPSE_ACTOR_RESERVE slots stay free for kills, corpse.h). */
+static void placed_bodies_pass(void) {
+    unsigned order[PLACED_BODY_RESIDENT],n=0;
+    placed_settle=0;
     for(unsigned i=0;i<placed_resident_count;i++) {
         const placed_body_row_t *r=&placed_body_rows[placed_resident[i].row];
         int want=r->name<0 ? 1 : campaign_object_alive(&campaign,(uint32_t)r->name,!(r->flags&PLACED_BODY_NOT_AUTOMATIC));
-        if(want) placed_body_add(i);
+        if(want && !placed_attempted[i]) order[n++]=i;
+    }
+    for(unsigned a=1;a<n;a++) {   /* insertion sort by squared distance to the eye */
+        unsigned k=order[a];
+        const float *q=placed_body_rows[placed_resident[k].row].pos;
+        float dk=(q[0]-cam[0])*(q[0]-cam[0])+(q[1]-cam[1])*(q[1]-cam[1])+(q[2]-cam[2])*(q[2]-cam[2]);
+        unsigned b=a;
+        while(b>0) {
+            const float *o=placed_body_rows[placed_resident[order[b-1]].row].pos;
+            float dob=(o[0]-cam[0])*(o[0]-cam[0])+(o[1]-cam[1])*(o[1]-cam[1])+(o[2]-cam[2])*(o[2]-cam[2]);
+            if(dob<=dk) break;
+            order[b]=order[b-1];b--;
+        }
+        order[b]=k;
+    }
+    for(unsigned a=0;a<n;a++) placed_body_add(order[a]);
+}
+
+/* The bodies that exist now: an automatic one always (unless a script destroyed it), a script-created one once object_create has made it (campaign_object_alive, the same bit the placements use).
+ * The bookkeeping is per call and idempotent: a body whose object a script destroyed leaves the pool and gets its try back for a later object_create. The slot assignment is the ordered pass above:
+ * now=1 (a BSP load, a checkpoint restore: the whole set is known) runs it at once; now=0 (a script's object event) only arms the settle counter. c10's bsp_biped_recycler sends one event per body in
+ * scenario-name order over about ten frames: tried per event, the first nine created by name would take the free slots whatever their distance. placed_bodies_tick runs the pass once the events have
+ * been quiet for PLACED_SETTLE_FRAMES, so the standing set is the nearest bodies of the complete set, whatever the order of the events (MAP_STARTS P5a). */
+static void placed_bodies_sync(int now) {
+    int pending=0;
+    for(unsigned i=0;i<placed_resident_count;i++) {
+        const placed_body_row_t *r=&placed_body_rows[placed_resident[i].row];
+        int want=r->name<0 ? 1 : campaign_object_alive(&campaign,(uint32_t)r->name,!(r->flags&PLACED_BODY_NOT_AUTOMATIC));
+        if(want) pending|=!placed_attempted[i];
         else {
             int have=corpse_find_by_actor(&corpse_pool,PLACED_BODY_ACTOR_ID|placed_resident[i].row);
             if(have>=0) { corpse_remove(&corpse_pool,have);corpse_vis[have].valid=0; }
+            placed_attempted[i]=0;
         }
     }
+    if(!pending) { if(now) placed_settle=0; return; }
+    if(now) placed_bodies_pass();
+    else placed_settle=PLACED_SETTLE_FRAMES+1;   /* the next frames count down; every new event starts the count again */
+}
+
+/* Once a frame (the campaign update's caller): the pass runs when no object event has re-armed the counter for PLACED_SETTLE_FRAMES frames. */
+static void placed_bodies_tick(void) {
+    if(placed_settle>0 && --placed_settle==0) placed_bodies_pass();
 }
 
 /* ---- STUCK hunt (VERBOSE / DEBUG INFO 2+ only; her a10 report 2026-10-25: the marine who leads her to Keyes sticks in a pillar right before the first door into the bridge, and she stuck there too, standing, until she
@@ -6114,7 +6158,7 @@ static void stuck_watch_actors(void) {
 }
 
 static void apply_scripted_objects(void) {
-    placed_bodies_sync();
+    placed_bodies_sync(0);
     for(uint32_t i=0;i<static_placement_count;i++) {
         placement_t *p=&placements[i];
         /* the row's own object (assign_script_names): a row no named object claimed is an unnamed placement, always there */
@@ -7221,7 +7265,8 @@ static int load_models(const char *name) {
                 break;
             }
         }
-        placed_bodies_sync();
+        placed_bodies_reset();   /* the pool was emptied by unload_models: every body of this BSP gets its one try */
+        placed_bodies_sync(1);
         vehicle_models_load(pakf,table,mcount,loaded_as);   /* P-B3: the Warthog (and every simulated type) this BSP places or a script creates, a mesh, never a card */
         for(unsigned k=0;k<WPN_TYPES;k++) {   /* a weapon the player carries, or one lying in this BSP for him to pick up, can be dropped here: its model as a card, as the actors' */
             if(held_models[k]>=0) continue;
@@ -17702,6 +17747,8 @@ static int restore_checkpoint(void) {
     memcpy(cam,checkpoint.eye,12);yaw=checkpoint.yaw;pitch=checkpoint.pitch;campaign_armed=checkpoint.armed;
     weapon.melee_ticks=0;air_time=0;   /* no swing survives a revert */
     actor_death_reset(0);   /* M4: the bodies and the pending weapon drops belong to deaths the revert undid; the animators came back with the snapshot */
+    placed_bodies_reset();  /* ... which emptied the corpse pool: the placed bodies get their one try again (apply_scripted_objects below) */
+    placed_bodies_sync(1);  /* the whole set is known: the nearest bodies to the restored eye stand at once */
     player_death_reset();   /* M4: the revert clock and the dead camera end with the death (the checkpoint was saved by a living player) */
     dialogue_stop();dialogue_music_stop();
     voice_read=voice_write=0;voice_started=0;
@@ -23257,6 +23304,7 @@ static void campaign_step(float dt,const float player[3]) {
     campaign.night_vision=campaign.player_weapon && zoom_level>=0 && weapon.kind==WPN_SNIPER;
     campaign.camera_ticks=scam.timer>0.0f ? scam.timer*30.0f : 0.0f;   /* camera_time: the scripted camera transition's ticks left (script_camera_set / script_camera_update) */
     for(uint32_t k=0;k<campaign.group_count && k<CAMPAIGN_MAX_GROUPS && k<devices.group_count;k++) campaign.group_value[k]=devices_group_get(&devices,k);   /* device_group_get */
+    placed_bodies_tick();   /* MAP_STARTS P5a: the ordered try pass of the placed bodies once a script object events are quiet */
     campaign_update(&campaign,dt,player);
 }
 

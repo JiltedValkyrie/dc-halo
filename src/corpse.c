@@ -60,6 +60,23 @@ int corpse_add(corpse_pool_t *p, const corpse_spawn_t *s, uint32_t frame) {
     return slot;
 }
 
+int corpse_add_placed(corpse_pool_t *p, const corpse_spawn_t *s, uint32_t frame) {
+    if (!p || !s || s->is_player || !s->placed) return -1;
+    int have = corpse_find_by_actor(p, s->actor_id);
+    if (have >= 0) return have;
+    int free_slots = 0;
+    for (int i = 0; i < CORPSE_ACTOR_SLOTS; i++) free_slots += !p->c[i].used;
+    if (free_slots <= CORPSE_ACTOR_RESERVE) return -1;   /* corpse_add would find a free slot: it never reaches the eviction path */
+    return corpse_add(p, s, frame);
+}
+
+int corpse_placed_try(corpse_pool_t *p, uint8_t *attempted, const corpse_spawn_t *s, uint32_t frame) {
+    if (!p || !attempted || !s) return -1;
+    if (*attempted) return s->placed ? corpse_find_by_actor(p, s->actor_id) : -1;
+    *attempted = 1;
+    return corpse_add_placed(p, s, frame);
+}
+
 void corpse_mark_visible(corpse_pool_t *p, int slot, uint32_t frame) {
     if (!p || slot < 0 || slot >= CORPSE_MAX || !p->c[slot].used) return;
     p->c[slot].seen = 1;
