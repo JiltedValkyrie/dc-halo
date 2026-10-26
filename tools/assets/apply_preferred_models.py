@@ -97,8 +97,10 @@ def package_tiers(pkg: dict, donor_blob: bytes):
 
 
 def package_extras(pkg: dict, bitmap_of: dict) -> list:
-    """actor.json "extras": {name: {texture, kind}} -> [(bitmap tag, kind)]: part-less textures the runtime uses (Cortana's code rain tile)."""
-    return [(bitmap_of[name], (spec or {}).get("kind", "additive")) for name, spec in sorted((pkg["meta"].get("extras") or {}).items())]
+    """actor.json "extras": {name: {texture, kind, role}} -> [(bitmap tag, kind, role)]: part-less textures the runtime uses (Cortana's code
+    rain tile, role "rain", the default; her glint tile, role "glint": custom_models.EXTRA_ROLES)."""
+    return [(bitmap_of[name], (spec or {}).get("kind", "additive"), (spec or {}).get("role", "rain"))
+            for name, spec in sorted((pkg["meta"].get("extras") or {}).items())]
 
 
 def build(donor_blob: bytes, pkg: dict, groups: dict, materials: dict, bitmap_of: dict, skin, jiggle: bool = False) -> tuple:

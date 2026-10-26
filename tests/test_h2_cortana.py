@@ -208,6 +208,46 @@ class PreferredSwap(unittest.TestCase):
         self.assertEqual(len(self.shaders_of()), 2)
         self.assertEqual(len([n for n in self.preferred_rows().values() if n.endswith("rain")]), 1)
 
+    def write_cortana2(self, glint_role="glint"):
+        """The cortana2 package shape (h2_cortana.package with a glint): an alpha material, the rain extra and the glint extra."""
+        from PIL import Image
+        png, tile = io.BytesIO(), io.BytesIO()
+        Image.new("RGBA", (8, 8), (10, 20, 200, 140)).save(png, "PNG")
+        Image.new("RGBA", (32, 32), (50, 120, 90, 255)).save(tile, "PNG")
+        meta = {"format": 1, "donor": "characters\\cortana\\cortana", "materials": {"cortana": {"texture": "t.png", "kind": "alpha"}},
+                "extras": {"cortana_rain": {"texture": "t.png", "kind": "additive"},
+                           "cortana_glint": {"texture": "g.png", "kind": "additive", "role": glint_role}}}
+        with zipfile.ZipFile(self.pkg, "w") as z:
+            z.writestr("actor.json", json.dumps(meta))
+            z.writestr("model.obj", TRI.format(mat="cortana"))
+            z.writestr("t.png", png.getvalue())
+            z.writestr("g.png", tile.getvalue())
+            z.writestr("skin.json", skin_text(self.nodes, [[0, 0, 32767]] * 3))
+
+    def test_cortana2_alpha_material_rain_and_glint_extras(self):
+        """cortana2: the material is alpha (kind 1, a 4444 texture), the rain extra keeps SHADER_RAIN, the glint extra gets SHADER_GLINT."""
+        prefix = "preferred\\characters\\cortana\\cortana\\"
+        self.write_cortana2()
+        apm.apply(self.root)
+        rows = self.preferred_rows()
+        self.assertEqual(sorted(rows.values()), [prefix + "cortana", prefix + "cortana_glint", prefix + "cortana_rain"])
+        by_name = {n.rsplit("\\", 1)[1]: i for i, n in rows.items()}
+        shaders = self.shaders_of()
+        self.assertEqual(len(shaders), 3)
+        self.assertEqual((shaders[0][2], shaders[0][3]), (cu.KINDS["alpha"], by_name["cortana"]))
+        self.assertEqual(shaders[0][4] & (cu.SHADER_RAIN | cu.SHADER_GLINT), 0)
+        flags = {s[3]: s[4] for s in shaders[1:]}
+        self.assertEqual(flags, {by_name["cortana_glint"]: cu.SHADER_GLINT, by_name["cortana_rain"]: cu.SHADER_RAIN})
+        import convert_bitmaps as cbm
+        fmt = {r[0]: r[5] for r in cu.read_bitmaps((self.root / "bitmaps.pak").read_bytes()) if r[1] == 0}
+        self.assertEqual(fmt[by_name["cortana"]], cbm.FMT_4444)    # partial alpha: ARGB4444
+        self.assertEqual(fmt[by_name["cortana_glint"]], cbm.FMT_565)   # opaque tile, drawn additive
+
+    def test_an_unknown_extra_role_is_refused(self):
+        self.write_cortana2(glint_role="sparkle")
+        with self.assertRaises(cu.CustomModelError):
+            apm.apply(self.root)
+
 
 HALO_ENHANCED = "characters\\cortana\\halo_enhanced\\halo_enhanced"
 
@@ -327,6 +367,52 @@ class RainTile(unittest.TestCase):
     def test_runtime_flag_matches_the_c_define(self):
         text = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
         self.assertIn(f"#define MODEL_SHADER_RAIN {cu.SHADER_RAIN}u", text)
+
+
+class Cortana2Bake(unittest.TestCase):
+    """cortana2 (docs/plans/SH4DER_CORTANA.md): the texture bake and the glint tile, and their numbers against the storyboard and the library."""
+
+    def test_constants_are_the_storyboards_and_the_librarys(self):
+        import importlib.util
+        import re
+        spec = importlib.util.spec_from_file_location("sb", ROOT / "tools" / "sh4der_cortana_storyboard.py")
+        sb = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sb)
+        pairs = ((hc.C2_BODY, sb.BODY), (hc.C2_FLESH_GAIN, sb.FLESH_GAIN), (hc.C2_TINT_MIX, sb.TINT_MIX), (hc.C2_FLESH_ALPHA, sb.FLESH_ALPHA),
+                 (hc.C2_TRIM_ALPHA, sb.TRIM_ALPHA), (hc.C2_STROKE_GAIN, sb.STROKE_GAIN), (hc.GLINT_INDEX, sb.GLINT["bitmap"]))
+        for ours, theirs in pairs:
+            self.assertAlmostEqual(ours, theirs, places=9)
+        for ours, theirs in ((hc.C2_H2_TINT, sb.H2_TINT), (hc.C2_STROKE, sb.STROKE), (hc.GLINT_TINT, sb.GLINT["tint"])):
+            self.assertEqual(tuple(ours), tuple(theirs))
+        header = (ROOT / "third_party" / "sh4der-core" / "include" / "sh4der_core.h").read_text(encoding="utf-8")
+        self.assertAlmostEqual(float(re.search(r"#define SH4DER_CORE_BODY\s+([0-9.]+)f", header).group(1)), hc.C2_BODY, places=6)
+        self.assertTrue(hc.CORTANA2)
+
+    @unittest.skipUnless(HAVE_H2, "needs export/h2/maps (Halo 2 disc)")
+    def test_texture_trim_opaque_flesh_translucent_and_4444(self):
+        import convert_bitmaps as cbm
+        mp = h2map.H2Map(hc.H2_SOURCE)
+        img = hc.texture(mp)
+        a = np.asarray(img).astype(float) / 255
+        h2a = np.asarray(mp.bitmap(hc.H2_TEXTURE)).astype(float)[..., 3] / 255
+        self.assertEqual(img.size, (512, 512))
+        np.testing.assert_allclose(a[h2a < 0.02][:, 3], hc.C2_TRIM_ALPHA, atol=0.03)    # the bands: opaque
+        np.testing.assert_allclose(a[h2a > 0.98][:, 3], hc.C2_FLESH_ALPHA, atol=0.03)   # the flesh: translucent
+        flesh = a[h2a > 0.98][:, :3].mean(0)
+        self.assertGreater(flesh[2], flesh[0])
+        self.assertGreater(flesh[0], flesh[1])     # violet-blue: blue, then red, then green
+        self.assertGreater(a[h2a < 0.02][:, :3].max(), 0.9)   # bright strokes in the bands
+        self.assertEqual(cu.encode_image(img)["fmt"], cbm.FMT_4444)
+
+    @unittest.skipUnless(HAVE_A10, "assets_build/a10 not built")
+    def test_glint_tile_is_ces_soft_flare_tinted(self):
+        img = hc.glint_texture()
+        a = np.asarray(img).astype(float) / 255
+        self.assertEqual(img.size, (32, 32))
+        self.assertEqual(a[..., 3].min(), 1.0)
+        peak = a[..., :3].reshape(-1, 3)[a[..., :3].sum(-1).argmax()]
+        np.testing.assert_allclose(peak / peak.max(), np.array(hc.GLINT_TINT) / max(hc.GLINT_TINT), atol=0.03)
+        self.assertLess(a[0, 0, :3].sum(), a[16, 16, :3].sum())   # soft: dark corner, bright middle
 
 
 class CutTriangle(unittest.TestCase):
