@@ -58,17 +58,21 @@ A Halo CE level for scale: b30a is 42.0k triangles, 2.04 MB `.dcb`, 0.75 MB `.dc
   ground). It is an interior arena, not an open one.
 * Scenery, crates, machines (Zanzibar's wheel and gate), the sky tag and the Halo 2 audio are not part of the BSP files and not converted (static stand-ins later; no animation).
 
-## 4. What the lead has to wire (not in the H2b patches)
+## 4. Wired (H2b P6) and what is left
 
-1. `src/firefight.h`: `FF_PICKS` and `ff_pick_names` get the new row(s) (the baked header says `pick 12` for the first Halo 2 map), the menu's ARENA row and OUTPOST's `opm_arenas`
-   (the WAR GAMES contracts) name it. The generated header defines `ff_bsp_arenas[]` as the Halo CE one does: the rows are meant to be appended to that table (or the bake's
-   rows pasted into `firefight_arenas.h` through `arena_bake.py`), then `tests/test_firefight_arena.py` pins them.
-2. `tools/assets/build_map.py`: after `stage_firefight_host(...)` call `stage_h2_arena.stage(<h2 out>, <host folder>, "lockout")` for each host that offers it
-   (`level.c ff_hosts`: c40 / d40 / b30, `ffc40` on disc 1). `stage_firefight_host` copies the arena's BSP files only for names in `FIREFIGHT_FLOOD_BSPS`; `stage_h2_arena.py` is the Halo 2 one.
-   The host's `.dcm` carries the biped physics rows the mover needs: **`--phys-from <host .dcm>` on `convert_h2bsp.py`, or `stage_h2_arena.stage()`, which splices the host's rows
-   into the arena's `.dcm`** (it reads them from any `<host>/bsp/*.dcm`). Without them the mover rejects the actors.
-3. `--tag-base`: the Halo 2 texture ids are synthetic (default 50000). `stage_h2_arena.py` refuses an id below the host's tag count or at 65,536 and over; `level.c find_entry` matches the
-   u32 against the pak's entries.
+LOCKOUT is ARENA pick 12 (`firefight.h FF_PICK_H2`, `FF_PICKS` 13, `ff_pick_names`; `menu.h MENU_FF_ARENAS` 13, `menu_draw.c` names, card note and HIGH SCORES suffix). It is a
+free-play ARENA row like HIGH GROUND: no OUTPOST contract names it yet (`opm_of_pick(12)` is -1; `opm_arenas` is not touched, the linear MISSIONS chain of
+[OUTPOST_MISSIONS.md](OUTPOST_MISSIONS.md) section 2 gives a WAR GAMES contract its `bsp_pick` 12).
+
+* **Rows.** `src/firefight_arenas.h` holds two Halo 2 rows (hosts c40 and b30), baked by `arena_bake.py` from `assets_build/h2/lockout` (`python tools/assets/convert_h2bsp.py lockout.map --out assets_build/h2/lockout`,
+  needs her `lockout.map`). `arena_bake.py --check` compares the whole table when that folder exists and the Halo CE part alone when it does not; a rewrite without the folder is refused
+  (it would drop the Halo 2 rows).
+* **Staging.** `build_map.py stage_h2_arenas(host, dst)` runs at the end of `stage_map` (campaign map folders c40, b30) and of `stage_firefight_host` (`ffc40` on disc 1): `stage_h2_arena.stage()`
+  puts `bsp/lockout.*` beside the host's own BSPs, splices the host's biped rows into the `.dcm`, and merges the Halo 2 textures into the host's `bitmaps.pak`. Without `assets_build/h2/lockout`
+  nothing is staged and `level.c firefight_bsp_arena_find` (it opens `bsp/<name>.dcb`) simply does not offer the arena.
+* **Tag ids.** The Halo 2 texture ids are synthetic (default 50000); `stage_h2_arena.py` refuses an id below the host's tag count or at 65,536 and over.
+* **Rules.** The arena plays by PURGATORY's rules (`arena` 0: music, ring, spawn circle), Halo's own gravity (`level.c`, every BSP arena), the barrier 22 wu out like the other pieces. The row has 4 starts, 20 ring spots and 23
+  spawn spots (`tests/firefight_arena_test.c` allows a Halo 2 row fewer than 24: `level.c` walks `spawn_count`).
 
 ## 5. What no boot has proven (the dev image she boots)
 
