@@ -7151,7 +7151,7 @@ static int load_models(const char *name) {
     placement_count = static_placement_count = 0;
     card_count = 0;
     for (uint32_t j = 0; j < model_count; j++)
-        models[j].placement_card = models[j].placement_mesh = models[j].held_card = 0;
+        models[j].placement_card = models[j].placement_mesh = models[j].held_card = models[j].held_mesh = 0;
     for (unsigned k = 0; k < WPN_TYPES; k++) held_models[k] = -1;
     held_extra_count = 0;
     grenade_models[0] = grenade_models[1] = -1;
@@ -11934,12 +11934,12 @@ static void load_cards(void) {
         int pick = -1;
         for (uint32_t i = 0; i < model_count; i++) {
             int requested = model_card_requested(&models[i]);
-            int held = models[i].held_card && !cinema_mode;   /* a weapon an armed actor holds: drawn only as its card */
+            int held = models[i].held_card && !models[i].held_mesh && !cinema_mode;   /* a weapon an armed actor holds: drawn only as its card (a held_mesh sword is its mesh: no atlas) */
             int far = models[i].far_card && !cinema_mode;      /* far scenery: the card stands in past the mesh reach */
             int ship = models[i].enemy_ship && !cinema_mode;   /* an enemy ship's far card (user ruling 2026-10-21) */
             if ((requested || held || far || ship) && !models[i].card_tried &&
-                (pick < 0 || (held && !(models[pick].held_card && !cinema_mode)) ||
-                 (held == (models[pick].held_card && !cinema_mode) && uses[i] > uses[pick]))) pick = (int)i;   /* held weapons and grenades before the scenery: they have no placement uses to rank by */
+                (pick < 0 || (held && !(models[pick].held_card && !models[pick].held_mesh && !cinema_mode)) ||
+                 (held == (models[pick].held_card && !models[pick].held_mesh && !cinema_mode) && uses[i] > uses[pick]))) pick = (int)i;   /* held weapons and grenades before the scenery: they have no placement uses to rank by */
         }
         if (pick < 0)
             break;
@@ -25087,8 +25087,8 @@ static int cinematic_card_complete(const model_t *m) {
 static void preload_model_textures(int heroes_only) {
     for(uint32_t i=0;i<model_count;i++) {
       if (cinema_mode && models[i].cinema_invisible) continue;   /* every actor and .pl row of it is hidden in this cutscene BSP */
-      /* a weapon only actors hold is drawn as its card: no mesh textures unless a pickup of it lies in this BSP */
-      if (!cinema_mode && models[i].held_card && !models[i].placement_mesh && !models[i].placement_card) continue;
+      /* a weapon only actors hold is drawn as its card: no mesh textures unless a pickup of it lies in this BSP (a held_mesh sword is its mesh: preloaded) */
+      if (!cinema_mode && models[i].held_card && !models[i].held_mesh && !models[i].placement_mesh && !models[i].placement_card) continue;
       if (heroes_only && (!(models[i].character || models[i].hero || models[i].movie_star_model ||
                             model_mesh_requested(&models[i])) ||
                           (model_card_requested(&models[i]) && !model_mesh_requested(&models[i])))) continue;
