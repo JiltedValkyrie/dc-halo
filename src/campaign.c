@@ -533,7 +533,7 @@ static int validate(campaign_t *c) {
                 if (in->a==CAMP_ALLEGIANCE && (in->b>=CAMPAIGN_GAME_TEAMS || in->c>=CAMPAIGN_GAME_TEAMS || (in->value!=0.0f && in->value!=1.0f))) return 0;   /* two game teams, create or remove */
                 if (in->a==CAMP_WAKE && in->b>=c->track_count) return 0;
                 if (in->a==CAMP_BSP && in->b>=CAMPAIGN_MAX_BSPS) return 0;   /* a script's switch_bsp */
-                if (in->a==CAMP_PLAYER && (in->c>CAMP_PLAYER_FACING || (in->c==CAMP_PLAYER_FACING && in->b>=c->point_count) || ((in->c==CAMP_PLAYER_HUD_SHOW || in->c==CAMP_PLAYER_HUD_BLINK) && in->b>CAMP_HUD_MOTION) ||
+                if (in->a==CAMP_PLAYER && (in->c>CAMP_PLAYER_SUSPENDED || (in->c==CAMP_PLAYER_SUSPENDED && in->b>1) || (in->c==CAMP_PLAYER_FACING && in->b>=c->point_count) || ((in->c==CAMP_PLAYER_HUD_SHOW || in->c==CAMP_PLAYER_HUD_BLINK) && in->b>CAMP_HUD_MOTION) ||
                                            !(in->value>=0.0f) || in->value>65535.0f)) return 0;
                 if (in->a==CAMP_CAMERA && (in->c>CAMP_CAMERA_NEAR_CLIP || (in->c==CAMP_CAMERA_SKIP && in->b>1) || (in->c==CAMP_CAMERA_NEAR_CLIP && !(in->value>=0.0f && in->value<1.0f)))) return 0;
                 if (in->a==CAMP_SHAKE && (in->c>1 || in->b+2u>=c->global_count)) return 0;

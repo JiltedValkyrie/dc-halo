@@ -33,6 +33,15 @@ class ModuleTests(unittest.TestCase):
         for name in ("NAME", "STRICT", "PLAYABLE", "FLAGS", "MOVIES", "SKIPPED_STATICS", "SCOPE", "LIMITATIONS", "bsp_names", "threads", "point_bsp", "strict_starts", "startup_tracks"):
             self.assertTrue(hasattr(m, name), name)
 
+    def test_player_aux_matches_the_header_enum(self):
+        """MAP_STARTS P7 / P8: PLAYER_AUX (the converter) and CAMP_PLAYER_* (src/campaign.h) number the player events the same."""
+        import re
+        text = (ROOT / "src/campaign.h").read_text(encoding="utf-8")
+        body = re.sub(r"/\*.*?\*/", "", re.search(r"enum \{ (CAMP_PLAYER_INPUT.*?)\};", text, re.S).group(1), flags=re.S)
+        names = [n.strip() for n in body.split(",")]
+        header = {n[len("CAMP_PLAYER_"):].lower(): i for i, n in enumerate(n for n in names if n)}
+        self.assertEqual(header, cc.PLAYER_AUX)
+
     def test_only_a50_prunes_globals(self):
         self.assertFalse(getattr(campaign_maps.load("a10"), "PRUNE_UNUSED_GLOBALS", False))   # a10's package stays byte-identical (test_campaign_split)
         self.assertFalse(getattr(campaign_maps.load("a30"), "PRUNE_UNUSED_GLOBALS", False))

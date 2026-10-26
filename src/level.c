@@ -388,7 +388,7 @@ typedef struct {
 } script_camera_t;
 static camera_point_t *camera_points;
 static uint32_t camera_point_count;
-static int player_input_off, cinematic_on, look_invert_script = -1, look_inverted_now, joystick_normal_now;
+static int player_input_off, cinematic_on, look_invert_script = -1, look_inverted_now, joystick_normal_now, player_suspended;   /* player_suspended: unit_suspended (player0), MAP_STARTS P8 */
 /* The unscaled maxima the scripts divide by (unit_scripting_commands.c:93 unit_scripting_set_current_vitality_of divides by
  * object.maximum_body/shield_vitality, the tag value before the difficulty rows). The cyborg's own 75 / 75 (weapons.bin player body,
  * gameplay_set_player_max(-1,-1)) is the default everywhere; only a script (the a10 Normal tutorial: 100 / 75) changes it. */
@@ -410,7 +410,7 @@ static struct {
     float head,fall;
     int grounded;
     uint8_t hud_hide,hud_blink;
-    int player_input_off,cinematic_on,look_invert_script;
+    int player_input_off,cinematic_on,look_invert_script,player_suspended;
     float player_max_body,player_max_shield;
     script_camera_t scam;
     vehicles_t vehicles;                /* P-B6 (vehicles spec D11): the vehicle table, bit for bit (poses, seats, riders), valid only when vehicles_valid */
@@ -3928,6 +3928,7 @@ static void apply_player_event(const campaign_event_t *e) {
         break;
     case CAMP_PLAYER_INVERT_PITCH: look_invert_script=e->arg!=0;break;
     case CAMP_PLAYER_DAMAGE: player_script_damage(e->arg,e->value);break;
+    case CAMP_PLAYER_SUSPENDED: player_suspended=e->arg!=0;break;   /* a saved game (the VMU) does not keep it: the intro that sets it also clears it */
     case CAMP_PLAYER_FACING:   /* hs_library_external.c hs_object_orient (:948) with set_facing only: player_control_set_facing to the flag's facing, the position is not moved */
         if(e->arg<campaign.point_count) { yaw=campaign.points[e->arg].yaw;pitch=campaign.points[e->arg].pitch; }
         break;
@@ -17674,7 +17675,7 @@ static void save_checkpoint(void) {
     checkpoint.music=campaign_music;checkpoint.music_volume=campaign_music_volume;checkpoint.music_alt=campaign_music_alt;
     checkpoint.head=player_head;checkpoint.fall=player_fall;checkpoint.grounded=player_grounded;
     checkpoint.hud_hide=hud_hide;checkpoint.hud_blink=hud_blink;
-    checkpoint.player_input_off=player_input_off;checkpoint.cinematic_on=cinematic_on;checkpoint.look_invert_script=look_invert_script;
+    checkpoint.player_input_off=player_input_off;checkpoint.cinematic_on=cinematic_on;checkpoint.look_invert_script=look_invert_script;checkpoint.player_suspended=player_suspended;
     checkpoint.player_max_body=player_max_body;checkpoint.player_max_shield=player_max_shield;checkpoint.scam=scam;
     if(skip_window) skip_saved=1;   /* the save cinematic_skip_start asked for is written: accept may revert to it now */
 }
@@ -17698,7 +17699,7 @@ static int restore_checkpoint(void) {
     campaign_music=checkpoint.music;campaign_music_volume=checkpoint.music_volume;campaign_music_alt=checkpoint.music_alt;
     player_head=checkpoint.head;player_fall=checkpoint.fall;player_grounded=checkpoint.grounded;
     hud_hide=checkpoint.hud_hide;hud_blink=checkpoint.hud_blink;
-    player_input_off=checkpoint.player_input_off;cinematic_on=checkpoint.cinematic_on;look_invert_script=checkpoint.look_invert_script;
+    player_input_off=checkpoint.player_input_off;cinematic_on=checkpoint.cinematic_on;look_invert_script=checkpoint.look_invert_script;player_suspended=checkpoint.player_suspended;
     player_max_body=checkpoint.player_max_body;player_max_shield=checkpoint.player_max_shield;scam=checkpoint.scam;
     apply_scripted_objects();   /* the created / destroyed objects come back with the campaign state */
     vehicle_checkpoint_restore();   /* P-B6: the saved vehicle table and seat come back with the BSP load that follows (a saved game: placements, on foot) */
@@ -17929,7 +17930,7 @@ static int save_apply(const save_t *s) {
     checkpoint.head=s->head>0.0f ? s->head : COLL_HEAD;checkpoint.fall=0;checkpoint.grounded=0;
     checkpoint.music=s->music;checkpoint.music_volume=s->music_volume;checkpoint.music_alt=(int)s->music_alt;
     checkpoint.hud_hide=s->hud_hide;checkpoint.hud_blink=s->hud_blink;
-    checkpoint.player_input_off=s->input_off;checkpoint.cinematic_on=s->cinematic_on;checkpoint.look_invert_script=s->look_invert;
+    checkpoint.player_input_off=s->input_off;checkpoint.player_suspended=0;checkpoint.cinematic_on=s->cinematic_on;checkpoint.look_invert_script=s->look_invert;
     checkpoint.player_max_body=s->max_body>0.0f ? s->max_body : 75.0f;checkpoint.player_max_shield=s->max_shield;
     if(s->max_body>0.0f) gameplay_set_player_max(&checkpoint.combat,s->max_body,s->max_shield); else gameplay_set_player_max(&checkpoint.combat,-1.0f,-1.0f);
     checkpoint.combat.player.shield_off=s->shield_off;   /* the setter derives it from the maximum; the save's flag wins as before */
@@ -24103,7 +24104,9 @@ resident_fallback:
             throttle_left = walk_mode && speed > 0 ? -strafe / speed : 0.0f;
             float lift = debug ? 0 : ((st->buttons & CONT_A) ? 1 : 0) - ((st->buttons & CONT_B) ? 1 : 0);
             set_camera();
-            if (walk_mode && coll_loaded()) {
+            if (walk_mode && campaign_mode && player_suspended) {   /* units.c:2299 unit_suspended: bipeds.c:4013 holds the biped where it is (no fall, no walk); the look above still turns */
+                fall_speed = 0;
+            } else if (walk_mode && coll_loaded()) {
                 /* body = two spheres (feet at pos, head COLL_HEAD above; the eye is OpenCE's camera height, coll_eye_offset); walls and ceilings
                  * come from the collision BSP, gravity 3.2 wu/s^2 (9.8 m/s^2) */
                 float head=campaign_mode?player_head:COLL_HEAD,eye=coll_eye_offset(head);
@@ -25513,7 +25516,7 @@ static int campaign_begin_state(unsigned difficulty) {
     campaign_armed=0;weapon.melee_ticks=0;air_time=0;
     player_death_reset();   /* M4: a new game or a map reset: no revert clock, no dead camera */
     hud_hide=hud_blink=0;
-    player_input_off=cinematic_on=0;world_near_z=near_z=NEAR_Z_WORLD;look_invert_script=-1;player_max_body=player_max_shield=75.0f;gameplay_set_player_max(&gameplay,-1.0f,-1.0f);memset(&scam,0,sizeof(scam));
+    player_input_off=cinematic_on=player_suspended=0;world_near_z=near_z=NEAR_Z_WORLD;look_invert_script=-1;player_max_body=player_max_shield=75.0f;gameplay_set_player_max(&gameplay,-1.0f,-1.0f);memset(&scam,0,sizeof(scam));
     hud_game_screen_reset();
     player_head=COLL_HEAD;player_fall=0;player_grounded=0;
     voice_read=voice_write=0;voice_started=0;
