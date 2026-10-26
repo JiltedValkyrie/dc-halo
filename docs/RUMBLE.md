@@ -77,7 +77,9 @@ What the campaign lacked (the correction above) and what both modes play now. Th
   single point where anything reaches the pack, multiplies the summed level by the percent (`rf_power_step_scaled`), then takes the same 0..7 power step (at least 1 unless OFF, never above 7), so it covers gun kicks,
   melee, damage taken, explosions and cutscene shakes. 100 % is bit for bit the old output. `level.c rumble_tick` reads `menu_t.rumble_strength` each frame (the pause menu changes it mid level).
   Saved in HALOCFG byte 321 bits 5-7 as index + 1, no version step; an older save reads 100 %, never OFF (docs/CONTROLS.md).
-  A pause (the pause menu and the help screen) stops the pack at once (`rumble_clear` on entry, no `rumble_update` while paused) and the paused menu hands a changed strength on (`rumble_apply_strength`).
+  A pause (the pause menu and the help screen) stops the pack at once (`rumble_pause(1)`: gun kicks end, `rumble_update` sends nothing while paused) and the resume (`rumble_pause(0)`) starts from silence; a running
+  scripted shake / rumble (campaign script, cinematic) is kept and carries on after the resume, as OpenCE's global scripted effect does (`rumble_clear` would drop it; it is for level changes). The paused menu hands a
+  changed strength on (`rumble_apply_strength`). `tests/rumble_behavior_test.c` runs `src/rumble.c` against a stubbed pack: strength steps, OFF, pause silence, the scripted effect surviving a pause.
 - **Dreamcast mapping** (one motor, 7 power steps, frequency preset 26 unchanged): the two motors are summed and clamped as before; `RF_SCALE` 0.30 keeps a shot subtle (a rifle round is
   power step 2 of 7, the loudest class, the shotgun, step 4); a kick lasts at least `RF_MIN_SECONDS` 0.08 s because a Jump Pack's motor needs about that long to be felt (an ESTIMATE,
   no boot yet) and its envelope is stretched with it. Halo 2's ranged functions and the `scale_floor` are not used (the triggers have neither).

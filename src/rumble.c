@@ -44,6 +44,7 @@ static int tags_open;
 static uint32_t frag_explosion_tag = GP_INVALID_ID;
 static float scripted_motors[2], scripted_max, scripted_timer, scripted_total, scripted_scale;
 static int scripted_active, scripted_stopping;
+static int paused;   /* rumble_pause: the pack is silent and rumble_update sends nothing; the scripted effect and its timers wait where they were */
 
 static float clamp01(float x) { return x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x; }
 
@@ -180,6 +181,7 @@ void rumble_init(void) {
     memset(scripted_motors, 0, sizeof(scripted_motors));
     scripted_max = scripted_timer = scripted_total = scripted_scale = 0.0f;
     scripted_active = scripted_stopping = 0;
+    paused = 0;
     memset(damage_cache, 0, sizeof(damage_cache));
     memset(variant_cache, 0, sizeof(variant_cache));
     damage_cursor = variant_cursor = 0;
@@ -267,6 +269,7 @@ float rumble_scripted_scale(void) {
 }
 
 void rumble_update(float dt) {
+    if (paused) return;
     maple_device_t *current = maple_enum_type(0, MAPLE_FUNC_PURUPURU);
     int current_valid = current && current->valid;
     if (current != pack || current_valid != pack_was_valid) last_effect = UINT32_MAX;
@@ -304,11 +307,22 @@ void rumble_update(float dt) {
     send_level(clamp01(clamp01(levels[0]) + clamp01(levels[1])));
 }
 
+/* The game pauses (the pause menu, the help screen): the pack goes silent now and stays so until the resume. Gun kicks in flight end; a running scripted shake / rumble (campaign
+ * script, cinematic) is kept as it was and carries on after the resume, as OpenCE's global scripted effect does while the game is paused (rumble_clear would drop it). */
+void rumble_pause(int on) {
+    paused = on != 0;
+    if (paused) {
+        memset(impulses, 0, sizeof(impulses));
+        send_level(0.0f);
+    }
+}
+
 void rumble_clear(void) {
     memset(impulses, 0, sizeof(impulses));
     memset(scripted_motors, 0, sizeof(scripted_motors));
     scripted_max = scripted_timer = scripted_total = scripted_scale = 0.0f;
     scripted_active = scripted_stopping = 0;
+    paused = 0;
     send_level(0.0f);
 }
 
