@@ -70,7 +70,7 @@ A Halo CE level for scale: b30a is 42.0k triangles, 2.04 MB `.dcb`, 0.75 MB `.dc
 
 ## 4. Wired (H2b P6, P8) and what is left
 
-LOCKOUT is ARENA pick 12, ZANZIBAR 13 and MIDSHIP 14 (`firefight.h FF_PICK_H2`, `FF_PICKS` 15, `ff_pick_names`; `menu.h MENU_FF_ARENAS` 15, `menu_draw.c` names, card notes and HIGH SCORES suffix). They are
+LOCKOUT is ARENA pick 12, ZANZIBAR 13, MIDSHIP 14 and IVORY TOWER 15 (`firefight.h FF_PICK_H2`, `FF_PICKS` 16, `ff_pick_names`; `menu.h MENU_FF_ARENAS` 16, `menu_draw.c` names, card notes and HIGH SCORES suffix). They are
 free-play ARENA rows like HIGH GROUND: no OUTPOST contract names it yet (`opm_of_pick(12)` and `(13)` are -1; `opm_arenas` is not touched, the linear MISSIONS chain of
 [OUTPOST_MISSIONS.md](OUTPOST_MISSIONS.md) section 2 gives a WAR GAMES contract its `bsp_pick` 12).
 
