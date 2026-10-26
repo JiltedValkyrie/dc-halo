@@ -235,6 +235,12 @@ def point_leaf(col: dict, p) -> int:
     raise H2Error("bsp3d walk did not end")
 
 
+def point_cluster(b, p) -> int:
+    """The cluster holding p (collision leaf -> surface range cluster), or -1 when p is in solid / outside."""
+    leaf = point_leaf(b.collision, p)
+    return -1 if leaf < 0 or leaf >= len(b.leaf_cluster) else int(b.leaf_cluster[leaf])
+
+
 def instance_transform(m: bytes, off: int):
     """(scale, R rows = forward, left, up, position) of an instance (transform4x3f). world = position + scale * (x forward + y left + z up)
     (CONFIRMED: retail 0x10cf80 and orthonormal rotations on 10 BSPs)."""
@@ -278,6 +284,10 @@ class Bsp:
                 raise H2Error(f"instance {k}: definition {di} of {dn}")
             scale, R, P = instance_transform(mp.m, ib)
             self.instances.append(dict(definition=di, scale=scale, R=R, position=P, lightmap_policy=struct.unpack_from("<H", mp.m, ib + 0x56)[0]))
+        # sbsp +0x2C surface ranges (8: s16 cluster, s16 count, s32 first triangle ref), one per collision leaf: leaf -> cluster. CONFIRMED (decomp
+        # 0x1e1500 actor_update_bsp_locations indexes it with the 0x14a280 leaf; data: count = leaves, cluster < cluster count)
+        rn, ro = rg.block(sb, 0x2C)
+        self.leaf_cluster = np.frombuffer(mp.m, "<i2", rn * 4, ro).reshape(-1, 4)[:, 0].astype(np.int64) if rn else np.zeros(0, np.int64)
         pn, po = rg.block(sb, SB_PORTALS[0])
         self.portals = []
         for k in range(pn):
