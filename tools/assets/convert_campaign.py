@@ -561,6 +561,26 @@ class Compiler:
             self.dormant_names.append(script)
         self.wake_patches.append((self.event("wake", NONE), script))
 
+    def thread_parks(self, script):
+        """Whether the thread script's body calls (sleep -1) anywhere: such a thread is asleep until a `wake` (hs_evaluate_sleep, hs_runtime.c:2570-2645)."""
+        stack = [self.roots[script]["root"]]
+        seen = set()
+        while stack:
+            datum = stack.pop()
+            if datum == NONE or datum in seen or datum not in self.nodes:
+                continue
+            seen.add(datum)
+            name, args, node = self.parse(datum)
+            if name is None:
+                continue
+            if name == "sleep" and len(args) == 1:   # (sleep N script) is the thread sleep/kill of another script, not this one's own sleep
+                try:
+                    if self.constant(args[0]) == -1: return True
+                except (ValueError, KeyError, TypeError, IndexError):
+                    pass
+            stack.extend(args)
+        return False
+
     def sleep_forever(self):
         """`(sleep -1)`: hs_evaluate_sleep gives the calling thread sleep_until NONE-1, so it sleeps until a `wake` of it (hs_wake) and never otherwise.
         A wait on a false condition without a timeout is exactly that: nothing but CAMP_WAKE gets the track past it."""
@@ -1815,7 +1835,13 @@ class Compiler:
             # track that this CAMP_WAKE starts, or whose sleep (`delay`, `wait`, `sleep -1`) it ends (spec D2).
             script = self.inv["scripts"][self.nodes[args[0]]["data"] & 0xffff]["name"]
             if script in self.thread_names:
-                self.note(datum, "Woken script is already a running track")
+                if self.thread_parks(script):
+                    # A thread that parks itself with (sleep -1) (b40 general_save: the script every save volume wakes) is only ever run again by this wake.
+                    # hs_runtime.c hs_wake (:1468): sleep_until = 0 ends that sleep, never queued; the track is already there, so no dormant track is made.
+                    self.wake_patches.append((self.event("wake", NONE), script))
+                    self.note(datum, "Woken script is a running track parked by (sleep -1): the wake is a CAMP_WAKE event")
+                else:
+                    self.note(datum, "Woken script is already a running track")
             elif script in getattr(self.map, "INLINE_DORMANT", ()) and script not in self.inline_stack:
                 # Track table relief (b40, 170 tracks against 160): a dormant script that never sleeps runs to its end in the tick it is woken, so its body is compiled at the wake site
                 # instead of getting a track. Departure: OpenCE (hs_runtime.c hs_wake) runs it on the next script update, here it runs in the waker's tick.
