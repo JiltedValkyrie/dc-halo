@@ -105,6 +105,13 @@ unsigned controls_look_latch(const controls_out_t *out, float threshold);
  * this is the map the frame evaluates (and the HUD prompts name). */
 int controls_dual_fallback(int scheme, const controls_input_t *in);
 const controls_map_t *controls_effective_map(const controls_map_t *maps, int scheme, const controls_input_t *in);
+/* The second stick's rest value and whether it is a stick at all (controls_dc.c keeps one of these). The state starts again, rest and "seen to move" forgotten, when another pad answers, when its capability
+ * bits change, or when no pad answered in between (KOS keeps the same device pointer for a slot across an unplug and replug, so the pointer alone cannot tell a new pad). */
+typedef struct { const void *id; unsigned caps; int valid, rest_set, seen; int8_t rest_rx, rest_ry; } controls_stick2_t;
+void controls_stick2_absent(controls_stick2_t *st);   /* no pad answered this poll */
+/* One poll of a present pad: id its device, caps its capability bits (any value that changes with the pad's kind), rx / ry the second stick now. Fills the rest value; returns 1 when the
+ * stick has been seen to move 48 or more from its rest. */
+int controls_stick2_poll(controls_stick2_t *st, const void *id, unsigned caps, int8_t rx, int8_t ry, int8_t *rest_rx, int8_t *rest_ry);
 /* Value of one input this frame: 0..1 (stick directions after the dead zone), pixels for mouse motion, notches for the wheel. */
 float controls_input_value(const controls_input_t *in, unsigned input);
 /* A pad input that is a digital button (not a stick or the mouse's motion). */

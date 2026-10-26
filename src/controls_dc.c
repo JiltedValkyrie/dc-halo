@@ -12,6 +12,8 @@ void controls_dc_poll(controls_input_t *in, float dt) {
     memset(in, 0, sizeof(*in));
     maple_device_t *pad = maple_enum_type(0, MAPLE_FUNC_CONTROLLER);
     cont_state_t *s = pad ? maple_dev_status(pad) : NULL;
+    static controls_stick2_t st2;   /* another pad, other capability bits or a poll with no pad in between: its own rest (controls_stick2_poll) */
+    if (!s) controls_stick2_absent(&st2);
     if (s) {
         in->have_pad = 1;
         static const struct { uint32_t cont; unsigned pad; } map[] = {
@@ -26,12 +28,8 @@ void controls_dc_poll(controls_input_t *in, float dt) {
         in->lx = (int8_t)s->joyx; in->ly = (int8_t)s->joyy; in->rx = (int8_t)s->joy2x; in->ry = (int8_t)s->joy2y;
         {   /* a second stick: the capability bits (KOS cont_has_capabilities; a plain pad reports the first stick and the triggers only) or an axis seen to move from where it first rested
              * (an emulator may report an unused axis at a fixed raw 0, which KOS turns into -128: that is not a stick). Once seen, it stays. */
-            static int rest_set, rest_rx, rest_ry, seen;
-            static const void *rest_pad;
-            if (rest_pad != (const void *)pad) { rest_pad = pad; rest_set = 0; seen = 0; }   /* another pad (plugged in later): its own rest */
-            if (!rest_set) { rest_rx = in->rx; rest_ry = in->ry; rest_set = 1; }
-            if (abs(in->rx - rest_rx) >= 48 || abs(in->ry - rest_ry) >= 48) seen = 1;
-            in->rx_rest = (int8_t)rest_rx; in->ry_rest = (int8_t)rest_ry;
+            const unsigned caps = (unsigned)pad->info.function_data[0];   /* the capability bits (KOS controller.c CONT_FUNCTION_DATA_INDEX 0) */
+            const int seen = controls_stick2_poll(&st2, pad, caps, in->rx, in->ry, &in->rx_rest, &in->ry_rest);
             in->second_stick = seen || cont_has_capabilities(pad, CONT_CAPABILITY_ANALOG2_X | CONT_CAPABILITY_ANALOG2_Y) > 0;
         }
         if (s->buttons & CONT_START) in->start = 1;

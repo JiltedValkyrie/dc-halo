@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "controls.h"
 
@@ -477,4 +478,13 @@ void controls_map_sanitize(controls_map_t *map) {
             b->modifier = (uint16_t)(b->input ? clean_input(b->modifier) : 0);
             if (is_motion(b->modifier)) b->modifier = 0;
         }
+}
+
+void controls_stick2_absent(controls_stick2_t *st) { st->valid = 0; }
+int controls_stick2_poll(controls_stick2_t *st, const void *id, unsigned caps, int8_t rx, int8_t ry, int8_t *rest_rx, int8_t *rest_ry) {
+    if (!st->valid || st->id != id || st->caps != caps) { memset(st, 0, sizeof(*st)); st->id = id; st->caps = caps; st->valid = 1; }
+    if (!st->rest_set) { st->rest_rx = rx; st->rest_ry = ry; st->rest_set = 1; }
+    if (abs(rx - st->rest_rx) >= 48 || abs(ry - st->rest_ry) >= 48) st->seen = 1;
+    *rest_rx = st->rest_rx; *rest_ry = st->rest_ry;
+    return st->seen;
 }
