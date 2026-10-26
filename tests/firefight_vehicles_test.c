@@ -117,6 +117,7 @@ int main(void) {
     /* 69 ARENA: on a piece of a real level the vehicles use the arena's baked spots and drive positions (firefight_arenas.h), every arena of the table */
     for (unsigned ai = 0; ai < FF_BSP_ARENA_COUNT; ai++) {
         const ff_bsp_arena_t *a = &ff_bsp_arenas[ai];
+        if (a->vehicle_count == 0) continue;   /* the Halo 2 interiors (Lockout, Midship, Ivory Tower) have no Warthog ground: no vehicle spots to check (H2b P6, P10, P11) */
         ff_world_t w;
         memset(&w, 0, sizeof(w)); w.arena = &ff_arenas[a->arena]; w.bsp = a; w.seed = 77u + ai;
         CHECK(a->vehicle_count >= 1 && a->drive_count >= 6, "%s arena %d: %d vehicle spots, %d drive positions", a->map, a->arena, a->vehicle_count, a->drive_count);
