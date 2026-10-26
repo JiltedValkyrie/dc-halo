@@ -40,6 +40,9 @@ int vehicle_ai_driver_kind(const dcvh_type_t *t) {
 static vehicle_ai_kind_hook_t kind_hook;
 static void *kind_hook_user;
 void vehicle_ai_set_kind_hook(vehicle_ai_kind_hook_t hook, void *user) { kind_hook = hook; kind_hook_user = user; }
+static vehicle_ai_goal_clamp_t goal_clamp;
+static void *goal_clamp_user;
+void vehicle_ai_set_goal_clamp(vehicle_ai_goal_clamp_t hook, void *user) { goal_clamp = hook; goal_clamp_user = user; }
 vehicle_ai_kind_hook_t vehicle_ai_kind_hook(void) { return kind_hook; }
 
 /* Halo: DCE DEPARTURE (FIREFIGHT / OUTPOST only): H2 retail 0x001E3B60 gives mover kind 5 to the ground driver of a human tank, jeep or boat that cannot
@@ -607,6 +610,7 @@ int vehicle_ai_frame(const vehicles_t *vs, const vehicle_defs_t *defs, const veh
             }
             keep_moving = keep_moving || (riders && engaged);
         }
+        if (d->has_goal && goal_clamp) goal_clamp(goal_clamp_user, d->goal);   /* a goal outside the arena's barrier is a wall the hog would drive at for good */
         vehicle_ai_in_t in;
         memset(&in, 0, sizeof(in));
         memcpy(in.position, v->com, 12);

@@ -22324,6 +22324,7 @@ static int ffv_positions(void *user, int slot, int engaged, vehicle_fly_cand_t *
     for (int i = 0; i < n; i++) { memcpy(out[i].pos, p[i], 12); out[i].id = ids[i]; out[i].pad = 0; }
     return n;
 }
+static void ffv_clamp_goal(void *user, float goal[3]) { (void)user; if (firefight_mode) ffvh_clamp_goal(&ff_world, goal); }   /* the arena's barrier: no driver goal outside it */
 static const vehicle_fighter_ops_t ff_vehicle_glue = { NULL, ffv_target, ffv_positions, vf_sight, NULL };
 static const vehicle_fighter_ops_t *firefight_vehicle_ops(void) { return &ff_vehicle_glue; }
 static void vehicle_gun_register(void);
@@ -27698,6 +27699,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     campaign_mode = 1;
     firefight_mode = 1;
     vehicle_ai_set_kind_hook(vehicle_ai_dce_kind_hook, &vehicle_defs);   /* HOGDRV, Halo: DCE DEPARTURE: a bot at a Warthog's wheel drives it (FIREFIGHT / OUTPOST only; removed below) */
+    vehicle_ai_set_goal_clamp(ffv_clamp_goal, NULL);   /* ... and its goals stay inside the arena's barrier */
     int result = -1;
     level_set_map_folder((unsigned)host, host_folder);   /* disc 1's Flood: the Maw from /cd/ffmaw; leaving puts the menu's map and its folder back (level_set_map below) */
     const ff_bsp_arena_t *bsp_arena = firefight_bsp_arena_find(pick);   /* 69 ARENA: a real-level arena of this host (LANDFALL, HIGH GROUND, ICEFALL, WHITEOUT) */
@@ -27808,6 +27810,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     campaign_mode = 0;
     firefight_mode = 0;
     vehicle_ai_set_kind_hook(NULL, NULL);   /* the campaign: OpenCE's driver kinds only (the Warthog's AI driver is a passenger, actors.c :1588-1636) */
+    vehicle_ai_set_goal_clamp(NULL, NULL);
     ff_invuln_left = 0.0f;   /* a revive's 2 s still running when the run ended: level_view reads it every frame of the next campaign */
     firefight_gravity(1.0f);
     fx_set_spark_scale(1.0f);

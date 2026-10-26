@@ -49,6 +49,9 @@ int vehicle_ai_driver_kind(const dcvh_type_t *t);
  * campaign) = the OpenCE kind unchanged. */
 typedef int (*vehicle_ai_kind_hook_t)(void *user, const vehicle_t *v, int opence_kind);
 void vehicle_ai_set_kind_hook(vehicle_ai_kind_hook_t hook, void *user);
+/* A hook that moves a driver's destination inside the world's bounds (FIREFIGHT / OUTPOST's barrier: level.c installs it with the kind hook and removes it with it). NULL: none. */
+typedef void (*vehicle_ai_goal_clamp_t)(void *user, float goal[3]);
+void vehicle_ai_set_goal_clamp(vehicle_ai_goal_clamp_t hook, void *user);
 int vehicle_ai_kind_of(const vehicle_defs_t *defs, const vehicle_t *v);
 /* The hook installed now (NULL: the campaign, OpenCE's kinds only). */
 vehicle_ai_kind_hook_t vehicle_ai_kind_hook(void);

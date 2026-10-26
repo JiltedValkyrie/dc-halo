@@ -105,6 +105,17 @@ class SourceRules(unittest.TestCase):
         fx = fx[:fx.index("\n}\n")]
         self.assertIn("ev.vehicle == player_vehicle", fx)   # the tier gate only: every vehicle's slip events are read
 
+    def test_the_arena_barrier_clamps_the_drivers_goal(self):
+        """Her report 2026-10-26: the ally driver keeps driving at the arena border. level.c installs ffvh_clamp_goal with the kind hook (FIREFIGHT / OUTPOST only) and removes it with it;
+        vehicle_ai_frame clamps the goal before the mover reads it (tests/vehicle_ai_test.c test_driver_goal_stays_inside_the_border: 927 ticks with a goal outside the ring without it, 0 with)."""
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("vehicle_ai_set_goal_clamp(ffv_clamp_goal, NULL);", level)
+        self.assertIn("vehicle_ai_set_goal_clamp(NULL, NULL);", level)
+        self.assertIn("if (firefight_mode) ffvh_clamp_goal(&ff_world, goal);", level)
+        ai = (ROOT / "src/vehicle_ai.c").read_text(encoding="utf-8")
+        frame = ai[ai.index("int vehicle_ai_frame("):]
+        self.assertLess(frame.index("goal_clamp(goal_clamp_user, d->goal)"), frame.index("memcpy(in.destination, d->goal, 12);"))
+
 
 if __name__ == "__main__":
     unittest.main()

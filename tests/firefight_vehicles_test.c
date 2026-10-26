@@ -171,6 +171,32 @@ int main(void) {
         float at[3];
         CHECK(!ffvh_spawn_point(&w, 1, player, FFVH_PLAYER_WU, NULL, 0, 1, at), "no spots: no Warthog");
     }
+    /* the barrier for an AI driver: a goal outside the ring is moved onto it FFVH_BARRIER_MARGIN (1.5 wu) inside, along the same ray; a goal inside is left alone */
+    {
+        ff_world_t w;
+        memset(&w, 0, sizeof(w)); w.arena = &ff_arenas[FF_ARENA_PURGATORY];
+        const float R = ff_radius(&w);
+        float g[3] = { 0.0f, 0.0f, 1.0f };
+        CHECK(!ffvh_clamp_goal(&w, g) && g[0] == 0.0f && g[1] == 0.0f, "the centre stays");
+        float h[3] = { R - FFVH_BARRIER_MARGIN - 0.01f, 0.0f, 1.0f };
+        CHECK(!ffvh_clamp_goal(&w, h) && h[0] == R - FFVH_BARRIER_MARGIN - 0.01f, "1.5 wu inside the ring stays (%f)", (double)h[0]);
+        float o[3] = { 2.0f * R, 0.0f, 1.0f };
+        CHECK(ffvh_clamp_goal(&w, o) && fabsf(o[0] - (R - FFVH_BARRIER_MARGIN)) < 1e-3f && o[1] == 0.0f && o[2] == 1.0f, "twice the radius lands %g wu inside the ring (%f)", (double)FFVH_BARRIER_MARGIN, (double)o[0]);
+        float d[3] = { 3.0f * R, 4.0f * R, 5.0f };
+        CHECK(ffvh_clamp_goal(&w, d) && fabsf(shz_sqrtf(d[0] * d[0] + d[1] * d[1]) - (R - FFVH_BARRIER_MARGIN)) < 1e-3f && fabsf(d[1] / d[0] - 4.0f / 3.0f) < 1e-4f, "a diagonal keeps its direction (%f, %f)", (double)d[0], (double)d[1]);
+        for (unsigned ai = 0; ai < FF_BSP_ARENA_COUNT; ai++) {   /* a real level's arena: the circle is round the baked centre */
+            ff_world_t b;
+            memset(&b, 0, sizeof(b)); b.arena = &ff_arenas[ff_bsp_arenas[ai].arena]; b.bsp = &ff_bsp_arenas[ai];
+            const float cx = ff_origin_x(&b), cy = ff_origin_y(&b), r = ff_radius(&b);
+            float p[3] = { cx + 1.5f * r, cy - 0.5f * r, 0.0f };
+            CHECK(ffvh_clamp_goal(&b, p), "%s: outside is moved", ff_bsp_arenas[ai].map);
+            CHECK(fabsf(shz_sqrtf((p[0] - cx) * (p[0] - cx) + (p[1] - cy) * (p[1] - cy)) - (r - FFVH_BARRIER_MARGIN)) < 1e-3f, "%s: onto the circle %g inside", ff_bsp_arenas[ai].map, (double)FFVH_BARRIER_MARGIN);
+            for (unsigned k = 0; k < b.bsp->drive_count; k++) {
+                float q[3] = { b.bsp->drive[k][0], b.bsp->drive[k][1], b.bsp->drive[k][2] };
+                CHECK(!ffvh_clamp_goal(&b, q), "%s: the baked drive position %u is already inside", ff_bsp_arenas[ai].map, k);
+            }
+        }
+    }
     printf("firefight_vehicles_test: %d checks, %d failures\n", checks, failures);
     if (!failures) printf("firefight_vehicles_test: ok\n");
     return failures ? 1 : 0;
