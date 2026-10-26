@@ -180,6 +180,14 @@ The flesh gain (1.6 over 1 / BODY) and the tint mix (0.5) are tuning, set by eye
 | B (after her yes) | `tools/assets/h2_cortana.py`: the `cortana2_texture` bake as the package texture, ARGB4444, gameplay and 512 px entries; the glint tile (CE soft flares bitmap 5, 32 px) as a second part-less extra. `tools/assets/custom_models.py` / `apply_preferred_models.py`: a material kind `alpha` for the 4444 entry. Their tests. Then a pak rebuild of a10, b40, c40 and d40. | after her yes |
 | A (after the lead's go) | `Makefile`: OBJS + include for sh4der-core. `src/level.c`: the `CORTANA2` switch; the TR alpha header for her parts instead of `add_full`; the weights at model load and tier change; per placement, a breath tracker fed from its node matrices (pelvis, spine1 + marker `body`); the table once a frame; colour = table[weight] where `cortana_level` is used today (mesh path); the glint quad at marker `body`. `src/credits_text.c` + its test, only if a line is wanted (the SH4DER-DC line covers it). | after the go |
 
+**HARD RULE: the package and the engine ship together (her rulings 2026-10-26: "she will always have the new look going forward").**
+- `src/level.c` today spots her look by "Cortana and additive". A cortana2 package (alpha material, glint extra) without the engine's CORTANA2 code would lose her code rain and her own glow and be shaded like any solid character.
+- So `tools/assets/apply_preferred_models.py require_cortana2_engine` (the preferred-models build step) refuses:
+  - a cortana2 package while `src/level.c` lacks the switch `#define CORTANA2 1` (one regex, `^\s*#define\s+CORTANA2\s+1\b`);
+  - once the switch is in, any Cortana package without the cortana2 look (the old additive one).
+- The build stops with the reason; nothing is written. Tests: `tests/test_h2_cortana.py` (`test_hard_rule_*`).
+- The rebuild of a10 / b40 / c40 / d40 therefore goes in the same image as the lane A change, never before or after it.
+
 **Credits.** `SH4DER-DC Copyright (c) 2026 Jilted Valkyrie`, as for the sword.
 
 ## Open for her / the lead

@@ -525,8 +525,9 @@ def rain_texture(mp) -> "Image.Image":
     return Image.fromarray((np.clip(code, 0, 1) * 255 + 0.5).astype(np.uint8), "RGB").convert("RGBA")
 
 
-# cortana2 (docs/plans/SH4DER_CORTANA.md, her approval 2026-10-26): one alpha-blended pass instead of one additive pass. Kill switch: the same
-# as src/level.c CORTANA2; the texture, the material kind and the glint extra must change together with the engine.
+# cortana2 (docs/plans/SH4DER_CORTANA.md, her approval 2026-10-26): one alpha-blended pass instead of one additive pass. She always has
+# this look from now on (her ruling). The package and src/level.c's CORTANA2 code ship in the same image: apply_preferred_models
+# refuses either one without the other (require_cortana2_engine, the HARD RULE).
 CORTANA2 = True
 C2_BODY = 0.62              # sh4der_core.h SH4DER_CORE_BODY: the vertex level away from the core; the flesh is baked 1 / this brighter
 C2_FLESH_GAIN = 1.0 / C2_BODY * 1.6   # Halo 2 flesh is dim (mean 0.23, 0.23, 0.48); lifted so BODY x it reads like the Xbox

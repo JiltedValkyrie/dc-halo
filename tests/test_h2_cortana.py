@@ -141,7 +141,9 @@ class PreferredSwap(unittest.TestCase):
         prefer = self.dir / "import" / "prefer"
         self.pkg = prefer / "characters" / "cortana" / "cortana.dcactor"
         self.pkg.parent.mkdir(parents=True)
-        for name, value in (("ROOT", self.dir), ("PREFER", prefer)):
+        self.level_c = self.dir / "level.c"   # the engine the HARD RULE reads (apm.require_cortana2_engine): old look until a test says otherwise
+        self.level_c.write_text("/* no CORTANA2 */\n", encoding="utf-8")
+        for name, value in (("ROOT", self.dir), ("PREFER", prefer), ("ENGINE_LEVEL_C", self.level_c)):
             old = getattr(apm, name)
             setattr(apm, name, value)
             self.addCleanup(setattr, apm, name, old)
@@ -227,6 +229,7 @@ class PreferredSwap(unittest.TestCase):
     def test_cortana2_alpha_material_rain_and_glint_extras(self):
         """cortana2: the material is alpha (kind 1, a 4444 texture), the rain extra keeps SHADER_RAIN, the glint extra gets SHADER_GLINT."""
         prefix = "preferred\\characters\\cortana\\cortana\\"
+        self.engine_has_cortana2()
         self.write_cortana2()
         apm.apply(self.root)
         rows = self.preferred_rows()
@@ -244,8 +247,27 @@ class PreferredSwap(unittest.TestCase):
         self.assertEqual(fmt[by_name["cortana_glint"]], cbm.FMT_565)   # opaque tile, drawn additive
 
     def test_an_unknown_extra_role_is_refused(self):
+        self.engine_has_cortana2()
         self.write_cortana2(glint_role="sparkle")
         with self.assertRaises(cu.CustomModelError):
+            apm.apply(self.root)
+
+    def engine_has_cortana2(self):
+        self.level_c.write_text("#define CORTANA2 1   /* the engine switch */\n", encoding="utf-8")
+
+    def test_hard_rule_no_cortana2_package_without_the_engine_code(self):
+        """Her look and the engine ship together: a cortana2 package is refused while level.c lacks CORTANA2, and nothing is written."""
+        before = (self.root / "models.pak").read_bytes()
+        self.write_cortana2()
+        with self.assertRaisesRegex(cu.CustomModelError, "land level.c first"):
+            apm.apply(self.root)
+        self.assertEqual((self.root / "models.pak").read_bytes(), before)
+
+    def test_hard_rule_no_old_look_once_the_engine_has_cortana2(self):
+        """She always has the cortana2 look: with the engine code in, the old additive Cortana package is refused."""
+        self.engine_has_cortana2()
+        self.write("first")
+        with self.assertRaisesRegex(cu.CustomModelError, "always has the cortana2 look"):
             apm.apply(self.root)
 
 
@@ -386,7 +408,7 @@ class Cortana2Bake(unittest.TestCase):
             self.assertEqual(tuple(ours), tuple(theirs))
         header = (ROOT / "third_party" / "sh4der-core" / "include" / "sh4der_core.h").read_text(encoding="utf-8")
         self.assertAlmostEqual(float(re.search(r"#define SH4DER_CORE_BODY\s+([0-9.]+)f", header).group(1)), hc.C2_BODY, places=6)
-        self.assertTrue(hc.CORTANA2)
+        self.assertTrue(hc.CORTANA2)   # she always has the new look
 
     @unittest.skipUnless(HAVE_H2, "needs export/h2/maps (Halo 2 disc)")
     def test_texture_trim_opaque_flesh_translucent_and_4444(self):

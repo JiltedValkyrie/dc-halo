@@ -19,6 +19,7 @@ import argparse
 import hashlib
 import io
 import json
+import re
 import struct
 import sys
 from pathlib import Path
@@ -42,6 +43,36 @@ PREFER_ALSO = {"characters\\cortana\\cortana": ("characters\\cortana\\halo_enhan
 # sha1 of the DCMD node table + marker table of the retail model a package is made for (a10 / d40 cortana == b40 / c40 halo_enhanced, checked 2026-10-22)
 RIG_SHA1 = {"characters\\cortana\\cortana": "4a3a4d42ebc9a1b81b96bcb7254506efa12d5cd4"}
 PREFER = ROOT / "import" / "prefer"
+# HARD RULE (her rulings 2026-10-26, docs/plans/SH4DER_CORTANA.md): she always has the cortana2 look from now on, and its package (an
+# "alpha" material or a "glint" extra) and the engine code ship in the same image, never one without the other. src/level.c spots
+# the old look by "Cortana and additive": without its CORTANA2 code an alpha Cortana loses her code rain and her own glow and is shaded
+# like any solid character. So apply() refuses a cortana2 package while level.c lacks the CORTANA2 switch, and, once it has it, refuses
+# a Cortana package without the cortana2 look (the old additive one). Not under ROOT (tests move ROOT).
+ENGINE_LEVEL_C = Path(__file__).resolve().parents[2] / "src" / "level.c"
+CORTANA2_ENGINE = re.compile(r"^\s*#define\s+CORTANA2\s+1\b", re.M)   # the engine switch, on
+CORTANA_TARGETS = {"characters\\cortana\\cortana", "characters\\cortana\\halo_enhanced\\halo_enhanced"}
+
+
+def is_cortana2_package(pkg: dict) -> bool:
+    """A package with the cortana2 look: an alpha material or a glint extra (h2_cortana.package with CORTANA2)."""
+    meta = pkg["meta"]
+    return (any((spec or {}).get("kind") == "alpha" for spec in (meta.get("materials") or {}).values()) or
+            any((spec or {}).get("role") == "glint" for spec in (meta.get("extras") or {}).values()))
+
+
+def require_cortana2_engine(package: Path, pkg: dict, target: str, level_c: Path | None = None) -> None:
+    """The HARD RULE above: the package's look and src/level.c's CORTANA2 switch (CORTANA2_ENGINE) go together, both ways."""
+    path = level_c or ENGINE_LEVEL_C
+    text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+    engine = bool(CORTANA2_ENGINE.search(text))
+    if is_cortana2_package(pkg) and not engine:
+        raise cm.CustomModelError(
+            f"{package}: the cortana2 look (alpha material / glint) needs the engine switch '#define CORTANA2 1' in {path}. "
+            "The package and the level.c CORTANA2 change ship in the same image (docs/plans/SH4DER_CORTANA.md): land level.c first.")
+    if target in CORTANA_TARGETS and engine and not is_cortana2_package(pkg):
+        raise cm.CustomModelError(
+            f"{package}: level.c draws the cortana2 look, but this Cortana package has the old additive one. She always has the "
+            "cortana2 look: rebuild it with tools/assets/h2_cortana.py (CORTANA2 = True).")
 
 
 def target_path(package: Path) -> str:
@@ -145,6 +176,7 @@ def apply(root: Path) -> dict:
             existing = {name.rsplit("\\", 1)[1]: i for i, (_cls, name, _used) in enumerate(tagindex) if name.startswith("preferred\\" + path + "\\")}
             if existing:
                 pkg = cm.read_package(package)
+                require_cortana2_engine(package, pkg, path)   # HARD RULE: her look and the engine code ship together
                 skin = skin_rule(pkg, path)
                 if info_by_tag[tag].get("preferred_skin") == signature(package, skin, path in JIGGLE_PREFERRED):
                     updated.append(path)
@@ -167,6 +199,7 @@ def apply(root: Path) -> dict:
             # apply the model still names a preferred bitmap that is gone (the actor drew with no texture and, additive, vanished). The
             # model keeps its node tree and markers, so it is its own donor: build it again with fresh bitmaps.
         pkg = cm.read_package(package)
+        require_cortana2_engine(package, pkg, path)   # HARD RULE: her look and the engine code ship together
         donor = pkg["meta"].get("donor")
         if donor != own:
             raise cm.CustomModelError(f"{package}: donor {donor!r} must equal replacement target {own!r}")
