@@ -16375,16 +16375,18 @@ static void firefight_draw(int translucent) {
         const ff_arena_t *arena = ff_arena_of(&ff_world);
         const float ox = ff_origin_x(&ff_world), oy = ff_origin_y(&ff_world), radius = ff_radius(&ff_world);
         const float ex = cam[0] - ox, ey = cam[1] - oy;
-        const float near_edge = ff_barrier_alpha(arena, sqrtf(ex * ex + ey * ey) + (arena->radius - radius));   /* the fade by the distance to this world's edge */
-        if (near_edge > 0.01f && ff_barrier_on(&ff_world)) {   /* the barrier: a ring wall that only shows near it, brightest at the touch (OUTPOST M2: a rooms piece has none) */
-            enum { SEG = 16 };
+        const float near_edge = ff_barrier_alpha(arena, sqrtf(ex * ex + ey * ey) + (arena->radius - radius));   /* any wall within reach of the camera at all: the distance to this world's edge */
+        if (near_edge > 0.01f && ff_barrier_on(&ff_world)) {   /* the barrier: a ring wall, only the stretch within FF_BARRIER_FADE of the camera shows, fading in per segment, brightest at the touch (OUTPOST M2: a rooms piece has none) */
+            enum { SEG = 48 };
             const float base = ff_world.bsp ? cam[2] - 3.0f : 0.0f, height = ff_world.bsp ? cam[2] + 3.0f : 2.4f;   /* a BSP arena's ground rises and falls: a band round the eye */
-            draw_alpha = (uint8_t)(255.0f * (0.15f + 0.55f * near_edge));
             prim_world(&ff_glow_header);
             const float *tint = arena->barrier_rgb;
             for (int i = 0; i < SEG; i++) {
                 const shz_sincos_t a = shz_sincosf((float)i * (6.2831853f / (float)SEG)), b = shz_sincosf((float)(i + 1) * (6.2831853f / (float)SEG));
                 const float p0[3] = { ox + radius * a.cos, oy + radius * a.sin, base }, p1[3] = { ox + radius * b.cos, oy + radius * b.sin, base };
+                const float seg = ff_segment_distance(cam[0], cam[1], p0, p1), strength = ff_barrier_alpha_d(seg);
+                if (strength <= 0.0f) continue;   /* beyond the fade distance: no vertices */
+                draw_alpha = (uint8_t)(255.0f * 0.70f * strength);   /* 0.70 was the old top (0.15 + 0.55): the same at the touch */
                 const float p2[3] = { p1[0], p1[1], height }, p3[3] = { p0[0], p0[1], height };
                 ff_quad(p0, p1, p2, p3, tint);
             }
