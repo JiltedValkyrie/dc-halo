@@ -141,9 +141,9 @@ int mw_window_first(int selected, int visible, int total) {
 /* ---- buttons */
 static const struct { const char *label; uint32_t colour; } buttons[MW_BTN_COUNT] = {
     { "A", 0xffd73c3cu }, { "B", 0xffe1be32u }, { "X", 0xff3c78dcu }, { "Y", 0xff46b45au },   /* the Dreamcast pad's own button colours */
-    { "L", 0xff96a0afu }, { "R", 0xff96a0afu }, { "START", 0xffc8cdd7u }, { "UP/DN", 0xff96a0afu }, { "LR", 0xff96a0afu }
+    { "LT", 0xff96a0afu }, { "RT", 0xff96a0afu }, { "START", 0xffc8cdd7u }, { "UP/DOWN", 0xff96a0afu }, { "LEFT/RIGHT", 0xff96a0afu }
 };
-static const char *const key_labels[MW_BTN_COUNT] = { "ENTER", "ESC", "X", "Y", "Q", "E", "ENTER", "UP/DN", "LR" };   /* the keyboard's menu keys (controls_dc.c: Enter, Escape, Q / PgUp, E / PgDn) */
+static const char *const key_labels[MW_BTN_COUNT] = { "ENTER", "ESC", "X", "Y", "Q", "E", "ENTER", "UP/DOWN", "LEFT/RIGHT" };   /* the keyboard's menu keys (controls_dc.c: Enter, Escape, Q / PgUp, E / PgDn) */
 static int keyboard_keys;
 void mw_set_keyboard_keys(int on) { keyboard_keys = on != 0; }
 int mw_keyboard_keys(void) { return keyboard_keys; }

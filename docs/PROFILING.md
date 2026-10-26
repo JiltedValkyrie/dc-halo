@@ -77,8 +77,8 @@ DEBUG INFO VERBOSE opens on a profiler panel instead of the long text rows (shap
 a frame time graph, tabs). Diagnostic only, no gameplay change: it reads `frame_profile.h`'s exclusive buckets and `perf_window.h`'s rolling windows. Code: `level.c perf_*` (data and drawing),
 `src/perf_window.h` (rings, percentiles, budget classes), `src/perf_layout.h` (regions and the phase table); host test `tests/perf_window_test.c`.
 
-- Views (tab strip along the bottom): **Frame** (default), **Pie**, **Memory**, **Report**. Hold L + R, press X for the next, Y to freeze or resume the numbers (the windows stop and the text stops
-  being rebuilt, FROZEN shows in the FPS line). While L + R are held the gameplay loop drops the frame's input. There is no Functions, Hotspots or Experiments view: the port has no sampling profiler
+- Views (tab strip along the bottom): **Frame** (default), **Pie**, **Memory**, **Report**. Hold LT + RT, press X for the next, Y to freeze or resume the numbers (the windows stop and the text stops
+  being rebuilt, FROZEN shows in the FPS line). While LT + RT are held the gameplay loop drops the frame's input. There is no Functions, Hotspots or Experiments view: the port has no sampling profiler
   or experiment switches to feed them, and a tab with no data would be invented.
 - **Frame**: FPS and frame ms, p95 / max / min over the last 120 frames; the long window (480 to 600 frames, five blocks of 120: the oldest block is dropped whole, the line says how many frames it
   holds); a row per phase with avg over 120, avg over the long window, p95, max (coloured from 33 ms) and a share of frame bar (share = avg 120 over the frame's avg 120); the Frame row; "overlay N ms

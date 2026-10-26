@@ -14723,7 +14723,7 @@ static void perf_chrome(const char *title, const char *footer) {
 }
 
 static void perf_draw_frame(void) {
-    perf_chrome("Performance - Frame", "pad: hold L+R, X next view, Y freeze / resume");
+    perf_chrome("Performance - Frame", "pad: hold LT+RT, X next view, Y freeze / resume");
     pl_rect_t r = pl_region(PL_FPS);
     perf_text(r.x, r.y, perf_ui.fps, perf_class_argb(perf_ui.frame_class));
     perf_text_r(r.x + r.w, r.y, perf_ui.fps_r, PERF_TEXT);
@@ -14778,7 +14778,7 @@ static void perf_draw_frame(void) {
 }
 
 static void perf_draw_pie(void) {
-    perf_chrome("Performance - Pie", "pad: hold L+R, X next view, Y freeze / resume");
+    perf_chrome("Performance - Pie", "pad: hold LT+RT, X next view, Y freeze / resume");
     const pl_rect_t body = pl_body();
     pl_rect_t r = pl_region(PL_FPS);
     perf_text(r.x, r.y, perf_ui.fps, perf_class_argb(perf_ui.frame_class));
@@ -14817,7 +14817,7 @@ static void perf_draw_pie(void) {
 }
 
 static void perf_draw_memory(void) {
-    perf_chrome("Performance - Memory", "pad: hold L+R, X next view.  LOADRAM rows: serial log");
+    perf_chrome("Performance - Memory", "pad: hold LT+RT, X next view.  LOADRAM rows: serial log");
     const pl_rect_t body = pl_body();
     for (int i = 0; i < perf_ui.mem_n; i++) perf_text(body.x, body.y + 16.0f + 16.0f * (float)i, perf_ui.mem[i], i < 5 ? PERF_TEXT : PERF_DIM);
 }
@@ -14841,7 +14841,7 @@ static void draw_stats(void) {
     float y=cinema_mode?2:94;
     if (show_stats == STATS_FOGGY) { draw_foggy(y); return; }
     if (show_stats == 2 && perf_view != PERF_VIEW_REPORT) { draw_perf_overlay(); return; }   /* VERBOSE: Frame (the default), Pie, Memory; Report = the rows below */
-    if (show_stats == 2) snprintf(line + strlen(line), sizeof(line) - strlen(line), "  | Report: hold L+R, X next view");
+    if (show_stats == 2) snprintf(line + strlen(line), sizeof(line) - strlen(line), "  | Report: hold LT+RT, X next view");
     hud_small_text(19,y+1,line,0xe0000000);
     hud_small_text(18,y,line,0xffd0e8ff);
     if(cinema_mode) {
@@ -16249,7 +16249,7 @@ static void firefight_overlay_draw(void) {
         if (r == ff_overlay.row) mw_selected_bar(s, x, 418, 180, 30, 0);
         mw_text_fit(s, MW_FONT_ITEM, x + 14, 440, ffo_row_names[r], r == ff_overlay.row ? MW_WHITE : MW_ITEM, 156, MW_ITEM_SCALE, 70, 0);
     }
-    mw_text_fit(s, MW_FONT_SMALL, 40, 468, "L / R  TABS     LEFT / RIGHT  CHOOSE     A  SELECT     B / START  BACK TO THE FIGHT", MW_MUTE, 560, 100, 70, 0);
+    mw_text_fit(s, MW_FONT_SMALL, 40, 468, "LT / RT  TABS     LEFT / RIGHT  CHOOSE     A  SELECT     B / START  BACK TO THE FIGHT", MW_MUTE, 560, 100, 70, 0);
 }
 
 /* NAME TAGS and TYPING DOTS (src/firefight_tags.h; Halo: DCE DEPARTURE: Halo 2 floats names over allies, CE does not). Drawn inside render_world, so `cam` and the axes are the render camera (the third
@@ -24725,22 +24725,22 @@ void level_outpost_intro(const video_t *video, int music_volume, const char tag[
     hud_shutdown();
     menu_pvr_start();
 }
-int level_outpost_reader_doc(const video_t *video, const struct oi_doc *doc, const char tag[4], int female) {
+int level_outpost_reader_doc(const video_t *video, const struct oi_doc *doc, const char tag[4], int female, int music_volume) {
     wide_forced_off=1;
     level_pvr_start(video);
     video_setup(video);
     hud_init();
-    const int finished = outpost_reader_play_doc(doc, tag, female);
+    const int finished = outpost_reader_play_doc(doc, tag, female, music_volume);
     hud_shutdown();
     menu_pvr_start();
     return finished;
 }
-int level_outpost_reader(const video_t *video, unsigned doc, const char tag[4], int female) {
+int level_outpost_reader(const video_t *video, unsigned doc, const char tag[4], int female, int music_volume) {
     wide_forced_off=1;
     level_pvr_start(video);
     video_setup(video);
     hud_init();
-    const int finished = outpost_reader_play(doc, tag, female);
+    const int finished = outpost_reader_play(doc, tag, female, music_volume);
     hud_shutdown();
     menu_pvr_start();
     return finished;
@@ -26304,7 +26304,7 @@ static void gallery_help_draw(const controls_map_t *map, int back) {
     gallery_text(GR_HINT, 56, y, "D-PAD: TURN MODEL"); y += 16;
     gallery_text(GR_HINT, 56, y, "TRIGGERS: ZOOM (HARDER = FASTER)"); y += 16;
     gallery_text(GR_HINT, 56, y, "MODEL > AGE: 0 (OFF) TO 99, HOLD FOR STEPS OF 5"); y += 16;
-    gallery_text(GR_HINT, 56, y, "MUSIC: MORE > MUSIC   (L / R SWITCH THE TABS)"); y += 16;
+    gallery_text(GR_HINT, 56, y, "MUSIC: MORE > MUSIC   (LT / RT SWITCH THE TABS)"); y += 16;
     controls_binding_text(map, ACT_SWITCH_WEAPON, a, sizeof(a));
     snprintf(line, sizeof(line), "HIDE / SHOW THE HUD: %s OR A VMU BUTTON", a); gallery_text(GR_HINT, 56, y, line); y += 16;
     snprintf(line, sizeof(line), "%s: THE HUD MENU (UP / DOWN, LEFT / RIGHT, %s, %s)", mw_keyboard_keys() ? "ESC" : "START", mw_button_label(MW_BTN_A), mw_button_label(MW_BTN_B)); gallery_text(GR_HINT, 56, y, line); y += 16;
@@ -26818,7 +26818,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
         dt = frame_pace_dt(FRAME_PACE_CAP30, dt);   /* locked to 30 fps: the clip, spring and camera step at exactly 1/30 s (frame_pace.h) */
         gallery_music_tick();
         int have = 0;
-        const unsigned menu_in = controls_dc_menu_input(&have);
+        unsigned menu_in = controls_dc_menu_input(&have);
         const unsigned vmu_pressed = vmu_buttons_pressed() & (VMU_A | VMU_B);
         controls_input_t cin;
         controls_dc_poll(&cin, dt);
@@ -26827,6 +26827,10 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
             static controls_map_t gallery_pad_map;   /* KEYBOARD + MOUSE: the viewer's pad is the old CLASSIC layout too */
             if (ctl->scheme == SCHEME_KEY_MOUSE) controls_classic_defaults_v38(&gallery_pad_map);
             controls_eval(map, ctl->scheme == SCHEME_KEY_MOUSE ? &gallery_pad_map : controls_keyboard_mouse_extra_map(), &cin, &cstate, dt, &co);
+        }
+        if (gallery_ui.focus && gallery_ui.key_grab && !cin.have_keyboard) {   /* KEY LIGHT grabbed: the sticks move it smoothly (below), so only the D-pad steps it; a stick must not step the elevation as well */
+            const unsigned dpad = menu_pad_dpad(&cin);
+            menu_in &= ~(INPUT_UP | INPUT_DOWN | INPUT_LEFT | INPUT_RIGHT) | dpad;
         }
         unsigned menu_edge = menu_in & ~prev_menu;
         const unsigned lr_now = menu_in & (INPUT_LEFT | INPUT_RIGHT);

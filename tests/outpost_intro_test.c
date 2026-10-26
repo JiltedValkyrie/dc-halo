@@ -26,6 +26,10 @@ static void rec_gradient(void *u, int x, int y, int w, int h, uint32_t l, uint32
 static void rec_text_sub(void *u, mw_font_t f, int x, float b, const char *s, uint32_t argb, int pct) { rec_text(u, f, x, (int)(b + 0.5f), s, argb, pct); }
 static credits_sink_t sink = { { NULL, rec_rect, rec_text, rec_width, NULL }, rec_picture, rec_gradient, rec_text_sub };
 
+static int polls, volumes, last_volume;
+static void stub_poll(void) { polls++; }
+static void stub_volume(int v) { volumes++; last_volume = v; }
+
 static oi_reader_in_t none(void) { oi_reader_in_t in; memset(&in, 0, sizeof(in)); return in; }
 
 int main(int argc, char **argv) {
@@ -118,13 +122,13 @@ int main(int argc, char **argv) {
         const oi_doc_t *d = &outpost_docs[0];
         oi_reader_t r;
         outpost_reader_init(&r, d);
-        CHECK(r.auto_on && r.y == 0.0f && !r.finished && !r.closed && r.travel == outpost_doc_travel(d));
+        CHECK(r.auto_on && r.y == OI_READ_START && !r.finished && !r.closed && r.travel == outpost_doc_travel(d));
         oi_reader_in_t in = none();
         outpost_reader_update(&r, 1.0f, &in);
-        CHECK(fabsf(r.y - OI_READ_SPEED) < 0.001f && r.auto_on);
+        CHECK(fabsf(r.y - (OI_READ_START + OI_READ_SPEED)) < 0.001f && r.auto_on);
         in.move = 1.0f;   /* scroll down by hand: the auto-scroll pauses */
         outpost_reader_update(&r, 0.1f, &in);
-        CHECK(!r.auto_on && fabsf(r.y - (OI_READ_SPEED + OI_MANUAL_SPEED * 0.1f)) < 0.01f);
+        CHECK(!r.auto_on && fabsf(r.y - (OI_READ_START + OI_READ_SPEED + OI_MANUAL_SPEED * 0.1f)) < 0.01f);
         const float held = r.y;
         in = none();
         outpost_reader_update(&r, 1.0f, &in);
@@ -137,10 +141,10 @@ int main(int argc, char **argv) {
         CHECK(fabsf(r.y - (held - OI_MANUAL_SPEED * 0.1f)) < 0.01f);
         in = none(); in.move = -1.0f;
         outpost_reader_update(&r, 10.0f, &in);
-        CHECK(r.y == 0.0f && !r.finished);   /* the top stops it */
+        CHECK(r.y == OI_READ_START && !r.finished);   /* the top stops it: the first line at the top of the band, never above */
         in = none(); in.toggle = 1;   /* play again */
         outpost_reader_update(&r, 1.0f, &in);
-        CHECK(r.auto_on && fabsf(r.y - OI_READ_SPEED) < 0.001f);
+        CHECK(r.auto_on && fabsf(r.y - (OI_READ_START + OI_READ_SPEED)) < 0.001f);
         in = none(); in.toggle = 1;
         outpost_reader_update(&r, 1.0f, &in);
         CHECK(!r.auto_on);   /* pause */
@@ -160,7 +164,25 @@ int main(int argc, char **argv) {
         in = none();
         float seconds = 0.0f;
         while (!r.finished && seconds < 2000.0f) { outpost_reader_update(&r, 0.1f, &in); seconds += 0.1f; }
-        CHECK(r.finished && fabsf(seconds - r.travel / OI_READ_SPEED) < 0.5f && r.auto_on);
+        CHECK(r.finished && fabsf(seconds - (r.travel - OI_READ_START) / OI_READ_SPEED) < 0.5f && r.auto_on);
+        /* her boot report: the reader opened on a title and stars with an empty body. The first frame of every document must show text, and the page must not rest on text-free frames. */
+        for (unsigned id = 0; id < outpost_doc_count; id++) {
+            const oi_doc_t *e = &outpost_docs[id];
+            const mw_hint_t first_hints[2] = { { MW_BTN_A, "PAUSE" }, { MW_BTN_B, "BACK" } };
+            outpost_reader_init(&r, e);
+            rect_count = text_count = 0;
+            outpost_doc_draw(&sink, e, r.y, 1.0f, 0.0f, "ABC", 0, first_hints, 2);
+            int body = 0;
+            for (int i = 0; i < text_count; i++) body += texts[i].font != MW_FONT_HEADER && texts[i].base > CREDITS_TEXT_TOP && texts[i].base < CREDITS_TEXT_BOTTOM && (texts[i].argb >> 24) > 200;
+            CHECK(body >= 3);   /* the first frame: at least three lines inside the band, nearly opaque */
+            /* the old start (y 0): nothing in the band yet: this is what she saw */
+            rect_count = text_count = 0;
+            outpost_doc_draw(&sink, e, 0.0f, 1.0f, 0.0f, "ABC", 0, first_hints, 2);
+            int old_body = 0;
+            for (int i = 0; i < text_count; i++) old_body += texts[i].font != MW_FONT_HEADER && (texts[i].argb >> 24) > 0 && texts[i].base > CREDITS_TEXT_TOP && texts[i].base < CREDITS_TEXT_BOTTOM && strcmp(texts[i].text, "PAUSE") && strcmp(texts[i].text, "BACK");
+            CHECK(old_body == 0);
+        }
+        CHECK(OI_READ_START > 0.0f && OI_READ_START < OI_BAND_BOTTOM);
         /* the reader draws the same layout at its scroll, with its own strip (PAUSE or PLAY, BACK) */
         const mw_hint_t hints[2] = { { MW_BTN_A, "PAUSE" }, { MW_BTN_B, "BACK" } };
         rect_count = text_count = 0;
@@ -168,6 +190,19 @@ int main(int argc, char **argv) {
         int pause = 0, back = 0, lines = 0;
         for (int i = 0; i < text_count; i++) { pause |= !strcmp(texts[i].text, "PAUSE"); back |= !strcmp(texts[i].text, "BACK"); lines += texts[i].font != MW_FONT_HEADER && texts[i].base < 400; }
         CHECK(pause && back && lines > 3);
+    }
+
+    /* the music of either page: the stream is pumped every frame it is alive, with the theme or without it (the file missing, audio_player_open failed); only a playing theme gets the scene's volume */
+    {
+        polls = volumes = 0;
+        oi_music_frame(1, 1, 200, stub_poll, stub_volume);   /* the theme plays */
+        CHECK(polls == 1 && volumes == 1 && last_volume == 200);
+        polls = volumes = 0;
+        for (int frame = 0; frame < 60; frame++) oi_music_frame(1, 0, 200, stub_poll, stub_volume);   /* the theme did not open: the page's song keeps playing, and is pumped */
+        CHECK(polls == 60 && volumes == 0);
+        polls = volumes = 0;
+        for (int frame = 0; frame < 60; frame++) oi_music_frame(0, 0, 200, stub_poll, stub_volume);   /* no stream at all (audio_music_ready 0): nothing to pump */
+        CHECK(polls == 0 && volumes == 0);
     }
 
     /* the first-read reward: once per document, only for a finished read; the unlock bit of a mission */

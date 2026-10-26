@@ -412,6 +412,30 @@ const uint8_t menu_main_order[MAIN_ROWS] = {
 #endif
     MAIN_SETTINGS, MAIN_VIDEO, MAIN_CONTROLS, MAIN_CREDITS
 };
+#define MENU_STICK_DEAD 48   /* the menu's stick threshold, of 127 */
+unsigned menu_pad_dpad(const controls_input_t *in) {
+    return ((in->pad & (1u << PAD_DUP)) ? INPUT_UP : 0u) | ((in->pad & (1u << PAD_DDOWN)) ? INPUT_DOWN : 0u) |
+           ((in->pad & (1u << PAD_DLEFT)) ? INPUT_LEFT : 0u) | ((in->pad & (1u << PAD_DRIGHT)) ? INPUT_RIGHT : 0u);
+}
+unsigned menu_pad_input(const controls_input_t *in) {
+    unsigned input = menu_pad_dpad(in);
+    if (!in->have_pad) return 0;
+    if (in->ly < -MENU_STICK_DEAD) input |= INPUT_UP;
+    if (in->ly > MENU_STICK_DEAD) input |= INPUT_DOWN;
+    if (in->lx < -MENU_STICK_DEAD) input |= INPUT_LEFT;
+    if (in->lx > MENU_STICK_DEAD) input |= INPUT_RIGHT;
+    if (in->second_stick) {   /* the right stick scrolls: up / down only, measured from where it rests; a one-stick pad never gets here */
+        const int dy = in->ry - in->ry_rest;
+        if (dy < -MENU_STICK_DEAD) input |= INPUT_UP;
+        if (dy > MENU_STICK_DEAD) input |= INPUT_DOWN;
+    }
+    if (in->pad & (1u << PAD_A)) input |= INPUT_ACCEPT;
+    if (in->pad & (1u << PAD_B)) input |= INPUT_BACK;
+    if (in->pad & (1u << PAD_L)) input |= INPUT_TAB_PREV;   /* the VIDEO page's tabs */
+    if (in->pad & (1u << PAD_R)) input |= INPUT_TAB_NEXT;
+    return input;
+}
+
 int menu_main_row_of(int id) {
     for (int i = 0; i < MAIN_ROWS; i++) if (menu_main_order[i] == id) return i;
     return -1;

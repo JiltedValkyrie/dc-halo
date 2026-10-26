@@ -211,9 +211,10 @@ class VideoTabsTests(unittest.TestCase):
         self.assertNotIn("PAGE_VIDEO_MORE", main)
         self.assertNotIn("PAGE_VIDEO_MORE", draw)
         dc = (ROOT / "src/controls_dc.c").read_text(encoding="utf-8")
-        self.assertIn("input |= INPUT_TAB_PREV", dc)
-        self.assertIn("input |= INPUT_TAB_NEXT", dc)
         menu = (ROOT / "src/menu.c").read_text(encoding="utf-8")
+        self.assertIn("input |= menu_pad_input(&in);", dc)                  # the pad's menu bits (the tabs among them) are menu.c's, host tested
+        self.assertIn("input |= INPUT_TAB_PREV", menu)
+        self.assertIn("input |= INPUT_TAB_NEXT", menu)
         self.assertIn("switch (video_tab_rows[m->video_tab][*row])", menu)  # a row is handled by its id, on any tab
         self.assertNotIn("PAGE_VIDEO_MORE", menu)
 

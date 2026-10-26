@@ -418,4 +418,8 @@ int menu_rumble_percent(int index);                   /* 0 OFF, 25, 50, 75, 100,
 int menu_settings_rows(const menu_t *m);              /* SETTINGS_ROWS, or SETTINGS_ROWS_MAX when the MASTER CHIEF row is offered */
 int menu_settings_row_id(const menu_t *m, int row);   /* the SROW_* id of a SETTINGS row */
 int menu_help_lines(const char *text);
+/* The pad's part of the menu input (controls_dc.c adds START and the keyboard): D-pad and left stick for UP / DOWN / LEFT / RIGHT, A, B, the triggers for the tabs. With a second analog stick (PantherDC,
+ * USB4Maple: controls_input_t.second_stick) the right stick UP / DOWN also gives UP / DOWN, the same threshold, in the menus only. One bit per direction, so the D-pad and the sticks never fire twice. */
+unsigned menu_pad_input(const controls_input_t *in);
+unsigned menu_pad_dpad(const controls_input_t *in);   /* only the D-pad's four directions as INPUT_* bits (the gallery's KEY LIGHT grab keeps these and drops the sticks') */
 #endif

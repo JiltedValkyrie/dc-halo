@@ -13,10 +13,14 @@
 #define OI_READ_SPEED 12.0f     /* px/s of the auto-scroll: a line (21.5 px) every 1.8 s, a calm reading pace (the opening is slower on purpose: it is timed to the song) */
 #define OI_MANUAL_SPEED 150.0f  /* px/s at full stick or a held arrow */
 #define OI_STICK_DEAD 0.25f
-#define OI_READ_POINTS 25u      /* EARNED points for reading a document to the end the first time (a placeholder of the design, docs/plans/OUTPOST.md) */
+/* The reader starts with the first line already inside the text band (its baseline just under the top fade). At y 0 the first line sits at the bottom edge, below the band's fade (baseline
+ * 436, the band ends at CREDITS_TEXT_BOTTOM 396): the page showed the title and the stars only, for 3.3 s at OI_READ_SPEED (her boot report: an empty body). The timed opening and the
+ * credits start the same way on purpose (the text rolls in from below with the song); a page she reads at her own pace does not. y never goes above OI_READ_START. */
+#define OI_READ_START (OI_BAND_BOTTOM + 16.0f - (float)(CREDITS_TEXT_TOP + 24))
+#define OI_READ_POINTS 25u     /* EARNED points for reading a document to the end the first time (a placeholder of the design, docs/plans/OUTPOST.md) */
 
 typedef struct {
-    float y;            /* how far the text has moved up (px): 0 the first line entering at the bottom of the band, travel the last line gone off the top */
+    float y;            /* how far the text has moved up (px): OI_READ_START the first line at the top of the band (where the reader begins), travel the last line gone off the top */
     float travel;       /* the document's whole travel */
     uint8_t auto_on;    /* the auto-scroll runs (default 1) */
     uint8_t finished;   /* the end was reached: once set, stays (the reward is asked once) */
@@ -32,6 +36,7 @@ typedef struct {
 static inline void outpost_reader_init(oi_reader_t *r, const oi_doc_t *d) {
     memset(r, 0, sizeof(*r));
     r->travel = outpost_doc_travel(d);
+    r->y = OI_READ_START;
     r->auto_on = 1;
 }
 /* One frame. Returns 1 while the page stays open. Manual scrolling pauses the auto-scroll (and never resumes it by itself: the button does); the text stops at both ends; the end latches finished. */
@@ -45,7 +50,7 @@ static inline int outpost_reader_update(oi_reader_t *r, float dt, const oi_reade
     } else if (r->auto_on) {
         r->y += OI_READ_SPEED * dt;
     }
-    if (r->y < 0.0f) r->y = 0.0f;
+    if (r->y < OI_READ_START) r->y = OI_READ_START;
     if (r->y >= r->travel) { r->y = r->travel; r->finished = 1; }
     return !r->closed;
 }

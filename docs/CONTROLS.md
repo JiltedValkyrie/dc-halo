@@ -5,8 +5,8 @@
 - Hold direction: repeat after 400 ms, then every 140 ms.
 - Settings left/right: adjust music volume, toggle options, or cycle debug info.
 - Settings GOD MODE: grants pistol and rifle with replenished ammo, full shields, and invulnerability in local campaign. Session-only; unavailable to any future multiplayer mode.
-- DEBUG INFO VERBOSE (the perf overlay, [PROFILING.md](PROFILING.md) "VERBOSE perf overlay"): in a level or a cutscene, HOLD L + R (both triggers past 25 %), then press X for the next view (Frame, Pie, Memory, Report) or Y to freeze / resume the numbers. While L + R are held the game gets no input (fire and zoom included), so the chord changes nothing in play; let go and the game is yours again. Nothing is bound to it, it only reads the pad while DEBUG INFO is VERBOSE.
-- DEBUG INFO VERBOSE (the perf overlay, [PROFILING.md](PROFILING.md) "VERBOSE perf overlay"): in a level or a cutscene, HOLD L + R (both triggers past 25 %), then press X for the next view (Frame, Pie, Memory, Report) or Y to freeze / resume the numbers. While L + R are held the game gets no input (fire and zoom included), so the chord changes nothing in play; let go and the game is yours again. Nothing is bound to it, it only reads the pad while DEBUG INFO is VERBOSE.
+- DEBUG INFO VERBOSE (the perf overlay, [PROFILING.md](PROFILING.md) "VERBOSE perf overlay"): in a level or a cutscene, HOLD LT + RT (both triggers past 25 %), then press X for the next view (Frame, Pie, Memory, Report) or Y to freeze / resume the numbers. While LT + RT are held the game gets no input (fire and zoom included), so the chord changes nothing in play; let go and the game is yours again. Nothing is bound to it, it only reads the pad while DEBUG INFO is VERBOSE.
+- DEBUG INFO VERBOSE (the perf overlay, [PROFILING.md](PROFILING.md) "VERBOSE perf overlay"): in a level or a cutscene, HOLD LT + RT (both triggers past 25 %), then press X for the next view (Frame, Pie, Memory, Report) or Y to freeze / resume the numbers. While LT + RT are held the game gets no input (fire and zoom included), so the chord changes nothing in play; let go and the game is yours again. Nothing is bound to it, it only reads the pad while DEBUG INFO is VERBOSE.
 - Settings RUMBLE STRENGTH: how hard the controller rumble kicks (Jump Pack): OFF, 25%, 50%, 75%, 100%, 125%, 150%; left/right step it, 100% is the standard strength. One multiplier on everything the pack plays: gunfire, vehicle guns, melee, damage taken, explosions, cutscene shakes. RESTORE DEFAULTS sets 100%.
 - Settings VMU SCREENS: what each controller VMU LCD shows in a level (CORTANA, FPS, HALO LOGO, TRIS / VERTS, POSITION, FRAME TIME), each VMU picks any screen on its own (the same screen may show on several VMUs), VMU 1 = port A, defaults CORTANA / FPS / HALO LOGO / TRIS / VERTS ([PROFILING.md](PROFILING.md)).
 - A/START: toggle the selected setting or restore defaults.
@@ -17,7 +17,7 @@
 - Difficulty selection applies to new campaign. Resume keeps current difficulty.
 - Controller may be connected after boot. Title stays running until reset.
 - First start (user 2026-10-24; platform UI, not OpenCE): with no saved settings, START (or ENTER) on the title opens CONTROLS, a list of the four schemes (UP / DOWN, A or ENTER picks, B goes back to the title, which asks again). DUAL STICK opens a warning first: it needs a PantherDC or a USB4Maple adapter (two sticks); KEEP DUAL STICK keeps it, CHOOSE ANOTHER returns to the list (B too). Any other scheme is taken at once. The answer is `MENU_FLAG_SCHEME_ASKED` (bit 1) of HALOCFG byte 321, with no version step: a save without the bit, no save at all, or a 321 byte save asks once, and the settings are saved on the way to the main menu. RESTORE DEFAULTS does not clear it.
-- KEYBOARD + MOUSE menus (user 2026-10-24): the footer chips are grey boxes with the key (A is ENTER, B is ESC, L / R are Q / E, START is ENTER), the title says PRESS ENTER, the REMAP page and the DREAMCAST MAGIC hints say ENTER / ESC. The menus accept those keys whatever the scheme; only the labels follow the chosen scheme.
+- KEYBOARD + MOUSE menus (user 2026-10-24): the footer chips are grey boxes with the key (A is ENTER, B is ESC, LT / RT are Q / E, START is ENTER), the title says PRESS ENTER, the REMAP page and the DREAMCAST MAGIC hints say ENTER / ESC. The menus accept those keys whatever the scheme; only the labels follow the chosen scheme.
 
 # Campaign controls
 
@@ -36,14 +36,14 @@ DUAL STICK looks with the pad's second analog stick. A standard Dreamcast pad ha
 | Reload / action (use) | X | D-pad left | X | R |
 | Crouch (tap) / swap weapon (hold) | A (bottom of the diamond) | D-pad down (bottom) | D-pad down (crouch toggle) / Y (swap) | Left Ctrl or C / Wheel or 1 |
 | Melee (tap) | B | D-pad right | B | F or mouse side button |
-| Fire | R trigger | R trigger | R trigger | Left mouse button |
-| Zoom | L trigger | L trigger | L trigger | Z or middle mouse button |
-| Throw grenade | melee button + L | melee button + L | D-pad left | Right mouse button or G |
-| Grenade type | melee button + R | melee button + R | D-pad right | X |
+| Fire | RT | RT | RT | Left mouse button |
+| Zoom | LT | LT | LT | Z or middle mouse button |
+| Throw grenade | melee button + LT | melee button + LT | D-pad left | Right mouse button or G |
+| Grenade type | melee button + RT | melee button + RT | D-pad right | X |
 | Pause | START | START | START | Escape |
 
 * **Classic (Stick Moves)** and **Southpaw (Stick Looks)** are mirror images (user 2026-10-23: the D-pad and the face buttons swapped on Classic): Classic walks with the stick, looks with the D-pad and has the action diamond on the face buttons (Y jump on top, A tap crouch / hold swap at the bottom, X reload/use, B melee); Southpaw walks with the face diamond, looks with the stick and has the same actions on the D-pad (up jump, down tap crouch / hold swap, left reload/use, right melee). Both use one stick and the D-pad or the face buttons together, so you can walk and look at once. SOUTHPAW is the default for a fresh install and for RESTORE DEFAULTS; a saved scheme is kept. Jump moved to the top of the diamond and crouch / swap to the bottom (user 2026-10-23): a saved Classic or Southpaw map that still is exactly the earlier default (Classic A jump / Y crouch; Southpaw D-pad down jump / up crouch), or the older Classic with the face buttons looking, loads the new layout; a remapped one is kept whole. The Dreamcast Magic model viewer has one layout for every single stick scheme, Classic and Southpaw alike: the old Classic (stick moves the pivot, face buttons orbit, D-pad turns the model); Southpaw is for gameplay only. Dual stick keeps its own.
-* **Dual stick** needs a Maple adapter that reports the second stick. D-pad is grenades and crouch (up unused); no strafe or look on the D-pad. Crouch on D-pad down toggles; Y only swaps.
+* **Dual stick** needs a Maple adapter that reports the second stick. In the menus a pad with a second stick (`controls_input_t.second_stick`) also scrolls UP / DOWN with the right stick (`menu.c menu_pad_input`: 48 of 127 from where the stick first rested, the same threshold as the left stick and the D-pad, one bit per direction so nothing fires twice); a one-stick pad is unchanged and gameplay look is not touched. D-pad is grenades and crouch (up unused); no strafe or look on the D-pad. Crouch on D-pad down toggles; Y only swaps.
 * **Action / use** is the reload button (OpenCE `_button_action_reload` / `_unit_control_action_bit`: X on Classic and Dual stick, D-pad left on Southpaw). Wall health and overshield kits prompt with that button (they sit above the walk-over band, so jump no longer collects them). Floor kits still pick up by walking over. Vehicles and weapon-swap holds use the same button, and so does a **device control** you look at from close by (a30's cave: "Press [action] to activate light bridge", once; OpenCE `player_examine_nearby_device` -> `device_touched`). A control on offer outranks a vehicle seat and a weapon swap, and the press that uses it does not also reload.
 * **A keyboard or mouse that is plugged in works on every scheme**, beside the pad, with the Keyboard + mouse layout below (nothing to switch; unplugged, it does nothing). The scheme's own bindings and REMAP CONTROLS apply to the pad only.
 * **Keyboard + mouse** uses OpenCE's own defaults (OpenCE `port/linux/README.md` "Controls"; its "Mouse Left" etc.). The first gamepad
@@ -54,7 +54,7 @@ DUAL STICK looks with the pad's second analog stick. A standard Dreamcast pad ha
 * A tap and a hold on one button: crouch fires when the button is released inside 0.3 s (toggle), swap weapon starts after 0.3 s. This is decided
   per input, over every map in use: with Keyboard + mouse the pad's A button (classic map) is paired, while the wheel, 1, Left Ctrl and C act at
   once. A melee tap fires
-  on release too, so the melee button can also be the modifier of the grenade chords (grenade: melee button held + L).
+  on release too, so the melee button can also be the modifier of the grenade chords (grenade: melee button held + LT).
   A melee tap starts the Chief's swing (OpenCE `bipeds.c:4355`): the hand animation plays, the blow lands on the animation's key frame,
   fire is ignored until the swing ends, a reload is cancelled, and it does nothing while zoomed or while the weapon forbids it
   ([WEAPON_AUDIT.md](WEAPON_AUDIT.md) Player melee).
@@ -118,13 +118,13 @@ OUTPOST FIREFIGHT draws every object to at least `FF_OBJECT_REACH` 40 wu (level.
 START does NOT pause OUTPOST FIREFIGHT (Halo: DCE DEPARTURE from OpenCE's solo pause, ui_widget.c:3809-3819 game_time_set_paused; OUTPOST FIREFIGHT
 follows OpenCE's multiplayer pause, whose widgets pause nothing and zero only that player's input, player_control.c:606-621 / 655-659): it opens an overlay over the running game
 (`src/firefight_overlay.h`, level.c `firefight_overlay_*`). While it is open the Chief gets no input (he stands still and can be hurt or downed); the world, the enemies, the bots, the
-waves, the music and the clocks go on. L / R: the tabs CONTROLS, CHAT LOG, WAVE, CARNAGE; UP / DOWN scroll the chat log; LEFT / RIGHT and A: RESUME, SETTINGS (the pause menu's
+waves, the music and the clocks go on. LT / RT: the tabs CONTROLS, CHAT LOG, WAVE, CARNAGE; UP / DOWN scroll the chat log; LEFT / RIGHT and A: RESUME, SETTINGS (the pause menu's
 settings pages over the running game; nothing is written to the VMU during the run, main.c saves a changed setting on the main menu), QUIT RUN (the run is recorded, then the
 OUTPOST FIREFIGHT page); B or START closes it. There is no RESTART CHECKPOINT in FIREFIGHT. Not over the CARNAGE REPORT (it has the pad). The barrier at 18 wu stops you and glows blue near it. No new button in the game.
 The start page (MAIN MENU > OUTPOST FIREFIGHT): UP / DOWN between FIGHT, ARENA, DIFFICULTY, FRAME RATE, PLAYERS, START and HIGH SCORES, LEFT / RIGHT on FIGHT pick FLOOD or COVENANT among the sides the disc can host (disc 2: both on Two Betrayals, c40; disc 1: FLOOD on the Maw's FIREFIGHT-only copy of its data, `ffmaw`, COVENANT on the Silent Cartographer), on ARENA the flat PURGATORY or TERMINUS or the host's real-level arenas (Silent Cartographer: LANDFALL, HIGH GROUND; Two Betrayals: ICEFALL, WHITEOUT; only the side's host's are listed),
 on DIFFICULTY EASY, NORMAL, HEROIC or LEGENDARY (default NORMAL, the standard waves; kept in HALOFIRE byte 5 bits 4-6; README "OUTPOST FIREFIGHT" has what each does), on PLAYERS 1 to 4 (default 2: you and a Chief bot; kept in HALOFIRE byte 5 bits 1-3), on FRAME RATE 60 or 30 (60, the default: that run on the PERFORMANCE preset and UNCAPPED, for that run only; 30: your saved video settings; kept in HALOFIRE byte 5, not HALOCFG), A on START begins,
-B goes back; the last row, HIGH SCORES, opens the best sixteen runs, each with its players as 1H 1B and its difficulty's first letter (E N H L) (UP / DOWN walk them, B goes back). The CODEX row (the last of the page) opens the bots' profiles: UP / DOWN pick REEF, KILN or QUILL, LEFT / RIGHT scroll the card a line (L / R, or Q / E, a page), B goes back to the page.
-Ally chat (OUTPOST FIREFIGHT; README "ALLY CHAT"): Keyboard: T or Enter opens a line of up to 40 characters, Enter sends, Esc cancels, Backspace deletes; while it is open the game gets no keys. Pad: HOLD the chat button to open the order wheel: B where B is only the melee button of your scheme (DUAL STICK, CLASSIC): held 0.35 s, and a quick tap of B is still the melee (a moment late, when you let go); otherwise (SOUTHPAW: B walks) the first D-pad direction no action is bound to, else START held 0.35 s (a START tap is still the pause menu; only in OUTPOST FIREFIGHT). B with L or R held is the grenade chord and is never the wheel. The stick picks one of eight orders, LEFT / RIGHT chooses who gets it (ALL, REEF, KILN, QUILL), releasing sends it, START or Esc cancels (letting go with the stick centred sends nothing). While the wheel is open the game gets no pad input. With a keyboard beside the pad the hint adds "KEYBOARD ON PORT x: PRESS T TO CHAT". The WAVE plate at the top is always on, and three enemies or fewer left are marked (README "WAVE PLATE"). The pause menu's CONTROLS tab spells the input out ("CHAT WHEEL: HOLD START 1/3 S, STICK PICKS, RELEASE SENDS. A TAP OPENS THIS MENU", or the free D-pad direction), the BUTTON GUIDE shows it, and the first three waves of a run show it on one line low on the screen; while START is held a CHAT WHEEL bar fills over 0.35 s. No other button changes.
+B goes back; the last row, HIGH SCORES, opens the best sixteen runs, each with its players as 1H 1B and its difficulty's first letter (E N H L) (UP / DOWN walk them, B goes back). The CODEX row (the last of the page) opens the bots' profiles: UP / DOWN pick REEF, KILN or QUILL, LEFT / RIGHT scroll the card a line (LT / RT, or Q / E, a page), B goes back to the page.
+Ally chat (OUTPOST FIREFIGHT; README "ALLY CHAT"): Keyboard: T or Enter opens a line of up to 40 characters, Enter sends, Esc cancels, Backspace deletes; while it is open the game gets no keys. Pad: HOLD the chat button to open the order wheel: B where B is only the melee button of your scheme (DUAL STICK, CLASSIC): held 0.35 s, and a quick tap of B is still the melee (a moment late, when you let go); otherwise (SOUTHPAW: B walks) the first D-pad direction no action is bound to, else START held 0.35 s (a START tap is still the pause menu; only in OUTPOST FIREFIGHT). B with LT or RT held is the grenade chord and is never the wheel. The stick picks one of eight orders, LEFT / RIGHT chooses who gets it (ALL, REEF, KILN, QUILL), releasing sends it, START or Esc cancels (letting go with the stick centred sends nothing). While the wheel is open the game gets no pad input. With a keyboard beside the pad the hint adds "KEYBOARD ON PORT x: PRESS T TO CHAT". The WAVE plate at the top is always on, and three enemies or fewer left are marked (README "WAVE PLATE"). The pause menu's CONTROLS tab spells the input out ("CHAT WHEEL: HOLD START 1/3 S, STICK PICKS, RELEASE SENDS. A TAP OPENS THIS MENU", or the free D-pad direction), the BUTTON GUIDE shows it, and the first three waves of a run show it on one line low on the screen; while START is held a CHAT WHEEL bar fills over 0.35 s. No other button changes.
 
 Name tags and typing dots (OUTPOST FIREFIGHT; README "NAME TAGS"): nothing to press. Allies' names float over their heads (up to 30 wu, 7 at most; they show through walls); three dots walk over an ally that is typing or about to answer, and over your own head in third person while your chat line is open. No other button changes.
 
@@ -146,18 +146,18 @@ The extras model viewer (MAIN MENU > DREAMCAST MAGIC, README "DREAMCAST MAGIC").
 uses your CONTROL SCHEME and REMAP bindings, so the buttons are whatever drives those actions in a level (the on-screen
 text lists your own bindings):
 
-- Model list: L / R triggers change the tab, LEFT / RIGHT the ENEMY sub-tab (COVENANT, FLOOD, FORERUNNER), UP / DOWN the
+- Model list: LT / RT triggers change the tab, LEFT / RIGHT the ENEMY sub-tab (COVENANT, FLOOD, FORERUNNER), UP / DOWN the
   model, A or START views it, B goes back to the main menu.
 - Orbit the camera around the pivot (the cross in the middle of the screen): the look controls (the right stick on DUAL
   STICK, the face buttons on CLASSIC). INVERT LOOK Y applies. A full turn comes back to the same view.
 - Move the pivot: the move controls (the left stick), in the screen's plane, kept inside the model's box.
-- Zoom in: the FIRE control; zoom out: the ZOOM control (R and L, RT / LT, on every pad scheme; digital, so a steady rate).
+- Zoom in: the FIRE control; zoom out: the ZOOM control (RT and LT on every pad scheme; digital, so a steady rate).
   The zoom slows as the surface gets near, stops about 5 cm from it, then narrows the lens to 5 degrees; zooming out
   widens the lens first.
 - Focus on the surface under the cross: the RELOAD control (X on DUAL STICK); it glides in a quarter second without moving the camera.
   RESET CAMERA (VIEW) puts the camera back.
 - B (panel closed): back to the model list; B there leaves DREAMCAST MAGIC.
-- Backdrop: the GRENADE / SWITCH GRENADE controls (D-pad LEFT / RIGHT on DUAL STICK; L+B / R+B on CLASSIC and FACE MOVE):
+- Backdrop: the GRENADE / SWITCH GRENADE controls (D-pad LEFT / RIGHT on DUAL STICK; LT+B / RT+B on CLASSIC and FACE MOVE):
   PILLAR OF AUTUMN SPACE and every other map's sky on the disc (disc 1: HALO, TRUTH AND RECONCILIATION, SILENT CARTOGRAPHER; disc 2: KEYES,
   THE MAW; the maps without a sky model have none), then the gradients. A sky of another map loads it under the same model once the choice has
   rested 0.6 s (a short loading screen; the animation starts again).
@@ -169,7 +169,7 @@ text lists your own bindings):
   - ANIMATION: A opens the list of the model's animations (the first entry is the bind pose, then every animation it has); UP / DOWN picks,
     A plays it, B closes. The list scrolls under a fade where there are more.
   - PLAY / PAUSE and RESET (the animation from frame 0, the model back where it stood).
-  - TABS (user 2026-10-24: "quite messy ... very tall"): the panel shows five tabs and only the current tab's rows (at most five), so it stays short. L / R (Q / E on a keyboard) switch tab, wrapping; the cursor starts on the tab's first row; an open dropdown or a grabbed KEY LIGHT keeps the tab. PLAY: ANIMATION, PLAY / PAUSE, RESET, STEP (LEFT / RIGHT one frame back / on), SPEED (1x, 0.5x, 0.25x). VIEW: STICKS, BACKDROP, FLOOR, RESET CAMERA. LIGHT: LIGHTS, KEY LIGHT, SHADOW. MODEL: COLOUR (when the model has colour variants). MORE: MUSIC (when there is a second track), HELP, MODELS. The values:
+  - TABS (user 2026-10-24: "quite messy ... very tall"): the panel shows five tabs and only the current tab's rows (at most five), so it stays short. LT / RT (Q / E on a keyboard) switch tab, wrapping; the cursor starts on the tab's first row; an open dropdown or a grabbed KEY LIGHT keeps the tab. PLAY: ANIMATION, PLAY / PAUSE, RESET, STEP (LEFT / RIGHT one frame back / on), SPEED (1x, 0.5x, 0.25x). VIEW: STICKS, BACKDROP, FLOOR, RESET CAMERA. LIGHT: LIGHTS, KEY LIGHT, SHADOW. MODEL: COLOUR (when the model has colour variants). MORE: MUSIC (when there is a second track), HELP, MODELS. The values:
   - BACKDROP (SPACE and the map skies where there are any, then DARK GREY, GREY, BRICK RED, DEEP BLUE, FOREST GREEN, WARM COPPER, PURPLE DUSK, STEEL TEAL, WHITE STUDIO; its name shows for a moment; Y hides everything for a clean picture), LIGHTS (KEY + FILL, the single SUN, or KEY SWEEP: KEY + FILL with the key light swinging slowly about where you put it, azimuth +-70 degrees every 10 s and elevation +-26 degrees every 6.5 s, a wide figure of eight; it stands still while you hold the light (KEY LIGHT: A) so you can place it; the lights and the floor shadow follow it), FLOOR (OFF, MATCHING: the default, the backdrop's colour, a sky's from its sky tag (THE MAW tan, HALO blue grey; a black space sky is grey), a gradient's horizon; WHITE: pure white), SHADOW (the viewer's own OBJECT SHADOWS: OFF, ITALIAN, FAIRY, FOGGY HILL, HEDGEHOG LOW / MED / HIGH, WORLD SERIES LOW / HIGH; default WORLD SERIES LOW; greyed without the FLOOR; not saved), COLOUR (when the model has colour variants), MUSIC (when there is a second track),
     RESET CAMERA and HELP.
   - STICKS: CAMERA (the sticks move the camera) or MODEL (the right stick turns the model about its vertical axis and the left stick slides it
@@ -207,11 +207,11 @@ meant to be triggered in a part you skipped) may behave differently from a full 
 Levels start in walk mode (green box). Fly mode is hidden: enter D-pad up up down down left right left right, B, A, START; START in fly mode returns to walk. Walk mode has collision (`src/collision.c`) and the first-person pistol (`src/weapon.c`).
 - Stick up/down: move forward/back. Stick left/right: turn.
 - D-pad left/right: strafe. D-pad up/down: look up/down.
-- A: jump (~0.9 m). R trigger: fire. X: reload.
+- A: jump (~0.9 m). RT: fire. X: reload.
 - START: pause and open menu. Resume keeps weapon, health, actors and mission progress.
 - Menu > Controls: CONTROL SCHEME (four layouts, table above; Dual stick needs the second stick of a Maple/USB4Maple pad), INVERT LOOK Y, LOOK SPEED 1-10, REMAP CONTROLS, BUTTON GUIDE, RESTORE DEFAULTS.
-- Fly mode (free camera, no collision): stick as above, D-pad look all round, A/B up/down, L run, X lighting,
-  R held + D-pad up/down brightness, R + D-pad left stats box, R + A random sound effect.
+- Fly mode (free camera, no collision): stick as above, D-pad look all round, A/B up/down, LT run, X lighting,
+  RT held + D-pad up/down brightness, RT + D-pad left stats box, RT + A random sound effect.
 - Campaign shots test collision BSP and actor bodies. Allied bodies block bullets;
   friendly fire disabled by default. AI uses bounded sensing, waypoints and local
   sidesteps; Covenant shots use hitscan approximation.
@@ -219,7 +219,7 @@ Levels start in walk mode (green box). Fly mode is hidden: enter D-pad up up dow
 
 ## Video settings (main menu > VIDEO)
 
-The page is five tabs (`menu.c video_tab_rows`, drawn from the same table in `menu_draw.c`), switched with the **L and R triggers** (`INPUT_TAB_PREV` / `INPUT_TAB_NEXT`, `controls_dc.c`; keyboard Q / PgUp and E / PgDn), wrapping at the ends. A tab starts at its top row. **QUALITY is only in DISPLAY**; other tabs start on their own first setting. No tab scrolls (five rows at most). The selected row's name, value, every choice (chips) and its note show in the card to the right of the list (docs/MENU_LAYOUT.md); a chevron at the end of the tab strip says more tabs hide that way. The tab you leave is remembered while the menu is open; it is not saved. B leaves to the main menu from any tab.
+The page is five tabs (`menu.c video_tab_rows`, drawn from the same table in `menu_draw.c`), switched with the **LT and RT triggers** (`INPUT_TAB_PREV` / `INPUT_TAB_NEXT`, `controls_dc.c`; keyboard Q / PgUp and E / PgDn), wrapping at the ends. A tab starts at its top row. **QUALITY is only in DISPLAY**; other tabs start on their own first setting. No tab scrolls (five rows at most). The selected row's name, value, every choice (chips) and its note show in the card to the right of the list (docs/MENU_LAYOUT.md); a chevron at the end of the tab strip says more tabs hide that way. The tab you leave is remembered while the menu is open; it is not saved. B leaves to the main menu from any tab.
 
 | Tab | Rows |
 |---|---|

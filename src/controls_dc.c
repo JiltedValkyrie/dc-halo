@@ -27,8 +27,11 @@ void controls_dc_poll(controls_input_t *in, float dt) {
         {   /* a second stick: the capability bits (KOS cont_has_capabilities; a plain pad reports the first stick and the triggers only) or an axis seen to move from where it first rested
              * (an emulator may report an unused axis at a fixed raw 0, which KOS turns into -128: that is not a stick). Once seen, it stays. */
             static int rest_set, rest_rx, rest_ry, seen;
+            static const void *rest_pad;
+            if (rest_pad != (const void *)pad) { rest_pad = pad; rest_set = 0; seen = 0; }   /* another pad (plugged in later): its own rest */
             if (!rest_set) { rest_rx = in->rx; rest_ry = in->ry; rest_set = 1; }
             if (abs(in->rx - rest_rx) >= 48 || abs(in->ry - rest_ry) >= 48) seen = 1;
+            in->rx_rest = (int8_t)rest_rx; in->ry_rest = (int8_t)rest_ry;
             in->second_stick = seen || cont_has_capabilities(pad, CONT_CAPABILITY_ANALOG2_X | CONT_CAPABILITY_ANALOG2_Y) > 0;
         }
         if (s->buttons & CONT_START) in->start = 1;
@@ -70,14 +73,7 @@ unsigned controls_dc_menu_input(int *have_input) {
     unsigned input = 0;
     if (have_input) *have_input = in.have_pad || in.have_keyboard;
     if (in.have_pad) {
-        if ((in.pad & (1u << PAD_DUP)) || in.ly < -48) input |= INPUT_UP;
-        if ((in.pad & (1u << PAD_DDOWN)) || in.ly > 48) input |= INPUT_DOWN;
-        if ((in.pad & (1u << PAD_DLEFT)) || in.lx < -48) input |= INPUT_LEFT;
-        if ((in.pad & (1u << PAD_DRIGHT)) || in.lx > 48) input |= INPUT_RIGHT;
-        if (in.pad & (1u << PAD_A)) input |= INPUT_ACCEPT;
-        if (in.pad & (1u << PAD_B)) input |= INPUT_BACK;
-        if (in.pad & (1u << PAD_L)) input |= INPUT_TAB_PREV;   /* the VIDEO page's tabs */
-        if (in.pad & (1u << PAD_R)) input |= INPUT_TAB_NEXT;
+        input |= menu_pad_input(&in);
     }
     if (in.have_pad) {   /* START as on the pad alone, unless the keyboard's escape is what is down */
         maple_device_t *pad = maple_enum_type(0, MAPLE_FUNC_CONTROLLER);

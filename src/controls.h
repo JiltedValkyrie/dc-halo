@@ -63,6 +63,7 @@ typedef struct {
     uint8_t ltrig, rtrig;         /* the analogue triggers, 0..255 (the pad bits L / R are these past 64); 0 without a pad */
     int start;                    /* pad START or keyboard escape: the pause control, not rebindable */
     int8_t lx, ly, rx, ry;        /* sticks, Dreamcast ranges (-128..127, y negative up) */
+    int8_t rx_rest, ry_rest;      /* where the second stick first rested (controls_dc.c): menu_pad_input measures it from there, so an axis that reports a fixed edge value never scrolls a menu */
     uint8_t keys[32];             /* bit per HID usage, 0..255 */
     uint8_t mouse_buttons;        /* bit per MOUSE_BTN_* */
     float mouse_dx, mouse_dy;     /* pixels since last frame */

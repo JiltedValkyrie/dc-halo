@@ -162,7 +162,7 @@ static void layout(const char *pack) {
     CHECK(font_width(FONT_SMALL, "last 120 frames   long window 600 frames: avg 999.9  p95 999.9  max 999.9") + 24 <= PL_PANEL_X + PL_PANEL_W);
     CHECK(font_width(FONT_SMALL, "99.9 FPS  999.9 ms  FROZEN") + font_width(FONT_SMALL, "p95 999.9  max 999.9  min 999.9 ms") + 24 < PL_PANEL_X + PL_PANEL_W);
     CHECK(font_width(FONT_SMALL, "Memory") + 4 <= 96 && font_width(FONT_SMALL, "Report") + 4 <= 96);
-    CHECK(font_width(FONT_SMALL, "pad: hold L+R, X next view, Y freeze / resume") + 24 <= PL_PANEL_X + PL_PANEL_W);
+    CHECK(font_width(FONT_SMALL, "pad: hold LT+RT, X next view, Y freeze / resume") + 24 <= PL_PANEL_X + PL_PANEL_W);
 }
 
 int main(int argc, char **argv) {
