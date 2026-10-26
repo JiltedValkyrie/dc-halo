@@ -109,11 +109,12 @@ void vmu_screens_show(const int *screens, const vmu_stats_t *stats) {
     if (!showing_valid) { memset(showing, -1, sizeof(showing)); showing_valid = 1; }
     if (!screens) { vmu_screens_defaults(defaults); screens = defaults; }
     if (!stats) stats = &zero;
+    int cortana_now = vmu_cortana_frame(&cortana, (uint32_t)timer_ms_gettime64());   /* one clock read for every LCD */
     for (int i = 0; (dev = maple_enum_type(i, MAPLE_FUNC_LCD)) != NULL; ++i) {
         int screen = i < VMU_SLOTS ? screens[i] : VMU_SCREEN_LOGO;
         int remembered = i < (int)(sizeof(showing) / sizeof(showing[0]));
         if (screen == VMU_SCREEN_LOGO && remembered && showing[i] == VMU_SCREEN_LOGO) continue;   /* static: already there */
-        int frame = screen == VMU_SCREEN_CORTANA ? vmu_cortana_frame(&cortana, (uint32_t)timer_ms_gettime64()) : -1;
+        int frame = screen == VMU_SCREEN_CORTANA ? cortana_now : -1;
         if (frame >= 0 && remembered && showing[i] == VMU_SCREEN_CORTANA && showing_frame[i] == frame) continue;   /* the same picture: no maple write */
         render(screen, stats, frame, bmp);
         int written = vmu_draw_lcd_rotated(dev, bmp) == MAPLE_EOK;   /* a busy maple frame writes nothing: then it is not noted and the next call tries again */

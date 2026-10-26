@@ -17,6 +17,10 @@ enum { CORTANA_ACT_BLINK, CORTANA_ACT_WINK, CORTANA_ACT_SMILE, CORTANA_ACT_KNOCK
 
 typedef struct { uint8_t frame; uint16_t ms; } cortana_step_t;   /* a frame and how long it stays */
 
+/* The game ticks the animation every VMU_ANIM_MS (level.c) and only when a world frame draws, so every step must last at least that long or a frame is skipped. */
+#ifndef VMU_ANIM_MS
+#define VMU_ANIM_MS 100
+#endif
 #define CORTANA_SEQ_MAX 12
 typedef struct { uint8_t count; cortana_step_t step[CORTANA_SEQ_MAX]; } cortana_seq_t;
 
@@ -26,8 +30,8 @@ static const cortana_seq_t cortana_seq[CORTANA_ACT_COUNT] = {
     [CORTANA_ACT_SMILE] = { 2, { { CORTANA_SMILE, 900 }, { CORTANA_IDLE_A, 300 } } },
     [CORTANA_ACT_KNOCK] = { 9, { { CORTANA_KNOCK1, 300 }, { CORTANA_KNOCK2, 140 }, { CORTANA_KNOCK1, 140 }, { CORTANA_KNOCK2, 140 }, { CORTANA_KNOCK1, 350 },
                                  { CORTANA_KNOCK2, 140 }, { CORTANA_KNOCK1, 140 }, { CORTANA_KNOCK2, 140 }, { CORTANA_SMILE, 500 } } },
-    [CORTANA_ACT_SWIRL] = { 10, { { CORTANA_IDLE_A, 70 }, { CORTANA_SWIRL_A, 70 }, { CORTANA_SWIRL_B, 70 }, { CORTANA_SWIRL_C, 80 }, { CORTANA_SWIRL_D, 70 },
-                                  { CORTANA_IDLE_A, 70 }, { CORTANA_SETTLE_UP, 80 }, { CORTANA_SETTLE_DOWN, 80 }, { CORTANA_SETTLE_UP, 70 }, { CORTANA_SETTLE_DOWN, 60 } } },   /* front, three-quarter, side, back view, three-quarter, front; then the settle, damped */
+    [CORTANA_ACT_SWIRL] = { 10, { { CORTANA_IDLE_A, 100 }, { CORTANA_SWIRL_A, 100 }, { CORTANA_SWIRL_B, 100 }, { CORTANA_SWIRL_C, 110 }, { CORTANA_SWIRL_D, 100 },
+                                  { CORTANA_IDLE_A, 100 }, { CORTANA_SETTLE_UP, 110 }, { CORTANA_SETTLE_DOWN, 110 }, { CORTANA_SETTLE_UP, 100 }, { CORTANA_SETTLE_DOWN, 100 } } },   /* front, three-quarter, side, back view, three-quarter, front; then the settle, damped */
     [CORTANA_ACT_WAVE]  = { 8, { { CORTANA_WAVE_A, 220 }, { CORTANA_WAVE_B, 220 }, { CORTANA_WAVE_A, 220 }, { CORTANA_WAVE_B, 220 }, { CORTANA_WAVE_A, 220 },
                                  { CORTANA_WAVE_B, 220 }, { CORTANA_WAVE_A, 220 }, { CORTANA_SMILE, 500 } } },
 };

@@ -127,6 +127,7 @@
 #include "firefight.h"
 #include "firefight_arenas.h"   /* 69 ARENA: the BSP arenas (tools/assets/arena_bake.py) */
 #include "firefight_waves.h"
+#include "firefight_spawn.h"   /* SPAWN ROTATION: where a wave's unit appears (her boot 2026-10-25, item 3) */
 #include "firefight_sentinel.h"   /* OUTPOST O10: the FORERUNNER side's sentinels fly (FIREFIGHT only) */
 #include "outpost.h"              /* OUTPOST_RELEASE */
 #include "outpost_save.h"         /* HALOPOST: the contracts a mission clear marks (d2's O1) */
@@ -845,7 +846,7 @@ static struct {
     fhit_t hits;                              /* the hit direction arrows (src/firefight_hits.h, Halo: DCE DEPARTURE from OpenCE's four fixed arrows) */
     float chat_hint_left; uint8_t chat_hint_n;   /* the one line that names the chat input: seconds left, and how many times it was shown this run (3 at most, none once the player has used the chat) */
     float chat_pos[2]; unsigned chat_shots; uint8_t chat_low, chat_dry;   /* what firefight_tick compared last tick: the player's place, the shots, low health and no ammo edges */
-    float bsp_recent[FF_SPAWN_RECENT][2]; unsigned bsp_recent_n, bsp_recent_at;   /* SPREAD on a BSP arena: the baked spots the last units took */
+    ffsp_recent_t spawn_recent; uint32_t spawn_n;   /* SPAWN ROTATION (firefight_spawn.h): the spots the last units took, and the units placed this run (the hashed order's counter) */
     float hunt_left;                          /* HUNT: seconds to the next refresh of the survivors' knowledge of the player */
     ffs_t fly[FF_SPAWN_ROWS];                 /* O10: a sentinel row's flight (firefight_sentinel.h) */
     int8_t mission;                           /* O6: the run's mission (outpost_missions.h OPM_*), -1 none (set at the run's start) */
@@ -1714,34 +1715,6 @@ static float firefight_bsp_ground(float x, float y, float *normal_z) {
     if (!coll_trace_vision(a, b, &t) || t.fraction <= 0.0f) { if (normal_z) *normal_z = 0.0f; return FF_NO_GROUND; }
     if (normal_z) *normal_z = t.normal[2];
     return a[2] + (b[2] - a[2]) * t.fraction;
-}
-/* A wave's unit on a BSP arena: the director's point on its circle becomes the baked spawn spot nearest to it that is FF_SPAWN_MIN_DIST from the player and FF_SPAWN_SEP from the spots the last
- * FF_SPAWN_RECENT units took (SPREAD, her second playtest item 10: no stacked spawns); a spot near the player only when nothing else is allowed: the nearest far enough from him, else the farthest spot. */
-static void firefight_bsp_spawn_spot(ff_order_t *o, const float player[2]) {
-    const ff_bsp_arena_t *a = ff_world.bsp;
-    if (!a || !a->spawn_count) return;
-    const float want[2] = { a->centre[0] + o->x, a->centre[1] + o->y };   /* the director's circle is round the origin: put it round the centre */
-    int best = -1, near_ok = -1, far = 0;
-    float best_d = 1e30f, near_d = 1e30f, far_d = -1.0f;
-    for (unsigned i = 0; i < a->spawn_count; i++) {
-        const shz_vec2_t s = shz_vec2_init(a->spawns[i][0], a->spawns[i][1]);
-        const float dp = shz_vec2_distance_sqr(s, shz_vec2_init(player[0], player[1]));
-        if (dp > far_d) { far_d = dp; far = (int)i; }
-        if (dp < FF_SPAWN_MIN_DIST * FF_SPAWN_MIN_DIST) continue;
-        const float dw = shz_vec2_distance_sqr(s, shz_vec2_init(want[0], want[1]));
-        if (dw < near_d) { near_d = dw; near_ok = (int)i; }
-        int taken = 0;
-        for (unsigned r = 0; r < ff.bsp_recent_n && !taken; r++)
-            taken = shz_vec2_distance_sqr(s, shz_vec2_init(ff.bsp_recent[r][0], ff.bsp_recent[r][1])) < FF_SPAWN_SEP * FF_SPAWN_SEP;
-        if (!taken && dw < best_d) { best_d = dw; best = (int)i; }
-    }
-    if (best < 0) best = near_ok;
-    if (best < 0) best = far;
-    o->x = a->spawns[best][0];
-    o->y = a->spawns[best][1];
-    ff.bsp_recent[ff.bsp_recent_at][0] = o->x; ff.bsp_recent[ff.bsp_recent_at][1] = o->y;
-    ff.bsp_recent_at = (ff.bsp_recent_at + 1u) % FF_SPAWN_RECENT;
-    if (ff.bsp_recent_n < FF_SPAWN_RECENT) ff.bsp_recent_n++;
 }
 /* The floor of a spawn spot (exact: the order carries the spot's x, y), else the level's floor under the point; 0 on the plane. */
 static float firefight_bsp_spot_z(float x, float y) {
@@ -4543,6 +4516,9 @@ typedef struct { uint32_t id, last; int16_t head, clip, frame; uint8_t action, a
 static actor_fire_t actor_fire[GP_MAX_ACTORS];
 /* The Chief's body for the player's death (models[] index of a model over the cyborg graph 1393), -1: none, the dead camera is camera-only. */
 static int player_body = -1;
+/* The player's own drawn body (third person on foot AND in every vehicle seat): the OUTPOST tier's body row (a marine, a female Spartan) when one loaded, else player_body
+ * (the Chief, or the alternate Mark VI that alt_chief_prepare put in its row). Its colour is the placement's outpost_pl flag (cc_colour_prepare). */
+static inline int player_drawn_body(void) { return ff_player_model >= 0 && outpost_player_active() ? ff_player_model : player_body; }
 static uint32_t corpse_frame;
 /* Scenario bipeds placed dead (OpenCE units.c:4731 unit_place, _scenario_unit_dead_bit): campaign/bodies.bin (tools/assets/placed_bodies.py), one
  * row per body of the whole map; the rows of the loaded BSP whose model is resident are listed in placed_resident (row index, models[] index).
@@ -6645,6 +6621,7 @@ static void sync_vehicle_placements(void) {
             memset(c, 0, sizeof(*c));
             c->model = (uint16_t)player_body; c->actor = -1; c->device = -1; c->scale = 1.0f; c->seated = 1;
             if (bot >= 0) { c->model = (uint16_t)(ff_body_model[bot] >= 0 ? ff_body_model[bot] : player_body); c->bot = (uint8_t)(bot + 1); }   /* its armour colour, its body */
+            else { c->model = (uint16_t)player_drawn_body(); c->outpost_pl = (uint8_t)outpost_player_active(); }   /* the player: the OUTPOST body and swatch in every seat, as on foot (her boot 2026-10-25: "turns into Master Chief" when seated) */
             memcpy(c->pos, world.elem + 9, 12);
             shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)c->r);   /* column major -> row major, as capture_held */
             /* units.c unit_enter_seat / unit_try_and_exit_seat: the enter clip, then the idle loop, then the exit clip (held on its last frame until the
@@ -16562,7 +16539,7 @@ static void render_world(void) {
         static uint64_t vmu_next_ms, vmu_anim_ms;
         uint64_t now_ms = timer_ms_gettime64();
         if (now_ms >= vmu_anim_ms && vmu_screens_animated(pause_menu ? pause_menu->vmu_screen : NULL)) {   /* CORTANA: her frames change faster than the stats */
-            vmu_anim_ms = now_ms + 100;
+            vmu_anim_ms = now_ms + VMU_ANIM_MS;
             vmu_screens_animate(pause_menu ? pause_menu->vmu_screen : NULL);
         }
         if (now_ms >= vmu_next_ms) {
@@ -19664,6 +19641,70 @@ static void firefight_range_tick(float dt) {
     }
 }
 
+/* SPAWN ROTATION (firefight_spawn.h; her boot 2026-10-25, item 3: "Enemies spawn in the same spot and can easily camp them with someone in turret sometimes"; Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST
+ * only, the campaign's encounters are untouched). Before, a BSP arena snapped the director's circle point to the nearest baked spot and only the player's distance and the last 8 spots counted, so a few
+ * spots came up again and again and nothing knew what a turret covered. Now every unit, on the plane and on a BSP arena, takes ffsp_pick's spot: out of sight of the player, every live bot and every
+ * manned vehicle (a gunner's gun sees all round, a driver's along the hull), at least FFSP_NEAR_WU from them and FFSP_VEHICLE_WU from any vehicle, not one of the last FFSP_RECENT spots, the
+ * candidates visited in a hashed order so the wave rotates round the arena; fallbacks when everything is watched or near. The sight test is the level's vision trace (the plane has none: the cones decide). */
+static int firefight_spawn_sight(void *user, const float eye[3], const float spot[3]) {
+    (void)user;
+    coll_trace_t t;
+    return !coll_trace_vision(eye, spot, &t);
+}
+static void firefight_spawn_spot(ff_order_t *o, const float player[2]) {
+    float spot[FFSP_MAX_SPOTS][3];
+    unsigned n = 0;
+    float scale = 1.0f;
+    const ff_bsp_arena_t *a = ff_world.bsp;
+    if (a && a->spawn_count) {
+        for (; n < a->spawn_count && n < FFSP_MAX_SPOTS; n++) memcpy(spot[n], a->spawns[n], sizeof(spot[n]));
+    } else {   /* the plane: the arena's spawn circle, as the director's points were */
+        scale = ff.dir.spawn_r * (1.0f / FF_SPAWN_R);
+        n = ffsp_ring(ff_origin_x(&ff_world), ff_origin_y(&ff_world), ff.dir.spawn_r, ff.dir.seed, ff.spawn_n, spot);
+        for (unsigned i = 0; i < n; i++) spot[i][2] = firefight_bsp_spot_z(spot[i][0], spot[i][1]);
+    }
+    ffsp_watcher_t w[FFSP_MAX_WATCHERS];
+    float veh[VEHICLE_MAX][2];
+    unsigned nw = 0, nv = 0;
+    if (!gameplay.player.dead) {   /* the player: the camera's eye and facing */
+        ffsp_watcher_t *p = &w[nw++];
+        memcpy(p->pos, cam, sizeof(p->pos));
+        const float l2 = fwd_axis[0] * fwd_axis[0] + fwd_axis[1] * fwd_axis[1];
+        const float k = l2 > 1e-6f ? shz_inv_sqrtf(l2) : 0.0f;
+        p->fwd[0] = fwd_axis[0] * k; p->fwd[1] = fwd_axis[1] * k;
+        p->range = FFSP_VIEW_WU; p->all_round = l2 <= 1e-6f;   /* looking straight up or down: all round */
+    }
+    for (unsigned i = 0; i < FFA_BOTS && nw < FFSP_MAX_WATCHERS; i++) {   /* the live bots (a downed one sees nothing) */
+        const ffa_bot_t *b = &ff_allies.bot[i];
+        if (b->state != FFA_ALIVE || b->actor < 0 || b->actor >= GP_MAX_ACTORS) continue;
+        const gameplay_actor_t *ba = &gameplay.actors[b->actor];
+        if (!ba->occupied || ba->state == GP_DEAD || ba->id != FF_BOT_ROW0 + i) continue;
+        ffsp_watcher_t *p = &w[nw++];
+        const shz_sincos_t sc = shz_sincosf(ba->yaw);
+        p->pos[0] = ba->pos[0]; p->pos[1] = ba->pos[1]; p->pos[2] = ba->pos[2] + FFSP_EYE_WU;
+        p->fwd[0] = sc.cos; p->fwd[1] = sc.sin; p->range = FFSP_VIEW_WU; p->all_round = 0;
+    }
+    if (vehicle_ready)
+        for (int s = 0; s < VEHICLE_MAX; s++) {   /* every vehicle blocks its spot; a manned one watches */
+            const vehicle_t *v = &vehicles.v[s];
+            if (!v->created) continue;
+            veh[nv][0] = v->com[0]; veh[nv][1] = v->com[1]; nv++;
+            if ((v->gunner < 0 && v->driver < 0) || nw >= FFSP_MAX_WATCHERS) continue;
+            ffsp_watcher_t *p = &w[nw++];
+            p->pos[0] = v->com[0]; p->pos[1] = v->com[1]; p->pos[2] = v->com[2] + 1.0f;
+            const float l2 = v->forward[0] * v->forward[0] + v->forward[1] * v->forward[1];
+            const float k = l2 > 1e-6f ? shz_inv_sqrtf(l2) : 0.0f;
+            p->fwd[0] = v->forward[0] * k; p->fwd[1] = v->forward[1] * k;
+            p->range = FFSP_VIEW_WU; p->all_round = v->gunner >= 0 || l2 <= 1e-6f;   /* a turret turns: it sees all round */
+        }
+    const int i = ffsp_pick((const float (*)[3])spot, n, w, nw, (const float (*)[2])veh, nv, &ff.spawn_recent, ff.dir.seed, ff.spawn_n++, scale,
+                            a ? firefight_spawn_sight : NULL, NULL, NULL);
+    if (i < 0) return;   /* no spot at all: the director's point */
+    o->x = spot[i][0];
+    o->y = spot[i][1];
+    o->yaw = shz_atan2f(player[1] - o->y, player[0] - o->x);   /* facing the player */
+}
+
 static void firefight_tick(float dt, int accept, int back) {
     if (!firefight_mode) return;
     firefight_unstick();
@@ -19736,7 +19777,7 @@ static void firefight_tick(float dt, int accept, int back) {
     unsigned events = 0;
     const float where[2] = { gameplay.player_pos[0], gameplay.player_pos[1] };
     unsigned n = ff_dir_step(&ff.dir, dt, live, where, orders, FF_MAYHEM_LIVE_CAP, &events);
-    for (unsigned i = 0; i < n; i++) firefight_bsp_spawn_spot(&orders[i], where);   /* a BSP arena: the circle's point becomes a baked spawn spot */
+    for (unsigned i = 0; i < n; i++) firefight_spawn_spot(&orders[i], where);   /* SPAWN ROTATION: every arena, out of sight of the player, the bots and a manned gun */
     int rows[FF_MAYHEM_LIVE_CAP], made = 0;
     for (unsigned i = 0; i < n; i++) { const int r = firefight_spawn(&orders[i]); if (r >= 0) rows[made++] = r; }
     if (made) {
@@ -20569,7 +20610,7 @@ static void firefight_player_body(void) {
     }
     placement_t *p = &placements[placement_count++];
     memset(p, 0, sizeof(*p));
-    p->model = (uint16_t)(ff_player_model >= 0 && outpost_player_active() ? ff_player_model : player_body); p->actor = -1; p->device = -1; p->script_name = -1; p->kind = 1; p->scale = 1.0f;   /* OUTPOST: the tier's body on the Chief's rig and graph */
+    p->model = (uint16_t)player_drawn_body(); p->actor = -1; p->device = -1; p->script_name = -1; p->kind = 1; p->scale = 1.0f;   /* OUTPOST: the tier's body on the Chief's rig and graph */
     p->outpost_pl = (uint8_t)outpost_player_active();   /* cc_colour_prepare: the player's swatch row */
     p->pos[0] = cam[0]; p->pos[1] = cam[1]; p->pos[2] = cam[2] - coll_eye_offset(player_head) - COLL_RADIUS;
     rotation(yaw, 0.0f, 0.0f, p->r);

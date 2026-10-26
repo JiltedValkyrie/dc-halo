@@ -21,6 +21,19 @@ int main(void) {
         CHECK(cortana_seq[a].count > 0 && cortana_seq[a].count <= CORTANA_SEQ_MAX);
         for (int i = 0; i < cortana_seq[a].count; i++) CHECK(cortana_seq[a].step[i].frame < VMU_CORTANA_FRAME_COUNT && cortana_seq[a].step[i].ms >= 50);
         CHECK(cortana_seq_ms(a) < 5000);
+        for (int i = 0; i < cortana_seq[a].count; i++) CHECK(cortana_seq[a].step[i].ms >= VMU_ANIM_MS);   /* a step shorter than the game's tick would be skipped */
+        /* A sampler ticking every VMU_ANIM_MS, at any phase, sees every frame of the action. */
+        for (unsigned phase = 0; phase < VMU_ANIM_MS; phase++) {
+            int hit[VMU_CORTANA_FRAME_COUNT] = { 0 };
+            for (unsigned t = phase; t < cortana_seq_ms(a); t += VMU_ANIM_MS) {
+                unsigned r = t;
+                for (int i = 0; i < cortana_seq[a].count; i++) { if (r < cortana_seq[a].step[i].ms) { hit[cortana_seq[a].step[i].frame] = 1; break; } r -= cortana_seq[a].step[i].ms; }
+            }
+            for (int i = 0; i < cortana_seq[a].count; i++) {
+                if (i == 0 && phase > 0) continue;   /* a late first tick can start inside the first step: its frame comes back later or is idle */
+                CHECK(hit[cortana_seq[a].step[i].frame]);
+            }
+        }
     }
     /* Run ten simulated minutes at 100 ms: every frame shows, the gaps between actions stay 2 to 6 s, blinks most of the time, every other action now and then. */
     vmu_cortana_t s;
@@ -51,6 +64,15 @@ int main(void) {
     CHECK(vmu_cortana_frame(&s, 700000) == vmu_cortana_frame(&s, 700000));
     int f = vmu_cortana_frame(&s, 100000000u);
     CHECK(f >= 0 && f < VMU_CORTANA_FRAME_COUNT);
+    /* The state machine itself, ticked like level.c does (every VMU_ANIM_MS) at three phases: every swirl and settle frame shows. */
+    static const unsigned phases[3] = { 0, 37, VMU_ANIM_MS - 1 };
+    for (int p = 0; p < 3; p++) {
+        vmu_cortana_t m;
+        memset(&m, 0, sizeof(m));
+        int shown[VMU_CORTANA_FRAME_COUNT] = { 0 };
+        for (uint32_t t = 1000 + phases[p]; t < 1000 + 600000; t += VMU_ANIM_MS) shown[vmu_cortana_frame(&m, t)] = 1;
+        for (int i = 0; i < cortana_seq[CORTANA_ACT_SWIRL].count; i++) CHECK(shown[cortana_seq[CORTANA_ACT_SWIRL].step[i].frame]);
+    }
     /* A write the maple layer drops (frame busy) is not noted, so the same frame is written again on the next call. */
     {
         int showing = -1, showing_frame = -1, lcd = -1, writes = 0, fails_left = 3;

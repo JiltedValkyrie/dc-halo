@@ -268,7 +268,7 @@ class FirefightPins(unittest.TestCase):
         self.assertIn("ff_dir_note_spawn(d, p[0], p[1]);", waves)
         self.assertIn("#define FF_HUNT_LIVE 3u", waves)
         for needle in ("firefight_hunt_tick(dt, live);", "if (!ff_dir_hunt(&ff.dir, live)) { ff.hunt_left = 0.0f; return; }", "if (gameplay_actor_sees_target(a)) continue;",
-                       "if (a->last_seen < 1.0f) a->last_seen = 1.0f;", "if (!taken && dw < best_d) { best_d = dw; best = (int)i; }"):
+                       "if (a->last_seen < 1.0f) a->last_seen = 1.0f;", "ffsp_pick((const float (*)[3])spot, n, w, nw, (const float (*)[2])veh, nv, &ff.spawn_recent,"):
             self.assertIn(needle, level, needle)
         body = level[level.index("firefight_drops_trim();\n    firefight_hunt_tick"):]
         self.assertLess(body.index("firefight_hunt_tick(dt, live);"), body.index("firefight_routes_tick(dt);"))
