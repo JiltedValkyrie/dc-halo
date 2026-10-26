@@ -1304,7 +1304,7 @@ static char fail_recent[3][40];
 static unsigned fail_recent_n;
 
 /* VERBOSE rows: what the texture pool holds (totals, the three largest residents) and the last failures. Refreshed with the overlay cache. */
-static int vram_rows(char out[][96]) {
+static int vram_rows(char out[][128]) {
     unsigned long total = 0, hud = 0, bump = 0, other = 0, count = 0;
     int top[3] = { -1, -1, -1 };
     for (uint32_t i = 0; i < entry_count; i++) {
@@ -1322,11 +1322,11 @@ static int vram_rows(char out[][96]) {
             }
     }
     int n = 0;
-    snprintf(out[n++], 96, "TEX %lu resident %lu KB: HUD %lu bump %lu other %lu  cards %lu  free %lu KB  shrunk %lu lvl -%lu KB", count, total / 1024,
+    snprintf(out[n++], 128, "TEX %lu resident %lu KB: HUD %lu bump %lu other %lu  cards %lu  free %lu KB  shrunk %lu lvl -%lu KB", count, total / 1024,
              hud / 1024, bump / 1024, other / 1024, (unsigned long)(card_vram / 1024), (unsigned long)(pvr_mem_available() / 1024),
              (unsigned long)fit_levels, (unsigned long)(fit_saved / 1024));
     (void)top;   /* the three largest residents are in the serial VRAM report; the screen keeps the rows for what is drawn (VIS, HOT) */
-    snprintf(out[n++], 96, "CC %s %lu/%luK x%lu  failed: %.20s | %.20s | %.20s", !cc_copies.decided ? "-" : cc_copies.on ? "on" : "off",
+    snprintf(out[n++], 128, "CC %s %lu/%luK x%lu  failed: %.20s | %.20s | %.20s", !cc_copies.decided ? "-" : cc_copies.on ? "on" : "off",
              (unsigned long)cc_copies.free_kb, (unsigned long)cc_copies.need_kb, (unsigned long)cc_copies.denied, fail_recent[0], fail_recent[1], fail_recent[2]);   /* CC: step 2's guard, free / needed after the load, lazy uploads refused */
     return n;
 }
@@ -10090,7 +10090,7 @@ static void actor_aim_layer(const model_t *m, const gameplay_actor_t *a, pose_la
 static void pose_actor(const model_t *m, const gameplay_animator_t *an, const actor_fire_t *fire, const gameplay_actor_t *actor, anim_mat_t skin[]) {
     int fire_anim = fire && fire->active ? fire->clip : -1;   /* the weapon overlay: after the base clip, before the soft ping (units.c:11358) */
     pose_layers_t l = { an->base.anim, an->base.t, fire_anim, fire_anim >= 0 ? fire->frame : 0, an->overlay.anim, (int)an->overlay.t,
-                        an->blend.prev_anim, an->blend.prev_t, 1.0f };
+                        an->blend.prev_anim, an->blend.prev_t, 1.0f, .aim_on = 0 };
     if (an->blend.count) l.blend_weight = (float)(an->blend.index + 1u) / (float)an->blend.count;
     actor_aim_layer(m, actor, &l);   /* then the aiming screen: after the ping, before the blend (pose_layers) */
     pose_layers(m, &l, skin);
@@ -10099,7 +10099,7 @@ static void pose_actor(const model_t *m, const gameplay_animator_t *an, const ac
 /* FIREFIGHT's Chief bots and the third person Chief (Halo: DCE DEPARTURE): their base clip (pl->anim) plus the aiming screen at pl->aim relative to pl->aim_yaw, in the class whose idle clip
  * is pl->aim_idle; set by firefight_bot_bodies and firefight_player_body, never by anything else (aim_on 0: pose_placement as before). */
 static void pose_aim_placement(const model_t *m, const placement_t *pl, anim_mat_t skin[]) {
-    pose_layers_t l = { pl->anim.anim, pl->anim.t, -1, 0, -1, 0, -1, 0.0f, 1.0f };
+    pose_layers_t l = { pl->anim.anim, pl->anim.t, -1, 0, -1, 0, -1, 0.0f, 1.0f, .aim_on = 0 };
     aim_layer(m, pl->aim_idle, pl->aim_moving, pl->aim_yaw, pl->aim, &l);
     pose_layers(m, &l, skin);
 }
@@ -10169,7 +10169,7 @@ static void vehicle_rider_rows_setup(void) {
                 }
                 const int pose = row->armed_idle >= 0 ? row->armed_idle : row->idle;
                 if (m->hand_ok && pose >= 0) {   /* the weapon hand in the seat's idle, frame 0 (the clip's root is the seat marker frame) */
-                    pose_layers_t l = { pose, 0.0f, -1, 0, -1, 0, -1, 0.0f, 1.0f };
+                    pose_layers_t l = { pose, 0.0f, -1, 0, -1, 0, -1, 0.0f, 1.0f, .aim_on = 0 };
                     anim_mat_t local;
                     pose_layers(m, &l, skin);
                     anim_mat_mul(&skin[m->hand_node], &m->hand_local, &local);
@@ -10466,7 +10466,7 @@ static float corpse_hold_time(const model_t *m, const corpse_t *c, uint32_t tick
 static void pose_corpse(const model_t *m, const corpse_t *c, int slot, anim_mat_t skin[]) {
     uint32_t age = gameplay.tick > c->start_tick ? gameplay.tick - c->start_tick : 0;
     pose_layers_t l = { c->clip, corpse_hold_time(m, c, gameplay.tick), -1, 0, -1, 0,
-                        corpse_blend[slot].prev_anim, corpse_blend[slot].prev_t, 1.0f };
+                        corpse_blend[slot].prev_anim, corpse_blend[slot].prev_t, 1.0f, .aim_on = 0 };
     unsigned ticks = corpse_blend[slot].ticks;
     if (age < ticks) l.blend_weight = (float)(age + 1u) / (float)ticks;
     pose_layers(m, &l, skin);
@@ -14481,7 +14481,7 @@ static void verbose_build(float y) {
                      (unsigned long)vehicle_tris_frame,(unsigned long)vehicle_traces_frame,(unsigned long)vehicles.evictions,(unsigned long)vehicles.create_refused,(unsigned long)verts_left);
             vb_row(y+56,line);
         }
-        char vrows[6][96];
+        char vrows[6][128];
         int nv=vram_rows(vrows);
         for(int i=0;i<nv;i++) vb_row(y+70+14*i,vrows[i]);
         snprintf(line,sizeof(line),"VIS home %d  PVS %lu  clu %lu of %lu  chunks %lu  walks %lu  doors %lu of %lu  leak %lu",vis_home_f,(unsigned long)vis_pvs_f,
@@ -14525,7 +14525,7 @@ static int vb_n;
 static void vb_row(float y,const char *line) {
     if(vb_n>=VB_ROWS) return;
     vb_y[vb_n]=y;
-    snprintf(vb_text[vb_n],sizeof(vb_text[0]),"%s",line);
+    snprintf(vb_text[vb_n],sizeof(vb_text[0]),"%.159s",line);
     vb_n++;
 }
 
@@ -14858,9 +14858,9 @@ static void perf_build(void) {
         snprintf(perf_ui.mem[n++], 120, "TA VERTEX BUFFER  largest frame %lu of %lu KB", vtx, (unsigned long)(level_pvr.vertex_buf_size / 1024));
         snprintf(perf_ui.mem[n++], 120, "AICA  resident now %lu KB  peak %lu KB (SFX + stream buffers, not the KOS driver)", (unsigned long)((sfx_resident_bytes() + dialogue_aica_reserved_bytes()) / 1024),
                  (unsigned long)(resource_peak_audio / 1024));
-        char vrows[6][96];
+        char vrows[6][128];
         const int nv = vram_rows(vrows);
-        for (int i = 0; i < nv && n < 10; i++) snprintf(perf_ui.mem[n++], 120, "%s", vrows[i]);
+        for (int i = 0; i < nv && n < 10; i++) snprintf(perf_ui.mem[n++], 120, "%.119s", vrows[i]);
         perf_ui.mem_n = n;
     }
 }
@@ -19380,9 +19380,9 @@ static void ff_say(unsigned who, unsigned what) {
     if (who == 0) sfx_play(tag, 230, 128);
     else if (who - 1u < FFA_BOTS) world_sound(ff_allies.bot[who - 1u].pos, tag, 220);
 }
-_Static_assert(OV_FFA_BOT_DOWN == FFA_E_BOT_DOWN && OV_FFA_BOT_REVIVED == FFA_E_BOT_REVIVED && OV_FFA_REVIVING == FFA_E_REVIVING && OV_FFA_BOT_KILL == FFA_E_BOT_KILL &&
-               OV_FFA_FRIENDLY_FIRE == FFA_E_FRIENDLY_FIRE && OV_FFA_PLAYER_DOWN == FFA_E_PLAYER_DOWN && OV_FFA_PLAYER_REVIVED == FFA_E_PLAYER_REVIVED &&
-               OV_FFA_PLAYER_DEAD == FFA_E_PLAYER_DEAD && OV_FFA_BOT_DEAD == FFA_E_BOT_DEAD, "outpost_voice.h OV_FFA_* must follow firefight_allies.h FFA_E_*");
+_Static_assert((int)OV_FFA_BOT_DOWN == (int)FFA_E_BOT_DOWN && (int)OV_FFA_BOT_REVIVED == (int)FFA_E_BOT_REVIVED && (int)OV_FFA_REVIVING == (int)FFA_E_REVIVING && (int)OV_FFA_BOT_KILL == (int)FFA_E_BOT_KILL &&
+               (int)OV_FFA_FRIENDLY_FIRE == (int)FFA_E_FRIENDLY_FIRE && (int)OV_FFA_PLAYER_DOWN == (int)FFA_E_PLAYER_DOWN && (int)OV_FFA_PLAYER_REVIVED == (int)FFA_E_PLAYER_REVIVED &&
+               (int)OV_FFA_PLAYER_DEAD == (int)FFA_E_PLAYER_DEAD && (int)OV_FFA_BOT_DEAD == (int)FFA_E_BOT_DEAD, "outpost_voice.h OV_FFA_* must follow firefight_allies.h FFA_E_*");
 static void ff_voice_ally(unsigned kind, int slot) {
     int other = 0;
     for (unsigned i = 0; i < FFA_BOTS; i++) if ((int)i + 1 != slot && ff_allies.bot[i].state == FFA_ALIVE) { other = (int)i + 1; break; }
