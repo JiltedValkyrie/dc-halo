@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include "menu.h"
 
-#define VMU_ANIM_MS 100   /* level.c ticks vmu_screens_animate this often; every Cortana step lasts at least this long (vmu_cortana.h) */
+#define VMU_ANIM_MS 100   /* level.c ticks vmu_screens_animate this often; a drawn world frame is needed too, so the real gap is longer (vmu_cortana.h CORTANA_TICK_WORST_MS) */
 
 typedef struct {
     float fps;
