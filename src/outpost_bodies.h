@@ -148,7 +148,7 @@ _Static_assert(OB_RECRUIT_ROW0 + OB_RECRUIT_COLOURS <= OB_COMPANION_ROW0, "the r
 #define OB_PLAYER_SWATCHES 8u
 static const uint8_t ob_player_swatch[OB_PLAYER_SWATCHES] = { 0, 2, 3, 5, 6, 7, 8, 13 };   /* charcoal, gold, green, purple, cyan, navy, orange, maroon */
 static inline uint8_t ob_player_row(unsigned swatch) { return swatch < OB_PLAYER_SWATCHES ? (uint8_t)(OB_RECRUIT_ROW0 + ob_player_swatch[swatch]) : (uint8_t)OB_NO_CC_ROW; }
-/* The swatch (0..7) nearest an ARGB colour (squared distance in RGB): the YOU page's colour choice, whatever form it is kept in, picks the baked copy that is worn. */
+/* The swatch (0..7) nearest an ARGB colour (squared distance in RGB): the PROFILE page's colour choice, whatever form it is kept in, picks the baked copy that is worn. */
 static inline unsigned ob_player_swatch_nearest(uint32_t argb) {
     unsigned best = 0;
     long best_d = -1;

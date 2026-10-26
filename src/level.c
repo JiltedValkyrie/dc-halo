@@ -19616,7 +19616,7 @@ static void firefight_record_run(void) {
     e.humans = ff.humans; e.bots = ff.bots;
     ffr_entry_set_difficulty(&e, ff.dir.step, ff.contract ? (unsigned)ff.contract_level : ff.mission >= 0 ? (unsigned)FF_DIFF_NORMAL : ff_match_level, ff.contract);   /* DIFFICULTY: the step and the row's word (a contract plays NORMAL until M3); contract 0 until M3 passes the chain's number */
     for (unsigned k = 0; k < WPN_TYPES && k < FFR_WEAPONS; k++) e.shots[k] = (uint16_t)(ff.shots[k] > 65535u ? 65535u : ff.shots[k]);
-    const int rank = ffr_insert(ff_record_to, &e);
+    const int rank = ff.contract ? -1 : ffr_insert(ff_record_to, &e);
     ff.rep.rank = rank;   /* the report's NEW HIGH SCORE marker */
     firefight_outpost_award(e.score, e.won);   /* OUTPOST: SUPPLY, EARNED, a first clear's unlock, before the file is written */
     firefight_mission_record();   /* O6: HALOPOST, once per run like the record */
@@ -27890,7 +27890,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
 
 _Static_assert(GP_GRUNT == 2 && GP_JACKAL == 3 && GP_ELITE == 4 && GP_HUNTER == 5 && GP_FLOODCOMBAT == 6 && GP_INFECTION == 7 && GP_CARRIER == 8 && GP_SENTINEL_K == 9, "firefight_waves.h roster kinds");
 _Static_assert(GP_COVENANT == 2 && GP_FLOOD == 3 && GP_SENTINEL == 4, "firefight_waves.h roster factions");
-_Static_assert(MENU_FF_ARENAS <= FF_PICKS, "menu.h ff_arena is firefight.h's ARENA row (FF_PICKS; O6's flat picks join it with d2's MISSIONS page)");
+_Static_assert(MENU_FF_ARENAS <= FF_PICKS, "menu.h ff_arena is firefight.h's ARENA row (FF_PICKS; O6's flat picks join it)");
 _Static_assert(MENU_FF_SIDES <= FF_SIDES && FF_SIDE_FLOOD == 0 && FF_SIDE_COVENANT == 1 && FF_SIDE_FORERUNNER == 2, "menu.h ff_side is firefight_waves.h FF_SIDE_* (d2's O1 menu offers FORERUNNER, MENU_FF_SIDES 3)");
 
 /* The map whose tables host a side's arena: one models.pak holds the Chief's guns, the enemies, the sky. ff_hosts[]: per side, the hosts tried in order; the first on this
@@ -28037,7 +28037,7 @@ static void firefight_gravity(float scale) {
 
 /* OUTPOST M3: a chain contract is a FIREFIGHT run with the host, side, arena and difficulty the contract says (docs/plans/OUTPOST_CHAIN_API.md). It plays on the contract's own level (the map's
  * own folder: its tags, its BSP and its arenas.bin), with the side outpost_chain.h gives (opc_ff_side), the piece of the chain table (level_firefight_contract_arena for a file piece, the
- * ARENA row's piece for the free-play four and the SIM contracts) and the step ff_step_of(stars, level). level: FF_DIFF_* (the MISSIONS page's DIFFICULTY). A contract that is not open
+ * ARENA row's piece for the free-play four and the SIM contracts) and the step ff_step_of(stars, level). level: FF_DIFF_* (the STORY briefing's DIFFICULTY). A contract that is not open
  * (HALOPOST's chain mask), not on this disc or without a piece is refused (-1, campaign_error). The clear, the best score and the unlock are written at the run's end; the caller (main.c)
  * copies menu.op in and out around the call as for level_firefight. */
 static unsigned ff_contract_req, ff_contract_diff;
@@ -28069,6 +28069,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     ff_fps60 = !(record && (record->flags & FFR_FLAG_FPS30));
     ff_match_humans = 1; ff_match_bots = (int)ffa_bots_for(ffa_players_from_flags(record ? record->flags : 0u));   /* PLAYERS (HALOFIRE flags; default 2: you and REEF) */
     if (ffa_team_cap_get() >= 0 && ff_match_bots > ffa_team_cap_get()) ff_match_bots = ffa_team_cap_get();   /* OUTPOST: no more bots than the team has (outpost_team.h) */
+    if (cc && ffa_team_cap_get() >= 0) ff_match_bots = ffa_team_cap_get() > FFA_BOTS ? FFA_BOTS : ffa_team_cap_get();   /* a contract: the squad is the ROSTER's seats exactly (her spec), the FIREFIGHT PLAYERS row is ignored */
     ff_match_level = ffd_level_from_flags(record ? record->flags : 0u);   /* DIFFICULTY (HALOFIRE flags bits 4-6; NORMAL without a file) */
     ff_match_step = ff_step_free(ff_match_level);
     printf("FIREFIGHT DIFFICULTY %s: step %u, enemies x%.2f, health x%.2f, score x%.2f\n", ff_diff_names[ff_match_level], ff_match_step, (double)ffd_steps[ff_match_step].units, (double)ff_step_health(ff_match_step), (double)ffd_steps[ff_match_step].score);
@@ -28174,15 +28175,15 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         ff.side = side;
         ff.arena = arena;
         ff.pick = run_pick;
-        ff.mission = (int8_t)(OUTPOST_RELEASE && !cc ? opm_of_pick(run_pick) : -1);   /* O6: the contract this run plays (none for a real-level arena no mission uses) ... */
+        /* ff.mission is -1 for every run now (the old 24-mission path is dead): the ff.mission >= 0 branches below are kept for the day the old table goes, not run */
+        ff.mission = -1;   /* custom FIREFIGHT has no contract identity, even at a shared location: the old 24-contract mask is never written (a chain contract is ff.contract, STORY launch 13) */
         ff.contract = (uint8_t)(cc ? contract_n : 0u); ff.contract_level = (uint8_t)(cc ? contract_diff : (unsigned)FF_DIFF_NORMAL);   /* M3: a chain contract is not an old mission */
-        if (ff.mission >= 0 && !opm_open(outpost.contracts, (unsigned)ff.mission)) ff.mission = -1;   /* ... and only an open one counts (a locked arena played from the plain ARENA row is free play) */
         ff.humans = (uint8_t)ff_match_humans; ff.bots = (uint8_t)ff_match_bots;
         ff_dir_init(&ff.dir, ff_world.seed ^ 0xa5a55a5au, ff_ros.count, ff_arenas[arena].spawn_r, ff_arenas[arena].mayhem);
         ff_lanes_ready = 0; memset(&ff_lanes, 0, sizeof(ff_lanes));   /* the spawn lanes are built on the first tick, once the arena's collision is in (firefight_lanes_ensure) */
         memset(ffsr_timer, 0, sizeof(ffsr_timer)); memset(ffsr_walking, 0, sizeof(ffsr_walking)); memset(&ffsr_player_safe, 0, sizeof(ffsr_player_safe)); memset(ffsr_bot_safe, 0, sizeof(ffsr_bot_safe)); ffsr_player_out = 0.0f; memset(ffsr_bot_out, 0, sizeof(ffsr_bot_out));
         if (cc && (cc->flags & OPC_F_MAYHEM)) ff.dir.mayhem = 1;   /* M3: THE LAST RUN runs MAYHEM on its own piece */
-        /* DIFFICULTY: the run's step (NORMAL: 3, today's waves). An OUTPOST contract plays step 3 until M3 gives it ff_step_of(stars, level): the row must not move a contract's SUPPLY, EARNED or clear before the MISSIONS page says what it does */
+        /* DIFFICULTY: the run's step (NORMAL: 3, today's waves). A chain contract plays ff_step_of(stars, level) (STORY's DIFFICULTY), never the row */
         ff_dir_set_step(&ff.dir, cc ? ff_step_of(cc->stars, contract_diff) : ff.mission >= 0 ? (unsigned)FF_STEP_TODAY : ff_match_step);   /* M3: a chain contract plays stars + the player's offset, clamped (ff_step_of) */
         gameplay_set_player_damage_scale(ff_wave_damage_scale_at(1, ff.dir.step));   /* the 30 s before wave 1 as wave 1, at the step */
         if (ff.mission >= 0 && ff_match_step != FF_STEP_TODAY) printf("FIREFIGHT DIFFICULTY: contract %d plays NORMAL (step 3), not the row's %s\n", ff.mission, ff_diff_names[ff_match_level]);

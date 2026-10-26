@@ -21,7 +21,7 @@
 #include <string.h>
 
 #include "outpost.h"   /* OUTPOST_RELEASE */
-#include "firefight_difficulty.h"   /* FF_DIFF_*: the MISSIONS page's DIFFICULTY */
+#include "firefight_difficulty.h"   /* FF_DIFF_*: the STORY briefing's DIFFICULTY */
 
 #define OPS_FILE_NAME "HALOPOST"
 #define OPS_MAGIC "HPST"
@@ -55,7 +55,7 @@
 
 enum { OPS_BOT_LOCKED, OPS_BOT_UNLOCKED, OPS_BOT_RECRUITED, OPS_BOT_STATES };   /* unlocked = the mission clear, recruited = one A press and a one line scene (free) */
 enum { OPS_GENDER_MALE, OPS_GENDER_FEMALE };
-#define OPS_F_ROMANCE 1u          /* ROMANCE FLAVOUR (default ON, her answer; one A press turns it off in YOU) */
+#define OPS_F_ROMANCE 1u          /* ROMANCE FLAVOUR (default ON, her answer; one A press turns it off in PROFILE) */
 #define OPS_F_INTRO_SEEN 2u       /* the OUTPOST opening was played */
 #define OPS_F_PROFILE 4u          /* the player made a Spartan (the profile screen was finished once) */
 enum { OPS_TIER_VOLUNTEER, OPS_TIER_MARK_V, OPS_TIER_MARK_VI, OPS_TIERS };
@@ -307,7 +307,7 @@ static inline unsigned ops_facility(const ops_t *o, unsigned f) { return f < OPS
 static inline int ops_base_open(const ops_t *o) { return ops_arena_cleared(o, 2) || ops_chain_done(o, OPS_CHAIN_BASE); }   /* the old KESTREL YARD clear, or the chain's contract 5 THE RUBBLE (M3, M4) */
 
 /* the profile */
-/* MISSION DIFFICULTY (M3's MISSIONS page sets it; firefight_difficulty.h ff_step_of turns it and a contract's stars into the step) */
+/* MISSION DIFFICULTY (the STORY briefing sets it; firefight_difficulty.h ff_step_of turns it and a contract's stars into the step) */
 static inline unsigned ops_mission_difficulty(const ops_t *o) { return o->mission_difficulty < FF_DIFFS ? o->mission_difficulty : (unsigned)FF_DIFF_NORMAL; }
 static inline void ops_set_mission_difficulty(ops_t *o, unsigned level) { o->mission_difficulty = (uint8_t)(level < FF_DIFFS ? level : FF_DIFF_NORMAL); }
 static inline int ops_interest_has(const ops_t *o, unsigned bit) { return bit < OPS_INTEREST_BITS && (o->interests >> bit & 1u); }

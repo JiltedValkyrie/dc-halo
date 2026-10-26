@@ -2,6 +2,7 @@
 #include <kos.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/stat.h>
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "map.h"
@@ -15,6 +16,7 @@
 #include "outpost_talk.h"
 #include "outpost_docs.h"
 #include "outpost_story.h"
+#include "outpost_chain.h"
 #include "outpost_files.h"
 #include "outpost_codex.h"
 #include "outpost_armour.h"
@@ -261,13 +263,14 @@ static int om_of_page(const menu_t *m) {
     if (!OUTPOST_RELEASE) return OM_NONE;
     switch (m->page) {
         case PAGE_OUTPOST: return OM_HUB;
-        case PAGE_FIREFIGHT: case PAGE_FF_SCORES: return OM_MISSIONS;
+        case PAGE_FIREFIGHT: case PAGE_FF_SCORES: case PAGE_OP_STORY: case PAGE_OP_CONTRACTS: return OM_MISSIONS;
+        case PAGE_OP_BRIEFING: return OM_CONTRACT;   /* the briefing is read over the title theme (outpost_music.h) */
         case PAGE_OP_ROSTER: return OM_ROSTER;
         case PAGE_OP_BASE: return OM_BASE;
         case PAGE_OP_CODEX: return OM_CODEX;
         case PAGE_OP_TALK: return OM_TALK;
         case PAGE_OP_REWARD: return OM_REWARD;
-        case PAGE_OP_YOU: case PAGE_OP_INTERESTS: return OM_PROFILE;
+        case PAGE_OP_PROFILE: case PAGE_OP_INTERESTS: return OM_PROFILE;
         case PAGE_FF_CODEX: return m->op_codex_hub ? OM_CODEX : OM_MISSIONS;
         case PAGE_OP_ARMOUR_UP: return OM_ARMOUR_UP;
         default: return OM_NONE;
@@ -290,15 +293,68 @@ static void outpost_run_setup(const ops_t *o) {
     level_outpost_base(o->base, o->armoury_pick);
 }
 
-/* The ARENA row's picks per side: what the side's host offers, with the OUTPOST missions that are still locked left out (outpost_missions.h opm_picks_open: LANDFALL is open at the start, each clear opens the next arena). */
+/* Custom FIREFIGHT exposes free-play picks only. M3 owns STORY contracts;
+ * sharing a physical location never gives a custom run contract identity. */
 static void ff_arenas_refresh(menu_t *m) {
-    unsigned missions = 0;
-    for (unsigned p = 0; p < FF_PICKS; p++) if (opm_of_pick((int)p) >= 0) missions |= 1u << p;
-    for (int s = 0; s < MENU_FF_SIDES; s++) {
-        const unsigned host = level_firefight_arenas(s);
-        m->ff_arenas[s] = OUTPOST_RELEASE ? (host & ~missions) | (opm_picks_open(m->op.contracts, host) & host) : host;
-    }
+    for (int s = 0; s < MENU_FF_SIDES; s++)
+        m->ff_arenas[s] = level_firefight_arenas(s) & MENU_FF_FREEPLAY_MASK;
     menu_ff_arena_fit(m);
+}
+
+/* STORY (OUTPOST): the contracts whose map is on the disc in the drive (bit n - 1; menu.con_present). A map is there when its map.bin can be stat'ed, as disc_prompt.c asks. */
+static uint32_t contracts_present(void) {
+    uint32_t mask = 0;
+    const char *seen[OPC_CONTRACTS];
+    int seen_ok[OPC_CONTRACTS], seen_n = 0;
+    for (unsigned n = 1; n <= OPC_CONTRACTS; n++) {
+        const char *map = opc_contracts[n - 1u].map;
+        int k = 0;
+        while (k < seen_n && strcmp(seen[k], map)) k++;
+        if (k == seen_n) {   /* one stat a map */
+            char path[48];
+            struct stat st;
+            snprintf(path, sizeof(path), "/cd/%s/map.bin", map);
+            seen[seen_n] = map; seen_ok[seen_n] = stat(path, &st) == 0; seen_n++;
+        }
+        if (seen_ok[k]) mask |= 1u << (n - 1u);
+    }
+    return mask;
+}
+/* START on a contract whose map is not on this disc: the INSERT DISC prompt (disc_prompt.c, as the campaign path), then the mask is read again. 0: B, nothing starts. */
+static int contract_disc_ready(menu_t *m) {
+    const unsigned n = (unsigned)m->launch_contract;
+    const opc_contract_t *c = opc_get(n);
+    if (!c || (m->con_present >> (n - 1u) & 1u)) return 1;
+    for (unsigned i = 0; i < MAP_COUNT; i++) {
+        const map_info_t *mi = map_info(i);
+        if (mi && !strcmp(mi->id, c->map)) {
+            const int ok = disc_prompt_ensure(i);
+            m->con_present = contracts_present();
+            return ok;
+        }
+    }
+    return 1;   /* an unknown map: level_firefight_contract refuses it with its own message */
+}
+/* outpost_story.bin (30 KB) is resident only while STORY, CONTRACTS or the BRIEFING is on screen: the briefing lines are read from it. story_release before any level starts. */
+static void *story_data;
+static ost_img_t story_img;
+static int story_tried;
+static void story_release(menu_t *m) {
+    m->story = NULL;
+    free(story_data);
+    story_data = NULL;
+    story_tried = 0;
+}
+static void story_sync(menu_t *m) {
+    const int want = OUTPOST_RELEASE && (m->page == PAGE_OP_STORY || m->page == PAGE_OP_CONTRACTS || m->page == PAGE_OP_BRIEFING);
+    if (!want) { if (story_data || story_tried) story_release(m); return; }
+    if (story_tried) return;
+    size_t n = 0;
+    story_tried = 1;
+    m->con_present = contracts_present();   /* the disc may have been swapped since the last visit */
+    story_data = outpost_file_load(OST_FILE, &n);
+    if (story_data && ost_open(&story_img, story_data, n)) m->story = &story_img;
+    else { free(story_data); story_data = NULL; }   /* not on this disc: the briefing shows the chain table's lines only */
 }
 
 int main(int argc, char **argv) {
@@ -315,6 +371,7 @@ int main(int argc, char **argv) {
     uint8_t ff_flags_card = menu.ff_table.flags;   /* the FRAME RATE choice the card holds: a changed choice is written with the table */
     menu.ff_sides = level_firefight_sides();   /* FIREFIGHT's FIGHT row: the sides this disc can host (the host map must be on it) */
     ff_arenas_refresh(&menu);   /* ... and its ARENA row: the flat two and the host's real-level arenas, the missions that are open */
+    menu.con_present = contracts_present();
     saved_ok = maple_enum_type(0, MAPLE_FUNC_MEMCARD) != NULL;
     bfont_set_encoding(BFONT_CODE_ISO8859_1);
     font_load("/cd/fonts.pak");   /* optional: without it the BIOS font is used */
@@ -338,6 +395,7 @@ int main(int argc, char **argv) {
         uint64_t now = timer_ms_gettime64();
         menu_sound_t event = menu_update(&menu, input, now);
         audio_update(&menu, event);
+        story_sync(&menu);
         { const int om = om_of_page(&menu); if (om != om_last) { om_last = om; audio_music_select(outpost_music_track(om)); } }   /* OUTPOST: the page's song (53) */
         discog_host(&menu);
         /* Writing the VMU stalls for a moment: wait until the player leaves the editing pages (or starts the level). */
@@ -345,7 +403,7 @@ int main(int argc, char **argv) {
             saved_ok = settings_save(&menu) == 0;
             menu.dirty = 0;
         }
-        if (menu.op_dirty && menu.page != PAGE_OP_YOU && menu.page != PAGE_OP_INTERESTS && menu.page != PAGE_OP_ROSTER && menu.page != PAGE_OP_BASE && menu.page != PAGE_OP_CODEX && menu.page != PAGE_OP_TALK) {   /* OUTPOST: your Spartan changed; written once the player has left the editing pages (a VMU write stalls) */
+        if (menu.op_dirty && menu.page != PAGE_OP_PROFILE && menu.page != PAGE_OP_INTERESTS && menu.page != PAGE_OP_ROSTER && menu.page != PAGE_OP_BASE && menu.page != PAGE_OP_CODEX && menu.page != PAGE_OP_TALK && menu.page != PAGE_OP_BRIEFING) {   /* OUTPOST: your Spartan changed; written once the player has left the editing pages (a VMU write stalls) */
             outpost = menu.op;
             outpost_store();
             menu.op_dirty = 0;
@@ -374,6 +432,7 @@ int main(int argc, char **argv) {
                 else { menu_save_failed(&menu,level_save_message());menu.previous=~0u;menu.direction=0;continue; }
             }
             const int keep_audio = action==6 || action==11 || action==12 || (action==7 && menu.debug_info && menu.god_mode);   /* the viewer, and the OUTPOST opening preview (below), play on the title music's stream */
+            story_release(&menu);   /* the briefing's file is not kept through a run */
             scene_shutdown();
             if(!keep_audio) audio_shutdown();   /* DREAMCAST MAGIC keeps the title music looping through its loads (level_gallery feeds it) */
             title_buffers_shutdown();
@@ -394,8 +453,9 @@ int main(int argc, char **argv) {
                 if (OUTPOST_RELEASE) { ot_apply(&outpost); outpost_run_setup(&outpost); }   /* the team that flies (the seats of the ROSTER page), its voices, the player's body, the base */
                 level_firefight(&menu.controls,&menu.video,menu.music_enabled?menu.music_volume*255/10:0,menu.ff_side,menu.ff_arena,&menu.ff_table);
                 menu.op = outpost;
+                if (OUTPOST_RELEASE) menu.op_dirty = 1;   /* custom-run SUPPLY / EARNED / trust still persist without a contract */
                 ot_clear();
-                ff_arenas_refresh(&menu);   /* a clear may have opened the next arena */
+                ff_arenas_refresh(&menu);   /* the ARENA row as the host offers it */
                 if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());   /* FIREFIGHT could not start (no tag index, no unit, no map.bin): the same pop-up */
                 if(memcmp(&before,&menu.ff_table,sizeof(before)) || menu.ff_table.flags!=ff_flags_card) { menu.ff_saved=firefight_vmu_save(&menu.ff_table)==0; ff_flags_card=menu.ff_table.flags; }
                 }
@@ -406,6 +466,31 @@ int main(int argc, char **argv) {
                 }
                 if(OUTPOST_RELEASE && !sim_before && menu.op.bot[OPS_ROSTER_REWARD].state!=OPS_BOT_LOCKED) {   /* TERMINUS cleared the first time: the simulator comes online (O11) */
                     menu.reward_next=menu.page==PAGE_OP_ARMOUR_UP ? (int)PAGE_OP_ARMOUR_UP : (int)PAGE_FIREFIGHT;
+                    menu.page=PAGE_OP_REWARD;
+                }
+            } else if(action==13 && !contract_disc_ready(&menu)) {   /* B on INSERT DISC: back to the briefing */
+                menu.page=PAGE_OP_BRIEFING;
+            } else if(action==13) {   /* OUTPOST CONTRACT (outpost_chain.h, docs/plans/OUTPOST_CHAIN_API.md): a chain contract on its own level, its clear written to the chain; back to the contract list */
+                const uint32_t earned_before = menu.op.earned;
+                const int sim_before = menu.op.bot[OPS_ROSTER_REWARD].state != OPS_BOT_LOCKED;
+                ffr_table_t before=menu.ff_table;
+                outpost = menu.op;   /* the run reads and may change the save */
+                if (OUTPOST_RELEASE && outpost_talk_new_run) outpost_talk_new_run();
+                if (OUTPOST_RELEASE) { ot_apply(&outpost); outpost_run_setup(&outpost); }
+                level_firefight_contract(&menu.controls,&menu.video,menu.music_enabled?menu.music_volume*255/10:0,(unsigned)menu.launch_contract,ops_mission_difficulty(&outpost),&menu.ff_table);
+                menu.op = outpost;
+                if (OUTPOST_RELEASE) menu.op_dirty = 1;
+                ot_clear();
+                if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());   /* locked, not on this disc, no piece, no unit of the side */
+                if(memcmp(&before,&menu.ff_table,sizeof(before)) || menu.ff_table.flags!=ff_flags_card) { menu.ff_saved=firefight_vmu_save(&menu.ff_table)==0; ff_flags_card=menu.ff_table.flags; }
+                menu.page=PAGE_OP_CONTRACTS;   /* after the CARNAGE REPORT: the contract list, on the contract just played */
+                menu.con_row=menu.launch_contract>=1 && menu.launch_contract<=OPC_CONTRACTS ? menu.launch_contract-1 : 0;
+                {
+                    const int up=OUTPOST_RELEASE ? oa_armour_up(earned_before,outpost.earned,level_outpost_mark_vi_available()) : -1;
+                    if(up>=0) { menu.au_old=(int)oa_shown_tier(oa_tier_for(earned_before),level_outpost_mark_vi_available()); menu.au_new=up; menu.au_next=(int)PAGE_OP_CONTRACTS; menu.page=PAGE_OP_ARMOUR_UP; }
+                }
+                if(OUTPOST_RELEASE && !sim_before && menu.op.bot[OPS_ROSTER_REWARD].state!=OPS_BOT_LOCKED) {   /* contract 27: CHIEF (SIM) comes online */
+                    menu.reward_next=menu.page==PAGE_OP_ARMOUR_UP ? (int)PAGE_OP_ARMOUR_UP : (int)PAGE_OP_CONTRACTS;
                     menu.page=PAGE_OP_REWARD;
                 }
             } else if(action==11) {   /* OUTPOST STORY (outpost_story.h, outpost_reader.h): a document of 83's story file in the reader, on the title music's stream; read to the end the first time earns EARNED */
@@ -427,8 +512,8 @@ int main(int argc, char **argv) {
                     }
                 } else printf("OUTPOST STORY: document %d is not on this disc\n",menu.story_doc);
                 free(story_data);
-                if(menu.page!=PAGE_OP_ARMOUR_UP) menu.page=PAGE_OP_CODEX;   /* back to the CODEX's STORY section */
-            } else if(action==12) {   /* OUTPOST opening: after YOUR SPARTAN was made, once (the tag and gender are hers) */
+                if(menu.page!=PAGE_OP_ARMOUR_UP) menu.page=PAGE_OP_CODEX;   /* back to the CODEX's ARCHIVE section */
+            } else if(action==12) {   /* OUTPOST opening: after PROFILE was made, once (the tag and gender are hers) */
                 level_outpost_intro(&menu.video,menu.music_enabled?menu.music_volume*255/10:0,menu.op.tag,menu.op.gender==OPS_GENDER_FEMALE);
                 om_last=-1;   /* same: the stream is back at the title theme */
                 menu.op.flags|=OPS_F_INTRO_SEEN;
@@ -465,6 +550,7 @@ int main(int argc, char **argv) {
             }
             }
             menu.ff_sides = level_firefight_sides();   /* the disc may have been swapped by the level just left */
+            menu.con_present = contracts_present();
             ff_arenas_refresh(&menu);
             menu.previous=~0u;menu.direction=0; /* Release START/B before a new menu action. */
             /* The title overlay needs its VRAM texture before scene_render(). */

@@ -10,7 +10,8 @@
 #include "outpost_missions.h"        /* the ARENA row's contract briefings */
 #include "outpost_base.h"            /* the BASE page */
 #include "outpost_chat.h"            /* the TALK page's topic words */
-#include "outpost_docs.h"            /* the STORY page */
+#include "outpost_docs.h"            /* the ARCHIVE */
+#include "outpost_chain.h"           /* the STORY pages: the 27 contracts */
 #include "map.h"
 #include "video_costs.h"
 #include <stdio.h>
@@ -75,7 +76,7 @@ static void begin(page_t *p, const char *title, int tabs, int full_width) {
  * current value, so the layout does not jump as the player steps through) puts its value on a second line under the label, right aligned to the same edge, in the same
  * colour as the other values (the user's mockup, 2026-10-22); the row is VALUE_LINE taller and the selected bar still covers the label line only. */
 #define VALUE_LINE 16
-#define LIST_ROWS_MAX 24
+#define LIST_ROWS_MAX 32   /* the 27 contracts of STORY > CONTRACTS */
 typedef struct { const char *label, *value; int two_line, dim; } list_item_t;
 
 /* 1 when any of `names` (or the current value) would not fit beside `label` in the value column */
@@ -486,9 +487,9 @@ static void page_firefight(page_t *p, const menu_t *m) {
         "30: your own video settings, as in the campaign."
     };
     const int rate = (m->ff_table.flags & FFR_FLAG_FPS30) ? 1 : 0;
-    char value[24], arena_value[24], rate_value[12], arena_note[360], players_note[200];   /* the card points at these after the row blocks close: function scope */
+    char value[24], arena_value[24], rate_value[12], players_note[200];   /* the card points at these after the row blocks close: function scope */
     snprintf(value, sizeof(value), ok ? "< %s >" : "NOT ON THIS DISC", sides[side]);
-    begin(p, OUTPOST_RELEASE ? "MISSIONS" : "OUTPOST FIREFIGHT", 0, 0);
+    begin(p, OUTPOST_RELEASE ? "FIREFIGHT" : "OUTPOST FIREFIGHT", 0, 0);
     list_row(p, 0, "FIGHT", value, m->ff_row == 0);
     snprintf(arena_value, sizeof(arena_value), "< %s >", arenas[arena]);
     list_row(p, 1, "ARENA", arena_value, m->ff_row == 1);
@@ -505,7 +506,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
     list_row(p, MENU_FF_ROW_PLAYERS, "PLAYERS", players_value, m->ff_row == MENU_FF_ROW_PLAYERS);
     list_row(p, MENU_FF_ROW_START, "START", NULL, m->ff_row == MENU_FF_ROW_START);
     list_row(p, MENU_FF_ROW_SCORES, "HIGH SCORES", NULL, m->ff_row == MENU_FF_ROW_SCORES);
-    list_row(p, MENU_FF_ROW_CODEX, "CODEX", NULL, m->ff_row == MENU_FF_ROW_CODEX);
+    if (!OUTPOST_RELEASE) list_row(p, MENU_FF_ROW_CODEX, "CODEX", NULL, m->ff_row == MENU_FF_ROW_CODEX);
     card_t c = { 0 };
     if (m->ff_row == 0) {
         c.name = "FIGHT";
@@ -523,14 +524,6 @@ static void page_firefight(page_t *p, const menu_t *m) {
         c.option_count = arena_count;
         c.option_current = arena_at;
         c.note = arena_notes[arena];
-        if (OUTPOST_RELEASE && opm_of_pick(arena) >= 0) {   /* OUTPOST: a mission pick shows its contract: the briefing (the arena's two lines and the side's), and whether it is cleared on this side */
-            const int mission = opm_of_pick(arena);
-            const char *brief[3];
-            opm_briefing((unsigned)mission, (unsigned)side, brief);
-            snprintf(arena_note, sizeof(arena_note), "%s %s %s %s", arena_notes[arena], brief[0] ? brief[0] : "", brief[1] ? brief[1] : "", brief[2] ? brief[2] : "");
-            c.note = arena_note;
-            c.status = opm_done(m->op.contracts, (unsigned)mission, (unsigned)side) ? "CONTRACT CLEARED" : "CONTRACT NOT CLEARED YET";
-        }
     } else if (m->ff_row == MENU_FF_ROW_DIFF) {
         /* the numbers are the step's own (firefight_difficulty.h ffd_steps), so a tuned table never leaves the card behind */
         const ffd_step_t *st = ffd_step(ff_step_free(diff));
@@ -592,7 +585,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
                 snprintf(players_note + n, sizeof(players_note) - n, ops_recruited(&m->op) > seated ? " Seat more bots on ROSTER." : " Recruit more bots on ROSTER.");
             c.note = players_note;
         }
-    } else if (m->ff_row == MENU_FF_ROW_CODEX) {
+    } else if (!OUTPOST_RELEASE && m->ff_row == MENU_FF_ROW_CODEX) {
         c.name = "CODEX";
         c.note = "Who fights beside you: the three bots, their armour colours, names and backstories.";
     } else if (m->ff_row == MENU_FF_ROW_SCORES) {
@@ -608,27 +601,24 @@ static void page_firefight(page_t *p, const menu_t *m) {
 
 /* The OUTPOST hub (docs/plans/OUTPOST.md O1, a Halo: DCE DEPARTURE): one row per screen. The values read the save (HALOPOST, outpost_save.h). */
 static void page_outpost(page_t *p, const menu_t *m) {
-    static const char *const names[OP_ROWS] = { "MISSIONS", "ROSTER", "BASE", "YOU", "CODEX", "STORY" };
+    static const char *const names[OP_ROWS] = { "STORY", "ROSTER", "BASE", "FIREFIGHT", "CODEX", "PROFILE" };
     static const char *const notes[OP_ROWS] = {
-        "Pick an arena and an enemy, take your squad and hold the site for ten waves. A first clear opens the next arena and brings a new recruit.",
+        "Continue the story or review its contracts. Each contract sets the location, enemy and objective.",
         "The people of the outpost: who is unlocked, who you recruited, who flies with you. A first clear brings a new one.",
-        "The base the outpost grows into: spend SUPPLY on the armoury, barracks, motor pool, med bay, comms and the shooting range. It opens at the first clear of KESTREL YARD.",
-        "Your Spartan: your tag, armour colour, background and what you like. Your squad uses them when it talks.",
-        "Who fights beside you: their cards, and a talk with anyone you have unlocked.",
-        "The opening and a report for every contract you clear, and the ending: the story of the outpost, to read again."
+        "The base the outpost grows into: spend SUPPLY on the armoury, barracks, motor pool, med bay, comms and the shooting range. It opens when you clear contract 5, THE RUBBLE.",
+        "Choose an arena, enemy and difficulty for a custom run. Ten waves, then endless. Does not clear story contracts.",
+        "PEOPLE: squad cards and conversations. ARCHIVE: unlocked documents to read again.",
+        "Your Spartan: your tag, armour colour, background and what you like. Your squad uses them when it talks."
     };
     const int row = m->op_row >= 0 && m->op_row < OP_ROWS ? m->op_row : 0;
-    char cleared[24];
-    unsigned done = 0;
-    for (unsigned a = 0; a < OPS_ARENAS; a++) for (unsigned s = 0; s < OPS_SIDES; s++) done += (unsigned)ops_contract_done(&m->op, a, s);
-    snprintf(cleared, sizeof(cleared), "%u OF %u CLEARED", done, (unsigned)OPS_CONTRACTS);
-    char roster_count[16], base_value[24], story_value[16];
-    if (od_new(&m->op)) snprintf(story_value, sizeof(story_value), "%u NEW", od_new(&m->op)); else story_value[0] = 0;
+    char roster_count[16], base_value[24], archive_value[16], story_value[16];
+    snprintf(story_value, sizeof(story_value), "%u OF %u", opc_cleared_count(m->op.chain), (unsigned)OPC_CONTRACTS);
+    if (od_new(&m->op)) snprintf(archive_value, sizeof(archive_value), "%u NEW", od_new(&m->op)); else archive_value[0] = 0;
     if (ops_base_open(&m->op)) snprintf(base_value, sizeof(base_value), "%lu SUPPLY", (unsigned long)m->op.supply);
     else snprintf(base_value, sizeof(base_value), "CLOSED");
     snprintf(roster_count, sizeof(roster_count), "%u OF %u", ops_recruited(&m->op), (unsigned)OPR_RECRUITABLE);
     begin(p, "OUTPOST", 0, 0);
-    for (int i = 0; i < OP_ROWS; i++) list_row(p, i, names[i], i == OP_ROW_MISSIONS ? cleared : i == OP_ROW_ROSTER ? roster_count : i == OP_ROW_BASE ? base_value : i == OP_ROW_YOU ? m->op.tag : i == OP_ROW_STORY ? story_value : NULL, i == row);
+    for (int i = 0; i < OP_ROWS; i++) list_row(p, i, names[i], i == OP_ROW_ROSTER ? roster_count : i == OP_ROW_BASE ? base_value : i == OP_ROW_PROFILE ? m->op.tag : i == OP_ROW_CODEX ? archive_value : i == OP_ROW_STORY ? story_value : NULL, i == row);
     card_t c = { 0 };
     c.name = names[row];
     c.note = notes[row];
@@ -636,53 +626,174 @@ static void page_outpost(page_t *p, const menu_t *m) {
     footer(p, hints_select, 2, NULL, 0);
 }
 
-/* YOUR SPARTAN (OUTPOST O4, a Halo: DCE DEPARTURE): the tag, colour, gender, interests and five background picks that the squad's talk uses; the tag shows instead of CHIEF in the chat and the report. */
-static void page_op_you(page_t *p, const menu_t *m) {
+/* STORY (OUTPOST, a Halo: DCE DEPARTURE; docs/plans/OUTPOST_CHAIN_API.md): CONTINUE and CONTRACTS, the 27-contract list and the briefing. A contract's place, enemy, objective and stars are fixed by the story;
+ * only DIFFICULTY is the player's. Player text: metres, no counts of triangles. */
+static void star_row(const page_t *p, int stars) {   /* the fonts have no star glyph: a small square per star, lit for the contract's rating, 4 at most */
+    for (int i = 0; i < FF_STARS_MAX; i++) p->s->rect(p->s->user, CARD_R - 4 * 16 + i * 16 + 2, p->card_top + 8, 12, 12, i < stars ? MW_ACCENT : 0x99324858u);
+}
+/* the best score of a cleared contract and the difficulty word it was made at (the step is stars + offset, firefight_difficulty.h) */
+static void best_text(const menu_t *m, unsigned n, char *out, size_t cap) {
+    const int step = m->op.chain_step[n - 1u] - (int)opc_stars(n) + 1;
+    if (!m->op.chain_best[n - 1u]) { out[0] = 0; return; }
+    snprintf(out, cap, "Best %lu on %s.", (unsigned long)m->op.chain_best[n - 1u], step >= 0 && step < FF_DIFFS ? ff_diff_names[step] : ff_diff_names[FF_DIFF_NORMAL]);
+}
+/* the briefing as a card note: the story's two lines, the enemy, the objective */
+static void brief_text(const menu_t *m, unsigned n, char *out, size_t cap) {
+    const opc_contract_t *c = opc_get(n);
+    const char *lines[3] = { 0, 0, 0 };
+    const int k = m->story ? ost_brief(m->story, n, lines) : 0;
+    size_t at = 0;
+    out[0] = 0;
+    for (int i = 0; i < k && i < 2; i++) { at += (size_t)snprintf(out + at, cap - at, "%s ", lines[i] ? lines[i] : ""); if (at >= cap) at = cap - 1u; }   /* snprintf returns the length it wanted: never past the buffer */
+    snprintf(out + at, cap - at, "Enemy: %s. Hold %s for 10 waves%s.", c ? opc_side_names[c->side] : "?", c ? c->place : "?", c && (c->flags & OPC_F_MAYHEM) ? "; the last wave is MAYHEM" : "");
+}
+/* the card's last line for a contract that cannot start as it is (NULL: nothing to say): locked, or open but on the other disc (START then asks for that disc) */
+static const char *contract_refusal(const menu_t *m, unsigned n, char *buf, size_t cap) {
+    const opc_contract_t *c = opc_get(n);
+    if (!c) return NULL;
+    if (!opc_open(m->op.chain, n)) { snprintf(buf, cap, "LOCKED: CLEAR CONTRACT %u FIRST", n - 1u); return buf; }
+    if (!(m->con_present >> (n - 1u) & 1u)) { snprintf(buf, cap, "ON DISC %u: START ASKS FOR IT", (unsigned)c->disc); return buf; }
+    return NULL;
+}
+static void page_op_story(page_t *p, const menu_t *m, int contracts) {
+    const unsigned next = opc_next(m->op.chain);
+    char refusal[64], best[48], brief[240], count[16], nextv[16];
+    snprintf(count, sizeof(count), "%u OF %u", opc_cleared_count(m->op.chain), (unsigned)OPC_CONTRACTS);
+    if (next) snprintf(nextv, sizeof(nextv), "%u", next); else snprintf(nextv, sizeof(nextv), "ALL CLEARED");
+    card_t c = { 0 };
+    if (!contracts) {
+        begin(p, "STORY", 0, 0);
+        list_row(p, 0, "CONTINUE", nextv, m->story_menu_row == 0);
+        list_row(p, 1, "CONTRACTS", count, m->story_menu_row != 0);
+        if (m->story_menu_row != 0) {
+            c.name = "CONTRACTS";
+            c.note = "All 27 contracts in order. Each opens when the one before it is cleared. A contract has a fixed place, enemy and objective; only the difficulty is yours.";
+        } else if (!next) {
+            c.name = "ALL CONTRACTS CLEARED";
+            c.note = "Every contract is cleared. CONTRACTS lists them; any of them can be played again for a better score.";
+        } else {
+            const opc_contract_t *k = opc_get(next);
+            brief_text(m, next, brief, sizeof(brief));
+            c.name = k->place; c.value = k->level;
+            c.note = brief;
+            c.status = contract_refusal(m, next, refusal, sizeof(refusal));
+            if (c.status) c.status_colour = MW_WARN;
+        }
+        card_draw(p, &c);
+        if (m->story_menu_row == 0 && next) star_row(p, opc_stars(next));
+        static const mw_hint_t hints[2] = { { MW_BTN_A, "OPEN" }, { MW_BTN_B, "BACK" } };
+        footer(p, hints, 2, NULL, 0);
+        return;
+    }
+    const int row = m->con_row >= 0 && m->con_row < OPC_CONTRACTS ? m->con_row : 0;
+    const unsigned n = (unsigned)row + 1u;
+    list_item_t items[OPC_CONTRACTS];
+    char labels[OPC_CONTRACTS][48], values[OPC_CONTRACTS][16];
+    for (unsigned i = 1; i <= OPC_CONTRACTS; i++) {
+        const int open = opc_open(m->op.chain, i);
+        snprintf(labels[i - 1u], sizeof(labels[0]), "%u %s", i, opc_contracts[i - 1u].place);
+        if (opc_done(m->op.chain, i)) snprintf(values[i - 1u], sizeof(values[0]), "CLEARED");
+        else if (!open) snprintf(values[i - 1u], sizeof(values[0]), "LOCKED");
+        else if (!(m->con_present >> (i - 1u) & 1u)) snprintf(values[i - 1u], sizeof(values[0]), "DISC %u", (unsigned)opc_contracts[i - 1u].disc);
+        else snprintf(values[i - 1u], sizeof(values[0]), "OPEN");   /* her word is AVAILABLE; it does not fit the row beside the longer place names (tried, rendered) */
+        items[i - 1u] = (list_item_t){ labels[i - 1u], values[i - 1u], 0, !open && !opc_done(m->op.chain, i) };
+    }
+    begin(p, "CONTRACTS", 0, 0);
+    list_rows(p, items, OPC_CONTRACTS, row);
+    const opc_contract_t *k = opc_get(n);
+    brief_text(m, n, brief, sizeof(brief));
+    best_text(m, n, best, sizeof(best));
+    c.name = k->place; c.value = k->level;
+    c.note = brief;
+    if (best[0]) { c.extra_title = "BEST"; c.extra = best; }
+    c.status = contract_refusal(m, n, refusal, sizeof(refusal));
+    if (c.status) c.status_colour = MW_WARN;
+    card_draw(p, &c);
+    star_row(p, k->stars);
+    static const mw_hint_t hints[2] = { { MW_BTN_A, "BRIEFING" }, { MW_BTN_B, "BACK" } };
+    footer(p, hints, 2, NULL, 0);
+}
+
+/* the briefing: DIFFICULTY (the only choice) and START */
+static void page_op_briefing(page_t *p, const menu_t *m) {
+    const unsigned n = (unsigned)(m->brief_n >= 1 && m->brief_n <= OPC_CONTRACTS ? m->brief_n : 1);
+    const opc_contract_t *k = opc_get(n);
+    const unsigned level = ops_mission_difficulty(&m->op), step = ff_step_of(k->stars, level);
+    char title[24], brief[240], note[260], best[48], refusal[64];
+    snprintf(title, sizeof(title), "CONTRACT %u", n);
+    begin(p, title, 0, 0);
+    list_row(p, 0, "DIFFICULTY", ff_diff_names[level], m->brief_row == BRIEF_ROW_DIFFICULTY);
+    list_row(p, 1, "START", NULL, m->brief_row != BRIEF_ROW_DIFFICULTY);
+    brief_text(m, n, brief, sizeof(brief));
+    best_text(m, n, best, sizeof(best));
+    card_t c = { 0 };
+    static const char *const words[FF_DIFFS] = { "EASY", "NORMAL", "HEROIC", "LEGENDARY" };
+    if (m->brief_row == BRIEF_ROW_DIFFICULTY) {
+        snprintf(note, sizeof(note), "Harder waves pay more: the score is multiplied by %.2f at this setting. The place, the enemy and the objective do not change. Armour and the base never change it.", (double)ffd_steps[step].score);
+        c.name = "DIFFICULTY"; c.value = ff_diff_names[level]; c.adjustable = 1;
+        c.options = words; c.option_count = FF_DIFFS; c.option_current = (int)level;
+        c.note = note;
+    } else {
+        c.name = k->place; c.value = k->level;
+        c.note = brief;
+        c.status = contract_refusal(m, n, refusal, sizeof(refusal));
+        if (c.status) c.status_colour = MW_WARN;
+        else if (best[0]) c.status = best;
+    }
+    if (m->brief_row == BRIEF_ROW_DIFFICULTY) { c.extra_title = "BRIEFING"; c.extra = brief; }
+    card_draw(p, &c);
+    star_row(p, k->stars);
+    static const mw_hint_t hints[3] = { { MW_BTN_LEFTRIGHT, "DIFFICULTY" }, { MW_BTN_A, "START" }, { MW_BTN_B, "BACK" } };
+    footer(p, hints, 3, NULL, 0);
+}
+
+/* PROFILE (OUTPOST O4, a Halo: DCE DEPARTURE): the tag, colour, gender, interests and five background picks that the squad's talk uses; the tag shows instead of CHIEF in the chat and the report. */
+static void page_op_profile(page_t *p, const menu_t *m) {
     const ops_t *o = &m->op;
-    const int row = m->you_row >= 0 && m->you_row < YOU_ROWS ? m->you_row : 0;
+    const int row = m->profile_row >= 0 && m->profile_row < PROFILE_ROWS ? m->profile_row : 0;
     char tag[12], hue[12], picks[16];
-    { int n = 0; for (int i = 0; i < OPS_TAG_LEN; i++) { const int at = m->you_edit && i == m->you_pos; if (at) tag[n++] = '['; tag[n++] = o->tag[i]; if (at) tag[n++] = ']'; } tag[n] = 0; }   /* the letter being edited in brackets */
+    { int n = 0; for (int i = 0; i < OPS_TAG_LEN; i++) { const int at = m->profile_edit && i == m->profile_pos; if (at) tag[n++] = '['; tag[n++] = o->tag[i]; if (at) tag[n++] = ']'; } tag[n] = 0; }   /* the letter being edited in brackets */
     snprintf(hue, sizeof(hue), "%u", (unsigned)o->colour);
     snprintf(picks, sizeof(picks), "%u OF %u", ops_interest_count(o), (unsigned)OPS_INTEREST_PICKS);
-    list_item_t items[YOU_ROWS];
+    list_item_t items[PROFILE_ROWS];
     memset(items, 0, sizeof(items));
-    items[YOU_TAG] = (list_item_t){ "TAG", tag, 0, 0 };
-    items[YOU_COLOUR] = (list_item_t){ "COLOUR", hue, 0, 0 };
-    items[YOU_GENDER] = (list_item_t){ "GENDER", o->gender == OPS_GENDER_FEMALE ? "FEMALE" : "MALE", 0, 0 };
-    items[YOU_INTERESTS] = (list_item_t){ "INTERESTS", picks, 0, 0 };
-    for (int f = 0; f < OPS_BACKSTORY; f++) items[YOU_FIELD0 + f] = (list_item_t){ opp_field_names[f], opp_choices[f][o->backstory[f] % OPS_BACKSTORY_CHOICES], 1, 0 };
-    items[YOU_ROMANCE] = (list_item_t){ "ROMANCE FLAVOUR", (o->flags & OPS_F_ROMANCE) ? "ON" : "OFF", 0, 0 };
-    items[YOU_DONE] = (list_item_t){ "DONE", NULL, 0, 0 };
-    begin(p, "YOUR SPARTAN", 0, 0);
-    list_rows(p, items, YOU_ROWS, row);
+    items[PROFILE_TAG] = (list_item_t){ "TAG", tag, 0, 0 };
+    items[PROFILE_COLOUR] = (list_item_t){ "COLOUR", hue, 0, 0 };
+    items[PROFILE_GENDER] = (list_item_t){ "GENDER", o->gender == OPS_GENDER_FEMALE ? "FEMALE" : "MALE", 0, 0 };
+    items[PROFILE_INTERESTS] = (list_item_t){ "INTERESTS", picks, 0, 0 };
+    for (int f = 0; f < OPS_BACKSTORY; f++) items[PROFILE_FIELD0 + f] = (list_item_t){ opp_field_names[f], opp_choices[f][o->backstory[f] % OPS_BACKSTORY_CHOICES], 1, 0 };
+    items[PROFILE_ROMANCE] = (list_item_t){ "ROMANCE FLAVOUR", (o->flags & OPS_F_ROMANCE) ? "ON" : "OFF", 0, 0 };
+    items[PROFILE_DONE] = (list_item_t){ "DONE", NULL, 0, 0 };
+    begin(p, "PROFILE", 0, 0);
+    list_rows(p, items, PROFILE_ROWS, row);
     static const char *const genders[2] = { "MALE", "FEMALE" };
     static const char *const onoff[2] = { "OFF", "ON" };
     card_t c = { 0 };
-    if (row == YOU_TAG) {
+    if (row == PROFILE_TAG) {
         c.name = "TAG"; c.value = tag;
-        c.note = m->you_edit ? "UP / DOWN change the letter in the brackets, LEFT / RIGHT move to the next, A or B when done." : "Three characters, A to Z and 0 to 9. A edits it. Your squad calls you by it, in the chat and on the carnage report.";
-    } else if (row == YOU_COLOUR) {
+        c.note = m->profile_edit ? "UP / DOWN change the letter in the brackets, LEFT / RIGHT move to the next, A or B when done." : "Three characters, A to Z and 0 to 9. A edits it. Your squad calls you by it, in the chat and on the carnage report.";
+    } else if (row == PROFILE_COLOUR) {
         c.name = "COLOUR"; c.value = hue; c.adjustable = 1; c.slider_max = 255; c.slider_value = o->colour;
         c.note = "Your armour's colour, around the whole circle. The squad keeps their own colours; the swatch above shows yours.";
-    } else if (row == YOU_GENDER) {
-        c.name = "GENDER"; c.value = items[YOU_GENDER].value; c.adjustable = 1; c.options = genders; c.option_count = 2; c.option_current = o->gender == OPS_GENDER_FEMALE;
+    } else if (row == PROFILE_GENDER) {
+        c.name = "GENDER"; c.value = items[PROFILE_GENDER].value; c.adjustable = 1; c.options = genders; c.option_count = 2; c.option_current = o->gender == OPS_GENDER_FEMALE;
         c.note = "Your voice and how the squad talks to you. Your armour is the same for both.";
-    } else if (row == YOU_INTERESTS) {
+    } else if (row == PROFILE_INTERESTS) {
         c.name = "INTERESTS"; c.value = picks;
         c.note = "Pick up to three things you like. A squad mate who likes the same gets on with you sooner. A opens the list.";
-    } else if (row >= YOU_FIELD0 && row < YOU_FIELD0 + OPS_BACKSTORY) {
-        const int f = row - YOU_FIELD0;
+    } else if (row >= PROFILE_FIELD0 && row < PROFILE_FIELD0 + OPS_BACKSTORY) {
+        const int f = row - PROFILE_FIELD0;
         c.name = opp_field_names[f]; c.value = items[row].value; c.adjustable = 1; c.options = opp_choices[f]; c.option_count = OPS_BACKSTORY_CHOICES; c.option_current = o->backstory[f] % OPS_BACKSTORY_CHOICES;
         c.note = opp_field_notes[f];
-    } else if (row == YOU_ROMANCE) {
-        c.name = "ROMANCE FLAVOUR"; c.value = items[YOU_ROMANCE].value; c.adjustable = 1; c.options = onoff; c.option_count = 2; c.option_current = (o->flags & OPS_F_ROMANCE) ? 1 : 0;
+    } else if (row == PROFILE_ROMANCE) {
+        c.name = "ROMANCE FLAVOUR"; c.value = items[PROFILE_ROMANCE].value; c.adjustable = 1; c.options = onoff; c.option_count = 2; c.option_current = (o->flags & OPS_F_ROMANCE) ? 1 : 0;
         c.note = "ON: a squad mate who likes your kind may tease you in the talk, once you are close. Words only, never an outcome. OFF: none.";
     } else {
         c.name = "DONE"; c.note = "Back to the outpost. B does the same.";
     }
     card_draw(p, &c);
-    if (row == YOU_COLOUR) p->s->rect(p->s->user, CARD_R - 44, p->card_top + 8, 44, 22, opp_colour_argb(o->colour));   /* the swatch, by the tag line */
-    footer(p, m->you_edit ? hints_adjust : hints_select, 2, NULL, 0);
+    if (row == PROFILE_COLOUR) p->s->rect(p->s->user, CARD_R - 44, p->card_top + 8, 44, 22, opp_colour_argb(o->colour));   /* the swatch, by the tag line */
+    footer(p, m->profile_edit ? hints_adjust : hints_select, 2, NULL, 0);
 }
 
 /* ROSTER (OUTPOST O2, a Halo: DCE DEPARTURE; docs/plans/OUTPOST.md 3.1): the 21 people. A locked one is a silhouette with the clear that brings it; an unlocked one is recruited with A (free, BARRACKS caps how
@@ -712,7 +823,7 @@ static void page_op_roster(page_t *p, const menu_t *m) {
         snprintf(name, sizeof(name), "LOCKED");
         value[0] = 0;
         if (r->flags & OPR_F_REWARD) snprintf(note, sizeof(note), "%s", OCX_SIM_LOCKED_HINT);
-        else if (r->unlock_arena < OPS_ARENAS) snprintf(note, sizeof(note), "Clear %s against %s to bring this person to the outpost.", opr_arena_names[r->unlock_arena], opr_side_names[r->unlock_side < OPS_SIDES ? r->unlock_side : 0]);
+        else if (opc_unlocking((unsigned)row)) snprintf(note, sizeof(note), "Clear contract %u, %s, to bring this person to the outpost.", opc_unlocking((unsigned)row), opc_contracts[opc_unlocking((unsigned)row) - 1u].place);
     } else {
         snprintf(name, sizeof(name), "%s", r->callsign);
         snprintf(value, sizeof(value), "%s", st == OPS_BOT_UNLOCKED ? "A: RECRUIT" : seats[row][0] ? seats[row] : "");
@@ -758,11 +869,11 @@ static int codex_wrap(const mw_sink_t *s, const char *text, int width, codex_lin
 
 /* CODEX (OUTPOST, a Halo: DCE DEPARTURE): the 21 people as a list (a locked one is a silhouette), the selected one's card scrolls: name, age, then the eight fields of outpost_codex.h ocx_card (rank and role ... namesake). A talks. */
 static void codex_tabs(page_t *p, int tab) {
-    static const char *const names[2] = { "ROSTER", "STORY" };
+    static const char *const names[2] = { "PEOPLE", "ARCHIVE" };
     mw_draw_tabs(p->s, names, 2, tab, LIST_X, LIST_X + LIST_W, 152, NULL, NULL);
 }
 
-/* The CODEX's STORY section (OUTPOST, a Halo: DCE DEPARTURE; docs/plans/OUTPOST.md 3.4): the 26 documents of 83's story file: the opening (listed once it has played), a report for each contract (once cleared), the ending (once TERMINUS is held);
+/* The CODEX's ARCHIVE section (OUTPOST, a Halo: DCE DEPARTURE; docs/plans/OUTPOST.md 3.4): the 26 documents of 83's story file: the opening (listed once it has played), a report for each contract (once cleared), the ending (once TERMINUS is held);
  * a locked one reads ???. A reads an open one in the reader (main.c launch 11); reading it to the end the first time earns EARNED, reading it again never does. */
 static void page_op_codex_story(page_t *p, const menu_t *m) {
     const ops_t *o = &m->op;
@@ -822,7 +933,7 @@ static void page_op_codex(page_t *p, const menu_t *m) {
         mw_text_fit(s, MW_FONT_HEADER, x, top + 30, "LOCKED", MW_HEAD, CARD_W, 100, 80, 0);
         static char hint[120];
         if (r->flags & OPR_F_REWARD) snprintf(hint, sizeof(hint), "%s", OCX_SIM_LOCKED_HINT);
-        else if (r->unlock_arena < OPS_ARENAS) snprintf(hint, sizeof(hint), "Clear %s against %s to bring this person to the outpost.", opr_arena_names[r->unlock_arena], opr_side_names[r->unlock_side < OPS_SIDES ? r->unlock_side : 0]);
+        else if (opc_unlocking((unsigned)row)) snprintf(hint, sizeof(hint), "Clear contract %u, %s, to bring this person to the outpost.", opc_unlocking((unsigned)row), opc_contracts[opc_unlocking((unsigned)row) - 1u].place);
         else hint[0] = 0;
         count = codex_wrap(s, hint, CARD_W - 16, lines, 0, CODEX_LINES_MAX);
     } else {
@@ -929,7 +1040,7 @@ static void page_op_reward(page_t *p, const menu_t *m) {
 }
 
 /* BASE (OUTPOST O9, a Halo: DCE DEPARTURE; docs/plans/OUTPOST_BASE.md): six facilities at levels 0 to 3 bought with SUPPLY, and PRACTICE (the SHOOTING RANGE run). The card: the level, the price of the next one, what the level does and what
- * the next adds (outpost_base.h obase_rows), the ARMOURY's second weapon as chips from level 2, and the last answer. Closed until KESTREL YARD is cleared once. */
+ * the next adds (outpost_base.h obase_rows), the ARMOURY's second weapon as chips from level 2, and the last answer. Closed until contract 5, THE RUBBLE, is cleared. */
 static void page_op_base(page_t *p, const menu_t *m) {
     const ops_t *o = &m->op;
     const int row = m->base_row >= 0 && m->base_row < BASE_ROWS ? m->base_row : 0, open = ops_base_open(o);
@@ -945,14 +1056,14 @@ static void page_op_base(page_t *p, const menu_t *m) {
     items[BASE_ROW_PRACTICE] = (list_item_t){ "PRACTICE", levels[BASE_ROW_PRACTICE], 0, !open || !obase_range(o->base).open };
     begin(p, "BASE", 0, 0);
     list_rows(p, items, BASE_ROWS, row);
-    static const char *const messages[6] = { "", "BOUGHT.", "NOT ENOUGH SUPPLY.", "ALREADY AT THE TOP LEVEL.", "CLEAR KESTREL YARD TO OPEN THE BASE.", "BUY THE SHOOTING RANGE FIRST." };
+    static const char *const messages[6] = { "", "BOUGHT.", "NOT ENOUGH SUPPLY.", "ALREADY AT THE TOP LEVEL.", "CLEAR CONTRACT 5, THE RUBBLE, TO OPEN THE BASE.", "BUY THE SHOOTING RANGE FIRST." };
     char value[48], note[300], status[64];
     card_t c = { 0 };
     const char *pick_names[4];
     snprintf(status, sizeof(status), "%lu SUPPLY%s%s", (unsigned long)o->supply, m->base_msg ? "   " : "", messages[m->base_msg % 6]);
     c.status = status;
     if (!open) {
-        c.name = "BASE CLOSED"; c.note = "The detachment holds no base yet. Clear KESTREL YARD once, on any side, and the outpost moves in.";
+        c.name = "BASE CLOSED"; c.note = "The detachment holds no base yet. Clear contract 5, THE RUBBLE, and the outpost moves in.";
     } else if (row == BASE_ROW_PRACTICE) {
         c.name = "PRACTICE";
         c.note = obase_range(o->base).open ? "A starts a practice run on the shooting range: target dummies, no waves, no score. Your saved records stay as they are." : "The shooting range is closed. Buy it first (SHOOTING RANGE).";
@@ -1728,7 +1839,10 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
         case PAGE_MAIN: page_main(&p, m); return 1;
         case PAGE_PAUSE: page_pause(&p, m); return 1;
         case PAGE_OUTPOST: page_outpost(&p, m); return 1;
-        case PAGE_OP_YOU: page_op_you(&p, m); return 1;
+        case PAGE_OP_STORY: page_op_story(&p, m, 0); return 1;
+        case PAGE_OP_CONTRACTS: page_op_story(&p, m, 1); return 1;
+        case PAGE_OP_BRIEFING: page_op_briefing(&p, m); return 1;
+        case PAGE_OP_PROFILE: page_op_profile(&p, m); return 1;
         case PAGE_OP_ROSTER: page_op_roster(&p, m); return 1;
         case PAGE_OP_ARMOUR_UP: page_op_armour_up(&p, m); return 1;
         case PAGE_OP_BASE: page_op_base(&p, m); return 1;

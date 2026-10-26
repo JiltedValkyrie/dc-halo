@@ -42,7 +42,7 @@ int main(void) {
         CHECK(od_list(&d, list) == 0 && !od_open(&d, 0) && !od_open(&d, OD_TIE_IN) && od_new(&d) == 0 && !od_open(&d, 1) && !od_open(&d, OD_ENDING));   /* nothing listed before the opening has played */
         d.flags |= OPS_F_INTRO_SEEN;
         CHECK(od_list(&d, list) == 2 && list[0] == 0 && list[1] == OD_TIE_IN && od_new(&d) == 2);
-        { char hint[96]; od_locked_hint(7, hint, sizeof(hint)); CHECK(strstr(hint, "contract 7") != NULL && strstr(hint, "GRAV LIFT FIELD") != NULL); od_locked_hint(0, hint, sizeof(hint)); CHECK(strstr(hint, "YOUR SPARTAN") != NULL); od_locked_hint(OD_ENDING, hint, sizeof(hint)); CHECK(strstr(hint, "THE LAST RUN") != NULL); od_locked_hint(OD_BRIDGE, hint, sizeof(hint)); CHECK(strstr(hint, "contract 14") != NULL); }
+        { char hint[96]; od_locked_hint(7, hint, sizeof(hint)); CHECK(strstr(hint, "contract 7") != NULL && strstr(hint, "GRAV LIFT FIELD") != NULL); od_locked_hint(0, hint, sizeof(hint)); CHECK(strstr(hint, "PROFILE") != NULL); od_locked_hint(OD_ENDING, hint, sizeof(hint)); CHECK(strstr(hint, "THE LAST RUN") != NULL); od_locked_hint(OD_BRIDGE, hint, sizeof(hint)); CHECK(strstr(hint, "contract 14") != NULL); }
         ops_chain_clear(&d, 7, 100, 3);
         CHECK(od_open(&d, 7) && !od_open(&d, 6) && od_list(&d, list) == 3 && list[1] == 7 && list[2] == OD_TIE_IN);   /* in id order */
         od_title(7, title, sizeof(title)); CHECK(!strcmp(title, "7 GRAV LIFT FIELD"));

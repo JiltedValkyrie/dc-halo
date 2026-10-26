@@ -18,7 +18,7 @@
 #define OD_READ_POINTS 25u   /* EARNED for reading a document to the end the first time (outpost_reader.h OI_READ_POINTS) */
 
 static inline int od_open(const ops_t *o, unsigned id) {
-    if (id == 0 || id == OD_TIE_IN) return (o->flags & OPS_F_INTRO_SEEN) != 0;   /* the opening is listed once it has played (YOUR SPARTAN, then main.c); the tie-in follows it */
+    if (id == 0 || id == OD_TIE_IN) return (o->flags & OPS_F_INTRO_SEEN) != 0;   /* the opening is listed once it has played (PROFILE, then main.c); the tie-in follows it */
     if (id <= OPC_CONTRACTS) return ops_chain_done(o, id);
     if (id == OD_ENDING) return ops_chain_done(o, OPC_CONTRACTS);
     if (id == OD_BRIDGE) return ops_chain_done(o, OST_BRIDGE_BIT + 1u);
@@ -50,7 +50,7 @@ static inline void od_title(unsigned id, char *out, size_t cap) {
 
 /* what a locked entry says it needs (the card): "Clear contract 7, GRAV LIFT FIELD." */
 static inline void od_locked_hint(unsigned id, char *out, size_t cap) {
-    if (id == 0 || id == OD_TIE_IN) snprintf(out, cap, "The opening plays after you finish YOUR SPARTAN.");
+    if (id == 0 || id == OD_TIE_IN) snprintf(out, cap, "The opening plays after you finish PROFILE.");
     else if (id <= OPC_CONTRACTS) snprintf(out, cap, "Clear contract %u, %s, to open this report.", id, opc_contracts[id - 1u].place);
     else if (id == OD_ENDING) snprintf(out, cap, "Clear THE LAST RUN to read the ending.");
     else if (id == OD_BRIDGE) snprintf(out, cap, "Clear contract %u, %s, to open this page.", OST_BRIDGE_BIT + 1u, opc_contracts[OST_BRIDGE_BIT].place);

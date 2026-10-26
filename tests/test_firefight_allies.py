@@ -40,7 +40,7 @@ class PlayersRowTests(unittest.TestCase):
         menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")
         menu_c = (ROOT / "src/menu.c").read_text(encoding="utf-8")
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
-        self.assertIn("#define MENU_FF_ROWS 8", menu_h)   # DIFFICULTY (row 2) came in after ARENA
+        self.assertIn("#define MENU_FF_ROWS (OUTPOST_RELEASE ? 7 : 8)", menu_h)   # DIFFICULTY (row 2) came in after ARENA
         self.assertIn("#define MENU_FF_ROW_PLAYERS 4", menu_h)
         self.assertIn("#define MENU_FF_ROW_START 5", menu_h)
         self.assertIn("#define MENU_FF_ROW_CODEX 7", menu_h)

@@ -156,22 +156,22 @@ int main(void) {
         m.ff_sides = 3u;   /* both sides on this disc */
         if (OUTPOST_RELEASE) {   /* the first visit asks for your Spartan; B leaves it for the hub and it is not asked again */
             tap(&m, INPUT_ACCEPT);
-            assert(m.page == PAGE_OP_YOU && m.you_row == YOU_TAG);
+            assert(m.page == PAGE_OP_PROFILE && m.profile_row == PROFILE_TAG);
             tap(&m, INPUT_ACCEPT);   /* A on TAG: edit the first letter */
-            assert(m.you_edit && m.you_pos == 0);
+            assert(m.profile_edit && m.profile_pos == 0);
             tap(&m, INPUT_UP);
             assert(m.op.tag[0] == 'T' && m.op_dirty);   /* S -> T */
             tap(&m, INPUT_RIGHT);
-            assert(m.you_pos == 1);
+            assert(m.profile_pos == 1);
             tap(&m, INPUT_LEFT); tap(&m, INPUT_LEFT);
-            assert(m.you_pos == 2);   /* wraps */
+            assert(m.profile_pos == 2);   /* wraps */
             tap(&m, INPUT_DOWN);
             assert(m.op.tag[2] == 'B');   /* C -> B */
             tap(&m, INPUT_BACK);
-            assert(!m.you_edit && m.page == PAGE_OP_YOU);   /* B ends the edit, it does not leave */
+            assert(!m.profile_edit && m.page == PAGE_OP_PROFILE);   /* B ends the edit, it does not leave */
             tap(&m, INPUT_DOWN);
             tap(&m, INPUT_RIGHT);
-            assert(m.you_row == YOU_COLOUR && m.op.colour == 164);
+            assert(m.profile_row == PROFILE_COLOUR && m.op.colour == 164);
             tap(&m, INPUT_DOWN); tap(&m, INPUT_RIGHT);
             assert(m.op.gender == OPS_GENDER_FEMALE);
             tap(&m, INPUT_DOWN); tap(&m, INPUT_ACCEPT);
@@ -179,28 +179,28 @@ int main(void) {
             tap(&m, INPUT_ACCEPT); tap(&m, INPUT_DOWN); tap(&m, INPUT_ACCEPT); tap(&m, INPUT_DOWN); tap(&m, INPUT_ACCEPT); tap(&m, INPUT_DOWN);
             assert(ops_interest_count(&m.op) == 3 && tap(&m, INPUT_ACCEPT) == MENU_SILENT && ops_interest_count(&m.op) == 3);   /* a fourth is refused */
             tap(&m, INPUT_BACK);
-            assert(m.page == PAGE_OP_YOU);
+            assert(m.page == PAGE_OP_PROFILE);
             tap(&m, INPUT_DOWN); tap(&m, INPUT_RIGHT);
-            assert(m.you_row == YOU_FIELD0 && m.op.backstory[0] == 1);
+            assert(m.profile_row == PROFILE_FIELD0 && m.op.backstory[0] == 1);
             tap(&m, INPUT_LEFT); tap(&m, INPUT_LEFT);
             assert(m.op.backstory[0] == OPS_BACKSTORY_CHOICES - 1);   /* wraps */
             tap(&m, INPUT_UP); tap(&m, INPUT_UP); tap(&m, INPUT_UP); tap(&m, INPUT_UP);
-            assert(m.you_row == YOU_TAG);
+            assert(m.profile_row == PROFILE_TAG);
             tap(&m, INPUT_UP);
-            assert(m.you_row == YOU_DONE);   /* wraps */
+            assert(m.profile_row == PROFILE_DONE);   /* wraps */
             tap(&m, INPUT_BACK);
             assert(m.page == PAGE_OUTPOST && (m.op.flags & OPS_F_PROFILE) && m.op_dirty);
-            assert(m.launch_level == 12);   /* the first time out of YOUR SPARTAN: the OUTPOST opening (main.c plays it and sets OPS_F_INTRO_SEEN) */
+            assert(m.launch_level == 12);   /* the first time out of PROFILE: the OUTPOST opening (main.c plays it and sets OPS_F_INTRO_SEEN) */
             m.launch_level = 0; m.op.flags |= OPS_F_INTRO_SEEN;
             tap(&m, INPUT_BACK);
             assert(m.page == PAGE_MAIN);
-            m.page = PAGE_OP_YOU; tap(&m, INPUT_BACK);
+            m.page = PAGE_OP_PROFILE; tap(&m, INPUT_BACK);
             assert(m.page == PAGE_OUTPOST && m.launch_level == 0);   /* once only */
             m.page = PAGE_MAIN;
         }
         tap(&m, INPUT_ACCEPT);
         if (OUTPOST_RELEASE) {   /* OUTPOST: the hub first; CODEX from it goes back to it, MISSIONS is the FIREFIGHT page */
-            assert(m.page == PAGE_OUTPOST && m.op_row == OP_ROW_MISSIONS && m.launch_level == 0);
+            assert(m.page == PAGE_OUTPOST && m.op_row == OP_ROW_STORY && m.launch_level == 0);
             tap(&m, INPUT_DOWN);
             assert(m.op_row == OP_ROW_ROSTER);
             {   /* ROSTER: REEF is recruited in seat 1; A walks a recruited bot through seats 1, 2, 3 and out; an unlocked bot is recruited into the first empty seat; a locked one does nothing; BARRACKS caps the recruits */
@@ -261,7 +261,7 @@ int main(void) {
                 assert(m.page == PAGE_OUTPOST && m.op_row == OP_ROW_BASE);
             }
             tap(&m, INPUT_DOWN);
-            assert(m.op_row == OP_ROW_YOU);
+            assert(m.op_row == OP_ROW_FIREFIGHT);
             tap(&m, INPUT_DOWN);
             assert(m.op_row == OP_ROW_CODEX);
             tap(&m, INPUT_ACCEPT);
@@ -283,10 +283,9 @@ int main(void) {
                 assert(m.page == PAGE_OP_CODEX);
                 m.page = PAGE_OUTPOST;
             }
-            tap(&m, INPUT_DOWN);
-            assert(m.op_row == OP_ROW_STORY);
-            {   /* STORY: the hub row is a shortcut to the CODEX's STORY section: all 31 entries, the opening and the tie-in (played above) and the report of contract 7 (cleared above) open, the rest ??? */
-                assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_CODEX && m.cdx_tab == 1 && m.story_row == 0);
+            {   /* ARCHIVE (the CODEX's second tab): all 31 entries, the opening and the tie-in (played above) and the report of contract 7 (cleared above) open, the rest ??? */
+                assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_CODEX && m.cdx_tab == 0);
+                assert(tap(&m, INPUT_TAB_NEXT) == MENU_MOVE && m.cdx_tab == 1 && m.story_row == 0);
                 ops_chain_clear(&m.op, 7, 1000, 3);   /* contract 7 cleared (the chain mask, M3/M4) */
                 assert(od_open(&m.op, 0) && od_open(&m.op, 7) && od_open(&m.op, OD_TIE_IN) && !od_open(&m.op, 1) && !od_open(&m.op, OD_ENDING));
                 assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.launch_level == 11 && m.story_doc == 0);   /* the opening, again */
@@ -298,9 +297,8 @@ int main(void) {
                 m.story_row = OD_DOCS - 1;
                 assert(tap(&m, INPUT_DOWN) == MENU_MOVE && m.story_row == 0);   /* wraps over the 31 */
                 assert(tap(&m, INPUT_TAB_NEXT) == MENU_MOVE && m.cdx_tab == 0 && tap(&m, INPUT_TAB_PREV) == MENU_MOVE && m.cdx_tab == 1);   /* L / R: the two sections */
-                tap(&m, INPUT_TAB_NEXT);
                 tap(&m, INPUT_BACK);
-                assert(m.page == PAGE_OUTPOST && m.op_row == OP_ROW_STORY);
+                assert(m.page == PAGE_OUTPOST && m.op_row == OP_ROW_CODEX);
                 m.page = PAGE_OP_REWARD; m.reward_next = PAGE_OP_ARMOUR_UP;   /* the reward page goes on to the next */
                 assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_ARMOUR_UP);
                 m.page = PAGE_OP_REWARD; m.reward_next = 0;
@@ -309,16 +307,65 @@ int main(void) {
                 m.page = PAGE_OUTPOST;
             }
             tap(&m, INPUT_DOWN);
-            assert(m.op_row == OP_ROW_MISSIONS);   /* wraps */
+            assert(m.op_row == OP_ROW_PROFILE);
+            assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_PROFILE);
+            tap(&m, INPUT_BACK);
+            tap(&m, INPUT_DOWN);
+            assert(m.op_row == OP_ROW_STORY);   /* wraps to main progression */
+            assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_STORY);
+            {   /* STORY (docs/plans/OUTPOST_CHAIN_API.md): CONTINUE -> the briefing of the next contract; CONTRACTS -> the list; START is launch 13 */
+                const uint32_t chain0 = m.op.chain;
+                m.con_present = OPC_ALL;
+                assert(m.story_menu_row == 0 && m.launch_level == 0 && opc_next(m.op.chain) == 1);
+                assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_BRIEFING && m.brief_n == 1 && m.brief_row == BRIEF_ROW_START && m.launch_level == 0);
+                tap(&m, INPUT_UP);
+                assert(m.brief_row == BRIEF_ROW_DIFFICULTY && ops_mission_difficulty(&m.op) == FF_DIFF_NORMAL);
+                m.op_dirty = 0;
+                assert(tap(&m, INPUT_RIGHT) == MENU_MOVE && ops_mission_difficulty(&m.op) == FF_DIFF_HEROIC && m.op_dirty);   /* DIFFICULTY is the only choice */
+                assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.launch_level == 0);   /* A on DIFFICULTY does not launch */
+                tap(&m, INPUT_LEFT); tap(&m, INPUT_LEFT); tap(&m, INPUT_LEFT);
+                assert(ops_mission_difficulty(&m.op) == FF_DIFF_LEGENDARY);   /* wraps */
+                ops_set_mission_difficulty(&m.op, FF_DIFF_NORMAL);
+                tap(&m, INPUT_DOWN);
+                assert(m.brief_row == BRIEF_ROW_START && tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.launch_level == 13 && m.launch_contract == 1);
+                m.launch_level = 0;
+                tap(&m, INPUT_BACK);
+                assert(m.page == PAGE_OP_STORY);   /* B returns to where the briefing was opened from */
+                tap(&m, INPUT_DOWN);
+                assert(m.story_menu_row == 1 && tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_CONTRACTS && m.con_row == 0 && m.launch_level == 0);
+                tap(&m, INPUT_DOWN);
+                assert(m.con_row == 1 && tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_OP_CONTRACTS && m.launch_level == 0);   /* contract 2 is locked: the card says why */
+                tap(&m, INPUT_UP); tap(&m, INPUT_UP);
+                assert(m.con_row == OPC_CONTRACTS - 1);   /* wraps */
+                assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT);   /* contract 27: locked, and on disc 2 */
+                m.con_row = 0;
+                assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_BRIEFING && m.brief_n == 1 && m.brief_from == PAGE_OP_CONTRACTS);
+                tap(&m, INPUT_BACK);
+                assert(m.page == PAGE_OP_CONTRACTS);
+                tap(&m, INPUT_BACK);
+                assert(m.page == PAGE_OP_STORY);
+                m.op.chain = (1u << OPC_DISC1_LAST) - 1u;   /* disc 1 done: the next contract is on disc 2 */
+                m.story_menu_row = 0; m.con_present = (1u << OPC_DISC1_LAST) - 1u;   /* only disc 1's maps are in the drive */
+                assert(opc_next(m.op.chain) == OPC_DISC1_LAST + 1u && tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_BRIEFING && m.brief_n == OPC_DISC1_LAST + 1);   /* open but on disc 2: the briefing opens */
+                m.brief_row = BRIEF_ROW_START;
+                assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.launch_level == 13 && m.launch_contract == OPC_DISC1_LAST + 1);   /* START: main.c asks for the disc (disc_prompt_ensure) */
+                m.launch_level = 0;
+                m.brief_n = OPC_DISC1_LAST + 2;   /* locked: the one before it is not cleared */
+                assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.launch_level == 0);
+                tap(&m, INPUT_BACK);
+                m.op.chain = OPC_ALL;   /* all cleared: CONTINUE opens the list, nothing starts by itself */
+                m.page = PAGE_OUTPOST; m.op_row = OP_ROW_STORY;
+                assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_STORY && m.story_menu_row == 1);
+                m.story_menu_row = 0;
+                assert(opc_next(m.op.chain) == 0 && tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_CONTRACTS && m.launch_level == 0);
+                m.op.chain = chain0; m.con_present = OPC_ALL;
+                m.page = PAGE_OP_CONTRACTS;
+            }
+            tap(&m, INPUT_BACK); tap(&m, INPUT_BACK);
+            assert(m.page == PAGE_OUTPOST);
             tap(&m, INPUT_UP);
-            assert(m.op_row == OP_ROW_STORY);
-            tap(&m, INPUT_UP);
-            assert(m.op_row == OP_ROW_CODEX);
-            tap(&m, INPUT_UP);
-            tap(&m, INPUT_UP);
-            tap(&m, INPUT_UP);
-            tap(&m, INPUT_UP);
-            assert(m.op_row == OP_ROW_MISSIONS);
+            assert(m.op_row == OP_ROW_PROFILE);
+            m.op_row = OP_ROW_FIREFIGHT;
             assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT);
         }
         assert(m.page == PAGE_FIREFIGHT && m.ff_row == 0 && m.ff_side == 0 && m.launch_level == 0);
@@ -404,28 +451,33 @@ int main(void) {
         assert(m.ff_score_row == 2);
         tap(&m, INPUT_BACK);
         assert(m.page == PAGE_FIREFIGHT && m.ff_row == MENU_FF_ROW_SCORES);
-        tap(&m, INPUT_DOWN);
-        assert(m.ff_row == MENU_FF_ROW_CODEX);   /* CODEX: the three bots (src/firefight_bots.h) */
-        assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_FF_CODEX && m.ff_codex_row == 0 && m.ff_codex_scroll == 0);
-        assert(tap(&m, INPUT_LEFT) == MENU_SILENT && m.ff_codex_scroll == 0);   /* nothing to scroll back to */
-        menu_codex_max_scroll = 5;   /* menu_draw.c sets the real limit each frame: the wrapped profile's lines past the window */
-        assert(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.ff_codex_scroll == 1);
-        for (int i = 0; i < 9; i++) tap(&m, INPUT_RIGHT);
-        assert(m.ff_codex_scroll == 5);   /* stops at the limit */
-        tap(&m, INPUT_TAB_PREV);
-        assert(m.ff_codex_scroll == 0);   /* L: a page back, to the top */
-        tap(&m, INPUT_TAB_NEXT);
-        assert(m.ff_codex_scroll == 5);
-        tap(&m, INPUT_DOWN);
-        assert(m.ff_codex_row == 1 && m.ff_codex_scroll == 0);   /* another bot starts at its top */
-        tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN);
-        assert(m.ff_codex_row == 0);   /* wraps over FFB_BOTS == 3 */
-        tap(&m, INPUT_UP);
-        assert(m.ff_codex_row == FFB_BOTS - 1);
-        tap(&m, INPUT_BACK);
-        assert(m.page == PAGE_FIREFIGHT && m.ff_row == MENU_FF_ROW_CODEX);
-        tap(&m, INPUT_DOWN);
-        assert(m.ff_row == 0);   /* FIGHT again */
+        if (!OUTPOST_RELEASE) {
+            tap(&m, INPUT_DOWN);
+            assert(m.ff_row == MENU_FF_ROW_CODEX);   /* CODEX: the three bots (src/firefight_bots.h) */
+            assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_FF_CODEX && m.ff_codex_row == 0 && m.ff_codex_scroll == 0);
+            assert(tap(&m, INPUT_LEFT) == MENU_SILENT && m.ff_codex_scroll == 0);   /* nothing to scroll back to */
+            menu_codex_max_scroll = 5;   /* menu_draw.c sets the real limit each frame: the wrapped profile's lines past the window */
+            assert(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.ff_codex_scroll == 1);
+            for (int i = 0; i < 9; i++) tap(&m, INPUT_RIGHT);
+            assert(m.ff_codex_scroll == 5);   /* stops at the limit */
+            tap(&m, INPUT_TAB_PREV);
+            assert(m.ff_codex_scroll == 0);   /* L: a page back, to the top */
+            tap(&m, INPUT_TAB_NEXT);
+            assert(m.ff_codex_scroll == 5);
+            tap(&m, INPUT_DOWN);
+            assert(m.ff_codex_row == 1 && m.ff_codex_scroll == 0);   /* another bot starts at its top */
+            tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN);
+            assert(m.ff_codex_row == 0);   /* wraps over FFB_BOTS == 3 */
+            tap(&m, INPUT_UP);
+            assert(m.ff_codex_row == FFB_BOTS - 1);
+            tap(&m, INPUT_BACK);
+            assert(m.page == PAGE_FIREFIGHT && m.ff_row == MENU_FF_ROW_CODEX);
+            tap(&m, INPUT_DOWN);
+            assert(m.ff_row == 0);   /* FIGHT again */
+        } else {
+            tap(&m, INPUT_DOWN);
+            assert(m.ff_row == 0);   /* release: HIGH SCORES wraps to FIGHT, bot cards live in CODEX -> PEOPLE */
+        }
         for (int i = 0; i < MENU_FF_ROW_SCORES; i++) tap(&m, INPUT_DOWN);   /* down to HIGH SCORES (PLAYERS and DIFFICULTY are rows more than before) */
         assert(m.ff_row == MENU_FF_ROW_SCORES);
         tap(&m, INPUT_UP);
@@ -437,7 +489,7 @@ int main(void) {
         assert(m.launch_level == 9 && m.page == PAGE_MAIN);
         m.launch_level = 0;
         tap(&m, INPUT_ACCEPT);   /* the page again: B goes back to the main menu (through the hub with OUTPOST_RELEASE) */
-        if (OUTPOST_RELEASE) { assert(m.page == PAGE_OUTPOST); tap(&m, INPUT_ACCEPT); m.op_row = OP_ROW_MISSIONS; }
+        if (OUTPOST_RELEASE) { assert(m.page == PAGE_OUTPOST); m.op_row = OP_ROW_FIREFIGHT; tap(&m, INPUT_ACCEPT); }
         assert(m.page == PAGE_FIREFIGHT);
         tap(&m, INPUT_BACK);
         if (OUTPOST_RELEASE) { assert(m.page == PAGE_OUTPOST); tap(&m, INPUT_BACK); }
@@ -1380,6 +1432,18 @@ int main(void) {
         assert(menu_update(&m, menu_pad_input(&in), t += 400) == MENU_MOVE && m.settings_row == 2);   /* the repeat */
         in.ry = 0; menu_update(&m, menu_pad_input(&in), t += 16);
         in.ry = -100; assert(menu_update(&m, menu_pad_input(&in), t += 16) == MENU_MOVE && m.settings_row == 1);   /* up with the right stick */
+    }
+    /* Every possible host pick mask: legacy contract rooms never leak into
+     * custom selection, including a stale contract-only saved choice. */
+    menu_init(&m);
+    m.page = PAGE_FIREFIGHT; m.ff_row = 1; m.ff_side = 0;
+    for (unsigned mask = 0; mask <= 0xFFFFu; mask++) {
+        m.ff_arenas[0] = mask;
+        const unsigned offered = menu_ff_arena_mask(&m);
+        assert(offered && !(offered & ~MENU_FF_FREEPLAY_MASK));
+        m.ff_arena = 8;   /* legacy KESTREL YARD */
+        menu_ff_arena_fit(&m);
+        assert(offered >> m.ff_arena & 1u);
     }
     puts("Menu navigation, repeat, volume bounds, toggles and reset: PASS");
 }

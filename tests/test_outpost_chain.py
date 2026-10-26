@@ -61,6 +61,11 @@ class Wiring(unittest.TestCase):
         self.assertIn("orun_award_unlock(&outpost, score", level)
         self.assertIn("ffr_entry_set_difficulty(&e, ff.dir.step, ff.contract ? (unsigned)ff.contract_level", level)
         self.assertIn("int level_firefight_contract(", read("src/level.h"))
+        self.assertIn("if (cc && ffa_team_cap_get() >= 0) ff_match_bots = ffa_team_cap_get() > FFA_BOTS ? FFA_BOTS : ffa_team_cap_get();", level)   # the squad is the ROSTER's seats, not PLAYERS
+        self.assertIn("const int rank = ff.contract ? -1 : ffr_insert(ff_record_to, &e);", level)   # a contract run never enters the FIREFIGHT HIGH SCORES
+        main = read("src/main.c")
+        self.assertIn("disc_prompt_ensure(i)", main)   # START on a contract of the other disc asks for it
+        self.assertIn("static uint32_t contracts_present(void)", main)
 
 
 if __name__ == "__main__":
