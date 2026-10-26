@@ -36,11 +36,11 @@ Always caveman talk. Not use regular talk. We want save token help make code bet
 
 - Versioning: see [docs/VERSIONING.md](docs/VERSIONING.md). MAJOR.MINOR.PATCH in `src/version.h` is the campaign progress in percent (v0.3.8 = 38 %) and changes only on the user's decision; the build number counts images made at that exact version (`docs/BUILDS.md`, `tools/build_number.py`), not commits; the hash comes from git; a `-dirty` image never goes to a tester.
 
-## Dev image first
+## Numbered images only (no dev image)
 
-- Big changes build to `out/halo-dce-dev.cdi` (`CDI_OUT=out/halo-dce-dev.cdi`, in `DC_OUT`). Do not overwrite `out/halo-dce.cdi` while a change is unproven.
-- Promote only when the user says dev image looks good: copy `halo-dce-dev.cdi` to `halo-dce.cdi`. Never promote on own judgment, and never boot the emulator (user does).
-- Small fixes may build straight to `halo-dce.cdi` only if the user asks.
+- The user's ruling 2026-10-26: no `-dev` image, ever. Every image is a numbered release `halo-dce-v<M.m.p>-b<N>.cdi` made by the versioning flow ([docs/VERSIONING.md](docs/VERSIONING.md), `tools/build_number.py`, a row in `docs/BUILDS.md`), so the user can track good releases. Big changes are built the same way and tested by booting that numbered image.
+- Build from a clean, committed tree (no `-dirty`). Never overwrite an earlier numbered image or `out/halo-dce.cdi`; never boot the emulator (the user does).
+- Promoting an image to `out/halo-dce.cdi` happens only when the user says it looks good.
 
 ## Never delete, never overwrite without asking
 
