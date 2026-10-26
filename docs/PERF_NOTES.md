@@ -2525,3 +2525,36 @@ Her report: "stuck in a prop, collision wonky and sticky for a while" (cafeteria
 - **Budget**: `SHADOW_FOOT_LAYER_FRAME` 192 extra cones a frame (48 before), inside the translucent list's `verts_left`. Worst case with 8 characters inside the half radius: 8 x 2 feet x 4 lights = 64 cones (16 main + 48 extra), 256 vertices, 128 triangles; the 192 cap is met only at 32 characters (the queue's limit) inside 10 wu with 4 distinct lights each: 32 x 8 = 256 cones, 1,024 vertices. (4 vertices a cone before near-plane clipping.)
 - **Linked ELF** (kos-cc -O2, `--gc-sections`, vs the packed piece): `.text` +32 B, `.rodata` +240 B (the longer notes and the FOGGY row), `.data` 0, `.bss` 0.
 - **Boot check (VERBOSE, DEBUG INFO FOGGY)**: the row `blobs B  cones C (extra X of 192)  HIGH|LOW`: on FOGGY HILL (LOW) extra stays 0 and C is 2 a character in view; on FOGGY HILL (HIGH) near lamps within 30 m extra rises, never past 6 a character. (The FOGGY page shows on the FOGGY HILL values only; FAIRY's cones are not counted there.)
+
+
+## Cutscene 512 for every character (2026-10-26, her asks via the lead; code and host tests only, nothing booted)
+
+DEPARTURE from the gameplay textures, toward OpenCE for the picture: OpenCE `rasterizer_xbox.c rasterizer_set_texture` binds a shader's base map at its authored size and the model pass samples it with its mip chain (traced for the Chief and Cortana in `src/hero512.h`, 2026-10-22; the same call serves every model). The Dreamcast pool is about 1.8 MB at 640x480, so the better map is a second pak entry loaded only for a cutscene.
+
+Her words: "It's only for cutscenes that the better textures happen", "Give marines, crewman, pilot and enemies their 512x512 too in cutscenes. Everyone gets 512 in cutscenes now because we have the space", "We will lower the scenes with 512x512 selectively as we need to, if we have to and the buffer does not catch it", "like we do with audio".
+
+- **What changed.** Before: the Chief's `cyborg` map and Cortana's Halo 2 map had a 512 twin (89,430 B), resident only while the character was within 1 wu of the camera. Now every character base (diffuse) map of every map gets a twin when the twin is larger than its gameplay map (`convert_bitmaps.hero512_candidate`: every bitmap under characters and cinematics/johnson except control, environment, effect and face maps), and the distance rule is gone.
+- **Never upscaled.** The twin's square side is the largest power of two, at most 512, whose square holds no more pixels than the original (`hero512_twin_side`, mirrored in `convert_bitmaps.py`): 512x512 -> 512 (89,430 B), 512x256 and 256x512 -> 256 (23,894 B), 256x256 -> 256, 128 originals have none. The gameplay maps are 128 (Chief 256) and stay byte for byte.
+- **One switch.** `hero_base_tex_size(character, texcap_on, ladder_step)` (`src/hero512.h`): 512 for Chief 1, Cortana and everyone else; 0 (the gameplay map) for the Halo 2 Chief, in the Performance preset (texture cap on) and when `ladder_step >= HERO512_LADDER_TIGHT` (1). `level.c hero512_set_ladder_step(step)` is the RAM ladder's hook; nothing calls it yet.
+- **The budget loader (the pattern of `outpost_voice.c ov_prepare`).** `hero512_plan` lists the base maps of the scene's characters that have a twin (a baked scene: its own actors, after its textures and cards are in, `preload_scene_models`; an in-level cutscene: every character model of the level, on its first frame), orders them (`hero512_rank_key`: tier 0 the Chief and Cortana, tier 1 Keyes and Johnson, tier 2 everyone else; inside a tier the larger bounding radius first), takes each only if `hero512_fits` (free pool >= its bytes + the reserve, 32 KB baked, 192 KB in-level) and prints `CUTSCENE 512: N of M at 512, X KB free` (N, M count maps). A map that does not fit keeps its gameplay map. No scene is lowered by default; the per-scene override table is empty until a boot measures a scene too big.
+- **RAM and VRAM.** A twin is read through one temporary buffer (at most 89,462 B, freed at once) straight into the pool; no RAM copy is kept. VRAM: the twins of the scene while it plays (the gameplay maps stay resident beside them), all given back when the cutscene ends (`hero512_release`, `render_drain` first) or the preset is Performance.
+- **Not measured (needs a boot).** The pool left by each scene's own textures, so which scenes get lowered; the table below is the twins' bytes against an empty pool only.
+
+| Cutscene | Characters (from cinematics_report models_by_bsp, x10 also the profile's grunts) | Twin bytes |
+| --- | --- | ---: |
+| a10 x10 (opening) | Keyes, Cortana (Halo 2), crewman, Chief, marine_armored, grunt | 441,694 |
+| a10 x20 (bridge) | Keyes, Cortana, crewman, Chief | 250,542 |
+| a10 x30 (escape) | Chief, marine_armored, pilot | 298,330 |
+| a10 x20_handover | Keyes | 47,788 |
+| a30 bridge | Chief | 89,430 |
+| c10 x50 | Chief, flood infection, marine | 185,006 |
+| c10 extraction | Chief, Monitor | 178,860 |
+| c40 insertion | Cortana (Halo 2), Chief, Monitor, sentinel | 357,720 |
+| d20 insertion / captain | Chief, flood captain | 178,860 |
+| d20 lift / fall | Chief | 89,430 |
+| d40 x70 | Chief, flood carrier, flood combat elite, flood combat human | 536,580 |
+| d40 x70_legendary | Chief, elite special, flood combat elite, flood combat human, Johnson | 584,368 |
+
+Disc growth (bitmaps.pak of each map, every character base map present in it; the in-level cutscenes use whatever is in the level): a10 519,522 B, a30 615,098, a50 710,674, b30 704,528, b40 615,098 = 3,164,920 B on disc 1; c10 1,086,142, c20 649,904, c40 1,121,638, d20 1,032,208, d40 978,274 = 4,868,166 B on disc 2 (the Chief's existing twin, 89,430 per map, is not counted). The gallery keeps its own maps (`gallery.pak` is not touched).
+
+Rebake: `python tools/assets/convert_bitmaps.py --map <m>` for all ten maps (each map's `bitmaps.pak` and `bitmaps.json` gain the 0xB0 entries), then restage with `python tools/assets/build_a10.py --stage-only` and rebuild the image. Cortana's twin is baked by `apply_preferred_models.py` and is unchanged. An old `bitmaps.pak` without the new entries plays as before.

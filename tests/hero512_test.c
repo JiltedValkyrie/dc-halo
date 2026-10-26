@@ -1,4 +1,4 @@
-/* Host test of src/hero512.h (the cutscene-only 512 px Chief / Cortana base maps' policy). Built by tests/test_hero512.py. */
+/* Host test of src/hero512.h (the cutscene-only 512 px base maps of every character: the size switch, the twin side and bytes, the budget and the order). Built by tests/test_hero512.py. */
 #include <stdio.h>
 
 #include "hero512.h"
@@ -8,46 +8,58 @@ static int failures;
 #define CHECK(cond, ...) do { if (!(cond)) { printf("FAIL %s:%d ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); failures++; } } while (0)
 
 int main(void) {
-    const size_t bytes = 89u * 1024u;
     /* scope: cutscene and not Performance */
     CHECK(hero512_scope(0, 1) && !hero512_scope(1, 1) && !hero512_scope(0, 0) && !hero512_scope(1, 0), "scope");
-    /* the global cap and the Performance cap are untouched (the 512 maps are their own pak entries, never capped by texcap) */
+    /* the global cap and the Performance cap are untouched (the twins are their own pak entries, never capped by texcap) */
     CHECK(TEXCAP_MAX_SIDE == 256 && TEXCAP_SIDE == 128, "texcap constants");
     for (int perf = 0; perf < 2; perf++)
         for (int scope = TEXCAP_SCOPE_NONE; scope <= TEXCAP_SCOPE_LANDSCAPE; scope++)
             CHECK(texcap_limit(perf, scope) == (perf && scope != TEXCAP_SCOPE_NONE ? 128u : 256u), "limit %d %d", perf, scope);
 
-    hero512_t s = { 0, 0 };
-    /* far away: nothing */
-    CHECK(!hero512_step(&s, 3.0f, 1u << 20, bytes, HERO512_RESERVE_CINEMA), "far stays out");
-    /* at 1.2 wu (inside FAR, outside NEAR): still out */
-    CHECK(!hero512_step(&s, 1.2f, 1u << 20, bytes, HERO512_RESERVE_CINEMA), "between near and far stays out");
-    /* near but no room: out; with room (bytes + reserve exactly): in */
-    CHECK(!hero512_step(&s, 0.8f, bytes + HERO512_RESERVE_CINEMA - 1, bytes, HERO512_RESERVE_CINEMA), "no room");
-    CHECK(hero512_step(&s, 0.8f, bytes + HERO512_RESERVE_CINEMA, bytes, HERO512_RESERVE_CINEMA), "room");
-    /* the in-level cutscene reserve is larger */
-    hero512_t t = { 0, 0 };
-    CHECK(!hero512_step(&t, 0.5f, bytes + HERO512_RESERVE_LEVEL - 1, bytes, HERO512_RESERVE_LEVEL), "level reserve");
-    CHECK(hero512_step(&t, 0.5f, bytes + HERO512_RESERVE_LEVEL, bytes, HERO512_RESERVE_LEVEL), "level room");
-    /* hysteresis: resident stays between 1 and 1.5 wu, however long */
-    for (int i = 0; i < 100; i++) CHECK(hero512_step(&s, 1.4f, 0, bytes, HERO512_RESERVE_CINEMA), "stays at 1.4 (%d)", i);
-    /* beyond 1.5 wu: leaves only after HERO512_FAR_FRAMES in a row */
-    for (int i = 0; i < HERO512_FAR_FRAMES - 1; i++) CHECK(hero512_step(&s, 2.0f, 0, bytes, HERO512_RESERVE_CINEMA), "still resident %d", i);
-    CHECK(!hero512_step(&s, 2.0f, 0, bytes, HERO512_RESERVE_CINEMA), "left after %d frames", HERO512_FAR_FRAMES);
-    /* a close frame in between resets the count */
-    s.resident = 1; s.far_frames = 0;
-    for (int i = 0; i < HERO512_FAR_FRAMES - 1; i++) hero512_step(&s, 2.0f, 0, bytes, HERO512_RESERVE_CINEMA);
-    CHECK(hero512_step(&s, 1.0f, 0, bytes, HERO512_RESERVE_CINEMA) && s.far_frames == 0, "a near frame resets");
-    for (int i = 0; i < HERO512_FAR_FRAMES - 1; i++) CHECK(hero512_step(&s, 2.0f, 0, bytes, HERO512_RESERVE_CINEMA), "still resident after reset %d", i);
-    /* not drawn at all (negative): leaves after the same count, and never comes in */
-    s.resident = 1; s.far_frames = 0;
-    for (int i = 0; i < HERO512_FAR_FRAMES - 1; i++) hero512_step(&s, -1.0f, 0, bytes, HERO512_RESERVE_CINEMA);
-    CHECK(!hero512_step(&s, -1.0f, 0, bytes, HERO512_RESERVE_CINEMA), "unseen leaves");
-    CHECK(!hero512_step(&s, -1.0f, 1u << 20, bytes, HERO512_RESERVE_CINEMA), "unseen never enters");
-    /* the 255 frame counter saturates */
-    s.resident = 0; s.far_frames = 254;
-    hero512_step(&s, -1.0f, 0, bytes, HERO512_RESERVE_CINEMA);
-    CHECK(s.far_frames <= 255, "counter");
+    /* THE switch: the size rule per character, quality (the texture cap) and ladder step */
+    for (int c = HERO_CHIEF1; c <= HERO_OTHER; c++)
+        for (int cap = 0; cap < 2; cap++)
+            for (int step = 0; step < 3; step++) {
+                const unsigned want = (c == HERO_CHIEF2 || cap || step >= HERO512_LADDER_TIGHT) ? 0u : 512u;
+                CHECK(hero_base_tex_size(c, cap, step) == want, "hero_base_tex_size(%d, %d, %d) = %u, want %u", c, cap, step, hero_base_tex_size(c, cap, step), want);
+            }
+    CHECK(hero_base_tex_size(HERO_CHIEF2, 0, 0) == 0, "the Halo 2 Chief stays at his 256 map");
+    CHECK(hero_base_tex_size(HERO_OTHER, 0, 0) == 512 && hero_base_tex_size(HERO_CHIEF1, 0, 0) == 512 && hero_base_tex_size(HERO_CORTANA, 0, 0) == 512, "everyone else: 512 on Balanced and up");
+
+    /* the twin's side: never more pixels than the original */
+    CHECK(hero512_twin_side(512, 512) == 512 && hero512_twin_side(1024, 1024) == 512, "512 square, capped at 512");
+    CHECK(hero512_twin_side(512, 256) == 256 && hero512_twin_side(256, 512) == 256 && hero512_twin_side(256, 256) == 256, "half and quarter areas: 256");
+    CHECK(hero512_twin_side(128, 128) == 128 && hero512_twin_side(128, 256) == 128 && hero512_twin_side(128, 64) == 64 && hero512_twin_side(64, 64) == 64, "smaller originals");
+    CHECK(hero512_twin_side(8, 8) == 0 && hero512_twin_side(0, 512) == 0, "under 16: none");
+    for (unsigned w = 16; w <= 1024; w <<= 1)
+        for (unsigned h = 16; h <= 1024; h <<= 1) {
+            const unsigned s = hero512_twin_side(w, h);
+            CHECK(s * s <= w * h && s <= 512 && (s == 512 || (2 * s) * (2 * s) > w * h), "side %u for %ux%u", s, w, h);
+        }
+
+    /* the bytes of a VQ map with its chain (the pak's own numbers: the Chief's 512 and 256 maps and a 128 actor map) */
+    CHECK(hero512_twin_bytes(512) == 89430u && hero512_twin_bytes(256) == 23894u && hero512_twin_bytes(128) == 7510u, "bytes %u %u %u",
+          hero512_twin_bytes(512), hero512_twin_bytes(256), hero512_twin_bytes(128));
+
+    /* the budget: each map only if it fits, with the reserve kept; the pool shrinks as maps are taken */
+    hero512_budget_t b = { 3u * 89430u + HERO512_RESERVE_CINEMA, HERO512_RESERVE_CINEMA, 5, 0 };
+    unsigned taken = 0;
+    for (int i = 0; i < 5; i++)
+        if (hero512_fits(&b, 89430u)) { hero512_admit(&b, 89430u); taken++; }
+    CHECK(taken == 3 && b.loaded == 3 && b.free_vram == HERO512_RESERVE_CINEMA, "three of five fit (%u, free %zu)", taken, b.free_vram);
+    CHECK(!hero512_fits(&b, 1u), "nothing fits on the reserve");
+    hero512_budget_t c = { 89430u + HERO512_RESERVE_LEVEL - 1u, HERO512_RESERVE_LEVEL, 1, 0 };
+    CHECK(!hero512_fits(&c, 89430u), "one byte short: lowered");
+    c.free_vram++;
+    CHECK(hero512_fits(&c, 89430u), "exactly the bytes and the reserve: taken");
+    /* a smaller map may still fit after a bigger one was refused (the list goes on) */
+    hero512_budget_t d = { 30000u + HERO512_RESERVE_CINEMA, HERO512_RESERVE_CINEMA, 2, 0 };
+    CHECK(!hero512_fits(&d, 89430u) && hero512_fits(&d, 23894u), "a 256 map fits where the 512 did not");
+
+    /* the order: the Chief and Cortana, then the featured heroes, then the rest; the larger first inside a tier */
+    CHECK(hero512_rank_key(0, 0.1f) < hero512_rank_key(1, 5.0f) && hero512_rank_key(1, 0.1f) < hero512_rank_key(2, 5.0f), "tiers come first");
+    CHECK(hero512_rank_key(2, 1.2f) < hero512_rank_key(2, 0.4f), "the bigger on screen first");
+    CHECK(hero512_rank_key(2, -3.0f) == hero512_rank_key(2, 0.0f) && hero512_rank_key(2, 1000.0f) == hero512_rank_key(2, 60.0f), "radius clamped");
 
     if (failures) return 1;
     printf("hero512_test: ok\n");

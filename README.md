@@ -109,7 +109,7 @@ shine, objects to 49 m and reflections to 37 m.
 | Armour shine | Visor | Full armour (16x finer visor + all his armour + enemies) | Full armour | Full armour |
 | Actor + landscape textures | cap 128 px | baked size | baked size | baked size |
 | Any texture, every preset | never wider than 256 px (the 512 px sky, Warthog and first-person hand maps load at 256) | same | same | same |
-| Chief + Cortana textures in cutscenes | stay low: 128 px | 512 px while the camera is within 3 m of the character, else 256 px (Chief) / 128 px (Cortana) | same | same |
+| Character textures in cutscenes | stay at their normal size | up to 512 px for every character in the scene, the main characters first; any that do not fit in video memory keep their normal size | same | same |
 | Object lighting | Fixed sun | Room light | Room + lamps | Room + all lamps |
 | Object shadows | Fairy | Foggy Hill (low) | Foggy Hill (high) | Foggy Hill (high) |
 | Armour detail (the Chief's detail map) | off | on | on | on |
