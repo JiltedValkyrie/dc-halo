@@ -66,6 +66,12 @@ int main(int argc, char **argv) {
     draw(huge, 1);
     CHECK(!find("...") && lines_at(445) == 2);
     for (int i = 0; i < shown_n; i++) CHECK(shown[i].base <= 456);
+    /* one unbreakable word (no space at all): broken hard at the width over two lines, never "..." */
+    char word[300];
+    memset(word, 'W', 200); word[200] = 0;
+    draw(word, 1);
+    CHECK(!find("...") && lines_at(445) == 2);
+    for (int i = 0; i < shown_n; i++) CHECK(shown[i].base <= 456 && shown[i].x + shown[i].w <= 605);
     /* a short error keeps its one line beside the version */
     draw("NO DISC", 1);
     CHECK(find("NO DISC") && find(version) && find("NO DISC")->base == 454 && find(version)->base == 454);
