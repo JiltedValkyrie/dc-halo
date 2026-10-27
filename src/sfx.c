@@ -337,8 +337,8 @@ int sfx_preload(uint32_t tag_index) {
 }
 
 /* The clips of a block still to load, first..first+count-1, starting at *at: the run that one read brings in (consecutive
- * clips while the run spans at most SFX_BLOCK_READ_MAX, at least one clip). Returns 0 when none is left. */
-static int block_run(uint32_t first, uint32_t count, uint32_t *at, uint32_t *run_start, uint32_t *run_end) {
+ * clips while the run spans at most cap, at least one clip). Returns 0 when none is left. */
+static int block_run(uint32_t first, uint32_t count, uint32_t cap, uint32_t *at, uint32_t *run_start, uint32_t *run_end) {
     uint32_t i = *at, start = 0, end = 0;
     for (; i < count; i++) {
         const sfx_entry *e = &entries[first + i];
@@ -353,7 +353,7 @@ static int block_run(uint32_t first, uint32_t count, uint32_t *at, uint32_t *run
         const sfx_entry *e = &entries[first + i];
         if ((e->flags & FLAG_UNPLAYABLE) || slots[first + i].handle)
             continue;
-        if (e->offset + e->size - start > SFX_BLOCK_READ_MAX)
+        if (e->offset + e->size - start > cap)
             break;
         end = e->offset + e->size;
     }
@@ -361,6 +361,19 @@ static int block_run(uint32_t first, uint32_t count, uint32_t *at, uint32_t *run
     *run_start = start;
     *run_end = end;
     return 1;
+}
+
+/* The name of the block starting at entry `first` for the log ("?" when no block does). */
+static const char *block_label(uint32_t first) {
+    static char label[BLOCK_NAME_BYTES + 1];
+    for (uint32_t b = 0; b < block_count; b++)
+        if (blocks[b].first == first) {
+            memcpy(label, blocks[b].name, BLOCK_NAME_BYTES);
+            label[BLOCK_NAME_BYTES] = 0;
+            return label;
+        }
+    snprintf(label, sizeof(label), "entry %u", (unsigned)first);
+    return label;
 }
 
 /* Block preload: the entries first..first+count-1 sit back to back in one group's pak (tools/assets/sfx_areas.py add_block),
@@ -374,8 +387,10 @@ int sfx_preload_block(uint32_t first, uint32_t count) {
     uint32_t need = 0, last_end = 0;
     for (uint32_t i = 0; i < count; i++) {
         const sfx_entry *e = &entries[first + i];
-        if (e->group != group || (i && e->offset < last_end) || (e->offset & 31))
+        if (e->group != group || (i && e->offset < last_end) || (e->offset & 31)) {
+            printf("SFX block %s NOT loaded: clips are not one contiguous aligned range of one pak\n", block_label(first));
             return -1;   /* not one contiguous, 32 byte aligned range of one pak */
+        }
         last_end = e->offset + e->size;
         if (!(e->flags & FLAG_UNPLAYABLE) && !slots[first + i].handle)
             need += e->size;
@@ -384,22 +399,40 @@ int sfx_preload_block(uint32_t first, uint32_t count) {
         if (slots[first + i].handle)
             slots[first + i].pinned = 1;   /* protect clips already resident before making room for the rest */
     if (need) {
-        if (!make_room(need))
+        if (!make_room(need)) {
+            printf("SFX block %s (%u clips) NOT loaded: no AICA room for %u KB\n", block_label(first), (unsigned)count, (unsigned)(need >> 10));
             return -1;
+        }
         FILE *f = group_stream(group);
-        uint32_t at = 0, run_start, run_end, largest = 0;
-        while (block_run(first, count, &at, &run_start, &run_end))
-            if (run_end - run_start > largest)
-                largest = run_end - run_start;
-        size_t padded_largest = (largest + 31) & ~(size_t)31;
-        uint8_t *buf = f ? memalign(32, padded_largest) : NULL;   /* one buffer, reused by every run */
-        if (!buf)
+        /* One buffer for every run, as large as the longest run. When the heap has no such hole (a30_a after a baked scene: the free bytes are there, the contiguous
+         * block is not) the run cap halves, down to the longest single clip, and the block loads in more reads. The buffer is never larger than before: the
+         * fallback adds no resident bytes. */
+        uint32_t at = 0, run_start, run_end, largest = 0, cap = SFX_BLOCK_READ_MAX, single = 0;
+        for (uint32_t i = 0; i < count; i++)
+            if (entries[first + i].size > single) single = entries[first + i].size;
+        uint8_t *buf = NULL;
+        size_t padded_largest = 0;
+        for (;;) {
+            at = 0; largest = 0;
+            while (block_run(first, count, cap, &at, &run_start, &run_end))
+                if (run_end - run_start > largest)
+                    largest = run_end - run_start;
+            padded_largest = (largest + 31) & ~(size_t)31;
+            buf = f ? memalign(32, padded_largest) : NULL;
+            if (buf || !f || cap <= single) break;
+            printf("SFX block %s: no %u KB hole for the read buffer, trying runs of %u KB\n", block_label(first), (unsigned)(padded_largest >> 10), (unsigned)(cap >> 11));
+            cap = cap / 2 > single ? cap / 2 : single;
+        }
+        if (!buf) {
+            printf("SFX block %s (%u clips) NOT loaded: %s (%u KB buffer)\n", block_label(first), (unsigned)count, f ? "no RAM" : "pak not open", (unsigned)(padded_largest >> 10));
             return -1;
+        }
         at = 0;
-        while (block_run(first, count, &at, &run_start, &run_end)) {
+        while (block_run(first, count, cap, &at, &run_start, &run_end)) {
             memset(buf, 0, padded_largest);
             if (!loading_read(f, (long)run_start, buf, run_end - run_start)) {
                 free(buf);
+                printf("SFX block %s NOT loaded: read failed at %u\n", block_label(first), (unsigned)run_start);
                 return -1;
             }
             for (uint32_t i = 0; i < at; i++) {

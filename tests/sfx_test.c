@@ -12,7 +12,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define memalign(a, n) malloc(n)
+static size_t alloc_limit = (size_t)-1;   /* test_alloc_hole: the biggest read buffer the heap can give (a fragmented heap) */
+static void *test_memalign(size_t n) { return n > alloc_limit ? NULL : malloc(n); }
+#define memalign(a, n) test_memalign(n)
 #define SFX_HW_EXTERNAL 1
 #define SFX_HW_HAS_FREQ 1
 #define SFX_HW_HAS_NOW 1
@@ -219,6 +221,25 @@ static void test_blocks_and_mask(const char *dir) {
     assert(sfx_preload_block(steps.first, steps.count) == -1);
     assert(sfx_resident_bytes() == 0 && count_ev(E_LOAD) == 0 && reads == 0);
     reserved = 0;
+    sfx_shutdown();
+
+    /* a heap with no hole for the whole run (a30_a after a baked scene): the read cap halves down to the longest clip, the block still loads, in more reads
+     * and never with a larger buffer; a heap with no hole even for one clip loads nothing and says so */
+    assert(sfx_init() == 0);
+    assert(sfx_block_find("steps", &steps) == 0);
+    uint32_t longest = 0, span = entries[steps.first + 4].offset + entries[steps.first + 4].size - entries[steps.first].offset;
+    for (uint32_t i = 0; i < steps.count; i++) if (entries[steps.first + i].size > longest) longest = entries[steps.first + i].size;
+    assert(span > 2 * longest);
+    alloc_limit = span - 32;   /* the whole run does not fit */
+    reads = 0;
+    assert(sfx_preload_block(steps.first, steps.count) == 5);
+    assert(reads >= 2 && reads <= 5 && count_ev(E_LOAD) >= 5);
+    sfx_shutdown();
+    assert(sfx_init() == 0);
+    alloc_limit = longest - 32;   /* not even the longest clip */
+    reads = 0;
+    assert(sfx_preload_block(steps.first, steps.count) == -1 && reads == 0 && sfx_resident_bytes() == 0);
+    alloc_limit = (size_t)-1;
     sfx_shutdown();
 }
 
