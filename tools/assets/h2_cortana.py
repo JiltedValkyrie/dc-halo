@@ -20,8 +20,8 @@ How (the H2 rig is a re-proportioned copy of the H1 one: same bone axes, the sam
   3. Linear blend skinning with the H2 weights puts the mesh in the H1 bind pose; the weights go through BONE_MAP to H1 nodes and
      keep the two largest (DCMD vertices carry two bones).
   4. Detail tiers (tier_meshes): Halo 2's own lower sections, retargeted the same way: Performance (and far) its low LOD, Balanced
-     its high one, Fidelity the hollywood one. Each first loses the layers H2's depth test hid under her skin (hide_layers: teeth,
-     eyeballs cut to the cap in front of the lids, mouth pocket, lid folds), since the DC draws her additive without depth.
+     its high one, Fidelity the hollywood one, each unchanged: teeth, eyeballs, mouth pocket and lid folds kept (HIDE_LAYERS off,
+     the user 2026-10-27; hide_layers, which took them out for the no-depth draw, is kept but not used).
   5. Texture: one additive pass (src/level.c add_full, ONE+ONE, alpha ignored), so the H2 cortana_alpha colour is baked with its
      alpha: body colour where opaque, a faint still trace_a code in the circuit lines where clear. The moving rain (H2 plasma_alpha pass,
      a10 cortana_body's particle_stream slide) is a second additive pass over the same strips with a 128 px trace_a tile, uv x5 slid every
@@ -292,6 +292,9 @@ def retarget(h2: dict, h1: dict) -> dict:
 # the teeth, the mouth pocket behind the lips, the lid folds under the eye caps. The DC draws her additive with no depth write
 # (add_full; the TR list autosorts, so no per-object depth pre-pass), so each of those layers adds through her face: whole white
 # eyeball discs and doubled lips (user boot 2026-10-20). hide_layers() takes them out of the mesh instead; no runtime cost.
+# Off (the user, 2026-10-27: "undo the model setting that removed her teeth; use her original, unchanged model"): every tier ships
+# Halo 2's own section as is, teeth, whole eyeballs, mouth pocket and lid folds included. hide_layers() stays for a look-back only.
+HIDE_LAYERS = False
 TEETH = "cortana_teeth"
 BURIED = ("cortana_eyes",)                  # cut where they go inside the head shell
 SHOWN_EPS = 2e-5                            # H2 units (head ~0.09 tall): ray start lift off the surface
@@ -497,14 +500,21 @@ def cut_tri(tri, out: list, cross, dst: list) -> bool:
 # OBJECT DETAIL tiers (src/level.c hero_tier, the DCMD tier table), user ruling 2026-10-20: Halo 2's own levels of detail, each retargeted
 # like the hollywood one. Decimating the hollywood mesh here gave fins on the arms (long triangles across the elbow) and broke the hair
 # bob; Bungie's sections are made to deform. Permutation section slots: L1..L6 = 0..5; L1-L3 share the low sections, L4 is high.
-TIER_LODS = {"performance": 0, "balanced": 3, "fidelity": LOD}   # 1162 / 1820 / 2688 triangles (1135 / 1738 / 2551 after hide_layers); Performance is also her far LOD
+TIER_LODS = {"performance": 0, "balanced": 3, "fidelity": LOD}   # 1162 / 1820 / 2688 triangles, 1569 / 1806 / 1999 vertices; Performance is also her far LOD
+# Halo 2's own parts per slot: L1 (Performance) has no eyes and no teeth, L4 (Balanced) eyes (70 tris), L6 (Fidelity) eyes (110) and teeth (24).
+# All of them use cortana_alpha (the eyes at uv 0.88-1.0, 0.88-1.0, the teeth 0.61-0.75, 0.42-0.49), so her one texture covers them.
+
+
+def prepare(h2: dict) -> dict:
+    """The mesh the package ships: Halo 2's section unchanged (HIDE_LAYERS off), else without its hidden layers."""
+    return hide_layers(h2) if HIDE_LAYERS else h2
 
 
 def tier_meshes(h1: dict, path: Path = H2_SOURCE) -> dict:
     """{"fidelity" | "balanced" | "performance": mesh dict(positions, normals, uvs, triangles, n0, n1, w)} in the H1 bind space."""
     out = {}
     for tier, lod in TIER_LODS.items():
-        h2 = hide_layers(load_h2(path, lod))
+        h2 = prepare(load_h2(path, lod))
         r = retarget(h2, h1)
         out[tier] = dict(positions=r["positions"], normals=r["normals"], uvs=h2["uvs"], triangles=h2["triangles"],
                          n0=r["n0"], n1=r["n1"], w=r["w"])
@@ -544,19 +554,82 @@ GLINT_INDEX = 5
 GLINT_TINT = (0.208, 0.475, 0.361)
 
 
-def cortana2_texture(mp) -> "Image.Image":
+# FACE FEATHER (the user 2026-10-27: her eyes, teeth, mouth pocket and lid folds read through the face). Halo 2 hides them with its z_prepass
+# (template pass 1: only her nearest surface blends); the PVR has no depth-only pass in the TR list and her draw writes no depth, so every
+# layer of her head blends. Halo 2's own face is NOT more opaque than her body by shader: cortana_head and cortana_body share every pixel
+# and vertex constant (dce_notes h2_cortana_shader); the head's texels are flesh (cortana_alpha mean 0.95 on the head island, 0.30 on the body).
+# Smallest adaptation, bake only: the head island's alpha is lifted toward FACE_ALPHA at the front of the face, feathered back to the flesh
+# alpha toward the ears, neck and crown, so the skin covers what lies behind it; the eyes and teeth (seen only through the lid and lip
+# openings) take FACE_ALPHA too. Remaining difference: the face front is about 93 % opaque where Halo 2's is its flesh alpha over nothing.
+FACE_ALPHA = 0.93           # the face front's alpha (ARGB4444: 14/15); 0.55 x Halo 2 alpha toward the sides
+FACE_CENTRE_Z = 0.54        # Halo 2 bind z of the feather centre (eye 0.548 / teeth 0.526 height); x, y = the head's box centre
+FACE_Z_SQUASH = 0.6         # z differences count 0.6: the face is taller than wide, so chin and brow stay front
+FACE_FEATHER = (0.25, 0.60) # cosine to +x (her forward) of the squashed direction: below the first the flesh alpha, above the second FACE_ALPHA
+FACE_DILATE = 3             # texels (of 512) the lift reaches past the head triangles' uv edges (bilinear / mip / VQ bleed)
+
+
+def face_lift(h2: dict, size: int) -> tuple:
+    """-> (lift, eyes): size x size maps of the head island's feather weight 0..1 (max over the head triangles, barycentric between their
+    vertex weights) and the eye / teeth triangles' coverage (1 = FACE_ALPHA). From Halo 2's own bind mesh and uvs (every tier shares them)."""
+    names = [s.split("\\")[-1] for s in h2["shaders"]]
+    P, UV, F, mats = h2["positions"], h2["uvs"], h2["triangles"], h2["materials"]
+    head = F[mats == names.index("cortana_head")]
+    hv = P[np.unique(head)]
+    c = np.array([(hv[:, 0].min() + hv[:, 0].max()) / 2, (hv[:, 1].min() + hv[:, 1].max()) / 2, FACE_CENTRE_Z])
+    d = (P - c) * np.array([1.0, 1.0, FACE_Z_SQUASH])
+    cos = d[:, 0] / np.maximum(np.linalg.norm(d, axis=1), 1e-9)
+    x = np.clip((cos - FACE_FEATHER[0]) / (FACE_FEATHER[1] - FACE_FEATHER[0]), 0, 1)
+    w = x * x * (3 - 2 * x)
+    lift, eyes = np.zeros((size, size)), np.zeros((size, size))
+    inner = [names.index(n) for n in ("cortana_eyes", "cortana_teeth") if n in names]
+
+    def paint(tris, vw, dst):
+        for t in tris:
+            q = UV[t] * size - 0.5
+            xa, xb = int(max(np.floor(q[:, 0].min()), 0)), int(min(np.ceil(q[:, 0].max()), size - 1))
+            ya, yb = int(max(np.floor(q[:, 1].min()), 0)), int(min(np.ceil(q[:, 1].max()), size - 1))
+            if xa > xb or ya > yb:
+                continue
+            gx, gy = np.meshgrid(np.arange(xa, xb + 1), np.arange(ya, yb + 1))
+            (x0, y0), (x1, y1), (x2, y2) = q
+            area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
+            if abs(area) < 1e-12:
+                continue
+            b1 = ((gx - x0) * (y2 - y0) - (x2 - x0) * (gy - y0)) / area
+            b2 = ((x1 - x0) * (gy - y0) - (gx - x0) * (y1 - y0)) / area
+            b0 = 1 - b1 - b2
+            m = (b0 >= -0.02) & (b1 >= -0.02) & (b2 >= -0.02)
+            val = np.clip(b0 * vw[t[0]] + b1 * vw[t[1]] + b2 * vw[t[2]], 0, 1)
+            dst[gy[m], gx[m]] = np.maximum(dst[gy[m], gx[m]], val[m])
+    paint(head, w, lift)
+    paint(F[np.isin(mats, inner)], np.ones(len(P)), eyes)
+
+    def grow(a, n):   # max filter, n texels: the lift reaches the texels a sampler blends in at the island's edge
+        for _ in range(n):
+            p = np.pad(a, 1, mode="edge")
+            a = np.maximum.reduce([p[1:-1, 1:-1], p[:-2, 1:-1], p[2:, 1:-1], p[1:-1, :-2], p[1:-1, 2:]])
+        return a
+    return grow(lift, FACE_DILATE), grow(eyes, FACE_DILATE)
+
+
+def cortana2_texture(mp, h2: dict | None = None) -> "Image.Image":
     r"""cortana2: Halo 2 cortana_alpha -> RGBA for one alpha-blended pass (custom_models.encode_image makes it ARGB4444 VQ, both entries).
     Halo 2 draws her body alpha blended by cortana_alpha (shader template pass transparent\cortana_default_transparent_one_sided), so
     alpha = Halo 2 alpha x C2_FLESH_ALPHA: the circuit trim bands (Halo 2 alpha 0) are see-through, the flesh (alpha 1) 0.55. Colour: the
     flesh x the gain x the tint, blended by the Halo 2 alpha toward the bands' own colour (invisible at alpha 0). No code is baked in: the
     moving rain is the runtime's separate additive pass (rain_texture, src/level.c rain_replay), Halo 2's plasma_alpha pass. The
-    storyboard's cortana2_texture is this plus its own 4444 dither (tools/sh4der_cortana_storyboard.py)."""
+    storyboard's cortana2_texture is this plus its own 4444 dither (tools/sh4der_cortana_storyboard.py). With `h2` (load_h2's mesh) the
+    FACE FEATHER lifts the head island's flesh alpha toward FACE_ALPHA at the face front, and the eyes / teeth islands to FACE_ALPHA."""
     from PIL import Image
     base = np.asarray(mp.bitmap(H2_TEXTURE)).astype(np.float64) / 255.0
     a, rgb = base[..., 3:4], base[..., :3]
     tint = 1.0 + C2_TINT_MIX * (np.array(C2_H2_TINT) - 1.0)
     flesh = np.clip(rgb * C2_FLESH_GAIN * tint, 0, 1)
-    out = np.concatenate([a * flesh + (1 - a) * rgb, a * C2_FLESH_ALPHA], axis=-1)
+    scale = np.full(a.shape, C2_FLESH_ALPHA)
+    if h2 is not None:
+        lift, eyes = face_lift(h2, a.shape[0])
+        scale = (C2_FLESH_ALPHA + (FACE_ALPHA - C2_FLESH_ALPHA) * np.maximum(lift, eyes))[..., None]
+    out = np.concatenate([a * flesh + (1 - a) * rgb, a * scale], axis=-1)
     return Image.fromarray((np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA")
 
 
@@ -571,12 +644,12 @@ def glint_texture(map_id: str = "a10") -> "Image.Image":
     return Image.fromarray((np.clip(img * np.array(GLINT_TINT), 0, 1) * 255 + 0.5).astype(np.uint8), "RGB").convert("RGBA")
 
 
-def texture(mp) -> "Image.Image":
+def texture(mp, h2: dict | None = None) -> "Image.Image":
     """Her texture: the cortana2 bake (CORTANA2), else the H2 cortana_alpha colour with its alpha baked for one additive pass: colour where
     opaque, trace_a code rain where clear (faint: STATIC_CODE)."""
     from PIL import Image
     if CORTANA2:
-        return cortana2_texture(mp)
+        return cortana2_texture(mp, h2)
     base = np.asarray(mp.bitmap(H2_TEXTURE)).astype(np.float64) / 255.0
     trace = np.asarray(mp.bitmap(H2_TRACE).convert("L")).astype(np.float64) / 255.0
     reps = (base.shape[0] // trace.shape[0] or 1, base.shape[1] // trace.shape[1] or 1)
@@ -606,9 +679,16 @@ def skin_json(mesh: dict, h1: dict) -> str:
     return json.dumps({"format": 1, "nodes": h1["names"], "vertices": rows}, separators=(",", ":")) + "\n"
 
 
-def package(tiers: dict, h1: dict, tex, rain, out: Path = OUTPUT, glint=None, hair=None) -> Path:
+# FACE toggle of the DREAMCAST MAGIC viewer (the user 2026-10-27: "Let me toggle between them in the gallery"): her texture WITHOUT the face
+# feather (cortana2_texture(mp), flat C2_FLESH_ALPHA), viewer only. actor.json "gallery" names it; custom_models / apply_preferred_models never
+# read that key, so the game's bitmaps are unchanged. build_gallery.py stores it at texture row data index 0xB1 (FACE_ORIGINAL_DATA_INDEX).
+GALLERY_ORIGINAL = "textures/cortana_original.png"
+
+
+def package(tiers: dict, h1: dict, tex, rain, out: Path = OUTPUT, glint=None, hair=None, original=None) -> Path:
     """model.obj + skin.json = Fidelity; the Performance and Balanced tiers as their own OBJ + skin (actor.json "tiers"). `glint`: CE's glint
-    tile (glint_texture), shipped with CORTANA2 as a second part-less extra. `hair` (hair_overlay): hair.json, named by actor.json "hair"."""
+    tile (glint_texture), shipped with CORTANA2 as a second part-less extra. `hair` (hair_overlay): hair.json, named by actor.json "hair".
+    `original`: the texture without the face feather, GALLERY_ORIGINAL, named by actor.json "gallery" (the viewer's FACE toggle only)."""
     extras = {"cortana_rain": {"texture": "textures/cortana_rain.png", "kind": "additive"}}
     if glint is not None:
         extras["cortana_glint"] = {"texture": "textures/cortana_glint.png", "kind": "additive", "role": "glint"}
@@ -626,6 +706,8 @@ def package(tiers: dict, h1: dict, tex, rain, out: Path = OUTPUT, glint=None, ha
     }
     if hair is not None:
         meta["hair"] = "hair.json"   # her Halo 2 idle's hair loop on the 4 hair nodes (custom_models.hair_section, src/level.c cortana_hair_apply)
+    if original is not None:   # gallery only: build_gallery.py reads it, the game never does (no material, no extra)
+        meta["gallery"] = {"face_original": {"material": "cortana", "texture": GALLERY_ORIGINAL}}
     png = io.BytesIO()
     tex.save(png, "PNG")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -653,6 +735,10 @@ def package(tiers: dict, h1: dict, tex, rain, out: Path = OUTPUT, glint=None, ha
             put("textures/cortana_glint.png", glint_png.getvalue())
         if hair is not None:
             put("hair.json", hair_json(hair))
+        if original is not None:
+            original_png = io.BytesIO()
+            original.save(original_png, "PNG")
+            put(GALLERY_ORIGINAL, original_png.getvalue())
     tmp.replace(out)
     return out
 
@@ -850,7 +936,7 @@ def main(argv=None):
     if ns.prepare_map:
         print(f"Halo 2 map ready: {path}")
         return
-    h2 = hide_layers(load_h2())
+    h2 = prepare(load_h2())
     h1 = load_h1()
     r = retarget(h2, h1)
     f = r["fit"]
@@ -867,11 +953,12 @@ def main(argv=None):
         f"{n['name']} peak {n['peak_deg']:.2f} deg (hang left out {hair['offset_deg'][n['name']]:.1f})" for n in hair["nodes"]))
     if ns.report:
         return
-    tex = texture(h2["map"])
+    tex = texture(h2["map"], h2)   # with the FACE FEATHER (Halo 2's hollywood mesh: its uvs cover every tier's head)
     tiers = tier_meshes(h1)
     for t, mesh in tiers.items():
         print(f"  {t:12} {len(mesh['triangles']):5} triangles {len(mesh['positions']):5} vertices  (Halo 2 section slot L{TIER_LODS[t] + 1})")
-    print(f"wrote {package(tiers, h1, tex, rain_texture(h2['map']), glint=glint_texture() if CORTANA2 else None, hair=hair)}")
+    original = cortana2_texture(h2["map"]) if CORTANA2 else None   # the viewer's FACE ORIGINAL: no face feather
+    print(f"wrote {package(tiers, h1, tex, rain_texture(h2['map']), glint=glint_texture() if CORTANA2 else None, hair=hair, original=original)}")
     if not ns.no_preview:
         shown = {t: m for t, m in tiers.items() if t != "fidelity"}
         path, clips = write_preview(r, h2, h1, tex, shown)

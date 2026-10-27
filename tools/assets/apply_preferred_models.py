@@ -127,6 +127,18 @@ def signature(package: Path, skin, jiggle: bool = False) -> str:
     return rule + hashlib.sha1(package.read_bytes()).hexdigest()[:12] + (f"+jig{jw.VERSION}+body{bw.VERSION}" if jiggle else "")
 
 
+def texture_signature(pkg: dict) -> str:
+    """sha1 of the package's texture and material files (everything except the OBJ and the skin tables): a changed texture rebuilds the bitmaps
+    too. Without it a package whose only change was a texture (the face opacity feather) took the geometry-only path over the OLD bitmaps."""
+    h = hashlib.sha1()
+    for name in sorted(pkg["files"]):
+        if name.endswith((".obj", ".json")) and name != "actor.json":
+            continue
+        h.update(name.encode()); h.update(pkg["files"][name])
+    h.update(json.dumps(pkg["meta"].get("materials") or {}, sort_keys=True).encode())
+    return h.hexdigest()[:12]
+
+
 def skin_rule(pkg: dict, path: str):
     """A package's skin.json (its own bones per vertex, h2_cortana.py) wins; "skin": "nearest" keeps the donor-vertex copy; else the
     LIMB_SKIN row of the target, if any."""
@@ -214,7 +226,7 @@ def apply(root: Path) -> dict:
                 pkg = cm.read_package(package)
                 require_cortana2_engine(package, pkg, path)   # HARD RULE: her look and the engine code ship together
                 skin = skin_rule(pkg, path)
-                if info_by_tag[tag].get("preferred_skin") == signature(package, skin, path in JIGGLE_PREFERRED):
+                if info_by_tag[tag].get("preferred_skin") == signature(package, skin, path in JIGGLE_PREFERRED) and info_by_tag[tag].get("preferred_tex") == texture_signature(pkg):
                     updated.append(path)
                     continue
                 # the skinning rule changed since this model was built: build the geometry again over the same bitmaps
@@ -222,12 +234,12 @@ def apply(root: Path) -> dict:
                 materials = {name: (pkg["meta"].get("materials") or {}).get(name) or {} for name in groups}
                 textured = {**materials, **(pkg["meta"].get("extras") or {})}   # the extras have bitmaps too
                 bitmap_of = {material: existing[cm.clean(material)] for material in textured if cm.clean(material) in existing}
-                if len(bitmap_of) == len(textured):
+                if len(bitmap_of) == len(textured) and info_by_tag[tag].get("preferred_tex") == texture_signature(pkg):   # a changed texture takes the full build below
                     blob, stats = build(model_rows[tag], pkg, groups, materials, bitmap_of, skin, path in JIGGLE_PREFERRED)
                     model_rows[tag] = blob
                     for i, row in enumerate(infos):
                         if row.get("tag") == tag:
-                            infos[i] = dict(stats, tag=tag, name=path, shaders=[], preferred=here, preferred_skin=signature(package, skin, path in JIGGLE_PREFERRED))
+                            infos[i] = dict(stats, tag=tag, name=path, shaders=[], preferred=here, preferred_skin=signature(package, skin, path in JIGGLE_PREFERRED), preferred_tex=texture_signature(pkg))
                             break
                     updated.append(path)
                     continue
@@ -295,7 +307,7 @@ def apply(root: Path) -> dict:
                                  **({"hero512": {"data index": cbm.HERO512_DATA_INDEX, "side": hero["side"], "bytes": len(hero["blob"])}} if hero else {})})
         for i, row in enumerate(infos):
             if row.get("tag") == tag:
-                infos[i] = dict(stats, tag=tag, name=path, shaders=[], preferred=here, preferred_skin=signature(package, skin, path in JIGGLE_PREFERRED))
+                infos[i] = dict(stats, tag=tag, name=path, shaders=[], preferred=here, preferred_skin=signature(package, skin, path in JIGGLE_PREFERRED), preferred_tex=texture_signature(pkg))
                 break
         updated.append(path)
     (root / "models.pak").write_bytes(cm.write_models(sorted(model_rows.items())))

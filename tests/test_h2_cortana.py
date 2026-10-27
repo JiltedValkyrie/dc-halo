@@ -494,6 +494,46 @@ class Cortana2Bake(unittest.TestCase):
         np.testing.assert_allclose(a[h2a < 0.02][:, :3], h2rgb[h2a < 0.02], atol=0.03)   # the bands: Halo 2's own colour, no baked code strokes
         self.assertEqual(cu.encode_image(img)["fmt"], cbm.FMT_4444)
 
+    def test_face_feather_constants_and_the_package_uses_it(self):
+        """FACE FEATHER (the user 2026-10-27): the face front near-opaque (ARGB4444 14/15), feathered to the flesh alpha; main() bakes with it."""
+        self.assertAlmostEqual(hc.FACE_ALPHA, 0.93)
+        self.assertEqual(round(hc.FACE_ALPHA * 15), 14)
+        self.assertEqual(hc.FACE_FEATHER, (0.25, 0.60))
+        self.assertGreater(hc.FACE_ALPHA, hc.C2_FLESH_ALPHA)
+        src = (ROOT / "tools" / "assets" / "h2_cortana.py").read_text(encoding="utf-8")
+        self.assertIn('tex = texture(h2["map"], h2)', src)
+
+    @unittest.skipUnless(HAVE_H2, "needs export/h2/maps (Halo 2 disc)")
+    def test_face_feather_lifts_only_the_head_eyes_and_teeth(self):
+        """With the mesh: the face front, eyes and teeth at FACE_ALPHA x Halo 2 alpha, the head's sides feathered between; the body, arms and
+        hair texels and every band (alpha 0) unchanged, so her body's see-through circuit bands stay as they were."""
+        from PIL import Image, ImageDraw
+        h2 = hc.load_h2(hc.H2_SOURCE, hc.LOD)
+        mp = h2["map"]
+        old = np.asarray(hc.texture(mp)).astype(float) / 255
+        new = np.asarray(hc.texture(mp, h2)).astype(float) / 255
+        h2a = np.asarray(mp.bitmap(hc.H2_TEXTURE)).astype(float)[..., 3] / 255
+        names = [s.split("\\")[-1] for s in h2["shaders"]]
+
+        def mask(*mats):
+            im = Image.new("L", (512, 512))
+            d = ImageDraw.Draw(im)
+            for t in h2["triangles"][np.isin(h2["materials"], [names.index(m) for m in mats])]:
+                d.polygon([tuple(p) for p in h2["uvs"][t] * 512], fill=255)
+            return np.asarray(im) > 0
+        np.testing.assert_array_equal(new[..., :3], old[..., :3])                          # colour untouched
+        other = mask("cortana_body", "cortana_arms", "cortana_hair")
+        np.testing.assert_array_equal(new[other], old[other])                               # body, arms, hair: as before
+        np.testing.assert_allclose(new[h2a < 0.02][:, 3], 0.0, atol=0.03)                  # bands still clear
+        inner = mask("cortana_eyes", "cortana_teeth") & (h2a > 0.98)
+        np.testing.assert_allclose(new[inner][:, 3], hc.FACE_ALPHA, atol=0.01)
+        head = mask("cortana_head") & (h2a > 0.98) & ~mask("cortana_eyes", "cortana_teeth")
+        ha = new[head][:, 3]
+        self.assertGreaterEqual(ha.min(), hc.C2_FLESH_ALPHA - 0.01)
+        self.assertLessEqual(ha.max(), hc.FACE_ALPHA + 0.01)
+        self.assertGreater((ha > hc.FACE_ALPHA - 0.01).mean(), 0.25)                        # a face front at FACE_ALPHA
+        self.assertGreater((ha < hc.C2_FLESH_ALPHA + 0.01).mean(), 0.15)                    # sides, ears, back at the flesh alpha
+
     @unittest.skipUnless(HAVE_A10, "assets_build/a10 not built")
     def test_glint_tile_is_ces_soft_flare_tinted(self):
         img = hc.glint_texture()
@@ -523,6 +563,7 @@ class CutTriangle(unittest.TestCase):
 
 @unittest.skipUnless(HAVE_H2, "needs export/h2/maps (Halo 2 disc)")
 class HiddenLayers(unittest.TestCase):
+    """hide_layers itself (not used by the package: HIDE_LAYERS off since 2026-10-27)."""
     @classmethod
     def setUpClass(cls):
         cls.raw = hc.load_h2()
@@ -579,7 +620,18 @@ class RealTiers(unittest.TestCase):
 
     def test_tiers_are_halo_2s_own_sections(self):
         self.assertEqual({t: len(m["triangles"]) for t, m in self.tiers.items()},
-                         {"performance": 1135, "balanced": 1738, "fidelity": 2551})   # Halo 2 1162 / 1820 / 2688 less hidden layers
+                         {"performance": 1162, "balanced": 1820, "fidelity": 2688})   # Halo 2's sections unchanged (HIDE_LAYERS off)
+        self.assertEqual({t: len(m["positions"]) for t, m in self.tiers.items()},
+                         {"performance": 1569, "balanced": 1806, "fidelity": 1999})
+
+    def test_her_teeth_and_eyeballs_are_kept(self):
+        """The user, 2026-10-27: her original, unchanged model; no layer is taken out (hide_layers is not used)."""
+        self.assertFalse(hc.HIDE_LAYERS)
+        raw = hc.load_h2()
+        self.assertIs(hc.prepare(raw), raw)
+        short = [s.rsplit("\\", 1)[-1] for s in raw["shaders"]]
+        self.assertEqual((raw["materials"] == short.index("cortana_teeth")).sum(), 24)
+        self.assertEqual((raw["materials"] == short.index("cortana_eyes")).sum(), 110)
 
     def test_every_tier_is_fitted_and_skinned_to_the_h1_rig(self):
         h1 = hc.load_h1()
