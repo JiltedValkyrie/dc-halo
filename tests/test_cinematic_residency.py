@@ -258,6 +258,7 @@ static pak_texture *entries;
 static const pak_texture *ff_bodies_owner;   /* level.c FIREFIGHT bot bodies: unload_assets clears the owner (nothing prepared here) */
 static gpu_texture *textures;
 static FILE *pak;
+static FILE *h2_pak_file;   /* level.c H2b: a FIREFIGHT Halo 2 arena's texture pak, never open here (unload_assets closes it) */
 static void *bsp,*xf,*xf_out,*xf_argb,*xf_scr,*chunk_order,*pvs,*chunk_owner,*portal_adj_items,*chunk_cone,*chunk_group_first,*group_box;
 static void *portal_door; static uint32_t portal_door_count, portal_door_covered, portal_door_skips;   /* the closed-door gate (portal_door.h), freed with the BSP */
 static void *chunk_gate, *group_gate, *placement_gate, *door_drawn; static uint32_t placement_gate_count; static uint64_t door_gate_seen;   /* the leak rule tables (portal_door.h), freed with the BSP */

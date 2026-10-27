@@ -41,7 +41,9 @@ class EnemyFarMeshTests(unittest.TestCase):
                             self.assertEqual(far, -1)
                             continue
                         expected = vertices = 0
-                        for part in source.node["geometries"][valid[0]]["parts"]:
+                        # CHARACTER_SLOT_LODS (55b9d15, her ruling: the Elite special): the far mesh is Halo's own far slot (low), whole, not the super low
+                        geom = cm.slot_geometry(perm, source.node["geometries"], cm.CHARACTER_SLOT_LODS[source.path][1]) if source.path in cm.CHARACTER_SLOT_LODS else valid[0]
+                        for part in source.node["geometries"][geom]["parts"]:
                             if not part["vertex count"] or not part["triangle count"]:
                                 continue
                             v, triangles = cm.read_part(m,part)

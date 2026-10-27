@@ -128,6 +128,7 @@ static unsigned vehicle_gun_player_held;   /* CE fidelity G / V1: the seated pla
 static float vehicle_gun_player_aim[3];
 static void vehicle_guns_frame(float dt) { (void)dt; }   /* the vehicle weapons: tests/vehweapon_test.c (test_weapons.py VehicleWeaponTests) */
 static void vehicle_runover_frame(void) {}   /* the run-over: tests/vehicle_test.c test_runover */
+static void vehicle_pilot_reset_all(void) {}   /* the pilots' fire state: tests/test_banshee_pilot_fire.py */
 typedef struct { float seat[3]; int vi; } vehicle_exit_ctx_t;   /* level.c */
 static int vehicle_hull_solid(unsigned type) { (void)type; return 0; }   /* VEHICLES B: no hulls in this harness (tests/test_vehcoll.py) */
 static int vehicle_hull_inside(int vi, const float p[3]) { (void)vi; (void)p; return 0; }

@@ -60,7 +60,7 @@ class Tables(unittest.TestCase):
         self.assertEqual(ob.CATALOG_BODY, 0xFE00)
         bg = read("tools/assets/build_gallery.py")
         self.assertIn("ROW_BODY = 64", bg)
-        self.assertIn('Ids(stats.get("id_base", LOCAL_BASE))', bg)
+        self.assertIn('base = stats.get("id_base", row_id_base(row_no))', bg)   # a body row keeps its id_base; other rows their own span (5a23074)
         self.assertEqual(ob.ROW_BODY, 64)
         self.assertIn("#define GALLERY_ROW_BODY 64u", read("src/level.c"))
 
