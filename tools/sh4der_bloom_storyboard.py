@@ -25,10 +25,10 @@ EDGE_SAT, CORE_SAT = 1.6, 0.25     # the ramp: CE's own texels at the blade's ve
 # lifted (0.80..1.00, floor 0.75) and the blocker inverted (depth -0.6: its knot is the brightest part), white colours.
 BLADE_NORMAL = dict(glow_base=sb.GLOW["base"], glow_amp=sb.GLOW["amp"], floor=sb.GLOW["floor"], depth=sb.BLOCKER["depth"])
 BLADE_WHITE = dict(glow_base=0.80, glow_amp=0.20, floor=0.75, depth=-0.6)
-GAME = dict(x0=-0.02, x1=0.35, tail=0.10, half_width=0.0875, inner=0.012, root=0.25, tip=0.90, tube_floor=0.5, boost=0.4, boost_reach=0.10,
-            disc_radius=0.14, disc_peak=0.90, white=0.0)
-MAX_WHITE = dict(x0=-0.02, x1=0.35, tail=0.14, half_width=0.11, inner=0.015, root=0.25, tip=0.80, tube_floor=0.5, boost=0.8, boost_reach=0.12,
-                 disc_radius=0.24, disc_peak=1.8, white=1.0)
+GAME = dict(x0=-0.065, x1=0.35, tail=0.10, half_width=0.0875, inner=0.012, root=0.0, tip=0.90, tube_floor=0.5, boost=0.4, boost_reach=0.10,
+            disc_radius=0.14, disc_peak=0.90, flare_floor=0.15, flare_cos=0.5, white=0.0)
+MAX_WHITE = dict(x0=-0.065, x1=0.35, tail=0.14, half_width=0.11, inner=0.015, root=0.0, tip=0.80, tube_floor=0.5, boost=0.8, boost_reach=0.12,
+                 disc_radius=0.24, disc_peak=1.8, flare_floor=0.5, flare_cos=0.5, white=1.0)
 
 
 def feather(d2, inner, outer):
@@ -39,6 +39,17 @@ def feather(d2, inner, outer):
         return 1.0
     t = (math.sqrt(d2) - inner) / (outer - inner)
     return 1.0 - t * t * (3.0 - 2.0 * t)
+
+
+def feather_smooth(t):
+    t = min(1.0, max(0.0, t))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def flare(p, eye):
+    """The tip disc as a lens flare: the blade (+x) against the unit way from the tip to the eye."""
+    v = norm([eye[0] - p["x1"], eye[1] - 0.0, eye[2] - sb.AXIS_Z])
+    return p["flare_floor"] + (1.0 - p["flare_floor"]) * feather_smooth((v[0] - p["flare_cos"]) / (1.0 - p["flare_cos"]))
 
 
 def state(tick, bp=BLADE_NORMAL):
@@ -60,7 +71,8 @@ def blade_k(s, x, y, z):
     bp = s["bp"]
     bx, by, bz = s["blk"]
     mask = 1.0 - bp["depth"] * feather((x - bx) ** 2 + (y - by) ** 2 + (z - bz) ** 2, sb.BLOCKER["inner"], sb.BLOCKER["outer"])
-    return min(1.0, s["glow"] * (bp["floor"] + (1.0 - bp["floor"]) * tube_at(s, y, z)) * mask)
+    base = feather_smooth((x - sb.FADE_X0) / (sb.FADE_X1 - sb.FADE_X0))   # the base fade (no hard edge at the cut)
+    return min(1.0, s["glow"] * (bp["floor"] + (1.0 - bp["floor"]) * tube_at(s, y, z)) * mask) * base
 
 
 def ramp_colours(avg, white=0.0):
@@ -112,7 +124,7 @@ def bloom_ref(s, p, eye, fade=1.0):
     for r in range(ROWS):   # the root (x0), the blade tip (x1) and a tail past the tip at 0, so the ribbon ends in the tip disc, not on an edge
         x = (p["x0"], p["x1"], p["x1"] + p["tail"])[r]
         along = (p["root"], p["tip"], 0.0)[r]
-        kb = feather((x - bx) ** 2, 0.0, p["boost_reach"])
+        kb = feather((x - bx) ** 2, 0.0, p["boost_reach"]) * (along / p["tip"] if p["tip"] > 0 else 0.0)   # the knot rides the along level
         for c in range(COLS):
             off = (c - (COLS - 1) / 2) / ((COLS - 1) / 2) * p["half_width"]   # -W, -W/2, 0, W/2, W
             y, z = axis_y + w[1] * off, axis_z + w[2] * off
@@ -121,7 +133,7 @@ def bloom_ref(s, p, eye, fade=1.0):
             xyz.append([x, y, z])
             level.append(lv)
     kb = feather((p["x1"] - bx) ** 2, 0.0, p["boost_reach"])
-    dx, dl = disc_ref([p["x1"], axis_y, axis_z], p["disc_radius"], eye, fade * (s["glow"] * p["disc_peak"] + p["boost"] * kb))
+    dx, dl = disc_ref([p["x1"], axis_y, axis_z], p["disc_radius"], eye, fade * flare(p, eye) * (s["glow"] * p["disc_peak"] + p["boost"] * kb))
     xyz += dx
     level += dl
     tris = []

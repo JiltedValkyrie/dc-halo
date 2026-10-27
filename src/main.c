@@ -378,6 +378,7 @@ int main(int argc, char **argv) {
     font_load("/cd/fonts.pak");   /* optional: without it the BIOS font is used */
 #if HALO_GALLERY_ONLY   /* the gallery test image (make gallery, docs/BUILD.md): no title, no menu; DREAMCAST MAGIC from boot, entered again whenever it is left (B on the model list) */
     audio_init();   /* the title music, as the menu's DREAMCAST MAGIC row keeps it playing */
+    menu.controls.scheme = SCHEME_DUAL_STICK;   /* her gallery image's default control scheme (she is its only user; it has no menu to change it): the game's default (menu.c) is unchanged */
     for (;;) level_gallery(&menu.controls, &menu.video, &menu.unlocks);
 #endif
     if (title_buffers_init()<0) { printf("Title image buffers unavailable\n"); return 1; }

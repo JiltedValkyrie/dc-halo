@@ -69,6 +69,8 @@ extern "C" {
 #define SH4DER_BLADE_K_OUTER         0.055f  /**< \brief Blocker outer radius. */
 #define SH4DER_BLADE_K_DEPTH         0.85f   /**< \brief Light the blocker core takes away. */
 #define SH4DER_BLADE_K_PASSES        2       /**< \brief Blocker passes a period. */
+#define SH4DER_BLADE_FADE_X0         -0.065f /**< \brief The blade's base along the axis: intensity 0 here (no hard edge at the cut). */
+#define SH4DER_BLADE_FADE_X1         0.0f    /**< \brief Full intensity from here on (smoothstep between). */
 /** @} */
 
 /** \name The MAX WHITE test preset (sh4der_blade_params_white())
@@ -91,6 +93,7 @@ typedef struct sh4der_blade_params {
     float glow_base, glow_amp;  /**< \brief Glow = base + amp x pulse (0..1). */
     float floor;            /**< \brief Share of the glow a vertex gets with no tube near, 0..1. */
     float light_swing;      /**< \brief Light = 1 - swing x (1 - pulse); 0 keeps it constant. */
+    float fade_x0, fade_x1; /**< \brief The intensity fades in from 0 at fade_x0 to full at fade_x1 along the axis (fade_x1 > fade_x0). */
     sh4der_tube_t tube[SH4DER_TUBE_MAX];
     sh4der_blocker_t blocker[SH4DER_BLOCKER_MAX];
 } sh4der_blade_params_t;
@@ -102,6 +105,7 @@ typedef struct sh4der_blade_frame {
     float light;            /**< \brief Point-light intensity this frame, fade applied. */
     float fade;             /**< \brief 0..1, as given. */
     float lo, hi;           /**< \brief glow x floor, glow x (1 - floor). */
+    float fade_x0, inv_fade_len;    /**< \brief The base fade (params' fade_x0, 1 / (fade_x1 - fade_x0)). */
     int tube_count, blocker_count;
     float tube_y[SH4DER_TUBE_MAX], tube_z[SH4DER_TUBE_MAX];
     float tube_inner[SH4DER_TUBE_MAX], tube_outer2[SH4DER_TUBE_MAX];
@@ -162,7 +166,7 @@ static inline float sh4der_blade_intensity(const sh4der_blade_frame_t *f, float 
             mask *= 1.0f - f->blk_depth[i] * sh4der_falloff_(d2, f->blk_inner[i], f->blk_inv_feather[i]);
     }
     v = sh4der_min1_((f->lo + f->hi * tube) * mask);
-    return v * f->fade;
+    return v * f->fade * sh4dow_smooth01((x - f->fade_x0) * f->inv_fade_len);   /* the base fade: no hard edge where the blade's shape is cut */
 }
 
 #ifdef __cplusplus

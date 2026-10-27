@@ -545,6 +545,41 @@ class WiringTests(unittest.TestCase):
         self.assertIn("LIGHT > GLOW", docs)
         self.assertIn("GLOW", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
 
+    def test_cortana_halo_and_inner_light(self):
+        # HALO / HALO XYZ / INNER (her ask after the gallery-2 boot: no glow off Cortana): a bloom disc at her chest and a light inside her, live sliders,
+        # the values on the HUD and on the serial log, viewer only
+        d = function("gallery_halo_draw")
+        self.assertIn("sh4der_bloom_disc(xyz, level, centre, h[GH_SIZE] * scale, eye, h[GH_BRIGHT]);", d)
+        self.assertIn("prim_world(&sh4der_header);", d)
+        self.assertIn("clip_emit(vx[0], vx[1 + k], vx[1 + (k + 1) % SH4DER_BLOOM_RIM]);", d)
+        self.assertIn("const float pull = shz_divf(d - h[GH_DEPTH], d);", d)   # DEPTH: toward the camera
+        p = function("gallery_model_pass")
+        self.assertIn("gallery_ui.has_cortana = CORTANA2 && m->cortana;", p)
+        self.assertIn("if (translucent && !pose_skip && CORTANA2 && m->cortana) gallery_halo_draw(m);", p)
+        self.assertIn("cortana2_inner.on = 1;", p)
+        self.assertIn("cortana2_inner.on = 0;", p[p.index("draw_regions(m, 0, translucent, pl->variant);"):])   # off after her draw
+        self.assertEqual(LEVEL.count("cortana2_inner.on = 1;"), 1)   # only the viewer turns it on
+        self.assertIn("if (cortana2_inner.on) {", function("cortana2_part_vertices"))
+        g = function("level_gallery")
+        self.assertIn("gallery_halo_defaults(gallery_halo);", g)
+        self.assertIn('printf("GALLERY HALO bright %.3f size %.3f depth %.3f hue %.0f x %.3f y %.3f z %.3f | INNER x %.3f y %.3f z %.3f level %.3f range %.3f\\n",', g)
+        self.assertIn("label_text = gallery_halo_sliders[id].label;", function("gallery_hud_draw"))
+        hud = function("gallery_hud_draw")   # the on-screen readout of all twelve values on the Cortana tabs (screenshots carry them)
+        self.assertIn("if (gallery_ui.tab >= GUI_TAB_HALO && gallery_ui.tab <= GUI_TAB_INNER) {", hud)
+        self.assertIn("gallery_halo_readout(gallery_halo, readout, sizeof(readout));", hud)
+        self.assertIn("gallery_halo_readout", (ROOT / "docs/plans/DREAMCAST_MAGIC.md").read_text(encoding="utf-8"))
+        docs = (ROOT / "docs/plans/DREAMCAST_MAGIC.md").read_text(encoding="utf-8")
+        self.assertIn("HALO XYZ", docs)
+        self.assertIn("HALO XYZ", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
+
+    def test_gallery_image_dual_stick(self):
+        # the gallery-only image defaults to DUAL STICK (her only image; the game's default, menu.c SOUTHPAW, is unchanged)
+        main = (ROOT / "src/main.c").read_text(encoding="utf-8")
+        block = main[main.index("#if HALO_GALLERY_ONLY"):main.index("#endif", main.index("#if HALO_GALLERY_ONLY"))]
+        self.assertIn("menu.controls.scheme = SCHEME_DUAL_STICK;", block)
+        self.assertIn("m->controls.scheme = SCHEME_FACE_MOVE;", (ROOT / "src/menu.c").read_text(encoding="utf-8"))
+        self.assertIn("DUAL STICK", (ROOT / "docs/BUILD.md").read_text(encoding="utf-8"))
+
     def test_gallery_only_image(self):
         # make gallery (docs/BUILD.md): main.c boots into the viewer, the disc holds the viewer's files and one map's four, nothing is numbered
         main = (ROOT / "src/main.c").read_text(encoding="utf-8")
@@ -670,7 +705,7 @@ class PanelTabs(unittest.TestCase):
 
     def test_source_and_docs(self):
         ui = (ROOT / "src/gallery_ui.h").read_text(encoding="utf-8")
-        self.assertIn('{ "PLAY", "VIEW", "LIGHT", "MODEL", "MORE" }', ui)
+        self.assertIn('{ "PLAY", "VIEW", "LIGHT", "HALO", "HALO XYZ", "INNER", "MODEL", "MORE" }', ui)   # HALO / HALO XYZ / INNER: Cortana only
         self.assertIn("INPUT_TAB_PREV | INPUT_TAB_NEXT", ui)
         self.assertNotIn("GUI_ROW_MORE", ui)
         hud = function("gallery_hud_draw")

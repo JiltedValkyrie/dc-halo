@@ -343,7 +343,7 @@ int main(void) {
             int tabs[GUI_TABS];
             gallery_ui_reset(&ui);
             ui.focus = 1;
-            CHECK(gallery_ui_tabs(&ui, tabs) == GUI_TABS - 1 && tabs[0] == GUI_TAB_PLAY && tabs[2] == GUI_TAB_LIGHT && tabs[3] == GUI_TAB_MORE, "a plain model: PLAY, VIEW, LIGHT, MORE");
+            CHECK(gallery_ui_tabs(&ui, tabs) == GUI_TABS - 4 && tabs[0] == GUI_TAB_PLAY && tabs[2] == GUI_TAB_LIGHT && tabs[3] == GUI_TAB_MORE, "a plain model: PLAY, VIEW, LIGHT, MORE (no MODEL, no Cortana tabs)");
             ui.tab = GUI_TAB_LIGHT;
             gallery_ui_nav(&ui, INPUT_TAB_NEXT, 5, 1, 1);
             CHECK(ui.tab == GUI_TAB_MORE, "R from LIGHT passes over MODEL");
@@ -353,10 +353,50 @@ int main(void) {
             gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);
             CHECK(ui.tab == GUI_TAB_PLAY, "standing on MODEL when it goes: back to PLAY");
             ui.has_detail = 1;
-            CHECK(gallery_ui_tabs(&ui, tabs) == GUI_TABS && tabs[3] == GUI_TAB_MODEL, "DETAIL brings the MODEL tab back");
+            CHECK(gallery_ui_tabs(&ui, tabs) == GUI_TABS - 3 && tabs[3] == GUI_TAB_MODEL, "DETAIL brings the MODEL tab back");
             ui.has_detail = 0; ui.variants = 2;
-            CHECK(gallery_ui_tabs(&ui, tabs) == GUI_TABS, "two colours bring it back too");
+            CHECK(gallery_ui_tabs(&ui, tabs) == GUI_TABS - 3, "two colours bring it back too");
             ui.variants = 0;
+        }
+        {   /* HALO / HALO XYZ / INNER (her ask after gallery-2): Cortana's sliders, their tabs only while she is on show */
+            int tabs[GUI_TABS];
+            gallery_ui_reset(&ui);
+            ui.focus = 1;
+            ui.has_cortana = 1;
+            CHECK(gallery_ui_tabs(&ui, tabs) == GUI_TABS - 1 && tabs[3] == GUI_TAB_HALO && tabs[4] == GUI_TAB_HALO_XYZ && tabs[5] == GUI_TAB_INNER,
+                  "Cortana: PLAY, VIEW, LIGHT, HALO, HALO XYZ, INNER, MORE");
+            int total = 0;
+            for (int t = GUI_TAB_HALO; t <= GUI_TAB_INNER; t++) {
+                ui.tab = t;
+                const int n = gallery_ui_rows(&ui, 1, rows);
+                CHECK(n >= 1 && n <= 5, "tab %d: 1 to 5 sliders (%d)", t, n);
+                for (int i = 0; i < n; i++) CHECK(rows[i] == GUI_ROW_HALO_FIRST + total + i, "the sliders in order");
+                total += n;
+            }
+            CHECK(total == GALLERY_HALO_SLIDERS, "every slider on a tab (%d)", total);
+            ui.tab = GUI_TAB_INNER; ui.row = 3;   /* LEVEL */
+            gallery_ui_event_t ev = gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1);
+            CHECK(ev.act == GUI_HALO && ev.value == 1 && ev.which == GH_LEVEL, "RIGHT on LEVEL steps it");
+            ev = gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
+            CHECK(ev.act == GUI_HALO && ev.value == 0 && ev.which == GH_LEVEL, "A sets it back to its default");
+            float v[GALLERY_HALO_SLIDERS];
+            gallery_halo_defaults(v);
+            CHECK(v[GH_BRIGHT] > 0.0f && v[GH_SIZE] > 0.0f && v[GH_HUE] == 200.0f, "the defaults: a halo on, cyan-blue");
+            CHECK(gallery_halo_step(GH_BRIGHT, 2.0f, 1) == 2.0f && gallery_halo_step(GH_SIZE, 0.01f, -1) == 0.01f, "clamped to the range");
+            CHECK(gallery_halo_step(GH_HUE, 350.0f, 1) == 0.0f && gallery_halo_step(GH_HUE, 0.0f, -1) == 350.0f, "HUE wraps");
+            CHECK(fabsf(gallery_halo_step(GH_X, 0.0f, -1) + 0.005f) < 1e-6f && gallery_halo_step(GH_X, 0.1f, 0) == 0.0f, "a step, and the default");
+            float rgb[3];
+            gallery_hue_rgb(0.0f, rgb);
+            CHECK(rgb[0] == 1.0f && fabsf(rgb[1] - 0.4f) < 1e-5f && fabsf(rgb[2] - 0.4f) < 1e-5f, "HUE 0: red at saturation 0.6");
+            gallery_hue_rgb(240.0f, rgb);
+            CHECK(fabsf(rgb[0] - 0.4f) < 1e-5f && fabsf(rgb[1] - 0.4f) < 1e-5f && rgb[2] == 1.0f, "HUE 240: blue");
+            char line[160];
+            const int len = gallery_halo_readout(v, line, sizeof(line));
+            CHECK(!strcmp(line, "H b0.60 s0.08 d0.020 h200 | XYZ 0.000 0.000 0.000 | L 0.000 0.000 0.000 l0.50 r0.12") && len < 100,
+                  "the readout of the defaults on one line (%s, %d chars)", line, len);
+            ui.has_cortana = 0; ui.tab = GUI_TAB_HALO_XYZ; ui.row = 0;
+            gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);
+            CHECK(ui.tab == GUI_TAB_PLAY, "standing on a Cortana tab when she goes: back to PLAY");
         }
         ui.tab = GUI_TAB_PLAY; ui.row = 0;
         gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);   /* a model with animations: A on ANIMATION opens the dropdown; the tab keys do nothing meanwhile */
