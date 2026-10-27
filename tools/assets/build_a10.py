@@ -559,6 +559,9 @@ def main(argv):
                  "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin"):
         if (a / name).exists():
             copy(a / name, A10 / name)
+    arenas = ROOT / "tools" / "assets" / "outpost_arenas" / "a10.bin"   # OUTPOST contracts 1 and 2 (MESS HALL, LIFEBOAT BAY): build_map.stage_map copies this for every other map; a10 is staged here, so without this line the b2 disc had no arenas.bin and contract 1 could not start
+    if arenas.exists():
+        copy(arenas, A10 / "arenas.bin")
     if (a / "tags.pak").exists():   # without the sbsp blobs: the console reads the BSPs from bsp/*.dcb/.dcc/.dcv (build_map.py)
         A10.mkdir(parents=True, exist_ok=True)
         (A10 / "tags.pak").write_bytes(build_map.strip_sbsp((a / "tags.pak").read_bytes()))
