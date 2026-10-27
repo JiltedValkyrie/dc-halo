@@ -7,16 +7,18 @@
 
 #include "sh4der_bloom.h"
 
-/* cos and sin of the rim angles 2 pi (k + 1/2) / 6: one rim vertex points down the blade, no flat side crosses the ribbon */
+/* cos and sin of the rim angles 2 pi (k + 1/2) / 8: no rim vertex and no flat side on the blade's axis (eight sides read round) */
 static const float rim[SH4DER_BLOOM_RIM][2] = {
-    { 0.8660254f, 0.5f }, { 0.0f, 1.0f }, { -0.8660254f, 0.5f }, { -0.8660254f, -0.5f }, { 0.0f, -1.0f }, { 0.8660254f, -0.5f },
+    { 0.9238795f, 0.3826834f }, { 0.3826834f, 0.9238795f }, { -0.3826834f, 0.9238795f }, { -0.9238795f, 0.3826834f },
+    { -0.9238795f, -0.3826834f }, { -0.3826834f, -0.9238795f }, { 0.3826834f, -0.9238795f }, { 0.9238795f, -0.3826834f },
 };
 
 #define R0 (SH4DER_BLOOM_ROWS * SH4DER_BLOOM_COLS)   /* the disc's centre vertex */
 const uint8_t sh4der_bloom_tris[SH4DER_BLOOM_TRIS][3] = {
     { 0, 1, 5 }, { 1, 6, 5 }, { 1, 2, 6 }, { 2, 7, 6 }, { 2, 3, 7 }, { 3, 8, 7 }, { 3, 4, 8 }, { 4, 9, 8 },
     { 5, 6, 10 }, { 6, 11, 10 }, { 6, 7, 11 }, { 7, 12, 11 }, { 7, 8, 12 }, { 8, 13, 12 }, { 8, 9, 13 }, { 9, 14, 13 },
-    { R0, R0 + 1, R0 + 2 }, { R0, R0 + 2, R0 + 3 }, { R0, R0 + 3, R0 + 4 }, { R0, R0 + 4, R0 + 5 }, { R0, R0 + 5, R0 + 6 }, { R0, R0 + 6, R0 + 1 },
+    { R0, R0 + 1, R0 + 2 }, { R0, R0 + 2, R0 + 3 }, { R0, R0 + 3, R0 + 4 }, { R0, R0 + 4, R0 + 5 }, { R0, R0 + 5, R0 + 6 }, { R0, R0 + 6, R0 + 7 },
+    { R0, R0 + 7, R0 + 8 }, { R0, R0 + 8, R0 + 1 },
 };
 
 void sh4der_bloom_params_default(sh4der_bloom_params_t *p) {
@@ -96,6 +98,74 @@ void sh4der_bloom_disc(float xyz[][3], float level[], const float centre[3], flo
             xyz[1 + k][j] = centre[j] + radius * (rim[k][0] * w[j] + rim[k][1] * u[j]);
         level[1 + k] = 0.0f;
     }
+}
+
+void sh4der_bloom_disc_n(float xyz[][3], float level[], const float centre[3], float radius, const float eye[3], float peak, unsigned rim_n) {
+    float v[3] = { eye[0] - centre[0], eye[1] - centre[1], eye[2] - centre[2] }, w[3], u[3];
+    unsigned k;
+    int j;
+
+    rim_n = rim_n < 3 ? 3 : rim_n > SH4DER_BLOOM_DISC_MAX ? SH4DER_BLOOM_DISC_MAX : rim_n;
+    sh4der_norm3_(v);
+    if (v[0] > 0.999f || v[0] < -0.999f) {
+        w[0] = 0.0f; w[1] = 1.0f; w[2] = 0.0f;
+    } else {
+        across(v, w);
+    }
+    sh4der_cross_(w, v, u);
+    sh4der_norm3_(u);
+    for (j = 0; j < 3; j++)
+        xyz[0][j] = centre[j];
+    level[0] = peak;
+    for (k = 0; k < rim_n; k++) {
+        float s, c;
+
+        sh4der_sincos_(6.2831853f * ((float)k + 0.5f) * sh4der_recip_pos_((float)rim_n), &s, &c);
+        for (j = 0; j < 3; j++)
+            xyz[1 + k][j] = centre[j] + radius * (c * w[j] + s * u[j]);
+        level[1 + k] = 0.0f;
+    }
+}
+
+void sh4der_bloom_disc_feather(float xyz[][3], float level[], const float centre[3], float radius, float feather, const float eye[3], float peak,
+                               unsigned rim_n) {
+    float outer[1 + SH4DER_BLOOM_DISC_MAX][3], lv[1 + SH4DER_BLOOM_DISC_MAX];
+    const float in = 1.0f - (sh4der_finite_(feather) ? sh4der_sat_(feather) : 1.0f);
+    unsigned k;
+    int j;
+
+    rim_n = rim_n < 3 ? 3 : rim_n > SH4DER_BLOOM_DISC_MAX ? SH4DER_BLOOM_DISC_MAX : rim_n;
+    sh4der_bloom_disc_n(outer, lv, centre, radius, eye, peak, rim_n);
+    for (j = 0; j < 3; j++)
+        xyz[0][j] = centre[j];
+    level[0] = peak;
+    for (k = 1; k <= rim_n; k++) {
+        for (j = 0; j < 3; j++) {
+            xyz[k][j] = sh4der_lerp_(centre[j], outer[k][j], in);   /* the inner ring: full level out to (1 - feather) x radius */
+            xyz[rim_n + k][j] = outer[k][j];
+        }
+        level[k] = peak;
+        level[rim_n + k] = 0.0f;
+    }
+}
+
+unsigned sh4der_bloom_disc_feather_tris(unsigned rim_n, uint8_t tris[][3]) {
+    unsigned k, n = 0;
+
+    rim_n = rim_n < 3 ? 3 : rim_n > SH4DER_BLOOM_DISC_MAX ? SH4DER_BLOOM_DISC_MAX : rim_n;
+    for (k = 0; k < rim_n; k++) {   /* the centre's fan */
+        tris[n][0] = 0; tris[n][1] = (uint8_t)(1 + k); tris[n][2] = (uint8_t)(1 + (k + 1) % rim_n);
+        n++;
+    }
+    for (k = 0; k < rim_n; k++) {   /* the band from the inner ring to the outer */
+        const uint8_t a = (uint8_t)(1 + k), b = (uint8_t)(1 + (k + 1) % rim_n);
+
+        tris[n][0] = a; tris[n][1] = (uint8_t)(rim_n + a); tris[n][2] = b;
+        n++;
+        tris[n][0] = b; tris[n][1] = (uint8_t)(rim_n + a); tris[n][2] = (uint8_t)(rim_n + b);
+        n++;
+    }
+    return n;
 }
 
 /* The blade's tubes at (y, z): the brightest tube's feathered weight (sh4der_blade_intensity's tube term). */

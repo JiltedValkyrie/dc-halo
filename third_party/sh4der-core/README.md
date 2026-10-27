@@ -10,7 +10,7 @@ Per-vertex effects for the Dreamcast. Each effect is a module that works on the 
 | --- | --- | --- | --- | --- |
 | blade | `sh4der_blade.h` | Light tubes orbit an axis, a blocker runs through them, a pulse breathes over both | untextured, additive | Halo: Dreamcast Evolved's energy sword |
 | holo | `sh4der_holo.h` | A light inside a translucent body follows the body's own breathing | alpha blended, texture × colour | a hologram's chest |
-| bloom | `sh4der_bloom.h` | A soft glow round a blade: a feathered ribbon facing the camera and a feathered disc at the tip, 22 triangles | untextured, additive | the energy sword's halo |
+| bloom | `sh4der_bloom.h` | A soft glow round a blade: a feathered ribbon facing the camera and a feathered disc at the tip, 24 triangles | untextured, additive | the energy sword's halo |
 
 Both include `sh4der_core.h`, the shared parts:
 - **The feather.** SH4DOW-DC's column feather, with the core answered before any square root.
@@ -209,9 +209,9 @@ The PVR has no post-process blur. A few untextured polygons added over the frame
   - 3 rows: the root, the blade tip, and a tail past the tip at level 0, so the ribbon ends inside the disc and not on an edge.
   - 5 columns: edge, mid, centre, mid, edge, with the feather across (0, 0.62, 1, 0.62, 0 for the shipped width).
   - A vertex's level is feather × fade × (glow × along × (`tube_floor` + (1 − `tube_floor`) × tube) + `boost` × knot). Here along is `root`, `tip`, then 0; tube is the blade's own tubes at that point, so the swirl brightens that side; and knot is the blocker's feather along the axis, scaled by the row's along level, so the bloom brightens where it passes (the opposite of its mask on the blade) and the root and the tail stay at 0.
-- **The disc.** A feathered disc facing the camera: the centre at `peak` and 6 rim vertices at 0, one of them pointing down the blade. At the tip it is a lens flare: its peak is multiplied by `flare_floor` + (1 − `flare_floor`) × smoothstep((cos − `flare_cos`) / (1 − `flare_cos`)), cos being the blade's direction against the way to the eye, so it is full when the tip points at the camera and subtle side-on. `sh4der_bloom_disc` is general (a centre, a radius, a peak) for any glow point.
+- **The disc.** A feathered disc facing the camera: the centre at `peak` and 8 rim vertices at 0, none on the blade's axis (eight sides read round, no flat across the tip). At the tip it is a lens flare: its peak is multiplied by `flare_floor` + (1 − `flare_floor`) × smoothstep((cos − `flare_cos`) / (1 − `flare_cos`)), cos being the blade's direction against the way to the eye, so it is full when the tip points at the camera and subtle side-on. `sh4der_bloom_disc` is general (a centre, a radius, a peak) for any glow point; `sh4der_bloom_disc_n` takes a rim count (16 is round), and `sh4der_bloom_disc_feather` adds a soft-edge share: an inner ring at the peak out to (1 − feather) × radius, then a band down to 0 at the rim (1: soft from the centre, 0: a hard edge), 3 × rim triangles.
 - **The colour.** The same ramp as the blade: mix(EDGE, CORE, min(level, 1)²) × level, each channel clamped.
-- **Draw.** Draw the 22 triangles of `sh4der_bloom_tris` with the blade: added (src alpha / one), depth tested, no depth write, untextured.
+- **Draw.** Draw the 24 triangles of `sh4der_bloom_tris` with the blade: added (src alpha / one), depth tested, no depth write, untextured.
 
 ### Calls
 
@@ -220,6 +220,10 @@ void sh4der_bloom_params_default(sh4der_bloom_params_t *params);
 void sh4der_bloom_params_max(sh4der_bloom_params_t *params);
 int sh4der_bloom_params_valid(const sh4der_bloom_params_t *params);
 void sh4der_bloom_disc(float xyz[][3], float level[], const float centre[3], float radius, const float eye[3], float peak);
+void sh4der_bloom_disc_n(float xyz[][3], float level[], const float centre[3], float radius, const float eye[3], float peak, unsigned rim);
+void sh4der_bloom_disc_feather(float xyz[][3], float level[], const float centre[3], float radius, float feather, const float eye[3], float peak,
+                               unsigned rim);
+unsigned sh4der_bloom_disc_feather_tris(unsigned rim, uint8_t tris[][3]);
 int sh4der_bloom_blade(sh4der_bloom_mesh_t *mesh, const sh4der_bloom_params_t *params, const sh4der_blade_params_t *blade,
                        const sh4der_blade_frame_t *frame, const float eye[3]);
 void sh4der_bloom_argb(const sh4der_bloom_mesh_t *mesh, const float edge[3], const float core[3], uint8_t a, uint32_t *out, size_t out_stride);
@@ -233,9 +237,10 @@ void sh4der_bloom_argb(const sh4der_bloom_mesh_t *mesh, const float edge[3], con
 | --- | --- | --- |
 | SH4DER_BLOOM_ROWS | 3 | Ribbon rows: root, blade tip, tail |
 | SH4DER_BLOOM_COLS | 5 | Ribbon columns: edge, mid, centre, mid, edge |
-| SH4DER_BLOOM_RIM | 6 | Disc rim vertices |
-| SH4DER_BLOOM_VERTS | 22 | Vertices a bloom |
-| SH4DER_BLOOM_TRIS | 22 | Triangles a bloom (16 ribbon, 6 disc) |
+| SH4DER_BLOOM_RIM | 8 | Tip disc rim vertices (8: it reads round) |
+| SH4DER_BLOOM_DISC_MAX | 24 | Rim vertices `sh4der_bloom_disc_n` takes at most (a round glow: 16) |
+| SH4DER_BLOOM_VERTS | 24 | Vertices a bloom |
+| SH4DER_BLOOM_TRIS | 24 | Triangles a bloom (16 ribbon, 8 disc) |
 | SH4DER_BLOOM_X0 | -0.065 | Ribbon root along the axis: the blade's base |
 | SH4DER_BLOOM_X1 | 0.35 | The blade tip along the axis (the disc's centre) |
 | SH4DER_BLOOM_TAIL | 0.10 | Ribbon tail past the tip, at level 0 |
@@ -265,7 +270,7 @@ void sh4der_bloom_argb(const sh4der_bloom_mesh_t *mesh, const float edge[3], con
 | SH4DER_BLOOM_MAX_DISC_PEAK | 1.8 | Its centre level (clamped white) |
 | SH4DER_BLOOM_MAX_FLARE_FLOOR | 0.5 | Its side-on share |
 
-**Cost.** 22 vertices and 22 triangles a sword. For each, one tube evaluation per ribbon vertex and one normalise for the disc. No texture, no video memory.
+**Cost.** 24 vertices and 24 triangles a sword (the tip disc has 8 rim vertices: it reads round). For each, one tube evaluation per ribbon vertex and one normalise for the disc. No texture, no video memory.
 
 ## Shared tuning
 
@@ -309,7 +314,7 @@ Every target takes `SH4DOW=`, SH4DOW-DC's checkout (default `../sh4dow-dc`). The
 
 - `test/core_test.c`: the feather equals SH4DOW-DC's over a grid, the core before the root (a vertex on a tube's line, a zero core), the SH4ZAM steps and their mirror, the breath tracker's and glint's refusals.
 - `test/blade_test.c`: the shipped numbers at fixed ticks and points; every early-out against a plain formula over 200,000 random vertices, ticks and fades; the period closing with no seam; the fade; bad params; the shade and packed-colour loops.
-- `test/bloom_test.c`: the shipped levels and positions for the game and MAX WHITE presets; the colour ramp; MAX WHITE keeping its structure; the counts (22 triangles, every vertex used); the ribbon and the disc facing three eyes; the feathered edges and more at the top; bad params.
+- `test/bloom_test.c`: the shipped levels and positions for the game and MAX WHITE presets; the colour ramp; MAX WHITE keeping its structure; the counts (24 triangles, every vertex used); the ribbon and the disc facing three eyes; the feathered edges and more at the top; bad params.
 - `test/holo_test.c`: the shipped weights and table entries, the breath tracker over a breathing chest that then leans, a table that never gets darker with more weight or more breath, the fade, bad params, the glint by depth.
 
 ## Credits and license

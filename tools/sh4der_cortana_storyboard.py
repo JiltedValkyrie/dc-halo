@@ -6,8 +6,8 @@
 
 Draws Cortana's real Balanced mesh (the Halo 2 package on the Halo 1 rig, the one Cortana of every map) posed by her own Halo 1
 idle clip 'stand unarmed idle%1' (90 frames, 3.0 s, the breath of her animation graph), front view, in 8 frames across the
-clip, with the cortana2 look: the cortana2 texture (cortana2_texture below, from Halo 2's cortana_alpha + trace_a: dark opaque
-trim bands with cyan-white code strokes, translucent violet-blue flesh), alpha blended over a lit grid so the see-through parts
+clip, with the cortana2 look: the cortana2 texture (cortana2_texture below, from Halo 2's cortana_alpha: see-through
+trim bands, translucent violet-blue flesh; the code rain is the runtime's own additive pass), alpha blended over a lit grid so the see-through parts
 show, each vertex coloured by the chest core glow, whose strength follows her breath (breath_push / core_ref).  The maths here
 is the reference the library's host tests pin (third_party/sh4der-core test/holo_test.c, tests/test_sh4der_core.py);
 change both together.  Needs numpy + Pillow, the built map's tags (--map) and the user's Halo 2 map (tools/assets/h2map.py);
@@ -107,23 +107,18 @@ def ce_flicker(t):
 FLESH_GAIN = 1.0 / BODY * 1.6   # Halo 2 flesh colour is dim (mean 0.23, 0.23, 0.48); lifted so BODY x it reads like the Xbox shot
 H2_TINT = (0.41, 0.06, 1.0)     # Halo 2 shad cortana_body colour constant (LIKELY her tint; the cache drops parameter names)
 TINT_MIX = 0.5                  # flesh x (white mixed half way to H2_TINT): violet-blue, not lavender
-FLESH_ALPHA = 0.55              # translucent flesh: 55 % her, 45 % what is behind
-TRIM_ALPHA = 1.0                # trim bands: opaque
-STROKE = (0.55, 0.75, 1.0)      # code strokes, the tint h2_cortana.py already uses for trace_a
-STROKE_GAIN = 1.35
+FLESH_ALPHA = 0.55              # translucent flesh: 55 % her, 45 % what is behind; alpha = Halo 2 alpha x this (bands clear)
 
 
-def cortana2_texture(rgba, trace):
-    """Halo 2 cortana_alpha (H x W x 4, 0..1) + trace_a luminance (tiled) -> cortana2 RGBA 0..1, then ARGB4444 with an
-    ordered dither (what the PVR gets).  Halo 2 alpha 1 = flesh, alpha 0 = the circuit trim bands."""
+def cortana2_texture(rgba):
+    """Halo 2 cortana_alpha (H x W x 4, 0..1) -> cortana2 RGBA 0..1, then ARGB4444 with an ordered dither (what the PVR gets).
+    Halo 2 alpha 1 = flesh (alpha FLESH_ALPHA), alpha 0 = the circuit trim bands, see-through as in Halo 2's alpha-blend body pass.
+    No code is baked in: the moving rain is the runtime's own additive pass (Halo 2 plasma_alpha)."""
     a = rgba[..., 3:4]
     rgb = rgba[..., :3]
-    reps = (rgb.shape[0] // trace.shape[0] or 1, rgb.shape[1] // trace.shape[1] or 1)
-    t = np.tile(trace, reps)[:rgb.shape[0], :rgb.shape[1], None]
     tint = 1.0 + TINT_MIX * (np.array(H2_TINT) - 1.0)
     flesh = np.clip(rgb * FLESH_GAIN * tint, 0, 1)
-    trim = np.clip(rgb + STROKE_GAIN * t * np.array(STROKE), 0, 1)
-    out = np.concatenate([a * flesh + (1 - a) * trim, a * FLESH_ALPHA + (1 - a) * TRIM_ALPHA], axis=-1)
+    out = np.concatenate([a * flesh + (1 - a) * rgb, a * FLESH_ALPHA], axis=-1)
     bayer = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16.0 - 0.5
     h, w = out.shape[:2]
     d = np.tile(bayer, (h // 4 + 1, w // 4 + 1))[:h, :w, None]
@@ -290,8 +285,7 @@ def main(argv):
     bs = chr(92)
     mp = h2map.H2Map(h2map.MAPS / "01b_spacestation.map")
     h2 = np.asarray(mp.bitmap(bs.join(("objects", "characters", "cortana", "bitmaps", "cortana_alpha")))).astype(float) / 255
-    trace = np.asarray(mp.bitmap(bs.join(("objects", "characters", "cortana", "bitmaps", "trace_a"))).convert("L")).astype(float) / 255
-    tex2 = cortana2_texture(h2, trace)
+    tex2 = cortana2_texture(h2)
     tex_add = np.asarray(Image.open(zipfile.ZipFile(args.actor).open("textures/cortana.png")).convert("RGBA")).astype(float) / 255
     V, UV, F = load_obj(args.actor, "model_balanced.obj")
     sk = json.loads(zipfile.ZipFile(args.actor).read("skin_balanced.json"))
@@ -366,7 +360,7 @@ def main(argv):
     d1 = ImageDraw.Draw(p1, "RGBA")
     d1.rectangle([0, 0, PW - 1, PH - 1], outline=(60, 64, 76))
     d1.text((6, 4), "cortana2 FILL CLASSES (steady)", font=f_m, fill=(240, 240, 240))
-    d1.text((6, 22), "ORANGE  trim (H2 alpha < 0.5): alpha %.2f opaque" % TRIM_ALPHA, font=f_s, fill=(255, 140, 90))
+    d1.text((6, 22), "ORANGE  trim (H2 alpha < 0.5): alpha 0, see-through", font=f_s, fill=(255, 140, 90))
     d1.text((6, 38), "BLUE    flesh: alpha %.2f translucent" % FLESH_ALPHA, font=f_s, fill=(120, 170, 255))
     d1.text((6, 54), "blend between them follows H2 alpha", font=f_s, fill=(200, 200, 200))
     cx, cy = ORIGIN[0] - CHEST[1] * SCALE, ORIGIN[1] - CHEST[2] * SCALE
@@ -421,7 +415,6 @@ def main(argv):
           ("cortana2 flesh, breath out", flesh2 * BODY * GLOW["base"]),
           ("cortana2 flesh at the core, breath in", flesh2),
           ("cortana2 trim band (mean)", tex2[trim_mask][:, :3].mean(0)),
-          ("code stroke (trace_a x %.2f)" % STROKE_GAIN, np.clip(np.array(STROKE) * STROKE_GAIN, 0, 1)),
           ("CE he light (white; lights nothing)", np.array([1.0, 1.0, 1.0])),
           ("CE glint tint", np.array(GLINT["tint"])))
     for i, (lab, col) in enumerate(sw):
@@ -431,8 +424,8 @@ def main(argv):
         d3.text((64, y + 2), lab, font=f_s, fill=(225, 225, 225))
         d3.text((64, y + 18), "%.2f %.2f %.2f" % tuple(np.clip(col, 0, 1)), font=f_s, fill=(150, 150, 160))
     d3.text((8, PH - 66), "Xbox target: violet-blue translucent", font=f_s, fill=(200, 200, 255))
-    d3.text((8, PH - 50), "flesh, bright cyan-white strokes, dark", font=f_s, fill=(200, 200, 255))
-    d3.text((8, PH - 34), "opaque trim bands.", font=f_s, fill=(200, 200, 255))
+    d3.text((8, PH - 50), "flesh, see-through trim bands, code", font=f_s, fill=(200, 200, 255))
+    d3.text((8, PH - 34), "rain as its own additive pass.", font=f_s, fill=(200, 200, 255))
     d3.text((8, PH - 18), "Texture: ARGB4444 + ordered dither.", font=f_s, fill=(200, 200, 255))
     page.paste(p3, (10 + 3 * PW, ry))
 
@@ -451,7 +444,7 @@ def main(argv):
                font=f_s, fill=(170, 210, 255))
         d.text((6, 38), "chest %.3f  body %.3f" % (core_ref(s, LEVELS - 1)[0], core_ref(s, 0)[0]), font=f_s, fill=(170, 210, 255))
         if k == 0:
-            d.text((8, PH - 40), "trim: opaque, hides the grid", font=f_s, fill=(255, 170, 130))
+            d.text((8, PH - 40), "trim: clear, the grid shows", font=f_s, fill=(255, 170, 130))
             d.text((8, PH - 24), "flesh: 55 % her, grid shows", font=f_s, fill=(150, 190, 255))
         page.paste(p, (10 + (k % COLS) * PW, fy + (k // COLS) * PH))
 

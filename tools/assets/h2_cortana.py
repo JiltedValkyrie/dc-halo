@@ -533,10 +533,8 @@ C2_BODY = 0.62              # sh4der_holo.h SH4DER_HOLO_BODY: the vertex level a
 C2_FLESH_GAIN = 1.0 / C2_BODY * 1.6   # Halo 2 flesh is dim (mean 0.23, 0.23, 0.48); lifted so BODY x it reads like the Xbox
 C2_H2_TINT = (0.41, 0.06, 1.0)        # Halo 2 shad cortana_body colour constant (LIKELY her tint; dce_notes h2_cortana_shader)
 C2_TINT_MIX = 0.5           # flesh x (white mixed half way to the tint): violet-blue
-C2_FLESH_ALPHA = 0.55       # translucent flesh: 55 % her
-C2_TRIM_ALPHA = 1.0         # the circuit trim bands (H2 alpha 0): opaque
-C2_STROKE = (0.55, 0.75, 1.0)   # the code strokes in the bands (RAIN_TINT)
-C2_STROKE_GAIN = 1.35
+C2_FLESH_ALPHA = 0.55       # translucent flesh: 55 % her. Alpha = Halo 2 alpha x this, so the circuit bands (H2 alpha 0) are clear,
+                            # as in Halo 2's transparent\cortana_default_transparent_one_sided alpha-blend body pass (dce_notes h2_cortana_shader)
 # CE's glint: lens flare 'he lense flare' of ligh 'characters\cortana\halo_enhanced\he light' (OpenCE rasterizer_lights.c:1054-1140):
 # reflection 0, bitmap 5 of effects\particles\lens flare\bitmaps\soft flares (32 px), tint (rgb of its ARGB). The brightness (0.4, by
 # camera depth) is the runtime's vertex colour (sh4der_core.h sh4der_glint, the shared glint), so the tile holds the tinted bitmap at full.
@@ -546,20 +544,18 @@ GLINT_TINT = (0.208, 0.475, 0.361)
 
 
 def cortana2_texture(mp) -> "Image.Image":
-    """cortana2: Halo 2 cortana_alpha + trace_a -> RGBA for one alpha-blended pass (custom_models.encode_image makes it ARGB4444 VQ, both entries).
-    Halo 2 alpha 0 (the circuit trim bands): their dark colour + the code strokes, alpha 1.0 (opaque). Alpha 1 (flesh): its colour x the gain x
-    the tint, alpha 0.55 (translucent). Between them the two blend by the Halo 2 alpha. The storyboard's cortana2_texture is this plus its own
-    4444 dither (tools/sh4der_cortana_storyboard.py)."""
+    r"""cortana2: Halo 2 cortana_alpha -> RGBA for one alpha-blended pass (custom_models.encode_image makes it ARGB4444 VQ, both entries).
+    Halo 2 draws her body alpha blended by cortana_alpha (shader template pass transparent\cortana_default_transparent_one_sided), so
+    alpha = Halo 2 alpha x C2_FLESH_ALPHA: the circuit trim bands (Halo 2 alpha 0) are see-through, the flesh (alpha 1) 0.55. Colour: the
+    flesh x the gain x the tint, blended by the Halo 2 alpha toward the bands' own colour (invisible at alpha 0). No code is baked in: the
+    moving rain is the runtime's separate additive pass (rain_texture, src/level.c rain_replay), Halo 2's plasma_alpha pass. The
+    storyboard's cortana2_texture is this plus its own 4444 dither (tools/sh4der_cortana_storyboard.py)."""
     from PIL import Image
     base = np.asarray(mp.bitmap(H2_TEXTURE)).astype(np.float64) / 255.0
-    trace = np.asarray(mp.bitmap(H2_TRACE).convert("L")).astype(np.float64) / 255.0
-    reps = (base.shape[0] // trace.shape[0] or 1, base.shape[1] // trace.shape[1] or 1)
-    t = np.tile(trace, reps)[:base.shape[0], :base.shape[1], None]
     a, rgb = base[..., 3:4], base[..., :3]
     tint = 1.0 + C2_TINT_MIX * (np.array(C2_H2_TINT) - 1.0)
     flesh = np.clip(rgb * C2_FLESH_GAIN * tint, 0, 1)
-    trim = np.clip(rgb + C2_STROKE_GAIN * t * np.array(C2_STROKE), 0, 1)
-    out = np.concatenate([a * flesh + (1 - a) * trim, a * C2_FLESH_ALPHA + (1 - a) * C2_TRIM_ALPHA], axis=-1)
+    out = np.concatenate([a * flesh + (1 - a) * rgb, a * C2_FLESH_ALPHA], axis=-1)
     return Image.fromarray((np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA")
 
 

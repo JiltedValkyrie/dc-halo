@@ -180,14 +180,23 @@ text lists your own bindings):
     RESET CAMERA and HELP.
   - GLOW (LIGHT tab, a test toggle, NORMAL on every visit): NORMAL is what the game draws; MAX WHITE runs the energy sword's blades white-hot with their
     swirl and the dark knot still showing, plus a big bloom at the tip, its light on the Elite white, steady and reaching twice as far, and lifts Cortana: her chest core fully lit, the rest of
-    her about 40% brighter, her trim and skin still visible. LEFT / RIGHT or A changes it. In the viewer the held energy sword's light also adds a
-    foot shadow cone on the Elite holding it (one of its extra cones; it reaches about 6 m, twice that on MAX WHITE).
-  - HALO, HALO XYZ, INNER (tabs shown only while Cortana is on show; test sliders, back to their defaults on every visit, never saved): HALO is a
-    soft glow round her chest that faces the camera: BRIGHT, SIZE, DEPTH (how far it sits toward the camera) and HUE (its colour and the light's).
-    HALO XYZ moves it (X / Y / Z from her chest, 5 mm steps). INNER is a light inside her that lights her body: LIGHT X / Y / Z, LEVEL and RANGE.
-    LEFT / RIGHT steps a value, A puts it back to its default; every change writes all the values to the serial log ("GALLERY HALO ...") so they
-    can be sent and made the defaults; while one of these tabs is open a small line at the bottom of the screen shows all twelve values too, so a
-    screenshot carries them ("H b0.60 s0.08 d0.020 h200 | XYZ ... | L ... l0.50 r0.12"). The gallery-only image starts in the DUAL STICK scheme.
+    her about 40% brighter, her trim and skin still visible. LEFT / RIGHT or A changes it. As in the game, the held energy sword's light
+    also adds a foot shadow cone on the Elite holding it (one of its extra cones; it reaches about 6 m, twice that on MAX WHITE).
+  - Test sliders, tabs shown only for their model, back to their defaults on every visit, never saved. LEFT / RIGHT steps a value (ON TOP
+    toggles), A puts it back to its default; every change writes all the values to the serial log ("GALLERY SLIDERS ...") so they can be sent
+    and made the defaults, and while one of these tabs is open small lines above the panel show them too, so a screenshot carries them. When
+    the tabs do not all fit the strip scrolls, with < and > at the cut ends.
+    Cortana: HALO is a round soft glow at her chest that faces the camera: BRIGHT, SIZE, FEATHER (1: soft all the way from the centre; 0: a hard
+    edge), DEPTH (how far it sits toward the camera) and HUE (its colour and the light's). XYZ moves it (X / Y / Z from her chest, 5 mm
+    steps) and ON TOP (on: drawn over her, never cut by her body). INNER is a light inside her that lights her body: LIGHT X / Y / Z, LEVEL
+    and RANGE. HEAD and HXYZ are a second glow the same way at her head (it follows her head when she moves). The defaults are her own chest
+    and head presets ("H b0.70 s0.020 ... | XYZ ...", "L ...", "HD b0.60 s0.010 ...").
+    The energy sword (held or on show): SWORD: SIZE (the whole glow), BRIGHT, WIDTH, LENGTH (past the tip) and FEATHER (its soft edge); TIP:
+    TIP SIZE, TIP BRIGHT and FLARE (how much of the tip glow shows side on); TINT: FADE (how far up from the hilt the blade fades in), HUE and
+    TINT (0: the blade's own blue-white, as in the game; 1: the HUE). The defaults are the game's ("S s1.00 ... | T ... | C ...").
+    The torpedo bridge (a30): BRIDGE: DECK (the bridge machine's position the viewer gives it: 1, the default, is the energy deck fully lit as
+    in the game once it is out; under 0.5 it is dark) and ENERGY (how bright). The deck itself does not slide in the viewer.
+    The gallery-only image starts in the DUAL STICK scheme with INVERT Y on (the right stick's up / down).
   - STICKS: CAMERA (the sticks move the camera) or MODEL (the right stick turns the model about its vertical axis and the left stick slides it
     on the ground, bounded, easing back to the centre; the camera holds still).
   - D-PAD (panel not open): LEFT / RIGHT turns the model about its vertical axis, from 30 degrees a second up to 240 over 1.2 s of holding, and stops

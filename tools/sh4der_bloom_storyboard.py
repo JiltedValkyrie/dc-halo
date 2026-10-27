@@ -18,7 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sh4der_storyboard as sb  # noqa: E402  (the blade's shapes and tuning, the mesh loader)
 
-ROWS, COLS, RIM = 3, 5, 6
+ROWS, COLS, RIM = 3, 5, 8   # 8: the tip disc reads round (her gallery-3 screenshot)
 AVG = (0.652, 0.889, 1.0)          # convert_models.py sh4der_colour of the a50 blade (the texture's average, brightest channel 1)
 EDGE_SAT, CORE_SAT = 1.6, 0.25     # the ramp: CE's own texels at the blade's vertices run from saturation 0.55 (blue, the tips) to 0.09 (white)
 # The blade: NORMAL is the shipped sword (sh4der_storyboard.py); WHITE is the gallery's MAX WHITE test: the same tubes, blocker and pulse, the base
@@ -106,7 +106,7 @@ def disc_ref(centre, radius, eye, peak):
     u = norm(cross(w, vc))
     xyz, level = [list(centre)], [peak]
     for k in range(RIM):
-        a = 2.0 * math.pi * (k + 0.5) / RIM   # a rim vertex, not a flat side, points down the blade (no hard edge across it)
+        a = 2.0 * math.pi * (k + 0.5) / RIM   # no rim vertex and no flat side on the blade's axis
         xyz.append([centre[j] + radius * (math.cos(a) * w[j] + math.sin(a) * u[j]) for j in range(3)])
         level.append(0.0)
     return xyz, level
@@ -235,7 +235,7 @@ def main(argv):
 
     pil = Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8), "RGB")
     dr = ImageDraw.Draw(pil, "RGBA")
-    dr.text((14, 10), "SH4DER-CORE: the energy sword brighter, with bloom (22 extra triangles a sword, untextured, added: no VRAM)", font=f_b,
+    dr.text((14, 10), "SH4DER-CORE: the energy sword brighter, with bloom (24 extra triangles a sword, untextured, added: no VRAM)", font=f_b,
             fill=(235, 235, 235))
     dr.text((14, 34), "side view, real near mesh. RIBBON = 3 rows (root, mid, tip) x 5 columns facing the camera, SH4DOW-DC's feather across; "
             "TIP BLOOM = feathered disc (centre + 6 rim). Colour = mix(blue EDGE, white CORE, k^2) x k", font=f_s, fill=(170, 170, 170))

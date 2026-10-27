@@ -60,7 +60,7 @@ All of it is untextured, added through the sword's own header (SRCALPHA / ONE): 
 
 ## Cost
 
-- **Per sword:** 22 vertices, 22 triangles (target ≤ 24).
+- **Per sword:** 24 vertices, 24 triangles (the target; the tip disc went from 6 to 8 rim vertices after her gallery-3 screenshot showed a hexagonal flat).
 - **Four swords:** 88 vertices and 88 triangles a frame.
 - **CPU:** one blade-intensity evaluation per ribbon vertex, about 15 a sword; the disc basis is one normalise; no texture, no VRAM.
 - **Fill:** the PVR adds a few small translucent quads per sword. The disc at radius 0.14 wu is about 1/7 of the blade's screen width.
@@ -69,6 +69,6 @@ All of it is untextured, added through the sword's own header (SRCALPHA / ONE): 
 
 - **After the blade parts are drawn** (`draw_regions` for a mask part / `draw_weapon_mesh`):
   1. `sh4der_bloom_blade(&mesh, &bloom_params, &blade_params, &frame, eye_in_model_space, edge, core)`.
-  2. Transform the 22 vertices with the part's matrix.
-  3. Submit 22 triangles under `sh4der_header`.
+  2. Transform the 24 vertices with the part's matrix.
+  3. Submit 24 triangles under `sh4der_header`.
 - **MAX WHITE:** the viewer selects the white blade params, the white ramp and the MAX bloom preset. NORMAL never sees `sh4der_white`: a host pin checks that it is set only inside the gallery functions and reset after them.

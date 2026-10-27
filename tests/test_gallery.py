@@ -522,10 +522,11 @@ class WiringTests(unittest.TestCase):
         self.assertIn("gallery_glow = GALLERY_GLOW_NORMAL;", g[g.rindex("gallery_on = 0;"):])    # and on the way out
         self.assertIn("sh4der_white = 0;", g[g.rindex("gallery_on = 0;"):])
         pv = function("sh4der_part_vertices")   # MAX WHITE keeps the blade's structure (docs/plans/SH4DER_BLOOM.md): the white ramp over the white-hot frame, no flat fill
-        self.assertIn("sh4der_white ? sh4der_white_rgb : m->sh4der_edge", pv)
+        self.assertIn("sh4der_ramp_of(m, &edge, &core);", pv)
+        self.assertIn("*edge = sh4der_white ? sh4der_white_rgb : m->sh4der_edge;", function("sh4der_ramp_of"))
         self.assertNotIn("= 1.0f;", pv)
         self.assertIn("sh4der_white ? &sh4der_params_white : &sh4der_params", LEVEL)   # the white-hot frame
-        self.assertIn("sh4der_white ? &sh4der_bloom_max : &sh4der_bloom_game", function("sh4der_bloom_draw"))   # and the huge tip bloom
+        self.assertIn("sh4der_white ? sh4der_bloom_max : sh4der_bloom_game", function("sh4der_bloom_draw"))   # and the huge tip bloom
         p = function("gallery_model_pass")
         self.assertIn("gallery_sword_light();", p)
         self.assertIn("cortana2_a = GALLERY_GLOW_CORTANA_BODY;", p)
@@ -546,31 +547,39 @@ class WiringTests(unittest.TestCase):
         self.assertIn("GLOW", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
 
     def test_cortana_halo_and_inner_light(self):
-        # HALO / HALO XYZ / INNER (her ask after the gallery-2 boot: no glow off Cortana): a bloom disc at her chest and a light inside her, live sliders,
-        # the values on the HUD and on the serial log, viewer only
+        # the glow sliders (her asks after the gallery-2..4 boots): Cortana's chest and head halos (round, feathered, ON TOP) and the light inside her, the
+        # sword's bloom, the bridge deck; live sliders, the values on the HUD and on the serial log, viewer only
         d = function("gallery_halo_draw")
-        self.assertIn("sh4der_bloom_disc(xyz, level, centre, h[GH_SIZE] * scale, eye, h[GH_BRIGHT]);", d)
-        self.assertIn("prim_world(&sh4der_header);", d)
-        self.assertIn("clip_emit(vx[0], vx[1 + k], vx[1 + (k + 1) % SH4DER_BLOOM_RIM]);", d)
+        self.assertIn("sh4der_bloom_disc_feather(xyz, level, centre, h[GH_SIZE] * scale, h[GH_FEATHER], eye, h[GH_BRIGHT], GALLERY_HALO_RIM);", d)
+        self.assertIn("prim_world(top ? &sh4der_header_top : &sh4der_header);", d)   # ON TOP: depth compare ALWAYS
         self.assertIn("const float pull = shz_divf(d - h[GH_DEPTH], d);", d)   # DEPTH: toward the camera
+        self.assertIn("emit_z_scale = 1.0f;", d[d.index("emit_z_scale = 8.0f;"):])
+        self.assertIn("c.depth.comparison = PVR_DEPTHCMP_ALWAYS;", LEVEL)
         p = function("gallery_model_pass")
         self.assertIn("gallery_ui.has_cortana = CORTANA2 && m->cortana;", p)
-        self.assertIn("if (translucent && !pose_skip && CORTANA2 && m->cortana) gallery_halo_draw(m);", p)
+        self.assertIn("gallery_halo_draw(m, gallery_halo, CORTANA2_SPINE1_NODE);", p)
+        self.assertIn("gallery_halo_draw(m, gallery_halo + GH_HEAD, GALLERY_HALO_HEAD_NODE);", p)
         self.assertIn("cortana2_inner.on = 1;", p)
         self.assertIn("cortana2_inner.on = 0;", p[p.index("draw_regions(m, 0, translucent, pl->variant);"):])   # off after her draw
         self.assertEqual(LEVEL.count("cortana2_inner.on = 1;"), 1)   # only the viewer turns it on
         self.assertIn("if (cortana2_inner.on) {", function("cortana2_part_vertices"))
         g = function("level_gallery")
         self.assertIn("gallery_halo_defaults(gallery_halo);", g)
-        self.assertIn('printf("GALLERY HALO bright %.3f size %.3f depth %.3f hue %.0f x %.3f y %.3f z %.3f | INNER x %.3f y %.3f z %.3f level %.3f range %.3f\\n",', g)
-        self.assertIn("label_text = gallery_halo_sliders[id].label;", function("gallery_hud_draw"))
-        hud = function("gallery_hud_draw")   # the on-screen readout of all twelve values on the Cortana tabs (screenshots carry them)
-        self.assertIn("if (gallery_ui.tab >= GUI_TAB_HALO && gallery_ui.tab <= GUI_TAB_INNER) {", hud)
-        self.assertIn("gallery_halo_readout(gallery_halo, readout, sizeof(readout));", hud)
-        self.assertIn("gallery_halo_readout", (ROOT / "docs/plans/DREAMCAST_MAGIC.md").read_text(encoding="utf-8"))
+        self.assertIn('printf("GALLERY SLIDERS %s | %s | %s | %s | %s\\n", l[0], l[1], l[2], l[3], l[4]);', g)
+        hud = function("gallery_hud_draw")   # the on-screen readout on every glow tab (screenshots carry them)
+        self.assertIn("label_text = gallery_halo_sliders[id].label;", hud)
+        self.assertIn("if (gallery_ui.tab >= GUI_TAB_HALO && gallery_ui.tab <= GUI_TAB_BRIDGE) {", hud)
+        self.assertIn("gallery_halo_readout(gallery_halo, line, readout, sizeof(readout));", hud)
+        self.assertIn('if (b < tab_count) gallery_text(GR_HINT, x + w - 12.0f, y - 6, ">");', hud)   # a strip wider than the panel scrolls
+        self.assertIn("gallery_ui.has_sword = m->sh4der_mask", p)
+        self.assertIn("gallery_ui.has_bridge = m->ta && ", p)
+        t = function("texanim_object")   # the bridge deck: the viewer feeds the device position (BRIDGE > DECK), the game never
+        self.assertIn("} else if (device_in && gallery_on) {", t)
+        self.assertIn(".position = gallery_halo[GH_B_DECK]", t)
         docs = (ROOT / "docs/plans/DREAMCAST_MAGIC.md").read_text(encoding="utf-8")
-        self.assertIn("HALO XYZ", docs)
-        self.assertIn("HALO XYZ", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
+        for word in ("gallery_halo_readout", "HXYZ", "ON TOP", "FEATHER", "BRIDGE", "TINT"):
+            self.assertIn(word, docs)
+        self.assertIn("HXYZ", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
 
     def test_sword_light_adds_a_fairy_cone_in_the_viewer(self):
         # her ask after gallery-3 (the viewer first): the held sword's light is one extra FAIRY layer of the holder, never the main cone; the game keeps it out
@@ -582,18 +591,33 @@ class WiringTests(unittest.TestCase):
         cap = function("fairy_capture")
         self.assertIn("if (gallery_on && gallery_sword_cone.on && shadow_cone_layers && f->feet && f->extra < SHADOW_FOOT_LAYERS) {", cap)
         self.assertIn("const float w = shadow_foot_layer_weight(d, gallery_sword_cone.reach);", cap)
-        self.assertIn("if (l->flags & DYNLIGHT_F_PORT_HELD) continue;", cap)   # the game's layers still leave the sword out
+        self.assertIn("if (l->flags & DYNLIGHT_F_PORT_HELD) continue;", cap)   # the live-light loop leaves it to the sword block, with the cone reach
         self.assertIn("if (!(dyn_frame.l[idx[k]].flags & DYNLIGHT_F_PORT_HELD)) { dyn_obj_main = idx[k]; dyn_obj_shadow = k; break; }", LEVEL)   # never the main cone
         self.assertNotIn("dyn_obj_shadow = 0", light)
         self.assertIn("SWORD_CONE_REACH", (ROOT / "docs/plans/DREAMCAST_MAGIC.md").read_text(encoding="utf-8"))
+
+    def test_sword_lights_add_fairy_cones_in_the_game(self):
+        # her ask 2026-10-26 (the game too): each held sword light is one more FAIRY layer candidate (never the main cone), inside FAIRY's caps;
+        # the departure is noted in the source (OpenCE: one shadow an object)
+        cap = function("fairy_capture")
+        self.assertIn("if (!gallery_on && sword_light_count > 0 && shadow_cone_layers && f->feet && dist2 < layer_range * layer_range) {", cap)
+        self.assertIn("shadow_foot_layer_weight(shz_sqrtf(shz_mag_sqr3f(p[0] - c[0], p[1] - c[1], p[2] - c[2])), SWORD_CONE_REACH);", cap)
+        self.assertIn("if (at >= SHADOW_FOOT_LAYERS) {", cap)   # full: in the weakest's place, never past the candidate cap
+        self.assertIn("object_lights.c build_distant_lights :2354-2368", LEVEL)
+        self.assertIn("if (!(dyn_frame.l[idx[k]].flags & DYNLIGHT_F_PORT_HELD)) { dyn_obj_main = idx[k]; dyn_obj_shadow = k; break; }", LEVEL)   # not the main cone
+        self.assertIn("for (unsigned i = 0; i < nc && n < SHADOW_FOOT_LIGHTS - 1; i++) {", function("fairy_layers"))   # 3 extra a foot after the merge
+        self.assertIn("faint cone under the feet of the Elite", (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8"))
 
     def test_gallery_image_dual_stick(self):
         # the gallery-only image defaults to DUAL STICK (her only image; the game's default, menu.c SOUTHPAW, is unchanged)
         main = (ROOT / "src/main.c").read_text(encoding="utf-8")
         block = main[main.index("#if HALO_GALLERY_ONLY"):main.index("#endif", main.index("#if HALO_GALLERY_ONLY"))]
         self.assertIn("menu.controls.scheme = SCHEME_DUAL_STICK;", block)
+        self.assertIn("menu.controls.invert_y = 1;", block)   # her ask: the right stick's Y inverted in her image
+        self.assertIn("m->controls.invert_y = 0;", (ROOT / "src/menu.c").read_text(encoding="utf-8"))   # the game's default stays off
+        self.assertIn("if (ctl->invert_y) ly = -ly;", function("level_gallery"))   # the viewer's camera honours it
         self.assertIn("m->controls.scheme = SCHEME_FACE_MOVE;", (ROOT / "src/menu.c").read_text(encoding="utf-8"))
-        self.assertIn("DUAL STICK", (ROOT / "docs/BUILD.md").read_text(encoding="utf-8"))
+        self.assertIn("DUAL STICK with INVERT Y on", (ROOT / "docs/BUILD.md").read_text(encoding="utf-8"))
 
     def test_gallery_only_image(self):
         # make gallery (docs/BUILD.md): main.c boots into the viewer, the disc holds the viewer's files and one map's four, nothing is numbered
@@ -720,7 +744,7 @@ class PanelTabs(unittest.TestCase):
 
     def test_source_and_docs(self):
         ui = (ROOT / "src/gallery_ui.h").read_text(encoding="utf-8")
-        self.assertIn('{ "PLAY", "VIEW", "LIGHT", "HALO", "HALO XYZ", "INNER", "MODEL", "MORE" }', ui)   # HALO / HALO XYZ / INNER: Cortana only
+        self.assertIn('{ "PLAY", "VIEW", "LIGHT", "HALO", "XYZ", "INNER", "HEAD", "HXYZ", "SWORD", "TIP", "TINT", "BRIDGE",', ui)   # each glow set for its model only
         self.assertIn("INPUT_TAB_PREV | INPUT_TAB_NEXT", ui)
         self.assertNotIn("GUI_ROW_MORE", ui)
         hud = function("gallery_hud_draw")

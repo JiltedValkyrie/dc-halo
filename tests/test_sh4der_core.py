@@ -120,7 +120,7 @@ class ReadmeTests(unittest.TestCase):
         for h in HEADERS:
             text = (LIB / "include" / h).read_text(encoding="utf-8")
             macros.update(re.findall(r"#define (SH4DER_(?!TUBE_MAX|BLOCKER_MAX)[A-Z0-9_]+)\s+(-?[0-9.]+)f?\b", text))
-        self.assertEqual(len(macros), 24 + 4 + 12 + 2 + 7 + 2 + 5 + 14 + 9)   # blade (+ its base fade), its white preset, holo (with LEVELS), breath, glint, ramp, bloom counts, bloom (+ the flare), its max preset
+        self.assertEqual(len(macros), 24 + 4 + 12 + 2 + 7 + 2 + 6 + 14 + 9)   # blade (+ its base fade), its white preset, holo (with LEVELS), breath, glint, ramp, bloom counts (+ DISC_MAX), bloom (+ the flare), its max preset
         self.assertEqual(set(table), set(macros))
         for name, value in macros.items():
             self.assertEqual(float(table[name]), float(value), name)
@@ -382,7 +382,11 @@ class ClientTests(unittest.TestCase):
         self.assertIn("pvr_poly_compile(&sh4der_header, &c);", self.level)
         self.assertIn("sh4der_blade_params_default(&sh4der_params);", self.level)
         self.assertIn("const pvr_poly_hdr_t *header = sh4 ? &sh4der_header : !t ? &glass_header :", self.level)
-        self.assertIn("sh4der_blade_prepare(&sh4der_fr, sh4der_white ? &sh4der_params_white : &sh4der_params, sh4der_tick() + sh4der_phase, 1.0f);", self.level)   # MAX WHITE: the white-hot params
+        self.assertIn("sh4der_blade_prepare(&sh4der_fr, sh4der_blade_params_now(), sh4der_tick() + sh4der_phase, 1.0f);", self.level)
+        now = self.level[self.level.index("static const sh4der_blade_params_t *sh4der_blade_params_now(void) {"):]
+        now = now[:now.index("\n}\n")]
+        self.assertIn("const sh4der_blade_params_t *p = sh4der_white ? &sh4der_params_white : &sh4der_params;", now)   # MAX WHITE: the white-hot params
+        self.assertIn("if (!gallery_on) return p;", now)   # the game never reads the viewer's FADE
         self.assertIn("if (draw_sh4der) sh4der_part_vertices(m, src, vertex_count);", self.level)
         self.assertIn("sh4der_phase = h->actor >= 0 ? 57u * (uint32_t)h->actor : 0u;", self.level)
         self.assertEqual(self.level.count("h->actor = "), 5)   # capture_held, the seat, the bot, the cutscene hand, a drop
@@ -409,9 +413,12 @@ class ClientTests(unittest.TestCase):
         part = part[:part.index("\n}\n")]
         self.assertIn("sh4der_ramp_(edge, core, sh4der_blade_intensity(&sh4der_fr, v[0], v[1], v[2]), c);", part)
         self.assertNotIn("= 1.0f;", part)   # no flat white fill: MAX WHITE keeps the masks
-        self.assertIn("sh4der_blade_prepare(&sh4der_fr, sh4der_white ? &sh4der_params_white : &sh4der_params,", self.level)
-        self.assertIn("sh4der_bloom_blade(&mesh, sh4der_white ? &sh4der_bloom_max : &sh4der_bloom_game, sh4der_white ? &sh4der_params_white : &sh4der_params,",
-                      self.level)
+        self.assertIn("sh4der_bloom_params_t bp = sh4der_white ? sh4der_bloom_max : sh4der_bloom_game;", self.level)
+        self.assertIn("if (gallery_on) sh4der_bloom_viewer(&bp);", self.level)   # the viewer's SWORD / TIP / TINT only
+        self.assertIn("sh4der_bloom_blade(&mesh, &bp, sh4der_blade_params_now(), &sh4der_fr, eye)", self.level)
+        ramp = self.level[self.level.index("static void sh4der_ramp_of("):]
+        ramp = ramp[:ramp.index("\n}\n")]
+        self.assertIn("const float t = gallery_on ? gallery_halo[GH_C_TINT] : 0.0f;", ramp)   # TINT 0 / the game: the texture's own ramp
         self.assertEqual(self.level.count("sh4der_bloom_draw(m);"), 1)
         self.assertIn("if (sh4 && !sh4der_bloomed && m != viewmodel) {", self.level)   # never on the first person gun (third person bind space)
         b = self.level[self.level.index("static void build_ctx("):]
@@ -487,7 +494,7 @@ class BloomTests(unittest.TestCase):
         self.assertIn("bloom_test: ok", build_and_run(["test/bloom_test.c", *SRC], shz=True, defines=["-DSH4DER_TEST_TOL=0.0005f"]))
 
     def test_matches_the_storyboard_reference(self):
-        """The C bloom equals tools/sh4der_bloom_storyboard.py bloom_ref (both presets, 16 ticks, 3 eyes, all 22 vertices)."""
+        """The C bloom equals tools/sh4der_bloom_storyboard.py bloom_ref (both presets, 16 ticks, 3 eyes, all 24 vertices)."""
         bs = bloom_storyboard()
         eyes = ([0.15, -2.0, 0.008], [0.4, 0.7, 1.5], [-1.0, 0.3, -0.8])
         with tempfile.TemporaryDirectory() as tmp:
@@ -505,7 +512,7 @@ class BloomTests(unittest.TestCase):
             i = int(i)
             worst = max(worst, abs(float(lv) - level[i]), *(abs(float(a) - b) for a, b in zip((x, y, z), xyz[i])))
             n += 1
-        self.assertEqual(n, 2 * 16 * 3 * 22)
+        self.assertEqual(n, 2 * 16 * 3 * 24)
         self.assertLess(worst, 2e-4)
 
     def test_constants_are_the_header(self):

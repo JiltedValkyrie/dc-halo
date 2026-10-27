@@ -42,9 +42,10 @@ extern "C" {
 
 #define SH4DER_BLOOM_ROWS   3                     /**< \brief Ribbon rows: root, blade tip, tail. */
 #define SH4DER_BLOOM_COLS   5                     /**< \brief Ribbon columns: edge, mid, centre, mid, edge. */
-#define SH4DER_BLOOM_RIM    6                     /**< \brief Disc rim vertices. */
-#define SH4DER_BLOOM_VERTS  22                    /**< \brief ROWS x COLS + 1 + RIM. */
-#define SH4DER_BLOOM_TRIS   22                    /**< \brief (ROWS-1) x (COLS-1) x 2 + RIM. */
+#define SH4DER_BLOOM_RIM    8                     /**< \brief Tip disc rim vertices (8: no hexagonal flat beyond the tip). */
+#define SH4DER_BLOOM_DISC_MAX 24                  /**< \brief Rim vertices sh4der_bloom_disc_n() takes at most (a round glow: 16). */
+#define SH4DER_BLOOM_VERTS  24                    /**< \brief ROWS x COLS + 1 + RIM. */
+#define SH4DER_BLOOM_TRIS   24                    /**< \brief (ROWS-1) x (COLS-1) x 2 + RIM: the budget, 24 a sword. */
 
 /** \name Shipped tuning: the game's sword (sh4der_bloom_params_default())
     Lengths in the blade's units (Halo world units on the sword's node).
@@ -110,6 +111,19 @@ int sh4der_bloom_params_valid(const sh4der_bloom_params_t *params);
 /** \brief A feathered disc facing `eye`: xyz[0] the centre at level `peak`, xyz[1..RIM] the rim at 0.
     Any glow point (the tip bloom, a chest light). */
 void sh4der_bloom_disc(float xyz[][3], float level[], const float centre[3], float radius, const float eye[3], float peak);
+
+/** \brief The same disc with `rim` rim vertices (3..SH4DER_BLOOM_DISC_MAX; clamped): rounder, rim triangles
+    (0, k, k + 1). The tip disc is sh4der_bloom_disc (6, one vertex down the blade); a round glow takes 16. */
+void sh4der_bloom_disc_n(float xyz[][3], float level[], const float centre[3], float radius, const float eye[3], float peak, unsigned rim);
+
+/** \brief A round disc with a soft edge of share `feather` (0: a hard edge .. 1: soft from the centre; clamped): the centre and an inner ring at
+    (1 - feather) x radius at `peak`, the outer ring at `radius` at 0. 1 + 2 x rim vertices: 0 the centre, 1..rim the inner ring, rim + 1..2 rim the
+    outer (rim clamped to 3..SH4DER_BLOOM_DISC_MAX); the triangles from sh4der_bloom_disc_feather_tris(). */
+void sh4der_bloom_disc_feather(float xyz[][3], float level[], const float centre[3], float radius, float feather, const float eye[3], float peak,
+                               unsigned rim);
+
+/** \brief sh4der_bloom_disc_feather()'s triangles into tris (3 x rim of them: the centre's fan, then the band); the count. */
+unsigned sh4der_bloom_disc_feather_tris(unsigned rim, uint8_t tris[][3]);
 
 /** \brief The blade's bloom this frame: the ribbon and the tip disc, facing `eye` (the camera in the blade's space).
     `blade` and `frame` are the blade effect's params and this instance's frame (the tubes, the blocker, the pulse,
