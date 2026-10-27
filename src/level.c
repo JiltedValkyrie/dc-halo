@@ -8,6 +8,7 @@
 #include <arch/stack.h>
 #include <string.h>
 #include "heap_probe.h"   /* RAM diet D0: the largest malloc block on the LOADRAM / HEAP / LOAD FAILED rows */
+#include "ram32.h"   /* the two caps lifted on a 32 MB RAM mod console (KOS HW_MEMSIZE) */
 #include "level.h"
 #include "bsp_xform.h"   /* bsp_vertex, XF_STRIDE, GUARD, outcode_k, pack_rgb and the chunk transform loops */
 #include "hud_game.h"
@@ -1901,6 +1902,9 @@ static void h2_arena_textures_prepare(const char *name) {
 }
 static int load_assets(const char *name) {
     char path[96];
+    if (ram32_active((uint32_t)HW_MEMSIZE))   /* one row a load, only on a 32 MB mod console (ram32.h): what it lifts */
+        printf("RAM MODE: 32 MB console detected: motion card cap %lu KB, sound block %lu KB\n",
+               (unsigned long)(ram32_motion_card_ram_max((uint32_t)HW_MEMSIZE) / 1024), (unsigned long)(ram32_sfx_block_read_max((uint32_t)HW_MEMSIZE) / 1024));
     if (firefight_mode && !ff_world.bsp) return load_assets_firefight(name);   /* FIREFIGHT: no BSP files, see below (a BSP arena loads its level here, as a campaign BSP) */
     loading_set_stage_hook(load_ram_row);
     snprintf(path, sizeof(path), "%s/bsp/%s.dcb", map_root(), name);
@@ -12447,7 +12451,7 @@ done:
 
 /* Scene/clip keyed atlases: I/O and uploads only at loading boundaries. A requested card whose clips are missing, stale or
  * over budget degrades to the mesh (resolve_card_requests). */
-#define MOTION_CARD_RAM_MAX (256u * 1024u)
+#define MOTION_CARD_RAM_MAX ram32_motion_card_ram_max((uint32_t)HW_MEMSIZE)   /* 256 KB stock, 1 MB on a 32 MB mod (ram32.h) */
 static void load_motion_cards(void) {
     if (!cinema_mode) return;
     FILE *f = fopen(map_file("campaign/scripted_impostors.pak"), "rb");
