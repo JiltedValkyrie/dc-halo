@@ -162,7 +162,9 @@ static inline int gallery_entry_clip_kept(unsigned index, const char *label) {
     if (!gallery_entry_trimmed(index)) return 1;
     if (!strcmp(label, "IDLE")) return 1;
     const size_t n = strlen(label);
-    if (strncmp(label, "STAND ", 6)) return 0;
+    const char *t = gallery_catalog[index].tag;   /* the floaters (343 Guilty Spark, the Sentinel) have no STAND clips: their idles and hovers kept, else they sat in the bind pose, in the floor */
+    const int floater = !strcmp(t, "characters\\monitor\\monitor") || !strcmp(t, "characters\\sentinel\\sentinel");
+    if (!floater && strncmp(label, "STAND ", 6)) return 0;
     for (size_t k = 0; k < sizeof(ends) / sizeof(ends[0]); k++) {
         const size_t e = strlen(ends[k]);
         if (n >= e && !strcmp(label + n - e, ends[k])) return 1;

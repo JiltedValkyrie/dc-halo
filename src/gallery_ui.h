@@ -348,12 +348,12 @@ static inline void gallery_key_step(gallery_key_t *k, int daz, int del) {
     gallery_key_clamp(k);
 }
 /* KEY SWEEP (user 2026-10-24: "a keylight option that oscillates it to move in a wide pattern"): the key swings about where it was put in a slow Lissajous,
- * azimuth +-70 degrees on a 10 s period, elevation +-26 degrees on 6.5 s (the two never line up, so the light draws a wide figure of eight about the
+ * azimuth +-70 degrees on a 20 s period, elevation +-26 degrees on 13 s (half the first speed, her ask 2026-10-27) (the two never line up, so the light draws a wide figure of eight about the
  * model), elevation held by gallery_key_clamp. Still while the light is grabbed (MORE > KEY LIGHT: A), so it can be placed. t: seconds since the viewer opened. */
 #define GALLERY_SWEEP_AZ 1.2217305f
 #define GALLERY_SWEEP_EL 0.4537856f
-#define GALLERY_SWEEP_AZ_PERIOD 10.0f
-#define GALLERY_SWEEP_EL_PERIOD 6.5f
+#define GALLERY_SWEEP_AZ_PERIOD 20.0f
+#define GALLERY_SWEEP_EL_PERIOD 13.0f
 static inline gallery_key_t gallery_key_swayed(const gallery_key_t *base, int on, float t) {
     gallery_key_t k = *base;
     if (!on) return k;
