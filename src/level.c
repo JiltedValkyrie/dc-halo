@@ -697,7 +697,7 @@ static float fog_sent_clip;
 static int fog_sent_valid;
 /* Object shadows (shadow.h): VIDEO MORE OBJECT SHADOWS, the casters per frame (0 off). */
 static unsigned shadow_cap = 8;
-static uint8_t shadow_cone_layers;   /* menu.h video_shadow_layers: the extra light cones within SHADOW_FOOT_LAYER_RANGE (her tiers 2026-10-25; FOGGY HILL (LOW) 0) */
+static uint8_t shadow_cone_layers;   /* menu.h video_shadow_layers: the extra light cones within SHADOW_FOOT_LAYER_RANGE (her tiers 2026-10-25; FOGGY HILL (LOW) 1 since 2026-10-26) */
 static uint8_t shadow_fairy;   /* OBJECT SHADOWS FAIRY 1 / FOGGY HILL 2 (menu.h video_shadow_fairy): the nearest characters' two foot cones (draw_shadows, fairy_capture, shadow.h shadow_fairy_choice) */
 static uint8_t shadow_cast;   /* OBJECT SHADOWS "16 CAST": the round shadow leans along OpenCE's shadow vector; else straight down (menu.h video_shadow_cast) */
 /* Shadow volumes (shadow_volume.h, draw_shadow_volumes; CE fidelity plan Phase H). shadow_volume_mode: menu.h video_shadow_volume of the option
@@ -14075,7 +14075,7 @@ static void draw_shadows(void) {
                 if (show_stats == STATS_FOGGY) foggy_cones++;   /* every value's cones (FAIRY too), not only the timed FOGGY HILL ones */
             }
             {   /* the extra layers (user 2026-10-25): a fainter cone per further light, in that light's direction, the farther the fainter (shadow.h SHADOW_FOOT_LAYERS) */
-                const float ext = shadow_cone_layers && (fig_f->extra || fig_f->lit) ? shadow_foot_layer_range_fade(shz_sqrtf(q->dist2), reflection_zoom()) : 0.0f;   /* FOGGY HILL (LOW): one cone a foot */
+                const float ext = shadow_cone_layers && (fig_f->extra || fig_f->lit) ? shadow_foot_layer_range_fade(shz_sqrtf(q->dist2), reflection_zoom()) : 0.0f;   /* ITALIAN / OFF have no cones; every cone value has the layers (FOGGY HILL (LOW) since 2026-10-26) */
                 fairy_layer_t lay[SHADOW_FOOT_LAYERS];
                 const unsigned nl = ext > 0.0f ? fairy_layers(fig_f, L->shadow_dir, lay) : 0;
                 for (unsigned li = 0; li < nl; li++)
@@ -15286,7 +15286,7 @@ static void foggy_build(float y) {
     vb_row(y + 14, line);
     snprintf(line, sizeof(line), "ms tubes %.2f  floor %.2f  total %.2f", tubes, floor, tubes + floor);
     vb_row(y + 28, line);
-    snprintf(line, sizeof(line), "blobs %u  cones %u (extra %u of %u)  %s", foggy_blobs_f, foggy_cones_f, foggy_xcones_f, SHADOW_FOOT_LAYER_FRAME, shadow_cone_layers ? "HIGH" : "LOW");   /* the cone tier (her ruling 2026-10-25) */
+    snprintf(line, sizeof(line), "blobs %u  cones %u (extra %u of %u)  %s%s", foggy_blobs_f, foggy_cones_f, foggy_xcones_f, SHADOW_FOOT_LAYER_FRAME, shadow_soft_actors ? "HIGH" : "LOW", shadow_cone_layers ? "  layers" : "");   /* the value (HIGH: the gameplay soft shade) and whether the extra cones are on (both since her ruling 2026-10-26) */
     vb_row(y + 42, line);
     snprintf(line, sizeof(line), "packed: packs %u  skipped runs %u  us/vert %.3f", foggy_packs_f, foggy_skips_f, foggy_verts_f ? (double)soft_us_f / foggy_verts_f : 0.0);   /* the soft limbs on SH4DOW-DC's packed lists */
     vb_row(y + 56, line);
