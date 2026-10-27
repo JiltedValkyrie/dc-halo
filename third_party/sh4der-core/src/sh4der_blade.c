@@ -51,6 +51,14 @@ void sh4der_blade_params_default(sh4der_blade_params_t *p) {
     p->blocker[1] = *k;
 }
 
+void sh4der_blade_params_white(sh4der_blade_params_t *p) {
+    sh4der_blade_params_default(p);
+    p->glow_base = SH4DER_BLADE_WHITE_GLOW_BASE;
+    p->glow_amp = SH4DER_BLADE_WHITE_GLOW_AMP;
+    p->floor = SH4DER_BLADE_WHITE_FLOOR;
+    p->blocker[0].depth = p->blocker[1].depth = SH4DER_BLADE_WHITE_K_DEPTH;
+}
+
 int sh4der_blade_params_valid(const sh4der_blade_params_t *p) {
     int i;
 
@@ -69,7 +77,7 @@ int sh4der_blade_params_valid(const sh4der_blade_params_t *p) {
         const sh4der_blocker_t *k = &p->blocker[i];
 
         if (!soft_edge(k->inner, k->outer) || !sh4der_finite_(k->rho) || !sh4der_finite_(k->x0) || !sh4der_finite_(k->x1) ||
-            !sh4der_unit_(k->depth) || !sh4der_finite_(k->phase) || k->passes == 0)
+            !(sh4der_finite_(k->depth) && k->depth >= -1.0f && k->depth <= 1.0f) || !sh4der_finite_(k->phase) || k->passes == 0)
             return 0;
     }
     return 1;
@@ -149,5 +157,20 @@ void sh4der_blade_argb(const sh4der_blade_frame_t *f, const float rgb[3], uint8_
         float k = sh4der_blade_intensity(f, p[0], p[1], p[2]);
 
         *(uint32_t *)o = (uint32_t)a << 24 | channel(rgb[0], k) << 16 | channel(rgb[1], k) << 8 | channel(rgb[2], k);
+    }
+}
+
+void sh4der_blade_argb_ramp(const sh4der_blade_frame_t *f, const float edge[3], const float core[3], uint8_t a, const float *xyz,
+                            size_t xyz_stride, uint32_t *out, size_t out_stride, unsigned count) {
+    const uint8_t *v = (const uint8_t *)xyz;
+    uint8_t *o = (uint8_t *)out;
+    unsigned i;
+
+    for (i = 0; i < count; i++, v += xyz_stride, o += out_stride) {
+        const float *p = (const float *)v;
+        float c[3];
+
+        sh4der_ramp_(edge, core, sh4der_blade_intensity(f, p[0], p[1], p[2]), c);
+        *(uint32_t *)o = (uint32_t)a << 24 | channel(c[0], 1.0f) << 16 | channel(c[1], 1.0f) << 8 | channel(c[2], 1.0f);
     }
 }

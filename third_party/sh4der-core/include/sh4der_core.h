@@ -71,6 +71,16 @@ extern "C" {
 #define SH4DER_GLINT_OFFSET    0.0075f /**< \brief Quad moved this far toward the viewer (depth tested there). */
 /** @} */
 
+/** \name The colour ramp (sh4der_ramp_colours(), sh4der_ramp_())
+    From a texture's average colour: EDGE is its hue at saturation x EDGE_SAT,
+    CORE at x CORE_SAT, both at full value. A vertex of level k takes
+    mix(EDGE, CORE, k^2) x k: dim parts saturated, peaks white-hot (the
+    energy sword's own texels run from saturation 0.55 to 0.09).
+    @{ */
+#define SH4DER_RAMP_EDGE_SAT   1.6f    /**< \brief EDGE saturation factor. */
+#define SH4DER_RAMP_CORE_SAT   0.25f   /**< \brief CORE saturation factor. */
+/** @} */
+
 /** \brief A tube: a soft column of light parallel to the axis, orbiting it. */
 typedef struct sh4der_tube {
     float rho;      /**< \brief Orbit radius. */
@@ -87,7 +97,7 @@ typedef struct sh4der_blocker {
     float rho;      /**< \brief Helix radius. */
     float inner;    /**< \brief Full mask within this distance of the centre. */
     float outer;    /**< \brief No mask from this distance (> inner). */
-    float depth;    /**< \brief Light taken at full mask, 0..1. */
+    float depth;    /**< \brief Light taken at full mask, -1..1 (negative: added). */
     float phase;    /**< \brief Start, in passes. */
     uint8_t passes; /**< \brief Passes a period (at least 1). */
     int8_t turns;   /**< \brief Whole helix turns a period. */
@@ -110,6 +120,10 @@ void sh4der_breath_reset(sh4der_breath_t *breath);
     A non-finite raw is not remembered and returns 0.5. */
 float sh4der_breath_push(sh4der_breath_t *breath, float raw);
 
+/** \brief Load time: EDGE and CORE from a texture's average colour (0..1 each),
+    then `white` (0..1) mixes both toward white. A black average gives cyan. */
+void sh4der_ramp_colours(const float avg[3], float white, float edge[3], float core[3]);
+
 /** \brief The glint's brightness 0..BRIGHTNESS at camera depth `depth` (along the
     view axis), times `fade` (clamped). Behind the camera or NaN: 0. */
 float sh4der_glint(float depth, float fade);
@@ -130,6 +144,16 @@ static inline int sh4der_unit_(float x) {
 }
 
 #ifndef SH4DER_CORE_NO_SH4ZAM
+static inline void sh4der_norm3_(float v[3]) {   /* unit length, or unchanged (zero) when it has none */
+    const shz_vec3_t n = shz_vec3_normalize_safe(shz_vec3_init(v[0], v[1], v[2]));
+
+    v[0] = n.x; v[1] = n.y; v[2] = n.z;
+}
+static inline void sh4der_cross_(const float a[3], const float b[3], float out[3]) {
+    const shz_vec3_t c = shz_vec3_cross(shz_vec3_init(a[0], a[1], a[2]), shz_vec3_init(b[0], b[1], b[2]));
+
+    out[0] = c.x; out[1] = c.y; out[2] = c.z;
+}
 static inline float sh4der_len2_(float a, float b) { return shz_vec2_magnitude_sqr(shz_vec2_init(a, b)); }
 static inline float sh4der_len3_(float a, float b, float c) { return shz_mag_sqr3f(a, b, c); }
 static inline float sh4der_min1_(float x) { return shz_fminf(x, 1.0f); }
@@ -145,6 +169,18 @@ static inline void sh4der_sincos_(float radians, float *s, float *c) {
     *c = sc.cos;
 }
 #else
+static inline void sh4der_norm3_(float v[3]) {
+    const float m = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+
+    if (m > 1e-12f) {
+        v[0] /= m; v[1] /= m; v[2] /= m;
+    }
+}
+static inline void sh4der_cross_(const float a[3], const float b[3], float out[3]) {
+    out[0] = a[1] * b[2] - a[2] * b[1];
+    out[1] = a[2] * b[0] - a[0] * b[2];
+    out[2] = a[0] * b[1] - a[1] * b[0];
+}
 static inline float sh4der_len2_(float a, float b) { return a * a + b * b; }
 static inline float sh4der_len3_(float a, float b, float c) { return a * a + b * b + c * c; }
 static inline float sh4der_min1_(float x) { return x > 1.0f ? 1.0f : x; }
@@ -166,6 +202,23 @@ static inline float sh4der_falloff_(float d2, float inner, float inv_feather) {
     if (d2 <= inner * inner)
         return 1.0f;
     return sh4dow_feather_in_(d2, inner, inv_feather);
+}
+
+/* sh4der_falloff_ for any d2: 0 from the outer radius on. */
+static inline float sh4der_feather_(float d2, float inner, float outer) {
+    if (d2 >= outer * outer)
+        return 0.0f;
+    return sh4der_falloff_(d2, inner, sh4der_recip_pos_(outer - inner));
+}
+
+/* One vertex of level k on the ramp: mix(edge, core, min(k,1)^2) x k, each channel 0..1. */
+static inline void sh4der_ramp_(const float edge[3], const float core[3], float k, float out[3]) {
+    float m = sh4der_sat_(k);
+    int i;
+
+    m *= m;
+    for (i = 0; i < 3; i++)
+        out[i] = sh4der_sat_(sh4der_lerp_(edge[i], core[i], m) * k);
 }
 
 #ifdef __cplusplus

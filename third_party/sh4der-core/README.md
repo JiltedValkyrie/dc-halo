@@ -10,12 +10,14 @@ Per-vertex effects for the Dreamcast. Each effect is a module that works on the 
 | --- | --- | --- | --- | --- |
 | blade | `sh4der_blade.h` | Light tubes orbit an axis, a blocker runs through them, a pulse breathes over both | untextured, additive | Halo: Dreamcast Evolved's energy sword |
 | holo | `sh4der_holo.h` | A light inside a translucent body follows the body's own breathing | alpha blended, texture × colour | a hologram's chest |
+| bloom | `sh4der_bloom.h` | A soft glow round a blade: a feathered ribbon facing the camera and a feathered disc at the tip, 22 triangles | untextured, additive | the energy sword's halo |
 
 Both include `sh4der_core.h`, the shared parts:
 - **The feather.** SH4DOW-DC's column feather, with the core answered before any square root.
 - **The shapes.** A tube (a soft column of light orbiting the axis) and a blocker (a soft ball on a helix along it).
 - **The breath tracker.** A pose's own breathing turned into 0 (out) .. 1 (in).
 - **The glint.** A soft quad's brightness by camera depth.
+- **The colour ramp.** EDGE and CORE from a texture's average colour; a vertex of level k takes mix(EDGE, CORE, k²) × k, so dim parts read saturated and peaks white-hot.
 - **The SH4ZAM steps.** Distances, clamps, sines, cosines and roots, with a plain C mirror for host tools.
 
 ## The blade effect
@@ -89,8 +91,13 @@ int sh4der_blade_prepare(sh4der_blade_frame_t *frame, const sh4der_blade_params_
 void sh4der_blade_shade(const sh4der_blade_frame_t *frame, const float *xyz, size_t xyz_stride, float *out, unsigned count);
 void sh4der_blade_argb(const sh4der_blade_frame_t *frame, const float rgb[3], uint8_t a, const float *xyz, size_t xyz_stride,
                        uint32_t *out, size_t out_stride, unsigned count);
+void sh4der_blade_argb_ramp(const sh4der_blade_frame_t *frame, const float edge[3], const float core[3], uint8_t a, const float *xyz,
+                            size_t xyz_stride, uint32_t *out, size_t out_stride, unsigned count);
+void sh4der_blade_params_white(sh4der_blade_params_t *params);
 static inline float sh4der_blade_intensity(const sh4der_blade_frame_t *frame, float x, float y, float z);
 ```
+
+`sh4der_blade_argb_ramp` colours each vertex on the ramp (see the shared parts), `sh4der_blade_argb` with one colour.
 
 1. Call `sh4der_blade_prepare` once per instance per frame, with the game tick plus the instance's phase. The game uses 57 × the object's index, as the original game offsets object functions, so a squad's swords do not pulse together. On bad params it returns 0 and leaves a dark frame: every intensity 0, light 0.
 2. Then call `sh4der_blade_intensity` per vertex, or `sh4der_blade_shade` / `sh4der_blade_argb` over a run. Strides are byte steps.
@@ -126,6 +133,15 @@ The shipped sword values, from `sh4der_blade_params_default`. Lengths are in ver
 | SH4DER_BLADE_K_OUTER | 0.055 | Blocker edge |
 | SH4DER_BLADE_K_DEPTH | 0.85 | Light the blocker core takes |
 | SH4DER_BLADE_K_PASSES | 2 | Blocker passes a period (and helix turns) |
+
+`sh4der_blade_params_white` is a test preset: the same tubes, blocker and pulse run white-hot, never a flat silhouette. Draw it with a white ramp.
+
+| Name | Default | Meaning |
+| --- | --- | --- |
+| SH4DER_BLADE_WHITE_GLOW_BASE | 0.80 | Glow at the bottom of a pulse |
+| SH4DER_BLADE_WHITE_GLOW_AMP | 0.20 | Glow added at the top |
+| SH4DER_BLADE_WHITE_FLOOR | 0.75 | Share of the glow with no tube near |
+| SH4DER_BLADE_WHITE_K_DEPTH | -0.6 | The blocker brightens: its knot is the brightest part (a blocker's depth runs -1..1) |
 
 **Cost.** A frame is 144 bytes and can live on the stack; params are 136 bytes, one table per effect (both sizes on the SH-4). Per vertex: two 2D distance tests, one 3D distance test, and a feather only where a vertex is inside a tube or the blocker. The draw is untextured, which costs the PVR less than the textured draw it replaces.
 
@@ -183,6 +199,69 @@ The shipped values, from `sh4der_holo_params_default`. Lengths are in vertex uni
 
 **Cost.** No allocation, no globals. A frame is 272 bytes (the table is 256 of them), params 44 bytes. The caller keeps one byte a vertex for the weights. A frame: the table (64 multiply-adds). A vertex: one load. The weights cost one distance test a vertex, once, at load.
 
+## The bloom effect
+
+The PVR has no post-process blur. A few untextured polygons added over the frame are its bloom, and their soft edge is SH4DOW-DC's feather, sampled at the vertices and spread by Gouraud shading.
+
+- **The ribbon.** One strip along the blade, facing the camera about the blade's axis (its width runs along x × (eye − axis)).
+  - 3 rows: the root, the blade tip, and a tail past the tip at level 0, so the ribbon ends inside the disc and not on an edge.
+  - 5 columns: edge, mid, centre, mid, edge, with the feather across (0, 0.62, 1, 0.62, 0 for the shipped width).
+  - A vertex's level is feather × fade × (glow × along × (`tube_floor` + (1 − `tube_floor`) × tube) + `boost` × knot). Here along is `root`, `tip`, then 0; tube is the blade's own tubes at that point, so the swirl brightens that side; and knot is the blocker's feather along the axis, so the bloom brightens where it passes, the opposite of its mask on the blade.
+- **The disc.** A feathered disc facing the camera: the centre at `peak` and 6 rim vertices at 0, one of them pointing down the blade. `sh4der_bloom_disc` is general (a centre, a radius, a peak) for any glow point.
+- **The colour.** The same ramp as the blade: mix(EDGE, CORE, min(level, 1)²) × level, each channel clamped.
+- **Draw.** Draw the 22 triangles of `sh4der_bloom_tris` with the blade: added (src alpha / one), depth tested, no depth write, untextured.
+
+### Calls
+
+```c
+void sh4der_bloom_params_default(sh4der_bloom_params_t *params);
+void sh4der_bloom_params_max(sh4der_bloom_params_t *params);
+int sh4der_bloom_params_valid(const sh4der_bloom_params_t *params);
+void sh4der_bloom_disc(float xyz[][3], float level[], const float centre[3], float radius, const float eye[3], float peak);
+int sh4der_bloom_blade(sh4der_bloom_mesh_t *mesh, const sh4der_bloom_params_t *params, const sh4der_blade_params_t *blade,
+                       const sh4der_blade_frame_t *frame, const float eye[3]);
+void sh4der_bloom_argb(const sh4der_bloom_mesh_t *mesh, const float edge[3], const float core[3], uint8_t a, uint32_t *out, size_t out_stride);
+```
+
+`eye` is the camera in the blade's space. On bad params `sh4der_bloom_blade` returns 0 and leaves every level 0.
+
+### Bloom tuning
+
+| Name | Default | Meaning |
+| --- | --- | --- |
+| SH4DER_BLOOM_ROWS | 3 | Ribbon rows: root, blade tip, tail |
+| SH4DER_BLOOM_COLS | 5 | Ribbon columns: edge, mid, centre, mid, edge |
+| SH4DER_BLOOM_RIM | 6 | Disc rim vertices |
+| SH4DER_BLOOM_VERTS | 22 | Vertices a bloom |
+| SH4DER_BLOOM_TRIS | 22 | Triangles a bloom (16 ribbon, 6 disc) |
+| SH4DER_BLOOM_X0 | -0.02 | Ribbon root along the axis (just above the grip) |
+| SH4DER_BLOOM_X1 | 0.35 | The blade tip along the axis (the disc's centre) |
+| SH4DER_BLOOM_TAIL | 0.10 | Ribbon tail past the tip, at level 0 |
+| SH4DER_BLOOM_HALF_WIDTH | 0.0875 | Ribbon half width (2.5 × tube A's edge) |
+| SH4DER_BLOOM_INNER | 0.012 | Full level within this distance of the axis |
+| SH4DER_BLOOM_ROOT | 0.25 | Ribbon level at the root |
+| SH4DER_BLOOM_TIP | 0.90 | Ribbon level at the blade tip: way more at the top |
+| SH4DER_BLOOM_TUBE_FLOOR | 0.5 | Share of the ribbon with no tube near |
+| SH4DER_BLOOM_BOOST | 0.4 | Level the blocker's knot adds |
+| SH4DER_BLOOM_BOOST_REACH | 0.10 | The knot's reach along the axis |
+| SH4DER_BLOOM_DISC_RADIUS | 0.14 | Tip disc radius |
+| SH4DER_BLOOM_DISC_PEAK | 0.90 | Tip disc level at its centre |
+
+`sh4der_bloom_params_max` is the MAX WHITE test, the default with these:
+
+| Name | Default | Meaning |
+| --- | --- | --- |
+| SH4DER_BLOOM_MAX_TAIL | 0.14 | Tail |
+| SH4DER_BLOOM_MAX_HALF_WIDTH | 0.11 | Half width |
+| SH4DER_BLOOM_MAX_INNER | 0.015 | Full-level core |
+| SH4DER_BLOOM_MAX_TIP | 0.80 | Level at the blade tip |
+| SH4DER_BLOOM_MAX_BOOST | 0.8 | Knot level |
+| SH4DER_BLOOM_MAX_BOOST_REACH | 0.12 | Knot reach |
+| SH4DER_BLOOM_MAX_DISC_RADIUS | 0.24 | A huge tip disc |
+| SH4DER_BLOOM_MAX_DISC_PEAK | 1.8 | Its centre level (clamped white) |
+
+**Cost.** 22 vertices and 22 triangles a sword. For each, one tube evaluation per ribbon vertex and one normalise for the disc. No texture, no video memory.
+
 ## Shared tuning
 
 | Name | Default | Meaning |
@@ -196,6 +275,14 @@ The shipped values, from `sh4der_holo_params_default`. Lengths are in vertex uni
 | SH4DER_GLINT_NEAR | 3.0 | Full glint within this camera depth |
 | SH4DER_GLINT_FAR | 6.5 | No glint from this camera depth |
 | SH4DER_GLINT_OFFSET | 0.0075 | Glint quad moved this far toward the viewer |
+| SH4DER_RAMP_EDGE_SAT | 1.6 | EDGE saturation factor (the energy sword's blue texels: saturation 0.55) |
+| SH4DER_RAMP_CORE_SAT | 0.25 | CORE saturation factor (its white-hot texels: saturation 0.09) |
+
+```c
+void sh4der_ramp_colours(const float avg[3], float white, float edge[3], float core[3]);
+```
+
+`sh4der_ramp_colours` turns a texture's average colour into EDGE and CORE at load; `white` (0..1) mixes both toward white (a white test mode). A black average gives cyan.
 
 ## Adding an effect
 
@@ -207,7 +294,7 @@ The shipped values, from `sh4der_holo_params_default`. Lengths are in vertex uni
 ## Build and test
 
 ```sh
-make test                        # host, plain C: test/core_test, test/blade_test, test/holo_test, example/blade
+make test                        # host, plain C: test/core_test, test/blade_test, test/holo_test, test/bloom_test, example/blade
 make test-shz SH4ZAM=/path/to/sh4zam   # host, the SH4ZAM path on SH4ZAM's software back-end
 make dc SH4ZAM=/path/to/sh4zam   # Dreamcast: build/libsh4der_core.a (KallistiOS environment sourced)
 make test-dc SH4ZAM=/path/to/sh4zam  # Dreamcast: build/*_test.elf
@@ -217,6 +304,7 @@ Every target takes `SH4DOW=`, SH4DOW-DC's checkout (default `../sh4dow-dc`). The
 
 - `test/core_test.c`: the feather equals SH4DOW-DC's over a grid, the core before the root (a vertex on a tube's line, a zero core), the SH4ZAM steps and their mirror, the breath tracker's and glint's refusals.
 - `test/blade_test.c`: the shipped numbers at fixed ticks and points; every early-out against a plain formula over 200,000 random vertices, ticks and fades; the period closing with no seam; the fade; bad params; the shade and packed-colour loops.
+- `test/bloom_test.c`: the shipped levels and positions for the game and MAX WHITE presets; the colour ramp; MAX WHITE keeping its structure; the counts (22 triangles, every vertex used); the ribbon and the disc facing three eyes; the feathered edges and more at the top; bad params.
 - `test/holo_test.c`: the shipped weights and table entries, the breath tracker over a breathing chest that then leans, a table that never gets darker with more weight or more breath, the fade, bad params, the glint by depth.
 
 ## Credits and license

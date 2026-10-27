@@ -71,6 +71,17 @@ extern "C" {
 #define SH4DER_BLADE_K_PASSES        2       /**< \brief Blocker passes a period. */
 /** @} */
 
+/** \name The MAX WHITE test preset (sh4der_blade_params_white())
+    The same tubes, blocker and pulse run white-hot: the base lifted and the
+    blocker inverted (a negative depth brightens: its knot is the brightest
+    part). Draw it with a white ramp. Never a flat silhouette.
+    @{ */
+#define SH4DER_BLADE_WHITE_GLOW_BASE 0.80f   /**< \brief Glow at the bottom of a pulse. */
+#define SH4DER_BLADE_WHITE_GLOW_AMP  0.20f   /**< \brief Glow added at the top. */
+#define SH4DER_BLADE_WHITE_FLOOR     0.75f   /**< \brief Share of the glow with no tube near. */
+#define SH4DER_BLADE_WHITE_K_DEPTH   -0.6f   /**< \brief The blocker brightens by this much at its core. */
+/** @} */
+
 typedef struct sh4der_blade_params {
     uint32_t period;        /**< \brief Ticks a period (at least 1). */
     uint8_t pulses;         /**< \brief Glow pulses a period. */
@@ -103,6 +114,9 @@ typedef struct sh4der_blade_frame {
 /** \brief The energy sword's tuning (the SH4DER_* values). */
 void sh4der_blade_params_default(sh4der_blade_params_t *params);
 
+/** \brief The MAX WHITE test preset: the shipped sword with the SH4DER_BLADE_WHITE_* values. */
+void sh4der_blade_params_white(sh4der_blade_params_t *params);
+
 /** \brief Validate params: 1 when sh4der_blade_prepare() would accept them. */
 int sh4der_blade_params_valid(const sh4der_blade_params_t *params);
 
@@ -118,6 +132,11 @@ void sh4der_blade_shade(const sh4der_blade_frame_t *frame, const float *xyz, siz
     out_stride bytes apart. rgb is 0..1. */
 void sh4der_blade_argb(const sh4der_blade_frame_t *frame, const float rgb[3], uint8_t a, const float *xyz, size_t xyz_stride,
                        uint32_t *out, size_t out_stride, unsigned count);
+
+/** \brief Packed colours on the ramp (sh4der_ramp_colours()): each vertex
+    mix(edge, core, k^2) x k, alpha `a`, out_stride bytes apart. */
+void sh4der_blade_argb_ramp(const sh4der_blade_frame_t *frame, const float edge[3], const float core[3], uint8_t a, const float *xyz,
+                            size_t xyz_stride, uint32_t *out, size_t out_stride, unsigned count);
 
 /* ------------------------------------------------------------------------ */
 
