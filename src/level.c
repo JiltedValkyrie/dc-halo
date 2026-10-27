@@ -5247,6 +5247,8 @@ static void load_model_texanim(model_t *m, const uint8_t *d, uint32_t size, uint
     }
     hdr.fn_count = (uint8_t)fns;
     m->ta_hdr = hdr;
+    for (int i = 0; i < 4; i++)
+        if (hdr.in_kind[i] == TEXANIM_IN_DEVICE) { printf("TEXANIM DEV: model %d reads device inputs a=%u b=%u c=%u d=%u\n", (int)(m - models), hdr.in_kind[0] == TEXANIM_IN_DEVICE ? hdr.in_mode[0] : 0u, hdr.in_kind[1] == TEXANIM_IN_DEVICE ? hdr.in_mode[1] : 0u, hdr.in_kind[2] == TEXANIM_IN_DEVICE ? hdr.in_mode[2] : 0u, hdr.in_kind[3] == TEXANIM_IN_DEVICE ? hdr.in_mode[3] : 0u); break; }
 }
 
 /* 1: shader i's tag is named as a screen (the a10 command display's "monitor huge", the fighterbomber's "fb_monitor"): its glass is a screen pane
@@ -6471,6 +6473,9 @@ static void vehicle_checkpoint_save(void);
 static void vehicle_checkpoint_restore(void);
 static void vehicle_pilot_reset_all(void);   /* a fighter pilot's fire state (vehicle_guns_frame) */
 static void vehicle_checkpoint_apply(void);
+static void vehicle_movie_keep_save(void);
+static void vehicle_movie_keep_apply(void);
+static void vehicle_movie_keep_drop(void);
 static int vehicle_checkpoint_pending;   /* restore_checkpoint ran: the next BSP load puts the saved table back (vehicle_models_load empties it first) */
 
 static void vehicle_player_clear(void) {
@@ -6757,6 +6762,7 @@ static void vehicle_models_load(FILE *pakf, const uint32_t *table, uint32_t mcou
         vehicle_markers_setup(t);
     }
     vehicle_checkpoint_apply();   /* a revert or a Continue: the saved vehicle table, if this is the BSP it belongs to */
+    vehicle_movie_keep_apply();   /* the gameplay BSP load after a baked scene: the table the scene's own loads emptied */
 }
 
 /* The seats a Chief can sit in: per type and seat the marker node, bind[node] * marker and the seat idle clip of the Chief's graph. The clips are
@@ -7621,12 +7627,40 @@ static draw_ctx_t draw_ctx;
  * draw_models (texanim_object); any other drawing of a model (view model, cards, detail) takes its rest values (ta_model != m). */
 static const model_t *ta_model;
 static float ta_values[4];
+/* The device's incoming function values for a machine or control (devices.c:273-350 device_export_function_values): power, position and their changes, the
+ * locked rule, the delay. Shared by the dynamic lights (dyn_frame_update) and the texture animation (texanim_object). */
+static void device_function_inputs(const device_t *dev, objfunc_device_t *din) {
+    /* _device_function_locked (devices.c:306-332): unpowered, or a machine that does not operate automatically / is one sided / whose
+     * change-once group changed, reads locked, unless it is fully open. (_machine_never_appears_locked_bit is not in the port's flags.) */
+    float locked = dev->power == 0.0f ? 1.0f : 0.0f;
+    if (dev->position_group >= 0 && (unsigned)dev->position_group < devices.group_count) {
+        const device_group_t *g = &devices.groups[dev->position_group];
+        if (dev->mflags & 3u) locked = 1.0f;
+        if ((g->flags & DEVICE_GROUP_ONCE) && (g->flags & DEVICE_GROUP_CHANGED)) locked = 1.0f;
+        if (dev->position == 1.0f) locked = 0.0f;
+    }
+    *din = (objfunc_device_t){ dev->power, dev->power_velocity, dev->position, dev->position_velocity, dev->v_pow, dev->v_pos,
+                               (float)dev->delay_ticks, dev->delay_max, locked };
+}
+
+/* The machines' state is live in the campaign's play and in a baked scene that runs them (a30 cutscene_bridge: cinema_devices); a10's movies and the
+ * other scenes draw them at rest. */
+static int device_functions_live(void) { return (campaign_mode && !cinema_mode) || cinema_devices; }
+
 static void texanim_object(const model_t *m, const placement_t *pl, uint32_t abs_index) {
     ta_model = m;
     if (!m->ta) return;
     float veh[4], tread[2];
     const float *vehicle_out = NULL, *tread_in = NULL;
     texanim_model_hdr_t h = m->ta_hdr;
+    /* A machine's / control's device inputs read the live device (devices.c:297-298): the a30 bridge deck fades in with its position (function `bridge power`,
+     * [0.5, 1]); before this they kept the rest value 0 and the additive deck drew at gain 0. In a baked scene only while its machines run (cinema_devices). */
+    const int device_in = h.in_kind[0] == TEXANIM_IN_DEVICE || h.in_kind[1] == TEXANIM_IN_DEVICE || h.in_kind[2] == TEXANIM_IN_DEVICE || h.in_kind[3] == TEXANIM_IN_DEVICE;
+    if (device_in && pl && pl->device >= 0 && pl->device < DEVICE_NAMES && device_functions_live()) {
+        objfunc_device_t din;
+        device_function_inputs(&devices.dev[pl->device], &din);
+        for (int i = 0; i < 4; i++) if (h.in_kind[i] == TEXANIM_IN_DEVICE) h.in_rest[i] = objfunc_device_input(h.in_mode[i], &din);
+    }
     if (pl && pl->vehicle && pl->vehicle <= VEHICLE_MAX && vehsound_function_outputs(vehicles.v[pl->vehicle - 1].serial, veh))
         vehicle_out = veh;   /* the vehicle sound state's functions (vehsound.c: OpenCE's chain over its derived hover / thrust / seat power) */
     else if (pl && pl->cinema_anim)   /* a recording / clip poses it: the seat is powered (recorded_animations.c:747), the vehicle inputs read 1 */
@@ -7639,6 +7673,15 @@ static void texanim_object(const model_t *m, const placement_t *pl, uint32_t abs
         tread_in = tread;
     }
     texanim_object_values_tread(&h, m->ta_fn, abs_index, texanim_ticks, vehicle_out, pl ? pl->mouth_aperture : 0.0f, tread_in, ta_values);
+    if (device_in && ta_values[0] > 0.0f) {   /* TEXANIM DEV: once per model, the first frame its device-driven A out leaves 0 (the bridge deck fading in) */
+        static const model_t *logged[8];
+        unsigned n = 0;
+        while (n < 8 && logged[n] && logged[n] != m) n++;
+        if (n < 8 && !logged[n]) {
+            logged[n] = m;
+            printf("TEXANIM DEV live: model %d A out %.2f\n", (int)(m - models), (double)ta_values[0]);
+        }
+    }
 }
 /* The transform of a part's shader this frame, NULL when it does not animate. */
 static const texanim_rec_t *texanim_part(const model_t *m, const uint8_t *part, texanim_xf_t *t) {
@@ -9585,8 +9628,8 @@ static void dyn_frame_update(void) {
     sword_lights_update();
     if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS) return;
     if (!dyn_set.light_count) { dyn_frame_finish(); return; }   /* a BSP without placed lights: the swords' alone */
-    const int live = campaign_mode && !cinema_mode;
-    const uint32_t ticks = live ? gameplay.tick : (uint32_t)(timer_ms_gettime64() * 30 / 1000);
+    const int live = device_functions_live();   /* the same rule as the texture animation: a30 cutscene_bridge's light attachments follow the sliding deck */
+    const uint32_t ticks = live && !cinema_mode ? gameplay.tick : (uint32_t)(timer_ms_gettime64() * 30 / 1000);
     for (uint32_t i = 0; i < dyn_set.object_count; i++) {
         const int j = dyn_set.placement[i];
         const placement_t *pl = j >= 0 ? &placements[j] : NULL;
@@ -9595,19 +9638,7 @@ static void dyn_frame_update(void) {
         const dynlight_object_def_t *o = &dyn_set.objects[i];
         const device_t *dev = live && pl->device >= 0 && pl->device < DEVICE_NAMES ? &devices.dev[pl->device] : NULL;
         objfunc_device_t din;
-        if (dev) {
-            /* _device_function_locked (devices.c:306-332): unpowered, or a machine that does not operate automatically / is one sided / whose
-             * change-once group changed, reads locked, unless it is fully open. (_machine_never_appears_locked_bit is not in the port's flags.) */
-            float locked = dev->power == 0.0f ? 1.0f : 0.0f;
-            if (dev->position_group >= 0 && (unsigned)dev->position_group < devices.group_count) {
-                const device_group_t *g = &devices.groups[dev->position_group];
-                if (dev->mflags & 3u) locked = 1.0f;
-                if ((g->flags & DEVICE_GROUP_ONCE) && (g->flags & DEVICE_GROUP_CHANGED)) locked = 1.0f;
-                if (dev->position == 1.0f) locked = 0.0f;
-            }
-            din = (objfunc_device_t){ dev->power, dev->power_velocity, dev->position, dev->position_velocity, dev->v_pow, dev->v_pos,
-                                      (float)dev->delay_ticks, dev->delay_max, locked };
-        }
+        if (dev) device_function_inputs(dev, &din);
         for (int k = 0; k < 4; k++)   /* no live device (a cutscene): its device inputs read 0 (HYPOTHESIS: the cutscene's machines are unpowered) */
             dyn_set.incoming[i][k] = o->in_mode[k] ? (dev ? objfunc_device_input(o->in_mode[k], &din) : 0.0f) : o->in_const[k];
     }
@@ -22661,7 +22692,7 @@ static void vehicle_checkpoint_eye(float eye[3]) {
     if (vehicle_player_exit_point(feet)) { eye[0] = feet[0]; eye[1] = feet[1]; eye[2] = feet[2] + coll_eye_offset(player_head); }
 }
 
-/* Vehicles spec D11, P-B6. The checkpoint keeps the whole vehicle table (pointer free, about 1.9 KB) and the player's seat, so a revert puts every truck
+/* Vehicles spec D11, P-B6. The checkpoint keeps the whole vehicle table (pointer free, sizeof(vehicles_t) at most 13,312 B: VEHICLES_T_MAX_BYTES) and the player's seat, so a revert puts every truck
  * where it was with its speed, riders and enter / exit clip, and a player who was driving back at the wheel. OpenCE: saved games/game_state.c
  * game_state_save / game_state_revert write and read the whole game state image, and the object data (vehicles with their seats and riders) is a game state data
  * array (objects.c object_header_data = game_state_data_new), so a revert restores every vehicle bit for bit and a driver at the wheel. The saved GAME (VMU) keeps the table and the seat too
@@ -22679,20 +22710,26 @@ static void vehicle_checkpoint_save(void) {
 /* restore_checkpoint: the BSP load that follows empties the table (vehicle_models_load), so the saved one is put back after that. A saved game has no
  * table (vehicles_valid 0): the vehicles come back from the object bits at their placements and the player is on foot. */
 static void vehicle_checkpoint_restore(void) {
+    vehicle_movie_keep_drop();   /* the revert's table is the checkpoint's */
     vehicles_init(&vehicles);vehicle_accum=0;vehicle_retry_tick=0;
     vehicle_pilot_reset_all();   /* the statics are not in gameplay_copy: no burst of the state reverted from */
     vehicle_player_clear();
     vehicle_checkpoint_pending = checkpoint.vehicles_valid;
 }
 
+static void vehicle_table_put_back(const vehicles_t *table, int slot, int seat);
+
 /* After the models of a BSP load: only the table of the BSP it was saved in, and only once (a later BSP switch starts empty again). */
 static void vehicle_checkpoint_apply(void) {
     int pending = vehicle_checkpoint_pending;
     vehicle_checkpoint_pending = 0;
     if (!pending || !vehicle_ready || checkpoint.vehicles_bsp != vehicle_bsp) return;
-    vehicles = checkpoint.vehicles;
+    vehicle_table_put_back(&checkpoint.vehicles, checkpoint.vehicle_seat_slot, checkpoint.vehicle_seat);
+}
+
+static void vehicle_table_put_back(const vehicles_t *table, int slot, int seat) {
+    vehicles = *table;
     vehicle_accum = 0.0f;
-    int slot = checkpoint.vehicle_seat_slot, seat = checkpoint.vehicle_seat;
     if (slot >= 0 && slot < VEHICLE_MAX && seat >= 0 && seat < VEHICLE_MAX_SEATS && vehicles.v[slot].created && vehicles.v[slot].rider[seat] == 1) {
         player_vehicle = slot; player_seat = seat;
         float feet[3];
@@ -22701,6 +22738,40 @@ static void vehicle_checkpoint_apply(void) {
         for (int i = 0; i < VEHICLE_MAX; i++)   /* a table that names the player in no seat he has: nobody rides for him */
             for (int k = 0; k < VEHICLE_MAX_SEATS; k++) if (vehicles.v[i].rider[k] == 1) { vehicles.v[i].rider[k] = 0; if (vehicles.v[i].driver == 0) vehicles.v[i].driver = -1; }
     }
+}
+
+/* A baked scene (play_campaign_scene) loads its own BSPs and the gameplay BSP again after it, and every BSP load empties the vehicle table
+ * (vehicle_models_load) so vehicles_reconcile makes them anew at their scenario spots. OpenCE has no such reload: cutscene_bridge (a30) only
+ * teleports the players and nothing in the script touches @jeep, and objects.c objects_disconnect/reconnect_to_structure_bsp keep every object across a
+ * BSP switch. DREAMCAST ADAPTATION: the scene reload stays (the scene needs the VRAM pool), only the table survives it: copied to the heap before the
+ * scene (sizeof(vehicles_t), at most 13,312 B, no static RAM, freed at the gameplay load or by _drop) and put back in the gameplay load of the same BSP (not in the scene's own
+ * loads: cinema_mode). A revert (restore_checkpoint) and a new game drop it. Not changed: a real BSP switch still starts empty (docs/VEHICLES.md). */
+static vehicles_t *movie_keep;
+static int movie_keep_bsp, movie_keep_slot, movie_keep_seat;
+
+static void vehicle_movie_keep_drop(void) {
+    free(movie_keep);
+    movie_keep = NULL;
+}
+
+static void vehicle_movie_keep_save(void) {
+    vehicle_movie_keep_drop();
+    if (!vehicle_ready || firefight_mode) return;
+    movie_keep = malloc(sizeof(*movie_keep));
+    if (!movie_keep) { printf("Vehicle: no RAM to keep the table across the scene (%u B): the vehicles restart at their placements\n", (unsigned)sizeof(*movie_keep)); return; }
+    *movie_keep = vehicles;
+    movie_keep_bsp = vehicle_bsp; movie_keep_slot = player_vehicle; movie_keep_seat = player_seat;
+}
+
+static void vehicle_movie_keep_apply(void) {
+    if (!movie_keep || cinema_mode) return;   /* the scene's own BSP load: kept for the gameplay load that follows */
+    vehicles_t *table = movie_keep;
+    movie_keep = NULL;
+    if (vehicle_ready && movie_keep_bsp == vehicle_bsp) {
+        vehicle_table_put_back(table, movie_keep_slot, movie_keep_seat);
+        printf("Vehicle: table kept across the scene\n");
+    }
+    free(table);
 }
 
 /* After the vehicles ran this frame: the seated body follows the seat, the exit clip's end lets him go, a death throws him out. feet is the gameplay
@@ -23951,6 +24022,7 @@ static int campaign_events(float dt) {
             if(e.arg>=campaign.point_count) return -1;
             const campaign_point_t *p=&campaign.points[e.arg];
             if(p->bsp!=CAMPAIGN_NONE && p->bsp!=(unsigned)loading_bsp) return 2;
+            if(player_vehicle>=0) vehicle_player_leave();   /* hs_object_orient (hs_library_external.c:941): a seated unit leaves the seat first (unit_exit_seat_end), the vehicle stays */
             memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+coll_eye_offset(player_head);yaw=p->yaw;pitch=p->pitch;
             player_fall=0;player_grounded=0;
             cryo_choreo_stop_exits();
@@ -26163,8 +26235,8 @@ static void level_set_map_folder(unsigned map, const char *folder) {
     campaign_valid = checkpoint_valid = 0;
 }
 
-/* game/players.c:1491-1510: a single player spawns with the scenario's starting profile 0 (map.bin). Weapons the port cannot
- * use yet (docs/MAPS.md) are skipped. */
+/* game/players.c:1491-1510: a single player spawns with the scenario's starting profile 0 (map.bin): the weapons by tag from the map's weapons.bin
+ * (loaded before this runs, level_campaign), rounds raw. A tag the table does not know is logged and skipped. */
 static void give_starting_profile(void) {
     const map_data_t *d = map_data();
     int first = -1;
@@ -26175,7 +26247,7 @@ static void give_starting_profile(void) {
     for (int i = 0; i < 2; i++) {
         int k = slot[i].tag == WPN_NONE ? -1 : weapon_kind_for_tag(slot[i].tag);
         if (k < 0) {
-            if (slot[i].tag != WPN_NONE) printf("Start profile: weapon tag %lu is not in this map's weapons.bin (weapon table loaded: %d)\n", (unsigned long)slot[i].tag, weapon_defs_loaded());
+            if (slot[i].tag != WPN_NONE && slot[i].tag != 0 && !firefight_mode) printf("Start profile: weapon tag %lu is not in this map's weapons.bin (weapon table loaded: %d)\n", (unsigned long)slot[i].tag, weapon_defs_loaded());
             continue;
         }
         if (first < 0) { first = k; weapon.kind = (unsigned)k; }
@@ -26208,7 +26280,7 @@ static int campaign_begin_state(unsigned difficulty) {
     gameplay.player.invulnerable=(uint8_t)god_mode;
     checkpoint_valid=0;skip_window=skip_saved=0;
     objective_banner_index=-1;objective_banner_until=0;scenario_help_pending=-1;   /* the old map's help banner and pending help screen (its hud messages tag, its tick clock) must not show in the next map */
-    vehicles_init(&vehicles);vehicle_accum=0;vehicle_retry_tick=0;vehicle_player_clear();   /* P-B3: a new game or a map reset has no vehicles; they are created from the campaign state */
+    vehicle_movie_keep_drop();vehicles_init(&vehicles);vehicle_accum=0;vehicle_retry_tick=0;vehicle_player_clear();   /* P-B3: a new game or a map reset has no vehicles; they are created from the campaign state */
     actor_death_reset(0);   /* M4: a new game or a map reset has no bodies; gameplay_init zeroed the tick the animators count from */
     campaign_armed=0;weapon.melee_ticks=0;air_time=0;
     player_death_reset();   /* M4: a new game or a map reset: no revert clock, no dead camera */
@@ -26386,6 +26458,7 @@ begin_map:
                 if(cinematic_load(NULL)<0) goto done;
             }
             scene_skipped=0;
+            vehicle_movie_keep_save();   /* the scene's BSP loads empty the vehicle table: OpenCE keeps the vehicles */
             if(play_campaign_scene(scene,video)<0) goto done;
             if(map_current()!=MAP_A10) cinematic_unload();
             /* a scene inside a skip window (c40's opening: (if (cinematic_skip_start) (cutscene_insertion))) skipped with START: OpenCE main_skip_cinematic
@@ -26445,6 +26518,7 @@ begin_map:
     }
 done:
     free(loaded);
+    vehicle_movie_keep_drop();   /* a scene that failed or a level that ended with the table still kept */
     loading_set_tick(NULL);
     loading_set_banner(NULL);
     cinematic_unload();dialogue_shutdown();campaign_mode=0;

@@ -31,7 +31,7 @@ Stale docs: `docs/CHECKPOINT_AUDIT.md:30-37` (says all three save modes are one 
 |---|---|---|---|---|
 | P1 | Thread `wake` events (general_save etc.) | b40, a50, d20 | mapstart_wake | committed 041f056 |
 | P2 | `game_difficulty_get_real` real, `game_difficulty_get` clamped to normal | c20, b40, c10, d40 + every user of get | mapstart_difficulty | committed 323aa22 |
-| P2b | easy_start profile table in map.bin so CAMP_EQUIPMENT gives the named profile (c20 easy: shotgun 12/48 + pistol + 4 frags; ours pistol + 2 grenades) | c20, a10 | not started | open |
+| P2b | easy_start profile table in map.bin so CAMP_EQUIPMENT gives the named profile (c20 easy: shotgun 12/48 + pistol + 4 frags; ours pistol + 2 grenades) | c20, a10 | done (profiles.bin live, level.c give_start_profile) | open |
 | P3 | c20 skippable intro + tick-0 save | c20 | mapstart_c20_skip | committed 2dd9354 |
 | P4 | Thread sleep/kill (`(sleep N <script>)`) | b40 and others | not started | open, asks the lead: snapshot format |
 | P5a | c10 placed-dead bodies (67 rows) | c10 | mapstart_c10_bodies | v4 sent: a placed body takes only a free slot beyond CORPSE_ACTOR_RESERVE (6), so at most 9 of the 24 resident stand; one try per body per pool emptying; the ordered pass (nearest to the eye first) runs once the recycler's object events are quiet (3 frames) or at a BSP load / checkpoint restore; host harness over the real level.c block + corpse.c |
@@ -160,7 +160,7 @@ The gate (`tests/test_campaign_load.py`) was committed as 4ae3cc6; it names the 
 ## P2b: starting profiles (done)
 
 `player_add_equipment` (players.c:4593) gives the profile the script names: `campaign/profiles.bin` (convert_campaign.py `profile_blob`), `level.c give_start_profile`. c20 Easy: `easy_start` with reset (shotgun 12/48, pistol 12/60, 4 frags).
-a10 `bridge0_profile` (no reset): pistol 6/48 = 54 rounds, no grenades, as OpenCE (it was 60 rounds + 2 grenades). Small departures: `weapon_give` fills the magazine to its cap (6/48 -> 12/42, same total); grenades clamp at `GP_GRENADE_MAX` 4.
+a10 `bridge0_profile` (no reset): pistol 6/48 = 54 rounds, no grenades, as OpenCE (it was 60 rounds + 2 grenades). Small departure: grenades clamp at `GP_GRENADE_MAX` 4.
 A call with no reset on an unarmed player clears weapon_init's hidden pistol first (keeps grenades); on an armed player it adds ammo and never switches the weapon in hand (OpenCE readies the primary only with reset_equipment).
 a10's equipment event is in `mission_shoot`, after the x20 movie: the old end-of-x20 gift (`weapon_give pistol 60`, `level.c` movie branch) is removed so a watched x20 and a skipped one (cinematic_skip_start save, unarmed) both reach the event unarmed and get the same 54 rounds.
 Further departure: OpenCE's reset also zeroes the unit's shield and body vitality and then adds the profile's modifier (players.c:4618-4620, :4654-4657); the port keeps the player's health and shield (c20 Easy).

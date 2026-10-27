@@ -159,6 +159,21 @@ int main(void) {
         self.assertIn("GP_HITF_KILLED_INSTANTLY", voice)
         self.assertNotIn("GP_PART_HEAD", voice)
 
+    def test_vehicle_table_survives_a_baked_scene_reload(self):
+        """a30 cutscene_bridge: OpenCE keeps the Warthog (objects survive a BSP switch); the port's scene reload empties the table, so it is kept across the scene."""
+        source = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        movie = source.index("if(event && event->type==CAMP_MOVIE) {")
+        self.assertLess(source.index("vehicle_movie_keep_save();", movie), source.index("play_campaign_scene(scene,video)", movie))
+        apply = self._function(source, "static void vehicle_movie_keep_apply(void) {")
+        self.assertIn("cinema_mode", apply)             # the scene's own BSP load leaves it for the gameplay load
+        self.assertIn("movie_keep_bsp == vehicle_bsp", apply)
+        load = self._function(source, "static void vehicle_models_load(")
+        self.assertLess(load.index("vehicle_checkpoint_apply();"), load.index("vehicle_movie_keep_apply();"))
+        restore = self._function(source, "static void vehicle_checkpoint_restore(void) {")
+        self.assertIn("vehicle_movie_keep_drop();", restore)   # a revert's table is the checkpoint's
+        tele = source.index("if(e.type==CAMP_TELEPORT) {")
+        self.assertIn("vehicle_player_leave();", source[tele:tele + 700])   # hs_object_orient: a seated unit leaves the seat first
+
     def test_campaign_refuses_a_missing_or_old_weapons_bin(self):
         source = (ROOT / "src/level.c").read_text(encoding="utf-8")
         start = source.index('weapon_defs_load_file(map_file("weapons.bin"))')

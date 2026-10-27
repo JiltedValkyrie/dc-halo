@@ -3,6 +3,7 @@
 (convert_bsp.py). Runtime: src/texanim.h (the record, the OpenCE evaluator); docs/CAMPAIGN_PRESENTATION.md "Texture animation".
 
   python tools/assets/texanim.py census [--map a10 ...]     every animated shader of the maps and what the port draws of it
+  python tools/assets/texanim.py census-device a30 ...      the models whose animation reads a live device input (machines, controls)
 
 CONFIRMED (OpenCE, <OpenCE checkout>/source):
   shaders/shaders.c:563-697 shader_texture_animation_evaluate (u / v / r function, period, phase, scale, source; r_center; map scale, offset,
@@ -30,10 +31,11 @@ import object_functions as of  # noqa: E402  (B2: the 64 byte OpenCE object func
 
 RECORD = struct.Struct("<HBB3Bx3Bx3f3f3f2f2f2fff")   # src/texanim.h texanim_rec_t
 assert RECORD.size == 80
-MODEL_HEADER = struct.Struct("<BBH4B4f8x")              # src/texanim.h texanim_model_hdr_t
+MODEL_HEADER = struct.Struct("<BBH4B4f8x")              # src/texanim.h texanim_model_hdr_t; bytes 24..27 of the pad hold in_mode[4] (the device input modes, set by model_section)
 assert MODEL_HEADER.size == 32
 UV, GAIN = 1, 2                                         # record flags (TEXANIM_UV, TEXANIM_GAIN)
 IN_REST, IN_VEHICLE, IN_MOUTH = 0, 1, 2                 # TEXANIM_IN_*
+IN_DEVICE = 5                                           # a machine / control input (device a..d in): the live device, src/objfunc.h OBJFUNC_DEVICE_* mode in the header
 IN_TREAD_LEFT, IN_TREAD_RIGHT = 3, 4                    # 9c TREADS: a vehicle's `left / right tread position` (units/vehicles.c:716-722), read from the runtime's tank state
 TREAD_MODES = {"left tread position": IN_TREAD_LEFT, "right tread position": IN_TREAD_RIGHT}
 WAVES = of.WAVES
@@ -164,6 +166,7 @@ def shader_record(shader, index, model=False):
 # ---- object functions of a model (the sources A..D out of a DCMD record) ----
 OBJECT_REST = {"body vitality": 1.0, "shield vitality": 1.0, "alive": 1.0, "random constant": 0.5, "compass": 0.5}
 DEVICE_REST = {"power": 1.0}
+DEVICE_MODES = ("none", "power", "change in power", "position", "change in position", "locked", "delay")   # = OBJFUNC_DEVICE_* (src/objfunc.h)
 UNIT_REST = {"can blink": 1.0}
 
 
@@ -177,10 +180,13 @@ def model_object(m, model_tag):
 
 
 def rest_incoming(obj):
-    """-> (kinds[4], values[4]): per incoming a..d where the port takes it and its value at rest (module docstring HYPOTHESIS)."""
-    kinds, values = [IN_REST] * 4, [0.0] * 4
+    """-> (kinds[4], values[4], modes[4]): per incoming a..d where the port takes it, its value at rest (module docstring HYPOTHESIS) and, for a device
+    input (IN_DEVICE), the OBJFUNC_DEVICE_* mode the runtime reads from the live device (devices.c:297-298 device_export_function_values): the rest
+    value stays the fallback where no device is live. Before this a machine's position / locked / delay inputs read 0 for ever: the a30 bridge deck
+    (fade source = a out = position) drew at gain 0."""
+    kinds, values, modes = [IN_REST] * 4, [0.0] * 4, [0] * 4
     if obj is None:
-        return kinds, values
+        return kinds, values, modes
     n = obj.node
     for i, k in enumerate("abcd"):
         mode = str(n.get(f"{k} in") or "none")
@@ -191,9 +197,11 @@ def rest_incoming(obj):
                 values[i] = table.get(mode, 0.0)
                 if mode == "mouth aperture":
                     kinds[i] = IN_MOUTH
+                if field.startswith("device") and mode in DEVICE_MODES and mode != "power":   # power stays the rest value 1 (a device placed on): those blobs stay byte identical
+                    kinds[i], modes[i] = IN_DEVICE, DEVICE_MODES.index(mode)
         if f"vehicle {k} in" in n and str(n[f"vehicle {k} in"] or "none") != "none":
             kinds[i], values[i] = TREAD_MODES.get(str(n[f"vehicle {k} in"]), IN_VEHICLE), 0.0   # 9c TREADS: the tread inputs have their own kind
-    return kinds, values
+    return kinds, values, modes
 
 
 def model_section(m, tag, shaders, extra_notes=None):
@@ -212,9 +220,10 @@ def model_section(m, tag, shaders, extra_notes=None):
         raise ValueError(f"{tag.path}: {len(recs)} animated shaders (the runtime lookup holds 254)")
     obj = model_object(m, tag)
     count, fns = of.pack_object_functions(obj.node) if obj is not None and "functions" in obj.node else (0, b"")
-    kinds, values = rest_incoming(obj)
-    head = MODEL_HEADER.pack(count, int(obj is not None and obj.cls == "vehi"), len(recs), *kinds, *values)
-    return head + fns + b"".join(pack_record(r) for r in recs)
+    kinds, values, modes = rest_incoming(obj)
+    head = bytearray(MODEL_HEADER.pack(count, int(obj is not None and obj.cls == "vehi"), len(recs), *kinds, *values))
+    head[24:28] = bytes(modes)   # zero unless a device input is read live: such blobs stay byte identical
+    return bytes(head) + fns + b"".join(pack_record(r) for r in recs)
 
 
 def extend_dcmd(blob, section):
@@ -273,9 +282,29 @@ def census(names):
                     print(f"  {cls} {t.index:5} {t.path:70} {note}  flags {r['flags']} fade {r['fade_src']}")
 
 
+def census_device(names):
+    """Every model whose texture animation reads a device input (IN_DEVICE): the models whose blob changes with the live device input."""
+    import halotags as ht
+    for name in names:
+        m = ht.load_map(name)
+        print(f"== {name}")
+        for t in m.find("mode"):
+            shaders = [s for s in t.node["shaders"] if s["shader"]]
+            if not any(shader_record(s["shader"], i, model=True)[0] for i, s in enumerate(shaders)):
+                continue
+            obj = model_object(m, t)
+            if obj is None:
+                continue
+            kinds, values, modes = rest_incoming(obj)
+            if IN_DEVICE in kinds:
+                print(f"  model {t.index:5} {t.path:60} object {obj.cls} {obj.path}  " + " ".join(f"{'abcd'[i]}={DEVICE_MODES[modes[i]]}" for i in range(4) if kinds[i] == IN_DEVICE))
+
+
 if __name__ == "__main__":
     args = sys.argv[1:]
-    if args[:1] == ["census"]:
+    if args[:1] == ["census-device"]:
+        census_device([a for a in args[1:] if not a.startswith("--")] or ["a10"])
+    elif args[:1] == ["census"]:
         census([a for a in args[1:] if not a.startswith("--")] or ["a10"])
     else:
         print(__doc__)

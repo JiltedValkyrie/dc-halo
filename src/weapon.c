@@ -834,7 +834,8 @@ unsigned weapon_give(weapon_t *w, unsigned kind, unsigned rounds) {
 
 /* players.c:4547 create_weapon writes rounds_loaded and rounds_total raw, with no clamp to the tag's maximum (a50 sniper 4/64 where the pickup
  * cap is 24, a10 bridge0 pistol 6/48). Only the starting profile (level.c give_starting_profile / give_start_profile) calls this; every pickup
- * goes through weapon_give / weapon_add_ammo and keeps the cap. A weapon already held gets loaded + reserved added to its reserve. */
+ * goes through weapon_give / weapon_add_ammo and keeps the cap. A weapon already held gets loaded + reserved added to its reserve, uncapped:
+ * DEPARTURE (OpenCE makes a second weapon object, units.c:8414; the port has one slot per kind). */
 unsigned weapon_give_raw(weapon_t *w, unsigned kind, unsigned loaded, unsigned reserved) {
     if (!kind_exists(kind)) return 0;
     if (w->slots[kind].owned) {
