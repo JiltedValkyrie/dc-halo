@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Minimal read-only Halo 2 (Xbox retail, cache version 8) map reader: tag table, string ids, render_model geometry, bitmaps.
+"""Minimal read-only Halo 2 (Xbox retail, cache version 8) map reader: tag table, string ids, render_model geometry, bitmaps, animation
+rotations (jmad codecs 1 and 3 only: animation_rotations).
 
   python tools/assets/h2map.py export/h2/maps/01b_spacestation.map [--find cortana]
 
@@ -257,6 +258,75 @@ class H2Map:
             raise H2Error(f"{name} section {index}: {len(tris)} strip triangles, the section says {ntris}")
         return dict(positions=pos, uvs=uv, normals=normals, bones=bones, weights=weights,
                     triangles=np.array(tris, np.int64), materials=np.array(mats, np.int64))
+
+    # ------------------------------------------------------------------------------------------------ animation graph (jmad)
+    def animation_graph(self, name: str) -> dict:
+        """jmad -> dict(nodes [names], animations [dict(name, frames, group, offset, default_size, data_size)], groups [(size, locator)]).
+        Field offsets (read off Cortana's graph 2026-10-27, docs/dce_notes h2_cortana_hair.md): +0x0C skeleton nodes (32 B, name string
+        id first), +0x2C animations (108 B), +0xAC resource groups (20 B: owner datum, size, raw locator, ...). Animation element: +0x00
+        name string id, +0x14 frame count u16, +0x24 resource group s16, +0x28 offset in the group s32, +0x42 default (static) data
+        size u16, +0x48 animated data size u32. CONFIRMED by the sums: default + animated + the 72 B node flags fill the group exactly."""
+        m, o = self.m, self.tag_offset("jmad", name)
+        nn, no = self.block(o, 0x0C)
+        an, ao = self.block(o, 0x2C)
+        gn, go = self.block(o, 0xAC)
+        groups = [struct.unpack_from("<II", m, go + 20 * k + 4) for k in range(gn)]
+        anims = []
+        for k in range(an):
+            e = ao + 108 * k
+            anims.append(dict(name=self.sid(self.u32(e)), frames=struct.unpack_from("<H", m, e + 0x14)[0],
+                              group=struct.unpack_from("<h", m, e + 0x24)[0], offset=struct.unpack_from("<i", m, e + 0x28)[0],
+                              default_size=struct.unpack_from("<H", m, e + 0x42)[0], data_size=struct.unpack_from("<I", m, e + 0x48)[0]))
+        return dict(name=name, nodes=[self.sid(self.u32(no + 32 * k)) for k in range(nn)], animations=anims, groups=groups)
+
+    def animation_rotations(self, graph: dict, name: str) -> tuple:
+        """One animation's node rotations -> (frames, {node index: (frames, 4) quaternion x y z w}), the render model's convention (a
+        static eye or toe track equals the bind rotation to 0.02 degrees). Nodes with no track are absent (they keep the bind rotation).
+        Only the codecs read off the data (2026-10-27, Cortana's idle var0, turns, emotions, phonemes) are decoded:
+          blob = [default data][animated data][node flags: static rot, trans, scale, animated rot, trans, scale; 12 B each, bit = node]
+          codec header 32 B: type u8, rotation count u8, translation count u8, scale count u8, two floats, then u32 offsets / strides.
+          type 1 (default data, static): int16 x4 per rotation (/32767) from +32, then float x3 per translation.
+          type 3 (animated): u32 @12 translation data offset, @16 scale data offset, @20 rotation track stride (frames x 8), @24
+          translation stride (frames x 12), @28 scale stride (frames x 4); the rotation tracks from +32, one per animated node, int16 x4 a frame.
+        The keyframe codecs (types 4, 6, 8: most of her idles and posings) are not decoded: H2Error."""
+        a = next((x for x in graph["animations"] if x["name"] == name), None)
+        if a is None:
+            raise H2Error(f"{graph['name']}: no animation {name!r}")
+        size, locator = graph["groups"][a["group"]]
+        blob = self.raw(locator, size)[a["offset"]:]
+        ds, cs, frames = a["default_size"], a["data_size"], a["frames"]
+        if a["offset"] + ds + cs + 72 > size:
+            raise H2Error(f"{name}: data runs past its resource group")
+        flags = blob[ds + cs:ds + cs + 72]
+        def bits(b):
+            v = int.from_bytes(b, "little")
+            return [i for i in range(len(b) * 8) if v >> i & 1]
+        static_rot, animated_rot = bits(flags[0:12]), bits(flags[36:48])
+        out = {}
+        d = blob[:ds]
+        if static_rot:
+            if d[0] != 1 or d[1] != len(static_rot):
+                raise H2Error(f"{name}: default data codec {d[0]} with {d[1]} rotations (expected type 1, {len(static_rot)})")
+            q = np.frombuffer(d, "<i2", 4 * len(static_rot), 32).reshape(-1, 4) / 32767.0
+            for i, node in enumerate(static_rot):
+                out[node] = np.repeat(q[i:i + 1], frames, 0)
+        c = blob[ds:ds + cs]
+        if animated_rot:
+            if c[0] != 3:
+                raise H2Error(f"{name}: animated codec {c[0]} is not decoded (only type 3, the 8 byte quantized rotations)")
+            if c[1] != len(animated_rot):
+                raise H2Error(f"{name}: codec says {c[1]} rotations, the flags {len(animated_rot)}")
+            stride, = struct.unpack_from("<I", c, 20)
+            if stride != frames * 8 or 32 + stride * len(animated_rot) > cs:
+                raise H2Error(f"{name}: rotation stride {stride} does not fit {frames} frames")
+            for i, node in enumerate(animated_rot):
+                out[node] = np.frombuffer(c, "<i2", frames * 4, 32 + i * stride).reshape(frames, 4) / 32767.0
+        for node, q in out.items():
+            n = np.linalg.norm(q, axis=1)
+            if np.abs(n - 1.0).max() > 0.01:
+                raise H2Error(f"{name}: node {node} rotations are not unit quaternions ({n.min():.3f}..{n.max():.3f}): wrong layout")
+            out[node] = q / n[:, None]
+        return frames, out
 
     # ------------------------------------------------------------------------------------------------ shaders, bitmaps
     def p8_bump_indices(self, name: str, index: int = 0) -> np.ndarray:

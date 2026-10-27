@@ -13,6 +13,29 @@ float frame_pace_dt(unsigned interval, float measured) {
     return measured;
 }
 
+void frame_pace_auto_init(frame_pace_auto_t *a) {
+    const frame_pace_auto_t zero = { 1u, 0u, 0u, 0u, FRAME_PACE_HOLD, FRAME_PACE_FAST_FAIL, 0u, 0u };
+    *a = zero;
+}
+
+int frame_pace_auto_step(frame_pace_auto_t *a, uint32_t took, uint32_t work_us) {
+    if (a->interval == 1u) {
+        if (a->since_rise < FRAME_PACE_FAST_FAIL) a->since_rise++;
+        if (took > 1u) a->misses++;
+        if (a->misses >= FRAME_PACE_DROP_MISSES) {
+            a->hold = a->since_rise < FRAME_PACE_FAST_FAIL ? (a->hold * 2u > FRAME_PACE_HOLD_MAX ? FRAME_PACE_HOLD_MAX : a->hold * 2u) : FRAME_PACE_HOLD;
+            a->interval = FRAME_PACE_CAP30; a->frames = a->misses = a->calm = 0u; a->drops++;
+            return 1;
+        }
+        if (++a->frames >= FRAME_PACE_WINDOW) a->frames = a->misses = 0u;
+        return 0;
+    }
+    a->calm = took <= FRAME_PACE_CAP30 && work_us < FRAME_PACE_CALM_US ? a->calm + 1u : 0u;
+    if (a->calm < a->hold) return 0;
+    a->interval = 1u; a->calm = a->frames = a->misses = a->since_rise = 0u; a->rises++;
+    return -1;
+}
+
 #ifdef _arch_dreamcast
 #include <kos.h>
 #include <dc/vblank.h>
@@ -35,12 +58,14 @@ uint32_t frame_pace_count(void) {
     return vbl_count;
 }
 
-void frame_pace_wait(unsigned interval) {
+unsigned frame_pace_wait(unsigned interval) {
     if (!vbl_hooked) {
         vbl_hook();   /* the first present: nothing to wait for */
-        return;
+        return 0u;
     }
     while (frame_pace_remaining(vbl_count, vbl_last, interval)) thd_pass();
-    vbl_last = vbl_count;
+    const uint32_t now = vbl_count, took = now - vbl_last;
+    vbl_last = now;
+    return took;
 }
 #endif

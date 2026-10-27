@@ -203,6 +203,51 @@ def dcmd_v2(with_env=True, with_tier=True):
     return bytes(out), offs, secs
 
 
+class LayerTests(unittest.TestCase):
+    """The viewer's CE layers (texanim.py layer_rows / extend_layers; level.c load_model_texanim, draw_regions behind BRIDGE > CE PULSE)."""
+
+    def test_bridge_like_shader_gives_its_three_pulse_layers(self):
+        def pulse(v_scale, period):
+            return fmap(1933, **{"color function": "add", "map v scale": v_scale, "v animation function": "slide", "v animation period": period})
+        sh = chicago([dict(fmap(1932), **{"color function": "add"}), pulse(5.0, 10.0), pulse(3.0, 6.0), pulse(1.0, -16.0)], fade="a out")
+        rows = ta.layer_rows([{"shader": sh}])
+        self.assertEqual([t for t, _ in rows], [1933, 1933, 1933])
+        self.assertEqual([r["period"][1] for _, r in rows], [10.0, 6.0, -16.0])
+        self.assertEqual([r["map_scale"] for _, r in rows], [(1.0, 5.0), (1.0, 3.0), (1.0, 1.0)])
+        self.assertTrue(all(r["flags"] == ta.UV | ta.GAIN and r["fade_src"] == 1 and r["index"] == 0 for _, r in rows))
+
+    def test_no_layers_for_static_other_colour_function_or_the_drawn_bitmap(self):
+        static = chicago([fmap(10), dict(fmap(11), **{"color function": "add"})])
+        multiply = chicago([fmap(10), fmap(11, **{"color function": "multiply", "u animation function": "slide"})])
+        same = chicago([fmap(10), fmap(10, **{"color function": "add", "u animation function": "slide"})])
+        blend = chicago([fmap(10), fmap(11, **{"color function": "add", "u animation function": "slide"})])
+        blend.tag.node["framebuffer blend function"] = "alpha blend"
+        for sh in (static, multiply, same, blend):
+            self.assertEqual(ta.layer_rows([{"shader": sh}]), [])
+
+    def test_extend_layers(self):
+        blob, _, _ = dcmd_v2()
+        self.assertEqual(ta.extend_layers(blob, []), blob)   # no rows: byte identical
+        with self.assertRaises(ValueError):
+            ta.extend_layers(blob, [(1, record())])   # needs the v3 texanim section first
+        v3 = ta.extend_dcmd(blob, ta.MODEL_HEADER.pack(0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0) + ta.pack_record(record()))
+        out = ta.extend_layers(v3, [(1933, record(index=2)), (1933, record(index=2))])
+        off, count = struct.unpack_from("<II", out, 104)
+        self.assertEqual((off % 32, count, len(out) - off), (0, 2, 2 * ta.LAYER_SIZE))
+        self.assertEqual(struct.unpack_from("<I", out, off)[0], 1933)
+        self.assertEqual(out[:104], v3[:104])
+
+    def test_only_the_gallery_converts_layers_and_the_runtime_gates_them(self):
+        conv = (Path(__file__).resolve().parents[1] / "tools/assets/convert_models.py").read_text(encoding="utf-8")
+        self.assertIn("        if GALLERY:   # the viewer's CE layers", conv)
+        level = (Path(__file__).resolve().parents[1] / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("if (ta_layers_on && m->ta_layer && translucent)", level)
+        self.assertEqual(level.count("ta_layers_on = gallery_halo[GH_B_CE] > 0.5f;"), 1)   # only the viewer turns them on
+        self.assertIn("ta_layers_on = 0;", level)
+        self.assertIn("m->ta_layer[i].pad[0] = find_entry(m->ta_layer[i].tag, 0);", level)
+        self.assertIn("const float turns = gallery_on ? gallery_pulse_turns : texanim_t * h[GH_B_SPEED];", level)   # her PULSE in the game
+
+
 class FormatTests(unittest.TestCase):
     def test_extend_dcmd(self):
         blob, offs, secs = dcmd_v2()

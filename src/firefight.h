@@ -75,6 +75,18 @@ static inline int ff_arena_music(int row) { return row == FF_ARENA_TERMINUS ? FF
  * `contract` the OUTPOST MISSIONS contract the piece is baked for; pick FF_PICK_CONTRACT: no ARENA row (level_firefight_arenas and firefight_bsp_arena_find skip it until M3 hosts the contracts).
  * Memory: the new fields sit in the old padding after `arena` and the counts; the nogo pointer is the only new word (4 bytes a row on the SH-4). */
 #define FF_PICK_CONTRACT 0xFF
+/* SEALS (her request 2026-10-27: "Since areas are removed from the map BSP add the bolthead sealed doors or the simple energy shield style perimeter the open area waves have to block the door
+ * off"; Halo: DCE DEPARTURE, no OpenCE counterpart). A run keeps the level's scenery but none of its machines (level.c firefight_bsp_scenery), so every doorway out of the play area is an open
+ * hole. arena_bake.py find_seals puts a sealer on each render portal that leads out of it (door sized, upright, reached from area floor): an upright rectangle over the portal, centre c (x, y),
+ * horizontal unit normal n, half width `half` along (-n.y, n.x), from z0 (the sill) to z1. Solid both ways for every sweep (ff_barrier_trace: bodies, bullets, grenades, sight lines), the
+ * portal shut for the units' routes (level.c ai_portal_blocked), drawn as the barrier's glow (2 triangles, near the camera only); door_row >= 0: the level's own closed door of the .pl row
+ * stands there instead (drawn in its bind pose, the glow is not). */
+#define FF_SEALS_MAX 24
+typedef struct {
+    float c[2], n[2], half, z0, z1;
+    int16_t portal;                      /* the BSP's render portal it shuts */
+    int16_t door_row;                    /* the .pl row of the door drawn there, -1: the glow wall */
+} ff_seal_t;
 typedef struct {
     const char *map;                     /* the host map's id (map_info()->id): "b30", "c40" */
     uint8_t arena;                       /* FF_ARENA_PURGATORY / FF_ARENA_TERMINUS */
@@ -93,6 +105,8 @@ typedef struct {
     const char *name;                    /* the ARENA row's name (LANDFALL, HIGH GROUND, ICEFALL, WHITEOUT), a contract piece's place (MESS HALL ...) */
     uint8_t pick;                        /* its index in the ARENA row (FF_PICKS), FF_PICK_CONTRACT: none (contract-only) */
     const ff_nogo_t *nogo;               /* the kill volumes and no-go cells (firefight_nogo.h), NULL none */
+    uint8_t seal_count;                  /* SEALS: the doorways shut (see ff_seal_t), 0 none */
+    const ff_seal_t *seal;
 } ff_bsp_arena_t;
 /* The spawn scale (1 exactly for near_dm 100) and the floor trace's lift in wu. */
 static inline float ff_bsp_spawn_scale(const ff_bsp_arena_t *a) { return (float)a->near_dm / 100.0f; }
@@ -753,7 +767,7 @@ static inline int ff_trace(const ff_world_t *w, const float a[3], const float b[
     }
     /* the barrier: the centre stays within the radius - radius of the axis (a BSP arena's centre, else the origin); the normal faces the arena. */
     {
-        float n[3];
+        float n[3] = { 0.0f, 0.0f, 0.0f };   /* (set by a hit only) */
         const float t = ff_barrier_trace(w, a, b, radius, n);
         if (t < hit->fraction) { hit->fraction = t; hit->normal[0] = n[0]; hit->normal[1] = n[1]; hit->normal[2] = n[2]; found = 1; }
     }
@@ -775,8 +789,34 @@ static inline int ff_trace(const ff_world_t *w, const float a[3], const float b[
 /* The barrier alone: the fraction (1 = none) of a sphere of `radius` swept a -> b before its centre leaves the circle of radius - radius round the axis, and the wall's normal (facing the
  * arena, level). A body already outside stops at once (fraction 0) when it moves further out; moving back in is free. ff_trace uses it, and so does level.c for the OpenCE mover's walk
  * (player_clip / bip_world_clip), which does not go through coll_trace (her second playtest, addendum 3 G: "she can walk through the barrier" on a BSP arena). */
+/* SEALS: the fraction (1 = none) of a sphere of `radius` swept a -> b before it meets one of the arena's sealers (ff_seal_t), and that wall's normal (facing the side a is on). Each is two
+ * sided: a sweep that starts within `radius` of the wall stops at once when it goes deeper and is free to back off, as the barrier treats a body on its line. */
+static inline float ff_seal_trace(const ff_bsp_arena_t *ar, const float a[3], const float b[3], float radius, float normal[3]) {
+    float best = 1.0f;
+    const shz_vec2_t pa = shz_vec2_init(a[0], a[1]), pb = shz_vec2_init(b[0], b[1]);
+    for (unsigned i = 0; i < ar->seal_count; i++) {
+        const ff_seal_t *s = &ar->seal[i];
+        const shz_vec2_t c = shz_vec2_init(s->c[0], s->c[1]), n = shz_vec2_init(s->n[0], s->n[1]);
+        const float sa = shz_vec2_dot(shz_vec2_sub(pa, c), n), sb = shz_vec2_dot(shz_vec2_sub(pb, c), n);
+        if ((sa > radius && sb > radius) || (sa < -radius && sb < -radius)) continue;   /* the whole sweep on one side, clear of it */
+        const float side = sa >= 0.0f ? 1.0f : -1.0f;
+        float t;
+        if (sa * side <= radius) {   /* starts on the wall: stop when going deeper, backing off is free */
+            if ((sb - sa) * side >= 0.0f) continue;
+            t = 0.0f;
+        } else t = (sa - side * radius) / (sa - sb);   /* sa and sb differ: b is within radius of the wall or past it */
+        if (t >= best) continue;
+        const float pz = a[2] + (b[2] - a[2]) * t;
+        const float along = shz_vec2_dot(shz_vec2_sub(shz_vec2_lerp(pa, pb, t), c), shz_vec2_init(-s->n[1], s->n[0]));
+        if (along > s->half + radius || along < -s->half - radius || pz < s->z0 - radius || pz > s->z1 + radius) continue;   /* past its edges: the doorway's frame is the level's */
+        best = t;
+        normal[0] = side * s->n[0]; normal[1] = side * s->n[1]; normal[2] = 0.0f;
+    }
+    return best;
+}
+
 static inline float ff_barrier_trace(const ff_world_t *w, const float a[3], const float b[3], float radius, float normal[3]) {
-    float fraction = 1.0f;
+    float fraction = w->bsp && w->bsp->seal_count ? ff_seal_trace(w->bsp, a, b, radius, normal) : 1.0f;   /* SEALS: the doorways out of the play area, barrier or not */
     if (!ff_barrier_on(w)) return fraction;   /* OUTPOST M2: a room's walls contain the fight, no barrier */
     {
         const float lim = ff_radius(w) - radius, lim2 = lim * lim, ox = ff_origin_x(w), oy = ff_origin_y(w);
@@ -787,7 +827,7 @@ static inline float ff_barrier_trace(const ff_world_t *w, const float a[3], cons
             const float qb = 2.0f * shz_vec2_dot(va, vd), disc = qb * qb - 4.0f * qa * c;
             float t = 0.0f;
             if (c >= 0.0f) {                                /* already outside: stop when going further out (the slide pushes along the wall); coming back in is free */
-                if (qb <= 0.0f) return 1.0f;
+                if (qb <= 0.0f) return fraction;   /* (SEALS: a sealer met on the way still counts) */
                 t = 0.0f;
             } else if (disc > 0.0f) {
                 t = (-qb + shz_sqrtf(disc)) / (2.0f * qa);

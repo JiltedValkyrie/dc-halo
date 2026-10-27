@@ -227,6 +227,54 @@ The flesh gain (1.6 over 1 / BODY) and the tint mix (0.5) are tuning, set by eye
 
 **Credits.** `SH4DER-DC Copyright (c) 2026 Jilted Valkyrie`, as for the sword.
 
+## Hair (option A: Halo 2's own hair keyframes, no physics; her pick 2026-10-27)
+
+**What Halo 2 does (read off `01b_spacestation.map`; recorded in the decomp clone `docs/dce_notes/h2_cortana_hair.md`).**
+- CONFIRMED: she has no physics model, no collision model and no cloth or antenna widget. Her hair moves only by skeleton keyframes. Her 12 hair
+  bones are 35-40 (`hair_{l,r}_{back,bangs,mid}1`) and 44-49 (the `...2` children): six chains of two, and every one of her 31 clips has rotation tracks on them.
+- CONFIRMED: the jmad animation data layout, read on her graph:
+  - jmad blocks: +0x0C nodes (32 B), +0x2C animations (108 B), +0xAC resource groups (20 B).
+  - animation element: +0x14 frames, +0x24 group, +0x28 offset in the group, +0x42 default data size u16, +0x48 animated data size u32. The default
+    data, the animated data and 72 B of node flags fill the group exactly.
+  - codec header (32 B): type, rotation, translation and scale counts, two floats, then offsets and strides.
+  - type 1 (the default / still data): int16 x4 per rotation, /32767.
+  - type 3 (animated): one track per animated node, int16 x4 a frame, track stride = frames x 8, translations after the rotations.
+  - The quaternions are the render model's convention: her still eye and toe tracks equal the bind rotation within 0.02 degrees.
+- Not decoded: the keyframe codecs (types 4, 6, 8). Most of her idles and posings use them, but one clip is enough for the loop.
+- LIKELY: 30 animation frames a second (Halo 2's 30 Hz tick).
+- Her idle `combat:unarmed:idle:var0` is codec 3, 100 frames, and loops: frame 99 equals frame 0 within 0.07 degrees.
+  - Relative to the head, the root bones sway 0.4-0.7 degrees and the tips 1.8-2.6 degrees about a steady hang of 2-10 degrees off the bind.
+
+**DCE (`tools/assets/h2_cortana.py hair_overlay`, `custom_models.hair_section`, `src/level.c` `CORTANA_HAIR`).**
+- The bake (`hair_overlay`):
+  - Per hair bone and frame: its rotation relative to the head, as the head-frame turn from its bind orientation.
+  - The bones of each Halo 1 hair node (`BONE_MAP`: both back chains -> 26 `frame hair back`, bangs -> 27 `frame hair front`, left mid -> 28,
+    right mid -> 29) are averaged, weighted by their skin weight in her mesh.
+  - The loop's own mean is taken out. The 2-10 degree hang is not kept, so the hair rests where the approved package puts it and only the motion is added.
+  - The turn is carried into the Halo 1 bind model space through the head's bind frame.
+  - Each node turns about the bind origin of its Halo 2 root bones, put in Halo 1 space the way their vertices are.
+- The loop:
+  - 99 frames = 3.3 s, resampled to 50 keys (15 Hz).
+  - Peaks: back 1.23, front 0.96, left 1.46, right 1.30 degrees.
+  - 6 degree cap: the bake stops above it, and the runtime refuses the section.
+- The data: package `hair.json` (4.4 KB of text), turned into the DCMD HAIR section by `apply_preferred_models`.
+  - Size: 1680 B (16 B header, 16 B per node, 4 x 50 x 8 B keys).
+  - It is found through a part-less, bitmap-less shader record: flag bit 19, `MODEL_SHADER_HAIR`, with permutation = offset / 32. Bits 0..7 are all taken.
+  - The gallery's id renumbering does not touch the record's permutation and flags.
+- Check against Halo 2 (her 158 hair vertices, relative to the head, about the loop mean): Halo 2 peaks at 0.00066 wu and the DCE loop at 0.00063 wu.
+  The DCE mean is a little higher (0.00019 vs 0.00014 wu), because one Halo 1 node moves a whole chain rigidly.
+- Runtime (`cortana_hair_apply`):
+  - Sampled on the texture clock, so a pause freezes it.
+  - Two keys are blended with `shz_quat_nlerp`, and the turn matrix comes from `anim_mat_from`.
+  - skin[node] = skin[node] x turn (`anim_mat_mul`, XMTRX), so the loop rides every clip, cutscene and viewer pose.
+  - It is applied once per fresh pose: in `draw_models` right after the pose (before the matcap copy, never on a copied pose), and in the viewer in `gallery_pose`.
+  - Cost: 4 nodes x (an nlerp, a quaternion to matrix, a 3x4 multiply), about 2 µs a frame per Cortana. RAM: the 1680 B stay in her model blob.
+- Honest scale: it is subtle. The hair tips move at most 0.00066 wu, about 2 % of her head height (0.029 wu). That is what Halo 2's idle does.
+  Option B (a simulated sway in the viewer) is a separate, later step.
+- Rebuild: `python tools/assets/h2_cortana.py`, then the preferred-models step for a10 / b40 / c40 / d40 (her package gains `hair.json`; its hash
+  changes, so `apply_preferred_models` rebuilds her model). Tests: `tests/test_cortana_hair.py`, `tests/test_custom_models.py` (HairSection),
+  `tests/test_h2map.py` (AnimationCodecs), `tests/test_h2_cortana.py` (the real-data loop).
+
 ## Open for her / the lead
 
 1. Her yes to commit (her hold).

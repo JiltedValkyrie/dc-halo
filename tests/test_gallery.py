@@ -418,7 +418,7 @@ class WordingTests(unittest.TestCase):
         self.assertIn("NO ANIMATIONS FOR THIS MODEL", hud)
         for doc in ("docs/GAME_GUIDE.md", "docs/CONTROLS.md"):
             text = (ROOT / doc).read_text(encoding="utf-8")
-            start = text.index("DREAMCAST MAGIC")
+            start = text.index("ONI DATABASE")
             self.assertNotIn("animation graph", text[start:start + 6000], doc)
 
 
@@ -551,7 +551,17 @@ class WiringTests(unittest.TestCase):
         # sword's bloom, the bridge deck; live sliders, the values on the HUD and on the serial log, viewer only
         d = function("gallery_halo_draw")
         self.assertIn("sh4der_bloom_disc_feather(xyz, level, centre, h[GH_SIZE] * scale, h[GH_FEATHER], eye, h[GH_BRIGHT], GALLERY_HALO_RIM);", d)
-        self.assertIn("prim_world(top ? &sh4der_header_top : &sh4der_header);", d)   # ON TOP: depth compare ALWAYS
+        self.assertIn("prim_world(top ? &sh4der_header_top : &sh4der_header);", d)   # DRAW: TEST (depth tested) or ON TOP (depth compare ALWAYS)
+        self.assertIn("if (top) emit_z_scale = 8.0f;", d)   # only ON TOP pushes its depth nearest: TEST keeps its real depth against walls
+        self.assertIn("gallery_sword_check(readout, sizeof(readout));", function("gallery_hud_draw"))   # the sword check line on screen
+        cv = function("cortana2_part_vertices")   # SHADE: per vertex in her own pass, by bone group; the SOLID pass is that glow alone
+        self.assertIn("if (cortana_shade.groups >> g & 1u) {", cv)
+        self.assertIn("shz_inv_sqrtf_fsrra(shz_mag_sqr3f(dx, dy, dz))", cv)
+        self.assertIn("if (cortana_shade.solid_pass)", cv)
+        self.assertIn("if (CORTANA2 && m->cortana && translucent) cortana_shade_prepare(m);", function("gallery_model_pass"))
+        self.assertIn("cortana_shade.on = 0;", function("gallery_model_pass"))   # SHADE never outlives the viewer's draw of her
+        self.assertEqual(LEVEL.count("cortana_shade.on = h[GH_SH_INT] > 0.0f;"), 1)   # only the viewer turns it on
+        self.assertIn("cortana_shade.solid_pass = 1;", function("draw_regions"))
         self.assertIn("const float pull = shz_divf(d - h[GH_DEPTH], d);", d)   # DEPTH: toward the camera
         self.assertIn("emit_z_scale = 1.0f;", d[d.index("emit_z_scale = 8.0f;"):])
         self.assertIn("c.depth.comparison = PVR_DEPTHCMP_ALWAYS;", LEVEL)
@@ -567,7 +577,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("cortana2_inner.on = 1;", p)
         self.assertIn("cortana2_inner.on = 0;", p[p.index("draw_regions(m, 0, translucent, pl->variant);"):])   # off after her draw
         self.assertEqual(LEVEL.count("cortana2_inner.on = 1;"), 1)   # only the viewer turns it on
-        self.assertIn("if (cortana2_inner.on) {", function("cortana2_part_vertices"))
+        self.assertIn("if (cortana2_inner.on && !cortana_shade.solid_pass) {", function("cortana2_part_vertices"))
         g = function("level_gallery")
         self.assertIn("gallery_halo_defaults(gallery_halo);", g)
         self.assertIn('for (int k = 0; k < GALLERY_HALO_LINES; k++) printf(k ? " | %s" : " %s", l[k]);', g)   # GALLERY SLIDERS: every line
@@ -580,19 +590,19 @@ class WiringTests(unittest.TestCase):
         self.assertIn('if (b < tab_count) gallery_text(GR_HINT, x + w - 12.0f, y - 6, ">");', hud)   # a strip wider than the panel scrolls
         self.assertIn("gallery_ui.has_sword = m->sh4der_mask", p)
         self.assertIn("gallery_ui.has_bridge = m->ta && texanim_device_driven(&m->ta_hdr);", p)
-        tp = function("texanim_part")   # PULSE / TINT only in the viewer, on the deck
-        self.assertIn("if (gallery_on && texanim_device_driven(&m->ta_hdr)) {", tp)
+        tp = function("texanim_part")   # PULSE / TINT on the deck: the viewer's sliders, her values in the game (sh4der_knobs)
+        self.assertIn("if (texanim_device_driven(&m->ta_hdr)) {", tp)
         self.assertIn("ta_force_uv = 0;", tp[:tp.index("if (!m->ta")])   # reset on every part: the game never inherits them
         self.assertIn("ta_rgb = NULL;", tp[:tp.index("if (!m->ta")])
         self.assertIn("if (gallery_on) return (uint32_t)(gallery_osc_s * 30.0f);", function("sh4der_tick"))   # OSC SPEED: the viewer's clock only
-        self.assertIn("if (gallery_on) sh4der_bloom_aim(&mesh);", function("sh4der_bloom_draw"))   # ROT / TPOS: the viewer's only
+        self.assertIn("sh4der_bloom_aim(&mesh, sh4der_knobs());", function("sh4der_bloom_draw"))   # ROT / TPOS: 0 in the game (no turn, no offset)
         self.assertIn("shz_quat_from_rotation_zyx(", function("sh4der_bloom_aim"))
         t = function("texanim_object")   # the bridge deck: the viewer feeds the device position (BRIDGE > DECK), the game never
         self.assertIn("} else if (device_in && gallery_on) {", t)
         self.assertIn(".position = gallery_halo[GH_B_DECK]", t)
         docs = (ROOT / "docs/plans/DREAMCAST_MAGIC.md").read_text(encoding="utf-8")
         for word in ("gallery_halo_readout", "HXYZ", "ON TOP", "FEATHER", "BRIDGE", "TINT", "TPOS", "OSC", "PULSE", "ripple_freq", "bridge energy pulse",
-                     "PXYZ", "HAXYZ", "bip01 l hand"):
+                     "PXYZ", "HAXYZ", "bip01 l hand", "SHADE", "BONE1", "SOLID"):
             self.assertIn(word, docs)
         self.assertIn("HXYZ", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
 
@@ -749,7 +759,8 @@ class WiringTests(unittest.TestCase):
         menu_c = (ROOT / "src/menu.c").read_text(encoding="utf-8")
         self.assertIn("if (m->campaign_active) return MENU_SILENT;", menu_c)
         main_c = (ROOT / "src/main.c").read_text(encoding="utf-8")
-        self.assertIn('"DREAMCAST MAGIC"', (ROOT / "src/menu_draw.c").read_text(encoding="utf-8"))   # the main menu row label, drawn by menu_draw.c
+        self.assertIn('"ONI DATABASE"', (ROOT / "src/menu_draw.c").read_text(encoding="utf-8"))   # the main menu row label (her rename 2026-10-27, was DREAMCAST MAGIC)
+        self.assertNotIn('"DREAMCAST MAGIC"', (ROOT / "src/menu_draw.c").read_text(encoding="utf-8") + LEVEL)   # no player-visible old name left
         self.assertIn("level_gallery(&menu.controls,&menu.video,&menu.unlocks);", main_c)
         self.assertIn("if(menu.unlocks!=unlocks_before) menu.dirty=1;", main_c)
 
@@ -772,9 +783,10 @@ class PanelTabs(unittest.TestCase):
 class DocsTests(unittest.TestCase):
     def test_docs_say_it(self):
         readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
-        self.assertIn("DREAMCAST MAGIC", readme)
+        self.assertIn("ONI DATABASE", readme)
         controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
-        self.assertIn("DREAMCAST MAGIC", controls)
+        self.assertIn("ONI DATABASE", controls)
+        self.assertNotIn("DREAMCAST MAGIC", readme + controls)
 
 
 if __name__ == "__main__":

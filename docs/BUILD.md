@@ -111,7 +111,7 @@ Note: Makefile uses `kos-cc`; source KOS `environ.sh` in the same shell first (s
 
 ## Gallery-only test image
 
-`make gallery CDI_OUT=out/gallery.cdi` (KOS shell, `PYTHON` a Windows Python) builds `halo-dce-gallery.elf` with `HALO_GALLERY_ONLY=1`: it boots straight into DREAMCAST MAGIC, with no title or menu, and leaving the model list enters it again.
+`make gallery CDI_OUT=out/gallery.cdi` (KOS shell, `PYTHON` a Windows Python) builds `halo-dce-gallery.elf` with `HALO_GALLERY_ONLY=1`: it boots straight into ONI DATABASE, with no title or menu, and leaving the model list enters it again.
 Its controls default to DUAL STICK with INVERT Y on (the right stick's up / down inverted; `src/main.c`, her rulings: she is its only user and it has no menu to change them); the game's own defaults (SOUTHPAW, INVERT Y off) are unchanged.
 `tools/stage_gallery.py` copies only what the viewer opens from the staged disc tree into `build/gallery_disc`: fonts, menu sounds, the viewer's music, `gallery.pak`, `gallery_shadow_proxy.pak`, `gallery_h2sky.bin` and four a10 files for the backdrops (map.bin, tagindex.bin, bitmaps.pak, models.pak).
 The target refuses an existing `CDI_OUT`. Name a new file (`out/gallery-2.cdi`, ...) instead.

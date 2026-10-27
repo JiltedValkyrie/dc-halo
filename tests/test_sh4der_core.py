@@ -386,7 +386,17 @@ class ClientTests(unittest.TestCase):
         now = self.level[self.level.index("static const sh4der_blade_params_t *sh4der_blade_params_now(void) {"):]
         now = now[:now.index("\n}\n")]
         self.assertIn("const sh4der_blade_params_t *p = sh4der_white ? &sh4der_params_white : &sh4der_params;", now)   # MAX WHITE: the white-hot params
-        self.assertIn("if (!gallery_on) return p;", now)   # the game never reads the viewer's FADE
+        self.assertIn("const float *h = sh4der_knobs();", now)   # her tuned sword in the game, the live sliders in the viewer
+        knobs = self.level[self.level.index("static const float *sh4der_knobs(void) {"):]
+        knobs = knobs[:knobs.index("\n}\n")]
+        self.assertIn("if (gallery_on) return gallery_halo;", knobs)
+        self.assertIn("if (!sh4der_tuning_ready) { gallery_halo_defaults(sh4der_tuning); sh4der_tuning_ready = 1; }", knobs)   # never read unfilled
+        self.assertNotIn("sh4der_tuning[", self.level[self.level.index("static uint32_t sh4der_tick(void) {"):][:400])   # the tick reads the knobs, not the raw array
+        ramp = self.level[self.level.index("static void sh4der_ramp_of("):]
+        self.assertIn("const float *h = sh4der_knobs();", ramp[:ramp.index("\n}\n")])   # the tint is a per-draw lookup, never baked at load
+        self.assertIn('printf("SH4DER RAMP: model %d mask', self.level)   # one line a model load: what the first draw used
+        self.assertIn("gallery_halo_defaults(sh4der_tuning);", self.level)   # the game's tuning = the table's defaults (her yes 2026-10-27)
+        self.assertIn("v.ripple_depth = h[GH_O_DETAIL] > 0.0f ? h[GH_O_DEPTH] : 0.0f;", now)   # ripples on in the game (DETAIL 16)
         self.assertIn("if (draw_sh4der) sh4der_part_vertices(m, src, vertex_count);", self.level)
         self.assertIn("sh4der_phase = h->actor >= 0 ? 57u * (uint32_t)h->actor : 0u;", self.level)
         self.assertEqual(self.level.count("h->actor = "), 5)   # capture_held, the seat, the bot, the cutscene hand, a drop
@@ -414,11 +424,11 @@ class ClientTests(unittest.TestCase):
         self.assertIn("sh4der_ramp_(edge, core, sh4der_blade_intensity(&sh4der_fr, v[0], v[1], v[2]), c);", part)
         self.assertNotIn("= 1.0f;", part)   # no flat white fill: MAX WHITE keeps the masks
         self.assertIn("sh4der_bloom_params_t bp = sh4der_white ? sh4der_bloom_max : sh4der_bloom_game;", self.level)
-        self.assertIn("if (gallery_on) sh4der_bloom_viewer(&bp);", self.level)   # the viewer's SWORD / TIP / TINT only
+        self.assertIn("sh4der_bloom_tune(&bp, sh4der_knobs());", self.level)   # SWORD / TIP / TINT: her tuning in the game too
         self.assertIn("sh4der_bloom_blade(&mesh, &bp, sh4der_blade_params_now(), &sh4der_fr, eye)", self.level)
         ramp = self.level[self.level.index("static void sh4der_ramp_of("):]
         ramp = ramp[:ramp.index("\n}\n")]
-        self.assertIn("const float t = gallery_on ? gallery_halo[GH_C_TINT] : 0.0f;", ramp)   # TINT 0 / the game: the texture's own ramp
+        self.assertIn("const float t = h[GH_C_TINT];", ramp)   # her TINT in the game too
         self.assertEqual(self.level.count("sh4der_bloom_draw(m);"), 1)
         self.assertIn("if (sh4 && !sh4der_bloomed && m != viewmodel) {", self.level)   # never on the first person gun (third person bind space)
         b = self.level[self.level.index("static void build_ctx("):]

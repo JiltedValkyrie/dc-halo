@@ -7,7 +7,7 @@
 Each disc must burn to an 80-minute CD-R: mkdcdisc warns past 360,000 sectors (third_party/mkdcdisc/src/disc_layout.hpp CD_80MIN_SECTORS) and the
 release keeps 3 % of that free (DISC_LIMIT). DEST/disc1 and DEST/disc2 each get:
   - the map folders of that disc (src/map.c / build_map.MAPS: a10 a30 a50 b30 b40 = 1, c10 c20 c40 d20 d40 = 2; never moved between discs);
-  - the root files of SRC (the menu: fonts, sounds, title music.dat, scene, logo; credits_art.pak; gallery.pak + its shadow proxies, which the campaign's
+  - the root files of SRC (the menu: fonts, sounds, title music.dat, scene, logo; credits_art.pak; story_art.pak (OUTPOST story pictures); gallery.pak + its shadow proxies, which the campaign's
     Halo 2 Chief and OUTPOST's bodies read too; gallery_h2sky.bin), EXCEPT the songs in ROOT_ONE_DISC, which go to one disc only. The game finds every
     song by a presence check, so a disc lists fewer songs and never asks for the other disc.
 Disc 1 also gets FIREFIGHT's Flood host (build_map.stage_firefight_disc1: ffc40 when SRC has c40, else ffmaw from d40; no campaign data; a Halo: DCE departure).
@@ -32,7 +32,7 @@ import build_map  # noqa: E402
 #   level.c credits_music_path (the menu's CREDITS roll is silent without credits.dcm; the roll after d40 is on disc 2, which has it).
 # UNDER COVER OF NIGHT stays on disc 1: it is the song of most OUTPOST pages (outpost_music.h), and OUTPOST's first contracts are disc 1 maps.
 # Never split: gallery.pak + gallery_shadow_proxy.pak (level.c reads gallery.pak outside the viewer: SETTINGS > MASTER CHIEF = HALO 2 in the campaign, the
-# OUTPOST / FIREFIGHT bodies), gallery_h2sky.bin (1.5 MB), credits_art.pak, and the menu's boot files (fonts, sounds, music.dat, scene, logo).
+# OUTPOST / FIREFIGHT bodies), gallery_h2sky.bin (1.5 MB), credits_art.pak, story_art.pak, and the menu's boot files (fonts, sounds, music.dat, scene, logo).
 ROOT_ONE_DISC = {
     "gallery_night.dcm": 1,
     "gallery_opening.dcm": 2, "gallery_long.dcm": 2, "gallery_ending.dcm": 2, "gallery_h2theme.dcm": 2,

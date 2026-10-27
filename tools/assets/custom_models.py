@@ -54,6 +54,41 @@ MAX_SIDE = 128
 SHADER_RAIN = 4   # shader flags bit 2 (src/level.c MODEL_SHADER_RAIN); bits 0 / 1: two sided / numeric digits
 SHADER_GLINT = 128   # shader flags bit 7 (src/level.c MODEL_SHADER_GLINT): a part-less glint tile drawn as one quad at marker 'body'
 EXTRA_ROLES = {"rain": SHADER_RAIN, "glint": SHADER_GLINT}   # actor.json extras "role" (default rain) -> the shader flag
+# The hair loop (h2_cortana.hair_overlay, package hair.json): a part-less, bitmap-less shader record with flag bit 19 (src/level.c
+# MODEL_SHADER_HAIR) whose permutation u16 is the HAIR section's blob offset / 32. Bits 0..7 are all taken; 19 is used nowhere else.
+SHADER_HAIR = 1 << 19
+HAIR_MAGIC = b"HAIR"
+HAIR_VERSION = 1
+HAIR_MAX_NODES = 4
+HAIR_MAX_SAMPLES = 256
+
+
+def hair_section(text: str, node_count: int) -> bytes:
+    """A package's hair.json -> the DCMD HAIR section (src/level.c load_model_hair):
+      'HAIR', version u16, node count u16, sample count u16, period ms u16, cap cos u16 (cos(cap / 2) x 32767: the runtime refuses a key
+      with |w| under it), pad u16; per node 16 B: DCMD node u16, pad u16, pivot f32 x3 (bind model space); then per node its keys,
+      int16 x y z w (/32767) each, in the anim_mat_from convention (h2_cortana.hair_overlay)."""
+    try:
+        data = json.loads(text)
+        period, cap = int(data["period_ms"]), float(data["cap_deg"])
+        nodes = [(int(n["node"]), [float(c) for c in n["pivot"]], np.array(n["keys"], np.int64)) for n in data["nodes"]]
+    except (ValueError, KeyError, TypeError) as error:
+        raise CustomModelError(f"hair.json is not valid: {error}") from error
+    if data.get("format") != 1 or not 0 < len(nodes) <= HAIR_MAX_NODES or not 0 < period < 65536 or not 0.0 < cap < 90.0:
+        raise CustomModelError("hair.json: format 1, 1..4 nodes, a period of 1..65535 ms and a cap under 90 degrees")
+    samples = len(nodes[0][2])
+    cap_cos = int(np.floor(np.cos(np.radians(cap) / 2.0) * 32767.0))
+    for node, pivot, keys in nodes:
+        if not 0 <= node < node_count or len(pivot) != 3:
+            raise CustomModelError(f"hair.json: node {node} is not a node of the rig ({node_count}) or its pivot is not x y z")
+        if keys.shape != (samples, 4) or not 1 < samples <= HAIR_MAX_SAMPLES or np.abs(keys).max() > 32767:
+            raise CustomModelError(f"hair.json: node {node} needs {samples} keys of 4 int16 (2..{HAIR_MAX_SAMPLES})")
+        if np.abs(keys[:, 3]).min() < cap_cos:
+            raise CustomModelError(f"hair.json: node {node} turns past its {cap} degree cap")
+    out = HAIR_MAGIC + struct.pack("<5H2x", HAIR_VERSION, len(nodes), samples, period, cap_cos)
+    out += b"".join(struct.pack("<H2x3f", node, *pivot) for node, pivot, _k in nodes)
+    out += b"".join(keys.astype("<i2").tobytes() for _n, _p, keys in nodes)
+    return out
 KINDS = {"opaque": 0, "alpha": 1, "additive": 2, "alpha_tested": 3, "glass": 4, "multiply": 5}
 
 
@@ -393,7 +428,8 @@ TIER_ORDER = ("performance", "balanced", "fidelity")   # geometry order of a pac
 
 
 def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict, limb_skin: dict | None = None,
-               skin: np.ndarray | None = None, tiers: dict | None = None, extras: list | None = None, jiggle: bool = False, body_motion: bool = False) -> tuple:
+               skin: np.ndarray | None = None, tiers: dict | None = None, extras: list | None = None, jiggle: bool = False, body_motion: bool = False,
+               hair: bytes | None = None) -> tuple:
     """-> (DCMD blob, stats). `groups` from parse_obj_materials; `materials` {name: {kind, two_sided}}; `bitmap_of` {material: tag}.
     The mesh must stand in the donor's bind pose and scale (export writes it that way). `limb_skin` (LIMB_SKIN row): skin the limbs by
     bone distance instead of copying the nearest donor vertex. `skin` (read_skin): the package's own bones per OBJ vertex, used as is.
@@ -405,7 +441,8 @@ def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict
     (jiggle_weights.chest_weights, CHEST MOTION) into the vertex pad byte; only for additive or alpha (cortana2) parts (the pad byte is the reflection /
     detail mask elsewhere),
     and stats["jiggle"] lists the weighted vertices per geometry. `body_motion` adds a separate sparse hip/hair channel
-    at part +36 (PART_BODY_MOTION); existing vertex/pad/index bytes are unchanged. Signed by body_weights.VERSION."""
+    at part +36 (PART_BODY_MOTION); existing vertex/pad/index bytes are unchanged. Signed by body_weights.VERSION.
+    `hair` (hair_section bytes): the HAIR section, last, 32 B aligned, named by a part-less shader record (SHADER_HAIR, permutation = offset / 32)."""
     donor = donor_parts(donor_blob)
     dv = donor["verts"]
     if not len(dv):
@@ -489,6 +526,10 @@ def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict
         if role not in EXTRA_ROLES:
             raise CustomModelError(f"extra texture role {role!r} is not one of {sorted(EXTRA_ROLES)}")
         shaders.append((NO_BITMAP, 0, KINDS[kind] if isinstance(kind, str) else int(kind), tag, EXTRA_ROLES[role]))
+    hair_shader = None
+    if hair:
+        hair_shader = len(shaders)
+        shaders.append((NO_BITMAP, 0, KINDS["additive"], NO_BITMAP, SHADER_HAIR))   # permutation: the offset / 32, filled in below
     Va, Ia = np.concatenate(V), np.concatenate(I)
     if len(Va) > 1 << 20:
         raise CustomModelError("model is too large")
@@ -511,6 +552,9 @@ def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict
     if any(body_channels):
         sec["body_motion"] = b"".join(body_channels)
         order.append("body_motion")
+    if hair:
+        sec["hair"] = hair
+        order.append("hair")
     pos_, offs = 96, []
     for k in order:
         pos_ = (pos_ + 31) & ~31
@@ -530,6 +574,11 @@ def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict
             if channel:
                 struct.pack_into("<I", blob, offs[6] + i * 40 + 36, cursor)
                 cursor += len(channel)
+    if hair:
+        at = offs[order.index("hair")]
+        if at % 32 or at // 32 > 0xFFFF:
+            raise CustomModelError(f"the hair section at {at} cannot be named by a u16 offset / 32")
+        struct.pack_into("<H", blob, offs[4] + hair_shader * 16 + 4, at // 32)
 
     base = tier_stats[0]   # triangles / vertices: the base geometry (lod0), as convert_models reports a hero model
     stats = dict(nodes=donor["node_count"], regions=1, perms=1, markers=donor["marker_count"], parts=len(parts),
@@ -541,6 +590,8 @@ def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict
     if body_motion:
         stats["body_motion_bytes"] = sum(map(len, body_channels))
         stats["body_motion_version"] = bw.VERSION
+    if hair:
+        stats["hair_bytes"] = len(hair)
     return bytes(blob), stats
 
 

@@ -47,6 +47,7 @@ import convert_bitmaps as cbm  # noqa: E402
 import env_reflect as er  # noqa: E402
 import ring_sheen as rs  # noqa: E402
 import shadow_proxy as sproxy  # noqa: E402
+import texanim as ta  # noqa: E402
 
 ROOT = ht.ROOT
 LOCAL_BASE = 0x00800000          # entry-local tag ids: above every map's ids, below 2^24 (the env record keeps a mask tag in 24 bits)
@@ -144,6 +145,13 @@ class Ids:
         return self.map[src]
 
 
+def layers(blob):
+    """(offset, count) of a DCMD v3 blob's extra layer table (texanim.py extend_layers), (0, 0) without one."""
+    if len(blob) < 112 or struct.unpack_from("<H", blob, 18)[0] < 3:
+        return 0, 0
+    return struct.unpack_from("<II", blob, 104)
+
+
 def sections(blob):
     """(shader off, count, detail off, count, env off, count) of a DCMD blob."""
     h = struct.unpack_from("<8H", blob, 4)
@@ -165,6 +173,9 @@ def bitmap_ids(blob):
         tag = struct.unpack_from("<I", blob, do + i * 20)[0]
         if tag != 0xFFFFFFFF:
             ids.add(tag)
+    lo, ln = layers(blob)
+    for i in range(ln):   # the extra layers' bitmaps (the viewer's CE layers)
+        ids.add(struct.unpack_from("<I", blob, lo + i * ta.LAYER_SIZE)[0])
     for i in range(en):
         tag = struct.unpack_from("<I", blob, eo + i * er.ENV_ENTRY.size)[0]
         if tag != 0xFFFFFFFF:
@@ -193,6 +204,10 @@ def renumber(blob, ids):
         ext = struct.unpack_from("<I", out, o + 52)[0]
         if ext >> 8 and (ext & 255) in MASK_LEVELS:
             struct.pack_into("<I", out, o + 52, (ext & 255) | (ids(ext >> 8) << 8))
+    lo, ln = layers(blob)
+    for i in range(ln):
+        o = lo + i * ta.LAYER_SIZE
+        struct.pack_into("<I", out, o, ids(struct.unpack_from("<I", out, o)[0]))
     return bytes(out)
 
 

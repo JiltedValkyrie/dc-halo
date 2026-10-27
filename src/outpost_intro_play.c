@@ -14,6 +14,7 @@
 #include "menu_sink_hud.h"
 #include "outpost_intro.h"
 #include "outpost_reader.h"
+#include "outpost_story_art.h"
 
 static pvr_poly_hdr_t flat;
 static void quad4(const float x[4], const float y[4], const uint32_t c[4], float z) {   /* corners 0 1 2 3 = top left, top right, bottom left, bottom right */
@@ -34,7 +35,8 @@ static void oi_rect(float x, float y, float w, float h, uint32_t argb) {
     const uint32_t c[4] = { argb, argb, argb, argb };
     quad4(px, py, c, 1400.0f);
 }
-static void oi_picture(void *user, const credits_view_t *v) { (void)user; (void)v; }   /* no picture: this scene has none */
+static void oi_picture(void *user, const credits_view_t *v) { (void)user; (void)v; }   /* the credits' carousel: not on these pages */
+static void oi_art(void *user, float alpha) { (void)user; osa_page_draw(alpha); }   /* the page's story picture (outpost_story_art.h), when the pack has one */
 static void oi_text_sub(void *user, mw_font_t font, int x, float baseline, const char *s, uint32_t argb, int pct) {
     (void)user;
     menu_hud_text_f(font, x, baseline, s, argb, pct);
@@ -61,6 +63,8 @@ int outpost_intro_play(const char tag[4], int female, int music_volume) {
     sink.picture = oi_picture;
     sink.gradient = oi_gradient;
     sink.text_sub = oi_text_sub;
+    sink.art = oi_art;
+    osa_page_open(OSA_DOC_OPENING, &outpost_docs[0], outpost_intro_scroll(0.0f));   /* OPEN-1 .. OPEN-8 by section; read before the clock starts */
     /* the music: the one stream of the menu level (audio.c). music = the theme took the stream; when it did not (no stream, or the file is not on the disc) the page's own song keeps playing and the loop still pumps it (oi_music_frame) */
     int music = audio_music_ready() && audio_player_open(OI_MUSIC_PATH, OI_INTRO_MUSIC_ONCE, 0) == 0;
     const uint64_t start = timer_ms_gettime64();
@@ -75,7 +79,9 @@ int outpost_intro_play(const char tag[4], int female, int music_volume) {
     while (!outpost_intro_done(t)) {
         const float wall = (float)(timer_ms_gettime64() - start) * 0.001f;
         const uint32_t vbl_now = frame_pace_count();
+        const float t_before = t;
         t = credits_clock_step(&clock, wall, vbl_now - vbl_previous);
+        osa_page_frame(outpost_intro_scroll(t), t - t_before);
         vbl_previous = vbl_now;
         memset(&now_in, 0, sizeof(now_in));
         controls_dc_poll(&now_in, 1.0f / 60.0f);
@@ -93,6 +99,7 @@ int outpost_intro_play(const char tag[4], int female, int music_volume) {
     }
     if (music) { audio_player_close(); audio_music_set_volume(music_volume); }   /* the title music again, at the menu's volume */
     pvr_wait_ready();
+    osa_page_close();
     printf("OUTPOST intro: %s at %.1f s of %.1f\n", skipped ? "skipped" : "played", (double)t, (double)OI_END);
     return !skipped;
 }
@@ -102,6 +109,7 @@ int outpost_intro_play(const char tag[4], int female, int music_volume) {
  * did not pump the stream, as this one did not before, left the menu's song replaying the one second the AICA held). */
 int outpost_reader_play(unsigned doc, const char tag[4], int female, int music_volume) {
     if (doc >= outpost_doc_count) return 0;
+    osa_select_doc(doc);
     return outpost_reader_play_doc(&outpost_docs[doc], tag, female, music_volume);
 }
 /* The same page for any oi_doc_t, such as a report or the ending loaded from outpost_story.bin (src/outpost_story.h ost_load_doc): the document must stay valid until the call returns. */
@@ -119,8 +127,10 @@ int outpost_reader_play_doc(const oi_doc_t *d, const char tag[4], int female, in
     sink.picture = oi_picture;
     sink.gradient = oi_gradient;
     sink.text_sub = oi_text_sub;
+    sink.art = oi_art;
     oi_reader_t r;
     outpost_reader_init(&r, d);
+    osa_page_open(osa_take_doc(), d, r.y);   /* the document main.c selected (osa_select_doc): its picture(s), or none */
     int music = audio_music_ready() && audio_player_open(OI_MUSIC_PATH, OI_READER_MUSIC_ONCE, 0) == 0;   /* 0 when the theme did not open: the page's own song keeps playing, pumped like the theme */
     if (music) audio_music_set_volume(music_volume);
     const uint64_t start = timer_ms_gettime64();
@@ -139,6 +149,7 @@ int outpost_reader_play_doc(const oi_doc_t *d, const char tag[4], int female, in
         outpost_reader_input(&now_in, &before_in, &in);
         before_in = now_in;
         if (!outpost_reader_update(&r, dt, &in)) break;
+        osa_page_frame(r.y, dt);
         oi_music_frame(audio_music_ready(), music, music_volume, audio_poll, audio_music_set_volume);   /* the one pump of the stream per frame, as the opening's loop does */
         fade = fade + dt * 2.0f > 1.0f ? 1.0f : fade + dt * 2.0f;
         mw_hint_t hints[3] = { { MW_BTN_UPDOWN, "SCROLL" }, { MW_BTN_A, r.auto_on ? "PAUSE" : "PLAY" }, { MW_BTN_B, "BACK" } };
@@ -150,5 +161,6 @@ int outpost_reader_play_doc(const oi_doc_t *d, const char tag[4], int female, in
     }
     if (music) { audio_player_close(); audio_music_set_volume(music_volume); }   /* the title music again, at the menu's volume */
     pvr_wait_ready();
+    osa_page_close();
     return r.finished;
 }

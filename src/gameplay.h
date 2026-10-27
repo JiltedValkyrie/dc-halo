@@ -76,11 +76,13 @@ enum { GP_IDLE, GP_MOVE, GP_ATTACK, GP_DEAD };
 /* gameplay_actor_t.aim_flags: biped tag unit flag bits the aim assist reads (unit_definitions.h:42,44) */
 enum { GP_AIM_INCONSEQUENTIAL = 1, GP_AIM_IGNORED = 2 };
 /* Pickup kinds carry the grenade type / weapon kind: GP_PICKUP_GRENADE + type, GP_PICKUP_WEAPON + kind, GP_PICKUP_AMMO + kind
- * (kind = WPN_* of weapon.h, the weapons.bin record order). */
+ * (kind = WPN_* of weapon.h, the weapons.bin record order). GP_PICKUP_SUPPLY: FIREFIGHT / OUTPOST loot only (Halo: DCE DEPARTURE, src/ff_loot.h), no OpenCE
+ * item: taken whole by walking over it like an ammo box; `amount` is the SUPPLY it pays (level.c firefight_take_supply). */
 enum { GP_PICKUP_HEALTH, GP_PICKUP_SHIELD, GP_PICKUP_GRENADE,
        GP_PICKUP_WEAPON = GP_PICKUP_GRENADE + GP_GRENADE_TYPES,
        GP_PICKUP_AMMO = GP_PICKUP_WEAPON + GP_WEAPON_KINDS,
-       GP_PICKUP_KINDS = GP_PICKUP_AMMO + GP_WEAPON_KINDS };
+       GP_PICKUP_SUPPLY = GP_PICKUP_AMMO + GP_WEAPON_KINDS,
+       GP_PICKUP_KINDS = GP_PICKUP_SUPPLY + 1 };
 /* GP_EVENT_EXPLOSION: a projectile detonated: id = its definition index, pos, target[0] = the damage cutoff radius (0: none).
  * GP_EVENT_PROJECTILE_IMPACT: a projectile hit something: id = its definition index, pos, target = the surface normal.
  * GP_EVENT_PROJECTILE_WATER: a projectile's water material effect (projectiles.c projectile_collision :1759 / :1775 and projectile_detonate :1465
@@ -556,6 +558,8 @@ static inline void gameplay_actor_wake(gameplay_actor_t *a) { if (a->dormant) { 
 /* A weaponless Flood form (combat form, infection form, carrier): it fights by melee alone, so it never holds at a firing position and closes in on its
  * target (gameplay.c move_actor, "AI melee"). src/ai.c chases with such a unit (and with any other charging unit, gameplay_actor_charges) instead of sending it to a firing position. */
 int gameplay_actor_melee_only(const gameplay_actor_t *actor);
+/* 1 when the unit's `crouch try not to move` halts it this tick (gameplay.c crouch_halts): it stands and shoots, so a route steering must not take it for stuck. */
+int gameplay_actor_crouch_halts(const gameplay_t *g, const gameplay_actor_t *a);
 /* Whether OpenCE keeps this actor in the charge action (goal close range) instead of the fight action while it is engaged, so it never goes to a firing
  * position (only action_fight / action_avoid / action_uncover select one, actor_firing_position.c:2477): ai/actions.c:2411-2423 desires_charge =
  * emotions.forced_to_charge, or a weaponless actor whose actr has charge_in_attacking_mode; actor_perception.c:3365-3379 forced_to_charge = berserk or actr

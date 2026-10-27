@@ -50,7 +50,8 @@
 enum { FFP_I_HEALTH, FFP_I_SHIELD, FFP_I_FRAG, FFP_I_PLASMA,
        FFP_I_BULLETS, FFP_I_SNIPER, FFP_I_SHELLS, FFP_I_ROCKET, FFP_I_CELL, FFP_I_NEEDLES,     /* ammo, by the shape of what it feeds */
        FFP_I_WEAPON,                                                                            /* + WPN_*: the weapons' silhouettes */
-       FFP_ICONS = FFP_I_WEAPON + WPN_TYPES };
+       FFP_I_SUPPLY = FFP_I_WEAPON + WPN_TYPES,                                                 /* a SUPPLY crate (src/ff_loot.h) */
+       FFP_ICONS };
 
 /* GP_PICKUP_* -> the icon, -1 for a kind this does not know (it gets no icon) */
 static inline int ffp_icon(unsigned kind) {
@@ -60,6 +61,7 @@ static inline int ffp_icon(unsigned kind) {
     if (kind >= GP_PICKUP_GRENADE && kind < GP_PICKUP_WEAPON) return kind == GP_PICKUP_GRENADE ? FFP_I_FRAG : FFP_I_PLASMA;
     if (kind >= GP_PICKUP_WEAPON && kind < GP_PICKUP_WEAPON + WPN_TYPES) return FFP_I_WEAPON + (int)(kind - GP_PICKUP_WEAPON);
     if (kind >= GP_PICKUP_AMMO && kind < GP_PICKUP_AMMO + WPN_TYPES) return ammo[kind - GP_PICKUP_AMMO];
+    if (kind == GP_PICKUP_SUPPLY) return FFP_I_SUPPLY;
     return -1;
 }
 
@@ -72,6 +74,7 @@ static inline const char *ffp_label(unsigned kind) {
     if (kind >= GP_PICKUP_GRENADE && kind < GP_PICKUP_WEAPON) return kind == GP_PICKUP_GRENADE ? "FRAG GRENADES" : "PLASMA GRENADES";
     if (kind >= GP_PICKUP_WEAPON && kind < GP_PICKUP_WEAPON + WPN_TYPES) return weapon[kind - GP_PICKUP_WEAPON];
     if (kind >= GP_PICKUP_AMMO && kind < GP_PICKUP_AMMO + WPN_TYPES) return ammo[kind - GP_PICKUP_AMMO];
+    if (kind == GP_PICKUP_SUPPLY) return "SUPPLY";
     return NULL;
 }
 
@@ -96,6 +99,7 @@ FFP_SHAPE(ffp_s_wsniper, {4,6,16,3,0}, {20,6,4,2,0}, {0,5,5,6,0}, {7,2,10,3,1}, 
 FFP_SHAPE(ffp_s_shotgun, {5,6,17,3,0}, {11,9,7,3,2}, {0,6,5,5,0}, {3,9,3,5,0}, {22,5,2,5,1});
 FFP_SHAPE(ffp_s_rlaunch, {2,3,20,7,0}, {22,2,2,9,1}, {9,10,3,5,2}, {16,1,3,2,2}, {5,1,5,2,1});
 FFP_SHAPE(ffp_s_needler, {4,4,15,6,0}, {7,1,3,3,1}, {12,1,3,3,1}, {17,2,2,2,1}, {19,6,4,2,2}, {8,10,3,5,2});
+FFP_SHAPE(ffp_s_supply,  {3,4,18,11,0}, {3,4,18,2,1}, {11,4,2,11,1}, {3,9,18,1,2}, {6,1,12,3,2});
 #define FFP_N(a) ((uint8_t)(sizeof(a) / sizeof((a)[0])))
 
 /* the shape of icon `icon` (FFP_I_*), NULL r for a bad index. Weapon silhouettes follow WPN_ order: pistol, rifle, plasma pistol, plasma rifle, sniper, shotgun, rocket launcher, needler. */
@@ -110,6 +114,7 @@ static inline ffp_shape_t ffp_shape(int icon) {
         [FFP_I_WEAPON + WPN_PLASMA_PISTOL] = { ffp_s_plpist, FFP_N(ffp_s_plpist) }, [FFP_I_WEAPON + WPN_PLASMA_RIFLE] = { ffp_s_plrifle, FFP_N(ffp_s_plrifle) },
         [FFP_I_WEAPON + WPN_SNIPER] = { ffp_s_wsniper, FFP_N(ffp_s_wsniper) }, [FFP_I_WEAPON + WPN_SHOTGUN] = { ffp_s_shotgun, FFP_N(ffp_s_shotgun) },
         [FFP_I_WEAPON + WPN_ROCKET] = { ffp_s_rlaunch, FFP_N(ffp_s_rlaunch) }, [FFP_I_WEAPON + WPN_NEEDLER] = { ffp_s_needler, FFP_N(ffp_s_needler) },
+        [FFP_I_SUPPLY] = { ffp_s_supply, FFP_N(ffp_s_supply) },
     };
     ffp_shape_t none = { NULL, 0 };
     return icon >= 0 && icon < FFP_ICONS ? t[icon] : none;
@@ -128,8 +133,9 @@ static inline void ffp_palette(int icon, uint32_t out[3]) {
     case FFP_I_ROCKET: out[0] = 0xff8c9a58u; out[1] = 0xffe0e0e0u; out[2] = 0xffc05030u; return;
     case FFP_I_CELL: out[0] = 0xff3a8cd0u; out[1] = 0xffb0f0ffu; out[2] = 0xff808890u; return;
     case FFP_I_NEEDLES: out[0] = 0xffc060b8u; out[1] = 0xffffb0f0u; out[2] = 0xff803078u; return;
+    case FFP_I_SUPPLY: out[0] = 0xff8a6a3cu; out[1] = 0xffe080ffu; out[2] = 0xff4a3820u; return;
     default:
-        if (icon >= FFP_I_WEAPON && icon < FFP_ICONS) { out[0] = ffs_weapon_rgb((unsigned)(icon - FFP_I_WEAPON)); out[1] = ffs_top_rgb(out[0]); return; }
+        if (icon >= FFP_I_WEAPON && icon < FFP_I_WEAPON + WPN_TYPES) { out[0] = ffs_weapon_rgb((unsigned)(icon - FFP_I_WEAPON)); out[1] = ffs_top_rgb(out[0]); return; }
         out[0] = out[1] = 0xffffffffu;
     }
 }

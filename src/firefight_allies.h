@@ -104,6 +104,7 @@ typedef struct {
     void *user;
     ffs_bot_t skill[FFA_BOTS];       /* OUTPOST O3: each slot's skill numbers (ffs_resolve after ffa_init); zero = today's */
     float player_revive_time;        /* OUTPOST O9: the player's revive time factor (MED BAY), 0 = 1 */
+    uint8_t regroup[FFA_BOTS];       /* 1: a FOLLOW order is fresh (the chat's FFC_REGROUP_S; the level sets it each tick): no tactics, the bot walks to the player */
 } ffa_t;
 
 /* OUTPOST (Halo: DCE DEPARTURE, docs/plans/OUTPOST.md 3.1): match slot k (bot k + 1) holds a roster bot of the player's team. outpost_team.h ot_apply fills these before a run; NULL / 0 / -1 is today's three companions.
@@ -327,7 +328,7 @@ static inline int ffa_find_cover(const ffa_t *a, const float B[3], const float E
 static inline void ffa_bot_tactics_pick(const ffa_t *a, unsigned slot, const ffa_bot_view_t *in, float dt, ffa_tac_t *t, ffa_bot_plan_t *out) {
     const ffb_orders_t *o = &a->orders[slot - 1];
     const int engaged = in->enemy_distance <= FFA_ENGAGE_WU;
-    if (out->want != FFA_WANT_FOLLOW || o->stance == FFB_STANCE_HOLD || !engaged) { t->retreat = 0; t->timer = 0.0f; t->phase = 0; t->peek_ok = t->cover_ok = 0; return; }
+    if (out->want != FFA_WANT_FOLLOW || o->stance == FFB_STANCE_HOLD || !engaged || a->regroup[slot - 1]) { t->retreat = 0; t->timer = 0.0f; t->phase = 0; t->peek_ok = t->cover_ok = 0; return; }
     const shz_vec2_t P = shz_vec2_init(a->player_pos[0], a->player_pos[1]), B = shz_vec2_init(in->pos[0], in->pos[1]), E = shz_vec2_init(in->enemy_pos[0], in->enemy_pos[1]);
     const ffs_bot_t *sk = &a->skill[slot - 1];   /* O3: the skill's ranges (zero: the constants) */
     const float fight_wu = ffs_fight_wu(sk, FFA_FIGHT_WU), close_wu = ffs_too_close_wu(sk, FFA_TOO_CLOSE_WU), strafe_wu = ffs_strafe_wu(sk, FFA_STRAFE_WU);

@@ -421,7 +421,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
 /* ---- pages */
 static void page_main(page_t *p, const menu_t *m) {
     /* by id (menu.h main_id_t); the order on screen is menu.c menu_main_order */
-    static const char *const labels[MAIN_IDS] = { "CAMPAIGN", OUTPOST_RELEASE ? "OUTPOST" : "OUTPOST FIREFIGHT", "DREAMCAST MAGIC", "DISCOGRAPHY", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS" };
+    static const char *const labels[MAIN_IDS] = { "CAMPAIGN", OUTPOST_RELEASE ? "OUTPOST" : "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS" };
     static const char *const notes[MAIN_IDS] = {
         "Campaign: choose any level.",
         "Survive wave after wave of the Flood or the Covenant in a ruined arena. Play alone or with up to three Chief bots.",
@@ -483,7 +483,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
         if (arena_mask >> a & 1u) { if (a == arena) arena_at = arena_count; arena_list[arena_count++] = arenas[a]; }
     static const char *const rates[2] = { "60", "30" };   /* FRAME RATE, in the order of FFR_FLAG_FPS30 */
     static const char *const rate_notes[2] = {
-        "60: this run only, every video option at PERFORMANCE and a frame every refresh, up to 60 fps (crowded waves can drop lower). Your saved settings are not changed.",
+        "60: this run only, every video option at PERFORMANCE and a frame every refresh, up to 60 fps. When a crowded wave cannot keep 60 it holds a steady 30, and goes back to 60 after 2 seconds of room. Your saved settings are not changed.",
         "30: your own video settings, as in the campaign."
     };
     const int rate = (m->ff_table.flags & FFR_FLAG_FPS30) ? 1 : 0;

@@ -159,8 +159,19 @@ def package_extras(pkg: dict, bitmap_of: dict) -> list:
             for name, spec in sorted((pkg["meta"].get("extras") or {}).items())]
 
 
+def package_hair(pkg: dict, donor_blob: bytes):
+    """actor.json "hair": the package's hair loop file (h2_cortana.py hair.json) -> custom_models.hair_section bytes, or None."""
+    name = pkg["meta"].get("hair")
+    if not name:
+        return None
+    if name not in pkg["files"]:
+        raise cm.CustomModelError(f"package hair {name!r} is not in the package")
+    return cm.hair_section(pkg["files"][name].decode("utf-8"), struct.unpack_from("<H", donor_blob, 4)[0])
+
+
 def build(donor_blob: bytes, pkg: dict, groups: dict, materials: dict, bitmap_of: dict, skin, jiggle: bool = False) -> tuple:
     extras = package_extras(pkg, bitmap_of)
+    hair = package_hair(pkg, donor_blob)
     if skin == "explicit":
         rows = cm.read_skin(pkg["files"]["skin.json"].decode("utf-8"), donor_blob)
         tiers = package_tiers(pkg, donor_blob)
@@ -168,8 +179,8 @@ def build(donor_blob: bytes, pkg: dict, groups: dict, materials: dict, bitmap_of
             missing = sorted(set(tier_groups) - set(bitmap_of))
             if missing:
                 raise cm.CustomModelError(f"package tier materials {missing} are not materials of model.obj")
-        return cm.build_blob(donor_blob, groups, materials, bitmap_of, skin=rows, tiers=tiers, extras=extras, jiggle=jiggle, body_motion=jiggle)
-    return cm.build_blob(donor_blob, groups, materials, bitmap_of, skin, extras=extras, jiggle=jiggle, body_motion=jiggle)
+        return cm.build_blob(donor_blob, groups, materials, bitmap_of, skin=rows, tiers=tiers, extras=extras, jiggle=jiggle, body_motion=jiggle, hair=hair)
+    return cm.build_blob(donor_blob, groups, materials, bitmap_of, skin, extras=extras, jiggle=jiggle, body_motion=jiggle, hair=hair)
 
 
 def apply(root: Path) -> dict:

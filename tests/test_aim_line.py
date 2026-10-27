@@ -122,7 +122,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("vehicle_ops->ray(world->user, from, dir, hit->dist, radius, skip_vehicle, &d, n);", hit)
         self.assertIn("find_hit(g, p->owner, p->ignore, (int)p->skip_vehicle - 1, p->pos, step.to, d->collision_radius, world, 1, 1, &hit);", g)   # projectiles.c:540-541: kept
         self.assertIn("const int skip_vehicle = shooter_vehicle(world, owner);   /* once per round, at its creation (projectiles.c:540-541) */", g)
-        self.assertIn("gameplay_fire_projectile_from(&gameplay,t->projectile_def,origin,dirs[i],-1,", function("fire_player_shot"))
+        self.assertIn("gameplay_fire_projectile_from(&gameplay,t->projectile_def,origin,dir,-1,", function("fire_player_shot"))   # dir: the eye's, or (third person) the hands' aim at the eye's hit
         self.assertIn("gameplay_fire_projectile_from(&gameplay, s[i].projectile_def, s[i].origin, s[i].dir, owner, target, &combat_world);", function("vehicle_gun_shots"))
         self.assertIn("vehicle_camera_command(&vehicle_defs, v, player_seat, &vehicle_cam_marker[v->type][player_seat], pitch, &cmd);", function("player_seat_camera"))
 

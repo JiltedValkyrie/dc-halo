@@ -1468,6 +1468,8 @@ static int crouch_halts(const gameplay_t *g, const gameplay_actor_t *a) {
     return 1;
 }
 
+int gameplay_actor_crouch_halts(const gameplay_t *g, const gameplay_actor_t *a) { return g && a && crouch_halts(g, a); }
+
 void gameplay_set_player_aim(gameplay_t *g, const float aim[3]) {
     if (!g || !aim || !valid_pos(aim)) return;
     float m2 = aim[0] * aim[0] + aim[1] * aim[1] + aim[2] * aim[2];
@@ -1990,7 +1992,10 @@ static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_
         const int at_muzzle = !seated && slot >= 0 && slot < GP_MAX_ACTORS &&
             held_muzzle_usable(g->tick, g->actor_muzzle_tick[slot], g->actor_muzzle_weapon[slot], a->weapon, g->actor_muzzle[slot], from);
         if (at_muzzle) memcpy(muzzle, g->actor_muzzle[slot], sizeof(muzzle));
-        actor_shoot(g, a, slot, at_muzzle ? muzzle : from, aim, t, world);
+        else if (!seated && !enemy && a->kind != GP_SENTINEL_K)   /* an ally (marine, bot, recruit) with no marker this tick: just past the hands of the aim pose (held_muzzle.h), never the hip */
+            held_ready_point(a->pos, actor_height_now(a), aim, a->yaw, muzzle);
+        else memcpy(muzzle, from, sizeof(muzzle));   /* the seat's hand; an enemy (her ruling 2026-10-27: theirs are right) as before */
+        actor_shoot(g, a, slot, muzzle, aim, t, world);
     }
 }
 
@@ -3734,7 +3739,9 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
             emit(g, world, GP_EVENT_PICKUP, p->id, p->pos, p->pos);
             return 1;
         }
-        if (p->kind >= GP_PICKUP_AMMO) {   /* weapons.c:1084: the magazine object's rounds, up to the room left */
+        if (p->kind == GP_PICKUP_SUPPLY) {
+            /* FIREFIGHT / OUTPOST loot (Halo: DCE DEPARTURE, src/ff_loot.h): taken whole, the level pays the SUPPLY */
+        } else if (p->kind >= GP_PICKUP_AMMO) {   /* weapons.c:1084: the magazine object's rounds, up to the room left */
             unsigned room_left = room->ammo[p->kind - GP_PICKUP_AMMO];
             if (take > room_left) take = room_left;
         } else if (p->kind >= GP_PICKUP_GRENADE) {   /* players.c:4229: one at a time below the matg maximum count */

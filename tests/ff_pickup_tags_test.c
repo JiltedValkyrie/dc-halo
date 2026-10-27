@@ -35,7 +35,7 @@ int main(void) {
     /* every kind the game makes has an icon and a name; nothing else does */
     for (unsigned k = 0; k < GP_PICKUP_KINDS; k++) {
         const int known = k == GP_PICKUP_HEALTH || k == GP_PICKUP_SHIELD || (k >= GP_PICKUP_GRENADE && k < GP_PICKUP_WEAPON) ||
-                          (k >= GP_PICKUP_WEAPON && k < GP_PICKUP_WEAPON + WPN_TYPES) || (k >= GP_PICKUP_AMMO && k < GP_PICKUP_AMMO + WPN_TYPES);
+                          (k >= GP_PICKUP_WEAPON && k < GP_PICKUP_WEAPON + WPN_TYPES) || (k >= GP_PICKUP_AMMO && k < GP_PICKUP_AMMO + WPN_TYPES) || k == GP_PICKUP_SUPPLY;
         CHECK((ffp_icon(k) >= 0) == known);
         CHECK((ffp_label(k) != NULL) == known);
         if (known) {

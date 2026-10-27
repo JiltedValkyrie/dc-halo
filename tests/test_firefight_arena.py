@@ -54,11 +54,11 @@ class ArenaWiring(unittest.TestCase):
         level = read("src/level.c")
         tick = level[level.index("static void firefight_routes_tick(float dt) {"):]
         tick = tick[:tick.index("\n}\n")]
-        for needle in ("if (!ff_world.bsp) return;", "ff_is_bot_id(a->id)", "(a->ai_flags & GP_AI_SEATED)", "a->goal_valid = 1; r->owns = 1;",
-                       "const int n = firefight_route(NULL, a->pos, a->last_target, r->pts, FF_ROUTE_POINTS);"):
+        for needle in ("if (!ff_world.bsp) return;", "ff_is_bot_id(a->id)", "(a->ai_flags & GP_AI_SEATED)", "if (via) r->owns = 1;",
+                       "via = ai_chase_steer(&w, a, i, a->last_target);"):   # C01: src/ai.c's chase steering (route, stuck detour)
             self.assertIn(needle, tick)
         route = level[level.index("static int firefight_route(void *user, const float from[3], const float to[3], float out[][3], int max) {"):]
-        self.assertIn("return ai_nav_path(&ai_navigation, from, to, out, max);", route[:600])
+        self.assertIn("return ai_nav_path(&ai_navigation, f, t, out, max);", route[:1200])   # looked up AI_PATH_LIFT over the feet
         self.assertIn("    firefight_routes_tick(dt);", level)
         self.assertIn("memset(ff_route, 0, sizeof(ff_route));", level)
         self.assertIn("ffa_set_env(&ff_allies, firefight_route, ff_bot_los, NULL);", level)   # d2's bots walk the same portals
@@ -102,7 +102,7 @@ class ArenaWiring(unittest.TestCase):
         self.assertIn(menu_n, (6, 12, 13, 14, 15, 16))   # 12 once d2's MISSIONS page offers O6's arenas, 13 to 15 with the Halo 2 war games
         self.assertIn("static const char *const arenas[MENU_FF_ARENAS] = { " + ", ".join(f'"{n}"' for n in (names + o6 + h2)[:menu_n]) + " };", read("src/menu_draw.c"))
         table = read("src/firefight_arenas.h")
-        rows = re.findall(r'"([A-Z ,]+)", (\d+), (NULL|&\w+),\n    \}', table)
+        rows = re.findall(r'"([A-Z ,]+)", (\d+), (NULL|&\w+), \d+, (?:NULL|\w+),\n    \}', table)   # ... then the sealers (SEALS: 0, NULL on the free-play rows)
         self.assertEqual(rows[:4], [("LANDFALL", "2", "NULL"), ("HIGH GROUND", "3", "NULL"), ("ICEFALL", "4", "NULL"), ("WHITEOUT", "5", "NULL")])
         self.assertEqual([r[:2] for r in rows[4:]], [("LOCKOUT", "12")] * 2 + [("ZANZIBAR", "13")] * 2 + [("MIDSHIP", "14")] * 2 + [("IVORY TOWER", "15")] * 2)   # the last eight: the Halo 2 war games on c40 and b30
         self.assertEqual(len(rows), 12)   # OUTPOST M2: the contract pieces (FF_PICK_CONTRACT, no ARENA row) are files, not rows (ArenaFiles)
@@ -341,6 +341,16 @@ class ArenaDisc(unittest.TestCase):
         for m, bsp in (("b30", "b30a"), ("c40", "c40_a")):
             row = campaign_floor.firefight_floors(m)[bsp]
             self.assertLess(row["floor"], campaign_floor.BUDGET, (m, bsp, row["floor"]))   # the arena fits the 11 MiB floor: no gameplay degrades for it
+
+
+class Seals(unittest.TestCase):
+    """SEALS (her request 2026-10-27): the doorways out of a BSP arena's play area are shut for every sweep, the units' routes and the eye (pin of the wiring)."""
+    def test_wiring(self):
+        self.assertIn("ff_seal_trace(w->bsp, a, b, radius, normal)", read("src/firefight.h"))
+        level = read("src/level.c")
+        self.assertIn("if(ff_world.bsp->seal[i].portal==portal) return 1;", level)
+        self.assertIn("firefight_seals_draw();", level)
+        self.assertIn("a->seal = seals ? out->seal : NULL;", read("src/firefight_arena_file.h"))
 
 
 if __name__ == "__main__":

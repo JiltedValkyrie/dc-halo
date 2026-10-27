@@ -309,6 +309,18 @@ int main(void) {
         d.state = FF_DIR_BREAK;
         CHECK(!ff_dir_hunt(&d, 2));
     }
+    /* AGGRO (contract 1 MESS HALL report): every live unit of a running wave knows where the player is, units still to make or not */
+    {
+        ff_dir_t d;
+        ff_dir_init(&d, 5u, 6, FF_SPAWN_R, 0);
+        CHECK(!ff_dir_aggro(&d, 3));   /* before wave 1 */
+        d.state = FF_DIR_WAVE; d.to_spawn = 5;
+        CHECK(ff_dir_aggro(&d, 1) && ff_dir_aggro(&d, FF_LIVE_CAP) && !ff_dir_aggro(&d, 0));
+        d.state = FF_DIR_FINISH;
+        CHECK(ff_dir_aggro(&d, 2));
+        d.state = FF_DIR_BREAK;
+        CHECK(!ff_dir_aggro(&d, 2));
+    }
     /* DIFFICULTY (docs/plans/OUTPOST_MISSIONS.md 3.1): step 3 is today's tuning number for number, the steps ramp one way, the clamps hold */
     {
         for (int w = -2; w <= 30; w++) {   /* waves 0..30 (endless past 10), and a stray negative */

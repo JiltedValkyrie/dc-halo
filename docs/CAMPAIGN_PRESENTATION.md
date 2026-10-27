@@ -1183,8 +1183,12 @@ fade source A out = `bridge power`: scale by `a in` = position, clip and normali
 `objfunc_device_input` from `devices.dev[pl->device]` (the same `device_function_inputs` block as the dynamic lights) in the campaign's play and in a baked scene that runs
 its machines (`cinema_devices`, a30 `cutscene_bridge`), else the rest value. Power inputs keep the rest value 1, so those blobs are byte identical. Census:
 `python tools/assets/texanim.py census-device a30 ...`. Serial: `TEXANIM DEV: model N reads device inputs ...` at load, `TEXANIM DEV live: model N A out x` once per model
-when the fade leaves 0. Remaining difference: one texture per shader, so the three sliding pulse layers of the deck (`bridge energy pulse`) are not drawn: the deck glows
-statically once the bridge is out (a second additive pass needs her yes). Maps rebaked: a30, c10 (the other models only changed header bytes).
+when the fade leaves 0. Remaining difference: one texture per shader, so the three sliding pulse layers of the deck (`bridge energy pulse`, bitm 1933 on maps 1..3 of
+schi 1931: v slide 10 / 6 / -16 s at v scale 5 / 3 / 1, colour function add) are not drawn in the game. DEPARTURE (her ask 2026-10-27, no CE source):
+the game deck takes her viewer values instead (level.c texanim_part / texanim_object through sh4der_knobs: ENERGY 2.30 x the device values, a
+sine pulse of the gain, SPEED 1.20 cycles a second, AMOUNT 0.35, PHASE 0.35, and HUE 150 at TINT 1.00 over its colour). The real layers are
+drawn by the viewer only (ONI DATABASE > BRIDGE > CE PULSE: the converter's GALLERY-only extra layer table, texanim.py extend_layers; a30 / c10
+models.pak are not rebuilt with it until she says). Maps rebaked: a30, c10 (the other models only changed header bytes).
 
 ## What OpenCE does (CONFIRMED, `<OpenCE checkout>/source`)
 

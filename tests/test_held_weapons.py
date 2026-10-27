@@ -424,7 +424,9 @@ class CutsceneHeldWeaponTests(unittest.TestCase):
     # actor_held_model, draw_held_cards draws a held_mesh model (an additive blade) as its mesh; the kinds' path and the cutscene path are unchanged
     # 2026-10-26 SH4DER-DC (docs/plans/SH4DER_DC.md (e)): capture_held records the holder (held_card_t.actor), draw_held_cards hands its phase to the sword's glow
     # 2026-10-27 her boot (FIREFIGHT / OUTPOST hands still a placeholder): draw_held_cards draws held_cards[0 .. held_mesh_upto) as the mesh; held_mesh_upto is 0 outside FIREFIGHT
-    GAMEPLAY = {"capture_held": "fc973e2904cef1a5", "capture_held_card": "d541028585941c5a", "draw_held_cards": "4e74be71709e6acf",
+    # 2026-10-27 her ruling ("don't fall back to the hip"): capture_held hands the muzzle through held_muzzle_capture (a posed hand only; no marker: past the hand along the weapon)
+    # 2026-10-27 her ask (loot clutter): draw_held_cards skips a faded enemy-loot drop (ff_loot_hidden, the last 2 s blink of a 30 s loot item; src/ff_loot.h)
+    GAMEPLAY = {"capture_held": "35c06650ab1befec", "capture_held_card": "d541028585941c5a", "draw_held_cards": "f1f3b964de1507a7",
                 "hold_weapon": "e9564e35d7957750", "draw_weapon_mesh": "b89cda30f72a5e58"}
 
     def test_the_gameplay_held_weapon_code_is_unchanged(self):

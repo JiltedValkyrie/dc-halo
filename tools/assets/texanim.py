@@ -42,8 +42,12 @@ WAVES = of.WAVES
 SOURCES = ["none", "a out", "b out", "c out", "d out"]  # Invader FunctionOut = OpenCE shader animation source
 AXES = (("u", "u animation"), ("v", "v animation"), ("r", "rotation animation"))
 OBJECT_CLASSES = ("vehi", "bipd", "weap", "eqip", "garb", "proj", "scen", "mach", "ctrl", "lifi", "plac", "ssce")   # vehicle first
-DCMD_HEADER = 96            # v2 data start; v3 grows the header to DCMD_V3_HEADER (texanim @96 / @100, the rest reserved)
+DCMD_HEADER = 96            # v2 data start; v3 grows the header to DCMD_V3_HEADER (texanim @96 / @100, extra layers @104 / @108, the rest reserved)
 DCMD_V3_HEADER = 128
+LAYER = struct.Struct("<I12x")   # src/texanim.h texanim_layer_t: the layer's bitmap tag id, then its RECORD (the map's own scale, offset and animation)
+LAYER_SIZE = LAYER.size + RECORD.size
+assert LAYER_SIZE == 96
+LAYERS_PER_SHADER = 3
 
 
 def _enum(value, names):
@@ -248,6 +252,56 @@ def extend_dcmd(blob, section):
     out += section
     struct.pack_into("<H", out, 18, 3)
     struct.pack_into("<II", out, 96, off, MODEL_HEADER.unpack_from(section, 0)[2])
+    return bytes(out)
+
+
+def layer_rows(shaders):
+    """The extra layers of a model's chicago shaders (the viewer's CE layers; DREAMCAST ADAPTATION: the game draws one texture per shader):
+    for an additive framebuffer (framebuffer blend function 'add'), each later map with colour function 'add', its own bitmap (not the drawn
+    map's) and a moving uv, at most LAYERS_PER_SHADER a shader. The a30 / c10 torpedo bridge deck: maps 1..3, 'bridge energy pulse', v slide
+    10 / 6 / -16 s at v scale 5 / 3 / 1 (schi 'levels\\a30\\devices\\torpedo_bridge\\shaders\\torpedo bridge'). Each row: (bitmap tag index,
+    record dict) with the shader's fade source."""
+    rows = []
+    for i, s in enumerate(shaders):
+        sh = s["shader"]
+        if not sh or not getattr(sh, "tag", None) or not hasattr(sh.tag, "node") or sh.cls not in ("schi", "scex"):
+            continue
+        n = sh.tag.node
+        if str(n.get("framebuffer blend function") or "") != "add":
+            continue
+        drawn = drawn_map(sh)
+        if not drawn:
+            continue
+        maps = _maps(sh)
+        base = maps[drawn[0]]["map"]
+        fade_src = _enum(n.get("framebuffer fade source"), SOURCES)
+        added = 0
+        for j, mp in enumerate(maps):
+            if j == drawn[0] or not mp["map"] or added >= LAYERS_PER_SHADER:
+                continue
+            if str(mp.get("color function") or "") != "add" or not map_animates(mp):
+                continue
+            if base is not None and mp["map"].tag.index == base.tag.index:
+                continue   # the same bitmap as the drawn map: shader_record already animates that copy
+            rows.append((mp["map"].tag.index, _record(i, mp, fade_src, (_f(mp, "map u scale", 1.0) or 1.0, _f(mp, "map v scale", 1.0) or 1.0))))
+            added += 1
+    return rows
+
+
+def extend_layers(blob, rows):
+    """A v3 DCMD blob + its extra layer rows -> the blob with the table appended 32 B aligned, @104 its offset, @108 its count (0 / 0 in every
+    blob without one: those stay byte identical). Needs the texanim section (the layers read the object's functions for their fade)."""
+    if not rows:
+        return blob
+    if blob[:4] != b"DCMD" or struct.unpack_from("<H", blob, 18)[0] != 3:
+        raise ValueError("extend_layers: not a version 3 DCMD blob")
+    out = bytearray(blob)
+    while len(out) % 32:
+        out.append(0)
+    off = len(out)
+    for tag, r in rows:
+        out += LAYER.pack(tag) + pack_record(r)
+    struct.pack_into("<II", out, 104, off, len(rows))
     return bytes(out)
 
 

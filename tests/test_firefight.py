@@ -270,7 +270,7 @@ class FirefightPins(unittest.TestCase):
         self.assertIn("ff_spawn_point_spread(d->seed, d->wave, d->made, d->spawn_r, player, (const float (*)[2])d->recent, d->recent_n, p);", waves)
         self.assertIn("ff_dir_note_spawn(d, p[0], p[1]);", waves)
         self.assertIn("#define FF_HUNT_LIVE 3u", waves)
-        for needle in ("firefight_hunt_tick(dt, live);", "if (!ff_dir_hunt(&ff.dir, live)) { ff.hunt_left = 0.0f; return; }", "if (gameplay_actor_sees_target(a)) continue;",
+        for needle in ("firefight_hunt_tick(dt, live);", "if (!ff_dir_aggro(&ff.dir, live)) { ff.hunt_left = 0.0f; return; }", "if (gameplay_actor_sees_target(a)) continue;",
                        "if (a->last_seen < 1.0f) a->last_seen = 1.0f;", "ffsp_pick((const float (*)[3])spot, n, w, nw, (const float (*)[2])veh, nv, &ff.spawn_recent,"):
             self.assertIn(needle, level, needle)
         body = level[level.index("firefight_drops_trim();\n    firefight_hunt_tick"):]
@@ -467,6 +467,39 @@ class FirefightPins(unittest.TestCase):
             self.assertIn(words, readme)
         self.assertIn("on DIFFICULTY EASY, NORMAL, HEROIC or LEGENDARY", controls)
         self.assertIn("bits 4-6", read("docs/plans/OUTPOST_MISSIONS.md"))
+
+
+class OutpostRouteReviewPins(unittest.TestCase):
+    """The lead's review of the OUTPOST route / wave patches (2026-10-27): the eight fixes stay in."""
+
+    def test_route_and_wave_fixes(self):
+        level, waves = read("src/level.c"), read("src/firefight_waves.h")
+        # (1) a melee form is steered only beyond 1.5 wu; (4) hysteresis 4.0 / 5.0 for the armed
+        self.assertIn("const float keep = gameplay_actor_melee_only(a) ? FF_CHASE_MELEE : r->owns ? FF_CHASE_FORGET : FF_CHASE_START;", level)
+        self.assertIn("#define FF_CHASE_MELEE 1.5f", level)
+        # (3) at most FF_ROUTE_SEARCHES route searches a tick, round robin
+        self.assertIn("if (ai_nav_path_calls - calls0 >= FF_ROUTE_SEARCHES) { if (over < 0) over = i; continue; }", level)
+        self.assertIn("ff_route_first = over >= 0 ? (unsigned)over : (first + 1u) % GP_MAX_ACTORS;", level)
+        # (5) no steering while crouch_halts
+        self.assertIn("if (gameplay_actor_crouch_halts(&gameplay, a)) continue;", level)
+        self.assertNotIn("under its per-frame budget", level)
+        # (2) one probe a body
+        sep = level[level.index("static void firefight_separate(void) {"):]
+        sep = sep[:sep.index("\n}\n")]
+        self.assertEqual(sep.count("bip_probe("), 1)
+        # (6) the last wave's LOST unit: moved, else killed by the normal death event
+        lost = level[level.index("static void firefight_lost_tick(void) {"):]
+        lost = lost[:lost.index("\n}\n")]
+        self.assertIn("firefight_spawn_spot(&o, where);", lost)
+        self.assertIn("gameplay_damage_actor(&gameplay, i, 1.0e6f, &combat_world);", lost)
+        self.assertIn("#define FF_LOST_MOVE_S 45.0f", level)
+        self.assertIn("firefight_lost_tick();", level)
+        self.assertIn("level.c firefight_lost_tick", waves)
+        # (7) refunds only for 'no free row', capped; a permanent failure drops the order
+        self.assertIn("if (!pkg || !ff_ros.count) return -2;", level)
+        self.assertIn("if (no_row && ++refund_tries <= FF_REFUND_TRIES) { ff_dir_refund(&ff.dir, no_row);", level)
+        # (8) a boarding bot is never left inside the hull
+        self.assertIn("firefight_board_release(b, wi);", level)
 
 
 if __name__ == "__main__":
