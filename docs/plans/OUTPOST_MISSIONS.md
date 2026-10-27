@@ -272,7 +272,7 @@ Spots (centre in wu, radius; the verify pass moved 22 and 26 and widened 24):
   * Arena size varies per contract. The spawn minimum distance (today a fixed 10 wu, `FFSP_NEAR_WU`) and the weapon ring scale with the area, in the bake **and in `level.c`** (the verify pass found the runtime never scales it).
   * The bake takes floor heights from the collision BSP inside buildings (b30b, c40_a3, d20_control, d40e: the render census misses floors there).
 * **INDEX VAULT: a fall into the shaft kills, as in the campaign.** The bots must keep off the edge; their move and cover picks get the arena's no-go cells.
-* **Halo 2 content in OUTPOST is not a secret** (her words: "Only Master Chief 2 and Cortana jiggles are easter eggs. Having Halo 2 content in Outpost is not."). The WAR GAMES maps, the Halo 2 converter and its notes are named openly in docs, README and commits.
+* **Halo 2 content in OUTPOST is not a secret** (her ruling 2026-10-25). The WAR GAMES maps, the Halo 2 converter and its notes are named openly in docs, README and commits.
 
 ### 12.1 What M2 built (2026-10-25, agent-reviewed)
 
