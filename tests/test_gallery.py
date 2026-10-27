@@ -572,6 +572,21 @@ class WiringTests(unittest.TestCase):
         self.assertIn("HALO XYZ", docs)
         self.assertIn("HALO XYZ", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
 
+    def test_sword_light_adds_a_fairy_cone_in_the_viewer(self):
+        # her ask after gallery-3 (the viewer first): the held sword's light is one extra FAIRY layer of the holder, never the main cone; the game keeps it out
+        light = function("gallery_sword_light")
+        self.assertIn("gallery_sword_cone.on = 0;", light)
+        self.assertIn("gallery_sword_cone.on = 1;", light)
+        self.assertIn("gallery_sword_cone.reach = max ? 2.0f * SWORD_CONE_REACH : SWORD_CONE_REACH;", light)
+        self.assertIn("#define SWORD_CONE_REACH 2.0f", LEVEL)
+        cap = function("fairy_capture")
+        self.assertIn("if (gallery_on && gallery_sword_cone.on && shadow_cone_layers && f->feet && f->extra < SHADOW_FOOT_LAYERS) {", cap)
+        self.assertIn("const float w = shadow_foot_layer_weight(d, gallery_sword_cone.reach);", cap)
+        self.assertIn("if (l->flags & DYNLIGHT_F_PORT_HELD) continue;", cap)   # the game's layers still leave the sword out
+        self.assertIn("if (!(dyn_frame.l[idx[k]].flags & DYNLIGHT_F_PORT_HELD)) { dyn_obj_main = idx[k]; dyn_obj_shadow = k; break; }", LEVEL)   # never the main cone
+        self.assertNotIn("dyn_obj_shadow = 0", light)
+        self.assertIn("SWORD_CONE_REACH", (ROOT / "docs/plans/DREAMCAST_MAGIC.md").read_text(encoding="utf-8"))
+
     def test_gallery_image_dual_stick(self):
         # the gallery-only image defaults to DUAL STICK (her only image; the game's default, menu.c SOUTHPAW, is unchanged)
         main = (ROOT / "src/main.c").read_text(encoding="utf-8")
