@@ -28,7 +28,7 @@ Halo 2 original Xbox disc images, and Flycast or Demul (or real DC).
    it selects Demul's `gdrImage` plugin automatically, backing up changed
    settings to `Demul.ini.launcher-backup` (it prints a line when it changes that file). Close an existing emulator game first.
    Configure a controller in the emulator's own input settings.
-   **How to play** (saved as `PLAY_MODE` in `config.local`; `setup` asks it too): **Emulator** and **GDemu** build one image (`halo-dce-dev.cdi`, no disc swap; for GDemu copy the image); **GD-ROM (CD-R)** builds two images
+   **How to play** (saved as `PLAY_MODE` in `config.local`; `setup` asks it too): **Emulator** and **GDemu** build one image (`halo-dce-dev.cdi`, no disc swap; for GDemu copy the image: it is the Emulator image byte for byte, all ten maps, so the game never asks for a disc and drops its disc numbers, by the single-image rule in `src/disc_prompt.c`; the serial log's boot row reads `Disc swap: SINGLE IMAGE: all 10 maps present, disc prompts off`); **GD-ROM (CD-R)** builds two images
    (`halo-dce-disc1.cdi`, `halo-dce-disc2.cdi`: the build, then `tools/stage_discs.py`, then `make disc` per disc, as in "The two release discs" below) and the game asks you to swap discs. It needs the converted campaign maps
    and no `assets_build/discs/` from an earlier run (the launcher never deletes or overwrites). The **Emulator** step appears only for Emulator; keep Flycast and Demul both set up and choose which one Play starts (`EMU`: flycast, demul or ask).
    Halo discs: only Xbox ISOs/folders are build input. **MCC (PC)** is shown greyed out ("not supported yet"); **Purchase Master Chief Collection (Steam)** (one button, top of Start here) opens the Steam store page in your browser (nothing is downloaded).

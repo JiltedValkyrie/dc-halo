@@ -947,7 +947,9 @@ def build_problem(cfg):
 
 
 def build_steps(cfg):
-    """[(label, argv)] of one build, in order. Emulator and GDemu write one image; GD-ROM then splits it into two discs."""
+    """[(label, argv)] of one build, in order. Emulator and GDemu write one image; GD-ROM then splits it into two discs.
+    The GDemu image is byte for byte the Emulator image (same steps, same arguments, every map on it), so the game's single-image rule
+    (src/disc_prompt.c disc_single_image) holds on it and it never asks for a disc."""
     py = sys.executable
     script = ROOT / "tools" / "build-game.ps1"
     steps = [("Prepare the Halo 2 map for Cortana", [py, str(ROOT / "tools" / "assets" / "h2_cortana.py"), "--prepare-map"]),

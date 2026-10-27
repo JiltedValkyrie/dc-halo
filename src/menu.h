@@ -336,6 +336,7 @@ typedef struct {
     int story_menu_row;   /* STORY: CONTINUE / CONTRACTS (session only) */
     int con_row, brief_n, brief_row, brief_from, launch_contract;   /* CONTRACTS: the highlighted contract (0..OPC_CONTRACTS - 1); PAGE_OP_BRIEFING: the contract shown (1..27), its row (BRIEF_ROW_*) and the page B returns to; launch_contract: the contract main.c starts with launch 13 (outpost_chain.h) */
     uint32_t con_present;      /* bit n - 1: contract n's map is on the disc in the drive (main.c contracts_present: map.bin found; refreshed when STORY opens and after a disc swap). A contract that is open but not present is still startable: START asks for the disc (disc_prompt_ensure) */
+    uint8_t single_image;      /* every map is on this disc (the emulator / GDemu image; main.c from disc_single_image at boot): no "Disc N." / "DISC n" text, no prompt */
     const ost_img_t *story;    /* outpost_story.bin while STORY, CONTRACTS or the BRIEFING is on screen (main.c loads and frees it), NULL: the briefing shows the chain table's lines only */
     int op_row, op_codex_hub;  /* PAGE_OUTPOST: the highlighted row (OP_ROW_*); op_codex_hub: the CODEX page was opened from the hub, so B goes back to the hub (session only) */
     ffr_table_t ff_table;      /* PAGE_FF_SCORES: the best sixteen runs (firefight_record.h), read from HALOFIRE at start by main.c, updated by level_firefight, saved by main.c */

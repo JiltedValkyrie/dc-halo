@@ -7,6 +7,8 @@
  * after any campaign. By the time this runs no /cd handle is open: the menu music is shut down, the previous level's paks, sfx groups and dialogue
  * streams are closed by level_view's cleanup, the credits and videos close their own. DREAMCAST MAGIC does not come here (its gallery.pak is on both discs).
  *
+ * The single image (emulator / GDemu: all ten maps on one disc) never prompts, by rule and not only by presence: disc_single_image below.
+ *
  * DISC_SWAP_PROMPT 0 restores the old behaviour (a map on the other disc fails with "<title> is on disc N"). */
 #include <kos.h>
 #include <stdio.h>
@@ -69,12 +71,25 @@ static void show(void *user, unsigned map, int wrong) {
 static void wait_frame(void *user) { (void)user; thd_sleep(33); }
 static uint32_t now_ms(void *user) { (void)user; return (uint32_t)timer_ms_gettime64(); }
 
+/* The SINGLE-IMAGE RULE (disc_swap_all_present): decided once, at the first call (main.c at boot, before any level), and kept: a single image is never
+ * swapped for a release disc mid-session, and a release disc can never hold all ten maps. No marker file and no compile flag: one binary, one rule. */
+static int single_image = -1;
+int disc_single_image(void) {
+    if (single_image < 0) {
+        const disc_swap_io_t io = { NULL, present, reset_fs, lid, cancel, show, wait_frame, now_ms };
+        single_image = disc_swap_all_present(&io, MAP_COUNT);
+        if (single_image) printf("Disc swap: SINGLE IMAGE: all %u maps present, disc prompts off\n", (unsigned)MAP_COUNT);
+        else printf("Disc swap: release disc: not every map is on this disc, INSERT DISC prompts on\n");
+    }
+    return single_image;
+}
+
 int disc_prompt_ensure(unsigned map) {
     const disc_swap_io_t io = { NULL, present, reset_fs, lid, cancel, show, wait_frame, now_ms };
     if (!DISC_SWAP_PROMPT) return 1;   /* the caller's own check fails the load as before */
     unsigned shown = 0;
     b_was_down = 1;   /* until B has been seen up once */
-    const disc_swap_result_t r = disc_swap_run(&io, map, &shown);
+    const disc_swap_result_t r = disc_swap_ensure(&io, map, disc_single_image(), &shown);   /* single image: OK at once, a missing file is the load's error */
     if (shown) {
         loading_set_banner(NULL);
         printf("Disc swap: map %u (disc %u) %s after %u prompt(s)\n", map, (unsigned)(map_info(map) ? map_info(map)->disc : 0),

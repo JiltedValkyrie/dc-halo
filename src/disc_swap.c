@@ -29,3 +29,18 @@ disc_swap_result_t disc_swap_run(const disc_swap_io_t *io, unsigned map, unsigne
     if (prompts) *prompts = shown;
     return result;
 }
+
+int disc_swap_all_present(const disc_swap_io_t *io, unsigned count) {
+    if (!count) return 0;
+    for (unsigned map = 0; map < count; map++)
+        if (!io->present(io->user, map)) return 0;
+    return 1;
+}
+
+disc_swap_result_t disc_swap_ensure(const disc_swap_io_t *io, unsigned map, int single_image, unsigned *prompts) {
+    if (single_image) {
+        if (prompts) *prompts = 0;
+        return DISC_SWAP_OK;
+    }
+    return disc_swap_run(io, map, prompts);
+}

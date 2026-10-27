@@ -33,4 +33,13 @@ typedef struct {
  * prompting: show(wrong_disc = 1). *prompts counts the shows (tests). */
 disc_swap_result_t disc_swap_run(const disc_swap_io_t *io, unsigned map, unsigned *prompts);
 
+/* The SINGLE-IMAGE RULE (her ruling 2026-10-26: "on the GDemu build it shouldn't ask for a disc and just load it"): every map 0..count-1 present on the
+ * inserted disc -> 1. The emulator / GDemu image holds all ten; a release CD-R holds five, so it can never pass (each disc keeps its prompt). One present()
+ * per map, stops at the first missing one. */
+int disc_swap_all_present(const disc_swap_io_t *io, unsigned count);
+
+/* The prompt with the rule: single_image -> DISC_SWAP_OK at once, nothing shown and nothing checked (a map file missing from a complete image is then the
+ * caller's load error, never a prompt that cannot end); else disc_swap_run exactly. */
+disc_swap_result_t disc_swap_ensure(const disc_swap_io_t *io, unsigned map, int single_image, unsigned *prompts);
+
 #endif

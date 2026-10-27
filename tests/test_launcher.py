@@ -74,6 +74,28 @@ def make_zip(path, members):
             z.writestr(name, data)
 
 
+class GdemuSingleImageTests(unittest.TestCase):
+    """Her ruling (2026-10-26): the GDemu build never asks for a disc. GDemu = the Emulator image, byte for byte: the same build steps with the same
+    arguments (no split, no DISC_ASSETS), one image; the game's single-image rule (src/disc_prompt.c) then turns every prompt off."""
+
+    def test_gdemu_build_is_the_emulator_build(self):
+        with tempfile.TemporaryDirectory() as out:
+            gdemu = {"PLAY_MODE": "gdemu", "DC_OUT": out}
+            emulator = {"PLAY_MODE": "emulator", "DC_OUT": out}
+            self.assertEqual(launcher.build_steps(gdemu), launcher.build_steps(emulator))
+            steps = launcher.build_steps(gdemu)
+            self.assertFalse(any("Split" in label for label, _ in steps))
+            self.assertFalse(any("DISC_ASSETS=" in arg for _, argv in steps for arg in argv))
+            self.assertEqual(launcher.built_images(gdemu), launcher.built_images(emulator))
+            self.assertEqual(len(launcher.built_images(gdemu)), 1)
+            gdrom = launcher.build_steps({"PLAY_MODE": "gdrom", "DC_OUT": out})
+            self.assertTrue(any("Split" in label for label, _ in gdrom))   # the release CD-Rs keep their two discs and prompts
+            self.assertEqual(len(launcher.built_images({"PLAY_MODE": "gdrom", "DC_OUT": out})), 2)
+        self.assertEqual(launcher.MODE_TEXT["gdemu"], launcher.MODE_TEXT["emulator"])
+        self.assertIn("byte for byte the Emulator image", launcher.build_steps.__doc__)
+        self.assertIn("disc_single_image", launcher.build_steps.__doc__)
+
+
 class EmulatorChoiceTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="emu choice ")
