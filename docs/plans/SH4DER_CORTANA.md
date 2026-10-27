@@ -51,12 +51,32 @@ So her request "a light inside her, at her chest" is **the OpenCE spot**: Halo 1
 - All six materials use the template `shaders\shader_templates\transparent\cortana` (CONFIRMED).
 - `cortana_alpha` alpha (CONFIRMED):
   - **1 = flesh** (mean 0.22, 0.23, 0.48).
-  - **0 = the circuit trim bands** (dark, 0.05, 0.05, 0.10), with the `trace_a` code in them.
-  - On the Xbox the bands read dark and opaque with bright strokes, and the flesh reads translucent (her shots). How the template turns alpha into opacity is not read (HYPOTHESIS).
+  - **0 = the circuit trim bands** (dark, 0.05, 0.05, 0.10). The `trace_a` code is not in this map: it is a separate additive pass (`plasma_alpha`).
+  - How the template turns alpha into opacity: see **How Halo 2 draws her** below (2026-10-27). The bands are **see-through**, not opaque: the dark look on the Xbox is the room behind her plus the bright code pass, not an opaque band.
 - A colour constant **(0.41, 0.06, 1.00)** in `cortana_body`'s postprocess block: violet-blue, LIKELY her tint (the cache drops parameter names).
 - No light on her in Halo 2.
 
-### Port today
+### How Halo 2 draws her (read-only reading of `01b_spacestation.map`, 2026-10-26/27; recorded in the decomp clone `docs/dce_notes/h2_cortana_shader.md`)
+
+| What | Halo 2 | Confidence |
+| --- | --- | --- |
+| Template passes | `shaders\shader_templates\transparent\cortana` has **5 passes**, in order: `z_prepass`; `transparent\cortana_default_transparent_one_sided` (the body); `plasma_alpha` (the code rain); `bumped_environment_additive`; `transparent_bloom` | CONFIRMED (tag names in the cache) |
+| Body pass blend | **alpha blend** (SRCALPHA / INVSRCALPHA) by `cortana_alpha`'s alpha. Shader pass state block of the cortana spas (cache 0x807b08c4, implementation 0x807b0940, state block 0x807b0a74): blend flag bytes `3f 03 03` = alpha blend, against `3f 01` = additive in the additive passes | LIKELY (byte comparison, the field names are not in the cache) |
+| Code rain pass | `plasma_alpha`, **additive**, scrolling `trace_a` | LIKELY |
+| Alpha meaning | `cortana_alpha` alpha **1 = flesh** (about 55 % of the texels), **0 = the dark circuit bands** (about 25 %) | CONFIRMED (texel statistics) |
+| So the bands are | **transparent** in the body pass; the rain adds over them | LIKELY (follows from the two rows above) |
+| Depth | a `z_prepass` first: her nearest surface wins, her own far side is hidden | CONFIRMED pass name; its exact effect LIKELY |
+| Body texture | `cortana_alpha` 512 x 512 | CONFIRMED |
+
+**What the port does now (2026-10-27).** One alpha-blended pass (kind `alpha`, ARGB4444 VQ) with alpha = Halo 2 alpha x 0.55, and the code rain as its own additive pass (`rain_replay`, Balanced and up). Textures: 128 px for gameplay (every OBJECT DETAIL tier shares one tag: `custom_models.MAX_SIDE`), the 512 px twin in cutscenes (Balanced and up, pool permitting) and in the gallery.
+
+**Remaining Dreamcast differences.**
+- **No z prepass.** The PVR autosorts translucent pixels; there is no depth-only pass in the TR list, so her far side can show through her near side where both are translucent. Smallest adaptation: none yet (a depth-only pass would cost a second submit of her strips).
+- **Rain not masked by the body.** Halo 2's rain pass reads the body map; a second PVR pass cannot read the first's alpha, so the rain adds over the whole body (`RAIN_GAIN` keeps it faint).
+- **No `bumped_environment_additive` or `transparent_bloom` pass.** Not drawn (the chest core and CE's glint stand in for the glow).
+- **Flesh alpha 0.55** is a tuning constant chosen from her shots; Halo 2's own opacity scale is not read.
+
+### Port today (before cortana2)
 
 One additive pass, ONE + ONE, no depth write (`level.c` `add_full`). Black adds nothing, so the dark trim bands are **holes**: the room shows through every band, and nothing on her is opaque. Her level shimmers (`cortana_level` above). That is the "Xbox vs ours" difference she pointed at (storyboard, top left).
 
@@ -64,12 +84,13 @@ One additive pass, ONE + ONE, no depth write (`level.c` `add_full`). Black adds 
 
 ### The look: one alpha-blended pass instead of one additive pass
 
-- **Texture (build time, `cortana2_texture`).** Made from Halo 2's `cortana_alpha` and `trace_a`:
-  - **Trim** (H2 alpha 0): its dark colour + the code strokes x 1.35 in cyan-white (0.55, 0.75, 1.0). **Alpha 1.00, opaque.**
-  - **Flesh** (H2 alpha 1): its colour x 2.58 (1 / BODY x 1.6) x a half mix of white and the H2 constant. **Alpha 0.55, translucent.**
-  - In between, the two blend by the H2 alpha.
+- **Texture (build time, `cortana2_texture`).** Made from Halo 2's `cortana_alpha` alone (corrected 2026-10-27 to match Halo 2's alpha-blend body pass):
+  - **Alpha = Halo 2 alpha x 0.55** (`C2_FLESH_ALPHA`): the trim bands (H2 alpha 0) are **clear**, the flesh (H2 alpha 1) **0.55, translucent**.
+  - **Flesh colour**: its colour x 2.58 (1 / BODY x 1.6) x a half mix of white and the H2 constant; toward the bands it blends by the H2 alpha into the bands' own colour (invisible at alpha 0).
+  - **No code baked in.** The first bake (2026-10-26) made the bands opaque near-black with static `trace_a` strokes x 1.35: the bright blue spots on black. That doubled the runtime rain and is gone; the moving rain is its own additive pass (`rain_replay`), as Halo 2's `plasma_alpha`.
+  - Texels with alpha < 0.1: **0 %** in the first bake, **27.6 %** now (the bands; Halo 2's own map has about 25 % at alpha 0).
   - Stored **ARGB4444** (VQ, the same size as today's VQ entry), with a 4x4 ordered dither against 4-bit banding. The 512 px cutscene entry gets the same bake.
-- **Draw.** The TR list with SRCALPHA / INVSRCALPHA, texture MODULATEALPHA, instead of `add_full`. The PVR's autosort sorts her pixels against each other and the scene. So the opaque bands hide what is behind them, her own far side included, and the flesh shows 45 % of it.
+- **Draw.** The TR list with SRCALPHA / INVSRCALPHA, texture MODULATEALPHA, instead of `add_full`. The PVR's autosort sorts her pixels against each other and the scene. So the bands show what is behind them, as on the Xbox, and the flesh shows 45 % of it.
 - **No flicker.** The vertex alpha is constant (the fade only). `cortana_level`'s shimmer and CE's 0.1 s alpha cosine are not used.
 - **No vertex distortion.** The effect writes colour only; positions are untouched.
 - **Code rain** (`rain_replay`, Balanced and up) stays as it is (her answer 3).
@@ -127,11 +148,11 @@ The flesh gain (1.6 over 1 / BODY) and the tint mix (0.5) are tuning, set by eye
 
 - **Top row**, left to right:
   1. The port today: additive, the trim bands are holes, and the grid shows through all of her.
-  2. The fill classes: orange = trim (opaque), blue = flesh (translucent), and the chest core with its inner / outer circles at marker `body`.
+  2. The fill classes: orange = trim (clear since 2026-10-27; opaque in the first storyboard), blue = flesh (translucent), and the chest core with its inner / outer circles at marker `body`.
   3. The glint: breath in, without (top) and with (bottom) CE's lens flare.
   4. Colour swatches: the H2 texture, the H2 constant, the cortana2 flesh at breath out and in, the trim, the strokes, CE's light and glint.
 - **8 frames** across her idle clip (frames 0, 11, 22, 34, 45, 56, 68, 79 of 90). Her real Balanced mesh (1738 triangles, 1719 vertices) is posed by the clip, over a lit grid.
-  - The opaque bands hide the grid; the flesh shows it.
+  - The bands show the grid (clear since 2026-10-27); the flesh shows it at 45 %.
   - The chest brightens as she breathes in and dims as she breathes out.
   - The labels give the breath and the chest / body levels.
 - **Curves** over the clip:

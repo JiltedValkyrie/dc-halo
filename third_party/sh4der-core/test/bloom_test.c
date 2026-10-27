@@ -66,8 +66,8 @@ static int shipped(void) {
         if (!near(m.xyz[4][0], -0.065f, 1e-5f) || !near(m.xyz[4][1], 0.0f, 1e-4f) ||
             !near(m.xyz[4][2], pin[i].max ? -0.10200f : -0.07950f, 0.0001f + TOL))
             return fail("ribbon edge position");
-        if (!near(m.xyz[16][0], pin[i].max ? 0.23060f : 0.28035f, 0.0001f + TOL) || !near(m.xyz[16][1], pin[i].max ? 0.01194f : 0.00697f, 0.0001f + TOL) ||
-            !near(m.xyz[16][2], pin[i].max ? -0.19985f : -0.11324f, 0.0001f + TOL))
+        if (!near(m.xyz[16][0], pin[i].max ? 0.25861f : 0.29669f, 0.0001f + TOL) || !near(m.xyz[16][1], pin[i].max ? 0.00914f : 0.00533f, 0.0001f + TOL) ||
+            !near(m.xyz[16][2], pin[i].max ? -0.21373f : -0.12134f, 0.0001f + TOL))
             return fail("rim position");
     }
     return 0;
@@ -154,7 +154,7 @@ static int geometry(void) {
         for (k = 0; k < 3; k++)
             v[k] = eyes[e][k] - c[k];
         d = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-        for (i = 16; i < 22; i++) {   /* the disc faces the eye: every rim offset is across the view, at the radius */
+        for (i = 16; i < 16 + SH4DER_BLOOM_RIM; i++) {   /* the disc faces the eye: every rim offset is across the view, at the radius */
             float r[3], len, dot;
 
             for (k = 0; k < 3; k++)
@@ -210,6 +210,74 @@ static int flare(void) {
     return 0;
 }
 
+/* sh4der_bloom_disc_n: a round disc of 16 facing the eye, every rim vertex at the radius and across the view, 0 at the rim; the rim count clamped. */
+static int round_disc(void) {
+    static const float centre[3] = { 0.1f, 0.2f, 0.3f }, eye[3] = { 1.0f, -2.0f, 0.5f };
+    float xyz[1 + SH4DER_BLOOM_DISC_MAX][3], level[1 + SH4DER_BLOOM_DISC_MAX], v[3];
+    unsigned k;
+    int a;
+
+    for (a = 0; a < 3; a++)
+        v[a] = eye[a] - centre[a];
+    sh4der_bloom_disc_n(xyz, level, centre, 0.08f, eye, 0.6f, 16);
+    if (level[0] != 0.6f)
+        return fail("disc_n centre");
+    for (k = 1; k <= 16; k++) {
+        float r[3], len, dot;
+
+        for (a = 0; a < 3; a++)
+            r[a] = xyz[k][a] - centre[a];
+        len = sqrtf(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
+        dot = (r[0] * v[0] + r[1] * v[1] + r[2] * v[2]) / (len * sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]));
+        if (!near(len, 0.08f, 0.0005f) || fabsf(dot) > 0.002f || level[k] != 0.0f)
+            return fail("disc_n round and facing");
+    }
+    for (a = 0; a < 3; a++)   /* opposite rim vertices sum to twice the centre (round, centred) */
+        if (!near(xyz[1][a] + xyz[9][a], 2.0f * centre[a], 0.0005f))
+            return fail("disc_n centred");
+    level[SH4DER_BLOOM_DISC_MAX] = -1.0f;
+    sh4der_bloom_disc_n(xyz, level, centre, 0.08f, eye, 0.6f, 99);
+    if (level[SH4DER_BLOOM_DISC_MAX] != 0.0f)
+        return fail("disc_n clamps the rim to the maximum");
+    return 0;
+}
+
+/* sh4der_bloom_disc_feather: feather 1 is soft from the centre (the inner ring on the centre), 0 a hard edge (the inner ring on the rim), 0.5 halfway;
+   the outer ring at 0, the inner at the peak; 3 x rim triangles using every vertex. */
+static int feathered_disc(void) {
+    static const float centre[3] = { 0.0f, 0.0f, 0.0f }, eye[3] = { 0.0f, -3.0f, 0.0f };
+    float xyz[1 + 2 * SH4DER_BLOOM_DISC_MAX][3], level[1 + 2 * SH4DER_BLOOM_DISC_MAX];
+    uint8_t tris[3 * SH4DER_BLOOM_DISC_MAX][3];
+    int used[1 + 2 * 16] = { 0 };
+    unsigned k, n;
+    static const float share[3] = { 1.0f, 0.0f, 0.5f }, want_inner[3] = { 0.0f, 0.2f, 0.1f };
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        sh4der_bloom_disc_feather(xyz, level, centre, 0.2f, share[i], eye, 0.7f, 16);
+        for (k = 1; k <= 16; k++) {
+            const float ri = sqrtf(xyz[k][0] * xyz[k][0] + xyz[k][1] * xyz[k][1] + xyz[k][2] * xyz[k][2]);
+            const float ro = sqrtf(xyz[16 + k][0] * xyz[16 + k][0] + xyz[16 + k][1] * xyz[16 + k][1] + xyz[16 + k][2] * xyz[16 + k][2]);
+
+            if (!near(ri, want_inner[i], 0.0005f) || !near(ro, 0.2f, 0.0005f) || level[k] != 0.7f || level[16 + k] != 0.0f)
+                return fail("feathered disc rings");
+        }
+    }
+    n = sh4der_bloom_disc_feather_tris(16, tris);
+    if (n != 48)
+        return fail("feathered disc triangle count");
+    for (k = 0; k < n; k++)
+        for (i = 0; i < 3; i++) {
+            if (tris[k][i] > 32)
+                return fail("feathered disc index");
+            used[tris[k][i]] = 1;
+        }
+    for (k = 0; k <= 32; k++)
+        if (!used[k])
+            return fail("feathered disc: a vertex unused");
+    return 0;
+}
+
 static int bad_params(void) {
     sh4der_blade_params_t bp;
     sh4der_blade_frame_t f;
@@ -244,7 +312,7 @@ static int bad_params(void) {
 }
 
 int main(void) {
-    if (shipped() || ramp() || white_structure() || geometry() || flare() || bad_params())
+    if (shipped() || ramp() || white_structure() || geometry() || flare() || round_disc() || feathered_disc() || bad_params())
         return 1;
     printf("bloom_test: ok\n");
     return 0;

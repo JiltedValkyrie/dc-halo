@@ -343,7 +343,7 @@ int main(void) {
             int tabs[GUI_TABS];
             gallery_ui_reset(&ui);
             ui.focus = 1;
-            CHECK(gallery_ui_tabs(&ui, tabs) == GUI_TABS - 4 && tabs[0] == GUI_TAB_PLAY && tabs[2] == GUI_TAB_LIGHT && tabs[3] == GUI_TAB_MORE, "a plain model: PLAY, VIEW, LIGHT, MORE (no MODEL, no Cortana tabs)");
+            CHECK(gallery_ui_tabs(&ui, tabs) == 4 && tabs[0] == GUI_TAB_PLAY && tabs[2] == GUI_TAB_LIGHT && tabs[3] == GUI_TAB_MORE, "a plain model: PLAY, VIEW, LIGHT, MORE (no MODEL, no Cortana, sword or bridge tabs)");
             ui.tab = GUI_TAB_LIGHT;
             gallery_ui_nav(&ui, INPUT_TAB_NEXT, 5, 1, 1);
             CHECK(ui.tab == GUI_TAB_MORE, "R from LIGHT passes over MODEL");
@@ -353,20 +353,28 @@ int main(void) {
             gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);
             CHECK(ui.tab == GUI_TAB_PLAY, "standing on MODEL when it goes: back to PLAY");
             ui.has_detail = 1;
-            CHECK(gallery_ui_tabs(&ui, tabs) == GUI_TABS - 3 && tabs[3] == GUI_TAB_MODEL, "DETAIL brings the MODEL tab back");
+            CHECK(gallery_ui_tabs(&ui, tabs) == 5 && tabs[3] == GUI_TAB_MODEL, "DETAIL brings the MODEL tab back");
             ui.has_detail = 0; ui.variants = 2;
-            CHECK(gallery_ui_tabs(&ui, tabs) == GUI_TABS - 3, "two colours bring it back too");
+            CHECK(gallery_ui_tabs(&ui, tabs) == 5, "two colours bring it back too");
             ui.variants = 0;
         }
-        {   /* HALO / HALO XYZ / INNER (her ask after gallery-2): Cortana's sliders, their tabs only while she is on show */
+        {   /* the glow sliders: Cortana's HALO / XYZ / INNER / HEAD / HXYZ, the sword's SWORD / TIP / TINT, the bridge's BRIDGE, each set only for its model */
             int tabs[GUI_TABS];
             gallery_ui_reset(&ui);
             ui.focus = 1;
             ui.has_cortana = 1;
-            CHECK(gallery_ui_tabs(&ui, tabs) == GUI_TABS - 1 && tabs[3] == GUI_TAB_HALO && tabs[4] == GUI_TAB_HALO_XYZ && tabs[5] == GUI_TAB_INNER,
-                  "Cortana: PLAY, VIEW, LIGHT, HALO, HALO XYZ, INNER, MORE");
+            CHECK(gallery_ui_tabs(&ui, tabs) == 9 && tabs[3] == GUI_TAB_HALO && tabs[4] == GUI_TAB_HALO_XYZ && tabs[5] == GUI_TAB_INNER && tabs[6] == GUI_TAB_HEAD &&
+                  tabs[7] == GUI_TAB_HEAD_XYZ && tabs[8] == GUI_TAB_MORE, "Cortana: PLAY, VIEW, LIGHT, HALO, XYZ, INNER, HEAD, HXYZ, MORE");
+            ui.has_cortana = 0; ui.has_sword = 1;
+            CHECK(gallery_ui_tabs(&ui, tabs) == 7 && tabs[3] == GUI_TAB_SWORD && tabs[4] == GUI_TAB_TIP && tabs[5] == GUI_TAB_TINT, "the sword: SWORD, TIP, TINT");
+            ui.has_sword = 0; ui.has_bridge = 1;
+            CHECK(gallery_ui_tabs(&ui, tabs) == 5 && tabs[3] == GUI_TAB_BRIDGE, "the torpedo bridge: BRIDGE");
+            ui.has_bridge = 0; ui.has_cortana = 1;
+            for (int t = 0; t < GUI_TABS; t++) {   /* short labels: the strip scrolls past the panel, but none is longer than SWORD */
+                CHECK(strlen(gallery_ui_tab_names[t]) <= 6, "tab label %s is short", gallery_ui_tab_names[t]);
+            }
             int total = 0;
-            for (int t = GUI_TAB_HALO; t <= GUI_TAB_INNER; t++) {
+            for (int t = GUI_TAB_HALO; t <= GUI_TAB_BRIDGE; t++) {
                 ui.tab = t;
                 const int n = gallery_ui_rows(&ui, 1, rows);
                 CHECK(n >= 1 && n <= 5, "tab %d: 1 to 5 sliders (%d)", t, n);
@@ -381,8 +389,11 @@ int main(void) {
             CHECK(ev.act == GUI_HALO && ev.value == 0 && ev.which == GH_LEVEL, "A sets it back to its default");
             float v[GALLERY_HALO_SLIDERS];
             gallery_halo_defaults(v);
-            CHECK(v[GH_BRIGHT] > 0.0f && v[GH_SIZE] > 0.0f && v[GH_HUE] == 200.0f, "the defaults: a halo on, cyan-blue");
-            CHECK(gallery_halo_step(GH_BRIGHT, 2.0f, 1) == 2.0f && gallery_halo_step(GH_SIZE, 0.01f, -1) == 0.01f, "clamped to the range");
+            CHECK(v[GH_BRIGHT] == 0.70f && v[GH_SIZE] == 0.02f && v[GH_HUE] == 220.0f && v[GH_TOP] == 1.0f && v[GH_FEATHER] == 1.0f, "the chest: her preset, soft, on top");
+            CHECK(v[GH_HEAD + GH_BRIGHT] == 0.60f && v[GH_HEAD + GH_SIZE] == 0.010f && v[GH_HEAD + GH_HUE] == 250.0f && v[GH_HEAD + GH_Z] == 0.030f, "the head: her preset");
+            CHECK(v[GH_B_DECK] == 1.0f && v[GH_B_ENERGY] == 1.0f && v[GH_C_TINT] == 0.0f && v[GH_S_FEATHER] == 0.86f, "the bridge deck out, the sword the game's");
+            CHECK(gallery_halo_step(GH_TOP, 1.0f, 1) == 0.0f && gallery_halo_step(GH_TOP, 0.0f, -1) == 1.0f, "ON TOP toggles");
+            CHECK(gallery_halo_step(GH_BRIGHT, 2.0f, 1) == 2.0f && gallery_halo_step(GH_SIZE, 0.005f, -1) == 0.005f, "clamped to the range");
             CHECK(gallery_halo_step(GH_HUE, 350.0f, 1) == 0.0f && gallery_halo_step(GH_HUE, 0.0f, -1) == 350.0f, "HUE wraps");
             CHECK(fabsf(gallery_halo_step(GH_X, 0.0f, -1) + 0.005f) < 1e-6f && gallery_halo_step(GH_X, 0.1f, 0) == 0.0f, "a step, and the default");
             float rgb[3];
@@ -390,10 +401,15 @@ int main(void) {
             CHECK(rgb[0] == 1.0f && fabsf(rgb[1] - 0.4f) < 1e-5f && fabsf(rgb[2] - 0.4f) < 1e-5f, "HUE 0: red at saturation 0.6");
             gallery_hue_rgb(240.0f, rgb);
             CHECK(fabsf(rgb[0] - 0.4f) < 1e-5f && fabsf(rgb[1] - 0.4f) < 1e-5f && rgb[2] == 1.0f, "HUE 240: blue");
-            char line[160];
-            const int len = gallery_halo_readout(v, line, sizeof(line));
-            CHECK(!strcmp(line, "H b0.60 s0.08 d0.020 h200 | XYZ 0.000 0.000 0.000 | L 0.000 0.000 0.000 l0.50 r0.12") && len < 100,
-                  "the readout of the defaults on one line (%s, %d chars)", line, len);
+            static const char *const want[GALLERY_HALO_LINES] = {
+                "H b0.70 s0.020 f1.00 d0.010 h220 top1 | XYZ 0.000 0.000 0.000", "L 0.000 0.000 0.025 l0.15 r0.09",
+                "HD b0.60 s0.010 f1.00 d0.015 h250 top1 | XYZ 0.000 0.000 0.030",
+                "S s1.00 b1.00 w1.00 l0.10 f0.86 | T s1.00 b1.00 fl0.15 | C fd0.065 h200 t0.00", "B deck1.00 e1.00" };
+            for (int k = 0; k < GALLERY_HALO_LINES; k++) {
+                char line[160];
+                const int len = gallery_halo_readout(v, k, line, sizeof(line));
+                CHECK(!strcmp(line, want[k]) && len < 100, "readout line %d of the defaults (%s, %d chars)", k, line, len);
+            }
             ui.has_cortana = 0; ui.tab = GUI_TAB_HALO_XYZ; ui.row = 0;
             gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);
             CHECK(ui.tab == GUI_TAB_PLAY, "standing on a Cortana tab when she goes: back to PLAY");

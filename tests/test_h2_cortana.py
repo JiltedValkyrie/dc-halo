@@ -407,10 +407,10 @@ class Cortana2Bake(unittest.TestCase):
         sb = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(sb)
         pairs = ((hc.C2_BODY, sb.BODY), (hc.C2_FLESH_GAIN, sb.FLESH_GAIN), (hc.C2_TINT_MIX, sb.TINT_MIX), (hc.C2_FLESH_ALPHA, sb.FLESH_ALPHA),
-                 (hc.C2_TRIM_ALPHA, sb.TRIM_ALPHA), (hc.C2_STROKE_GAIN, sb.STROKE_GAIN), (hc.GLINT_INDEX, sb.GLINT["bitmap"]))
+                 (hc.GLINT_INDEX, sb.GLINT["bitmap"]))
         for ours, theirs in pairs:
             self.assertAlmostEqual(ours, theirs, places=9)
-        for ours, theirs in ((hc.C2_H2_TINT, sb.H2_TINT), (hc.C2_STROKE, sb.STROKE), (hc.GLINT_TINT, sb.GLINT["tint"])):
+        for ours, theirs in ((hc.C2_H2_TINT, sb.H2_TINT), (hc.GLINT_TINT, sb.GLINT["tint"])):
             self.assertEqual(tuple(ours), tuple(theirs))
         header = (ROOT / "third_party" / "sh4der-core" / "include" / "sh4der_holo.h").read_text(encoding="utf-8")
         self.assertAlmostEqual(float(re.search(r"#define SH4DER_HOLO_BODY\s+([0-9.]+)f", header).group(1)), hc.C2_BODY, places=6)
@@ -442,19 +442,23 @@ class Cortana2Bake(unittest.TestCase):
             self.assertEqual(a.read_bytes(), b.read_bytes())
 
     @unittest.skipUnless(HAVE_H2, "needs export/h2/maps (Halo 2 disc)")
-    def test_texture_trim_opaque_flesh_translucent_and_4444(self):
+    def test_texture_trim_clear_flesh_translucent_and_4444(self):
+        """Halo 2 draws her body alpha blended by cortana_alpha: the circuit bands (alpha 0) are see-through, not opaque; no code is baked
+        in (the rain is the runtime's own additive pass)."""
         import convert_bitmaps as cbm
         mp = h2map.H2Map(hc.H2_SOURCE)
         img = hc.texture(mp)
         a = np.asarray(img).astype(float) / 255
         h2a = np.asarray(mp.bitmap(hc.H2_TEXTURE)).astype(float)[..., 3] / 255
         self.assertEqual(img.size, (512, 512))
-        np.testing.assert_allclose(a[h2a < 0.02][:, 3], hc.C2_TRIM_ALPHA, atol=0.03)    # the bands: opaque
+        np.testing.assert_allclose(a[h2a < 0.02][:, 3], 0.0, atol=0.03)                 # the bands: clear
+        np.testing.assert_allclose(a[..., 3], h2a * hc.C2_FLESH_ALPHA, atol=0.01)       # alpha = Halo 2 alpha x 0.55 everywhere
         np.testing.assert_allclose(a[h2a > 0.98][:, 3], hc.C2_FLESH_ALPHA, atol=0.03)   # the flesh: translucent
         flesh = a[h2a > 0.98][:, :3].mean(0)
         self.assertGreater(flesh[2], flesh[0])
         self.assertGreater(flesh[0], flesh[1])     # violet-blue: blue, then red, then green
-        self.assertGreater(a[h2a < 0.02][:, :3].max(), 0.9)   # bright strokes in the bands
+        h2rgb = np.asarray(mp.bitmap(hc.H2_TEXTURE)).astype(float)[..., :3] / 255
+        np.testing.assert_allclose(a[h2a < 0.02][:, :3], h2rgb[h2a < 0.02], atol=0.03)   # the bands: Halo 2's own colour, no baked code strokes
         self.assertEqual(cu.encode_image(img)["fmt"], cbm.FMT_4444)
 
     @unittest.skipUnless(HAVE_A10, "assets_build/a10 not built")

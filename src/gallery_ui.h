@@ -9,7 +9,8 @@
  * the current tab's rows are on screen (at most 5), L / R (Q / E on a keyboard) switch tab: PLAY (ANIMATION, a dropdown of the model's animations; PLAY / PAUSE; RESET; STEP; SPEED),
  * VIEW (STICKS, BACKDROP, FLOOR, CAMERA: reset the pivot and lens), LIGHT (LIGHTS, KEY LIGHT, GLOW; the shadow is fixed, FOGGY HILL (HIGH), her ask 2026-10-26), MODEL (BUMP and DETAIL for the Halo 2 Chief, COLOUR where the model has
  * variants; a model with none of them shows no MODEL tab) and MORE (MUSIC when there is a second track, HELP: every control by the player's own bindings and the lens readout, MODELS).
- * With Cortana on show three more tabs sit after LIGHT: HALO, HALO XYZ and INNER (her glow and inner light sliders, below). */
+ * With Cortana on show five more tabs sit after LIGHT: HALO, XYZ and INNER (her chest glow and inner light sliders, below), HEAD and HXYZ (a second glow
+ * at her head); with an energy sword on show, SWORD, TIP and TINT (its bloom's sliders). */
 #ifndef DCE_GALLERY_UI_H
 #define DCE_GALLERY_UI_H
 
@@ -26,10 +27,12 @@ enum {
     GUI_ROW_STEP, GUI_ROW_SPEED, GUI_ROW_STICKS, GUI_ROW_BACKDROP, GUI_ROW_LIGHTS, GUI_ROW_KEY, GUI_ROW_FLOOR, GUI_ROW_BUMP, GUI_ROW_DETAIL, GUI_ROW_COLOUR,
     GUI_ROW_MUSIC, GUI_ROW_CAMERA, GUI_ROW_HELP,
     GUI_ROW_MODELS, GUI_ROW_GLOW,
-    GUI_ROW_HALO_FIRST, GUI_ROW_HALO_LAST = GUI_ROW_HALO_FIRST + 11, GUI_ROWS   /* the HALO and INNER sliders, one row each (gallery_halo_sliders) */
+    GUI_ROW_HALO_FIRST, GUI_ROW_HALO_LAST = GUI_ROW_HALO_FIRST + 35, GUI_ROWS   /* the glow sliders (Cortana's, the sword's), one row each (gallery_halo_sliders) */
 };
-enum { GUI_TAB_PLAY, GUI_TAB_VIEW, GUI_TAB_LIGHT, GUI_TAB_HALO, GUI_TAB_HALO_XYZ, GUI_TAB_INNER, GUI_TAB_MODEL, GUI_TAB_MORE, GUI_TABS };
-static const char *const gallery_ui_tab_names[GUI_TABS] = { "PLAY", "VIEW", "LIGHT", "HALO", "HALO XYZ", "INNER", "MODEL", "MORE" };
+enum { GUI_TAB_PLAY, GUI_TAB_VIEW, GUI_TAB_LIGHT, GUI_TAB_HALO, GUI_TAB_HALO_XYZ, GUI_TAB_INNER, GUI_TAB_HEAD, GUI_TAB_HEAD_XYZ, GUI_TAB_SWORD, GUI_TAB_TIP,
+       GUI_TAB_TINT, GUI_TAB_BRIDGE, GUI_TAB_MODEL, GUI_TAB_MORE, GUI_TABS };
+static const char *const gallery_ui_tab_names[GUI_TABS] = { "PLAY", "VIEW", "LIGHT", "HALO", "XYZ", "INNER", "HEAD", "HXYZ", "SWORD", "TIP", "TINT", "BRIDGE",
+                                                            "MODEL", "MORE" };   /* short; a strip wider than the panel scrolls (level.c gallery_hud_draw) */
 #define GUI_DROPDOWN_ROWS 6   /* list rows shown at once; beyond them the list scrolls under a fade ramp */
 
 /* ---- LIGHTS (user 2026-10-22: "a couple lights so the models with bump maps receive the light when turning them, not the camera") ----
@@ -59,53 +62,113 @@ static const char *const gallery_glow_names[GALLERY_GLOWS] = { "NORMAL", "MAX WH
 #define GALLERY_GLOW_CORTANA_CORE 1.00f    /* MAX WHITE: the core's add (k): a + k = 1.85, so the level is 1.0 wherever the core weight is 0.15 or more */
 static inline int gallery_glow_step(int glow, int dir) { return (glow + (dir < 0 ? GALLERY_GLOWS - 1 : 1)) % GALLERY_GLOWS; }
 
-/* ---- HALO, HALO XYZ and INNER (her ask after the gallery-2 boot: "no glow extending off Cortana"): three tabs (each at most 5 rows: the panel stays
- * short) shown only while Cortana is on show. HALO: a soft additive disc (SH4DER-CORE's bloom disc, level.c gallery_halo_draw) at her chest core, facing
- * the camera: BRIGHT its centre level, SIZE its radius, DEPTH how far it is pulled toward the camera (wu), HUE the colour of the halo and of the light
- * (saturation 0.6). HALO XYZ: X / Y / Z its offset from the core (her bind model space, wu). INNER: a point light inside her that lights her body (level.c
- * cortana2_part_vertices): LIGHT X / Y / Z its offset from the core, LEVEL, RANGE its radius.
- * LEFT / RIGHT steps a value, A sets it back to its default; every change prints all the values on the serial log (GALLERY HALO ...), so she can send
- * the numbers to bake as defaults. Viewer only: the game never draws them. ---- */
-enum { GH_BRIGHT, GH_SIZE, GH_DEPTH, GH_HUE, GH_X, GH_Y, GH_Z, GH_LX, GH_LY, GH_LZ, GH_LEVEL, GH_RANGE, GALLERY_HALO_SLIDERS };
-static const uint8_t gallery_halo_tab_first[3] = { GH_BRIGHT, GH_X, GH_LX };   /* HALO, HALO XYZ, INNER: their first slider (each runs to the next one's) */
-typedef struct { const char *label; float def, step, lo, hi; int wraps; } gallery_slider_t;
+/* ---- The viewer's glow sliders (her asks after the gallery-2 and gallery-3 boots; viewer only, the game never reads them). Six tabs of at most 5 rows
+ * (the panel stays short), each set shown only for its model.
+ * Cortana (has_cortana): HALO: a round soft additive disc at her chest core facing the camera (level.c gallery_halo_draw, SH4DER-CORE's feathered disc):
+ * BRIGHT its centre level, SIZE its radius (wu), FEATHER how soft its edge is (1, the default: soft from the centre, never a hard edge; 0: a hard edge),
+ * DEPTH how far it is pulled toward the camera (wu), HUE the colour of the halo and of her light (saturation 0.6). XYZ: X / Y / Z its offset from the
+ * core (her bind model space, wu) and ON TOP (default ON: drawn over her, no depth test). INNER: a point light inside her that lights her body (level.c
+ * cortana2_part_vertices): LIGHT X / Y / Z its offset from the core, LEVEL, RANGE its radius. HEAD (BRIGHT SIZE FEATHER DEPTH HUE) and HXYZ (X Y Z ON TOP):
+ * a second halo the same way, its X Y Z from the chest core in her bind space but carried by her head node (GALLERY_HALO_HEAD_NODE), so it moves with
+ * her head when she is posed. Each halo's values are one block (GH_BRIGHT .. GH_TOP, at 0 and at GH_HEAD).
+ * The energy sword (has_sword, held or on show; level.c sh4der_bloom_draw / sh4der_part_vertices): SWORD: SIZE (x the whole bloom), BRIGHT (x the
+ * ribbon), WIDTH (x the ribbon's width), LENGTH (the ribbon's tail past the tip, wu) and FEATHER (the ribbon's soft edge share; 0.86 is the game's).
+ * TIP: TIP SIZE (x the tip disc), TIP BRIGHT (x its peak), FLARE (its side-on share). TINT: FADE (how far from the blade's base the blade fades in,
+ * wu), HUE and TINT (0: the texture's blue-white, the game's; 1: the HUE).
+ * A machine whose texture animation reads its device (has_bridge: the a30 torpedo bridge's energy deck, function 'bridge power'): BRIDGE: DECK the
+ * device position the viewer feeds it (1, the default: the deck fully lit, as in the game once it has slid out; the fade runs 0 below 0.5), ENERGY x
+ * its device-driven values (1: the game's). The viewer does not slide the deck's geometry (it draws the model as it is).
+ * The defaults are the game's values (the sword) or hers to choose (Cortana); LEFT / RIGHT steps a value (ON TOP toggles), A sets it back; every change
+ * prints the values on the serial log (GALLERY SLIDERS ...) and while one of these tabs is open small lines above the panel show them all
+ * (gallery_halo_readout), so a screenshot carries them. One array (level.c gallery_halo[GALLERY_HALO_SLIDERS], defaults on every visit, never saved): a
+ * per-model copy later is one memcpy. ---- */
+/* A halo's block (GH_BRIGHT .. GH_TOP, GALLERY_HALO_BLOCK values): the chest's at 0 (then its inner light), the head's at GH_HEAD; gallery_halo_draw
+ * reads either through a pointer to its block. */
+enum { GH_BRIGHT, GH_SIZE, GH_FEATHER, GH_DEPTH, GH_HUE, GH_X, GH_Y, GH_Z, GH_TOP, GALLERY_HALO_BLOCK, GH_LX = GALLERY_HALO_BLOCK, GH_LY, GH_LZ, GH_LEVEL, GH_RANGE,
+       GH_HEAD, GH_H_X = GH_HEAD + GH_X, GH_H_END = GH_HEAD + GALLERY_HALO_BLOCK,
+       GH_S_SIZE = GH_H_END, GH_S_BRIGHT, GH_S_WIDTH, GH_S_LENGTH, GH_S_FEATHER, GH_T_SIZE, GH_T_BRIGHT, GH_T_FLARE, GH_C_FADE, GH_C_HUE, GH_C_TINT,
+       GH_B_DECK, GH_B_ENERGY, GALLERY_HALO_SLIDERS };
+/* HALO, XYZ, INNER, HEAD, HXYZ, SWORD, TIP, TINT, BRIDGE: their first slider (each runs to the next one's) */
+static const uint8_t gallery_halo_tab_first[10] = { GH_BRIGHT, GH_X, GH_LX, GH_HEAD, GH_H_X, GH_S_SIZE, GH_T_SIZE, GH_C_FADE, GH_B_DECK, GALLERY_HALO_SLIDERS };
+enum { GS_NUMBER, GS_WRAPS, GS_ON_OFF };
+typedef struct { const char *label; float def, step, lo, hi; int kind; } gallery_slider_t;
+/* The defaults are her own presets (her readouts from the gallery-4 image, 2026-10-26): the chest's, and the head's (set with the chest halo moved up). */
 static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
-    { "BRIGHT", 0.60f, 0.05f, 0.0f, 2.0f, 0 },
-    { "SIZE", 0.08f, 0.01f, 0.01f, 0.40f, 0 },
-    { "DEPTH", 0.02f, 0.005f, 0.0f, 0.20f, 0 },
-    { "HUE", 200.0f, 10.0f, 0.0f, 360.0f, 1 },
-    { "X", 0.0f, 0.005f, -0.20f, 0.20f, 0 },
-    { "Y", 0.0f, 0.005f, -0.20f, 0.20f, 0 },
-    { "Z", 0.0f, 0.005f, -0.20f, 0.20f, 0 },
-    { "LIGHT X", 0.0f, 0.005f, -0.20f, 0.20f, 0 },
-    { "LIGHT Y", 0.0f, 0.005f, -0.20f, 0.20f, 0 },
-    { "LIGHT Z", 0.0f, 0.005f, -0.20f, 0.20f, 0 },
-    { "LEVEL", 0.50f, 0.05f, 0.0f, 2.0f, 0 },
-    { "RANGE", 0.12f, 0.01f, 0.02f, 0.50f, 0 },
+    { "BRIGHT", 0.70f, 0.05f, 0.0f, 2.0f, GS_NUMBER },
+    { "SIZE", 0.02f, 0.005f, 0.005f, 0.40f, GS_NUMBER },
+    { "FEATHER", 1.0f, 0.1f, 0.0f, 1.0f, GS_NUMBER },
+    { "DEPTH", 0.010f, 0.005f, 0.0f, 0.20f, GS_NUMBER },
+    { "HUE", 220.0f, 10.0f, 0.0f, 360.0f, GS_WRAPS },
+    { "X", 0.0f, 0.005f, -0.20f, 0.20f, GS_NUMBER },
+    { "Y", 0.0f, 0.005f, -0.20f, 0.20f, GS_NUMBER },
+    { "Z", 0.0f, 0.005f, -0.20f, 0.20f, GS_NUMBER },
+    { "ON TOP", 1.0f, 1.0f, 0.0f, 1.0f, GS_ON_OFF },
+    { "LIGHT X", 0.0f, 0.005f, -0.20f, 0.20f, GS_NUMBER },
+    { "LIGHT Y", 0.0f, 0.005f, -0.20f, 0.20f, GS_NUMBER },
+    { "LIGHT Z", 0.025f, 0.005f, -0.20f, 0.20f, GS_NUMBER },
+    { "LEVEL", 0.15f, 0.05f, 0.0f, 2.0f, GS_NUMBER },
+    { "RANGE", 0.09f, 0.01f, 0.02f, 0.50f, GS_NUMBER },
+    { "BRIGHT", 0.60f, 0.05f, 0.0f, 2.0f, GS_NUMBER },   /* the head's: X Y Z from the chest core, carried by her head node */
+    { "SIZE", 0.010f, 0.005f, 0.005f, 0.40f, GS_NUMBER },
+    { "FEATHER", 1.0f, 0.1f, 0.0f, 1.0f, GS_NUMBER },
+    { "DEPTH", 0.015f, 0.005f, 0.0f, 0.20f, GS_NUMBER },
+    { "HUE", 250.0f, 10.0f, 0.0f, 360.0f, GS_WRAPS },
+    { "X", 0.0f, 0.005f, -0.20f, 0.20f, GS_NUMBER },
+    { "Y", 0.0f, 0.005f, -0.20f, 0.20f, GS_NUMBER },
+    { "Z", 0.030f, 0.005f, -0.20f, 0.20f, GS_NUMBER },
+    { "ON TOP", 1.0f, 1.0f, 0.0f, 1.0f, GS_ON_OFF },
+    { "SIZE", 1.0f, 0.1f, 0.2f, 3.0f, GS_NUMBER },
+    { "BRIGHT", 1.0f, 0.1f, 0.0f, 3.0f, GS_NUMBER },
+    { "WIDTH", 1.0f, 0.1f, 0.2f, 3.0f, GS_NUMBER },
+    { "LENGTH", 0.10f, 0.01f, 0.01f, 0.50f, GS_NUMBER },
+    { "FEATHER", 0.86f, 0.05f, 0.0f, 1.0f, GS_NUMBER },
+    { "TIP SIZE", 1.0f, 0.1f, 0.1f, 3.0f, GS_NUMBER },
+    { "TIP BRIGHT", 1.0f, 0.1f, 0.0f, 3.0f, GS_NUMBER },
+    { "FLARE", 0.15f, 0.05f, 0.0f, 1.0f, GS_NUMBER },
+    { "FADE", 0.065f, 0.005f, 0.005f, 0.40f, GS_NUMBER },
+    { "HUE", 200.0f, 10.0f, 0.0f, 360.0f, GS_WRAPS },
+    { "TINT", 0.0f, 0.1f, 0.0f, 1.0f, GS_NUMBER },
+    { "DECK", 1.0f, 0.05f, 0.0f, 1.0f, GS_NUMBER },
+    { "ENERGY", 1.0f, 0.1f, 0.0f, 3.0f, GS_NUMBER },
 };
 _Static_assert(GUI_ROW_HALO_LAST - GUI_ROW_HALO_FIRST + 1 == GALLERY_HALO_SLIDERS, "one row a slider");
 static inline void gallery_halo_defaults(float v[GALLERY_HALO_SLIDERS]) {
     for (int i = 0; i < GALLERY_HALO_SLIDERS; i++) v[i] = gallery_halo_sliders[i].def;
 }
-/* One step of slider id: dir -1 / +1, clamped to its range (HUE wraps round 360); dir 0 sets the default. */
+/* One step of slider id: dir -1 / +1, clamped to its range (HUE wraps round 360, ON TOP toggles); dir 0 sets the default. */
 static inline float gallery_halo_step(int id, float v, int dir) {
     const gallery_slider_t *s = &gallery_halo_sliders[id];
     if (!dir) return s->def;
+    if (s->kind == GS_ON_OFF) return v > 0.5f ? 0.0f : 1.0f;
     v += (float)dir * s->step;
-    if (s->wraps) {
+    if (s->kind == GS_WRAPS) {
         while (v >= s->hi) v -= s->hi;
         while (v < s->lo) v += s->hi;
         return v;
     }
     return v < s->lo ? s->lo : v > s->hi ? s->hi : v;
 }
-/* Every value on one compact line (her ask: she reads screenshots, not the serial log), drawn at the bottom of the viewer while a HALO, HALO XYZ or
- * INNER tab is open: "H b0.60 s0.08 d0.020 h200 | XYZ 0.000 0.000 0.000 | L 0.000 0.000 0.000 l0.50 r0.12". The twelve values stay one array
- * (level.c gallery_halo[GALLERY_HALO_SLIDERS]): a per-model copy later is one memcpy. -> the length snprintf reports. */
-static inline int gallery_halo_readout(const float v[GALLERY_HALO_SLIDERS], char *out, size_t cap) {
-    return snprintf(out, cap, "H b%.2f s%.2f d%.3f h%.0f | XYZ %.3f %.3f %.3f | L %.3f %.3f %.3f l%.2f r%.2f", (double)v[GH_BRIGHT], (double)v[GH_SIZE],
-                    (double)v[GH_DEPTH], (double)v[GH_HUE], (double)v[GH_X], (double)v[GH_Y], (double)v[GH_Z], (double)v[GH_LX], (double)v[GH_LY],
-                    (double)v[GH_LZ], (double)v[GH_LEVEL], (double)v[GH_RANGE]);
+/* The values on compact lines (her ask: she reads screenshots, not the serial log), each under 100 characters: line 0 Cortana's chest halo and where
+ * it sits, 1 her inner light, 2 the head halo, 3 the sword's bloom. The defaults:
+ *   "H b0.70 s0.020 f1.00 d0.010 h220 top1 | XYZ 0.000 0.000 0.000"
+ *   "L 0.000 0.000 0.025 l0.15 r0.09"
+ *   "HD b0.60 s0.010 f1.00 d0.015 h250 top1 | XYZ 0.000 0.000 0.030"
+ *   "S s1.00 b1.00 w1.00 l0.10 f0.86 | T s1.00 b1.00 fl0.15 | C fd0.065 h200 t0.00"
+ *   "B deck1.00 e1.00"   (line 4: the bridge's)   -> the length snprintf reports. */
+#define GALLERY_HALO_LINES 5
+static inline int gallery_halo_readout(const float v[GALLERY_HALO_SLIDERS], int line, char *out, size_t cap) {
+    if (line == 0 || line == 2) {
+        const float *h = line ? v + GH_HEAD : v;
+        return snprintf(out, cap, "%s b%.2f s%.3f f%.2f d%.3f h%.0f top%d | XYZ %.3f %.3f %.3f", line ? "HD" : "H", (double)h[GH_BRIGHT], (double)h[GH_SIZE],
+                        (double)h[GH_FEATHER], (double)h[GH_DEPTH], (double)h[GH_HUE], h[GH_TOP] > 0.5f, (double)h[GH_X], (double)h[GH_Y], (double)h[GH_Z]);
+    }
+    if (line == 4)
+        return snprintf(out, cap, "B deck%.2f e%.2f", (double)v[GH_B_DECK], (double)v[GH_B_ENERGY]);
+    if (line == 1)
+        return snprintf(out, cap, "L %.3f %.3f %.3f l%.2f r%.2f", (double)v[GH_LX], (double)v[GH_LY], (double)v[GH_LZ], (double)v[GH_LEVEL], (double)v[GH_RANGE]);
+    return snprintf(out, cap, "S s%.2f b%.2f w%.2f l%.2f f%.2f | T s%.2f b%.2f fl%.2f | C fd%.3f h%.0f t%.2f", (double)v[GH_S_SIZE], (double)v[GH_S_BRIGHT],
+                    (double)v[GH_S_WIDTH], (double)v[GH_S_LENGTH], (double)v[GH_S_FEATHER], (double)v[GH_T_SIZE], (double)v[GH_T_BRIGHT], (double)v[GH_T_FLARE],
+                    (double)v[GH_C_FADE], (double)v[GH_C_HUE], (double)v[GH_C_TINT]);
 }
 /* HUE (degrees) at saturation 0.6, value 1 -> rgb 0..1. */
 static inline void gallery_hue_rgb(float hue, float out[3]) {
@@ -223,7 +286,9 @@ typedef struct {
     int has_bump;                   /* the model has a bump map (the Halo 2 Chief): the BUMP row shows */
     int has_detail;                 /* the model holds a MEDIUM and a HIGH geometry (the Halo 2 Chief): the DETAIL row shows */
     int key_grab;                   /* the KEY LIGHT row has the light: the sticks and the D-Pad move it (A or B lets go) */
-    int has_cortana;                /* Cortana is on show: the HALO and INNER tabs show */
+    int has_cortana;                /* Cortana is on show: the HALO, XYZ, INNER, HEAD and HXYZ tabs show */
+    int has_bridge;                 /* the entry's texture animation reads a device input (the a30 torpedo bridge's energy deck): the BRIDGE tab shows */
+    int has_sword;                  /* an energy sword is on show (held or the entry itself): the SWORD, TIP and TINT tabs show */
 } gallery_ui_t;
 
 typedef enum { GUI_NONE, GUI_PICK_ANIM, GUI_TOGGLE_PLAY, GUI_RESET, GUI_STEP, GUI_SPEED, GUI_STICKS, GUI_BACKDROP, GUI_LIGHTS, GUI_KEY, GUI_KEY_ELEV, GUI_KEY_GRAB, GUI_FLOOR, GUI_BUMP, GUI_DETAIL, GUI_COLOUR, GUI_MUSIC, GUI_CAMERA, GUI_MODELS, GUI_GLOW, GUI_HALO } gallery_ui_act_t;
@@ -247,8 +312,9 @@ static inline int gallery_ui_rows(const gallery_ui_t *u, int tracks, int out[GUI
     switch (u->tab) {
         case GUI_TAB_VIEW: out[n++] = GUI_ROW_STICKS; out[n++] = GUI_ROW_BACKDROP; out[n++] = GUI_ROW_FLOOR; out[n++] = GUI_ROW_CAMERA; break;
         case GUI_TAB_LIGHT: out[n++] = GUI_ROW_LIGHTS; out[n++] = GUI_ROW_KEY; out[n++] = GUI_ROW_GLOW; break;
-        case GUI_TAB_HALO: case GUI_TAB_HALO_XYZ: case GUI_TAB_INNER: {
-            const int k = u->tab - GUI_TAB_HALO, end = k < 2 ? gallery_halo_tab_first[k + 1] : GALLERY_HALO_SLIDERS;
+        case GUI_TAB_HALO: case GUI_TAB_HALO_XYZ: case GUI_TAB_INNER: case GUI_TAB_HEAD: case GUI_TAB_HEAD_XYZ: case GUI_TAB_SWORD: case GUI_TAB_TIP:
+        case GUI_TAB_TINT: case GUI_TAB_BRIDGE: {
+            const int k = u->tab - GUI_TAB_HALO, end = gallery_halo_tab_first[k + 1];
             for (int i = gallery_halo_tab_first[k]; i < end; i++) out[n++] = GUI_ROW_HALO_FIRST + i;
             break;
         }
@@ -271,7 +337,9 @@ static inline int gallery_ui_tabs(const gallery_ui_t *u, int out[GUI_TABS]) {
     int n = 0;
     for (int t = 0; t < GUI_TABS; t++) {
         if (t == GUI_TAB_MODEL && !u->has_bump && !u->has_detail && u->variants <= 1) continue;
-        if ((t == GUI_TAB_HALO || t == GUI_TAB_HALO_XYZ || t == GUI_TAB_INNER) && !u->has_cortana) continue;   /* Cortana's sliders only while she is on show */
+        if (t >= GUI_TAB_HALO && t <= GUI_TAB_HEAD_XYZ && !u->has_cortana) continue;   /* Cortana's sliders only while she is on show */
+        if ((t == GUI_TAB_SWORD || t == GUI_TAB_TIP || t == GUI_TAB_TINT) && !u->has_sword) continue;   /* the sword's only while one is on show (held or as the entry) */
+        if (t == GUI_TAB_BRIDGE && !u->has_bridge) continue;   /* a model whose texture animation reads a machine's device (the torpedo bridge's deck) */
         out[n++] = t;
     }
     return n;

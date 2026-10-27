@@ -52,7 +52,7 @@ class FairyWiringTests(unittest.TestCase):
         shadow_c = (ROOT / "src/shadow.c").read_text(encoding="utf-8")
         self.assertIn("int shadow_fairy_choice(int mode, unsigned rank, int has_feet)", shadow_c)
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
-        self.assertIn("Soft limb shade in cutscenes; every character up to 61 m gets a cone under each foot; within 30 m up to 3 more lamps add a fainter one each: up to 8 cones a character. SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie", draw)   # LOW: the 8 cones as HIGH (her ruling 2026-10-26)
+        self.assertIn("Soft limb shade in cutscenes; every character up to 61 m gets a cone under each foot; within 30 m up to 3 more lights (lamps, a held energy sword) add a fainter one each: up to 8 cones a character. SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie", draw)   # LOW: the 8 cones as HIGH (her ruling 2026-10-26)
         self.assertIn("As LOW, and in play the 4 nearest characters, enemies too, get the soft limb shade. SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie", draw)   # HIGH: LOW + the gameplay soft shade, its only difference
         self.assertIn("Every character up to 61 m gets a cone under each foot", draw)   # FAIRY's own text says something else
         readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
@@ -99,8 +99,8 @@ class FairyLayerTests(unittest.TestCase):
         for text in ("EXTRA LAYERS", "fairy_layers", "dynlight_reach", "shadow_foot_layer_weight"):
             self.assertIn(text, controls)
         menu_draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
-        self.assertIn("within 30 m, up to 3 more lights add a cone each: up to 8 cones a character.", menu_draw)   # FAIRY
-        self.assertIn("within 30 m up to 3 more lamps add a fainter one each: up to 8 cones a character.", menu_draw)   # FOGGY HILL (LOW) since 2026-10-26
+        self.assertIn("within 30 m, up to 3 more lights (a held energy sword too) add a cone each: up to 8 cones a character.", menu_draw)   # FAIRY
+        self.assertIn("within 30 m up to 3 more lights (lamps, a held energy sword) add a fainter one each: up to 8 cones a character.", menu_draw)   # FOGGY HILL (LOW) since 2026-10-26
         self.assertEqual(menu_draw.count("up to 8 cones a character"), 2)   # FAIRY and LOW; HIGH says "As LOW"
         self.assertNotIn("2 cones a character", menu_draw)
         self.assertIn("video_shadow_layers", controls)
