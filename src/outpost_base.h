@@ -7,7 +7,7 @@
  *   - the run reads the effects: obase_loadout (ARMOURY), obase_roster_cap / obase_walkin_slots (BARRACKS), obase_motor_pool (MOTOR POOL),
  *     obase_medbay (MED BAY: the level goes to 03's outpost_caps.h, which holds the revive amounts and their cap), obase_comms_gain_pm (COMMS),
  *     obase_range (SHOOTING RANGE); obase_run_supply is what a run earns.
- * A level that is not bought (0) is today's FIREFIGHT: the pistol, the assault rifle and four frag grenades, the Warthog, no range. */
+ * A level that is not bought (0) is today's FIREFIGHT: the pistol, the assault rifle and two frag grenades, the Warthog, no range. */
 #ifndef DCE_OUTPOST_BASE_H
 #define DCE_OUTPOST_BASE_H
 
@@ -24,7 +24,7 @@ static const uint16_t oba_cost[OBA_LEVELS] = { 100, 250, 500 };
 
 typedef struct { const char *name; const char *line[OBA_LEVELS + 1]; } oba_row_t;   /* line[0]: what level 0 is, line[k]: what level k gives */
 static const oba_row_t obase_rows[OBA_FACILITIES] = {
-    { "ARMOURY",        { "PISTOL, RIFLE, 4 GRENADES",  "ONE PLASMA GRENADE AT THE START", "PICK: RIFLE OR PLASMA RIFLE",    "PICK ADDS SHOTGUN, ROCKETS" } },
+    { "ARMOURY",        { "PISTOL, RIFLE, 2 GRENADES",  "ONE GRENADE MORE AT THE START",  "PICK: RIFLE OR PLASMA RIFLE",    "PICK ADDS SHOTGUN, ROCKETS" } },
     { "BARRACKS",       { "ROSTER 6, 2 WALK-INS",       "ROSTER 10, 4 WALK-INS, SKILLS",  "ROSTER 15, 6 WALK-INS",          "ROSTER 20, 8 WALK-INS" } },
     { "MOTOR POOL",     { "THE WARTHOG",                "ONE VEHICLE MORE",               "TWO VEHICLES MORE",              "TWO MORE AND A TURRET" } },
     { "MED BAY",        { "REVIVE IN 5 SECONDS",        "REVIVES 15% FASTER",             "REVIVES 30% FASTER",             "REVIVES 40% FASTER (THE CAP)" } },
@@ -68,9 +68,7 @@ static inline oba_loadout_t obase_loadout(const uint8_t levels[OBA_FACILITIES], 
     const unsigned l = obase_level(levels, OBA_ARMOURY);
     uint8_t p[4];
     const unsigned n = obase_armoury_picks(l, p);
-    /* four frags at every level (her request 2026-10-27, with the BUY TERMINAL: the pistol, the rifle and 4 grenades; 4 is the most a player carries, GP_GRENADE_MAX), so level 1's grenade
-     * more is a plasma grenade (it was the third frag) */
-    oba_loadout_t o = { { OBA_W_PISTOL, p[pick < n ? pick : 0] }, 4, (uint8_t)(l >= 1 ? 1 : 0) };
+    oba_loadout_t o = { { OBA_W_PISTOL, p[pick < n ? pick : 0] }, (uint8_t)(l >= 1 ? 3 : 2), 0 };   /* two frags, three at ARMOURY 1 (her answer 2026-10-27: "keep it 2 then like it was before"; under GP_GRENADE_MAX 4) */
     return o;
 }
 

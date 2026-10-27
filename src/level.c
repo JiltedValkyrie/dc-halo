@@ -30482,8 +30482,8 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         ai_free(&ai_data);   /* no ai.bin: the units do what gameplay.c does (docs/CAMPAIGN_RUNTIME.md, "missing: the actors only do what gameplay.c does") */
         if (campaign_begin_state(1) < 0) { campaign_fail("FIREFIGHT start state failed (actor tables)"); break; }
         campaign_valid = 1;
-        weapon_init(&weapon);   /* the loadout: the pistol and the assault rifle, both full to the tag's maximum (pistol 12 + 108, rifle 60 + 540), four frag grenades; nothing else (her request 2026-10-27: the BUY TERMINAL sells the rest) */
-        const oba_loadout_t kit = obase_loadout(ff_base, ff_armoury_pick);   /* O9 ARMOURY: level 0 is exactly the line above; 1 one plasma grenade more; 2 and 3 another second weapon */
+        weapon_init(&weapon);   /* the loadout: the pistol and the assault rifle, both full to the tag's maximum (pistol 12 + 108, rifle 60 + 540), two frag grenades; nothing else (her request 2026-10-27: the BUY TERMINAL sells the rest) */
+        const oba_loadout_t kit = obase_loadout(ff_base, ff_armoury_pick);   /* O9 ARMOURY: level 0 is exactly the line above; 1 one frag grenade more; 2 and 3 another second weapon */
         weapon.kind = WPN_PISTOL;
         weapon_add_ammo(&weapon, WPN_PISTOL, (unsigned)weapon_def(WPN_PISTOL)->rounds_total_maximum);
         if (!weapon_give(&weapon, kit.weapon[1], (unsigned)weapon_def(kit.weapon[1])->rounds_total_maximum) && kit.weapon[1] != WPN_RIFLE) {   /* the host's data decides whether the weapon exists: weapon_give refuses a kind it has no data for */
