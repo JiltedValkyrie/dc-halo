@@ -201,6 +201,8 @@ text lists your own bindings):
     for the head, hair, torso, hips, each arm, each hand, each leg and each foot ("SH i0.90 h250 s1.00 f1.00 so0.25 fd0.6-1.0 | bones 111111111111 | face f").
     SHADE only shows when the camera is close to her: full when the camera is within about 1.8 m of her chest, fading out by about 3 m
     (the readout's fd0.6-1.0), off beyond.
+    The game draws her with these default values (the halos, INNER and SHADE, not SOLID) at OBJECT DETAIL Balanced and up, in cutscenes and
+    in play; Performance keeps her plain look. The sliders exist only here: moving one changes the viewer, never the game.
     FACE (its own tab): FEATHER, the default and the look the game ships (her face, eyes and teeth almost solid), or ORIGINAL, the old
     see-through look where the eyes and teeth show through, to compare ("| face f" / "| face o" in the readout).
     The energy sword (held or on show): SWORD: SIZE (the whole glow), BRIGHT, WIDTH, LENGTH (past the tip) and FEATHER (its soft edge); TIP:
