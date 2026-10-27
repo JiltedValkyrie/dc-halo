@@ -1,7 +1,7 @@
 /* The OUTPOST opening (Halo: DCE DEPARTURE, not OpenCE: OpenCE has no OUTPOST layer and no story after the campaign; docs/plans/OUTPOST.md, the story bible and its canon check in
  * <patches>/83_story_opening_draft.md). It plays right after the player creates their Spartan: scrolling text in the credits' own layout (the menu style column, the same fonts and
- * the same fade at the top and bottom, src/credits_draw.h constants) over a backdrop of flat quads, with the Halo 2 theme (/cd/gallery_h2theme.dcm: the file the viewer and the
- * DISCOGRAPHY already use, no second copy) as the music. No disc file of its own; the story pictures (OPEN-1 .. OPEN-8, the reports' Cnn, END-1 .. END-8) come from
+ * the same fade at the top and bottom, src/credits_draw.h constants) over a backdrop of flat quads, with her A ROOM WITH A DOOR as the music since 2026-10-27 (the DISCOGRAPHY's
+ * /cd/dce_outpost_opening.dcm, no second copy; the Halo 2 theme, /cd/gallery_h2theme.dcm, where that file is missing). No disc file of its own; the story pictures (OPEN-1 .. OPEN-8, the reports' Cnn, END-1 .. END-8) come from
  * /cd/story_art.pak through the sink's art hook (src/outpost_story_art.h), and a page without one is the flat backdrop alone.
  * This header is portable (no KOS): the text table (outpost_intro_text.c), the placeholder fill, the timeline and the layout through a credits_sink_t (host tested by
  * tests/outpost_intro_test.c). outpost_intro_play.c (Dreamcast) draws it with PVR quads and plays the music. */
@@ -37,11 +37,14 @@ static inline int outpost_doc_unlocked(const oi_doc_t *d, uint32_t cleared_mask)
 #define OI_PITCH 21.5f
 #define OI_MAX_SPEED 50.0f       /* the bound her credits roll keeps under (px/s) */
 #define OI_TAG_MAX 3
-/* The music: the Halo 2 theme, on the title music's one stream (audio_player_open). The opening plays it once (it is timed to the song); the free reader loops it for as long as the page is
+/* The music: the Halo 2 theme (the reader's default since 2026-10-27, src/outpost_reader_music.h picks per page), on the title music's one stream (audio_player_open). The opening played it once (it is timed to the song); the free reader loops it for as long as the page is
  * open. Either loop pumps the stream every frame (audio_poll): the stream is only fed while somebody pumps it, and a page that does not leaves the AICA replaying the one buffer it holds. */
 #define OI_MUSIC_PATH "/cd/gallery_h2theme.dcm"
 #define OI_INTRO_MUSIC_ONCE 1
 #define OI_READER_MUSIC_ONCE 0
+/* Her ruling 2026-10-27: the opening plays her A ROOM WITH A DOOR (src/outpost_reader_music.h ORM_ROOM, /cd/dce_outpost_opening.dcm, 198 s), looped so it lasts the 343 s scene,
+ * with the scene's fade at its end; the Halo 2 theme above (once, timed to it) only where that file is missing. The timeline stays the theme's. */
+#define OI_INTRO_ROOM_ONCE 0
 /* One frame of the music of either page. stream_ready: the title music's stream is alive (audio_music_ready); theme_playing: the Halo 2 theme took it (audio_player_open returned 0).
  * The stream is pumped whenever it is alive, whichever song is on it: gallery_h2theme.dcm is extracted from her Halo 2 disc and may be missing, and then audio_player_open fails with the page's own
  * song still on the stream; a loop that polled only for the theme would leave that song replaying the one second the AICA holds (the report this header's reader fix answers). The volume is the
@@ -164,7 +167,7 @@ int outpost_intro_play(const char tag[4], int female, int music_volume);
 /* The free reader for a diary or a mission report (outpost_reader.h): returns 1 when the player read to the end (the caller then gives the first-read points), 0 when they left early. */
 int outpost_reader_play(unsigned doc, const char tag[4], int female, int music_volume);
 /* The same for a document that is not in outpost_docs[] (outpost_story.h loads the reports and the ending from outpost_story.bin into an ost_doc_t whose .doc is such a document).
- * music_volume 0..255 (the music setting, 0 off): the Halo 2 theme plays while the page is open, then the title music again. */
+ * music_volume 0..255 (the music setting, 0 off): the document's song (outpost_reader_music.h; the Halo 2 theme by default) plays while the page is open, then the title music again. */
 int outpost_reader_play_doc(const oi_doc_t *d, const char tag[4], int female, int music_volume);
 
 #endif

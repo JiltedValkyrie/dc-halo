@@ -51,14 +51,29 @@ class Pins(unittest.TestCase):
             self.assertIn(f'"/cd/{file_name}"', table, name)
             self.assertIn(f'"{title.split(" (")[0]}"', table, title)   # the table spells the title (a subtitle is its own field)
         self.assertEqual(mod.RATE, 32000)   # the lead's call 2026-10-24
-        self.assertIn("dce_annih8tion.dcm", table)
-        self.assertEqual(mod.SONGS["annih8tion"][2], "AnniH8tion (Terminus Arena Song)")
+        self.assertEqual(list(mod.SONGS), ["no_god"])   # her ruling 2026-10-27: Svet Sinteze and AnniH8tion left the game
+        for gone in ('"/cd/dce_svet_sinteze.dcm"', '"/cd/dce_annih8tion.dcm"', '"Svet Sinteze"', '"AnniH8tion"'):
+            self.assertNotIn(gone, table)
+
+    def test_her_outpost_songs_are_the_tables_files(self):
+        spec = importlib.util.spec_from_file_location("outpost_music", ROOT / "tools/assets/outpost_music.py")
+        om = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(om)
+        table = read("src/discography.h")
+        for name, (wav, dcm, title) in om.SONGS.items():
+            self.assertIn(f'{{ "{title}", DISCOG_OUTPOST_CREDIT, "", "/cd/{dcm}"', table, name)
+        self.assertEqual([v[2] for v in om.SONGS.values()], ["A ROOM WITH A DOOR", "HOLD THE DOOR", "THE WELD GIVES WAY", "THE LONG WATCH"])
+        self.assertIn('{ "OUTPOST", "Jilted Valkyrie",', table)
+        self.assertIn('#define DISCOG_OUTPOST_CREDIT "Copyright (c) 2026 Jilted Valkyrie"', table)   # her credit as she gives it
+        self.assertEqual(om.DCM_RATE, 22050)   # what fits disc 2 (docs/AUDIO.md "OUTPOST songs and FIREFIGHT's fight music")
 
     def test_config_keys_carry_no_path(self):
         example = read("config/paths.example.cfg")
-        for key in ("DISCOGRAPHY_SVET_SINTEZE", "DISCOGRAPHY_NO_GOD", "DISCOGRAPHY_ANNIH8TION"):
+        for key in ("DISCOGRAPHY_NO_GOD", "OUTPOST_MUSIC_DIR"):
             self.assertRegex(example, rf"(?m)^{key}=$")
-        for path in ("tools/import-discography.py", "src/discography.h", "config/paths.example.cfg"):
+        for key in ("DISCOGRAPHY_SVET_SINTEZE", "DISCOGRAPHY_ANNIH8TION"):
+            self.assertNotIn(key, example)
+        for path in ("tools/import-discography.py", "tools/assets/outpost_music.py", "src/discography.h", "config/paths.example.cfg"):
             text = read(path)
             for forbidden in ("Downloads", "AlfaTester", "Creative", getpass.getuser(), "C:/Users", "J:/", "J:\\"):
                 self.assertNotIn(forbidden, text, f"{path} names a private path ({forbidden})")
@@ -75,19 +90,22 @@ class Pins(unittest.TestCase):
             self.assertIn(fn, audio)
         self.assertNotIn("more to come", (read("src/menu_draw.c") + read("src/discography.h")).lower())
 
-    def test_loop_is_off_by_default_and_the_arena_table_is_data(self):
+    def test_loop_is_off_by_default_and_the_fight_rule_is_data(self):
         player = read("src/discog_player.h")
         self.assertIn("p->loop = DP_LOOP_OFF", player)
         table = read("src/discography.h")
-        self.assertIn("discog_arena_table[DISCOG_ARENAS][DISCOG_ARENA_WAVES]", table)
-        self.assertEqual(len(re.findall(r"DISCOG_T_NO_GOD \},", table)), 1)   # TERMINUS wave 10 is No God Amongst Men
+        self.assertIn("{ DISCOG_TAG_FLOOD, DISCOG_TAG_COVENANT, DISCOG_TAG_QUARANTINE }", table)   # by side, firefight_waves.h order
+        self.assertIn("#define DISCOG_NO_GOD_WAVE 8", table)   # TERMINUS: No God Amongst Men from wave 8 on
+        self.assertIn("if (terminus && wave >= DISCOG_NO_GOD_WAVE) return DISCOG_TAG_NO_GOD;", table)
 
 
 class DiscAndDocs(unittest.TestCase):
     def test_the_songs_are_laid_out_in_the_disc_root(self):
         sort = read("tools/disc_sort.py")
-        for name in ("dce_svet_sinteze.dcm", "dce_no_god_amongst_men.dcm", "dce_annih8tion.dcm"):
+        for name in ("dce_no_god_amongst_men.dcm", "dce_outpost_opening.dcm", "dce_outpost_covenant.dcm", "dce_outpost_flood.dcm", "dce_outpost_endtheme.dcm"):
             self.assertIn(f'"{name}"', sort)
+        for name in ("dce_svet_sinteze.dcm", "dce_annih8tion.dcm"):
+            self.assertNotIn(name, sort)
 
     def test_credits_name_both_artists(self):
         text = read("src/credits_text.c")
@@ -107,8 +125,8 @@ class DiscAndDocs(unittest.TestCase):
         readme, controls, layout = read("docs/GAME_GUIDE.md"), read("docs/CONTROLS.md"), read("docs/MENU_LAYOUT.md")
         for text in (readme, controls, layout):
             self.assertIn("DISCOGRAPHY", text)
-        self.assertIn("79.8 MB on each disc", readme)
-        for word in ("PLAY ALL", "LOOP 1", "LOOP ALL", "Marty O'Donnell", "AnniH8tion (Terminus Arena Song)", "X@GrimfelOfficial", "Jilted Valkyrie"):
+        for word in ("PLAY ALL", "LOOP 1", "LOOP ALL", "Marty O'Donnell", "No God Amongst Men", "X@GrimfelOfficial", "Copyright (c) 2026 Jilted Valkyrie",
+                     "A ROOM WITH A DOOR", "HOLD THE DOOR", "THE WELD GIVES WAY", "THE LONG WATCH"):
             self.assertIn(word, readme)
         draw = read("src/menu_draw.c")
         for word in ("PLAY ALL", "LOOP 1", "LOOP ALL", "PLAY / PAUSE", "BACK", "NEXT"):
@@ -140,24 +158,24 @@ class Importer(unittest.TestCase):
             secret.parent.mkdir()
             self.make_wav(secret, 48000, 2.0)
             out = t / "out"
-            old = {k: os.environ.pop(k, None) for k in ("DISCOGRAPHY_SVET_SINTEZE", "DISCOGRAPHY_NO_GOD", "DISCOGRAPHY_ANNIH8TION")}
+            old = {k: os.environ.pop(k, None) for k in ("DISCOGRAPHY_NO_GOD",)}
             try:
-                result = mod.import_song("svet_sinteze", {"DISCOGRAPHY_SVET_SINTEZE": str(secret)}, out, 32000, FFMPEG)
                 self.assertEqual(mod.import_song("no_god", {}, out, 32000, FFMPEG), None)   # no key: skipped
+                result = mod.import_song("no_god", {"DISCOGRAPHY_NO_GOD": str(secret)}, out, 32000, FFMPEG)
             finally:
                 for k, v in old.items():
                     if v is not None:
                         os.environ[k] = v
             title, size, seconds = result
-            self.assertEqual(title, "Svet Sinteze")
+            self.assertEqual(title, "No God Amongst Men")
             self.assertAlmostEqual(seconds, 2.0, delta=0.02)
-            data = (out / "dce_svet_sinteze.dcm").read_bytes()
+            data = (out / "dce_no_god_amongst_men.dcm").read_bytes()
             version, rate, loop, payload, offset = dcmfile.parse(data)
             self.assertEqual((version, rate, loop, offset), (2, 32000, 0, 2048))
             self.assertEqual(len(data), size)
             for needle in (b"private folder", b"Some Artist", b"Some Song", str(t).encode()):
                 self.assertNotIn(needle, data)
-            self.assertEqual([p.name for p in out.iterdir()], ["dce_svet_sinteze.dcm"])   # no temp left behind
+            self.assertEqual([p.name for p in out.iterdir()], ["dce_no_god_amongst_men.dcm"])   # no temp left behind
 
     def test_a_missing_file_fails_and_keeps_the_old_one(self):
         mod = load_importer()
@@ -165,10 +183,10 @@ class Importer(unittest.TestCase):
             t = Path(t)
             out = t / "out"
             out.mkdir()
-            (out / "dce_svet_sinteze.dcm").write_bytes(b"old")
+            (out / "dce_no_god_amongst_men.dcm").write_bytes(b"old")
             with self.assertRaises(ValueError):
-                mod.import_song("svet_sinteze", {"DISCOGRAPHY_SVET_SINTEZE": str(t / "missing.wav")}, out, 32000, FFMPEG)
-            self.assertEqual((out / "dce_svet_sinteze.dcm").read_bytes(), b"old")
+                mod.import_song("no_god", {"DISCOGRAPHY_NO_GOD": str(t / "missing.wav")}, out, 32000, FFMPEG)
+            self.assertEqual((out / "dce_no_god_amongst_men.dcm").read_bytes(), b"old")
 
 
 if __name__ == "__main__":

@@ -216,10 +216,19 @@ class FirefightPins(unittest.TestCase):
 
     def test_music_wiring(self):
         level = read("src/level.c")
-        for needle in ("static void firefight_music(int arena, int wave)", "discog_campaign_tag(discog_arena_track(arena, wave < 1 ? 1 : wave))", "firefight_music(ff_arena_music(ff.arena), ff.dir.wave);", "firefight_music(ff_arena_music(arena), 1);",
+        for needle in ("static void firefight_music(int side, int arena, int wave)", "discog_fight_tag(side, ff_arena_music(arena) == FF_ARENA_TERMINUS, wave < 1 ? 1 : wave)",
+                       "firefight_music(ff.side, ff.arena, ff.dir.wave);", "firefight_music(side, arena, 1);", "if (want == ff_music_want) return;",
+                       "dialogue_init(\"/cd/\" FF_MUSIC_DIR) == 0 || (ff_music_map_index = 1, dialogue_init(NULL) == 0)", "#define FF_MUSIC_DIR \"ffmusic\"",
                        "dialogue_music_stop();", "#include \"discography.h\""):
-            self.assertIn(needle, level, needle)
-        self.assertIn("discog_arena_track", read("src/discography.h"))
+            self.assertIn(needle, level, needle)   # her ruling 2026-10-27: the side's song, never restarted by a wave; TERMINUS No God Amongst Men from wave 8
+        self.assertIn("discog_fight_tag", read("src/discography.h"))
+        self.assertNotIn("discog_arena_track", level)
+        # the review 2026-10-27: no silence unless no music file exists at all
+        fn = level[level.index("static void firefight_music(int side, int arena, int wave) {"):]
+        fn = fn[:fn.index("\n}\n")]
+        self.assertIn("else if (want == DISCOG_TAG_NO_GOD && side_song && dialogue_music_start(side_song, campaign_music_volume) == DIALOGUE_OK) play = side_song;", fn)
+        self.assertLess(fn.index("if (dialogue_init(NULL) == 0) ff_music_map_index = 1;"), fn.index("const uint32_t host = firefight_music_tag();"))   # the map's index before its loop
+        self.assertLess(fn.index("dialogue_get_volumes(&voice, &music);"), fn.index("dialogue_set_volumes(voice, music);"))   # her SOUND levels survive the re-open
 
     def test_ammo_wiring(self):
         level = read("src/level.c")
@@ -376,7 +385,7 @@ class FirefightPins(unittest.TestCase):
                        "if (picks >> opm_arenas[OPM_LANDFALL].bsp_pick & 1u) picks &= ~(1u << ff_row_pick(FF_ARENA_LANDFALL));",
                        "if (OUTPOST_RELEASE) for (int row = FF_ARENA_LANDFALL; row < FF_ARENAS; row++) picks |= 1u << ff_row_pick(row);",
                        "const int run_pick = bsp_arena ? pick : ff_row_pick(arena);",
-                       "firefight_music(ff_arena_music(ff.arena), ff.dir.wave);"):
+                       "firefight_music(ff.side, ff.arena, ff.dir.wave);"):
             self.assertIn(needle, level, needle)
         self.assertNotIn("outpost_store()", victory)   # no VMU write in the middle of the fight
         self.assertIn("SALT PAN", read("docs/GAME_GUIDE.md"))

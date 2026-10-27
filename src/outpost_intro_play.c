@@ -1,6 +1,6 @@
 /* The OUTPOST opening on the Dreamcast (src/outpost_intro.h): the credits roll's own drawing path (untextured PVR quads, the HUD font through menu_hud_sink, the frame pacing and the
- * smoothed clock of credits_play.c) with this scene's text and timeline, and the Halo 2 theme through the DISCOGRAPHY player's one stream (audio.c audio_player_*: the title music's
- * stream is taken and given back; no second stream is started, no disc file is new). Halo: DCE DEPARTURE, not OpenCE. The picture setup (video, hud_init) is the caller's: level.c
+ * smoothed clock of credits_play.c) with this scene's text and timeline, and the music through the DISCOGRAPHY player's one stream (audio.c audio_player_*: the title music's
+ * stream is taken and given back; no second stream is started): her A ROOM WITH A DOOR for the opening, each reader page its song (src/outpost_reader_music.h). Halo: DCE DEPARTURE, not OpenCE. The picture setup (video, hud_init) is the caller's: level.c
  * level_outpost_intro, a copy of level_credits. */
 #include <kos.h>
 #include <stdio.h>
@@ -14,6 +14,7 @@
 #include "menu_sink_hud.h"
 #include "outpost_intro.h"
 #include "outpost_reader.h"
+#include "outpost_reader_music.h"
 #include "outpost_story_art.h"
 
 static pvr_poly_hdr_t flat;
@@ -65,8 +66,10 @@ int outpost_intro_play(const char tag[4], int female, int music_volume) {
     sink.text_sub = oi_text_sub;
     sink.art = oi_art;
     osa_page_open(OSA_DOC_OPENING, &outpost_docs[0], outpost_intro_scroll(0.0f));   /* OPEN-1 .. OPEN-8 by section; read before the clock starts */
-    /* the music: the one stream of the menu level (audio.c). music = the theme took the stream; when it did not (no stream, or the file is not on the disc) the page's own song keeps playing and the loop still pumps it (oi_music_frame) */
-    int music = audio_music_ready() && audio_player_open(OI_MUSIC_PATH, OI_INTRO_MUSIC_ONCE, 0) == 0;
+    /* the music: the one stream of the menu level (audio.c). Her ruling 2026-10-27: A ROOM WITH A DOOR, looped (the song is 198 s, the scene 343 s: OI_INTRO_ROOM_ONCE), the
+     * scene's fade-out at its end; a disc without it: the Halo 2 theme the timeline was made for, once. music = a song took the stream; when none did (no stream, neither file
+     * on the disc) the page's own song keeps playing and the loop still pumps it (oi_music_frame) */
+    int music = audio_music_ready() && (audio_player_open(orm_path(orm_song(0)), OI_INTRO_ROOM_ONCE, 0) == 0 || audio_player_open(OI_MUSIC_PATH, OI_INTRO_MUSIC_ONCE, 0) == 0);
     const uint64_t start = timer_ms_gettime64();
     credits_clock_t clock;
     credits_clock_start(&clock);
@@ -105,8 +108,8 @@ int outpost_intro_play(const char tag[4], int female, int music_volume) {
 }
 
 /* The free reader (outpost_reader.h) for document `doc`: auto-scroll on from the first line, a manual scroll pauses it, A / Space toggles it, B / START / Esc leaves. Returns 1 when the player
- * read to the end. The video setup is the caller's. The backdrop and the stars run on the wall clock. The music is the opening's: the Halo 2 theme, looped, on the title stream (a reader that
- * did not pump the stream, as this one did not before, left the menu's song replaying the one second the AICA held). */
+ * read to the end. The video setup is the caller's. The backdrop and the stars run on the wall clock. The music is the document's song (outpost_reader_music.h: the Halo 2 theme by default),
+ * looped (THE LONG WATCH once), on the title stream (a reader that did not pump the stream, as this one did not before, left the menu's song replaying the one second the AICA held). */
 int outpost_reader_play(unsigned doc, const char tag[4], int female, int music_volume) {
     if (doc >= outpost_doc_count) return 0;
     osa_select_doc(doc);
@@ -130,8 +133,13 @@ int outpost_reader_play_doc(const oi_doc_t *d, const char tag[4], int female, in
     sink.art = oi_art;
     oi_reader_t r;
     outpost_reader_init(&r, d);
-    osa_page_open(osa_take_doc(), d, r.y);   /* the document main.c selected (osa_select_doc): its picture(s), or none */
-    int music = audio_music_ready() && audio_player_open(OI_MUSIC_PATH, OI_READER_MUSIC_ONCE, 0) == 0;   /* 0 when the theme did not open: the page's own song keeps playing, pumped like the theme */
+    const unsigned doc = osa_take_doc();   /* the document main.c selected (osa_select_doc), ~0u none */
+    osa_page_open(doc, d, r.y);   /* its picture(s), or none */
+    /* its song; one this disc lacks: the Halo 2 theme; 0 when neither opened: the page's own song keeps playing, pumped like the theme */
+    const int song = orm_song(doc);
+    const int wanted = audio_music_ready() && audio_player_open(orm_path(song), orm_once(song), 0) == 0;
+    int music = wanted || (audio_music_ready() && song != ORM_H2THEME && audio_player_open(OI_MUSIC_PATH, OI_READER_MUSIC_ONCE, 0) == 0);
+    printf("OUTPOST reader: document %u plays %s\n", doc, wanted ? orm_path(song) : music ? "the Halo 2 theme (its song is not on this disc)" : "the page's own song");
     if (music) audio_music_set_volume(music_volume);
     const uint64_t start = timer_ms_gettime64();
     uint64_t last = start;

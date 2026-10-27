@@ -1704,7 +1704,7 @@ static void page_discog(page_t *p, const menu_t *m) {
         char note[200], now[16], total[16];
         discog_time_text(dp->pos_ms, now, sizeof(now));
         discog_time_text(dp->len_ms, total, sizeof(total));
-        snprintf(note, sizeof(note), "%s / %s. %s%s%s. %s%s", now, total, tr->subtitle, tr->subtitle[0] ? " " : "", discog_albums[album].name,
+        snprintf(note, sizeof(note), "%s / %s. %s%s%s. %s%s", now, total, tr->subtitle, tr->subtitle[0] ? ". " : "", discog_albums[album].name,
                  dp->paused ? "Paused" : "Playing", dp->loop == DP_LOOP_ONE ? ". Loop 1." : dp->loop == DP_LOOP_ALL ? ". Loop all." : "");
         begin(p, discog_albums[album].name, 0, 0);
         list_row(p, 0, tr->title, NULL, 1);

@@ -524,14 +524,14 @@ int main(void) {
         assert(m.dg_player.flat == 0);   /* BACK: the track before */
         tap(&m, INPUT_BACK);
         assert(m.page == PAGE_DISCOG && m.dg_view == DG_VIEW_LIST && m.dg_player.active);   /* B from the player: the list, the music goes on */
+        tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN);
+        assert(m.dg_row == 3);
+        tap(&m, INPUT_ACCEPT);
+        assert(m.dg_view == DG_VIEW_ALBUM && m.dg_album == 2 && m.dg_row == 0);   /* OUTPOST (PLAY ALL, HALO, DC EVOLVED, OUTPOST) */
         tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN);
         assert(m.dg_row == 2);
         tap(&m, INPUT_ACCEPT);
-        assert(m.dg_view == DG_VIEW_ALBUM && m.dg_album == 1 && m.dg_row == 0);   /* DC EVOLVED */
-        tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN);
-        assert(m.dg_row == 2);
-        tap(&m, INPUT_ACCEPT);
-        assert(m.dg_view == DG_VIEW_PLAYER && m.dg_player.scope == 1 && m.dg_player.flat == DISCOG_T_ANNIH8TION);
+        assert(m.dg_view == DG_VIEW_PLAYER && m.dg_player.scope == 2 && m.dg_player.flat == DISCOG_T_WELD);
         tap(&m, INPUT_BACK);
         assert(m.dg_view == DG_VIEW_ALBUM);
         tap(&m, INPUT_BACK);
@@ -539,12 +539,12 @@ int main(void) {
         tap(&m, INPUT_BACK);
         assert(m.page == PAGE_MAIN && !m.dg_player.active && m.main_row == menu_main_row_of(MAIN_DISCOGRAPHY));   /* leaving the page stops the player */
         memset(m.dg_present, 0, sizeof(m.dg_present));
-        m.dg_present[DISCOG_T_SVET] = 1;   /* a disc with one track: PLAY ALL and the one album only */
+        m.dg_present[DISCOG_T_HOLD] = 1;   /* a disc with one track: PLAY ALL and the one album only */
         tap(&m, INPUT_ACCEPT);
         tap(&m, INPUT_DOWN);
         assert(m.dg_row == 1);
         tap(&m, INPUT_DOWN);
-        assert(m.dg_row == 0);   /* two rows: PLAY ALL, DC EVOLVED */
+        assert(m.dg_row == 0);   /* two rows: PLAY ALL, OUTPOST */
         tap(&m, INPUT_BACK);
         m.main_row = MAIN_ROWS - 1;
         tap(&m, INPUT_DOWN);

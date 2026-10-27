@@ -157,6 +157,11 @@ On disc 2, the OUTPOST pages that use UNDER COVER OF NIGHT play the title theme 
 replace today's three (76 MiB) must stay under about 85 MiB together, or a song moves to disc 1 (about 21,000 sectors free there). Another option is a lower
 `tools/import-discography.py --rate`, which is her call.
 
+**Her OUTPOST songs (2026-10-27).** Svet Sinteze and AnniH8tion left (26,804 sectors on disc 2); her four songs came at 22050 Hz (`tools/assets/outpost_music.py`,
+docs/AUDIO.md "OUTPOST songs and FIREFIGHT's fight music"): A ROOM WITH A DOOR and THE LONG WATCH on both discs, the two fight songs on disc 2, and the fight copies in
+one `ffmusic/` folder per disc instead of 9,975,072 bytes in each host map. Measured with `stage_discs.plan` on the staged folder of 2026-10-27 (story_art.pak not in it):
+disc 1 335,336 -> 341,886 sectors, disc 2 345,914 -> 344,570 (limit 349,200). At 32000 Hz the four would not fit disc 2.
+
 ### Out of scope here, flagged for the lead
 
 - A BSP switch and a death reload everything (`unload_assets`); OpenCE's switch reads only the BSP blob and keeps textures/sounds cached (LRU). Keeping textures/models/sfx resident across a switch is the real OpenCE-shaped fix but touches VRAM/RAM budgets and resident retry; its own plan.

@@ -128,7 +128,7 @@ its track count), an album's tracks (a list row per present track: the title, it
 (the card: the title as the name, the artist as the value, the five buttons as the chips with the pressed one lit, the note `M:SS / M:SS`, the subtitle, the album, Playing or Paused, the loop).
 The rows come from `src/discography.h` (one table) and only tracks whose file is on the disc are listed (`menu_t.dg_present`, probed by `main.c discog_host` when the page opens). The state is
 `menu_t.dg_player` (`src/discog_player.h`); `discog_host` applies it to the audio stream each frame (`audio.c audio_player_*`). `tests/menu_layout_test.c` draws every view for every track at both
-widths (nothing leaves the card, no title is cut with "...", "AnniH8tion" is drawn exactly).
+widths (nothing leaves the card, no title is cut with "...", "THE WELD GIVES WAY" and the OUTPOST tracks' second line "Copyright (c) 2026 Jilted Valkyrie" are drawn exactly).
 
 ## OUTPOST FIREFIGHT main menu row (2026-10-24)
 

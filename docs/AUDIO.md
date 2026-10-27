@@ -1057,7 +1057,8 @@ DEPARTURE, not OpenCE (OpenCE has no music player); menu level only. The player 
 AICA RAM, the 256 KB read-ahead ring reused. `audio.c audio_player_open` swaps the file like `audio_music_cycle` does; `music_t.once` makes the file play once and then silence (the end is
 read from `audio_player_ended`, so the 0.37 s of the AICA buffer never repeats the start of the track); LOOP 1 leaves `once` off and the stream wraps by itself. Pause stops the stream and keeps the
 payload byte (`music_position`: bytes handed to the AICA minus about 48 KB it still holds, good to about 0.2 s); resuming `music_seek`s to that byte and starts the stream again. Leaving the page
-calls `audio_player_close`, which opens the title theme again from its start. Format of the songs: `tools/import-discography.py`, DCM2 PCM16 stereo 32000 Hz (79.8 MB per disc for the three),
+calls `audio_player_close`, which opens the title theme again from its start. (2026-10-27: Svet Sinteze and AnniH8tion are gone and the arena copies below moved to `/cd/ffmusic`:
+see "OUTPOST songs and FIREFIGHT's fight music".) Format of the songs: `tools/import-discography.py`, DCM2 PCM16 stereo 32000 Hz (79.8 MB per disc for the three),
 chosen by the lead 2026-10-24 (44100 Hz would be 110.0 MB, 22050 Hz 55.0 MB). The track list, the albums and FIREFIGHT's (arena, wave) music table are `src/discography.h`. The arena copies
 for FIREFIGHT: the campaign's own sound path (`dialogue.c`) plays AICA ADPCM clips from the map's index, not these files, and its four mono streams cannot coexist with the title stream. So
 `tools/assets/discography_pack.py` (build step `discography-arena` of the FIREFIGHT host maps d40 and b30, after `dialogue` or `audio`) makes each song once more as a mono 32000 Hz ADPCM sound (the L + R
@@ -1067,6 +1068,41 @@ and the streams appended; a map with none (d40, whose campaign has no dialogue y
 files for it (no stale `dialog.bin` / `cutscene.bin`). Running it again first removes its own rows and cuts `music.bin` back, so it is idempotent; a map whose pak was rebuilt underneath is refused. About
 3.1 + 3.1 + 3.7 MB on the host's disc (b30 disc 1, d40 disc 2). A track change in the arena is `dialogue_music_stop()` then `dialogue_music_start(next tag)`: a cut, no fade. Whether the arena calls
 `dialogue_init` on d40 (`map_has_dialogue` is false for it) is FIREFIGHT's side (`level.c level_firefight`). Not booted, not heard.
+
+## OUTPOST songs and FIREFIGHT's fight music (2026-10-27, coded, host tested, not booted, not heard)
+
+Her ruling 2026-10-27: her four songs (`import/music`, or the folder `OUTPOST_MUSIC_DIR` names) replace the fight music; Svet Sinteze and AnniH8tion leave the fights, the DISCOGRAPHY
+and the discs; No God Amongst Men stays for TERMINUS. DEPARTURE, not OpenCE (OpenCE has no OUTPOST, no FIREFIGHT and no music player). `tools/assets/outpost_music.py` makes:
+
+* **The stream files** (DISCOGRAPHY album OUTPOST, artist Jilted Valkyrie, each track's second line "Copyright (c) 2026 Jilted Valkyrie"; and the story reader): DCM2 PCM16 stereo **22050 Hz**, loop byte 0, in `assets_build/menu`.
+  | song | file | length | bytes | sectors | discs |
+  |---|---|---|---|---|---|
+  | A ROOM WITH A DOOR | `dce_outpost_opening.dcm` | 198.00 s | 17,465,648 | 8,529 | both |
+  | HOLD THE DOOR | `dce_outpost_covenant.dcm` | 148.45 s | 13,095,692 | 6,395 | 2 |
+  | THE WELD GIVES WAY | `dce_outpost_flood.dcm` | 153.00 s | 13,496,648 | 6,591 | 2 |
+  | THE LONG WATCH | `dce_outpost_endtheme.dcm` | 228.00 s | 20,111,648 | 9,821 | both |
+
+  Why 22050 Hz: the DCM reader (`src/musicstream.h`) takes PCM16 only, at 22050, 32000 or 44100 Hz. At 32000 Hz the four are 93.1 MB, and disc 2 had about 72 MB of room
+  after Svet Sinteze (12,266 sectors) and AnniH8tion (14,538) left and the host copies moved (below). 22050 Hz fits with 4,600 sectors to spare. A smaller stereo form
+  would need an AICA ADPCM codec in the DCM reader (KOS `snd_stream_start_adpcm` exists): not done, a separate change.
+* **FIREFIGHT's fight music**, `assets_build/menu/ffmusic/` (`dialogue_index.bin` + `music.bin`, 7,909,384 bytes, 3,863 sectors), staged whole into the root of BOTH discs
+  (`build_a10.py` copies `build_map.MENU_DIRS`, `stage_discs.py ROOT_DIRS`). A DCDL v4 index of its own: mono AICA ADPCM at 32000 Hz encoded from her WAVs (No God Amongst
+  Men from its DISCOGRAPHY DCM), the digital silence at each song's end cut to 0.1 s. Sound rows 0xFFE2 No God Amongst Men (194.61 s), 0xFFE4 HOLD THE DOOR (147.95 s),
+  0xFFE5 THE WELD GIVES WAY (151.78 s); loop rows 0xFFF2, 0xFFF4 COVENANT, 0xFFF5 FLOOD, 0xFFF6 QUARANTINE (`src/discography.h DISCOG_TAG_*`). Every FIREFIGHT run, contract
+  and range opens it first (`level.c dialogue_init("/cd/" FF_MUSIC_DIR)`, the map's own index when it is missing), so every contract map plays the side's song with no copy
+  of its own. Before, each host map (b30, c40, d40, and disc 1's ffc40) carried 9,975,072 bytes of arena copies; `discography_pack.py` (the build step still named
+  `discography-arena`) now takes them back out, and `build_map.stage_map` leaves an index the strip emptied (c40, d40) off the disc.
+* **Gapless loops** (`src/dialogue.c`): the loop row bit LOOP_GAPLESS (2) makes `fill` read the next pass straight on into the running AICA stream (`chain_next`): no
+  `snd_stream_stop`, no `fopen`, no prefill, no 0x08 padding, no gap. LOOP_PLAYLIST (4) swaps to the row's alternate loop sound after every pass: QUARANTINE plays HOLD THE DOOR,
+  THE WELD GIVES WAY, HOLD THE DOOR ... from ONE copy of each. The ADPCM decoder carries its predictor across a join (this file's old reason to restart every loop), so the
+  clips are cut to end in digital silence, where the decoder is at the state a fresh clip starts from: a model of the decoder (wav2adpcm's `ymz_step`) over each join
+  gives at most 22 LSB (-63 dBFS) against a fresh start. `build_dialogue.py` never writes these bits: every campaign loop restarts as OpenCE's tags were ported.
+  `tests/dialogue_gapless_test.c` records every byte handed to the AICA (both read paths). On the serial line each join prints `Dialogue: gapless loop <tag> goes on with sound <tag>`.
+* **The story reader** (`src/outpost_reader_music.h`, `outpost_intro_play.c`): one song per document; the opening plays A ROOM WITH A DOOR looped under the 343 s scene (the
+  timeline stays the one it was made for; `OI_INTRO_ROOM_ONCE`), THE LONG WATCH (document 29) plays once. A song the inserted disc lacks falls back to the reader's default
+  theme (`OI_MUSIC_PATH`), then to the page's own menu song.
+
+Not booted, not heard: the joins on the AICA, the stream margins of a 22050 Hz DCM, the ffmusic open on every contract map.
 
 ## Music streaming for the model viewer (2026-10-22, coded, host tested, not booted, not heard)
 
