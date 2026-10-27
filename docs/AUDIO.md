@@ -159,7 +159,8 @@ duplicated area groups, 52 to 264 KB each), `sfx_play.bin` absent.
   Now the run cap halves down to the longest single clip and the block loads in more reads (same bytes resident, a smaller transient buffer, no static RAM
   added), and every failure prints one line: `SFX block <name> (<n> clips) NOT loaded: no AICA room for <KB> KB | no RAM (<KB> KB buffer) | read failed at <offset>
   | clips are not one contiguous aligned range`, `SFX block <name>: no <KB> KB hole for the read buffer, trying runs of <KB> KB` for each halving. The footsteps lines
-  in `level.c` point at it instead of always blaming the AICA budget. Host test: `tests/sfx_test.c` (an allocator with a hole limit). UPFAIL is unrelated: it counts
+  in `level.c` point at it instead of always blaming the AICA budget. Unchanged behaviour: `make_room` evicts unpinned clips before the RAM allocation can fail, and the block's already
+  resident clips are pinned before a -1, so a failed block can still cost other resident clips. A block whose clips all fail the AICA upload prints `0 of N clips uploaded (AICA alloc)`. Host test: `tests/sfx_test.c` (an allocator with a hole limit). UPFAIL is unrelated: it counts
   PVR texture uploads (`Texture upload failed: <name> ...` lines). Departure kept: OpenCE restores every running scripted looping sound on a revert
   (`game_sound.c:237`, game state); the port restores the latest music track only (`checkpoint.music`).
 

@@ -412,16 +412,22 @@ int sfx_preload_block(uint32_t first, uint32_t count) {
             if (entries[first + i].size > single) single = entries[first + i].size;
         uint8_t *buf = NULL;
         size_t padded_largest = 0;
+        size_t failed = 0;   /* the buffer size memalign already refused: a smaller cap that gives the same longest run is not asked again */
         for (;;) {
             at = 0; largest = 0;
             while (block_run(first, count, cap, &at, &run_start, &run_end))
                 if (run_end - run_start > largest)
                     largest = run_end - run_start;
             padded_largest = (largest + 31) & ~(size_t)31;
-            buf = f ? memalign(32, padded_largest) : NULL;
-            if (buf || !f || cap <= single) break;
-            printf("SFX block %s: no %u KB hole for the read buffer, trying runs of %u KB\n", block_label(first), (unsigned)(padded_largest >> 10), (unsigned)(cap >> 11));
-            cap = cap / 2 > single ? cap / 2 : single;
+            if (padded_largest != failed) {
+                buf = f ? memalign(32, padded_largest) : NULL;
+                if (buf || !f) break;
+                failed = padded_largest;
+            }
+            if (cap <= single) break;
+            const uint32_t next = cap / 2 > single ? cap / 2 : single;
+            printf("SFX block %s: no %u KB hole for the read buffer, trying runs of %u KB\n", block_label(first), (unsigned)(failed >> 10), (unsigned)(next >> 10));
+            cap = next;
         }
         if (!buf) {
             printf("SFX block %s (%u clips) NOT loaded: %s (%u KB buffer)\n", block_label(first), (unsigned)count, f ? "no RAM" : "pak not open", (unsigned)(padded_largest >> 10));
@@ -459,6 +465,7 @@ int sfx_preload_block(uint32_t first, uint32_t count) {
             slots[first + i].used = ++tick;
             loaded++;
         }
+    if (!loaded) printf("SFX block %s: 0 of %u clips uploaded (AICA alloc)\n", block_label(first), (unsigned)count);
     return loaded ? loaded : -1;
 }
 
