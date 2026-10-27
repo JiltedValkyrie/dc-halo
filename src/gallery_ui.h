@@ -206,14 +206,14 @@ static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
     { "PULSES", 6.0f, 1.0f, 1.0f, 8.0f, GS_NUMBER },   /* pulses a 6.4 s period (library 2) */
     { "DETAIL", 16.0f, 1.0f, 0.0f, 16.0f, GS_NUMBER },   /* ripples along the blade (sh4der_blade ripple_freq; library 0: none) */
     { "DEPTH", 1.0f, 0.1f, 0.0f, 1.0f, GS_NUMBER },   /* how dark a ripple's trough is */
-    { "DECK", 1.0f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* the bridge's: her tuned values (gallery-7 readout); the game's in the comment */
-    { "ENERGY", 2.30f, 0.1f, 0.0f, 3.0f, GS_NUMBER },   /* game 1 */
+    { "DECK", 1.0f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* the bridge's: her tuned values (gallery-7 readout), the GAME's too (level.c sh4der_knobs); DECK: the viewer only (the game's deck is its machine) */
+    { "ENERGY", 2.30f, 0.1f, 0.0f, 3.0f, GS_NUMBER },   /* x the deck's function values (CE: 1) */
     { "HUE", 150.0f, 10.0f, 0.0f, 360.0f, GS_WRAPS },
-    { "TINT", 1.0f, 0.1f, 0.0f, 1.0f, GS_NUMBER },   /* game 0: the texture's own colour */
+    { "TINT", 1.0f, 0.1f, 0.0f, 1.0f, GS_NUMBER },   /* 0: the texture's own colour (CE) */
     { "CE PULSE", 1.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },   /* the shader's three real 'bridge energy pulse' layers (the extra layer table); ON, as in the game (her approval 2026-10-27) */
     { "SPEED", 1.20f, 0.1f, 0.0f, 4.0f, GS_NUMBER },   /* the test pulse, cycles a second */
-    { "AMOUNT", 0.35f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* its depth (game: no pulse) */
-    { "FLOW", 0.0f, 0.05f, -2.0f, 2.0f, GS_NUMBER },   /* the texture's scroll, widths a second (game 0) */
+    { "AMOUNT", 0.35f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* its depth (0: no pulse, as CE) */
+    { "FLOW", 0.0f, 0.05f, -2.0f, 2.0f, GS_NUMBER },   /* the texture's scroll, widths a second (0: none) */
     { "PHASE", 0.35f, 0.05f, 0.0f, 1.0f, GS_WRAPS },   /* the pulse's offset, in cycles */
 };
 _Static_assert(GUI_ROW_HALO_LAST - GUI_ROW_HALO_FIRST + 1 == GALLERY_HALO_SLIDERS, "one row a slider");

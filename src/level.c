@@ -9018,6 +9018,11 @@ static struct { int on; float pos[3], rgb[3], inv_r2; } cortana2_inner;
  * off everywhere else. Cost: about 30 FPU ops and one FSRRA a vertex in the pass she already has; SOLID transforms and submits her alpha parts twice. */
 #define CORTANA_SHADE_NODES 64
 static struct { int on, solid_pass; float rgb[3], inv_feather, solid; uint32_t groups; unsigned nodes; float eye[CORTANA_SHADE_NODES][3]; } cortana_shade;
+/* Her look beyond her mesh, one knob table (gallery_ui.h gallery_halo_sliders): the viewer passes its live sliders, the game sh4der_knobs() (the same table's
+ * defaults: her approved values, so the two cannot drift). Defined with the viewer's draw of her (below, gallery_halo_draw). */
+static void cortana_inner_set(const float *h);
+static void cortana_shade_prepare(const model_t *m, const float *h, int solid);
+static void cortana_halos_draw(const model_t *m, const float *h);
 /* Her 41 nodes (a10 characters\cortana\cortana = b40 halo_enhanced, halotags node list) onto SHADE's groups: the face frames (eyebrows, eyelids,
  * jaw, lips, mouth) and the neck with the head, the four hair frames as HAIR, the fingers with their hand. */
 static const uint8_t cortana_shade_group[41] = {
@@ -12567,7 +12572,13 @@ static void draw_models(int translucent) {
         draw_matcap = (m->has_sheen && armour_refl >= VIDEO_REFL_MEDIUM && (!translucent || mc_mark)) || draw_veh_matcap;   /* the enemy matcap: Balanced and up (ARMOUR REFLECTIONS MEDIUM / FULL), drawn only over a near mesh the opaque pass marked */
         jig_prepare(m, pl, placement_order[k].i, posed ? skin : NULL, dist2);   /* CHEST MOTION: Cortana's spring, read by the build_ctx below */
         if (CORTANA2 && m->cortana) cortana2_prepare((int)placement_order[k].i, posed ? skin : NULL, m->nodes);   /* CORTANA2: her breath, this placement */
+        /* Her halos, inner light and SHADE in the game (her ask 2026-10-27, after the b5 a10b screenshot: "ship them to the game, only at Balanced and above"):
+         * OBJECT DETAIL Balanced, Fidelity, Xtreme; Performance keeps the plain look. Her approved values (sh4der_knobs: the knob table's defaults; the ONI
+         * DATABASE keeps its live sliders), her near mesh only, not while she fades (as her code rain), no SOLID pass (the viewer's: her tier choice). */
+        const int cortana_fx = CORTANA2 && m->cortana && translucent && hero_tier >= MODEL_TIER_BALANCED && mode != IMPOSTOR_DRAW_FAR && fade >= 1.0f;
+        if (cortana_fx) cortana_inner_set(sh4der_knobs());
         build_ctx(m, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);
+        if (cortana_fx) cortana_shade_prepare(m, sh4der_knobs(), 0);   /* after build_ctx: it reads her node rows; zero cost beyond 1.0 wu (the distance fade turns it off) */
         dyn_object_prepare(m, pl, placement_order[k].i);   /* its dynamic lights (OBJECT LIGHTING value 2), count 0 otherwise */
         if (!translucent && shadow_fairy && fairy_count < FAIRY_CAPTURES && m->character && !pl->corpse && !pl->vehicle && shadow_caster(m, pl) && !pl->seated &&
             !(pl->actor >= 0 && pl->actor < GP_MAX_ACTORS && actor_vehicle[pl->actor]))
@@ -12641,6 +12652,9 @@ static void draw_models(int translucent) {
         prim_mod_cmd = sv_hero && (!shadow_mesh_mode || (WS_SELF_CAST && shadow_mesh_mode != MESH_CALIBUR)) ? shadow_mod_cmd : 0;
         hero512_on = hero512_resident_n && (m->character || m->chief || m->cortana) && mode != IMPOSTOR_DRAW_FAR && hero512_cutscene();
         draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);
+        if (cortana_fx && !pose_skip) cortana_halos_draw(m, sh4der_knobs());   /* DRAW TEST: depth tested, never over a wall or the Chief */
+        cortana2_inner.on = 0;
+        cortana_shade.on = 0;
         hero512_on = 0;
         ship_fog_oargb = 0;
         ship_vfog = 0;
@@ -28975,10 +28989,10 @@ static void gallery_sword_check(char *out, size_t cap) {
     snprintf(out, cap, "%sG mask %lx rgb %.2f %.2f %.2f tint %.2f drawn %d", !m->sh4der_mask || !(t > 0.0f) || !drawn ? "! " : "", (unsigned long)m->sh4der_mask,
              (double)m->sh4der_rgb[0], (double)m->sh4der_rgb[1], (double)m->sh4der_rgb[2], (double)t, drawn);
 }
-/* SHADE's set-up for one draw of her (draw_ctx current): its colour and switches from the sliders, and the camera in each node's bind space
- * (-R^T t / s^2 of that node's model -> view rows; the model's rows when she is not posed). */
-static void cortana_shade_prepare(const model_t *m) {
-    const float *h = gallery_halo;
+/* SHADE's set-up for one draw of her (draw_ctx current): its colour and switches from knob table h, and the camera in each node's bind space
+ * (-R^T t / s^2 of that node's model -> view rows; the model's rows when she is not posed). solid 0: no SOLID pass (the game: her tier choice, the
+ * viewer only draws it). */
+static void cortana_shade_prepare(const model_t *m, const float *h, int solid) {
     /* the distance fade (GALLERY_SHADE_FADE_NEAR / FAR): camera to her chest core (view space, carried by bip01 spine1 when posed) */
     const shz_vec4_t *crow = draw_ctx.row[draw_ctx.skinned && m->nodes > CORTANA2_SPINE1_NODE ? CORTANA2_SPINE1_NODE : 0];
     const shz_vec4_t core = shz_vec4_init(SH4DER_HOLO_X, SH4DER_HOLO_Y, SH4DER_HOLO_Z, 1.0f);
@@ -28991,7 +29005,7 @@ static void cortana_shade_prepare(const model_t *m) {
     gallery_hsv_rgb(h[GH_SH_HUE], h[GH_SH_SAT], rgb);
     for (int c = 0; c < 3; c++) cortana_shade.rgb[c] = rgb[c] * h[GH_SH_INT] * fade * brightness;   /* the SOLID pass reads rgb too: it fades with it */
     cortana_shade.inv_feather = shz_invf(h[GH_SH_FEATHER]);
-    cortana_shade.solid = h[GH_SH_SOLID];
+    cortana_shade.solid = solid ? h[GH_SH_SOLID] : 0.0f;
     cortana_shade.groups = 0;
     for (int k = 0; k < SHG_COUNT; k++) if (h[GH_SH_B0 + k] > 0.5f) cortana_shade.groups |= 1u << k;
     cortana_shade.nodes = m->nodes < CORTANA_SHADE_NODES ? m->nodes : CORTANA_SHADE_NODES;
@@ -29037,6 +29051,25 @@ static void gallery_halo_draw(const model_t *m, const float *h, int node, const 
         clip_emit(vx[tris[t][0]], vx[tris[t][1]], vx[tris[t][2]]);
     emit_z_scale = 1.0f;
 }
+/* INNER: the light inside her (cortana2_part_vertices) from knob table h, around one draw of her; LEVEL 0: off. */
+static void cortana_inner_set(const float *h) {
+    cortana2_inner.on = h[GH_LEVEL] > 0.0f;
+    if (!cortana2_inner.on) return;
+    cortana2_inner.pos[0] = SH4DER_HOLO_X + h[GH_LX];
+    cortana2_inner.pos[1] = SH4DER_HOLO_Y + h[GH_LY];
+    cortana2_inner.pos[2] = SH4DER_HOLO_Z + h[GH_LZ];
+    gallery_hue_rgb(h[GH_HUE], cortana2_inner.rgb);
+    for (int c = 0; c < 3; c++) cortana2_inner.rgb[c] *= h[GH_LEVEL];
+    cortana2_inner.inv_r2 = shz_invf(h[GH_RANGE] * h[GH_RANGE]);
+}
+/* Her five halos (chest, head, hips, both hands) from knob table h: after her body, while her draw_ctx is current. Each one 48 triangles (144 vertices) at most. */
+static void cortana_halos_draw(const model_t *m, const float *h) {
+    gallery_halo_draw(m, h, CORTANA2_SPINE1_NODE, gallery_halo_core, 1.0f);
+    gallery_halo_draw(m, h + GH_HEAD, GALLERY_HALO_HEAD_NODE, gallery_halo_core, 1.0f);
+    gallery_halo_draw(m, h + GH_HIPS, CORTANA2_PELVIS_NODE, cortana2_pelvis_bind, 1.0f);
+    gallery_halo_draw(m, h + GH_HAND, GALLERY_HALO_LHAND_NODE, gallery_lhand_bind, 1.0f);
+    gallery_halo_draw(m, h + GH_HAND, GALLERY_HALO_RHAND_NODE, gallery_rhand_bind, -1.0f);   /* Y mirrored: the same set on both hands */
+}
 
 static void gallery_model_pass(int translucent) {
     if (!models || !placement_count || !xf) return;
@@ -29062,15 +29095,7 @@ static void gallery_model_pass(int translucent) {
     gallery_ui.has_cortana = CORTANA2 && m->cortana;   /* the HALO, XYZ and INNER tabs */
     gallery_ui.has_bridge = m->ta && texanim_device_driven(&m->ta_hdr);   /* the BRIDGE and PULSE tabs */
     gallery_ui.has_sword = m->sh4der_mask || (gallery_held >= 0 && models[gallery_held].sh4der_mask);   /* the SWORD, TIP and TINT tabs: a sword held or on show */
-    if (CORTANA2 && m->cortana && gallery_halo[GH_LEVEL] > 0.0f) {   /* INNER: the light inside her (cortana2_part_vertices), around this draw only */
-        cortana2_inner.on = 1;
-        cortana2_inner.pos[0] = SH4DER_HOLO_X + gallery_halo[GH_LX];
-        cortana2_inner.pos[1] = SH4DER_HOLO_Y + gallery_halo[GH_LY];
-        cortana2_inner.pos[2] = SH4DER_HOLO_Z + gallery_halo[GH_LZ];
-        gallery_hue_rgb(gallery_halo[GH_HUE], cortana2_inner.rgb);
-        for (int c = 0; c < 3; c++) cortana2_inner.rgb[c] *= gallery_halo[GH_LEVEL];
-        cortana2_inner.inv_r2 = shz_invf(gallery_halo[GH_RANGE] * gallery_halo[GH_RANGE]);
-    }
+    if (CORTANA2 && m->cortana) cortana_inner_set(gallery_halo);   /* INNER: the light inside her (cortana2_part_vertices), around this draw only */
     if (CORTANA2 && m->cortana && gallery_glow == GALLERY_GLOW_MAX_WHITE) {   /* GLOW MAX WHITE (gallery_ui.h): her body raised, her core saturated at 1.0; the breath no longer shows */
         cortana2_a = GALLERY_GLOW_CORTANA_BODY;
         cortana2_k = GALLERY_GLOW_CORTANA_CORE;
@@ -29078,7 +29103,7 @@ static void gallery_model_pass(int translucent) {
     objlight_lighting_t key_fill;
     if (GALLERY_LIGHTS_USE_KEY(gallery_lights)) gallery_key_fill(&key_fill);   /* two fixed world lights + ambient (gallery_ui.h LIGHTS): the model's placement turns under them */
     build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, GALLERY_LIGHTS_USE_KEY(gallery_lights) ? &key_fill : NULL);
-    if (CORTANA2 && m->cortana && translucent) cortana_shade_prepare(m);   /* SHADE: after build_ctx (it reads the node rows) */
+    if (CORTANA2 && m->cortana && translucent) cortana_shade_prepare(m, gallery_halo, 1);   /* SHADE: after build_ctx (it reads the node rows); SOLID too (the viewer only) */
     gallery_face_apply((model_t *)m);   /* FACE: FEATHER or ORIGINAL body map */
     ta_layers_on = gallery_halo[GH_B_CE] > 0.5f;   /* BRIDGE > CE PULSE: the shader's real extra layers (gallery.pak blobs carry them) */
     gallery_sword_light();   /* the held sword's light on its holder (dyn_obj; count 0 without one), after build_ctx */
@@ -29099,13 +29124,7 @@ static void gallery_model_pass(int translucent) {
     if (!translucent && !pose_skip) gallery_shadow_capture(m, pl, dist2);
     draw_tier = gallery_tier();
     if (!pose_skip) draw_regions(m, 0, translucent, pl->variant);
-    if (translucent && !pose_skip && CORTANA2 && m->cortana) {   /* her halos: after her body, while her draw_ctx is current */
-        gallery_halo_draw(m, gallery_halo, CORTANA2_SPINE1_NODE, gallery_halo_core, 1.0f);
-        gallery_halo_draw(m, gallery_halo + GH_HEAD, GALLERY_HALO_HEAD_NODE, gallery_halo_core, 1.0f);
-        gallery_halo_draw(m, gallery_halo + GH_HIPS, CORTANA2_PELVIS_NODE, cortana2_pelvis_bind, 1.0f);
-        gallery_halo_draw(m, gallery_halo + GH_HAND, GALLERY_HALO_LHAND_NODE, gallery_lhand_bind, 1.0f);
-        gallery_halo_draw(m, gallery_halo + GH_HAND, GALLERY_HALO_RHAND_NODE, gallery_rhand_bind, -1.0f);   /* Y mirrored: the same set on both hands */
-    }
+    if (translucent && !pose_skip && CORTANA2 && m->cortana) cortana_halos_draw(m, gallery_halo);   /* her halos: after her body, while her draw_ctx is current */
     cortana2_inner.on = 0;   /* the INNER light never outlives the viewer's draw of her */
     cortana_shade.on = 0;   /* nor SHADE */
     ta_layers_on = 1;   /* CE PULSE back to the game's rule */

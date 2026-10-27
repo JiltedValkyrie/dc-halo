@@ -278,9 +278,9 @@ static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "<
 /* Value names say what the value does (user 2026-10-21); the notes say what an option does, never what it costs: the pips on the card are the cost (user 2026-10-24) */
 static const char *const levels[] = { "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* Halo's own LOD names */
 static const char *const level_notes[] = { "The simplest models; things past 37 m turn into flat cards. The Chief changes on resume, other characters on the next load.",
-                                           "Rounder models than LOW; small far things turn into flat cards. The Chief changes on resume, other characters on the next load.",
-                                           "Rounder, sharper models up close. The Chief changes on resume, other characters on the next load.",
-                                           "The sharpest, roundest Chief and models up close. The Chief changes on resume, other characters on the next load." };
+                                           "Rounder models than LOW; small far things turn into flat cards. Cortana glows. The Chief changes on resume, other characters on the next load.",
+                                           "Rounder, sharper models up close. Cortana glows. The Chief changes on resume, other characters on the next load.",
+                                           "The sharpest, roundest Chief and models up close. Cortana glows. The Chief changes on resume, other characters on the next load." };
 static const char *const wall_levels[] = { "< OFF >", "< CHROME >", "< TINTED CHROME >", "< REAL MAP >", "< GLASS ONLY >" };   /* by stored value (menu.h) */
 static const char *const wall_notes[] = { "No shine; glass is only tinted.",
                                           "Chrome slides on metal walls and on glass.",
