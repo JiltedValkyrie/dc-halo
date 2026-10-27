@@ -85,7 +85,11 @@ and never reach the disc.
 
 The two release discs: `python tools/stage_discs.py` copies the staged folder into `assets_build/discs/disc1` (menu root + a10 a30 a50 b30 b40) and `disc2`
 (menu root + c10 c20 c40 d20 d40), never overwriting; then `make disc DISC_ASSETS=assets_build/discs/disc1 CDI_OUT=<out>/halo-dce-disc1.cdi` (and disc2).
-Each carries the same ELF and the same root; the game asks for the other disc by the map folder (docs/MAPS.md "Two release discs").
+Each carries the same ELF and the menu root; the game asks for the other disc by the map folder (docs/MAPS.md "Two release discs").
+Each disc must burn to an 80-minute CD-R (mkdcdisc warns past 360,000 sectors), with 3 % free: the songs of MORE > MUSIC, DISCOGRAPHY and the credits go
+to one disc only (`stage_discs.ROOT_ONE_DISC`; the game lists only the songs the disc has). `python tools/stage_discs.py --sizes` prints both discs'
+sectors without copying; the split prints them too and fails when a disc cannot burn. The single image (Emulator, GDemu) keeps every file.
+Details and numbers: [plans/DISC_LOAD_PLAN.md](plans/DISC_LOAD_PLAN.md) "CD-R fit".
 
 The disc build also writes a load-order sort file next to the image (`<image>.sort.txt`, `tools/disc_sort.py`, passed to mkdcdisc as `-S`):
 every staged file once, each map's files in the order the game reads them. `DISC_SORT=0` (environment or `make ... DISC_SORT=0`) builds in mkdcdisc's own

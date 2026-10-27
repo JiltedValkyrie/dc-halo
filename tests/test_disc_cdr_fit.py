@@ -1,0 +1,131 @@
+"""The two release discs fit an 80-minute CD-R with 3 % free (tools/stage_discs.py, docs/plans/DISC_LOAD_PLAN.md "CD-R fit").
+
+Pins: mkdcdisc's sector count model, which root file goes to which disc, that the dry run (plan) matches what stage() copies, that every reader of a
+one-disc file is one that probes it, and, when a staged disc folder exists, both discs under DISC_LIMIT sectors (skipped otherwise)."""
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT / "tools" / "assets"))
+import build_map  # noqa: E402
+import stage_discs  # noqa: E402
+
+STAGED = ROOT / "assets_build" / "disc"
+BOTH = ("logo.argb", "fonts.pak", "scene.bin", "back.pcm", "cursor.pcm", "forward.pcm", "music.dat", "gallery.pak", "gallery_shadow_proxy.pak",
+        "gallery_h2sky.bin", "credits_art.pak")
+DISC1_ONLY = ("gallery_night.dcm",)
+DISC2_ONLY = ("gallery_opening.dcm", "gallery_long.dcm", "gallery_ending.dcm", "gallery_h2theme.dcm", "credits.dcm",
+              "dce_svet_sinteze.dcm", "dce_no_god_amongst_men.dcm", "dce_annih8tion.dcm", "dce_a_new_song.dcm")
+
+
+class Model(unittest.TestCase):
+    def test_limits(self):
+        self.assertEqual(stage_discs.CD_80MIN_SECTORS, 360_000)
+        self.assertEqual(stage_discs.DISC_LIMIT, 349_200)
+        self.assertEqual(stage_discs.SESSION1, 11_700)
+        self.assertEqual(stage_discs.SESSION2, 6_902)
+
+    def test_mkdcdisc_source(self):
+        """The constants are mkdcdisc's (third_party/mkdcdisc, when checked out)."""
+        src = ROOT / "third_party" / "mkdcdisc" / "src"
+        if not (src / "disc_layout.hpp").is_file():
+            self.skipTest("third_party/mkdcdisc not checked out")
+        hpp = (src / "disc_layout.hpp").read_text(encoding="utf-8")
+        self.assertIn("CD_80MIN_SECTORS = 360000", hpp)
+        self.assertIn("CD_74MIN_SECTORS = 333000", hpp)
+        img = (src / "disc_image" / "disc_image.c").read_text(encoding="utf-8")
+        for text in ("LEAD_IN_SIZE = 4500", "(is_first_session) ? 6750 : 2250", "t->pregap_sectors = 150;"):
+            self.assertIn(text, img)
+        self.assertIn("cd_track_set_postgap_sectors(data, 2)", (src / "disc_layout.cpp").read_text(encoding="utf-8"))
+
+    def test_count(self):
+        one = stage_discs.disc_sectors({"/a.bin": 2049}, boot_bytes=2048)
+        self.assertGreaterEqual(one, stage_discs.CD_74MIN_SECTORS)   # a small disc is padded up to 74 minutes
+        big = {f"/m/f{i}.bin": 100 << 20 for i in range(7)}   # 700 MiB: past the CD-R
+        self.assertGreater(stage_discs.disc_sectors(big), stage_discs.CD_80MIN_SECTORS)
+        a = {f"/m/f{i}.bin": 110 << 20 for i in range(6)}   # 660 MiB: no padding
+        b = dict(a, **{"/m/g.bin": 4096})
+        self.assertEqual(stage_discs.disc_sectors(b) - stage_discs.disc_sectors(a), 2)   # two data sectors, the same directory record sector
+
+    def test_boot_bytes_from_elf(self):
+        elf = ROOT / "out" / "halo-dce.elf"
+        if not elf.is_file():
+            self.skipTest("no built ELF")
+        n = stage_discs.elf_boot_bytes(elf)
+        self.assertTrue(256 << 10 < n < stage_discs.BOOT_BYTES * 4, n)
+
+
+class Placement(unittest.TestCase):
+    def test_root_files(self):
+        for name in BOTH:
+            self.assertTrue(stage_discs.root_on_disc(name, 1) and stage_discs.root_on_disc(name, 2), name)
+        for name in DISC1_ONLY:
+            self.assertTrue(stage_discs.root_on_disc(name, 1) and not stage_discs.root_on_disc(name, 2), name)
+        for name in DISC2_ONLY:
+            self.assertTrue(stage_discs.root_on_disc(name, 2) and not stage_discs.root_on_disc(name, 1), name)
+
+    def test_maps_never_move(self):
+        self.assertEqual(build_map.MAPS, {"a10": 1, "a30": 1, "a50": 1, "b30": 1, "b40": 1, "c10": 2, "c20": 2, "c40": 2, "d20": 2, "d40": 2})
+
+    def test_stage_matches_plan(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "disc"
+            names = list(BOTH + DISC1_ONLY + DISC2_ONLY) + [f"{m}/map.bin" for m in build_map.MAPS] + ["c40/models.pak", "c40/bsp/c40_a.dcb", "c40/sfx/sfx_index.bin"]
+            for i, name in enumerate(names):
+                (src / name).parent.mkdir(parents=True, exist_ok=True)
+                (src / name).write_bytes(b"x" * (i + 1))
+            stage_discs.stage(src, Path(tmp) / "out")
+            want = stage_discs.plan(src)
+            for disc in (1, 2):
+                folder = Path(tmp) / "out" / f"disc{disc}"
+                got = sorted("/" + p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file())
+                self.assertEqual(got, sorted(want[disc]), f"disc {disc}")
+                roots = {p.name for p in folder.iterdir() if p.is_file()}
+                self.assertEqual(roots, set(BOTH) | set(DISC1_ONLY if disc == 1 else DISC2_ONLY))
+            self.assertIn("/ffc40/bsp/c40_a.dcb", want[1])
+            self.assertEqual(len(want[0]), len(names))   # the single image keeps everything
+
+
+class Readers(unittest.TestCase):
+    def test_one_disc_files_are_probed(self):
+        """Every src/ literal "/cd/<file>" of a one-disc root file sits in a reader that copes with its absence (stage_discs.ROOT_ONE_DISC comment).
+        A new reader fails here until it is checked and added."""
+        readers = {"audio.c", "discography.h", "outpost_intro.h", "level.c"}
+        found = set()
+        for f in sorted((ROOT / "src").glob("*.[ch]")):
+            for name in re.findall(r'"/cd/([A-Za-z0-9_.]+)"', f.read_text(encoding="utf-8", errors="replace")):
+                if not (stage_discs.root_on_disc(name, 1) and stage_discs.root_on_disc(name, 2)):
+                    found.add(f.name)
+                    self.assertIn(f.name, readers, f"{f.name} opens /cd/{name}, which is on one disc only")
+        self.assertTrue({"audio.c", "discography.h"} <= found, found)
+        level = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
+        self.assertIn('"/cd/credits.dcm", "/cd/d40/audio/credits.dcm"', level)   # credits_music_path: a missing file is a silent roll
+
+
+class StagedFolder(unittest.TestCase):
+    def setUp(self):
+        if not (STAGED / "a10" / "map.bin").is_file():
+            self.skipTest("no staged disc folder (assets_build/disc)")
+
+    def test_both_discs_fit_a_cdr(self):
+        p = stage_discs.plan(STAGED)
+        for disc in (1, 2):
+            sectors = stage_discs.disc_sectors(p[disc])
+            self.assertLessEqual(sectors, stage_discs.DISC_LIMIT, f"disc {disc}: {sectors} sectors, {sectors * 2048 / 1048576:.1f} MiB")
+
+    def test_maps_and_roots(self):
+        p = stage_discs.plan(STAGED)
+        for disc in (1, 2):
+            tops = {k.split("/")[1] for k in p[disc] if k.count("/") > 1}
+            self.assertEqual(tops & set(build_map.MAPS), {m for m, d in build_map.MAPS.items() if d == disc} & {d.name for d in STAGED.iterdir()})
+            for name in (n for n in BOTH if (STAGED / n).is_file()):
+                self.assertIn("/" + name, p[disc])
+        self.assertTrue(all(f"/{m}/map.bin" in p[0] for m in build_map.MAPS if (STAGED / m).is_dir()))   # the single image: every map
+
+
+if __name__ == "__main__":
+    unittest.main()

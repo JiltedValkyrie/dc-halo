@@ -107,6 +107,56 @@ UNVERIFIED: the gain. It follows the D0/D1 caveat (seek time on a real GD-ROM / 
   `weapon_charge.bin` (138 KB, copied into `sfx_play.bin` by `sfx_areas.py`) stay on the PC; staging fails if an empty pak still has an
   index entry. Every other staged file is opened by `src/` (census 2026-10-22).
 
+### CD-R fit (2026-10-26): both release discs under an 80-minute CD-R
+
+Her decision: each disc of the two-disc split (`tools/stage_discs.py`, the launcher's GD-ROM mode) burns to an 80-minute CD-R, with 3 % free.
+The single image (Emulator, GDemu: `assets_build/disc`) is not split and keeps every file.
+
+**How it is counted.** `stage_discs.disc_sectors` copies mkdcdisc's own count (`third_party/mkdcdisc`: `disc_layout.hpp` CD_80MIN_SECTORS = 360,000,
+`disc_image.c cd_session_length_in_sectors`). The default Audio/Data layout has:
+- session 1: lead-in 4500 + lead-out 6750 + pregap 150 + the 4 s silence track 300 = 11,700 sectors;
+- session 2: lead-in 4500 + lead-out 2250 + pregap 150 + postgap 2 = 6,902 sectors, plus the ISO;
+- the ISO: every file rounded up to 2048 B, plus 1ST_READ.BIN (the ELF's loaded span, about 1.6 MB), plus a rounded-up model of the ISO 9660 / Rock Ridge records;
+- a disc under 74 minutes is padded up to about 335,000 sectors (`estimate_padding_sectors`). That padding is filler, not content.
+
+So 36 MiB of every disc is session overhead, before any file.
+
+**Checked against halo-dce-v0.3.8-b2.cdi** (1,317,448,905 B, 1155 files + boot). The CDI holds 2352 B per audio sector and 2336 B per data sector, and the
+lead-ins and lead-outs are not stored. That gives 581,973 sectors. The model, run on the same file list with today's sizes, gives 582,021: +48 sectors, 0.01 %.
+Some tags.pak files changed after b2, so the error cannot be split between the two.
+`python tools/stage_discs.py --sizes` prints the sizes from a staged folder without copying. `stage()` prints the same numbers for the folders it wrote,
+and stops with an error when a disc is past 360,000. `tests/test_disc_cdr_fit.py` pins the model, the placement, and plan == stage. Where
+`assets_build/disc` exists, it also checks both discs against 349,200.
+
+**What goes where** (`stage_discs.ROOT_ONE_DISC`). The maps never move: a10 a30 a50 b30 b40 = disc 1, c10 c20 c40 d20 d40 = disc 2, as before.
+- Both discs: the menu's boot files (logo, fonts, scene, the click pcms, music.dat), gallery.pak + gallery_shadow_proxy.pak (level.c reads gallery.pak outside the viewer too:
+  SETTINGS > MASTER CHIEF = HALO 2, the OUTPOST / FIREFIGHT bodies), gallery_h2sky.bin, credits_art.pak.
+- Disc 1 only: gallery_night.dcm. It is UNDER COVER OF NIGHT, the song of most OUTPOST pages, and OUTPOST's first contracts are on disc 1 maps.
+- Disc 2 only: gallery_opening / long / ending / h2theme.dcm, credits.dcm, dce_*.dcm (the DISCOGRAPHY songs, whatever their number).
+- The DISCOGRAPHY arena copies inside the FIREFIGHT hosts (b30, c40 / ffc40, d40 `audio/`) stay: they are FIREFIGHT arena music, and part of the map's sound files.
+
+| sectors (MiB) | before | after | free of 360,000 |
+|---|---|---|---|
+| disc 1 (+ ffc40) | 450,177 (879.3) | 335,339 (655.0); 328,090 before the 74-minute padding | 6.9 % |
+| disc 2 | 363,829 (710.6) | 344,611 (673.1) | 4.3 % |
+| single image | 590,417 (1153.2) | unchanged | GDemu / emulator only |
+
+Before the change neither disc burns.
+Disc 2 cannot shed 3 % with the songs alone. Disc 1 has room for one song only once credits.dcm (29.5 MB) leaves it. That is why the credits music is on disc 2.
+
+**What the player sees on disc 1.** Every reader probes the file, so there is no prompt and no code change. `tests/test_disc_cdr_fit.py` fails if a new reader of a one-disc file appears.
+- MORE > MUSIC and the viewer list TITLE THEME and UNDER COVER OF NIGHT (`audio.c` track_present).
+- DISCOGRAPHY: the HALO album shows those two, and DC EVOLVED is hidden (`main.c` dg_present, `discog_player.h` dp_list_rows).
+- OUTPOST pages whose song is missing play the title theme (`outpost_music.h`).
+- The OUTPOST opening plays without the Halo 2 theme (`outpost_intro.h`). That theme is not on a disc without her Halo 2 disc anyway.
+- The menu's CREDITS roll has its pictures but no music (`level.c credits_music_path`, `credits_play.c`). The roll after d40 is on disc 2, which has the music.
+
+On disc 2, the OUTPOST pages that use UNDER COVER OF NIGHT play the title theme instead.
+
+**Open.** Disc 2 has about 4,600 sectors (9 MiB) to spare before the 3 % line, and 15,400 (30 MiB) before the CD-R limit. The four DISCOGRAPHY songs that
+replace today's three (76 MiB) must stay under about 85 MiB together, or a song moves to disc 1 (about 21,000 sectors free there). Another option is a lower
+`tools/import-discography.py --rate`, which is her call.
+
 ### Out of scope here, flagged for the lead
 
 - A BSP switch and a death reload everything (`unload_assets`); OpenCE's switch reads only the BSP blob and keeps textures/sounds cached (LRU). Keeping textures/models/sfx resident across a switch is the real OpenCE-shaped fix but touches VRAM/RAM budgets and resident retry; its own plan.
