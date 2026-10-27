@@ -1,6 +1,7 @@
 #include "devices.h"
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 
@@ -11,7 +12,10 @@
 static float clamp01(float x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
 
 /* ---- device sounds (devices.h) ---- */
-static struct { uint32_t id, tag[DEVICE_FX_KINDS], machine; } fx_rows[DEVICE_FX_MAX];
+typedef struct { uint32_t id, tag[DEVICE_FX_KINDS], machine; } fx_row_t;
+/* RAM diet D7: the rows of the loaded devfx.bin on the heap, sized from its count (largest map a50: 214 rows, 10,272 B) instead of a
+ * DEVICE_FX_MAX static (30,720 B). Not part of devices_t, so checkpoints and the VMU save do not see it. Freed by the next device_fx_load. */
+static fx_row_t *fx_rows;
 static float bind_frame[DEVICE_NAMES][12];        /* devices_bind's origin and rotation (a placement frame); not in devices_t: a checkpoint copies that */
 static unsigned fx_count;
 static uint16_t fx_index[DEVICE_NAMES];           /* object name -> row + 1, 0 none (zero at start: no table, no sounds) */
@@ -21,6 +25,8 @@ static unsigned fx_head, fx_used;
 static void fx_reset(void) {
     fx_count = fx_head = fx_used = 0;
     memset(fx_index, 0, sizeof(fx_index));
+    free(fx_rows);
+    fx_rows = NULL;
 }
 
 int device_fx_load(const void *blob, size_t size) {
@@ -31,6 +37,9 @@ int device_fx_load(const void *blob, size_t size) {
     if (!b || size < 8 || memcmp(b, "DCDX", 4)) return -1;
     memcpy(&count, b + 4, 4);
     if (count > DEVICE_FX_MAX || size != 8 + (size_t)count * row) return -1;
+    if (!count) return 0;
+    fx_rows = malloc((size_t)count * sizeof(*fx_rows));
+    if (!fx_rows) { printf("DEVFX: no RAM for %lu rows, the machines are silent\n", (unsigned long)count); return -1; }
     for (uint32_t i = 0; i < count; i++) {
         const uint8_t *r = b + 8 + (size_t)i * row;
         memcpy(&fx_rows[i].id, r, 4);

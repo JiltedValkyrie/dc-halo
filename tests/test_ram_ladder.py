@@ -28,6 +28,30 @@ class RamPolicyHost(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stdout)
         self.assertIn(" 0 failures", run.stdout)
 
+    def test_heap_probe(self):
+        """RAM diet D0: src/heap_probe.h, the largest malloc block on the LOADRAM / HEAP / LOAD FAILED rows."""
+        with tempfile.TemporaryDirectory() as directory:
+            exe = Path(directory) / "heap_probe_test"
+            subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", str(ROOT / "tests/heap_probe_test.c"), "-o", str(exe)], check=True,
+                           capture_output=True, text=True)
+            run = subprocess.run([str(exe)], capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stdout)
+        self.assertIn(" 0 failures", run.stdout)
+
+
+class HeapFragRows(unittest.TestCase):
+    """RAM diet D0: every heap row a boot log is read for also says the largest block (the sfx read, the mover and the render buffers need one piece)."""
+
+    def test_rows(self):
+        c = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn('"largest %lu KB, arena %lu KB, ordblks %lu, keepcost %lu KB"', c)
+        self.assertIn("dbgio_disable();\n    const size_t largest=heap_probe_largest(4096,free_ram,heap_probe_fits,NULL);\n    dbgio_enable();", c)
+        self.assertIn('printf("LOADRAM %lu KB free, arena free %lu KB, %s: %s | %s\\n"', c)
+        self.assertIn('printf("HEAP after load: free %lu KB, arena free %lu KB, %s\\n"', c)
+        self.assertEqual(c.count('heap_frag_row("load failed");'), 3)
+        self.assertIn('heap_frag_row("menu buffers");', c)
+        self.assertIn('heap_frag_row("vmu save");', c)
+
 
 class PlayerBodySource(unittest.TestCase):
     """level.c: the body of a map with vehicles is the seated driver; only the render buffers are reserved there."""

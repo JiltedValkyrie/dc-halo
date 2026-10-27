@@ -1,6 +1,7 @@
 #include <math.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "collision.h"
@@ -381,17 +382,27 @@ int weapon_defs_load(const void *data, uint32_t size) {
 int weapon_defs_load_file(const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) return -1;
-    static uint8_t buffer[sizeof(header_t) + sizeof(table.weapons) + sizeof(table.triggers) + sizeof(table.grenades) +
-                          sizeof(table.variants) + sizeof(table.items) + sizeof(table.projectiles) + sizeof(table.responses) +
-                          sizeof(table.difficulty) + sizeof(table.ai_fire) + sizeof(table.damages) +
-                          sizeof(table.projectile_damage) + sizeof(table.bodies) + sizeof(table.melee) + sizeof(table.melee_sounds) +
-                          sizeof(table.vfire) + sizeof(table.mounts) + sizeof(table.trigger_sounds) + sizeof(table.super_sounds) +
-                          sizeof(table.defenses) + sizeof(table.appear) + sizeof(table.tints) +
-                          sizeof(table.picks) + sizeof(table.palette)];
-    size_t n = fread(buffer, 1, sizeof(buffer), f);
+    /* RAM diet D1: the staging copy lives on the heap only for this read (was a 70,788 B static in .bss for the whole run);
+     * weapon_defs_load copies every block into table, nothing keeps a pointer into it. */
+    const size_t cap = sizeof(header_t) + sizeof(table.weapons) + sizeof(table.triggers) + sizeof(table.grenades) +
+                       sizeof(table.variants) + sizeof(table.items) + sizeof(table.projectiles) + sizeof(table.responses) +
+                       sizeof(table.difficulty) + sizeof(table.ai_fire) + sizeof(table.damages) +
+                       sizeof(table.projectile_damage) + sizeof(table.bodies) + sizeof(table.melee) + sizeof(table.melee_sounds) +
+                       sizeof(table.vfire) + sizeof(table.mounts) + sizeof(table.trigger_sounds) + sizeof(table.super_sounds) +
+                       sizeof(table.defenses) + sizeof(table.appear) + sizeof(table.tints) +
+                       sizeof(table.picks) + sizeof(table.palette);
+    uint8_t *buffer = malloc(cap);
+    if (!buffer) {
+        fclose(f);
+        printf("WEAPONS: %s: no RAM for the %lu B read buffer\n", path, (unsigned long)cap);
+        return -1;
+    }
+    size_t n = fread(buffer, 1, cap, f);
     int more = fgetc(f) != EOF;
     fclose(f);
-    return more ? -1 : weapon_defs_load(buffer, (uint32_t)n);
+    int r = more ? -1 : weapon_defs_load(buffer, (uint32_t)n);
+    free(buffer);
+    return r;
 }
 
 int weapon_defs_loaded(void) { return table.loaded; }
@@ -819,6 +830,25 @@ unsigned weapon_give(weapon_t *w, unsigned kind, unsigned rounds) {
     s->mag = (int)magazine;
     if (kind == w->kind) { w->mag = (int)magazine; w->reserve = 0; }
     return magazine + weapon_add_ammo(w, kind, rounds - magazine);
+}
+
+/* players.c:4547 create_weapon writes rounds_loaded and rounds_total raw, with no clamp to the tag's maximum (a50 sniper 4/64 where the pickup
+ * cap is 24, a10 bridge0 pistol 6/48). Only the starting profile (level.c give_starting_profile / give_start_profile) calls this; every pickup
+ * goes through weapon_give / weapon_add_ammo and keeps the cap. A weapon already held gets loaded + reserved added to its reserve. */
+unsigned weapon_give_raw(weapon_t *w, unsigned kind, unsigned loaded, unsigned reserved) {
+    if (!kind_exists(kind)) return 0;
+    if (w->slots[kind].owned) {
+        if (!has_magazine(kind)) return 0;
+        if (kind == w->kind) w->reserve += (int)(loaded + reserved); else w->slots[kind].reserve += (int)(loaded + reserved);
+        return loaded + reserved;
+    }
+    if (!weapon_can_autopick(w, kind)) return 0;   /* two weapons at most */
+    weapon_give(w, kind, 0);   /* claims the slot (a battery weapon starts fresh); the rounds follow below */
+    if (!w->slots[kind].owned) return 0;
+    if (!has_magazine(kind)) return 1;
+    w->slots[kind].mag = (int)loaded; w->slots[kind].reserve = (int)reserved;
+    if (kind == w->kind) { w->mag = (int)loaded; w->reserve = (int)reserved; }
+    return loaded + reserved;
 }
 
 void weapon_init(weapon_t *w) {
