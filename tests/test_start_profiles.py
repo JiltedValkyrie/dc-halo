@@ -41,8 +41,7 @@ int main(int argc, char **argv) {   /* argv: a10 weapons.bin, a10 profiles.bin, 
     memset(&gameplay, 0, sizeof gameplay);
     give_start_profile(&start_profiles[3], 0, 0);
     CHECK(owned_count() == 1 && weapon.slots[WPN_PISTOL].owned && weapon.kind == WPN_PISTOL);
-    CHECK(weapon.mag + weapon.reserve == 54);           /* 6 loaded + 48 reserve = 54 rounds; weapon_give fills the magazine to its cap (12/42) */
-    CHECK(weapon.mag == weapon_def(WPN_PISTOL)->rounds_loaded_maximum);
+    CHECK(weapon.mag == 6 && weapon.reserve == 48);     /* players.c:4547 create_weapon: rounds raw, exactly 6/48 */
     CHECK(gameplay.player.grenades == 0 && gameplay.player.plasma_grenades == 0);
     /* an armed player, no reset: the weapon in hand keeps its ammo and stays in hand */
     weapon_init(&weapon);
@@ -112,6 +111,59 @@ class StartProfiles(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertTrue(run.stdout.rstrip().endswith("ok"), run.stdout)
 
+
+    def test_a50_start_needs_the_maps_weapon_table_and_gets_raw_rounds(self):
+        """The b2 bug: the table is reset to the built-in a10 pair on a map change, so a50's sniper / rifle tags missed until weapons.bin loaded. Built-in table first,
+        then the map's weapons.bin: the sniper is 4/64 (above its pickup cap of 24) and the rifle 60/360."""
+        cc_exe = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc_exe:
+            self.skipTest("host gcc unavailable")
+        if not (ROOT / "assets_build/a50/weapons.bin").is_file():
+            self.skipTest("assets_build a50 not built: nothing checked")
+        harness = r'''
+#include <stdio.h>
+#include "weapon.h"
+static weapon_t weapon;
+static int fails;
+#define CHECK(c) do { if (!(c)) { printf("FAIL line %%d: %%s\n", __LINE__, #c); fails++; } } while (0)
+int main(int argc, char **argv) {
+    (void)argc;
+    weapon_defs_reset();
+    CHECK(weapon_kind_for_tag(2142) < 0 && weapon_kind_for_tag(925) < 0);     /* built-in table: a10 tags only */
+    CHECK(weapon_defs_load_file(argv[1]) == 0);
+    int sniper = weapon_kind_for_tag(2142), rifle = weapon_kind_for_tag(925);
+    CHECK(sniper >= 0 && rifle >= 0);
+    weapon_init(&weapon);
+    weapon.slots[WPN_PISTOL].owned = 0; weapon.mag = weapon.reserve = 0;
+    weapon.kind = (unsigned)sniper;
+    CHECK(weapon_give_raw(&weapon, (unsigned)sniper, 4, 64) == 68);
+    CHECK(weapon_give_raw(&weapon, (unsigned)rifle, 60, 360) == 420);
+    CHECK(weapon.mag == 4 && weapon.reserve == 64);
+    CHECK(weapon.slots[rifle].mag == 60 && weapon.slots[rifle].reserve == 360);
+    CHECK(weapon_add_ammo(&weapon, (unsigned)sniper, 10) == 0);              /* a pickup still stops at the cap */
+    printf(fails ? "a50 start: FAILED\n" : "a50 start: ok\n");
+    return fails ? 1 : 0;
+}
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            src, exe = tmp / "a50.c", tmp / "a50.exe"
+            src.write_text(harness.replace("%%", "%"), encoding="utf8")
+            build = subprocess.run([cc_exe, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)",
+                            "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(src), str(ROOT / "src/weapon.c"),
+                            str(ROOT / "src/collision.c"), "-lm", "-o", str(exe)], capture_output=True, text=True)
+            self.assertEqual(0, build.returncode, build.stderr)
+            run = subprocess.run([str(exe), str(ROOT / "assets_build/a50/weapons.bin")], capture_output=True, text=True, cwd=tmp)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertTrue(run.stdout.rstrip().endswith("ok"), run.stdout)
+
+    def test_level_campaign_loads_weapons_bin_before_the_start_state(self):
+        source = (ROOT / "src/level.c").read_text(encoding="utf8")
+        begin = source.index("begin_map:")
+        load = source.index('weapon_defs_load_file(map_file("weapons.bin"))', begin)
+        self.assertLess(load, source.index("campaign_begin_state(difficulty)", begin))
+        self.assertLess(source.index("map_data_load()", begin), load)
+        self.assertIn("Start profile: weapon tag", source)   # a missed tag is logged, never a silent pistol
 
     def test_a10_has_no_gift_left_at_the_end_of_x20(self):
         """The equipment event (mission_shoot, after the x20 movie) is the only source of a10's pistol: a watched x20 and a skipped one (unarmed save) must reach it in the same state."""

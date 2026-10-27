@@ -194,8 +194,10 @@ The port (`convert_bsp.py water_env` / `water_ripple_layers` / `river_flow`, `le
    exported yet (`export_planar_fog.py ENABLED_MAPS`).
 7. **Dialogue at 11025 Hz** (`convert_audio.py --dialog-rate`). This is for disc capacity; sound effects were already 11025 Hz.
 8. **No sbsp on the disc** (see Build).
-9. **Weapons the port cannot use yet are skipped** in the starting profile and pickups, e.g. a50's sniper rifle and c40's
-   shotgun. The weapon milestone adds them.
+9. **Starting profile**: the map's `weapons.bin` is loaded before the start state (`level_campaign`), so every profile weapon
+   resolves (a50 sniper 4/64 + assault rifle 60/360, c40 plasma pistol + shotgun). The profile writes its rounds raw, as
+   OpenCE `create_weapon` does (players.c:4547); pickups keep the tag's ammo cap. A weapon the table still cannot resolve
+   logs `Start profile: weapon tag N is not in this map's weapons.bin`.
 
 ## Tests
 
