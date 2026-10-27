@@ -27945,6 +27945,7 @@ static int gallery_clip_frames(void *user, int clip) { return anim_frame_count((
 static uint16_t *gallery_clips;            /* the model's base clips, graph order (entry 0 of the list is the bind pose, not stored) */
 static anim_mat_t gallery_skin[ANIM_MAX_NODES];   /* this frame's pose of the selected clip, in place */
 static int gallery_posed;                  /* gallery_skin is valid: a clip is selected */
+int level_gallery_dev;   /* level.h: 1 in the gallery-only image (main.c), 0 in the game: the tuning UI is hidden there */
 static char gallery_note[96];              /* the last load's failure, shown by the picker */
 static float gallery_surface = -1.0f;      /* this frame: the distance along the view to the model under the reticle, -1 a miss (gallery_probe) */
 static float gallery_nearest = -1.0f;      /* ... and from the eye to the model's nearest vertex */
@@ -28727,7 +28728,7 @@ static int gallery_load_entry(unsigned index) {
     {   /* RAM after the entry (her montage graph is about 2 MB while she is on show): a serial row always, a note on screen when it is tight */
         heap_frag_row(e->label);
         const size_t free_kb = sys_free_ram() / 1024;
-        if (free_kb < GALLERY_RAM_LOW_KB && !gallery_note[0]) snprintf(gallery_note, sizeof(gallery_note), "%s: LOW RAM, %lu KB FREE", e->label, (unsigned long)free_kb);
+        if (level_gallery_dev && free_kb < GALLERY_RAM_LOW_KB && !gallery_note[0]) snprintf(gallery_note, sizeof(gallery_note), "%s: LOW RAM, %lu KB FREE", e->label, (unsigned long)free_kb);
     }
     if (gallery_held >= 0) gallery_choose_textures(&models[gallery_held], e->label);   /* the weapon's too, here and not mid-frame */
     gallery_bump_prepare(m, e->label);
@@ -30020,6 +30021,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
     unsigned count = gallery_tab_entries(tab, sub, list, GALLERY_TAB_MAX);
     int picker = 1, back = GALLERY_BACK_GREY;
     gallery_ui_reset(&gallery_ui);
+    gallery_ui.dev = level_gallery_dev;   /* the tuning UI only in the gallery-only image */
     gallery_egg_revealed = unlocks && (*unlocks & MENU_UNLOCK_H2_CHIEF);   /* found once: named for good (HALOCFG), else blank until the first A */
     const char *label = "";
     if (gallery_load_entry(list[0]) == 0) label = gallery_catalog[list[0]].label;
@@ -30085,7 +30087,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
                     {   /* her ask 2026-10-27: Cortana on DARK GREY, every other entry on the gradient with the best contrast to its primary colour (gallery_contrast_back) */
                         const gallery_row_t *gr = gallery_row_of(list[row]);
                         const int cortana = CORTANA2 && placement_count && models[placements[0].model].cortana;
-                        if (cortana) back = GALLERY_BACK_DARK_GREY;
+                        if (cortana || gallery_entry_dark_back(list[row])) back = GALLERY_BACK_DARK_GREY;
                         else if (gr && gr->has_primary) back = gallery_contrast_back(gr->primary);
                         printf("GALLERY backdrop: %s for %s (primary %02x%02x%02x%s)\n", gallery_back_names[back], label, gr ? gr->primary[0] : 0, gr ? gr->primary[1] : 0,
                                gr ? gr->primary[2] : 0, cortana ? ", Cortana" : gr && gr->has_primary ? "" : ", none: kept");

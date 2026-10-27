@@ -400,6 +400,7 @@ int main(int argc, char **argv) {
     audio_init();   /* the title music, as the menu's DREAMCAST MAGIC row keeps it playing */
     menu.controls.scheme = SCHEME_DUAL_STICK;   /* her gallery image's default control scheme (she is its only user; it has no menu to change it): the game's default (menu.c) is unchanged */
     menu.controls.invert_y = 1;   /* and INVERT Y on (her ask): the viewer's camera reads it for the right stick's up / down (level_gallery); the game's default (menu.c, off) is unchanged */
+    level_gallery_dev = 1;   /* the tuning tabs and readouts exist only in this image */
     for (;;) level_gallery(&menu.controls, &menu.video, &menu.unlocks);
 #endif
     if (title_buffers_init()<0) { printf("Title image buffers unavailable\n"); return 1; }

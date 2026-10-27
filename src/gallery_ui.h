@@ -184,28 +184,28 @@ static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
     { "L FOOT", 1.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },
     { "R FOOT", 1.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },
     { "FACE", 0.0f, 1.0f, 0.0f, 1.0f, GS_FACE },   /* 0 FEATHER (the shipping face, the default), 1 ORIGINAL (the old flat look, for comparison) */
-    { "SIZE", 1.0f, 0.1f, 0.2f, 3.0f, GS_NUMBER },   /* the sword's: her tuned values (gallery-7 readout), the GAME's too (her yes 2026-10-27, level.c sh4der_tuning); the library's base in the comments */
-    { "BRIGHT", 0.20f, 0.1f, 0.0f, 3.0f, GS_NUMBER },   /* library 1 */
-    { "WIDTH", 1.50f, 0.1f, 0.2f, 3.0f, GS_NUMBER },   /* library 1 */
+    { "SIZE", 1.20f, 0.1f, 0.2f, 3.0f, GS_NUMBER },   /* the sword's: her tuned values (gallery-7 readout), the GAME's too (her yes 2026-10-27, level.c sh4der_tuning); the library's base in the comments */
+    { "BRIGHT", 0.30f, 0.1f, 0.0f, 3.0f, GS_NUMBER },   /* library 1 */
+    { "WIDTH", 1.10f, 0.1f, 0.2f, 3.0f, GS_NUMBER },   /* library 1 */
     { "LENGTH", 0.12f, 0.01f, 0.01f, 0.50f, GS_NUMBER },   /* library 0.10 */
     { "FEATHER", 1.0f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* library 0.86 */
-    { "TIP SIZE", 0.60f, 0.1f, 0.1f, 3.0f, GS_NUMBER },   /* library 1 */
-    { "TIP BRIGHT", 0.50f, 0.1f, 0.0f, 3.0f, GS_NUMBER },   /* library 1 */
+    { "TIP SIZE", 0.30f, 0.1f, 0.1f, 3.0f, GS_NUMBER },   /* library 1 */
+    { "TIP BRIGHT", 0.30f, 0.1f, 0.0f, 3.0f, GS_NUMBER },   /* library 1 */
     { "FLARE", 0.70f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* library 0.15 */
-    { "FADE", 0.355f, 0.005f, 0.005f, 0.40f, GS_NUMBER },   /* library 0.065 */
-    { "HUE", 230.0f, 10.0f, 0.0f, 360.0f, GS_WRAPS },
-    { "TINT", 0.70f, 0.1f, 0.0f, 1.0f, GS_NUMBER },   /* library 0: the texture's own ramp */
+    { "FADE", 0.380f, 0.005f, 0.005f, 0.40f, GS_NUMBER },   /* library 0.065 */
+    { "HUE", 200.0f, 10.0f, 0.0f, 360.0f, GS_WRAPS },
+    { "TINT", 1.0f, 0.1f, 0.0f, 1.0f, GS_NUMBER },   /* library 0: the texture's own ramp */
     { "ROLL", 0.0f, 15.0f, 0.0f, 360.0f, GS_WRAPS },   /* degrees round the blade's axis */
     { "YAW", 0.0f, 5.0f, -90.0f, 90.0f, GS_NUMBER },   /* degrees, the whole glow about the hilt */
     { "PITCH", 0.0f, 5.0f, -90.0f, 90.0f, GS_NUMBER },
     { "TIP X", 0.0f, 0.01f, -0.40f, 0.40f, GS_NUMBER },   /* the tip glow's offset from the blade tip (wu, the blade's space: X along it) */
     { "TIP Y", 0.0f, 0.01f, -0.40f, 0.40f, GS_NUMBER },
     { "TIP Z", 0.0f, 0.01f, -0.40f, 0.40f, GS_NUMBER },
-    { "SPEED", 0.80f, 0.1f, 0.0f, 4.0f, GS_NUMBER },   /* x the glow's clock (0 holds it); library 1 */
-    { "AMOUNT", 0.90f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* the pulse's depth (sh4der_blade glow_amp; library 0.45) */
-    { "PULSES", 6.0f, 1.0f, 1.0f, 8.0f, GS_NUMBER },   /* pulses a 6.4 s period (library 2) */
+    { "SPEED", 1.60f, 0.1f, 0.0f, 4.0f, GS_NUMBER },   /* x the glow's clock (0 holds it); library 1 */
+    { "AMOUNT", 1.0f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* the pulse's depth (sh4der_blade glow_amp; library 0.45) */
+    { "PULSES", 3.0f, 1.0f, 1.0f, 8.0f, GS_NUMBER },   /* pulses a 6.4 s period (library 2) */
     { "DETAIL", 16.0f, 1.0f, 0.0f, 16.0f, GS_NUMBER },   /* ripples along the blade (sh4der_blade ripple_freq; library 0: none) */
-    { "DEPTH", 1.0f, 0.1f, 0.0f, 1.0f, GS_NUMBER },   /* how dark a ripple's trough is */
+    { "DEPTH", 0.50f, 0.1f, 0.0f, 1.0f, GS_NUMBER },   /* how dark a ripple's trough is */
     { "DECK", 1.0f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* the bridge's: her tuned values (gallery-7 readout), the GAME's too (level.c sh4der_knobs); DECK: the viewer only (the game's deck is its machine) */
     { "ENERGY", 2.30f, 0.1f, 0.0f, 3.0f, GS_NUMBER },   /* x the deck's function values (CE: 1) */
     { "HUE", 150.0f, 10.0f, 0.0f, 360.0f, GS_WRAPS },
@@ -395,13 +395,14 @@ typedef struct {
     int key_grab;                   /* the KEY LIGHT row has the light: the sticks and the D-Pad move it (A or B lets go) */
     int has_cortana;                /* Cortana is on show: the HALO, XYZ, INNER, HEAD, HXYZ, HIPS, PXYZ, HAND, HAXYZ, SHADE and BONE1..3 tabs show */
     int has_bridge;                 /* the entry's texture animation reads a device input (the a30 torpedo bridge's energy deck): the BRIDGE tab shows */
+    int dev;                        /* the tuning UI (LIGHT, the glow / sword / bridge tabs and their readouts): only the gallery-only image (make gallery) sets it; gallery_ui_reset leaves it on for the host tests, level_gallery sets it from level_gallery_dev */
     int has_sword;                  /* an energy sword is on show (held or the entry itself): the SWORD, TIP and TINT tabs show */
 } gallery_ui_t;
 
 typedef enum { GUI_NONE, GUI_PICK_ANIM, GUI_TOGGLE_PLAY, GUI_RESET, GUI_STEP, GUI_SPEED, GUI_STICKS, GUI_BACKDROP, GUI_LIGHTS, GUI_KEY, GUI_KEY_ELEV, GUI_KEY_GRAB, GUI_FLOOR, GUI_BUMP, GUI_DETAIL, GUI_COLOUR, GUI_MUSIC, GUI_CAMERA, GUI_MODELS, GUI_GLOW, GUI_HALO } gallery_ui_act_t;
 typedef struct { gallery_ui_act_t act; int value; int which; } gallery_ui_event_t;   /* value: the picked entry, or -1 / +1 for a left / right adjust; which: GUI_HALO's slider */
 
-static inline void gallery_ui_reset(gallery_ui_t *u) { memset(u, 0, sizeof(*u)); u->visible = 1; }
+static inline void gallery_ui_reset(gallery_ui_t *u) { memset(u, 0, sizeof(*u)); u->visible = 1; u->dev = 1; }
 
 /* The room a row's value has: the row's width less the label's left margin and width, a gap of 16 and the right margin of 8 (level.c gallery_row_draw: the value
  * shrinks to 70% and then is cut with ".." to fit it, so it never lies over the label or leaves the panel). */
@@ -445,6 +446,7 @@ static inline int gallery_ui_tabs(const gallery_ui_t *u, int out[GUI_TABS]) {
     int n = 0;
     for (int t = 0; t < GUI_TABS; t++) {
         if (t == GUI_TAB_MODEL && !u->has_bump && !u->has_detail && u->variants <= 1) continue;
+        if (!u->dev && (t == GUI_TAB_LIGHT || (t >= GUI_TAB_HALO && t <= GUI_TAB_PULSE))) continue;   /* her ask 2026-10-27: the tuning tabs only in the gallery-only image */
         if (t >= GUI_TAB_HALO && t <= GUI_TAB_FACE && !u->has_cortana) continue;   /* Cortana's sliders only while she is on show */
         if (t >= GUI_TAB_SWORD && t <= GUI_TAB_OSC && !u->has_sword) continue;   /* the sword's only while one is on show (held or as the entry) */
         if ((t == GUI_TAB_BRIDGE || t == GUI_TAB_PULSE) && !u->has_bridge) continue;   /* a model whose texture animation reads a machine's device (the torpedo bridge's deck) */

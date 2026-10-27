@@ -106,6 +106,7 @@ int sh4der_blade_prepare(sh4der_blade_frame_t *f, const sh4der_blade_params_t *p
     sh4der_sincos_(TWO_PI * sh4der_frac_((float)p->pulses * u), &s, &c);
     f->pulse = 0.5f * (1.0f - c);
     f->glow = p->glow_base + p->glow_amp * f->pulse;
+    if (f->glow < SH4DER_BLADE_MIN_GLOW) f->glow = SH4DER_BLADE_MIN_GLOW;   /* the pulse never goes fully dark (AMOUNT 1 would reach 0) */
     f->light = (1.0f - p->light_swing * (1.0f - f->pulse)) * fade;
     f->fade = fade;
     f->lo = f->glow * p->floor;

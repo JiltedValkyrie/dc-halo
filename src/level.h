@@ -28,6 +28,7 @@ void level_firefight_contract_free(void);
 int level_firefight_contract(const controls_t *controls, const video_t *video, int music_volume, unsigned contract, unsigned level, ffr_table_t *record);   /* OUTPOST M3: play chain contract 1..27 at MISSION DIFFICULTY level (FF_DIFF_*); docs/plans/OUTPOST_CHAIN_API.md */
 unsigned level_firefight_sides(void);
 unsigned level_firefight_arenas(int side);   /* the ARENA row's picks a side's host offers, one bit each (firefight.h FF_PICKS) */   /* the sides this disc can host, one bit each (FF_SIDE_*): the FIREFIGHT page's FIGHT row */
+extern int level_gallery_dev;   /* 1 only in the gallery-only image (make gallery, main.c): ONI DATABASE then keeps its tuning tabs and readouts; 0 in the game */
 int level_gallery(const controls_t *controls, const video_t *video, int *unlocks);   /* unlocks: menu_t.unlocks (MENU_UNLOCK_*), the viewer may set bits */
 /* The viewer's gallery.pak handle after a disc swap (disc_swap calls it; the viewer itself closes the file when it exits, so it is only ever stale if a swap happens inside it). */
 void gallery_reopen(void);
