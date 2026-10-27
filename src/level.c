@@ -24530,7 +24530,7 @@ resident_fallback:
                 const int tags = footstep_preload_surfaces(mask, FF_FOOT_PERMS);
                 printf("FIREFIGHT footsteps: %d sounds, %lu B (stone%s, %u permutations)\n", tags, (unsigned long)(sfx_resident_bytes() - before), water_set.region_count ? " + water" : "", (unsigned)FF_FOOT_PERMS);
             } else if (footstep_preload() < 0)
-                printf("footsteps: the sound block did not load (the SFX block line above names why: AICA room, RAM or a read), feet stay silent\n");
+                printf("footsteps: the sound block did not load (an SFX block line names why: AICA room, RAM or a read), feet stay silent\n");
         }
         /* material effects (docs/CAMPAIGN_PRESENTATION.md): the effect half of the foot and tyre tables; no file = no splashes */
         matfx_reset();
@@ -25928,7 +25928,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                         for(size_t i=0;i<count;i++) preload_sound(tags[i]);
                         footstep_reset();   /* the recorded bipeds' steps (cinematic_footsteps): the table, then the footsteps block, after the scene's own sounds */
                         if(footstep_load(map_file("sfx/footsteps.bin"))==0 && footstep_preload()<0)
-                            printf("Cinematic: the footsteps block did not load (the SFX block line above names why), feet stay silent\n");
+                            printf("Cinematic: the footsteps block did not load (an SFX block line names why), feet stay silent\n");
                     } else {
                         /* Effects are optional; a bad index must never abort
                          * the cutscene or its skip-to-gameplay path. */
