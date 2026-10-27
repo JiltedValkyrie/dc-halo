@@ -35,7 +35,7 @@ def built(name):
 
 
 def marker_lines(directory):
-    """'seat <type> <seat> pos r[9]' per DCVH seat whose marker the type's DCMD model has (level.c vehicle_markers_setup: bind[node] * marker), 'jeep <type>' per human jeep."""
+    """'seat <type> <seat> pos r[9]' per DCVH seat whose marker the type's DCMD model has (level.c vehicle_markers_setup: bind[node] * marker), 'jeep <type>' per Warthog (human jeep class, warthog / rwarthog tag)."""
     model = ev.unpack((directory / "vehicles.bin").read_bytes())
     pak = (directory / "models.pak").read_bytes()
     report = __import__("json").loads((directory / "vehicles.json").read_text())["report"]["types"]
@@ -46,8 +46,8 @@ def marker_lines(directory):
         blobs[tag] = pak[offset:offset + size]
     lines = []
     for t, (row, rep) in enumerate(zip(model["types"], report)):
-        if row["vehicle_type"] == ev.VEHICLE_TYPES.index("human jeep"):
-            lines.append(f"jeep {t}")
+        if row["vehicle_type"] == ev.VEHICLE_TYPES.index("human jeep") and rep["path"].lower().startswith(("vehicles\\warthog\\", "vehicles\\rwarthog\\")):
+            lines.append(f"jeep {t}")   # piece 2: the Warthogs are baked solid (b30_falling_box is a jeep-class prop and stays without parts)
         blob = blobs[rep["model_tag"]]
         world = cparts.node_world(blob)
         nmarkers, = struct.unpack_from("<H", blob, 6)
@@ -86,8 +86,8 @@ class BakeTests(unittest.TestCase):
                 solid = label.lower().startswith(cvc.SOLID)
                 if not solid:
                     self.assertEqual(found, [], f"{name} {label}: not staged as solid, must have no parts")
-                if row["vehicle_type"] == ev.VEHICLE_TYPES.index("human jeep"):
-                    self.assertEqual(found, [], f"{name} {label}: the Warthog class stays non-solid in piece 1")
+                if label.lower().startswith(("vehicles\\warthog\\", "vehicles\\rwarthog\\")):
+                    self.assertTrue(found, f"{name} {label}: the Warthog hull is solid since piece 2 (bipeds collide with it, exit spots test it)")
             self.assertTrue(any(found for *_, found in types), f"{name}: no solid ship")
         if not ran:
             self.skipTest("no built vehicle map with vehcoll.pak")

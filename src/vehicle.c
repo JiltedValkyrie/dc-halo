@@ -1661,7 +1661,7 @@ int vehicle_exit_position(const vehicle_defs_t *defs, const vehicle_t *v, int se
     vframe_t f = vframe_of(defs, v);
     const float lateral = shz_fabsf(marker->pos[1]);
     const float reach = lateral + body->radius + 0.1f;          /* |seat marker lateral offset| + the body's radius + 0.1 (spec D8), from the centre line */
-    shz_vec3_t cand[7];
+    shz_vec3_t cand[14];   /* hint 1 + left / right / above 3 + wide 2 + behind / ahead 2 + corners 4 + the seat 1 = 13 */
     int n = 0;
     if (hint) {                                                 /* where the exit clip leaves the Chief, accepted only beside the seat, never over the hull */
         shz_mat3x3_t M;
@@ -1677,6 +1677,16 @@ int vehicle_exit_position(const vehicle_defs_t *defs, const vehicle_t *v, int se
         const float wide = defs->types[v->type].bounding_radius + body->radius + 0.1f;
         cand[n++] = vframe_world(&f, shz_vec3_init(marker->pos[0], wide, marker->pos[2]));
         cand[n++] = vframe_world(&f, shz_vec3_init(marker->pos[0], -wide, marker->pos[2]));
+        /* both sides walled (a Warthog against a wall or a rock): behind, ahead and the four corners of the bounding sphere, so the body is never left in the hull
+         * (the crush on exit). Dreamcast adaptation of biped_fix_position's search: fixed spots instead of its feature push. */
+        const float diag = wide * 0.70710678f;
+        cand[n++] = vframe_world(&f, shz_vec3_init(-wide, 0.0f, marker->pos[2]));
+        cand[n++] = vframe_world(&f, shz_vec3_init(wide, 0.0f, marker->pos[2]));
+        const float side = marker->pos[1] < 0.0f ? -diag : diag;   /* the seat's side first */
+        cand[n++] = vframe_world(&f, shz_vec3_init(-diag, side, marker->pos[2]));
+        cand[n++] = vframe_world(&f, shz_vec3_init(diag, side, marker->pos[2]));
+        cand[n++] = vframe_world(&f, shz_vec3_init(-diag, -side, marker->pos[2]));
+        cand[n++] = vframe_world(&f, shz_vec3_init(diag, -side, marker->pos[2]));
     }
     cand[n++] = vframe_world(&f, vget(marker->pos));                                          /* the seat itself */
     for (int i = 0; i < n; i++) {

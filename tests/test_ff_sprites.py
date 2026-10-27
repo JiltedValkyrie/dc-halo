@@ -36,14 +36,15 @@ class Wiring(unittest.TestCase):
         sprites, tail = rest.split("        return;\n    }\n", 1)
         self.assertIn("ff_loot_collect();", sprites)
         self.assertNotIn("ff_draw_loot_sprites", self.level)   # her boot feedback 2026-10-25: the loot on the ground is the campaign's own cards and models, no sprite
-        # her boot of v0.3.8 b2 (2026-10-26, "ally/enemy use a weird sprite"): the held weapons go through the campaign's draw_held_cards (card, else mesh); only a far one with no card is the
-        # sprite. The far ones are moved out of the list first, put back after for sword_lights_update (the pinned functions are not edited)
+        # her boot 2026-10-27 (hands still a placeholder): every hand's weapon is its real mesh, no card, no far sprite
         self.assertNotIn("ff_draw_held_sprites", self.level)
-        self.assertIn("const uint32_t near = ff_draw_far_held_sprites(actor_cards);", sprites)
-        self.assertLess(sprites.index("ff_draw_far_held_sprites(actor_cards);"), sprites.index("held_count = near;"))
-        self.assertLess(sprites.index("held_count = near;"), sprites.index("draw_held_cards(argb);"))
-        self.assertLess(sprites.index("draw_held_cards(argb);"), sprites.index("memcpy(&held_cards[near], ff_far_held,"))
-        self.assertLess(sprites.index("memcpy(&held_cards[near], ff_far_held,"), sprites.index("held_count = actor_cards;"))
+        self.assertNotIn("ff_draw_far_held_sprites", self.level)
+        self.assertNotIn("ff_far_held", self.level)
+        self.assertLess(sprites.index("held_mesh_upto = held_count;"), sprites.index("draw_held_cards(argb);"))
+        self.assertLess(sprites.index("draw_held_cards(argb);"), sprites.index("held_mesh_upto = 0;"))
+        held = self.level[self.level.index("static void draw_held_cards(uint32_t argb) {"):self.level.index("static void ff_draw_missing_sprites(void);")]
+        self.assertIn("if (k < held_mesh_upto) {", held)
+        self.assertIn("im = NULL;", held)
         self.assertIn("    draw_held_cards(argb);\n}", tail)   # outside FIREFIGHT the cards and the mesh fallback are drawn as before
         capture = self.level[self.level.index("static void capture_held(const model_t"):self.level.index("static void capture_held_card(")]
         self.assertIn("if (w < 0) return;", capture)
@@ -69,23 +70,17 @@ class Wiring(unittest.TestCase):
 
     def test_a_drop_without_a_model_is_a_flat_default_sprite(self):
         # a dropped weapon whose world model the host's pak lacks (weapon_world_model -1) would draw nothing: the old default sprite, for that case only
-        body = self.level[self.level.index("static void ff_draw_missing_sprites(void) {"):self.level.index("static uint32_t ff_draw_far_held_sprites(uint32_t n) {")]
+        body = self.level[self.level.index("static void ff_draw_missing_sprites(void) {"):self.level.index("/* The sentinels' beams")]
         self.assertIn("if (e->model >= 0) continue;", body)
         self.assertIn("ffs_default_len(e->kind)", body)
         self.assertIn("ff_sprite(a, b, half, rgb,", body)
         draw = self.level[self.level.index("static void draw_cards(void) {"):self.level.index("/* Upload the impostor atlases of the loaded models")]
         self.assertLess(draw.index("draw_held_cards(argb);"), draw.index("ff_draw_missing_sprites();"))
-        self.assertIn("held_count = actor_cards;"+chr(10)+"        ff_draw_missing_sprites();", draw)
+        self.assertIn("held_mesh_upto = 0;"+chr(10)+"        ff_draw_missing_sprites();", draw)
 
-    def test_held_sprite_is_the_far_fallback_only(self):
-        # a resident card is always the card (4 vertices against the sprite's 8); with none, the mesh within WEAPON_MESH_NEAR; only past it the streak
-        body = self.level[self.level.index("static uint32_t ff_draw_far_held_sprites(uint32_t n) {"):self.level.index("/* The sentinels' beams")]
-        self.assertIn("if ((m->card && m->card_mem && !m->held_mesh) || d2 <= WEAPON_MESH_NEAR * WEAPON_MESH_NEAR) { held_cards[near++] = *h; continue; }", body)
-        self.assertIn("ff_far_held[far++] = *h;", body)
-        self.assertIn("if (d2 > FFS_REACH * FFS_REACH || verts_left <= FFS_VERTS) continue;", body)
-        self.assertIn("return near;", body)
-        self.assertIn("if (n > GP_MAX_ACTORS) n = GP_MAX_ACTORS;", body)
-        self.assertIn("static held_card_t ff_far_held[GP_MAX_ACTORS];", self.level)
+    def test_hand_weapons_have_no_atlas_and_preload_mesh_textures(self):
+        self.assertIn("!cinema_mode && !firefight_mode;   /* a weapon an armed actor holds", self.level)
+        self.assertIn("if (!cinema_mode && !firefight_mode && models[i].held_card", self.level)
 
     def test_solid_streak_is_budgeted(self):
         body = self.level[self.level.index("static void draw_solid_streak("):self.level.index("static void ff_sprite(")]

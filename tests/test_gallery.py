@@ -557,15 +557,21 @@ class WiringTests(unittest.TestCase):
         self.assertIn("c.depth.comparison = PVR_DEPTHCMP_ALWAYS;", LEVEL)
         p = function("gallery_model_pass")
         self.assertIn("gallery_ui.has_cortana = CORTANA2 && m->cortana;", p)
-        self.assertIn("gallery_halo_draw(m, gallery_halo, CORTANA2_SPINE1_NODE);", p)
-        self.assertIn("gallery_halo_draw(m, gallery_halo + GH_HEAD, GALLERY_HALO_HEAD_NODE);", p)
+        self.assertIn("gallery_halo_draw(m, gallery_halo, CORTANA2_SPINE1_NODE, gallery_halo_core, 1.0f);", p)
+        self.assertIn("gallery_halo_draw(m, gallery_halo + GH_HEAD, GALLERY_HALO_HEAD_NODE, gallery_halo_core, 1.0f);", p)
+        self.assertIn("gallery_halo_draw(m, gallery_halo + GH_HIPS, CORTANA2_PELVIS_NODE, cortana2_pelvis_bind, 1.0f);", p)
+        self.assertIn("gallery_halo_draw(m, gallery_halo + GH_HAND, GALLERY_HALO_LHAND_NODE, gallery_lhand_bind, 1.0f);", p)
+        self.assertIn("gallery_halo_draw(m, gallery_halo + GH_HAND, GALLERY_HALO_RHAND_NODE, gallery_rhand_bind, -1.0f);", p)   # one set, Y mirrored
+        for node in ("#define GALLERY_HALO_HEAD_NODE 12", "#define GALLERY_HALO_LHAND_NODE 35", "#define GALLERY_HALO_RHAND_NODE 36", "#define CORTANA2_PELVIS_NODE 0"):
+            self.assertIn(node, LEVEL)   # read from her own tags (a10 / b40 node lists)
         self.assertIn("cortana2_inner.on = 1;", p)
         self.assertIn("cortana2_inner.on = 0;", p[p.index("draw_regions(m, 0, translucent, pl->variant);"):])   # off after her draw
         self.assertEqual(LEVEL.count("cortana2_inner.on = 1;"), 1)   # only the viewer turns it on
         self.assertIn("if (cortana2_inner.on) {", function("cortana2_part_vertices"))
         g = function("level_gallery")
         self.assertIn("gallery_halo_defaults(gallery_halo);", g)
-        self.assertIn('printf("GALLERY SLIDERS %s | %s | %s | %s | %s | %s\\n", l[0], l[1], l[2], l[3], l[4], l[5]);', g)
+        self.assertIn('for (int k = 0; k < GALLERY_HALO_LINES; k++) printf(k ? " | %s" : " %s", l[k]);', g)   # GALLERY SLIDERS: every line
+        self.assertNotIn("GALLERY_GLOW_MAX_WHITE : GALLERY_GLOW_NORMAL", g)   # her final word: GLOW opens on NORMAL for every entry, Cortana too
         self.assertIn("gallery_osc_s = gallery_pulse_turns = gallery_flow_u = 0.0f;", g)   # the clocks restart with the sliders
         hud = function("gallery_hud_draw")   # the on-screen readout on every glow tab (screenshots carry them)
         self.assertIn("label_text = gallery_halo_sliders[id].label;", hud)
@@ -585,7 +591,8 @@ class WiringTests(unittest.TestCase):
         self.assertIn("} else if (device_in && gallery_on) {", t)
         self.assertIn(".position = gallery_halo[GH_B_DECK]", t)
         docs = (ROOT / "docs/plans/DREAMCAST_MAGIC.md").read_text(encoding="utf-8")
-        for word in ("gallery_halo_readout", "HXYZ", "ON TOP", "FEATHER", "BRIDGE", "TINT", "TPOS", "OSC", "PULSE", "ripple_freq", "bridge energy pulse"):
+        for word in ("gallery_halo_readout", "HXYZ", "ON TOP", "FEATHER", "BRIDGE", "TINT", "TPOS", "OSC", "PULSE", "ripple_freq", "bridge energy pulse",
+                     "PXYZ", "HAXYZ", "bip01 l hand"):
             self.assertIn(word, docs)
         self.assertIn("HXYZ", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
 
@@ -752,7 +759,7 @@ class PanelTabs(unittest.TestCase):
 
     def test_source_and_docs(self):
         ui = (ROOT / "src/gallery_ui.h").read_text(encoding="utf-8")
-        self.assertIn('{ "PLAY", "VIEW", "LIGHT", "HALO", "XYZ", "INNER", "HEAD", "HXYZ", "SWORD", "TIP", "TINT", "ROT",', ui)   # each glow set for its model only
+        self.assertIn('{ "PLAY", "VIEW", "LIGHT", "HALO", "XYZ", "INNER", "HEAD", "HXYZ", "HIPS", "PXYZ", "HAND", "HAXYZ",', ui)   # each glow set for its model only
         self.assertIn("INPUT_TAB_PREV | INPUT_TAB_NEXT", ui)
         self.assertNotIn("GUI_ROW_MORE", ui)
         hud = function("gallery_hud_draw")

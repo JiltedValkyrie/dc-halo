@@ -189,19 +189,23 @@ text lists your own bindings):
     Cortana: HALO is a round soft glow at her chest that faces the camera: BRIGHT, SIZE, FEATHER (1: soft all the way from the centre; 0: a hard
     edge), DEPTH (how far it sits toward the camera) and HUE (its colour and the light's). XYZ moves it (X / Y / Z from her chest, 5 mm
     steps) and ON TOP (on: drawn over her, never cut by her body). INNER is a light inside her that lights her body: LIGHT X / Y / Z, LEVEL
-    and RANGE. HEAD and HXYZ are a second glow the same way at her head (it follows her head when she moves). The defaults are her own chest
-    and head presets ("H b0.70 s0.020 ... | XYZ ...", "L ...", "HD b0.60 s0.010 ...").
+    and RANGE. HEAD and HXYZ are a second glow the same way at her head (it follows her head when she moves); HIPS and PXYZ a third at her
+    hips (X / Y / Z from her pelvis), and HAND and HAXYZ one small glow at each hand (one set for both, left / right mirrored). The defaults
+    are her own final presets ("H b0.55 s0.020 f0.60 ...", "L ...", "HD b0.60 s0.010 ...", "HP b0.55 s0.015 ... d0.040 h250",
+    "HN b0.50 s0.005 ... d0.020 h240").
     The energy sword (held or on show): SWORD: SIZE (the whole glow), BRIGHT, WIDTH, LENGTH (past the tip) and FEATHER (its soft edge); TIP:
     TIP SIZE, TIP BRIGHT and FLARE (how much of the tip glow shows side on); TINT: FADE (how far up from the hilt the blade fades in), HUE and
     TINT (0: the blade's own blue-white, as in the game; 1: the HUE); ROT: ROLL (the glow spun round the blade), YAW and PITCH (the whole
     glow tilted at the hilt), in degrees; TPOS: TIP X / Y / Z moves the tip glow off the blade tip, 1 cm steps, anywhere up to 40 cm away;
     OSC: SPEED (how fast the glow moves and pulses; 0 holds it), AMOUNT (how deep the pulse is), PULSES (pulses every 6.4 s), DETAIL
-    (ripples along the blade, 0 = none) and DEPTH (how dark a ripple is). The defaults are the game's ("S s1.00 ... | T ... | C ...",
-    "R r0 ... | TP ... | O sp1.00 a0.45 pu2 d0 dp0.50").
+    (ripples along the blade, 0 = none) and DEPTH (how dark a ripple is). The defaults are her own tuned look, not the game's ("S s1.00 b0.20
+    w1.50 l0.12 f1.00 | T s0.60 b0.50 fl0.70 | C fd0.355 h230 t0.70", "R r0 y0 p0 | TP 0 0 0 | O sp0.80 a0.90 pu6 d16 dp1.00"); the game's
+    sword is "S s1.00 b1.00 w1.00 l0.10 f0.86 | T s1.00 b1.00 fl0.15 | C fd0.065 t0.00" and "O sp1.00 a0.45 pu2 d0".
     The torpedo bridge (a30): BRIDGE: DECK (the bridge machine's position the viewer gives it: 1, the default, is the energy deck fully lit as
     in the game once it is out; under 0.5 it is dark), ENERGY (how bright), HUE and TINT (a colour over the deck's own; 0 = its own). PULSE:
     test knobs for a deck that moves, which the game's deck does not do (Halo's moving layers are not drawn on the Dreamcast): SPEED and
-    AMOUNT (a pulse of the glow, cycles a second and depth), FLOW (the texture sliding, widths a second) and PHASE; all off by default.
+    AMOUNT (a pulse of the glow, cycles a second and depth), FLOW (the texture sliding, widths a second) and PHASE. The defaults are her
+    tuned look ("B deck1.00 e2.30 h150 t1.00 | P sp1.20 a0.35 fl0.00 ph0.35"); the game's deck is ENERGY 1, TINT 0, no pulse, no flow.
     The deck itself does not slide in the viewer.
     The gallery-only image starts in the DUAL STICK scheme with INVERT Y on (the right stick's up / down).
   - STICKS: CAMERA (the sticks move the camera) or MODEL (the right stick turns the model about its vertical axis and the left stick slides it
