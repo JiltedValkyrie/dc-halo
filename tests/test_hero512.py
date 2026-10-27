@@ -91,7 +91,15 @@ class ConverterTests(unittest.TestCase):
         pkg = cm.read_package(package)
         image = Image.open(io.BytesIO(pkg["files"]["textures/cortana.png"])).convert("RGBA")
         self.assertEqual(image.size, (512, 512))
-        self.assertEqual(cm.encode_image(image)["side"], cm.MAX_SIDE)   # the gameplay entry is still 128 px
+        self.assertEqual(cm.encode_image(image)["side"], cm.MAX_SIDE)   # the package default is still 128 px
+        import apply_preferred_models as apm
+        for path in ("characters\\cortana\\cortana", "characters\\cortana\\halo_enhanced\\halo_enhanced"):
+            side = apm.gameplay_side(path, "cortana")
+            self.assertEqual(side, 256)   # her gameplay body map is 256 px (her ruling 2026-10-27), at src/texcap.h TEXCAP_MAX_SIDE, never 512
+            encoded = cm.encode_image(image, side)
+            self.assertEqual((encoded["side"], encoded["fmt"], len(encoded["blob"])), (256, cbm.FMT_4444, 23894))
+            self.assertEqual(cbm.encode_hero512(image)["side"], 512)   # the cutscene twin is still the larger map
+        self.assertEqual(apm.gameplay_side("characters\\cortana\\cortana", "rain"), cm.MAX_SIDE)   # the rain tile stays 128
         apply_src = (ROOT / "tools/assets/apply_preferred_models.py").read_text(encoding="utf-8")
         self.assertIn('("characters\\\\cortana\\\\cortana", "cortana")', apply_src)   # her base map only, not the rain tile
         self.assertIn("cbm.HERO512_DATA_INDEX", apply_src)

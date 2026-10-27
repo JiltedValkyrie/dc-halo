@@ -32,9 +32,20 @@ import convert_bitmaps as cbm  # noqa: E402   (encode_hero512 / HERO512_DATA_IND
 
 ROOT = Path(__file__).resolve().parents[2]
 # (target path, material) whose texture also gets the cutscene-only 512 px entry (src/hero512.h, convert_bitmaps.encode_hero512): Cortana's H2 map, 512 px in her
-# package; the 128 px gameplay entry (custom_models.MAX_SIDE) is unchanged. The rain tile and every other package texture stay as they are.
+# package. The rain tile and every other package texture stay as they are.
 HERO512_PREFERRED = {("characters\\cortana\\cortana", "cortana")}
 HERO512_PREFERRED.add(("characters\\cortana\\halo_enhanced\\halo_enhanced", "cortana"))
+# (target path, material) -> the gameplay entry's largest side when it is not custom_models.MAX_SIDE (128). Cortana's body map is 256 px in
+# gameplay (her ruling 2026-10-27): VQ ARGB4444 23,894 B instead of 7,510 B (+16,384 B VRAM and disc per map that holds her: a10, b40, c40,
+# d40). 256 is src/texcap.h TEXCAP_MAX_SIDE, so no 512 in gameplay; the Performance preset's actor cap (TEXCAP_SIDE) still drops it to 128 at
+# upload. Her rain and glint tiles stay at MAX_SIDE. The 512 px cutscene twin (HERO512_PREFERRED) is unchanged.
+GAMEPLAY_SIDE_PREFERRED = {("characters\\cortana\\cortana", "cortana"): 256,
+                           ("characters\\cortana\\halo_enhanced\\halo_enhanced", "cortana"): 256}
+
+
+def gameplay_side(path: str, material: str) -> int:
+    """The largest side of a package texture's gameplay entry (GAMEPLAY_SIDE_PREFERRED, else custom_models.MAX_SIDE)."""
+    return GAMEPLAY_SIDE_PREFERRED.get((path, material), cm.MAX_SIDE)
 # the targets whose model carries the chest weights in its vertex pad byte (CHEST MOTION, jiggle_weights.py, src/secondary_motion.h): both retail Cortanas
 JIGGLE_PREFERRED = {"characters\\cortana\\cortana", "characters\\cortana\\halo_enhanced\\halo_enhanced"}
 # package target path -> further retail models built from the same package. Their node and marker tables must be the donor's byte for byte
@@ -73,6 +84,20 @@ def require_cortana2_engine(package: Path, pkg: dict, target: str, level_c: Path
         raise cm.CustomModelError(
             f"{package}: level.c draws the cortana2 look, but this Cortana package has the old additive one. She always has the "
             "cortana2 look: rebuild it with tools/assets/h2_cortana.py (CORTANA2 = True).")
+
+
+def textures_current(bitmap_infos: list, existing: dict, path: str) -> bool:
+    """Whether every bitmap an earlier apply made for this target ({clean material: tag}) has the gameplay side gameplay_side wants now.
+    The package hash (signature) does not change with GAMEPLAY_SIDE_PREFERRED, so without this a map built before a side change would
+    keep its old texture; a False sends the target through the full build, which encodes its bitmaps again under the same tags."""
+    by_tag = {b.get("tag"): b for b in bitmap_infos}
+    for material, tag in existing.items():
+        data = (by_tag.get(tag) or {}).get("data") or []
+        if not data or "w" not in data[0] or "side" not in data[0]:
+            return False
+        if data[0]["side"] != cbm.side_for(data[0]["w"], data[0]["h"], gameplay_side(path, material)):
+            return False
+    return True
 
 
 def target_path(package: Path) -> str:
@@ -174,7 +199,7 @@ def apply(root: Path) -> dict:
             if previous != here:
                 raise cm.CustomModelError(f"{root.name}: {path!r} already has preferred mesh {previous}; rebuild models first")
             existing = {name.rsplit("\\", 1)[1]: i for i, (_cls, name, _used) in enumerate(tagindex) if name.startswith("preferred\\" + path + "\\")}
-            if existing:
+            if existing and textures_current(bitmap_infos, existing, path):   # else (a gameplay side changed): the full build below
                 pkg = cm.read_package(package)
                 require_cortana2_engine(package, pkg, path)   # HARD RULE: her look and the engine code ship together
                 skin = skin_rule(pkg, path)
@@ -238,7 +263,7 @@ def apply(root: Path) -> dict:
             else:
                 bitmap_tag = len(tagindex)
                 tagindex.append((b"mtib", name, 1))
-            encoded = cm.encode_image(image)
+            encoded = cm.encode_image(image, gameplay_side(path, material))
             hero = cbm.encode_hero512(image) if (path, material) in HERO512_PREFERRED else None
             bitmap_of[material] = bitmap_tag
             entries.append((bitmap_tag, material, encoded, hero))

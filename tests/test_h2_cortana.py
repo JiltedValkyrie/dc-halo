@@ -210,11 +210,11 @@ class PreferredSwap(unittest.TestCase):
         self.assertEqual(len(self.shaders_of()), 2)
         self.assertEqual(len([n for n in self.preferred_rows().values() if n.endswith("rain")]), 1)
 
-    def write_cortana2(self, glint_role="glint"):
+    def write_cortana2(self, glint_role="glint", side=8):
         """The cortana2 package shape (h2_cortana.package with a glint): an alpha material, the rain extra and the glint extra."""
         from PIL import Image
         png, tile = io.BytesIO(), io.BytesIO()
-        Image.new("RGBA", (8, 8), (10, 20, 200, 140)).save(png, "PNG")
+        Image.new("RGBA", (side, side), (10, 20, 200, 140)).save(png, "PNG")
         Image.new("RGBA", (32, 32), (50, 120, 90, 255)).save(tile, "PNG")
         meta = {"format": 1, "donor": "characters\\cortana\\cortana", "materials": {"cortana": {"texture": "t.png", "kind": "alpha"}},
                 "extras": {"cortana_rain": {"texture": "t.png", "kind": "additive"},
@@ -251,6 +251,29 @@ class PreferredSwap(unittest.TestCase):
         fmt = {r[0]: r[5] for r in cu.read_bitmaps((self.root / "bitmaps.pak").read_bytes()) if r[1] == 0}
         self.assertEqual(fmt[by_name["cortana"]], cbm.FMT_4444)    # partial alpha: ARGB4444
         self.assertEqual(fmt[by_name["cortana_glint"]], cbm.FMT_565)   # opaque tile, drawn additive
+
+    def test_her_gameplay_body_map_is_256_and_a_map_built_at_128_is_encoded_again(self):
+        """Her ruling 2026-10-27: the gameplay body map is 256 px (apm.GAMEPLAY_SIDE_PREFERRED), the rain tile stays at MAX_SIDE. A map applied
+        while the body was 128 is re-encoded on the next apply although the package bytes (the signature) did not change."""
+        from PIL import Image
+        self.engine_has_cortana2()
+        self.write_cortana2(side=256)
+        def sides():
+            by_name = {n.rsplit("\\", 1)[1]: i for i, n in self.preferred_rows().items()}
+            side = {r[0]: r[4] for r in cu.read_bitmaps((self.root / "bitmaps.pak").read_bytes()) if r[1] == 0}
+            return side[by_name["cortana"]], side[by_name["cortana_rain"]]
+        old = apm.GAMEPLAY_SIDE_PREFERRED
+        apm.GAMEPLAY_SIDE_PREFERRED = {}
+        try:
+            apm.apply(self.root)   # an earlier build: 128 px body
+        finally:
+            apm.GAMEPLAY_SIDE_PREFERRED = old
+        self.assertEqual(sides(), (cu.MAX_SIDE, cu.MAX_SIDE))
+        apm.apply(self.root)
+        self.assertEqual(sides(), (256, cu.MAX_SIDE))
+        before = (self.root / "bitmaps.pak").read_bytes()
+        apm.apply(self.root)   # nothing changed: the fast path, the same bytes
+        self.assertEqual((self.root / "bitmaps.pak").read_bytes(), before)
 
     def test_an_unknown_extra_role_is_refused(self):
         self.engine_has_cortana2()
