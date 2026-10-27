@@ -15,8 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 LIB = ROOT / "third_party" / "sh4der-core"
 SHZ = ROOT / "third_party" / "sh4zam"
 SH4DOW = ROOT / "third_party" / "sh4dow-dc"   # required: the column feather is its sh4dow_feather_in_
-SRC = ["src/sh4der_core.c", "src/sh4der_blade.c", "src/sh4der_holo.c"]
-HEADERS = ["sh4der_core.h", "sh4der_blade.h", "sh4der_holo.h"]
+SRC = ["src/sh4der_core.c", "src/sh4der_blade.c", "src/sh4der_holo.c", "src/sh4der_bloom.c"]
+HEADERS = ["sh4der_core.h", "sh4der_blade.h", "sh4der_holo.h", "sh4der_bloom.h"]
 # The secret feature names: SHA-256 digests (exact case, whole words), so this file does not name them
 SECRET_WORDS = {"6a66adc36ceeb4100f1cd6a97795f5e6d0fc79252d4a6c4098f5904d2cacf4c2",
                 "ab864bbd60c5c26b560d20e36107bf5c61e7eeb7c08c1fa751ad92eb210bc0c9"}
@@ -57,6 +57,10 @@ def storyboard():
 
 def cortana_storyboard():
     return _load("sh4der_cortana_storyboard", ROOT / "tools" / "sh4der_cortana_storyboard.py")
+
+
+def bloom_storyboard():
+    return _load("sh4der_bloom_storyboard", ROOT / "tools" / "sh4der_bloom_storyboard.py")
 
 
 class CoreTests(unittest.TestCase):
@@ -116,7 +120,7 @@ class ReadmeTests(unittest.TestCase):
         for h in HEADERS:
             text = (LIB / "include" / h).read_text(encoding="utf-8")
             macros.update(re.findall(r"#define (SH4DER_(?!TUBE_MAX|BLOCKER_MAX)[A-Z0-9_]+)\s+(-?[0-9.]+)f?\b", text))
-        self.assertEqual(len(macros), 22 + 12 + 2 + 7)   # blade, holo (with LEVELS), breath, glint
+        self.assertEqual(len(macros), 22 + 4 + 12 + 2 + 7 + 2 + 5 + 12 + 8)   # blade, its white preset, holo (with LEVELS), breath, glint, ramp, bloom counts, bloom, its max preset
         self.assertEqual(set(table), set(macros))
         for name, value in macros.items():
             self.assertEqual(float(table[name]), float(value), name)
@@ -395,6 +399,18 @@ class ClientTests(unittest.TestCase):
         self.assertIn("if (l->flags & DYNLIGHT_F_PORT_HELD) continue;", self.level)
         self.assertIn("view_to_world(dyn_obj.l[dyn_obj_shadow].pos, f->light);", self.level)
 
+    def test_max_white_never_leaks_into_normal(self):
+        """The viewer's GLOW MAX WHITE (sh4der_white) is set only inside the gallery's functions and cleared after each draw and on exit, so a
+        game frame never draws a white blade."""
+        sets = [(m.start(), m.group(0)) for m in re.finditer(r"\bsh4der_white\s*=\s*[^;]+;", self.level)]
+        self.assertTrue(sets)
+        starts = [(m.start(), m.group(1)) for m in re.finditer(r"^static [^\n(]*?\b(\w+)\([^;{]*\)\s*\{", self.level, re.M)]
+        for pos, text in sets:
+            owner = [name for at, name in starts if at < pos][-1]
+            if text.replace(" ", "") != "sh4der_white=0;":
+                self.assertTrue(owner.startswith("gallery"), f"{owner}: {text}")
+        self.assertIn("static int sh4der_white;", self.level)
+
     def test_dynlight_frame_push(self):
         cc = host_cc()
         with tempfile.TemporaryDirectory() as tmp:
@@ -410,6 +426,93 @@ class ClientTests(unittest.TestCase):
         text = (ROOT / "src" / "credits_text.c").read_text(encoding="utf-8")
         self.assertIn('N("SH4DER-CORE"), N("(Energy Sword/Hologram Glow)"), N("Copyright (c) 2026 Jilted Valkyrie"), B,', text)   # one library (her ruling)
         self.assertLess(text.index('N("SH4DOW-DC")'), text.index('N("SH4DER-CORE")'))
+
+
+BLOOM_C = r"""
+#include <stdio.h>
+#include "sh4der_bloom.h"
+int main(void) {
+    static const float eyes[3][3] = { { 0.15f, -2.0f, 0.008f }, { 0.4f, 0.7f, 1.5f }, { -1.0f, 0.3f, -0.8f } };
+    sh4der_blade_params_t bp;
+    sh4der_blade_frame_t f;
+    sh4der_bloom_params_t p;
+    sh4der_bloom_mesh_t m;
+    unsigned t;
+    int pre, e, i;
+    for (pre = 0; pre < 2; pre++) {
+        if (pre) { sh4der_blade_params_white(&bp); sh4der_bloom_params_max(&p); }
+        else { sh4der_blade_params_default(&bp); sh4der_bloom_params_default(&p); }
+        for (t = 0; t < 192; t += 12)
+            for (e = 0; e < 3; e++) {
+                sh4der_blade_prepare(&f, &bp, t, 1.0f);
+                sh4der_bloom_blade(&m, &p, &bp, &f, eyes[e]);
+                for (i = 0; i < SH4DER_BLOOM_VERTS; i++)
+                    printf("%d %u %d %d %.6f %.6f %.6f %.6f\n", pre, t, e, i, m.xyz[i][0], m.xyz[i][1], m.xyz[i][2], m.level[i]);
+            }
+    }
+    return 0;
+}
+"""
+
+
+class BloomTests(unittest.TestCase):
+    """The bloom effect (the energy sword's halo, docs/plans/SH4DER_BLOOM.md): its C test on both paths, the storyboard's reference maths."""
+
+    def test_bloom_test(self):
+        self.assertIn("bloom_test: ok", build_and_run(["test/bloom_test.c", *SRC]))
+
+    def test_bloom_test_on_the_sh4zam_path(self):
+        self.assertIn("bloom_test: ok", build_and_run(["test/bloom_test.c", *SRC], shz=True, defines=["-DSH4DER_TEST_TOL=0.0005f"]))
+
+    def test_matches_the_storyboard_reference(self):
+        """The C bloom equals tools/sh4der_bloom_storyboard.py bloom_ref (both presets, 16 ticks, 3 eyes, all 22 vertices)."""
+        bs = bloom_storyboard()
+        eyes = ([0.15, -2.0, 0.008], [0.4, 0.7, 1.5], [-1.0, 0.3, -0.8])
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "bloom.c"
+            src.write_text(BLOOM_C, encoding="utf-8")
+            out = build_and_run([str(src), *SRC])
+        worst, n, cache = 0.0, 0, {}
+        for line in out.splitlines():
+            pre, t, e, i, x, y, z, lv = line.split()
+            key = (int(pre), int(t), int(e))
+            if key not in cache:
+                s = bs.state(key[1], bs.BLADE_WHITE if key[0] else bs.BLADE_NORMAL)
+                cache[key] = bs.bloom_ref(s, bs.MAX_WHITE if key[0] else bs.GAME, eyes[key[2]])
+            xyz, level, _ = cache[key]
+            i = int(i)
+            worst = max(worst, abs(float(lv) - level[i]), *(abs(float(a) - b) for a, b in zip((x, y, z), xyz[i])))
+            n += 1
+        self.assertEqual(n, 2 * 16 * 3 * 22)
+        self.assertLess(worst, 2e-4)
+
+    def test_constants_are_the_header(self):
+        bs = bloom_storyboard()
+        header = (LIB / "include" / "sh4der_bloom.h").read_text(encoding="utf-8")
+        m = {k: float(v) for k, v in re.findall(r"#define (SH4DER_BLOOM_[A-Z0-9_]+)\s+(-?[0-9.]+)f?\b", header)}
+        for key, value in bs.GAME.items():
+            if key != "white":
+                self.assertAlmostEqual(m["SH4DER_BLOOM_" + key.upper()], value, places=6, msg=key)
+        for key, value in bs.MAX_WHITE.items():
+            if key != "white" and value != bs.GAME[key]:
+                self.assertAlmostEqual(m["SH4DER_BLOOM_MAX_" + key.upper()], value, places=6, msg=key)
+        blade = (LIB / "include" / "sh4der_blade.h").read_text(encoding="utf-8")
+        for key, name in (("glow_base", "GLOW_BASE"), ("glow_amp", "GLOW_AMP"), ("floor", "FLOOR"), ("depth", "K_DEPTH")):
+            self.assertAlmostEqual(float(re.search(r"#define SH4DER_BLADE_WHITE_" + name + r"\s+(-?[0-9.]+)f", blade).group(1)), bs.BLADE_WHITE[key], places=6)
+        core = (LIB / "include" / "sh4der_core.h").read_text(encoding="utf-8")
+        self.assertAlmostEqual(float(re.search(r"#define SH4DER_RAMP_EDGE_SAT\s+([0-9.]+)f", core).group(1)), bs.EDGE_SAT, places=6)
+        self.assertAlmostEqual(float(re.search(r"#define SH4DER_RAMP_CORE_SAT\s+([0-9.]+)f", core).group(1)), bs.CORE_SAT, places=6)
+        self.assertEqual((m["SH4DER_BLOOM_ROWS"], m["SH4DER_BLOOM_COLS"], m["SH4DER_BLOOM_RIM"]), (bs.ROWS, bs.COLS, bs.RIM))
+
+    def test_triangles_are_the_storyboards(self):
+        bs = bloom_storyboard()
+        src = (LIB / "src" / "sh4der_bloom.c").read_text(encoding="utf-8")
+        table = src[src.index("const uint8_t sh4der_bloom_tris"):src.index("};", src.index("const uint8_t sh4der_bloom_tris"))]
+        r0 = bs.ROWS * bs.COLS
+        tris = [tuple(eval(c.replace("R0", str(r0))) for c in t.split(",")) for t in re.findall(r"\{ ([^{}]+) \}", table)]
+        _, _, want = bs.bloom_ref(bs.state(0), bs.GAME, [0.15, -2.0, 0.008])
+        self.assertEqual(tris, [tuple(t) for t in want])
+        self.assertLessEqual(len(tris), 24)   # her budget: at most 24 added a sword
 
 
 class HoloTests(unittest.TestCase):
