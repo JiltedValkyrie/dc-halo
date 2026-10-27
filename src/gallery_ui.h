@@ -27,12 +27,12 @@ enum {
     GUI_ROW_STEP, GUI_ROW_SPEED, GUI_ROW_STICKS, GUI_ROW_BACKDROP, GUI_ROW_LIGHTS, GUI_ROW_KEY, GUI_ROW_FLOOR, GUI_ROW_BUMP, GUI_ROW_DETAIL, GUI_ROW_COLOUR,
     GUI_ROW_MUSIC, GUI_ROW_CAMERA, GUI_ROW_HELP,
     GUI_ROW_MODELS, GUI_ROW_GLOW,
-    GUI_ROW_HALO_FIRST, GUI_ROW_HALO_LAST = GUI_ROW_HALO_FIRST + 35, GUI_ROWS   /* the glow sliders (Cortana's, the sword's), one row each (gallery_halo_sliders) */
+    GUI_ROW_HALO_FIRST, GUI_ROW_HALO_LAST = GUI_ROW_HALO_FIRST + 52, GUI_ROWS   /* the glow sliders (Cortana's, the sword's), one row each (gallery_halo_sliders) */
 };
 enum { GUI_TAB_PLAY, GUI_TAB_VIEW, GUI_TAB_LIGHT, GUI_TAB_HALO, GUI_TAB_HALO_XYZ, GUI_TAB_INNER, GUI_TAB_HEAD, GUI_TAB_HEAD_XYZ, GUI_TAB_SWORD, GUI_TAB_TIP,
-       GUI_TAB_TINT, GUI_TAB_BRIDGE, GUI_TAB_MODEL, GUI_TAB_MORE, GUI_TABS };
-static const char *const gallery_ui_tab_names[GUI_TABS] = { "PLAY", "VIEW", "LIGHT", "HALO", "XYZ", "INNER", "HEAD", "HXYZ", "SWORD", "TIP", "TINT", "BRIDGE",
-                                                            "MODEL", "MORE" };   /* short; a strip wider than the panel scrolls (level.c gallery_hud_draw) */
+       GUI_TAB_TINT, GUI_TAB_ROT, GUI_TAB_TPOS, GUI_TAB_OSC, GUI_TAB_BRIDGE, GUI_TAB_PULSE, GUI_TAB_MODEL, GUI_TAB_MORE, GUI_TABS };
+static const char *const gallery_ui_tab_names[GUI_TABS] = { "PLAY", "VIEW", "LIGHT", "HALO", "XYZ", "INNER", "HEAD", "HXYZ", "SWORD", "TIP", "TINT", "ROT",
+                                                            "TPOS", "OSC", "BRIDGE", "PULSE", "MODEL", "MORE" };   /* short; a strip wider than the panel scrolls (level.c gallery_hud_draw) */
 #define GUI_DROPDOWN_ROWS 6   /* list rows shown at once; beyond them the list scrolls under a fade ramp */
 
 /* ---- LIGHTS (user 2026-10-22: "a couple lights so the models with bump maps receive the light when turning them, not the camera") ----
@@ -74,10 +74,16 @@ static inline int gallery_glow_step(int glow, int dir) { return (glow + (dir < 0
  * The energy sword (has_sword, held or on show; level.c sh4der_bloom_draw / sh4der_part_vertices): SWORD: SIZE (x the whole bloom), BRIGHT (x the
  * ribbon), WIDTH (x the ribbon's width), LENGTH (the ribbon's tail past the tip, wu) and FEATHER (the ribbon's soft edge share; 0.86 is the game's).
  * TIP: TIP SIZE (x the tip disc), TIP BRIGHT (x its peak), FLARE (its side-on share). TINT: FADE (how far from the blade's base the blade fades in,
- * wu), HUE and TINT (0: the texture's blue-white, the game's; 1: the HUE).
+ * wu), HUE and TINT (0: the texture's blue-white, the game's; 1: the HUE). ROT: ROLL (the glow spun round the blade's axis), YAW and PITCH (the whole
+ * glow tilted about the hilt), degrees. TPOS: TIP X / Y / Z, the tip glow moved off the blade tip (blade space, wu; it can sit anywhere, like a halo).
+ * OSC: SPEED (x the glow's clock: the tubes, the knot, the pulse; 0 holds it), AMOUNT (the pulse's depth, sh4der_blade glow_amp), PULSES (a period),
+ * DETAIL (ripples along the blade, sh4der_blade ripple_freq; 0, the game's: none) and DEPTH (a ripple trough's darkness).
  * A machine whose texture animation reads its device (has_bridge: the a30 torpedo bridge's energy deck, function 'bridge power'): BRIDGE: DECK the
  * device position the viewer feeds it (1, the default: the deck fully lit, as in the game once it has slid out; the fade runs 0 below 0.5), ENERGY x
- * its device-driven values (1: the game's). The viewer does not slide the deck's geometry (it draws the model as it is).
+ * its device-driven values (1: the game's), HUE and TINT (a colour over the texture's; 0: the game's). PULSE: test knobs with no CE counterpart in
+ * the drawn layer (the deck's record only fades; CE's motion is in its three 'bridge energy pulse' layers, which the port does not draw): SPEED and
+ * AMOUNT a sine on the gain, FLOW a scroll of the texture, PHASE the sine's offset; all 0 (the game's look) by default. The viewer does not slide the
+ * deck's geometry (it draws the model as it is).
  * The defaults are the game's values (the sword) or hers to choose (Cortana); LEFT / RIGHT steps a value (ON TOP toggles), A sets it back; every change
  * prints the values on the serial log (GALLERY SLIDERS ...) and while one of these tabs is open small lines above the panel show them all
  * (gallery_halo_readout), so a screenshot carries them. One array (level.c gallery_halo[GALLERY_HALO_SLIDERS], defaults on every visit, never saved): a
@@ -87,9 +93,11 @@ static inline int gallery_glow_step(int glow, int dir) { return (glow + (dir < 0
 enum { GH_BRIGHT, GH_SIZE, GH_FEATHER, GH_DEPTH, GH_HUE, GH_X, GH_Y, GH_Z, GH_TOP, GALLERY_HALO_BLOCK, GH_LX = GALLERY_HALO_BLOCK, GH_LY, GH_LZ, GH_LEVEL, GH_RANGE,
        GH_HEAD, GH_H_X = GH_HEAD + GH_X, GH_H_END = GH_HEAD + GALLERY_HALO_BLOCK,
        GH_S_SIZE = GH_H_END, GH_S_BRIGHT, GH_S_WIDTH, GH_S_LENGTH, GH_S_FEATHER, GH_T_SIZE, GH_T_BRIGHT, GH_T_FLARE, GH_C_FADE, GH_C_HUE, GH_C_TINT,
-       GH_B_DECK, GH_B_ENERGY, GALLERY_HALO_SLIDERS };
-/* HALO, XYZ, INNER, HEAD, HXYZ, SWORD, TIP, TINT, BRIDGE: their first slider (each runs to the next one's) */
-static const uint8_t gallery_halo_tab_first[10] = { GH_BRIGHT, GH_X, GH_LX, GH_HEAD, GH_H_X, GH_S_SIZE, GH_T_SIZE, GH_C_FADE, GH_B_DECK, GALLERY_HALO_SLIDERS };
+       GH_R_ROLL, GH_R_YAW, GH_R_PITCH, GH_P_X, GH_P_Y, GH_P_Z, GH_O_SPEED, GH_O_AMOUNT, GH_O_PULSES, GH_O_DETAIL, GH_O_DEPTH,
+       GH_B_DECK, GH_B_ENERGY, GH_B_HUE, GH_B_TINT, GH_B_SPEED, GH_B_AMOUNT, GH_B_FLOW, GH_B_PHASE, GALLERY_HALO_SLIDERS };
+/* HALO, XYZ, INNER, HEAD, HXYZ, SWORD, TIP, TINT, ROT, TPOS, OSC, BRIDGE, PULSE: their first slider (each runs to the next one's) */
+static const uint8_t gallery_halo_tab_first[14] = { GH_BRIGHT, GH_X, GH_LX, GH_HEAD, GH_H_X, GH_S_SIZE, GH_T_SIZE, GH_C_FADE, GH_R_ROLL, GH_P_X, GH_O_SPEED,
+                                                    GH_B_DECK, GH_B_SPEED, GALLERY_HALO_SLIDERS };
 enum { GS_NUMBER, GS_WRAPS, GS_ON_OFF };
 typedef struct { const char *label; float def, step, lo, hi; int kind; } gallery_slider_t;
 /* The defaults are her own presets (her readouts from the gallery-4 image, 2026-10-26): the chest's, and the head's (set with the chest halo moved up). */
@@ -128,8 +136,25 @@ static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
     { "FADE", 0.065f, 0.005f, 0.005f, 0.40f, GS_NUMBER },
     { "HUE", 200.0f, 10.0f, 0.0f, 360.0f, GS_WRAPS },
     { "TINT", 0.0f, 0.1f, 0.0f, 1.0f, GS_NUMBER },
+    { "ROLL", 0.0f, 15.0f, 0.0f, 360.0f, GS_WRAPS },   /* degrees round the blade's axis */
+    { "YAW", 0.0f, 5.0f, -90.0f, 90.0f, GS_NUMBER },   /* degrees, the whole glow about the hilt */
+    { "PITCH", 0.0f, 5.0f, -90.0f, 90.0f, GS_NUMBER },
+    { "TIP X", 0.0f, 0.01f, -0.40f, 0.40f, GS_NUMBER },   /* the tip glow's offset from the blade tip (wu, the blade's space: X along it) */
+    { "TIP Y", 0.0f, 0.01f, -0.40f, 0.40f, GS_NUMBER },
+    { "TIP Z", 0.0f, 0.01f, -0.40f, 0.40f, GS_NUMBER },
+    { "SPEED", 1.0f, 0.1f, 0.0f, 4.0f, GS_NUMBER },   /* x the glow's clock (0 holds it) */
+    { "AMOUNT", 0.45f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* the pulse's depth (sh4der_blade glow_amp, the game's 0.45) */
+    { "PULSES", 2.0f, 1.0f, 1.0f, 8.0f, GS_NUMBER },   /* pulses a 6.4 s period (the game's 2) */
+    { "DETAIL", 0.0f, 1.0f, 0.0f, 16.0f, GS_NUMBER },   /* ripples along the blade (sh4der_blade ripple_freq; 0, the game's: none) */
+    { "DEPTH", 0.5f, 0.1f, 0.0f, 1.0f, GS_NUMBER },   /* how dark a ripple's trough is */
     { "DECK", 1.0f, 0.05f, 0.0f, 1.0f, GS_NUMBER },
     { "ENERGY", 1.0f, 0.1f, 0.0f, 3.0f, GS_NUMBER },
+    { "HUE", 200.0f, 10.0f, 0.0f, 360.0f, GS_WRAPS },
+    { "TINT", 0.0f, 0.1f, 0.0f, 1.0f, GS_NUMBER },   /* 0: the texture's own colour (the game's) */
+    { "SPEED", 1.0f, 0.1f, 0.0f, 4.0f, GS_NUMBER },   /* the test pulse, cycles a second */
+    { "AMOUNT", 0.0f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* its depth (0, the game's: none) */
+    { "FLOW", 0.0f, 0.05f, -2.0f, 2.0f, GS_NUMBER },   /* the texture's scroll, widths a second (0, the game's) */
+    { "PHASE", 0.0f, 0.05f, 0.0f, 1.0f, GS_WRAPS },   /* the pulse's offset, in cycles */
 };
 _Static_assert(GUI_ROW_HALO_LAST - GUI_ROW_HALO_FIRST + 1 == GALLERY_HALO_SLIDERS, "one row a slider");
 static inline void gallery_halo_defaults(float v[GALLERY_HALO_SLIDERS]) {
@@ -154,8 +179,9 @@ static inline float gallery_halo_step(int id, float v, int dir) {
  *   "L 0.000 0.000 0.025 l0.15 r0.09"
  *   "HD b0.60 s0.010 f1.00 d0.015 h250 top1 | XYZ 0.000 0.000 0.030"
  *   "S s1.00 b1.00 w1.00 l0.10 f0.86 | T s1.00 b1.00 fl0.15 | C fd0.065 h200 t0.00"
- *   "B deck1.00 e1.00"   (line 4: the bridge's)   -> the length snprintf reports. */
-#define GALLERY_HALO_LINES 5
+ *   "R r0 y0 p0 | TP 0.000 0.000 0.000 | O sp1.00 a0.45 pu2 d0 dp0.50"   (line 4: the sword's aim, tip offset and oscillation)
+ *   "B deck1.00 e1.00 h200 t0.00 | P sp1.00 a0.00 fl0.00 ph0.00"   (line 5: the bridge's)   -> the length snprintf reports. */
+#define GALLERY_HALO_LINES 6
 static inline int gallery_halo_readout(const float v[GALLERY_HALO_SLIDERS], int line, char *out, size_t cap) {
     if (line == 0 || line == 2) {
         const float *h = line ? v + GH_HEAD : v;
@@ -163,7 +189,12 @@ static inline int gallery_halo_readout(const float v[GALLERY_HALO_SLIDERS], int 
                         (double)h[GH_FEATHER], (double)h[GH_DEPTH], (double)h[GH_HUE], h[GH_TOP] > 0.5f, (double)h[GH_X], (double)h[GH_Y], (double)h[GH_Z]);
     }
     if (line == 4)
-        return snprintf(out, cap, "B deck%.2f e%.2f", (double)v[GH_B_DECK], (double)v[GH_B_ENERGY]);
+        return snprintf(out, cap, "R r%.0f y%.0f p%.0f | TP %.3f %.3f %.3f | O sp%.2f a%.2f pu%.0f d%.0f dp%.2f", (double)v[GH_R_ROLL], (double)v[GH_R_YAW],
+                        (double)v[GH_R_PITCH], (double)v[GH_P_X], (double)v[GH_P_Y], (double)v[GH_P_Z], (double)v[GH_O_SPEED], (double)v[GH_O_AMOUNT],
+                        (double)v[GH_O_PULSES], (double)v[GH_O_DETAIL], (double)v[GH_O_DEPTH]);
+    if (line == 5)
+        return snprintf(out, cap, "B deck%.2f e%.2f h%.0f t%.2f | P sp%.2f a%.2f fl%.2f ph%.2f", (double)v[GH_B_DECK], (double)v[GH_B_ENERGY], (double)v[GH_B_HUE],
+                        (double)v[GH_B_TINT], (double)v[GH_B_SPEED], (double)v[GH_B_AMOUNT], (double)v[GH_B_FLOW], (double)v[GH_B_PHASE]);
     if (line == 1)
         return snprintf(out, cap, "L %.3f %.3f %.3f l%.2f r%.2f", (double)v[GH_LX], (double)v[GH_LY], (double)v[GH_LZ], (double)v[GH_LEVEL], (double)v[GH_RANGE]);
     return snprintf(out, cap, "S s%.2f b%.2f w%.2f l%.2f f%.2f | T s%.2f b%.2f fl%.2f | C fd%.3f h%.0f t%.2f", (double)v[GH_S_SIZE], (double)v[GH_S_BRIGHT],
@@ -313,7 +344,7 @@ static inline int gallery_ui_rows(const gallery_ui_t *u, int tracks, int out[GUI
         case GUI_TAB_VIEW: out[n++] = GUI_ROW_STICKS; out[n++] = GUI_ROW_BACKDROP; out[n++] = GUI_ROW_FLOOR; out[n++] = GUI_ROW_CAMERA; break;
         case GUI_TAB_LIGHT: out[n++] = GUI_ROW_LIGHTS; out[n++] = GUI_ROW_KEY; out[n++] = GUI_ROW_GLOW; break;
         case GUI_TAB_HALO: case GUI_TAB_HALO_XYZ: case GUI_TAB_INNER: case GUI_TAB_HEAD: case GUI_TAB_HEAD_XYZ: case GUI_TAB_SWORD: case GUI_TAB_TIP:
-        case GUI_TAB_TINT: case GUI_TAB_BRIDGE: {
+        case GUI_TAB_TINT: case GUI_TAB_ROT: case GUI_TAB_TPOS: case GUI_TAB_OSC: case GUI_TAB_BRIDGE: case GUI_TAB_PULSE: {
             const int k = u->tab - GUI_TAB_HALO, end = gallery_halo_tab_first[k + 1];
             for (int i = gallery_halo_tab_first[k]; i < end; i++) out[n++] = GUI_ROW_HALO_FIRST + i;
             break;
@@ -338,8 +369,8 @@ static inline int gallery_ui_tabs(const gallery_ui_t *u, int out[GUI_TABS]) {
     for (int t = 0; t < GUI_TABS; t++) {
         if (t == GUI_TAB_MODEL && !u->has_bump && !u->has_detail && u->variants <= 1) continue;
         if (t >= GUI_TAB_HALO && t <= GUI_TAB_HEAD_XYZ && !u->has_cortana) continue;   /* Cortana's sliders only while she is on show */
-        if ((t == GUI_TAB_SWORD || t == GUI_TAB_TIP || t == GUI_TAB_TINT) && !u->has_sword) continue;   /* the sword's only while one is on show (held or as the entry) */
-        if (t == GUI_TAB_BRIDGE && !u->has_bridge) continue;   /* a model whose texture animation reads a machine's device (the torpedo bridge's deck) */
+        if (t >= GUI_TAB_SWORD && t <= GUI_TAB_OSC && !u->has_sword) continue;   /* the sword's only while one is on show (held or as the entry) */
+        if ((t == GUI_TAB_BRIDGE || t == GUI_TAB_PULSE) && !u->has_bridge) continue;   /* a model whose texture animation reads a machine's device (the torpedo bridge's deck) */
         out[n++] = t;
     }
     return n;

@@ -39,6 +39,7 @@ It was made for the energy sword: the two blade parts (two additive material gro
   - intensity = min(1, glow·(`floor` + (1 − `floor`)·tube)·mask)·fade
   - `floor` is what a vertex gets with no tube near.
   - fade is your 0..1, for example 1 − active camouflage.
+  - Ripples along the axis (off by default): with `ripple_depth` > 0 the intensity is multiplied by 1 − `ripple_depth`·½(1 − cos(2π·`ripple_freq`·x − 2π·frac(`pulses`·u))): `ripple_freq` cycles a unit along the axis, travelling one ripple a pulse.
 - **Point light.** `frame->light` = (1 − `light_swing`·(1 − pulse))·fade. Use it for a point light that breathes with the glow, or set `light_swing` to 0 for a constant light.
 
 `turns`, `passes` and `pulses` are whole numbers, so the period closes.

@@ -193,9 +193,16 @@ text lists your own bindings):
     and head presets ("H b0.70 s0.020 ... | XYZ ...", "L ...", "HD b0.60 s0.010 ...").
     The energy sword (held or on show): SWORD: SIZE (the whole glow), BRIGHT, WIDTH, LENGTH (past the tip) and FEATHER (its soft edge); TIP:
     TIP SIZE, TIP BRIGHT and FLARE (how much of the tip glow shows side on); TINT: FADE (how far up from the hilt the blade fades in), HUE and
-    TINT (0: the blade's own blue-white, as in the game; 1: the HUE). The defaults are the game's ("S s1.00 ... | T ... | C ...").
+    TINT (0: the blade's own blue-white, as in the game; 1: the HUE); ROT: ROLL (the glow spun round the blade), YAW and PITCH (the whole
+    glow tilted at the hilt), in degrees; TPOS: TIP X / Y / Z moves the tip glow off the blade tip, 1 cm steps, anywhere up to 40 cm away;
+    OSC: SPEED (how fast the glow moves and pulses; 0 holds it), AMOUNT (how deep the pulse is), PULSES (pulses every 6.4 s), DETAIL
+    (ripples along the blade, 0 = none) and DEPTH (how dark a ripple is). The defaults are the game's ("S s1.00 ... | T ... | C ...",
+    "R r0 ... | TP ... | O sp1.00 a0.45 pu2 d0 dp0.50").
     The torpedo bridge (a30): BRIDGE: DECK (the bridge machine's position the viewer gives it: 1, the default, is the energy deck fully lit as
-    in the game once it is out; under 0.5 it is dark) and ENERGY (how bright). The deck itself does not slide in the viewer.
+    in the game once it is out; under 0.5 it is dark), ENERGY (how bright), HUE and TINT (a colour over the deck's own; 0 = its own). PULSE:
+    test knobs for a deck that moves, which the game's deck does not do (Halo's moving layers are not drawn on the Dreamcast): SPEED and
+    AMOUNT (a pulse of the glow, cycles a second and depth), FLOW (the texture sliding, widths a second) and PHASE; all off by default.
+    The deck itself does not slide in the viewer.
     The gallery-only image starts in the DUAL STICK scheme with INVERT Y on (the right stick's up / down).
   - STICKS: CAMERA (the sticks move the camera) or MODEL (the right stick turns the model about its vertical axis and the left stick slides it
     on the ground, bounded, easing back to the centre; the camera holds still).

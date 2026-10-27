@@ -29,6 +29,8 @@ void sh4der_blade_params_default(sh4der_blade_params_t *p) {
     p->fade_x0 = SH4DER_BLADE_FADE_X0;
     p->fade_x1 = SH4DER_BLADE_FADE_X1;
     p->light_swing = SH4DER_BLADE_LIGHT_SWING;
+    p->ripple_freq = 0.0f;
+    p->ripple_depth = 0.0f;   /* no ripples: the shipped sword */
     a->rho = SH4DER_BLADE_A_RHO;
     a->inner = SH4DER_BLADE_A_INNER;
     a->outer = SH4DER_BLADE_A_OUTER;
@@ -67,7 +69,8 @@ int sh4der_blade_params_valid(const sh4der_blade_params_t *p) {
     if (!p || p->period == 0 || p->tube_count > SH4DER_TUBE_MAX || p->blocker_count > SH4DER_BLOCKER_MAX)
         return 0;
     if (!sh4der_finite_(p->axis[0]) || !sh4der_finite_(p->axis[1]) || !sh4der_unit_(p->glow_base) || !sh4der_unit_(p->glow_amp) ||
-        !sh4der_unit_(p->floor) || !sh4der_unit_(p->light_swing))
+        !sh4der_unit_(p->floor) || !sh4der_unit_(p->light_swing) || !sh4der_unit_(p->ripple_depth) ||
+        !(sh4der_finite_(p->ripple_freq) && p->ripple_freq >= 0.0f))
         return 0;
     if (!sh4der_finite_(p->fade_x0) || !sh4der_finite_(p->fade_x1) || !(p->fade_x1 > p->fade_x0))
         return 0;
@@ -93,6 +96,7 @@ int sh4der_blade_prepare(sh4der_blade_frame_t *f, const sh4der_blade_params_t *p
 
     if (!sh4der_blade_params_valid(p)) {
         f->pulse = f->glow = f->light = f->fade = f->lo = f->hi = f->fade_x0 = f->inv_fade_len = 0.0f;
+        f->ripple_k = f->ripple_phase = f->ripple_depth = 0.0f;
         f->tube_count = f->blocker_count = 0;
         return 0;
     }
@@ -108,6 +112,9 @@ int sh4der_blade_prepare(sh4der_blade_frame_t *f, const sh4der_blade_params_t *p
     f->fade_x0 = p->fade_x0;
     f->inv_fade_len = sh4der_recip_pos_(p->fade_x1 - p->fade_x0);
     f->hi = f->glow * (1.0f - p->floor);
+    f->ripple_k = TWO_PI * p->ripple_freq;
+    f->ripple_phase = TWO_PI * sh4der_frac_((float)p->pulses * u);
+    f->ripple_depth = p->ripple_depth;
 
     f->tube_count = p->tube_count;
     for (i = 0; i < p->tube_count; i++) {
