@@ -652,7 +652,11 @@ static const char *contract_refusal(const menu_t *m, unsigned n, char *buf, size
     const opc_contract_t *c = opc_get(n);
     if (!c) return NULL;
     if (!opc_open(m->op.chain, n)) { snprintf(buf, cap, "LOCKED: CLEAR CONTRACT %u FIRST", n - 1u); return buf; }
-    if (!(m->con_present >> (n - 1u) & 1u)) { snprintf(buf, cap, "ON DISC %u: START ASKS FOR IT", (unsigned)c->disc); return buf; }
+    if (!(m->con_present >> (n - 1u) & 1u)) {
+        if (m->single_image) snprintf(buf, cap, "NOT ON THIS IMAGE");   /* a complete image has every map: a missing file, no disc to ask for */
+        else snprintf(buf, cap, "ON DISC %u: START ASKS FOR IT", (unsigned)c->disc);
+        return buf;
+    }
     return NULL;
 }
 static void page_op_story(page_t *p, const menu_t *m, int contracts) {
@@ -694,7 +698,10 @@ static void page_op_story(page_t *p, const menu_t *m, int contracts) {
         snprintf(labels[i - 1u], sizeof(labels[0]), "%u %s", i, opc_contracts[i - 1u].place);
         if (opc_done(m->op.chain, i)) snprintf(values[i - 1u], sizeof(values[0]), "CLEARED");
         else if (!open) snprintf(values[i - 1u], sizeof(values[0]), "LOCKED");
-        else if (!(m->con_present >> (i - 1u) & 1u)) snprintf(values[i - 1u], sizeof(values[0]), "DISC %u", (unsigned)opc_contracts[i - 1u].disc);
+        else if (!(m->con_present >> (i - 1u) & 1u)) {
+            if (m->single_image) snprintf(values[i - 1u], sizeof(values[0]), "MISSING");   /* single image: no disc number */
+            else snprintf(values[i - 1u], sizeof(values[0]), "DISC %u", (unsigned)opc_contracts[i - 1u].disc);
+        }
         else snprintf(values[i - 1u], sizeof(values[0]), "OPEN");   /* her word is AVAILABLE; it does not fit the row beside the longer place names (tried, rendered) */
         items[i - 1u] = (list_item_t){ labels[i - 1u], values[i - 1u], 0, !open && !opc_done(m->op.chain, i) };
     }
@@ -1319,7 +1326,8 @@ static void page_campaign(page_t *p, const menu_t *m) {
         }
         c.options = ids; c.option_count = MAP_COUNT; c.option_current = m->level;
         c.note = level->alpha ? "ALPHA: map preview only." : "Choose any level.";
-        snprintf(note, sizeof(note), "%s %s", disc, c.note);
+        if (m->single_image) snprintf(note, sizeof(note), "%s", c.note);   /* every map on this image: no disc to name (disc_single_image) */
+        else snprintf(note, sizeof(note), "%s %s", disc, c.note);
         c.note = note;
     } else if (r == diff_row) {
         c.name = "DIFFICULTY"; c.value = difficulty_names[m->difficulty & 3]; c.adjustable = 1;

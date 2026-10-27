@@ -26308,7 +26308,8 @@ begin_map:
         loading_show("Loading campaign",package);
         if(!map_data()->loaded && map_data_load()<0) {   /* not on this disc (release discs: a10-b40 / c10-d40) */
             const map_info_t *mi=map_info(map_current());
-            snprintf(campaign_error,sizeof(campaign_error),"%s is on disc %u",mi->title,(unsigned)mi->disc);
+            if(disc_single_image()) snprintf(campaign_error,sizeof(campaign_error),"%s: map files missing on this image",mi->title);   /* single image: no prompt was shown, so no disc to name */
+            else snprintf(campaign_error,sizeof(campaign_error),"%s is on disc %u",mi->title,(unsigned)mi->disc);
             goto done;
         }
         /* The weapon table before the start state: campaign_begin_state gives the map's starting profile by weapon tag (give_starting_profile), and level_set_map_folder reset the table to the built-in a10 pair on the map change, so every other map's tags missed and the player got the fallback pistol. The same load in load_assets then skips (weapon_defs_loaded): same table, no extra RAM. */
@@ -27100,7 +27101,7 @@ static int gallery_load_entry(unsigned index) {
         for (int k = 0; use < 0 && k < MAP_COUNT; k++) if (gallery_disc >> k & 1u) use = k;
         map = use;
     }
-    if (map < 0) { snprintf(gallery_note, sizeof(gallery_note), "%s is on the other disc", e->label); return -1; }
+    if (map < 0) { snprintf(gallery_note, sizeof(gallery_note), disc_single_image() ? "%s is not on this image" : "%s is on the other disc", e->label); return -1; }
     loading_show("Loading model", e->label);
     if (gallery_open_map((unsigned)map) < 0) {
         snprintf(gallery_note, sizeof(gallery_note), "%s: the paks of %s did not open", e->label, map_info((unsigned)map)->id);

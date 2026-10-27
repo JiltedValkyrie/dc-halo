@@ -372,9 +372,14 @@ int main(int argc, char **argv) {
     menu.ff_sides = level_firefight_sides();   /* FIREFIGHT's FIGHT row: the sides this disc can host (the host map must be on it) */
     ff_arenas_refresh(&menu);   /* ... and its ARENA row: the flat two and the host's real-level arenas, the missions that are open */
     menu.con_present = contracts_present();
+    menu.single_image = (uint8_t)disc_single_image();   /* SINGLE-IMAGE RULE (disc_prompt.c): all maps here -> no prompt, no disc numbers; prints the "Disc swap:" row once */
     saved_ok = maple_enum_type(0, MAPLE_FUNC_MEMCARD) != NULL;
     bfont_set_encoding(BFONT_CODE_ISO8859_1);
     font_load("/cd/fonts.pak");   /* optional: without it the BIOS font is used */
+#if HALO_GALLERY_ONLY   /* the gallery test image (make gallery, docs/BUILD.md): no title, no menu; DREAMCAST MAGIC from boot, entered again whenever it is left (B on the model list) */
+    audio_init();   /* the title music, as the menu's DREAMCAST MAGIC row keeps it playing */
+    for (;;) level_gallery(&menu.controls, &menu.video, &menu.unlocks);
+#endif
     if (title_buffers_init()<0) { printf("Title image buffers unavailable\n"); return 1; }
     if (scene_init()<0) { title_buffers_shutdown(); return 1; }
     audio_init();

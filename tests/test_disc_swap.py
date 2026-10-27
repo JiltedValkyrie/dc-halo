@@ -109,6 +109,46 @@ class Wiring(unittest.TestCase):
         self.assertIn("if (!DISC_SWAP_PROMPT) return 1;", prompt)
         self.assertIn("INSERT DISC %u", prompt)
 
+    def test_single_image_rule(self):
+        """Her ruling (2026-10-26): the GDemu / emulator image never asks for a disc. disc_single_image = every map's map.bin present (the map table's
+        MAP_COUNT, not a literal), probed once; disc_prompt_ensure passes it to disc_swap_ensure; the boot prints the 'Disc swap:' row; a missing map on a
+        single image is a load error, not a disc number."""
+        prompt = self.text("src/disc_prompt.c")
+        self.assertIn("disc_swap_all_present(&io, MAP_COUNT)", prompt)
+        self.assertIn("disc_swap_ensure(&io, map, disc_single_image(), &shown)", prompt)
+        self.assertIn('"Disc swap: SINGLE IMAGE: all %u maps present, disc prompts off\\n"', prompt)
+        self.assertIn("static int single_image = -1;", prompt)   # cached after the first probe
+        main = self.text("src/main.c")
+        self.assertIn("menu.single_image = (uint8_t)disc_single_image();", main)
+        self.assertLess(main.index("menu.single_image = (uint8_t)disc_single_image();"), main.index("disc_prompt_ensure((unsigned)menu.level)"))
+        level = self.text("src/level.c")
+        self.assertIn('"%s: map files missing on this image"', level)
+        self.assertIn('disc_single_image() ? "%s is not on this image" : "%s is on the other disc"', level)
+
+    def test_disc_texts_follow_presence_or_single_image(self):
+        """Every disc-number text the menus draw sits under a presence test (con_present) or the single-image rule: a single image never shows
+        'Disc N.' / 'DISC n' / 'ON DISC n'. A new presence-blind disc text fails here."""
+        draw = self.text("src/menu_draw.c")
+        for fmt in ('"Disc %d."', '"ON DISC %u: START ASKS FOR IT"', '"DISC %u"'):
+            self.assertEqual(draw.count(fmt), 1, fmt)
+            at = draw.index(fmt)
+            near = draw[max(0, at - 700):at]
+            self.assertIn("m->single_image" if fmt != '"Disc %d."' else "disc[40]", near, fmt)
+        n = draw.index('"%s %s", disc, c.note')
+        self.assertIn("if (m->single_image) snprintf(note, sizeof(note), \"%s\", c.note);", draw[n - 200:n])
+        self.assertEqual(len(re.findall(r'"[^"]*(?:Disc|DISC) %[ud][^"]*"', draw)), 3, "a new disc-number text in menu_draw.c: put it under m->single_image")
+
+    def test_single_image_sort_lists_every_map(self):
+        """The GDemu / emulator image is staged with every map (tools/build-game.ps1 -> make disc, DISC_ASSETS=assets_build/disc): its mkdcdisc sort list
+        names all ten /<id>/map.bin, so disc_single_image is 1 on it. Checks the newest out/*.sort.txt when one exists (skips on a clean clone)."""
+        import build_map
+        sorts = sorted((ROOT / "out").glob("halo-dce-v*.sort.txt"), key=lambda p: p.stat().st_mtime) if (ROOT / "out").is_dir() else []
+        if not sorts:
+            self.skipTest("no staged sort list in out/")
+        text = sorts[-1].read_text(encoding="utf-8", errors="replace").replace("\\", "/")
+        missing = [m for m in build_map.MAPS if f"/{m}/map.bin" not in text]
+        self.assertEqual(missing, [], f"{sorts[-1].name}: a single image without these maps would prompt")
+
     def test_unlock_hook(self):
         self.assertIn("int menu_map_unlocked(unsigned map) { (void)map; return 1; }", self.text("src/menu.c"))
         self.assertIn("menu_map_unlocked((unsigned)m->level)", self.text("src/menu.c"))

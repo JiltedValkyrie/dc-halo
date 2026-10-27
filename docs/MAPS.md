@@ -164,7 +164,7 @@ The port (`convert_bsp.py water_env` / `water_ripple_layers` / `river_flow`, `le
    - both will also carry multiplayer.
 
    A map on the other disc asks for it (**INSERT DISC N**, `src/disc_prompt.c`, `src/disc_swap.c`; docs/CONTROLS.md "Level select"): DEPARTURE, OpenCE
-   is one DVD. The decision is whether the map's folder (`/cd/<id>/map.bin`) is readable, never a disc number, so the single dev image never asks. Every
+   is one DVD. The decision is whether the map's folder (`/cd/<id>/map.bin`) is readable, never a disc number, so the single dev image never asks. The SINGLE-IMAGE RULE makes that a rule (her ruling 2026-10-26, GDemu): `disc_single_image` (all MAP_COUNT `map.bin` present, probed once at boot) turns the prompt off outright, a missing file then fails the load with an error, and the menus drop "Disc N." / "DISC n"; a release CD-R holds five maps and can never pass it. Every
    map start passes `level_campaign`'s `begin_map`, which asks before it loads anything (CONTINUE, the win chain b40 -> c10, NEW CAMPAIGN); main.c asks
    before a level select drops a running game. B cancels. KOS needs no manual re-init: `fs_iso9660.c:1093-1113` clears `percd_done` when the drive
    reports OPEN / NO_DISC and the next open runs `init_percd` (:332-345, `cdrom_reinit`); `iso_reset` (:1082) forces it, which also covers an emulator that

@@ -46,6 +46,14 @@ static disc_swap_io_t io(drive_t *d) {
     return i;
 }
 
+/* a disc as a set of maps (bit n: map n's folder is there), for the single-image rule */
+typedef struct { unsigned mask, calls; } set_t;
+static int set_present(void *u, unsigned map) { set_t *s = u; s->calls++; return (s->mask >> map) & 1u; }
+static disc_swap_io_t set_io(set_t *s) {
+    disc_swap_io_t i = { s, set_present, reset_fs, lid, cancel, show, wait, now };   /* only present is called */
+    return i;
+}
+
 int main(void) {
     unsigned prompts;
     {   /* the dev image / the right disc: nothing is shown, nothing reset */
@@ -89,6 +97,38 @@ int main(void) {
         CHECK(disc_swap_run(&i, 5, &prompts) == DISC_SWAP_OK && prompts == 1 && d.wrong_shows == 0, "swap with no lid event");
         CHECK(d.tick >= 200 && d.tick <= 200 + DISC_SWAP_RECHECK_MS / 33u + 2u, "found within the recheck period (tick %u)", d.tick);
         CHECK(d.resets >= 1 && d.resets <= 4, "a look every DISC_SWAP_RECHECK_MS, not every frame (%u resets)", d.resets);
+    }
+    {   /* SINGLE-IMAGE RULE truth table (disc_swap_all_present): a fake presence per map (bit = map on the disc) */
+        static const struct { unsigned mask; int want; const char *what; } rows[] = {
+            { 0x3FFu, 1, "all ten (emulator / GDemu image)" },
+            { 0x01Fu, 0, "disc 1 (a10..b40)" },
+            { 0x3E0u, 0, "disc 2 (c10..d40)" },
+            { 0x1FFu, 0, "the last map missing" },
+            { 0x3FEu, 0, "the first map missing" },
+            { 0x000u, 0, "no game disc" },
+        };
+        for (unsigned k = 0; k < sizeof(rows) / sizeof(rows[0]); k++) {
+            set_t s = { rows[k].mask, 0 };
+            const disc_swap_io_t i = set_io(&s);
+            CHECK(disc_swap_all_present(&i, 10) == rows[k].want, "all_present %s", rows[k].what);
+        }
+        set_t s = { 0x3FFu, 0 };
+        const disc_swap_io_t i = set_io(&s);
+        CHECK(disc_swap_all_present(&i, 0) == 0, "no maps is not a single image");
+    }
+    {   /* single image: OK at once, nothing shown or checked, even for a map whose file is missing (the caller's load reports it) */
+        drive_t d = { .disc_before = 1, .map_disc = 2, .cancel_at = 10 };
+        const disc_swap_io_t i = io(&d);
+        prompts = 99;
+        CHECK(disc_swap_ensure(&i, 5, 1, &prompts) == DISC_SWAP_OK && prompts == 0 && d.shows == 0 && d.present_calls == 0 && d.resets == 0, "single image: never prompts");
+    }
+    {   /* release disc (single 0): exactly disc_swap_run: the map on the other disc prompts, B cancels */
+        drive_t d = { .disc_before = 1, .map_disc = 2, .cancel_at = 10 };
+        const disc_swap_io_t i = io(&d);
+        CHECK(disc_swap_ensure(&i, 5, 0, &prompts) == DISC_SWAP_CANCELLED && prompts == 1 && d.shows == 1, "release disc: the prompt as before");
+        drive_t e = { .disc_before = 1, .map_disc = 1 };
+        const disc_swap_io_t j = io(&e);
+        CHECK(disc_swap_ensure(&j, 0, 0, &prompts) == DISC_SWAP_OK && prompts == 0 && e.shows == 0, "release disc, map present: no prompt");
     }
     printf(failures ? "FAILED %d\n" : "disc_swap ok\n", failures);
     return failures != 0;
