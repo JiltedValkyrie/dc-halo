@@ -7,6 +7,7 @@
 #include "sfx.h"
 #include "dialogue.h"
 #include "loading.h"
+#include "ram32.h"
 
 /* Hardware seam. The Dreamcast build drives KallistiOS' sfx manager and the AICA driver; the host test (tests/sfx_test.c)
  * defines SFX_HW_EXTERNAL and supplies sfxhnd_t, SFXHND_INVALID and the hw_* functions below before including this file.
@@ -79,7 +80,14 @@ static uint64_t hw_now_ms(void) { return 0; }   /* a host test that does not mod
  * comes out of the heap the actor mover reserves (actor_mover.h AMOVE_RAM_TRANSIENT 320 KB), and c10 / c40 / d40's
  * footsteps blocks span 342-401 KB. Port adaptation: OpenCE streams sounds from the cache, it has no block. */
 #ifndef SFX_BLOCK_READ_MAX   /* tests/sfx_test.c lowers it */
-#define SFX_BLOCK_READ_MAX (128u << 10)
+/* 128 KB on a stock 16 MB console, 512 KB when KOS found the 32 MB RAM mod (src/ram32.h; HW_MEMSIZE is KOS's run-time size). */
+#ifdef SFX_HW_EXTERNAL
+#define SFX_RAM_BYTES (16u << 20)   /* host tests: a stock console */
+#else
+#define SFX_RAM_BYTES ((uint32_t)HW_MEMSIZE)
+#endif
+static uint32_t sfx_block_read_max(void) { return ram32_sfx_block_read_max(SFX_RAM_BYTES); }
+#define SFX_BLOCK_READ_MAX sfx_block_read_max()
 #endif
 #define ALL_AREAS 0xffffffffu
 

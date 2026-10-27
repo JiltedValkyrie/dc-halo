@@ -391,6 +391,8 @@ int main(void) {
 #include <stdlib.h>
 #include <string.h>
 #include "impostor.h"
+#include "ram32.h"   /* MOTION_CARD_RAM_MAX: 256 KB on a stock console (KOS HW_MEMSIZE below) */
+#define HW_MEMSIZE (16u << 20)
 typedef void *pvr_ptr_t;
 typedef struct { int tag; } pvr_poly_hdr_t;
 typedef struct { unsigned anim_count; } anim_set_t;

@@ -491,7 +491,8 @@ class HeapReserveTests(unittest.TestCase):
     def test_transient_allocations_fit(self):
         import struct
         _, transient = self.reserve()
-        m = re.search(r"#define SFX_BLOCK_READ_MAX \((\d+)u << 10\)", (ROOT / "src/sfx.c").read_text(encoding="utf-8"))
+        # the stock 16 MB console's run size (src/ram32.h; a 32 MB mod reads bigger runs out of a ~27 MB heap)
+        m = re.search(r"#define RAM32_SFX_BLOCK_READ_BASE\s+\((\d+)u << 10\)", (ROOT / "src/ram32.h").read_text(encoding="utf-8"))
         self.assertIsNotNone(m)
         read_max = int(m.group(1)) << 10
         span = biggest_block = 0
