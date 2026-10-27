@@ -62,7 +62,7 @@ class LevelRules(unittest.TestCase):
         self.assertNotIn("!occupied && verts_left <= floor + 60) lod = VEHICLE_LOD_NONE", LEVEL)
 
     def test_a_ship_outside_every_cluster_is_not_range_culled(self):
-        self.assertIn("!shooter && !pl->vehicle && dist2 >", LEVEL)
+        self.assertIn("!shooter && !pl->vehicle && !ff_lowest_tier(pl) && dist2 >", LEVEL)
 
 
 if __name__ == "__main__":
