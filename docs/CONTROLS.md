@@ -180,7 +180,8 @@ text lists your own bindings):
     RESET CAMERA and HELP.
   - GLOW (LIGHT tab, a test toggle, NORMAL on every visit): NORMAL is what the game draws; MAX WHITE runs the energy sword's blades white-hot with their
     swirl and the dark knot still showing, plus a big bloom at the tip, its light on the Elite white, steady and reaching twice as far, and lifts Cortana: her chest core fully lit, the rest of
-    her about 40% brighter, her trim and skin still visible. LEFT / RIGHT or A changes it.
+    her about 40% brighter, her trim and skin still visible. LEFT / RIGHT or A changes it. In the viewer the held energy sword's light also adds a
+    foot shadow cone on the Elite holding it (one of its extra cones; it reaches about 6 m, twice that on MAX WHITE).
   - HALO, HALO XYZ, INNER (tabs shown only while Cortana is on show; test sliders, back to their defaults on every visit, never saved): HALO is a
     soft glow round her chest that faces the camera: BRIGHT, SIZE, DEPTH (how far it sits toward the camera) and HUE (its colour and the light's).
     HALO XYZ moves it (X / Y / Z from her chest, 5 mm steps). INNER is a light inside her that lights her body: LIGHT X / Y / Z, LEVEL and RANGE.

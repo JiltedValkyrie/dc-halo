@@ -9879,6 +9879,13 @@ static void view_to_world(const float v[3], float out[3]) {
 /* FAIRY: after build_ctx and dyn_object_prepare, this character's posed feet (draw_ctx.row x its foot nodes' bind sphere centres, to the world) and the
  * brightest dynamic light reaching it. A character without a skinned pose or feet still takes a slot (the round blob, one of the six). */
 static float reflection_zoom(void);
+/* DREAMCAST MAGIC (her ask after gallery-3, the lead's go: the viewer first): the held sword's light adds a FAIRY cone. gallery_sword_light sets it each frame
+ * (off when there is no sword); fairy_capture appends it as one extra LAYER of the character on show (the holder; never the main cone), its weight
+ * shadow_foot_layer_weight(distance, reach) with the cone's own reach: the light's 0.875 wu would leave a cone from the hand to the feet almost invisible.
+ * The game leaves the sword out of the cones (DYNLIGHT_F_PORT_HELD) until her yes: a departure from OpenCE's one shadow an object. */
+#define SWORD_CONE_REACH 2.0f   /* wu; GLOW MAX WHITE twice that */
+static struct { int on; float pos[3], reach; } gallery_sword_cone;
+
 static void fairy_capture(const model_t *m, const placement_t *pl, uint32_t placement, float dist2) {
     fairy_figure_t *f = &fairy_figures[fairy_count++];
     f->placement = (uint16_t)placement;
@@ -9935,6 +9942,16 @@ static void fairy_capture(const model_t *m, const placement_t *pl, uint32_t plac
             const float w = shadow_foot_layer_weight(shz_sqrtf(dx * dx + dy * dy + dz * dz), l->radius);   /* the farther the light, the fainter */
             if (!(w > 0.0f)) continue;
             memcpy(f->xlight[f->extra], l->pos, sizeof(f->xlight[0]));
+            f->xweight[f->extra++] = w;
+        }
+    }
+    if (gallery_on && gallery_sword_cone.on && shadow_cone_layers && f->feet && f->extra < SHADOW_FOOT_LAYERS) {   /* the viewer: the held sword's cone, a layer */
+        float c[3];
+        object_sphere(m, pl, c);
+        const float d = shz_sqrtf(shz_mag_sqr3f(gallery_sword_cone.pos[0] - c[0], gallery_sword_cone.pos[1] - c[1], gallery_sword_cone.pos[2] - c[2]));
+        const float w = shadow_foot_layer_weight(d, gallery_sword_cone.reach);
+        if (w > 0.0f) {
+            memcpy(f->xlight[f->extra], gallery_sword_cone.pos, sizeof(f->xlight[0]));
             f->xweight[f->extra++] = w;
         }
     }
@@ -27602,6 +27619,7 @@ static int gallery_held_world(anim_mat_t *world) {
  * the entry holds no SH4DER weapon. The viewer runs no dyn_frame, so this is the only light in it. */
 static void gallery_sword_light(void) {
     dyn_obj.count = 0;
+    gallery_sword_cone.on = 0;   /* the sword's FAIRY cone layer: set below with the light */
     dyn_obj_main = dyn_obj_shadow = -1;   /* the hand's light casts no cone (DYNLIGHT_F_PORT_HELD) */
     anim_mat_t w;
     if (!gallery_held_world(&w) || !models[gallery_held].sh4der_mask) return;
@@ -27626,6 +27644,9 @@ static void gallery_sword_light(void) {
     fl.object = -1;
     fl.gel = -1;
     fl.flags = DYNLIGHT_F_DYNAMIC | DYNLIGHT_F_NO_SPECULAR | DYNLIGHT_F_PORT_HELD;
+    gallery_sword_cone.on = 1;   /* her ask: the sword's light adds a FAIRY cone (an extra layer, fairy_capture) */
+    memcpy(gallery_sword_cone.pos, fl.pos, sizeof(gallery_sword_cone.pos));
+    gallery_sword_cone.reach = max ? 2.0f * SWORD_CONE_REACH : SWORD_CONE_REACH;
     dynlight_draw_light_t *d = &dyn_obj.l[0];
     dynlight_draw_world(&dyn_set, &fl, OBJ_LIGHT_GAIN * brightness, d);
     const float *ve = view_mat.elem;
