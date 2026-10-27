@@ -451,14 +451,25 @@ class Cortana2Bake(unittest.TestCase):
 
     def test_every_build_generates_her_package_before_the_preferred_models_step(self):
         """Her ruling ("she HAS to be EXACTLY like this"): tools/build-game.ps1 runs h2_cortana.py (package generation) on every build, right
-        after --prepare-map and before apply_preferred_models, and fails the build if it fails."""
+        after --prepare-map and before apply_preferred_models, and fails the build if it fails. The package is tracked: the build writes its
+        fresh copy under build/ (never over the tracked one, which made the image '-dirty') and stops when the bytes differ."""
         script = (ROOT / "tools" / "build-game.ps1").read_text(encoding="utf-8")
         prep = script.index("& $py $h2prep --prepare-map")
-        gen = script.index("& $py $h2prep --no-preview")
+        gen = script.index("& $py $h2prep --no-preview --out $fresh")
         apply = script.index("apply_preferred_models.py")
         self.assertLess(prep, gen)
         self.assertLess(gen, apply)
         self.assertIn('throw "Cortana package generation failed', script[gen:apply])
+        self.assertIn('build\\cortana_check.dcactor', script[:gen])
+        self.assertIn("Get-FileHash $fresh", script[gen:apply])
+        self.assertIn("commit the regenerated package", script[gen:apply])
+        self.assertNotRegex(script, r"\$h2prep --no-preview\s*\n")   # never the bare call that rewrote the tracked package
+
+    def test_out_option_writes_the_package_elsewhere(self):
+        """--out: the build's check copy goes where it is told; the default is still the tracked package."""
+        ap_src = (ROOT / "tools" / "assets" / "h2_cortana.py").read_text(encoding="utf-8")
+        self.assertIn('ap.add_argument("--out", type=Path, default=OUTPUT', ap_src)
+        self.assertIn("out=ns.out)", ap_src)
 
     def test_package_bytes_do_not_depend_on_the_clock(self):
         """Fixed zip timestamps: the same inputs give the same package, so the per-build regeneration rebuilds her model only on a real change."""

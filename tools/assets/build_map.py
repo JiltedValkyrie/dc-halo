@@ -194,6 +194,18 @@ def run(command):
     subprocess.run(argv, check=True, cwd=ROOT)
 
 
+def record_bake(name, step, since):
+    """After a step that started at `since`: its generator files' hashes into assets_build/<name>/bake_record.json (tools/verify_build_inputs.py
+    STEP_SOURCES; PC only, never staged), when the step wrote its output. make disc compares them with the files of the tree it builds from and
+    refuses a map baked by another converter."""
+    tools = str(Path(__file__).resolve().parents[1])
+    if tools not in sys.path:
+        sys.path.append(tools)   # appended: tools/ never shadows a tools/assets module
+    import verify_build_inputs
+    if (B / name).is_dir():
+        verify_build_inputs.record_step(B / name, step, ROOT, since)
+
+
 def build(name, only=None, skip_audio=False):
     if name in BUILT_BY_A10:
         raise SystemExit(f"{name} is the full campaign: build it with tools/assets/build_a10.py")
@@ -209,6 +221,7 @@ def build(name, only=None, skip_audio=False):
         t = time.time()
         print(f"== {name} {step}", flush=True)
         run(command)
+        record_bake(name, step, t)
         print(f"   {name} {step} done in {time.time() - t:.0f}s", flush=True)
         if step == "anims":   # first-person rigs of every weapon kind the map has, and their per-map budget (fp_rigs.py)
             import fp_rigs

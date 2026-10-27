@@ -702,6 +702,13 @@ def main(argv):
         for e in cat:
             print(e["index"], e["tab"], e["label"], e["tag"])
         return
+    # the input record (tools/verify_build_inputs.py GALLERY_RECORD): a whole-catalog build keeps the hashes of what it was made from, taken
+    # BEFORE anything is read, so build-game.ps1 rebuilds the pak only when an input changed and make disc refuses a stale one
+    tools = str(HERE.parent)
+    if tools not in sys.path:
+        sys.path.append(tools)   # appended: tools/ never shadows a tools/assets module
+    import verify_build_inputs as vbi
+    inputs = vbi.gallery_input_hashes(ROOT, assets) if not only else None
     if not only and "--all" not in argv:   # until the later steps land (G1c vehicles, G1d weapons / props / the ring), only the finished entries are built
         picked = [e for e in cat if (e["label"] in READY or e["tab"] in READY_TABS) and e["label"] not in DEFERRED]
     else:
@@ -866,6 +873,11 @@ def main(argv):
         (out / disc / "gallery.pak").write_bytes(pak)
         (out / disc / "gallery_shadow_proxy.pak").write_bytes(sproxy.write_pak(proxy_rows))
     (out / "gallery.json").write_text(json.dumps(report, indent=1))
+    record = out / vbi.GALLERY_RECORD
+    if inputs is not None:
+        vbi.write_gallery_record(out, inputs)
+    elif record.is_file():   # a partial build (--only) into a folder with a record: the record no longer describes this pak
+        record.replace(out / (vbi.GALLERY_RECORD + ".partial"))
     print(f"gallery.pak: {len(rows)} entries, {len(pak) / 1048576:.2f} MB on each disc -> {out}/disc1, {out}/disc2")
 
 
