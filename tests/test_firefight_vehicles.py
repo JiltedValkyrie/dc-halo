@@ -146,7 +146,7 @@ class LevelGlue(unittest.TestCase):
         self.assertIn("if (firefight_mode && (vehicle_ready || FF_HUM)) {   /* a sentinel run's host without vehicles still has the sentinels' hum */\n            loading_show(\"Loading vehicle sound\",\"vehsfx.bin\");", view)
         self.assertLess(view.index("sfx_enter_area(name);"), first)
         for later in ("preload_sound(x->fire_sound);", "PRELOAD_RESPONSE(rs[i].default_sound);", "weapon_melee_hit_sound(t);", "hud_game_sound_tags[i]",
-                      "footstep_preload()", "weapon_audio_load();", "ambient_init(name,"):
+                      "footstep_preload_or_some(\"campaign\")", "weapon_audio_load();", "ambient_init(name,"):
             self.assertLess(first, view.index(later), later)
         shots = view.index("shot_bytes = vehsound_preload_shots(), hum_bytes = vehsound_preload_actors();")
         self.assertLess(view.index("ambient_init(name,"), shots)

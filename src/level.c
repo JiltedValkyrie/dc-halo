@@ -1195,6 +1195,22 @@ static int read_at(FILE *f, uint32_t off, void *dst, size_t n) {
  * AICA budget on c40 and 417 KB over on d40, the responses alone 668 KB. The same sounds, fewer variations (sfx_play picks among the resident ones); the campaign loads every one. */
 #define FF_RESPONSE_PERMS 2u
 #define FF_FOOT_PERMS 2u   /* FIREFIGHT's footsteps (footstep_preload_surfaces): 2 permutations of the stone (and water) sounds */
+#define CAMP_FOOT_PERMS 2u   /* footstep_preload_or_some's fallback: 2 permutations of every footstep sound, each one loaded on its own (Dreamcast sound RAM) */
+/* The footsteps block in one read; when it does not fit the sound budget (footstep_preload -1: the block is all or nothing), every footstep sound of every
+ * material one by one, CAMP_FOOT_PERMS permutations each, as many as fit: fewer variations instead of silent feet. Both outcomes on the serial log. */
+static int footstep_preload_or_some(const char *who) {
+    const uint32_t before = sfx_resident_bytes();
+    const int r = footstep_preload();
+    if (r >= 0) {
+        printf("SFX block footsteps (%s): %d sounds, %lu KB\n", who, r, (unsigned long)((sfx_resident_bytes() - before) / 1024u));
+        return r;
+    }
+    printf("SFX block footsteps (%s): NOT loaded (no room for the whole block)\n", who);
+    const int tags = footstep_preload_surfaces(0xFFFFFFFFu, CAMP_FOOT_PERMS);
+    printf("SFX block footsteps (%s): fallback taken: %d sounds, %u permutations, %lu KB\n", who, tags, (unsigned)CAMP_FOOT_PERMS,
+           (unsigned long)((sfx_resident_bytes() - before) / 1024u));
+    return tags;
+}
 static void preload_sound_n(uint32_t tag, uint32_t permutations);
 static void preload_sound(uint32_t tag) {
     char fallback[32];
@@ -25812,7 +25828,20 @@ resident_fallback:
                 const wpn_def_t *vd=weapon_def_any(k);
                 for (unsigned t=0;vd && t<vd->trigger_count;t++) { const wpn_trigger_def_t *tr=weapon_trigger_any(k,t); if (tr) PRELOAD_ONCE(tr->effects[0].fire_sound); }
             }
-            /* the material responses' sounds: FIREFIGHT keeps FF_RESPONSE_PERMS permutations of each (the campaign every one) */
+            /* footsteps (docs/AUDIO.md): the table, then the map's "footsteps" sound block in one sequential read, after the gunfire (the weapons, the
+             * projectiles, the vehicle guns above) and BEFORE the material responses: every response permutation (a9ebca0) filled the sound budget and the
+             * all-or-nothing block (sfx_preload_block) found no room, so every campaign map walked silent (her report 2026-10-27). Now a response permutation
+             * that does not fit is the one left out (sfx_play skips a sound that is not resident, as OpenCE's unit_footsteps skips an uncached one), and a block
+             * that still does not fit falls back to footstep_preload_or_some (per sound, CAMP_FOOT_PERMS permutations) instead of silence. */
+            footstep_reset();
+            if (footstep_load(map_file("sfx/footsteps.bin")) == 0) {
+                if (firefight_mode) {   /* Halo: DCE DEPARTURE: FIREFIGHT's floors read stone, and water where the host has water media (FF_FOOT_PERMS permutations of those sounds, not the whole block) */
+                    const uint32_t before = sfx_resident_bytes(), mask = 1u << 2 | (water_set.region_count ? 1u << 28 : 0u);
+                    const int tags = footstep_preload_surfaces(mask, FF_FOOT_PERMS);
+                    printf("FIREFIGHT footsteps: %d sounds, %lu B (stone%s, %u permutations)\n", tags, (unsigned long)(sfx_resident_bytes() - before), water_set.region_count ? " + water" : "", (unsigned)FF_FOOT_PERMS);
+                } else footstep_preload_or_some("campaign");
+            }
+            /* the material responses' sounds: FIREFIGHT keeps FF_RESPONSE_PERMS permutations of each (the campaign every one, as room allows: after the footsteps) */
             #define PRELOAD_RESPONSE(t_) do { uint32_t t__=(t_); if (t__!=WPN_NONE) { unsigned k__=0; while (k__<nseen && seen[k__]!=t__) k__++; \
                 if (k__==nseen) { if (nseen<sizeof(seen)/sizeof(seen[0])) seen[nseen++]=t__; if (firefight_mode) preload_sound_n(t__, FF_RESPONSE_PERMS); else preload_sound(t__); } } } while (0)
             for (unsigned i=0;i<rn;i++) { PRELOAD_RESPONSE(rs[i].default_sound); PRELOAD_RESPONSE(rs[i].potential_sound); PRELOAD_RESPONSE(rs[i].detonation_sound); }
@@ -25851,17 +25880,6 @@ resident_fallback:
         if (campaign_mode) {
             loading_show("Loading voices","aivox.bin");
             if (aivox_load(&aivox, map_file("sfx/aivox.bin")) == 0) aivox_prepare(&aivox);
-        }
-        /* footsteps (docs/AUDIO.md): the table, then the map's "footsteps" sound block in one sequential read, after the weapons so a
-         * map that overfills the sound budget loses its footsteps rather than its gunfire */
-        footstep_reset();
-        if (footstep_load(map_file("sfx/footsteps.bin")) == 0) {
-            if (firefight_mode) {   /* Halo: DCE DEPARTURE: FIREFIGHT's floors read stone, and water where the host has water media (FF_FOOT_PERMS permutations of those sounds, not the whole block) */
-                const uint32_t before = sfx_resident_bytes(), mask = 1u << 2 | (water_set.region_count ? 1u << 28 : 0u);
-                const int tags = footstep_preload_surfaces(mask, FF_FOOT_PERMS);
-                printf("FIREFIGHT footsteps: %d sounds, %lu B (stone%s, %u permutations)\n", tags, (unsigned long)(sfx_resident_bytes() - before), water_set.region_count ? " + water" : "", (unsigned)FF_FOOT_PERMS);
-            } else if (footstep_preload() < 0)
-                printf("footsteps: the sound block did not load (an SFX block line names why: AICA room, RAM or a read), feet stay silent\n");
         }
         /* material effects (docs/CAMPAIGN_PRESENTATION.md): the effect half of the foot and tyre tables; no file = no splashes */
         matfx_reset();
@@ -27132,7 +27150,7 @@ static void cinematic_ambience_enter(unsigned scene,const char *bsp_name) {
     ambient_shutdown();
     if(sfx_enter_area(bsp_name)<0) return;   /* an area the sfx index does not know: no ambience, the scene's sounds stay resident */
     for(size_t i=0;i<count;i++) sfx_preload(tags[i]);
-    if(footstep_loaded()) footstep_preload();
+    if(footstep_loaded()) footstep_preload_or_some("cutscene area");
     ambient_init(bsp_name,map_file("sfx/ambient.bin"),cluster_at);
     if(cinema_devices) {   /* a scene that runs the campaign's machines plays their lsnd loops too (a30's torpedo bridge and beam emitters; docs/AUDIO.md "Machine and control loops") */
         vehsound_shutdown();
@@ -27275,8 +27293,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                         sfx_loaded=1;
                         for(size_t i=0;i<count;i++) preload_sound(tags[i]);
                         footstep_reset();   /* the recorded bipeds' steps (cinematic_footsteps): the table, then the footsteps block, after the scene's own sounds */
-                        if(footstep_load(map_file("sfx/footsteps.bin"))==0 && footstep_preload()<0)
-                            printf("Cinematic: the footsteps block did not load (an SFX block line names why), feet stay silent\n");
+                        if(footstep_load(map_file("sfx/footsteps.bin"))==0) footstep_preload_or_some("cutscene");
                     } else {
                         /* Effects are optional; a bad index must never abort
                          * the cutscene or its skip-to-gameplay path. */
