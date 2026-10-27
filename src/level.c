@@ -100,6 +100,7 @@
 #include "impostor.h"
 #include "placement_lod.h"
 #include "model_tier.h"
+#include "balanced_near.h"
 #include "flashlight.h"
 #include "detail_fade.h"
 #include "env_reflect.h"
@@ -4361,6 +4362,7 @@ typedef struct {
     uint8_t holo;               /* Cortana's chip stand and hologram effects: self-lit additive parts fade and flicker (holo_flicker) */
     uint8_t character;          /* character model; cutscenes keep its mesh */
     uint8_t ff_low_far;         /* OUTPOST / FIREFIGHT: a roster enemy whose far mesh (Halo's super low) is lighter than its near one: always drawn on it (draw_models) */
+    uint8_t far_lighter;        /* a character whose far mesh is lighter than its near one (model_far_lighter): OBJECT DETAIL BALANCED may draw it far (balanced_far) */
     uint8_t foot[2];            /* shadow_pick_feet: its feet nodes for the FAIRY foot shadows (SHADOW_NO_FOOT none), from the bind node spheres */
     shadow_proxy_t proxy;        /* the shadow proxy row of this model (shadow_proxy.pak), nv 0: none (shadow_proxy_attach) */
     uint8_t *proxy_row;          /* its heap copy (proxy points into it), freed with the model */
@@ -5760,6 +5762,7 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
      * without it the viewer gave them the round blob, no FAIRY foot cones (gallery_shadow_capture), no limb or soft shadows. */
     m->character = name && (!strncmp(name, "characters\\", 11) || !strncmp(name, "outpost\\bodies\\", 15));
     m->ff_low_far = firefight_mode && ff_roster_enemy_model(name) && model_far_lighter(m);   /* OUTPOST / FIREFIGHT: Halo's super low at every range (draw_models) */
+    m->far_lighter = m->character && model_far_lighter(m);   /* OBJECT DETAIL BALANCED's near set (balanced_far) */
     m->shadow_hero = shadow_hero_kind(name);
     shadow_model_flags(m, name);
     shadow_proxy_attach(m);
@@ -12213,6 +12216,41 @@ static int character_floor(const model_t *m, const placement_t *pl) {
     return m->character && !m->hero && !pl->vehicle && m->tier.far_pixels > 0.0f;
 }
 
+/* OBJECT DETAIL BALANCED's near set (balanced_near.h, her request 2026-10-27; Dreamcast departure from OpenCE models.c:1046-1051 render_model's
+ * detail_cutoff_pixels slot pick, SH4 vertex cost): in gameplay only the aimed hostile and the 2 nearest hostile characters draw their near geometry,
+ * the others their far one (Halo's super low). Not the player, allies, bots, heroes, Cortana, vehicles, props; not in a cinematic or the gallery. A
+ * model whose far geometry is not lighter (the hunter: model_far_lighter) is never asked and takes no place in the set. The opaque pass's first loop
+ * notes the hostiles that passed the culls (balanced_note), balanced_near_frame picks after the sort, both passes read bal_near. */
+static uint8_t bal_hostile[GP_MAX_ACTORS], bal_eligible[GP_MAX_ACTORS], bal_near[GP_MAX_ACTORS];
+static float bal_dist2[GP_MAX_ACTORS];
+static uint32_t bal_held[GP_MAX_ACTORS], bal_row_tick;
+static inline int balanced_rule_on(void) { return hero_tier == MODEL_TIER_BALANCED && !cinema_mode && !cinematic_on && !gallery_on; }
+static void balanced_note(const model_t *m, const placement_t *pl, float dist2) {
+    if (!balanced_rule_on() || !m->far_lighter || m->hero || pl->vehicle || pl->bot || !placement_enemy(pl)) return;
+    const int a = pl->actor;   /* placement_enemy: a living hostile actor slot */
+    const float depth = shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]), shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
+    bal_hostile[a] = 1;
+    bal_dist2[a] = dist2;
+    /* a sight ray reached it lately (character_hidden's state), or it is within the near range (MODEL_TIER_FAR_MIN_WU), in front of the camera */
+    bal_eligible[a] = depth > -1.0f && ((occl[a].valid && occl_frame - occl[a].seen <= OCCL_HOLD) || !model_tier_far_allowed(dist2));
+}
+static void balanced_near_frame(void) {
+    const int aimed = aim_has && aim_cur.actor >= 0 && aim_cur.actor < GP_MAX_ACTORS ? aim_cur.actor : -1;
+    (void)balanced_near_pick(GP_MAX_ACTORS, bal_hostile, bal_eligible, bal_dist2, aimed, (uint32_t)gameplay.tick, bal_held, bal_near);
+    if (show_stats >= 2 && balanced_rule_on() && (uint32_t)gameplay.tick - bal_row_tick >= 30u) {   /* VERBOSE and up: once a second */
+        unsigned near = 0, all = 0;
+        for (unsigned i = 0; i < GP_MAX_ACTORS; i++) { all += bal_hostile[i]; near += bal_hostile[i] && bal_near[i]; }
+        printf("BALANCED NEAR %u of %u hostile characters\n", near, all);
+        bal_row_tick = (uint32_t)gameplay.tick;
+    }
+    memset(bal_hostile, 0, sizeof(bal_hostile));   /* the next opaque pass notes again */
+    memset(bal_eligible, 0, sizeof(bal_eligible));
+}
+/* 1: draw this placement's far geometry instead of its near one (the rule above). */
+static inline int balanced_far(const model_t *m, const placement_t *pl) {
+    return balanced_rule_on() && m->far_lighter && !m->hero && !pl->vehicle && !pl->bot && placement_enemy(pl) && !bal_near[pl->actor];
+}
+
 /* VERBOSE CHARS row: the non-hero characters the last opaque pass drew as near / far mesh / card, how many of the near ones the floor kept
  * (the port's own rules would have drawn them far or as a card), and the list vertices they submitted. Reset with the opaque pass. */
 static uint32_t char_near, char_far, char_card, char_kept, char_verts;
@@ -12309,7 +12347,9 @@ static void draw_models(int translucent) {
         if (pl->corpse) corpse_mark_visible(&corpse_pool, pl->corpse - 1, corpse_frame);   /* it passed the range, cluster and frustum culls: "seen" (objects.c:4208 object_visible_to_any_player) */
         placement_order[n].d = dist2;
         placement_order[n++].i = (uint16_t)k;
+        if (!translucent) balanced_note(m, pl, dist2);   /* OBJECT DETAIL BALANCED's near set: the hostiles that passed the culls */
     }
+    if (!translucent) balanced_near_frame();
     qsort(placement_order, n, sizeof(chunk_key_t), chunk_key_cmp);
     /* The four shared motion slots (body_motion.h), nearest first: H2 Cortana within BODY_RANGE is additive (this list in the translucent pass), the
      * Flood soft groups within BODY_SOFT_RANGE are opaque (the opaque pass keeps its nearest four in soft_cand); the translucent pass schedules once a
@@ -12488,6 +12528,8 @@ static void draw_models(int translucent) {
             };
             mode = placement_lod_mode(&lod_in);
         }
+        if (mode == IMPOSTOR_DRAW_NEAR && balanced_far(m, pl))   /* OBJECT DETAIL BALANCED: a hostile character outside the near set (balanced_near.h) takes its far geometry, over the near floor and an editor HIGH */
+            mode = IMPOSTOR_DRAW_FAR;
         if (mode == IMPOSTOR_DRAW_FAR && far_scenery(pl) && impostor_camera_inside(pl->r, pl->pos, pl->scale, m->lo, m->hi, cam))
             mode = IMPOSTOR_DRAW_NEAR;   /* the camera is inside the model (a30 start in pod_of_death): its low LOD has no interior, so the near one (docs/VEHICLES.md) */
         if (kept && !translucent)   /* placement_kept: what this frame did, for the next one's thresholds */
