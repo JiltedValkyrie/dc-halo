@@ -646,9 +646,9 @@ class WiringSourceRules(unittest.TestCase):
         self.assertIn("campaign_armed && player_vehicle<0 && gameplay_collect_inventory", view)                                      # no pickups seated
         self.assertIn("foot.grounded=walk_mode && grounded && player_vehicle<0;", view)                                              # no footsteps seated
         # the reload command is held back while the seat is on offer, and the offer is made before the weapon swap looks
-        self.assertIn("reload_command(((co.held >> ACT_RELOAD) & 1) && !gthrow_busy(&player_throw) && vehicle_offer.result<VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch && !seated_fire, dt)", view)   # G / V2: the flip offer (11) outranks reload too
+        self.assertIn("reload_command(((co.held >> ACT_RELOAD) & 1) && !gthrow_busy(&player_throw) && vehicle_offer.result<VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch && !seated_fire && !(firefight_mode && ff_term.offer), dt)", view)   # G / V2: the flip offer (11) outranks reload too
         self.assertLess(view.index("vehicle_offer_update(dt,feet);"), view.index("update_weapon_swap(feet);"))
-        self.assertIn("if(vehicle_offer.result>=VEH_ACT_ENTER_VEHICLE || control_offer>=0) { reload_hold=0;return; }", function("update_weapon_swap"))   # touch_device (10) and flip (11, G / V2) outrank enter_vehicle (8) and swap (6): doors spec F1
+        self.assertIn("if(vehicle_offer.result>=VEH_ACT_ENTER_VEHICLE || control_offer>=0 || (firefight_mode && ff_term.offer)) { reload_hold=0;return; }", function("update_weapon_swap"))   # touch_device (10) and flip (11, G / V2) outrank enter_vehicle (8) and swap (6): doors spec F1
         self.assertLess(view.index("vehicle_offer_update(dt,feet);"), view.index("control_offer_update();"))   # a control on offer is examined after the seat and clears it
         self.assertLess(view.index("control_offer_update();"), view.index("update_weapon_swap(feet);"))
         self.assertIn("control_offer<0 && (vehicle_offer.result==VEH_ACT_ENTER_VEHICLE || vehicle_offer.result==VEH_ACT_EVICT_VEHICLE) && ((co.pressed>>ACT_RELOAD)&1)", view)   # the seat is not entered by the press that used a control

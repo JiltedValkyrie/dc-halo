@@ -29,11 +29,19 @@
 #define MATFX_DEATH_LIVE 2           /* live vehicle death effects (matfx_effect): the third replaces the oldest (DREAMCAST ADAPTATION, lead's cap) */
 #define MATFX_EVENT_SLIP 9           /* vehicles.c :1866 a mass point without the `metallic` flag (HYPOTHESIS: names of 9 / 10) */
 #define MATFX_EVENT_SLIP_METALLIC 10 /* ... with it */
+/* Default tyre dust (Halo: DCE DEPARTURE, her ask 2026-10-27: "if there is no specific particle for vehicles, just add the DEFAULT DUST one"). OpenCE
+ * material_effects.c material_effect_new :104-116 makes nothing for a material the foot tag has no effect for, or for NONE; matfx_vehicle instead runs
+ * the vehicle foot's dirt row (material 0), else its sand row (1) on a matfx.bin baked before export_matfx.py kept dirt, at the same scale (speed) and
+ * gating (tier, ground, speed > 0.03). Water (28) keeps OpenCE's answer: no dust on water. Feet (matfx_foot) are untouched. */
+#define MATFX_MATERIAL_DUST 0        /* game_globals.h _material_dirt */
+#define MATFX_MATERIAL_DUST_SAND 1   /* _material_sand */
+#define MATFX_MATERIAL_WATER 28      /* _material_water */
 
 typedef struct {
     uint32_t requests;    /* matfx_foot / matfx_vehicle calls */
     uint32_t tier_skip;   /* left out by the PARTICLES tier */
-    uint32_t no_recipe;   /* the foot table has no effect for (event, material): OpenCE makes nothing either */
+    uint32_t no_recipe;   /* the foot table has no effect for (event, material): OpenCE makes nothing either (a tyre: not even the default dust) */
+    uint32_t dust_default;   /* tyre slips on a material without a row of its own that ran the default dust (MATFX_MATERIAL_DUST) */
     uint32_t started;     /* effects started */
     uint32_t recycled;    /* the live table was full: the oldest effect made room (effects.c effect_allocate :1515 deletes one too) */
     uint32_t invisible;   /* deleted outside the camera's PVS (effect_update :2297-2324) */

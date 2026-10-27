@@ -132,6 +132,75 @@ int main(void) {
         const ffm_unit_t *a = ffm_next(&p), *b = ffm_next(&p), *c = ffm_next(&p);
         CHECK(a && b && c == a, "round robin");
     }
+    {   /* QUARANTINE (OUTPOST_MISSIONS.md 11): b30's Covenant + d40's Flood + the sentinels, one roster in group order */
+        ffm_entry_t e[FFM_ENTRIES];
+        unsigned n = build(b30_cov, 9, e);
+        n += build(d40_flood, 17, e + n);
+        static const host_row_t sent[] = { { 9, "sentinel", 0 }, { 9, "sentinel_defensive", 0 }, { 9, "sentinel major", 0 }, { 9, "sentinel_shielded major", 0 } };
+        n += build(sent, 4, e + n);
+        CHECK(n == 30 && n <= FFM_ENTRIES && FFM_ENTRIES == FF_ROSTER_MAX, "roster %u", n);
+        CHECK((int)FFM_G_COVENANT == (int)FF_GROUP_COVENANT && (int)FFM_G_FLOOD == (int)FF_GROUP_FLOOD && (int)FFM_G_SENTINEL == (int)FF_GROUP_SENTINEL, "group order");
+        CHECK(ffm_group_of(e[0].kind) == FFM_G_COVENANT && ffm_group_of(e[9].kind) == FFM_G_FLOOD && ffm_group_of(e[26].kind) == FFM_G_SENTINEL, "groups");
+        /* free play's shares: in range, sum 100, stable for a seed, different wave to wave */
+        unsigned distinct = 0; uint8_t last[3] = { 0 };
+        for (int wave = 1; wave <= 12; wave++) {
+            uint8_t a[3], b[3];
+            ffm_quar_share(0xC0FFEEu, wave, a); ffm_quar_share(0xC0FFEEu, wave, b);
+            CHECK(!memcmp(a, b, 3) && a[0] + a[1] + a[2] == 100 && a[2] >= FFM_QUAR_SENT_MIN && a[2] <= FFM_QUAR_SENT_MAX, "share wave %d: %u %u %u", wave, a[0], a[1], a[2]);
+            CHECK(a[0] >= (100u - a[2]) * FFM_QUAR_COV_MIN / 100u && a[0] <= (100u - a[2]) * FFM_QUAR_COV_MAX / 100u, "covenant share wave %d", wave);
+            distinct += memcmp(a, last, 3) != 0; memcpy(last, a, 3);
+        }
+        CHECK(distinct >= 8, "the make-up changes wave to wave (%u)", distinct);
+        /* the split: always the wave's count; a group the host lacks gets nothing; KEYES's 0 sentinel share none */
+        for (unsigned count = 1; count <= 40; count++) {
+            const uint8_t q[3] = { 40, 40, 20 }, keyes[3] = { 50, 50, 0 };
+            unsigned s[3];
+            ffm_quar_split(count, q, 7u, s); CHECK(s[0] + s[1] + s[2] == count && s[2] == (count * 20u + 50u) / 100u, "split %u", count);
+            ffm_quar_split(count, keyes, 7u, s); CHECK(s[2] == 0 && s[0] + s[1] == count, "keyes %u", count);
+            ffm_quar_split(count, q, 3u, s); CHECK(s[2] == 0 && s[0] + s[1] == count, "no sentinel on the host %u", count);
+            ffm_quar_split(count, q, 5u, s); CHECK(s[1] == 0 && s[0] + s[2] == count, "no flood on the host %u", count);
+        }
+        /* a mixed wave: full, its groups as split, a heavy never first, the Covenant's kinds at the COVENANT run's reach (stealth from 6, the commander only at 10) */
+        const uint8_t q[3] = { 40, 40, 20 };
+        for (uint32_t seed = 1; seed < 40; seed++)
+            for (int wave = 1; wave <= FF_WAVES; wave++) {
+                ffm_plan_t p, p2;
+                const unsigned count = ff_wave_units(wave);
+                CHECK(ffm_compose_mixed(&p, e, n, wave, wave, count, seed, ffm_budget(wave), q) == count && p.count == count, "full %u w%d", seed, wave);
+                ffm_compose_mixed(&p2, e, n, wave, wave, count, seed, ffm_budget(wave), q);
+                CHECK(!memcmp(&p, &p2, sizeof(p)), "deterministic");
+                unsigned g[3] = { 0 }, want[3];
+                ffm_quar_split(count, q, 7u, want);
+                for (unsigned u = 0; u < p.count; u++) {
+                    const unsigned k = e[p.unit[u].entry].kind;
+                    g[ffm_group_of(k)]++;
+                    CHECK(!(k == FFM_K_ELITE_STEALTH && wave < 6) && !(k == FFM_K_COMMANDER && wave < 10), "reach w%d kind %u", wave, k);
+                }
+                CHECK(g[0] == want[0] && g[1] == want[1] && g[2] == want[2], "groups w%d: %u %u %u", wave, g[0], g[1], g[2]);
+                CHECK(count < 2 || !ffm_kinds[e[p.unit[0].entry].kind].heavy, "heavy first");
+                /* GUESTS: the sword commander (entry 7) replaces normal elites, the count unchanged, never the first unit */
+                const unsigned before = p.count;
+                unsigned elites = 0;
+                for (unsigned u = 1; u < p.count; u++) elites += ffm_is_plain_elite(e[p.unit[u].entry].kind);
+                const unsigned placed = ffm_add_guests(&p, e, n, 7u, 3u);
+                unsigned swords = 0;
+                for (unsigned u = 0; u < p.count; u++) swords += p.unit[u].entry == 7u;
+                CHECK(p.count == before && swords <= 3u && (elites < 3u || swords == 3u) && p.unit[0].entry != 7u, "guests w%d placed %u swords %u", wave, placed, swords);
+                CHECK(ffm_add_guests(&p, e, n, 7u, 3u) == 0, "a second call adds none");
+            }
+        /* SPECIALS: the commander and the sentinels; when the cap is full a special waits for the next normal unit; only specials left: avoided */
+        CHECK(ffm_is_special(FFM_K_COMMANDER) && ffm_is_special(FFM_K_SENTINEL) && ffm_is_special(FFM_K_SENTINEL_SHIELDED) && !ffm_is_special(FFM_K_ELITE_STEALTH) && !ffm_is_special(FFM_K_HUNTER), "specials");
+        CHECK(FF_SPECIAL_CAP_BY_DIFFICULTY[FF_DIFF_EASY] == 1 && FF_SPECIAL_CAP_BY_DIFFICULTY[FF_DIFF_NORMAL] == 1 && FF_SPECIAL_CAP_BY_DIFFICULTY[FF_DIFF_HEROIC] == 2 && FF_SPECIAL_CAP_BY_DIFFICULTY[FF_DIFF_LEGENDARY] == 3 &&
+              ffm_special_cap(99) == 3, "the special cap by difficulty");
+        ffm_plan_t p;
+        memset(&p, 0, sizeof(p));
+        p.count = 3; p.unit[0].entry = 26; p.unit[1].entry = 7; p.unit[2].entry = 0;   /* sentinel, commander, grunt */
+        int avoided = 0;
+        const ffm_unit_t *u = ffm_next_avoiding(&p, e, &avoided);
+        CHECK(u && u->entry == 0 && !avoided && p.unit[2].entry == 26, "the grunt first, the sentinel waits");
+        u = ffm_next_avoiding(&p, e, &avoided);
+        CHECK(u && avoided && ffm_is_special(e[u->entry].kind), "only specials left");
+    }
     printf(failures ? "firefight_mix_test: %d FAILED\n" : "firefight_mix_test: ok\n", failures);
     return failures != 0;
 }

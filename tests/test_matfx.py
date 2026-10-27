@@ -115,7 +115,7 @@ class ExporterTests(unittest.TestCase):
                        [{"materials": [row(True) if m in (0, 1, 7) else row(None) for m in range(32)]}]}
             kept, extra, share = em.material_sets(Path(tmp), vehicle)
             self.assertEqual(kept, {28})
-            self.assertEqual(extra, {1, 7})   # dirt (0) has no floor at all: not kept
+            self.assertEqual(extra, {0, 1, 7})   # dirt (0) has no floor at all: kept anyway, the tyres' default dust (src/matfx.h MATFX_MATERIAL_DUST)
 
 
 class RuntimeTests(unittest.TestCase):

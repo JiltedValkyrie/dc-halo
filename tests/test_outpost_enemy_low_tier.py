@@ -26,7 +26,7 @@ class Pins(unittest.TestCase):
 
     def test_no_ally_on_a_roster(self):
         waves = (ROOT / "src/firefight_waves.h").read_text(encoding="utf-8")
-        models = set(re.findall(r'\{ (?:"([^"]+)"|(FF_\w+)), ', waves.split("ff_roster_flood[] = {")[1].split("ff_roster_table(")[0]))
+        models = set(re.findall(r'\{ (?:"([^"]+)"|(FF_\w+)), ', waves.split("ff_roster_flood[] = {")[1].split("ff_roster_group(")[0]))
         names = " ".join(a or b for a, b in models)
         for ally in ("cyborg", "marine", "captain", "johnson"):
             self.assertNotIn(ally, names)

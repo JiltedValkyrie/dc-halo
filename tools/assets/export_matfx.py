@@ -58,6 +58,7 @@ VEHICLE_FOOT = "vehicles\\vehicle"
 DEATH_EFFECT_KEYS = ("body depleted effect", "body destroyed effect")   # objects/damage.c object_deplete_body :549 / object_destroy :623 (the collision model's)
 DEATH_BURN_CAP = 40     # DREAMCAST ADAPTATION: the particles one burning event of a death effect spawns in all (tag: 240 to 360), the lead's cap
 PROJECTILE_WATER = 28   # game_globals.h _material_water: the projectile material response row whose effects the projectiles' water entry plays
+DEFAULT_DUST = 0        # _material_dirt: the vehicle foot's dirt row is always kept, the tyres' default dust (src/matfx.h MATFX_MATERIAL_DUST)
 GRAVITY = 0.0035651792 * 30.0 * 30.0    # physics.c:287 global_gravity (wu/tick^2) x TICKS_PER_SECOND^2 (point_physics.c :160)
 AIR_MASS = 0.0011 * 118613.34           # point_physics.c:44 global_air_mass_over_radius_cubed (global_air_density 0.0011)
 MAX_RECIPES = 254                       # u8 recipe index, 255 = none
@@ -202,7 +203,8 @@ def material_sets(root, vehicle_node):
     if vehicle_node is not None:
         for ev in vehicle_node["effects"]:
             for m, row in enumerate(ev["materials"]):
-                if m < MATERIALS and row["effect"] and share.get(m, 0.0) > 0.0 and m not in kept:
+                # DEFAULT_DUST at any share: src/matfx.c matfx_vehicle runs it for a material without a row of its own (Halo: DCE DEPARTURE, matfx.h)
+                if m < MATERIALS and row["effect"] and (share.get(m, 0.0) > 0.0 or m == DEFAULT_DUST) and m not in kept:
                     extra.add(m)
     return kept, extra, share
 

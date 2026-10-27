@@ -23,7 +23,7 @@ int main(void) {
 
     /* level 0 = today */
     oba_loadout_t k = obase_loadout(lv, 3);
-    CHECK(k.weapon[0] == OBA_W_PISTOL && k.weapon[1] == OBA_W_RIFLE && k.frags == 2 && k.plasmas == 0, "level 0: pistol, rifle, two frags (any pick)");
+    CHECK(k.weapon[0] == OBA_W_PISTOL && k.weapon[1] == OBA_W_RIFLE && k.frags == 4 && k.plasmas == 0, "level 0: pistol, rifle, four frags (any pick)");
     CHECK(obase_motor_pool(lv).extra == 0 && !obase_motor_pool(lv).turret && !obase_range(lv).open && obase_medbay(lv) == 0 && obase_comms_gain_pm(lv) == 1000, "level 0: nothing more");
 
     /* costs and buying: 100 / 250 / 500, 850 a facility, the MOTOR POOL 10 % off with an ENGINEER */
@@ -44,7 +44,7 @@ int main(void) {
     uint8_t p[4];
     CHECK(obase_armoury_picks(0, p) == 1 && obase_armoury_picks(1, p) == 1 && obase_armoury_picks(2, p) == 2 && obase_armoury_picks(3, p) == 4 && p[3] == OBA_W_ROCKET, "picks per level: 1, 1, 2, 4");
     uint8_t a[OBA_FACILITIES] = { 1 };
-    CHECK(obase_loadout(a, 0).frags == 3 && obase_loadout(a, 1).weapon[1] == OBA_W_RIFLE, "ARMOURY 1: three frags; a pick it does not offer is the rifle");
+    CHECK(obase_loadout(a, 0).frags == 4 && obase_loadout(a, 0).plasmas == 1 && obase_loadout(a, 1).weapon[1] == OBA_W_RIFLE, "ARMOURY 1: four frags and a plasma grenade; a pick it does not offer is the rifle");
     a[OBA_ARMOURY] = 2;
     CHECK(obase_loadout(a, 1).weapon[1] == OBA_W_PLASMA_RIFLE, "ARMOURY 2: the plasma rifle");
     a[OBA_ARMOURY] = 3;

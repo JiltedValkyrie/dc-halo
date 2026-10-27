@@ -1,4 +1,4 @@
-/* Host test of src/firefight_sentinel.h (OUTPOST O10: the FORERUNNER side's sentinels fly) and the side's roster and wave kinds (firefight_waves.h, firefight_mix.h).
+/* Host test of src/firefight_sentinel.h (OUTPOST O10: QUARANTINE's sentinels fly) and the side's roster and wave kinds (firefight_waves.h, firefight_mix.h).
  * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/sh4zam/include tests/firefight_sentinel_test.c -lm */
 #include <stdio.h>
 #include <string.h>
@@ -119,8 +119,9 @@ int main(void) {
     /* the roster: the sentinel's five variants, weakest first, kind 9 faction 4 */
     {
         unsigned n;
-        const ff_unit_def_t *r = ff_roster_table(FF_SIDE_FORERUNNER, &n);
-        CHECK(n == 5 && !strcmp(ff_side_names[FF_SIDE_FORERUNNER], "FORERUNNER"), "n %u", n);
+        const ff_unit_def_t *r = ff_roster_group(FF_GROUP_SENTINEL, &n);
+        CHECK(n == 5 && !strcmp(ff_side_names[FF_SIDE_QUARANTINE], "QUARANTINE") && FF_SIDE_QUARANTINE == 2, "n %u", n);   /* QUARANTINE kept the old third side's slot */
+        CHECK(ff_side_groups(FF_SIDE_QUARANTINE) == 7u && ff_side_groups(FF_SIDE_COVENANT) == 1u && ff_side_groups(FF_SIDE_FLOOD) == 2u, "groups");
         for (unsigned i = 0; i < n; i++) CHECK(r[i].kind == 9 && r[i].faction == 4 && !r[i].heavy && !strcmp(r[i].model, "characters\\sentinel\\sentinel"), "row %u", i);
         CHECK(!strcmp(r[0].variant, "characters\\sentinel\\sentinel") && !strcmp(r[4].variant, "characters\\sentinel\\sentinel_shielded major"), "names");
         CHECK(ffm_kind_of(9, r[0].variant) == FFM_K_SENTINEL && ffm_kind_of(9, r[1].variant) == FFM_K_SENTINEL && ffm_kind_of(9, r[2].variant) == FFM_K_SENTINEL_SHIELDED &&

@@ -114,7 +114,21 @@ int main(void) {
     CHECK(!opc_pick_is_contract(FF_PICK_CONTRACT) && !opc_pick_is_contract(200), "file pieces are not picks");
     CHECK(opc_get(OPS_CHAIN_BASE)->unlock == OPC_UNLOCK_BASE, "OPS_CHAIN_BASE is the BASE's contract");
     { ops_t b; ops_default(&b); CHECK(!ops_base_open(&b), "closed"); ops_chain_clear(&b, OPS_CHAIN_BASE - 1, 1, 3); CHECK(!ops_base_open(&b), "4 does not open it"); ops_chain_clear(&b, OPS_CHAIN_BASE, 1, 3); CHECK(ops_base_open(&b), "contract 5 opens the BASE"); }
-    CHECK(opc_ff_side(OPC_COVENANT) == FF_SIDE_COVENANT && opc_ff_side(OPC_FLOOD) == FF_SIDE_FLOOD && opc_ff_side(OPC_QUARANTINE) == FF_SIDE_FORERUNNER && OPC_PICK_FILE == FF_PICK_CONTRACT, "ff sides");
+    CHECK(opc_ff_side(OPC_COVENANT) == FF_SIDE_COVENANT && opc_ff_side(OPC_FLOOD) == FF_SIDE_FLOOD && opc_ff_side(OPC_QUARANTINE) == FF_SIDE_QUARANTINE && OPC_PICK_FILE == FF_PICK_CONTRACT, "ff sides");
+    /* QUARANTINE's fixed make-up (section 11): every QUARANTINE row sums to 100, KEYES (23, 24) has no sentinel share, the others some; the other sides carry none. GUESTS: a known unit from a wave 2..10. */
+    for (unsigned n = 1; n <= OPC_CONTRACTS; n++) {
+        const opc_contract_t *c = opc_get(n);
+        const unsigned sum = c->mix[OPC_MIX_COVENANT] + c->mix[OPC_MIX_FLOOD] + c->mix[OPC_MIX_SENTINEL];
+        if (c->side == OPC_QUARANTINE) {
+            CHECK(sum == 100 && c->mix[OPC_MIX_COVENANT] && c->mix[OPC_MIX_FLOOD] && opc_quarantine_mix(n) == c->mix, "contract %u mix", n);
+            CHECK(!strcmp(c->level, "KEYES") ? c->mix[OPC_MIX_SENTINEL] == 0 : c->mix[OPC_MIX_SENTINEL] > 0, "contract %u sentinels", n);
+        } else CHECK(sum == 0 && !opc_quarantine_mix(n), "contract %u has no mix", n);
+        for (unsigned g = 0; g < OPC_GUEST_SLOTS; g++)
+            CHECK(c->guest[g].unit < OPC_GUESTS && (c->guest[g].unit == OPC_G_NONE ? c->guest[g].wave == 0 : c->guest[g].wave >= 2 && c->guest[g].wave <= 10), "contract %u guest %u", n, g);
+    }
+    CHECK(opc_get(14)->guest[0].unit == OPC_G_COMMANDER && opc_get(14)->guest[0].wave == 8, "C14: the sword commander from wave 8");
+    CHECK(opc_get(26)->guest[0].unit == OPC_G_SPECOPS_PLASMA && opc_get(27)->guest[0].unit == OPC_G_SPECOPS_PLASMA && opc_get(27)->guest[0].wave == 5, "the Maw: Spec Ops elites from wave 5");
+    for (unsigned g = 1; g < OPC_GUESTS; g++) CHECK(strstr(opc_guest_variants[g], "elite") != NULL, "guest %u is an elite", g);
     /* the award by unlock id is the old award by arena x side, number for number; a chain contract's first clear unlocks its own row once */
     {
         ops_t o1, o2; orun_result_t r1, r2;

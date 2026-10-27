@@ -181,7 +181,7 @@ Display only: a row of 1..4 filled star quads (white, outlined like the menu's o
 | `src/outpost_save.h` | the tail block, byte 14 |
 | `src/outpost_roster_data.h` / `tools/assets/outpost_roster.py` | unlocks keyed by contract number |
 | `src/outpost_story.h` / `tools/assets/outpost_story.py` | documents keyed by contract (the opening, one report per contract, the ending) |
-| `src/menu.c`, `src/menu_draw.c`, `src/menu.h` | MISSIONS list and card, the FIREFIGHT free-play page with DIFFICULTY, stars as quads, HIGH SCORES words |
+| `src/menu.c`, `src/menu_draw.c`, `src/menu.h` | MISSIONS list and card, the FIREFIGHT free-play page with DIFFICULTY, stars as the Halo CE difficulty icon (MENU_LAYOUT.md "Difficulty badge"), HIGH SCORES words |
 | `src/level.c` | host selection per contract (the level's own map), difficulty into the director and spawns, score multiplier at the report |
 | `README.md`, `docs/CONTROLS.md`, `docs/plans/OUTPOST.md`, `OUTPOST_GLUE.md` | what the rows do, in player words |
 
@@ -229,10 +229,49 @@ This replaces the sides in section 2.1 (the table there now shows them) and the 
 * **Three sides, in this order: COVENANT, FLOOD, QUARANTINE.** The sentinel-only FORERUNNER side is gone from contracts and from free play. **Her name for it: QUARANTINE** (2026-10-25, via the lead), used everywhere: this plan, the FIGHT row, the contracts, tests and code. The FIGHT row note (what-only): "Covenant, Flood and rare Forerunner sentinels fight together. Sentinels are worth triple points." A QUARANTINE wave draws Covenant and Flood units and **a few sentinels**, the sentinels only where the host map has them.
 * **Free play, QUARANTINE:** each wave's make-up (the Covenant / Flood / sentinel shares) is **randomised per wave** from the run's seed (stable for a seed, different wave to wave).
 * **Contracts, QUARANTINE:** the make-up is **fixed per contract**, a row of the chain table.
-* **Sentinels in a QUARANTINE wave:** a small cap on how many are alive at once (proposal: 2) and **more points per kill** (her note: triple points, 3x a unit of the same roster weight). Both are numbers in the waves table, tuned after a boot.
+* **Sentinels in a QUARANTINE wave:** a small cap on how many are alive at once (proposal: 2) and **more points per kill** (her note: triple points, 3x a unit of the same roster weight). Both are numbers in the waves table, tuned after a boot (11.1: the cap became one SPECIAL cap shared with the sword commanders, by difficulty).
 * **Chain sides (her yes):** contracts 1 to 14 (disc 1) COVENANT. 343 GUILTY SPARK, THE LIBRARY and WAR GAMES 3 FLOOD. TWO BETRAYALS, KEYES, WAR GAMES 4 and THE MAW QUARANTINE. KEYES has no sentinels, so its mix is Covenant and Flood. The table in 2.1 is read with these sides.
 * **Save:** the old 24 bit mask is not read (Q5), so the side order needs no migration. The HIGH SCORES row's 2 side bits keep their numbers for old rows; new rows store the new order. The side code of a row is mapped once in `ffr_unpack` with a test.
 * **Not this plan's work:** the sentinel beam is not drawn and its sound is wrong today. That fix needs an OpenCE trace of the sentinel beam weapon, its effect and its sound. It is sent to the lead to assign (her answer: "Lead assigns owner"). QUARANTINE waves can ship with sentinels at the low cap before that fix lands; their numbers are tuned after the beam shows.
+
+### 11.1 How QUARANTINE is built (2026-10-27; her answers via the lead the same day)
+
+Code: `src/firefight_waves.h` (`FF_SIDE_QUARANTINE`, the roster groups, `FF_SENTINEL_SCORE_K`), `src/firefight_mix.h` (`ffm_quar_share`, `ffm_quar_split`, `ffm_compose_mixed`, `ffm_add_guests`, `FF_SPECIAL_CAP_BY_DIFFICULTY`, `ffm_next_avoiding`), `src/outpost_chain.h` (`mix` and `guest` columns), `src/level.c` (`firefight_resolve`, `firefight_guests_resolve`, `firefight_spawn`). Halo: DCE DEPARTURE (OpenCE has no Firefight); the units, their AI and the sentinel flight stay the campaign's / OpenCE's.
+
+* **The side.** QUARANTINE took the old sentinel-only side's slot (value 2), so menu indices, HALOFIRE rows and the chain's side code keep their numbers. Its roster is the host's Covenant, then Flood, then sentinels (each weakest first). Hosts: c40, then d40 (the maps that carry all three). A group the host lacks is logged and its share goes to the others. KEYES (d20, no sentinel) loads no sentinel.
+* **A wave.** The wave's count (2 + 2w, the DIFFICULTY step's) is split by the shares; each group is composed by the same composer as its own side, with its share of the threat budget. So the Covenant in a QUARANTINE wave reaches its Spec Ops elites from wave 5, stealth elites from 6 and the commander at 10, exactly as in a COVENANT run on the same host (the existing kind table, `ffm_kinds`; no new thresholds). The groups are then shuffled together from the seed.
+* **Free play:** each wave draws its shares from the run's seed (stable for a seed, different wave to wave): sentinels **10-25 %**, Covenant **30-70 % of the rest**, Flood the remainder (`FFM_QUAR_*`).
+* **Contracts:** fixed shares, the `mix` column (Covenant / Flood / sentinel %, edit freely, each row sums to 100):
+
+| # | contract | host | Covenant | Flood | sentinel |
+|---|---|---|---|---|---|
+| 20 | ICEFALL | c40 | 40 | 40 | 20 |
+| 21 | WHITEOUT | c40 | 40 | 40 | 20 |
+| 22 | THE GENERATOR | c40 | 40 | 40 | 20 |
+| 23 | SHUTTLE BAY, FLOODED | d20 | 35 | 65 | 0 (KEYES: no sentinels) |
+| 24 | THE CONTROL DECK | d20 | 50 | 50 | 0 (KEYES: no sentinels) |
+| 25 | WAR GAMES 4 | c40 | 40 | 40 | 20 |
+| 26 | ENGINE ROOM | d40 | 40 | 40 | 20 |
+| 27 | THE LAST RUN | d40 | 40 | 40 | 20 |
+
+* **SPECIALS: one shared cap.** Sentinels and sword commanders are "specials"; together at most **EASY 1, NORMAL 1, HEROIC (her "hardcore") 2, LEGENDARY 3** alive at once (`FF_SPECIAL_CAP_BY_DIFFICULTY`, every run, not only QUARANTINE). A special whose turn comes while the cap is full waits: it swaps places with the next normal unit of the wave's list. When only specials are left in the list, a normal unit (the weakest of the same group, else of the roster) is made instead, so the wave never stalls. A kill frees a slot. In KEYES only the commanders count (there are no sentinels).
+* **Points:** a sentinel kill counts **3 kills** in the wave's score (`FF_SENTINEL_SCORE_K`: 3x a unit of the same roster weight, since a wave scores wave x kills). Style points are unchanged.
+* **GUESTS.** A guest is a named elite put into a wave from a given wave on, on top of the normal mix: it **replaces one normal elite** (no elite in the wave: the last other non-heavy Covenant unit; none: no guest), so the wave's count never changes; it keeps its own weapon and is never the wave's first unit. A guest the host lacks is skipped with a serial line, except the sword commander, which falls back to the Spec Ops plasma rifle elite where the host has it. The **sword commander** (`elite commander energy sword`) comes from **wave 8** in every free-play COVENANT run and every QUARANTINE run (free play and contracts), at most the special cap of them a wave (1 / 1 / 2 / 3 by difficulty). The contract column (`guest`, two slots, edit freely; what each host carries is from the census of its tag index):
+
+| # | contract | host | guest | from wave | why |
+|---|---|---|---|---|---|
+| 8 | SHUTTLE BAY | a50 | stealth elite (plasma rifle) | 7 | a50 carries the stealth elite |
+| 11 | SECURITY CENTRE | b30 | stealth elite (plasma rifle) | 6 | the Cartographer's security area |
+| 13 | CONTROL ROOM APPROACH | b40 | stealth elite (plasma rifle) | 7 | b40 carries the stealth elite |
+| 14 | WAR GAMES 2 | b30 | sword commander (count by difficulty) | 8 | her rule: the last contract of act 1; b30 carries the commander |
+| 22 | THE GENERATOR | c40 | sword commander (count by difficulty) | 7 | c40 has no stealth elite (asked for one): the commander instead, one wave early |
+| 23 | SHUTTLE BAY, FLOODED | d20 | Spec Ops elite (plasma rifle) | 6 | d20 carries Spec Ops elites |
+| 24 | THE CONTROL DECK | d20 | Spec Ops elite (needler) | 5 | |
+| 26 | ENGINE ROOM | d40 | Spec Ops elite (plasma rifle) | 5 | her pick |
+| 27 | THE LAST RUN | d40 | Spec Ops elite (plasma rifle) | 5 | her pick; the wave 8 sword commander of every QUARANTINE run falls back to the Spec Ops elite on d40 (the Maw has no commander) |
+
+  Hosts without special elites (a10, a30, LANDFALL / HIGH GROUND / GRAV LIFT FIELD by choice) have no guest. d20 (23, 24) has no commander either: its wave 8 sword guest is a Spec Ops plasma rifle elite.
+* **Tuned after a boot:** the free-play ranges, the contract shares, the cap and the guest waves.
 
 ## 12. The spot census and her answers (2026-10-25)
 
@@ -310,11 +349,11 @@ Spots (centre in wu, radius; the verify pass moved 22 and 26 and widened 24):
 ### 12.3 What M3 built (2026-10-26, host tested; the MISSIONS page and the hosting are not in this patch)
 
 * **The chain table** `src/outpost_chain.h` (`opc_contract_t`, 27 rows): level, place, host map, bsp, side (COVENANT, FLOOD, QUARANTINE: her order, section 11), stars, disc, the ARENA pick (the four free-play pieces and the SIM contracts) or `FF_PICK_CONTRACT` (a file piece), what a first clear unlocks. The linear rule (`opc_open`: contract n opens when n - 1 is cleared; `opc_playable`: also on its own disc), `opc_next`, `opc_of_pick`. The host test checks every non-SIM row against the baked piece (the resident rows and the arenas files: map, bsp, pick, name, contract number), her sides, the stars (never more than one down from the neighbour) and the unlocks. The old 8 x 3 table (`outpost_missions.h`) is untouched until the page that uses it is rewritten (the OUTPOST menu is being reworked by another session).
-* **QUARANTINE has no waves side yet:** `opc_ff_side` maps it to the sentinel side's slot (a labelled stand-in); the random per-wave mix and the sentinel cap of section 11 are the waves code's.
+* **QUARANTINE is a waves side (2026-10-27, section 11.1):** `opc_ff_side` maps it to `FF_SIDE_QUARANTINE` (the old third slot, value 2); the stand-in is gone.
 * **The four SIM contracts** are the story's (M4): WAR GAMES 1 is MIDSHIP (pick 14), 2 ZANZIBAR (13), 3 LOCKOUT (12), 4 IVORY TOWER (15); WAR GAMES 1 and 2 on the b30 host, 3 and 4 on c40. A SIM contract's piece of the host belongs to the Halo 2 stand-in work.
 * **Unlocks by contract** are the story's table (M4, [OUTPOST_STORY_M4.md](OUTPOST_STORY_M4.md) section 2): 19 people one a contract, the BASE at 5 (THE RUBBLE), the facility slot at 14 (WAR GAMES 2), CHIEF (SIM) at 27; the SIM contracts and 24 to 26 unlock nothing. One column of the table. The roster file still carries the old arena x side keys; the table here is the chain's.
 * **Save:** `HALOPOST` body 400..538: the cleared mask (27 bits), the best score of each contract and the step it was made at (`ops_chain_clear`: a first clear is told once, the higher score keeps its step). A file with 272 or 400 bytes used reads with an empty chain; a hostile value is clamped. The old 24 bit mask stays where it is (her Q5: not carried).
 * **A fatal fall respawns the player dead (her ruling 2026-10-26).** `firefight_kill_volumes` puts the player back on his last safe ground (`okz_place`, as the kill floor does) and kills him there, so a friend can revive him; with no safe ground, or on a no-go cell, he is dead for good. Only INDEX VAULT has a kill volume today.
-* **Proposed defaults, easy to change** (she is asked when she boots; each is one column of `opc_contracts`): QUARANTINE plays as the sentinel side's slot until the waves code has its own side (and as COVENANT where the level has no sentinel).
+* **Proposed defaults, easy to change** (she is asked when she boots; each is one column of `opc_contracts`): QUARANTINE's fixed mix and the guests are the `mix` and `guest` columns (section 11.1).
 * **Hosting (M3 part 2):** `level_firefight_contract(controls, video, music, contract, level, record)` plays a contract on its own level with the chain's side, piece and step `ff_step_of(stars, level)`; the clear, the best score with its step, SUPPLY / EARNED and the unlock are written at the run's end (`ops_chain_clear`, `orun_award_unlock`); `ops_base_open` is also true once contract 5 (THE RUBBLE) is cleared. The calling surface for the menu is [OUTPOST_CHAIN_API.md](OUTPOST_CHAIN_API.md). `level.o` text + rodata +2.9 KB for it (the 27 row table about 2 KB).
 * **Not in this patch:** the MISSIONS/STORY list and card and the HIGH SCORES words (the menu rework), the per-contract story ids and texts (M4), the carnage report's contract line.

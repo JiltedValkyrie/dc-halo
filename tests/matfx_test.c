@@ -173,10 +173,15 @@ static void vehicle_tests(void) {
     matfx_vehicle(1, 10, METAL, near, fwd, 1.0f, 1);
     matfx_update(&fx, 0.0f);
     CHECK(live_particles(BITMAP) == 3, "metal event at 100 %%: %u of 3", live_particles(BITMAP));
-    /* a material the vehicle foot has no effect for */
+    /* a material the vehicle foot has no effect for, and no material at all (255): the default dust, the dirt row (MATFX_MATERIAL_DUST); water never */
     restart(3);
     matfx_vehicle(1, 9, SAND, near, fwd, 1.0f, 1);
-    CHECK(matfx_live() == 0 && matfx_stats()->no_recipe == 1, "sand without recipe");
+    CHECK(matfx_live() == 1 && matfx_stats()->no_recipe == 0 && matfx_stats()->dust_default == 1, "sand without recipe: default dust");
+    matfx_vehicle(1, 9, 255, near, fwd, 1.0f, 1);
+    matfx_vehicle(1, 10, SAND, near, fwd, 1.0f, 1);   /* metallic event on a material without a row: the dirt row of event 9 */
+    CHECK(matfx_live() == 3 && matfx_stats()->dust_default == 3, "no material / metallic: default dust, live %u", matfx_live());
+    matfx_vehicle(1, 9, WATER, near, fwd, 1.0f, 1);
+    CHECK(matfx_live() == 3 && matfx_stats()->no_recipe == 1, "no dust on water");
 
     /* a full table recycles the oldest */
     restart(3);

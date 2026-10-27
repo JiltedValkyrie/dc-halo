@@ -77,6 +77,27 @@ static void frame_glow(void *user, int x, int y, int w, int h) {
         for (int col = x < 0 ? 0 : x; col < x + w && col < f->w; col++) f->pixels[row * f->w + col] = 0;
 }
 
+static menu_icons_t icons;   /* the difficulty icons, NULL until main.c loads /cd/difficulty.argb */
+
+void menu_frame_set_icons(const menu_icons_t *set) { icons.pixels = set ? set->pixels : NULL; }
+
+/* MENU_ICON_W x MENU_ICON_H texels, each blended over the frame (menu_icon_blend), clipped to the frame: about 1100 texels when the page is redrawn */
+int menu_frame_icon(const mw_sink_t *s, unsigned icon, int x, int y) {
+    if (!s || s->rect != frame_rect || !icons.pixels || icon >= MENU_ICONS) return 0;
+    menu_frame_t *f = s->user;
+    const uint16_t *src = icons.pixels + (size_t)icon * MENU_ICON_W * MENU_ICON_H;
+    for (int row = 0; row < MENU_ICON_H; row++) {
+        const int fy = y + row;
+        if (fy < 0 || fy >= f->h) continue;
+        uint16_t *d = f->pixels + fy * f->w;
+        for (int col = 0; col < MENU_ICON_W; col++) {
+            const int fx = x + col;
+            if (fx >= 0 && fx < f->w) d[fx] = menu_icon_blend(d[fx], src[row * MENU_ICON_W + col]);
+        }
+    }
+    return 1;
+}
+
 void menu_frame_sink(mw_sink_t *sink, menu_frame_t *frame) {
     sink->user = frame;
     sink->rect = frame_rect;

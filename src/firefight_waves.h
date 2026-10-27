@@ -53,12 +53,15 @@
 #define FF_MAYHEM_INTERVAL_K 0.5f
 #define FF_GIANTS_MAX 4          /* giants alive at once */
 #define FF_CARRIERS_MAX 4        /* carriers alive at once in a mayhem wave */
-#define FF_ROSTER_MAX 20
+#define FF_ROSTER_MAX 36       /* QUARANTINE resolves the Covenant, the Flood and the sentinels together: 13 + 17 + 5 at most (firefight_mix.h FFM_ENTRIES is the same number) */
 #define FF_HEAVY_LIVE_MAX 2     /* a Hunter is heavy: two at a time */
 
-/* FORERUNNER (OUTPOST O10, Halo: DCE DEPARTURE for the mode): the sentinels, flying (firefight_sentinel.h); offered only with OUTPOST_RELEASE (level.c level_firefight_sides). */
-enum { FF_SIDE_FLOOD, FF_SIDE_COVENANT, FF_SIDE_FORERUNNER, FF_SIDES };
-static const char *const ff_side_names[FF_SIDES] = { "FLOOD", "COVENANT", "FORERUNNER" };
+/* QUARANTINE (her name and her mix, docs/plans/OUTPOST_MISSIONS.md section 11, 2026-10-25; Halo: DCE DEPARTURE for the mode): Covenant, Flood and a few sentinels in the same wave, the sentinels flying
+ * (firefight_sentinel.h). It took the slot of the old sentinel-only third side (value 2), so HALOFIRE rows, menu indices and the chain's side code keep their numbers. Offered only with OUTPOST_RELEASE
+ * (level.c level_firefight_sides). Its rosters are the three groups below (ff_side_groups); the make-up of a wave is firefight_mix.h's (ffm_quar_share: per wave from the seed in free play; a contract's
+ * fixed row, outpost_chain.h opc_contract_t.mix). */
+enum { FF_SIDE_FLOOD, FF_SIDE_COVENANT, FF_SIDE_QUARANTINE, FF_SIDES };
+static const char *const ff_side_names[FF_SIDES] = { "FLOOD", "COVENANT", "QUARANTINE" };
 
 /* One unit the waves can make: the character's model and the actor variant, by tag name (class "mode" and "vtca"), the port's actor kind and faction (gameplay.h
  * GP_*: kind GRUNT 2, JACKAL 3, ELITE 4, HUNTER 5, FLOODCOMBAT 6, INFECTION 7, CARRIER 8, SENTINEL_K 9; faction COVENANT 2, FLOOD 3, SENTINEL 4; level.c asserts them). */
@@ -111,32 +114,45 @@ static const ff_unit_def_t ff_roster_covenant[] = {
 };
 #define FF_ROSTER_COVENANT_COUNT (sizeof(ff_roster_covenant) / sizeof(ff_roster_covenant[0]))
 
-/* FORERUNNER: the sentinel's variants, weakest first (actv body / shield vitality: sentinel and sentinel_defensive 80 / 0, shielded 60 / 60, major 120 / 0, shielded major 80 / 80; all fire the
+/* SENTINELS (QUARANTINE's third group): the sentinel's variants, weakest first (actv body / shield vitality: sentinel and sentinel_defensive 80 / 0, shielded 60 / 60, major 120 / 0, shielded major 80 / 80; all fire the
  * beam, 12 wu). c40 has sentinel, sentinel_defensive, major and shielded major; d40 (and ffmaw, its copy) sentinel_defensive, shielded, major and shielded major; c20 hosts no FIREFIGHT. */
 #define FF_SE "characters\\sentinel\\sentinel"
-static const ff_unit_def_t ff_roster_forerunner[] = {
+static const ff_unit_def_t ff_roster_sentinel[] = {
     { FF_SE, FF_SE, 9, 4, 0 },
     { FF_SE, FF_SE "_defensive", 9, 4, 0 },
     { FF_SE, FF_SE "_shielded", 9, 4, 0 },
     { FF_SE, FF_SE " major", 9, 4, 0 },
     { FF_SE, FF_SE "_shielded major", 9, 4, 0 },
 };
-#define FF_ROSTER_FORERUNNER_COUNT (sizeof(ff_roster_forerunner) / sizeof(ff_roster_forerunner[0]))
+#define FF_ROSTER_SENTINEL_COUNT (sizeof(ff_roster_sentinel) / sizeof(ff_roster_sentinel[0]))
 
-static inline const ff_unit_def_t *ff_roster_table(int side, unsigned *count) {
-    if (side == FF_SIDE_FLOOD) { *count = (unsigned)FF_ROSTER_FLOOD_COUNT; return ff_roster_flood; }
-    if (side == FF_SIDE_FORERUNNER) { *count = (unsigned)FF_ROSTER_FORERUNNER_COUNT; return ff_roster_forerunner; }
+/* The roster groups (firefight_mix.h FFM_G_* in the same order): a side is one group (FLOOD, COVENANT) or all three (QUARANTINE). */
+enum { FF_GROUP_COVENANT, FF_GROUP_FLOOD, FF_GROUP_SENTINEL, FF_GROUPS };
+static const char *const ff_group_names[FF_GROUPS] = { "COVENANT", "FLOOD", "SENTINEL" };
+static inline const ff_unit_def_t *ff_roster_group(int group, unsigned *count) {
+    if (group == FF_GROUP_FLOOD) { *count = (unsigned)FF_ROSTER_FLOOD_COUNT; return ff_roster_flood; }
+    if (group == FF_GROUP_SENTINEL) { *count = (unsigned)FF_ROSTER_SENTINEL_COUNT; return ff_roster_sentinel; }
     *count = (unsigned)FF_ROSTER_COVENANT_COUNT;
     return ff_roster_covenant;
 }
+/* The groups a side's waves are made of, one bit each (FF_GROUP_*). */
+static inline unsigned ff_side_groups(int side) {
+    return side == FF_SIDE_FLOOD ? 1u << FF_GROUP_FLOOD : side == FF_SIDE_QUARANTINE ? (1u << FF_GROUP_COVENANT) | (1u << FF_GROUP_FLOOD) | (1u << FF_GROUP_SENTINEL) : 1u << FF_GROUP_COVENANT;
+}
+_Static_assert(FF_ROSTER_COVENANT_COUNT + FF_ROSTER_FLOOD_COUNT + FF_ROSTER_SENTINEL_COUNT <= FF_ROSTER_MAX, "QUARANTINE's three groups fit the resolved roster");
+
+/* QUARANTINE's sentinels (her section 11: "sentinels are VERY hard to kill ... should be fewer of them/more points"; Halo: DCE DEPARTURE, tuned after a boot): how many may be alive is the SPECIAL cap they
+ * share with the sword commanders (firefight_mix.h FF_SPECIAL_CAP_BY_DIFFICULTY). A contract whose fixed make-up has no sentinel share (KEYES) loads none. Each sentinel kill counts FF_SENTINEL_SCORE_K kills
+ * in the wave's score (3x a unit of the same roster weight: a wave's points are wave x kills). */
+#define FF_SENTINEL_SCORE_K 3u
 
 /* 1 when `model` (a model tag name) is the character model of a unit of any side's roster: an OUTPOST / FIREFIGHT enemy. The allies (the Chief bots, the marine recruits) are on no roster.
  * level.c model_row loads such a model at its lowest tier (her ruling 2026-10-27: "All enemies should be lowest tier on Outpost"). */
 static inline int ff_roster_enemy_model(const char *model) {
     if (!model) return 0;
-    for (int side = 0; side < FF_SIDES; side++) {
+    for (int group = 0; group < FF_GROUPS; group++) {
         unsigned n;
-        const ff_unit_def_t *r = ff_roster_table(side, &n);
+        const ff_unit_def_t *r = ff_roster_group(group, &n);
         for (unsigned i = 0; i < n; i++)
             if (!strcmp(r[i].model, model)) return 1;
     }
@@ -380,7 +396,7 @@ static inline void ff_dir_go_endless(ff_dir_t *d) {
 }
 
 /* ---- style and score (user 2026-10-24) ----
- * wave score = wave * kills in the wave + health at the end of the wave (0..100) * style points of the wave * 0.14, rounded; the run's score is the sum of the waves'.
+ * wave score = wave * kills in the wave (a QUARANTINE sentinel counts FF_SENTINEL_SCORE_K) + health at the end of the wave (0..100) * style points of the wave * 0.14, rounded; the run's score is the sum of the waves'.
  * Style per kill: headshot 3, melee 2, grenade 2, roadkill 4, airborne 2, a weapon taken from an enemy +1; a multikill (a kill within 3 s of the last) +1 each kill after
  * the first of the run of kills; a wave with no damage taken +10 at its end. */
 #define FF_STYLE_HEADSHOT 3u
@@ -399,18 +415,20 @@ enum { FF_C_MAYHEM = 256, FF_C_HEADSHOT = 1, FF_C_MELEE = 2, FF_C_GRENADE = 4, F
 
 typedef struct {
     unsigned kills, style;
+    unsigned kill_pts;      /* the kills the score counts: a QUARANTINE sentinel FF_SENTINEL_SCORE_K, every other kill 1 */
     unsigned run;           /* kills in the current multikill run */
     float last_kill;        /* clock of the last kill, negative: none */
     int damaged;
 } ff_wave_t;
 
-static inline void ff_wave_reset(ff_wave_t *w) { w->kills = w->style = w->run = 0; w->last_kill = -100.0f; w->damaged = 0; }
+static inline void ff_wave_reset(ff_wave_t *w) { w->kills = w->style = w->run = w->kill_pts = 0; w->last_kill = -100.0f; w->damaged = 0; }
 
 /* A kill at clock `now`. flags: FF_K_*, 0 when the player did not make it (it still counts as a kill of the wave, with no style). Returns the style points earned
  * and sets *callouts (FF_C_* bits). */
-static inline unsigned ff_wave_kill(ff_wave_t *w, float now, unsigned flags, unsigned *callouts) {
+static inline unsigned ff_wave_kill_weighted(ff_wave_t *w, float now, unsigned flags, unsigned weight, unsigned *callouts) {
     unsigned pts = 0, c = 0;
     w->kills++;
+    w->kill_pts += weight;
     if (flags & FF_K_HEADSHOT) { pts += FF_STYLE_HEADSHOT; c |= FF_C_HEADSHOT; }
     if (flags & FF_K_MELEE) { pts += FF_STYLE_MELEE; c |= FF_C_MELEE; }
     if (flags & FF_K_GRENADE) { pts += FF_STYLE_GRENADE; c |= FF_C_GRENADE; }
@@ -426,6 +444,7 @@ static inline unsigned ff_wave_kill(ff_wave_t *w, float now, unsigned flags, uns
     *callouts = c;
     return pts;
 }
+static inline unsigned ff_wave_kill(ff_wave_t *w, float now, unsigned flags, unsigned *callouts) { return ff_wave_kill_weighted(w, now, flags, 1u, callouts); }
 static inline int ff_wave_score(int wave, unsigned kills, float health_end, unsigned style) {
     if (health_end < 0.0f) health_end = 0.0f;
     if (health_end > 100.0f) health_end = 100.0f;
@@ -435,7 +454,7 @@ static inline int ff_wave_score(int wave, unsigned kills, float health_end, unsi
 static inline int ff_wave_close(ff_wave_t *w, int wave, float health_end, unsigned *callouts) {
     *callouts = 0;
     if (!w->damaged) { w->style += FF_STYLE_NO_DAMAGE; *callouts = FF_C_NO_DAMAGE; }
-    return ff_wave_score(wave, w->kills, health_end, w->style);
+    return ff_wave_score(wave, w->kill_pts, health_end, w->style);
 }
 
 #endif

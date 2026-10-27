@@ -57,10 +57,10 @@ int main(void) {
     /* the roster tables: names, kinds, factions, heavy only the hunter */
     {
         unsigned n;
-        const ff_unit_def_t *t = ff_roster_table(FF_SIDE_FLOOD, &n);
+        const ff_unit_def_t *t = ff_roster_group(FF_GROUP_FLOOD, &n);
         CHECK(n == 17 && n <= FF_ROSTER_MAX);
         for (unsigned i = 0; i < n; i++) CHECK(t[i].model && t[i].variant && t[i].faction == 3 && t[i].kind >= 6 && t[i].kind <= 8 && !t[i].heavy);
-        t = ff_roster_table(FF_SIDE_COVENANT, &n);
+        t = ff_roster_group(FF_GROUP_COVENANT, &n);
         CHECK(n == 13 && n <= FF_ROSTER_MAX);
         unsigned heavy = 0;
         for (unsigned i = 0; i < n; i++) { CHECK(t[i].faction == 2 && t[i].kind >= 2 && t[i].kind <= 5); heavy += t[i].heavy; }
@@ -246,6 +246,7 @@ int main(void) {
         now += 5.0f;
         CHECK(ff_wave_kill(&w, now, FF_K_PLAIN | FF_K_GRENADE | FF_K_LOOTED, &c) == 3 && c == (FF_C_GRENADE | FF_C_LOOTED));   /* a new run */
         CHECK(ff_wave_kill(&w, now + 0.5f, 0, &c) == 0 && c == 0);   /* not the player's: counts a kill, no style, the chain is untouched */
+        CHECK(w.kill_pts == w.kills);   /* plain kills weigh 1 */
         CHECK(w.kills == 5 && w.style == 10);
         CHECK(ff_wave_kill(&w, now + 1.0f, FF_K_PLAIN | FF_K_AIRBORNE | FF_K_ROADKILL, &c) == 2 + 4 + 1 && (c & FF_C_MULTIKILL));
         const unsigned style_before = w.style;

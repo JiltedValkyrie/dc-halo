@@ -40,6 +40,9 @@ OUTPOST_REPO_FILES = {outpost_roster.BIN_NAME: outpost_roster.roster_bytes, outp
 ROOT = Path(__file__).resolve().parents[2]
 B = ROOT / "assets_build"
 FIREFIGHT_HOSTS = ("c40", "d40", "b30")   # the maps that host FIREFIGHT (src/level.c firefight_host)
+# FIREFIGHT / OUTPOST buy terminal (src/ff_terminal.h; Halo: DCE DEPARTURE): every map a run or an OUTPOST contract is hosted on carries the cryo bay's computer bank
+# (ff_terminal_model.py copies it from the built a10 / d40, which have it in their own tags; a10 is built by build_a10.py and needs no copy)
+FF_TERMINAL_MAPS = ("a30", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
 T = "tools/assets/"
 
 # OpenCE main/main.c:712 scenario_paths, and the release disc of each (docs/MAPS.md)
@@ -178,6 +181,8 @@ def steps(name):
     module = campaign_maps.load(name)
     if module is not None and name not in BUILT_BY_A10 and campaign_maps.cinematic_scenes(module):   # baked cutscenes (d40 x70): after the package (inventory, scripts) and the models / anims
         table["cinematics"] = [T + "build_cinematics.py", *m]
+    if name in FF_TERMINAL_MAPS:   # last: it appends to the tags, bitmaps and models steps' output (a later --only of one of them needs --only ff-terminal again)
+        table["ff-terminal"] = [T + "ff_terminal_model.py", *m]
     if name == CREDITS_MAP:   # the credits roll's music (src/credits.h): the last campaign map ends on it
         table["credits-audio"] = [T + "export_credits_audio.py", *m, "--rate", str(CREDITS_RATE)]
         table["credits-art"] = [T + "build_credits_art.py", *m]   # the picture carousel behind the roll (src/credits_art.h): <map>/credits_art.pak, staged to the ROOT of every disc
