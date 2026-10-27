@@ -148,12 +148,12 @@ class A10Tests(unittest.TestCase):
         self.assertTrue(all(s["ducking"]["applied"] for s in self.data["scenes"]))
 
     def test_every_source_object_row_carries_the_distances_the_port_hears_it_with(self):
-        """Piece D (2026-10-22): the compiler bakes the snd!'s minimum and maximum distance into each SOUND row with a source object (70 rows, scripted dialog player 3 to 20 wu); the
+        """Piece D (2026-10-22): the compiler bakes the snd!'s minimum and maximum distance into each SOUND row with a source object (71 rows: the x20 handover line also merged into x20, scripted dialog player 3 to 20 wu); the
         shipped cinematics.bin must hold the same values (rebuild with build_a10.py campaign when this fails)."""
         for name, summary in self.data["summary"].items():
             self.assertNotIn("unspatialized", summary, name)
         rows = [r for s in self.data["scenes"] for r in s["rows"] if r["op"] == self.au.bc.SOUND and r["values"] and r["values"][0] >= 0]
-        self.assertEqual(len(rows), 70)
+        self.assertEqual(len(rows), 71)   # 0326010: x20 carries the x20_handover Keyes line too (tick 4186 + 65)
         self.assertTrue(all(r["values"][1:3] == [3.0, 20.0] for r in rows))
         data = (A10 / "campaign" / "cinematics.bin").read_bytes()
         scene_count = struct.unpack_from("<I", data, 8)[0]
@@ -191,7 +191,7 @@ class A10Tests(unittest.TestCase):
     def test_the_scene_counts_the_doc_quotes(self):
         counts = {s["name"]: (sum(1 for r in s["rows"] if r["op"] == self.au.bc.SOUND), sum(1 for r in s["rows"] if r["op"] == self.au.bc.MUSIC),
                               sum(1 for r in s["rows"] if r["op"] == self.au.bc.EFFECT)) for s in self.data["scenes"]}
-        self.assertEqual(counts, {"x10": (42, 7, 1), "x20": (39, 4, 5), "x30": (16, 5, 30), "x20_handover": (1, 0, 0)})
+        self.assertEqual(counts, {"x10": (42, 7, 1), "x20": (40, 4, 5), "x30": (16, 5, 30), "x20_handover": (1, 0, 0)})
         x10 = next(s for s in self.data["scenes"] if s["name"] == "x10")
         self.assertEqual(len(x10["not_played"]), 6)                                    # hangar_2: the sgt05 lines of the other three difficulties (game_difficulty_get_real 0, 2, 3)
         self.assertEqual({n["script"] for n in x10["not_played"]}, {"hangar_2"})

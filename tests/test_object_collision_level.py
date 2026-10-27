@@ -30,7 +30,7 @@ HARNESS = r'''
 #include "collision.h"
 #include "objcoll.h"
 typedef struct { uint32_t tag; } model_t;
-typedef struct { uint16_t model; uint8_t hidden, kind, absent; float pos[3], r[9], scale; } placement_t;
+typedef struct { uint16_t model; uint8_t hidden, kind, absent, ff_terminal; float pos[3], r[9], scale; } placement_t;
 static model_t models[2]={{100},{200}};
 static placement_t placements[8];
 static uint32_t placement_count;

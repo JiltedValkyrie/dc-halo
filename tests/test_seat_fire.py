@@ -102,7 +102,7 @@ class LevelWiring(unittest.TestCase):
         block = view[start:view.index("weapon_audio_silence();", start)]
         self.assertIn("seat_fire_clip_dir(&player_seat_aim, fire_dir);", block)                                    # units.c:7543
         self.assertIn("aim_projectile(&ap, &aim_cur, cam, aim_base, hit, fire_dir);", block)                      # the autoaim bends the clipped aim
-        self.assertIn("!control_latch && !seated_fire, dt)", block)                                               # players.c:4858-4866: seated, the action press is the exit
+        self.assertIn("!control_latch && !seated_fire && !(firefight_mode && ff_term.offer), dt)", block)                                               # players.c:4858-4866: seated, the action press is the exit
         self.assertIn("seated_fire ? player_seat_aim.muzzle : cam, fire_dir)", block)
         # weapons.c:2405-2445 + units.c:4992-5002: the shot leaves the hand moved onto the seat camera's line (the cyborg fires from camera), its tracer the hand
         self.assertIn("fire_player_shot(fire_dir, seated_fire ? seat_origin : NULL, seated_fire ? player_seat_aim.muzzle : NULL);", block)
