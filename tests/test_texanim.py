@@ -173,12 +173,15 @@ class ConverterTests(unittest.TestCase):
         node = {"a in": "body vitality", "b in": "none", "c in": "random constant", "d in": "none",
                 "unit a in": "none", "unit b in": "mouth aperture", "unit c in": "none", "unit d in": "can blink",
                 "vehicle a in": "hover", "vehicle b in": "none", "vehicle c in": "none", "vehicle d in": "none"}
-        kinds, values = ta.rest_incoming(SimpleNamespace(node=node))
+        kinds, values, _ = ta.rest_incoming(SimpleNamespace(node=node))
         self.assertEqual(kinds, [ta.IN_VEHICLE, ta.IN_MOUTH, ta.IN_REST, ta.IN_REST])
         self.assertEqual(values, [0.0, 0.0, 0.5, 1.0])
         dev = {"a in": "none", "b in": "none", "c in": "none", "d in": "none", "device a in": "power", "device b in": "position",
                "device c in": "none", "device d in": "none"}
-        self.assertEqual(ta.rest_incoming(SimpleNamespace(node=dev))[1], [1.0, 0.0, 0.0, 0.0])
+        kinds, values, modes = ta.rest_incoming(SimpleNamespace(node=dev))
+        self.assertEqual(values, [1.0, 0.0, 0.0, 0.0])
+        self.assertEqual(kinds, [ta.IN_REST, ta.IN_DEVICE, ta.IN_REST, ta.IN_REST])   # power keeps the rest value; position reads the live device
+        self.assertEqual(modes, [0, ta.DEVICE_MODES.index("position"), 0, 0])
 
 
 def dcmd_v2(with_env=True, with_tier=True):
@@ -297,6 +300,86 @@ class RealMapTests(unittest.TestCase):
                 self.assertEqual(maps[drawn[0]]["map"].tag.index, bm, t.path)
                 checked += 1
         self.assertGreater(checked, 50)
+
+
+class BridgeDeckTests(unittest.TestCase):
+    """The a30 torpedo bridge deck fades with the machine's position (BRIDGE.md): the section the converter writes for model 1924, evaluated at positions
+    0 / 0.5 / 0.75 / 1 through tests/texanim_device_test.c with the live device input, gives gain 0 / 0 / 0.5 / 1."""
+    def test_gain_follows_the_device_position(self):
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("host gcc unavailable")
+        try:
+            import halotags as ht
+            m = ht.load_map("a30")
+        except Exception as e:  # noqa: BLE001  (needs the user's xiso)
+            self.skipTest(f"a30 map unavailable: {e!r}")
+        tag = next((t for t in m.find("mode") if t.index == 1924), None)
+        if tag is None:
+            self.skipTest("a30 model 1924 not found")
+        shaders = [s for s in tag.node["shaders"] if s["shader"]]
+        section = ta.model_section(m, tag, shaders)
+        self.assertTrue(section)
+        with tempfile.TemporaryDirectory() as tmp:
+            blob, exe = Path(tmp) / "bridge.bin", Path(tmp) / "device.exe"
+            blob.write_bytes(section)
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+                            str(ROOT / "tests/texanim_device_test.c"), str(ROOT / "src/objfunc.c"), "-lm", "-o", str(exe)], check=True)
+            run = subprocess.run([str(exe), str(blob)], capture_output=True, text=True, cwd=tmp)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertTrue(run.stdout.rstrip().endswith("ok"), run.stdout)
+
+    def _gain_run(self, section):
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("host gcc unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            blob, exe = Path(tmp) / "bridge.bin", Path(tmp) / "device.exe"
+            blob.write_bytes(section)
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+                            str(ROOT / "tests/texanim_device_test.c"), str(ROOT / "src/objfunc.c"), "-lm", "-o", str(exe)], check=True)
+            return subprocess.run([str(exe), str(blob)], capture_output=True, text=True, cwd=tmp)
+
+    def test_synthetic_bridge_power_function_without_the_xiso(self):
+        """A hand built `bridge power` (a in = position, scale by a in, clip and normalize [0.5, 1]) and a record fading by A out: gain 0 / 0 / 0.5 / 1."""
+        import object_functions as of
+        fn = dict(flags=0, inverse_period=0.0, scale_period_by=0, wave=of.WAVES.index("one"), scale_function_by=1, wobble_wave=0, wobble_period=0.0,
+                  wobble_magnitude=0.0, square_threshold=0.0, step_count=0, map_to=0, inverse_step=0.0, inverse_sawtooth=0.0, add=0, scale_result=0,
+                  bounds_mode=of.BOUNDS.index("clip and normalize"), turn_off=-1, lower=0.5, upper=1.0, inverse_bounds=2.0, scale_by=0.0)
+        head = bytearray(ta.MODEL_HEADER.pack(1, 0, 1, ta.IN_DEVICE, 0, 0, 0, 0.0, 0.0, 0.0, 0.0))
+        head[24:28] = bytes([ta.DEVICE_MODES.index("position"), 0, 0, 0])
+        section = bytes(head) + of.pack(fn) + ta.pack_record(record(flags=ta.GAIN, fade_src=1))
+        run = self._gain_run(section)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertTrue(run.stdout.rstrip().endswith("ok"), run.stdout)
+
+    def test_model_section_writes_the_device_modes_and_leaves_other_objects_alone(self):
+        shader = chicago([fmap(5, **{"v animation function": "slide"})], fade="a out")
+        shaders = [{"shader": shader}]
+        tag = SimpleNamespace(index=5, path="x")
+
+        def section(node):
+            obj = SimpleNamespace(cls="mach", path="x", node=dict(node, model=SimpleNamespace(tag=SimpleNamespace(index=5))))
+            return ta.model_section(SimpleNamespace(tags=[obj]), tag, shaders)
+        none = {"a in": "none", "b in": "none", "c in": "none", "d in": "none"}
+        dev = section(dict(none, **{"device a in": "position", "device b in": "change in position", "device c in": "power"}))
+        self.assertEqual(list(dev[4:8]), [ta.IN_DEVICE, ta.IN_DEVICE, ta.IN_REST, ta.IN_REST])
+        self.assertEqual(list(dev[24:28]), [ta.DEVICE_MODES.index("position"), ta.DEVICE_MODES.index("change in position"), 0, 0])
+        power = section(dict(none, **{"device a in": "power"}))   # power keeps the rest value 1: bytes 24..31 stay zero, as a blob made before IN_DEVICE
+        old = ta.MODEL_HEADER.pack(0, 0, 1, ta.IN_REST, 0, 0, 0, 1.0, 0.0, 0.0, 0.0)
+        self.assertEqual(power[:32], old)
+        self.assertEqual(power[24:32], bytes(8))
+
+    def test_the_runtime_feeds_the_device_input(self):
+        source = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        start = source.index("static void texanim_object(")
+        body = source[start:start + 2500]
+        self.assertIn("TEXANIM_IN_DEVICE", body)
+        self.assertIn("device_function_inputs(&devices.dev[pl->device]", body)
+        self.assertIn("cinema_devices", body)   # a baked scene that runs the machines (cutscene_bridge)
+        header = (ROOT / "src/texanim.h").read_text(encoding="utf-8")
+        self.assertIn("TEXANIM_IN_DEVICE = 5", header)
+        self.assertEqual(ta.IN_DEVICE, 5)
 
 
 if __name__ == "__main__":

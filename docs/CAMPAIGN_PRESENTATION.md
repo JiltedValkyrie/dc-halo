@@ -1174,6 +1174,18 @@ shields, the Warthog's speedometer needle and velocity decal, marines' eyes, the
 `tests/texanim_test.c`), `tools/assets/texanim.py` (records; `python tools/assets/texanim.py census a10` lists them), hooks in `src/level.c`
 (`draw_chunk`, `draw_part`, `gsky_draw`), periodic and object functions from `src/objfunc.c` (phase B2, shared).
 
+## Device inputs (a30 bridge deck, 2026-10-26)
+
+A machine's or control's `device a..d in` function inputs (`position`, `change in position`, `locked`, `delay`) read the live device
+(`devices/devices.c:297-298 device_export_function_values`). The converter gave them the rest value 0, so the a30 torpedo bridge deck (schi `torpedo bridge`, additive,
+fade source A out = `bridge power`: scale by `a in` = position, clip and normalize [0.5, 1]) drew at gain 0 and was invisible although its collision worked.
+`tools/assets/texanim.py` now marks such inputs `IN_DEVICE` (5) with their `OBJFUNC_DEVICE_*` mode in header bytes 24..27; `level.c texanim_object` feeds
+`objfunc_device_input` from `devices.dev[pl->device]` (the same `device_function_inputs` block as the dynamic lights) in the campaign's play and in a baked scene that runs
+its machines (`cinema_devices`, a30 `cutscene_bridge`), else the rest value. Power inputs keep the rest value 1, so those blobs are byte identical. Census:
+`python tools/assets/texanim.py census-device a30 ...`. Serial: `TEXANIM DEV: model N reads device inputs ...` at load, `TEXANIM DEV live: model N A out x` once per model
+when the fade leaves 0. Remaining difference: one texture per shader, so the three sliding pulse layers of the deck (`bridge energy pulse`) are not drawn: the deck glows
+statically once the bridge is out (a second additive pass needs her yes). Maps rebaked: a30, c10 (the other models only changed header bytes).
+
 ## What OpenCE does (CONFIRMED, `<OpenCE checkout>/source`)
 
 - `shaders/shaders.c:563-697 shader_texture_animation_evaluate`: per axis u, v, r: `periodic_function_evaluate(function, (phase + time) / period)`

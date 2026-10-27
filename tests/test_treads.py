@@ -32,7 +32,7 @@ class BakeTests(unittest.TestCase):
     def test_tread_inputs_get_their_own_kinds(self):
         node = {"a in": "none", "b in": "none", "c in": "none", "d in": "none", "unit a in": "none", "unit b in": "none", "unit c in": "driver seat power",
                 "unit d in": "none", "vehicle a in": "left tread position", "vehicle b in": "right tread position", "vehicle c in": "none", "vehicle d in": "engine hack"}
-        kinds, values = ta.rest_incoming(_Obj(node))
+        kinds, values, _ = ta.rest_incoming(_Obj(node))
         self.assertEqual(kinds, [ta.IN_TREAD_LEFT, ta.IN_TREAD_RIGHT, ta.IN_REST, ta.IN_VEHICLE])   # the b40 Scorpion's inputs
         self.assertEqual(values, [0.0, 0.0, 0.0, 0.0])
 

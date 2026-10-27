@@ -139,6 +139,11 @@ static void vehicle_defs_load(const char *path, const char *preview, const char 
 static void vehicle_coll_load(const char *pak, const char *feat) { (void)pak; (void)feat; }   /* VEHICLES B: tests/test_vehcoll.py */
 static void vehicle_defs_free(void) {}
 static void vehicle_player_clear(void) {}   /* P-B4: the player's seat; the harness has none */
+static int player_vehicle=-1,firefight_mode;   /* campaign_events ejects a seated player at a teleport; give_starting_profile's log skips a FIREFIGHT run */
+static void vehicle_player_leave(void) {}
+static void vehicle_movie_keep_save(void) {}   /* the Warthog table kept across a baked scene */
+static void vehicle_movie_keep_drop(void) {}
+static int disc_single_image(void) { return 0; }   /* level.c's single-image rule (11fa581) */
 static int vehicle_moving_near_player(void) { return 0; }   /* P-B5: game_safe_to_save's vehicle rule; no vehicles here */
 static int vehicle_campaign_query(void *user, uint32_t kind, uint32_t name, uint32_t code, float point[3]) { (void)user; (void)kind; (void)name; (void)code; (void)point; return 0; }
 static void vehicle_script_event(const campaign_event_t *e) { (void)e; }
@@ -238,7 +243,7 @@ int main(int argc,char **argv) {
         char wpath[512];snprintf(wpath,sizeof wpath,"%s",argv[1]);
         for(int cut=0;cut<2;cut++){char *a=strrchr(wpath,'/'),*b=strrchr(wpath,'\\');if(b>a)a=b;assert(a);*a=0;}   /* <map>/campaign/<map>.dccp -> <map> */
         strcat(wpath,"/weapons.bin");
-        assert(weapon_defs_load_file(wpath)==0);
+        if(weapon_defs_load_file(wpath)!=0) { printf("harness: no weapons.bin at %s\n",wpath);return 4; }   /* not an assert: it must survive NDEBUG */
     }
     campaign_snapshot_t watched;
     static gameplay_t watched_combat;

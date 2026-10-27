@@ -35,8 +35,9 @@
 #define TEXANIM_GAIN 2u                  /* the colour follows the object's framebuffer fade function (fade_src) */
 #define TEXANIM_NONE 0xFFu               /* per shader / material lookup: no record */
 enum { TEXANIM_IN_REST = 0, TEXANIM_IN_VEHICLE = 1, TEXANIM_IN_MOUTH = 2,   /* model header: where an incoming value a..d comes from */
-       TEXANIM_IN_TREAD_LEFT = 3, TEXANIM_IN_TREAD_RIGHT = 4 };   /* 9c TREADS: units/vehicles.c:716-722 `left / right tread position` = tread / wheel circumference (an older
+       TEXANIM_IN_TREAD_LEFT = 3, TEXANIM_IN_TREAD_RIGHT = 4,   /* 9c TREADS: units/vehicles.c:716-722 `left / right tread position` = tread / wheel circumference (an older
                                                                    * reader takes them as rest values, 0: the treads hold still, as before) */
+       TEXANIM_IN_DEVICE = 5 };   /* a machine / control input (`device a..d in`): the live device through objfunc_device_input(in_mode), in_rest while no device is live */
 
 /* The 80 byte record, as on disk (little endian). index: the DCMD shader / DCBS material it belongs to. */
 typedef struct {
@@ -57,7 +58,8 @@ typedef struct {
     uint16_t rec_count;
     uint8_t in_kind[4];                  /* TEXANIM_IN_* per incoming a..d */
     float in_rest[4];                    /* the incoming value at rest (tools/assets/texanim.py rest_incoming) */
-    uint8_t pad[8];
+    uint8_t in_mode[4];                  /* OBJFUNC_DEVICE_* per incoming a..d where in_kind is TEXANIM_IN_DEVICE (0 otherwise); zero in a blob without device inputs */
+    uint8_t pad[4];
 } texanim_model_hdr_t;
 _Static_assert(sizeof(texanim_model_hdr_t) == TEXANIM_MODEL_HEADER_BYTES, "texanim model header");
 

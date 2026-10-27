@@ -404,6 +404,8 @@ Runtime (`src/devices.c` `device_controls_parse`, `device_control_bind`, `device
 
 The bridge itself:
 
+- **The Warthog stays.** OpenCE `cutscene_bridge` only teleports the players (`object_teleport`, `hs_object_orient` ends a seat) and destroys the scene's own chief and rifle; no script touches `@jeep`, and a BSP switch keeps every object (`objects.c` `objects_disconnect_from_structure_bsp` / `objects_reconnect_to_structure_bsp`). The port's baked scene reloads the BSP and every load empties the vehicle table, so `level_campaign` copies the table before the scene (`vehicle_movie_keep_save`) and the gameplay load puts it back (`vehicle_movie_keep_apply`, same BSP only), before `save_cave_bridge` takes its checkpoint. The cave exit to a30_b still starts empty (open item, docs/VEHICLES.md).
+
 - **Collision.** `campaign_maps/a30.py COLLIDING_MACHINES` lists the torpedo_bridge mach tag; `convert_campaign.machine_collides` sets the collider bit of its row and `convert_door_collision.py` bakes its
   coll tag (4 nodes) into `doorcoll.pak` (it was an empty 16 byte file: the `\doors\` filter). The bake checks the coll vertices against the model bounds with 0.5 wu of slack for such a machine
   (this slab sticks out of the mesh by 0.24 wu). OpenCE collides every machine; a10's lights, displays and the lifepod device stay without collision on purpose (item 8 of the Devices list), which
