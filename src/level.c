@@ -161,7 +161,7 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #include "pilot_fire.h"   /* the AI fighter pilot's fire-state machine (tests/banshee_pilot_fire_test.c) */
 #include "sh4dow_dc.h"   /* third_party/sh4dow-dc/include: the soft limb self-shadow library (head_ss_*) */
 #include "head_ss_cache.h"   /* head_ss_*'s pack cache and vertex runs (tests/head_ss_cache_test.c) */
-#include "sh4der_blade.h"   /* third_party/sh4der-core/include: SH4DER-CORE's blade effect, the tube / blocker glow of a material group (the energy sword's blades, sh4der_blade_*) */
+#include "sh4der_bloom.h"   /* third_party/sh4der-core/include: SH4DER-CORE's blade effect (the tube / blocker glow of a material group: the energy sword's blades, sh4der_blade_*) and its bloom (sh4der_bloom_*) */
 #include "sh4der_holo.h"   /* CORTANA2: SH4DER-CORE's holo effect: Cortana's chest core constants (SH4DER_HOLO_*) and the shared breath span (SH4DER_BREATH_SPAN) */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
@@ -584,6 +584,9 @@ static float glass_rgb[3] = { .68f, .78f, .88f };
  * (OpenCE objects/widgets/glow.c: 64 particles each turning round the blade at 1 rad/s), which the port does not render. */
 static pvr_poly_hdr_t sh4der_header;
 static sh4der_blade_params_t sh4der_params;
+static sh4der_blade_params_t sh4der_params_white;   /* the viewer's GLOW MAX WHITE: the same masks white-hot (sh4der_blade_params_white), never a flat fill */
+static sh4der_bloom_params_t sh4der_bloom_game, sh4der_bloom_max;   /* docs/plans/SH4DER_BLOOM.md: the game's bloom, MAX WHITE's */
+static int sh4der_white;   /* DREAMCAST MAGIC LIGHT > GLOW = MAX WHITE (gallery_ui.h): set only around the viewer's draws, 0 everywhere else */
 static int glass_tint_on;   /* draw_chunk: the chunk is being drawn as the glass tint pass (XF_GLASS whatever its kind) */
 static uint8_t draw_alpha = 255;
 static uint8_t draw_kind;
@@ -1253,6 +1256,9 @@ static void make_glass_header(void) {
     c.blend.dst = PVR_BLEND_ONE;
     pvr_poly_compile(&sh4der_header, &c);
     sh4der_blade_params_default(&sh4der_params);   /* the shipped sword (SH4DER_BLADE_* in sh4der_blade.h; her rulings 2026-10-26) */
+    sh4der_blade_params_white(&sh4der_params_white);
+    sh4der_bloom_params_default(&sh4der_bloom_game);   /* her approval 2026-10-26 ('okay try that'): brighter, way more at the top */
+    sh4der_bloom_params_max(&sh4der_bloom_max);
 }
 
 /* A linear scan of every texture of the pak. The HUD asks twice per sprite every frame (level_hud_texture, level_hud_size: about 100 asks,
@@ -4243,6 +4249,7 @@ typedef struct {
     uint32_t meter_mask;        /* bit per shader (first 32): a MODEL_SHADER_METER gauge */
     uint32_t sh4der_mask;       /* bit per shader (first 32): a MODEL_SHADER_SH4DER group, drawn untextured with the sh4der glow (sh4der_part_vertices) */
     float sh4der_rgb[3];        /* that group's colour: its base map's average, brightest channel 1 (load_model_sh4der) */
+    float sh4der_edge[3], sh4der_core[3];   /* its ramp (sh4der_ramp_colours): the blue EDGE and white-hot CORE CE's blade texels run between */
     uint8_t *num_digit;         /* per shader: its digit position (the shader permutation) */
     uint32_t *num_base;         /* per shader: the digit bitmap tag, one bitmap per digit */
     uint8_t *num_frames;        /* per shader: the bitmaps of num_base (load time scan; the pak lists them contiguous, in data index order) */
@@ -5388,6 +5395,7 @@ static int load_model(model_t *m, const model_row_t *row) {
     m->rain_tex = rain_shader;
     m->detail = load_model_detail(d, size, h[7], m->shaders, m->kind);
     load_model_sh4der(m, d, size, h[7]);
+    sh4der_ramp_colours(m->sh4der_rgb, 0.0f, m->sh4der_edge, m->sh4der_core);
     m->env = load_model_env(d, size, h[7], m->shaders, m->kind, m->tex);
     m->tier = model_tier_table(d, size, m->perms);
     load_model_texanim(m, d, size, h[7]);
@@ -7880,6 +7888,10 @@ static void build_ctx(const model_t *m, const placement_t *pl, const anim_mat_t 
     draw_ctx.skinned = skin != NULL;
     if (!skin) {
         draw_ctx.node[0] = base;
+        const float *e = base.elem;   /* row[0] as the skinned loop fills it: sh4der_bloom_draw reads it (an unskinned sword: held, dropped, the viewer's) */
+        draw_ctx.row[0][0] = shz_vec4_init(e[0], e[3], e[6], e[9]);
+        draw_ctx.row[0][1] = shz_vec4_init(e[1], e[4], e[7], e[10]);
+        draw_ctx.row[0][2] = shz_vec4_init(e[2], e[5], e[8], e[11]);
         draw_ctx.light[0] = shz_vec3_scale(lm, k127);
         draw_ctx.light1[0] = shz_vec3_scale(lm1, k127);
         return;
@@ -8572,18 +8584,58 @@ static uint32_t sh4der_phase;          /* draw_weapon_mesh: 57 x the holder's ac
 static uint32_t sh4der_tick(void) {
     return campaign_mode && !cinema_mode ? gameplay.tick : (uint32_t)(timer_ms_gettime64() * 30 / 1000);
 }
-/* After the base pass wrote xf: every vertex of the group takes the group's colour x its sh4der intensity (the vertex record's x y z: bind model
- * space, the sword's blade node space). The base pass's lighting / tint is replaced; the packed copy of an unclipped vertex as well. */
+/* After the base pass wrote xf: every vertex of the group takes its sh4der intensity k on the group's ramp, mix(EDGE, CORE, k^2) x k (the vertex
+ * record's x y z: bind model space, the sword's blade node space): dim parts the saturated blue of CE's blade texels, the tube peaks white-hot
+ * (docs/plans/SH4DER_BLOOM.md). The viewer's MAX WHITE takes the white ramp over the white-hot frame: the masks still show. The base pass's
+ * lighting / tint is replaced; the packed copy of an unclipped vertex as well. */
+static const float sh4der_white_rgb[3] = { 1.0f, 1.0f, 1.0f };
 static __attribute__((noinline)) void sh4der_part_vertices(const model_t *m, const uint8_t *src, uint32_t vertex_count) {
     const uint32_t alpha = (uint32_t)draw_alpha << 24;
-    const float r = m->sh4der_rgb[0] * brightness, g = m->sh4der_rgb[1] * brightness, b = m->sh4der_rgb[2] * brightness;
+    const float *edge = sh4der_white ? sh4der_white_rgb : m->sh4der_edge, *core = sh4der_white ? sh4der_white_rgb : m->sh4der_core;
     for (uint32_t i = 0; i < vertex_count; i++) {
         const float *v = (const float *)(src + i * 24);
-        const float k = sh4der_blade_intensity(&sh4der_fr, v[0], v[1], v[2]);
+        float c[3];
+        sh4der_ramp_(edge, core, sh4der_blade_intensity(&sh4der_fr, v[0], v[1], v[2]), c);
         float *o = &xf[i * XF_STRIDE];
-        o[5] = r * k; o[6] = g * k; o[7] = b * k;
+        o[5] = c[0] * brightness; o[6] = c[1] * brightness; o[7] = c[2] * brightness;
         if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD))) xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
     }
+}
+
+/* The sword's bloom (docs/plans/SH4DER_BLOOM.md, her approval 2026-10-26): once per model draw, right after its first SH4DER part (sh4der_fr is this
+ * instance's frame, sh4der_header is the current header): a ribbon along the blade and a disc at its tip, 22 triangles, from the camera's position in
+ * the blade's space. Through the part's own model -> view matrix (draw_ctx.row: node 1, the blades, when skinned), then clip_emit (near plane and
+ * guard band) like a clipped model triangle: untextured, added, depth tested, no depth write, unfogged. A Dreamcast stand-in for CE's glow
+ * widgets' halo (objects/widgets/glow.c), which the port does not render. */
+static void sh4der_bloom_draw(const model_t *m) {
+    const shz_vec4_t *row = draw_ctx.row[draw_ctx.skinned && m->nodes > 1 ? 1 : 0];
+    const float s2 = row[0].x * row[0].x + row[0].y * row[0].y + row[0].z * row[0].z;
+    if (!(s2 > 1e-12f) || verts_left <= 3 * SH4DER_BLOOM_TRIS) return;
+    const float inv_s2 = shz_invf_fsrra(s2);
+    float eye[3];   /* the camera (the view origin) in the blade's space: -R^T t / s^2, R a rotation times the placement scale s */
+    for (int a = 0; a < 3; a++) {
+        const float ra[3] = { a == 0 ? row[0].x : a == 1 ? row[0].y : row[0].z, a == 0 ? row[1].x : a == 1 ? row[1].y : row[1].z,
+                              a == 0 ? row[2].x : a == 1 ? row[2].y : row[2].z };
+        eye[a] = -shz_dot6f(ra[0], ra[1], ra[2], row[0].w, row[1].w, row[2].w) * inv_s2;
+    }
+    static sh4der_bloom_mesh_t mesh;
+    if (!sh4der_bloom_blade(&mesh, sh4der_white ? &sh4der_bloom_max : &sh4der_bloom_game, sh4der_white ? &sh4der_params_white : &sh4der_params,
+                            &sh4der_fr, eye))
+        return;
+    const float *edge = sh4der_white ? sh4der_white_rgb : m->sh4der_edge, *core = sh4der_white ? sh4der_white_rgb : m->sh4der_core;
+    float vx[SH4DER_BLOOM_VERTS][XF_STRIDE];
+    for (int i = 0; i < SH4DER_BLOOM_VERTS; i++) {
+        const shz_vec4_t p = shz_vec4_init(mesh.xyz[i][0], mesh.xyz[i][1], mesh.xyz[i][2], 1.0f);
+        float c[3];
+        vx[i][0] = shz_vec4_dot(row[0], p);
+        vx[i][1] = shz_vec4_dot(row[1], p);
+        vx[i][2] = shz_vec4_dot(row[2], p);
+        vx[i][3] = vx[i][4] = 0.0f;
+        sh4der_ramp_(edge, core, mesh.level[i], c);
+        vx[i][5] = c[0] * brightness; vx[i][6] = c[1] * brightness; vx[i][7] = c[2] * brightness;
+    }
+    for (int t = 0; t < SH4DER_BLOOM_TRIS; t++)
+        clip_emit(vx[sh4der_bloom_tris[t][0]], vx[sh4der_bloom_tris[t][1]], vx[sh4der_bloom_tris[t][2]]);
 }
 /* CORTANA2 (docs/plans/SH4DER_CORTANA.md "Revised runtime plan"): the light inside her chest and her breath. All maths SH4ZAM.
  * Breath: her animation's own. Halo 1's idle 'stand unarmed idle%1' moves only the spine: marker 'body' (her chest, on node 6 bip01 spine1, the
@@ -10291,6 +10343,7 @@ static void draw_bump_part(const model_t *m, const uint8_t *part, unsigned shade
 }
 
 static void draw_regions(const model_t *m, int lod, int translucent, int variant) {
+    int sh4der_bloomed = 0;   /* the sword's bloom is drawn once this draw (sh4der_bloom_draw) */
     for (unsigned r = 0; r < m->regions; r++) {
         uint16_t first_perm, perm_count;
         memcpy(&first_perm, m->data + m->off[1] + r * 40 + 32, 2);
@@ -10428,10 +10481,16 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             draw_tint = kind == 2 ? (shader < 32 && (m->meter_mask >> shader & 1u) ? meter_tint : actor_tint_of(m, (unsigned)shader)) : NULL;   /* P2: the actor's tinted additive shader; a viewer gauge breathes */
             draw_cc = (kind == 0 || kind == 3) && m->cc[shader] && !(m->cc[shader] & MODEL_CC_MAP) && cc_colour.m == m ? cc_colour.rgb[(m->cc[shader] & 15u) - 1] : NULL;   /* step 1 */
             if (sh4) {   /* this instance's tubes, blocker and pulse (a few FSCA), its phase from draw_weapon_mesh */
-                sh4der_blade_prepare(&sh4der_fr, &sh4der_params, sh4der_tick() + sh4der_phase, 1.0f);   /* fade 1: the port has no active camouflage */
+                sh4der_blade_prepare(&sh4der_fr, sh4der_white ? &sh4der_params_white : &sh4der_params, sh4der_tick() + sh4der_phase, 1.0f);   /* fade 1: the port has no active camouflage */
                 draw_sh4der = 1;
             }
             draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL);
+            if (sh4 && !sh4der_bloomed && m != viewmodel) {   /* the sword's bloom, once a draw (docs/plans/SH4DER_BLOOM.md); never the first person
+                                                                  * gun: its constants are the third person sword's bind space (no first person
+                                                                  * model is a sword today: load_viewmodel takes weapons.bin kinds only) */
+                sh4der_bloom_draw(m);
+                sh4der_bloomed = 1;
+            }
             draw_sh4der = 0;
             draw_unlit = 0;
             draw_tint = NULL;
@@ -26576,6 +26635,7 @@ static uint16_t gallery_sky_maps;          /* maps on this disc with a sky backd
 static float gallery_sky_fog[MAP_COUNT][3];   /* each map's first sky's outdoor fog colour (sky tag): the MATCHING floor over its sky */
 static int gallery_entry = -1;             /* the catalog entry on show */
 static int gallery_held = -1;              /* models[] index of the entry's held weapon (gallery.h gallery_entry_held), -1 none: drawn at the model's right hand (gallery_held_pass) */
+static int gallery_glow;                   /* gallery_ui.h GLOW: GALLERY_GLOW_NORMAL, or MAX WHITE (a test mode); NORMAL on entry and on exit, never saved */
 static int gallery_force_map = -1;         /* gallery_load_entry: the map a gallery.pak entry opens (a backdrop of another map), -1 the current one */
 /* HALO 2: OLD MOMBASA (gallery.h GALLERY_BACK_H2): /cd/gallery_h2sky.bin ("DCSK", tools/assets/export_h2_sky.py) loaded into gsky with its own textures while it is
  * the backdrop, freed when another is picked. Not OpenCE (a Halo 2 asset, the user's unlock reward). */
@@ -27515,6 +27575,61 @@ static void gallery_key_fill(objlight_lighting_t *key_fill) {
     key_fill->reflection_tint[0] = ENV_LIGHT_ALPHA; key_fill->reflection_tint[1] = key_fill->reflection_tint[2] = key_fill->reflection_tint[3] = ENV_LIGHT_RGB;
 }
 
+/* The held weapon's world matrix (gallery_held): place * skin[hand] * bind[hand] * marker, the composition capture_held gives the game's held weapons. 0: none held. */
+static int gallery_held_world(anim_mat_t *world) {
+    if (gallery_held < 0 || !models || !placement_count) return 0;
+    const model_t *m = &models[0];
+    if (!m->hand_ok || !models[gallery_held].data) return 0;
+    anim_mat_t place, local;
+    placement_matrix(&placements[0], &place);
+    if (gallery_posed) anim_mat_mul(&gallery_skin[m->hand_node], &m->hand_local, &local);
+    else local = m->hand_local;
+    anim_mat_mul(&place, &local, world);
+    return 1;
+}
+
+/* The held energy sword's light on its holder, as the game gives it at OBJECT LIGHTING LIGHTS and up (sword_lights_update, the viewer's profile is ROOM + ALL LAMPS):
+ * omni at sword_light_at in the weapon's space, cyan x the blade's pulse, radius SWORD_LIGHT_RADIUS, gain OBJ_LIGHT_GAIN x brightness, into dyn_obj (view space, as
+ * dyn_object_prepare) so dyn_part_vertices adds it to the lit parts. GLOW MAX WHITE: white (1, 1, 1), steady, radius GALLERY_GLOW_SWORD_RADIUS. dyn_obj.count 0 when
+ * the entry holds no SH4DER weapon. The viewer runs no dyn_frame, so this is the only light in it. */
+static void gallery_sword_light(void) {
+    dyn_obj.count = 0;
+    dyn_obj_main = dyn_obj_shadow = -1;   /* the hand's light casts no cone (DYNLIGHT_F_PORT_HELD) */
+    anim_mat_t w;
+    if (!gallery_held_world(&w) || !models[gallery_held].sh4der_mask) return;
+    const int max = gallery_glow == GALLERY_GLOW_MAX_WHITE;
+    float level = 1.0f;
+    if (!max) {
+        sh4der_blade_frame_t f;
+        if (!sh4der_blade_prepare(&f, &sh4der_params, sh4der_tick(), 1.0f)) return;
+        level = f.light;
+    }
+    const float radius = max ? GALLERY_GLOW_SWORD_RADIUS : SWORD_LIGHT_RADIUS;
+    dynlight_frame_light_t fl;
+    memset(&fl, 0, sizeof(fl));
+    for (int a = 0; a < 3; a++) {   /* w is column-major: row a of its rotation is elem[a], elem[3 + a], elem[6 + a] */
+        fl.pos[a] = w.elem[9 + a] + shz_dot6f(w.elem[a], w.elem[3 + a], w.elem[6 + a], sword_light_at[0], sword_light_at[1], sword_light_at[2]);
+        fl.colour[a] = max ? 1.0f : sword_light_rgb[a] * level;
+    }
+    fl.fwd[0] = 1.0f;
+    fl.radius = radius;
+    fl.inv_r2 = shz_invf(radius * radius);
+    fl.foffset = 1.0f;   /* fscale 0: omni */
+    fl.object = -1;
+    fl.gel = -1;
+    fl.flags = DYNLIGHT_F_DYNAMIC | DYNLIGHT_F_NO_SPECULAR | DYNLIGHT_F_PORT_HELD;
+    dynlight_draw_light_t *d = &dyn_obj.l[0];
+    dynlight_draw_world(&dyn_set, &fl, OBJ_LIGHT_GAIN * brightness, d);
+    const float *ve = view_mat.elem;
+    const float p[3] = { d->pos[0], d->pos[1], d->pos[2] }, f[3] = { d->fwd[0], d->fwd[1], d->fwd[2] };
+    for (int j = 0; j < 3; j++) {
+        d->pos[j] = ve[j] * p[0] + ve[3 + j] * p[1] + ve[6 + j] * p[2] + ve[9 + j];
+        d->fwd[j] = ve[j] * f[0] + ve[3 + j] * f[1] + ve[6 + j] * f[2];
+    }
+    d->gel = NULL;
+    dyn_obj.count = 1;
+}
+
 static void gallery_model_pass(int translucent) {
     if (!models || !placement_count || !xf) return;
     const placement_t *pl = &placements[0];
@@ -27536,9 +27651,15 @@ static void gallery_model_pass(int translucent) {
     const int jig_key = 1; jig_schedule(&jig_key, !pl->corpse && ((m->cortana && dist2 < BODY_RANGE*BODY_RANGE) || (m->soft_groups && dist2 < BODY_SOFT_RANGE*BODY_SOFT_RANGE)) ? 1 : 0);
     jig_prepare(m, pl, 0, gallery_posed ? gallery_skin : NULL, dist2);   /* CHEST MOTION: Cortana's spring follows the clip's skin (paused: it settles, the skin is the same); the bind pose leaves it at rest */
     if (CORTANA2 && m->cortana) cortana2_prepare(-2, gallery_posed ? gallery_skin : NULL, m->nodes);   /* CORTANA2: her breath in the viewer (its own slot) */
+    if (CORTANA2 && m->cortana && gallery_glow == GALLERY_GLOW_MAX_WHITE) {   /* GLOW MAX WHITE (gallery_ui.h): her body raised, her core saturated at 1.0; the breath no longer shows */
+        cortana2_a = GALLERY_GLOW_CORTANA_BODY;
+        cortana2_k = GALLERY_GLOW_CORTANA_CORE;
+    }
     objlight_lighting_t key_fill;
     if (GALLERY_LIGHTS_USE_KEY(gallery_lights)) gallery_key_fill(&key_fill);   /* two fixed world lights + ambient (gallery_ui.h LIGHTS): the model's placement turns under them */
     build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, GALLERY_LIGHTS_USE_KEY(gallery_lights) ? &key_fill : NULL);
+    gallery_sword_light();   /* the held sword's light on its holder (dyn_obj; count 0 without one), after build_ctx */
+    sh4der_white = gallery_glow == GALLERY_GLOW_MAX_WHITE;   /* GLOW MAX WHITE: a sword on show as the entry itself (WEAPONS > ENERGY SWORD) white-hot too */
     draw_fade = 0.0f;
     draw_no_far = 1;
     draw_seed = 0;
@@ -27556,6 +27677,8 @@ static void gallery_model_pass(int translucent) {
     draw_tier = gallery_tier();
     if (!pose_skip) draw_regions(m, 0, translucent, pl->variant);
     draw_tier = hero_tier;
+    sh4der_white = 0;
+    dyn_obj.count = 0;
     if (!translucent) { prim_mod_cmd = 0; ta_mod2 = 0; }
     pose_cull.on = 0;
     draw_no_far = 0;
@@ -27961,6 +28084,7 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
             case GUI_ROW_CAMERA: label_text = "RESET CAMERA"; val = ""; break;
             case GUI_ROW_HELP: label_text = "HELP"; val = ""; break;
             case GUI_ROW_MODELS: label_text = "MODELS"; val = ""; break;
+            case GUI_ROW_GLOW: label_text = "GLOW"; snprintf(value, sizeof(value), "< %s >", gallery_glow_names[gallery_glow]); break;   /* the SH4DER test toggle (gallery_ui.h GLOW) */
         }
         gallery_row_draw(x, y, w, label_text, val, i == gallery_ui.row, dim, now);
     }
@@ -28121,15 +28245,10 @@ static void sb_frame_end(void) {
  * composition capture_held gives the game's held weapons (the grip at the hand). Drawn as its mesh, as draw_weapon_mesh draws a dropped one, on the translucent
  * list, but lit by the viewer's key light. Called after the model's translucent pass. */
 static void gallery_held_pass(void) {
-    if (gallery_held < 0 || !models || !placement_count || !xf || verts_left <= 12) return;
-    const model_t *m = &models[0];
+    if (!xf || verts_left <= 12) return;
+    anim_mat_t world;
+    if (!gallery_held_world(&world)) return;
     const model_t *w = &models[gallery_held];
-    if (!m->hand_ok || !w->data) return;
-    anim_mat_t place, local, world;
-    placement_matrix(&placements[0], &place);
-    if (gallery_posed) anim_mat_mul(&gallery_skin[m->hand_node], &m->hand_local, &local);
-    else local = m->hand_local;
-    anim_mat_mul(&place, &local, &world);
     placement_t tmp;
     memset(&tmp, 0, sizeof(tmp));
     tmp.model = (uint16_t)gallery_held; tmp.actor = -1; tmp.scale = 1.0f; tmp.anim.anim = -1;
@@ -28142,7 +28261,9 @@ static void gallery_held_pass(void) {
     pose_cull.on = 0;
     draw_part_missing = 0;
     draw_fade = 0.996f;   /* draw_weapon_mesh's fade: the translucent list draws every part, nearly opaque */
+    sh4der_white = gallery_glow == GALLERY_GLOW_MAX_WHITE;   /* GLOW MAX WHITE: the blades white-hot with their structure, the big bloom (gallery_ui.h) */
     draw_regions(w, 0, 1, 0);
+    sh4der_white = 0;
     draw_fade = 0.0f;
 }
 
@@ -28282,6 +28403,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
            GALLERY_SIDE_LIMIT, vg.widescreen, vg.hud_margin);
     gallery_key = gallery_key_eff = gallery_key_default();   /* LIGHT > KEY LIGHT starts where the room's key has always stood (never saved) */
     gallery_sway_t = 0.0f;
+    gallery_glow = GALLERY_GLOW_NORMAL;   /* LIGHT > GLOW: NORMAL on every visit (a test mode, never saved) */
     gallery_close_map();   /* nothing of a level that ran before stays (a quit campaign has already freed it) */
     memset(counts, 0, sizeof(counts));
     tex_cap_on = 0;
@@ -28423,6 +28545,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
                     case GUI_SPEED: for (int k = 0; k < (ev.value < 0 ? GALLERY_SPEEDS - 1 : 1); k++) gallery_anim_speed_cycle(&gallery_anim); break;
                     case GUI_BACKDROP: back = gallery_back_step(back, ev.value < 0 ? -1 : 1, gallery_usable); break;
                     case GUI_LIGHTS: gallery_lights = gallery_lights_step(gallery_lights, ev.value); break;
+                    case GUI_GLOW: gallery_glow = gallery_glow_step(gallery_glow, ev.value); printf("GALLERY GLOW %s\n", gallery_glow_names[gallery_glow]); break;
                     case GUI_KEY: gallery_key_step(&gallery_key, ev.value, 0); break;        /* the D-Pad: 5 degrees of azimuth */
                     case GUI_KEY_ELEV: gallery_key_step(&gallery_key, 0, ev.value); break;   /* ... and of elevation while the light is grabbed */
                     case GUI_KEY_GRAB: break;                                                /* gallery_ui_nav holds the state; the sticks move it below */
@@ -28519,6 +28642,9 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
     vmu_text_restore();
     loading_set_tick(NULL);
     gallery_on = 0;
+    gallery_glow = GALLERY_GLOW_NORMAL;   /* the GLOW test mode never outlives the viewer */
+    sh4der_white = 0;
+    dyn_obj.count = 0;
     jig_set_viewer_scale(1.0f);
     gallery_bias = 0;
     gallery_ss = 0;

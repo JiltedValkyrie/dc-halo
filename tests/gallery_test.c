@@ -378,7 +378,19 @@ int main(void) {
 
         /* LIGHT: LIGHTS, KEY LIGHT (A grabs it); no SHADOW row (her ask 2026-10-26: the shadow is fixed) */
         ui.tab = GUI_TAB_LIGHT; ui.row = 0;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 2 && rows[0] == GUI_ROW_LIGHTS && rows[1] == GUI_ROW_KEY, "LIGHT: LIGHTS, KEY LIGHT");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 3 && rows[0] == GUI_ROW_LIGHTS && rows[1] == GUI_ROW_KEY && rows[2] == GUI_ROW_GLOW, "LIGHT: LIGHTS, KEY LIGHT, GLOW");
+        {   /* GLOW (her ask 2026-10-26): left, right and A step NORMAL <-> MAX WHITE; the MAX WHITE numbers */
+            gallery_ui_t g = ui;
+            g.row = 2;
+            CHECK(gallery_ui_nav(&g, INPUT_LEFT, 5, 1, 1).act == GUI_GLOW && gallery_ui_nav(&g, INPUT_RIGHT, 5, 1, 1).act == GUI_GLOW, "left and right on GLOW");
+            ev = gallery_ui_nav(&g, INPUT_ACCEPT, 5, 1, 1);
+            CHECK(ev.act == GUI_GLOW && ev.value == 1, "A on GLOW steps it");
+            CHECK(gallery_glow_step(GALLERY_GLOW_NORMAL, 1) == GALLERY_GLOW_MAX_WHITE && gallery_glow_step(GALLERY_GLOW_MAX_WHITE, 1) == GALLERY_GLOW_NORMAL &&
+                  gallery_glow_step(GALLERY_GLOW_NORMAL, -1) == GALLERY_GLOW_MAX_WHITE, "NORMAL and MAX WHITE alternate");
+            CHECK(!strcmp(gallery_glow_names[GALLERY_GLOW_NORMAL], "NORMAL") && !strcmp(gallery_glow_names[GALLERY_GLOW_MAX_WHITE], "MAX WHITE"), "GLOW names");
+            CHECK(GALLERY_GLOW_SWORD_RADIUS > 0.875f && GALLERY_GLOW_CORTANA_BODY > 0.62f && GALLERY_GLOW_CORTANA_BODY < 1.0f &&
+                  GALLERY_GLOW_CORTANA_BODY + GALLERY_GLOW_CORTANA_CORE >= 1.0f, "MAX WHITE: a wider sword light, a brighter body that is not white, a saturated core");
+        }
         CHECK(gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1).act == GUI_LIGHTS && gallery_lights_step(GALLERY_LIGHTS_KEY_FILL, 1) == GALLERY_LIGHTS_SUN &&
               gallery_lights_step(GALLERY_LIGHTS_SUN, -1) == GALLERY_LIGHTS_KEY_FILL, "left on LIGHTS; KEY + FILL and SUN alternate");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* KEY LIGHT: A grabs it, B (or A) lets go; the D-Pad moves it meanwhile and nothing else answers */
@@ -633,20 +645,31 @@ int main(void) {
         CHECK(d[0] * key[0] + d[1] * key[1] < 0.0f, "and points away from the key light (the shadow falls opposite it)");
     }
 
-    /* HELD WEAPONS (her ask 2026-10-26): the Chief holds the assault rifle, the Elite his energy sword, no other entry holds one; the model's maps narrow to the weapon's */
+    /* HELD WEAPONS (her ask 2026-10-26): the Chief holds the assault rifle, both Elites their energy sword, no other entry holds one; the model's maps narrow to the weapon's */
     {
-        int cyborg = -1, elite = -1;
+        int cyborg = -1, elite = -1, specops = -1;
         for (unsigned i = 0; i < GALLERY_ENTRIES; i++) {
             if (!strcmp(gallery_catalog[i].tag, "characters\\cyborg\\cyborg")) cyborg = (int)i;
             if (!strcmp(gallery_catalog[i].tag, "characters\\elite\\elite")) elite = (int)i;
+            if (!strcmp(gallery_catalog[i].tag, "characters\\elite\\elite_special\\elite_special")) specops = (int)i;
         }
+        /* EVERY Elite entry holds the sword (her boot 2026-10-26: Spec Ops held nothing): each tag under characters\elite\ */
+        unsigned elites = 0;
+        for (unsigned i = 0; i < GALLERY_ENTRIES; i++) {
+            if (strncmp(gallery_catalog[i].tag, "characters\\elite\\", 17)) continue;
+            const gallery_held_t *h = gallery_entry_held(i);
+            elites++;
+            CHECK(h && !strcmp(h->weapon, "weapons\\energy sword\\energy sword") && !strcmp(h->marker, "right hand elite"), "%s holds the energy sword at right hand elite", gallery_catalog[i].label);
+        }
+        CHECK(elites == 2 && specops >= 0, "two Elite entries: ELITE and ELITE, SPEC OPS (%u)", elites);
+        CHECK(specops >= 0 && gallery_held_maps((unsigned)specops, 0x39cu) == 0x09cu, "Spec Ops' maps cut to the sword's maps");
         CHECK(cyborg >= 0 && elite >= 0, "the Chief and the Elite are in the catalog");
         const gallery_held_t *chief = cyborg >= 0 ? gallery_entry_held((unsigned)cyborg) : NULL, *sword = elite >= 0 ? gallery_entry_held((unsigned)elite) : NULL;
         CHECK(chief && !strcmp(chief->weapon, "weapons\\assault rifle\\assault rifle") && !strcmp(chief->marker, "right hand"), "the Chief holds the assault rifle at his right hand");
         CHECK(sword && !strcmp(sword->weapon, "weapons\\energy sword\\energy sword") && !strcmp(sword->marker, "right hand elite"), "the Elite holds the energy sword at his right hand elite (node 21)");
         unsigned holders = 0;
         for (unsigned i = 0; i < GALLERY_ENTRIES; i++) holders += gallery_entry_held(i) != NULL;
-        CHECK(holders == 2, "two entries hold a weapon (%u)", holders);
+        CHECK(holders == 3, "three entries hold a weapon: the Chief and both Elites (%u)", holders);
         CHECK(elite >= 0 && gallery_held_maps((unsigned)elite, 0x19fu) == 0x09cu, "the Elite's maps cut to the sword's maps");
         CHECK(gallery_held_maps(0, 0x3ffu) == 0x3ffu, "an entry with no weapon keeps its maps");
     }

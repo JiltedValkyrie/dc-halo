@@ -367,7 +367,7 @@ class ClientTests(unittest.TestCase):
         self.assertIn("OBJS    += build/sh4der_core.o build/sh4der_blade.o build/sh4der_holo.o", self.make)
         self.assertIn("build/sh4der_%.o: $(SH4DER_CORE)/src/sh4der_%.c", self.make)
         self.assertNotIn("sh4der-dc", self.make)
-        self.assertIn('#include "sh4der_blade.h"', self.level)
+        self.assertIn('#include "sh4der_bloom.h"', self.level)   # it includes the blade's header
         self.assertIn('#include "sh4der_holo.h"', self.level)
 
     def test_flag_is_the_converters(self):
@@ -382,7 +382,7 @@ class ClientTests(unittest.TestCase):
         self.assertIn("pvr_poly_compile(&sh4der_header, &c);", self.level)
         self.assertIn("sh4der_blade_params_default(&sh4der_params);", self.level)
         self.assertIn("const pvr_poly_hdr_t *header = sh4 ? &sh4der_header : !t ? &glass_header :", self.level)
-        self.assertIn("sh4der_blade_prepare(&sh4der_fr, &sh4der_params, sh4der_tick() + sh4der_phase, 1.0f);", self.level)
+        self.assertIn("sh4der_blade_prepare(&sh4der_fr, sh4der_white ? &sh4der_params_white : &sh4der_params, sh4der_tick() + sh4der_phase, 1.0f);", self.level)   # MAX WHITE: the white-hot params
         self.assertIn("if (draw_sh4der) sh4der_part_vertices(m, src, vertex_count);", self.level)
         self.assertIn("sh4der_phase = h->actor >= 0 ? 57u * (uint32_t)h->actor : 0u;", self.level)
         self.assertEqual(self.level.count("h->actor = "), 5)   # capture_held, the seat, the bot, the cutscene hand, a drop
@@ -398,6 +398,28 @@ class ClientTests(unittest.TestCase):
         self.assertIn("if (object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP) sword_glow_object(c, r, L);", self.level)
         self.assertIn("if (l->flags & DYNLIGHT_F_PORT_HELD) continue;", self.level)
         self.assertIn("view_to_world(dyn_obj.l[dyn_obj_shadow].pos, f->light);", self.level)
+
+    def test_bloom_and_ramp_hooks(self):
+        """docs/plans/SH4DER_BLOOM.md lane A: the blade on the CE-matched ramp, MAX WHITE on the white-hot params and the white ramp (never a flat
+        fill), the bloom once per model draw through the part's own matrix and clip_emit, its object in the Makefile."""
+        self.assertIn('#include "sh4der_bloom.h"', self.level)
+        self.assertIn("OBJS    += build/sh4der_core.o build/sh4der_blade.o build/sh4der_holo.o build/sh4der_bloom.o", self.make)
+        self.assertIn("sh4der_ramp_colours(m->sh4der_rgb, 0.0f, m->sh4der_edge, m->sh4der_core);", self.level)
+        part = self.level[self.level.index("void sh4der_part_vertices("):]
+        part = part[:part.index("\n}\n")]
+        self.assertIn("sh4der_ramp_(edge, core, sh4der_blade_intensity(&sh4der_fr, v[0], v[1], v[2]), c);", part)
+        self.assertNotIn("= 1.0f;", part)   # no flat white fill: MAX WHITE keeps the masks
+        self.assertIn("sh4der_blade_prepare(&sh4der_fr, sh4der_white ? &sh4der_params_white : &sh4der_params,", self.level)
+        self.assertIn("sh4der_bloom_blade(&mesh, sh4der_white ? &sh4der_bloom_max : &sh4der_bloom_game, sh4der_white ? &sh4der_params_white : &sh4der_params,",
+                      self.level)
+        self.assertEqual(self.level.count("sh4der_bloom_draw(m);"), 1)
+        self.assertIn("if (sh4 && !sh4der_bloomed && m != viewmodel) {", self.level)   # never on the first person gun (third person bind space)
+        b = self.level[self.level.index("static void build_ctx("):]
+        b = b[:b.index("\n}\n")]
+        unskinned = b[b.index("if (!skin) {"):b.index("return;", b.index("if (!skin) {"))]
+        for k, idx in enumerate(("e[0], e[3], e[6], e[9]", "e[1], e[4], e[7], e[10]", "e[2], e[5], e[8], e[11]")):   # row[0] of an unskinned model
+            self.assertIn("draw_ctx.row[0][%d] = shz_vec4_init(%s);" % (k, idx), unskinned)   # (sh4der_bloom_draw reads it: a held / dropped sword)
+        self.assertIn("clip_emit(vx[sh4der_bloom_tris[t][0]], vx[sh4der_bloom_tris[t][1]], vx[sh4der_bloom_tris[t][2]]);", self.level)
 
     def test_max_white_never_leaks_into_normal(self):
         """The viewer's GLOW MAX WHITE (sh4der_white) is set only inside the gallery's functions and cleared after each draw and on exit, so a

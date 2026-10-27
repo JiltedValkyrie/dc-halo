@@ -1,6 +1,6 @@
 # SH4DER-CORE bloom and the blade's colour
 
-**Status:** 2026-10-26, design + storyboard. Library next (lane B). The engine hook waits for her look at the PNG and the lead's go.
+**Status:** 2026-10-26. She approved the storyboard ("okay try that"). The library is committed (8389048). The engine hook (level.c: the ramp, MAX WHITE's structured white, the bloom draw) is applied in the shared tree with the gallery work, and goes into her next test images (gallery.cdi, b3). Not booted yet.
 
 ## Her asks
 

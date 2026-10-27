@@ -109,6 +109,14 @@ DC_BIOS_DIR, DC_OUT). Never commit that file.
 
 Note: Makefile uses `kos-cc`; source KOS `environ.sh` in the same shell first (sets KOS_CC_BASE etc.).
 
+## Gallery-only test image
+
+`make gallery CDI_OUT=out/gallery.cdi` (KOS shell, `PYTHON` a Windows Python) builds `halo-dce-gallery.elf` with `HALO_GALLERY_ONLY=1`: it boots straight into DREAMCAST MAGIC, with no title or menu, and leaving the model list enters it again.
+`tools/stage_gallery.py` copies only what the viewer opens from the staged disc tree into `build/gallery_disc`: fonts, menu sounds, the viewer's music, `gallery.pak`, `gallery_shadow_proxy.pak`, `gallery_h2sky.bin` and four a10 files for the backdrops (map.bin, tagindex.bin, bitmaps.pak, models.pak).
+The target refuses an existing `CDI_OUT`. Name a new file (`out/gallery-2.cdi`, ...) instead.
+It is a test image, not a numbered release: it gets no `docs/BUILDS.md` row, and its version hash is that of the tree it was built from (`-dirty` with uncommitted edits).
+Never give it to a tester as a game build.
+
 ## Strict build requirements (the user's rules, 2026-10-23)
 
 Every image that leaves the machine, tester or dev, obeys all of these. They exist because an image once shipped with the wrong Cortana, in the wrong place, under a name nobody could place.
