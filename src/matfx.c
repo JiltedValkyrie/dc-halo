@@ -551,6 +551,13 @@ void matfx_vehicle(int foot, int event, unsigned material, const float point[3],
                   (tier == 2 && distance_sqr_to_eye(point) < MATFX_CULL_DISTANCE * MATFX_CULL_DISTANCE);
     if (!allowed) { stats.tier_skip++; return; }
     int r = recipe_for(foot, event, material);
+    if (r < 0 && material != MATFX_MATERIAL_WATER) {   /* the default dust (below) */
+        r = recipe_for(foot, event, MATFX_MATERIAL_DUST);
+        if (r < 0 && event == MATFX_EVENT_SLIP_METALLIC) r = recipe_for(foot, MATFX_EVENT_SLIP, MATFX_MATERIAL_DUST);
+        if (r < 0) r = recipe_for(foot, event, MATFX_MATERIAL_DUST_SAND);
+        if (r < 0 && event == MATFX_EVENT_SLIP_METALLIC) r = recipe_for(foot, MATFX_EVENT_SLIP, MATFX_MATERIAL_DUST_SAND);
+        if (r >= 0) stats.dust_default++;
+    }
     if (r < 0) { stats.no_recipe++; return; }
     start((unsigned)r, point, forward, scale, 0, 1);
 }

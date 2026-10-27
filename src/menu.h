@@ -64,7 +64,7 @@ typedef struct {
 /* FIREFIGHT (src/firefight.h, level.c level_firefight): the wave mode of the main menu, after DREAMCAST MAGIC. A Halo: DCE DEPARTURE, not OpenCE. Kill switch: 0 hides the row. */
 #define FIREFIGHT_MODE 1
 #define MENU_FF_ARENAS 16   /* firefight.h FF_PICKS (level.c asserts it): PURGATORY, TERMINUS, the real-level LANDFALL, HIGH GROUND (b30), ICEFALL, WHITEOUT (c40), then OUTPOST's six flat missions LANDFALL, SALT PAN, KESTREL YARD, VARGA RING, LOW CAIRN, DEAD LIGHT, then the Halo 2 war games LOCKOUT, ZANZIBAR, MIDSHIP, IVORY TOWER */
-#define MENU_FF_SIDES 3   /* FLOOD, COVENANT, FORERUNNER (OUTPOST O10: the side is offered only with OUTPOST_RELEASE and only when level_firefight_sides has its bit); firefight_waves.h FF_SIDES may be smaller until the sentinels land (level.c asserts >=) */
+#define MENU_FF_SIDES 3   /* FLOOD, COVENANT, QUARANTINE (OUTPOST section 11: the side is offered only with OUTPOST_RELEASE and only when level_firefight_sides has its bit); level.c asserts the order */
 #define MENU_FF_ROWS (OUTPOST_RELEASE ? 7 : 8)    /* FIGHT, ARENA, DIFFICULTY, FRAME RATE, PLAYERS, START, HIGH SCORES; non-release only: CODEX */
 #define MENU_FF_ROW_DIFF 2   /* EASY / NORMAL / HEROIC / LEGENDARY (src/firefight_difficulty.h, docs/plans/OUTPOST_MISSIONS.md 3.1), default NORMAL = today's waves, kept in HALOFIRE (ffd_level_from_flags) */
 #define MENU_FF_ROW_FPS 3
@@ -351,7 +351,7 @@ typedef struct {
     uint32_t held_ms;                 /* how long it has been held (a number slider steps faster after 700 ms: menu.c MENU_SLIDER_FAST_MS) */
     char load_error[160];             /* a failed level load, shown as a pop-up over the page until OK (menu_show_load_error); empty: none */
 } menu_t;
-/* FIGHT row: a side is offered when the disc can host it; FORERUNNER (side 2) only with OUTPOST_RELEASE */
+/* FIGHT row: a side is offered when the disc can host it; QUARANTINE (side 2) only with OUTPOST_RELEASE */
 static inline int menu_ff_side_ok(const menu_t *m, int side) { return side >= 0 && side < MENU_FF_SIDES && (m->ff_sides >> side & 1u) && (OUTPOST_RELEASE || side < 2); }
 /* FIREFIGHT's PLAYERS row (OUTPOST_RELEASE): a match seats the recruited bots of the ROSTER seats, in seat order (outpost_team.h ot_apply's rule), so the row offers 1 + that many players and no more.
  * ids[] gets the seated roster rows (up to three); without OUTPOST_RELEASE the three companions are always there. The stored choice (HALOFIRE) is kept as it is; what the page shows and steps is the choice clamped. */

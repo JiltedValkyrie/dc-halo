@@ -81,6 +81,20 @@ static void save_ppm(const char *dir, const char *name, const uint16_t *px) {
 int main(int argc, char **argv) {
     if (argc < 4) { fprintf(stderr, "usage: menu_draw_render fonts.pak logo.argb|- outdir [now_ms]\n"); return 2; }
     if (font_load(argv[1]) != 0) { fprintf(stderr, "fonts.pak not loaded\n"); return 1; }
+    {   /* the difficulty icons beside fonts.pak (assets_build/menu/difficulty.argb, tools/extract-menu-graphics.py), as main.c loads them; missing: the squares */
+        static uint16_t icons_blob[MENU_ICONS_BYTES / 2u];
+        char path[512];
+        const char *slash = strrchr(argv[1], '/'), *back = strrchr(argv[1], '\\');
+        if (back && (!slash || back > slash)) slash = back;
+        snprintf(path, sizeof(path), "%.*sdifficulty.argb", slash ? (int)(slash - argv[1] + 1) : 0, argv[1]);
+        FILE *f = fopen(path, "rb");
+        if (f) {
+            const size_t got = fread(icons_blob, 1, sizeof(icons_blob), f);
+            menu_icons_t icons;
+            if (fgetc(f) == EOF && !menu_icons_parse((const uint8_t *)icons_blob, got, &icons)) { menu_frame_set_icons(&icons); menu_draw_set_icon_hook(menu_frame_icon); }
+            fclose(f);
+        }
+    }
     uint16_t *logo = NULL;
     if (strcmp(argv[2], "-")) {
         logo = malloc(512 * 256 * 2);

@@ -143,7 +143,7 @@ class LevelGlue(unittest.TestCase):
         view = self.level[self.level.index("    if (sfx_up) {  /* missing sfx files just mean silence */"):]
         view = view[:view.index('    load_phase("sounds");')]
         first = view.index("ff_vs_ok = vehsound_load(map_file(\"sfx/vehsfx.bin\"), vehicle_sound_marker, NULL);")
-        self.assertIn("if (firefight_mode && (vehicle_ready || FF_HUM)) {   /* a FORERUNNER host without vehicles still has the sentinels' hum */\n            loading_show(\"Loading vehicle sound\",\"vehsfx.bin\");", view)
+        self.assertIn("if (firefight_mode && (vehicle_ready || FF_HUM)) {   /* a sentinel run's host without vehicles still has the sentinels' hum */\n            loading_show(\"Loading vehicle sound\",\"vehsfx.bin\");", view)
         self.assertLess(view.index("sfx_enter_area(name);"), first)
         for later in ("preload_sound(x->fire_sound);", "PRELOAD_RESPONSE(rs[i].default_sound);", "weapon_melee_hit_sound(t);", "hud_game_sound_tags[i]",
                       "footstep_preload()", "weapon_audio_load();", "ambient_init(name,"):

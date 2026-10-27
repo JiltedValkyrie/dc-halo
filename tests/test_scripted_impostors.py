@@ -68,6 +68,7 @@ typedef struct { int distant,hero,has_opaque,card_only,character; void *card_mem
 typedef struct { int cinema_anim,movie_star,non_speaking,representation; struct { int anim; float t; } anim; unsigned cull; int actor; int kind; int vehicle; } placement_t;
 static float far_gameplay = 90.0f;   /* level.c: map_far x draw_scale */
 static int firefight_mode;   /* level.c: OUTPOST / FIREFIGHT run (the copied choice's list_full reads it, abdcc61); 0: the campaign */
+static int ff_lowest_tier(const placement_t *pl) { (void)pl; return firefight_mode; }   /* level.c: an arena prop, pickup or parked vehicle (the copied choice's list_full reads it); none here */
 static int placement_shooter(const placement_t *pl) { (void)pl; return 0; }
 static int placement_enemy(const placement_t *pl) { (void)pl; return 0; }
 static int far_scenery(const placement_t *pl) { (void)pl; return 0; }
@@ -94,7 +95,7 @@ static int select_card(int cinema_mode, int loading_bsp, int vehicle, int script
     int floor_near=0;   /* level.c draw_models: a character inside its near floor (character_floor); this fixture's models have no far head */
     (void)loading_bsp;
     int reach_fades; float object_reach_wu = object_reach_rule(m, pl, &reach_fades); (void)reach_fades;   /* level.c draw_models: the choice reads it for beyond_mesh */
-    unsigned verts_left=2000,floor=0,start=2000;
+    unsigned verts_left=2000,floor=0,start=2000,admit=0;   /* admit: level.c placement_kept, a placement not dropped last frame */
     float dist2=distance*distance,size=100000;
 ''' + choice + r'''
     return impostor_choose(&choice);

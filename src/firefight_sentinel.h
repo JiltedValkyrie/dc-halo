@@ -1,4 +1,4 @@
-/* FIREFIGHT's FORERUNNER side: the sentinels fly (OUTPOST O10; Halo: DCE DEPARTURE for the mode, the flight is OpenCE's). Portable, host tested by tests/firefight_sentinel_test.c; level.c
+/* FIREFIGHT's sentinels (QUARANTINE's third group): they fly (OUTPOST O10; Halo: DCE DEPARTURE for the mode, the flight is OpenCE's). Portable, host tested by tests/firefight_sentinel_test.c; level.c
  * firefight_sentinels_tick drives it, FIREFIGHT only: the campaign's sentinel still hovers where it was placed (gameplay.c move_actor, hovers()).
  *
  * The flight model is OpenCE's flying biped, one tick at a time (units/bipeds.c:3866-3903 biped_update_moving, the flying throttle; :2390-2420 biped_update_physics, the flying velocity step;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert the user's Xbox UI logo, sky/ring models and camera path for PowerVR.
+"""Convert the user's Xbox UI logo, difficulty icons, sky/ring models and camera path for PowerVR.
 
 HEK field layouts: https://github.com/SnowyMouse/invader.
 This is a renderer-specific scene export, not a general Halo map converter.
@@ -66,10 +66,16 @@ class Scene:
     def dependency(self, off):
         return self.ids[self.g.unpack("<I", off+12)[0]]
 
-    def bitmap(self, tag):
+    def bitmap(self, tag, index=None):
+        """The tag's one bitmap, or bitmap `index` of a tag that holds several (the difficulty icons)."""
         count, off = self.reflexive(tag+96)
-        if count != 1:
-            raise ValueError("Expected a single scene bitmap")
+        if index is None:
+            if count != 1:
+                raise ValueError("Expected a single scene bitmap")
+        elif not 0 <= index < count:
+            raise ValueError(f"Bitmap {index} of {count}")
+        else:
+            off += index*48
         w,h,depth,kind,fmt,flags = self.g.unpack("<6H", off+4)
         pos,size = self.g.unpack("<II", off+24)
         if kind != 0 or depth != 1 or w*h > 4096*4096:
@@ -224,6 +230,27 @@ class Scene:
         return data
 
 
+# The difficulty icons of Halo CE's difficulty select (EASY, NORMAL, HEROIC, LEGENDARY: the empty shield, one blade, two blades, the skull), for the OUTPOST
+# CONTRACTS / briefing card and the FIREFIGHT card (src/menu_icons.h, menu_draw.c difficulty badge). The 256 x 256 bitmaps, cropped to the box all four share and
+# scaled to ICON_W x ICON_H (the same box for each, so the four line up), in their own colours. 'DIF1' | u16 w | u16 h | u16 count | u16 0, then count x w x h ARGB4444.
+DIFFICULTY_TAG=r"ui\shell\main_menu\difficulty_select\difficulty_options"
+ICON_W,ICON_H=32,35   # src/menu_icons.h MENU_ICON_W / MENU_ICON_H
+
+
+def difficulty_icons(scene):
+    tag=scene.g.tags[(b"bitm",DIFFICULTY_TAG)]
+    images=[scene.bitmap(tag,i).convert("RGBA") for i in range(4)]
+    boxes=[im.getchannel("A").point(lambda a:255 if a>8 else 0).getbbox() for im in images]
+    if None in boxes: raise ValueError("Empty difficulty icon")
+    box=(min(b[0] for b in boxes),min(b[1] for b in boxes),max(b[2] for b in boxes),max(b[3] for b in boxes))
+    data=bytearray(struct.pack("<4s4H",b"DIF1",ICON_W,ICON_H,len(images),0))
+    for im in images:
+        # premultiplied resampling: the transparent texels' colour (black or junk in the DXT5 blocks) does not bleed into the edge
+        crop=im.crop(box)
+        data.extend(argb4444(crop.convert("RGBa").resize((ICON_W,ICON_H),Image.Resampling.LANCZOS).convert("RGBA")))
+    return bytes(data)
+
+
 def main():
     source=audio.load().get("HALO_XISO")
     if not source: raise ValueError("Set HALO_XISO through launcher setup")
@@ -243,6 +270,7 @@ def main():
     if logo.size!=(640,256): raise ValueError("Keep editable logo 640x256 RGBA")
     # Preserve a predictable editable canvas; PowerVR gets a power-of-two copy.
     (output/"logo.argb").write_bytes(argb4444(logo.resize((512,256),Image.Resampling.LANCZOS)))
+    (output/"difficulty.argb").write_bytes(difficulty_icons(scene))   # 9 KB, the title menu's CPU frame blits it: no VRAM
     fingerprint=hashlib.sha256(raw+Path(__file__).read_bytes()).hexdigest()
     stamp=output/"scene-manifest.json"
     if stamp.exists() and json.loads(stamp.read_text()).get("fingerprint")==fingerprint and (output/"scene.bin").exists():

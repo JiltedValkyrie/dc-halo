@@ -2,6 +2,7 @@
 #define DCE_MENU_SINK_FRAME_H
 #include <stdint.h>
 #include "menu_widgets.h"
+#include "menu_icons.h"
 
 /* The menu sink for the title menu's CPU frame (an ARGB4444 surface the scene composites): translucent rects blend into what is already
  * there (the backdrop, or nothing when the 3D scene shows through), text is Halo's fonts (font.h) at the widget's scale. The host test
@@ -15,5 +16,11 @@ typedef struct {
 void menu_frame_sink(mw_sink_t *sink, menu_frame_t *frame);
 uint16_t menu_argb4444(uint32_t argb);
 int menu_font_ascent(mw_font_t font);   /* the font's ascent in pixels at 100 % */
+
+/* The difficulty icons (menu_icons.h, /cd/difficulty.argb) this sink blits; NULL pixels: none (menu_frame_icon then draws nothing and returns 0). The caller keeps
+ * the pixels alive. menu_frame_icon is menu_draw.c's icon hook (menu_draw_set_icon_hook): icon `icon` with its top left at (x, y) when `s` is a frame sink and the
+ * icons are loaded, 1 when drawn. */
+void menu_frame_set_icons(const menu_icons_t *icons);
+int menu_frame_icon(const mw_sink_t *s, unsigned icon, int x, int y);
 
 #endif

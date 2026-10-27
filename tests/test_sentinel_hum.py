@@ -81,7 +81,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('#include "sentinel_hum.h"', self.level)
 
     def test_firefight_loads_the_hum_best_effort_after_the_weapons(self):
-        self.assertIn("#define FF_HUM (firefight_mode && ff.side == FF_SIDE_FORERUNNER)", self.level)
+        self.assertIn("#define FF_HUM (firefight_mode && (ff_ros.groups >> FF_GROUP_SENTINEL & 1u))", self.level)
         self.assertIn("vehsound_set_actors(FF_HUM);", self.level)                          # at every run's vehicle load
         self.assertEqual(self.level.count("if (firefight_mode && (vehicle_ready || FF_HUM))"), 2)   # the early load (the loops first) and the late preload (the one-shots, then the hum)
         self.assertEqual(self.level.count("if (firefight_mode && (vehicle_ready || FF_HUM)) {   /* 9c FFVSND"), 1)

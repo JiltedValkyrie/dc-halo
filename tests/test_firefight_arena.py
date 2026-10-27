@@ -68,7 +68,7 @@ class ArenaWiring(unittest.TestCase):
         level = read("src/level.c")
         fn = level[level.index("static uint32_t firefight_bsp_scenery(const char *name, uint8_t **out) {"):]
         fn = fn[:fn.index("\n}\n")]
-        for needle in ("if ((r[28] != 0 && r[28] != 7) || shz_vec2_distance_sqr(", "*out = malloc((size_t)(kept + FF_RING_ITEMS) * 32 + 1);"):
+        for needle in ("if ((r[28] != 0 && r[28] != 7) || shz_vec2_distance_sqr(", "*out = malloc((size_t)(kept + FF_RING_ROWS) * 32 + 1);"):
             self.assertIn(needle, fn)
         self.assertIn("if (ff_world.bsp) ff_scenery = firefight_bsp_scenery(name, &rows);", level)
         self.assertIn("pcount = ff_scenery + firefight_ring_rows(table, mcount, rows + (size_t)ff_scenery * 32);", level)

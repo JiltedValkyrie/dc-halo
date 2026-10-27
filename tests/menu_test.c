@@ -369,7 +369,7 @@ int main(void) {
             assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT);
         }
         assert(m.page == PAGE_FIREFIGHT && m.ff_row == 0 && m.ff_side == 0 && m.launch_level == 0);
-        m.ff_sides = 7u;   /* FORERUNNER on this disc too: offered with the switch, never without it */
+        m.ff_sides = 7u;   /* QUARANTINE on this disc too: offered with the switch, never without it */
         m.ff_side = 1;
         tap(&m, INPUT_RIGHT);
         assert(m.ff_side == (OUTPOST_RELEASE ? 2 : 0));

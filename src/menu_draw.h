@@ -34,6 +34,12 @@ void menu_draw_load_error(const mw_sink_t *s, const char *text);
  * changes (menu_cache.h). */
 unsigned menu_draw_time_key(const menu_t *m, uint64_t now);
 
+/* The difficulty badge at the top right of the OUTPOST contract cards and the FIREFIGHT card: Halo CE's difficulty icon (menu_icons.h) through this hook, which draws icon
+ * `icon` (MENU_ICON_*) with its top left at (x, y) on `s` and returns 1, or returns 0 when it cannot (another sink, no icons loaded): the card then draws one to four small
+ * squares, lit up to the level, in its place. main.c sets menu_sink_frame.c menu_frame_icon; NULL (the default, the host tests) is the squares. */
+typedef int (*menu_draw_icon_fn)(const mw_sink_t *s, unsigned icon, int x, int y);
+void menu_draw_set_icon_hook(menu_draw_icon_fn hook);
+
 /* The note the VIDEO card shows for a row (tests compare it with what is drawn: every word of it must show). */
 const char *menu_draw_video_note(const menu_t *m, int tab, int row);
 

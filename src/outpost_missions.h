@@ -10,7 +10,7 @@
 #include <stdint.h>
 #include "firefight.h"   /* the arena rows and the ARENA row's picks */
 
-#define OPM_SIDES 3       /* FLOOD, COVENANT, FORERUNNER */
+#define OPM_SIDES 3       /* FLOOD, COVENANT, QUARANTINE */
 #define OPM_LINE 38
 #define OPM_NONE 0xFFu
 enum { OPM_LANDFALL, OPM_SALT_PAN, OPM_KESTREL_YARD, OPM_VARGA_RING, OPM_LOW_CAIRN, OPM_DEAD_LIGHT, OPM_PURGATORY, OPM_TERMINUS, OPM_ARENAS };
@@ -46,7 +46,7 @@ static const opm_arena_t opm_arenas[OPM_ARENAS] = {
 static const char *const opm_side_brief[OPM_SIDES] = {
     "CONTACT: FLOOD. DO NOT LET THEM CLOSE.",
     "CONTACT: COVENANT REMNANT FORCES.",
-    "CONTACT: SENTINELS. THEY FLY. LOOK UP.",
+    "CONTACT: QUARANTINE. ALL OF THEM.",
 };
 
 static inline uint32_t opm_bit(unsigned arena, unsigned side) { return arena < OPM_ARENAS && side < OPM_SIDES ? 1u << (arena * OPM_SIDES + side) : 0u; }

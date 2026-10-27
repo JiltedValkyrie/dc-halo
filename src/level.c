@@ -62,6 +62,7 @@
 #include "matfx.h"
 #include "ff_bullets.h"
 #include "ff_beacon.h"
+#include "ff_terminal.h"      /* FIREFIGHT / OUTPOST buy terminal: prices, the menu's rules (Halo: DCE DEPARTURE) */
 #include "ff_sprites.h"
 #include "ff_loot.h"       /* a dead enemy's loot roll and its 30 s life (FIREFIGHT / OUTPOST) */
 #include "held_muzzle.h"
@@ -143,7 +144,7 @@
 #include "firefight_arena_file.h"   /* OUTPOST M2: the contract pieces, read one at a time from <map>/arenas.bin */
 #include "firefight_waves.h"
 #include "firefight_spawn.h"   /* SPAWN ROTATION: where a wave's unit appears (her boot 2026-10-25, item 3) */
-#include "firefight_sentinel.h"   /* OUTPOST O10: the FORERUNNER side's sentinels fly (FIREFIGHT only) */
+#include "firefight_sentinel.h"   /* OUTPOST O10: QUARANTINE's sentinels fly (FIREFIGHT only) */
 #include "outpost.h"              /* OUTPOST_RELEASE */
 #include "outpost_save.h"         /* HALOPOST: the contracts a mission clear marks (d2's O1) */
 #include "outpost_missions.h"     /* OUTPOST O6: the missions, the open graph, the briefings */
@@ -884,6 +885,7 @@ static struct {
     uint32_t model_tag[FF_ROSTER_MAX], variant_tag[FF_ROSTER_MAX];
     uint8_t kind[FF_ROSTER_MAX], faction[FF_ROSTER_MAX], heavy[FF_ROSTER_MAX];
     const char *label[FF_ROSTER_MAX];
+    unsigned groups;   /* the roster groups resolved on the host, one bit each (firefight_waves.h FF_GROUP_*) */
 } ff_ros;
 static struct {
     int side, arena, pick;   /* arena: the rules (ff_arenas: barrier, ring, MAYHEM, music); pick: the ARENA row's choice (FF_PICKS: the name, the record) */
@@ -940,7 +942,7 @@ static int ff_loot_hidden(uint32_t id) {
     return row >= 0 && fflt_blink_off(ff.loot_born[row], gameplay.tick);
 }
 /* The score of the wave in progress that is not in ff.score yet: 0 once firefight_wave_end has closed it (BREAK, FINISH). */
-static int ff_open_wave_score(int wave, float health) { return ff.wave_closed || wave <= 0 ? 0 : ff_step_score(ff_wave_score(wave, ff.wave.kills, health, ff.wave.style), ff.dir.step); }   /* at the run's DIFFICULTY step, as a closed wave */
+static int ff_open_wave_score(int wave, float health) { return ff.wave_closed || wave <= 0 ? 0 : ff_step_score(ff_wave_score(wave, ff.wave.kill_pts, health, ff.wave.style), ff.dir.step); }   /* at the run's DIFFICULTY step, as a closed wave */
 /* FIREFIGHT allies (src/firefight_allies_drive.h; Halo: DCE DEPARTURE, not OpenCE: no Firefight, no bots). The Chief bots are the last FF_BOT_ROWS rows of the package: marine class actors (faction
  * human, so the campaign's own fight, sight and death code runs) that are not drawn as actors but as the Chief's body (firefight_bot_bodies, like the third person player). They are not
  * enemies: out of the live count, the wave director and the kill ledger. ff_allies is the match's state (who is downed, who revives whom). */
@@ -970,6 +972,19 @@ static ffs_refill_t ff_refill[FFA_BOTS];   /* O3 ENGINEER: the idle clock, one r
 static uint8_t ff_base_medbay;             /* O9: the MED BAY level of this run (outpost_base.h), 0 none */
 static uint8_t ff_base[OBA_FACILITIES];    /* O9: the base's levels for the next run (level_outpost_base; all 0 = today's FIREFIGHT) */
 static uint8_t ff_armoury_pick;            /* O9: the ARMOURY's second weapon pick (obase_armoury_picks index) */
+/* BUY TERMINAL (src/ff_terminal.h; Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only, not OpenCE): the cryo bay's computer bank at the ring's centre and its menu. Reset with each run (level_firefight),
+ * filled by firefight_ring_rows (where it stands, which weapons the host has) and load_models (its placement). */
+static struct {
+    uint8_t on;                /* the host's pak has FFT_MODEL_NAME: the terminal stands this run */
+    uint8_t offer;             /* this frame: on foot within FFT_USE_R (the prompt is up; the action key opens the menu and does not reload or swap) */
+    uint32_t row;              /* its .pl row among the ring rows (load_models marks that placement) */
+    float pos[3], yaw;         /* its base: the ring's centre */
+    uint32_t weapons;          /* WPN_* bits the WEAPONS tab offers: the host's pak holds the world and the first person model */
+    uint32_t loot_spent;       /* SUPPLY of this run's crates the terminal spent (firefight_outpost_award pays the rest into the BALANCE) */
+    uint32_t veh_serial[FFT_VEHICLE_KINDS];   /* the bought vehicle of each kind, 0 none */
+    char note[40]; float note_left;           /* the menu's last line (bought, too little SUPPLY ...) and its seconds */
+} ff_term;
+static fft_t ff_term_menu;
 /* O9 SHOOTING RANGE (level_outpost_range): a run with no waves, no score and no record; the side's own units stand (or pace) as targets */
 static struct {
     uint8_t on, started;
@@ -4494,7 +4509,7 @@ static void shadow_model_flags(model_t *m, const char *name) {
 typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; uint8_t *damage_blob; anim_damage_t damage; int has_damage; uint8_t *fire_blob; uint32_t fire_size; uint8_t *melee_blob; uint32_t melee_size; uint8_t *aim_blob; uint32_t aim_size; } graph_t;   /* aim_blob: the DCAI row (the aiming screen bounds per class, anim_aim_find); NULL: no row */
 static void aim_cache_reset(void);
 #define MAX_GRAPHS 48   /* a10 + machine graphs + one first person graph per weapon kind: the largest anims.pak (d40) holds 28 + 5 graphs in all */
-typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual, cine_held, blob_only, shadow_hero, bot; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; uint8_t aim_on, aim_moving; int16_t aim_idle; float aim[3], aim_yaw; uint8_t outpost_pl; } placement_t;   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object (one per .pl row, assign_script_names), script_manual: that object is 'not automatic'; bot: FIREFIGHT's Chief bot slot 1..3 (0 none; firefight_bot_bodies), whose change colour is its armour copy row (ff_slot[bot - 1].row), shadow_hero: the editor's Hero shadow (cinematic OP_HERO, 0 rules / 1 force on / 2 force off), blob_only: the first person Chief's shadow stand-in (player_shadow_enqueue: hidden, never drawn, a round blob and no FAIRY cone), cine_held: a cutscene weapon in a non-hero's hand, drawn as the gameplay held-weapon card (cine_held_card_test, draw_models); an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
+typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual, cine_held, blob_only, shadow_hero, bot; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; uint8_t aim_on, aim_moving; int16_t aim_idle; float aim[3], aim_yaw; uint8_t outpost_pl, ff_terminal; } placement_t;   /* ff_terminal: FIREFIGHT's buy terminal (ff_term): never solid, drawn at FFT_ALPHA */   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object (one per .pl row, assign_script_names), script_manual: that object is 'not automatic'; bot: FIREFIGHT's Chief bot slot 1..3 (0 none; firefight_bot_bodies), whose change colour is its armour copy row (ff_slot[bot - 1].row), shadow_hero: the editor's Hero shadow (cinematic OP_HERO, 0 rules / 1 force on / 2 force off), blob_only: the first person Chief's shadow stand-in (player_shadow_enqueue: hidden, never drawn, a round blob and no FAIRY cone), cine_held: a cutscene weapon in a non-hero's hand, drawn as the gameplay held-weapon card (cine_held_card_test, draw_models); an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
 /* placement_t.lod: the dce-map-editor per-instance LOD choice (0 auto: the character LOD rule; 1 high: never lowered by it; 2 low). */
 enum { PLACEMENT_LOD_AUTO, PLACEMENT_LOD_HIGH, PLACEMENT_LOD_LOW };
 static inline int placement_lod(const placement_t *pl) { return pl->lod <= PLACEMENT_LOD_LOW ? pl->lod : PLACEMENT_LOD_AUTO; }
@@ -4592,6 +4607,17 @@ static uint8_t *placement_drew;
  * frame. model_tier_far_hold keeps a character in that state within CHAR_FLOOR_HOLD wu of the edge. NULL: no hold (the plain switch). */
 #define CHAR_FLOOR_HOLD 0.25f
 static uint8_t *placement_floor_far;
+/* Pop-in hysteresis (Halo: DCE DEPARTURE, her report 2026-10-27 "props and everything still POP IN"; OpenCE has no object vertex budget and no
+ * scenery low line, so neither has an edge to hold): per STATIC placement, what the opaque pass did last frame. KEPT_DROPPED: the list's object
+ * share was spent (list_full) and it was not drawn; it needs BUDGET_ADMIT more list vertices than the old threshold (floor + 60) before it comes
+ * back, while a drawn one keeps the old threshold, so a placement at the edge of the share no longer blinks in and out as the share moves by a
+ * few vertices (the nearest-first order still drops the farthest first). KEPT_LOW: drawn past the far scenery low line (scenery_low_by_option);
+ * it stays low until SCENERY_LOW_HOLD wu inside the line. Dynamic rows (actors, bodies, props of an arena, rebuilt every frame) take the old
+ * rules: their index is not stable. Zero (calloc) is the old behaviour; NULL: the old rules everywhere. */
+enum { KEPT_DROPPED = 1, KEPT_LOW = 2, KEPT_SEEN = 4 };   /* KEPT_SEEN: the last opaque pass reached its impostor choice (else the flags are stale: cleared) */
+#define BUDGET_ADMIT 600u        /* list vertices: about one 200 triangle prop, 2% of LIST_VERTEX_BUDGET */
+#define SCENERY_LOW_HOLD 1.0f    /* wu */
+static uint8_t *placement_kept;
 /* per placement: the opaque pass drew its near mesh and it takes the enemy matcap (draw_models): 1..MATCAP_SKIN_SLOTS its pose in matcap_skin (the
  * translucent pass copies it, no second pose_actor), MATCAP_POSE_AGAIN posed again, 0 no matcap pass */
 #define MATCAP_SKIN_SLOTS 8
@@ -4916,8 +4942,8 @@ static void unload_models(void) {
     shadow_proxy_ready = 0;
     gallery_proxy_catalog = UINT32_MAX;
     graph_count = 0;
-    free(models); free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_floor_far); free(placement_matcap); free(placement_light);
-    models = NULL; placements = NULL; placement_order = NULL; card_queue = NULL; placement_card = NULL; placement_drew = NULL; placement_floor_far = NULL; placement_matcap = NULL; placement_light = NULL;
+    free(models); free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_kept); free(placement_floor_far); free(placement_matcap); free(placement_light);
+    models = NULL; placements = NULL; placement_order = NULL; card_queue = NULL; placement_card = NULL; placement_drew = NULL; placement_kept = NULL; placement_floor_far = NULL; placement_matcap = NULL; placement_light = NULL;
     card_count = 0;
     model_detail_count = model_detail_skin_used = 0;
     fp_arms_detail = 0;
@@ -4937,8 +4963,8 @@ static void unload_models(void) {
 static void unload_models_resident(void) {
     cryo_choreo_reset();
     placed_resident_count = 0;   /* rebuilt by load_models, after the spawns' models */
-    free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_floor_far); free(placement_matcap); free(placement_light);
-    placements = NULL; placement_order = NULL; card_queue = NULL; placement_card = NULL; placement_drew = NULL; placement_floor_far = NULL; placement_matcap = NULL; placement_light = NULL;
+    free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_kept); free(placement_floor_far); free(placement_matcap); free(placement_light);
+    placements = NULL; placement_order = NULL; card_queue = NULL; placement_card = NULL; placement_drew = NULL; placement_kept = NULL; placement_floor_far = NULL; placement_matcap = NULL; placement_light = NULL;
     card_count = 0;
     held_count = 0;   /* last frame's held weapons belong to the old models (sword_lights_update reads them) */
     sword_light_count = 0;
@@ -6544,6 +6570,7 @@ static void add_object_collision(void) {
     for(uint32_t i=0;i<placement_count;i++) {
         const placement_t *p=&placements[i];
         if(p->kind!=0 && p->kind!=6 && p->kind!=7) continue;
+        if(p->ff_terminal) continue;   /* FIREFIGHT's buy terminal (ff_terminal.h, Halo: DCE DEPARTURE): stops no body, no shot and no sight line (her request) */
         int entry=objcoll_find_model(models[p->model].tag);
         if(entry<0) continue;   /* no coll tag: walk-through (shrubs, saplings), as in OpenCE */
         if(!scripted_object_count && objcoll_script_created(models[p->model].tag,p->pos)) continue;   /* no object table: never solid, as before */
@@ -6706,8 +6733,8 @@ static void vehicle_coll_load(const char *pak_path, const char *feat_path) {
 
 /* FFVEH: the host's vehicles for a FIREFIGHT run (load_assets_firefight, before load_models: vehicle_models_load then loads the Warthog's model). ffmaw carries the three
  * files since FFVEH (build_map.FIREFIGHT_HOST_FILES); a host without them, or FIREFIGHT_VEHICLES 0, runs without vehicles as before. */
-/* FORERUNNER runs (the sentinels): their hum loops (src/sentinel_hum.h) come with the run's sound, best effort after the weapons (vehsound_set_actors, vehsound_preload_actors). */
-#define FF_HUM (firefight_mode && ff.side == FF_SIDE_FORERUNNER)
+/* A run with sentinels on its roster (QUARANTINE where the host has them): their hum loops (src/sentinel_hum.h) come with the run's sound, best effort after the weapons (vehsound_set_actors, vehsound_preload_actors). */
+#define FF_HUM (firefight_mode && (ff_ros.groups >> FF_GROUP_SENTINEL & 1u))
 static void firefight_vehicles_load(void) {
     ff_veh.hog_type = ff_veh.ghost_type = -1;
     vehsound_set_actors(FF_HUM);
@@ -7409,10 +7436,12 @@ static void firefight_props_sync(void) {
     }
 }
 
-/* FIREFIGHT's weapon ring as .pl rows (32 bytes: tag, x y z, yaw pitch roll, kind, representation, cull): the pickups are PLACEMENTS of kind 4 (weapon) and 3
- * (equipment), so populate_pickups, the pickup residency, the swap prompt and the drawing are the campaign's own. A weapon is offered only when the host
- * map's pak holds BOTH its world model and its first person model (a weapon the Chief could not hold or see is never put on the floor); the ring slots
- * 0..7 are the weapons in WPN_ order, 8 the frag grenade, 9 the plasma grenade, 10 and 11 health. Returns the row count. */
+/* FIREFIGHT's ring as .pl rows (32 bytes: tag, x y z, yaw pitch roll, kind, representation, cull): the pickups are PLACEMENTS of kind 3 (equipment), so populate_pickups, the pickup
+ * residency and the drawing are the campaign's own. The ring slots 8 the frag grenade, 9 the plasma grenade, 10 and 11 health, the outer ring the ammo boxes. Slots 0..7 (the weapons in
+ * WPN_ order) stay empty since the BUY TERMINAL (her request 2026-10-27, Halo: DCE DEPARTURE: "no extra weapons drop at the start anymore"): a weapon the host map's pak holds BOTH models of
+ * (a weapon the Chief could not hold or see is never offered) is a row of the terminal's WEAPONS tab instead (ff_term.weapons), and its ammo box stays on the outer ring. The terminal
+ * itself is the last row (scenery, a mesh) at the ring's centre when the pak has FFT_MODEL_NAME. Returns the row count (at most FF_RING_ROWS). */
+#define FF_RING_ROWS (FF_RING_ITEMS + 1)
 static int ff_pak_has(const uint32_t *table, uint32_t mcount, uint32_t tag) {
     if (tag == WPN_NONE || tag == UINT32_MAX) return 0;
     for (uint32_t k = 0; k < mcount; k++) if (table[k * 3] == tag) return 1;
@@ -7422,12 +7451,14 @@ static uint32_t firefight_ring_rows(const uint32_t *table, uint32_t mcount, uint
     uint32_t tags[FF_RING_ITEMS];
     for (unsigned i = 0; i < FF_RING_ITEMS; i++) tags[i] = UINT32_MAX;
     static const uint8_t order[WPN_TYPES] = { WPN_PISTOL, WPN_RIFLE, WPN_PLASMA_PISTOL, WPN_PLASMA_RIFLE, WPN_SNIPER, WPN_SHOTGUN, WPN_ROCKET, WPN_NEEDLER };
-    for (unsigned s = 0; s < WPN_TYPES; s++) {
+    ff_term.weapons = 0;
+    for (unsigned s = 0; s < WPN_TYPES; s++) {   /* the terminal's WEAPONS: never on the floor (the inner ring's weapon slots stay empty) */
         const wpn_def_t *d = weapon_def(order[s]);
         if (!d || d->tag == WPN_NONE || !ff_pak_has(table, mcount, d->model_tag) || !ff_pak_has(table, mcount, d->fp_model)) continue;
         const wpn_item_t *it = weapon_item(d->model_tag);
         if (!it || it->kind != WPN_ITEM_WEAPON || it->weapon_kind >= WPN_PLAYABLE) continue;
-        tags[s] = d->model_tag;
+        if (ff_range.on) tags[s] = d->model_tag;   /* the SHOOTING RANGE keeps its weapons on the floor (no terminal there: it would spend real saved SUPPLY) */
+        else ff_term.weapons |= 1u << order[s];
     }
     for (unsigned i = 0, n = weapon_item_count(); i < n; i++) {
         const wpn_item_t *it = weapon_item_at(i);
@@ -7439,7 +7470,7 @@ static uint32_t firefight_ring_rows(const uint32_t *table, uint32_t mcount, uint
     tags[11] = tags[10];
     for (unsigned s = 0; s < WPN_TYPES; s++) {   /* the outer ring: an ammo box for each gun of the inner ring that has a magazine (the batteries of the plasma weapons need none) */
         const wpn_def_t *d = weapon_def(order[s]);
-        if (tags[s] == UINT32_MAX || !d || d->rounds_loaded_maximum <= 0) continue;
+        if ((tags[s] == UINT32_MAX && !(ff_term.weapons >> order[s] & 1u)) || !d || d->rounds_loaded_maximum <= 0) continue;   /* a weapon on the floor (the range) or the terminal sells */
         for (unsigned i = 0, n = weapon_item_count(); i < n; i++) {
             const wpn_item_t *it = weapon_item_at(i);
             if (it && it->kind == WPN_ITEM_AMMO && it->weapon_kind == order[s] && ff_pak_has(table, mcount, it->model_tag)) { tags[FF_RING_INNER + s] = it->model_tag; break; }
@@ -7447,7 +7478,7 @@ static uint32_t firefight_ring_rows(const uint32_t *table, uint32_t mcount, uint
     }
     uint32_t count = 0;
     for (unsigned i = 0; i < FF_RING_ITEMS; i++) {
-        if (tags[i] == UINT32_MAX) { if (i < FF_RING_INNER) printf("FIREFIGHT ring slot %u: nothing (the host map's pak lacks it)\n", i); continue; }
+        if (tags[i] == UINT32_MAX) { if (i >= WPN_TYPES && i < FF_RING_INNER) printf("FIREFIGHT ring slot %u: nothing (the host map's pak lacks it)\n", i); continue; }
         float pos[3], f[6];
         ff_ring_spot(&ff_world, i, pos);   /* a BSP arena's baked spot on the level's floor, else the circle round the origin on z 0 */
         f[0] = pos[0]; f[1] = pos[1]; f[2] = pos[2] + 0.03f; f[3] = (float)i * 0.7f; f[4] = 0.0f; f[5] = 0.0f;
@@ -7458,7 +7489,22 @@ static uint32_t firefight_ring_rows(const uint32_t *table, uint32_t mcount, uint
         r[28] = i < WPN_TYPES ? 4 : 3;   /* .pl kinds: 3 equipment (grenades, health, ammo), 4 weapon (convert_campaign.py OBJECT_TABLES) */
         count++;
     }
-    printf("FIREFIGHT ring: %u of %d items on the floor\n", (unsigned)count, FF_RING_ITEMS);
+    printf("FIREFIGHT ring: %u of %d items on the floor, the terminal sells weapons %#lx\n", (unsigned)count, FF_RING_ITEMS, (unsigned long)ff_term.weapons);
+    const uint32_t term = find_tag(table, mcount, FFT_MODEL_NAME);   /* BUY TERMINAL: the ring's centre (a BSP arena's ring is baked round start 0), never solid (add_object_collision) */
+    ff_term.on = term < mcount && !ff_range.on;   /* never on the SHOOTING RANGE */
+    if (ff_term.on) {
+        if (ff_world.bsp) { memcpy(ff_term.pos, ff_world.bsp->starts[0], sizeof(ff_term.pos)); ff_term.yaw = ff_world.bsp->starts[0][3]; }
+        else { ff_term.pos[0] = ff_term.pos[1] = ff_term.pos[2] = 0.0f; ff_term.yaw = 0.0f; }
+        float f[6] = { ff_term.pos[0], ff_term.pos[1], ff_term.pos[2], ff_term.yaw + 3.14159265f, 0.0f, 0.0f };   /* turned to the player, who starts behind it facing the start's yaw (level_firefight) */
+        uint8_t *r = rows + count * 32;
+        memset(r, 0, 32);
+        memcpy(r, &table[term * 3], 4);
+        memcpy(r + 4, f, sizeof(f));
+        r[28] = 0;   /* scenery */
+        r[29] = 1;   /* a mesh, never a card (placement_representation) */
+        ff_term.row = count++;
+        printf("FIREFIGHT terminal: %s at (%.2f, %.2f, %.2f)\n", FFT_MODEL_NAME, (double)ff_term.pos[0], (double)ff_term.pos[1], (double)ff_term.pos[2]);
+    } else printf("FIREFIGHT terminal: this host's pak lacks %s (build_map.py --only ff-terminal): no terminal this run\n", FFT_MODEL_NAME);
     return count;
 }
 
@@ -7492,7 +7538,7 @@ static uint32_t firefight_bsp_scenery(const char *name, uint8_t **out) {
         }
     } else head[1] = 0;
     if (f) fclose(f);
-    *out = malloc((size_t)(kept + FF_RING_ITEMS) * 32 + 1);
+    *out = malloc((size_t)(kept + FF_RING_ROWS) * 32 + 1);
     if (*out && kept) memcpy(*out, all, (size_t)kept * 32);
     free(all);
     printf("FIREFIGHT arena scenery: %lu of %lu rows of %s (kinds 0 and 7 within %.0f wu)\n", (unsigned long)kept, (unsigned long)head[1], path, (double)(ff_radius(&ff_world) + FF_SCENERY_REACH));
@@ -7513,7 +7559,7 @@ static int load_models(const char *name) {
     uint32_t pcount = 0, ff_scenery = 0;
     if (firefight_mode) {   /* no .pl: the weapon ring's rows are made below, once the pak's index says which weapons this host map has */
         if (ff_world.bsp) ff_scenery = firefight_bsp_scenery(name, &rows);   /* A1b: a BSP arena keeps its level's scenery (the .pl's scenery and light fixtures), the ring rows follow */
-        else rows = malloc((size_t)FF_RING_ITEMS * 32 + 1);
+        else rows = malloc((size_t)FF_RING_ROWS * 32 + 1);
         if (!rows) goto done;
     } else {
     snprintf(path, sizeof(path), "%s/bsp/%s.pl", map_root(), name);
@@ -7547,7 +7593,7 @@ static int load_models(const char *name) {
         if (!table || !models || !loading_read(pakf, 8, table, mcount * 12)) goto fail;
     }
     if (firefight_mode) pcount = ff_scenery + firefight_ring_rows(table, mcount, rows + (size_t)ff_scenery * 32);
-    free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_floor_far); free(placement_matcap); free(placement_light);
+    free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_kept); free(placement_floor_far); free(placement_matcap); free(placement_light);
     placement_light = NULL;
     placement_count = static_placement_count = 0; player_foot_placement = -1;
     card_count = 0;
@@ -7563,6 +7609,7 @@ static int load_models(const char *name) {
     placement_card = calloc(placement_capacity, 1);
     placement_drew = calloc(placement_capacity, 1);   /* NULL: each pass picks its own mesh (as before) */
     placement_floor_far = calloc(placement_capacity, 1);   /* NULL: no hold at the floor's edge */
+    placement_kept = calloc(placement_capacity, 1);   /* NULL: no budget or scenery LOD hysteresis (as before) */
     placement_matcap = calloc(placement_capacity, 1);   /* NULL: no enemy matcap, nothing else */
     placement_light = calloc(placement_capacity, sizeof(placement_light_t));   /* zeroed: not primed, no ray */
     loaded_as = malloc((mcount ? mcount : 1) * sizeof(int16_t));
@@ -7591,6 +7638,11 @@ static int load_models(const char *name) {
             if (load_model_slot(&models[model_count], pakf, table, slot) < 0) {
                 free_model(&models[model_count]);
                 memset(&models[model_count], 0, sizeof(model_t));
+                if (firefight_mode && ff_term.on && i == ff_scenery + ff_term.row) {   /* the BUY TERMINAL's model (bad blob, no RAM): no terminal this run, the run goes on */
+                    printf("FIREFIGHT terminal: its model did not load: no terminal this run\n");
+                    ff_term.on = 0;
+                    continue;
+                }
                 /* A placement cannot refer to model -1. Stop this BSP load
                  * before the invalid index reaches idle setup/card sorting. */
                 goto fail;
@@ -7614,6 +7666,7 @@ static int load_models(const char *name) {
         }
         placement_t *p = &placements[placement_count++];
         p->device=p->actor=-1;p->kind=cryo_unit ? 5 : r[28];
+        p->ff_terminal = (uint8_t)(firefight_mode && ff_term.on && i == ff_scenery + ff_term.row);   /* the BUY TERMINAL (firefight_ring_rows' last row) */
         p->model = (uint16_t)loaded_as[slot];
         memcpy(p->pos, f, 12);
         rotation(f[3], f[4], f[5], p->r);
@@ -11763,12 +11816,22 @@ static float object_reach_rule(const model_t *m, const placement_t *pl, int *fad
         *fades = 1;
         return object_reach();
     }
-    /* Doors, panels and light fixtures (machine, control, light fixture rows): their old MODEL_FAR reach, faded over its last REACH_FADE instead of
-     * popping (the user's ask 2026-10-21; trees and rocks already fade). Not the slider: same reach, same vertex cost. A fading door draws in the
-     * translucent pass only, so door_drawn stays unset and the door gate floods through it. */
-    if (pl->kind >= 5 && pl->kind <= 7 && !pl->cinema_anim && !pl->cull && !pl->corpse && !placement_may_card(m, pl)) {
+    /* OUTPOST / FIREFIGHT pickups (the ring's weapons, ammo and health, kinds 4 / 3): never culled by range, as the props (FF_PROP_REACH; her report 2026-10-27
+     * "the canisters and props and everything still POP IN"): they were cut hard at MODEL_FAR (40 wu) with no fade, short of an arena's diagonal. A few low
+     * meshes (ff_lowest_tier); OpenCE has no object draw distance (render_objects.c). */
+    if (firefight_mode && (pl->kind == 3 || pl->kind == 4) && !pl->cinema_anim && !pl->corpse) return FF_PROP_REACH;
+    /* Weapons and equipment lying in the level, doors, panels and light fixtures (weapon, equipment, machine, control, light fixture rows): their old
+     * MODEL_FAR reach, faded over its last REACH_FADE instead of popping (the user's ask 2026-10-21 for the machines; 2026-10-27 the pickups: "still POP
+     * IN"; trees and rocks already fade). Not the slider: same reach, same vertex cost. A fading door draws in the translucent pass only, so door_drawn
+     * stays unset and the door gate floods through it. */
+    if (pl->kind >= 3 && pl->kind <= 7 && !pl->cinema_anim && !pl->cull && !pl->corpse && !placement_may_card(m, pl)) {
         *fades = 1;
         return MODEL_FAR;
+    }
+    /* A static row with its own .pl draw distance (placement_t.cull, the editor's): faded over the last REACH_FADE of it instead of cut (2026-10-27). */
+    if (pl->cull && pl->actor < 0 && !pl->cinema_anim && !pl->corpse && !pl->vehicle && !pl->seated && !placement_may_card(m, pl)) {
+        *fades = 1;
+        return shz_fminf((float)pl->cull * CULL_UNIT, MODEL_FAR);   /* never farther than the old MODEL_FAR cut: a fade, not a longer campaign reach */
     }
     return 0.0f;
 }
@@ -12169,6 +12232,9 @@ static void draw_models(int translucent) {
         if (placement_drew) memset(placement_drew, 0, placement_count);
         if (placement_matcap) memset(placement_matcap, 0, placement_count);
         matcap_skin_used = 0;
+        if (placement_kept)   /* a placement the last opaque pass skipped before its choice (frustum, cluster, reach, a fade) keeps no stale KEPT_DROPPED */
+            for (uint32_t i = 0; i < static_placement_count && i < placement_count; i++)
+                placement_kept[i] = (uint8_t)(placement_kept[i] & KEPT_SEEN ? placement_kept[i] & ~KEPT_SEEN : 0);
     } else
         matcap_model_left = MATCAP_MODEL_BUDGET;
     for (uint32_t k = 0; k < placement_count; k++) {
@@ -12179,7 +12245,7 @@ static void draw_models(int translucent) {
         if (translucent) (void)object_reach_rule(m, pl, &reach_fades);
         if (placement_may_card(m, pl) && !device_posed(m, pl)) {
             if (translucent) continue; /* one card, even for a model with only translucent shaders (a posed machine is a mesh in both passes) */
-        } else if (!(translucent ? m->has_translucent || m->has_env || reach_fades || (placement_matcap && placement_matcap[k]) || (pl->corpse && corpse_fade_alpha(&corpse_pool.c[pl->corpse - 1]) < 1.0f)
+        } else if (!(translucent ? m->has_translucent || m->has_env || reach_fades || (placement_matcap && placement_matcap[k]) || (pl->corpse && corpse_fade_alpha(&corpse_pool.c[pl->corpse - 1]) < 1.0f) || pl->ff_terminal
                                  : m->has_opaque) ||
                    (translucent && placement_card[k] && !reach_fades)) continue;   /* a fading body is drawn whole in the translucent pass; so is an object inside its OBJECT DISTANCE fade */
         float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], dz = pl->pos[2] - cam[2];
@@ -12206,7 +12272,8 @@ static void draw_models(int translucent) {
              * find_rendered_objects -> structure_visibility.c:723 has no cutscene exception. The a10b bridge facing rear drew 85 objects / 30k
              * triangles of the rooms behind (blast doors, doors, racked rifles) instead of 14 / 2.3k. Outside every cluster a static row still draws. */
             const int cine_actor = cinema_mode && k >= static_placement_count;
-            if (!cine_actor && !m->distant && !leaked && (has_cluster ? !any : (!cinema_mode && !shooter && !pl->vehicle && dist2 > (MODEL_FAR * 0.5f) * (MODEL_FAR * 0.5f)))) {
+            /* outside every cluster: OUTPOST / FIREFIGHT's props, pickups and parked vehicles keep their reach (ff_lowest_tier: a prop whose origin sits just outside a BSP arena's leaves was cut at 20 wu, no fade) */
+            if (!cine_actor && !m->distant && !leaked && (has_cluster ? !any : (!cinema_mode && !shooter && !pl->vehicle && !ff_lowest_tier(pl) && dist2 > (MODEL_FAR * 0.5f) * (MODEL_FAR * 0.5f)))) {
                 if (ffp) ffp_cull_cluster++;
                 continue;
             }
@@ -12300,6 +12367,7 @@ static void draw_models(int translucent) {
             fade = reach_fade(object_reach_wu, dist2);
             if (translucent && fade >= 1.0f && !m->has_translucent && (!m->has_env || far_scenery(pl))) continue;   /* let in by the first loop only in case it fades (or draws its reflection) */
         }
+        if (pl->ff_terminal && fade > FFT_ALPHA) fade = FFT_ALPHA;   /* FIREFIGHT's buy terminal: 80 % opaque, whole in the translucent pass (her request: it shows it is no obstacle) */
         if (fade < 1.0f && !translucent) continue;   /* a fading body or object: the translucent pass draws all of it */
         if (character_hidden(pl, translucent)) continue;   /* behind a wall: no sight ray reached it lately */
         impostor_sample_t motion_sample;
@@ -12341,6 +12409,8 @@ static void draw_models(int translucent) {
          * Only a full list (list_full) still drops a character inside the floor. */
         /* her rule 2026-10-25, "no far model up close unless the game has to": a character without a far head of its own (no char_floor: its far or card pick is the port's budget and pressure rules) that is
          * a living enemy or a Chief bot stays near inside MODEL_TIER_FAR_MIN_WU; only a full list (list_full) still drops it. The player and the other allies are not asked. */
+        uint8_t *const kept = placement_kept && placement_order[k].i < static_placement_count ? &placement_kept[placement_order[k].i] : NULL;   /* pop-in hysteresis (placement_kept) */
+        const uint32_t admit = kept && (*kept & KEPT_DROPPED) ? BUDGET_ADMIT : 0u;
         const int near_guard = !char_floor && (placement_enemy(pl) || pl->bot) && !model_tier_far_allowed(dist2);
         const int floor_near = (char_floor && !lod_far) || near_guard;
         const int halo_lod_far = lod_far && !char_floor;   /* the Chief and the vehicles: the far mesh is forced (force_mesh), as before */
@@ -12356,7 +12426,10 @@ static void draw_models(int translucent) {
                       posed_device,   /* the card is baked closed: an open or moving machine is never a card */
             .animated = posed,
             .beyond_mesh = !cinema_mode && !m->distant && dist2 > MODEL_FAR * MODEL_FAR && object_reach_wu <= 0.0f,   /* an object under an OBJECT DISTANCE rule was culled at its reach */
-            .list_full = firefight_mode && far_scenery(pl) ? verts_left <= 60 : verts_left <= floor + 60,   /* OUTPOST / FIREFIGHT: an arena prop is dropped only when the list is truly full, not for the object share */
+            /* OUTPOST / FIREFIGHT: an arena prop, a pickup (the ring's ammo, health and weapons) and a vehicle the player is not aboard are dropped only when the list is
+             * truly full, not for the object share (her report 2026-10-27: the props had spent the share, so the ring popped in as the player came near and it sorted before them);
+             * elsewhere a placement dropped last frame needs BUDGET_ADMIT more (placement_kept) */
+            .list_full = ff_lowest_tier(pl) ? verts_left <= 60 : verts_left <= floor + 60 + admit,
             .pressure = lod_pressure,
             .hero = m->hero,
             .radius_px = dist2 > 1e-6f ? size * shz_inv_sqrtf(dist2) : 1e9f,
@@ -12392,8 +12465,10 @@ static void draw_models(int translucent) {
         } else mode = impostor_choose(&choice);
         if (m->tier.far_pixels > 0.0f && !pl->vehicle && !choice.list_full && (mode == IMPOSTOR_DRAW_NEAR || mode == IMPOSTOR_DRAW_FAR))
             mode = lod_far ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NEAR;   /* OpenCE's switch alone, not the port's pixel and budget rules */
-        if (mode == IMPOSTOR_DRAW_NEAR && !firefight_mode && far_scenery(pl) && dist2 >= scenery_low_by_option[scenery_option] * scenery_low_by_option[scenery_option])
-            mode = IMPOSTOR_DRAW_FAR;   /* far scenery: its low version past the draw distance's LOD line (always at 60%) */
+        if (mode == IMPOSTOR_DRAW_NEAR && !firefight_mode && far_scenery(pl)) {   /* far scenery: its low version past the draw distance's LOD line (always at 60%) */
+            const float line = scenery_low_by_option[scenery_option] - (kept && (*kept & KEPT_LOW) ? SCENERY_LOW_HOLD : 0.0f);   /* low last frame: held SCENERY_LOW_HOLD inside the line */
+            if (line <= 0.0f || dist2 >= line * line) mode = IMPOSTOR_DRAW_FAR;
+        }
         if (mode == IMPOSTOR_DRAW_NEAR && ff_lowest_tier(pl))
             mode = IMPOSTOR_DRAW_FAR;   /* OUTPOST / FIREFIGHT (her ruling 2026-10-26): props, pickups and vehicles always draw their lowest tier, the OBJECT DETAIL slider is ignored for them; a prop's lowest tier is the arena tier of models_a.pak (one geometry of at most 100 triangles, or her hand cut) when it has one */
         if (mode == IMPOSTOR_DRAW_NEAR && firefight_mode && m->ff_low_far && !cinema_mode)   /* FIREFIGHT only: a resident retry after it never draws a campaign Elite as its far mesh */
@@ -12410,6 +12485,8 @@ static void draw_models(int translucent) {
         }
         if (mode == IMPOSTOR_DRAW_FAR && far_scenery(pl) && impostor_camera_inside(pl->r, pl->pos, pl->scale, m->lo, m->hi, cam))
             mode = IMPOSTOR_DRAW_NEAR;   /* the camera is inside the model (a30 start in pod_of_death): its low LOD has no interior, so the near one (docs/VEHICLES.md) */
+        if (kept && !translucent)   /* placement_kept: what this frame did, for the next one's thresholds */
+            *kept = (uint8_t)(KEPT_SEEN | (mode == IMPOSTOR_DRAW_NONE && choice.list_full ? KEPT_DROPPED : 0) | (mode == IMPOSTOR_DRAW_FAR && far_scenery(pl) ? KEPT_LOW : 0));
         const int counted_char = !translucent && m->character && !m->hero && !pl->vehicle;
         if (counted_char) {
             if (mode == IMPOSTOR_DRAW_NEAR) char_near++;
@@ -13727,6 +13804,13 @@ static void draw_loot_beacons(void) {
     const float old_min = streak_min_px;
     streak_min_px = FFL_MIN_PX;
     const float t = (float)gameplay.tick * (1.0f / 30.0f);
+    if (ff_term.on && fft_between_waves(ff.dir.state == FF_DIR_PRE, ff.dir.state == FF_DIR_BREAK)) {   /* BUY TERMINAL: its marker, between waves only (ff_terminal.h): a shaft over it and a glow on top */
+        const float pulse = 0.75f + 0.25f * shz_sinf(shz_fmodf(t * 3.0f, 6.2831853f));
+        const float base[3] = { ff_term.pos[0], ff_term.pos[1], ff_term.pos[2] + FFT_MARKER_LIFT }, top[3] = { base[0], base[1], base[2] + FFT_MARKER_SHAFT };
+        draw_streak(FX_SHEET_FLASH, 1, top, base, FFL_SHAFT_WIDTH * 1.5f, ffl_scale(FFT_MARKER_RGB, 0.6f * pulse));
+        const float cap[3] = { top[0], top[1], top[2] + FFL_GLOW_SIZE };
+        draw_streak(FX_SHEET_FLASH, 1, cap, top, FFL_GLOW_SIZE * 1.4f * pulse, ffl_scale(FFT_MARKER_RGB, 0.9f * pulse));
+    }
     int drawn = 0, floors = 0;
     for (unsigned i = 0; i < ff_loot_count && verts_left > FFL_VERTS; i++) {   /* ff_loot_collect: the ring's far records and the drops */
         const ff_loot_t *p = &ff_loot[i];
@@ -17488,6 +17572,7 @@ static const mw_sink_t *gallery_mw(void);   /* the menus' widgets through the HU
  * :655-659 csmemset). START toggles it (level_view); while it is open level_view zeroes the player's controls_out_t and keeps the frame going: gameplay, AI, the director, the
  * bots, the music, the HUD clock. None of resident_pause runs here: no pause_active, no silenced sound, no pvr_wait_ready / render_drain / texture free, no settings_save. */
 static ffo_t ff_overlay;
+static void firefight_terminal_draw(void);   /* BUY TERMINAL: the prompt and the menu (with the terminal's code, after the vehicles) */
 /* The other FIREFIGHT pieces the tabs read, once they are in the level: d2's allies (ff_allies), 83's chat (level_firefight_chat) and live report (level_firefight_report_now).
  * NULL / 0 until those hooks land: the tabs then say there is nothing to show. */
 static const ffa_t *ff_overlay_allies(void) { return &ff_allies; }
@@ -17540,7 +17625,7 @@ static int firefight_chat_input(controls_input_t *in, const controls_map_t *map,
     const uint32_t raw_pad = in->pad;   /* what the player pressed: ffc_bhold_update below takes B out of in->pad while it may be the wheel */
     if (ff_chat_fresh) { ff_chat_fresh = 0; held = 0.0f; from_start = consumed = latch = 0; was = (uint8_t)in->start; pad_prev = in->pad; memset(&ff_bhold, 0, sizeof(ff_bhold)); key_diag = 0; }
     if (ff_chat_prime && ff_allies_ready) { ff_chat_prime = 0; memcpy(c->keys_prev, in->keys, sizeof(c->keys_prev)); }   /* ffc_init zeroed keys_prev: an Enter / T still held is not a press that opens the typing box */
-    const int busy = ff.report_on || ff_overlay.open;
+    const int busy = ff.report_on || ff_overlay.open || ff_term_menu.open;
     if (ff_allies_ready && c->typing && !in->have_keyboard) { c->typing = 0; c->len = 0; c->text[0] = 0; }   /* the keyboard went away mid line: only Esc / Enter leave typing, which the pad cannot send */
     const int closed = ff_allies_ready && c->typing && ((((in->pad & ~pad_prev) >> PAD_B) & 1u) || (in->start && !was));   /* the pad's B or START (Esc too) closes an open line: else a pad player who bumped T has no way out */
     if (closed) { c->typing = 0; c->len = 0; c->text[0] = 0; }
@@ -18146,6 +18231,7 @@ static void render_world(void) {
     PROFILE_JOB(FP_FX, FX_TIMED(3, draw_weapon_effects()));
     firefight_hud();   /* FIREFIGHT: the wave, the score, the callouts */
     firefight_overlay_draw();   /* ... and START's overlay over them: the game runs on behind it */
+    firefight_terminal_draw();  /* BUY TERMINAL: its prompt, and its menu during a wave */
     if(campaign_mode && !cinema_mode) {
         /* M4: no red flash and no "YOU DIED - RETRYING" while dead (neither is in OpenCE; player_effect_update wipes the flash of the killing blow) */
         if(gameplay.player.damage_flash>0 && !gameplay.player.dead) rect(0,0,640,480,0x30ff1000);
@@ -18168,6 +18254,8 @@ static void render_world(void) {
         for (unsigned remaining = fps / 10; remaining; remaining /= 10) digits++;
         number(6, 6, fps, digits, 0xc0ffffff);
     }
+    } else if(firefight_mode && ff_term_menu.open && ff_term_menu.paused) {
+        firefight_terminal_draw();   /* BUY TERMINAL between waves: its menu over the paused game (firefight_terminal_modal) */
     } else {
         rect(0,0,640,480,0xb0000810);
         if(pause_draw) pause_draw(pause_menu,!controller_missing,timer_ms_gettime64());
@@ -20292,7 +20380,7 @@ static void firefight_kill(uint32_t id) {
         const gameplay_actor_t *killer = &gameplay.actors[dead->death_source];
         if (killer->occupied && ff_is_bot_id(killer->id)) ffa_event(&ff_allies, FFA_E_BOT_KILL, (int)(killer->id - FF_BOT_ROW0) + 1, dead->death_part == GP_PART_HEAD ? 1.0f : 0.0f);
     }
-    ff_wave_kill(&ff.wave, ff.dir.clock, flags, &callouts);
+    ff_wave_kill_weighted(&ff.wave, ff.dir.clock, flags, dead && dead->kind == GP_SENTINEL_K ? FF_SENTINEL_SCORE_K : 1u, &callouts);   /* QUARANTINE: a sentinel counts triple in the wave's score (her section 11) */
     const uint32_t multi_before = ff.rep.multikills;
     ffrep_on_kill(&ff.rep, flags, weapon.kind, ff.wave.run);   /* the report: headshots, melee, grenade, airborne, multikills, the best chain */
     if (flags) ffc_event(&ff.chat, ff.rep.multikills != multi_before ? FFC_S_MULTIKILL : (flags & FF_K_HEADSHOT) ? FFC_S_HEADSHOT : FFC_S_KILL, FFC_NO_BOT);   /* the bots talk about the player's kills (their own and the rest are not said) */
@@ -20456,7 +20544,14 @@ static int ff_mix_ready;
 static ffm_plan_t ff_mix;
 static uint8_t ff_row_weapon[FF_SPAWN_ROWS];
 static uint16_t ff_kind_trigger[WPN_TYPES];
-static void ff_mix_reset(void) { ff_mix_ready = 0; ff_mix_n = 0; memset(&ff_mix, 0, sizeof(ff_mix)); memset(ff_row_weapon, 0xFF, sizeof(ff_row_weapon)); }
+/* QUARANTINE and GUESTS (docs/plans/OUTPOST_MISSIONS.md section 11; Halo: DCE DEPARTURE). Set once a run by firefight_guests_resolve, read by firefight_spawn's composer. */
+static uint8_t ff_quar_mix[FFM_GROUPS], ff_quar_fixed;   /* a QUARANTINE contract's fixed Covenant / Flood / sentinel shares (ff_quar_fixed 1); free play draws them per wave (ffm_quar_share) */
+static unsigned ff_run_level = FF_DIFF_NORMAL;           /* the run's DIFFICULTY word (FF_DIFF_*): the SPECIAL cap and the sword guests a wave */
+static unsigned ff_special_cap_run = 1;                  /* sword commanders + sentinels alive at once (firefight_mix.h FF_SPECIAL_CAP_BY_DIFFICULTY) */
+#define FF_GUESTS (OPC_GUEST_SLOTS + 1)                  /* the contract's guest column + the sword commander from wave 8 */
+static struct { int entry; uint8_t wave, sword; } ff_guest[FF_GUESTS];
+static uint8_t ff_row_special[FF_SPAWN_ROWS];            /* the row's unit is a SPECIAL (a sword commander or a sentinel: firefight_mix.h ffm_is_special) */
+static void ff_mix_reset(void) { memset(ff_row_special, 0, sizeof(ff_row_special)); ff_mix_ready = 0; ff_mix_n = 0; memset(&ff_mix, 0, sizeof(ff_mix)); memset(ff_row_weapon, 0xFF, sizeof(ff_row_weapon)); }
 static void ff_mix_prepare(void) {
     ff_mix_ready = 1;
     for (unsigned k = 0; k < WPN_TYPES; k++) {
@@ -20494,6 +20589,17 @@ static void ff_mix_apply_weapons(void) {
     }
 }
 
+/* QUARANTINE: the sentinels alive now (the flight runs while any is); SPECIALS: the sword commanders and sentinels alive now (their shared cap). */
+static unsigned firefight_sentinels_alive(void) {
+    unsigned k = 0;
+    for (uint32_t r = 0; r < FF_SPAWN_ROWS && r < campaign.spawn_count; r++) if (campaign_spawn_alive(&campaign, r) && campaign.spawns[r].kind == GP_SENTINEL_K) k++;
+    return k;
+}
+static unsigned firefight_specials_alive(void) {
+    unsigned k = 0;
+    for (uint32_t r = 0; r < FF_SPAWN_ROWS && r < campaign.spawn_count; r++) if (ff_row_special[r] && campaign_spawn_alive(&campaign, r)) k++;
+    return k;
+}
 static uint8_t ff_spawn_forced;   /* 1: the caller chose the roster entry (the Ghost's driver: firefight_ghost_wave_start); the wave composer does not pick for it and gives no other weapon */
 static int firefight_spawn(const ff_order_t *o) {
     const uint32_t pkg_all = campaign_package_spawns(&campaign), pkg = pkg_all > FF_BOT_ROWS ? pkg_all - FF_BOT_ROWS : 0;   /* the last rows are the bots' */
@@ -20507,19 +20613,44 @@ static int firefight_spawn(const ff_order_t *o) {
     if (!ff_spawn_forced) {   /* the composer: the wave's kind and weapon for this unit, from the run's seed (firefight_mix.h); the director's own pick stays the fallback */
         if (!ff_mix_ready) ff_mix_prepare();
         const int wave = ff.dir.wave < 1 ? 1 : ff.dir.wave;
-        if (ff_mix.wave != wave || !ff_mix.count)   /* DIFFICULTY: the step's count, kinds (ff_kind_wave_at) and budget (ff_budget_at); step 3 is ffm_compose's own numbers */
-            ffm_compose_at(&ff_mix, ff_mix_e, ff_mix_n, wave, ff_kind_wave_at(wave, ff.dir.step), ff_wave_units_at(wave, ff.dir.step) + (ff_dir_is_mayhem(&ff.dir) ? FF_MAYHEM_EXTRA_UNITS : 0u), ff.dir.seed,
-                           ff_budget_at(ffm_budget(wave), ff.dir.step));
-        const ffm_unit_t *mu = ffm_next(&ff_mix);
+        if (ff_mix.wave != wave || !ff_mix.count) {   /* DIFFICULTY: the step's count, kinds (ff_kind_wave_at) and budget (ff_budget_at); step 3 is ffm_compose's own numbers */
+            const int tier = ff_kind_wave_at(wave, ff.dir.step);
+            const unsigned count = ff_wave_units_at(wave, ff.dir.step) + (ff_dir_is_mayhem(&ff.dir) ? FF_MAYHEM_EXTRA_UNITS : 0u), budget = ff_budget_at(ffm_budget(wave), ff.dir.step);
+            if (ff.side == FF_SIDE_QUARANTINE) {   /* QUARANTINE: the wave's Covenant / Flood / sentinel shares, a contract's fixed row or drawn per wave from the seed */
+                uint8_t pct[FFM_GROUPS];
+                if (ff_quar_fixed) memcpy(pct, ff_quar_mix, sizeof(pct)); else ffm_quar_share(ff.dir.seed, wave, pct);
+                ffm_compose_mixed(&ff_mix, ff_mix_e, ff_mix_n, wave, tier, count, ff.dir.seed, budget, pct);
+                printf("FIREFIGHT QUARANTINE wave %d: covenant %u%% flood %u%% sentinel %u%% (%s), %u units\n", wave, (unsigned)pct[FFM_G_COVENANT], (unsigned)pct[FFM_G_FLOOD], (unsigned)pct[FFM_G_SENTINEL],
+                       ff_quar_fixed ? "the contract's" : "this wave's draw", ff_mix.count);
+            } else ffm_compose_at(&ff_mix, ff_mix_e, ff_mix_n, wave, tier, count, ff.dir.seed, budget);
+            for (int g = 0; g < FF_GUESTS; g++) {   /* GUESTS: on top of the mix, each replacing a normal elite */
+                if (ff_guest[g].entry < 0 || wave < ff_guest[g].wave) continue;
+                const unsigned placed = ffm_add_guests(&ff_mix, ff_mix_e, ff_mix_n, (unsigned)ff_guest[g].entry, ff_guest[g].sword ? ff_special_cap_run : 1u);
+                if (placed) printf("FIREFIGHT wave %d: %u guest %s\n", wave, placed, ff_ros.label[ff_guest[g].entry]);
+            }
+        }
+        int avoided = 0;   /* SPECIALS: sword commanders + sentinels alive at the cap: a special waits in the plan, the next normal unit comes first */
+        const int special_full = firefight_specials_alive() >= ff_special_cap_run;
+        const ffm_unit_t *mu = special_full ? ffm_next_avoiding(&ff_mix, ff_mix_e, &avoided) : ffm_next(&ff_mix);
         if (mu && mu->entry < ff_ros.count) {
             ri = mu->entry;
             if (mu->weapon != ff_mix_e[ri].weapon) row_weapon = ff_mix_wpn[mu->weapon];
+        }
+        if (special_full && ri < ff_mix_n && ffm_is_special(ff_mix_e[ri].kind)) {   /* only specials left in the plan: a normal unit instead (its group's first, else the roster's), so the wave never stalls */
+            const int g = ffm_group_of(ff_mix_e[ri].kind);
+            int k = -1;
+            for (unsigned j = 0; j < ff_mix_n && k < 0; j++) if (!ffm_is_special(ff_mix_e[j].kind) && ffm_group_of(ff_mix_e[j].kind) == g) k = (int)j;
+            for (unsigned j = 0; j < ff_mix_n && k < 0; j++) if (!ffm_is_special(ff_mix_e[j].kind)) k = (int)j;
+            if (k >= 0) { ri = (unsigned)k; row_weapon = 0xFF; }
         }
     }
     if (ff_ros.heavy[ri]) {
         unsigned heavy = 0;
         for (uint32_t r = 0; r < campaign.spawn_count; r++) if (campaign_spawn_alive(&campaign, r) && campaign.spawns[r].kind == ff_ros.kind[ri]) heavy++;
-        if (heavy >= FF_HEAVY_LIVE_MAX) { while (ri > 0 && ff_ros.heavy[ri]) ri--; row_weapon = 0xFF; }
+        if (heavy >= FF_HEAVY_LIVE_MAX) {   /* the heavy cap: an earlier roster row that is neither heavy nor a special (the sword commander sits before the hunter: the special cap and wave 10 hold) */
+            while (ri > 0 && (ff_ros.heavy[ri] || (ff_mix_ready && ri < ff_mix_n && ffm_is_special(ff_mix_e[ri].kind)))) ri--;
+            row_weapon = 0xFF;
+        }
     }
     uint8_t wish = o->wish;
     if (wish == FF_WISH_GIANT || wish == FF_WISH_CARRIER) {   /* the caps: giants and carriers alive (a wish over the cap is an ordinary unit) */
@@ -20534,6 +20665,7 @@ static int firefight_spawn(const ff_order_t *o) {
     }
     if (wish == FF_WISH_GIANT || wish == FF_WISH_CARRIER) row_weapon = 0xFF;   /* MAYHEM's giant (the weakest entry) and carrier keep their own */
     ff_row_weapon[row] = row_weapon;
+    ff_row_special[row] = (uint8_t)(ff_mix_ready && ri < ff_mix_n && ffm_is_special(ff_mix_e[ri].kind));
     gameplay_forget_actor(&gameplay, row);
     const int cs = corpse_find_by_actor(&corpse_pool, row);
     if (cs >= 0) { corpse_remove(&corpse_pool, cs); corpse_vis[cs].valid = 0; }
@@ -20654,12 +20786,14 @@ static void firefight_outpost_award(uint32_t score, int won) {
     const opc_contract_t *chain = ff.contract ? opc_get(ff.contract) : NULL;   /* M3: a chain contract unlocks by its own table (outpost_chain.h) */
     if (chain && ff.mission_cleared) ops_chain_clear(&outpost, ff.contract, score, ff.dir.step);   /* the mask, the best score and the step it was made at */
     orun_award_unlock(&outpost, score, (unsigned)ff.dir.wave, won, 0u, chain ? ff.mission_cleared && ff.mission_first : ff.mission >= 0 && ff.mission_first, chain ? chain->unlock : opr_unlock_of(contract), &r);
-    if (ff.loot_supply) {   /* the SUPPLY crates taken this run (src/ff_loot.h): the BALANCE and EARNED, as the run's own SUPPLY */
-        ops_add_supply(&outpost, ff.loot_supply); ops_add_earned(&outpost, ff.loot_supply);
-        r.supply += ff.loot_supply;
-        printf("OUTPOST RUN: SUPPLY crates +%lu\n", (unsigned long)ff.loot_supply);
+    if (ff.loot_supply) {   /* the SUPPLY crates taken this run (src/ff_loot.h): the BALANCE and EARNED, as the run's own SUPPLY; the BUY TERMINAL spent ff_term.loot_spent of them already */
+        const uint32_t kept = ff.loot_supply > ff_term.loot_spent ? ff.loot_supply - ff_term.loot_spent : 0u;
+        ops_add_supply(&outpost, kept); ops_add_earned(&outpost, ff.loot_supply);
+        r.supply += kept;
+        printf("OUTPOST RUN: SUPPLY crates +%lu (%lu spent at the terminal)\n", (unsigned long)ff.loot_supply, (unsigned long)ff_term.loot_spent);
         ff.loot_supply = 0;
     }
+    ff_term.loot_spent = 0;
     printf("OUTPOST RUN: +%lu SUPPLY (balance %lu, earned %lu)%s%s%s\n", (unsigned long)r.supply, (unsigned long)outpost.supply, (unsigned long)outpost.earned,
            r.unlocked >= 0 ? ", unlocked " : "", r.unlocked >= 0 ? opr_rows[r.unlocked].callsign : "", r.base_opened ? ", the BASE is open" : r.upgrade_slot ? ", a facility upgrade slot" : "");
 #else
@@ -20678,6 +20812,16 @@ static void firefight_wave_end(int wave, int by_timer) {
     char t[48];
     for (unsigned i = 0; i < FFA_BOTS; i++) ffs_refill_wave(&ff_refill[i]);   /* O3 ENGINEER: one refill a wave */
     if (!by_timer) firefight_rearm_ring();   /* WAVES: the rest (FF_BREAK_S) is the time to loot: the ring of weapons, ammo, grenades and health is out again now */
+    for (unsigned k = 0; k < FFT_VEHICLE_KINDS; k++) {   /* BUY TERMINAL: a bought wreck, or an empty bought one on its back, is cleared (its placement free to buy again; no dead counts) */
+        const int vi = firefight_vehicle_find(ff_term.veh_serial[k]);
+        if (vi < 0) { ff_term.veh_serial[k] = 0; continue; }
+        const vehicle_t *v = &vehicles.v[vi];
+        if ((v->flags & VEH_F_DEAD) || (!vehicle_occupied(v) && vi != player_vehicle && v->up[2] <= FFVH_UPRIGHT_K)) {
+            vehicle_destroy(&vehicles, vi);
+            ff_term.veh_serial[k] = 0;
+            printf("FIREFIGHT terminal: the bought %s is cleared (%s)\n", k == FFT_V_WARTHOG ? "Warthog" : "Ghost", (v->flags & VEH_F_DEAD) ? "a wreck" : "on its back");
+        }
+    }
     snprintf(t, sizeof(t), by_timer ? "WAVE %d OVER  +%d" : "WAVE %d CLEARED  +%d  RESUPPLY", wave, gained);
     firefight_say(t);
     ffc_event(&ff.chat, FFC_S_WAVE_CLEAR, FFC_NO_BOT);
@@ -21024,17 +21168,23 @@ static int firefight_vehicle_find(uint32_t serial) {
     for (int i = 0; i < VEHICLE_MAX; i++) if (serial && vehicles.v[i].created && vehicles.v[i].serial == serial) return i;
     return -1;
 }
+static uint8_t ff_spawn_face_out;   /* BUY TERMINAL: a bought vehicle faces out of a flat arena (the vehicle ring's yaw faces its centre) */
+#define FFT_VEHICLE_PLAYER_WU 3.0f   /* a bought vehicle stands at least this far from the player */
+static int ff_spawn_reserve;   /* firefight_vehicle_spawn skips this many of the type's placements (a BUY TERMINAL vehicle: the run's own keep theirs) */
 static int firefight_vehicle_spawn(int type, float min_player, int nearest) {
-    int placement = -1;
-    for (unsigned pi = 0; pi < vehicle_defs.placement_count && placement < 0; pi++)
-        if ((int)vehicle_defs.placements[pi].type == type && vehicle_find_placement(&vehicles, (int)pi) < 0) placement = (int)pi;
+    int placement = -1, skip = ff_spawn_reserve;
+    for (unsigned pi = 0; pi < vehicle_defs.placement_count && placement < 0; pi++) {
+        if ((int)vehicle_defs.placements[pi].type != type) continue;
+        if (skip > 0) { skip--; continue; }
+        if (vehicle_find_placement(&vehicles, (int)pi) < 0) placement = (int)pi;
+    }
     if (placement < 0) return -1;
     float others[VEHICLE_MAX][2], at[3];
     unsigned n = 0;
     for (int i = 0; i < VEHICLE_MAX; i++) if (vehicles.v[i].created) { others[n][0] = vehicles.v[i].com[0]; others[n][1] = vehicles.v[i].com[1]; n++; }
     const float player[2] = { gameplay.player_pos[0], gameplay.player_pos[1] };
     if (!ffvh_spawn_point(&ff_world, ++ff_veh.spawns, player, min_player, (const float (*)[2])others, n, nearest, at)) return -1;
-    const float pos[3] = { at[0], at[1], ff_floor_at(&ff_world, at[0], at[1]) }, rot[3] = { at[2], 0.0f, 0.0f };
+    const float pos[3] = { at[0], at[1], ff_floor_at(&ff_world, at[0], at[1]) }, rot[3] = { at[2] + (ff_spawn_face_out && !ff_world.bsp ? 3.14159265f : 0.0f), 0.0f, 0.0f };
     const int vi = vehicle_create(&vehicles, &vehicle_defs, &(vehicle_world_t){ vehicle_trace, NULL }, placement, pos, rot, 0);
     if (vi >= 0) printf("FIREFIGHT vehicle: type %d at (%.1f, %.1f), slot %d\n", type, (double)pos[0], (double)pos[1], vi);
     return vi;
@@ -21360,7 +21510,7 @@ static void firefight_hog_seats(void) {
 
 static void firefight_routes_tick(float dt);   /* 69 ARENA A2: below, with the AI's navigation glue */
 static void firefight_separate(void);   /* C01: the bodies keep apart; below, with firefight_routes_tick */
-/* O10 (OUTPOST FORERUNNER; Halo: DCE DEPARTURE for the mode, OpenCE's flying biped for the motion): every live sentinel of the waves flies one tick at a time (firefight_sentinel.h): its goal is its target while
+/* O10 (OUTPOST QUARANTINE's sentinels; Halo: DCE DEPARTURE for the mode, OpenCE's flying biped for the motion): every live sentinel of the waves flies one tick at a time (firefight_sentinel.h): its goal is its target while
  * it perceives it, else where the target was (a hit, a wave 3+ spawn, the HUNT), else the arena's centre; the floor under it is a coll_trace down; the move is swept by coll_trace (the level, the props, the
  * analytic floor) and the barrier, and a hit takes the velocity's part into the wall. Its facing is gameplay.c's while it perceives the target (move_actor's hover branch, face_target); else it turns
  * toward where it flies at its bipd's moving turning speed. a->vel is the flight's (the lead of a shot at it). The campaign's sentinels are not touched (gameplay.c hovers()). */
@@ -21797,7 +21947,7 @@ static void firefight_tick(float dt, int accept, int back) {
     if (ff_range.on) { firefight_drops_trim(); firefight_range_tick(dt); if (ff_range.cfg.test_drive) firefight_vehicles_tick(0); return; }   /* O9 SHOOTING RANGE: no waves; the Warthog only for the test drive */
     firefight_drops_trim();
     firefight_hunt_tick(dt, live);   /* the wave's last few close in (before the routes, which steer whoever chases) */
-    if (ff.side == FF_SIDE_FORERUNNER) firefight_sentinels_tick(dt);   /* O10: the sentinels fly */
+    if ((ff_ros.groups >> FF_GROUP_SENTINEL & 1u) && firefight_sentinels_alive()) firefight_sentinels_tick(dt);   /* O10: the sentinels fly, whenever a wave has one alive */
     firefight_routes_tick(dt);   /* a BSP arena: the chasing units walk the level's portals round its walls (A2) */
     firefight_separate();   /* the bodies keep apart (bipeds.c:2600 biped-biped pill) */
     firefight_unseen_tick(dt);   /* the enemies she has not met for a while get a marker (firefight_wave_plate_draw) */
@@ -23297,7 +23447,7 @@ static void drop_weapon(unsigned kind,int loaded,int reserve,float age,const flo
 static void update_weapon_swap(const float feet[3]) {
     hud_game_swap_prompt(-1);
     swap_slot=-1;
-    if(vehicle_offer.result>=VEH_ACT_ENTER_VEHICLE || control_offer>=0) { reload_hold=0;return; }   /* player_set_action_result: enter_vehicle (8), touch_device (10) and flip_vehicle (11, G / V2) outrank swap_for_weapon (6) */
+    if(vehicle_offer.result>=VEH_ACT_ENTER_VEHICLE || control_offer>=0 || (firefight_mode && ff_term.offer)) { reload_hold=0;return; }   /* (the BUY TERMINAL's offer too) player_set_action_result: enter_vehicle (8), touch_device (10) and flip_vehicle (11, G / V2) outrank swap_for_weapon (6) */
     if(!campaign_armed || gameplay.player.dead || weapon_count(&weapon)<2) { reload_hold=0;return; }
     gameplay_collected_t c;
     int slot=gameplay_nearest_weapon(&gameplay,feet,SWAP_REACH,&c,&combat_world);
@@ -23436,6 +23586,207 @@ static void control_player_touch(void) {
     printf("Control %u touched: group %s\n", (unsigned)c->id, changed ? "changed" : "denied");
     reload_hold = 0; swap_latched = 1; control_latch = 1;
     control_offer = -1;
+}
+
+/* ---- BUY TERMINAL (src/ff_terminal.h; Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only, not OpenCE: no Firefight, no shop, no currency there; her request 2026-10-27) ----
+ * The cryo bay's computer bank at the ring's centre (firefight_ring_rows), 80 % opaque, never solid. On foot within FFT_USE_R the action key (the reload / use key, as a control's touch) opens the
+ * menu at any time; the prompt names that key. Between waves the menu PAUSES the game (the same modal loop as resident_pause: no tick, the world drawn frozen under the menu; the music keeps
+ * streaming), during a wave it does not (the world runs on and the player's input is the menu's, as START's overlay). A buy spends the OUTPOST BALANCE at once (fft_spend): a weapon is given
+ * full (two carried: the one in hand is dropped at his feet, the swap's rule), a vehicle is made on the clear spot of the vehicle ring nearest him (firefight_vehicle_spawn) facing out of the arena. */
+static uint32_t firefight_terminal_balance(void) { return fft_balance(outpost.supply, ff.loot_supply, ff_term.loot_spent); }
+static int firefight_terminal_vehicle_type(unsigned kind) {
+    const int t = kind == FFT_V_WARTHOG ? ff_veh.hog_type : kind == FFT_V_GHOST ? ff_veh.ghost_type : -1;
+    return t >= 0 && t < VEHICLE_TYPES_MAX && vehicle_model[t] >= 0 ? t : -1;
+}
+static uint32_t firefight_terminal_vehicle_mask(void) {
+    uint32_t m = 0;
+    for (unsigned k = 0; k < FFT_VEHICLE_KINDS; k++) if (firefight_terminal_vehicle_type(k) >= 0) m |= 1u << k;
+    return m;
+}
+static int firefight_terminal_vehicle_alive(unsigned kind) {
+    const int vi = firefight_vehicle_find(ff_term.veh_serial[kind]);
+    if (vi < 0 || (vehicles.v[vi].flags & VEH_F_DEAD)) { ff_term.veh_serial[kind] = 0; return 0; }
+    return 1;
+}
+static int firefight_terminal_row_state(unsigned tab, const fft_item_t *it) {
+    if (tab == FFT_TAB_WEAPONS) return fft_row_state(firefight_terminal_balance(), it->cost, weapon_has(&weapon, it->item), 0);
+    unsigned live = 0;
+    for (unsigned k = 0; k < FFT_VEHICLE_KINDS; k++) live += (unsigned)firefight_terminal_vehicle_alive(k);
+    return fft_row_state(firefight_terminal_balance(), it->cost, firefight_terminal_vehicle_alive(it->item), live >= FFT_VEHICLES_LIVE);
+}
+static unsigned firefight_terminal_rows(uint8_t out[FFT_ROWS_MAX]) { return fft_rows(ff_term_menu.tab, ff_term.weapons, firefight_terminal_vehicle_mask(), out); }
+static void firefight_terminal_note(const char *text) { snprintf(ff_term.note, sizeof(ff_term.note), "%s", text); ff_term.note_left = 3.0f; }
+static void firefight_terminal_buy(void) {
+    uint8_t rows[FFT_ROWS_MAX];
+    const unsigned n = firefight_terminal_rows(rows);
+    if (ff_term_menu.row >= n) return;
+    const unsigned tab = ff_term_menu.tab;
+    const fft_item_t *it = tab == FFT_TAB_WEAPONS ? &fft_weapons[rows[ff_term_menu.row]] : &fft_vehicles[rows[ff_term_menu.row]];
+    const int st = firefight_terminal_row_state(tab, it);
+    if (st != FFT_OK) { firefight_terminal_note(st == FFT_SHORT ? "NOT ENOUGH SUPPLY" : st == FFT_OWNED ? (tab == FFT_TAB_WEAPONS ? "YOU CARRY IT" : "ONE IS OUT ALREADY") : "TWO VEHICLES ARE OUT"); return; }
+    char line[40];
+    if (tab == FFT_TAB_WEAPONS) {
+        const unsigned k = it->item;
+        const wpn_def_t *d = weapon_def(k);
+        if (firefight_terminal_balance() < it->cost) return;   /* checked again just before the spend */
+        float feet[3];
+        player_unit_origin(feet);
+        weapon_t before = weapon;   /* a take that fails puts the carried weapons back (nothing spent, nothing dropped) */
+        unsigned dk = 0; int dl = 0, dr = 0, dropped = 0; float da = 0.0f;
+        if (weapon_count(&weapon) >= 2) dropped = weapon_drop_current(&weapon, &dk, &dl, &dr, &da) == 1;   /* the swap's rule (update_weapon_swap): the weapon in hand goes to the floor */
+        if (!weapon_take(&weapon, k, d->rounds_loaded_maximum, d->rounds_total_maximum, 0.0f)) {
+            weapon = before;
+            firefight_terminal_note("IT COULD NOT BE TAKEN");
+            return;
+        }
+        if (!fft_spend(&outpost.supply, ff.loot_supply, &ff_term.loot_spent, it->cost)) { weapon = before; return; }   /* the spend after the take (review 2026-10-27) */
+        if (dropped) drop_weapon(dk, dl, dr, da, feet);
+        viewmodel_init(); zoom_level = -1;
+        campaign_armed = 1;
+        if (d->pickup_sound != WPN_NONE) sfx_play(d->pickup_sound, 255, 128);
+    } else {
+        const int type = firefight_terminal_vehicle_type(it->item);
+        if (type < 0) return;
+        ff_spawn_face_out = 1;
+        ff_spawn_reserve = it->item == FFT_V_WARTHOG ? 1 : 2;   /* a spare placement only: the run's own Warthog keeps the first, the Ghost waves the first two */
+        const int vi = firefight_vehicle_spawn(type, FFT_VEHICLE_PLAYER_WU, 1);   /* the clear spot nearest the player (he stands at the terminal) */
+        ff_spawn_reserve = 0;
+        ff_spawn_face_out = 0;
+        if (vi < 0) { firefight_terminal_note("NO ROOM FOR IT NOW"); return; }   /* nothing spent */
+        if (!fft_spend(&outpost.supply, ff.loot_supply, &ff_term.loot_spent, it->cost)) { vehicle_destroy(&vehicles, vi); return; }
+        ff_term.veh_serial[it->item] = vehicles.v[vi].serial;
+    }
+    snprintf(line, sizeof(line), "%s  -%u SUPPLY", it->name, (unsigned)it->cost);
+    firefight_terminal_note(line);
+    printf("FIREFIGHT terminal: bought %s for %u SUPPLY (balance %lu: saved %lu, crates left %lu)\n", it->name, (unsigned)it->cost, (unsigned long)firefight_terminal_balance(),
+           (unsigned long)outpost.supply, (unsigned long)(ff.loot_supply > ff_term.loot_spent ? ff.loot_supply - ff_term.loot_spent : 0u));
+}
+/* The menu's input this frame: controls_dc_menu_input with the pad's START as CLOSE (fft_menu_bits; it maps START to ACCEPT, which would BUY here). */
+static unsigned firefight_terminal_menu_input(int *have_input) {
+    const unsigned input = controls_dc_menu_input(have_input);
+    maple_device_t *pad = maple_enum_type(0, MAPLE_FUNC_CONTROLLER);
+    cont_state_t *st = pad ? maple_dev_status(pad) : NULL;
+    return fft_menu_bits(input, st && (st->buttons & CONT_START));
+}
+/* One frame of the menu's input (held bits). The menu closes when the run's report or the player's death takes the pad. */
+static void firefight_terminal_input(unsigned input) {
+    if (ff.report_on || gameplay.player.dead || ff.dir.state == FF_DIR_VICTORY) { fft_close(&ff_term_menu); return; }   /* the report, a death or the VICTORY screen takes the pad */
+    uint8_t rows[FFT_ROWS_MAX];
+    const unsigned n = firefight_terminal_rows(rows);
+    switch (fft_input(&ff_term_menu, input, n)) {
+    case FFT_ACT_BUY: firefight_terminal_buy(); break;
+    case FFT_ACT_CLOSE: fft_close(&ff_term_menu); break;
+    default: break;
+    }
+}
+/* During a wave: once a frame over the running game (level_view; the player's input is zeroed while it is open). */
+static void firefight_terminal_frame(float dt) {
+    int have_input = 0;
+    const unsigned input = firefight_terminal_menu_input(&have_input);
+    if (ff_term.note_left > 0.0f) ff_term.note_left -= dt;
+    firefight_terminal_input(input);
+}
+/* Between waves: the modal loop, the game paused (resident_pause's freeze: no tick, the loops silenced and their phase kept, the music streaming). */
+static void firefight_terminal_modal(void) {
+    pause_active = 1;
+    hud_game_silence(); aivox_silence(&aivox); weapon_audio_silence(); ambient_set_paused(1); vehsound_set_paused(1); rumble_pause(1);   /* as resident_pause */
+    uint64_t was = timer_ms_gettime64();
+    while (ff_term_menu.open) {
+        int have_input = 0;
+        const unsigned input = firefight_terminal_menu_input(&have_input);
+        controller_missing = !have_input;
+        const uint64_t now = timer_ms_gettime64();
+        if (ff_term.note_left > 0.0f) ff_term.note_left -= (float)(now - was) * 0.001f;
+        was = now;
+        firefight_terminal_input(input);
+        PROFILE_JOB(FP_AUDIO, dialogue_poll());
+        render();
+    }
+    pvr_wait_ready();   /* as resident_pause: the menu's last frame is drawn before the world goes on */
+    ambient_set_paused(0); vehsound_set_paused(0); rumble_pause(0);
+    pause_active = 0; stats_previous_end = 0; stats_valid = 0;
+    ff_chat_fresh = 1;   /* a START pressed in the menu and still held is no fresh press for the chat (firefight_chat_input primes its edge) */
+}
+/* The action key on offer: open the menu. 1: it was a pause (the modal loop ran; level_view starts its frame again), 0: it is open over the running wave. */
+static int firefight_terminal_open(void) {
+    const int pause = fft_between_waves(ff.dir.state == FF_DIR_PRE, ff.dir.state == FF_DIR_BREAK);
+    fft_open(&ff_term_menu, pause);
+    ff_term.note[0] = 0; ff_term.note_left = 0.0f;
+    hud_game_swap_prompt(-1);
+    printf("FIREFIGHT terminal: opened (%s), balance %lu SUPPLY\n", pause ? "between waves, paused" : "during a wave, not paused", (unsigned long)firefight_terminal_balance());
+    if (!pause) return 0;
+    firefight_terminal_modal();
+    return 1;
+}
+/* Once a frame on foot, before the swap: the offer and its prompt (it outranks the vehicle seat and the weapon swap: the player stands at the terminal). */
+static void firefight_terminal_offer(const float feet[3]) {
+    ff_term.offer = (uint8_t)(ff_term.on && !ff_term_menu.open && !ff_overlay.open && !ff.report_on && ff.dir.state != FF_DIR_VICTORY && !player_input_off && !cinematic_on && !gameplay.player.dead &&
+                              fft_in_reach(ff_term.pos, feet, player_vehicle < 0));
+    if (!ff_term.offer) return;
+    vehicle_action_reset(&vehicle_offer);
+    hud_game_vehicle_prompt(0, -1, -1);
+    hud_game_swap_prompt(-1);
+}
+/* The prompt (on offer) and the menu (open), in the HUD's pass. */
+static void firefight_terminal_draw(void) {
+    if (!firefight_mode || !hud_text_ready() || ff.report_on || ff_overlay.open) return;
+    const mw_sink_t *s = gallery_mw();
+    char line[64];
+    if (!ff_term_menu.open) {
+        if (!ff_term.offer) return;
+        char key[24] = "X";
+        if (hud_controls) controls_binding_text(hud_controls, ACT_RELOAD, key, sizeof(key));
+        snprintf(line, sizeof(line), "%s TO USE TERMINAL", key);
+        const int w = s->width(s->user, MW_FONT_ITEM, line, MW_ITEM_SCALE);
+        mw_text_fit(s, MW_FONT_ITEM, 320 - w / 2, 330, line, MW_WHITE, 600, MW_ITEM_SCALE, 70, 0);
+        return;
+    }
+    rect(0, 0, 640, 480, ff_term_menu.paused ? 0xb0000810 : 0x80000810);   /* paused: the pause menu's dim; during a wave lighter, the fight shows through */
+    mw_text_fit(s, MW_FONT_ITEM, 40, 40, "SUPPLY TERMINAL", MW_HEAD, 300, MW_ITEM_SCALE, 70, 0);
+    snprintf(line, sizeof(line), "BALANCE  %lu SUPPLY", (unsigned long)firefight_terminal_balance());
+    mw_text_fit(s, MW_FONT_SMALL, 600, 40, line, MW_VALUE, 280, 100, 70, 1);
+    int lo, hi;
+    mw_draw_tabs(s, fft_tab_names, FFT_TABS, ff_term_menu.tab, 40, 600, 72, &lo, &hi);
+    mw_card(s, 40, 90, 560, 316);
+    uint8_t rows[FFT_ROWS_MAX];
+    const unsigned n = firefight_terminal_rows(rows);
+    if (!n) mw_text_fit(s, MW_FONT_SMALL, 54, 120, ff_term_menu.tab == FFT_TAB_WEAPONS ? "Nothing to buy on this host." : "No vehicle to buy on this run.", MW_MUTE, 530, 100, 80, 0);
+    for (unsigned r = 0; r < n; r++) {
+        const fft_item_t *it = ff_term_menu.tab == FFT_TAB_WEAPONS ? &fft_weapons[rows[r]] : &fft_vehicles[rows[r]];
+        const int st = firefight_terminal_row_state(ff_term_menu.tab, it);
+        const int base = 126 + (int)r * 32;
+        if (r == ff_term_menu.row) mw_selected_bar(s, 48, base - 22, 544, 30, 0);
+        const uint32_t argb = st != FFT_OK ? MW_FAINT : r == ff_term_menu.row ? MW_WHITE : MW_ITEM;   /* locked rows grey */
+        mw_text_fit(s, MW_FONT_ITEM, 62, base, it->name, argb, 330, MW_ITEM_SCALE, 70, 0);
+        if (st == FFT_OWNED) snprintf(line, sizeof(line), ff_term_menu.tab == FFT_TAB_WEAPONS ? "CARRIED" : "OUT");
+        else if (st == FFT_LIMIT) snprintf(line, sizeof(line), "LIMIT");
+        else snprintf(line, sizeof(line), "%u", (unsigned)it->cost);
+        mw_text_fit(s, MW_FONT_ITEM, 578, base, line, argb, 160, MW_ITEM_SCALE, 70, 1);
+    }
+    if (ff_term.note[0] && ff_term.note_left > 0.0f) mw_text_fit(s, MW_FONT_SMALL, 54, 396, ff_term.note, MW_WARN, 530, 100, 70, 0);
+    mw_text_fit(s, MW_FONT_SMALL, 40, 440, ff_term_menu.paused ? "THE GAME IS PAUSED" : "THE WAVE GOES ON: YOU CAN BE HIT", ff_term_menu.paused ? MW_MUTE : MW_WARN, 560, 100, 70, 0);
+    mw_text_fit(s, MW_FONT_SMALL, 40, 468, "LT / RT  TABS     UP / DOWN  CHOOSE     A  BUY     B / START  CLOSE", MW_MUTE, 560, 100, 70, 0);
+}
+/* The player's start: the ring's centre is the terminal's, so he starts behind it facing it (a flat arena: FFT_START_BACK back along the start's yaw; a BSP arena: on the inner ring's weapon slot most behind him, a baked spot, empty since the terminal sells the weapons), never inside it; never on the SHOOTING RANGE. */
+static void firefight_terminal_start(campaign_point_t *start, const ff_bsp_arena_t *a) {
+    const shz_sincos_t sc = shz_sincosf(start->yaw);
+    const shz_vec2_t face = shz_vec2_init(sc.cos, sc.sin);
+    if (ff_range.on) return;   /* the SHOOTING RANGE: no terminal, and ox / oy (the targets' centre) must not move */
+    if (!a) { start->pos[0] -= FFT_START_BACK * sc.cos; start->pos[1] -= FFT_START_BACK * sc.sin; return; }
+    if (ff_range.on) return;   /* the SHOOTING RANGE has no terminal: its start (and ox / oy, the targets' centre) stays */
+    const unsigned n = a->ring_count < WPN_TYPES ? a->ring_count : WPN_TYPES;   /* the inner ring's weapon slots: baked standable spots, empty since the terminal sells the weapons */
+    int best = -1;
+    float best_dot = 2.0f;
+    for (unsigned i = 0; i < n; i++) {
+        const shz_vec2_t d = shz_vec2_sub(shz_vec2_init(a->ring[i][0], a->ring[i][1]), shz_vec2_init(start->pos[0], start->pos[1]));
+        if (shz_vec2_dot(d, d) < 1.0f) continue;
+        const float along = shz_vec2_dot(shz_vec2_normalize_safe(d), face);
+        if (along < best_dot) { best_dot = along; best = (int)i; }
+    }
+    if (best < 0) return;
+    /* the review 2026-10-27: a point part of the way to the spot could stand in a pillar or a wall, and the level's collision is not loaded when the start is set (no trace
+     * possible): the slot itself, a baked spot on the floor (its own z), a hair over it */
+    start->pos[0] = a->ring[best][0]; start->pos[1] = a->ring[best][1]; start->pos[2] = a->ring[best][2] + 0.05f;
 }
 
 /* player_handle_action -> unit_enter_seat for the player.  vehicle_enter_instant: no enter clip (vehicle_load_magic puts the unit in at once, P-C2). */
@@ -25347,7 +25698,7 @@ resident_fallback:
          * (loaded last, as the campaign does) found no room: the Warthog drove silent. The engine loop is gameplay (OpenCE attachments_new) and never gives way; the
          * one-shots come after the weapons (vehsound_preload_shots below). The campaign's order is unchanged. */
         int ff_vs_ok = -1;
-        if (firefight_mode && (vehicle_ready || FF_HUM)) {   /* a FORERUNNER host without vehicles still has the sentinels' hum */
+        if (firefight_mode && (vehicle_ready || FF_HUM)) {   /* a sentinel run's host without vehicles still has the sentinels' hum */
             loading_show("Loading vehicle sound","vehsfx.bin");
             ff_vs_ok = vehsound_load(map_file("sfx/vehsfx.bin"), vehicle_sound_marker, NULL);
         }
@@ -25523,8 +25874,9 @@ resident_fallback:
         if(campaign_mode && player_input_off) {   /* players.c:4856: player_enable_input false - the player can still free-look, but nothing else */
             controls_input_off(&co);
         }
-        const int ff_overlay_was_open=ff_overlay.open;
+        const int ff_overlay_was_open=ff_overlay.open || ff_term_menu.open;   /* the BUY TERMINAL's menu too: while it is open and on the frame it closes, no held button is the player's */
         if(firefight_mode && (ff.report_on || !ffo_player_input(&ff_overlay) || ff_chat_owns)) memset(&co,0,sizeof(co));   /* ... and none behind the CARNAGE REPORT (after VICTORY he is alive) */   /* FIREFIGHT's overlay holds the pad: none of the player's input, look included (OpenCE player_control.c:655-659 csmemset) */
+        if(firefight_mode && ff_term_menu.open) memset(&co,0,sizeof(co));   /* BUY TERMINAL: its menu holds the pad as the overlay does (during a wave the world runs on) */
         pitch_sign=(look_invert_script>=0 ? look_invert_script : ctl->invert_y) ? -1.0f : 1.0f;
         look_inverted_now=pitch_sign<0.0f;
         joystick_normal_now=scheme_eff==SCHEME_DUAL_STICK || scheme_eff==SCHEME_KEY_MOUSE;
@@ -25574,7 +25926,7 @@ resident_fallback:
             int start_edge = cin.start && !previous_start;
             previous_start = cin.start;
             if (firefight_mode && pause_menu && pause_draw) {   /* FIREFIGHT: START's tap (firefight_chat_input: a hold may be the chat wheel) opens the overlay, never resident_pause (OpenCE's multiplayer pause, player_control.c:606-621) */
-                if (ff_start_tap && walk_mode && code_progress != 10) firefight_overlay_start();
+                if (ff_start_tap && walk_mode && code_progress != 10) { if (ff_term_menu.open) fft_close(&ff_term_menu); else firefight_overlay_start(); }   /* START closes the terminal's menu first */
             } else if (start_edge && walk_mode && code_progress != 10) {
                 if(pause_menu && pause_draw) {
                     int action=resident_pause();
@@ -25594,6 +25946,7 @@ resident_fallback:
                 if(ff_ovl==1) { paused=6;break; }
                 if(ff_ovl==2) look_scale=0.4f+0.12f*ctl->look_sens;
             }
+            if(firefight_mode && ff_term_menu.open && !ff_term_menu.paused) firefight_terminal_frame(dt);   /* BUY TERMINAL during a wave: its menu over the running game */
             if(ff_overlay_was_open && !ff_overlay.open) {   /* closed: no held button of the menu becomes a press for the player */
                 previous=~0u;controls_state_reset(&cstate);aim_pitch_held=aim_yaw_held=0;
             }
@@ -25674,6 +26027,15 @@ resident_fallback:
             }
             if(!((co.held>>ACT_RELOAD)&1)) control_latch=0;
             if(campaign_mode && campaign_armed && player_vehicle<0 && !gameplay.player.dead && control_offer>=0 && ((co.pressed>>ACT_RELOAD)&1)) control_player_touch();   /* players.c player_handle_action: touch_device */
+            if(firefight_mode && ff_term.offer && player_vehicle<0 && !gameplay.player.dead && !ff_term_menu.open && ((co.pressed>>ACT_RELOAD)&1)) {   /* BUY TERMINAL (ff_terminal.h): the action key on foot at the terminal */
+                reload_hold=0;swap_latched=1;control_latch=1;   /* the key that opened it neither reloads nor swaps */
+                if(firefight_terminal_open()) {   /* between waves: the paused menu ran and closed; the frame starts again as after the pause menu */
+                    last=timer_ms_gettime64();previous=~0u;previous_start=1;
+                    controls_state_reset(&cstate);aim_pitch_held=aim_yaw_held=0;
+                    fps_acc=0;fps_frames=0;
+                    continue;
+                }
+            }
             int entered_now=0;
             if(campaign_mode && player_vehicle<0 && !gameplay.player.dead && control_offer<0 && (vehicle_offer.result==VEH_ACT_ENTER_VEHICLE || vehicle_offer.result==VEH_ACT_EVICT_VEHICLE) && ((co.pressed>>ACT_RELOAD)&1)) {
                 vehicle_player_action();   /* players.c player_handle_action: enter_vehicle / evict_from_vehicle -> unit_enter_seat, or the occupant's eviction (9c P1) */
@@ -25916,7 +26278,7 @@ after_input:
                 weapon_refill(&weapon);   /* every carried weapon full (the player holds two); god mode no longer adds a rifle */
             }
             /* players.c:4858-4866: the action press reloads only a unit on foot (parent_object_index NONE); seated it is the exit, the magazine reloads itself when empty */
-            int ev = weapon_update(&weapon, dt, fire_held, reload_command(((co.held >> ACT_RELOAD) & 1) && !gthrow_busy(&player_throw) && vehicle_offer.result<VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch && !seated_fire, dt), seated_fire ? player_seat_aim.muzzle : cam, fire_dir);
+            int ev = weapon_update(&weapon, dt, fire_held, reload_command(((co.held >> ACT_RELOAD) & 1) && !gthrow_busy(&player_throw) && vehicle_offer.result<VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch && !seated_fire && !(firefight_mode && ff_term.offer), dt), seated_fire ? player_seat_aim.muzzle : cam, fire_dir);
             if (seat_fire_unlimited(firefight_mode, seated_fire)) seat_fire_keep_ammo(&ammo_before, &weapon.mag, &weapon.reserve, &weapon.age);   /* Halo: DCE DEPARTURE (FIREFIGHT, her playtest 2 item 5): a passenger's ammo is unlimited */
             int melee_ev = weapon_melee_update(&weapon, dt);
             if (melee_ev & WPN_MELEE_SOUND) { uint32_t swing = weapon_melee(weapon.kind)->anim_sound; if (swing != WPN_NONE) sfx_play(swing, 200, 128); }
@@ -26048,6 +26410,7 @@ after_input:
             }
             vehicle_offer_update(dt,feet);   /* players.c player_examine_nearby_objects: the seat on offer first, it outranks the weapon actions */
             control_offer_update();          /* ... and a control (touch_device) outranks the seat */
+            if(firefight_mode) firefight_terminal_offer(feet);   /* ... and the BUY TERMINAL outranks both (FIREFIGHT has no control) */
             update_weapon_swap(feet);
             /* main.c:2169 main_lost_map_private / main_death_timer_expired: 92 GAME ticks after the death (gameplay.tick, started by player_died
              * on the death tick, never real seconds) the game state reverts: status 5 restores the checkpoint, or resets the map when none
@@ -29819,7 +30182,8 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
 _Static_assert(GP_GRUNT == 2 && GP_JACKAL == 3 && GP_ELITE == 4 && GP_HUNTER == 5 && GP_FLOODCOMBAT == 6 && GP_INFECTION == 7 && GP_CARRIER == 8 && GP_SENTINEL_K == 9, "firefight_waves.h roster kinds");
 _Static_assert(GP_COVENANT == 2 && GP_FLOOD == 3 && GP_SENTINEL == 4, "firefight_waves.h roster factions");
 _Static_assert(MENU_FF_ARENAS <= FF_PICKS, "menu.h ff_arena is firefight.h's ARENA row (FF_PICKS; O6's flat picks join it)");
-_Static_assert(MENU_FF_SIDES <= FF_SIDES && FF_SIDE_FLOOD == 0 && FF_SIDE_COVENANT == 1 && FF_SIDE_FORERUNNER == 2, "menu.h ff_side is firefight_waves.h FF_SIDE_* (d2's O1 menu offers FORERUNNER, MENU_FF_SIDES 3)");
+_Static_assert(MENU_FF_SIDES <= FF_SIDES && FF_SIDE_FLOOD == 0 && FF_SIDE_COVENANT == 1 && FF_SIDE_QUARANTINE == 2, "menu.h ff_side is firefight_waves.h FF_SIDE_* (QUARANTINE kept the old third side's slot, MENU_FF_SIDES 3)");
+_Static_assert((int)FF_GROUP_COVENANT == (int)FFM_G_COVENANT && (int)FF_GROUP_FLOOD == (int)FFM_G_FLOOD && (int)FF_GROUP_SENTINEL == (int)FFM_G_SENTINEL && (int)OPC_MIX_SENTINEL == (int)FFM_G_SENTINEL && (int)OPC_MIX_FLOOD == (int)FFM_G_FLOOD, "one group order");
 
 /* The map whose tables host a side's arena: one models.pak holds the Chief's guns, the enemies, the sky. ff_hosts[]: per side, the hosts tried in order; the first on this
  * disc wins. Disc 2: c40 (Two Betrayals: its sky, music, all 8 weapons, all 17 Flood and 9 of the 13 Covenant units; the lead's pick 2026-10-25, it was d40), d40 next for a disc 2 image
@@ -29839,7 +30203,7 @@ typedef struct { const char *map, *folder; } ff_host_t;   /* folder NULL: the ma
 static const ff_host_t ff_hosts[FF_SIDES][FF_HOSTS_MAX] = {
     [FF_SIDE_FLOOD]    = { { "c40", NULL }, { "d40", NULL }, { "c40", FF_C40_FOLDER }, { "d40", FF_MAW_FOLDER } },
     [FF_SIDE_COVENANT] = { { "c40", NULL }, { "d40", NULL }, { "b30", NULL }, { "d40", FF_MAW_FOLDER } },
-    [FF_SIDE_FORERUNNER] = { { "c40", NULL }, { "d40", NULL }, { "c40", FF_C40_FOLDER }, { "d40", FF_MAW_FOLDER } },   /* O10: the maps that carry the sentinel (c20 does too, it hosts nothing) */
+    [FF_SIDE_QUARANTINE] = { { "c40", NULL }, { "d40", NULL }, { "c40", FF_C40_FOLDER }, { "d40", FF_MAW_FOLDER } },   /* the maps that carry all three groups: Covenant, Flood and the sentinel (c20 has no Covenant; d20 no sentinel) */
 };
 static int firefight_map_index(const char *id, uint16_t disc) {
     for (unsigned m = 0; m < MAP_COUNT; m++) if ((disc >> m & 1u) && !strcmp(map_info(m)->id, id)) return (int)m;
@@ -29893,7 +30257,7 @@ unsigned level_firefight_arenas(int side) {
 unsigned level_firefight_sides(void) {
     unsigned sides = 0;
     for (int side = 0; side < FF_SIDES; side++) {
-        if (side == FF_SIDE_FORERUNNER && !OUTPOST_RELEASE) continue;   /* O10: the third side is OUTPOST's */
+        if (side == FF_SIDE_QUARANTINE && !OUTPOST_RELEASE) continue;   /* the third side is OUTPOST's */
         const char *folder;
         if (firefight_host(side, &folder) >= 0) sides |= 1u << side;
     }
@@ -29912,10 +30276,10 @@ static uint32_t firefight_music_tag(void) {
 }
 
 /* The side's roster, resolved on the host: an entry stays when its character model and its actor variant are in the tag index and the model is in the host's models.pak
- * (read here: the index only). A carrier stays only with an infection form, whose rows it bursts into. The result is ff_ros, weakest first; the count is returned. */
-static unsigned firefight_resolve(int side) {
-    unsigned defs;
-    const ff_unit_def_t *list = ff_roster_table(side, &defs);
+ * (read here: the index only). A carrier stays only with an infection form, whose rows it bursts into. The result is ff_ros, weakest first within each group (groups: FF_GROUP_* bits, QUARANTINE's
+ * Covenant, then Flood, then sentinels); the count is returned. A QUARANTINE group the host lacks is said on the serial line: its share goes to the others (firefight_mix.h ffm_quar_split). */
+static unsigned firefight_resolve(int side, unsigned groups) {
+    unsigned defs = 0;
     uint32_t *table = NULL, mcount = 0;
     FILE *f = fopen(map_file("models.pak"), "rb");
     uint32_t head[2];
@@ -29927,16 +30291,25 @@ static unsigned firefight_resolve(int side) {
     if (f) fclose(f);
     memset(&ff_ros, 0, sizeof(ff_ros));
     int infection = 0;
-    for (unsigned i = 0; table && i < defs && ff_ros.count < FF_ROSTER_MAX; i++) {
-        const uint32_t model = named_tag("edom", list[i].model), variant = named_tag("vtca", list[i].variant);
-        int in_pak = 0;
-        for (uint32_t k = 0; k < mcount && model != UINT32_MAX; k++) if (table[k * 3] == model) { in_pak = 1; break; }
-        if (!in_pak || variant == UINT32_MAX) continue;
-        const unsigned at = ff_ros.count++;
-        ff_ros.model_tag[at] = model; ff_ros.variant_tag[at] = variant;
-        ff_ros.kind[at] = list[i].kind; ff_ros.faction[at] = list[i].faction; ff_ros.heavy[at] = list[i].heavy;
-        ff_ros.label[at] = list[i].variant;
-        infection |= list[i].kind == GP_INFECTION;
+    for (int g = 0; g < FF_GROUPS; g++) {
+        if (!(groups >> g & 1u)) continue;
+        unsigned n;
+        const ff_unit_def_t *list = ff_roster_group(g, &n);
+        const unsigned before = ff_ros.count;
+        defs += n;
+        for (unsigned i = 0; table && i < n && ff_ros.count < FF_ROSTER_MAX; i++) {
+            const uint32_t model = named_tag("edom", list[i].model), variant = named_tag("vtca", list[i].variant);
+            int in_pak = 0;
+            for (uint32_t k = 0; k < mcount && model != UINT32_MAX; k++) if (table[k * 3] == model) { in_pak = 1; break; }
+            if (!in_pak || variant == UINT32_MAX) continue;
+            const unsigned at = ff_ros.count++;
+            ff_ros.model_tag[at] = model; ff_ros.variant_tag[at] = variant;
+            ff_ros.kind[at] = list[i].kind; ff_ros.faction[at] = list[i].faction; ff_ros.heavy[at] = list[i].heavy;
+            ff_ros.label[at] = list[i].variant;
+            infection |= list[i].kind == GP_INFECTION;
+        }
+        if (ff_ros.count > before) ff_ros.groups |= 1u << g;
+        else if (side == FF_SIDE_QUARANTINE) printf("FIREFIGHT QUARANTINE on %s: no %s unit, its share goes to the others\n", map_info(map_current())->id, ff_group_names[g]);
     }
     free(table);
     for (unsigned i = 0; i < ff_ros.count; ) {   /* a carrier without an infection form is dropped */
@@ -29951,6 +30324,45 @@ static unsigned firefight_resolve(int side) {
     printf("FIREFIGHT roster %s on %s: %u of %u units\n", ff_side_names[side], map_info(map_current())->id, ff_ros.count, defs);
     for (unsigned i = 0; i < ff_ros.count; i++) printf("FIREFIGHT   %u: %s (kind %u)\n", i, ff_ros.label[i], (unsigned)ff_ros.kind[i]);
     return ff_ros.count;
+}
+/* The resolved roster entry whose variant name ends with `tail` (outpost_chain.h opc_guest_variants), -1 none. */
+static int ff_ros_find(const char *tail) {
+    const size_t t = strlen(tail);
+    for (unsigned i = 0; t && i < ff_ros.count; i++) {
+        const size_t l = strlen(ff_ros.label[i]);
+        if (l >= t && !strcmp(ff_ros.label[i] + l - t, tail)) return (int)i;
+    }
+    return -1;
+}
+/* A guest's entry on this host: the unit itself, a commander falling back to the Spec Ops plasma rifle elite (her rule for THE LAST RUN on the Maw, which has no commander); -1 skipped, said once. */
+static int ff_guest_entry(unsigned unit, const char *why) {
+    if (unit == OPC_G_NONE || unit >= OPC_GUESTS) return -1;
+    int e = ff_ros_find(opc_guest_variants[unit]);
+    if (e < 0 && unit == OPC_G_COMMANDER && (e = ff_ros_find(opc_guest_variants[OPC_G_SPECOPS_PLASMA])) >= 0)
+        printf("FIREFIGHT guest (%s): no %s on %s, the %s instead\n", why, opc_guest_variants[unit], map_info(map_current())->id, opc_guest_variants[OPC_G_SPECOPS_PLASMA]);
+    if (e < 0) printf("FIREFIGHT guest (%s): no %s on %s, skipped\n", why, opc_guest_variants[unit], map_info(map_current())->id);
+    return e;
+}
+/* Once a run, after the roster: QUARANTINE's make-up and sentinel cap, the guests (the contract's column, the sword commander from wave 8 in a QUARANTINE run and a free-play COVENANT run). */
+static void firefight_guests_resolve(const opc_contract_t *cc, int side, unsigned level) {
+    ff_run_level = level < FF_DIFFS ? level : (unsigned)FF_DIFF_NORMAL;
+    const uint8_t *fixed = cc && cc->side == OPC_QUARANTINE ? cc->mix : NULL;
+    ff_quar_fixed = (uint8_t)(fixed != NULL);
+    for (int g = 0; g < FFM_GROUPS; g++) ff_quar_mix[g] = fixed ? fixed[g] : 0;
+    ff_special_cap_run = ffm_special_cap(ff_run_level);
+    for (int g = 0; g < FF_GUESTS; g++) { ff_guest[g].entry = -1; ff_guest[g].wave = 0; ff_guest[g].sword = 0; }
+    for (int g = 0; cc && g < OPC_GUEST_SLOTS; g++) {
+        if (cc->guest[g].unit == OPC_G_NONE) continue;
+        ff_guest[g].entry = ff_guest_entry(cc->guest[g].unit, cc->place);
+        ff_guest[g].wave = cc->guest[g].wave;
+        ff_guest[g].sword = (uint8_t)(cc->guest[g].unit == OPC_G_COMMANDER);
+    }
+    if (side == FF_SIDE_QUARANTINE || (side == FF_SIDE_COVENANT && !cc)) {
+        ff_guest[OPC_GUEST_SLOTS].entry = ff_guest_entry(OPC_G_COMMANDER, "sword, wave 8 on");
+        ff_guest[OPC_GUEST_SLOTS].wave = FFM_SWORD_GUEST_WAVE;
+        ff_guest[OPC_GUEST_SLOTS].sword = 1;
+    }
+    printf("FIREFIGHT %s: %s%u special(s) alive at most, sword commanders + sentinels (%s)\n", ff_side_names[side], side == FF_SIDE_QUARANTINE ? (fixed ? "the contract's make-up, " : "make-up per wave, ") : "", ff_special_cap_run, ff_diff_names[ff_run_level]);
 }
 
 _Static_assert(FFR_WEAPONS == WPN_TYPES, "firefight_record.h weapon kinds");
@@ -30042,9 +30454,9 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     section_volume = NULL;
     if (!asset_tag_count() && asset_tagindex_open(map_file("tagindex.bin")) < 0) snprintf(campaign_error, sizeof(campaign_error), "FIREFIGHT: no tag index on %s", map_info((unsigned)host)->id);
     else if (cc && !bsp_arena) snprintf(campaign_error, sizeof(campaign_error), "CONTRACT %u: no %s piece on %s", contract_n, cc->place, map_info((unsigned)host)->id);   /* M3: never PURGATORY in a contract's place */
-    else if (!firefight_resolve(side) && !(cc && side == FF_SIDE_FORERUNNER && (printf("OUTPOST contract %u: no sentinel on %s, COVENANT instead (QUARANTINE stand-in)\n", contract_n, map_info((unsigned)host)->id), side = FF_SIDE_COVENANT, firefight_resolve(side))))
+    else if (!firefight_resolve(side, ff_side_groups(side) & ~(cc && cc->side == OPC_QUARANTINE && !cc->mix[OPC_MIX_SENTINEL] ? 1u << FF_GROUP_SENTINEL : 0u)))   /* KEYES: no sentinel share, none loaded */
         snprintf(campaign_error, sizeof(campaign_error), "FIREFIGHT: no %s unit on %s", ff_side_names[side], map_info((unsigned)host)->id);
-    else for (;;) {   /* one pass = one run: a death (status 5) is a fresh run in a fresh arena, not a revert */
+    else for (firefight_guests_resolve(cc, side, cc ? contract_diff : ff_match_level);;) {   /* one pass = one run: a death (status 5) is a fresh run in a fresh arena, not a revert */
         gameplay_set_spartan_actors(firefight_spartan_actor);   /* the bots' resistance is the cyborg's (it answers 0 outside FIREFIGHT) */
         campaign_free(&campaign);
         campaign_valid = checkpoint_valid = 0;
@@ -30053,6 +30465,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         campaign_point_t start;
         memset(&start, 0, sizeof(start));   /* the floor is z 0, the player stands at the centre facing +x */
         if (bsp_arena) { memcpy(start.pos, bsp_arena->starts[0], sizeof(start.pos)); start.yaw = bsp_arena->starts[0][3]; }
+        firefight_terminal_start(&start, bsp_arena);   /* BUY TERMINAL: it stands at the ring's centre; he starts behind it, facing it */
         if (campaign_synth(&campaign, &start, FF_SPAWN_ROWS) < 0) { snprintf(campaign_error, sizeof(campaign_error), "%s", campaign.error); break; }
         ff_base_medbay = (uint8_t)obase_medbay(ff_base);   /* O9: before the bots' skills (firefight_resolve_bots) and the allies' start read it */
         firefight_oaf_begin();   /* O7: the trust each seated bot starts with feeds its perks; the run counts what it earns */
@@ -30069,8 +30482,8 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         ai_free(&ai_data);   /* no ai.bin: the units do what gameplay.c does (docs/CAMPAIGN_RUNTIME.md, "missing: the actors only do what gameplay.c does") */
         if (campaign_begin_state(1) < 0) { campaign_fail("FIREFIGHT start state failed (actor tables)"); break; }
         campaign_valid = 1;
-        weapon_init(&weapon);   /* the loadout: the pistol and the assault rifle, both full to the tag's maximum (pistol 12 + 108, rifle 60 + 540), two frag grenades; the rest is on the floor */
-        const oba_loadout_t kit = obase_loadout(ff_base, ff_armoury_pick);   /* O9 ARMOURY: level 0 is exactly the line above; 1 one grenade more; 2 and 3 another second weapon */
+        weapon_init(&weapon);   /* the loadout: the pistol and the assault rifle, both full to the tag's maximum (pistol 12 + 108, rifle 60 + 540), four frag grenades; nothing else (her request 2026-10-27: the BUY TERMINAL sells the rest) */
+        const oba_loadout_t kit = obase_loadout(ff_base, ff_armoury_pick);   /* O9 ARMOURY: level 0 is exactly the line above; 1 one plasma grenade more; 2 and 3 another second weapon */
         weapon.kind = WPN_PISTOL;
         weapon_add_ammo(&weapon, WPN_PISTOL, (unsigned)weapon_def(WPN_PISTOL)->rounds_total_maximum);
         if (!weapon_give(&weapon, kit.weapon[1], (unsigned)weapon_def(kit.weapon[1])->rounds_total_maximum) && kit.weapon[1] != WPN_RIFLE) {   /* the host's data decides whether the weapon exists: weapon_give refuses a kind it has no data for */
@@ -30096,6 +30509,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         memset(ff_veh.board, 0, sizeof(ff_veh.board)); memset(ff_veh.board_vi, 0, sizeof(ff_veh.board_vi));
         memset(ff_veh.ghost_serial, 0, sizeof(ff_veh.ghost_serial)); memset(ff_veh.ghost_wave, 0, sizeof(ff_veh.ghost_wave));
         memset(&ff_overlay, 0, sizeof(ff_overlay));   /* a fresh run starts with the overlay closed */
+        memset(&ff_term, 0, sizeof(ff_term)); memset(&ff_term_menu, 0, sizeof(ff_term_menu));   /* ... and the BUY TERMINAL closed, nothing bought (load_models places it again) */
         ff_mix_reset();   /* the wave composer builds its entries again once the run's models are resident */
         gameplay_set_player_damage_scale(ff_wave_damage_scale(1));   /* the 30 s before wave 1 as wave 1 */
         ff_tp_reset();   /* ... and the third person camera, legs and pending throw from rest */

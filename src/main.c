@@ -36,6 +36,8 @@
 #include "menu_sink_frame.h"
 #include "menu_sink_hud.h"
 #include "menu_cache.h"
+#include "menu_icons.h"   /* the difficulty badge's icons, /cd/difficulty.argb */
+#include "discio.h"       /* ... read through the disc route (disc_fopen / disc_fread) */
 #include "outpost_story_art.h"   /* OUTPOST story pictures: the BRIEFING page's, the reader's document */
 
 KOS_INIT_FLAGS(INIT_DEFAULT);
@@ -140,6 +142,22 @@ static void bios_text(void *user, mw_font_t font, int x, int baseline, const cha
 static int bios_width(void *user, mw_font_t font, const char *s, int pct) {
     (void)user; (void)font; (void)pct;
     return (int)strlen(s) * 12;
+}
+
+/* Halo CE's four difficulty icons (menu_icons.h, tools/extract-menu-graphics.py): 9 KB of main RAM for the whole session, blitted into the title menu's CPU frame
+ * (no VRAM). Missing or not the expected size: the OUTPOST and FIREFIGHT cards draw the small squares instead. */
+static void difficulty_icons_load(void) {
+    static uint16_t blob[MENU_ICONS_BYTES / 2u];   /* 2 byte aligned for the ARGB4444 texels */
+    FILE *f = disc_fopen("/cd/difficulty.argb", "rb");
+    if (!f) { printf("MENU: difficulty.argb missing, the difficulty badge is squares\n"); return; }
+    long size = -1;
+    if (!fseek(f, 0, SEEK_END)) size = ftell(f);   /* another size is another layout: refused whole */
+    const size_t got = size == (long)sizeof(blob) && !fseek(f, 0, SEEK_SET) ? disc_fread(blob, 1, sizeof(blob), f) : 0;
+    fclose(f);
+    menu_icons_t icons;
+    if (menu_icons_parse((const uint8_t *)blob, got, &icons)) { printf("MENU: difficulty.argb is not %ux%u x %u icons, the difficulty badge is squares\n", MENU_ICON_W, MENU_ICON_H, (unsigned)MENU_ICONS); return; }
+    menu_frame_set_icons(&icons);
+    menu_draw_set_icon_hook(menu_frame_icon);
 }
 
 /* The title menu's frame is a 640 x 480 CPU picture the scene uploads and draws over the 3D scene. It is redrawn only when what it shows changed (menu_cache.h: the
@@ -377,6 +395,7 @@ int main(int argc, char **argv) {
     saved_ok = maple_enum_type(0, MAPLE_FUNC_MEMCARD) != NULL;
     bfont_set_encoding(BFONT_CODE_ISO8859_1);
     font_load("/cd/fonts.pak");   /* optional: without it the BIOS font is used */
+    difficulty_icons_load();      /* optional: without it the difficulty badge is squares */
 #if HALO_GALLERY_ONLY   /* the gallery test image (make gallery, docs/BUILD.md): no title, no menu; DREAMCAST MAGIC from boot, entered again whenever it is left (B on the model list) */
     audio_init();   /* the title music, as the menu's DREAMCAST MAGIC row keeps it playing */
     menu.controls.scheme = SCHEME_DUAL_STICK;   /* her gallery image's default control scheme (she is its only user; it has no menu to change it): the game's default (menu.c) is unchanged */

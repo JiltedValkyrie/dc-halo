@@ -1056,6 +1056,15 @@ The count is rounded at random (floor(c x k + random)) so the average holds. 24 
   deceleration restart on entry (`:1653`), hitscan shots (the port's actor and player hitscan are not projectiles), the cinematic projectiles
   (`level.c cinematic_projectiles`). Hypothesis, unverified on a boot: the splash particles at the surface point face up; `air only` rows at the
   surface depend on the plane test of the point.
+- Default tyre dust (Halo: DCE DEPARTURE, her ask 2026-10-27: "sometimes there is no PARTICLE for the Warthog ... just add the DEFAULT DUST one").
+  OpenCE `material_effects.c material_effect_new :104-116` makes nothing when the material is NONE or the foot tag's row has no effect, and
+  `vehicles.c create_slipping_effects :1865` passes the ground material whatever it is. The port now raises the slip event on a surface with no
+  material too (`vehicle.c slip_events`: the flat FIREFIGHT floor, a machine panel), and `matfx.c matfx_vehicle` runs the vehicle foot's dirt row
+  (`MATFX_MATERIAL_DUST`, material 0; else the sand row on a pak baked before this change) for any material without a row of its own, at the same
+  speed scale and gating (PARTICLES tier, contact, speed > 0.03 wu/tick); never on water (28). `export_matfx.py` keeps the dirt row of the
+  vehicle foot at any floor share (`DEFAULT_DUST`); b30 and a10 had no dirt row (b30 falls back to its sand row until `export_matfx.py --map b30`
+  runs again; a10 has neither, so it needs the re-bake to get any default dust). The sound half is
+  unchanged (no row = silent). Counter: `matfx_stats()->dust_default`.
 - Sliding (event 2) is not raised: the port's player mover does not hand slipping to the feet (`bipeds.c :368`, `:2215-2216`). Landing in
   a cutscene is skipped as OpenCE (`bipeds.c :2189`; the port runs no feet in cinema mode at all).
 - Biped cull: the port measures the 10 wu from the foot point, OpenCE from the biped's bounding sphere centre (`bipeds.c:1997`).

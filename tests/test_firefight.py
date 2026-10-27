@@ -108,7 +108,7 @@ class FirefightPins(unittest.TestCase):
                        "named_tag(\"edom\", list[i].model)", "named_tag(\"vtca\", list[i].variant)", "loading_bsp = 0;", "ff_dir_init(&ff.dir,",
                        "if(ff.leave) { paused=6;break; }", "firefight_drops_trim();", "firefight_rearm_ring();"):
             self.assertIn(needle, level, needle)
-        self.assertIn("_Static_assert(MENU_FF_SIDES <= FF_SIDES", level)   # O10: the menu offers FORERUNNER once d2's O1 raises MENU_FF_SIDES to 3
+        self.assertIn("_Static_assert(MENU_FF_SIDES <= FF_SIDES", level)   # the menu's third side is QUARANTINE (MENU_FF_SIDES 3)
         self.assertIn("unsigned level_firefight_sides(void)", level)
         self.assertIn("menu.ff_sides = level_firefight_sides();", read("src/main.c"))
         self.assertIn("case PAGE_FIREFIGHT: page_firefight(&p, m); return 1;", read("src/menu_draw.c"))
@@ -339,20 +339,26 @@ class FirefightPins(unittest.TestCase):
             self.skipTest("needs third_party/sh4zam")
         self.assertIn("firefight_mix_test: ok", FirefightHost.run_c(self, ["tests/firefight_mix_test.c"], ["-I", str(inc)]))
 
-    def test_forerunner_sentinels(self):
-        """O10: the FORERUNNER side (the sentinel roster, its wave kinds, the OpenCE flying biped's flight) and its wiring: FIREFIGHT only, the campaign's sentinel still hovers."""
+    def test_quarantine_sentinels(self):
+        """Section 11: QUARANTINE (Covenant + Flood + a few flying sentinels; the sentinel roster, its wave kinds, the OpenCE flying biped's flight) and its wiring: FIREFIGHT only, the campaign's sentinel still hovers."""
         if sh4zam_include() is None:
             self.skipTest("needs third_party/sh4zam")
         self.assertIn("firefight_sentinel_test: ok", FirefightHost.run_c(self, ["tests/firefight_sentinel_test.c"]))
         level = read("src/level.c")
         self.assertIn('#include "outpost.h"', level)
-        self.assertIn('[FF_SIDE_FORERUNNER] = { { "c40", NULL }, { "d40", NULL }, { "c40", FF_C40_FOLDER }, { "d40", FF_MAW_FOLDER } },', level)
-        self.assertIn("if (side == FF_SIDE_FORERUNNER && !OUTPOST_RELEASE) continue;", level)
-        self.assertIn("if (ff.side == FF_SIDE_FORERUNNER) firefight_sentinels_tick(dt);", level)
+        self.assertIn('[FF_SIDE_QUARANTINE] = { { "c40", NULL }, { "d40", NULL }, { "c40", FF_C40_FOLDER }, { "d40", FF_MAW_FOLDER } },', level)
+        self.assertIn("if (side == FF_SIDE_QUARANTINE && !OUTPOST_RELEASE) continue;", level)
+        self.assertIn("if ((ff_ros.groups >> FF_GROUP_SENTINEL & 1u) && firefight_sentinels_alive()) firefight_sentinels_tick(dt);", level)   # the flight runs whenever a sentinel is alive, not by side
+        self.assertNotIn("FORERUNNER", read("src/firefight_waves.h"))
+        self.assertNotIn("QUARANTINE stand-in", level)                                   # contracts 20-27 are real QUARANTINE waves
+        self.assertIn("ffm_compose_mixed(&ff_mix, ff_mix_e, ff_mix_n, wave, tier, count, ff.dir.seed, budget, pct);", level)
+        self.assertIn("ff_wave_kill_weighted(&ff.wave, ff.dir.clock, flags, dead && dead->kind == GP_SENTINEL_K ? FF_SENTINEL_SCORE_K : 1u, &callouts);", level)
+        self.assertIn("const int special_full = firefight_specials_alive() >= ff_special_cap_run;", level)
+        self.assertIn("static const unsigned char FF_SPECIAL_CAP_BY_DIFFICULTY[FF_DIFFS] = { 1, 1, 2, 3 };", read("src/firefight_mix.h"))
         self.assertIn("if(firefight_mode && a->kind==GP_SENTINEL_K) return 0;", level)   # no gravity on a flying sentinel
         self.assertIn("if (ff_ros.kind[ri] == GP_SENTINEL_K) { ffs_init(&ff.fly[row], ff.dir.seed, row); at[2] += ff.fly[row].alt; }", level)
         self.assertIn("static int hovers(unsigned kind) { return kind == GP_SENTINEL_K || kind == GP_MONITOR; }", read("src/gameplay.c"))   # the campaign is unchanged
-        self.assertIn("**FORERUNNER** (the sentinels", read("docs/GAME_GUIDE.md"))
+        self.assertIn("**QUARANTINE** (Covenant, Flood and a few sentinels together", read("docs/GAME_GUIDE.md"))
 
     def test_outpost_missions(self):
         """O6: the 8 mission arenas (6 new flat rows), the open graph, the picks and the briefings; the wave 10 victory clears the contract, the run's end writes HALOPOST once."""
@@ -379,10 +385,11 @@ class FirefightPins(unittest.TestCase):
         """The composer picks every unit (kind and weapon by the wave); the weapon override is applied every tick; the shot's sound follows the actor's own trigger."""
         level = read("src/level.c")
         spawn = level[level.index("static int firefight_spawn(const ff_order_t *o) {"):]
-        for needle in ("ffm_compose_at(&ff_mix, ff_mix_e, ff_mix_n, wave, ff_kind_wave_at(wave, ff.dir.step), ff_wave_units_at(wave, ff.dir.step) + (ff_dir_is_mayhem(&ff.dir) ? FF_MAYHEM_EXTRA_UNITS : 0u), ff.dir.seed,",
-                       "ff_budget_at(ffm_budget(wave), ff.dir.step));",
-                       "const ffm_unit_t *mu = ffm_next(&ff_mix);", "ff_row_weapon[row] = row_weapon;"):
-            self.assertIn(needle, spawn[:4000], needle)
+        for needle in ("const int tier = ff_kind_wave_at(wave, ff.dir.step);",
+                       "const unsigned count = ff_wave_units_at(wave, ff.dir.step) + (ff_dir_is_mayhem(&ff.dir) ? FF_MAYHEM_EXTRA_UNITS : 0u), budget = ff_budget_at(ffm_budget(wave), ff.dir.step);",
+                       "} else ffm_compose_at(&ff_mix, ff_mix_e, ff_mix_n, wave, tier, count, ff.dir.seed, budget);",
+                       "const ffm_unit_t *mu = special_full ? ffm_next_avoiding(&ff_mix, ff_mix_e, &avoided) : ffm_next(&ff_mix);", "ff_row_weapon[row] = row_weapon;"):
+            self.assertIn(needle, spawn[:6000], needle)
         for needle in ("a->ai_trigger = ff_kind_trigger[k];", "ff_mix_apply_weapons();", "ff_mix_reset();", "m->stance_idle[k] >= 0) e->override_mask |=",
                        "const wpn_trigger_def_t *t=weapon_trigger_at(ga->ai_trigger);"):
             self.assertIn(needle, level, needle)

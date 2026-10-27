@@ -35,7 +35,7 @@ class OutpostSave(unittest.TestCase):
         self.assertIn("outpost_load()", main)
 
     def test_hub(self):
-        """O1: the main row opens the hub under OUTPOST_RELEASE, MISSIONS is the FIREFIGHT page, FORERUNNER needs the switch."""
+        """O1: the main row opens the hub under OUTPOST_RELEASE, MISSIONS is the FIREFIGHT page, QUARANTINE needs the switch."""
         menu, draw, header = read("src/menu.c"), read("src/menu_draw.c"), read("src/menu.h")
         self.assertIn("PAGE_OUTPOST", header)
         self.assertIn("#define MENU_FF_SIDES 3", header)
@@ -47,7 +47,7 @@ class OutpostSave(unittest.TestCase):
         self.assertIn("outpost = menu.op;", read("src/main.c"))
         self.assertIn("PROFILE (O4", read("docs/MENU_LAYOUT.md"))
         self.assertIn("static void page_outpost(", draw)
-        self.assertIn('"FORERUNNER"', draw)
+        self.assertIn('"QUARANTINE"', draw)
         self.assertIn("a Halo: DCE DEPARTURE", draw)
         self.assertIn("OUTPOST hub (O1", read("docs/MENU_LAYOUT.md"))
 

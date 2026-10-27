@@ -72,11 +72,11 @@ int main(void) {
     assert(near(reach_fade(36.0f, 40.0f * 40.0f), 0.0f));
     assert(near(reach_fade(36.0f, 33.3f * 33.3f), 0.5f));
 
-    /* props: the slider and the fade; not the seated Chief, not a .pl cull, not a cutscene */
+    /* props: the slider and the fade; not the seated Chief, not a cutscene; a .pl cull is its own reach, faded (2026-10-27) */
     assert(far_scenery(&prop) && !far_scenery(&seat));
     assert(near(object_reach_rule(&m, &prop, &fades), 36.0f) && fades);
     placement_t culled = prop; culled.cull = 55;
-    assert(object_reach_rule(&m, &culled, &fades) == 0.0f && !fades);
+    assert(near(object_reach_rule(&m, &culled, &fades), 5.5f) && fades);
     assert(near(placement_reach(&m, &culled, 0), 5.5f));
     assert(near(placement_reach(&m, &prop, 0), 36.0f));
     assert(object_reach_rule(&sky, &prop, &fades) == 0.0f);
@@ -149,14 +149,14 @@ int main(void) {
     placement_t body = ally; body.corpse = 1;
     assert(object_reach_rule(&m, &body, &fades) == 0.0f);
 
-    /* doors, panels, light fixtures: MODEL_FAR (not the slider) with the fade; not a cutscene, a .pl cull or a card; weapons and equipment keep the cut */
-    for (int kind = 5; kind <= 7; kind++) {
+    /* weapons, equipment, doors, panels, light fixtures: MODEL_FAR (not the slider) with the fade (pickups since 2026-10-27); not a cutscene or a card; a .pl cull fades at its own reach */
+    for (int kind = 3; kind <= 7; kind++) {
         placement_t dev = prop; dev.kind = kind;
         assert(!far_scenery(&dev));
         assert(near(object_reach_rule(&m, &dev, &fades), MODEL_FAR) && fades);
         assert(near(placement_reach(&m, &dev, 0), MODEL_FAR) && near(placement_reach(&m, &dev, 1), MODEL_FAR));
         cinema_mode = 1; assert(object_reach_rule(&m, &dev, &fades) == 0.0f && !fades); cinema_mode = 0;
-        placement_t dcull = dev; dcull.cull = 55; assert(object_reach_rule(&m, &dcull, &fades) == 0.0f && !fades);
+        placement_t dcull = dev; dcull.cull = 55; assert(near(object_reach_rule(&m, &dcull, &fades), 5.5f) && fades);
         placement_t dcard = dev; dcard.representation = 2; assert(object_reach_rule(&m, &dcard, &fades) == 0.0f && !fades);
     }
     /* enemy ships (user ruling 2026-10-21): OpenCE's z_far (map_far, past the shortened far clip), no fade (a fogged far card by then), crewed or not;
@@ -170,7 +170,8 @@ int main(void) {
     assert(near(object_reach_rule(&ship, &prop, &fades), 36.0f));   /* a crashed ship as scenery: the slider */
     cinema_mode = 1; assert(object_reach_rule(&ship, &veh, &fades) == 0.0f); cinema_mode = 0;
     placement_t rifle = prop; rifle.kind = 4;
-    assert(object_reach_rule(&m, &rifle, &fades) == 0.0f && !fades);
+    assert(near(object_reach_rule(&m, &rifle, &fades), MODEL_FAR) && fades);
+    firefight_mode = 1; assert(near(object_reach_rule(&m, &rifle, &fades), FF_PROP_REACH) && !fades); firefight_mode = 0;   /* the ring: never culled by range, as the props (2026-10-27) */
     return 0;
 }
 '''

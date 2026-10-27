@@ -540,12 +540,14 @@ void vehicle_slip_events_clear(void) { slip_ring_n = 0; }
  * ground is over 0.03 wu/tick makes event 10 (the point's `metallic` flag) or 9 on its ground material, at the point pushed along the
  * ground normal by (ground_depth - radius + 0.003) (the contact point; mass point def +0x68 = Invader `radius`), facing
  * slip * 0.866 / speed + normal * 0.5 (60 degrees off the ground), scale PIN((speed - 0.03) * 4.5454545). The vehi without a foot tag is
- * filtered by the level (it knows the matfx tables). */
+ * filtered by the level (it knows the matfx tables). A point on a surface with no material (VEHICLE_MATERIAL_NONE: the flat FIREFIGHT floor, a
+ * machine's panel) makes its event too, as create_slipping_effects does (it passes ground_material_type whatever it is): src/matfx.c gives it the
+ * default dust (matfx_vehicle), the sound stays silent (footstep_vehicle: no row past FOOT_MATERIALS). */
 static void slip_events(const dcvh_type_t *t, const dcvh_point_t *pts, const mp_t *mp) {
     if (sound_slot < 0) return;
     for (unsigned i = 0; i < t->point_count; i++) {
         const mp_t *m = &mp[i];
-        if (!m->ground || m->material == VEHICLE_MATERIAL_NONE) continue;
+        if (!m->ground) continue;   /* airborne: nothing (create_slipping_effects tests mass point flag bit 1 only) */
         float speed = shz_sqrtf(shz_vec3_magnitude_sqr(m->slip));   /* not shz_vec3_magnitude: its fsrra path is NaN at 0 */
         if (!(speed > 0.03f)) continue;
         if (slip_ring_n >= VEHICLE_SLIP_RING) return;   /* full: the rest of the tick is dropped */

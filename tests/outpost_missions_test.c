@@ -38,8 +38,8 @@ int main(void) {
         CHECK(!strcmp(a->name, names[m]) && !strcmp(ff_arenas[a->row].name, a->name), "mission %u %s", m, a->name);
         CHECK(line_ok(a->brief[0]) && line_ok(a->brief[1]) && line_ok(a->debrief[0]) && (!a->debrief[1] || line_ok(a->debrief[1])), "%s lines", a->name);
         const char *b[3];
-        opm_briefing(m, FF_SIDE_FORERUNNER, b);
-        CHECK(b[0] == a->brief[0] && b[1] == a->brief[1] && b[2] == opm_side_brief[FF_SIDE_FORERUNNER], "%s briefing", a->name);
+        opm_briefing(m, FF_SIDE_QUARANTINE, b);
+        CHECK(b[0] == a->brief[0] && b[1] == a->brief[1] && b[2] == opm_side_brief[FF_SIDE_QUARANTINE], "%s briefing", a->name);
     }
     for (unsigned s = 0; s < OPM_SIDES; s++) CHECK(line_ok(opm_side_brief[s]), "side %u", s);
     CHECK(!strcmp(opm_arenas[OPM_KESTREL_YARD].brief[1], "REEF KNOWS WHERE EVERY BEAM IS.") && !strcmp(opm_arenas[OPM_TERMINUS].brief[1], "NOBODY LEAVES."), "the plan's samples");

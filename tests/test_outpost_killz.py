@@ -105,7 +105,7 @@ class Wiring(unittest.TestCase):
     def test_enemies_are_killed_in_place_and_counted(self):
         self.assertIn("gameplay_damage_actor(&gameplay, i, 1.0e6f, &combat_world);", self.fn)
         kill = self.level[self.level.index("static void firefight_kill(uint32_t id) {"):]
-        self.assertIn("ff_wave_kill(&ff.wave", kill)
+        self.assertIn("ff_wave_kill_weighted(&ff.wave", kill)
 
     def test_player_and_bots_are_put_on_their_last_ground_first(self):
         place = self.fn.index("okz_place(&okz_player, NULL, to)")

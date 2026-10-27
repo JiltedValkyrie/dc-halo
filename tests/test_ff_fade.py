@@ -52,5 +52,20 @@ class Reach(unittest.TestCase):
         self.assertIn("fade = reach_fade(object_reach_wu, dist2);", LEVEL)
 
 
+class ReviewFixes(unittest.TestCase):
+    """The review of the QUARANTINE and pop-in patches (2026-10-27)."""
+
+    def test_heavy_cap_never_makes_a_special(self):
+        self.assertIn("while (ri > 0 && (ff_ros.heavy[ri] || (ff_mix_ready && ri < ff_mix_n && ffm_is_special(ff_mix_e[ri].kind)))) ri--;", LEVEL)
+
+    def test_a_pl_cull_reach_stops_at_model_far(self):
+        self.assertIn("return shz_fminf((float)pl->cull * CULL_UNIT, MODEL_FAR);", LEVEL)
+
+    def test_no_stale_dropped_flag(self):
+        self.assertIn("enum { KEPT_DROPPED = 1, KEPT_LOW = 2, KEPT_SEEN = 4 };", LEVEL)
+        self.assertIn("placement_kept[i] = (uint8_t)(placement_kept[i] & KEPT_SEEN ? placement_kept[i] & ~KEPT_SEEN : 0);", LEVEL)   # not reached last frame: cleared
+        self.assertIn("*kept = (uint8_t)(KEPT_SEEN | (mode == IMPOSTOR_DRAW_NONE && choice.list_full ? KEPT_DROPPED : 0)", LEVEL)
+
+
 if __name__ == "__main__":
     unittest.main()

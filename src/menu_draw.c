@@ -12,6 +12,7 @@
 #include "outpost_chat.h"            /* the TALK page's topic words */
 #include "outpost_docs.h"            /* the ARCHIVE */
 #include "outpost_chain.h"           /* the STORY pages: the 27 contracts */
+#include "menu_icons.h"             /* the difficulty badge: Halo CE's difficulty icons */
 #include "map.h"
 #include "video_costs.h"
 #include <stdio.h>
@@ -51,6 +52,7 @@ typedef struct {
     const char *status;          /* the last line of the card, faint (the VMU save result) */
     uint32_t status_colour;
     const video_cost_t *cost;    /* VIDEO: the CPU / GPU / VRAM pips of the current value (video_costs.h), or NULL: none */
+    int badge;                   /* the difficulty badge at the top right: MENU_ICON_* + 1, 0 none (the name then wraps short of it) */
 } card_t;
 
 static int glow(uint64_t now) {
@@ -185,6 +187,17 @@ static void pips_draw(const mw_sink_t *s, int x, int baseline, const video_cost_
     }
 }
 
+/* The difficulty badge (menu_draw.h): Halo CE's icon for `icon` at the top right of the card, right aligned to its edge, beside the SELECTED tag and above the
+ * value; without the hook (or icons) four small squares, lit up to the level, at the top of that place. */
+#define BADGE_GAP 8   /* between the badge and the name's lines */
+static menu_draw_icon_fn icon_hook;
+void menu_draw_set_icon_hook(menu_draw_icon_fn hook) { icon_hook = hook; }
+static void badge_draw(const page_t *p, unsigned icon) {
+    if (icon >= MENU_ICONS) icon = MENU_ICON_LEGENDARY;
+    if (icon_hook && icon_hook(p->s, icon, CARD_R - MENU_ICON_W, p->card_top + 6)) return;
+    for (int i = 0; i < MENU_ICONS; i++) p->s->rect(p->s->user, CARD_R - MENU_ICONS * 16 + i * 16 + 2, p->card_top + 8, 12, 12, i <= (int)icon ? MW_ACCENT : 0x99324858u);
+}
+
 /* the card: SELECTED tag, name, the value large (chevrons when LEFT / RIGHT change it), the options as a row of chips, a rule, the note */
 static void card_draw(const page_t *p, const card_t *c) {
     const mw_sink_t *s = p->s;
@@ -192,7 +205,8 @@ static void card_draw(const page_t *p, const card_t *c) {
     mw_card(s, CARD_X - 10, top, CARD_W + 20, CARD_BOTTOM - top);
     s->text(s->user, MW_FONT_SMALL, CARD_X, top + 26, "SELECTED", MW_MUTE, 100);
     if (c->cost) mw_text_fit(s, MW_FONT_SMALL, CARD_R, top + 26, VIDEO_COST_CAPTION, MW_MUTE, CARD_W - tw(s, MW_FONT_SMALL, "SELECTED", 100) - 12, 100, 80, 1);   /* the pips are approximate: said on the tag line, at the right */
-    int lines = mw_wrap(s, MW_FONT_ITEM, CARD_X, top + 54, c->name, MW_HEAD, CARD_W, 22, 2, 100);
+    if (c->badge > 0) badge_draw(p, (unsigned)c->badge - 1u);
+    int lines = mw_wrap(s, MW_FONT_ITEM, CARD_X, top + 54, c->name, MW_HEAD, c->badge > 0 ? CARD_W - MENU_ICON_W - BADGE_GAP : CARD_W, 22, 2, 100);
     int y = top + 54 + (lines > 0 ? lines - 1 : 0) * 22 + 40;
     if (c->value && c->value[0]) {
         const int big = tw(s, MW_FONT_HEADER, c->value, 100) < CARD_W - 40;
@@ -448,11 +462,11 @@ static const char *arena_suffix(unsigned pick) {
 
 /* FIREFIGHT's start page (a Halo: DCE extra, not in the original game): FIGHT picks what the waves are made of, START begins. */
 static void page_firefight(page_t *p, const menu_t *m) {
-    static const char *const sides[MENU_FF_SIDES] = { "FLOOD", "COVENANT", "FORERUNNER" };
+    static const char *const sides[MENU_FF_SIDES] = { "FLOOD", "COVENANT", "QUARANTINE" };
     static const char *const side_notes[MENU_FF_SIDES] = {
         "The Flood: infection forms, combat forms with the guns they carry, carriers. Their guns drop for you. Two Betrayals on both discs.",
         "Grunts, jackals, elites and hunters; the weapons they carry drop for you. Two Betrayals on disc 2, the Silent Cartographer on disc 1.",
-        "The Forerunner sentinels: flying drones that fire beams, in numbers. Their wreckage drops nothing."
+        "Covenant, Flood and rare Forerunner sentinels fight together. Sentinels are worth triple points. Two Betrayals on both discs."
     };
     const int side = m->ff_side >= 0 && m->ff_side < MENU_FF_SIDES ? m->ff_side : 0;
     const int ok = menu_ff_side_ok(m, side);
@@ -595,6 +609,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
         c.name = "START";
         c.note = ok ? "Clear each wave to end it, rest and take the loot, then the next comes. 10 waves, then endless." : "This disc has no map to host that side.";
     }
+    c.badge = (int)menu_icon_of_level(diff) + 1;   /* the run's DIFFICULTY, the player's: Halo CE's icon at the top right of every row's card */
     card_draw(p, &c);
     footer(p, hints_adjust, 2, NULL, 0);
 }
@@ -628,9 +643,8 @@ static void page_outpost(page_t *p, const menu_t *m) {
 
 /* STORY (OUTPOST, a Halo: DCE DEPARTURE; docs/plans/OUTPOST_CHAIN_API.md): CONTINUE and CONTRACTS, the 27-contract list and the briefing. A contract's place, enemy, objective and stars are fixed by the story;
  * only DIFFICULTY is the player's. Player text: metres, no counts of triangles. */
-static void star_row(const page_t *p, int stars) {   /* the fonts have no star glyph: a small square per star, lit for the contract's rating, 4 at most */
-    for (int i = 0; i < FF_STARS_MAX; i++) p->s->rect(p->s->user, CARD_R - 4 * 16 + i * 16 + 2, p->card_top + 8, 12, 12, i < stars ? MW_ACCENT : 0x99324858u);
-}
+/* a contract's fixed rating (1..4 stars) as the card's difficulty badge: Halo CE's EASY .. LEGENDARY icon (menu_icons.h), never the player's DIFFICULTY */
+static int contract_badge(unsigned stars) { return (int)menu_icon_of_stars(stars) + 1; }
 /* the best score of a cleared contract and the difficulty word it was made at (the step is stars + offset, firefight_difficulty.h) */
 static void best_text(const menu_t *m, unsigned n, char *out, size_t cap) {
     const int step = m->op.chain_step[n - 1u] - (int)opc_stars(n) + 1;
@@ -682,9 +696,9 @@ static void page_op_story(page_t *p, const menu_t *m, int contracts) {
             c.note = brief;
             c.status = contract_refusal(m, next, refusal, sizeof(refusal));
             if (c.status) c.status_colour = MW_WARN;
+            c.badge = contract_badge(k->stars);
         }
         card_draw(p, &c);
-        if (m->story_menu_row == 0 && next) star_row(p, opc_stars(next));
         static const mw_hint_t hints[2] = { { MW_BTN_A, "OPEN" }, { MW_BTN_B, "BACK" } };
         footer(p, hints, 2, NULL, 0);
         return;
@@ -715,8 +729,8 @@ static void page_op_story(page_t *p, const menu_t *m, int contracts) {
     if (best[0]) { c.extra_title = "BEST"; c.extra = best; }
     c.status = contract_refusal(m, n, refusal, sizeof(refusal));
     if (c.status) c.status_colour = MW_WARN;
+    c.badge = contract_badge(k->stars);
     card_draw(p, &c);
-    star_row(p, k->stars);
     static const mw_hint_t hints[2] = { { MW_BTN_A, "BRIEFING" }, { MW_BTN_B, "BACK" } };
     footer(p, hints, 2, NULL, 0);
 }
@@ -748,8 +762,8 @@ static void page_op_briefing(page_t *p, const menu_t *m) {
         else if (best[0]) c.status = best;
     }
     if (m->brief_row == BRIEF_ROW_DIFFICULTY) { c.extra_title = "BRIEFING"; c.extra = brief; }
+    c.badge = contract_badge(k->stars);
     card_draw(p, &c);
-    star_row(p, k->stars);
     static const mw_hint_t hints[3] = { { MW_BTN_LEFTRIGHT, "DIFFICULTY" }, { MW_BTN_A, "START" }, { MW_BTN_B, "BACK" } };
     footer(p, hints, 3, NULL, 0);
 }
@@ -1142,7 +1156,7 @@ static void page_op_interests(page_t *p, const menu_t *m) {
  * DIFFICULTY (docs/plans/OUTPOST_MISSIONS.md 3.1): a row ends with the first letter of its word (E, N, H, L: the full words do not fit the row beside the players and the wave) and C and the contract's number for
  * a contract run; the card spells the word out. A row from before reads NORMAL, free play. */
 static void page_ff_scores(page_t *p, const menu_t *m) {
-    static const char *const sides[MENU_FF_SIDES] = { "FLOOD", "COVENANT", "FORERUNNER" };
+    static const char *const sides[MENU_FF_SIDES] = { "FLOOD", "COVENANT", "QUARANTINE" };
     const ffr_table_t *t = &m->ff_table;
     begin(p, "HIGH SCORES", 0, 0);
     char label[FFR_MAX][16], value[FFR_MAX][24];
