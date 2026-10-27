@@ -565,19 +565,27 @@ class WiringTests(unittest.TestCase):
         self.assertIn("if (cortana2_inner.on) {", function("cortana2_part_vertices"))
         g = function("level_gallery")
         self.assertIn("gallery_halo_defaults(gallery_halo);", g)
-        self.assertIn('printf("GALLERY SLIDERS %s | %s | %s | %s | %s\\n", l[0], l[1], l[2], l[3], l[4]);', g)
+        self.assertIn('printf("GALLERY SLIDERS %s | %s | %s | %s | %s | %s\\n", l[0], l[1], l[2], l[3], l[4], l[5]);', g)
+        self.assertIn("gallery_osc_s = gallery_pulse_turns = gallery_flow_u = 0.0f;", g)   # the clocks restart with the sliders
         hud = function("gallery_hud_draw")   # the on-screen readout on every glow tab (screenshots carry them)
         self.assertIn("label_text = gallery_halo_sliders[id].label;", hud)
-        self.assertIn("if (gallery_ui.tab >= GUI_TAB_HALO && gallery_ui.tab <= GUI_TAB_BRIDGE) {", hud)
-        self.assertIn("gallery_halo_readout(gallery_halo, line, readout, sizeof(readout));", hud)
+        self.assertIn("if (gallery_ui.tab >= GUI_TAB_HALO && gallery_ui.tab <= GUI_TAB_PULSE) {", hud)
+        self.assertIn("gallery_halo_readout(gallery_halo, first + row, readout, sizeof(readout));", hud)
         self.assertIn('if (b < tab_count) gallery_text(GR_HINT, x + w - 12.0f, y - 6, ">");', hud)   # a strip wider than the panel scrolls
         self.assertIn("gallery_ui.has_sword = m->sh4der_mask", p)
-        self.assertIn("gallery_ui.has_bridge = m->ta && ", p)
+        self.assertIn("gallery_ui.has_bridge = m->ta && texanim_device_driven(&m->ta_hdr);", p)
+        tp = function("texanim_part")   # PULSE / TINT only in the viewer, on the deck
+        self.assertIn("if (gallery_on && texanim_device_driven(&m->ta_hdr)) {", tp)
+        self.assertIn("ta_force_uv = 0;", tp[:tp.index("if (!m->ta")])   # reset on every part: the game never inherits them
+        self.assertIn("ta_rgb = NULL;", tp[:tp.index("if (!m->ta")])
+        self.assertIn("if (gallery_on) return (uint32_t)(gallery_osc_s * 30.0f);", function("sh4der_tick"))   # OSC SPEED: the viewer's clock only
+        self.assertIn("if (gallery_on) sh4der_bloom_aim(&mesh);", function("sh4der_bloom_draw"))   # ROT / TPOS: the viewer's only
+        self.assertIn("shz_quat_from_rotation_zyx(", function("sh4der_bloom_aim"))
         t = function("texanim_object")   # the bridge deck: the viewer feeds the device position (BRIDGE > DECK), the game never
         self.assertIn("} else if (device_in && gallery_on) {", t)
         self.assertIn(".position = gallery_halo[GH_B_DECK]", t)
         docs = (ROOT / "docs/plans/DREAMCAST_MAGIC.md").read_text(encoding="utf-8")
-        for word in ("gallery_halo_readout", "HXYZ", "ON TOP", "FEATHER", "BRIDGE", "TINT"):
+        for word in ("gallery_halo_readout", "HXYZ", "ON TOP", "FEATHER", "BRIDGE", "TINT", "TPOS", "OSC", "PULSE", "ripple_freq", "bridge energy pulse"):
             self.assertIn(word, docs)
         self.assertIn("HXYZ", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
 
@@ -744,7 +752,7 @@ class PanelTabs(unittest.TestCase):
 
     def test_source_and_docs(self):
         ui = (ROOT / "src/gallery_ui.h").read_text(encoding="utf-8")
-        self.assertIn('{ "PLAY", "VIEW", "LIGHT", "HALO", "XYZ", "INNER", "HEAD", "HXYZ", "SWORD", "TIP", "TINT", "BRIDGE",', ui)   # each glow set for its model only
+        self.assertIn('{ "PLAY", "VIEW", "LIGHT", "HALO", "XYZ", "INNER", "HEAD", "HXYZ", "SWORD", "TIP", "TINT", "ROT",', ui)   # each glow set for its model only
         self.assertIn("INPUT_TAB_PREV | INPUT_TAB_NEXT", ui)
         self.assertNotIn("GUI_ROW_MORE", ui)
         hud = function("gallery_hud_draw")

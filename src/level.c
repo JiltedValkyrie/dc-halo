@@ -588,6 +588,9 @@ static sh4der_blade_params_t sh4der_params;
 static sh4der_blade_params_t sh4der_params_white;   /* the viewer's GLOW MAX WHITE: the same masks white-hot (sh4der_blade_params_white), never a flat fill */
 static sh4der_bloom_params_t sh4der_bloom_game, sh4der_bloom_max;   /* docs/plans/SH4DER_BLOOM.md: the game's bloom, MAX WHITE's */
 static float gallery_halo[GALLERY_HALO_SLIDERS];   /* (declared again with the viewer's state) the viewer's sliders: the sword reads SWORD / TIP / TINT */
+static float gallery_osc_s;        /* the viewer's sword clock (seconds x OSC SPEED; sh4der_tick in the viewer) */
+static float gallery_pulse_turns;  /* the bridge's test pulse (cycles x PULSE SPEED) */
+static float gallery_flow_u;       /* the bridge's texture scroll (widths, PULSE FLOW), wrapped to 0..1 */
 static int sh4der_white;   /* DREAMCAST MAGIC LIGHT > GLOW = MAX WHITE (gallery_ui.h): set only around the viewer's draws, 0 everywhere else */
 static int glass_tint_on;   /* draw_chunk: the chunk is being drawn as the glass tint pass (XF_GLASS whatever its kind) */
 static uint8_t draw_alpha = 255;
@@ -7659,6 +7662,11 @@ static void device_function_inputs(const device_t *dev, objfunc_device_t *din) {
  * other scenes draw them at rest. */
 static int device_functions_live(void) { return (campaign_mode && !cinema_mode) || cinema_devices; }
 
+/* The model's texture animation reads a machine's device (the a30 torpedo bridge's deck). */
+static int texanim_device_driven(const texanim_model_hdr_t *h) {
+    return h->in_kind[0] == TEXANIM_IN_DEVICE || h->in_kind[1] == TEXANIM_IN_DEVICE || h->in_kind[2] == TEXANIM_IN_DEVICE || h->in_kind[3] == TEXANIM_IN_DEVICE;
+}
+
 static void texanim_object(const model_t *m, const placement_t *pl, uint32_t abs_index) {
     ta_model = m;
     if (!m->ta) return;
@@ -7701,13 +7709,28 @@ static void texanim_object(const model_t *m, const placement_t *pl, uint32_t abs
     }
 }
 /* The transform of a part's shader this frame, NULL when it does not animate. */
+static int ta_force_uv;          /* the viewer's PULSE FLOW: apply the uv of a fade-only record too */
+static const float *ta_rgb;      /* the viewer's BRIDGE TINT: per channel x the gain, NULL the game's */
 static const texanim_rec_t *texanim_part(const model_t *m, const uint8_t *part, texanim_xf_t *t) {
     int16_t shader;
     memcpy(&shader, part, 2);
+    ta_force_uv = 0;
+    ta_rgb = NULL;
     if (!m->ta || shader < 0 || shader >= m->shaders || m->ta_of[shader] == TEXANIM_NONE) return NULL;
     if (ta_model != m) texanim_object(m, NULL, 0);
     const texanim_rec_t *r = &m->ta[m->ta_of[shader]];
     texanim_eval(r, ta_values, texanim_t, t);
+    if (gallery_on && texanim_device_driven(&m->ta_hdr)) {   /* the viewer's BRIDGE / PULSE (gallery_ui.h): test knobs on the deck's output, 0 the game's */
+        static float rgb[3];
+        const float *h = gallery_halo;
+        t->gain *= 1.0f - h[GH_B_AMOUNT] * 0.5f * (1.0f - shz_cosf(6.2831853f * (gallery_pulse_turns + h[GH_B_PHASE])));
+        if (h[GH_B_FLOW] != 0.0f) { t->u[2] += gallery_flow_u; ta_force_uv = 1; }
+        if (h[GH_B_TINT] > 0.0f) {
+            gallery_hue_rgb(h[GH_B_HUE], rgb);
+            for (int a = 0; a < 3; a++) rgb[a] = 1.0f + h[GH_B_TINT] * (rgb[a] - 1.0f);
+            ta_rgb = rgb;
+        }
+    }
     return r;
 }
 
@@ -8575,12 +8598,13 @@ static int shader_unlit_screen(const model_t *m, int shader) {
 static __attribute__((noinline)) void texanim_part_apply(const texanim_xf_t *t, uint32_t vertex_count, int uv) {
     const uint32_t alpha = (uint32_t)draw_alpha << 24;
     const float gain = t->gain < 0.0f ? 0.0f : t->gain;
-    if (!uv && gain == 1.0f) return;
+    if (!uv && gain == 1.0f && !ta_rgb) return;
+    const float gr = ta_rgb ? gain * ta_rgb[0] : gain, gg = ta_rgb ? gain * ta_rgb[1] : gain, gb = ta_rgb ? gain * ta_rgb[2] : gain;   /* ta_rgb: the viewer's BRIDGE TINT */
     for (uint32_t i = 0; i < vertex_count; i++) {
         float *o = &xf[i * XF_STRIDE];
         if (uv) texanim_apply(t, &o[3], &o[4]);   /* a fade-only record (TEXANIM_GAIN without TEXANIM_UV) leaves the uv as it was */
-        if (gain != 1.0f) {
-            o[5] *= gain; o[6] *= gain; o[7] *= gain;
+        if (gain != 1.0f || ta_rgb) {
+            o[5] *= gr; o[6] *= gg; o[7] *= gb;
             if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD))) xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
         }
     }
@@ -8591,6 +8615,7 @@ static sh4der_blade_frame_t sh4der_fr;
 static uint32_t sh4der_phase;          /* draw_weapon_mesh: 57 x the holder's actor index (OpenCE object_compute_function_values' per object phase), 0 otherwise */
 /* The game's tick for the glow: the gameplay tick in a live campaign (the effect stops with the game), else the wall clock at 30 Hz (dyn_frame_update's). */
 static uint32_t sh4der_tick(void) {
+    if (gallery_on) return (uint32_t)(gallery_osc_s * 30.0f);   /* the viewer's OSC SPEED clock (level_gallery advances it) */
     return campaign_mode && !cinema_mode ? gameplay.tick : (uint32_t)(timer_ms_gettime64() * 30 / 1000);
 }
 /* After the base pass wrote xf: every vertex of the group takes its sh4der intensity k on the group's ramp, mix(EDGE, CORE, k^2) x k (the vertex
@@ -8649,13 +8674,35 @@ static void sh4der_bloom_viewer(sh4der_bloom_params_t *bp) {
     else bp->inner *= h[GH_S_SIZE] * h[GH_S_WIDTH];
     bp->x0 = -h[GH_C_FADE];
 }
-/* The blade params of this draw: the game's (MAX WHITE's); in the viewer FADE moves the base fade's start (sh4der_blade.h fade_x0). */
+/* The viewer's TPOS and ROT on the bloom mesh (blade space): the tip disc (centre and rim, after the ribbon's rows) moved by TIP X / Y / Z, then every
+ * vertex turned about the hilt on the blade's axis (sh4der_params.axis), ROLL about the axis first, then PITCH, then YAW (SH4ZAM's zyx quaternion).
+ * The disc still faces the eye from where sh4der_bloom_blade put it: an offset of a few cm reads the same. */
+static void sh4der_bloom_aim(sh4der_bloom_mesh_t *mesh) {
+    const float *h = gallery_halo;
+    for (int i = SH4DER_BLOOM_ROWS * SH4DER_BLOOM_COLS; i < SH4DER_BLOOM_VERTS; i++) {
+        mesh->xyz[i][0] += h[GH_P_X]; mesh->xyz[i][1] += h[GH_P_Y]; mesh->xyz[i][2] += h[GH_P_Z];
+    }
+    if (h[GH_R_ROLL] == 0.0f && h[GH_R_YAW] == 0.0f && h[GH_R_PITCH] == 0.0f) return;
+    const shz_quat_t q = shz_quat_from_rotation_zyx(SHZ_DEG_TO_RAD(h[GH_R_YAW]), SHZ_DEG_TO_RAD(h[GH_R_PITCH]), SHZ_DEG_TO_RAD(h[GH_R_ROLL]));
+    const float ay = sh4der_params.axis[0], az = sh4der_params.axis[1];
+    for (int i = 0; i < SH4DER_BLOOM_VERTS; i++) {
+        const shz_vec3_t r = shz_quat_transform_vec3(q, shz_vec3_init(mesh->xyz[i][0], mesh->xyz[i][1] - ay, mesh->xyz[i][2] - az));
+        mesh->xyz[i][0] = r.x; mesh->xyz[i][1] = r.y + ay; mesh->xyz[i][2] = r.z + az;
+    }
+}
+/* The blade params of this draw: the game's (MAX WHITE's); in the viewer FADE moves the base fade's start (sh4der_blade.h fade_x0) and OSC sets the
+ * pulse's depth and count and the ripples (AMOUNT replaces MAX WHITE's own only once moved off the game's default). */
 static const sh4der_blade_params_t *sh4der_blade_params_now(void) {
     static sh4der_blade_params_t v;
     const sh4der_blade_params_t *p = sh4der_white ? &sh4der_params_white : &sh4der_params;
     if (!gallery_on) return p;
     v = *p;
     v.fade_x0 = v.fade_x1 - gallery_halo[GH_C_FADE];
+    if (!sh4der_white || gallery_halo[GH_O_AMOUNT] != gallery_halo_sliders[GH_O_AMOUNT].def) v.glow_amp = gallery_halo[GH_O_AMOUNT];   /* OSC AMOUNT */
+    if (v.glow_base + v.glow_amp > 1.0f) v.glow_base = 1.0f - v.glow_amp;   /* the glow stays 0..1 */
+    v.pulses = (uint8_t)gallery_halo[GH_O_PULSES];
+    v.ripple_freq = shz_divf(gallery_halo[GH_O_DETAIL], SH4DER_BLOOM_X1 - v.fade_x1);   /* DETAIL ripples between the blade's base and its tip */
+    v.ripple_depth = gallery_halo[GH_O_DETAIL] > 0.0f ? gallery_halo[GH_O_DEPTH] : 0.0f;
     return &v;
 }
 /* The sword's bloom (docs/plans/SH4DER_BLOOM.md, her approval 2026-10-26): once per model draw, right after its first SH4DER part (sh4der_fr is this
@@ -8679,6 +8726,7 @@ static void sh4der_bloom_draw(const model_t *m) {
     if (gallery_on) sh4der_bloom_viewer(&bp);
     if (!sh4der_bloom_blade(&mesh, &bp, sh4der_blade_params_now(), &sh4der_fr, eye))
         return;
+    if (gallery_on) sh4der_bloom_aim(&mesh);
     const float *edge, *core;
     sh4der_ramp_of(m, &edge, &core);
     float vx[SH4DER_BLOOM_VERTS][XF_STRIDE];
@@ -9040,7 +9088,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         if (CORTANA2 && m->cortana && draw_kind == 1) cortana2_part_vertices(src, vertex_count);   /* CORTANA2: her chest light and breath */
         texanim_xf_t ta_xf;
         const texanim_rec_t *ta_rec = m->ta ? texanim_part(m, part, &ta_xf) : NULL;
-        if (ta_rec) texanim_part_apply(&ta_xf, vertex_count, (ta_rec->flags & TEXANIM_UV) != 0);
+        if (ta_rec) texanim_part_apply(&ta_xf, vertex_count, (ta_rec->flags & TEXANIM_UV) != 0 || ta_force_uv);
         if (env_mode == 2)   /* the x10 ring sheen (draw_ring_part) */
             ring_vertices(m, src, vertex_count);
         else if (env_mode == 3)   /* the matcap pass (draw_matcap_part) */
@@ -27805,8 +27853,7 @@ static void gallery_model_pass(int translucent) {
     jig_prepare(m, pl, 0, gallery_posed ? gallery_skin : NULL, dist2);   /* CHEST MOTION: Cortana's spring follows the clip's skin (paused: it settles, the skin is the same); the bind pose leaves it at rest */
     if (CORTANA2 && m->cortana) cortana2_prepare(-2, gallery_posed ? gallery_skin : NULL, m->nodes);   /* CORTANA2: her breath in the viewer (its own slot) */
     gallery_ui.has_cortana = CORTANA2 && m->cortana;   /* the HALO, XYZ and INNER tabs */
-    gallery_ui.has_bridge = m->ta && (m->ta_hdr.in_kind[0] == TEXANIM_IN_DEVICE || m->ta_hdr.in_kind[1] == TEXANIM_IN_DEVICE ||
-                                      m->ta_hdr.in_kind[2] == TEXANIM_IN_DEVICE || m->ta_hdr.in_kind[3] == TEXANIM_IN_DEVICE);   /* the BRIDGE tab */
+    gallery_ui.has_bridge = m->ta && texanim_device_driven(&m->ta_hdr);   /* the BRIDGE and PULSE tabs */
     gallery_ui.has_sword = m->sh4der_mask || (gallery_held >= 0 && models[gallery_held].sh4der_mask);   /* the SWORD, TIP and TINT tabs: a sword held or on show */
     if (CORTANA2 && m->cortana && gallery_halo[GH_LEVEL] > 0.0f) {   /* INNER: the light inside her (cortana2_part_vertices), around this draw only */
         cortana2_inner.on = 1;
@@ -28288,7 +28335,7 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
                     const int id = rows[i] - GUI_ROW_HALO_FIRST;
                     label_text = gallery_halo_sliders[id].label;
                     if (gallery_halo_sliders[id].kind == GS_ON_OFF) val = gallery_halo[id] > 0.5f ? "< ON >" : "< OFF >";
-                    else snprintf(value, sizeof(value), gallery_halo_sliders[id].kind == GS_WRAPS ? "< %.0f >" : "< %.3f >", (double)gallery_halo[id]);
+                    else snprintf(value, sizeof(value), gallery_halo_sliders[id].hi >= 90.0f ? "< %.0f >" : "< %.3f >", (double)gallery_halo[id]);   /* degrees whole */
                 }
                 break;
         }
@@ -28298,12 +28345,13 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
     if (gallery_ui.key_grab) snprintf(panel_hint, sizeof(panel_hint), "STICKS: MOVE THE LIGHT   %s / %s: LET GO", mw_button_label(MW_BTN_A), mw_button_label(MW_BTN_B));
     else snprintf(panel_hint, sizeof(panel_hint), "%s / %s: TAB   %s: SELECT   %s: BACK", mw_button_label(MW_BTN_L), mw_button_label(MW_BTN_R), mw_button_label(MW_BTN_A), mw_button_label(MW_BTN_B));
     gallery_text(GR_HINT, x, y0 + h - 22, panel_hint);
-    if (gallery_ui.tab >= GUI_TAB_HALO && gallery_ui.tab <= GUI_TAB_BRIDGE) {   /* her screenshots carry every value (the serial line stays too) */
+    if (gallery_ui.tab >= GUI_TAB_HALO && gallery_ui.tab <= GUI_TAB_PULSE) {   /* her screenshots carry every value (the serial line stays too) */
         char readout[128];
-        const int one = gallery_ui.tab >= GUI_TAB_SWORD, first = gallery_ui.tab == GUI_TAB_BRIDGE ? 4 : one ? 3 : 0;
-        for (int line = first, row = 0; line < (one ? first + 1 : 3); line++, row++) {   /* above the panel: Cortana's three (chest halo, inner light, head halo), or the sword's / bridge's one */
-            gallery_halo_readout(gallery_halo, line, readout, sizeof(readout));
-            gallery_text(GR_HINT, x, y0 - (one ? 20 : 52) + 16 * (float)row, readout);
+        const int bridge = gallery_ui.tab >= GUI_TAB_BRIDGE, sword = !bridge && gallery_ui.tab >= GUI_TAB_SWORD;
+        const int first = bridge ? 5 : sword ? 3 : 0, count = bridge ? 1 : sword ? 2 : 3;   /* Cortana's three (chest halo, inner light, head halo), the sword's two, the bridge's one */
+        for (int row = 0; row < count; row++) {
+            gallery_halo_readout(gallery_halo, first + row, readout, sizeof(readout));
+            gallery_text(GR_HINT, x, y0 - 4 - 16 * (float)(count - row), readout);
         }
     }
     if (rows[gallery_ui.row] == GUI_ROW_KEY) gallery_key_marker_draw();
@@ -28618,7 +28666,8 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
     gallery_key = gallery_key_eff = gallery_key_default();   /* LIGHT > KEY LIGHT starts where the room's key has always stood (never saved) */
     gallery_sway_t = 0.0f;
     gallery_glow = GALLERY_GLOW_NORMAL;   /* LIGHT > GLOW: NORMAL on every visit (a test mode, never saved) */
-    gallery_halo_defaults(gallery_halo);   /* HALO / INNER: the defaults on every visit (she sends the values to bake) */
+    gallery_halo_defaults(gallery_halo);   /* the glow sliders: the defaults on every visit (she sends the values to bake) */
+    gallery_osc_s = gallery_pulse_turns = gallery_flow_u = 0.0f;
     gallery_close_map();   /* nothing of a level that ran before stays (a quit campaign has already freed it) */
     memset(counts, 0, sizeof(counts));
     tex_cap_on = 0;
@@ -28766,7 +28815,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
                         {
                             char l[GALLERY_HALO_LINES][128];
                             for (int k = 0; k < GALLERY_HALO_LINES; k++) gallery_halo_readout(gallery_halo, k, l[k], sizeof(l[k]));
-                            printf("GALLERY SLIDERS %s | %s | %s | %s | %s\n", l[0], l[1], l[2], l[3], l[4]);   /* the on-screen readout's lines, every value */
+                            printf("GALLERY SLIDERS %s | %s | %s | %s | %s | %s\n", l[0], l[1], l[2], l[3], l[4], l[5]);   /* the on-screen readout's lines, every value */
                         }
                         break;
                     case GUI_KEY: gallery_key_step(&gallery_key, ev.value, 0); break;        /* the D-Pad: 5 degrees of azimuth */
@@ -28788,6 +28837,12 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
                 if (acts & (1u << ACT_SWITCH_GRENADE)) back = gallery_back_step(back, 1, gallery_usable);
             }
             gallery_turn += gallery_spin_step(&gallery_spin, dpad, dt);
+            gallery_osc_s += dt * gallery_halo[GH_O_SPEED];   /* OSC SPEED: the sword's clock (sh4der_tick) */
+            if (gallery_osc_s > 6400.0f) gallery_osc_s -= 6400.0f;   /* a whole number of 6.4 s periods: no jump */
+            gallery_pulse_turns += dt * gallery_halo[GH_B_SPEED];
+            gallery_pulse_turns -= (float)(int)gallery_pulse_turns;
+            gallery_flow_u += dt * gallery_halo[GH_B_FLOW];
+            gallery_flow_u -= shz_floorf(gallery_flow_u);
             if (gallery_turn > 6.2831853f) gallery_turn -= 6.2831853f;
             else if (gallery_turn < 0.0f) gallery_turn += 6.2831853f;
             const int pad_turn = gallery_dpad_any(cin.pad);   /* the D-Pad left / right also carry reload (FOCUS) and melee (RESET) in the face diamond schemes: while it turns the model they wait */

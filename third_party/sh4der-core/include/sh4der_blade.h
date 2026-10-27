@@ -94,6 +94,8 @@ typedef struct sh4der_blade_params {
     float floor;            /**< \brief Share of the glow a vertex gets with no tube near, 0..1. */
     float light_swing;      /**< \brief Light = 1 - swing x (1 - pulse); 0 keeps it constant. */
     float fade_x0, fade_x1; /**< \brief The intensity fades in from 0 at fade_x0 to full at fade_x1 along the axis (fade_x1 > fade_x0). */
+    float ripple_freq;      /**< \brief Ripples along the axis, cycles a unit (>= 0); they travel one ripple a pulse. */
+    float ripple_depth;     /**< \brief Light a ripple's trough takes away, 0..1; 0 (the default) turns them off. */
     sh4der_tube_t tube[SH4DER_TUBE_MAX];
     sh4der_blocker_t blocker[SH4DER_BLOCKER_MAX];
 } sh4der_blade_params_t;
@@ -106,6 +108,7 @@ typedef struct sh4der_blade_frame {
     float fade;             /**< \brief 0..1, as given. */
     float lo, hi;           /**< \brief glow x floor, glow x (1 - floor). */
     float fade_x0, inv_fade_len;    /**< \brief The base fade (params' fade_x0, 1 / (fade_x1 - fade_x0)). */
+    float ripple_k, ripple_phase, ripple_depth;   /**< \brief 2 pi x ripple_freq, this frame's travel (radians), the depth (0: none). */
     int tube_count, blocker_count;
     float tube_y[SH4DER_TUBE_MAX], tube_z[SH4DER_TUBE_MAX];
     float tube_inner[SH4DER_TUBE_MAX], tube_outer2[SH4DER_TUBE_MAX];
@@ -166,6 +169,12 @@ static inline float sh4der_blade_intensity(const sh4der_blade_frame_t *f, float 
             mask *= 1.0f - f->blk_depth[i] * sh4der_falloff_(d2, f->blk_inner[i], f->blk_inv_feather[i]);
     }
     v = sh4der_min1_((f->lo + f->hi * tube) * mask);
+    if (f->ripple_depth > 0.0f) {   /* ripples along the blade: 1 at a crest, 1 - depth at a trough */
+        float s, c;
+
+        sh4der_sincos_(f->ripple_k * x - f->ripple_phase, &s, &c);
+        v *= 1.0f - f->ripple_depth * 0.5f * (1.0f - c);
+    }
     return v * f->fade * sh4dow_smooth01((x - f->fade_x0) * f->inv_fade_len);   /* the base fade: no hard edge where the blade's shape is cut */
 }
 

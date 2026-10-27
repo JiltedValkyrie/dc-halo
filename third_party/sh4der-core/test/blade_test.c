@@ -198,12 +198,38 @@ static int period_and_fade(void) {
     return 0;
 }
 
+/* Ripples along the axis: off by default (the shipped sword's intensities unchanged); on, a crest keeps the light and a trough takes `depth` of it. */
+static int ripples(void) {
+    sh4der_blade_params_t p;
+    sh4der_blade_frame_t f, g;
+    float x;
+
+    sh4der_blade_params_default(&p);
+    if (p.ripple_freq != 0.0f || p.ripple_depth != 0.0f)
+        return fail("ripples on by default");
+    sh4der_blade_prepare(&f, &p, 0, 1.0f);
+    p.ripple_freq = 10.0f;   /* a ripple every 0.1 */
+    p.ripple_depth = 0.5f;
+    if (!sh4der_blade_prepare(&g, &p, 0, 1.0f))
+        return fail("ripple params refused");
+    for (x = 0.0f; x < 0.35f; x += 0.01f) {
+        const float a = sh4der_blade_intensity(&f, x, 0.0f, 0.06f), b = sh4der_blade_intensity(&g, x, 0.0f, 0.06f);
+
+        if (b > a + 1e-6f || b < 0.5f * a - 1e-6f)
+            return fail("ripple outside 1 - depth .. 1");
+    }
+    if (!near(sh4der_blade_intensity(&g, 0.1f, 0.0f, 0.06f), sh4der_blade_intensity(&f, 0.1f, 0.0f, 0.06f), 1e-4f) ||
+        !near(sh4der_blade_intensity(&g, 0.15f, 0.0f, 0.06f), 0.5f * sh4der_blade_intensity(&f, 0.15f, 0.0f, 0.06f), 1e-4f))
+        return fail("ripple crest at 0.1, trough at 0.15 (tick 0)");
+    return 0;
+}
+
 static int bad_params(void) {
     sh4der_blade_params_t p;
     sh4der_blade_frame_t f;
     int k;
 
-    for (k = 0; k < 9; k++) {
+    for (k = 0; k < 11; k++) {
         sh4der_blade_params_default(&p);
         switch (k) {
         case 0: p.period = 0; break;
@@ -215,6 +241,8 @@ static int bad_params(void) {
         case 6: p.floor = 1.5f; break;
         case 7: p.axis[1] = NAN; break;
         case 8: p.tube[1].weight = INFINITY; break;
+        case 9: p.ripple_depth = 1.5f; break;
+        case 10: p.ripple_freq = -1.0f; break;
         }
         if (sh4der_blade_params_valid(&p) || sh4der_blade_prepare(&f, &p, 10, 1.0f))
             return fail("bad params accepted");
@@ -287,7 +315,7 @@ static int centres(void) {
 }
 
 int main(void) {
-    if (shipped() || against_reference() || period_and_fade() || bad_params() || loops() || centres())
+    if (shipped() || against_reference() || period_and_fade() || ripples() || bad_params() || loops() || centres())
         return 1;
     printf("blade_test: ok\n");
     return 0;

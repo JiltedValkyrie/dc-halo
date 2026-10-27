@@ -366,15 +366,16 @@ int main(void) {
             CHECK(gallery_ui_tabs(&ui, tabs) == 9 && tabs[3] == GUI_TAB_HALO && tabs[4] == GUI_TAB_HALO_XYZ && tabs[5] == GUI_TAB_INNER && tabs[6] == GUI_TAB_HEAD &&
                   tabs[7] == GUI_TAB_HEAD_XYZ && tabs[8] == GUI_TAB_MORE, "Cortana: PLAY, VIEW, LIGHT, HALO, XYZ, INNER, HEAD, HXYZ, MORE");
             ui.has_cortana = 0; ui.has_sword = 1;
-            CHECK(gallery_ui_tabs(&ui, tabs) == 7 && tabs[3] == GUI_TAB_SWORD && tabs[4] == GUI_TAB_TIP && tabs[5] == GUI_TAB_TINT, "the sword: SWORD, TIP, TINT");
+            CHECK(gallery_ui_tabs(&ui, tabs) == 10 && tabs[3] == GUI_TAB_SWORD && tabs[4] == GUI_TAB_TIP && tabs[5] == GUI_TAB_TINT && tabs[6] == GUI_TAB_ROT &&
+                  tabs[7] == GUI_TAB_TPOS && tabs[8] == GUI_TAB_OSC, "the sword: SWORD, TIP, TINT, ROT, TPOS, OSC");
             ui.has_sword = 0; ui.has_bridge = 1;
-            CHECK(gallery_ui_tabs(&ui, tabs) == 5 && tabs[3] == GUI_TAB_BRIDGE, "the torpedo bridge: BRIDGE");
+            CHECK(gallery_ui_tabs(&ui, tabs) == 6 && tabs[3] == GUI_TAB_BRIDGE && tabs[4] == GUI_TAB_PULSE, "the torpedo bridge: BRIDGE, PULSE");
             ui.has_bridge = 0; ui.has_cortana = 1;
             for (int t = 0; t < GUI_TABS; t++) {   /* short labels: the strip scrolls past the panel, but none is longer than SWORD */
                 CHECK(strlen(gallery_ui_tab_names[t]) <= 6, "tab label %s is short", gallery_ui_tab_names[t]);
             }
             int total = 0;
-            for (int t = GUI_TAB_HALO; t <= GUI_TAB_BRIDGE; t++) {
+            for (int t = GUI_TAB_HALO; t <= GUI_TAB_PULSE; t++) {
                 ui.tab = t;
                 const int n = gallery_ui_rows(&ui, 1, rows);
                 CHECK(n >= 1 && n <= 5, "tab %d: 1 to 5 sliders (%d)", t, n);
@@ -392,6 +393,10 @@ int main(void) {
             CHECK(v[GH_BRIGHT] == 0.70f && v[GH_SIZE] == 0.02f && v[GH_HUE] == 220.0f && v[GH_TOP] == 1.0f && v[GH_FEATHER] == 1.0f, "the chest: her preset, soft, on top");
             CHECK(v[GH_HEAD + GH_BRIGHT] == 0.60f && v[GH_HEAD + GH_SIZE] == 0.010f && v[GH_HEAD + GH_HUE] == 250.0f && v[GH_HEAD + GH_Z] == 0.030f, "the head: her preset");
             CHECK(v[GH_B_DECK] == 1.0f && v[GH_B_ENERGY] == 1.0f && v[GH_C_TINT] == 0.0f && v[GH_S_FEATHER] == 0.86f, "the bridge deck out, the sword the game's");
+            CHECK(v[GH_O_AMOUNT] == 0.45f && v[GH_O_PULSES] == 2.0f && v[GH_O_DETAIL] == 0.0f && v[GH_O_SPEED] == 1.0f && v[GH_R_ROLL] == 0.0f && v[GH_P_X] == 0.0f,
+                  "OSC / ROT / TPOS: the game's glow (sh4der_blade's glow_amp 0.45, 2 pulses, no ripples)");
+            CHECK(v[GH_B_AMOUNT] == 0.0f && v[GH_B_FLOW] == 0.0f && v[GH_B_TINT] == 0.0f, "PULSE and TINT: the game's deck (no pulse, no scroll, its own colour)");
+            CHECK(gallery_halo_step(GH_B_PHASE, 0.95f, 1) < 0.01f && gallery_halo_step(GH_R_ROLL, 0.0f, -1) == 345.0f, "PHASE and ROLL wrap");
             CHECK(gallery_halo_step(GH_TOP, 1.0f, 1) == 0.0f && gallery_halo_step(GH_TOP, 0.0f, -1) == 1.0f, "ON TOP toggles");
             CHECK(gallery_halo_step(GH_BRIGHT, 2.0f, 1) == 2.0f && gallery_halo_step(GH_SIZE, 0.005f, -1) == 0.005f, "clamped to the range");
             CHECK(gallery_halo_step(GH_HUE, 350.0f, 1) == 0.0f && gallery_halo_step(GH_HUE, 0.0f, -1) == 350.0f, "HUE wraps");
@@ -404,7 +409,8 @@ int main(void) {
             static const char *const want[GALLERY_HALO_LINES] = {
                 "H b0.70 s0.020 f1.00 d0.010 h220 top1 | XYZ 0.000 0.000 0.000", "L 0.000 0.000 0.025 l0.15 r0.09",
                 "HD b0.60 s0.010 f1.00 d0.015 h250 top1 | XYZ 0.000 0.000 0.030",
-                "S s1.00 b1.00 w1.00 l0.10 f0.86 | T s1.00 b1.00 fl0.15 | C fd0.065 h200 t0.00", "B deck1.00 e1.00" };
+                "S s1.00 b1.00 w1.00 l0.10 f0.86 | T s1.00 b1.00 fl0.15 | C fd0.065 h200 t0.00",
+                "R r0 y0 p0 | TP 0.000 0.000 0.000 | O sp1.00 a0.45 pu2 d0 dp0.50", "B deck1.00 e1.00 h200 t0.00 | P sp1.00 a0.00 fl0.00 ph0.00" };
             for (int k = 0; k < GALLERY_HALO_LINES; k++) {
                 char line[160];
                 const int len = gallery_halo_readout(v, k, line, sizeof(line));
