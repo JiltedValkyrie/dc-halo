@@ -28633,6 +28633,15 @@ static int gallery_load_entry(unsigned index) {
             clips = gallery_clip_list(&m->graph->set, gallery_clips);
             if (gallery_entry_is_egg(index)) clips = gallery_clips_drop(&m->graph->set, gallery_clips, clips, "POSTER");   /* the Halo 2 Chief's reversed hands: hidden for now */
             for (unsigned h = 0; gallery_entry_hidden_clip(index, h); h++) clips = gallery_clips_drop(&m->graph->set, gallery_clips, clips, gallery_entry_hidden_clip(index, h));   /* gallery.h: Cortana's two turn clips */
+            if (gallery_entry_trimmed(index)) {   /* her asks 2026-10-27: every character but Cortana lists only the stand idles, run and sidestep (gallery.h) */
+                int kept = 0;
+                for (int i = 0; i < clips; i++) {
+                    char shown[48];
+                    gallery_clip_label(gallery_clip_name(&m->graph->set, gallery_clips[i]), shown, sizeof(shown));
+                    if (gallery_entry_clip_kept(index, shown)) gallery_clips[kept++] = gallery_clips[i];
+                }
+                clips = kept;
+            }
             for (int i = 0; i < clips; i++) if (gallery_clips[i] == m->idle) start = i + 1;
             if (m->character) start = gallery_default_clip(&m->graph->set, gallery_clips, clips, m->idle);   /* a character never starts in the bind pose when it has any fitting clip */
             int named = gallery_clip_find(&m->graph->set, gallery_clips, clips, gallery_entry_clip(index));   /* her picks (gallery.h gallery_entry_clip) */

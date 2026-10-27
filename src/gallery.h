@@ -146,6 +146,29 @@ static inline const char *gallery_entry_hidden_clip(unsigned index, unsigned n) 
     if (index >= GALLERY_ENTRIES || strcmp(gallery_catalog[index].tag, "characters\\cortana\\cortana")) return NULL;
     return n < sizeof(cortana) / sizeof(cortana[0]) ? cortana[n] : NULL;
 }
+/* Trimmed clip lists (her asks 2026-10-27: "get rid of all the animations for Chief and them... just idle, run, sidestep for now. The rest are ridiculous.", then the
+ * same for every character: clips that go into the ground (prone, death, knocked down) or climb in and out of things look bad in the viewer). Every character entry
+ * (a "characters\" tag or an OUTPOST body; not vehicles, weapons, props) lists, in its ANIMATION row and the generic montages, only its stand idles, run (move-front,
+ * move-back) and sidestep (move-left, move-right): the label starts "STAND " (or is the pilot's plain "IDLE") and ends in one of those words. Names checked in every
+ * character graph of the maps (e.g. "stand pistol move-left"); a graph with no run or sidestep keeps the idle and the movement it has. Cortana keeps her full list. */
+static inline int gallery_entry_trimmed(unsigned index) {
+    if (index >= GALLERY_ENTRIES) return 0;
+    const char *t = gallery_catalog[index].tag;
+    if (!strcmp(t, "characters\\cortana\\cortana")) return 0;
+    return !strncmp(t, "characters\\", 11) || !strncmp(t, "outpost\\bodies\\", 15);
+}
+static inline int gallery_entry_clip_kept(unsigned index, const char *label) {
+    static const char *const ends[] = { " IDLE", " MOVE-FRONT", " MOVE-BACK", " MOVE-LEFT", " MOVE-RIGHT" };
+    if (!gallery_entry_trimmed(index)) return 1;
+    if (!strcmp(label, "IDLE")) return 1;
+    const size_t n = strlen(label);
+    if (strncmp(label, "STAND ", 6)) return 0;
+    for (size_t k = 0; k < sizeof(ends) / sizeof(ends[0]); k++) {
+        const size_t e = strlen(ends[k]);
+        if (n >= e && !strcmp(label + n - e, ends[k])) return 1;
+    }
+    return 0;
+}
 /* The held weapon of an entry (her ask 2026-10-26: "Master Chief gets an assault rifle", "the Elite gets his energy sword"; no other entry holds one): the weapon's
  * tag, and the hand marker it sits at on the model (the class hand of objects.c:3969: the Chief's "right hand"; the Elite's sword "right hand elite", node 21,
  * docs/IMPOSTORS.md). NULL: none. The viewer loads the weapon (its gallery.pak row, else the map's models.pak) and draws it at that marker (level.c gallery_held_pass).
