@@ -1,6 +1,6 @@
 /* OUTPOST, the end of a run (docs/plans/OUTPOST.md 3.4, 3.6, 3.7): what a finished FIREFIGHT run earns, and what a first clear unlocks. Pure C, host tested by tests/outpost_run_test.c. Halo: DCE DEPARTURE, not OpenCE.
- * SUPPLY per run = score / 100, +10 for a wave 10 clear, +2 per medal, +25 the first time a contract is cleared (plan 3.7; placeholders until a boot shows real HALOFIRE scores). EARNED (the lifetime total that
- * unlocks the armour tiers, outpost_armour.h) grows by the same amount; BALANCE (ops_t.supply) is spent on the base. A first clear unlocks what outpost_roster_data.h opr_contract_unlock says: a bot (roster id,
+ * SUPPLY per run = score / 100, +10 for a wave 10 clear, +2 per medal, +25 the first time a contract is cleared (plan 3.7; placeholders until a boot shows real HALOFIRE scores). EARNED (the lifetime total; the
+ * armour tiers follow the story chain instead, outpost_armour.h) grows by the same amount; BALANCE (ops_t.supply) is spent on the base. A first clear unlocks what outpost_roster_data.h opr_contract_unlock says: a bot (roster id,
  * row + 1), the BASE (opened by the KESTREL YARD clear itself, outpost_save.h ops_base_open) or a facility slot. level.c firefight_outpost_award calls orun_award once per run, 77's firefight_mission_clear
  * having set the contract bits. */
 #ifndef DCE_OUTPOST_RUN_H
@@ -37,7 +37,7 @@ typedef struct {
     uint32_t earned_before;
 } orun_result_t;
 
-/* Applies a finished run: SUPPLY and EARNED, the tier, and (first_clear, `unlock` = a roster id 1..21, OPR_UNLOCK_BASE, OPR_UNLOCK_UPGRADE or 0) the unlock. A run that never reached wave 1 earns nothing. */
+/* Applies a finished run: SUPPLY and EARNED, the tier (from the chain), and (first_clear, `unlock` = a roster id 1..21, OPR_UNLOCK_BASE, OPR_UNLOCK_UPGRADE or 0) the unlock. A run that never reached wave 1 earns nothing. */
 static inline void orun_award_unlock(ops_t *o, uint32_t score, unsigned wave, int won, unsigned medals, int first_clear, unsigned unlock, orun_result_t *out) {
     orun_result_t r;
     r.supply = 0; r.unlocked = -1; r.base_opened = r.upgrade_slot = 0; r.earned_before = o->earned;
@@ -45,7 +45,6 @@ static inline void orun_award_unlock(ops_t *o, uint32_t score, unsigned wave, in
         r.supply = orun_supply(score, won, medals, first_clear);
         ops_add_supply(o, r.supply);
         ops_add_earned(o, r.supply);
-        o->tier = (uint8_t)oa_tier_for(o->earned);
         if (first_clear) {
             const unsigned u = unlock;
             if (u == OPR_UNLOCK_BASE) r.base_opened = 1;
@@ -57,6 +56,7 @@ static inline void orun_award_unlock(ops_t *o, uint32_t score, unsigned wave, in
             if (id < OPS_ROSTER && o->bot[id].runs < 65535u) o->bot[id].runs++;
         }
     }
+    o->tier = (uint8_t)oa_tier_for(o->chain, o->tier);   /* the story's tier (the chain mask level.c set before this call), never below the save's own byte */
     *out = r;
 }
 /* The old arena x side keys (contract = arena * 3 + side, outpost_roster_data.h opr_contract_unlock). */

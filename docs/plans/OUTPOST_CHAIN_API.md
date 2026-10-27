@@ -58,7 +58,7 @@ A new `launch_level` action in `main.c` (13 is free; 1, 6 to 12 are taken), afte
     ot_clear();
     if (level_campaign_error()[0]) menu_show_load_error(&menu, level_campaign_error());   // locked / not on this disc / no piece / no side unit
     if (memcmp(&before, &menu.ff_table, sizeof(before))) menu.ff_saved = firefight_vmu_save(&menu.ff_table) == 0;
-    /* then the page: STORY (the carnage report has been shown by the run); ARMOUR UP if EARNED crossed a tier (as action 9) and the reward page if CHIEF (SIM) came online */
+    /* then the page: STORY (the carnage report has been shown by the run); ARMOUR UP if the chain raised the tier (C05 MARK V, C15 MARK VI) and the reward page if CHIEF (SIM) came online */
 }
 ```
 
@@ -73,7 +73,7 @@ A new `launch_level` action in `main.c` (13 is free; 1, 6 to 12 are taken), afte
 | `firefight_mission_record` | `runs++`, then `outpost_store()` writes HALOPOST once (chain tail bytes 400..538) | VMU |
 | `firefight_record_run` | the HIGH SCORES entry (HALOFIRE) with the step, the level word and the contract number (`ffr_entry_set_difficulty`) | VMU |
 
-A page learns what happened by comparing `menu.op` with a copy taken before: `ops_chain_done` before/after is the first clear, `bot[i].state` the unlock, `earned` the ARMOUR UP.
+A page learns what happened by comparing `menu.op` with a copy taken before: `ops_chain_done` before/after is the first clear, `bot[i].state` the unlock, `oa_tier_for(chain, tier)` the ARMOUR UP.
 
 ## 7. What a FIREFIGHT custom run writes, and must NOT write
 

@@ -7,7 +7,7 @@ changes no campaign behaviour. Status: **plan only; revision 5 (2026-10-25; rev 
 Pitch (hers): Peace Walker's Outer Ops (a base you grow, soldiers you recruit and place by skill) + Firefight (the wave battle) + Spartan Ops (a story told in short
 co-op missions after the campaign).
 
-**Setting (strict canon, from the story bible <patches>/83_story_opening_draft.md, which holds the Halopedia sources):** 2554, after the war. The player is an adult volunteer of the SPARTAN-IV program (canon: the first class was
+**Setting (strict canon, from the story bible <patches>/83_story_opening_draft.md, which holds the Halopedia sources):** 2554, after the war. The player is an adult volunteer of the Spartan programme (canon: the first class was
 selected in January 2553). The site is the debris of Alpha Halo at Basis; the enemies are Covenant remnants, surviving Flood and (third side) the Forerunner sentinels. The Chief is missing in action in 2554. The OUTPOST is a provisional
 detachment of Spartans and marines that holds one derelict platform at a time; each held site becomes a recruiting stop and a depot, so the roster grows map by map. Original text only; no canon person is a character.
 **Revision 3 in one paragraph:** armour tiers give small capped bonuses (not cosmetic only); no cap on marine bots, instead hand-cut LOW bodies (male marine, female marine, female Spartan) with a triangle budget per body; every voice (male and female) is imported from Halo 2 at 11 kHz, no crispness required; the reward is the WAR GAMES-style simulation `CHIEF (SIM)`.
@@ -205,13 +205,13 @@ Cap: SUPPLY is stored as u32 (cap 99,999 shown). Recommendation: **MEDIUM withou
 
 ### 3.7 Earned armour (her rule: nobody starts as a Spartan in armour)
 
-**Canon label (printed in docs/GAME_GUIDE.md, OUTPOST):** MARK V and MARK VI are the Chief's armour looks, shown on the volunteers here as a labelled liberty. (The earlier note named GEN2 armour for the SPARTAN-IV volunteers; that was not verified against a source, so the label does not claim it.)
+**Canon label (printed in docs/GAME_GUIDE.md, OUTPOST):** MARK V and MARK VI are the Chief's armour looks, shown on the volunteers here as a labelled liberty. (The earlier note named GEN2 armour for the SPARTAN volunteers; that was not verified against a source, so the label does not claim it.)
 
-| tier | name | body (third person, LOW near tier, section 3.8) | bonuses (revision 3: small and capped) | EARNED needed |
+| tier | name | body (third person, LOW near tier, section 3.8) | bonuses (revision 3: small and capped) | UNLOCKED BY |
 |---|---|---|---|---|
-| 0 | VOLUNTEER | a hand-cut LOW marine body (male or female, section 3.8) | none | 0 |
-| 1 | MARK V | the hand-cut female Spartan body for a female player, the Halo CE cyborg (the Chief's body) for a male player; the player's colour | shield recharge delay -5 %, movement +2 % | 150 |
-| 2 | MARK VI | the second armour model (a build-time import from her own disc through the alt-body path; details only in the local notes; the female player's one is a hand cut, section 3.8) | shield recharge delay -10 %, movement +3 %, melee damage +5 % (these replace tier 1's, they do not add) | 900 |
+| 0 | VOLUNTEER | a hand-cut LOW marine body (male or female, section 3.8) | none | the start |
+| 1 | MARK V | the hand-cut female Spartan body for a female player, the Halo CE cyborg (the Chief's body) for a male player; the player's colour | shield recharge delay -5 %, movement +2 % | C05 (THE RUBBLE) first cleared |
+| 2 | MARK VI | the second armour model (a build-time import from her own disc through the alt-body path; details only in the local notes; the female player's one is a hand cut, section 3.8) | shield recharge delay -10 %, movement +3 %, melee damage +5 % (these replace tier 1's, they do not add) | C15 (THE SWAMP, the first contract of disc 2) first cleared |
 
 Two upgrades are enough: a third tier would need another model; a cheap "trim" (visor tint, shoulder colour from the palette's secondary) adds no cost but little meaning. **Recommend 3 steps (volunteer, Mark V, Mark VI), no trims.**
 
@@ -219,11 +219,11 @@ Two upgrades are enough: a third tier would need another model; a cheap "trim" (
   melee damage, revive time, accuracy. One table (`outpost_caps.h`: stat, base, the sources and their amounts, the clamp) and a host test (`tests/outpost_caps_test.c`) that sums every source at its maximum and fails if any stat is over 10 %; a second test pins today's FIREFIGHT numbers when OUTPOST is off (nothing changes outside OUTPOST).
   **Labelled departure:** OpenCE's shield, speed and melee are tag values; OUTPOST scales them by these small factors in OUTPOST runs only. Balance risk: TERMINUS wave 10 MAYHEM is the hardest fight in the port; the bonuses are small, still tune them after a boot (the caps stay).
 - **Currency: one, SUPPLY.** A run earns SUPPLY (score / 100, +10 for a wave 10 clear, +2 per medal, +25 the first time a contract is cleared; tuned from real HALOFIRE scores). Two counters in HALOPOST: **BALANCE** (spent on the base) and **EARNED** (a lifetime total that never goes down).
-  **Armour is unlocked by EARNED, never bought**, so it cannot compete with the base for the same points. The thresholds 150 and 900 are placeholders: about 4 to 5 runs for Mark V, about 20 for Mark VI, around the middle of the contract list.
+  **Armour is unlocked by STORY PROGRESS, never bought** (her rule 2026-10-27: MARK V at C05, MARK VI at C15), so it cannot compete with the base for the same points. The tier is derived from the MISSIONS chain mask (`outpost_armour.h oa_tier_for`): MARK VI if C15 is cleared, else MARK V if C05 is, else VOLUNTEER, so it cannot get out of sync. EARNED keeps counting for the SUPPLY display and the base, but gates nothing. Free-play FIREFIGHT with an OUTPOST profile wears the same tier; it never clears a contract, so it never raises it.
 - **Colour, TAG, gender** apply to every tier; nothing shows the Chief's olive or identity. First-person arms stay the CE arms tinted by the colour slider at every tier (a marine arm model does not exist: a known cosmetic gap at tier 0).
-- **Presentation**: an ARMOUR UP page after the debrief when EARNED crosses a threshold: flat quads and text (the old and new name, the SERVICE bar, the colour chip, the bonuses gained), A to continue. The new body is seen in the next mission's third person view; the roster YOU card shows the tier name and its bonuses.
+- **Presentation**: an ARMOUR UP page after the debrief of the contract clear that raises the tier (the first clear of C05 or C15): flat quads and text (the old and new name, the SERVICE bar (the chain contracts cleared toward the next tier's contract), the colour chip, the bonuses gained), A to continue. The new body is seen in the next mission's third person view; the roster YOU card shows the tier name and its bonuses.
 - **Interaction with the play-as-another-Chief setting** (SETTINGS > MASTER CHIEF, 9c): it swaps the player's own Chief body in the CAMPAIGN. Inside OUTPOST it is **ignored**: the body is chosen by the tier alone, so the OUTPOST player is never the Chief; the setting is neither read nor changed.
-- **Save**: tier u8 + EARNED u32, 5 bytes. A missing import (no Halo 2 disc) caps the shown tier at Mark V (its bonuses stay); EARNED keeps counting.
+- **Save**: tier u8 + EARNED u32, 5 bytes. The tier byte is written as the chain's tier and is read back as a floor: an older save whose stored tier came from the old EARNED rule (150 / 900) keeps it (never demoted); otherwise the chain decides. A missing import (no Halo 2 disc) caps the shown tier at Mark V (its bonuses stay); EARNED keeps counting.
 
 ### 3.8 Bodies and model tiers (her rules: LOW near tier only; hand-cut bodies by 9c; no limit on marine bots)
 
@@ -283,7 +283,7 @@ The Forerunner AI is moved up because its depth is unknown and it gates the rele
 | **First playable (internal, hidden row)** | O0, O1, O2 (REEF + 2 more), O3, O6 with 3 arenas on FLOOD and COVENANT, Spartan bodies only | | **about 20 days** | |
 | O10b | Forerunner side, finished | the full sentinel roster, scaling per wave, MAYHEM on TERMINUS, balance | 3 | as O10a |
 | O4 | your Spartan | profile screen, TAG into chat and carnage report (the "Chief" substitution), backstory bytes, colour path | 4 | `menu.c`, `firefight_chat.h`, `firefight_report.h`, level.c |
-| O12 | earned armour | EARNED, the three tiers, the capped bonuses (`outpost_caps.h` + its host test), the armour-up page, the body swap in third person, the campaign setting ignored | 5 | `outpost_save.h`, level.c (player body), `menu.c` |
+| O12 | earned armour | the three tiers (story progress: C05, C15), the capped bonuses (`outpost_caps.h` + its host test), the armour-up page, the body swap in third person, the campaign setting ignored | 5 | `outpost_save.h`, level.c (player body), `menu.c` |
 | O5a | voice census 3 | decode 3 clips of each of the 8 H2 banks (format, rate, size), by-ear gender check, the 11 kHz / 1 clip a slot size | 2 | scratch tools |
 | | (O5a / b / c status, 2026-10-25) | **coded and host tested, not booted, not heard:** `tools/assets/h2snd.py` (census, export), build step `outpost-voices` before `sfx` on c40 / d40 / b30, `src/outpost_voice.{h,c}`, the `level.c` hooks (docs/AUDIO.md "OUTPOST voices"). Open: the cast (`ov_set_cast`) is set by d2's roster / profile code; the by-ear gender check is hers. | | |
 | O5b | voice import | `h2snd.py`, the ADPCM conversion at 11 kHz (b30) and 8 kHz (d40 / `ffmaw`: the `sfx_quality.json` class-rate step), 8 banks, a full and a trimmed block per voice, host files, the build step | 5 | `tools/assets`, `build_map.py`, `aivox.py` pattern |
@@ -372,7 +372,7 @@ Armour colours of Spartans come from the palette (REEF blue, KILN red, QUILL whi
 Spartans 11 (5 F: QUILL, SALVE, SLOE, LANTERN, TALLOW; 6 M), marines 9 (3 F: REEF, JUNEBUG, CINDER; 6 M): 8 women, 12 men. The 19 unlocks are the rows of 3.4. **The main companions keep the stats the FIREFIGHT bots have today** (d2 allies): the kind decides the body and the codex text, not the numbers; the marine rule (speed -10 %, health 0.8) applies to the other marines and the walk-ins.
 
 **Note on REEF (decided: her words win).** She said QUILL is a female Spartan (10-24), so **QUILL stays a Spartan with the female Spartan body (white)**, KILN the male Spartan (red), and **REEF takes the female marine body (head Lorraine, blue via the marine's colour-change / tint copy)**.
-A marine body on "Sergeant Ouko" fits her rank, but **the bible says she has been a Spartan for a year, so she must change**: REEF is **a marine sergeant seconded to the Spartan detachment, not a Spartan** (the Spartan-IV program recruited adults from the other branches, so a marine NCO working beside them is plausible; no claim that she is a Spartan-IV).
+A marine body on "Sergeant Ouko" fits her rank, but **the bible says she has been a Spartan for a year, so she must change**: REEF is **a marine sergeant seconded to the Spartan detachment, not a Spartan** (the Spartan programme recruited adults from the other branches, so a marine NCO working beside them is plausible; no claim that she is a Spartan).
 **What changes in the text (to hand to 83, who owns the bible and the story draft; I changed nothing outside this plan):**
 - `src/firefight_bots.h` `ffb_people[0].backstory` (line 54 at HEAD): "then three in the fleet and one as a Spartan" -> "then four in the fleet, the last as a marine sergeant seconded to the Spartan detachment"; the rest of the backstory is unchanged (the yard closing, "recruited adult, not raised for this", the hummed sea songs, the Chief). Her rank line "Sergeant grade. Anchor" stays.
 - The one chat line that says it: `ffb_say` `FFC_S_R_WHO` variant 3, "Reef. Yard rat. Spartan now." -> "Reef. Yard rat. Sergeant now." (the only REEF line with the word; the other 1,000 do not mention Spartan about her: checked with grep).

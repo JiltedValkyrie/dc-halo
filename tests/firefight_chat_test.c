@@ -534,7 +534,7 @@ int main(int argc, char **argv) {
         CHECK(!strcmp(text, "Hop in, sir!"));   /* a male player keeps sir */
         ffc_push(&o, 0, "chief sir"); ffc_log_get(&o, ffc_log_count(&o) - 1, &who, &text);
         CHECK(who == 0 && !strcmp(text, "chief sir"));   /* what the player typed is never changed */
-        {   /* OUTPOST FIREFIGHT with no TAG: she is a Spartan-IV volunteer, "Spartan" where a line says "Chief" */
+        {   /* OUTPOST FIREFIGHT with no TAG: she is a Spartan volunteer, "Spartan" where a line says "Chief" */
             static ffc_t sp;
             ffc_init(&sp, 5, 3);
             sp.spartan = 1;

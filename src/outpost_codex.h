@@ -7,7 +7,7 @@
  * here. The fields are the same eight as ffb_person_t, in the same order, so the CODEX page shows one shape for all of them. ocx_card() hands out one card whatever the id.
  *
  * Canon kept: Reach appears only as a place survivors came from, no colony is named, the war is over, the Chief is missing, no armour or model is named (the suits are "kit"),
- * the volunteers are adults. Links to the wider story are mentions: the ring (some marines survived it with the Chief), the first SPARTAN-IV class and Palmer's year (a woman who
+ * the volunteers are adults. Links to the wider story are mentions: the ring (some marines survived it with the Chief), the first SPARTAN class and Palmer's year (a woman who
  * trained recruits), and the rumour that the Office holds the woman who built the first Spartans (never confirmed, said once). */
 #include "firefight_bots.h"
 #include "outpost_persona.h"

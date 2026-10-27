@@ -187,7 +187,7 @@ Display only: a row of 1..4 filled star quads (white, outlined like the menu's o
 
 ## 7. Story texts (after she approves section 2.1)
 
-A workflow, her request: **writer agents** draft per disc (the briefing, 2 lines of at most 38 characters; the debrief, 2 lines; the diary page for each contract; the SIM framing). A **lore lead agent** checks every text against the story bible (`<patches>/83_story_opening_draft.md`) and public canon (2554, the SPARTAN-IV volunteers, no canon person on stage, the liberties labelled) and returns the problems with fixes. She approves the whole set before anything is staged.
+A workflow, her request: **writer agents** draft per disc (the briefing, 2 lines of at most 38 characters; the debrief, 2 lines; the diary page for each contract; the SIM framing). A **lore lead agent** checks every text against the story bible (`<patches>/83_story_opening_draft.md`) and public canon (2554, the SPARTAN volunteers, no canon person on stage, the liberties labelled) and returns the problems with fixes. She approves the whole set before anything is staged.
 
 ## 8. Tests
 

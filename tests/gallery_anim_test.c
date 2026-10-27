@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "gallery_anim.h"
+#include "gallery_montage.h"
 
 static int failures;
 #define CHECK(cond, ...) do { if (!(cond)) { printf("FAIL %s:%d ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); failures++; } } while (0)
@@ -168,8 +169,111 @@ static void scan_graph(const anim_set_t *set, scan_t *s) {
     }
 }
 
+/* ONI DATABASE montages (gallery_montage.h): the blend weight, the pose blend, the player's sequence (idle hold, blend in, play once, blend out, the next clip,
+   the next montage; FULL SUITE wraps, one montage loops), the generic table and the baked one. */
+static int frames10(void *user, int clip) { (void)user; (void)clip; return 10; }
+/* Her DCMT table (gallery_montage.h gallery_montages_from_dcmt): a synthetic blob in the build_gallery.py layout: two montages, a clip the list lacks skipped,
+   an empty montage left out, a bad version refused. */
+static void dcmt(void) {
+    uint8_t b[12 + 3 * 32 + 5 * 4];
+    memset(b, 0, sizeof(b));
+    memcpy(b, "DCMT", 4);
+    const uint16_t head[4] = { 1, 3, 5, 0 };
+    memcpy(b + 4, head, sizeof(head));
+    static const char *const names[3] = { "IDLE", "EMPTY", "HALO 2" };
+    const uint16_t first[3] = { 0, 3, 3 }, cnt[3] = { 3, 0, 2 };
+    for (int k = 0; k < 3; k++) {
+        memcpy(b + 12 + k * 32, names[k], strlen(names[k]));
+        memcpy(b + 12 + k * 32 + 24, &first[k], 2);
+        memcpy(b + 12 + k * 32 + 26, &cnt[k], 2);
+    }
+    const int16_t clips[5] = { 20, 99, 7, 40, 41 };   /* 99: not in the list */
+    for (int e = 0; e < 5; e++) memcpy(b + 12 + 3 * 32 + e * 4, &clips[e], 2);
+    static const uint16_t list[5] = { 7, 20, 40, 41, 3 };
+    gallery_montages_t ms;
+    CHECK(gallery_montages_from_dcmt(&ms, b, sizeof(b), list, 5) == 2, "two montages (the empty one left out)");
+    CHECK(!strcmp(ms.m[0].name, "IDLE") && ms.m[0].count == 2 && ms.m[0].clip[0] == 20 && ms.m[0].clip[1] == 7, "IDLE in play order, the unknown clip skipped");
+    CHECK(!strcmp(ms.m[1].name, "HALO 2") && ms.m[1].count == 2 && ms.m[1].clip[1] == 41, "HALO 2");
+    b[4] = 2;
+    CHECK(gallery_montages_from_dcmt(&ms, b, sizeof(b), list, 5) == 0 && ms.count == 0, "version 2 refused");
+    b[4] = 1;
+    CHECK(gallery_montages_from_dcmt(&ms, b, 40, list, 5) == 0, "short blob refused");
+}
+
+static void montages(void) {
+    dcmt();
+    float prev = -1.0f;
+    for (int i = 0; i <= 100; i++) {   /* the ease: 0 and 1 at the ends, monotonic */
+        const float w = gallery_blend_ease((float)i / 100.0f);
+        CHECK(w >= prev - 1e-6f, "ease monotonic at %d", i);
+        prev = w;
+    }
+    CHECK(gallery_blend_ease(0.0f) == 0.0f && gallery_blend_ease(1.0f) == 1.0f && gallery_blend_ease(-1.0f) == 0.0f && gallery_blend_ease(2.0f) == 1.0f, "ease ends");
+    anim_orient_t idle[2], clip[2], out[2];
+    for (int n = 0; n < 2; n++) {   /* idle: the identity; clip: 90 degrees about z (xyzw) */
+        idle[n] = (anim_orient_t){ { 0.0f, 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, 0.0f } };
+        clip[n] = (anim_orient_t){ { 0.0f, 0.0f, 0.70710678f, 0.70710678f }, { 1.0f, 2.0f, 3.0f } };
+    }
+    clip[1].rot[2] = -clip[1].rot[2]; clip[1].rot[3] = -clip[1].rot[3];   /* the same rotation, the other sign: the blend must take the short way */
+    for (int i = 0; i <= 10; i++) {
+        const float w = (float)i / 10.0f;
+        gallery_pose_blend(idle, clip, 2, w, out);
+        for (int n = 0; n < 2; n++) {
+            const float l = out[n].rot[0] * out[n].rot[0] + out[n].rot[1] * out[n].rot[1] + out[n].rot[2] * out[n].rot[2] + out[n].rot[3] * out[n].rot[3];
+            CHECK(fabsf(l - 1.0f) < 1e-4f, "blend %d node %d normalised (%g)", i, n, (double)l);
+            CHECK(fabsf(out[n].pos[1] - 2.0f * w) < 1e-5f, "translation lerp");
+        }
+        CHECK(fabsf(fabsf(out[0].rot[3]) - fabsf(out[1].rot[3])) < 1e-4f, "both signs blend alike (short way)");
+    }
+    gallery_pose_blend(idle, clip, 1, 0.0f, out);
+    CHECK(fabsf(out[0].rot[3] - 1.0f) < 1e-5f && out[0].pos[0] == 0.0f, "w 0: the idle");
+    gallery_pose_blend(idle, clip, 1, 1.0f, out);
+    CHECK(fabsf(out[0].rot[2] - 0.70710678f) < 1e-4f && out[0].pos[0] == 1.0f, "w 1: the clip");
+
+    static const uint16_t list[5] = { 7, 3, 9, 4, 5 };
+    gallery_montages_t ms;
+    gallery_montages_generic(&ms, list, 5, 9);
+    CHECK(ms.count == 1 && ms.m[0].count == 4 && ms.m[0].clip[0] == 7 && ms.m[0].clip[2] == 4 && !strcmp(ms.m[0].name, "ALL"), "ALL: every clip but the idle, in order");
+    static const uint8_t mont[5] = { 2, 1, 0, 1, 2 }, ord[5] = { 1, 0, 0, 1, 0 };
+    static const char *const names[2] = { "IDLE", "TALK" };
+    CHECK(gallery_montages_from_table(&ms, list, 5, mont, ord, names, 2) == 2, "two baked montages");
+    CHECK(ms.m[0].count == 2 && ms.m[0].clip[0] == 3 && ms.m[0].clip[1] == 4 && ms.m[1].count == 2 && ms.m[1].clip[0] == 5 && ms.m[1].clip[1] == 7 &&
+          !strcmp(ms.m[1].name, "TALK"), "each montage by its order");
+
+    gallery_mplayer_t p;   /* FULL SUITE over the two: hold, then each clip in, play, out, hold; the next montage; back to the first */
+    gallery_mplayer_start(&p, &ms, 0);
+    CHECK(p.phase == GMP_HOLD && gallery_mplayer_clip(&p, &ms) < 0 && gallery_mplayer_weight(&p) == 0.0f, "starts in the idle");
+    int seen[8], n = 0, last = -2, montage_wrap = 0;
+    float wprev = 0.0f;
+    for (int step = 0; step < 4000 && n < 8; step++) {
+        gallery_mplayer_advance(&p, &ms, 1.0f / 60.0f, frames10, NULL);
+        const int c = gallery_mplayer_clip(&p, &ms);
+        const float w = gallery_mplayer_weight(&p);
+        CHECK(w >= 0.0f && w <= 1.0f, "weight in range");
+        CHECK(fabsf(w - wprev) < 0.2f, "no harsh jump (%g -> %g)", (double)wprev, (double)w);
+        wprev = w;
+        if (c >= 0 && c != last) seen[n++] = c;
+        if (c >= 0) last = c;
+        if (n >= 5 && seen[4] == 3) montage_wrap = 1;
+    }
+    CHECK(n >= 5 && seen[0] == 3 && seen[1] == 4 && seen[2] == 5 && seen[3] == 7 && montage_wrap, "FULL SUITE: IDLE's two, TALK's two, then IDLE again (%d)", n);
+    gallery_mplayer_start(&p, &ms, 2);   /* TALK alone: loops 5, 7, 5, ... */
+    n = 0; last = -2;
+    for (int step = 0; step < 4000 && n < 4; step++) {
+        gallery_mplayer_advance(&p, &ms, 1.0f / 60.0f, frames10, NULL);
+        const int c = gallery_mplayer_clip(&p, &ms);
+        if (c >= 0 && c != last) seen[n++] = c;
+        if (c >= 0) last = c;
+    }
+    CHECK(n == 4 && seen[0] == 5 && seen[1] == 7 && seen[2] == 5 && seen[3] == 7, "one montage loops itself");
+    gallery_mplayer_start(&p, &ms, 1);
+    gallery_mplayer_advance(&p, &ms, 0.0f, frames10, NULL);
+    CHECK(p.phase == GMP_HOLD && p.phase_t == GALLERY_HOLD_S - GALLERY_BLEND_S, "dt 0 (paused): nothing moves");
+}
+
 int main(int argc, char **argv) {
     state_machine();
+    montages();
     scan_t s;
     memset(&s, 0, sizeof(s));
     for (int a = 1; a < argc; a++) {
