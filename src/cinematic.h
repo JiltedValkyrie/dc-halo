@@ -119,8 +119,16 @@ void cinematic_unload(void);
 #define CINEMATIC_MAX_SCENES 8
 #define CINEMATIC_SCENE_BSP 0xffu
 #define CINEMATIC_SCENE_LOCKED 0x100u
+/* A scene whose timeline carries another scene baked onto its end (campaign_maps option "merge": a10's x20 and the Keyes handover, DEPARTURE for the
+ * second scene's BSP and actor load): bits 12..15 the merged scene's index + 1, bits 16..31 the tick from which START does nothing (the merged part is
+ * outside OpenCE's cinematic_skip_start). */
+#define CINEMATIC_SCENE_MERGED_SHIFT 12
+#define CINEMATIC_SCENE_MERGED_MASK 0xf000u
+#define CINEMATIC_SCENE_LOCK_SHIFT 16
 unsigned cinematic_scene_count(void);
 int cinematic_scene_skippable(unsigned scene);
+int cinematic_scene_merged(unsigned scene); /* the index of the scene baked onto this one's end, -1 none */
+float cinematic_scene_lock_seconds(unsigned scene); /* scene time from which START is ignored, -1 never */
 int cinematic_start(unsigned scene); /* the scene index; -1 missing/invalid */
 int cinematic_update(float dt); /* 1 playing, 0 done, -1 invalid runtime event */
 const cinematic_frame_t *cinematic_frame(void);

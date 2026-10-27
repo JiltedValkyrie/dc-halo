@@ -530,7 +530,9 @@ int cinematic_load(const char *path) {
         const scene_t *scene = &scenes[i];
         if (scene->first != expected_first || !scene->count || scene->first > event_count ||
             scene->count > event_count - scene->first || !scene->ticks || scene->ticks > 108000 || (scene->bsp & CINEMATIC_SCENE_BSP) >= MAP_MAX_BSPS ||
-            (scene->bsp & ~(CINEMATIC_SCENE_BSP | CINEMATIC_SCENE_LOCKED)))
+            (scene->bsp & 0xe00u) ||
+            (((scene->bsp & CINEMATIC_SCENE_MERGED_MASK) >> CINEMATIC_SCENE_MERGED_SHIFT) > scene_count) ||
+            (scene->bsp >> CINEMATIC_SCENE_LOCK_SHIFT) > scene->ticks)
             goto invalid;
         expected_first += scene->count;
         int camera_seen = 0;
@@ -814,6 +816,14 @@ static int apply(const event_t *e) {
 
 unsigned cinematic_scene_count(void) { return events ? scene_count : 0; }
 int cinematic_scene_skippable(unsigned scene) { return events && scene < scene_count && !(scenes[scene].bsp & CINEMATIC_SCENE_LOCKED); }
+int cinematic_scene_merged(unsigned scene) {
+    if (!events || scene >= scene_count) return -1;
+    return (int)((scenes[scene].bsp & CINEMATIC_SCENE_MERGED_MASK) >> CINEMATIC_SCENE_MERGED_SHIFT) - 1;
+}
+float cinematic_scene_lock_seconds(unsigned scene) {
+    if (!events || scene >= scene_count || !(scenes[scene].bsp >> CINEMATIC_SCENE_LOCK_SHIFT)) return -1.0f;
+    return (float)(scenes[scene].bsp >> CINEMATIC_SCENE_LOCK_SHIFT) / 30.0f;
+}
 
 int cinematic_start(unsigned scene) {
     cinematic_stop();

@@ -1533,3 +1533,18 @@ the star at super high at any setting.
 Boot checks: x30 from tick 2053: the flat landscape plane lies under the pod and the second plane stands behind the last shots; the bolts of 1575-1755 end on the Autumn's hull in an
 explosion instead of crossing it; Balanced cutscenes show the medium Chief.
 Restage before the next dev image (`python tools/assets/build_a10.py --stage-only`; done at 23:41 in this tree): cinematics.bin, bsp/*.att and the sfx index changed.
+
+## Keyes handover merged into x20 (DEPARTURE: loading cost, coded and host tested, boot pending)
+
+**OpenCE** (a10 scenario script `cinematic_x20`, `hs/hs.c` `cinematic_skip_start`): `(x20)` runs inside the skip window; the statements after `(cinematic_skip_stop)` (white fade, Keyes and the pistol, `give_weapon`, his line `a10_flavor_290_captkeyes`) run in the same script tick-to-tick with no load: the bridge BSP stays loaded. Source: `docs/cutscenes/a10_x20_handover.md`.
+
+**Port before:** the handover was scene 3 and `level.c play_campaign_scene` ran a full load for it (BSP, actor models, textures, sound index) right after x20 ended, then `level_view` loaded the gameplay BSP again. The player reported a stall of about 3 s at that point. No serial `Cinematic BSP a10b load` row of it was kept, so the number is hers, not measured.
+
+**Port now:** `campaign_maps/a10.py` gives the x20 row the option `"merge": "x20_handover"`. `build_cinematics.py compile_scene` bakes the handover's statements onto the end of x20's timeline (tick 4186, the movie's last tick): one scene of 4372 ticks, one BSP (a10b), 10 models resident where x20 alone has 9 (the pistol is the extra one; Keyes' captain model and the Chief's unit camera are already there). The DCCI scene word carries the merged scene's index + 1 (bits 12..15) and the tick from which START does nothing (bits 16..31, 4186): the handover is outside `cinematic_skip_start`, so START still skips the movie before it and not Keyes. Readers mask the word with `0xFF` already (`CINEMATIC_SCENE_BSP`).
+
+**Campaign flow:** when x20 plays to its end, `level.c` acknowledges the following `movie 3` event without playing it (`scene_merged_done`); the teleport, input and equipment events between are unchanged. When the player skips x20 with START (before tick 4186), the separate scene 3 still plays, as OpenCE does, with its own load: only the watched path loses the stall.
+
+**Remaining difference:** a skipped x20 still pays the load; the handover's AI actors (pilot, Keyes) are left out of the baked scene as before.
+
+**Rebake:** `python tools/assets/build_cinematics.py --map a10`, then restage a10 (`tools/assets/build_a10.py --stage-only`). Only `campaign/cinematics.bin` and `cinematic_anims.pak` change (x20's captain graph gains the `give_weapon` clip).
+

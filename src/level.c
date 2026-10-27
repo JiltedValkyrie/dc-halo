@@ -27210,9 +27210,11 @@ static cam_observer_t cine_obs;   /* the baked cutscene's camera (OpenCE observe
 static uint32_t cine_obs_serial;
 static float cine_obs_elapsed;
 static int scene_skipped;   /* the last baked scene ended on START (play_campaign_scene) */
+static int scene_merged_done=-1;   /* the scene whose timeline the last scene carried to its end (cinematic_scene_merged): its CAMP_MOVIE is acknowledged without playing */
 static int play_campaign_scene(unsigned scene,const video_t *video) {
     if(cinematic_start(scene)<0) { char text[96];snprintf(text,sizeof(text),"Cutscene %u start failed",scene);campaign_fail(text);return -1; }
     const int skippable=cinematic_scene_skippable(scene);   /* a scene without cinematic_skip_start in OpenCE (d40's x70) plays to its end */
+    const float lock_at=cinematic_scene_lock_seconds(scene);   /* a10's x20 carries the Keyes handover on its end: outside OpenCE's skip window, START does nothing from there */
     open_scene_animations(scene);
     float saved[3],saved_yaw=yaw,saved_pitch=pitch;memcpy(saved,cam,12);
     stats_scene=scene;stats_previous_end=0;stats_valid=0;
@@ -27227,7 +27229,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         uint64_t now=timer_ms_gettime64();float dt=(now-last)*.001f;last=now;
         maple_device_t *pad=maple_enum_type(0,MAPLE_FUNC_CONTROLLER);
         cont_state_t *st=pad?maple_dev_status(pad):NULL;
-        if(skippable && st && (st->buttons&~previous&CONT_START)) { scene_skipped=1;break; }
+        if(skippable && st && (st->buttons&~previous&CONT_START) && !(lock_at>=0.0f && cinematic_frame()->elapsed>=lock_at)) { scene_skipped=1;break; }
         previous=st?st->buttons:0;
         perf_pad_poll(st);   /* VERBOSE perf overlay: hold L + R, X next view, Y freeze */
         int playing;PROFILE_JOB(FP_SCRIPT, playing=cinematic_update(dt));
@@ -27798,6 +27800,12 @@ begin_map:
         const campaign_event_t *event=campaign_event(&campaign);
         if(event && event->type==CAMP_MOVIE) {
             unsigned scene=event->arg;uint32_t event_id=event->id;
+            if((int)scene==scene_merged_done) {   /* DEPARTURE (loading cost): this scene was baked onto the end of the one that just played (campaign_maps "merge"), so it has been shown; no second BSP and actor load */
+                scene_merged_done=-1;
+                if(campaign_ack(&campaign,event_id)<0) { campaign_fail("Campaign movie event not acknowledged");goto done; }
+                continue;
+            }
+            scene_merged_done=-1;
             voice_read=voice_write=0;voice_started=0;dialogue_stop();
             if(!cinematic_scene_count()) {   /* loaded at the movie (a map other than a10), freed after it */
                 loading_show("Loading in-engine cutscenes","cinematics.bin");
@@ -27806,6 +27814,7 @@ begin_map:
             scene_skipped=0;
             vehicle_movie_keep_save();   /* the scene's BSP loads empty the vehicle table: OpenCE keeps the vehicles */
             if(play_campaign_scene(scene,video)<0) goto done;
+            scene_merged_done=scene_skipped ? -1 : cinematic_scene_merged(scene);   /* a skipped x20 is followed by the handover as a scene of its own, as OpenCE */
             if(map_current()!=MAP_A10) cinematic_unload();
             /* a scene inside a skip window (c40's opening: (if (cinematic_skip_start) (cutscene_insertion))) skipped with START: OpenCE main_skip_cinematic
              * (player_control.c:1804, main.c:2013) reverts to the save cinematic_skip_start made, and the script resumes with game_reverted true, so the body's

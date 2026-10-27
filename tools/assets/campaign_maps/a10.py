@@ -8,8 +8,9 @@ PLAYABLE = True
 STRICT = True   # an unsupported REQUIRED operation fails the conversion (it must not deadlock a mission)
 FLAGS = 1       # src/campaign.h CAMPAIGN_FLAG_A10_STAGES: the cryo and bridge stages hold BSP switches
 # the three movies (build_cinematics.py): scene 0 x10 starts in a10_space (BSP 7), 1 x20 on the bridge (a10b, 1), 2 x30 in a10g (6); OpenCE wraps
-# each in cinematic_skip_start
-CINEMATIC_SCENES = (("x10", "x10", {"bsp": 7, "skippable": True}), ("x20", "x20", {"bsp": 1, "skippable": True}), ("x30", "x30", {"bsp": 6, "skippable": True}),
+# each in cinematic_skip_start. x20 also carries "merge": the handover below is baked onto the end of x20's timeline (no second scene load, DEPARTURE:
+# docs/CAMPAIGN_PRESENTATION.md "Keyes handover merged into x20"); the separate handover scene stays for the START-skipped x20, which OpenCE follows with it
+CINEMATIC_SCENES = (("x10", "x10", {"bsp": 7, "skippable": True}), ("x20", "x20", {"bsp": 1, "skippable": True, "merge": "x20_handover"}), ("x30", "x30", {"bsp": 6, "skippable": True}),
                     # the in-level handover after x20 (docs/CUTSCENE_CENSUS.md C2): outside the skip window, the unit's camera at chief_basea10
                     ("x20_handover", "cinematic_x20", {"bsp": 1, "tail": "cinematic_skip_stop", "player_camera": "chief_basea10"}))
 SKIPPED_STATICS = {}
