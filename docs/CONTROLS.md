@@ -192,11 +192,13 @@ text lists your own bindings):
     ON TOP: drawn over everything, for comparison). INNER is a light inside her that lights her body: LIGHT X / Y / Z, LEVEL
     and RANGE. HEAD and HXYZ are a second glow the same way at her head (it follows her head when she moves); HIPS and PXYZ a third at her
     hips (X / Y / Z from her pelvis), and HAND and HAXYZ one small glow at each hand (one set for both, left / right mirrored). The defaults
-    are her own final presets ("H b0.55 s0.020 f0.60 ...", "L ...", "HD b0.60 s0.010 ...", "HP b0.55 s0.015 ... d0.040 h250",
-    "HN b0.50 s0.005 ... d0.020 h240").
-    SHADE makes her glow toward the camera, so she always looks lit: INTENSITY (0, the default, is off), HUE and SAT (its colour),
+    are her own final presets, every halo on DRAW TEST ("H b0.35 s0.030 f0.60 d0.000 h230", "L ...", "HD b0.60 s0.010 ... h240",
+    "HP b0.30 s0.020 f1.00 d0.040 h260", "HN b0.40 s0.005 ... d0.020 h240").
+    SHADE makes her glow toward the camera, so she always looks lit: INTENSITY (0 is off), HUE and SAT (its colour),
     FEATHER (how softly it fades toward her edges) and SOLID (her see-through parts glow too); BONE1, BONE2 and BONE3 switch it on or off
-    for the head, hair, torso, hips, each arm, each hand, each leg and each foot ("SH i0.00 h200 s0.60 f0.50 so0.00 | bones 111111111111 | RIM 0 i1.00").
+    for the head, hair, torso, hips, each arm, each hand, each leg and each foot ("SH i0.90 h250 s1.00 f1.00 so0.25 fd0.6-1.0 | bones 111111111111 | RIM 0 i1.00").
+    SHADE only shows when the camera is close to her: full when the camera is within about 1.8 m of her chest, fading out by about 3 m
+    (the readout's fd0.6-1.0), off beyond.
     RIM switches on a faint pale cyan-white edge glow over her (brightest where she turns away from the camera) and sets how strong it is; off by default.
     The energy sword (held or on show): SWORD: SIZE (the whole glow), BRIGHT, WIDTH, LENGTH (past the tip) and FEATHER (its soft edge); TIP:
     TIP SIZE, TIP BRIGHT and FLARE (how much of the tip glow shows side on); TINT: FADE (how far up from the hilt the blade fades in), HUE and

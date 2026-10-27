@@ -560,7 +560,9 @@ class WiringTests(unittest.TestCase):
         self.assertIn("if (cortana_shade.solid_pass)", cv)
         self.assertIn("if (CORTANA2 && m->cortana && translucent) cortana_shade_prepare(m);", function("gallery_model_pass"))
         self.assertIn("cortana_shade.on = 0;", function("gallery_model_pass"))   # SHADE never outlives the viewer's draw of her
-        self.assertEqual(LEVEL.count("cortana_shade.on = h[GH_SH_INT] > 0.0f;"), 1)   # only the viewer turns it on
+        self.assertEqual(LEVEL.count("cortana_shade.on = h[GH_SH_INT] > 0.0f && fade > 0.0f;"), 1)   # only the viewer turns it on, and only up close
+        self.assertIn("(GALLERY_SHADE_FADE_FAR - dist) * (1.0f / (GALLERY_SHADE_FADE_FAR - GALLERY_SHADE_FADE_NEAR))", LEVEL)   # the distance fade
+        self.assertIn("rgb[c] * h[GH_SH_INT] * fade * brightness", LEVEL)   # the SOLID pass reads the faded colour too
         self.assertIn("cortana_shade.solid_pass = 1;", function("draw_regions"))
         self.assertIn("const float pull = shz_divf(d - h[GH_DEPTH], d);", d)   # DEPTH: toward the camera
         self.assertIn("emit_z_scale = 1.0f;", d[d.index("emit_z_scale = 8.0f;"):])
