@@ -120,6 +120,7 @@ costs are estimates until G5 step 0; (3) the floor counts the heaviest OBJECT DE
 ## 6. Boot rows: what one a30 boot must print (coded, `83_a30_body`)
 
 - `LOADRAM <free> KB free, arena free <KB> KB, <stage>: <asset>`: one row per loading stage (the stage text changes), the free RAM when it starts. The last row before a failure is where the heap ran out.
+- RAM diet D0: `LOADRAM ... | largest <KB> KB, arena <KB> KB, ordblks <n>, keepcost <KB> KB` and the same tail on `HEAP after load`; `HEAPFRAG menu buffers|load failed|vmu save: free <KB> KB, largest ...` rows. `largest` is the biggest single malloc that fits now (a bounded malloc/free search, `src/heap_probe.h`: mallinfo cannot say it); `ordblks` the free chunk count (many = fragmented), `keepcost` the top chunk. `largest` far below `free` means the heap is in pieces: the sfx block read (128 KB), the .dcm mover and the render buffers each need one piece.
 - `Player body: RAM <free> KB free, needs <body> KB + <reserve> KB reserve (render buffers <KB> KB), vehicle|no vehicles map`: every load. On a vehicle map the reserve is the render buffers only.
 - `Player body unavailable (RAM ...): VEHICLE MAP: the seated Chief will not be drawn, add a ladder step for this BSP`: only if the heap cannot hold the body and the render buffers at all.
 - `ram ladder: <map>/<bsp>: <file> not staged (<n> B of main RAM kept free)`: the staging log, so a tester knows which of our additions a BSP lost.

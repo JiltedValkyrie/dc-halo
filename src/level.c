@@ -7,6 +7,7 @@
 #include <kos/mm.h>
 #include <arch/stack.h>
 #include <string.h>
+#include "heap_probe.h"   /* RAM diet D0: the largest malloc block on the LOADRAM / HEAP / LOAD FAILED rows */
 #include "level.h"
 #include "bsp_xform.h"   /* bsp_vertex, XF_STRIDE, GUARD, outcode_k, pack_rgb and the chunk transform loops */
 #include "hud_game.h"
@@ -1635,6 +1636,35 @@ static size_t sys_free_ram(void) {
     size_t heap_top=_arch_mem_top-THD_KERNEL_STACK_SIZE;
     return mi.fordblks+(heap_end<heap_top?heap_top-heap_end:0);
 }
+/* RAM diet D0: fragmentation next to the free total. mallinfo (newlib malloc over KOS mm_sbrk) is right about totals (fordblks free in the arena, ordblks free chunks,
+ * keepcost the top chunk, arena the bytes taken from sbrk) but cannot name the biggest hole, so heap_probe_largest asks malloc itself (malloc + free at once, load time only;
+ * free coalesces, a grown top is trimmed back). A failed try ends in mm_sbrk, which writes "Out of memory. Requested sbrk_base" to dbgio: not a real failure, so dbgio is
+ * off for the probe (no game thread prints meanwhile: src has no thd_create). */
+static void *volatile heap_probe_sink;   /* the block escapes through it: GCC -O2 otherwise drops an unused malloc + free pair and every try "fits" */
+static int heap_probe_fits(size_t bytes,void *user) {
+    (void)user;
+    void *p=malloc(bytes);
+    if(!p) return 0;
+    heap_probe_sink=p;
+    free(heap_probe_sink);
+    heap_probe_sink=NULL;
+    return 1;
+}
+static int heap_frag_text(char *out,size_t size) {
+    const struct mallinfo mi=mallinfo();   /* before the probe: the probe may grow and trim the arena */
+    const size_t free_ram=sys_free_ram();
+    dbgio_disable();
+    const size_t largest=heap_probe_largest(4096,free_ram,heap_probe_fits,NULL);
+    dbgio_enable();
+    return snprintf(out,size,"largest %lu KB, arena %lu KB, ordblks %lu, keepcost %lu KB",(unsigned long)(largest/1024),(unsigned long)(mi.arena/1024),
+                    (unsigned long)mi.ordblks,(unsigned long)(mi.keepcost/1024));
+}
+/* HEAPFRAG <where>: free <KB>, largest ..., the heap_frag_text of a moment that has no LOADRAM row of its own (menu buffers released, a VMU save). */
+static void heap_frag_row(const char *where) {
+    char frag[112];
+    heap_frag_text(frag,sizeof(frag));
+    printf("HEAPFRAG %s: free %lu KB, %s\n",where,(unsigned long)(sys_free_ram()/1024),frag);
+}
 /* The menu and credits buffers that live only while their screen is up (src/menu_buffers.h; docs/plans/RAM_DEGRADE_LADDER.md F1-F4). F1 (scene.c) has none left: its frame goes to
  * the texture row by row. Called at the START of every load path (level_view, level_campaign, level_firefight, level_outpost_range, level_gallery, level_credits, level_outpost_intro,
  * level_outpost_reader_doc, level_outpost_reader) and by main.c's launch before the menu is torn down; a second call frees nothing. sys_free_ram() is the LOADRAM rows' number. */
@@ -1647,13 +1677,16 @@ size_t release_menu_buffers(void) {
     char row[128];
     mb_format_row(row, sizeof(row), &r);
     printf("%s\n", row);
+    heap_frag_row("menu buffers");
     return r.released;
 }
 /* One serial row per load stage (loading_set_stage_hook): the free RAM when the stage STARTS, i.e. after the stage before it, so one boot gives every number the RAM ladder
  * (docs/plans/RAM_DEGRADE_LADDER.md) needs: LOADRAM <free KB>, arena free <KB>, <stage>: <asset>. */
 static void load_ram_row(const char *stage,const char *asset) {
     struct mallinfo mi=mallinfo();
-    printf("LOADRAM %lu KB free, arena free %lu KB, %s: %s\n",(unsigned long)(sys_free_ram()/1024),(unsigned long)(mi.fordblks/1024),stage,asset);
+    char frag[112];
+    heap_frag_text(frag,sizeof(frag));   /* D0: largest block and fragmentation, after the stage text so old log readers still match */
+    printf("LOADRAM %lu KB free, arena free %lu KB, %s: %s | %s\n",(unsigned long)(sys_free_ram()/1024),(unsigned long)(mi.fordblks/1024),stage,asset,frag);
 }
 /* A campaign load step that fails without its own message names itself: the serial line with the free RAM and VRAM of the moment, and the title's text
  * (campaign_error; the first failure wins, level_campaign shows it). Before this, such a step ended on the generic "Campaign assets unavailable". */
@@ -1882,6 +1915,7 @@ static int load_assets(const char *name) {
     bsp = memalign(32, (size_t)n);
     if (!bsp || !loading_read(f, 0, bsp, (size_t)n) || memcmp(bsp, "DCBS", 4) || *(uint32_t *)(bsp + 4) < 2 || *(uint32_t *)(bsp + 4) > 7) {
         printf("LOAD FAILED: %s: %ld bytes, %s, free RAM %lu KB\n", path, n, bsp ? "read or header" : "no contiguous block for the BSP", (unsigned long)(sys_free_ram() / 1024));
+        heap_frag_row("load failed");
         fclose(f);
         return -1;
     }
@@ -2246,6 +2280,7 @@ static int load_assets(const char *name) {
         char need[40];
         snprintf(need, sizeof(need), "%lu KB free, %lu KB needed", (unsigned long)(sys_free_ram() / 1024), (unsigned long)(render_buffer_bytes() / 1024));
         printf("LOAD FAILED: %s: render buffers (%lu verts): %s\n", name, (unsigned long)max_chunk_vertices, need);
+        heap_frag_row("load failed");
         free_render_buffers();   /* the ones that did fit: the failure screen needs main RAM for its text sheet (loading.c) and unload_assets frees NULLs */
         loading_show("Out of RAM: render buffers", need);
         return -1;
@@ -2399,6 +2434,7 @@ static int load_assets_firefight(const char *name) {
         char need[40];
         snprintf(need, sizeof(need), "%lu KB free, %lu KB needed", (unsigned long)(sys_free_ram() / 1024), (unsigned long)(render_buffer_bytes() / 1024));
         printf("LOAD FAILED: %s: render buffers (%lu verts): %s\n", name, (unsigned long)max_chunk_vertices, need);
+        heap_frag_row("load failed");
         free_render_buffers();   /* the ones that did fit: the failure screen needs main RAM for its text sheet (loading.c) and unload_assets frees NULLs */
         loading_show("Out of RAM: render buffers", need);
         return -1;
@@ -18356,6 +18392,7 @@ static int quit_saved;   /* level_save_for_quit wrote the save: the quit that fo
  * (no checkpoint yet, an Alpha map) is silent unless quiet, as the quit always was. */
 static int save_write_ex(int won,int quiet) {
     save_message[0]=0;
+    heap_frag_row("vmu save");   /* D0: what save_build's devices_t + save_t + gameplay_t copies (~240 KB) get to take from */
     save_t *s=save_build(won);
     if(!s) { if(quiet) snprintf(save_message,sizeof(save_message),"Nothing to save yet: game not saved.");return 0; }
     static uint8_t blob[SAVE_MAX_BYTES];
@@ -24466,7 +24503,9 @@ resident_fallback:
     load_files_report();
     {   /* HEAP row: what the heap has left now the level is loaded (the RAM ladder's number; LOADRAM rows are the stages before it) */
         struct mallinfo mi=mallinfo();
-        printf("HEAP after load: free %lu KB, arena free %lu KB\n",(unsigned long)(sys_free_ram()/1024),(unsigned long)(mi.fordblks/1024));
+        char frag[112];
+        heap_frag_text(frag,sizeof(frag));   /* D0: the largest block next to the total */
+        printf("HEAP after load: free %lu KB, arena free %lu KB, %s\n",(unsigned long)(sys_free_ram()/1024),(unsigned long)(mi.fordblks/1024),frag);
     }
     float fps_acc = 0;
     int fps_frames = 0;
