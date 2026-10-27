@@ -248,11 +248,12 @@ def parse_obj_materials(text: str) -> dict:
 
 
 # --------------------------------------------------------------------------------------------------------------- textures
-def encode_image(img) -> dict:
-    """PIL RGBA image -> the bitmaps.pak entry fields, with the converter's own encoder (convert_bitmaps.convert_tag)."""
+def encode_image(img, max_side: int = MAX_SIDE) -> dict:
+    """PIL RGBA image -> the bitmaps.pak entry fields, with the converter's own encoder (convert_bitmaps.convert_tag). max_side: the
+    largest side (MAX_SIDE; apply_preferred_models.GAMEPLAY_SIDE_PREFERRED raises it for one package texture, never above 256)."""
     from PIL import Image
     img = img.convert("RGBA")
-    side = cbm.side_for(img.width, img.height, MAX_SIDE)
+    side = cbm.side_for(img.width, img.height, max_side)
     a = np.asarray(img)[..., 3]
     if a.min() >= 250:
         fmt = cbm.FMT_565
