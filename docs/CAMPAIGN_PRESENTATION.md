@@ -1187,8 +1187,11 @@ when the fade leaves 0. Remaining difference: one texture per shader, so the thr
 schi 1931: v slide 10 / 6 / -16 s at v scale 5 / 3 / 1, colour function add) are not drawn in the game. DEPARTURE (her ask 2026-10-27, no CE source):
 the game deck takes her viewer values instead (level.c texanim_part / texanim_object through sh4der_knobs: ENERGY 2.30 x the device values, a
 sine pulse of the gain, SPEED 1.20 cycles a second, AMOUNT 0.35, PHASE 0.35, and HUE 150 at TINT 1.00 over its colour). The real layers are
-drawn by the viewer only (ONI DATABASE > BRIDGE > CE PULSE: the converter's GALLERY-only extra layer table, texanim.py extend_layers; a30 / c10
-models.pak are not rebuilt with it until she says). Maps rebaked: a30, c10 (the other models only changed header bytes).
+drawn too since her approval (2026-10-27): the converter writes the extra layer table (texanim.py layer_rows / extend_layers, DCMD v3 @104 / @108) for a
+device-driven model, and level.c draw_regions draws each layer as its own added pass over its part (the layer's v slide, the shader's fade A out x ENERGY);
+her PULSE / HUE / TINT stay on the base layer. Census (texanim.py census-device, all ten maps): only a30 model 1924 (torpedo_bridge) and c10 model 1483
+(levels\c10\devices\bridge) carry layers, 3 each; a30 and c10 models.pak are rebaked for it. Cost: the a30 deck part is 16 vertices / 42 indices, c10's
+12 / 30, so 3 more passes are at most 48 vertices a frame while it is on screen, and one 64 px VQ map (3.4 KB on a30); no OBJECT DETAIL rung. Maps rebaked: a30, c10 (the other models only changed header bytes).
 
 ## What OpenCE does (CONFIRMED, `<OpenCE checkout>/source`)
 

@@ -112,20 +112,31 @@ static const gallery_entry_t gallery_catalog[] = {
 static inline int gallery_entry_is_egg(unsigned index) { return index < GALLERY_ENTRIES && !strcmp(gallery_catalog[index].tag, GALLERY_EGG_TAG); }
 /* An entry no Halo CE map holds (maps 0): built into gallery.pak from her Halo 2 disc (the egg, the OUTPOST female marines). */
 static inline int gallery_entry_pak_only(unsigned index) { return gallery_entry_is_egg(index) || (index < GALLERY_ENTRIES && !strncmp(gallery_catalog[index].tag, "outpost\\bodies\\", 15)); }
-/* The clip an entry starts on, by name, when its graph has it (her ask 2026-10-25): both Chiefs and the female marines "stand rifle move-front",
- * Cortana none (her idle by the default rule), the pilot's own "idle"; NULL: gallery_default_clip's rule (the stand idle). build_gallery.py gives the Halo CE
- * Chief the gameplay graph, the Halo 2 Chief his play body on that graph, the female marines and Spartans on that graph too, the pilot's own graph (the cutscene clips of the pilot's tag: idle, aye_aye_sir, heads_up, hell_if_I_know). */
+/* The clip an entry starts on, by name, when its graph has it (her ask 2026-10-25): the female marines "stand rifle move-front", Cortana none (her idle by the
+ * default rule), the pilot's own "idle"; NULL: gallery_default_clip's rule (the stand idle). The Spartans and Chiefs start on their idle instead
+ * (gallery_entry_spartan, her ask 2026-10-27). build_gallery.py gives the Halo CE Chief the gameplay graph, the Halo 2 Chief his play body on that graph, the
+ * female marines and Spartans on that graph too, the pilot's own graph (the cutscene clips of the pilot's tag: idle, aye_aye_sir, heads_up, hell_if_I_know). */
 static inline const char *gallery_entry_clip(unsigned index) {
     static const struct { const char *tag, *clip; } want[] = {
-        { "characters\\cyborg\\cyborg", "stand rifle move-front" }, { "characters\\masterchief_h2\\masterchief_h2", "stand rifle move-front" },
         { "characters\\pilot\\pilot", "idle" },
         { "outpost\\bodies\\marine_f_3", "stand rifle move-front" }, { "outpost\\bodies\\marine_f_4", "stand rifle move-front" },
-        { "outpost\\bodies\\marine_f_5", "stand rifle move-front" }, { "outpost\\bodies\\spartan_f_6", "stand rifle move-front" },
-        { "outpost\\bodies\\mark_vi_f_7", "stand rifle move-front" },
+        { "outpost\\bodies\\marine_f_5", "stand rifle move-front" },
     };
     if (index >= GALLERY_ENTRIES) return NULL;
     for (size_t i = 0; i < sizeof(want) / sizeof(want[0]); i++) if (!strcmp(gallery_catalog[index].tag, want[i].tag)) return want[i].clip;
     return NULL;
+}
+
+/* A Spartan or Chief entry (her ask 2026-10-27: "every Spartan / Chief entry opens in its IDLE default pose"): the Halo CE Chief, the Halo 2 Chief, the OUTPOST
+ * Spartan bodies (spartan_*, mark_vi_*), anything with "chief" or "spartan" in its tag. It starts on its stand idle, looped: GALLERY_SPARTAN_IDLE_ARMED when the
+ * entry holds a weapon (gallery_entry_held: the Chief's assault rifle), else GALLERY_SPARTAN_IDLE_UNARMED; the other one when its graph lacks it, then the
+ * default rule (level.c gallery_load_entry). */
+#define GALLERY_SPARTAN_IDLE_ARMED "stand rifle idle"
+#define GALLERY_SPARTAN_IDLE_UNARMED "stand unarmed idle"
+static inline int gallery_entry_spartan(unsigned index) {
+    if (index >= GALLERY_ENTRIES) return 0;
+    const char *t = gallery_catalog[index].tag;
+    return !strcmp(t, "characters\\cyborg\\cyborg") || strstr(t, "chief") || strstr(t, "spartan") || strstr(t, "mark_vi");
 }
 
 /* The clips an entry's ANIMATION list leaves out (the n-th label as the panel shows it, NULL after the last): Cortana's run and two turn clips (her asks 2026-10-25: the run, move-front, is the
@@ -619,6 +630,29 @@ static const gallery_gradient_t gallery_gradients[GALLERY_BACKS] = {
 #define GALLERY_FIRST_GRADIENT GALLERY_BACK_DARK_GREY
 static inline const gallery_gradient_t *gallery_back_gradient(int back) { return back >= GALLERY_FIRST_GRADIENT && back < GALLERY_BACKS ? &gallery_gradients[back] : NULL; }
 /* The map whose sky backdrop `back` is, -1 for SPACE and the gradients. */
+/* The default backdrop of an entry (her ask 2026-10-27): the gradient with the best contrast to its primary colour (build_gallery.py primary_colour, in its
+ * gallery.pak row): score = |L - L'| + 2 x |chroma - chroma'| (L the Rec. 601 luma, chroma the colour less its luma, each gradient taken as the mean of its top,
+ * horizon and bottom), the highest wins, the earlier gradient on a tie. So a blue Elite opens on a light or warm one, white weapons on a dark one.
+ * Cortana always opens on DARK GREY (level.c, her ruling). The player can still step it. */
+static inline int gallery_contrast_back(const uint8_t rgb[3]) {
+    const float r = rgb[0] * (1.0f / 255.0f), g = rgb[1] * (1.0f / 255.0f), b = rgb[2] * (1.0f / 255.0f);
+    const float l = 0.299f * r + 0.587f * g + 0.114f * b;
+    int best = GALLERY_BACK_DARK_GREY;
+    float best_score = -1.0f;
+    for (int k = GALLERY_FIRST_GRADIENT; k < GALLERY_BACKS; k++) {
+        const gallery_gradient_t *gr = &gallery_gradients[k];
+        float c[3];
+        for (int i = 0; i < 3; i++) {
+            const int sh = 16 - 8 * i;
+            c[i] = (float)(((gr->top >> sh) & 255u) + ((gr->horizon >> sh) & 255u) + ((gr->bottom >> sh) & 255u)) * (1.0f / 765.0f);
+        }
+        const float lb = 0.299f * c[0] + 0.587f * c[1] + 0.114f * c[2];
+        const float dr = (r - l) - (c[0] - lb), dg = (g - l) - (c[1] - lb), db = (b - l) - (c[2] - lb);
+        const float score = shz_fabsf(l - lb) + 2.0f * shz_sqrtf(dr * dr + dg * dg + db * db);
+        if (score > best_score) { best_score = score; best = k; }
+    }
+    return best;
+}
 static inline int gallery_back_sky_map(int back) { return back >= GALLERY_BACK_SKY && back < GALLERY_BACK_SKY + GALLERY_SKY_MAPS ? back - GALLERY_BACK_SKY : -1; }
 /* The next usable backdrop from cur in direction dir (+1 / -1); usable: bit per GALLERY_BACK_*. Every gradient is always usable (SPACE and SKY depend on the map). */
 static inline int gallery_back_step(int cur, int dir, unsigned usable) {

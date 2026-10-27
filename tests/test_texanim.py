@@ -237,13 +237,15 @@ class LayerTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<I", out, off)[0], 1933)
         self.assertEqual(out[:104], v3[:104])
 
-    def test_only_the_gallery_converts_layers_and_the_runtime_gates_them(self):
+    def test_device_driven_models_carry_layers_and_the_game_draws_them(self):
         conv = (Path(__file__).resolve().parents[1] / "tools/assets/convert_models.py").read_text(encoding="utf-8")
-        self.assertIn("        if GALLERY:   # the viewer's CE layers", conv)
+        self.assertIn("if ta.IN_DEVICE in ta.MODEL_HEADER.unpack_from(texanim_sec, 0)[3:7]:", conv)   # every build, device-driven models only
+        self.assertNotIn("if GALLERY:   # the viewer's CE layers", conv)
         level = (Path(__file__).resolve().parents[1] / "src/level.c").read_text(encoding="utf-8")
-        self.assertIn("if (ta_layers_on && m->ta_layer && translucent)", level)
-        self.assertEqual(level.count("ta_layers_on = gallery_halo[GH_B_CE] > 0.5f;"), 1)   # only the viewer turns them on
-        self.assertIn("ta_layers_on = 0;", level)
+        self.assertIn("if (ta_layers_on && m->ta_layer && translucent && texanim_device_driven(&m->ta_hdr))", level)
+        self.assertIn("static int ta_layers_on = 1;", level)   # the game draws them
+        self.assertEqual(level.count("ta_layers_on = gallery_halo[GH_B_CE] > 0.5f;"), 1)   # the viewer's toggle around its own draw
+        self.assertIn("ta_layers_on = 1;   /* CE PULSE back to the game's rule */", level)
         self.assertIn("m->ta_layer[i].pad[0] = find_entry(m->ta_layer[i].tag, 0);", level)
         self.assertIn("const float turns = gallery_on ? gallery_pulse_turns : texanim_t * h[GH_B_SPEED];", level)   # her PULSE in the game
 

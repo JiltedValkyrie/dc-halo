@@ -608,6 +608,23 @@ class WiringTests(unittest.TestCase):
             self.assertIn(word, docs)
         self.assertIn("HXYZ", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
 
+    def test_spartans_open_in_their_idle(self):
+        g = function("gallery_load_entry")
+        self.assertIn("if (gallery_entry_spartan(index)) {", g)
+        self.assertIn("named = gallery_clip_find(&m->graph->set, gallery_clips, clips, armed ? GALLERY_SPARTAN_IDLE_ARMED : GALLERY_SPARTAN_IDLE_UNARMED);", g)
+        self.assertIn('#define GALLERY_SPARTAN_IDLE_ARMED "stand rifle idle"', (ROOT / "src/gallery.h").read_text(encoding="utf-8"))
+
+    def test_default_backdrop_contrasts_with_the_model(self):
+        # her ask 2026-10-27: Cortana on DARK GREY, every other entry on the gradient with the best contrast to its baked primary colour
+        g = function("level_gallery")
+        self.assertIn("if (cortana) back = GALLERY_BACK_DARK_GREY;", g)
+        self.assertIn("else if (gr && gr->has_primary) back = gallery_contrast_back(gr->primary);", g)
+        self.assertIn('printf("GALLERY backdrop: %s for %s (primary %02x%02x%02x%s)', g)
+        self.assertIn("uint8_t map, var_count, primary[3], has_primary, pad[22]; } gallery_row_t;", LEVEL)
+        bg = (ROOT / "tools/assets/build_gallery.py").read_text(encoding="utf-8")
+        self.assertIn('ROW = struct.Struct("<HHIIIIIIIIBB4B22x")', bg)
+        self.assertIn("def primary_colour(blob, means):", bg)
+
     def test_sword_light_adds_a_fairy_cone_in_the_viewer(self):
         # her ask after gallery-3 (the viewer first): the held sword's light is one extra FAIRY layer of the holder, never the main cone; the game keeps it out
         light = function("gallery_sword_light")
@@ -632,7 +649,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("if (at >= SHADOW_FOOT_LAYERS) {", cap)   # full: in the weakest's place, never past the candidate cap
         self.assertIn("object_lights.c build_distant_lights :2354-2368", LEVEL)
         self.assertIn("if (!(dyn_frame.l[idx[k]].flags & DYNLIGHT_F_PORT_HELD)) { dyn_obj_main = idx[k]; dyn_obj_shadow = k; break; }", LEVEL)   # not the main cone
-        self.assertIn("for (unsigned i = 0; i < nc && n < SHADOW_FOOT_LIGHTS - 1; i++) {", function("fairy_layers"))   # 3 extra a foot after the merge
+        self.assertIn("for (unsigned i = 0; i < nc && n < SHADOW_FOOT_LIGHTS - 1; i++) out[n++] = cand[i];", function("fairy_layers"))   # 3 extra a foot, the strongest (no merge since 2026-10-27)
         self.assertIn("faint cone under the feet of the Elite", (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8"))
 
     def test_gallery_image_dual_stick(self):

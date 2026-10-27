@@ -65,7 +65,7 @@ HERO512_DATA_INDEX = 0xB0
 MASK_LEVELS = (rs.ENV_LEVEL_RING, rs.ENV_LEVEL_SKY_RING)   # the env records whose ext bits 8..31 name a mask bitmap (src/env_levels.h)
 GRAPH_KEY = 0x80000000
 RAW_BUDGET_DEFAULT = 0           # KB of one entry's maps resident in VRAM at most when its base maps are 16 bit. 0 = every gallery map is VQ (her ruling 2026-10-25: the 1100 KB raw rule was a mistake, Keyes' 972 KB raw maps failed to upload and the viewer crawled)
-ROW = struct.Struct("<HHIIIIIIIIBB26x")   # 64 B: ... anim_count, var_off, map, var_count
+ROW = struct.Struct("<HHIIIIIIIIBB4B22x")   # 64 B: ... anim_count, var_off, map, var_count, primary r g b + 1 (primary_colour; 0 0 0 0 none)
 assert ROW.size == 64
 VAR = struct.Struct("<24s12B12x")   # 48 B colour variant: name, the four change colours rgb888 (white = none)
 assert VAR.size == 48
@@ -223,11 +223,15 @@ def setup_bitmaps(m, name):
     cbm.GALLERY_RAW.clear()
 
 
-def encode_maps(m, tag_ids, raw_budget_kb):
-    """-> {source tag id: (row fields..., blob)} for bitmap 0 of each tag, the base maps raw 16 bit while the total stays within the budget."""
+def encode_maps(m, tag_ids, raw_budget_kb, means=None):
+    """-> {source tag id: (row fields..., blob)} for bitmap 0 of each tag, the base maps raw 16 bit while the total stays within the budget.
+    means: if given, {source tag id: mean (r, g, b) 0..1 of bitmap 0's picture} (primary_colour)."""
     first = {}
     for t in sorted(tag_ids):
         info, ents = cbm.convert_tag(m, m.tags[t])
+        if means is not None and ents and ents[0] is not None and len(ents[0]) > 9 and ents[0][9] is not None:
+            from PIL import ImageStat
+            means[t] = tuple(c / 255.0 for c in ImageStat.Stat(ents[0][9].convert("RGB")).mean[:3])
         if ents and ents[0] is not None:
             first[t] = ents[0][:9] + (None,)   # the decoded picture is not kept: 58 entries of them would fill the memory
     total = sum(len(e[8]) for e in first.values())
@@ -251,6 +255,55 @@ def encode_maps(m, tag_ids, raw_budget_kb):
     return first, upgrades
 
 
+def cc_means(m, tag, variants, means):
+    """means with each change-colour base map replaced by the mean of its copy tinted by the model's DEFAULT change colour (the first actor variant's,
+    cc_variants) through its multipurpose mask (convert_bitmaps' cc copy, as cc_copies bakes it): an Elite is judged by its blue armour, not its grey base
+    map. Any model with a change-colour soso counts (not only CC_BITMAP_MODELS); no variants (no actor uses the model): means unchanged."""
+    if not variants:
+        return means
+    from PIL import ImageStat
+    out = dict(means)
+    cols = variants[0][1]
+    for sh in tag.node["shaders"]:
+        src = cm.cc_vertex_source(sh["shader"], tag.path, (tag.path,))
+        if src is None or cols[src] == (255, 255, 255):
+            continue
+        n = sh["shader"].tag.node
+        base, mask = n["base map"].tag, n["multipurpose map"].tag
+        if base is None or base.index not in means:
+            continue
+        _, ents = cbm.convert_tag(m, base, ([c / 255.0 for c in cols[src]], mask))
+        if ents and ents[0] is not None and len(ents[0]) > 9 and ents[0][9] is not None:
+            out[base.index] = tuple(c / 255.0 for c in ImageStat.Stat(ents[0][9].convert("RGB")).mean[:3])
+    return out
+
+
+def primary_colour(blob, means):
+    """The entry's primary colour for its default backdrop (her ask 2026-10-27; level.c gallery_contrast_back): the mean colour of each part's base map
+    weighted by the part's index count (its share of the surface, roughly), the opaque parts (shader kind 0) only when there are any; (r, g, b) 0..255,
+    None when no part has a base map with a picture. Deterministic: the converter's blob and the bitmaps' own pixels."""
+    sh, n, _, _, _, _ = sections(blob)
+    h = struct.unpack_from("<8H", blob, 4)
+    parts_off = struct.unpack_from("<9I", blob, 36)[6]
+    sums = {True: [0.0, 0.0, 0.0, 0.0], False: [0.0, 0.0, 0.0, 0.0]}
+    for k in range(h[6]):
+        shader, _, _, _, _, ni = struct.unpack_from("<hHIIII", blob, parts_off + k * 40)
+        if shader < 0 or shader >= n:
+            continue
+        kind, base = struct.unpack_from("<H", blob, sh + shader * 16 + 6)[0], struct.unpack_from("<I", blob, sh + shader * 16 + 8)[0]
+        rgb = means.get(base)
+        if rgb is None or not ni:
+            continue
+        acc = sums[kind == 0]
+        for c in range(3):
+            acc[c] += rgb[c] * ni
+        acc[3] += ni
+    acc = sums[True] if sums[True][3] else sums[False]
+    if not acc[3]:
+        return None
+    return tuple(int(round(255.0 * acc[c] / acc[3])) for c in range(3))
+
+
 def build_iso_entry(entry, assets, raw_budget_kb, variants=None):
     mapname = next(MAPS[i] for i in range(len(MAPS)) if entry["maps"] >> i & 1)
     m = get_map(mapname)
@@ -265,9 +318,11 @@ def build_iso_entry(entry, assets, raw_budget_kb, variants=None):
         cm.GALLERY = False
     setup_bitmaps(m, mapname)
     src_ids = bitmap_ids(blob)
-    maps, upgrades = encode_maps(m, src_ids, raw_budget_kb)
+    means = {}
+    maps, upgrades = encode_maps(m, src_ids, raw_budget_kb, means)
     variants = [(n, [tuple(c) for c in cols]) for n, cols in variants] if variants else cc_variants(m, tag, single=True)   # every map's actors (collect_variants), else this map's
-    stats = dict(stats, variants=variants, copies=cc_copies(m, tag, variants))
+    primary = primary_colour(blob, cc_means(m, tag, variants, means))   # the change-colour armour judged by its default colour (her ask 2026-10-27)
+    stats = dict(stats, variants=variants, copies=cc_copies(m, tag, variants), primary=primary)
     if entry["tag"] == CYBORG:
         stats["anims"] = chief_anims(assets)
     elif entry["tag"] in OWN_GRAPH:
@@ -737,7 +792,7 @@ def main(argv):
             body += VAR.pack(name.encode("ascii", "replace"), *[v for c in cols for v in c])
         rows.append(dict(catalog=entry["index"], flags=stats.get("row_flags", 1 if arows else 0), model_tag=ids.model, model_off=model_off, model_size=len(local_blob),
                          tex_off=tex_off, tex_count=len(tex_rows), anim_off=anim_off, anim_count=len(arows), map=MAPS.index(mapname),
-                         var_off=var_off, var_count=len(variants)))
+                         var_off=var_off, var_count=len(variants), primary=stats.get("primary")))
         report.append(dict(label=entry["label"], map=mapname, triangles=stats.get("triangles"), vertices=stats.get("vertices"), model_bytes=len(local_blob),
                            maps=details, map_bytes=sum(d["bytes"] for d in details), animations=len(arows) > 0, anim_bytes=sum(len(b) for _, b in arows),
                            variants=[n for n, _ in variants], shadow_proxy_bytes=len(proxy) if proxy else 0,
@@ -747,8 +802,10 @@ def main(argv):
     hdr_size = (64 + ROW.size * len(rows) + 31) & ~31
     head = bytearray(b"DCGP" + struct.pack("<III", 1, len(rows), 0) + b"\0" * 48)
     for r in rows:
+        pc = r.get("primary")
         head += ROW.pack(r["catalog"], r["flags"], r["model_tag"], hdr_size + r["model_off"], r["model_size"], hdr_size + r["tex_off"], r["tex_count"],
-                         hdr_size + r["anim_off"], r["anim_count"], hdr_size + r["var_off"] if r["var_off"] else 0, r["map"], r["var_count"])
+                         hdr_size + r["anim_off"], r["anim_count"], hdr_size + r["var_off"] if r["var_off"] else 0, r["map"], r["var_count"],
+                         *(tuple(pc) + (1,) if pc else (0, 0, 0, 0)))
     head += b"\0" * (hdr_size - len(head))
     # the sections hold absolute offsets already computed relative to the body: shift the texture and animation rows by the header size
     blob = bytearray(body)

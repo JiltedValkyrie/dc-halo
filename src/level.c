@@ -5729,7 +5729,9 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
     m->cortana = is_cortana_model_name(name);
     soft_model_flags(m);
     m->holo = name && (!strcmp(name, "scenery\\cortana_chip\\cortana_chip") || !strcmp(name, "cinematics\\effects\\cortana effects\\cortana effects"));
-    m->character = name && !strncmp(name, "characters\\", 11);
+    /* The OUTPOST bodies' viewer rows (gallery.h "outpost\\bodies\\...": the female marines and Spartans) are characters too, as ff_bodies_load makes them in the game:
+     * without it the viewer gave them the round blob, no FAIRY foot cones (gallery_shadow_capture), no limb or soft shadows. */
+    m->character = name && (!strncmp(name, "characters\\", 11) || !strncmp(name, "outpost\\bodies\\", 15));
     m->ff_low_far = firefight_mode && ff_roster_enemy_model(name) && model_far_lighter(m);   /* OUTPOST / FIREFIGHT: Halo's super low at every range (draw_models) */
     m->shadow_hero = shadow_hero_kind(name);
     shadow_model_flags(m, name);
@@ -7870,7 +7872,7 @@ static void texanim_object(const model_t *m, const placement_t *pl, uint32_t abs
 /* The transform of a part's shader this frame, NULL when it does not animate. */
 static int ta_force_uv;          /* the viewer's PULSE FLOW: apply the uv of a fade-only record too */
 static const texanim_rec_t *ta_layer_rec;   /* an extra layer's pass (draw_regions): texanim_part evaluates its record instead of the shader's */
-static int ta_layers_on;   /* draw the extra layers: set only around the viewer's draw (BRIDGE > CE PULSE), 0 in every game frame */
+static int ta_layers_on = 1;   /* draw the extra layers (her approval 2026-10-27: the game too); the viewer's BRIDGE > CE PULSE sets it around its draw, back to 1 after */
 static const float *ta_rgb;      /* the viewer's BRIDGE TINT: per channel x the gain, NULL the game's */
 static const texanim_rec_t *texanim_part(const model_t *m, const uint8_t *part, texanim_xf_t *t) {
     int16_t shader;
@@ -8961,9 +8963,7 @@ static struct { int on; float pos[3], rgb[3], inv_r2; } cortana2_inner;
  * parts (sh4der_header, untextured) at rgb x SOLID x s, so her see-through bands glow too. Set only around the viewer's draw of her (gallery_model_pass),
  * off everywhere else. Cost: about 30 FPU ops and one FSRRA a vertex in the pass she already has; SOLID transforms and submits her alpha parts twice. */
 #define CORTANA_SHADE_NODES 64
-static struct { int on, solid_pass, rim_pass; float rgb[3], inv_feather, solid, rim; uint32_t groups; unsigned nodes; float eye[CORTANA_SHADE_NODES][3]; } cortana_shade;
-/* The viewer's RIM (gallery_ui.h): the lead's mock tints (docs/plans/DREAMCAST_MAGIC.md): glancing and facing colour x brightness. */
-static const float cortana_rim_para[3] = { 0.92f * 0.15f, 0.99f * 0.15f, 1.00f * 0.15f }, cortana_rim_perp[3] = { 0.65f * 0.10f, 0.88f * 0.10f, 1.00f * 0.10f };
+static struct { int on, solid_pass; float rgb[3], inv_feather, solid; uint32_t groups; unsigned nodes; float eye[CORTANA_SHADE_NODES][3]; } cortana_shade;
 /* Her 41 nodes (a10 characters\cortana\cortana = b40 halo_enhanced, halotags node list) onto SHADE's groups: the face frames (eyebrows, eyelids,
  * jaw, lips, mouth) and the neck with the head, the four hair frames as HAIR, the fingers with their hand. */
 static const uint8_t cortana_shade_group[41] = {
@@ -9057,16 +9057,7 @@ static __attribute__((noinline)) void cortana2_part_vertices(const uint8_t *src,
             const float att = shz_saturatef(1.0f - shz_mag_sqr3f(v[0] - cortana2_inner.pos[0], v[1] - cortana2_inner.pos[1], v[2] - cortana2_inner.pos[2]) * cortana2_inner.inv_r2);
             for (int c = 0; c < 3; c++) o[5 + c] = shz_fminf(1.0f, shz_fmaf(cortana2_inner.rgb[c] * brightness, att, level));
         }
-        if (cortana_shade.rim_pass) {   /* the viewer's RIM pass: f = (n . v)^2, glancing to facing tint, nothing else */
-            const uint8_t *vb = (const uint8_t *)v;
-            const unsigned n = vb[20] < cortana_shade.nodes ? vb[20] : 0u;
-            const int8_t *nr = (const int8_t *)(vb + 12);
-            const float *e = cortana_shade.eye[n];
-            const float dx = e[0] - v[0], dy = e[1] - v[1], dz = e[2] - v[2];
-            const float c = shz_saturatef(shz_dot6f((float)nr[0], (float)nr[1], (float)nr[2], dx, dy, dz) * (1.0f / 127.0f) * shz_inv_sqrtf_fsrra(shz_mag_sqr3f(dx, dy, dz)));
-            const float f = c * c;
-            for (int k = 0; k < 3; k++) o[5 + k] = shz_fminf(1.0f, shz_lerpf(cortana_rim_para[k], cortana_rim_perp[k], f) * cortana_shade.rim);
-        } else if (cortana_shade.on) {   /* the viewer's SHADE: the camera-facing glow (the SOLID pass: that glow alone) */
+        if (cortana_shade.on) {   /* the viewer's SHADE: the camera-facing glow (the SOLID pass: that glow alone) */
             const uint8_t *vb = (const uint8_t *)v;
             const unsigned n = vb[20] < cortana_shade.nodes ? vb[20] : 0u;
             const unsigned g = n < 41 ? cortana_shade_group[n] : SHG_TORSO;
@@ -10859,15 +10850,6 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 continue;
             }
             uint8_t kind = m->kind[shader];
-            if (cortana_shade.rim_pass) {   /* the viewer's RIM pass: her alpha parts only, untextured and added, cortana2_part_vertices colours them */
-                if (kind != 1 || pose_part_culled(m, part)) continue;
-                prim_world(&sh4der_header);
-                draw_kind = 1;
-                draw_alpha = 255;
-                draw_part(m, part, use_lighting, m->cull[shader], NULL);
-                draw_kind = 0;
-                continue;
-            }
             const int sh4 = translucent && kind == 2 && shader < 32 && (m->sh4der_mask >> shader & 1u);   /* SH4DER-DC: untextured, its map is never looked up */
             int tex_scope = m->character ? TEXCAP_SCOPE_ACTOR : TEXCAP_SCOPE_NONE;   /* the performance cap reaches actors only */
             gpu_texture *t = sh4 ? NULL : texture_for_scope(m->num_limit[shader] ? numeric_entry(m, (unsigned)shader) : m->tex[shader], tex_scope);
@@ -10927,7 +10909,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 draw_sh4der = 1;
             }
             draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL);
-            if (ta_layers_on && m->ta_layer && translucent)   /* CE PULSE: the shader's extra layers, each its own added pass */
+            if (ta_layers_on && m->ta_layer && translucent && texanim_device_driven(&m->ta_hdr))   /* CE PULSE: a device-driven model's extra layers (the bridge decks), each its own added pass */
                 for (unsigned li = 0; li < m->ta_layer_count; li++) {
                     const texanim_layer_t *L = &m->ta_layer[li];
                     gpu_texture *lt = L->rec.index == (uint16_t)shader && L->pad[0] >= 0 ? texture_for(L->pad[0]) : NULL;
@@ -10937,7 +10919,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                     draw_part(m, part, use_lighting, m->cull[shader], NULL);
                     ta_layer_rec = NULL;
                 }
-            if (CORTANA2 && m->cortana && kind == 1 && translucent && cortana_shade.on && cortana_shade.solid > 0.0f && !cortana_shade.rim_pass) {   /* the viewer's SHADE SOLID: her see-through bands glow */
+            if (CORTANA2 && m->cortana && kind == 1 && translucent && cortana_shade.on && cortana_shade.solid > 0.0f) {   /* the viewer's SHADE SOLID: her see-through bands glow */
                 const pvr_poly_hdr_t *rh = rain_hdr;
                 rain_hdr = NULL;   /* no second code rain */
                 cortana_shade.solid_pass = 1;
@@ -14504,8 +14486,9 @@ static void shadow_colour(const objlight_lighting_t *L, int vehicle, float out[3
 static float shd_dark;   /* VERBOSE log: the darkness (OpenCE's 1 - brightness of the shadow colour, it needs more than 0.19) of the last caster that was too dim */
 static unsigned shd_why[6];   /* VERBOSE log: shadow_prepare calls, no lighting, intensity under 0.004 (a dim room), a zero size, no floor under the ray, prepared */
 /* FAIRY's extra layers of one character (shadow.h SHADOW_FOOT_LAYERS): its further lights' cones (fairy_capture's xlight / xweight) and, under a lamp, the room's own
- * light (a distant light: SHADOW_FOOT_LAYER_FAR), the faintest last, each kept only if its direction across the floor differs from the main cone's and every kept one's
- * (shadow_foot_layer_distinct). v: a position (positional) or the light's travel direction. Returns the count, up to SHADOW_FOOT_LAYERS. */
+ * light (a distant light: SHADOW_FOOT_LAYER_FAR), strongest first, at most SHADOW_FOOT_LIGHTS - 1. No merge (her ruling 2026-10-27, the whole game: "it's jarring when
+ * they disappear"): two lights whose cones overlap both cast one; it was dropped within 15 degrees of a kept cone (shadow_foot_layer_distinct, which the library keeps).
+ * v: a position (positional) or the light's travel direction. Returns the count, up to SHADOW_FOOT_LAYERS. */
 typedef struct { float v[3], w; uint8_t positional; } fairy_layer_t;
 static unsigned fairy_layers(const fairy_figure_t *f, const float room[3], fairy_layer_t out[SHADOW_FOOT_LAYERS]) {
     fairy_layer_t cand[SHADOW_FOOT_LAYERS + 1];
@@ -14522,18 +14505,8 @@ static unsigned fairy_layers(const fairy_figure_t *f, const float room[3], fairy
     }
     for (unsigned i = 1; i < nc; i++)   /* strongest first (a handful of entries) */
         for (unsigned j = i; j > 0 && cand[j].w > cand[j - 1].w; j--) { const fairy_layer_t t = cand[j]; cand[j] = cand[j - 1]; cand[j - 1] = t; }
-    float kept[SHADOW_FOOT_LAYERS + 1][3];   /* the travel directions at the first foot: the main cone's, then each kept layer's */
-    for (int a = 0; a < 3; a++) kept[0][a] = f->lit ? f->foot[0][a] - f->light[a] : room[a];
-    unsigned nk = 1, n = 0;
-    for (unsigned i = 0; i < nc && n < SHADOW_FOOT_LIGHTS - 1; i++) {   /* up to SHADOW_FOOT_LIGHTS lights a foot with the main one (her tiers 2026-10-25) */
-        float away[3];
-        for (int a = 0; a < 3; a++) away[a] = cand[i].positional ? f->foot[0][a] - cand[i].v[a] : cand[i].v[a];
-        unsigned same = 0;
-        for (unsigned k = 0; k < nk && !same; k++) same = !shadow_foot_layer_distinct(away, kept[k]);
-        if (same) continue;
-        memcpy(kept[nk++], away, sizeof(away));
-        out[n++] = cand[i];
-    }
+    unsigned n = 0;
+    for (unsigned i = 0; i < nc && n < SHADOW_FOOT_LIGHTS - 1; i++) out[n++] = cand[i];   /* up to SHADOW_FOOT_LIGHTS lights a foot with the main one (her tiers 2026-10-25) */
     return n;
 }
 
@@ -27558,7 +27531,7 @@ static void gallery_close_map(void) {
  * every tag id renumbered into its own id space (0x800000 and up), its bitmaps as pak_texture rows with absolute offsets, and its animation table (DCAP) with
  * the rig row and the graph. The viewer opens a map as before for the backdrops (the map's own bitmaps.pak is the first part of `entries`), and appends the
  * entry's rows after it. */
-typedef struct { uint16_t catalog, flags; uint32_t model_tag, model_off, model_size, tex_off, tex_count, anim_off, anim_count, var_off; uint8_t map, var_count, pad[26]; } gallery_row_t;
+typedef struct { uint16_t catalog, flags; uint32_t model_tag, model_off, model_size, tex_off, tex_count, anim_off, anim_count, var_off; uint8_t map, var_count, primary[3], has_primary, pad[22]; } gallery_row_t;   /* primary: build_gallery.py primary_colour (has_primary 0: none) */
 _Static_assert(sizeof(gallery_row_t) == 64, "gallery.pak row");
 /* A colour variant of the model on show (build_gallery.py cc_variants, 47's change colours): the actv's picker name and its four change colours, rgb888. */
 typedef struct { char name[24]; uint8_t rgb[4][3]; uint8_t pad[12]; } gallery_var_t;
@@ -28232,7 +28205,12 @@ static int gallery_load_entry(unsigned index) {
             for (unsigned h = 0; gallery_entry_hidden_clip(index, h); h++) clips = gallery_clips_drop(&m->graph->set, gallery_clips, clips, gallery_entry_hidden_clip(index, h));   /* gallery.h: Cortana's two turn clips */
             for (int i = 0; i < clips; i++) if (gallery_clips[i] == m->idle) start = i + 1;
             if (m->character) start = gallery_default_clip(&m->graph->set, gallery_clips, clips, m->idle);   /* a character never starts in the bind pose when it has any fitting clip */
-            const int named = gallery_clip_find(&m->graph->set, gallery_clips, clips, gallery_entry_clip(index));   /* her picks (gallery.h gallery_entry_clip): the run */
+            int named = gallery_clip_find(&m->graph->set, gallery_clips, clips, gallery_entry_clip(index));   /* her picks (gallery.h gallery_entry_clip) */
+            if (gallery_entry_spartan(index)) {   /* her ask 2026-10-27: a Spartan / Chief opens in its stand idle, looped: armed with a held weapon, else unarmed */
+                const int armed = gallery_entry_held(index) != NULL;
+                named = gallery_clip_find(&m->graph->set, gallery_clips, clips, armed ? GALLERY_SPARTAN_IDLE_ARMED : GALLERY_SPARTAN_IDLE_UNARMED);
+                if (!named) named = gallery_clip_find(&m->graph->set, gallery_clips, clips, armed ? GALLERY_SPARTAN_IDLE_UNARMED : GALLERY_SPARTAN_IDLE_ARMED);
+            }
             if (named) start = named;
         }
         if (row && (row->flags & GALLERY_ROW_START_FIRST) && !start && clips > 0) start = 1;   /* a pose entry (66's H2 Chief): its first clip, not the bind pose */
@@ -28555,8 +28533,7 @@ static void cortana_shade_prepare(const model_t *m) {
     const float x = shz_saturatef((GALLERY_SHADE_FADE_FAR - dist) * (1.0f / (GALLERY_SHADE_FADE_FAR - GALLERY_SHADE_FADE_NEAR)));
     const float fade = x * x * shz_fmaf(x, -2.0f, 3.0f);
     cortana_shade.on = h[GH_SH_INT] > 0.0f && fade > 0.0f;   /* faded out: no per-vertex SHADE work and no SOLID pass at all */
-    cortana_shade.rim = h[GH_RIM_ON] > 0.5f ? h[GH_RIM_INT] * brightness : 0.0f;
-    if (!cortana_shade.on && !(cortana_shade.rim > 0.0f)) return;
+    if (!cortana_shade.on) return;
     float rgb[3];
     gallery_hsv_rgb(h[GH_SH_HUE], h[GH_SH_SAT], rgb);
     for (int c = 0; c < 3; c++) cortana_shade.rgb[c] = rgb[c] * h[GH_SH_INT] * fade * brightness;   /* the SOLID pass reads rgb too: it fades with it */
@@ -28675,16 +28652,9 @@ static void gallery_model_pass(int translucent) {
         gallery_halo_draw(m, gallery_halo + GH_HAND, GALLERY_HALO_LHAND_NODE, gallery_lhand_bind, 1.0f);
         gallery_halo_draw(m, gallery_halo + GH_HAND, GALLERY_HALO_RHAND_NODE, gallery_rhand_bind, -1.0f);   /* Y mirrored: the same set on both hands */
     }
-    if (translucent && !pose_skip && CORTANA2 && m->cortana && cortana_shade.rim > 0.0f) {   /* RIM: her lowest tier (Performance: the base geometry) again */
-        cortana_shade.rim_pass = 1;
-        draw_tier = MODEL_TIER_PERFORMANCE;
-        draw_regions(m, 0, 1, pl->variant);
-        cortana_shade.rim_pass = 0;
-    }
     cortana2_inner.on = 0;   /* the INNER light never outlives the viewer's draw of her */
     cortana_shade.on = 0;   /* nor SHADE */
-    cortana_shade.rim = 0.0f;   /* nor RIM */
-    ta_layers_on = 0;   /* nor CE PULSE */
+    ta_layers_on = 1;   /* CE PULSE back to the game's rule */
     draw_tier = hero_tier;
     sh4der_white = 0;
     dyn_obj.count = 0;
@@ -29579,6 +29549,14 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
                     label = gallery_catalog[list[row]].label;
                     picker = 0;
                     gallery_ui.focus = gallery_ui.dd_open = gallery_ui.help = 0;
+                    {   /* her ask 2026-10-27: Cortana on DARK GREY, every other entry on the gradient with the best contrast to its primary colour (gallery_contrast_back) */
+                        const gallery_row_t *gr = gallery_row_of(list[row]);
+                        const int cortana = CORTANA2 && placement_count && models[placements[0].model].cortana;
+                        if (cortana) back = GALLERY_BACK_DARK_GREY;
+                        else if (gr && gr->has_primary) back = gallery_contrast_back(gr->primary);
+                        printf("GALLERY backdrop: %s for %s (primary %02x%02x%02x%s)\n", gallery_back_names[back], label, gr ? gr->primary[0] : 0, gr ? gr->primary[1] : 0,
+                               gr ? gr->primary[2] : 0, cortana ? ", Cortana" : gr && gr->has_primary ? "" : ", none: kept");
+                    }
                     back = gallery_back_step(back, 0, gallery_usable);   /* a backdrop the new map lacks falls back to grey */
                     if (back < GALLERY_FIRST_GRADIENT && !(gallery_usable >> back & 1u)) back = GALLERY_BACK_GREY;   /* the gradients are always there */
                 } else label = "";

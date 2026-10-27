@@ -156,7 +156,7 @@ playing when you go back to the menu.
   then narrows the lens from 70 to 5 degrees. The near plane follows the nearest surface (down to a few millimetres), so a
   surface in front of the camera is never cut away. The readout shows the lens, the pivot and surface distances.
 - Animation: the model's own animations (the ones the game plays), from the HUD panel (START): a dropdown of every animation the model has
-  (the stand idle first when it has one), PLAY / PAUSE, RESET, and one-frame STEP and SPEED 1x, 0.5x, 0.25x (the panel has five tabs, PLAY, VIEW, LIGHT, MODEL and MORE, switched with LT / RT, or Q / E on a keyboard, so it stays short; with Cortana on show nine more, HALO, XYZ, INNER, HEAD, HXYZ, HIPS, PXYZ, HAND and HAXYZ, hold test sliders for glows at her chest, head, hips and hands and a light inside her; with an energy sword on show SWORD, TIP and TINT hold its glow's; on the torpedo bridge BRIDGE holds its energy deck's). The
+  (the stand idle first when it has one; the Master Chief and the Spartans open on their stand idle: with a rifle when they hold one), PLAY / PAUSE, RESET, and one-frame STEP and SPEED 1x, 0.5x, 0.25x (the panel has five tabs, PLAY, VIEW, LIGHT, MODEL and MORE, switched with LT / RT, or Q / E on a keyboard, so it stays short; with Cortana on show nine more, HALO, XYZ, INNER, HEAD, HXYZ, HIPS, PXYZ, HAND and HAXYZ, hold test sliders for glows at her chest, head, hips and hands and a light inside her; with an energy sword on show SWORD, TIP and TINT hold its glow's; on the torpedo bridge BRIDGE holds its energy deck's). The
   clip plays IN PLACE: nothing walks off camera (the game's walk, run and turn clips already stay put; vehicle enter / exit, dives
   and machine clips lose their root travel and net turn, keeping their height). A model with none reads NO ANIMATIONS FOR THIS
   MODEL. Orbit, move the pivot and zoom keep working while paused. STICKS: MODEL makes the sticks turn and slide the model
@@ -166,7 +166,9 @@ playing when you go back to the menu.
   HELP in the panel lists every control by your bindings.
 - Backdrops: PILLAR OF AUTUMN SPACE and the sky of every other map on the disc that has one (disc 1: HALO, TRUTH AND RECONCILIATION,
   SILENT CARTOGRAPHER; disc 2: KEYES, THE MAW), then nine gradients. Picking another map's sky loads that map under the model (a short
-  loading screen after the choice rests 0.6 s). FLOOR: MATCHING (the backdrop's colour; the default), WHITE or OFF.
+  loading screen after the choice rests 0.6 s). FLOOR: MATCHING (the backdrop's colour; the default), WHITE or OFF. Each model opens on the
+  gradient that stands out most against its own main colour (a light model on a dark or coloured one, a dark model on a light one); Cortana
+  always opens on DARK GREY. BACKDROP still changes it.
 - B goes back to the model list, and B there leaves.
 - VMU 1 reads PUSH Y TO TOGGLE HUD and any other VMU shows the Halo screen; the SWITCH WEAPON button (Y) hides or shows the HUD, and so does the VMU's own A or B button when you can reach it (not on a VMU docked in a standard pad). Each VMU shows what it
   showed before when you leave.

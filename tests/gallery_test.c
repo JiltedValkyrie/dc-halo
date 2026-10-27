@@ -363,10 +363,10 @@ int main(void) {
             gallery_ui_reset(&ui);
             ui.focus = 1;
             ui.has_cortana = 1;
-            CHECK(gallery_ui_tabs(&ui, tabs) == 18 && tabs[3] == GUI_TAB_HALO && tabs[4] == GUI_TAB_HALO_XYZ && tabs[5] == GUI_TAB_INNER && tabs[6] == GUI_TAB_HEAD &&
+            CHECK(gallery_ui_tabs(&ui, tabs) == 17 && tabs[3] == GUI_TAB_HALO && tabs[4] == GUI_TAB_HALO_XYZ && tabs[5] == GUI_TAB_INNER && tabs[6] == GUI_TAB_HEAD &&
                   tabs[7] == GUI_TAB_HEAD_XYZ && tabs[8] == GUI_TAB_HIPS && tabs[9] == GUI_TAB_HIPS_XYZ && tabs[10] == GUI_TAB_HAND && tabs[11] == GUI_TAB_HAND_XYZ &&
-                  tabs[12] == GUI_TAB_SHADE && tabs[13] == GUI_TAB_BONE1 && tabs[15] == GUI_TAB_BONE3 && tabs[16] == GUI_TAB_RIM && tabs[17] == GUI_TAB_MORE,
-                  "Cortana: PLAY, VIEW, LIGHT, HALO, XYZ, INNER, HEAD, HXYZ, HIPS, PXYZ, HAND, HAXYZ, SHADE, BONE1..3, RIM, MORE");
+                  tabs[12] == GUI_TAB_SHADE && tabs[13] == GUI_TAB_BONE1 && tabs[15] == GUI_TAB_BONE3 && tabs[16] == GUI_TAB_MORE,
+                  "Cortana: PLAY, VIEW, LIGHT, HALO, XYZ, INNER, HEAD, HXYZ, HIPS, PXYZ, HAND, HAXYZ, SHADE, BONE1..3, MORE");
             ui.has_cortana = 0; ui.has_sword = 1;
             CHECK(gallery_ui_tabs(&ui, tabs) == 10 && tabs[3] == GUI_TAB_SWORD && tabs[4] == GUI_TAB_TIP && tabs[5] == GUI_TAB_TINT && tabs[6] == GUI_TAB_ROT &&
                   tabs[7] == GUI_TAB_TPOS && tabs[8] == GUI_TAB_OSC, "the sword: SWORD, TIP, TINT, ROT, TPOS, OSC");
@@ -426,9 +426,9 @@ int main(void) {
             static const char *const want[GALLERY_HALO_LINES] = {
                 "H b0.35 s0.030 f0.60 d0.000 h230 top0 | XYZ 0.000 0.000 0.000", "L 0.000 0.000 0.025 l0.15 r0.09",
                 "HD b0.60 s0.010 f1.00 d0.015 h240 top0 | XYZ 0.000 0.000 0.030", "HP b0.30 s0.020 f1.00 d0.040 h260 top0 | XYZ 0.000 0.000 0.000",
-                "HN b0.40 s0.005 f1.00 d0.020 h240 top0 | XYZ 0.000 0.000 0.000", "SH i0.90 h250 s1.00 f1.00 so0.25 fd0.6-1.0 | bones 111111111111 | RIM 0 i1.00",
+                "HN b0.40 s0.005 f1.00 d0.020 h240 top0 | XYZ 0.000 0.000 0.000", "SH i0.90 h250 s1.00 f1.00 so0.25 fd0.6-1.0 | bones 111111111111",
                 "S s1.00 b0.20 w1.50 l0.12 f1.00 | T s0.60 b0.50 fl0.70 | C fd0.355 h230 t0.70",
-                "R r0 y0 p0 | TP 0.000 0.000 0.000 | O sp0.80 a0.90 pu6 d16 dp1.00", "B deck1.00 e2.30 h150 t1.00 ce0 | P sp1.20 a0.35 fl0.00 ph0.35" };
+                "R r0 y0 p0 | TP 0.000 0.000 0.000 | O sp0.80 a0.90 pu6 d16 dp1.00", "B deck1.00 e2.30 h150 t1.00 ce1 | P sp1.20 a0.35 fl0.00 ph0.35" };
             for (int k = 0; k < GALLERY_HALO_LINES; k++) {
                 char line[160];
                 const int len = gallery_halo_readout(v, k, line, sizeof(line));
@@ -437,6 +437,16 @@ int main(void) {
             ui.has_cortana = 0; ui.tab = GUI_TAB_HALO_XYZ; ui.row = 0;
             gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);
             CHECK(ui.tab == GUI_TAB_PLAY, "standing on a Cortana tab when she goes: back to PLAY");
+        }
+        {   /* the default backdrop (her ask 2026-10-27): the gradient with the best contrast to the entry's primary colour */
+            static const uint8_t white[3] = { 230, 230, 225 }, elite_blue[3] = { 70, 90, 140 }, dark[3] = { 25, 25, 28 };
+            const int bw = gallery_contrast_back(white), bb = gallery_contrast_back(elite_blue), bd = gallery_contrast_back(dark);
+            CHECK(bw >= GALLERY_FIRST_GRADIENT && bw < GALLERY_BACKS && bb >= GALLERY_FIRST_GRADIENT && bd >= GALLERY_FIRST_GRADIENT, "always a gradient");
+            CHECK(bw != GALLERY_BACK_STUDIO && bw != GALLERY_BACK_GREY, "white weapons: not a light backdrop (%s)", gallery_back_names[bw]);
+            CHECK(bb != GALLERY_BACK_DEEP_BLUE && bb != GALLERY_BACK_TEAL, "a blue Elite: not a blue backdrop (%s)", gallery_back_names[bb]);
+            CHECK(bd != GALLERY_BACK_DARK_GREY, "a dark model: not on dark grey (%s)", gallery_back_names[bd]);
+            CHECK(gallery_contrast_back(white) == bw, "deterministic");
+            printf("backdrops: white %s, blue %s, dark %s\n", gallery_back_names[bw], gallery_back_names[bb], gallery_back_names[bd]);
         }
         ui.tab = GUI_TAB_PLAY; ui.row = 0;
         gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);   /* a model with animations: A on ANIMATION opens the dropdown; the tab keys do nothing meanwhile */
@@ -904,8 +914,12 @@ int main(void) {
             if (!strcmp(tag, "characters\\cortana\\cortana")) cortana = i;
         }
         CHECK(pilot < GALLERY_ENTRIES && !strcmp(gallery_entry_clip(pilot), "idle"), "the pilot starts on the idle of his own graph");
-        CHECK(spartan < GALLERY_ENTRIES && gallery_catalog[spartan].tab == GALLERY_TAB_HUMANS && !strcmp(gallery_entry_clip(spartan), "stand rifle move-front"), "the female Spartan: HUMANS, the rifle run");
-        CHECK(mark < GALLERY_ENTRIES && gallery_catalog[mark].tab == GALLERY_TAB_HUMANS && !strcmp(gallery_entry_clip(mark), "stand rifle move-front"), "the female Mark VI: HUMANS, the rifle run");
+        CHECK(spartan < GALLERY_ENTRIES && gallery_catalog[spartan].tab == GALLERY_TAB_HUMANS && gallery_entry_spartan(spartan) && gallery_entry_clip(spartan) == NULL, "the female Spartan: HUMANS, a Spartan (her stand idle)");
+        CHECK(mark < GALLERY_ENTRIES && gallery_catalog[mark].tab == GALLERY_TAB_HUMANS && gallery_entry_spartan(mark) && gallery_entry_clip(mark) == NULL, "the female Mark VI: HUMANS, a Spartan (her stand idle)");
+        CHECK(cortana < GALLERY_ENTRIES && !gallery_entry_spartan(cortana) && !gallery_entry_spartan(pilot), "Cortana and the pilot are no Spartans");
+        for (unsigned i = 0; i < GALLERY_ENTRIES; i++)
+            if (!strcmp(gallery_catalog[i].tag, "characters\\cyborg\\cyborg") || !strcmp(gallery_catalog[i].tag, "characters\\masterchief_h2\\masterchief_h2"))
+                CHECK(gallery_entry_spartan(i) && gallery_entry_clip(i) == NULL, "%s: a Spartan, his stand idle", gallery_catalog[i].label);
         CHECK(gallery_entry_pak_only(spartan) && gallery_entry_pak_only(mark), "both are pak-only rows");
         CHECK(cortana < GALLERY_ENTRIES && gallery_entry_clip(cortana) == NULL, "Cortana names no start clip: her idle by the default rule");
         CHECK(!strcmp(gallery_entry_hidden_clip(cortana, 0), "STAND UNARMED MOVE-FRONT") && gallery_entry_hidden_clip(cortana, 2) && !gallery_entry_hidden_clip(cortana, 3), "Cortana hides her run and the two turns");

@@ -351,7 +351,8 @@ def census_device(names):
                 continue
             kinds, values, modes = rest_incoming(obj)
             if IN_DEVICE in kinds:
-                print(f"  model {t.index:5} {t.path:60} object {obj.cls} {obj.path}  " + " ".join(f"{'abcd'[i]}={DEVICE_MODES[modes[i]]}" for i in range(4) if kinds[i] == IN_DEVICE))
+                print(f"  model {t.index:5} {t.path:60} object {obj.cls} {obj.path}  " + " ".join(f"{'abcd'[i]}={DEVICE_MODES[modes[i]]}" for i in range(4) if kinds[i] == IN_DEVICE)
+                      + f"  extra layers {len(layer_rows(shaders))}")
 
 
 if __name__ == "__main__":
