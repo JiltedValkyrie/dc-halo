@@ -250,12 +250,12 @@ The Cortana package is the Halo 2 Cortana from the user's own Halo 2 disc, retar
    Performance (and her far LOD in every mode) the H2 low sections (1162 triangles), Balanced the high ones (1820), Fidelity the
    hollywood ones (2688). A first try decimated the hollywood mesh to 720 / 1500: fins on the arms (long triangles across the
    elbow), a broken hair bob, spiky fingers; Bungie's sections are made to deform. Her model is 158 KB per map (a10, d40).
-   Hidden layers (`hide_layers`, user boot 2026-10-20): H2 draws her depth-tested, the DC additive (ONE + ONE, no depth write;
-   the TR list autosorts, so no per-object depth pre-pass), so everything under her skin shone through: whole white eyeball
-   discs, doubled lips. Each tier drops the teeth, cuts the eyeballs where they go into the head (signed distance to the head
-   shell) and drops head-zone triangles hidden over 3x as much as shown from front views (mouth pocket, lid folds under the eye
-   caps): 1162 / 1820 / 2688 -> 1135 / 1738 / 2551 triangles. Left as is: the far cheek and ears seen through her face at an
-   angle and the back of the hair bob behind her face (real surfaces, shown from other views).
+   Hidden layers (`hide_layers`, user boot 2026-10-20): H2 draws her depth-tested, the DC without depth write (the TR list
+   autosorts, so no per-object depth pre-pass), so everything under her skin shows through: whole eyeball discs, doubled lips.
+   `hide_layers` dropped the teeth, cut the eyeballs at the head shell and dropped the mostly hidden mouth pocket and lid folds
+   (1135 / 1738 / 2551 triangles). Undone 2026-10-27 (the user: her original, unchanged model): `HIDE_LAYERS = False`, every tier
+   ships Halo 2's section as is, teeth and eyeballs included: 1162 / 1820 / 2688 triangles, 1569 / 1806 / 1999 vertices. Teeth
+   and eyes sample the same `cortana_alpha` texture, so no new bitmap. Halo 2's low section (Performance) has no eyes or teeth.
    Writes `import/prefer/characters/cortana/cortana.dcactor` (`model.obj` + `skin.json` = Fidelity, `model_<tier>.obj` +
    `skin_<tier>.json` for Performance / Balanced, listed under `"tiers"` in `actor.json`; `custom_models.build_blob` makes three
    geometries and the `model_tier.h` table) and `export/h2/cortana/preview.npz`.
