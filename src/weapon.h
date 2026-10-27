@@ -497,6 +497,7 @@ int weapon_take(weapon_t *w, unsigned kind, int loaded, int reserve, float age);
 int weapon_drop_current(weapon_t *w, unsigned *kind, int *loaded, int *reserve, float *age);
 void weapon_refill(weapon_t *w);                                    /* every carried weapon full: god mode, debug */
 unsigned weapon_give(weapon_t *w, unsigned kind, unsigned rounds);
+unsigned weapon_give_raw(weapon_t *w, unsigned kind, unsigned loaded, unsigned reserved);   /* the starting profile only: rounds written raw, no cap (players.c:4547 create_weapon) */
 unsigned weapon_add_ammo(weapon_t *w, unsigned kind, unsigned rounds);
 unsigned weapon_ammo_room(const weapon_t *w, unsigned kind);
 unsigned weapon_pickup_room(const weapon_t *w, unsigned kind);

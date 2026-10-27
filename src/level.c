@@ -23908,7 +23908,7 @@ static void give_start_profile(const start_profile_t *p, int reset, int armed) {
         int k = slot[i].tag == WPN_NONE ? -1 : weapon_kind_for_tag(slot[i].tag);
         if (k < 0) continue;
         if (first < 0) { first = k; if (clear) weapon.kind = (unsigned)k; }
-        weapon_give(&weapon, (unsigned)k, (unsigned)(slot[i].loaded + slot[i].reserved));   /* DEPARTURE: weapon_give fills the magazine to its cap (a10 bridge0 pistol 6/48 -> 12/42, the same 54 rounds) */
+        weapon_give_raw(&weapon, (unsigned)k, (unsigned)slot[i].loaded, (unsigned)slot[i].reserved);   /* players.c:4547 create_weapon: rounds raw, no cap (a10 bridge0 pistol 6/48); pickups keep weapon_add_ammo's cap */
     }
     unsigned g = gameplay.player.grenades + p->frag, pg = gameplay.player.plasma_grenades + p->plasma;
     gameplay.player.grenades = g > GP_GRENADE_MAX ? GP_GRENADE_MAX : g;
@@ -26170,9 +26170,12 @@ static void give_starting_profile(void) {
         { d->primary, d->primary_loaded, d->primary_reserved }, { d->secondary, d->secondary_loaded, d->secondary_reserved } };
     for (int i = 0; i < 2; i++) {
         int k = slot[i].tag == WPN_NONE ? -1 : weapon_kind_for_tag(slot[i].tag);
-        if (k < 0) continue;
+        if (k < 0) {
+            if (slot[i].tag != WPN_NONE) printf("Start profile: weapon tag %lu is not in this map's weapons.bin (weapon table loaded: %d)\n", (unsigned long)slot[i].tag, weapon_defs_loaded());
+            continue;
+        }
         if (first < 0) { first = k; weapon.kind = (unsigned)k; }
-        weapon_give(&weapon, (unsigned)k, (unsigned)(slot[i].loaded + slot[i].reserved));
+        weapon_give_raw(&weapon, (unsigned)k, (unsigned)slot[i].loaded, (unsigned)slot[i].reserved);   /* players.c:4547 create_weapon: rounds raw, no cap (a50 sniper 4/64) */
     }
     if (first < 0) { weapon.kind = WPN_PISTOL; weapon_give(&weapon, WPN_PISTOL, WPN_MAG + WPN_RESERVE); }
     gameplay.player.grenades = d->frag > GP_GRENADE_MAX ? GP_GRENADE_MAX : d->frag;
@@ -26241,7 +26244,7 @@ static int campaign_begin_state(unsigned difficulty) {
     if(map_data()->primary!=WPN_NONE || map_data()->secondary!=WPN_NONE) {
         /* players.c:1491 player_add_equipment: a single player spawns with the scenario's starting profile. a10's is empty (its pistol comes from the
          * cryo script's player_add_equipment, CAMP_EQUIPMENT: since MAP_STARTS P2b the scenario's bridge0_profile (mission_shoot, after the x20 scene: the old gift at the end of x20 is gone, so a watched x20 and a skipped one reach the event in the same unarmed state), pistol 6/48 = 54 rounds and no grenades, as OpenCE; before it 60 rounds and 2 grenades;
-         * weapon_give fills the magazine to the cap, so the player holds 12/42; the grenade count clamps at GP_GRENADE_MAX 4: two small departures); a30's is the assault rifle and the pistol, and no a30 script hands out weapons, so the player starts armed. */
+         * the rounds are written raw (weapon_give_raw, players.c:4547 create_weapon: 6/48, a50 sniper 4/64); the grenade count clamps at GP_GRENADE_MAX 4: one small departure); a30's is the assault rifle and the pistol, and no a30 script hands out weapons, so the player starts armed. */
         campaign_armed=1;
         give_starting_profile();
     }
@@ -26302,6 +26305,12 @@ begin_map:
         if(!map_data()->loaded && map_data_load()<0) {   /* not on this disc (release discs: a10-b40 / c10-d40) */
             const map_info_t *mi=map_info(map_current());
             snprintf(campaign_error,sizeof(campaign_error),"%s is on disc %u",mi->title,(unsigned)mi->disc);
+            goto done;
+        }
+        /* The weapon table before the start state: campaign_begin_state gives the map's starting profile by weapon tag (give_starting_profile), and level_set_map_folder reset the table to the built-in a10 pair on the map change, so every other map's tags missed and the player got the fallback pistol. The same load in load_assets then skips (weapon_defs_loaded): same table, no extra RAM. */
+        if(!weapon_defs_loaded() && weapon_defs_load_file(map_file("weapons.bin"))<0) {
+            printf("weapons.bin missing or not v4 (restage assets): campaign refused\n");
+            snprintf(campaign_error,sizeof(campaign_error),"weapons.bin missing or outdated: restage the assets");
             goto done;
         }
         if(campaign_load(&campaign,map_file(package))<0) goto done;

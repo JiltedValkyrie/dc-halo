@@ -234,6 +234,12 @@ static void bipmove_set_objects(objects_stub_fn fn, void *user) { (void)fn;(void
         main = r'''
 int main(int argc,char **argv) {
     assert(argc==3);package_path=argv[1];scene_path=argv[2];
+    {   /* level_campaign loads the map's weapons.bin before the start state; level_set_map is a stub here, so the table is loaded once, from next to the package */
+        char wpath[512];snprintf(wpath,sizeof wpath,"%s",argv[1]);
+        for(int cut=0;cut<2;cut++){char *a=strrchr(wpath,'/'),*b=strrchr(wpath,'\\');if(b>a)a=b;assert(a);*a=0;}   /* <map>/campaign/<map>.dccp -> <map> */
+        strcat(wpath,"/weapons.bin");
+        assert(weapon_defs_load_file(wpath)==0);
+    }
     campaign_snapshot_t watched;
     static gameplay_t watched_combat;
     weapon_t watched_weapon;
