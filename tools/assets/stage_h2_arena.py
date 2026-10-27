@@ -8,10 +8,11 @@ sound and sky come from the host's tags). So the converter's output goes into th
   <name>.dcb .dco .dcn .dcc   -> <host>/bsp/                     as they are
   <name>.dcm                  -> <host>/bsp/, its biped physics section replaced by the HOST's (the OpenCE mover reads the bipeds' radius, height and slopes and the
                                  player's speeds there; a Halo 2 level has no such tags). The host's own .dcm is the source: any <host>/bsp/*.dcm (the rows are per map)
-  <name>.h2bm                 -> merged into <host>/bitmaps.pak: the texture entries (synthetic tag ids, convert_h2bsp.py --tag-base) are appended; every host
-                                 entry keeps its bytes, only the table grows (and every blob offset moves by the table's growth)
-It refuses a tag id the host already uses and a host with more tags than the first Halo 2 id (the BSP material names its base bitmap by that u32; level.c find_entry
-matches it against the pak). Nothing is deleted; an existing <name>.* file or a merged pak is overwritten only with --force (a re-stage of the same arena)."""
+  <name>.h2bm                 -> <host>/bsp/ as it is: the arena's own texture pak (synthetic tag ids, convert_h2bsp.py TAG_BASES / --tag-base). The host's
+                                 bitmaps.pak is NOT touched: level.c h2_arena_textures_prepare appends these entries only in a FIREFIGHT run on this arena, so the
+                                 campaign's resident pak index (and its RAM) stays as it was
+It refuses a tag id the host's bitmaps.pak already uses and a host with more tags than the first Halo 2 id (the BSP material names its base bitmap by that u32; level.c
+find_entry matches it against the entries). Nothing is deleted; an existing <name>.* file is overwritten only with --force (a re-stage of the same arena)."""
 import argparse
 import shutil
 import struct
@@ -32,28 +33,11 @@ def read_pak(data: bytes):
     return [list(ENTRY.unpack_from(data, 8 + 32 * i)) for i in range(count)]
 
 
-def merge_bitmaps(host: bytes, h2: bytes) -> bytes:
-    """host pak + the entries of the Halo 2 pak: the host's bytes unchanged (offsets moved by the table's growth), the new blobs after them."""
-    he, ne = read_pak(host), read_pak(h2)
-    used = {e[0] for e in he}
-    clash = sorted(used & {e[0] for e in ne})
+def check_pak_clash(host_pak: bytes, h2: bytes):
+    """The Halo 2 pak's tag ids must not be in the host's bitmaps.pak (find_entry would serve the host's texture)."""
+    clash = sorted({e[0] for e in read_pak(host_pak)} & {e[0] for e in read_pak(h2)})
     if clash:
         raise ValueError(f"tag ids {clash[:5]} are in the host's bitmaps.pak already: convert again with another --tag-base")
-    old_hdr = (8 + 32 * len(he) + 31) & ~31
-    new_hdr = (8 + 32 * (len(he) + len(ne)) + 31) & ~31
-    h2_hdr = (8 + 32 * len(ne) + 31) & ~31
-    body = bytearray(host[old_hdr:])
-    while len(body) % 32:
-        body.append(0)
-    base = new_hdr + len(body)
-    rows = [e[:1] + [e[1] - old_hdr + new_hdr] + e[2:] for e in he]
-    rows += [e[:1] + [base + e[1] - h2_hdr] + e[2:] for e in ne]
-    body += h2[h2_hdr:]
-    out = bytearray(b"DCBM" + struct.pack("<I", len(rows)))
-    for r in rows:
-        out += ENTRY.pack(*r)
-    out += b"\0" * (new_hdr - len(out))
-    return bytes(out + body)
 
 
 def splice_phys(dcm: bytes, phys: bytes) -> bytes:
@@ -90,12 +74,11 @@ def stage(src: Path, host: Path, name: str, force: bool = False, objects: bool =
         raise FileExistsError(f"{host}/bsp/{name}.dcb exists: --force to stage the arena again")
     phys = host_phys(host)
     check_tag_ids(host, src / f"{stem}.h2bm")
-    merged = None
     if (src / f"{stem}.h2bm").exists():
         pak = host / "bitmaps.pak"
         if not pak.exists():
             raise FileNotFoundError(f"{pak}: the host has no bitmaps.pak")
-        merged = merge_bitmaps(pak.read_bytes(), (src / f"{stem}.h2bm").read_bytes()) if not force or not _already(pak, src / f"{stem}.h2bm") else None
+        check_pak_clash(pak.read_bytes(), (src / f"{stem}.h2bm").read_bytes())
     own = lambda s: stem if s in (".dcb", ".dco", ".dcn") or (objects and (src / f"{stem}{s}").exists()) else name   # the objects variant brings its own .dcc / .dcm when it has them (convert_h2bsp.py --objects)
     missing = [own(s) + s for s in BSP_SUFFIXES + (".dcm",) if not (src / (own(s) + s)).exists()]
     if missing:   # nothing is written unless every file is there: the host offers an arena on its .dcb alone, so a lone .dcb would be a load failure
@@ -107,9 +90,9 @@ def stage(src: Path, host: Path, name: str, force: bool = False, objects: bool =
     dcm = splice_phys((src / f"{own('.dcm')}.dcm").read_bytes(), phys)
     (host / "bsp" / f"{name}.dcm").write_bytes(dcm)
     out[f"{name}.dcm"] = len(dcm)
-    if merged is not None:
-        (host / "bitmaps.pak").write_bytes(merged)
-        out["bitmaps.pak"] = len(merged)
+    if (src / f"{stem}.h2bm").exists():
+        shutil.copyfile(src / f"{stem}.h2bm", host / "bsp" / f"{name}.h2bm")
+        out[f"{name}.h2bm"] = (host / "bsp" / f"{name}.h2bm").stat().st_size
     return out
 
 
@@ -121,13 +104,6 @@ def check_tag_ids(host: Path, h2bm: Path):
     count = struct.unpack_from("<I", (host / "tagindex.bin").read_bytes(), 4)[0]
     if ids and (min(ids) < count or max(ids) >= 65536):
         raise ValueError(f"Halo 2 tag ids {min(ids)}..{max(ids)} against the host's {count} tags: convert again with --tag-base {count + 1000}")
-
-
-def _already(pak: Path, h2bm: Path) -> bool:
-    """A re-stage: the host's pak already holds this arena's tag ids (same set), so it is left as it is."""
-    have = {e[0] for e in read_pak(pak.read_bytes())}
-    new = {e[0] for e in read_pak(h2bm.read_bytes())}
-    return new <= have
 
 
 def main(argv=None):

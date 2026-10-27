@@ -325,7 +325,7 @@ FIREFIGHT_BSP_SUFFIXES = (".dcb", ".dcv", ".dco", ".dcn", ".dlu", ".dcc", ".dcl"
 
 
 # H2b (Halo: DCE DEPARTURE, docs/plans/H2B_WAR_GAMES.md): the Halo 2 war game arenas, assets_build/h2/<name> (tools/assets/convert_h2bsp.py --out), staged into the FIREFIGHT hosts
-# that offer them (arena_bake.py H2_ARENAS: the hosts of its rows): bsp/<name>.* beside the host's own BSPs, the host's biped rows in the .dcm, the textures in the host's bitmaps.pak.
+# that offer them (arena_bake.py H2_ARENAS: the hosts of its rows): bsp/<name>.* beside the host's own BSPs, the host's biped rows in the .dcm, its own textures in bsp/<name>.h2bm (the host's bitmaps.pak untouched: no campaign RAM).
 
 
 def stage_h2_arenas(host, dst):
