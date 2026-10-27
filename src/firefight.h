@@ -594,9 +594,32 @@ static inline int ff_oct_sweep(const float la[3], const float lb[3], const float
         if (t0 > t1) return 0;
     }
     if (t1 <= 0.0f || t0 >= 1.0f) return 0;   /* behind it, or short of it */
-    hit->fraction = t0 > 0.0f ? t0 : 0.0f;
-    hit->normal[0] = nrm[0]; hit->normal[1] = nrm[1]; hit->normal[2] = nrm[2];
-    return 1;
+    if (t0 > 0.0f) {
+        hit->fraction = t0;
+        hit->normal[0] = nrm[0]; hit->normal[1] = nrm[1]; hit->normal[2] = nrm[2];
+        return 1;
+    }
+    /* t0 <= 0: the start is ON the grown shape (the slide left it exactly at the contact, so float noise puts it a hair inside). The slab method's largest entry is then any slab
+     * behind the body, not the face it touches: the slide clipped the move against that wrong normal, then the next, and every bump ended at fraction 0 with the move used up
+     * (her report 2026-10-27: stuck on props in OUTPOST / FIREFIGHT, tests/firefight_props_slide_test.c). OpenCE's features block only a move that goes INTO the face the point lies on
+     * (physics/collisions.c collision_move_point :1273 via collision_features_test_vector; src/bipmove.c prism_test_vector) and the rest of the move is clipped to that plane
+     * (clip_velocity_to_plane :1227) and goes on: so here a start on the surface is a contact only with a face it touches and moves into, the one it moves into fastest. */
+    {
+        const float touch = 2e-3f;   /* > the caller's 1e-4 inside band and the clip's 0.001 push-off */
+        const float mx = lb[0] - la[0], my = lb[1] - la[1], mz = lb[2] - la[2];
+        float best = 1e-6f + 2e-3f * shz_sqrtf(mx * mx + my * my + mz * mz);   /* the inside branch's float noise of a clipped move (ff_prop_trace) */
+        int found = 0;
+        for (int i = 0; i < 5; i++) {
+            const float n0 = i < 4 ? ff_oct_dir[i][0] : 0.0f, n1 = i < 4 ? ff_oct_dir[i][1] : 0.0f, n2 = i < 4 ? 0.0f : 1.0f;
+            const float lo = i < 4 ? -(e[i + 4] + r) : -1e3f, hi = i < 4 ? e[i] + r : top;
+            const float sa = la[0] * n0 + la[1] * n1 + la[2] * n2, d = (lb[0] - la[0]) * n0 + (lb[1] - la[1]) * n1 + (lb[2] - la[2]) * n2;
+            if (sa >= hi - touch && -d > best) { best = -d; found = 1; hit->normal[0] = n0; hit->normal[1] = n1; hit->normal[2] = n2; }
+            if (sa <= lo + touch && d > best) { best = d; found = 1; hit->normal[0] = -n0; hit->normal[1] = -n1; hit->normal[2] = -n2; }
+        }
+        if (!found) return 0;   /* on the surface and leaving it, or sliding along it: free */
+        hit->fraction = 0.0f;
+        return 1;
+    }
 }
 
 /* A body's sweep against one live prop: its octagon (ff_kind_shape) turned by the yaw, centred on the prop's spot, from its floor (p->fz) up to its top, grown by the radius. Returns 1 and fills

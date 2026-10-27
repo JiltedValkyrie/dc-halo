@@ -131,7 +131,8 @@ static void vehicle_runover_frame(void) {}   /* the run-over: tests/vehicle_test
 static void vehicle_pilot_reset_all(void) {}   /* the pilots' fire state: tests/test_banshee_pilot_fire.py */
 static void vehicle_movie_keep_drop(void) {}   /* the table kept across a baked scene: tests/test_level_regressions.py pins its order */
 static void vehicle_table_put_back(const vehicles_t *table, int slot, int seat);
-typedef struct { float seat[3]; int vi; } vehicle_exit_ctx_t;   /* level.c */
+typedef struct { float seat[3]; int vi; int relaxed; float centre[3]; } vehicle_exit_ctx_t;   /* level.c */
+static struct { uint32_t type_count; float *reach; } vehicle_coll;   /* level.c vehcoll_t: no hulls in this harness */
 static int vehicle_hull_solid(unsigned type) { (void)type; return 0; }   /* VEHICLES B: no hulls in this harness (tests/test_vehcoll.py) */
 static int vehicle_hull_inside(int vi, const float p[3]) { (void)vi; (void)p; return 0; }
 static uint32_t vehicle_armed_types(void) { return 0; }   /* no weapons.bin here: no type is armed */
@@ -168,7 +169,7 @@ static void vehicle_lost_riders(void) {}    /* work item E: the units of a delet
 static void vehicle_player_rule(int vi, vehicle_entrant_t *rule) { (void)vi; memset(rule, 0, sizeof(*rule)); }   /* 9c P1: no actors here; tests/test_vehicle_scripts.py runs the real one */
 ''' + "\n".join(function(n) for n in ("vehicle_trace", "vehicle_placement_alive", "vehicle_placement_grounded", "vehicle_preview_far_pose", "vehicle_preview_pose", "vehicles_reconcile",
           "vehicle_player_clear", "vehicle_clip_ticks", "vehicle_body_centre", "vehicle_offer_update", "vehicle_player_enter", "vehicle_player_action", "vehicle_exit_hint",
-          "vehicle_exit_fit", "vehicle_player_exit_point", "vehicle_player_leave", "vehicle_checkpoint_eye", "vehicle_checkpoint_save", "vehicle_checkpoint_restore", "vehicle_checkpoint_apply", "vehicle_table_put_back", "vehicle_player_frame", "vehicle_player_request_exit", "vehicle_seated_input",
+          "vehicle_exit_fit", "vehicle_exit_spot_of", "vehicle_player_exit_point", "vehicle_player_leave", "vehicle_checkpoint_eye", "vehicle_checkpoint_save", "vehicle_checkpoint_restore", "vehicle_checkpoint_apply", "vehicle_table_put_back", "vehicle_player_frame", "vehicle_player_request_exit", "vehicle_seated_input",
           "vehicle_view_position", "vehicles_frame")) + r'''
 
 static int live_count(void) { int n = 0; for (int i = 0; i < VEHICLE_MAX; i++) n += vehicles.v[i].created; return n; }
@@ -674,7 +675,7 @@ class WiringSourceRules(unittest.TestCase):
     def test_math_in_the_driver_code_is_sh4zam(self):
         """AGENTS.md: SH4ZAM first for math.  No libm trigonometry, square roots or fabs in the driver mode glue; and no shz_vec3_magnitude / shz_vec3_distance,
         whose fsrra square root is NaN for zero (the zero step of a standing player, a player on the entry point): shz_sqrtf of the squared form."""
-        for name in ("vehicle_offer_update", "vehicle_player_enter", "vehicle_exit_hint", "vehicle_exit_fit", "vehicle_player_exit_point", "vehicle_player_leave",
+        for name in ("vehicle_offer_update", "vehicle_player_enter", "vehicle_exit_hint", "vehicle_exit_fit", "vehicle_exit_spot_of", "vehicle_player_exit_point", "vehicle_player_leave",
                      "vehicle_checkpoint_eye", "vehicle_player_frame", "vehicle_seated_input", "vehicle_view_position", "vehicle_body_centre"):
             body = function(name)
             self.assertIsNone(re.search(r"\b(sinf|cosf|sqrtf|atan2f|asinf|fmodf|powf|fabsf|fmaxf|fminf)\(", body), name)

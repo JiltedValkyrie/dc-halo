@@ -832,6 +832,9 @@ static int ff_prop_model[FF_PROP_KINDS], ff_prop_entry[FF_PROP_KINDS];   /* mode
 static int ff_floor_entry = -1;           /* the host's floor bitmap (load_assets_firefight): its bitmaps.pak entry, -1 none (the floor stays a flat colour) */
 static pvr_poly_hdr_t ff_floor_header;     /* ... and its opaque textured header */
 static pvr_poly_hdr_t ff_flat_header, ff_glow_header;   /* the arena's props and floor: opaque, flat colour; the barrier: translucent additive, no depth write */
+static int vehicle_hull_trace(const float a[3], const float b[3], float radius, coll_trace_t *t);   /* below, with the vehicles */
+static int hull_body_on;            /* the FALLBACK mover moves a body now (move_body for the player or an actor): the extra hook adds the vehicle hulls */
+static int hull_body_ignore = -2;   /* ... the vehicle that body boards or rides (vehicle_walk_ignore), -1 none, -2 unknown (a steering probe: every vehicle being boarded is skipped) */
 static int firefight_extra_trace(const float a[3], const float b[3], float radius, coll_trace_t *t) {
     ff_hit_t h;
     t->fraction = 1.0f;
@@ -848,6 +851,14 @@ static int firefight_extra_trace(const float a[3], const float b[3], float radiu
     if (radius < FF_PROP_RAY_R && (ff_world.live_count || ff_world.bsp) && objcoll_trace(a, b, radius, &o) && (!found || o.fraction < t->fraction)) {   /* a BSP arena: the level's scenery too (A1b) */
         *t = o;
         t->material = WPN_MAT_STONE;
+        found = 1;
+    }
+    /* The flat arenas walk on this hook (coll_set_analytic, no .dcm: the OpenCE mover and its vehcoll features are off), so a body met no vehicle: the Warthog was walk-through
+     * there. OpenCE collision_move_pill collides with every vehicle's coll model (physics/collisions.c:1847-1881): a body moved by the fallback mover meets the hulls here
+     * (only during move_body, hull_body_on: the vehicles' own ground traces, the chase camera and the bullets never do). */
+    if (hull_body_on && radius >= FF_PROP_RAY_R && vehicle_hull_trace(a, b, radius, &o) && (!found || o.fraction < t->fraction)) {
+        *t = o;
+        t->material = WPN_MAT_THIN_METAL;   /* the hull: a body only (footsteps of the bump never read it) */
         found = 1;
     }
     return found;
@@ -6609,12 +6620,12 @@ static void firefight_vehicles_load(void) {
 /* bipmove_objects_fn's ship part (level_objects_gather): OpenCE collision_move_pill sees every vehicle's coll model (physics/collisions.c:1847-1881, the living biped flags
  * include vehicles); `ignore` is the walker's own vehicle (vehicle_walk_ignore). */
 static int vehicle_objects_gather(const float center[3], float radius, int ignore, bipmove_object_t *out, int count, int cap) {
-    if (!vehicle_ready || !vehicle_coll.part_count || !campaign_mode) return count;
+    if (!vehicle_ready || !vehicle_coll.part_count) return count;   /* FIREFIGHT / OUTPOST too: their Warthog is as solid as the campaign's (the run-through bug) */
     return vehcoll_gather(&vehicle_coll, &vehicles, &vehicle_defs, center, radius, ignore, out, count, cap);
 }
 
 /* VEHICLES B: whether a type's hull is solid, and whether a point is inside vehicle vi's hull (vehicle_exit_fit, vehicle_exit_position's hull candidates). */
-typedef struct { float seat[3]; int vi; } vehicle_exit_ctx_t;   /* vehicle_exit_fit's ctx: the seat's world position and the vehicle slot */
+typedef struct { float seat[3]; int vi; int relaxed; float centre[3]; } vehicle_exit_ctx_t;   /* vehicle_exit_fit's ctx: the seat's world position, the vehicle slot, the pass (0 the ray from the seat, 1 from the bounding centre, 2 none), the bounding centre */
 static int vehicle_hull_solid(unsigned type) { return type < vehicle_coll.type_count && vehicle_coll.types[type].part_count; }
 static int vehicle_hull_inside(int vi, const float p[3]) { return vehcoll_point_inside(&vehicle_coll, &vehicles, &vehicle_defs, vi, p); }
 
@@ -6626,6 +6637,17 @@ static int vehicle_walk_ignore(unsigned spawn, int slot) {
     if (r >= 0 && vehicles.board[r].vehicle >= 0) return VEHCOLL_IGNORE_BASE + vehicles.board[r].vehicle;
     if (slot >= 0 && slot < GP_MAX_ACTORS && actor_vehicle[slot]) return VEHCOLL_IGNORE_BASE + actor_vehicle[slot] - 1;
     return -1;
+}
+
+/* firefight_extra_trace's hull part (see there): the solid hulls against a body swept by the fallback mover. hull_body_ignore -2 (a probe with no identity): the vehicles a
+ * unit walks to board are skipped (the port's boarding walk ends inside the hull, vehicle_walk_ignore says why). */
+static int vehicle_hull_trace(const float a[3], const float b[3], float radius, coll_trace_t *t) {
+    if (!vehicle_ready || !vehicle_coll.part_count) return 0;
+    uint64_t skip = 0;
+    if (hull_body_ignore == -2)
+        for (int r = 0; r < VEHICLE_BOARD_MAX; r++)
+            if (vehicles.board[r].spawn && vehicles.board[r].vehicle >= 0 && vehicles.board[r].vehicle < VEHICLE_MAX) skip |= (uint64_t)1 << vehicles.board[r].vehicle;
+    return vehcoll_trace(&vehicle_coll, &vehicles, &vehicle_defs, a, b, radius, hull_body_ignore, skip, t);
 }
 
 /* The marker table row of a vehicle model (DCMD: name[32], node s16, region u8, perm u8, rotation quat, translation, 68 B): its node and
@@ -11728,7 +11750,7 @@ static void capture_held(const model_t *m, const placement_t *pl, const anim_mat
 }
 
 /* FIREFIGHT / OUTPOST third person only: the player's body holds the weapon he carries (weapon.kind) at its hand as capture_held composes it, the same card or mesh as an actor's
- * (draw_held_cards; a far one with no card resident is a sprite, ff_draw_far_held_sprites). OpenCE units.c:7639 / objects.c:3969: the weapon at the class hand marker
+ * (draw_held_cards; FIREFIGHT / OUTPOST: always the mesh). OpenCE units.c:7639 / objects.c:3969: the weapon at the class hand marker
  * (model_hand_lazy: an OUTPOST body without it borrows the Chief rig's). 9c_hog_passenger_fire: seated, only the weapon his seat lets him fire (units.c:3105-3127: a seat that cannot use
  * it has it put away); the campaign's seated Chief keeps the seat idle with the weapon away, as before (chase camera, reticle only). */
 static void capture_player_held(model_t *m, const placement_t *pl, const anim_mat_t *skin, int seated) {
@@ -11749,7 +11771,7 @@ static void capture_player_held(model_t *m, const placement_t *pl, const anim_ma
 
 /* Held weapons piece a, OUTPOST / FIREFIGHT bots (Halo: DCE DEPARTURE, OpenCE has no bots): the bot's body is the Chief's rig (firefight_bot_bodies, placement_t.bot), its logic actor carries the weapon.
  * OpenCE gives every armed unit its weapon at the class hand marker (units.c:7639 unit_ready_desired_weapon -> objects.c:3969 object_attach_to_marker); the bots drew none ("the third person Chief
- * has none either"). Same composition as capture_held (place * skin[hand] * bind[hand] * marker), the same card or mesh (draw_held_cards; FIREFIGHT: a far one with no card is a sprite, ff_draw_far_held_sprites), the muzzle to the bot's
+ * has none either"). Same composition as capture_held (place * skin[hand] * bind[hand] * marker), the same card or mesh (draw_held_cards; FIREFIGHT / OUTPOST: always the mesh), the muzzle to the bot's
  * logic actor so its shots start there (held_muzzle.h). A downed or dead bot holds nothing, a seated one is drawn by sync_vehicle_placements. */
 static void capture_bot_held(model_t *m, const placement_t *pl, const anim_mat_t *skin) {
     if (!firefight_mode || pl->bot == 0 || pl->bot > FFA_BOTS || held_count >= GP_MAX_ACTORS) return;
@@ -12124,6 +12146,7 @@ static void draw_models(int translucent) {
             placement_card[placement_order[k].i] = 1;
             if (!translucent && pl->actor >= 0 && !cinema_mode) capture_held_card(m, pl);   /* the card has no gun in its hand: the weapon's card goes there */
             else if (!translucent && pl->bot && !cinema_mode) capture_bot_held(&models[pl->model], pl, NULL);
+            else if (!translucent && (int)placement_order[k].i == player_foot_placement && !pl->corpse && !cinema_mode) capture_player_held(&models[pl->model], pl, NULL, 0);   /* the third person player drawn as a card (all cards, a full list): his weapon at the bind-pose hand */
             continue;
         }
         if (mode == IMPOSTOR_DRAW_NONE) {
@@ -12406,6 +12429,8 @@ static void draw_weapon_mesh(int w, const float pos[3], const float r[9]) {
 /* The weapons armed actors hold (capture_held): Dreamcast departure, a card instead of OpenCE's attached weapon object, with no
  * bias (the gun sits at its own depth against the hand and body, docs/IMPOSTORS.md held weapons). A card that is not resident (VRAM) is the
  * weapon's mesh instead (draw_weapon_mesh). */
+static uint32_t held_mesh_upto;   /* FIREFIGHT / OUTPOST (draw_cards): held_cards[0 .. this) are hands' weapons, always their real mesh (her boot 2026-10-27: no card, no sprite in a hand) */
+#define FF_HELD_MESH_REACH 60.0f   /* wu: a hand's weapon farther than this is not drawn (the old far sprite's reach, FFS_REACH) */
 static void draw_held_cards(uint32_t argb) {
     uint32_t actor_cards = held_count;
     /* weapons lying on the ground that no placement shows (drops of the player and of dead actors, model_tag 0): the weapon's card
@@ -12438,6 +12463,11 @@ static void draw_held_cards(uint32_t argb) {
         const held_card_t *h = &held_cards[k];
         const model_t *m = &models[h->model];
         const impostor_t *im = m->card;
+        if (k < held_mesh_upto) {   /* FIREFIGHT / OUTPOST hand: OpenCE's attached weapon object is its model (units.c:7639, objects.c:3969), never a card or a sprite */
+            const float dx = h->pos[0] - cam[0], dy = h->pos[1] - cam[1], dz = h->pos[2] - cam[2];
+            if (dx * dx + dy * dy + dz * dz > FF_HELD_MESH_REACH * FF_HELD_MESH_REACH) continue;
+            im = NULL;
+        }
         if (!im || !m->card_mem || m->held_mesh) {   /* the atlas is not resident (VRAM), or the card lacks its additive blade (held_mesh): the weapon is its mesh */
             sh4der_phase = h->actor >= 0 ? 57u * (uint32_t)h->actor : 0u;   /* SH4DER-DC: each holder's sword out of step with the squad's */
             draw_weapon_mesh(h->model, h->pos, h->r);
@@ -12454,8 +12484,6 @@ static void draw_held_cards(uint32_t argb) {
     held_count = actor_cards;   /* the dropped weapons are captured again next frame */
 }
 
-static uint32_t ff_draw_far_held_sprites(uint32_t n);
-static held_card_t ff_far_held[GP_MAX_ACTORS];
 static void ff_draw_missing_sprites(void);
 static void ff_loot_collect(void);
 static void draw_cards(void) {
@@ -12512,17 +12540,14 @@ static void draw_cards(void) {
         ship_fog_oargb = 0;
     }
     if (firefight_mode) {   /* the weapons the actors, the bots and the third person player hold are the campaign's: their card, else their mesh (draw_held_cards; her boot 2026-10-26 on b2: "still don't see
-                             * the gun, ally/enemy use a weird sprite"); only a far one with no card resident is the flat sprite (ff_draw_far_held_sprites, Halo: DCE DEPARTURE: the mesh's cost past
-                             * WEAPON_MESH_NEAR). Every pickup lying on the ground is drawn as in the campaign (her boot feedback 2026-10-25): the ring's by draw_models (its card or its model), the drops of the
+                             * the gun, ally/enemy use a weird sprite"); since her 2026-10-27 boot every hand's weapon is its real mesh (no card, no flat sprite; low geometry past
+                             * WEAPON_MESH_NEAR, none past FF_HELD_MESH_REACH). Every pickup lying on the ground is drawn as in the campaign (her boot feedback 2026-10-25): the ring's by draw_models (its card or its model), the drops of the
                              * dead and of the player by draw_held_cards' dropped-weapon loop. The loot list below feeds the floor glow and the light shaft that stays until the pickup is taken (draw_loot_beacons);
                              * a dropped weapon whose model is not in this host's pak (ff_loot model -1) is a flat default sprite, so no pickup is empty. */
         ff_loot_collect();
-        const uint32_t actor_cards = held_count;
-        const uint32_t near = ff_draw_far_held_sprites(actor_cards);   /* the far ones drawn, kept in ff_far_held; held_cards[0 .. near) the ones drawn as cards or meshes */
-        held_count = near;
-        draw_held_cards(argb);   /* its drops go after them; it puts held_count back to near */
-        memcpy(&held_cards[near], ff_far_held, (actor_cards - near) * sizeof(held_card_t));   /* the whole list again for sword_lights_update (one frame behind) */
-        held_count = actor_cards;
+        held_mesh_upto = held_count;   /* every hand's weapon is its mesh (draw_weapon_mesh, low geometry past WEAPON_MESH_NEAR); the drops after them keep the campaign's rule */
+        draw_held_cards(argb);   /* it puts held_count back to the hands' count for sword_lights_update */
+        held_mesh_upto = 0;
         ff_draw_missing_sprites();
         return;
     }
@@ -12612,7 +12637,7 @@ static void load_cards(void) {
         int pick = -1;
         for (uint32_t i = 0; i < model_count; i++) {
             int requested = model_card_requested(&models[i]);
-            int held = models[i].held_card && !models[i].held_mesh && !cinema_mode;   /* a weapon an armed actor holds: drawn only as its card (a held_mesh sword is its mesh: no atlas) */
+            int held = models[i].held_card && !models[i].held_mesh && !cinema_mode && !firefight_mode;   /* a weapon an armed actor holds: drawn only as its card (a held_mesh sword is its mesh: no atlas; FIREFIGHT / OUTPOST hands are meshes: no atlas) */
             int far = models[i].far_card && !cinema_mode;      /* far scenery: the card stands in past the mesh reach */
             int ship = models[i].enemy_ship && !cinema_mode;   /* an enemy ship's far card (user ruling 2026-10-21) */
             if ((requested || held || far || ship) && !models[i].card_tried &&
@@ -13352,42 +13377,6 @@ static void ff_draw_missing_sprites(void) {
         const uint32_t rgb = ffs_rgb(e->kind);
         ff_sprite(a, b, half, rgb, e->kind == GP_PICKUP_HEALTH ? 0xffd02020u : ffs_top_rgb(rgb));
     }
-}
-
-/* Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST: a held weapon (held_cards[0 .. n): the actors', the bots', the third person player's) with no card resident (VRAM, or a held_mesh sword) is its mesh
- * within WEAPON_MESH_NEAR (draw_held_cards -> draw_weapon_mesh); past it, rather than a far mesh for every armed unit of a wave, it is a flat sprite along the weapon's own axis (its x, forward)
- * from the grip, FFS_REACH at most: the model's bounds, else the kind's table. A card costs 4 vertices at any distance and a sprite 8, so a resident card is always the card.
- * Returns how many are left for draw_held_cards, moved to the front; the sprites' entries are kept in ff_far_held (draw_cards puts them back for sword_lights_update). */
-static uint32_t ff_draw_far_held_sprites(uint32_t n) {
-    if (n > GP_MAX_ACTORS) n = GP_MAX_ACTORS;   /* ff_far_held holds GP_MAX_ACTORS */
-    uint32_t near = 0, far = 0;
-    for (uint32_t k = 0; k < n; k++) {
-        const held_card_t *h = &held_cards[k];
-        const model_t *m = &models[h->model];
-        const float dx = h->pos[0] - cam[0], dy = h->pos[1] - cam[1], dz = h->pos[2] - cam[2], d2 = dx * dx + dy * dy + dz * dz;
-        if ((m->card && m->card_mem && !m->held_mesh) || d2 <= WEAPON_MESH_NEAR * WEAPON_MESH_NEAR) { held_cards[near++] = *h; continue; }
-        ff_far_held[far++] = *h;
-        if (d2 > FFS_REACH * FFS_REACH || verts_left <= FFS_VERTS) continue;
-        unsigned wk = WPN_RIFLE;   /* the kind of the weapon whose model this is */
-        for (unsigned j = 0; j < WPN_TYPES; j++) if (held_models[j] == (int16_t)h->model) { wk = j; break; }
-        float x0, x1, yc = 0.0f, zc = 0.0f, half;
-        if (m->hi[0] - m->lo[0] > 0.04f) {   /* the model's own bounds: x its length (forward), z its height */
-            x0 = m->lo[0]; x1 = m->hi[0]; yc = (m->lo[1] + m->hi[1]) * 0.5f; zc = (m->lo[2] + m->hi[2]) * 0.5f;
-            half = (m->hi[2] - m->lo[2]) * 0.5f;
-            if (half < 0.02f) half = 0.02f;
-        } else {   /* a model with no bounds: the table's length, the grip a quarter of the way in */
-            const float len = ffs_default_len(GP_PICKUP_WEAPON + wk);
-            x0 = -0.25f * len; x1 = 0.75f * len; half = ffs_half_from_len(len);
-        }
-        const shz_mat3x3_t *rot = (const shz_mat3x3_t *)h->r;   /* row-major read column-major: _transpose is r * v */
-        const shz_vec3_t o = shz_vec3_init(h->pos[0], h->pos[1], h->pos[2]);
-        const shz_vec3_t pa = shz_vec3_add(o, shz_mat3x3_transform_vec3_transpose(rot, shz_vec3_init(x0, yc, zc)));
-        const shz_vec3_t pb = shz_vec3_add(o, shz_mat3x3_transform_vec3_transpose(rot, shz_vec3_init(x1, yc, zc)));
-        const float a[3] = { pa.x, pa.y, pa.z }, b[3] = { pb.x, pb.y, pb.z };
-        const uint32_t rgb = ffs_weapon_rgb(wk);
-        ff_sprite(a, b, half, rgb, ffs_top_rgb(rgb));
-    }
-    return near;
 }
 
 /* The sentinels' beams (src/sentinel_beam.h; OpenCE's `characters\sentinel\beam` contrail): every sentinel's latest beam as two additive streaks of the flash sprite from the muzzle to where the shot ended, 0.095 wu wide
@@ -19001,7 +18990,9 @@ static int actor_move(void *user,float pos[3],const float delta[3]) {
         blocked=bip_probe(&who,pos,delta,NULL);
     } else {
         pos[2]+=COLL_RADIUS;
+        hull_body_on=1;   /* the flat arenas: the vehicle hulls are walls (firefight_extra_trace) */
         blocked=move_body(pos,delta,COLL_HEAD);
+        hull_body_on=0;
         coll_ground(pos,.4f);pos[2]-=COLL_RADIUS;
     }
     uint64_t t1=timer_us_gettime64();
@@ -19011,6 +19002,12 @@ static int actor_move(void *user,float pos[3],const float delta[3]) {
 }
 /* gameplay_world_t.move_actor: the walking actor in `slot` (gameplay.c move_actor and the melee advance). */
 static int actor_move_slot(void *user,int slot,float pos[3],const float delta[3]) {
+    if(slot>=0 && slot<GP_MAX_ACTORS && !amove_on()) {   /* the fallback mover: the hull it boards or rides is not a wall to it (vehicle_walk_ignore) */
+        hull_body_ignore=vehicle_walk_ignore(gameplay.actors[slot].id,slot);
+        int blocked=actor_move(user,pos,delta);
+        hull_body_ignore=-2;
+        return blocked;
+    }
     if(!amove_on() || slot<0 || slot>=GP_MAX_ACTORS) return actor_move(user,pos,delta);
     uint64_t t0=timer_us_gettime64();
     unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,t0);
@@ -22857,11 +22854,44 @@ static int vehicle_exit_fit(void *ctx, const float p[3], float feet[3]) {
     memcpy(top, pos, 12);
     top[2] += 0.05f;
     if (coll_trace_body(pos, top, &t) && t.fraction < 1.0f) return 0;
-    float from[3] = { c->seat[0], c->seat[1], pos[2] };
-    if (coll_trace_body(from, pos, &t) && t.fraction < 1.0f) return 0;
+    float from[3] = { c->relaxed ? c->centre[0] : c->seat[0], c->relaxed ? c->centre[1] : c->seat[1], pos[2] };   /* biped_exit_seat_end :1361-1368: a line to the vehicle's centre */
+    if (c->relaxed < 2 && coll_trace_body(from, pos, &t) && t.fraction < 1.0f) return 0;
     const float head[3] = { pos[0], pos[1], pos[2] + COLL_HEAD };
     if (vehicle_hull_inside(c->vi, pos) || vehicle_hull_inside(c->vi, head)) return 0;
     memcpy(feet, pos, 12);
+    return 1;
+}
+
+/* unit_exit_seat_end's spot for seat `seat` of vehicle vi (feet sphere centre): vehicle_exit_position with the full body test, then (biped_fix_position's search,
+ * units/bipeds.c:1346-1368, finds a clear spot even where the seat side is walled) the same spots without the seat-to-spot BSP ray, then the seat as before. The
+ * second pass is a Dreamcast adaptation of the port's own seat ray: a spot that has floor, head room and is outside the hull beats the seat, which is inside the hull
+ * (the exit-inside-the-Warthog crush bug). Always 1 (the caller checked the vehicle and the seat). */
+static int vehicle_exit_spot_of(int vi, int seat, const float hint[3], float feet[3]) {
+    const vehicle_t *v = &vehicles.v[vi];
+    const vehicle_marker_t *mk = &vehicle_seat_marker[v->type][seat];
+    vehicle_exit_ctx_t ctx = { { 0, 0, 0 }, vi, 0, { 0, 0, 0 } };
+    vehicle_model_to_world(&vehicle_defs, v, mk->ok ? mk->pos : (const float[3]){ 0, 0, 0 }, ctx.seat);
+    vehicle_bounding_centre(&vehicle_defs, v, ctx.centre);
+    vehicle_body_t body = { vehicle_exit_fit, &ctx, COLL_RADIUS, vehicle_hull_solid(v->type) };
+    if (vehicle_exit_position(&vehicle_defs, v, seat, mk, hint, &body, feet)) return 1;
+    ctx.relaxed = 1;   /* the same spots, the line from the bounding centre instead of the seat (a seat whose side is walled) */
+    if (vehicle_exit_position(&vehicle_defs, v, seat, mk, hint, &body, feet)) return 1;
+    /* Third resort, never the seat (inside the hull: the crush): a ring of 8 spots around the hull at 1x and 1.5x its reach, floor + head room + outside the hull, no line
+     * (the body would otherwise be left in the vehicle). Dreamcast adaptation of biped_fix_position's push out of the hull. Last of all the first ring spot, unchecked. */
+    static const float ring[8][2] = { { 0.0f, 1.0f }, { 0.0f, -1.0f }, { -1.0f, 0.0f }, { 1.0f, 0.0f },
+                                      { -0.70710678f, 0.70710678f }, { -0.70710678f, -0.70710678f }, { 0.70710678f, 0.70710678f }, { 0.70710678f, -0.70710678f } };
+    float reach = vehicle_defs.types[v->type].bounding_radius;
+    if (v->type < vehicle_coll.type_count && vehicle_coll.reach && vehicle_coll.reach[v->type] > reach) reach = vehicle_coll.reach[v->type];
+    reach += COLL_RADIUS + 0.1f;
+    ctx.relaxed = 2;
+    for (int pass = 0; pass < 2; pass++)
+        for (int i = 0; i < 8; i++) {
+            const float d = reach * (pass ? 1.5f : 1.0f);
+            const float p[3] = { ctx.centre[0] + ring[i][0] * d, ctx.centre[1] + ring[i][1] * d, ctx.seat[2] };
+            if (vehicle_exit_fit(&ctx, p, feet)) return 1;
+        }
+    feet[0] = ctx.centre[0] + ring[0][0] * reach; feet[1] = ctx.centre[1] + ring[0][1] * reach; feet[2] = ctx.seat[2] + 0.4f;
+    coll_ground(feet, 3.0f);
     return 1;
 }
 
@@ -22870,14 +22900,8 @@ static int vehicle_player_exit_point(float feet[3]) {
     if (player_vehicle < 0) return 0;
     const vehicle_t *v = &vehicles.v[player_vehicle];
     if (!v->created || vehicle_player_seat(v) != player_seat || v->type >= VEHICLE_TYPES_MAX || player_seat >= VEHICLE_MAX_SEATS) return 0;
-    const vehicle_marker_t *mk = &vehicle_seat_marker[v->type][player_seat];
     float hint[3];
-    vehicle_exit_ctx_t ctx = { { 0, 0, 0 }, player_vehicle };
-    vehicle_model_to_world(&vehicle_defs, v, mk->ok ? mk->pos : (const float[3]){ 0, 0, 0 }, ctx.seat);
-    vehicle_body_t body = { vehicle_exit_fit, &ctx, COLL_RADIUS, vehicle_hull_solid(v->type) };
-    if (vehicle_exit_position(&vehicle_defs, v, player_seat, mk, vehicle_exit_hint(v->type, player_seat, hint) ? hint : NULL, &body, feet)) return 1;
-    memcpy(feet, ctx.seat, 12);
-    return 1;
+    return vehicle_exit_spot_of(player_vehicle, player_seat, vehicle_exit_hint(v->type, player_seat, hint) ? hint : NULL, feet);
 }
 
 /* unit_exit_seat_end for the player: the end of the exit clip, a death, a vehicle that went away. */
@@ -23211,13 +23235,7 @@ static int vehicle_script_actor(uint32_t ref, unsigned n) {
 static int vehicle_seat_exit_spot(int vi, int seat, const float hint[3], float feet[3]) {
     const vehicle_t *v = &vehicles.v[vi];
     if (!v->created || v->type >= VEHICLE_TYPES_MAX || seat < 0 || seat >= VEHICLE_MAX_SEATS) return 0;
-    const vehicle_marker_t *mk = &vehicle_seat_marker[v->type][seat];
-    vehicle_exit_ctx_t ctx = { { 0, 0, 0 }, vi };
-    vehicle_model_to_world(&vehicle_defs, v, mk->ok ? mk->pos : (const float[3]){ 0, 0, 0 }, ctx.seat);
-    vehicle_body_t body = { vehicle_exit_fit, &ctx, COLL_RADIUS, vehicle_hull_solid(v->type) };
-    if (vehicle_exit_position(&vehicle_defs, v, seat, mk, hint, &body, feet)) return 1;
-    memcpy(feet, ctx.seat, 12);
-    return 1;
+    return vehicle_exit_spot_of(vi, seat, hint, feet);
 }
 
 /* The unit stands at the seat's exit spot (units.c unit_exit_seat_end). `drop` (P-C3, a hovering dropship): it lands on the floor below the spot, up to 40 wu down, at
@@ -23802,6 +23820,30 @@ static void vehicle_guns_frame(float dt) {
  * physics tick), the hull is the coll's pathfinding spheres (vehicle_runover), the actor is moved by its mover (collision_fix_pill), the player is not pushed
  * (his walk owns his position) but takes the damage; the 90 tick grace is the player's alone (the actors' last vehicle is not tracked); `vehicle killed unit
  * damage` (zero in the data) is not applied back to the vehicle. */
+/* physics.c :1068-1095 physics_compute_biped_collision's contact test against a SOLID hull (vehcoll parts, the Warthogs and ships): the pill's base inside the hull
+ * (collision_model_test_point), or a hull feature within feature_width = max(width - 1/64, 1/64) of the pill (collision_model_get_features_in_sphere +
+ * collision_features_test_point). Dreamcast adaptation: the feature query is sampled as the pill's base, middle and top points, each also moved feature_width
+ * toward the vehicle's bounding centre (the side the hull is on), tested with vehcoll_point_inside. A biped the mover keeps against the hull (outside it) is
+ * no contact, as in OpenCE; only a hull that moved into it is. The pathfinding spheres (vehicle_runover) are wider than the hull: alone they killed a unit that had
+ * just got out beside a Warthog, or walked past one, once the 90 tick grace ran out. */
+static int vehicle_pill_hits_hull(int vi, const float base[3], float height, float width) {
+    float bc[3];
+    vehicle_bounding_centre(&vehicle_defs, &vehicles.v[vi], bc);
+    float dx = bc[0] - base[0], dy = bc[1] - base[1];
+    /* OpenCE feature_width = width - 1/64; the port keeps a quarter of the width (at least 1/64) clear: the flat arenas' fallback mover samples its sphere as 14 points
+     * (collision.c), so a body it stopped against a slanted hull face can sit up to ~0.18 x radius inside the true sphere distance, which would read as a contact */
+    const float margin = 0.25f * width > 0.015625f ? 0.25f * width : 0.015625f;
+    const float l2 = dx * dx + dy * dy, fw = width - margin > 0.015625f ? width - margin : 0.015625f;
+    const float k = l2 > 1.0e-8f ? fw * shz_inv_sqrtf(l2) : 0.0f;
+    dx *= k; dy *= k;
+    for (int i = 0, n = height > 0.0f ? 3 : 1; i < n; i++) {   /* the pill's base, middle, top; one point for an AI biped's sphere (height 0) */
+        const float z = base[2] + height * 0.5f * (float)i;
+        const float p0[3] = { base[0], base[1], z }, p1[3] = { base[0] + dx, base[1] + dy, z };
+        if (vehicle_hull_inside(vi, p0) || vehicle_hull_inside(vi, p1)) return 1;
+    }
+    return 0;
+}
+
 static void vehicle_runover_frame(void) {
     float amount[3];
     if (!vehicle_ready || !wpn_vehicle_collision(amount)) return;
@@ -23809,20 +23851,34 @@ static void vehicle_runover_frame(void) {
     for (int vi = 0; vi < VEHICLE_MAX; vi++) {
         const vehicle_t *v = &vehicles.v[vi];
         if (!v->created || v->at_rest || v->parent || v->type >= vehicle_defs.type_count || !vehicle_runs_over(&vehicle_defs.types[v->type])) continue;   /* VEHICLES B: the Banshee too */
+        const int hull = vehicle_hull_solid(v->type);
+        /* No hull parts (a stale vehcoll.pak, a type not baked solid): the spheres stand in for the hull and reach past it, so they hurt only a vehicle that moves
+         * (physics.c:1145 vehicle_speed > 1/15); OpenCE's relative-speed clause (:1146-1149) needs the real hull contact. Dreamcast adaptation, see above. */
+        const int moving = v->vel[0] * v->vel[0] + v->vel[1] * v->vel[1] + v->vel[2] * v->vel[2] > VEHICLE_RUNOVER_SLOW * VEHICLE_RUNOVER_SLOW;
         for (int slot = 0; slot < GP_MAX_ACTORS; slot++) {
             gameplay_actor_t *a = &gameplay.actors[slot];
             if (!a->occupied || a->state == GP_DEAD || (a->ai_flags & GP_AI_SEATED)) continue;
             const float base[3] = { a->pos[0], a->pos[1], a->pos[2] + a->radius };
             vehicle_runover_t r;
             if (!vehicle_runover(&vehicles, &vehicle_defs, vi, base, 0.0f, a->radius, a->vel, &r)) continue;
+            if (hull && !vehicle_pill_hits_hull(vi, base, 0.0f, a->radius)) continue;   /* beside the hull, not in it: the mover keeps it there */
+            if (!hull && !moving) r.damage = 0;
             actor_move_slot(NULL, slot, a->pos, r.move);
             if (r.damage && !vehicle_exit_graced(&vehicles, a->id, vi)) gameplay_damage_actor(&gameplay, slot, damage, &combat_world);   /* physics.c:1136-1139: the 90 tick grace after leaving THIS vehicle (campaign riders too) */
         }
-        if (player_vehicle < 0 && !gameplay.player.dead && campaign_mode) {
+        if (player_vehicle < 0 && !gameplay.player.dead) {   /* FIREFIGHT / OUTPOST too (physics.c runs it for every biped): with the hull contact a player beside a Warthog is never touched */
             const float width = GP_PLAYER_RADIUS, height = 2.0f * COLL_RADIUS + (gameplay.player.crouched ? COLL_CROUCH_HEAD : COLL_HEAD) - 2.0f * GP_PLAYER_RADIUS;
             const float base[3] = { gameplay.player_pos[0], gameplay.player_pos[1], gameplay.player_pos[2] + width };
             vehicle_runover_t r;
             if (!vehicle_runover(&vehicles, &vehicle_defs, vi, base, height > 0.0f ? height : 0.0f, width, gameplay.player_vel, &r)) continue;
+            if (hull && !vehicle_pill_hits_hull(vi, base, height > 0.0f ? height : 0.0f, width)) continue;
+            if (!hull && !moving) r.damage = 0;
+            if (hull) {   /* biped_accelerate + collision_fix_pill (physics.c :1113-1131): the hull that moved into him pushes him out, as it pushes the actors; the BSP stops the push */
+                const float eye = coll_eye_offset(player_head);
+                float from[3] = { cam[0], cam[1], cam[2] - eye }, to[3] = { from[0] + r.move[0], from[1] + r.move[1], from[2] + r.move[2] };
+                coll_trace_t t;
+                if (!(coll_trace_body(from, to, &t) && t.fraction < 1.0f)) { cam[0] = to[0]; cam[1] = to[1]; cam[2] = to[2] + eye; }
+            }
             const int grace = vehicles.last_exit_vehicle == vi && vehicles.tick <= vehicles.last_exit_tick + VEHICLE_RUNOVER_GRACE;
             if (r.damage && !grace) gameplay_damage_player(&gameplay, damage, &combat_world);
         }
@@ -25094,7 +25150,9 @@ resident_fallback:
                     float inv_flat = shz_inv_sqrtf(flat2);
                     float move[3] = { fwd_axis[0] * inv_flat * fwd + right_axis[0] * strafe, fwd_axis[1] * inv_flat * fwd + right_axis[1] * strafe, 0 };
                     const float before[3] = { feet[0], feet[1], feet[2] };
+                    hull_body_on = 1; hull_body_ignore = -1;   /* the flat arenas: the player on foot meets the vehicle hulls (firefight_extra_trace) */
                     PERF_ADD(trace_player);PROFILE_JOB(FP_PHYSICS, move_body(feet, move,head));
+                    hull_body_on = 0; hull_body_ignore = -2;
                     if (firefight_mode) stuck_watch_player(before, feet, move, dt, 0.0f);   /* b2: the flat arenas' fallback mover had no STUCK line (VERBOSE 2+); move is this frame's step, as player_walk_bip's */
                 }
                 int was_grounded = grounded;   /* footsteps: a landing is the frame that turns this on again */
@@ -25861,7 +25919,7 @@ static void preload_model_textures(int heroes_only) {
     for(uint32_t i=0;i<model_count;i++) {
       if (cinema_mode && models[i].cinema_invisible) continue;   /* every actor and .pl row of it is hidden in this cutscene BSP */
       /* a weapon only actors hold is drawn as its card: no mesh textures unless a pickup of it lies in this BSP (a held_mesh sword is its mesh: preloaded) */
-      if (!cinema_mode && models[i].held_card && !models[i].held_mesh && !models[i].placement_mesh && !models[i].placement_card) continue;
+      if (!cinema_mode && !firefight_mode && models[i].held_card && !models[i].held_mesh && !models[i].placement_mesh && !models[i].placement_card) continue;   /* FIREFIGHT / OUTPOST: hands draw the mesh */
       if (heroes_only && (!(models[i].character || models[i].hero || models[i].movie_star_model ||
                             model_mesh_requested(&models[i])) ||
                           (model_card_requested(&models[i]) && !model_mesh_requested(&models[i])))) continue;
@@ -27796,11 +27854,18 @@ static void gallery_sword_light(void) {
  * on the HUE ramp, untextured and added, through clip_emit like the sword's bloom, after her translucent parts. ON TOP (her gallery-3 ask: the glow
  * was cut by her body): depth compare ALWAYS (sh4der_header_top) and its depth pushed nearest so the list's sort draws it after her. */
 #define GALLERY_HALO_RIM 16
-#define GALLERY_HALO_HEAD_NODE 12   /* bip01 head: Halo's biped skeleton (BODY_HEAD_NODE; her spine1 is node 6 as in it). Not read from her own tag yet. */
-static void gallery_halo_draw(const model_t *m, const float *h, int node) {
+/* Her nodes, read from her own tags (a10 characters\cortana\cortana and b40 halo_enhanced: the same rig, halotags node list): bip01 pelvis 0,
+ * spine1 6, head 12, l hand 35, r hand 36; the hands' bind origins from the same tag (h2_cortana.py bind_worlds), the pelvis's is cortana2_pelvis_bind. */
+#define GALLERY_HALO_HEAD_NODE 12
+#define GALLERY_HALO_LHAND_NODE 35
+#define GALLERY_HALO_RHAND_NODE 36
+static const float gallery_halo_core[3] = { SH4DER_HOLO_X, SH4DER_HOLO_Y, SH4DER_HOLO_Z };   /* the chest core: the chest's and the head's offsets start here */
+static const float gallery_lhand_bind[3] = { -0.008827f, 0.039077f, 0.098935f }, gallery_rhand_bind[3] = { -0.008517f, -0.039142f, 0.098351f };
+/* One halo: block h's values, at `at` (her bind space) + its X, y_sign x Y, Z, carried by `node`. */
+static void gallery_halo_draw(const model_t *m, const float *h, int node, const float at[3], float y_sign) {
     if (!(h[GH_BRIGHT] > 0.0f) || verts_left <= 9 * GALLERY_HALO_RIM) return;
     const shz_vec4_t *row = draw_ctx.row[draw_ctx.skinned && m->nodes > node ? node : 0];
-    const shz_vec4_t c = shz_vec4_init(SH4DER_HOLO_X + h[GH_X], SH4DER_HOLO_Y + h[GH_Y], SH4DER_HOLO_Z + h[GH_Z], 1.0f);
+    const shz_vec4_t c = shz_vec4_init(at[0] + h[GH_X], at[1] + y_sign * h[GH_Y], at[2] + h[GH_Z], 1.0f);
     float centre[3] = { shz_vec4_dot(row[0], c), shz_vec4_dot(row[1], c), shz_vec4_dot(row[2], c) };
     const float d = shz_sqrtf(shz_mag_sqr3f(centre[0], centre[1], centre[2]));
     if (!(d > h[GH_DEPTH] + near_z)) return;
@@ -27889,9 +27954,12 @@ static void gallery_model_pass(int translucent) {
     if (!translucent && !pose_skip) gallery_shadow_capture(m, pl, dist2);
     draw_tier = gallery_tier();
     if (!pose_skip) draw_regions(m, 0, translucent, pl->variant);
-    if (translucent && !pose_skip && CORTANA2 && m->cortana) {   /* HALO and HEAD: after her body, while her draw_ctx is current */
-        gallery_halo_draw(m, gallery_halo, CORTANA2_SPINE1_NODE);
-        gallery_halo_draw(m, gallery_halo + GH_HEAD, GALLERY_HALO_HEAD_NODE);
+    if (translucent && !pose_skip && CORTANA2 && m->cortana) {   /* her halos: after her body, while her draw_ctx is current */
+        gallery_halo_draw(m, gallery_halo, CORTANA2_SPINE1_NODE, gallery_halo_core, 1.0f);
+        gallery_halo_draw(m, gallery_halo + GH_HEAD, GALLERY_HALO_HEAD_NODE, gallery_halo_core, 1.0f);
+        gallery_halo_draw(m, gallery_halo + GH_HIPS, CORTANA2_PELVIS_NODE, cortana2_pelvis_bind, 1.0f);
+        gallery_halo_draw(m, gallery_halo + GH_HAND, GALLERY_HALO_LHAND_NODE, gallery_lhand_bind, 1.0f);
+        gallery_halo_draw(m, gallery_halo + GH_HAND, GALLERY_HALO_RHAND_NODE, gallery_rhand_bind, -1.0f);   /* Y mirrored: the same set on both hands */
     }
     cortana2_inner.on = 0;   /* the INNER light never outlives the viewer's draw of her */
     draw_tier = hero_tier;
@@ -28348,7 +28416,7 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
     if (gallery_ui.tab >= GUI_TAB_HALO && gallery_ui.tab <= GUI_TAB_PULSE) {   /* her screenshots carry every value (the serial line stays too) */
         char readout[128];
         const int bridge = gallery_ui.tab >= GUI_TAB_BRIDGE, sword = !bridge && gallery_ui.tab >= GUI_TAB_SWORD;
-        const int first = bridge ? 5 : sword ? 3 : 0, count = bridge ? 1 : sword ? 2 : 3;   /* Cortana's three (chest halo, inner light, head halo), the sword's two, the bridge's one */
+        const int first = bridge ? GALLERY_LINE_BRIDGE : sword ? GALLERY_LINE_SWORD : 0, count = bridge ? 1 : sword ? 2 : GALLERY_LINE_SWORD;   /* Cortana's five, the sword's two, the bridge's one */
         for (int row = 0; row < count; row++) {
             gallery_halo_readout(gallery_halo, first + row, readout, sizeof(readout));
             gallery_text(GR_HINT, x, y0 - 4 - 16 * (float)(count - row), readout);
@@ -28815,7 +28883,9 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
                         {
                             char l[GALLERY_HALO_LINES][128];
                             for (int k = 0; k < GALLERY_HALO_LINES; k++) gallery_halo_readout(gallery_halo, k, l[k], sizeof(l[k]));
-                            printf("GALLERY SLIDERS %s | %s | %s | %s | %s | %s\n", l[0], l[1], l[2], l[3], l[4], l[5]);   /* the on-screen readout's lines, every value */
+                            printf("GALLERY SLIDERS");   /* the on-screen readout's lines, every value, on one serial line */
+                            for (int k = 0; k < GALLERY_HALO_LINES; k++) printf(k ? " | %s" : " %s", l[k]);
+                            printf("\n");
                         }
                         break;
                     case GUI_KEY: gallery_key_step(&gallery_key, ev.value, 0); break;        /* the D-Pad: 5 degrees of azimuth */

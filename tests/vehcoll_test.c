@@ -260,7 +260,7 @@ static void test_runover(void) {
             const float zero[3] = { 0, 0, 0 };
             if (vehicle_runover(&vs, &defs, vi, c, PILL_H, PILL_R, zero, &r)) { hits++; damaging += r.damage; }
         }
-        const int fighter = t->vehicle_type == DCVH_VEHICLE_ALIEN_FIGHTER && !(t->type_flags & DCVH_TYPE_PHYS_OLD);
+        const int fighter = vehicle_runs_over(t);   /* the flying Banshee, and since piece 2 the simulated Warthog */
         printf("RUNOVER type %u %s hits %d damaging %d of %u spheres\n", type, fighter ? "fighter" : "plane", hits, damaging, t->sphere_count);
         if (fighter) {
             CHECK(hits == (int)t->sphere_count && damaging == hits, "type %u: a flying Banshee pushes %d / hurts %d of %u pills", type, hits, damaging, t->sphere_count);
@@ -312,7 +312,7 @@ int main(int argc, char **argv) {
     for (unsigned t = 0; t < defs.type_count; t++) {
         if (placement_of(t) < 0) continue;
         if (vc.types[t].part_count) solid_types++;
-        if (jeep[t]) CHECK(vc.types[t].part_count == 0, "type %u: a Warthog-class type has hull parts in piece 1", t);
+        if (jeep[t]) CHECK(vc.types[t].part_count > 0, "type %u: a Warthog-class type has no hull parts (piece 2: the Warthog is solid)", t);
         test_type(t, high);
     }
     CHECK(solid_types > 0, "no solid type on this map");

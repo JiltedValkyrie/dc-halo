@@ -14,6 +14,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "bipmove.h"
+#include "collision.h"
 #include "vehicle.h"
 
 #define VEHCOLL_IGNORE_BASE 0x40000000   /* bipmove ignore id of vehicle slot vi: VEHCOLL_IGNORE_BASE + vi (objcoll ids stay far below) */
@@ -27,6 +28,7 @@ typedef struct {
     const vehcoll_part_t *parts;
     uint32_t type_count, part_count;
     bipmove_bsp_t *bsps;              /* one per part */
+    coll_model_t *models;             /* one per part: the same DCCB as a swept-sphere tree (vehcoll_trace), zeroed when it does not parse */
     bipmove_cache_t *cache;           /* shared by the parts */
     float (*box)[6];                  /* per type: the union of its parts' lo / hi (model frame) */
     float *reach;                     /* per type: the farthest box corner from the model origin (the vehicle's bounding sphere does not hold the Pelican hull) */
@@ -45,5 +47,10 @@ int vehcoll_gather(const vehcoll_t *vc, const vehicles_t *vs, const vehicle_defs
                    bipmove_object_t *out, int count, int cap);
 /* 1 when `point` is inside the solid of vehicle vi's hull (bsp3d_test_point of its parts): the exit spot test of biped_fix_position (units/bipeds.c:1346-1368
  * biped_exit_seat_end fixes the leaving biped against the vehicle it left). 0 for a vehicle that is not solid. */
+/* The nearest hit of a sphere swept a -> b against the solid hulls (the coll models of vehcoll_trace's parts, posed like vehcoll_gather's), for the FALLBACK mover of the flat
+ * FIREFIGHT / OUTPOST arenas (collision.c's extra hook: no .dcm, so no bipmove features). Skips vehicle `ignore` (VEHCOLL_IGNORE_BASE + vi, -1 none) and every vi whose bit
+ * is set in skip. Returns 1 and fills t (world normal; no material, no push) on a hit. */
+int vehcoll_trace(const vehcoll_t *vc, const vehicles_t *vs, const vehicle_defs_t *defs, const float a[3], const float b[3], float radius, int ignore, uint64_t skip,
+                  coll_trace_t *t);
 int vehcoll_point_inside(const vehcoll_t *vc, const vehicles_t *vs, const vehicle_defs_t *defs, int vi, const float point[3]);
 #endif

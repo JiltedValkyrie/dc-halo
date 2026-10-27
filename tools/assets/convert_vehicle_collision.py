@@ -34,7 +34,8 @@ import convert_object_collision as coc  # noqa: E402
 MAGIC, VERSION = b"DCVC", 1
 HEADER = struct.Struct("<4s3I")
 TYPE_ROW = struct.Struct("<2I")
-SOLID = ("vehicles\\pelican\\", "vehicles\\c_dropship\\", "vehicles\\banshee\\")   # tag path prefixes of the types that get hull parts
+SOLID = ("vehicles\\pelican\\", "vehicles\\c_dropship\\", "vehicles\\banshee\\",
+         "vehicles\\warthog\\", "vehicles\\rwarthog\\")   # tag path prefixes of the types that get hull parts (piece 2: the Warthogs, the bug of bipeds running through them)
 
 
 def collect(directory):

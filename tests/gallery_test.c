@@ -363,8 +363,9 @@ int main(void) {
             gallery_ui_reset(&ui);
             ui.focus = 1;
             ui.has_cortana = 1;
-            CHECK(gallery_ui_tabs(&ui, tabs) == 9 && tabs[3] == GUI_TAB_HALO && tabs[4] == GUI_TAB_HALO_XYZ && tabs[5] == GUI_TAB_INNER && tabs[6] == GUI_TAB_HEAD &&
-                  tabs[7] == GUI_TAB_HEAD_XYZ && tabs[8] == GUI_TAB_MORE, "Cortana: PLAY, VIEW, LIGHT, HALO, XYZ, INNER, HEAD, HXYZ, MORE");
+            CHECK(gallery_ui_tabs(&ui, tabs) == 13 && tabs[3] == GUI_TAB_HALO && tabs[4] == GUI_TAB_HALO_XYZ && tabs[5] == GUI_TAB_INNER && tabs[6] == GUI_TAB_HEAD &&
+                  tabs[7] == GUI_TAB_HEAD_XYZ && tabs[8] == GUI_TAB_HIPS && tabs[9] == GUI_TAB_HIPS_XYZ && tabs[10] == GUI_TAB_HAND && tabs[11] == GUI_TAB_HAND_XYZ &&
+                  tabs[12] == GUI_TAB_MORE, "Cortana: PLAY, VIEW, LIGHT, HALO, XYZ, INNER, HEAD, HXYZ, HIPS, PXYZ, HAND, HAXYZ, MORE");
             ui.has_cortana = 0; ui.has_sword = 1;
             CHECK(gallery_ui_tabs(&ui, tabs) == 10 && tabs[3] == GUI_TAB_SWORD && tabs[4] == GUI_TAB_TIP && tabs[5] == GUI_TAB_TINT && tabs[6] == GUI_TAB_ROT &&
                   tabs[7] == GUI_TAB_TPOS && tabs[8] == GUI_TAB_OSC, "the sword: SWORD, TIP, TINT, ROT, TPOS, OSC");
@@ -390,12 +391,16 @@ int main(void) {
             CHECK(ev.act == GUI_HALO && ev.value == 0 && ev.which == GH_LEVEL, "A sets it back to its default");
             float v[GALLERY_HALO_SLIDERS];
             gallery_halo_defaults(v);
-            CHECK(v[GH_BRIGHT] == 0.70f && v[GH_SIZE] == 0.02f && v[GH_HUE] == 220.0f && v[GH_TOP] == 1.0f && v[GH_FEATHER] == 1.0f, "the chest: her preset, soft, on top");
+            CHECK(v[GH_BRIGHT] == 0.55f && v[GH_SIZE] == 0.02f && v[GH_HUE] == 230.0f && v[GH_TOP] == 1.0f && v[GH_FEATHER] == 0.6f, "the chest: her gallery-6 preset, on top");
+            CHECK(v[GH_HIPS + GH_SIZE] == 0.015f && v[GH_HIPS + GH_DEPTH] == 0.040f && v[GH_HIPS + GH_HUE] == 250.0f && v[GH_HIPS + GH_X] == 0.0f, "the hips: her preset");
+            CHECK(v[GH_HAND + GH_SIZE] == 0.005f && v[GH_HAND + GH_BRIGHT] == 0.50f && v[GH_HAND + GH_HUE] == 240.0f && v[GH_HAND + GH_DEPTH] == 0.020f &&
+                  v[GH_HAND + GH_X] == 0.0f && v[GH_HAND + GH_Z] == 0.0f, "the hands: her preset, on the hand");
             CHECK(v[GH_HEAD + GH_BRIGHT] == 0.60f && v[GH_HEAD + GH_SIZE] == 0.010f && v[GH_HEAD + GH_HUE] == 250.0f && v[GH_HEAD + GH_Z] == 0.030f, "the head: her preset");
-            CHECK(v[GH_B_DECK] == 1.0f && v[GH_B_ENERGY] == 1.0f && v[GH_C_TINT] == 0.0f && v[GH_S_FEATHER] == 0.86f, "the bridge deck out, the sword the game's");
-            CHECK(v[GH_O_AMOUNT] == 0.45f && v[GH_O_PULSES] == 2.0f && v[GH_O_DETAIL] == 0.0f && v[GH_O_SPEED] == 1.0f && v[GH_R_ROLL] == 0.0f && v[GH_P_X] == 0.0f,
-                  "OSC / ROT / TPOS: the game's glow (sh4der_blade's glow_amp 0.45, 2 pulses, no ripples)");
-            CHECK(v[GH_B_AMOUNT] == 0.0f && v[GH_B_FLOW] == 0.0f && v[GH_B_TINT] == 0.0f, "PULSE and TINT: the game's deck (no pulse, no scroll, its own colour)");
+            CHECK(v[GH_B_DECK] == 1.0f && v[GH_B_ENERGY] == 2.30f && v[GH_C_TINT] == 0.70f && v[GH_S_FEATHER] == 1.0f && v[GH_S_BRIGHT] == 0.20f && v[GH_C_FADE] == 0.355f,
+                  "her tuned sword and bridge (gallery-7 readouts)");
+            CHECK(v[GH_O_AMOUNT] == 0.90f && v[GH_O_PULSES] == 6.0f && v[GH_O_DETAIL] == 16.0f && v[GH_O_SPEED] == 0.80f && v[GH_R_ROLL] == 0.0f && v[GH_P_X] == 0.0f,
+                  "OSC / ROT / TPOS: her tuned glow");
+            CHECK(v[GH_B_AMOUNT] == 0.35f && v[GH_B_FLOW] == 0.0f && v[GH_B_TINT] == 1.0f && v[GH_B_PHASE] == 0.35f, "PULSE and TINT: her tuned deck");
             CHECK(gallery_halo_step(GH_B_PHASE, 0.95f, 1) < 0.01f && gallery_halo_step(GH_R_ROLL, 0.0f, -1) == 345.0f, "PHASE and ROLL wrap");
             CHECK(gallery_halo_step(GH_TOP, 1.0f, 1) == 0.0f && gallery_halo_step(GH_TOP, 0.0f, -1) == 1.0f, "ON TOP toggles");
             CHECK(gallery_halo_step(GH_BRIGHT, 2.0f, 1) == 2.0f && gallery_halo_step(GH_SIZE, 0.005f, -1) == 0.005f, "clamped to the range");
@@ -407,10 +412,11 @@ int main(void) {
             gallery_hue_rgb(240.0f, rgb);
             CHECK(fabsf(rgb[0] - 0.4f) < 1e-5f && fabsf(rgb[1] - 0.4f) < 1e-5f && rgb[2] == 1.0f, "HUE 240: blue");
             static const char *const want[GALLERY_HALO_LINES] = {
-                "H b0.70 s0.020 f1.00 d0.010 h220 top1 | XYZ 0.000 0.000 0.000", "L 0.000 0.000 0.025 l0.15 r0.09",
-                "HD b0.60 s0.010 f1.00 d0.015 h250 top1 | XYZ 0.000 0.000 0.030",
-                "S s1.00 b1.00 w1.00 l0.10 f0.86 | T s1.00 b1.00 fl0.15 | C fd0.065 h200 t0.00",
-                "R r0 y0 p0 | TP 0.000 0.000 0.000 | O sp1.00 a0.45 pu2 d0 dp0.50", "B deck1.00 e1.00 h200 t0.00 | P sp1.00 a0.00 fl0.00 ph0.00" };
+                "H b0.55 s0.020 f0.60 d0.010 h230 top1 | XYZ 0.000 0.000 0.000", "L 0.000 0.000 0.025 l0.15 r0.09",
+                "HD b0.60 s0.010 f1.00 d0.015 h250 top1 | XYZ 0.000 0.000 0.030", "HP b0.55 s0.015 f0.60 d0.040 h250 top1 | XYZ 0.000 0.000 0.000",
+                "HN b0.50 s0.005 f1.00 d0.020 h240 top1 | XYZ 0.000 0.000 0.000",
+                "S s1.00 b0.20 w1.50 l0.12 f1.00 | T s0.60 b0.50 fl0.70 | C fd0.355 h230 t0.70",
+                "R r0 y0 p0 | TP 0.000 0.000 0.000 | O sp0.80 a0.90 pu6 d16 dp1.00", "B deck1.00 e2.30 h150 t1.00 | P sp1.20 a0.35 fl0.00 ph0.35" };
             for (int k = 0; k < GALLERY_HALO_LINES; k++) {
                 char line[160];
                 const int len = gallery_halo_readout(v, k, line, sizeof(line));
