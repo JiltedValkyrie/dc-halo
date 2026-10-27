@@ -143,6 +143,16 @@ class Lockout(unittest.TestCase):
 ZANZIBAR = h2bsp.h2map.find_map("zanzibar.map")
 
 
+@unittest.skipUnless(h2bsp.h2map.find_map("midship.map"), "needs midship.map")
+class MidshipFloorsListed(unittest.TestCase):
+    """Her b3 boot (fell through Zanzibar's beach): a merged leaf lost the level floors outside the instance's box. Every floor the source stops a ray on
+    is listed in the converted leaf over it (h2_collision_check.py; one Halo 2 seam of its own allowed)."""
+    def test_no_fall_through(self):
+        import h2_collision_check as chk
+        r = chk.check("midship.map", 1.0, 0, walls=False)
+        self.assertLessEqual(len(r["floor_miss"]), 1)
+
+
 @unittest.skipUnless(ZANZIBAR, "no zanzibar.map")
 class ZanzibarObjectCollision(unittest.TestCase):
     """H2b P9: the placed scenery and crates' own collision models, merged into the level tree like the instances."""

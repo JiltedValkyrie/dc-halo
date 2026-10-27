@@ -384,6 +384,16 @@ class RealCortana(unittest.TestCase):
         cls.h1 = hc.load_h1()
         cls.r = hc.retarget(cls.h2, cls.h1)
 
+    def test_hair_loop_is_halo2_idle_motion_on_the_four_hair_nodes(self):
+        hair = hc.hair_overlay(self.h2, self.h1)
+        self.assertEqual([n["node"] for n in hair["nodes"]], [26, 27, 28, 29])
+        self.assertEqual((hair["period_ms"], hair["samples"]), (3300, hc.HAIR_SAMPLES))   # 99 frames at 30 Hz (frame 99 closes the loop)
+        for n in hair["nodes"]:
+            self.assertTrue(0.3 < n["peak_deg"] < 3.0, n)                            # the idle sways the hair a degree or so
+            np.testing.assert_allclose(np.linalg.norm(n["keys"], axis=1), 1.0, atol=1e-9)
+        sec = cu.hair_section(hc.hair_json(hair), len(self.h1["names"]))
+        self.assertEqual(len(sec), 16 + 4 * 16 + 4 * hc.HAIR_SAMPLES * 8)
+
     def test_h2_hollywood_lod_reads_whole(self):
         self.assertEqual((len(self.h2["positions"]), len(self.h2["triangles"]), len(self.h2["names"])), (1999, 2688, 65))
         np.testing.assert_allclose(self.h2["weights"].sum(1), 1.0, atol=1e-9)

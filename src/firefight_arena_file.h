@@ -9,9 +9,10 @@
  * Image (little endian), pure C, no KOS: tests/firefight_arena_file_test.c runs it on the host.
  *   header   "DFAR", u16 version (1), u16 count (<= FFAF_MAX_PIECES)
  *   index    count x 12 B: u8 contract (1..27), u8 0, u16 0, u32 record offset, u32 record length; strictly ascending contract, records after the index and inside the file
- *   record   map[8] bsp[24] name[28] (NUL padded), u8 arena barrier near_dm up_dm start_count ring_count spawn_count vehicle_count drive_count contract nogo (0/1) 0,
+ *   record   map[8] bsp[24] name[28] (NUL padded), u8 arena barrier near_dm up_dm start_count ring_count spawn_count vehicle_count drive_count contract nogo (0/1) seals,
  *            f32 centre[3] radius, then starts (x y z yaw), ring, spawns, vehicles (x y z yaw), drive (x y z) as many as the counts say, f32 each; with nogo: u8 boxes gw gh 0,
- *            i16 box[boxes][6], i16 gx gy gz0 gz1, the bits (ceil(gw * gh / 8) B), u8 has_holes 0/1 + 3 B 0, the holes (the same size) when has_holes
+ *            i16 box[boxes][6], i16 gx gy gz0 gz1, the bits (ceil(gw * gh / 8) B), u8 has_holes 0/1 + 3 B 0, the holes (the same size) when has_holes; then `seals` (0 .. FF_SEALS_MAX;
+ *            the byte was 0 padding before the sealers, so an older file reads as none) x 32 B: f32 centre[2] normal[2] half z0 z1, i16 portal, i16 door_row (firefight.h ff_seal_t)
  * Everything read is bounds checked and range checked: a short, odd or hostile file is refused (a negative return), never read past, and the piece is cleared first. */
 #ifndef DCE_FIREFIGHT_ARENA_FILE_H
 #define DCE_FIREFIGHT_ARENA_FILE_H
@@ -27,7 +28,7 @@
 #define FFAF_MAX_PIECES 32
 #define FFAF_NOGO_BYTES 2048        /* the largest no-go grid: 16384 cells (128 x 128 wu) */
 #define FFAF_CONTRACTS 27           /* docs/plans/OUTPOST_MISSIONS.md 2.1 */
-#define FFAF_REC_MAX 8192           /* a record is at most this long: 88 B of fields, 4 x 4 + 20 x 3 + 24 x 3 + 6 x 4 + 12 x 3 floats (1.0 KB), the 56 B nogo head and two 2 KB grids */
+#define FFAF_REC_MAX 8192           /* a record is at most this long: 88 B of fields, 4 x 4 + 20 x 3 + 24 x 3 + 6 x 4 + 12 x 3 floats (1.0 KB), the 56 B nogo head and two 2 KB grids, 24 x 32 B of sealers */
 enum { FFAF_OK = 0, FFAF_E_OPEN = -1, FFAF_E_HEADER = -2, FFAF_E_NOT_FOUND = -3, FFAF_E_RECORD = -4, FFAF_E_MEM = -5 };
 
 /* One loaded piece. The arena's strings and nogo point INTO this block, so it is never copied: allocate it, ffaf_load into it, free it. */
@@ -36,6 +37,7 @@ typedef struct {
     ff_nogo_t nogo;
     char map[8], bsp[24], name[28];
     uint8_t bits[FFAF_NOGO_BYTES], holes[FFAF_NOGO_BYTES];
+    ff_seal_t seal[FF_SEALS_MAX];   /* SEALS: the doorways shut (arena.seal points here) */
 } ffaf_piece_t;
 
 /* The reader is called a few hundred times by ffaf_parse: kept out of line, so the SH-4 build does not paste it at every call (level.o was 2.7 KB larger with it inlined; a piece loads once a run). */
@@ -83,12 +85,12 @@ static inline int ffaf_parse(const uint8_t *rec, size_t len, int contract, ffaf_
     a->start_count = ffaf_u8(&c); a->ring_count = ffaf_u8(&c); a->spawn_count = ffaf_u8(&c); a->vehicle_count = ffaf_u8(&c); a->drive_count = ffaf_u8(&c);
     a->contract = ffaf_u8(&c);
     const unsigned has_nogo = ffaf_u8(&c);
-    (void)ffaf_u8(&c);
+    const unsigned seals = ffaf_u8(&c);
     ffaf_floats(&c, a->centre, 3);
     a->radius = ffaf_f32(&c);
     if (c.bad || a->arena > FF_ARENA_TERMINUS || a->barrier > 1 || a->near_dm == 0 || a->up_dm == 0 || has_nogo > 1 || a->contract != contract ||
         a->start_count == 0 || a->start_count > FFAR_STARTS || a->ring_count > FF_RING_ITEMS || a->spawn_count > FFAR_SPAWNS || a->vehicle_count > FFAR_VEHICLES ||
-        a->drive_count > FFAR_DRIVE || a->radius <= 0.0f) goto bad;
+        a->drive_count > FFAR_DRIVE || a->radius <= 0.0f || seals > FF_SEALS_MAX) goto bad;
     ffaf_floats(&c, &a->starts[0][0], a->start_count * 4u);
     ffaf_floats(&c, &a->ring[0][0], a->ring_count * 3u);
     ffaf_floats(&c, &a->spawns[0][0], a->spawn_count * 3u);
@@ -115,7 +117,16 @@ static inline int ffaf_parse(const uint8_t *rec, size_t len, int contract, ffaf_
         }
         a->nogo = n;
     }
+    for (unsigned i = 0; i < seals; i++) {   /* SEALS: after the kill volume */
+        ff_seal_t *q = &out->seal[i];
+        ffaf_floats(&c, q->c, 2); ffaf_floats(&c, q->n, 2);
+        q->half = ffaf_f32(&c); q->z0 = ffaf_f32(&c); q->z1 = ffaf_f32(&c);
+        q->portal = ffaf_i16(&c); q->door_row = ffaf_i16(&c);
+        if (c.bad || q->half <= 0.0f || q->z1 <= q->z0 || q->portal < 0 || q->door_row < -1) goto bad;
+    }
     if (c.bad || c.left != 0) goto bad;
+    a->seal_count = (uint8_t)seals;
+    a->seal = seals ? out->seal : NULL;
     a->map = out->map; a->bsp = out->bsp; a->name = out->name;
     a->pick = FF_PICK_CONTRACT;
     return FFAF_OK;

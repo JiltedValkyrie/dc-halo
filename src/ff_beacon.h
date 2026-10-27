@@ -29,6 +29,7 @@ static inline uint32_t ffl_rgb(unsigned kind) {
     if (kind == GP_PICKUP_SHIELD) return 0xff50a0ffu;
     if (kind >= GP_PICKUP_GRENADE && kind < GP_PICKUP_WEAPON) return 0xffffa040u;
     if (kind >= GP_PICKUP_WEAPON && kind < GP_PICKUP_AMMO) return 0xffd0f0ffu;
+    if (kind == GP_PICKUP_SUPPLY) return 0xffe080ffu;   /* SUPPLY (src/ff_loot.h): violet, no other pickup has it */
     return 0xffffe060u;   /* ammo, and anything new */
 }
 /* an RGB with its channels scaled by s (0..1), alpha kept */

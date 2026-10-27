@@ -41,6 +41,16 @@ arena model:
             start, ring spot or spawn is baked on one
   contract  the OUTPOST MISSIONS contract (docs/plans/OUTPOST_MISSIONS.md 2.1) the piece is baked for. A contract-only piece has no
             ARENA row pick (FF_PICK_CONTRACT): level_firefight_arenas and firefight_bsp_arena_find never offer it (M3 hosts them)
+  seals     her request 2026-10-27 ("Since areas are removed from the map BSP add the bolthead sealed doors or the simple energy shield style
+            perimeter the open area waves have to block the door off"): a FIREFIGHT run loads the level's scenery but none of its machines
+            (level.c firefight_bsp_scenery), so every doorway of the BSP is an open hole, and the flood's 1 wu cells miss most of them. Each
+            render portal with an area cluster on one side only (the cluster of an area cell: the collision leaf's, bsp/<name>.dcv DCLF, else
+            the smallest cluster box), upright, door sized (SEAL_WIDTH_MAX x SEAL_HEIGHT_MAX), inside the barrier, its sill a step or a jump
+            from area floor within SEAL_REACH, and crossed by no step between two area cells, gets a sealer (firefight.h ff_seal_t): the
+            barrier's flat glow wall (2 triangles) over the portal's rectangle, solid as the barrier is. A row's `doors` (portal indices)
+            asks for the level's own closed door there instead (the .pl's machine row on that portal, drawn in its bind pose; the same
+            solid rectangle): at most SEAL_DOORS_MAX, each SEAL_DOOR_TRIS triangles at most. The Halo 2 war games (seal=False) are whole maps:
+            nothing of them is cut away, their other floors stay open inside the barrier
   files     the free-play four are rows of src/firefight_arenas.h (resident: the ARENA row needs them with no disc read). The contract pieces are NOT resident: they are written to
             tools/assets/outpost_arenas/<map>.bin (src/firefight_arena_file.h: the image, one record a piece), staged as <map>/arenas.bin, and a run reads one piece into a heap block on
             entry and frees it on exit (docs/plans/RAM_DEGRADE_LADDER.md: ~1.2 KB a row plus the cells, in .rodata for the whole session otherwise)
@@ -60,7 +70,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from tools.mapeditor.formats import read_dcb  # noqa: E402
+from tools.mapeditor.formats import read_dcb, read_dcb_header  # noqa: E402
 from arena_census import rasterise, CELL as RCELL  # noqa: E402
 
 ASSETS = ROOT / "assets_build"
@@ -132,6 +142,16 @@ class Coll:
         self.nodes = np.frombuffer(d, "<u4", nn * 3, 16).reshape(nn, 3)
         off = 16 + ((nn * 12 + 15) & ~15)
         self.planes = np.frombuffer(d, "<f4", pn * 4, off).reshape(pn, 4).astype(np.float64)
+
+    def leaf(self, p):
+        """The collision leaf at p (collision.c coll_point_leaf), -1 in solid."""
+        n = 0
+        nodes, planes = self.nodes, self.planes
+        while n != NONE and not (n & LEAF):
+            plane, back, front = nodes[n]
+            a, b, c, dd = planes[plane]
+            n = int(front if a * p[0] + b * p[1] + c * p[2] - dd >= 0 else back)
+        return -1 if n == NONE else n & ~LEAF
 
     def solid(self, p):
         n = 0
@@ -557,8 +577,156 @@ def nogo_cell(grid, x, y):
     return 0 <= i < gw and 0 <= j < gh and (i, j) in bits
 
 
-def bake_arena(r, ras, coll=None):
+SEAL_WIDTH_MAX, SEAL_HEIGHT_MIN, SEAL_HEIGHT_MAX = 5.0, 0.5, 5.5   # wu: a doorway, not a cluster split across open ground or a floor
+SEAL_UPRIGHT = 0.3       # |normal z| under this: an upright opening
+SEAL_REACH = 12.0        # wu: an area cell within this (horizontally) of the opening ...
+SEAL_JUMP, SEAL_DROP = 1.6, 1.0   # ... whose floor the sill is at most this far over (a jump) or under (a step down)
+SEAL_PAD = 0.05          # wu round the portal's rectangle (the frame)
+SEALS_MAX = 24           # firefight.h FF_SEALS_MAX
+SEAL_DOORS_MAX, SEAL_DOOR_TRIS = 2, 650   # a door sealer: the level's closed door model (a10 door small 602 triangles, door blast closed 424)
+SEAL_DOOR_NEAR = 1.0     # wu: the machine row's origin to the portal's centre (horizontal) and to its sill (z)
+
+
+def dcb_portals(path):
+    """The render portals of a .dcb: [(front, back, vertices (n, 3))] (convert_bsp.py: portal 28 B, portal vertex 12 B)."""
+    data = Path(path).read_bytes()
+    with open(path, "rb") as fh:
+        _, counts, _, _, _, offs, _ = read_dcb_header(fh)
+    out = []
+    for i in range(counts[5]):
+        fr, bk, fv, vc = struct.unpack_from("<hhII", data, offs[5] + 28 * i)
+        out.append((fr, bk, np.frombuffer(data, "<f4", vc * 3, offs[6] + fv * 12).reshape(vc, 3).astype(np.float64)))
+    return out
+
+
+def cluster_lookup(coll, bsp_dir, bsp):
+    """p -> cluster id: the collision leaf's cluster (bsp/<name>.dcv's DCLF table, level.c cluster_at), else the smallest cluster box holding p (level.c's
+    fallback; the Halo 2 arenas have no .dcv)."""
+    dcv = Path(bsp_dir) / f"{bsp}.dcv"
+    if dcv.exists():
+        d = dcv.read_bytes()
+        count, words = struct.unpack_from("<II", d, 4)
+        o = 12 + count * words * 4
+        if d[o:o + 4] == b"DCLF":
+            lc = np.frombuffer(d, "<i2", struct.unpack_from("<I", d, o + 4)[0], o + 8)
+            return lambda p: (int(lc[lf]) if 0 <= (lf := coll.leaf(p)) < len(lc) else -1)
+    ch = read_dcb(Path(bsp_dir) / f"{bsp}.dcb").chunks
+    boxes = [(int(c), ch["lo"][ch["cluster"] == c].min(0), ch["hi"][ch["cluster"] == c].max(0)) for c in np.unique(ch["cluster"])]
+
+    def by_box(p):
+        best, home = 1e30, -1
+        for c, lo, hi in boxes:
+            if all(lo[k] <= p[k] <= hi[k] for k in range(3)):
+                vol = float(np.prod(hi - lo + 0.01))
+                if vol < best:
+                    best, home = vol, c
+        return home
+    return by_box
+
+
+def door_rows(m, bsp_dir, bsp):
+    """The level's machine rows (.pl kind 5) of this BSP: [(row index, x, y, z, model tag, model name, triangles)] (models.json for the name and the count)."""
+    pl = Path(bsp_dir) / f"{bsp}.pl"
+    if not pl.exists():
+        return []
+    d = pl.read_bytes()
+    if d[:4] != b"DCPL":
+        return []
+    names = {}
+    mj = ASSETS / m / "models.json"
+    if mj.exists():
+        names = {e["tag"]: (e["name"], e["triangles"]) for e in json.loads(mj.read_text())}
+    out = []
+    for i in range(struct.unpack_from("<I", d, 4)[0]):
+        tag, x, y, z = struct.unpack_from("<I3f", d, 8 + 32 * i)
+        if d[8 + 32 * i + 28] == 5:
+            name, tris = names.get(tag, ("?", 0))
+            out.append((i, x, y, z, tag, name, tris))
+    return out
+
+
+def find_seals(r, coll, pts, reach, radius, bsp_dir):
+    """The sealers of an arena (see the docstring, `seals`): ([seal dict], {portal: why not sealed} for the boundary portals left open, {portal: [door rows]})."""
+    cluster_of = cluster_lookup(coll, bsp_dir, r["bsp"])
+    area = {}
+    for k in reach:
+        x, y, z = pts[k][:3]
+        c = cluster_of((x, y, z + 0.5))
+        area[c] = area.get(c, 0) + 1
+    cells = [pts[k][:3] for k in reach]
+    steps = []   # every step of the flood between two area cells (the sealers may cross none)
+    for k in reach:
+        for d in ((1, 0), (0, 1)):
+            for layer in range(3):
+                q = (k[0] + d[0], k[1] + d[1], layer)
+                if q in reach and abs(pts[q][2] - pts[k][2]) <= 0.6:
+                    steps.append((pts[k][:3], pts[q][:3]))
+    machines = door_rows(r["map"], bsp_dir, r["bsp"])
+    seals, open_, doors = [], {}, {}
+    for i, (front, back, pv) in enumerate(dcb_portals(Path(bsp_dir) / f"{r['bsp']}.dcb")):
+        if (front in area) == (back in area) or len(pv) < 3:
+            continue
+        n = np.zeros(3)
+        for a, b in zip(pv, np.roll(pv, -1, 0)):   # Newell (portal_door.h): the first three corners may be collinear
+            n += ((a[1] - b[1]) * (a[2] + b[2]), (a[2] - b[2]) * (a[0] + b[0]), (a[0] - b[0]) * (a[1] + b[1]))
+        nl = float(np.linalg.norm(n))
+        if nl < 1e-9 or abs(n[2]) / nl >= SEAL_UPRIGHT:
+            open_[i] = "not upright"
+            continue
+        nxy = n[:2] / math.hypot(n[0], n[1])
+        u = np.array((-nxy[1], nxy[0]))
+        c = pv.mean(0)
+        along = (pv[:, :2] - c[:2]) @ u
+        lo_u, hi_u = float(along.min()), float(along.max())
+        mid = (lo_u + hi_u) / 2
+        c2 = c[:2] + u * mid   # the rectangle's centre on the portal's plane
+        half = (hi_u - lo_u) / 2 + SEAL_PAD
+        zlo, zhi = float(pv[:, 2].min()), float(pv[:, 2].max())
+        if 2 * half > SEAL_WIDTH_MAX + 2 * SEAL_PAD or not SEAL_HEIGHT_MIN <= zhi - zlo <= SEAL_HEIGHT_MAX:
+            open_[i] = f"not door sized ({2 * half:.1f} x {zhi - zlo:.1f} wu)"
+            continue
+        if r["barrier"] and any(math.hypot(v[0] - r["cx"], v[1] - r["cy"]) > radius for v in pv):
+            open_[i] = "outside the barrier"
+            continue
+        if not any(math.hypot(p[0] - c2[0], p[1] - c2[1]) <= SEAL_REACH and p[2] - SEAL_DROP <= zlo <= p[2] + SEAL_JUMP for p in cells):
+            open_[i] = "no area floor at its sill"
+            continue
+        cut = False
+        for a, b in steps:
+            sa, sb = (a[0] - c2[0]) * nxy[0] + (a[1] - c2[1]) * nxy[1], (b[0] - c2[0]) * nxy[0] + (b[1] - c2[1]) * nxy[1]
+            if sa * sb >= 0:
+                continue
+            t = sa / (sa - sb)
+            px, py, pz = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t
+            if abs((px - c2[0]) * u[0] + (py - c2[1]) * u[1]) <= half and zlo - 0.5 <= pz <= zhi:
+                cut = True
+                break
+        if cut:
+            open_[i] = "inside the play area (a step between two area cells crosses it)"
+            continue
+        near = [mr for mr in machines if math.hypot(mr[1] - c2[0], mr[2] - c2[1]) <= SEAL_DOOR_NEAR and abs(mr[3] - zlo) <= SEAL_DOOR_NEAR]
+        if near:
+            doors[i] = near
+        seals.append(dict(portal=i, c=(float(c2[0]), float(c2[1])), n=(float(nxy[0]), float(nxy[1])), half=half, z0=zlo - SEAL_PAD, z1=zhi + SEAL_PAD, door=-1, door_name=None, door_tris=0))
+    want = set(r.get("doors") or ())
+    for s in seals:
+        if s["portal"] in want:
+            near = doors.get(s["portal"])
+            if not near:
+                raise SystemExit(f"{r['name']}: portal {s['portal']} asks for a door and no machine row of {r['bsp']}.pl stands on it")
+            row_i, _, _, _, _, name, tris = min(near, key=lambda mr: math.hypot(mr[1] - s["c"][0], mr[2] - s["c"][1]))
+            if tris > SEAL_DOOR_TRIS:
+                raise SystemExit(f"{r['name']}: portal {s['portal']}'s door {name} has {tris} triangles (over {SEAL_DOOR_TRIS})")
+            s.update(door=row_i, door_name=name, door_tris=tris)
+    if want - {s["portal"] for s in seals}:
+        raise SystemExit(f"{r['name']}: doors asked for portals that get no sealer: {sorted(want - {s['portal'] for s in seals})}")
+    assert sum(s["door"] >= 0 for s in seals) <= SEAL_DOORS_MAX and len(seals) <= SEALS_MAX, (r["name"], len(seals))
+    return seals, open_, doors
+
+
+def bake_arena(r, ras, coll=None, bsp_dir=None):
     m, bsp, cx, cy = r["map"], r["bsp"], r["cx"], r["cy"]
+    bsp_dir = bsp_dir or ASSETS / "disc" / m / "bsp"
     coll = coll or Coll(ASSETS / "disc" / m / "bsp" / f"{bsp}.dcc")
     frontier = None
     if r["barrier"] and r["floor"] == "raster" and not r["flood"]:
@@ -599,6 +767,7 @@ def bake_arena(r, ras, coll=None):
             raise SystemExit(f"{r['name']}: the floor trace lands on the cell's own floor for {out['ground_share'] * 100:.0f} % of cells only (under {share_min * 100:.0f} %)")
     else:
         out["ground_up"], out["ground_share"] = r["ground_up"], None
+    out["seals"], out["seal_open"], out["seal_doors"] = find_seals(r, coll, pts, reach, radius, bsp_dir) if r.get("seal", True) else ([], {}, {})
     out.update(near=near, radius=radius, nogo=kept, grid=grid, frontier=frontier, cell=GRID)
     return out
 
@@ -649,7 +818,7 @@ def bake_h2(directory, short, hosts, pick, name):
     label = f"{short} (Halo 2)"
     GRID, saved = H2_GRID, GRID   # Halo 2 walkways are narrow: half the cell of the Halo CE arenas
     try:
-        return [(rw, bake_arena(rw, ras, coll)) for rw in (row(host, 0, short, cx, cy, H2_RADIUS, label, name, pick) for host in hosts)]
+        return [(rw, bake_arena(rw, ras, coll, Path(directory))) for rw in (row(host, 0, short, cx, cy, H2_RADIUS, label, name, pick, seal=False) for host in hosts)]
     finally:
         GRID = saved
 
@@ -678,6 +847,11 @@ def dm(v, up):
     q = math.ceil(v * 10.0) if up else math.floor(v * 10.0)
     assert -32768 <= q <= 32767, v
     return q
+
+
+def seal_c(s):
+    """One sealer as firefight.h ff_seal_t's initialiser."""
+    return f"{{ {{ {f(s['c'][0])}, {f(s['c'][1])} }}, {{ {f(s['n'][0])}, {f(s['n'][1])} }}, {f(s['half'])}, {f(s['z0'])}, {f(s['z1'])}, {s['portal']}, {s['door']} }}"
 
 
 def emit(results):
@@ -709,6 +883,18 @@ def emit(results):
         z1 = dm(max(b[5] for _, b in r["nogo"]) + NOGO_GATE[1], True)
         out.append(f"static const ff_nogo_t {name} = {{ {len(r['nogo'])}, {gw}, {gh}, {{ {boxes} }}, {gx * 10}, {gy * 10}, {z0}, {z1}, {name}_bits, {name}_holes }};")
         out.append("")
+    seal_name = {}
+    for idx, (a, r) in enumerate(results):
+        if not r["seals"]:
+            continue
+        name = f"ff_seal_{a['bsp']}_{a['arena']}_{idx}"
+        seal_name[idx] = name
+        doors = sum(s["door"] >= 0 for s in r["seals"])
+        out.append(f"/* {a['label']}: {len(r['seals'])} sealers over the doorways out of the play area ({len(r['seals']) - doors} glow walls, {doors} doors): portal, centre, normal, half width, sill, top */")
+        out.append(f"static const ff_seal_t {name}[{len(r['seals'])}] = {{")
+        out += [f"    {seal_c(s)}," for s in r["seals"]]
+        out.append("};")
+        out.append("")
     out.append("static const ff_bsp_arena_t ff_bsp_arenas[] = {")
     for idx, (a, r) in enumerate(results):
         m, arena, bsp, cx, cy, label = a["map"], a["arena"], a["bsp"], a["cx"], a["cy"], a["label"]
@@ -735,7 +921,8 @@ def emit(results):
         out.append(f"        {rows(r['vehicles'], VEHICLES, True, True)},")
         out.append(f"        {rows(r['drive'], DRIVE)},")
         ptr = "&" + nogo_name[idx] if idx in nogo_name else "NULL"
-        out.append(f'        "{a["name"]}", {a["pick"]}, {ptr},')
+        seals = f"{len(r['seals'])}, {seal_name[idx]}" if idx in seal_name else "0, NULL"
+        out.append(f'        "{a["name"]}", {a["pick"]}, {ptr}, {seals},')
         out.append("    },")
     out += ["};", "#define FF_BSP_ARENA_COUNT (sizeof(ff_bsp_arenas) / sizeof(ff_bsp_arenas[0]))", "", "#endif", ""]
     return "\n".join(out)
@@ -763,7 +950,7 @@ def piece_bytes(a, r):
     starts, ring, spawns = r["starts"][:STARTS], r["ring"][:RING], r["spawns"][:SPAWNS]
     vehicles, drive = r["vehicles"][:VEHICLES], r["drive"][:DRIVE]
     out = name_field(a["map"], 8) + name_field(a["bsp"], 24) + name_field(a["name"], 28)
-    out += bytes([a["arena"], a["barrier"], near_dm, up_dm, len(starts), len(ring), len(spawns), len(vehicles), len(drive), a["contract"], 1 if r["nogo"] else 0, 0])
+    out += bytes([a["arena"], a["barrier"], near_dm, up_dm, len(starts), len(ring), len(spawns), len(vehicles), len(drive), a["contract"], 1 if r["nogo"] else 0, len(r["seals"])])   # the last byte: the sealers (0: none, as the files before them)
     out += b"".join(f32(v) for v in (cx, cy, r["z"], r["radius"]))
     for p in starts:
         out += f32(p[0]) + f32(p[1]) + f32(p[2]) + f32(r["yaw"])
@@ -792,6 +979,8 @@ def piece_bytes(a, r):
                 out += bytes(raw) + bytes([1 if holes else 0, 0, 0, 0])
             elif holes:
                 out += bytes(raw)
+    for q in r["seals"]:   # firefight_arena_file.h: f32 centre[2] normal[2] half z0 z1, i16 portal, i16 door row
+        out += b"".join(f32(v) for v in (q["c"][0], q["c"][1], q["n"][0], q["n"][1], q["half"], q["z0"], q["z1"])) + struct.pack("<hh", q["portal"], q["door"])
     assert len(out) <= 8192, (a["name"], len(out))
     return out
 
@@ -815,6 +1004,15 @@ def emit_files(results):
     return files
 
 
+def show_seals(r, b):
+    """The sealers of a piece, the boundary portals left open and why, and the doors that could take a sealer's place (portal: model, triangles)."""
+    doors = sum(s["door"] >= 0 for s in b["seals"])
+    print(f"    seals {len(b['seals'])} ({len(b['seals']) - doors} glow walls of 2 triangles, {doors} doors): portals {[s['portal'] for s in b['seals']]}"
+          + (f"; left open {dict(sorted(b['seal_open'].items()))}" if b["seal_open"] else ""))
+    for p, rows in sorted(b["seal_doors"].items()):
+        print(f"      portal {p}: a door could seal it: " + ", ".join(f"{name} ({tris} triangles, .pl row {i})" for i, _, _, _, _, name, tris in rows))
+
+
 def main(argv=None):
     global ASSETS
     ap = argparse.ArgumentParser()
@@ -834,6 +1032,7 @@ def main(argv=None):
         for (rw, b) in results:
             print(f"{rw['map']} {rw['bsp']} (Halo 2): start ({b['starts'][0][0]:.2f}, {b['starts'][0][1]:.2f}, {b['z']:.2f}), {b['valid']} cells, ring {len(b['ring'])}, spawns {len(b['spawns'])} "
                   f"({b['hidden']} hidden), decks {b['decks']}, vehicles {len(b['vehicles'])}, drive {len(b['drive'])}")
+            show_seals(rw, b)
     if a.h2:
         if a.out == str(ROOT / "src" / "firefight_arenas.h"):
             raise SystemExit("--h2 needs an --out of its own: the table in src/firefight_arenas.h takes its Halo 2 rows from assets_build/h2")
@@ -858,6 +1057,7 @@ def main(argv=None):
                   f"(worst ring spot {b['ring_off']:.1f} wu off its place), floor trace {b['ground_up']:.1f} wu up{share}, kill volumes {[n for n, _ in b['nogo']]}"
                   + (f", no-go cells {len(b['grid'][4])} ({len(b['grid'][5])} over open air)" if b['grid'] else "")
                   + (f", open frontier {b['frontier']} cells" if b["frontier"] is not None else ""))
+        show_seals(r, b)
         results.append((r, b))
     if only:
         return 0

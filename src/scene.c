@@ -10,6 +10,7 @@
 #include "cam_observer.h"
 #include "menu_widgets.h"
 #include "sky_depth.h"
+#include "outpost_story_art.h"   /* the BRIEFING page's story picture, under the frame */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
 typedef struct { float x,y,z,u,v; } vertex_t;
@@ -188,6 +189,7 @@ bad:
 void scene_shutdown(void) {
     /* Frees every PVR texture so a level can use the VRAM; scene_init() brings the menu back. */
     unload_scene();
+    osa_menu_release();   /* OUTPOST's briefing picture (outpost_story_art.h) goes with the menu's video memory */
     if (logo.data) pvr_mem_free(logo.data);
     logo.data=NULL;
     if (ui_texture) pvr_mem_free(ui_texture);
@@ -350,6 +352,7 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
     if (loaded) for (unsigned i=0;i<part_count;++i) if (parts[i].blend) draw_part(&parts[i]);
     /* the 4:3 overlay keeps its proportions in widescreen: squeezed about the centre so the TV stretch restores it */
     #define SX(x) (x_off+320+((x)-320)*x_squeeze)
+    osa_menu_draw(x_off,x_squeeze);   /* OUTPOST BRIEFING: the contract's picture over the ring scene, under the logo, the glow and the frame (none on any other page) */
     if (logo.data) {
         /* the compact logo (every page but the title) is 200x80 from (40, 8): the list + card pages put their header under it (menu_draw.c) */
         float w=compact_logo ? 200 : 400;

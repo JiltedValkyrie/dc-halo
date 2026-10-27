@@ -44,6 +44,7 @@ typedef struct {
     uint8_t pending_count;
     uint32_t rng;
     ffb_orders_t orders[FFB_BOTS];
+    float regroup_until[FFB_BOTS];   /* the chat clock until which a FOLLOW order ("come with me", FOLLOW ME) beats the bot's own fighting (level.c sets ffa_t.regroup from it) */
     /* typing */
     uint8_t typing, len;
     char text[FFC_TEXT_MAX + 1];
@@ -436,6 +437,7 @@ static inline void ffc_command(ffc_t *c, int rule, unsigned mask, int addressed)
         if (r->orders.stance >= 0) o->stance = (uint8_t)r->orders.stance;
         if (r->orders.vehicle >= 0) o->vehicle = (uint8_t)r->orders.vehicle;
         if (r->orders.revive_first) o->revive_first_until = c->clock + FFC_REVIVE_FIRST_S;
+        if (r->intent == FFI_FOLLOW || r->intent == FFI_FOLLOW_TIGHT) c->regroup_until[b] = c->clock + FFC_REGROUP_S;   /* her C01 boot: "come with me" and he stayed */
         if (c->bot_down[b]) continue;   /* a downed bot obeys when it is up, but does not answer */
         /* an addressed bot always answers; a general command is answered by the two most talkative bots up */
         if (addressed || answered < 2) { ffc_queue(c, b, r->reply, 0.4f + 0.7f * (float)answered); answered++; }

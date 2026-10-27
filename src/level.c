@@ -63,6 +63,7 @@
 #include "ff_bullets.h"
 #include "ff_beacon.h"
 #include "ff_sprites.h"
+#include "ff_loot.h"       /* a dead enemy's loot roll and its 30 s life (FIREFIGHT / OUTPOST) */
 #include "held_muzzle.h"
 #include "vehfx.h"
 #include "ambient.h"
@@ -588,6 +589,12 @@ static sh4der_blade_params_t sh4der_params;
 static sh4der_blade_params_t sh4der_params_white;   /* the viewer's GLOW MAX WHITE: the same masks white-hot (sh4der_blade_params_white), never a flat fill */
 static sh4der_bloom_params_t sh4der_bloom_game, sh4der_bloom_max;   /* docs/plans/SH4DER_BLOOM.md: the game's bloom, MAX WHITE's */
 static float gallery_halo[GALLERY_HALO_SLIDERS];   /* (declared again with the viewer's state) the viewer's sliders: the sword reads SWORD / TIP / TINT */
+/* The game's sword tuning (her yes 2026-10-27: the game takes the values she tuned in the viewer; a departure from the shipped SH4DER look, which was
+ * itself a Dreamcast stand-in for CE's glow widgets): gallery_ui.h gallery_halo_sliders' defaults, the same table the viewer starts from, so the game
+ * and the viewer's defaults cannot drift apart. Only the sword's rows are read here (SWORD, TIP, TINT, ROT, TPOS, OSC). */
+static float sh4der_tuning[GALLERY_HALO_SLIDERS];
+static int sh4der_bloom_drawn;   /* a sword's bloom drew since the viewer's HUD last looked (gallery_sword_check) */
+static int sh4der_tuning_ready;   /* sh4der_knobs fills it on first use: no draw, light or tick ever reads it unfilled, whatever the init order */
 static float gallery_osc_s;        /* the viewer's sword clock (seconds x OSC SPEED; sh4der_tick in the viewer) */
 static float gallery_pulse_turns;  /* the bridge's test pulse (cycles x PULSE SPEED) */
 static float gallery_flow_u;       /* the bridge's texture scroll (widths, PULSE FLOW), wrapped to 0..1 */
@@ -669,6 +676,11 @@ static int screen_low;   /* the 320x240 video mode is active */
  * falls back to 640x480 for the rest of the level_view (wide_forced_off; load_assets' result below). */
 static int screen_wide;
 static unsigned frame_interval = FRAME_PACE_CAP30;   /* vblanks per presented frame: the FRAME RATE row (video_apply_options), frame_pace.h */
+/* AUTO pacing (frame_pace.h frame_pace_auto_*): FIREFIGHT / OUTPOST with the row's interval 1 (FRAME RATE 60, or the saved UNCAPPED) lock to a steady 30 under
+ * load and return to 60 after sustained headroom; frame_interval is then the live interval, frame_interval_row the row's. The campaign never runs it. */
+static unsigned frame_interval_row = FRAME_PACE_CAP30;
+static frame_pace_auto_t pace_auto;
+static uint64_t pace_return_us;   /* when the last frame_pace_wait returned: the next frame's work starts there */
 #ifndef WIDE_TEXCAP
 #define WIDE_TEXCAP 1   /* 768x480 caps textures as the Performance preset does (texcap.h): 1379 KB of pool, the HUD sprites alone take about 800 KB of it */
 #endif
@@ -908,9 +920,24 @@ static struct {
     ffs_t fly[FF_SPAWN_ROWS];                 /* O10: a sentinel row's flight (firefight_sentinel.h) */
     int8_t mission;                           /* O6: the run's mission (outpost_missions.h OPM_*), -1 none (set at the run's start) */
     uint8_t mission_cleared, mission_first;   /* O6: the wave 10 victory cleared it this run; it was the contract's first clear */
+    float victory_age;                        /* CONTRACT END: seconds the VICTORY screen of a contract has been up (it ends the run by itself) */
     uint8_t contract, contract_level;         /* M3: the chain contract this run plays (1..27, 0 none; then mission is -1) and the player's MISSION DIFFICULTY (FF_DIFF_*); mission_cleared / mission_first serve both */
     float fly_clock;                          /* O10: the seconds not yet flown (the flight steps whole ticks) */
+    uint32_t loot_born[FF_SPAWN_ROWS];        /* src/ff_loot.h: the tick a row's dead enemy's loot landed (pickup id 0x10000 + row) ... */
+    uint8_t loot_fades[FF_SPAWN_ROWS];        /* ... and 1 while that loot lies with its 30 s clock running */
+    uint8_t loot_pending[FF_SPAWN_ROWS];      /* the roll gave the weapon, which lands weapon_drop_delay ticks later: the clock starts when firefight_drops_trim first sees it */
+    uint32_t loot_supply;                     /* SUPPLY taken from crates this run: paid at the run's end (firefight_outpost_award) */
 } ff;
+/* The row of a dead enemy's loot whose 30 s clock runs (src/ff_loot.h), -1 for any other pickup (the player's drops, the ring, scripts: they never fade). */
+static int ff_loot_row(uint32_t id) {
+    const uint32_t row = id - 0x10000u;
+    return firefight_mode && id >= 0x10000u && row < FF_SPAWN_ROWS && ff.loot_fades[row] ? (int)row : -1;
+}
+/* 1 while a fading loot item is in the off half of its last 2 s blink: not drawn this frame (cards, sprites, beacons, tags) */
+static int ff_loot_hidden(uint32_t id) {
+    const int row = ff_loot_row(id);
+    return row >= 0 && fflt_blink_off(ff.loot_born[row], gameplay.tick);
+}
 /* The score of the wave in progress that is not in ff.score yet: 0 once firefight_wave_end has closed it (BREAK, FINISH). */
 static int ff_open_wave_score(int wave, float health) { return ff.wave_closed || wave <= 0 ? 0 : ff_step_score(ff_wave_score(wave, ff.wave.kills, health, ff.wave.style), ff.dir.step); }   /* at the run's DIFFICULTY step, as a closed wave */
 /* FIREFIGHT allies (src/firefight_allies_drive.h; Halo: DCE DEPARTURE, not OpenCE: no Firefight, no bots). The Chief bots are the last FF_BOT_ROWS rows of the package: marine class actors (faction
@@ -1273,7 +1300,9 @@ static void make_glass_header(void) {
     pvr_poly_compile(&sh4der_header, &c);
     c.depth.comparison = PVR_DEPTHCMP_ALWAYS;   /* the viewer's HALO ON TOP (gallery_halo_draw) */
     pvr_poly_compile(&sh4der_header_top, &c);
-    sh4der_blade_params_default(&sh4der_params);   /* the shipped sword (SH4DER_BLADE_* in sh4der_blade.h; her rulings 2026-10-26) */
+    sh4der_blade_params_default(&sh4der_params);   /* the library's sword (SH4DER_BLADE_* in sh4der_blade.h; her rulings 2026-10-26); sh4der_tuning on top */
+    gallery_halo_defaults(sh4der_tuning);   /* her tuned sword (2026-10-27), applied at draw by sh4der_bloom_tune / sh4der_blade_params_now / sh4der_ramp_of */
+    sh4der_tuning_ready = 1;
     sh4der_blade_params_white(&sh4der_params_white);
     sh4der_bloom_params_default(&sh4der_bloom_game);   /* her approval 2026-10-26 ('okay try that'): brighter, way more at the top */
     sh4der_bloom_params_max(&sh4der_bloom_max);
@@ -1815,7 +1844,7 @@ static void space_backdrop_load(void) {
 
 static int load_assets_firefight(const char *name);
 /* OUTPOST M2, the contract pieces are not resident rows (docs/plans/RAM_DEGRADE_LADDER.md; src/firefight_arena_file.h): level_firefight_contract_arena reads a contract's piece from the current
- * map's arenas.bin into one heap block (ffaf_piece_t, about 5.4 KB) and level_firefight_contract_free gives it back; level_firefight calls the free on every way out, so nothing of a piece is
+ * map's arenas.bin into one heap block (ffaf_piece_t, about 6.2 KB with the sealers) and level_firefight_contract_free gives it back; level_firefight calls the free on every way out, so nothing of a piece is
  * held between runs. The free-play four are rows of firefight_arenas.h and answer from there (contracts 9, 10, 20, 21: no read). NULL when the piece is not on this disc, the file is odd or
  * the heap is short (the caller plays the plane / PURGATORY, as a missing BSP does). M3 hosts the contracts and calls this; until then nothing does. */
 static ffaf_piece_t *ff_contract_piece;
@@ -1885,6 +1914,11 @@ static void ff_arena_headers(void);
 static int level_objects_gather(void *user, const float center[3], float radius, int ignore, bipmove_object_t *out, int cap);
 static void firefight_bsp_arena_before_models(void) {
     coll_set_analytic(0);
+    if (ff_world.bsp && ff_world.bsp->seal_count) {   /* SEALS: what shuts the doorways out of the play area */
+        unsigned doors = 0;
+        for (unsigned i = 0; i < ff_world.bsp->seal_count; i++) doors += ff_world.bsp->seal[i].door_row >= 0;
+        printf("FIREFIGHT seals: %u doorways shut (%u glow walls, %u doors)\n", (unsigned)ff_world.bsp->seal_count, ff_world.bsp->seal_count - doors, doors);
+    }
     ff_arena_headers();
     firefight_vehicles_load();   /* FFVEH: vehicles.bin before load_models (it loads the Warthog's model) */
     objcoll_free();
@@ -3238,6 +3272,10 @@ static float cortana_level = CORTANA_DIM;
  * kept, drawn a step nearer so it always lands after her body (rain_replay). The switch line is read by tools/assets/apply_preferred_models.py:
  * her package and this code ship in the same image (the HARD RULE). */
 #define CORTANA2 1
+/* CORTANA HAIR (docs/plans/SH4DER_CORTANA.md "Hair", the user's option A 2026-10-27): her Halo 2 idle's own hair keyframes, baked by
+ * tools/assets/h2_cortana.py hair_overlay into her package as a 3.3 s loop on the 4 Halo 1 hair nodes, turned onto whatever clip plays
+ * (cortana_hair_apply). No physics: Halo 2 has none for her. 0 leaves her hair still against the head (her Halo 1 clips). */
+#define CORTANA_HAIR 1
 static float fx_time, holo_flicker = 0.45f, engine_gain = 0.6f;
 /* Texture animation clock (texanim.h): OpenCE's game_time_sec is the game tick count / 30 (rasterizer_xbox.c:2204, render.c:611; retail steps at
  * 30 Hz). DREAMCAST ADAPTATION: the port's simulation does not tick in every mode (cutscene shots, loads), so the clock is the frame time with the
@@ -4236,6 +4274,7 @@ typedef struct motion_card {
 #define MODEL_SHADER_CC 8u          /* convert_models.py SHADER_CC: the vertex pad carries the change colour mask, the change colour index in bits 16..17 */
 #define MODEL_SHADER_CC_MAP 16u     /* convert_models.py SHADER_CC_MAP: the base map has tinted copies per palette row (step 2), the index in bits 16..17 */
 #define MODEL_SHADER_SH4DER 64u     /* convert_models.py SHADER_SH4DER: a SH4DER-DC material group (the sword's blades), its colour in the detail entry */
+#define MODEL_SHADER_HAIR (1u << 19) /* custom_models.py SHADER_HAIR: a part-less record naming the HAIR section (Cortana's hair loop), permutation = its offset / 32 */
 #define MODEL_CC_MAP 0x10u          /* model_t.cc: a step 2 shader (low nibble 1 + the change colour index) */
 #define MODEL_DETAIL_ENTRY 20          /* "<I3fBBH": tag, su, sv, far_sq, func, mask, flags */
 #define MODEL_DETAIL_ELIGIBLE 1        /* flags bit 0 */
@@ -4302,8 +4341,10 @@ typedef struct {
     uint8_t soft_random;        /* F2 combat forms: each actor rolls on / off and a strength (body_soft_pick, soft_pick_of) */
     float soft_size;            /* the bind height (hi z - lo z), model units: the soft springs' scale */
     int rain_tex;               /* Cortana's code rain tile: the pak entry of the model's shader flagged MODEL_SHADER_RAIN (no parts), -1 none */
+    const uint8_t *hair;        /* Cortana's hair loop: the blob's HAIR section (load_model_hair, cortana_hair_apply), NULL none */
     uint8_t holo;               /* Cortana's chip stand and hologram effects: self-lit additive parts fade and flicker (holo_flicker) */
     uint8_t character;          /* character model; cutscenes keep its mesh */
+    uint8_t ff_low_far;         /* OUTPOST / FIREFIGHT: a roster enemy whose far mesh (Halo's super low) is lighter than its near one: always drawn on it (draw_models) */
     uint8_t foot[2];            /* shadow_pick_feet: its feet nodes for the FAIRY foot shadows (SHADOW_NO_FOOT none), from the bind node spheres */
     shadow_proxy_t proxy;        /* the shadow proxy row of this model (shadow_proxy.pak), nv 0: none (shadow_proxy_attach) */
     uint8_t *proxy_row;          /* its heap copy (proxy points into it), freed with the model */
@@ -4358,6 +4399,8 @@ typedef struct {
     uint8_t *ta_of;
     objfunc_def_t *ta_fn;
     texanim_model_hdr_t ta_hdr;
+    texanim_layer_t *ta_layer;   /* the extra layers (texanim.h; gallery.pak blobs only), NULL none */
+    uint8_t ta_layer_count;
 } model_t;
 /* The rest of what shadow.h shadow_character_class asks of a MODEL (by its tag name): the crew kinds, Johnson's own model (d40), the enemies (Covenant, Flood, sentinels, the
  * engineer) and the lifepod. Set where shadow_hero_kind is. */
@@ -4838,7 +4881,7 @@ static void free_model(model_t *m) {
     if (m->shared_mesh) { free(m->rig); return; }   /* the mesh, textures and tables belong to the model it copies */
     free_cards(m);
     free(m->data); free(m->tex); free(m->kind); free(m->cull); free(m->num_limit); free(m->cc); free(m->num_digit); free(m->num_base); free(m->num_frames); free(m->num_first); free(m->detail); free(m->env); free(m->rig); free(m->node_c); free(m->node_r); free(m->part_nodes);
-    free(m->ta); free(m->ta_of); free(m->ta_fn);   /* texanim.h (load_model_texanim) */
+    free(m->ta); free(m->ta_of); free(m->ta_fn); free(m->ta_layer);   /* texanim.h (load_model_texanim) */
     /* cinema_blob points into the scene-wide preload, freed after the scene. */
     free(m->cinema_rig);
 }
@@ -5272,8 +5315,43 @@ static void load_model_texanim(model_t *m, const uint8_t *d, uint32_t size, uint
     }
     hdr.fn_count = (uint8_t)fns;
     m->ta_hdr = hdr;
+    uint32_t loff = 0, lcount = 0;   /* the extra layers (@104 / @108, 0 / 0 in every blob without them) */
+    if (size >= 112) { memcpy(&loff, d + 104, 4); memcpy(&lcount, d + 108, 4); }
+    if (lcount && lcount <= TEXANIM_LAYERS_MAX && loff >= 128 && !(loff & 3) && loff <= size && (size - loff) / TEXANIM_LAYER_BYTES >= lcount &&
+        (m->ta_layer = malloc(lcount * sizeof(*m->ta_layer)))) {
+        memcpy(m->ta_layer, d + loff, lcount * sizeof(*m->ta_layer));
+        m->ta_layer_count = (uint8_t)lcount;
+        for (uint32_t i = 0; i < lcount; i++) m->ta_layer[i].pad[0] = find_entry(m->ta_layer[i].tag, 0);   /* -1: the pak has no such map (the layer is skipped) */
+    }
     for (int i = 0; i < 4; i++)
         if (hdr.in_kind[i] == TEXANIM_IN_DEVICE) { printf("TEXANIM DEV: model %d reads device inputs a=%u b=%u c=%u d=%u\n", (int)(m - models), hdr.in_kind[0] == TEXANIM_IN_DEVICE ? hdr.in_mode[0] : 0u, hdr.in_kind[1] == TEXANIM_IN_DEVICE ? hdr.in_mode[1] : 0u, hdr.in_kind[2] == TEXANIM_IN_DEVICE ? hdr.in_mode[2] : 0u, hdr.in_kind[3] == TEXANIM_IN_DEVICE ? hdr.in_mode[3] : 0u); break; }
+}
+
+/* The HAIR section (tools/assets/custom_models.py hair_section; named by the part-less MODEL_SHADER_HAIR record, at permutation x 32): 'HAIR',
+ * version u16 1, node count u16 (1..4), key count u16, period ms u16, cap cos u16 (x 32767), pad u16; per node 16 B: DCMD node u16, pad u16,
+ * pivot f32 x 3 (bind model space); then each node's keys, int16 x y z w (/32767, anim_mat_from's convention). A section that does not fit, names
+ * a node the rig lacks or holds a key turning past its cap is refused: the hair stays as the clip poses it. */
+#define HAIR_HEADER_BYTES 16u
+#define HAIR_NODE_BYTES 16u
+#define HAIR_MAX_NODES 4u
+static const uint8_t *load_model_hair(const uint8_t *d, uint32_t size, uint32_t off, unsigned nodes) {
+    if (!CORTANA_HAIR || off < 96 || off > size || size - off < HAIR_HEADER_BYTES || memcmp(d + off, "HAIR", 4)) return NULL;
+    uint16_t hv[5];   /* version, nodes, keys, period ms, cap cos */
+    memcpy(hv, d + off + 4, sizeof(hv));
+    if (hv[0] != 1 || !hv[1] || hv[1] > HAIR_MAX_NODES || hv[2] < 2 || !hv[3]) return NULL;
+    if (size - off < HAIR_HEADER_BYTES + hv[1] * (HAIR_NODE_BYTES + hv[2] * 8u)) return NULL;
+    const uint8_t *keys = d + off + HAIR_HEADER_BYTES + hv[1] * HAIR_NODE_BYTES;
+    for (unsigned n = 0; n < hv[1]; n++) {
+        uint16_t node;
+        memcpy(&node, d + off + HAIR_HEADER_BYTES + n * HAIR_NODE_BYTES, 2);
+        if (node >= nodes || node >= ANIM_MAX_NODES) return NULL;
+        for (unsigned k = 0; k < hv[2]; k++) {
+            int16_t w;
+            memcpy(&w, keys + (n * hv[2] + k) * 8u + 6, 2);
+            if ((w < 0 ? -(int)w : (int)w) < (int)hv[4]) return NULL;
+        }
+    }
+    return d + off;
 }
 
 /* 1: shader i's tag is named as a screen (the a10 command display's "monitor huge", the fighterbomber's "fb_monitor"): its glass is a screen pane
@@ -5337,7 +5415,13 @@ static void model_row(FILE *pakf, const uint32_t *table, uint32_t slot, int base
         *row = (model_row_t){ arena_pak, r[1], r[2], r[3], MODEL_TIER_PAK_ARENA };
         return;
     }
-    const int k = tier_pak && !base ? model_tier_pak_find(tier_index, tier_index_count, tag) : -1;
+    /* OUTPOST / FIREFIGHT (her ruling 2026-10-27: "All enemies should be lowest tier on Outpost"; Halo: DCE DEPARTURE, SH4 vertex cost): a wave unit's character model
+     * (ff_roster_enemy_model) skips the side pak at every OBJECT DETAIL: the models.pak blob, the Performance tier. Its far geometry, Halo's super low, is the same in every
+     * tier and is what draw_models draws for it (model_t.ff_low_far), so the heavier near mesh of a side pak would only cost RAM. Same tag, so the same nodes, markers, regions,
+     * permutations and shaders: animation, the weapon in the hand and the textures are unchanged; the cards were baked from this blob. The allies and the player's body keep
+     * OBJECT DETAIL's tier; the campaign is unchanged. (elite_special's OUTPOST row is in models_a.pak, read above: convert_models.py OUTPOST_SLOT_LODS.) */
+    const int enemy_low = firefight_mode && ff_roster_enemy_model(asset_tag_name(tag));
+    const int k = tier_pak && !base && !enemy_low ? model_tier_pak_find(tier_index, tier_index_count, tag) : -1;
     if (k >= 0) {
         const uint32_t *r = tier_index + (uint32_t)k * MODEL_TIER_PAK_WORDS;
         *row = (model_row_t){ tier_pak, r[1], r[2], r[3], tier_pak_tier };
@@ -5375,6 +5459,7 @@ static int load_model(model_t *m, const model_row_t *row) {
     if (!m->tex || !m->kind || !m->cull || !m->num_limit || !m->num_digit || !m->num_base || !m->num_frames || !m->num_first)
         return -1;
     int rain_shader = -1;
+    uint32_t hair_off = 0;
     for (unsigned i = 0; i < m->shaders; i++) {
         const uint8_t *sh = d + m->off[4] + i * 16;
         uint16_t kind, permutation;
@@ -5404,6 +5489,7 @@ static int load_model(model_t *m, const model_row_t *row) {
         if (flags & MODEL_SHADER_CC) { m->cc[i] = (uint8_t)(1u + ((flags >> 16) & 3u)); m->has_cc = 1; }
         else if (flags & MODEL_SHADER_CC_MAP) { m->cc[i] = (uint8_t)(MODEL_CC_MAP | (1u + ((flags >> 16) & 3u))); m->has_cc = 1; }
         if ((flags & MODEL_SHADER_RAIN) && base != 0xFFFFFFFFu) rain_shader = find_entry(base, 0);
+        if ((flags & MODEL_SHADER_HAIR) && base == 0xFFFFFFFFu) hair_off = (uint32_t)permutation * 32u;
         if ((flags & MODEL_SHADER_METER) && i < 32) m->meter_mask |= 1u << i;
         if ((flags & MODEL_SHADER_SH4DER) && kind == 2 && i < 32) m->sh4der_mask |= 1u << i;
         m->cull[i] = h[7] >= 1 && !(flags & 1);   /* version 1: wound for back-face culling, bit 0 two sided */
@@ -5411,6 +5497,7 @@ static int load_model(model_t *m, const model_row_t *row) {
         m->tex[i] = base == 0xFFFFFFFFu ? -1 : find_entry(base, 0);
     }
     m->rain_tex = rain_shader;
+    m->hair = load_model_hair(d, size, hair_off, m->nodes);
     m->detail = load_model_detail(d, size, h[7], m->shaders, m->kind);
     load_model_sh4der(m, d, size, h[7]);
     sh4der_ramp_colours(m->sh4der_rgb, 0.0f, m->sh4der_edge, m->sh4der_core);
@@ -5588,6 +5675,42 @@ static void soft_model_flags(model_t *m) {
     }
 }
 
+/* The triangles of a geometry of a loaded blob (its parts' index counts / 3), 0 for none. */
+static unsigned model_geom_tris(const model_t *m, int g) {
+    if (g < 0 || g >= (int)m->geoms) return 0;
+    uint16_t first_part, part_count;
+    memcpy(&first_part, m->data + m->off[5] + g * 8, 2);
+    memcpy(&part_count, m->data + m->off[5] + g * 8 + 2, 2);
+    unsigned tris = 0;
+    for (unsigned q = 0; q < part_count && first_part + q < m->parts; q++) {
+        uint32_t index_count;
+        memcpy(&index_count, m->data + m->off[6] + (first_part + q) * 40 + 16, 4);
+        tris += index_count / 3u;
+    }
+    return tris;
+}
+/* 1 when the model's far geometries (perm row +34) draw fewer triangles than its near ones (+32), each region at its largest permutation: the far
+ * mesh is a lower slot. A biped's far geometry is Halo's lowest authored slot, whole (convert_models.py: super low; models_a.pak OUTPOST_SLOT_LODS
+ * for elite_special); a one-geometry model (the hunter, the carrier) stores its machine cut near and the whole geometry far, so it stays near. */
+static int model_far_lighter(const model_t *m) {
+    unsigned near = 0, far = 0;
+    for (unsigned r = 0; r < m->regions; r++) {
+        uint16_t first_perm, perm_count;
+        memcpy(&first_perm, m->data + m->off[1] + r * 40 + 32, 2);
+        memcpy(&perm_count, m->data + m->off[1] + r * 40 + 34, 2);
+        unsigned n = 0, f = 0;
+        for (unsigned p = first_perm; p < (unsigned)first_perm + perm_count && p < m->perms; p++) {
+            int16_t geom[2];
+            memcpy(geom, m->data + m->off[2] + p * 48 + 32, 4);
+            const unsigned gn = model_geom_tris(m, geom[0]), gf = geom[1] >= 0 ? model_geom_tris(m, geom[1]) : gn;
+            if (gn > n) n = gn;
+            if (gf > f) f = gf;
+        }
+        near += n; far += f;
+    }
+    return far < near;
+}
+
 static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint32_t anim_key) {
     if(!models || model_count>=model_capacity) return NULL;
     loading_show("Loading model and animation",asset_tag_name(table[slot*3]));
@@ -5607,6 +5730,7 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
     soft_model_flags(m);
     m->holo = name && (!strcmp(name, "scenery\\cortana_chip\\cortana_chip") || !strcmp(name, "cinematics\\effects\\cortana effects\\cortana effects"));
     m->character = name && !strncmp(name, "characters\\", 11);
+    m->ff_low_far = firefight_mode && ff_roster_enemy_model(name) && model_far_lighter(m);   /* OUTPOST / FIREFIGHT: Halo's super low at every range (draw_models) */
     m->shadow_hero = shadow_hero_kind(name);
     shadow_model_flags(m, name);
     shadow_proxy_attach(m);
@@ -6635,6 +6759,9 @@ static int vehicle_walk_ignore(unsigned spawn, int slot) {
     if (!vehicle_ready || !vehicle_coll.part_count) return -1;
     const int r = spawn != GP_INVALID_ID ? vehicle_board_find(&vehicles, spawn) : -1;
     if (r >= 0 && vehicles.board[r].vehicle >= 0) return VEHCOLL_IGNORE_BASE + vehicles.board[r].vehicle;
+    if (firefight_mode && spawn != GP_INVALID_ID)   /* a FIREFIGHT / OUTPOST bot walking to a seat (ff_veh.board, firefight_hog_seats): not in vehicles.board, same rule */
+        for (unsigned i = 0; i < FFA_BOTS; i++)
+            if (ff_veh.board[i] && ff_allies.bot[i].actor >= 0 && gameplay.actors[ff_allies.bot[i].actor].id == spawn) return VEHCOLL_IGNORE_BASE + ff_veh.board_vi[i] - 1;
     if (slot >= 0 && slot < GP_MAX_ACTORS && actor_vehicle[slot]) return VEHCOLL_IGNORE_BASE + actor_vehicle[slot] - 1;
     return -1;
 }
@@ -6647,6 +6774,9 @@ static int vehicle_hull_trace(const float a[3], const float b[3], float radius, 
     if (hull_body_ignore == -2)
         for (int r = 0; r < VEHICLE_BOARD_MAX; r++)
             if (vehicles.board[r].spawn && vehicles.board[r].vehicle >= 0 && vehicles.board[r].vehicle < VEHICLE_MAX) skip |= (uint64_t)1 << vehicles.board[r].vehicle;
+    if (hull_body_ignore == -2 && firefight_mode)   /* ... and the ones a FIREFIGHT bot walks to (ff_veh.board) */
+        for (unsigned i = 0; i < FFA_BOTS; i++)
+            if (ff_veh.board[i] && ff_veh.board_vi[i] >= 1 && ff_veh.board_vi[i] <= VEHICLE_MAX) skip |= (uint64_t)1 << (ff_veh.board_vi[i] - 1);
     return vehcoll_trace(&vehicle_coll, &vehicles, &vehicle_defs, a, b, radius, hull_body_ignore, skip, t);
 }
 
@@ -7329,9 +7459,14 @@ static uint32_t firefight_ring_rows(const uint32_t *table, uint32_t mcount, uint
     return count;
 }
 
+/* SEALS (firefight.h ff_seal_t): the .pl row `row` is the door one of the arena's sealers stands in its doorway (seal.door_row). */
+static int ff_seal_door(const ff_bsp_arena_t *a, uint32_t row) {
+    for (unsigned i = 0; a && i < a->seal_count; i++) if (a->seal[i].door_row >= 0 && (uint32_t)a->seal[i].door_row == row) return 1;
+    return 0;
+}
 /* A1b (69 ARENA, Halo: DCE DEPARTURE): a BSP arena's own scenery. The rows of bsp/<name>.pl that are scenery (kind 0: rocks, trees, the Forerunner pieces placed as objects) or light
  * fixtures (7), within the barrier's radius + FF_SCENERY_REACH of its centre (what the arena can see), into a new rows buffer with room for the ring after them; every other kind
- * (bipeds, vehicles, equipment, weapons, machines, controls) is the campaign's and stays out. *out NULL on failure (the caller's goto done), the scenery row count otherwise. Not
+ * (bipeds, vehicles, equipment, weapons, machines, controls) is the campaign's and stays out, but for the doors the arena's sealers ask for (SEALS: those are kept wherever they stand). *out NULL on failure (the caller's goto done), the scenery row count otherwise. Not
  * filtered: scenery a campaign script creates later (objects.bin is not read here), the same as the campaign's own .pl walk without an object table. */
 #define FF_SCENERY_REACH 40.0f
 static uint32_t firefight_bsp_scenery(const char *name, uint8_t **out) {
@@ -7347,6 +7482,7 @@ static uint32_t firefight_bsp_scenery(const char *name, uint8_t **out) {
             const uint8_t *r = all + (size_t)i * 32;
             float pos[3];
             memcpy(pos, r + 4, sizeof(pos));
+            if (r[28] == 5 && ff_seal_door(ff_world.bsp, i)) { memmove(all + (size_t)kept * 32, r, 32); kept++; continue; }   /* SEALS: the door a sealer asks for, shut (bind pose) */
             if ((r[28] != 0 && r[28] != 7) || shz_vec2_distance_sqr(shz_vec2_init(pos[0], pos[1]), shz_vec2_init(ox, oy)) > reach * reach) continue;
             memmove(all + (size_t)kept * 32, r, 32);
             kept++;
@@ -7685,6 +7821,7 @@ static void device_function_inputs(const device_t *dev, objfunc_device_t *din) {
 static int device_functions_live(void) { return (campaign_mode && !cinema_mode) || cinema_devices; }
 
 /* The model's texture animation reads a machine's device (the a30 torpedo bridge's deck). */
+static const float *sh4der_knobs(void);   /* the sword's and the bridge's knobs (below, with the sword) */
 static int texanim_device_driven(const texanim_model_hdr_t *h) {
     return h->in_kind[0] == TEXANIM_IN_DEVICE || h->in_kind[1] == TEXANIM_IN_DEVICE || h->in_kind[2] == TEXANIM_IN_DEVICE || h->in_kind[3] == TEXANIM_IN_DEVICE;
 }
@@ -7718,8 +7855,8 @@ static void texanim_object(const model_t *m, const placement_t *pl, uint32_t abs
         tread_in = tread;
     }
     texanim_object_values_tread(&h, m->ta_fn, abs_index, texanim_ticks, vehicle_out, pl ? pl->mouth_aperture : 0.0f, tread_in, ta_values);
-    if (device_in && gallery_on)   /* BRIDGE > ENERGY */
-        for (int i = 0; i < 4; i++) ta_values[i] *= gallery_halo[GH_B_ENERGY];
+    if (device_in)   /* BRIDGE > ENERGY: the viewer's slider, her 2.30 in the game (sh4der_knobs; it scales the extra layers' fade too) */
+        for (int i = 0; i < 4; i++) ta_values[i] *= sh4der_knobs()[GH_B_ENERGY];
     if (device_in && ta_values[0] > 0.0f) {   /* TEXANIM DEV: once per model, the first frame its device-driven A out leaves 0 (the bridge deck fading in) */
         static const model_t *logged[8];
         unsigned n = 0;
@@ -7732,21 +7869,35 @@ static void texanim_object(const model_t *m, const placement_t *pl, uint32_t abs
 }
 /* The transform of a part's shader this frame, NULL when it does not animate. */
 static int ta_force_uv;          /* the viewer's PULSE FLOW: apply the uv of a fade-only record too */
+static const texanim_rec_t *ta_layer_rec;   /* an extra layer's pass (draw_regions): texanim_part evaluates its record instead of the shader's */
+static int ta_layers_on;   /* draw the extra layers: set only around the viewer's draw (BRIDGE > CE PULSE), 0 in every game frame */
 static const float *ta_rgb;      /* the viewer's BRIDGE TINT: per channel x the gain, NULL the game's */
 static const texanim_rec_t *texanim_part(const model_t *m, const uint8_t *part, texanim_xf_t *t) {
     int16_t shader;
     memcpy(&shader, part, 2);
     ta_force_uv = 0;
     ta_rgb = NULL;
+    if (ta_layer_rec && m->ta) {   /* an extra layer: its own slide and the shader's fade, none of the base layer's knobs */
+        if (ta_model != m) texanim_object(m, NULL, 0);
+        texanim_eval(ta_layer_rec, ta_values, texanim_t, t);
+        return ta_layer_rec;
+    }
     if (!m->ta || shader < 0 || shader >= m->shaders || m->ta_of[shader] == TEXANIM_NONE) return NULL;
     if (ta_model != m) texanim_object(m, NULL, 0);
     const texanim_rec_t *r = &m->ta[m->ta_of[shader]];
     texanim_eval(r, ta_values, texanim_t, t);
-    if (gallery_on && texanim_device_driven(&m->ta_hdr)) {   /* the viewer's BRIDGE / PULSE (gallery_ui.h): test knobs on the deck's output, 0 the game's */
+    if (texanim_device_driven(&m->ta_hdr)) {   /* BRIDGE / PULSE (gallery_ui.h) on the deck's base layer: the viewer's sliders, in the game her values (sh4der_knobs:
+                                              * her ask 2026-10-27, a DEPARTURE with no CE source: CE's motion is the shader's three pulse layers, which the game's
+                                              * paks do not carry yet; the viewer can show them, CE PULSE) */
         static float rgb[3];
-        const float *h = gallery_halo;
-        t->gain *= 1.0f - h[GH_B_AMOUNT] * 0.5f * (1.0f - shz_cosf(6.2831853f * (gallery_pulse_turns + h[GH_B_PHASE])));
-        if (h[GH_B_FLOW] != 0.0f) { t->u[2] += gallery_flow_u; ta_force_uv = 1; }
+        const float *h = sh4der_knobs();
+        const float turns = gallery_on ? gallery_pulse_turns : texanim_t * h[GH_B_SPEED];
+        t->gain *= 1.0f - h[GH_B_AMOUNT] * 0.5f * (1.0f - shz_cosf(6.2831853f * (turns + h[GH_B_PHASE])));
+        if (h[GH_B_FLOW] != 0.0f) {
+            const float u = texanim_t * h[GH_B_FLOW];
+            t->u[2] += gallery_on ? gallery_flow_u : u - shz_floorf(u);
+            ta_force_uv = 1;
+        }
         if (h[GH_B_TINT] > 0.0f) {
             gallery_hue_rgb(h[GH_B_HUE], rgb);
             for (int a = 0; a < 3; a++) rgb[a] = 1.0f + h[GH_B_TINT] * (rgb[a] - 1.0f);
@@ -8636,25 +8787,34 @@ static int draw_sh4der;
 static sh4der_blade_frame_t sh4der_fr;
 static uint32_t sh4der_phase;          /* draw_weapon_mesh: 57 x the holder's actor index (OpenCE object_compute_function_values' per object phase), 0 otherwise */
 /* The game's tick for the glow: the gameplay tick in a live campaign (the effect stops with the game), else the wall clock at 30 Hz (dyn_frame_update's). */
+/* The sword's knobs this draw: the viewer's live sliders, else the game's tuning (the same table's defaults, filled on first use). Read every draw,
+ * never baked into model_t: a slider moves the sword at once, and the very first draw after a load has the right ramp. */
+static const float *sh4der_knobs(void) {
+    if (gallery_on) return gallery_halo;
+    if (!sh4der_tuning_ready) { gallery_halo_defaults(sh4der_tuning); sh4der_tuning_ready = 1; }
+    return sh4der_tuning;
+}
 static uint32_t sh4der_tick(void) {
     if (gallery_on) return (uint32_t)(gallery_osc_s * 30.0f);   /* the viewer's OSC SPEED clock (level_gallery advances it) */
-    return campaign_mode && !cinema_mode ? gameplay.tick : (uint32_t)(timer_ms_gettime64() * 30 / 1000);
+    const uint32_t t = campaign_mode && !cinema_mode ? gameplay.tick : (uint32_t)(timer_ms_gettime64() * 30 / 1000);
+    return (uint32_t)((float)t * sh4der_knobs()[GH_O_SPEED]);   /* her OSC SPEED (sh4der_tuning) */
 }
 /* After the base pass wrote xf: every vertex of the group takes its sh4der intensity k on the group's ramp, mix(EDGE, CORE, k^2) x k (the vertex
  * record's x y z: bind model space, the sword's blade node space): dim parts the saturated blue of CE's blade texels, the tube peaks white-hot
  * (docs/plans/SH4DER_BLOOM.md). The viewer's MAX WHITE takes the white ramp over the white-hot frame: the masks still show. The base pass's
  * lighting / tint is replaced; the packed copy of an unclipped vertex as well. */
 static const float sh4der_white_rgb[3] = { 1.0f, 1.0f, 1.0f };
-/* The ramp the sword's parts and bloom run on: the model's (MAX WHITE: white); in the viewer TINT mixes in the HUE's ramp (TINT 0, the default: the
- * texture's own, the game's). */
+/* The ramp the sword's parts and bloom run on: the model's (MAX WHITE: white), with TINT mixing in the HUE's ramp (sh4der_knobs: her tuned 0.70 at hue
+ * 230 in the game; TINT 0 is the texture's own ramp). */
 static void sh4der_ramp_of(const model_t *m, const float **edge, const float **core) {
     static float e[3], c[3];
+    const float *h = sh4der_knobs();
     *edge = sh4der_white ? sh4der_white_rgb : m->sh4der_edge;
     *core = sh4der_white ? sh4der_white_rgb : m->sh4der_core;
-    const float t = gallery_on ? gallery_halo[GH_C_TINT] : 0.0f;
+    const float t = h[GH_C_TINT];
     if (!(t > 0.0f)) return;
     float hue[3], he[3], hc[3];
-    gallery_hue_rgb(gallery_halo[GH_C_HUE], hue);
+    gallery_hue_rgb(h[GH_C_HUE], hue);
     sh4der_ramp_colours(hue, sh4der_white ? 1.0f : 0.0f, he, hc);
     for (int a = 0; a < 3; a++) {
         e[a] = (*edge)[a] + t * (he[a] - (*edge)[a]);
@@ -8681,8 +8841,7 @@ static __attribute__((noinline)) void sh4der_part_vertices(const model_t *m, con
  * width, FEATHER its soft share (the core inside (1 - FEATHER) x the half width), TIP SIZE / BRIGHT x the disc, FLARE its side-on floor, FADE the root
  * (with the blade's base fade, sh4der_blade_params_now). The multipliers apply on MAX WHITE too; LENGTH / FEATHER / FLARE replace MAX WHITE's own only
  * once moved off the game's default (so MAX WHITE stays itself until she asks). */
-static void sh4der_bloom_viewer(sh4der_bloom_params_t *bp) {
-    const float *h = gallery_halo;
+static void sh4der_bloom_tune(sh4der_bloom_params_t *bp, const float *h) {
     const int own = !sh4der_white;
     bp->half_width *= h[GH_S_SIZE] * h[GH_S_WIDTH];
     bp->disc_radius *= h[GH_S_SIZE] * h[GH_T_SIZE];
@@ -8699,8 +8858,8 @@ static void sh4der_bloom_viewer(sh4der_bloom_params_t *bp) {
 /* The viewer's TPOS and ROT on the bloom mesh (blade space): the tip disc (centre and rim, after the ribbon's rows) moved by TIP X / Y / Z, then every
  * vertex turned about the hilt on the blade's axis (sh4der_params.axis), ROLL about the axis first, then PITCH, then YAW (SH4ZAM's zyx quaternion).
  * The disc still faces the eye from where sh4der_bloom_blade put it: an offset of a few cm reads the same. */
-static void sh4der_bloom_aim(sh4der_bloom_mesh_t *mesh) {
-    const float *h = gallery_halo;
+static void sh4der_bloom_aim(sh4der_bloom_mesh_t *mesh, const float *h) {
+    if (h[GH_P_X] == 0.0f && h[GH_P_Y] == 0.0f && h[GH_P_Z] == 0.0f && h[GH_R_ROLL] == 0.0f && h[GH_R_YAW] == 0.0f && h[GH_R_PITCH] == 0.0f) return;   /* the game's: none */
     for (int i = SH4DER_BLOOM_ROWS * SH4DER_BLOOM_COLS; i < SH4DER_BLOOM_VERTS; i++) {
         mesh->xyz[i][0] += h[GH_P_X]; mesh->xyz[i][1] += h[GH_P_Y]; mesh->xyz[i][2] += h[GH_P_Z];
     }
@@ -8712,19 +8871,20 @@ static void sh4der_bloom_aim(sh4der_bloom_mesh_t *mesh) {
         mesh->xyz[i][0] = r.x; mesh->xyz[i][1] = r.y + ay; mesh->xyz[i][2] = r.z + az;
     }
 }
-/* The blade params of this draw: the game's (MAX WHITE's); in the viewer FADE moves the base fade's start (sh4der_blade.h fade_x0) and OSC sets the
- * pulse's depth and count and the ripples (AMOUNT replaces MAX WHITE's own only once moved off the game's default). */
+/* The blade params of this draw: the library's (MAX WHITE's) with the knobs (sh4der_knobs: her tuned sword in the game, the live sliders in the viewer):
+ * FADE moves the base fade's start (sh4der_blade.h fade_x0), OSC sets the pulse's depth and count and the ripples (AMOUNT replaces MAX WHITE's own
+ * only once moved off the default). */
 static const sh4der_blade_params_t *sh4der_blade_params_now(void) {
     static sh4der_blade_params_t v;
     const sh4der_blade_params_t *p = sh4der_white ? &sh4der_params_white : &sh4der_params;
-    if (!gallery_on) return p;
+    const float *h = sh4der_knobs();
     v = *p;
-    v.fade_x0 = v.fade_x1 - gallery_halo[GH_C_FADE];
-    if (!sh4der_white || gallery_halo[GH_O_AMOUNT] != gallery_halo_sliders[GH_O_AMOUNT].def) v.glow_amp = gallery_halo[GH_O_AMOUNT];   /* OSC AMOUNT */
+    v.fade_x0 = v.fade_x1 - h[GH_C_FADE];
+    if (!sh4der_white || h[GH_O_AMOUNT] != gallery_halo_sliders[GH_O_AMOUNT].def) v.glow_amp = h[GH_O_AMOUNT];   /* OSC AMOUNT */
     if (v.glow_base + v.glow_amp > 1.0f) v.glow_base = 1.0f - v.glow_amp;   /* the glow stays 0..1 */
-    v.pulses = (uint8_t)gallery_halo[GH_O_PULSES];
-    v.ripple_freq = shz_divf(gallery_halo[GH_O_DETAIL], SH4DER_BLOOM_X1 - v.fade_x1);   /* DETAIL ripples between the blade's base and its tip */
-    v.ripple_depth = gallery_halo[GH_O_DETAIL] > 0.0f ? gallery_halo[GH_O_DEPTH] : 0.0f;
+    v.pulses = (uint8_t)h[GH_O_PULSES];
+    v.ripple_freq = shz_divf(h[GH_O_DETAIL], SH4DER_BLOOM_X1 - v.fade_x1);   /* DETAIL ripples between the blade's base and its tip (one fsca a vertex) */
+    v.ripple_depth = h[GH_O_DETAIL] > 0.0f ? h[GH_O_DEPTH] : 0.0f;
     return &v;
 }
 /* The sword's bloom (docs/plans/SH4DER_BLOOM.md, her approval 2026-10-26): once per model draw, right after its first SH4DER part (sh4der_fr is this
@@ -8745,12 +8905,25 @@ static void sh4der_bloom_draw(const model_t *m) {
     }
     static sh4der_bloom_mesh_t mesh;
     sh4der_bloom_params_t bp = sh4der_white ? sh4der_bloom_max : sh4der_bloom_game;
-    if (gallery_on) sh4der_bloom_viewer(&bp);
+    sh4der_bloom_tune(&bp, sh4der_knobs());   /* her tuned sword in the game, the live sliders in the viewer */
     if (!sh4der_bloom_blade(&mesh, &bp, sh4der_blade_params_now(), &sh4der_fr, eye))
         return;
-    if (gallery_on) sh4der_bloom_aim(&mesh);
+    sh4der_bloom_aim(&mesh, sh4der_knobs());
     const float *edge, *core;
     sh4der_ramp_of(m, &edge, &core);
+    sh4der_bloom_drawn = 1;   /* the viewer's sword check line (gallery_sword_check) */
+    {   /* SH4DER RAMP: once per model load, what the first draw used (her gallery-8 report: the tint showed only after a few entry swaps) */
+        static const model_t *logged_m;
+        static uint32_t logged_epoch;
+        if (logged_m != m || logged_epoch != entry_epoch) {
+            const float *h = sh4der_knobs();
+            logged_m = m; logged_epoch = entry_epoch;
+            printf("SH4DER RAMP: model %d mask %08lx rgb %.2f %.2f %.2f edge %.2f %.2f %.2f core %.2f %.2f %.2f tint %.2f hue %.0f white %d viewer %d\n",
+                   (int)(m - models), (unsigned long)m->sh4der_mask, (double)m->sh4der_rgb[0], (double)m->sh4der_rgb[1], (double)m->sh4der_rgb[2],
+                   (double)edge[0], (double)edge[1], (double)edge[2], (double)core[0], (double)core[1], (double)core[2], (double)h[GH_C_TINT],
+                   (double)h[GH_C_HUE], sh4der_white, gallery_on);
+        }
+    }
     float vx[SH4DER_BLOOM_VERTS][XF_STRIDE];
     for (int i = 0; i < SH4DER_BLOOM_VERTS; i++) {
         const shz_vec4_t p = shz_vec4_init(mesh.xyz[i][0], mesh.xyz[i][1], mesh.xyz[i][2], 1.0f);
@@ -8782,6 +8955,25 @@ static float cortana2_a = SH4DER_HOLO_GLOW_BASE * SH4DER_HOLO_BODY, cortana2_k =
 /* The viewer's INNER light (gallery_ui.h HALO / INNER sliders, her ask after gallery-2): a point light inside her, in her bind model space, that adds
  * rgb x (1 - d^2 / range^2) to her vertex level. Set only around the viewer's draw of her (gallery_model_pass), off (on = 0) everywhere else. */
 static struct { int on; float pos[3], rgb[3], inv_r2; } cortana2_inner;
+/* The viewer's SHADE (gallery_ui.h, her ask 2026-10-27): the camera as the blocker. Per vertex: f = the bind normal . the unit vector to the camera in
+ * that vertex's node space (eye[node]: the view origin through the node's matrix, as sh4der_bloom_draw does for the blade), s = smoothstep(f / FEATHER),
+ * colour += rgb x s (rgb = the HSV colour x INTENSITY x brightness), only for the bone groups switched on. SOLID: a second additive pass of her alpha
+ * parts (sh4der_header, untextured) at rgb x SOLID x s, so her see-through bands glow too. Set only around the viewer's draw of her (gallery_model_pass),
+ * off everywhere else. Cost: about 30 FPU ops and one FSRRA a vertex in the pass she already has; SOLID transforms and submits her alpha parts twice. */
+#define CORTANA_SHADE_NODES 64
+static struct { int on, solid_pass, rim_pass; float rgb[3], inv_feather, solid, rim; uint32_t groups; unsigned nodes; float eye[CORTANA_SHADE_NODES][3]; } cortana_shade;
+/* The viewer's RIM (gallery_ui.h): the lead's mock tints (docs/plans/DREAMCAST_MAGIC.md): glancing and facing colour x brightness. */
+static const float cortana_rim_para[3] = { 0.92f * 0.15f, 0.99f * 0.15f, 1.00f * 0.15f }, cortana_rim_perp[3] = { 0.65f * 0.10f, 0.88f * 0.10f, 1.00f * 0.10f };
+/* Her 41 nodes (a10 characters\cortana\cortana = b40 halo_enhanced, halotags node list) onto SHADE's groups: the face frames (eyebrows, eyelids,
+ * jaw, lips, mouth) and the neck with the head, the four hair frames as HAIR, the fingers with their hand. */
+static const uint8_t cortana_shade_group[41] = {
+    SHG_HIPS, SHG_LLEG, SHG_RLEG, SHG_TORSO, SHG_LLEG, SHG_RLEG, SHG_TORSO, SHG_LARM, SHG_LFOOT, SHG_HEAD,          /*  0 pelvis .. 9 neck */
+    SHG_RARM, SHG_RFOOT, SHG_HEAD, SHG_LFOOT, SHG_LARM, SHG_RFOOT, SHG_RARM, SHG_LARM, SHG_RARM, SHG_HEAD,          /* 10 r clavicle .. 19 eyebrow right */
+    SHG_HEAD, SHG_HEAD, SHG_HEAD, SHG_HEAD, SHG_HEAD, SHG_HEAD, SHG_HAIR, SHG_HAIR, SHG_HAIR, SHG_HAIR,             /* 20 eyebrow left .. 29 hair right side1 */
+    SHG_HEAD, SHG_HEAD, SHG_HEAD, SHG_HEAD, SHG_HEAD, SHG_LHAND, SHG_RHAND, SHG_HEAD, SHG_HEAD, SHG_LHAND,         /* 30 jawbone .. 39 l finger0 */
+    SHG_RHAND,                                                                                                     /* 40 r finger0 */
+};
+_Static_assert(SHG_COUNT <= 32, "the group mask");
 static float cortana2_breath_of(int index, const anim_mat_t *skin, unsigned nodes) {
     if (!skin || nodes <= CORTANA2_SPINE1_NODE) return 0.5f;
     const float *P = skin[CORTANA2_PELVIS_NODE].elem, *S = skin[CORTANA2_SPINE1_NODE].elem;   /* columns: the images of the bind axes; 9..11 the translation */
@@ -8808,6 +9000,44 @@ static void cortana2_prepare(int index, const anim_mat_t *skin, unsigned nodes) 
     cortana2_a = shz_fmaf(SH4DER_HOLO_GLOW_AMP, b, SH4DER_HOLO_GLOW_BASE) * SH4DER_HOLO_BODY;
     cortana2_k = shz_fmaf(SH4DER_HOLO_AMP, b, SH4DER_HOLO_BASE) * SH4DER_HOLO_ADD;
 }
+/* CORTANA HAIR: her Halo 2 idle's hair motion on top of her pose. Halo 2 moves her 12 hair bones only by keyframes in each clip (no physics model,
+ * no cloth); her Halo 1 clips hold the 4 Halo 1 hair nodes still against the head. The loop (load_model_hair: per node a 50 key, 3.3 s loop of a
+ * rotation in bind model space about the node's pivot, the Halo 2 root bones' bind origin) is sampled on the texture clock (a pause freezes it),
+ * the two keys around it nlerped (SH4ZAM), and skin[node] = skin[node] x (the turn about the pivot): the turn acts in bind space before the pose,
+ * so it rides whatever clip, cutscene or viewer pose plays. Only the motion is baked (peaks 1-1.5 degrees): the hair rests where the package puts
+ * it. Once per fresh pose (never on a copied one: it would turn twice). */
+static void cortana_hair_apply(const model_t *m, anim_mat_t skin[]) {
+    const uint8_t *h = m->hair;
+    if (!CORTANA_HAIR || !h) return;
+    uint16_t hv[5];
+    memcpy(hv, h + 4, sizeof(hv));
+    const unsigned count = hv[1], keys_n = hv[2];
+    const float at = (float)(texanim_ms % hv[3]) * shz_divf((float)keys_n, (float)hv[3]);
+    unsigned k0 = (unsigned)at;
+    if (k0 >= keys_n) k0 = keys_n - 1;
+    const unsigned k1 = k0 + 1 < keys_n ? k0 + 1 : 0;
+    const float f = at - (float)k0, s = 1.0f / 32767.0f, zero[3] = { 0.0f, 0.0f, 0.0f };
+    const uint8_t *keys = h + HAIR_HEADER_BYTES + count * HAIR_NODE_BYTES;
+    for (unsigned n = 0; n < count; n++) {
+        uint16_t node;
+        float p[3];
+        int16_t a[4], b[4];
+        memcpy(&node, h + HAIR_HEADER_BYTES + n * HAIR_NODE_BYTES, 2);
+        memcpy(p, h + HAIR_HEADER_BYTES + n * HAIR_NODE_BYTES + 4, sizeof(p));
+        memcpy(a, keys + (n * keys_n + k0) * 8u, sizeof(a));
+        memcpy(b, keys + (n * keys_n + k1) * 8u, sizeof(b));
+        const shz_quat_t q = shz_quat_nlerp(shz_quat_init(a[3] * s, a[0] * s, a[1] * s, a[2] * s), shz_quat_init(b[3] * s, b[0] * s, b[1] * s, b[2] * s), f);
+        const float qa[4] = { q.x, q.y, q.z, q.w };
+        anim_mat_t turn, out;
+        anim_mat_from(qa, zero, &turn);
+        float *e = turn.elem;   /* about the pivot: t = p - R p */
+        e[9] = p[0] - shz_fmaf(e[0], p[0], shz_fmaf(e[3], p[1], e[6] * p[2]));
+        e[10] = p[1] - shz_fmaf(e[1], p[0], shz_fmaf(e[4], p[1], e[7] * p[2]));
+        e[11] = p[2] - shz_fmaf(e[2], p[0], shz_fmaf(e[5], p[1], e[8] * p[2]));
+        anim_mat_mul(&skin[node], &turn, &out);
+        skin[node] = out;
+    }
+}
 /* After the base pass wrote xf (PV_FLAT, so her positions are untouched): each vertex's level from its bind position (the vertex record's x y z),
  * on the fly. The packed copy of an unclipped vertex as well; the alpha is the draw's (a fade). */
 static __attribute__((noinline)) void cortana2_part_vertices(const uint8_t *src, uint32_t vertex_count) {
@@ -8823,9 +9053,36 @@ static __attribute__((noinline)) void cortana2_part_vertices(const uint8_t *src,
         const float level = shz_fminf(1.0f, shz_fmaf(k, w, a)) * brightness;
         float *o = &xf[i * XF_STRIDE];
         o[5] = o[6] = o[7] = level;
-        if (cortana2_inner.on) {   /* the viewer's INNER light: its colour added where it reaches */
+        if (cortana2_inner.on && !cortana_shade.solid_pass) {   /* the viewer's INNER light: its colour added where it reaches */
             const float att = shz_saturatef(1.0f - shz_mag_sqr3f(v[0] - cortana2_inner.pos[0], v[1] - cortana2_inner.pos[1], v[2] - cortana2_inner.pos[2]) * cortana2_inner.inv_r2);
             for (int c = 0; c < 3; c++) o[5 + c] = shz_fminf(1.0f, shz_fmaf(cortana2_inner.rgb[c] * brightness, att, level));
+        }
+        if (cortana_shade.rim_pass) {   /* the viewer's RIM pass: f = (n . v)^2, glancing to facing tint, nothing else */
+            const uint8_t *vb = (const uint8_t *)v;
+            const unsigned n = vb[20] < cortana_shade.nodes ? vb[20] : 0u;
+            const int8_t *nr = (const int8_t *)(vb + 12);
+            const float *e = cortana_shade.eye[n];
+            const float dx = e[0] - v[0], dy = e[1] - v[1], dz = e[2] - v[2];
+            const float c = shz_saturatef(shz_dot6f((float)nr[0], (float)nr[1], (float)nr[2], dx, dy, dz) * (1.0f / 127.0f) * shz_inv_sqrtf_fsrra(shz_mag_sqr3f(dx, dy, dz)));
+            const float f = c * c;
+            for (int k = 0; k < 3; k++) o[5 + k] = shz_fminf(1.0f, shz_lerpf(cortana_rim_para[k], cortana_rim_perp[k], f) * cortana_shade.rim);
+        } else if (cortana_shade.on) {   /* the viewer's SHADE: the camera-facing glow (the SOLID pass: that glow alone) */
+            const uint8_t *vb = (const uint8_t *)v;
+            const unsigned n = vb[20] < cortana_shade.nodes ? vb[20] : 0u;
+            const unsigned g = n < 41 ? cortana_shade_group[n] : SHG_TORSO;
+            float sh = 0.0f;
+            if (cortana_shade.groups >> g & 1u) {
+                const int8_t *nr = (const int8_t *)(vb + 12);
+                const float *e = cortana_shade.eye[n];
+                const float dx = e[0] - v[0], dy = e[1] - v[1], dz = e[2] - v[2];
+                const float f = shz_dot6f((float)nr[0], (float)nr[1], (float)nr[2], dx, dy, dz) * (1.0f / 127.0f) * shz_inv_sqrtf_fsrra(shz_mag_sqr3f(dx, dy, dz));
+                const float x = shz_saturatef(f * cortana_shade.inv_feather);
+                sh = x * x * shz_fmaf(x, -2.0f, 3.0f);
+            }
+            if (cortana_shade.solid_pass)
+                for (int c = 0; c < 3; c++) o[5 + c] = shz_fminf(1.0f, cortana_shade.rgb[c] * cortana_shade.solid * sh);
+            else
+                for (int c = 0; c < 3; c++) o[5 + c] = shz_fminf(1.0f, shz_fmaf(cortana_shade.rgb[c], sh, o[5 + c]));
         }
         if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD))) xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
     }
@@ -9781,7 +10038,7 @@ static void sword_lights_update(void) {
         const held_card_t *h = &held_cards[k];
         if (h->model >= model_count || !models[h->model].sh4der_mask) continue;
         sh4der_blade_frame_t f;
-        if (!sh4der_blade_prepare(&f, &sh4der_params, sh4der_tick() + (h->actor >= 0 ? 57u * (uint32_t)h->actor : 0u), 1.0f)) continue;
+        if (!sh4der_blade_prepare(&f, sh4der_blade_params_now(), sh4der_tick() + (h->actor >= 0 ? 57u * (uint32_t)h->actor : 0u), 1.0f)) continue;   /* the light breathes with her tuned pulse */
         dynlight_frame_light_t *l = &sword_lights[sword_light_count++];
         memset(l, 0, sizeof(*l));
         for (int a = 0; a < 3; a++) {   /* h->r is row-major: world = pos + r x at */
@@ -10602,6 +10859,15 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 continue;
             }
             uint8_t kind = m->kind[shader];
+            if (cortana_shade.rim_pass) {   /* the viewer's RIM pass: her alpha parts only, untextured and added, cortana2_part_vertices colours them */
+                if (kind != 1 || pose_part_culled(m, part)) continue;
+                prim_world(&sh4der_header);
+                draw_kind = 1;
+                draw_alpha = 255;
+                draw_part(m, part, use_lighting, m->cull[shader], NULL);
+                draw_kind = 0;
+                continue;
+            }
             const int sh4 = translucent && kind == 2 && shader < 32 && (m->sh4der_mask >> shader & 1u);   /* SH4DER-DC: untextured, its map is never looked up */
             int tex_scope = m->character ? TEXCAP_SCOPE_ACTOR : TEXCAP_SCOPE_NONE;   /* the performance cap reaches actors only */
             gpu_texture *t = sh4 ? NULL : texture_for_scope(m->num_limit[shader] ? numeric_entry(m, (unsigned)shader) : m->tex[shader], tex_scope);
@@ -10661,6 +10927,25 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 draw_sh4der = 1;
             }
             draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL);
+            if (ta_layers_on && m->ta_layer && translucent)   /* CE PULSE: the shader's extra layers, each its own added pass */
+                for (unsigned li = 0; li < m->ta_layer_count; li++) {
+                    const texanim_layer_t *L = &m->ta_layer[li];
+                    gpu_texture *lt = L->rec.index == (uint16_t)shader && L->pad[0] >= 0 ? texture_for(L->pad[0]) : NULL;
+                    if (!lt) continue;
+                    ta_layer_rec = &L->rec;
+                    prim_world(&lt->add);
+                    draw_part(m, part, use_lighting, m->cull[shader], NULL);
+                    ta_layer_rec = NULL;
+                }
+            if (CORTANA2 && m->cortana && kind == 1 && translucent && cortana_shade.on && cortana_shade.solid > 0.0f && !cortana_shade.rim_pass) {   /* the viewer's SHADE SOLID: her see-through bands glow */
+                const pvr_poly_hdr_t *rh = rain_hdr;
+                rain_hdr = NULL;   /* no second code rain */
+                cortana_shade.solid_pass = 1;
+                prim_world(&sh4der_header);
+                draw_part(m, part, use_lighting, m->cull[shader], NULL);
+                cortana_shade.solid_pass = 0;
+                rain_hdr = rh;
+            }
             if (sh4 && !sh4der_bloomed && m != viewmodel) {   /* the sword's bloom, once a draw (docs/plans/SH4DER_BLOOM.md); never the first person
                                                                   * gun: its constants are the third person sword's bind space (no first person
                                                                   * model is a sword today: load_viewmodel takes weapons.bin kinds only) */
@@ -11673,6 +11958,20 @@ static const anim_mat_t *weapon_muzzle_local(model_t *wm) {
     return wm->trig_state == 1 ? &wm->trig_local : NULL;
 }
 
+/* Where an armed body's shots start this tick (held_muzzle.h): a posed hand gives the weapon's `primary trigger` marker (weapons.c:2395), or, a weapon model without
+ * it, a point HELD_MUZZLE_PAST_HAND along the weapon past the hand. A bind-pose hand (a card, a far body: arms down at the hip) gives nothing, so gameplay fires from
+ * the ready-hands point instead. Enemies keep the old rule (her ruling 2026-10-27: their shots start right): the marker on any hand, nothing without it. */
+static void held_muzzle_capture(model_t *wm, const anim_mat_t *weapon_world, int posed, int actor, unsigned weapon_kind) {
+    const int ally = !gameplay_factions_hostile(&gameplay, gameplay.actors[actor].faction, GP_HUMAN);
+    if (ally && !posed) return;
+    const anim_mat_t *trigger = weapon_muzzle_local(wm);
+    float muzzle[3];
+    if (trigger) held_muzzle_world(weapon_world, trigger, muzzle);
+    else if (ally) held_muzzle_past_hand(weapon_world, muzzle);
+    else return;
+    gameplay_set_actor_muzzle(&gameplay, actor, muzzle, weapon_kind);
+}
+
 /* Held weapons piece a: what a frame's armed bodies did (VERBOSE console row, once per second when it changes): armed and alive in a drawn body, the ones whose weapon was captured
  * (a card or its mesh goes to the hand), and why the others were not: no hand marker on the model, no weapon model resident in this BSP. */
 static uint32_t held_armed, held_captured, held_no_hand, held_no_model, held_bots, held_diag_last[5], held_diag_tick;
@@ -11741,18 +12040,16 @@ static void capture_held(const model_t *m, const placement_t *pl, const anim_mat
     h->actor = pl->actor;
     memcpy(h->pos, world.elem + 9, 12);
     shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)h->r);   /* column-major -> row-major */
-    const anim_mat_t *trigger = weapon_muzzle_local(&models[w]);
-    if (trigger) {   /* held weapons piece b: where this actor's shots start (held_muzzle.h) */
-        float muzzle[3];
-        held_muzzle_world(&world, trigger, muzzle);
-        gameplay_set_actor_muzzle(&gameplay, pl->actor, muzzle, a->weapon);
-    }
+    held_muzzle_capture(&models[w], &world, skin != NULL, pl->actor, a->weapon);
 }
 
 /* FIREFIGHT / OUTPOST third person only: the player's body holds the weapon he carries (weapon.kind) at its hand as capture_held composes it, the same card or mesh as an actor's
  * (draw_held_cards; FIREFIGHT / OUTPOST: always the mesh). OpenCE units.c:7639 / objects.c:3969: the weapon at the class hand marker
  * (model_hand_lazy: an OUTPOST body without it borrows the Chief rig's). 9c_hog_passenger_fire: seated, only the weapon his seat lets him fire (units.c:3105-3127: a seat that cannot use
  * it has it put away); the campaign's seated Chief keeps the seat idle with the weapon away, as before (chase camera, reticle only). */
+static float player_tp_muzzle[3];
+static uint32_t player_tp_muzzle_tick;
+static unsigned player_tp_muzzle_kind;
 static void capture_player_held(model_t *m, const placement_t *pl, const anim_mat_t *skin, int seated) {
     if (!firefight_mode || (seated && !player_seat_fire) || weapon.kind >= WPN_TYPES || held_count >= GP_MAX_ACTORS || !model_hand_lazy(m, "right hand")) return;
     const int w = held_models[weapon.kind];
@@ -11767,6 +12064,13 @@ static void capture_player_held(model_t *m, const placement_t *pl, const anim_ma
     h->actor = -1;
     memcpy(h->pos, world.elem + 9, 12);
     shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)h->r);   /* column-major -> row-major */
+    if (skin && !seated) {   /* the posed hand's muzzle (held_muzzle_capture's rule): the third person shot's flash and tracer start there (player_tp_muzzle_at) */
+        const anim_mat_t *trigger = weapon_muzzle_local(&models[w]);
+        if (trigger) held_muzzle_world(&world, trigger, player_tp_muzzle);
+        else held_muzzle_past_hand(&world, player_tp_muzzle);
+        player_tp_muzzle_tick = gameplay.tick ? gameplay.tick : 1u;
+        player_tp_muzzle_kind = weapon.kind;
+    }
 }
 
 /* Held weapons piece a, OUTPOST / FIREFIGHT bots (Halo: DCE DEPARTURE, OpenCE has no bots): the bot's body is the Chief's rig (firefight_bot_bodies, placement_t.bot), its logic actor carries the weapon.
@@ -11795,12 +12099,7 @@ static void capture_bot_held(model_t *m, const placement_t *pl, const anim_mat_t
     h->actor = b->actor;
     memcpy(h->pos, world.elem + 9, 12);
     shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)h->r);   /* column-major -> row-major */
-    const anim_mat_t *trigger = weapon_muzzle_local(&models[w]);
-    if (trigger) {
-        float muzzle[3];
-        held_muzzle_world(&world, trigger, muzzle);
-        gameplay_set_actor_muzzle(&gameplay, b->actor, muzzle, a->weapon);
-    }
+    held_muzzle_capture(&models[w], &world, skin != NULL, b->actor, a->weapon);
 }
 
 /* An armed actor drawn as its own card (or whose pose is the bind pose, far away): the weapon still goes to the hand of the bind pose. */
@@ -12114,10 +12413,12 @@ static void draw_models(int translucent) {
             mode = IMPOSTOR_DRAW_FAR;   /* far scenery: its low version past the draw distance's LOD line (always at 60%) */
         if (mode == IMPOSTOR_DRAW_NEAR && ff_lowest_tier(pl))
             mode = IMPOSTOR_DRAW_FAR;   /* OUTPOST / FIREFIGHT (her ruling 2026-10-26): props, pickups and vehicles always draw their lowest tier, the OBJECT DETAIL slider is ignored for them; a prop's lowest tier is the arena tier of models_a.pak (one geometry of at most 100 triangles, or her hand cut) when it has one */
+        if (mode == IMPOSTOR_DRAW_NEAR && firefight_mode && m->ff_low_far && !cinema_mode)   /* FIREFIGHT only: a resident retry after it never draws a campaign Elite as its far mesh */
+            mode = IMPOSTOR_DRAW_FAR;   /* OUTPOST / FIREFIGHT (her rulings 2026-10-27, "All enemies should be lowest tier", "SUPER LOW like they are supposed to be for enemies"; Halo: DCE DEPARTURE, SH4 vertex cost): a roster enemy draws its far geometry, Halo's super low whole (elite_special's from models_a.pak), at every range and OBJECT DETAIL; OpenCE models.c:1046-1050 would pick the slot by projected size. Cards stay where the port's rules pick one. */
         {   /* the editor's per-instance detail for every model (placement_lod.h; Auto keeps the character LOD rule above). Heroes and,
              * in a cinematic, movie stars are exempt: OpenCE render_objects.c:454-469 gives a movie star the highest LOD */
             placement_lod_in_t lod_in = {
-                .mode = mode, .lod = placement_lod(pl), .exempt = m->hero || (cinema_mode && pl->movie_star) || ff_lowest_tier(pl),   /* OUTPOST / FIREFIGHT: the lowest tier wins over an editor HIGH */
+                .mode = mode, .lod = placement_lod(pl), .exempt = m->hero || (firefight_mode && m->ff_low_far && !cinema_mode) || (cinema_mode && pl->movie_star) || ff_lowest_tier(pl),   /* OUTPOST / FIREFIGHT: the lowest tier wins over an editor HIGH */
                 .character = m->character && !char_floor,   /* a character with a floor: OpenCE's switch above decides, never the 12 wu / 5000 triangle rule */
                 .auto_low = actor_tris_low || dist2 > ACTOR_LOW_DISTANCE * ACTOR_LOW_DISTANCE,
                 .list_full = choice.list_full,
@@ -12179,6 +12480,8 @@ static void draw_models(int translucent) {
             PROFILE_JOB(FP_ANIMATION, pose_aim_placement(m, pl, skin));
         else if (posed)
             PROFILE_JOB(FP_ANIMATION, pose_placement(m, &pl->anim, pl->cinema_anim, pl->mouth_aperture, skin));
+        if (CORTANA_HAIR && m->cortana && m->hair && posed && !(translucent && mc_mark && mc_mark <= MATCAP_SKIN_SLOTS))
+            cortana_hair_apply(m, skin);   /* CORTANA HAIR: her Halo 2 idle's hair loop on this fresh pose */
         if (!translucent && placement_matcap && mode == IMPOSTOR_DRAW_NEAR && fade >= 1.0f && m->has_sheen && m->env && armour_refl >= VIDEO_REFL_MEDIUM) {
             /* An enemy with a sheen record inside its shader's reflection fraction (the elite's 12 wu cutoff) takes the matcap pass: the translucent pass
              * admits it and copies this pose. */
@@ -12437,7 +12740,7 @@ static void draw_held_cards(uint32_t argb) {
      * flat on the ground at the pickup */
     for (int i = 0; i < GP_MAX_PICKUPS && held_count < GP_MAX_ACTORS + GP_MAX_PICKUPS; i++) {
         const gameplay_pickup_t *p = &gameplay.pickups[i];
-        if (!p->occupied || p->model_tag || p->kind < GP_PICKUP_WEAPON || p->kind >= GP_PICKUP_AMMO) continue;
+        if (!p->occupied || p->model_tag || p->kind < GP_PICKUP_WEAPON || p->kind >= GP_PICKUP_AMMO || ff_loot_hidden(p->id)) continue;   /* FIREFIGHT: a loot weapon blinks out (src/ff_loot.h) */
         unsigned wk = p->kind - GP_PICKUP_WEAPON;
         int w = held_models[wk];
         if (w < 0 || !models[w].card_mem) {   /* not held by an actor here: the weapon's placed pickups in this BSP already have its card */
@@ -13299,7 +13602,7 @@ static void ff_loot_collect(void) {
     }
     for (int i = 0; i < GP_MAX_PICKUPS; i++) {
         const gameplay_pickup_t *p = &gameplay.pickups[i];
-        if (!p->occupied || p->model_tag) continue;
+        if (!p->occupied || p->model_tag || ff_loot_hidden(p->id)) continue;   /* a loot item's last 2 s blink (src/ff_loot.h) */
         const int w = p->kind >= GP_PICKUP_WEAPON && p->kind < GP_PICKUP_AMMO ? weapon_world_model(p->kind - GP_PICKUP_WEAPON) : -1;
         ff_loot_add(p->pos, (float)(p->id & 255u) * (6.2831853f / 256.0f), p->kind, w);
     }
@@ -16192,6 +16495,8 @@ static void video_apply_options(const video_t *video) {
         xsq = video_xsq(res, shape);
     }
     frame_interval = frame_pace_interval(video ? video->frame_rate : VIDEO_FPS_CAP30);   /* 30 CAP: a frame every second vblank (OpenCE's throttle, main.c:2500-2506); UNCAPPED: every vblank */
+    frame_interval_row = frame_interval;
+    frame_pace_auto_init(&pace_auto);   /* AUTO pacing starts at 60 again after a resume or a row change */
     hud_game_set_margin(video ? video->hud_margin : HUD_MARGIN_DEFAULT);
     hud_set_aspect(xsq);
     scenery_option = video_option(video ? video->draw_distance : -1, VIDEO_DRAW_COUNT, VIDEO_DRAW_DEFAULT);
@@ -17107,6 +17412,34 @@ static void firefight_revive_circles(void) {
     }
 }
 
+/* SEALS (firefight.h ff_seal_t): the glow walls over the doorways out of a BSP arena's play area, the barrier's look (its header, its tint, ff_barrier_alpha_d by the camera's horizontal
+ * distance to the wall) but never fainter than FF_SEAL_FAR_ALPHA out to FF_SEAL_DRAW, so a shut doorway reads as shut from across the room. One quad (2 triangles, 4 vertices) a wall, only
+ * the walls within FF_SEAL_DRAW of the eye and not wholly behind it; a door sealer is the level's door model (load_models) and draws nothing here. */
+#define FF_SEAL_DRAW 24.0f
+#define FF_SEAL_FAR_ALPHA 0.30f
+static void firefight_seals_draw(void) {
+    const ff_bsp_arena_t *a = ff_world.bsp;
+    if (!a || !a->seal_count) return;
+    const float *tint = ff_arena_of(&ff_world)->barrier_rgb;
+    int header = 0;
+    for (unsigned i = 0; i < a->seal_count && verts_left > 12; i++) {
+        const ff_seal_t *s = &a->seal[i];
+        if (s->door_row >= 0) continue;
+        const float ux = -s->n[1] * s->half, uy = s->n[0] * s->half;
+        const float p0[3] = { s->c[0] - ux, s->c[1] - uy, s->z0 }, p1[3] = { s->c[0] + ux, s->c[1] + uy, s->z0 };
+        const float d = ff_segment_distance(cam[0], cam[1], p0, p1);
+        if (d > FF_SEAL_DRAW) continue;
+        const shz_vec3_t to = shz_vec3_init(s->c[0] - cam[0], s->c[1] - cam[1], 0.5f * (s->z0 + s->z1) - cam[2]);
+        if (shz_vec3_dot(to, shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2])) < -(s->half + s->z1 - s->z0)) continue;   /* wholly behind the eye */
+        float strength = ff_barrier_alpha_d(d);
+        if (strength < FF_SEAL_FAR_ALPHA) strength = FF_SEAL_FAR_ALPHA;
+        if (!header) { prim_world(&ff_glow_header); header = 1; }
+        draw_alpha = (uint8_t)(255.0f * 0.70f * strength);   /* the barrier's top (firefight_draw) */
+        const float p2[3] = { p1[0], p1[1], s->z1 }, p3[3] = { p0[0], p0[1], s->z1 };
+        ff_quad(p0, p1, p2, p3, tint);
+    }
+}
+
 static void firefight_draw(int translucent) {
     if (!firefight_mode) return;
     const uint8_t was_alpha = draw_alpha;
@@ -17159,7 +17492,10 @@ static void firefight_draw(int translucent) {
             }
         }
     }
-    if (translucent) firefight_revive_circles();
+    if (translucent) {
+        firefight_seals_draw();
+        firefight_revive_circles();
+    }
     draw_alpha = was_alpha;
 }
 
@@ -17502,6 +17838,27 @@ static void firefight_chat_hint_draw(void) {
     }
 }
 
+/* LOST markers (her OUTPOST C01 boot, 2026-10-27: units stuck out of her way "never showed up with markers where they were"): the LAST ENEMIES markers came only with 3 or fewer left and
+ * none to make, so a wave of 4+ that could not reach her was never shown. An enemy she has not met for FF_LOST_S (not within FF_MET_WU of her and not seeing her) is marked as well, the
+ * nearest first, at most FWH_LAST_MAX. Halo: DCE DEPARTURE as the LAST ENEMIES markers (OpenCE has no waves). */
+#define FF_LOST_S 20.0f
+#define FF_MET_WU 10.0f
+static float ff_unseen[GP_MAX_ACTORS];
+static uint32_t ff_unseen_id[GP_MAX_ACTORS];
+static int firefight_is_wave_enemy(const gameplay_actor_t *a) {
+    return a->occupied && a->state != GP_DEAD && !ff_is_bot_id(a->id) && a->id < campaign.spawn_count && campaign_spawn_alive(&campaign, a->id);
+}
+static void firefight_unseen_tick(float dt) {
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        const gameplay_actor_t *a = &gameplay.actors[i];
+        if (!firefight_is_wave_enemy(a)) { ff_unseen_id[i] = UINT32_MAX; ff_unseen[i] = 0.0f; continue; }
+        if (ff_unseen_id[i] != a->id) { ff_unseen_id[i] = a->id; ff_unseen[i] = 0.0f; }
+        const int met = shz_vec2_distance_sqr(shz_vec2_init(a->pos[0], a->pos[1]), shz_vec2_init(gameplay.player_pos[0], gameplay.player_pos[1])) < FF_MET_WU * FF_MET_WU ||
+                        (a->target == -1 && gameplay_actor_sees_target(a));
+        ff_unseen[i] = met ? 0.0f : ff_unseen[i] + dt;
+    }
+}
+
 /* The WAVE plate (firefight_wavehud.h): always on, whatever the director is doing; and, with 3 enemies or fewer left and none to spawn, a marker on each (through walls: that is the point). */
 static void firefight_wave_plate_draw(void) {
     const ff_dir_t *d = &ff.dir;
@@ -17513,21 +17870,31 @@ static void firefight_wave_plate_draw(void) {
     const mw_sink_t *s = gallery_mw();
     const int few = (d->state == FF_DIR_WAVE || d->state == FF_DIR_FINISH) && left >= 1 && left <= FWH_LAST_MAX;
     fwh_draw_plate(s, top, bottom, few);
-    if (!few || d->to_spawn != 0 || gameplay.player.dead) return;
+    const int last = few && d->to_spawn == 0;
+    if (gameplay.player.dead || (d->state != FF_DIR_WAVE && d->state != FF_DIR_FINISH)) return;
     fwh_enemy_t e[FWH_LAST_MAX + 2];
+    float e_d2[FWH_LAST_MAX + 2];
     int n = 0;
-    for (int i = 0; i < GP_MAX_ACTORS && n < FWH_LAST_MAX + 2; i++) {
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
         const gameplay_actor_t *a = &gameplay.actors[i];
         if (!a->occupied || a->state == GP_DEAD || ff_is_bot_id(a->id) || a->id >= campaign.spawn_count || !campaign_spawn_alive(&campaign, a->id)) continue;
-        memcpy(e[n].feet, a->pos, sizeof(e[n].feet)); e[n].height = a->height; n++;
+        if (!last && !(ff_unseen_id[i] == a->id && ff_unseen[i] >= FF_LOST_S)) continue;   /* LOST: not met for FF_LOST_S */
+        const float d2 = shz_vec2_distance_sqr(shz_vec2_init(a->pos[0], a->pos[1]), shz_vec2_init(gameplay.player_pos[0], gameplay.player_pos[1]));
+        int at;   /* the nearest kept, in order: insertion by distance */
+        if (n < FWH_LAST_MAX + 2) at = n++;
+        else if (d2 < e_d2[FWH_LAST_MAX + 1]) at = FWH_LAST_MAX + 1;
+        else continue;
+        while (at > 0 && e_d2[at - 1] > d2) { e[at] = e[at - 1]; e_d2[at] = e_d2[at - 1]; at--; }
+        memcpy(e[at].feet, a->pos, sizeof(e[at].feet)); e[at].height = a->height; e_d2[at] = d2;
     }
+    if (!n) return;
     fft_view_t v;
     memcpy(v.cam, cam, sizeof(v.cam)); memcpy(v.right, right_axis, sizeof(v.right)); memcpy(v.up, up_axis, sizeof(v.up)); memcpy(v.fwd, fwd_axis, sizeof(v.fwd));
     v.scr_cx = scr_cx; v.scr_cy = scr_cy; v.scr_sx = scr_sx; v.scr_sy = scr_sy;
     v.hud_scale = hud_scale; v.hud_scale_x = hud_scale_x; v.hud_off = hud_off; v.aspect = hud_get_aspect();
     if (v.hud_scale <= 0.0f || v.hud_scale_x <= 0.0f || v.aspect <= 0.0f) return;
     fwh_mark_t marks[FWH_LAST_MAX];
-    const int count = fwh_marks(&v, d, left, e, n, marks);
+    const int count = last ? fwh_marks(&v, d, left, e, n, marks) : fwh_marks_any(&v, e, n, marks);   /* the last few, else the LOST ones */
     for (int i = 0; i < count; i++) {
         float x[3], y[3];
         char label[16];
@@ -17591,7 +17958,7 @@ static void firefight_hud(void) {
     firefight_wave_plate_draw();   /* WAVE n OF 10, the enemies left, the score: always on, every state of the director (her second playtest: no counter until a new wave began) */
     if (show_stats && frame_profile.valid) {   /* DEBUG INFO: what a frame costs in this wave (FRAME RATE 60 is a cap, not a promise): the mode, fps, the mean frame and its busy part, the worst, live / cap, triangles */
         const double busy = frame_profile.frame_ms - frame_profile.mean[FP_WAIT];
-        snprintf(line, sizeof(line), "FF %s  %.0f fps  %.1f ms  busy %.1f  worst %lu  alive %u/%u  tris %lu", ff_fps60 ? "60" : "30", (double)fps_shown,
+        snprintf(line, sizeof(line), "FF %s  %.0f fps  %.1f ms  busy %.1f  worst %lu  alive %u/%u  tris %lu", !ff_fps60 ? "30" : frame_interval==1u ? "60" : "60>30", (double)fps_shown,
                  frame_profile.frame_ms, busy, (unsigned long)prof_worst_ms, ff.live, ff_dir_live_cap(d), (unsigned long)last_frame_tris);
         hud_small_text(320.0f - 4.0f * (float)strlen(line), PL_FF_LINE_Y, line, 0xffffe8a0);   /* between the wave plate (ends at y 82) and the SIMPLE stats line (y 94): at y 92 the two printed over each other */
     }
@@ -17658,7 +18025,7 @@ static void firefight_hud(void) {
         ff_center(140.0f, "VICTORY", 1.3f, 0xff9fe870);
         snprintf(line, sizeof(line), "SCORE %d    KILLS %u", ff.score, ff.kills);
         ff_center(210.0f, line, 0.6f, 0xffffffff);
-        ff_center(270.0f, "A  ENDLESS        B  FINISH", 0.6f, 0xffe8f6ff);
+        ff_center(270.0f, ff.contract || ff.mission >= 0 ? "CONTRACT COMPLETE" : "A  ENDLESS        B  FINISH", 0.6f, 0xffe8f6ff);   /* CONTRACT END: a contract has no ENDLESS */
     }
 }
 
@@ -17838,10 +18205,20 @@ static void render_world(void) {
     last_frame_tris = frame_triangles;
     if (last_frame_tris > ACTOR_TRIS_ON) { actor_tris_low = 1; actor_tris_calm = 0; }
     else if (actor_tris_low && last_frame_tris < ACTOR_TRIS_OFF && ++actor_tris_calm >= ACTOR_LOW_HOLD) actor_tris_low = 0;
-    unsigned vblank_job=frame_profile_enter(&frame_profile,FP_VBLANK,timer_us_gettime64());   /* the perf overlay's Vblank wait */
-    frame_pace_wait(frame_interval);   /* the lists are built: idle out the rest of the frame's vblanks (30 CAP) before the render starts */
+    const uint64_t pace_in=timer_us_gettime64();
+    unsigned vblank_job=frame_profile_enter(&frame_profile,FP_VBLANK,pace_in);   /* the perf overlay's Vblank wait */
+    const unsigned pace_took=frame_pace_wait(frame_interval);   /* lists built: idle out the frame's vblanks */
     frame_profile_enter(&frame_profile,vblank_job,timer_us_gettime64());
     PROFILE_JOB(FP_PRESENT, pvr_scene_finish());
+    if(firefight_mode && ff_fps60 && frame_interval_row==1u) {   /* AUTO pacing (frame_pace.h): FIREFIGHT / OUTPOST at FRAME RATE 60 only */
+        const uint64_t busy=pace_return_us && pace_in>pace_return_us ? pace_in-pace_return_us : 0;
+        const uint32_t cpu_us=(uint32_t)(busy>prof_wait_us ? busy-prof_wait_us : 0), gpu_us=(uint32_t)(gpu_ns/1000u);
+        const int moved=pace_return_us ? frame_pace_auto_step(&pace_auto,pace_took,cpu_us>gpu_us?cpu_us:gpu_us) : 0;
+        frame_interval=pace_auto.interval;
+        if(moved) printf("FRAME PACE %s: cpu %.1f ms gpu %.1f ms, locks %lu returns %lu, next return after %.1f s calm\n",moved>0?"60 -> 30 lock":"30 -> 60",
+                         (double)cpu_us*.001,(double)gpu_us*.001,(unsigned long)pace_auto.drops,(unsigned long)pace_auto.rises,(double)pace_auto.hold/30.0);
+    } else frame_interval=frame_interval_row;
+    pace_return_us=timer_us_gettime64();
     ta_watch_frame();
     if(campaign_mode && show_stats) sample_resource_peaks();   /* mallinfo walks the free list: only when an overlay shows it (BSP loads sample too) */
     {   /* VMU screens (SETTINGS / VMU SCREENS): twice a second is plenty, maple writes are slow */
@@ -19954,6 +20331,7 @@ static void firefight_kill(uint32_t id) {
  * forgotten (a row's next unit must be able to drop again), and no more than FF_DROPS_MAX lie uncollected: the oldest goes. */
 #define FF_DROPS_MAX 8
 static void firefight_forget_drop(uint32_t id) {
+    if (id >= 0x10000u && id - 0x10000u < FF_SPAWN_ROWS) ff.loot_fades[id - 0x10000u] = ff.loot_pending[id - 0x10000u] = 0;   /* src/ff_loot.h: its clock stops */
     for (int i = 0; i < GP_MAX_PICKUPS; i++) if (gameplay.pickups[i].occupied && gameplay.pickups[i].id == id) { gameplay.pickups[i].occupied = 0; gameplay.pickups[i].amount = 0; }
     for (unsigned k = 0; k < gameplay.pickup_save_count; k++)
         if (gameplay.pickup_save[k].id == id) { memmove(&gameplay.pickup_save[k], &gameplay.pickup_save[k + 1], (size_t)(gameplay.pickup_save_count - k - 1) * sizeof(gameplay.pickup_save[0])); gameplay.pickup_save_count--; break; }
@@ -19966,12 +20344,67 @@ static void firefight_drops_trim(void) {
         if (!p->model_tag) alive++;
         k++;
     }
-    while (alive > FF_DROPS_MAX) {
+    while (alive > FF_DROPS_MAX) {   /* her ask 2026-10-27: new loot replaces the OLDEST LOOT first (a dead enemy's, src/ff_loot.h); only then the oldest other drop (the player's) as before */
         int removed = 0;
+        for (unsigned k = 0; k < gameplay.pickup_save_count && !removed; k++)
+            if (!gameplay.pickup_save[k].model_tag && gameplay.pickup_save[k].remaining && ff_loot_row(gameplay.pickup_save[k].id) >= 0) { firefight_forget_drop(gameplay.pickup_save[k].id); alive--; removed = 1; }
         for (unsigned k = 0; k < gameplay.pickup_save_count && !removed; k++)
             if (!gameplay.pickup_save[k].model_tag && gameplay.pickup_save[k].remaining) { firefight_forget_drop(gameplay.pickup_save[k].id); alive--; removed = 1; }
         if (!removed) break;   /* the count and the table disagree: never loop on it */
     }
+    /* src/ff_loot.h: a dead enemy's loot lies 30 s from landing (it blinks the last 2 s in the draws, ff_loot_hidden), then it goes; one taken is already forgotten above.
+     * A rolled weapon lands after the death clip's weapon_drop_delay (drop_weapon_now): its clock starts here, the first tick its record is there. */
+    for (unsigned k = 0; k < gameplay.pickup_save_count; k++) {
+        const uint32_t row = gameplay.pickup_save[k].id - 0x10000u;
+        if (gameplay.pickup_save[k].id >= 0x10000u && row < FF_SPAWN_ROWS && ff.loot_pending[row] && !gameplay.pickup_save[k].model_tag) {
+            ff.loot_pending[row] = 0; ff.loot_born[row] = gameplay.tick; ff.loot_fades[row] = 1;
+        }
+    }
+    for (uint32_t r = 0; r < FF_SPAWN_ROWS; r++)
+        if (ff.loot_fades[r] && fflt_expired(ff.loot_born[r], gameplay.tick)) firefight_forget_drop(0x10000u + r);
+}
+/* A dead enemy's loot that is not its weapon (src/ff_loot.h FFLT_GRENADE / FFLT_AMMO / FFLT_SUPPLY), at the death point, at once (only a weapon waits for weapon_drop_delay); its 30 s start now.
+ * wk: the dead's weapon (WPN_TYPES: none). A grenade is the variant's own type when it carries any (actors.c:2440: grenade_type, grenade count), else plasma for a Covenant weapon, frag otherwise.
+ * An ammo pack feeds the dead's weapon, else the player's weapon in hand, and holds what a ring ammo box holds here (half the weapon's maximum, firefight_pickup_amount); a battery weapon has none: nothing drops. */
+static void firefight_drop_loot(uint32_t row, unsigned loot, unsigned wk, const wpn_variant_t *v, const float pos[3]) {
+    unsigned kind, amount;
+    if (loot == FFLT_GRENADE) {
+        const unsigned g = v && v->grenade_max > 0 && v->grenade_type < GP_GRENADE_TYPES ? v->grenade_type : (wk == WPN_PLASMA_PISTOL || wk == WPN_PLASMA_RIFLE || wk == WPN_NEEDLER) ? 1u : 0u;
+        kind = GP_PICKUP_GRENADE + g; amount = FFLT_GRENADES;
+    } else if (loot == FFLT_AMMO) {
+        const unsigned k = wk < WPN_TYPES && weapon_def(wk)->rounds_loaded_maximum > 0 ? wk : weapon.kind;
+        const wpn_def_t *d = k < WPN_TYPES ? weapon_def(k) : NULL;
+        if (!d || d->rounds_loaded_maximum <= 0 || d->rounds_total_maximum <= 0) return;
+        kind = GP_PICKUP_AMMO + k;
+        amount = (unsigned)d->rounds_total_maximum / 2u > (unsigned)d->rounds_loaded_maximum ? (unsigned)d->rounds_total_maximum / 2u : (unsigned)d->rounds_loaded_maximum;
+    } else if (loot == FFLT_SUPPLY) {
+        kind = GP_PICKUP_SUPPLY; amount = FFLT_SUPPLY_AMOUNT;
+    } else return;
+    if (row >= FF_SPAWN_ROWS || gameplay_spawn_pickup(&gameplay, 0x10000u + row, 0, kind, amount, pos) == GP_SPAWN_INVALID) return;
+    ff.loot_born[row] = gameplay.tick; ff.loot_fades[row] = 1;
+}
+/* A SUPPLY crate taken (src/ff_loot.h): OUTPOST's SUPPLY grows by its amount at the run's end (firefight_outpost_award, with the run's own; a quit mid-wave records the run and pays it too),
+ * a callout says so, and the assault rifle's own pickup sound plays (weapon tag `pickup sound`, sound\sfx\weapons\weapon_pickup_ammo\ar_ammo, which OpenCE plays on taking rounds from
+ * a weapon, weapons.c:1114; unspatialized at full volume like equipment.c:64), else the frag grenade's pickup sound when this host's pak lacks it. Without OUTPOST (OUTPOST_RELEASE 0) there is
+ * no SUPPLY counter: a crate is a resupply then, one magazine for every weapon carried and one grenade of the type in hand. */
+static void firefight_take_supply(unsigned amount) {
+    char t[28];
+#if OUTPOST_RELEASE
+    ff.loot_supply += amount;
+    snprintf(t, sizeof(t), "SUPPLY +%u", amount);
+#else
+    for (unsigned k = 0; k < WPN_TYPES; k++) {
+        const wpn_def_t *d = weapon_def(k);
+        if (weapon_has(&weapon, k) && d->rounds_loaded_maximum > 0) { const unsigned room = weapon_ammo_room(&weapon, k), mag = (unsigned)d->rounds_loaded_maximum; weapon_add_ammo(&weapon, k, mag < room ? mag : room); }
+    }
+    uint8_t *g = gameplay.player.grenade_type ? &gameplay.player.plasma_grenades : &gameplay.player.grenades;
+    if (*g < GP_GRENADE_MAX) (*g)++;
+    snprintf(t, sizeof(t), "RESUPPLY");
+#endif
+    firefight_callout(t);
+    const uint32_t snd = weapon_def(WPN_RIFLE)->pickup_sound;
+    const wpn_grenade_def_t *gd = weapon_grenade(0);
+    if ((snd == WPN_NONE || sfx_play(snd, 255, 128) < 0) && gd && gd->pickup_sound != WPN_NONE) sfx_play(gd->pickup_sound, 220, 128);
 }
 /* A new wave: the ring is full again (the weapons, grenades and health the player took lie where they did). Only the TAKEN records go (remaining 0): one still lying keeps
  * its record, else taking it would leave no mark and populate_pickups would put it down again at once. */
@@ -20090,7 +20523,7 @@ static void ff_mix_apply_weapons(void) {
 static uint8_t ff_spawn_forced;   /* 1: the caller chose the roster entry (the Ghost's driver: firefight_ghost_wave_start); the wave composer does not pick for it and gives no other weapon */
 static int firefight_spawn(const ff_order_t *o) {
     const uint32_t pkg_all = campaign_package_spawns(&campaign), pkg = pkg_all > FF_BOT_ROWS ? pkg_all - FF_BOT_ROWS : 0;   /* the last rows are the bots' */
-    if (!pkg || !ff_ros.count) return -1;
+    if (!pkg || !ff_ros.count) return -2;   /* never placeable (no package rows, no roster): the caller drops the order */
     uint32_t row = UINT32_MAX;
     for (uint32_t k = 0; k < pkg; k++) { const uint32_t r = (ff.next_row + k) % pkg; if (!campaign_spawn_alive(&campaign, r)) { row = r; break; } }
     if (row == UINT32_MAX) return -1;
@@ -20247,6 +20680,12 @@ static void firefight_outpost_award(uint32_t score, int won) {
     const opc_contract_t *chain = ff.contract ? opc_get(ff.contract) : NULL;   /* M3: a chain contract unlocks by its own table (outpost_chain.h) */
     if (chain && ff.mission_cleared) ops_chain_clear(&outpost, ff.contract, score, ff.dir.step);   /* the mask, the best score and the step it was made at */
     orun_award_unlock(&outpost, score, (unsigned)ff.dir.wave, won, 0u, chain ? ff.mission_cleared && ff.mission_first : ff.mission >= 0 && ff.mission_first, chain ? chain->unlock : opr_unlock_of(contract), &r);
+    if (ff.loot_supply) {   /* the SUPPLY crates taken this run (src/ff_loot.h): the BALANCE and EARNED, as the run's own SUPPLY */
+        ops_add_supply(&outpost, ff.loot_supply); ops_add_earned(&outpost, ff.loot_supply);
+        r.supply += ff.loot_supply;
+        printf("OUTPOST RUN: SUPPLY crates +%lu\n", (unsigned long)ff.loot_supply);
+        ff.loot_supply = 0;
+    }
     printf("OUTPOST RUN: +%lu SUPPLY (balance %lu, earned %lu)%s%s%s\n", (unsigned long)r.supply, (unsigned long)outpost.supply, (unsigned long)outpost.earned,
            r.unlocked >= 0 ? ", unlocked " : "", r.unlocked >= 0 ? opr_rows[r.unlocked].callsign : "", r.base_opened ? ", the BASE is open" : r.upgrade_slot ? ", a facility upgrade slot" : "");
 #else
@@ -20269,8 +20708,8 @@ static void firefight_wave_end(int wave, int by_timer) {
     firefight_say(t);
     ffc_event(&ff.chat, FFC_S_WAVE_CLEAR, FFC_NO_BOT);
     if (OUTPOST_RELEASE) { uint32_t together = 0; for (unsigned i = 0; i < ff.bots && i < FFA_BOTS; i++) { const int id = ff_oaf_id((int)i); if (id >= 0) together |= 1u << id; } oaf_wave_won(&ff_oaf, together); }   /* O7: +1 trust each */
-    printf("FIREFIGHT wave %d end (%s): %u kills, style %u (+%u), health %.0f, +%d, score %d, %u alive, %.0f s\n", wave, by_timer ? "timer" : "beaten", kills, style_before,
-           ff.wave.style - style_before, (double)health, gained, ff.score, ff.live, (double)ff.dir.clock);
+    printf("FIREFIGHT wave %d end (%s): %u kills, style %u (+%u), health %.0f, +%d, score %d, %u alive, %u queued, %.0f s\n", wave, by_timer ? "timer" : "beaten", kills, style_before,
+           ff.wave.style - style_before, (double)health, gained, ff.score, ff.live, ff.dir.to_spawn, (double)ff.dir.clock);
 }
 
 /* The player died: the wave he was in counts its kills (the health at its end is 0), the run is over, the campaign's death clock then starts a fresh run. */
@@ -20538,6 +20977,7 @@ static void firefight_player_up(void) {
     ff_invuln_left = FFV_INVULN_SECONDS;
 }
 
+static void firefight_bots_steer(float dt);   /* C01: below, with firefight_routes_tick */
 /* Once a tick before the rest of firefight_tick: the bots' decisions, the downed records, their results. */
 static void firefight_allies_frame(float dt) {
     if (!ff_allies_ready) firefight_allies_start();
@@ -20570,8 +21010,10 @@ static void firefight_allies_frame(float dt) {
         } else if (ghost == FFA_GHOST_DOWN) ffa_bot_died(&ff_allies, i + 1, b->pos);   /* a normal down: the chat, the report, the player's revive */
     }
     for (unsigned i = 0; i < FFA_BOTS; i++) ff_allies.bot[i].boarding = ff_veh.board[i] != 0;   /* walking to a Warthog seat: ffa_frame leaves it to the boarding code below */
+    for (unsigned i = 0; i < FFA_BOTS; i++) ff_allies.regroup[i] = (uint8_t)(ff.chat.regroup_until[i] > ff.chat.clock);   /* a fresh FOLLOW order: no tactics, he comes */
     int res[FFA_BOTS + 1];
     ffa_frame(&gameplay, &ff_allies, dt, ff.dir.clock, gameplay.player.crouched, res);
+    firefight_bots_steer(dt);   /* C01: the walk of each bot through src/ai.c's chase steering (its stuck detour) */
     if (res[0] == FFV_EV_REVIVED) firefight_player_up();   /* before the next ffa_frame sees player.dead with an ALIVE player */
     for (unsigned i = 0; i < FFA_BOTS; i++) if (res[i + 1] == FFV_EV_REVIVED) firefight_bot_revive(i);
     for (unsigned i = 0; i < FFA_BOTS; i++) {   /* O3 ENGINEER: idle beside the player, nobody about: one magazine for each weapon he carries, once a wave */
@@ -20767,6 +21209,26 @@ static void firefight_vehicles_tick(unsigned events) {
 #define FFVH_SEAT_PERIOD 15
 #define FFVH_BOARD_SIT_WU 1.2f
 #define FFVH_BOARD_TICKS 300
+#define FFVH_BOARD_NEXT_WU 0.6f      /* sit at once: the body within this of the hull's bounding sphere (2D) */
+#define FFVH_BOARD_NEAR_WU 2.5f      /* the give-up: FFVH_BOARD_NEAR_TICKS within this of it and the bot sits anyway */
+#define FFVH_BOARD_NEAR_TICKS 30     /* 1 s (OpenCE's fake entry waits 30 ticks) */
+#define FFVH_BOARD_LEVEL_WU 2.0f     /* the feet within this height of the seat's exit spot */
+static uint8_t ff_board_near[FFA_BOTS];   /* ticks a boarding bot has been within FFVH_BOARD_NEAR_WU of the hull */
+/* A boarding bot whose board is given up while it stands inside the hull (the hull ignores it while it boards): seated if its seat is free, else put on the
+ * seat's exit spot, so it is never left inside the solid vehicle. */
+static void firefight_board_release(const ffa_bot_t *b, int wi) {
+    if (b->state != FFA_ALIVE || b->actor < 0 || b->actor >= GP_MAX_ACTORS || wi < 0 || wi >= VEHICLE_MAX || !vehicles.v[wi].created) return;
+    gameplay_actor_t *a = &gameplay.actors[b->actor];
+    const float mid[3] = { a->pos[0], a->pos[1], a->pos[2] + 0.5f * a->height };
+    if (!a->occupied || (a->ai_flags & GP_AI_SEATED) || !(vehicle_hull_inside(wi, a->pos) || vehicle_hull_inside(wi, mid))) return;
+    const int seat = vehicle_driver_seat(&vehicle_defs, vehicles.v[wi].type);
+    if (seat >= 0 && !vehicles.v[wi].rider[seat] && vehicles.v[wi].driver < 0 && vehicle_enter_actor(&vehicles, &vehicle_defs, wi, seat, b->actor)) { a->ai_flags |= GP_AI_SEATED; return; }
+    float feet[3];
+    if (seat >= 0 && vehicle_seat_exit_spot(wi, seat, NULL, feet)) {
+        a->pos[0] = feet[0]; a->pos[1] = feet[1]; a->pos[2] = feet[2] - COLL_RADIUS;   /* the boarding walk's own height rule (level, below) */
+        if (amove_on()) amove_moved((unsigned)b->actor, a->pos);
+    }
+}
 static int firefight_hog_role_seat(const vehicle_t *v, int role) {
     if (v->type >= vehicle_defs.type_count) return -1;
     const dcvh_type_t *t = &vehicle_defs.types[v->type];
@@ -20818,16 +21280,31 @@ static void firefight_hog_seats(void) {
     if (!FIREFIGHT_VEHICLES || !vehicle_ready || ff_allies.players <= 1) return;
     /* the walks under way: the goal beside the seat (after ffa_frame), sit when there */
     for (unsigned i = 0; i < FFA_BOTS; i++) {
-        if (!ff_veh.board[i]) continue;
+        if (!ff_veh.board[i]) { ff_board_near[i] = 0; continue; }
         const ffa_bot_t *b = &ff_allies.bot[i];
         const int wi = (int)ff_veh.board_vi[i] - 1;
         const vehicle_t *wv = wi >= 0 && wi < VEHICLE_MAX ? &vehicles.v[wi] : NULL;
         const int seat = wv && wv->created ? firefight_hog_role_seat(wv, ff_veh.board[i] - 1) : -1;
         float feet[3];
-        if (b->state != FFA_ALIVE || b->actor < 0 || seat < 0 || wv->rider[seat] || ++ff_veh.board_ticks[i] > FFVH_BOARD_TICKS || !vehicle_seat_exit_spot(wi, seat, NULL, feet)) { ff_veh.board[i] = 0; continue; }
+        if (b->state != FFA_ALIVE || b->actor < 0 || seat < 0 || wv->rider[seat] || ++ff_veh.board_ticks[i] > FFVH_BOARD_TICKS || !vehicle_seat_exit_spot(wi, seat, NULL, feet)) {
+            firefight_board_release(b, wi);   /* not left inside the hull (its collision ignored it while it walked to the seat) */
+            ff_veh.board[i] = 0;
+            continue;
+        }
         gameplay_actor_t *a = &gameplay.actors[b->actor];
         if (a->ai_flags & GP_AI_SEATED) { ff_veh.board[i] = 0; continue; }
-        if (shz_vec2_distance_sqr(shz_vec2_init(a->pos[0], a->pos[1]), shz_vec2_init(feet[0], feet[1])) < FFVH_BOARD_SIT_WU * FFVH_BOARD_SIT_WU) {
+        /* Next to the vehicle is enough (her b3 boot: the bots ran round the solid hull and never sat). OpenCE action_vehicle_perform (ai/action_vehicle.c :835-870) seats a
+         * unit within 0.7 wu of the entrance point or seat (action_vehicle_evaluate_seat :314, :387) and fakes the entry after 30 ticks within 1.1 wu (:390, :852-858). DC
+         * departure: the port's walk ends at the exit spot beside the solid hull, which the mover cannot always reach, so the bot sits within FFVH_BOARD_SIT_WU of that
+         * spot or within FFVH_BOARD_NEXT_WU of the hull's bounding sphere, and after FFVH_BOARD_NEAR_TICKS within FFVH_BOARD_NEAR_WU of it (the fake entry, wider). */
+        float centre[3];
+        vehicle_bounding_centre(&vehicle_defs, wv, centre);
+        const float hull_r = vehicle_defs.types[wv->type].bounding_radius;
+        const float to_hull = shz_sqrtf(shz_vec2_distance_sqr(shz_vec2_init(a->pos[0], a->pos[1]), shz_vec2_init(centre[0], centre[1]))) - hull_r;
+        const int level = fabsf(a->pos[2] + COLL_RADIUS - feet[2]) < FFVH_BOARD_LEVEL_WU;   /* not from a ledge above or a floor below */
+        if (level && to_hull < FFVH_BOARD_NEAR_WU) { if (ff_board_near[i] < 255) ff_board_near[i]++; } else ff_board_near[i] = 0;
+        if (level && (to_hull < FFVH_BOARD_NEXT_WU || ff_board_near[i] >= FFVH_BOARD_NEAR_TICKS ||
+                      shz_vec2_distance_sqr(shz_vec2_init(a->pos[0], a->pos[1]), shz_vec2_init(feet[0], feet[1])) < FFVH_BOARD_SIT_WU * FFVH_BOARD_SIT_WU)) {
             if (vehicle_enter_actor(&vehicles, &vehicle_defs, wi, seat, b->actor)) a->ai_flags |= GP_AI_SEATED;
             ff_veh.board[i] = 0;
             continue;
@@ -20908,6 +21385,7 @@ static void firefight_hog_seats(void) {
 }
 
 static void firefight_routes_tick(float dt);   /* 69 ARENA A2: below, with the AI's navigation glue */
+static void firefight_separate(void);   /* C01: the bodies keep apart; below, with firefight_routes_tick */
 /* O10 (OUTPOST FORERUNNER; Halo: DCE DEPARTURE for the mode, OpenCE's flying biped for the motion): every live sentinel of the waves flies one tick at a time (firefight_sentinel.h): its goal is its target while
  * it perceives it, else where the target was (a hit, a wave 3+ spawn, the HUNT), else the arena's centre; the floor under it is a coll_trace down; the move is swept by coll_trace (the level, the props, the
  * analytic floor) and the barrier, and a hit takes the velocity's part into the wall. Its facing is gameplay.c's while it perceives the target (move_actor's hover branch, face_target); else it turns
@@ -20971,17 +21449,38 @@ static void firefight_sentinels_tick(float dt) {
  * known target every FF_HUNT_PERIOD (the same knowledge a hit or a wave 3+ spawn gives: target -1, last_target), so gameplay.c's chase (and a BSP arena's portal routes) brings them to him. last_seen is held at
  * 1 s, under the sense pass's "seen now" value, so it is no sighting: a unit still shoots only through a clear sight ray (gameplay.c attack, sight_clear). One that sees what it fights (a bot) keeps it; a seated
  * unit is the vehicle's. */
+/* AGGRO (firefight_waves.h ff_dir_aggro; her OUTPOST contract 1 MESS HALL report 2026-10-27): the HUNT knowledge is given to EVERY live wave unit, from the frame it is made (firefight_tick) and then every
+ * FF_HUNT_PERIOD. Before it only wave 3+ spawns had it, for the 2 s of last_seen (then the chase stopped wherever the unit stood), and sense() acquires only inside 18 wu with a clear ray: on an open arena
+ * the units out of that range stood until she came to them. Who: the nearest (xy) of the player (not dead) and the living ally bots / recruits (GP_HUMAN rows FF_BOT_ROW0..; an ignored one is not).
+ * OpenCE: a unit an encounter places alerted (actors.c:2939 and ai_script.c:3559 actor_create_for_unit with actor_default_state_alert) and its encounter shares what its members perceive; FIREFIGHT has
+ * no encounters or firing positions (no ai.bin), so the player's place stands in for that shared knowledge: a DEPARTURE. last_seen 1 s is below GP_SIGHT_FRESH, so it is no sighting: a unit fires only
+ * through a clear sight ray (gameplay.c attack). The route to it (a BSP arena) is firefight_routes_tick's, at most FF_ROUTE_SEARCHES route searches a tick. */
+static void firefight_aggro(gameplay_actor_t *a) {
+    int best = -2;
+    float best_d2 = 0.0f;
+    const float *at = NULL;
+    const shz_vec2_t me = shz_vec2_init(a->pos[0], a->pos[1]);
+    if (!gameplay.player.dead) { best = -1; at = gameplay.player_pos; best_d2 = shz_vec2_distance_sqr(me, shz_vec2_init(at[0], at[1])); }
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        const gameplay_actor_t *b = &gameplay.actors[i];
+        if (!b->occupied || b->state == GP_DEAD || !ff_is_bot_id(b->id) || b->faction == a->faction || (b->ai_flags & GP_AI_IGNORED)) continue;
+        const float d2 = shz_vec2_distance_sqr(me, shz_vec2_init(b->pos[0], b->pos[1]));
+        if (best == -2 || d2 < best_d2) { best = i; best_d2 = d2; at = b->pos; }
+    }
+    if (best == -2) return;
+    a->target = (int16_t)best;
+    if (a->last_seen < 1.0f) a->last_seen = 1.0f;
+    memcpy(a->last_target, at, sizeof(a->last_target));
+}
 static void firefight_hunt_tick(float dt, unsigned live) {
-    if (!ff_dir_hunt(&ff.dir, live)) { ff.hunt_left = 0.0f; return; }
+    if (!ff_dir_aggro(&ff.dir, live)) { ff.hunt_left = 0.0f; return; }   /* AGGRO: every wave unit, not only HUNT's last FF_HUNT_LIVE */
     if ((ff.hunt_left -= dt) > 0.0f) return;
     ff.hunt_left = FF_HUNT_PERIOD;
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         gameplay_actor_t *a = &gameplay.actors[i];
         if (!a->occupied || a->state == GP_DEAD || a->id >= FF_SPAWN_ROWS || ff_is_bot_id(a->id) || (a->ai_flags & GP_AI_SEATED)) continue;
         if (gameplay_actor_sees_target(a)) continue;
-        a->target = -1;
-        if (a->last_seen < 1.0f) a->last_seen = 1.0f;
-        memcpy(a->last_target, gameplay.player_pos, sizeof(a->last_target));
+        firefight_aggro(a);
     }
 }
 /* A body overlapped by props walks out of them (firefight.h ff_unstick): the player (cam), every walking actor, once a tick, at most 0.12 wu a tick (3.6 wu/s: a few ticks for any overlap). A body that
@@ -21109,6 +21608,7 @@ static int firefight_spawn_sight(void *user, const float eye[3], const float spo
     return !coll_trace_vision(eye, spot, &t);
 }
 static void firefight_lanes_ensure(void);   /* below, before firefight_tick */
+#define FF_REFUND_TRIES 20   /* firefight_tick: 'no free row' refunds in a row before the orders are dropped */
 static void firefight_spawn_spot(ff_order_t *o, const float player[2]) {
     firefight_lanes_ensure();
     float spot[FFSP_MAX_SPOTS][3];
@@ -21166,6 +21666,8 @@ static void firefight_spawn_spot(ff_order_t *o, const float player[2]) {
     o->y = spot[i][1];
     o->yaw = shz_atan2f(player[1] - o->y, player[0] - o->x);   /* facing the player */
 }
+
+static void firefight_lost_tick(void);   /* after combat_world (below): the last wave's LOST units */
 
 /* OUTPOST kill floor (outpost_killz.h): a body below the arena's lowest ground minus the margin is out of the world. Enemies and other units are killed where they are (the wave counts it);
  * the player and the Chief bots are put back on the last ground they stood on and killed there, so the downed / revive path has a body a friend can reach; a vehicle under the floor kills
@@ -21309,6 +21811,11 @@ static void firefight_tick(float dt, int accept, int back) {
     const int accept_edge = accept && !prev_accept, back_edge = back && !prev_back;
     prev_accept = (uint8_t)accept; prev_back = (uint8_t)back;
     if (ff.dir.state == FF_DIR_VICTORY) {
+        if (ff.contract || ff.mission >= 0) {   /* CONTRACT END (her C01 boot 2026-10-27: "On contracts, don't make an endless. Just end them when victory."): no ENDLESS; a press or 4 s go to the record (award, unlock) and the report */
+            ff.victory_age += dt;
+            if (((accept_edge || back_edge) && ff.victory_age > 0.5f) || ff.victory_age >= 4.0f) { firefight_record_run(); firefight_report_open(1, accept, back); }
+            return;
+        }
         if (accept_edge) { ff_dir_go_endless(&ff.dir); firefight_say("ENDLESS"); }
         else if (back_edge) { firefight_record_run(); firefight_report_open(1, accept, back); }   /* FINISH: the run is recorded, then the report; leaving it leaves FIREFIGHT */
         return;
@@ -21318,13 +21825,22 @@ static void firefight_tick(float dt, int accept, int back) {
     firefight_hunt_tick(dt, live);   /* the wave's last few close in (before the routes, which steer whoever chases) */
     if (ff.side == FF_SIDE_FORERUNNER) firefight_sentinels_tick(dt);   /* O10: the sentinels fly */
     firefight_routes_tick(dt);   /* a BSP arena: the chasing units walk the level's portals round its walls (A2) */
+    firefight_separate();   /* the bodies keep apart (bipeds.c:2600 biped-biped pill) */
+    firefight_unseen_tick(dt);   /* the enemies she has not met for a while get a marker (firefight_wave_plate_draw) */
+    firefight_lost_tick();   /* ... and in the last wave a long-LOST one is moved (or killed): every unit must die, none can hold the run */
     ff_order_t orders[FF_MAYHEM_LIVE_CAP];
     unsigned events = 0;
     const float where[2] = { gameplay.player_pos[0], gameplay.player_pos[1] };
     unsigned n = ff_dir_step(&ff.dir, dt, live, where, orders, FF_MAYHEM_LIVE_CAP, &events);
     for (unsigned i = 0; i < n; i++) firefight_spawn_spot(&orders[i], where);   /* SPAWN ROTATION: every arena, out of sight of the player, the bots and a manned gun */
     int rows[FF_MAYHEM_LIVE_CAP], made = 0;
-    for (unsigned i = 0; i < n; i++) { const int r = firefight_spawn(&orders[i]); if (r >= 0) rows[made++] = r; }
+    unsigned no_row = 0, never = 0;
+    static unsigned refund_tries;   /* refunds in a row with nothing placed: past FF_REFUND_TRIES the orders are dropped (a row that never frees must not hold the wave) */
+    for (unsigned i = 0; i < n; i++) { const int r = firefight_spawn(&orders[i]); if (r >= 0) rows[made++] = r; else if (r == -1) no_row++; else never++; }
+    if (made || !no_row) refund_tries = 0;
+    if (no_row && ++refund_tries <= FF_REFUND_TRIES) { ff_dir_refund(&ff.dir, no_row); printf("FIREFIGHT wave %d: %u units not placed (no free row), queued again\n", ff.dir.wave, no_row); }
+    else if (no_row) printf("FIREFIGHT wave %d: %u units dropped (no free row after %u tries)\n", ff.dir.wave, no_row, FF_REFUND_TRIES);
+    if (never) printf("FIREFIGHT wave %d: %u units dropped (no package rows or roster)\n", ff.dir.wave, never);
     if (made) {
         populate_actors();   /* the new units are resident at once (the 8 tick refresh would wait up to 0.27 s) */
         for (int k = 0; k < made; k++)
@@ -21333,10 +21849,7 @@ static void firefight_tick(float dt, int accept, int back) {
                 if (!a->occupied || a->id != (uint32_t)rows[k] || a->state == GP_DEAD) continue;
                 if (ff.row_fresh[rows[k]]) firefight_mayhem_shape(i, a);
                 firefight_difficulty_shape(a);
-                if (ff.dir.wave >= 3) {   /* WAVES: from wave 3 they know where he is (no encounter AI sends them: actor_default_state_alert, as a carrier's forms); waves 1 and 2 find him by sight, slower to engage */
-                    a->target = -1; a->last_seen = 2.0f;
-                    memcpy(a->last_target, gameplay.player_pos, sizeof(a->last_target));
-                }
+                firefight_aggro(a);   /* AGGRO: every wave spawns alerted on the player or the nearest ally (actor_default_state_alert, as a carrier's forms); it was wave 3+ only, and for 2 s */
                 break;
             }
     }
@@ -21465,7 +21978,12 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         unsigned drop_delay=0;
         if(dead) actor_death_start(dead_slot,dead,&drop_delay);
         const wpn_variant_t *v=dead ? weapon_variant(dead->variant_tag) : NULL;
+        /* FIREFIGHT / OUTPOST (Halo: DCE DEPARTURE from units.c:6817-6834, which always drops the weapon; her ask 2026-10-27): one roll of src/ff_loot.h's table, 50 % nothing */
+        const int armed=dead && v && dead->weapon<WPN_TYPES && weapon_def(dead->weapon)->tag!=WPN_NONE;
+        unsigned loot=firefight_mode && !ff_range.on && id<FF_SPAWN_ROWS ? fflt_roll(gameplay_random_unit(&gameplay)) : FFLT_WEAPON;   /* the SHOOTING RANGE pays nothing (firefight_record_run): its targets drop as before */
+        if(loot==FFLT_WEAPON && firefight_mode && !ff_range.on && id<FF_SPAWN_ROWS && !armed) loot=FFLT_AMMO;   /* no gun to drop (unarmed, or a unit the table does not know): its ammo roll instead */
         if(id<campaign.spawn_count && (campaign.state.spawn_flags[id]&CAMPAIGN_SPAWN_F_NO_DROP)) { /* unit_doesnt_drop_items (units.c:12104) */ }
+        else if(loot!=FFLT_WEAPON) { if(loot!=FFLT_NOTHING) firefight_drop_loot(id,loot,armed ? dead->weapon : WPN_TYPES,v,pos); }
         else if(!v) gameplay_spawn_pickup(&gameplay,0x10000u+id,0,GP_PICKUP_AMMO,24,pos);
         else if(dead->weapon<WPN_TYPES && weapon_def(dead->weapon)->tag!=WPN_NONE) {
             unsigned kind=dead->weapon;
@@ -21484,6 +22002,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
             if(!battery && reserve>(unsigned)d->rounds_total_maximum) reserve=(unsigned)d->rounds_total_maximum;
             if(firefight_mode && !battery) { loaded=(unsigned)d->rounds_loaded_maximum; reserve=(unsigned)d->rounds_total_maximum/2u; }   /* FIREFIGHT: a dropped gun is full (its whole magazine) and carries half its maximum in reserve */
             unsigned age_q=battery ? (set_loaded && !firefight_mode ? (unsigned)((1.0f-frac)*255.0f+0.5f) : 0u) : 0u;   /* weapons.c:1330: a battery's loaded amount is 1 - age (FIREFIGHT: a fresh battery) */
+            if(firefight_mode && !ff_range.on && id<FF_SPAWN_ROWS) ff.loot_pending[id]=1;   /* src/ff_loot.h: the rolled weapon's 30 s start when it lands (firefight_drops_trim) */
             actor_drop_weapon(id,drop_delay,kind,reserve,loaded,age_q,pos);   /* unit_died also drops the carried grenades and rolls the death wildfire: neither is ported (docs/WEAPON_AUDIT.md M4 adaptations) */
         }
     }
@@ -21530,6 +22049,34 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
     if(kind==GP_EVENT_PLAYER_DEAD) player_died(pos);   /* M4: detach the first person view, wipe the flash and rumble, the body and the dead camera, the 92 tick clock */
 }
 static const gameplay_world_t combat_world={world_trace,actor_move,combat_event,NULL,world_trace_n,world_trace_m,world_trace_sight,world_coarse_vis};
+
+/* The last wave (no timer: ff_dir_step) and FINISH end only when every unit is dead (her rule), so ONE unit she can never reach (beyond a seal, sight and bullets blocked)
+ * held the contract for ever. With nothing left to make, a wave unit LOST for FF_LOST_MOVE_S is moved to a spawn spot out of sight (firefight_spawn_spot: it comes again);
+ * with no spot it is killed by the normal death event (the wave counts it), as the lanes' outside timer does. Halo: DCE DEPARTURE (OpenCE has no waves). */
+#define FF_LOST_MOVE_S 45.0f
+static void firefight_lost_tick(void) {
+    const ff_dir_t *d = &ff.dir;
+    const int last = (d->state == FF_DIR_FINISH || (d->state == FF_DIR_WAVE && d->wave >= FF_WAVES && !d->endless)) && d->to_spawn == 0;
+    if (!last || ff.over) return;
+    const float where[2] = { gameplay.player_pos[0], gameplay.player_pos[1] };
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        gameplay_actor_t *a = &gameplay.actors[i];
+        if (!firefight_is_wave_enemy(a) || ff_unseen_id[i] != a->id || ff_unseen[i] < FF_LOST_MOVE_S) continue;
+        ff_order_t o = { 0, 1.0e30f, 1.0e30f, a->yaw, 0 };
+        firefight_spawn_spot(&o, where);
+        ff_unseen[i] = 0.0f;
+        if (o.x < 1.0e29f) {
+            a->pos[0] = o.x; a->pos[1] = o.y; a->pos[2] = firefight_bsp_spot_z(o.x, o.y); a->yaw = o.yaw;
+            a->goal_valid = 0;
+            if (amove_on()) amove_moved((unsigned)i, a->pos);
+            ai_chase_forget(i);
+            printf("FIREFIGHT LOST: unit %u moved to a spawn spot (%.1f %.1f)\n", (unsigned)a->id, (double)o.x, (double)o.y);
+        } else {
+            printf("FIREFIGHT LOST: unit %u killed (no spawn spot)\n", (unsigned)a->id);
+            gameplay_damage_actor(&gameplay, i, 1.0e6f, &combat_world);
+        }
+    }
+}
 static void actor_fall_kills(void) {
     for(int i=0;i<GP_MAX_ACTORS;i++) {   /* bipeds.c:837-850 biped_falling_damage: a biped that falls faster than the tag's maximum falling velocity takes the maximum distance damage (a kill), so an
                                           * actor over a hole in the collision does not fall forever and stay in the living count. Run after gameplay_update, not inside the actor loop. Departure: only this
@@ -21787,6 +22334,8 @@ static int ai_cluster(void *user,const float p[3]) { (void)user;return cluster_a
  * Dreamcast: OpenCE's pathfinding surfaces and its door obstacles do this; the port's portal graph does not know doors otherwise. */
 static int ai_portal_blocked(void *user,int portal) {
     (void)user;
+    if(firefight_mode && ff_world.bsp)   /* SEALS: a sealed doorway is shut for good (firefight.h ff_seal_t) */
+        for(unsigned i=0;i<ff_world.bsp->seal_count;i++) if(ff_world.bsp->seal[i].portal==portal) return 1;
     if(!portal_door || portal<0 || (uint32_t)portal>=portal_door_count) return 0;
     const portal_door_t *pd=&portal_door[portal];
     if(pd->placement<0 || (uint32_t)pd->placement>=static_placement_count) return 0;
@@ -22039,13 +22588,10 @@ static void ai_nav_build(void) {
 }
 
 /* 69 ARENA A2 (Halo: DCE DEPARTURE; FIREFIGHT has no ai.bin, so src/ai.c never steers its units): on a BSP arena a unit that chases (gameplay.c move_actor walks
- * straight at last_target) would walk into the level's walls and cliffs. Every FF_ROUTE_PERIOD it asks the BSP's portal graph (ai_nav_path, the port's cluster A*: OpenCE's
+ * straight at last_target) would walk into the level's walls and cliffs. Every 30 Hz tick (src/ai.c ai_chase_steer) it asks the BSP's portal graph (ai_nav_path, the port's cluster A*: OpenCE's
  * pathfinding surfaces are not exported, ai_nav.h) for the way to what it chases and steers by the first portal still ahead (gameplay goal / goal_valid, as src/ai.c's
  * path points do); in the target's cluster, or on the plane, it chases straight as before. The bots are d2's (firefight_allies) and the seated units the vehicles'. */
-#define FF_ROUTE_PERIOD 0.5f   /* s between two searches of one unit (d2: the bots cache theirs as long) */
-#define FF_ROUTE_POINTS 6
-#define FF_ROUTE_REACH 0.6f    /* wu: a portal this close (xy) is passed */
-typedef struct { uint32_t id; float age; uint8_t count, at, owns; float pts[FF_ROUTE_POINTS][3]; } ff_route_t;
+typedef struct { uint32_t id; uint8_t owns; } ff_route_t;
 static ff_route_t ff_route[GP_MAX_ACTORS];
 /* The way from `from` to `to` over the BSP's portals (ai_nav_path): n > 0 portal centres in order, 0 in one cluster (or no BSP arena: go straight), -1 no route. d2's ffa_route_fn. */
 static int firefight_route(void *user, const float from[3], const float to[3], float out[][3], int max) {
@@ -22053,30 +22599,123 @@ static int firefight_route(void *user, const float from[3], const float to[3], f
     if (!ff_world.bsp) return 0;
     ai_nav_build();
     if (ai_navigation.portal_count <= 0) return 0;
-    return ai_nav_path(&ai_navigation, from, to, out, max);
+    /* looked up AI_PATH_LIFT over the feet, as src/ai.c nav_plan: at the feet the mover leaves the body exactly on the floor plane, the cluster lookup answers -1 (solid) and the
+     * search "no route": the units and the bots then walked straight at the player into the walls (her OUTPOST C01 boot, a10 MESS HALL; the a10 cryo tech's jamb was the same) */
+    const float f[3] = { from[0], from[1], from[2] + AI_PATH_LIFT }, t[3] = { to[0], to[1], to[2] + AI_PATH_LIFT };
+    return ai_nav_path(&ai_navigation, f, t, out, max);
 }
+/* her OUTPOST C01 boot (2026-10-27, a10 MESS HALL: "they all bunched up together with no way to get to me"): the A2 router walked a unit at the next portal centre in a straight line
+ * and had no stuck rule, so a unit against a table, a pillar or a wall inside one cluster pushed into it for ever and the next ones piled up behind it. Now a chasing wave unit
+ * (beyond the armed 4 wu keep of gameplay.c, or a melee form) is steered by src/ai.c's own chase (ai_chase_steer: the portal route, the body smoothing, the stuck detector and the
+ * sidestep detour the campaign units have), once per 30 Hz tick; on the last leg (no waypoint, no detour) the goal is left to gameplay.c's chase as before. The searches are
+ * the campaign's (a new plan only on a new target cluster, a retry or a stuck strike), at most FF_ROUTE_SEARCHES a tick (round robin). Halo: DCE DEPARTURE as A2 (FIREFIGHT has no ai.bin). */
+#define FF_CHASE_KEEP 4.5f     /* wu: an armed unit nearer its target than this is gameplay.c's (its 4 wu keep): no steering, so its stand is not taken for a stuck walk */
+#define FF_CHASE_FORGET 4.0f   /* ... hysteresis: a steered unit lets go under FF_CHASE_FORGET, an unsteered one starts over FF_CHASE_START (no flip-flop at 4.5) */
+#define FF_CHASE_START 5.0f
+#define FF_CHASE_MELEE 1.5f    /* wu: a melee form is steered until this near (src/ai.c charge CHARGE_ACCEPT_RADIUS): at contact gameplay.c's charge has it, never a stuck detour */
+#define FF_ROUTE_SEARCHES 3u   /* route searches (ai_nav_path_calls) a 30 Hz tick: a portal crossing must not replan all 16 at once; the rest are served next tick */
+extern unsigned ai_nav_path_calls;   /* src/ai_nav.c: the route searches made (the budget reads it before and after) */
+static float ff_route_acc;
+static unsigned ff_route_first;   /* the unit the next tick starts with (round robin: none starves under the search budget) */
 static void firefight_routes_tick(float dt) {
     if (!ff_world.bsp) return;
-    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+    unsigned ticks = 0;
+    for (ff_route_acc += dt; ff_route_acc >= GP_STEP && ticks < GP_MAX_STEPS; ticks++) ff_route_acc -= GP_STEP;
+    if (ff_route_acc > GP_STEP) ff_route_acc = 0.0f;
+    if (!ticks) return;
+    ai_nav_build();
+    const ai_world_t w = { NULL, ai_navigation.portal_count > 0 ? &ai_navigation : NULL, ai_trace, &combat_world, ai_body_trace, NULL };
+    const unsigned calls0 = ai_nav_path_calls, first = ff_route_first;
+    int over = -1;   /* the first unit left for the next tick once the search budget is spent */
+    for (int n = 0; n < GP_MAX_ACTORS; n++) {
+        const int i = (int)((first + (unsigned)n) % GP_MAX_ACTORS);
         gameplay_actor_t *a = &gameplay.actors[i];
         ff_route_t *r = &ff_route[i];
-        if (!a->occupied || a->state == GP_DEAD || ff_is_bot_id(a->id) || (a->ai_flags & GP_AI_SEATED) || r->id != a->id) {
+        if (!a->occupied || a->state == GP_DEAD || ff_is_bot_id(a->id) || (a->ai_flags & GP_AI_SEATED) || a->kind == GP_SENTINEL_K || r->id != a->id) {
             if (r->owns && a->occupied && r->id == a->id) a->goal_valid = 0;
+            if (!a->occupied || !ff_is_bot_id(a->id)) ai_chase_forget(i);   /* a bot's plan is firefight_bots_steer's */
             memset(r, 0, sizeof(*r));
             r->id = a->occupied ? a->id : UINT32_MAX;
             continue;
         }
         const int chasing = a->last_seen > 0.0f && a->target != -2;
-        if (!chasing) { if (r->owns) { a->goal_valid = 0; r->owns = 0; } r->count = 0; continue; }
-        if ((r->age -= dt) <= 0.0f) {
-            r->age = FF_ROUTE_PERIOD + 0.02f * (float)(i & 7);   /* spread the searches over the frames */
-            const int n = firefight_route(NULL, a->pos, a->last_target, r->pts, FF_ROUTE_POINTS);
-            r->count = n > 0 ? (uint8_t)n : 0;
-            r->at = 0;
+        const float d2 = shz_vec2_distance_sqr(shz_vec2_init(a->pos[0], a->pos[1]), shz_vec2_init(a->last_target[0], a->last_target[1]));
+        const float keep = gameplay_actor_melee_only(a) ? FF_CHASE_MELEE : r->owns ? FF_CHASE_FORGET : FF_CHASE_START;
+        const int far = d2 > keep * keep;
+        if (!chasing || !far) { if (r->owns) { a->goal_valid = 0; r->owns = 0; } ai_chase_forget(i); continue; }
+        if (gameplay_actor_crouch_halts(&gameplay, a)) continue;   /* it stands and shoots this tick: no steering, so the stuck detector does not count its stand */
+        if (ai_nav_path_calls - calls0 >= FF_ROUTE_SEARCHES) { if (over < 0) over = i; continue; }   /* budget spent: it keeps its goal and route, next tick first */
+        int via = 0;
+        for (unsigned k = 0; k < ticks; k++) via = ai_chase_steer(&w, a, i, a->last_target);
+        if (via) r->owns = 1;
+        else { a->goal_valid = 0; r->owns = 0; }   /* the last leg: the chase of gameplay.c (the armed 4 wu keep, the melee contact) */
+    }
+    ff_route_first = over >= 0 ? (unsigned)over : (first + 1u) % GP_MAX_ACTORS;
+}
+
+/* C01 ("come with me" and he just stayed): a bot's walk (ffa_frame: the follow point, a portal waypoint of ffa_route_goal, a tactics point, a pack, a body) goes through src/ai.c's
+ * chase steering too (ai_chase_steer): the body smoothing, the stuck detector and the sidestep detour, so a bot that meets a table or a jamb on the way to her gets round it instead
+ * of pressing into it. A BSP arena only (the plane has firefight_unstick) and not with no-go cells (OUTPOST M2: ffa_nogo_walk's goal must stand). Halo: DCE DEPARTURE (the bots). */
+static float ff_bots_acc;
+static void firefight_bots_steer(float dt) {
+    unsigned ticks = 0;
+    for (ff_bots_acc += dt; ff_bots_acc >= GP_STEP && ticks < GP_MAX_STEPS; ticks++) ff_bots_acc -= GP_STEP;
+    if (ff_bots_acc > GP_STEP) ff_bots_acc = 0.0f;
+    if (!ticks || !ff_world.bsp || ff_allies.nogo) return;
+    ai_nav_build();
+    const ai_world_t w = { NULL, ai_navigation.portal_count > 0 ? &ai_navigation : NULL, ai_trace, &combat_world, ai_body_trace, NULL };
+    for (unsigned i = 0; i < FFA_BOTS; i++) {
+        const ffa_bot_t *b = &ff_allies.bot[i];
+        if (b->actor < 0 || b->actor >= GP_MAX_ACTORS) continue;
+        gameplay_actor_t *a = &gameplay.actors[b->actor];
+        if (b->state != FFA_ALIVE || b->boarding || !a->occupied || a->state == GP_DEAD || a->id != FF_BOT_ROW0 + i || (a->ai_flags & GP_AI_SEATED) || !a->goal_valid ||
+            shz_vec2_distance_sqr(shz_vec2_init(a->pos[0], a->pos[1]), shz_vec2_init(a->goal[0], a->goal[1])) < 0.5f * 0.5f) { ai_chase_forget(b->actor); continue; }
+        const float dest[3] = { a->goal[0], a->goal[1], a->goal[2] };
+        for (unsigned k = 0; k < ticks; k++) ai_chase_steer(&w, a, b->actor, dest);
+    }
+}
+
+/* The bodies keep apart (her OUTPOST C01 boot: the wave stood in one heap). OpenCE collides a living biped with the other bipeds as a pill (bipeds.c:2600-2606, collision_move_pill
+ * :2633; gameplay.c contact_goal); the port's actor move sweeps the world only, so two units walking at one point end inside each other. Once a frame, every pair of walking FIREFIGHT
+ * bodies (wave units and bots, not seated, not flying) closer in xy than their two radii, at about one height, is pushed apart: half the overlap each, at most FF_SEP_STEP a frame,
+ * through the actor's own stateless probe (the walls, the props and the doors still stop it). Halo: DCE DEPARTURE (the smallest stand-in for the biped-biped pill). */
+#define FF_SEP_STEP 0.05f
+static void firefight_separate(void) {
+    float push_xy[GP_MAX_ACTORS][2];   /* each body's push summed over its pairs, then ONE probe a body (a heap of 16 made two probes a pair) */
+    memset(push_xy, 0, sizeof(push_xy));
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        gameplay_actor_t *a = &gameplay.actors[i];
+        if (!a->occupied || a->state == GP_DEAD || (a->ai_flags & GP_AI_SEATED) || a->kind == GP_SENTINEL_K) continue;
+        for (int j = i + 1; j < GP_MAX_ACTORS; j++) {
+            gameplay_actor_t *b = &gameplay.actors[j];
+            if (!b->occupied || b->state == GP_DEAD || (b->ai_flags & GP_AI_SEATED) || b->kind == GP_SENTINEL_K) continue;
+            const float dz = a->pos[2] - b->pos[2];
+            if (dz > 1.0f || dz < -1.0f) continue;
+            const shz_vec2_t d = shz_vec2_init(a->pos[0] - b->pos[0], a->pos[1] - b->pos[1]);
+            const float reach = a->radius + b->radius, d2 = shz_vec2_magnitude_sqr(d);
+            if (d2 >= reach * reach) continue;
+            shz_vec2_t dir;
+            if (d2 > 1.0e-6f) dir = shz_vec2_scale(d, shz_inv_sqrtf(d2));
+            else { const shz_sincos_t sc = shz_sincosf((float)(i * 7 + j) * 0.9f); dir = shz_vec2_init(sc.cos, sc.sin); }   /* one spot: a repeatable direction */
+            float push = (reach - (d2 > 1.0e-6f ? shz_sqrtf(d2) : 0.0f)) * 0.5f;
+            if (push > FF_SEP_STEP) push = FF_SEP_STEP;
+            push_xy[i][0] += dir.x * push; push_xy[i][1] += dir.y * push;
+            push_xy[j][0] -= dir.x * push; push_xy[j][1] -= dir.y * push;
         }
-        while (r->at < r->count && shz_vec2_distance_sqr(shz_vec2_init(a->pos[0], a->pos[1]), shz_vec2_init(r->pts[r->at][0], r->pts[r->at][1])) < FF_ROUTE_REACH * FF_ROUTE_REACH) r->at++;
-        if (r->at < r->count) { memcpy(a->goal, r->pts[r->at], 12); a->goal_valid = 1; r->owns = 1; }
-        else if (r->owns) { a->goal_valid = 0; r->owns = 0; }   /* in the target's cluster: the chase of gameplay.c (the armed 4 wu keep, the melee contact) */
+    }
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        float dx = push_xy[i][0], dy = push_xy[i][1];
+        const float l2 = dx * dx + dy * dy;
+        if (!(l2 > 1.0e-10f)) continue;
+        if (l2 > FF_SEP_STEP * FF_SEP_STEP) { const float k = FF_SEP_STEP * shz_inv_sqrtf(l2); dx *= k; dy *= k; }   /* at most FF_SEP_STEP a frame, as one pair gave */
+        gameplay_actor_t *u = &gameplay.actors[i];
+        const float delta[3] = { dx, dy, 0.0f };
+        if (amove_on()) {
+            if (amove_airborne((unsigned)i)) continue;
+            const amove_body_t who = actor_who(u);
+            bip_probe(&who, u->pos, delta, NULL);
+            amove_moved((unsigned)i, u->pos);
+        } else actor_move(NULL, u->pos, delta);
     }
 }
 
@@ -22483,12 +23122,13 @@ static void sync_actor_models(void) {
         if(!c) continue;
         if(corpse_fade_alpha(c)<=0.0f) { corpse_remove(&corpse_pool,s);corpse_vis[s].valid=0;continue; }   /* faded out: gone */
         unsigned model=model_count;
-        if(c->is_player && player_body>=0 && (uint32_t)player_body<model_count) model=(unsigned)player_body;   /* the Chief's body, not a placed Chief over the cinematic graph */
+        if(c->is_player && player_body>=0 && (uint32_t)player_body<model_count) model=(unsigned)player_drawn_body();   /* the Chief's body, not a placed Chief over the cinematic graph; OUTPOST: the tier's body (same rig and graph), as alive */
         else for(unsigned j=0;j<model_count;j++) if(models[j].tag==c->model_tag) { model=j;break; }
         if(model==model_count || !models[model].graph || !models[model].rig) continue;   /* its model is not loaded in this BSP: not drawn, kept until evicted */
         if(placement_count>=placement_capacity) break;
         placement_t *p=&placements[placement_count++];
         memset(p,0,sizeof(*p));p->model=(uint16_t)model;p->actor=-1;p->device=-1;p->scale=1;p->corpse=(uint8_t)(s+1);
+        if(c->is_player) p->outpost_pl=(uint8_t)outpost_player_active();   /* cc_colour_prepare: the OUTPOST player's swatch on the dead body too, as on foot */
         if(firefight_mode && c->actor_id<FF_SPAWN_ROWS && ff.row_scale[c->actor_id]>0.0f) p->scale=ff.row_scale[c->actor_id];   /* a MAYHEM unit dies at its size */
         memcpy(p->pos,c->pos,12);rotation(c->yaw,0,0,p->r);
         p->anim.anim=c->clip;p->anim.t=corpse_hold_time(&models[model],c,now);
@@ -22584,6 +23224,14 @@ static void populate_pickups(void) {
  * the overpenetration of their response table; the others enter the pool with the aim assist target to home on. */
 /* origin: NULL on foot (the shot leaves the eye); 9c_hog_passenger_fire: a seated player's leaves the seat pose's hand moved onto the seat camera's line (weapons.c:2405-2445,
  * units.c:4992-5002). muzzle: where its tracer starts (the hand), NULL the first person gun's barrel tip. */
+/* Where the player's flash and tracer start on foot: first person, the gun's barrel tip as before; third person (TP2), the posed body's muzzle (capture_player_held) while
+ * fresh, else just past the hands of the aim pose ahead of the chest (her ruling 2026-10-27: never the hip; it was 0.30 wu under the eye). */
+static void player_hand_muzzle(float out[3]) {
+    const int tp = ff_tp_active();
+    if (tp && held_muzzle_usable(gameplay.tick, player_tp_muzzle_tick, player_tp_muzzle_kind, weapon.kind, player_tp_muzzle, cam)) { memcpy(out, player_tp_muzzle, 12); return; }
+    const float m_fwd = tp ? 0.40f : 0.5f, m_up = tp ? 0.10f : 0.06f, m_right = tp ? 0.08f : 0.10f;
+    for (int k = 0; k < 3; k++) out[k] = cam[k] + fwd_axis[k] * m_fwd + right_axis[k] * m_right - up_axis[k] * m_up;
+}
 static void fire_player_shot(const float aim[3], const float *origin_in, const float *muzzle) {
     const wpn_trigger_def_t *t=weapon_trigger(weapon.kind,weapon.last_trigger);
     const float *from=origin_in ? origin_in : cam;
@@ -22603,17 +23251,33 @@ static void fire_player_shot(const float aim[3], const float *origin_in, const f
                 float range=pd->max_range>0 ? pd->max_range : 60.0f,end[3];
                 if(shot.hit_world || shot.bodies) memcpy(end,shot.point,12);
                 else for(int k=0;k<3;k++) end[k]=from[k]+dirs[i][k]*range;
-                const float m_up=ff_tp_active()?0.30f:0.06f,m_right=ff_tp_active()?0.16f:0.10f;   /* TP2: from the third person Chief's hands */
-                float start[3]={cam[0]+fwd_axis[0]*0.5f+right_axis[0]*m_right-up_axis[0]*m_up,cam[1]+fwd_axis[1]*0.5f+right_axis[1]*m_right-up_axis[1]*m_up,
-                                cam[2]+fwd_axis[2]*0.5f+right_axis[2]*m_right-up_axis[2]*m_up};
+                float start[3];   /* TP2: from the third person Chief's hands (player_hand_muzzle) */
                 if(muzzle) memcpy(start,muzzle,sizeof(start));
+                else player_hand_muzzle(start);
                 if(firefight_mode) add_tracer(start,end,FFB_TRACER_LIFE,FFB_TRACER_SIZE,FFB_FRIEND_RGB);
                 else add_tracer(start,end,0.07f,0.012f,0xffffe0a0u);
             }
         } else {
-            float origin[3]={cam[0]+dirs[i][0]*0.3f,cam[1]+dirs[i][1]*0.3f,cam[2]+dirs[i][2]*0.3f};
+            float origin[3]={cam[0]+dirs[i][0]*0.3f,cam[1]+dirs[i][1]*0.3f,cam[2]+dirs[i][2]*0.3f},dir[3]={dirs[i][0],dirs[i][1],dirs[i][2]};
             if(origin_in) memcpy(origin,origin_in,sizeof(origin));
-            gameplay_fire_projectile_from(&gameplay,t->projectile_def,origin,dirs[i],-1,aim_has ? aim_cur.actor : GP_TARGET_NONE,&combat_world);   /* his vehicle taken now (projectiles.c:540-541) */
+            else if(ff_tp_active()) {   /* Halo: DCE DEPARTURE (third person only; OpenCE's cyborg fires from the camera, weapons.c:2436 unit_adjust_projectile_ray): a bolt (plasma pistol, needler,
+                                         * rocket ...) leaves the hands, not the head (her ruling 2026-10-27), aimed at where the eye's ray meets the world (40 wu at most) so it still lands on the reticle */
+                float far[3],hit[3];
+                coll_trace_t ct;
+                for(int k=0;k<3;k++) far[k]=cam[k]+dirs[i][k]*40.0f;
+                const float f=coll_trace(cam,far,0.0f,&ct) ? ct.fraction : 1.0f;
+                for(int k=0;k<3;k++) hit[k]=cam[k]+(far[k]-cam[k])*f;
+                player_hand_muzzle(origin);
+                coll_trace_t mt;
+                if(coll_trace(cam,origin,0.0f,&mt)) {   /* the hands are behind a wall, a door or a crate from the eye: the old point, never the far side */
+                    for(int k=0;k<3;k++) origin[k]=cam[k]+dirs[i][k]*0.3f;
+                } else {
+                    shz_vec3_t d=shz_vec3_init(hit[0]-origin[0],hit[1]-origin[1],hit[2]-origin[2]);
+                    const float l2=shz_vec3_magnitude_sqr(d);
+                    if(l2>0.25f) { const float s=shz_inv_sqrtf(l2); dir[0]=d.x*s; dir[1]=d.y*s; dir[2]=d.z*s; }   /* a wall closer than 0.5 wu: keep the eye's direction */
+                }
+            }
+            gameplay_fire_projectile_from(&gameplay,t->projectile_def,origin,dir,-1,aim_has ? aim_cur.actor : GP_TARGET_NONE,&combat_world);   /* his vehicle taken now (projectiles.c:540-541) */
         }
     }
 }
@@ -24760,6 +25424,7 @@ resident_fallback:
                 const wpn_grenade_def_t *gd=weapon_grenade(g);
                 if (gd) { PRELOAD_ONCE(gd->explosion_sound); PRELOAD_ONCE(gd->throw_sound); PRELOAD_ONCE(gd->pickup_sound); }
             }
+            if (firefight_mode) PRELOAD_ONCE(weapon_def(WPN_RIFLE)->pickup_sound);   /* the SUPPLY crate's pickup sound (firefight_take_supply, src/ff_loot.h) */
             #undef PRELOAD_ONCE
         }
         if (campaign_mode)   /* the materials' melee hit sounds (unit_melee_sound); a sound many materials share loads once */
@@ -25286,9 +25951,8 @@ after_input:
                 if (weapon_fire_sound(&weapon)!=WPN_NONE) sfx_play(weapon_fire_sound(&weapon),220,128);
                 rumble_fire_weapon(weapon.kind, (ev & WPN_EV_FIRE2) != 0);   /* a subtle kick per round: Halo 2's trigger envelope, campaign and FIREFIGHT (Halo: DCE DEPARTURE, src/rumble_fire.h, docs/RUMBLE.md) */
                 float muzzle[3];   /* barrel tip of the first-person gun (TP2: the third person Chief's hands, ahead of the chest; seated: the seat pose's hand, weapons.c:2440-2445) */
-                const float m_up = ff_tp_active() ? 0.30f : 0.06f, m_right = ff_tp_active() ? 0.16f : 0.10f;
-                for (int k = 0; k < 3; k++)
-                    muzzle[k] = seated_fire ? player_seat_aim.muzzle[k] : cam[k] + fwd_axis[k] * 0.5f + right_axis[k] * m_right - up_axis[k] * m_up;
+                if (seated_fire) memcpy(muzzle, player_seat_aim.muzzle, sizeof(muzzle));
+                else player_hand_muzzle(muzzle);
                 fx_muzzle(&fx_pool, muzzle, !weapon_hitscan(&weapon));
                 if(campaign_mode) fire_player_shot(fire_dir, seated_fire ? seat_origin : NULL, seated_fire ? player_seat_aim.muzzle : NULL);
                 else if (ev & WPN_EV_HIT) {
@@ -25398,12 +26062,14 @@ after_input:
                         const wpn_grenade_def_t *gd=weapon_grenade(k-GP_PICKUP_GRENADE);
                         if(gd && gd->pickup_sound!=WPN_NONE) sfx_play(gd->pickup_sound,220,128);   /* equipment.c:64 equipment_handle_pickup: unspatialized, volume 1 */
                     }   /* unit_add_grenade_type_to_inventory selects the picked type */
-                    if(k>=GP_PICKUP_AMMO) hud_game_item(weapon_def(k-GP_PICKUP_AMMO)->pickup_message+1,amount,ticks);
+                    if(k==GP_PICKUP_SUPPLY) firefight_take_supply((unsigned)amount);   /* FIREFIGHT / OUTPOST loot (src/ff_loot.h): its callout and sound, no tag item message */
+                    else if(k>=GP_PICKUP_AMMO) hud_game_item(weapon_def(k-GP_PICKUP_AMMO)->pickup_message+1,amount,ticks);
                     else if(k>=GP_PICKUP_WEAPON) hud_game_item(weapon_def(k-GP_PICKUP_WEAPON)->pickup_message,0,ticks);
                     else if(k>=GP_PICKUP_GRENADE) hud_game_item((k==GP_PICKUP_GRENADE?2:40)+(amount>1),amount,ticks);
                     else hud_game_item(k==GP_PICKUP_HEALTH?36:38,0,ticks);
                 }
-                if(pickup.kind>=GP_PICKUP_AMMO) weapon_add_ammo(&weapon,pickup.kind-GP_PICKUP_AMMO,pickup.amount);
+                if(pickup.kind==GP_PICKUP_SUPPLY) { }
+                else if(pickup.kind>=GP_PICKUP_AMMO) weapon_add_ammo(&weapon,pickup.kind-GP_PICKUP_AMMO,pickup.amount);
                 else if(pickup.kind>=GP_PICKUP_WEAPON) take_weapon_pickup(&pickup);
             }
             vehicle_offer_update(dt,feet);   /* players.c player_examine_nearby_objects: the seat on offer first, it outranks the weapon actions */
@@ -27655,6 +28321,7 @@ static void gallery_pose(void) {
          * CALIBUR) work in the viewer too; before this only the round blob and FAIRY's cones showed (user 2026-10-23). */
         if (models && model_count && models[0].character && models[0].nodes > 1) {
             for (unsigned n = 0; n < models[0].nodes && n < ANIM_MAX_NODES; n++) anim_mat_identity(&gallery_skin[n]);
+            if (CORTANA_HAIR && models[0].cortana && models[0].hair) cortana_hair_apply(&models[0], gallery_skin);   /* CORTANA HAIR: her loop over the bind pose too */
             gallery_posed = 1;
         }
         return;
@@ -27668,6 +28335,7 @@ static void gallery_pose(void) {
     gallery_orient_anchored(&m->graph->set, gallery_clips[gallery_anim.pos - 1], gallery_anim.t, o, bind_root, 2.0f * m->radius);
     anim_world(&m->graph->set, o, &root, world);
     rig_skin(m->rig, world, gallery_skin);
+    if (CORTANA_HAIR && m->cortana && m->hair) cortana_hair_apply(m, gallery_skin);   /* CORTANA HAIR: once a frame, here (both viewer passes read this skin) */
     gallery_posed = 1;
 }
 
@@ -27815,7 +28483,7 @@ static void gallery_sword_light(void) {
     float level = 1.0f;
     if (!max) {
         sh4der_blade_frame_t f;
-        if (!sh4der_blade_prepare(&f, &sh4der_params, sh4der_tick(), 1.0f)) return;
+        if (!sh4der_blade_prepare(&f, sh4der_blade_params_now(), sh4der_tick(), 1.0f)) return;
         level = f.light;
     }
     const float radius = max ? GALLERY_GLOW_SWORD_RADIUS : SWORD_LIGHT_RADIUS;
@@ -27851,8 +28519,11 @@ static void gallery_sword_light(void) {
  * carried by a node's matrix (draw_ctx.row: when posed, CORTANA2_SPINE1_NODE for the chest, GALLERY_HALO_HEAD_NODE for the head; else the model's), pulled
  * DEPTH toward the camera, SIZE x the node's scale:
  * SH4DER-CORE's feathered disc (16 around, BRIGHT out to (1 - FEATHER) x SIZE, then down to 0 at the rim: no straight or hard edge unless FEATHER asks),
- * on the HUE ramp, untextured and added, through clip_emit like the sword's bloom, after her translucent parts. ON TOP (her gallery-3 ask: the glow
- * was cut by her body): depth compare ALWAYS (sh4der_header_top) and its depth pushed nearest so the list's sort draws it after her. */
+ * on the HUE ramp, untextured and added, through clip_emit like the sword's bloom, after her translucent parts. DRAW (her asks: gallery-3, the glow cut by her
+ * body; 2026-10-27, never through walls or the Chief): TEST, the default, is sh4der_header (depth tested, no depth write): her own parts are all
+ * translucent headers with no depth write (make_headers tr / add / add_full), so only opaque geometry (walls, the Chief, an opaque part) hides it, and
+ * DEPTH pulls it toward the camera so it sorts after her in the list. ON TOP is depth compare ALWAYS (sh4der_header_top) with its depth pushed nearest:
+ * over everything, kept for comparison. The disc faces the camera and rides its node. */
 #define GALLERY_HALO_RIM 16
 /* Her nodes, read from her own tags (a10 characters\cortana\cortana and b40 halo_enhanced: the same rig, halotags node list): bip01 pelvis 0,
  * spine1 6, head 12, l hand 35, r hand 36; the hands' bind origins from the same tag (h2_cortana.py bind_worlds), the pelvis's is cortana2_pelvis_bind. */
@@ -27862,6 +28533,41 @@ static void gallery_sword_light(void) {
 static const float gallery_halo_core[3] = { SH4DER_HOLO_X, SH4DER_HOLO_Y, SH4DER_HOLO_Z };   /* the chest core: the chest's and the head's offsets start here */
 static const float gallery_lhand_bind[3] = { -0.008827f, 0.039077f, 0.098935f }, gallery_rhand_bind[3] = { -0.008517f, -0.039142f, 0.098351f };
 /* One halo: block h's values, at `at` (her bind space) + its X, y_sign x Y, Z, carried by `node`. */
+/* The sword check line of the viewer's sword tabs: the sword on show (the entry, else the held one), its SH4DER mask, its texture colour, the TINT in
+ * use and whether its bloom drew since the last look; a leading '!' when the glow is off (mask 0), the tint is 0 or nothing drew. */
+static void gallery_sword_check(char *out, size_t cap) {
+    const model_t *m = models && model_count && models[0].sh4der_mask ? &models[0] : gallery_held >= 0 && (uint32_t)gallery_held < model_count ? &models[gallery_held] : NULL;
+    const int drawn = sh4der_bloom_drawn;
+    sh4der_bloom_drawn = 0;
+    if (!m) { snprintf(out, cap, "! G no sword model"); return; }
+    const float t = gallery_halo[GH_C_TINT];
+    snprintf(out, cap, "%sG mask %lx rgb %.2f %.2f %.2f tint %.2f drawn %d", !m->sh4der_mask || !(t > 0.0f) || !drawn ? "! " : "", (unsigned long)m->sh4der_mask,
+             (double)m->sh4der_rgb[0], (double)m->sh4der_rgb[1], (double)m->sh4der_rgb[2], (double)t, drawn);
+}
+/* SHADE's set-up for one draw of her (draw_ctx current): its colour and switches from the sliders, and the camera in each node's bind space
+ * (-R^T t / s^2 of that node's model -> view rows; the model's rows when she is not posed). */
+static void cortana_shade_prepare(const model_t *m) {
+    const float *h = gallery_halo;
+    cortana_shade.on = h[GH_SH_INT] > 0.0f;
+    cortana_shade.rim = h[GH_RIM_ON] > 0.5f ? h[GH_RIM_INT] * brightness : 0.0f;
+    if (!cortana_shade.on && !(cortana_shade.rim > 0.0f)) return;
+    float rgb[3];
+    gallery_hsv_rgb(h[GH_SH_HUE], h[GH_SH_SAT], rgb);
+    for (int c = 0; c < 3; c++) cortana_shade.rgb[c] = rgb[c] * h[GH_SH_INT] * brightness;
+    cortana_shade.inv_feather = shz_invf(h[GH_SH_FEATHER]);
+    cortana_shade.solid = h[GH_SH_SOLID];
+    cortana_shade.groups = 0;
+    for (int k = 0; k < SHG_COUNT; k++) if (h[GH_SH_B0 + k] > 0.5f) cortana_shade.groups |= 1u << k;
+    cortana_shade.nodes = m->nodes < CORTANA_SHADE_NODES ? m->nodes : CORTANA_SHADE_NODES;
+    for (unsigned n = 0; n < cortana_shade.nodes; n++) {
+        const shz_vec4_t *row = draw_ctx.row[draw_ctx.skinned ? n : 0];
+        const float s2 = shz_mag_sqr3f(row[0].x, row[0].y, row[0].z);
+        const float inv_s2 = s2 > 1e-12f ? shz_invf_fsrra(s2) : 0.0f;
+        cortana_shade.eye[n][0] = -shz_dot6f(row[0].x, row[1].x, row[2].x, row[0].w, row[1].w, row[2].w) * inv_s2;
+        cortana_shade.eye[n][1] = -shz_dot6f(row[0].y, row[1].y, row[2].y, row[0].w, row[1].w, row[2].w) * inv_s2;
+        cortana_shade.eye[n][2] = -shz_dot6f(row[0].z, row[1].z, row[2].z, row[0].w, row[1].w, row[2].w) * inv_s2;
+    }
+}
 static void gallery_halo_draw(const model_t *m, const float *h, int node, const float at[3], float y_sign) {
     if (!(h[GH_BRIGHT] > 0.0f) || verts_left <= 9 * GALLERY_HALO_RIM) return;
     const shz_vec4_t *row = draw_ctx.row[draw_ctx.skinned && m->nodes > node ? node : 0];
@@ -27936,6 +28642,8 @@ static void gallery_model_pass(int translucent) {
     objlight_lighting_t key_fill;
     if (GALLERY_LIGHTS_USE_KEY(gallery_lights)) gallery_key_fill(&key_fill);   /* two fixed world lights + ambient (gallery_ui.h LIGHTS): the model's placement turns under them */
     build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, GALLERY_LIGHTS_USE_KEY(gallery_lights) ? &key_fill : NULL);
+    if (CORTANA2 && m->cortana && translucent) cortana_shade_prepare(m);   /* SHADE: after build_ctx (it reads the node rows) */
+    ta_layers_on = gallery_halo[GH_B_CE] > 0.5f;   /* BRIDGE > CE PULSE: the shader's real extra layers (gallery.pak blobs carry them) */
     gallery_sword_light();   /* the held sword's light on its holder (dyn_obj; count 0 without one), after build_ctx */
     sh4der_white = gallery_glow == GALLERY_GLOW_MAX_WHITE;   /* GLOW MAX WHITE: a sword on show as the entry itself (WEAPONS > ENERGY SWORD) white-hot too */
     draw_fade = 0.0f;
@@ -27961,7 +28669,16 @@ static void gallery_model_pass(int translucent) {
         gallery_halo_draw(m, gallery_halo + GH_HAND, GALLERY_HALO_LHAND_NODE, gallery_lhand_bind, 1.0f);
         gallery_halo_draw(m, gallery_halo + GH_HAND, GALLERY_HALO_RHAND_NODE, gallery_rhand_bind, -1.0f);   /* Y mirrored: the same set on both hands */
     }
+    if (translucent && !pose_skip && CORTANA2 && m->cortana && cortana_shade.rim > 0.0f) {   /* RIM: her lowest tier (Performance: the base geometry) again */
+        cortana_shade.rim_pass = 1;
+        draw_tier = MODEL_TIER_PERFORMANCE;
+        draw_regions(m, 0, 1, pl->variant);
+        cortana_shade.rim_pass = 0;
+    }
     cortana2_inner.on = 0;   /* the INNER light never outlives the viewer's draw of her */
+    cortana_shade.on = 0;   /* nor SHADE */
+    cortana_shade.rim = 0.0f;   /* nor RIM */
+    ta_layers_on = 0;   /* nor CE PULSE */
     draw_tier = hero_tier;
     sh4der_white = 0;
     dyn_obj.count = 0;
@@ -28170,7 +28887,7 @@ static void gallery_picker_draw(unsigned tab, unsigned sub, const uint16_t *list
     const mw_sink_t *s = gallery_mw();
     rect(40, 40, 300, 404, GALLERY_PANEL_BG);
     rect(40, 40, 3, 404, 0xff78cdf5);
-    gallery_text(GR_TITLE, 56, 50, "DREAMCAST MAGIC");
+    gallery_text(GR_TITLE, 56, 50, "ONI DATABASE");   /* her rename 2026-10-27 (was DREAMCAST MAGIC) */
     mw_draw_tabs(s, gallery_tab_names, GALLERY_TABS, (int)tab, 56, 324, 98, NULL, NULL);   /* the menus' tab strip: the tabs that fit, chevrons at an edge hiding more; L / R */
     int y = 112;
     if (tab == GALLERY_TAB_ENEMY) {   /* the sub-tabs: LEFT / RIGHT */
@@ -28402,7 +29119,8 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
                 if (rows[i] >= GUI_ROW_HALO_FIRST && rows[i] <= GUI_ROW_HALO_LAST) {   /* the glow sliders (Cortana's, the sword's): the live value */
                     const int id = rows[i] - GUI_ROW_HALO_FIRST;
                     label_text = gallery_halo_sliders[id].label;
-                    if (gallery_halo_sliders[id].kind == GS_ON_OFF) val = gallery_halo[id] > 0.5f ? "< ON >" : "< OFF >";
+                    if (gallery_halo_sliders[id].kind == GS_ON_OFF) val = gallery_halo[id] > 0.5f ? "< ON TOP >" : "< TEST >";   /* DRAW: depth tested or over everything */
+                    else if (gallery_halo_sliders[id].kind == GS_TOGGLE) val = gallery_halo[id] > 0.5f ? "< ON >" : "< OFF >";   /* SHADE's bone groups */
                     else snprintf(value, sizeof(value), gallery_halo_sliders[id].hi >= 90.0f ? "< %.0f >" : "< %.3f >", (double)gallery_halo[id]);   /* degrees whole */
                 }
                 break;
@@ -28420,6 +29138,10 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
         for (int row = 0; row < count; row++) {
             gallery_halo_readout(gallery_halo, first + row, readout, sizeof(readout));
             gallery_text(GR_HINT, x, y0 - 4 - 16 * (float)(count - row), readout);
+        }
+        if (sword) {   /* her ask: the SH4DER RAMP check on screen (she reads screenshots, not the serial log) */
+            gallery_sword_check(readout, sizeof(readout));
+            gallery_text(GR_HINT, x, y0 - 4 - 16 * (float)(count + 1), readout);
         }
     }
     if (rows[gallery_ui.row] == GUI_ROW_KEY) gallery_key_marker_draw();
@@ -29294,6 +30016,8 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         memset(&ff, 0, sizeof(ff));
         ff_range.started = 0; ff_range.downs = 0;   /* O9: a retried range run sets its targets again */
         memset(ff_route, 0, sizeof(ff_route));   /* A2: no unit of the last run keeps a route */
+        for (int k = 0; k < GP_MAX_ACTORS; k++) ai_chase_forget(k);   /* ... nor a chase plan (ai_chase_steer) */
+        memset(ff_unseen, 0, sizeof(ff_unseen)); memset(ff_unseen_id, 0xff, sizeof(ff_unseen_id));   /* ... nor a LOST clock */
         ff_veh.started = 0; ff_veh.hog_serial = 0; ff_veh.spawns = 0; ff_veh.seat_timer = 0; ff_veh.notice = 0; ff_veh.pool_started = 0; memset(ff_veh.pool_serial, 0, sizeof(ff_veh.pool_serial)); memset(ff_exit_wait, 0, sizeof(ff_exit_wait));   /* FFVEH: the run's Warthog is made on its first tick (the table is emptied by the load) */
         memset(ff_veh.board, 0, sizeof(ff_veh.board)); memset(ff_veh.board_vi, 0, sizeof(ff_veh.board_vi));
         memset(ff_veh.ghost_serial, 0, sizeof(ff_veh.ghost_serial)); memset(ff_veh.ghost_wave, 0, sizeof(ff_veh.ghost_wave));

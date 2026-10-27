@@ -36,6 +36,7 @@
 #include "menu_sink_frame.h"
 #include "menu_sink_hud.h"
 #include "menu_cache.h"
+#include "outpost_story_art.h"   /* OUTPOST story pictures: the BRIEFING page's, the reader's document */
 
 KOS_INIT_FLAGS(INIT_DEFAULT);
 
@@ -403,6 +404,7 @@ int main(int argc, char **argv) {
         menu_sound_t event = menu_update(&menu, input, now);
         audio_update(&menu, event);
         story_sync(&menu);
+        osa_menu_want(OUTPOST_RELEASE && menu.page == PAGE_OP_BRIEFING ? (unsigned)menu.brief_n : 0u);   /* the contract's picture under the BRIEFING page (Cnn of story_art.pak), freed on any other page */
         { const int om = om_of_page(&menu); if (om != om_last) { om_last = om; audio_music_select(outpost_music_track(om)); } }   /* OUTPOST: the page's song (53) */
         discog_host(&menu);
         /* Writing the VMU stalls for a moment: wait until the player leaves the editing pages (or starts the level). */
@@ -506,6 +508,7 @@ int main(int argc, char **argv) {
                 static ost_img_t story_img;
                 static ost_doc_t story_doc;
                 if(story_data && ost_open(&story_img,story_data,story_n) && ost_load_doc(&story_img,(unsigned)menu.story_doc,&story_doc)) {
+                    osa_select_doc((unsigned)menu.story_doc);   /* the reader's picture(s): OPEN-n, Cnn or END-n (outpost_story_art.h) */
                     const int finished=level_outpost_reader_doc(&menu.video,&story_doc.doc,menu.op.tag,menu.op.gender==OPS_GENDER_FEMALE,menu.music_enabled?menu.music_volume*255/10:0);
                     om_last=-1;   /* the reader gave the stream back at the title theme: the page asks for its song again */
                     if(finished && !od_read(&menu.op,(unsigned)menu.story_doc)) {

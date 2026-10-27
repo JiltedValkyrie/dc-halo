@@ -56,9 +56,8 @@ typedef struct {
     int metres;              /* 1 wu = 10 ft = 3.048 m */
 } fwh_mark_t;
 
-/* The markers to draw: only while 1 to FWH_LAST_MAX enemies are left and none is still to be made (a wave that is still spawning keeps its stragglers coming). Returns how many (<= FWH_LAST_MAX). */
-static inline int fwh_marks(const fft_view_t *v, const ff_dir_t *d, unsigned left, const fwh_enemy_t *e, int count, fwh_mark_t out[FWH_LAST_MAX]) {
-    if (left == 0 || left > FWH_LAST_MAX || d->to_spawn != 0 || (d->state != FF_DIR_WAVE && d->state != FF_DIR_FINISH)) return 0;
+/* fwh_marks_any: the same markers for any list (level.c's LOST enemies: not met for a while), no wave rule. */
+static inline int fwh_marks_any(const fft_view_t *v, const fwh_enemy_t *e, int count, fwh_mark_t out[FWH_LAST_MAX]) {
     int n = 0;
     for (int i = 0; i < count && n < FWH_LAST_MAX; i++) {
         const float head[3] = { e[i].feet[0], e[i].feet[1], e[i].feet[2] + e[i].height + 0.25f };
@@ -76,6 +75,11 @@ static inline int fwh_marks(const fft_view_t *v, const ff_dir_t *d, unsigned lef
         n++;
     }
     return n;
+}
+/* The markers to draw: only while 1 to FWH_LAST_MAX enemies are left and none is still to be made (a wave that is still spawning keeps its stragglers coming). Returns how many (<= FWH_LAST_MAX). */
+static inline int fwh_marks(const fft_view_t *v, const ff_dir_t *d, unsigned left, const fwh_enemy_t *e, int count, fwh_mark_t out[FWH_LAST_MAX]) {
+    if (left == 0 || left > FWH_LAST_MAX || d->to_spawn != 0 || (d->state != FF_DIR_WAVE && d->state != FF_DIR_FINISH)) return 0;
+    return fwh_marks_any(v, e, count, out);
 }
 
 /* Drawing through the menu sink: the plate with its two lines (the count of enemies left warms up to orange at FWH_LAST_MAX or fewer), then the markers. The edge arrows are drawn by the caller

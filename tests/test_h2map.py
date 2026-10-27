@@ -22,6 +22,41 @@ SPS = h2map.find_map("single_player_shared.map")
 HAVE_CHIEF = SPS is not None and h2map.find_map("mainmenu.map") is not None
 
 
+class AnimationCodecs(unittest.TestCase):
+    """jmad animation data (h2map.H2Map.animation_rotations): codec 1 static rotations + codec 3 animated tracks, node flags after them."""
+
+    @staticmethod
+    def blob(frames=3, animated_codec=3):
+        import struct
+        q = lambda x, y, z, w: struct.pack("<4h", *(int(round(c * 32767)) for c in (x, y, z, w)))
+        static = bytes([1, 1, 0, 0]) + bytes(28) + q(0, 0, 0.6, 0.8)                     # node 2 still
+        tracks = [[q(0, 0, 0, 1), q(0.6, 0, 0, 0.8), q(0, 0, 0, 1)], [q(0, 0.6, 0, 0.8)] * 3]  # nodes 0 and 5
+        head = bytes([animated_codec, 2, 0, 0]) + struct.pack("<2f5I", 0.0, 0.5, 32 + 2 * 8 * frames, 32 + 2 * 8 * frames, 8 * frames, 12 * frames, 4 * frames)
+        animated = head + b"".join(b"".join(t) for t in tracks)
+        bits = lambda nodes: sum(1 << n for n in nodes).to_bytes(12, "little")
+        flags = bits([2]) + bits([]) + bits([]) + bits([0, 5]) + bits([]) + bits([])
+        data = static + animated + flags
+        graph = dict(name="g", nodes=[], groups=[(len(data), 0)],
+                     animations=[dict(name="idle", frames=frames, group=0, offset=0, default_size=len(static), data_size=len(animated))])
+
+        class Fake:
+            raw = staticmethod(lambda locator, size: data[:size])
+        return Fake(), graph
+
+    def test_static_and_animated_rotations(self):
+        mp, graph = self.blob()
+        frames, rot = h2map.H2Map.animation_rotations(mp, graph, "idle")
+        self.assertEqual((frames, sorted(rot)), (3, [0, 2, 5]))
+        np.testing.assert_allclose(rot[2], [[0, 0, 0.6, 0.8]] * 3, atol=1e-4)
+        np.testing.assert_allclose(rot[0][1], [0.6, 0, 0, 0.8], atol=1e-4)
+        np.testing.assert_allclose(rot[5][2], [0, 0.6, 0, 0.8], atol=1e-4)
+
+    def test_keyframe_codecs_are_refused(self):
+        mp, graph = self.blob(animated_codec=4)
+        with self.assertRaises(h2map.H2Error):
+            h2map.H2Map.animation_rotations(mp, graph, "idle")
+
+
 class Layouts(unittest.TestCase):
     def rows(self, stride, tail):
         pv = np.zeros((len(tail), stride), np.uint8)

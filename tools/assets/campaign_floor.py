@@ -196,12 +196,12 @@ def firefight_floors(name, root=None):
     return out
 
 
-ARENA_ROW = r'"(\w+)", \d+, \d+, \d+, \d+, "(\w+)", \{ (-?[\d.]+)f, (-?[\d.]+)f, -?[\d.]+f \}, ([\d.]+)f,.*?\n        "[A-Z ,]+", (\d+), (?:NULL|&\w+),\n    \},'
+ARENA_ROW = r'"(\w+)", \d+, \d+, \d+, \d+, "(\w+)", \{ (-?[\d.]+)f, (-?[\d.]+)f, -?[\d.]+f \}, ([\d.]+)f,.*?\n        "[A-Z ,]+", (\d+), (?:NULL|&\w+)(?:, \d+, (?:NULL|\w+))?,\n    \},'
 
 
 def firefight_arena_circles(header=None):
     """The free-play rows of src/firefight_arenas.h as (map, bsp, centre x, y, radius): the ARENA row's pieces a FIREFIGHT host loads (OUTPOST M2's contract-only rows,
-    pick 255 = firefight.h FF_PICK_CONTRACT, are not hosted until M3 and are left out). The row layout: map, arena, barrier, near_dm, up_dm, bsp, { centre }, radius, ... name, pick, nogo."""
+    pick 255 = firefight.h FF_PICK_CONTRACT, are not hosted until M3 and are left out). The row layout: map, arena, barrier, near_dm, up_dm, bsp, { centre }, radius, ... name, pick, nogo, then the sealers' count and array (SEALS, arena_bake.py)."""
     import re
     if header is None:
         header = (ROOT / "src" / "firefight_arenas.h").read_text(encoding="utf-8")

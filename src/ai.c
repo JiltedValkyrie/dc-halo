@@ -539,6 +539,17 @@ static int steer(const ai_world_t *w, gameplay_actor_t *a, int slot, const float
 /* The same walk at a body that moves (the unit's target): chase and charge. */
 static int steer_follow(const ai_world_t *w, gameplay_actor_t *a, int slot, const float target[3]) { return steer_to(w, a, slot, target, 1); }
 
+/* FIREFIGHT / OUTPOST (no ai.bin: ai_update never steers those units): the campaign chase's own steering for a level-driven unit, so a wave unit or an ally bot gets the
+ * same portal route, body smoothing, stuck detector and sidestep detour as a campaign unit (her OUTPOST C01 boot, 2026-10-27: units bunched against the MESS HALL's walls
+ * and tables). Returns 1 while a->goal is a portal waypoint or a detour, 0 on the last leg (a->goal is dest). ai_chase_forget: the slot's plan is dropped. */
+int ai_chase_steer(const ai_world_t *w, gameplay_actor_t *a, int slot, const float dest[3]) {
+    if (slot < 0 || slot >= GP_MAX_ACTORS) return 0;
+    steer_to(w, a, slot, dest, 1);
+    const nav_cache_t *nc = &nav_cache[slot];
+    return nc->detour_ticks || nc->index < nc->count;
+}
+void ai_chase_forget(int slot) { if (slot >= 0 && slot < GP_MAX_ACTORS) nav_cache[slot].key = 0; }
+
 /* ---- squads: firing positions (actor_firing_position.c), platoon rules and migration (encounters.c) ---- */
 static uint32_t squad_mask(const ai_squad_t *q, int defending, int engaged, int state) {
     if (engaged) return q->mask[defending ? AI_MASK_DEFENDING : AI_MASK_ATTACKING];

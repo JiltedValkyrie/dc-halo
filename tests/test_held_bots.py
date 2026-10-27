@@ -25,7 +25,7 @@ class BotHeldWeapon(unittest.TestCase):
         self.assertIn('model_hand_lazy(m, "right hand")', body)  # the class hand marker, as the marines'
         self.assertIn("held_models[a->weapon]", body)
         self.assertIn("anim_mat_mul(&skin[m->hand_node], &m->hand_local, &local)", body)   # place * skin[hand] * bind[hand] * marker
-        self.assertIn("gameplay_set_actor_muzzle(&gameplay, b->actor, muzzle, a->weapon)", body)
+        self.assertIn("held_muzzle_capture(&models[w], &world, skin != NULL, b->actor, a->weapon)", body)
 
     def test_lazy_hand_looks_up_once_and_says_when_missing(self):
         body = function("model_hand_lazy")

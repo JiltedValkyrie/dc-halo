@@ -54,7 +54,7 @@ class Wiring(unittest.TestCase):
     def test_firefight_only(self):
         """The picker is reached from firefight_tick alone: the campaign's encounters keep their own squad spawn points."""
         level = read("src/level.c")
-        self.assertEqual(level.count("firefight_spawn_spot("), 2)   # its definition and the one call in firefight_tick
+        self.assertEqual(level.count("firefight_spawn_spot("), 3)   # its definition, the call in firefight_tick and firefight_lost_tick's (a LOST unit of the last wave moved out of sight)
         self.assertEqual(level.count("ffsp_pick("), 1)
 
 

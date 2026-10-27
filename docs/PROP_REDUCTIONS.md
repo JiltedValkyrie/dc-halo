@@ -196,7 +196,7 @@ paks the model as before, so OBJECT DETAIL Performance draws Halo's own model up
 
 "Everything should be getting its lowest LOD in OUTPOST": in `firefight_mode` the props (far scenery), the ground pickups (kinds 3 and 4) and the vehicles
 the player is not aboard always draw their lowest tier (`level.c ff_lowest_tier`, no near/far distance switch; OBJECT DETAIL is ignored for them;
-characters keep it). OpenCE has no such rule (`models.c:1046-1051` picks a slot by `detail_cutoff_pixels`, every frame): the Dreamcast constraint is the
+allies and the player's body keep it; since 2026-10-27 the OUTPOST enemies use the lowest tier too, `firefight_waves.h ff_roster_enemy_model`). OpenCE has no such rule (`models.c:1046-1051` picks a slot by `detail_cutoff_pixels`, every frame): the Dreamcast constraint is the
 SH4 vertex cost of an arena of 40-70 props that are all drawn, always (the props are no longer culled by range, so there is no pop-in). Where Halo has a
 real lower slot that is the tier; for the ORGANIC props (`convert_models.py ARENA_ORGANIC`: shrubs, rocks, bushes, ground cover) that have only
 one geometry, `convert_models.py` writes a second blob to `models_a.pak` (a `DCMT` side pak like the character tiers', `ARENA_PAK`): one geometry, a quadric cut of Halo's mesh to at most

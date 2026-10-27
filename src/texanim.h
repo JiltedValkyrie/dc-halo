@@ -63,6 +63,14 @@ typedef struct {
 } texanim_model_hdr_t;
 _Static_assert(sizeof(texanim_model_hdr_t) == TEXANIM_MODEL_HEADER_BYTES, "texanim model header");
 
+/* An extra layer (tools/assets/texanim.py extend_layers; DCMD v3 @104 offset, @108 count; gallery.pak blobs only for now): another map of a chicago
+ * shader drawn as its own additive pass over the part (the a30 torpedo bridge deck's three 'bridge energy pulse' maps). tag: its bitmap; pad[0] holds
+ * the pak entry the loader found (level.c load_model_texanim), -1 none; rec: its scale, offset and animation, rec.index its shader. */
+typedef struct { uint32_t tag; int32_t pad[3]; texanim_rec_t rec; } texanim_layer_t;
+#define TEXANIM_LAYER_BYTES 96
+#define TEXANIM_LAYERS_MAX 16
+_Static_assert(sizeof(texanim_layer_t) == TEXANIM_LAYER_BYTES, "texanim layer");
+
 /* u' = u[0] u + u[1] v + u[2], v' = v[0] u + v[1] v + v[2]; gain multiplies the colour. */
 typedef struct { float u[3], v[3], gain; } texanim_xf_t;
 

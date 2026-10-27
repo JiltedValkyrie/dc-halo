@@ -79,6 +79,61 @@ class PakFormats(unittest.TestCase):
             cu.parse_obj_materials("# nothing\n")
 
 
+def tiny_donor(nodes: int = 30) -> bytes:
+    """A DCMD rig donor: `nodes` identity nodes, no markers, one vertex (build_blob copies skinning from the nearest)."""
+    node = struct.pack("<hhhh3f4f8x", -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 1)
+    vert = np.zeros(1, cu.cm.VOUT).tobytes()
+    noff = 96
+    voff = noff + 44 * nodes
+    header = b"DCMD" + struct.pack("<8H2I2f9I", nodes, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1.0, 1.0,
+                                   noff, voff, voff, voff, voff, voff, voff, voff, voff + len(vert))
+    return header + b"\0" * (96 - len(header)) + node * nodes + vert
+
+
+def hair_json(cap: float = 6.0, w: int = 32767, node: int = 26) -> str:
+    keys = [[0, 0, 0, 32767], [57, 0, 0, w], [0, 57, 0, 32767]]
+    return json.dumps({"format": 1, "period_ms": 3300, "cap_deg": cap,
+                       "nodes": [{"node": node, "pivot": [0.0, 0.001, 0.17], "keys": keys}, {"node": 27, "pivot": [0.002, 0, 0.175], "keys": keys}]})
+
+
+class HairSection(unittest.TestCase):
+    """Cortana's hair loop (h2_cortana.hair_overlay -> package hair.json -> the DCMD HAIR section, src/level.c load_model_hair)."""
+
+    def test_section_layout(self):
+        sec = cu.hair_section(hair_json(), 30)
+        self.assertEqual(sec[:4], b"HAIR")
+        version, count, keys, period, cap_cos = struct.unpack_from("<5H", sec, 4)
+        self.assertEqual((version, count, keys, period), (1, 2, 3, 3300))
+        self.assertEqual(cap_cos, int(np.floor(np.cos(np.radians(3.0)) * 32767)))
+        self.assertEqual(struct.unpack_from("<H2x3f", sec, 16)[0], 26)
+        self.assertEqual(len(sec), 16 + 2 * 16 + 2 * 3 * 8)
+        self.assertEqual(struct.unpack_from("<4h", sec, 48 + 8), (57, 0, 0, 32767))
+
+    def test_refusals(self):
+        with self.assertRaises(cu.CustomModelError):
+            cu.hair_section(hair_json(node=30), 30)          # not a node of the rig
+        with self.assertRaises(cu.CustomModelError):
+            cu.hair_section(hair_json(w=32000), 30)          # a key past the 6 degree cap
+        with self.assertRaises(cu.CustomModelError):
+            cu.hair_section("{}", 30)
+
+    def test_build_blob_names_the_section_from_a_partless_record(self):
+        groups = cu.parse_obj_materials(CUBE)
+        mats = {"skin": {"kind": "additive"}, "cloth": {"kind": "additive"}}
+        sec = cu.hair_section(hair_json(), 30)
+        plain, _ = cu.build_blob(tiny_donor(), groups, mats, {})
+        blob, stats = cu.build_blob(tiny_donor(), groups, mats, {}, hair=sec)
+        self.assertEqual(stats["hair_bytes"], len(sec))
+        shaders, = struct.unpack_from("<H", blob, 12)
+        self.assertEqual(shaders, struct.unpack_from("<H", plain, 12)[0] + 1)
+        sh_off = struct.unpack_from("<9I", blob, 36)[4]
+        tag, perm, kind, base, flags = struct.unpack_from("<IHHII", blob, sh_off + (shaders - 1) * 16)
+        self.assertEqual((tag, kind, base, flags), (cu.NO_BITMAP, 2, cu.NO_BITMAP, cu.SHADER_HAIR))
+        self.assertEqual(blob[perm * 32:perm * 32 + len(sec)], sec)
+        po, bo = struct.unpack_from("<9I", plain, 36), struct.unpack_from("<9I", blob, 36)
+        self.assertEqual(plain[po[7]:po[8]], blob[bo[7]:bo[8]])   # the vertices as without the loop
+
+
 class LibraryAndPackages(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

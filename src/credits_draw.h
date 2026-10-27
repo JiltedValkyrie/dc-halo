@@ -44,6 +44,8 @@ typedef struct {
     void (*picture)(void *user, const credits_view_t *view);   /* draws a picture over the whole screen at view->alpha */
     void (*gradient)(void *user, int x, int y, int w, int h, uint32_t left, uint32_t right);   /* a fill whose colour runs from left to right */
     void (*text_sub)(void *user, mw_font_t font, int x, float baseline, const char *s, uint32_t argb, int pct);   /* text at a fractional baseline (the scrolling lines), or NULL: rounded */
+    void (*art)(void *user, float alpha);   /* OUTPOST story pages only (outpost_intro.h outpost_doc_draw): the page's picture over its backdrop and under its column, at the page's opacity
+                                             * (src/outpost_story_art.h); NULL or no picture: the drawn backdrop alone. The credits roll never reads it. */
 } credits_sink_t;
 
 /* Draws the art (global opacity `alpha`, credits_frame's background) and the column. `motion` has `count` entries. */

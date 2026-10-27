@@ -31,7 +31,7 @@ class MenuText(unittest.TestCase):
 
     def test_readme_video_settings(self):
         readme = read("docs/GAME_GUIDE.md")
-        section = readme[readme.index("## Video settings"):readme.index("## DREAMCAST MAGIC")]
+        section = readme[readme.index("## Video settings"):readme.index("## ONI DATABASE")]
         legend_start = section.index("### Cost pips on the card")
         legend_end = section.index("### Every row, by tab")
         text = section[:legend_start] + section[legend_end:]

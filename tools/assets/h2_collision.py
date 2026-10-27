@@ -14,7 +14,7 @@ Widening (every row confirmed against the data of 10 BSPs: all surface loops clo
 Instances: an instance placed at position P, rotation rows (forward, left, up), scale s is merged into the level tree by sinking its own tree into the
 level's empty leaves it touches: at a level node the instance goes whole to the side its surface vertices lie on (within EPS) or, when they straddle
 the plane, into both sides (correct, only redundant). In every level leaf the instance's tree reaches, a new leaf lists the level leaf's surfaces and the
-instance leaf's. An instance surface's plane is n' = n @ R, d' = n' . P + s d. The instance's bsp2d trees are not carried (a rotated plane changes the
+instance leaf's that touch it, and the graft is closed by the instance box's faces (Merge._bound): outside the box the level leaf stays as it was. An instance surface's plane is n' = n @ R, d' = n' . P + s d. The instance's bsp2d trees are not carried (a rotated plane changes the
 projection axis): a leaf lists each of its surfaces through a one-surface reference (root = the surface itself), which is what collision_features.leaf_lists
 reads anyway."""
 import struct
@@ -189,7 +189,7 @@ class Merge:
 
     def __init__(self, level: dict):
         self.t = {k: list(v) for k, v in level.items()}
-        self.stats = dict(instances=0, grafted_nodes=0, merged_leaves=0, clipped_away=0)
+        self.stats = dict(instances=0, grafted_nodes=0, merged_leaves=0, clipped_away=0, bound_nodes=0)
         self._boxes, self._reach = {}, {}
         self.origin = {}   # merged leaf index -> the level leaf it grew from
 
@@ -212,10 +212,11 @@ class Merge:
         info = definition_info(d)
         inst_refs = [[(t["surf"][sb + s][0], LEAF | (sb + s)) for s in lst] for lst in info["leaf_surfaces"]]
         vw = np.array([(v[0], v[1], v[2]) for v in t["vert"][vb:]])
-        ctx = dict(pb=pb, refs=inst_refs, d=d, key=self.stats["instances"])
-        self.stats["instances"] += 1
         pad = 1e-3
-        root = self._sink(0, Poly.box(vw.min(0) - pad, vw.max(0) + pad), ctx)   # the level root against the instance root (both node 0)
+        lo, hi = vw.min(0) - pad, vw.max(0) + pad
+        ctx = dict(pb=pb, refs=inst_refs, d=d, key=self.stats["instances"], lo=lo, hi=hi, box_planes={})
+        self.stats["instances"] += 1
+        root = self._sink(0, Poly.box(lo, hi), ctx)   # the level root against the instance root (both node 0)
         assert root == 0
 
     def _planes(self, plane):
@@ -228,7 +229,8 @@ class Merge:
         if a == NONE32:
             return NONE32
         if a & LEAF:
-            return self._graft(0, a, poly, ctx)
+            g = self._graft(0, a, poly, ctx)
+            return a if g == a else self._bound(g, a, poly, ctx)
         plane, back, front = t["n3"][a]
         n, d = self._planes(plane)
         pf, pk = poly.clip(n, d, 1), poly.clip(n, d, -1)
@@ -238,6 +240,28 @@ class Merge:
             back = self._sink(back, pk, ctx)
         t["n3"][a] = (plane, back, front)
         return a
+
+    def _bound(self, g, level_leaf, poly, ctx):
+        """The graft `g` of the level leaf `level_leaf` kept inside the instance's box: a node per box face the region reaches (the leaf's cell may go on past
+        it), the outside the level leaf as it was. Without them the graft stood for the whole cell, and the merged leaves' lists, cut down to the box, lost
+        the level's floors and walls away from the instance (her b3 boot: fell through Zanzibar's beach; every Halo 2 arena had such holes)."""
+        t = self.t
+        for k in range(3):
+            for side in (1, -1):
+                edge = ctx["hi"][k] if side > 0 else ctx["lo"][k]
+                reach = poly.v[:, k].max() >= edge - Poly.TOL if side > 0 else poly.v[:, k].min() <= edge + Poly.TOL
+                if not reach:
+                    continue
+                key = (k, side)
+                if key not in ctx["box_planes"]:
+                    n = [0.0, 0.0, 0.0]
+                    n[k] = float(side)
+                    t["pl"].append((n[0], n[1], n[2], float(side * edge)))
+                    ctx["box_planes"][key] = len(t["pl"]) - 1
+                t["n3"].append((ctx["box_planes"][key], g, level_leaf))   # front (past the face) = the level leaf, back = the graft
+                g = len(t["n3"]) - 1
+                self.stats["bound_nodes"] += 1
+        return g
 
     def _graft(self, node, level_leaf, poly, ctx):
         """The definition subtree `node` (a node index, LEAF | leaf or NONE) inside the level leaf `level_leaf`, within the convex region `poly` (never empty)."""

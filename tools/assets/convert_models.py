@@ -56,7 +56,8 @@ Model blob (little endian):
               The tier geometries follow the tessellated alternatives (a hero tier adds none; a Halo LOD tier's visor has its own). Not in "triangles" /
               "vertices"; "tiers" lists them. src/model_tier.h picks one by OBJECT DETAIL.
   texanim (VERSION 3 only: a model with an animated or fading shader, texanim.py extend_dcmd; every other blob stays version 2 byte for byte):
-              the header grows to 128 B (data from 128, every v2 offset + 32), @96 texanim_off u32, @100 texanim_count u32 (records), @104..127 zero.
+              the header grows to 128 B (data from 128, every v2 offset + 32), @96 texanim_off u32, @100 texanim_count u32 (records), @104 layers_off u32, @108 layers_count u32 (GALLERY only:
+              texanim.extend_layers, the viewer's CE layers: 96 B rows, the bitmap tag u32 + 12 pad + a texanim record; 0 / 0 elsewhere), @112..127 zero.
               The section (last, 32 B aligned): 32 B head (texanim.MODEL_HEADER: object function count, vehicle flag, record count, incoming kinds
               and rest values a..d), the object's function records (64 B each, object_functions.py / src/objfunc.h), then 80 B records
               (texanim.RECORD = src/texanim.h texanim_rec_t), one per animated shader, its shader index in the first u16.
@@ -279,6 +280,11 @@ ARENA_PAK = "models_a.pak"
 ARENA_ORGANIC = ("scenery\\shrubs\\", "scenery\\rocks\\", "scenery\\bushes\\", "scenery\\flowers\\", "scenery\\grass\\",
                  "levels\\c40\\scenery\\c40_snowbush", "levels\\c40\\scenery\\c40_snow")
 ARENA_BLOB = False   # convert(): True while the models_a.pak blob of a prop is made (main sets and clears it)
+# OUTPOST / FIREFIGHT enemies at Halo's SUPER LOW (her ruling 2026-10-27: "The models are not all SUPER LOW like they are supposed to be for enemies"; Halo: DCE DEPARTURE,
+# SH4 vertex cost): level.c draws a roster enemy on its far geometry (model_t.ff_low_far), which for every biped is Halo's lowest authored slot, whole. A CHARACTER_SLOT_LODS
+# model stores another far slot in models.pak (elite_special: low, her 2026-10-26 ruling for the campaign), so it gets a models_a.pak row (only an OUTPOST / FIREFIGHT run opens
+# that pak) with these near / far slots: super low as the far geometry. Same tag, so the same nodes and markers; models.pak, so the campaign, is unchanged.
+OUTPOST_SLOT_LODS = {"characters\\elite\\elite_special\\elite_special": ("low", "super low")}
 
 
 def arena_organic(path):
@@ -1127,6 +1133,8 @@ def convert(m, tag, only_low=False):
     texanim_sec = ta.model_section(m, tag, shaders, texanim_notes)
     if texanim_sec:
         out = bytearray(ta.extend_dcmd(bytes(out), texanim_sec))
+        if GALLERY:   # the viewer's CE layers (her ask 2026-10-27: viewer only until she says; the game's paks keep one texture per shader)
+            out = bytearray(ta.extend_layers(bytes(out), ta.layer_rows(shaders)))
     if "soft" in order:   # each soft part's +36: the model-relative offset of its channel packet (after extend_dcmd, which moves every section)
         moved = struct.unpack_from("<I", out, 36 + 6 * 4)[0] - offs[order.index("parts")]
         cursor = offs[order.index("soft")] + moved
@@ -1465,6 +1473,15 @@ def main(argv):
                     (out / "obj").mkdir(exist_ok=True)
                     write_obj(out / "obj" / f"{t.index:04d}_{t.path.replace(chr(92), '_')[-40:]}_arena.obj", a_data)
                 stats["arena_far"] = dict(arena_far_report(data, a_data), blob_bytes=len(a_blob), models_pak_bytes=len(blob))
+        if "--no-arena-far" not in argv and t.path in OUTPOST_SLOT_LODS and t.path in CHARACTER_SLOT_LODS and "error" not in stats and "--lod-only-low" not in argv:
+            kept_slots = CHARACTER_SLOT_LODS[t.path]
+            CHARACTER_SLOT_LODS[t.path] = OUTPOST_SLOT_LODS[t.path]
+            try:
+                o_blob, o_stats, _ = convert(m, t)
+            finally:
+                CHARACTER_SLOT_LODS[t.path] = kept_slots
+            arena_rows.append((t.index, o_blob, zlib.crc32(blob)))
+            stats["outpost_slot_lods"] = dict(o_stats.get("slot_lods", {}), blob_bytes=len(o_blob))
         if t.path.startswith(("characters\\", "cinematics\\")):   # the shadow proxy, retargeted by node name onto this skeleton and gated against the clustered far mesh (docs/PERF_NOTES.md)
             try:
                 nodes_t = t.node["nodes"]

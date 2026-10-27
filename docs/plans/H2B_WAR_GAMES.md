@@ -113,6 +113,8 @@ python tools/assets/convert_h2bsp.py cyclotron.map --out assets_build/h2/cyclotr
 Plain levels, no objects: that is the dev image. (`--objects` only for the objects build: also `H2_OBJECTS=1` at stage time.) Each folder then holds `<name>.dcb .dco .dcn .dcc .dcm .h2bm .h2b.json`
 (`.h2b.json` is PC only). If a folder is missing the build stages nothing for that map and `level.c` does not offer it: the ARENA row is the check.
 
+**Check the collision.** `python tools/assets/h2_collision_check.py lockout.map zanzibar.map midship.map cyclotron.map` probes each map's footprint every 0.5 wu (rays down, and 1 wu sideways at 0.5 and 1.2 wu over each floor) against the Halo 2 source collision (level plus instances) and lists every floor or wall the converted leaf does not list a surface for (one the player falls or walks through). Expect 0 to 5 misses a map (four in Zanzibar are the Halo 2 level's own).
+
 **Check the table.** `python tools/assets/arena_bake.py --check` must say `current` (it bakes the eight Halo 2 rows from those four folders; the Halo CE rows need `assets_build/disc`).
 Then `python -m unittest tests.test_h2bsp tests.test_convert_h2bsp tests.test_h2_collision tests.test_stage_h2_arena` (needs her maps) and `tests/test_firefight_arena.py`.
 

@@ -58,6 +58,14 @@ class Wiring(unittest.TestCase):
         self.assertIn("enum { FFO_TAB_CONTROLS, FFO_TAB_CHAT, FFO_TAB_WAVE, FFO_TAB_ITEMS, FFO_TAB_CARNAGE, FFO_TABS };", self.overlay)
         self.assertIn('{ "CONTROLS", "CHAT LOG", "WAVE", "ITEMS", "CARNAGE" }', self.overlay)
         self.assertIn("if (ff_overlay.tab == FFO_TAB_ITEMS) ffp_items_tab_draw(s, 40, 90, MW_MUTE);", self.level)
+        # the ITEMS tab has five colour rows and no SUPPLY one (ffp_legend[5]): the guide says "the other five colours", never that it lists SUPPLY
+        self.assertIn("static const ffp_legend_t ffp_legend[5] = {", source("src/ff_pickup_tags.h"))
+        self.assertIn("ITEMS tab lists the other five colours and their icons", source("docs/GAME_GUIDE.md"))
+        self.assertNotIn("ITEMS tab lists the colours and the icons", source("docs/GAME_GUIDE.md"))
+        # the review fixes in level.c: the range drops as before, the low far mesh only in FIREFIGHT, the third person bolt never past a wall
+        self.assertIn("unsigned loot=firefight_mode && !ff_range.on && id<FF_SPAWN_ROWS ?", self.level)
+        self.assertIn("if (mode == IMPOSTOR_DRAW_NEAR && firefight_mode && m->ff_low_far && !cinema_mode)", self.level)
+        self.assertIn("if(coll_trace(cam,origin,0.0f,&mt)) {", self.level)
         self.assertIn("    if (ff_overlay.tab != FFO_TAB_CARNAGE) mw_card(s, 40, 90, 560, 316);\n", self.level)   # the ITEMS tab sits in the same card
 
     def test_sparks_smaller_only_inside_a_run(self):

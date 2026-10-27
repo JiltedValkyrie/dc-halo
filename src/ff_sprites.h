@@ -30,6 +30,7 @@ static inline uint32_t ffs_rgb(unsigned kind) {
     if (kind == GP_PICKUP_SHIELD) return 0xff50a0ffu;
     if (kind >= GP_PICKUP_GRENADE && kind < GP_PICKUP_WEAPON) return kind == GP_PICKUP_GRENADE ? 0xff3c7a3cu : 0xff48a0f0u;
     if (kind >= GP_PICKUP_WEAPON && kind < GP_PICKUP_AMMO) return ffs_weapon_rgb(kind - GP_PICKUP_WEAPON);
+    if (kind == GP_PICKUP_SUPPLY) return 0xff8a6a3cu;   /* a SUPPLY crate (src/ff_loot.h): crate brown */
     return 0xff6c7c3cu;
 }
 /* the length of a pickup's sprite in wu when its model is not at hand (a model of the pak gives its own bounds): a weapon about its model's length, a box or a grenade short */
@@ -37,6 +38,7 @@ static inline float ffs_default_len(unsigned kind) {
     static const float gun[WPN_TYPES] = { 0.22f, 0.55f, 0.22f, 0.40f, 0.80f, 0.60f, 0.80f, 0.35f };   /* WPN_ order */
     if (kind >= GP_PICKUP_WEAPON && kind < GP_PICKUP_AMMO) return (kind - GP_PICKUP_WEAPON) < WPN_TYPES ? gun[kind - GP_PICKUP_WEAPON] : 0.40f;
     if (kind >= GP_PICKUP_GRENADE && kind < GP_PICKUP_WEAPON) return 0.10f;
+    if (kind == GP_PICKUP_SUPPLY) return 0.30f;   /* a crate, a little bigger than an ammo box */
     return 0.22f;   /* health, shield, ammo */
 }
 /* half the sprite's height from its length: a gun is about a quarter as tall as it is long, never thinner than 2.5 cm */

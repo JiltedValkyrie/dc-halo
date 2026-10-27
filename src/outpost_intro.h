@@ -1,7 +1,8 @@
 /* The OUTPOST opening (Halo: DCE DEPARTURE, not OpenCE: OpenCE has no OUTPOST layer and no story after the campaign; docs/plans/OUTPOST.md, the story bible and its canon check in
  * <patches>/83_story_opening_draft.md). It plays right after the player creates their Spartan: scrolling text in the credits' own layout (the menu style column, the same fonts and
  * the same fade at the top and bottom, src/credits_draw.h constants) over a backdrop of flat quads, with the Halo 2 theme (/cd/gallery_h2theme.dcm: the file the viewer and the
- * DISCOGRAPHY already use, no second copy) as the music. No picture, no texture, no disc file of its own.
+ * DISCOGRAPHY already use, no second copy) as the music. No disc file of its own; the story pictures (OPEN-1 .. OPEN-8, the reports' Cnn, END-1 .. END-8) come from
+ * /cd/story_art.pak through the sink's art hook (src/outpost_story_art.h), and a page without one is the flat backdrop alone.
  * This header is portable (no KOS): the text table (outpost_intro_text.c), the placeholder fill, the timeline and the layout through a credits_sink_t (host tested by
  * tests/outpost_intro_test.c). outpost_intro_play.c (Dreamcast) draws it with PVR quads and plays the music. */
 #ifndef DCE_OUTPOST_INTRO_H
@@ -134,6 +135,7 @@ static inline void outpost_intro_backdrop(const credits_sink_t *sink, float t, f
 static inline void outpost_doc_draw(const credits_sink_t *sink, const oi_doc_t *d, float scroll, float alpha, float t, const char *tag, int female, const mw_hint_t *hints, int hint_count) {
     const mw_sink_t *s = &sink->base;
     outpost_intro_backdrop(sink, t, alpha);
+    if (sink->art) sink->art(s->user, alpha);   /* OUTPOST story pictures (outpost_story_art.h): over the stars, under the column's scrim; none = the stars as before */
     s->rect(s->user, 0, 0, CREDITS_COLUMN_SOLID, 480, oi_fade(MW_SCRIM, alpha));
     if (sink->gradient) sink->gradient(s->user, CREDITS_COLUMN_SOLID, 0, 120, 480, oi_fade(MW_SCRIM, alpha), oi_fade(MW_SCRIM, 0.0f));
     s->text(s->user, MW_FONT_HEADER, CREDITS_COLUMN_X, 70, d->title, oi_fade(MW_HEAD, alpha), MW_HEADER_SCALE);

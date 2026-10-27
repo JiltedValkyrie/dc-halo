@@ -28,6 +28,7 @@ typedef struct {
 
 typedef struct { int8_t follow, stance, vehicle; uint8_t revive_first; } ffc_order_change_t;   /* revive_first: 1 = revive first for FFC_REVIVE_FIRST_S seconds */
 #define FFC_REVIVE_FIRST_S 20.0f
+#define FFC_REGROUP_S 10.0f   /* a FOLLOW order: the bot walks to the player for this long whatever it is fighting (it shoots on the way) */
 #define FFC_NO_CHANGE { -1, -1, -1, 0 }
 
 typedef struct {
@@ -43,7 +44,7 @@ static const ffc_rule_t ffc_rules[] = {
     { FFI_HELP,         FFC_S_R_HELP,         { FFB_FOLLOW_TIGHT, -1, -1, 1 },                 "help me|help|revive|revive me|im down|i am down|medic|need help|need a medic" },
     { FFI_ATTACK,       FFC_S_R_ATTACK,       { -1, FFB_STANCE_PUSH, -1, 0 },                  "attack|push|charge|kill them|engage|go go|advance|fight|push forward" },
     { FFI_HOLD,         FFC_S_R_HOLD,         { -1, FFB_STANCE_HOLD, -1, 0 },                  "hold|stay|wait|hold position|dont move|stay here|hold here" },
-    { FFI_FOLLOW,       FFC_S_R_FOLLOW,       { FFB_FOLLOW_NORMAL, FFB_STANCE_NORMAL, -1, 0 }, "follow|follow me|move up|with me|lets go|regroup|fall in" },
+    { FFI_FOLLOW,       FFC_S_R_FOLLOW,       { FFB_FOLLOW_NORMAL, FFB_STANCE_NORMAL, -1, 0 }, "follow|follow me|move up|with me|come with me|come along|lets go|regroup|fall in" },
     { FFI_AMMO,         FFC_S_R_AMMO,         FFC_NO_CHANGE,                                   "ammo|out of ammo|how much ammo|magazine|mags" },
     { FFI_WEAPON,       FFC_S_R_WEAPON,       FFC_NO_CHANGE,                                   "weapon|weapons|what gun|which gun|gun|what are you using|loadout" },
     { FFI_THANKS,       FFC_S_R_THANKS,       FFC_NO_CHANGE,                                   "thanks|thank you|thx|ty|cheers|appreciate it|thanks a lot" },

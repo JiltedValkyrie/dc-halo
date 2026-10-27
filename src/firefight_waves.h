@@ -10,7 +10,7 @@
  *
  * Timing (user 2026-10-24, changed after her first playtest 2026-10-25): 30 s before wave 1, then wave w makes 2 + 2 w units, a burst every max(1.0, 4.25 - 0.3 w) s (two units a burst from wave 6), never
  * more than 12 alive at once. A wave ends when its units are all made and all dead; FF_BREAK_S of rest (the ring resupplied) follow; FF_WAVE_MAX_S is a safety only. The player takes ff_wave_damage_scale of the enemies'
- * damage (0.4 in wave 1 to 1.0 from wave 9). Wave 10 cleared is VICTORY; the player may then go on (ENDLESS: wave 11 and up, the same rules).
+ * damage (0.4 in wave 1 to 1.0 from wave 9). Wave 10 cleared is VICTORY; in free play the player may then go on (ENDLESS: wave 11 and up, the same rules); a contract ends there (level.c firefight_tick).
  * DIFFICULTY (2026-10-25, docs/plans/OUTPOST_MISSIONS.md 3.1) moves these numbers by a step (the _at functions below, firefight_difficulty.h's table); NORMAL in free play is step 3, these numbers exactly. */
 #ifndef DCE_FIREFIGHT_WAVES_H
 #define DCE_FIREFIGHT_WAVES_H
@@ -18,6 +18,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <math.h>
+#include <string.h>
 #include "sh4zam/shz_sh4zam.h"
 #include "firefight.h"
 #include "firefight_difficulty.h"   /* DIFFICULTY: the step (FF_STEPS, FF_STEP_TODAY, ff_step_free / ff_step_of) */
@@ -27,7 +28,8 @@
 #define FF_LIVE_CAP 12
 /* WAVES (the user's first playtest, 2026-10-25: "only spawn so many enemies per wave; once they are beaten, wave ends and can reset and loot stuff"; "the difficulty in wave 1 is crazy"): a wave makes a fixed
  * number of units and ENDS when they are all dead (FF_CLEAR_LIVE 0), then FF_BREAK_S of rest with the ring of pickups put out again (level.c firefight_wave_end), then the next. FF_WAVE_MAX_S is only a safety:
- * a unit stuck where nobody can reach it does not hold the run forever (the next wave starts over the stragglers). Halo: DCE DEPARTURE. */
+ * a unit stuck where nobody can reach it does not hold the run forever (the next wave starts over the stragglers). The last wave of a run that ends has no such timer (ff_dir_step): there a unit LOST
+ * for 45 s is moved to a spawn spot, or killed (level.c firefight_lost_tick). Halo: DCE DEPARTURE. */
 #define FF_WAVE_MAX_S 150.0f
 #define FF_CLEAR_LIVE 0
 #define FF_BREAK_S 12.0f
@@ -126,6 +128,19 @@ static inline const ff_unit_def_t *ff_roster_table(int side, unsigned *count) {
     if (side == FF_SIDE_FORERUNNER) { *count = (unsigned)FF_ROSTER_FORERUNNER_COUNT; return ff_roster_forerunner; }
     *count = (unsigned)FF_ROSTER_COVENANT_COUNT;
     return ff_roster_covenant;
+}
+
+/* 1 when `model` (a model tag name) is the character model of a unit of any side's roster: an OUTPOST / FIREFIGHT enemy. The allies (the Chief bots, the marine recruits) are on no roster.
+ * level.c model_row loads such a model at its lowest tier (her ruling 2026-10-27: "All enemies should be lowest tier on Outpost"). */
+static inline int ff_roster_enemy_model(const char *model) {
+    if (!model) return 0;
+    for (int side = 0; side < FF_SIDES; side++) {
+        unsigned n;
+        const ff_unit_def_t *r = ff_roster_table(side, &n);
+        for (unsigned i = 0; i < n; i++)
+            if (!strcmp(r[i].model, model)) return 1;
+    }
+    return 0;
 }
 
 /* ---- the numbers of a wave ---- */
@@ -234,6 +249,11 @@ static inline void ff_dir_set_step(ff_dir_t *d, unsigned step) { d->step = step 
 static inline int ff_dir_hunt(const ff_dir_t *d, unsigned live) {
     return (d->state == FF_DIR_WAVE || d->state == FF_DIR_FINISH) && d->to_spawn == 0 && live > 0 && live <= FF_HUNT_LIVE;
 }
+/* AGGRO (her OUTPOST contract 1 report 2026-10-27, MESS HALL on a10: "enemies do not run to the player unless the player runs around to find them"; Halo: DCE DEPARTURE): every live wave unit, from its
+ * spawn on, knows where the player (or the nearest ally) is, refreshed every FF_HUNT_PERIOD, in every wave and with any number alive (HUNT, above, is the old rule: only the last FF_HUNT_LIVE). */
+static inline int ff_dir_aggro(const ff_dir_t *d, unsigned live) {
+    return (d->state == FF_DIR_WAVE || d->state == FF_DIR_FINISH) && live > 0;
+}
 
 /* Where unit n of wave w appears: on the spawn circle, away from the player; of 8 spots round a hashed start the first that is FF_SPAWN_MIN_DIST away, else the farthest. */
 static inline void ff_spawn_point(uint32_t seed, int wave, unsigned n, float spawn_r, const float player[2], float out[3]) {
@@ -335,7 +355,9 @@ static inline unsigned ff_dir_step(ff_dir_t *d, float dt, unsigned live, const f
     }
     const unsigned alive = live + n;
     const int beaten = d->to_spawn == 0 && alive <= FF_CLEAR_LIVE;
-    const int timed = d->wave_t >= FF_WAVE_MAX_S;
+    /* LAST WAVE (her OUTPOST C01 boot 2026-10-27: "wave 10 said 43 enemies remain, I killed 3 and it ended"): the safety timer moved wave 10 to FINISH with its queue unmade, and FINISH makes nothing, so the
+     * victory came when the few alive died. The last wave of a run that ends (not ENDLESS) has no timer: it ends only when every unit of it, the carried ones too, is made and dead. */
+    const int timed = !(d->wave >= FF_WAVES && !d->endless) && d->wave_t >= FF_WAVE_MAX_S;
     if (beaten || timed) {
         d->ended_wave = d->wave;
         d->ended_by_timer = !beaten;
@@ -346,6 +368,9 @@ static inline unsigned ff_dir_step(ff_dir_t *d, float dt, unsigned live, const f
     }
     return n;
 }
+
+/* Orders the caller could not place (no free row): back into the queue, so a unit is never lost (made only seeds the hashes: it stays). */
+static inline void ff_dir_refund(ff_dir_t *d, unsigned k) { d->to_spawn += k; if (k && d->next_spawn > 0.5f) d->next_spawn = 0.5f; }
 
 /* After the victory screen: wave 11 and on, with a breather. */
 static inline void ff_dir_go_endless(ff_dir_t *d) {

@@ -413,9 +413,23 @@ def stage_credits(disc):
     return staged
 
 
+STORY_ART = B / "story_art.pak"   # OUTPOST's story pictures (tools/assets/story_art.py from her docs/images/outpost; src/outpost_story_art.h)
+
+
+def stage_story_art(disc):
+    """OUTPOST's story pictures (assets_build/story_art.pak, tools/assets/story_art.py) go to the ROOT of the disc folder, so both release discs carry them
+    (tools/stage_discs.py: a root file goes to both): the opening, the briefings, the reports and the ending are read on either disc. Returns the bytes staged,
+    0 when the pack is not built (the story pages then show their drawn backdrop, as before the pictures)."""
+    if not STORY_ART.exists():
+        return 0
+    copy(STORY_ART, Path(disc) / STORY_ART.name)
+    return STORY_ART.stat().st_size
+
+
 def stage_alpha_maps(disc, maps=None):
     """Stage every built Alpha map (or `maps`) into disc; returns {map: bytes}."""
     stage_credits(disc)
+    stage_story_art(disc)
     sizes = {}
     for name in maps or BUILDABLE:
         if built(name):

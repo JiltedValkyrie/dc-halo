@@ -29,7 +29,7 @@ class Order(unittest.TestCase):
             self.assertIn(needle, menu)
         self.assertNotIn("*row == 5", menu)
         draw = read("src/menu_draw.c")
-        self.assertIn('labels[MAIN_IDS] = { "CAMPAIGN", OUTPOST_RELEASE ? "OUTPOST" : "OUTPOST FIREFIGHT", "DREAMCAST MAGIC", "DISCOGRAPHY", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS" }', draw)   # d2's O1: the row reads OUTPOST with the release switch
+        self.assertIn('labels[MAIN_IDS] = { "CAMPAIGN", OUTPOST_RELEASE ? "OUTPOST" : "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS" }', draw)   # d2's O1: the row reads OUTPOST with the release switch
         self.assertIn("labels[menu_main_id(m, i)]", draw)   # the list shown now (a running campaign hides three modes)
         self.assertNotIn("Quit the campaign first.", draw)   # hidden rows, not greyed ones
         self.assertIn("menu_main_rows(m)", draw)
@@ -38,11 +38,11 @@ class Order(unittest.TestCase):
         self.assertIn('"RESUME"', draw)   # the pause menu's first row stays on top
 
     def test_docs_agree(self):
-        self.assertIn("select Campaign, Outpost Firefight, DREAMCAST MAGIC, DISCOGRAPHY, Settings, Video, Controls, Credits", read("docs/CONTROLS.md"))
+        self.assertIn("select Campaign, Outpost Firefight, ONI DATABASE, DISCOGRAPHY, Settings, Video, Controls, Credits", read("docs/CONTROLS.md"))
         layout = read("docs/MENU_LAYOUT.md")
         self.assertIn("## MAIN MENU order (2026-10-24)", layout)
         self.assertIn("CAMPAIGN, OUTPOST FIREFIGHT** (the play modes)", layout)
-        self.assertIn("a running campaign hides OUTPOST FIREFIGHT, DREAMCAST MAGIC and DISCOGRAPHY", layout)
+        self.assertIn("a running campaign hides OUTPOST FIREFIGHT, ONI DATABASE and DISCOGRAPHY", layout)
         self.assertNotIn("Quit the campaign first", read("README.md"))
         self.assertIn("over a running campaign the main menu lists only", read("docs/CONTROLS.md"))
 

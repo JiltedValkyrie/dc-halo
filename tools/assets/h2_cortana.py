@@ -30,7 +30,8 @@ Output: the package's skin.json carries the per-vertex H1 bones, so custom_model
 from the nearest donor vertex. export/h2/cortana/preview.npz feeds the Blender side-by-side check (blender_cortana_preview.py).
 
 OpenCE: Halo 1 has no Halo 2 Cortana; the swap is the user's request on the existing import/prefer path (apply_preferred_models.py).
-Her animations stay the Halo 1 graph and cinematic clips (OpenCE behaviour); only the mesh and texture change.
+Her animations stay the Halo 1 graph and cinematic clips (OpenCE behaviour); only the mesh and texture change, plus her Halo 2 idle's
+hair motion as a small loop the runtime adds on the 4 hair nodes (hair_overlay, the user's option A 2026-10-27; a departure like the mesh).
 """
 from __future__ import annotations
 
@@ -605,9 +606,9 @@ def skin_json(mesh: dict, h1: dict) -> str:
     return json.dumps({"format": 1, "nodes": h1["names"], "vertices": rows}, separators=(",", ":")) + "\n"
 
 
-def package(tiers: dict, h1: dict, tex, rain, out: Path = OUTPUT, glint=None) -> Path:
+def package(tiers: dict, h1: dict, tex, rain, out: Path = OUTPUT, glint=None, hair=None) -> Path:
     """model.obj + skin.json = Fidelity; the Performance and Balanced tiers as their own OBJ + skin (actor.json "tiers"). `glint`: CE's glint
-    tile (glint_texture), shipped with CORTANA2 as a second part-less extra."""
+    tile (glint_texture), shipped with CORTANA2 as a second part-less extra. `hair` (hair_overlay): hair.json, named by actor.json "hair"."""
     extras = {"cortana_rain": {"texture": "textures/cortana_rain.png", "kind": "additive"}}
     if glint is not None:
         extras["cortana_glint"] = {"texture": "textures/cortana_glint.png", "kind": "additive", "role": "glint"}
@@ -623,6 +624,8 @@ def package(tiers: dict, h1: dict, tex, rain, out: Path = OUTPUT, glint=None) ->
         "extras": extras,
         "tiers": {t: {"obj": f"model_{t}.obj", "skin": f"skin_{t}.json"} for t in ("performance", "balanced")},
     }
+    if hair is not None:
+        meta["hair"] = "hair.json"   # her Halo 2 idle's hair loop on the 4 hair nodes (custom_models.hair_section, src/level.c cortana_hair_apply)
     png = io.BytesIO()
     tex.save(png, "PNG")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -648,8 +651,138 @@ def package(tiers: dict, h1: dict, tex, rain, out: Path = OUTPUT, glint=None) ->
             glint_png = io.BytesIO()
             glint.save(glint_png, "PNG")
             put("textures/cortana_glint.png", glint_png.getvalue())
+        if hair is not None:
+            put("hair.json", hair_json(hair))
     tmp.replace(out)
     return out
+
+
+# --------------------------------------------------------------------------------------------------------------- hair overlay
+# Halo 2 moves her hair only by skeleton keyframes (docs/plans/SH4DER_CORTANA.md "Hair"; no physics, no cloth): 12 hair bones animated in
+# every one of her clips. The package folds those 12 bones onto the 4 Halo 1 hair nodes (BONE_MAP), and her Halo 1 clips hold those nodes
+# still against the head. So her Halo 2 idle's own hair motion is baked as a short loop per Halo 1 hair node, which the runtime (src/level.c
+# cortana_hair_apply) multiplies onto whatever clip plays. Departure: Halo 1 has no Halo 2 Cortana; the user asked for her Halo 2 hair
+# motion with no physics (2026-10-27).
+HAIR_CLIP = "combat:unarmed:idle:var0"   # the one idle in codec 3 (decoded); 100 frames, frame 99 = frame 0 (a loop)
+HAIR_GRAPH = "objects\\characters\\cortana\\cortana"
+HAIR_FPS = 30.0                          # Halo 2 animation frames a second (its 30 Hz game tick): LIKELY
+HAIR_SAMPLES = 50                        # the loop resampled to 50 keys (15 Hz over the 3.3 s loop)
+HAIR_CAP_DEG = 6.0                       # no key turns a node more than this (the clip peaks under 2 degrees); the runtime refuses more
+HAIR_SEAM_DEG = 0.5                      # the clip's last frame within this of its first: it is the loop's closing copy, dropped
+
+
+def _qmul(a, b):
+    x1, y1, z1, w1 = np.moveaxis(np.asarray(a, np.float64), -1, 0)
+    x2, y2, z2, w2 = np.moveaxis(np.asarray(b, np.float64), -1, 0)
+    return np.stack([w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2, w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
+                     w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2, w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2], -1)
+
+
+def _qconj(q):
+    return np.asarray(q, np.float64) * np.array([-1.0, -1.0, -1.0, 1.0])
+
+
+def _qangle(q) -> np.ndarray:
+    return np.degrees(2.0 * np.arccos(np.clip(np.abs(np.asarray(q)[..., 3]), 0.0, 1.0)))
+
+
+def _mat_quat(r: np.ndarray) -> np.ndarray:
+    """3x3 rotation -> unit quaternion x y z w (quat_matrix's inverse)."""
+    w = np.sqrt(max(1e-12, 1.0 + r[0, 0] + r[1, 1] + r[2, 2])) / 2.0
+    q = np.array([(r[2, 1] - r[1, 2]) / (4 * w), (r[0, 2] - r[2, 0]) / (4 * w), (r[1, 0] - r[0, 1]) / (4 * w), w])
+    return q / np.linalg.norm(q)
+
+
+def _slerp(a, b, t: float) -> np.ndarray:
+    b = b if np.dot(a, b) >= 0 else -b
+    d = float(np.clip(np.dot(a, b), -1.0, 1.0))
+    if d > 0.9999:
+        q = a + (b - a) * t
+    else:
+        th = np.arccos(d)
+        q = (np.sin((1 - t) * th) * a + np.sin(t * th) * b) / np.sin(th)
+    return q / np.linalg.norm(q)
+
+
+def hair_overlay(h2: dict, h1: dict, clip: str = HAIR_CLIP, samples: int = HAIR_SAMPLES) -> dict:
+    """Her Halo 2 idle's hair motion on the 4 Halo 1 hair nodes -> dict(clip, period_ms, samples, nodes [dict(node, name, pivot, keys
+    (samples, 4) x y z w, peak_deg)], offset_deg {name: degrees}).
+    Per Halo 2 hair bone and frame: its rotation relative to the head (the chain's local rotations multiplied from the head down), as the
+    head-frame rotation G = rel(t) rel_bind^-1 that takes its bind orientation to the clip's. The bones of one Halo 1 node (BONE_MAP: both
+    back chains -> frame hair back, bangs -> front, left / right mid -> side1) are averaged, weighted by their skin weight in her mesh. The
+    loop's own mean (a steady 2-10 degree hang the idle holds the hair in) is taken out: only the motion is kept, so the hair rests where the
+    approved package puts it and sways about that (offset_deg reports the hang left out). G is carried into the Halo 1 bind model space by
+    the head's bind frame (the package maps the Halo 2 head frame onto the Halo 1 head node, fit()); the pivot is the weighted bind origin of
+    the node's Halo 2 root bones, put in Halo 1 bind space the way their vertices are (deform()). Keys are stored conjugated (the DCMD /
+    src/anim.c anim_mat_from convention: R(q) transposed) so the runtime builds the matrix with anim_mat_from as is."""
+    mp = h2["map"]
+    graph = mp.animation_graph(HAIR_GRAPH)
+    if graph["nodes"] != h2["names"]:
+        raise SystemExit("Halo 2 Cortana: the animation graph's nodes are not the render model's (order or names)")
+    frames, tracks = mp.animation_rotations(graph, clip)
+    model = mp.render_model(H2_MODEL)
+    bind_local = np.array([n["rotation"] for n in model["nodes"]], np.float64)
+    head = h2["names"].index("head")
+    parents = h2["parents"]
+
+    def local(i):
+        return tracks[i] if i in tracks else np.repeat(bind_local[i:i + 1], frames, 0)
+
+    seam = _qangle(_qmul(_qconj(local(head)[0]), local(head)[-1]))
+    cyc = frames - 1 if seam < HAIR_SEAM_DEG and all(_qangle(_qmul(_qconj(q[0]), q[-1])) < HAIR_SEAM_DEG for q in tracks.values()) else frames
+    weight = np.zeros(len(h2["names"]))
+    for s in range(h2["bones"].shape[1]):
+        np.add.at(weight, h2["bones"][:, s], h2["weights"][:, s])
+    i1 = {n: i for i, n in enumerate(h1["names"])}
+    f = fit(h2, h1)
+    head1 = h1["worlds"][i1["bip01 head"], :3, :3]
+    nodes, offset = [], {}
+    for h1_name in ("frame hair back", "frame hair front", "frame hair left side1", "frame hair right side1"):
+        bones = [i for i, n in enumerate(h2["names"]) if BONE_MAP[n][0] == h1_name]
+        if not bones:
+            raise SystemExit(f"Halo 2 Cortana: no Halo 2 bone maps onto {h1_name!r}")
+        acc = np.zeros((cyc, 4))
+        for b in bones:
+            chain, j = [], b
+            while j != head:
+                if j < 0:
+                    raise SystemExit(f"Halo 2 Cortana: {h2['names'][b]} is not under the head")
+                chain.append(j)
+                j = parents[j]
+            rel, rel_bind = np.tile([0.0, 0.0, 0.0, 1.0], (cyc, 1)), np.array([0.0, 0.0, 0.0, 1.0])
+            for j in reversed(chain):
+                rel, rel_bind = _qmul(rel, local(j)[:cyc]), _qmul(rel_bind, bind_local[j])
+            g = _qmul(rel, _qconj(rel_bind))
+            acc += weight[b] * g * np.sign(g[:, 3:4])
+        avg = acc / np.linalg.norm(acc, axis=1, keepdims=True)
+        mean = avg.sum(0) / np.linalg.norm(avg.sum(0))
+        offset[h1_name] = float(_qangle(mean))
+        dev = _qmul(avg, _qconj(mean)[None])        # the motion about the hang, head frame
+        q_head = _mat_quat(head1)
+        model_q = _qmul(_qmul(q_head[None], dev), _qconj(q_head)[None])   # into Halo 1 bind model space
+        roots = [b for b in bones if parents[b] == head] or bones
+        w_roots = np.array([max(weight[b], 1e-9) for b in roots])
+        origin = (h2["worlds"][roots, :3, 3] * w_roots[:, None]).sum(0) / w_roots.sum()
+        pivot = deform(f, h2, h1, np.array([roots[0]]), origin[None])[0]
+        keys = np.array([_slerp(model_q[int(np.floor(t)) % cyc], model_q[(int(np.floor(t)) + 1) % cyc], t - np.floor(t))
+                         for t in np.arange(samples) * (cyc / samples)])
+        keys *= np.sign(keys[:, 3:4])
+        peak = float(_qangle(keys).max())
+        if peak > HAIR_CAP_DEG:
+            raise SystemExit(f"Halo 2 Cortana hair: {h1_name} turns {peak:.1f} degrees, over the {HAIR_CAP_DEG} degree cap")
+        nodes.append(dict(node=i1[h1_name], name=h1_name, pivot=pivot, keys=_qconj(keys), peak_deg=peak,
+                          bones=[h2["names"][b] for b in bones]))
+    return dict(clip=clip, period_ms=int(round(cyc / HAIR_FPS * 1000.0)), samples=samples, nodes=nodes, offset_deg=offset)
+
+
+def hair_json(hair: dict) -> str:
+    """The package's hair.json (custom_models.hair_section packs it into the DCMD)."""
+    return json.dumps({
+        "format": 1, "source": f"Halo 2 {HAIR_GRAPH} '{hair['clip']}' hair tracks (h2_cortana.py hair_overlay)",
+        "period_ms": hair["period_ms"], "cap_deg": HAIR_CAP_DEG,
+        "nodes": [{"node": n["node"], "name": n["name"], "pivot": [round(float(c), 7) for c in n["pivot"]],
+                   "keys": [[int(v) for v in np.clip(np.rint(k * 32767.0), -32767, 32767)] for k in n["keys"]]} for n in hair["nodes"]],
+    }, separators=(",", ":")) + "\n"
 
 
 # --------------------------------------------------------------------------------------------------------------- preview
@@ -729,13 +862,16 @@ def main(argv=None):
         print(f"  {name:12} H1 {l1:.4f}  H2 x body {l2:.4f}  stretch {l1 / l2:.2f}")
     print(f"weight dropped by the two-bone limit: mean {r['dropped'].mean():.3f}, max {r['dropped'].max():.3f}, "
           f"vertices over 0.1: {(r['dropped'] > 0.1).sum()}")
+    hair = hair_overlay(h2, h1)
+    print(f"hair loop: Halo 2 '{hair['clip']}', {hair['period_ms']} ms, {hair['samples']} keys; " + ", ".join(
+        f"{n['name']} peak {n['peak_deg']:.2f} deg (hang left out {hair['offset_deg'][n['name']]:.1f})" for n in hair["nodes"]))
     if ns.report:
         return
     tex = texture(h2["map"])
     tiers = tier_meshes(h1)
     for t, mesh in tiers.items():
         print(f"  {t:12} {len(mesh['triangles']):5} triangles {len(mesh['positions']):5} vertices  (Halo 2 section slot L{TIER_LODS[t] + 1})")
-    print(f"wrote {package(tiers, h1, tex, rain_texture(h2['map']), glint=glint_texture() if CORTANA2 else None)}")
+    print(f"wrote {package(tiers, h1, tex, rain_texture(h2['map']), glint=glint_texture() if CORTANA2 else None, hair=hair)}")
     if not ns.no_preview:
         shown = {t: m for t, m in tiers.items() if t != "fidelity"}
         path, clips = write_preview(r, h2, h1, tex, shown)
