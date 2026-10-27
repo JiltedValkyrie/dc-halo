@@ -1156,9 +1156,9 @@ static pvr_ptr_t upload_texture(const pak_texture *e) {
         return NULL;
     pvr_ptr_t mem = NULL;
     FILE *src = e->pad[1] == GALLERY_PAK_MARK && gallery_pak_file ? gallery_pak_file : pak;   /* a gallery.pak entry (pad[1] is 0 in every bitmaps.pak) */
+    if (e->pad[1] == H2_PAK_MARK && h2_pak_file) src = h2_pak_file;   /* a Halo 2 arena's texture: its own bsp/<name>.h2bm */
     int read_ok = loading_textures ? loading_read(src, e->offset, tmp, e->size)
                                    : read_at(src, e->offset, tmp, e->size);
-    if (e->pad[1] == H2_PAK_MARK && h2_pak_file) src = h2_pak_file;   /* a Halo 2 arena's texture: its own bsp/<name>.h2bm */
     if (read_ok && (mem = pvr_mem_malloc((e->size + 31) & ~31u)))
         pvr_txr_load(tmp, mem, (e->size + 31) & ~31u);
     free(tmp);
@@ -1840,8 +1840,6 @@ static void free_render_buffers(void) {
     free(xf); free(xf_out); free(xf_argb); free(xf_scr); free(chunk_order);
     xf = NULL; xf_out = NULL; xf_argb = NULL; xf_scr = NULL; chunk_order = NULL;
 }
-static int load_assets(const char *name) {
-    char path[96];
 /* H2b (Halo: DCE DEPARTURE, docs/plans/H2B_WAR_GAMES.md): a FIREFIGHT run on a Halo 2 arena appends its own textures (bsp/<name>.h2bm, a DCBM pak with ids above the
  * host's tags) after the host's entries, once per index load; upload_texture reads them from that file. A Halo CE arena has no .h2bm, the campaign never gets here,
  * so the host's bitmaps.pak and the campaign's RAM stay as they are. */
@@ -1866,6 +1864,8 @@ static void h2_arena_textures_prepare(const char *name) {
     h2_pak_file = f;
     printf("H2 ARENA %s: %lu textures\n", name, (unsigned long)n);
 }
+static int load_assets(const char *name) {
+    char path[96];
     if (firefight_mode && !ff_world.bsp) return load_assets_firefight(name);   /* FIREFIGHT: no BSP files, see below (a BSP arena loads its level here, as a campaign BSP) */
     loading_set_stage_hook(load_ram_row);
     snprintf(path, sizeof(path), "%s/bsp/%s.dcb", map_root(), name);
@@ -1945,9 +1945,9 @@ static void h2_arena_textures_prepare(const char *name) {
         if (!entries || !textures || !loading_read(pak, 8, entries, entry_count * sizeof(pak_texture)))
             return -1;
         load_file_row("bitmaps.pak index", t_pak);
+        h2_arena_textures_prepare(name);   /* H2b: a Halo 2 arena's own textures after the host's (FIREFIGHT only); before the bodies and the material lookups */
     }
     if (firefight_mode) ff_bodies_prepare();
-        h2_arena_textures_prepare(name);   /* H2b: a Halo 2 arena's own textures after the host's (FIREFIGHT only); before the bodies and the material lookups */
     alt_chief_prepare();
     make_glass_header();
 
@@ -2476,9 +2476,9 @@ static void unload_assets(void) {
         for (uint32_t i = 0; i < entry_count; i++)
             if (textures[i].mem) pvr_mem_free(textures[i].mem);
     if (pak) fclose(pak);
+    if (h2_pak_file) { fclose(h2_pak_file); h2_pak_file = NULL; }   /* H2b: the arena's own textures go with the entries */
     free(entries); free(textures); free(hud_keep);
     hud_keep = NULL; entries = NULL; textures = NULL; pak = NULL; entry_count = 0; entry_epoch++;
-    if (h2_pak_file) { fclose(h2_pak_file); h2_pak_file = NULL; }   /* H2b: the arena's own textures go with the entries */
     max_part_vertices = 0;
     alt_chief_owner = NULL; alt_chief_size = 0;   /* the next map asks gallery.pak again */
     ff_bodies_owner = NULL;   /* ... and so do the bot bodies */
