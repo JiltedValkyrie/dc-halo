@@ -171,7 +171,7 @@ def steps(name):
         order.insert(order.index("sfx"), "outpost-voices")
         table["outpost-voices"] = [T + "h2snd.py", "--map", name]
         table = {k: table[k] for k in order}
-    if name in FIREFIGHT_HOSTS:   # DISCOGRAPHY: the arena songs as looping ADPCM sounds in the host's campaign sound files (discography_pack.py; a map with no dialogue gets an arena-only index); does nothing when the songs were not imported
+    if name in FIREFIGHT_HOSTS:   # DISCOGRAPHY: the OLD arena songs taken back out of the host's campaign sound files (discography_pack.py; 2026-10-27 the fight music moved to /cd/ffmusic, tools/assets/outpost_music.py); does nothing when there are none
         order = list(table)
         after = "dialogue" if "dialogue" in table else "audio"
         order.insert(order.index(after) + 1, "discography-arena")
@@ -237,6 +237,13 @@ def build(name, only=None, skip_audio=False):
 # assets_editable/) stay on the PC: the runtime opens no json, and the editor never runs on the Dreamcast.
 PC_ONLY_SUFFIXES = {".json", ".png", ".obj", ".md", ".txt", ".py"}
 REPORTS = B / "disc_report"
+
+
+# Songs that left the game (her ruling 2026-10-27: Svet Sinteze and AnniH8tion are out of the fights and the DISCOGRAPHY). An older build of tools/import-discography.py may have
+# left them in assets_build/menu; the files stay where they are (nothing is deleted), build_a10.py just never stages them.
+RETIRED_MENU_FILES = ("dce_svet_sinteze.dcm", "dce_annih8tion.dcm")
+# Folders of assets_build/menu that go into the disc root whole (tools/stage_discs.py ROOT_DIRS puts them on both discs).
+MENU_DIRS = ("ffmusic",)
 
 
 def disc_file(src):
@@ -308,7 +315,8 @@ def stage_map(name, disc):
             copy(src / "campaign" / f, dst / "campaign" / f)
     for f in disc_sfx_files(src / "sfx"):
         copy(f, dst / "sfx" / f.name)
-    if (src / "audio" / "dialogue_index.bin").exists():   # the streamed campaign audio (a30, F4); aivox.bin and the manifest stay on the PC
+    index_rows = (src / "audio" / "dialogue_index.bin").read_bytes()[8:12] if (src / "audio" / "dialogue_index.bin").exists() else b""
+    if index_rows and (name in DIALOGUE_MAPS or index_rows != b"\0\0\0\0"):   # the streamed campaign audio (a30, F4); aivox.bin and the manifest stay on the PC. A host's index emptied by discography_pack.py (c40, d40: the fight music is /cd/ffmusic now) stays off the disc
         for f in ("dialogue_index.bin", "music.bin", "dialog.bin", "cutscene.bin") if name in DIALOGUE_MAPS else ("dialogue_index.bin", "music.bin"):   # a host with only the DISCOGRAPHY arena songs (d40) has no dialog or cutscene stream: its stale PC-side files stay off the disc
             copy(src / "audio" / f, dst / "audio" / f)
     for f in ("cinematics.bin", "cinematic_paths.bin", "cinematic_vpaths.bin", "cinematic_anims.pak"):   # a map with baked cutscenes (build_cinematics.py); cinematics_report.json stays on the PC
@@ -385,6 +393,8 @@ def stage_firefight_host(disc, src=None, host=FIREFIGHT_HOST, folder=FIREFIGHT_H
             continue
         if not (src / f).exists():
             continue
+        if f.startswith("audio/") and (src / "audio" / "dialogue_index.bin").is_file() and (src / "audio" / "dialogue_index.bin").read_bytes()[8:12] == b"\0\0\0\0":
+            continue   # an index discography_pack.py emptied (the fight music is /cd/ffmusic now): not staged, as stage_map leaves it out
         if f == "tags.pak":
             dst.mkdir(parents=True, exist_ok=True)
             (dst / f).write_bytes(strip_sbsp((src / f).read_bytes()))

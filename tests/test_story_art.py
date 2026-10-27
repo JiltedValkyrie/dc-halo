@@ -150,7 +150,8 @@ class Pins(unittest.TestCase):
         play = read("src/outpost_intro_play.c")
         self.assertEqual(play.count("sink.art = oi_art;"), 2)                      # both pages draw the picture through the sink
         self.assertIn("osa_page_open(OSA_DOC_OPENING, &outpost_docs[0]", play)     # the opening: OPEN-1 .. OPEN-8
-        self.assertIn("osa_page_open(osa_take_doc(), d, r.y)", play)               # the reader: the document main.c selected
+        self.assertIn("const unsigned doc = osa_take_doc();", play)               # the reader: the document main.c selected (its song too: outpost_reader_music.h)
+        self.assertIn("osa_page_open(doc, d, r.y);", play)
         self.assertEqual(play.count("osa_page_close();"), 2)                      # video memory back when either page ends
         self.assertEqual(play.count("osa_page_frame("), 2)
         intro = read("src/outpost_intro.h")

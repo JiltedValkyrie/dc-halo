@@ -55,7 +55,7 @@ static const ff_arena_t ff_arenas[FF_ARENAS] = {
     { "LOW CAIRN", 16.0f, 4.5f, 12.5f, { 60, 110, 140 }, 0.90f, { 0.66f, 0.60f, 0.52f }, { 0.45f, 0.40f, 0.34f }, { 0.80f, 0.90f, 1.00f }, 1.0f, 0 },
     { "DEAD LIGHT", 16.0f, 4.5f, 12.5f, { 90, 150, 205 }, 0.35f, { 0.06f, 0.07f, 0.09f }, { 0.02f, 0.02f, 0.03f }, { 0.35f, 0.55f, 0.35f }, 1.0f, 0 },
 };
-/* The song set of an arena row (src/discography.h discog_arena_track has PURGATORY's and TERMINUS's): O6's rows play PURGATORY's. */
+/* The music rule of an arena row (src/discography.h discog_fight_tag: TERMINUS adds No God Amongst Men from wave 8, every other row plays the side's song): O6's rows count as PURGATORY. */
 static inline int ff_arena_music(int row) { return row == FF_ARENA_TERMINUS ? FF_ARENA_TERMINUS : FF_ARENA_PURGATORY; }
 
 /* BSP arenas (69 ARENA; Halo: DCE DEPARTURE, not OpenCE): an arena may be a piece of a real level instead of the plane. One row per (host map, arena) in src/firefight_arenas.h,

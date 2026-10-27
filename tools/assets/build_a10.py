@@ -538,8 +538,12 @@ def main(argv):
             raise ValueError("disc staging path escapes workspace")
         shutil.rmtree(DISC)
     for f in (B / "menu").glob("*"):
-        if f.is_file() and build_map.disc_file(f):
+        if f.is_file() and build_map.disc_file(f) and f.name not in build_map.RETIRED_MENU_FILES:
             copy(f, DISC / f.name)
+    for d in build_map.MENU_DIRS:   # FIREFIGHT's fight music (tools/assets/outpost_music.py): a root folder, on both discs (tools/stage_discs.py ROOT_DIRS)
+        for f in sorted((B / "menu" / d).glob("*")) if (B / "menu" / d).is_dir() else ():
+            if f.is_file() and build_map.disc_file(f):
+                copy(f, DISC / d / f.name)
     # DREAMCAST MAGIC (tools/assets/build_gallery.py): the viewer's gallery.pak, in the disc root. DISC_GALLERY=assets_build/gallery/disc1 (or disc2) picks
     # the file; unset, the dev image takes disc1's when it has been built. Both hold every entry, so either disc works. Not in assets_build/menu: that folder
     # is copied above, the pak would be staged twice.

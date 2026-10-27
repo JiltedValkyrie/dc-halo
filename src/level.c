@@ -20510,25 +20510,41 @@ static void firefight_difficulty_owed(void) {
     }
 }
 
-/* FIREFIGHT's music by (arena, wave) (src/discography.h discog_arena_track, 83's table: PURGATORY Svet Sinteze all the way, TERMINUS AnniH8tion for waves 1 to 9 and No God Amongst Men for wave 10 and on). The songs are the arena copies
- * the discs carry in the host map's music pak (mono 32 kHz ADPCM loops with fixed tags, discog_campaign_tag) and play through the campaign's own music path, so a change is dialogue_music_stop then dialogue_music_start, a cut with no fade
- * (the path has none). A copy the pak lacks (a build without them) falls back to the host map's own looping music, or silence; a change is made only when the wanted song changes. DEPARTURE, not OpenCE. */
+/* FIREFIGHT's music by (side, arena, wave) (src/discography.h discog_fight_tag, her ruling 2026-10-27): COVENANT HOLD THE DOOR, FLOOD THE WELD GIVES WAY, QUARANTINE the two in turn,
+ * TERMINUS No God Amongst Men from wave 8 on; free play, contracts (the contract's side) and the SHOOTING RANGE alike. The songs are the fight copies in FIREFIGHT's own music folder,
+ * /cd/FF_MUSIC_DIR (one copy per disc, opened by every host and contract map: tools/assets/outpost_music.py; mono 32 kHz ADPCM loops with fixed tags), played through the campaign's
+ * own music path. Their loop rows are gapless (dialogue.c LOOP_GAPLESS / LOOP_PLAYLIST): each pass, and the QUARANTINE swap, go on in the running stream. A wave start asks again
+ * and the same wanted song is never restarted (the waves and the breaks between them play on); a real change (TERMINUS wave 8) is dialogue_music_stop then start, a cut (the path
+ * has no fade). Fallbacks, so the run is silent only when no music file exists at all: No God Amongst Men missing (a disc built without it) keeps the side's song; a fight copy
+ * the folder cannot play (no folder, no music.bin) re-opens the map's own index (ff_music_map_index; once, the run stays on it) and plays the map's own looping music. DEPARTURE, not OpenCE. */
+#define FF_MUSIC_DIR "ffmusic"
 static uint32_t firefight_music_tag(void);
 static uint32_t ff_music_cur = CAMPAIGN_NONE, ff_music_want = UINT32_MAX;
-static void firefight_music(int arena, int wave) {
-    const uint32_t want = discog_campaign_tag(discog_arena_track(arena, wave < 1 ? 1 : wave));
+static int ff_music_map_index;   /* 1: the dialogue streams read the map's own index (no FF_MUSIC_DIR, or it failed), 0: FIREFIGHT's folder */
+static void firefight_music(int side, int arena, int wave) {
+    const uint32_t want = discog_fight_tag(side, ff_arena_music(arena) == FF_ARENA_TERMINUS, wave < 1 ? 1 : wave);
     if (want == ff_music_want) return;
     ff_music_want = want;
     uint32_t play = CAMPAIGN_NONE;
     dialogue_music_stop();
+    const uint32_t side_song = discog_fight_tag(side, 0, wave < 1 ? 1 : wave);
     if (want && dialogue_music_start(want, campaign_music_volume) == DIALOGUE_OK) play = want;
+    else if (want == DISCOG_TAG_NO_GOD && side_song && dialogue_music_start(side_song, campaign_music_volume) == DIALOGUE_OK) play = side_song;   /* TERMINUS keeps the side's song */
     else {
+        if (!ff_music_map_index) {   /* the folder's index holds no host loop: the map's own index instead (dialogue_init resets the master levels: set them back) */
+            int voice, music;
+            dialogue_get_volumes(&voice, &music);
+            if (dialogue_init(NULL) == 0) ff_music_map_index = 1;
+            else dialogue_init("/cd/" FF_MUSIC_DIR);   /* no map index either: keep the folder open */
+            dialogue_set_volumes(voice, music);
+        }
         const uint32_t host = firefight_music_tag();   /* the host map's own loop */
         if (host != UINT32_MAX && dialogue_music_start(host, campaign_music_volume) == DIALOGUE_OK) play = host;
     }
     ff_music_cur = play;
     campaign_music = play;
-    printf("FIREFIGHT music: wave %d, wanted tag %08lx, %s\n", wave, (unsigned long)want, play == want && want ? "the arena copy" : play != CAMPAIGN_NONE ? "the host map's loop" : "silence");
+    printf("FIREFIGHT music: %s wave %d, wanted tag %08lx, %s\n", side >= 0 && side < FF_SIDES ? ff_side_names[side] : "?", wave, (unsigned long)want,
+           play == want && want ? "the fight copy" : play == side_song && play != CAMPAIGN_NONE ? "the side's song (no No God Amongst Men)" : play != CAMPAIGN_NONE ? "the map's own loop" : "silence");
 }
 
 /* One order of the director made real: a free package row (round robin: the oldest dead unit's), the unit written into it, the row's past cleared (the old record, the old
@@ -21991,7 +22007,7 @@ static void firefight_tick(float dt, int accept, int back) {
         ff.wave.damaged = 0;
         ff.wave_closed = 0;
         firefight_rearm_ring();
-        firefight_music(ff_arena_music(ff.arena), ff.dir.wave);   /* TERMINUS: wave 10's song; O6's rows PURGATORY's */
+        firefight_music(ff.side, ff.arena, ff.dir.wave);   /* the side's song plays on (no restart); TERMINUS: No God Amongst Men from wave 8 */
         ffc_event(&ff.chat, ff.dir.wave == FF_WAVES ? FFC_S_WAVE_10 : FFC_S_WAVE_START, FFC_NO_BOT);
         if (ff.chat_hint_n < 3 && ff.chat.bots_present) { ff.chat_hint_n++; ff.chat_hint_left = 8.0f; }   /* the chat hint: the first three waves, 8 s each */
         char t[48];
@@ -30535,16 +30551,17 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         ff.hit_serial = gameplay.player.hit_serial;
         firefight_say("GET READY");
         printf("FIREFIGHT %s seed %08lx, %s, %u rows, %u runtime rows\n", ff_arenas[arena].name, (unsigned long)ff_world.seed, ff_side_names[side], (unsigned)campaign_package_spawns(&campaign), (unsigned)campaign.dynamic_count);
-        {   /* the campaign's sound: the dialogue streams carry the music. Tried on every host: d40 has no dialogue of its own (map_has_dialogue is false) but carries an arena-only index for the DISCOGRAPHY loops (discography_pack.py);
-             * no index: dialogue_init fails and the arena plays what it can (the host's loop, or nothing) */
+        {   /* the campaign's sound: the dialogue streams carry the music. FIREFIGHT's own music folder first (/cd/FF_MUSIC_DIR: the fight songs, the same for every host and contract map);
+             * a disc without it: the map's own index (its loop then plays, firefight_music); no index at all: dialogue_init fails and the arena plays nothing */
             loading_show("Loading music", "dialogue_index.bin");
-            if (dialogue_init(NULL) == 0) loading_set_tick(dialogue_poll);
+            ff_music_map_index = 0;
+            if (dialogue_init("/cd/" FF_MUSIC_DIR) == 0 || (ff_music_map_index = 1, dialogue_init(NULL) == 0)) loading_set_tick(dialogue_poll);
         }
         dialogue_set_volumes(255, pause_menu ? (pause_menu->music_enabled ? pause_menu->music_volume * 255 / 10 : 0) : music_volume);   /* the live SOUND setting: the overlay may have changed it in an earlier run */
         if (!asset_tag_count()) asset_tagindex_open(map_file("tagindex.bin"));   /* a run after a death: the level's unload may have closed it */
         campaign_music_volume = 255;
         ff_music_cur = CAMPAIGN_NONE; ff_music_want = UINT32_MAX;
-        firefight_music(ff_arena_music(arena), 1);   /* wave 1's song (the pre-wave plays it too) */
+        firefight_music(side, arena, 1);   /* the run's song from the pre-wave on */
         if (bsp_arena) printf("FIREFIGHT arena: %s %s, centre (%.2f, %.2f, %.2f), radius %.1f, %u spawn spots\n", bsp_arena->map, bsp_arena->bsp, (double)bsp_arena->centre[0],
                               (double)bsp_arena->centre[1], (double)bsp_arena->centre[2], (double)bsp_arena->radius, (unsigned)bsp_arena->spawn_count);
         const int status = level_view(bsp_arena ? bsp_arena->bsp : "ff", controls, run_video, 1);

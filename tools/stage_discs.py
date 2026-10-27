@@ -9,7 +9,8 @@ release keeps 3 % of that free (DISC_LIMIT). DEST/disc1 and DEST/disc2 each get:
   - the map folders of that disc (src/map.c / build_map.MAPS: a10 a30 a50 b30 b40 = 1, c10 c20 c40 d20 d40 = 2; never moved between discs);
   - the root files of SRC (the menu: fonts, sounds, title music.dat, scene, logo; credits_art.pak; story_art.pak (OUTPOST story pictures); gallery.pak + its shadow proxies, which the campaign's
     Halo 2 Chief and OUTPOST's bodies read too; gallery_h2sky.bin), EXCEPT the songs in ROOT_ONE_DISC, which go to one disc only. The game finds every
-    song by a presence check, so a disc lists fewer songs and never asks for the other disc.
+    song by a presence check, so a disc lists fewer songs and never asks for the other disc;
+  - the root folders of ROOT_DIRS whole (ffmusic/: FIREFIGHT's fight music, the same on both discs).
 Disc 1 also gets FIREFIGHT's Flood host (build_map.stage_firefight_disc1: ffc40 when SRC has c40, else ffmaw from d40; no campaign data; a Halo: DCE departure).
 It copies, never moves, and refuses a DEST disc folder that already exists (delete it yourself, or pick another DEST): nothing is overwritten.
 Then, per disc:
@@ -33,12 +34,18 @@ import build_map  # noqa: E402
 # UNDER COVER OF NIGHT stays on disc 1: it is the song of most OUTPOST pages (outpost_music.h), and OUTPOST's first contracts are disc 1 maps.
 # Never split: gallery.pak + gallery_shadow_proxy.pak (level.c reads gallery.pak outside the viewer: SETTINGS > MASTER CHIEF = HALO 2 in the campaign, the
 # OUTPOST / FIREFIGHT bodies), gallery_h2sky.bin (1.5 MB), credits_art.pak, story_art.pak, and the menu's boot files (fonts, sounds, music.dat, scene, logo).
+# 0 = BOTH discs for a song that would otherwise match a one-disc pattern below it (the first matching pattern wins): her OUTPOST opening and end theme
+# (tools/assets/outpost_music.py) are read on the disc the player is on (outpost_reader_music.h); her two fight songs are the DISCOGRAPHY's only (the fights play the
+# copies in ffmusic/, on both discs), so they stay with the other DISCOGRAPHY songs on disc 2.
 ROOT_ONE_DISC = {
     "gallery_night.dcm": 1,
     "gallery_opening.dcm": 2, "gallery_long.dcm": 2, "gallery_ending.dcm": 2, "gallery_h2theme.dcm": 2,
-    "dce_*.dcm": 2,          # the DISCOGRAPHY songs (tools/import-discography.py), whatever their number
+    "dce_outpost_opening.dcm": 0, "dce_outpost_endtheme.dcm": 0,   # A ROOM WITH A DOOR, THE LONG WATCH: both discs (8,529 + 9,821 sectors each)
+    "dce_*.dcm": 2,          # the DISCOGRAPHY songs (tools/import-discography.py, outpost_music.py), whatever their number
     "credits.dcm": 2,
 }
+# Root FOLDERS that go to both discs whole (any other root folder is a map's and goes with its map): FIREFIGHT's fight music (tools/assets/outpost_music.py, level.c FF_MUSIC_DIR).
+ROOT_DIRS = ("ffmusic",)
 
 # mkdcdisc's count (third_party/mkdcdisc/src/disc_image/disc_image.c cd_session_length_in_sectors, disc_layout.cpp): the default Audio/Data layout.
 SECTOR = 2048
@@ -89,7 +96,7 @@ def root_on_disc(name, disc):
     """Does root file `name` go to release disc `disc`?"""
     for pat, only in ROOT_ONE_DISC.items():
         if fnmatch.fnmatch(name, pat):
-            return disc == only
+            return only == 0 or disc == only
     return True
 
 
@@ -138,7 +145,7 @@ def plan(src):
         out[0]["/" + rel] = size
         top = rel.split("/")[0]
         for disc in (1, 2):
-            if ("/" not in rel and root_on_disc(rel, disc)) or ("/" in rel and build_map.MAPS.get(top) == disc):
+            if ("/" not in rel and root_on_disc(rel, disc)) or ("/" in rel and (build_map.MAPS.get(top) == disc or top in ROOT_DIRS)):
                 out[disc]["/" + rel] = size
     folder, files = firefight_plan(src)
     for rel, size in files.items():
@@ -164,7 +171,7 @@ def stage(src, dest):
                 if root_on_disc(f.name, disc):
                     shutil.copy2(f, target / f.name)
                     files += 1
-            elif f.name in build_map.MAPS and build_map.MAPS[f.name] == disc:
+            elif (f.name in build_map.MAPS and build_map.MAPS[f.name] == disc) or f.name in ROOT_DIRS:
                 shutil.copytree(f, target / f.name)
                 files += sum(1 for _ in (target / f.name).rglob("*") if _.is_file())
         if disc == 1:   # FIREFIGHT's Flood host: ffc40 when src has c40 (69 ARENA A4), else ffmaw

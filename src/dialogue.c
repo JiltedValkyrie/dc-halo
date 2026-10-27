@@ -69,6 +69,9 @@ typedef struct {
      * into the other, and block n - 1's DMA has ended before block n's starts (stream_sem). The rest of the buffer, CHANNEL_BYTES from its start, is the stage the pak is
      * read into (streamread.h; with DIALOGUE_READAHEAD 0 the raw bytes of one refill, up to 16 KB for a stereo clip). */
     uint8_t flip;
+    uint32_t file_len;          /* the pak's length (start_channel): the read limit of a chained clip */
+    uint32_t chains;            /* LOOP_GAPLESS passes joined in this stream since its start */
+    uint32_t chained_ms;        /* their length: the prefill may join passes before start_channel sets the end (snd_stream_start_adpcm fills both ring halves) */
     sread_t sr;
     uint8_t buffer[CHANNEL_BYTES * 2] __attribute__((aligned(32)));
 } channel_t;
@@ -99,6 +102,15 @@ static uint32_t mouth_bytes;
 static const loop_t *music_loop[STREAMS];   /* the lsnd channel k plays; NULL: a plain sound tag, a tail or nothing */
 static uint32_t music_tag[STREAMS] = { 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu };   /* what channel k was started with (an lsnd or a plain sound), NO_TAG none */
 #define LOOP_ONCE 1u                /* loop_t.reserved bit 0: the lsnd is "not a loop" (_looping_sound_fake_impulse_sound_bit): its loop sound plays once */
+/* Halo: DCE DEPARTURE, not OpenCE (only tools/assets/outpost_music.py writes these bits; build_dialogue.py's campaign rows never do, so every campaign loop restarts as before):
+ * bit 1 LOOP_GAPLESS: when the loop sound runs out, fill reads the next pass straight on into the running AICA stream (chain_next): no stop, no fopen, no prefill, no gap.
+ *   The next sound must be a mono clip of the same rate in the same pak; otherwise, and for a "once" row, the channel ends and restarts as before (dialogue_poll).
+ * bit 2 LOOP_PLAYLIST: after every pass the row swaps to its alternate loop sound and back (OUTPOST QUARANTINE: HOLD THE DOOR, THE WELD GIVES WAY, HOLD THE DOOR, ...).
+ * ADPCM note (this file's header): the decoder carries its predictor across the join, so the clips are songs that end in digital silence (outpost_music.py trims them to
+ * 0.1 s of it), where the decoder is at the state a fresh clip starts from. */
+#define LOOP_GAPLESS 2u
+#define LOOP_PLAYLIST 4u
+#define LOOP_BITS (LOOP_ONCE | LOOP_GAPLESS | LOOP_PLAYLIST)
 static uint32_t music_finished = 0xFFFFFFFFu;   /* the lsnd that played out its single loop since dialogue_music_take_finished */
 static int last_voice = -1;      /* the channel the newest voice sound started on */
 static uint64_t last_voice_born;
@@ -224,6 +236,45 @@ static const uint8_t *raw_view(channel_t *c, uint32_t offset, size_t want, size_
 }
 #endif
 
+static uint32_t duration(const entry_t *entry);
+/* LOOP_GAPLESS (Halo: DCE DEPARTURE): channel c has read its clip to the end; its looping sound's next pass (the alternate one after every pass for LOOP_PLAYLIST) becomes the
+ * clip the same stream reads on, and the wall-clock end moves by the new clip's length (dialogue_poll's restart then never comes). 1 when c now reads the next clip; 0 when the
+ * row has no such bit or the next clip cannot join this stream (another pak, stereo, another rate, outside the pak): the clip ends and dialogue_poll restarts it as before. */
+static int chain_next(channel_t *c) {
+    const unsigned k = (unsigned)(c - channels);
+    const loop_t *l = k < STREAMS ? music_loop[k] : NULL;
+    if (c->kind != CH_LOOP || !l || !(l->reserved & LOOP_GAPLESS) || (l->reserved & LOOP_ONCE) || c->failed || !c->entry) return 0;
+    const alt_t *a = alts ? &alts[l - loops] : NULL;
+    const int has_alt = a && a->alt_loop != NO_TAG;
+    const int alternate = (l->reserved & LOOP_PLAYLIST) && has_alt ? !music_alternate[k] : music_alternate[k];
+    const entry_t *next = find_entry(alternate && has_alt ? a->alt_loop : l->loop, 1);
+    if (!next || (next->pak & PAK_MASK) != (c->entry->pak & PAK_MASK) || next->channels != 1 || c->entry->channels != 1 || next->rate != c->entry->rate ||
+        next->offset > c->file_len || next->size > c->file_len - next->offset) return 0;
+#if !DIALOGUE_READAHEAD
+    if (fseek(c->file, (long)next->offset, SEEK_SET)) return 0;
+#endif
+    music_alternate[k] = alternate;
+    const int prefill = c->end == 0;   /* stop_channel cleared it: start_channel's prefill (it sets the end from chained_ms and sends the volume itself) */
+    {   /* the stream plays on that much longer. A late refill loses ring time for good, so the sum alone drifts early and dialogue_poll's now >= end would restart the
+         * clip from its start once the loss passes the read lead: the end never falls below now + the ring's playing time + the clip (every byte in the ring plays within
+         * one ring of now; mono ADPCM, 2 samples a byte). At most one ring late, and only if a later join fails. */
+        const uint64_t d = duration(next), ring_ms = (uint64_t)CHANNEL_BYTES * 2u * 1000u / next->rate;
+        const uint64_t floor = timer_ms_gettime64() + ring_ms + d;
+        c->end = c->end + d > floor ? c->end + d : floor;
+    }
+    c->chained_ms += duration(next);
+    c->entry = next;
+    if (!prefill) apply_volume(k);   /* the new clip's own gain */
+    c->position = 0;
+    {   /* the stage reads on to the end of the new clip's last sector (start_channel's limit); what it holds stays valid */
+        const uint32_t limit = (next->offset + next->size + SREAD_SECTOR - 1) / SREAD_SECTOR * SREAD_SECTOR;
+        c->sr.limit = limit < c->file_len ? limit : c->file_len;
+    }
+    c->chains++;
+    printf("Dialogue: gapless loop %lu goes on with sound %lu (join %lu)\n", (unsigned long)l->tag, (unsigned long)next->tag, (unsigned long)c->chains);   /* one line a pass: the boot log shows the join happened in the stream */
+    return 1;
+}
+
 static void *fill(snd_stream_hnd_t handle, int bytes, int *received) {
     channel_t *c = &channels[0];
     for (unsigned i = 1; i < STREAMS; ++i)
@@ -237,27 +288,31 @@ static void *fill(snd_stream_hnd_t handle, int bytes, int *received) {
     /* KOS stereo ADPCM start waits for a second AICA DMA. Demul can leave
      * that wait stuck forever. Take the left ADPCM nibbles and use one DMA.
      * The predictor and sample rate remain valid for the chosen channel. */
-    uint32_t want = c->entry->size - c->position;
-    uint32_t capacity = (uint32_t)bytes * c->entry->channels;
-    if (want > capacity) want = capacity;
     const uint64_t read_start = timer_ms_gettime64();   /* the disc read is the part of a refill that can stall the frame (audio_diag.h) */
     const uint32_t reads_before = c->sr.reads, bytes_before = c->sr.bytes;
-    size_t taken = 0, got = 0;   /* clip bytes read; ADPCM bytes written to out */
-    while (taken < want && !c->failed) {
-        size_t avail = 0;
-        const uint8_t *src = raw_view(c, c->entry->offset + c->position + (uint32_t)taken, want - taken, &avail);
-        size_t take = avail < want - taken ? avail : want - taken;
-        if (c->entry->channels == 2) take &= ~(size_t)1;   /* a left and a right nibble per byte pair */
-        if (!src || !take) { c->failed = 1; break; }
-        if (c->entry->channels == 2) {   /* the left nibbles of a stereo clip */
-            for (size_t i = 0; i < take; i += 2) out[got++] = (uint8_t)((src[i] >> 4) | (src[i + 1] & 0xf0));
-        } else {
-            memcpy(out + got, src, take);
-            got += take;
+    size_t got = 0;   /* ADPCM bytes written to out */
+    for (;;) {   /* one clip; a LOOP_GAPLESS row goes on with its next pass in the same block (chain_next) */
+        uint32_t want = c->entry->size - c->position;
+        const uint32_t capacity = ((uint32_t)bytes - (uint32_t)got) * c->entry->channels;
+        if (want > capacity) want = capacity;
+        size_t taken = 0;   /* clip bytes read */
+        while (taken < want && !c->failed) {
+            size_t avail = 0;
+            const uint8_t *src = raw_view(c, c->entry->offset + c->position + (uint32_t)taken, want - taken, &avail);
+            size_t take = avail < want - taken ? avail : want - taken;
+            if (c->entry->channels == 2) take &= ~(size_t)1;   /* a left and a right nibble per byte pair */
+            if (!src || !take) { c->failed = 1; break; }
+            if (c->entry->channels == 2) {   /* the left nibbles of a stereo clip */
+                for (size_t i = 0; i < take; i += 2) out[got++] = (uint8_t)((src[i] >> 4) | (src[i + 1] & 0xf0));
+            } else {
+                memcpy(out + got, src, take);
+                got += take;
+            }
+            taken += take;
         }
-        taken += take;
+        c->position += (uint32_t)taken;
+        if (got >= (size_t)bytes || c->failed || c->position < c->entry->size || !chain_next(c)) break;
     }
-    c->position += (uint32_t)taken;
     diag.disc_reads += c->sr.reads - reads_before;
     diag.disc_kb += (c->sr.bytes - bytes_before) / 1024u;
     /* Normal EOF is not playback completion: AICA has prefetched samples.
@@ -313,6 +368,9 @@ static int start_channel(unsigned channel, uint32_t tag, int volume, int track_g
     c->position = 0;
     c->failed = 0;
     c->flip = 0;
+    c->file_len = (uint32_t)length;
+    c->chains = 0;
+    c->chained_ms = 0;
     {   /* the stage reads whole sectors up to the end of the clip's last sector, never into the next clip */
         uint32_t limit = (entry->offset + entry->size + SREAD_SECTOR - 1) / SREAD_SECTOR * SREAD_SECTOR;
         if (limit > (uint32_t)length) limit = (uint32_t)length;
@@ -335,7 +393,7 @@ static int start_channel(unsigned channel, uint32_t tag, int volume, int track_g
     apply_volume(channel);
     c->start = timer_ms_gettime64();
     if (fresh) c->born = c->start;
-    c->end = c->start + duration(entry);
+    c->end = c->start + duration(entry) + c->chained_ms;   /* entry: the first clip; a gapless row may have joined more during the prefill */
     snd_stream_queue_go(c->handle);
     adiag_stream_key(&c->dg, c->start);
     adiag_start_time(&diag, (uint32_t)(timer_ms_gettime64() - started_at));
@@ -389,7 +447,7 @@ int dialogue_init(const char *base_dir) {
     for (uint32_t i = 0; i < loop_count && !bad; ++i) {
         const loop_t *l = &loops[i];
         bad = l->tag >= 65536 || (i && loops[i - 1].tag >= l->tag) || l->gain > 256 ||
-              (l->reserved & ~LOOP_ONCE) || !l->flags || !find_entry(l->loop, 0) ||
+              (l->reserved & ~LOOP_BITS) || !l->flags || !find_entry(l->loop, 0) ||
               (l->start != NO_TAG && !find_entry(l->start, 0)) ||
               (l->stop != NO_TAG && !find_entry(l->stop, 0));
     }
@@ -602,8 +660,10 @@ int dialogue_music_start(uint32_t tag, int volume) {
         if (k < 0) return last_error = DIALOGUE_BUSY;
     }
     clear_loop((unsigned)k);
+    music_loop[k] = selected;   /* before the start: the prefill of a LOOP_GAPLESS row already joins its next pass (chain_next) */
     int result = start_channel((unsigned)k, sound, volume, selected ? selected->gain : 256, CH_LOOP, 1);
-    if (result == DIALOGUE_OK) { music_loop[k] = selected; music_alternate[k] = 0; music_tag[k] = tag; }
+    if (result == DIALOGUE_OK) music_tag[k] = tag;   /* music_alternate: 0 from clear_loop, or where a LOOP_PLAYLIST prefill left it */
+    else clear_loop((unsigned)k);
     return result;
 }
 
@@ -678,6 +738,8 @@ void dialogue_set_volumes(int voice, int music) {
     voice_master = clamp_volume(voice); music_master = clamp_volume(music);
     if (initialized) for (unsigned i = 0; i < STREAMS; ++i) apply_volume(i);
 }
+
+void dialogue_get_volumes(int *voice, int *music) { *voice = voice_master; *music = music_master; }
 
 static unsigned live_streams(void) {
     unsigned n = 0;

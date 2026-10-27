@@ -16,10 +16,10 @@ import stage_discs  # noqa: E402
 
 STAGED = ROOT / "assets_build" / "disc"
 BOTH = ("logo.argb", "fonts.pak", "difficulty.argb", "scene.bin", "back.pcm", "cursor.pcm", "forward.pcm", "music.dat", "gallery.pak", "gallery_shadow_proxy.pak",
-        "gallery_h2sky.bin", "credits_art.pak", "story_art.pak")
+        "gallery_h2sky.bin", "credits_art.pak", "story_art.pak", "dce_outpost_opening.dcm", "dce_outpost_endtheme.dcm")   # her OUTPOST opening and end theme: read on either disc
 DISC1_ONLY = ("gallery_night.dcm",)
 DISC2_ONLY = ("gallery_opening.dcm", "gallery_long.dcm", "gallery_ending.dcm", "gallery_h2theme.dcm", "credits.dcm",
-              "dce_svet_sinteze.dcm", "dce_no_god_amongst_men.dcm", "dce_annih8tion.dcm", "dce_a_new_song.dcm")
+              "dce_no_god_amongst_men.dcm", "dce_outpost_covenant.dcm", "dce_outpost_flood.dcm", "dce_a_new_song.dcm")
 
 
 class Model(unittest.TestCase):
@@ -74,7 +74,8 @@ class Placement(unittest.TestCase):
     def test_stage_matches_plan(self):
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / "disc"
-            names = list(BOTH + DISC1_ONLY + DISC2_ONLY) + [f"{m}/map.bin" for m in build_map.MAPS] + ["c40/models.pak", "c40/bsp/c40_a.dcb", "c40/sfx/sfx_index.bin"]
+            names = list(BOTH + DISC1_ONLY + DISC2_ONLY) + [f"{m}/map.bin" for m in build_map.MAPS] + ["c40/models.pak", "c40/bsp/c40_a.dcb", "c40/sfx/sfx_index.bin",
+                                                                                               "ffmusic/dialogue_index.bin", "ffmusic/music.bin"]
             for i, name in enumerate(names):
                 (src / name).parent.mkdir(parents=True, exist_ok=True)
                 (src / name).write_bytes(b"x" * (i + 1))
@@ -87,6 +88,9 @@ class Placement(unittest.TestCase):
                 roots = {p.name for p in folder.iterdir() if p.is_file()}
                 self.assertEqual(roots, set(BOTH) | set(DISC1_ONLY if disc == 1 else DISC2_ONLY))
             self.assertIn("/ffc40/bsp/c40_a.dcb", want[1])
+            for disc in (1, 2):   # FIREFIGHT's fight music (tools/assets/outpost_music.py): the same folder on both discs
+                self.assertIn("/ffmusic/music.bin", want[disc])
+                self.assertIn("/ffmusic/dialogue_index.bin", want[disc])
             self.assertEqual(len(want[0]), len(names))   # the single image keeps everything
 
 
@@ -94,7 +98,7 @@ class Readers(unittest.TestCase):
     def test_one_disc_files_are_probed(self):
         """Every src/ literal "/cd/<file>" of a one-disc root file sits in a reader that copes with its absence (stage_discs.ROOT_ONE_DISC comment).
         A new reader fails here until it is checked and added."""
-        readers = {"audio.c", "discography.h", "outpost_intro.h", "level.c"}
+        readers = {"audio.c", "discography.h", "outpost_intro.h", "outpost_reader_music.h", "level.c"}   # outpost_reader_music.h: outpost_intro_play.c falls back to the theme, then the page's song
         found = set()
         for f in sorted((ROOT / "src").glob("*.[ch]")):
             for name in re.findall(r'"/cd/([A-Za-z0-9_.]+)"', f.read_text(encoding="utf-8", errors="replace")):

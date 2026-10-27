@@ -46,6 +46,7 @@ void dialogue_music_set_alternate(uint32_t tag, int on);
 uint32_t dialogue_music_take_finished(void);
 void dialogue_music_kill(void); /* immediate, no stop tail; scene/resource transition */
 void dialogue_set_volumes(int voice, int music); /* master levels 0..255 */
+void dialogue_get_volumes(int *voice, int *music); /* the master levels now (dialogue_init resets them to 255: a caller that re-opens another index sets them back) */
 void dialogue_poll(void); /* once/frame, including pause/loading screens */
 /* The stream diagnostics as three VERBOSE rows, 0 to 2 (src/audio_diag.h): ring margin, underruns, late polls, refills KOS asked too early, disc time in a
  * refill, volume writes, the disc reads. Real hardware, where a ring that runs dry is a crackle or a jump in level; emulators never show it. Returns the length. */

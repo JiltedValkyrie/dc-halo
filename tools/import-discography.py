@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 r"""Import the DC EVOLVED songs of the DISCOGRAPHY menu (src/discography.h) into DCM2 files (tools/assets/dcmfile.py, src/musicstream.h).
 
-  python tools/import-discography.py [--output assets_build/menu] [--rate 32000] [--only svet_sinteze]
+  python tools/import-discography.py [--output assets_build/menu] [--rate 32000] [--only no_god]
 
 Each song's source file comes from a config key, never from the repo: config/config.local (git-ignored) or an environment variable of the same name,
 the way HALO_XISO and HALO2_XISO do. The key holds the full path of ONE WAV file (any rate, stereo or mono, PCM16 or float: ffmpeg decodes it):
 
-  DISCOGRAPHY_SVET_SINTEZE   Svet Sinteze (Jilted Valkyrie)
   DISCOGRAPHY_NO_GOD         No God Amongst Men (X@GrimfelOfficial)
-  DISCOGRAPHY_ANNIH8TION     AnniH8tion (Terminus Arena Song) (X@GrimfelOfficial)
 
-Output: dce_svet_sinteze.dcm, dce_no_god_amongst_men.dcm, dce_annih8tion.dcm, PCM16 stereo at RATE (32000 Hz, the lead's call 2026-10-24: 25.1 / 24.9 / 29.8 MB,
-79.8 MB per disc; 44100 Hz would be 110.0 MB), the whole file loops (loop byte 0), the payload on a disc sector. The files go in the disc root of BOTH discs next to
-music.dat (tools/disc_sort.py ROOT_STREAMS). A key that is not set skips its song (the menu hides a song whose file is not on the disc); a failed decode never replaces
+Svet Sinteze and AnniH8tion left the game on 2026-10-27 (her ruling: OUTPOST's fights play her own songs, tools/assets/outpost_music.py, which also makes the OUTPOST album).
+
+Output: dce_no_god_amongst_men.dcm, PCM16 stereo at RATE (32000 Hz, the lead's call 2026-10-24: 24.9 MB), the whole file loops (loop byte 0), the payload on a disc
+sector. It goes in the disc root of disc 2 next to music.dat (tools/stage_discs.py ROOT_ONE_DISC, tools/disc_sort.py ROOT_STREAMS); FIREFIGHT's fight copy is made from it by
+tools/assets/outpost_music.py. A key that is not set skips its song (the menu hides a song whose file is not on the disc); a failed decode never replaces
 a file. Only the game titles are printed or stored: no source path, file name or user name reaches the output, the log or the DCM header.
 """
 import argparse
@@ -31,9 +31,7 @@ import dcmfile  # noqa: E402
 RATE = 32000
 # short name -> (config key, output file, game title); src/discography.h lists the same output files (tests/test_discography.py pins that)
 SONGS = {
-    "svet_sinteze": ("DISCOGRAPHY_SVET_SINTEZE", "dce_svet_sinteze.dcm", "Svet Sinteze"),
     "no_god": ("DISCOGRAPHY_NO_GOD", "dce_no_god_amongst_men.dcm", "No God Amongst Men"),
-    "annih8tion": ("DISCOGRAPHY_ANNIH8TION", "dce_annih8tion.dcm", "AnniH8tion (Terminus Arena Song)"),
 }
 
 
