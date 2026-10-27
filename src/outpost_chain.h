@@ -27,7 +27,7 @@ static const char *const opc_side_names[OPC_SIDES] = { "COVENANT", "FLOOD", "QUA
 enum { OPC_FF_FLOOD, OPC_FF_COVENANT, OPC_FF_FORERUNNER };   /* firefight_waves.h FF_SIDE_* in this order (the test pins it) */
 static inline int opc_ff_side(unsigned side) { return side == OPC_COVENANT ? OPC_FF_COVENANT : side == OPC_FLOOD ? OPC_FF_FLOOD : OPC_FF_FORERUNNER; }
 
-enum { OPC_F_SIM = 1, OPC_F_MAYHEM = 2, OPC_F_REWARD = 4 };   /* SIM: a Halo 2 map; MAYHEM: the last wave runs MAYHEM; REWARD: the first clear brings the TERMINUS reward (CHIEF (SIM)) */
+enum { OPC_F_SIM = 1, OPC_F_MAYHEM = 2, OPC_F_REWARD = 4 };   /* SIM: a Halo 2 map; MAYHEM: the last wave runs MAYHEM; REWARD: the first clear brings the reward (CHIEF (SIM), contract 27 THE LAST RUN) */
 
 typedef struct {
     const char *level;     /* the Halo CE level, or the simulator */

@@ -102,7 +102,7 @@ WHO_ARE_YOU | Ansel Brandt. Long eye.
 WHO_ARE_YOU 2 | Ansel. Few use it.
 BACKSTORY | Fourteen years a marksman.
 BACKSTORY | I held a relay. Alone.
-BACKSTORY 1 | Five months on the Salt Pan.
+BACKSTORY 1 | Five months on a relay. Then Landfall.
 BACKSTORY 3 | Ostra Bluff. Salt and wind.
 BACKSTORY 4 | I heard the ring fall on the relay.
 FAMILY | A brother. Teo. Salt works.
@@ -124,7 +124,7 @@ SKILL | I name each target, then fire.
 SKILL | I take the farthest spot.
 ADVICE | Count your breaths. Then squeeze.
 ADVICE | Get high. See everything.
-MAP_HISTORY fact=ARENA1 | The Salt Pan. Quiet. Hot. Mine.
+MAP_HISTORY fact=ARENA0 | Landfall. The beach rocks. Mine.
 SMALL_TALK | The wind's picking up.
 
 @owner SALVE
@@ -133,7 +133,7 @@ WHO_ARE_YOU | Marit Okonkwo. Combat medic.
 WHO_ARE_YOU 2 | Marit. Sit down and breathe.
 BACKSTORY | A nurse's daughter. Corpsman at 19.
 BACKSTORY | Nine years of field medicine.
-BACKSTORY 1 | I found a clinic needing me.
+BACKSTORY 1 | The office posted me. Paper wrote.
 BACKSTORY 3 | Orrin Ford. River port. Humid.
 BACKSTORY 4 | I stitched people from the ring.
 FAMILY | My mother runs a clinic.
@@ -155,7 +155,7 @@ SKILL | I reach the downed first.
 SKILL | I patch and I keep shooting.
 ADVICE | Breathe. Then move.
 ADVICE | Stay hydrated. Seriously.
-MAP_HISTORY fact=ARENA4 | Low Cairn. I worked nights there.
+MAP_HISTORY fact=ARENA4 | Low Cairn? Quill's town. Not mine.
 SMALL_TALK | Have you eaten? Eat something.
 
 @owner TORQUE
@@ -164,7 +164,7 @@ WHO_ARE_YOU | Calder Voss. Best hands on a wheel.
 WHO_ARE_YOU 2 | Calder. Call me anything but late.
 BACKSTORY | Hauler's son. Truck at eleven.
 BACKSTORY | Transport at nineteen. Never slowed.
-BACKSTORY 1 | Found me fixing a crane. For fun.
+BACKSTORY 1 | Came in on the transport. On foot.
 BACKSTORY 3 | Dunmere Yards. Rails and rust.
 BACKSTORY 4 | I drove a column through fire once.
 FAMILY | Sister Ines. Freight pilot.
@@ -186,7 +186,7 @@ SKILL | I run the squad where it must be.
 SKILL | Hands on any wheel. Any road.
 ADVICE | Hold the wheel loose.
 ADVICE | Never brake in a skid. Trust me.
-MAP_HISTORY fact=ARENA2 | Kestrel Yard. Great motor pool.
+MAP_HISTORY fact=ARENA2 | Kestrel Yard? That's Reef's yard.
 SMALL_TALK | You hear that engine? Gorgeous.
 
 @owner SLOE
@@ -217,5 +217,5 @@ SKILL | I flank and I'm back before they turn.
 SKILL | Fast hands, faster feet.
 ADVICE | Keep moving. Targets don't.
 ADVICE | Knot your laces twice.
-MAP_HISTORY fact=ARENA1 | The Salt Pan. I ran every inch.
+MAP_HISTORY fact=ARENA1 | Salt Pan? No. I ran the High Ground.
 SMALL_TALK | Race you to the wall.

@@ -34,14 +34,14 @@ LAST_MISSION fact=SIDE_COVENANT | Remnants. Organised. Careful.
 LAST_MISSION fact=SIDE_FORERUNNER | Sentinels. Strange. Stay low.
 MAP_HISTORY | An old platform. We hold it.
 MAP_HISTORY | Debris, mostly. Dangerous.
-MAP_HISTORY fact=ARENA0 | Landfall. The drop zone. Hot.
-MAP_HISTORY fact=ARENA1 | The Salt Pan. Open ground.
-MAP_HISTORY fact=ARENA2 | Kestrel Yard. Old shipyard. Walls.
-MAP_HISTORY fact=ARENA3 | Varga Ring. A refinery. Pipes.
-MAP_HISTORY fact=ARENA4 | Low Cairn. A mining town.
-MAP_HISTORY fact=ARENA5 | The Dead Light. Lamps out.
+MAP_HISTORY fact=ARENA0 | Landfall. The beach. Long, flat sea.
+MAP_HISTORY fact=ARENA1 | The Salt Pan. Not on our board.
+MAP_HISTORY fact=ARENA2 | Kestrel Yard. Reef's old shipyard.
+MAP_HISTORY fact=ARENA3 | Varga Ring. Kiln's refinery home.
+MAP_HISTORY fact=ARENA4 | Low Cairn. Quill's mining town.
+MAP_HISTORY fact=ARENA5 | The Dead Light. Not on our board.
 MAP_HISTORY fact=ARENA6 | Purgatory. The ugly one.
-MAP_HISTORY fact=ARENA7 | Terminus. The last hold.
+MAP_HISTORY fact=ARENA7 | Terminus. Range arena. Low gravity.
 HELP | Ask about my past, my skill.
 HELP | Ask about the others. Or a mission.
 JOKE | Why did the marine cross? Orders.

@@ -129,6 +129,8 @@ Per voice at 8000 Hz AICA ADPCM (the shortest clips, 11 events): **38 to 54 KB t
 
 ### 3.4 Missions, story and unlocks (feature 5)
 
+**SUPERSEDED where it conflicts (2026-10-26).** The arena table, the unlock table and the briefings below are the old model of 8 arenas x 3 sides, kept for history. The game runs the chain of 27 contracts: see [OUTPOST_MISSIONS.md](OUTPOST_MISSIONS.md) section 2 and [OUTPOST_STORY_M4.md](OUTPOST_STORY_M4.md) section 2 for the place of each contract and who joins where; CHIEF (SIM) comes with contract 27, THE LAST RUN, not with TERMINUS. The flat rooms (SALT PAN, KESTREL YARD, VARGA RING, LOW CAIRN, DEAD LIGHT) are no longer contract places; PURGATORY and TERMINUS stay as FIREFIGHT arenas.
+
 **A mission is a CONTRACT = an arena + an enemy side** the player picks (a Spartan Ops episode in Firefight clothes). The clear condition is the existing one: wave 10 victory (ENDLESS is optional score, not a clear).
 
 **The arena list (8; a row of `ff_arenas[]` each, the same ~12 knobs, no new asset):**
@@ -203,7 +205,7 @@ Cap: SUPPLY is stored as u32 (cap 99,999 shown). Recommendation: **MEDIUM withou
 
 ### 3.7 Earned armour (her rule: nobody starts as a Spartan in armour)
 
-**Canon label (to print in the in-game help):** SPARTAN-IV volunteers wore GEN2 armour; this port shows Mark V and Mark VI looks as a labelled liberty.
+**Canon label (printed in docs/GAME_GUIDE.md, OUTPOST):** MARK V and MARK VI are the Chief's armour looks, shown on the volunteers here as a labelled liberty. (The earlier note named GEN2 armour for the SPARTAN-IV volunteers; that was not verified against a source, so the label does not claim it.)
 
 | tier | name | body (third person, LOW near tier, section 3.8) | bonuses (revision 3: small and capped) | EARNED needed |
 |---|---|---|---|---|
@@ -342,7 +344,7 @@ silhouettes with unlock hints; name OUTPOST; setting 2554, strict canon; earned 
 **Three kinds of people.** (1) The **three main companions** REEF, KILN and QUILL are DCE canon (`firefight_bots.h`): each has a **different, fixed body** (8.1): **REEF a female marine (head Lorraine, blue), KILN a male Spartan (red), QUILL a female Spartan (white)** (her words on 10-24: "make QUILL a female Spartan"). (2) The **17 other named bots** keep their role (skill, weapon, drive, unlock, gender, kind) from the table below;
 their body is drawn by the **stable seed rule** (8.1). (3) **Random recruits** met along the way beyond the 20 (8.2) have a random name and body from the same seed rule. The roster file holds 21 rows (20 + the reserved reward entry); recruits are generated, not rows.
 
-Armour colours of Spartans come from the palette (REEF blue, KILN red, QUILL white are the main companions' and are never given to anyone else). Gender decides voice and lines only. `drive`: L = loves, N = if nobody, R = refuses. Unlock = the table in 3.4 (REEF at start).
+Armour colours of Spartans come from the palette (REEF blue, KILN red, QUILL white are the main companions' and are never given to anyone else). Gender decides voice and lines only. `drive`: L = loves, N = if nobody, R = refuses. Unlock = the table in 3.4 (REEF at start). The unlock column below is the old arena model: superseded by OUTPOST_STORY_M4.md section 2 (the contract where each person joins), which the codex cards and the TALK lines now follow.
 
 | # | callsign | kind | gender | body | skill | weapon | drive | style in one line | unlock |
 |---|---|---|---|---|---|---|---|---|---|

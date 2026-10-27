@@ -34,14 +34,14 @@ LAST_MISSION fact=SIDE_COVENANT | Remnants. Frightening, but human.
 LAST_MISSION fact=SIDE_FORERUNNER | Sentinels. So strange. So quiet.
 MAP_HISTORY | An old platform. It has a past.
 MAP_HISTORY | Debris, mostly. Sad, really.
-MAP_HISTORY fact=ARENA0 | Landfall. Hot and dusty, sorry.
-MAP_HISTORY fact=ARENA1 | The Salt Pan. Open, windy.
-MAP_HISTORY fact=ARENA2 | Kestrel Yard. Old ships' bones.
-MAP_HISTORY fact=ARENA3 | Varga Ring. Noisy, all pipes.
-MAP_HISTORY fact=ARENA4 | Low Cairn. A mining town.
-MAP_HISTORY fact=ARENA5 | The Dead Light. I dislike it.
+MAP_HISTORY fact=ARENA0 | Landfall. A long beach, sorry.
+MAP_HISTORY fact=ARENA1 | The Salt Pan. Not on our board.
+MAP_HISTORY fact=ARENA2 | Kestrel Yard. Reef's old yard.
+MAP_HISTORY fact=ARENA3 | Varga Ring. Kiln's home, I think.
+MAP_HISTORY fact=ARENA4 | Low Cairn. Quill's mining town.
+MAP_HISTORY fact=ARENA5 | The Dead Light. Not on our board.
 MAP_HISTORY fact=ARENA6 | Purgatory. Please be careful.
-MAP_HISTORY fact=ARENA7 | Terminus. The last place.
+MAP_HISTORY fact=ARENA7 | Terminus. A range arena, sorry.
 HELP | You can ask me about myself.
 HELP | Or a place. Or a friend of mine.
 JOKE | What do medics say? Ouch. Sorry!

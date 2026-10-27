@@ -34,14 +34,14 @@ LAST_MISSION fact=SIDE_COVENANT | Remnants! They fight dirty!
 LAST_MISSION fact=SIDE_FORERUNNER | Sentinels! They float! Weird!
 MAP_HISTORY | A dead platform. We woke it up!
 MAP_HISTORY | Old debris! Lots of echoes!
-MAP_HISTORY fact=ARENA0 | Landfall! Hot drop! Love it!
-MAP_HISTORY fact=ARENA1 | The Salt Pan! Wide open! Loud!
-MAP_HISTORY fact=ARENA2 | Kestrel Yard! Walls! Echoes!
-MAP_HISTORY fact=ARENA3 | Varga Ring! Pipes! BANG!
-MAP_HISTORY fact=ARENA4 | Low Cairn! Rocks! Echoes!
-MAP_HISTORY fact=ARENA5 | The Dead Light! Dark! Spooky!
+MAP_HISTORY fact=ARENA0 | Landfall! The beach! Big sea!
+MAP_HISTORY fact=ARENA1 | The Salt Pan! Not on our board!
+MAP_HISTORY fact=ARENA2 | Kestrel Yard! Reef's old yard!
+MAP_HISTORY fact=ARENA3 | Varga Ring! Kiln's home! Pipes!
+MAP_HISTORY fact=ARENA4 | Low Cairn! Quill's town! Rocks!
+MAP_HISTORY fact=ARENA5 | The Dead Light! Not on our board!
 MAP_HISTORY fact=ARENA6 | Purgatory! Nobody likes it!
-MAP_HISTORY fact=ARENA7 | Terminus! The big finish!
+MAP_HISTORY fact=ARENA7 | Terminus! Range arena! Low gravity!
 HELP | Ask about me! Or the others!
 HELP | Ask about a mission, or a gun!
 JOKE | Why's a grenade shy? It pops!

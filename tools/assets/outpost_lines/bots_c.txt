@@ -6,7 +6,7 @@ WHO_ARE_YOU | Spud! Driver! New guy!
 WHO_ARE_YOU | Wendell Pruitt. Hi!
 WHO_ARE_YOU 2 | Wendell! You can say it too.
 BACKSTORY | Orchard farm. Tuck Hollow.
-BACKSTORY | I drove a tractor through a fight!
+BACKSTORY | Second wave. Green as grass!
 BACKSTORY 1 | First real fight. I'm shaking.
 BACKSTORY 3 | I never left the orchard before.
 BACKSTORY 4 | I write home on every page.
@@ -29,7 +29,7 @@ SKILL | I drive! Badly! With joy!
 SKILL | I volunteer for every job!
 ADVICE | Ask questions! I do. A lot.
 ADVICE | Say sorry to the enemy. Kidding!
-MAP_HISTORY fact=ARENA0 | Landfall! That tractor saved me!
+MAP_HISTORY fact=ARENA0 | Landfall? No, the grav lift field!
 SMALL_TALK | Can I go next? Whatever it is?
 
 @owner MOTHBALL
@@ -38,7 +38,7 @@ WHO_ARE_YOU | Aldous Fennimore. Retired, twice.
 WHO_ARE_YOU 2 | Aldous. Sit. Rest your feet.
 BACKSTORY | Thirty-four years a marine.
 BACKSTORY | Retired once. Recalled twice.
-BACKSTORY 1 | I rested on a wall. With a rifle.
+BACKSTORY 1 | A cliff pinned me in 2552.
 BACKSTORY 2 | I got off the ring. Not much more.
 BACKSTORY 4 | I think of the ring most nights.
 FAMILY | A widow, once. A granddaughter.
@@ -60,7 +60,7 @@ SKILL | Slow is smooth. Smooth is fast.
 SKILL | I find the quietest spot.
 ADVICE | Slow is smooth. Smooth is fast.
 ADVICE | Fold your gear. It saves time.
-MAP_HISTORY fact=ARENA1 | The Salt Pan. A good wall there.
+MAP_HISTORY fact=ARENA1 | Salt Pan? No. The cliff. Right fort.
 SMALL_TALK | Mind your hat in this wind.
 
 @owner NAILS
@@ -69,7 +69,7 @@ WHO_ARE_YOU | Torben Aiello. Sergeant.
 WHO_ARE_YOU 2 | Torben. Don't make a thing of it.
 BACKSTORY | Eleven years dropping in.
 BACKSTORY | Mining depot kid. Black Quarry.
-BACKSTORY 1 | I held a breach alone. By accident.
+BACKSTORY 1 | I held a canyon. Did not move.
 BACKSTORY 3 | I was there at the ring's last hour.
 BACKSTORY 4 | A quiet landing is what scares me.
 FAMILY | A brother, lost. A sister, Karin.
@@ -91,16 +91,16 @@ SKILL | I walk at them. I take the hit.
 SKILL | I don't fall back till told twice.
 ADVICE | Don't retreat. Hold your ground.
 ADVICE | Hard as nails. Remember it.
-MAP_HISTORY fact=ARENA3 | Varga Ring. I held that breach.
+MAP_HISTORY fact=ARENA3 | Varga Ring? No. The control canyon.
 SMALL_TALK | Quiet landing today. Strange.
 
 @owner PAPER
 WHO_ARE_YOU | Paper. Medic.
-WHO_ARE_YOU | Rosalind Teague-Ng. I note things.
-WHO_ARE_YOU 2 | Rosalind. Write it down.
+WHO_ARE_YOU | Roland Teague-Ng. I note things.
+WHO_ARE_YOU 2 | Roland. Write it down.
 BACKSTORY | A records clerk at a hospital.
 BACKSTORY | A corpsman since the war.
-BACKSTORY 1 | I filed the infirmary's records.
+BACKSTORY 1 | Four days in the override room.
 BACKSTORY 3 | Quillon Park. A university town.
 BACKSTORY 4 | I have three notebooks. All full.
 FAMILY | A husband who teaches. Two boys.
@@ -123,7 +123,7 @@ SKILL | I revive the squad by turn.
 ADVICE | Write it down. It happened.
 ADVICE | A hot drink. A steady hand.
 PLATOON 3 | Rumour: the Office holds the maker.
-MAP_HISTORY fact=ARENA4 | Low Cairn. I filed its last boxes.
+MAP_HISTORY fact=ARENA4 | Low Cairn? Quill's town. Not mine.
 SMALL_TALK | Mind if I note that?
 
 @owner JUNEBUG
@@ -132,7 +132,7 @@ WHO_ARE_YOU | Odalys Quintero-Reid. Fast.
 WHO_ARE_YOU 2 | Odalys! Try to keep up.
 BACKSTORY | A launch town sprinter.
 BACKSTORY | Skylark Mesa. Dust and ramps.
-BACKSTORY 1 | I ran flares across a dark field.
+BACKSTORY 1 | I ran flares along the ice.
 BACKSTORY 3 | I heard the ring survivors on radio.
 BACKSTORY 4 | I enlisted the same week.
 FAMILY | My grandfather. He built the ramp.
@@ -154,7 +154,7 @@ SKILL | I streak, I flare, I'm gone.
 SKILL | I'm moved before it lands.
 ADVICE | Move first. Think second.
 ADVICE | Keep a flare in your pocket.
-MAP_HISTORY fact=ARENA5 | The Dead Light! My flares!
+MAP_HISTORY fact=ARENA5 | Dead Light? No! Icefall! My flares!
 SMALL_TALK | Is it a race? Say it's a race.
 
 @owner CINDER
@@ -163,7 +163,7 @@ WHO_ARE_YOU | Marisol Tanaka-Wren. Hello.
 WHO_ARE_YOU 2 | Marisol. Careful with that name.
 BACKSTORY | A smelter hand's daughter.
 BACKSTORY | Dropped in at nineteen.
-BACKSTORY 1 | I lit a supply stack. For fun.
+BACKSTORY 1 | I dropped in with the big kit.
 BACKSTORY 3 | Ember Flats. Smelters and soot.
 BACKSTORY 4 | The ring stories made me want in.
 FAMILY | A little brother. Ko. Smelter.
@@ -185,5 +185,5 @@ SKILL | I call the shot. I count it out.
 SKILL | I grin first. Then I fire.
 ADVICE | Stay warm. Cold hands miss.
 ADVICE | Count out loud. Trust the count.
-MAP_HISTORY fact=ARENA5 | The Dead Light. Pretty fires there.
+MAP_HISTORY fact=ARENA5 | Dead Light? No. Whiteout. Big fires.
 SMALL_TALK | Something will burn. It always does.

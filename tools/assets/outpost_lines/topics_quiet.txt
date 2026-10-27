@@ -34,14 +34,14 @@ LAST_MISSION fact=SIDE_COVENANT | Remnants. They plan. Be careful.
 LAST_MISSION fact=SIDE_FORERUNNER | The sentinels. They watch too.
 MAP_HISTORY | An old platform. Still ours.
 MAP_HISTORY | Debris. Wind. Not much else.
-MAP_HISTORY fact=ARENA0 | Landfall. Loud. Dusty.
-MAP_HISTORY fact=ARENA1 | The Salt Pan. Good sight lines.
-MAP_HISTORY fact=ARENA2 | Kestrel Yard. Old, cold steel.
-MAP_HISTORY fact=ARENA3 | Varga Ring. Pipes and echoes.
-MAP_HISTORY fact=ARENA4 | Low Cairn. A hard little town.
-MAP_HISTORY fact=ARENA5 | The Dead Light. Very dark.
+MAP_HISTORY fact=ARENA0 | Landfall. A beach. Still water.
+MAP_HISTORY fact=ARENA1 | The Salt Pan. Not on our board.
+MAP_HISTORY fact=ARENA2 | Kestrel Yard. Reef's old yard.
+MAP_HISTORY fact=ARENA3 | Varga Ring. Kiln's home.
+MAP_HISTORY fact=ARENA4 | Low Cairn. Quill's town.
+MAP_HISTORY fact=ARENA5 | The Dead Light. Not on our board.
 MAP_HISTORY fact=ARENA6 | Purgatory. I dislike it.
-MAP_HISTORY fact=ARENA7 | Terminus. The end of it.
+MAP_HISTORY fact=ARENA7 | Terminus. A range arena.
 HELP | Ask me about myself. Or a place.
 HELP | I'll answer what I can.
 JOKE | I don't tell jokes. This was one.
