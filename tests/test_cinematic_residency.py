@@ -62,6 +62,7 @@ static model_t *models; static uint32_t model_count;
 static placement_t *placements; static uint32_t static_placement_count;
 static pak_texture *entries; static gpu_texture *textures;
 static int cinema_mode, loading_textures;
+static int firefight_mode;   /* 2026-10-26 (e570570): preload_model_textures keeps held-weapon meshes in FIREFIGHT / OUTPOST; 0 here (campaign / cutscene) */
 static uint32_t card_vram, motion_card_ram, max_part_vertices, max_chunk_vertices;
 static void *xf, *xf_out, *xf_argb, *xf_scr;
 #define memalign(a, n) malloc(n)
