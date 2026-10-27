@@ -8,7 +8,8 @@
  * TABS (user 2026-10-24: "the DCM viewer menu is quite messy ... very tall ... tabs can help reduce height creep based on typed groups"): the rows are grouped into five tabs and only
  * the current tab's rows are on screen (at most 5), L / R (Q / E on a keyboard) switch tab: PLAY (ANIMATION, a dropdown of the model's animations; PLAY / PAUSE; RESET; STEP; SPEED),
  * VIEW (STICKS, BACKDROP, FLOOR, CAMERA: reset the pivot and lens), LIGHT (LIGHTS, KEY LIGHT, GLOW; the shadow is fixed, FOGGY HILL (HIGH), her ask 2026-10-26), MODEL (BUMP and DETAIL for the Halo 2 Chief, COLOUR where the model has
- * variants; a model with none of them shows no MODEL tab) and MORE (MUSIC when there is a second track, HELP: every control by the player's own bindings and the lens readout, MODELS). */
+ * variants; a model with none of them shows no MODEL tab) and MORE (MUSIC when there is a second track, HELP: every control by the player's own bindings and the lens readout, MODELS).
+ * With Cortana on show three more tabs sit after LIGHT: HALO, HALO XYZ and INNER (her glow and inner light sliders, below). */
 #ifndef DCE_GALLERY_UI_H
 #define DCE_GALLERY_UI_H
 
@@ -24,10 +25,11 @@ enum {
     GUI_ROW_ANIM, GUI_ROW_PLAY, GUI_ROW_RESET,
     GUI_ROW_STEP, GUI_ROW_SPEED, GUI_ROW_STICKS, GUI_ROW_BACKDROP, GUI_ROW_LIGHTS, GUI_ROW_KEY, GUI_ROW_FLOOR, GUI_ROW_BUMP, GUI_ROW_DETAIL, GUI_ROW_COLOUR,
     GUI_ROW_MUSIC, GUI_ROW_CAMERA, GUI_ROW_HELP,
-    GUI_ROW_MODELS, GUI_ROW_GLOW, GUI_ROWS
+    GUI_ROW_MODELS, GUI_ROW_GLOW,
+    GUI_ROW_HALO_FIRST, GUI_ROW_HALO_LAST = GUI_ROW_HALO_FIRST + 11, GUI_ROWS   /* the HALO and INNER sliders, one row each (gallery_halo_sliders) */
 };
-enum { GUI_TAB_PLAY, GUI_TAB_VIEW, GUI_TAB_LIGHT, GUI_TAB_MODEL, GUI_TAB_MORE, GUI_TABS };
-static const char *const gallery_ui_tab_names[GUI_TABS] = { "PLAY", "VIEW", "LIGHT", "MODEL", "MORE" };
+enum { GUI_TAB_PLAY, GUI_TAB_VIEW, GUI_TAB_LIGHT, GUI_TAB_HALO, GUI_TAB_HALO_XYZ, GUI_TAB_INNER, GUI_TAB_MODEL, GUI_TAB_MORE, GUI_TABS };
+static const char *const gallery_ui_tab_names[GUI_TABS] = { "PLAY", "VIEW", "LIGHT", "HALO", "HALO XYZ", "INNER", "MODEL", "MORE" };
 #define GUI_DROPDOWN_ROWS 6   /* list rows shown at once; beyond them the list scrolls under a fade ramp */
 
 /* ---- LIGHTS (user 2026-10-22: "a couple lights so the models with bump maps receive the light when turning them, not the camera") ----
@@ -56,6 +58,63 @@ static const char *const gallery_glow_names[GALLERY_GLOWS] = { "NORMAL", "MAX WH
 #define GALLERY_GLOW_CORTANA_BODY 0.85f    /* MAX WHITE: her level away from the core (a) */
 #define GALLERY_GLOW_CORTANA_CORE 1.00f    /* MAX WHITE: the core's add (k): a + k = 1.85, so the level is 1.0 wherever the core weight is 0.15 or more */
 static inline int gallery_glow_step(int glow, int dir) { return (glow + (dir < 0 ? GALLERY_GLOWS - 1 : 1)) % GALLERY_GLOWS; }
+
+/* ---- HALO, HALO XYZ and INNER (her ask after the gallery-2 boot: "no glow extending off Cortana"): three tabs (each at most 5 rows: the panel stays
+ * short) shown only while Cortana is on show. HALO: a soft additive disc (SH4DER-CORE's bloom disc, level.c gallery_halo_draw) at her chest core, facing
+ * the camera: BRIGHT its centre level, SIZE its radius, DEPTH how far it is pulled toward the camera (wu), HUE the colour of the halo and of the light
+ * (saturation 0.6). HALO XYZ: X / Y / Z its offset from the core (her bind model space, wu). INNER: a point light inside her that lights her body (level.c
+ * cortana2_part_vertices): LIGHT X / Y / Z its offset from the core, LEVEL, RANGE its radius.
+ * LEFT / RIGHT steps a value, A sets it back to its default; every change prints all the values on the serial log (GALLERY HALO ...), so she can send
+ * the numbers to bake as defaults. Viewer only: the game never draws them. ---- */
+enum { GH_BRIGHT, GH_SIZE, GH_DEPTH, GH_HUE, GH_X, GH_Y, GH_Z, GH_LX, GH_LY, GH_LZ, GH_LEVEL, GH_RANGE, GALLERY_HALO_SLIDERS };
+static const uint8_t gallery_halo_tab_first[3] = { GH_BRIGHT, GH_X, GH_LX };   /* HALO, HALO XYZ, INNER: their first slider (each runs to the next one's) */
+typedef struct { const char *label; float def, step, lo, hi; int wraps; } gallery_slider_t;
+static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
+    { "BRIGHT", 0.60f, 0.05f, 0.0f, 2.0f, 0 },
+    { "SIZE", 0.08f, 0.01f, 0.01f, 0.40f, 0 },
+    { "DEPTH", 0.02f, 0.005f, 0.0f, 0.20f, 0 },
+    { "HUE", 200.0f, 10.0f, 0.0f, 360.0f, 1 },
+    { "X", 0.0f, 0.005f, -0.20f, 0.20f, 0 },
+    { "Y", 0.0f, 0.005f, -0.20f, 0.20f, 0 },
+    { "Z", 0.0f, 0.005f, -0.20f, 0.20f, 0 },
+    { "LIGHT X", 0.0f, 0.005f, -0.20f, 0.20f, 0 },
+    { "LIGHT Y", 0.0f, 0.005f, -0.20f, 0.20f, 0 },
+    { "LIGHT Z", 0.0f, 0.005f, -0.20f, 0.20f, 0 },
+    { "LEVEL", 0.50f, 0.05f, 0.0f, 2.0f, 0 },
+    { "RANGE", 0.12f, 0.01f, 0.02f, 0.50f, 0 },
+};
+_Static_assert(GUI_ROW_HALO_LAST - GUI_ROW_HALO_FIRST + 1 == GALLERY_HALO_SLIDERS, "one row a slider");
+static inline void gallery_halo_defaults(float v[GALLERY_HALO_SLIDERS]) {
+    for (int i = 0; i < GALLERY_HALO_SLIDERS; i++) v[i] = gallery_halo_sliders[i].def;
+}
+/* One step of slider id: dir -1 / +1, clamped to its range (HUE wraps round 360); dir 0 sets the default. */
+static inline float gallery_halo_step(int id, float v, int dir) {
+    const gallery_slider_t *s = &gallery_halo_sliders[id];
+    if (!dir) return s->def;
+    v += (float)dir * s->step;
+    if (s->wraps) {
+        while (v >= s->hi) v -= s->hi;
+        while (v < s->lo) v += s->hi;
+        return v;
+    }
+    return v < s->lo ? s->lo : v > s->hi ? s->hi : v;
+}
+/* Every value on one compact line (her ask: she reads screenshots, not the serial log), drawn at the bottom of the viewer while a HALO, HALO XYZ or
+ * INNER tab is open: "H b0.60 s0.08 d0.020 h200 | XYZ 0.000 0.000 0.000 | L 0.000 0.000 0.000 l0.50 r0.12". The twelve values stay one array
+ * (level.c gallery_halo[GALLERY_HALO_SLIDERS]): a per-model copy later is one memcpy. -> the length snprintf reports. */
+static inline int gallery_halo_readout(const float v[GALLERY_HALO_SLIDERS], char *out, size_t cap) {
+    return snprintf(out, cap, "H b%.2f s%.2f d%.3f h%.0f | XYZ %.3f %.3f %.3f | L %.3f %.3f %.3f l%.2f r%.2f", (double)v[GH_BRIGHT], (double)v[GH_SIZE],
+                    (double)v[GH_DEPTH], (double)v[GH_HUE], (double)v[GH_X], (double)v[GH_Y], (double)v[GH_Z], (double)v[GH_LX], (double)v[GH_LY],
+                    (double)v[GH_LZ], (double)v[GH_LEVEL], (double)v[GH_RANGE]);
+}
+/* HUE (degrees) at saturation 0.6, value 1 -> rgb 0..1. */
+static inline void gallery_hue_rgb(float hue, float out[3]) {
+    const float h = (hue - 360.0f * (float)(int)(hue / 360.0f)) / 60.0f;
+    const int i = (int)h;
+    const float f = h - (float)i, s = 0.6f, p = 1.0f - s, q = 1.0f - s * f, t = 1.0f - s * (1.0f - f);
+    const float rgb[6][3] = { { 1, t, p }, { q, 1, p }, { p, 1, t }, { p, q, 1 }, { t, p, 1 }, { 1, p, q } };
+    for (int k = 0; k < 3; k++) out[k] = rgb[i % 6][k];
+}
 #include <math.h>
 /* The shadow vector: the key's travel direction, leant at most 45 degrees from straight down (OpenCE's own limit, object_lights.c:2354-2368). to_light: the
  * direction TOWARD the key (any length). With the key lower than 45 degrees above the floor the shadow stays at that lean while the lighting and the bump
@@ -164,10 +223,11 @@ typedef struct {
     int has_bump;                   /* the model has a bump map (the Halo 2 Chief): the BUMP row shows */
     int has_detail;                 /* the model holds a MEDIUM and a HIGH geometry (the Halo 2 Chief): the DETAIL row shows */
     int key_grab;                   /* the KEY LIGHT row has the light: the sticks and the D-Pad move it (A or B lets go) */
+    int has_cortana;                /* Cortana is on show: the HALO and INNER tabs show */
 } gallery_ui_t;
 
-typedef enum { GUI_NONE, GUI_PICK_ANIM, GUI_TOGGLE_PLAY, GUI_RESET, GUI_STEP, GUI_SPEED, GUI_STICKS, GUI_BACKDROP, GUI_LIGHTS, GUI_KEY, GUI_KEY_ELEV, GUI_KEY_GRAB, GUI_FLOOR, GUI_BUMP, GUI_DETAIL, GUI_COLOUR, GUI_MUSIC, GUI_CAMERA, GUI_MODELS, GUI_GLOW } gallery_ui_act_t;
-typedef struct { gallery_ui_act_t act; int value; } gallery_ui_event_t;   /* value: the picked entry, or -1 / +1 for a left / right adjust */
+typedef enum { GUI_NONE, GUI_PICK_ANIM, GUI_TOGGLE_PLAY, GUI_RESET, GUI_STEP, GUI_SPEED, GUI_STICKS, GUI_BACKDROP, GUI_LIGHTS, GUI_KEY, GUI_KEY_ELEV, GUI_KEY_GRAB, GUI_FLOOR, GUI_BUMP, GUI_DETAIL, GUI_COLOUR, GUI_MUSIC, GUI_CAMERA, GUI_MODELS, GUI_GLOW, GUI_HALO } gallery_ui_act_t;
+typedef struct { gallery_ui_act_t act; int value; int which; } gallery_ui_event_t;   /* value: the picked entry, or -1 / +1 for a left / right adjust; which: GUI_HALO's slider */
 
 static inline void gallery_ui_reset(gallery_ui_t *u) { memset(u, 0, sizeof(*u)); u->visible = 1; }
 
@@ -187,6 +247,11 @@ static inline int gallery_ui_rows(const gallery_ui_t *u, int tracks, int out[GUI
     switch (u->tab) {
         case GUI_TAB_VIEW: out[n++] = GUI_ROW_STICKS; out[n++] = GUI_ROW_BACKDROP; out[n++] = GUI_ROW_FLOOR; out[n++] = GUI_ROW_CAMERA; break;
         case GUI_TAB_LIGHT: out[n++] = GUI_ROW_LIGHTS; out[n++] = GUI_ROW_KEY; out[n++] = GUI_ROW_GLOW; break;
+        case GUI_TAB_HALO: case GUI_TAB_HALO_XYZ: case GUI_TAB_INNER: {
+            const int k = u->tab - GUI_TAB_HALO, end = k < 2 ? gallery_halo_tab_first[k + 1] : GALLERY_HALO_SLIDERS;
+            for (int i = gallery_halo_tab_first[k]; i < end; i++) out[n++] = GUI_ROW_HALO_FIRST + i;
+            break;
+        }
         case GUI_TAB_MODEL:
             if (u->has_bump) out[n++] = GUI_ROW_BUMP;
             if (u->has_detail) out[n++] = GUI_ROW_DETAIL;
@@ -206,6 +271,7 @@ static inline int gallery_ui_tabs(const gallery_ui_t *u, int out[GUI_TABS]) {
     int n = 0;
     for (int t = 0; t < GUI_TABS; t++) {
         if (t == GUI_TAB_MODEL && !u->has_bump && !u->has_detail && u->variants <= 1) continue;
+        if ((t == GUI_TAB_HALO || t == GUI_TAB_HALO_XYZ || t == GUI_TAB_INNER) && !u->has_cortana) continue;   /* Cortana's sliders only while she is on show */
         out[n++] = t;
     }
     return n;
@@ -246,7 +312,7 @@ static inline int gallery_ui_dd_more_below(const gallery_ui_t *u, int count) { r
 /* One frame of panel input while it has the focus. edges: the INPUT_* bits that went down (repeats of UP / DOWN included). anims: the entries of the
  * ANIMATION list (the bind pose and the clips, 1 = a model with no animations), current: the playing entry, tracks: music tracks. -> the event. */
 static inline gallery_ui_event_t gallery_ui_nav(gallery_ui_t *u, unsigned edges, int anims, int current, int tracks) {
-    gallery_ui_event_t ev = { GUI_NONE, 0 };
+    gallery_ui_event_t ev = { GUI_NONE, 0, 0 };
     if (u->help) {   /* the HELP page: any of A / B closes it */
         if (edges & (INPUT_ACCEPT | INPUT_BACK)) u->help = 0;
         return ev;
@@ -285,6 +351,12 @@ static inline gallery_ui_event_t gallery_ui_nav(gallery_ui_t *u, unsigned edges,
     const int row = rows[u->row];
     const int dir = (edges & INPUT_LEFT) ? -1 : (edges & INPUT_RIGHT) ? 1 : 0;
     if (edges & INPUT_BACK) { u->focus = 0; return ev; }
+    if (row >= GUI_ROW_HALO_FIRST && row <= GUI_ROW_HALO_LAST && (dir || (edges & INPUT_ACCEPT))) {   /* a HALO / INNER slider: a step, or A for its default */
+        ev.act = GUI_HALO;
+        ev.value = dir;
+        ev.which = row - GUI_ROW_HALO_FIRST;
+        return ev;
+    }
     if (dir) {   /* LEFT / RIGHT adjusts the value rows */
         switch (row) {
             case GUI_ROW_STEP: ev.act = GUI_STEP; break;

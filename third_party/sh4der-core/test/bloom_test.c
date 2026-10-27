@@ -29,17 +29,17 @@ static int near(float a, float b, float tol) {
 
 static const float eye[3] = { 0.15f, -2.0f, 0.008f };   /* the storyboard's side view */
 
-/* bloom_ref pins: levels of vertices 1, 2 (root mid / centre), 7 (blade tip centre), 12 (tail centre), 15 (disc centre), 16 (rim). */
+/* bloom_ref pins: levels of vertices 6, 7, 8 (the blade-tip row), 12 (tail centre), 15 (disc centre, side-on: the flare's floor), 16 (rim). */
 static int shipped(void) {
     static const struct { int max; uint32_t tick; float lv[6]; } pin[] = {
-        { 0, 0, { 0.09372f, 0.11035f, 0.24750f, 0.0f, 0.49500f, 0.0f } },
-        { 0, 48, { 0.15455f, 0.12500f, 0.45000f, 0.0f, 0.90000f, 0.0f } },
-        { 0, 144, { 0.07728f, 0.12500f, 0.45000f, 0.0f, 0.90000f, 0.0f } },
-        { 1, 0, { 0.21986f, 0.30741f, 0.32000f, 0.0f, 1.44000f, 0.0f } },
-        { 1, 48, { 0.15436f, 0.12500f, 0.40000f, 0.0f, 1.80000f, 0.0f } },
-        { 1, 144, { 0.07718f, 0.12500f, 0.40000f, 0.0f, 1.80000f, 0.0f } },
+        { 0, 0, { 0.24481f, 0.24750f, 0.15300f, 0.00000f, 0.07425f, 0.00000f } },
+        { 0, 48, { 0.55638f, 0.45000f, 0.44511f, 0.00000f, 0.13500f, 0.00000f } },
+        { 0, 144, { 0.27819f, 0.45000f, 0.55638f, 0.00000f, 0.13500f, 0.00000f } },
+        { 1, 0, { 0.29377f, 0.32000f, 0.19758f, 0.00000f, 0.72000f, 0.00000f } },
+        { 1, 48, { 0.49395f, 0.40000f, 0.36721f, 0.00000f, 0.90000f, 0.00000f } },
+        { 1, 144, { 0.24697f, 0.40000f, 0.49395f, 0.00000f, 0.90000f, 0.00000f } },
     };
-    static const int at[6] = { 1, 2, 7, 12, 15, 16 };
+    static const int at[6] = { 6, 7, 8, 12, 15, 16 };   /* the blade-tip row (mid, centre, mid), the tail centre, the disc centre and rim */
     sh4der_blade_params_t bp;
     sh4der_blade_frame_t f;
     sh4der_bloom_params_t p;
@@ -63,7 +63,7 @@ static int shipped(void) {
                 return fail("shipped level");
             }
         /* the ribbon's root edge (vertex 4) and the first rim vertex */
-        if (!near(m.xyz[4][0], -0.02f, 1e-5f) || !near(m.xyz[4][1], 0.0f, 1e-4f) ||
+        if (!near(m.xyz[4][0], -0.065f, 1e-5f) || !near(m.xyz[4][1], 0.0f, 1e-4f) ||
             !near(m.xyz[4][2], pin[i].max ? -0.10200f : -0.07950f, 0.0001f + TOL))
             return fail("ribbon edge position");
         if (!near(m.xyz[16][0], pin[i].max ? 0.23060f : 0.28035f, 0.0001f + TOL) || !near(m.xyz[16][1], pin[i].max ? 0.01194f : 0.00697f, 0.0001f + TOL) ||
@@ -173,10 +173,40 @@ static int geometry(void) {
                 return fail("level range");
         if (m.level[0] != 0.0f || m.level[4] != 0.0f || m.level[10] != 0.0f || m.level[14] != 0.0f || !(m.level[7] > m.level[2]))
             return fail("feathered edges, more at the top");
+        for (i = 0; i < SH4DER_BLOOM_COLS; i++)   /* the root row is dark: the ribbon starts at the blade's base without an edge */
+            if (m.level[i] != 0.0f)
+                return fail("ribbon root edge");
     }
     sh4der_bloom_argb(&m, (const float[3]){ 0.44f, 0.82f, 1.0f }, (const float[3]){ 0.91f, 0.97f, 1.0f }, 0xff, argb, sizeof argb[0]);
     if (argb[16] != 0xff000000u || (argb[15] & 0xffu) == 0)
         return fail("argb");
+    return 0;
+}
+
+/* The tip disc is a lens flare: full head-on (tick 0: 0.495, tick 48: 0.90), 0.084 / 0.152 at 45 degrees, the floor side-on. */
+static int flare(void) {
+    static const float head_on[3] = { 2.0f, 0.0f, 0.008f }, at45[3] = { 1.0f, -1.0f, 0.008f };
+    sh4der_blade_params_t bp;
+    sh4der_blade_frame_t f;
+    sh4der_bloom_params_t p;
+    sh4der_bloom_mesh_t m;
+
+    sh4der_blade_params_default(&bp);
+    sh4der_bloom_params_default(&p);
+    sh4der_blade_prepare(&f, &bp, 0, 1.0f);
+    sh4der_bloom_blade(&m, &p, &bp, &f, head_on);
+    if (!near(m.level[15], 0.49500f, 0.0001f + TOL))
+        return fail("flare head-on, tick 0");
+    sh4der_bloom_blade(&m, &p, &bp, &f, at45);
+    if (!near(m.level[15], 0.08386f, 0.0001f + TOL))
+        return fail("flare at 45 degrees");
+    sh4der_blade_prepare(&f, &bp, 48, 1.0f);
+    sh4der_bloom_blade(&m, &p, &bp, &f, head_on);
+    if (!near(m.level[15], 0.90000f, 0.0001f + TOL))
+        return fail("flare head-on, tick 48");
+    sh4der_bloom_blade(&m, &p, &bp, &f, at45);
+    if (!near(m.level[15], 0.15247f, 0.0001f + TOL))
+        return fail("flare at 45 degrees, tick 48");
     return 0;
 }
 
@@ -214,7 +244,7 @@ static int bad_params(void) {
 }
 
 int main(void) {
-    if (shipped() || ramp() || white_structure() || geometry() || bad_params())
+    if (shipped() || ramp() || white_structure() || geometry() || flare() || bad_params())
         return 1;
     printf("bloom_test: ok\n");
     return 0;

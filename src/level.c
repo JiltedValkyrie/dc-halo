@@ -8651,6 +8651,9 @@ static const float cortana2_pelvis_bind[3] = { -0.006444950f, 0.0f, 0.094386101f
 typedef struct { int32_t index; uint32_t ms; float average; } cortana2_slot_t;
 static cortana2_slot_t cortana2_slots[2] = { { -1, 0, 0.0f }, { -1, 0, 0.0f } };
 static float cortana2_a = SH4DER_HOLO_GLOW_BASE * SH4DER_HOLO_BODY, cortana2_k = SH4DER_HOLO_BASE * SH4DER_HOLO_ADD;
+/* The viewer's INNER light (gallery_ui.h HALO / INNER sliders, her ask after gallery-2): a point light inside her, in her bind model space, that adds
+ * rgb x (1 - d^2 / range^2) to her vertex level. Set only around the viewer's draw of her (gallery_model_pass), off (on = 0) everywhere else. */
+static struct { int on; float pos[3], rgb[3], inv_r2; } cortana2_inner;
 static float cortana2_breath_of(int index, const anim_mat_t *skin, unsigned nodes) {
     if (!skin || nodes <= CORTANA2_SPINE1_NODE) return 0.5f;
     const float *P = skin[CORTANA2_PELVIS_NODE].elem, *S = skin[CORTANA2_SPINE1_NODE].elem;   /* columns: the images of the bind axes; 9..11 the translation */
@@ -8692,7 +8695,11 @@ static __attribute__((noinline)) void cortana2_part_vertices(const uint8_t *src,
         const float level = shz_fminf(1.0f, shz_fmaf(k, w, a)) * brightness;
         float *o = &xf[i * XF_STRIDE];
         o[5] = o[6] = o[7] = level;
-        if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD))) xf_argb[i] = pack_rgb(alpha, level, level, level);
+        if (cortana2_inner.on) {   /* the viewer's INNER light: its colour added where it reaches */
+            const float att = shz_saturatef(1.0f - shz_mag_sqr3f(v[0] - cortana2_inner.pos[0], v[1] - cortana2_inner.pos[1], v[2] - cortana2_inner.pos[2]) * cortana2_inner.inv_r2);
+            for (int c = 0; c < 3; c++) o[5 + c] = shz_fminf(1.0f, shz_fmaf(cortana2_inner.rgb[c] * brightness, att, level));
+        }
+        if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD))) xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
     }
 }
 /* Detail mode: OpenCE's detail uv is the ANIMATED base uv x the detail scale (rasterizer_xbox_models.c:2107-2141, oT1 = t x c[-84]), less the
@@ -26635,6 +26642,7 @@ static uint16_t gallery_sky_maps;          /* maps on this disc with a sky backd
 static float gallery_sky_fog[MAP_COUNT][3];   /* each map's first sky's outdoor fog colour (sky tag): the MATCHING floor over its sky */
 static int gallery_entry = -1;             /* the catalog entry on show */
 static int gallery_held = -1;              /* models[] index of the entry's held weapon (gallery.h gallery_entry_held), -1 none: drawn at the model's right hand (gallery_held_pass) */
+static float gallery_halo[GALLERY_HALO_SLIDERS];   /* gallery_ui.h HALO / HALO XYZ / INNER: Cortana's halo and inner light (defaults on every visit, never saved) */
 static int gallery_glow;                   /* gallery_ui.h GLOW: GALLERY_GLOW_NORMAL, or MAX WHITE (a test mode); NORMAL on entry and on exit, never saved */
 static int gallery_force_map = -1;         /* gallery_load_entry: the map a gallery.pak entry opens (a backdrop of another map), -1 the current one */
 /* HALO 2: OLD MOMBASA (gallery.h GALLERY_BACK_H2): /cd/gallery_h2sky.bin ("DCSK", tools/assets/export_h2_sky.py) loaded into gsky with its own textures while it is
@@ -27630,6 +27638,40 @@ static void gallery_sword_light(void) {
     dyn_obj.count = 1;
 }
 
+/* HALO (gallery_ui.h, the viewer only): a soft additive disc at Cortana's chest core plus the HALO XYZ offset (her bind model space), carried by her
+ * chest node's matrix (draw_ctx.row: CORTANA2_SPINE1_NODE when posed, else the model's), pulled DEPTH toward the camera, SIZE x the node's scale,
+ * BRIGHT at the centre, 0 at the rim (SH4DER-CORE's sh4der_bloom_disc, its feather by Gouraud), on the HUE ramp; untextured, added (sh4der_header),
+ * through clip_emit like the sword's bloom. After her translucent parts. */
+static void gallery_halo_draw(const model_t *m) {
+    const float *h = gallery_halo;
+    if (!(h[GH_BRIGHT] > 0.0f) || verts_left <= 3 * SH4DER_BLOOM_RIM) return;
+    const shz_vec4_t *row = draw_ctx.row[draw_ctx.skinned && m->nodes > CORTANA2_SPINE1_NODE ? CORTANA2_SPINE1_NODE : 0];
+    const shz_vec4_t c = shz_vec4_init(SH4DER_HOLO_X + h[GH_X], SH4DER_HOLO_Y + h[GH_Y], SH4DER_HOLO_Z + h[GH_Z], 1.0f);
+    float centre[3] = { shz_vec4_dot(row[0], c), shz_vec4_dot(row[1], c), shz_vec4_dot(row[2], c) };
+    const float d = shz_sqrtf(shz_mag_sqr3f(centre[0], centre[1], centre[2]));
+    if (!(d > h[GH_DEPTH] + near_z)) return;
+    const float pull = shz_divf(d - h[GH_DEPTH], d);   /* toward the camera (the view origin) */
+    for (int a = 0; a < 3; a++) centre[a] *= pull;
+    const float scale = shz_sqrtf(shz_mag_sqr3f(row[0].x, row[0].y, row[0].z));
+    static const float eye[3] = { 0.0f, 0.0f, 0.0f };
+    float xyz[1 + SH4DER_BLOOM_RIM][3], level[1 + SH4DER_BLOOM_RIM], hue[3], edge[3], core[3];
+    sh4der_bloom_disc(xyz, level, centre, h[GH_SIZE] * scale, eye, h[GH_BRIGHT]);
+    gallery_hue_rgb(h[GH_HUE], hue);
+    sh4der_ramp_colours(hue, 0.0f, edge, core);
+    float vx[1 + SH4DER_BLOOM_RIM][XF_STRIDE];
+    for (int i = 0; i <= SH4DER_BLOOM_RIM; i++) {
+        float col[3];
+        sh4der_ramp_(edge, core, level[i], col);
+        vx[i][0] = xyz[i][0]; vx[i][1] = xyz[i][1]; vx[i][2] = xyz[i][2];
+        vx[i][3] = vx[i][4] = 0.0f;
+        vx[i][5] = col[0] * brightness; vx[i][6] = col[1] * brightness; vx[i][7] = col[2] * brightness;
+    }
+    draw_alpha = 255;
+    prim_world(&sh4der_header);
+    for (int k = 0; k < SH4DER_BLOOM_RIM; k++)
+        clip_emit(vx[0], vx[1 + k], vx[1 + (k + 1) % SH4DER_BLOOM_RIM]);
+}
+
 static void gallery_model_pass(int translucent) {
     if (!models || !placement_count || !xf) return;
     const placement_t *pl = &placements[0];
@@ -27651,6 +27693,16 @@ static void gallery_model_pass(int translucent) {
     const int jig_key = 1; jig_schedule(&jig_key, !pl->corpse && ((m->cortana && dist2 < BODY_RANGE*BODY_RANGE) || (m->soft_groups && dist2 < BODY_SOFT_RANGE*BODY_SOFT_RANGE)) ? 1 : 0);
     jig_prepare(m, pl, 0, gallery_posed ? gallery_skin : NULL, dist2);   /* CHEST MOTION: Cortana's spring follows the clip's skin (paused: it settles, the skin is the same); the bind pose leaves it at rest */
     if (CORTANA2 && m->cortana) cortana2_prepare(-2, gallery_posed ? gallery_skin : NULL, m->nodes);   /* CORTANA2: her breath in the viewer (its own slot) */
+    gallery_ui.has_cortana = CORTANA2 && m->cortana;   /* the HALO, HALO XYZ and INNER tabs */
+    if (CORTANA2 && m->cortana && gallery_halo[GH_LEVEL] > 0.0f) {   /* INNER: the light inside her (cortana2_part_vertices), around this draw only */
+        cortana2_inner.on = 1;
+        cortana2_inner.pos[0] = SH4DER_HOLO_X + gallery_halo[GH_LX];
+        cortana2_inner.pos[1] = SH4DER_HOLO_Y + gallery_halo[GH_LY];
+        cortana2_inner.pos[2] = SH4DER_HOLO_Z + gallery_halo[GH_LZ];
+        gallery_hue_rgb(gallery_halo[GH_HUE], cortana2_inner.rgb);
+        for (int c = 0; c < 3; c++) cortana2_inner.rgb[c] *= gallery_halo[GH_LEVEL];
+        cortana2_inner.inv_r2 = shz_invf(gallery_halo[GH_RANGE] * gallery_halo[GH_RANGE]);
+    }
     if (CORTANA2 && m->cortana && gallery_glow == GALLERY_GLOW_MAX_WHITE) {   /* GLOW MAX WHITE (gallery_ui.h): her body raised, her core saturated at 1.0; the breath no longer shows */
         cortana2_a = GALLERY_GLOW_CORTANA_BODY;
         cortana2_k = GALLERY_GLOW_CORTANA_CORE;
@@ -27676,6 +27728,8 @@ static void gallery_model_pass(int translucent) {
     if (!translucent && !pose_skip) gallery_shadow_capture(m, pl, dist2);
     draw_tier = gallery_tier();
     if (!pose_skip) draw_regions(m, 0, translucent, pl->variant);
+    if (translucent && !pose_skip && CORTANA2 && m->cortana) gallery_halo_draw(m);   /* HALO: after her body, while her draw_ctx is current */
+    cortana2_inner.on = 0;   /* the INNER light never outlives the viewer's draw of her */
     draw_tier = hero_tier;
     sh4der_white = 0;
     dyn_obj.count = 0;
@@ -28085,6 +28139,13 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
             case GUI_ROW_HELP: label_text = "HELP"; val = ""; break;
             case GUI_ROW_MODELS: label_text = "MODELS"; val = ""; break;
             case GUI_ROW_GLOW: label_text = "GLOW"; snprintf(value, sizeof(value), "< %s >", gallery_glow_names[gallery_glow]); break;   /* the SH4DER test toggle (gallery_ui.h GLOW) */
+            default:
+                if (rows[i] >= GUI_ROW_HALO_FIRST && rows[i] <= GUI_ROW_HALO_LAST) {   /* HALO / HALO XYZ / INNER: Cortana's sliders, the live value */
+                    const int id = rows[i] - GUI_ROW_HALO_FIRST;
+                    label_text = gallery_halo_sliders[id].label;
+                    snprintf(value, sizeof(value), id == GH_HUE ? "< %.0f >" : "< %.3f >", (double)gallery_halo[id]);
+                }
+                break;
         }
         gallery_row_draw(x, y, w, label_text, val, i == gallery_ui.row, dim, now);
     }
@@ -28092,6 +28153,11 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
     if (gallery_ui.key_grab) snprintf(panel_hint, sizeof(panel_hint), "STICKS: MOVE THE LIGHT   %s / %s: LET GO", mw_button_label(MW_BTN_A), mw_button_label(MW_BTN_B));
     else snprintf(panel_hint, sizeof(panel_hint), "%s / %s: TAB   %s: SELECT   %s: BACK", mw_button_label(MW_BTN_L), mw_button_label(MW_BTN_R), mw_button_label(MW_BTN_A), mw_button_label(MW_BTN_B));
     gallery_text(GR_HINT, x, y0 + h - 22, panel_hint);
+    if (gallery_ui.tab >= GUI_TAB_HALO && gallery_ui.tab <= GUI_TAB_INNER) {   /* her screenshots carry every HALO / INNER value (the serial line stays too) */
+        char readout[128];
+        gallery_halo_readout(gallery_halo, readout, sizeof(readout));
+        gallery_text(GR_HINT, 16, 456, readout);
+    }
     if (rows[gallery_ui.row] == GUI_ROW_KEY) gallery_key_marker_draw();
 }
 
@@ -28404,6 +28470,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
     gallery_key = gallery_key_eff = gallery_key_default();   /* LIGHT > KEY LIGHT starts where the room's key has always stood (never saved) */
     gallery_sway_t = 0.0f;
     gallery_glow = GALLERY_GLOW_NORMAL;   /* LIGHT > GLOW: NORMAL on every visit (a test mode, never saved) */
+    gallery_halo_defaults(gallery_halo);   /* HALO / INNER: the defaults on every visit (she sends the values to bake) */
     gallery_close_map();   /* nothing of a level that ran before stays (a quit campaign has already freed it) */
     memset(counts, 0, sizeof(counts));
     tex_cap_on = 0;
@@ -28546,6 +28613,13 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
                     case GUI_BACKDROP: back = gallery_back_step(back, ev.value < 0 ? -1 : 1, gallery_usable); break;
                     case GUI_LIGHTS: gallery_lights = gallery_lights_step(gallery_lights, ev.value); break;
                     case GUI_GLOW: gallery_glow = gallery_glow_step(gallery_glow, ev.value); printf("GALLERY GLOW %s\n", gallery_glow_names[gallery_glow]); break;
+                    case GUI_HALO:   /* HALO / INNER: a step (A: the default); every value on the serial log for her to send as defaults */
+                        gallery_halo[ev.which] = gallery_halo_step(ev.which, gallery_halo[ev.which], ev.value);
+                        printf("GALLERY HALO bright %.3f size %.3f depth %.3f hue %.0f x %.3f y %.3f z %.3f | INNER x %.3f y %.3f z %.3f level %.3f range %.3f\n",
+                               (double)gallery_halo[GH_BRIGHT], (double)gallery_halo[GH_SIZE], (double)gallery_halo[GH_DEPTH], (double)gallery_halo[GH_HUE],
+                               (double)gallery_halo[GH_X], (double)gallery_halo[GH_Y], (double)gallery_halo[GH_Z], (double)gallery_halo[GH_LX],
+                               (double)gallery_halo[GH_LY], (double)gallery_halo[GH_LZ], (double)gallery_halo[GH_LEVEL], (double)gallery_halo[GH_RANGE]);
+                        break;
                     case GUI_KEY: gallery_key_step(&gallery_key, ev.value, 0); break;        /* the D-Pad: 5 degrees of azimuth */
                     case GUI_KEY_ELEV: gallery_key_step(&gallery_key, 0, ev.value); break;   /* ... and of elevation while the light is grabbed */
                     case GUI_KEY_GRAB: break;                                                /* gallery_ui_nav holds the state; the sticks move it below */

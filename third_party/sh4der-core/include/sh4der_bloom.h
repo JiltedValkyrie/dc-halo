@@ -19,7 +19,8 @@
       takes the blade's own tubes at that point (the swirl brightens that side),
       the pulse, and a boost where the blocker passes (the energy knot).
     - The disc: a feathered disc facing the camera (centre and RIM rim vertices,
-      one pointing down the blade): the tip bloom. sh4der_bloom_disc() is
+      one pointing down the blade): the tip bloom, a lens flare: full when the
+      tip points at the eye, a low floor side-on. sh4der_bloom_disc() is
       general (a centre, a radius, a peak) for any glow point.
 
     sh4der_bloom_blade() fills a mesh (positions in the blade's space, a level
@@ -48,18 +49,20 @@ extern "C" {
 /** \name Shipped tuning: the game's sword (sh4der_bloom_params_default())
     Lengths in the blade's units (Halo world units on the sword's node).
     @{ */
-#define SH4DER_BLOOM_X0          -0.02f   /**< \brief Ribbon root along the axis (just above the grip). */
+#define SH4DER_BLOOM_X0          -0.065f  /**< \brief Ribbon root along the axis: the blade's base, at level ROOT (0: no edge). */
 #define SH4DER_BLOOM_X1          0.35f    /**< \brief The blade tip along the axis (the disc's centre). */
 #define SH4DER_BLOOM_TAIL        0.10f    /**< \brief Ribbon tail past the tip (level 0 there). */
 #define SH4DER_BLOOM_HALF_WIDTH  0.0875f  /**< \brief Ribbon half width (2.5 x tube A's edge). */
 #define SH4DER_BLOOM_INNER       0.012f   /**< \brief Full level within this distance of the axis. */
-#define SH4DER_BLOOM_ROOT        0.25f    /**< \brief Ribbon level at the root. */
+#define SH4DER_BLOOM_ROOT        0.0f     /**< \brief Ribbon level at the root: 0, it fades in from the blade's base. */
 #define SH4DER_BLOOM_TIP         0.90f    /**< \brief Ribbon level at the blade tip: way more at the top. */
 #define SH4DER_BLOOM_TUBE_FLOOR  0.5f     /**< \brief Share of the ribbon with no tube near. */
 #define SH4DER_BLOOM_BOOST       0.4f     /**< \brief Level the blocker's knot adds. */
 #define SH4DER_BLOOM_BOOST_REACH 0.10f    /**< \brief The knot's reach along the axis. */
 #define SH4DER_BLOOM_DISC_RADIUS 0.14f    /**< \brief Tip disc radius. */
-#define SH4DER_BLOOM_DISC_PEAK   0.90f    /**< \brief Tip disc level at its centre. */
+#define SH4DER_BLOOM_DISC_PEAK   0.90f    /**< \brief Tip disc level at its centre, the tip pointing at the eye. */
+#define SH4DER_BLOOM_FLARE_FLOOR 0.15f    /**< \brief Tip disc share side-on: a lens flare, strong only toward the view axis. */
+#define SH4DER_BLOOM_FLARE_COS   0.5f     /**< \brief The flare rises from the floor once the tip is within 60 degrees of the eye (cos). */
 /** @} */
 
 /** \name The MAX WHITE test preset (sh4der_bloom_params_max())
@@ -72,6 +75,7 @@ extern "C" {
 #define SH4DER_BLOOM_MAX_BOOST_REACH 0.12f
 #define SH4DER_BLOOM_MAX_DISC_RADIUS 0.24f
 #define SH4DER_BLOOM_MAX_DISC_PEAK   1.8f
+#define SH4DER_BLOOM_MAX_FLARE_FLOOR 0.5f
 /** @} */
 
 typedef struct sh4der_bloom_params {
@@ -81,6 +85,8 @@ typedef struct sh4der_bloom_params {
     float tube_floor;           /**< \brief Share of the ribbon with no tube near, 0..1. */
     float boost, boost_reach;   /**< \brief The blocker's knot: level added, reach along the axis. */
     float disc_radius, disc_peak;   /**< \brief Tip disc radius and centre level. */
+    float flare_floor, flare_cos;   /**< \brief The tip disc as a lens flare: x (floor + (1 - floor) smoothstep((cos - flare_cos) / (1 - flare_cos))),
+                                         cos = the blade axis . the unit way to the eye. */
 } sh4der_bloom_params_t;
 
 /** \brief One bloom: positions in the blade's space and a level per vertex (before the colour; it may pass 1). */

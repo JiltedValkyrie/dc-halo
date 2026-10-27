@@ -181,6 +181,12 @@ text lists your own bindings):
   - GLOW (LIGHT tab, a test toggle, NORMAL on every visit): NORMAL is what the game draws; MAX WHITE runs the energy sword's blades white-hot with their
     swirl and the dark knot still showing, plus a big bloom at the tip, its light on the Elite white, steady and reaching twice as far, and lifts Cortana: her chest core fully lit, the rest of
     her about 40% brighter, her trim and skin still visible. LEFT / RIGHT or A changes it.
+  - HALO, HALO XYZ, INNER (tabs shown only while Cortana is on show; test sliders, back to their defaults on every visit, never saved): HALO is a
+    soft glow round her chest that faces the camera: BRIGHT, SIZE, DEPTH (how far it sits toward the camera) and HUE (its colour and the light's).
+    HALO XYZ moves it (X / Y / Z from her chest, 5 mm steps). INNER is a light inside her that lights her body: LIGHT X / Y / Z, LEVEL and RANGE.
+    LEFT / RIGHT steps a value, A puts it back to its default; every change writes all the values to the serial log ("GALLERY HALO ...") so they
+    can be sent and made the defaults; while one of these tabs is open a small line at the bottom of the screen shows all twelve values too, so a
+    screenshot carries them ("H b0.60 s0.08 d0.020 h200 | XYZ ... | L ... l0.50 r0.12"). The gallery-only image starts in the DUAL STICK scheme.
   - STICKS: CAMERA (the sticks move the camera) or MODEL (the right stick turns the model about its vertical axis and the left stick slides it
     on the ground, bounded, easing back to the centre; the camera holds still).
   - D-PAD (panel not open): LEFT / RIGHT turns the model about its vertical axis, from 30 degrees a second up to 240 over 1.2 s of holding, and stops

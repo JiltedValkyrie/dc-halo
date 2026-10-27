@@ -27,6 +27,7 @@ BLOCKER = dict(x0=-0.10, x1=0.40, rho=0.030, inner=0.020, outer=0.055, depth=0.8
 GLOW = dict(base=0.55, amp=0.45, floor=0.40)
 LIGHT_POS = (0.04, 0.0, AXIS_Z)  # just above the grip; OpenCE's 'flare' is (0.30, 0, 0.0006)
 LIGHT_SWING = 0.15               # light intensity 1 - 0.15 * (1 - pulse01): her oscillation, see the doc (c)
+FADE_X0, FADE_X1 = -0.065, 0.0  # the base fade (her gallery-2 boot: no hard edge where the blade's shape is cut): 0 at the base, full from x 0
 
 
 def smooth(x):
@@ -65,7 +66,7 @@ def sh4der_ref(s, x, y, z):
     bx, by, bz = s["blk"]
     dk = math.sqrt((x - bx) ** 2 + (y - by) ** 2 + (z - bz) ** 2)
     mask = 1.0 - BLOCKER["depth"] * falloff(dk, BLOCKER["inner"], BLOCKER["outer"])
-    return min(1.0, s["glow"] * (GLOW["floor"] + (1.0 - GLOW["floor"]) * tube) * mask)
+    return min(1.0, s["glow"] * (GLOW["floor"] + (1.0 - GLOW["floor"]) * tube) * mask) * smooth((x - FADE_X0) / (FADE_X1 - FADE_X0))
 
 
 def load_sword(path):

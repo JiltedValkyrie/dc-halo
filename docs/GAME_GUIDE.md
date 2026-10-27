@@ -156,7 +156,7 @@ playing when you go back to the menu.
   then narrows the lens from 70 to 5 degrees. The near plane follows the nearest surface (down to a few millimetres), so a
   surface in front of the camera is never cut away. The readout shows the lens, the pivot and surface distances.
 - Animation: the model's own animations (the ones the game plays), from the HUD panel (START): a dropdown of every animation the model has
-  (the stand idle first when it has one), PLAY / PAUSE, RESET, and one-frame STEP and SPEED 1x, 0.5x, 0.25x (the panel has five tabs, PLAY, VIEW, LIGHT, MODEL and MORE, switched with LT / RT, or Q / E on a keyboard, so it stays short). The
+  (the stand idle first when it has one), PLAY / PAUSE, RESET, and one-frame STEP and SPEED 1x, 0.5x, 0.25x (the panel has five tabs, PLAY, VIEW, LIGHT, MODEL and MORE, switched with LT / RT, or Q / E on a keyboard, so it stays short; with Cortana on show three more, HALO, HALO XYZ and INNER, hold test sliders for a glow round her chest and a light inside her). The
   clip plays IN PLACE: nothing walks off camera (the game's walk, run and turn clips already stay put; vehicle enter / exit, dives
   and machine clips lose their root travel and net turn, keeping their height). A model with none reads NO ANIMATIONS FOR THIS
   MODEL. Orbit, move the pivot and zoom keep working while paused. STICKS: MODEL makes the sticks turn and slide the model

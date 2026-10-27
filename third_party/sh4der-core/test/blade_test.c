@@ -71,7 +71,12 @@ static float reference(const sh4der_blade_params_t *p, uint32_t tick, float fade
         mask *= 1.0f - k->depth * s;
     }
     v = glow * (p->floor + (1.0f - p->floor) * tube) * mask;
-    return (v > 1.0f ? 1.0f : v) * fade;
+    {   /* the base fade: smoothstep from fade_x0 to fade_x1 */
+        float b = (x - p->fade_x0) / (p->fade_x1 - p->fade_x0);
+
+        b = b < 0.0f ? 0.0f : b > 1.0f ? 1.0f : b;
+        return (v > 1.0f ? 1.0f : v) * fade * b * b * (3.0f - 2.0f * b);
+    }
 }
 
 /* tools/sh4der_storyboard.py sh4der_ref, rounded to 4 places. */

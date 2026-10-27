@@ -26,6 +26,8 @@ void sh4der_blade_params_default(sh4der_blade_params_t *p) {
     p->glow_base = SH4DER_BLADE_GLOW_BASE;
     p->glow_amp = SH4DER_BLADE_GLOW_AMP;
     p->floor = SH4DER_BLADE_FLOOR;
+    p->fade_x0 = SH4DER_BLADE_FADE_X0;
+    p->fade_x1 = SH4DER_BLADE_FADE_X1;
     p->light_swing = SH4DER_BLADE_LIGHT_SWING;
     a->rho = SH4DER_BLADE_A_RHO;
     a->inner = SH4DER_BLADE_A_INNER;
@@ -67,6 +69,8 @@ int sh4der_blade_params_valid(const sh4der_blade_params_t *p) {
     if (!sh4der_finite_(p->axis[0]) || !sh4der_finite_(p->axis[1]) || !sh4der_unit_(p->glow_base) || !sh4der_unit_(p->glow_amp) ||
         !sh4der_unit_(p->floor) || !sh4der_unit_(p->light_swing))
         return 0;
+    if (!sh4der_finite_(p->fade_x0) || !sh4der_finite_(p->fade_x1) || !(p->fade_x1 > p->fade_x0))
+        return 0;
     for (i = 0; i < p->tube_count; i++) {
         const sh4der_tube_t *t = &p->tube[i];
 
@@ -88,7 +92,7 @@ int sh4der_blade_prepare(sh4der_blade_frame_t *f, const sh4der_blade_params_t *p
     int i;
 
     if (!sh4der_blade_params_valid(p)) {
-        f->pulse = f->glow = f->light = f->fade = f->lo = f->hi = 0.0f;
+        f->pulse = f->glow = f->light = f->fade = f->lo = f->hi = f->fade_x0 = f->inv_fade_len = 0.0f;
         f->tube_count = f->blocker_count = 0;
         return 0;
     }
@@ -101,6 +105,8 @@ int sh4der_blade_prepare(sh4der_blade_frame_t *f, const sh4der_blade_params_t *p
     f->light = (1.0f - p->light_swing * (1.0f - f->pulse)) * fade;
     f->fade = fade;
     f->lo = f->glow * p->floor;
+    f->fade_x0 = p->fade_x0;
+    f->inv_fade_len = sh4der_recip_pos_(p->fade_x1 - p->fade_x0);
     f->hi = f->glow * (1.0f - p->floor);
 
     f->tube_count = p->tube_count;

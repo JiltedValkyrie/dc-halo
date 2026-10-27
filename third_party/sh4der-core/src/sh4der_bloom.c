@@ -32,6 +32,8 @@ void sh4der_bloom_params_default(sh4der_bloom_params_t *p) {
     p->boost_reach = SH4DER_BLOOM_BOOST_REACH;
     p->disc_radius = SH4DER_BLOOM_DISC_RADIUS;
     p->disc_peak = SH4DER_BLOOM_DISC_PEAK;
+    p->flare_floor = SH4DER_BLOOM_FLARE_FLOOR;
+    p->flare_cos = SH4DER_BLOOM_FLARE_COS;
 }
 
 void sh4der_bloom_params_max(sh4der_bloom_params_t *p) {
@@ -44,6 +46,7 @@ void sh4der_bloom_params_max(sh4der_bloom_params_t *p) {
     p->boost_reach = SH4DER_BLOOM_MAX_BOOST_REACH;
     p->disc_radius = SH4DER_BLOOM_MAX_DISC_RADIUS;
     p->disc_peak = SH4DER_BLOOM_MAX_DISC_PEAK;
+    p->flare_floor = SH4DER_BLOOM_MAX_FLARE_FLOOR;
 }
 
 static int positive(float x) {
@@ -57,7 +60,8 @@ static int level_ok(float x) {   /* a level may pass 1 (the colour clamps): 0..4
 int sh4der_bloom_params_valid(const sh4der_bloom_params_t *p) {
     return p && sh4der_finite_(p->x0) && sh4der_finite_(p->x1) && p->x1 > p->x0 && positive(p->tail) && positive(p->half_width) &&
            sh4der_finite_(p->inner) && p->inner >= 0.0f && p->inner < p->half_width && level_ok(p->root) && level_ok(p->tip) &&
-           sh4der_unit_(p->tube_floor) && level_ok(p->boost) && positive(p->boost_reach) && positive(p->disc_radius) && level_ok(p->disc_peak);
+           sh4der_unit_(p->tube_floor) && level_ok(p->boost) && positive(p->boost_reach) && positive(p->disc_radius) && level_ok(p->disc_peak) &&
+           sh4der_unit_(p->flare_floor) && sh4der_finite_(p->flare_cos) && p->flare_cos >= -1.0f && p->flare_cos < 1.0f;
 }
 
 /* (0, -v.z, v.y) unit: across the axis x and facing v; any unit y-z vector when v lies on the axis. */
@@ -145,7 +149,8 @@ int sh4der_bloom_blade(sh4der_bloom_mesh_t *m, const sh4der_bloom_params_t *p, c
     xs[0] = p->x0; xs[1] = p->x1; xs[2] = p->x1 + p->tail;
     along[0] = p->root; along[1] = p->tip; along[2] = 0.0f;
     for (r = 0, i = 0; r < SH4DER_BLOOM_ROWS; r++) {
-        const float kb = p->boost * knot_at(f, p, xs[r]);
+        /* the knot rides the ribbon's own along level (0 at the root and the tail): no edge where the ribbon starts or ends */
+        const float kb = p->tip > 0.0f ? p->boost * knot_at(f, p, xs[r]) * along[r] * sh4der_recip_pos_(p->tip) : 0.0f;
 
         for (c = 0; c < SH4DER_BLOOM_COLS; c++, i++) {
             const float off = (float)(c - 2) * 0.5f * p->half_width;   /* -W, -W/2, 0, W/2, W */
@@ -162,8 +167,13 @@ int sh4der_bloom_blade(sh4der_bloom_mesh_t *m, const sh4der_bloom_params_t *p, c
     centre[0] = p->x1;
     centre[1] = blade->axis[0];
     centre[2] = blade->axis[1];
+    v[0] = eye[0] - centre[0];   /* the lens flare: the blade (+x) against the unit way to the eye */
+    v[1] = eye[1] - centre[1];
+    v[2] = eye[2] - centre[2];
+    sh4der_norm3_(v);
+    const float flare = sh4der_lerp_(p->flare_floor, 1.0f, sh4dow_smooth01((v[0] - p->flare_cos) * sh4der_recip_pos_(1.0f - p->flare_cos)));
     sh4der_bloom_disc(&m->xyz[R0], &m->level[R0], centre, p->disc_radius, eye,
-                      f->fade * (f->glow * p->disc_peak + p->boost * knot_at(f, p, p->x1)));
+                      f->fade * flare * (f->glow * p->disc_peak + p->boost * knot_at(f, p, p->x1)));
     return 1;
 }
 

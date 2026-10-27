@@ -133,6 +133,8 @@ The shipped sword values, from `sh4der_blade_params_default`. Lengths are in ver
 | SH4DER_BLADE_K_OUTER | 0.055 | Blocker edge |
 | SH4DER_BLADE_K_DEPTH | 0.85 | Light the blocker core takes |
 | SH4DER_BLADE_K_PASSES | 2 | Blocker passes a period (and helix turns) |
+| SH4DER_BLADE_FADE_X0 | -0.065 | The blade's base along the axis: intensity 0 there, so the cut of its shape shows no edge |
+| SH4DER_BLADE_FADE_X1 | 0.0 | Full intensity from here (smoothstep in between) |
 
 `sh4der_blade_params_white` is a test preset: the same tubes, blocker and pulse run white-hot, never a flat silhouette. Draw it with a white ramp.
 
@@ -206,8 +208,8 @@ The PVR has no post-process blur. A few untextured polygons added over the frame
 - **The ribbon.** One strip along the blade, facing the camera about the blade's axis (its width runs along x × (eye − axis)).
   - 3 rows: the root, the blade tip, and a tail past the tip at level 0, so the ribbon ends inside the disc and not on an edge.
   - 5 columns: edge, mid, centre, mid, edge, with the feather across (0, 0.62, 1, 0.62, 0 for the shipped width).
-  - A vertex's level is feather × fade × (glow × along × (`tube_floor` + (1 − `tube_floor`) × tube) + `boost` × knot). Here along is `root`, `tip`, then 0; tube is the blade's own tubes at that point, so the swirl brightens that side; and knot is the blocker's feather along the axis, so the bloom brightens where it passes, the opposite of its mask on the blade.
-- **The disc.** A feathered disc facing the camera: the centre at `peak` and 6 rim vertices at 0, one of them pointing down the blade. `sh4der_bloom_disc` is general (a centre, a radius, a peak) for any glow point.
+  - A vertex's level is feather × fade × (glow × along × (`tube_floor` + (1 − `tube_floor`) × tube) + `boost` × knot). Here along is `root`, `tip`, then 0; tube is the blade's own tubes at that point, so the swirl brightens that side; and knot is the blocker's feather along the axis, scaled by the row's along level, so the bloom brightens where it passes (the opposite of its mask on the blade) and the root and the tail stay at 0.
+- **The disc.** A feathered disc facing the camera: the centre at `peak` and 6 rim vertices at 0, one of them pointing down the blade. At the tip it is a lens flare: its peak is multiplied by `flare_floor` + (1 − `flare_floor`) × smoothstep((cos − `flare_cos`) / (1 − `flare_cos`)), cos being the blade's direction against the way to the eye, so it is full when the tip points at the camera and subtle side-on. `sh4der_bloom_disc` is general (a centre, a radius, a peak) for any glow point.
 - **The colour.** The same ramp as the blade: mix(EDGE, CORE, min(level, 1)²) × level, each channel clamped.
 - **Draw.** Draw the 22 triangles of `sh4der_bloom_tris` with the blade: added (src alpha / one), depth tested, no depth write, untextured.
 
@@ -234,18 +236,20 @@ void sh4der_bloom_argb(const sh4der_bloom_mesh_t *mesh, const float edge[3], con
 | SH4DER_BLOOM_RIM | 6 | Disc rim vertices |
 | SH4DER_BLOOM_VERTS | 22 | Vertices a bloom |
 | SH4DER_BLOOM_TRIS | 22 | Triangles a bloom (16 ribbon, 6 disc) |
-| SH4DER_BLOOM_X0 | -0.02 | Ribbon root along the axis (just above the grip) |
+| SH4DER_BLOOM_X0 | -0.065 | Ribbon root along the axis: the blade's base |
 | SH4DER_BLOOM_X1 | 0.35 | The blade tip along the axis (the disc's centre) |
 | SH4DER_BLOOM_TAIL | 0.10 | Ribbon tail past the tip, at level 0 |
 | SH4DER_BLOOM_HALF_WIDTH | 0.0875 | Ribbon half width (2.5 × tube A's edge) |
 | SH4DER_BLOOM_INNER | 0.012 | Full level within this distance of the axis |
-| SH4DER_BLOOM_ROOT | 0.25 | Ribbon level at the root |
+| SH4DER_BLOOM_ROOT | 0.0 | Ribbon level at the root: 0, so the ribbon fades in from the blade's base with no edge |
 | SH4DER_BLOOM_TIP | 0.90 | Ribbon level at the blade tip: way more at the top |
 | SH4DER_BLOOM_TUBE_FLOOR | 0.5 | Share of the ribbon with no tube near |
 | SH4DER_BLOOM_BOOST | 0.4 | Level the blocker's knot adds |
 | SH4DER_BLOOM_BOOST_REACH | 0.10 | The knot's reach along the axis |
 | SH4DER_BLOOM_DISC_RADIUS | 0.14 | Tip disc radius |
-| SH4DER_BLOOM_DISC_PEAK | 0.90 | Tip disc level at its centre |
+| SH4DER_BLOOM_DISC_PEAK | 0.90 | Tip disc level at its centre, the tip pointing at the eye |
+| SH4DER_BLOOM_FLARE_FLOOR | 0.15 | Tip disc share side-on: a lens flare |
+| SH4DER_BLOOM_FLARE_COS | 0.5 | The flare rises once the tip is within 60 degrees of the eye |
 
 `sh4der_bloom_params_max` is the MAX WHITE test, the default with these:
 
@@ -259,6 +263,7 @@ void sh4der_bloom_argb(const sh4der_bloom_mesh_t *mesh, const float edge[3], con
 | SH4DER_BLOOM_MAX_BOOST_REACH | 0.12 | Knot reach |
 | SH4DER_BLOOM_MAX_DISC_RADIUS | 0.24 | A huge tip disc |
 | SH4DER_BLOOM_MAX_DISC_PEAK | 1.8 | Its centre level (clamped white) |
+| SH4DER_BLOOM_MAX_FLARE_FLOOR | 0.5 | Its side-on share |
 
 **Cost.** 22 vertices and 22 triangles a sword. For each, one tube evaluation per ribbon vertex and one normalise for the disc. No texture, no video memory.
 
