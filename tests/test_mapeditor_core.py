@@ -1324,7 +1324,7 @@ class RealTimeline(unittest.TestCase):
     def test_scenes_and_durations(self):
         self.assertEqual(self.cat.scenes, ["x10", "x20", "x30"])
         # x10 6774 before camera_set ran in whole seconds (camera_scripting.c:283; the script sleeps on camera_time)
-        self.assertEqual([self.cat.timeline(s).ticks for s in self.cat.scenes], [6694, 4186, 2508])   # x10 6694 since game_skip_ticks (7a254f7: its two calls of 5 ticks make later script events earlier), 6704 before
+        self.assertEqual([self.cat.timeline(s).ticks for s in self.cat.scenes], [6694, 4372, 2508])   # x20 4186 + the 186 of x20_handover merged onto its end (0326010); x10 6694 since game_skip_ticks (7a254f7: its two calls of 5 ticks make later script events earlier), 6704 before
 
         self.assertEqual([self.cat.timeline(s).start_bsp for s in self.cat.scenes], [7, 1, 6])
 
@@ -1333,7 +1333,7 @@ class RealTimeline(unittest.TestCase):
         # x10: +16 actors from the compiled hangar wakes (hogs, tank, pelican_3, running marines); +7 machines ('device machine' templates:
         # space_display, x10_light_1-4, x10_hangar_light_1/2). x30: +6 from the compiled pyro wakes (safe_pyro: main_cannon_fire, engine_fire,
         # spot_fire_1-3; approach_setup), 2026-10-21
-        self.assertEqual(counts, [116, 9, 32])
+        self.assertEqual(counts, [116, 12, 32])   # x20 +3 from the merged handover (keyesa10, pistola10, pilot_1), 0326010
         life = {a.object_index: a for a in self.cat.timeline("x10").actors}
         self.assertEqual(min(life), 205)
         a = life[238]
