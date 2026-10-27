@@ -4,6 +4,7 @@
   python tools/assets/h2_cortana.py              # writes import/prefer/characters/cortana/cortana.dcactor + export/h2/cortana/
   python tools/assets/h2_cortana.py --report     # read only: sizes, bone fit, weights
   python tools/assets/h2_cortana.py --prepare-map # fetch 01b_spacestation.map from HALO2_XISO into export/h2/maps/
+  python tools/assets/h2_cortana.py --no-preview --out build/cortana_check.dcactor   # the package elsewhere: tools/build-game.ps1 compares it with the tracked one
 
 Needs the user's HALO2_XISO (an Xbox XISO or extracted disc folder). --prepare-map uses tools/audio/xiso.py for an
 XISO, or copies maps/01b_spacestation.map from an extracted disc, into git-ignored export/h2/maps/. The full import
@@ -931,6 +932,8 @@ def main(argv=None):
     ap.add_argument("--report", action="store_true", help="read only: print the fit, write nothing")
     ap.add_argument("--no-preview", action="store_true", help="skip export/h2/cortana/preview.npz (the Blender check)")
     ap.add_argument("--prepare-map", action="store_true", help="extract/copy the required Halo 2 map, then stop")
+    ap.add_argument("--out", type=Path, default=OUTPUT, help="where the package goes (default: the tracked import/prefer package); "
+                    "tools/build-game.ps1 writes it under build/ and refuses an image when it differs from the tracked one")
     ns = ap.parse_args(argv)
     path = prepare_map()
     if ns.prepare_map:
@@ -958,7 +961,7 @@ def main(argv=None):
     for t, mesh in tiers.items():
         print(f"  {t:12} {len(mesh['triangles']):5} triangles {len(mesh['positions']):5} vertices  (Halo 2 section slot L{TIER_LODS[t] + 1})")
     original = cortana2_texture(h2["map"]) if CORTANA2 else None   # the viewer's FACE ORIGINAL: no face feather
-    print(f"wrote {package(tiers, h1, tex, rain_texture(h2['map']), glint=glint_texture() if CORTANA2 else None, hair=hair, original=original)}")
+    print(f"wrote {package(tiers, h1, tex, rain_texture(h2['map']), glint=glint_texture() if CORTANA2 else None, hair=hair, original=original, out=ns.out)}")
     if not ns.no_preview:
         shown = {t: m for t, m in tiers.items() if t != "fidelity"}
         path, clips = write_preview(r, h2, h1, tex, shown)

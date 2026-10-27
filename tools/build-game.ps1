@@ -5,6 +5,8 @@
 # A disc build first bakes the pinned dce-map-editor version with WINDOWS Python (numpy + Pillow), because the MSYS2
 # python that make would use has neither. Make is told it is done (PROFILE_BAKED=1).
 # The dev image is the default output ($DC_OUT/halo-dce-dev.cdi, defaulted in build-game.sh); promote it only when the user says it looks good.
+# Self-checks (docs/BUILD.md "Build self-checks"): the tracked Cortana package must be what h2_cortana.py makes (else stop), gallery.pak is
+# rebuilt when stale and staged after the restage, and make disc runs tools/verify_build_inputs.py (a numbered CDI_OUT = release rules).
 param([string[]]$MakeArgs = @("disc"), [switch]$SkipProfileBake, [switch]$DryRun, [switch]$BakeOnly)
 $root = Split-Path -Parent $PSScriptRoot
 $cfg = Join-Path $root "config\config.local"
@@ -44,18 +46,27 @@ function Find-WindowsPython {
 }
 
 $h2prep = Join-Path $root "tools\assets\h2_cortana.py"
-if ($DryRun) { Write-Host "[dry run] <Windows Python> $h2prep --prepare-map"; Write-Host "[dry run] <Windows Python> $h2prep --no-preview" }
+if ($DryRun) { Write-Host "[dry run] <Windows Python> $h2prep --prepare-map"; Write-Host "[dry run] <Windows Python> $h2prep --no-preview --out build\cortana_check.dcactor (must equal the tracked package)" }
 else {
     $py = Find-WindowsPython
     & $py $h2prep --prepare-map
     if ($LASTEXITCODE -ne 0) { throw "Halo 2 map preparation failed (exit $LASTEXITCODE)" }
 
     # CORTANA2 (her ruling 2026-10-26: "she HAS to be EXACTLY like this"): her package is generated on EVERY build from the code
-    # (tools/assets/h2_cortana.py, CORTANA2), so import/prefer can never hold another look than src/level.c draws. Byte-identical
-    # when nothing changed (fixed zip timestamps), so the preferred-models step below rebuilds her model only on a real change.
-    # --no-preview: the Blender preview (export/h2/cortana/preview.npz) is a separate, manual step.
-    & $py $h2prep --no-preview
+    # (tools/assets/h2_cortana.py, CORTANA2), so import/prefer can never hold another look than src/level.c draws. The package is
+    # TRACKED (import/ is in git), so the build never rewrites it (that stamped the image '-dirty'): it generates the package into
+    # build/ and refuses to go on when the bytes differ from the tracked one (fixed zip timestamps: the same code and disc give the
+    # same bytes). --no-preview: the Blender preview (export/h2/cortana/preview.npz) is a separate, manual step.
+    $tracked = Join-Path $root "import\prefer\characters\cortana\cortana.dcactor"
+    $fresh = Join-Path $root "build\cortana_check.dcactor"
+    New-Item -ItemType Directory -Force (Join-Path $root "build") | Out-Null
+    & $py $h2prep --no-preview --out $fresh
     if ($LASTEXITCODE -ne 0) { throw "Cortana package generation failed (exit $LASTEXITCODE)" }
+    if (-not (Test-Path $tracked)) { throw "Cortana package: import\prefer\characters\cortana\cortana.dcactor is missing. Run: python tools/assets/h2_cortana.py --no-preview, then commit the regenerated package." }
+    if ((Get-FileHash $fresh -Algorithm SHA1).Hash -ne (Get-FileHash $tracked -Algorithm SHA1).Hash) {
+        throw "Cortana package: tools/assets/h2_cortana.py now makes a different package than the tracked import\prefer\characters\cortana\cortana.dcactor (fresh copy: build\cortana_check.dcactor). Run: python tools/assets/h2_cortana.py --no-preview, then commit the regenerated package, and build again."
+    }
+    Write-Host "Cortana package: the tracked package is what the code makes (byte for byte)"
 
     # H2 Cortana is an opt-in replacement written into each already-converted
     # map.  A plain `-SkipProfileBake` disc build used to reuse a10's retail
@@ -97,6 +108,36 @@ elseif ($BakeOnly) { Write-Host "Nothing to bake: no dce-map-editor project at $
 # Whatever happened above, make must not run its own (MSYS python) bake step.
 $env:PROFILE_BAKED = "1"
 if ($BakeOnly) { exit 0 }
+
+# DREAMCAST MAGIC gallery.pak (docs/BUILD.md "Build self-checks"): no map build makes it. Rebuild it when any of its inputs changed
+# (verify_build_inputs.py --gallery-status: exit 3 = stale; a numbered image without the Halo 2 scene maps stops here, exit 1), then put
+# the built pak into the staged disc AFTER every restage above (tools/stage_discs.py takes both release discs' root files from there).
+# make disc refuses an image whose staged gallery.pak is not the current build.
+$cdiTarget = $null
+foreach ($a in $MakeArgs) { if ($a -match '^CDI_OUT=(.+)$') { $cdiTarget = $Matches[1] } }
+if (-not $cdiTarget) { $cdiTarget = $env:CDI_OUT }
+if ($MakeArgs -contains "disc") {
+    $galleryArgs = @((Join-Path $root "tools\verify_build_inputs.py"), "--gallery-status", "--root", $root)
+    if ($cdiTarget) { $galleryArgs += @("--cdi", $cdiTarget) }
+    if ($DryRun) { Write-Host "[dry run] <Windows Python> $($galleryArgs -join ' '); on exit 3 build_gallery.py --all; copy assets_build\gallery\disc1\gallery*.pak into assets_build\disc" }
+    else {
+        if (-not $py) { $py = Find-WindowsPython }
+        & $py @galleryArgs
+        $galleryState = $LASTEXITCODE
+        if ($galleryState -eq 3) {
+            Write-Host "Gallery: building gallery.pak (tools/assets/build_gallery.py --all)"
+            Push-Location $root
+            try { & $py (Join-Path $root "tools\assets\build_gallery.py") --all } finally { Pop-Location }
+            if ($LASTEXITCODE -ne 0) { throw "Gallery build failed (exit $LASTEXITCODE)" }
+        }
+        elseif ($galleryState -ne 0) { throw "Gallery inputs check failed (exit $galleryState): see the lines above for the command that fixes it" }
+        $stagedDisc = Join-Path $root "assets_build\disc"
+        if (Test-Path (Join-Path $stagedDisc "a10\map.bin")) {
+            foreach ($f in "gallery.pak", "gallery_shadow_proxy.pak") { Copy-Item (Join-Path $root "assets_build\gallery\disc1\$f") (Join-Path $stagedDisc $f) -Force }
+            Write-Host "Gallery: assets_build\gallery\disc1 gallery.pak + gallery_shadow_proxy.pak staged into assets_build\disc"
+        }
+    }
+}
 if ($DryRun) { Write-Host "[dry run] make $($MakeArgs -join ' ') with CDI_OUT=$(if ($env:CDI_OUT) { $env:CDI_OUT } else { "$(if ($env:DC_OUT) { $env:DC_OUT } else { 'out' })/halo-dce-dev.cdi" })"; exit 0 }
 $buildStart = Get-Date
 $bash = Join-Path $msys "usr\bin\bash.exe"

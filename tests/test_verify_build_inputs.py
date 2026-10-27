@@ -1,0 +1,442 @@
+"""tools/verify_build_inputs.py: the build's self-checks (docs/BUILD.md "Build self-checks"). A synthetic repo, assets_build and staged disc
+in a temporary folder: the clean fixture passes, and each check refuses its own deliberately stale file with the map, the file and the fix.
+Nothing here reads or writes the real assets_build."""
+import io
+import json
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import zipfile
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import verify_build_inputs as vbi  # noqa: E402
+
+OLD, NEW = time.time() - 7200, time.time() - 600   # sources made long ago, outputs after them
+MAPS = ("a10", "b30", "c40")   # a10 + c40 hold Cortana, b30 + c40 copy the terminal, a10 has it natively; c40 is disc 2
+
+
+def put(path: Path, data, t=None) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data if isinstance(data, bytes) else data.encode())
+    if t is not None:
+        os.utime(path, (t, t))
+    return path
+
+
+def tagindex(rows) -> bytes:
+    base = 8 + 12 * len(rows)
+    table, names = bytearray(b"DCTI" + struct.pack("<I", len(rows))), bytearray()
+    for cls, name in rows:
+        table += struct.pack("<4sII", cls, base + len(names), 0)
+        names += name.encode("latin-1") + b"\0"
+    return bytes(table + names)
+
+
+def simple_pak(magic: bytes, rows) -> bytes:
+    head = 8 + 12 * len(rows)
+    table, blobs = bytearray(magic + struct.pack("<I", len(rows))), bytearray()
+    for key, blob in rows:
+        table += struct.pack("<III", key, head + len(blobs), len(blob))
+        blobs += blob
+    return bytes(table + blobs)
+
+
+def bitmaps_pak(tags) -> bytes:
+    head = 8 + 32 * len(tags)
+    table, blobs = bytearray(b"DCBM" + struct.pack("<I", len(tags))), bytearray()
+    for t in tags:
+        table += struct.pack("<IIIHHHBBBBH8x", t, head + len(blobs), 4, 2, 2, 2, 0, 0, 1, 0, 0)
+        blobs += b"\1\2\3\4"
+    return bytes(table + blobs)
+
+
+def terminal_blob(shader_tag: int, bitmap_tag: int) -> bytes:
+    """A DCMD blob as ff_terminal_model.tag_refs reads it: one shader (tag, base bitmap) at 96, no detail maps."""
+    b = bytearray(128)
+    b[:4] = b"DCMD"
+    struct.pack_into("<H", b, 12, 1)    # header u16 #4: shader count
+    struct.pack_into("<I", b, 52, 96)   # u32 #4 from 36: shader table offset
+    struct.pack_into("<I", b, 96, shader_tag)
+    struct.pack_into("<I", b, 104, bitmap_tag)
+    return bytes(b)
+
+
+def no_git_times():
+    real = vbi.SourceTimes
+    return lambda root, use_git=True: real(root, use_git=False)
+
+
+class Fixture:
+    """repo/ (sources), repo/assets_build (built maps), repo/assets_build/disc (staged, a copy) -- all current."""
+
+    def __init__(self, tmp: Path):
+        self.root = tmp / "repo"
+        self.built = self.root / "assets_build"
+        self.disc = self.built / "disc"
+        r = self.root
+        for rels in vbi.STEP_SOURCES.values():
+            for rel in rels:
+                put(r / rel, f"# {rel}\n", OLD)
+        for rel in vbi.GALLERY_SOURCES:
+            if rel != vbi.PACKAGE_REL:
+                put(r / rel, f"# {rel}\n", OLD)
+        put(r / "tools/assets/jiggle_weights.py", "VERSION = 1\n", OLD)
+        put(r / "tools/assets/body_weights.py", "VERSION = 2\n", OLD)
+        put(r / "tools/assets/story_art.py", "# story\n", OLD)
+        put(r / "tools/extract-menu-graphics.py", "# menu\n", OLD)
+        self.write_package(b"PNG-1")
+        for m in MAPS:
+            put(r / f"tools/assets/outpost_arenas/{m}.bin", f"arenas {m}".encode(), OLD)
+        for n in vbi.H2_SCENE_MAPS:
+            put(r / "export/h2/maps" / n, b"h2", OLD)
+        put(r / "docs/images/outpost/C01.png", b"pic", OLD)
+        for m in MAPS:
+            self.build_map(m)
+        put(self.built / "story_art.pak", b"DCSA", NEW)
+        put(self.built / "menu/difficulty.argb", b"DIF1", NEW)
+        self.build_gallery()
+        self.stage()
+
+    def write_package(self, png: bytes, t=OLD):
+        path = self.root / vbi.PACKAGE_REL
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(path, "w") as z:
+            for name, data in (("actor.json", json.dumps({"format": 1, "materials": {"cortana": {"texture": "textures/cortana.png", "kind": "alpha"}}})),
+                               ("model.obj", "v 0 0 0\n"), ("skin.json", "{}"), ("textures/cortana.png", png)):
+                z.writestr(zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0)), data)
+        os.utime(path, (t, t))
+
+    def build_map(self, m):
+        d = self.built / m
+        rows = [(b"edom", vbi.FF_TERMINAL_MODEL), (b"rdhs", "shader"), (b"mtib", "bitmap"), (b"edom", "characters\\cortana\\cortana")]
+        put(d / "tagindex.bin", tagindex(rows), NEW)
+        put(d / "models.pak", simple_pak(b"DCMP", [(0, terminal_blob(1, 2)), (3, b"x" * 32)]), NEW)
+        put(d / "bitmaps.pak", bitmaps_pak([2]), NEW)
+        put(d / "anims.pak", simple_pak(b"DCAP", []), NEW)
+        put(d / "map.bin", b"MAP", NEW)
+        put(d / "sfx/matfx.bin", b"MATFX", NEW)
+        if m == "b30":
+            put(d / "vehcoll.pak", b"VC", NEW)
+            put(d / "vehfeat.pak", b"VF", NEW)
+        self.cortana_rows(m)
+        for step in vbi.STEP_SOURCES:
+            vbi.record_step(d, step, self.root)
+
+    def cortana_rows(self, m, **override):
+        if m not in vbi.CORTANA_MODELS:
+            put(self.built / m / "models.json", "[]", NEW)
+            return
+        (rule, body), tex = vbi.package_signatures(self.root)
+        row = {"tag": 3, "name": vbi.CORTANA_MODELS[m], "preferred": vbi.PACKAGE, "preferred_skin": rule + body, "preferred_tex": tex}
+        row.update(override)
+        put(self.built / m / "models.json", json.dumps([row]), NEW)
+
+    def build_gallery(self):
+        g = self.built / "gallery" / "disc1"
+        put(g / "gallery.pak", b"DCGP", NEW)
+        put(g / "gallery_shadow_proxy.pak", b"DCSP", NEW)
+        vbi.write_gallery_record(self.built / "gallery", vbi.gallery_input_hashes(self.root, self.built))
+
+    def stage(self):
+        for m in MAPS:
+            for f in (self.built / m).rglob("*"):
+                if f.is_file() and f.suffix != ".json":
+                    dst = self.disc / m / f.relative_to(self.built / m)
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(f, dst)
+            shutil.copy2(self.root / f"tools/assets/outpost_arenas/{m}.bin", self.disc / m / "arenas.bin")
+        for src in (self.built / "gallery/disc1/gallery.pak", self.built / "gallery/disc1/gallery_shadow_proxy.pak", self.built / "story_art.pak",
+                    self.built / "menu/difficulty.argb"):
+            shutil.copy2(src, self.disc / src.name)
+        put(self.disc / "fonts.pak", b"F", NEW)
+
+    def check(self, release=False, gallery_only=False, disc=None):
+        return vbi.check(disc or self.disc, self.built, self.root, release, gallery_only, vbi.SourceTimes(self.root, use_git=False))
+
+
+class VerifyBuildInputsTests(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.TemporaryDirectory()
+        self.fx = Fixture(Path(self.tmpdir.name))
+
+    def tearDown(self):
+        self.tmpdir.cleanup()
+
+    def assertRefused(self, needle, release=False, **kw):
+        bad, _warn = self.fx.check(release=release, **kw)
+        self.assertTrue(any(needle in line for line in bad), f"{needle!r} not in {bad}")
+        for line in bad:   # every failure says how to fix it
+            self.assertIn("Fix: ", line)
+        return bad
+
+    def test_clean_fixture_passes_fast_with_no_warning(self):
+        t = time.time()
+        bad, warn = self.fx.check(release=True)
+        self.assertEqual(bad, [])
+        self.assertEqual(warn, [])
+        self.assertLess(time.time() - t, 10)
+
+    # 1. Cortana
+    def test_halo_ce_cortana_is_refused(self):
+        self.fx.cortana_rows("c40", preferred=None)
+        self.assertRefused("c40: models.pak: characters\\cortana\\halo_enhanced\\halo_enhanced is the HALO CE Cortana")
+
+    def test_model_built_from_an_older_package_is_refused(self):
+        self.fx.cortana_rows("a10", preferred_skin="explicit:0123456789ab+jig1+body2")
+        bad = self.assertRefused("a10: models.pak: her model was built from another Cortana package")
+        self.assertTrue(any("apply_preferred_models.py --map a10" in line for line in bad))
+
+    def test_package_change_makes_every_cortana_map_stale(self):
+        self.fx.write_package(b"PNG-2 the face feather")
+        bad, _ = self.fx.check()
+        for m in ("a10", "c40"):
+            self.assertTrue(any(line.startswith(f"{m}: models.pak: her model") for line in bad), bad)
+        self.assertTrue(any("gallery.pak" in line and vbi.PACKAGE_REL in line for line in bad), bad)
+
+    def test_texture_only_change_is_refused_by_preferred_tex(self):
+        self.fx.cortana_rows("a10", preferred_tex="000000000000")
+        self.assertRefused("a10: bitmaps.pak: her textures were built from another package")
+
+    def test_signature_matches_apply_preferred_models(self):
+        """The stdlib copy computes what apply_preferred_models.signature / texture_signature write (they import numpy: skipped without it)."""
+        try:
+            sys.path.insert(0, str(ROOT / "tools/assets"))
+            import apply_preferred_models as apm
+            import custom_models as cu
+        except ImportError as error:
+            self.skipTest(f"apply_preferred_models needs {error}")
+        package = self.fx.root / vbi.PACKAGE_REL
+        (rule, body), tex = vbi.package_signatures(self.fx.root)
+        real_root = Path(apm.__file__).resolve().parents[2]
+        if (real_root / "tools/assets/jiggle_weights.py").read_text() != (self.fx.root / "tools/assets/jiggle_weights.py").read_text():
+            shutil.copy(real_root / "tools/assets/jiggle_weights.py", self.fx.root / "tools/assets/jiggle_weights.py")
+            shutil.copy(real_root / "tools/assets/body_weights.py", self.fx.root / "tools/assets/body_weights.py")
+            (rule, body), tex = vbi.package_signatures(self.fx.root)
+        self.assertEqual(rule + body, apm.signature(package, "explicit", True))
+        self.assertEqual(tex, apm.texture_signature(cu.read_package(package)))
+
+    # 2. the stage
+    def test_stale_staged_models_pak_is_refused(self):
+        put(self.fx.built / "b30/models.pak", simple_pak(b"DCMP", [(0, terminal_blob(1, 2)), (3, b"y" * 32)]), NEW)
+        self.assertRefused("b30: staged models.pak differs from assets_build/b30/models.pak")
+
+    def test_unstaged_built_map_is_refused_but_only_for_its_release_disc(self):
+        disc1 = Path(self.tmpdir.name) / "disc1"   # a release disc 1 folder (tools/stage_discs.py): c40 (disc 2) is not required there
+        shutil.copytree(self.fx.disc, disc1)
+        shutil.rmtree(disc1 / "c40")
+        self.assertEqual(self.fx.check(disc=disc1)[0], [])
+        shutil.rmtree(self.fx.disc / "b30")
+        self.assertRefused("b30: the map is built but not staged")
+
+    def test_stale_arenas_bin_is_refused(self):
+        put(self.fx.root / "tools/assets/outpost_arenas/c40.bin", b"arenas c40, contract 3 added", time.time())
+        self.assertRefused("c40: staged arenas.bin is older than tools/assets/outpost_arenas/c40.bin")
+
+    def test_ffc40_copy_arenas_checked(self):
+        shutil.copytree(self.fx.disc / "c40", self.fx.disc / "ffc40")
+        put(self.fx.disc / "ffc40/arenas.bin", b"an old copy", NEW)
+        self.assertRefused("ffc40: staged arenas.bin")
+
+    # 3. stale bakes
+    def test_converter_change_after_the_bake_record_is_refused(self):
+        put(self.fx.root / "tools/assets/convert_models.py", "# convert_models, the weapon far tier\n", OLD)
+        bad = self.assertRefused("b30: models.pak was baked with another tools/assets/convert_models.py")
+        line = next(line for line in bad if line.startswith("b30: models.pak"))
+        self.assertIn("python tools/assets/build_map.py --map b30 --only models,impostors,ff-terminal", line)
+        a10 = next(line for line in bad if line.startswith("a10: models.pak"))
+        self.assertIn("python tools/assets/build_a10.py --only models,impostors,custom-models,preferred-models", a10)
+
+    def test_crlf_checkout_is_the_same_source(self):
+        p = self.fx.root / "tools/assets/convert_models.py"
+        p.write_bytes(p.read_bytes().replace(b"\n", b"\r\n"))
+        bad, _ = self.fx.check()
+        self.assertEqual([line for line in bad if "convert_models" in line], [])
+
+    def test_no_record_older_than_its_converter_is_refused(self):
+        os.remove(self.fx.built / "c40" / vbi.RECORD)
+        put(self.fx.root / "tools/assets/export_matfx.py", "# matfx v2\n", time.time())
+        self.assertRefused("c40: sfx/matfx.bin")
+        bad, _ = self.fx.check()
+        self.assertTrue(any("is older than tools/assets/export_matfx.py" in line and "--only matfx" in line for line in bad), bad)
+
+    def test_no_record_but_newer_models_pak_is_a_warning_with_the_rebake(self):
+        os.remove(self.fx.built / "b30" / vbi.RECORD)
+        bad, warn = self.fx.check()
+        self.assertEqual(bad, [])
+        self.assertTrue(any(w.startswith("b30: models.pak has no bake record") and "build_map.py --map b30" in w for w in warn), warn)
+
+    def test_vehicle_collision_bitmaps_stale_by_record(self):
+        put(self.fx.root / "tools/assets/convert_vehicle_collision.py", "# v2\n", OLD)
+        self.assertRefused("b30: vehcoll.pak was baked with another tools/assets/convert_vehicle_collision.py")
+        put(self.fx.root / "tools/assets/convert_bitmaps.py", "# v2\n", OLD)
+        bad = self.assertRefused("a10: bitmaps.pak was baked with another")
+        self.assertTrue(any("--only bitmaps,hud-sprites" in line for line in bad))
+
+    def test_record_step_needs_a_fresh_output(self):
+        d = self.fx.built / "a10"
+        os.remove(d / vbi.RECORD)
+        started = time.time()
+        self.assertFalse(vbi.record_step(d, "models", self.fx.root, since=started + 60))   # models.pak not written by this step: a stub or a no-op
+        self.assertFalse((d / vbi.RECORD).exists())
+        self.assertTrue(vbi.record_step(d, "models", self.fx.root, since=NEW))
+        rec = json.loads((d / vbi.RECORD).read_text())
+        self.assertEqual(set(rec["steps"]["models"]["files"]), set(vbi.STEP_SOURCES["models"]))
+        self.assertFalse(vbi.record_step(d, "impostors", self.fx.root))   # not a recorded step
+
+    # 4. the buy terminal
+    def test_terminal_missing_from_a_host_map_is_refused(self):
+        put(self.fx.disc / "b30/tagindex.bin", tagindex([(b"edom", "other"), (b"rdhs", "shader"), (b"mtib", "bitmap")]), NEW)
+        put(self.fx.built / "b30/tagindex.bin", (self.fx.disc / "b30/tagindex.bin").read_bytes(), NEW)
+        bad = self.assertRefused("b30: models.pak / tagindex.bin / bitmaps.pak: the FIREFIGHT buy terminal")
+        self.assertTrue(any("build_map.py --map b30 --only ff-terminal" in line for line in bad))
+
+    def test_terminal_without_its_bitmap_is_refused(self):
+        for base in (self.fx.disc, self.fx.built):
+            put(base / "c40/bitmaps.pak", bitmaps_pak([]), NEW)
+        self.assertRefused("c40: models.pak / tagindex.bin / bitmaps.pak: the FIREFIGHT buy terminal (levels\\a10\\devices\\h computer bank\\h computer bank): bitmaps.pak lacks")
+
+    # 5. the disc root
+    def test_missing_difficulty_icons_are_refused(self):
+        os.remove(self.fx.disc / "difficulty.argb")
+        self.assertRefused("menu: difficulty.argb (the difficulty skull icons) is not in")
+
+    def test_gallery_record_change_and_stale_stage(self):
+        put(self.fx.root / "tools/assets/build_gallery.py", "# gallery v2\n", OLD)
+        self.assertRefused("gallery: gallery.pak: tools/assets/build_gallery.py changed since gallery.pak was built")
+        self.fx.build_gallery()
+        put(self.fx.built / "gallery/disc1/gallery.pak", b"DCGP rebuilt", NEW)
+        self.fx.build_gallery()   # the record of a fresh build
+        put(self.fx.built / "gallery/disc1/gallery.pak", b"DCGP rebuilt again", NEW)
+        bad = self.assertRefused("gallery: staged gallery.pak differs from assets_build/gallery/disc1/gallery.pak")
+        self.assertEqual(bad, self.fx.check(gallery_only=True)[0])
+
+    def test_gallery_without_record_uses_times(self):
+        os.remove(self.fx.built / "gallery" / vbi.GALLERY_RECORD)
+        bad, _ = self.fx.check()
+        self.assertEqual(bad, [])
+        put(self.fx.built / "a10/anims.pak", simple_pak(b"DCAP", [(1, b"clip")]), time.time())
+        shutil.copy2(self.fx.built / "a10/anims.pak", self.fx.disc / "a10/anims.pak")
+        self.assertRefused("assets_build/a10/anims.pak")
+
+    def test_gallery_status_exit_codes(self):
+        argv = ["vbi", "--gallery-status", "--root", str(self.fx.root)]
+        with redirect_stdout(io.StringIO()), mock.patch.object(vbi, "SourceTimes", no_git_times()):
+            self.assertEqual(vbi.main(argv), 0)
+            put(self.fx.built / "a10/models.pak", simple_pak(b"DCMP", [(0, terminal_blob(1, 2)), (3, b"cortana v2" * 4)]), NEW)
+            self.assertEqual(vbi.main(argv), 3)
+            os.remove(self.fx.root / "export/h2/maps/07b_forerunnership.map")
+            self.assertEqual(vbi.main(argv), 3)   # a dev build: a warning, the gallery is still rebuilt
+            self.assertEqual(vbi.main(argv + ["--cdi", "out/halo-dce-v0.3.8-b4.cdi"]), 1)
+
+    def test_story_art_older_than_a_picture_is_refused_and_absent_folder_warns(self):
+        put(self.fx.root / "docs/images/outpost/C02.png", b"new pic", time.time())
+        self.assertRefused("story art: story_art.pak")
+        shutil.rmtree(self.fx.root / "docs/images")
+        bad, warn = self.fx.check()
+        self.assertEqual(bad, [])
+        self.assertTrue(any("docs/images/outpost is absent" in w for w in warn))
+
+    def test_story_art_not_staged_is_refused(self):
+        os.remove(self.fx.disc / "story_art.pak")
+        self.assertRefused("story art: story_art.pak is built but not staged")
+
+    # 6. the Halo 2 scene maps
+    def test_missing_h2_scene_map_is_a_release_error_and_a_dev_warning(self):
+        os.remove(self.fx.root / "export/h2/maps/08b_deltacontrol.map")
+        bad = self.assertRefused("Halo 2 map 08b_deltacontrol.map", release=True)
+        line = next(line for line in bad if "Halo 2 map 08b" in line)
+        self.assertIn("python tools/audio/xiso.py extract", line)
+        self.assertIn("maps/08b_deltacontrol.map export/h2/maps/08b_deltacontrol.map", line)
+        bad, warn = self.fx.check(release=False)
+        self.assertFalse([line for line in bad if "08b" in line])
+        self.assertTrue([w for w in warn if "08b" in w])
+
+    def test_dce_h2_maps_folder_counts(self):
+        other = Path(self.tmpdir.name) / "h2maps"
+        shutil.move(str(self.fx.root / "export/h2/maps"), str(other))
+        with mock.patch.dict(os.environ, {"DCE_H2_MAPS": str(other)}):
+            self.assertEqual(vbi.missing_h2_scene_maps(self.fx.root), [])
+        with mock.patch.dict(os.environ, {"DCE_H2_MAPS": ""}):
+            self.assertEqual(len(vbi.missing_h2_scene_maps(self.fx.root)), 3)
+
+    def test_release_names(self):
+        for name in ("halo-dce-v0.3.8-b4.cdi", "out/halo-dce-v0.3.8-b3-majorissues.cdi", "halo-dce-v1.0.0-b12.cdi"):
+            self.assertTrue(vbi.is_release(name), name)
+        with mock.patch.dict(os.environ, {"DCE_RELEASE": ""}):
+            for name in ("halo-dce-dev.cdi", "out/gallery.cdi", "halo-dce.cdi", None):
+                self.assertFalse(vbi.is_release(name), name)
+
+    def test_main_refuses_with_exit_1_and_names_the_count(self):
+        os.remove(self.fx.disc / "difficulty.argb")
+        out = io.StringIO()
+        with redirect_stdout(out), mock.patch.object(vbi, "SourceTimes", no_git_times()):
+            code = vbi.main(["vbi", str(self.fx.disc), str(self.fx.built), "--root", str(self.fx.root), "--cdi", "x/halo-dce-v0.3.8-b4.cdi"])
+        self.assertEqual(code, 1)
+        self.assertIn("REFUSING TO BUILD (1 problem(s), release build)", out.getvalue())
+
+
+class SourceTimesGitTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("git"), "git unavailable")
+    def test_clean_tracked_file_counts_from_its_commit_not_the_clone_time(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            env = dict(os.environ, GIT_AUTHOR_DATE="2026-01-01T00:00:00", GIT_COMMITTER_DATE="2026-01-01T00:00:00",
+                       GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+            put(repo / "tools/assets/convert_models.py", "# v1\n")
+            for cmd in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "v1"]):
+                subprocess.run(["git", "-C", str(repo), *cmd], check=True, env=env, capture_output=True)
+            times = vbi.SourceTimes(repo)
+            t = times("tools/assets/convert_models.py")
+            self.assertLess(t, time.time() - 86400)   # the commit time, not the checkout time
+            put(repo / "tools/assets/convert_models.py", "# v2, not committed\n")
+            self.assertGreater(vbi.SourceTimes(repo)("tools/assets/convert_models.py"), time.time() - 3600)   # a dirty file: its own time
+
+
+class BuildWiringTests(unittest.TestCase):
+    def test_make_disc_passes_the_image_name(self):
+        text = (ROOT / "Makefile").read_text()
+        rule = text[text.index("\ndisc:"):text.index("\ngallery:")]
+        self.assertIn('tools/verify_build_inputs.py "$(DISC_ASSETS)" --cdi "$(CDI_OUT)"', rule)
+        gallery = text[text.index("\ngallery-disc:"):]
+        self.assertLess(gallery.index("verify_build_inputs.py"), gallery.index("stage_gallery.py"))
+
+    def test_build_game_rebuilds_and_stages_the_gallery_after_the_restage_and_bake(self):
+        ps1 = (ROOT / "tools/build-game.ps1").read_text(encoding="utf-8")
+        restage = ps1.index("build_a10.py\") --stage-only")
+        bake = ps1.index("profile-bake")
+        status = ps1.index('"--gallery-status"')
+        build = ps1.index('tools\\assets\\build_gallery.py") --all')
+        copy = ps1.index('assets_build\\gallery\\disc1\\$f')
+        make = ps1.index("$buildStart = Get-Date")
+        self.assertLess(restage, status)
+        self.assertLess(bake, status)
+        self.assertLess(status, build)
+        self.assertLess(build, copy)
+        self.assertLess(copy, make)
+
+    def test_build_steps_record_their_bakes(self):
+        bm = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")
+        self.assertIn("record_bake(name, step, t)", bm)
+        self.assertIn('build_map.record_bake("a10", step, t)', (ROOT / "tools/assets/build_a10.py").read_text(encoding="utf-8"))
+        bg = (ROOT / "tools/assets/build_gallery.py").read_text(encoding="utf-8")
+        self.assertIn("vbi.write_gallery_record(out, inputs)", bg)
+        self.assertIn("vbi.gallery_input_hashes(ROOT, assets) if not only else None", bg)
+
+    def test_verifier_uses_the_standard_library_only(self):
+        """make disc may run it under the MSYS2 python (no numpy, no Pillow)."""
+        src = (ROOT / "tools/verify_build_inputs.py").read_text(encoding="utf-8")
+        imports = {line.split()[1].split(".")[0] for line in src.splitlines() if line.startswith(("import ", "from "))}
+        self.assertLessEqual(imports, {"hashlib", "json", "os", "re", "struct", "subprocess", "sys", "time", "zipfile", "pathlib"})
+
+
+if __name__ == "__main__":
+    unittest.main()

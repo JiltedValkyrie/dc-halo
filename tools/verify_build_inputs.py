@@ -1,66 +1,576 @@
 #!/usr/bin/env python3
-"""Refuse to build a disc image from forbidden or stale inputs (docs/BUILD.md "Strict build requirements").
+"""Refuse to build a disc image from forbidden or stale inputs (docs/BUILD.md "Strict build requirements", "Build self-checks").
 
 Run by `make disc` before the ELF is scrubbed and the image is written, so every route to an image passes it
 (tools/build-game.ps1, tools/build-game.sh, bare make).  Standard library only: it runs under the MSYS2 python too.
+Read only: it never writes a file.
 
-Checks, each a hard failure:
-  1. Cortana is the Halo 2 model, never Halo CE's.  In a10, b40, c40 and d40 the Cortana model row of assets_build/<map>/models.json
-     carries `preferred` = import/prefer/characters/cortana/cortana.dcactor (tools/assets/apply_preferred_models.py wrote it),
-     and the staged copy of that map's models.pak on the disc is byte for byte the built one.
-  2. The staged disc holds every built map's models.pak (a stale restage would ship the old model).
+usage:
+  verify_build_inputs.py <disc assets dir> [assets_build dir] [--root DIR] [--cdi IMAGE] [--release] [--gallery-only]
+  verify_build_inputs.py --gallery-status [--root DIR] [--built DIR] [--cdi IMAGE] [--release]
+      exit 0 gallery.pak current, 3 stale (build-game.ps1 then runs build_gallery.py), 1 a release build lacks the Halo 2 scene maps
 
-usage: verify_build_inputs.py <disc assets dir> [assets_build dir]
+Each failure names the map, the file, why, and the exact command that fixes it.  Hard failures (exit 1):
+  1. Cortana is the Halo 2 model, never Halo CE's: in a10, b40, c40 and d40 the Cortana row of assets_build/<map>/models.json carries
+     `preferred` = the package AND the package's CURRENT signature (preferred_skin / preferred_tex, as tools/assets/apply_preferred_models.py
+     signature / texture_signature compute them from the tracked import/prefer/characters/cortana/cortana.dcactor).
+  2. Stale stage: every built map of the disc's release disc(s) is staged, and the staged models.pak, bitmaps.pak, tagindex.bin, anims.pak,
+     vehcoll.pak, vehfeat.pak and sfx/matfx.bin are byte for byte the built ones; the staged arenas.bin is byte for byte
+     tools/assets/outpost_arenas/<map>.bin (also in the FIREFIGHT copies ffc40 / ffmaw).
+  3. Stale bake: a staged models.pak, bitmaps.pak, vehcoll.pak, vehfeat.pak or sfx/matfx.bin made by an older generator (STEP_SOURCES).
+     With a bake record (assets_build/<map>/bake_record.json, written by build_map.py / build_a10.py after each recorded step) the
+     generator files' hashes decide; without one, the file's time against the generator files' time (git commit time for a clean tracked
+     file, so a fresh clone does not look newer than its assets), and a models.pak without a record is a WARNING naming the re-bake.
+  4. The FIREFIGHT / OUTPOST buy terminal (h computer bank) whole in every staged map that hosts a run (tagindex row + models.pak row +
+     every bitmap it names).
+  5. The disc root: difficulty.argb (the menu's difficulty icons), gallery.pak + gallery_shadow_proxy.pak = assets_build/gallery/disc1 and
+     current (gallery_status), story_art.pak = assets_build/story_art.pak and newer than docs/images/outpost (absent folder: warning).
+  6. A release (numbered) image (--release, or --cdi named halo-dce-v<M.m.p>-b<N>...cdi, or DCE_RELEASE=1): the Halo 2 maps of her
+     scene clips (H2_SCENE_MAPS, in DCE_H2_MAPS or export/h2/maps).  Any other build: a warning.
 """
 import hashlib
 import json
+import os
+import re
+import struct
+import subprocess
 import sys
+import time
+import zipfile
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[1]
+MAPS = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
+DISC_OF = {"a10": 1, "a30": 1, "a50": 1, "b30": 1, "b40": 1, "c10": 2, "c20": 2, "c40": 2, "d20": 2, "d40": 2}   # tools/assets/build_map.py MAPS
 CORTANA_MODELS = {   # map -> the retail model path the H2 package is built onto (apply_preferred_models.py PREFER_ALSO)
     "a10": "characters\\cortana\\cortana",
     "b40": "characters\\cortana\\halo_enhanced\\halo_enhanced",
     "c40": "characters\\cortana\\halo_enhanced\\halo_enhanced",
     "d40": "characters\\cortana\\cortana",
 }
-PACKAGE = "import\\prefer\\characters\\cortana\\cortana.dcactor"
-MAPS = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
+JIGGLE_TARGETS = {"characters\\cortana\\cortana", "characters\\cortana\\halo_enhanced\\halo_enhanced"}   # apply_preferred_models.JIGGLE_PREFERRED
+PACKAGE = "import\\prefer\\characters\\cortana\\cortana.dcactor"   # as models.json `preferred` names it
+PACKAGE_REL = "import/prefer/characters/cortana/cortana.dcactor"
+# FIREFIGHT / OUTPOST buy terminal (src/ff_terminal.h FFT_MODEL_NAME): copied into these maps by the build_map.py ff-terminal step; a10 and d40 carry it natively
+FF_TERMINAL_MODEL = "levels\\a10\\devices\\h computer bank\\h computer bank"
+FF_TERMINAL_COPIED = ("a30", "b30", "b40", "c10", "c20", "c40", "d20")
+FF_TERMINAL_NATIVE = ("a10", "d40")
+FF_FOLDERS = {"ffc40": "c40", "ffmaw": "d40"}   # disc 1's FIREFIGHT copies (build_map.stage_firefight_disc1) -> their host map
+# the Halo 2 maps of her scene clips in DREAMCAST MAGIC (tools/assets/h2_cortana_anims.py H2_SCENES); build_gallery.py skips a missing one silently
+H2_SCENE_MAPS = ("05b_deltatowers.map", "07b_forerunnership.map", "08b_deltacontrol.map")
+RELEASE_NAME = re.compile(r"^halo-dce-v\d+\.\d+\.\d+-b\d+([-.][^\\/]*)?\.cdi$", re.I)   # docs/VERSIONING.md: a numbered image
+# build step -> the generator files whose bytes its output depends on (bake_record.json keeps their hashes; point 5 of the hardening)
+STEP_SOURCES = {
+    "models": ("tools/assets/convert_models.py", "tools/assets/texanim.py", "tools/assets/custom_models.py"),
+    "bitmaps": ("tools/assets/convert_bitmaps.py",),
+    "vehicle-collision": ("tools/assets/convert_vehicle_collision.py",),
+    "matfx": ("tools/assets/export_matfx.py",),
+}
+STEP_OUTPUTS = (("models.pak", "models"), ("bitmaps.pak", "bitmaps"), ("vehcoll.pak", "vehicle-collision"), ("vehfeat.pak", "vehicle-collision"),
+                ("sfx/matfx.bin", "matfx"))
+STAGED_SAME = ("models.pak", "bitmaps.pak", "tagindex.bin", "anims.pak", "vehcoll.pak", "vehfeat.pak", "sfx/matfx.bin")   # staged == built, byte for byte
+RECORD = "bake_record.json"
+# gallery.pak's inputs (tools/assets/build_gallery.py and what it imports or reads); build_gallery.py records their hashes in GALLERY_RECORD
+GALLERY_SOURCES = tuple("tools/assets/" + n for n in (
+    "build_gallery.py", "h2_cortana.py", "h2_cortana_anims.py", "h2_codecs.py", "h2_chief.py", "h2_chief_hands.py", "h2_chief_cuts.json",
+    "h2_chief_poses.json", "h2map.py", "texanim.py", "convert_models.py", "convert_bitmaps.py", "convert_anims.py", "custom_models.py",
+    "shadow_proxy.py", "env_reflect.py", "ring_sheen.py", "outpost_bodies.py", "halotags.py")) + ("src/gallery.h", PACKAGE_REL)
+GALLERY_RECORD = "gallery_inputs.json"
+TEXT_SUFFIXES = (".py", ".h", ".c", ".json", ".txt", ".md")   # hashed with CRLF folded to LF: a Windows checkout and a clone agree
 
 
-def sha1(path: Path) -> str:
-    return hashlib.sha1(path.read_bytes()).hexdigest()
+def gallery_assets():
+    """assets_build-relative files gallery.pak is made from: Cortana's package entry (a10), the graphs and shadow shells of every map, a10's
+    and c40's tags (her x20 / c40 cutscene graphs), b30's Chief graph."""
+    out = ["a10/" + n for n in ("models.pak", "bitmaps.pak", "tagindex.bin", "anims.json", "tags.pak")]
+    out += ["b30/anims.json", "c40/tags.pak"]
+    for m in MAPS:
+        out += [f"{m}/anims.pak", f"{m}/shadow_proxy.pak"]
+    return out
 
 
-def main(argv) -> int:
-    if len(argv) < 2:
-        print(__doc__)
-        return 2
-    disc = Path(argv[1])
-    built = Path(argv[2]) if len(argv) > 2 else Path(__file__).resolve().parents[1] / "assets_build"
-    bad = []
+def file_hash(path: Path) -> str:
+    """sha1 of a file ('missing' when absent); text sources with CRLF folded to LF."""
+    if not path.is_file():
+        return "missing"
+    data = path.read_bytes()
+    if path.suffix.lower() in TEXT_SUFFIXES:
+        data = data.replace(b"\r\n", b"\n")
+    return hashlib.sha1(data).hexdigest()
+
+
+def sources_digest(root: Path, rels) -> dict:
+    return {rel: file_hash(Path(root) / rel) for rel in rels}
+
+
+def read_record(map_dir: Path) -> dict:
+    try:
+        return json.loads((Path(map_dir) / RECORD).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def record_step(map_dir: Path, step: str, root: Path = ROOT, since: float = None) -> bool:
+    """After a build step ran: keep the hashes of its generator files in <map>/bake_record.json (PC only, never staged). Steps without
+    STEP_SOURCES are not recorded, and neither is a step whose output (STEP_OUTPUTS) was not written at or after `since` (the step's start:
+    a step that wrote nothing, or a test that stubbed the command, must not claim a bake). True when recorded."""
+    if step not in STEP_SOURCES:
+        return False
+    map_dir = Path(map_dir)
+    outputs = [map_dir / rel for rel, s in STEP_OUTPUTS if s == step]
+    if since is not None and not any(p.is_file() and p.stat().st_mtime >= since - 2 for p in outputs):
+        return False
+    rec = read_record(map_dir)
+    rec.setdefault("version", 1)
+    rec.setdefault("steps", {})[step] = {"files": sources_digest(root, STEP_SOURCES[step]),
+                                         "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    tmp = map_dir / (RECORD + ".tmp")
+    tmp.write_text(json.dumps(rec, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    tmp.replace(map_dir / RECORD)
+    return True
+
+
+def find_h2_map(root: Path, name: str):
+    """The first of DCE_H2_MAPS's folders, then export/h2/maps, holding `name` (tools/assets/h2map.find_map), or None."""
+    dirs = [Path(p) for p in os.environ.get("DCE_H2_MAPS", "").split(os.pathsep) if p] + [Path(root) / "export" / "h2" / "maps"]
+    return next((d / name for d in dirs if (d / name).is_file()), None)
+
+
+def gallery_input_hashes(root: Path, built: Path) -> dict:
+    out = sources_digest(root, GALLERY_SOURCES)
+    out.update({"assets_build/" + rel: file_hash(Path(built) / rel) for rel in gallery_assets()})
+    for name in H2_SCENE_MAPS:   # her scene clips are left out when a map is missing: a map extracted later must rebuild the pak (its size, not a hash of 100s of MB)
+        p = find_h2_map(root, name)
+        out["h2/" + name] = f"size:{p.stat().st_size}" if p else "missing"
+    return out
+
+
+def write_gallery_record(out_dir: Path, hashes: dict) -> None:
+    """build_gallery.py, after a full build: the input hashes it was made from (computed before it read them)."""
+    path = Path(out_dir) / GALLERY_RECORD
+    path.write_text(json.dumps({"version": 1, "inputs": hashes}, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+
+
+class SourceTimes:
+    """When a source file's content last changed: its file time, or for a clean tracked file the earlier of that and its last commit time
+    (a fresh clone stamps every file with the clone time, which would make every asset look older than its tools)."""
+
+    def __init__(self, root: Path, use_git: bool = True):
+        self.root = Path(root)
+        self.cache = {}
+        self.dirty = None   # None: no git (file times only)
+        if not use_git:
+            return
+        try:
+            r = subprocess.run(["git", "-C", str(self.root), "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True, timeout=60)
+            if r.returncode == 0:
+                self.dirty = {line[3:].strip().strip('"').split(" -> ")[-1] for line in r.stdout.splitlines() if len(line) > 3}
+        except (OSError, subprocess.SubprocessError):
+            self.dirty = None
+
+    def __call__(self, rel: str) -> float:
+        if rel in self.cache:
+            return self.cache[rel]
+        path = self.root / rel
+        t = path.stat().st_mtime if path.is_file() else 0.0
+        if self.dirty is not None and rel not in self.dirty and t:
+            try:
+                r = subprocess.run(["git", "-C", str(self.root), "log", "-1", "--format=%ct", "--", rel], capture_output=True, text=True, timeout=60)
+                if r.returncode == 0 and r.stdout.strip():
+                    t = min(t, float(r.stdout.strip()))
+            except (OSError, subprocess.SubprocessError, ValueError):
+                pass
+        self.cache[rel] = t
+        return t
+
+    def newest(self, rels):
+        """(time, rel) of the most recently changed of rels; (0, None) for none."""
+        best = (0.0, None)
+        for rel in rels:
+            t = self(rel)
+            if t > best[0]:
+                best = (t, rel)
+        return best
+
+
+def stamp(t: float) -> str:
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(t))
+
+
+def is_release(cdi, flag=False) -> bool:
+    return bool(flag or os.environ.get("DCE_RELEASE") == "1" or (cdi and RELEASE_NAME.match(Path(cdi).name)))
+
+
+# ------------------------------------------------------------------------------------------------ formats (custom_models.py, stdlib copies)
+def read_tagindex(data: bytes) -> list:
+    if len(data) < 8 or data[:4] != b"DCTI":
+        raise ValueError("not a DCTI file")
+    count, = struct.unpack_from("<I", data, 4)
+    out = []
+    for i in range(count):
+        cls, off, flags = struct.unpack_from("<4sII", data, 8 + 12 * i)
+        out.append((cls, data[off:data.index(b"\0", off)].decode("latin-1"), flags))
+    return out
+
+
+def read_rows(data: bytes, magic: bytes, fmt: str) -> list:
+    if len(data) < 8 or data[:4] != magic:
+        raise ValueError(f"not a {magic.decode()} file")
+    row = struct.Struct(fmt)
+    count, = struct.unpack_from("<I", data, 4)
+    if 8 + count * row.size > len(data):
+        raise ValueError("truncated table")
+    return [row.unpack_from(data, 8 + i * row.size) for i in range(count)]
+
+
+def terminal_bitmap_refs(blob: bytes) -> list:
+    """Tag ids the terminal's DCMD blob names (ff_terminal_model.tag_refs: each shader's tag and base bitmap, each detail map)."""
+    h = struct.unpack_from("<8H", blob, 4)
+    off = struct.unpack_from("<9I", blob, 36)
+    detail_off, detail_count = struct.unpack_from("<II", blob, 72)
+    refs = [struct.unpack_from("<I", blob, off[4] + i * 16 + rel)[0] for i in range(h[4]) for rel in (0, 8)]
+    refs += [struct.unpack_from("<I", blob, detail_off + i * 20)[0] for i in range(detail_count)]
+    return [t for t in refs if t not in (0, 0xFFFFFFFF)]
+
+
+def terminal_problem(folder: Path):
+    """None when the folder's tagindex.bin, models.pak and bitmaps.pak hold the buy terminal whole, else why not."""
+    try:
+        tags = read_tagindex((folder / "tagindex.bin").read_bytes())
+        models = {t: (o, s) for t, o, s in read_rows((folder / "models.pak").read_bytes(), b"DCMP", "<III")}
+        bitmaps = {r[0] for r in read_rows((folder / "bitmaps.pak").read_bytes(), b"DCBM", "<IIIHHHBBBBH8x")}
+    except (OSError, ValueError, struct.error) as error:
+        return f"cannot read its tag files ({error})"
+    mtag = next((i for i, (cls, name, _f) in enumerate(tags) if cls == b"edom" and name == FF_TERMINAL_MODEL), None)
+    if mtag is None:
+        return "no tagindex row"
+    if mtag not in models:
+        return f"tagindex row {mtag} but no models.pak row"
+    o, s = models[mtag]
+    with (folder / "models.pak").open("rb") as f:
+        f.seek(o)
+        blob = f.read(s)
+    try:
+        missing = [t for t in terminal_bitmap_refs(blob) if t < len(tags) and tags[t][0] == b"mtib" and t not in bitmaps]
+    except struct.error:
+        return "its models.pak row is truncated"
+    return f"bitmaps.pak lacks its bitmap(s) {', '.join(tags[t][1] for t in missing)}" if missing else None
+
+
+# ------------------------------------------------------------------------------------------------ the Cortana package signature
+def package_signatures(root: Path):
+    """(preferred_skin, preferred_tex) apply_preferred_models.py writes for a jiggle target from the tracked package, or None when the
+    package cannot be read. Mirrors apply_preferred_models.signature (rule + sha1[:12] + jiggle / body versions) and texture_signature."""
+    package = Path(root) / PACKAGE_REL
+    try:
+        raw = package.read_bytes()
+        with zipfile.ZipFile(package) as z:
+            files = {n: z.read(n) for n in z.namelist() if not n.endswith("/")}
+        meta = json.loads(files["actor.json"].decode("utf-8"))
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+        return None
+    versions = []
+    for name in ("jiggle_weights.py", "body_weights.py"):
+        m = re.search(r"(?m)^VERSION\s*=\s*(\d+)", (Path(root) / "tools" / "assets" / name).read_text(encoding="utf-8", errors="replace"))
+        versions.append(m.group(1) if m else "?")
+    rule = "explicit:" if "skin.json" in files else ("nearest:" if meta.get("skin") == "nearest" else None)
+    skin = (rule, hashlib.sha1(raw).hexdigest()[:12] + f"+jig{versions[0]}+body{versions[1]}")
+    h = hashlib.sha1()
+    for name in sorted(files):
+        if name.endswith((".obj", ".json")) and name != "actor.json":
+            continue
+        h.update(name.encode())
+        h.update(files[name])
+    h.update(json.dumps(meta.get("materials") or {}, sort_keys=True).encode())
+    return skin, h.hexdigest()[:12]
+
+
+# ------------------------------------------------------------------------------------------------ commands
+def stage_cmd():
+    return "python tools/assets/build_a10.py --stage-only"
+
+
+def rebake_cmd(map_name: str, steps) -> str:
+    """The command that rebuilds `steps` of a map and what must follow them (preferred models, impostor cards, the terminal copy)."""
+    steps = list(steps)
+    if map_name == "a10":
+        want = []
+        if "bitmaps" in steps:
+            want += ["bitmaps", "hud-sprites"]
+        if "models" in steps or "bitmaps" in steps:
+            want += ["models", "impostors", "custom-models", "preferred-models", "campaign-runtime", "placements", "cinematics", "scripted-impostors"]
+        want += [s for s in ("matfx",) if s in steps]
+        return "python tools/assets/build_a10.py --only " + ",".join(dict.fromkeys(want)) + "   (it restages)"
+    want = []
+    if "bitmaps" in steps:
+        want += ["bitmaps", "hud-sprites"]
+    if "models" in steps or "bitmaps" in steps:
+        want += ["models"] + (["preferred-models"] if map_name in CORTANA_MODELS else []) + ["impostors"]
+    want += [s for s in ("vehicle-collision", "matfx") if s in steps]
+    if map_name in FF_TERMINAL_COPIED and ("models" in steps or "bitmaps" in steps):
+        want.append("ff-terminal")
+    return f"python tools/assets/build_map.py --map {map_name} --only {','.join(dict.fromkeys(want))}, then {stage_cmd()}"
+
+
+def missing_h2_scene_maps(root: Path):
+    return [n for n in H2_SCENE_MAPS if find_h2_map(root, n) is None]
+
+
+def h2_extract_cmd(name: str) -> str:
+    disc = os.environ.get("HALO2_XISO") or "<your Halo 2 disc image>"
+    return f'python tools/audio/xiso.py extract "{disc}" maps/{name} export/h2/maps/{name}'
+
+
+def same_bytes(a: Path, b: Path) -> bool:
+    if a.stat().st_size != b.stat().st_size:
+        return False
+    with a.open("rb") as fa, b.open("rb") as fb:
+        while True:
+            x, y = fa.read(1 << 20), fb.read(1 << 20)
+            if x != y:
+                return False
+            if not x:
+                return True
+
+
+# ------------------------------------------------------------------------------------------------ the gallery
+def gallery_status(root: Path, built: Path, times: SourceTimes):
+    """[reasons gallery.pak must be built again]; [] when assets_build/gallery/disc1/gallery.pak is current."""
+    pak = Path(built) / "gallery" / "disc1" / "gallery.pak"
+    if not pak.is_file() or not (pak.parent / "gallery_shadow_proxy.pak").is_file():
+        return ["assets_build/gallery/disc1/gallery.pak (or its gallery_shadow_proxy.pak) is not built"]
+    rec_path = Path(built) / "gallery" / GALLERY_RECORD
+    if rec_path.is_file():
+        try:
+            old = json.loads(rec_path.read_text(encoding="utf-8")).get("inputs", {})
+        except ValueError:
+            old = {}
+        now = gallery_input_hashes(root, built)
+        # a Halo 2 scene map counts only when it ARRIVED (the pak lacks its clips); one gone since the build leaves the pak as good as it was
+        changed = sorted(k for k in now if old.get(k) != now[k] and not (k.startswith("h2/") and now[k] == "missing"))
+        return [f"{k} changed since gallery.pak was built (bake record)" for k in changed]
+    made = pak.stat().st_mtime
+    reasons = []
+    t, rel = times.newest(GALLERY_SOURCES)
+    if t > made:
+        reasons.append(f"{rel} ({stamp(t)}) is newer than gallery.pak ({stamp(made)})")
+    for rel in gallery_assets():
+        p = Path(built) / rel
+        if p.is_file() and p.stat().st_mtime > made:
+            reasons.append(f"assets_build/{rel} ({stamp(p.stat().st_mtime)}) is newer than gallery.pak ({stamp(made)})")
+    for name in H2_SCENE_MAPS:
+        p = find_h2_map(root, name)
+        if p and p.stat().st_mtime > made:
+            reasons.append(f"Halo 2 map {name} ({stamp(p.stat().st_mtime)}) arrived after gallery.pak ({stamp(made)}): her scene clips are not in it")
+    return reasons
+
+
+GALLERY_BUILD = "python tools/assets/build_gallery.py --all"
+
+
+# ------------------------------------------------------------------------------------------------ the checks
+def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gallery_only: bool = False, times: SourceTimes = None):
+    """-> (failures, warnings): lines naming map, file, why and the fix."""
+    disc, built, root = Path(disc), Path(built), Path(root)
+    bad, warn = [], []
+    times = times or SourceTimes(root)
+
+    # the disc root: the gallery (her viewer, the H2 Chief and OUTPOST's bodies read it outside the viewer too)
+    gpak = built / "gallery" / "disc1"
+    stale = gallery_status(root, built, times)
+    for reason in stale:
+        bad.append(f"gallery: gallery.pak: {reason}. Fix: {GALLERY_BUILD}, then copy assets_build/gallery/disc1/gallery*.pak to the disc root "
+                   f"({stage_cmd()} does it; tools/build-game.ps1 does both)")
+    if not stale:
+        for name in ("gallery.pak", "gallery_shadow_proxy.pak"):
+            staged = disc / name
+            if not staged.is_file():
+                bad.append(f"gallery: {name} is not staged in {disc}. Fix: {stage_cmd()}")
+            elif not same_bytes(staged, gpak / name):
+                bad.append(f"gallery: staged {name} differs from assets_build/gallery/disc1/{name} (stale stage or a hand copy). Fix: {stage_cmd()}")
+    missing = missing_h2_scene_maps(root)
+    if missing:
+        lines = [f"Halo 2 map {n} (her DREAMCAST MAGIC scene clips) is missing from export/h2/maps and DCE_H2_MAPS. Fix: {h2_extract_cmd(n)}"
+                 + ", then " + GALLERY_BUILD for n in missing]
+        (bad if release else warn).extend(lines)
+    if gallery_only:
+        return bad, warn
+
+    staged_maps = [m for m in MAPS if (disc / m / "map.bin").is_file()]
+    discs = {DISC_OF[m] for m in staged_maps}
+
+    # 1. Cortana: the H2 package with its current signature
+    sigs = package_signatures(root)
+    if sigs is None:
+        bad.append(f"cortana: {PACKAGE_REL} is missing or unreadable. Fix: python tools/assets/h2_cortana.py --no-preview, and commit the package")
     for map_name, model in CORTANA_MODELS.items():
         models_json = built / map_name / "models.json"
         if not models_json.is_file():
-            continue   # a map that is not built is not on the image either; check 2 catches a staged one
+            continue   # a map that is not built is not on the image either; the stage check catches a staged one
         rows = [r for r in json.loads(models_json.read_text(encoding="utf-8")) if r.get("name") == model]
+        fix = f"python tools/assets/apply_preferred_models.py --map {map_name}, then {stage_cmd()}"
         if not rows:
-            bad.append(f"{map_name}: no {model} row in models.json")
-        elif any(r.get("preferred") != PACKAGE for r in rows):
-            bad.append(f"{map_name}: {model} is the HALO CE Cortana (no H2 package applied). Run: python tools/assets/apply_preferred_models.py --map {map_name}")
+            bad.append(f"{map_name}: models.json: no {model} row. Fix: rebuild the map's models ({rebake_cmd(map_name, ['models'])})")
+            continue
+        if any(r.get("preferred") != PACKAGE for r in rows):
+            bad.append(f"{map_name}: models.pak: {model} is the HALO CE Cortana (no H2 package applied). Fix: {fix}")
+            continue
+        if sigs is None:
+            continue
+        (rule, body), tex = sigs
+        for r in rows:
+            skin = r.get("preferred_skin") or ""
+            if (skin != rule + body) if rule else not skin.endswith(body):
+                bad.append(f"{map_name}: models.pak: her model was built from another Cortana package or rig rule (preferred_skin {skin or 'none'}, "
+                           f"package {(rule or '') + body}). Fix: {fix}")
+            elif r.get("preferred_tex") != tex:
+                bad.append(f"{map_name}: bitmaps.pak: her textures were built from another package (preferred_tex {r.get('preferred_tex') or 'none'}, "
+                           f"package {tex}). Fix: {fix}")
+
+    # 2. the stage: every built map of the staged disc(s), byte for byte
     for map_name in MAPS:
-        src, dst = built / map_name / "models.pak", disc / map_name / "models.pak"
+        if (built / map_name / "models.pak").is_file() and DISC_OF[map_name] in discs and map_name not in staged_maps:
+            bad.append(f"{map_name}: the map is built but not staged in {disc}. Fix: {stage_cmd()}")
+    for map_name in staged_maps:
+        for rel in STAGED_SAME:
+            src, dst = built / map_name / rel, disc / map_name / rel
+            if src.is_file() and not dst.is_file():
+                bad.append(f"{map_name}: {rel} is built but not staged. Fix: {stage_cmd()}")
+            elif src.is_file() and not same_bytes(src, dst):
+                bad.append(f"{map_name}: staged {rel} differs from assets_build/{map_name}/{rel} (stale stage). Fix: {stage_cmd()}")
+    for folder in staged_maps + [f for f in FF_FOLDERS if (disc / f).is_dir()]:
+        host = FF_FOLDERS.get(folder, folder)
+        src = root / "tools" / "assets" / "outpost_arenas" / f"{host}.bin"
+        dst = disc / folder / "arenas.bin"
         if not src.is_file():
             continue
         if not dst.is_file():
-            bad.append(f"{map_name}: models.pak is built but not staged in {disc}")
-        elif sha1(src) != sha1(dst):
-            bad.append(f"{map_name}: staged models.pak differs from assets_build (stale stage). Run: python tools/assets/build_a10.py --stage-only")
+            bad.append(f"{folder}: arenas.bin is not staged (OUTPOST contracts need tools/assets/outpost_arenas/{host}.bin). Fix: {stage_cmd()}")
+        elif not same_bytes(src, dst):
+            why = "older than" if dst.stat().st_mtime < src.stat().st_mtime else "different from"
+            bad.append(f"{folder}: staged arenas.bin is {why} tools/assets/outpost_arenas/{host}.bin. Fix: {stage_cmd()}")
+
+    # 3. stale bakes: the generator files changed after the file was made
+    for map_name in staged_maps:
+        rec = read_record(built / map_name).get("steps", {})
+        stale_steps, unrecorded = {}, False
+        for rel, step in STEP_OUTPUTS:
+            staged = disc / map_name / rel
+            if not staged.is_file():
+                continue
+            if step in rec:
+                now = sources_digest(root, STEP_SOURCES[step])
+                changed = [k for k in now if rec[step].get("files", {}).get(k) != now[k]]
+                if changed:
+                    stale_steps.setdefault(step, []).append(f"{rel} was baked with another {', '.join(changed)} (bake record {rec[step].get('utc', '?')})")
+                continue
+            t, src = times.newest(STEP_SOURCES[step])
+            made = staged.stat().st_mtime
+            if t > made:
+                stale_steps.setdefault(step, []).append(f"{rel} ({stamp(made)}) is older than {src} ({stamp(t)})")
+            elif step == "models":
+                unrecorded = True
+        for step, why in stale_steps.items():
+            bad.append(f"{map_name}: {'; '.join(why)}. Fix: {rebake_cmd(map_name, [step])}")
+        if unrecorded and "models" not in stale_steps:
+            warn.append(f"{map_name}: models.pak has no bake record (made before records existed): its converter cannot be confirmed. "
+                        f"Re-bake to record it: {rebake_cmd(map_name, ['models'])}")
+
+    # 4. the buy terminal in every map that hosts a FIREFIGHT run or an OUTPOST contract
+    for folder in staged_maps + [f for f in FF_FOLDERS if (disc / f).is_dir()]:
+        host = FF_FOLDERS.get(folder, folder)
+        if host not in FF_TERMINAL_COPIED + FF_TERMINAL_NATIVE:
+            continue
+        why = terminal_problem(disc / folder)
+        if why:
+            fix = (rebake_cmd(host, ["models"]) if host in FF_TERMINAL_NATIVE else
+                   f"python tools/assets/build_map.py --map {host} --only ff-terminal, then {stage_cmd()}")
+            bad.append(f"{folder}: models.pak / tagindex.bin / bitmaps.pak: the FIREFIGHT buy terminal ({FF_TERMINAL_MODEL}): {why}. Fix: {fix}")
+
+    # 5. the disc root: the menu's difficulty icons, OUTPOST's story pictures
+    if staged_maps or (disc / "fonts.pak").is_file():
+        if not (disc / "difficulty.argb").is_file():
+            bad.append(f"menu: difficulty.argb (the difficulty skull icons) is not in {disc}. Fix: python tools/extract-menu-graphics.py, then {stage_cmd()}")
+        else:
+            t, src = times.newest(("tools/extract-menu-graphics.py",))
+            made = (disc / "difficulty.argb").stat().st_mtime
+            if t > made:
+                bad.append(f"menu: difficulty.argb ({stamp(made)}) is older than {src} ({stamp(t)}). Fix: python tools/extract-menu-graphics.py, then {stage_cmd()}")
+    pictures_dir = root / "docs" / "images" / "outpost"
+    art, staged_art = built / "story_art.pak", disc / "story_art.pak"
+    art_fix = f"python tools/assets/story_art.py, then {stage_cmd()}"
+    if not pictures_dir.is_dir():
+        warn.append("story art: docs/images/outpost is absent: story_art.pak is not checked against its pictures")
+    else:
+        pictures = [f"docs/images/outpost/{p.name}" for p in pictures_dir.iterdir() if p.is_file() and p.suffix.lower() in (".png", ".jpg", ".jpeg")]
+        if pictures and not art.is_file():
+            bad.append(f"story art: story_art.pak is not built ({len(pictures)} pictures in docs/images/outpost). Fix: {art_fix}")
+        elif art.is_file():
+            t, src = times.newest(pictures + ["tools/assets/story_art.py"])
+            if t > art.stat().st_mtime:
+                bad.append(f"story art: story_art.pak ({stamp(art.stat().st_mtime)}) is older than {src} ({stamp(t)}). Fix: {art_fix}")
+    if art.is_file() and staged_maps:
+        if not staged_art.is_file():
+            bad.append(f"story art: story_art.pak is built but not staged. Fix: {stage_cmd()}")
+        elif not same_bytes(art, staged_art):
+            bad.append(f"story art: staged story_art.pak differs from assets_build/story_art.pak (stale stage). Fix: {stage_cmd()}")
+    return bad, warn
+
+
+def parse(argv):
+    opts = {"root": ROOT, "cdi": None, "release": False, "gallery_only": False, "gallery_status": False, "built": None}
+    pos, it = [], iter(argv)
+    for a in it:
+        if a in ("--root", "--cdi", "--built"):
+            opts[a[2:]] = next(it, None)
+        elif a == "--release":
+            opts["release"] = True
+        elif a == "--gallery-only":
+            opts["gallery_only"] = True
+        elif a == "--gallery-status":
+            opts["gallery_status"] = True
+        elif a.startswith("-"):
+            raise SystemExit(f"verify_build_inputs: unknown option {a}\n" + __doc__)
+        else:
+            pos.append(a)
+    return pos, opts
+
+
+def main(argv) -> int:
+    pos, o = parse(argv[1:])
+    root = Path(o["root"])
+    release = is_release(o["cdi"], o["release"])
+    if o["gallery_status"]:
+        built = Path(o["built"]) if o["built"] else root / "assets_build"
+        reasons = gallery_status(root, built, SourceTimes(root))
+        missing = missing_h2_scene_maps(root)
+        for n in missing:
+            print(f"verify_build_inputs: {'ERROR' if release else 'WARNING'}: Halo 2 map {n} (her scene clips) is missing. Fix: {h2_extract_cmd(n)}")
+        if missing and release:
+            return 1
+        if reasons:
+            print("verify_build_inputs: gallery.pak must be built again:")
+            for r in reasons:
+                print("  - " + r)
+            return 3
+        print("verify_build_inputs: gallery.pak current")
+        return 0
+    if not pos:
+        print(__doc__)
+        return 2
+    disc = Path(pos[0])
+    built = Path(pos[1]) if len(pos) > 1 else (Path(o["built"]) if o["built"] else root / "assets_build")
+    t0 = time.time()
+    bad, warn = check(disc, built, root, release, o["gallery_only"])
+    for line in warn:
+        print("verify_build_inputs: WARNING: " + line)
     if bad:
-        print("verify_build_inputs: REFUSING TO BUILD")
+        print(f"verify_build_inputs: REFUSING TO BUILD ({len(bad)} problem(s){', release build' if release else ''})")
         for line in bad:
             print("  - " + line)
         return 1
-    print("verify_build_inputs: ok (Halo 2 Cortana in a10 b40 c40 d40, staged models.pak current)")
+    print(f"verify_build_inputs: ok ({'gallery only' if o['gallery_only'] else 'Halo 2 Cortana current, stage current, bakes current, terminal, disc root'}"
+          f"{', release build' if release else ''}; {time.time() - t0:.1f} s)")
     return 0
 
 

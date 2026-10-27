@@ -119,7 +119,7 @@ $(TARGET): $(OBJS) $(SH4ZAM_LIB)
 
 # Self-boot MIL-CD, including bootstrap, scrambled executable and both sessions.
 disc: h2-map $(TARGET) cutscene-profile-bake
-	"$(PYTHON)" tools/verify_build_inputs.py "$(DISC_ASSETS)"   # forbidden / stale inputs (the Halo CE Cortana, an unstaged models.pak): docs/BUILD.md "Strict build requirements"
+	"$(PYTHON)" tools/verify_build_inputs.py "$(DISC_ASSETS)" --cdi "$(CDI_OUT)"   # forbidden / stale inputs (the Halo CE Cortana, a stale stage or bake, the gallery; a numbered CDI_OUT = release rules): docs/BUILD.md "Strict build requirements", "Build self-checks"
 	@test -f "$(MENU_ASSETS)/music.dat" || (echo "Run python tools/extract-menu-audio.py first"; exit 1)
 	"$(PYTHON)" tools/scrub_build_identity.py "$(TARGET)"   # the KOS banner carries user@host:/path; same-length scrub, fails on any identity string left in the ELF
 	$(if $(DISC_SORT_ON),"$(PYTHON)" tools/disc_sort.py "$(DISC_ASSETS)" "$(DISC_SORT_FILE)")
@@ -135,6 +135,7 @@ gallery:
 
 gallery-disc: $(TARGET)
 	@test ! -e "$(CDI_OUT)" || { echo "gallery: $(CDI_OUT) exists; give another CDI_OUT (an image is never overwritten)"; exit 1; }
+	"$(PYTHON)" tools/verify_build_inputs.py "$(DISC_ASSETS)" --gallery-only   # the staged gallery.pak is the current build (docs/BUILD.md "Build self-checks")
 	"$(PYTHON)" tools/stage_gallery.py "$(DISC_ASSETS)" "$(GALLERY_STAGE)"
 	"$(PYTHON)" tools/scrub_build_identity.py "$(TARGET)"
 	"$(MKDCDISC)" -e "$(TARGET)" -D "$(GALLERY_STAGE)" -o "$(CDI_TMP)" -n "HALO DCE GALLERY" -s "HALODCEG01" --allow-overwrite

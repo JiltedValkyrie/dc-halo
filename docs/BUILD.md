@@ -131,6 +131,22 @@ Every image that leaves the machine, tester or dev, obeys all of these. They exi
 7. **Tests before the image:** `python -m unittest discover -s tests` (or the suites for the touched files) and the KOS compile of touched objects. Report failures; do not hide them.
 8. **Nobody boots the emulator but the user.** An image is "built", never "verified", until she says so.
 
+## Build self-checks (the user's ruling 2026-10-27: every numbered image verifies itself)
+
+`tools/build-game.ps1` and `make disc` check their own inputs, so an image is never made from a stale or hand-patched asset. Each failure names the map, the file, why, and the exact command that fixes it; nothing is bypassed.
+
+- **Cortana package:** the package is tracked in git, so the build never rewrites it. `build-game.ps1` runs `tools/assets/h2_cortana.py --no-preview --out build/cortana_check.dcactor` and stops when those bytes differ from `import/prefer/characters/cortana/cortana.dcactor` (the zip has fixed timestamps: the same code and disc give the same bytes). Fix: `python tools/assets/h2_cortana.py --no-preview`, then commit the regenerated package.
+- **gallery.pak:** no map build makes it. `build-game.ps1` asks `tools/verify_build_inputs.py --gallery-status`; when an input changed it runs `python tools/assets/build_gallery.py --all`, and it copies `assets_build/gallery/disc1/gallery.pak` + `gallery_shadow_proxy.pak` into `assets_build/disc` after the restage. A full gallery build writes `assets_build/gallery/gallery_inputs.json` (the hashes of its tools, `src/gallery.h`, the Cortana package and the built map files it reads, and which Halo 2 scene maps were there); without that record the file times decide.
+- **`make disc` (`tools/verify_build_inputs.py`, standard library only, read only, a few seconds) refuses the image when:**
+  - a10, b40, c40 or d40 holds Halo CE's Cortana, or her model / textures carry another package's signature than the tracked package (`preferred_skin`, `preferred_tex` in `models.json`). Fix: `apply_preferred_models.py --map <map>`, then `build_a10.py --stage-only`;
+  - a built map of the disc is not staged, or a staged `models.pak`, `bitmaps.pak`, `tagindex.bin`, `anims.pak`, `vehcoll.pak`, `vehfeat.pak`, `sfx/matfx.bin` differs from `assets_build/<map>`, or a staged `arenas.bin` (also `ffc40/`, `ffmaw/`) differs from `tools/assets/outpost_arenas/<map>.bin`. Fix: `build_a10.py --stage-only`;
+  - a staged `models.pak`, `bitmaps.pak`, `vehcoll.pak` / `vehfeat.pak` or `sfx/matfx.bin` is older than its generator (`verify_build_inputs.py STEP_SOURCES`: `convert_models.py` + `texanim.py` + `custom_models.py`, `convert_bitmaps.py`, `convert_vehicle_collision.py`, `export_matfx.py`). `build_map.py` and `build_a10.py` write `assets_build/<map>/bake_record.json` (the generator hashes) after each of those steps; with a record the hashes decide, without one the times do (a clean tracked file counts from its last commit, so a fresh clone does not look newer than its assets), and a `models.pak` without a record is a warning that names the re-bake;
+  - the FIREFIGHT / OUTPOST buy terminal (`h computer bank`) is not whole (tagindex, models.pak, bitmaps.pak) in a30, b30, b40, c10, c20, c40, d20 (the `ff-terminal` step) or a10, d40 (their own tags);
+  - the disc root lacks `difficulty.argb` (`tools/extract-menu-graphics.py`), its `gallery.pak` is stale or not the built one, or `story_art.pak` is older than `docs/images/outpost` or not the built one (no pictures folder: a warning);
+  - a **numbered** image (`CDI_OUT` named `halo-dce-v<M.m.p>-b<N>...cdi`, or `DCE_RELEASE=1`) lacks the Halo 2 maps of her scene clips (`05b_deltatowers.map`, `07b_forerunnership.map`, `08b_deltacontrol.map` in `export/h2/maps` or `DCE_H2_MAPS`): the message gives `python tools/audio/xiso.py extract "<your Halo 2 disc image>" maps/<name> export/h2/maps/<name>`. Any other build gets a warning.
+- `make gallery` checks the staged gallery the same way (`verify_build_inputs.py --gallery-only`).
+- Read only, against any tree: `python tools/verify_build_inputs.py assets_build/disc assets_build --cdi out/halo-dce-v<M.m.p>-b<N>.cdi` lists everything a numbered build would refuse.
+
 ## Logo and menu labels
 
 Edit `assets_editable/halo-logo.png` (640x256 transparent PNG), then rebuild. Extraction preserves edits; `halo-logo-original.png` is the untouched backup.

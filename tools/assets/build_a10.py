@@ -110,6 +110,7 @@ def run(step, profile_path=None):
     if step in ("campaign-runtime", "placements", "cinematics") and profile_path:
         command.extend(("--profile", str(profile_path)))
     subprocess.run(command, check=True)
+    build_map.record_bake("a10", step, t)   # bake_record.json: the generator hashes (tools/verify_build_inputs.py STEP_SOURCES)
     print(f"   {step} done in {time.time() - t:.0f}s", flush=True)
 
 
