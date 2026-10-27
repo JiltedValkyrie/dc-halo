@@ -27,9 +27,8 @@ tools/bin/
 .vscode/
 __pycache__/
 
-# 3D exchange with the artist (export/3d = from disc, import/3d = hand-decimated results)
+# 3D exchange with the artist: export/3d = from disc (ignored); import/ = her hand-cut results and the Cortana package, TRACKED since 2026-10-26 (private repo, her ruling: the developers need it for perf runs; copyright cleanup comes later)
 export/
-import/
 assets_editable/cutscene-editor/
 assets_editable/dce-map-editor/
 

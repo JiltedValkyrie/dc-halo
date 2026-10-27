@@ -1,0 +1,12 @@
+newmtl hull_darkened
+Kd 0.8 0.8 0.8
+map_Kd ../../../vehicles/scorpion/textures/scorpion_body_1590.png
+
+newmtl hull_non_reflective
+Kd 0.8 0.8 0.8
+map_Kd ../../../vehicles/scorpion/textures/scorpion_body_1590.png
+
+newmtl hull_reflective
+Kd 0.8 0.8 0.8
+map_Kd ../../../vehicles/scorpion/textures/scorpion_body_1590.png
+

@@ -1,0 +1,8 @@
+newmtl wraith_diffuse
+Kd 0.8 0.8 0.8
+map_Kd ../../../vehicles/wraith/textures/wraith_1927.png
+
+newmtl wraith_shiny
+Kd 0.8 0.8 0.8
+map_Kd ../../../vehicles/wraith/textures/wraith_1927.png
+

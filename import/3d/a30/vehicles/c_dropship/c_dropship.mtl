@@ -1,0 +1,8 @@
+newmtl c_dropship
+Kd 0.8 0.8 0.8
+map_Kd ../../../vehicles/c_dropship/textures/c_dropship_1649.png
+
+newmtl c_dropship_fresnel
+Kd 0.8 0.8 0.8
+map_Kd ../../../vehicles/c_dropship/textures/c_dropship_1649.png
+

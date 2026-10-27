@@ -1,0 +1,84 @@
+newmtl eyes_charles
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\face_charles_219.png
+
+newmtl eyes_chris
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\face_chris_224.png
+
+newmtl eyes_johnson_sarge
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\face_johnson_sarge_443.png
+
+newmtl eyes_marcus
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\face_marcus_215.png
+
+newmtl eyes_matt
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\face_matt_228.png
+
+newmtl eyes_rob
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\face_rob_232.png
+
+newmtl eyes_shiek
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\face_shiek_236.png
+
+newmtl face_charles
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\face_charles_219.png
+
+newmtl face_chris
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\face_chris_224.png
+
+newmtl face_johnson_sarge
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\face_johnson_sarge_443.png
+
+newmtl face_marcus
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\face_marcus_215.png
+
+newmtl face_matt
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\face_matt_228.png
+
+newmtl face_rob
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\face_rob_232.png
+
+newmtl face_shiek
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\face_shiek_236.png
+
+newmtl marine_arms
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\marine_arms_427.png
+
+newmtl marine_arms_johnson
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\marine_arms_johnson_441.png
+
+newmtl marine_hats
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\marine_hats_439.png
+
+newmtl marine_helmet
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\marine_helmet_422.png
+
+newmtl marine_hud
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\marine_helmet_hud_425.png
+
+newmtl marine_legs
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\marine_legs_430.png
+
+newmtl marine_torso
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\marine_torso_433.png
+

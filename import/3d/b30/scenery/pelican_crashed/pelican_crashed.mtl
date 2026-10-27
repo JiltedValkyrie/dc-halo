@@ -1,0 +1,12 @@
+newmtl bay_cargo_net
+Kd 0.8 0.8 0.8
+map_Kd ../../../scenery/pelican_crashed/textures/pelican_bay_198.png
+
+newmtl hull
+Kd 0.8 0.8 0.8
+map_Kd ../../../scenery/pelican_crashed/textures/pelican_192.png
+
+newmtl pelican_bay
+Kd 0.8 0.8 0.8
+map_Kd ../../../scenery/pelican_crashed/textures/pelican_bay_198.png
+
