@@ -130,14 +130,17 @@ class LevelWiring(unittest.TestCase):
         cull = regions.index("if (pose_part_culled(m, part)) continue;")
         self.assertLess(regions.index("if (!t && kind != 4 && !sh4) { draw_part_missing = 1; continue; }"), cull)   # the texture lookup keeps its side effects (a SH4DER-DC group has none: untextured)
         self.assertLess(cull, regions.index("prim_world(header)"))
-        self.assertLess(cull, regions.index("draw_part(m, part, use_lighting"))
+        self.assertLess(cull, regions.index("draw_part(m, part, use_lighting", cull))
+        # 2026-10-26 (3123c81): the viewer's Cortana RIM pass (cortana_shade.rim_pass) draws before the texture lookup and tests its part first too
+        rim = regions.index("if (cortana_shade.rim_pass) {")
+        self.assertLess(regions.index("if (kind != 1 || pose_part_culled(m, part)) continue;", rim), regions.index("draw_part(m, part, use_lighting", rim))
         env = function("draw_env_part")
         self.assertLess(env.index("pose_part_culled(m, mesh ? (mesh == 2 ? alt2 : alt1) : part)"), env.index("pvr_prim(&header"))
         ring = function("draw_ring_part")
         self.assertLess(ring.index("pose_part_culled(m, part)"), ring.index("pvr_prim(&header"))
         matcap = function("draw_matcap_part")
         self.assertLess(matcap.index("pose_part_culled(m, part)"), matcap.index("pvr_prim(&matcap_hdr"))
-        self.assertEqual(len(re.findall(r"\bpose_part_culled\(", SOURCE)), 7)   # definition + draw_regions + env + ring + matcap + the shield flare part + the viewer's bump pass part (DREAMCAST MAGIC, 0206f4a)
+        self.assertEqual(len(re.findall(r"\bpose_part_culled\(", SOURCE)), 8)   # definition + draw_regions + env + ring + matcap + the shield flare part + the viewer's bump pass part (DREAMCAST MAGIC, 0206f4a) + the viewer's Cortana RIM pass (2026-10-26, 3123c81)
 
     def test_draw_part_is_untouched(self):
         part = function("draw_part")

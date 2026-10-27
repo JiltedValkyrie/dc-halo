@@ -260,7 +260,9 @@ class LevelGlueTests(unittest.TestCase):
         start = LEVEL.index("static int actor_move(void *user,float pos[3],const float delta[3]) {")
         move = LEVEL[start:LEVEL.index("\n}\n", start)]
         self.assertIn("if(amove_on()) {", move)
-        self.assertIn("pos[2]+=COLL_RADIUS;\n        blocked=move_body(pos,delta,COLL_HEAD);\n        coll_ground(pos,.4f);pos[2]-=COLL_RADIUS;", move)
+        # 2026-10-26 (e570570): the fallback raises hull_body_on around move_body so the vehicle hulls are walls in the flat arenas (firefight_extra_trace); the move itself is unchanged
+        self.assertIn("pos[2]+=COLL_RADIUS;\n        hull_body_on=1;   /* the flat arenas: the vehicle hulls are walls (firefight_extra_trace) */\n"
+                      "        blocked=move_body(pos,delta,COLL_HEAD);\n        hull_body_on=0;\n        coll_ground(pos,.4f);pos[2]-=COLL_RADIUS;", move)
         slot = LEVEL[LEVEL.index("static int actor_move_slot(void *user,int slot,float pos[3],const float delta[3]) {"):]
         slot = slot[:slot.index("\n}\n")]
         self.assertIn("if(!amove_on() || slot<0 || slot>=GP_MAX_ACTORS) return actor_move(user,pos,delta);", slot)

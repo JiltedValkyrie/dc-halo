@@ -45,7 +45,8 @@ class WiringTests(unittest.TestCase):
         self.assertIn("placement_lod_mode(&lod_in)", body)
         # the old character-only gate is gone: the rule sees every model, and only heroes / movie stars are exempt
         self.assertNotIn("mode == IMPOSTOR_DRAW_NEAR && m->character && !m->hero", body)
-        self.assertRegex(body, r"\.exempt = m->hero \|\| \(cinema_mode && pl->movie_star\)")
+        # 2026-10-26 (abdcc61, 3123c81): OUTPOST / FIREFIGHT lowest tier (props, pickups, vehicles, lowest-model enemies) is exempt too, so an editor HIGH cannot undo it
+        self.assertRegex(body, r"\.exempt = m->hero \|\| \(firefight_mode && m->ff_low_far && !cinema_mode\) \|\| \(cinema_mode && pl->movie_star\) \|\| ff_lowest_tier\(pl\),")
         self.assertRegex(body, r"\.character = m->character")
         self.assertRegex(body, r"\.auto_low = actor_tris_low \|\| dist2 > ACTOR_LOW_DISTANCE \* ACTOR_LOW_DISTANCE")
         self.assertRegex(body, r"\.list_full = choice\.list_full")          # 'high' still yields when the object share is spent
