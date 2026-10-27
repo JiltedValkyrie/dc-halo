@@ -167,7 +167,7 @@ float shadow_foot_quad(const shadow_foot_t *f, const float axis_hint[3], const f
  * (hardware adaptation: 4 vertices a layer a foot; the cones past it are the single main cone as before). These numbers are the library's
  * (third_party/sh4dow-dc sh4dow_foot_layer_weight / sh4dow_foot_layer_distinct; tests/sh4dow_foot_parity.c keeps the two equal). */
 /* The tiers (her ruling 2026-10-25): "Each character gets one cone per foot bone, so all bipeds get 2 cones on FAIRY. FAIRY high gives them up to 8 because of up to 4
- * lights": cones = feet x lights. FOGGY HILL (LOW): one cone a foot (the main light), to SHADOW_FAIRY_RANGE. FAIRY, FOGGY HILL (HIGH), and CALIBUR / WORLD SERIES for the
+ * lights": cones = feet x lights. FAIRY, both FOGGY HILL values (LOW too since her ruling 2026-10-26, one cone a foot before), and CALIBUR / WORLD SERIES for the
  * characters past their volume range (they take FAIRY's behaviour): within SHADOW_FOOT_LAYER_RANGE, half of SHADOW_FAIRY_RANGE, up to SHADOW_FOOT_LIGHTS lights a foot,
  * the main one included (8 cones for a biped); past it to the full range one cone a foot ("too far to tell much in 480p"). menu.c video_shadow_layers says which values. */
 #define SHADOW_FOOT_LIGHTS 4               /* lights a foot at most, the main cone's included: SHADOW_FOOT_LIGHTS - 1 extra layers */
