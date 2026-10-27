@@ -1,0 +1,216 @@
+# THE LONG WATCH - OUTPOST ending song (track 4 of 4). Full score, every instrument, with lyrics.
+# The chorus IS her theme sung: 4 lines x 7 syllables = 28 syllables on the 28-note theme
+# (A, A', B, B'), one syllable per note. The verses and the bridge are new melody in the same mode.
+# Every lyric line comes from the OUTPOST story text (tools/assets/outpost_story/*.txt,
+# src/firefight_bots.h): the room with a door, the name by the hatch, "It held", "Hold the door.
+# Hold the line.", the chalk, "Slow water wins", "still here", the tug, the girl of twelve, the
+# letter read twice on Pellam Dock, Command naming no one, "I write it down so it happened",
+# the number on the bunk, the name on the roster, the sergeant keeping the chalk.
+# Score in C: every pitch is the sounding pitch (tenors and contrabasses use octave clefs).
+# 3/4, q = 80: every bar lasts 2.25 s, 100 bars = 225 s = the ACE-Step duration.
+# Final chorus (the climax: slow drums, warm brass, full choir) starts at bar 65 = 2:24 (0.64).
+
+title: THE LONG WATCH
+subtitle: OUTPOST ending song
+composer: Jilted Valkyrie
+rights: Copyright (c) 2026 Jilted Valkyrie
+
+part voice "Voice (contralto)" "V." clef=treble program=54 low=E3 high=E5 match=Contralto sound=voice.alto
+part hn "Horns (a4)" "Hn." clef=bass program=61 low=B1 high=F5 match="Horn in F" sound=brass.french-horn ensemble
+part tbn "Trombones and Tuba" "Tbn." clef=bass program=58 low=D1 high=F4 match=Trombones sound=brass.trombone ensemble
+part timp "Timpani (E2 A2 B2 D3)" "Timp." clef=bass program=48 low=D2 high=C4 match=Timpani sound=drum.timpani
+part drums "Gran Cassa and Low Toms" "Perc." clef=perc perc program=1
+part pno "Piano (right hand)" "Pno. R" clef=treble program=1 low=A0 high=C8 match=Piano sound=keyboard.piano
+part pnol "Piano (left hand)" "Pno. L" clef=bass program=1 low=A0 high=C8 match=Piano sound=keyboard.piano
+part ten "Choir: Tenors" "T." clef=treble8 program=53 low=C3 high=B4 match=Tenors sound=voice.tenor ensemble
+part bas "Choir: Basses" "B." clef=bass program=53 low=E2 high=E4 match=Basses sound=voice.bass ensemble
+part vln1 "Violins I" "Vn. I" clef=treble program=49 low=G3 high=E7 match=Violins sound=strings.violin ensemble
+part vln2 "Violins II" "Vn. II" clef=treble program=49 low=G3 high=E7 harm match=Violins sound=strings.violin ensemble
+part vla "Violas" "Va." clef=alto program=49 low=C3 high=E6 harm match=Violas sound=strings.viola ensemble
+part vc "Cellos" "Vc." clef=bass program=43 low=C2 high=A5 match=Violoncellos sound=strings.cello ensemble
+part cb "Contrabasses" "Cb." clef=bass8 program=44 low=E1 high=G4 match=Contrabasses sound=strings.contrabass ensemble
+
+at 1: time=3/4 tempo=80@q key=E dorian mark=Intro_piano_plays_her_theme
+at 9: mark=Verse_1
+at 25: mark=Chorus_her_theme_sung
+at 41: mark=Verse_2_cello_and_horns
+at 57: mark=Bridge
+at 65: mark=Final_chorus_slow_drums_warm_brass
+at 81: mark=Tag
+at 89: mark=Amen
+
+chords 1: Em | Emmaj7 Em7 - | Em6 | G A - | Em - B | Cmaj7 | G | B D -
+chords 9: Em | C | G | Em | D | Bm | G - A | B | Em | C | G | C | D | Bm | Bm | Em
+chords 25: Em | Emmaj7 Em7 - | Em6 | G A - | Em - B | Cmaj7 | G | B D - | Em | F#/A# Em/G - | D - C | B | Am | C | Em/B F#/A# - | B
+chords 41: Em | C | G | Em | D | Bm | G - A | B | Em | C | G | C | D | Bm | Bm | Em
+chords 57: C | D | Em | Em | C | D | B | B
+chords 65: Em | Emmaj7 Em7 - | Em6 | G A - | Em - B | Cmaj7 | G | B D - | Em | F#/A# Em/G - | D - C | B | Am | C | Em/B F#/A# - | B
+chords 81: Em | Emmaj7 Em7 - | Em6 | G A - | Em - B | Cmaj7 | G | B D -
+chords 89: Am | C | Em/B F#/A# - | B | A/E | A/E | E5 | E5 | E5 | E5 | E5 | E5
+
+# Piano right hand: broken chords in eighths, one macro per bar (three-chord bars change on the beat)
+def aEm: G4:e B4:e E5:e B4:e G4:e B4:e
+def aC: G4:e C5:e E5:e C5:e G4:e C5:e
+def aG: G4:e B4:e D5:e B4:e G4:e B4:e
+def aD: F#4:e A4:e D5:e A4:e F#4:e A4:e
+def aBm: F#4:e B4:e D5:e B4:e F#4:e B4:e
+def aB: F#4:e B4:e D#5:e B4:e F#4:e B4:e
+def aAm: E4:e A4:e C5:e A4:e E4:e A4:e
+def aCmaj7: G4:e B4:e E5:e B4:e G4:e B4:e
+def aEm6: G4:e B4:e C#5:e B4:e G4:e B4:e
+def aGGA: G4:e B4:e D5:e B4:e A4:e C#5:e
+def aLC: G4:e D#5:e B4:e D5:e G4:e D5:e
+def aGAA: G4:e D5:e A4:e C#5:e E5:e C#5:e
+def aEEB: G4:e B4:e E5:e B4:e F#4:e B4:e
+def aBDD: F#4:e D#5:e A4:e D5:e F#4:e A4:e
+def aFEE: A#4:e C#5:e G4:e B4:e E5:e B4:e
+def aDDC: F#4:e A4:e D5:e A4:e G4:e C5:e
+def aEFF: G4:e E5:e A#4:e C#5:e F#5:e C#5:e
+# Piano left hand: bass octaves
+def lEm: [E2,E3]:h.
+def lC: [C2,C3]:h.
+def lG: [G1,G2]:h.
+def lD: [D2,D3]:h.
+def lBm: [B1,B2]:h.
+def lB: [B1,B2]:h.
+def lAm: [A1,A2]:h.
+def lGGA: [G1,G2]:h [A1,A2]:q
+def lEEB: [E2,E3]:h [B1,B2]:q
+def lBDD: [B1,B2]:q [D2,D3]:h
+def lGAA: [G1,G2]:q [A1,A2]:h
+def lFEE: [A#1,A#2]:q [G1,G2]:h
+def lDDC: [D2,D3]:h [C2,C3]:q
+def lEFF: [B1,B2]:q [A#1,A#2]:h
+# Left-hand arpeggios for the intro and the tag
+def introL: E2:e B2:e E3:e G3:e E3:e B2:e | E2:e B2:e D3:e B2:e G3:e B2:e | E2:e B2:e C#3:e G3:e C#3:e B2:e | G2:e D3:e A2:e E3:e A3:e E3:e | E2:e B2:e E3:e G3:e B1:e F#2:e | C2:e G2:e B2:e E3:e B2:e G2:e | G1:e D2:e G2:e B2:e G2:e D2:e | B1:e F#2:e D2:e A2:e D3:e A2:e |
+
+# ---- Voice: verses close and human, choruses on her theme
+voice: (R |)*7 r:h B3:q=We |
+voice: !mf E4:h=built D4:q=a | E4:h=room F#4:q=from | G4:h=what F#4:q=was | E4:h=left, B3:q=A |
+voice: D4:h=door E4:q=that | F#4:h=shuts E4:q=a- | D4:h=gainst C#4:q=the | B3:h=cold. B3:q=A |
+voice: E4:h=name D4:q=was | E4:h=scratched G4:q=be- | B4:h=side A4:q=the | G4:h=hatch; G4:q=I |
+voice: F#4:h=said E4:q=his | D4:h=name C#4:q=a- | D4:h=loud. B3:q=It | E4:h.=held. |
+voice: !mf E4:h.=Hold | D#4:q=the D4:h=door | C#4:q=and B3:h=hold | D4:q=the C#4:h=line, |
+voice: E4:h=Rest D#4:q=your | B3:h.=eyes, | B3:q=the D4:h=watch | D#4:q=is D4:h=mine. |
+voice: B4:h.=Chalk | A#4:q=it G4:h=white | F#4:q=when A4:q=it G4:q=is | D#4:h.=done. |
+voice: A4:q=Slow G4:q=wa- A4:q=ter | C5:h.=wins. | B4:q=We're A#4:h=still | B4:h=here. !mf B3:q=A |
+voice: E4:h=tug D4:q=is | E4:h=wait- F#4:q=ing | G4:h=for F#4:q=the | E4:h=word, B3:q=A |
+voice: D4:h=girl E4:q=of | F#4:h=twelve E4:q=is | D4:h=ask- C#4:q=ing | B3:h=when, B3:q=A |
+voice: E4:h=let- D4:q=ter, | E4:h=read G4:q=twice | B4:h=on A4:q=the | G4:h=dock, G4:q=We |
+voice: F#4:h=hold E4:q=the | D4:h=door C#4:q=so | D4:h=they B3:q=can | E4:h.=sleep. |
+voice: !mf E4:e=Com- G4:q=mand G4:e=sent C5:q=thanks | D5:e=and C5:q=named B4:e=no A4:q=one. |
+voice: B4:e=I E5:q=write D5:e=it B4:q=down, | G4:e=so A4:e=it B4:q=hap- A4:q=pened. |
+voice: !cresc G4:e=A E5:q=num- D5:e=ber C5:q=paint- | A4:e=ed D5:q=on C#5:e=a D5:q=bunk, |
+voice: F#4:e=a D#5:q=name C#5:e=up- B4:q=on | A#4:e=the B4:q.=ros- F#4:q=ter. |
+voice: !f E4:h.=Hold | D#4:q=the D4:h=door | C#4:q=and B3:h=hold | D4:q=the C#4:h=line, |
+voice: E4:h=Rest D#4:q=your | B3:h.=eyes, | B3:q=the D4:h=watch | D#4:q=is D4:h=mine. |
+voice: B4:h.=Ev- | A#4:q=ry G4:h=place | F#4:q=is A4:q=chalked G4:q=in | D#4:h.=white. |
+voice: A4:q=She G4:q=keeps A4:q=the | C5:h.=chalk. | B4:q=We're A#4:h=still | B4:h.=here. |
+voice: !mp E4:h.=Hold | D#4:q=the D4:h=door | C#4:q=and B3:h=hold | D4:q=the C#4:h=line, |
+voice: !mp E4:h=Rest D#4:q=your | B3:h.=eyes, | B3:q=the D4:h=watch | D#4:q=is D4:h=mine. |
+voice: (R |)*12
+
+# ---- Horns: soft pads in verse 2, the bridge build, warm chords in the final chorus
+hn: (R |)*48
+hn: !mp [E3,B3]:h. | [E3,G3]:h. | [D3,G3]:h. | [E3,G3]:h. | [D3,F#3]:h. | [D3,F#3]:h. | [D3,F#3]:h. | [E3,G3]:h. |
+hn: !mp !cresc [C3,G3]:h. | [D3,A3]:h. | [E3,B3]:h. | [E3,B3]:h. | [E3,G3,C4]:h. | [F#3,A3,D4]:h. | [F#3,B3,D#4]:h. | [F#3,B3,D#4]:h. |
+hn: !f [G3,B3]:h. | [G3,B3]:h. | [G3,C#4]:h. | [G3,B3]:q [A3,C#4]:h | [G3,B3]:h [F#3,B3]:q | [G3,B3]:h. | [G3,B3]:h. | [F#3,B3]:q [F#3,A3]:h | [G3,B3]:h. | [F#3,A#3]:q [G3,B3]:h | [F#3,A3]:h [E3,G3]:q | [F#3,B3]:h. | [E3,A3]:h. | [E3,G3]:h. | [G3,B3]:q [F#3,A#3]:h | [F#3,B3]:h. |
+hn: (R |)*6 !mp [D3,G3]:h. | [F#3,B3]:q [F#3,A3]:h |
+hn: (R |)*4 !mp [C#3,E3]:h.~ | [C#3,E3]:h. | !p [B2,E3]:h.~ | [B2,E3]:h.~ | [B2,E3]:h.~ | [B2,E3]:h. | R | R |
+
+# ---- Trombones and tuba: warm roots under the final chorus only
+tbn: (R |)*64
+tbn: !mf [E2,B2]:h. | [E2,B2]:h. | [E2,B2]:h. | [G2,D3]:q [A2,E3]:h | [E2,B2]:h [B1,F#2]:q | [C2,G2]:h. | [G2,D3]:h. | [B1,F#2]:q [D2,A2]:h | [E2,B2]:h. | [A#1,F#2]:q [G2,D3]:h | [D2,A2]:h [C2,G2]:q | [B1,F#2]:h. | [A1,E2]:h. | [C2,G2]:h. | [B1,F#2]:q [A#1,F#2]:h | [B1,F#2]:h. |
+tbn: (R |)*20
+
+# ---- Timpani and drums: the slow drums of the final chorus
+timp: (R |)*62 !mp !cresc B2:h.+trem | B2:h.+trem |
+timp: !f E2:q+acc r:h | R | E2:q r:h | R | E2:q r:h | R | B2:q r:h | R | E2:q r:h | R | D3:q r:h | R | A2:q r:h | R | B2:q r:h | R |
+timp: (R |)*14 !p E2:h.+trem | E2:h.+trem | (R |)*4
+drums: (R |)*63 !mp !cresc gran:h.+trem |
+drums: !f ( gran:q+acc r:q ltom:q | )*16
+drums: (R |)*14 !p gran:q r:h | (R |)*5
+
+# ---- Piano: the main instrument (Halo 3 One Final Effort, Halo 2 Unforgotten)
+pno: !mf @espressivo [E4,E5]:h. | [D#4,D#5]:q [D4,D5]:h | [C#4,C#5]:q [B3,B4]:h | [D4,D5]:q [C#4,C#5]:h |
+pno: [E4,E5]:h [D#4,D#5]:q | [B3,B4]:h. | [B3,B4]:q [D4,D5]:h | [D#4,D#5]:q [D4,D5]:h |
+pno: !mp $aEm | $aC | $aG | $aEm | $aD | $aBm | $aGGA | $aB | $aEm | $aC | $aG | $aC | $aD | $aBm | $aBm | $aEm |
+pno: !mf $aEm | $aLC | $aEm6 | $aGAA | $aEEB | $aCmaj7 | $aG | $aBDD | $aEm | $aFEE | $aDDC | $aB | $aAm | $aC | $aEFF | $aB |
+pno: !mp $aEm | $aC | $aG | $aEm | $aD | $aBm | $aGGA | $aB | $aEm | $aC | $aG | $aC | $aD | $aBm | $aBm | $aEm |
+pno: !mf !cresc ( [C4,E4,G4]:q )*3 | ( [D4,F#4,A4]:q )*3 | ( [E4,G4,B4]:q )*3 | ( [E4,G4,B4]:q )*3 | ( [E4,G4,C5]:q )*3 | ( [F#4,A4,D5]:q )*3 | ( [F#4,B4,D#5]:q )*3 | ( [F#4,B4,D#5]:q )*3 |
+pno: !f [E4,G4,B4,E5]:h. | [D#4,G4,B4]:q [D4,G4,B4]:h | [E4,G4,C#5]:h. | [D4,G4,B4]:q [C#4,E4,A4]:h |
+pno: [E4,G4,B4]:h [D#4,F#4,B4]:q | [E4,G4,B4]:h. | [D4,G4,B4]:h. | [D#4,F#4,B4]:q [D4,F#4,A4]:h |
+pno: [E4,G4,B4,E5]:h. | [C#4,F#4,A#4]:q [E4,G4,B4]:h | [D4,F#4,A4]:h [C4,E4,G4]:q | [D#4,F#4,B4]:h. |
+pno: [C4,E4,A4]:h. | [C4,E4,G4,C5]:h. | [E4,G4,B4]:q [C#4,F#4,A#4]:h | [D#4,F#4,B4]:h. |
+pno: !mp [G4,B4,E5]:h. | [G4,B4,D5]:h. | [G4,B4,C#5]:h. | [G4,B4,D5]:q [A4,C#5,E5]:h | [G4,B4,E5]:h [F#4,B4,D#5]:q | [G4,B4,E5]:h. | [G4,B4,D5]:h. | [F#4,B4,D#5]:q [F#4,A4,D5]:h |
+pno: !mf [A4,A5]:q [G4,G5]:q [A4,A5]:q | [C5,C6]:h. | [B4,B5]:q [A#4,A#5]:h | [B4,B5]:h. | !mp [A4,C#5,E5]:h. | [A4,C#5,E5]:h. | [B4,E5]:h. | R | R | R | !mp [E4,B4,E5]:h. | R |
+
+pnol: !mf $introL
+pnol: !mp $lEm | $lC | $lG | $lEm | $lD | $lBm | $lGGA | $lB | $lEm | $lC | $lG | $lC | $lD | $lBm | $lBm | $lEm |
+pnol: !mf $lEm | $lEm | $lEm | $lGAA | $lEEB | $lC | $lG | $lBDD | $lEm | $lFEE | $lDDC | $lB | $lAm | $lC | $lEFF | $lB |
+pnol: !mp $lEm | $lC | $lG | $lEm | $lD | $lBm | $lGGA | $lB | $lEm | $lC | $lG | $lC | $lD | $lBm | $lBm | $lEm |
+pnol: !mf !cresc [C2,C3]:h. | [D2,D3]:h. | [E2,E3]:h. | [E2,E3]:h. | [C2,C3]:h. | [D2,D3]:h. | [B1,B2]:h. | [B1,B2]:h. |
+pnol: !f $lEm | $lEm | $lEm | $lGAA | $lEEB | $lC | $lG | $lBDD | $lEm | $lFEE | $lDDC | $lB | $lAm | $lC | $lEFF | $lB |
+pnol: !mp $introL
+pnol: !mf [A1,A2]:h. | [C2,C3]:h. | [B1,B2]:q [A#1,A#2]:h | [B1,B2]:h. | !mp [E2,E3]:h. | [E2,E3]:h. | [E2,B2]:h. | R | R | R | !mp [E1,E2]:h. | R |
+
+# ---- Men's choir: answers in open fifths (chorus 1), the theme with her (final chorus), the Amen
+ten: (R |)*24
+ten: (R |)*3 !mp @Ah r:q [A3,E4]:h | (R |)*3 r:q [D4,A4]:h | (R |)*3 [B3,F#4]:h. | (R |)*3 [B3,F#4]:h. |
+ten: (R |)*16
+ten: (R |)*4 !mf !cresc @Ah E4:h. | F#4:h. | D#4:h. | D#4:h. |
+ten: !f E4:h. | D#4:q D4:h | C#4:q B3:h | D4:q C#4:h | E4:h D#4:q | B3:h. | B3:q D4:h | D#4:q D4:h | B3:h. | A#3:q G3:h | F#3:q A3:q G3:q | D#3:h. | A3:q G3:q A3:q | C4:h. | B3:q A#3:h | B3:h. |
+ten: (R |)*8
+ten: (R |)*4 !mp @Amen [A3,C#4]:h.~ | [A3,C#4]:h. | !p E4:h.~ | E4:h.~ | E4:h.~ | E4:h. | R | R |
+
+bas: (R |)*24
+bas: (R |)*3 !mp @Ah r:q [A2,E3]:h | (R |)*3 r:q [D3,A3]:h | (R |)*3 [B2,F#3]:h. | (R |)*3 [B2,F#3]:h. |
+bas: (R |)*16
+bas: (R |)*4 !mf !cresc @Ah [C3,G3]:h. | [D3,A3]:h. | [B2,F#3]:h. | [B2,F#3]:h. |
+bas: !f [E2,B2]:h. | [E2,B2]:h. | [E2,B2]:h. | [G2,D3]:q [A2,E3]:h | [E2,B2]:h [B2,F#3]:q | [C3,G3]:h. | [G2,D3]:h. | [B2,F#3]:q [D3,A3]:h | [E2,B2]:h. | [F#2,C#3]:q [E2,B2]:h | [D3,A3]:h [C3,G3]:q | [B2,F#3]:h. | [A2,E3]:h. | [C3,G3]:h. | [E2,B2]:q [F#2,C#3]:h | [B2,F#3]:h. |
+bas: !mp @hum_mm [E2,B2]:h.~ | [E2,B2]:h.~ | [E2,B2]:h. | [G2,D3]:q [A2,E3]:h | [E2,B2]:h [B2,F#3]:q | [C3,G3]:h. | [G2,D3]:h. | [B2,F#3]:q [D3,A3]:h |
+bas: (R |)*4 !mp @Amen E3:h.~ | E3:h. | !p [E3,B3]:h.~ | [E3,B3]:h.~ | [E3,B3]:h.~ | [E3,B3]:h. | R | R |
+
+# ---- Violins I: shimmer, the legato descant (chorus 1), the theme an octave up (final chorus)
+vln1: (R |)*4 !p B5:h.~ | B5:h.~ | B5:h.~ | B5:h. |
+vln1: (R |)*16
+vln1: !mp @legato B5:h. | B5:h. | C#6:h. | D6:q C#6:h | B5:h. | C6:h. | B5:h. | B5:q A5:h | E6:h. | C#6:q B5:h | A5:h G5:q | F#5:h. | C6:h. | E6:h. | E6:q C#6:h | D#6:h. |
+vln1: (R |)*16
+vln1: !mp !cresc E5:h.+trem | F#5:h.+trem | G5:h.+trem | B5:h.+trem | C6:h.+trem | D6:h.+trem | D#6:h.+trem | F#6:h.+trem |
+vln1: !f E5:h. | D#5:q D5:h | C#5:q B4:h | D5:q C#5:h | E5:h D#5:q | B4:h. | B4:q D5:h | D#5:q D5:h | B5:h. | A#5:q G5:h | F#5:q A5:q G5:q | D#5:h. | A5:q G5:q A5:q | C6:h. | B5:q A#5:h | B5:h. |
+vln1: !p B5:h.~ | B5:h.~ | B5:h.~ | B5:h.~ | B5:h.~ | B5:h.~ | B5:h.~ | B5:h. |
+vln1: !mp C6:h. | C6:h. | B5:q C#6:h | D#6:h. | C#6:h.~ | C#6:h. | !p B5:h.~ | B5:h.~ | B5:h.~ | B5:h. | R | R |
+
+vln2: (R |)*4 !mp G4:h. | G4:h. | G4:h. | F#4:h. |
+vln2: (R |)*8 !mp G4:h. | G4:h. | G4:h. | G4:h. | F#4:h. | F#4:h. | F#4:h. | G4:h. |
+vln2: !mp G4:h. | G4:h. | G4:h. | G4:q A4:h | G4:h F#4:q | G4:h. | G4:h. | F#4:h. | G4:h. | A#4:q B4:h | A4:h G4:q | F#4:h. | A4:h. | G4:h. | G4:q F#4:h | F#4:h. |
+vln2: !mp G4:h. | G4:h. | G4:h. | G4:h. | F#4:h. | F#4:h. | G4:h A4:q | F#4:h. | G4:h. | G4:h. | G4:h. | G4:h. | F#4:h. | F#4:h. | F#4:h. | G4:h. |
+vln2: !mp !cresc C5:h.+trem | D5:h.+trem | E5:h.+trem | E5:h.+trem | G5:h.+trem | A5:h.+trem | B5:h.+trem | B5:h.+trem |
+vln2: !f G5:h. | G5:h. | G5:h. | G5:q A5:h | G5:h F#5:q | G5:h. | G5:h. | F#5:h. | G5:h. | F#5:q G5:h | F#5:h E5:q | F#5:h. | E5:h. | E5:h. | G5:q F#5:h | F#5:h. |
+vln2: !mp E5:h. | E5:h. | E5:h. | D5:q E5:h | E5:h F#5:q | E5:h. | D5:h. | F#5:h. |
+vln2: !mp E5:h. | E5:h. | E5:q F#5:h | F#5:h. | E5:h.~ | E5:h. | !p E5:h.~ | E5:h.~ | E5:h.~ | E5:h. | R | R |
+
+vla: (R |)*4 !mp E4:h. | E4:h. | D4:h. | D#4:q D4:h |
+vla: (R |)*8 !mp B3:h. | C4:h. | B3:h. | C4:h. | A3:h. | B3:h. | B3:h. | B3:h. |
+vla: !mp B3:h. | B3:h. | G3:h. | B3:q A3:h | G3:h F#3:q | G3:h. | G3:h. | F#3:h. | G3:h. | F#3:q G3:h | F#3:h G3:q | F#3:h. | A3:h. | G3:h. | G3:q F#3:h | F#3:h. |
+vla: !mp B3:h. | C4:h. | B3:h. | B3:h. | A3:h. | B3:h. | B3:h C#4:q | B3:h. | B3:h. | C4:h. | B3:h. | C4:h. | A3:h. | B3:h. | B3:h. | B3:h. |
+vla: !mp !cresc G4:h.+trem | A4:h.+trem | B4:h.+trem | B4:h.+trem | E5:h.+trem | F#5:h.+trem | F#5:h.+trem | D#5:h.+trem |
+vla: !f B4:h. | B4:h. | C#5:h. | D5:q E5:h | B4:h. | E5:h. | D5:h. | D#5:q D5:h | E5:h. | C#5:q E5:h | D5:h C5:q | D#5:h. | C5:h. | C5:h. | B4:q C#5:h | D#5:h. |
+vla: !mp B3:h. | B3:h. | C#4:h. | B3:q C#4:h | B3:h. | B3:h. | B3:h. | B3:q A3:h |
+vla: !mp C4:h. | C4:h. | B3:q A#3:h | B3:h. | A3:h.~ | A3:h. | !p B3:h.~ | B3:h.~ | B3:h.~ | B3:h. | R | R |
+
+# ---- Cellos: enter in verse 2 (countermelody), the theme an octave below her in the final chorus
+vc: (R |)*40
+vc: !mp @espressivo E3:h. | E3:h. | D3:h. | E3:h. | F#3:h. | F#3:h. | D3:h E3:q | D#3:h. | E3:h. | G3:h. | G3:h. | E3:h. | D3:h. | D3:h. | F#3:h. | G3:h. |
+vc: !mf !cresc C3:h. | D3:h. | E3:h. | E3:h. | C3:h. | D3:h. | B2:h. | B2:h. |
+vc: !f E3:h. | D#3:q D3:h | C#3:q B2:h | D3:q C#3:h | E3:h D#3:q | B2:h. | B2:q D3:h | D#3:q D3:h | B3:h. | A#3:q G3:h | F#3:q A3:q G3:q | D#3:h. | A3:q G3:q A3:q | C4:h. | B3:q A#3:h | B3:h. |
+vc: !mp E2:h.~ | E2:h.~ | E2:h. | G2:q A2:h | E2:h. | C2:h. | G2:h. | B2:q D3:h |
+vc: !mp A2:h. | C3:h. | B2:q A#2:h | B2:h. | E2:h.~ | E2:h. | !p E2:h.~ | E2:h.~ | E2:h.~ | E2:h. | R | R |
+
+cb: (R |)*24
+cb: !mp E1:h.~ | E1:h.~ | E1:h. | G1:q A1:h | E1:h B1:q | C2:h. | G1:h. | B1:q D2:h | E1:h. | A#1:q G1:h | D2:h C2:q | B1:h. | A1:h. | C2:h. | B1:q A#1:h | B1:h. |
+cb: !mp E1:h. | C2:h. | G1:h. | E1:h. | D2:h. | B1:h. | G1:h A1:q | B1:h. | E1:h. | C2:h. | G1:h. | C2:h. | D2:h. | B1:h. | B1:h. | E1:h. |
+cb: !mf !cresc C2:h. | D2:h. | E1:h. | E1:h. | C2:h. | D2:h. | B1:h. | B1:h. |
+cb: !f E1:h.~ | E1:h.~ | E1:h. | G1:q A1:h | E1:h B1:q | C2:h. | G1:h. | B1:q D2:h | E1:h. | A#1:q G1:h | D2:h C2:q | B1:h. | A1:h. | C2:h. | B1:q A#1:h | B1:h. |
+cb: !mp E1:h.~ | E1:h.~ | E1:h. | G1:q A1:h | E1:h B1:q | C2:h. | G1:h. | B1:q D2:h |
+cb: !mp A1:h. | C2:h. | B1:q A#1:h | B1:h. | E1:h.~ | E1:h. | !p E1:h.~ | E1:h.~ | E1:h.~ | E1:h. | R | R |
