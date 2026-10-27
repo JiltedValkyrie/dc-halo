@@ -27925,7 +27925,8 @@ static int gallery_action_trigger(const controls_map_t *map, int act, const cont
 static int gallery_shadow = GALLERY_SHADOW_DEFAULT;   /* gallery.h SHADOW: a position in video_shadow_order; fixed at FOGGY HILL (HIGH) (no row, her ask 2026-10-26) */
 static int gallery_egg_revealed;   /* the Halo 2 Chief row's label shows from the first A on it; found once, kept for good (MENU_UNLOCK_H2_CHIEF in HALOCFG) */
 static int *gallery_unlocks;        /* level_gallery's: menu_t.unlocks */
-static int gallery_floor = 1;            /* gallery.h FLOOR: GALLERY_FLOOR_MATCHING by default (OFF / MATCHING / WHITE) */
+static int gallery_floor_pilot_off;     /* the last entry opened was the pilot (floor forced OFF) */
+static int gallery_floor = 1;           /* gallery.h FLOOR: GALLERY_FLOOR_MATCHING by default (OFF / MATCHING / WHITE) */
 _Static_assert(GALLERY_SKY_MAPS == MAP_COUNT, "a sky backdrop per map");
 static uint16_t gallery_sky_maps;          /* maps on this disc with a sky backdrop (a10: its SPACE), from each map.bin (gallery_sky_scan) */
 static float gallery_sky_fog[MAP_COUNT][3];   /* each map's first sky's outdoor fog colour (sky tag): the MATCHING floor over its sky */
@@ -30101,6 +30102,9 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
                         printf("GALLERY backdrop: %s for %s (primary %02x%02x%02x%s)\n", gallery_back_names[back], label, gr ? gr->primary[0] : 0, gr ? gr->primary[1] : 0,
                                gr ? gr->primary[2] : 0, cortana ? ", Cortana" : gr && gr->has_primary ? "" : ", none: kept");
                     }
+                    if (!strcmp(gallery_catalog[list[row]].tag, "characters\\pilot\\pilot")) gallery_floor = GALLERY_FLOOR_OFF;   /* her ask 2026-10-27: the pilot's seated idle sinks its legs into the floor, so it opens with the FLOOR off (the bind pose is a T-pose, banned) */
+                    else if (gallery_floor_pilot_off) gallery_floor = GALLERY_FLOOR_MATCHING;   /* the next entry gets the floor back */
+                    gallery_floor_pilot_off = !strcmp(gallery_catalog[list[row]].tag, "characters\\pilot\\pilot");
                     back = gallery_back_step(back, 0, gallery_usable);   /* a backdrop the new map lacks falls back to grey */
                     if (back < GALLERY_FIRST_GRADIENT && !(gallery_usable >> back & 1u)) back = GALLERY_BACK_GREY;   /* the gradients are always there */
                 } else label = "";

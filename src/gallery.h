@@ -160,7 +160,6 @@ static inline int gallery_entry_trimmed(unsigned index) {
 static inline int gallery_entry_clip_kept(unsigned index, const char *label) {
     static const char *const ends[] = { " IDLE", " MOVE-FRONT", " MOVE-BACK", " MOVE-LEFT", " MOVE-RIGHT" };
     if (!gallery_entry_trimmed(index)) return 1;
-    if (!strcmp(gallery_catalog[index].tag, "characters\\pilot\\pilot")) return 0;   /* the pilot's only clip is the seated one: its legs sank into the floor, so it stands in the bind pose (her ask 2026-10-27) */
     if (!strcmp(label, "IDLE")) return 1;
     const size_t n = strlen(label);
     const char *t = gallery_catalog[index].tag;   /* the floaters (343 Guilty Spark, the Sentinel) have no STAND clips: their idles and hovers kept, else they sat in the bind pose, in the floor */
