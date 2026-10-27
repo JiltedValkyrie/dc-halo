@@ -1,4 +1,4 @@
-"""tools/assets/stage_h2_arena.py (H2b P5): the Halo 2 arena's files into a host folder: bitmaps.pak merge, biped physics splice, tag id guard. The pak and splice
+"""tools/assets/stage_h2_arena.py (H2b P5): the Halo 2 arena's files into a host folder: its own texture pak beside the BSP (the host's bitmaps.pak untouched), biped physics splice, tag id guard. The pak and splice
 tests are synthetic; the end to end one skips without her lockout.map (export/h2/maps or DCE_H2_MAPS)."""
 import struct
 import sys
@@ -28,26 +28,15 @@ def fake_pak(tags, fill):
     return bytes(cbm.pack_pak(rows, bytes(blobs))), [bytes([fill + i]) * (40 + 8 * i) for i in range(len(tags))]
 
 
-class Merge(unittest.TestCase):
-    def test_host_bytes_survive_and_new_entries_follow(self):
-        host, hb = fake_pak([3, 9, 11], 10)
-        new, nb = fake_pak([50000, 50001], 100)
-        out = st.merge_bitmaps(host, new)
-        rows = st.read_pak(out)
-        self.assertEqual([r[0] for r in rows], [3, 9, 11, 50000, 50001])
-        for r, blob in zip(rows, hb + nb):
-            self.assertEqual(out[r[1]:r[1] + r[2]], blob)
-        self.assertTrue(all(r[1] % 32 == 0 for r in rows))
-        self.assertEqual(rows[0][3:], st.read_pak(host)[0][3:])   # sizes, format, flags untouched
-
-    def test_a_clash_is_refused(self):
+class Pak(unittest.TestCase):
+    def test_a_clash_with_the_host_is_refused(self):
         host, _ = fake_pak([3, 50000], 10)
-        new, _ = fake_pak([50000], 100)
+        st.check_pak_clash(host, fake_pak([50001], 100)[0])
         with self.assertRaises(ValueError):
-            st.merge_bitmaps(host, new)
+            st.check_pak_clash(host, fake_pak([50000], 100)[0])
 
     def test_every_arena_has_its_own_tag_block(self):
-        """All four arenas are merged into the same host pak: each needs its own id block (one default for all made every map after the first a clash)."""
+        """All four arenas share one host's tag space (find_entry): each has its own id block (one default for all once made every map after the first a clash)."""
         import arena_bake
         self.assertEqual(set(c2.TAG_BASES), set(arena_bake.H2_ARENAS))
         bases = sorted(c2.TAG_BASES.values())
@@ -63,22 +52,23 @@ class Lockout(unittest.TestCase):
             src, host = tmp / "h2", tmp / "ffc40"
             c2.main(["lockout.map", "--out", str(src)])
             (host / "bsp").mkdir(parents=True)
-            hpak, hb = fake_pak([1, 2, 3], 10)
+            hpak, _ = fake_pak([1, 2, 3], 10)
             (host / "bitmaps.pak").write_bytes(hpak)
             (host / "tagindex.bin").write_bytes(b"DCTI" + struct.pack("<I", 3000) + bytes(16))
             phys = bytes(range(64)) * 2
             (host / "bsp" / "c40_a.dcm").write_bytes(st.splice_phys((src / "lockout.dcm").read_bytes(), phys))
             out = st.stage(src, host, "lockout")
-            self.assertEqual(set(out), {"lockout.dcb", "lockout.dco", "lockout.dcn", "lockout.dcc", "lockout.dcm", "bitmaps.pak"})
+            self.assertEqual(set(out), {"lockout.dcb", "lockout.dco", "lockout.dcn", "lockout.dcc", "lockout.dcm", "lockout.h2bm"})
             d = cf.Dcm((host / "bsp" / "lockout.dcm").read_bytes())
             self.assertEqual(d.data[d.h["off_phys"]:d.h["off_phys"] + d.h["phys_bytes"]], phys)   # the host's rows ride along
             self.assertEqual(d.nl, cf.Dcm((src / "lockout.dcm").read_bytes()).nl)                # and the leaves are the converter's
-            pak = (host / "bitmaps.pak").read_bytes()
-            rows = st.read_pak(pak)
-            self.assertEqual(len(rows), 3 + len(st.read_pak((src / "lockout.h2bm").read_bytes())))
-            for r, blob in zip(rows[:3], hb):
-                self.assertEqual(pak[r[1]:r[1] + r[2]], blob)
-            # the BSP's materials name tags the merged pak holds
+            self.assertEqual((host / "bitmaps.pak").read_bytes(), hpak)                            # the host's pak (the campaign's RAM) untouched
+            h2bm = (host / "bsp" / "lockout.h2bm").read_bytes()
+            self.assertEqual(h2bm, (src / "lockout.h2bm").read_bytes())
+            rows = st.read_pak(h2bm)
+            for r in rows:   # level.c reads each blob at its offset in this file
+                self.assertLessEqual(r[1] + r[2], len(h2bm))
+            # the BSP's materials name tags the arena's own pak holds
             import struct as s
             dcb = (host / "bsp" / "lockout.dcb").read_bytes()
             nm = s.unpack_from("<I", dcb, 8)[0]
@@ -89,8 +79,8 @@ class Lockout(unittest.TestCase):
                 self.assertTrue(base == 0xFFFFFFFF or base in ids)
             with self.assertRaises(FileExistsError):
                 st.stage(src, host, "lockout")
-            st.stage(src, host, "lockout", force=True)                                            # a re-stage keeps the pak as it is
-            self.assertEqual((host / "bitmaps.pak").read_bytes(), pak)
+            st.stage(src, host, "lockout", force=True)
+            self.assertEqual((host / "bitmaps.pak").read_bytes(), hpak)
 
     def test_the_objects_variant_is_staged_on_request_only(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -109,7 +99,7 @@ class Lockout(unittest.TestCase):
                 stem = "lockout.objects" if objects else "lockout"
                 self.assertEqual((host / "bsp" / "lockout.dcb").read_bytes(), (src / f"{stem}.dcb").read_bytes())
                 self.assertEqual((host / "bsp" / "lockout.dco").read_bytes(), (src / f"{stem}.dco").read_bytes())
-                self.assertEqual(len(st.read_pak((host / "bitmaps.pak").read_bytes())), 3 + len(st.read_pak((src / f"{stem}.h2bm").read_bytes())))
+                self.assertEqual((host / "bsp" / "lockout.h2bm").read_bytes(), (src / f"{stem}.h2bm").read_bytes())
                 self.assertEqual((host / "bsp" / "lockout.dcc").read_bytes(), (src / f"{stem}.dcc").read_bytes())   # the variant brings its own collision (the objects' solids)
             self.assertNotEqual((src / "lockout.objects.dcc").read_bytes(), (src / "lockout.dcc").read_bytes())
             (src / "lockout.objects.dcb").unlink()

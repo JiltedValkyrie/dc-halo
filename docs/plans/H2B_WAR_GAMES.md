@@ -7,12 +7,13 @@ check says so is kept in the Halo 2 decomp clone (`<Halo 2 decomp checkout>`, br
 ## 1. Pipeline (all PC side; nothing here runs on the Dreamcast)
 
 Her four maps (read only, from her Halo 2 disc image through `tools/audio/xiso.py`): `lockout.map`, `midship.map`, `cyclotron.map` (Ivory Tower), `zanzibar.map`.
-Put them in `export/h2/maps` (git-ignored) or name the folder in `DCE_H2_MAPS` (`os.pathsep` separated; `shared.map` is read from `export/h2/maps`).
+Put them in `export/h2/maps` (git-ignored) or name the folder in the environment key `DCE_H2_MAPS` (`os.pathsep` separated; `shared.map` is read from `export/h2/maps`). `DCE_H2_MAPS` is set
+per machine, never committed: no path to her maps goes into the repo, and her disc maps are not copied into it.
 
 ```
 python tools/assets/convert_h2bsp.py lockout.map --out <dir>          # geometry, textures, lightmap, collision
 python tools/assets/arena_bake.py --h2 <dir> --h2-hosts c40,b30 --h2-pick 12 --out <header>   # the arena's starts, ring, spawns
-python tools/assets/stage_h2_arena.py <dir> <staged host folder>      # into disc/c40 (or ffc40): bsp files, bitmaps.pak, mover rows
+python tools/assets/stage_h2_arena.py <dir> <staged host folder>      # into disc/c40 (or ffc40): bsp files, the arena's texture pak, mover rows
 ```
 
 | step | tool | writes |
@@ -20,7 +21,7 @@ python tools/assets/stage_h2_arena.py <dir> <staged host folder>      # into dis
 | read | `tools/assets/h2bsp.py` | nothing (the reader: clusters, instances, collision, portals, materials, lightmap pages, geometry buckets) |
 | convert | `tools/assets/convert_h2bsp.py` (+ `h2_shader_roles.py`, `h2_collision.py`) | `<n>.dcb` DCBS v6, `.dco`, `.dcn`, `.h2bm` (DCBM pak of the base maps), `.dcc` DCCB v4, `.dcm` DCMF, `.h2b.json` (report, PC only) |
 | bake | `tools/assets/arena_bake.py --h2` | a header with the `ff_bsp_arena_t` rows (one per host) |
-| stage | `tools/assets/stage_h2_arena.py` | `<host>/bsp/<n>.{dcb,dco,dcn,dcc,dcm}`, merged `<host>/bitmaps.pak` |
+| stage | `tools/assets/stage_h2_arena.py` | `<host>/bsp/<n>.{dcb,dco,dcn,dcc,dcm,h2bm}` (the host's `bitmaps.pak` untouched) |
 
 The converters reuse the Halo CE back end unchanged: `convert_bsp.py` (strips, cells, cones, owners, `pack_dcbs`), `convert_bitmaps.py` (VQ, mips, `pack_pak`),
 `convert_collision.py` (`.dcc`) and `collision_features.py` (`.dcm`). Halo 2 is read into what they already take.
@@ -78,10 +79,13 @@ free-play ARENA rows like HIGH GROUND: no OUTPOST contract names it yet (`opm_of
   the same for `zanzibar.map`; needs her maps; add `--objects` for the objects variant). Zanzibar's row has 4 starts, 20 ring spots, 24 spawn spots, 6 vehicle spots and 12 drive points. `arena_bake.py --check` compares the whole table when that folder exists and the Halo CE part alone when it does not; a rewrite without the folder is refused
   (it would drop the Halo 2 rows).
 * **Staging.** `build_map.py stage_h2_arenas(host, dst)` runs at the end of `stage_map` (campaign map folders c40, b30) and of `stage_firefight_host` (`ffc40` on disc 1): `stage_h2_arena.stage()`
-  puts `bsp/lockout.*` beside the host's own BSPs, splices the host's biped rows into the `.dcm`, and merges the Halo 2 textures into the host's `bitmaps.pak`. Without `assets_build/h2/lockout`
+  puts `bsp/lockout.*` beside the host's own BSPs, splices the host's biped rows into the `.dcm`, and copies the arena's own texture pak to `bsp/lockout.h2bm` (the host's `bitmaps.pak` is not touched). Without `assets_build/h2/lockout`
   nothing is staged and `level.c firefight_bsp_arena_find` (it opens `bsp/<name>.dcb`) simply does not offer the arena.
 * **Tag ids.** The Halo 2 texture ids are synthetic, one block of 1000 per arena (`convert_h2bsp.py TAG_BASES`: Lockout 50000, Zanzibar 51000, Midship 52000, Ivory Tower 53000;
-  all four merge into the same host `bitmaps.pak`, so one shared default made every map after the first a clash); `stage_h2_arena.py` refuses an id below the host's tag count, a clash, or 65,536 and over.
+  all four share one host's tag space, and one shared default made every map after the first a clash); `stage_h2_arena.py` refuses an id below the host's tag count, one the host's `bitmaps.pak` holds, or 65,536 and over.
+* **Textures in FIREFIGHT only (her rule: our additions cost the campaign no RAM).** `level.c h2_arena_textures_prepare` opens `bsp/<name>.h2bm` only in a FIREFIGHT run on that arena and
+  appends its 20 to 41 entries after the host's (`pad[1]` `H2_PAK_MARK`: `upload_texture` reads them from that file; closed in `unload_assets`). A merge into the host's `bitmaps.pak` would have
+  added 118 resident index entries (about 241 B each: `entries` + `textures` + `hud_keep`), about 28 KB on every c40 and b30 campaign load, against c40's 29 KB headroom.
 * **Rules.** The arena plays by PURGATORY's rules (`arena` 0: music, ring, spawn circle), Halo's own gravity (`level.c`, every BSP arena), the barrier 22 wu out like the other pieces. The row has 4 starts, 20 ring spots and 23
   spawn spots (`tests/firefight_arena_test.c` allows a Halo 2 row fewer than 24: `level.c` walks `spawn_count`).
 
@@ -113,14 +117,13 @@ Plain levels, no objects: that is the dev image. (`--objects` only for the objec
 Then `python -m unittest tests.test_h2bsp tests.test_convert_h2bsp tests.test_h2_collision tests.test_stage_h2_arena` (needs her maps) and `tests/test_firefight_arena.py`.
 
 **Stage.** The normal `build_map.py --stage` runs (`stage_h2_arenas` is called for the hosts c40 and b30 and for `ffc40`): after it `disc*/c40/bsp`, `disc*/b30/bsp` and `disc1/ffc40/bsp` each hold
-`lockout.*`, `zanzibar.*`, `midship.*`, `cyclotron.*` and their `bitmaps.pak` grew by the maps' textures (about 0.8 MB together). A log line `Halo 2 arena <name> not staged into ...` means the host had
+`lockout.*`, `zanzibar.*`, `midship.*`, `cyclotron.*` (each with its `.h2bm`, about 0.8 MB together); the host's `bitmaps.pak` is byte-identical to a build without them. A log line `Halo 2 arena <name> not staged into ...` means the host had
 no biped rows (no `.dcm` in its `bsp/`) or the tag ids clash: read it, do not ship. Sizes to expect per host (plain): Lockout 0.88 MB dcb + 0.36 MB collision, Zanzibar 1.6 + 0.86, Midship 0.62 + 0.47,
 Ivory Tower 1.99 + 0.50 (all plus their textures); the four together are about 8.1 MB per host that carries them (textures included), so about 16 MB on disc 1 (b30 and ffc40) and 8 MB on disc 2 (c40): **check the disc size budget before the image**.
-Measured by staging into copies of the staged c40 and b30 (2026-10-26): BSP files 1.31 + 2.60 + 1.15 + 2.64 MB (Lockout, Zanzibar, Midship, Ivory Tower) and `bitmaps.pak` +0.85 MB, 8.5 MB per host.
+Measured by staging into copies of the staged c40 and b30 (2026-10-26): BSP files 1.31 + 2.60 + 1.15 + 2.64 MB (Lockout, Zanzibar, Midship, Ivory Tower) and the four `.h2bm` 0.85 MB, 8.5 MB per host.
 
-**Main RAM outside FIREFIGHT too.** The host's `bitmaps.pak` index is resident in the campaign (`level.c`: `entries` 32 B + `textures` 208 B + `hud_keep` 1 B per entry, about 241 B),
-and the four maps add 118 entries (20 + 34 + 23 + 41): about 28 KB more on every c40 and b30 campaign load, not only in FIREFIGHT. c40's campaign headroom is about 29 KB: read its `LOADRAM` before shipping.
-In FIREFIGHT only the arena's BSP is loaded: the largest Halo 2 one (Ivory Tower, 2.6 MB of files) is smaller than c40's own c40_b (3.6 MB).
+**Main RAM.** Campaign: none (the host's `bitmaps.pak` is unchanged, the `.h2bm` is never opened). FIREFIGHT: the arena's BSP alone (the largest, Ivory Tower, 2.6 MB of files, is smaller than
+c40's own c40_b, 3.6 MB) plus its texture entries (41 x about 241 B, 10 KB at most).
 
 **Boot checks (hers), every map.** FIREFIGHT, FIGHT row either side, ARENA row lists the four war games after the host's own; START each with the DEBUG INFO panel on:
 
@@ -131,7 +134,7 @@ In FIREFIGHT only the arena's BSP is loaded: the largest Halo 2 one (Ivory Tower
 | MIDSHIP | pillar, ramps, glass and light panels, glass blends (156 transparent parts); tight lanes, 24 spawn spots | glass drawn opaque or missing, z-fight flicker on the panels, frame drops with many panels in view |
 | IVORY TOWER | the plaza, pool, concrete blocks; foliage (alpha tested) and hedges; stairs | frame rate (estimate 20-30 fps plaza, 15-20 across the park; FRAME RATE 60 will not hold), foliage drawn as black boxes (alpha kind 3), RAM: a failed load log |
 
-**Read on the serial log, every map:** `LOADRAM <KB> free` rows (c40 is the tightest map: its campaign headroom is 29 KB; in FIREFIGHT only the arena BSP is loaded, so expect more, say the number), the `FIREFIGHT arena:` lines
+**Read on the serial log, every map:** `LOADRAM <KB> free` rows (c40 is the tightest map: its campaign headroom is 29 KB; in FIREFIGHT only the arena BSP is loaded, so expect more, say the number), the `H2 ARENA <name>: <n> textures` line after the texture index (20, 34, 23, 41; missing = the `.h2bm` was not staged, the walls draw untextured), the `FIREFIGHT arena:` lines
 (spots used, `not on this disc` means the staging failed), `VERBOSE MOVE` rows for the mover (the OpenCE mover `.dcm` must load: `OpenCE mover off` or `old mover` in the log means it was refused, then collision still
 works through `.dcc` but stairs may feel different), TEX rows for VRAM (Ivory Tower 0.28 MB and Zanzibar 0.23 MB of base maps are the largest), and the HIGH SCORES row after a run (the arena's name in the suffix).
 
