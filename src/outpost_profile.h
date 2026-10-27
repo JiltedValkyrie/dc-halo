@@ -16,7 +16,7 @@ enum { OPP_HOMETOWN, OPP_JOB, OPP_SERVICE, OPP_WHY, OPP_LOSS, OPP_FIELDS };   /*
 static const char *const opp_field_notes[OPP_FIELDS] = {
     "Where you grew up. Your squad will ask.",
     "What you did before the program took adult volunteers.",
-    "Any service before the SPARTAN-IV program.",
+    "Any service before the Spartan programme.",
     "Why you put your name down.",
     "The thing the war cost you. Your squad will remember it."
 };

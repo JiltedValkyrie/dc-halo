@@ -280,7 +280,7 @@ static int om_of_page(const menu_t *m) {
 /* The player and the team for the next OUTPOST run (03: the body, the swatch; 53: the voices; 69: the base). Every run sets them: the cast is kept across loads. */
 static void outpost_run_setup(const ops_t *o) {
     const int female = o->gender == OPS_GENDER_FEMALE, vi = level_outpost_mark_vi_available();
-    level_set_outpost_player(1, oa_shown_tier(oa_tier_for(o->earned), vi), female, o->tag, (int)ob_player_swatch_nearest(opp_colour_argb(o->colour)));
+    level_set_outpost_player(1, oa_shown_tier(oa_tier_for(o->chain, o->tier), vi), female, o->tag, (int)ob_player_swatch_nearest(opp_colour_argb(o->colour)));
     uint8_t cast[OV_CAST];
     cast[0] = (uint8_t)ov_pick((unsigned)female, ops_tag_seed(o));
     for (unsigned k = 0; k < 3; k++) {
@@ -453,7 +453,7 @@ int main(int argc, char **argv) {
                 if(menu.unlocks!=unlocks_before) menu.dirty=1;   /* found the Halo 2 Chief: saved to HALOCFG on the main menu, as any setting */
                 menu.page=PAGE_MAIN;
             } else if(action==9) {   /* FIREFIGHT (src/firefight.h, DEPARTURE not OpenCE): the arena, back to the main menu; no campaign save, no setting changes (FRAME RATE 60's video set is in memory only, level_firefight) */
-                const uint32_t earned_before = menu.op.earned;   /* the EARNED total the run starts from (ARMOUR UP) */
+                const unsigned tier_before = oa_tier_for(menu.op.chain, menu.op.tier);   /* the armour tier the run starts from (ARMOUR UP; the story chain decides it) */
                 const int sim_before = menu.op.bot[OPS_ROSTER_REWARD].state != OPS_BOT_LOCKED;   /* the reward was there already */
                 {   /* the record: the table the run may enter, written to HALOFIRE when it changed */
                 ffr_table_t before=menu.ff_table;
@@ -469,9 +469,10 @@ int main(int argc, char **argv) {
                 if(memcmp(&before,&menu.ff_table,sizeof(before)) || menu.ff_table.flags!=ff_flags_card) { menu.ff_saved=firefight_vmu_save(&menu.ff_table)==0; ff_flags_card=menu.ff_table.flags; }
                 }
                 menu.page=PAGE_FIREFIGHT;   /* after the CARNAGE REPORT (or a pause menu QUIT): the FIREFIGHT page, as the lead asked */
-                {   /* OUTPOST: EARNED crossed a tier -> the ARMOUR UP page first (the shown tier falls back to MARK V when the alternate body is not on the disc) */
-                    const int up=OUTPOST_RELEASE ? oa_armour_up(earned_before,outpost.earned,level_outpost_mark_vi_available()) : -1;
-                    if(up>=0) { menu.au_old=(int)oa_shown_tier(oa_tier_for(earned_before),level_outpost_mark_vi_available()); menu.au_new=up; menu.page=PAGE_OP_ARMOUR_UP; }
+                {   /* OUTPOST: the story chain raised the tier -> the ARMOUR UP page first (the shown tier falls back to MARK V when the alternate body is not on the disc) */
+                    menu.op.tier=(uint8_t)oa_tier_for(menu.op.chain,menu.op.tier);
+                    const int up=OUTPOST_RELEASE ? oa_armour_up(tier_before,menu.op.tier,level_outpost_mark_vi_available()) : -1;
+                    if(up>=0) { menu.au_old=(int)oa_shown_tier(tier_before,level_outpost_mark_vi_available()); menu.au_new=up; menu.page=PAGE_OP_ARMOUR_UP; }
                 }
                 if(OUTPOST_RELEASE && !sim_before && menu.op.bot[OPS_ROSTER_REWARD].state!=OPS_BOT_LOCKED) {   /* TERMINUS cleared the first time: the simulator comes online (O11) */
                     menu.reward_next=menu.page==PAGE_OP_ARMOUR_UP ? (int)PAGE_OP_ARMOUR_UP : (int)PAGE_FIREFIGHT;
@@ -480,7 +481,7 @@ int main(int argc, char **argv) {
             } else if(action==13 && !contract_disc_ready(&menu)) {   /* B on INSERT DISC: back to the briefing */
                 menu.page=PAGE_OP_BRIEFING;
             } else if(action==13) {   /* OUTPOST CONTRACT (outpost_chain.h, docs/plans/OUTPOST_CHAIN_API.md): a chain contract on its own level, its clear written to the chain; back to the contract list */
-                const uint32_t earned_before = menu.op.earned;
+                const unsigned tier_before = oa_tier_for(menu.op.chain, menu.op.tier);   /* the contract clear that crosses C05 / C15 raises it (ARMOUR UP) */
                 const int sim_before = menu.op.bot[OPS_ROSTER_REWARD].state != OPS_BOT_LOCKED;
                 ffr_table_t before=menu.ff_table;
                 outpost = menu.op;   /* the run reads and may change the save */
@@ -495,8 +496,9 @@ int main(int argc, char **argv) {
                 menu.page=PAGE_OP_CONTRACTS;   /* after the CARNAGE REPORT: the contract list, on the contract just played */
                 menu.con_row=menu.launch_contract>=1 && menu.launch_contract<=OPC_CONTRACTS ? menu.launch_contract-1 : 0;
                 {
-                    const int up=OUTPOST_RELEASE ? oa_armour_up(earned_before,outpost.earned,level_outpost_mark_vi_available()) : -1;
-                    if(up>=0) { menu.au_old=(int)oa_shown_tier(oa_tier_for(earned_before),level_outpost_mark_vi_available()); menu.au_new=up; menu.au_next=(int)PAGE_OP_CONTRACTS; menu.page=PAGE_OP_ARMOUR_UP; }
+                    menu.op.tier=(uint8_t)oa_tier_for(menu.op.chain,menu.op.tier);
+                    const int up=OUTPOST_RELEASE ? oa_armour_up(tier_before,menu.op.tier,level_outpost_mark_vi_available()) : -1;
+                    if(up>=0) { menu.au_old=(int)oa_shown_tier(tier_before,level_outpost_mark_vi_available()); menu.au_new=up; menu.au_next=(int)PAGE_OP_CONTRACTS; menu.page=PAGE_OP_ARMOUR_UP; }
                 }
                 if(OUTPOST_RELEASE && !sim_before && menu.op.bot[OPS_ROSTER_REWARD].state!=OPS_BOT_LOCKED) {   /* contract 27: CHIEF (SIM) comes online */
                     menu.reward_next=menu.page==PAGE_OP_ARMOUR_UP ? (int)PAGE_OP_ARMOUR_UP : (int)PAGE_OP_CONTRACTS;
@@ -511,14 +513,10 @@ int main(int argc, char **argv) {
                     osa_select_doc((unsigned)menu.story_doc);   /* the reader's picture(s): OPEN-n, Cnn or END-n (outpost_story_art.h) */
                     const int finished=level_outpost_reader_doc(&menu.video,&story_doc.doc,menu.op.tag,menu.op.gender==OPS_GENDER_FEMALE,menu.music_enabled?menu.music_volume*255/10:0);
                     om_last=-1;   /* the reader gave the stream back at the title theme: the page asks for its song again */
-                    if(finished && !od_read(&menu.op,(unsigned)menu.story_doc)) {
-                        const uint32_t before=menu.op.earned;
+                    if(finished && !od_read(&menu.op,(unsigned)menu.story_doc)) {   /* EARNED only: reading never raises the armour tier (the story chain does) */
                         od_mark_read(&menu.op,(unsigned)menu.story_doc);
                         ops_add_earned(&menu.op,OD_READ_POINTS);
                         menu.op_dirty=1;
-                        const int up=oa_armour_up(before,menu.op.earned,level_outpost_mark_vi_available());
-                        menu.op.tier=(uint8_t)oa_tier_for(menu.op.earned);
-                        if(up>=0) { menu.au_old=(int)oa_shown_tier(oa_tier_for(before),level_outpost_mark_vi_available()); menu.au_new=up; menu.au_next=(int)PAGE_OP_CODEX; menu.page=PAGE_OP_ARMOUR_UP; }
                     }
                 } else printf("OUTPOST STORY: document %d is not on this disc\n",menu.story_doc);
                 free(story_data);

@@ -69,8 +69,27 @@ int main(void) {
     /* a first clear of LANDFALL on FLOOD unlocks KILN (roster id 2 = row 1) */
     ops_default(&o);
     orun_award(&o, 20000, 10, 1, 0, 1, opr_contract(OPR_ARENA_LANDFALL, OPR_SIDE_FLOOD), &r);
-    CHECK(r.supply == 235 && r.unlocked == 1 && o.bot[1].state == OPS_BOT_UNLOCKED && !r.base_opened && o.tier == OA_MARK_V && r.earned_before == 0);
-    CHECK(oa_armour_up(r.earned_before, o.earned, 1) == OA_MARK_V && oa_armour_up(o.earned, o.earned, 1) == -1);
+    CHECK(r.supply == 235 && r.unlocked == 1 && o.bot[1].state == OPS_BOT_UNLOCKED && !r.base_opened && o.tier == OA_VOLUNTEER && r.earned_before == 0);   /* EARNED no longer gates armour */
+    {   /* the story chain does: C05 THE RUBBLE gives MARK V, C15 THE SWAMP MARK VI, on the run that clears it (level.c sets the chain bit before orun_award_unlock) */
+        ops_t s;
+        ops_default(&s);
+        for (unsigned n = 1; n <= 4; n++) ops_chain_clear(&s, n, 1, 3);
+        orun_award_unlock(&s, 5000, 10, 1, 0, 1, 0, &r);
+        CHECK(s.tier == OA_VOLUNTEER);
+        const unsigned before = oa_tier_for(s.chain, s.tier);
+        ops_chain_clear(&s, 5, 1, 3);
+        orun_award_unlock(&s, 5000, 10, 1, 0, 1, OPR_UNLOCK_BASE, &r);
+        CHECK(s.tier == OA_MARK_V && oa_armour_up(before, s.tier, 1) == OA_MARK_V && oa_armour_up(s.tier, s.tier, 1) == -1);
+        for (unsigned n = 6; n <= 14; n++) ops_chain_clear(&s, n, 1, 3);
+        orun_award_unlock(&s, 5000, 10, 1, 0, 1, 0, &r);
+        CHECK(s.tier == OA_MARK_V);
+        ops_chain_clear(&s, 15, 1, 3);
+        orun_award_unlock(&s, 0, 10, 1, 0, 1, 0, &r);
+        CHECK(s.tier == OA_MARK_VI && oa_armour_up(OA_MARK_V, s.tier, 1) == OA_MARK_VI);
+        ops_default(&s); s.tier = OA_MARK_V;   /* an older save's EARNED-rule tier byte: kept, never demoted */
+        orun_award_unlock(&s, 100, 1, 0, 0, 0, 0, &r);
+        CHECK(s.tier == OA_MARK_V);
+    }
     /* not a first clear: no unlock */
     orun_award(&o, 20000, 10, 1, 0, 0, opr_contract(OPR_ARENA_LANDFALL, OPR_SIDE_FLOOD), &r);
     CHECK(r.supply == 210 && r.unlocked == -1);
@@ -91,7 +110,7 @@ int main(void) {
     orun_award(&o, 99999, 0, 0, 0, 0, 0, &r);
     CHECK(r.supply == 0 && o.supply == 0 && o.earned == 0);
     orun_award(&o, 0xFFFFFFF0u, 10, 1, 65535, 0, 0, &r);
-    CHECK(o.supply == OPS_SUPPLY_MAX && o.earned <= OPS_EARNED_MAX && o.tier == OA_MARK_VI);
+    CHECK(o.supply == OPS_SUPPLY_MAX && o.earned <= OPS_EARNED_MAX && o.tier == OA_VOLUNTEER);   /* a huge EARNED: still no armour without the story */
 
     /* the team: recruited bots in seats, packed to the front; an unrecruited or empty seat is skipped; the cap follows */
     ops_default(&o);

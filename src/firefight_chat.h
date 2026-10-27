@@ -57,7 +57,7 @@ typedef struct {
     /* the player's name in OUTPOST: the 3 character TAG (the player is not the Chief there); tag[0] == 0: FIREFIGHT, the bots say Chief and sir as written */
     char tag[4];
     uint8_t female;
-    uint8_t spartan;   /* OUTPOST FIREFIGHT with no TAG yet (no creation screen exists): the player is a Spartan-IV volunteer, not the Chief, so the bots say "Spartan" where a line says "Chief" and the log names her SPARTAN (level.c sets it at the run's start; ffc_init leaves it 0) */
+    uint8_t spartan;   /* OUTPOST FIREFIGHT with no TAG yet (no creation screen exists): the player is a Spartan volunteer, not the Chief, so the bots say "Spartan" where a line says "Chief" and the log names her SPARTAN (level.c sets it at the run's start; ffc_init leaves it 0) */
 } ffc_t;
 
 /* ---- small helpers ---- */

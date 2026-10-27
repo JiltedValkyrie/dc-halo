@@ -1094,16 +1094,16 @@ static void page_op_base(page_t *p, const menu_t *m) {
     footer(p, hints, 2, NULL, 0);
 }
 
-/* ARMOUR UP (OUTPOST O12, a Halo: DCE DEPARTURE; docs/plans/OUTPOST.md 3.7): shown after the debrief when a run took EARNED across a tier. Flat quads and text: the old and the new name, the SERVICE bar, the colour chip and
+/* ARMOUR UP (OUTPOST O12, a Halo: DCE DEPARTURE; docs/plans/OUTPOST.md 3.7): shown after the debrief when a contract clear raised the tier (C05 MARK V, C15 MARK VI). Flat quads and text: the old and the new name, the SERVICE bar, the colour chip and
  * the bonuses of the new tier (outpost_caps.h, which replace the last tier's, they do not add). A continues. The new body is seen in the next mission's third person view; the first person arms stay the same. */
 static void page_op_armour_up(page_t *p, const menu_t *m) {
     static const char *const stats[3] = { "SHIELD RECHARGE DELAY", "MOVEMENT SPEED", "MELEE DAMAGE" };   /* oc_stat_t OC_SHIELD_DELAY, OC_MOVE_SPEED, OC_MELEE_DAMAGE */
     const unsigned now = (unsigned)(m->au_new < 0 ? 0 : m->au_new >= OA_TIERS ? OA_TIERS - 1 : m->au_new), was = (unsigned)(m->au_old < 0 ? 0 : m->au_old >= OA_TIERS ? OA_TIERS - 1 : m->au_old);
     char name[40], value[40], note[240];
     snprintf(name, sizeof(name), "%s > %s", oa_name[was], oa_name[now]);
-    const unsigned next = oa_next_at(m->op.earned);
-    if (next) snprintf(value, sizeof(value), "SERVICE %lu / %u", (unsigned long)m->op.earned, next);
-    else snprintf(value, sizeof(value), "SERVICE %lu", (unsigned long)m->op.earned);
+    const unsigned tier = oa_tier_for(m->op.chain, m->op.tier), next = oa_next_contract(tier);   /* the story chain (C05 MARK V, C15 MARK VI) */
+    if (next) snprintf(value, sizeof(value), "NEXT ARMOUR AT C%02u", next);
+    else snprintf(value, sizeof(value), "TOP ARMOUR");
     oc_levels_t lv = { (uint8_t)now, 0, 0, 0 };
     int n = snprintf(note, sizeof(note), "You earned a new armour. Bonuses: ");
     for (int s = 0; s < 3 && n > 0 && n < (int)sizeof(note) - 50; s++) {
@@ -1115,7 +1115,7 @@ static void page_op_armour_up(page_t *p, const menu_t *m) {
     list_row(p, 0, "FROM", oa_name[was], 0);
     list_row(p, 1, "TO", oa_name[now], 1);
     card_t c = { 0 };
-    c.name = name; c.value = value; c.slider_max = 100; c.slider_value = (int)oa_service_percent(m->op.earned);
+    c.name = name; c.value = value; c.slider_max = 100; c.slider_value = (int)oa_service_percent(m->op.chain, tier);
     c.note = note;
     card_draw(p, &c);
     p->s->rect(p->s->user, CARD_R - 44, p->card_top + 8, 44, 22, opp_colour_argb(m->op.colour));   /* the colour chip: your armour takes it */

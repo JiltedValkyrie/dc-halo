@@ -129,6 +129,7 @@
 #include "vehicle_ai.h"
 #include "gallery.h"
 #include "gallery_anim.h"
+#include "gallery_montage.h"   /* ONI DATABASE montages: FULL SUITE / each montage, clips blended in and out of the idle */
 #include "gallery_ui.h"
 #include "font.h"
 #include "vehweapon.h"
@@ -20911,7 +20912,7 @@ static void firefight_allies_start(void) {
     ff_allies.players = (uint8_t)(1u + made);
     firefight_lines_open();   /* OUTPOST: 83's lines for the seated roster bots (the hook ffc_pick asks) */
     ffc_init(&ff.chat, (uint32_t)timer_us_gettime64() ^ 0x5bd1e995u, made);   /* 83: the bots' chat for this run (the orders start NORMAL) */
-    ff.chat.spartan = 1;   /* OUTPOST FIREFIGHT: she is a Spartan-IV volunteer, not the Chief: "Spartan" until a TAG exists (ffc_set_player) */
+    ff.chat.spartan = 1;   /* OUTPOST FIREFIGHT: she is a Spartan volunteer, not the Chief: "Spartan" until a TAG exists (ffc_set_player) */
     ff.chat_pos[0] = gameplay.player_pos[0]; ff.chat_pos[1] = gameplay.player_pos[1];
     if (made) populate_actors();
     for (unsigned i = 0; i < made; i++) firefight_bot_apply_skill(i);
@@ -27500,7 +27501,12 @@ static gallery_spin_t gallery_spin;         /* gallery.h D-PAD TURN */
 /* The D-Pad direction on the pad: -1 left, 1 right, 0 none or both. */
 static int gallery_dpad_dir(unsigned pad) { return ((pad >> PAD_DRIGHT) & 1u) - ((pad >> PAD_DLEFT) & 1u); }
 static int gallery_dpad_any(unsigned pad) { return (pad & ((1u << PAD_DLEFT) | (1u << PAD_DRIGHT))) != 0; }
-static gallery_anim_t gallery_anim;        /* the clip list position, frame, pause and speed (gallery_anim.h) */
+static gallery_anim_t gallery_anim;        /* the ANIMATION row's choice (pos: 0 FULL SUITE, k the k-th montage), the IDLE's frame (t), pause and speed (gallery_anim.h) */
+static gallery_montages_t gallery_montages;  /* the entry's montages (gallery_montage.h): her baked table, else ALL */
+static gallery_mplayer_t gallery_mplay;      /* the montage player: which clip, its frame, its blend against the idle */
+static int gallery_idle_clip = -1;           /* the clip the montages blend from and to (the entry's idle), -1: the bind pose */
+static int gallery_clip_frames(void *user, int clip) { return anim_frame_count((const anim_set_t *)user, clip); }
+#define GALLERY_RAM_LOW_KB 1024u   /* free main RAM after an entry loads under this: a LOW RAM note on screen (the HEAPFRAG row has the detail) */
 static uint16_t *gallery_clips;            /* the model's base clips, graph order (entry 0 of the list is the bind pose, not stored) */
 static anim_mat_t gallery_skin[ANIM_MAX_NODES];   /* this frame's pose of the selected clip, in place */
 static int gallery_posed;                  /* gallery_skin is valid: a clip is selected */
@@ -27995,6 +28001,37 @@ static void gallery_bump_prepare(const model_t *m, const char *label) {
     printf("GALLERY bump: %d shaders, %lu KB of bump texels, %lu KB VRAM free\n", gallery_bump_count, bytes / 1024, (unsigned long)(pvr_mem_available() / 1024));
 }
 
+/* Cortana's FACE row (gallery_ui.h, her ask 2026-10-27): per shader, the entry her base map draws with FEATHER (the chosen one, the 0xB0 face lift) and the
+ * ORIGINAL one (gallery.h GALLERY_FACE_ORIGINAL_DATA_INDEX, the old flat look), -1 none; gallery_face_apply puts the one the row asks for in m->tex. The
+ * viewer only: the game's maps are untouched. */
+#define GALLERY_FACE_SHADERS 32
+static int gallery_face_entry[2][GALLERY_FACE_SHADERS];
+static int gallery_face_shown = -1;   /* the look m->tex holds: 0 FEATHER, 1 ORIGINAL, -1 not Cortana */
+static void gallery_face_prepare(model_t *m) {
+    gallery_face_shown = -1;
+    for (unsigned k = 0; k < GALLERY_FACE_SHADERS; k++) gallery_face_entry[0][k] = gallery_face_entry[1][k] = -1;
+    if (!m->cortana) return;
+    unsigned found = 0;
+    for (unsigned k = 0; k < m->shaders && k < GALLERY_FACE_SHADERS; k++) {
+        const int e0 = m->tex[k];
+        if (e0 < 0 || (uint32_t)e0 >= entry_count || entries[e0].data_index != GALLERY_ALT_DATA_INDEX) continue;
+        for (uint32_t i = 0; i < entry_count; i++)
+            if (entries[i].tag == entries[e0].tag && entries[i].data_index == GALLERY_FACE_ORIGINAL_DATA_INDEX) {
+                gallery_face_entry[0][k] = e0; gallery_face_entry[1][k] = (int)i; found++;
+                texture_for((int)i);   /* uploaded behind the loading screen, not on the toggle */
+                break;
+            }
+    }
+    gallery_face_shown = 0;
+    printf("GALLERY FACE: %u map(s) with an ORIGINAL entry (data index 0x%02x)%s\n", found, GALLERY_FACE_ORIGINAL_DATA_INDEX, found ? "" : ": FACE shows FEATHER only");
+}
+static void gallery_face_apply(model_t *m) {
+    const int want = gallery_halo[GH_FACE] > 0.5f;
+    if (!m->cortana || gallery_face_shown < 0 || want == gallery_face_shown) return;
+    for (unsigned k = 0; k < m->shaders && k < GALLERY_FACE_SHADERS; k++)
+        if (gallery_face_entry[want][k] >= 0) m->tex[k] = gallery_face_entry[want][k];
+    gallery_face_shown = want;
+}
 static void gallery_choose_textures(model_t *m, const char *label) {
     for (unsigned k = 0; k < m->shaders; k++) {
         gallery_music_tick();
@@ -28214,11 +28251,40 @@ static int gallery_load_entry(unsigned index) {
             if (named) start = named;
         }
         if (row && (row->flags & GALLERY_ROW_START_FIRST) && !start && clips > 0) start = 1;   /* a pose entry (66's H2 Chief): its first clip, not the bind pose */
-        gallery_anim_reset(&gallery_anim, clips, start);
+        /* MONTAGES (her ask 2026-10-27): the start clip above is the idle the montages blend from and to (a named pick that is no idle, the marines' run, keeps
+         * the default rule's idle instead); the ANIMATION row lists FULL SUITE and the montages, never single clips */
+        int idle_pos = start;
+        if (start > 0 && m->graph && !strstr(gallery_clip_name(&m->graph->set, gallery_clips[start - 1]), "idle") && m->character) {
+            const int d = gallery_default_clip(&m->graph->set, gallery_clips, clips, m->idle);
+            if (d > 0 && strstr(gallery_clip_name(&m->graph->set, gallery_clips[d - 1]), "idle")) idle_pos = d;
+        }
+        gallery_idle_clip = idle_pos > 0 && gallery_clips ? gallery_clips[idle_pos - 1] : -1;
+        gallery_montages_generic(&gallery_montages, gallery_clips, gallery_clips ? clips : 0, gallery_idle_clip);   /* ALL, unless the entry has her baked table */
+        {   /* her baked montages (gallery_montage.h DCMT, key GALLERY_MONTAGE_KEY | antr in the entry's animations): Cortana's IDLE, X20, C40, HALO 2 */
+            uint32_t msize = 0, moff = 0;
+            uint8_t *mb = NULL;
+            gallery_montages_t baked;
+            if (gallery_clips && m->graph && anim_entry(GALLERY_MONTAGE_KEY | m->graph->tag, &msize, &moff) && msize <= 16384 && (mb = malloc(msize)) &&
+                read_at(anim_pak, moff, mb, msize) && gallery_montages_from_dcmt(&baked, mb, msize, gallery_clips, clips) > 0) {
+                gallery_montages = baked;
+                printf("GALLERY montages: %d baked (", baked.count);
+                for (int k = 0; k < baked.count; k++) printf("%s%s %u", k ? ", " : "", baked.m[k].name, (unsigned)baked.m[k].count);
+                printf(")\n");
+            }
+            free(mb);
+        }
+        gallery_anim_reset(&gallery_anim, gallery_montages.count, 0);
+        gallery_mplayer_start(&gallery_mplay, &gallery_montages, 0);
     }
     if (m->has_sheen && !matcap_tex_ready()) snprintf(gallery_note, sizeof(gallery_note), "%s: no VRAM for the chrome picture", e->label);   /* the shared chrome, uploaded now, behind the loading screen */
     trim_scene_textures();   /* keeps this model's maps and the backdrop's, frees the last model's */
     gallery_choose_textures(m, e->label);   /* the largest entry of each map, uploaded now behind the loading screen, not on the first frame */
+    gallery_face_prepare(m);   /* Cortana's FACE: her FEATHER (the chosen 0xB0) and ORIGINAL entries, the latter uploaded now too */
+    {   /* RAM after the entry (her montage graph is about 2 MB while she is on show): a serial row always, a note on screen when it is tight */
+        heap_frag_row(e->label);
+        const size_t free_kb = sys_free_ram() / 1024;
+        if (free_kb < GALLERY_RAM_LOW_KB && !gallery_note[0]) snprintf(gallery_note, sizeof(gallery_note), "%s: LOW RAM, %lu KB FREE", e->label, (unsigned long)free_kb);
+    }
     if (gallery_held >= 0) gallery_choose_textures(&models[gallery_held], e->label);   /* the weapon's too, here and not mid-frame */
     gallery_bump_prepare(m, e->label);
     for (uint32_t i = gallery_map_entries; i < entry_count && gallery_var_count; i++)   /* the tinted copies of the base maps (change colours step 2) */
@@ -28293,7 +28359,9 @@ static shz_vec3_t gallery_vertex(const uint8_t *vb) {
 /* The selected clip at the current frame, in place (gallery_anim.h), into gallery_skin; gallery_posed 0 for the bind pose. */
 static void gallery_pose(void) {
     gallery_posed = 0;
-    if (!models || !gallery_clips || gallery_anim.pos <= 0) {
+    const int idle = gallery_idle_clip, mclip = gallery_clips ? gallery_mplayer_clip(&gallery_mplay, &gallery_montages) : -1;
+    const float mw = mclip >= 0 ? gallery_mplayer_weight(&gallery_mplay) : 0.0f;
+    if (!models || !gallery_clips || (idle < 0 && (mclip < 0 || !(mw > 0.0f)))) {
         /* No clip (the Halo CE Chief has no animations here): a character still poses, in its bind pose (every skin matrix the identity: the
          * model space vertices as they are), so the shadow passes that need a posed body (shadow_hero_capture, ws_capture: WORLD SERIES,
          * CALIBUR) work in the viewer too; before this only the round blob and FAIRY's cones showed (user 2026-10-23). */
@@ -28310,7 +28378,13 @@ static void gallery_pose(void) {
     anim_mat_identity(&root);
     float bind_root[3];
     memcpy(bind_root, m->data + m->off[0] + 8, sizeof(bind_root));   /* node 0's bind translation (DCMD node: parent, pad, t[3], q[4]) */
-    gallery_orient_anchored(&m->graph->set, gallery_clips[gallery_anim.pos - 1], gallery_anim.t, o, bind_root, 2.0f * m->radius);
+    if (idle >= 0) gallery_orient_anchored(&m->graph->set, idle, gallery_anim.t, o, bind_root, 2.0f * m->radius);   /* the idle, looping */
+    if (mclip >= 0 && mw > 0.0f) {   /* the montage's clip, blended over the idle (gallery_montage.h: per node nlerp + lerp) */
+        anim_orient_t oc[ANIM_MAX_NODES];
+        gallery_orient_anchored(&m->graph->set, mclip, gallery_mplay.clip_t, oc, bind_root, 2.0f * m->radius);
+        if (idle >= 0 && mw < 1.0f) gallery_pose_blend(o, oc, m->graph->set.node_count, mw, o);
+        else memcpy(o, oc, sizeof(anim_orient_t) * m->graph->set.node_count);
+    }
     anim_world(&m->graph->set, o, &root, world);
     rig_skin(m->rig, world, gallery_skin);
     if (CORTANA_HAIR && m->cortana && m->hair) cortana_hair_apply(m, gallery_skin);   /* CORTANA HAIR: once a frame, here (both viewer passes read this skin) */
@@ -28626,6 +28700,7 @@ static void gallery_model_pass(int translucent) {
     if (GALLERY_LIGHTS_USE_KEY(gallery_lights)) gallery_key_fill(&key_fill);   /* two fixed world lights + ambient (gallery_ui.h LIGHTS): the model's placement turns under them */
     build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, GALLERY_LIGHTS_USE_KEY(gallery_lights) ? &key_fill : NULL);
     if (CORTANA2 && m->cortana && translucent) cortana_shade_prepare(m);   /* SHADE: after build_ctx (it reads the node rows) */
+    gallery_face_apply((model_t *)m);   /* FACE: FEATHER or ORIGINAL body map */
     ta_layers_on = gallery_halo[GH_B_CE] > 0.5f;   /* BRIDGE > CE PULSE: the shader's real extra layers (gallery.pak blobs carry them) */
     gallery_sword_light();   /* the held sword's light on its holder (dyn_obj; count 0 without one), after build_ctx */
     sh4der_white = gallery_glow == GALLERY_GLOW_MAX_WHITE;   /* GLOW MAX WHITE: a sword on show as the entry itself (WEAPONS > ENERGY SWORD) white-hot too */
@@ -28982,15 +29057,15 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
     }
     const float x = 24, w = 270;
     const anim_set_t *set = models && gallery_clips ? &models[0].graph->set : NULL;
-    const int clip = set && gallery_anim.pos > 0 ? gallery_clips[gallery_anim.pos - 1] : -1;
+    const int clip = set ? gallery_mplayer_clip(&gallery_mplay, &gallery_montages) : -1;   /* the montage's clip playing now, -1 in the idle */
+    const int has_mont = gallery_montages.count > 0;
     char name[64], value[96];
-    char clip_text[48];
-    if (clip >= 0) gallery_clip_label(gallery_clip_name(set, clip), clip_text, sizeof(clip_text));
-    gallery_fit(name, sizeof(name), gallery_anim.count <= 1 ? "NO ANIMATIONS FOR THIS MODEL" : clip < 0 ? "BIND POSE" : clip_text, w - 110.0f, GR_VALUE);
+    const char *choice_name = gallery_anim.pos > 0 && gallery_anim.pos <= gallery_montages.count ? gallery_montages.m[gallery_anim.pos - 1].name : "FULL SUITE";
+    gallery_fit(name, sizeof(name), has_mont ? choice_name : gallery_idle_clip >= 0 ? "IDLE" : "NO ANIMATIONS FOR THIS MODEL", w - 110.0f, GR_VALUE);
     if (!gallery_ui.focus) {   /* name, animation, hint */
         rect(x - 8, 392, w + 16, 66, 0x80000000);
         gallery_text(GR_TITLE, x, 396, label);
-        snprintf(value, sizeof(value), "%s%s", name, gallery_anim.paused && clip >= 0 ? "  (PAUSED)" : "");
+        snprintf(value, sizeof(value), "%s%s", name, gallery_anim.paused && has_mont ? "  (PAUSED)" : "");
         gallery_text(GR_VALUE, x, 420, value);
         gallery_text(GR_HINT, x, 440, "START: MENU");
         return;
@@ -29008,8 +29083,7 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
         gallery_text(GR_HINT, x, y - 14, "ANIMATION");
         for (int i = gallery_ui.dd_first; i < gallery_anim.count && i < gallery_ui.dd_first + GUI_DROPDOWN_ROWS; i++, y += 20) {
             char s[48];
-            if (i == 0) snprintf(s, sizeof(s), "BIND POSE");
-            else gallery_clip_label(gallery_clip_name(set, gallery_clips[i - 1]), s, sizeof(s));
+            snprintf(s, sizeof(s), "%s", i == 0 ? "FULL SUITE" : gallery_montages.m[i - 1].name);   /* the montages only, never single clips */
             gallery_fit(name, sizeof(name), s, w - 40.0f, GR_ITEM);
             gallery_row_draw(x, y, w, name, i == gallery_anim.pos ? "*" : NULL, i == gallery_ui.dd_cursor, 0, now);
         }
@@ -29064,10 +29138,10 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
         int dim = 0;
         switch (rows[i]) {
             case GUI_ROW_ANIM: label_text = "ANIMATION"; gallery_fit(value, sizeof(value), name, w - 120.0f, GR_VALUE); dim = gallery_anim.count <= 1; break;
-            case GUI_ROW_PLAY: label_text = "PLAY / PAUSE"; val = clip < 0 ? "" : gallery_anim.paused ? "PAUSED" : "PLAYING"; dim = clip < 0; break;
+            case GUI_ROW_PLAY: label_text = "PLAY / PAUSE"; val = !has_mont ? "" : gallery_anim.paused ? "PAUSED" : "PLAYING"; dim = !has_mont; break;
             case GUI_ROW_RESET: label_text = "RESET"; val = ""; break;
-            case GUI_ROW_STEP: label_text = "STEP"; snprintf(value, sizeof(value), "< FRAME %d >", (int)(gallery_anim.t + 0.5f)); dim = clip < 0; break;
-            case GUI_ROW_SPEED: label_text = "SPEED"; snprintf(value, sizeof(value), "< %s >", gallery_speed_names[gallery_anim.speed]); dim = clip < 0; break;
+            case GUI_ROW_STEP: label_text = "STEP"; snprintf(value, sizeof(value), "< FRAME %d >", (int)(gallery_mplay.clip_t + 0.5f)); dim = clip < 0; break;
+            case GUI_ROW_SPEED: label_text = "SPEED"; snprintf(value, sizeof(value), "< %s >", gallery_speed_names[gallery_anim.speed]); dim = !has_mont; break;
             case GUI_ROW_STICKS: label_text = "STICKS"; val = gallery_ui.sticks_model ? "< MODEL >" : "< CAMERA >"; break;
             case GUI_ROW_BACKDROP: label_text = "BACKDROP"; snprintf(value, sizeof(value), "< %s >", gallery_back_names[back]); break;
             case GUI_ROW_LIGHTS: label_text = "LIGHTS"; snprintf(value, sizeof(value), "< %s >", gallery_lights_names[gallery_lights]); break;
@@ -29097,6 +29171,7 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
                     label_text = gallery_halo_sliders[id].label;
                     if (gallery_halo_sliders[id].kind == GS_ON_OFF) val = gallery_halo[id] > 0.5f ? "< ON TOP >" : "< TEST >";   /* DRAW: depth tested or over everything */
                     else if (gallery_halo_sliders[id].kind == GS_TOGGLE) val = gallery_halo[id] > 0.5f ? "< ON >" : "< OFF >";   /* SHADE's bone groups */
+                    else if (gallery_halo_sliders[id].kind == GS_FACE) val = gallery_halo[id] > 0.5f ? "< ORIGINAL >" : "< FEATHER >";   /* Cortana's FACE */
                     else snprintf(value, sizeof(value), gallery_halo_sliders[id].hi >= 90.0f ? "< %.0f >" : "< %.3f >", (double)gallery_halo[id]);   /* degrees whole */
                 }
                 break;
@@ -29107,6 +29182,15 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
     if (gallery_ui.key_grab) snprintf(panel_hint, sizeof(panel_hint), "STICKS: MOVE THE LIGHT   %s / %s: LET GO", mw_button_label(MW_BTN_A), mw_button_label(MW_BTN_B));
     else snprintf(panel_hint, sizeof(panel_hint), "%s / %s: TAB   %s: SELECT   %s: BACK", mw_button_label(MW_BTN_L), mw_button_label(MW_BTN_R), mw_button_label(MW_BTN_A), mw_button_label(MW_BTN_B));
     gallery_text(GR_HINT, x, y0 + h - 22, panel_hint);
+    if (gallery_ui.tab == GUI_TAB_PLAY && has_mont && !gallery_ui.dd_open) {   /* MONTAGES: which montage, which of its clips, its name (IDLE between two), at most 40 characters */
+        const gallery_montage_t *mm = &gallery_montages.m[gallery_mplay.cur >= 0 && gallery_mplay.cur < gallery_montages.count ? gallery_mplay.cur : 0];
+        const int i = mm->count ? (gallery_mplay.item < mm->count ? gallery_mplay.item : mm->count - 1) : 0;
+        char cl[48], cap[64];
+        if (clip >= 0) gallery_clip_label(gallery_clip_name(set, clip), cl, sizeof(cl));
+        else snprintf(cl, sizeof(cl), "IDLE");
+        snprintf(cap, sizeof(cap), "MONTAGE %.8s  CLIP %d/%d  %.10s", mm->name, i + 1, mm->count, cl);
+        gallery_text(GR_HINT, x, y0 - 20, cap);
+    }
     if (gallery_ui.tab >= GUI_TAB_HALO && gallery_ui.tab <= GUI_TAB_PULSE) {   /* her screenshots carry every value (the serial line stays too) */
         char readout[128];
         const int bridge = gallery_ui.tab >= GUI_TAB_BRIDGE, sword = !bridge && gallery_ui.tab >= GUI_TAB_SWORD;
@@ -29314,10 +29398,10 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
     light_frame++;
     model_detail_count = model_detail_skin_used = 0;
     gsky_xf_frame = 0;
-    if (models && gallery_clips && gallery_anim.pos > 0) {   /* the clip plays on (unless paused), in place */
+    if (models && gallery_clips && models[0].graph) {   /* the idle loops on and the montage plays (unless paused, at the speed), in place */
         const anim_set_t *set = &models[0].graph->set;
-        const int clip = gallery_clips[gallery_anim.pos - 1];
-        gallery_anim_advance(&gallery_anim, anim_frame_count(set, clip), anim_loop_frame(set, clip), gallery_dt);
+        if (gallery_idle_clip >= 0) gallery_anim_advance(&gallery_anim, anim_frame_count(set, gallery_idle_clip), anim_loop_frame(set, gallery_idle_clip), gallery_dt);
+        gallery_mplayer_advance(&gallery_mplay, &gallery_montages, gallery_anim.paused ? 0.0f : gallery_dt * gallery_speed_values[gallery_anim.speed], gallery_clip_frames, (void *)set);
     }
     gallery_pose();
     frame_counters_reset();
@@ -29573,13 +29657,19 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
             if (vmu_pressed || (co.pressed & (1u << ACT_SWITCH_WEAPON))) gallery_ui_hud_toggle(&gallery_ui);   /* Y or a VMU button: the whole HUD */
             if (gallery_ui.focus && !start_edge) {
                 const gallery_ui_event_t ev = gallery_ui_nav(&gallery_ui, menu_edge, gallery_anim.count, gallery_anim.pos, audio_music_track_count());
-                const anim_set_t *aset = models && gallery_clips ? &models[0].graph->set : NULL;
-                const int aclip = aset && gallery_anim.pos > 0 ? gallery_clips[gallery_anim.pos - 1] : -1;
+                const anim_set_t *aset = models && gallery_clips && models[0].graph ? &models[0].graph->set : NULL;
+                const int aclip = aset ? gallery_mplayer_clip(&gallery_mplay, &gallery_montages) : -1;   /* the montage's clip playing now */
                 switch (ev.act) {
-                    case GUI_PICK_ANIM: gallery_anim.pos = ev.value; gallery_anim.t = 0.0f; break;
-                    case GUI_TOGGLE_PLAY: if (aclip >= 0) gallery_anim_pause_toggle(&gallery_anim); break;
-                    case GUI_RESET: gallery_anim.t = 0.0f; gallery_turn = gallery_slide[0] = gallery_slide[1] = 0.0f; memset(&gallery_spin, 0, sizeof(gallery_spin)); gallery_key = gallery_key_default(); break;   /* the clip from frame 0, the model back where it stood, the key light where it began */
-                    case GUI_STEP: if (aclip >= 0) gallery_anim_step_frame(&gallery_anim, ev.value, anim_frame_count(aset, aclip), anim_loop_frame(aset, aclip)); break;
+                    case GUI_PICK_ANIM: gallery_anim.pos = ev.value; gallery_mplayer_start(&gallery_mplay, &gallery_montages, ev.value); break;   /* FULL SUITE (0) or one montage, looped */
+                    case GUI_TOGGLE_PLAY: if (gallery_montages.count) gallery_anim_pause_toggle(&gallery_anim); break;
+                    case GUI_RESET: gallery_anim.t = 0.0f; gallery_mplayer_start(&gallery_mplay, &gallery_montages, gallery_anim.pos); gallery_turn = gallery_slide[0] = gallery_slide[1] = 0.0f; memset(&gallery_spin, 0, sizeof(gallery_spin)); gallery_key = gallery_key_default(); break;   /* the clip from frame 0, the model back where it stood, the key light where it began */
+                    case GUI_STEP:   /* a frame of the montage's clip (paused); in the idle between clips nothing to step */
+                        if (aclip >= 0) {
+                            const float last = (float)(anim_frame_count(aset, aclip) - 1);
+                            gallery_anim.paused = 1;
+                            gallery_mplay.clip_t = shz_clampf(shz_floorf(gallery_mplay.clip_t + 0.5f) + (ev.value < 0 ? -1.0f : 1.0f), 0.0f, last > 0.0f ? last : 0.0f);
+                        }
+                        break;
                     case GUI_SPEED: for (int k = 0; k < (ev.value < 0 ? GALLERY_SPEEDS - 1 : 1); k++) gallery_anim_speed_cycle(&gallery_anim); break;
                     case GUI_BACKDROP: back = gallery_back_step(back, ev.value < 0 ? -1 : 1, gallery_usable); break;
                     case GUI_LIGHTS: gallery_lights = gallery_lights_step(gallery_lights, ev.value); break;

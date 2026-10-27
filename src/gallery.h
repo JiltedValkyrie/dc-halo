@@ -386,6 +386,10 @@ static inline int gallery_hud_toggle(int shown, unsigned vmu_pressed, int action
  * (ripple, self illumination, sheen: data indices 0x80..0xF0 other than the twin) are different pictures, not alternatives, and are never chosen here.
  * No cap, no per distance mip skipping and no load time trimming applies in the gallery (level.c gallery_on, trim_scene_textures keeps the model's maps). */
 #define GALLERY_ALT_DATA_INDEX 0xB0
+/* Cortana's ORIGINAL face (the viewer's FACE row, her ask 2026-10-27): gallery.pak carries her 512 px body map twice: GALLERY_ALT_DATA_INDEX the shipping
+ * FEATHER look (face skin lifted to about 0.93 opacity, eyes / teeth 0.93), this index the old flat 0.55 look (the eyes and teeth bleeding through) for
+ * comparison (build_gallery.py, the facevar bake; the index is the bake's). */
+#define GALLERY_FACE_ORIGINAL_DATA_INDEX 0xB1
 
 typedef struct { uint32_t tag; uint8_t data_index, mips; uint16_t side, height; } gallery_tex_t;   /* the fields of a pak entry the rule reads (height 0: square) */
 

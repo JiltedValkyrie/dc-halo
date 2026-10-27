@@ -272,8 +272,7 @@ class AnimationTests(unittest.TestCase):
         self.assertIn("gallery_row_value_room(w, (float)label_w)", row)   # the value takes the room the shrunk label leaves
         self.assertIn("pct * 70 / 100", row)   # the value shrinks to 70% of its role, then is cut with ..
         hud = function("gallery_hud_draw")
-        self.assertIn("gallery_clip_label(gallery_clip_name(set, clip), clip_text", hud)
-        self.assertIn("gallery_clip_label(gallery_clip_name(set, gallery_clips[i - 1]), s", hud)
+        self.assertIn("gallery_clip_label(gallery_clip_name(set, clip), cl, sizeof(cl));", hud)   # the montage caption names its clip cleanly (MONTAGES 2026-10-27)
         self.assertNotIn("gallery_fit(name, sizeof(name), gallery_anim.count <= 1 ? \"NO ANIMATIONS FOR THIS MODEL\" : clip < 0 ? \"BIND POSE\" : gallery_clip_name", hud)
         self.assertIn("static int gallery_floor = 1;", LEVEL)   # the FLOOR row starts ON
 
@@ -301,7 +300,7 @@ class AnimationTests(unittest.TestCase):
     def test_wiring(self):
         g = function("level_gallery")
         for text in ("GUI_PICK_ANIM", "GUI_TOGGLE_PLAY", "GUI_RESET", "GUI_STEP", "GUI_SPEED", "GUI_BACKDROP", "GUI_MUSIC", "GUI_CAMERA", "GUI_MODELS",
-                     "gallery_anim_pause_toggle(&gallery_anim)", "gallery_anim_speed_cycle(&gallery_anim)", "gallery_anim_step_frame(&gallery_anim, ev.value,"):
+                     "gallery_anim_pause_toggle(&gallery_anim)", "gallery_anim_speed_cycle(&gallery_anim)", "gallery_mplay.clip_t = shz_clampf("):
             self.assertIn(text, g, text)
         # the L + R chord is gone (user 2026-10-22: "L+R+D-Pad is so dumb"): no raw pad combinations anywhere in the viewer
         for text in ("anim_layer", "pad_edge", "PAD_DLEFT", "PAD_DRIGHT", "PAD_DUP", "PAD_DDOWN", "HOLD L + R", "L + R"):
@@ -607,6 +606,33 @@ class WiringTests(unittest.TestCase):
                      "PXYZ", "HAXYZ", "bip01 l hand", "SHADE", "BONE1", "SOLID"):
             self.assertIn(word, docs)
         self.assertIn("HXYZ", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
+
+    def test_face_row(self):
+        # her ask 2026-10-27: FACE < FEATHER > / < ORIGINAL >: her body map's 0xB0 (feather) or its original twin, the viewer only
+        self.assertIn("if (entries[i].tag == entries[e0].tag && entries[i].data_index == GALLERY_FACE_ORIGINAL_DATA_INDEX) {", function("gallery_face_prepare"))
+        self.assertIn("const int want = gallery_halo[GH_FACE] > 0.5f;", function("gallery_face_apply"))
+        self.assertIn("gallery_face_apply((model_t *)m);", function("gallery_model_pass"))
+        self.assertIn("gallery_face_prepare(m);", function("gallery_load_entry"))
+        self.assertIn('val = gallery_halo[id] > 0.5f ? "< ORIGINAL >" : "< FEATHER >";', function("gallery_hud_draw"))
+
+    def test_montages(self):
+        # her ask 2026-10-27: FULL SUITE and the montages, never single clips; clips blended in and out of the looping idle
+        hud = function("gallery_hud_draw")
+        self.assertIn('snprintf(s, sizeof(s), "%s", i == 0 ? "FULL SUITE" : gallery_montages.m[i - 1].name);', hud)
+        self.assertIn('snprintf(cap, sizeof(cap), "MONTAGE %.8s  CLIP %d/%d  %.10s", mm->name, i + 1, mm->count, cl);', hud)
+        pose = function("gallery_pose")
+        self.assertIn("if (idle >= 0 && mw < 1.0f) gallery_pose_blend(o, oc, m->graph->set.node_count, mw, o);", pose)
+        g = function("level_gallery")
+        self.assertIn("case GUI_PICK_ANIM: gallery_anim.pos = ev.value; gallery_mplayer_start(&gallery_mplay, &gallery_montages, ev.value); break;", g)
+        self.assertIn("gallery_mplayer_advance(&gallery_mplay, &gallery_montages, gallery_anim.paused ? 0.0f : gallery_dt * gallery_speed_values[gallery_anim.speed]", LEVEL)
+        self.assertIn("gallery_montages_generic(&gallery_montages, gallery_clips, gallery_clips ? clips : 0, gallery_idle_clip);", function("gallery_load_entry"))
+        lg = function("gallery_load_entry")
+        self.assertIn("anim_entry(GALLERY_MONTAGE_KEY | m->graph->tag, &msize, &moff)", lg)   # her DCMT row
+        self.assertIn("gallery_montages_from_dcmt(&baked, mb, msize, gallery_clips, clips) > 0", lg)
+        self.assertIn("heap_frag_row(e->label);", lg)   # RAM after every entry (her 2 MB graph)
+        mont = (ROOT / "src/gallery_montage.h").read_text(encoding="utf-8")
+        for text in ("#define GALLERY_BLEND_S 0.35f", "#define GALLERY_HOLD_S 2.0f", "shz_quat_nlerp(a, b, w)", "#define GALLERY_MONTAGE_KEY 0x50000000u"):
+            self.assertIn(text, mont)
 
     def test_spartans_open_in_their_idle(self):
         g = function("gallery_load_entry")

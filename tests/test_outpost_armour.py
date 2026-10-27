@@ -1,4 +1,4 @@
-"""OUTPOST earned armour (Halo: DCE DEPARTURE, not OpenCE): src/outpost_armour.h, docs/plans/OUTPOST.md 3.7: thresholds, shown tier, the ARMOUR UP trigger, bodies by tier
+"""OUTPOST earned armour (Halo: DCE DEPARTURE, not OpenCE): src/outpost_armour.h, docs/plans/OUTPOST.md 3.7: the story unlocks (C05 MARK V, C15 MARK VI, the save's tier byte a floor), shown tier, the ARMOUR UP trigger, bodies by tier
 and gender, the campaign MASTER CHIEF setting ignored in OUTPOST."""
 import os
 import shutil

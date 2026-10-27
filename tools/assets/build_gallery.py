@@ -27,7 +27,8 @@ gallery.pak: 'DCGP' | version u32 (1) | count u32 | 32 bytes padding | count x r
   row: catalog index u16, flags u16 (bit 0 has animations, bit 1 start on the first clip when the graph has no stand idle, bit 2 hidden: a row the viewer never lists or loads, catalog 0xFFFF, bit 3 has a bump map; ROW_* below), model_tag u32 (local id), model_off u32, model_size u32, tex_off u32 (the 32 byte pak_texture rows
        of level.c, offsets absolute in this file), tex_count u32, anim_off u32 (DCAP table: count, then {key, offset, size} x count; offsets absolute),
        anim_count u32, source map u8, pad.
-  texture row data index (TEX, last u8 but one): 0 the picture, 0xB0 the hero 512 twin, 0xC0-0xEF the tinted colour copies, 0xF0 the sheen mask,
+  texture row data index (TEX, last u8 but one): 0 the picture, 0xB0 the hero 512 twin, 0xB1 a package entry's FACE ORIGINAL map (FACE_ORIGINAL_DATA_INDEX:
+       Cortana's 512 px body map without the face feather, under the base map's local id; the viewer's FACE toggle binds it), 0xC0-0xEF the tinted colour copies, 0xF0 the sheen mask,
        0xF4 the BUMP texels of a ROW_BUMP entry's base map (FMT_BUMP, PVR S/R angles, twiddled, no mips: BUMP_DATA_INDEX; the H2 Chief's and his SMG's).
 Output: <out>/disc1/gallery.pak and <out>/disc2/gallery.pak (the same file: the whole gallery on both discs) and <out>/gallery.json (the per-entry report:
 geometry, each map, encoding, bytes). gallery_shadow_proxy.pak beside each gallery.pak holds approved shadow rows keyed by catalog index.
@@ -48,6 +49,7 @@ import env_reflect as er  # noqa: E402
 import ring_sheen as rs  # noqa: E402
 import shadow_proxy as sproxy  # noqa: E402
 import texanim as ta  # noqa: E402
+import h2_cortana_anims as h2ca  # noqa: E402
 
 ROOT = ht.ROOT
 LOCAL_BASE = 0x00800000          # entry-local tag ids: above every map's ids, below 2^24 (the env record keeps a mask tag in 24 bits)
@@ -62,6 +64,7 @@ def row_id_base(ordinal):
     return LOCAL_BASE + ordinal * ROW_ID_SPAN
 MAPS = ["a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"]
 HERO512_DATA_INDEX = 0xB0
+FACE_ORIGINAL_DATA_INDEX = 0xB1  # a package's actor.json "gallery" "face_original" texture (h2_cortana.GALLERY_ORIGINAL) under its material's base map id
 MASK_LEVELS = (rs.ENV_LEVEL_RING, rs.ENV_LEVEL_SKY_RING)   # the env records whose ext bits 8..31 name a mask bitmap (src/env_levels.h)
 GRAPH_KEY = 0x80000000
 RAW_BUDGET_DEFAULT = 0           # KB of one entry's maps resident in VRAM at most when its base maps are 16 bit. 0 = every gallery map is VQ (her ruling 2026-10-25: the 1100 KB raw rule was a mistake, Keyes' 972 KB raw maps failed to upload and the viewer crawled)
@@ -480,7 +483,14 @@ def build_package_entry(entry, assets):
             continue
         r = max(cands, key=lambda r: (r[5] * (r[10] or r[5]), r[8]))   # the largest picture of the tag, the longer chain on a tie
         maps[t] = (t, r[3], r[4], r[5], r[10], r[6], r[7], r[8], bd[r[1]:r[1] + r[2]], None)
-    return mapname, model_tag, blob, {"name": path, "package": True}, maps, {}
+    stats = {"name": path, "package": True}
+    if path == h2ca.H1_MODEL:   # her viewer graph: her gameplay graph + her x20 clips + her Halo 2 clips (h2_cortana_anims.py, her ask 2026-10-27)
+        anims = h2ca.gallery_anims(assets, get_map)
+        if anims:
+            stats["anims"] = anims
+            for r in h2ca.REPORT:
+                print(f"    {r['name']:<22} {r.get('source', '')}: {r.get('frames', '')} f {r.get('status', '')} {r.get('bytes', r.get('added_bytes', ''))} B", flush=True)
+    return mapname, model_tag, blob, stats, maps, {}
 
 
 # ---------------------------------------------------------------- animations
@@ -517,7 +527,8 @@ def item_anim_rows(stats, assets, mapname, model_tag, ids):
     rig = bytearray(own["rig"])
     local_antr = ids(struct.unpack_from("<I", rig, 4)[0] | 0x10000000) & 0xFFFFFF
     struct.pack_into("<I", rig, 4, local_antr)
-    return [(ids.model, bytes(rig)), (GRAPH_KEY | local_antr, own["graph"])]
+    montage = [(h2ca.MONTAGE_KEY | local_antr, own["montage"])] if "montage" in own else []   # Cortana's 'DCMT' (h2_cortana_anims.montage_blob)
+    return [(ids.model, bytes(rig)), (GRAPH_KEY | local_antr, own["graph"])] + montage
 
 
 def h2_items(entry, assets=None):
@@ -583,6 +594,7 @@ def estimate(items, chosen, assets):
     total, graphs = 0, set()
     for (entry, mapname, model_tag, blob, stats, _maps, _up), maps in zip(items, chosen):
         total += len(blob) + sum(len(e[8]) + 32 for e in maps.values()) + 256 + sum(len(e[8]) + 32 for e in stats.get("copies", {}).values())
+        total += sum(len(e[8]) + 32 for _, _, e in stats.get("extra_rows", ()))
         dummy = Ids(LOCAL_BASE)
         dummy.model = dummy(model_tag | 0x08000000) & 0xFFFFFF
         for key, ablob in item_anim_rows(stats, assets, mapname, model_tag, dummy):
@@ -634,9 +646,37 @@ def pad32(b):
         b.append(0)
 
 
+def package_gallery_rows(assets, mapname, path, maps):
+    """[(source tag, data index, map entry)]: the package's viewer-only textures (actor.json "gallery"; h2_cortana.py "face_original", the FACE
+    toggle's map without the face feather), encoded as the 512 twin is (convert_bitmaps.encode_hero512) under the base map of their material."""
+    import io
+    import custom_models as cmod
+    from PIL import Image
+    package = ROOT / "import" / "prefer" / (path.replace("\\", "/") + ".dcactor")
+    if not package.is_file():
+        return []
+    pkg = cmod.read_package(package)
+    names = cmod.read_tagindex((Path(assets) / mapname / "tagindex.bin").read_bytes())
+    out = []
+    for key, index in (("face_original", FACE_ORIGINAL_DATA_INDEX),):
+        spec = (pkg["meta"].get("gallery") or {}).get(key)
+        if not spec:
+            continue
+        base = next((t for t in maps if t < len(names) and names[t][1] == "\\".join(("preferred", path, cmod.clean(spec["material"])))), None)
+        if base is None:
+            raise ValueError(f"{package.name}: gallery {key} names material {spec['material']!r}, which has no base map in the built model")
+        e = cbm.encode_hero512(Image.open(io.BytesIO(pkg["files"][spec["texture"]])).convert("RGBA"))
+        if e is None:   # under 16 px: no map
+            continue
+        out.append((base, index, (base, e["ow"], e["oh"], e["side"], e.get("height", 0), e["fmt"], e["flags"], e["mips"], e["blob"], None)))
+    return out
+
+
 def build_item(entry, assets, raw_budget, variants=None):
     if entry["label"] in PACKAGES:
-        return (entry,) + build_package_entry(entry, assets)
+        item = build_package_entry(entry, assets)
+        item[3]["extra_rows"] = package_gallery_rows(assets, item[0], PACKAGES[entry["label"]][1], item[4])   # FACE_ORIGINAL_DATA_INDEX
+        return (entry,) + item
     return (entry,) + build_iso_entry(entry, assets, raw_budget, (variants or {}).get(entry["label"]))
 
 
@@ -742,6 +782,12 @@ def main(argv):
         for (src, v), e in sorted(stats.get("copies", {}).items()):   # the tinted copies of a base map: the same tag at data index 0xC0 + the variant
             _, ow, oh, side, height, fmt, flags, mips, data = e[:9]
             tex_rows.append((ids(src), ow, oh, side, height, fmt, flags, mips, len(tex_blobs), len(data), CC_COPY_DATA_INDEX + v))
+            tex_blobs += data
+            pad32(tex_blobs)
+        for src, di, e in stats.get("extra_rows", ()):   # a package's viewer-only maps (FACE_ORIGINAL_DATA_INDEX) under their base map's id
+            _, ow, oh, side, height, fmt, flags, mips, data = e[:9]
+            details.append(dict(tag=src, data_index=di, w=ow, h=oh, side=side, height=height, fmt=fmt, vq=bool(flags & cbm.F_VQ), mips=mips, bytes=len(data)))
+            tex_rows.append((ids(src), ow, oh, side, height, fmt, flags, mips, len(tex_blobs), len(data), di))
             tex_blobs += data
             pad32(tex_blobs)
         arows = item_anim_rows(stats, assets, mapname, model_tag, ids)

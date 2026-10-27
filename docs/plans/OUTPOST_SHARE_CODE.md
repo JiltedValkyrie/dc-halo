@@ -31,7 +31,7 @@ Her words (2026-10-25, via the lead): each player makes their own OUTPOST charac
 | interests | u16 mask, at most 3 bits of 16 (`OPS_INTEREST_PICKS`) | the affinity overlap rule reads it (`outpost_affinity.h`) |
 | backstory | 5 bytes, each 0..5 | HOME, JOB, SERVICE, WHY, LOSS picks |
 | flags | ROMANCE FLAVOUR, INTRO SEEN, PROFILE DONE | personal switches |
-| armour tier (progress) | 0 VOLUNTEER, 1 MARK V, 2 MARK VI | from EARNED (`oa_tier_for`); the body shown is `oa_shown_tier(tier, mark_vi_available)` |
+| armour tier (progress) | 0 VOLUNTEER, 1 MARK V, 2 MARK VI | from the story chain (`oa_tier_for(chain, tier)`: C05 MARK V, C15 MARK VI); the body shown is `oa_shown_tier(tier, mark_vi_available)` |
 
 Everything else in the file is the player's **game** (contracts, supply, earned, base, team seats, the 21 roster rows, 8 walk-ins, flags): never shared.
 
@@ -53,7 +53,7 @@ What the VMU stores: one file `HALOPOST`, header 16 B (`HPST`, version u8 = 1, `
 | 16 | TAG | `(c0 * 36 + c1) * 36 + c2`, each char index A-Z = 0..25, 0-9 = 26..35 (46,656 < 65,536); a value >= 46,656 rejects |
 | 1 | gender | MALE / FEMALE |
 | 3 | colour | the swatch the sharer wears, 0..7: `ob_player_swatch_nearest(opp_colour_argb(colour))` at share time; the importer draws `ob_player_row(swatch)`, so the bot wears exactly the sharer's colour and never a companion's row |
-| 2 | look tier | the earned tier `oa_tier_for(earned)`: 0 VOLUNTEER, 1 MARK V, 2 MARK VI; 3 rejects. The importer draws `oa_shown_tier(tier, level_outpost_mark_vi_available())` with its own disc's availability |
+| 2 | look tier | the tier `oa_tier_for(chain, tier)`: 0 VOLUNTEER, 1 MARK V, 2 MARK VI; 3 rejects. The importer draws `oa_shown_tier(tier, level_outpost_mark_vi_available())` with its own disc's availability |
 | 16 | interests | the u16 mask; popcount must be 1..3, else reject (SHARE CODE is not offered until the player has picked at least one interest, 7) |
 | 4 | reserved | must be 0 (a later version may use them) |
 | 14 | check | CRC-14 over the first 46 bits, mixed with a fixed salt (so a code is not a valid check of another feature's data). **The check is always the last 14 bits, over the first 46, in every version.** |
