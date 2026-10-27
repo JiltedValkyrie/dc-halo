@@ -1,0 +1,162 @@
+# HOLD THE DOOR - OUTPOST contract loop, disc 1 (Covenant). Full score, every instrument.
+# Seamless loop: bar 80 runs straight into bar 1. 12/8, dotted quarter = 132: 80 bars = 145.45 s. Halo CE Covenant Dance colour (synth bass, dance beat, chant in time with the beat) over the Halo low-string triplet drive. Score in C, sounding pitch.
+
+title: HOLD THE DOOR
+subtitle: OUTPOST contract loop, disc 1 (Covenant)
+composer: Jilted Valkyrie
+rights: Copyright (c) 2026 Jilted Valkyrie
+
+part hn "Horns (a4)" "Hn." clef=bass program=61 low=B1 high=F5 match="Horn in F" sound=brass.french-horn ensemble
+part tbn "Trombones and Tuba" "Tbn." clef=bass program=58 low=D1 high=F4 match=Trombones sound=brass.trombone ensemble
+part timp "Timpani (E2 B2)" "Timp." clef=bass program=48 low=D2 high=C4 match=Timpani sound=drum.timpani
+part tk "Taiko and Toms" "Tk." clef=perc perc program=1
+part hd "Snare and Hand Drums" "Hd." clef=perc perc program=1
+part sbass "Synth Bass" "S.B." clef=bass program=39 low=E1 high=E4
+part pad "Synth Pad" "Pad" clef=bass program=90 low=C3 high=C6 harm
+part lead "Synth Lead" "Ld." clef=treble program=82 low=C4 high=C7
+part ten "Choir: Tenors" "T." clef=treble8 program=53 low=C3 high=B4 match=Tenors sound=voice.tenor ensemble
+part bas "Choir: Basses" "B." clef=bass program=53 low=E2 high=E4 match=Basses sound=voice.bass ensemble
+part vln1 "Violins I" "Vn. I" clef=treble program=49 low=G3 high=E7 match=Violins sound=strings.violin ensemble
+part vln2 "Violins II" "Vn. II" clef=treble program=49 low=G3 high=E7 harm match=Violins sound=strings.violin ensemble
+part vla "Violas" "Va." clef=alto program=49 low=C3 high=E6 harm match=Violas sound=strings.viola ensemble
+part vc "Cellos" "Vc." clef=bass program=43 low=C2 high=A5 match=Violoncellos sound=strings.cello ensemble
+part cb "Contrabasses" "Cb." clef=bass8 program=44 low=E1 high=G4 match=Contrabasses sound=strings.contrabass ensemble
+
+at 1: time=12/8 tempo=132@q. key=E dorian mark=Cycle_1_groove
+at 17: mark=Thin
+at 21: mark=Cycle_2_horn_theme
+at 29: mark=Monks_in_time
+at 37: mark=Thin
+at 41: mark=Cycle_3_synth_lead
+at 57: mark=Thin
+at 61: mark=Cycle_4_tutti
+at 77: mark=Thin
+
+chords 1: Em | Em | Em | Em | C | D | Em | Em | Em | Em | G | A | C | D | B | B | Em | Em | Em | Em
+chords 21: E5 | E5 | G | A/E | Em | G | B | D | B5 | Bm7 | Em/B | Gaug/B | Am/B | C/B Em/B | Bmaj7 | B | Em | Em | Em | Em
+chords 41: Em | Em | C | D | Em | Em | C | D | Em | Em | G | A | C | D | B | B | Em | Em | Em | Em
+chords 61: E5 | E5 | G | A/E | Em | G | B | D | Em | Em | G | A | C | D | B | B | Em | Em | Em | Em
+
+def ostE1: E2:e+acc E2:e E2:e E3:q. E2:e+acc E2:e E2:e F#3:q.
+def ostE2: E2:e+acc E2:e E2:e G3:q. E2:e+acc E2:e E2:e A3:q.
+def ostC: C2:e+acc C2:e C2:e C3:q. C2:e+acc C2:e C2:e D3:q.
+def ostD: D2:e+acc D2:e D2:e D3:q. D2:e+acc D2:e D2:e E3:q.
+def ostG: G2:e+acc G2:e G2:e G3:q. G2:e+acc G2:e G2:e A3:q.
+def ostA: A2:e+acc A2:e A2:e A3:q. A2:e+acc A2:e A2:e B3:q.
+def ostBM1: B2:e+acc B2:e B2:e B3:q. B2:e+acc B2:e B2:e C#4:q.
+def ostBM2: B2:e+acc B2:e B2:e D#4:q. B2:e+acc B2:e B2:e E4:q.
+def ostB1: B2:e+acc B2:e B2:e B3:q. B2:e+acc B2:e B2:e C#4:q.
+def ostB2: B2:e+acc B2:e B2:e D4:q. B2:e+acc B2:e B2:e E4:q.
+def ostBaug: B2:e+acc B2:e B2:e D#4:q. B2:e+acc B2:e B2:e G3:q.
+def ostBc: B2:e+acc B2:e B2:e B3:q. B2:e+acc B2:e B2:e C4:q.
+def ostBmaj: B2:e+acc B2:e B2:e D#4:q. B2:e+acc B2:e B2:e F#4:q.
+def synE: E1:q. E1:e r:e E2:e D2:q. B1:e r:e B1:e
+def synC: C2:q. C2:e r:e C3:e B1:q. G1:e r:e G1:e
+def synD: D2:q. D2:e r:e D3:e C3:q. A1:e r:e A1:e
+def synG: G1:q. G1:e r:e G2:e F#2:q. D2:e r:e D2:e
+def synA: A1:q. A1:e r:e A2:e G2:q. E2:e r:e E2:e
+def synB: B1:q. B1:e r:e B2:e A2:q. F#2:e r:e F#2:e
+def synBmaj: B1:q. B1:e r:e B2:e A#2:q. F#2:e r:e F#2:e
+def synBaug: B1:q. B1:e r:e B2:e G2:q. D#2:e r:e D#2:e
+def tkFour: taiko:q.+acc taiko:q. taiko:q.+acc taiko:q.
+def tkFill: taiko:q.+acc ltom:e ltom:e ltom:e mtom:e mtom:e mtom:e [taiko,htom]:e htom:e htom:e
+def tkThin: taiko:q.+acc r:q. r:q. r:q.
+def hdGroove: conga_lo:e conga_hi:e conga_hi:e snare:e+acc conga_hi:e conga_hi:e conga_lo:e conga_hi:e conga_hi:e snare:e+acc conga_hi:e conga_lo:e
+def hdThin: r:q. snare:e+acc r:e r:e r:q. snare:e+acc r:e r:e
+def hdRoll: snare:e snare:e snare:e snare:e snare:e snare:e snare:e snare:e snare:e snare:e+acc snare:e+acc snare:e+acc
+def tpE: E2:q.+acc r:q. r:q. r:q.
+def tpB: B2:q.+acc r:q. r:q. r:q.
+def tpPick: r:q. r:q. B2:e B2:e B2:e E2:q.
+def runEm: E5:e G5:e B5:e E6:e B5:e G5:e E5:e G5:e B5:e E6:e B5:e G5:e
+def runG: D5:e G5:e B5:e D6:e B5:e G5:e D5:e G5:e B5:e D6:e B5:e G5:e
+def runA: E5:e A5:e C#6:e E6:e C#6:e A5:e E5:e A5:e C#6:e E6:e C#6:e A5:e
+def runC: E5:e G5:e C6:e E6:e C6:e G5:e E5:e G5:e C6:e E6:e C6:e G5:e
+def runD: F#5:e A5:e D6:e F#6:e D6:e A5:e F#5:e A5:e D6:e F#6:e D6:e A5:e
+def runB: F#5:e B5:e D#6:e F#6:e D#6:e B5:e F#5:e B5:e D#6:e F#6:e D#6:e B5:e
+def stT_Em: E4:e+acc r:e r:e r:q. E4:e+acc r:e r:e r:q.
+def stB_Em: [E3,B3]:e+acc r:e r:e r:q. [E3,B3]:e+acc r:e r:e r:q.
+def stT_G: B3:e+acc r:e r:e r:q. B3:e+acc r:e r:e r:q.
+def stB_G: [G2,D3]:e+acc r:e r:e r:q. [G2,D3]:e+acc r:e r:e r:q.
+def stT_A: C#4:e+acc r:e r:e r:q. C#4:e+acc r:e r:e r:q.
+def stB_A: [A2,E3]:e+acc r:e r:e r:q. [A2,E3]:e+acc r:e r:e r:q.
+def stT_C: E4:e+acc r:e r:e r:q. E4:e+acc r:e r:e r:q.
+def stB_C: [C3,G3]:e+acc r:e r:e r:q. [C3,G3]:e+acc r:e r:e r:q.
+def stT_D: F#4:e+acc r:e r:e r:q. F#4:e+acc r:e r:e r:q.
+def stB_D: [D3,A3]:e+acc r:e r:e r:q. [D3,A3]:e+acc r:e r:e r:q.
+def stT_B: D#4:e+acc r:e r:e r:q. D#4:e+acc r:e r:e r:q.
+def stB_B: [B2,F#3]:e+acc r:e r:e r:q. [B2,F#3]:e+acc r:e r:e r:q.
+
+hn: R | R | R | R | R | R | R | R | R | R | R | R | !mf [E3,G3,C4]:w. | [F#3,A3,D4]:w. | [F#3,B3,D#4]:w.~ | [F#3,B3,D#4]:w. | R | R | R | R |
+hn: !f @a4_unison E4:w. | D#4:q. D4:q. C#4:h. | B3:h. D4:h. | C#4:w. | E4:h. D#4:q. B3:q. | B3:h. D4:h. | D#4:w. | D4:w. | !mf [F#3,B3]:w. | [F#3,A3,D4]:w. | [E3,G3,B3]:w. | [D#3,G3,B3]:w. | [E3,A3,C4]:w. | [E3,G3,C4]:h. [E3,G3,B3]:h. | [F#3,A#3,D#4]:w. | [F#3,B3,D#4]:w. | R | R | R | R |
+hn: R | R | R | R | R | R | R | R | !mf [E3,G3,B3]:w.~ | [E3,G3,B3]:w. | [D3,G3,B3]:w. | [E3,A3,C#4]:w. | [E3,G3,C4]:w. | [F#3,A3,D4]:w. | [F#3,B3,D#4]:w.~ | [F#3,B3,D#4]:w. | R | R | R | R |
+hn: !f E4:w. | D#4:q. D4:q. C#4:h. | B3:h. D4:h. | C#4:w. | E4:h. D#4:q. B3:q. | B3:h. D4:h. | D#4:w. | D4:w. | !f [E3,G3,B3]:w.~ | [E3,G3,B3]:w. | [D3,G3,B3]:w. | [E3,A3,C#4]:w. | [E3,G3,C4]:w. | [F#3,A3,D4]:w. | [F#3,B3,D#4]:w.~ | [F#3,B3,D#4]:w. | R | R | R | R |
+
+tbn: R | R | R | R | R | R | R | R | R | R | R | R | !mf [C2,G2]:w. | [D2,A2]:w. | [B1,F#2]:w.~ | [B1,F#2]:w. | R | R | R | R |
+tbn: R | R | R | R | R | R | R | R | !mf [B1,F#2]:w.~ | [B1,F#2]:w.~ | [B1,F#2]:w.~ | [B1,F#2]:w.~ | [B1,F#2]:w.~ | [B1,F#2]:w.~ | [B1,F#2]:w.~ | [B1,F#2]:w. | R | R | R | R |
+tbn: R | R | R | R | R | R | R | R | R | R | R | R | !mf [C2,G2]:w. | [D2,A2]:w. | [B1,F#2]:w.~ | [B1,F#2]:w. | R | R | R | R |
+tbn: !f [E2,B2]:w.~ | [E2,B2]:w.~ | [E2,B2]:w.~ | [E2,B2]:w.~ | [E2,B2]:w.~ | [E2,B2]:w.~ | [E2,B2]:w.~ | [E2,B2]:w.~ | !f [E2,B2]:w.~ | [E2,B2]:w. | [G2,D3]:w. | [A2,E3]:w. | [C2,G2]:w. | [D2,A2]:w. | [B1,F#2]:w.~ | [B1,F#2]:w. | R | R | R | R |
+
+timp: !mf $tpE | $tpPick | $tpE | $tpPick | $tpE | $tpPick | $tpE | $tpPick | $tpE | $tpPick | $tpE | $tpPick | $tpE | $tpPick | $tpE | $tpPick | !mf $tpE | R | $tpE | $tpPick |
+timp: !f $tpE | $tpPick | $tpE | $tpPick | $tpE | $tpPick | $tpE | $tpPick | $tpB | R | $tpB | R | $tpB | R | $tpB | R | !mf $tpE | R | $tpE | $tpPick |
+timp: !mf $tpE | $tpPick | $tpE | $tpPick | $tpE | $tpPick | $tpE | $tpPick | $tpE | $tpPick | $tpE | $tpPick | $tpE | $tpPick | $tpE | $tpPick | !mf $tpE | R | $tpE | $tpPick |
+timp: !f $tpE | $tpPick | $tpE | $tpPick | $tpE | $tpPick | $tpE | $tpPick | $tpE | $tpPick | $tpE | $tpPick | $tpE | $tpPick | $tpE | $tpPick | !mf $tpE | R | $tpE | $tpPick |
+
+tk: !mf $tkFour | $tkFour | $tkFour | $tkFill | $tkFour | $tkFour | $tkFour | $tkFill | $tkFour | $tkFour | $tkFour | $tkFill | $tkFour | $tkFour | $tkFour | $tkFill | !mf $tkThin | $tkThin | $tkThin | $tkThin |
+tk: !f $tkFour | $tkFour | $tkFour | $tkFill | $tkFour | $tkFour | $tkFour | $tkFill | $tkFour | $tkFour | $tkFour | $tkFill | $tkFour | $tkFour | $tkFour | $tkFill | !mf $tkThin | $tkThin | $tkThin | $tkThin |
+tk: !mf $tkFour | $tkFour | $tkFour | $tkFill | $tkFour | $tkFour | $tkFour | $tkFill | $tkFour | $tkFour | $tkFour | $tkFill | $tkFour | $tkFour | $tkFour | $tkFill | !mf $tkThin | $tkThin | $tkThin | $tkThin |
+tk: !f $tkFour | $tkFour | $tkFour | $tkFill | $tkFour | $tkFour | $tkFour | $tkFill | $tkFour | $tkFour | $tkFour | $tkFill | $tkFour | $tkFour | $tkFour | $tkFill | !mf $tkThin | $tkThin | $tkThin | $tkThin |
+
+hd: !mf $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | !mf $hdThin | $hdThin | $hdThin | $hdThin |
+hd: !f $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | !mf $hdThin | $hdThin | $hdThin | $hdThin |
+hd: !mf $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | !mf $hdThin | $hdThin | $hdThin | $hdThin |
+hd: !f $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdGroove | $hdRoll | $hdRoll | !mf $hdThin | $hdThin | $hdThin | $hdThin |
+
+sbass: !mf $synE | $synE | $synE | $synE | $synC | $synD | $synE | $synE | $synE | $synE | $synG | $synA | $synC | $synD | $synB | $synB | R | R | R | R |
+sbass: !f $synE | $synE | $synE | $synE | $synE | $synE | $synE | $synE | $synB | $synB | $synB | $synBaug | $synB | $synB | $synBmaj | $synB | R | R | R | R |
+sbass: !mf $synE | $synE | $synC | $synD | $synE | $synE | $synC | $synD | $synE | $synE | $synG | $synA | $synC | $synD | $synB | $synB | R | R | R | R |
+sbass: !f $synE | $synE | $synE | $synE | $synE | $synE | $synE | $synE | $synE | $synE | $synG | $synA | $synC | $synD | $synB | $synB | R | R | R | R |
+
+pad: !mf [E3,G3,B3]:w.~ | [E3,G3,B3]:w.~ | [E3,G3,B3]:w.~ | [E3,G3,B3]:w. | [E3,G3,C4]:w. | [F#3,A3,D4]:w. | [E3,G3,B3]:w.~ | [E3,G3,B3]:w.~ | [E3,G3,B3]:w.~ | [E3,G3,B3]:w. | [D3,G3,B3]:w. | [E3,A3,C#4]:w. | [E3,G3,C4]:w. | [F#3,A3,D4]:w. | [F#3,B3,D#4]:w.~ | [F#3,B3,D#4]:w. | R | R | R | R |
+pad: !mf [E3,B3]:w.~ | [E3,B3]:w. | [D3,G3,B3]:w. | [E3,A3,C#4]:w. | [E3,G3,B3]:w. | [D3,G3,B3]:w. | [F#3,B3,D#4]:w. | [F#3,A3,D4]:w. | [F#3,B3]:w. | [F#3,A3,D4]:w. | [E3,G3,B3]:w. | [D#3,G3,B3]:w. | [E3,A3,C4]:w. | [E3,G3,C4]:h. [E3,G3,B3]:h. | [F#3,A#3,D#4]:w. | [F#3,B3,D#4]:w. | R | R | R | R |
+pad: !mf [E3,G3,B3]:w.~ | [E3,G3,B3]:w. | [E3,G3,C4]:w. | [F#3,A3,D4]:w. | [E3,G3,B3]:w.~ | [E3,G3,B3]:w. | [E3,G3,C4]:w. | [F#3,A3,D4]:w. | [E3,G3,B3]:w.~ | [E3,G3,B3]:w. | [D3,G3,B3]:w. | [E3,A3,C#4]:w. | [E3,G3,C4]:w. | [F#3,A3,D4]:w. | [F#3,B3,D#4]:w.~ | [F#3,B3,D#4]:w. | R | R | R | R |
+pad: !f [E3,B3]:w.~ | [E3,B3]:w. | [D3,G3,B3]:w. | [E3,A3,C#4]:w. | [E3,G3,B3]:w. | [D3,G3,B3]:w. | [F#3,B3,D#4]:w. | [F#3,A3,D4]:w. | [E3,G3,B3]:w.~ | [E3,G3,B3]:w. | [D3,G3,B3]:w. | [E3,A3,C#4]:w. | [E3,G3,C4]:w. | [F#3,A3,D4]:w. | [F#3,B3,D#4]:w.~ | [F#3,B3,D#4]:w. | R | R | R | R |
+
+lead: R | R | R | R | R | R | R | R | R | R | R | R | R | R | R | R | R | R | R | R |
+lead: R | R | R | R | R | R | R | R | R | R | R | R | R | R | R | R | R | R | R | R |
+lead: !mf E5:e D#5:e D5:e C#5:q. B4:e C#5:e D5:e E5:q. | G5:q. F#5:e E5:e D5:e E5:h. | E5:e D#5:e D5:e C5:q. B4:e C5:e D5:e E5:q. | A5:q. G5:e F#5:e E5:e F#5:h. | E6:e D#6:e D6:e C#6:q. B5:e C#6:e D6:e E6:q. | G6:q. F#6:e E6:e D6:e E6:h. | E6:e D#6:e D6:e C6:q. B5:e C6:e D6:e E6:q. | F#6:h. E6:q. D6:q. | !cresc E6:h. D#6:q. B5:q. | B5:h. D6:h. | D6:q. B5:e G5:e B5:e D6:h. | C#6:q. A5:e E5:e A5:e C#6:h. | !f E6:q. C6:e G5:e C6:e E6:h. | F#6:q. D6:e A5:e D6:e F#6:h. | D#6:w. | D#6:q. C#6:e B5:e A#5:e B5:h. | R | R | R | R |
+lead: R | R | R | R | R | R | R | R | R | R | R | R | R | R | R | R | R | R | R | R |
+
+ten: R | R | R | R | R | R | R | R | !mf $stT_Em | $stT_Em | $stT_G | $stT_A | $stT_C | $stT_D | $stT_B | $stT_B | R | R | R | R |
+ten: R | R | R | R | R | R | R | R | !mf @Ah B3:q. B3:e B3:e B3:e A#3:q. G3:q. | F#3:q. F#3:e F#3:e F#3:e A3:h. | G3:q. G3:e G3:e G3:e G3:h. | D#3:q. D#3:e D#3:e D#3:e D#3:h. | A3:q. G3:q. A3:h. | C4:h. B3:h. | A#3:h. B3:h.~ | B3:w. | R | R | R | R |
+ten: R | R | R | R | R | R | R | R | !mf $stT_Em | $stT_Em | $stT_G | $stT_A | $stT_C | $stT_D | $stT_B | $stT_B | R | R | R | R |
+ten: !f @Ah E4:w. | D#4:q. D4:q. C#4:h. | B3:h. D4:h. | C#4:w. | E4:h. D#4:q. B3:q. | B3:h. D4:h. | D#4:w. | D4:w. | !f $stT_Em | $stT_Em | $stT_G | $stT_A | $stT_C | $stT_D | $stT_B | $stT_B | R | R | R | R |
+
+bas: R | R | R | R | R | R | R | R | !mf $stB_Em | $stB_Em | $stB_G | $stB_A | $stB_C | $stB_D | $stB_B | $stB_B | R | R | R | R |
+bas: R | R | R | R | R | R | R | R | !mf @Ah B2:q. B2:e B2:e B2:e A#2:q. G2:q. | F#2:q. F#2:e F#2:e F#2:e A2:h. | G2:q. G2:e G2:e G2:e G2:h. | B2:q. B2:e B2:e B2:e B2:h. | A2:q. G2:q. A2:h. | C3:h. B2:h. | A#2:h. B2:h.~ | B2:w. | R | R | R | R |
+bas: R | R | R | R | R | R | R | R | !mf $stB_Em | $stB_Em | $stB_G | $stB_A | $stB_C | $stB_D | $stB_B | $stB_B | R | R | R | R |
+bas: !f @Ah E3:w. | D#3:q. D3:q. C#3:h. | B2:h. D3:h. | C#3:w. | E3:h. D#3:q. B2:q. | B2:h. D3:h. | D#3:w. | D3:w. | !f $stB_Em | $stB_Em | $stB_G | $stB_A | $stB_C | $stB_D | $stB_B | $stB_B | R | R | R | R |
+
+vln1: R | R | R | R | R | R | R | R | !mp !cresc B5:w.+trem | B5:w.+trem | D6:w.+trem | C#6:w.+trem | E6:w.+trem | F#6:w.+trem | D#6:w.+trem | !f D#6:w.+trem | R | R | R | R |
+vln1: !mf E5:w. | D#5:q. D5:q. C#5:h. | B4:h. D5:h. | C#5:w. | E5:h. D#5:q. B4:q. | B4:h. D5:h. | D#5:w. | D5:w. | !mf B5:w.+trem | B5:w.+trem | B5:w.+trem | B5:w.+trem | B5:w.+trem | B5:w.+trem | B5:w.+trem | B5:w.+trem | R | R | R | R |
+vln1: !mf E5:e D#5:e D5:e C#5:q. B4:e C#5:e D5:e E5:q. | G5:q. F#5:e E5:e D5:e E5:h. | E5:e D#5:e D5:e C5:q. B4:e C5:e D5:e E5:q. | A5:q. G5:e F#5:e E5:e F#5:h. | E6:e D#6:e D6:e C#6:q. B5:e C#6:e D6:e E6:q. | G6:q. F#6:e E6:e D6:e E6:h. | E6:e D#6:e D6:e C6:q. B5:e C6:e D6:e E6:q. | F#6:h. E6:q. D6:q. | !cresc E6:h. D#6:q. B5:q. | B5:h. D6:h. | D6:q. B5:e G5:e B5:e D6:h. | C#6:q. A5:e E5:e A5:e C#6:h. | !f E6:q. C6:e G5:e C6:e E6:h. | F#6:q. D6:e A5:e D6:e F#6:h. | D#6:w. | D#6:q. C#6:e B5:e A#5:e B5:h. | R | R | R | R |
+vln1: !f E6:w. | D#6:q. D6:q. C#6:h. | B5:h. D6:h. | C#6:w. | E6:h. D#6:q. B5:q. | B5:h. D6:h. | D#6:w. | D6:w. | !f $runEm | $runEm | $runG | $runA | $runC | $runD | $runB | $runB | R | R | R | R |
+
+vln2: R | R | R | R | R | R | R | R | !mp !cresc G5:w.+trem | G5:w.+trem | B5:w.+trem | A5:w.+trem | G5:w.+trem | A5:w.+trem | B5:w.+trem | !f B5:w.+trem | R | R | R | R |
+vln2: !mf B4:w. | B4:w. | B4:w. | A4:w. | G4:w. | G4:w. | F#4:w. | F#4:w. | F#5:w. | F#5:w. | E5:w. | D#5:w. | E5:w. | E5:w. | D#5:w. | D#5:w. | R | R | R | R |
+vln2: !mf G5:w. | G5:w. | G5:w. | A5:w. | G5:w. | G5:w. | G5:w. | A5:w. | G5:w. | G5:w. | B5:w. | A5:w. | G5:w. | A5:w. | B5:w. | B5:w. | R | R | R | R |
+vln2: !f E5:w. | D#5:q. D5:q. C#5:h. | B4:h. D5:h. | C#5:w. | E5:h. D#5:q. B4:q. | B4:h. D5:h. | D#5:w. | D5:w. | !f G5:w.+trem | G5:w.+trem | B5:w.+trem | A5:w.+trem | G5:w.+trem | A5:w.+trem | B5:w.+trem | B5:w.+trem | R | R | R | R |
+
+vla: R | R | R | R | R | R | R | R | !mp !cresc B4:w.+trem | B4:w.+trem | D5:w.+trem | E5:w.+trem | C5:w.+trem | D5:w.+trem | D#5:w.+trem | !f D#5:w.+trem | R | R | R | R |
+vla: !mf E4:w. | E4:w. | D4:w. | E4:w. | E4:w. | D4:w. | D#4:w. | D4:w. | B4:w. | D5:w. | B4:w. | B4:w. | C5:w. | C5:h. B4:h. | A#4:w. | B4:w. | R | R | R | R |
+vla: !mf B4:w. | B4:w. | C5:w. | D5:w. | B4:w. | B4:w. | C5:w. | D5:w. | B4:w. | B4:w. | D5:w. | E5:w. | C5:w. | D5:w. | D#5:w. | D#5:w. | R | R | R | R |
+vla: !f E4:w. | E4:w. | D4:w. | E4:w. | E4:w. | D4:w. | D#4:w. | D4:w. | !f B4:w.+trem | B4:w.+trem | D5:w.+trem | E5:w.+trem | C5:w.+trem | D5:w.+trem | D#5:w.+trem | D#5:w.+trem | R | R | R | R |
+
+vc: !mf $ostE1 | $ostE2 | $ostE1 | $ostE2 | $ostC | $ostD | $ostE1 | $ostE2 | $ostE1 | $ostE2 | $ostG | $ostA | $ostC | $ostD | $ostBM1 | $ostBM2 | !mf $ostE1 | $ostE2 | $ostE1 | $ostE2 |
+vc: !f $ostE1 | $ostE2 | $ostE1 | $ostE2 | $ostE1 | $ostE2 | $ostE1 | $ostE2 | $ostB1 | $ostB2 | $ostB1 | $ostBaug | $ostBc | $ostB2 | $ostB1 | $ostBmaj | !mf $ostE1 | $ostE2 | $ostE1 | $ostE2 |
+vc: !mf $ostE1 | $ostE2 | $ostC | $ostD | $ostE1 | $ostE2 | $ostC | $ostD | $ostE1 | $ostE2 | $ostG | $ostA | $ostC | $ostD | $ostBM1 | $ostBM2 | !mf $ostE1 | $ostE2 | $ostE1 | $ostE2 |
+vc: !f $ostE1 | $ostE2 | $ostE1 | $ostE2 | $ostE1 | $ostE2 | $ostE1 | $ostE2 | $ostE1 | $ostE2 | $ostG | $ostA | $ostC | $ostD | $ostBM1 | $ostBM2 | !mf $ostE1 | $ostE2 | $ostE1 | $ostE2 |
+
+cb: !mf E1:w.~ | E1:w.~ | E1:w.~ | E1:w. | C2:w. | D2:w. | E1:w.~ | E1:w.~ | E1:w.~ | E1:w. | G1:w. | A1:w. | C2:w. | D2:w. | B1:w.~ | B1:w. | E1:w.~ | E1:w.~ | E1:w.~ | E1:w.~ |
+cb: !f E1:w.~ | E1:w.~ | E1:w.~ | E1:w.~ | E1:w.~ | E1:w.~ | E1:w.~ | E1:w. | B1:w.~ | B1:w.~ | B1:w.~ | B1:w.~ | B1:w.~ | B1:w.~ | B1:w.~ | B1:w. | E1:w.~ | E1:w.~ | E1:w.~ | E1:w.~ |
+cb: !mf E1:w.~ | E1:w. | C2:w. | D2:w. | E1:w.~ | E1:w. | C2:w. | D2:w. | E1:w.~ | E1:w. | G1:w. | A1:w. | C2:w. | D2:w. | B1:w.~ | B1:w. | E1:w.~ | E1:w.~ | E1:w.~ | E1:w.~ |
+cb: !f E1:w.~ | E1:w.~ | E1:w.~ | E1:w.~ | E1:w.~ | E1:w.~ | E1:w.~ | E1:w.~ | E1:w.~ | E1:w. | G1:w. | A1:w. | C2:w. | D2:w. | B1:w.~ | B1:w. | E1:w.~ | E1:w.~ | E1:w.~ | E1:w. |

@@ -1,0 +1,202 @@
+# THE WELD GIVES WAY - OUTPOST contract loop, disc 2 (Flood, QUARANTINE). Full score.
+# Seamless loop: bar 80 runs straight into bar 1. 4/4, q = 128: 80 bars = 150.0 s. Four 20-bar cycles: 16-bar body + 4 thin bars (pulse and choir only). Flood colour from Halo CE (Lament for Pvt. Jenkins: dark drum hit every ~7 s, scrambled high notes; Dust and Echoes: male choir, reversed strings); sentinel colour from Halo 4 (pulsing electronics, Bulgarian women). The 3+3+2 tom limp is the broken Flood gait. Every loop starts with two knocks (contract 8: something knocked, twice). Score in C, sounding pitch.
+
+title: THE WELD GIVES WAY
+subtitle: OUTPOST contract loop, disc 2 (Flood, QUARANTINE)
+composer: Jilted Valkyrie
+rights: Copyright (c) 2026 Jilted Valkyrie
+
+part hn "Horns (a4)" "Hn." clef=bass program=61 low=B1 high=F5 match="Horn in F" sound=brass.french-horn ensemble
+part tbn "Trombones and Tuba" "Tbn." clef=bass program=58 low=D1 high=F4 match=Trombones sound=brass.trombone ensemble
+part timp "Timpani (E2 Bb2 C3)" "Timp." clef=bass program=48 low=D2 high=C4 match=Timpani sound=drum.timpani
+part toms "Low Toms and Taiko" "Toms" clef=perc perc program=1
+part epc "Electronic Percussion" "E.Pc." clef=perc perc program=1
+part sub "Synth Sub Pulse" "Sub" clef=bass program=39 low=C1 high=C4
+part sweep "Synth Pulse (sentinels)" "Pls." clef=treble program=104 low=C3 high=C7
+part metal "Bowed Metal" "Mtl." clef=treble program=94 low=C3 high=C7
+part wvox "Women (Bulgarian style)" "W." clef=treble program=54 low=G3 high=E5 match=Women sound=voice.alto ensemble
+part ten "Men: Tenors (breathy)" "T." clef=treble8 program=54 low=C3 high=B4 match=Tenors sound=voice.tenor ensemble
+part bas "Men: Basses (breathy)" "B." clef=bass program=54 low=E2 high=E4 match=Basses sound=voice.bass ensemble
+part vln1 "Violins I" "Vn. I" clef=treble program=49 low=G3 high=E7 match=Violins sound=strings.violin ensemble
+part vln2 "Violins II" "Vn. II" clef=treble program=49 low=G3 high=E7 match=Violins sound=strings.violin ensemble
+part vla "Violas" "Va." clef=alto program=49 low=C3 high=E6 match=Violas sound=strings.viola ensemble
+part vc "Cellos" "Vc." clef=bass program=43 low=C2 high=A5 match=Violoncellos sound=strings.cello ensemble
+part cb "Contrabasses" "Cb." clef=bass8 program=44 low=E1 high=G4 match=Contrabasses sound=strings.contrabass ensemble
+
+at 1: time=4/4 tempo=128@q key=E phrygian mark=Cycle_1_the_knock
+at 17: mark=Thin
+at 21: mark=Cycle_2_sentinels
+at 37: mark=Thin
+at 41: mark=Cycle_3_the_women
+at 57: mark=Thin
+at 61: mark=Cycle_4_quarantine
+at 77: mark=Thin
+
+chords 1: Em | Em | F/E | Em | Em | Em | F/E | Em | Cmaj7 | Cmaj7 | Bb | Bb | Em | F/E | Bb/E | Em | E5 | E5 | E5 | E5
+chords 21: Em | Em | F/E | Em | Em | Em | F/E | Em | Cmaj7 | Cmaj7 | Bb | Bb | Em | F/E | Bb/E | Em | E5 | E5 | E5 | E5
+chords 41: Em | Em | F/E | Em | Em | Em | F/E | Em | Cmaj7 | Cmaj7 | Bb | Bb | Em | F/E | Bb/E | Em | E5 | E5 | E5 | E5
+chords 61: Em | Em | F/E | Em | Em | Em | F/E | Em | Cmaj7 | Cmaj7 | Bb | Bb | Em | F/E | Bb/E | Em | E5 | E5 | E5 | E5
+
+def limp: [taiko,ltom]:q.+acc ltom:q.+acc ltom:q+acc
+def limpBig: [taiko,gran]:q.+acc ltom:q.+acc ltom:q+acc
+def limpFill: [taiko,ltom]:q.+acc ltom:q. mtom:s mtom:s ltom:s ltom:s
+def limpThin: ltom:q.+acc r:q. r:q
+def subE: E1:e+acc E1:e E1:e E1:e+acc E1:e E1:e E1:e+acc E1:e
+def subC: C2:e+acc C2:e C2:e C2:e+acc C2:e C2:e C2:e+acc C2:e
+def subBb: Bb1:e+acc Bb1:e Bb1:e Bb1:e+acc Bb1:e Bb1:e Bb1:e+acc Bb1:e
+def knock: anvil:q+acc anvil:q+acc r:h
+def ePat: hat:s hat:s hat:s hat:s clap:s+acc hat:s hat:s hat:s hat:s hat:s anvil:s hat:s clap:s+acc hat:s hat:s hat:s
+def eShake: shaker:e shaker:e shaker:e shaker:e shaker:e shaker:e shaker:e shaker:e
+def plsE: E5:s+acc E5:s E5:s E5:s F5:s+acc F5:s F5:s F5:s E5:s+acc E5:s E5:s E5:s B4:s+acc B4:s B4:s B4:s
+def plsC: C5:s+acc C5:s C5:s C5:s B4:s+acc B4:s B4:s B4:s C5:s+acc C5:s C5:s C5:s G4:s+acc G4:s G4:s G4:s
+def plsBb: Bb4:s+acc Bb4:s Bb4:s Bb4:s A4:s+acc A4:s A4:s A4:s Bb4:s+acc Bb4:s Bb4:s Bb4:s F4:s+acc F4:s F4:s F4:s
+def scr1: r:s F6:s+stacc r:e r:q r:e B6:s+stacc r:s r:q
+def scr2: r:q E7:s+stacc r:s r:e r:e Bb6:s+stacc C7:s+stacc r:q
+def scr3: D#7:s+stacc r:s r:e r:q r:s F6:s+stacc r:e r:e E6:s+stacc r:s
+def scr4: r:e. B6:s+stacc r:q r:q C7:s+stacc r:s r:e
+def riff1: E6:e D#6:e D6:q r:h
+def riff2: F6:e E6:e D#6:e D6:e r:h
+
+# hn cycle 1
+hn: (R |)*20
+# hn cycle 2
+hn: (R |)*12 !mf !cresc @a4 E3:w | D#3:w | D3:w | C#3:w | (R |)*4
+# hn cycle 3
+hn: (R |)*20
+# hn cycle 4
+hn: !f E3:w | D#3:w | D3:w | C#3:w | (R |)*8 !f E3:w | D#3:w | D3:w | C#3:w | (R |)*4
+
+# tbn cycle 1
+tbn: (R |)*20
+# tbn cycle 2
+tbn: (R |)*10 !f [Bb1,F2]:q+acc r:q r:h | [Bb1,F2]:q+acc r:q r:h | (R |)*2 [E2,Bb2]:q+acc r:q r:h | (R |)*5
+# tbn cycle 3
+tbn: (R |)*20
+# tbn cycle 4
+tbn: !f [E2,B2]:q+acc r:q r:h | (R |)*3 [E2,B2]:q+acc r:q r:h | (R |)*3 [E2,B2]:q+acc r:q r:h | R | [Bb1,F2]:q+acc r:q r:h | [Bb1,F2]:q+acc r:q r:h | [E2,B2]:q+acc r:q r:h | R | [E2,Bb2]:q+acc r:q r:h | (R |)*5
+
+# timp cycle 1
+timp: !mf E2:q.+acc r:q. r:q | (R |)*3 E2:q.+acc r:q. r:q | (R |)*3 C3:q.+acc r:q. r:q | R | Bb2:q.+acc r:q. r:q | R | E2:q.+acc r:q. r:q | (R |)*7
+# timp cycle 2
+timp: !mf E2:q.+acc r:q. r:q | (R |)*3 E2:q.+acc r:q. r:q | (R |)*3 C3:q.+acc r:q. r:q | R | Bb2:q.+acc r:q. r:q | R | E2:q.+acc r:q. r:q | (R |)*7
+# timp cycle 3
+timp: !mf E2:q.+acc r:q. r:q | (R |)*3 E2:q.+acc r:q. r:q | (R |)*3 C3:q.+acc r:q. r:q | R | Bb2:q.+acc r:q. r:q | R | E2:q.+acc r:q. r:q | (R |)*7
+# timp cycle 4
+timp: !f E2:q.+acc r:q. r:q | (R |)*3 E2:q.+acc r:q. r:q | (R |)*3 C3:q.+acc r:q. r:q | R | Bb2:q.+acc r:q. r:q | R | E2:q.+acc r:q. r:q | (R |)*7
+
+# toms cycle 1
+toms: $limpBig | $limp | $limp | $limpFill | $limpBig | $limp | $limp | $limpFill | $limpBig | $limp | $limp | $limpFill | $limpBig | $limp | $limp | $limpFill | $limpThin | $limpThin | $limpThin | $limpThin |
+# toms cycle 2
+toms: $limpBig | $limp | $limp | $limpFill | $limpBig | $limp | $limp | $limpFill | $limpBig | $limp | $limp | $limpFill | $limpBig | $limp | $limp | $limpFill | $limpThin | $limpThin | $limpThin | $limpThin |
+# toms cycle 3
+toms: $limpBig | $limp | $limp | $limpFill | $limpBig | $limp | $limp | $limpFill | $limpBig | $limp | $limp | $limpFill | $limpBig | $limp | $limp | $limpFill | $limpThin | $limpThin | $limpThin | $limpThin |
+# toms cycle 4
+toms: $limpBig | $limp | $limp | $limpFill | $limpBig | $limp | $limp | $limpFill | $limpBig | $limp | $limp | $limpFill | $limpBig | $limp | $limp | $limpFill | $limpThin | $limpThin | $limpThin | $limpThin |
+
+# epc cycle 1
+epc: $knock | (R |)*19
+# epc cycle 2
+epc: $ePat | $ePat | $ePat | $ePat | $ePat | $ePat | $ePat | $ePat | $ePat | $ePat | $ePat | $ePat | $ePat | $ePat | $ePat | $ePat | (R |)*4
+# epc cycle 3
+epc: $eShake | $eShake | $eShake | $eShake | $eShake | $eShake | $eShake | $eShake | $eShake | $eShake | $eShake | $eShake | $eShake | $eShake | $eShake | $eShake | (R |)*4
+# epc cycle 4
+epc: $knock | $ePat | $ePat | $ePat | $ePat | $ePat | $ePat | $ePat | $ePat | $ePat | $ePat | $ePat | $ePat | $ePat | $ePat | $ePat | (R |)*4
+
+# sub cycle 1
+sub: !mf $subE | $subE | $subE | $subE | $subE | $subE | $subE | $subE | $subC | $subC | $subBb | $subBb | $subE | $subE | $subE | $subE | !mp $subE | $subE | $subE | $subE |
+# sub cycle 2
+sub: !mf $subE | $subE | $subE | $subE | $subE | $subE | $subE | $subE | $subC | $subC | $subBb | $subBb | $subE | $subE | $subE | $subE | !mp $subE | $subE | $subE | $subE |
+# sub cycle 3
+sub: !mf $subE | $subE | $subE | $subE | $subE | $subE | $subE | $subE | $subC | $subC | $subBb | $subBb | $subE | $subE | $subE | $subE | !mp $subE | $subE | $subE | $subE |
+# sub cycle 4
+sub: !f $subE | $subE | $subE | $subE | $subE | $subE | $subE | $subE | $subC | $subC | $subBb | $subBb | $subE | $subE | $subE | $subE | !mp $subE | $subE | $subE | $subE |
+
+# sweep cycle 1
+sweep: (R |)*20
+# sweep cycle 2
+sweep: !mf $plsE | $plsE | $plsE | $plsE | $plsE | $plsE | $plsE | $plsE | $plsC | $plsC | $plsBb | $plsBb | $plsE | $plsE | $plsE | $plsE | (R |)*4
+# sweep cycle 3
+sweep: (R |)*20
+# sweep cycle 4
+sweep: !mf $plsE | $plsE | $plsE | $plsE | $plsE | $plsE | $plsE | $plsE | $plsC | $plsC | $plsBb | $plsBb | $plsE | $plsE | $plsE | $plsE | (R |)*4
+
+# metal cycle 1
+metal: !mp @bowed [E4,F4]:w~ | [E4,F4]:w~ | [E4,F4]:w~ | [E4,F4]:w~ | [E4,F4]:w~ | [E4,F4]:w~ | [E4,F4]:w~ | [E4,F4]:w | [B4,C5]:w~ | [B4,C5]:w | [A4,Bb4]:w~ | [A4,Bb4]:w | [E4,F4]:w~ | [E4,F4]:w | [E4,F4,Bb4]:w | [E4,F4]:w | (R |)*4
+# metal cycle 2
+metal: !mf @bowed [E4,F4]:w~ | [E4,F4]:w~ | [E4,F4]:w~ | [E4,F4]:w~ | [E4,F4]:w~ | [E4,F4]:w~ | [E4,F4]:w~ | [E4,F4]:w | [B4,C5]:w~ | [B4,C5]:w | [A4,Bb4]:w~ | [A4,Bb4]:w | [E4,F4]:w~ | [E4,F4]:w | [E4,F4,Bb4]:w | [E4,F4]:w | (R |)*4
+# metal cycle 3
+metal: !mp @bowed [E4,F4]:w~ | [E4,F4]:w~ | [E4,F4]:w~ | [E4,F4]:w~ | [E4,F4]:w~ | [E4,F4]:w~ | [E4,F4]:w~ | [E4,F4]:w | [B4,C5]:w~ | [B4,C5]:w | [A4,Bb4]:w~ | [A4,Bb4]:w | [E4,F4]:w~ | [E4,F4]:w | [E4,F4,Bb4]:w | [E4,F4]:w | (R |)*4
+# metal cycle 4
+metal: !mf @bowed [E4,F4]:w~ | [E4,F4]:w~ | [E4,F4]:w~ | [E4,F4]:w~ | [E4,F4]:w~ | [E4,F4]:w~ | [E4,F4]:w~ | [E4,F4]:w | [B4,C5]:w~ | [B4,C5]:w | [A4,Bb4]:w~ | [A4,Bb4]:w | [E4,F4]:w~ | [E4,F4]:w | [E4,F4,Bb4]:w | [E4,F4]:w | (R |)*4
+
+# wvox cycle 1
+wvox: (R |)*20
+# wvox cycle 2
+wvox: (R |)*20
+# wvox cycle 3
+wvox: !f @open_throat [D5,E5]:w~+acc | [D5,E5]:h. r:q | [C#5,D#5]:w~+acc | [C#5,D#5]:h. r:q | [C5,D5]:w~+acc | [C5,D5]:h. r:q | [B4,C#5]:w~+acc | [B4,C#5]:h. r:q | [Bb4,C5]:w~+acc | [Bb4,C5]:h. r:q | [A4,B4]:w~+acc | [A4,B4]:h. r:q | [Ab4,Bb4]:w~+acc | [Ab4,Bb4]:h. r:q | [G4,A4]:w~+acc | [G4,A4]:h. r:q | (R |)*4
+# wvox cycle 4
+wvox: !f @open_throat [D5,E5]:w~+acc | [D5,E5]:h. r:q | [C#5,D#5]:w~+acc | [C#5,D#5]:h. r:q | [C5,D5]:w~+acc | [C5,D5]:h. r:q | [B4,C#5]:w~+acc | [B4,C#5]:h. r:q | [Bb4,C5]:w~+acc | [Bb4,C5]:h. r:q | [A4,B4]:w~+acc | [A4,B4]:h. r:q | [Ab4,Bb4]:w~+acc | [Ab4,Bb4]:h. r:q | [G4,A4]:w~+acc | [G4,A4]:h. r:q | (R |)*4
+
+# ten cycle 1
+ten: !mp @breathy_hm [E3,B3]:w~ | [E3,B3]:w | [F3,A3]:w | [E3,B3]:w~ | [E3,B3]:w~ | [E3,B3]:w | [F3,A3]:w | [E3,B3]:w | [B3,E4]:w~ | [B3,E4]:w | [D4]:w~ | [D4]:w | [E3,B3]:w | [F3,A3]:w | [D3,F3]:w | [E3,B3]:w~ | !mf [E3,B3]:w~ | [E3,B3]:w~ | [E3,B3]:w~ | [E3,B3]:w~ |
+# ten cycle 2
+ten: !mp [E3,B3]:w~ | [E3,B3]:w | [F3,A3]:w | [E3,B3]:w~ | [E3,B3]:w~ | [E3,B3]:w | [F3,A3]:w | [E3,B3]:w | [B3,E4]:w~ | [B3,E4]:w | [D4]:w~ | [D4]:w | [E3,B3]:w | [F3,A3]:w | [D3,F3]:w | [E3,B3]:w~ | !mf [E3,B3]:w~ | [E3,B3]:w~ | [E3,B3]:w~ | [E3,B3]:w~ |
+# ten cycle 3
+ten: !mp [E3,B3]:w~ | [E3,B3]:w | [F3,A3]:w | [E3,B3]:w~ | [E3,B3]:w~ | [E3,B3]:w | [F3,A3]:w | [E3,B3]:w | [B3,E4]:w~ | [B3,E4]:w | [D4]:w~ | [D4]:w | [E3,B3]:w | [F3,A3]:w | [D3,F3]:w | [E3,B3]:w~ | !mf [E3,B3]:w~ | [E3,B3]:w~ | [E3,B3]:w~ | [E3,B3]:w~ |
+# ten cycle 4
+ten: !mp [E3,B3]:w~ | [E3,B3]:w | [F3,A3]:w | [E3,B3]:w~ | [E3,B3]:w~ | [E3,B3]:w | [F3,A3]:w | [E3,B3]:w | [B3,E4]:w~ | [B3,E4]:w | [D4]:w~ | [D4]:w | [E3,B3]:w | [F3,A3]:w | [D3,F3]:w | [E3,B3]:w~ | !mf [E3,B3]:w~ | [E3,B3]:w~ | [E3,B3]:w~ | [E3,B3]:w |
+
+# bas cycle 1
+bas: !mp @breathy_hm [E2,B2]:w~ | [E2,B2]:w | [E2,C3]:w | [E2,B2]:w~ | [E2,B2]:w~ | [E2,B2]:w | [E2,C3]:w | [E2,B2]:w | [C3,G3]:w~ | [C3,G3]:w | [Bb2,F3]:w~ | [Bb2,F3]:w | [E2,B2]:w | [E2,C3]:w | [E2,Bb2]:w | [E2,B2]:w~ | !mf [E2,B2]:w~ | [E2,B2]:w~ | [E2,B2]:w~ | [E2,B2]:w~ |
+# bas cycle 2
+bas: !mp [E2,B2]:w~ | [E2,B2]:w | [E2,C3]:w | [E2,B2]:w~ | [E2,B2]:w~ | [E2,B2]:w | [E2,C3]:w | [E2,B2]:w | [C3,G3]:w~ | [C3,G3]:w | [Bb2,F3]:w~ | [Bb2,F3]:w | [E2,B2]:w | [E2,C3]:w | [E2,Bb2]:w | [E2,B2]:w~ | !mf [E2,B2]:w~ | [E2,B2]:w~ | [E2,B2]:w~ | [E2,B2]:w~ |
+# bas cycle 3
+bas: !mp [E2,B2]:w~ | [E2,B2]:w | [E2,C3]:w | [E2,B2]:w~ | [E2,B2]:w~ | [E2,B2]:w | [E2,C3]:w | [E2,B2]:w | [C3,G3]:w~ | [C3,G3]:w | [Bb2,F3]:w~ | [Bb2,F3]:w | [E2,B2]:w | [E2,C3]:w | [E2,Bb2]:w | [E2,B2]:w~ | !mf [E2,B2]:w~ | [E2,B2]:w~ | [E2,B2]:w~ | [E2,B2]:w~ |
+# bas cycle 4
+bas: !mp [E2,B2]:w~ | [E2,B2]:w | [E2,C3]:w | [E2,B2]:w~ | [E2,B2]:w~ | [E2,B2]:w | [E2,C3]:w | [E2,B2]:w | [C3,G3]:w~ | [C3,G3]:w | [Bb2,F3]:w~ | [Bb2,F3]:w | [E2,B2]:w | [E2,C3]:w | [E2,Bb2]:w | [E2,B2]:w~ | !mf [E2,B2]:w~ | [E2,B2]:w~ | [E2,B2]:w~ | [E2,B2]:w |
+
+# vln1 cycle 1
+vln1: !mf $scr1 | $scr2 | $scr3 | $scr4 | $scr1 | $scr2 | $scr3 | $scr4 | $scr1 | $scr2 | $scr3 | $scr4 | $scr1 | $scr2 | $scr3 | $scr4 | (R |)*4
+# vln1 cycle 2
+vln1: !mf $scr1 | $scr2 | $scr3 | $scr4 | $scr1 | $scr2 | $scr3 | $scr4 | $scr1 | $scr2 | $scr3 | $scr4 | $scr1 | $scr2 | $scr3 | $scr4 | (R |)*4
+# vln1 cycle 3
+vln1: !mp E6:w~+acc | E6:h. r:q | D#6:w~+acc | D#6:h. r:q | D6:w~+acc | D6:h. r:q | C#6:w~+acc | C#6:h. r:q | C6:w~+acc | C6:h. r:q | B5:w~+acc | B5:h. r:q | Bb5:w~+acc | Bb5:h. r:q | A5:w~+acc | A5:h. r:q | (R |)*4
+# vln1 cycle 4
+vln1: !mf $scr1 | $scr2 | $scr3 | $scr4 | $scr1 | $scr2 | $scr3 | $scr4 | $scr1 | $scr2 | $scr3 | $scr4 | $scr1 | $scr2 | $scr3 | $scr4 | (R |)*4
+
+# vln2 cycle 1
+vln2: $riff1 | $riff1 | $riff2 | $riff1 | $riff1 | $riff1 | $riff2 | $riff1 | (R |)*4 $riff1 | $riff2 | R | $riff1 | (R |)*4
+# vln2 cycle 2
+vln2: $riff1 | $riff1 | $riff2 | $riff1 | $riff1 | $riff1 | $riff2 | $riff1 | (R |)*4 $riff1 | $riff2 | R | $riff1 | (R |)*4
+# vln2 cycle 3
+vln2: (R |)*20
+# vln2 cycle 4
+vln2: $riff1 | $riff1 | $riff2 | $riff1 | $riff1 | $riff1 | $riff2 | $riff1 | (R |)*4 $riff1 | $riff2 | R | $riff1 | (R |)*4
+
+# vla cycle 1
+vla: !mp !cresc [E4,F4]:h~ !end [E4,F4]:q r:q | R | !mp !cresc [E4,F4]:h~ !end [E4,F4]:q r:q | R | !mp !cresc [E4,F4]:h~ !end [E4,F4]:q r:q | R | !mp !cresc [E4,F4]:h~ !end [E4,F4]:q r:q | R | !mp !cresc [B3,C4]:h~ !end [B3,C4]:q r:q | R | !mp !cresc [A3,Bb3]:h~ !end [A3,Bb3]:q r:q | R | !mp !cresc [E4,F4]:h~ !end [E4,F4]:q r:q | R | !mp !cresc [E4,F4]:h~ !end [E4,F4]:q r:q | (R |)*5
+# vla cycle 2
+vla: !mp !cresc [E4,F4]:h~ !end [E4,F4]:q r:q | R | !mp !cresc [E4,F4]:h~ !end [E4,F4]:q r:q | R | !mp !cresc [E4,F4]:h~ !end [E4,F4]:q r:q | R | !mp !cresc [E4,F4]:h~ !end [E4,F4]:q r:q | R | !mp !cresc [B3,C4]:h~ !end [B3,C4]:q r:q | R | !mp !cresc [A3,Bb3]:h~ !end [A3,Bb3]:q r:q | R | !mp !cresc [E4,F4]:h~ !end [E4,F4]:q r:q | R | !mp !cresc [E4,F4]:h~ !end [E4,F4]:q r:q | (R |)*5
+# vla cycle 3
+vla: !mp !cresc [E4,F4]:h~ !end [E4,F4]:q r:q | R | !mp !cresc [E4,F4]:h~ !end [E4,F4]:q r:q | R | !mp !cresc [E4,F4]:h~ !end [E4,F4]:q r:q | R | !mp !cresc [E4,F4]:h~ !end [E4,F4]:q r:q | R | !mp !cresc [B3,C4]:h~ !end [B3,C4]:q r:q | R | !mp !cresc [A3,Bb3]:h~ !end [A3,Bb3]:q r:q | R | !mp !cresc [E4,F4]:h~ !end [E4,F4]:q r:q | R | !mp !cresc [E4,F4]:h~ !end [E4,F4]:q r:q | (R |)*5
+# vla cycle 4
+vla: !mp !cresc [E4,F4]:h~ !end [E4,F4]:q r:q | R | !mp !cresc [E4,F4]:h~ !end [E4,F4]:q r:q | R | !mp !cresc [E4,F4]:h~ !end [E4,F4]:q r:q | R | !mp !cresc [E4,F4]:h~ !end [E4,F4]:q r:q | R | !mp !cresc [B3,C4]:h~ !end [B3,C4]:q r:q | R | !mp !cresc [A3,Bb3]:h~ !end [A3,Bb3]:q r:q | R | !mp !cresc [E4,F4]:h~ !end [E4,F4]:q r:q | R | !mp !cresc [E4,F4]:h~ !end [E4,F4]:q r:q | (R |)*5
+
+# vc cycle 1
+vc: @sul_pont [E2,B2]:w~+trem | [E2,B2]:w+trem | [E2,F2]:w+trem | [E2,B2]:w~+trem | [E2,B2]:w~+trem | [E2,B2]:w+trem | [E2,F2]:w+trem | [E2,B2]:w+trem | [C2,G2]:w~+trem | [C2,G2]:w+trem | [F2,D3]:w~+trem | [F2,D3]:w+trem | [E2,B2]:w+trem | [E2,F2]:w+trem | [E2,Bb2]:w+trem | [E2,B2]:w+trem | (R |)*4
+# vc cycle 2
+vc: @sul_pont [E2,B2]:w~+trem | [E2,B2]:w+trem | [E2,F2]:w+trem | [E2,B2]:w~+trem | [E2,B2]:w~+trem | [E2,B2]:w+trem | [E2,F2]:w+trem | [E2,B2]:w+trem | [C2,G2]:w~+trem | [C2,G2]:w+trem | [F2,D3]:w~+trem | [F2,D3]:w+trem | [E2,B2]:w+trem | [E2,F2]:w+trem | [E2,Bb2]:w+trem | [E2,B2]:w+trem | (R |)*4
+# vc cycle 3
+vc: @sul_pont [E2,B2]:w~+trem | [E2,B2]:w+trem | [E2,F2]:w+trem | [E2,B2]:w~+trem | [E2,B2]:w~+trem | [E2,B2]:w+trem | [E2,F2]:w+trem | [E2,B2]:w+trem | [C2,G2]:w~+trem | [C2,G2]:w+trem | [F2,D3]:w~+trem | [F2,D3]:w+trem | [E2,B2]:w+trem | [E2,F2]:w+trem | [E2,Bb2]:w+trem | [E2,B2]:w+trem | (R |)*4
+# vc cycle 4
+vc: @sul_pont [E2,B2]:w~+trem | [E2,B2]:w+trem | [E2,F2]:w+trem | [E2,B2]:w~+trem | [E2,B2]:w~+trem | [E2,B2]:w+trem | [E2,F2]:w+trem | [E2,B2]:w+trem | [C2,G2]:w~+trem | [C2,G2]:w+trem | [F2,D3]:w~+trem | [F2,D3]:w+trem | [E2,B2]:w+trem | [E2,F2]:w+trem | [E2,Bb2]:w+trem | [E2,B2]:w+trem | (R |)*4
+
+# cb cycle 1
+cb: E1:w~+trem | E1:w~+trem | E1:w~+trem | E1:w~+trem | E1:w~+trem | E1:w~+trem | E1:w~+trem | E1:w+trem | C2:w~+trem | C2:w+trem | Bb1:w~+trem | Bb1:w+trem | E1:w~+trem | E1:w~+trem | E1:w~+trem | E1:w+trem | (R |)*4
+# cb cycle 2
+cb: E1:w~+trem | E1:w~+trem | E1:w~+trem | E1:w~+trem | E1:w~+trem | E1:w~+trem | E1:w~+trem | E1:w+trem | C2:w~+trem | C2:w+trem | Bb1:w~+trem | Bb1:w+trem | E1:w~+trem | E1:w~+trem | E1:w~+trem | E1:w+trem | (R |)*4
+# cb cycle 3
+cb: E1:w~+trem | E1:w~+trem | E1:w~+trem | E1:w~+trem | E1:w~+trem | E1:w~+trem | E1:w~+trem | E1:w+trem | C2:w~+trem | C2:w+trem | Bb1:w~+trem | Bb1:w+trem | E1:w~+trem | E1:w~+trem | E1:w~+trem | E1:w+trem | (R |)*4
+# cb cycle 4
+cb: E1:w~+trem | E1:w~+trem | E1:w~+trem | E1:w~+trem | E1:w~+trem | E1:w~+trem | E1:w~+trem | E1:w+trem | C2:w~+trem | C2:w+trem | Bb1:w~+trem | Bb1:w+trem | E1:w~+trem | E1:w~+trem | E1:w~+trem | E1:w+trem | (R |)*4

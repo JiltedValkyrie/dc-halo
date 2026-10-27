@@ -1,0 +1,165 @@
+# A ROOM WITH A DOOR - OUTPOST hub theme (track 1 of 4). Full score, every instrument.
+# Theme: Jilted Valkyrie's hum (2026-10-26; F minor, 21 bars, q=123). Her four phrases are kept in order and
+# moved down a half step to E; the rhythm is evened into chant values; the pitch-tracking wobbles
+# (octave jumps, A/Ab flicker) are dropped. Each phrase now has 7 notes: 4 x 7 = 28, the note count
+# of the Halo Theme chant.
+#   A  : E . D# D C# . B D . C#        (her F . E Eb . B C B . Eb D)
+#   A' : E D# B . B D . D# . D         (her F E C . C Eb E . Eb)
+#   B  : B A# G . F# A . G . D#        (her C B Ab . G B Bb . C B C G Ab E)
+#   B' : A G A . C B . A# B            (her Bb Ab Bb Db C . Bb B C)
+# Score in C: every pitch is the sounding pitch (tenors and contrabasses use octave clefs).
+# Bars 1-18 and 50-78: 4/4, q = 96. Bars 19-49: 12/8, dotted quarter = 96 (the same pulse).
+# Every bar lasts 2.5 s: 78 bars = 195 s = the ACE-Step duration. Climax: bar 49 at 2:00 (0.615).
+
+title: A ROOM WITH A DOOR
+subtitle: OUTPOST hub theme
+composer: Jilted Valkyrie
+rights: Copyright (c) 2026 Jilted Valkyrie
+
+part tsax "Tenor Saxophone" "T. Sx." clef=treble8 program=67 low=Ab2 high=E5 match="Tenor Saxophone" sound=wind.reed.saxophone.tenor
+part hn "Horns (a4)" "Hn." clef=bass program=61 low=B1 high=F5 match="Horn in F" sound=brass.french-horn ensemble
+part tbn "Trombones and Tuba" "Tbn." clef=bass program=58 low=D1 high=F4 match=Trombones sound=brass.trombone ensemble
+part timp "Timpani (E2 A2 B2 D3)" "Timp." clef=bass program=48 low=D2 high=C4 match=Timpani sound=drum.timpani
+part drums "Taiko, Toms, Gran Cassa" "Perc." clef=perc perc program=1
+part pno "Piano (right hand)" "Pno. R" clef=treble program=1 low=A0 high=C8 match=Piano sound=keyboard.piano
+part pnol "Piano (left hand)" "Pno. L" clef=bass program=1 low=A0 high=C8 match=Piano sound=keyboard.piano
+part pad "Synth Pad (drone)" "Pad" clef=bass program=95 low=C1 high=C6
+part ten "Choir: Tenors" "T." clef=treble8 program=53 low=C3 high=B4 match=Tenors sound=voice.tenor ensemble
+part bas "Choir: Basses" "B." clef=bass program=53 low=E2 high=E4 match=Basses sound=voice.bass ensemble
+part vln1 "Violins I" "Vn. I" clef=treble program=49 low=G3 high=E7 match=Violins sound=strings.violin ensemble
+part vln2 "Violins II" "Vn. II" clef=treble program=49 low=G3 high=E7 harm match=Violins sound=strings.violin ensemble
+part vla "Violas" "Va." clef=alto program=49 low=C3 high=E6 harm match=Violas sound=strings.viola ensemble
+part vc "Cellos" "Vc." clef=bass program=43 low=C2 high=A5 match=Violoncellos sound=strings.cello ensemble
+part cb "Contrabasses" "Cb." clef=bass8 program=44 low=E1 high=G4 match=Contrabasses sound=strings.contrabass ensemble
+
+at 1: time=4/4 tempo=96@q key=E dorian mark=Drone
+at 3: mark=A_her_theme_in_the_chant
+at 11: mark=B_her_answer_on_cellos
+at 19: time=12/8 tempo=96@q. mark=Drive_Halo_triplets
+at 23: mark=Theme_on_violins
+at 31: mark=Horns_answer
+at 39: mark=Choir_and_full_strings
+at 47: mark=Build
+at 49: mark=Climax
+at 50: time=4/4 tempo=96@q mark=Saxophone_and_piano
+at 62: mark=Chant_reprise
+at 74: mark=Amen
+
+chords 1: E5 | E5 | E5 | E5 | G | A/E | Em | G | B | D | B5 | Bm7 | Em/B | Gaug | Am | C Em/B | F#/A# B5 | B5
+chords 19: E5 | E5 | E5 | E5 | E5 | E5 | G | A/E | Em | G | B | D | B5 | Bm7 | Em/B | Gaug/B | Am/B | C/B Em/B | Bmaj7 | B | E5 | E5 | G | A/E | Em | G | B | D | C D | C D | E5
+chords 50: Em | Em | Em | Em | G | B | D | Am | C Em/B | F#/A# B | B | Emadd9
+chords 62: E5 | E5 | G | A/E | Em | G | B | D | Am | C Em/B | F#/A# B5 | B5 | A/E | A/E | E5 | E5 | E5
+
+# Halo low-string figure: three repeated notes, then a leap that grows by one scale step
+# (octave, ninth, tenth, eleventh), then reset. Two cells per 12/8 bar.
+def ostE1: E2:e+acc E2:e E2:e E3:q. E2:e+acc E2:e E2:e F#3:q.
+def ostE2: E2:e+acc E2:e E2:e G3:q. E2:e+acc E2:e E2:e A3:q.
+def ostB1: B2:e+acc B2:e B2:e B3:q. B2:e+acc B2:e B2:e C#4:q.
+def ostB2: B2:e+acc B2:e B2:e D4:q. B2:e+acc B2:e B2:e E4:q.
+def ostBaug: B2:e+acc B2:e B2:e D#4:q. B2:e+acc B2:e B2:e G3:q.
+def ostBc: B2:e+acc B2:e B2:e B3:q. B2:e+acc B2:e B2:e C4:q.
+def ostBmaj: B2:e+acc B2:e B2:e D#4:q. B2:e+acc B2:e B2:e F#4:q.
+def cbE: E1:e+acc E1:e E1:e E2:q. E1:e+acc E1:e E1:e E2:q.
+def cbB: B1:e+acc B1:e B1:e B2:q. B1:e+acc B1:e B1:e B2:q.
+def drA: taiko:q.+acc r:q. ltom:e ltom:e ltom:e taiko:q.
+def drB: taiko:q.+acc ltom:e r:e ltom:e taiko:q. ltom:e ltom:e ltom:e
+def drC: taiko:e+acc ltom:e ltom:e taiko:e ltom:e ltom:e taiko:e+acc ltom:e ltom:e [taiko,gran]:e ltom:e ltom:e
+def tpE: E2:q.+acc r:q. r:q. r:q.
+def tpE2: r:q. r:q. B2:e B2:e B2:e E2:q.
+def tpB: B2:q.+acc r:q. r:q. r:q.
+
+# ---- Tenor saxophone: ODST colour. Cue = C B E (falling half step, rising fourth), then her A' and B'.
+tsax: (R |)*49
+tsax: R | !mf @subtone r:h C4:q B3:q | E4:h. r:q | E4:q. D#4:e B3:h | B3:q. D4:e~ D4:h | !mf D#4:w | !dim D4:h. r:q | !mf A3:q. G3:e A3:h | C4:h. B3:q | !cresc A#3:h B3:h~ | !mp B3:h. r:q | R |
+tsax: (R |)*17
+
+# ---- Horns
+hn: (R |)*16 r:h !mp [B2,F#3]:h~ | !cresc [B2,F#3]:w |
+hn: (R |)*4 !mp [B2,E3]:w. | [B2,E3]:w. | [B2,D3]:w. | [C#3,E3]:w. | [B2,E3]:w. | [B2,D3]:w. | !mf [B2,D#3]:w. | [A2,D3]:w. |
+hn: !mf @a4_unison B3:h. A#3:q. G3:q. | F#3:h. A3:h. | G3:w. | D#3:w. | !f A3:q. G3:q. A3:h. | C4:h. B3:h. | A#3:h. B3:h.~ | B3:w. |
+hn: !f [B3,E4]:w. | [B3,E4]:w. | [B3,D4]:w. | [C#4,E4]:w. | [B3,E4]:w. | [B3,D4]:w. | !f [B3,D#4]:w. | [A3,D4]:w. | [C3,E3,G3]:h. [D3,F#3,A3]:h. | !cresc [E3,G3,C4]:h. [F#3,A3,D4]:h. | !ff [E3,B3,E4]:h. r:h. |
+hn: (R |)*12
+hn: (R |)*12 !mp [C#3,E3]:w~ | [C#3,E3]:w | [B2,E3]:w~ | [B2,E3]:w | R |
+
+# ---- Trombones and tuba: only the last five bars of the drive
+tbn: (R |)*44 !f [B2,F#3]:w. | [A2,D3]:w. | !f [C2,G2]:h. [D2,A2]:h. | !cresc [C3,G3]:h. [D3,A3]:h. | !ff [E2,B2]:h. r:h. |
+tbn: (R |)*29
+
+# ---- Timpani
+timp: (R |)*2 !mp E2:q r:q r:h | (R |)*5 !cresc B2:w+trem | !mp D3:q r:q r:h |
+timp: (R |)*7 !mp !cresc B2:w+trem |
+timp: !mf ($tpE | $tpE2 |)*6 !mf ($tpB | R |)*4 !f ($tpE | $tpE2 |)*4 !f E2:w.+trem | !cresc E2:w.+trem | !ff E2:q.+acc r:q. r:h. |
+timp: (R |)*12
+timp: !mp E2:q r:q r:h | (R |)*13 !p E2:w+trem | E2:w+trem | R |
+
+# ---- Percussion: deep drums
+drums: (R |)*2 !mp gran:q r:q r:h | (R |)*5 !mf gran:q r:q r:h | R |
+drums: (R |)*7 !mp !cresc gran:w+trem |
+drums: !mf ($drA | $drB |)*2 !mf ($drA | $drB |)*4 ($drA | $drB |)*4 !f ($drA | $drB |)*3 !f $drC | $drC | !cresc $drC | $drC | !ff [taiko,gran]:q.+acc r:q. r:h. |
+drums: (R |)*12
+drums: !mp gran:q r:q r:h | (R |)*5 !mp gran:q r:q r:h | (R |)*7 !p gran:q r:q r:h | R | R |
+
+# ---- Piano: dry chords under the saxophone (ODST)
+pno: (R |)*49
+pno: !mp @dry_little_pedal [E5,G5,B5]:w | [E5,G5,B5]:h r:h | [E5,G5,B5]:w | [E5,G5,B5]:w | [D5,G5,B5]:w | [D#5,F#5,B5]:w | [D5,F#5,A5]:w | [C5,E5,A5]:w | [C5,E5,G5]:h [B4,E5,G5]:h | [A#4,C#5,F#5]:h [B4,D#5,F#5]:h | [B4,D#5,F#5]:w | !mp [F#5,G5,B5]:w |
+pno: (R |)*17
+pnol: (R |)*49
+pnol: !mp [E2,B2]:w | [E2,B2]:h r:h | [E2,B2]:w | [E2,B2]:w | [G2,D3]:w | [B1,F#2]:w | [D2,A2]:w | [A1,E2]:w | C2:h B1:h | A#1:h B1:h | [B1,F#2]:w | !mp [E2,B2]:w |
+pnol: (R |)*17
+
+# ---- Synth pad: the Halo CE drone bed
+pad: !mp [E2,B2]:w~ | [E2,B2]:w~ | [E2,B2]:w~ | [E2,B2]:w~ | [E2,B2]:w~ | [E2,B2]:w~ | [E2,B2]:w~ | [E2,B2]:w | [B1,F#2]:w | [D2,A2]:w |
+pad: [B1,F#2]:w~ | [B1,F#2]:w~ | [B1,F#2]:w | [G1,D#2]:w | [A1,E2]:w | [C2,G2]:h [B1,F#2]:h | [A#1,F#2]:h [B1,F#2]:h~ | [B1,F#2]:w |
+pad: !mp ([E2,B2]:w.~ |)*11 [E2,B2]:w. | !mf ([B1,F#2]:w.~ |)*7 [B1,F#2]:w. | !mf ([E2,B2]:w.~ |)*7 [E2,B2]:w. | !f [C2,G2]:h. [D2,A2]:h. | [C2,G2]:h. [D2,A2]:h. | !f [E2,B2,E3]:h. r:h. |
+pad: (R |)*12
+pad: !mp ([E2,B2]:w~ |)*5 [E2,B2]:w | [B1,F#2]:w | [D2,A2]:w | [A1,E2]:w | [C2,G2]:h [B1,F#2]:h | [A#1,F#2]:h [B1,F#2]:h~ | [B1,F#2]:w | !p ([E2,B2]:w~ |)*4 [E2,B2]:w |
+
+# ---- Men's choir, tenors and basses in octaves: her theme as the chant
+ten: (R |)*2 !mf @Ah E4:w | D#4:q D4:q C#4:h | B3:h D4:h | C#4:w | !f E4:h D#4:q B3:q | B3:h D4:h | !cresc D#4:w | !mf D4:w |
+ten: !mf @hum_mm F#3:w | A3:w | G3:w | B3:w | C4:w | C4:h B3:h | C#4:h B3:h~ | B3:w |
+ten: (R |)*20 !f @Ah E4:w. | D#4:q. D4:q. C#4:h. | B3:h. D4:h. | C#4:w. | E4:h. D#4:q. B3:q. | B3:h. D4:h. | !f D#4:w. | D4:w. | [E4,G4]:h. [F#4,A4]:h. | !cresc [E4,G4]:h. [F#4,A4]:h. | !ff [B3,E4]:h. r:h. |
+ten: (R |)*12
+ten: !mf @Ah E4:w | D#4:q D4:q C#4:h | B3:h D4:h | C#4:w | E4:h D#4:q B3:q | B3:h D4:h | !f D#4:w | !mf D4:w | A3:q G3:q A3:h | C4:h B3:h | A#3:h B3:h~ | B3:w | !mp @Amen [A3,C#4]:w~ | [A3,C#4]:w | !p E4:w~ | E4:w | R |
+
+bas: (R |)*2 !mf @Ah E3:w | D#3:q D3:q C#3:h | B2:h D3:h | C#3:w | !f E3:h D#3:q B2:q | B2:h D3:h | !cresc D#3:w | !mf D3:w |
+bas: !mf @hum_mm B2:w | B2:w | B2:w | G2:w | A2:w | C3:h B2:h | A#2:h B2:h~ | B2:w |
+bas: (R |)*20 !f @Ah E3:w. | D#3:q. D3:q. C#3:h. | B2:h. D3:h. | C#3:w. | E3:h. D#3:q. B2:q. | B2:h. D3:h. | !f D#3:w. | D3:w. | [C3,G3]:h. [D3,A3]:h. | !cresc [C3,G3]:h. [D3,A3]:h. | !ff [E2,B2]:h. r:h. |
+bas: (R |)*12
+bas: !mf @Ah E3:w | D#3:q D3:q C#3:h | B2:h D3:h | C#3:w | E3:h D#3:q B2:q | B2:h D3:h | !f D#3:w | !mf D3:w | A2:q G2:q A2:h | C3:h B2:h | A#2:h B2:h~ | B2:w | !mp @Amen E3:w~ | E3:w | !p [E3,B3]:w~ | [E3,B3]:w | R |
+
+# ---- Violins I
+vln1: !mf @sul_tasto B5:w~ | B5:w~ | B5:w~ | B5:w~ | B5:w | A5:w | B5:w | !mf D6:w | !f D#6:w | !mf D6:w |
+vln1: !mp B5:w~ | B5:w~ | B5:w~ | B5:w | A5:w | G5:w | F#5:w~ | !cresc F#5:w |
+vln1: (R |)*4 !mf @espressivo E5:w. | D#5:q. D5:q. C#5:h. | B4:h. D5:h. | C#5:w. | E5:h. D#5:q. B4:q. | B4:h. D5:h. | !f D#5:w. | !mf D5:w. |
+vln1: B5:w. | A5:w. | G5:w. | G5:w. | A5:w. | G5:w. | F#5:w. | F#5:w. |
+vln1: !f E6:w. | D#6:q. D6:q. C#6:h. | B5:h. D6:h. | C#6:w. | E6:h. D#6:q. B5:q. | B5:h. D6:h. | !f D#6:w. | D6:w. | E6:h.+trem F#6:h.+trem | !cresc G6:h.+trem A6:h.+trem | !ff B6:h. r:h. |
+vln1: !p @harmonics E6:w~ | E6:w~ | E6:w~ | E6:w | B5:w~ | B5:w | A5:w~ | A5:w | G5:w | F#5:w~ | F#5:w~ | F#5:w |
+vln1: !mf B5:w~ | B5:w | B5:w | A5:w | B5:w | D6:w | D#6:w | D6:w | A5:w | G5:w | F#5:w~ | F#5:w | !mp C#6:w~ | C#6:w | B5:w~ | B5:w~ | B5:w |
+
+# ---- Violins II
+vln2: (R |)*4 !mp G4:w | A4:w | G4:w | G4:w | F#4:w | F#4:w |
+vln2: !mp F#5:w | F#5:w | E5:w | D#5:w | E5:w | E5:w | C#5:h B4:h~ | B4:w |
+vln2: (R |)*4 !mf B4:w. | B4:w. | B4:w. | A4:w. | G4:w. | G4:w. | F#4:w. | F#4:w. | !mf F#5:w. | F#5:w. | E5:w. | D#5:w. | E5:w. | E5:w. | D#5:w. | D#5:w. | !f E5:w. | D#5:q. D5:q. C#5:h. | B4:h. D5:h. | C#5:w. | E5:h. D#5:q. B4:q. | B4:h. D5:h. | !f D#5:w. | D5:w. | C5:h.+trem D5:h.+trem | !cresc E5:h.+trem F#5:h.+trem | !ff E6:h. r:h. |
+vln2: (R |)*12
+vln2: !mp E5:w | E5:w | D5:w | C#5:w | B4:w | B4:w | B4:w | A4:w | E5:w | E5:w | C#5:h B4:h~ | B4:w | E5:w~ | E5:w | !p E5:w~ | E5:w | R |
+
+# ---- Violas
+vla: (R |)*4 !mp D4:w | E4:w | E4:w | D4:w | B3:w | A3:w |
+vla: !mp F#4:w | A4:w | G4:w | G4:w | E4:w | E4:w | F#4:w~ | F#4:w |
+vla: (R |)*4 !mf E4:w. | E4:w. | D4:w. | E4:w. | E4:w. | D4:w. | D#4:w. | D4:w. | !mf B4:w. | D5:w. | B4:w. | B4:w. | C5:w. | C5:h. B4:h. | A#4:w. | B4:w. | !f B4:w. | B4:w. | B4:w. | A4:w. | G4:w. | G4:w. | F#4:w. | F#4:w. | !f G4:h.+trem A4:h.+trem | !cresc G4:h.+trem A4:h.+trem | !ff B4:h. r:h. |
+vla: (R |)*12
+vla: !mp B4:w | B4:w | B4:w | A4:w | G4:w | G4:w | F#4:w | F#4:w | E4:w | E4:w | F#4:w~ | F#4:w | A4:w~ | A4:w | !p B4:w~ | B4:w | R |
+
+# ---- Cellos: her answer (B, B'), then the Halo triplet drive
+vc: (R |)*8 !mp B2:w | D3:w |
+vc: !mf @espressivo B3:h A#3:q G3:q | F#3:h A3:h | G3:w | D#3:w | A3:q G3:q A3:h | C4:h B3:h | !cresc A#3:h B3:h~ | B3:w |
+vc: !mf ($ostE1 | $ostE2 |)*6 !mf $ostB1 | $ostB2 | $ostB1 | $ostBaug | $ostBc | $ostB2 | $ostB1 | $ostBmaj | !f ($ostE1 | $ostE2 |)*3 !cresc $ostE1 | $ostE2 | !f C2:e+acc C2:e C2:e C3:q. D2:e+acc D2:e D2:e D3:q. | !cresc C2:e+acc C2:e C2:e C3:q. D2:e+acc D2:e D2:e D3:q. | !ff [E2,B2]:h. r:h. |
+vc: (R |)*12
+vc: !mp ([E2,B2]:w~ |)*5 [E2,B2]:w | B2:w | D3:w | A2:w | C3:h B2:h | A#2:h B2:h~ | B2:w | !p (E2:w~ |)*4 E2:w |
+
+# ---- Contrabasses
+cb: !p E1:w~ | E1:w~ | E1:w~ | E1:w~ | E1:w~ | E1:w~ | E1:w~ | E1:w | !mp B1:w | D2:w |
+cb: B1:w~ | B1:w~ | B1:w | G1:w | A1:w | C2:h B1:h | A#1:h B1:h~ | !cresc B1:w |
+cb: !mf ($cbE |)*12 !mf ($cbB |)*8 !f ($cbE |)*6 !cresc $cbE | $cbE | !f C2:e+acc C2:e C2:e C2:q. D2:e+acc D2:e D2:e D2:q. | !cresc C2:e+acc C2:e C2:e C2:q. D2:e+acc D2:e D2:e D2:q. | !ff E1:h. r:h. |
+cb: !mp @pizz. E2:q r:q B1:q r:q | E2:q r:q B1:q r:q | E2:q r:q B1:q r:q | E2:q r:q B1:q r:q | G1:q r:q D2:q r:q | B1:q r:q F#2:q r:q | D2:q r:q A1:q r:q | A1:q r:q E2:q r:q | C2:q r:q B1:q r:q | A#1:q r:q B1:q r:q | B1:q r:q F#2:q r:q | E2:q r:q r:h |
+cb: !mp @arco (E1:w~ |)*5 E1:w | B1:w | D2:w | A1:w | C2:h B1:h | A#1:h B1:h~ | B1:w | !p (E1:w~ |)*4 E1:w |
