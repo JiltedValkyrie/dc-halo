@@ -1,5 +1,5 @@
 /* FIREFIGHT / OUTPOST buy terminal (Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only; OpenCE has no Firefight, no shop and no currency: the user's request 2026-10-27).
- * A run starts with the pistol, the assault rifle and four frag grenades only (no weapon lies on the ring any more: level.c firefight_ring_rows keeps the grenades, the health and the
+ * A run starts with the pistol, the assault rifle and two frag grenades only (no weapon lies on the ring any more: level.c firefight_ring_rows keeps the grenades, the health and the
  * ammo boxes). At the centre of the spawn ring stands the cryo bay's computer bank of The Pillar of Autumn (FFT_MODEL_NAME, a10 tag; tools/assets/ff_terminal_model.py copies it into
  * the other host maps), drawn 80 % opaque, never solid (no object collision, so it stops no body, no shot and no sight line). On foot within FFT_USE_R of it the action button opens
  * this menu at ANY time: WEAPONS and VEHICLES, each row a name and a price in SUPPLY, paid from the OUTPOST BALANCE at once. Between waves (before wave 1 and in a wave's break) a
