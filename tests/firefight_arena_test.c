@@ -131,8 +131,8 @@ static void test_world(const ff_bsp_arena_t *a) {
     /* the floor reference of a rooms piece: the nearest baked spot's floor (a start's own spot gives its own height) */
     CHECK(ff_ground_ref(a, a->starts[0][0], a->starts[0][1]) == a->starts[0][2]);
     /* the props: round the centre, inside the barrier, none on the ledge's edge or over the hole; a rooms piece's only near a baked spot (its play area) */
-    w.kind[1] = (ff_kind_t){ 1, 0, 30, 216, 0.30f, 0.28f, 0.88f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0 };
-    w.kind[2] = (ff_kind_t){ 1, 0, 22, 356, 0.62f, 0.63f, 0.87f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0 };
+    w.kind[1] = (ff_kind_t){ 1, 0, 30, 216, 0.30f, 0.28f, 0.88f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0, 0, { 0 } };
+    w.kind[2] = (ff_kind_t){ 1, 0, 22, 356, 0.62f, 0.63f, 0.87f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0, 0, { 0 } };
     ff_props_place(&w);
     CHECK(w.count > (a->barrier ? 10u : 0u));
     for (unsigned i = 0; i < w.count; i++) {

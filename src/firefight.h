@@ -6,7 +6,8 @@
  * coll_trace through collision.c's extra hook, so the player, the actors, the projectiles and the camera all collide with it as with a level.
  *
  * PURGATORY: the arena has no end inside its barrier. Props are not placed by hand: the world is cut into FF_CELL cells and a cell's prop (or none) is a pure
- * function of (seed, cell, the host's kinds), so the same seed always builds the same arena and nothing is saved; the live ones are the nearest inside a triangle budget. Units are world units (1 wu = 3.05 m). The floor is z = 0. */
+ * function of (seed, cell, the host's kinds), so the same seed always builds the same arena and nothing is saved; every placed prop is drawn and solid all the time (the arena is placed inside a
+ * budget of DRAWN triangles, FF_PROP_TRIS). Units are world units (1 wu = 3.05 m). The plane's floor is z = 0; a BSP arena's props stand on the level's floor (ff_prop_t.fz). */
 #ifndef DCE_FIREFIGHT_H
 #define DCE_FIREFIGHT_H
 
@@ -140,8 +141,8 @@ typedef float (*ff_ground_fn)(float x, float y, float *normal_z);   /* the floor
  * Every prop is a real mesh of the host map (level.c firefight_load_prop_models: a table of CE scenery / device models per host, each with its OpenCE collision tag in the map's
  * objcoll.pak) and its collision is that tag (objcoll_trace, physics/collision_models.c), not a box. The kinds are slots 1 .. FF_KINDS_MAX - 1 of ff_world_t.kind (0 is "none"); a slot
  * whose model or collision tag is missing stays invalid and is never placed, so there is no primitive to draw and nothing invisible to hit. The whole arena is placed once
- * (ff_props_place: the cell hash of the seed, pruned for overlap and for the heavy kinds); ff_props_update then decides which of them are LIVE (drawn and solid): nearest first
- * inside a triangle budget, with hysteresis so a prop does not pop in and out while the player walks. */
+ * (ff_props_place: the cell hash of the seed, pruned for overlap, for the heavy kinds and for the arena's drawn triangle budget); ff_props_update then makes every one of them LIVE (drawn
+ * and solid) for the whole run: no live set, no pop-in (her ruling 2026-10-26, b2: "props pop in"), and a prop is solid exactly when it is drawn. */
 #define FF_KINDS_MAX 16
 #define FF_PROP_NONE 0
 #define FF_PROP_KINDS FF_KINDS_MAX
@@ -150,13 +151,15 @@ typedef struct {
     uint8_t valid;
     uint8_t heavy;        /* at most FF_HEAVY_MAX of these in an arena (a 1000 triangle generator, the uplink) */
     uint8_t weight;       /* the share of a cell's pick, of the valid kinds' sum */
-    uint16_t tris;        /* the model's triangles (models.json), what the live budget counts */
+    uint16_t tris;        /* the triangles of the tier an arena DRAWS (level.c: the loaded blob's far geometry, models_a.pak's arena cut where the prop has one), what the placement budget counts */
     float hx, hy, h;      /* half extents of the model's bind box (model space, x then y) and its height */
     float cx, cy, z0;     /* the box centre relative to the model origin, and the model's lowest z */
     float roll;           /* radians about the model's x axis, applied before the yaw (a wreck on its side); hx, hy, h, cx, cy, z0 are already of the rolled box */
     uint8_t box_only;     /* no OpenCE collision tag: a ray meets the box too (a vehicle wreck) */
     uint8_t cover;        /* low, cheap cover (the loader sets it from the model: FF_COVER_*): 69's cover posts (ff_cover_place) use only these kinds */
     uint8_t cls;          /* OPC_*: what the model is (outpost_prop_class), what an OUTPOST arena profile weighs */
+    uint8_t oct_ok;       /* oct[] is set (level.c, from the drawn mesh); 0: the bind box's octagon (ff_kind_shape) */
+    float oct[8];         /* the body shape: the drawn mesh's extent from the box centre along 0, 45, .. 315 degrees (model x, y), see ff_kind_shape */
 } ff_kind_t;
 
 typedef struct {
@@ -167,6 +170,7 @@ typedef struct {
     float yaw;            /* radians, any angle: the collision tag turns with the mesh */
     float hx, hy;         /* half extents of the turned footprint (the axis aligned bound), what clearances read */
     float h;              /* height above the floor */
+    float fz;             /* the floor z under its centre (ff_floor_at, set at placement): the plane 0, a BSP arena's level floor; every height test is measured from it */
 } ff_prop_t;
 
 #define FF_COVER_TRIS 380       /* a cover kind has at most this many triangles ... */
@@ -174,14 +178,14 @@ typedef struct {
 #define FF_COVER_H_MAX 1.3f
 /* Low, cheap, standing and not a heavy kind or a vehicle: what 69's cover posts may use. */
 static inline int ff_kind_is_cover(unsigned tris, int heavy, int wreck, float h) { return !heavy && !wreck && tris <= FF_COVER_TRIS && h >= FF_COVER_H_MIN && h <= FF_COVER_H_MAX; }
-#define FF_PROPS_ALL 128        /* every prop of the arena (R 18 holds about 60) */
-#define FF_PROPS_MAX 28         /* live at once (the placement slots) */
+#define FF_PROPS_ALL 128        /* every prop of the arena, all of them live (level.c adds this many placement slots in a run) */
 #define FF_HEAVY_MAX 2
 #define FF_SCATTER_SHARE 80u    /* of 256: the cells that hold a scatter prop (100 before 69's cover posts; 70, 2026-10-25) */
-#define FF_LIVE_TRIS 3000       /* the triangle budget of the live props */
-#define FF_LIVE_ENTER 0.85f     /* a prop becomes live while the running sum is under this share of the budget ... */
-#define FF_LIVE_KEEP 1.20f      /* ... and stays live while it is under this share: the gap is the hysteresis */
-#define FF_LIVE_PROTECT 4.0f    /* wu: a prop this close is always live (and solid), whatever the budget */
+#define FF_PROP_TRIS 4500u      /* the DRAWN triangles of all the arena's props together (ff_kind_t.tris): ff_props_place stops placing scatter props there (every prop is drawn, always) */
+/* The body the props are kept apart for (COLL_RADIUS, level.c asserts it) and the least gap between two props, or a prop and the barrier wall: wider than a body (2 x 0.2 + 0.1), so a body
+ * either walks through a gap or never fits into it; it can never stand inside two props' grown shapes at once (her b2 report: stuck between props). */
+#define FF_BODY_R 0.2f
+#define FF_PROP_GAP (2.0f * FF_BODY_R + 0.1f)
 
 typedef struct {
     uint32_t seed;
@@ -189,9 +193,9 @@ typedef struct {
     ff_prop_t prop[FF_PROPS_ALL];
     unsigned count;                 /* placed (ff_props_place) */
     unsigned cover_count;           /* of them the cover posts' (ff_cover_place: the first cover_count) */
-    unsigned live_count, live_tris;
-    float centre[2];                /* where the live set was last chosen */
+    unsigned live_count, live_tris; /* ff_props_update: every placed prop, and their drawn triangles */
     int placed, chosen;
+    uint8_t skip_props;             /* level.c: ff_trace leaves the props out (the unstick sweep: firefight_unstick already chose a way out of them) */
     const ff_arena_t *arena;        /* NULL: PURGATORY (a zeroed world, the host tests) */
     const outpost_prop_profile_t *prof;   /* an OUTPOST arena's prop mix (outpost_props.h), NULL: the FIREFIGHT mix */
     uint8_t prof_mix;                     /* ff_props_place: the profile's class weights are in wt[] and used (else the host's own) */
@@ -235,6 +239,7 @@ static inline void ff_ring_spot(const ff_world_t *w, unsigned i, float out[3]) {
 }
 
 static inline int ff_prop_spot_ok(const ff_world_t *w, ff_prop_t *pp);
+static inline float ff_floor_at(const ff_world_t *w, float x, float y);
 
 #define FF_COVER_POSTS 8u
 #define FF_COVER_POSTS_MAX 12u
@@ -246,7 +251,7 @@ static inline unsigned ff_cover_posts(const ff_world_t *w) { if (!w->prof) retur
 /* The prop of cell (cx, cy), or kind NONE: a pure function of (seed, cell, the valid kinds). The jitter keeps a prop's centre inside its own cell; ff_props_place prunes the overlaps. */
 static inline ff_prop_t ff_cell_prop(const ff_world_t *w, int32_t cx, int32_t cy) {
     ff_prop_t p;
-    p.kind = FF_PROP_NONE; p.live = 0; p.inst = -1; p.x = p.y = p.yaw = p.hx = p.hy = p.h = 0.0f;
+    p.kind = FF_PROP_NONE; p.live = 0; p.inst = -1; p.x = p.y = p.yaw = p.hx = p.hy = p.h = p.fz = 0.0f;
     unsigned total = 0;
     for (unsigned k = 1; k < FF_KINDS_MAX; k++) if (w->kind[k].valid) total += ff_kind_wt(w, k);
     if (!total) return p;
@@ -288,7 +293,8 @@ static inline int ff_prop_spot_ok(const ff_world_t *w, ff_prop_t *pp) {
         const float c = FF_RING_CLEAR + (p.hx > p.hy ? p.hx : p.hy);
         if (shz_vec2_distance_sqr(shz_vec2_init(p.x, p.y), shz_vec2_init(r[0], r[1])) < c * c) return 0;
     }
-    const float edge = ff_radius(w) - 1.0f - (p.hx > p.hy ? p.hx : p.hy);   /* the whole footprint inside the barrier, a metre to spare */
+    const float far_a = 1.0f + (p.hx > p.hy ? p.hx : p.hy), far_b = FF_PROP_GAP + shz_sqrtf(p.hx * p.hx + p.hy * p.hy);   /* b2 stuck fix: the footprint's corner too stays a body's gap off the wall */
+    const float edge = ff_radius(w) - (far_a > far_b ? far_a : far_b);   /* the whole footprint inside the barrier, a metre to spare */
     if (edge < 0.0f || shz_vec2_distance_sqr(shz_vec2_init(p.x, p.y), shz_vec2_init(ff_origin_x(w), ff_origin_y(w))) > edge * edge) return 0;
     if (w->bsp && !w->bsp->barrier && !ff_bsp_near_spot(w->bsp, p.x, p.y, FF_ROOM_PROP_WU)) return 0;   /* OUTPOST M2: a rooms piece keeps its props in the play area */
     if (w->bsp && w->ground) {   /* a BSP arena: the footprint's floor must be there, walkable (normal z 0.8, about 37 degrees) and flat to 0.35 wu (no prop on a ramp, a ledge or a deck's edge) */
@@ -310,16 +316,48 @@ static inline int ff_prop_spot_ok(const ff_world_t *w, ff_prop_t *pp) {
  * kind (ff_kind_t.cover, 70's loader) side by side along the tangent, the ends bent away from the centre, so a body behind a post is hidden from the middle and from either side. The posts
  * stand at FF_COVER_R0 .. FF_COVER_R1 of the radius, evenly round with a seeded turn and a seeded jitter; each prop passes the cells' rule (ff_prop_spot_ok: the start, the ring, the
  * barrier, a BSP arena's floor) and the overlap rule, a prop that does not is left out (a post may have fewer). Placed before the cell scatter, so the scatter fills round them.
- * Deterministic in (seed, kinds). The live set (FF_LIVE_TRIS, FF_PROPS_MAX) is unchanged: only the nearest posts are drawn and solid. */
+ * Deterministic in (seed, kinds). Every post is drawn and solid, like every prop. The props of one post TOUCH (FF_COVER_GAP 0, one wall: b2 stuck fix, the old 0.12 wu slot was narrower
+ * than a body and two grown boxes overlapped in it); a post with a missing prop keeps a body's gap (FF_PROP_GAP) or more between the ones left (ff_post_clashes). */
 #define FF_COVER_R0 0.45f
 #define FF_COVER_R1 0.75f
-#define FF_COVER_GAP 0.12f      /* wu between two props of a post */
+#define FF_COVER_GAP 0.0f       /* wu between two props of a post: they touch */
 #define FF_COVER_BEND 0.35f     /* wu: a post's end props stand this much further out than its middle */
-static inline int ff_prop_clashes(const ff_world_t *w, const ff_prop_t *p) {
-    const float ra = p->hx > p->hy ? p->hx : p->hy;
-    for (unsigned i = 0; i < w->count; i++) {
-        const float rb = w->prop[i].hx > w->prop[i].hy ? w->prop[i].hx : w->prop[i].hy, r = ra + rb;
-        if (shz_vec2_distance_sqr(shz_vec2_init(p->x, p->y), shz_vec2_init(w->prop[i].x, w->prop[i].y)) < r * r) return 1;
+#define FF_COVER_TRIS_SHARE 0.6f   /* the cover posts take at most this share of FF_PROP_TRIS (a post that would pass it is left out whole); the scatter gets the rest */
+/* The gap between two props' footprints (their turned bind boxes): the separating axis test over the four box axes, so a lower bound of the true distance (exact for two boxes) and at
+ * most 0 when they overlap. Pure arithmetic, deterministic. */
+static inline float ff_prop_gap(const ff_world_t *w, const ff_prop_t *a, const ff_prop_t *b) {
+    const ff_kind_t *ka = &w->kind[a->kind], *kb = &w->kind[b->kind];
+    const shz_sincos_t sa = shz_sincosf(a->yaw), sb = shz_sincosf(b->yaw);
+    const float ax[2][2] = { { sa.cos, sa.sin }, { -sa.sin, sa.cos } }, bx[2][2] = { { sb.cos, sb.sin }, { -sb.sin, sb.cos } };   /* each box's local x and y axes in the world */
+    const float dx = b->x - a->x, dy = b->y - a->y;
+    float gap = -1e30f;
+    for (int i = 0; i < 4; i++) {
+        const float *n = i < 2 ? ax[i] : bx[i - 2];
+        const float ra = ka->hx * fabsf(n[0] * ax[0][0] + n[1] * ax[0][1]) + ka->hy * fabsf(n[0] * ax[1][0] + n[1] * ax[1][1]);
+        const float rb = kb->hx * fabsf(n[0] * bx[0][0] + n[1] * bx[0][1]) + kb->hy * fabsf(n[0] * bx[1][0] + n[1] * bx[1][1]);
+        const float g = fabsf(dx * n[0] + dy * n[1]) - ra - rb;
+        if (g > gap) gap = g;
+    }
+    return gap;
+}
+/* The overlap rule of the scatter (and of a post against everything placed before it): no prop closer than FF_PROP_GAP to another (b2 stuck fix: a gap is wide enough for a body,
+ * or there is none). */
+static inline int ff_prop_clashes_upto(const ff_world_t *w, const ff_prop_t *p, unsigned upto) {
+    for (unsigned i = 0; i < upto && i < w->count; i++) if (ff_prop_gap(w, p, &w->prop[i]) < FF_PROP_GAP) return 1;
+    return 0;
+}
+static inline int ff_prop_clashes(const ff_world_t *w, const ff_prop_t *p) { return ff_prop_clashes_upto(w, p, w->count); }
+/* A post's prop (slot i of its n) against the post's props placed so far (array indices first.., their slots in slot[]): its neighbour slot i - 1 may touch it (no overlap), a prop further
+ * along the post with every slot between them placed is walled off by those, any other pair keeps FF_PROP_GAP. */
+static inline int ff_post_clashes(const ff_world_t *w, const ff_prop_t *p, unsigned first, const uint8_t *slot, unsigned i, const uint8_t *placed) {
+    for (unsigned j = first; j < w->count; j++) {
+        const unsigned s = slot[j - first];
+        const float g = ff_prop_gap(w, p, &w->prop[j]);
+        if (s + 1u == i) { if (g < -1e-3f) return 1; continue; }
+        int filled = 1;
+        for (unsigned k = s + 1u; k < i; k++) filled &= placed[k];
+        if (filled) { if (g < -1e-3f) return 1; continue; }
+        if (g < FF_PROP_GAP) return 1;
     }
     return 0;
 }
@@ -333,7 +371,10 @@ static inline unsigned ff_cover_place(ff_world_t *w) {
     const uint32_t turn = ff_hash(w->seed ^ 0xc0fe1234u, 0, 0);
     const float base = (float)(turn & 0xffffu) * (6.2831853f / 65536.0f);
     const unsigned posts = ff_cover_posts(w);
-    for (unsigned post = 0; post < posts; post++) {
+    unsigned tris = 0;
+    for (unsigned q = 0; q < 16u; q++) {   /* b2: the posts in bit reversed order (0, 8, 4, 12, ..), so the drawn triangle share below leaves out posts spread round the ring, not the last arc */
+        const unsigned post = ((q & 1u) << 3) | ((q & 2u) << 1) | ((q & 4u) >> 1) | ((q & 8u) >> 3);
+        if (post >= posts) continue;
         const uint32_t h = ff_hash(w->seed ^ 0xc0fe1234u, (int32_t)post + 1, 7);
         unsigned pick = (((h >> 8) & 0xffu) * total) >> 8, kind = 0;
         for (unsigned k = 1; k < FF_KINDS_MAX; k++) {
@@ -353,6 +394,9 @@ static inline unsigned ff_cover_place(ff_world_t *w) {
         const float yaw = shz_atan2f(ty, tx) + (kd->hx >= kd->hy ? 0.0f : 1.5707963f);   /* the model's long side along the tangent */
         const shz_sincos_t ys = shz_sincosf(yaw);
         const float ac = fabsf(ys.cos), as = fabsf(ys.sin);
+        if ((float)(tris + n * kd->tris) > (float)FF_PROP_TRIS * FF_COVER_TRIS_SHARE) continue;   /* the posts' share of the drawn triangle budget: a whole post or none */
+        const unsigned first = w->count;
+        uint8_t slot[3] = { 0, 0, 0 }, placed[3] = { 0, 0, 0 };
         for (unsigned i = 0; i < n; i++) {
             const float along = ((float)i - 0.5f * (float)(n - 1)) * (2.0f * half_long + FF_COVER_GAP);
             const float out = (i == 0 || i + 1 == n) && n > 1 ? FF_COVER_BEND : 0.0f;
@@ -364,8 +408,12 @@ static inline unsigned ff_cover_place(ff_world_t *w) {
             p.hx = ac * kd->hx + as * kd->hy;
             p.hy = as * kd->hx + ac * kd->hy;
             p.h = kd->h;
-            if (w->count >= FF_PROPS_ALL || !ff_prop_spot_ok(w, &p) || ff_prop_clashes(w, &p)) continue;
+            p.fz = 0.0f;
+            if (w->count >= FF_PROPS_ALL || !ff_prop_spot_ok(w, &p) || ff_prop_clashes_upto(w, &p, first) || ff_post_clashes(w, &p, first, slot, i, placed)) continue;
+            p.fz = ff_floor_at(w, p.x, p.y);
+            slot[w->count - first] = (uint8_t)i; placed[i] = 1;
             w->prop[w->count++] = p;
+            tris += kd->tris;
             made++;
         }
     }
@@ -392,6 +440,8 @@ static inline void ff_props_place(ff_world_t *w) {
     w->count = 0; w->live_count = w->live_tris = 0; w->chosen = 0;
     ff_profile_mix(w);   /* OUTPOST: the class weights of the arena, when they fit this host's kinds */
     w->cover_count = ff_cover_place(w);   /* 69: the cover posts first, the scatter round them */
+    unsigned tris = 0;
+    for (unsigned i = 0; i < w->count; i++) tris += w->kind[w->prop[i].kind].tris;
     for (int32_t cy = oy - n; cy <= oy + n; cy++)
         for (int32_t cx = ox - n; cx <= ox + n; cx++) {
             ff_prop_t p = ff_cell_prop(w, cx, cy);
@@ -399,42 +449,39 @@ static inline void ff_props_place(ff_world_t *w) {
             if (w->kind[p.kind].heavy && heavy >= FF_HEAVY_MAX) continue;
             if (ff_prop_clashes(w, &p)) continue;
             heavy += w->kind[p.kind].heavy != 0;
+            p.fz = ff_floor_at(w, p.x, p.y);
+            tris += w->kind[p.kind].tris;
             w->prop[w->count++] = p;
         }
+    /* The drawn triangle budget (no pop-in: every prop is drawn, so the arena itself is what fits): while the sum passes FF_PROP_TRIS, the scatter prop with the highest thinning hash
+     * goes (spread over the whole arena, not the last rows; the cover posts stay). Deterministic in (seed, kinds). */
+    while (tris > FF_PROP_TRIS && w->count > w->cover_count) {
+        unsigned drop = w->cover_count;
+        uint32_t worst = 0;
+        for (unsigned i = w->cover_count; i < w->count; i++) {
+            const uint32_t k = ff_hash(w->seed ^ 0x5bd1e995u, (int32_t)floorf(w->prop[i].x / FF_CELL), (int32_t)floorf(w->prop[i].y / FF_CELL));
+            if (i == w->cover_count || k > worst) { worst = k; drop = i; }
+        }
+        tris -= w->kind[w->prop[drop].kind].tris;
+        for (unsigned i = drop; i + 1 < w->count; i++) w->prop[i] = w->prop[i + 1];
+        w->count--;
+    }
     w->placed = 1;
 }
 
-/* Chooses the live props round (px, py): nearest first, while the running triangle sum fits (FF_LIVE_ENTER of the budget for a prop that is not live yet, FF_LIVE_KEEP for one that is, so
- * the edge of the set does not flicker as the player stands or walks on it); everything within FF_LIVE_PROTECT is live whatever the sum (solid ground for the player). Stops at the first
- * prop that does not fit (nearest first stays true). Runs when the player has moved a third of a cell since the last choice. Returns 1 when any prop changed state, so the caller
- * (level.c) shows or hides the objcoll instances. */
+/* Every placed prop is live (drawn and solid) for the whole run: the first call after ff_props_place turns them all on and returns 1 (the caller, level.c, shows the objcoll instances),
+ * later calls change nothing (0). No live set any more (b2: props popped in at its edge, and a prop that was not live was neither drawn nor solid). (px, py) are not read. */
 static inline int ff_props_update(ff_world_t *w, float px, float py) {
-    if (!w->placed) return 0;
-    if (w->chosen && shz_vec2_distance_sqr(shz_vec2_init(px, py), shz_vec2_init(w->centre[0], w->centre[1])) <= (FF_CELL / 3.0f) * (FF_CELL / 3.0f)) return 0;
-    unsigned order[FF_PROPS_ALL];
-    float dist[FF_PROPS_ALL];
-    unsigned n = w->count;
-    for (unsigned i = 0; i < n; i++) {
-        const float d = shz_vec2_distance_sqr(shz_vec2_init(w->prop[i].x, w->prop[i].y), shz_vec2_init(px, py));
-        unsigned at = i;
-        while (at > 0 && dist[at - 1] > d) { dist[at] = dist[at - 1]; order[at] = order[at - 1]; at--; }
-        dist[at] = d; order[at] = i;
+    (void)px; (void)py;
+    if (!w->placed || w->chosen) return 0;
+    unsigned tris = 0;
+    int changed = 0;
+    for (unsigned i = 0; i < w->count; i++) {
+        ff_prop_t *p = &w->prop[i];
+        tris += w->kind[p->kind].tris;
+        if (!p->live) { p->live = 1; changed = 1; }
     }
-    unsigned live = 0, tris = 0;
-    int changed = 0, open = 1;
-    for (unsigned k = 0; k < n; k++) {
-        ff_prop_t *p = &w->prop[order[k]];
-        const unsigned t = w->kind[p->kind].tris;
-        const float limit = (float)FF_LIVE_TRIS * (p->live ? FF_LIVE_KEEP : FF_LIVE_ENTER);
-        int on = 0;
-        if (dist[k] <= FF_LIVE_PROTECT * FF_LIVE_PROTECT) on = 1;
-        else if (open && live < FF_PROPS_MAX && (float)(tris + t) <= limit) on = 1;
-        else open = 0;
-        if (on) { live++; tris += t; }
-        if (on != p->live) { p->live = (uint8_t)on; changed = 1; }
-    }
-    w->live_count = live; w->live_tris = tris;
-    w->centre[0] = px; w->centre[1] = py;
+    w->live_count = w->count; w->live_tris = tris;
     w->chosen = 1;
     return changed;
 }
@@ -507,27 +554,76 @@ static inline int ff_box_sweep(const float a[3], const float b[3], const float l
     return 1;
 }
 
-#define FF_PROP_RAY_R 0.1f   /* a trace thinner than this (a bullet, a sight line) is a ray: level.c asks the prop's CE collision tag (a box_only kind, a vehicle wreck, has none: its box); a body (the player, an actor, a grenade, the camera) hits the box below */
+#define FF_PROP_RAY_R 0.1f   /* a trace thinner than this (a bullet, a sight line) is a ray: level.c asks the prop's CE collision tag (a box_only kind, a vehicle wreck, has none: its box); a body (the player, an actor, a grenade, the camera) hits the body shape below */
 
-/* A body's sweep against one live prop: its bind box turned by the yaw (the CE tag's bounds, centred on the prop's spot), from the floor up, grown by the radius. Returns 1 and fills hit (world normal). */
+/* The body shape of a prop (b2 stuck fix, her report 2026-10-26: stuck short of a round rock; Halo: DCE DEPARTURE). OpenCE moves a biped's pill against the scenery's own collision model
+ * (units/bipeds.c -> physics/collisions.c collision_move_pill); the flat arenas' fallback mover cannot (it creeps through a CE tag it stopped a hair inside of,
+ * tests/firefight_props_collide_test.c), so a body meets a convex stand-in. It was the bind box grown by 0.2 with sharp corners: a round rock became a square wall with invisible corners
+ * up to 0.4 x its half width out on the diagonals. Now it is an OCTAGON: the drawn mesh's own extent from the box centre along the 8 directions 0, 45, .. 315 degrees (level.c measures
+ * it from the cut's vertices, ff_kind_t.oct), the intersection of 4 slabs, each grown by the body radius only. Its corners are 22.5 degrees: a grown corner sticks out at most 8 % of the
+ * grown radius past the true rounded outline (0.07 wu for a 1.2 wu wide rock; the sharp grown box: 41 %, 0.33 wu). A kind with no measured octagon (the host tests) uses its bind box's: the box with its corners cut at 45 degrees. */
+#define FF_SIN45 0.70710678f
+static const float ff_oct_dir[4][2] = { { 1.0f, 0.0f }, { FF_SIN45, FF_SIN45 }, { 0.0f, 1.0f }, { -FF_SIN45, FF_SIN45 } };   /* slab k: along +dir its extent is e[k], along -dir e[k + 4] */
+static inline void ff_kind_shape(const ff_kind_t *kd, float e[8]) {
+    if (kd->oct_ok) { for (int k = 0; k < 8; k++) e[k] = kd->oct[k]; return; }
+    const float d = (kd->hx + kd->hy) * FF_SIN45;
+    e[0] = e[4] = kd->hx; e[2] = e[6] = kd->hy; e[1] = e[3] = e[5] = e[7] = d;
+}
+/* The world point (x, y) into the prop's frame (the bind box centre, the yaw undone). */
+static inline void ff_prop_local(const ff_prop_t *p, shz_sincos_t sc, float x, float y, float l[2]) {
+    const float ax = x - p->x, ay = y - p->y;
+    l[0] = sc.cos * ax + sc.sin * ay; l[1] = -sc.sin * ax + sc.cos * ay;
+}
+/* A segment a -> b (prop frame, z above the prop's floor) against the octagon e grown by r, from far below the floor up to top: like ff_box_sweep (a body touching a face and moving into it is
+ * stopped at once, a body already inside is left to the caller), over 5 slabs. */
+static inline int ff_oct_sweep(const float la[3], const float lb[3], const float e[8], float r, float top, ff_hit_t *hit) {
+    const float eps = 1e-4f;
+    float t0 = -1e9f, t1 = 1.0f, nrm[3] = { 0, 0, 0 };
+    for (int i = 0; i < 5; i++) {
+        const float n0 = i < 4 ? ff_oct_dir[i][0] : 0.0f, n1 = i < 4 ? ff_oct_dir[i][1] : 0.0f, n2 = i < 4 ? 0.0f : 1.0f;
+        const float lo = i < 4 ? -(e[i + 4] + r) : -1e3f, hi = i < 4 ? e[i] + r : top;
+        const float sa = la[0] * n0 + la[1] * n1 + la[2] * n2, d = (lb[0] - la[0]) * n0 + (lb[1] - la[1]) * n1 + (lb[2] - la[2]) * n2;
+        if (fabsf(d) < 1e-9f) {
+            if (sa <= lo + eps || sa >= hi - eps) return 0;   /* beside the shape and not moving across it */
+            continue;
+        }
+        float ta = (lo - sa) / d, tb = (hi - sa) / d, sign = -1.0f;
+        if (ta > tb) { const float s = ta; ta = tb; tb = s; sign = 1.0f; }
+        if (ta > t0) { t0 = ta; nrm[0] = n0 * sign; nrm[1] = n1 * sign; nrm[2] = n2 * sign; }
+        if (tb < t1) t1 = tb;
+        if (t0 > t1) return 0;
+    }
+    if (t1 <= 0.0f || t0 >= 1.0f) return 0;   /* behind it, or short of it */
+    hit->fraction = t0 > 0.0f ? t0 : 0.0f;
+    hit->normal[0] = nrm[0]; hit->normal[1] = nrm[1]; hit->normal[2] = nrm[2];
+    return 1;
+}
+
+/* A body's sweep against one live prop: its octagon (ff_kind_shape) turned by the yaw, centred on the prop's spot, from its floor (p->fz) up to its top, grown by the radius. Returns 1 and fills
+ * hit (world normal). */
 static inline int ff_prop_trace(const ff_prop_t *p, const ff_kind_t *kd, const float a[3], const float b[3], float radius, ff_hit_t *hit) {
     const shz_sincos_t sc = shz_sincosf(p->yaw);
-    const float ax = a[0] - p->x, ay = a[1] - p->y, bx = b[0] - p->x, by = b[1] - p->y;
-    const float la[3] = { sc.cos * ax + sc.sin * ay, -sc.sin * ax + sc.cos * ay, a[2] }, lb[3] = { sc.cos * bx + sc.sin * by, -sc.sin * bx + sc.cos * by, b[2] };
-    const float lo[3] = { -kd->hx - radius, -kd->hy - radius, -1e3f }, hi[3] = { kd->hx + radius, kd->hy + radius, kd->h + radius };
+    float la[3], lb[3], e[8];
+    ff_prop_local(p, sc, a[0], a[1], la); ff_prop_local(p, sc, b[0], b[1], lb);
+    la[2] = a[2] - p->fz; lb[2] = b[2] - p->fz;   /* heights above the prop's own floor (b2: a BSP arena's floor is not z 0) */
+    ff_kind_shape(kd, e);
     ff_hit_t h;
-    const float ex = kd->hx + radius - fabsf(la[0]), ey = kd->hy + radius - fabsf(la[1]);
-    if (ex > 1e-4f && ey > 1e-4f && la[2] < hi[2] - 1e-4f) {
-        /* A body already inside the grown box (a prop that came up round it, a spawn on one). Its two spheres (feet, head) must agree on the way out, or each blocks the other and the body is trapped:
-         * the way out is the nearest side face for any height up to the prop's top (the centre above the top leaves over it), never a mix. Moving out is free, moving deeper is stopped. */
-        float n[3] = { 0, 0, 0 };
-        if (la[2] >= kd->h) n[2] = 1.0f;
-        else if (ex < ey) n[0] = la[0] < 0.0f ? -1.0f : 1.0f;
-        else n[1] = la[1] < 0.0f ? -1.0f : 1.0f;
+    int inside = la[2] < kd->h + radius - 1e-4f;
+    float best = 1e30f, n[3] = { 0, 0, 0 };
+    for (int k = 0; k < 4 && inside; k++) {
+        const float s = la[0] * ff_oct_dir[k][0] + la[1] * ff_oct_dir[k][1], dh = e[k] + radius - s, dl = e[k + 4] + radius + s;
+        if (dh <= 1e-4f || dl <= 1e-4f) inside = 0;
+        if (dh < best) { best = dh; n[0] = ff_oct_dir[k][0]; n[1] = ff_oct_dir[k][1]; }
+        if (dl < best) { best = dl; n[0] = -ff_oct_dir[k][0]; n[1] = -ff_oct_dir[k][1]; }
+    }
+    if (inside) {
+        /* A body already inside the grown shape (a spawn on a prop, an unstick that could not finish). Its two spheres (feet, head) must agree on the way out, or each blocks the other and the
+         * body is trapped: the way out is the nearest side face for any height up to the prop's top (the centre above the top leaves over it), never a mix. Moving out is free, deeper is stopped. */
+        if (la[2] >= kd->h) { n[0] = n[1] = 0.0f; n[2] = 1.0f; }
         const float mx = lb[0] - la[0], my = lb[1] - la[1], mz = lb[2] - la[2];
         if (mx * n[0] + my * n[1] + mz * n[2] >= -(1e-6f + 2e-3f * shz_sqrtf(mx * mx + my * my + mz * mz))) return 0;   /* leaving, or sliding along the face (the tolerance is the float noise of a clipped move) */
         h.fraction = 0.0f; h.normal[0] = n[0]; h.normal[1] = n[1]; h.normal[2] = n[2];
-    } else if (!ff_box_sweep(la, lb, lo, hi, &h)) return 0;
+    } else if (!ff_oct_sweep(la, lb, e, radius, kd->h + radius, &h)) return 0;
     hit->fraction = h.fraction;
     hit->normal[0] = sc.cos * h.normal[0] - sc.sin * h.normal[1];
     hit->normal[1] = sc.sin * h.normal[0] + sc.cos * h.normal[1];
@@ -537,29 +633,89 @@ static inline int ff_prop_trace(const ff_prop_t *p, const ff_kind_t *kd, const f
 
 static inline float ff_barrier_trace(const ff_world_t *w, const float a[3], const float b[3], float radius, float normal[3]);
 
-/* Walks a body out of a prop (P70 unstick, her 2nd playtest: she was stuck in a prop and could not get out). c: the body's lowest sphere centre, radius its radius. When it is inside the grown box of a LIVE
- * prop below the prop's top, out[] gets the horizontal move (at most max_step) toward the nearest side face, plus a hair, and the function returns 1; else 0. The caller moves the player, a bot or an enemy by out[]
- * once a tick, so a body that is overlapped by a prop (it became live under it, or the body spawned inside) leaves in a few ticks and is never trapped. */
+/* 1 when c (a body's lowest sphere centre) lies inside prop p's grown octagon below the prop's top (heights from the prop's floor, p->fz): what ff_unstick walks a body out of. */
+static inline int ff_prop_holds(const ff_world_t *w, const ff_prop_t *p, const float c[3], float radius) {
+    const ff_kind_t *kd = &w->kind[p->kind];
+    const float bound = (kd->hx > kd->hy ? kd->hx : kd->hy) * 1.4143f + radius, ax = c[0] - p->x, ay = c[1] - p->y;   /* holds the octagon at any yaw */
+    if (ax * ax + ay * ay >= bound * bound || c[2] - p->fz >= kd->h) return 0;
+    const shz_sincos_t sc = shz_sincosf(p->yaw);
+    float l[2], e[8];
+    ff_prop_local(p, sc, c[0], c[1], l);
+    ff_kind_shape(kd, e);
+    for (int k = 0; k < 4; k++) {
+        const float s = l[0] * ff_oct_dir[k][0] + l[1] * ff_oct_dir[k][1];
+        if (s >= e[k] + radius - 1e-4f || s <= -(e[k + 4] + radius) + 1e-4f) return 0;
+    }
+    return 1;
+}
+/* From c inside p's grown octagon: how far along the world direction (dx, dy) its edge is. */
+static inline float ff_prop_exit(const ff_world_t *w, const ff_prop_t *p, const float c[3], float dx, float dy, float radius) {
+    const shz_sincos_t sc = shz_sincosf(p->yaw);
+    float l[2], e[8], t = 1e30f;
+    ff_prop_local(p, sc, c[0], c[1], l);
+    ff_kind_shape(&w->kind[p->kind], e);
+    const float ldx = sc.cos * dx + sc.sin * dy, ldy = -sc.sin * dx + sc.cos * dy;
+    for (int k = 0; k < 4; k++) {
+        const float s = l[0] * ff_oct_dir[k][0] + l[1] * ff_oct_dir[k][1], v = ldx * ff_oct_dir[k][0] + ldy * ff_oct_dir[k][1];
+        float tk = 1e30f;
+        if (v > 1e-6f) tk = (e[k] + radius - s) / v;
+        else if (v < -1e-6f) tk = (-(e[k + 4] + radius) - s) / v;
+        if (tk < t) t = tk;
+    }
+    return t > 0.0f ? t : 0.0f;
+}
+#define FF_UNSTICK_REACH 4.0f   /* wu: a way out longer than this is no way out */
+#define FF_UNSTICK_WAYS 40
+/* Along the world direction (dx, dy) from c: the distance to the first point no live prop holds (two or more props in a row are passed through), 1e30 past FF_UNSTICK_REACH. */
+static inline float ff_free_along(const ff_world_t *w, const float c[3], float dx, float dy, float radius) {
+    float t = 0.0f;
+    for (int hop = 0; hop < 8; hop++) {
+        const float q[3] = { c[0] + dx * t, c[1] + dy * t, c[2] };
+        int held = -1;
+        for (unsigned i = 0; i < w->count && held < 0; i++) if (w->prop[i].live && ff_prop_holds(w, &w->prop[i], q, radius)) held = (int)i;
+        if (held < 0) return t;
+        t += ff_prop_exit(w, &w->prop[held], q, dx, dy, radius) + 0.003f;
+        if (t > FF_UNSTICK_REACH) return 1e30f;
+    }
+    return 1e30f;
+}
+
+/* Walks a body out of the props (P70 unstick, her 2nd playtest; b2 rewrite: she was stuck between two props, A pushed her into B and B back into A). c: the body's lowest sphere centre,
+ * radius its radius. When c is inside the grown shape of ANY live prop below its top, out[] gets this tick's horizontal move (at most max_step) and the function returns 1; else 0.
+ * The way out is the SHORTEST of a fixed set of directions (every face normal of every prop holding the body, both ways, and 16 compass directions) to a point that NO live prop holds,
+ * inside the barrier. OpenCE's put-out, units/bipeds.c biped_fix_position (players.c 2074-2124 places a player with it), tries a fixed table of offsets and takes the first that is
+ * free of every collision; this takes the nearest free one so the walk is short. The chosen way's length drops by the step every tick, so a body never turns back (no A -> B -> A). The
+ * caller sweeps the move against the level and the barrier (level.c firefight_unstick, skip_props) and adds it once a tick. */
 static inline int ff_unstick(const ff_world_t *w, const float c[3], float radius, float max_step, float out[2]) {
+    float way[FF_UNSTICK_WAYS][2];
+    unsigned n = 0;
     for (unsigned i = 0; i < w->count; i++) {
         const ff_prop_t *p = &w->prop[i];
-        if (!p->live) continue;
-        const ff_kind_t *kd = &w->kind[p->kind];
+        if (!p->live || !ff_prop_holds(w, p, c, radius)) continue;
         const shz_sincos_t sc = shz_sincosf(p->yaw);
-        const float ax = c[0] - p->x, ay = c[1] - p->y;
-        const float lx = sc.cos * ax + sc.sin * ay, ly = -sc.sin * ax + sc.cos * ay;
-        const float ex = kd->hx + radius - fabsf(lx), ey = kd->hy + radius - fabsf(ly);
-        if (ex <= 1e-4f || ey <= 1e-4f || c[2] >= kd->h + radius || c[2] >= kd->h) continue;
-        float mx = 0.0f, my = 0.0f;
-        if (ex < ey) mx = (lx < 0.0f ? -1.0f : 1.0f) * (ex + 0.002f);
-        else my = (ly < 0.0f ? -1.0f : 1.0f) * (ey + 0.002f);
-        const float len = shz_sqrtf(mx * mx + my * my), k = len > max_step ? max_step / len : 1.0f;
-        mx *= k; my *= k;
-        out[0] = sc.cos * mx - sc.sin * my;
-        out[1] = sc.sin * mx + sc.cos * my;
-        return 1;
+        for (int k = 0; k < 4 && n + 2u <= FF_UNSTICK_WAYS - 16u; k++) {
+            const float wx = sc.cos * ff_oct_dir[k][0] - sc.sin * ff_oct_dir[k][1], wy = sc.sin * ff_oct_dir[k][0] + sc.cos * ff_oct_dir[k][1];
+            way[n][0] = wx; way[n][1] = wy; n++;
+            way[n][0] = -wx; way[n][1] = -wy; n++;
+        }
     }
-    return 0;
+    if (!n) return 0;
+    for (int j = 0; j < 16; j++) { const shz_sincos_t s = shz_sincosf((float)j * 0.39269908f); way[n][0] = s.cos; way[n][1] = s.sin; n++; }
+    float best = 1e30f, bx = 0.0f, by = 0.0f;
+    const float lim = ff_radius(w) - radius - 0.01f, ox = ff_origin_x(w), oy = ff_origin_y(w);
+    for (unsigned k = 0; k < n; k++) {
+        const float t = ff_free_along(w, c, way[k][0], way[k][1], radius);
+        if (!(t < best - 1e-5f)) continue;   /* the first of equals wins: deterministic */
+        if (ff_barrier_on(w)) {
+            const float ex = c[0] + way[k][0] * t - ox, ey = c[1] + way[k][1] * t - oy;
+            if (ex * ex + ey * ey > lim * lim) continue;   /* the way out may not end past the barrier */
+        }
+        best = t; bx = way[k][0]; by = way[k][1];
+    }
+    if (best >= 1e30f) return 0;   /* nowhere free within reach: the body keeps its own walk out (ff_prop_trace lets it leave) */
+    const float step = best < max_step ? best : max_step;
+    out[0] = bx * step; out[1] = by * step;
+    return 1;
 }
 
 /* The nearest hit of a sphere of `radius` swept a -> b against the arena's own shapes: the floor, the barrier from inside and, for a body (radius FF_PROP_RAY_R or more), the live props' boxes.
@@ -578,11 +734,17 @@ static inline int ff_trace(const ff_world_t *w, const float a[3], const float b[
         const float t = ff_barrier_trace(w, a, b, radius, n);
         if (t < hit->fraction) { hit->fraction = t; hit->normal[0] = n[0]; hit->normal[1] = n[1]; hit->normal[2] = n[2]; found = 1; }
     }
+    if (w->skip_props) return found;   /* level.c's unstick sweep: the way out of the props is already chosen (ff_unstick) */
+    const float sx0 = (a[0] < b[0] ? a[0] : b[0]) - radius, sx1 = (a[0] > b[0] ? a[0] : b[0]) + radius;   /* the sweep's bound, for a cheap reject: every prop is live now (up to FF_PROPS_ALL) */
+    const float sy0 = (a[1] < b[1] ? a[1] : b[1]) - radius, sy1 = (a[1] > b[1] ? a[1] : b[1]) + radius, sz0 = (a[2] < b[2] ? a[2] : b[2]) - radius;
     for (unsigned i = 0; i < w->count; i++) {
             const ff_prop_t *p = &w->prop[i];
             ff_hit_t h;
             if (radius < FF_PROP_RAY_R && !w->kind[p->kind].box_only) continue;   /* a ray meets a tagged prop's CE collision tag instead */
-            if (p->live && ff_prop_trace(p, &w->kind[p->kind], a, b, radius, &h) && h.fraction < hit->fraction) { *hit = h; found = 1; }
+            const ff_kind_t *kd = &w->kind[p->kind];
+            const float br = (kd->hx > kd->hy ? kd->hx : kd->hy) * 1.4143f;   /* a circle round the bind box centre that holds the octagon at any yaw */
+            if (p->x + br < sx0 || p->x - br > sx1 || p->y + br < sy0 || p->y - br > sy1 || sz0 >= p->fz + kd->h) continue;
+            if (p->live && ff_prop_trace(p, kd, a, b, radius, &h) && h.fraction < hit->fraction) { *hit = h; found = 1; }
         }
     return found;
 }

@@ -13,12 +13,12 @@ static ff_world_t world_arena(uint32_t seed, int arena) {
     memset(&w, 0, sizeof(w));
     w.seed = seed;
     w.arena = &ff_arenas[arena];
-    w.kind[1] = (ff_kind_t){ 1, 0, 30, 216, 0.30f, 0.28f, 0.88f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0 };
-    w.kind[2] = (ff_kind_t){ 1, 0, 14, 252, 0.30f, 0.28f, 0.87f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0 };
-    w.kind[3] = (ff_kind_t){ 1, 0, 22, 356, 0.62f, 0.63f, 0.87f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0 };
-    w.kind[4] = (ff_kind_t){ 1, 0, 14, 335, 0.51f, 0.51f, 0.83f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0 };
-    w.kind[5] = (ff_kind_t){ 1, 0, 10, 124, 0.25f, 0.24f, 0.95f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0 };
-    w.kind[6] = (ff_kind_t){ 1, 1, 4, 1004, 0.40f, 0.16f, 0.83f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0 };
+    w.kind[1] = (ff_kind_t){ 1, 0, 30, 216, 0.30f, 0.28f, 0.88f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0, 0, { 0 } };
+    w.kind[2] = (ff_kind_t){ 1, 0, 14, 252, 0.30f, 0.28f, 0.87f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0, 0, { 0 } };
+    w.kind[3] = (ff_kind_t){ 1, 0, 22, 356, 0.62f, 0.63f, 0.87f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0, 0, { 0 } };
+    w.kind[4] = (ff_kind_t){ 1, 0, 14, 335, 0.51f, 0.51f, 0.83f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0, 0, { 0 } };
+    w.kind[5] = (ff_kind_t){ 1, 0, 10, 124, 0.25f, 0.24f, 0.95f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0, 0, { 0 } };
+    w.kind[6] = (ff_kind_t){ 1, 1, 4, 1004, 0.40f, 0.16f, 0.83f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0, 0, { 0 } };
     ff_props_place(&w);
     return w;
 }
@@ -63,10 +63,11 @@ int main(void) {
                     ff_ring_pos(r, ar->ring_r, rp);
                     CHECK((p->x - rp[0]) * (p->x - rp[0]) + (p->y - rp[1]) * (p->y - rp[1]) >= FF_RING_CLEAR * FF_RING_CLEAR);
                 }
-                for (unsigned j = 0; j < i; j++) {
-                    const ff_prop_t *q = &w.prop[j];
-                    const float rb = q->hx > q->hy ? q->hx : q->hy, d2 = (p->x - q->x) * (p->x - q->x) + (p->y - q->y) * (p->y - q->y);
-                    CHECK(d2 >= (ra + rb) * (ra + rb) - 1e-3f);
+                CHECK(sqrtf(p->x * p->x + p->y * p->y) + sqrtf(p->hx * p->hx + p->hy * p->hy) <= ar->radius - FF_PROP_GAP + 1e-3f);   /* b2: even the corner leaves a body's gap to the wall */
+                for (unsigned j = 0; j < i; j++) {   /* b2: two props never overlap, and unless both are a cover post's they keep more than a body's width apart */
+                    const float g = ff_prop_gap(&w, p, &w.prop[j]);
+                    CHECK(g >= -1e-3f);
+                    if (i >= w.cover_count) CHECK(g >= FF_PROP_GAP - 1e-3f);
                 }
             }
             CHECK(heavy <= FF_HEAVY_MAX);
@@ -98,10 +99,10 @@ int main(void) {
         ff_world_t w;
         memset(&w, 0, sizeof(w));
         w.arena = &ff_arenas[0];
-        w.kind[1] = (ff_kind_t){ 1, 0, 1, 100, 0.5f, 0.5f, 0.8f, 0, 0, 0, 0.0f, 0, 0, 0 };   /* tagged */
-        w.kind[2] = (ff_kind_t){ 1, 0, 1, 100, 0.5f, 0.5f, 0.8f, 0, 0, 0, 1.5707963f, 1, 0, 0 };   /* a wreck on its side */
-        w.prop[0] = (ff_prop_t){ 1, 1, -1, 6.0f, 0.0f, 0.0f, 0.5f, 0.5f, 0.8f };
-        w.prop[1] = (ff_prop_t){ 2, 1, -1, 0.0f, 6.0f, 0.0f, 0.5f, 0.5f, 0.8f };
+        w.kind[1] = (ff_kind_t){ 1, 0, 1, 100, 0.5f, 0.5f, 0.8f, 0, 0, 0, 0.0f, 0, 0, 0, 0, { 0 } };   /* tagged */
+        w.kind[2] = (ff_kind_t){ 1, 0, 1, 100, 0.5f, 0.5f, 0.8f, 0, 0, 0, 1.5707963f, 1, 0, 0, 0, { 0 } };   /* a wreck on its side */
+        w.prop[0] = (ff_prop_t){ 1, 1, -1, 6.0f, 0.0f, 0.0f, 0.5f, 0.5f, 0.8f, 0.0f };
+        w.prop[1] = (ff_prop_t){ 2, 1, -1, 0.0f, 6.0f, 0.0f, 0.5f, 0.5f, 0.8f, 0.0f };
         w.count = 2; w.live_count = 2;
         ff_hit_t h;
         const float ra[3] = { 3.0f, 0.0f, 0.4f }, rb[3] = { 9.0f, 0.0f, 0.4f }, wa[3] = { 0.0f, 3.0f, 0.4f }, wb[3] = { 0.0f, 9.0f, 0.4f };
@@ -118,9 +119,9 @@ int main(void) {
                 ff_world_t w;
                 memset(&w, 0, sizeof(w));
                 w.arena = &ff_arenas[0];
-                w.kind[1] = (ff_kind_t){ 1, 0, 1, 100, shapes[s][0], shapes[s][1], shapes[s][2], 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0 };
+                w.kind[1] = (ff_kind_t){ 1, 0, 1, 100, shapes[s][0], shapes[s][1], shapes[s][2], 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0, 0, { 0 } };
                 const float yaw = 0.4f + 1.1f * (float)yk;
-                w.prop[0] = (ff_prop_t){ 1, 1, -1, 5.0f, 2.0f, yaw, shapes[s][0], shapes[s][1], shapes[s][2] };
+                w.prop[0] = (ff_prop_t){ 1, 1, -1, 5.0f, 2.0f, yaw, shapes[s][0], shapes[s][1], shapes[s][2], 0.0f };
                 w.count = 1; w.live_count = 1;
                 const shz_sincos_t sc = shz_sincosf(yaw);
                 for (int i = -4; i <= 4; i++)
@@ -167,8 +168,8 @@ int main(void) {
         ff_world_t w;
         memset(&w, 0, sizeof(w));
         w.arena = &ff_arenas[0];
-        w.kind[1] = (ff_kind_t){ 1, 0, 1, 100, 0.6f, 0.6f, 0.8f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0 };
-        w.prop[0] = (ff_prop_t){ 1, 1, -1, 5.0f, 2.0f, 0.0f, 0.6f, 0.6f, 0.8f };
+        w.kind[1] = (ff_kind_t){ 1, 0, 1, 100, 0.6f, 0.6f, 0.8f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0, 0, { 0 } };
+        w.prop[0] = (ff_prop_t){ 1, 1, -1, 5.0f, 2.0f, 0.0f, 0.6f, 0.6f, 0.8f, 0.0f };
         w.count = 1; w.live_count = 1;
         float mv[2];
         const float above[3] = { 5.0f, 2.0f, 1.0f }, beside[3] = { 6.2f, 2.0f, 0.2f };
@@ -183,36 +184,29 @@ int main(void) {
         CHECK(!ff_kind_is_cover(1004, 1, 0, 0.83f) && !ff_kind_is_cover(764, 0, 1, 0.9f) && !ff_kind_is_cover(604, 0, 0, 0.8f));   /* the field generator, a wreck, a 604 triangle boulder */
         CHECK(!ff_kind_is_cover(100, 0, 0, 0.3f) && !ff_kind_is_cover(100, 0, 0, 1.8f));   /* too low, too tall */
     }
-    /* the live set: nearest first inside the triangle budget, the close ones always, hysteresis on the edge */
+    /* every placed prop is live (b2, "props pop in"): the first update turns them all on, nothing ever goes off again wherever the player walks, and the drawn triangles fit FF_PROP_TRIS */
+    for (uint32_t seed = 1; seed < 200; seed++) {
+        ff_world_t w = world_arena(seed * 4242u, (int)(seed % FF_ARENAS));
+        unsigned tris = 0;
+        for (unsigned i = 0; i < w.count; i++) tris += w.kind[w.prop[i].kind].tris;
+        CHECK(w.live_count == 0 && tris <= FF_PROP_TRIS);
+        CHECK(ff_props_update(&w, 6.0f, 2.0f) == (w.count > 0) && w.live_count == w.count && w.live_tris == tris);
+        for (int step = 0; step <= 360; step += 7) {
+            CHECK(ff_props_update(&w, -17.0f + 0.1f * (float)step, 3.0f) == 0);
+            for (unsigned i = 0; i < w.count; i++) CHECK(w.prop[i].live);
+        }
+    }
+    /* the budget thins the scatter, never the cover posts, and spreads the cut over the arena: a host of heavy kinds only fits FF_PROP_TRIS */
     {
-        ff_world_t w = world_arena(4242u, 0);
-        CHECK(w.live_count == 0);
-        CHECK(ff_props_update(&w, 6.0f, 2.0f) == 1 && w.live_count > 0 && w.live_count <= FF_PROPS_MAX);
-        CHECK(w.live_tris <= FF_LIVE_TRIS + 1004u + 4u * 356u);   /* the budget, plus whatever stands within the protected radius */
-        for (unsigned i = 0; i < w.count; i++) {
-            const float d2 = (w.prop[i].x - 6.0f) * (w.prop[i].x - 6.0f) + (w.prop[i].y - 2.0f) * (w.prop[i].y - 2.0f);
-            if (d2 <= FF_LIVE_PROTECT * FF_LIVE_PROTECT) CHECK(w.prop[i].live);   /* solid ground near the player, whatever the budget */
-        }
-        CHECK(ff_props_update(&w, 6.2f, 2.0f) == 0);   /* a third of a cell has not passed: no new choice */
-        /* walking a straight line over the whole arena: a prop comes on once and goes off once, never flickers; the running sum stays near the budget */
-        unsigned flips[FF_PROPS_ALL] = { 0 }, most_tris = 0;
-        uint8_t was[FF_PROPS_ALL] = { 0 };
-        for (int step = 0; step <= 360; step++) {
-            ff_props_update(&w, -17.0f + 0.1f * (float)step, 3.0f);
-            for (unsigned i = 0; i < w.count; i++) { if (w.prop[i].live != was[i]) flips[i]++; was[i] = w.prop[i].live; }
-            if (w.live_tris > most_tris) most_tris = w.live_tris;
-        }
-        unsigned worst = 0;
-        for (unsigned i = 0; i < w.count; i++) if (flips[i] > worst) worst = flips[i];
-        printf("walk across: a prop changes state %u times at most; live triangles at most %u of %d\n", worst, most_tris, FF_LIVE_TRIS);
-        CHECK(worst <= 2);
-        CHECK(most_tris <= (unsigned)((float)FF_LIVE_TRIS * FF_LIVE_KEEP) + 1004u + 4u * 356u);
-        /* standing and stepping back and forth across the edge: after the first choices nothing changes */
-        w = world_arena(4242u, 0);
-        ff_props_update(&w, 1.0f, 8.0f);
-        unsigned changes = 0;
-        for (int n = 0; n < 40; n++) changes += (unsigned)ff_props_update(&w, 1.0f + (float)(n & 1) * 1.1f, 8.0f);
-        CHECK(changes <= 4);
+        ff_world_t w;
+        memset(&w, 0, sizeof(w));
+        w.seed = 99u; w.arena = &ff_arenas[FF_ARENA_PURGATORY];
+        w.kind[1] = (ff_kind_t){ 1, 0, 30, 900, 0.30f, 0.28f, 0.88f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 1, 0, 0, { 0 } };   /* a 900 triangle cover kind */
+        ff_props_place(&w);
+        unsigned tris = 0;
+        for (unsigned i = 0; i < w.count; i++) tris += w.kind[w.prop[i].kind].tris;
+        CHECK(tris <= FF_PROP_TRIS || w.count == w.cover_count);
+        CHECK(w.cover_count > 0 && w.count >= w.cover_count);
     }
     /* the floor: a body falling stops with its centre at the radius; one resting there does not fall; one rising is free */
     {

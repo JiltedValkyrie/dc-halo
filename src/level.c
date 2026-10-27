@@ -814,6 +814,8 @@ static unsigned ff_match_level = FF_DIFF_NORMAL, ff_match_step = FF_STEP_TODAY;
 #define FF_DRAW_SCALE 0.30f     /* ... and the world's DRAW DISTANCE is fixed at 30% (the menu's lowest step, video_draw_scale[0]) whatever the quality: the world is cheap to leave short, the objects carry the arena */
 /* TP2, the third person camera: its constants are firefight_tp.h's FF_TP_* block (host tested: tests/firefight_tp_test.c pins the response times). */
 static ff_world_t ff_world;
+_Static_assert(FF_BODY_R == COLL_RADIUS, "firefight.h FF_BODY_R is the body radius the props keep their gaps for (FF_PROP_GAP)");
+static uint32_t ffu_fired, ffu_player_run;   /* b2: firefight_unstick moves since the run began (VERBOSE PROPS row), and the player's ticks in a row inside props */
 static void firefight_props_collide(void);   /* below, with the prop loader */
 static void firefight_props_sync(void);
 static int ff_prop_model[FF_PROP_KINDS], ff_prop_entry[FF_PROP_KINDS];   /* models[] index of the host's model for each prop kind, -1 the primitive (firefight_load_prop_models) */
@@ -972,10 +974,10 @@ static int16_t ff_player_model = -1;
 static inline int outpost_player_active(void) { return outpost_pl_on && firefight_mode; }
 static uint8_t ff_player_cc_row = OB_NO_CC_ROW;   /* O12 (03): the OUTPOST player's armour swatch, a palette row OB_RECRUIT_ROW0 + index; set before the load */
 #define GALLERY_PAK_MARK 0x47
-static const char *gallery_name_override;   /* load_slot: the tag path of a gallery pak model, whose local tag id has no name in any index */
-static uint32_t gallery_proxy_catalog = UINT32_MAX;   /* gallery proxy rows use catalog ids; local model ids repeat between entries */
 #define H2_PAK_MARK 0x48   /* a Halo 2 arena's own texture entry: read from h2_pak_file (h2_arena_textures_prepare) */
 static FILE *h2_pak_file;   /* bsp/<name>.h2bm of the FIREFIGHT run's Halo 2 arena, open while its level is loaded; never in the campaign */
+static const char *gallery_name_override;   /* load_slot: the tag path of a gallery pak model, whose local tag id has no name in any index */
+static uint32_t gallery_proxy_catalog = UINT32_MAX;   /* gallery proxy rows use catalog ids; local model ids repeat between entries */
 /* ... and gallery_ss: the PVR's super-sample texture bit (TSP bit 12, between the D-adjust and the filter field: the PVR samples each texel 2x2 and
  * averages, its anisotropic filter; KOS pvr.h names no macro for it, the bit layout is Flycast's TSP struct, SupSample). 4x the texture reads:
  * the gallery has one model on screen. */
@@ -6229,6 +6231,13 @@ static void stuck_list_near(const float pos[3]) {
         if (dx * dx + dy * dy > 4.0f) continue;
         printf("  D%u type %u position %.2f power %.2f absent %u at (%.2f %.2f %.2f)\n", i, (unsigned)d->type, d->position, d->power, (unsigned)d->absent, d->centre[0], d->centre[1], d->centre[2]);
     }
+    for (unsigned i = 0; firefight_mode && i < ff_world.count; i++) {   /* b2: the arena's props near the body (OUTPOST / FIREFIGHT), and whether the body is inside one's grown octagon */
+        const ff_prop_t *p = &ff_world.prop[i];
+        const float dx = p->x - pos[0], dy = p->y - pos[1];
+        if (dx * dx + dy * dy > 6.25f) continue;
+        printf("  FF%u kind %u live %u at (%.2f %.2f) floor %.2f yaw %.2f top %.2f inside %d\n", i, (unsigned)p->kind, (unsigned)p->live, (double)p->x, (double)p->y, (double)p->fz, (double)p->yaw,
+               (double)(p->fz + ff_world.kind[p->kind].h), ff_prop_holds(&ff_world, p, pos, COLL_RADIUS));
+    }
 }
 static void stuck_oxy_log(const char *why) {
     if (show_stats < 2 || !placements) return;
@@ -7007,11 +7016,58 @@ static void sync_vehicle_placements(void) {
 
 /* FIREFIGHT's props as the host map's own scenery (user 2026-10-25, "real in-game props"; P70: several kinds, the CE collision tags, no primitives; Halo: DCE DEPARTURE, not OpenCE). Per host a table of models by
  * NAME, each loaded like the held weapons are (load_slot, from the models.pak the map already carries) and each with its OpenCE collision tag in the map's campaign/objcoll.pak (objcoll_find_model): a model without
- * one is not a kind. The bind box is measured into ff_world.kind (footprint clearances, the draw's centring), the triangles are models.json's (what the live budget counts). d40 (the Maw, and disc 1's ffmaw copy of
+ * one is not a kind. The bind box is measured into ff_world.kind (footprint clearances, the draw's centring), the octagon and the triangles of the DRAWN tier too (ff_drawn_shape: the body shape and what the
+ * placement budget FF_PROP_TRIS counts); the table's triangles (models.json's whole model) only decide the cover kinds. d40 (the Maw, and disc 1's ffmaw copy of
  * it): the Pillar of Autumn's barricades, oxy tank, computer banks, gun rack and the Covenant field generator; b30 (the Silent Cartographer): the Covenant storage crate, fallen trunks, stumps, boulders, the uplink
  * and the field generator; c40 (Two Betrayals): the storage crate, b40's metal blocks, snow boulders, small snow pines, snow bushes, and the field generator (a row
  * without a collision tag in c40's objcoll.pak, or bigger than the footprint limit, is left out at load, as everywhere). The weights set how often a kind is picked; heavy kinds (about 1000 triangles) are at most FF_HEAVY_MAX in an arena. */
 typedef struct { const char *model; uint8_t weight, heavy; uint16_t tris; float roll; uint8_t wreck; } ff_kind_row_t;   /* wreck: a vehicle model of the pak with no collision tag (box only); roll: radians about its x axis */
+/* b2 (her report 2026-10-26: props pop in, stuck in props): the tier an arena prop is DRAWN with, as draw_regions draws it under ff_lowest_tier (lod 1, the far geometry, else the near; each
+ * region's first permutation: region_permutation with variant 0; models_a.pak's arena cut when the prop has one, since model_row loaded that blob): its triangles, and the octagon of its
+ * vertices round the bind box centre (cx, cy) after the roll (firefight.h ff_kind_shape: the body shape). */
+static unsigned ff_drawn_shape(const model_t *m, float roll, float cx, float cy, float oct[8]) {
+    float r0[9];
+    const int rolled = roll != 0.0f;
+    if (rolled) rotation(0.0f, 0.0f, roll, r0);
+    unsigned tris = 0;
+    for (int k = 0; k < 8; k++) oct[k] = -1e30f;
+    for (unsigned r = 0; r < m->regions; r++) {
+        uint16_t first_perm, perm_count;
+        memcpy(&first_perm, m->data + m->off[1] + r * 40 + 32, 2);
+        memcpy(&perm_count, m->data + m->off[1] + r * 40 + 34, 2);
+        if (!perm_count || first_perm >= m->perms) continue;
+        int16_t geom[2];
+        memcpy(geom, m->data + m->off[2] + first_perm * 48 + 32, 4);
+        const int16_t g = geom[1] >= 0 ? geom[1] : geom[0];
+        if (g < 0 || g >= m->geoms) continue;
+        uint16_t first_part, part_count;
+        memcpy(&first_part, m->data + m->off[5] + g * 8, 2);
+        memcpy(&part_count, m->data + m->off[5] + g * 8 + 2, 2);
+        for (unsigned q = 0; q < part_count && first_part + q < m->parts; q++) {
+            const uint8_t *part = m->data + m->off[6] + (first_part + q) * 40;
+            uint16_t flags;
+            uint32_t pv[4];
+            memcpy(&flags, part + 2, 2);
+            if (flags & PART_CINEMATIC_ONLY) continue;
+            memcpy(pv, part + 4, 16);   /* first vertex, count, first index, count */
+            tris += pv[3] / 3u;
+            for (uint32_t i = 0; i < pv[1]; i++) {
+                if ((size_t)m->off[7] + (size_t)(pv[0] + i + 1u) * 24u > m->data_bytes) break;
+                float v[3];
+                memcpy(v, m->data + m->off[7] + (size_t)(pv[0] + i) * 24u, 12);
+                if (rolled) { const float x = v[0], y = v[1], z = v[2]; v[0] = r0[0] * x + r0[1] * y + r0[2] * z; v[1] = r0[3] * x + r0[4] * y + r0[5] * z; }
+                const float lx = v[0] - cx, ly = v[1] - cy;
+                for (int k = 0; k < 4; k++) {
+                    const float s = lx * ff_oct_dir[k][0] + ly * ff_oct_dir[k][1];
+                    if (s > oct[k]) oct[k] = s;
+                    if (-s > oct[k + 4]) oct[k + 4] = -s;
+                }
+            }
+        }
+    }
+    for (int k = 0; k < 8; k++) if (oct[k] < 0.02f) oct[k] = 0.02f;   /* no vertex that way (or none at all): a sliver, never an inside out slab */
+    return tris;
+}
 static void firefight_load_prop_models(FILE *pakf, const uint32_t *table, uint32_t mcount, int16_t *loaded_as) {
     static const struct { const char *host; unsigned n; ff_kind_row_t k[FF_KINDS_MAX - 1]; } want[] = {
         { "d40", 9, {
@@ -7080,15 +7136,21 @@ static void firefight_load_prop_models(FILE *pakf, const uint32_t *table, uint32
                 if (hx > 1.6f || hy > 1.6f || hz > 3.0f || hx < 0.05f || hy < 0.05f) { printf("FIREFIGHT prop: %s is %.2f x %.2f x %.2f wu: left out\n", row->model, (double)(hx * 2.0f), (double)(hy * 2.0f), (double)hz); break; }
                 m->placement_mesh = 1;   /* a mesh: its textures are uploaded with the level's */
                 ff_kind_t *d = &ff_world.kind[slot_kind];
-                d->valid = 1; d->heavy = row->heavy; d->weight = row->weight; d->tris = row->tris;
+                d->valid = 1; d->heavy = row->heavy; d->weight = row->weight;
                 d->hx = hx; d->hy = hy; d->h = hz;
                 d->cx = cx; d->cy = cy; d->z0 = cz - hz * 0.5f;
+                {   /* b2: the drawn tier's triangles (the budget) and octagon (the body shape) */
+                    const unsigned drawn = ff_drawn_shape(m, row->roll, cx, cy, d->oct);
+                    d->tris = (uint16_t)(drawn ? (drawn < 65535u ? drawn : 65535u) : row->tris);
+                    d->oct_ok = drawn != 0;
+                }
                 d->roll = row->roll; d->box_only = row->wreck;
                 d->cls = outpost_prop_class(row->model);
                 d->cover = (uint8_t)ff_kind_is_cover(row->tris, row->heavy, row->wreck, hz);   /* low, cheap, standing: cover for 69's posts */
                 ff_prop_model[slot_kind] = loaded_as[slot];
                 ff_prop_entry[slot_kind] = entry;
-                printf("FIREFIGHT prop %u: %s, box %.2f x %.2f x %.2f wu, %u triangles, weight %u\n", slot_kind, row->model, (double)(hx * 2.0f), (double)(hy * 2.0f), (double)hz, (unsigned)row->tris, (unsigned)row->weight);
+                printf("FIREFIGHT prop %u: %s, box %.2f x %.2f x %.2f wu, %u triangles (%u drawn), weight %u, octagon %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f\n", slot_kind, row->model, (double)(hx * 2.0f), (double)(hy * 2.0f), (double)hz,
+                       (unsigned)row->tris, (unsigned)d->tris, (unsigned)row->weight, (double)d->oct[0], (double)d->oct[1], (double)d->oct[2], (double)d->oct[3], (double)d->oct[4], (double)d->oct[5], (double)d->oct[6], (double)d->oct[7]);
                 slot_kind++;
                 break;
             }
@@ -7103,12 +7165,13 @@ static void firefight_prop_transform(const ff_prop_t *p, float pos[3], float r[9
     const shz_sincos_t sc = shz_sincosf(p->yaw);
     pos[0] = p->x - (d->cx * sc.cos - d->cy * sc.sin);
     pos[1] = p->y - (d->cx * sc.sin + d->cy * sc.cos);
-    pos[2] = ff_floor_at(&ff_world, p->x, p->y) - d->z0;
+    pos[2] = p->fz - d->z0;   /* the floor under it, measured once at placement (ff_props_place: ff_floor_at), not a down trace per prop per frame */
     rotation(p->yaw, 0.0f, d->roll, r);
 }
 static void firefight_props_collide(void) {
     if (!firefight_mode) return;
     ff_props_place(&ff_world);
+    ffu_fired = ffu_player_run = 0;
     for (unsigned i = 0; i < ff_world.count; i++) {
         ff_prop_t *p = &ff_world.prop[i];
         float pos[3], r[9];
@@ -7118,7 +7181,9 @@ static void firefight_props_collide(void) {
         if (p->inst >= 0) objcoll_set_hidden(p->inst, 1);
     }
     if (objcoll_loaded() && objcoll_build() != 0) printf("FIREFIGHT props: objcoll_build failed\n");
-    printf("FIREFIGHT props: %u placed of %u kinds, %u instances (budget %u triangles live)\n", ff_world.count, (unsigned)FF_KINDS_MAX - 1u, objcoll_count(), (unsigned)FF_LIVE_TRIS);
+    unsigned drawn = 0;
+    for (unsigned i = 0; i < ff_world.count; i++) drawn += ff_world.kind[ff_world.prop[i].kind].tris;
+    printf("FIREFIGHT props: %u placed (%u cover) of %u kinds, %u instances, all live: %u drawn triangles (budget %u)\n", ff_world.count, ff_world.cover_count, (unsigned)FF_KINDS_MAX - 1u, objcoll_count(), drawn, (unsigned)FF_PROP_TRIS);
 }
 /* Shows the instances of the live props and hides the rest (the objcoll grid needs no rebuild for it). */
 static void firefight_props_sync(void) {
@@ -7269,7 +7334,7 @@ static int load_models(const char *name) {
     for (unsigned k = 0; k < WPN_TYPES; k++) held_models[k] = -1;
     held_extra_count = 0;
     grenade_models[0] = grenade_models[1] = -1;
-    placement_capacity = pcount + CINEMATIC_MAX_ACTORS + 1 + 2 * VEHICLE_MAX;   /* the gameplay vehicles and their seated riders (sync_vehicle_placements) */
+    placement_capacity = pcount + CINEMATIC_MAX_ACTORS + 1 + 2 * VEHICLE_MAX + (firefight_mode ? FF_PROPS_ALL : 0);   /* the gameplay vehicles and their seated riders (sync_vehicle_placements); FIREFIGHT: every prop of the arena (b2: all live) */
     placements = calloc(placement_capacity, sizeof(placement_t));
     placement_order = malloc(placement_capacity * sizeof(chunk_key_t));
     card_queue = malloc(placement_capacity * sizeof(uint16_t));
@@ -15089,8 +15154,8 @@ static void verbose_build(float y) {
                 vb_row(y+280,line);
             }
             if(firefight_mode) {   /* OUTPOST / FIREFIGHT: a prop with collision that was not drawn is a shot that stops on nothing */
-                snprintf(line,sizeof(line),"PROPS solid %lu  not drawn: reach %lu  cluster %lu  rects %lu  list %lu",(unsigned long)ffp_solid,(unsigned long)ffp_cull_reach,
-                         (unsigned long)ffp_cull_cluster,(unsigned long)ffp_cull_rects,(unsigned long)ffp_none);
+                snprintf(line,sizeof(line),"PROPS live %u/%u tris %u  solid %lu  not drawn: reach %lu  cluster %lu  rects %lu  list %lu  unstick %lu",ff_world.live_count,ff_world.count,ff_world.live_tris,
+                         (unsigned long)ffp_solid,(unsigned long)ffp_cull_reach,(unsigned long)ffp_cull_cluster,(unsigned long)ffp_cull_rects,(unsigned long)ffp_none,(unsigned long)ffu_fired);
                 vb_row(y+294,line);
             }
         }
@@ -16729,8 +16794,8 @@ static void player_shadow_enqueue(void) {
 
 /* FIREFIGHT's arena, drawn (firefight.h): the white floor disc and the props in the opaque list after the sky, the barrier in the translucent list. All of it is
  * untextured flat colour through clip_emit (the near plane and the guard band), like the model viewer's floor: no VRAM, no model. Faces are drawn only when
- * they face the eye (the headers do no PVR culling). Counts: the floor 72 triangles, at most FF_PROPS_MAX props of <= 5 (box) or <= 12 (pillar) faces'
- * triangles, the barrier 32 translucent triangles. */
+ * they face the eye (the headers do no PVR culling). Counts: the floor 72 triangles, the barrier 32 translucent triangles; the props are the host's models
+ * (firefight_prop_models_frame, every placed prop, FF_PROP_TRIS drawn triangles at most). */
 #define FF_FLOOR_TILE 3.0f   /* wu of floor per repeat of the picture */
 static void ff_vert(const float w[3], const float rgb[3], float *v) {
     to_camera(w, v);
@@ -20637,20 +20702,53 @@ static void firefight_hunt_tick(float dt, unsigned live) {
         memcpy(a->last_target, gameplay.player_pos, sizeof(a->last_target));
     }
 }
-/* A body overlapped by a prop walks out of it (firefight.h ff_unstick): the player (cam), every walking actor, once a tick, at most 0.12 wu a tick (3.6 wu/s: a few ticks for any overlap). A prop that
- * becomes live under a body, or a body that spawns inside one, never traps it. Her 2nd playtest: stuck in a sideways wreck. Halo: DCE DEPARTURE, not OpenCE (OpenCE's mover pushes a pill out of solid itself). */
+/* A body overlapped by props walks out of them (firefight.h ff_unstick): the player (cam), every walking actor, once a tick, at most 0.12 wu a tick (3.6 wu/s: a few ticks for any overlap). A body that
+ * spawns inside props, or is left inside one, is never trapped. Her 2nd playtest: stuck in a sideways wreck; b2 (2026-10-26): stuck between two props, the old push (the first prop's nearest face, added
+ * with no sweep) moved her out of A into B and back. Now the way out is chosen against ALL the props at once and the move is swept against the floor, the barrier and the level (coll_trace with
+ * ff_world.skip_props: the props are ff_unstick's own business), so it never ends in a wall. OpenCE's put-out is units/bipeds.c biped_fix_position (a fixed table of offsets, the first that is
+ * free of every collision). Skipped while the OpenCE mover runs (amove_on, a BSP arena's .dcm): it moves a pill against the props' CE tags (physics/collisions.c collision_move_pill) and
+ * pushes it out of solid itself, so the octagons must not shove it as well. Halo: DCE DEPARTURE, not OpenCE. */
+static void firefight_unstick_log(const float c[3], unsigned ticks, float swept) {
+    if (show_stats < 2) return;
+    printf("FF UNSTICK player %u ticks at (%.2f %.2f %.2f), swept %.2f, inside:", ticks, (double)c[0], (double)c[1], (double)c[2], (double)swept);
+    for (unsigned i = 0; i < ff_world.count; i++) {
+        const ff_prop_t *p = &ff_world.prop[i];
+        if (p->live && ff_prop_holds(&ff_world, p, c, COLL_RADIUS)) printf(" P%u kind %u (%.2f %.2f) floor %.2f", i, (unsigned)p->kind, (double)p->x, (double)p->y, (double)p->fz);
+    }
+    printf("\n");
+}
+static float firefight_unstick_sweep(const float c[3], const float out[2], float head, int player) {
+    const float b[3] = { c[0] + out[0], c[1] + out[1], c[2] };
+    coll_trace_t t;
+    ff_world.skip_props = 1;
+    const int hit = player ? coll_trace_body_height(c, b, head, &t) : coll_trace_body(c, b, &t);
+    ff_world.skip_props = 0;
+    return hit && t.fraction < 1.0f ? (t.fraction > 0.0f ? t.fraction : 0.0f) : 1.0f;
+}
 static void firefight_unstick(void) {
     if (!ff_world.live_count) return;
+    if (amove_on()) { ffu_player_run = 0; return; }
     float out[2];
+    int player_in = 0;
     if (!gameplay.player.dead && player_vehicle < 0) {
         const float c[3] = { cam[0], cam[1], cam[2] - coll_eye_offset(player_head) };   /* the feet sphere centre */
-        if (ff_unstick(&ff_world, c, COLL_RADIUS, 0.12f, out)) { cam[0] += out[0]; cam[1] += out[1]; }
+        if (ff_unstick(&ff_world, c, COLL_RADIUS, 0.12f, out)) {
+            const float f = firefight_unstick_sweep(c, out, player_head, 1);
+            cam[0] += out[0] * f; cam[1] += out[1] * f;
+            ffu_fired++; player_in = 1;
+            if (++ffu_player_run == 10u || ffu_player_run % 150u == 0u) firefight_unstick_log(c, ffu_player_run, f);   /* VERBOSE: 10 ticks in a row is a body that does not get out */
+        }
     }
+    if (!player_in) ffu_player_run = 0;
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         gameplay_actor_t *a = &gameplay.actors[i];
         if (!a->occupied || a->state == GP_DEAD || (a->ai_flags & GP_AI_SEATED)) continue;
         const float c[3] = { a->pos[0], a->pos[1], a->pos[2] + COLL_RADIUS };
-        if (ff_unstick(&ff_world, c, COLL_RADIUS, 0.12f, out)) { a->pos[0] += out[0]; a->pos[1] += out[1]; }
+        if (ff_unstick(&ff_world, c, COLL_RADIUS, 0.12f, out)) {
+            const float f = firefight_unstick_sweep(c, out, COLL_HEAD, 0);
+            a->pos[0] += out[0] * f; a->pos[1] += out[1] * f;
+            ffu_fired++;
+        }
     }
 }
 
@@ -24381,7 +24479,7 @@ resident_fallback:
         last = now;
         if (dt > 0.1f) dt = 0.1f;
         fps_acc += dt; fps_frames++;
-        if (firefight_mode && ff_props_update(&ff_world, cam[0], cam[1])) firefight_props_sync();   /* the live props: nearest first inside the triangle budget, with hysteresis (firefight.h) */
+        if (firefight_mode && ff_props_update(&ff_world, cam[0], cam[1])) firefight_props_sync();   /* b2: every placed prop goes live on the first frame and stays live (firefight.h ff_props_update: no live set, no pop-in) */
         if (fps_acc >= 0.5f) { fps_acc = 0; fps_frames = 0; }
         controls_input_t cin;
         PROFILE_JOB(FP_INPUT, controls_dc_poll(&cin, dt));
@@ -24667,7 +24765,9 @@ resident_fallback:
                 if (!bip && flat2 > 0.0001f && (fwd != 0 || strafe != 0)) {
                     float inv_flat = shz_inv_sqrtf(flat2);
                     float move[3] = { fwd_axis[0] * inv_flat * fwd + right_axis[0] * strafe, fwd_axis[1] * inv_flat * fwd + right_axis[1] * strafe, 0 };
+                    const float before[3] = { feet[0], feet[1], feet[2] };
                     PERF_ADD(trace_player);PROFILE_JOB(FP_PHYSICS, move_body(feet, move,head));
+                    if (firefight_mode) stuck_watch_player(before, feet, move, dt, 0.0f);   /* b2: the flat arenas' fallback mover had no STUCK line (VERBOSE 2+); move is this frame's step, as player_walk_bip's */
                 }
                 int was_grounded = grounded;   /* footsteps: a landing is the frame that turns this on again */
                 if (((co.pressed >> ACT_JUMP) & 1u) && grounded) {   /* jump: ~0.3 wu (0.9 m) high */
