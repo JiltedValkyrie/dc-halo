@@ -63,6 +63,8 @@ static unsigned frame_profile_enter(int *profile, unsigned job, uint64_t t) { (v
 static int bip_step(unsigned body, const amove_body_t *who, float pos[3], const float delta[3]) { (void)body; (void)who; (void)pos; (void)delta; return 0; }
 
 %(rider_decls)s
+static int16_t ff_player_model = -1;   /* level.c OUTPOST: no body row here (player_drawn_body comes with the corpse state) */
+static inline int outpost_player_active(void) { return 0; }
 %(corpse_state)s
 %(blend_block)s
 %(m4_block)s

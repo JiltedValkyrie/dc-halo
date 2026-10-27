@@ -61,7 +61,8 @@ class EncounterCap(unittest.TestCase):
         # CAMPAIGN_VERSION 7 (Fix B): campaign_t + the waypoint table pointer and count (host 16 B with padding, 8 B on the SH4): 26496
         # + the Jackal AI tables of J2b/J2c, per actor slot (GP_MAX_ACTORS 32): cover_last int32 x 32 = 128 B (3ec6af4) and ai_panic_t panic[32] (12 B each) + dead_seen = 388 B (f32e03a),
         # 512 B in all with the alignment: ai_state_t 3136. The campaign and save snapshots hold no ai_state_t and stay 26496 / 63172 / 22968
-        self.assertEqual([3136, 26496, 63172, 22968], [int(x) for x in out])
+        # MAP_STARTS P4 (6c899ba): campaign_t + parkable[CAMPAIGN_MAX_TRACKS / 32], a bit per parkable track (192 / 32 x 4 B = 24 B, computed at load, not saved): 26520
+        self.assertEqual([3136, 26520, 63172, 22968], [int(x) for x in out])
 
     def test_v030_saves_are_byte_identical_and_load(self):
         cc_ = gcc()

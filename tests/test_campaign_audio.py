@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "tools" / "assets"))
 sys.path.insert(0, str(ROOT / "tools" / "audio"))
 import aivox  # noqa: E402
 import build_dialogue  # noqa: E402
+import discography_pack as dp  # noqa: E402
 import build_map as bm  # noqa: E402
 
 # map -> (map id of src/map.c, music loops of the index, voices, audio MB limit of the staged streams)
@@ -78,8 +79,18 @@ class DataTests(unittest.TestCase):
             blob = (audio / "dialogue_index.bin").read_bytes()
             magic, version, rows, loops, entry, loop = struct.unpack_from("<4s5I", blob)
             self.assertEqual((magic, version, entry, loop), (b"DCDL", 4, 32, 24), name)
-            self.assertEqual(loops, loops_expected, name)
             sizes = [(audio / f"{n}.bin").stat().st_size for n in build_dialogue.PAKS]
+            # a FIREFIGHT host map (b30): tools/assets/discography_pack.py merges the DISCOGRAPHY arena songs in after build_dialogue (loop rows 0xFFF1..0xFFF3,
+            # their streams appended to music.bin); the campaign's own index is what is left without them
+            ent, lp, alts, mouth = dp.parse_index(blob)
+            ours = [e for e in ent if e[0] in dp.OUR_ENTRY_TAGS]
+            if ours:
+                self.assertIn(name, dp.FIREFIGHT_HOSTS)
+                keep = [i for i, l in enumerate(lp) if l[0] not in dp.OUR_LOOP_TAGS]
+                blob = dp.emit_index([e for e in ent if e[0] not in dp.OUR_ENTRY_TAGS], [lp[i] for i in keep], [alts[i] for i in keep], mouth)
+                loops = len(keep)
+                sizes[build_dialogue.PAKS.index("music")] = min(e[1] for e in ours)
+            self.assertEqual(loops, loops_expected, name)
             again = build_dialogue.build_index(manifest, dict(zip(build_dialogue.PAKS, sizes)))
             self.assertEqual(again, blob, f"dialogue_index.bin is stale: python tools/assets/build_dialogue.py --audio assets_build/{name}/audio")
             rows_ = [e for e in manifest["entries"] if e["pak"] in ("music", "cutscene")]

@@ -97,6 +97,8 @@ static void dyn_chunk(const void *c, const void *src) { (void)c; (void)src; }   
 static int lm_take(const void *c) { (void)c; return 0; }                   /* no lightmap layer */
 static void lm_layer_fill(const void *c) { (void)c; }                      /* lm_uv_mode is 0 */
 static int screen_rect(const float (*q)[3], int n, float *r) { (void)q; (void)n; (void)r; return 0; }   /* portal_rects_on is 0: chunk_in_view never asks */
+#include "bsp_spike.h"   /* BS_PARTS: level.c's VERBOSE BSP counters (bsd_part) */
+static uint64_t timer_us_gettime64(void) { return 0; }   /* KOS timer: bsd_on is 0, the BSP view's timers are never read */
 
 #define VIDEO_REFL_OFF 0
 #define VIDEO_REFL_BASIC 1
