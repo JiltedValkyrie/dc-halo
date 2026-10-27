@@ -479,6 +479,9 @@ int main(int argc, char **argv) {
         /* docs/CUTSCENE_CENSUS.md C2: a10's scene 3 is the in-level handover after x20 (tools/assets/campaign_maps/a10.py "x20_handover"), outside the skip window; the three movies are skippable */
         assert(cinematic_scene_count() == 4);
         assert(cinematic_scene_skippable(0) && cinematic_scene_skippable(1) && cinematic_scene_skippable(2) && !cinematic_scene_skippable(3));
+        /* x20 carries the handover baked onto its end (campaign_maps "merge"): START does nothing from the handover's first tick, and the campaign skips scene 3's own movie */
+        assert(cinematic_scene_merged(1) == 3 && cinematic_scene_merged(0) == -1 && cinematic_scene_merged(2) == -1 && cinematic_scene_merged(3) == -1);
+        assert(cinematic_scene_lock_seconds(1) > 139.0f && cinematic_scene_lock_seconds(1) < 140.0f && cinematic_scene_lock_seconds(0) < 0.0f && cinematic_scene_lock_seconds(3) < 0.0f);
         assert(cinematic_start(3) == 0 && cinematic_frame()->bsp == 1 && cinematic_frame()->duration > 5.0f && cinematic_frame()->duration < 8.0f);
         unsigned seen_actors = 0, status = 1;
         while (status == 1) {

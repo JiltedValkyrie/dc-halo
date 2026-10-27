@@ -1557,6 +1557,14 @@ class Compiler:
             self.handover(script, options["tail"], options["player_camera"])
         else:
             self.call_script(script, 0)
+        self.lock_tick = 0
+        if "merge" in options:
+            # DEPARTURE (Dreamcast loading cost): the tail scene named by the option is baked onto the end of this timeline, so the player sees one scene and the
+            # bridge BSP and the actors are not loaded a second time. From lock_tick on START does nothing (OpenCE: the handover is outside cinematic_skip_start).
+            merged = self.scene_names.index(options["merge"])
+            _, merged_script, merged_options = self.scenes[merged]
+            self.lock_tick = round(self.tick)
+            self.handover(merged_script, merged_options["tail"], merged_options["player_camera"])
         self.apply_game_skips()
         cameras = [e for e in self.events if e[1] == CAMERA]
         if not cameras:
@@ -1603,6 +1611,8 @@ class Compiler:
                 active.clear(); recording_tokens.clear()
             by_bsp.setdefault(str(bsp), set()).update(active.values())
         report["models_by_bsp"] = {key: sorted(value) for key, value in by_bsp.items()}
+        report["lock_tick"] = self.lock_tick
+        report["merged_scene"] = self.scene_names.index(options["merge"]) if "merge" in options else None
         return events, round(self.tick), first_camera[3], report
 
 
@@ -1678,7 +1688,9 @@ def main(argv=None):
     for name, _, options in scene_rows:
         rows, duration, bsp, report = compiler.compile_scene(name)
         # src/cinematic.h: the scene's first BSP, CINEMATIC_SCENE_LOCKED when OpenCE has no skip window around it
-        scenes.append((len(events), len(rows), duration, bsp | (0 if options.get("skippable") else SCENE_LOCKED)))
+        # bits 12..15: the index + 1 of the scene baked onto this one (options "merge"), bits 16..31: the tick from which START does nothing
+        merged = 0 if report["merged_scene"] is None else report["merged_scene"] + 1
+        scenes.append((len(events), len(rows), duration, bsp | (0 if options.get("skippable") else SCENE_LOCKED) | merged << 12 | report["lock_tick"] << 16))
         events.extend(rows); reports.append(report)
     blob = struct.pack("<4s5I", b"DCCI", 1, len(scenes), len(events), EVENT.size, 0)
     blob += b"".join(struct.pack("<4I", *scene) for scene in scenes)

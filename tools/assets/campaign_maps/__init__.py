@@ -44,7 +44,7 @@ def cinematic_scenes(module):
     out = []
     for row in rows:
         name, script, options = (*row, {})[:3] if len(row) == 2 else row
-        unknown = set(options) - {"bsp", "skippable", "difficulty", "tail", "player_camera", "vm", "movie_at"}
+        unknown = set(options) - {"bsp", "skippable", "difficulty", "tail", "player_camera", "vm", "movie_at", "merge"}
         if unknown:
             raise ValueError(f"cinematic scene {name}: unknown options {sorted(unknown)}")
         out.append((name, script, dict(options)))

@@ -99,9 +99,25 @@ class HandoverTests(unittest.TestCase):
         requested = self.catalog.requested
         self.assertTrue(any(scene == self.bc.SCENE_NAMES.index("x20_handover") and "give_weapon" in str(clips) for (scene, model), clips in requested.items()))
 
-    def test_the_movie_is_unchanged(self):
+    def test_the_movie_carries_the_handover_on_its_end(self):
+        # DEPARTURE (loading cost): x20's option "merge" bakes the handover onto the movie's timeline, so the bridge BSP and the actors load once
         rows, duration, bsp, report = self.compiler.compile_scene("x20")
-        self.assertEqual((len(rows), duration, bsp), (262, 4186, 1))                    # C4 added 10 rows to the 244 of the older build; the 5 unit_set_seat "alert" idle loops and the 2 rows of the chip insertion effect (MARKER_EFFECT + its sound preload) of the fidelity queue; the handover adds none
+        handover = self.rows
+        self.assertEqual((len(rows), duration, bsp), (262 + len(handover) - 1, 4186 + self.duration, 1))   # the movie's 262 rows less the handover's BSP seed row, which a merged scene does not repeat (C4 added 10 to the 244 of the older build; the 5 unit_set_seat "alert" idle loops and the 2 rows of the chip insertion effect) and the handover's, shifted
+        self.assertEqual((report["lock_tick"], report["merged_scene"]), (4186, self.bc.SCENE_NAMES.index("x20_handover")))
+        ops = (self.bc.FADE, self.bc.ATTACH, self.bc.ANIMATION, self.bc.SOUND, self.bc.CREATE, self.bc.DESTROY, self.bc.MOVE)
+        tail = sorted((r[0] - 4186, r[1], r[2]) for r in rows if r[0] >= 4186 and r[1] in ops and not (r[0] == 4186 and r[1] == self.bc.DESTROY))   # less the movie's own clean-up on its last tick
+        plain = sorted((r[0], r[1], r[2]) for r in handover if r[1] in ops)
+        self.assertEqual(tail, plain)                                                   # the same fades, clips, sounds and objects, 4186 ticks later
+        eye = lambda rs: [r[4:7] for r in rs if r[1] == self.bc.CAMERA][-1]
+        self.assertEqual(eye([r for r in rows if r[0] >= 4186]), eye(handover))         # the same still shot from the unit's camera at chief_basea10
+        self.assertEqual(rows[-1][0], duration)                                         # the scene ends with Keyes's line
+        self.assertEqual(report["models_by_bsp"].keys(), {"1"})                         # one BSP, no second load
+
+    def test_the_other_scenes_merge_nothing(self):
+        for name in ("x10", "x30", "x20_handover"):
+            _, _, _, report = self.compiler.compile_scene(name)
+            self.assertEqual((report["lock_tick"], report["merged_scene"]), (0, None), name)
 
 
 @needs_a10
