@@ -15,9 +15,11 @@ SH4ZAM_LIB = $(SH4ZAM)/build/libsh4zam.a
 # OPTFLAGS: the game's own optimisation flags (KOS adds -O2 -fomit-frame-pointer etc. itself).
 OPTFLAGS ?= -O2
 MATHFLAGS = -I$(SH4ZAM)/include -ffast-math -ffp-contract=fast -mfsrra -mfsca -fno-math-errno
-NAME    = halo-dce
+# GALLERY_ONLY=1 (set by `make gallery`): the DREAMCAST MAGIC test image (docs/BUILD.md "Gallery-only test image"), its own ELF name, main.c boots into the viewer
+GALLERY_ONLY ?= 0
+NAME    = $(if $(filter 1,$(GALLERY_ONLY)),halo-dce-gallery,halo-dce)
 TARGET  = $(DC_OUT)/$(NAME).elf
-CDI_OUT ?= $(DC_OUT)/$(NAME).cdi
+CDI_OUT ?= $(DC_OUT)/$(if $(filter 1,$(GALLERY_ONLY)),gallery,$(NAME)).cdi
 CDI_TMP = $(basename $(CDI_OUT)).tmp.cdi
 SRCS    = $(wildcard src/*.c)
 OBJS    = $(patsubst src/%.c,build/%.o,$(SRCS))
@@ -33,7 +35,7 @@ OBJS    += build/sh4dow_dc.o
 # chest core, CORTANA2, SH4DER_CORTANA.md); no size macro shared with level.c
 SH4DER_CORE = third_party/sh4der-core
 MATHFLAGS += -I$(SH4DER_CORE)/include
-OBJS    += build/sh4der_core.o build/sh4der_blade.o build/sh4der_holo.o
+OBJS    += build/sh4der_core.o build/sh4der_blade.o build/sh4der_holo.o build/sh4der_bloom.o
 MKDCDISC ?= $(if $(wildcard third_party/mkdcdisc/build/mkdcdisc.exe),third_party/mkdcdisc/build/mkdcdisc.exe,$(if $(wildcard tools/bin/mkdcdisc.exe),tools/bin/mkdcdisc.exe,mkdcdisc))
 MENU_ASSETS ?= assets_build/menu
 # python tools/assets/build_a10.py stages menu files + a10/ (+ every built Alpha map) here; the disc uses it when present
@@ -90,6 +92,15 @@ $(ARENA_STAMP): FORCE
 build/level.o: $(ARENA_STAMP)
 build/level.o: EXTRA_CFLAGS += -DFIREFIGHT_BSP_ARENA=$(FIREFIGHT_BSP_ARENA)
 
+# GALLERY_ONLY (above): main.o rebuilds whenever the value changes, so a gallery main never reaches a game image
+GALLERY_STAMP = build/gallery_only_stamp.txt
+$(GALLERY_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(GALLERY_ONLY)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/main.o: $(GALLERY_STAMP)
+build/main.o: EXTRA_CFLAGS += -DHALO_GALLERY_ONLY=$(GALLERY_ONLY)
+
 build/%.o: src/%.c
 	@mkdir -p build
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
@@ -114,6 +125,19 @@ disc: h2-map $(TARGET) cutscene-profile-bake
 	$(if $(DISC_SORT_ON),"$(PYTHON)" tools/disc_sort.py "$(DISC_ASSETS)" "$(DISC_SORT_FILE)")
 	# -s: a fixed serial. Without it mkdcdisc makes IND-<hash of the binary>, and Flycast's per-game VMU (keyed on the serial) is a new, empty card every build
 	"$(MKDCDISC)" -e "$(TARGET)" -D "$(DISC_ASSETS)" $(if $(DISC_SORT_ON),-S "$(DISC_SORT_FILE)") -o "$(CDI_TMP)" -n "HALO DCE" -s "HALODCE001" --allow-overwrite
+	mv -f "$(CDI_TMP)" "$(CDI_OUT)"
+
+# The gallery-only test image (docs/BUILD.md): `make gallery CDI_OUT=out/gallery.cdi`. Boots straight into DREAMCAST MAGIC; the disc holds only the files the viewer
+# opens (tools/stage_gallery.py copies them from DISC_ASSETS into build/gallery_disc). Not a numbered release: no docs/BUILDS.md row. Refuses to overwrite an image.
+GALLERY_STAGE = build/gallery_disc
+gallery:
+	$(MAKE) GALLERY_ONLY=1 gallery-disc
+
+gallery-disc: $(TARGET)
+	@test ! -e "$(CDI_OUT)" || { echo "gallery: $(CDI_OUT) exists; give another CDI_OUT (an image is never overwritten)"; exit 1; }
+	"$(PYTHON)" tools/stage_gallery.py "$(DISC_ASSETS)" "$(GALLERY_STAGE)"
+	"$(PYTHON)" tools/scrub_build_identity.py "$(TARGET)"
+	"$(MKDCDISC)" -e "$(TARGET)" -D "$(GALLERY_STAGE)" -o "$(CDI_TMP)" -n "HALO DCE GALLERY" -s "HALODCEG01" --allow-overwrite
 	mv -f "$(CDI_TMP)" "$(CDI_OUT)"
 
 h2-map:
@@ -141,7 +165,7 @@ clean:
 
 -include $(OBJS:.o=.d)
 
-.PHONY: all disc h2-map cutscene-profile-bake clean FORCE
+.PHONY: all disc gallery gallery-disc h2-map cutscene-profile-bake clean FORCE
 FORCE:
 
 # SH4ZAM v0.10.0: build/libsh4zam.a is rebuilt from source/ when the sources are newer (tools/sh4zam_lib.mk, the one rule set: tools/build-sh4zam.sh runs it too).

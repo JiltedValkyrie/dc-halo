@@ -513,6 +513,60 @@ class WiringTests(unittest.TestCase):
         self.assertIn("shz_vec3_init(cam[0],cam[1],cam[2])", function("bump_setup"))   # the room's bump light stays camera side
         self.assertNotIn("gallery_lights", function("bump_setup"))
 
+    def test_glow_is_a_viewer_test_mode(self):
+        # LIGHT > GLOW (her ask 2026-10-26): MAX WHITE whitens the sword's blades and light and lifts Cortana's levels, only around the viewer's own draws
+        self.assertIn('label_text = "GLOW";', function("gallery_hud_draw"))
+        g = function("level_gallery")
+        self.assertIn("case GUI_GLOW: gallery_glow = gallery_glow_step(gallery_glow, ev.value);", g)
+        self.assertIn("gallery_glow = GALLERY_GLOW_NORMAL;", g[:g.index("for (;;)")])            # NORMAL on entry
+        self.assertIn("gallery_glow = GALLERY_GLOW_NORMAL;", g[g.rindex("gallery_on = 0;"):])    # and on the way out
+        self.assertIn("sh4der_white = 0;", g[g.rindex("gallery_on = 0;"):])
+        pv = function("sh4der_part_vertices")   # MAX WHITE keeps the blade's structure (docs/plans/SH4DER_BLOOM.md): the white ramp over the white-hot frame, no flat fill
+        self.assertIn("sh4der_white ? sh4der_white_rgb : m->sh4der_edge", pv)
+        self.assertNotIn("= 1.0f;", pv)
+        self.assertIn("sh4der_white ? &sh4der_params_white : &sh4der_params", LEVEL)   # the white-hot frame
+        self.assertIn("sh4der_white ? &sh4der_bloom_max : &sh4der_bloom_game", function("sh4der_bloom_draw"))   # and the huge tip bloom
+        p = function("gallery_model_pass")
+        self.assertIn("gallery_sword_light();", p)
+        self.assertIn("cortana2_a = GALLERY_GLOW_CORTANA_BODY;", p)
+        self.assertIn("cortana2_k = GALLERY_GLOW_CORTANA_CORE;", p)
+        self.assertIn("sh4der_white = 0;", p[p.index("draw_regions(m, 0, translucent, pl->variant);"):])
+        self.assertIn("dyn_obj.count = 0;", p[p.index("draw_regions(m, 0, translucent, pl->variant);"):])
+        h = function("gallery_held_pass")
+        self.assertIn("sh4der_white = gallery_glow == GALLERY_GLOW_MAX_WHITE;", h)
+        self.assertIn("sh4der_white = 0;", h[h.index("draw_regions(w, 0, 1, 0);"):])
+        s = function("gallery_sword_light")
+        self.assertIn("max ? GALLERY_GLOW_SWORD_RADIUS : SWORD_LIGHT_RADIUS", s)   # NORMAL is the game's light (sword_lights_update)
+        self.assertIn("sword_light_rgb[a] * level", s)
+        # only the viewer sets it: every assignment of sh4der_white is in a gallery function or a reset to 0
+        for m in re.finditer(r"sh4der_white = ([^;]+);", LEVEL):
+            self.assertTrue(m.group(1) == "0" or "gallery_glow" in m.group(1), m.group(0))
+        docs = (ROOT / "docs/plans/DREAMCAST_MAGIC.md").read_text(encoding="utf-8")
+        self.assertIn("LIGHT > GLOW", docs)
+        self.assertIn("GLOW", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
+
+    def test_gallery_only_image(self):
+        # make gallery (docs/BUILD.md): main.c boots into the viewer, the disc holds the viewer's files and one map's four, nothing is numbered
+        main = (ROOT / "src/main.c").read_text(encoding="utf-8")
+        block = main[main.index("#if HALO_GALLERY_ONLY"):]
+        block = block[:block.index("#endif")]
+        self.assertIn("for (;;) level_gallery(&menu.controls, &menu.video, &menu.unlocks);", block)
+        mk = (ROOT / "Makefile").read_text(encoding="utf-8")
+        self.assertIn("build/main.o: EXTRA_CFLAGS += -DHALO_GALLERY_ONLY=$(GALLERY_ONLY)", mk)
+        self.assertIn("$(MAKE) GALLERY_ONLY=1 gallery-disc", mk)
+        self.assertIn('test ! -e "$(CDI_OUT)"', mk)   # an image is never overwritten
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("stage_gallery", ROOT / "tools/stage_gallery.py")
+        sg = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sg)
+        names = [n for n, _ in sg.GALLERY_FILES]
+        self.assertEqual(sorted(n for n in names if "/" in n), ["a10/bitmaps.pak", "a10/map.bin", "a10/models.pak", "a10/tagindex.bin"])
+        for n in ("gallery.pak", "fonts.pak", "music.dat"):
+            self.assertIn(n, names)
+        for n in names:   # every file the list stages is one the viewer opens by that path
+            self.assertTrue(n.startswith("a10/") or '"/cd/%s"' % n in LEVEL + main + (ROOT / "src/audio.c").read_text(encoding="utf-8"), n)
+        self.assertIn("make gallery", (ROOT / "docs/BUILD.md").read_text(encoding="utf-8"))
+
     def test_same_render_path(self):
         p = function("gallery_model_pass")
         for text in ("build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, GALLERY_LIGHTS_USE_KEY(gallery_lights) ? &key_fill : NULL);", "draw_regions(m, 0, translucent, pl->variant);", "env_light_update(m, pl, NULL);", "model_detail_queue[", "draw_matcap = m->has_sheen;", "m->has_env || m->has_sheen"):

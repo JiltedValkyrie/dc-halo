@@ -137,12 +137,16 @@ static inline const char *gallery_entry_hidden_clip(unsigned index, unsigned n) 
 }
 /* The held weapon of an entry (her ask 2026-10-26: "Master Chief gets an assault rifle", "the Elite gets his energy sword"; no other entry holds one): the weapon's
  * tag, and the hand marker it sits at on the model (the class hand of objects.c:3969: the Chief's "right hand"; the Elite's sword "right hand elite", node 21,
- * docs/IMPOSTORS.md). NULL: none. The viewer loads the weapon (its gallery.pak row, else the map's models.pak) and draws it at that marker (level.c gallery_held_pass). */
+ * docs/IMPOSTORS.md). NULL: none. The viewer loads the weapon (its gallery.pak row, else the map's models.pak) and draws it at that marker (level.c gallery_held_pass).
+ * EVERY Elite entry holds the sword (her gallery boot 2026-10-26: "the energy sword never appears in the Elite Spec Ops hand": the table named the plain Elite's tag
+ * only). Both Elite models carry "right hand elite" on node 21 (gallery.pak rows of catalog 12 and 13, read 2026-10-26); Minor / Major / Ultra are the plain Elite's
+ * COLOUR variants, not entries. The flood COMBAT FORM, ELITE is no Elite unit (no sword in Halo) and holds nothing. */
 typedef struct { const char *weapon, *marker; } gallery_held_t;
 static inline const gallery_held_t *gallery_entry_held(unsigned index) {
     static const struct { const char *tag; gallery_held_t held; } table[] = {
         { "characters\\cyborg\\cyborg", { "weapons\\assault rifle\\assault rifle", "right hand" } },
         { "characters\\elite\\elite", { "weapons\\energy sword\\energy sword", "right hand elite" } },
+        { "characters\\elite\\elite_special\\elite_special", { "weapons\\energy sword\\energy sword", "right hand elite" } },
     };
     if (index >= GALLERY_ENTRIES) return NULL;
     for (size_t i = 0; i < sizeof(table) / sizeof(table[0]); i++) if (!strcmp(gallery_catalog[index].tag, table[i].tag)) return &table[i].held;
@@ -153,7 +157,7 @@ static inline int gallery_index_of(const char *tag) {
     for (unsigned i = 0; i < GALLERY_ENTRIES; i++) if (!strcmp(gallery_catalog[i].tag, tag)) return (int)i;
     return -1;
 }
-/* The maps an entry's model and its held weapon share: maps, cut to the weapon's maps when the entry holds one (the Elite's maps 0x19f, the sword's 0x09c). */
+/* The maps an entry's model and its held weapon share: maps, cut to the weapon's maps when the entry holds one (the Elite's maps 0x19f, the sword's 0x09c; Spec Ops 0x39c -> 0x09c). */
 static inline uint16_t gallery_held_maps(unsigned index, uint16_t maps) {
     const gallery_held_t *h = gallery_entry_held(index);
     const int w = h ? gallery_index_of(h->weapon) : -1;

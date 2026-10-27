@@ -7,7 +7,7 @@
  * it); B or START gives it back to the camera and the panel stays; START with the HUD hidden shows it and focuses it.
  * TABS (user 2026-10-24: "the DCM viewer menu is quite messy ... very tall ... tabs can help reduce height creep based on typed groups"): the rows are grouped into five tabs and only
  * the current tab's rows are on screen (at most 5), L / R (Q / E on a keyboard) switch tab: PLAY (ANIMATION, a dropdown of the model's animations; PLAY / PAUSE; RESET; STEP; SPEED),
- * VIEW (STICKS, BACKDROP, FLOOR, CAMERA: reset the pivot and lens), LIGHT (LIGHTS, KEY LIGHT; the shadow is fixed, FOGGY HILL (HIGH), her ask 2026-10-26), MODEL (BUMP and DETAIL for the Halo 2 Chief, COLOUR where the model has
+ * VIEW (STICKS, BACKDROP, FLOOR, CAMERA: reset the pivot and lens), LIGHT (LIGHTS, KEY LIGHT, GLOW; the shadow is fixed, FOGGY HILL (HIGH), her ask 2026-10-26), MODEL (BUMP and DETAIL for the Halo 2 Chief, COLOUR where the model has
  * variants; a model with none of them shows no MODEL tab) and MORE (MUSIC when there is a second track, HELP: every control by the player's own bindings and the lens readout, MODELS). */
 #ifndef DCE_GALLERY_UI_H
 #define DCE_GALLERY_UI_H
@@ -24,7 +24,7 @@ enum {
     GUI_ROW_ANIM, GUI_ROW_PLAY, GUI_ROW_RESET,
     GUI_ROW_STEP, GUI_ROW_SPEED, GUI_ROW_STICKS, GUI_ROW_BACKDROP, GUI_ROW_LIGHTS, GUI_ROW_KEY, GUI_ROW_FLOOR, GUI_ROW_BUMP, GUI_ROW_DETAIL, GUI_ROW_COLOUR,
     GUI_ROW_MUSIC, GUI_ROW_CAMERA, GUI_ROW_HELP,
-    GUI_ROW_MODELS, GUI_ROWS
+    GUI_ROW_MODELS, GUI_ROW_GLOW, GUI_ROWS
 };
 enum { GUI_TAB_PLAY, GUI_TAB_VIEW, GUI_TAB_LIGHT, GUI_TAB_MODEL, GUI_TAB_MORE, GUI_TABS };
 static const char *const gallery_ui_tab_names[GUI_TABS] = { "PLAY", "VIEW", "LIGHT", "MODEL", "MORE" };
@@ -42,6 +42,20 @@ static const char *const gallery_lights_names[GALLERY_LIGHTS_MODES] = { "KEY + F
 #define GALLERY_KEY_TO_LIGHT  { 0.55f, -0.45f, 0.70f }   /* front, camera left, above (not normalised here) */
 #define GALLERY_FILL_TO_LIGHT { -0.20f, 0.90f, 0.20f }   /* camera right, a little behind and above */
 static inline int gallery_lights_step(int mode, int dir) { return (mode + (dir < 0 ? GALLERY_LIGHTS_MODES - 1 : 1)) % GALLERY_LIGHTS_MODES; }
+
+/* ---- GLOW (her ask 2026-10-26: "MAX BRIGHT WHITE, make it glow", to see the SH4DER effects clearly): LIGHT > GLOW, a viewer-only TEST toggle, never saved, NORMAL on
+ * every visit. NORMAL is what the game draws. MAX WHITE: the energy sword's blades (SH4DER-CORE, level.c sh4der_part_vertices) white-hot with their structure kept:
+ * the same tubes, blocker and pulse on the white-hot params (sh4der_blade_params_white: base lifted, the blocker's knot the brightest) and the white ramp, plus
+ * the big bloom (sh4der_bloom_params_max: a huge tip disc; docs/plans/SH4DER_BLOOM.md), never a flat silhouette; the sword's point light on the holder white (1, 1, 1),
+ * steady (no pulse), radius GALLERY_GLOW_SWORD_RADIUS (twice the light tag's 0.875 wu) at the game's gain; Cortana (CORTANA2) body level GALLERY_GLOW_CORTANA_BODY
+ * (the game: 0.56 to 0.62 with her breath) and core GALLERY_GLOW_CORTANA_CORE (the game: 0.24 to 0.40), so her chest saturates at 1.0 and the texture (trim, flesh)
+ * still shapes the rest. Departure for testing only: DREAMCAST MAGIC is not OpenCE, and nothing of it reaches a game (level.c resets it on entry and on exit). */
+enum { GALLERY_GLOW_NORMAL, GALLERY_GLOW_MAX_WHITE, GALLERY_GLOWS };
+static const char *const gallery_glow_names[GALLERY_GLOWS] = { "NORMAL", "MAX WHITE" };
+#define GALLERY_GLOW_SWORD_RADIUS 1.75f    /* wu: the MAX WHITE sword light (the game's: 0.875, level.c SWORD_LIGHT_RADIUS) */
+#define GALLERY_GLOW_CORTANA_BODY 0.85f    /* MAX WHITE: her level away from the core (a) */
+#define GALLERY_GLOW_CORTANA_CORE 1.00f    /* MAX WHITE: the core's add (k): a + k = 1.85, so the level is 1.0 wherever the core weight is 0.15 or more */
+static inline int gallery_glow_step(int glow, int dir) { return (glow + (dir < 0 ? GALLERY_GLOWS - 1 : 1)) % GALLERY_GLOWS; }
 #include <math.h>
 /* The shadow vector: the key's travel direction, leant at most 45 degrees from straight down (OpenCE's own limit, object_lights.c:2354-2368). to_light: the
  * direction TOWARD the key (any length). With the key lower than 45 degrees above the floor the shadow stays at that lean while the lighting and the bump
@@ -152,7 +166,7 @@ typedef struct {
     int key_grab;                   /* the KEY LIGHT row has the light: the sticks and the D-Pad move it (A or B lets go) */
 } gallery_ui_t;
 
-typedef enum { GUI_NONE, GUI_PICK_ANIM, GUI_TOGGLE_PLAY, GUI_RESET, GUI_STEP, GUI_SPEED, GUI_STICKS, GUI_BACKDROP, GUI_LIGHTS, GUI_KEY, GUI_KEY_ELEV, GUI_KEY_GRAB, GUI_FLOOR, GUI_BUMP, GUI_DETAIL, GUI_COLOUR, GUI_MUSIC, GUI_CAMERA, GUI_MODELS } gallery_ui_act_t;
+typedef enum { GUI_NONE, GUI_PICK_ANIM, GUI_TOGGLE_PLAY, GUI_RESET, GUI_STEP, GUI_SPEED, GUI_STICKS, GUI_BACKDROP, GUI_LIGHTS, GUI_KEY, GUI_KEY_ELEV, GUI_KEY_GRAB, GUI_FLOOR, GUI_BUMP, GUI_DETAIL, GUI_COLOUR, GUI_MUSIC, GUI_CAMERA, GUI_MODELS, GUI_GLOW } gallery_ui_act_t;
 typedef struct { gallery_ui_act_t act; int value; } gallery_ui_event_t;   /* value: the picked entry, or -1 / +1 for a left / right adjust */
 
 static inline void gallery_ui_reset(gallery_ui_t *u) { memset(u, 0, sizeof(*u)); u->visible = 1; }
@@ -172,7 +186,7 @@ static inline int gallery_ui_rows(const gallery_ui_t *u, int tracks, int out[GUI
     int n = 0;
     switch (u->tab) {
         case GUI_TAB_VIEW: out[n++] = GUI_ROW_STICKS; out[n++] = GUI_ROW_BACKDROP; out[n++] = GUI_ROW_FLOOR; out[n++] = GUI_ROW_CAMERA; break;
-        case GUI_TAB_LIGHT: out[n++] = GUI_ROW_LIGHTS; out[n++] = GUI_ROW_KEY; break;
+        case GUI_TAB_LIGHT: out[n++] = GUI_ROW_LIGHTS; out[n++] = GUI_ROW_KEY; out[n++] = GUI_ROW_GLOW; break;
         case GUI_TAB_MODEL:
             if (u->has_bump) out[n++] = GUI_ROW_BUMP;
             if (u->has_detail) out[n++] = GUI_ROW_DETAIL;
@@ -284,6 +298,7 @@ static inline gallery_ui_event_t gallery_ui_nav(gallery_ui_t *u, unsigned edges,
             case GUI_ROW_DETAIL: ev.act = GUI_DETAIL; break;
             case GUI_ROW_COLOUR: ev.act = GUI_COLOUR; break;
             case GUI_ROW_MUSIC: ev.act = GUI_MUSIC; break;
+            case GUI_ROW_GLOW: ev.act = GUI_GLOW; break;
             default: break;
         }
         ev.value = dir;
@@ -310,6 +325,7 @@ static inline gallery_ui_event_t gallery_ui_nav(gallery_ui_t *u, unsigned edges,
             case GUI_ROW_CAMERA: ev.act = GUI_CAMERA; break;
             case GUI_ROW_HELP: u->help = 1; break;
             case GUI_ROW_MODELS: ev.act = GUI_MODELS; break;
+            case GUI_ROW_GLOW: ev.act = GUI_GLOW; ev.value = 1; break;
         }
     }
     return ev;
