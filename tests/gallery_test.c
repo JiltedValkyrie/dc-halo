@@ -392,11 +392,14 @@ int main(void) {
             CHECK(ev.act == GUI_HALO && ev.value == 0 && ev.which == GH_LEVEL, "A sets it back to its default");
             float v[GALLERY_HALO_SLIDERS];
             gallery_halo_defaults(v);
-            CHECK(v[GH_BRIGHT] == 0.55f && v[GH_SIZE] == 0.02f && v[GH_HUE] == 230.0f && v[GH_TOP] == 0.0f && v[GH_FEATHER] == 0.6f, "the chest: her gallery-6 preset, DRAW TEST (depth tested)");
-            CHECK(v[GH_HIPS + GH_SIZE] == 0.015f && v[GH_HIPS + GH_DEPTH] == 0.040f && v[GH_HIPS + GH_HUE] == 250.0f && v[GH_HIPS + GH_X] == 0.0f, "the hips: her preset");
-            CHECK(v[GH_HAND + GH_SIZE] == 0.005f && v[GH_HAND + GH_BRIGHT] == 0.50f && v[GH_HAND + GH_HUE] == 240.0f && v[GH_HAND + GH_DEPTH] == 0.020f &&
+            CHECK(v[GH_BRIGHT] == 0.35f && v[GH_SIZE] == 0.030f && v[GH_HUE] == 230.0f && v[GH_TOP] == 0.0f && v[GH_FEATHER] == 0.6f && v[GH_DEPTH] == 0.0f,
+                  "the chest: her final preset, DRAW TEST (depth tested)");
+            CHECK(v[GH_HIPS + GH_SIZE] == 0.020f && v[GH_HIPS + GH_DEPTH] == 0.040f && v[GH_HIPS + GH_HUE] == 260.0f && v[GH_HIPS + GH_BRIGHT] == 0.30f, "the hips: her preset");
+            CHECK(v[GH_TOP] == 0.0f && v[GH_HEAD + GH_TOP] == 0.0f && v[GH_HIPS + GH_TOP] == 0.0f && v[GH_HAND + GH_TOP] == 0.0f, "every halo: DRAW TEST");
+            CHECK(GALLERY_SHADE_FADE_NEAR == 0.6f && GALLERY_SHADE_FADE_FAR == 1.0f, "SHADE fades from 0.6 to 1.0 wu");
+            CHECK(v[GH_HAND + GH_SIZE] == 0.005f && v[GH_HAND + GH_BRIGHT] == 0.40f && v[GH_HAND + GH_HUE] == 240.0f && v[GH_HAND + GH_DEPTH] == 0.020f &&
                   v[GH_HAND + GH_X] == 0.0f && v[GH_HAND + GH_Z] == 0.0f, "the hands: her preset, on the hand");
-            CHECK(v[GH_HEAD + GH_BRIGHT] == 0.60f && v[GH_HEAD + GH_SIZE] == 0.010f && v[GH_HEAD + GH_HUE] == 250.0f && v[GH_HEAD + GH_Z] == 0.030f, "the head: her preset");
+            CHECK(v[GH_HEAD + GH_BRIGHT] == 0.60f && v[GH_HEAD + GH_SIZE] == 0.010f && v[GH_HEAD + GH_HUE] == 240.0f && v[GH_HEAD + GH_Z] == 0.030f, "the head: her preset");
             CHECK(v[GH_B_DECK] == 1.0f && v[GH_B_ENERGY] == 2.30f && v[GH_C_TINT] == 0.70f && v[GH_S_FEATHER] == 1.0f && v[GH_S_BRIGHT] == 0.20f && v[GH_C_FADE] == 0.355f,
                   "her tuned sword and bridge (gallery-7 readouts)");
             CHECK(v[GH_O_AMOUNT] == 0.90f && v[GH_O_PULSES] == 6.0f && v[GH_O_DETAIL] == 16.0f && v[GH_O_SPEED] == 0.80f && v[GH_R_ROLL] == 0.0f && v[GH_P_X] == 0.0f,
@@ -404,7 +407,7 @@ int main(void) {
             CHECK(v[GH_B_AMOUNT] == 0.35f && v[GH_B_FLOW] == 0.0f && v[GH_B_TINT] == 1.0f && v[GH_B_PHASE] == 0.35f, "PULSE and TINT: her tuned deck");
             CHECK(gallery_halo_step(GH_B_PHASE, 0.95f, 1) < 0.01f && gallery_halo_step(GH_R_ROLL, 0.0f, -1) == 345.0f, "PHASE and ROLL wrap");
             CHECK(gallery_halo_step(GH_TOP, 1.0f, 1) == 0.0f && gallery_halo_step(GH_TOP, 0.0f, -1) == 1.0f, "DRAW toggles");
-            CHECK(v[GH_SH_INT] == 0.0f && v[GH_SH_SOLID] == 0.0f, "SHADE off by default (neutral)");
+            CHECK(v[GH_SH_INT] == 0.90f && v[GH_SH_SOLID] == 0.25f && v[GH_SH_HUE] == 250.0f && v[GH_SH_SAT] == 1.0f && v[GH_SH_FEATHER] == 1.0f, "SHADE: her final look");
             for (int k = 0; k < SHG_COUNT; k++) CHECK(v[GH_SH_B0 + k] == 1.0f && gallery_halo_sliders[GH_SH_B0 + k].kind == GS_TOGGLE, "bone group %d on, a toggle", k);
             CHECK(gallery_halo_step(GH_SH_B0, 1.0f, 1) == 0.0f, "a bone group toggles");
             {
@@ -421,9 +424,9 @@ int main(void) {
             gallery_hue_rgb(240.0f, rgb);
             CHECK(fabsf(rgb[0] - 0.4f) < 1e-5f && fabsf(rgb[1] - 0.4f) < 1e-5f && rgb[2] == 1.0f, "HUE 240: blue");
             static const char *const want[GALLERY_HALO_LINES] = {
-                "H b0.55 s0.020 f0.60 d0.010 h230 top0 | XYZ 0.000 0.000 0.000", "L 0.000 0.000 0.025 l0.15 r0.09",
-                "HD b0.60 s0.010 f1.00 d0.015 h250 top0 | XYZ 0.000 0.000 0.030", "HP b0.55 s0.015 f0.60 d0.040 h250 top0 | XYZ 0.000 0.000 0.000",
-                "HN b0.50 s0.005 f1.00 d0.020 h240 top0 | XYZ 0.000 0.000 0.000", "SH i0.00 h200 s0.60 f0.50 so0.00 | bones 111111111111 | RIM 0 i1.00",
+                "H b0.35 s0.030 f0.60 d0.000 h230 top0 | XYZ 0.000 0.000 0.000", "L 0.000 0.000 0.025 l0.15 r0.09",
+                "HD b0.60 s0.010 f1.00 d0.015 h240 top0 | XYZ 0.000 0.000 0.030", "HP b0.30 s0.020 f1.00 d0.040 h260 top0 | XYZ 0.000 0.000 0.000",
+                "HN b0.40 s0.005 f1.00 d0.020 h240 top0 | XYZ 0.000 0.000 0.000", "SH i0.90 h250 s1.00 f1.00 so0.25 fd0.6-1.0 | bones 111111111111 | RIM 0 i1.00",
                 "S s1.00 b0.20 w1.50 l0.12 f1.00 | T s0.60 b0.50 fl0.70 | C fd0.355 h230 t0.70",
                 "R r0 y0 p0 | TP 0.000 0.000 0.000 | O sp0.80 a0.90 pu6 d16 dp1.00", "B deck1.00 e2.30 h150 t1.00 ce0 | P sp1.20 a0.35 fl0.00 ph0.35" };
             for (int k = 0; k < GALLERY_HALO_LINES; k++) {

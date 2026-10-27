@@ -118,16 +118,20 @@ static const uint8_t gallery_halo_tab_first[23] = { GH_BRIGHT, GH_X, GH_LX, GH_H
                                                     GH_SH_B0 + 4, GH_SH_B0 + 8, GH_RIM_ON, GH_S_SIZE, GH_T_SIZE, GH_C_FADE, GH_R_ROLL, GH_P_X, GH_O_SPEED, GH_B_DECK,
                                                     GH_B_SPEED, GALLERY_HALO_SLIDERS };
 /* SHADE's bone groups, in slider order (level.c cortana_shade_group maps her 41 nodes onto them) */
+/* SHADE's distance fade (her ask 2026-10-27: 'only shows up when she's up close', and it costs nothing beyond): full within NEAR of the camera, 0 from
+ * FAR on (smoothstep between, camera to her chest core); at 0 the per-vertex work and the SOLID pass are skipped. wu. */
+#define GALLERY_SHADE_FADE_NEAR 0.6f   /* her 'Try 1 wu' (2026-10-27): gone at 1.0 */
+#define GALLERY_SHADE_FADE_FAR 1.0f
 enum { SHG_HEAD, SHG_HAIR, SHG_TORSO, SHG_HIPS, SHG_LARM, SHG_RARM, SHG_LHAND, SHG_RHAND, SHG_LLEG, SHG_RLEG, SHG_LFOOT, SHG_RFOOT, SHG_COUNT };
 enum { GS_NUMBER, GS_WRAPS, GS_ON_OFF, GS_TOGGLE };   /* GS_ON_OFF: a halo's DRAW (TEST / ON TOP); GS_TOGGLE: ON / OFF */
 typedef struct { const char *label; float def, step, lo, hi; int kind; } gallery_slider_t;
-/* The defaults are her own final presets (2026-10-27, her 'Done'): the chest's from the gallery-6 image, the head's from the gallery-4 image (set with
- * the chest halo moved up), the hips' and hands' from the gallery-7 image. */
+/* The defaults are her own final presets (2026-10-27, her readout of the gallery-8 image, DRAW TEST for all four halos): the chest, head, hips and hands
+ * halos, her inner light and SHADE. */
 static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
-    { "BRIGHT", 0.55f, 0.05f, 0.0f, 2.0f, GS_NUMBER },
-    { "SIZE", 0.02f, 0.005f, 0.005f, 0.40f, GS_NUMBER },
+    { "BRIGHT", 0.35f, 0.05f, 0.0f, 2.0f, GS_NUMBER },
+    { "SIZE", 0.030f, 0.005f, 0.005f, 0.40f, GS_NUMBER },
     { "FEATHER", 0.6f, 0.1f, 0.0f, 1.0f, GS_NUMBER },
-    { "DEPTH", 0.010f, 0.005f, 0.0f, 0.20f, GS_NUMBER },
+    { "DEPTH", 0.0f, 0.005f, 0.0f, 0.20f, GS_NUMBER },
     { "HUE", 230.0f, 10.0f, 0.0f, 360.0f, GS_WRAPS },
     { "X", 0.0f, 0.005f, -0.20f, 0.20f, GS_NUMBER },
     { "Y", 0.0f, 0.005f, -0.20f, 0.20f, GS_NUMBER },
@@ -142,21 +146,21 @@ static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
     { "SIZE", 0.010f, 0.005f, 0.005f, 0.40f, GS_NUMBER },
     { "FEATHER", 1.0f, 0.1f, 0.0f, 1.0f, GS_NUMBER },
     { "DEPTH", 0.015f, 0.005f, 0.0f, 0.20f, GS_NUMBER },
-    { "HUE", 250.0f, 10.0f, 0.0f, 360.0f, GS_WRAPS },
+    { "HUE", 240.0f, 10.0f, 0.0f, 360.0f, GS_WRAPS },
     { "X", 0.0f, 0.005f, -0.20f, 0.20f, GS_NUMBER },
     { "Y", 0.0f, 0.005f, -0.20f, 0.20f, GS_NUMBER },
     { "Z", 0.030f, 0.005f, -0.20f, 0.20f, GS_NUMBER },
     { "DRAW", 0.0f, 1.0f, 0.0f, 1.0f, GS_ON_OFF },   /* 0 DEPTH TEST (the default), 1 ON TOP */
-    { "BRIGHT", 0.55f, 0.05f, 0.0f, 2.0f, GS_NUMBER },   /* the hips': X Y Z from her pelvis, carried by it */
-    { "SIZE", 0.015f, 0.005f, 0.005f, 0.40f, GS_NUMBER },
-    { "FEATHER", 0.6f, 0.1f, 0.0f, 1.0f, GS_NUMBER },
+    { "BRIGHT", 0.30f, 0.05f, 0.0f, 2.0f, GS_NUMBER },   /* the hips': X Y Z from her pelvis, carried by it */
+    { "SIZE", 0.020f, 0.005f, 0.005f, 0.40f, GS_NUMBER },
+    { "FEATHER", 1.0f, 0.1f, 0.0f, 1.0f, GS_NUMBER },
     { "DEPTH", 0.040f, 0.005f, 0.0f, 0.20f, GS_NUMBER },
-    { "HUE", 250.0f, 10.0f, 0.0f, 360.0f, GS_WRAPS },
+    { "HUE", 260.0f, 10.0f, 0.0f, 360.0f, GS_WRAPS },
     { "X", 0.0f, 0.005f, -0.20f, 0.20f, GS_NUMBER },
     { "Y", 0.0f, 0.005f, -0.20f, 0.20f, GS_NUMBER },
     { "Z", 0.0f, 0.005f, -0.20f, 0.20f, GS_NUMBER },
     { "DRAW", 0.0f, 1.0f, 0.0f, 1.0f, GS_ON_OFF },   /* 0 DEPTH TEST (the default), 1 ON TOP */
-    { "BRIGHT", 0.50f, 0.05f, 0.0f, 2.0f, GS_NUMBER },   /* both hands': X Y Z from each hand (Y mirrored for the right) */
+    { "BRIGHT", 0.40f, 0.05f, 0.0f, 2.0f, GS_NUMBER },   /* both hands': X Y Z from each hand (Y mirrored for the right) */
     { "SIZE", 0.005f, 0.0025f, 0.0025f, 0.40f, GS_NUMBER },
     { "FEATHER", 1.0f, 0.1f, 0.0f, 1.0f, GS_NUMBER },
     { "DEPTH", 0.020f, 0.005f, 0.0f, 0.20f, GS_NUMBER },
@@ -165,11 +169,11 @@ static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
     { "Y", 0.0f, 0.005f, -0.20f, 0.20f, GS_NUMBER },
     { "Z", 0.0f, 0.005f, -0.20f, 0.20f, GS_NUMBER },
     { "DRAW", 0.0f, 1.0f, 0.0f, 1.0f, GS_ON_OFF },   /* 0 DEPTH TEST (the default), 1 ON TOP */
-    { "INTENSITY", 0.0f, 0.05f, 0.0f, 2.0f, GS_NUMBER },   /* SHADE (her ask 2026-10-27): the camera-facing glow; 0, the default: off */
-    { "HUE", 200.0f, 10.0f, 0.0f, 360.0f, GS_WRAPS },
-    { "SAT", 0.6f, 0.1f, 0.0f, 1.0f, GS_NUMBER },
-    { "FEATHER", 0.5f, 0.05f, 0.05f, 1.0f, GS_NUMBER },   /* how soft the turn from facing to glancing is */
-    { "SOLID", 0.0f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* the see-through parts lit too (a second additive pass of her alpha parts); 0: off */
+    { "INTENSITY", 0.90f, 0.05f, 0.0f, 2.0f, GS_NUMBER },   /* SHADE (her ask 2026-10-27): the camera-facing glow; 0: off (her final look: 0.90) */
+    { "HUE", 250.0f, 10.0f, 0.0f, 360.0f, GS_WRAPS },
+    { "SAT", 1.0f, 0.1f, 0.0f, 1.0f, GS_NUMBER },
+    { "FEATHER", 1.0f, 0.05f, 0.05f, 1.0f, GS_NUMBER },   /* how soft the turn from facing to glancing is */
+    { "SOLID", 0.25f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* the see-through parts lit too (a second additive pass of her alpha parts); 0: off */
     { "HEAD", 1.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },   /* the bone groups SHADE lights (SHG_*), all on */
     { "HAIR", 1.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },
     { "TORSO", 1.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },
@@ -235,12 +239,12 @@ static inline float gallery_halo_step(int id, float v, int dir) {
 }
 /* The values on compact lines (her ask: she reads screenshots, not the serial log), each under 100 characters: lines 0..4 Cortana's (the chest halo,
  * her inner light, the head, hips and hands halos), 5 her SHADE, 6 and 7 the sword's, 8 the bridge's. The defaults:
- *   "H b0.55 s0.020 f0.60 d0.010 h230 top0 | XYZ 0.000 0.000 0.000"
+ *   "H b0.35 s0.030 f0.60 d0.000 h230 top0 | XYZ 0.000 0.000 0.000"
  *   "L 0.000 0.000 0.025 l0.15 r0.09"
- *   "HD b0.60 s0.010 f1.00 d0.015 h250 top0 | XYZ 0.000 0.000 0.030"
- *   "HP b0.55 s0.015 f0.60 d0.040 h250 top0 | XYZ 0.000 0.000 0.000"
- *   "HN b0.50 s0.005 f1.00 d0.020 h240 top0 | XYZ 0.000 0.000 0.000"
- *   "SH i0.00 h200 s0.60 f0.50 so0.00 | bones 111111111111 | RIM 0 i1.00"
+ *   "HD b0.60 s0.010 f1.00 d0.015 h240 top0 | XYZ 0.000 0.000 0.030"
+ *   "HP b0.30 s0.020 f1.00 d0.040 h260 top0 | XYZ 0.000 0.000 0.000"
+ *   "HN b0.40 s0.005 f1.00 d0.020 h240 top0 | XYZ 0.000 0.000 0.000"
+ *   "SH i0.90 h250 s1.00 f1.00 so0.25 fd0.6-1.0 | bones 111111111111 | RIM 0 i1.00"
  *   "S s1.00 b0.20 w1.50 l0.12 f1.00 | T s0.60 b0.50 fl0.70 | C fd0.355 h230 t0.70"
  *   "R r0 y0 p0 | TP 0.000 0.000 0.000 | O sp0.80 a0.90 pu6 d16 dp1.00"
  *   "B deck1.00 e2.30 h150 t1.00 ce0 | P sp1.20 a0.35 fl0.00 ph0.35"   -> the length snprintf reports. */
@@ -259,8 +263,9 @@ static inline int gallery_halo_readout(const float v[GALLERY_HALO_SLIDERS], int 
         char g[SHG_COUNT + 1];
         for (int k = 0; k < SHG_COUNT; k++) g[k] = v[GH_SH_B0 + k] > 0.5f ? '1' : '0';
         g[SHG_COUNT] = 0;
-        return snprintf(out, cap, "SH i%.2f h%.0f s%.2f f%.2f so%.2f | bones %s | RIM %d i%.2f", (double)v[GH_SH_INT], (double)v[GH_SH_HUE], (double)v[GH_SH_SAT],
-                        (double)v[GH_SH_FEATHER], (double)v[GH_SH_SOLID], g, v[GH_RIM_ON] > 0.5f, (double)v[GH_RIM_INT]);
+        return snprintf(out, cap, "SH i%.2f h%.0f s%.2f f%.2f so%.2f fd%.1f-%.1f | bones %s | RIM %d i%.2f", (double)v[GH_SH_INT], (double)v[GH_SH_HUE],
+                        (double)v[GH_SH_SAT], (double)v[GH_SH_FEATHER], (double)v[GH_SH_SOLID], (double)GALLERY_SHADE_FADE_NEAR, (double)GALLERY_SHADE_FADE_FAR, g,
+                        v[GH_RIM_ON] > 0.5f, (double)v[GH_RIM_INT]);
     }
     if (line == 7)
         return snprintf(out, cap, "R r%.0f y%.0f p%.0f | TP %.3f %.3f %.3f | O sp%.2f a%.2f pu%.0f d%.0f dp%.2f", (double)v[GH_R_ROLL], (double)v[GH_R_YAW],

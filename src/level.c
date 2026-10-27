@@ -28548,12 +28548,18 @@ static void gallery_sword_check(char *out, size_t cap) {
  * (-R^T t / s^2 of that node's model -> view rows; the model's rows when she is not posed). */
 static void cortana_shade_prepare(const model_t *m) {
     const float *h = gallery_halo;
-    cortana_shade.on = h[GH_SH_INT] > 0.0f;
+    /* the distance fade (GALLERY_SHADE_FADE_NEAR / FAR): camera to her chest core (view space, carried by bip01 spine1 when posed) */
+    const shz_vec4_t *crow = draw_ctx.row[draw_ctx.skinned && m->nodes > CORTANA2_SPINE1_NODE ? CORTANA2_SPINE1_NODE : 0];
+    const shz_vec4_t core = shz_vec4_init(SH4DER_HOLO_X, SH4DER_HOLO_Y, SH4DER_HOLO_Z, 1.0f);
+    const float dist = shz_sqrtf(shz_mag_sqr3f(shz_vec4_dot(crow[0], core), shz_vec4_dot(crow[1], core), shz_vec4_dot(crow[2], core)));
+    const float x = shz_saturatef((GALLERY_SHADE_FADE_FAR - dist) * (1.0f / (GALLERY_SHADE_FADE_FAR - GALLERY_SHADE_FADE_NEAR)));
+    const float fade = x * x * shz_fmaf(x, -2.0f, 3.0f);
+    cortana_shade.on = h[GH_SH_INT] > 0.0f && fade > 0.0f;   /* faded out: no per-vertex SHADE work and no SOLID pass at all */
     cortana_shade.rim = h[GH_RIM_ON] > 0.5f ? h[GH_RIM_INT] * brightness : 0.0f;
     if (!cortana_shade.on && !(cortana_shade.rim > 0.0f)) return;
     float rgb[3];
     gallery_hsv_rgb(h[GH_SH_HUE], h[GH_SH_SAT], rgb);
-    for (int c = 0; c < 3; c++) cortana_shade.rgb[c] = rgb[c] * h[GH_SH_INT] * brightness;
+    for (int c = 0; c < 3; c++) cortana_shade.rgb[c] = rgb[c] * h[GH_SH_INT] * fade * brightness;   /* the SOLID pass reads rgb too: it fades with it */
     cortana_shade.inv_feather = shz_invf(h[GH_SH_FEATHER]);
     cortana_shade.solid = h[GH_SH_SOLID];
     cortana_shade.groups = 0;
