@@ -82,8 +82,9 @@ class FairyLayerTests(unittest.TestCase):
             self.assertIn(text, capture)
         layers = level[level.index("static unsigned fairy_layers("):]
         layers = layers[:layers.index("\n}\n")]
-        for text in ("shadow_foot_layer_distinct(away, kept[k])", "shadow_foot_layer_weight(0.0f, 0.0f)", "f->lit", "n < SHADOW_FOOT_LIGHTS - 1"):
+        for text in ("shadow_foot_layer_weight(0.0f, 0.0f)", "f->lit", "n < SHADOW_FOOT_LIGHTS - 1"):
             self.assertIn(text, layers)
+        self.assertNotIn("shadow_foot_layer_distinct", layers)   # her ruling 2026-10-27: overlapping cones are all drawn (no merge)
         draw = level[level.index("static void draw_shadows(void) {"):]
         draw = draw[:draw.index("\n}\n")]
         for text in ("fairy_layers(fig_f, L->shadow_dir, lay)", "shadow_foot_layer_range_fade(", "fairy_extra_quads < SHADOW_FOOT_LAYER_FRAME", "intensity * lay[li].w * ext * fade",

@@ -162,8 +162,8 @@ float shadow_foot_quad(const shadow_foot_t *f, const float axis_hint[3], const f
  * no direction across the floor) and the point lights reaching the object (find_point_light_for_object :1994-2056, at most MAXIMUM_RENDERED_POINT_LIGHTS 2 for the model
  * lighting; the port keeps DYNLIGHT_FRAME_MAX 16 for the frame). The main cone is unchanged (the first of those, as before); each further light reaching the character casts
  * its own cone from the same heel, SHADOW_FOOT_LAYERS at most, darkness SHADOW_FOOT_LAYER_GAIN x light_attenuation (object_lights.c :1666-1671, 1 - d^2 / r^2) so the
- * farther the light the fainter the shadow; the room's own light (a distant one, no position) takes SHADOW_FOOT_LAYER_FAR. Lights within SHADOW_FOOT_LAYER_COS of an
- * earlier cone's direction across the floor are skipped (one cone does for them). SHADOW_FOOT_LAYER_RANGE: only a character this near the camera pays for them
+ * farther the light the fainter the shadow; the room's own light (a distant one, no position) takes SHADOW_FOOT_LAYER_FAR. Overlapping cones are all drawn (her
+ * ruling 2026-10-27: no 15 degree merge in level.c fairy_layers; SHADOW_FOOT_LAYER_COS and shadow_foot_layer_distinct stay for the library's parity only). SHADOW_FOOT_LAYER_RANGE: only a character this near the camera pays for them
  * (hardware adaptation: 4 vertices a layer a foot; the cones past it are the single main cone as before). These numbers are the library's
  * (third_party/sh4dow-dc sh4dow_foot_layer_weight / sh4dow_foot_layer_distinct; tests/sh4dow_foot_parity.c keeps the two equal). */
 /* The tiers (her ruling 2026-10-25): "Each character gets one cone per foot bone, so all bipeds get 2 cones on FAIRY. FAIRY high gives them up to 8 because of up to 4
@@ -171,7 +171,7 @@ float shadow_foot_quad(const shadow_foot_t *f, const float axis_hint[3], const f
  * characters past their volume range (they take FAIRY's behaviour): within SHADOW_FOOT_LAYER_RANGE, half of SHADOW_FAIRY_RANGE, up to SHADOW_FOOT_LIGHTS lights a foot,
  * the main one included (8 cones for a biped); past it to the full range one cone a foot ("too far to tell much in 480p"). menu.c video_shadow_layers says which values. */
 #define SHADOW_FOOT_LIGHTS 4               /* lights a foot at most, the main cone's included: SHADOW_FOOT_LIGHTS - 1 extra layers */
-#define SHADOW_FOOT_LAYERS 4               /* the capture's candidates a character (the library's SH4DOW_FOOT_LAYERS): the 15 degree merge may drop some, the draw keeps SHADOW_FOOT_LIGHTS - 1 */
+#define SHADOW_FOOT_LAYERS 4               /* the capture's candidates a character (the library's SH4DOW_FOOT_LAYERS): the draw keeps the strongest SHADOW_FOOT_LIGHTS - 1 */
 #define SHADOW_FOOT_LAYER_GAIN 0.6f
 #define SHADOW_FOOT_LAYER_FAR 0.35f
 #define SHADOW_FOOT_LAYER_COS 0.9659f

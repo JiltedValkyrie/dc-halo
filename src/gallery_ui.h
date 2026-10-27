@@ -27,13 +27,13 @@ enum {
     GUI_ROW_STEP, GUI_ROW_SPEED, GUI_ROW_STICKS, GUI_ROW_BACKDROP, GUI_ROW_LIGHTS, GUI_ROW_KEY, GUI_ROW_FLOOR, GUI_ROW_BUMP, GUI_ROW_DETAIL, GUI_ROW_COLOUR,
     GUI_ROW_MUSIC, GUI_ROW_CAMERA, GUI_ROW_HELP,
     GUI_ROW_MODELS, GUI_ROW_GLOW,
-    GUI_ROW_HALO_FIRST, GUI_ROW_HALO_LAST = GUI_ROW_HALO_FIRST + 90, GUI_ROWS   /* the glow sliders (Cortana's, the sword's), one row each (gallery_halo_sliders) */
+    GUI_ROW_HALO_FIRST, GUI_ROW_HALO_LAST = GUI_ROW_HALO_FIRST + 88, GUI_ROWS   /* the glow sliders (Cortana's, the sword's), one row each (gallery_halo_sliders) */
 };
 enum { GUI_TAB_PLAY, GUI_TAB_VIEW, GUI_TAB_LIGHT, GUI_TAB_HALO, GUI_TAB_HALO_XYZ, GUI_TAB_INNER, GUI_TAB_HEAD, GUI_TAB_HEAD_XYZ, GUI_TAB_HIPS, GUI_TAB_HIPS_XYZ,
-       GUI_TAB_HAND, GUI_TAB_HAND_XYZ, GUI_TAB_SHADE, GUI_TAB_BONE1, GUI_TAB_BONE2, GUI_TAB_BONE3, GUI_TAB_RIM, GUI_TAB_SWORD, GUI_TAB_TIP, GUI_TAB_TINT, GUI_TAB_ROT, GUI_TAB_TPOS, GUI_TAB_OSC, GUI_TAB_BRIDGE, GUI_TAB_PULSE, GUI_TAB_MODEL,
+       GUI_TAB_HAND, GUI_TAB_HAND_XYZ, GUI_TAB_SHADE, GUI_TAB_BONE1, GUI_TAB_BONE2, GUI_TAB_BONE3, GUI_TAB_SWORD, GUI_TAB_TIP, GUI_TAB_TINT, GUI_TAB_ROT, GUI_TAB_TPOS, GUI_TAB_OSC, GUI_TAB_BRIDGE, GUI_TAB_PULSE, GUI_TAB_MODEL,
        GUI_TAB_MORE, GUI_TABS };
 static const char *const gallery_ui_tab_names[GUI_TABS] = { "PLAY", "VIEW", "LIGHT", "HALO", "XYZ", "INNER", "HEAD", "HXYZ", "HIPS", "PXYZ", "HAND", "HAXYZ",
-                                                            "SHADE", "BONE1", "BONE2", "BONE3", "RIM", "SWORD", "TIP", "TINT", "ROT", "TPOS", "OSC", "BRIDGE", "PULSE", "MODEL", "MORE" };   /* short; a strip wider than the panel scrolls (level.c gallery_hud_draw) */
+                                                            "SHADE", "BONE1", "BONE2", "BONE3", "SWORD", "TIP", "TINT", "ROT", "TPOS", "OSC", "BRIDGE", "PULSE", "MODEL", "MORE" };   /* short; a strip wider than the panel scrolls (level.c gallery_hud_draw) */
 #define GUI_DROPDOWN_ROWS 6   /* list rows shown at once; beyond them the list scrolls under a fade ramp */
 
 /* ---- LIGHTS (user 2026-10-22: "a couple lights so the models with bump maps receive the light when turning them, not the camera") ----
@@ -81,9 +81,6 @@ static inline int gallery_glow_step(int glow, int dir) { return (glow + (dir < 0
  * HUE / SAT its colour, FEATHER the softness of the turn, SOLID the see-through parts too (a second additive pass of her alpha parts, untextured: the
  * PVR cannot raise a texel's own alpha in the pass that draws it). BONE1..3: twelve bone groups (HEAD, HAIR, TORSO, HIPS, L / R ARM, L / R HAND,
  * L / R LEG, L / R FOOT) switched on / off (her 41 nodes mapped in level.c cortana_shade_group).
- * RIM (her option B, 2026-10-27; the viewer only): a faint additive Fresnel rim, the Halo 2 bumped_environment_additive stand-in, drawn over her lowest
- * tier (Performance, her base geometry) as its own pass: f = (n . v)^2, colour = mix(glancing (0.92, 0.99, 1.00) x 0.15, facing (0.65, 0.88, 1.00)
- * x 0.10, f) x INTENSITY (the lead's mock tints, without its cube map). RIM toggles it (OFF by default).
  * The energy sword (has_sword, held or on show; level.c sh4der_bloom_draw / sh4der_part_vertices): SWORD: SIZE (x the whole bloom), BRIGHT (x the
  * ribbon), WIDTH (x the ribbon's width), LENGTH (the ribbon's tail past the tip, wu) and FEATHER (the ribbon's soft edge share; 0.86 is the game's).
  * TIP: TIP SIZE (x the tip disc), TIP BRIGHT (x its peak), FLARE (its side-on share). TINT: FADE (how far from the blade's base the blade fades in,
@@ -109,13 +106,13 @@ enum { GH_BRIGHT, GH_SIZE, GH_FEATHER, GH_DEPTH, GH_HUE, GH_X, GH_Y, GH_Z, GH_TO
        GH_HIPS = GH_H_END, GH_HIPS_X = GH_HIPS + GH_X, GH_HIPS_END = GH_HIPS + GALLERY_HALO_BLOCK,
        GH_HAND = GH_HIPS_END, GH_HAND_X = GH_HAND + GH_X, GH_HAND_END = GH_HAND + GALLERY_HALO_BLOCK,
        GH_SH_INT = GH_HAND_END, GH_SH_HUE, GH_SH_SAT, GH_SH_FEATHER, GH_SH_SOLID, GH_SH_B0, GH_SH_END = GH_SH_B0 + 12,
-       GH_RIM_ON = GH_SH_END, GH_RIM_INT, GH_S_SIZE, GH_S_BRIGHT, GH_S_WIDTH, GH_S_LENGTH, GH_S_FEATHER, GH_T_SIZE, GH_T_BRIGHT, GH_T_FLARE, GH_C_FADE, GH_C_HUE, GH_C_TINT,
+       GH_S_SIZE = GH_SH_END, GH_S_BRIGHT, GH_S_WIDTH, GH_S_LENGTH, GH_S_FEATHER, GH_T_SIZE, GH_T_BRIGHT, GH_T_FLARE, GH_C_FADE, GH_C_HUE, GH_C_TINT,
        GH_R_ROLL, GH_R_YAW, GH_R_PITCH, GH_P_X, GH_P_Y, GH_P_Z, GH_O_SPEED, GH_O_AMOUNT, GH_O_PULSES, GH_O_DETAIL, GH_O_DEPTH,
        GH_B_DECK, GH_B_ENERGY, GH_B_HUE, GH_B_TINT, GH_B_CE, GH_B_SPEED, GH_B_AMOUNT, GH_B_FLOW, GH_B_PHASE, GALLERY_HALO_SLIDERS };
-/* HALO, XYZ, INNER, HEAD, HXYZ, HIPS, PXYZ, HAND, HAXYZ, SHADE, BONE1, BONE2, BONE3, RIM, SWORD, TIP, TINT, ROT, TPOS, OSC, BRIDGE, PULSE: their
+/* HALO, XYZ, INNER, HEAD, HXYZ, HIPS, PXYZ, HAND, HAXYZ, SHADE, BONE1, BONE2, BONE3, SWORD, TIP, TINT, ROT, TPOS, OSC, BRIDGE, PULSE: their
  * first slider (each runs to the next) */
-static const uint8_t gallery_halo_tab_first[23] = { GH_BRIGHT, GH_X, GH_LX, GH_HEAD, GH_H_X, GH_HIPS, GH_HIPS_X, GH_HAND, GH_HAND_X, GH_SH_INT, GH_SH_B0,
-                                                    GH_SH_B0 + 4, GH_SH_B0 + 8, GH_RIM_ON, GH_S_SIZE, GH_T_SIZE, GH_C_FADE, GH_R_ROLL, GH_P_X, GH_O_SPEED, GH_B_DECK,
+static const uint8_t gallery_halo_tab_first[22] = { GH_BRIGHT, GH_X, GH_LX, GH_HEAD, GH_H_X, GH_HIPS, GH_HIPS_X, GH_HAND, GH_HAND_X, GH_SH_INT, GH_SH_B0,
+                                                    GH_SH_B0 + 4, GH_SH_B0 + 8, GH_S_SIZE, GH_T_SIZE, GH_C_FADE, GH_R_ROLL, GH_P_X, GH_O_SPEED, GH_B_DECK,
                                                     GH_B_SPEED, GALLERY_HALO_SLIDERS };
 /* SHADE's bone groups, in slider order (level.c cortana_shade_group maps her 41 nodes onto them) */
 /* SHADE's distance fade (her ask 2026-10-27: 'only shows up when she's up close', and it costs nothing beyond): full within NEAR of the camera, 0 from
@@ -186,8 +183,6 @@ static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
     { "R LEG", 1.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },
     { "L FOOT", 1.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },
     { "R FOOT", 1.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },
-    { "RIM", 0.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },   /* RIM (her option B): the Fresnel rim over her lowest tier; OFF, the default */
-    { "INTENSITY", 1.0f, 0.1f, 0.0f, 4.0f, GS_NUMBER },   /* x the mock's tints (glancing (0.92, 0.99, 1.00) x 0.15, facing (0.65, 0.88, 1.00) x 0.10) */
     { "SIZE", 1.0f, 0.1f, 0.2f, 3.0f, GS_NUMBER },   /* the sword's: her tuned values (gallery-7 readout), the GAME's too (her yes 2026-10-27, level.c sh4der_tuning); the library's base in the comments */
     { "BRIGHT", 0.20f, 0.1f, 0.0f, 3.0f, GS_NUMBER },   /* library 1 */
     { "WIDTH", 1.50f, 0.1f, 0.2f, 3.0f, GS_NUMBER },   /* library 1 */
@@ -214,7 +209,7 @@ static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
     { "ENERGY", 2.30f, 0.1f, 0.0f, 3.0f, GS_NUMBER },   /* game 1 */
     { "HUE", 150.0f, 10.0f, 0.0f, 360.0f, GS_WRAPS },
     { "TINT", 1.0f, 0.1f, 0.0f, 1.0f, GS_NUMBER },   /* game 0: the texture's own colour */
-    { "CE PULSE", 0.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },   /* the shader's three real 'bridge energy pulse' layers (gallery.pak's extra layer table); OFF by default */
+    { "CE PULSE", 1.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },   /* the shader's three real 'bridge energy pulse' layers (the extra layer table); ON, as in the game (her approval 2026-10-27) */
     { "SPEED", 1.20f, 0.1f, 0.0f, 4.0f, GS_NUMBER },   /* the test pulse, cycles a second */
     { "AMOUNT", 0.35f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* its depth (game: no pulse) */
     { "FLOW", 0.0f, 0.05f, -2.0f, 2.0f, GS_NUMBER },   /* the texture's scroll, widths a second (game 0) */
@@ -244,10 +239,10 @@ static inline float gallery_halo_step(int id, float v, int dir) {
  *   "HD b0.60 s0.010 f1.00 d0.015 h240 top0 | XYZ 0.000 0.000 0.030"
  *   "HP b0.30 s0.020 f1.00 d0.040 h260 top0 | XYZ 0.000 0.000 0.000"
  *   "HN b0.40 s0.005 f1.00 d0.020 h240 top0 | XYZ 0.000 0.000 0.000"
- *   "SH i0.90 h250 s1.00 f1.00 so0.25 fd0.6-1.0 | bones 111111111111 | RIM 0 i1.00"
+ *   "SH i0.90 h250 s1.00 f1.00 so0.25 fd0.6-1.0 | bones 111111111111"
  *   "S s1.00 b0.20 w1.50 l0.12 f1.00 | T s0.60 b0.50 fl0.70 | C fd0.355 h230 t0.70"
  *   "R r0 y0 p0 | TP 0.000 0.000 0.000 | O sp0.80 a0.90 pu6 d16 dp1.00"
- *   "B deck1.00 e2.30 h150 t1.00 ce0 | P sp1.20 a0.35 fl0.00 ph0.35"   -> the length snprintf reports. */
+ *   "B deck1.00 e2.30 h150 t1.00 ce1 | P sp1.20 a0.35 fl0.00 ph0.35"   -> the length snprintf reports. */
 #define GALLERY_HALO_LINES 9
 #define GALLERY_LINE_SWORD 6    /* the sword's first line (Cortana's are 0..5) */
 #define GALLERY_LINE_BRIDGE 8   /* the bridge's */
@@ -263,9 +258,8 @@ static inline int gallery_halo_readout(const float v[GALLERY_HALO_SLIDERS], int 
         char g[SHG_COUNT + 1];
         for (int k = 0; k < SHG_COUNT; k++) g[k] = v[GH_SH_B0 + k] > 0.5f ? '1' : '0';
         g[SHG_COUNT] = 0;
-        return snprintf(out, cap, "SH i%.2f h%.0f s%.2f f%.2f so%.2f fd%.1f-%.1f | bones %s | RIM %d i%.2f", (double)v[GH_SH_INT], (double)v[GH_SH_HUE],
-                        (double)v[GH_SH_SAT], (double)v[GH_SH_FEATHER], (double)v[GH_SH_SOLID], (double)GALLERY_SHADE_FADE_NEAR, (double)GALLERY_SHADE_FADE_FAR, g,
-                        v[GH_RIM_ON] > 0.5f, (double)v[GH_RIM_INT]);
+        return snprintf(out, cap, "SH i%.2f h%.0f s%.2f f%.2f so%.2f fd%.1f-%.1f | bones %s", (double)v[GH_SH_INT], (double)v[GH_SH_HUE],
+                        (double)v[GH_SH_SAT], (double)v[GH_SH_FEATHER], (double)v[GH_SH_SOLID], (double)GALLERY_SHADE_FADE_NEAR, (double)GALLERY_SHADE_FADE_FAR, g);
     }
     if (line == 7)
         return snprintf(out, cap, "R r%.0f y%.0f p%.0f | TP %.3f %.3f %.3f | O sp%.2f a%.2f pu%.0f d%.0f dp%.2f", (double)v[GH_R_ROLL], (double)v[GH_R_YAW],
@@ -424,7 +418,7 @@ static inline int gallery_ui_rows(const gallery_ui_t *u, int tracks, int out[GUI
         case GUI_TAB_VIEW: out[n++] = GUI_ROW_STICKS; out[n++] = GUI_ROW_BACKDROP; out[n++] = GUI_ROW_FLOOR; out[n++] = GUI_ROW_CAMERA; break;
         case GUI_TAB_LIGHT: out[n++] = GUI_ROW_LIGHTS; out[n++] = GUI_ROW_KEY; out[n++] = GUI_ROW_GLOW; break;
         case GUI_TAB_HALO: case GUI_TAB_HALO_XYZ: case GUI_TAB_INNER: case GUI_TAB_HEAD: case GUI_TAB_HEAD_XYZ: case GUI_TAB_HIPS: case GUI_TAB_HIPS_XYZ:
-        case GUI_TAB_HAND: case GUI_TAB_HAND_XYZ: case GUI_TAB_SHADE: case GUI_TAB_BONE1: case GUI_TAB_BONE2: case GUI_TAB_BONE3: case GUI_TAB_RIM: case GUI_TAB_SWORD: case GUI_TAB_TIP:
+        case GUI_TAB_HAND: case GUI_TAB_HAND_XYZ: case GUI_TAB_SHADE: case GUI_TAB_BONE1: case GUI_TAB_BONE2: case GUI_TAB_BONE3: case GUI_TAB_SWORD: case GUI_TAB_TIP:
         case GUI_TAB_TINT: case GUI_TAB_ROT: case GUI_TAB_TPOS: case GUI_TAB_OSC: case GUI_TAB_BRIDGE: case GUI_TAB_PULSE: {
             const int k = u->tab - GUI_TAB_HALO, end = gallery_halo_tab_first[k + 1];
             for (int i = gallery_halo_tab_first[k]; i < end; i++) out[n++] = GUI_ROW_HALO_FIRST + i;
@@ -449,7 +443,7 @@ static inline int gallery_ui_tabs(const gallery_ui_t *u, int out[GUI_TABS]) {
     int n = 0;
     for (int t = 0; t < GUI_TABS; t++) {
         if (t == GUI_TAB_MODEL && !u->has_bump && !u->has_detail && u->variants <= 1) continue;
-        if (t >= GUI_TAB_HALO && t <= GUI_TAB_RIM && !u->has_cortana) continue;   /* Cortana's sliders only while she is on show */
+        if (t >= GUI_TAB_HALO && t <= GUI_TAB_BONE3 && !u->has_cortana) continue;   /* Cortana's sliders only while she is on show */
         if (t >= GUI_TAB_SWORD && t <= GUI_TAB_OSC && !u->has_sword) continue;   /* the sword's only while one is on show (held or as the entry) */
         if ((t == GUI_TAB_BRIDGE || t == GUI_TAB_PULSE) && !u->has_bridge) continue;   /* a model whose texture animation reads a machine's device (the torpedo bridge's deck) */
         out[n++] = t;
