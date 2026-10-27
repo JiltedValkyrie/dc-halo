@@ -664,7 +664,7 @@ class WiringTests(unittest.TestCase):
     def test_default_backdrop_contrasts_with_the_model(self):
         # her ask 2026-10-27: Cortana on DARK GREY, every other entry on the gradient with the best contrast to its baked primary colour
         g = function("level_gallery")
-        self.assertIn("if (cortana) back = GALLERY_BACK_DARK_GREY;", g)
+        self.assertIn("if (cortana || gallery_entry_dark_back(list[row])) back = GALLERY_BACK_DARK_GREY;", g)
         self.assertIn("else if (gr && gr->has_primary) back = gallery_contrast_back(gr->primary);", g)
         self.assertIn('printf("GALLERY backdrop: %s for %s (primary %02x%02x%02x%s)', g)
         self.assertIn("uint8_t map, var_count, primary[3], has_primary, pad[22]; } gallery_row_t;", LEVEL)

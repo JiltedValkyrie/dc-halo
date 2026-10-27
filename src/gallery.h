@@ -661,12 +661,29 @@ static inline const gallery_gradient_t *gallery_back_gradient(int back) { return
  * gallery.pak row): score = |L - L'| + 2 x |chroma - chroma'| (L the Rec. 601 luma, chroma the colour less its luma, each gradient taken as the mean of its top,
  * horizon and bottom), the highest wins, the earlier gradient on a tie. So a blue Elite opens on a light or warm one, white weapons on a dark one.
  * Cortana always opens on DARK GREY (level.c, her ruling). The player can still step it. */
+/* A white-ish gradient (mean Rec. 601 luma of its top, horizon and bottom above 0.75: WHITE STUDIO): never the default of any entry. */
+static inline int gallery_back_whitish(int back) {
+    const gallery_gradient_t *gr = gallery_back_gradient(back);
+    if (!gr) return 0;
+    const uint32_t c[3] = { gr->top, gr->horizon, gr->bottom };
+    float sum = 0.0f;
+    for (int i = 0; i < 3; i++) sum += 0.299f * (float)(c[i] >> 16 & 255u) + 0.587f * (float)(c[i] >> 8 & 255u) + 0.114f * (float)(c[i] & 255u);
+    return sum * (1.0f / (3.0f * 255.0f)) > 0.75f;
+}
+/* The entries that open on DARK GREY whatever their colour (her ask 2026-10-27, like Cortana): the energy things must be seen: ELITE SPEC OPS, the ENERGY SWORD, the TORPEDO BRIDGE. */
+static inline int gallery_entry_dark_back(unsigned index) {
+    static const char *const tags[] = { "characters\\elite\\elite_special\\elite_special", "weapons\\energy sword\\energy sword", "levels\\a30\\devices\\torpedo_bridge\\torpedo_bridge" };
+    if (index >= GALLERY_ENTRIES) return 0;
+    for (size_t i = 0; i < sizeof(tags) / sizeof(tags[0]); i++) if (!strcmp(gallery_catalog[index].tag, tags[i])) return 1;
+    return 0;
+}
 static inline int gallery_contrast_back(const uint8_t rgb[3]) {
     const float r = rgb[0] * (1.0f / 255.0f), g = rgb[1] * (1.0f / 255.0f), b = rgb[2] * (1.0f / 255.0f);
     const float l = 0.299f * r + 0.587f * g + 0.114f * b;
     int best = GALLERY_BACK_DARK_GREY;
     float best_score = -1.0f;
     for (int k = GALLERY_FIRST_GRADIENT; k < GALLERY_BACKS; k++) {
+        if (gallery_back_whitish(k)) continue;   /* her ask 2026-10-27: never a white backdrop by default (she can still step to it) */
         const gallery_gradient_t *gr = &gallery_gradients[k];
         float c[3];
         for (int i = 0; i < 3; i++) {

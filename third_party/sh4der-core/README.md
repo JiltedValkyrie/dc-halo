@@ -116,6 +116,7 @@ The shipped sword values, from `sh4der_blade_params_default`. Lengths are in ver
 | SH4DER_BLADE_PULSES | 2 | Glow pulses a period. They peak when tube A crosses a prong |
 | SH4DER_BLADE_GLOW_BASE | 0.55 | Glow at the bottom of a pulse |
 | SH4DER_BLADE_GLOW_AMP | 0.45 | Glow added at the top |
+| SH4DER_BLADE_MIN_GLOW | 0.25 | Lowest glow a pulse reaches (the blade never goes fully transparent) |
 | SH4DER_BLADE_FLOOR | 0.40 | Share of the glow with no tube near |
 | SH4DER_BLADE_LIGHT_SWING | 0.15 | Point light dip at the bottom of a pulse (0 = constant) |
 | SH4DER_BLADE_AXIS_Z | 0.008 | Axis height |
