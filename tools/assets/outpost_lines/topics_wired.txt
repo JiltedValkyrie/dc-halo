@@ -34,14 +34,14 @@ LAST_MISSION fact=SIDE_COVENANT | Remnants! They aim well! Move!
 LAST_MISSION fact=SIDE_FORERUNNER | Sentinels! They're fast. Hm.
 MAP_HISTORY | Old platform! Lots of ground!
 MAP_HISTORY | Debris! Great for running!
-MAP_HISTORY fact=ARENA0 | Landfall! Good drop!
-MAP_HISTORY fact=ARENA1 | The Salt Pan! Run all day!
-MAP_HISTORY fact=ARENA2 | Kestrel Yard! Walls! Corners!
-MAP_HISTORY fact=ARENA3 | Varga Ring! Pipes! Jump!
-MAP_HISTORY fact=ARENA4 | Low Cairn! Rocks! Climb!
-MAP_HISTORY fact=ARENA5 | The Dead Light! Bring flares!
+MAP_HISTORY fact=ARENA0 | Landfall! Beach! Run it!
+MAP_HISTORY fact=ARENA1 | The Salt Pan! Not on our board!
+MAP_HISTORY fact=ARENA2 | Kestrel Yard! Reef's old yard!
+MAP_HISTORY fact=ARENA3 | Varga Ring! Kiln's home!
+MAP_HISTORY fact=ARENA4 | Low Cairn! Quill's town!
+MAP_HISTORY fact=ARENA5 | The Dead Light! Not on our board!
 MAP_HISTORY fact=ARENA6 | Purgatory! Don't stop there!
-MAP_HISTORY fact=ARENA7 | Terminus! The last sprint!
+MAP_HISTORY fact=ARENA7 | Terminus! Range arena! Floaty!
 HELP | Ask me anything! Quick!
 HELP | About me! A place! A friend!
 JOKE | Why'd the runner leave? Gone!

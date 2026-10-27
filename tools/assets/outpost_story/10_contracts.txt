@@ -11,8 +11,9 @@ N with a map pinned to it.
 -
 N "There is a treaty," she says.
 N "Nobody lands on what is left
-N of the ring. Not us. Not the
-N Sangheili who signed it."
+N of the ring. Not us, not the
+N Sangheili who signed it, unless
+N Command writes a contract."
 -
 N "The remnants did not sign.
 N They land where they like.

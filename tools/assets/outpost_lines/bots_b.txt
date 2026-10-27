@@ -7,7 +7,7 @@ WHO_ARE_YOU | Dario Lindqvist. Hasp's fine!
 WHO_ARE_YOU 2 | Dario! My mum calls me that.
 BACKSTORY | Harbour pilot's apprentice!
 BACKSTORY | Then a Marine breacher. Loud.
-BACKSTORY 1 | Found me holding a hatch. At Varga.
+BACKSTORY 1 | I came down with the second drop.
 BACKSTORY 3 | Mattock Quay. Fish, rope, gulls.
 BACKSTORY 4 | I hate waiting outside a door.
 FAMILY | A husband! Emeka. He bakes!
@@ -29,7 +29,7 @@ SKILL | I breach. Shotgun first.
 SKILL | Push close. Whistle. Win.
 ADVICE | Doors are for opening!
 ADVICE | Get close. Closer than that.
-MAP_HISTORY fact=ARENA3 | Varga Ring! I held that hatch!
+MAP_HISTORY fact=ARENA3 | Varga Ring! That's Kiln's home ring!
 SMALL_TALK | Is that soup I smell?
 
 @owner LANTERN
@@ -38,7 +38,7 @@ WHO_ARE_YOU | Ilse Marchetti. I spot things.
 WHO_ARE_YOU 2 | Ilse. Please keep the light on.
 BACKSTORY | A surveyor's apprentice.
 BACKSTORY | Lookout in the fleet.
-BACKSTORY 1 | Found me at the Dead Light, lamps lit.
+BACKSTORY 1 | I came down with the lamp drop.
 BACKSTORY 3 | Rue Terrace. Hills and lit streets.
 BACKSTORY 4 | I keep a book of lost stars.
 FAMILY | A twin. Anselm. A lamplighter's clerk.
@@ -60,7 +60,7 @@ SKILL | I spot and I mark.
 SKILL | I whisper where they are.
 ADVICE | Stay near a light.
 ADVICE | Look twice before you shoot.
-MAP_HISTORY fact=ARENA5 | The Dead Light. My lamps are there.
+MAP_HISTORY fact=ARENA5 | Dead Light? No. I lit the Stacks.
 SMALL_TALK | The sky's lovely tonight. Mostly.
 
 @owner BRIGAND
@@ -69,7 +69,7 @@ WHO_ARE_YOU | Ruben Okafor. Boom specialist.
 WHO_ARE_YOU 2 | Ruben. Don't tell my sisters.
 BACKSTORY | Cargo handler. Got good at boom.
 BACKSTORY | The war kept me. I kept the charges.
-BACKSTORY 1 | I held a pass at Purgatory.
+BACKSTORY 1 | They sent me with the charges.
 BACKSTORY 3 | Skerry Cove. Smugglers' harbour.
 BACKSTORY 4 | I served in sight of the Chief. Truly.
 FAMILY | Three half-sisters. They think...
@@ -91,7 +91,7 @@ SKILL | Grenades first. Plans second.
 SKILL | A second charge in my pocket.
 ADVICE | Stand back. Further than that.
 ADVICE | Always keep a spare charge.
-MAP_HISTORY fact=ARENA6 | Purgatory! I mined the pass.
+MAP_HISTORY fact=ARENA6 | Purgatory? No! The generator room!
 SMALL_TALK | Did you hear that? Wonderful.
 
 @owner TALLOW
@@ -100,7 +100,7 @@ WHO_ARE_YOU | Nessa Ferreira-Boyd. I fix things.
 WHO_ARE_YOU 2 | Nessa. The machines like you.
 BACKSTORY | A chandler's granddaughter.
 BACKSTORY | Mechanic, then combat engineer.
-BACKSTORY 1 | I patched a generator with tape.
+BACKSTORY 1 | I woke a lifeboat beacon.
 BACKSTORY 3 | Candlewick Row. Wax and smoke.
 BACKSTORY 4 | Gran taught me everything breaks.
 FAMILY | My gran Oda taught me to fix.
@@ -122,7 +122,7 @@ SKILL | I refill ammo and fix vehicles.
 SKILL | Behind the line, with tools.
 ADVICE | Give it a name. It'll behave.
 ADVICE | Everything has a reason to break.
-MAP_HISTORY fact=ARENA0 | Landfall. The generator's mine.
+MAP_HISTORY fact=ARENA0 | Landfall? I had the crash site.
 SMALL_TALK | Hear that hum? Healthy engine.
 
 @owner GANTRY
@@ -131,7 +131,7 @@ WHO_ARE_YOU | Tomasz Idowu. Master Sergeant.
 WHO_ARE_YOU 2 | Tomasz. Few call me that.
 BACKSTORY | Twenty years on a gun.
 BACKSTORY | Tank commander, then turret crew.
-BACKSTORY 1 | I stood by a wrecked mount.
+BACKSTORY 1 | I checked the welds. They broke.
 BACKSTORY 3 | Dray Lock. Canals and cranes.
 BACKSTORY 4 | The ring is still happening for me.
 FAMILY | A son. Pavel. A surveyor.
@@ -153,7 +153,7 @@ SKILL | I man any gun, any time.
 SKILL | I keep the post. Always.
 ADVICE | Stay on the gun. Don't wander.
 ADVICE | Loud is fine. Moving is better.
-MAP_HISTORY fact=ARENA6 | Purgatory. I manned that mount.
+MAP_HISTORY fact=ARENA6 | Purgatory? No. The cruiser's hangar.
 SMALL_TALK | Quiet. Too quiet. I hate it.
 
 @owner BISCUIT
@@ -162,7 +162,7 @@ WHO_ARE_YOU | Percy Nakamura-Hale. Hello!
 WHO_ARE_YOU 2 | Percy! Tea order's yours.
 BACKSTORY | A baker's fourth child.
 BACKSTORY | Galley first. Then the line.
-BACKSTORY 1 | Fed forty refinery workers once.
+BACKSTORY 1 | Three days in a tree. Honest.
 BACKSTORY 3 | Fenwick Close. Market town.
 BACKSTORY 4 | I wrote the first platoon newsletter.
 FAMILY | Eight siblings! A big table.
@@ -184,7 +184,7 @@ SKILL | Steady shots from behind cover.
 SKILL | I pass biscuits to the wounded.
 ADVICE | Eat before the big waves!
 ADVICE | A full stomach steadies the aim.
-MAP_HISTORY fact=ARENA3 | Varga Ring. Best field stove ever.
+MAP_HISTORY fact=ARENA3 | Varga Ring? Kiln's home. I had a tree.
 SMALL_TALK | Fancy a biscuit? Go on.
 
 @owner HOLLER
@@ -193,7 +193,7 @@ WHO_ARE_YOU | Cass Alderidge. Gunner.
 WHO_ARE_YOU 2 | Cass! Call me loud.
 BACKSTORY | A farm hand's loud boy.
 BACKSTORY | Marine at eighteen. Gun crew.
-BACKSTORY 1 | I called a crane crew in a gale.
+BACKSTORY 1 | I fixed a gun. Then I stayed.
 BACKSTORY 3 | Wren's Landing. Hill farm.
 BACKSTORY 4 | A ring sergeant taught me the plan.
 FAMILY | A wife. A daughter, Pia!
@@ -215,5 +215,5 @@ SKILL | I shout every call-out!
 SKILL | Long bursts from the nearest turret.
 ADVICE | Call it out. Call it ALL out.
 ADVICE | A plan nobody hears isn't one.
-MAP_HISTORY fact=ARENA2 | Kestrel Yard! The wind! The cranes!
+MAP_HISTORY fact=ARENA2 | Kestrel Yard! Reef's old yard!
 SMALL_TALK | HELLO! Sorry. Habit.

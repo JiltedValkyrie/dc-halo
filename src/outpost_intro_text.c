@@ -12,7 +12,7 @@ const oi_line_t outpost_intro_lines[] = {
     B,
     H("BASIS, 2554"),
     N("The war is over."),
-    N("It ended on a ring older"),
+    N("It ended on a world older"),
     N("than humanity, and cost more"),
     N("than anyone will say aloud."),
     B,

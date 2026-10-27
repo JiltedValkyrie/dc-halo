@@ -34,14 +34,14 @@ LAST_MISSION fact=SIDE_COVENANT | Remnants! Rude, but beatable!
 LAST_MISSION fact=SIDE_FORERUNNER | Sentinels! They float! Cute. Deadly.
 MAP_HISTORY | An old platform. Lovely bones!
 MAP_HISTORY | Debris! Spooky, but fun!
-MAP_HISTORY fact=ARENA0 | Landfall! Wide open!
-MAP_HISTORY fact=ARENA1 | The Salt Pan! Gorgeous. Sunburn.
-MAP_HISTORY fact=ARENA2 | Kestrel Yard! Great old ships!
-MAP_HISTORY fact=ARENA3 | Varga Ring! Echoes! Pipes!
-MAP_HISTORY fact=ARENA4 | Low Cairn! Dusty. Friendly.
-MAP_HISTORY fact=ARENA5 | The Dead Light! Bring a torch!
+MAP_HISTORY fact=ARENA0 | Landfall! A beach! Wide sea!
+MAP_HISTORY fact=ARENA1 | The Salt Pan! Not on our board!
+MAP_HISTORY fact=ARENA2 | Kestrel Yard! Reef's old yard!
+MAP_HISTORY fact=ARENA3 | Varga Ring! Kiln's home!
+MAP_HISTORY fact=ARENA4 | Low Cairn! Quill's town! Dusty!
+MAP_HISTORY fact=ARENA5 | The Dead Light! Not on our board!
 MAP_HISTORY fact=ARENA6 | Purgatory! Nobody's favourite!
-MAP_HISTORY fact=ARENA7 | Terminus! The big one!
+MAP_HISTORY fact=ARENA7 | Terminus! A range arena! Floaty!
 HELP | Ask me anything! About me, or them!
 HELP | Ask about a place! Or a friend!
 JOKE | Why did the Spartan cross the road?

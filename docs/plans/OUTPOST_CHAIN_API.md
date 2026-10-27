@@ -33,7 +33,7 @@ op.chain_best[n - 1]    // best score at any difficulty (0 = none); op.chain_ste
 ```c
 unsigned n = opc_next(op.chain);        // first contract not cleared (1..27), 0 when all 27 are
 const opc_contract_t *c = opc_get(n);   // CONTINUE starts n; if c->disc != this disc, the page says "INSERT DISC n" instead
-opc_cleared_count(op.chain) == OPC_CONTRACTS   // all cleared (the TERMINUS reward, CHIEF (SIM), is contract 27's unlock)
+opc_cleared_count(op.chain) == OPC_CONTRACTS   // all cleared (CHIEF (SIM) is contract 27's unlock, THE LAST RUN)
 ```
 
 ## 4. The briefing (fixed place, fixed enemy, fixed objective; only DIFFICULTY is the player's)

@@ -78,7 +78,7 @@ Order = the Halo CE campaign order, split by disc, with a Halo 2 simulation pair
 | 24 | KEYES | THE CONTROL DECK | QUARANTINE | 4 |
 | 25 | SIM: a Halo 2 multiplayer map (2) | WAR GAMES 4 | QUARANTINE | 4 |
 | 26 | THE MAW (2) | ENGINE ROOM | QUARANTINE | 4 |
-| 27 | THE MAW | THE LAST RUN (gives the TERMINUS reward, CHIEF (SIM)) | QUARANTINE + MAYHEM | 4 |
+| 27 | THE MAW | THE LAST RUN (gives the reward, CHIEF (SIM)) | QUARANTINE + MAYHEM | 4 |
 
 * **Linear:** contract n opens when n - 1 is cleared. The disc 2 chain needs disc 1's clears, read from the same HALOPOST. A disc shows its own contracts and greys out the other disc's ("ON DISC 2").
 * **The SIM contracts** use the platform's crew-training simulator. It already exists in the story bible (liberty 9, and the reward's WAR GAMES framing; War Games simulations are canon in later Halo). So a Halo 2 multiplayer map can sit in the 2554 Alpha Halo story without moving the detachment. The lore lead (section 7) confirms or replaces this.

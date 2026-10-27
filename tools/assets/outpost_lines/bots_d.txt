@@ -64,7 +64,7 @@ ABOUT_BOT target=GANTRY | Gantry's louder. Not better.
 @owner TORQUE
 ABOUT_BOT target=SPUD | Spud will learn. The wheel too.
 @owner SPUD
-ABOUT_BOT target=TORQUE | Torque's amazing! He fixed a crane!
+ABOUT_BOT target=TORQUE | Torque's amazing! A fall's a bump!
 @owner SLOE
 ABOUT_BOT target=JUNEBUG | Junebug thinks she's faster. Ha.
 @owner JUNEBUG
@@ -77,6 +77,6 @@ ABOUT_BOT target=HOLLER | Holler's loud. I like that.
 @owner BISCUIT
 ABOUT_BOT target=SPUD | Spud's my littlest sibling. Sort of.
 @owner SALVE
-ABOUT_BOT target=PAPER | Paper keeps my records. Bless her.
+ABOUT_BOT target=PAPER | Paper keeps my records. Bless him.
 @owner LANTERN
 ABOUT_BOT target=JUNEBUG | Junebug brings the flares. Bless her.
