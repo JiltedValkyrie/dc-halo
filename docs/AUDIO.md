@@ -153,6 +153,15 @@ duplicated area groups, 52 to 264 KB each), `sfx_play.bin` absent.
 * Not changed: no per-clip volume/pan update exists for one-shots (`sfxmgr` has none), so a one-shot keeps its start values.
 * `sfx_init` adds the table sizes up in 64 bits before it walks them (review fix): the row counts are file data, and a count such as
   2^29 entries wraps the 32 bit `size_t` of the SH4 to a table of 0 bytes that passes the exact size test (`tests/sfx_test.c`, fixture `bad3`).
+* **Block preload and a fragmented heap (a30 boot report, 2026-10-26).** `sfx_preload_block` reads a block in runs into ONE buffer as large as the longest run
+  (at most `SFX_BLOCK_READ_MAX`: 128 KB on a stock console). After a baked scene's unload / reload the heap can have the free bytes but no such hole (a30_a, the
+  99.9 percent heap map), and the block (footsteps, ambience, vehicle loops) used to return -1 with no message: silent feet and a silent bed for the whole BSP.
+  Now the run cap halves down to the longest single clip and the block loads in more reads (same bytes resident, a smaller transient buffer, no static RAM
+  added), and every failure prints one line: `SFX block <name> (<n> clips) NOT loaded: no AICA room for <KB> KB | no RAM (<KB> KB buffer) | read failed at <offset>
+  | clips are not one contiguous aligned range`, `SFX block <name>: no <KB> KB hole for the read buffer, trying runs of <KB> KB` for each halving. The footsteps lines
+  in `level.c` point at it instead of always blaming the AICA budget. Host test: `tests/sfx_test.c` (an allocator with a hole limit). UPFAIL is unrelated: it counts
+  PVR texture uploads (`Texture upload failed: <name> ...` lines). Departure kept: OpenCE restores every running scripted looping sound on a revert
+  (`game_sound.c:237`, game state); the port restores the latest music track only (`checkpoint.music`).
 
 ## Ambient (`src/ambient.c`, `tools/assets/ambient_bank.py`)
 

@@ -35,7 +35,7 @@ class Ram32Test(unittest.TestCase):
         self.assertIn("#define MOTION_CARD_RAM_MAX ram32_motion_card_ram_max((uint32_t)HW_MEMSIZE)", level)
         self.assertIn("#define SFX_RAM_BYTES ((uint32_t)HW_MEMSIZE)", sfx)
         self.assertIn("#define SFX_BLOCK_READ_MAX sfx_block_read_max()", sfx)
-        self.assertIn("e->offset + e->size - start > SFX_BLOCK_READ_MAX", sfx)   # block_run's one site
+        self.assertIn("cap = SFX_BLOCK_READ_MAX", sfx)   # the first read cap of sfx_preload_block (it halves when the heap has no hole); block_run takes it as a parameter
         self.assertIn('"RAM MODE: 32 MB console detected: motion card cap %lu KB, sound block %lu KB\\n"', level)
         self.assertRegex(level, r"if \(ram32_active\(\(uint32_t\)HW_MEMSIZE\)\)[^\n]*\n\s+printf\(\"RAM MODE:")
 
