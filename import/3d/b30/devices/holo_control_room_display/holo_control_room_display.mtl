@@ -1,0 +1,4 @@
+newmtl b30_hologram_edge
+Kd 0.8 0.8 0.8
+map_Kd ../../../devices/holo_control_room_display/textures/static_blue_vertical_2168.png
+

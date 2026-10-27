@@ -1,0 +1,4 @@
+newmtl hull
+Kd 0.8 0.8 0.8
+map_Kd ../../../vehicles/pelican/textures/pelican_60.png
+

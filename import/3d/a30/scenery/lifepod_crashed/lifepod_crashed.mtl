@@ -1,0 +1,12 @@
+newmtl interior_metal
+Kd 0.8 0.8 0.8
+map_Kd ../../../scenery/lifepod_crashed/textures/lifepod_interior_42.png
+
+newmtl interior_seats
+Kd 0.8 0.8 0.8
+map_Kd ../../../scenery/lifepod_crashed/textures/lifepod_interior_42.png
+
+newmtl interior_vinyl
+Kd 0.8 0.8 0.8
+map_Kd ../../../scenery/lifepod_crashed/textures/lifepod_interior_42.png
+

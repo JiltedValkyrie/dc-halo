@@ -1,0 +1,12 @@
+newmtl interior_metal
+Kd 0.8 0.8 0.8
+map_Kd ../../../vehicles/lifepod/textures/lifepod_interior_1923.png
+
+newmtl interior_seats
+Kd 0.8 0.8 0.8
+map_Kd ../../../vehicles/lifepod/textures/lifepod_interior_1923.png
+
+newmtl interior_vinyl
+Kd 0.8 0.8 0.8
+map_Kd ../../../vehicles/lifepod/textures/lifepod_interior_1923.png
+
