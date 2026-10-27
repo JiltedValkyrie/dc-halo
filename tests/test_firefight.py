@@ -251,9 +251,10 @@ class FirefightPins(unittest.TestCase):
         self.assertIn("    firefight_unstick();\n", level)
         self.assertIn("static inline int ff_unstick(", read("src/firefight.h"))   # her 2nd playtest, item 9: no wreck or other vehicle is a prop
         header = read("src/firefight.h")
-        for needle in ("#define FF_KINDS_MAX 16", "#define FF_PROPS_ALL 128", "#define FF_LIVE_TRIS 3000", "#define FF_HEAVY_MAX 2", "ff_props_place(", "ff_box_sweep(", "#define FF_PROP_RAY_R 0.1f"):
+        for needle in ("#define FF_KINDS_MAX 16", "#define FF_PROPS_ALL 128", "#define FF_PROP_TRIS 4500u", "#define FF_HEAVY_MAX 2", "ff_props_place(", "ff_box_sweep(", "#define FF_PROP_RAY_R 0.1f"):
             self.assertIn(needle, header, needle)
         self.assertNotIn("FF_PROP_MODELS_MAX", header)
+        self.assertNotIn("FF_PROPS_MAX", header)   # b2: no live set (every placed prop is drawn and solid)
         build = read("tools/assets/build_map.py")
         self.assertIn('"campaign/objcoll.pak", "campaign/objfeat.pak"', build)   # the props' collision tags ride on disc 1's ffmaw too
 

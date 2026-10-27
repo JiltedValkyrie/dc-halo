@@ -49,7 +49,7 @@ static void fill(ff_world_t *w, const row_t *rows, unsigned n) {
     }
 }
 
-typedef struct { unsigned props, cover, cls[OPC_N]; } stat_t;
+typedef struct { unsigned props, cover, cls[OPC_N], tris; } stat_t;   /* tris: the kinds' triangles summed (what FF_PROP_TRIS caps per arena) */
 static stat_t run(const char *arena, const row_t *rows, unsigned n, unsigned seeds) {
     stat_t s;
     memset(&s, 0, sizeof(s));
@@ -65,7 +65,7 @@ static stat_t run(const char *arena, const row_t *rows, unsigned n, unsigned see
         ff_props_place(w);
         CHECK(w->count <= FF_PROPS_ALL);
         s.props += w->count; s.cover += w->cover_count;
-        for (unsigned i = 0; i < w->count; i++) s.cls[w->kind[w->prop[i].kind].cls]++;
+        for (unsigned i = 0; i < w->count; i++) { s.cls[w->kind[w->prop[i].kind].cls]++; s.tris += w->kind[w->prop[i].kind].tris; }
     }
     free(w);
     return s;
@@ -95,7 +95,7 @@ int main(void) {
         unsigned long sum = 0;
         for (int c = 0; c < OPC_N; c++) sum = sum * 131 + a.cls[c];
         printf("unprofiled d40 x20: %u props, %u cover, checksum %lu\n", a.props, a.cover, sum);
-        CHECK(a.props == 791u && a.cover == 381u);   /* the numbers of the build before the profiles (HEAD 784d83c + 4f93c00) on this table and these seeds */
+        CHECK(a.props == 351u && a.cover == 222u);   /* b2 (2026-10-26): the drawn triangle budget FF_PROP_TRIS and the body's gap FF_PROP_GAP thin this table (791 / 381 before: HEAD 784d83c + 4f93c00) */
     }
 
     /* per arena, per host: the mix goes where the plan says */
@@ -111,8 +111,9 @@ int main(void) {
             CHECK(r[a][h].props > 0);   /* never an empty arena */
         }
     for (int h = 0; h < 3; h++) {
-        CHECK(r[1][h].props * 3 < base[h].props);                        /* SALT PAN: sparse, long sight lines */
-        CHECK(r[2][h].props > base[h].props);                            /* KESTREL YARD: dense */
+        CHECK(r[1][h].props * 2 < base[h].props);                        /* SALT PAN: sparse, long sight lines (b2: base is budget-capped now, x3 -> x2) */
+        for (int a = 0; a < 6; a++) CHECK(a == 1 || r[1][h].props < r[a][h].props);   /* ... the sparsest of all */
+        CHECK(r[2][h].tris * 10u >= 9u * FF_PROP_TRIS * 40u);            /* KESTREL YARD: dense, b2: as dense as the drawn triangle budget lets it (90 % of FF_PROP_TRIS or more) */
         CHECK(r[0][h].props < base[h].props);                            /* LANDFALL: few */
         CHECK(r[2][h].cls[OPC_ROCK] == 0 && r[2][h].cls[OPC_NATURE] == 0);   /* KESTREL YARD: walls and crates, no rocks */
     }

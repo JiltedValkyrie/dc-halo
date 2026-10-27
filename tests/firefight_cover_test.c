@@ -11,12 +11,12 @@ static int failures;
 
 /* d40's kinds as 70's loader sets them (P70 sizes): barricades small / visor / large / gap and the oxy tank are cover, the field generator is heavy, a computer bank too tall here */
 static void kinds(ff_world_t *w) {
-    w->kind[1] = (ff_kind_t){ 1, 0, 30, 216, 0.30f, 0.28f, 0.88f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 1, 0 };
-    w->kind[2] = (ff_kind_t){ 1, 0, 14, 252, 0.30f, 0.28f, 0.87f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 1, 0 };
-    w->kind[3] = (ff_kind_t){ 1, 0, 22, 356, 0.62f, 0.20f, 0.87f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 1, 0 };
-    w->kind[4] = (ff_kind_t){ 1, 0, 14, 335, 0.51f, 0.51f, 1.83f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0 };
-    w->kind[5] = (ff_kind_t){ 1, 0, 10, 124, 0.25f, 0.24f, 0.95f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 1, 0 };
-    w->kind[6] = (ff_kind_t){ 1, 1, 4, 1004, 0.40f, 0.16f, 0.83f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0 };
+    w->kind[1] = (ff_kind_t){ 1, 0, 30, 216, 0.30f, 0.28f, 0.88f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 1, 0, 0, { 0 } };
+    w->kind[2] = (ff_kind_t){ 1, 0, 14, 252, 0.30f, 0.28f, 0.87f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 1, 0, 0, { 0 } };
+    w->kind[3] = (ff_kind_t){ 1, 0, 22, 356, 0.62f, 0.20f, 0.87f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 1, 0, 0, { 0 } };
+    w->kind[4] = (ff_kind_t){ 1, 0, 14, 335, 0.51f, 0.51f, 1.83f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0, 0, { 0 } };
+    w->kind[5] = (ff_kind_t){ 1, 0, 10, 124, 0.25f, 0.24f, 0.95f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 1, 0, 0, { 0 } };
+    w->kind[6] = (ff_kind_t){ 1, 1, 4, 1004, 0.40f, 0.16f, 0.83f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0, 0, { 0 } };
 }
 
 static float cover_ground(float x, float y, float *nz);
@@ -31,9 +31,10 @@ static void check_world(const ff_world_t *w, unsigned *posts_total) {
     for (unsigned i = 0; i < w->count; i++) {
         ff_prop_t p = w->prop[i];
         CHECK(ff_prop_spot_ok(w, &p));
-        for (unsigned j = i + 1; j < w->count; j++) {   /* no two footprints' circles overlap */
-            const float ra = p.hx > p.hy ? p.hx : p.hy, rb = w->prop[j].hx > w->prop[j].hy ? w->prop[j].hx : w->prop[j].hy;
-            CHECK(d2(p.x, p.y, w->prop[j].x, w->prop[j].y) >= (ra + rb) * (ra + rb) - 1e-4f);
+        for (unsigned j = i + 1; j < w->count; j++) {   /* b2: no two footprints overlap (a post's props may touch), and a scatter prop keeps a body's gap (FF_PROP_GAP) to everything */
+            const float g = ff_prop_gap(w, &p, &w->prop[j]);
+            CHECK(g >= -1e-3f);
+            if (j >= w->cover_count) CHECK(g >= FF_PROP_GAP - 1e-3f);
         }
         if (i < w->cover_count) {
             CHECK(w->kind[p.kind].cover && !w->kind[p.kind].heavy);
@@ -96,7 +97,7 @@ int main(void) {
         for (unsigned k = 0; !w.bsp->barrier && k < w.count; k++) CHECK(ff_bsp_near_spot(w.bsp, w.prop[k].x, w.prop[k].y, FF_ROOM_PROP_WU));
         for (unsigned k = 0; k < w.cover_count; k++) CHECK(!(w.prop[k].x - w.prop[k].hx <= w.bsp->centre[0] + 6.0f && w.prop[k].x + w.prop[k].hx > w.bsp->centre[0] + 6.0f));
     }
-    CHECK(min_posts >= 8);                     /* at least 8 cover props in every arena of every seed (8 posts of 2 or 3, some cut by the ring or the start) */
+    CHECK(min_posts >= 6);                     /* b2: at least 6 cover props in every arena of every seed (the posts' share of FF_PROP_TRIS: these 216-356 triangle kinds fit 7 to 12) */
     CHECK(middles > 100 && hidden == middles);  /* every middle prop hides the body behind it from the centre */
     if (failures) return 1;
     printf("firefight_cover_test: ok, %u worlds, %.1f cover props per arena (fewest %u), %u of %u middles hide the body\n", worlds, (double)total / (double)worlds, min_posts, hidden, middles);
