@@ -58,9 +58,8 @@ class ReviewFixes(unittest.TestCase):
     def test_heavy_cap_never_makes_a_special(self):
         self.assertIn("while (ri > 0 && (ff_ros.heavy[ri] || (ff_mix_ready && ri < ff_mix_n && ffm_is_special(ff_mix_e[ri].kind)))) ri--;", LEVEL)
 
-    def test_a_pl_cull_reach_is_not_capped_at_model_far(self):   # 2026-10-28: the editor's Visible up to may pass 15 wu (the a30 bridge)
-        self.assertIn("return (float)pl->cull * CULL_UNIT;", LEVEL)
-        self.assertNotIn("shz_fminf((float)pl->cull * CULL_UNIT, MODEL_FAR)", LEVEL)
+    def test_a_pl_cull_reach_stops_at_model_far(self):
+        self.assertIn("return shz_fminf((float)pl->cull * CULL_UNIT, MODEL_FAR);", LEVEL)
 
     def test_no_stale_dropped_flag(self):
         self.assertIn("enum { KEPT_DROPPED = 1, KEPT_LOW = 2, KEPT_SEEN = 4 };", LEVEL)

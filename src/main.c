@@ -426,6 +426,7 @@ int main(int argc, char **argv) {
         controls_dc_service_capture(&menu, &input);
         uint64_t now = timer_ms_gettime64();
         menu_sound_t event = menu_update(&menu, input, now);
+        if (menu_dev_image) halo_version_set_dev(1);   /* the title's unlock code (menu.c) turned it on: "Debug Mode" beside the build */
         audio_update(&menu, event);
         story_sync(&menu);
         osa_menu_want(OUTPOST_RELEASE && menu.page == PAGE_OP_BRIEFING ? (unsigned)menu.brief_n : 0u);   /* the contract's picture under the BRIEFING page (Cnn of story_art.pak), freed on any other page */
