@@ -119,7 +119,7 @@ class ReflectionWiringTests(unittest.TestCase):
         self.assertIn("if (chunk_order[k].d > far_sq)", world)
         self.assertIn("keep = 1.0f - detail_fade_at(world_env_fade", function("xform_world_env_chunk"))
         apply = function("video_apply_options")
-        for needle in ("env_refl = video_wall_shine[w];", "glass_refl = video_wall_glass[w];", "vehicle_refl = video_option(", "armour_refl = video_option(",
+        for needle in ("env_refl_set = video_wall_shine[w];", "glass_refl_set = video_wall_glass[w];", "vehicle_refl_set = video_option(", "env_caps_apply();", "armour_refl = video_option(",
                        "reflection_far = video_reflection_distance["):
             self.assertIn(needle, apply)
 

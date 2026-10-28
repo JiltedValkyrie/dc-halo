@@ -66,6 +66,7 @@ static int firefight_mode;   /* 2026-10-26 (e570570): preload_model_textures kee
 static uint32_t card_vram, motion_card_ram, max_part_vertices, max_chunk_vertices;
 static void *xf, *xf_out, *xf_argb, *xf_scr;
 static int tag_index_needs_open(void) { return 0; }   /* level.c: the tag names are whole here */
+static int campaign_gun_model(const model_t *m) { (void)m; (void)firefight_mode; return 0; }   /* level.c NO GUN CARDS: no gun here */
 static int asset_tagindex_open(const char *path) { (void)path; return 0; }
 static const char *map_file(const char *name) { return name; }
 static int render_buffers_alloc(uint32_t v) { (void)v; (void)xf; (void)xf_out; (void)xf_argb; (void)xf_scr; return 1; }   /* level.c: grows the five render buffers */
@@ -419,6 +420,7 @@ static placement_t *placements;
 static int cinema_mode; static unsigned stats_scene;
 static int firefight_mode;   /* FIREFIGHT: its held weapons are sprites (level.c ff_held_weapon_model); the campaign cards here are not */
 static int ff_held_weapon_model(uint32_t i) { (void)i; return 0; }
+static int campaign_gun_model(const model_t *m) { (void)m; return 0; }   /* level.c NO GUN CARDS: no gun here */
 static const char *path_static, *path_scripted;
 static FILE *fake_fopen(const char *path, const char *mode) {
     const char *real = strstr(path, "scripted_impostors") ? path_scripted : path_static;

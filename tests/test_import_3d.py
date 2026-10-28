@@ -152,7 +152,8 @@ class ImportFiles(Temp):
 class Overrides(Temp):
     def fake(self, d="characters/marine"):
         tag = mock.Mock(index=7)
-        tag.node = {"base map u scale": 1.0, "base map v scale": 1.0}
+        tag.node = {"base map u scale": 1.0, "base map v scale": 1.0, "shaders": [],
+                    "geometries": [{"parts": [{"vertex count": 3, "triangle count": 1, "shader index": -1}]}]}   # one drawn part G0_P0 (import_3d.original_parts)
         return tag, {7: d}
 
     def test_model_overrides_gate_on_manifest(self):

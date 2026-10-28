@@ -220,6 +220,7 @@ def setup_bitmaps(m, name):
     cbm.LIMIT["default"] = 1024
     cbm.HIRES_TEXTURE_LIMIT = 1024
     cbm.TINT.clear(); cbm.TINT.update(cbm.tint_table(m))
+    cbm.ENV_VQ = False   # the viewer keeps its raw sphere maps and every cube map (convert_bitmaps.py ENV_VQ)
     cbm.ENV_CUBES.clear(); cbm.ENV_CUBES.update(er.env_cube_tags(m))
     cbm.ALPHA_FROM_BUMP.clear(); cbm.ALPHA_FROM_BUMP.update(cbm.bump_alpha_table(m))
     cbm.VEHICLE.clear()

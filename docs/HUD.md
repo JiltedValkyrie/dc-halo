@@ -309,7 +309,20 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
   stand-in for the darker blurred outside, NOT an OpenCE value), the white ring, and for the sniper the green fill (30 %) inside. Sniper 112 triangles,
   148 with the green; pistol (16 segments per quarter) 72 + 136 = 208; no texture, zero VRAM; the dim covers 69 % (sniper) or 85 % (pistol) of the
   screen at constant alpha, fill cost not measured on hardware. `hud_game.c` `draw_scope`, under the crosshairs, only while zoomed with the sniper or
-  the pistol. The scope lines, ticks and zoom caption are the weapon's own HUD elements, unchanged.
+  the pistol. The scope lines, ticks and TARGET labels are the weapon's own HUD elements (see the next section); the zoom text 2x / 10x is its bitmap.
+
+## Sniper scope bars and TARGET labels without bitmaps (her decision 2026-10-27; code only, nothing booted)
+* OpenCE: the sniper's wphi (`weapons\sniper rifle\sniper rifle`) crosshairs, `interface/hud_weapon.c` `crosshairs_draw` :960 (item loop :1013-1322; map type gate
+  :1034 with `hud_layout.c` MAP_TYPE_FLAGS 3; zoom gates :1048-1052; NOT_A_SPRITE :1065 / :1232-1234; FLASHES :1080-1094; ZOOM frame :1096-1114): [0] AIM circle reticle and
+  [1] ZOOM "2x" / "10x" (`ui\hud\bitmaps\sniper\hud_reticles_scope`, 8 KB, kept); [2] AIM `sniper_scope_crosshairs2`, five NOT_A_SPRITE items zoomed only, tint
+  0x78000000: two 64x256 tick bars at x -189 / +189, two 128x8 side lines at -93 / +93, an 8x128 stalk at y +57; [3] / [4] the split screen set (`_sm`, use 2: never
+  drawn here); [5] `ui\hud\bitmaps\sniper\caption` at (63, 162): NOT a zoom caption but the readout labels "TARGET DISTANCE:" / "TARGET ELEVATION:", alpha 1
+  (invisible) until an autoaim lock, then 0x782896ff.
+* Dreamcast departure (VRAM, 125,440 B a sniper map: crosshairs2 71,680, `_sm` 20,992, caption 32,768): `hud_game.c` `sniper_bars_draw` draws [2]'s items as flat
+  alpha-blended quads at the bitmaps' measured shapes (original texels: the slab cols 26..37 rows 36..219 with chamfered ends at alpha 136 and 17 two-row ticks at
+  alpha 119, the side lines' row 3 line at 178 and cols 0..39 block at 78, the stalk's solid cols 1..5 rows 80..127 at 153 and faint col 3 at 19), alpha = tint alpha x
+  texel alpha, same gates and placements; `sniper_caption_draw` writes the two labels with the HUD small font at the same place, colour and gate. `level.c
+  hud_keep_mark` no longer uploads the three bitmaps. Not reproduced: the slab's white bevel, exact texel edges, the bitmap lettering.
 * Not done: the blur, the sniper's desaturation, split screen (the split masks `_sm` / `split`). The night vision green follows the port's definition
   (zoomed with the sniper), there is no toggle control. The first sniper version put the ring inside the black box; it now sits outside it, as in the mask.
 

@@ -1617,6 +1617,9 @@ def main(argv):
             blobs.append(0)
         rows.append((t.index, len(blobs), len(blob)))
         blobs += blob
+        import_rows = {k: i3.REPORTS[(name, t.index, k)] for k in ("model", "far", "arena", "xfar") if (name, t.index, k) in i3.REPORTS}
+        if import_rows:   # import/3d: part -> shader (bitmap) -> triangles / UV range of every imported mesh of this model (import_3d.check_part)
+            stats["import_3d"] = import_rows
         infos.append(stats)
     hdr = (8 + 12 * len(rows) + 31) & ~31
     pak = bytearray(b"DCMP" + struct.pack("<I", len(rows)))

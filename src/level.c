@@ -785,12 +785,7 @@ static int glass_refl = 1;
  * Balanced preset's most. Baked cutscenes and the ONI DATABASE viewer keep the setting; the Chief's armour and visor and the enemies' sheen are not capped.
  * env_caps_apply puts the cap on or off from the values video_apply_options read (env_refl_set ...); load_assets calls it again (cinema_mode may have changed). */
 static int env_refl_set = VIDEO_REFL_MEDIUM, glass_refl_set = 1, vehicle_refl_set = VIDEO_REFL_MEDIUM;
-static void env_caps_apply(void) {
-    const int full = cinema_mode || gallery_on;
-    env_refl = !full && env_refl_set == VIDEO_REFL_FULL ? VIDEO_REFL_MEDIUM : env_refl_set;
-    glass_refl = !full && glass_refl_set > 1 ? 1 : glass_refl_set;
-    vehicle_refl = !full && vehicle_refl_set > VIDEO_REFL_BASIC ? VIDEO_REFL_BASIC : vehicle_refl_set;
-}
+static void env_caps_apply(void);
 static const env_probe_t *env_probe_for(int entry);   /* the matcap's reflection map copies (defined with the world reflection) */
 static float matcap_cap = 1e30f;   /* the wall matcap pass's reach the vertex budget allows (draw_world_reflections) */
 
@@ -1639,6 +1634,9 @@ static void hud_keep_mark(uint32_t tag, unsigned data_index, void *user) {
     /* Nothing draws the scope screen effect or the motion sensor sweep either (docs/HUD.md: the PVR has no convolution, no sweep pass, no mask), yet
      * their bitmaps are in the sprite list: the pistol and sniper scope masks and the sweeper, 52 KB on a10 and about 308 KB on the maps with a sniper. */
     if (name && (strstr(name, "scope_mask") || strstr(name, "sweeper"))) return;
+    /* The sniper's zoomed bars and TARGET labels are drawn without their bitmaps (hud_game.c sniper_bars_draw / sniper_caption_draw, her decision 2026-10-27), and the
+     * split screen bars (_sm, wphi use 2) are never drawn here (hud_layout.c MAP_TYPE_FLAGS 3): 125,440 B on a30 / a50 / b40 / c40 / d20 never uploaded. */
+    if (name && (strstr(name, "sniper_scope_crosshairs") || !strcmp(name, "ui\\hud\\bitmaps\\sniper\\caption"))) return;
     int entry = find_entry(tag, (int)data_index);
     if (entry >= 0 && entries[entry].size) hud_keep[entry] = 1;   /* a size 0 stub has no texels to keep */
 }
@@ -2036,6 +2034,7 @@ static void xfar_load_meshes(void);
 static void xfar_load_cards(void);
 static int load_assets(const char *name) {
     char path[96];
+    env_caps_apply();   /* SPHERE MAP CAP: a baked cutscene keeps the full set, gameplay the capped one (the uploads below read it) */
     if (ram32_active((uint32_t)HW_MEMSIZE))   /* one row a load, only on a 32 MB mod console (ram32.h): what it lifts */
         printf("RAM MODE: 32 MB console detected: motion card cap %lu KB, sound block %lu KB\n",
                (unsigned long)(ram32_motion_card_ram_max((uint32_t)HW_MEMSIZE) / 1024), (unsigned long)(ram32_sfx_block_read_max((uint32_t)HW_MEMSIZE) / 1024));
@@ -3129,6 +3128,7 @@ static detail_fade_t world_env_fade;
  * matcap passes tint the shared chrome picture by it: its mean (BASIC, the enemies, the ridden vehicle) or a sample in the reflected world
  * direction (wall MEDIUM). */
 #define ENV_PROBES 16   /* 12 + the glass maps (a10: 4 glass cubes) */
+#define ENV_PROBE_DATA_INDEX 0xB2   /* bitmaps.pak: a VQ sphere map's 32 x 32 RGB565 twiddled probe row, same tag (agreed with 6f 2026-10-27); never uploaded */
 static struct { int entry; uint32_t tag; uint8_t state; env_probe_t probe; } env_probes[ENV_PROBES];   /* state 0 free, 1 ready, 2 unreadable */
 static unsigned env_probe_next;   /* round robin slot when the table is full */
 
@@ -3150,10 +3150,16 @@ static const env_probe_t *env_probe_for(int entry) {
         slot = (int)(env_probe_next++ % ENV_PROBES);
     static uint8_t level[ENV_PROBE_BYTES] __attribute__((aligned(32)));
     long off = env_probe_level_offset(e->side, e->fmt, e->flags, e->height, e->size);
+    uint32_t at = off >= 0 ? e->offset + (uint32_t)off : 0;
+    if (off < 0) {   /* a VQ sphere (no RGB565 mip chain): its derived 32 x 32 probe row (6f's convert_bitmaps.py, ENV_PROBE_DATA_INDEX): RGB565, twiddled, that one level only */
+        const int p = find_entry(e->tag, ENV_PROBE_DATA_INDEX);
+        const pak_texture *q = p >= 0 ? &entries[p] : NULL;
+        if (q && q->fmt == 1 && (q->flags & 1u) && !(q->flags & 2u) && q->side == ENV_PROBE_SIDE && !q->height && q->size >= ENV_PROBE_BYTES) { at = q->offset; off = 0; }   /* twiddled, not VQ */
+    }
     env_probes[slot].entry = entry;
     env_probes[slot].tag = e->tag;
     env_probes[slot].state = 2;
-    if (off < 0 || !read_at(pak, e->offset + (uint32_t)off, level, sizeof(level)))
+    if (off < 0 || !read_at(pak, at, level, sizeof(level)))
         return NULL;
     env_probe_build(&env_probes[slot].probe, level);
     env_probes[slot].state = 1;
@@ -13240,6 +13246,8 @@ static void draw_held_cards(uint32_t argb) {
             im = NULL;
         }
         if (!im || !m->card_mem || m->held_mesh) {   /* the atlas is not resident (VRAM), or the card lacks its additive blade (held_mesh): the weapon is its mesh */
+            const float mx = h->pos[0] - cam[0], my = h->pos[1] - cam[1], mz = h->pos[2] - cam[2];
+            if (mx * mx + my * my + mz * mz > FF_HELD_MESH_REACH * FF_HELD_MESH_REACH) continue;   /* NO GUN CARDS: the campaign's gun meshes stop at FIREFIGHT's reach too (the rocket launcher has no low geometry) */
             sh4der_phase = h->actor >= 0 ? 57u * (uint32_t)h->actor : 0u;   /* SH4DER-DC: each holder's sword out of step with the squad's */
             draw_weapon_mesh(h->model, h->pos, h->r);
             sh4der_phase = 0;
@@ -13610,11 +13618,19 @@ static void resolve_card_requests(void) {
         int verdict = impostor_card_verdict(&state);
         m->card_degraded = verdict == IMPOSTOR_CARD_DEGRADE;
         if (verdict != IMPOSTOR_CARD_DEGRADE) continue;
-        const char *name = asset_tag_name(m->tag);
-        printf("Card request degraded to mesh: %s (tag %lu): %s", name ? name : "?", (unsigned long)m->tag,
-               impostor_card_reason(&state));
-        if (state.clips_needed) printf(" (clips %u/%u)", state.clips_resident, state.clips_needed);
-        printf(", %lu KB atlas, %lu KB VRAM free\n", (unsigned long)(card_vram / 1024), (unsigned long)(pvr_mem_available() / 1024));
+        static uint32_t gun_said[16]; static unsigned gun_said_n;   /* NO GUN CARDS: a gun's request is expected to degrade: said once per gun, not every scene shot */
+        int said = 0;
+        if (campaign_gun_model(m)) {
+            for (unsigned k = 0; k < gun_said_n; k++) said |= gun_said[k] == m->tag;
+            if (!said && gun_said_n < 16) gun_said[gun_said_n++] = m->tag;
+        }
+        if (!said) {
+            const char *name = asset_tag_name(m->tag);
+            printf("Card request degraded to mesh: %s (tag %lu): %s", name ? name : "?", (unsigned long)m->tag,
+                   impostor_card_reason(&state));
+            if (state.clips_needed) printf(" (clips %u/%u)", state.clips_resident, state.clips_needed);
+            printf(", %lu KB atlas, %lu KB VRAM free\n", (unsigned long)(card_vram / 1024), (unsigned long)(pvr_mem_available() / 1024));
+        }
         free_cards(m);   /* its VRAM now belongs to the mesh textures */
         m->card_only = 0;
     }
@@ -16968,6 +16984,12 @@ static void shadow_options_set(int s) {
     shadow_mod_cmd = shadow_mod_on && shadow_volume_mode ? PVR_TA_CMD_MODIFIER : 0;   /* no modifier list since the level started: the discs */
 }
 
+static void env_caps_apply(void) {
+    const int full = cinema_mode || gallery_on;
+    env_refl = !full && env_refl_set == VIDEO_REFL_FULL ? VIDEO_REFL_MEDIUM : env_refl_set;
+    glass_refl = !full && glass_refl_set > 1 ? 1 : glass_refl_set;
+    vehicle_refl = !full && vehicle_refl_set > VIDEO_REFL_BASIC ? VIDEO_REFL_BASIC : vehicle_refl_set;
+}
 /* OBJECT SHADOWS in cutscenes at OBJECT DETAIL Performance (her decision 2026-10-27: "cutscenes run smoothly on Balanced"): FOGGY HILL (HIGH) while a cutscene runs (a baked
  * one, cinema_mode, or a scripted one in the level, cinematic_on), the player's own setting in play; OFF stays OFF. FOGGY HILL needs no modifier list and no VRAM
  * (menu.h VIDEO_SHADOW_DEFAULT), so the switch is free; shadow_cutscene_frame runs at each render_world. */
@@ -27390,7 +27412,7 @@ static void preload_model_textures(int heroes_only) {
     for(uint32_t i=0;i<model_count;i++) {
       if (cinema_mode && models[i].cinema_invisible) continue;   /* every actor and .pl row of it is hidden in this cutscene BSP */
       /* a weapon only actors hold is drawn as its card: no mesh textures unless a pickup of it lies in this BSP (a held_mesh sword is its mesh: preloaded) */
-      if (!cinema_mode && !firefight_mode && models[i].held_card && !models[i].held_mesh && !models[i].placement_mesh && !models[i].placement_card) continue;   /* FIREFIGHT / OUTPOST: hands draw the mesh */
+      /* (a weapon only actors hold was its card, so it skipped this; since NO GUN CARDS every gun is its mesh in the campaign: its textures preload, no first-sight hitch) */   /* FIREFIGHT / OUTPOST: hands draw the mesh */
       if (heroes_only && (!(models[i].character || models[i].hero || models[i].movie_star_model ||
                             model_mesh_requested(&models[i])) ||
                           (model_card_requested(&models[i]) && !model_mesh_requested(&models[i])))) continue;
@@ -30376,6 +30398,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
     memset(counts, 0, sizeof(counts));
     tex_cap_on = 0;
     gallery_on = 1;
+    env_caps_apply();   /* SPHERE MAP CAP: the viewer keeps the full set (video_apply_options ran before gallery_on) */
     jig_set_viewer_scale(JIG_VIEWER_SCALE);   /* the chest amplitude is 10 % of what AGE gives; the AGE itself is the player's (gallery.h) */
     gallery_bias = 0;
     gallery_ss = 1;
@@ -30644,6 +30667,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
     vmu_text_restore();
     loading_set_tick(NULL);
     gallery_on = 0;
+    env_caps_apply();   /* SPHERE MAP CAP: back to the gameplay cap */
     gallery_glow = GALLERY_GLOW_NORMAL;   /* the GLOW test mode never outlives the viewer */
     sh4der_white = 0;
     dyn_obj.count = 0;

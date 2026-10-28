@@ -172,6 +172,18 @@ VQ_INTERFACE = ("pistol_scope_mask", "pistol_scope_mask split", "hud_damage_arro
 #   alert_bkd: the backdrop of OpenCE's error / quit alert text boxes (port/assets/menus/ce/error.xml, main_menu.quit_select.xml): Xbox profile and
 #       save prompts, none exist here (the Dreamcast pause and quit boxes are its own).
 #   *_scope_mask*, hud_sweeper*: level.c hud_keep_mark never uploads them (no mask, no sweep pass on the PVR).
+# Reflection sphere maps (her ruling 2026-10-27: "chrome sphere maps to VQ, banding ok"): the 128 px sphere map of a cube bitmap is VQ + mips (about 7.5 KB, was 43,696 B raw RGB565),
+# except the Chief's (ENV_RAW_PATHS: his armour and visor, the sphere the first-person needler shares with the pickups and doors), which stay raw.  The matcap / probe colour used to be read from the
+# raw sphere's own 32 x 32 mip level (src/env_probe.h); a VQ sphere has none, so each carries a separate 2 KB raw probe entry (ENV_PROBE_DATA_INDEX, same tag, 32 x 32 RGB565 twiddled, no mips,
+# no VQ: the blob IS the level).  ENV_VQ is cleared by build_gallery.py (its viewer keeps the spheres as before).
+ENV_VQ = True
+ENV_PROBE_DATA_INDEX = 0xB2   # src/level.c env_probe_for: find_entry(tag, ENV_PROBE_DATA_INDEX) (0xB0 hero 512, 0xB1 gallery face original; 0xC0.. change colour copies)
+ENV_PROBE_SIDE = 32
+ENV_RAW_PATHS = ("characters\\cyborg\\bitmaps\\cubemap mirror surface", "characters\\cyborg\\bitmaps\\cyborg reflection armor", "levels\\b30\\bitmaps\\cube map forerunner interiors")
+# Sphere maps no model, world surface or glass of any map that has them reflects (census 2026-10-27 over models.json env records, senv and sgla / sotr shaders of the ten maps): the campaign pak leaves them out.
+ENV_UNUSED_PATHS = ("weapons\\pistol\\bitmaps\\pistol cubemap", "weapons\\plasma rifle\\bitmaps\\cubemap plasma rifle", "characters\\monitor\\bitmaps\\cube map monitor",
+                    "levels\\b30\\bitmaps\\cube map lift", "levels\\c10\\bitmaps\\cubemap swamp")
+ENV_PROBES = {}   # bitmap tag index -> the raw 32 x 32 probe blob of the VQ sphere map convert_tag just made (main writes it as a derived entry)
 KIND_CAMPAIGN, KIND_MP = "campaign", "mp"
 KINDS = (KIND_CAMPAIGN, KIND_MP)
 CAMPAIGN_UNUSED_SHELL = ("loading", "xdemos_wait", "postgame_carnage_report", "alert_bkd")
@@ -183,6 +195,8 @@ def skipped_for_kind(path, kind):
         return False
     low = path.lower()
     leaf = low.split(chr(92))[-1]
+    if ENV_VQ and low in ENV_UNUSED_PATHS:
+        return True
     if low.startswith("ui" + chr(92) + "shell" + chr(92)) and leaf in CAMPAIGN_UNUSED_SHELL:
         return True
     return "scope_mask" in leaf or leaf.startswith("hud_sweeper")
@@ -940,7 +954,11 @@ def convert_tag(m, tag, cc=None):
             grey_px = int(pack_pixels(np.array([[DETAIL_GREY, DETAIL_GREY, DETAIL_GREY, 0xFF]], np.uint8), FMT_565)[0])
         px = [pack_pixels(np.asarray(l), fmt) for l in levels]
         vq_ui = cat == "interface" and tag.path.lower().split(chr(92))[-1] in VQ_INTERFACE and side * (height or side) >= 64 * 64   # 32 px: codebook > raw
-        use_vq = side * (height or side) >= 32 * 32 and (cat not in ("interface", "env") or vq_ui) and tag.index not in GALLERY_RAW
+        env_vq = cat == "env" and ENV_VQ and tag.path.lower() not in ENV_RAW_PATHS
+        use_vq = side * (height or side) >= 32 * 32 and (cat not in ("interface", "env") or vq_ui or env_vq) and tag.index not in GALLERY_RAW
+        if env_vq and use_vq:   # the probe: the sphere's own 32 x 32 mip level, raw (a VQ sphere cannot be read back by src/env_probe.h)
+            small = [l for l in levels if np.asarray(l).shape[0] == ENV_PROBE_SIDE]
+            ENV_PROBES[tag.index] = twiddled_bytes(pack_pixels(np.asarray(small[0]), FMT_565)) if small else None
         flags = F_TWIDDLE | (F_MIPS if len(levels) > 1 else 0)
         if use_vq:
             blob = vq_encode(px, fmt, grey_px, VEHICLE_KMEANS_ITERS if veh else VQ_KMEANS_ITERS)
@@ -1206,6 +1224,13 @@ def main(argv):
                 p = out / "preview"
                 p.mkdir(exist_ok=True)
                 img.save(p / f"{t.index:04d}_{bi}_{t.path.replace(chr(92), '_')[-40:]}.png")
+        if ENV_PROBES.get(t.index):
+            blob = ENV_PROBES.pop(t.index)
+            while len(blobs) % 32:
+                blobs.append(0)
+            rows.append((t.index, ENV_PROBE_DATA_INDEX, len(blobs), len(blob), ENV_PROBE_SIDE, ENV_PROBE_SIDE, ENV_PROBE_SIDE, 0, FMT_565, F_TWIDDLE, 1))
+            blobs += blob
+            info["env_probe"] = {"data index": ENV_PROBE_DATA_INDEX, "side": ENV_PROBE_SIDE, "bytes": len(blob)}
         if t.index in SHEEN_MASKS:
             e = sheen_mask_entry(t)
             if e is not None:

@@ -101,6 +101,141 @@ def parse_obj(path, key_re, default=None):
     return {k: dict(v=v, vt=vt, vn=vn, faces=f) for k, f in objs.items() if f}
 
 
+class ImportMaterialError(ValueError):
+    """An imported model part that cannot be matched to a shader of the original model, has no UVs, or has UVs far outside the original part's
+    (docs/ASSETS.md "How an imported mesh gets its texture"): the model step stops, nothing is built from a guess."""
+
+
+REPORTS = {}   # (map id, model tag index, "model" | "far" | "arena" | "xfar") -> the part table rows of that model_overrides call (convert_models.py puts them in models.json "import_3d")
+UV_TILES = 1.0   # an imported part's UV box may reach this many tiles past the original part's box (tiling is allowed and reported, more is an error)
+
+
+def parse_obj_groups(path):
+    """-> (v, vt, vn, groups): the file's arrays and one group per run of faces under the same object / group name and `usemtl` name:
+    dict(name, mat, faces [(vi, ti, ni) x 3]).  Used by the model importer; the BSP importer keeps parse_obj."""
+    v, vt, vn, groups = [], [], [], []
+    name = mat = ""
+    cur = None
+    for line in Path(path).read_text(errors="replace").splitlines():
+        if not line or line[0] == "#":
+            continue
+        t = line.split()
+        k = t[0]
+        if k == "v":
+            v.append([float(x) for x in t[1:4]])
+        elif k == "vt":
+            vt.append([float(x) for x in t[1:3]])
+        elif k == "vn":
+            vn.append([float(x) for x in t[1:4]])
+        elif k in ("o", "g"):
+            name, cur = " ".join(t[1:]), None
+        elif k == "usemtl":
+            mat, cur = " ".join(t[1:]), None
+        elif k == "f":
+            if cur is None:
+                cur = dict(name=name, mat=mat, faces=[])
+                groups.append(cur)
+            corners = []
+            for tok in t[1:]:
+                f = (tok.split("/") + ["", ""])[:3]
+                corners.append(tuple((int(x) - 1 if int(x) > 0 else len(a) + int(x)) if x else -1 for x, a in zip(f, (v, vt, vn))))
+            for i in range(1, len(corners) - 1):
+                cur["faces"].append((corners[0], corners[i], corners[i + 1]))
+    v, vt, vn = (np.array(a, np.float32) if a else None for a in (v, vt, vn))
+    return v, vt, vn, groups
+
+
+def _short(dep):
+    return dep.tag.path.split("\\")[-1].lower() if dep is not None and dep.tag else ""
+
+
+def original_parts(n):
+    """The model's drawn parts: {(geometry, part): (shader index, shader short name, base bitmap tag index or None)}."""
+    import convert_bsp as cb   # lazy: convert_bsp imports this module
+    out = {}
+    for gi, g in enumerate(n["geometries"]):
+        for pi, p in enumerate(g["parts"]):
+            if not (p["vertex count"] and p["triangle count"]):
+                continue
+            si = p["shader index"]
+            sh = n["shaders"][si]["shader"] if 0 <= si < len(n["shaders"]) else None
+            out[(gi, pi)] = (si, _short(sh), cb.base_map(sh)[0] if sh else None)
+    return out
+
+
+def resolve_parts(n, path, groups, xfar=False):
+    """Which original part each OBJ group replaces: {(geometry, part): [groups]}.  In order:
+    1. the object / group name carries G<g>_P<p> (the exporter's own): that part; a `usemtl` that names ANOTHER shader of the model is an error;
+    2. `usemtl G<g>_P<p>`: that part;
+    3. `usemtl <shader short name>` (the last word of the original shader's tag path, any case): every part of the model that uses that shader;
+    4. _xfar.obj only, a single group with no such name or material: part 0 of every geometry (her one rock for a boulder's five permutations).
+    Anything else is an error, never ignored."""
+    parts = original_parts(n)
+    shaders = {v[1] for v in parts.values()}
+    res, problems = {}, []
+    loose = [g for g in groups if not (MODEL_RE.search(g["name"]) or MODEL_RE.search(g["mat"]) or g["mat"].lower() in shaders)]
+    for grp in groups:
+        mn, mm = MODEL_RE.search(grp["name"]), MODEL_RE.search(grp["mat"])
+        mat = grp["mat"].lower()
+        if mn or mm:
+            key = tuple(int(x) for x in (mn or mm).groups())
+            if key not in parts:
+                problems.append(f"{path.name}: object '{grp['name']}' material '{grp['mat']}' names G{key[0]}_P{key[1]}, which the original model does not have")
+                continue
+            if mn and mat and not mm and mat in shaders and mat != parts[key][1]:
+                problems.append(f"{path.name}: G{key[0]}_P{key[1]} uses shader '{parts[key][1]}' in the original but the OBJ says material '{grp['mat']}'")
+                continue
+            targets = [key]
+        elif mat in shaders:
+            targets = sorted(k for k, v in parts.items() if v[1] == mat)
+        elif xfar and len(loose) == 1:
+            targets = sorted(k for k in parts if k[1] == 0)
+            if not targets:
+                problems.append(f"{path.name}: no part 0 in the original model")
+                continue
+        else:
+            problems.append(f"{path.name}: object '{grp['name']}' (material '{grp['mat']}') matches no part: name it G<g>_P<p>, or use a material that is G<g>_P<p> or one of the original shaders "
+                            f"({', '.join(sorted(x for x in shaders if x))})")
+            continue
+        for key in targets:
+            res.setdefault(key, []).append(grp)
+    if problems:
+        raise ImportMaterialError("; ".join(problems))
+    return res
+
+
+def check_part(m, n, key, info, pos, uv, tris, path):
+    """One resolved part: -> (report row, problems).  info: original_parts()[key]; pos / uv / tris: the welded imported part."""
+    import convert_models as cm   # lazy
+    si, shader, bitmap = info
+    row = dict(part=f"G{key[0]}_P{key[1]}", shader=shader, bitmap=m.tags[bitmap].path.split("\\")[-1] if bitmap is not None and bitmap < len(m.tags) else None,
+               triangles=int(len(tris)), vertices=int(len(pos)))
+    problems = []
+    if uv is None:
+        if bitmap is not None:
+            problems.append(f"{path.name}: {row['part']} has no UVs but its shader '{shader}' has a base map")
+        return row, problems
+    row["uv"] = [round(float(x), 3) for x in (uv[:, 0].min(), uv[:, 0].max(), uv[:, 1].min(), uv[:, 1].max())]
+    if not np.isfinite(uv).all():
+        problems.append(f"{path.name}: {row['part']} has non-finite UVs")
+        return row, problems
+    if m is None:   # no map data (a host test's stub model): nothing to compare the UVs with
+        return row, problems
+    g = n["geometries"][key[0]]["parts"][key[1]]
+    ov, _ = cm.read_part(m, g)
+    us, vs = n["base map u scale"] or 1.0, n["base map v scale"] or 1.0
+    ou = ov["uv"][:, 0].astype(np.float64) / 32767.0 * us
+    ovv = 1.0 - ov["uv"][:, 1].astype(np.float64) / 32767.0 * vs   # the exporter's (and override's) OBJ v = 1 - stored v
+    box = (ou.min(), ou.max(), ovv.min(), ovv.max())
+    row["orig_uv"] = [round(float(x), 3) for x in box]
+    for axis, (lo, hi) in enumerate(((box[0], box[1]), (box[2], box[3]))):
+        a, b = row["uv"][2 * axis], row["uv"][2 * axis + 1]
+        if a < lo - UV_TILES or b > hi + UV_TILES:
+            problems.append(f"{path.name}: {row['part']} UV {'uv'[axis]} range {a}..{b} is more than {UV_TILES:g} tile outside the original part's {round(float(lo), 3)}..{round(float(hi), 3)} (shader '{shader}')")
+    row["tiled"] = bool(row["uv"][0] < box[0] - 1e-3 or row["uv"][1] > box[1] + 1e-3 or row["uv"][2] < box[2] - 1e-3 or row["uv"][3] > box[3] + 1e-3)
+    return row, problems
+
+
 def weld(obj, use_vt=True, use_vn=True, with_vi=False):
     """Unique (position, uv, normal) corners -> (positions, uvs|None, normals|None, triangle index array)[, OBJ v index per corner]."""
     table, corners, tris = {}, [], []
@@ -344,9 +479,25 @@ def model_overrides(m, tag, names, map_id="a10", far=False, arena=False, xfar=Fa
     n = tag.node
     us, vs = n["base map u scale"] or 1.0, n["base map v scale"] or 1.0
     res = {}
-    parsed = parse_obj(f, MODEL_RE, (0, 0) if xfar else None)
-    if xfar and set(parsed) == {(0, 0)}:   # one rock for every permutation: boulder_granite_* has five, each its own geometry; a far-far rock needs no variety
-        parsed = {(g, 0): parsed[(0, 0)] for g in range(len(n["geometries"]))}
+    v, vt, vn, groups = parse_obj_groups(f)
+    resolved = resolve_parts(n, f, groups, xfar)
+    parts = original_parts(n)
+    parsed, rows, problems = {}, [], []
+    for key, grs in resolved.items():
+        parsed[key] = dict(v=v, vt=vt, vn=vn, faces=[face for g in grs for face in g["faces"]])
+    for (gi, pi), obj in sorted(parsed.items()):
+        wpos, wuv, _, wtris = weld(obj)
+        if len(wtris):
+            row, bad = check_part(m, n, (gi, pi), parts[(gi, pi)], wpos, wuv, wtris, f)
+            rows.append(row)
+            problems += bad
+    if problems:
+        raise ImportMaterialError("; ".join(problems))
+    REPORTS[(map_id, tag.index, "xfar" if xfar else "arena" if arena else "far" if far else "model")] = rows
+    if rows:
+        print(f"  import/3d {tag.index} {d}: part -> shader (bitmap) -> triangles / UV range" + (" (xfar: one rock for every permutation)" if xfar else ""))
+        for r in rows:
+            print(f"    {r['part']} -> {r['shader'] or '?'} ({r['bitmap'] or 'no base map'}) -> {r['triangles']} triangles, UV {r.get('uv')}" + (" tiled past the original" if r.get("tiled") else ""))
     for (gi, pi), obj in parsed.items():
         pos, uv, nrm, tris = weld(obj)
         if not len(tris):
