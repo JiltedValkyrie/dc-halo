@@ -90,16 +90,20 @@ class RepresentationByteTests(unittest.TestCase):
         return rows, issues, applied, files
 
     def test_default_rows_are_byte_identical_to_the_old_32_byte_format(self):
+        # The row grew to 48 bytes for the halo block (bytes 32-47); its first 32 bytes are unchanged, and the halo
+        # block is all zero (no halo = brightness 0, the loader's gate) when no profile row sets one.
         _, _, _, files = self.rows_for(None)
         for rows in files.values():
             for packed in rows:
-                self.assertEqual(len(packed), 32)
-                model, *values, kind, rep = struct.unpack("<I6fBB2x", packed)
+                self.assertEqual(len(packed), 48)
+                self.assertEqual(packed[32:], bytes(16))
+                head = packed[:32]
+                model, *values, kind, rep = struct.unpack("<I6fBB2x", head)
                 if kind in (5, 6):   # machines and controls (doors, gates ...) are always written as Model, never a card
-                    self.assertEqual(packed[29], 1)
+                    self.assertEqual(head[29], 1)
                     continue
-                self.assertEqual(packed[29], 0)
-                self.assertEqual(packed, struct.pack("<I6fB3x", model, *values, kind))   # what the old writer produced
+                self.assertEqual(head[29], 0)
+                self.assertEqual(head, struct.pack("<I6fB3x", model, *values, kind))   # what the old writer produced
 
     def test_profile_rows_become_byte_29_in_every_bsp_that_lists_them(self):
         profile = cp.default_profile()
@@ -170,7 +174,7 @@ class RepresentationByteTests(unittest.TestCase):
         for short in ("a10a", "a10b"):
             packed = next(p for p in files[short] if struct.unpack_from("<I", p)[0] == 100 and p[28] == 0)
             self.assertEqual(struct.unpack_from("<H", packed, 30)[0], 123)
-            self.assertEqual(len(packed), 32)
+            self.assertEqual(len(packed), 48)
         packed = next(p for p in files["a10b"] if struct.unpack_from("<I", p)[0] == 101)
         self.assertEqual((packed[29], struct.unpack_from("<H", packed, 30)[0]), (2, 65535))
         untouched = next(p for p in files["a10a"] if p[28] == 5)
@@ -261,7 +265,7 @@ class RepresentationByteTests(unittest.TestCase):
         _, x, y, z, yaw, pitch, roll = struct.unpack_from("<I6f", packed)
         self.assertEqual((x, y, z), (5.5, 4.0, 7.0))
         self.assertAlmostEqual(yaw, np.pi / 2, places=5)
-        self.assertEqual((pitch, roll, len(packed)), (0.0, 0.0, 32))
+        self.assertEqual((pitch, roll, len(packed)), (0.0, 0.0, 48))
         plain = next(p for p in files["a10a"] if p[28] == 5)
         self.assertEqual(struct.unpack_from("<3f", plain, 4), (2.0, 2.0, 2.0))            # untouched rows are as before
 
@@ -284,6 +288,38 @@ class RepresentationByteTests(unittest.TestCase):
         self.assertEqual(profile["placements"], [])
         cp.set_placement_override(profile, "scenery", 0, 100, (1, 1, 1), None, cull_distance=0)
         self.assertEqual(profile["placements"], [])                                       # 0 means Default too
+
+    def test_halo_lands_in_bytes_32_to_47_as_quantized_fields(self):
+        """profile halo -> .pl bytes 32-47 (cp.HALO_STRUCT): u8 fixed-point fields, x/y/z tenths of a wu, top in flags bit 0."""
+        profile = cp.default_profile()
+        halo = {"brightness": 2.0, "size": 1.2, "feather": 0.25, "depth": 3.0, "hue": 90, "x": 0.5, "y": -1.0, "z": 2.0, "top": True}
+        cp.set_placement_override(profile, "scenery", 1, 101, (5, 5, 5), None, halo=halo)
+        rows, issues, applied, files = self.rows_for(profile)
+        self.assertEqual((issues, applied), ([], {}))                 # a halo-only row sets no representation byte
+        self.assertEqual(next(r for r in rows if r["id"] == "scenery:1")["pl_halo"]["hue"], 90.0)
+        packed = next(p for p in files["a10b"] if struct.unpack_from("<I", p)[0] == 101)
+        self.assertEqual(len(packed), 48)
+        fields = cp.HALO_STRUCT.unpack_from(packed, 32)
+        # brightness 2.0 of 2.0 -> 255, size 1.2 of 6.0 -> 51, feather 0.25 -> 64, depth 3.0 of 12.0 -> 64, hue 90 of 360 -> 64,
+        # top -> flags 1, offset (0.5, -1.0, 2.0) wu -> (5, -10, 20) tenths
+        self.assertEqual(fields, (255, 51, 64, 64, 64, 1, 0, 0, 5, -10, 20))
+        plain = next(p for p in files["a10a"] if p[28] == 5)
+        self.assertEqual(plain[32:], bytes(16))                       # rows without a halo keep the zero tail
+
+    def test_invalid_halo_is_reported_and_the_row_is_not_applied(self):
+        profile = cp.default_profile()
+        profile["placements"] = [{"kind": "scenery", "block_index": 0, "model_tag": 100, "pos": [1, 1, 1],
+                                  "representation": "card", "cull_distance": 12, "halo": {"brightness": 1, "hue": 9999}}]
+        rows, issues, applied, files = self.rows_for(profile)
+        self.assertEqual([i.code for i in issues], ["halo_invalid"])
+        self.assertEqual(applied, {})                                 # the whole row is skipped, its card and cull too
+        by_id = {r["id"]: r for r in rows}
+        self.assertIsNone(by_id["scenery:0"]["pl_halo"])
+        self.assertEqual(by_id["scenery:0"]["pl_cull"], 0)
+        for short in ("a10a", "a10b"):
+            packed = [p for p in files[short] if struct.unpack_from("<I", p)[0] == 100]
+            self.assertTrue(packed, short)
+            self.assertTrue(all(p[29] == 0 and p[32:] == bytes(16) for p in packed), short)
 
     def test_real_database_matches_the_inventory(self):
         database = ROOT / "assets_build/a10/placements.json"

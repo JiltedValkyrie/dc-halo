@@ -2707,3 +2707,23 @@ Her report: "the BSP issue is gone" on a30_a (the map that ran at 99.9 % heap wi
 - Smallest residency adaptation: baked cutscenes open the selected character-tier pak on their own load; in-level cinematics retain the gameplay pak. Chief/Cortana/Johnson tiers switch live. Cutscene rain/glow and the Low shadow fallback use CUTSCENE DETAIL. Gameplay visual rules stay on OBJECT DETAIL.
 - Save storage: byte 323 bits 5-7, value + 1; existing low debug bits preserved. Old preset matching recognizes previous draw distances throughout migration; custom settings inherit their object detail and retain draw distance.
 - Boot result: pending user boot of the numbered image. No emulator launched by agent.
+
+- Build prerequisite found during the clean rebuild: `import_3d.fit_uv` rejected the b30 holo display's legitimate exported -32768/32767 endpoint. It now validates the rounded signed-int16 values, matching `export_3d.py` and `level.c` UV decoding; no mesh or UV edits. Host NumPy performs offline quantization; SH4ZAM has no applicable Python signed-storage validation API. Endpoint and oversized-span regression tests pass (34 import tests).
+
+## Campaign FOV (2026-10-28)
+
+OpenCE trace (OPENCE_SOURCE): `camera/first_person_camera.c:first_person_camera_update` reads `game/player_control.c:player_control_get_field_of_view` (70-degree fallback, unit camera lens); `items/weapons.c:weapon_get_field_of_view` divides that base by zoom magnification. `camera/director.c:director_choose_camera` selects camera procedures separately; scripted lens remains on the existing `cutscene_focal` path (`render/render_cameras.c:render_camera_get_adjusted_field_of_view_tangent`, 0.85 tangent adjustment). SH4ZAM `shz_trig.h:shz_sincosf` supplies projection trig; no new handwritten trig.
+
+Dreamcast adaptation: campaign-only 40..90-degree horizontal base lens slider, one degree per step. Narrowing reduces visible scene work on this CPU-bound port; no measured speedup claimed. Performance / Balanced 60 degrees (user rounded the requested 59.5 up); Fidelity / Xtreme retain 70. Player zoom uses the chosen base; seated chase view uses it too. Cinematic/scripted lens, baked first-person cutscenes, gallery and firefight stay unchanged. Death camera retains OpenCE's ease but targets the selected gameplay lens (70 outside campaign). Optional HALOCFG byte 324 stores degrees, older preset saves inherit their preset lens, custom saves retain 70.
+
+Slider repeat uses elapsed milliseconds: immediate single step, 400 ms initial delay, 140 ms repeat; AGE no longer accelerates to five-value jumps. Existing shared directional repeat already covers menu sliders, keyboard arrows and controller directions. Boot pending user; no image built or emulator started.
+
+Viewer hold fix: `level.c:level_gallery` now repeats LEFT / RIGHT whenever the tuning panel has focus (previously only when KEY LIGHT was grabbed), at the same 400 / 140 ms timing. Picker navigation still repeats UP / DOWN only.
+
+UI source: `interface/ui_widget.c:widget_instance_process_one_event_recursive` converts a held D-pad event back to a press after `DPAD_EVENT_REPEAT_MILLISECONDS` (250 ms). Dreamcast menus use their existing elapsed-time 400 ms initial delay / 140 ms cadence; the custom viewer now shares that cadence. This custom panel has no OpenCE equivalent; no gameplay input rate changes.
+
+Additional camera trace: `camera/following_camera.c:following_camera_update` fixes the vehicle command lens at 70 degrees; `camera/dead_camera.c:dead_camera_new` sets the death lens to 70 and `dead_camera_update` emits it. Campaign slider replaces those base lenses as part of the same visible-scene budget adaptation; camera trajectories are unchanged.
+
+Validation: changed `level`, `menu`, `menu_draw`, `settings` objects compile with the Dreamcast KOS/SH4 toolchain. Windows host test helpers disable error dialogs and send CRT assertions to stderr; tests run serially. The starting user edits are preserved in the task backup under `build/`.
+
+Host result: 140 checks run serially, 138 pass. Two failures also reproduced against the starting snapshots: `test_gallery.WiringTests.test_cortana_glow_in_the_game` (expects three preset notes containing the old glow sentence; starting notes have two), and `test_gallery.WiringTests.test_gameplay_paths_unchanged_when_off` (starting `draw_models` already contains gallery text). Campaign preset, slider timing/bounds, save migration/round-trip, menu rendering/layout and import checks pass. No numbered image built; hardware/emulator boot pending user.

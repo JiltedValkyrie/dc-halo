@@ -205,7 +205,7 @@ def resolve_parts(n, path, groups, xfar=False):
 
 
 def fit_uv(uv, us, vs, label):
-    """The model stores UVs as int16 / 32767 of (u / base map u scale, (1 - v) / base map v scale): the stored value must lie in [-1, 1] (never clipped silently).  A part that sticks out is
+    """The model stores UVs as int16 / 32767 of (u / base map u scale, (1 - v) / base map v scale): the quantized value must fit signed int16 (-32768..32767, never clipped silently).  A part that sticks out is
     moved by WHOLE tiles (textures repeat, so it looks the same), one shift for the whole part so seams stay continuous.  -> (uv, (tiles in u, tiles in v)); ImportMaterialError when one
     part spans more than the range."""
     out = np.array(uv, np.float64)
@@ -213,14 +213,18 @@ def fit_uv(uv, us, vs, label):
     for axis, (scale, flip) in enumerate(((us, False), (vs, True))):
         w = (1.0 - out[:, axis]) if flip else out[:, axis]   # the value that is divided by the scale
         lo, hi = float(w.min()), float(w.max())
-        if lo >= -scale and hi <= scale:
+        # Test the actual stored integers: -32768 / 32767 is a valid
+        # endpoint emitted by the exporter, slightly below -1.
+        def fits(a, b):
+            return np.rint(a / scale * 32767) >= -32768 and np.rint(b / scale * 32767) <= 32767
+        if fits(lo, hi):
             shift.append(0)
             continue
-        if hi - lo > 2 * scale:
+        if np.rint(hi / scale * 32767) - np.rint(lo / scale * 32767) > 65535:
             raise ImportMaterialError(f"{label}: UV {'uv'[axis]} spans {hi - lo:.3f} (range {lo:.3f}..{hi:.3f}) but the model stores {-scale:g}..{scale:g}: split the part or scale its UVs")
         k = -int(round((lo + hi) / 2))
         for cand in (k, k - 1, k + 1):
-            if lo + cand >= -scale and hi + cand <= scale:
+            if fits(lo + cand, hi + cand):
                 k = cand
                 break
         else:

@@ -6,6 +6,7 @@ import re
 import sys
 import tempfile
 import unittest
+import warnings
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,7 +26,8 @@ DISC2_ONLY = ("gallery_opening.dcm", "gallery_long.dcm", "gallery_ending.dcm", "
 class Model(unittest.TestCase):
     def test_limits(self):
         self.assertEqual(stage_discs.CD_80MIN_SECTORS, 360_000)
-        self.assertEqual(stage_discs.DISC_LIMIT, 349_200)
+        self.assertEqual(stage_discs.CDR_SECTORS, 405_000)   # 800 MB class CD-R (90 minutes), her ruling 2026-10-28
+        self.assertEqual(stage_discs.DISC_LIMIT, 392_850)
         self.assertEqual(stage_discs.SESSION1, 11_700)
         self.assertEqual(stage_discs.SESSION2, 6_902)
 
@@ -117,9 +119,12 @@ class StagedFolder(unittest.TestCase):
 
     def test_both_discs_fit_a_cdr(self):
         p = stage_discs.plan(STAGED)
+        # The user's ruling 2026-10-28: an over-size disc does not fail the suite; it warns (the single Emulator / GDemu image is unaffected).
         for disc in (1, 2):
             sectors = stage_discs.disc_sectors(p[disc])
-            self.assertLessEqual(sectors, stage_discs.DISC_LIMIT, f"disc {disc}: {sectors} sectors, {sectors * 2048 / 1048576:.1f} MiB")
+            if sectors > stage_discs.DISC_LIMIT:
+                warnings.warn(f"WARNING: disc {disc} does not fit a CD-R: {sectors} sectors, {sectors * 2048 / 1048576:.1f} MiB, "
+                              f"{sectors - stage_discs.DISC_LIMIT} over the {stage_discs.DISC_LIMIT} limit", stacklevel=1)
 
     def test_maps_and_roots(self):
         p = stage_discs.plan(STAGED)

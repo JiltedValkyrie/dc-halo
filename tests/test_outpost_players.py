@@ -37,7 +37,7 @@ class Players(unittest.TestCase):
     def test_wiring(self):
         header, menu, draw = read("src/menu.h"), read("src/menu.c"), read("src/menu_draw.c")
         self.assertIn("static inline unsigned menu_ff_bots_seated(", header)
-        self.assertIn("m->op.bot[id].state == OPS_BOT_RECRUITED", header)
+        self.assertIn("ops_id_recruited(&m->op, id)", header)   # a recruited roster bot, or a kept friend (the Friend ID: ids 21..28)
         self.assertIn("menu_ff_players_max(m) > 1u", menu)
         self.assertIn("(now % top) + 1u", menu)
         self.assertIn("menu_ff_players_of(m, ffa_players_from_flags(m->ff_table.flags))", draw)
@@ -47,7 +47,7 @@ class Players(unittest.TestCase):
         self.assertEqual(draw.count("players_note[200]"), 1)
         note = draw[draw.index("if (OUTPOST_RELEASE) {   /* OUTPOST: only the bots she has recruited"):][:1500]
         self.assertNotIn("QUILL", note)   # no name is written into the OUTPOST note: the roster row's callsign is
-        self.assertIn("opr_rows[ids[i]].callsign", note)
+        self.assertIn("opr_rows[ids[i] < OPS_ROSTER ? ids[i] : 0].callsign", note)   # a friend (id 21..28) is named from the save: ops_import_name
         for word in (" wu", "triangle", " tris"):
             self.assertNotIn(word, note)
         self.assertIn("recruited bots seated on ROSTER", read("docs/MENU_LAYOUT.md"))

@@ -90,7 +90,7 @@ class Fixture:
             if rel != vbi.PACKAGE_REL:
                 put(r / rel, f"# {rel}\n", OLD)
         put(r / "tools/assets/jiggle_weights.py", "VERSION = 1\n", OLD)
-        put(self.disc / "devmode.bin", b"DEVM" + b"\0" * 2044, OLD)   # the dev flag file every fresh build carries (tools/devmode.py)
+        put(self.disc / "devmode.bin", b"RELS" + b"\0" * 2044, OLD)   # the flag file every build carries: a release (tools/devmode.py)
         put(r / "tools/assets/body_weights.py", "VERSION = 2\n", OLD)
         put(r / "tools/assets/story_art.py", "# story\n", OLD)
         put(r / "tools/extract-menu-graphics.py", "# menu\n", OLD)
@@ -179,10 +179,10 @@ class VerifyBuildInputsTests(unittest.TestCase):
             self.assertIn("Fix: ", line)
         return bad
 
-    def test_devmode_flag_is_required_and_must_be_dev(self):
+    def test_devmode_flag_is_required_and_must_be_release(self):
         (self.fx.disc / "devmode.bin").unlink()
         self.assertRefused("devmode.bin")
-        (self.fx.disc / "devmode.bin").write_bytes(b"RELS" + b"\0" * 2044)   # a release flag never comes out of a fresh build
+        (self.fx.disc / "devmode.bin").write_bytes(b"DEVM" + b"\0" * 2044)   # there are no dev builds: a DEVM flag never comes out of a build
         self.assertRefused("devmode.bin")
 
     def test_clean_fixture_passes_fast_with_no_warning(self):
@@ -261,6 +261,31 @@ class VerifyBuildInputsTests(unittest.TestCase):
         self.assertIn("python tools/assets/build_map.py --map b30 --only models,impostors,ff-terminal", line)
         a10 = next(line for line in bad if line.startswith("a10: models.pak"))
         self.assertIn("python tools/assets/build_map.py --map a10 --only models,impostors,custom-models,preferred-models", a10)
+
+    def test_stale_bake_steps_finds_what_the_refusal_names_so_the_build_can_repair_it(self):
+        # build_map.py --refresh-stale rebakes these before the compile (build-game.ps1), so make disc never refuses a stale bake
+        built = self.fx.built
+        self.assertEqual(vbi.stale_bake_steps(built, "a10", self.fx.root), [])
+        put(self.fx.root / "tools/assets/convert_models.py", "# convert_models, the weapon far tier\n", OLD)
+        put(self.fx.root / "tools/assets/convert_bitmaps.py", "# v2\n", OLD)
+        self.assertEqual(sorted(vbi.stale_bake_steps(built, "a10", self.fx.root)), ["bitmaps", "models"])
+        self.assertEqual(vbi.stale_bake_steps(built, "no_such_map", self.fx.root), [])   # nothing built: nothing stale
+        os.remove(built / "b30" / vbi.RECORD)   # no record at all: rebaking records it
+        self.assertIn("models", vbi.stale_bake_steps(built, "b30", self.fx.root))
+
+    def test_rebake_steps_is_the_list_inside_the_printed_command(self):
+        for name, steps in (("a10", ["models"]), ("a10", ["bitmaps"]), ("a10", ["matfx"]), ("b30", ["models"]), ("c40", ["bitmaps", "vehicle-collision"])):
+            want = vbi.rebake_steps(name, steps)
+            self.assertEqual(len(want), len(set(want)))
+            self.assertIn("--only " + ",".join(want), vbi.rebake_cmd(name, steps))
+        self.assertEqual(vbi.rebake_steps("a10", ["bitmaps"])[:2], ["bitmaps", "hud-sprites"])
+
+    def test_build_game_repairs_and_preflights_before_the_compile(self):
+        ps1 = (ROOT / "tools/build-game.ps1").read_text()
+        refresh, preferred = ps1.index("--refresh-stale"), ps1.index("apply_preferred_models.py")
+        self.assertLess(refresh, preferred)   # stale packs are rebaked before anything is applied to them
+        pre = ps1.index("verify_build_inputs.py")
+        self.assertLess(pre, ps1.index("$bash -lc \"bash '$script'"))   # the input check runs before make (the compile)
 
     def test_crlf_checkout_is_the_same_source(self):
         p = self.fx.root / "tools/assets/convert_models.py"
@@ -379,7 +404,7 @@ class VerifyBuildInputsTests(unittest.TestCase):
         for name in ("halo-dce-v0.3.8-b4.cdi", "out/halo-dce-v0.3.8-b3-majorissues.cdi", "halo-dce-v1.0.0-b12.cdi"):
             self.assertTrue(vbi.is_release(name), name)
         with mock.patch.dict(os.environ, {"DCE_RELEASE": ""}):
-            for name in ("halo-dce-dev.cdi", "out/gallery.cdi", "halo-dce.cdi", None):
+            for name in ("halo-dce-v0.3.8.cdi", "out/gallery.cdi", "halo-dce.cdi", None):
                 self.assertFalse(vbi.is_release(name), name)
 
     def test_main_refuses_with_exit_1_and_names_the_count(self):

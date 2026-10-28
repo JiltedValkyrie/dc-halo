@@ -138,7 +138,7 @@ class CutsceneFocalTests(unittest.TestCase):
         self.assertIn("focal=cutscene_focal(fov);", scene)
         render = self.function(src, "static void render(void) {")
         self.assertIn("focal=cutscene_focal(scam.cur[6]);", render)
-        self.assertIn("BASE_HALF_FOV", render)   # the seated chase camera keeps the player's field
+        self.assertIn("shz_sincosf(gameplay_half_fov())", render)   # the seated chase camera keeps the player's field (gameplay_half_fov: BASE_HALF_FOV, or the campaign slider)
         self.assertEqual(src.count("cutscene_focal("), 3)   # the definition and the two cutscene cameras, nothing else
 
     def test_frustum_is_opences(self):

@@ -100,8 +100,8 @@ int main(int argc, char **argv) {
             CHECK(d.doc.count >= 1 && d.doc.count <= OST_MAX_LINES);
             CHECK(px(d.doc.title) <= 300);
             for (unsigned i = 0; i < d.doc.count; i++) {
-                const char *tags[3] = { "WWW", "iii", "" };
-                for (int t = 0; t < 3; t++)
+                const char *tags[6] = { "WWWW", "iii", "", "HALO", "CUM1", "ANAL" };   /* the last three answer the pick lines (impressive, inappropriate, banned) */
+                for (int t = 0; t < 6; t++)
                     for (int f = 0; f < 2; f++) {
                         outpost_doc_line(&d.doc, i, tags[t], f, line, sizeof(line));
                         if (d.doc.lines[i].kind == OI_TEXT) {

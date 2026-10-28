@@ -14,6 +14,7 @@
 #include "hud_sound.h"
 #include "hud_sensor.h"
 #include "controls.h"
+#include "controls_ui.h"
 #include "level.h"
 #include "sfx.h"
 #include "weapon.h"
@@ -599,6 +600,7 @@ static const char *button_label(int icon) {
 static void put_text(dc_run_t *r, const char *text) { r->icon = -1; snprintf(r->text, sizeof(r->text), "%s", text); }
 
 static const controls_map_t *controls_map;   /* what the player's buttons do now: set every frame from the current scheme */
+static int keyboard_mouse;
 
 /* The first input an action is bound to (the primary slot, else the second). */
 static const controls_binding_t *primary(int action) {
@@ -676,6 +678,9 @@ static int expand_actions(const int *actions, int n, dc_run_t *out) {
  * the action the sentence is about: the icon's own sentence decides (the left stick can be "turn left and right" or "move forward and
  * backward"), so the message name is part of the lookup. */
 static int expand_icon(int data, const char *message, dc_run_t *out) {
+    const char *ui_text = controls_ui_icon_text(data, keyboard_mouse);
+    if (ui_text) { put_text(&out[0], ui_text); return 1; }
+    data = controls_ui_icon(data);
     static const int look4[] = { ACT_LOOK_UP, ACT_LOOK_DOWN, ACT_LOOK_LEFT, ACT_LOOK_RIGHT };
     static const int move4[] = { ACT_FORWARD, ACT_BACK, ACT_STRAFE_LEFT, ACT_STRAFE_RIGHT };
     static const int turn2[] = { ACT_LOOK_LEFT, ACT_LOOK_RIGHT }, pitch2[] = { ACT_LOOK_UP, ACT_LOOK_DOWN };
@@ -698,13 +703,12 @@ static int expand_icon(int data, const char *message, dc_run_t *out) {
     case 18: return expand_action(ACT_RELOAD, out);   /* action: OpenCE's X button, also reload */
     case 19: return expand_action(ACT_GRENADE, out);
     case 20: return expand_action(ACT_FIRE, out);
-    case 22: case 28: return expand_action(ACT_JUMP, out);
+    case 22: return expand_action(ACT_JUMP, out);
     case 23: return expand_action(ACT_MELEE, out);
     case 24: return expand_action(ACT_SWITCH_WEAPON, out);
     case 25: return expand_action(ACT_SWITCH_GRENADE, out);
     case 26: return expand_action(ACT_CROUCH, out);
     case 27: return expand_action(!strcmp(message, "moving_crouch_1") ? ACT_CROUCH : ACT_ZOOM, out);
-    case 29: put_icon(&out[0], 1); return 1;
     case 30: return expand_actions(move4, 4, out);
     case 31: return expand_actions(!strcmp(message, "tutorial_looking_2") ? pitch2 : look4, !strcmp(message, "tutorial_looking_2") ? 2 : 4, out);
     default: put_text(&out[0], "?"); return 1;
@@ -817,6 +821,12 @@ static void draw_messages(int now) {
                     count++;
                 }
                 else if (count < 18) count += expand_icon(raw[i].icon, message, &runs[count]);
+            }
+            /* a10 light_1 tutorial: the Dreamcast flashlight switches itself from nearby BSP luminance. */
+            if (!strcmp(message, "light_1")) {
+                count = 1;
+                runs[0].icon = -1;
+                snprintf(runs[0].text, sizeof(runs[0].text), "Flashlight turns on automatically in dark areas");
             }
             /* hud_messaging.c:1443: flashing help takes get_flash_color of the messaging colour from the flash start */
             uint32_t color = help_flash_on && swap_item < 0 && !veh_prompt ? hud_color_alpha(hud_flash_color(&g->messaging.color, help_flash_start, now))
@@ -1185,6 +1195,7 @@ void hud_game_frame(const hud_frame_t *f) {
 
 static void hud_game_frame_inner(const hud_frame_t *f) {
     controls_map = f->controls;
+    keyboard_mouse = f->keyboard_mouse;
     if (hud_game_ready() < 0) {   /* never hide a failure: say what could not be read */
         char text[96];
         snprintf(text, sizeof(text), "HUD: cannot read %s", fail_reason ? fail_reason : "assets");

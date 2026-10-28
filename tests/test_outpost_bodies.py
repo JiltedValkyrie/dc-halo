@@ -262,6 +262,104 @@ class Bones(unittest.TestCase):
                                 ("brow_inner", "brow_outer", "cheek", "eyelid_lower", "eyelid_upper", "lip_upper", "mouth", "lip_lower")]))
 
 
+class Grunt(unittest.TestCase):
+    """The grunt row (a refused callsign's player body; Halo: DCE DEPARTURE, docs/plans/OUTPOST.md "GRUNT"): the grunt's super low (far) mesh only, on the cyborg's rig, soles at
+    z = 0, the one fixed neon pink, drawn at its real size by a placement scale the tool measures and the header carries."""
+
+    def test_header_and_tool_agree(self):
+        import re
+        import outpost_bodies as ob
+        h = read("src/outpost_bodies.h")
+        self.assertEqual(ob.BODIES[8], ("GRUNT", "grunt", None))
+        self.assertIn("OB_GRUNT,", h)
+        self.assertEqual(int(re.search(r"#define OB_GRUNT_SCALE_PM (\d+)", h).group(1)), ob.GRUNT_SCALE_PM)
+        self.assertEqual(ob.GRUNT_PINK_ARGB, 0xFFFF10F0)
+        self.assertIn("static inline float ob_body_scale(int body) { return body == OB_GRUNT ?", h)
+        self.assertNotIn("OB_GRUNT", h.split("static const uint8_t ob_class_first")[1].split(chr(10))[0])   # no class starts at the grunt: no seed or squad slot reaches it
+
+    def test_pink_bake(self):
+        import numpy as np
+        from PIL import Image
+        import outpost_bodies as ob
+        rng = np.random.default_rng(1)
+        px = rng.integers(0, 256, (16, 16, 4), dtype=np.uint8)
+        out = np.asarray(ob.pink_bake(Image.fromarray(px, "RGBA"))).astype(int)
+        self.assertEqual(out.shape, (16, 16, 4))
+        self.assertTrue((out[..., 3] == px[..., 3]).all())            # alpha untouched
+        self.assertLessEqual(int(out[..., 1].max()), 0x10)            # the pink's green: never a lighter, whiter pixel
+        self.assertGreaterEqual(int(out[..., 0].min()), int(0.6 * 255) - 1)   # never darker than 60 % of the pink: neon, not a dull rose
+        self.assertGreaterEqual(int(out[..., 2].min()), int(0.6 * 0xF0) - 1)
+        self.assertLessEqual(int(out[..., 0].max()), 255)
+        self.assertGreater(int(out[..., 0].max()) - int(out[..., 0].min()), 20)   # the map's own light and dark survive
+
+    def test_stretch_bend_without_hands(self):
+        """The grunt's skeleton has the cyborg's first 17 nodes and no hands: the forearms (whose child is a hand node) keep their length, nothing raises."""
+        import numpy as np
+        import outpost_bodies as ob
+        def worlds(scale):
+            W = []
+            for i, par in enumerate(ob.CYB_PARENTS):
+                M = np.eye(4)
+                M[:3, 3] = [0.0, 0.01 * (i % 3), 0.05 * scale] if par >= 0 else [0.0, 0.0, 0.3 * scale]
+                W.append(M if par < 0 else W[par] @ M)
+            return np.array(W)
+        W_cyb, W_src = worlds(1.0), worlds(0.7)[:17]
+        bend, s = ob.stretch_bend(W_src, list(range(17)), [None] * 17, W_cyb, ob.CYB_PARENTS)
+        self.assertEqual(bend.shape, (17, 4, 4))
+        self.assertTrue(np.isfinite(bend).all())
+        self.assertGreater(s, 1.0)
+        for i in (15, 16):   # forearms: no child in the source, identity stretch: the bend is a rigid map of the scaled bind onto the cyborg's
+            R = bend[i][:3, :3] / s
+            self.assertTrue(np.allclose(R @ R.T, np.eye(3), atol=1e-6), i)
+
+    def test_row(self):
+        import struct
+        import numpy as np
+        src, why = _sources()
+        if src is None:
+            self.skipTest(why)
+        import outpost_bodies as ob
+        import convert_models as cm
+        entry, _map, _tag, blob, stats, maps, _ = ob.build_body(src, 8)
+        self.assertEqual(entry["index"], 0xFE08)
+        self.assertTrue(entry["hidden"])
+        self.assertEqual(stats["row_flags"], 4 | ob.ROW_BODY)
+        self.assertEqual(stats["triangles"], 342)   # the grunt's super low, base00 (the tag's "triangle count" fields count strip indices: 807)
+        self.assertEqual(stats["info"]["scale_pm"], ob.GRUNT_SCALE_PM)
+        self.assertEqual(len(maps), 3)   # arms and legs, torso, head and back; no colour copies, no swatch
+        self.assertNotIn("copies", stats)
+        nshaders, ngeom, nparts = struct.unpack_from("<3H", blob, 12)
+        self.assertEqual(ngeom, 1)       # ONE geometry: the far mesh is the only mesh, so no LOD logic in level.c
+        self.assertEqual(struct_unpack_parts(blob), nparts)
+        self.assertEqual(nshaders, 3)
+        offs = struct.unpack_from("<9I", blob, 36)
+        for k in range(nshaders):   # no change colour flag (the pink is baked in)
+            self.assertEqual(struct.unpack_from("<I", blob, offs[4] + k * 16 + 12)[0], 0, k)
+        # the node table is the cyborg's own 19 nodes (the Chief graph's node count)
+        self.assertIn(src.node_bytes, blob)
+        parts, _envs = _dcmd_parts(blob)
+        P, T, base = [], [], 0
+        for _sh, p, _n, t, _alts in parts:
+            P.append(p); T.append(t + base); base += len(p)
+        P, T = np.concatenate(P), np.concatenate(T)
+        vol = np.einsum("ij,ij->i", P[T[:, 0]], np.cross(P[T[:, 1]], P[T[:, 2]])).sum() / 6.0
+        self.assertGreater(vol, 0.0)   # outward winding
+        # skin: only nodes 0..16 (no hand node), the sole at z = 0
+        V = np.frombuffer(blob, cm.VOUT, struct.unpack_from("<I", blob, 20)[0], offs[7])
+        self.assertLessEqual(int(max(V["n0"].max(), V["n1"].max())), 16)
+        self.assertAlmostEqual(float(P[:, 2].min()), 0.0, delta=0.003)
+        # its real size: the bent body times the scale is the tag's own super low height
+        n = ob.h1_tag(src, ob.GRUNT).node
+        z = []
+        for region in n["regions"]:
+            perm = next(q for q in region["permutations"] if q["name"] == ob.GRUNT_PERM)
+            for part in n["geometries"][perm["super low"]]["parts"]:
+                if part["vertex count"] and part["triangle count"]:
+                    z.append(cm.read_part(src.h1(), part)[0]["p"].astype(float)[:, 2])
+        z = np.concatenate(z)
+        self.assertAlmostEqual(float(P[:, 2].max() - P[:, 2].min()) * ob.GRUNT_SCALE_PM / 1000.0, float(z.max() - z.min()), delta=0.02 * float(z.max() - z.min()))
+
+
 class Budget(unittest.TestCase):
     """docs/plans/OUTPOST.md 3.8: each body at its approved triangle count, the worst squad of four (four female marines) 3,384."""
 
@@ -270,7 +368,7 @@ class Budget(unittest.TestCase):
         h = read("src/outpost_bodies.h")
         rows = dict((n, int(t)) for n, t in re.findall(r'\{ "([A-Z ]+)", OB_CLASS_\w+, (?:\d+|OB_NO_ROW), (\d+) \}', h))
         self.assertEqual(rows, {"MARINE M MARCUS": 558, "MARINE M CHARLES": 558, "MARINE M CAP": 542, "MARINE F LAURA": 750, "MARINE F LORRAINE": 802,
-                                "MARINE F MICHELLE": 846, "SPARTAN F": 612, "SPARTAN M": 653, "SPARTAN F MARK VI": 819})
+                                "MARINE F MICHELLE": 846, "SPARTAN F": 612, "SPARTAN M": 653, "SPARTAN F MARK VI": 819, "GRUNT": 342})
         self.assertEqual(4 * max(rows.values()), 3384)
 
 

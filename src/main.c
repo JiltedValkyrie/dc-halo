@@ -284,7 +284,7 @@ static int om_of_page(const menu_t *m) {
         case PAGE_OUTPOST: return OM_HUB;
         case PAGE_FIREFIGHT: case PAGE_FF_SCORES: case PAGE_OP_STORY: case PAGE_OP_CONTRACTS: return OM_MISSIONS;
         case PAGE_OP_BRIEFING: return OM_CONTRACT;   /* the briefing is read over the title theme (outpost_music.h) */
-        case PAGE_OP_ROSTER: return OM_ROSTER;
+        case PAGE_OP_ROSTER: case PAGE_OP_IMPORT: return OM_ROSTER;
         case PAGE_OP_BASE: return OM_BASE;
         case PAGE_OP_CODEX: return OM_CODEX;
         case PAGE_OP_TALK: return OM_TALK;
@@ -304,7 +304,15 @@ static void outpost_run_setup(const ops_t *o) {
     for (unsigned k = 0; k < 3; k++) {
         cast[k + 1] = OV_NONE;
         if (ffa_slot_id[k] < 0) continue;
-        const opr_row_t *r = &opr_rows[ffa_slot_id[k]];
+        const int imp = ot_slot_import((int)k);
+        if (imp >= 0) {   /* a friend's imported bot (the Friend ID): the voice of its gender picked by its TAG, never opr_rows[id] (an import id is past the roster) */
+            char tag[OPS_TAG_LEN + 1];
+            const unsigned tl = oib_tag(&o->import[imp], tag);
+            cast[k + 1] = (uint8_t)ov_pick((unsigned)oib_female(&o->import[imp]), ob_crc32(tag, tl, 0));
+            continue;
+        }
+        if (ot_slot_roster((int)k) < 0) continue;
+        const opr_row_t *r = &opr_rows[ot_slot_roster((int)k)];
         const int v = ot_voice_of(r);
         cast[k + 1] = (uint8_t)(v >= 0 ? v : (int)ov_pick(opr_is_female(r), ob_crc32(r->callsign, strlen(r->callsign), 0)));
     }
@@ -437,7 +445,7 @@ int main(int argc, char **argv) {
             saved_ok = settings_save(&menu) == 0;
             menu.dirty = 0;
         }
-        if (menu.op_dirty && menu.page != PAGE_OP_PROFILE && menu.page != PAGE_OP_INTERESTS && menu.page != PAGE_OP_ROSTER && menu.page != PAGE_OP_BASE && menu.page != PAGE_OP_CODEX && menu.page != PAGE_OP_TALK && menu.page != PAGE_OP_BRIEFING) {   /* OUTPOST: your Spartan changed; written once the player has left the editing pages (a VMU write stalls) */
+        if (menu.op_dirty && menu.page != PAGE_OP_PROFILE && menu.page != PAGE_OP_INTERESTS && menu.page != PAGE_OP_ROSTER && menu.page != PAGE_OP_IMPORT && menu.page != PAGE_OP_BASE && menu.page != PAGE_OP_CODEX && menu.page != PAGE_OP_TALK && menu.page != PAGE_OP_BRIEFING) {   /* OUTPOST: your Spartan changed; written once the player has left the editing pages (a VMU write stalls) */
             outpost = menu.op;
             outpost_store();
             menu.op_dirty = 0;
@@ -536,7 +544,7 @@ int main(int argc, char **argv) {
                 static ost_doc_t story_doc;
                 if(story_data && ost_open(&story_img,story_data,story_n) && ost_load_doc(&story_img,(unsigned)menu.story_doc,&story_doc)) {
                     osa_select_doc((unsigned)menu.story_doc);   /* the reader's picture(s): OPEN-n, Cnn or END-n (outpost_story_art.h) */
-                    const int finished=level_outpost_reader_doc(&menu.video,&story_doc.doc,menu.op.tag,menu.op.gender==OPS_GENDER_FEMALE,menu.music_enabled?menu.music_volume*255/10:0);
+                    const int finished=level_outpost_reader_doc(&menu.video,&story_doc.doc,oc_label(menu.op.tag),menu.op.gender==OPS_GENDER_FEMALE,menu.music_enabled?menu.music_volume*255/10:0);
                     om_last=-1;   /* the reader gave the stream back at the title theme: the page asks for its song again */
                     if(finished && !od_read(&menu.op,(unsigned)menu.story_doc)) {   /* EARNED only: reading never raises the armour tier (the story chain does) */
                         od_mark_read(&menu.op,(unsigned)menu.story_doc);
@@ -547,7 +555,7 @@ int main(int argc, char **argv) {
                 free(story_data);
                 if(menu.page!=PAGE_OP_ARMOUR_UP) menu.page=PAGE_OP_CODEX;   /* back to the CODEX's ARCHIVE section */
             } else if(action==12) {   /* OUTPOST opening: after PROFILE was made, once (the tag and gender are hers) */
-                level_outpost_intro(&menu.video,menu.music_enabled?menu.music_volume*255/10:0,menu.op.tag,menu.op.gender==OPS_GENDER_FEMALE);
+                level_outpost_intro(&menu.video,menu.music_enabled?menu.music_volume*255/10:0,oc_label(menu.op.tag),menu.op.gender==OPS_GENDER_FEMALE);
                 om_last=-1;   /* same: the stream is back at the title theme */
                 menu.op.flags|=OPS_F_INTRO_SEEN;
                 od_mark_read(&menu.op,0);   /* the opening was watched: re-reading it from the CODEX earns nothing */
@@ -563,7 +571,7 @@ int main(int argc, char **argv) {
                 ot_clear();
                 menu.page=PAGE_OP_BASE;
             } else if(action==7) {   /* CREDITS (src/credits.h): the roll with its music at the music setting, then the main menu */
-                if(keep_audio) { level_outpost_intro(&menu.video,menu.music_enabled?menu.music_volume*255/10:0,"DBG",menu.debug_info==2); om_last=-1; }   /* DEBUG INFO on and god mode on: the OUTPOST opening instead (no creation screen exists yet; male, VERBOSE: female) */
+                if(keep_audio) { level_outpost_intro(&menu.video,menu.music_enabled?menu.music_volume*255/10:0,"DBG0",menu.debug_info==2); om_last=-1; }   /* DEBUG INFO on and god mode on: the OUTPOST opening instead (no creation screen exists yet; male, VERBOSE: female) */
                 else level_credits(&menu.video,menu.music_enabled?menu.music_volume*255/10:0);
                 menu.page=PAGE_MAIN;
             } else {

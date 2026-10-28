@@ -18,6 +18,21 @@ import import_3d as i3  # noqa: E402
 TRI = "v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 0 1\nvn 0 0 1\nvn 0 0 1\nvn 0 0 1\nf 1/1/1 2/2/2 3/3/3\n"
 
 
+class StoredUVRange(unittest.TestCase):
+    def test_exported_signed_endpoint_round_trips(self):
+        import numpy as np
+        uv = np.array([[-32768 / 32767, 1 + 32768 / 32767], [1, 0]], dtype=np.float32)
+        fitted, shift = i3.fit_uv(uv, 1, 1, "signed endpoint")
+        self.assertEqual(shift, (0, 0))
+        np.testing.assert_array_equal(fitted, uv)
+        stored = np.rint(np.stack([fitted[:, 0], 1 - fitted[:, 1]], axis=-1) * 32767)
+        np.testing.assert_array_equal(stored, [[-32768, -32768], [32767, 32767]])
+
+    def test_truly_unrepresentable_span_still_fails(self):
+        with self.assertRaises(i3.ImportMaterialError):
+            i3.fit_uv([[-1.01, 0], [1, 1]], 1, 1, "too wide")
+
+
 class Temp(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

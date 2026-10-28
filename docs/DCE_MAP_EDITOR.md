@@ -42,8 +42,8 @@ them again):
 3. **Delete removes it from the game** (Ctrl+Z brings it back). **Right click** (without moving the mouse) opens a menu.
 4. **Press Save** (Ctrl+S). The big chip turns green: *Saved - next game build uses it*. Orange means *Unsaved changes - not
    in the game yet*.
-5. **Press Build game** (Ctrl+B, or *Build > Build dev image*) to make the dev disc image `out/halo-dce-dev.cdi`, then try it
-   in the emulator. The editor never touches `out/halo-dce.cdi`.
+5. **Press Build game** (Ctrl+B, or *Build > Build game*) to make the game image, a new numbered file
+   `out/halo-dce-v<M.m.p>-b<N>.cdi` (the name the window shows), then try it in the emulator. Earlier numbered images are never overwritten.
 
 ## Workflow
 
@@ -81,11 +81,11 @@ them again):
    defaults...* (asks first, undoable) forgets every change. A bake that has to rebuild `cinematics.bin` (a model swap) does it
    from your **unsaved work**, and the bake dialog and the status line warn: a normal build bakes it again from the saved
    version, but `-SkipProfileBake` / `PROFILE_BAKED=1` would ship the unsaved file, so Save before using them.
-7. **Build game** (Ctrl+B, *Build > Build dev image*): saves first if needed, then runs `tools/build-game.ps1` in the
-   background (pinned-version bake, then `make disc`) with `CDI_OUT` forced to `<DC_OUT>/halo-dce-dev.cdi`. A log window shows
+7. **Build game** (Ctrl+B, *Build > Build game*): saves first if needed, then runs `tools/build-game.ps1` in the
+   background (pinned-version bake, then `make disc`) with `CDI_OUT` set to `<DC_OUT>/halo-dce-v<M.m.p>-b<N>.cdi`, the number
+   `tools/build_number.py name` gives (the window shows the same path). A log window shows
    it live (you can keep editing; closing the window does not stop it) and ends with **Done** or **Build failed** and the reason.
-   A second build is refused while one runs. The editor never promotes the image: copy `halo-dce-dev.cdi` to `halo-dce.cdi`
-   yourself when the dev image looks good. `make disc` and `python tools/assets/build_map.py --map a10` still work as before; the build
+   A second build is refused while one runs. The editor never copies or promotes an image. `make disc` and `python tools/assets/build_map.py --map a10` still work as before; the build
    writes placement overrides into `.pl` byte 29 and cutscene overrides into `cinematics.bin`.
 
 ## Remove from game (Delete)
@@ -158,6 +158,33 @@ A cutscene actor attached to a parent follows the parent (its own offset is igno
 the world up axis added to the yaw, which is exact for an upright object; a tilted one (pitch or roll) turns about the world
 axis in the game and about its own yaw in the editor, as `rotation()` differs from the editor (see the departures table).
 Rebuild after moving: actors need the cinematics step, level objects the placements step (*Build game* does both).
+
+## FX > Glow (a camera-facing light disc)
+
+A level object (any kind — scenery, a door, a vehicle, anything placed) can carry one **Glow**: a soft, camera-facing light
+disc, the same look the gallery viewer already draws on Cortana. It is under the **FX** heading in the Inspector, since more
+effects may join it there later.
+
+Tick **Glow** to give the selection one (it starts at a modest brightness); untick to remove it. With it on:
+
+| Field | What it does |
+|---|---|
+| **Brightness** | How strong the glow is. |
+| **Size** | Its radius, world units. |
+| **Feather** | The edge falloff: 0 a hard edge, 1 fully soft. |
+| **Pull forward** | World units it is pulled toward the camera, so it sorts correctly over whatever else is drawn there. |
+| **Colour** | Its hue, 0-360 degrees, the same ramp Cortana's own glow uses. |
+| **X / Y / Z** | Offset from the object's own position, world units. |
+| **Draw over everything** | Off (the usual choice): hidden by a wall or anything else in front of it. On: always shows. |
+
+**Copy glow** remembers the current selection's Glow (or that it has none); **Paste glow** gives every selected object that
+exact Glow. Since the same glow is often wanted on many objects, select them all and paste once rather than setting each by
+hand. The copy is session-only: it is not saved with the profile and does not go on the undo list, but every paste does.
+
+A selection with different Glows per object shows *mixed*; the panel is greyed with the reason when nothing selected can
+have one (a cutscene actor or a gameplay marker — Glow is a level-object field only, unlike Move it has no further
+restriction: a door or a named object can have one). Rebuild the placements step to see it in the game (*Build game* does
+this).
 
 ## Representation: what the three states mean
 
@@ -342,7 +369,7 @@ Viewport hotkeys (F, Home, G, L, B, 1..9, Ctrl+1..9) fire while the viewport **o
 you type in a field. **G** (Game view), **L** (labels: off / selected / all) and **B** (box select) are mirrored in the View menu and
 toolbar, which stay in sync with the keys. Window shortcuts all use
 modifiers: Ctrl+Z undo, Ctrl+Y or Ctrl+Shift+Z redo, Ctrl+S save (the next game build uses it), Ctrl+O versions, Ctrl+B build
-game (dev image), Ctrl+Shift+C / M / D show as flat picture / 3D model / Automatic, Delete remove from game (viewport and
+game, Ctrl+Shift+C / M / D show as flat picture / 3D model / Automatic, Delete remove from game (viewport and
 Outliner; not while you type in a field), F5 reload assets, F1 controls.
 Cutscene transport: **Alt+P** play/pause (real time, 30 ticks per second), **Alt+Left/Right** step one tick; *Pilot camera*
 looks through the cinematic camera at the playhead (read only).
@@ -413,6 +440,7 @@ What is authoritative for what the editor shows. Confirmed in source (`<OpenCE c
 | **Offset** (`offset`, `yaw_offset`) | an actor sits in a bad spot on the Dreamcast (collision / floor / scale of the port), the user's call | OP_OFFSET (cutscene actors, drawn pose only) / added to the `.pl` row position and yaw (level objects) | OpenCE places an object where the scenario says: `objects.c object_new_from_scenario` (3946-3950) copies `scenario_object->position` and `rotation` with no offset field; cutscene actor poses come from that placement plus the cinematic script / recordings (not traced function by function here). A moved level object also moves its collision in the game; doors, switches and script-named objects are refused. |
 | **Disabled AI spawn** (`spawns[].disabled`) | actor budget (`GP_MAX_ACTORS` 32 resident), the user's call | `a10.dccp` spawn flag bit 0; the spawn is never activated | OpenCE `encounters.c` places the squad; scripts here see it as never placed. |
 | **Per-instance detail for every model** (`lod`) | SH4 model vertex cost and the PVR vertex list (docs/PERF_NOTES.md); the user's visual / performance control | `src/placement_lod.h` in `draw_models`: Always low = far mesh, Always high = no automatic lowering while the object share has room; Automatic unchanged | OpenCE picks the LOD by projected size only (`models.c:1046-1050`); heroes and cinematic movie stars keep OpenCE's highest LOD. |
+| **Glow** (`halo`, FX > Glow) | the user's visual choice; no platform constraint of its own | reuses the gallery viewer's own camera-facing feathered disc (`sh4der_bloom_disc_feather`, `src/level.c gallery_halo_draw`), drawn per placement (`placement_halo_draw`) from `draw_models`'s one shared render path, so it shows in campaign, FIREFIGHT and OUTPOST alike, not only the viewer; `.pl` bytes 32-47 (`PL_ROW_BYTES` 48; a brightness byte of 0 is "no glow", the same cost as an older 32-byte `.pl` file) | OpenCE has no per-object sprite glow (`render_objects.c render_object_list` draws every object as its mesh only); drawn through the same frustum/cluster/reach culling and shared vertex budget (`verts_left`) as everything else `draw_models` shows, so a glow on a culled or budget-starved object simply does not draw that frame. |
 
 ## Troubleshooting
 
@@ -432,7 +460,7 @@ What is authoritative for what the editor shows. Confirmed in source (`<OpenCE c
   or set `MAPEDITOR_SETTINGS_FILE=some.ini` for a portable file. `help/getting_started_seen` remembers that the Getting
   started panel was closed (`--reset-settings` shows it again).
 - **Build game fails**: the log window's last lines say why (the same messages `tools/build-game.ps1` prints in a terminal:
-  KOS_BASE, Windows Python, profile bake prerequisites). It only ever writes `halo-dce-dev.cdi`.
+  KOS_BASE, Windows Python, profile bake prerequisites). It writes one new numbered image (`halo-dce-v<M.m.p>-b<N>.cdi`) per build.
 
 ## Files
 

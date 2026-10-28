@@ -171,6 +171,16 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
    glyph from `messaging_icons` (`hud_messaging.c` `render_state_bitmap` :522); the Dreamcast pad has no such buttons, and the glyph
    sheets (`hud_msg_icons` 128 KB + `hud_msg_icons_sm` 64 KB of ARGB4444) are VRAM the world needs, so they are never uploaded
    (2026-10-20; the `_sm` sheet only from the 2026-10-24 stub, `hud_game_each_texture` skips just the globals' `hud_msg_icons`). The legacy layout messages (`*_1l`) are used because the pad has no right stick by default.
+   Keyboard/mouse UI prompts use ENTER / BACKSPACE for accept / back (SPACE also accepts). The campaign tutorial now latches the
+   same accept edge as cinematic skip, including keyboard input, rather than only raw pad A. OpenCE trace:
+   `game/player_control.c` `player_control_action_test_check_reset_input_blob` calls `player_control_action_test_note`, then
+   latches `input->accept` / `input->back` for the script tests; `player_control_action_test_accept` reads that latch.
+   `interface/hud_messaging.c` `render_state_bitmap` resolves message icons from the messaging icon table.
+   Dreamcast adaptation: use the selected input scheme's text labels instead of Xbox glyphs; tutorial gates stay unchanged.
+   `hud_messaging.c` `enum hud_icon_type` defines 22 as Jump, 28 as Accept and 29 as Back: Accept always names the fixed UI key,
+   even when Jump is remapped. `controls_ui.h` shares the icon mapping and input edges with host tests. Accept and Back edges
+   are suppressed until release after pause/help screens and scene reloads. Escape remains the gameplay pause key; Backspace is
+   tutorial Back, so opening pause cannot answer a tutorial question.
 9. **Widescreen.** The video option squeezes x about the centre, as `rect()` does for everything else.
 10. **Margin.** OpenCE's HUD sits at the tag offsets from the screen edge and I found no safe-area handling in the source I traced.
     A television overscans that, so VIDEO > HUD MARGIN (default MEDIUM) moves every corner-anchored element in by 0, 12, 24 or 36

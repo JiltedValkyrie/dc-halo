@@ -54,8 +54,8 @@ typedef struct {
     uint8_t wheel_open, wheel_target;                  /* wheel_target: 0 all bots, 1..FFB_BOTS one bot */
     int8_t wheel_sel;                                  /* the wedge under the stick, -1 none */
     float wheel_x, wheel_y;                            /* the stick as last given (x right, y up), for the pointer */
-    /* the player's name in OUTPOST: the 3 character TAG (the player is not the Chief there); tag[0] == 0: FIREFIGHT, the bots say Chief and sir as written */
-    char tag[4];
+    /* the player's name in OUTPOST: the 4 character TAG (the player is not the Chief there); tag[0] == 0: FIREFIGHT, the bots say Chief and sir as written */
+    char tag[5];
     uint8_t female;
     uint8_t spartan;   /* OUTPOST FIREFIGHT with no TAG yet (no creation screen exists): the player is a Spartan volunteer, not the Chief, so the bots say "Spartan" where a line says "Chief" and the log names her SPARTAN (level.c sets it at the run's start; ffc_init leaves it 0) */
 } ffc_t;
@@ -103,15 +103,15 @@ static inline void ffc_copy_clean(char *out, size_t cap, const char *in) {
     }
     out[n] = 0;
 }
-/* OUTPOST: who the player is. tag: 3 characters A-Z / 0-9 (anything else is dropped, upper case), "" or NULL: back to FIREFIGHT (nothing is swapped). */
+/* OUTPOST: who the player is. tag: 4 characters A-Z / 0-9 (anything else is dropped, upper case), "" or NULL: back to FIREFIGHT (nothing is swapped). */
 static inline void ffc_set_player(ffc_t *c, const char *tag, int female) {
     int n = 0;
-    for (; tag && *tag && n < 3; tag++) {
+    for (; tag && *tag && n < 4; tag++) {
         char ch = *tag;
         if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 32);
-        if ((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')) c->tag[n++] = ch;
+        if ((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || (ch == '-' && (n == 1 || n == 2))) c->tag[n++] = ch;
     }
-    memset(c->tag + n, 0, 4u - (unsigned)n);
+    memset(c->tag + n, 0, 5u - (unsigned)n);
     c->female = female ? 1u : 0u;
 }
 /* The bots' lines say "Chief" to the player and "sir": in OUTPOST the player is a new Spartan, so "Chief" (and "Chief's") becomes the TAG and "sir" follows the player's gender
@@ -300,7 +300,12 @@ static inline int ffc_best_phrase(const char *text, const char *list) {
 }
 /* ---- the names a bot answers to ---- */
 /* The forms of one bot's name, lower case: ffc_names_make fills it from the bible, a test fills it by hand. */
-typedef struct { char call[16], colour[16], first[16], sur[16]; const char *nicks; } ffc_names_t;
+typedef struct {
+    char call[16], colour[16], first[16], sur[16]; const char *nicks;
+    /* a friend's imported bot only (the Friend ID, Halo: DCE DEPARTURE): the dash-free TAG ("xk7q") and the counter word ("b", "b0"), and the order of its counter (0 none, 1 "0" .. 36 "z"): two imports of one TAG
+     * are told apart by "xk7q b0"; the bare TAG names the lowest counter (ffc_named_in). Empty tag: not an import. */
+    char tag[8], ctr[4], nick[8]; uint8_t rank;
+} ffc_names_t;
 static inline void ffc_lower_copy(char *out, size_t cap, const char *in, size_t n) {
     size_t i = 0;
     for (; i < n && i + 1 < cap && in[i]; i++) out[i] = (char)(in[i] >= 'A' && in[i] <= 'Z' ? in[i] + 32 : in[i]);
@@ -308,6 +313,23 @@ static inline void ffc_lower_copy(char *out, size_t cap, const char *in, size_t 
 }
 static inline void ffc_names_make(int bot, ffc_names_t *n) {
     const int pe = ffc_persona(bot);
+    memset(n, 0, sizeof(*n));   /* every branch starts clean: the companion path read stale tag/ctr bytes in ffc_resolve_shared_tag */
+    if (pe >= FFB_BOTS && ffa_id_is_import(pe)) {   /* a friend's imported bot, "XK7Q-B0": dash free forms (the typed line loses its dashes: "xk7q-b0" is "xk7q" "b0"), see ffc_names_t */
+        memset(n, 0, sizeof(*n));
+        const char *s = ffa_slot_callsign[bot];
+        const char *dash = strrchr(s, '-');
+        const size_t tl = dash ? (size_t)(dash - s) : strlen(s);
+        size_t k = 0;
+        for (size_t i = 0; i < tl && k + 1 < sizeof(n->tag); i++) if (s[i] != '-') { const char c = s[i]; n->tag[k++] = (char)(c >= 'A' && c <= 'Z' ? c + 32 : c); }
+        n->tag[k] = 0;
+        for (size_t i = 0; dash && dash[1 + i] && i + 1 < sizeof(n->ctr); i++) { const char c = dash[1 + i]; n->ctr[i] = (char)(c >= 'A' && c <= 'Z' ? c + 32 : c); n->ctr[i + 1] = 0; }
+        { const char c = n->ctr[0] && n->ctr[1] ? n->ctr[1] : 0; n->rank = (uint8_t)(c >= '0' && c <= '9' ? 1 + (c - '0') : c >= 'a' && c <= 'z' ? 11 + (c - 'a') : 0); }
+        { size_t m = 0; for (size_t i = 0; s[i] && m + 1 < sizeof(n->call); i++) if (s[i] != '-') { const char c = s[i]; n->call[m++] = (char)(c >= 'A' && c <= 'Z' ? c + 32 : c); } n->call[m] = 0; }   /* "xk7qb0" */
+        if (k >= 3) memcpy(n->first, n->tag, k + 1);   /* a TAG of 3 or 4 characters names the bot like a first name (with prefixes) */
+        else { memcpy(n->nick, n->tag, k + 1); n->nicks = n->nick; return; }   /* 1 or 2 characters: only with a comma or colon after it, as any short nickname ("a" and "k7" are ordinary words) */
+        n->nicks = "";
+        return;
+    }
     if (pe >= FFB_BOTS) {   /* a roster bot: its callsign, and its full name's first and last word when the team gave one */
         memset(n, 0, sizeof(*n));
         ffc_lower_copy(n->call, sizeof(n->call), ffa_slot_callsign[bot], 15);
@@ -376,6 +398,37 @@ static inline int ffc_word_names(const ffc_names_t *n, const char *w, int sep) {
     }
     return 0;
 }
+/* The next word after position p (the first character past a delimiter): letters and digits, lower case, apostrophes ignored; "" when there is none. */
+static inline void ffc_peek_word(const char *p, char *w, size_t cap) {
+    size_t n = 0;
+    while (*p && !((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9'))) p++;
+    for (; *p && n + 1 < cap; p++) {
+        const char c = *p;
+        if (c >= 'A' && c <= 'Z') w[n++] = (char)(c + 32);
+        else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) w[n++] = c;
+        else break;
+    }
+    w[n] = 0;
+}
+/* A word that several bots answer to is dropped (named_in), except two or more imports that share one TAG and are all named by that bare TAG word (the Friend ID, Halo: DCE DEPARTURE): the next word picks
+ * the one whose counter word it is ("xk7q b0": XK7Q-B0), else the bare TAG names the lowest counter (XK7Q-B before XK7Q-B0 before XK7Q-B1). -> the single bot, or 0 when the ambiguity stays. */
+static inline unsigned ffc_resolve_shared_tag(const ffc_names_t *names, int count, unsigned hit, const char *w, const char *next) {
+    int best = -1;
+    unsigned exact = 0;
+    for (int b = 0; b < count; b++) {   /* only imports take part; the whole joined name ("xk7qb") beats being the prefix of another's ("xk7qb0") */
+        if (!(hit >> b & 1u)) continue;
+        if (!names[b].tag[0]) return 0;
+        if (strcmp(names[b].call, w) == 0) exact |= 1u << b;
+    }
+    if (exact && !(exact & (exact - 1u))) return exact;
+    for (int b = 0; b < count; b++) {
+        if (!(hit >> b & 1u)) continue;
+        if (strcmp(names[b].tag, w) != 0) return 0;   /* named by something else: stays ambiguous */
+        if (next[0] && names[b].ctr[0] && strcmp(names[b].ctr, next) == 0) return 1u << b;
+        if (best < 0 || names[b].rank < names[best].rank) best = b;
+    }
+    return best >= 0 ? 1u << best : 0u;
+}
 /* The bots a typed line names (a bit each) among `count` name tables. A word that names two bots names neither. */
 static inline unsigned ffc_named_in(const char *typed, const ffc_names_t *names, int count) {
     unsigned named = 0;
@@ -394,6 +447,7 @@ static inline unsigned ffc_named_in(const char *typed, const ffc_names_t *names,
                 w[n] = 0;
                 unsigned hit = 0;
                 for (int b = 0; b < count; b++) if (ffc_word_names(&names[b], w, ch == ',' || ch == ':')) hit |= 1u << b;
+                if (hit & (hit - 1u)) { char next[8]; ffc_peek_word(ch ? p + 1 : p, next, sizeof(next)); hit = ffc_resolve_shared_tag(names, count, hit, w, next); }   /* two imports of one TAG */
                 if (hit && !(hit & (hit - 1u))) named |= hit;
             }
             n = 0; over = 0;

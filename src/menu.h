@@ -5,6 +5,7 @@
 #include "firefight_bots.h"
 #include "outpost.h"        /* OUTPOST_RELEASE */
 #include "outpost_save.h"   /* the hub shows the save (HALOPOST) */
+#include "outpost_share.h"  /* the FRIEND ID row and the IMPORT page (docs/plans/OUTPOST_SHARE_CODE.md; Halo: DCE DEPARTURE) */
 #include "outpost_story.h"  /* ost_img_t: the briefing texts */
 #include <stdint.h>
 
@@ -12,7 +13,7 @@
 typedef enum { PAGE_TITLE, PAGE_MAIN, PAGE_CAMPAIGN, PAGE_SETTINGS,
                PAGE_CONTROLS, PAGE_GUIDE, PAGE_VIDEO, PAGE_PAUSE, PAGE_REMAP,
                PAGE_HELP, PAGE_VIDEO_CONFIRM, PAGE_VMU, PAGE_WIDE_TEST,
-               PAGE_SCHEME_ASK, PAGE_SCHEME_WARN, PAGE_FIREFIGHT, PAGE_FF_SCORES, PAGE_DISCOG, PAGE_FF_CODEX, PAGE_OUTPOST, PAGE_OP_PROFILE, PAGE_OP_INTERESTS, PAGE_OP_ROSTER, PAGE_OP_ARMOUR_UP, PAGE_OP_BASE, PAGE_OP_CODEX, PAGE_OP_TALK, PAGE_OP_REWARD, PAGE_OP_STORY, PAGE_OP_CONTRACTS, PAGE_OP_BRIEFING } menu_page_t;   /* PAGE_OUTPOST (OUTPOST_RELEASE): the hub opened by the main OUTPOST row: STORY, ROSTER, BASE, FIREFIGHT, CODEX, PROFILE */   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
+               PAGE_SCHEME_ASK, PAGE_SCHEME_WARN, PAGE_FIREFIGHT, PAGE_FF_SCORES, PAGE_DISCOG, PAGE_FF_CODEX, PAGE_OUTPOST, PAGE_OP_PROFILE, PAGE_OP_INTERESTS, PAGE_OP_ROSTER, PAGE_OP_ARMOUR_UP, PAGE_OP_BASE, PAGE_OP_CODEX, PAGE_OP_TALK, PAGE_OP_REWARD, PAGE_OP_STORY, PAGE_OP_CONTRACTS, PAGE_OP_BRIEFING, PAGE_OP_IMPORT } menu_page_t;   /* PAGE_OUTPOST (OUTPOST_RELEASE): the hub opened by the main OUTPOST row: STORY, ROSTER, BASE, FIREFIGHT, CODEX, PROFILE */   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
 enum { INPUT_UP=1, INPUT_DOWN=2, INPUT_LEFT=4, INPUT_RIGHT=8,
        INPUT_ACCEPT=16, INPUT_BACK=32,
        INPUT_TAB_PREV=64, INPUT_TAB_NEXT=128 };   /* the L and R triggers (PAGE_VIDEO's tabs) */
@@ -50,6 +51,7 @@ typedef struct {
     int reflection_distance;   /* index into video_reflection_distance[]: how far the world (environment) reflection pass draws */
     int anti_aliasing;    /* VIDEO_AA_*: OpenCE port display.anti_aliasing; 2X is the PVR's horizontal supersample (level.c level_pvr_fsaa). QUALITY
                            * sets 2X on every preset (the user's ruling 2026-10-20, Performance included 2026-10-20); applied when a level starts, like the resolution */
+    int campaign_fov;     /* Horizontal degrees, 40..90. Campaign gameplay only; HALOCFG byte 324. */
     int frame_rate;       /* FRAME RATE (VIDEO_FPS_*): 0 = 30 CAP (the default, OpenCE's rate), 1 = UNCAPPED. Not a QUALITY knob (no preset sets it). HALOCFG v34: byte 319 bit 7. level.c video_apply_options -> frame_pace.h */
     int age;              /* AGE 0..99 (0 = OFF; user 2026-10-22, "the DOA2 age slider"): a GENERAL intensity setting, stored in its own byte (HALOCFG v38); today it drives
                            * CHEST MOTION (secondary_motion.h age_to_chest, level.c jig_prepare). Default 30. Not a QUALITY knob: no preset sets it and changing it never reads CUSTOM */
@@ -104,8 +106,10 @@ enum { OP_ROW_STORY, OP_ROW_ROSTER, OP_ROW_BASE, OP_ROW_FIREFIGHT, OP_ROW_CODEX,
 #define MENU_TALK_LINE 96
 #define MENU_TALK_MAX 24
 enum { BASE_MSG_NONE, BASE_MSG_BOUGHT, BASE_MSG_SHORT, BASE_MSG_MAX, BASE_MSG_CLOSED, BASE_MSG_NOT_YET };   /* the card's status line after A */
-/* PAGE_OP_PROFILE (your Spartan, O4): TAG, COLOUR, GENDER, INTERESTS (PAGE_OP_INTERESTS), the five backstory picks, ROMANCE FLAVOUR, DONE */
-enum { PROFILE_TAG, PROFILE_COLOUR, PROFILE_GENDER, PROFILE_INTERESTS, PROFILE_FIELD0, PROFILE_ROMANCE = PROFILE_FIELD0 + OPS_BACKSTORY, PROFILE_DONE, PROFILE_ROWS };
+/* PAGE_OP_PROFILE (your Spartan, O4): TAG, COLOUR, GENDER, INTERESTS (PAGE_OP_INTERESTS), the five backstory picks, ROMANCE FLAVOUR, RANDOMISE (a new profile only), CHARACTER ID (shown once made), DONE.
+ * Once the profile is made (OPS_F_CREATED) only TAG and DONE can change; the other rows are shown dimmed.
+ * FRIEND ID (Halo: DCE DEPARTURE, docs/plans/OUTPOST_SHARE_CODE.md) sits under TAG and exists only once the profile is made: while creating it is neither drawn nor reachable, and the cursor steps over it. */
+enum { PROFILE_TAG, PROFILE_FRIEND, PROFILE_COLOUR, PROFILE_GENDER, PROFILE_INTERESTS, PROFILE_FIELD0, PROFILE_ROMANCE = PROFILE_FIELD0 + OPS_BACKSTORY, PROFILE_RANDOM, PROFILE_ID, PROFILE_DONE, PROFILE_ROWS };
 /* DISCOGRAPHY (src/discography.h, discog_player.h; main.c discog_host): the music player of the main menu, after FIREFIGHT. A Halo: DCE DEPARTURE, not OpenCE. Kill switch: 0 hides the row. */
 #define DISCOGRAPHY_MODE 1
 #define MAIN_ROWS (5 + GALLERY_MODE + FIREFIGHT_MODE + DISCOGRAPHY_MODE)
@@ -134,7 +138,7 @@ enum { VIDEO_TAB_DISPLAY, VIDEO_TAB_WORLD, VIDEO_TAB_OBJECTS, VIDEO_TAB_REFLECTI
        VIDEO_TABS_ALL };   /* DEBUG, COMPARE, TOOLS: dev images only (video_tab_count) */
 int video_tab_count(void);   /* VIDEO_TABS_ALL on a dev image, else VIDEO_TABS */
 typedef enum {
-    VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_HUD_MARGIN, VROW_DEFAULTS,    /* DISPLAY */
+    VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_DEFAULTS,    /* DISPLAY */
     VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_OBJECT_DISTANCE,                             /* WORLD */
     VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE, /* OBJECTS: the CHEST MOTION row (AGE) */
     VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS, /* REFLECTIONS */
@@ -144,7 +148,11 @@ typedef enum {
     VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE,                                               /* COMPARE */
     VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE                                                                              /* TOOLS (then UPFAILS) */
 } video_row_id_t;
-#define VIDEO_TAB_MAX_ROWS 6
+#define VIDEO_TAB_MAX_ROWS 7
+#define VIDEO_FOV_MIN 40
+#define VIDEO_FOV_MAX 90
+#define VIDEO_FOV_ANY (-1)
+static inline int video_preset_fov(int preset) { return preset < 2 ? 60 : 70; }
 #define VIDEO_FPS_CAP30 0
 #define VIDEO_FPS_UNCAPPED 1
 #define VIDEO_FPS_COUNT 2
@@ -354,6 +362,8 @@ typedef struct {
     discog_player_t dg_player;                 /* what plays; main.c discog_host applies it to the audio stream and reports the clock back */
     int ff_codex_row, ff_codex_scroll;   /* PAGE_FF_CODEX: the bot (0..FFB_BOTS - 1) and the first line of its profile shown; session only */
     ops_t op;                  /* OUTPOST: the session copy of the save (HALOPOST); main.c loads it at start (menu.op = outpost) and writes it back when op_dirty is set and the player has left the editing pages, and around a run */
+    char profile_tag_ok[OPS_TAG_LEN + 1];   /* PAGE_OP_PROFILE: the last callsign that was allowed; a page left with a not allowed one gets it back */
+    uint32_t profile_rnd;      /* PAGE_OP_PROFILE: the RANDOMISE generator (mixed from the player's presses, no clock in the menu) */
     int op_dirty, profile_row, profile_edit, profile_pos, int_row;   /* op changed; PAGE_OP_PROFILE: the highlighted row (PROFILE_*), the TAG being edited and its letter; PAGE_OP_INTERESTS: the highlighted interest (session only) */
     int au_old, au_new;        /* PAGE_OP_ARMOUR_UP: the tier before the run and the one it reached (outpost_armour.h OA_*); main.c sets them with the page after a run */
     int cdx_tab, story_row, story_doc, reward_next, au_next;   /* PAGE_OP_CODEX: 0 PEOPLE (the people), 1 ARCHIVE (the documents); story_row: the highlighted document (its id, 0..OD_DOCS - 1); story_doc: the document main.c reads (launch 11); PAGE_OP_REWARD and PAGE_OP_ARMOUR_UP: the page A goes on to (0: FIREFIGHT) */
@@ -362,7 +372,12 @@ typedef struct {
     uint8_t talk_topics[MENU_TALK_MAX], talk_choice[MENU_TALK_MAX], talk_who[MENU_TALK_LOG];   /* topic ids (outpost_chat.h OCT_T_*), the choices of a slot topic, who said each log line: 0 you, 1 the bot, 2 a note */
     char talk_log[MENU_TALK_LOG][MENU_TALK_LINE];
     int base_row, base_msg;    /* PAGE_OP_BASE: the highlighted row (a facility or BASE_ROW_PRACTICE) and the last answer (BASE_MSG_*; session only) */
-    int rost_row;              /* PAGE_OP_ROSTER: the highlighted roster row (0..OPS_ROSTER - 1; session only) */
+    int rost_row;              /* PAGE_OP_ROSTER: the highlighted roster row (0..menu_op_roster_rows - 1: the 21 people, one row per imported friend, then IMPORT; session only) */
+    /* PAGE_OP_IMPORT (the pad grid of a friend's FRIEND ID; session only): imp_code the symbols typed (imp_n of OPSH_SYMBOLS), imp_cell the cursor on the IMP_COLS x IMP_ROWS grid, imp_stage IMP_*, imp_err the last refusal (OPSH_E_*, 0 none),
+     * imp_slot the slot named by a duplicate or a send home, imp_row the highlighted slot of the full squad, imp_pending 1 when a decoded code waits for a free slot, imp_decoded that code. */
+    char imp_code[OPSH_SYMBOLS + 1];
+    int imp_n, imp_cell, imp_stage, imp_err, imp_slot, imp_row, imp_pending;
+    ops_share_t imp_decoded;
     int story_menu_row;   /* STORY: CONTINUE / CONTRACTS (session only) */
     int con_row, brief_n, brief_row, brief_from, launch_contract;   /* CONTRACTS: the highlighted contract (0..OPC_CONTRACTS - 1); PAGE_OP_BRIEFING: the contract shown (1..27), its row (BRIEF_ROW_*) and the page B returns to; launch_contract: the contract main.c starts with launch 13 (outpost_chain.h) */
     uint32_t con_present;      /* bit n - 1: contract n's map is on the disc in the drive (main.c contracts_present: map.bin found; refreshed when STORY opens and after a disc swap). A contract that is open but not present is still startable: START asks for the disc (disc_prompt_ensure) */
@@ -378,9 +393,37 @@ typedef struct {
     int save_present, save_map, save_difficulty, save_won;   /* a campaign save on the VMU (main.c reads its header): the CAMPAIGN page then offers CONTINUE */
     unsigned previous, direction;
     uint64_t repeat_at, hold_since;   /* hold_since: when the held direction started */
-    uint32_t held_ms;                 /* how long it has been held (a number slider steps faster after 700 ms: menu.c MENU_SLIDER_FAST_MS) */
+    uint32_t held_ms;                 /* how long the direction has been held */
     char load_error[160];             /* a failed level load, shown as a pop-up over the page until OK (menu_show_load_error); empty: none */
 } menu_t;
+/* PAGE_OP_IMPORT: the 64 case-sensitive symbols on a grid of 8 columns x 8 rows (cell k is opsh_alphabet[k]); the stages */
+#define IMP_COLS 8
+#define IMP_ROWS 8
+#define IMP_CELLS (IMP_COLS * IMP_ROWS)
+enum { IMP_GRID, IMP_CONFIRM, IMP_FULL, IMP_SENDHOME };   /* typing the code / the card of the decoded friend / the 8 held, pick one to send home / the last question */
+static inline int menu_profile_row_shown(const menu_t *m, int row) { return row != PROFILE_FRIEND || (m->op.flags & OPS_F_CREATED) != 0; }   /* PROFILE_FRIEND only once the profile is made */
+/* ROSTER rows: the OPS_ROSTER people, one row per imported friend (slot order), then the IMPORT row */
+static inline unsigned menu_op_roster_rows(const menu_t *m) { return OPS_ROSTER + ops_import_count(&m->op) + 1u; }
+static inline int menu_op_roster_import(const menu_t *m, int row) {   /* the import slot of a ROSTER row, -1 for a person or the IMPORT row */
+    int k = row - OPS_ROSTER;
+    if (k < 0) return -1;
+    for (int i = 0; i < OPS_IMPORTS; i++) if (m->op.import[i].flags & 1u) { if (k == 0) return i; k--; }
+    return -1;
+}
+static inline int menu_op_roster_row_of(const menu_t *m, unsigned slot) {   /* the ROSTER row of an import slot (0 when it is not held) */
+    int row = OPS_ROSTER;
+    for (unsigned i = 0; i < OPS_IMPORTS; i++) if (m->op.import[i].flags & 1u) { if (i == slot) return row; row++; }
+    return 0;
+}
+/* the name the friend being imported will have: the next free counter of its TAG, after the slot a send home frees when that is the step on screen */
+static inline void menu_imp_new_name(const menu_t *m, char out[8]) {
+    unsigned used[OPS_IMPORTS], n = 0, c = 0;
+    for (int i = 0; i < OPS_IMPORTS; i++) if ((m->op.import[i].flags & 1u) && !(m->imp_stage == IMP_SENDHOME && m->imp_pending && (unsigned)i == (unsigned)m->imp_slot) && !memcmp(m->op.import[i].tag, m->imp_decoded.tag, OPS_TAG_LEN)) used[n++] = m->op.import[i].counter;
+    for (; c <= OPS_COUNTERS; c++) { unsigned k = 0; while (k < n && used[k] != c) k++; if (k == n) break; }
+    char tag[OPS_TAG_LEN];
+    memcpy(tag, m->imp_decoded.tag, OPS_TAG_LEN);
+    opsh_name(tag, c, out);
+}
 /* FIGHT row: a side is offered when the disc can host it; QUARANTINE (side 2) only with OUTPOST_RELEASE */
 static inline int menu_ff_side_ok(const menu_t *m, int side) { return side >= 0 && side < MENU_FF_SIDES && (m->ff_sides >> side & 1u) && (OUTPOST_RELEASE || side < 2); }
 /* FIREFIGHT's PLAYERS row (OUTPOST_RELEASE): a match seats the recruited bots of the ROSTER seats, in seat order (outpost_team.h ot_apply's rule), so the row offers 1 + that many players and no more.
@@ -390,7 +433,7 @@ static inline unsigned menu_ff_bots_seated(const menu_t *m, uint8_t ids[OPS_SLOT
     if (!OUTPOST_RELEASE) return OPS_SLOTS;
     for (unsigned s = 0; s < OPS_SLOTS; s++) {
         const unsigned id = m->op.slot[s];
-        if (id < OPS_ROSTER && m->op.bot[id].state == OPS_BOT_RECRUITED) { if (ids) ids[n] = (uint8_t)id; n++; }
+        if (ops_id_recruited(&m->op, id)) { if (ids) ids[n] = (uint8_t)id; n++; }   /* a recruited roster bot (id < 21) or a kept friend (21..28): ot_apply seats both */
     }
     return n;
 }
@@ -467,6 +510,9 @@ int menu_help_lines(const char *text);
 /* The pad's part of the menu input (controls_dc.c adds START and the keyboard): D-pad and left stick for UP / DOWN / LEFT / RIGHT, A, B, the triggers for the tabs. With a second analog stick (PantherDC,
  * USB4Maple: controls_input_t.second_stick) the right stick UP / DOWN also gives UP / DOWN, the same threshold, in the menus only. One bit per direction, so the D-pad and the sticks never fire twice. */
 unsigned menu_pad_input(const controls_input_t *in);
+/* The keyboard's part of the menu input (controls_dc.c adds it when a keyboard is plugged in, as HID usages): the arrows, Enter or Space for A, Escape or Backspace for B,
+ * Q / PgUp and E / PgDn for the tabs. Any other key gives 0. */
+unsigned menu_key_input(const controls_input_t *in);
 /* A level load failed (main.c, after level_campaign / level_firefight): the whole text is shown as a pop-up until A, ENTER, START or B dismisses it. While it is up the page behind
  * gets no input (menu_update swallows every press but those). NULL or empty text shows nothing. */
 void menu_show_load_error(menu_t *m, const char *text);

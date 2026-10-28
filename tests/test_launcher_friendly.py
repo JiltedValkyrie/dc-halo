@@ -66,13 +66,13 @@ class ChecklistTests(Sandbox):
         exe.touch()
         out = self.root / "out"
         out.mkdir()
-        (out / "halo-dce-dev.cdi").touch()
+        (out / "halo-dce-v0.3.8-b1.cdi").touch()
         cfg = {"HALO_XISO": str(self.iso1), "HALO2_XISO": str(self.iso2), "FLYCAST_EXE": str(exe), "DC_OUT": str(out), "PLAY_MODE": "emulator"}
         with patch.object(launcher, "run_checks", return_value=[]):
             steps = launcher.checklist(cfg)
         self.assertTrue(steps[-1]["ready"])
         self.assertEqual(launcher.next_step(steps)["id"], "play")
-        self.assertIn("halo-dce-dev.cdi", {s["id"]: s for s in steps}["build"]["detail"])
+        self.assertIn("halo-dce-v0.3.8-b1.cdi", {s["id"]: s for s in steps}["build"]["detail"])
 
     def test_status_prints_the_checklist_and_a_next_line(self):
         code, text = run(launcher.cmd_status, None)
@@ -228,7 +228,7 @@ class PlayModeTests(Sandbox):
     def test_gdrom_needs_two_images_and_gdemu_one(self):
         out = self.root / "out"
         out.mkdir()
-        (out / "halo-dce-dev.cdi").touch()
+        (out / "halo-dce-v0.3.8-b1.cdi").touch()
         (out / "halo-dce-disc1.cdi").touch()
         self.assertTrue(self.steps(self.ready_cfg("gdemu"))["build"]["ok"])
         steps = self.steps(self.ready_cfg("gdrom"))
@@ -444,7 +444,7 @@ class WindowSaveTests(Sandbox):
         self.assertFalse([c for c in launcher.run_checks({**cfg, "PLAY_MODE": "emulator"}) if c[3] == "emulator" and c[0] == "FAIL"])
 
     def test_the_newest_build_is_not_pinned_but_a_chosen_image_is(self):
-        newest = self.root / "halo-dce-dev.cdi"
+        newest = self.root / "halo-dce-v0.3.8-b1.cdi"
         cfg = launcher.gui_config_to_save({"DC_IMAGE": "old.cdi", "KEEP": "1"}, {"HALO_XISO": " \"a\" "}, str(newest), newest)
         self.assertNotIn("DC_IMAGE", cfg)
         self.assertEqual(cfg["HALO_XISO"], "a")

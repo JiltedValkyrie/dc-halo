@@ -205,6 +205,7 @@ static int preset_of_v13(const video_t *v) {
 
 void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     memset(out, 0, SETTINGS_SIZE);
+    out[324] = (uint8_t)m->video.campaign_fov;
     memcpy(out, "HALO", 4);
     out[4] = VERSION;
     out[5] = (uint8_t)m->music_enabled;
@@ -265,9 +266,10 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         return -1;
     int version = data[4];
     if (version >= 2 && size < (version >= 38 ? (size_t)SETTINGS_SIZE_V38 : (size_t)SETTINGS_SIZE_V35)) return -1;   /* versions 2 to 4 share the 320 byte blob */
+    m->video.campaign_fov = VIDEO_FOV_ANY;
     m->unlocks = size >= SETTINGS_SIZE_V39 ? data[SETTINGS_SIZE_V38] & MENU_UNLOCK_MASK : 0;
     {   /* DEBUG (byte 322): OFF from a shorter save; menu_sanitize clears them again on a release image */
-        const uint8_t d = size > SETTINGS_SIZE_V39 ? data[SETTINGS_SIZE_V39] : 0, e = size >= SETTINGS_SIZE ? data[SETTINGS_SIZE_V39 + 1] : 0;
+        const uint8_t d = size > SETTINGS_SIZE_V39 ? data[SETTINGS_SIZE_V39] : 0, e = size >= 324 ? data[SETTINGS_SIZE_V39 + 1] : 0;
         m->video.debug_ship_cards = d & 1; m->video.debug_all_cards = (d >> 1) & 1; m->video.debug_upfails = (d >> 2) & 1;
         m->video.debug_ladder = (d >> 3) & 3;
         m->video.debug_bits = (((unsigned)(d >> 5) & 7u) | (unsigned)(e & 31) << 3) & ~(MENU_DBG_GOD | MENU_DBG_FREEZE);
@@ -481,6 +483,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     }
     if (version < 32) m->video.widescreen = m->video.widescreen ? VIDEO_SHAPE_169 : VIDEO_SHAPE_43;   /* the old on/off switch was 16:9 */
     menu_sanitize(m);
+    m->video.campaign_fov = VIDEO_FOV_ANY; /* Preset migrations precede the new lens byte. */
     if (version < 37) {   /* v37: the old Balanced (object distance 24 wu, FOGGY HILL, reflection distance 24 wu, the rest as the preset) takes the new one; any other mix stays */
         video_t w = m->video;
         if (w.object_distance == 2 && w.object_shadows == VIDEO_SHADOW_FOGGY_HILL && w.reflection_distance == 4) {
@@ -531,7 +534,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     }
     if (version >= 3) {   /* CUTSCENE DETAIL (2026-10-28, no version step): byte 323 bits 5-7 hold value + 1. 0 = a save from before it: the save that was a preset (the old
                            * Balanced: draw 40 %, Fidelity 75 %; their OBJECT DETAIL stays) takes the preset (the new draw distance and CUTSCENE DETAIL), any other mix keeps its OBJECT DETAIL for the cutscenes too (what it did) */
-        const int stored = version >= 38 && size >= SETTINGS_SIZE ? data[SETTINGS_SIZE_V39 + 1] >> 5 : 0;
+        const int stored = version >= 38 && size >= 324 ? data[SETTINGS_SIZE_V39 + 1] >> 5 : 0;
         if (stored >= 1 && stored <= VIDEO_DETAIL_LEVELS) m->video.cutscene_detail = stored - 1;
         else {
             m->video.cutscene_detail = m->video.object_detail;
@@ -544,6 +547,12 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
                 break;
             }
         }
+    }
+    if (version >= 38 && size >= SETTINGS_SIZE && data[324] >= VIDEO_FOV_MIN && data[324] <= VIDEO_FOV_MAX)
+        m->video.campaign_fov = data[324];
+    else {
+        const int preset = video_preset_of(&m->video);
+        m->video.campaign_fov = preset == VIDEO_PRESET_CUSTOM ? 70 : video_preset_fov(preset);
     }
     return 0;
 }

@@ -42,7 +42,7 @@ static uint8_t actor_vehicle[GP_MAX_ACTORS];
 static int actor_shooter(int a) { return a >= 0 && shooter[a]; }
 static int faction_hostile_to_player(unsigned f) { return f == 1; }   /* faction 1: Covenant */
 static int placement_may_card(const model_t *m, const placement_t *pl) { (void)m; return pl->representation == 2; }
-static float xfar_reach(void) { return 50.0f < far_gameplay ? 50.0f : far_gameplay; }   /* level.c XFAR_WU */
+#define XFAR_WU 50.0f
 static unsigned dbg_bits;   /* level.c DEBUG COMPARE (dev images): off here */
 #define MENU_DBG_ROCKS_OFF 32u
 #define CULL_UNIT 0.1f
@@ -69,6 +69,23 @@ int main(void) {
     far_gameplay = 43.2f; object_far = 55.0f; assert(near(object_reach(), 43.2f));   /* a30 Performance: 60% of 72 */
     far_gameplay = 72.0f; object_far = 36.0f;
 
+    /* Far scenery: complementary handoff, a fixed 50 wu (152 m) reach, world clip capped, never past 50 wu of OBJECT DISTANCE.
+     * Exercise both directions: alpha depends on distance, never travel history. */
+    object_far = 16.0f;
+    assert(near(xfar_reach(), 50.0f));
+    assert(near(xfar_alpha(13.6f * 13.6f), 0.0f));
+    assert(near(xfar_alpha(14.8f * 14.8f), 0.5f));
+    assert(near(reach_fade(object_reach(), 14.8f * 14.8f) + xfar_alpha(14.8f * 14.8f), 1.0f));
+    assert(near(xfar_alpha(16.0f * 16.0f), 1.0f));
+    assert(near(xfar_alpha(24.0f * 24.0f), 1.0f));
+    assert(near(xfar_alpha(46.25f * 46.25f), 0.5f));
+    assert(near(xfar_alpha(50.0f * 50.0f), 0.0f));
+    object_far = 36.0f; far_gameplay = 43.2f;
+    assert(near(xfar_reach(), 43.2f));
+    object_far = 55.0f; far_gameplay = 72.0f;   /* past XFAR_WU: no far form */
+    assert(object_reach() >= xfar_reach());
+    object_far = 36.0f; far_gameplay = 72.0f;
+
     /* the fade: opaque to 85% of the reach, alpha 0 at the reach */
     assert(near(reach_fade(36.0f, 30.0f * 30.0f), 1.0f));
     assert(near(reach_fade(36.0f, 36.0f * 36.0f), 0.0f));
@@ -78,6 +95,9 @@ int main(void) {
     /* props: the slider and the fade; not the seated Chief, not a cutscene; a .pl cull is its own reach, faded (2026-10-27) */
     assert(far_scenery(&prop) && !far_scenery(&seat));
     assert(near(object_reach_rule(&m, &prop, &fades), 36.0f) && fades);
+    m.xfar_self = 1;
+    assert(near(object_reach_rule(&m, &prop, &fades), 50.0f) && fades);
+    m.xfar_self = 0;
     placement_t culled = prop; culled.cull = 55;
     assert(near(object_reach_rule(&m, &culled, &fades), 5.5f) && fades);
     assert(near(placement_reach(&m, &culled, 0), 5.5f));
@@ -160,6 +180,7 @@ int main(void) {
         assert(near(placement_reach(&m, &dev, 0), MODEL_FAR) && near(placement_reach(&m, &dev, 1), MODEL_FAR));
         cinema_mode = 1; assert(object_reach_rule(&m, &dev, &fades) == 0.0f && !fades); cinema_mode = 0;
         placement_t dcull = dev; dcull.cull = 55; assert(near(object_reach_rule(&m, &dcull, &fades), 5.5f) && fades);
+        placement_t dfar = dev; dfar.cull = 300; assert(near(object_reach_rule(&m, &dfar, &fades), 30.0f) && near(placement_reach(&m, &dfar, 0), 30.0f) && fades);   /* 2026-10-28: Visible up to is not capped at MODEL_FAR (12 here) */
         placement_t dcard = dev; dcard.representation = 2; assert(object_reach_rule(&m, &dcard, &fades) == 0.0f && !fades);
     }
     /* enemy ships (user ruling 2026-10-21): OpenCE's z_far (map_far, past the shortened far clip), no fade (a fogged far card by then), crewed or not;
@@ -187,7 +208,7 @@ class ReachRuleTests(unittest.TestCase):
             self.skipTest("host C compiler unavailable")
         fade = re.search(r"^#define REACH_FADE .*$", LEVEL, re.M).group()
         cull = re.search(r"^#define CULL_UNIT .*$", LEVEL, re.M).group()
-        body = "\n".join(function(n) for n in ("object_reach", "far_scenery", "reach_fade", "vehicle_player_aboard", "vehicle_reach_exempt",
+        body = "\n".join(function(n) for n in ("object_reach", "far_scenery", "reach_fade", "xfar_reach", "xfar_alpha", "vehicle_player_aboard", "vehicle_reach_exempt",
                                                 "object_reach_rule", "placement_reach"))
         source = FIXTURE + fade + "\n" + body + "\n" + MAIN
         with tempfile.TemporaryDirectory() as folder:
@@ -200,6 +221,12 @@ class ReachRuleTests(unittest.TestCase):
 
 
 class WiringTests(unittest.TestCase):
+    def test_far_mesh_and_card_share_both_fades(self):
+        draw = function("xfar_draw")
+        self.assertIn("const float alpha = xfar_alpha(dist2);", draw)
+        self.assertIn("draw_fade = alpha < 1.0f ? alpha : 0.0f;", draw)
+        self.assertIn("draw_alpha = (uint8_t)(alpha * 255.0f);", draw)
+
     def test_slider_is_read_at_level_start_and_resume(self):
         apply = function("video_apply_options")
         self.assertIn("video_object_distance[video_option(video ? video->object_distance : -1, VIDEO_OBJECT_DISTANCE_COUNT,", apply)

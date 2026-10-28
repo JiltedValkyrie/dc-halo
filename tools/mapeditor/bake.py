@@ -12,8 +12,10 @@ The pure functions work without Qt; BakeRunner needs PySide6.QtCore.
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -159,7 +161,15 @@ def parse_progress(line: str) -> "ProgressEvent | None":
                          {k: v for k, v in data.items() if k not in known})
 
 
-DEV_IMAGE = "halo-dce-dev.cdi"       # the game build writes the DEV image only; halo-dce.cdi is promoted by hand (AGENTS.md)
+NUMBERED_IMAGE = re.compile(r"^halo-dce-v\d+\.\d+\.\d+-b\d+\.cdi$")   # every game image: halo-dce-v<M.m.p>-b<N>.cdi (AGENTS.md)
+
+
+def _build_number_module():
+    """tools/build_number.py loaded from its file (the one source of the numbered image name; no sys.path change)."""
+    spec = importlib.util.spec_from_file_location("build_number", ROOT / "tools" / "build_number.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 @dataclass
@@ -182,23 +192,24 @@ def _config_value(root: Path, key: str) -> str:
     return ""
 
 
-def dev_image_path(root: Path = ROOT) -> Path:
-    """Where the editor's game build writes: <DC_OUT>/halo-dce-dev.cdi (DC_OUT from the environment, config/config.local,
-    else <root>/out), the same default tools/build-game.sh uses."""
+def game_image_path(root: Path = ROOT) -> Path:
+    """Where the editor's game build writes: <DC_OUT>/<the numbered image name the next build gets> (DC_OUT from the environment,
+    config/config.local, else <root>/out), the same folder tools/build-game.ps1 uses. The name is tools/build_number.py name,
+    the same number the build stamps and records, so the path shown is the file written."""
     dc_out = os.environ.get("DC_OUT") or _config_value(root, "DC_OUT") or str(Path(root) / "out")
-    return Path(dc_out) / DEV_IMAGE
+    return Path(dc_out) / _build_number_module().image_name()
 
 
 def game_build_steps(root: Path = ROOT, command=None) -> list:
-    """The editor's 'Build game' (Build > Build dev image): tools/build-game.ps1 (pinned-version bake, then make disc) with
-    CDI_OUT forced to the dev image, so a config CDI_OUT can never make it overwrite halo-dce.cdi. `command` replaces the
-    argv (tests run a fake command; the real build never runs in tests)."""
-    out = dev_image_path(root)
-    if out.name != DEV_IMAGE:
-        raise ValueError(f"the editor only builds the dev image ({DEV_IMAGE}), not {out.name}")
+    """The editor's 'Build game' (Build > Build game): tools/build-game.ps1 (pinned-version bake, then make disc) with
+    CDI_OUT set to the numbered image the build will write (an earlier numbered image is never overwritten; a name that is not
+    numbered is refused). `command` replaces the argv (tests run a fake command; the real build never runs in tests)."""
+    out = game_image_path(root)
+    if not NUMBERED_IMAGE.match(out.name):
+        raise ValueError(f"the game build only writes a numbered image (halo-dce-v<M.m.p>-b<N>.cdi), not {out.name}")
     argv = list(command) if command else ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                                           str(Path(root) / "tools" / "build-game.ps1")]
-    return [BuildStep("Build the game (dev image)", "build", argv, {"CDI_OUT": str(out)})]
+    return [BuildStep("Build the game", "build", argv, {"CDI_OUT": str(out)})]
 
 
 def prerequisite_text(problems) -> str:

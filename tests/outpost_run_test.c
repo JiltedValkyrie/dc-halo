@@ -153,9 +153,9 @@ int main(void) {
         ffc_names_make(1, &names);
         CHECK(!strcmp(names.call, "reef") && !strcmp(names.first, "tamsin"));
         oct_mem_t mem;
-        o.last_result = OPS_RESULT_CLEARED; o.bot[5].flags = 0x0102; memcpy(o.tag, "ABC", 4);
+        o.last_result = OPS_RESULT_CLEARED; o.bot[5].flags = 0x0102; memcpy(o.tag, "ABCD", 5);
         ot_mem(&o, &mem);
-        CHECK(mem.last_result == 1 && mem.bot_flags[5] == 0x0102 && !strcmp(mem.tag, "ABC") && mem.romance);
+        CHECK(mem.last_result == 1 && mem.bot_flags[5] == 0x0102 && !strcmp(mem.tag, "ABCD") && mem.romance);
         mem.bot_flags[5] = 0x0103;
         ot_mem_store(&o, &mem);
         CHECK(o.bot[5].flags == 0x0103);

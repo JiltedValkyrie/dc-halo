@@ -366,17 +366,21 @@ class SourceRuleTests(unittest.TestCase):
     def test_the_skip_wiring_in_level_c(self):
         marker = "int start_edge = cin.start && !previous_start;"
         frame = LEVEL[LEVEL.index(marker) - 1200:LEVEL.index(marker)]
-        self.assertIn("(cin.pad>>PAD_A)&1u", frame)                                   # the menus' accept: pad A, Enter, Space (controls_dc.c controls_dc_menu_input)
-        self.assertIn("KEY_ENTER", frame)
-        self.assertIn("KEY_SPACE", frame)
-        self.assertIn("accept && !skip_accept_prev", frame)                          # an edge: a button held through the title screen does not skip
+        self.assertIn("controls_ui_edges(&cin,&campaign_ui_previous)", frame)   # the menus' accept: controls_ui.h, shared with the menus (pad A, Enter, Space)
+        ui = (ROOT / "src/controls_ui.h").read_text(encoding="utf-8")
+        self.assertIn("(in->pad & (1u << PAD_A))", ui)
+        self.assertIn("(in->keys[KEY_ENTER >> 3] & (1u << (KEY_ENTER & 7)))", ui)
+        self.assertIn("(in->keys[KEY_SPACE >> 3] & (1u << (KEY_SPACE & 7)))", ui)
+        self.assertIn("const unsigned edges = held & ~*previous;", ui)   # an edge: a button held through the title screen does not skip
+        self.assertIn("const int accept_edge=(ui_edges&CONTROLS_UI_ACCEPT)!=0;", frame)
         self.assertIn("accept_edge && skip_window && skip_saved && checkpoint_valid && !gameplay.player.dead", frame)
         self.assertIn("goto resident_revert;paused=5;break; }", frame)                                     # the death revert's path
         self.assertIn("else if(e.aux==CAMP_CAMERA_SKIP) { skip_window=(uint8_t)(e.arg!=0);skip_saved=0;campaign.reverted=0; }", LEVEL)
         self.assertIn("if(skip_window) skip_saved=1;", LEVEL)
         self.assertIn("campaign.saving=autosave.saving || autosave.completed;", LEVEL)   # game_saving holds until the write, so the saved thread waits at the wait
         self.assertIn("campaign.reverted=1;", LEVEL)
-        self.assertEqual(LEVEL.count("skip_accept_prev=1;"), 2)   # after the pause menu and the help screen: the accept that closed them is still held, not a fresh press
+        self.assertIn("campaign_ui_previous=CONTROLS_UI_ALL;   /* suppress held accept AND back from the help screen */", LEVEL)   # after the help screen: the accept that closed it is still held, not a fresh press
+        self.assertIn("campaign_ui_previous=CONTROLS_UI_ALL;   /* suppress held accept AND back from the pause menu */", LEVEL)   # and after the pause menu
         self.assertIn("checkpoint_valid=0;skip_window=skip_saved=0;", LEVEL)   # a new game or a map reset starts with no window
 
     def test_ai_update_freezes_when_inactive(self):

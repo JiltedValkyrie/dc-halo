@@ -70,7 +70,7 @@ MAIN MENU > FIREFIGHT > CODEX (README "FIREFIGHT"): the three bots with their ar
 
 ### The player's name in OUTPOST (2026-10-24)
 
-In FIREFIGHT the bots call the player "Chief" (95 times), "boss" (40) and "sir" (31): 165 of the bots' 1004 strings; 215 line variants change over both genders. In OUTPOST (docs/plans/OUTPOST.md) the player is a new Spartan with a 3 character TAG, never the Chief. `ffc_set_player(&chat, tag, female)` turns the
+In FIREFIGHT the bots call the player "Chief" (95 times), "boss" (40) and "sir" (31): 165 of the bots' 1004 strings; 215 line variants change over both genders. In OUTPOST (docs/plans/OUTPOST.md) the player is a new Spartan with a TAG of one to four characters, never the Chief. `ffc_set_player(&chat, tag, female)` turns the
 swap on; `ffc_push` then rewrites every bot line: the word "Chief" (and "Chief's") becomes the TAG, "sir" becomes "ma'am" for a female player (the case of the first letter kept), whole words only. "boss" is left alone (it is a word
 for anyone). One line is about the real Chief and stays as written: Quill's "Chief's biggest fan." (she admires the legend; canon-safe: the Master Chief is a public hero, missing in action in 2554). The codex texts keep their Chief
 sentences for the same reason (Reef thinks the Chief is the man they are all practising to be; Kiln calls him Chief and means it). The speaker label of the player is the TAG (`ffc_who_name_c`) in the chat panel, the CARNAGE REPORT's chat box and its players table. No new line; every substituted line

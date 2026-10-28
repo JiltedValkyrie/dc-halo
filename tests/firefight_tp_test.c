@@ -1,5 +1,6 @@
 /* Host test of src/firefight_tp.h (FIREFIGHT third person, TP2; Halo: DCE DEPARTURE). gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/sh4zam/include tests/firefight_tp_test.c -lm */
 #include <stdio.h>
+#include <float.h>
 #include <math.h>
 #include "firefight_tp.h"
 
@@ -8,6 +9,40 @@ static int failures;
 #define NEAR(a, b, e) (fabsf((a) - (b)) <= (e))
 
 int main(void) {
+    float max_blend_error = 0.0f, max_blend_scaled_error = 0.0f;
+    /* Compare the pre-SH4ZAM socket/blend arithmetic over signed positions,
+     * non-axis-aligned directions, endpoints, intermediate blends and aliasing. */
+    for (int n = -100; n <= 100; n++) {
+        const float muzzle[3] = { (float)n * 1.37f, (float)n * -0.29f, 1.1f };
+        const float forward[3] = { 0.36f, -0.48f, 0.8f };
+        float socket[3], alias[3] = { muzzle[0], muzzle[1], muzzle[2] };
+        fftp_socket_cam(muzzle, forward, FF_TP_SOCKET_BACK, socket);
+        fftp_socket_cam(alias, forward, FF_TP_SOCKET_BACK, alias);
+        for (int i = 0; i < 3; i++) {
+            CHECK(socket[i] == muzzle[i] - forward[i] * FF_TP_SOCKET_BACK);
+            CHECK(alias[i] == socket[i]);
+        }
+        for (int step = 0; step <= 16; step++) {
+            const float k = (float)step / 16.0f;
+            float pos[3] = { -2.7f, 0.13f * (float)n, 2.4f };
+            const float old[3] = { pos[0], pos[1], pos[2] };
+            fftp_cam_blend(pos, socket, k);
+            for (int i = 0; i < 3; i++) {
+                const float expected = old[i] + (socket[i] - old[i]) * k;
+                const float error = fabsf(pos[i] - expected);
+                const float scale = fmaxf(1.0f, fabsf(old[i]) + fabsf(socket[i]));
+                if (error > max_blend_error) max_blend_error = error;
+                if (error / scale > max_blend_scaled_error) max_blend_scaled_error = error / scale;
+                /* Fast-math may reassociate a cancellation: bound error by the
+                 * input magnitudes, rather than the possibly zero result. */
+                CHECK(error <= 4.0f * FLT_EPSILON * scale);
+            }
+            const float blended[3] = { pos[0], pos[1], pos[2] };
+            fftp_cam_blend(pos, pos, k);
+            for (int i = 0; i < 3; i++) CHECK(pos[i] == blended[i]);
+        }
+    }
+    printf("camera blend max error %.9g, scaled %.9g\n", (double)max_blend_error, (double)max_blend_scaled_error);
     /* the spring: the first step snaps; after a 1 wu jump it gets there in a few lags, never past it (critically damped), at any frame rate */
     for (int rate = 30; rate <= 60; rate += 30) {
         fftp_spring_t s = { 0 };
@@ -129,10 +164,31 @@ int main(void) {
         }
         CHECK(worst_turn < 1e-4f);                                       /* rotation: none */
         CHECK(drift < 1e-4f);                                            /* standing still: steady */
-        CHECK(trail > 0.25f && trail < 0.40f && trail <= FF_TP_LAG_MAX); /* running at 3 wu/s: a short trail you see yourself run in */
-        CHECK(settle >= 0.0f && settle <= 0.25f);                        /* stopping */
+        CHECK(trail > 0.35f && trail <= FF_TP_LAG_MAX + 1e-3f);          /* running at 3 wu/s: a little lag you feel (the lag is 0.2 s; the trail is held at FF_TP_LAG_MAX) */
+        CHECK(settle >= 0.0f && settle <= 0.5f);                         /* stopping: catches up within half a second */
         CHECK(overshoot < 1e-3f);                                        /* no oscillation */
         printf("camera %d fps: turn %.4f wu off, still drift %.4f, run 3 wu/s trail %.2f wu, stop settles %.2f s, overshoot %.4f\n", fps, (double)worst_turn, (double)drift, (double)trail, (double)settle, (double)overshoot);
+    }
+    {   /* the camera is close, over the shoulder (Mass Effect 2): explore 1.7 m behind, 0.6 m beside, 0.3 m up; aim closer (1 wu = 3.048 m) */
+        CHECK(FF_TP_BACK * 3.048f < 1.8f && FF_TP_RIGHT * 3.048f < 0.7f && FF_TP_UP * 3.048f < 0.35f);
+        CHECK(FF_TP_AIM_BACK < FF_TP_BACK && FF_TP_AIM_RIGHT <= FF_TP_RIGHT && FF_TP_AIM_UP <= FF_TP_UP);
+        CHECK(FF_TP_LAG >= 0.19f && FF_TP_LAG <= 0.25f);
+    }
+    {   /* zoomed, the camera sits on the weapon's firing socket: at k = 1 it is FF_TP_SOCKET_BACK behind the muzzle on the aim, so the camera's ray passes through the muzzle; at k = 0 it is the shoulder camera */
+        const float muzzle[3] = { 10.0f, 4.0f, 1.1f }, f[3] = { 0.0f, 1.0f, 0.0f };   /* aiming along +y */
+        float to[3], pos[3] = { 9.7f, 3.2f, 1.3f };
+        fftp_socket_cam(muzzle, f, FF_TP_SOCKET_BACK, to);
+        CHECK(fabsf(to[0] - 10.0f) < 1e-6f && fabsf(to[1] - (4.0f - FF_TP_SOCKET_BACK)) < 1e-6f && fabsf(to[2] - 1.1f) < 1e-6f);
+        const float shoulder[3] = { pos[0], pos[1], pos[2] };
+        fftp_cam_blend(pos, to, 0.0f);
+        CHECK(pos[0] == shoulder[0] && pos[1] == shoulder[1] && pos[2] == shoulder[2]);
+        fftp_cam_blend(pos, to, 1.0f);
+        CHECK(fabsf(pos[0] - to[0]) < 1e-6f && fabsf(pos[1] - to[1]) < 1e-6f && fabsf(pos[2] - to[2]) < 1e-6f);
+        const float d[3] = { muzzle[0] - pos[0], muzzle[1] - pos[1], muzzle[2] - pos[2] };   /* the muzzle lies on the camera's ray along f */
+        CHECK(fabsf(d[0]) < 1e-6f && fabsf(d[2]) < 1e-6f && d[1] > 0.0f);
+        float half[3] = { shoulder[0], shoulder[1], shoulder[2] };
+        fftp_cam_blend(half, to, 0.5f);
+        CHECK(fabsf(half[0] - 0.5f * (shoulder[0] + to[0])) < 1e-6f);
     }
     printf(failures ? "firefight_tp_test: %d FAILED\n" : "firefight_tp_test: ok\n", failures);
     return failures != 0;

@@ -7,6 +7,12 @@
 
 #include <stdint.h>
 
+/* The ids a friend's imported bot (outpost_save.h OPS_ID_IMPORT0 .. +7, the Friend ID, a Halo: DCE DEPARTURE) takes in ffa_slot_id: 21..28, past the 21 roster rows. Such an id is NEVER a roster row: opr_rows[] and
+ * the roster-sized chat arrays must not be indexed with it (outpost_team.h ot_slot_roster / ot_slot_import answer which kind a slot is; outpost_team.h pins the numbers to the save's). */
+#define FFA_ID_IMPORT0 21
+#define FFA_IMPORTS 8
+static inline int ffa_id_is_import(int id) { return id >= FFA_ID_IMPORT0 && id < FFA_ID_IMPORT0 + FFA_IMPORTS; }
+
 extern const char *ffa_slot_callsign[3];
 extern const char *ffa_slot_full[3];     /* the full name, for the names she may type (NULL: the callsign only) */
 extern uint32_t ffa_slot_argb[3];        /* the armour colour (0: the slot's own table colour) */

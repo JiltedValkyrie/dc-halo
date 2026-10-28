@@ -520,10 +520,11 @@ class BuildScriptTests(unittest.TestCase):
         self.assertIn('"$(PYTHON)" tools/scrub_build_identity.py', rule)
         self.assertIn('"$(PYTHON)" tools/disc_sort.py', rule)
 
-    def test_dev_image_stays_the_default_output_and_follows_dc_out(self):
+    def test_default_image_is_the_next_numbered_name_and_no_dev_name_is_left(self):
         ps1 = (ROOT / "tools/build-game.ps1").read_text()
-        self.assertNotIn('$env:CDI_OUT = "', ps1)   # defaulting happens in build-game.sh, after DC_OUT is converted
-        self.assertNotIn("halo-dce.cdi", ps1.replace("halo-dce-dev.cdi", ""))
+        self.assertIn('build_number.py" name', ps1)   # the default name comes from the build number, not a fixed file name
+        self.assertNotIn("halo-dce-dev", ps1)
+        self.assertNotIn("halo-dce.cdi", ps1)
         self.assertIn("PROFILE_BAKED", ps1)
         self.assertIn("numpy", (ROOT / "tools/assets/cutscene_baking.py").read_text())
 
@@ -549,10 +550,15 @@ class BuildScriptTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         return done.stdout.strip().splitlines()[-1]
 
-    def test_dev_image_default_lives_in_dc_out_and_cdi_out_overrides(self):
-        self.assertEqual(self.run_build_sh(), "CDI_OUT=out/halo-dce-dev.cdi")
+    def test_numbered_default_lives_in_dc_out_and_cdi_out_overrides(self):
+        # the number comes from docs/BUILDS.md and src/version.h, so only the shape of the name is pinned here
+        default = self.run_build_sh()
+        self.assertTrue(default.startswith("CDI_OUT=out/halo-dce-v"), default)
+        self.assertTrue(default.endswith(".cdi"), default)
+        self.assertNotIn("dev", default)
         out = self.run_build_sh(DC_OUT="Z:/example-out")
-        self.assertTrue(out.endswith("/example-out/halo-dce-dev.cdi"), out)
+        self.assertIn("/example-out/halo-dce-v", out)
+        self.assertTrue(out.endswith(".cdi"), out)
         self.assertNotIn("\\", out)
         self.assertEqual(self.run_build_sh(DC_OUT="Z:/example-out", CDI_OUT="out/halo-dce-small.cdi"), "CDI_OUT=out/halo-dce-small.cdi")
 

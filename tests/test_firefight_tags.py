@@ -56,8 +56,9 @@ class Pins(unittest.TestCase):
         readme, layout = " ".join(read("docs/GAME_GUIDE.md").split()), " ".join(read("docs/MENU_LAYOUT.md").split())
         self.assertIn("NAME TAGS", readme)
         self.assertIn("TYPING DOTS", readme)
-        self.assertIn("up to %d world units" % int(float(fade_from)), readme)
-        self.assertIn("fades out by %d" % int(float(far)), readme)
+        # player text is metres (1 wu = 3.048 m, AGENTS.md): 18 wu = 55 m full strength, 30 wu = 91 m gone
+        self.assertIn("up to %d m" % round(float(fade_from) * 3.048), readme)
+        self.assertIn("fades out by %d m" % round(float(far) * 3.048), readme)
         self.assertIn("At most %s tags" % cap, readme)
         self.assertIn("OUTPOST FIREFIGHT NAME TAGS", layout)
         self.assertIn("to 0 at %d wu" % int(float(far)), layout)

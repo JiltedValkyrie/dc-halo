@@ -6,7 +6,7 @@ Profile schema 3 (schema 1 and 2 files load transparently, a missing list means 
     actors:     [{scene, object_index, object_name, representation?, model_tag?, model_name?, variant?, lod?, cutscene_hidden?,
                   offset?, yaw_offset?, hero?}],
     placements: [{kind, block_index, name?, model_tag, pos:[x,y,z], representation?, cull_distance?, disabled?, lod?,
-                  cutscene_hidden?, offset?, yaw_offset?}],
+                  cutscene_hidden?, offset?, yaw_offset?, halo?}],
     spawns:     [{id, encounter, squad, disabled?, model_tag?, model_name?, lod?}] }
   lod: 'high' | 'low' (absent = Auto): the per-instance character LOD (src/level.c placement_t.lod; a Dreamcast departure,
   docs/PERF_NOTES.md). Baked as cinematics.bin OP_LOD (actors), .pl byte 29 bits 2-3 (placements) and campaign spawn
@@ -38,6 +38,21 @@ offset / yaw_offset (actors and placements): nudge an object that sits in a bad 
   OP_OFFSET (actors; applied after the floor snap, children mounted on the actor follow) and into the .pl row position / yaw
   (placements, so it holds in gameplay too). The row's `pos` stays the SCENARIO position (the staleness check). Machines and
   controls refuse it (doors bind to their position, mission scripts address them by name).
+
+halo (placements only): a camera-facing soft additive glow disc at the object, the same primitive the gallery viewer already
+  draws on Cortana (src/level.c gallery_halo_draw, SH4DER-CORE's feathered disc). A dict {brightness, size, feather, depth, hue,
+  x, y, z, top}, all optional; absent or brightness 0/absent = no halo (zero bytes of behaviour change, matches `offset`'s
+  "absent = none"). brightness: the disc's intensity, HALO_BRIGHT_MAX at most. size: its radius in world units, HALO_SIZE_MAX at
+  most. feather: 0..1, the edge falloff (0 hard edge, 1 fully soft). depth: world units the disc is pulled toward the camera so
+  it sorts over nearer translucent geometry, HALO_DEPTH_MAX at most. hue: 0..360 degrees on the same ramp Cortana's halo uses.
+  x / y / z: offset from the placement's position, world units, HALO_OFFSET_MAX each. top: true = DRAW ON TOP (depth compare
+  ALWAYS, over everything, never culled by what is in front); false/absent = DRAW TEST (the default: depth tested, so a wall or
+  another opaque object in front of it hides it, matching the gallery viewer's TEST/ON TOP wording). A user departure: OpenCE
+  has no per-object sprite glow (render_objects.c render_object_list draws every object as its mesh only). Drawn in real
+  gameplay (campaign, FIREFIGHT, OUTPOST all share src/level.c draw_models), not only the PC gallery viewer, and it draws
+  through the same per-frame vertex budget and placement culling as everything else draw_models shows: a halo on a placement
+  the engine has already culled out never draws. Baked into the .pl row (bytes 32-47); older 32-byte .pl files have no halo
+  bytes at all and are read as if none of their rows had one.
 
 Keys: cutscene actor 'cs:<scene>:<object_index>', level placement 'pl:<kind>:<block_index>'.
 
@@ -75,6 +90,11 @@ CULL_MAX = 65535 * CULL_UNIT
 OFFSET_UNIT = 0.1        # profile offset: world units, 0.1 wu steps
 OFFSET_MAX = 100.0       # per axis, wu
 YAW_OFFSET_MAX = 180.0   # degrees, 1 degree steps
+# .pl bytes 32-47 (halo): fixed-point ranges, chosen so every field fits one byte except the offset (reuses OFFSET_UNIT/MAX).
+HALO_BRIGHT_MAX = 2.0     # u8 / 127.5: 0 = off, matches gallery_ui.h GH_BRIGHT's practical range
+HALO_SIZE_MAX = 6.0       # u8 x (HALO_SIZE_MAX / 255), world units
+HALO_DEPTH_MAX = 12.0     # u8 x (HALO_DEPTH_MAX / 255), world units
+HALO_OFFSET_MAX = OFFSET_MAX   # x/y/z share the offset field's unit and range
 # Kinds the scripts address by object name (devices): removing one would strand a door/control event. Validator error.
 NEVER_DISABLE_KINDS = ("machine", "control")
 # Only characters, vehicles and props are ever cards. Doors, gates, lifts and the other device machines and controls are always
@@ -355,6 +375,9 @@ def upgrade_profile(profile: dict, fingerprint: str | None = None) -> dict:
                 row.pop("offset", None)
             if row.get("yaw_offset") in (None, 0, 0.0):
                 row.pop("yaw_offset", None)
+    for row in out["placements"]:
+        if isinstance(row, dict) and not row.get("halo"):
+            row.pop("halo", None)
     if fingerprint:
         out["source_fingerprint"] = fingerprint
     return out
@@ -483,13 +506,90 @@ def row_offset(row) -> tuple:
     return tuple(off), yaw
 
 
+HALO_FIELDS = ("brightness", "size", "feather", "depth", "hue", "x", "y", "z", "top")
+
+
+def normalize_halo(value) -> dict | None:
+    """A placement's `halo` dict with every field filled and clamped to its range, or None (absent, not a dict, or
+    brightness absent/0: "no halo" by the GH_BRIGHT > 0 gate gallery_halo_draw already uses). Raises ValueError for an
+    unknown key, a non-number field, or a field outside its range (HALO_*_MAX, OFFSET_MAX for x/y/z, 0..1 for feather, 0..360
+    for hue)."""
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ValueError(f"halo {value!r} must be a dict")
+    unknown = set(value) - set(HALO_FIELDS)
+    if unknown:
+        raise ValueError(f"halo: unknown field(s) {sorted(unknown)!r}")
+    bright = value.get("brightness", 0)
+    if isinstance(bright, bool) or not isinstance(bright, (int, float)):
+        raise ValueError(f"halo brightness {bright!r} must be a number")
+    bright = float(bright)
+    if bright != bright or not (0.0 <= bright <= HALO_BRIGHT_MAX):
+        raise ValueError(f"halo brightness {bright!r} must be between 0 and {HALO_BRIGHT_MAX:g}")
+
+    def _num(key, default, lo, hi):
+        v = value.get(key, default)
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            raise ValueError(f"halo {key} {v!r} must be a number")
+        v = float(v)
+        if v != v or not (lo <= v <= hi):
+            raise ValueError(f"halo {key} {v!r} must be between {lo:g} and {hi:g}")
+        return v
+
+    # Every other field is checked whatever brightness is: a malformed value is reported even in an off (brightness 0)
+    # halo, matching this function's own docstring, though the result below is still None (off is off).
+    size = _num("size", 1.0, 0.0, HALO_SIZE_MAX)
+    feather = _num("feather", 0.5, 0.0, 1.0)
+    depth = _num("depth", 0.0, 0.0, HALO_DEPTH_MAX)
+    hue = _num("hue", 0.0, 0.0, 360.0)
+    x = _num("x", 0.0, -HALO_OFFSET_MAX, HALO_OFFSET_MAX)
+    y = _num("y", 0.0, -HALO_OFFSET_MAX, HALO_OFFSET_MAX)
+    z = _num("z", 0.0, -HALO_OFFSET_MAX, HALO_OFFSET_MAX)
+    top = value.get("top", False)
+    if not isinstance(top, bool):
+        raise ValueError(f"halo top {top!r} must be true or false")
+    if bright <= 0.0:
+        return None
+    return {"brightness": bright, "size": size, "feather": feather, "depth": depth, "hue": hue,
+            "x": x, "y": y, "z": z, "top": top}
+
+
+def row_halo(row) -> dict | None:
+    """normalize_halo of a profile row's `halo`, None when absent or invalid (the validator reports an invalid one)."""
+    try:
+        return normalize_halo((row or {}).get("halo"))
+    except ValueError:
+        return None
+
+
+HALO_STRUCT = struct.Struct("<BBBBBBHHhhh")   # brightness, size, feather, depth, hue, flags, 2 reserved u16, x, y, z (16 bytes)
+
+
+def halo_bytes(halo: dict | None) -> bytes:
+    """The 16 .pl bytes (32-47) for a placement's halo: all zero when `halo` is None (brightness 0 = off, the loader's gate)."""
+    if not halo:
+        return bytes(HALO_STRUCT.size)
+    bright = int(round(halo["brightness"] / HALO_BRIGHT_MAX * 255))
+    size = int(round(halo["size"] / HALO_SIZE_MAX * 255))
+    feather = int(round(halo["feather"] * 255))
+    depth = int(round(halo["depth"] / HALO_DEPTH_MAX * 255))
+    hue = int(round(halo["hue"] / 360.0 * 255)) & 0xFF
+    flags = 1 if halo["top"] else 0
+    x = max(-32768, min(32767, int(round(halo["x"] / OFFSET_UNIT))))
+    y = max(-32768, min(32767, int(round(halo["y"] / OFFSET_UNIT))))
+    z = max(-32768, min(32767, int(round(halo["z"] / OFFSET_UNIT))))
+    return HALO_STRUCT.pack(max(1, min(255, bright)), min(255, size), min(255, feather), min(255, depth),
+                            hue, flags, 0, 0, x, y, z)
+
+
 def set_placement_override(profile: dict, kind: str, block_index: int, model_tag: int, pos,
                            representation: str | None, name: str | None = None, *,
                            cull_distance=None, disabled=None, lod=None, hidden=None,
-                           offset=None, yaw_offset=None) -> None:
+                           offset=None, yaw_offset=None, halo=None) -> None:
     """Set the overrides of one level placement: Model/Card, draw distance (world units), disabled (left out of the
-    .pl), character LOD (high / low), hidden (not drawn in cutscenes) and offset / yaw offset (world units / degrees). A row
-    with nothing set (Default everywhere) is removed.
+    .pl), character LOD (high / low), hidden (not drawn in cutscenes), offset / yaw offset (world units / degrees) and halo
+    (a camera-facing glow disc, see the module doc comment). A row with nothing set (Default everywhere) is removed.
 
     `model_tag` and `pos` are the staleness checks: the validator and the .pl writer reject the row when the
     scenario placement at (kind, block_index) no longer has this model tag and position."""
@@ -505,8 +605,9 @@ def set_placement_override(profile: dict, kind: str, block_index: int, model_tag
     level = normalize_lod(lod)
     hide = bool(hidden)
     move, turn = normalize_offset(offset), normalize_yaw_offset(yaw_offset)
+    glow = normalize_halo(halo)
     clear_placement_override(profile, kind, block_index)
-    if rep is not None or cull is not None or off or level is not None or hide or move or turn:
+    if rep is not None or cull is not None or off or level is not None or hide or move or turn or glow:
         row = {"kind": kind, "block_index": int(block_index), "model_tag": int(model_tag),
                "pos": [float(v) for v in pos]}
         if rep is not None:
@@ -523,6 +624,8 @@ def set_placement_override(profile: dict, kind: str, block_index: int, model_tag
             row["offset"] = move
         if turn:
             row["yaw_offset"] = turn
+        if glow:
+            row["halo"] = glow
         if name:
             row["name"] = name
         profile.setdefault("placements", []).append(row)
@@ -1044,6 +1147,15 @@ def _offset_info(key, move, turn, issues: list):
                              "it where the scenario says)", key))
 
 
+def _check_halo(row, key, issues: list):
+    """The row's normalize_halo() (None: absent or off), or False after an ERROR (bad shape or a field out of range)."""
+    try:
+        return normalize_halo(row.get("halo"))
+    except ValueError as error:
+        issues.append(_issue(ERROR, "halo_invalid", f"{key}: {error}", key))
+        return False
+
+
 def _check_lod(row, key, issues: list):
     """The row's LOD (None / 'high' / 'low'), or False (an ERROR issue added) when it is not one of them."""
     try:
@@ -1164,8 +1276,16 @@ def _check_placement(row, ctx: ProfileContext, issues: list, seen: set):
     if moved is False:
         return
     move, turn = moved
-    if rep is None and cull is None and not disabled and level is None and not hidden and not move and not turn:
+    glow = _check_halo(row, key, issues)
+    if glow is False:
+        return
+    if rep is None and cull is None and not disabled and level is None and not hidden and not move and not turn and not glow:
         issues.append(_issue(INFO, "noop_row", f"{key} has no effect (Default)", key))
+    if glow and disabled:
+        issues.append(_issue(WARNING, "halo_on_disabled", f"{key}: a halo has no effect on a removed placement", key))
+    elif glow:
+        issues.append(_issue(INFO, "halo_set", f"{key} has a glow disc (user departure: OpenCE has no per-object sprite "
+                             "glow)", key))
     if (move or turn) and kind in NEVER_DISABLE_KINDS:
         issues.append(_issue(ERROR, "offset_device", f"{key}: a {kind} cannot be moved, doors bind to their position and "
                              "the mission scripts address devices by name", key))

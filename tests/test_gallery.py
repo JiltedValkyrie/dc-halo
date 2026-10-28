@@ -201,7 +201,7 @@ class AnimationTests(unittest.TestCase):
         self.assertIn("case GUI_KEY: gallery_key_step(&gallery_key, ev.value, 0); break;", gallery)
         self.assertIn("case GUI_KEY_ELEV: gallery_key_step(&gallery_key, 0, ev.value); break;", gallery)
         self.assertIn("gallery_key = gallery_key_default(); break;", gallery)   # RESET puts it back
-        self.assertIn("all_four = !picker && gallery_ui.focus && gallery_ui.key_grab;", gallery)              # the D-Pad repeats while it is grabbed
+        self.assertIn("all_four = !picker && gallery_ui.focus;", gallery)              # tuning sliders repeat all four directions
         frame = function("gallery_frame")
         self.assertIn("gallery_shadow_dir_of(key, gallery_shadow_light.shadow_dir);", frame)
         self.assertIn("gallery_key_dir(&gallery_key_eff, key);", frame)
@@ -454,8 +454,12 @@ class WiringTests(unittest.TestCase):
         self.assertIn("if (fog || prim_mod_cmd || gallery_bias)", prim)
         self.assertIn("if (gallery_bias) f.mode2 = (f.mode2 & ~(0xFu << 8)) | ((uint32_t)(gallery_bias & 0xFu) << 8) | ((uint32_t)gallery_ss << 12);", prim)
         self.assertIn("gallery_on ? GALLERY_SIDE_LIMIT : texcap_limit(tex_cap_on, scope)", function("texture_for_scope"))
+        # Campaign guns use their near mesh outside the viewer; this is the one
+        # intentional viewer guard in these gameplay paths, not a viewer effect.
+        self.assertIn("if (mode == IMPOSTOR_DRAW_NEAR && !gallery_on && campaign_gun_model(m))", function("draw_models"))
         for name in ("draw_models", "draw_regions", "render_world", "level_view", "level_campaign", "load_assets", "load_models"):
-            self.assertNotIn("gallery", function(name), name)
+            expected = ["gallery_on"] if name == "draw_models" else []
+            self.assertEqual(re.findall(r"\bgallery_\w+\b", function(name)), expected, name)
         writes = re.findall(r"\bgallery_(on|bias)\s*=\s*([^;=]+);", LEVEL)
         self.assertTrue(writes)
         gallery = function("level_gallery")
@@ -549,7 +553,7 @@ class WiringTests(unittest.TestCase):
         # her ask 2026-10-27 (b5 a10b screenshot): the halos, the inner light and SHADE in the game at OBJECT DETAIL Balanced and up, her approved values from
         # the one table (sh4der_knobs: gallery_ui.h's defaults), no SOLID pass; Performance none of it
         dm = function("draw_models")
-        self.assertIn("const int cortana_fx = CORTANA2 && m->cortana && translucent && (hero_tier >= MODEL_TIER_BALANCED || cinema_mode || cinematic_on) && mode != IMPOSTOR_DRAW_FAR && fade >= 1.0f;", dm)
+        self.assertIn("const int cortana_fx = CORTANA2 && m->cortana && translucent && ((cinema_mode || cinematic_on ? cine_tier : hero_tier) >= MODEL_TIER_BALANCED) && mode != IMPOSTOR_DRAW_FAR && fade >= 1.0f;", dm)
         self.assertLess(dm.index("if (cortana_fx) cortana_inner_set(sh4der_knobs());"), dm.index("build_ctx(m, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);"))
         self.assertLess(dm.index("build_ctx(m, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);"), dm.index("if (cortana_fx) cortana_shade_prepare(m, sh4der_knobs(), 0);"))
         after = dm[dm.index("draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);"):]
@@ -561,8 +565,20 @@ class WiringTests(unittest.TestCase):
         menu = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
         notes = menu[menu.index("static const char *const level_notes[] = {"):]
         notes = notes[:notes.index("};")]
-        self.assertEqual(notes.count("Cortana glows."), 3)   # Balanced, Fidelity, Xtreme
-        self.assertIn("At Balanced and up she also glows", (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8"))
+        detail_notes = re.findall(r'"([^"\n]*)"', notes)
+        self.assertEqual(len(detail_notes), 4)
+        for tier, note in enumerate(detail_notes):
+            self.assertEqual("Cortana glows." in note, tier >= 2, note)
+            if tier < 2:
+                self.assertIn("Cutscenes use CUTSCENE DETAIL.", note)
+        # Cinematic glow follows the separate cutscene tier, including the
+        # Medium cutscenes used by Performance and Balanced presets.
+        cutscene_note = menu[menu.index("case VROW_CUTSCENE_DETAIL:"):]
+        cutscene_note = cutscene_note[:cutscene_note.index("break;")]
+        self.assertIn("LOW: plain Cortana", cutscene_note)
+        self.assertIn("MEDIUM and up: Cortana glow and code rain.", cutscene_note)
+        guide = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
+        self.assertIn("Cutscenes use CUTSCENE DETAIL for the Chief, Cortana, Johnson, code rain, glow", guide)
 
     def test_cortana_halo_and_inner_light(self):
         # the glow sliders (her asks after the gallery-2..4 boots): Cortana's chest and head halos (round, feathered, ON TOP) and the light inside her, the

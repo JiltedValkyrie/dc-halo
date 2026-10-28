@@ -239,7 +239,31 @@ def check_cs_patch(name):
         raise SystemExit(f"cutscene patch: {error}") from None
 
 
-def build(name, only=None, skip_audio=False):
+IMPOSTOR_INPUTS = "impostors_inputs.json"   # PC only, never staged: the sha256 of every pack (and weapons.json) the map folder held when its impostors were baked
+
+
+def pack_fingerprint(name):
+    """{file name: sha256} of every .pak of the map's folder except impostors.pak itself, plus weapons.json (which the impostor bake reads)."""
+    import hashlib
+    root = B / name
+    files = sorted(p for p in root.glob("*.pak") if p.name != "impostors.pak")
+    if (root / "weapons.json").is_file():
+        files.append(root / "weapons.json")
+    return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
+
+
+def impostors_current(name):
+    """True when impostors.pak / impostors.json exist and every pack of the map folder is byte-identical to what it was when the impostors were last
+    baked (IMPOSTOR_INPUTS). No record, a changed, new or missing pack: False, and the impostors are baked (and recorded)."""
+    root = B / name
+    try:
+        recorded = json.loads((root / IMPOSTOR_INPUTS).read_text())
+    except (OSError, ValueError):
+        return False
+    return (root / "impostors.pak").is_file() and (root / "impostors.json").is_file() and recorded == pack_fingerprint(name)
+
+
+def build(name, only=None, skip_audio=False, rebake_impostors=False):
     if name == FULL_CAMPAIGN:
         raise SystemExit(f"{name} is the full campaign: build it with build_map.py --map {name} (build_a10_map)")
     check_cs_patch(name)
@@ -252,10 +276,17 @@ def build(name, only=None, skip_audio=False):
             continue
         if skip_audio and step == "audio" and (B / name / "audio" / "audio_manifest.json").exists():
             continue
+        # The user, 2026-10-28: rebake the impostors only when a pack of the map is not byte-identical to what they were baked from (the step took
+        # 3-4 minutes per map). An explicit --only impostors or --bake-impostors always bakes.
+        if step == "impostors" and not only and not rebake_impostors and impostors_current(name):
+            print(f"== {name} impostors: kept (every pack is byte-identical to the last bake's; --bake-impostors rebakes them)", flush=True)
+            continue
         t = time.time()
         print(f"== {name} {step}", flush=True)
         run(command)
         record_bake(name, step, t)
+        if step == "impostors" and (B / name / "impostors.pak").is_file():
+            (B / name / IMPOSTOR_INPUTS).write_text(json.dumps(pack_fingerprint(name), indent=1))   # what the next build compares its packs with
         print(f"   {name} {step} done in {time.time() - t:.0f}s", flush=True)
         if step == "anims":   # first-person rigs of every weapon kind the map has, and their per-map budget (fp_rigs.py)
             import fp_rigs
@@ -688,9 +719,12 @@ def placement_models(path):
     if len(data) < 8 or data[:4] != b"DCPL":
         raise ValueError(f"invalid {path.name}")
     count, = struct.unpack_from("<I", data, 4)
-    if count > 4096 or len(data) != 8 + count * 32:
+    # a .pl row is 48 bytes (32-byte base row + 16-byte halo block, convert_placements.py, src/level.c PL_ROW_BYTES); the 32-byte rows of a
+    # .pl not yet rebuilt are still read here (only the model index is used), so the pre-bake restage works on an old assets_build
+    row = next((n for n in (48, 32) if len(data) == 8 + count * n), 0)
+    if count > 4096 or not row:
         raise ValueError(f"invalid {path.name} placements")
-    return {struct.unpack_from("<I", data, 8 + i * 32)[0] for i in range(count)}, count
+    return {struct.unpack_from("<I", data, 8 + i * row)[0] for i in range(count)}, count
 
 
 def cinematic_dependencies(path):
@@ -1100,12 +1134,58 @@ def stage_a10_disc():
 
 
 
+def refresh_stale():
+    """Rebake every map's pack that was made by other generator files than this tree's (tools/verify_build_inputs.py stale_bake_steps), and what must
+    follow it (rebake_steps), so `make disc` can never refuse a stale bake after the long compile. The nine Alpha maps are rebaked whole by
+    `--all`; a10 is not, so this is what keeps its models.pak / bitmaps.pak / matfx.bin current. a10 restages itself; the others are staged by the
+    caller (build-game.ps1 stages every built map next)."""
+    tools = str(Path(__file__).resolve().parents[1])
+    if tools not in sys.path:
+        sys.path.append(tools)
+    import verify_build_inputs as vbi
+    refreshed = []
+    for name in [FULL_CAMPAIGN, *BUILDABLE]:
+        if not (B / name / "models.pak").is_file():
+            continue   # never built here: nothing to refresh
+        steps = vbi.stale_bake_steps(B, name, ROOT)
+        if not steps:
+            continue
+        want = vbi.rebake_steps(name, steps)
+        print(f"== {name}: stale {', '.join(steps)} (baked by other generator files): rebaking {', '.join(want)}", flush=True)
+        if name == FULL_CAMPAIGN:
+            build_a10_map(want)
+        else:
+            build(name, set(want))
+        refreshed.append(name)
+    print(f"refresh-stale: {', '.join(refreshed) if refreshed else 'nothing stale'}", flush=True)
+    return refreshed
+
+
+def build_batches(names, only=None, skip_audio=False, effort=0, rebake_impostors=False):
+    """Finish each batch before starting another; callers stage only after success."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    if not names:
+        return
+    width = effort or len(names)
+    with ThreadPoolExecutor(max_workers=width) as pool:
+        for start in range(0, len(names), width):
+            futures = [pool.submit(build, name, only, skip_audio, rebake_impostors)
+                       for name in names[start:start + width]]
+            for future in futures:
+                future.result()
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--map", choices=list(MAPS))
     parser.add_argument("--all", action="store_true", help="every map but a10")
+    parser.add_argument("--effort", type=int, choices=(0, 1, 3), default=0,
+                        help="map batches: 1 sequential, 3 at a time, 0 all concurrent (default)")
     parser.add_argument("--only", help="comma-separated steps (a10: also groups, profile-bake)")
     parser.add_argument("--skip-audio", action="store_true", help="keep already converted audio (a10: leave the audio step out)")
+    parser.add_argument("--refresh-stale", action="store_true", help="rebake the packs of any built map made by older generator files than this tree's (build-game.ps1 does it first)")
+    parser.add_argument("--bake-impostors", action="store_true", help="a full Alpha map build keeps the impostors it already has; this rebakes them")
     parser.add_argument("--stage", nargs="?", const=str(B / "disc"), help="stage the built Alpha maps into this disc folder")
     parser.add_argument("--disc", type=int, choices=(1, 2), help="with --stage: only that release disc's maps")
     a10 = parser.add_argument_group("a10 only (the full campaign; it always restages assets_build/disc)")
@@ -1114,13 +1194,16 @@ def main(argv=None):
     a10.add_argument("--skip-video", action="store_true")
     a10.add_argument("--force-audio", action="store_true")
     args = parser.parse_args(argv)
+    if args.refresh_stale:
+        refresh_stale()
+        return
     if args.map != FULL_CAMPAIGN and (args.stage_only or args.bake_missing_cards or args.skip_video or args.force_audio):
         parser.error("--stage-only, --bake-missing-cards, --skip-video and --force-audio are a10's (--map a10)")
     if args.map == FULL_CAMPAIGN and not args.all:
         build_a10_map(args.only.split(",") if args.only else None, args.stage_only, args.bake_missing_cards, args.skip_audio, args.skip_video, args.force_audio)
     only = set(args.only.split(",")) if args.only else None
-    for name in BUILDABLE if args.all else [args.map] if args.map and args.map != FULL_CAMPAIGN else []:
-        build(name, only, args.skip_audio)
+    names = list(BUILDABLE if args.all else [args.map] if args.map and args.map != FULL_CAMPAIGN else [])
+    build_batches(names, only, args.skip_audio, args.effort, args.bake_impostors)
     if args.stage:
         maps = [m for m in BUILDABLE if args.disc is None or MAPS[m] == args.disc]
         sizes = stage_alpha_maps(Path(args.stage), maps)

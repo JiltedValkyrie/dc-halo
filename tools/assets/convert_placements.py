@@ -7,8 +7,8 @@ Reads the scenario's scenery / biped / vehicle / equipment / weapon / machine / 
 palette entry to the object tag's `model` dependency (-> models.pak) and keeps the placements that lie in a render cluster of the BSP and in a leaf of its
 collision tree (bsp/<name>.dcc; OpenCE object_types.c object_types_place_objects: scenario_leaf_index_from_point on the position or the
 bounding offset). A BSP without a .dcc, or a row no tree holds, falls back to the BSP's render chunks (bsp/<name>.dcb).  Output: <assets>/bsp/<name>.pl   (default <assets> = assets_build/<map>)
-  'DCPL' | count u32 | count x 32 bytes: model_tag_index u32, x y z f32, yaw pitch roll f32 (radians), kind u8, representation u8,
-  cull u16
+  'DCPL' | count u32 | count x 48 bytes: model_tag_index u32, x y z f32, yaw pitch roll f32 (radians), kind u8, representation u8,
+  cull u16, halo (16 bytes, below)
 kind: 0 scenery, 1 biped, 2 vehicle, 3 equipment, 4 weapon, 5 machine, 6 control, 7 light fixture
 representation (byte 29): bits 0-1 representation: 0 default (the port decides, as before), 1 model, 2 card; bits 2-3 the
 character LOD (profile `lod`): 0 auto, 1 high, 2 low (src/level.c placement_t.lod); bits 4-7 zero. Written from the pinned
@@ -16,6 +16,11 @@ dce-map-editor profile's `placements` rows (tools/assets/cutscene_profiles.py); 
 match the scenario are rejected, never silently applied. Older runtimes treat the byte as padding.
 cull (bytes 30-31, little endian): 0 default (MODEL_FAR / CARD_FAR as before), else the draw distance in tenths of a world unit
 (profile `cull_distance`, src/level.c placement_reach). Older runtimes treat it as padding.
+halo (bytes 32-47, profile `halo`, see the module doc comment): brightness u8 (0 = no halo, else /255 x HALO_BRIGHT_MAX), size u8
+(/255 x HALO_SIZE_MAX wu), feather u8 (/255), depth u8 (/255 x HALO_DEPTH_MAX wu), hue u8 (/255 x 360 degrees), flags u8 (bit 0
+DRAW ON TOP), 4 bytes reserved (0), x y z s16 (tenths of a wu, OFFSET_UNIT). The row grew from 32 to 48 bytes for this; every
+reader (src/level.c load_models, firefight_bsp_scenery) and writer (here, firefight_ring_rows / the FIREFIGHT terminal row in
+src/level.c) changed together, so no 32-byte .pl survives a rebuild. A build always writes 48-byte rows.
 A profile row with `disabled: true` is left out of every .pl (the object does not exist on the Dreamcast); placements.json
 still lists it with pl_disabled true. `cutscene_hidden: true` sets byte 29 bit 4: a cutscene does not draw the row (gameplay does).
 A profile row's `offset` [dx, dy, dz] (wu) and `yaw_offset` (degrees) are added to the row's position and yaw as it is packed (a
@@ -31,7 +36,7 @@ Also writes <assets>/placements.json: one row per scenario placement (including 
   runtime loads it: kind not biped/vehicle and in some .pl), pl_representation (byte 29 bits 0-1 written), pl_lod (byte 29 bits
   2-3 written), pl_cull (bytes 30-31 written, tenths of a wu), pl_disabled (left out of the .pl files; bsps is then empty),
   pl_hidden (byte 29 bit 4 written: not drawn in cutscenes), pl_offset ([dx, dy, dz] wu added to the written position),
-  pl_yaw_offset (degrees added to the written yaw).
+  pl_yaw_offset (degrees added to the written yaw), pl_halo (the profile's normalized `halo` dict, or None: bytes 32-47 written).
 
 placement_flags bit 0 'not automatic' (OpenCE objects.c object_new_from_scenario skips it at level load; scripts create it
 later): with --skip-not-automatic (the Alpha maps, which run no scripts) those rows are left out of the .pl; without it (a10 and a30,
@@ -51,7 +56,7 @@ import cutscene_profiles as cp  # noqa: E402
 
 KINDS = [(table, palette) for _, table, palette in sorted(cp.PLACEMENT_KINDS.values())]
 KIND_NAMES = [name for name, _ in sorted(cp.PLACEMENT_KINDS.items(), key=lambda kv: kv[1][0])]
-ROW = struct.Struct("<I6fBBH")
+ROW = struct.Struct("<I6fBBH")   # the 32-byte base row; a halo (cp.HALO_STRUCT, 16 bytes) follows when present, bytes 32-47
 NOT_AUTOMATIC = 1   # OpenCE scenario_definitions.h _scenario_object_placement_not_automatic_bit
 
 
@@ -100,7 +105,7 @@ def placement_records(scn, palettes):
                 "variant": int(get(p, "desired permutation", 0) or 0),
                 "on_bsp_flags": int(bsp_flags) if bsp_flags is not None else None,
                 "bsps": [], "in_campaign": False, "pl_representation": 0, "pl_lod": 0, "pl_cull": 0, "pl_disabled": False,
-                "pl_hidden": False, "pl_offset": [0.0, 0.0, 0.0], "pl_yaw_offset": 0})
+                "pl_hidden": False, "pl_offset": [0.0, 0.0, 0.0], "pl_yaw_offset": 0, "pl_halo": None})
     return records
 
 
@@ -168,6 +173,11 @@ def apply_profile(records, profile, model_names=None):
         except (TypeError, ValueError) as error:
             issues.append(cp.Issue(cp.ERROR, "offset_invalid", f"{key}: {error}", [key]))
             continue
+        try:
+            glow = cp.normalize_halo(row.get("halo"))
+        except (TypeError, ValueError) as error:
+            issues.append(cp.Issue(cp.ERROR, "halo_invalid", f"{key}: {error}", [key]))
+            continue
         if disabled and kind in cp.NEVER_DISABLE_KINDS:
             issues.append(cp.Issue(cp.ERROR, "disabled_device", f"{key}: a {kind} cannot be disabled, the mission scripts address devices by name", [key]))
             continue
@@ -191,6 +201,7 @@ def apply_profile(records, profile, model_names=None):
         record["pl_hidden"] = hidden
         record["pl_offset"] = move or [0.0, 0.0, 0.0]
         record["pl_yaw_offset"] = turn or 0
+        record["pl_halo"] = glow
     return issues, applied
 
 
@@ -269,7 +280,7 @@ def build_pl(records, boxes_by_bsp, trees_by_bsp=None):
             yaw += math.radians(r.get("pl_yaw_offset", 0))
             rows.append(ROW.pack(r["model_tag"], *pos, yaw, pitch, roll, r["kind_id"],
                                 cp.pl_flags_byte(r["pl_representation"], r.get("pl_lod", 0), r.get("pl_hidden", False)),
-                                r.get("pl_cull", 0)))
+                                r.get("pl_cull", 0)) + cp.halo_bytes(r.get("pl_halo")))
             r["bsps"].append(short)
         out[short] = rows
     for r in records:
@@ -317,7 +328,7 @@ def main(argv=None):
     trees = {short: load_collision_tree(root / "bsp" / f"{short}.dcc") for short in boxes if (root / "bsp" / f"{short}.dcc").is_file() and len(boxes[short][0])}
     pl = build_pl(records, boxes, trees)
     overridden = [r for r in records if r["id"] in applied or r["pl_cull"] or r["pl_disabled"] or r["pl_lod"] or r["pl_hidden"]
-                  or any(r["pl_offset"]) or r["pl_yaw_offset"]]
+                  or any(r["pl_offset"]) or r["pl_yaw_offset"] or r.get("pl_halo")]
     for record in overridden:
         key = record["id"]
         if record["pl_disabled"]:

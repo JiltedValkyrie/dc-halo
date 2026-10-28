@@ -17,6 +17,7 @@ enum { HUD_PIECE_CROSSHAIR = 1, HUD_PIECE_HEALTH = 2, HUD_PIECE_SHIELD = 4, HUD_
 #include "controls.h"
 typedef struct {
     const controls_map_t *controls;   /* the current scheme's bindings: help text names the player's own buttons */
+    int keyboard_mouse;             /* fixed UI accept/back labels follow the selected scheme */
     uint8_t hide, blink;         /* HUD_PIECE_* bits: hidden pieces, blinking pieces (HUD_PIECE_ALL in hide is show_hud false) */
     int visible;                 /* a living unit with a HUD (campaign, not dead); script show_hud false arrives as HUD_PIECE_ALL in `hide` */
     int ticks;                   /* game time, 30 Hz (OpenCE game_time_get) */

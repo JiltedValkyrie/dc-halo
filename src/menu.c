@@ -102,7 +102,7 @@ int menu_debug_clusters, menu_debug_pick, menu_debug_teleport = -1;
 int (*menu_debug_cluster_valid)(int cluster);
 int video_tab_count(void) { return menu_dev_image ? VIDEO_TABS_ALL : VIDEO_TABS; }
 const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
-    { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_HUD_MARGIN, VROW_DEFAULTS },
+    { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_DEFAULTS },
     { VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_OBJECT_DISTANCE },
     { VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE },
     { VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
@@ -111,7 +111,7 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE },                                           /* COMPARE */
     { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_DEBUG_UPFAILS },                                                      /* TOOLS: UPFAILS the last row */
 };
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 6, 4, 6, 4, 4, 6, 5, 5 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 7, 4, 6, 4, 4, 6, 5, 5 };
 const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f, 9.0f, 12.0f, 16.0f, 24.0f, 32.0f };
 
 /* Performance: 640x480 and the cheapest scene settings (24 scorches, fixed sun, 16 + SOFT LIMBS shadows (CPU only), no anti-aliasing). No wall or vehicle reflections (glass keeps its chrome, level.c draw_glass_chunk); the
@@ -141,7 +141,7 @@ int video_preset_match(const video_t *v, int ignore_res) {
     for (int i = 0; i < VIDEO_PRESETS; i++) {
         const video_preset_t *p = &video_presets[i];
         const int wide = v->res_index == VIDEO_RES_WIDE;   /* 768x480 keeps the preset (its resolution and the 2X anti-aliasing it forbids are the only differences) */
-        if ((ignore_res || wide || v->res_index == p->res_index) && v->draw_distance == p->draw_distance && v->object_detail == p->object_detail &&
+        if ((v->campaign_fov == VIDEO_FOV_ANY || v->campaign_fov == video_preset_fov(i)) && (ignore_res || wide || v->res_index == p->res_index) && v->draw_distance == p->draw_distance && v->object_detail == p->object_detail &&
             v->particles == p->particles && v->flash_objects == p->flash_objects && v->detail_distance == p->detail_distance &&
             v->bump_distance == p->bump_distance && v->object_distance == p->object_distance &&
             v->reflection_environment == p->reflection_environment && v->reflection_vehicles == p->reflection_vehicles &&
@@ -157,6 +157,7 @@ int video_preset_match(const video_t *v, int ignore_res) {
 void video_apply_preset(video_t *v, int preset) {
     if (preset < 0 || preset >= VIDEO_PRESETS) return;
     const video_preset_t *p = &video_presets[preset];
+    v->campaign_fov = video_preset_fov(preset);
     v->res_index = p->res_index;
     v->draw_distance = p->draw_distance;
     v->object_detail = p->object_detail;
@@ -243,6 +244,7 @@ void menu_sanitize(menu_t *m) {
     m->video.debug_upfails = menu_dev_image && m->video.debug_upfails != 0;
     m->video.debug_bits = menu_dev_image ? m->video.debug_bits & MENU_DBG_ALL : 0u;
     m->video.debug_ladder = menu_dev_image ? clamp(m->video.debug_ladder, 0, MENU_DBG_LADDER_STEPS - 1) : 0;
+    m->video.campaign_fov = clamp(m->video.campaign_fov, VIDEO_FOV_MIN, VIDEO_FOV_MAX);
     m->video.frame_rate = clamp(m->video.frame_rate, 0, VIDEO_FPS_COUNT - 1);
     video_wide_fix(&m->video);
 }
@@ -369,6 +371,140 @@ menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
     return sound;
 }
 
+/* IMPORT (OUTPOST Friend ID, a Halo: DCE DEPARTURE, docs/plans/OUTPOST_SHARE_CODE.md): a friend's code typed on a pad grid of the 64 case-sensitive symbols. D-pad moves the cursor (wrapping), A types the symbol, the eighth one decodes at once,
+ * B deletes the last symbol (and leaves when none is typed), R clears the entry. A decoded friend is shown on a card: A keeps it, B goes back to the grid with the code kept. With all 8 slots used A on the card asks which friend goes
+ * home (UP / DOWN, A), then asks again naming both, and only that second A changes anything. A refusal is one line under the code and goes at the next key. The page handles all of its own input (before the general B). */
+static void import_open(menu_t *m, int stage, int slot, int pending) {
+    m->page = PAGE_OP_IMPORT;
+    m->imp_stage = stage;
+    m->imp_slot = slot;
+    m->imp_pending = pending;
+    m->imp_err = 0;
+    if (stage == IMP_GRID) {
+        m->imp_n = 0;
+        memset(m->imp_code, 0, sizeof(m->imp_code));
+        m->imp_cell = 0;
+    }
+    m->imp_row = 0;
+}
+
+static menu_sound_t import_page(menu_t *m, unsigned pressed, unsigned movement) {
+    m->imp_cell = clamp(m->imp_cell, 0, IMP_CELLS - 1);
+    m->imp_n = clamp(m->imp_n, 0, OPSH_SYMBOLS);
+    if (m->imp_stage == IMP_GRID) {
+        if (pressed & INPUT_BACK) {
+            m->imp_err = 0;
+            if (m->imp_n > 0) {
+                m->imp_code[--m->imp_n] = 0;
+                return MENU_BACK;
+            }
+            m->page = PAGE_OP_ROSTER;
+            return MENU_BACK;
+        }
+        if (pressed & INPUT_TAB_NEXT) {
+            const int had_entry = m->imp_n > 0 || m->imp_err;
+            m->imp_n = 0;
+            m->imp_err = 0;
+            memset(m->imp_code, 0, sizeof(m->imp_code));
+            return had_entry ? MENU_BACK : MENU_SILENT;
+        }
+        if (movement & (INPUT_UP | INPUT_DOWN | INPUT_LEFT | INPUT_RIGHT)) {
+            int col = m->imp_cell % IMP_COLS, row = m->imp_cell / IMP_COLS;
+            if (movement & INPUT_LEFT) col = (col + IMP_COLS - 1) % IMP_COLS;
+            else if (movement & INPUT_RIGHT) col = (col + 1) % IMP_COLS;
+            else if (movement & INPUT_UP) row = (row + IMP_ROWS - 1) % IMP_ROWS;
+            else row = (row + 1) % IMP_ROWS;
+            m->imp_cell = row * IMP_COLS + col;
+            m->imp_err = 0;
+            return MENU_MOVE;
+        }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->imp_n >= OPSH_SYMBOLS) return MENU_SILENT;   /* a refused full entry: B deletes, R clears */
+        m->imp_err = 0;
+        m->imp_code[m->imp_n++] = opsh_alphabet[m->imp_cell];
+        m->imp_code[m->imp_n] = 0;
+        if (m->imp_n < OPSH_SYMBOLS) return MENU_MOVE;
+        {   /* Decode on the final symbol; previewing never mutates the roster. */
+            ops_share_t decoded;
+            const int result = opsh_decode(m->imp_code, &decoded);
+            if (result != OPSH_OK) {
+                m->imp_err = result;
+                return MENU_SILENT;
+            }
+            const int same = ops_import_find(&m->op, decoded.tag, decoded.gender,
+                decoded.swatch, decoded.tier, decoded.interests);
+            if (same >= 0) {
+                m->imp_err = OPSH_E_DUPLICATE;
+                m->imp_slot = same;
+                return MENU_SILENT;
+            }
+            m->imp_decoded = decoded;
+            m->imp_stage = IMP_CONFIRM;
+            return MENU_ACCEPT;
+        }
+    }
+    if (m->imp_stage == IMP_CONFIRM) {
+        if (pressed & INPUT_BACK) {
+            m->imp_stage = IMP_GRID;
+            return MENU_BACK;
+        }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        unsigned slot = 0;
+        const int result = opsh_import(&m->op, &m->imp_decoded, &slot);
+        if (result == OPSH_OK) {
+            m->op_dirty = 1;
+            m->page = PAGE_OP_ROSTER;
+            m->rost_row = menu_op_roster_row_of(m, slot);
+            return MENU_ACCEPT;
+        }
+        if (result == OPSH_E_FULL) {
+            m->imp_stage = IMP_FULL;
+            m->imp_pending = 1;
+            m->imp_row = 0;
+            return MENU_ACCEPT;
+        }
+        m->imp_stage = IMP_GRID;
+        m->imp_err = result == OPSH_E_DUPLICATE ? OPSH_E_DUPLICATE : OPSH_E_BAD;
+        m->imp_slot = (int)slot;   /* nothing was kept */
+        return MENU_SILENT;
+    }
+    if (m->imp_stage == IMP_FULL) {   /* all 8 held: which one goes home */
+        m->imp_row = clamp(m->imp_row, 0, OPS_IMPORTS - 1);
+        if (pressed & INPUT_BACK) {
+            m->imp_stage = IMP_CONFIRM;
+            return MENU_BACK;
+        }
+        if (movement & (INPUT_UP | INPUT_DOWN)) {
+            m->imp_row = (m->imp_row + ((movement & INPUT_DOWN) ? 1 : OPS_IMPORTS - 1)) % OPS_IMPORTS;
+            return MENU_MOVE;
+        }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        m->imp_slot = m->imp_row;
+        m->imp_stage = IMP_SENDHOME;
+        return MENU_ACCEPT;
+    }
+    /* IMP_SENDHOME: the last question; the only step that removes a friend */
+    if (pressed & INPUT_BACK) {
+        if (m->imp_pending) m->imp_stage = IMP_FULL; else m->page = PAGE_OP_ROSTER;
+        return MENU_BACK;
+    }
+    if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+    if (m->imp_slot < 0 || m->imp_slot >= OPS_IMPORTS || !(m->op.import[m->imp_slot].flags & 1u)) {
+        m->page = PAGE_OP_ROSTER;
+        return MENU_SILENT;
+    }
+    ops_import_remove(&m->op, (unsigned)m->imp_slot);
+    m->op_dirty = 1;
+    m->page = PAGE_OP_ROSTER;
+    if (m->imp_pending) {
+        unsigned slot = 0;
+        if (opsh_import(&m->op, &m->imp_decoded, &slot) == OPSH_OK) m->rost_row = menu_op_roster_row_of(m, slot);
+    }
+    m->imp_pending = 0;
+    m->rost_row = clamp(m->rost_row, 0, (int)menu_op_roster_rows(m) - 1);
+    return MENU_ACCEPT;
+}
+
 /* DISCOGRAPHY (DEPARTURE, not OpenCE): PLAY ALL + the albums, an album's tracks, the player. The player's state is m->dg_player (discog_player.h); main.c applies it to the
  * audio stream. B steps out one view; leaving the list stops the player (the title music comes back). */
 static menu_sound_t discog_page(menu_t *m, unsigned pressed, unsigned movement) {
@@ -464,6 +600,17 @@ unsigned menu_pad_input(const controls_input_t *in) {
     if (in->pad & (1u << PAD_R)) input |= INPUT_TAB_NEXT;
     return input;
 }
+unsigned menu_key_input(const controls_input_t *in) {
+    static const struct { unsigned key, bit; } keys[] = {
+        { 0x52, INPUT_UP }, { 0x51, INPUT_DOWN }, { 0x50, INPUT_LEFT }, { 0x4f, INPUT_RIGHT },
+        { 0x28, INPUT_ACCEPT }, { 0x2c, INPUT_ACCEPT }, { 0x29, INPUT_BACK }, { 0x2a, INPUT_BACK },
+        { 0x14, INPUT_TAB_PREV }, { 0x4b, INPUT_TAB_PREV }, { 0x08, INPUT_TAB_NEXT }, { 0x4e, INPUT_TAB_NEXT },   /* Q / PgUp, E / PgDn */
+    };
+    unsigned input = 0;
+    for (unsigned i = 0; i < sizeof(keys) / sizeof(keys[0]); i++)
+        if ((in->keys[keys[i].key >> 3] >> (keys[i].key & 7)) & 1u) input |= keys[i].bit;
+    return input;
+}
 
 int menu_main_row_of(int id) {
     for (int i = 0; i < MAIN_ROWS; i++) if (menu_main_order[i] == id) return i;
@@ -500,7 +647,8 @@ int menu_main_rows(const menu_t *m) { return main_rows_for(main_mode(m)); }
 int menu_main_id(const menu_t *m, int row) { return main_id_for(main_mode(m), row); }
 int menu_main_shown_row_of(const menu_t *m, int id) { return main_row_for(main_mode(m), id); }
 
-#define MENU_SLIDER_FAST_MS 700   /* a number slider (AGE): after this long a held LEFT / RIGHT steps 5 */
+#define MENU_REPEAT_DELAY_MS 400
+#define MENU_REPEAT_INTERVAL_MS 140
 void menu_show_load_error(menu_t *m, const char *text) {
     snprintf(m->load_error, sizeof(m->load_error), "%s", text ? text : "");
     m->previous = ~0u;   /* the press that ended the level is not a press on OK: it must be let go first */
@@ -544,11 +692,11 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     unsigned movement = 0;
     if (direction != m->direction) {
         movement = direction;
-        m->repeat_at = now + 400;
+        m->repeat_at = now + MENU_REPEAT_DELAY_MS;
         m->hold_since = now;
     } else if (direction && now >= m->repeat_at) {
         movement = direction;
-        m->repeat_at = now + 140;
+        m->repeat_at = now + MENU_REPEAT_INTERVAL_MS;
     }
     m->direction = direction;
     m->held_ms = direction ? (uint32_t)(now - m->hold_since) : 0;
@@ -618,10 +766,11 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_DISCOG) return discog_page(m, pressed, movement);
+    if (m->page == PAGE_OP_IMPORT) return import_page(m, pressed, movement);   /* all of its own input, B included (before the general B, which would leave to the hub) */
     if (m->page == PAGE_OP_PROFILE && m->profile_edit) {   /* TAG: UP / DOWN change the letter, LEFT / RIGHT move to the next, A or B is done (before the general B, which would leave the page) */
         m->profile_pos = clamp(m->profile_pos, 0, OPS_TAG_LEN - 1);
         if (pressed & (INPUT_ACCEPT | INPUT_BACK)) { m->profile_edit = 0; return MENU_ACCEPT; }
-        if (movement & (INPUT_UP | INPUT_DOWN)) { char *c = &m->op.tag[m->profile_pos]; *c = opp_tag_step(*c, (movement & INPUT_UP) ? 1 : -1); m->op_dirty = 1; return MENU_MOVE; }
+        if (movement & (INPUT_UP | INPUT_DOWN)) { opp_tag_edit(m->op.tag, OPS_TAG_LEN, (unsigned)m->profile_pos, (movement & INPUT_UP) ? 1 : -1); if (opp_callsign_ok(&m->op)) memcpy(m->profile_tag_ok, m->op.tag, OPS_TAG_LEN + 1); m->op_dirty = 1; return MENU_MOVE; }
         if (movement & (INPUT_LEFT | INPUT_RIGHT)) { m->profile_pos = (m->profile_pos + ((movement & INPUT_RIGHT) ? 1 : OPS_TAG_LEN - 1)) % OPS_TAG_LEN; return MENU_MOVE; }
         return MENU_SILENT;
     }
@@ -644,6 +793,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->page == PAGE_OP_BASE) { m->page = PAGE_OUTPOST; return MENU_BACK; }
         if (m->page == PAGE_OP_ARMOUR_UP) { m->page = m->au_next ? (menu_page_t)m->au_next : PAGE_FIREFIGHT; m->au_next = 0; return MENU_BACK; }   /* B or A: on to the FIREFIGHT page, as after any custom run (or back where the reading was) */
         if (m->page == PAGE_OP_ROSTER) { m->page = PAGE_OUTPOST; return MENU_BACK; }
+        if (m->page == PAGE_OP_PROFILE && !opp_callsign_ok(&m->op) && m->profile_tag_ok[0]) { memcpy(m->op.tag, m->profile_tag_ok, OPS_TAG_LEN + 1); m->op_dirty = 1; }   /* left with a callsign that is not allowed: the last one that was */
+        if (m->page == PAGE_OP_PROFILE) memset(m->profile_tag_ok, 0, sizeof(m->profile_tag_ok));   /* a fresh visit seeds it again: never a stale tag for another profile */
         if (m->page == PAGE_OP_PROFILE && OUTPOST_RELEASE && !(m->op.flags & OPS_F_INTRO_SEEN)) m->launch_level = 12;   /* the first time out of PROFILE: the OUTPOST opening (main.c) */
         if (m->page == PAGE_OP_PROFILE || m->page == PAGE_OP_INTERESTS) { m->page = m->page == PAGE_OP_PROFILE ? PAGE_OUTPOST : PAGE_OP_PROFILE; return MENU_BACK; }
         m->page = m->page == PAGE_MAIN ? PAGE_TITLE : (m->page == PAGE_GUIDE || m->page == PAGE_REMAP) ? PAGE_CONTROLS :
@@ -879,17 +1030,21 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_OP_ROSTER) {   /* ROSTER (docs/plans/OUTPOST.md O2): UP / DOWN pick a person; A recruits an unlocked one, then walks a recruited one through team slot 1, 2, 3 and out; B goes back (above) */
-        m->rost_row = clamp(m->rost_row, 0, OPS_ROSTER - 1);
-        if (movement & (INPUT_UP|INPUT_DOWN)) { m->rost_row = (m->rost_row + ((movement & INPUT_DOWN) ? 1 : OPS_ROSTER - 1)) % OPS_ROSTER; return MENU_MOVE; }
+        const int rost_rows = (int)menu_op_roster_rows(m);   /* the 21 people, the imported friends, IMPORT (Halo: DCE DEPARTURE, outpost_share.h) */
+        m->rost_row = clamp(m->rost_row, 0, rost_rows - 1);
+        const int imp = menu_op_roster_import(m, m->rost_row);
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->rost_row = (m->rost_row + ((movement & INPUT_DOWN) ? 1 : rost_rows - 1)) % rost_rows; return MENU_MOVE; }
+        if (imp >= 0 && (pressed & INPUT_TAB_PREV)) { import_open(m, IMP_SENDHOME, imp, 0); return MENU_ACCEPT; }   /* L: send this friend home (asks first) */
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
-        const unsigned id = (unsigned)m->rost_row;
-        if (m->op.bot[id].state == OPS_BOT_UNLOCKED) {   /* recruiting is free; BARRACKS caps how many are kept at once */
+        if (m->rost_row == rost_rows - 1) { import_open(m, IMP_GRID, -1, 0); return MENU_ACCEPT; }   /* the IMPORT row */
+        const unsigned id = imp >= 0 ? (unsigned)OPS_ID_IMPORT0 + (unsigned)imp : (unsigned)m->rost_row;   /* a friend is a bot with an id of its own (21..28, outpost_save.h): it takes the seats like a recruited one */
+        if (imp < 0 && m->op.bot[id].state == OPS_BOT_UNLOCKED) {   /* recruiting is free; BARRACKS caps how many are kept at once */
             if (!obase_can_recruit(m->op.base, ops_recruited(&m->op)) || !ops_bot_recruit(&m->op, id)) return MENU_SILENT;
             for (unsigned s = 0; s < OPS_SLOTS; s++) if (m->op.slot[s] == OPS_SLOT_NONE) { ops_slot_assign(&m->op, s, id); break; }   /* into the first empty seat */
             m->op_dirty = 1;
             return MENU_ACCEPT;
         }
-        if (m->op.bot[id].state != OPS_BOT_RECRUITED) return MENU_SILENT;
+        if (!ops_id_recruited(&m->op, id)) return MENU_SILENT;   /* a roster bot recruited, or a friend kept */
         const int at = ops_slot_of(&m->op, id);
         if (at < 0) {   /* in no seat: the first empty one, else seat 1 (the one there goes out) */
             unsigned s = 0;
@@ -903,10 +1058,37 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     }
     if (m->page == PAGE_OP_PROFILE) {   /* your Spartan (docs/plans/OUTPOST.md O4): UP / DOWN pick a row, LEFT / RIGHT change it, A edits the TAG / opens INTERESTS / finishes, B goes back (above) */
         m->profile_row = clamp(m->profile_row, 0, PROFILE_ROWS - 1);
-        if (movement & (INPUT_UP|INPUT_DOWN)) { m->profile_row = (m->profile_row + ((movement & INPUT_DOWN) ? 1 : PROFILE_ROWS - 1)) % PROFILE_ROWS; return MENU_MOVE; }
+        if (!menu_profile_row_shown(m, m->profile_row)) m->profile_row = PROFILE_TAG;   /* FRIEND ID does not exist until the profile is made */
+        if (!m->profile_tag_ok[0] && opp_callsign_ok(&m->op)) memcpy(m->profile_tag_ok, m->op.tag, OPS_TAG_LEN + 1);   /* the callsign the page opened with: the one to go back to */
+        m->profile_rnd = m->profile_rnd * 1664525u + 1013904223u + (uint32_t)pressed + ((uint32_t)movement << 8);   /* the RANDOMISE generator: the player's presses are the entropy */
+        if (movement & (INPUT_UP|INPUT_DOWN)) {   /* a hidden row (FRIEND ID before the profile is made) is stepped over */
+            int next = m->profile_row;
+            do next = (next + ((movement & INPUT_DOWN) ? 1 : PROFILE_ROWS - 1)) % PROFILE_ROWS; while (!menu_profile_row_shown(m, next));
+            m->profile_row = next;
+            return MENU_MOVE;
+        }
         const int accept = (pressed & INPUT_ACCEPT) != 0, horizontal = (movement & (INPUT_LEFT|INPUT_RIGHT)) != 0, step = (movement & INPUT_LEFT) ? -1 : 1;
         if (!accept && !horizontal) return MENU_SILENT;
+        const int made = (m->op.flags & OPS_F_CREATED) != 0;   /* made: only the callsign (TAG) and DONE change */
         if (m->profile_row == PROFILE_TAG) { if (!accept) return MENU_SILENT; m->profile_edit = 1; m->profile_pos = 0; return MENU_ACCEPT; }
+        if (m->profile_row == PROFILE_DONE) {   /* DONE is off while the callsign is not allowed (the page says so) */
+            if (!accept || !opp_callsign_ok(&m->op)) return MENU_SILENT;
+            if (!made) { m->op.flags |= OPS_F_CREATED; if (!m->op.char_id) m->op.char_id = opp_char_id_from(opp_rand(&m->profile_rnd)); }
+            m->op.flags |= OPS_F_PROFILE;
+            m->op_dirty = 1;
+            m->page = PAGE_OUTPOST;
+            if (OUTPOST_RELEASE && !(m->op.flags & OPS_F_INTRO_SEEN)) m->launch_level = 12;   /* the OUTPOST opening, once (main.c sets OPS_F_INTRO_SEEN) */
+            return MENU_ACCEPT;
+        }
+        if (m->profile_row == PROFILE_FRIEND) return MENU_SILENT;   /* read only: the code is made from the profile, in any state */
+        if (made || m->profile_row == PROFILE_ID) return MENU_SILENT;   /* the CHARACTER ID is shown, never changed */
+        if (m->profile_row == PROFILE_RANDOM) {   /* RANDOMISE: every field, the callsign too (a clean one) */
+            if (!accept) return MENU_SILENT;
+            opp_randomise(&m->op, &m->profile_rnd);
+            if (opp_callsign_ok(&m->op)) memcpy(m->profile_tag_ok, m->op.tag, OPS_TAG_LEN + 1);
+            m->op_dirty = 1;
+            return MENU_MOVE;
+        }
         if (m->profile_row == PROFILE_COLOUR) { if (!horizontal) return MENU_SILENT; m->op.colour = (uint8_t)(m->op.colour + step * 4); m->op_dirty = 1; return MENU_MOVE; }
         if (m->profile_row == PROFILE_GENDER) { m->op.gender ^= 1u; m->op_dirty = 1; return MENU_MOVE; }
         if (m->profile_row == PROFILE_INTERESTS) { if (!accept) return MENU_SILENT; m->page = PAGE_OP_INTERESTS; m->int_row = 0; return MENU_ACCEPT; }
@@ -917,12 +1099,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             return MENU_MOVE;
         }
         if (m->profile_row == PROFILE_ROMANCE) { m->op.flags ^= OPS_F_ROMANCE; m->op_dirty = 1; return MENU_MOVE; }
-        if (!accept) return MENU_SILENT;   /* DONE */
-        m->op.flags |= OPS_F_PROFILE;
-        m->op_dirty = 1;
-        m->page = PAGE_OUTPOST;
-        if (OUTPOST_RELEASE && !(m->op.flags & OPS_F_INTRO_SEEN)) m->launch_level = 12;   /* the OUTPOST opening, once (main.c sets OPS_F_INTRO_SEEN) */
-        return MENU_ACCEPT;
+        return MENU_SILENT;
     }
     if (m->page == PAGE_OP_INTERESTS) {   /* INTERESTS: A toggles the highlighted one, three at most; B goes back (above) */
         m->int_row = clamp(m->int_row, 0, OPS_INTEREST_BITS - 1);
@@ -1106,6 +1283,12 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 video_request(m, &pending, 0);
                 break;
             }
+            case VROW_CAMPAIGN_FOV: {
+                int index = m->video.campaign_fov - VIDEO_FOV_MIN;
+                if (!step_option(&index, VIDEO_FOV_MAX - VIDEO_FOV_MIN + 1, movement, accept)) return MENU_SILENT;
+                m->video.campaign_fov = VIDEO_FOV_MIN + index;
+                break;
+            }
             case VROW_FRAME_RATE:   /* 30 CAP / UNCAPPED: applies at once, also from the pause menu (level.c video_apply_options) */
                 if (!step_option(&m->video.frame_rate, VIDEO_FPS_COUNT, movement, accept)) return MENU_SILENT;
                 break;
@@ -1152,9 +1335,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 }
                 break;
             case VROW_ARMOUR_DETAIL: m->video.armour_detail ^= 1; break;
-            case VROW_AGE: {   /* a number slider: LEFT / RIGHT step 1 (5 after the direction was held 700 ms), stop at OFF and 99; A toggles OFF / the default */
+            case VROW_AGE: {   /* LEFT / RIGHT repeat one step; A toggles OFF / the default. */
                 if (horizontal) {
-                    const int step = m->held_ms >= MENU_SLIDER_FAST_MS ? 5 : 1;
+                    const int step = 1;
                     const int next = clamp(m->video.age + ((movement & INPUT_LEFT) ? -step : step), 0, VIDEO_AGE_MAX);
                     if (next == m->video.age) return MENU_SILENT;
                     m->video.age = next;

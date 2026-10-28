@@ -56,7 +56,7 @@ def load(root):
     for path in sorted((root / "bsp").glob("*.pl")):
         data = path.read_bytes()
         count = struct.unpack_from("<I", data, 4)[0]
-        pl[path.stem] = [struct.unpack_from("<I6fBBH", data, 8 + 32 * i) for i in range(count)]
+        pl[path.stem] = [struct.unpack_from("<I6fBBH", data, 8 + 48 * i) for i in range(count)]   # 48-byte rows: 32 base + 16 halo (convert_placements.py)
     return inv, scripts, placements, audit, weapons, objects, bodies, pl
 
 

@@ -53,7 +53,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("a->kind == GP_SENTINEL_K", shoot)                                  # only the sentinel's shot
         self.assertIn("shot.hit_world || shot.bodies", shoot)                             # it ends on the first wall or body ...
         self.assertIn("pd->max_range", shoot)                                             # ... else at the projectile's range
-        self.assertIn("emit(g, world, GP_EVENT_ACTOR_BEAM, a->id, from, end);", shoot)
+        self.assertIn("emit(g, world, a->kind == GP_SENTINEL_K ? GP_EVENT_ACTOR_BEAM : GP_EVENT_SNIPER_TRAIL, a->id, from, end);", shoot)   # the sentinel's beam; the sniper keeps its trail
         header = read("src/gameplay.h")
         self.assertIn("GP_EVENT_ACTOR_BEAM = 131072", header)
         events = header[header.index("GP_EVENT_VEHICLE_DEATH = 65536"):header.index("GP_EVENT_ACTOR_BEAM = 131072")]

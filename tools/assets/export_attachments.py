@@ -453,12 +453,15 @@ class Packer:
 
 # ---------------------------------------------------------------------------------------------------------------------------------------
 
+PL_ROW_BYTES = 48   # a .pl row (convert_placements.py, src/level.c PL_ROW_BYTES): 32-byte base row + 16-byte halo block
+
+
 def pl_rows(path):
     data = path.read_bytes()
     if data[:4] != b"DCPL":
         raise BuildError(f"{path}: not a DCPL file")
     count = struct.unpack_from("<I", data, 4)[0]
-    return [struct.unpack_from("<I6fBBH", data, 8 + 32 * i) for i in range(count)]
+    return [struct.unpack_from("<I6fBBH", data, 8 + PL_ROW_BYTES * i) for i in range(count)]   # the 32-byte base row of each 48-byte row (halo block: bytes 32-47)
 
 
 def attachment_rows(obj_node):

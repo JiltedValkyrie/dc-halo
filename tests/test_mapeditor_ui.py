@@ -4,6 +4,7 @@
 Runs on a synthetic scenario (tests.test_mapeditor_state.FakeCatalog) everywhere, with the 2D plan viewport (offscreen Qt has no
 OpenGL); the RealWindow class opens the real assets_build/a10 catalog and skips cleanly without it. All dialogs go through a
 scripted DialogProvider, settings go to a temp ini file, and the real assets_editable project is never written."""
+import importlib.util
 import os
 import shutil
 import sys
@@ -1085,7 +1086,7 @@ def wait_until(predicate, seconds=30.0):
 
 
 class BuildGame(WindowCase):
-    """Build > Build dev image: a background process with a live log (a fake command here; the real build never runs)."""
+    """Build > Build game: a background process with a live log (a fake command here; the real build never runs)."""
 
     def setUp(self):
         super().setUp()
@@ -1103,7 +1104,7 @@ class BuildGame(WindowCase):
         self.assertEqual(dlg.result, (True, "Build finished"))
         self.assertIn("compiling halo", dlg.log.toPlainText())
         self.assertIn("Done", dlg.outcome.text())
-        self.assertIn("halo-dce-dev.cdi", dlg.outcome.text())
+        self.assertIn(self.expected_image_name(), dlg.outcome.text())
         self.assertIn("Build done", w.statusBar().currentMessage())
         self.assertEqual(w.a_build.shortcut().toString(), "Ctrl+B")
 
@@ -1129,14 +1130,27 @@ class BuildGame(WindowCase):
         self.assertTrue(wait_until(lambda: not w.build_dialog.running))
         self.assertEqual(w.build_dialog.title.text(), "Build stopped")
 
-    def test_the_build_only_ever_writes_the_dev_image(self):
+    def expected_image_name(self):
+        """The numbered image the next build writes (tools/build_number.py name, the same name the build stamps)."""
+        spec = importlib.util.spec_from_file_location("build_number_for_test", ROOT / "tools" / "build_number.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod.image_name()
+
+    def test_the_build_writes_the_numbered_image_the_editor_shows(self):
         steps = B.game_build_steps(ROOT)
-        self.assertEqual(Path(steps[0].env["CDI_OUT"]).name, "halo-dce-dev.cdi")
+        name = Path(steps[0].env["CDI_OUT"]).name
+        self.assertEqual(name, self.expected_image_name())
+        self.assertRegex(name, r"^halo-dce-v\d+\.\d+\.\d+-b\d+\.cdi$")
+        self.assertNotIn("dev", name)
         self.assertEqual(steps[0].argv[-1], str(ROOT / "tools" / "build-game.ps1"))
         self.assertIn("Bypass", steps[0].argv)
-        with mock.patch.object(B, "dev_image_path", return_value=Path("out/halo-dce.cdi")):
-            with self.assertRaises(ValueError):
-                B.game_build_steps(ROOT)
+
+    def test_a_name_that_is_not_numbered_is_refused(self):
+        for bad in ("out/halo-dce.cdi", "out/halo-dce-dev.cdi"):
+            with mock.patch.object(B, "game_image_path", return_value=Path(bad)):
+                with self.assertRaises(ValueError):
+                    B.game_build_steps(ROOT)
 
 
 class ContextMenuHelpAndInspector(WindowCase):
@@ -1621,7 +1635,7 @@ class MapPickerAnd3D(WindowCase):
 
     def test_bake_build_and_actor_import_are_off_for_other_maps(self):
         w = self.map_window("a30")
-        for a in (w.a_build, w.a_build_dev, w.a_export_actor, w.a_import_actor):
+        for a in (w.a_build, w.a_build_menu, w.a_export_actor, w.a_import_actor):
             self.assertFalse(a.isEnabled())
             self.assertIn("Only the a10 map", a.toolTip())
         self.assertFalse(w.a_bake.isEnabled())

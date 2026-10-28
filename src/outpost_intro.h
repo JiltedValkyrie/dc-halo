@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "credits_draw.h"
+#include "outpost_callsigns.h"   /* the pick lines: what she says about the callsign (oc_response) */
 
 enum { OI_BLANK, OI_HEADER, OI_TEXT };
 typedef struct { uint8_t kind; const char *text; } oi_line_t;
@@ -36,7 +37,7 @@ static inline int outpost_doc_unlocked(const oi_doc_t *d, uint32_t cleared_mask)
 #define OI_BAND_BOTTOM 420.0f
 #define OI_PITCH 21.5f
 #define OI_MAX_SPEED 50.0f       /* the bound her credits roll keeps under (px/s) */
-#define OI_TAG_MAX 3
+#define OI_TAG_MAX 4
 /* The music: the Halo 2 theme (the reader's default since 2026-10-27, src/outpost_reader_music.h picks per page), on the title music's one stream (audio_player_open). The opening played it once (it is timed to the song); the free reader loops it for as long as the page is
  * open. Either loop pumps the stream every frame (audio_poll): the stream is only fed while somebody pumps it, and a page that does not leaves the AICA replaying the one buffer it holds. */
 #define OI_MUSIC_PATH "/cd/gallery_h2theme.dcm"
@@ -54,24 +55,50 @@ static inline void oi_music_frame(int stream_ready, int theme_playing, int volum
     if (theme_playing) set_volume(volume);
 }
 
-/* ---- the player's words ({TAG} {SIR}): the TAG as ffc_set_player takes it (A-Z 0-9, upper case, 3 at most), sir / ma'am as the chat swaps it ---- */
+/* ---- the player's words ({TAG} {SIR}): the TAG as ffc_set_player takes it (A-Z 0-9, upper case, 4 at most), sir / ma'am as the chat swaps it ---- */
 static inline void outpost_intro_tag(const char *tag, char out[OI_TAG_MAX + 1]) {
     int n = 0;
     for (; tag && *tag && n < OI_TAG_MAX; tag++) {
         char ch = *tag;
         if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 32);
-        if ((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')) out[n++] = ch;
+        if ((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || (ch == '-' && (n == 1 || n == 2))) out[n++] = ch;
     }
     out[n] = 0;
 }
-/* Line i of a document with the placeholders filled into out (cap bytes, always terminated). An empty TAG reads "???" so a line never has a hole. */
+/* a pick line ("answer | answer | answer | answer", one answer per callsign class, oc_response) gives the field k, trimmed; out always terminated */
+static inline void oi_pick(const char *in, unsigned k, char *out, size_t cap) {
+    unsigned f = 0;
+    size_t n = 0;
+    if (!cap) return;
+    for (; *in; in++) {
+        if (*in == '|') {
+            if (f == k) break;   /* The selected field is complete. */
+            f++;
+            continue;
+        }
+        if (f == k && n + 1 < cap) out[n++] = *in;
+    }
+    size_t a = 0;
+    while (a < n && out[a] == ' ') a++;
+    if (a) {
+        memmove(out, out + a, n - a);
+        n -= a;
+    }
+    while (n && out[n - 1] == ' ') n--;
+    out[n] = 0;
+}
+#define OI_PICK_MAX 96
+/* Fill placeholders in document line i. An empty TAG reads "???".
+ * cap includes the terminator; cap == 0 performs no output write. */
 static inline void outpost_doc_line(const oi_doc_t *d, unsigned i, const char *tag, int female, char *out, size_t cap) {
     char t[OI_TAG_MAX + 1];
     outpost_intro_tag(tag, t);
     if (!t[0]) snprintf(t, sizeof(t), "???");
     const char *in = d && i < d->count ? d->lines[i].text : "";
+    char pick[OI_PICK_MAX];
     size_t n = 0;
     if (!cap) return;
+    if (strchr(in, '|')) { oi_pick(in, (unsigned)oc_response(tag), pick, sizeof(pick)); in = pick; }   /* what she says about the callsign */
     while (*in && n + 1 < cap) {
         const char *with = NULL;
         size_t skip = 0;
@@ -161,13 +188,13 @@ static inline void outpost_intro_draw(const credits_sink_t *sink, float t, const
     outpost_doc_draw(sink, &outpost_docs[0], outpost_intro_scroll(t), outpost_intro_alpha(t), t, tag, female, skip, 2);
 }
 
-/* Dreamcast (outpost_intro_play.c): plays the opening for a Spartan with this TAG (3 characters, A-Z / 0-9) and gender; music_volume 0..255 (the music setting, 0 off). START, B or Esc
+/* Dreamcast (outpost_intro_play.c): plays the opening for a Spartan with this TAG (4 characters, A-Z / 0-9) and gender; music_volume 0..255 (the music setting, 0 off). START, B or Esc
  * leaves at once. Returns 1 when the scene ran to its end, 0 when it was skipped. The caller owns the video setup (level.c level_outpost_intro). */
-int outpost_intro_play(const char tag[4], int female, int music_volume);
+int outpost_intro_play(const char tag[5], int female, int music_volume);
 /* The free reader for a diary or a mission report (outpost_reader.h): returns 1 when the player read to the end (the caller then gives the first-read points), 0 when they left early. */
-int outpost_reader_play(unsigned doc, const char tag[4], int female, int music_volume);
+int outpost_reader_play(unsigned doc, const char tag[5], int female, int music_volume);
 /* The same for a document that is not in outpost_docs[] (outpost_story.h loads the reports and the ending from outpost_story.bin into an ost_doc_t whose .doc is such a document).
  * music_volume 0..255 (the music setting, 0 off): the document's song (outpost_reader_music.h; the Halo 2 theme by default) plays while the page is open, then the title music again. */
-int outpost_reader_play_doc(const oi_doc_t *d, const char tag[4], int female, int music_volume);
+int outpost_reader_play_doc(const oi_doc_t *d, const char tag[5], int female, int music_volume);
 
 #endif

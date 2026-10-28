@@ -512,8 +512,10 @@ int main(int argc, char **argv) {
         int who = -1;
         ffc_push(&o, 1, "Good shooting, Chief."); ffc_log_get(&o, 0, &who, &text);
         CHECK(!strcmp(text, "Good shooting, Chief.") && !strcmp(name_of(&o, 0), "CHIEF"));   /* no tag: unchanged */
-        ffc_set_player(&o, "ab7zz", 0);
-        CHECK(!strcmp(o.tag, "AB7") && !o.female && !strcmp(ffc_who_name_c(&o, 0), "AB7") && !strcmp(ffc_who_name_c(&o, 2), ffb_people[1].name));
+        ffc_set_player(&o, "ab7zzz", 0);   /* four characters at most */
+        CHECK(!strcmp(o.tag, "AB7Z") && !o.female && !strcmp(ffc_who_name_c(&o, 0), "AB7Z") && !strcmp(ffc_who_name_c(&o, 2), ffb_people[1].name));
+        ffc_set_player(&o, "a-b-c", 0);   /* a hyphen in the 2nd or 3rd place only */
+        CHECK(!strcmp(o.tag, "A-BC"));
         ffc_set_player(&o, "q!x", 1);
         CHECK(!strcmp(o.tag, "QX") && o.female);
         ffc_set_player(&o, "xyz", 1);

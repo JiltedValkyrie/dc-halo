@@ -12,6 +12,7 @@
 #include "outpost_chat.h"            /* the TALK page's topic words */
 #include "outpost_docs.h"            /* the ARCHIVE */
 #include "outpost_chain.h"           /* the STORY pages: the 27 contracts */
+#include "outpost_import_icon.h"      /* ROSTER and IMPORT: the icon of an imported friend (Halo: DCE DEPARTURE, outpost_share.h) */
 #include "menu_icons.h"             /* the difficulty badge: Halo CE's difficulty icons */
 #include "map.h"
 #include "video_costs.h"
@@ -78,8 +79,11 @@ static void begin(page_t *p, const char *title, int tabs, int full_width) {
  * current value, so the layout does not jump as the player steps through) puts its value on a second line under the label, right aligned to the same edge, in the same
  * colour as the other values (the user's mockup, 2026-10-22); the row is VALUE_LINE taller and the selected bar still covers the label line only. */
 #define VALUE_LINE 16
-#define LIST_ROWS_MAX 32   /* the 27 contracts of STORY > CONTRACTS */
-typedef struct { const char *label, *value; int two_line, dim; } list_item_t;
+#define LIST_ROWS_MAX 40   /* the 27 contracts of STORY > CONTRACTS; the ROSTER's 21 people + 8 imported friends + IMPORT (+ the 8 walk-ins to come) */
+#define LIST_ICON_W 20     /* an item with an icon (an imported friend) moves its label right by the icon's 16 px and a gap */
+typedef struct { const char *label, *value; int two_line, dim; } list_item_t;   /* dim: LIST_DIM (any other row passes 0 or 1) | LIST_ICON (the imported-friend icon before the label; a fifth field would break every positional initialiser under -Wextra) */
+#define LIST_DIM 1
+#define LIST_ICON 2
 
 /* 1 when any of `names` (or the current value) would not fit beside `label` in the value column */
 /* a list label is shrunk to fit its column (90 % down to 72), then shortened */
@@ -95,12 +99,14 @@ static int two_line_value(const mw_sink_t *s, const char *label, const char *con
 static void list_row_at(const page_t *p, int base, const list_item_t *it, int selected) {
     const mw_sink_t *s = p->s;
     if (selected) mw_selected_bar(s, LIST_X - 10, base - 18, LIST_W + 14, p->pitch - 3, p->pulse);
-    mw_text_fit(s, MW_FONT_ITEM, LIST_X + 4, base, it->label, it->dim ? MW_FAINT : selected ? MW_WHITE : MW_ITEM, LIST_W - 8, MW_ITEM_SCALE, 72, 0);
+    const int shift = (it->dim & LIST_ICON) ? LIST_ICON_W : 0, dim = it->dim & LIST_DIM;
+    if (it->dim & LIST_ICON) opi_draw(s, LIST_X + 4, base - 14, 1, dim ? 0.5f : 1.0f);
+    mw_text_fit(s, MW_FONT_ITEM, LIST_X + 4 + shift, base, it->label, dim ? MW_FAINT : selected ? MW_WHITE : MW_ITEM, LIST_W - 8 - shift, MW_ITEM_SCALE, 72, 0);
     if (!it->value || !it->value[0]) return;
     const int value_w = tw(s, MW_FONT_SMALL, it->value, 100);
-    const uint32_t colour = it->dim ? MW_FAINT : selected ? MW_VALUE : MW_MUTE;
+    const uint32_t colour = dim ? MW_FAINT : selected ? MW_VALUE : MW_MUTE;
     if (it->two_line) mw_text_fit(s, MW_FONT_SMALL, LIST_X + LIST_W - 6, base + VALUE_LINE, it->value, colour, LIST_W - 12, 100, 80, 1);   /* its own line: shrunk to the column if it is long */
-    else if (label_width(s, it->label) + value_w < LIST_W - 22) mw_text_right(s, MW_FONT_SMALL, LIST_X + LIST_W - 6, base, it->value, colour, 100);
+    else if (shift + label_width(s, it->label) + value_w < LIST_W - 22) mw_text_right(s, MW_FONT_SMALL, LIST_X + LIST_W - 6, base, it->value, colour, 100);
 }
 
 static void list_row_ex(const page_t *p, int k, const char *label, const char *value, int selected, int dim) {
@@ -332,6 +338,10 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                   : width >= 640 ? "640x480: sharp. RIGHT tests 768x480 (EXPERIMENTAL): may blank the screen, goes back by itself in 10 s. Applies on reload."
                                  : "320x240 doubled: softer. Applies on reload.";
             snprintf(value, cap, "< %dx%d >", width, video_res_height[v->res_index]); break;
+        case VROW_CAMPAIGN_FOV:
+            *label = "CAMPAIGN FOV";
+            *note = "Horizontal field of view, 40 to 90 degrees. Campaign gameplay only; cinematics unchanged. Performance / Balanced 60, Fidelity / Xtreme 70. Narrower views show less world.";
+            snprintf(value, cap, "< %d DEG >", v->campaign_fov); break;
         case VROW_FRAME_RATE:
             *label = "FRAME RATE";
             *note = v->frame_rate == VIDEO_FPS_UNCAPPED ? "Draws as fast as the screen allows, up to 60 frames a second. Camera and aim feel lighter."
@@ -356,7 +366,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             else { snprintf(value, cap, "< %d m >", metres(video_bump_distance[v->bump_distance])); }
             break;
         case VROW_OBJECT_DISTANCE:   /* level.c object_reach: props, vehicles and allied / neutral bipeds fade out here; enemies keep their own rule */
-            *label = "OBJECT DISTANCE"; *note = "Props, vehicles and characters are drawn up to this many metres. Enemies past it stay hidden until they fight you. Trees and rocks past it stay as simple shapes out to 152 m.";
+            *label = "OBJECT DISTANCE"; *note = "Props, vehicles and characters are drawn up to this many metres. Enemies past it stay hidden until they fight you. Trees and rocks fade into simple shapes past it, out to 152 m.";
             if (video_object_distance[v->object_distance] <= 0.0f) { snprintf(value, cap, "< FAR >"); }
             else { snprintf(value, cap, "< %d m >", metres(video_object_distance[v->object_distance])); }
             break;
@@ -677,12 +687,16 @@ static void page_firefight(page_t *p, const menu_t *m) {
             if (!bots) n += (size_t)snprintf(players_note + n, sizeof(players_note) - n, "alone. A death ends the run.");
             else {
                 n += (size_t)snprintf(players_note + n, sizeof(players_note) - n, "you and %u bot%s: ", bots, bots == 1u ? "" : "s");
-                for (unsigned i = 0; i < bots; i++)
-                    n += (size_t)snprintf(players_note + n, sizeof(players_note) - n, "%s%.8s", i == 0 ? "" : i + 1u == bots ? " and " : ", ", opr_rows[ids[i]].callsign);
+                for (unsigned i = 0; i < bots; i++) {
+                    char friend_name[8];
+                    const char *who = opr_rows[ids[i] < OPS_ROSTER ? ids[i] : 0].callsign;   /* a friend (id 21..28) has no roster row: its name is built from the save */
+                    if (ids[i] >= OPS_ROSTER) { ops_import_name(&m->op.import[ids[i] - OPS_ID_IMPORT0], friend_name); who = friend_name; }
+                    n += (size_t)snprintf(players_note + n, sizeof(players_note) - n, "%s%.8s", i == 0 ? "" : i + 1u == bots ? " and " : ", ", who);
+                }
                 n += (size_t)snprintf(players_note + n, sizeof(players_note) - n, ".");
             }
             if (seated < OPS_SLOTS && n < sizeof(players_note))
-                snprintf(players_note + n, sizeof(players_note) - n, ops_recruited(&m->op) > seated ? " Seat more bots on ROSTER." : " Recruit more bots on ROSTER.");
+                snprintf(players_note + n, sizeof(players_note) - n, ops_recruited(&m->op) + ops_import_count(&m->op) > seated ? " Seat more bots on ROSTER." : " Recruit more bots on ROSTER.");
             c.note = players_note;
         }
     } else if (!OUTPOST_RELEASE && m->ff_row == MENU_FF_ROW_CODEX) {
@@ -857,28 +871,49 @@ static void page_op_briefing(page_t *p, const menu_t *m) {
 /* PROFILE (OUTPOST O4, a Halo: DCE DEPARTURE): the tag, colour, gender, interests and five background picks that the squad's talk uses; the tag shows instead of CHIEF in the chat and the report. */
 static void page_op_profile(page_t *p, const menu_t *m) {
     const ops_t *o = &m->op;
-    const int row = m->profile_row >= 0 && m->profile_row < PROFILE_ROWS ? m->profile_row : 0;
+    const int row = m->profile_row >= 0 && m->profile_row < PROFILE_ROWS && menu_profile_row_shown(m, m->profile_row) ? m->profile_row : PROFILE_TAG;   /* FRIEND ID does not exist until the profile is made */
+    const int made = (o->flags & OPS_F_CREATED) != 0, ok = opp_callsign_ok(o);
     char tag[12], hue[12], picks[16];
-    { int n = 0; for (int i = 0; i < OPS_TAG_LEN; i++) { const int at = m->profile_edit && i == m->profile_pos; if (at) tag[n++] = '['; tag[n++] = o->tag[i]; if (at) tag[n++] = ']'; } tag[n] = 0; }   /* the letter being edited in brackets */
+    { int n = 0; for (int i = 0; i < OPS_TAG_LEN; i++) { const int at = m->profile_edit && i == m->profile_pos; if (at) tag[n++] = '['; tag[n++] = o->tag[i] ? o->tag[i] : ' '; if (at) tag[n++] = ']'; } tag[n] = 0; }   /* the letter being edited in brackets; a 0 (the callsign ends there) shows as a space */
     snprintf(hue, sizeof(hue), "%u", (unsigned)o->colour);
     snprintf(picks, sizeof(picks), "%u OF %u", ops_interest_count(o), (unsigned)OPS_INTEREST_PICKS);
+    /* made (OPS_F_CREATED): only the TAG and DONE can change, the rest is shown dimmed; DONE is off, and says why, while the callsign is not allowed */
+    char id[8];
+    snprintf(id, sizeof(id), "%04X", (unsigned)o->char_id);
     list_item_t items[PROFILE_ROWS];
     memset(items, 0, sizeof(items));
+    char friend_code[OPSH_TEXT_LEN];
+    const int friend_ok = made && opsh_encode_ops(o, friend_code) == OPSH_OK;   /* the code is made from the profile every time it is shown; a refused callsign has none */
+    if (!friend_ok) strcpy(friend_code, "-");
     items[PROFILE_TAG] = (list_item_t){ "TAG", tag, 0, 0 };
-    items[PROFILE_COLOUR] = (list_item_t){ "COLOUR", hue, 0, 0 };
-    items[PROFILE_GENDER] = (list_item_t){ "GENDER", o->gender == OPS_GENDER_FEMALE ? "FEMALE" : "MALE", 0, 0 };
-    items[PROFILE_INTERESTS] = (list_item_t){ "INTERESTS", picks, 0, 0 };
-    for (int f = 0; f < OPS_BACKSTORY; f++) items[PROFILE_FIELD0 + f] = (list_item_t){ opp_field_names[f], opp_choices[f][o->backstory[f] % OPS_BACKSTORY_CHOICES], 1, 0 };
-    items[PROFILE_ROMANCE] = (list_item_t){ "ROMANCE FLAVOUR", (o->flags & OPS_F_ROMANCE) ? "ON" : "OFF", 0, 0 };
-    items[PROFILE_DONE] = (list_item_t){ "DONE", NULL, 0, 0 };
+    items[PROFILE_FRIEND] = (list_item_t){ "FRIEND ID", friend_code, 1, 0 };   /* two lines: the code under its label; only drawn once made */
+    items[PROFILE_COLOUR] = (list_item_t){ "COLOUR", hue, 0, made };
+    items[PROFILE_GENDER] = (list_item_t){ "GENDER", o->gender == OPS_GENDER_FEMALE ? "FEMALE" : "MALE", 0, made };
+    items[PROFILE_INTERESTS] = (list_item_t){ "INTERESTS", picks, 0, made };
+    for (int f = 0; f < OPS_BACKSTORY; f++) items[PROFILE_FIELD0 + f] = (list_item_t){ opp_field_names[f], opp_choices[f][o->backstory[f] % OPS_BACKSTORY_CHOICES], 1, made };
+    items[PROFILE_ROMANCE] = (list_item_t){ "ROMANCE FLAVOUR", (o->flags & OPS_F_ROMANCE) ? "ON" : "OFF", 0, made };
+    items[PROFILE_RANDOM] = (list_item_t){ "RANDOMISE", NULL, 0, made };
+    items[PROFILE_ID] = (list_item_t){ "CHARACTER ID", made ? id : "-", 0, !made };
+    items[PROFILE_DONE] = (list_item_t){ "DONE", ok ? NULL : "Callsign not allowed", !ok, !ok };   /* the message sits under DONE until the callsign is fixed */
     begin(p, "PROFILE", 0, 0);
-    list_rows(p, items, PROFILE_ROWS, row);
+    {   /* the rows that exist: FRIEND ID only once the profile is made */
+        list_item_t shown[PROFILE_ROWS];
+        int n = 0, at = 0;
+        for (int i = 0; i < PROFILE_ROWS; i++) if (menu_profile_row_shown(m, i)) { if (i == row) at = n; shown[n++] = items[i]; }
+        list_rows(p, shown, n, at);
+    }
     static const char *const genders[2] = { "MALE", "FEMALE" };
     static const char *const onoff[2] = { "OFF", "ON" };
+    char friend_note[360];
     card_t c = { 0 };
     if (row == PROFILE_TAG) {
         c.name = "TAG"; c.value = tag;
-        c.note = m->profile_edit ? "UP / DOWN change the letter in the brackets, LEFT / RIGHT move to the next, A or B when done." : "Three characters, A to Z and 0 to 9. A edits it. Your squad calls you by it, in the chat and on the carnage report.";
+        c.note = m->profile_edit ? "UP / DOWN change the letter in the brackets, LEFT / RIGHT move to the next, A or B when done. A blank after the first letter makes the call sign shorter." : "One to four characters, A to Z and 0 to 9, a hyphen in the second or third place. A blank after the first makes it shorter. A edits it. Your squad calls you by it, in the chat and on the carnage report.";
+    } else if (row == PROFILE_FRIEND) {
+        c.name = "FRIEND ID"; c.value = friend_code;
+        if (friend_ok) snprintf(friend_note, sizeof(friend_note), "Your code. A friend types it in ROSTER, IMPORT exactly: A-Z and a-z differ. They get a recruit called %.4s-B (with a number if they already have one). Its job comes from your interests. Your game and progress are not shared. It changes if you change your callsign or earn new armour.", o->tag);
+        else snprintf(friend_note, sizeof(friend_note), "No code while the callsign is not allowed.");
+        c.note = friend_note;
     } else if (row == PROFILE_COLOUR) {
         c.name = "COLOUR"; c.value = hue; c.adjustable = 1; c.slider_max = 255; c.slider_value = o->colour;
         c.note = "Your armour's colour, around the whole circle. The squad keeps their own colours; the swatch above shows yours.";
@@ -895,21 +930,43 @@ static void page_op_profile(page_t *p, const menu_t *m) {
     } else if (row == PROFILE_ROMANCE) {
         c.name = "ROMANCE FLAVOUR"; c.value = items[PROFILE_ROMANCE].value; c.adjustable = 1; c.options = onoff; c.option_count = 2; c.option_current = (o->flags & OPS_F_ROMANCE) ? 1 : 0;
         c.note = "ON: a squad mate who likes your kind may tease you in the talk, once you are close. Words only, never an outcome. OFF: none.";
+    } else if (row == PROFILE_RANDOM) {
+        c.name = "RANDOMISE"; c.note = made ? "Set when the profile was made." : "A draws every choice on this page again, the callsign too (a clean one). New profiles only.";
+    } else if (row == PROFILE_ID) {
+        c.name = "CHARACTER ID"; c.value = made ? id : "-";
+        c.note = "Your number. It stays with this character when the callsign changes.";
     } else {
-        c.name = "DONE"; c.note = "Back to the outpost. B does the same.";
+        c.name = "DONE";
+        c.note = ok ? "Back to the outpost. B does the same." : "Callsign not allowed: DONE comes back when the callsign is a clean one.";
     }
+    if (made && row != PROFILE_TAG && row != PROFILE_DONE && row != PROFILE_ID && row != PROFILE_FRIEND) { c.adjustable = 0; c.note = "Set when the profile was made; only your callsign changes now."; }
     card_draw(p, &c);
     if (row == PROFILE_COLOUR) p->s->rect(p->s->user, CARD_R - 44, p->card_top + 8, 44, 22, opp_colour_argb(o->colour));   /* the swatch, by the tag line */
     footer(p, m->profile_edit ? hints_adjust : hints_select, 2, NULL, 0);
+}
+
+/* Flatten the BIO's body lines into a card note. The first line is its name,
+ * already shown by the card. Return stored length for appending page-specific help. */
+static unsigned import_bio_note(const char *name, unsigned tier, uint16_t interests, char *note, unsigned cap) {
+    char lines[OPSH_BIO_LINES][OPSH_LINE_MAX + 1];
+    const unsigned count = opsh_bio(name, tier, interests, lines);
+    unsigned used = 0;
+    note[0] = 0;
+    for (unsigned i = 1; i < count; i++) {
+        if (i > 1) used = opsh_append(note, used, cap, " ");
+        used = opsh_append(note, used, cap, lines[i]);
+    }
+    return used;
 }
 
 /* ROSTER (OUTPOST O2, a Halo: DCE DEPARTURE; docs/plans/OUTPOST.md 3.1): the 21 people. A locked one is a silhouette with the clear that brings it; an unlocked one is recruited with A (free, BARRACKS caps how
  * many are kept); a recruited one walks through team seats 1, 2, 3 and out with A. The card: rank and role, skill, weapon, driving, how close you are. The seats are what flies with you (outpost_team.h). */
 static void page_op_roster(page_t *p, const menu_t *m) {
     const ops_t *o = &m->op;
-    const int row = m->rost_row >= 0 && m->rost_row < OPS_ROSTER ? m->rost_row : 0;
-    list_item_t items[OPS_ROSTER];
-    char seats[OPS_ROSTER][16];
+    const int rows = (int)menu_op_roster_rows(m), row = m->rost_row >= 0 && m->rost_row < rows ? m->rost_row : 0;
+    const int imp = menu_op_roster_import(m, row), import_row = row == rows - 1;   /* an imported friend / the IMPORT row (Halo: DCE DEPARTURE, outpost_share.h) */
+    list_item_t items[OPS_ROSTER + OPS_IMPORTS + 1];
+    char seats[OPS_ROSTER][16], names[OPS_IMPORTS][8], import_seats[OPS_IMPORTS][16];
     memset(items, 0, sizeof(items));
     for (int i = 0; i < OPS_ROSTER; i++) {
         const int st = o->bot[i].state, seat = ops_slot_of(o, (unsigned)i);
@@ -918,15 +975,34 @@ static void page_op_roster(page_t *p, const menu_t *m) {
         else if (st == OPS_BOT_UNLOCKED) snprintf(seats[i], sizeof(seats[i]), "NEW");
         items[i] = (list_item_t){ st == OPS_BOT_LOCKED ? "? ? ?" : opr_rows[i].callsign, seats[i], 0, st == OPS_BOT_LOCKED };
     }
+    for (int r = OPS_ROSTER; r < rows - 1; r++) {   /* one row per imported friend, in slot order, with the icon */
+        const int slot = menu_op_roster_import(m, r);
+        const int seat = ops_slot_of(o, (unsigned)OPS_ID_IMPORT0 + (unsigned)slot);
+        ops_import_name(&o->import[slot], names[r - OPS_ROSTER]);
+        if (seat >= 0) snprintf(import_seats[r - OPS_ROSTER], sizeof(import_seats[0]), "SEAT %d", seat % 3 + 1); else snprintf(import_seats[r - OPS_ROSTER], sizeof(import_seats[0]), "IN RESERVE");
+        items[r] = (list_item_t){ names[r - OPS_ROSTER], import_seats[r - OPS_ROSTER], 0, LIST_ICON };
+    }
+    items[rows - 1] = (list_item_t){ "IMPORT", NULL, 0, 0 };
     begin(p, "ROSTER", 0, 0);
-    list_rows(p, items, OPS_ROSTER, row);
-    const opr_row_t *r = &opr_rows[row];
-    const int st = o->bot[row].state;
-    char name[24], value[40], note[260];
+    list_rows(p, items, rows, row);
+    const opr_row_t *r = &opr_rows[row < OPS_ROSTER ? row : 0];
+    const int st = row < OPS_ROSTER ? o->bot[row].state : OPS_BOT_RECRUITED;
+    char name[24], value[40], note[400];
     ocx_card_t card;
-    const int have = ocx_card(row, &card);
+    const int have = row < OPS_ROSTER && ocx_card(row, &card);
     note[0] = 0;
-    if (st == OPS_BOT_LOCKED) {
+    if (imp >= 0) {   /* an imported friend: built name, the BIO from the code, trust; A seats them like any recruit, L sends them home */
+        const ops_import_t *im = &o->import[imp];
+        const int seat = ops_slot_of(o, (unsigned)OPS_ID_IMPORT0 + (unsigned)imp);
+        ops_import_name(im, name);
+        const unsigned at = import_bio_note(name, im->tier, im->interests, note, sizeof(note));
+        snprintf(note + at, sizeof(note) - at, " Trust: %s. A seats them in the team. L sends them home.", oaf_tier_name[ops_affinity_tier_of(im->affinity)]);
+        if (seat >= 0) snprintf(value, sizeof(value), "SEAT %d", seat % 3 + 1); else snprintf(value, sizeof(value), "IN RESERVE");
+    } else if (import_row) {
+        snprintf(name, sizeof(name), "IMPORT");
+        snprintf(value, sizeof(value), "%u OF %u HELD", ops_import_count(o), (unsigned)OPS_IMPORTS);
+        snprintf(note, sizeof(note), "Type in the FRIEND ID of a friend (it is on their PROFILE page) to add them to your squad as a recruit. You can keep up to %u friends. A opens the grid.", (unsigned)OPS_IMPORTS);
+    } else if (st == OPS_BOT_LOCKED) {
         snprintf(name, sizeof(name), "LOCKED");
         value[0] = 0;
         if (r->flags & OPR_F_REWARD) snprintf(note, sizeof(note), "%s", OCX_SIM_LOCKED_HINT);
@@ -940,9 +1016,102 @@ static void page_op_roster(page_t *p, const menu_t *m) {
     card_t c = { 0 };
     c.name = name; c.value = value; c.note = note;
     card_draw(p, &c);
-    if (st != OPS_BOT_LOCKED && (r->flags & OPR_F_FIXED_COLOUR)) p->s->rect(p->s->user, CARD_R - 44, p->card_top + 8, 44, 22, r->argb);   /* the armour colour of a companion */
+    if (imp >= 0) opi_draw(p->s, CARD_R - opi_size(1), p->card_top + 8, 1, 1.0f);   /* the icon at the card's corner, as the list row has it */
+    if (row < OPS_ROSTER && st != OPS_BOT_LOCKED && (r->flags & OPR_F_FIXED_COLOUR)) p->s->rect(p->s->user, CARD_R - 44, p->card_top + 8, 44, 22, r->argb);   /* the armour colour of a companion */
     static const mw_hint_t hints[2] = { { MW_BTN_A, "RECRUIT / SEAT" }, { MW_BTN_B, "BACK" } };
-    footer(p, hints, 2, NULL, 0);
+    static const mw_hint_t hints_import[2] = { { MW_BTN_A, "IMPORT" }, { MW_BTN_B, "BACK" } };
+    static const mw_hint_t hints_friend[3] = { { MW_BTN_A, "SEAT" }, { MW_BTN_L, "SEND HOME" }, { MW_BTN_B, "BACK" } };
+    footer(p, imp >= 0 ? hints_friend : import_row ? hints_import : hints, imp >= 0 ? 3 : 2, NULL, 0);
+}
+
+/* IMPORT (OUTPOST Friend ID, a Halo: DCE DEPARTURE; docs/plans/OUTPOST_SHARE_CODE.md): the code line, the grid of the 64 case-sensitive symbols, one refusal line; the card of the decoded friend; the questions of a full squad. */
+static const char *import_error_text(const menu_t *m, char *buf, size_t cap) {
+    switch (m->imp_err) {
+        case OPSH_E_INCOMPLETE: return "CODE NOT COMPLETE";
+        case OPSH_E_CHECK: return "CHECK FAILED: LOOK AGAIN AT THE CODE";
+        case OPSH_E_DUPLICATE: {
+            char name[8];
+            ops_import_name(&m->op.import[m->imp_slot >= 0 && m->imp_slot < OPS_IMPORTS ? m->imp_slot : 0], name);
+            snprintf(buf, cap, "ALREADY IN YOUR SQUAD: %s", name);
+            return buf;
+        }
+        case 0: return NULL;
+        default: return "CODE NOT RECOGNISED";   /* OPSH_E_BAD and OPSH_E_BANNED read the same: the page is not an oracle for the list of refused names */
+    }
+}
+
+static void page_op_import(page_t *p, const menu_t *m) {
+    const mw_sink_t *s = p->s;
+    char code[OPSH_TEXT_LEN], name[24], newname[8], value[40], note[400], err[48];
+    begin(p, "IMPORT", 0, 0);
+    /* Missing symbols stay visible without altering case or adding separators. */
+    for (int i = 0; i < OPSH_SYMBOLS; i++) code[i] = i < m->imp_n ? m->imp_code[i] : '_';
+    code[OPSH_SYMBOLS] = 0;
+    card_t c = { 0 };
+    c.name = name; c.value = value; c.note = note;
+    name[0] = value[0] = note[0] = 0;
+    int icon = 0;
+    if (m->imp_stage == IMP_GRID) {
+        const int x0 = LIST_X, cell_w = LIST_W / IMP_COLS, cell_h = 22, y0 = 180;
+        mw_text_fit(s, MW_FONT_ITEM, LIST_X + 4, p->list_top + 2, code, MW_WHITE, LIST_W - 8, MW_ITEM_SCALE, 72, 0);
+        for (int k = 0; k < IMP_CELLS; k++) {
+            const int x = x0 + (k % IMP_COLS) * cell_w, y = y0 + (k / IMP_COLS) * cell_h, on = k == m->imp_cell;
+            char one[2] = { opsh_alphabet[k], 0 };
+            if (on) mw_selected_bar(s, x, y, cell_w - 2, cell_h - 2, p->pulse);
+            else s->rect(s->user, x, y, cell_w - 2, cell_h - 2, 0x66324858u);
+            s->text(s->user, MW_FONT_ITEM, x + (cell_w - 2 - tw(s, MW_FONT_ITEM, one, 100)) / 2, mw_text_centre_y(MW_FONT_ITEM, 100, y, cell_h - 2), one, on ? MW_WHITE : MW_ITEM, 100);
+        }
+        const char *text = import_error_text(m, err, sizeof(err));
+        if (text) mw_wrap(s, MW_FONT_SMALL, LIST_X + 4, y0 + IMP_ROWS * cell_h + 22, text, 0xffffa060u, LIST_W - 8, 16, 2, 100);   /* one refusal under the grid, gone at the next key */
+        snprintf(name, sizeof(name), "FRIEND ID");
+        snprintf(value, sizeof(value), "%d OF %d", m->imp_n, OPSH_SYMBOLS);
+        snprintf(note, sizeof(note), "8 symbols, case sensitive: A-Z, a-z, 0-9, + and /. D-pad picks, A types, B deletes, R clears. The eighth symbol checks the code. Find your code on PROFILE.");
+    } else if (m->imp_stage == IMP_CONFIRM) {
+        const ops_share_t *d = &m->imp_decoded;
+        mw_text_fit(s, MW_FONT_ITEM, LIST_X + 4, p->list_top + 2, code, MW_WHITE, LIST_W - 8, MW_ITEM_SCALE, 72, 0);
+        menu_imp_new_name(m, newname);
+        snprintf(name, sizeof(name), "%s", newname);
+        snprintf(value, sizeof(value), "%s %s", d->gender ? "FEMALE" : "MALE", opsh_role_name(opsh_role(d->interests)));
+        const unsigned at = import_bio_note(newname, d->tier, d->interests, note, sizeof(note));
+        snprintf(note + at, sizeof(note) - at, " Starts as a stranger. A keeps this friend, B goes back to the code.");
+        icon = 1;
+    } else {   /* the full squad: the 8 held; UP / DOWN pick one, then the last question */
+        list_item_t items[OPS_IMPORTS];
+        char names[OPS_IMPORTS][8];
+        int n = 0, at = 0;
+        memset(items, 0, sizeof(items));
+        for (int i = 0; i < OPS_IMPORTS; i++) {
+            if (!(m->op.import[i].flags & 1u)) continue;
+            ops_import_name(&m->op.import[i], names[n]);
+            if (m->imp_stage == IMP_SENDHOME ? i == m->imp_slot : n == m->imp_row) at = n;
+            items[n] = (list_item_t){ names[n], opsh_role_name(opsh_role(m->op.import[i].interests)), 0, LIST_ICON };
+            n++;
+        }
+        list_rows(p, items, n, at);
+        if (m->imp_stage == IMP_FULL) {
+            snprintf(name, sizeof(name), "SQUAD FULL");
+            snprintf(value, sizeof(value), "%d OF %d HELD", n, OPS_IMPORTS);
+            snprintf(note, sizeof(note), "You keep %d friends already. Pick the one to send home to make room for %.4s. Nothing changes until you say so.", n, m->imp_decoded.tag);
+        } else {
+            const int slot = m->imp_slot >= 0 && m->imp_slot < OPS_IMPORTS ? m->imp_slot : 0;
+            ops_import_name(&m->op.import[slot], name);
+            snprintf(value, sizeof(value), "SEND HOME?");
+            if (m->imp_pending) {
+                menu_imp_new_name(m, newname);
+                snprintf(note, sizeof(note), "SEND %s HOME FOR %s? A sends them home and keeps the new friend. B goes back. Nothing changes until A.", name, newname);
+            } else snprintf(note, sizeof(note), "SEND %s HOME? A sends them home and their trust with you is lost. B cancels.", name);
+        }
+    }
+    card_draw(p, &c);
+    if (icon) opi_draw(s, CARD_R - opi_size(1), p->card_top + 8, 1, 1.0f);
+    static const mw_hint_t hints_grid[3] = { { MW_BTN_A, "TYPE" }, { MW_BTN_B, "DELETE" }, { MW_BTN_R, "CLEAR" } };
+    static const mw_hint_t hints_ok[2] = { { MW_BTN_A, "KEEP" }, { MW_BTN_B, "BACK" } };
+    static const mw_hint_t hints_pick[3] = { { MW_BTN_UPDOWN, "CHOOSE" }, { MW_BTN_A, "SELECT" }, { MW_BTN_B, "BACK" } };
+    static const mw_hint_t hints_yes[2] = { { MW_BTN_A, "SEND HOME" }, { MW_BTN_B, "BACK" } };
+    if (m->imp_stage == IMP_GRID) footer(p, hints_grid, 3, NULL, 0);
+    else if (m->imp_stage == IMP_CONFIRM) footer(p, hints_ok, 2, NULL, 0);
+    else if (m->imp_stage == IMP_FULL) footer(p, hints_pick, 3, NULL, 0);
+    else footer(p, hints_yes, 2, NULL, 0);
 }
 
 #define CODEX_LINES_MAX 120
@@ -1717,6 +1886,7 @@ static void page_video(page_t *p, const menu_t *m) {
     video_cost_t cost;
     const video_row_id_t picked = video_tab_rows[tab][m->video_row];
     if (!(m->campaign_active && picked == VROW_RESOLUTION) && video_cost_of(&m->video, picked, &cost)) c.cost = &cost;   /* a locked row shows none */
+    if (video_tab_rows[tab][m->video_row] == VROW_CAMPAIGN_FOV) { c.slider_max = VIDEO_FOV_MAX - VIDEO_FOV_MIN; c.slider_value = m->video.campaign_fov - VIDEO_FOV_MIN; }
     if (video_tab_rows[tab][m->video_row] == VROW_AGE) { c.slider_max = VIDEO_AGE_MAX; c.slider_value = m->video.age; }   /* AGE: a number slider, no chips */
     c.status = p->info->saved_ok ? "Saved to VMU." : "No VMU: settings not saved.";
     if (m->video_notice[0]) { c.extra_title = "XTREME NOT APPLIED"; c.extra = m->video_notice; }
@@ -1953,6 +2123,7 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
         case PAGE_OP_BRIEFING: page_op_briefing(&p, m); return 1;
         case PAGE_OP_PROFILE: page_op_profile(&p, m); return 1;
         case PAGE_OP_ROSTER: page_op_roster(&p, m); return 1;
+        case PAGE_OP_IMPORT: page_op_import(&p, m); return 1;
         case PAGE_OP_ARMOUR_UP: page_op_armour_up(&p, m); return 1;
         case PAGE_OP_BASE: page_op_base(&p, m); return 1;
         case PAGE_OP_CODEX: page_op_codex(&p, m); return 1;

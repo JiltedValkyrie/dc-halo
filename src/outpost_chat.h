@@ -34,7 +34,7 @@ enum {
 #define OCT_TOPICS (OCT_T_END - OCT_T_GREETING)   /* 28 */
 #define OCT_ALL_TOPICS OCT_T_END
 static const char *const oct_topic_label[OCT_TOPICS] = {   /* the wheel's words, 14 characters at most */
-    "HELLO", "HOW ARE YOU", "WHO ARE YOU", "BACKSTORY", "FAMILY", "WHY JOIN", "FAV WEAPON", "DRIVING", "FEARS", "INTERESTS", "LIKE...?", "ABOUT A BOT", "THE PLATOON", "LAST MISSION",
+    "HELLO", "HOW ARE YOU", "WHO ARE YOU", "BACKSTORY", "FAMILY", "WHY JOIN", "FAV WEAPON", "DRIVING", "FEARS", "INTERESTS", "LIKE...?", "TEAMMATES?", "THE PLATOON", "LAST MISSION",
     "THIS PLACE", "ADVICE", "SKILL", "ABOUT ME", "THANKS", "SORRY", "A JOKE", "MUSIC", "COMPLIMENT", "FLIRT", "GOODBYE", "HELP", "?", "SMALL TALK",
 };
 enum { OCT_SLOT_NONE, OCT_SLOT_BOT, OCT_SLOT_INTEREST, OCT_SLOT_MISSION };
@@ -121,7 +121,7 @@ static inline unsigned oct_lower_bound(const oct_img_t *im, unsigned owner, unsi
 
 /* ---- memory ---- */
 typedef struct {
-    char tag[4];
+    char tag[5];
     uint8_t gender, romance;               /* OAF_GENDER_*; the profile switch (default ON) */
     uint8_t backstory[OPX_BACKSTORY];      /* the five choices */
     uint16_t interests;                    /* the player's, a bit each */
@@ -466,6 +466,24 @@ static inline const char *oct_event_line(const oct_img_t *im, oct_state_t *st, c
     memset(&q, 0, sizeof(q));
     q.bot = bot; q.voice = voice; q.topic = situation; q.rel = -1; q.other = -1;
     if (m) { q.tier = oaf_tier(bot >= 0 && bot < OAF_BOTS ? m->affinity[bot] : 0u); q.player_female = m->gender == OAF_GENDER_FEMALE; q.facts = oct_facts(m, bot); }
+    const char *line = oct_pick(im, st, &q);
+    if (!line) return NULL;
+    oct_fill(m, line, -1, -1, -1, out, cap);
+    return out;
+}
+
+/* A situation line for a friend's imported bot (the Friend ID, a Halo: DCE DEPARTURE; outpost_import_bot.h): the walk-in contract. An import id (21..28) is NEVER an owner: the query has bot -1, so no record is read as "its own" (ids
+ * 32.. are the voice banks, OCT_VOICE_BASE) and no bot sized array is read; the lines are its role's voice bank only, gated by its trust tier (at most TRUSTED), with the walk-in fact set. flirt_ok stays 0: an import has no
+ * romance line at any tier. A voice outside 0..OPX_VOICES-1 has no lines (NULL). m may be NULL. */
+static inline const char *oct_event_line_import(const oct_img_t *im, oct_state_t *st, const oct_mem_t *m, int voice, unsigned affinity, int situation, char *out, size_t cap) {
+    if (voice < 0 || voice >= OPX_VOICES) return NULL;
+    oct_query_t q;
+    memset(&q, 0, sizeof(q));
+    q.bot = -1; q.voice = voice; q.topic = situation; q.rel = -1; q.other = -1;
+    q.tier = oaf_tier(affinity > OAF_WALKIN_MAX ? OAF_WALKIN_MAX : affinity);
+    q.flirt_ok = 0;
+    if (m) { q.player_female = m->gender == OAF_GENDER_FEMALE; q.facts = oct_facts(m, -1); }
+    q.facts |= 1ull << OCT_F_WALKIN;
     const char *line = oct_pick(im, st, &q);
     if (!line) return NULL;
     oct_fill(m, line, -1, -1, -1, out, cap);

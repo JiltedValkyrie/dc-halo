@@ -39,7 +39,7 @@ int main(int argc, char **argv) {
 
     image_path = argv[1];
     menu_init(&m);
-    memcpy(m.op.tag, "ABC", 4);
+    memcpy(m.op.tag, "ABCD", 5);
     ops_bot_unlock(&m.op, 5); ops_bot_recruit(&m.op, 5);   /* TORQUE */
     outpost_talk_new_run();
     CHECK(outpost_talk_open(&m, 0) == 1 && m.talk_id == 0 && m.talk_topic_n > 3 && m.talk_topic_n <= MENU_TALK_MAX && m.talk_stage == 0);
@@ -51,7 +51,7 @@ int main(int argc, char **argv) {
     CHECK(m.op.bot[0].affinity == aff0 + 1 && m.op_dirty);                 /* +1 (half points, ceil) */
     CHECK(m.op.bot[0].flags & (1u << OCT_F_GREETED));                       /* the bot remembers it said hello */
     CHECK(m.talk_topics[0] != OCT_T_GREETING || m.talk_topic_n > 1);       /* said topics go to the back of the wheel */
-    /* a topic that needs a choice: ABOUT A BOT lists the unlocked others, then answers about the one chosen */
+    /* a topic that needs a choice: TEAMMATES? lists the unlocked others, then answers about the one chosen */
     int about = -1;
     for (int i = 0; i < m.talk_topic_n; i++) if (m.talk_topics[i] == OCT_T_ABOUT_BOT) about = i;
     CHECK(about >= 0);

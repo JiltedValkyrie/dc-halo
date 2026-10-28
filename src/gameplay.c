@@ -1814,13 +1814,13 @@ static void actor_shoot(gameplay_t *g, gameplay_actor_t *a, int slot, const floa
         if (hitscan) {
             gameplay_shot_t shot;
             gameplay_hitscan_def(g, t->projectile_def, from, dir, slot, world, &shot);
-            if (a->kind == GP_SENTINEL_K) {   /* the sentinel's beam is its projectile's contrail: the level draws a ribbon from the muzzle to where the shot ended (src/sentinel_beam.h) */
+            if (a->kind == GP_SENTINEL_K || a->weapon == WPN_SNIPER) {   /* the projectile's contrail uses the actual shot endpoint, including spread and collision */
                 const wpn_projectile_def_t *pd = pdef(t->projectile_def);
                 const float range = pd && pd->max_range > 0.0f ? pd->max_range : GP_FLAT_REACH;
                 const int stopped = shot.hit_world || shot.bodies;
                 const float end[3] = { stopped ? shot.point[0] : from[0] + dir[0] * range, stopped ? shot.point[1] : from[1] + dir[1] * range,
                                        stopped ? shot.point[2] : from[2] + dir[2] * range };
-                emit(g, world, GP_EVENT_ACTOR_BEAM, a->id, from, end);
+                emit(g, world, a->kind == GP_SENTINEL_K ? GP_EVENT_ACTOR_BEAM : GP_EVENT_SNIPER_TRAIL, a->id, from, end);
             }
         } else if (bolt) {
             if (flying + i >= GP_AI_MAX_IN_FLIGHT) continue;

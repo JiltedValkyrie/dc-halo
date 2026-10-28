@@ -293,8 +293,8 @@ def stage_cmd():
     return "python tools/assets/build_map.py --map a10 --stage-only"
 
 
-def rebake_cmd(map_name: str, steps) -> str:
-    """The command that rebuilds `steps` of a map and what must follow them (preferred models, impostor cards, the terminal copy)."""
+def rebake_steps(map_name: str, steps) -> list:
+    """The steps that rebuild `steps` of a map and what must follow them (preferred models, impostor cards, the terminal copy), in run order."""
     steps = list(steps)
     if map_name == "a10":
         want = []
@@ -303,7 +303,7 @@ def rebake_cmd(map_name: str, steps) -> str:
         if "models" in steps or "bitmaps" in steps:
             want += ["models", "impostors", "custom-models", "preferred-models", "campaign-runtime", "placements", "cinematics", "scripted-impostors"]
         want += [s for s in ("matfx",) if s in steps]
-        return "python tools/assets/build_map.py --map a10 --only " + ",".join(dict.fromkeys(want)) + "   (it restages)"
+        return list(dict.fromkeys(want))
     want = []
     if "bitmaps" in steps:
         want += ["bitmaps", "hud-sprites"]
@@ -312,7 +312,32 @@ def rebake_cmd(map_name: str, steps) -> str:
     want += [s for s in ("vehicle-collision", "matfx") if s in steps]
     if map_name in FF_TERMINAL_COPIED and ("models" in steps or "bitmaps" in steps):
         want.append("ff-terminal")
-    return f"python tools/assets/build_map.py --map {map_name} --only {','.join(dict.fromkeys(want))}, then {stage_cmd()}"
+    return list(dict.fromkeys(want))
+
+
+def rebake_cmd(map_name: str, steps) -> str:
+    """The command that rebuilds `steps` of a map and what must follow them (rebake_steps)."""
+    want = ",".join(rebake_steps(map_name, steps))
+    if map_name == "a10":
+        return "python tools/assets/build_map.py --map a10 --only " + want + "   (it restages)"
+    return f"python tools/assets/build_map.py --map {map_name} --only {want}, then {stage_cmd()}"
+
+
+def stale_bake_steps(built: Path, map_name: str, root: Path = ROOT) -> list:
+    """The recorded steps (STEP_SOURCES) of a map whose output in `built` was made by other generator files than the tree's, or has no bake record at
+    all (made before records existed: rebaking records it). build_map.py --refresh-stale rebakes them, so `make disc` never refuses a stale bake."""
+    rec = read_record(built / map_name).get("steps", {})
+    stale = []
+    for rel, step in STEP_OUTPUTS:
+        if step in stale or not (built / map_name / rel).is_file():
+            continue
+        if step not in rec:
+            stale.append(step)
+            continue
+        now = sources_digest(root, STEP_SOURCES[step])
+        if any(rec[step].get("files", {}).get(k) != now[k] for k in now):
+            stale.append(step)
+    return stale
 
 
 def missing_h2_scene_maps(root: Path):
@@ -399,9 +424,9 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
     if gallery_only:
         return bad, warn
 
-    # 0. the dev flag file: every fresh build carries /devmode.bin = 'DEVM' (tools/devmode.py, the Makefile disc target writes it; tools/promote_image.py patches a COPY to 'RELS')
-    if devmode.read_magic(disc / devmode.NAME) != devmode.DEV:
-        bad.append(f"devmode: {disc / devmode.NAME} is missing, not {devmode.SIZE} bytes or not '{devmode.DEV.decode()}'. Fix: python tools/devmode.py {disc} (make disc does it)")
+    # 0. the flag file: every build carries /devmode.bin = 'RELS' (tools/devmode.py, the Makefile disc target writes it). There are no dev builds.
+    if devmode.read_magic(disc / devmode.NAME) != devmode.RELEASE:
+        bad.append(f"devmode: {disc / devmode.NAME} is missing, not {devmode.SIZE} bytes or not '{devmode.RELEASE.decode()}'. Fix: python tools/devmode.py {disc} (make disc does it)")
 
     staged_maps = [m for m in MAPS if (disc / m / "map.bin").is_file()]
     discs = {DISC_OF[m] for m in staged_maps}

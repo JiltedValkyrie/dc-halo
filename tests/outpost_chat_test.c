@@ -400,7 +400,7 @@ int main(int argc, char **argv) {
                     CHECK(strlen(out) <= FFB_LINE_MAX && name_px + word_px(out) <= limit);
                 }
             m = fresh();
-            snprintf(m.tag, sizeof(m.tag), "%s", "WWW");
+            snprintf(m.tag, sizeof(m.tag), "%s", "WWWW");
             oct_fill(&m, text, 0, 0, 0, out, sizeof(out));
             CHECK(strlen(out) <= FFB_LINE_MAX && name_px + word_px(out) <= limit);
             /* the legend is only ever "the Chief" (or "Master Chief"): the player-name swap leaves it alone and never changes anything else of the line */

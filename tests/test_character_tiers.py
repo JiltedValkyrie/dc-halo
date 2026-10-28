@@ -160,7 +160,10 @@ class RuntimeTests(unittest.TestCase):
     def test_latched_at_level_load(self):
         self.assertIn("#define CHARACTER_TIER_PAKS 1", LEVEL)
         opener = body("static void tier_pak_open(")
-        self.assertIn("CHARACTER_TIER_PAKS ? model_tier_pak_tier(hero_tier) : MODEL_TIER_PAK_NONE", opener)
+        self.assertIn("CHARACTER_TIER_PAKS ? model_tier_pak_tier(cinema_mode ? cine_tier : play_tier) : MODEL_TIER_PAK_NONE", opener)
+        options = body("static void video_apply_options(")
+        self.assertIn("play_tier = hero_tier == MODEL_TIER_BALANCED ? MODEL_TIER_PERFORMANCE : hero_tier;", options)
+        self.assertIn("cd = video ? video->cutscene_detail", options)
         self.assertIn('memcmp(head, "DCMT", 4)', opener)
         loads = body("static int load_models(const char *name) {")
         self.assertIn("tier_pak_open();", loads)
@@ -173,7 +176,7 @@ class RuntimeTests(unittest.TestCase):
         readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         self.assertIn("change **at each load**", readme)
         self.assertIn("reaches them at the next load (the next area of the map, the next map or a new game)", (ROOT / "docs" / "CONTROLS.md").read_text(encoding="utf-8"))
-        self.assertEqual((ROOT / "src" / "menu_draw.c").read_text(encoding="utf-8").count("other characters on the next load."), 4)   # the four level notes of video_row_text
+        self.assertEqual((ROOT / "src" / "menu_draw.c").read_text(encoding="utf-8").split("static const char *const level_notes[]", 1)[1].split("static const char *const wall_levels[]", 1)[0].count("next load."), 4)   # the four level notes of video_row_text
         doc = (ROOT / "docs" / "PROP_REDUCTIONS.md").read_text(encoding="utf-8")
         self.assertIn("## Character cuts", doc)
         self.assertIn("models.c` `render_model` :1046-1050", doc)

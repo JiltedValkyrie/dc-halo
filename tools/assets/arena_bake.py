@@ -637,9 +637,10 @@ def door_rows(m, bsp_dir, bsp):
     if mj.exists():
         names = {e["tag"]: (e["name"], e["triangles"]) for e in json.loads(mj.read_text())}
     out = []
+    row = 48   # a .pl row: 32-byte base row + 16-byte halo block (convert_placements.py, src/level.c PL_ROW_BYTES)
     for i in range(struct.unpack_from("<I", d, 4)[0]):
-        tag, x, y, z = struct.unpack_from("<I3f", d, 8 + 32 * i)
-        if d[8 + 32 * i + 28] == 5:
+        tag, x, y, z = struct.unpack_from("<I3f", d, 8 + row * i)
+        if d[8 + row * i + 28] == 5:
             name, tris = names.get(tag, ("?", 0))
             out.append((i, x, y, z, tag, name, tris))
     return out

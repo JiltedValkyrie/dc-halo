@@ -74,7 +74,7 @@ class OutpostTalk(unittest.TestCase):
     def test_trust_wiring(self):
         """O7: the run counts trust (waves together, revives), the byte moves once at the end through COMMS, the tier feeds the perks at the start."""
         level = read("src/level.c")
-        for needle in ("static void firefight_oaf_begin(void)", "oaf_run_begin(&ff_oaf, outpost.interests, interests);", "ff_bot_affinity[i] = id >= 0 ? (uint8_t)oaf_tier(outpost.bot[id].affinity) : 0u;",
+        for needle in ("static void firefight_oaf_begin(void)", "oaf_run_begin(&ff_oaf, outpost.interests, interests);", "ff_bot_affinity[i] = id >= 0 ? (uint8_t)oaf_tier(outpost.bot[id].affinity) : imp >= 0 ? (uint8_t)oaf_tier(outpost.import[imp].affinity) : 0u;",
                        "oaf_wave_won(&ff_oaf, together);", "oaf_revived(&ff_oaf, id);", "orun_trust(before, oaf_commit(&ff_oaf, id, before, 0), obase_comms_gain_pm(ff_base))",
                        "firefight_oaf_begin();   /* O7"):
             self.assertIn(needle, level, needle)
@@ -84,7 +84,7 @@ class OutpostTalk(unittest.TestCase):
 
     def test_seated_bot_drives_by_its_own_trait(self):
         """A roster bot in a seat decides about the Warthog by its own driving trait, not by the companion of that seat (level.c ffh_bot_t)."""
-        self.assertIn("o->drive_pref = ffa_slot_callsign[i] && ffa_slot_id[i] >= 0 ? opr_rows[ffa_slot_id[i]].drive_pref : ffb_people[i].drive_pref;", read("src/level.c"))
+        self.assertIn("o->drive_pref = ot_slot_roster((int)i) >= 0 ? opr_rows[ot_slot_roster((int)i)].drive_pref : ot_slot_import((int)i) >= 0 ?", read("src/level.c"))   # ot_slot_roster: an import id (the Friend ID) is never a roster row
         self.assertIn("_Static_assert((int)OPR_DRIVE_LOVES == (int)FFB_PREF_LOVES", read("src/outpost_team.h"))
 
 

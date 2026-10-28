@@ -143,6 +143,7 @@ DETONATION_MATERIALS = (5, 6, 7)
 
 def effect_object_parts(tag_index):
     """[(start seconds, model tag, speed wu/tick, range wu, detonation effe tags of DETONATION_MATERIALS (0 none))] of the object (proj) parts of an effe tag's events, events timed by their lower bounds."""
+    sync_map_caches()
     if tag_index not in _effect_object_cache:
         if not getattr(effect_sound_tags, "tags", None):
             effect_sound_tags.tags = ht.load_map(MAP).tags
@@ -172,6 +173,7 @@ def effect_object_parts(tag_index):
 
 def effect_sound_tags(tag_index):
     """snd! tag indices of every event part of an effe tag (the map's tags)."""
+    sync_map_caches()
     if tag_index not in _effect_sound_cache:
         if not getattr(effect_sound_tags, "tags", None):
             effect_sound_tags.tags = ht.load_map(MAP).tags
@@ -228,9 +230,23 @@ _motion_cache = {}
 BASE_SEATS = ("asleep", "alert", "stand", "crouch", "flee", "flaming")   # OpenCE units.c:7770 base_seat_labels; any other label makes magic_seat_index NONE (:7779 seat_label_to_base_seat_index)
 HELD_BASE = 0x8000   # src/cinematic.h CINEMATIC_HELD_BASE: object index of the weapon a biped holds = this + the biped's (cinematic.c destroys it with the holder)
 _held_cache = {}
+_cache_map = []   # the MAP the per-tag caches above were filled for (sync_map_caches)
+
+
+def sync_map_caches():
+    """The caches are keyed by tag index only, so a map switch (campaign_cutscene_audio.build sets MAP to a30) must drop them and the loaded tags;
+    otherwise the next map (a10) reads the other map's tags: no held weapons, no seat idles, no footsteps (test order dependence, 2026-10-28)."""
+    if _cache_map[:1] == [MAP]:
+        return
+    _cache_map[:] = [MAP]
+    for cache in (_effect_sound_cache, _effect_object_cache, _motion_cache, _held_cache):
+        cache.clear()
+    for fn in (biped_motion, effect_sound_tags):
+        fn.__dict__.pop("tags", None)
 
 
 def map_tags():
+    sync_map_caches()
     if not hasattr(biped_motion, "tags"):
         biped_motion.tags = {t.index: t for t in ht.load_map(MAP).tags}
     return biped_motion.tags
@@ -242,6 +258,7 @@ def held_weapon(tag):
     inventory; unit_add_weapon_to_inventory (:8414) refuses one the stand seat has no weapon class for (unit_set_or_test_seat_and_weapon_label
     :8151, the last matching class wins); units.c:7639 attaches the ready weapon to the class's hand marker. The class name is also the
     clip family ("stand rifle idle"): the weapon label of unit_get_current_weapon_label (:10163), "unarmed" without one."""
+    sync_map_caches()
     if tag in _held_cache:
         return _held_cache[tag]
     result = None
@@ -279,6 +296,7 @@ def camera_transition_ticks(value):
 
 def biped_motion(tag, catalog):
     """(clips, weapon label, moving turning speed, cosine stationary turning threshold) of a bipd tag, or None."""
+    sync_map_caches()
     if tag in _motion_cache: return _motion_cache[tag]
     result = None
     try:

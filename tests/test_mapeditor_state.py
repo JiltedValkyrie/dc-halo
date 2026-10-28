@@ -904,6 +904,82 @@ class LodEdits(StateCase):
         self.assertEqual(cp.spawn_override(s.profile, 0)["lod"], "high")
 
 
+class HaloEdits(StateCase):
+    """Glow discs (profile 'halo', FX > Glow): level placements only, but any kind. Unlike offset there is no device or
+    named-object refusal, because a glow has no collision and no script-name interaction."""
+
+    DEFAULT_HALO = {"brightness": 1.0, "size": 2.0, "feather": 0.5, "depth": 0.0, "hue": 90.0, "x": 0.0, "y": 0.0, "z": 0.0,
+                    "top": False}
+
+    def test_set_halo_writes_the_row_with_defaults_for_the_rest(self):
+        s = self.cut("level:a10b")
+        self.assertIsNone(s.shared_fields(["pl:scenery:1"]).halo.value)
+        r = s.set_halo(["pl:scenery:1"], brightness=1.0, hue=90, size=2.0)
+        self.assertEqual(r.changed, ["pl:scenery:1"])
+        self.assertEqual(cp.placement_override(s.profile, "scenery", 1)["halo"], self.DEFAULT_HALO)
+        self.assertEqual(s.lookup("pl:scenery:1").halo, self.DEFAULT_HALO)
+        self.assertEqual(s.shared_fields(["pl:scenery:1"]).halo.value, self.DEFAULT_HALO)
+
+    def test_a_field_left_at_keep_keeps_its_value(self):
+        s = self.cut("level:a10b")
+        s.set_halo(["pl:scenery:1"], brightness=1.0, hue=90, size=2.0)
+        self.assertEqual(s.set_halo(["pl:scenery:1"], top=True).changed, ["pl:scenery:1"])
+        halo = cp.placement_override(s.profile, "scenery", 1)["halo"]
+        self.assertEqual((halo["brightness"], halo["hue"], halo["size"], halo["top"]), (1.0, 90.0, 2.0, True))
+        self.assertEqual(s.set_halo(["pl:scenery:1"], top=True).skipped[0][1], "already there")
+
+    def test_set_halo_undoes_and_redoes(self):
+        s = self.cut("level:a10b")
+        s.set_halo(["pl:scenery:1"], brightness=1.0, hue=90)
+        self.assertEqual(cp.placement_override(s.profile, "scenery", 1)["halo"]["hue"], 90.0)
+        s.undo()
+        self.assertEqual(cp.placement_override(s.profile, "scenery", 1), {})
+        self.assertTrue(s.redo())
+        self.assertEqual(cp.placement_override(s.profile, "scenery", 1)["halo"]["hue"], 90.0)
+
+    def test_copy_then_paste_reaches_a_named_placement_that_offset_refuses(self):
+        s = self.cut("level:a10b")
+        s.set_halo(["pl:scenery:1"], brightness=1.0, hue=90, size=2.0)
+        copied = s.copy_halo("pl:scenery:1")
+        self.assertEqual(copied, self.DEFAULT_HALO)
+        r = s.paste_halo(["pl:scenery:0"])                 # pl:scenery:0 is named (box_1): a move would be refused
+        self.assertEqual(r.changed, ["pl:scenery:0"])
+        self.assertEqual(cp.placement_override(s.profile, "scenery", 0)["halo"], copied)
+        self.assertEqual(s.set_offset(["pl:scenery:0"], 1).skipped[0][1], S.OFFSET_NAMED_TEXT)
+
+    def test_machines_take_a_glow_but_not_a_move(self):
+        s = self.cut("level:a10a")
+        self.assertEqual(s.set_halo(["pl:machine:0"], brightness=1.0).changed, ["pl:machine:0"])   # no device rule for a glow
+        self.assertEqual(s.set_offset(["pl:machine:0"], 1).skipped[0][1], S.OFFSET_DEVICE_TEXT)   # a door still cannot move
+        self.assertTrue(s.shared_fields(["pl:machine:0"]).halo.enabled)
+
+    def test_only_campaign_level_placements_take_a_glow(self):
+        s = self.cut("level:a10a")
+        self.assertEqual(s.set_halo(["gp:spawn:0"], brightness=1.0).changed, [])
+        self.assertEqual(s.set_halo(["pl:biped:0"], brightness=1.0).skipped[0][1], S.NOT_IN_CAMPAIGN_TEXT)
+        self.assertFalse(s.shared_fields(["gp:spawn:0"]).halo.visible)   # a gameplay-only selection hides the Glow row
+
+    def test_clear_removes_the_row_when_the_glow_was_all_it_held(self):
+        s = self.cut("level:a10b")
+        s.set_halo(["pl:scenery:1"], brightness=1.0)
+        self.assertEqual(s.clear_halo(["pl:scenery:1"]).changed, ["pl:scenery:1"])
+        self.assertEqual(cp.placement_override(s.profile, "scenery", 1), {})
+        self.assertEqual(s.profile["placements"], [])
+
+    def test_bad_value_is_a_skip_not_a_crash(self):
+        s = self.cut("level:a10b")
+        bad = s.set_halo(["pl:scenery:1"], brightness=1.0, hue=9999)
+        self.assertEqual((bad.changed, len(bad.skipped)), ([], 1))
+        self.assertEqual(cp.placement_override(s.profile, "scenery", 1), {})
+
+    def test_shared_halo_is_the_value_or_mixed(self):
+        s = self.cut("level:a10b")
+        s.set_halo(["pl:scenery:1"], brightness=1.0, hue=90, size=2.0)
+        self.assertEqual(s.shared_fields(["pl:scenery:0", "pl:scenery:1"]).halo.value, S.MIXED)   # scenery:0 has no glow yet
+        s.set_halo(["pl:scenery:0"], brightness=1.0, hue=90, size=2.0)
+        self.assertEqual(s.shared_fields(["pl:scenery:0", "pl:scenery:1"]).halo.value, self.DEFAULT_HALO)
+
+
 class RemoveFromGame(StateCase):
     """Delete = remove from the game (user decision B): can_delete / delete / restore on top of the profile 'disabled' flag."""
 
@@ -1723,7 +1799,11 @@ class MapSupport(unittest.TestCase):
         self.assertEqual(cat.scenes, [])
         (d / "campaign").mkdir()
         (d / "campaign" / "cinematics.bin").write_bytes(b"x")
+        from types import SimpleNamespace
+        cat._cinematics = SimpleNamespace(scenes=[(0, 5, 100, 0), (5, 5, 100, 0), (10, 5, 100, 0), (15, 1, 10, 0)])
         self.assertEqual(cat.scenes, ["x10", "x20", "x30"])
+        cat._cinematics = SimpleNamespace(scenes=[(0, 26, 705, 0)])   # a30: one scene; listing x20 / x30 crashed the editor on a saved last_scene
+        self.assertEqual(cat.scenes, ["x10"])
 
     def test_model_export_info(self):
         from tools.mapeditor.catalog import Catalog, ModelInfo

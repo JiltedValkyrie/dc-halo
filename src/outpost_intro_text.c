@@ -1,5 +1,5 @@
 /* The OUTPOST opening's text (src/outpost_intro.h). Original text; docs/plans/OUTPOST.md and <patches>/83_story_opening_draft.md (the story bible with its canon check). ASCII only
- * (the HUD font), every text line at most 34 characters after the placeholders are filled ({TAG} 3 characters, {SIR} sir / ma'am). Public text: it names no armour model, no
+ * (the HUD font), every text line at most 34 characters after the placeholders are filled ({TAG} 4 characters, {SIR} sir / ma'am). Public text: it names no armour model, no
  * person but the sergeant and the two names the story links to, and no named claim about anyone held. */
 #include "outpost_intro.h"
 
@@ -130,15 +130,18 @@ const oi_line_t outpost_intro_lines[] = {
     N("Every volunteer needs a call sign."),
     N("The old ones are spoken for"),
     N("or lost. The rule here is plain:"),
-    N("three letters, yours to choose."),
+    N("up to four characters, yours to"),
+    N("choose. Shorter is fine."),
     B,
     N("You chose {TAG}."),
     N("Reef types it into the roster"),
     N("and says it once aloud,"),
     N("to see how it sounds on the net."),
     B,
-    N("\"{TAG}. Fine.\""),
-    N("\"Then the net knows who you are.\""),
+    N("\"{TAG}. Fine.\" | \"{TAG}. Impressive!\" | \"{TAG}. Are you serious?\" | \"I don't know how you got"),
+    N("\"Then the net knows who you are.\" | \"I like your style... | \"Don't come crying to me if | that callsign...\""),
+    N("| the net's updated.\" | you get picked on.\" | \"I'm going to keep my eyes"),
+    N("| | | on you... LOSR.\""),
     B,
     H("WHAT COMES NEXT"),
     N("The platform is quiet now."),

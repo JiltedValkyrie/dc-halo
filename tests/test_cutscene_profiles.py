@@ -812,5 +812,145 @@ class BudgetTests(unittest.TestCase):
             self.assertFalse(entry["over_cap"], entry["bsp_name"])
 
 
+class HaloTests(unittest.TestCase):
+    """Placement glow discs (profile `halo`): normalize, row and .pl bytes, the setter, upgrade and the validator."""
+    VALID = {"brightness": 1.5, "size": 2.5, "feather": 0.25, "depth": 3.0, "hue": 90.0, "x": 0.5, "y": -1.0, "z": 2.0, "top": True}
+    DEFAULTS = {"brightness": 1.0, "size": 1.0, "feather": 0.5, "depth": 0.0, "hue": 0.0, "x": 0.0, "y": 0.0, "z": 0.0, "top": False}
+    BOX = {"kind": "scenery", "block_index": 1, "model_tag": 1001, "pos": [31, 31, 31]}   # the fixture scenery crate, unnamed
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.assets = make_assets(Path(self.tmp.name) / "a10", cinematics=mixed_cinematics())
+
+    def ctx(self):
+        return cp.ProfileContext.from_assets(self.assets, object_models=OBJECT_MODELS)
+
+    def codes(self, issues, severity=None):
+        return sorted(i.code for i in issues if severity in (None, i.severity))
+
+    def test_absent_or_zero_brightness_is_no_halo(self):
+        self.assertIsNone(cp.normalize_halo(None))
+        self.assertIsNone(cp.normalize_halo({}))
+        self.assertIsNone(cp.normalize_halo({"brightness": 0}))
+        self.assertIsNone(cp.normalize_halo({"brightness": 0.0, "size": 3}))
+
+    def test_full_dict_round_trips_unchanged(self):
+        self.assertEqual(cp.normalize_halo(self.VALID), self.VALID)
+
+    def test_partial_dict_fills_the_defaults(self):
+        # the defaults normalize_halo fills in (cutscene_profiles.py: size 1.0, feather 0.5, the rest 0 / False)
+        self.assertEqual(cp.normalize_halo({"brightness": 1.0}), self.DEFAULTS)
+
+    def test_range_boundaries_are_accepted(self):
+        top = {"brightness": cp.HALO_BRIGHT_MAX, "size": cp.HALO_SIZE_MAX, "feather": 1.0, "depth": cp.HALO_DEPTH_MAX,
+               "hue": 360, "x": cp.HALO_OFFSET_MAX, "y": -cp.HALO_OFFSET_MAX, "z": 0}
+        self.assertEqual(cp.normalize_halo(top)["hue"], 360.0)
+        self.assertEqual(cp.normalize_halo({"brightness": 0.001, "feather": 0})["feather"], 0.0)
+
+    def test_out_of_range_fields_raise(self):
+        bad_values = (
+            {"brightness": cp.HALO_BRIGHT_MAX + 0.1}, {"brightness": -0.5},
+            {"brightness": 1, "size": cp.HALO_SIZE_MAX + 0.1}, {"brightness": 1, "size": -1},
+            {"brightness": 1, "feather": -0.1}, {"brightness": 1, "feather": 1.1},
+            {"brightness": 1, "depth": cp.HALO_DEPTH_MAX + 0.1}, {"brightness": 1, "depth": -1},
+            {"brightness": 1, "hue": -1}, {"brightness": 1, "hue": 361},
+            {"brightness": 1, "x": cp.HALO_OFFSET_MAX + 0.1}, {"brightness": 1, "y": -cp.HALO_OFFSET_MAX - 0.1},
+            {"brightness": 1, "z": 1000},
+        )
+        for bad in bad_values:
+            with self.assertRaises(ValueError, msg=bad):
+                cp.normalize_halo(bad)
+
+    def test_unknown_field_raises(self):
+        with self.assertRaises(ValueError):
+            cp.normalize_halo({"brightness": 1, "sparkle": 2})
+
+    def test_non_dict_value_raises(self):
+        for bad in ("bright", [1, 2], 5, True):
+            with self.assertRaises(ValueError, msg=bad):
+                cp.normalize_halo(bad)
+
+    def test_non_number_and_non_bool_fields_raise(self):
+        # bool is an int in Python: True / False are rejected for numeric fields, as normalize_offset rejects them
+        for bad in ({"brightness": "bright"}, {"brightness": True}, {"brightness": 1, "hue": True},
+                    {"brightness": 1, "size": "2"}, {"brightness": 1, "top": 1}, {"brightness": 1, "top": "yes"}):
+            with self.assertRaises(ValueError, msg=bad):
+                cp.normalize_halo(bad)
+
+    def test_row_halo_returns_the_dict_or_none(self):
+        self.assertIsNone(cp.row_halo(None))
+        self.assertIsNone(cp.row_halo({}))
+        self.assertEqual(cp.row_halo({"halo": self.VALID}), self.VALID)
+        self.assertIsNone(cp.row_halo({"halo": {"brightness": 1, "sparkle": 2}}))   # invalid: swallowed, the validator reports it
+
+    def test_halo_bytes_of_no_halo_is_sixteen_zero_bytes(self):
+        self.assertEqual(cp.halo_bytes(None), bytes(16))
+        self.assertEqual(cp.halo_bytes({}), bytes(16))
+
+    def test_halo_bytes_decode_back_within_quantization(self):
+        packed = cp.halo_bytes(self.VALID)
+        self.assertEqual((len(packed), cp.HALO_STRUCT.size), (16, 16))
+        brightness, size, feather, depth, hue, flags, reserved_a, reserved_b, x, y, z = cp.HALO_STRUCT.unpack(packed)
+        self.assertEqual((reserved_a, reserved_b), (0, 0))
+        decoded = {"brightness": brightness * cp.HALO_BRIGHT_MAX / 255, "size": size * cp.HALO_SIZE_MAX / 255,
+                   "feather": feather / 255, "depth": depth * cp.HALO_DEPTH_MAX / 255, "hue": hue * 360.0 / 255,
+                   "x": x * cp.OFFSET_UNIT, "y": y * cp.OFFSET_UNIT, "z": z * cp.OFFSET_UNIT, "top": bool(flags & 1)}
+        steps = {"brightness": cp.HALO_BRIGHT_MAX / 255, "size": cp.HALO_SIZE_MAX / 255, "feather": 1 / 255,
+                 "depth": cp.HALO_DEPTH_MAX / 255, "hue": 360.0 / 255, "x": 0.05, "y": 0.05, "z": 0.05}
+        for key, step in steps.items():
+            self.assertAlmostEqual(decoded[key], self.VALID[key], delta=step, msg=key)
+        self.assertTrue(decoded["top"])
+        self.assertEqual(cp.HALO_STRUCT.unpack(cp.halo_bytes(cp.normalize_halo({"brightness": 1})))[5], 0)   # top False: flag clear
+
+    def test_setter_writes_the_halo_key_and_halo_none_removes_the_row(self):
+        profile = cp.default_profile()
+        cp.set_placement_override(profile, "scenery", 3, 1000, (0, 0, 0), None, halo=self.VALID)
+        self.assertEqual(cp.placement_override(profile, "scenery", 3)["halo"], self.VALID)
+        cp.set_placement_override(profile, "scenery", 3, 1000, (0, 0, 0), None, halo=None)   # nothing else set: row gone
+        self.assertEqual(profile["placements"], [])
+
+    def test_setter_halo_none_keeps_other_fields_of_the_row(self):
+        profile = cp.default_profile()
+        cp.set_placement_override(profile, "scenery", 3, 1000, (0, 0, 0), None, cull_distance=20, halo=self.VALID)
+        cp.set_placement_override(profile, "scenery", 3, 1000, (0, 0, 0), None, cull_distance=20, halo=None)
+        row = cp.placement_override(profile, "scenery", 3)
+        self.assertEqual((row["cull_distance"], "halo" in row), (20.0, False))
+        cp.set_placement_override(profile, "scenery", 3, 1000, (0, 0, 0), None, halo={})   # an empty dict is no halo
+        self.assertNotIn("halo", cp.placement_override(profile, "scenery", 3))
+
+    def test_upgrade_drops_an_empty_halo_and_keeps_a_real_one(self):
+        old = {"schema": 3, "actors": [], "spawns": [], "placements": [
+            {**self.BOX, "block_index": 0, "halo": {}},
+            {**self.BOX, "block_index": 1, "halo": None},
+            {**self.BOX, "block_index": 2, "halo": 0},
+            {**self.BOX, "block_index": 3, "halo": self.VALID}]}
+        up = cp.upgrade_profile(old)
+        self.assertEqual([("halo" in r) for r in up["placements"]], [False, False, False, True])
+        self.assertEqual(up["placements"][3]["halo"], self.VALID)
+
+    def test_validator_reports_a_valid_halo_as_info(self):
+        profile = cp.default_profile()
+        cp.set_placement_override(profile, "scenery", 1, 1001, (31, 31, 31), None, halo=self.VALID)
+        issues = cp.check_profile(profile, self.ctx())
+        self.assertEqual(self.codes(issues, cp.ERROR), [])
+        self.assertIn("halo_set", self.codes(issues, cp.INFO))
+        self.assertNotIn("noop_row", self.codes(issues))
+
+    def test_validator_reports_an_invalid_halo_as_error(self):
+        profile = cp.default_profile()
+        for bad in ({"brightness": 1, "hue": 9999}, {"brightness": 1, "sparkle": 1}, {"brightness": 2.5}):
+            profile["placements"] = [{**self.BOX, "halo": bad}]   # bypasses the setter, as a hand-edited profile would
+            self.assertIn("halo_invalid", self.codes(cp.check_profile(profile, self.ctx()), cp.ERROR), bad)
+
+    def test_validator_warns_about_a_halo_on_a_removed_placement(self):
+        profile = cp.default_profile()
+        cp.set_placement_override(profile, "scenery", 1, 1001, (31, 31, 31), None, halo=self.VALID, disabled=True)
+        issues = cp.check_profile(profile, self.ctx())
+        self.assertEqual(self.codes(issues, cp.ERROR), [])
+        self.assertIn("halo_on_disabled", self.codes(issues, cp.WARNING))
+        self.assertNotIn("halo_set", self.codes(issues))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -42,7 +42,7 @@ const int n = oct_wheel(&lines, &mem, id, wheel, OCT_WHEEL_MAX);   /* the topics
 | kind | second pick | list to offer |
 |---|---|---|
 | `OCT_SLOT_NONE` | none | |
-| `OCT_SLOT_BOT` (ABOUT A BOT) | another bot | the recruited bots except `id`, `opx_people[b].callsign` |
+| `OCT_SLOT_BOT` (TEAMMATES?) | another bot | the recruited bots except `id`, `opx_people[b].callsign` |
 | `OCT_SLOT_INTEREST` (LIKE...?) | an interest | the 16, `opx_interest_name[i]` |
 | `OCT_SLOT_MISSION` (THIS PLACE) | an arena | the 8, `oct_arena_name[a]` (the cleared ones, or all) |
 
@@ -62,7 +62,7 @@ oaf_chat_topic(&run, id, topic - OCT_T_GREETING);   /* affinity: +1 the first ti
 
 | `oct_mem_t` field | from |
 |---|---|
-| `tag[4]` | the profile's TAG (`ffc_set_player` takes the same string) |
+| `tag[5]` | the profile's TAG, 4 characters + NUL (`ffc_set_player` takes the same string) |
 | `gender` | `OAF_GENDER_MALE` / `OAF_GENDER_FEMALE` |
 | `romance` | the profile switch (default 1) |
 | `backstory[5]` | the five bytes, indexes `OPX_B_HOME .. OPX_B_LOSS`, each 0..5 (`opx_backstory_option`) |

@@ -4,10 +4,11 @@
 #   -BakeOnly         bake the pinned version (placements, cinematics, scripted cards) and stop; no make
 # A disc build first bakes the pinned dce-map-editor version with WINDOWS Python (numpy + Pillow), because the MSYS2
 # python that make would use has neither. Make is told it is done (PROFILE_BAKED=1).
-# The dev image is the default output ($DC_OUT/halo-dce-dev.cdi, defaulted in build-game.sh); promote it only when the user says it looks good.
+# The image is the next numbered one, $DC_OUT/halo-dce-v<M.m.p>-b<N>.cdi (tools/build_number.py name); CDI_OUT names another file. There are no dev builds.
 # Self-checks (docs/BUILD.md "Build self-checks"): the tracked Cortana package must be what h2_cortana.py makes (else stop), gallery.pak is
 # rebuilt when stale and staged after the restage, and make disc runs tools/verify_build_inputs.py (a numbered CDI_OUT = release rules).
-param([string[]]$MakeArgs = @("disc"), [switch]$SkipProfileBake, [switch]$DryRun, [switch]$BakeOnly)
+param([string[]]$MakeArgs = @("disc"), [switch]$SkipProfileBake, [switch]$DryRun, [switch]$BakeOnly,
+      [ValidateSet(0, 1, 3)][int]$BakeEffort = 0)
 $root = Split-Path -Parent $PSScriptRoot
 $cfg = Join-Path $root "config\config.local"
 $cfgValues = @{}
@@ -76,6 +77,11 @@ else {
     }
     Write-Host "Cortana package: the tracked package is what the code makes (byte for byte)"
 
+    # Self-repair (docs/BUILD.md "Build self-checks"): a pack baked by other generator files than this tree's (a10's models.pak / bitmaps.pak after a converter
+    # change: --all never rebakes a10) is rebaked here, first, so make disc's stale-bake refusal cannot come after the long compile.
+    & $py (Join-Path $root "tools\assets\build_map.py") --refresh-stale
+    if ($LASTEXITCODE -ne 0) { throw "Stale bake refresh failed (exit $LASTEXITCODE)" }
+
     # H2 Cortana is an opt-in replacement written into each already-converted
     # map.  A plain `-SkipProfileBake` disc build used to reuse a10's retail
     # models.pak, silently undoing the requested swap on the image.  Apply it
@@ -96,6 +102,16 @@ else {
 }
 
 $pin = Join-Path $root "assets_editable\dce-map-editor\project.json"
+if (-not $SkipProfileBake -and ($BakeOnly -or ($MakeArgs -contains "disc"))) {
+    $mapBuilder = Join-Path $root "tools\assets\build_map.py"
+    if ($DryRun) { Write-Host "[dry run] <Windows Python> $mapBuilder --all --effort $BakeEffort" }
+    else {
+        & $py $mapBuilder --all --effort $BakeEffort
+        if ($LASTEXITCODE -ne 0) { throw "Campaign map bake failed (exit $LASTEXITCODE)" }
+        & $py $mapBuilder --map a10 --stage-only
+        if ($LASTEXITCODE -ne 0) { throw "Disc staging after map bake failed (exit $LASTEXITCODE)" }
+    }
+}
 $legacyPin = Join-Path $root "assets_editable\cutscene-editor\project.json"   # pre-rename folder; the bake moves it once
 $wantBake = (-not $SkipProfileBake) -and ((Test-Path $pin) -or (Test-Path $legacyPin)) -and ($BakeOnly -or ($MakeArgs -contains "disc"))
 if ($wantBake) {
@@ -121,6 +137,13 @@ if ($BakeOnly) { exit 0 }
 # (verify_build_inputs.py --gallery-status: exit 3 = stale; a numbered image without the Halo 2 scene maps stops here, exit 1), then put
 # the built pak into the staged disc AFTER every restage above (tools/stage_discs.py takes both release discs' root files from there).
 # make disc refuses an image whose staged gallery.pak is not the current build.
+# The default image name is the next numbered one (docs/VERSIONING.md "CDI file names"), set here so make, the gallery check and the BUILDS row all see the same file.
+if (($MakeArgs -contains "disc") -and -not $DryRun -and -not $env:CDI_OUT -and -not ($MakeArgs -match '^CDI_OUT=')) {
+    $imageName = (& $py "$PSScriptRoot/build_number.py" name).Trim()
+    if ($LASTEXITCODE -ne 0 -or -not $imageName) { throw "tools/build_number.py name failed (exit $LASTEXITCODE): no image name" }
+    $env:CDI_OUT = Join-Path $(if ($env:DC_OUT) { $env:DC_OUT } else { "out" }) $imageName
+    $cdiSetByUs = $true   # the variable is ours: removed at the end so a second build in this window gets the next number
+}
 $cdiTarget = $null
 foreach ($a in $MakeArgs) { if ($a -match '^CDI_OUT=(.+)$') { $cdiTarget = $Matches[1] } }
 if (-not $cdiTarget) { $cdiTarget = $env:CDI_OUT }
@@ -146,7 +169,17 @@ if ($MakeArgs -contains "disc") {
         }
     }
 }
-if ($DryRun) { Write-Host "[dry run] make $($MakeArgs -join ' ') with CDI_OUT=$(if ($env:CDI_OUT) { $env:CDI_OUT } else { "$(if ($env:DC_OUT) { $env:DC_OUT } else { 'out' })/halo-dce-dev.cdi" })"; exit 0 }
+if ($DryRun) { Write-Host "[dry run] make $($MakeArgs -join ' ') with CDI_OUT=$(if ($env:CDI_OUT) { $env:CDI_OUT } else { "$(if ($env:DC_OUT) { $env:DC_OUT } else { 'out' })/halo-dce-v<M.m.p>-b<N>.cdi (the next numbered name)" })"; exit 0 }
+# Preflight: the same input check make disc runs (tools/verify_build_inputs.py), now, before the compile, so a refusal costs seconds and not a 25 minute build.
+# make runs it again and writes the same flag file first (tools/devmode.py), so nothing changes between the two.
+$preDisc = Join-Path $root "assets_build\disc"
+if (($MakeArgs -contains "disc") -and (Test-Path (Join-Path $preDisc "a10\map.bin"))) {
+    & $py (Join-Path $root "tools\devmode.py") $preDisc
+    $preArgs = @((Join-Path $root "tools\verify_build_inputs.py"), $preDisc)
+    if ($cdiTarget) { $preArgs += @("--cdi", $cdiTarget) }
+    & $py @preArgs
+    if ($LASTEXITCODE -ne 0) { throw "The build input check refused the staged disc (see above); nothing was compiled (exit $LASTEXITCODE)" }
+}
 $buildStart = Get-Date
 $bash = Join-Path $msys "usr\bin\bash.exe"
 $env:MSYSTEM = "MINGW64"; $env:CHERE_INVOKING = "1"; $env:LANG = "C"
@@ -158,11 +191,15 @@ $buildExit = $LASTEXITCODE
 if ($buildExit -eq 0) {
     $cdi = $null
     foreach ($a in $MakeArgs) { if ($a -match '^CDI_OUT=(.+)$') { $cdi = $Matches[1] } }
-    if (-not $cdi) { $cdi = if ($env:CDI_OUT) { $env:CDI_OUT } else { Join-Path $(if ($env:DC_OUT) { $env:DC_OUT } else { "out" }) "halo-dce-dev.cdi" } }
-    if (-not [System.IO.Path]::IsPathRooted($cdi)) { $cdi = Join-Path (Split-Path $PSScriptRoot -Parent) $cdi }
-    if ((Test-Path $cdi) -and ((Get-Item $cdi).LastWriteTime -ge $buildStart)) {
-        & $(if ($py) { $py } else { "python" }) "$PSScriptRoot/build_number.py" record $cdi
-        if ($LASTEXITCODE -ne 0) { Write-Host "WARNING: the image was made but docs/BUILDS.md has no row for it (exit $LASTEXITCODE): add it by hand"; exit 1 }
-    } else { Write-Host "No new image at ${cdi}: no row in docs/BUILDS.md" }
+    if (-not $cdi) { $cdi = $env:CDI_OUT }
+    if (-not $cdi) { Write-Host "No CDI_OUT named: no row in docs/BUILDS.md" }
+    else {
+        if (-not [System.IO.Path]::IsPathRooted($cdi)) { $cdi = Join-Path (Split-Path $PSScriptRoot -Parent) $cdi }
+        if ((Test-Path $cdi) -and ((Get-Item $cdi).LastWriteTime -ge $buildStart)) {
+            & $(if ($py) { $py } else { "python" }) "$PSScriptRoot/build_number.py" record $cdi
+            if ($LASTEXITCODE -ne 0) { Write-Host "WARNING: the image was made but docs/BUILDS.md has no row for it (exit $LASTEXITCODE): add it by hand"; exit 1 }
+        } else { Write-Host "No new image at ${cdi}: no row in docs/BUILDS.md" }
+    }
 }
+if ($cdiSetByUs) { Remove-Item Env:CDI_OUT -ErrorAction SilentlyContinue }
 exit $buildExit
