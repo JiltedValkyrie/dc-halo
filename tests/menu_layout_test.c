@@ -118,7 +118,7 @@ int main(int argc, char **argv) {
                 if (texts[i].font == MW_FONT_ITEM && texts[i].x < MD_CARD_X - 10 && texts[i].base > label->base) CHECK(texts[i].base - 18 >= value->base + 3);
         }
     menu_init(&m);
-    m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = 3;   /* ARMOUR DETAIL (OFF / ON): every value fits: one line */
+    m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = 4;   /* ARMOUR DETAIL (OFF / ON): every value fits: one line */
     strcpy(g_what, "object detail");
     draw(&m);
     {
@@ -314,6 +314,7 @@ int main(int argc, char **argv) {
                         case VROW_BUMP: m.video.bump_distance = value; break;
                         case VROW_OBJECT_DISTANCE: m.video.object_distance = value; break;
                         case VROW_OBJECT_DETAIL: m.video.object_detail = value; break;
+                        case VROW_CUTSCENE_DETAIL: m.video.cutscene_detail = value; break;
                         case VROW_OBJECT_LIGHTING: m.video.object_lighting = value; break;
                         case VROW_OBJECT_SHADOWS: m.video.object_shadows = value; break;
                         case VROW_WALL_REFLECTIONS: m.video.reflection_environment = value; break;

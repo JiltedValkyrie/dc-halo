@@ -168,7 +168,7 @@ float video_xsq(int res_index, int shape);
 #define VIDEO_DRAW_PERCENT_MIN 30   /* video_draw_scale[0] in percent (the saved byte is the percent) */
 #define VIDEO_DRAW_INDEX(pct) (((pct) - VIDEO_DRAW_PERCENT_MIN) / 5)
 #define VIDEO_DRAW_60 VIDEO_DRAW_INDEX(60)
-#define VIDEO_DRAW_PERFORMANCE VIDEO_DRAW_INDEX(30)   /* the presets: 30 / 40 / 75 / 90% (Performance was 50%, above Balanced; 30% since 2026-10-25, lead 4d / her note 4) */
+#define VIDEO_DRAW_PERFORMANCE VIDEO_DRAW_INDEX(30)   /* the presets: 30 / 90 / 90 / 90% (Performance was 50%, above Balanced; 30% since 2026-10-25, lead 4d / her note 4) */
 #define VIDEO_DRAW_DEFAULT VIDEO_DRAW_INDEX(90)       /* the Balanced preset (user 2026-10-28: 90%; 40% from HALOCFG v28, 60% before) */
 #define VIDEO_DRAW_FIDELITY VIDEO_DRAW_INDEX(90)      /* user 2026-10-28: 90% (75% before) */
 #define VIDEO_DRAW_XTREME VIDEO_DRAW_INDEX(90)

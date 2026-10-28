@@ -696,7 +696,7 @@ int main(void) {
            video_object_distance[m.video.object_distance] == 16.0f && !m.video.armour_detail);   /* no Chief detail map; OBJECT DISTANCE 16 wu (her decision 2026-10-27) */
     assert(tap(&m, INPUT_LEFT) == MENU_SILENT);
     tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT);
-    assert(video_preset_of(&m.video) == VIDEO_PRESET_FIDELITY && m.video.res_index == VIDEO_RES_DEFAULT && video_draw_scale[m.video.draw_distance] == 0.75f &&
+    assert(video_preset_of(&m.video) == VIDEO_PRESET_FIDELITY && m.video.res_index == VIDEO_RES_DEFAULT && video_draw_scale[m.video.draw_distance] == 0.9f &&
            m.video.object_detail == 2 && m.video.particles == 2 &&   /* OBJECT DETAIL FIDELITY: the Chief's high geometry; PARTICLES 128 */
            m.video.flash_objects && video_detail_distance[m.video.detail_distance] == 16.0f &&
            video_bump_distance[m.video.bump_distance] == 12.0f && m.video.reflection_environment == VIDEO_REFL_FULL &&   /* v25: bump 12 wu */
@@ -817,8 +817,8 @@ int main(void) {
     assert(video_shadow_heroes[VIDEO_SHADOW_VOLUME_4] == 4 && video_shadow_heroes[VIDEO_SHADOW_VOLUME_8] == 8 && video_shadow_heroes[VIDEO_SHADOW_VOLUME] == 16 &&
            !video_shadow_seated[VIDEO_SHADOW_VOLUME_4] && !video_shadow_seated[VIDEO_SHADOW_VOLUME_8] && !video_shadow_seated[VIDEO_SHADOW_VOLUME] &&   /* cutscenes only */
            !video_shadow_cast[VIDEO_SHADOW_VOLUME_4] && video_shadow_cap[VIDEO_SHADOW_VOLUME_4] == 8 && video_shadow_volume[VIDEO_SHADOW_VOLUME_8] == 1);
-    assert(m.video_row == 0 && m.video.draw_distance == VIDEO_DRAW_DEFAULT && video_draw_scale[m.video.draw_distance] == 0.4f);   /* Balanced 40% (user 2026-10-21, v28) */
-    assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && video_draw_scale[m.video.draw_distance] == 0.45f);   /* 5% steps */
+    assert(m.video_row == 0 && m.video.draw_distance == VIDEO_DRAW_DEFAULT && video_draw_scale[m.video.draw_distance] == 0.9f);   /* Balanced 90% (user 2026-10-21, v28) */
+    assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && video_draw_scale[m.video.draw_distance] == 0.95f);   /* 5% steps */
     for (int i = 0; i < 11; ++i) tap(&m, INPUT_RIGHT);
     assert(m.video.draw_distance == VIDEO_DRAW_COUNT - 1 && video_draw_scale[VIDEO_DRAW_COUNT - 1] == 1.0f);
     assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.video.draw_distance == VIDEO_DRAW_COUNT - 1);
@@ -858,14 +858,20 @@ int main(void) {
     assert(m.video.object_detail == VIDEO_DETAIL_LEVELS - 1);
     tap(&m, INPUT_ACCEPT);
     assert(m.video.object_detail == 0);
+    tap(&m, INPUT_DOWN);   /* CUTSCENE DETAIL: independent from gameplay */
+    assert(m.video_row == 1 && m.video.cutscene_detail == VIDEO_CUT_DEFAULT);
+    tap(&m, INPUT_LEFT);
+    assert(m.video.cutscene_detail == 0 && m.video.object_detail == 0);
+    tap(&m, INPUT_ACCEPT);
+    assert(m.video.cutscene_detail == 1);
     tap(&m, INPUT_DOWN);   /* OBJECT LIGHTING */
-    assert(m.video_row == 1);
+    assert(m.video_row == 2);
     tap(&m, INPUT_LEFT);
     assert(m.video.object_lighting == VIDEO_LIGHTING_SIMPLE && tap(&m, INPUT_LEFT) == MENU_SILENT);
     tap(&m, INPUT_ACCEPT);   /* A wraps */
     assert(m.video.object_lighting == VIDEO_LIGHTING_LIGHTMAP);
     tap(&m, INPUT_DOWN);   /* OBJECT SHADOWS */
-    assert(m.video_row == 2);
+    assert(m.video_row == 3);
     for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) tap(&m, INPUT_LEFT);
     assert(m.video.object_shadows == 0 && video_shadow_cap[m.video.object_shadows] == 0);   /* off */
     {   /* user 2026-10-25: the menu offers OFF, ITALIAN, FAIRY, FOGGY HILL (LOW) / (HIGH), CALIBUR, WORLD SERIES in that order and stops at the ends;
@@ -898,12 +904,12 @@ int main(void) {
         assert(m.video.object_shadows == VIDEO_SHADOW_ITALIAN);
     }
     tap(&m, INPUT_DOWN);   /* ARMOUR DETAIL: the Chief's detail map, on / off; Balanced on */
-    assert(m.video_row == 3 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 5 && m.video.armour_detail);
+    assert(m.video_row == 4 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 6 && m.video.armour_detail);
     assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && !m.video.armour_detail);
     tap(&m, INPUT_RIGHT);
     assert(m.video.armour_detail);
     tap(&m, INPUT_DOWN);   /* CHEST MOTION: the AGE slider (v38), 0 = OFF .. 99, default 30, no QUALITY preset sets it */
-    assert(m.video_row == 4 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 5 && video_tab_rows[VIDEO_TAB_OBJECTS][4] == VROW_AGE &&
+    assert(m.video_row == 5 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 6 && video_tab_rows[VIDEO_TAB_OBJECTS][5] == VROW_AGE &&
            m.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 30 && VIDEO_AGE_MAX == 99 && VIDEO_AGE_OFF == 0);
     {
         const int before = video_preset_of(&m.video);

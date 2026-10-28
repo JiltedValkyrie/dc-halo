@@ -50,13 +50,30 @@ static int draw_index(uint8_t b) {
     return VIDEO_DRAW_COUNT;
 }
 
+/* Before CUTSCENE DETAIL existed, preset matching must also recognize the
+ * previous draw distances while the other settings migrations run. */
+static int saved_preset_match(const video_t *v, int ignore_res) {
+    int p = video_preset_match(v, ignore_res);
+    if (p != VIDEO_PRESET_CUSTOM || v->cutscene_detail != VIDEO_CUT_ANY) return p;
+    static const int old_draw[VIDEO_PRESETS] = { 30, 40, 75, 90 };
+    for (int i = 0; i < VIDEO_PRESETS; i++) {
+        video_t w = *v;
+        if (w.draw_distance != VIDEO_DRAW_INDEX(old_draw[i])) continue;
+        w.draw_distance = video_presets[i].draw_distance;
+        if (video_preset_match(&w, ignore_res) == i) return i;
+    }
+    return VIDEO_PRESET_CUSTOM;
+}
+
+static int saved_preset_of(const video_t *v) { return saved_preset_match(v, 0); }
+
 /* Version 9 was the three-tier table before Fidelity became the middle tier and Xtreme inherited the old maximum tier. Exact old
  * presets migrate as presets; any custom mix is left exactly as the player saved it. */
 static int video_preset_of_v9(const video_t *v) {
     static const video_preset_t old[3] = {
-        { 0, VIDEO_DRAW_60, 0, 0, 0, 0, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0, VIDEO_AA_OFF, 0, 0, 0 },   /* vehicle particles, anti-aliasing, object distance and armour detail: not compared (version 9 had none) */
-        { 1, VIDEO_DRAW_60, 1, 1, 1, 3, 2, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_LIGHTMAP, 2, 2, VIDEO_AA_OFF, 0, 0, 0 },
-        { 1, VIDEO_DRAW_COUNT - 1, 2, 2, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 3, VIDEO_AA_OFF, 0, 0, 0 },
+        { 0, VIDEO_DRAW_60, 0, 0, 0, 0, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0, VIDEO_AA_OFF, 0, 0, 0, 0 },   /* vehicle particles, anti-aliasing, object distance and armour detail: not compared (version 9 had none) */
+        { 1, VIDEO_DRAW_60, 1, 1, 1, 3, 2, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_LIGHTMAP, 2, 2, VIDEO_AA_OFF, 0, 0, 0, 0 },
+        { 1, VIDEO_DRAW_COUNT - 1, 2, 2, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 3, VIDEO_AA_OFF, 0, 0, 0, 0 },
     };
     for (int p = 0; p < 3; p++) {
         const video_preset_t *q = &old[p];
@@ -134,7 +151,7 @@ static int preset_of_saved(const video_t *v, int version) {
     for (int p = 0; p < VIDEO_PRESETS; p++) {
         video_t w = *v;
         old_preset_values(&w, p, version);
-        if (video_preset_of(&w) == p) return p;
+        if (saved_preset_of(&w) == p) return p;
     }
     return VIDEO_PRESET_CUSTOM;
 }
@@ -150,7 +167,7 @@ static int preset_of_v18(const video_t *v) {
         video_t w = *v;
         w.armour_detail = video_presets[p].armour_detail;
         old_preset_values(&w, p, 18);
-        if (video_preset_of(&w) == p) return p;
+        if (saved_preset_of(&w) == p) return p;
     }
     return VIDEO_PRESET_CUSTOM;
 }
@@ -470,14 +487,14 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
             w.object_distance = video_presets[VIDEO_PRESET_DEFAULT].object_distance;
             w.object_shadows = video_presets[VIDEO_PRESET_DEFAULT].object_shadows;
             w.reflection_distance = video_presets[VIDEO_PRESET_DEFAULT].reflection_distance;
-            if (video_preset_of(&w) == VIDEO_PRESET_DEFAULT) m->video = w;
+            if (saved_preset_of(&w) == VIDEO_PRESET_DEFAULT) m->video = w;
         }
     }
     {   /* 2026-10-23 (user: "Set Foggy Hills as default Balanced shadow"), by content, no version step: the Balanced of v37-38 (FAIRY) takes FOGGY HILL */
         video_t w = m->video;
         if (w.object_shadows == VIDEO_SHADOW_FAIRY) {
             w.object_shadows = VIDEO_SHADOW_FOGGY_HILL;
-            if (video_preset_of(&w) == VIDEO_PRESET_DEFAULT) m->video = w;
+            if (saved_preset_of(&w) == VIDEO_PRESET_DEFAULT) m->video = w;
         }
     }
     if (!(m->unlocks & (int)MENU_FLAG_DRAW30)) {   /* 2026-10-25, once (byte 321, no version step): a save that was exactly Performance but for DRAW DISTANCE 50% takes the preset's 30%; any other mix keeps its percent */
@@ -485,7 +502,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         if (w.draw_distance == VIDEO_DRAW_INDEX(50)) {
             w.draw_distance = video_presets[VIDEO_PRESET_PERFORMANCE].draw_distance;
             if (w.object_shadows == VIDEO_SHADOW_FOGGY_HILL) w.object_shadows = video_presets[VIDEO_PRESET_PERFORMANCE].object_shadows;   /* the shadow step below moves that one */
-            if (video_preset_match(&w, 1) == VIDEO_PRESET_PERFORMANCE) m->video.draw_distance = w.draw_distance;
+            if (saved_preset_match(&w, 1) == VIDEO_PRESET_PERFORMANCE) m->video.draw_distance = w.draw_distance;
         }
         m->unlocks |= (int)MENU_FLAG_DRAW30;
     }
@@ -496,7 +513,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
             video_t w = m->video;
             if (w.object_shadows != VIDEO_SHADOW_FOGGY_HILL) break;
             w.object_shadows = video_presets[moved[i]].object_shadows;
-            if (video_preset_of(&w) == moved[i]) { m->video = w; break; }
+            if (saved_preset_of(&w) == moved[i]) { m->video = w; break; }
         }
         m->unlocks |= (int)MENU_FLAG_SHADOW_PRESETS;
     }
@@ -508,21 +525,20 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
             for (int p = 0; p < VIDEO_PRESETS; p++) {
                 video_t w = m->video;
                 w.vehicle_particles = VIDEO_VEH_ANY;
-                if (video_preset_of(&w) == p) { m->video.vehicle_particles = video_presets[p].vehicle_particles; break; }
+                if (saved_preset_of(&w) == p) { m->video.vehicle_particles = video_presets[p].vehicle_particles; break; }
             }
         }
     }
     if (version >= 3) {   /* CUTSCENE DETAIL (2026-10-28, no version step): byte 323 bits 5-7 hold value + 1. 0 = a save from before it: the save that was a preset (the old
                            * Balanced: draw 40 %, Fidelity 75 %; their OBJECT DETAIL stays) takes the preset (the new draw distance and CUTSCENE DETAIL), any other mix keeps its OBJECT DETAIL for the cutscenes too (what it did) */
-        const int stored = size >= SETTINGS_SIZE ? data[SETTINGS_SIZE_V39 + 1] >> 5 : 0;
+        const int stored = version >= 38 && size >= SETTINGS_SIZE ? data[SETTINGS_SIZE_V39 + 1] >> 5 : 0;
         if (stored >= 1 && stored <= VIDEO_DETAIL_LEVELS) m->video.cutscene_detail = stored - 1;
         else {
-            const int old_draw[VIDEO_PRESETS] = { VIDEO_DRAW_INDEX(30), VIDEO_DRAW_INDEX(40), VIDEO_DRAW_INDEX(75), VIDEO_DRAW_INDEX(90) };
             m->video.cutscene_detail = m->video.object_detail;
             for (int pr = 0; pr < VIDEO_PRESETS; pr++) {
                 video_t w = m->video;
                 w.cutscene_detail = VIDEO_CUT_ANY;
-                if (video_preset_of(&w) != pr) { w.draw_distance = video_presets[pr].draw_distance; if (w.draw_distance == m->video.draw_distance || m->video.draw_distance != old_draw[pr] || video_preset_of(&w) != pr) continue; }
+                if (saved_preset_of(&w) != pr) continue;
                 m->video.draw_distance = video_presets[pr].draw_distance;
                 m->video.cutscene_detail = video_presets[pr].cutscene_detail;
                 break;
