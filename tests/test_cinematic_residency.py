@@ -276,6 +276,7 @@ static struct { int unused; } water_set; static uint32_t *water_data;   /* level
 static void coll_set_analytic(int on) { (void)on; }   /* level.c: FIREFIGHT's arena (firefight.h) is not under test */
 static const pak_texture *alt_chief_owner; static uint32_t alt_chief_size;   /* level.c: the alternate Chief blob from gallery.pak */
 static const void *flow_row(uint32_t material) { (void)material; return NULL; }   /* level.c flowing water (FLOW_ROW): no world_env rows in this fixture */
+static int menu_debug_clusters, menu_debug_teleport;   /* menu.h DEBUG TELEPORT: unload_bsp clears them */
 static float matcap_cap;   /* the wall matcap budget reach (level.c unload_bsp resets it) */
 static int (*material_detail_texture)[2];   /* DCBS v5 detail layers: none in this fixture */
 #define DETAIL_LAYER_BUMP 0x80000000u

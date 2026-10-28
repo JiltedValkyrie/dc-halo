@@ -44,8 +44,8 @@ def static_rows(bsp, models):
     data = (A10 / f"bsp/{bsp}.pl").read_bytes()
     out = []
     for i in range(struct.unpack_from("<I", data, 4)[0]):
-        tag, x, y, z = struct.unpack_from("<I3f", data, 8 + 32 * i)
-        kind = data[8 + 32 * i + 28]
+        tag, x, y, z = struct.unpack_from("<I3f", data, 8 + 48 * i)
+        kind = data[8 + 48 * i + 28]
         cryo_unit = kind == 2 and tag == cryo
         if kind == 1 or (kind == 2 and not cryo_unit) or tag not in models:
             continue
