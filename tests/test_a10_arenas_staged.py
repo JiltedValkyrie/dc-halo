@@ -1,5 +1,5 @@
 """OUTPOST contracts 1 and 2 read a10's arenas.bin from the disc: every tools/assets/outpost_arenas/<map>.bin must reach disc/<map>/arenas.bin.
-b2 shipped without a10's (tools/assets/build_a10.py stages a10 with its own list and had no arenas.bin line): contract 1 'no MESS HALL piece on a10'."""
+b2 shipped without a10's (build_a10.py, now build_map.stage_a10_disc, stages a10 with its own list and had no arenas.bin line): contract 1 'no MESS HALL piece on a10'."""
 import unittest
 from pathlib import Path
 
@@ -8,7 +8,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class ArenasStaged(unittest.TestCase):
     def test_build_a10_stages_arenas_bin(self):
-        text = (ROOT / "tools" / "assets" / "build_a10.py").read_text(encoding="utf-8")
+        text = (ROOT / "tools" / "assets" / "build_map.py").read_text(encoding="utf-8")
+        text = text[text.index("def stage_a10_disc("):text.index("def main(")]
         self.assertIn('"outpost_arenas" / "a10.bin"', text)
         self.assertIn('copy(arenas, A10 / "arenas.bin")', text)
         self.assertTrue((ROOT / "tools" / "assets" / "outpost_arenas" / "a10.bin").is_file())

@@ -44,7 +44,7 @@ never makes a saved version stale. A version is **stale** only when an actor/pla
 (renamed object, moved placement); only stale versions block a build.
 
 `make disc` runs the pinned bake (placements into `.pl` byte 29, cinematics, scripted card clips) before staging, as does
-`python tools/assets/build_a10.py` (`--only profile-bake` runs just that). PowerShell game builds default to
+`python tools/assets/build_map.py --map a10` (`--only profile-bake` runs just that). PowerShell game builds default to
 `out/halo-dce-dev.cdi`; promote that image only after the user says it looks good.
 
 ## Build behavior and limits

@@ -366,7 +366,7 @@ class AssetsMissingMessage(unittest.TestCase):
             with self.assertRaises(P.AssetsMissing) as cm:
                 K.Catalog.open(tmp)
         text = str(cm.exception)
-        self.assertIn("python tools/assets/build_a10.py --only", text)
+        self.assertIn("python tools/assets/build_map.py --map a10 --only", text)
         self.assertIn("python tools/assets/bake_impostors.py", text)          # optional extras are listed too
         self.assertIn("python tools/assets/export_3d.py", text)
         self.assertIn("models.pak", text)

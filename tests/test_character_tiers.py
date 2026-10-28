@@ -14,8 +14,8 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
-import build_a10 as ba  # noqa: E402
 import build_map  # noqa: E402
+import build_map as ba  # noqa: E402   (a10's staging helpers, until 2026-10-27 build_a10.py)
 import convert_models as cm  # noqa: E402
 
 LEVEL = (ROOT / "src" / "level.c").read_text(encoding="utf-8", errors="replace")
@@ -76,9 +76,9 @@ class SidePakTests(unittest.TestCase):
     def test_staged_on_the_disc(self):
         self.assertTrue(build_map.disc_file(Path("assets_build/a30/models_b.pak")))
         self.assertTrue(build_map.disc_file(Path("assets_build/a30/models_f.pak")))
-        for f in (ROOT / "tools" / "assets" / "build_map.py", ROOT / "tools" / "assets" / "build_a10.py"):
-            text = f.read_text(encoding="utf-8")
-            self.assertIn('"models.pak", "models_b.pak", "models_f.pak"', text, f.name)
+        text = (ROOT / "tools" / "assets" / "build_map.py").read_text(encoding="utf-8")
+        for name, part in (("stage_a10_disc", text[text.index("def stage_a10_disc("):text.index("def main(")]), ("stage_map", text[text.index("def stage_map("):text.index("def built(")])):
+            self.assertIn('"models.pak", "models_b.pak", "models_f.pak"', part, name)
         self.assertEqual(set(cm.CHARACTER_TIER_PAKS.values()), set(ba.TIER_PAKS))
 
 

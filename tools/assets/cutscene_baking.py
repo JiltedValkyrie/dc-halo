@@ -10,7 +10,7 @@ bake_card_plan(model_tag, scene, include_heroes) -> [argv, ...] runs, in order:
   2. cinematics     build_cinematics.py --profile <frozen working profile>               (only when the profile swaps models,
                     because clip graphs follow model overrides; representation-only edits keep the built graphs)
   3. scripted clips bake_scripted_impostors.py --only-model TAG [--scene S] [--include-heroes]   (animated models, per scene)
-  4. stage          build_a10.py --stage-only                                              (copies .pl/impostors.pak/...)
+  4. stage          build_map.py --map a10 --stage-only                                            (copies .pl/impostors.pak/...)
 Every command prints one JSON object per line on stdout with --json-progress (stage, model, clip, done, total, status).
 
 Prerequisites are real, not hidden: the retail map (config/config.local HALO_XISO) for the model textures, converted
@@ -81,11 +81,11 @@ def check_prerequisites(assets: Path = A10, *, static: bool = True, scripted: bo
                         "Windows Python (python -m pip install numpy pillow), not the MSYS2 one")
     for name in ("models.pak", "anims.pak") if static else ():
         if not (assets / name).is_file():
-            problems.append(f"{assets / name} missing: run python tools/assets/build_a10.py --only models,tags,anims")
+            problems.append(f"{assets / name} missing: run python tools/assets/build_map.py --map a10 --only models,tags,anims")
     if scripted:
         for rel in ("bitmaps.pak", "campaign/cinematic_anims.pak"):
             if not (assets / rel).is_file():
-                problems.append(f"{assets / rel} missing: run python tools/assets/build_a10.py --only bitmaps,cinematics")
+                problems.append(f"{assets / rel} missing: run python tools/assets/build_map.py --map a10 --only bitmaps,cinematics")
     iso = config_value("HALO_XISO", root)
     if static and not iso:
         problems.append("HALO_XISO is not set in config/config.local: the model textures come from your retail map")
@@ -177,7 +177,7 @@ def build_bake_plan(model_tag: int, scene=None, include_heroes: bool = False, *,
     else:
         plan.notes.append(f"{name} has no cutscene clips{'' if scene is None else ' in ' + str(scene)}: the static card is enough")
     if stage and plan.steps:
-        plan.steps.append(BakeStep("Stage disc assets", "stage", [py, str(tools / "build_a10.py"), "--stage-only"]))
+        plan.steps.append(BakeStep("Stage disc assets", "stage", [py, str(tools / "build_map.py"), "--map", "a10", "--stage-only"]))
     return plan
 
 

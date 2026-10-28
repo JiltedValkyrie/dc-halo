@@ -1474,7 +1474,7 @@ class Compiler:
     def effect_sounds(self, effect):
         """The sounds of an effect the scene starts (effect_new, effect_new_on_object_marker). att_effect_start plays an effect's sounds from the sfx pak, so a sound in the sfx pak
         is a volume 0 SFX preload row (its samples go into the scene's list). A sound of the streamed paks (the cutscene pak's sinomatixx_foley chief_insert_chip of x20's chip
-        insertion) is not in the sfx index (build_a10.audio_dependencies refuses an SFX row for it) and could not play: the scene streams it as sound_impulse_start does,
+        insertion) is not in the sfx index (build_map.audio_dependencies refuses an SFX row for it) and could not play: the scene streams it as sound_impulse_start does,
         a SOUND row without a source at the effect's tick and its SOUND_STOP at the sound's length (counted: effect_sound_streamed)."""
         for sound in effect_sound_tags(effect):
             if sound not in self.streamed:
@@ -1521,8 +1521,12 @@ class Compiler:
             statements.append(next_)
             next_ = self.nodes[next_]["next"]
         names = [self.statement_name(s) for s in statements]
+        if tail_after not in names:   # a scene row or cutscene patch (tools/assets/cs_patch) naming a call the script does not make
+            raise ValueError(f"scene option tail {tail_after!r}: {script} has no such top-level call (its calls: {', '.join(n for n in names if n)})")
         tail = statements[names.index(tail_after) + 1:]
         flags = {f["name"]: f for f in self.inventory["cutscene flags"]}
+        if camera_flag not in flags:
+            raise ValueError(f"scene option player_camera {camera_flag!r}: the scenario has no such cutscene flag")
         flag = flags[camera_flag]
         eye = (*(float(v) for v in flag["position"][:2]), float(flag["position"][2]) + HANDOVER_EYE_HEIGHT)
         self.emit(CAMERA, 0xFFFF, self.bsp, (*eye, float(flag["facing"][0]), float(flag["facing"][1]), 0.0, HANDOVER_FOV, 0.0))
@@ -1564,6 +1568,8 @@ class Compiler:
             merged = self.scene_names.index(options["merge"])
             _, merged_script, merged_options = self.scenes[merged]
             self.lock_tick = round(self.tick)
+            if self.lock_tick > 0xFFFF:   # src/cinematic.h: the lock tick is bits 16..31 of the scene's bsp word
+                raise ValueError(f"scene {name} merges {options['merge']} at tick {self.lock_tick}: past the 16-bit lock tick of the DCCI scene row")
             self.handover(merged_script, merged_options["tail"], merged_options["player_camera"])
         self.apply_game_skips()
         cameras = [e for e in self.events if e[1] == CAMERA]
@@ -1654,7 +1660,7 @@ def main(argv=None):
         except cp.ProfileError as error:
             raise SystemExit(f"build_cinematics: {error}")
         # Card availability/budget depend on the scripted bake that runs AFTER this step; the previous build's packs
-        # are not evidence. build_a10 / `cutscene_baking.py check` report them once everything is baked.
+        # are not evidence. build_map.py --map a10 / `cutscene_baking.py check` report them once everything is baked.
         later = ("card_needs_static_bake", "card_needs_scripted_bake", "card_hero_unbaked", "card_stale",
                  "card_budget_cap", "card_budget_tight", "mixed_representation")
         issues = [i for i in issues if i.code not in later]

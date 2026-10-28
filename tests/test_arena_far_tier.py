@@ -58,7 +58,9 @@ class ArenaFarTierTests(unittest.TestCase):
         self.assertIn("FAR_OVERRIDE.update(saved_far)", text)
 
     def test_staged_with_the_other_paks(self):
-        for f in ("tools/assets/build_map.py", "tools/assets/build_a10.py", "tools/disc_sort.py"):
+        text = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")
+        self.assertIn('"models_a.pak"', text[text.index("def stage_a10_disc("):text.index("def main(")], "stage_a10_disc")
+        for f in ("tools/assets/build_map.py", "tools/disc_sort.py"):
             self.assertIn('"models_a.pak"', (ROOT / f).read_text(encoding="utf-8"), f)
 
 

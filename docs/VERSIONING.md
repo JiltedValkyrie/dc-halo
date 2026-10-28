@@ -91,7 +91,7 @@ original stays byte for byte as built. `--dry-run` only reports where the flag s
 1. `git status` is clean (everything committed, by owner file lists).
 2. User says which version (or "same version, new build").
 3. If the version changes: edit `src/version.h`, commit `Version X.Y.Z`.
-4. `python tools/assets/build_a10.py --stage-only`, then the dev build (`tools/build-game.ps1`, CDI to
+4. `python tools/assets/build_map.py --map a10 --stage-only`, then the dev build (`tools/build-game.ps1`, CDI to
    `out/halo-dce-v<X.Y.Z>-b<N>.cdi` or `out/halo-dce-dev*.cdi`; if the emulator holds the file, build to a new name).
 5. `tools/build-game.ps1` adds the row to `docs/BUILDS.md` after the image exists (only for a make that exited 0 and wrote a new image). Commit that row.
 6. Check the title screen string: right version, right build number, no `-dirty`.

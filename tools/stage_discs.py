@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Split a staged single-disc folder into the two release discs' folders (docs/MAPS.md "Two discs", docs/plans/DISC_LOAD_PLAN.md "CD-R fit").
 
-  python tools/stage_discs.py [SRC] [DEST]       SRC default assets_build/disc (build_a10.py + build_map.py --stage), DEST default assets_build/discs
+  python tools/stage_discs.py [SRC] [DEST]       SRC default assets_build/disc (build_map.py --map a10 + build_map.py --stage), DEST default assets_build/discs
   python tools/stage_discs.py --sizes [SRC]      copies nothing: each disc's size as mkdcdisc counts it (sectors, MiB) against the 80-minute CD-R
 
 Each disc must burn to an 80-minute CD-R: mkdcdisc warns past 360,000 sectors (third_party/mkdcdisc/src/disc_layout.hpp CD_80MIN_SECTORS) and the

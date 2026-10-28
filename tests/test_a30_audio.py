@@ -54,12 +54,12 @@ class A30DataTests(unittest.TestCase):
         self.audit = json.loads((A30 / "campaign" / "runtime_audit.json").read_text(encoding="utf-8"))
 
     def test_every_scripted_sound_and_music_loop_is_playable(self):
-        """The index must hold every line and music loop the compiled scripts name (build_a10.audio_dependencies does this for a10)."""
-        import build_a10
+        """The index must hold every line and music loop the compiled scripts name (build_map.audio_dependencies does this for a10)."""
+        import build_map
         with tempfile.TemporaryDirectory() as tmp:
             disc = Path(tmp)
             bm.stage_map("a30", disc)
-            report = build_a10.audio_dependencies(disc / "a30", set(self.audit["sound_tags"]), set(self.audit["music_tags"]), set())
+            report = build_map.audio_dependencies(disc / "a30", set(self.audit["sound_tags"]), set(self.audit["music_tags"]), set())
         self.assertEqual(report["missing_tags"], [])
         self.assertGreater(report["streamed_sound_references"], 100)
 

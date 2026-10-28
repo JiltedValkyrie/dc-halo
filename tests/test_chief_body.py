@@ -10,8 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/assets"))
-import build_a10  # noqa: E402
 import build_map  # noqa: E402
+build_a10 = build_map   # a10's campaign_dependencies (until 2026-10-27 build_a10.py)
 import player_body as pb  # noqa: E402
 
 BODY = pb.BODY
@@ -191,7 +191,7 @@ class SyntheticBody(unittest.TestCase):
 
 
 class FloorAccounting(unittest.TestCase):
-    """build_a10.campaign_dependencies: a graph no DCAR names (the player's, 1393 on a10) is counted in every area"""
+    """build_map.campaign_dependencies (a10): a graph no DCAR names (the player's, 1393 on a10) is counted in every area"""
 
     def fixture(self, directory, with_body=True):
         root = Path(directory)

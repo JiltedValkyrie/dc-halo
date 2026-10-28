@@ -58,7 +58,7 @@ class BuildTableTests(unittest.TestCase):
 
 class DataTests(unittest.TestCase):
     def test_every_scripted_sound_and_music_loop_is_playable(self):
-        import build_a10
+        import build_map as build_a10   # a10's staging checks (audio_dependencies) live in build_map since 2026-10-27
         for name in MAPS:
             if not built(name):
                 continue

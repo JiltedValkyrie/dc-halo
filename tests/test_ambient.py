@@ -255,7 +255,8 @@ class WiringTests(unittest.TestCase):
         self.assertLess(order.index("bsp"), order.index("ambient"))
         self.assertLess(order.index("ambient"), order.index("sfx"))
         self.assertEqual(bm.steps("a30")["ambient"][-2:], ["--map", "a30"])
-        text = (ROOT / "tools/assets/build_a10.py").read_text(encoding="utf-8")
+        text = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")
+        text = text[text.index("A10_STEPS = {"):text.index("A10_GROUPS = {")]
         self.assertIn('"ambient": ["tools/assets/ambient_bank.py"]', text)
         self.assertLess(text.index('"ambient":'), text.index('"sfx": ["tools/assets/sfx_areas.py"]'))
 

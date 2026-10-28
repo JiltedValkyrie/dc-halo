@@ -431,11 +431,10 @@ class WiringTests(unittest.TestCase):
             self.assertLess(order.index("ambient"), order.index("vehicle-audio"), name)
             self.assertLess(order.index("vehicle-audio"), order.index("sfx"), name)
             self.assertEqual(bm.steps(name)["vehicle-audio"][-2:], ["--map", name])
-        a10 = load("build_a10")
-        steps = list(a10.STEPS)
+        steps = list(bm.A10_STEPS)
         self.assertLess(steps.index("ambient"), steps.index("vehicle-audio"))                                    # a10: cutscene cards, no gameplay vehicles, but machines
         self.assertLess(steps.index("vehicle-audio"), steps.index("sfx"))
-        self.assertEqual(a10.STEPS["vehicle-audio"][-2:], ["--map", "a10"])
+        self.assertEqual(bm.A10_STEPS["vehicle-audio"][-2:], ["--map", "a10"])
 
     def test_staging_takes_the_bank_but_no_json(self):
         bm = load("build_map")

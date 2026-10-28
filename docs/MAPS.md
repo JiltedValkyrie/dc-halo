@@ -63,15 +63,16 @@ On an Alpha map the menu and every loading screen say "ALPHA: map only - no AI, 
 - a30 is built by the same tool, but `campaign-runtime` writes its full package (`convert_campaign.py --map a30`: scripts, AI, checkpoints, `objects.bin`, `ai.bin`,
   `cameras.bin`, `runtime_audit.json`, and `bodies.bin` for the scenario bipeds placed dead; staging copies those and `controls.bin`; the placements step keeps the script-created rows (`intro_tree`, `rifle`) in the `.pl`, absent until `object_create`, where an Alpha map leaves them out). Any map with a `ctrl` placement (a30, a50, b30, b40, c10, c40, d40) also gets `campaign/controls.bin` (`DCCT`, device controls, F1), written by the Alpha package step as well and staged for every map that has one. `--only campaign,campaign-runtime` rebuilds just that after a compiler change. Since F4 (2026-10-19) a30 also converts every audio category (`DIALOGUE_MAPS` in `build_map.py`: `audio`, `stitch-music`, `dialogue`) and stages `audio/{dialogue_index,music,dialog,cutscene}.bin` (22.3 MB) and its unit vocals (`aivox`); docs/AUDIO.md "Dialogue and music on a30".
 - a50 is built the same way as a30 (work item J1, 2026-10-19): `tools/assets/campaign_maps/a50.py` is its module, `build_map.py --map a50 --only models,anims,vehicles,vehicle-paths,campaign,campaign-runtime,map-info,object-lights`
-  (plus `placements`, which keeps its 59 script-created rows in the `.pl`) and `build_a10.py --stage-only`. Its package: 139 tracks, 689 spawns (the table is 768 now), 216 devices, 113 of its 128 scenario globals (the 15 no script touches are
+  (plus `placements`, which keeps its 59 script-created rows in the `.pl`) and `build_map.py --map a10 --stage-only`. Its package: 139 tracks, 689 spawns (the table is 768 now), 216 devices, 113 of its 128 scenario globals (the 15 no script touches are
   left out), `vehpaths.bin` with 19 baked Pelican and c_dropship recordings. Nothing of its audio beyond sound effects is built (no dialogue, music or unit vocals). The census of what it skips and which waits can deadlock:
   [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md) "a50 as a compiled campaign".
 - a30 also has gameplay vehicles (its campaign module sets `VEHICLES = True`, vehicles spec P-B1): its `models` step runs `convert_models.py --vehicle-lod` (the five placed palette vehicles as 600 triangle meshes
   with a far version), its `anims` step `convert_anims.py --vehicles` (the vehicle graphs and the seat clips of the riders, `DCVS`), and an extra `vehicles` step after `anims` writes `vehicles.bin` (staged to
   `a30/`). `--only models,anims,vehicles` rebuilds just that. No other map has the step or the flags; [VEHICLES.md](VEHICLES.md). Since P-B3 the game creates, simulates and draws the a30 Warthogs; with `DC_VEHICLE_PREVIEW=1` in the environment
   at staging time (`build_map.stage_map`) the staged `a30/` also gets the empty `vehicle_preview.flag`, which makes a dev image create the Warthogs at load so one can be looked at (VEHICLES.md "Look at it on a dev image"); a normal build never has it.
-- a10 is still built by `tools/assets/build_a10.py`. Its staging step then also stages every built Alpha map into the same
-  disc folder (`build_map.stage_alpha_maps`).
+- a10 is built by `tools/assets/build_map.py --map a10` (its own step table `A10_STEPS`; until 2026-10-27 the script `build_a10.py`, now a
+  one-release shim). Its staging step (`build_map.stage_a10_disc`) then also stages every built Alpha map into the same disc folder
+  (`build_map.stage_alpha_maps`). Cutscene patches of any map: `tools/assets/cs_patch/<map>.json` (docs/ASSETS.md "Cutscene patches").
 - `map.bin` (`export_map_info.py`, `DCMI` version 2, 228 bytes) carries what used to be a10 constants in the runtime: the starting profile, the HUD messages
   tag, the five HUD warning sounds (tag numbers differ per map: a30's shield-hit sound is tag 1288, not a10's 1416), the skies
   and the far clip.

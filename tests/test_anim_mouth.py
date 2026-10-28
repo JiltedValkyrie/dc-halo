@@ -18,7 +18,7 @@ import anim_lib as al  # noqa: E402
 import convert_anims as ca  # noqa: E402
 
 PAK = ROOT / "assets_build/a10/anims.pak"
-REBUILD = "python tools/assets/build_a10.py --only anims,custom-models   (custom-models re-appends the imported actors' rig rows)"
+REBUILD = "python tools/assets/build_map.py --map a10 --only anims,custom-models   (custom-models re-appends the imported actors' rig rows)"
 
 
 def clip(name, rot, rot_flags, pos=None, pos_flags=None, type_=1):

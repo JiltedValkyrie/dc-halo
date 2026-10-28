@@ -3,7 +3,7 @@
   * tests/actor_mover_test.c   the per BSP decision and its fallbacks, the biped row of every spawn of every compiled campaign, the per actor state, gravity, the settle pass
   * tests/hardblock_places_test.c   the places where the step-up removal analysis found the old mover's redo carries a body and the plain slide does not
   * level.c glue (source checks: the host cannot link level.c): load / unload order, the fallback path unchanged, the registration, the corpse slots, the VERBOSE MOVE row
-  * the RAM accounting: build_a10.mover_bytes / campaign_floor against the compiled sizes of bipmove.c's structures, the staging whitelist
+  * the RAM accounting: build_map.mover_bytes / campaign_floor against the compiled sizes of bipmove.c's structures, the staging whitelist
 """
 import os
 import re
@@ -333,7 +333,7 @@ class LevelGlueTests(unittest.TestCase):
 
 class RamAccountingTests(unittest.TestCase):
     def test_constants_match_the_compiled_structures(self):
-        import build_a10 as ba
+        import build_map as ba
         cc = compiler()
         with tempfile.TemporaryDirectory() as temp:
             src = Path(temp) / "sz.c"
@@ -348,7 +348,7 @@ class RamAccountingTests(unittest.TestCase):
                          (int(sizes[0]) + int(sizes[1]), int(sizes[3]), int(sizes[0]), int(sizes[2])))
 
     def test_mover_bytes(self):
-        import build_a10 as ba
+        import build_map as ba
         with tempfile.TemporaryDirectory() as temp:
             area = Path(temp) / "x"
             self.assertEqual(ba.mover_bytes(area), 0)                       # no .dcm: the old mover, nothing held
@@ -358,7 +358,7 @@ class RamAccountingTests(unittest.TestCase):
             self.assertFalse(hasattr(ba, "walker_bsps"))
 
     def test_object_features_are_counted_per_map(self):
-        import build_a10 as ba
+        import build_map as ba
         import struct
         with tempfile.TemporaryDirectory() as temp:
             self.assertEqual(ba.object_mover_bytes(temp), 0)                 # no objfeat.pak: no scenery collision, nothing held
@@ -367,7 +367,7 @@ class RamAccountingTests(unittest.TestCase):
 
     def test_every_built_campaign_floor_includes_the_mover_and_stays_under_the_tripwire(self):
         import campaign_floor as cf
-        import build_a10 as ba
+        import build_map as ba
         ceiling = int(11.0 * 1048576)   # tests/test_anims_alpha_maps.py FLOOR_CEILING
         checked = 0
         for m in ("a30", "a50", "b30", "b40"):
@@ -443,9 +443,9 @@ class LoadOrderTests(unittest.TestCase):
 
 class StagingTests(unittest.TestCase):
     def test_the_whitelists_stage_the_dcm_next_to_every_dcc(self):
-        for name in ("build_a10.py", "build_map.py"):
-            text = (ROOT / "tools/assets" / name).read_text(encoding="utf-8")
-            self.assertIn('".dcc", ".dcm", ".dcv"', text, name)
+        text = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")
+        for name, part in (("stage_a10_disc", text[text.index("def stage_a10_disc("):text.index("def main(")]), ("stage_map", text[text.index("def stage_map("):text.index("def built(")])):
+            self.assertIn('".dcc", ".dcm", ".dcv"', part, name)
         disc = ROOT / "assets_build/disc"
         if not disc.exists():
             self.skipTest("nothing staged")
@@ -454,7 +454,7 @@ class StagingTests(unittest.TestCase):
             if bsp.exists():
                 dccs = {p.stem for p in bsp.glob("*.dcc")}
                 dcms = {p.stem for p in bsp.glob("*.dcm")}
-                self.assertEqual(dccs, dcms, f"{m}: every staged .dcc has its .dcm (run build_a10.py --stage-only)")
+                self.assertEqual(dccs, dcms, f"{m}: every staged .dcc has its .dcm (run build_map.py --map a10 --stage-only)")
 
 
 class HeapReserveTests(unittest.TestCase):

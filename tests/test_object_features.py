@@ -167,9 +167,9 @@ class GlueTests(unittest.TestCase):
         self.assertIn("features_free();", function(src, "void objcoll_free(void)"))
 
     def test_the_staging_whitelists_carry_objfeat_pak(self):
-        for name in ("build_a10.py", "build_map.py"):
-            text = (ROOT / "tools/assets" / name).read_text(encoding="utf-8")
-            self.assertIn('"objcoll.pak", "objfeat.pak"', text, name)
+        text = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")
+        for name, part in (("stage_a10_disc", text[text.index("def stage_a10_disc("):text.index("def main(")]), ("stage_map", text[text.index("def stage_map("):text.index("def built(")])):
+            self.assertIn('"objcoll.pak", "objfeat.pak"', part, name)
 
     def test_the_actor_post_clip_is_for_the_machines_only(self):
         clip = function(LEVEL, "static float bip_world_clip(")

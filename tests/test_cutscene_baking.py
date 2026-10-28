@@ -362,7 +362,7 @@ class StaticBakeCliTests(unittest.TestCase):
     def run_main(self, *args):
         bi = self.bi
         tags = [SimpleNamespace(path=self.paths.get(i, ""), node={"super high detail cutoff": 0.0}) for i in range(13)]
-        fake_ht = SimpleNamespace(ROOT=self.root, load_map=lambda name: SimpleNamespace(tags=tags))
+        fake_ht = SimpleNamespace(ROOT=self.root, load_map=lambda name: SimpleNamespace(tags=tags, find=lambda cls: []))
 
         def fake_bake(model, textures, cutoff):
             head = bi.HEADER.pack(b"DCIM", 1, 58, 512, 8, 0, 7, 9, 0, 0.5, 1.0, cutoff, 0, 0, 0, 0, 0)
@@ -418,7 +418,7 @@ class StaticBakeCliTests(unittest.TestCase):
 class ExplicitProfileBakeTests(unittest.TestCase):
     def setUp(self):
         import importlib.util
-        spec = importlib.util.spec_from_file_location("build_a10_under_test", ROOT / "tools/assets/build_a10.py")
+        spec = importlib.util.spec_from_file_location("build_map_under_test", ROOT / "tools/assets/build_map.py")
         self.builder = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.builder)
 
@@ -427,7 +427,7 @@ class ExplicitProfileBakeTests(unittest.TestCase):
         seen = []
         with mock.patch.object(self.builder.subprocess, "run", side_effect=lambda command, check: seen.append(command)), \
                 contextlib.redirect_stdout(io.StringIO()):
-            self.builder.run("impostors")
+            self.builder.run_a10_step("impostors")
         self.assertEqual(seen[0][-1], "--preview")
         self.assertTrue(seen[0][1].endswith("bake_impostors.py"))
 
@@ -437,16 +437,16 @@ class ExplicitProfileBakeTests(unittest.TestCase):
         self.assertEqual(self.builder.expand_steps(["cinematics", "profile-bake", "sfx"]),
                          ["cinematics", "custom-models", "preferred-models", "campaign-runtime", "placements", "scripted-impostors", "sfx"])
         # imported actors are appended after the converters that build the files and before everything that reads models.json
-        order = list(self.builder.STEPS)
+        order = list(self.builder.A10_STEPS)
         for before in ("models", "bitmaps", "anims", "tags", "impostors"):
             self.assertLess(order.index(before), order.index("custom-models"), before)
         self.assertLess(order.index("custom-models"), order.index("preferred-models"))
         for after in ("campaign-runtime", "cinematics", "scripted-impostors"):
             self.assertLess(order.index("preferred-models"), order.index(after), after)
-        self.assertTrue(set(self.builder.PROFILE_STEPS) <= set(self.builder.STEPS))
+        self.assertTrue(set(self.builder.A10_PROFILE_STEPS) <= set(self.builder.A10_STEPS))
         self.assertLess(order.index("weapons"), order.index("custom-models"))   # weapons.bin comes with the converted tags
-        self.assertLess(list(self.builder.STEPS).index("placements"), list(self.builder.STEPS).index("cinematics"))
-        self.assertLess(list(self.builder.STEPS).index("cinematics"), list(self.builder.STEPS).index("scripted-impostors"))
+        self.assertLess(list(self.builder.A10_STEPS).index("placements"), list(self.builder.A10_STEPS).index("cinematics"))
+        self.assertLess(list(self.builder.A10_STEPS).index("cinematics"), list(self.builder.A10_STEPS).index("scripted-impostors"))
 
     def test_pin_is_frozen_read_only_and_passed_to_placements_and_cinematics(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -470,7 +470,7 @@ class ExplicitProfileBakeTests(unittest.TestCase):
             with mock.patch.object(self.builder.subprocess, "run", side_effect=lambda cmd, check: commands.append(cmd)), \
                     contextlib.redirect_stdout(io.StringIO()):
                 for step in ("placements", "cinematics", "scripted-impostors", "models"):
-                    self.builder.run(step, frozen)
+                    self.builder.run_a10_step(step, frozen)
             carries = {Path(c[1]).stem: "--profile" in c for c in commands}
             self.assertEqual(carries, {"convert_placements": True, "build_cinematics": True, "bake_scripted_impostors": False,
                                        "convert_models": False})
@@ -488,8 +488,8 @@ class ExplicitProfileBakeTests(unittest.TestCase):
             write_pair(a10 / "bsp", "a10a")
             disc = tmp / "assets_build/disc"
             ran = []
-            with mock.patch.object(self.builder, "B", tmp / "assets_build"), mock.patch.object(self.builder, "DISC", disc),                     mock.patch.object(self.builder, "A10", disc / "a10"), mock.patch.object(self.builder, "ROOT", tmp),                     mock.patch.object(self.builder, "run", side_effect=lambda *a: ran.append(a)),                     mock.patch.object(self.builder, "campaign_dependencies", return_value={}),                     mock.patch.object(self.builder, "freeze_pin", side_effect=AssertionError("stage-only must not read the pin")),                     contextlib.redirect_stdout(io.StringIO()):
-                self.builder.main(["--stage-only"])
+            with mock.patch.object(self.builder, "B", tmp / "assets_build"), mock.patch.object(self.builder, "DISC", disc),                     mock.patch.object(self.builder, "A10_DISC", disc / "a10"), mock.patch.object(self.builder, "ROOT", tmp),                     mock.patch.object(self.builder, "run_a10_step", side_effect=lambda *a: ran.append(a)),                     mock.patch.object(self.builder, "campaign_dependencies", return_value={}),                     mock.patch.object(self.builder, "freeze_pin", side_effect=AssertionError("stage-only must not read the pin")),                     contextlib.redirect_stdout(io.StringIO()):
+                self.builder.main(["--map", "a10", "--stage-only"])
             self.assertEqual(ran, [])
             staged = {str(p.relative_to(disc / "a10")).replace("\\", "/") for p in (disc / "a10").rglob("*") if p.is_file()}
             self.assertTrue({"impostors.pak", "models.pak", "bsp/a10a.pl", "bsp/a10a.dcb", "campaign/cinematics.bin",

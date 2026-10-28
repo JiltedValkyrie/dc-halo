@@ -201,8 +201,9 @@ class WiringTests(unittest.TestCase):
         text = (ROOT / "tools/assets/convert_models.py").read_text(encoding="utf-8")
         for needle in ("import shadow_proxy as sproxy", "sproxy.build_row(t.path,", "proxy_rows.append((t.index, proxy_row))", "sproxy.write_pak(proxy_rows)", "sproxy.read_pak("):
             self.assertIn(needle, text)
-        for f in ("tools/assets/build_a10.py", "tools/assets/build_map.py"):
-            self.assertIn('"models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak"', (ROOT / f).read_text(encoding="utf-8"), f)
+        text = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")
+        for name, part in (("stage_a10_disc", text[text.index("def stage_a10_disc("):text.index("def main(")]), ("stage_map", text[text.index("def stage_map("):text.index("def built(")])):
+            self.assertIn('"models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak"', part, name)
         self.assertIn('"models_f.pak", "shadow_proxy.pak"', (ROOT / "tools/disc_sort.py").read_text(encoding="utf-8"))
 
     def test_campaign_floor_counts_the_bsp_rows(self):

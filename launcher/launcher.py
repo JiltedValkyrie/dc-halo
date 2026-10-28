@@ -928,7 +928,7 @@ def build_problem(cfg):
     if play_mode(cfg) == "gdrom":
         if not (ROOT / "assets_build" / "disc" / "a10" / "map.bin").is_file():
             return ("GD-ROM splits the staged campaign maps between two discs, and assets_build/disc/a10/map.bin is not there: "
-                    "python tools/assets/build_map.py --all, then python tools/assets/build_a10.py (docs/BUILD.md, step 7).")
+                    "python tools/assets/build_map.py --all, then python tools/assets/build_map.py --map a10 (docs/BUILD.md, step 7).")
         discs = ROOT / "assets_build" / "discs"
         old = [d for d in (discs / "disc1", discs / "disc2") if d.exists()]
         if old:

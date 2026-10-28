@@ -15,7 +15,7 @@ A map whose campaign module (`tools/assets/campaign_maps/<map>.py`) sets `VEHICL
 and the runtime treats a missing `vehicles.bin` as "no gameplay vehicles".
 
 ```
-python tools/assets/build_map.py --map a30 --only models,anims,vehicles      # then build_a10.py --stage-only / tools/build-game.ps1 as for any map
+python tools/assets/build_map.py --map a30 --only models,anims,vehicles      # then build_map.py --map a10 --stage-only / tools/build-game.ps1 as for any map
 python tools/assets/export_vehicles.py --map a30 --report-only               # the budget report without writing
 ```
 
@@ -301,7 +301,7 @@ the real a30; the level.c glue in a host harness: ops on a vehicle that does not
 
 ### Dev image
 
-`out/halo-dce-dev.cdi` (staged with `DC_VEHICLE_PREVIEW=1`, built with `tools/build-game.ps1 -SkipProfileBake`: the pinned-profile bake could not write `assets_build/a10/models.pak`, the map editor holds it open; a30 does not use that file). The Warthog stands 9 wu ahead of the a30 start, as in P-B4. To see the pure script path stage without the variable (`python tools/assets/build_a10.py --stage-only`, then `build-game.ps1`): the jeep then appears when `mission_first` finishes its six waves. Check list for the user: board the jeep (action / reload button) and drive; after the first fight (`mission_first` wakes `objective_cave` once the Pelican scene is over) the cave objective should only go on once you sit in the driver seat; park beside the truck while it rolls and a checkpoint request should wait for it to stop; getting out and back in works. Never booted by the agent, never promoted.
+`out/halo-dce-dev.cdi` (staged with `DC_VEHICLE_PREVIEW=1`, built with `tools/build-game.ps1 -SkipProfileBake`: the pinned-profile bake could not write `assets_build/a10/models.pak`, the map editor holds it open; a30 does not use that file). The Warthog stands 9 wu ahead of the a30 start, as in P-B4. To see the pure script path stage without the variable (`python tools/assets/build_map.py --map a10 --stage-only`, then `build-game.ps1`): the jeep then appears when `mission_first` finishes its six waves. Check list for the user: board the jeep (action / reload button) and drive; after the first fight (`mission_first` wakes `objective_cave` once the Pelican scene is over) the cave objective should only go on once you sit in the driver seat; park beside the truck while it rolls and a checkpoint request should wait for it to stop; getting out and back in works. Never booted by the agent, never promoted.
 
 ## Checkpoint, save and performance (P-B6)
 

@@ -38,7 +38,7 @@ MATHFLAGS += -I$(SH4DER_CORE)/include
 OBJS    += build/sh4der_core.o build/sh4der_blade.o build/sh4der_holo.o build/sh4der_bloom.o
 MKDCDISC ?= $(if $(wildcard third_party/mkdcdisc/build/mkdcdisc.exe),third_party/mkdcdisc/build/mkdcdisc.exe,$(if $(wildcard tools/bin/mkdcdisc.exe),tools/bin/mkdcdisc.exe,mkdcdisc))
 MENU_ASSETS ?= assets_build/menu
-# python tools/assets/build_a10.py stages menu files + a10/ (+ every built Alpha map) here; the disc uses it when present
+# python tools/assets/build_map.py --map a10 stages menu files + a10/ (+ every built Alpha map) here; the disc uses it when present
 DISC_ASSETS ?= $(if $(wildcard assets_build/disc/a10/map.bin),assets_build/disc,$(MENU_ASSETS))
 
 # Load-order sort file for mkdcdisc -S (tools/disc_sort.py, docs/plans/DISC_LOAD_PLAN.md D2): a map's files in the order the port reads them.
@@ -159,7 +159,7 @@ cutscene-profile-bake:
 			echo "  Use tools/build-game.ps1 (bakes with Windows Python first), or: make PYTHON=<path to Windows python.exe> disc,"; \
 			echo "  or skip it with: make PROFILE_BAKED=1 disc (builds with the assets already in assets_build)."; \
 			exit 1; }; \
-		"$(PYTHON)" tools/assets/build_a10.py --only profile-bake; \
+		"$(PYTHON)" tools/assets/build_map.py --map a10 --only profile-bake; \
 	fi
 
 clean:

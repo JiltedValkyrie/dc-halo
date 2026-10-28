@@ -280,7 +280,8 @@ class RealBuildTests(unittest.TestCase):
 
 class StagingTests(unittest.TestCase):
     def test_stager_switch(self):
-        src = (ROOT / "tools/assets/build_a10.py").read_text(encoding="utf-8")
+        src = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")
+        src = src[src.index("def stage_a10_disc("):src.index("def main(")]
         self.assertIn('os.environ.get("DISC_GALLERY")', src)
         self.assertIn('copy(gallery_pak, DISC / "gallery.pak")', src)
         self.assertNotIn("gallery.pak", "".join(p.name for p in (ROOT / "assets_build" / "menu").glob("*")) if (ROOT / "assets_build" / "menu").is_dir() else "")

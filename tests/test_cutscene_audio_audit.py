@@ -149,7 +149,7 @@ class A10Tests(unittest.TestCase):
 
     def test_every_source_object_row_carries_the_distances_the_port_hears_it_with(self):
         """Piece D (2026-10-22): the compiler bakes the snd!'s minimum and maximum distance into each SOUND row with a source object (71 rows: the x20 handover line also merged into x20, scripted dialog player 3 to 20 wu); the
-        shipped cinematics.bin must hold the same values (rebuild with build_a10.py campaign when this fails)."""
+        shipped cinematics.bin must hold the same values (rebuild with build_map.py --map a10 --only campaign-runtime,cinematics when this fails)."""
         for name, summary in self.data["summary"].items():
             self.assertNotIn("unspatialized", summary, name)
         rows = [r for s in self.data["scenes"] for r in s["rows"] if r["op"] == self.au.bc.SOUND and r["values"] and r["values"][0] >= 0]

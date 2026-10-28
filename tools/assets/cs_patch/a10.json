@@ -1,0 +1,10 @@
+{
+ "map": "a10",
+ "notes": "a10's cutscene patch (docs/ASSETS.md \"Cutscene patches\"): Dreamcast rules laid over campaign_maps/a10.py CINEMATIC_SCENES.",
+ "scenes": {
+  "x20": {
+   "why": "DEPARTURE (Dreamcast load time): the Keyes handover (x20_handover) is baked onto the end of x20, so the bridge BSP, actors, sounds and textures load once (the ~3 s stall); START does nothing from the handover's first tick (OpenCE: it is outside cinematic_skip_start). The separate x20_handover scene still plays after a START-skipped x20. docs/CAMPAIGN_PRESENTATION.md \"Keyes handover merged into x20\".",
+   "merge": "x20_handover"
+  }
+ }
+}

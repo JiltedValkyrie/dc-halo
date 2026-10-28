@@ -61,11 +61,12 @@ class HostMathTests(unittest.TestCase):
 
 
 class StagingTests(unittest.TestCase):
-    """The flare never drew on a10: build_a10.py staged map.bin but not shield.bin (only build_map.py stage_map did)."""
+    """The flare never drew on a10: build_a10.py (now build_map.stage_a10_disc) staged map.bin but not shield.bin (only build_map.py stage_map did)."""
 
     def test_both_stagers_carry_shield_bin(self):
-        for script in ("build_a10.py", "build_map.py"):
-            self.assertIn('"shield.bin"', (ROOT / "tools/assets" / script).read_text(encoding="utf-8"), script)
+        text = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")
+        for name, part in (("stage_a10_disc", text[text.index("def stage_a10_disc("):text.index("def main(")]), ("stage_map", text[text.index("def stage_map("):text.index("def built(")])):
+            self.assertIn('"shield.bin"', part, name)
 
     def test_staged_disc_maps_keep_the_built_file(self):
         disc = ROOT / "assets_build/disc"

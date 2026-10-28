@@ -145,7 +145,7 @@ rotation relative to that basis, then placement rotation/scale/translation. Root
 
 Pipeline step `scripted-impostors` runs after `cinematics` in full `build_a10.py` builds. Direct rebuild:
 `python tools/assets/bake_scripted_impostors.py --preview`. Outputs `assets_build/a10/campaign/scripted_impostors.pak`
-and `.json`; `build_a10.py --stage-only` copies only the `.pak` into disc assets. The `.json`, cache and PNGs stay under `assets_build`.
+and `.json`; `build_map.py --map a10 --stage-only` copies only the `.pak` into disc assets. The `.json`, cache and PNGs stay under `assets_build`.
 Cache depends on model, graph, bitmap pack and bake code; unchanged clips reuse output.
 
 Format: DCSP uses the usual 12-byte pack index with key `(scene << 24) | (clip << 16) | model_tag`.
@@ -249,7 +249,7 @@ departure 1a): a ship is a card only when it is small on screen or far; near it 
   PVR vertex fog, as the mesh does. `placement_may_card` is unchanged (`representation == 2`).
 - **Stale cards.** A `models.pak` rebuild of a ship model (for example the dropship or Wraith hand cuts) stales its row
   (`model_crc` in `impostors.json`). Rerun `bake_impostors.py --map M --only-model TAG` or the `impostors` step. The
-  scripted cache (`build_a10.py --only profile-bake`) does not apply here: only a10 has scripted cards, and they hold no
+  scripted cache (`build_map.py --map a10 --only profile-bake`) does not apply here: only a10 has scripted cards, and they hold no
   ship.
 
 ## Tests

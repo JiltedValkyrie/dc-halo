@@ -55,8 +55,9 @@ class DiscSfxFilesTests(unittest.TestCase):
 
     def test_both_stagers_use_it(self):
         self.assertIn('for f in disc_sfx_files(src / "sfx"):', (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8"))
-        a10 = (ROOT / "tools/assets/build_a10.py").read_text(encoding="utf-8")
-        self.assertIn('for f in build_map.disc_sfx_files(a / "sfx"):', a10)
+        a10 = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")
+        a10 = a10[a10.index("def audio_dependencies("):a10.index("def main(")]   # a10's checks and its staging (stage_a10_disc)
+        self.assertIn('for f in disc_sfx_files(a / "sfx"):', a10)
         self.assertNotIn('(staged / f"sfx/sfx_{name}.bin").stat().st_size)', a10)   # audio_dependencies: an absent empty pak is size 0
 
 
