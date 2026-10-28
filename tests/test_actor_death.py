@@ -55,6 +55,8 @@ static int amove_on(void) { return 0; }
 static int fall_now;   /* the airborne tests: what amove_falling answers for every slot */
 static int amove_falling(unsigned body) { (void)body; return fall_now; }
 static void amove_add_us(uint32_t us) { (void)us; }
+static void actor_veil_body(int corpse_slot, uint32_t actor_id) { (void)corpse_slot; (void)actor_id; }   /* level.c ENEMY HIDE: a body takes its actor's alpha (draw only) */
+static struct { float alpha; uint32_t id; uint8_t valid; } veil[1];   /* level.c ENEMY HIDE: actor_death_reset clears it */
 static uint64_t timer_us_gettime64(void) { return 0; }
 static int frame_profile;
 enum { FP_PHYSICS = 1 };

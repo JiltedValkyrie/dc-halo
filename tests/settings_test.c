@@ -179,7 +179,7 @@ int main(void) {
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == p &&
                b.video.object_distance == video_presets[p].object_distance);
     }
-    assert(video_presets[VIDEO_PRESET_PERFORMANCE].object_distance == 2 && video_object_distance[2] == 24.0f &&
+    assert(video_presets[VIDEO_PRESET_PERFORMANCE].object_distance == 1 && video_object_distance[2] == 24.0f &&
            video_presets[VIDEO_PRESET_DEFAULT].object_distance == 1 && video_object_distance[1] == 16.0f &&   /* 16 wu since v37 (24 wu in v28-36) */
            video_presets[VIDEO_PRESET_FIDELITY].object_distance == 4 && video_object_distance[4] == 55.0f &&
            video_presets[VIDEO_PRESET_XTREME].object_distance == VIDEO_OBJECT_DISTANCE_FAR && video_object_distance[VIDEO_OBJECT_DISTANCE_FAR] == 0.0f);

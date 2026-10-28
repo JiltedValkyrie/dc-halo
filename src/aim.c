@@ -160,7 +160,7 @@ int aim_find_c(const gameplay_t *g, const aim_control_t *c, const aim_params_t *
         const gameplay_actor_t *a = &g->actors[i];
         /* aim_assist :421-431. Every gameplay actor is a biped (_object_mask_biped includes hunters, so none is skipped), is never
          * invisible, and carries no active camouflage state (none of a10's hostile units uses it), so those tests have nothing to read. */
-        if (!a->occupied || a->state == GP_DEAD || !hostile_to_player(g, a->faction) || (a->aim_flags & GP_AIM_IGNORED)) continue;
+        if (!a->occupied || a->state == GP_DEAD || !hostile_to_player(g, a->faction) || (a->aim_flags & GP_AIM_IGNORED) || g->actor_veiled[i]) continue;   /* ENEMY HIDE: a hidden enemy is no target */
         aim_target_t t;
         memset(&t, 0, sizeof(t));
         t.actor = i;

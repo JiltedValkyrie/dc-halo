@@ -59,7 +59,7 @@ class FairyWiringTests(unittest.TestCase):
         self.assertIn("**Foggy Hill (low)** (Balanced): Fairy's cones under every character in view up to 61 m, extra light cones included (up to 8 cones a character within 30 m, one a foot beyond)", readme)
         self.assertIn("that is the only difference from low. The extra light cones (Fairy and both Foggy Hill values) need lamps", readme)
         self.assertIn("**Foggy Hill (high)** (Fidelity, Xtreme)", readme)
-        self.assertIn("| Object shadows | Fairy | Foggy Hill (low) | Foggy Hill (high) | Foggy Hill (high) |", readme)
+        self.assertIn("| Object shadows | Fairy (Foggy Hill (high) in cutscenes) | Foggy Hill (low) | Foggy Hill (high) | Foggy Hill (high) |", readme)
         controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
         self.assertIn("| Object shadows | FAIRY | FOGGY HILL (LOW) | FOGGY HILL (HIGH) | FOGGY HILL (HIGH) |", controls)
         self.assertIn("FOGGY HILL (HIGH) (index 9", controls)

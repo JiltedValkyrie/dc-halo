@@ -54,6 +54,7 @@
 #include "sfx.h"
 #include "weapon_audio.h"
 #include "footstep.h"
+#include "sfx_use.h"            /* sfx/sfxuse.bin: the response and melee hit sounds the map cannot request (campaign preload) */
 #include "sentinel_hum.h"   /* the sentinel's two hum loops: their inputs (aiming change, flying speed) and which sentinels are heard */
 #include "sentinel_beam.h"   /* the sentinel's beam: a ribbon from the muzzle to the hit, 0.2 s (OpenCE characters\sentinel\beam contrail) */
 #include "vehicle_fx_density.h"   /* VEHICLE PARTICLES: one density for every vehicle emitter */
@@ -1212,6 +1213,7 @@ static int footstep_preload_or_some(const char *who) {
     return tags;
 }
 static void preload_sound_n(uint32_t tag, uint32_t permutations);
+static sfx_use_t sfx_use;   /* this map's sfxuse.bin (campaign only); empty = skip nothing */
 static void preload_sound(uint32_t tag) {
     char fallback[32];
     const char *name = asset_tag_name(tag);
@@ -6621,6 +6623,8 @@ static uint8_t actor_vehicle[GP_MAX_ACTORS];   /* vehicle_riders_frame: vehicles
 static float vehicle_accum;
 static int16_t vehicle_model[VEHICLE_TYPES_MAX];                                   /* models[] index per palette type, -1: not loaded in this BSP */
 static vehicle_seat_draw_t vehicle_seat_draw[VEHICLE_TYPES_MAX][VEHICLE_SEATS_DRAWN];
+/* Every seat marker's node (vehicle_markers_setup; vehicle_seat_marker holds bind[node] * marker), so vehicle_seat_world can ride the POSED node (the turret) as the player's seat does */
+static uint16_t vehicle_seat_node[VEHICLE_TYPES_MAX][VEHICLE_MAX_SEATS];
 static int vehicle_bsp = -1;
 static int vehicle_preview;       /* vehicle_preview.flag next to vehicles.bin on the disc: a dev image only, see vehicles_reconcile */
 static int vehicle_preview_placed;
@@ -6924,6 +6928,7 @@ static void vehicle_markers_setup(unsigned t) {
             model_node_bind(m, node, &bind);
             anim_mat_mul(&bind, &marker, &world);
             vehicle_marker_from(&world, &vehicle_seat_marker[t][s]);
+            vehicle_seat_node[t][s] = (uint16_t)node;
         }
         if (seat->camera_marker[0] && vehicle_marker_named(m, seat->camera_marker, &node, &marker)) {
             model_node_bind(m, node, &bind);
@@ -11346,10 +11351,44 @@ static const vehicle_rider_row_t *actor_seat_row(const gameplay_actor_t *a, int 
     if (seat_out) *seat_out = seat;
     return vehicle_rider_row(rider_model_of(a), v->type, (unsigned)seat);
 }
-/* the seat marker frame in the world (object_attach_to_marker): the vehicle's model matrix times the marker at rest */
+/* The seat marker frame in the world (OpenCE units.c:3099 unit_enter_seat -> object_attach_to_marker; objects.c:2502: the child's frame is the parent's POSED node matrix
+ * times the marker): on a posable vehicle the vehicle's pose (vehicle_pose_with_aim: the turret's aiming screen, steering, suspension) skins the marker's node, as the
+ * player's seat does (sync_vehicle_placements); else the vehicle's model matrix times the marker at rest. The a30 gunner sat at the turret's rest pose and never turned
+ * with it (her report 2026-10-27). The seats' frames are cached per vehicle per rendered frame (seat_pose_frame) in SEAT_POSE_SLOTS slots, only the seat nodes kept
+ * (768 B a slot, not a whole skin per vehicle: main RAM is short on a30). */
+#define SEAT_POSE_SLOTS 2
+static uint32_t seat_pose_frame = 1;
+static struct { uint32_t frame; int vi; anim_mat_t seat[VEHICLE_MAX_SEATS]; } seat_pose[SEAT_POSE_SLOTS];
 static int vehicle_seat_world(int vi, int seat, anim_mat_t *world) {
     const vehicle_t *v = &vehicles.v[vi];
     if (!v->created || v->type >= VEHICLE_TYPES_MAX || seat < 0 || seat >= VEHICLE_MAX_SEATS || !vehicle_seat_marker[v->type][seat].ok) return 0;
+    const model_t *vm = vehicle_model[v->type] >= 0 ? &models[vehicle_model[v->type]] : NULL;
+    if (vm && vehicle_posable(vm) && vehicle_seat_node[v->type][seat] < vm->nodes) {
+        int k = 0;
+        while (k < SEAT_POSE_SLOTS && !(seat_pose[k].frame == seat_pose_frame && seat_pose[k].vi == vi)) k++;
+        if (k == SEAT_POSE_SLOTS) {   /* not posed this frame: a stale slot, else round robin */
+            static unsigned next;
+            k = 0;
+            while (k < SEAT_POSE_SLOTS && seat_pose[k].frame == seat_pose_frame) k++;
+            if (k == SEAT_POSE_SLOTS) k = (int)(next++ % SEAT_POSE_SLOTS);
+            vehicle_pose_t vp;
+            anim_mat_t place, skin[ANIM_MAX_NODES], local;
+            vehicle_pose_with_aim(vi, &vp);
+            vehicle_world_matrix(&vp, &place);
+            pose_vehicle(vm, &vp, skin);
+            const dcvh_type_t *ty = &vehicle_defs.types[v->type];
+            for (unsigned s = 0; s < ty->seat_count && s < VEHICLE_MAX_SEATS; s++) {
+                if (!vehicle_seat_marker[v->type][s].ok || vehicle_seat_node[v->type][s] >= vm->nodes) continue;
+                anim_mat_t rest;
+                memcpy(rest.elem, vehicle_seat_marker[v->type][s].r, 36); memcpy(rest.elem + 9, vehicle_seat_marker[v->type][s].pos, 12);
+                anim_mat_mul(&skin[vehicle_seat_node[v->type][s]], &rest, &local);
+                anim_mat_mul(&place, &local, &seat_pose[k].seat[s]);
+            }
+            seat_pose[k].frame = seat_pose_frame; seat_pose[k].vi = vi;
+        }
+        *world = seat_pose[k].seat[seat];
+        return 1;
+    }
     const vehicle_marker_t *mk = &vehicle_seat_marker[v->type][seat];
     float m12[12];
     anim_mat_t place, marker;
@@ -11610,7 +11649,7 @@ static void pose_corpse(const model_t *m, const corpse_t *c, int slot, anim_mat_
  * alike) holds its last frame CORPSE_FADE_DELAY ticks after its death clip ends, fades out over CORPSE_FADE_TICKS on the translucent list,
  * then leaves the pool. Only hero assets (HERO_MODELS) and the player's own body stay. */
 #define CORPSE_FADE_DELAY 30   /* 1 s at 30 ticks */
-#define CORPSE_FADE_TICKS 15
+#define CORPSE_FADE_TICKS 30   /* 1 s (her ask 2026-10-27: dying enemies fade out, about a second; 0.5 s before) */
 static float corpse_fade_alpha(const corpse_t *c) {
     if (c->is_player || c->placed)   /* the scenario's placed-dead bodies are _object_cannot_be_garbage (units.c:4786): they stay (budget: docs/CAMPAIGN_RUNTIME.md) */
         return 1.0f;
@@ -11736,6 +11775,73 @@ static int placement_enemy(const placement_t *pl) {
     if (cinema_mode || pl->actor < 0 || pl->actor >= GP_MAX_ACTORS) return 0;
     const gameplay_actor_t *a = &gameplay.actors[pl->actor];
     return a->occupied && a->state != GP_DEAD && faction_hostile_to_player(a->faction);
+}
+
+/* ENEMY HIDE AND SLEEP (her decisions 2026-10-27; Halo: DCE DEPARTURE for the Dreamcast's CPU, docs/PERF_NOTES.md). OpenCE draws every object the player's PVS reaches
+ * (render_objects.c / structure_visibility.c: no distance cut, only detail_cutoff_pixels) and keeps every actor thinking that the PVS holds (actors.c:3972-4034, gameplay.c
+ * tick_dormancy). The port drew every enemy of the map at any range (a card past the mesh range), and thought for all of them. Now, in campaign gameplay:
+ *  - an enemy of the player past OBJECT DISTANCE (object_reach) that is not fighting is not drawn, and the player's rays pass it (gameplay_t.actor_veiled:
+ *    hitscan, projectiles, melee, aim assist); one that fights (any live target: the player or an ally; or attacking) fades in over VEIL_FADE_S and stays until it dies
+ *    or stops fighting, then fades out. Shooters and snipers (actor_shooter, PERF_NOTES ruling) and seated crews (their vehicle's reach, enemy ships to the fog) are
+ *    never hidden. Explosions still reach a hidden one (area damage is not a ray), and any damage wakes it (gameplay.c). An enemy inside the reach at a load starts drawn;
+ *  - its body fades with it: a body of a hidden enemy stays hidden, a body past the reach fades out (corpse_fade_alpha stays on top);
+ *  - an idle enemy (no target, not seated, no ai.c goal: a migrating squad keeps moving) farther than AI_AWAKE_RANGE from the player sleeps (gameplay_set_awake_range:
+ *    OpenCE's dormancy, with distance as a second reason; not while a cutscene runs);
+ *  - hidden is not dead: script counts, encounters and kills are unchanged.
+ * Not in cutscenes, FIREFIGHT (its own reach rules) or at OBJECT DISTANCE FAR. Allies, the Chief and vehicles keep their rules. */
+#define VEIL_FADE_S 0.5f
+#define AI_AWAKE_RANGE 50.0f   /* wu (about 150 m) */
+#define VEIL_SLOTS (GP_MAX_ACTORS + CORPSE_MAX)
+static struct { float alpha; uint32_t id; uint8_t valid; } veil[VEIL_SLOTS];
+static int veil_on;   /* this frame: campaign gameplay with an OBJECT DISTANCE short of the far clip */
+static float object_reach(void);
+static int actor_engaged(const gameplay_actor_t *a) {   /* fighting: any live target (the player, -1, or an ally's slot; -2 none), or attacking */
+    return a->target != -2 || a->state == GP_ATTACK;
+}
+static void veil_step(int slot, uint32_t id, int want, float step) {
+    if (!veil[slot].valid || veil[slot].id != id) { veil[slot].valid = 1; veil[slot].id = id; veil[slot].alpha = want ? 1.0f : 0.0f; return; }   /* a new one starts in its state */
+    veil[slot].alpha = shz_clampf(veil[slot].alpha + (want ? step : -step), 0.0f, 1.0f);
+}
+static void actor_veil_frame(float dt) {
+    const float reach = object_reach(), reach2 = reach * reach, step = dt * (1.0f / VEIL_FADE_S);
+    veil_on = campaign_mode && !cinema_mode && !firefight_mode && reach < far_gameplay;
+    gameplay_set_awake_range(campaign_mode && !firefight_mode && !cinema_mode && !cinematic_on ? AI_AWAKE_RANGE : 0.0f);
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        gameplay_actor_t *a = &gameplay.actors[i];
+        gameplay.actor_veiled[i] = 0;
+        if (!a->occupied) { veil[i].valid = 0; continue; }
+        if (!veil_on || !faction_hostile_to_player(a->faction) || actor_vehicle[i] || (a->ai_flags & GP_AI_SEATED)) {   /* a crew follows its vehicle's reach */
+            veil[i].valid = 1; veil[i].id = a->id; veil[i].alpha = 1.0f; continue;
+        }
+        if (a->state == GP_DEAD) continue;   /* its body takes the alpha over (actor_veil_body) */
+        const float d2 = shz_mag_sqr3f(a->pos[0] - cam[0], a->pos[1] - cam[1], a->pos[2] - cam[2]);
+        veil_step(i, a->id, d2 <= reach2 || actor_engaged(a) || actor_shooter(i), step);
+        gameplay.actor_veiled[i] = veil[i].alpha <= 0.0f;
+    }
+    for (int c = 0; c < CORPSE_MAX; c++) {
+        const corpse_t *b = corpse_get(&corpse_pool, c);
+        const int s = GP_MAX_ACTORS + c;
+        if (!b) { veil[s].valid = 0; continue; }
+        if (!veil_on || b->is_player || b->placed) { veil[s].valid = 1; veil[s].id = b->actor_id ^ b->start_tick; veil[s].alpha = 1.0f; continue; }
+        const float d2 = shz_mag_sqr3f(b->pos[0] - cam[0], b->pos[1] - cam[1], b->pos[2] - cam[2]);
+        veil_step(s, b->actor_id ^ b->start_tick, d2 <= reach2, step);
+    }
+}
+/* body_start: a new body takes its actor's alpha (a hidden enemy's body stays hidden, a seen one does not pop out). */
+static void actor_veil_body(int corpse_slot, uint32_t actor_id) {
+    const corpse_t *b = corpse_get(&corpse_pool, corpse_slot);
+    if (!b || corpse_slot < 0 || corpse_slot >= CORPSE_MAX) return;
+    float alpha = 1.0f;
+    for (int i = 0; i < GP_MAX_ACTORS; i++)
+        if (gameplay.actors[i].occupied && gameplay.actors[i].id == actor_id && veil[i].valid) { alpha = veil[i].alpha; break; }
+    const int s = GP_MAX_ACTORS + corpse_slot;
+    veil[s].valid = 1; veil[s].id = b->actor_id ^ b->start_tick; veil[s].alpha = alpha;
+}
+/* The placement's veil alpha: 1 drawn, 0 hidden, between: fading. */
+static float placement_veil(const placement_t *pl) {
+    if (!veil_on) return 1.0f;
+    const int s = pl->actor >= 0 && pl->actor < GP_MAX_ACTORS ? pl->actor : pl->corpse ? GP_MAX_ACTORS + pl->corpse - 1 : -1;
+    return s >= 0 && s < VEIL_SLOTS && veil[s].valid ? veil[s].alpha : 1.0f;
 }
 
 /* How far a placement is considered: a card-capable placement with a resident atlas out to CARD_FAR, the rest MODEL_FAR,
@@ -12302,9 +12408,11 @@ static void draw_models(int translucent) {
         const model_t *m = &models[pl->model];
         int reach_fades = 0;
         if (translucent) (void)object_reach_rule(m, pl, &reach_fades);
+        const float veil_a = placement_veil(pl);   /* ENEMY HIDE: 0 hidden; a card cannot fade, so it shows from half way */
+        if (veil_a <= 0.0f || (veil_a < 0.5f && placement_may_card(m, pl))) continue;
         if (placement_may_card(m, pl) && !device_posed(m, pl)) {
             if (translucent) continue; /* one card, even for a model with only translucent shaders (a posed machine is a mesh in both passes) */
-        } else if (!(translucent ? m->has_translucent || m->has_env || reach_fades || (placement_matcap && placement_matcap[k]) || (pl->corpse && corpse_fade_alpha(&corpse_pool.c[pl->corpse - 1]) < 1.0f) || pl->ff_terminal
+        } else if (!(translucent ? m->has_translucent || m->has_env || reach_fades || (placement_matcap && placement_matcap[k]) || (pl->corpse && corpse_fade_alpha(&corpse_pool.c[pl->corpse - 1]) < 1.0f) || veil_a < 1.0f || pl->ff_terminal
                                  : m->has_opaque) ||
                    (translucent && placement_card[k] && !reach_fades)) continue;   /* a fading body is drawn whole in the translucent pass; so is an object inside its OBJECT DISTANCE fade */
         float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], dz = pl->pos[2] - cam[2];
@@ -12429,6 +12537,11 @@ static void draw_models(int translucent) {
             if (translucent && fade >= 1.0f && !m->has_translucent && (!m->has_env || far_scenery(pl))) continue;   /* let in by the first loop only in case it fades (or draws its reflection) */
         }
         if (pl->ff_terminal && fade > FFT_ALPHA) fade = FFT_ALPHA;   /* FIREFIGHT's buy terminal: 80 % opaque, whole in the translucent pass (her request: it shows it is no obstacle) */
+        {   /* ENEMY HIDE: fading in or out with its fight (a card shows from half way: it has no alpha) */
+            const float veil_a = placement_veil(pl);
+            if (veil_a <= 0.0f || (veil_a < 0.5f && placement_may_card(m, pl))) continue;
+            if (veil_a < fade && !placement_may_card(m, pl)) fade = veil_a;
+        }
         if (fade < 1.0f && !translucent) continue;   /* a fading body or object: the translucent pass draws all of it */
         if (character_hidden(pl, translucent)) continue;   /* behind a wall: no sight ray reached it lately */
         impostor_sample_t motion_sample;
@@ -12633,7 +12746,7 @@ static void draw_models(int translucent) {
         /* Her halos, inner light and SHADE in the game (her ask 2026-10-27, after the b5 a10b screenshot: "ship them to the game, only at Balanced and above"):
          * OBJECT DETAIL Balanced, Fidelity, Xtreme; Performance keeps the plain look. Her approved values (sh4der_knobs: the knob table's defaults; the ONI
          * DATABASE keeps its live sliders), her near mesh only, not while she fades (as her code rain), no SOLID pass (the viewer's: her tier choice). */
-        const int cortana_fx = CORTANA2 && m->cortana && translucent && hero_tier >= MODEL_TIER_BALANCED && mode != IMPOSTOR_DRAW_FAR && fade >= 1.0f;
+        const int cortana_fx = CORTANA2 && m->cortana && translucent && (hero_tier >= MODEL_TIER_BALANCED || cinema_mode || cinematic_on) && mode != IMPOSTOR_DRAW_FAR && fade >= 1.0f;   /* Performance: cutscenes too (her decision 2026-10-27: "cutscenes run smoothly on Balanced") */
         if (cortana_fx) cortana_inner_set(sh4der_knobs());
         build_ctx(m, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);
         if (cortana_fx) cortana_shade_prepare(m, sh4der_knobs(), 0);   /* after build_ctx: it reads her node rows; zero cost beyond 1.0 wu (the distance fade turns it off) */
@@ -16617,6 +16730,16 @@ static void shadow_options_set(int s) {
     shadow_mod_cmd = shadow_mod_on && shadow_volume_mode ? PVR_TA_CMD_MODIFIER : 0;   /* no modifier list since the level started: the discs */
 }
 
+/* OBJECT SHADOWS in cutscenes at OBJECT DETAIL Performance (her decision 2026-10-27: "cutscenes run smoothly on Balanced"): FOGGY HILL (HIGH) while a cutscene runs (a baked
+ * one, cinema_mode, or a scripted one in the level, cinematic_on), the player's own setting in play; OFF stays OFF. FOGGY HILL needs no modifier list and no VRAM
+ * (menu.h VIDEO_SHADOW_DEFAULT), so the switch is free; shadow_cutscene_frame runs at each render_world. */
+static int shadow_setting = -1, shadow_applied = -1;   /* the OBJECT SHADOWS value video_apply_options set, and the one in force */
+static void shadow_cutscene_frame(void) {
+    if (shadow_setting < 0) return;
+    const int s = (cinema_mode || cinematic_on) && hero_tier < MODEL_TIER_BALANCED && shadow_setting != 0 ? VIDEO_SHADOW_FOGGY_HILL_HIGH : shadow_setting;
+    if (s != shadow_applied) { shadow_options_set(s); shadow_applied = s; }
+}
+
 static void video_apply_options(const video_t *video) {
     {   /* the shape squeeze (menu.h video_xsq) for the mode that is ACTIVE, not the one the menu asks for (a wide fallback runs at 640x480); 768x480 has no 4:3 */
         const int res = screen_wide ? VIDEO_RES_WIDE : screen_low ? 0 : VIDEO_RES_DEFAULT;
@@ -16683,7 +16806,9 @@ static void video_apply_options(const video_t *video) {
         lamp_bake_apply();   /* nothing before the BSP and its lamps are bound (the BSP load bakes then) */
     for (uint32_t i = 0; placement_light && i < placement_capacity; i++)
         placement_light[i].st.primed = 0;   /* each object takes its lighting again, with or without the baked lamps */
-    shadow_options_set(video_option(video ? video->object_shadows : -1, VIDEO_SHADOW_COUNT, VIDEO_SHADOW_DEFAULT));
+    shadow_setting = shadow_applied = video_option(video ? video->object_shadows : -1, VIDEO_SHADOW_COUNT, VIDEO_SHADOW_DEFAULT);
+    shadow_options_set(shadow_setting);
+    shadow_cutscene_frame();   /* a resume inside a cutscene */
     reflection_far = video_reflection_distance[video_option(video ? video->reflection_distance : -1, VIDEO_REFLECTION_DISTANCE_COUNT,
                                                             VIDEO_REFLECTION_DISTANCE_DEFAULT)];
     matcap_cap = 1e30f;   /* the matcap budget's reach starts again from the new mode / distance */
@@ -18219,6 +18344,8 @@ static int camdiag_frame(uint64_t frame_us) {   /* 1: this frame was the SLOW cr
 
 static void render_world(void) {
     frame_profile_enter(&frame_profile, FP_VISIBILITY, timer_us_gettime64());
+    shadow_cutscene_frame();   /* Performance: FOGGY HILL (HIGH) while a cutscene runs */
+    seat_pose_frame++;   /* vehicle_seat_world poses each vehicle again this frame */
     frame_far_z = cinema_mode ? (space_exterior ? 8192.0f : 2048.0f) : far_gameplay;   /* every a10_space shot, not only x10's: x20's lifepod and Autumn hull shots stand farther than 2048 wu from the camera and were clipped away, leaving only the sky (sky_depth.h's band tops out under 1/8192) */
     set_camera();
     reflection_reach = reflection_far * reflection_zoom();
@@ -20046,6 +20173,7 @@ static int body_start(const model_t *m, uint32_t actor_id, int is_player, const 
                          .start_tick = gameplay.tick, .clip = (int16_t)clip, .clip_frames = (uint16_t)frames, .is_player = (uint8_t)is_player };
     int cs = corpse_add(&corpse_pool, &s, corpse_frame);
     if (cs < 0) return -1;
+    actor_veil_body(cs, actor_id);   /* ENEMY HIDE: its body fades with it */
     corpse_blend[cs].prev_anim = -1;
     corpse_blend[cs].prev_t = 0.0f;
     if (from && from->anim >= 0) {
@@ -20159,6 +20287,7 @@ static void actor_death_reset(int drops) {
     if (drops) for (unsigned i = 0; i < weapon_drop_count; i++) drop_weapon_now(&weapon_drops[i]);
     weapon_drop_count = 0;
     corpse_clear(&corpse_pool);
+    memset(veil, 0, sizeof(veil));   /* ENEMY HIDE: every actor and body starts in its state again */
     memset(corpse_blend, 0, sizeof(corpse_blend));
     memset(corpse_vis, 0, sizeof(corpse_vis));
     memset(actor_ping, 0, sizeof(actor_ping));
@@ -25781,6 +25910,11 @@ resident_fallback:
             loading_show("Selecting level sounds",name);
             sfx_enter_area(name);
         }
+        /* Load only what the map uses (her decision 2026-10-27, campaign only): sfx/sfxuse.bin lists the material response and melee hit sounds that no
+         * projectile / material / unit of this map can request (tools/assets/sfx_use.py); the two loops below skip them. FIREFIGHT / OUTPOST keep their own budget. */
+        sfx_use_clear(&sfx_use);
+        if (campaign_mode && !firefight_mode && sfx_use_load(&sfx_use, map_file("sfx/sfxuse.bin")) == 0)
+            printf("SFXUSE: skip %lu response and %lu melee hit sounds\n", (unsigned long)sfx_use.response_count, (unsigned long)sfx_use.melee_count);
         /* 9c FFVSND (Halo: DCE DEPARTURE, FIREFIGHT only): the engine loops of the run's Warthog and Ghost (vehsound_set_types, firefight_vehicles_load) before every
          * other preload. A run preloads every weapon, projectile, material response and melee sound of its host; on c40 and d40 they fill the AICA budget, and the loops
          * (loaded last, as the campaign does) found no room: the Warthog drove silent. The engine loop is gameplay (OpenCE attachments_new) and never gives way; the
@@ -25842,7 +25976,7 @@ resident_fallback:
                 } else footstep_preload_or_some("campaign");
             }
             /* the material responses' sounds: FIREFIGHT keeps FF_RESPONSE_PERMS permutations of each (the campaign every one, as room allows: after the footsteps) */
-            #define PRELOAD_RESPONSE(t_) do { uint32_t t__=(t_); if (t__!=WPN_NONE) { unsigned k__=0; while (k__<nseen && seen[k__]!=t__) k__++; \
+            #define PRELOAD_RESPONSE(t_) do { uint32_t t__=(t_); if (t__!=WPN_NONE && !sfx_use_skips_response(&sfx_use,t__)) { unsigned k__=0; while (k__<nseen && seen[k__]!=t__) k__++; \
                 if (k__==nseen) { if (nseen<sizeof(seen)/sizeof(seen[0])) seen[nseen++]=t__; if (firefight_mode) preload_sound_n(t__, FF_RESPONSE_PERMS); else preload_sound(t__); } } } while (0)
             for (unsigned i=0;i<rn;i++) { PRELOAD_RESPONSE(rs[i].default_sound); PRELOAD_RESPONSE(rs[i].potential_sound); PRELOAD_RESPONSE(rs[i].detonation_sound); }
             #undef PRELOAD_RESPONSE
@@ -25858,7 +25992,7 @@ resident_fallback:
                 uint32_t hit=weapon_melee_hit_sound(t);
                 unsigned earlier=0;
                 for (unsigned u=0;u<t;u++) if (weapon_melee_hit_sound(u)==hit) earlier=1;
-                if (hit!=WPN_NONE && !earlier) preload_sound(hit);
+                if (hit!=WPN_NONE && !earlier && !sfx_use_skips_melee(&sfx_use,hit)) preload_sound(hit);
             }
         if (campaign_mode)   /* shield hit / charge / low / depleted and the low-health heartbeat (hud_game.c) */
             for (unsigned i=0;i<5;i++) preload_sound(hud_game_sound_tags[i]);
@@ -26459,6 +26593,7 @@ after_input:
             PROFILE_JOB(FP_AI, gameplay_update(&gameplay,dt,feet,&combat_world));
             PROFILE_JOB(FP_AI, carrier_burst_flush());   /* the infection forms of the carriers that burst in this update */
             PROFILE_JOB(FP_PHYSICS, actor_settle());   /* the actors in the air that did not walk: gravity (OpenCE steps every biped's physics every tick) */
+            actor_veil_frame(dt);   /* ENEMY HIDE AND SLEEP: who is drawn and targetable, who sleeps */
             for(int i=0;i<GP_MAX_PROJECTILES;i++) {   /* a rocket leaves a smoke trail: one puff every other tick (the exhaust contrail, W7) */
                 const gameplay_projectile_t *pr=&gameplay.projectiles[i];const wpn_projectile_def_t *pd=pr->active ? weapon_projectile(pr->def) : NULL;
                 if(pd && (pd->render_class==WPN_RENDER_MODEL || (pd->render_class==WPN_RENDER_TRACER && pd->contrail_tag==WPN_NONE)) && pd->area_cutoff>0 && !(pr->flags&GP_PF_ATTACHED) && (gameplay.tick+i)%2==0) fx_trail(&fx_pool,pr->pos);   /* the mortar leaves a smoke trail like a rocket (53 VF2) */
