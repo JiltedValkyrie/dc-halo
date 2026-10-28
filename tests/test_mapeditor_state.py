@@ -1723,7 +1723,11 @@ class MapSupport(unittest.TestCase):
         self.assertEqual(cat.scenes, [])
         (d / "campaign").mkdir()
         (d / "campaign" / "cinematics.bin").write_bytes(b"x")
+        from types import SimpleNamespace
+        cat._cinematics = SimpleNamespace(scenes=[(0, 5, 100, 0), (5, 5, 100, 0), (10, 5, 100, 0), (15, 1, 10, 0)])
         self.assertEqual(cat.scenes, ["x10", "x20", "x30"])
+        cat._cinematics = SimpleNamespace(scenes=[(0, 26, 705, 0)])   # a30: one scene; listing x20 / x30 crashed the editor on a saved last_scene
+        self.assertEqual(cat.scenes, ["x10"])
 
     def test_model_export_info(self):
         from tools.mapeditor.catalog import Catalog, ModelInfo
