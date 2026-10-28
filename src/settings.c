@@ -239,7 +239,8 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     /* byte 322 bits 3-4 FORCE RAM LADDER, bits 5-7 MEMORY LOG, LOG ON SCREEN, KEEP TAG NAMES; byte 323 the COMPARE and TOOLS toggles (MENU_DBG_HIDE_OFF >> 3 ...) */
     out[SETTINGS_SIZE_V39] = (uint8_t)((m->video.debug_ship_cards != 0) | (m->video.debug_all_cards != 0) << 1 | (m->video.debug_upfails != 0) << 2 |
                                        (m->video.debug_ladder & 3) << 3 | (m->video.debug_bits & 7u) << 5);
-    out[SETTINGS_SIZE_V39 + 1] = (uint8_t)((m->video.debug_bits & MENU_DBG_ALL & ~(MENU_DBG_GOD | MENU_DBG_FREEZE)) >> 3);   /* GODMODE and FREEZE AI: this session only */
+    out[SETTINGS_SIZE_V39 + 1] = (uint8_t)((m->video.debug_bits & MENU_DBG_ALL & ~(MENU_DBG_GOD | MENU_DBG_FREEZE)) >> 3) |
+        (uint8_t)((m->video.cutscene_detail >= 0 && m->video.cutscene_detail < VIDEO_DETAIL_LEVELS ? m->video.cutscene_detail + 1 : 0) << 5);   /* GODMODE and FREEZE AI: this session only; bits 5-7 CUTSCENE DETAIL + 1 (2026-10-28, no version step; 0 = never stored) */
 }
 
 int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
@@ -252,7 +253,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         const uint8_t d = size > SETTINGS_SIZE_V39 ? data[SETTINGS_SIZE_V39] : 0, e = size >= SETTINGS_SIZE ? data[SETTINGS_SIZE_V39 + 1] : 0;
         m->video.debug_ship_cards = d & 1; m->video.debug_all_cards = (d >> 1) & 1; m->video.debug_upfails = (d >> 2) & 1;
         m->video.debug_ladder = (d >> 3) & 3;
-        m->video.debug_bits = (((unsigned)(d >> 5) & 7u) | (unsigned)e << 3) & ~(MENU_DBG_GOD | MENU_DBG_FREEZE);
+        m->video.debug_bits = (((unsigned)(d >> 5) & 7u) | (unsigned)(e & 31) << 3) & ~(MENU_DBG_GOD | MENU_DBG_FREEZE);
     }
     {   /* RUMBLE STRENGTH (2026-10-25, no version step): byte 321 bits 5-7 hold index + 1; a save without them (0, or a shorter blob) is the default 100 % */
         const int stored = size >= SETTINGS_SIZE_V39 ? (data[SETTINGS_SIZE_V38] >> MENU_RUMBLE_SHIFT) & 7 : 0;
@@ -272,6 +273,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     m->video.res_index = version < 4 ? (res >= OLD_RES_FULL ? 1 : 0) : res;
     m->debug_info = data[13];
     if (version >= 3) {   /* older saves leave the video options as they were (menu_init: the defaults) */
+        m->video.cutscene_detail = VIDEO_CUT_ANY;   /* likewise, resolved after VEHICLE PARTICLES */
         m->video.vehicle_particles = VIDEO_VEH_ANY;   /* the wildcard until the end of this function: every migration below asks "was this save a preset" and the byte is read last */
         m->video.draw_distance = draw_index(data[VIDEO_MORE_AT + 0]);
         m->video.object_detail = data[VIDEO_MORE_AT + 1];
@@ -507,6 +509,23 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
                 video_t w = m->video;
                 w.vehicle_particles = VIDEO_VEH_ANY;
                 if (video_preset_of(&w) == p) { m->video.vehicle_particles = video_presets[p].vehicle_particles; break; }
+            }
+        }
+    }
+    if (version >= 3) {   /* CUTSCENE DETAIL (2026-10-28, no version step): byte 323 bits 5-7 hold value + 1. 0 = a save from before it: the save that was a preset (the old
+                           * Balanced: draw 40 %, Fidelity 75 %; their OBJECT DETAIL stays) takes the preset (the new draw distance and CUTSCENE DETAIL), any other mix keeps its OBJECT DETAIL for the cutscenes too (what it did) */
+        const int stored = size >= SETTINGS_SIZE ? data[SETTINGS_SIZE_V39 + 1] >> 5 : 0;
+        if (stored >= 1 && stored <= VIDEO_DETAIL_LEVELS) m->video.cutscene_detail = stored - 1;
+        else {
+            const int old_draw[VIDEO_PRESETS] = { VIDEO_DRAW_INDEX(30), VIDEO_DRAW_INDEX(40), VIDEO_DRAW_INDEX(75), VIDEO_DRAW_INDEX(90) };
+            m->video.cutscene_detail = m->video.object_detail;
+            for (int pr = 0; pr < VIDEO_PRESETS; pr++) {
+                video_t w = m->video;
+                w.cutscene_detail = VIDEO_CUT_ANY;
+                if (video_preset_of(&w) != pr) { w.draw_distance = video_presets[pr].draw_distance; if (w.draw_distance == m->video.draw_distance || m->video.draw_distance != old_draw[pr] || video_preset_of(&w) != pr) continue; }
+                m->video.draw_distance = video_presets[pr].draw_distance;
+                m->video.cutscene_detail = video_presets[pr].cutscene_detail;
+                break;
             }
         }
     }

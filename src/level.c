@@ -3394,6 +3394,10 @@ static int draw_env_on;   /* the placement being drawn gets its reflection pass 
  * placement level (env_level_for: every cutscene keeps its mesh level, but the player option still gates whether a pass exists). */
 static unsigned env_level = ENV_LEVELS, draw_env_level = ENV_LEVELS;
 static unsigned hero_tier = MODEL_TIER_XTREME;   /* OBJECT DETAIL: the near geometry of a model with tiers (model_tier.h), cutscenes too */
+/* User 2026-10-28: OBJECT DETAIL Balanced keeps its far / card rules (hero_tier) but its characters use Halo's low in gameplay (play_tier); the cutscenes take CUTSCENE DETAIL (cine_tier,
+ * Performance and Balanced MEDIUM). Dreamcast adaptation (SH4 vertex cost; OpenCE walks every slot by pixels, models.c:1046-1050). Non-hero characters are one blob per load (tier_pak_open):
+ * a baked cutscene (cinema_mode, its own load) gets the cutscene tier's pak, an in-level cinematic keeps the level's low pak; the heroes (Chief, Cortana, Johnson) switch live. */
+static unsigned play_tier = MODEL_TIER_XTREME, cine_tier = MODEL_TIER_XTREME;
 static unsigned draw_tier = MODEL_TIER_XTREME;   /* draw_regions: the near tier of the model being drawn: hero_tier, or the cinematic Chief's (model_tier_cinematic) */
 /* The level whose textures stay resident / are preloaded: a gameplay Chief is a seated driver (armor reflection off) or a corpse, so the armor sphere map
  * uploads lazily; a cutscene preloads everything. */
@@ -4676,7 +4680,7 @@ static inline int placement_lod(const placement_t *pl) { return pl->lod <= PLACE
 /* Campaign Johnson is marine_armored variant 100; his cutscene uses the high row
  * baked into every character-tier blob. cinematics\\johnson is already one fixed mesh. */
 static inline int cinematic_johnson_high(const model_t *m, const placement_t *pl) {
-    return hero_tier >= MODEL_TIER_BALANCED && (cinema_mode || cinematic_on) && ((m->shadow_hero == 2 && pl->variant == 100) || m->shadow_johnson);   /* capped at MEDIUM (her order 2026-10-23): the baked row is the medium cut, Performance keeps its low */
+    return cine_tier >= MODEL_TIER_BALANCED && (cinema_mode || cinematic_on) && ((m->shadow_hero == 2 && pl->variant == 100) || m->shadow_johnson);   /* capped at MEDIUM (her order 2026-10-23): the baked row is the medium cut, Performance keeps its low */
 }
 
 static model_t *models;
@@ -5591,7 +5595,7 @@ static void arena_pak_open(void) {
 static void tier_pak_open(void) {
     tier_pak_close();
     arena_pak_open();
-    const unsigned tier = CHARACTER_TIER_PAKS ? model_tier_pak_tier(hero_tier) : MODEL_TIER_PAK_NONE;
+    const unsigned tier = CHARACTER_TIER_PAKS ? model_tier_pak_tier(cinema_mode ? cine_tier : play_tier) : MODEL_TIER_PAK_NONE;
     const char *name = model_tier_pak_name(tier);
     if (!name) return;
     uint32_t head[2];
@@ -11233,7 +11237,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 for (int k = 0; k < 3; k++) glass_rgb[k] *= SCREEN_GLASS_GAIN;
             screen_feather = screen;
             prim_world(header);   /* the model fog (rasterizer_xbox_models.c); additive parts stay unfogged */
-            if (m->cortana && (kind == 2 || (CORTANA2 && kind == 1)) && translucent && !lod && hero_tier >= MODEL_TIER_BALANCED && draw_fade <= 0.0f) {   /* her code rain: OBJECT DETAIL Balanced and up (CORTANA2: her alpha parts) */
+            if (m->cortana && (kind == 2 || (CORTANA2 && kind == 1)) && translucent && !lod && ((cinema_mode || cinematic_on) ? cine_tier : hero_tier) >= MODEL_TIER_BALANCED && draw_fade <= 0.0f) {   /* her code rain: OBJECT DETAIL Balanced and up (CORTANA2: her alpha parts) */
                 gpu_texture *rt = texture_for(m->rain_tex);
                 if (rt) {
                     rain_hdr = &rt->add_full;
@@ -13139,10 +13143,10 @@ static void draw_models(int translucent) {
          * the a10 cryo opening, the a30 crash) never took this pick. There the Chief is the scene's subject: he counts as its movie star (Dreamcast
          * choice; the baked cutscenes keep OpenCE's object_beautify flag). */
         const unsigned tier = johnson_high && m->tier.rows ? MODEL_TIER_FIDELITY : (cinema_mode || cinematic_on) && m->chief
-            ? model_tier_cinematic(&m->tier, hero_tier, focal, pl->scale,
+            ? model_tier_cinematic(&m->tier, cine_tier, focal, pl->scale,
                                    shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]),
                                                 shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2])), pl->movie_star || (cinematic_on && !cinema_mode))
-            : hero_tier;
+            : (cinema_mode || cinematic_on) ? cine_tier : play_tier;
         /* the Chief seated in a gameplay vehicle or the player's death body: Halo's low (model_tier_rider, user ruling 2026-10-24); cutscenes keep the pick above. FIREFIGHT's Chief bots
          * (placement_t.bot) are always Halo's low, whatever OBJECT DETAIL says (her rule 2026-10-25: all bots use low models only; the player's own body keeps its tier) */
         const unsigned rider_tier = model_tier_rider(tier, m->chief && (pl->seated || pl->corpse || pl->bot), cinema_mode || cinematic_on);
@@ -17218,7 +17222,12 @@ static void video_apply_options(const video_t *video) {
     card_far = CARD_FAR_BASE * draw_scale;
     object_detail = &impostor_detail_levels[video_option(video ? video->object_detail : -1, IMPOSTOR_DETAIL_LEVELS,
                                                          IMPOSTOR_DETAIL_LEVELS - 1)];
-    hero_tier = (unsigned)(object_detail - impostor_detail_levels);   /* Performance lod0, Balanced / Fidelity / Xtreme the Chief's and the hands' tiers */
+    {
+        const int cd = video ? video->cutscene_detail : IMPOSTOR_DETAIL_LEVELS - 1;
+        cine_tier = (unsigned)(cd < 0 || cd >= IMPOSTOR_DETAIL_LEVELS ? IMPOSTOR_DETAIL_LEVELS - 1 : cd);
+    }
+    hero_tier = (unsigned)(object_detail - impostor_detail_levels);
+    play_tier = hero_tier == MODEL_TIER_BALANCED ? MODEL_TIER_PERFORMANCE : hero_tier;   /* Performance lod0, Balanced / Fidelity / Xtreme the Chief's and the hands' tiers */
     draw_tier = hero_tier;
     {   /* WALL + GLASS SHINE (HALOCFG v25): the walls' level and the glass level of the stored value (GLASS ONLY = 4: walls OFF, glass chrome) */
         const int w = video_option(video ? video->reflection_environment : -1, VIDEO_WALL_COUNT, VIDEO_REFL_MEDIUM);

@@ -41,6 +41,7 @@ static const row_cost_t table[] = {
     /* OBJECT LIGHTING FIXED SUN, ROOM LIGHT, ROOM + LAMPS, ROOM + ALL LAMPS. The sun is the baseline (0). ROOM LIGHT is one lightmap lookup a model ("little CPU"). ROOM + LAMPS
      * lights at most DYN_WORLD_BUDGET = 1500 wall vertices a frame (docs/CAMPAIGN_PRESENTATION.md) at the BSP's 1.2-2.1 us a vertex (PERF_NOTES): a few ms. ALL LAMPS has
      * no cap. GPU and VRAM: none (vertex colours; the lamps' glow is baked). */
+    { VROW_CUTSCENE_DETAIL, 4, "as OBJECT DETAIL (cutscenes only)", { { 2, 2, -1 }, { 2, 2, -1 }, { 3, 3, -1 }, { 4, 4, -1 } } },
     { VROW_OBJECT_LIGHTING, 4, "docs/CAMPAIGN_PRESENTATION.md DYN_WORLD_BUDGET 1500; PERF_NOTES BSP per vertex",
       { { 0, 0, 0 }, { 1, 0, 0 }, { 3, 0, 0 }, { 4, 0, 0 } } },
     /* OBJECT SHADOWS by stored value (2026-10-25: the menu offers seven, OFF, ITALIAN, FAIRY, FOGGY HILL (LOW) (10) / (HIGH) (9), CALIBUR (13, the former CALIBUR (HIGH)), WORLD SERIES (12, the former COLOUR); the older names below describe the rows of the deprecated values, which load as those two). (1, 2, 5, 6, 7, 8, 11, 14 are never shown.) The hint text of each value gives the figure: ITALIAN 1 floor ray + one small quad each
@@ -94,6 +95,7 @@ int video_cost_of(const video_t *v, video_row_id_t row, video_cost_t *cost) {
         case VROW_BUMP: value = v->bump_distance; break;
         case VROW_OBJECT_DISTANCE: value = v->object_distance; break;
         case VROW_OBJECT_DETAIL: value = v->object_detail; break;
+        case VROW_CUTSCENE_DETAIL: value = v->cutscene_detail; break;
         case VROW_OBJECT_LIGHTING: value = v->object_lighting; break;
         case VROW_OBJECT_SHADOWS: value = v->object_shadows >= 0 && v->object_shadows < VIDEO_SHADOW_COUNT ? video_shadow_kept[v->object_shadows] : 0; break;   /* a deprecated value reads as its replacement */
         case VROW_WALL_REFLECTIONS: value = v->reflection_environment; break;

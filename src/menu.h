@@ -56,6 +56,9 @@ typedef struct {
     int vehicle_particles;   /* VEHICLE PARTICLES (Halo: DCE DEPARTURE, her ruling 2026-10-25): index into video_vehicle_particle_pct[], the share of OpenCE's particles the vehicles' effects make (tyre dust and spray, damage smoke
                               * and fire, exhaust, the wreck's flames: src/vehicle_fx_density.h). QUALITY: Performance 50 %, Balanced 70 %, Fidelity 80 %, Xtreme 100 %. Stored in HALOCFG byte 319 bits 3-6 (index + 1, 0 = never
                               * stored: an older save takes its preset's, else 100 %), no version step. VIDEO_VEH_ANY is the wildcard settings_unpack uses while it migrates an old save (never a value the menu holds) */
+    int cutscene_detail;  /* CUTSCENE DETAIL (user 2026-10-28), 0 low .. 3 super high (MODEL_TIER_*): the hero geometry (Chief, Cortana, Johnson, first person hands excluded) and the character pak of a baked cutscene.
+                           * Performance and Balanced Medium, Fidelity High, Xtreme Super high. Gameplay characters: Low at Performance and Balanced (level.c play_tier). Byte 323 bits 5-7 (value + 1; 0 = never stored:
+                           * settings_unpack takes OBJECT DETAIL's value or the preset). VIDEO_CUT_ANY is the wildcard of the migration (never held by the menu) */
     int armour_detail;    /* the Chief's detail map (OpenCE soso detail on his armour and first person hands, level.c draw_hero_detail); QUALITY: Performance
                            * off, Balanced and up on (the user's ruling 2026-10-21). Inside DETAIL DISTANCE like every detail layer */
     /* DEBUG (dev images only, menu_dev_image; her decision 2026-10-27): settings byte 322 bits 0-2, default OFF, cleared in a release image (menu_sanitize).
@@ -133,7 +136,7 @@ int video_tab_count(void);   /* VIDEO_TABS_ALL on a dev image, else VIDEO_TABS *
 typedef enum {
     VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_HUD_MARGIN, VROW_DEFAULTS,    /* DISPLAY */
     VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_OBJECT_DISTANCE,                             /* WORLD */
-    VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE, /* OBJECTS: the CHEST MOTION row (AGE) */
+    VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE, /* OBJECTS: the CHEST MOTION row (AGE) */
     VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS, /* REFLECTIONS */
     VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING,                                                  /* EFFECTS */
     VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_UPFAILS,                                                                /* DEBUG (dev images only) */
@@ -166,12 +169,14 @@ float video_xsq(int res_index, int shape);
 #define VIDEO_DRAW_INDEX(pct) (((pct) - VIDEO_DRAW_PERCENT_MIN) / 5)
 #define VIDEO_DRAW_60 VIDEO_DRAW_INDEX(60)
 #define VIDEO_DRAW_PERFORMANCE VIDEO_DRAW_INDEX(30)   /* the presets: 30 / 40 / 75 / 90% (Performance was 50%, above Balanced; 30% since 2026-10-25, lead 4d / her note 4) */
-#define VIDEO_DRAW_DEFAULT VIDEO_DRAW_INDEX(40)       /* the Balanced preset (HALOCFG v28: was 60%) */
-#define VIDEO_DRAW_FIDELITY VIDEO_DRAW_INDEX(75)
+#define VIDEO_DRAW_DEFAULT VIDEO_DRAW_INDEX(90)       /* the Balanced preset (user 2026-10-28: 90%; 40% from HALOCFG v28, 60% before) */
+#define VIDEO_DRAW_FIDELITY VIDEO_DRAW_INDEX(90)      /* user 2026-10-28: 90% (75% before) */
 #define VIDEO_DRAW_XTREME VIDEO_DRAW_INDEX(90)
 extern const float video_draw_scale[VIDEO_DRAW_COUNT];   /* 0.30 to 1.00 in 0.05 steps */
 #define VIDEO_DETAIL_LEVELS 4
-#define VIDEO_DETAIL_DEFAULT 1   /* balanced */
+#define VIDEO_DETAIL_DEFAULT 1   /* balanced (its far/card rules; the gameplay models are Low, level.c play_tier, user 2026-10-28) */
+#define VIDEO_CUT_DEFAULT 1      /* CUTSCENE DETAIL of Performance and Balanced: MEDIUM */
+#define VIDEO_CUT_ANY 255
 #define VIDEO_PARTICLE_COUNT 4     /* 32 64 128 XTREME (index 3, HALOCFG v21: attachment emitters at OpenCE counts, level.c att_update) */
 #define VIDEO_PARTICLE_DEFAULT 1   /* 64 */
 #define VIDEO_PARTICLE_XTREME 3
@@ -297,7 +302,7 @@ extern const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT];  
 #define VIDEO_PRESET_XTREME 3
 typedef struct { int res_index, draw_distance, object_detail, particles, flash_objects, detail_distance, bump_distance,
                  reflection_environment, reflection_vehicles, reflection_armour, object_lighting, object_shadows,
-                 reflection_distance, anti_aliasing, object_distance, armour_detail, vehicle_particles; } video_preset_t;
+                 reflection_distance, anti_aliasing, object_distance, armour_detail, vehicle_particles, cutscene_detail; } video_preset_t;
 extern const video_preset_t video_presets[VIDEO_PRESETS];   /* performance, balanced, fidelity, xtreme */
 int video_preset_of(const video_t *video);   /* 0..VIDEO_PRESETS-1, or VIDEO_PRESET_CUSTOM */
 void video_apply_preset(video_t *video, int preset);

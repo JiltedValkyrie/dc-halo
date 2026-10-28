@@ -28,14 +28,15 @@ Keep this section in sync with `menu.c video_presets` / `video_apply_options` (s
 
 ### Presets (what QUALITY sets)
 
-Every row climbs from Performance to Xtreme, except Balanced: 40% draw distance (above Performance's 30%), 49 m detail maps, full armour
+Every row climbs from Performance to Xtreme, except Balanced: 90% draw distance (above Performance's 30%), 49 m detail maps, full armour
 shine and reflections to 37 m.
 
 | Setting | Performance | Balanced (default) | Fidelity | Xtreme |
 |---|---|---|---|---|
 | Resolution | 640x480 | 640x480 | 640x480 | 320x240 recommended (pixel-doubled) |
-| Draw distance | 30% | 40% | 75% | 90% |
-| Object detail | Low | Medium | High | Super high |
+| Draw distance | 30% | 90% | 90% | 90% |
+| Object detail (gameplay) | Low | Medium (characters in play use the Low models) | High | Super high |
+| Cutscene detail (the Chief, Cortana and other stars; every character in cutscenes that load their own scene) | Medium | Medium | High | Super high |
 | Enemies far away | lowest model past 14 m | past 18 m | past 34 m | past 41 m |
 | Particles (live sprites) | 32 | 64 | 128 | 256 (Xtreme) |
 | Vehicle particles (the vehicles' own dust, spray, smoke, fire and exhaust, as a share of Halo's count) | 50% | 70% | 80% | 100% |
