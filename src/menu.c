@@ -104,14 +104,14 @@ int video_tab_count(void) { return menu_dev_image ? VIDEO_TABS_ALL : VIDEO_TABS;
 const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_HUD_MARGIN, VROW_DEFAULTS },
     { VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_OBJECT_DISTANCE },
-    { VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE },
+    { VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE },
     { VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
     { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING },
     { VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_MEMLOG, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_LADDER, VROW_DEBUG_KEEPNAMES },   /* DEBUG: dev images only */
     { VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE },                                           /* COMPARE */
     { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_DEBUG_UPFAILS },                                                      /* TOOLS: UPFAILS the last row */
 };
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 6, 4, 5, 4, 4, 6, 5, 5 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 6, 4, 6, 4, 4, 6, 5, 5 };
 const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f, 9.0f, 12.0f, 16.0f, 24.0f, 32.0f };
 
 /* Performance: 640x480 and the cheapest scene settings (24 scorches, fixed sun, 16 + SOFT LIMBS shadows (CPU only), no anti-aliasing). No wall or vehicle reflections (glass keeps its chrome, level.c draw_glass_chunk); the
@@ -127,12 +127,12 @@ const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f,
  * since v37 (user 2026-10-22; the foot cones, 2 KB VRAM) (CALIBUR and WORLD SERIES stay selectable by hand). Only the FOGGY HILL values have the soft self-shadow in cutscenes (video_shadow_soft).
  * OBJECT LIGHTING: Performance SIMPLE, Balanced LIGHTMAP, Fidelity and Xtreme LIGHTMAP + LIGHTS (the placed objects' dynamic lights; HALOCFG v22). */
 const video_preset_t video_presets[VIDEO_PRESETS] = {
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_PERFORMANCE, 0, 0, 0, 1, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 1, 0, VIDEO_VEH_PERFORMANCE },   /* OBJECT DISTANCE 16 wu (her decision 2026-10-27; 24 wu before): enemies past it hide (level.c ENEMY HIDE) */
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_PERFORMANCE, 0, 0, 0, 1, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 1, 0, VIDEO_VEH_PERFORMANCE, VIDEO_CUT_DEFAULT },   /* OBJECT DISTANCE 16 wu (her decision 2026-10-27; 24 wu before): enemies past it hide (level.c ENEMY HIDE) */
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_DEFAULT, VIDEO_DETAIL_DEFAULT, VIDEO_PARTICLE_DEFAULT, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
       VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_FULL, VIDEO_LIGHTING_DEFAULT, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_DISTANCE_DEFAULT, VIDEO_AA_2X,
-      VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_DEFAULT },
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, 2, 2, 1, 5, 4, VIDEO_REFL_FULL, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 3, VIDEO_AA_2X, 4, 1, VIDEO_VEH_FIDELITY },
-    { 0, VIDEO_DRAW_XTREME, 3, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME },
+      VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_DEFAULT, VIDEO_CUT_DEFAULT },
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, 2, 2, 1, 5, 4, VIDEO_REFL_FULL, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 3, VIDEO_AA_2X, 4, 1, VIDEO_VEH_FIDELITY, 2 },
+    { 0, VIDEO_DRAW_XTREME, 3, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3 },
 };
 
 int video_preset_of(const video_t *v) { return video_preset_match(v, 0); }
@@ -147,7 +147,8 @@ int video_preset_match(const video_t *v, int ignore_res) {
             v->reflection_environment == p->reflection_environment && v->reflection_vehicles == p->reflection_vehicles &&
             v->reflection_armour == p->reflection_armour && v->object_lighting == p->object_lighting && v->object_shadows == p->object_shadows &&
             v->reflection_distance == p->reflection_distance && (wide || v->anti_aliasing == p->anti_aliasing) && v->armour_detail == p->armour_detail &&
-            (v->vehicle_particles == VIDEO_VEH_ANY || v->vehicle_particles == p->vehicle_particles))   /* ANY: an old save mid-migration (settings_unpack) */
+            (v->vehicle_particles == VIDEO_VEH_ANY || v->vehicle_particles == p->vehicle_particles) &&
+            (v->cutscene_detail == VIDEO_CUT_ANY || v->cutscene_detail == p->cutscene_detail))   /* ANY: an old save mid-migration (settings_unpack) */
             return i;
     }
     return VIDEO_PRESET_CUSTOM;
@@ -159,6 +160,7 @@ void video_apply_preset(video_t *v, int preset) {
     v->res_index = p->res_index;
     v->draw_distance = p->draw_distance;
     v->object_detail = p->object_detail;
+    v->cutscene_detail = p->cutscene_detail;
     v->particles = p->particles;
     v->flash_objects = p->flash_objects;
     v->detail_distance = p->detail_distance;
@@ -220,6 +222,7 @@ void menu_sanitize(menu_t *m) {
     m->video.hud_margin = clamp(m->video.hud_margin, 0, HUD_MARGIN_MAX);
     m->video.draw_distance = clamp(m->video.draw_distance, 0, VIDEO_DRAW_COUNT - 1);
     m->video.object_detail = clamp(m->video.object_detail, 0, VIDEO_DETAIL_LEVELS - 1);
+    if (m->video.cutscene_detail != VIDEO_CUT_ANY) m->video.cutscene_detail = clamp(m->video.cutscene_detail, 0, VIDEO_DETAIL_LEVELS - 1);
     m->video.particles = clamp(m->video.particles, 0, VIDEO_PARTICLE_COUNT - 1);
     m->video.flash_objects = m->video.flash_objects != 0;
     m->video.detail_distance = clamp(m->video.detail_distance, 0, VIDEO_DETAIL_DISTANCE_COUNT - 1);
@@ -1118,6 +1121,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 break;
             case VROW_OBJECT_DETAIL:
                 if (!step_option(&m->video.object_detail, VIDEO_DETAIL_LEVELS, movement, accept)) return MENU_SILENT;
+                break;
+            case VROW_CUTSCENE_DETAIL:
+                if (!step_option(&m->video.cutscene_detail, VIDEO_DETAIL_LEVELS, movement, accept)) return MENU_SILENT;
                 break;
             case VROW_OBJECT_LIGHTING:
                 if (!step_option(&m->video.object_lighting, VIDEO_LIGHTING_COUNT, movement, accept)) return MENU_SILENT;

@@ -278,7 +278,7 @@ static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "<
 /* Value names say what the value does (user 2026-10-21); the notes say what an option does, never what it costs: the pips on the card are the cost (user 2026-10-24) */
 static const char *const levels[] = { "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* Halo's own LOD names */
 static const char *const level_notes[] = { "The simplest models; things past 37 m turn into flat cards. In cutscenes Cortana glows and shadows are Foggy Hill (high). The Chief changes on resume, other characters on the next load.",
-                                           "Rounder models than LOW; small far things turn into flat cards. Only 2 enemies at a time get the sharper model: the one you aim at, then the nearest in view; on the level Halo every enemy keeps its LOW (Performance) model so the level loads. Cortana glows. The Chief changes on resume, other characters on the next load.",
+                                           "Characters use the LOW models in gameplay, like LOW; small far things turn into flat cards. Only 2 enemies at a time get the sharper model: the one you aim at, then the nearest in view; on the level Halo every enemy keeps its LOW (Performance) model so the level loads. Cortana glows. The Chief changes on resume, other characters on the next load.",
                                            "Rounder, sharper models up close. Cortana glows. The Chief changes on resume, other characters on the next load.",
                                            "The sharpest, roundest Chief and models up close. Cortana glows. The Chief changes on resume, other characters on the next load." };
 static const char *const wall_levels[] = { "< OFF >", "< CHROME >", "< TINTED CHROME >", "< REAL MAP >", "< GLASS ONLY >" };   /* by stored value (menu.h) */
@@ -363,6 +363,9 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_OBJECT_DETAIL:
             *label = "OBJECT DETAIL"; *note = level_notes[v->object_detail];
             snprintf(value, cap, "%s", levels[v->object_detail]); break;
+        case VROW_CUTSCENE_DETAIL:
+            *label = "CUTSCENE DETAIL"; *note = "The Chief, Cortana and the other cutscene stars in cutscenes; every character in the story cutscenes that load their own scene. Gameplay uses OBJECT DETAIL: Low at PERFORMANCE and BALANCED. Characters change on the next load.";
+            snprintf(value, cap, "%s", levels[v->cutscene_detail]); break;
         case VROW_OBJECT_LIGHTING:
             *label = "OBJECT LIGHTING"; *note = lighting_notes[v->object_lighting];
             snprintf(value, cap, "%s", lighting[v->object_lighting]); break;
@@ -1636,6 +1639,7 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
         case VROW_BUMP: chips_distance(c, video_bump_distance, VIDEO_BUMP_DISTANCE_COUNT, v->bump_distance, "OFF"); break;
         case VROW_OBJECT_DISTANCE: chips_distance(c, video_object_distance, VIDEO_OBJECT_DISTANCE_COUNT, v->object_distance, "FAR"); break;
         case VROW_OBJECT_DETAIL: chips_from(c, levels, 4, v->object_detail); break;
+        case VROW_CUTSCENE_DETAIL: chips_from(c, levels, 4, v->cutscene_detail); break;
         case VROW_OBJECT_LIGHTING: chips_from(c, lighting, VIDEO_LIGHTING_COUNT, v->object_lighting); break;
         case VROW_ARMOUR_DETAIL: chips_from(c, off_on, 2, !!v->armour_detail); break;
         case VROW_FLASHLIGHT: chips_from(c, off_on, 2, !!v->flash_objects); break;
