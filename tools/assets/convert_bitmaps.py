@@ -541,7 +541,63 @@ def morton_unswizzle(data, w, h, bpp):
 
 
 def decode(m, bd):
-    """Decode the base mip of a bitmap data element to a PIL RGBA image, or None if unsupported."""
+    """Decode the base mip of a bitmap data element to a PIL RGBA image, or None if unsupported.  After enable_edits() (every tool that reads game textures for a derived product:
+    the impostor cards, the BSP alpha cuts, the model soft / SH4DER colours, the reflection masks, the exporter) the first bitmap of a tag with an import/3d texture edit is that edit,
+    so a far card or an alpha test sees what the game shows.  convert_bitmaps itself applies the edit in convert_tag and never calls enable_edits."""
+    img = decode_raw(m, bd)
+    if EDIT_OFFSETS and img is not None:
+        tag = EDIT_OFFSETS.get((id(m), bd["pixel data offset"]))
+        if tag is not None:
+            img = apply_texture_override(tag, img)
+    return img
+
+
+EDIT_OFFSETS = {}   # (id(map), pixel data offset of a tag's first bitmap) -> the bitmap tag, for the tags that have an enabled texture edit (enable_edits)
+
+
+def edit_stem(tag):
+    """The stem of a tag's edit file: <clean(bitmap name)>_<that map's tag index> (per map: tag indices differ between maps)."""
+    return f"{i3.clean(tag.path.split(chr(92))[-1])}_{tag.index}"
+
+
+def check_texture_edits(m, map_id):
+    """Warn about every import/3d [<map>/]textures/*.png whose name does not resolve to the bitmap its stem says (a tag index is per map): wrong index, not a bitmap here, another bitmap's name."""
+    folder = i3.import_root(map_id) / "textures"
+    if not folder.is_dir():
+        return
+    bitmaps = {t.index: t for t in m.find("bitm")}
+    by_name = {}
+    for t in bitmaps.values():
+        by_name.setdefault(i3.clean(t.path.split(chr(92))[-1]), []).append(t.index)
+    for f in sorted(folder.glob("*.png")):
+        name, _, idx = f.stem.rpartition("_")
+        if not idx.isdigit():
+            print(f"  WARNING import/3d: {f.relative_to(folder.parent.parent)} is not named <bitmap name>_<tag index>.png: ignored")
+            continue
+        tag = bitmaps.get(int(idx))
+        if tag is not None and edit_stem(tag) == f.stem:
+            continue
+        hint = f" (a bitmap called '{name}' is tag {', '.join(str(x) for x in by_name[name])} in {map_id})" if name in by_name else ""
+        why = f"tag {idx} is '{tag.path.split(chr(92))[-1]}'" if tag is not None else f"tag {idx} is not a bitmap"
+        print(f"  WARNING import/3d: textures/{f.name} replaces nothing in {map_id}: {why}{hint}. Edit names are per map: <bitmap name>_<that map's tag index>.png")
+
+
+def enable_edits(m, map_id, use_import=True):
+    """Make decode() return the import/3d texture edits of this map (see decode); also warns about misnamed edit files."""
+    global MAP_ID, USE_IMPORT
+    MAP_ID, USE_IMPORT = map_id, use_import
+    EDIT_OFFSETS.clear()
+    if not use_import:
+        return
+    check_texture_edits(m, map_id)
+    for t in m.find("bitm"):
+        bds = t.node["bitmap data"]
+        if bds and i3.texture_override_path(map_id, edit_stem(t)) is not None:
+            EDIT_OFFSETS[(id(m), bds[0]["pixel data offset"])] = t
+
+
+def decode_raw(m, bd):
+    """Decode the base mip of a bitmap data element to a PIL RGBA image, or None if unsupported (no edits)."""
     w, h, fmt, flags = bd["width"], bd["height"], bd["format"], bd["flags"]
     pos, size = bd["pixel data offset"], bd["pixel data size"]
     data = m.data[pos:pos + size]
@@ -879,11 +935,14 @@ def target_size(path, w, h, cat, limit):
 
 def apply_texture_override(tag, img):
     """The imported PNG (import_3d.texture_override_path) in place of the decoded base image, resized to its size, alpha kept."""
-    f = i3.texture_override_path(MAP_ID, f"{i3.clean(tag.path.split(chr(92))[-1])}_{tag.index}")
+    f = i3.texture_override_path(MAP_ID, edit_stem(tag))
     if f is None:
         return img
     with Image.open(f) as src:
+        has_alpha = src.mode in ("RGBA", "LA", "PA") or "transparency" in src.info
         new = src.convert("RGBA")
+    if not has_alpha and np.asarray(img.convert("RGBA"))[..., 3].min() < 250:
+        print(f"  WARNING import/3d: {f.name} has no alpha channel but the original bitmap does (cutouts / translucency): the edit is opaque; save it as RGBA")
     if new.size != img.size:
         new = new.resize(img.size, Image.LANCZOS)
     print(f"  import/3d: texture {f.name} replaces tag {tag.index}")
@@ -1182,6 +1241,8 @@ def main(argv):
     if "--tint-sat" in argv:
         TINT_SAT = float(argv[argv.index("--tint-sat") + 1])
     TINT.update(tint_table(m))
+    if USE_IMPORT:
+        check_texture_edits(m, name)
     ENV_CUBES.clear()
     ENV_CUBES.update(er.env_cube_tags(m))
     print(f"  {len(ENV_CUBES)} cube maps baked as reflection sphere maps")

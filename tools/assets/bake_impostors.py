@@ -478,6 +478,7 @@ def main(argv=None):
         raise ValueError("models.pak missing or invalid: run convert_models.py first")
     anims = read_anims(out / "anims.pak")
     m = ht.load_map(args.map)
+    cbm.enable_edits(m, args.map)   # the static cards are baked from the edited textures too (below the fingerprint marker: scripted clips are not restaled)
     tint = cbm.tint_table(m)
     held = held_weapon_models(out)
     rows, infos = [], []

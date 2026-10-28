@@ -1529,6 +1529,7 @@ def main(argv):
     out = ht.ROOT / "assets_build" / name / "bsp"
     out.mkdir(parents=True, exist_ok=True)
     m = ht.load_map(name)
+    cbm.enable_edits(m, name, "--no-import" not in argv)   # alpha cuts, masks: the edited textures
     scn = m.find("scnr")[0].node
     index_path = out / "bsp_index.json"
     index = json.loads(index_path.read_text()) if "--bsp" in argv and index_path.exists() else {}   # one BSP rebuilt: keep the rest

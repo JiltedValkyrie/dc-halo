@@ -182,6 +182,7 @@ def export_one_model(map_id, tag_index, out_root=None):
     """One model -> <out>/<category>/<name>/<name>.obj (+ .mtl and the textures it references); returns the .obj path."""
     out = _out(map_id, out_root)
     m = ht.load_map(map_id)
+    cbm.enable_edits(m, map_id)   # the exported base maps are the edited ones (what the game shows)
     tags = m.find("mode")
     names = i3.model_names(tags)
     tag = next((t for t in tags if t.index == tag_index), None)
@@ -196,6 +197,7 @@ def export_one_bsp(map_id, short, out_root=None):
     """One BSP -> <out>/level/<short>/<short>.obj (+ .mtl and textures); returns the .obj path."""
     out = _out(map_id, out_root)
     m = ht.load_map(map_id)
+    cbm.enable_edits(m, map_id)   # the exported base maps are the edited ones (what the game shows)
     rows = []
     export_bsps(m, out, rows, only=short)
     if not rows:
@@ -222,6 +224,7 @@ def export_textures(map_id, tag_indexes=None, out_root=None):
     Returns the written paths (tags that cannot be decoded are skipped)."""
     out = _out(map_id, out_root)
     m = ht.load_map(map_id)
+    cbm.enable_edits(m, map_id)   # the exported base maps are the edited ones (what the game shows)
     if tag_indexes is None:
         found = set()
         for t in m.tags:

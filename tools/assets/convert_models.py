@@ -1471,6 +1471,7 @@ def main(argv):
     out = ht.ROOT / "assets_build" / name
     out.mkdir(parents=True, exist_ok=True)
     m = ht.load_map(name)
+    cb.cbm.enable_edits(m, name, "--no-import" not in argv)   # soft / SH4DER colours, reflection masks: the edited textures
     tags = m.find("mode")
     names = i3.model_names(tags)
     only = {int(x) for x in argv[argv.index("--only-model") + 1].split(",")} if "--only-model" in argv else None   # one tag or a comma list
