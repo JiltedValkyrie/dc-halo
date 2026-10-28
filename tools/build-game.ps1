@@ -49,6 +49,14 @@ $h2prep = Join-Path $root "tools\assets\h2_cortana.py"
 if ($DryRun) { Write-Host "[dry run] <Windows Python> $h2prep --prepare-map"; Write-Host "[dry run] <Windows Python> $h2prep --no-preview --out build\cortana_check.dcactor (must equal the tracked package)" }
 else {
     $py = Find-WindowsPython
+    # Numba makes the asset bake several times faster with byte-identical output (the bake scripts use it when present, NumPy otherwise).
+    # Fetch it when it is missing; a failed install only costs speed, never the build.
+    & $py -c "import numba" 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "Numba not found: installing it for faster baking (python -m pip install --user numba)"
+        & $py -m pip install --user numba 2>&1 | Select-Object -Last 2 | ForEach-Object { Write-Host $_ }
+        $global:LASTEXITCODE = 0
+    }
     & $py $h2prep --prepare-map
     if ($LASTEXITCODE -ne 0) { throw "Halo 2 map preparation failed (exit $LASTEXITCODE)" }
 

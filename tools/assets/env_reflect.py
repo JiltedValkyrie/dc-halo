@@ -392,7 +392,56 @@ def triangle_texels(uv, tris, red, size=512):
     return np.concatenate(corners).astype(np.int64), np.concatenate(weights), np.concatenate(values)
 
 
+_NB = None   # None: not tried; False: no numba; else the jitted normal operator
+
+
+def _nb_kernel():
+    """Optional numba (no fastmath: no FMA contraction, IEEE order kept) adjoint(forward(x) - rhs); None without numba or with DC_BAKE_NUMBA=0."""
+    global _NB
+    if _NB is None:
+        _NB = False
+        import os
+        if os.environ.get("DC_BAKE_NUMBA", "1") != "0":
+            try:
+                import numba
+            except ImportError:
+                numba = None
+            if numba is not None:
+                @numba.njit(cache=True, fastmath=False)
+                def normal_op(c0, c1, c2, w0, w1, w2, x, rhs, n):
+                    b0 = np.zeros(n)
+                    b1 = np.zeros(n)
+                    b2 = np.zeros(n)
+                    for i in range(len(c0)):
+                        r = ((w0[i] * x[c0[i]] + w1[i] * x[c1[i]]) + w2[i] * x[c2[i]]) - rhs[i]
+                        b0[c0[i]] += w0[i] * r
+                        b1[c1[i]] += w1[i] * r
+                        b2[c2[i]] += w2[i] * r
+                    for j in range(n):
+                        b0[j] = (b0[j] + b1[j]) + b2[j]
+                    return b0
+                _NB = normal_op
+    return _NB or None
+
+
+_FIT_MEMO = {}   # input digest -> result: a model step fits the same part many times over (tiers, low tier, cc copies; a30: 114 of 263 calls)
+
+
 def fit_vertex_mask(red, uv, tris, iterations=600, ridge=0.05, size=512):
+    """Memoised _fit_vertex_mask (a pure function of its inputs: the same bytes in give the same bytes out)."""
+    import hashlib
+    h = hashlib.sha256(repr((iterations, ridge, size)).encode())
+    for a in (np.asarray(red), np.asarray(uv, np.float64), np.asarray(tris)):
+        a = np.ascontiguousarray(a)
+        h.update(repr((a.dtype.str, a.shape)).encode())
+        h.update(a.tobytes())
+    key = h.digest()
+    if key not in _FIT_MEMO:
+        _FIT_MEMO[key] = _fit_vertex_mask(red, uv, tris, iterations, ridge, size)
+    return _FIT_MEMO[key].copy()
+
+
+def _fit_vertex_mask(red, uv, tris, iterations=600, ridge=0.05, size=512):
     """The vertex bytes that make the interpolated mask closest (least squares) to the texture's RED over the triangles, bounded to 0..255
     (accelerated projected gradient on the sparse system, so a 1700 triangle part and a 1200 triangle torso solve alike).  Better than sampling the
     texture at the vertex: the mask has sharp bands the mesh cannot follow.  A tiny ridge toward the sampled value keeps a vertex that few texels
@@ -404,23 +453,47 @@ def fit_vertex_mask(red, uv, tris, iterations=600, ridge=0.05, size=512):
     if not len(values):
         return np.clip(np.rint(sampled), 0, 255).astype(np.uint8)
 
+    # forward / adjoint with the same float64 operations in the same order as (weights * x[corners]).sum(1) (left to right over the three
+    # corners) and sum(bincount(corner k, weight k * r) for k) (each bin in row order, then 0 + b0 + b1 + b2), on contiguous columns: bit for bit
+    # the old results, without the (K, 3) gathers and the small-axis reduce that took most of the models step
+    cols = [np.ascontiguousarray(corners[:, k]) for k in range(3)]
+    wcols = [np.ascontiguousarray(weights[:, k]) for k in range(3)]
+
     def forward(x):
-        return (weights * x[corners]).sum(1)
+        f = wcols[0] * x[cols[0]]
+        f += wcols[1] * x[cols[1]]
+        f += wcols[2] * x[cols[2]]
+        return f
 
     def adjoint(r):
-        return sum(np.bincount(corners[:, k], weights[:, k] * r, minlength=n) for k in range(3))
+        out = np.bincount(cols[0], wcols[0] * r, minlength=n)
+        out += np.bincount(cols[1], wcols[1] * r, minlength=n)
+        out += np.bincount(cols[2], wcols[2] * r, minlength=n)
+        return out
+
+    if _nb_kernel() is not None:
+        kern = _nb_kernel()
+        zero = np.zeros(len(values))
+
+        def normal_op(x, rhs):   # adjoint(forward(x) - rhs) in one pass, same operations
+            return kern(cols[0], cols[1], cols[2], wcols[0], wcols[1], wcols[2], x, rhs, n)
+    else:
+        zero = 0.0
+
+        def normal_op(x, rhs):
+            return adjoint(forward(x) - rhs) if rhs is not zero else adjoint(forward(x))
 
     coverage = adjoint(np.ones(len(values)))
     x = np.where(coverage > 1e-9, adjoint(values) / np.maximum(coverage, 1e-9), sampled)
     vec = np.random.default_rng(1).random(n) + 0.5      # power iteration for the largest eigenvalue of A^T A
     for _ in range(40):
-        vec = adjoint(forward(vec))
+        vec = normal_op(vec, zero)
         vec /= np.linalg.norm(vec)
-    lipschitz = 1.05 * float(vec @ adjoint(forward(vec))) + ridge
+    lipschitz = 1.05 * float(vec @ normal_op(vec, zero)) + ridge
     x = np.clip(x, 0.0, 255.0)
     y, t = x.copy(), 1.0
     for _ in range(iterations):
-        grad = adjoint(forward(y) - values) + ridge * (y - sampled)
+        grad = normal_op(y, values) + ridge * (y - sampled)
         x_next = np.clip(y - grad / lipschitz, 0.0, 255.0)
         t_next = 0.5 * (1.0 + math.sqrt(1.0 + 4.0 * t * t))
         y = x_next + ((t - 1.0) / t_next) * (x_next - x)

@@ -11,7 +11,7 @@ Status and roadmap: [docs/ROADMAP.md](docs/ROADMAP.md). Controls: [docs/CONTROLS
 You supply your own original Xbox Halo CE and Halo 2 discs (XISOs or extracted folders); both are required.
 
 **Install once**
-- Python 3 with `python -m pip install "Pillow>=12.3" numpy` (the editor also needs `PySide6-Essentials PyOpenGL`)
+- Python 3 with `python -m pip install -r requirements.txt` (Pillow, numpy and the optional Numba for a faster bake; the editor also needs `PySide6-Essentials PyOpenGL`)
 - MSYS2 (make, git), FFmpeg
 - KallistiOS with the sh-elf toolchain built (`utils/dc-chain`, then `make` in the KOS root); in an MSYS2 shell, source KOS `environ.sh` first so `kos-cc` is found
 - [mkdcdisc](https://gitlab.com/simulant/mkdcdisc) 0.0.4: source in `third_party/mkdcdisc/`; put its Windows executable in `third_party/mkdcdisc/build/` or on your MSYS2 PATH

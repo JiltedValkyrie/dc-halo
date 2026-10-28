@@ -710,9 +710,19 @@ def detail_fade(levels, orig_mips, fade, shift):
 def nearest(vecs, centers, step=2048):
     out = np.empty(len(vecs), np.int32)
     c2 = (centers ** 2).sum(1)
+    if vecs.dtype != np.float32 or centers.dtype != np.float32:
+        for i in range(0, len(vecs), step):
+            v = vecs[i:i + step]
+            out[i:i + step] = (c2[None, :] - 2 * v @ centers.T).argmin(1)
+        return out
+    # the same float32 arithmetic in one reused buffer: (2 v) @ C.T == 2 (v @ C.T) exactly (a power-of-two scale), c2 - that, first minimum
+    buf = np.empty((min(step, len(vecs)), len(centers)), np.float32)
     for i in range(0, len(vecs), step):
         v = vecs[i:i + step]
-        out[i:i + step] = (c2[None, :] - 2 * v @ centers.T).argmin(1)
+        p = np.matmul(v, centers.T, out=buf[:len(v)])
+        np.multiply(p, np.float32(2), out=p)
+        np.subtract(c2, p, out=p)
+        out[i:i + step] = p.argmin(1)
     return out
 
 
@@ -736,8 +746,19 @@ def kmeans(vecs, k=256, iters=10, seed=1, fixed=None):
     if fixed is not None:
         centers[0] = fixed
     assign = np.zeros(n, np.int32)
+    # The VQ vectors are small non-negative integers (unpack_vec): when every column total stays below 2**24 each float32 partial sum of
+    # vecs[sel].mean(0) is exact in any order, so one bincount per column (float64, exact) gives the same float32 mean bit for bit
+    # (correctly rounded sum / count) in O(n) instead of 256 boolean scans per iteration. Anything else keeps the per-cluster loop.
+    exact = bool(n) and n < 2 ** 31 and vecs.min() >= 0 and float(vecs.sum(0).max()) < 2 ** 24 and bool((vecs == np.floor(vecs)).all())
+    cols = [vecs[:, j].astype(np.float64) for j in range(vecs.shape[1])] if exact else None
     for _ in range(iters):
         assign = nearest(vecs, centers)
+        if exact:
+            count = np.bincount(assign, minlength=k)
+            sums = np.stack([np.bincount(assign, weights=col, minlength=k) for col in cols], 1)
+            live = np.nonzero(count[lead:])[0] + lead
+            centers[live] = (sums[live] / count[live, None]).astype(np.float32)
+            continue
         for c in range(lead, k):
             sel = assign == c
             if sel.any():

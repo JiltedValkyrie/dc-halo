@@ -1,0 +1,7 @@
+Pillow>=12.3
+numpy
+# Optional: several times faster asset bake, byte-identical output (the bake falls back to NumPy without it).
+numba
+# Map editor only:
+# PySide6-Essentials
+# PyOpenGL
