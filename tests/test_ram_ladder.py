@@ -63,8 +63,8 @@ class PlayerBodySource(unittest.TestCase):
 
     def test_vehicle_map_has_no_cushion(self):
         self.assertIn("const int vehicle_map = vehicle_ready;", self.body)
-        self.assertIn("player_body_reserve(vehicle_map, render_buffer_bytes(), PLAYER_BODY_RAM_RESERVE)", self.body)
-        self.assertIn("player_body_fits(vehicle_map, sys_free_ram(), body_bytes, render_buffer_bytes(), PLAYER_BODY_RAM_RESERVE)", self.body)
+        self.assertIn("player_body_reserve(vehicle_map, render_buffer_missing(), PLAYER_BODY_RAM_RESERVE)", self.body)
+        self.assertIn("player_body_fits(vehicle_map, sys_free_ram(), body_bytes, render_buffer_missing(), PLAYER_BODY_RAM_RESERVE)", self.body)
         self.assertNotRegex(self.body, r"render_buffer_bytes\(\)\s*\+\s*PLAYER_BODY_RAM_RESERVE", "the cushion is never added by hand again")
         self.assertNotRegex(self.body, r"sys_free_ram\(\)\s*<\s*body_bytes", "the decline goes through player_body_fits")
 

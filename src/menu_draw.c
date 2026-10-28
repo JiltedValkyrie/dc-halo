@@ -278,7 +278,7 @@ static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "<
 /* Value names say what the value does (user 2026-10-21); the notes say what an option does, never what it costs: the pips on the card are the cost (user 2026-10-24) */
 static const char *const levels[] = { "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* Halo's own LOD names */
 static const char *const level_notes[] = { "The simplest models; things past 37 m turn into flat cards. In cutscenes Cortana glows and shadows are Foggy Hill (high). The Chief changes on resume, other characters on the next load.",
-                                           "Rounder models than LOW; small far things turn into flat cards. Only 2 enemies at a time get the sharper model: the one you aim at, then the nearest in view. Cortana glows. The Chief changes on resume, other characters on the next load.",
+                                           "Rounder models than LOW; small far things turn into flat cards. Only 2 enemies at a time get the sharper model: the one you aim at, then the nearest in view; on the level Halo none, so it can load. Cortana glows. The Chief changes on resume, other characters on the next load.",
                                            "Rounder, sharper models up close. Cortana glows. The Chief changes on resume, other characters on the next load.",
                                            "The sharpest, roundest Chief and models up close. Cortana glows. The Chief changes on resume, other characters on the next load." };
 static const char *const wall_levels[] = { "< OFF >", "< CHROME >", "< TINTED CHROME >", "< REAL MAP >", "< GLASS ONLY >" };   /* by stored value (menu.h) */
@@ -355,7 +355,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             else { snprintf(value, cap, "< %d m >", metres(video_bump_distance[v->bump_distance])); }
             break;
         case VROW_OBJECT_DISTANCE:   /* level.c object_reach: props, vehicles and allied / neutral bipeds fade out here; enemies keep their own rule */
-            *label = "OBJECT DISTANCE"; *note = "Props, vehicles and characters are drawn up to this many metres. Enemies past it stay hidden until they fight you.";
+            *label = "OBJECT DISTANCE"; *note = "Props, vehicles and characters are drawn up to this many metres. Enemies past it stay hidden until they fight you. Trees and rocks past it stay as simple shapes out to 152 m.";
             if (video_object_distance[v->object_distance] <= 0.0f) { snprintf(value, cap, "< FAR >"); }
             else { snprintf(value, cap, "< %d m >", metres(video_object_distance[v->object_distance])); }
             break;

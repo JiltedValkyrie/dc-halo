@@ -122,9 +122,10 @@ def steps(name):
         "door-collision": [T + "convert_door_collision.py", *m],
         "object-collision": [T + "convert_object_collision.py", *m],   # scenery / control / light fixture coll tags
         # FIREFIGHT (docs/plans/FIREFIGHT.md): the host maps bake the player body's walk clips too (--body-trim-safe, about 105 KB more on the body graph), so the third person Chief walks
-        "anims": [T + "convert_anims.py", *m] + (["--vehicles"] if vehicles else []) + (["--body-trim-safe"] if name in FIREFIGHT_HOSTS else []),
+        "anims": [T + "convert_anims.py", *m] + (["--vehicles"] if vehicles else []) + (["--body-trim-safe", "--actor-trim-ff"] if name in FIREFIGHT_HOSTS else []),   # the campaign pak of a FIREFIGHT host is trimmed too; the whole copy is the anims-ff step
         "preferred-models": [T + "apply_preferred_models.py", *m],  # opt-in import/prefer/<retail tag path>.dcactor geometry swaps
         "impostors": [T + "bake_impostors.py", *m],
+        "xfar-cards": [T + "xfar.py", *m],   # xfar_cards.pak: the far-far cross-4 tree cards (docs/PERF_NOTES.md "Far-far props"); after models (reads models.pak / models.json); models_x.pak is written by the models step
         "audio": ["tools/audio/convert_audio.py", *m, "--categories", "sfx"],
         "aivox": [T + "aivox.py", *m],   # no unit vocal audio on an Alpha map yet (no AI): removes stale outputs and does nothing else
         "footsteps": [T + "export_footsteps.py", *m],   # sfx/footsteps.bin + the "footsteps" play block; needs collision, audio; before sfx
@@ -166,6 +167,11 @@ def steps(name):
         table["stitch-music"] = ["tools/audio/stitch_music.py", *m]
         table["dialogue"] = [T + "build_dialogue.py", "--audio", f"assets_build/{name}/audio"]
         order[at:at] = ["stitch-music", "dialogue"]
+        table = {k: table[k] for k in order}
+    if name in FIREFIGHT_HOSTS:   # anims_ff.pak: the whole AI graphs (no actor_keep trim) a FIREFIGHT run reads instead of anims.pak (src/level.c open_anims); FIREFIGHT gives any bot any weapon and the FFVEH seats
+        order = list(table)
+        order.insert(order.index("anims") + 1, "anims-ff")
+        table["anims-ff"] = [T + "convert_anims.py", *m] + (["--vehicles"] if vehicles else []) + ["--body-trim-safe", "--no-actor-trim", "--out-name", "anims_ff.pak"]
         table = {k: table[k] for k in order}
     if name in FIREFIGHT_HOSTS:   # OUTPOST voices (Halo: DCE DEPARTURE, h2snd.py): the Halo 2 marine and sergeant banks as sfx/outpost_voice.bin + play blocks with no area; before sfx (which merges the blocks into the index); no Halo 2 map = no voices
         order = list(table)
@@ -290,7 +296,7 @@ def stage_map(name, disc):
     if (src / "bodymesh.bin").exists() and (src / "campaign" / "runtime_audit.json").exists():
         import body_mesh   # the lead's rule: a map over the floor tripwire drops its largest non-hero body mesh, never raises the tripwire
         body_mesh.fit(name)
-    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "models_a.pak", "anims.pak", "impostors.pak", "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin", "vehicles.bin", "vehpaths.bin", "vehcoll.pak", "vehfeat.pak", "ffbody.bin"):   # ffbody.bin: FIREFIGHT's extra clips of the Chief (convert_anims.py), never read by the campaign
+    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "models_a.pak", "models_x.pak", "xfar_cards.pak", "anims.pak", "anims_ff.pak", "impostors.pak", "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin", "vehicles.bin", "vehpaths.bin", "vehcoll.pak", "vehfeat.pak", "ffbody.bin"):   # ffbody.bin: FIREFIGHT's extra clips of the Chief (convert_anims.py), never read by the campaign
         if (src / f).exists():
             copy(src / f, dst / f)
     if (src / "tags.pak").exists():
@@ -337,7 +343,7 @@ def stage_map(name, disc):
 # dialogue / cutscene streams (campaign/objcoll.pak + objfeat.pak are the props' collision, P70): level.c load_assets_firefight builds one empty cluster, campaign_synth is in memory (docs/plans/FIREFIGHT.md "The Maw on disc 1").
 FIREFIGHT_HOST = "d40"
 FIREFIGHT_HOST_FOLDER = "ffmaw"
-FIREFIGHT_HOST_FILES = ("tagindex.bin", "map.bin", "models.pak", "models_b.pak", "models_f.pak", "bitmaps.pak", "weapons.bin", "bodymesh.bin", "anims.pak", "impostors.pak",
+FIREFIGHT_HOST_FILES = ("tagindex.bin", "map.bin", "models.pak", "models_b.pak", "models_f.pak", "bitmaps.pak", "weapons.bin", "bodymesh.bin", "anims_ff.pak", "anims.pak", "impostors.pak",
                         "shadow_proxy.pak", "models_a.pak", "hud_sprites.pak", "tags.pak", "shield.bin", "audio/dialogue_index.bin", "audio/music.bin", "ffbody.bin",
                         "vehicles.bin", "vehcoll.pak", "vehfeat.pak", "outpost_roster.bin", "outpost_lines.bin", "outpost_story.bin",
                         "campaign/objcoll.pak", "campaign/objfeat.pak")   # P70: the CE collision tags of the props (objcoll.pak 18,896 B, objfeat.pak the same parts' features); FFVEH: the Warthog of a FIREFIGHT run (45,132 B); never vehpaths.bin   # sfx/: every disc sfx file (disc_sfx_files)
@@ -394,6 +400,8 @@ def stage_firefight_host(disc, src=None, host=FIREFIGHT_HOST, folder=FIREFIGHT_H
             continue
         if not (src / f).exists():
             continue
+        if f == "anims.pak" and (src / "anims_ff.pak").exists():
+            continue   # a FIREFIGHT-only folder opens anims_ff.pak (the whole graphs, src/level.c open_anims); the trimmed campaign pak is no use here
         if f.startswith("audio/") and (src / "audio" / "dialogue_index.bin").is_file() and (src / "audio" / "dialogue_index.bin").read_bytes()[8:12] == b"\0\0\0\0":
             continue   # an index discography_pack.py emptied (the fight music is /cd/ffmusic now): not staged, as stage_map leaves it out
         if f == "tags.pak":

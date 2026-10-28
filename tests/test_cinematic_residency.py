@@ -65,6 +65,10 @@ static int cinema_mode, loading_textures;
 static int firefight_mode;   /* 2026-10-26 (e570570): preload_model_textures keeps held-weapon meshes in FIREFIGHT / OUTPOST; 0 here (campaign / cutscene) */
 static uint32_t card_vram, motion_card_ram, max_part_vertices, max_chunk_vertices;
 static void *xf, *xf_out, *xf_argb, *xf_scr;
+static int tag_index_needs_open(void) { return 0; }   /* level.c: the tag names are whole here */
+static int asset_tagindex_open(const char *path) { (void)path; return 0; }
+static const char *map_file(const char *name) { return name; }
+static int render_buffers_alloc(uint32_t v) { (void)v; (void)xf; (void)xf_out; (void)xf_argb; (void)xf_scr; return 1; }   /* level.c: grows the five render buffers */
 #define memalign(a, n) malloc(n)
 #define XF_STRIDE 8
 static unsigned frees;
@@ -278,7 +282,7 @@ static float bump_far, detail_far;
 static struct { uint32_t func; } *detail_layers;
 static void *bump_basis;
 static void *detail_pool; static int32_t *detail_pool_slot; static uint32_t *detail_pool_stamp, detail_pool_used;
-static unsigned chunk_order_count,pvs_count,pvs_words,max_chunk_vertices,max_part_vertices;
+static unsigned chunk_order_count,pvs_count,pvs_words,max_chunk_vertices,max_part_vertices,render_buffer_verts,render_buffer_chunks;
 static int sky_available,sky_index,space_stars,space_galaxy,space_nebula;
 static int sky_mesh_ready[2];
 static int space_threshold,space_basis,space_engine_ready;

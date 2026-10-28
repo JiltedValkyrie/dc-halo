@@ -1420,9 +1420,10 @@ def main(argv):
     for key, off, size in rows:
         out += struct.pack("<III", key, hdr + off, size)
     out += b"\0" * (hdr - len(out)) + blobs
-    (root / "anims.pak").write_bytes(out)
-    (root / "anims.json").write_text(json.dumps(report, indent=1))
-    print(f"anims.pak {len(out) / 1048576:.2f} MB, {len(graphs)} graphs, {len(rows) - len(graphs)} model maps")
+    out_name = argv[argv.index("--out-name") + 1] if "--out-name" in argv else "anims.pak"   # build_map's anims-ff step: the FIREFIGHT-only whole copy, anims_ff.pak (+ anims_ff.json)
+    (root / out_name).write_bytes(out)
+    (root / out_name.replace(".pak", ".json")).write_text(json.dumps(report, indent=1))
+    print(f"{out_name} {len(out) / 1048576:.2f} MB, {len(graphs)} graphs, {len(rows) - len(graphs)} model maps")
 
 
 if __name__ == "__main__":

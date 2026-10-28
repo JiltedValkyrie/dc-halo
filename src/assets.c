@@ -6,6 +6,7 @@
 
 static uint8_t *tag_index;
 static uint32_t tag_index_size, tag_total;
+static int names_dropped;   /* asset_tag_names_drop ran: only the kept names are left (asset_tag_name: NULL for the rest) */
 static void (*read_tick)(void);
 
 /* The tick of a long read (loading.c loading_set_tick passes its own): asset_tagindex_open reads in 64 KB chunks and calls it after each, so the music
@@ -89,7 +90,44 @@ void asset_tagindex_close(void) {
     tag_index = NULL;
     tag_index_size = 0;
     tag_total = 0;
+    names_dropped = 0;
 }
+
+/* RAM (her a30 / b30 Balanced out-of-memory reports 2026-10-27; docs/plans/RAM_DEGRADE_LADDER.md): after a level's load only a few names are asked for, so the
+ * string table (about 150-190 KB) shrinks to the names keep() wants, moved down in place next to the rows (they only ever move toward the rows, so a memmove
+ * per name is safe in ascending offset order), and the block is cut with realloc. Classes, the count and every row stay. Returns the bytes given back; 0 when
+ * nothing was done (no index, already dropped, offsets not ascending). asset_tagindex_open reads the whole index again (the next load). */
+size_t asset_tag_names_drop(int (*keep)(const char *name)) {
+    if (!tag_index || names_dropped || !keep) return 0;
+    const uint32_t rows = 8u + tag_total * 12u;
+    uint32_t prev = rows, w = rows;
+    for (uint32_t i = 0; i < tag_total; i++) {   /* the move below needs strictly ascending offsets (a name shared by two rows would be read after it moved) */
+        uint32_t off;
+        memcpy(&off, tag_index + 8 + i * 12 + 4, 4);
+        if ((i ? off <= prev : off < prev) || off >= tag_index_size) return 0;
+        prev = off;
+    }
+    for (uint32_t i = 0; i < tag_total; i++) {
+        uint32_t off;
+        memcpy(&off, tag_index + 8 + i * 12 + 4, 4);
+        const char *name = (const char *)tag_index + off;
+        const size_t n = strnlen(name, tag_index_size - off);
+        uint32_t now = 0xFFFFFFFFu;   /* out of range: asset_tag_name gives NULL */
+        if (n < tag_index_size - off && keep(name)) {
+            memmove(tag_index + w, name, n + 1);
+            now = w;
+            w += (uint32_t)n + 1u;
+        }
+        memcpy(tag_index + 8 + i * 12 + 4, &now, 4);
+    }
+    const size_t freed = tag_index_size - w;
+    uint8_t *shrunk = realloc(tag_index, w);
+    if (shrunk) tag_index = shrunk;
+    tag_index_size = w;
+    names_dropped = 1;
+    return freed;
+}
+int asset_tag_names_dropped(void) { return names_dropped; }
 
 int asset_tagindex_open(const char *path) {
     FILE *f = fopen(path, "rb");
@@ -117,6 +155,7 @@ int asset_tagindex_open(const char *path) {
     }
     fclose(f);
     tag_index_size = (uint32_t)n;
+    names_dropped = 0;
     memcpy(&tag_total, tag_index + 4, 4);
     return 0;
 }

@@ -30,7 +30,7 @@ FIXTURE = r'''
 #define MODEL_FAR 12.0f
 #define CARD_FAR 70.0f
 #define FF_PROP_REACH 200.0f
-typedef struct { int distant; void *card_mem; int enemy_ship; } model_t;
+typedef struct { int distant; void *card_mem; int enemy_ship; int xfar_self; } model_t;   /* xfar_self: level.c XFAR, a light prop on its own mesh */
 typedef struct { int kind, cinema_anim, cull, actor, corpse, vehicle, seated, representation, bot; } placement_t;
 typedef struct { unsigned faction; } gameplay_actor_t;
 static struct { gameplay_actor_t actors[GP_MAX_ACTORS]; } gameplay;
@@ -42,13 +42,14 @@ static uint8_t actor_vehicle[GP_MAX_ACTORS];
 static int actor_shooter(int a) { return a >= 0 && shooter[a]; }
 static int faction_hostile_to_player(unsigned f) { return f == 1; }   /* faction 1: Covenant */
 static int placement_may_card(const model_t *m, const placement_t *pl) { (void)m; return pl->representation == 2; }
+static float xfar_reach(void) { return 50.0f < far_gameplay ? 50.0f : far_gameplay; }   /* level.c XFAR_WU */
 #define CULL_UNIT 0.1f
 '''
 
 MAIN = r'''
 static int near(float a, float b) { return fabsf(a - b) < 1e-3f; }
 int main(void) {
-    model_t m = {0, 0, 0}, sky = {1, 0, 0}, ship = {0, 0, 1};
+    model_t m = {0, 0, 0, 0}, sky = {1, 0, 0, 0}, ship = {0, 0, 1, 0};
     int fades;
     placement_t prop = {0}, seat = {0}, veh = {0}, ally = {0}, enemy = {0}, rider = {0};
     seat.seated = 1;

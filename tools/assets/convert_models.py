@@ -280,6 +280,21 @@ ARENA_PAK = "models_a.pak"
 ARENA_ORGANIC = ("scenery\\shrubs\\", "scenery\\rocks\\", "scenery\\bushes\\", "scenery\\flowers\\", "scenery\\grass\\",
                  "levels\\c40\\scenery\\c40_snowbush", "levels\\c40\\scenery\\c40_snow")
 ARENA_BLOB = False   # convert(): True while the models_a.pak blob of a prop is made (main sets and clears it)
+# XFAR, the far-far prop tier (her ruling 2026-10-27; Halo: DCE DEPARTURE on looks only, SH4 vertex cost; docs/PERF_NOTES.md "Far-far props"): a far_scenery prop past OBJECT DISTANCE is drawn out to 50 wu
+# as ONE cheap geometry, written to models_x.pak (a DCMT side pak like models_a.pak; models.pak stays byte for byte). An organic prop (arena_organic) of more than XFAR_MIN_TRIS triangles gets Halo's
+# mesh cut (quadric) to XFAR_FAR_TRIS; her hand-made low-poly rock (import/3d/<map>/<key>/<name>_xfar.obj, import_3d.model_xfar_file) replaces that for its model. Props of XFAR_MIN_TRIS or fewer without a
+# hand cut get no row (their own mesh is drawn out to 50 wu), hard-surface props and doors none. Trees are cards (xfar.py), not meshes.
+XFAR_FAR_TRIS = 40
+XFAR_MIN_TRIS = 150
+XFAR_PAK = "models_x.pak"
+XFAR_BLOB = False   # convert(): True while the models_x.pak blob of a prop is made (main sets and clears it)
+XFAR_MAX_TRIS = 60        # the QEM cut may grow from XFAR_FAR_TRIS to this when its UVs stretch (uv_cut_to); a prop that still stretches gets no row
+XFAR_UV_STRETCH = 1.05    # 95th percentile of uv area / surface area, cut over whole (arena_far_report's uv_stretch_p95)
+XFAR_UV_TOL = 0.02        # blender_sealed_qem.decimate uv_tol: a collapse must land on a removed face's own UV at the kept vertex, to within this (texture repeats)
+
+
+class XfarSkip(Exception):
+    """The XFAR cut of this prop cannot keep its texture within XFAR_UV_STRETCH at XFAR_MAX_TRIS: no models_x.pak row (its own mesh is drawn out to 50 wu)."""
 # OUTPOST / FIREFIGHT enemies at Halo's SUPER LOW (her ruling 2026-10-27: "The models are not all SUPER LOW like they are supposed to be for enemies"; Halo: DCE DEPARTURE,
 # SH4 vertex cost): level.c draws a roster enemy on its far geometry (model_t.ff_low_far), which for every biped is Halo's lowest authored slot, whole. A CHARACTER_SLOT_LODS
 # model stores another far slot in models.pak (elite_special: low, her 2026-10-26 ruling for the campaign), so it gets a models_a.pak row (only an OUTPOST / FIREFIGHT run opens
@@ -439,6 +454,65 @@ def decimate_to(v, tris, target, lock_open=True, deviation=None):
     used = sorted({i for t in out for i in t})
     remap = {old: new for new, old in enumerate(used)}
     return v[used], [remap[i] for t in out for i in t]
+
+
+def uv_cut(v, tris, target, uscale, vscale):
+    """The UV-preserving quadric cut (her sealed-cut rule, blender_sealed_qem.decimate, pure numpy): every collapse keeps the kept vertex's position and must land on a removed face's own UV
+    there (uv_tol XFAR_UV_TOL), no sliver bypass (sliver_area 0), the cut's corners snapped back onto the source's own (snap_corners). The part's vertices are welded by position so a UV seam
+    is one edge with two corner UVs, as the sealed cut does. -> (vertices, triangles) in decimate_to's form; the rows keep the nearest source vertex's node and weight bytes."""
+    import blender_sealed_qem as sq
+    t = np.asarray(tris, np.int64).reshape(-1, 3)
+    pos = v["p"].astype(np.float64)
+    key, P, first, remap = {}, [], [], {}
+    for i in sorted(set(t.reshape(-1).tolist())):
+        k = tuple(np.round(pos[i] / 1e-5).astype(np.int64))
+        if k not in key:
+            key[k] = len(P)
+            P.append(pos[i])
+            first.append(i)
+        remap[i] = key[k]
+    scale = np.array([uscale, vscale]) / 32767.0
+    faces, fuv, fnrm = [], [], []
+    for a, b, c in t:
+        f = [remap[a], remap[b], remap[c]]
+        if len(set(f)) < 3:
+            continue
+        faces.append(f)
+        fuv.append([tuple(v["uv"][i].astype(np.float64) * scale) for i in (a, b, c)])
+        fnrm.append([tuple(v["n"][i].astype(np.float64) / 127.0) for i in (a, b, c)])
+    P = np.array(P, np.float64)
+    fch = [0] * len(faces)
+    diag = float(np.linalg.norm(P.max(0) - P.min(0)))
+    src = sq.source_corners(faces, fuv, fch, fnrm)
+    f2, u2, n2 = [list(f) for f in faces], [list(u) for u in fuv], [list(n) for n in fnrm]
+    alive, _, _ = sq.decimate(P, f2, u2, fch, n2, [True], target / max(1, len(faces)), 0.5 * diag, 0.0, XFAR_UV_TOL)
+    sq.snap_corners(f2, u2, fch, n2, alive, src)
+    rows, out_t, corner = [], [], {}
+    for fi, f in enumerate(f2):
+        if not alive[fi]:
+            continue
+        for j, p in enumerate(f):
+            ck = (p, tuple(np.round(u2[fi][j], 5)), tuple(np.round(n2[fi][j], 3)))
+            if ck not in corner:
+                corner[ck] = len(rows)
+                rows.append((p, u2[fi][j], n2[fi][j]))
+            out_t.append(corner[ck])
+    nv = np.zeros(len(rows), v.dtype)
+    for r, (p, uv, nr) in enumerate(rows):
+        nv[r] = v[first[p]]
+        nv[r]["p"] = P[p]
+        nv[r]["uv"] = np.clip(np.rint(np.array(uv) / scale), -32768, 32767)
+        nrm = np.array(nr)
+        nv[r]["n"] = np.clip(np.rint(nrm / max(np.linalg.norm(nrm), 1e-9) * 127), -127, 127)
+    return nv, out_t
+
+
+def uv_stretch(va, ta_, vb, tb, uscale, vscale):
+    """p95 of uv area / surface area, cut over whole (the arena_far_report number) for one part."""
+    a, b = _tri_stats(va, np.asarray(ta_).reshape(-1)), _tri_stats(vb, np.asarray(tb).reshape(-1))
+    if a is None or b is None:
+        return 1.0
+    return float(np.percentile(b[2], 95) / max(np.percentile(a[2], 95), 1e-9))
 
 
 def decimate_by_bone(v, tris, target, lock_open=True, deviation=None):
@@ -833,12 +907,13 @@ def convert(m, tag, only_low=False):
     if far_only:
         ratio = far_ratio
 
-    arena_cut = ARENA_BLOB and prop and arena_organic(tag.path) and model_total > ARENA_FAR_TRIS   # the models_a.pak blob: one geometry cut to ARENA_FAR_TRIS, near == far
+    tier_tris = XFAR_FAR_TRIS if XFAR_BLOB else ARENA_FAR_TRIS
+    arena_cut = (ARENA_BLOB or XFAR_BLOB) and prop and arena_organic(tag.path) and model_total > (XFAR_MIN_TRIS if XFAR_BLOB else ARENA_FAR_TRIS)   # the models_a.pak / models_x.pak blob: one geometry cut to ARENA_FAR_TRIS / XFAR_FAR_TRIS, near == far
 
     def target_for(gi, role):
         total = gtris(gi)
         if arena_cut:   # OUTPOST / FIREFIGHT draws a prop's lowest tier only (level.c ff_lowest_tier): the blob holds that one geometry, near == far, so it is smaller than models.pak's
-            return min(total, ARENA_FAR_TRIS)
+            return min(total, tier_tris)
         r = ratio if role == "near" else far_ratio
         return total if r >= 1.0 else max(4, int(total * r))
 
@@ -928,7 +1003,23 @@ def convert(m, tag, only_low=False):
                 # parts. Unlocking those edges in far LOD opened visible holes
                 # in the captain's uniform and detached his head.
                 keep_seams = (len(nodes) > 1 or (role == "near" and not far_only)) and tag.index not in VEHICLE_UNLOCK and not arena_cut
-                if vehicle and role == "far":
+                if arena_cut and XFAR_BLOB:   # her far-far QEM: the budget grows to XFAR_MAX_TRIS while the texture stretches; the UV-preserving cut first, the plain quadric cut when that stalls; a prop that cannot hold XFAR_UV_STRETCH has no row
+                    whole_v, whole_t = v, tris
+                    best = None
+                    for budget_tris in sorted({share, max(share, int(share * 1.25)), max(share, int(share * 1.5)), max(share, XFAR_MAX_TRIS * n // total)}):
+                        for cut in (lambda: uv_cut(whole_v, whole_t, budget_tris, uscale, vscale), lambda: decimate_to(whole_v, whole_t, budget_tris, False)):
+                            cut_v, cut_t = cut()
+                            stretch = uv_stretch(whole_v, whole_t, cut_v, cut_t, uscale, vscale)
+                            if len(cut_t) // 3 <= budget_tris * 1.15 and (best is None or stretch < best[0]):
+                                best = (stretch, cut_v, cut_t)
+                            if best is not None and best[0] <= XFAR_UV_STRETCH:
+                                break
+                        if best is not None and best[0] <= XFAR_UV_STRETCH:
+                            break
+                    if best is None or best[0] > XFAR_UV_STRETCH:
+                        raise XfarSkip(f"{tag.path}: UV stretch {best[0] if best else float('nan'):.2f} within {XFAR_MAX_TRIS} triangles")
+                    v, tris = best[1], best[2]
+                elif vehicle and role == "far":
                     v, tris = decimate_by_bone(v, tris, share, keep_seams, VEHICLE_DEVIATION if tag.index in VEHICLE_UNLOCK else None)
                 else:
                     v, tris = decimate_to(v, tris, share, keep_seams, VEHICLE_DEVIATION if vehicle and tag.index in VEHICLE_UNLOCK else None)
@@ -1159,7 +1250,7 @@ def convert(m, tag, only_low=False):
     if "soft" in order:
         stats["soft_groups"] = dict(version=bw.SOFT_VERSION, groups=len(soft_groups), bytes=len(sec["soft"]),
                                     vertices=sum(struct.unpack_from("<H", c)[0] for c in soft_channels.values() if c))
-    if arena_cut or (ARENA_BLOB and prop and OVERRIDE):   # the QEM cut, or the user's hand cut (import/3d <name>_arena.obj, main)
+    if arena_cut or ((ARENA_BLOB or XFAR_BLOB) and prop and OVERRIDE):   # the QEM cut, or the user's hand cut (import/3d <name>_arena.obj, main)
         stats["arena_far"] = True
     if prop:
         far_total = sum(max((gtris(l, True) for _, _, l, _, _ in perms[f:f + c] if l >= 0), default=0) for _, f, c in regions)
@@ -1371,7 +1462,7 @@ def replace_model_blobs(archive, replacements):
 
 def main(argv):
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
-    global DECIMATE, ARENA_BLOB
+    global DECIMATE, ARENA_BLOB, XFAR_BLOB
     everything = None
     if "--decimate" in argv:
         ratio = float(argv[argv.index("--decimate") + 1])
@@ -1414,6 +1505,7 @@ def main(argv):
     CHARACTER_TIERS_ON = "--no-character-tiers" not in argv and "--lod-only-low" not in argv and everything is None
     infos, blobs, rows = [], bytearray(), []
     arena_rows = []   # [(tag, blob, crc32 of its models.pak blob)]: the models_a.pak props (arena_organic, ARENA_FAR_TRIS)
+    xfar_rows = []    # the same for models_x.pak (XFAR_FAR_TRIS, her _xfar.obj hand cuts)
     side = {tier: [] for tier in CHARACTER_TIER_PAKS}   # tier -> [(tag, blob, crc32 of its models.pak blob)]
     proxy_rows = []   # [(tag, row)]: the characters whose shadow proxy beat the clustered far mesh (shadow_proxy.py gate)
     for t in tags:
@@ -1473,6 +1565,33 @@ def main(argv):
                     (out / "obj").mkdir(exist_ok=True)
                     write_obj(out / "obj" / f"{t.index:04d}_{t.path.replace(chr(92), '_')[-40:]}_arena.obj", a_data)
                 stats["arena_far"] = dict(arena_far_report(data, a_data), blob_bytes=len(a_blob), models_pak_bytes=len(blob))
+        xfar_ov = i3.model_overrides(m, t, names, name, xfar=True) if "--no-import" not in argv and t.index in PROP_MODELS else {}   # her hand-made low-poly rock
+        if ("--no-xfar" not in argv and not tiers and t.index in PROP_MODELS and "error" not in stats and "--lod-only-low" not in argv
+                and ((arena_organic(t.path) and stats.get("prop_lod", {}).get("near_tris", 0) > XFAR_MIN_TRIS) or xfar_ov)):
+            XFAR_BLOB = True
+            saved_override = dict(OVERRIDE)
+            saved_far = dict(FAR_OVERRIDE)
+            OVERRIDE.clear()
+            FAR_OVERRIDE.clear()
+            OVERRIDE.update(xfar_ov)   # only the XFAR cut: models.pak's own overrides do not carry over
+            try:
+                x_blob, x_stats, x_data = convert(m, t)
+            except XfarSkip as skip:
+                print(f"  XFAR: no row, {skip}")
+                x_blob, x_stats, x_data = None, {}, None
+                stats["xfar_skipped"] = str(skip)
+            finally:
+                XFAR_BLOB = False
+                OVERRIDE.clear()
+                OVERRIDE.update(saved_override)
+                FAR_OVERRIDE.clear()
+                FAR_OVERRIDE.update(saved_far)
+            if "arena_far" in x_stats:
+                xfar_rows.append((t.index, x_blob, zlib.crc32(blob)))
+                if "--obj" in argv:
+                    (out / "obj").mkdir(exist_ok=True)
+                    write_obj(out / "obj" / f"{t.index:04d}_{t.path.replace(chr(92), '_')[-40:]}_xfar.obj", x_data)
+                stats["xfar"] = dict(arena_far_report(data, x_data), blob_bytes=len(x_blob), models_pak_bytes=len(blob), hand_cut=bool(xfar_ov))
         if "--no-arena-far" not in argv and t.path in OUTPOST_SLOT_LODS and t.path in CHARACTER_SLOT_LODS and "error" not in stats and "--lod-only-low" not in argv:
             kept_slots = CHARACTER_SLOT_LODS[t.path]
             CHARACTER_SLOT_LODS[t.path] = OUTPOST_SLOT_LODS[t.path]
@@ -1522,6 +1641,10 @@ def main(argv):
         arena_rows = [r for r in read_tier_pak((out / ARENA_PAK).read_bytes()) if r[0] not in only] + arena_rows
     (out / ARENA_PAK).write_bytes(write_tier_pak(arena_rows))   # always written (empty without organic props): a stale pak never outlives a build
     print(f"arena far tier: {len(arena_rows)} props, {sum(len(r[1]) for r in arena_rows)} bytes ({ARENA_PAK})")
+    if only is not None and (out / XFAR_PAK).exists():
+        xfar_rows = [r for r in read_tier_pak((out / XFAR_PAK).read_bytes()) if r[0] not in only] + xfar_rows
+    (out / XFAR_PAK).write_bytes(write_tier_pak(xfar_rows))   # always written (empty without XFAR props): a stale pak never outlives a build
+    print(f"far-far tier: {len(xfar_rows)} props, {sum(len(r[1]) for r in xfar_rows)} bytes ({XFAR_PAK})")
     proxy_pak = out / sproxy.PAK_NAME   # always written (empty without proxies): a stale pak never outlives a build
     if only is not None and proxy_pak.exists():
         proxy_rows = [r for r in sproxy.read_pak(proxy_pak.read_bytes()) if r[0] not in only] + proxy_rows

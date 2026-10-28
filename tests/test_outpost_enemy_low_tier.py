@@ -10,7 +10,7 @@ class Pins(unittest.TestCase):
     def test_roster_models_skip_the_side_pak(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         row = level.split("static void model_row(")[1].split("static int load_model(")[0]
-        self.assertIn("const int enemy_low = firefight_mode && ff_roster_enemy_model(asset_tag_name(tag));", row)
+        self.assertIn("const int enemy_low = (firefight_mode && ff_roster_enemy_model(asset_tag_name(tag))) || (ram_l2_char_base && !gallery_on && campaign_enemy_model_name(asset_tag_name(tag)));", row)
         self.assertIn("tier_pak && !base && !enemy_low ?", row)
 
     def test_enemies_draw_their_super_low_far_mesh(self):
