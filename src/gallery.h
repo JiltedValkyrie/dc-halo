@@ -594,7 +594,8 @@ static inline void gallery_video_profile(video_t *out, const video_t *player) {
     v.detail_distance = VIDEO_DETAIL_DISTANCE_COUNT - 1;                      /* WORLD: 24 wu */
     v.bump_distance = VIDEO_BUMP_DISTANCE_COUNT - 1;                          /* WORLD: 24 wu */
     v.object_distance = VIDEO_OBJECT_DISTANCE_FAR;                            /* WORLD: FAR */
-    v.cutscene_detail = VIDEO_DETAIL_LEVELS - 1; v.object_detail = VIDEO_DETAIL_LEVELS - 1;                                /* OBJECTS: XTREME (Halo's best LOD the paks hold) */
+    v.cutscene_detail = VIDEO_DETAIL_LEVELS - 1;
+    v.object_detail = VIDEO_DETAIL_LEVELS - 1;                                /* OBJECTS: XTREME (Halo's best LOD the paks hold) */
     v.object_lighting = VIDEO_LIGHTING_COUNT - 1;                             /* OBJECTS: ROOM + ALL LAMPS */
     v.object_shadows = VIDEO_SHADOW_FOGGY_HILL_HIGH;                        /* OBJECTS: FOGGY HILL (HIGH), the viewer's fixed shadow (GALLERY_SHADOW_DEFAULT) */
     v.armour_detail = 1;                                                      /* OBJECTS: ON */

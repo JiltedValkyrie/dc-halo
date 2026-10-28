@@ -320,8 +320,8 @@ int main(void) {
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_draw_scale[b.video.draw_distance] == old_draw[old]);
     }
     assert(video_draw_scale[VIDEO_DRAW_60] == 0.6f && video_draw_scale[video_presets[VIDEO_PRESET_PERFORMANCE].draw_distance] == 0.3f &&
-           video_draw_scale[video_presets[VIDEO_PRESET_FIDELITY].draw_distance] == 0.75f && video_draw_scale[video_presets[VIDEO_PRESET_XTREME].draw_distance] == 0.9f);
-    assert(video_draw_scale[VIDEO_DRAW_DEFAULT] == 0.4f && video_particle_cap[VIDEO_PARTICLE_DEFAULT] == 64 &&   /* Balanced v28 (user 2026-10-21) */
+           video_draw_scale[video_presets[VIDEO_PRESET_FIDELITY].draw_distance] == 0.9f && video_draw_scale[video_presets[VIDEO_PRESET_XTREME].draw_distance] == 0.9f);
+    assert(video_draw_scale[VIDEO_DRAW_DEFAULT] == 0.9f && video_particle_cap[VIDEO_PARTICLE_DEFAULT] == 64 &&   /* Balanced v28 (user 2026-10-21) */
            video_detail_distance[VIDEO_DETAIL_DISTANCE_DEFAULT] == 16.0f && video_bump_distance[VIDEO_BUMP_DISTANCE_DEFAULT] == 3.0f &&
            video_detail_distance[0] == 0.0f);
     /* versions 1-3 stored a render scale index: 100% (5) is 640x480, every lower scale the 320x240 video mode; the old 66%
@@ -501,7 +501,7 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.object_lighting == VIDEO_LIGHTING_LIGHTS);
     /* Version 27 (user 2026-10-21): DRAW DISTANCE presets 50 / 60 / 75 / 90% (were 60 / 80 / 100 / 100%), 30% the lowest. A v26 preset save takes its
      * preset's new percent; a hand-picked percent stays. */
-    static const int v26_pct[VIDEO_PRESETS] = { 60, 80, 100, 100 }, v27_pct[VIDEO_PRESETS] = { 30, 40, 75, 90 };   /* Balanced 40% since v28, Performance 30% since 2026-10-25 (was 50%) */
+    static const int v26_pct[VIDEO_PRESETS] = { 60, 80, 100, 100 }, v27_pct[VIDEO_PRESETS] = { 30, 90, 90, 90 };   /* Balanced 40% since v28, Performance 30% since 2026-10-25 (was 50%) */
     for (int p = 0; p < VIDEO_PRESETS; p++) {
         menu_init(&a);
         video_apply_preset(&a.video, p);
@@ -555,7 +555,7 @@ int main(void) {
      * 24 wu reflections, FULL ARMOUR. A v27 save of the old Balanced loads as the new one; a hand-picked mix keeps its values. */
     menu_init(&a);
     video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
-    assert(a.video.draw_distance == VIDEO_DRAW_INDEX(40) && video_detail_distance[a.video.detail_distance] == 16.0f &&
+    assert(a.video.draw_distance == VIDEO_DRAW_INDEX(90) && video_detail_distance[a.video.detail_distance] == 16.0f &&
            video_bump_distance[a.video.bump_distance] == 3.0f && video_object_distance[a.video.object_distance] == 16.0f &&
            a.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && video_reflection_distance[a.video.reflection_distance] == 12.0f &&
            a.video.reflection_armour == VIDEO_REFL_FULL && a.video.reflection_vehicles == VIDEO_REFL_BASIC &&
@@ -825,7 +825,7 @@ int main(void) {
         const video_preset_t *nb = &video_presets[VIDEO_PRESET_DEFAULT];
         assert(nb->object_distance == 1 && video_object_distance[1] == 16.0f && nb->object_shadows == VIDEO_SHADOW_FOGGY_HILL &&
                nb->reflection_distance == 2 && video_reflection_distance[2] == 12.0f);
-        assert(nb->draw_distance == VIDEO_DRAW_INDEX(40) && nb->detail_distance == 5 && nb->bump_distance == 1 && nb->particles == 1 && nb->object_lighting == VIDEO_LIGHTING_LIGHTMAP &&
+        assert(nb->draw_distance == VIDEO_DRAW_INDEX(90) && nb->detail_distance == 5 && nb->bump_distance == 1 && nb->particles == 1 && nb->object_lighting == VIDEO_LIGHTING_LIGHTMAP &&
                nb->reflection_environment == VIDEO_WALL_GLASS && nb->reflection_vehicles == VIDEO_REFL_BASIC && nb->reflection_armour == VIDEO_REFL_FULL &&
                nb->anti_aliasing == VIDEO_AA_2X && nb->armour_detail == 1 && nb->object_detail == 1 && nb->flash_objects == 1);   /* every other knob as in v36 */
         menu_init(&a);
@@ -985,6 +985,28 @@ int main(void) {
         assert(b.rumble_strength == RUMBLE_STRENGTH_DEFAULT);
         b.rumble_strength = -3; menu_sanitize(&b);
         assert(b.rumble_strength == RUMBLE_STRENGTH_DEFAULT);
+    }
+    /* The new field shares byte 323 with debug toggles; old presets migrate,
+     * custom choices inherit object detail, and new explicit choices stay. */
+    for (int pr = 0; pr < VIDEO_PRESETS; pr++) {
+        static const int old_pct[] = { 30, 40, 75, 90 };
+        menu_init(&a); video_apply_preset(&a.video, pr);
+        a.video.draw_distance = VIDEO_DRAW_INDEX(old_pct[pr]);
+        settings_pack(&a, blob); blob[323] &= 31;
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0);
+        assert(video_preset_of(&b.video) == pr && b.video.cutscene_detail == video_presets[pr].cutscene_detail);
+        for (int cd = 0; cd < VIDEO_DETAIL_LEVELS; cd++) {
+            a.video.cutscene_detail = cd;
+            settings_pack(&a, blob);
+            assert((blob[323] >> 5) == cd + 1);
+            menu_init(&b); assert(settings_unpack(&b, blob, sizeof(blob)) == 0);
+            assert(b.video.cutscene_detail == cd && b.video.draw_distance == a.video.draw_distance);
+        }
+        a.video.detail_distance = 0; /* custom, including the old draw percent */
+        settings_pack(&a, blob); blob[323] &= 31;
+        menu_init(&b); assert(settings_unpack(&b, blob, sizeof(blob)) == 0);
+        assert(b.video.cutscene_detail == a.video.object_detail && b.video.draw_distance == a.video.draw_distance);
     }
     puts("Settings pack/unpack, clamping and rejection: PASS");
     return 0;

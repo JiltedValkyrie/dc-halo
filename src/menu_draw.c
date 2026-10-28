@@ -277,8 +277,8 @@ static const char *const presets[] = { "< PERFORMANCE >", "< BALANCED >", "< FID
 static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "< LARGE >" };
 /* Value names say what the value does (user 2026-10-21); the notes say what an option does, never what it costs: the pips on the card are the cost (user 2026-10-24) */
 static const char *const levels[] = { "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* Halo's own LOD names */
-static const char *const level_notes[] = { "The simplest models; things past 37 m turn into flat cards. In cutscenes Cortana glows and shadows are Foggy Hill (high). The Chief changes on resume, other characters on the next load.",
-                                           "Characters use the LOW models in gameplay, like LOW; small far things turn into flat cards. Only 2 enemies at a time get the sharper model: the one you aim at, then the nearest in view; on the level Halo every enemy keeps its LOW (Performance) model so the level loads. Cortana glows. The Chief changes on resume, other characters on the next load.",
+static const char *const level_notes[] = { "The simplest gameplay models; things past 37 m turn into flat cards. Cutscenes use CUTSCENE DETAIL. The Chief changes on resume, other characters on the next load.",
+                                           "LOW character models in gameplay; small far things turn into flat cards. Only 2 enemies keep the near model: your aim target, then the nearest in view. On Halo every enemy keeps LOW. Cutscenes use CUTSCENE DETAIL. Hands stay MEDIUM. Other characters change on the next load.",
                                            "Rounder, sharper models up close. Cortana glows. The Chief changes on resume, other characters on the next load.",
                                            "The sharpest, roundest Chief and models up close. Cortana glows. The Chief changes on resume, other characters on the next load." };
 static const char *const wall_levels[] = { "< OFF >", "< CHROME >", "< TINTED CHROME >", "< REAL MAP >", "< GLASS ONLY >" };   /* by stored value (menu.h) */
@@ -364,7 +364,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "OBJECT DETAIL"; *note = level_notes[v->object_detail];
             snprintf(value, cap, "%s", levels[v->object_detail]); break;
         case VROW_CUTSCENE_DETAIL:
-            *label = "CUTSCENE DETAIL"; *note = "The Chief, Cortana and the other cutscene stars in cutscenes; every character in the story cutscenes that load their own scene. Gameplay uses OBJECT DETAIL: Low at PERFORMANCE and BALANCED. Characters change on the next load.";
+            *label = "CUTSCENE DETAIL"; *note = "Cutscene models: Chief, Cortana and Johnson; other characters on a story scene load. In-level scenes keep the loaded characters. LOW: plain Cortana, Foggy Hill (high) shadows unless off. MEDIUM and up: Cortana glow and code rain. Presets: Medium, Medium, High, Super high.";
             snprintf(value, cap, "%s", levels[v->cutscene_detail]); break;
         case VROW_OBJECT_LIGHTING:
             *label = "OBJECT LIGHTING"; *note = lighting_notes[v->object_lighting];

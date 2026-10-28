@@ -13083,7 +13083,7 @@ static void draw_models(int translucent) {
         /* Her halos, inner light and SHADE in the game (her ask 2026-10-27, after the b5 a10b screenshot: "ship them to the game, only at Balanced and above"):
          * OBJECT DETAIL Balanced, Fidelity, Xtreme; Performance keeps the plain look. Her approved values (sh4der_knobs: the knob table's defaults; the ONI
          * DATABASE keeps its live sliders), her near mesh only, not while she fades (as her code rain), no SOLID pass (the viewer's: her tier choice). */
-        const int cortana_fx = CORTANA2 && m->cortana && translucent && (hero_tier >= MODEL_TIER_BALANCED || cinema_mode || cinematic_on) && mode != IMPOSTOR_DRAW_FAR && fade >= 1.0f;   /* Performance: cutscenes too (her decision 2026-10-27: "cutscenes run smoothly on Balanced") */
+        const int cortana_fx = CORTANA2 && m->cortana && translucent && ((cinema_mode || cinematic_on ? cine_tier : hero_tier) >= MODEL_TIER_BALANCED) && mode != IMPOSTOR_DRAW_FAR && fade >= 1.0f;   /* Performance: cutscenes too (her decision 2026-10-27: "cutscenes run smoothly on Balanced") */
         if (cortana_fx) cortana_inner_set(sh4der_knobs());
         build_ctx(m, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);
         if (cortana_fx) cortana_shade_prepare(m, sh4der_knobs(), 0);   /* after build_ctx: it reads her node rows; zero cost beyond 1.0 wu (the distance fade turns it off) */
@@ -13146,7 +13146,7 @@ static void draw_models(int translucent) {
             ? model_tier_cinematic(&m->tier, cine_tier, focal, pl->scale,
                                    shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]),
                                                 shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2])), pl->movie_star || (cinematic_on && !cinema_mode))
-            : (cinema_mode || cinematic_on) ? cine_tier : play_tier;
+            : (cinema_mode || cinematic_on) && m->character ? cine_tier : m->character ? play_tier : hero_tier;
         /* the Chief seated in a gameplay vehicle or the player's death body: Halo's low (model_tier_rider, user ruling 2026-10-24); cutscenes keep the pick above. FIREFIGHT's Chief bots
          * (placement_t.bot) are always Halo's low, whatever OBJECT DETAIL says (her rule 2026-10-25: all bots use low models only; the player's own body keeps its tier) */
         const unsigned rider_tier = model_tier_rider(tier, m->chief && (pl->seated || pl->corpse || pl->bot), cinema_mode || cinematic_on);
@@ -17198,7 +17198,7 @@ static void env_caps_apply(void) {
 static int shadow_setting = -1, shadow_applied = -1;   /* the OBJECT SHADOWS value video_apply_options set, and the one in force */
 static void shadow_cutscene_frame(void) {
     if (shadow_setting < 0) return;
-    const int s = (cinema_mode || cinematic_on) && hero_tier < MODEL_TIER_BALANCED && shadow_setting != 0 ? VIDEO_SHADOW_FOGGY_HILL_HIGH : shadow_setting;
+    const int s = (cinema_mode || cinematic_on) && cine_tier < MODEL_TIER_BALANCED && shadow_setting != 0 ? VIDEO_SHADOW_FOGGY_HILL_HIGH : shadow_setting;
     if (s != shadow_applied) { shadow_options_set(s); shadow_applied = s; }
 }
 
