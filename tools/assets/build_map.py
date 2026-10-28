@@ -136,6 +136,7 @@ def steps(name):
         "campaign": [T + "inspect_campaign.py", *m, "--root", f"mission_{name}", "--lenient-root"],
         # a30: the full package through its campaign_maps module (audit, objects.bin, ai.bin, cameras.bin); every other map the scriptless one
         "campaign-runtime": [T + "convert_campaign.py", *m] + ([] if name in CAMPAIGN else ["--alpha"]),
+        "sfx-use": [T + "sfx_use.py", *m],   # sfx/sfxuse.bin: the response / melee hit sounds this map cannot request (the campaign preload skips them, src/sfx_use.h); after weapons, collision, vehicles, the campaign audit (campaign-runtime) and sfx (sizes in the report)
     }
     if vehicles:   # after models, bitmaps, bsp and anims (it reads their outputs); a map without VEHICLES has no such step
         order = list(table)

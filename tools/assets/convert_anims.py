@@ -876,6 +876,7 @@ def bake_map(antr_tag, graph_names, model_nodes, identity=False):
 
 
 BODY_TRIM_MAPS = MELEE_MAPS   # the maps whose player body graph is baked lean; a10's anims.pak stays byte-identical (tests/test_a10_pak_unchanged.py)
+ACTOR_TRIM_MAPS = MELEE_MAPS - {"a10"}   # the maps whose AI actors' graphs are baked lean (actor_keep); a10 keeps its pak byte for byte
 CRYO_SEAT = "ct-driver"   # the cryo tube (level.c: the seated and exiting Chief of a campaign_cryo_model machine); no vehicle palette names it
 IDLE_NAMES = ("stand pistol idle", "stand rifle idle", "alert pistol idle", "alert rifle idle", "stand unarmed idle", "alert unarmed idle", "first-person idle")   # src/anim.c anim_find_idle
 
@@ -984,6 +985,120 @@ def body_keep(antr, anims, fields, clip_key_rows, index, melee, seat_labels, loc
     return keep
 
 
+# The AI actors' graphs (marine, elite, grunt, jackal, ...) are baked lean too, on ACTOR_TRIM_MAPS.  actor_keep names the clips something can select (its docstring has the OpenCE trace
+# and the port's readers).  The FIREFIGHT hosts keep their actor graphs whole (FIREFIGHT gives any bot any weapon, and the host's roster is not in the scenario): --actor-trim-ff trims
+# them too, --no-actor-trim bakes every map whole.
+CINEMATIC_SEATS = ("stand", "alert", "crouch")   # the seats a baked cutscene's recorded movement names its clip in (build_cinematics.py rp.find_clip: "<seat> <class> idle / move-front / turn-left ...")
+CINEMATIC_ACTIONS = ("idle", "move-front", "move-back", "move-left", "move-right", "turn-left", "turn-right")
+
+
+def actor_keep(antr, anims, fields, clip_key_rows, index, melee, seat_labels, labels):
+    """The clips of an AI actor's graph the port can ever play, as antr animation indices (a set).  `index` is the FULL graph's usable_index, `labels` the lower case weapon
+    labels the map's actors of this graph carry (the actor palette's actv `weapon` label; '' = unarmed is always in).  OpenCE: an actor is created as its actv's unit
+    (actors/actor_definitions.c; units.c unit_new reads the bipd's animation graph) and holds the actv's weapon (actors.c:2440 actor_customize_unit); the unit's animation is chosen by
+    units.c unit_animation_set_state from the seat (stand / alert / crouch / a vehicle seat) and the weapon class whose weapon types name the weapon's label (units.c:8151).
+    The port plays, for an actor, only what its loaders resolve (src/level.c load_anims_graph, and the spawn weapon is the variant's: a campaign map never changes it):
+      1. the unit seats of the map's vehicle palette (`seat_labels`), whole (the rider rows DCVS: the same rule as body_keep), with or without VEHICLES;
+      2. the unit damage table and the stand seat's airborne / landing death clips (DCDA);
+      3. the default idle (anim_find_idle) with its move-front / back / left / right (anim_find_related), the mouth clip;
+      4. per carried label: the stance row's idle / move / airborne (DCWC), the idle's move-back / left / right and crouch-seat idle (anim_find_related / anim_find_in_seat),
+         the fire overlays of that label (DCFA) and the class' melee attack (DCMC);
+      5. what a baked cutscene's recorded movement can name (cinematic_paths.bin is built after this step): every idle / move / turn clip of the stand, alert and crouch seats, any class;
+      6. the `next` closure of all of it.
+    Everything else (reloads, throws, grenades, surprises, the classes no actor of the map carries, the seats of vehicles the map has not) has no reader in the port."""
+    inv = {new: old for old, new in index.items()}
+    names = [a.name for a in anims]
+    keep = set()
+    for seat in antr["units"]:
+        if (seat["label"] or "").lower() not in seat_labels:
+            continue
+        for x in seat["animations"]:
+            keep.add(x["animation"])
+        for cls in seat["weapons"]:
+            for x in cls["animations"]:
+                keep.add(x["animation"])
+    heads = [x["animation"] for x in antr["unit damage"]] + list(stand_seat(antr))
+    keep.update(h for h in heads if h is not None)
+    _, rows = bake_stances(antr, index, airborne=melee)
+    idles = set()
+    for label, clips in rows.items():
+        if label not in labels:
+            continue
+        for k, c in enumerate(clips):
+            if c >= 0:
+                keep.add(inv[c])
+                if k == 0:
+                    idles.add(inv[c])
+    default_idle = -1
+    for n in IDLE_NAMES:
+        found = name_or_permutations(names, n)
+        if found:
+            default_idle = found[0]
+            keep.update(found)
+            break
+    if default_idle < 0:
+        default_idle = next((i for i, a in enumerate(anims) if "idle" in a.name and a.frames > 1 and a.data is not None), -1)
+    if default_idle >= 0:
+        idles.add(default_idle)
+        keep.add(default_idle)
+    for idle in idles:
+        for action in ("move-front", "move-back", "move-left", "move-right"):
+            keep.update(related_clips(names, names[idle], action))
+        keep.update(in_seat_clips(names, names[idle], "crouch"))
+    mouth = mouth_source_clip(antr)
+    if mouth >= 0:
+        keep.add(mouth)
+    fire_blob, fire_rep = bake_fire(antr, anims, fields, index)
+    if fire_rep["with_clips"]:
+        for label, clips in read_fire(fire_blob)["labels"].items():
+            if label in labels:
+                keep.update(inv[c] for c in clips if c >= 0)
+    if melee:
+        melee_blob, melee_rep = bake_melee(antr, anims, fields, clip_key_rows, index)
+        if melee_rep["with_clips"]:
+            keep.update(inv[c] for label, c in read_melee(melee_blob)["labels"].items() if label in labels and c >= 0)
+    for seat in antr["units"]:   # 5: the baked cutscenes' recorded movement
+        if (seat["label"] or "").lower() not in CINEMATIC_SEATS:
+            continue
+        for cls in seat["weapons"]:
+            for x in cls["animations"]:
+                a = x["animation"]
+                if a is not None and 0 <= a < len(names) and names[a].split("%")[0].rsplit(" ", 1)[-1] in CINEMATIC_ACTIONS:
+                    keep.add(a)
+    keep = {c for c in keep if c is not None and c in index}
+    todo = list(keep)
+    while todo:   # the permutation chains: a clip's `next`
+        nxt = anims[todo.pop()].next
+        if nxt is not None and nxt in index and nxt not in keep:
+            keep.add(nxt)
+            todo.append(nxt)
+    return keep
+
+
+def actor_graph_labels(scn):
+    """antr tag index -> the lower case weapon labels the scenario's actor palette (and each variant's major variant) gives actors of that graph; '' (unarmed) is added by the caller.
+    The campaign's spawn rows name only these variants (src/level.c spawn: weapon_variant(s->variant_tag), tools/assets/export_weapons.py variant_records walks the same palette)."""
+    out = {}
+    seen = set()
+    todo = [e["reference"] for e in scn["actor palette"] if e["reference"]]
+    while todo:
+        dep = todo.pop()
+        if dep.tag.index in seen:
+            continue
+        seen.add(dep.tag.index)
+        a = dep.tag.node
+        if a["major variant"]:
+            todo.append(a["major variant"])
+        unit = a["unit"].tag.node if a["unit"] else None
+        graph = unit["animation graph"] if unit is not None else None
+        if graph is None or not graph.tag:
+            continue
+        weap = a["weapon"]
+        label = ((weap.tag.node["label"] or "") if weap else "").lower()
+        out.setdefault(graph.tag.index, set()).add(label)
+    return out
+
+
 # TP2b (FIREFIGHT's third person Chief; Halo: DCE DEPARTURE): the clips of the player's graph the lean body graph leaves out and FIREFIGHT plays, in their own file assets_build/<map>/ffbody.bin
 # ('DCFB' | antr u32 | a DCN2 of the same node tree holding only them; src/level.c ff_body_merge appends it to the graph for a FIREFIGHT run, src/anim.c anim_set_append). The campaign never reads it, so its
 # headroom is untouched (the lead's ruling 2026-10-25). Maps: FIREFIGHT's hosts (src/level.c ff_hosts; ffmaw copies d40's folder).
@@ -1035,6 +1150,7 @@ def actor_palette_bipeds(scn):
 def main(argv):
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
     melee = name in MELEE_MAPS or "--melee" in argv
+    actor_trim = name in ACTOR_TRIM_MAPS and "--no-actor-trim" not in argv and (name not in FIREFIGHT_BODY_MAPS or "--actor-trim-ff" in argv)   # the AI actors' graphs lean (actor_keep)
     trim = name in BODY_TRIM_MAPS and "--no-body-trim" not in argv   # the player's body graph lean (body_keep); --no-body-trim: the whole graph as before   # the AI melee clips (DCMC): a map that ports them; every other map's pak stays as it was
     root = ht.ROOT / "assets_build" / name
     m = ht.load_map(name)
@@ -1111,11 +1227,15 @@ def main(argv):
         return decoded[at]
 
     palette_labels = {(seat["label"] or "").lower() for e in scn["vehicle palette"] for seat in e["name"].tag.node["seats"] if seat["label"]} - {"stand", "crouch"}
+    actor_labels = actor_graph_labels(scn)   # antr tag -> the weapon labels its actors carry on this map
     keep_of = {}   # antr tag -> the clips of the player's body graph that are baked (body_keep); None: the whole graph
 
     def keep_for(at):
         """The player's graph of a BODY_TRIM_MAPS map is baked lean when no AI actor and no biped but the player's (cyborg, cyborg_unarmed) uses it (the cyborg is the Chief, never an
         actor: tests/test_body_graph_trim.py checks every built map).  Every table of that graph is then indexed through index_of."""
+        if at not in keep_of and actor_trim and at in actor_labels and at not in player_graphs and at in {t.node["animation graph"].tag.index for t in actor_units}:
+            keep_of[at] = actor_keep(by_index[at].node, clips_of(at), clip_fields(pak[at][1]), clip_keys(pak[at][1]), usable_index(clips_of(at)), melee, palette_labels,
+                                     actor_labels[at] | {""})
         if at not in keep_of:
             lean = (trim and at in player_graphs and len(by_index[at].node["unit damage"])
                     and at not in {t.node["animation graph"].tag.index for t in actor_units}
