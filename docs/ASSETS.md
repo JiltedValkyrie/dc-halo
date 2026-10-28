@@ -186,6 +186,9 @@ Models: best LOD only, one object per part `G<geometry>_P<part>`; the lowest LOD
 Level: undecimated chunks, one object per `C<cluster>_M<material>`; baked lightmap colour comes from the nearest original vertex; keep chunk outlines or cracks appear. Imported chunks skip the automatic decimation.
 Round trip tested: re-importing the unchanged export gives identical triangle and vertex counts.
 
+**A hand-made mesh carries no game texture** (her rule 2026-10-27). An imported model OBJ is geometry, UVs and normals plus, at most, a material NAME; the `.mtl` and any image beside it are never read by a build (`import_3d.parse_obj` skips `mtl`, `usemtl` and `map_Kd`; 84 of the 392 `map_` lines of today's `.mtl` files point at images that are not there and nothing notices). The game texture of an imported part is the original part's own shader and bitmap: `model_overrides` replaces the vertices and triangles of the part `G<g>_P<p>` and keeps its shader index, so Halo's rock shader (or whatever the model has) is applied from the staged map data at build time. Do not copy a texture file into `import/3d`; a stray image there is harmless and ignored (the only images the importer ever reads are the explicit `textures/<name>_<tag>.png` replacements above, which are texture edits, not mesh textures).
+The far versions follow the same convention: `<name>_far.obj` (far geometry of a vehicle cut), `<name>_arena.obj` (OUTPOST / FIREFIGHT arena tier, `models_a.pak`) and `<name>_xfar.obj` (the far-far prop tier, `models_x.pak`, docs/PERF_NOTES.md "Far-far props"). A `_xfar.obj` whose objects carry no `G<g>_P<p>` name is part 0 of EVERY geometry of the model (one rock for the five permutations of a boulder).
+
 ### Per-map folders, textures and the override manifest (map editor)
 
 The map editor (right-click a model, File menu) drives the same tools for any map. `import_3d.export_root(map)` / `import_root(map)`:
