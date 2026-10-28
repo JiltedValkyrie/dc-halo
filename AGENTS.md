@@ -37,7 +37,7 @@ Always caveman talk. Not use regular talk. We want save token help make code bet
 
 ## Versioning
 
-- Versioning: see [docs/VERSIONING.md](docs/VERSIONING.md). MAJOR.MINOR.PATCH in `src/version.h` is the campaign progress in percent (v0.3.8 = 38 %) and changes only on the user's decision; the build number counts images made at that exact version (`docs/BUILDS.md`, `tools/build_number.py`), not commits; the hash comes from git; a `-dirty` image never goes to a tester.
+- Versioning: see [docs/VERSIONING.md](docs/VERSIONING.md). MAJOR.MINOR.PATCH in `src/version.h` is the campaign progress in percent (v0.3.8 = 38 %) and is changed only by dc-halo-lead (the user's ruling 2026-10-28) from the progress of the ported OpenCE Campaign; deviations from OpenCE Campaign (FIREFIGHT, OUTPOST, menus, tools) do not count; the build number counts images made at that exact version (`docs/BUILDS.md`, `tools/build_number.py`), not commits; the hash comes from git; a `-dirty` image never goes to a tester.
 
 ## Numbered images only, no dev builds
 
