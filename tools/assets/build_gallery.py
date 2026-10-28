@@ -333,8 +333,14 @@ def build_iso_entry(entry, assets, raw_budget_kb, variants=None):
     return mapname, tag.index, blob, stats, maps, upgrades
 
 
+def anim_pak_path(assets, mapname):
+    """A FIREFIGHT host's anims_ff.pak (the whole AI graphs; its anims.pak is trimmed to what the campaign plays, convert_anims.py actor_keep) when built, else anims.pak."""
+    whole = Path(assets) / mapname / "anims_ff.pak"
+    return whole if whole.is_file() else Path(assets) / mapname / "anims.pak"
+
+
 def map_anim_table(assets, mapname):
-    d = (Path(assets) / mapname / "anims.pak").read_bytes()
+    d = anim_pak_path(Path(assets), mapname).read_bytes()
     return {k: d[o:o + s] for k, o, s in (struct.unpack_from("<III", d, 8 + i * 12) for i in range(struct.unpack_from("<I", d, 4)[0]))}
 
 
@@ -496,7 +502,7 @@ def build_package_entry(entry, assets):
 # ---------------------------------------------------------------- animations
 def anim_rows(assets, mapname, model_tag, ids):
     """[(key, blob)] for the model: its rig row (the graph's tag renumbered) and the graph; [] when the map has none."""
-    p = assets / mapname / "anims.pak"
+    p = anim_pak_path(assets, mapname)
     if not p.is_file():
         return []
     d = p.read_bytes()

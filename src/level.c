@@ -780,6 +780,17 @@ static int env_refl = VIDEO_REFL_MEDIUM, vehicle_refl = VIDEO_REFL_MEDIUM, armou
 /* Every glass (level, objects, vehicles) follows WALL + GLASS SHINE (menu.h video_wall_glass, user 2026-10-21: glass matters more than wall shine):
  * 0 the tint only, 1 the chrome picture, 2 the real map. GLASS ONLY: walls OFF, glass chrome. */
 static int glass_refl = 1;
+/* SPHERE MAP CAP (her decision 2026-10-27, Dreamcast VRAM / fill): in gameplay no real sphere map on walls, glass or vehicles: WALL + GLASS SHINE REAL MAP draws as TINTED
+ * CHROME (the matcap, no sphere), real glass as glass chrome, VEHICLE REFLECTIONS MEDIUM / FULL (real, near / all) as BASIC (the chrome of the vehicle you ride): the
+ * Balanced preset's most. Baked cutscenes and the ONI DATABASE viewer keep the setting; the Chief's armour and visor and the enemies' sheen are not capped.
+ * env_caps_apply puts the cap on or off from the values video_apply_options read (env_refl_set ...); load_assets calls it again (cinema_mode may have changed). */
+static int env_refl_set = VIDEO_REFL_MEDIUM, glass_refl_set = 1, vehicle_refl_set = VIDEO_REFL_MEDIUM;
+static void env_caps_apply(void) {
+    const int full = cinema_mode || gallery_on;
+    env_refl = !full && env_refl_set == VIDEO_REFL_FULL ? VIDEO_REFL_MEDIUM : env_refl_set;
+    glass_refl = !full && glass_refl_set > 1 ? 1 : glass_refl_set;
+    vehicle_refl = !full && vehicle_refl_set > VIDEO_REFL_BASIC ? VIDEO_REFL_BASIC : vehicle_refl_set;
+}
 static const env_probe_t *env_probe_for(int entry);   /* the matcap's reflection map copies (defined with the world reflection) */
 static float matcap_cap = 1e30f;   /* the wall matcap pass's reach the vertex budget allows (draw_world_reflections) */
 
@@ -1141,9 +1152,19 @@ static uint32_t frame_upload_us, prof_submit_us, prof_wait_us, prof_worst_ms;
 #define XF_PAD32(n) (((size_t)(n) + 31u) & ~(size_t)31u)
 /* The per-chunk transform buffers load_assets allocates last (xf, xf_out, xf_argb, xf_scr, chunk_order), sized as it sizes them. The body leaves this much heap
  * free: a30_a ended its load at "cyborg" with these allocations refused, and that failure takes the whole level with it. */
-static size_t render_buffer_bytes(void) {
-    const size_t v = max_part_vertices > max_chunk_vertices ? max_part_vertices : max_chunk_vertices;
+static size_t render_buffer_bytes_for(size_t v) {
     return v * XF_STRIDE * sizeof(float) + v + XF_PAD32(v * sizeof(uint32_t)) + XF_PAD32(v * 4 * sizeof(float)) + ((size_t)counts[2] + 1) * sizeof(chunk_key_t) + 4096;
+}
+static size_t render_buffer_bytes(void) {
+    return render_buffer_bytes_for(max_part_vertices > max_chunk_vertices ? max_part_vertices : max_chunk_vertices);
+}
+static uint32_t render_buffer_verts, render_buffer_chunks;   /* what xf .. chunk_order hold now (render_buffers_alloc), 0: none */
+/* The render buffer bytes the heap must still give: all of them when none are held or when they must grow (render_buffers_alloc frees the held ones and asks
+ * for the whole new size, which a fragmented heap may not give from the freed pieces), 0 while the held ones are big enough. */
+static size_t render_buffer_missing(void) {
+    const size_t v = max_part_vertices > max_chunk_vertices ? max_part_vertices : max_chunk_vertices;
+    if (!render_buffer_verts) return render_buffer_bytes();
+    return v > render_buffer_verts || counts[2] > render_buffer_chunks ? render_buffer_bytes_for(v) : 0;
 }
 /* PERF_PLAN phase 0 culling counters: the *_f values are the last completed frame's, shown on the VERBOSE CULL row. */
 static uint32_t prof_portal_overruns, prof_rect_rejected, prof_rect_bypassed, prof_clip_emit, prof_ai_ticks;
@@ -1968,6 +1989,22 @@ static void firefight_bsp_arena_after_models(void) {
 static void free_render_buffers(void) {
     free(xf); free(xf_out); free(xf_argb); free(xf_scr); free(chunk_order);
     xf = NULL; xf_out = NULL; xf_argb = NULL; xf_scr = NULL; chunk_order = NULL;
+    render_buffer_verts = render_buffer_chunks = 0;
+}
+/* The five render buffers for v vertices and this BSP's chunks. RAM (her a30 / b30 reports 2026-10-27; RAM_DEGRADE_LADDER.md "a30_a: Out of RAM: render buffers"): load_assets
+ * takes them right after the BSP's chunks are known, before the models, the body, the textures and the optional steps, so a heap that runs short refuses an optional
+ * thing (shadow proxies, cards) and not the buffers; the end of the load only grows them when a model part has more vertices than the biggest chunk. 1: held. */
+static int render_buffers_alloc(uint32_t v) {
+    if (xf && xf_out && xf_argb && xf_scr && chunk_order && render_buffer_verts >= v && render_buffer_chunks >= counts[2]) return 1;
+    free_render_buffers();
+    xf = memalign(32, (size_t)v * XF_STRIDE * sizeof(float));   /* 32 B records: one per cache line */
+    xf_out = malloc(v ? v : 1);
+    xf_argb = memalign(32, XF_PAD32((size_t)v * sizeof(uint32_t)));
+    xf_scr = memalign(32, XF_PAD32((size_t)v * 4 * sizeof(float)));
+    chunk_order = malloc((counts[2] + 1) * sizeof(chunk_key_t));
+    if (!(xf && xf_out && xf_argb && xf_scr && chunk_order)) return 0;
+    render_buffer_verts = v; render_buffer_chunks = counts[2];
+    return 1;
 }
 /* H2b (Halo: DCE DEPARTURE, docs/plans/H2B_WAR_GAMES.md): a FIREFIGHT run on a Halo 2 arena appends its own textures (bsp/<name>.h2bm, a DCBM pak with ids above the
  * host's tags) after the host's entries, once per index load; upload_texture reads them from that file. A Halo CE arena has no .h2bm, the campaign never gets here,
@@ -1993,6 +2030,10 @@ static void h2_arena_textures_prepare(const char *name) {
     h2_pak_file = f;
     printf("H2 ARENA %s: %lu textures\n", name, (unsigned long)n);
 }
+/* The tag index must be (re)read: none open, or a campaign load gave its names back (tag_names_drop): every loader reads names. */
+static int tag_index_needs_open(void) { return !asset_tag_count() || asset_tag_names_dropped(); }
+static void xfar_load_meshes(void);
+static void xfar_load_cards(void);
 static int load_assets(const char *name) {
     char path[96];
     if (ram32_active((uint32_t)HW_MEMSIZE))   /* one row a load, only on a 32 MB mod console (ram32.h): what it lifts */
@@ -2121,6 +2162,11 @@ static int load_assets(const char *name) {
             if (chunks[i].hi[k] > cluster_hi[chunks[i].cluster][k]) cluster_hi[chunks[i].cluster][k] = chunks[i].hi[k];
         }
     }
+    if (!render_buffers_alloc(max_chunk_vertices > max_part_vertices ? max_chunk_vertices : max_part_vertices)) {   /* early: see render_buffers_alloc */
+        printf("Render buffers: refused right after the BSP (%lu KB free, %lu KB needed): retried at the end of the load\n",
+               (unsigned long)(sys_free_ram() / 1024), (unsigned long)(render_buffer_bytes() / 1024));
+        free_render_buffers();
+    }
     snprintf(path, sizeof(path), "%s/bsp/%s.dcv", map_root(), name);
     const uint64_t t_dcv = timer_us_gettime64();
     {
@@ -2233,7 +2279,7 @@ static int load_assets(const char *name) {
     snprintf(path, sizeof(path), "%s/bsp/%s.dcw", map_root(), name);
     LOAD_FILE("water dcw", water_load(path));   /* optional: the BSP's water media (water.h): footsteps and material effects under water */
     LOAD_FILE("attachments att", att_load(name));   /* bsp/<name>.att, optional: without it no attachment emitters (steam, fire, smoke) */
-    if (!asset_tag_count()) LOAD_FILE("tagindex", asset_tagindex_open(map_file("tagindex.bin")));
+    if (tag_index_needs_open()) LOAD_FILE("tagindex", asset_tagindex_open(map_file("tagindex.bin")));
     resolve_fx_sheets();
     shield_fx_state = 0;   /* shield.bin is per map */
     if (!map_data()->loaded) LOAD_FILE("map.bin", map_data_load());   /* the campaign start already read it (below), so the tags are set whether or not it is read here */
@@ -2259,6 +2305,7 @@ static int load_assets(const char *name) {
     if (firefight_mode) firefight_bsp_arena_before_models();   /* 69 ARENA: the barrier's headers, the vehicles, the scenery collision of a BSP arena */
     if (load_models(name) < 0)
         return -1;
+    xfar_load_meshes();   /* XFAR: the far-far props' meshes (gameplay only, optional; the cards after every texture, below) */
     if (firefight_mode) firefight_bsp_arena_after_models();   /* ... its props as objcoll instances and the arena's hook over the level's collision */
     load_phase("models");
     dyn_bind();   /* the dynamic lights' placements and creation poses (the static placements exist now) */
@@ -2358,6 +2405,7 @@ static int load_assets(const char *name) {
         resolve_card_requests();
     }
     load_phase("model tex/cards");
+    xfar_load_cards();   /* XFAR: the tree cards take only the VRAM the HUD, the world and the models left (XFAR_VRAM_RESERVE kept) */
     fit_short = !cinema_mode && !fit_room(FIT_SLACK);   /* weapons and effects picked up or fired later upload lazily, mid-game, and nothing may free then */
     loading_textures = 0;
     cc_copies_decide();
@@ -2365,11 +2413,7 @@ static int load_assets(const char *name) {
 
     if (max_part_vertices > max_chunk_vertices)
         max_chunk_vertices = max_part_vertices;
-    xf = memalign(32, (size_t)max_chunk_vertices * XF_STRIDE * sizeof(float));   /* 32 B records: one per cache line */
-    xf_out = malloc(max_chunk_vertices);
-    xf_argb = memalign(32, XF_PAD32((size_t)max_chunk_vertices * sizeof(uint32_t)));
-    xf_scr = memalign(32, XF_PAD32((size_t)max_chunk_vertices * 4 * sizeof(float)));
-    chunk_order = malloc((counts[2] + 1) * sizeof(chunk_key_t));
+    render_buffers_alloc(max_chunk_vertices);   /* held since the BSP: grown only when a model part needs more */
     /* (the OpenCE mover loaded right after the collision tables above: it is no longer the last load that a short heap declines) */
     shadow_proxy_attach_all();   /* the characters' shadow proxies: after the mover took its share, each only if the reserve stays free (shadow_proxy_attach) */
     if(xf && xf_out && xf_argb && xf_scr && chunk_order && campaign_mode) sample_resource_peaks();
@@ -2444,7 +2488,7 @@ static int load_assets_firefight(const char *name) {
     gameplay_set_body_test(body_test_slot);
     gameplay_set_move_actor(actor_move_slot); ai_set_body_trace_actor(ai_body_trace_actor);   /* actor_move_slot falls back to actor_move: the analytic hook through coll_trace */
     vehicle_combat_register();
-    if (!asset_tag_count()) LOAD_FILE("tagindex", asset_tagindex_open(map_file("tagindex.bin")));
+    if (tag_index_needs_open()) LOAD_FILE("tagindex", asset_tagindex_open(map_file("tagindex.bin")));
     resolve_fx_sheets();
     shield_fx_state = 0;
     if (md->loaded && md->hud_sounds[0] != WPN_NONE) hud_sound_set_tags(md->hud_sounds);
@@ -2520,11 +2564,7 @@ static int load_assets_firefight(const char *name) {
     cc_copies_decide();
     load_phase("fit room");
     if (max_part_vertices > max_chunk_vertices) max_chunk_vertices = max_part_vertices;
-    xf = memalign(32, (size_t)max_chunk_vertices * XF_STRIDE * sizeof(float));
-    xf_out = malloc(max_chunk_vertices);
-    xf_argb = memalign(32, XF_PAD32((size_t)max_chunk_vertices * sizeof(uint32_t)));
-    xf_scr = memalign(32, XF_PAD32((size_t)max_chunk_vertices * 4 * sizeof(float)));
-    chunk_order = malloc((counts[2] + 1) * sizeof(chunk_key_t));
+    render_buffers_alloc(max_chunk_vertices);
     shadow_proxy_attach_all();
     if (xf && xf_out && xf_argb && xf_scr && chunk_order) sample_resource_peaks();
     if (!(xf && xf_out && xf_argb && xf_scr && chunk_order)) {
@@ -2577,6 +2617,7 @@ static void unload_bsp(void) {
     portal_adj_items = NULL; memset(portal_adj_start, 0, sizeof(portal_adj_start));
     free(leaf_clusters); leaf_clusters = NULL; leaf_cluster_count = 0;
     bsp = NULL; material_texture = NULL; xf = NULL; xf_out = NULL; xf_argb = NULL; xf_scr = NULL;
+    render_buffer_verts = render_buffer_chunks = 0;   /* render_buffers_alloc: none held */
     material_detail_texture = NULL; material_env_texture = NULL; detail_layers = NULL; world_env = NULL;
     chunk_order = NULL; chunk_order_count = 0;
     pvs = NULL; pvs_count = pvs_words = 0; chunk_owner = NULL;
@@ -4259,6 +4300,16 @@ static const char *const HERO_MODELS[] = {
     CORTANA_MODEL_NAME, CORTANA_ENHANCED_MODEL_NAME, "characters\\captain\\captain", CHIEF_MODEL_NAME,
     "scenery\\halo\\halo",
 };
+/* The tag names the game still asks for after a campaign load (tag_names_drop): HERO_MODELS (corpse_fade_alpha, cine_held_card_test), the cryo tube
+ * (campaign_cryo_model, the a10 cryo choreography each frame) and the oxy tank (stuck_watch_doors, VERBOSE). Every other caller runs while a load runs (the
+ * index is read whole again then: tag_index_needs_open) or only prints a name ("?" without it). */
+#define CRYOTUBE_MODEL_NAME "levels\\a10\\devices\\cryotube\\cryotube"
+#define OXY_TANK_MODEL_NAME "levels\\a10\\devices\\h oxy tank\\h oxy tank"
+static int tag_name_runtime(const char *name) {
+    for (unsigned h = 0; h < sizeof(HERO_MODELS) / sizeof(HERO_MODELS[0]); h++)
+        if (!strcmp(name, HERO_MODELS[h])) return 1;
+    return !strcmp(name, CRYOTUBE_MODEL_NAME) || !strcmp(name, OXY_TANK_MODEL_NAME);
+}
 /* Cortana is two retail models of one rig: a10 / d40 draw characters\cortana\cortana, b40 / c40 characters\cortana\halo_enhanced\halo_enhanced (byte identical node and
  * marker tables; tools/assets/apply_preferred_models.py builds the Halo 2 package onto both). Everything keyed on "is Cortana" asks this. */
 static int is_cortana_model_name(const char *name) {
@@ -4437,7 +4488,13 @@ typedef struct {
     texanim_model_hdr_t ta_hdr;
     texanim_layer_t *ta_layer;   /* the extra layers (texanim.h; gallery.pak blobs only), NULL none */
     uint8_t ta_layer_count;
+    void *xfar;    /* XFAR (xfar_load): this far scenery model's far-far mesh (a model_t of models_x.pak), NULL none */
+    void *xcard;   /* XFAR: its cross-4 card (an xfar_card_t of xfar_cards.pak), NULL none */
+    uint8_t xfar_self;   /* XFAR: a light prop whose own mesh reaches XFAR_WU (a size 0 row of models_x.pak) */
 } model_t;
+typedef struct { float hw, h, base_z, cx, cy; pvr_ptr_t mem; uint32_t bytes; pvr_poly_hdr_t hdr; } xfar_card_t;   /* XFAR: a tree's cross-4 card (xfar_load) */
+#define XFAR_WU 50.0f   /* XFAR: the far-far props' reach (xfar_on), the same 50 wu as the enemies' awake range */
+#define XFAR_RAM_MARGIN (512u * 1024u)   /* XFAR: a far-far mesh loads only while the heap keeps this much */
 /* The rest of what shadow.h shadow_character_class asks of a MODEL (by its tag name): the crew kinds, Johnson's own model (d40), the enemies (Covenant, Flood, sentinels, the
  * engineer) and the lifepod. Set where shadow_hero_kind is. */
 /* The shadow proxy pak of the map (shadow_proxy.pak beside models.pak, tools/assets/shadow_proxy.py): ONE row (about 2.4 KB) per character model the level loads, read when the
@@ -4558,6 +4615,17 @@ static FILE *arena_pak;           /* models_a.pak (OUTPOST / FIREFIGHT only, are
 static uint32_t *arena_index;     /* arena_count rows of MODEL_TIER_PAK_WORDS */
 static uint32_t arena_count;
 static void tier_pak_close(void);
+/* RAM LADDER L2 (docs/plans/RAM_DEGRADE_LADDER.md "L2 character tier cap", her pick 2026-10-27 for the a30 OBJECT DETAIL Balanced out-of-memory): on these maps at Balanced
+ * the enemies' characters load their base (Performance) blob instead of models_b.pak's; allies, the Chief, Cortana and every other tier keep theirs. Same tag: the same
+ * nodes, markers, animation and shaders; only the near mesh is the lighter one. Latched per load by load_models (ram_l2_char_base). */
+static const char *const RAM_L2_MAPS[] = { "a30" };
+static int ram_l2_char_base;
+static int campaign_enemy_model_name(const char *name) {
+    static const char *const kinds[] = { "characters\\elite", "characters\\grunt", "characters\\jackal", "characters\\hunter", "characters\\flood", "characters\\sentinel",
+                                         "characters\\engineer" };
+    for (size_t k = 0; name && k < sizeof(kinds) / sizeof(kinds[0]); k++) if (!strncmp(name, kinds[k], strlen(kinds[k]))) return 1;
+    return 0;
+}
 static model_t *viewmodel;   /* first-person pistol, one of models[] */
 static model_t *armsmodel;   /* first-person hands, animated by the pistol's graph */
 #define FP_KINDS WPN_TYPES      /* first-person rigs loaded: every kind the map's weapons.bin lists with a first person model */
@@ -4923,9 +4991,11 @@ static void free_cards(model_t *m) {
     m->card = NULL;
 }
 
+static void xfar_free(model_t *m);
 static void free_model(model_t *m) {
     free(m->proxy_row); m->proxy_row = NULL;
     if (m->shared_mesh) { free(m->rig); return; }   /* the mesh, textures and tables belong to the model it copies */
+    xfar_free(m);
     free_cards(m);
     free(m->data); free(m->tex); free(m->kind); free(m->cull); free(m->num_limit); free(m->cc); free(m->num_digit); free(m->num_base); free(m->num_frames); free(m->num_first); free(m->detail); free(m->env); free(m->rig); free(m->node_c); free(m->node_r); free(m->part_nodes);
     free(m->ta); free(m->ta_of); free(m->ta_fn); free(m->ta_layer);   /* texanim.h (load_model_texanim) */
@@ -4938,6 +5008,7 @@ static void cryo_choreo_reset(void);
 
 static void unload_models(void) {
     cryo_choreo_reset();
+    ram_l2_char_base = 0;   /* RAM LADDER L2 latches per load: never into the viewer or the next map */
     placed_resident_count = 0;   /* the bodies' models go with the BSP (actor_death_reset below empties the pool) */
     for (uint32_t i = 0; i < model_count; i++) {
         free_model(&models[i]);
@@ -5050,7 +5121,8 @@ static void open_anims(void) {
     if (anim_pak) return;
     uint32_t head[2];
     loading_show("Opening animation index","anims.pak");
-    anim_pak = fopen(map_file("anims.pak"), "rb");
+    anim_pak = firefight_mode ? fopen(map_file("anims_ff.pak"), "rb") : NULL;   /* FIREFIGHT / OUTPOST: the whole AI graphs (the campaign's anims.pak is trimmed to the clips its maps play; 6f, 2026-10-27) */
+    if (!anim_pak) anim_pak = fopen(map_file("anims.pak"), "rb");
     if (!anim_pak || !read_at(anim_pak, 0, head, 8) || memcmp(head, "DCAP", 4) || head[1] > 256 ||
         !(anim_table = malloc(head[1] * 12 + 4)) || !loading_read(anim_pak, 8, anim_table, head[1] * 12)) {
         if (anim_pak) fclose(anim_pak);
@@ -5467,7 +5539,7 @@ static void model_row(FILE *pakf, const uint32_t *table, uint32_t slot, int base
      * tier and is what draw_models draws for it (model_t.ff_low_far), so the heavier near mesh of a side pak would only cost RAM. Same tag, so the same nodes, markers, regions,
      * permutations and shaders: animation, the weapon in the hand and the textures are unchanged; the cards were baked from this blob. The allies and the player's body keep
      * OBJECT DETAIL's tier; the campaign is unchanged. (elite_special's OUTPOST row is in models_a.pak, read above: convert_models.py OUTPOST_SLOT_LODS.) */
-    const int enemy_low = firefight_mode && ff_roster_enemy_model(asset_tag_name(tag));
+    const int enemy_low = (firefight_mode && ff_roster_enemy_model(asset_tag_name(tag))) || (ram_l2_char_base && !gallery_on && campaign_enemy_model_name(asset_tag_name(tag)));   /* + RAM LADDER L2 (never the viewer) */
     const int k = tier_pak && !base && !enemy_low ? model_tier_pak_find(tier_index, tier_index_count, tag) : -1;
     if (k >= 0) {
         const uint32_t *r = tier_index + (uint32_t)k * MODEL_TIER_PAK_WORDS;
@@ -5669,6 +5741,91 @@ static void hold_weapon(FILE *pakf, const uint32_t *table, uint32_t mcount, int1
 }
 
 /* load_model of models.pak row `slot` (model_row picks the side pak blob) */
+/* XFAR loads (see xfar_on): models_x.pak (a DCMT side pak, {tag, offset, size, base crc} rows; 6f's convert_models.py) holds the far-far meshes, xfar_cards.pak ('DCXP',
+ * {tag, offset, size} rows, blobs as 'DCXC': a 64 B header, then the PVR texture of the impostor encoding) the tree cards; the tag is the near model's. Gameplay only (not
+ * FIREFIGHT, cutscenes or the viewer); a mesh only while the heap keeps XFAR_RAM_MARGIN, a card only while VRAM keeps XFAR_VRAM_RESERVE; anything missing: today's look. */
+#define XFAR_VRAM_RESERVE (256u * 1024u)
+static void xfar_free(model_t *m) {
+    if (m->xfar) { free_model((model_t *)m->xfar); free(m->xfar); m->xfar = NULL; }
+    if (m->xcard) { xfar_card_t *c = (xfar_card_t *)m->xcard; if (c->mem) pvr_mem_free(c->mem); free(c); m->xcard = NULL; }
+}
+static int load_model(model_t *m, const model_row_t *row);
+static void xfar_load_meshes(void) {
+    if (!campaign_mode || firefight_mode || cinema_mode || gallery_on || !models) return;
+    unsigned meshes = 0, selfs = 0;
+    size_t ram = 0;
+    uint32_t head[2];
+    FILE *f = fopen(map_file("models_x.pak"), "rb");
+    if (f && read_at(f, 0, head, 8) && !memcmp(head, "DCMT", 4) && head[1] && head[1] <= 1024) {
+        uint32_t *rows = malloc((size_t)head[1] * MODEL_TIER_PAK_WORDS * 4);
+        if (rows && loading_read(f, 8, rows, (size_t)head[1] * MODEL_TIER_PAK_WORDS * 4))
+            for (uint32_t i = 0; i < model_count; i++) {
+                model_t *m = &models[i];
+                if (m->shared_mesh || m->xfar || m->character || !m->data) continue;
+                const int k = model_tier_pak_find(rows, head[1], m->tag);
+                if (k < 0) continue;
+                const uint32_t *r = rows + (uint32_t)k * MODEL_TIER_PAK_WORDS;
+                if (!r[2]) { m->xfar_self = 1; selfs++; continue; }   /* a light prop: its own mesh reaches XFAR_WU, nothing to load */
+                if (sys_free_ram() < (size_t)r[2] + XFAR_RAM_MARGIN) { printf("XFAR: RAM short (%lu KB free): no more far-far meshes\n", (unsigned long)(sys_free_ram() / 1024)); break; }
+                model_t *x = calloc(1, sizeof(model_t));
+                const model_row_t row = { f, r[1], r[2], r[3], MODEL_TIER_PAK_ARENA };
+                if (!x || load_model(x, &row) < 0) { if (x) { free_model(x); free(x); } continue; }
+                x->tag = m->tag;
+                m->xfar = x;
+                meshes++; ram += r[2];
+            }
+        free(rows);
+    }
+    if (f) fclose(f);
+    if (meshes || selfs) printf("XFAR: %u far-far meshes (%lu KB RAM), %u props on their own mesh, out to %.0f wu\n", meshes, (unsigned long)(ram / 1024), selfs, (double)XFAR_WU);
+}
+static void xfar_load_cards(void) {
+    if (!campaign_mode || firefight_mode || cinema_mode || gallery_on || !models) return;
+    unsigned cards = 0;
+    size_t vram = 0;
+    uint32_t head[2];
+    FILE *f = fopen(map_file("xfar_cards.pak"), "rb");
+    if (f && read_at(f, 0, head, 8) && !memcmp(head, "DCXP", 4) && head[1] && head[1] <= 256) {
+        uint32_t *rows = malloc((size_t)head[1] * 12);
+        if (rows && loading_read(f, 8, rows, (size_t)head[1] * 12))
+            for (uint32_t i = 0; i < model_count; i++) {
+                model_t *m = &models[i];
+                if (m->shared_mesh || m->xfar || m->xcard || m->xfar_self || m->character || !m->data) continue;
+                uint32_t k = 0;
+                while (k < head[1] && rows[k * 3] != m->tag) k++;
+                if (k == head[1] || rows[k * 3 + 2] < 64 || rows[k * 3 + 2] > 256u * 1024u) continue;
+                const uint32_t size = rows[k * 3 + 2];
+                uint8_t *blob = memalign(32, (size + 31) & ~31u);
+                uint16_t h16[8];
+                float fl[5];
+                uint32_t tex_offset = 0, tex_bytes = 0;
+                if (!blob || !loading_read(f, rows[k * 3 + 1], blob, size) || memcmp(blob, "DCXC", 4)) { free(blob); continue; }
+                memcpy(h16, blob + 4, 16); memcpy(fl, blob + 20, 20); memcpy(&tex_offset, blob + 44, 4); memcpy(&tex_bytes, blob + 48, 4);
+                const uint32_t bytes = (tex_bytes + 31) & ~31u;
+                xfar_card_t *c = NULL;
+                if (h16[0] != 1 || tex_offset < 64 || tex_offset > size || tex_bytes > size - tex_offset || pvr_mem_available() < bytes + XFAR_VRAM_RESERVE ||
+                    !(c = calloc(1, sizeof(*c))) || !(c->mem = pvr_mem_malloc(bytes))) { free(c); free(blob); continue; }
+                memset(blob + size, 0, ((size + 31) & ~31u) - size);
+                pvr_txr_load(blob + tex_offset, c->mem, bytes);   /* the DMA reads the alignment padding too */
+                free(blob);
+                pak_texture e;
+                memset(&e, 0, sizeof(e));
+                e.side = h16[2]; e.fmt = (uint8_t)h16[4]; e.flags = (uint8_t)h16[5]; e.mips = (uint8_t)h16[6];
+                gpu_texture t;
+                memset(&t, 0, sizeof(t));
+                t.mem = c->mem;
+                make_headers(&t, &e);
+                c->hdr = t.tr;   /* 1-bit alpha on the translucent list, as the cards (draw_cards); a fade rides the vertex alpha */
+                c->hw = fl[0]; c->h = fl[1]; c->base_z = fl[2]; c->cx = fl[3]; c->cy = fl[4]; c->bytes = bytes;
+                m->xcard = c;
+                cards++; vram += bytes;
+            }
+        free(rows);
+    }
+    if (f) fclose(f);
+    if (cards) printf("XFAR: %u cross cards (%lu KB VRAM)\n", cards, (unsigned long)(vram / 1024));
+}
+
 static int load_model_slot(model_t *m, FILE *pakf, const uint32_t *table, uint32_t slot) {
     model_row_t row;
     model_row(pakf, table, slot, 0, &row);
@@ -5902,10 +6059,10 @@ static void player_body_load(FILE *pakf, const uint32_t *table, uint32_t mcount)
     const size_t mesh_bytes = own ? 0 : (size_t)((body_row.size + 31u) & ~31u);
     const size_t body_bytes = mesh_bytes + graph_size + damage_size;
     const int vehicle_map = vehicle_ready;
-    const size_t body_reserve = player_body_reserve(vehicle_map, render_buffer_bytes(), PLAYER_BODY_RAM_RESERVE);
+    const size_t body_reserve = player_body_reserve(vehicle_map, render_buffer_missing(), PLAYER_BODY_RAM_RESERVE);   /* the buffers held since the BSP are no longer free RAM to keep */
     printf("Player body: RAM %lu KB free, needs %lu KB + %lu KB reserve (render buffers %lu KB), %s map\n", (unsigned long)(sys_free_ram() / 1024),
            (unsigned long)(body_bytes / 1024), (unsigned long)(body_reserve / 1024), (unsigned long)(render_buffer_bytes() / 1024), vehicle_map ? "vehicle" : "no vehicles");
-    if (!player_body_fits(vehicle_map, sys_free_ram(), body_bytes, render_buffer_bytes(), PLAYER_BODY_RAM_RESERVE)) {
+    if (!player_body_fits(vehicle_map, sys_free_ram(), body_bytes, render_buffer_missing(), PLAYER_BODY_RAM_RESERVE)) {
         printf("Player body unavailable (RAM %lu KB, needs %lu KB + %lu KB reserve incl. render buffers): %s\n",
                (unsigned long)(sys_free_ram() / 1024), (unsigned long)(body_bytes / 1024), (unsigned long)(body_reserve / 1024),
                vehicle_map ? "VEHICLE MAP: the seated Chief will not be drawn, add a ladder step for this BSP" : "camera-only dead camera");
@@ -6213,7 +6370,7 @@ static void scripted_objects_free(void) { free(scripted_objects);scripted_object
 
 static int campaign_cryo_model(uint32_t tag) {
     const char *name=asset_tag_name(tag);
-    return campaign_mode && name && !strcmp(name,"levels\\a10\\devices\\cryotube\\cryotube");
+    return campaign_mode && name && !strcmp(name,CRYOTUBE_MODEL_NAME);
 }
 
 #define SCRIPT_MATCH_DISTANCE2 .001f   /* objects.bin and the .pl hold the same scenario position: the match is exact up to float rounding */
@@ -6483,7 +6640,7 @@ static void stuck_list_near(const float pos[3]) {
 }
 static void stuck_oxy_log(const char *why) {
     if (show_stats < 2 || !placements) return;
-    const uint32_t oxy = named_tag("edom", "levels\\a10\\devices\\h oxy tank\\h oxy tank");
+    const uint32_t oxy = named_tag("edom", OXY_TANK_MODEL_NAME);
     if (oxy == UINT32_MAX) return;
     unsigned total = 0, present = 0;
     for (uint32_t i = 0; i < static_placement_count; i++) {
@@ -6507,7 +6664,7 @@ static void stuck_watch_doors(void) {
     static float prev[DEVICE_NAMES];
     static unsigned lines;
     if (show_stats < 2) return;
-    const uint32_t oxy = named_tag("edom", "levels\\a10\\devices\\h oxy tank\\h oxy tank");
+    const uint32_t oxy = named_tag("edom", OXY_TANK_MODEL_NAME);
     for (unsigned i = 0; i < DEVICE_NAMES; i++) {
         const device_t *d = &devices.dev[i];
         if (!d->valid || d->type != 0) continue;
@@ -7570,6 +7727,11 @@ static uint32_t firefight_bsp_scenery(const char *name, uint8_t **out) {
 }
 
 static int load_models(const char *name) {
+    ram_l2_char_base = 0;
+    if (campaign_mode && !firefight_mode && !cinema_mode && hero_tier == MODEL_TIER_BALANCED && map_info(map_current()))   /* the viewer: model_row's own guard */
+        for (size_t k = 0; k < sizeof(RAM_L2_MAPS) / sizeof(RAM_L2_MAPS[0]); k++)
+            if (!strcmp(map_info(map_current())->id, RAM_L2_MAPS[k])) ram_l2_char_base = 1;
+    if (ram_l2_char_base) printf("RAM LADDER L2: %s enemies load their base tier (OBJECT DETAIL Balanced)\n", name);
     char path[96];
     FILE *pl = NULL, *pakf = NULL;
     uint8_t *rows = NULL;
@@ -9868,7 +10030,7 @@ static float scenario_local_north(void) {
     if (done)
         return north;
     done = 1;
-    if (!asset_tag_count() && asset_tagindex_open(map_file("tagindex.bin")) < 0)
+    if (!asset_tag_count() && asset_tagindex_open(map_file("tagindex.bin")) < 0)   /* classes only: the rows stay when the names are given back */
         return north;
     uint32_t index = UINT32_MAX;
     for (uint32_t i = 0; i < asset_tag_count() && index == UINT32_MAX; i++) {
@@ -11881,6 +12043,18 @@ static float reach_fade(float reach, float dist2) {
     return a < 0.0f ? 0.0f : a > 1.0f ? 1.0f : a;
 }
 
+/* XFAR, the far-far props (her decisions 2026-10-27, docs/PERF_NOTES.md; Halo: DCE DEPARTURE on looks only: OpenCE draws the whole mesh at any size, models.c:991 /
+ * :1046-1051, render_objects.c:454-469). Past OBJECT DISTANCE a far scenery placement (far_scenery: trees, rocks; never FIREFIGHT, cutscenes, devices or doors) whose
+ * model has a far-far form keeps being drawn out to XFAR_WU (min the far clip): a light prop (a size 0 models_x.pak row: xfar_self) its own mesh (object_reach_rule
+ * gives it XFAR_WU), her low-poly rock (models_x.pak, a whole DCMD of 5 permutations) or the tree's cross-4
+ * card (xfar_cards.pak, two textured quads, 128x128 atlas: front | side). The far-far starts at the real mesh's fade (85 % of the reach) and is opaque under it, so
+ * the cross-fade has no hole; it fades over the last REACH_FADE of XFAR_WU. No pose, shadow, matcap, env or fairy capture; nearest-first order puts it last for the
+ * vertex budget. Only where OBJECT DISTANCE is short of XFAR_WU. Loaded in gameplay only, and only while the heap keeps XFAR_RAM_MARGIN (else today's look). */
+static float xfar_reach(void) { return XFAR_WU < far_gameplay ? XFAR_WU : far_gameplay; }
+static int xfar_on(const model_t *m, const placement_t *pl) {
+    return (m->xfar || m->xcard) && far_scenery(pl) && !firefight_mode && object_reach() < xfar_reach();
+}
+
 /* 1: the vehicle in vehicles.v[slot] keeps the far clip and never fades: the player aboard (driver, gunner or passenger), or a shooter at its
  * controls or in any seat (placement_shooter: a Banshee or Ghost attacking the player must not vanish while its pilot is drawn). */
 static int vehicle_player_aboard(int slot) {   /* the player drives, mans the gun or rides: his vehicle is never faded */
@@ -11942,7 +12116,8 @@ static float object_reach_rule(const model_t *m, const placement_t *pl, int *fad
         return object_reach();
     }
     if (far_scenery(pl)) {
-        if (firefight_mode) return FF_PROP_REACH;   /* OUTPOST / FIREFIGHT: every prop of the arena is drawn, no OBJECT DISTANCE and no fade (her ask 2026-10-26: no pop-in; OpenCE render_objects.c render_object_list has no distance cull for scenery) */
+        if (firefight_mode) return FF_PROP_REACH;
+        if (m->xfar_self && object_reach() < xfar_reach()) { *fades = 1; return xfar_reach(); }   /* XFAR: a light prop's own mesh reaches XFAR_WU, faded over its last REACH_FADE */   /* OUTPOST / FIREFIGHT: every prop of the arena is drawn, no OBJECT DISTANCE and no fade (her ask 2026-10-26: no pop-in; OpenCE render_objects.c render_object_list has no distance cull for scenery) */
         *fades = 1;
         return object_reach();
     }
@@ -12377,6 +12552,51 @@ static inline int balanced_far(const model_t *m, const placement_t *pl) {
  * (the port's own rules would have drawn them far or as a card), and the list vertices they submitted. Reset with the opaque pass. */
 static uint32_t char_near, char_far, char_card, char_kept, char_verts;
 
+/* XFAR draw of one placement (draw_models' second loop): the mesh opaque at full alpha, translucent while it fades; the card on the translucent list. */
+static void xfar_draw(const model_t *m, const placement_t *pl, float dist2, int translucent, uint32_t floor) {
+    const float alpha = reach_fade(xfar_reach(), dist2);
+    if (alpha <= 0.0f) return;
+    if (verts_left <= floor + 60u + (translucent ? FX_VERTEX_RESERVE : 0u)) return;   /* the object budget's floor, and the TR list's reserve for cards, tracers and particles */
+    if (m->xfar) {
+        const model_t *x = (const model_t *)m->xfar;
+        if (!translucent && alpha < 1.0f) return;   /* fading: the translucent pass draws all of it */
+        if (translucent && alpha >= 1.0f && !x->has_translucent) return;   /* an opaque rock at full alpha: nothing for this pass */
+        build_ctx(x, pl, NULL, NULL);
+        draw_fade = alpha < 1.0f ? alpha : 0.0f;
+        draw_tier = hero_tier;
+        draw_regions(x, 0, translucent, pl->variant);
+        draw_fade = 0.0f;
+        return;
+    }
+    const xfar_card_t *c = (const xfar_card_t *)m->xcard;
+    if (!translucent || !c || verts_left <= 12) return;
+    /* two quads in model space (front: the XZ plane, u 0..0.5; side: the YZ plane, u 0.5..1; v 0 at the top), to the world (pos + r * p * scale), to the view */
+    const float z0 = c->base_z, z1 = c->base_z + c->h;
+    const float q[2][4][3] = { { { c->cx - c->hw, c->cy, z1 }, { c->cx + c->hw, c->cy, z1 }, { c->cx + c->hw, c->cy, z0 }, { c->cx - c->hw, c->cy, z0 } },
+                               { { c->cx, c->cy - c->hw, z1 }, { c->cx, c->cy + c->hw, z1 }, { c->cx, c->cy + c->hw, z0 }, { c->cx, c->cy - c->hw, z0 } } };
+    const float uv[2][4][2] = { { { 0.0f, 0.0f }, { 0.5f, 0.0f }, { 0.5f, 1.0f }, { 0.0f, 1.0f } }, { { 0.5f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f }, { 0.5f, 1.0f } } };
+    const shz_mat3x3_t *rot = (const shz_mat3x3_t *)pl->r;   /* row-major r read as column-major: _transpose is r * v */
+    const float b = brightness < 1.0f ? brightness : 1.0f;
+    draw_alpha = (uint8_t)(alpha * 255.0f);
+    prim_world(&c->hdr);
+    for (int k = 0; k < 2; k++) {
+        float vx[4][XF_STRIDE];
+        for (int i = 0; i < 4; i++) {
+            const shz_vec3_t w = shz_vec3_add(shz_vec3_init(pl->pos[0], pl->pos[1], pl->pos[2]),
+                                              shz_vec3_scale(shz_mat3x3_transform_vec3_transpose(rot, shz_vec3_init(q[k][i][0], q[k][i][1], q[k][i][2])), pl->scale));
+            const shz_vec3_t e = shz_vec3_dot3(shz_vec3_init(w.x - cam[0], w.y - cam[1], w.z - cam[2]), shz_vec3_init(right_axis[0], right_axis[1], right_axis[2]),
+                                               shz_vec3_init(up_axis[0], up_axis[1], up_axis[2]), shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
+            memset(vx[i], 0, sizeof(vx[i]));
+            vx[i][0] = e.x; vx[i][1] = e.y; vx[i][2] = e.z;
+            vx[i][3] = uv[k][i][0]; vx[i][4] = uv[k][i][1];
+            vx[i][5] = vx[i][6] = vx[i][7] = b;
+        }
+        clip_emit(vx[0], vx[1], vx[2]);
+        clip_emit(vx[0], vx[2], vx[3]);
+    }
+    draw_alpha = 255;
+}
+
 static void draw_models(int translucent) {
     uint32_t n = 0;
     if (!translucent) {
@@ -12418,6 +12638,7 @@ static void draw_models(int translucent) {
         float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], dz = pl->pos[2] - cam[2];
         float dist2 = shz_vec3_dot(shz_vec3_init(dx, dy, dz), shz_vec3_init(dx, dy, dz));
         float reach = placement_reach(m, pl, translucent);
+        if (xfar_on(m, pl)) reach = xfar_reach();   /* XFAR: kept out to the far-far's reach */
         /* A live actor shooting at the player is never culled for range (unfair otherwise): card, else far mesh, any quality. */
         int shooter = placement_shooter(pl) || placement_enemy(pl);
         const int ffp = show_stats == 2 && firefight_mode && !translucent && far_scenery(pl) && objcoll_find_model(m->tag) >= 0;   /* a prop with a collision tag (shots stop on it, so it must be drawn); counted for the VERBOSE PROPS row only */
@@ -12532,7 +12753,9 @@ static void draw_models(int translucent) {
         int reach_fades;
         const float object_reach_wu = object_reach_rule(m, pl, &reach_fades);   /* 0: no OBJECT DISTANCE rule (enemies, bodies, .pl cull, cutscenes) */
         if (reach_fades) {
-            if (dist2 > object_reach_wu * object_reach_wu) continue;   /* past the reach: nothing (trees and rocks are never cards, the user's ruling 2026-10-19) */
+            if (xfar_on(m, pl) && dist2 > object_reach_wu * object_reach_wu * (1.0f - REACH_FADE) * (1.0f - REACH_FADE))
+                xfar_draw(m, pl, dist2, translucent, floor);   /* XFAR: from the real mesh's fade out to XFAR_WU */
+            if (dist2 > object_reach_wu * object_reach_wu) continue;   /* past the reach: nothing more (trees and rocks are cards only as XFAR, her OK 2026-10-27) */
             fade = reach_fade(object_reach_wu, dist2);
             if (translucent && fade >= 1.0f && !m->has_translucent && (!m->has_env || far_scenery(pl))) continue;   /* let in by the first loop only in case it fades (or draws its reflection) */
         }
@@ -13106,6 +13329,20 @@ static void draw_cards(void) {
  * particle textures still upload lazily during play) and the atlases under CARD_VRAM_MAX. A model left without one keeps
  * the gameplay mesh rules. Required cutscene cards are validated at the existing loading boundary. */
 #define CARD_VRAM_RESERVE (768u * 1024u)
+/* NO GUN CARDS in the campaign (her decision 2026-10-27; gameplay and cutscenes): a weapon or grenade model (an armed actor's, weapons.bin's, a grenade's equipment) gets no
+ * impostor atlas, so every held, carried, dropped and placed gun draws its real mesh (draw_weapon_mesh / draw_models: the low geometry past WEAPON_MESH_NEAR), as OpenCE
+ * draws the weapon object (units.c:7639, objects.c:3969). OUTPOST / FIREFIGHT keep their rules. */
+static int campaign_gun_model(const model_t *m) {
+    if (firefight_mode) return 0;
+    if (m->held_card) return 1;
+    for (unsigned k = 0; k < WPN_TYPES; k++)
+        if (weapon_def(k)->tag != WPN_NONE && weapon_def(k)->model_tag == m->tag) return 1;
+    for (unsigned g = 0; g < 2; g++) {
+        const wpn_grenade_def_t *gd = weapon_grenade(g);
+        if (gd && gd->model && gd->model != 0xFFFFu && gd->model == m->tag) return 1;
+    }
+    return 0;
+}
 /* A weapon an armed actor holds and the grenades (held_card models) keep a quarter of that: they are drawn as these cards or not at all, and the
  * 768 KB left every one of them out at 640x480 once the world textures had loaded (user boot 2026-10-21: weapons and grenades missing). A card
  * that still does not fit falls back to the mesh (draw_weapon_mesh), whose small textures upload lazily from what is left. */
@@ -13184,6 +13421,7 @@ static void load_cards(void) {
     for (;;) {
         int pick = -1;
         for (uint32_t i = 0; i < model_count; i++) {
+            if (campaign_gun_model(&models[i])) continue;   /* NO GUN CARDS: its mesh */
             int requested = model_card_requested(&models[i]);
             int held = models[i].held_card && !models[i].held_mesh && !cinema_mode && !firefight_mode;   /* a weapon an armed actor holds: drawn only as its card (a held_mesh sword is its mesh: no atlas; FIREFIGHT / OUTPOST hands are meshes: no atlas) */
             int far = models[i].far_card && !cinema_mode;      /* far scenery: the card stands in past the mesh reach */
@@ -16764,10 +17002,11 @@ static void video_apply_options(const video_t *video) {
     draw_tier = hero_tier;
     {   /* WALL + GLASS SHINE (HALOCFG v25): the walls' level and the glass level of the stored value (GLASS ONLY = 4: walls OFF, glass chrome) */
         const int w = video_option(video ? video->reflection_environment : -1, VIDEO_WALL_COUNT, VIDEO_REFL_MEDIUM);
-        env_refl = video_wall_shine[w];
-        glass_refl = video_wall_glass[w];
+        env_refl_set = video_wall_shine[w];
+        glass_refl_set = video_wall_glass[w];
     }
-    vehicle_refl = video_option(video ? video->reflection_vehicles : -1, VIDEO_REFL_LEVELS, VIDEO_REFL_MEDIUM);
+    vehicle_refl_set = video_option(video ? video->reflection_vehicles : -1, VIDEO_REFL_LEVELS, VIDEO_REFL_MEDIUM);
+    env_caps_apply();   /* SPHERE MAP CAP: gameplay at most Balanced's spheres */
     armour_refl = video_option(video ? video->reflection_armour : -1, VIDEO_REFL_LEVELS, VIDEO_REFL_MEDIUM);
     /* ARMOUR REFLECTIONS is the Chief's reflection mesh level (env_levels.h): BASIC = ENV_LEVEL_VISOR (base visor), MEDIUM = ENV_LEVEL_TESS (4x),
      * FULL = ENV_LEVEL_FULL (16x and the armour); the presets keep the old OBJECT DETAIL mapping (Performance base, Balanced 4x, Fidelity full). */
@@ -26060,6 +26299,10 @@ resident_fallback:
     fx_set_decal_quality(&fx_pool, decal_quality);
     load_phase("viewmodel/fx");
     load_files_report();
+    if (campaign_mode && !firefight_mode && !cinema_mode) {   /* RAM (her a30 / b30 reports 2026-10-27): the tag names the game no longer reads go back to the heap */
+        const size_t freed = asset_tag_names_drop(tag_name_runtime);
+        printf("TAGNAMES: %lu KB of tag names freed after load\n", (unsigned long)(freed / 1024));
+    }
     {   /* HEAP row: what the heap has left now the level is loaded (the RAM ladder's number; LOADRAM rows are the stages before it) */
         struct mallinfo mi=mallinfo();
         char frag[112];
@@ -27171,14 +27414,12 @@ static void preload_model_textures(int heroes_only) {
 }
 
 static int preload_scene_models(unsigned scene,unsigned bsp) {
+    if (tag_index_needs_open() && asset_tagindex_open(map_file("tagindex.bin")) < 0) return -1;   /* a scene mid-campaign: the model scans read names */
     cinematic_set_held_card_test(cine_held_card_test);   /* before the scene's model scans (cinematic_model_uses); only a baked scene gets here */
     if (preload_scene_model_data(scene, bsp) < 0) return -1;
     if(max_part_vertices>max_chunk_vertices) {
-        free(xf);free(xf_out);free(xf_argb);free(xf_scr);max_chunk_vertices=max_part_vertices;
-        xf=memalign(32,(size_t)max_chunk_vertices*XF_STRIDE*sizeof(float));xf_out=malloc(max_chunk_vertices);
-        xf_argb=memalign(32,(size_t)max_chunk_vertices*sizeof(uint32_t));
-        xf_scr=memalign(32,(size_t)max_chunk_vertices*4*sizeof(float));
-        if(!xf || !xf_out || !xf_argb || !xf_scr) { printf("Cinematic preload: no RAM for the vertex transform buffers\n");return -1; }
+        max_chunk_vertices=max_part_vertices;
+        if(!render_buffers_alloc(max_chunk_vertices)) { printf("Cinematic preload: no RAM for the vertex transform buffers\n");return -1; }
     }
     loading_textures=1;
     if (cinema_mode) {
@@ -28392,7 +28633,7 @@ static int gallery_open_map(unsigned map) {
     memset(counts, 0, sizeof(counts));   /* no BSP: trim_scene_textures and the detail pass walk counts[0] materials */
     level_set_map(map);
     gallery_music_tick();
-    if (!asset_tag_count() && asset_tagindex_open(map_file("tagindex.bin")) < 0) return -1;   /* one fread of ~200 KB: the music is fed on each side */
+    if (tag_index_needs_open() && asset_tagindex_open(map_file("tagindex.bin")) < 0) return -1;   /* one fread of ~200 KB: the music is fed on each side */
     gallery_music_tick();
     if (!map_data()->loaded) map_data_load();   /* the skies of MAP SKY; without map.bin there is none */
     gallery_music_tick();
@@ -28905,6 +29146,7 @@ static int gallery_load_entry(unsigned index) {
     gallery_backdrops_load();
     gallery_music_tick();
     free(xf); free(xf_out); free(xf_argb); free(xf_scr);   /* draw_part's transform buffers, sized for this model (load_assets sizes them for a BSP) */
+    render_buffer_verts = render_buffer_chunks = 0;   /* the viewer's own buffers: render_buffers_alloc holds none */
     const uint32_t nv = max_part_vertices ? max_part_vertices : 1;
     xf = memalign(32, (size_t)nv * XF_STRIDE * sizeof(float));
     xf_out = malloc(nv);
@@ -30705,7 +30947,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     fx_set_spark_scale(FFP_SPARK_SCALE);   /* her playtest 2: the yellow flecks were bullet impact sparks, which read as pickups; smaller and redder in a run */
     level_set_start_section(0);
     section_volume = NULL;
-    if (!asset_tag_count() && asset_tagindex_open(map_file("tagindex.bin")) < 0) snprintf(campaign_error, sizeof(campaign_error), "FIREFIGHT: no tag index on %s", map_info((unsigned)host)->id);
+    if (tag_index_needs_open() && asset_tagindex_open(map_file("tagindex.bin")) < 0) snprintf(campaign_error, sizeof(campaign_error), "FIREFIGHT: no tag index on %s", map_info((unsigned)host)->id);
     else if (cc && !bsp_arena) snprintf(campaign_error, sizeof(campaign_error), "CONTRACT %u: no %s piece on %s", contract_n, cc->place, map_info((unsigned)host)->id);   /* M3: never PURGATORY in a contract's place */
     else if (!firefight_resolve(side, ff_side_groups(side) & ~(cc && cc->side == OPC_QUARANTINE && !cc->mix[OPC_MIX_SENTINEL] ? 1u << FF_GROUP_SENTINEL : 0u)))   /* KEYES: no sentinel share, none loaded */
         snprintf(campaign_error, sizeof(campaign_error), "FIREFIGHT: no %s unit on %s", ff_side_names[side], map_info((unsigned)host)->id);
@@ -30795,7 +31037,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
             if (dialogue_init("/cd/" FF_MUSIC_DIR) == 0 || (ff_music_map_index = 1, dialogue_init(NULL) == 0)) loading_set_tick(dialogue_poll);
         }
         dialogue_set_volumes(255, pause_menu ? (pause_menu->music_enabled ? pause_menu->music_volume * 255 / 10 : 0) : music_volume);   /* the live SOUND setting: the overlay may have changed it in an earlier run */
-        if (!asset_tag_count()) asset_tagindex_open(map_file("tagindex.bin"));   /* a run after a death: the level's unload may have closed it */
+        if (tag_index_needs_open()) asset_tagindex_open(map_file("tagindex.bin"));   /* a run after a death: the level's unload may have closed it */
         campaign_music_volume = 255;
         ff_music_cur = CAMPAIGN_NONE; ff_music_want = UINT32_MAX;
         firefight_music(side, arena, 1);   /* the run's song from the pre-wave on */

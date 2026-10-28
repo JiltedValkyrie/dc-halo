@@ -561,3 +561,10 @@ Not changed: `capture_held`, `draw_held_cards`, `draw_weapon_mesh` (pinned by `t
 | d40 / ffmaw | 355,063 (did not fit) | 47,274 (5 sounds) | n/a (no water on the flat arenas) | 296,163 -> 248,889 |
 | b30 | 222,614 | 30,592 (3 sounds) | 105,674 (11 sounds; the beach arena has water) | 113,017 -> 305,039 (stone) or 229,957 (with water) |
 Walking on stone keeps its walk / run / shuffle / jump / land sounds; only the permutations drop from 3 to 2 (3 permutations would cost c40 71 KB, leaving 24 KB for the OUTPOST voices). The measure is a host replay of the real `sfx.c` over each host's `footsteps.bin` and sfx index. Loading is per sound instead of one block read (5 to 11 sounds, 2 reads each): read the LOADTIME rows on the first boot. **Boot check:** walk on c40 and d40 and hear steps; the serial line above; on b30's beach walk into water and hear the splash steps.
+
+## FIREFIGHT reads the whole AI graphs (6f, 2026-10-27; RAM: the campaign's anims.pak is trimmed)
+
+`convert_anims.py actor_keep` trims the AI actors' graphs of every campaign map to the clips their actors can play (a30 -597 KB ... c10 -822 KB). FIREFIGHT gives any bot any weapon and the FFVEH seats, so the hosts b30 / c40 / d40 bake a second, whole copy:
+`build_map.py` step `anims-ff` writes `assets_build/<host>/anims_ff.pak` (`--no-actor-trim`, the bytes the host's anims.pak had before the trim); the campaign `anims.pak` of a host is trimmed (`--actor-trim-ff`).
+`stage_map` copies both into the host's folder; the FIREFIGHT-only folders ffmaw / ffc40 get `anims_ff.pak` only. `src/level.c open_anims` opens `anims_ff.pak` in FIREFIGHT and falls back to `anims.pak`
+when the file is missing (an older disc). `custom_models.apply` gives the copy the same rig rows; `build_gallery.py` reads the copy where a map has one.

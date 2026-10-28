@@ -33,5 +33,8 @@ void asset_set_read_tick(void (*tick)(void));   /* called after each 64 KB chunk
 const char *asset_tag_name(uint32_t tag_index);
 const char *asset_tag_class(uint32_t tag_index);   /* 4 chars, not NUL terminated; NULL if out of range */
 uint32_t asset_tag_count(void);
+/* Keeps only the names keep() wants (the others: asset_tag_name NULL), gives the rest of the table back; the bytes freed. asset_tagindex_open reads it all again. */
+size_t asset_tag_names_drop(int (*keep)(const char *name));
+int asset_tag_names_dropped(void);
 
 #endif

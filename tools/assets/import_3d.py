@@ -66,10 +66,11 @@ def model_names(tags):
     return out
 
 
-def parse_obj(path, key_re):
-    """-> {(a, b): dict(v=(N,3), vt=(N,2)|None, vn=(N,3)|None, tris=[(vi, ti, ni)...])} keyed by the object name groups."""
+def parse_obj(path, key_re, default=None):
+    """-> {(a, b): dict(v=(N,3), vt=(N,2)|None, vn=(N,3)|None, tris=[(vi, ti, ni)...])} keyed by the object name groups.
+    default: the key of a file whose objects carry no G<n>_P<n> name (her hand-made XFAR rocks): every face is that part's."""
     v, vt, vn = [], [], []
-    objs, cur = {}, None
+    objs, cur = ({default: []} if default is not None else {}), default
     for line in Path(path).read_text(errors="replace").splitlines():
         if not line or line[0] == "#":
             continue
@@ -87,7 +88,7 @@ def parse_obj(path, key_re):
                 cur = tuple(int(x) for x in mt.groups())
                 objs.setdefault(cur, [])
             elif k == "o":
-                cur = None
+                cur = default
         elif k == "f" and cur is not None:
             corners = []
             for tok in t[1:]:
@@ -328,17 +329,25 @@ def model_arena_file(map_id, key):
     return import_root(map_id) / key / f"{key.split('/')[-1]}_arena.obj"
 
 
-def model_overrides(m, tag, names, map_id="a10", far=False, arena=False):
+def model_xfar_file(map_id, key):
+    """The far-far hand cut of a prop (convert_models.py XFAR_PAK): written to models_x.pak only, models.pak keeps Halo's mesh. Her low-poly rocks name no G<n>_P<n> part: the file is part 0 of geometry 0."""
+    return import_root(map_id) / key / f"{key.split('/')[-1]}_xfar.obj"
+
+
+def model_overrides(m, tag, names, map_id="a10", far=False, arena=False, xfar=False):
     """Overrides {(geometry, part): callable(v, tris) -> (v, tris)} for one `mode` tag, from import/3d/<dir>/<name>.obj (far: <name>_far.obj,
     the far version only; the same manifest entry switches both)."""
     d = names[tag.index]
-    f = model_arena_file(map_id, d) if arena else model_far_file(map_id, d) if far else model_file(map_id, d)
+    f = model_xfar_file(map_id, d) if xfar else model_arena_file(map_id, d) if arena else model_far_file(map_id, d) if far else model_file(map_id, d)
     if not f.exists() or not override_enabled(map_id, "model", d, True):
         return {}
     n = tag.node
     us, vs = n["base map u scale"] or 1.0, n["base map v scale"] or 1.0
     res = {}
-    for (gi, pi), obj in parse_obj(f, MODEL_RE).items():
+    parsed = parse_obj(f, MODEL_RE, (0, 0) if xfar else None)
+    if xfar and set(parsed) == {(0, 0)}:   # one rock for every permutation: boulder_granite_* has five, each its own geometry; a far-far rock needs no variety
+        parsed = {(g, 0): parsed[(0, 0)] for g in range(len(n["geometries"]))}
+    for (gi, pi), obj in parsed.items():
         pos, uv, nrm, tris = weld(obj)
         if not len(tris):
             continue

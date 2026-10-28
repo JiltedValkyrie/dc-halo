@@ -68,7 +68,7 @@ STEP_SOURCES = {
 }
 STEP_OUTPUTS = (("models.pak", "models"), ("bitmaps.pak", "bitmaps"), ("vehcoll.pak", "vehicle-collision"), ("vehfeat.pak", "vehicle-collision"),
                 ("sfx/matfx.bin", "matfx"))
-STAGED_SAME = ("models.pak", "bitmaps.pak", "tagindex.bin", "anims.pak", "vehcoll.pak", "vehfeat.pak", "sfx/matfx.bin")   # staged == built, byte for byte
+STAGED_SAME = ("models.pak", "models_x.pak", "xfar_cards.pak", "bitmaps.pak", "tagindex.bin", "anims.pak", "anims_ff.pak", "vehcoll.pak", "vehfeat.pak", "sfx/matfx.bin")   # staged == built, byte for byte
 RECORD = "bake_record.json"
 # gallery.pak's inputs (tools/assets/build_gallery.py and what it imports or reads); build_gallery.py records their hashes in GALLERY_RECORD
 GALLERY_SOURCES = tuple("tools/assets/" + n for n in (

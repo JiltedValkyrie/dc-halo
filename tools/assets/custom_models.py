@@ -751,6 +751,9 @@ def apply(root: Path, library: Library | None = None) -> dict:
     (root / "models.pak").write_bytes(write_models(models))
     (root / "bitmaps.pak").write_bytes(write_bitmaps(bitmaps))
     (root / "anims.pak").write_bytes(write_anims(anims))
+    if (root / "anims_ff.pak").is_file():   # the FIREFIGHT host's whole-graph copy (convert_anims.py --out-name): the same rig records
+        whole = [(k, b) for k, b in read_anims((root / "anims_ff.pak").read_bytes()) if not (k < 0x20000000 and k >= first)]
+        (root / "anims_ff.pak").write_bytes(write_anims(whole + [(k, b) for k, b in anims if first <= k < 0x20000000]))
     (root / "tagindex.bin").write_bytes(write_tagindex(rows))
     (root / "models.json").write_text(json.dumps(models_json, indent=1), encoding="utf-8")
     (root / "bitmaps.json").write_text(json.dumps(bitmaps_json, indent=1), encoding="utf-8")

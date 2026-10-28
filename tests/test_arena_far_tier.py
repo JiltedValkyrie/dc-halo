@@ -25,7 +25,7 @@ class ArenaFarTierTests(unittest.TestCase):
 
     def test_models_pak_is_not_touched_by_the_arena_blob(self):
         text = (ROOT / "tools/assets/convert_models.py").read_text(encoding="utf-8")
-        self.assertIn("arena_cut = ARENA_BLOB and prop and arena_organic(tag.path) and model_total > ARENA_FAR_TRIS", text)
+        self.assertIn("arena_cut = (ARENA_BLOB or XFAR_BLOB) and prop and arena_organic(tag.path) and model_total > (XFAR_MIN_TRIS if XFAR_BLOB else ARENA_FAR_TRIS)", text)
         self.assertIn("rows.append((t.index, len(blobs), len(blob)))", text)   # models.pak's row is the plain blob
         self.assertIn("(out / ARENA_PAK).write_bytes(write_tier_pak(arena_rows))", text)
         self.assertIn('"--no-arena-far" not in argv', text)
