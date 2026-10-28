@@ -47,6 +47,18 @@ Between bumps the version does not move; the build number tells two images apart
 Every image is named `halo-dce-v<MAJOR.MINOR.PATCH>-b<N>.cdi` (for example `halo-dce-v0.3.8-b3.cdi`), the version and build on the title screen. Never `batch##`:
 batch is not a release identity. The hash stays on the title screen, in `docs/BUILDS.md` and in the release notes.
 
+## The dev flag (`-dev` is a file, not a file name)
+
+Her decision 2026-10-27: the debug menu exists only in a **dev** image, switched by a flag file ON THE DISC, `/devmode.bin` (`tools/devmode.py`; engine side `/cd/devmode.bin`):
+exactly 2048 bytes (one sector) at the root of every disc, bytes 0..3 the magic, the rest zero. `DEVM` = dev (debug menu available), `RELS` = release; anything else, a short file
+or no file is a release. Every image the build makes carries `DEVM` (`make disc` runs `tools/devmode.py` on the staged disc before `verify_build_inputs.py`, which refuses a
+stage whose devmode.bin is missing or not `DEVM`). Images keep their numbered names: the old ruling "no `-dev` image" is about FILE NAMES (`halo-dce-dev.cdi`) and stands.
+
+Promoting a numbered image to `out/halo-dce.cdi` (only when the user says it looks good, AGENTS.md) is `python tools/promote_image.py out/halo-dce-v<M.m.p>-b<N>.cdi`: it copies the
+numbered image, patches the copy's devmode.bin to `RELS` in every ISO volume of the image (found through the ISO directory, sector EDC / ECC recomputed), re-reads the file from the
+copy to verify and prints its sha256. An existing `out/halo-dce.cdi` is moved aside to `out/halo-dce-promoted-<date>.cdi` first (never deleted, never overwritten); the numbered
+original stays byte for byte as built. `--dry-run` only reports where the flag sits.
+
 ## Build number rules
 
 - It is a plain decimal, no leading zeros, no separators: `1`, `12`, `103`.
@@ -60,8 +72,8 @@ batch is not a release identity. The hash stays on the title screen, in `docs/BU
 1. Clean tree: no `-dirty` in the string. A dirty image is a development build and is not given out.
 2. Built from a commit that is on `main` (or the branch the user named) and whose tests pass or whose failures are
    written down.
-3. Built to the dev image first (`out/halo-dce-dev*.cdi`). Promoting it to `out/halo-dce.cdi` needs the user's explicit
-   OK (see `AGENTS.md`, Dev image first). The build string on the title screen is how the user and tester agree on which
+3. Built as a numbered image (every image has the dev flag, see above). Promoting it to `out/halo-dce.cdi` (`tools/promote_image.py`, a RELS copy) needs the user's explicit
+   OK (see `AGENTS.md`). The build string on the title screen is how the user and tester agree on which
    image they are talking about; bug reports quote it.
 4. If the version changed for this build, the bump is its own commit (`Version 0.3.9`) made before the build, so the image carries the new number.
 5. Built in a fresh `git archive` copy with no reused `.o` files, so no old compile flags can linger in the objects.

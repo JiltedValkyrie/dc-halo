@@ -39,6 +39,9 @@ import time
 import zipfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import devmode  # noqa: E402  (the dev flag file: /devmode.bin)
+
 ROOT = Path(__file__).resolve().parents[1]
 MAPS = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
 DISC_OF = {"a10": 1, "a30": 1, "a50": 1, "b30": 1, "b40": 1, "c10": 2, "c20": 2, "c40": 2, "d20": 2, "d40": 2}   # tools/assets/build_map.py MAPS
@@ -395,6 +398,10 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
         (bad if release else warn).extend(lines)
     if gallery_only:
         return bad, warn
+
+    # 0. the dev flag file: every fresh build carries /devmode.bin = 'DEVM' (tools/devmode.py, the Makefile disc target writes it; tools/promote_image.py patches a COPY to 'RELS')
+    if devmode.read_magic(disc / devmode.NAME) != devmode.DEV:
+        bad.append(f"devmode: {disc / devmode.NAME} is missing, not {devmode.SIZE} bytes or not '{devmode.DEV.decode()}'. Fix: python tools/devmode.py {disc} (make disc does it)")
 
     staged_maps = [m for m in MAPS if (disc / m / "map.bin").is_file()]
     discs = {DISC_OF[m] for m in staged_maps}
