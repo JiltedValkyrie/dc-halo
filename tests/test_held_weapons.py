@@ -399,11 +399,11 @@ class AlwaysVisibleTests(unittest.TestCase):
 
     def test_cards_fall_back_to_the_mesh(self):
         held = level_function("draw_held_cards")
-        self.assertIn("draw_weapon_mesh(h->model, h->pos, h->r);", held)
+        self.assertIn("draw_weapon_mesh(h->model, h->pos, h->r, h->lod);", held)
         self.assertIn("DROPPED_WEAPON_REACH * DROPPED_WEAPON_REACH", held)
         self.assertIn("define DROPPED_WEAPON_REACH 60.0f", self.source)
         grenade = level_function("draw_grenade_card")
-        self.assertIn("draw_weapon_mesh(w, head, r);", grenade)
+        self.assertIn("draw_weapon_mesh(w, head, r, PLACEMENT_LOD_AUTO);", grenade)
         mesh = level_function("draw_weapon_mesh")
         self.assertIn("draw_fade = 0.996f;", mesh)   # draw_regions draws every part on the translucent list while a fade is set
         self.assertIn("draw_regions(m,", mesh)
@@ -427,8 +427,9 @@ class CutsceneHeldWeaponTests(unittest.TestCase):
     # 2026-10-27 her ruling ("don't fall back to the hip"): capture_held hands the muzzle through held_muzzle_capture (a posed hand only; no marker: past the hand along the weapon)
     # 2026-10-27 her ask (loot clutter): draw_held_cards skips a faded enemy-loot drop (ff_loot_hidden, the last 2 s blink of a 30 s loot item; src/ff_loot.h)
     # 2026-10-27 NO GUN CARDS (her decision): draw_held_cards stops a campaign gun mesh at FF_HELD_MESH_REACH too (the rocket launcher has no low geometry); gameplay only
-    GAMEPLAY = {"capture_held": "35c06650ab1befec", "capture_held_card": "d541028585941c5a", "draw_held_cards": "4be2ed25f64f1e68",
-                "hold_weapon": "e9564e35d7957750", "draw_weapon_mesh": "b89cda30f72a5e58"}
+    # 2026-10-28 her follow-up: held_card_t.lod, the carrier's map editor LOD (capture_held / capture_cine_held), passed to draw_weapon_mesh
+    GAMEPLAY = {"capture_held": "bc95f5a6b403641d", "capture_held_card": "d541028585941c5a", "draw_held_cards": "ea7fb3f760a369a5",
+                "hold_weapon": "e9564e35d7957750", "draw_weapon_mesh": "eb897e1ca5e3ecad"}   # 2026-10-28 her b7 boot: a campaign gun is its lowest geometry at every distance
 
     def test_the_gameplay_held_weapon_code_is_unchanged(self):
         import hashlib
