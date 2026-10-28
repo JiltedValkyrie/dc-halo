@@ -22,6 +22,9 @@ CINEMATIC_SCENES  the baked in-engine scenes of the map (build_cinematics.py -> 
                 "player_camera" a tail scene's shot, the unit camera at that cutscene flag; "vm" + "movie_at" a script that is a scene but also carries campaign
                 effects (a30 cutscene_bridge): "vm" the functions of its top level statements the campaign still runs (a teleport only when it moves a
                 player), "movie_at" the statement before which the scene plays (convert_campaign scene_with_vm).
+                A Dreamcast rule laid over a row (a stitch "merge", a lock "skippable", a trim "tail", ...) is not written here but in the map's
+                cutscene patch, tools/assets/cs_patch/<NAME>.json (cs_patch below, docs/ASSETS.md "Cutscene patches"): cinematic_scenes applies it.
+                "merge" (a patch option) the name of a "tail" scene baked onto the end of this scene's timeline (a10 x20 + x20_handover).
 MOVIES          older spelling: the scene names of a map whose scripts carry the same names, each skippable (empty: no scenes)
 SKIPPED_STATICS static scripts that a call site skips and logs instead of inlining {name: reason}
 bsp_names(pack, scn)         the structure BSP names in index order (also the `bsp/<name>.dcb` files)
@@ -31,23 +34,114 @@ strict_starts                True: a BSP with neither a start location nor a swi
 startup_tracks(compiler, k, start_point)   optional: hand-built tracks emitted before the threads (k = convert_campaign module)
 """
 import importlib
+import json
 import re
+from pathlib import Path
 
 AVAILABLE = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
+SCENE_OPTIONS = ("bsp", "skippable", "difficulty", "tail", "player_camera", "vm", "movie_at", "merge")
+PATCH_DIR = Path(__file__).resolve().parent.parent / "cs_patch"   # tools/assets/cs_patch/<map>.json: the cutscene patches
+
+
+class PatchError(ValueError):
+    """A cutscene patch that does not fit its map's scenes (raised at build time, before any step runs)."""
+
+
+def _patch_value(where, key, value):
+    """A patch option's JSON value as the scene row spells it (lists become tuples), or PatchError."""
+    if value is None:
+        return None   # null: the option is removed from the row
+    kinds = {"bsp": int, "skippable": bool, "tail": str, "player_camera": str, "movie_at": str, "merge": str}
+    if key in kinds:
+        if type(value) is not kinds[key] or (key == "bsp" and not 0 <= value <= 255):
+            raise PatchError(f"{where}: option {key!r} must be {kinds[key].__name__}{' 0..255' if key == 'bsp' else ''}, not {value!r}")
+        return value
+    if key == "difficulty":
+        if not isinstance(value, list) or not value or any(type(v) is not int or not 0 <= v <= 3 for v in value):
+            raise PatchError(f"{where}: option 'difficulty' must be a list of 0..3, not {value!r}")
+        return tuple(value)
+    if key == "vm":
+        if not isinstance(value, list) or any(type(v) is not str for v in value):
+            raise PatchError(f"{where}: option 'vm' must be a list of function names, not {value!r}")
+        return tuple(value)
+    raise PatchError(f"{where}: unknown option {key!r} (known: {', '.join(SCENE_OPTIONS)}, why)")
+
+
+def cs_patch(name):
+    """The cutscene patch of map `name` (tools/assets/cs_patch/<name>.json) as {scene: {option: value}}, {} without a file. The file:
+    {"map": name, "scenes": {scene: {"why": "...", option: value, ...}}}; "why" (required: the Dreamcast reason, docs/ASSETS.md "Cutscene patches") is
+    dropped here. Raises PatchError on a file that is not that shape; whether its scenes exist is checked by cinematic_scenes."""
+    path = PATCH_DIR / f"{name}.json"
+    if not isinstance(name, str) or not path.is_file():
+        return {}
+    where = f"tools/assets/cs_patch/{name}.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise PatchError(f"{where}: not valid JSON ({error})") from None
+    if not isinstance(data, dict) or set(data) - {"map", "scenes", "notes"} or data.get("map") != name or not isinstance(data.get("scenes"), dict):
+        raise PatchError(f'{where}: expected {{"map": "{name}", "scenes": {{scene: {{...}}}}}} (optional "notes")')
+    out = {}
+    for scene, options in data["scenes"].items():
+        at = f"{where} scene {scene!r}"
+        if not isinstance(options, dict) or not isinstance(options.get("why"), str) or not options["why"].strip():
+            raise PatchError(f'{at}: needs an object with a "why" (the Dreamcast reason for the departure)')
+        out[scene] = {key: _patch_value(at, key, value) for key, value in options.items() if key != "why"}
+        if not out[scene]:
+            raise PatchError(f"{at}: patches no option")
+    return out
+
+
+def apply_patch(name, rows, patch):
+    """rows ((scene, script, options), ...) with `patch` ({scene: {option: value}}) laid over them; PatchError when the patch names a scene the rows
+    lack, or a merge that cannot be baked (the target is no tail scene, the scene itself, or merges in turn)."""
+    where = f"tools/assets/cs_patch/{name}.json"
+    names = [row[0] for row in rows]
+    for scene in patch:
+        if scene not in names:
+            raise PatchError(f"{where}: scene {scene!r} is not a cutscene of {name} (its scenes: {', '.join(names) or 'none'})")
+    out = []
+    for scene, script, options in rows:
+        options = dict(options)
+        for key, value in patch.get(scene, {}).items():
+            if value is None:
+                options.pop(key, None)
+            else:
+                options[key] = value
+        out.append((scene, script, options))
+    by_name = {row[0]: row[2] for row in out}
+    for scene, _, options in out:
+        if "merge" not in options:
+            continue
+        target = options["merge"]
+        if target not in by_name:
+            raise PatchError(f"{where}: scene {scene!r} merges {target!r}, which is not a cutscene of {name} (its scenes: {', '.join(names)})")
+        if target == scene:
+            raise PatchError(f"{where}: scene {scene!r} merges itself")
+        if "tail" not in by_name[target] or "player_camera" not in by_name[target]:
+            raise PatchError(f"{where}: scene {scene!r} merges {target!r}, which is no tail scene (it needs the options tail and player_camera: build_cinematics handover)")
+        if "merge" in by_name[target]:
+            raise PatchError(f"{where}: scene {scene!r} merges {target!r}, which merges in turn (one stitch per scene)")
+    return tuple(out)
 
 
 def cinematic_scenes(module):
-    """((scene name, script, options), ...) of a map module: CINEMATIC_SCENES, else MOVIES (name = script, skippable)."""
+    """((scene name, script, options), ...) of a map module: CINEMATIC_SCENES, else MOVIES (name = script, skippable), with the map's cutscene
+    patch (cs_patch) laid over them."""
     rows = getattr(module, "CINEMATIC_SCENES", None)
     if rows is None:
         rows = tuple((name, name, {"skippable": True}) for name in getattr(module, "MOVIES", ()))
     out = []
     for row in rows:
         name, script, options = (*row, {})[:3] if len(row) == 2 else row
-        unknown = set(options) - {"bsp", "skippable", "difficulty", "tail", "player_camera", "vm", "movie_at", "merge"}
+        unknown = set(options) - set(SCENE_OPTIONS)
         if unknown:
             raise ValueError(f"cinematic scene {name}: unknown options {sorted(unknown)}")
         out.append((name, script, dict(options)))
+    name = getattr(module, "NAME", None)
+    patch = cs_patch(name)
+    if patch:
+        out = list(apply_patch(name, out, patch))
     if len(out) > 8:
         raise ValueError("more than 8 cinematic scenes (src/cinematic.h CINEMATIC_MAX_SCENES)")
     return tuple(out)

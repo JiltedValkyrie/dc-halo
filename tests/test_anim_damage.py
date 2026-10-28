@@ -146,13 +146,13 @@ def clip_names(graph):
 
 @unittest.skipUnless((ASSETS / "anims.pak").exists(), "anims.pak not built")
 class RealGraphTests(unittest.TestCase):
-    """the a10 biped graphs, as baked (python tools/assets/build_a10.py --only anims)"""
+    """the a10 biped graphs, as baked (python tools/assets/build_map.py --map a10 --only anims)"""
 
     @classmethod
     def setUpClass(cls):
         cls.pak = read_pak(ASSETS / "anims.pak")
         if ca.DAMAGE_KEY | MARINE not in cls.pak:
-            raise unittest.SkipTest("anims.pak was baked before DCDA existed: rebuild with build_a10.py --only anims")
+            raise unittest.SkipTest("anims.pak was baked before DCDA existed: rebuild with build_map.py --map a10 --only anims")
 
     def graph(self, antr):
         d = ca.read_damage(self.pak[ca.DAMAGE_KEY | antr])

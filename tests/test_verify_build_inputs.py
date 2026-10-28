@@ -260,7 +260,7 @@ class VerifyBuildInputsTests(unittest.TestCase):
         line = next(line for line in bad if line.startswith("b30: models.pak"))
         self.assertIn("python tools/assets/build_map.py --map b30 --only models,impostors,ff-terminal", line)
         a10 = next(line for line in bad if line.startswith("a10: models.pak"))
-        self.assertIn("python tools/assets/build_a10.py --only models,impostors,custom-models,preferred-models", a10)
+        self.assertIn("python tools/assets/build_map.py --map a10 --only models,impostors,custom-models,preferred-models", a10)
 
     def test_crlf_checkout_is_the_same_source(self):
         p = self.fx.root / "tools/assets/convert_models.py"
@@ -418,7 +418,7 @@ class BuildWiringTests(unittest.TestCase):
 
     def test_build_game_rebuilds_and_stages_the_gallery_after_the_restage_and_bake(self):
         ps1 = (ROOT / "tools/build-game.ps1").read_text(encoding="utf-8")
-        restage = ps1.index("build_a10.py\") --stage-only")
+        restage = ps1.index("build_map.py\") --map a10 --stage-only")
         bake = ps1.index("profile-bake")
         status = ps1.index('"--gallery-status"')
         build = ps1.index('tools\\assets\\build_gallery.py") --all')
@@ -433,7 +433,7 @@ class BuildWiringTests(unittest.TestCase):
     def test_build_steps_record_their_bakes(self):
         bm = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")
         self.assertIn("record_bake(name, step, t)", bm)
-        self.assertIn('build_map.record_bake("a10", step, t)', (ROOT / "tools/assets/build_a10.py").read_text(encoding="utf-8"))
+        self.assertIn('record_bake("a10", step, t)', bm[bm.index("def run_a10_step("):])
         bg = (ROOT / "tools/assets/build_gallery.py").read_text(encoding="utf-8")
         self.assertIn("vbi.write_gallery_record(out, inputs)", bg)
         self.assertIn("vbi.gallery_input_hashes(ROOT, assets) if not only else None", bg)

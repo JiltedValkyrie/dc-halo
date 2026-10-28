@@ -223,7 +223,7 @@ class SceneStatementTests(unittest.TestCase):
         self.assertEqual(self.compiler.device_sounds(0), ())                              # not a machine
 
     def test_a_streamed_effect_sound_is_streamed_not_an_sfx_preload_row(self):
-        # tag 1871 (sinomatixx_foley chief_insert_chip, x20's chip insertion) is in the cutscene pak: an SFX row for it fails build_a10.audio_dependencies ("campaign audio tags
+        # tag 1871 (sinomatixx_foley chief_insert_chip, x20's chip insertion) is in the cutscene pak: an SFX row for it fails build_map.audio_dependencies ("campaign audio tags
         # absent/unplayable: [1871]") and att_effect_start could not play it; the scene streams it at the effect's tick, as sound_impulse_start does
         rows, duration, _, report = self.compiler.compile_scene("x20")
         chip = 1871

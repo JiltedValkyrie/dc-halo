@@ -3,13 +3,13 @@
 
   python tools/assets/campaign_floor.py a30 [a50 ...] [--anims PATH]    one line per BSP: models, graphs, floor
 
-build_a10.campaign_dependencies does this for a10 only (its BSP names and a10.dccp are fixed). This is the same sum for any map that has
+build_map.campaign_dependencies does this for a10 only (its BSP names and a10.dccp are fixed). This is the same sum for any map that has
 campaign/runtime_audit.json: what src/level.c holds in RAM for ONE BSP. Gameplay loads one BSP per level_view call and unload_assets()
 (unload_bsp + unload_models) frees every model and every graph at its end, so residency is per BSP and nothing accumulates across a BSP switch
 (OpenCE scenario_switch_structure_bsp unloads the old structure before the next; level.c load_models builds the graphs of its placements,
 of the spawns whose `bsp` is this one (load_slot -> load_anims -> load_graph) and of the first-person weapons and the player's body).
 
-Counted like build_a10.py: the BSP (.dcb), its collision (.dcc), the actors' collision meshes (bodymesh.bin, per map, body_mesh.py), the OpenCE biped mover's features (.dcm + decode caches + the shared scratch), the object light grid (.dcl), every model of the BSP (placements + spawns +
+Counted like build_map.py's a10 staging: the BSP (.dcb), its collision (.dcc), the actors' collision meshes (bodymesh.bin, per map, body_mesh.py), the OpenCE biped mover's features (.dcm + decode caches + the shared scratch), the object light grid (.dcl), every model of the BSP (placements + spawns +
 first-person weapons), every graph those models name (DCN2 plus its DCDA / DCWC / DCDV rows), the Chief's body (player_body.py) and the
 shadow_proxy.pak rows of the BSP's character models (the WORLD SERIES / CALIBUR worst case: any other OBJECT SHADOWS value loads none), and the campaign/*.bin + <map>.dccp files (a map's cutscene bins only on a10, which keeps them loaded: campaign_resident_bytes).  NOT counted: executable, stacks, render and skin scratch, per-model rigs, indexes, allocator overhead, vehicle
 models a script creates, cutscene actors.  It is a floor, not a measured peak (VERBOSE PEAK on the console is the measurement).
@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import build_a10 as ba  # noqa: E402
+import build_map as ba  # noqa: E402   (a10's helpers: pak_entries, model_entries, mover_bytes ...; until 2026-10-27 build_a10.py)
 import fp_rigs  # noqa: E402
 import player_body  # noqa: E402
 import ram_ladder  # noqa: E402
@@ -92,7 +92,7 @@ def floors(name, anims_path=None, root=None):
             light = area.with_suffix(".dcl").stat().st_size if area.with_suffix(".dcl").exists() and ".dcl" not in ram_ladder.skipped_suffixes(name, bsp, ladder) else 0   # a ladder step keeps it off the disc
             proxy = sum(size for tag, size in proxies.items() if tag in needed)
             objects = ba.object_mover_bytes(src / "campaign")   # the scenery's collision features (objfeat.pak, K2-C2): per map, loaded with it
-            mover = ba.mover_bytes(area)   # the OpenCE biped mover of this BSP (the player and the actors walk on it): .dcm + decode caches + the shared scratch (build_a10.MOVER_*)
+            mover = ba.mover_bytes(area)   # the OpenCE biped mover of this BSP (the player and the actors walk on it): .dcm + decode caches + the shared scratch (build_map.MOVER_*)
             out[bsp] = dict(models=len(needed), model_bytes=model_bytes, graphs=len(graphs), anim_bytes=anim_bytes, body_bytes=body_share,
                             per_graph={g & 0x7FFFFFFF: ba.graph_bytes(anims, {g}) for g in graphs},
                             bsp_bytes=bsp_bytes, collision_bytes=collision, light_bytes=light, mover_bytes=mover, object_bytes=objects, campaign_bytes=campaign_bytes,

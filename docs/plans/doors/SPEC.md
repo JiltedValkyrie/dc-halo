@@ -313,9 +313,9 @@ tests `test_cinematic.py`, `test_cutscene_baking.py`, `test_cutscene_profiles.py
 ## Phases (in order; host tests green after each; dev image after P4 and P6)
 
 P1 data: D1, the DCD2 door pak (D5 pak side), DCDV + machine graphs (D3 pipeline side). Rebuild every map, since
-`campaign_load` rejects v3 and the dev image carries all ten: `python tools/assets/build_a10.py --only
+`campaign_load` rejects v3 and the dev image carries all ten: `python tools/assets/build_map.py --map a10 --only
 campaign-runtime,door-collision,anims` then `python tools/assets/build_map.py --all --only campaign-runtime,door-collision,anims`
-then `build_a10.py --stage-only`. Tests: `test_campaign_conversion.py` (v4 round trip: row width, group table, group-over-flags
+then `build_map.py --map a10 --stage-only`. Tests: `test_campaign_conversion.py` (v4 round trip: row width, group table, group-over-flags
 initial, aux 3-5), `test_mapeditor_core.py` (~67/75 hand-built v4 row + `len(groups)` in reserved[0]), `test_door_collision.py`
 (`DCD2`, stride 88, offset at +48), editor `gameplay.py` row unpack `row[:12]` plus Type/Automatic/Groups details.
 Verify the a10 report: 245 rows, 196 door colliders, graphs for 7 door models + the other machine graphs, 9 groups.

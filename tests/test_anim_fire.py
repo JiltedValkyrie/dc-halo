@@ -195,13 +195,13 @@ def entries(graph_blob):
 
 @unittest.skipUnless((ASSETS / "anims.pak").exists(), "anims.pak not built")
 class RealGraphTests(unittest.TestCase):
-    """the a10 biped graphs, as baked (python tools/assets/build_a10.py --only anims)"""
+    """the a10 biped graphs, as baked (python tools/assets/build_map.py --map a10 --only anims)"""
 
     @classmethod
     def setUpClass(cls):
         cls.pak = read_pak(ASSETS / "anims.pak")
         if ca.FIRE_KEY | MARINE not in cls.pak:
-            raise unittest.SkipTest("anims.pak was baked before DCFA existed: rebuild with build_a10.py --only anims")
+            raise unittest.SkipTest("anims.pak was baked before DCFA existed: rebuild with build_map.py --map a10 --only anims")
 
     def fire(self, antr):
         f = ca.read_fire(self.pak[ca.FIRE_KEY | antr])

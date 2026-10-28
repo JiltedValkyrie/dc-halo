@@ -463,15 +463,14 @@ class CompiledTests(unittest.TestCase):
 # ---------------------------------------------------------------- build wiring
 class WiringTests(unittest.TestCase):
     def test_build_steps_and_staging(self):
-        a10 = (ROOT / "tools/assets/build_a10.py").read_text(encoding="utf-8")
         bm = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")
+        a10 = bm[bm.index("A10_STEPS = {"):bm.index("A10_GROUPS = {")] + bm[bm.index("def stage_a10_disc("):bm.index("def main(")]
         self.assertIn('"object-lights": ["tools/assets/export_object_lights.py"]', a10)
         self.assertIn('"object-lights": [T + "export_object_lights.py", *m]', bm)
         self.assertIn('".dco", ".dcn", ".dcl"', a10)   # staged (later sidecars such as .dlu and .dyl follow it)
         self.assertIn('".dco", ".dcn", ".dcl"', bm)
-        import build_a10
         import build_map
-        steps = list(build_a10.STEPS)
+        steps = list(build_map.A10_STEPS)
         self.assertGreater(steps.index("object-lights"), steps.index("bsp"))
         table = list(build_map.steps("a30"))
         self.assertGreater(table.index("object-lights"), table.index("bsp"))

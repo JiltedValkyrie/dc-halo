@@ -121,8 +121,9 @@ class WiringTest(unittest.TestCase):
         self.assertIn("matfx_foot(foot, event, material, at, t.normal, player);", text)
 
     def test_the_staging_knows_the_file(self):
-        for rel in ("tools/assets/build_map.py", "tools/assets/build_a10.py"):
-            self.assertIn('".dcw"', (ROOT / rel).read_text(encoding="utf8"), rel)
+        text = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf8")
+        for name, part in (("stage_a10_disc", text[text.index("def stage_a10_disc("):text.index("def main(")]), ("stage_map", text[text.index("def stage_map("):text.index("def built(")])):
+            self.assertIn('".dcw"', part, name)
         self.assertIn('".dcw"', (ROOT / "tools/disc_sort.py").read_text(encoding="utf8"))
 
 

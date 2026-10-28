@@ -519,7 +519,7 @@ class HostRuntimeTests(unittest.TestCase):
         subprocess.run([str(binary)],cwd=ROOT,env=self.env,check=True)
 
     def test_every_built_package_loads_at_version_5(self):
-        # vehicles spec P-A3: the loader refuses any other version, so all ten .dccp must have been rebuilt (build_a10.py + build_map.py --all)
+        # vehicles spec P-A3: the loader refuses any other version, so all ten .dccp must have been rebuilt (build_map.py --map a10 + build_map.py --all)
         found = sorted((ROOT / 'assets_build').glob('*/campaign/*.dccp'))
         if not found: self.skipTest('no built campaign package')
         for path in found:

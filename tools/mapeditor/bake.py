@@ -102,7 +102,7 @@ def plan_bakes(ctx, requirements, profile, *, assets=None, python=None, check_pr
     plan.steps.sort(key=lambda s: order.get(s.stage, 3))   # stable: keeps per-model order inside a stage
     if plan.steps:
         py = python or sys.executable
-        stage_step = cb.BakeStep("Stage disc assets", "stage", [py, str(cb.HERE / "build_a10.py"), "--stage-only"])
+        stage_step = cb.BakeStep("Stage disc assets", "stage", [py, str(cb.HERE / "build_map.py"), "--map", "a10", "--stage-only"])
         plan.steps.append(stage_step)
         if check_prereq:
             static = any(s.stage == "static" for s in plan.steps)

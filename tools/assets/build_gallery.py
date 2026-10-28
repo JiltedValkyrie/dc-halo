@@ -32,7 +32,7 @@ gallery.pak: 'DCGP' | version u32 (1) | count u32 | 32 bytes padding | count x r
        0xF4 the BUMP texels of a ROW_BUMP entry's base map (FMT_BUMP, PVR S/R angles, twiddled, no mips: BUMP_DATA_INDEX; the H2 Chief's and his SMG's).
 Output: <out>/disc1/gallery.pak and <out>/disc2/gallery.pak (the same file: the whole gallery on both discs) and <out>/gallery.json (the per-entry report:
 geometry, each map, encoding, bytes). gallery_shadow_proxy.pak beside each gallery.pak holds approved shadow rows keyed by catalog index.
-Default out: assets_build/gallery. Both paks are staged by build_a10.py (DISC_GALLERY=assets_build/gallery/disc1|disc2)."""
+Default out: assets_build/gallery. Both paks are staged by build_map.py --map a10 (DISC_GALLERY=assets_build/gallery/disc1|disc2)."""
 import json
 import os
 import re

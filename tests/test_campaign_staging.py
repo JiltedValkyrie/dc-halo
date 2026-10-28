@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("build_a10", ROOT / "tools/assets/build_a10.py")
+spec = importlib.util.spec_from_file_location("build_map_under_test", ROOT / "tools/assets/build_map.py")   # a10 (until 2026-10-27 build_a10.py)
 builder = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(builder)
 
@@ -26,7 +26,7 @@ def pack(path, magic, entries):
 class CampaignStagingTests(unittest.TestCase):
     def test_a10_converter_receives_literal_map_option(self):
         with patch.object(builder.subprocess, "run") as run:
-            builder.run("vehicle-audio")
+            builder.run_a10_step("vehicle-audio")
         command = run.call_args.args[0]
         self.assertEqual(command[1], str(ROOT / "tools/assets/vehicle_audio.py"))
         self.assertEqual(command[2:], ["--map", "a10"])
@@ -122,7 +122,7 @@ from mover_fixture import synthetic_dcc, synthetic_dcm  # noqa: E402
 
 
 class MoverFilesTests(unittest.TestCase):
-    """tools/assets/mover_files.py, called by build_map.stage_map and build_a10's staging: the fallback mover (no .dcm, a stale one) has no step-up and no edge climb, it cannot leave
+    """tools/assets/mover_files.py, called by build_map.stage_map and build_map.stage_a10_disc: the fallback mover (no .dcm, a stale one) has no step-up and no edge climb, it cannot leave
     the a30 start pod and stops on the extended torpedo bridge (docs/PERF_NOTES.md K2-C3), so a disc must not carry a map without its OpenCE mover files."""
 
     def bsp(self, directory, **dcm):
@@ -187,7 +187,7 @@ class MoverFilesTests(unittest.TestCase):
         stage = build_map_src[build_map_src.index("def stage_map("):build_map_src.index("def built(")]
         self.assertIn('mover_files.require(src / "bsp", src / "campaign")', stage)
         self.assertLess(stage.index("mover_files.require("), stage.index("shutil.rmtree(dst)"))   # a refusal leaves the previous staging alone
-        a10_src = (ROOT / "tools/assets/build_a10.py").read_text(encoding="utf-8")
+        a10_src = build_map_src[build_map_src.index("def stage_a10_disc("):build_map_src.index("def main(")]
         self.assertIn('mover_files.require(B / "a10" / "bsp", B / "a10" / "campaign")', a10_src)
         self.assertLess(a10_src.index('mover_files.require(B / "a10"'), a10_src.index("if DISC.exists():"))
 

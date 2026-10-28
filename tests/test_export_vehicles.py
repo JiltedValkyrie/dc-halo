@@ -137,12 +137,12 @@ class FormatTests(unittest.TestCase):
 
     def test_dcvs_keys_share_the_dcdv_prefix_and_stay_clear_of_every_reader(self):
         """SPEC D5 container decision: DCVS = 0x20000000 | antr (DCDV's prefix, told apart by the magic).  custom_models.apply keeps every row
-        >= 0x20000000, test_fp_rigs picks the hands maps by "top bits 01 and bit 29 clear", build_a10 GRAPH_SIBLINGS lists 0x20000000."""
+        >= 0x20000000, test_fp_rigs picks the hands maps by "top bits 01 and bit 29 clear", build_map GRAPH_SIBLINGS lists 0x20000000."""
         key = ca.VEHICLE_KEY | 1336
         self.assertEqual(ca.VEHICLE_KEY, ca.DEVICE_KEY)
         self.assertGreaterEqual(key, 0x20000000)
         self.assertFalse(key & 0xC0000000 == ca.ARMS_KEY and not key & 0x20000000 and key >> 30 == 1)
-        text = (ROOT / "tools/assets/build_a10.py").read_text(encoding="utf-8")
+        text = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")
         self.assertIn("GRAPH_SIBLINGS = (0xA0000000, 0xC0000000, 0x20000000)", text)
         self.assertIn("not (k < 0x20000000 and k >= first)", (ROOT / "tools/assets/custom_models.py").read_text(encoding="utf-8"))
 

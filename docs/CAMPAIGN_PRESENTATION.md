@@ -1321,7 +1321,7 @@ and C, `tests/objfunc_test.c`), `tools/assets/export_dynamic_lights.py` (build s
 
 - `.dyl` per BSP (version 1): objects (model tag + .pl position: the runtime finds the placement by both; device incoming modes or a constant), object
   functions (64 B), change colours, lights (ligh fields + marker name), gels (16 x 16 per face, box filtered), the lit sotr / schi / scex tags, the senv
-  self-illumination rows. Every map built (a10 `build_a10.py --only dynamic-lights`, the rest `build_map.py --only dynamic-lights`).
+  self-illumination rows. Every map built (a10 `build_map.py --map a10 --only dynamic-lights`, the rest `build_map.py --only dynamic-lights`).
 - Per frame (`dyn_frame_update`, OBJECT LIGHTING 2 only): device inputs from `devices.dev` (power, position, their velocities over the definition's maxima,
   the locked rule, delay), object functions at `gameplay.tick`, then the frame list: present (not absent), owner cluster visible, the nearest 16.
 - Models (`dyn_object_prepare` after `build_ctx`, `dyn_part_vertices` after `part_vertices` on lit parts): the 2 brightest reaching lights, view space,
@@ -1532,7 +1532,7 @@ the star at super high at any setting.
 
 Boot checks: x30 from tick 2053: the flat landscape plane lies under the pod and the second plane stands behind the last shots; the bolts of 1575-1755 end on the Autumn's hull in an
 explosion instead of crossing it; Balanced cutscenes show the medium Chief.
-Restage before the next dev image (`python tools/assets/build_a10.py --stage-only`; done at 23:41 in this tree): cinematics.bin, bsp/*.att and the sfx index changed.
+Restage before the next dev image (`python tools/assets/build_map.py --map a10 --stage-only`; done at 23:41 in this tree): cinematics.bin, bsp/*.att and the sfx index changed.
 
 ## Keyes handover merged into x20 (DEPARTURE: loading cost, coded and host tested, boot pending)
 
@@ -1546,5 +1546,5 @@ Restage before the next dev image (`python tools/assets/build_a10.py --stage-onl
 
 **Remaining difference:** a skipped x20 still pays the load; the handover's AI actors (pilot, Keyes) are left out of the baked scene as before.
 
-**Rebake:** `python tools/assets/build_cinematics.py --map a10`, then restage a10 (`tools/assets/build_a10.py --stage-only`). Only `campaign/cinematics.bin` and `cinematic_anims.pak` change (x20's captain graph gains the `give_weapon` clip).
+**Rebake:** `python tools/assets/build_cinematics.py --map a10`, then restage a10 (`tools/assets/build_map.py --map a10 --stage-only`). Only `campaign/cinematics.bin` and `cinematic_anims.pak` change (x20's captain graph gains the `give_weapon` clip).
 

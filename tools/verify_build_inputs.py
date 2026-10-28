@@ -18,7 +18,7 @@ Each failure names the map, the file, why, and the exact command that fixes it. 
      vehcoll.pak, vehfeat.pak and sfx/matfx.bin are byte for byte the built ones; the staged arenas.bin is byte for byte
      tools/assets/outpost_arenas/<map>.bin (also in the FIREFIGHT copies ffc40 / ffmaw).
   3. Stale bake: a staged models.pak, bitmaps.pak, vehcoll.pak, vehfeat.pak or sfx/matfx.bin made by an older generator (STEP_SOURCES).
-     With a bake record (assets_build/<map>/bake_record.json, written by build_map.py / build_a10.py after each recorded step) the
+     With a bake record (assets_build/<map>/bake_record.json, written by build_map.py after each recorded step) the
      generator files' hashes decide; without one, the file's time against the generator files' time (git commit time for a clean tracked
      file, so a fresh clone does not look newer than its assets), and a models.pak without a record is a WARNING naming the re-bake.
   4. The FIREFIGHT / OUTPOST buy terminal (h computer bank) whole in every staged map that hosts a run (tagindex row + models.pak row +
@@ -290,7 +290,7 @@ def package_signatures(root: Path):
 
 # ------------------------------------------------------------------------------------------------ commands
 def stage_cmd():
-    return "python tools/assets/build_a10.py --stage-only"
+    return "python tools/assets/build_map.py --map a10 --stage-only"
 
 
 def rebake_cmd(map_name: str, steps) -> str:
@@ -303,7 +303,7 @@ def rebake_cmd(map_name: str, steps) -> str:
         if "models" in steps or "bitmaps" in steps:
             want += ["models", "impostors", "custom-models", "preferred-models", "campaign-runtime", "placements", "cinematics", "scripted-impostors"]
         want += [s for s in ("matfx",) if s in steps]
-        return "python tools/assets/build_a10.py --only " + ",".join(dict.fromkeys(want)) + "   (it restages)"
+        return "python tools/assets/build_map.py --map a10 --only " + ",".join(dict.fromkeys(want)) + "   (it restages)"
     want = []
     if "bitmaps" in steps:
         want += ["bitmaps", "hud-sprites"]

@@ -126,7 +126,7 @@ Every MAP_STARTS converter patch (P1 wake events, P2 difficulty predicates, late
 VMU saves of those maps are stale (the game starts that map anew and says so). Run from the repo root with the Windows Python (numpy), after the patches are applied:
 
     python tools/assets/build_map.py --map b40 --only campaign-runtime      (repeat for a30 a50 b30 c10 c20 c40 d20 d40)
-    python tools/assets/build_a10.py --only campaign-runtime                (a10)
+    python tools/assets/build_map.py --map a10 --only campaign-runtime                (a10)
     tools/build-game.ps1 (or the usual restage + `make disc`), dev image first (CDI_OUT=out/halo-dce-dev.cdi)
 
 Needed after P1: b40, a50, d20. After P2 (game_difficulty_get is clamped to normal, game_difficulty_get_real is real): every map with the predicate: a10 a30 a50 b40 c10 c20 c40 d20 d40
@@ -168,7 +168,7 @@ Test: tests/test_start_profiles.py (real level.c block, weapon.c and weapons.bin
 
 ## Rebake list (live, 2026-10-26)
 
-Every map needs its campaign package rebaked at the next image build (`build_map.py --map <m> --only campaign-runtime`, a10 through `build_a10.py --only campaign-runtime`, then restage): the title encoding, the random start point (`__startalt_`),
+Every map needs its campaign package rebaked at the next image build (`build_map.py --map <m> --only campaign-runtime`, a10 through `build_map.py --map a10 --only campaign-runtime`, then restage): the title encoding, the random start point (`__startalt_`),
 the difficulty predicates and `profiles.bin` (every map, a10 included) reach all ten. Per map on top of that:
 - **b40**: thread wake events (P1) and thread parks (P4: 24 `(sleep -1 <script>)`, `PARK_THREADS`).
 - **c10**: placed-dead bodies (`bodies.bin`, 67 rows). **c20**: the skippable intro (P3). **d40**: `unit_suspended` (P8) and placed-dead bodies (`bodies.bin`, 32 rows; asspain_9 / asspain_10 / nipple_flood_* are Flood bodies placed dead, P8b).

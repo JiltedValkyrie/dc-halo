@@ -146,9 +146,10 @@ class BuildMap(unittest.TestCase):
         self.assertIn('index_rows != b"\\0\\0\\0\\0"', text)   # an index the strip emptied (c40, d40) stays off the disc
         self.assertEqual(bm.MENU_DIRS, ("ffmusic",))
         self.assertEqual(set(bm.RETIRED_MENU_FILES), {"dce_svet_sinteze.dcm", "dce_annih8tion.dcm"})
-        a10 = (ROOT / "tools/assets/build_a10.py").read_text(encoding="utf-8")
-        self.assertIn("f.name not in build_map.RETIRED_MENU_FILES", a10)
-        self.assertIn("for d in build_map.MENU_DIRS:", a10)
+        a10 = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")
+        a10 = a10[a10.index("def stage_a10_disc("):a10.index("def main(")]
+        self.assertIn("f.name not in RETIRED_MENU_FILES", a10)
+        self.assertIn("for d in MENU_DIRS:", a10)
 
     def test_the_strip(self):
         with tempfile.TemporaryDirectory() as t:

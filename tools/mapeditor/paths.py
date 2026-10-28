@@ -8,7 +8,7 @@ from . import ROOT
 DEFAULT_MAP = "a10"
 
 # (label, path relative to assets_build/<map>, required, command that produces it)
-BUILD = "python tools/assets/build_a10.py --only {steps}"
+BUILD = "python tools/assets/build_map.py --map a10 --only {steps}"
 BUILD_MAP = "python tools/assets/build_map.py --map {map_id} --only {steps}"
 
 
@@ -122,7 +122,7 @@ class Paths:
 
     @property
     def build_hint(self):
-        return "python tools/assets/build_a10.py" if self.is_a10 else f"python tools/assets/build_map.py --map {self.map_id}"
+        return f"python tools/assets/build_map.py --map {self.map_id}"
 
     def file(self, rel):
         return self.assets / rel

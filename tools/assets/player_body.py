@@ -32,7 +32,7 @@ maps whether or not an actor or a placement refers to it (a10 placements never n
 every bitmap (tint included); convert_anims.py bakes the PLAYER_BIPEDS graph (and its DCDA / DCWC rows) in every map whose scenario
 or `bipd` tags have the cyborg.  The `--include-heroes` flag of bake_scripted_impostors.py is about CARDS of scripted cutscene
 clips, not about meshes: the corpse is a skinned mesh, never a card.  What the build did NOT do was check or count it: level.c loads
-only the placed models, and build_a10.campaign_dependencies counted a graph only when a DCAR named it (1393 was invisible).
+only the placed models, and build_a10.campaign_dependencies (now build_map's) counted a graph only when a DCAR named it (1393 was invisible).
 
 Budget (like fp_rigs.FP_LIMIT): the body's own bytes (mesh + graph + damage / stance rows + rig map) are limited to
 PLAYER_BODY_LIMIT per map; the build fails above it.  The rule for the integrator, in order:

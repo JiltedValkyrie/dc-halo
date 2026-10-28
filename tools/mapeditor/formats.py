@@ -38,7 +38,7 @@ class _Blob(bytes):
 
 def _map_file(path):
     """The whole file read into memory, the handle closed at once. Not an mmap: on Windows a mapping keeps the file locked, so a game build
-    (build_a10.py profile-bake rewrites models.pak and the other paks, also from the editor's own Build button) failed with Errno 22 while
+    (build_map.py --map a10 profile-bake rewrites models.pak and the other paks, also from the editor's own Build button) failed with Errno 22 while
     the editor was open. The a10 paks are about 60 MB together; F5 (reload) picks up rebuilt ones."""
     with open(path, "rb") as f:
         return _Blob(f.read())

@@ -583,7 +583,7 @@ clip starts, like the footsteps), the per-object limit (no object), `vehicle_imp
 * The unused footstep sounds stay in `sfx_common.bin` (disc size only, not residency): `play_tags.json` cannot exclude a tag that
   no block carries without failing the builder's "sounds would vanish" check, so no `play_tags.json` is written.
 * Re-run `convert_collision.py` and `convert_anims.py` for a map (`build_map.py --only collision,anims,footsteps,sfx`; a10:
-  `build_a10.py --only collision,anims,footsteps,sfx`) before the first dev image with footsteps.
+  `build_map.py --map a10 --only collision,anims,footsteps,sfx`) before the first dev image with footsteps.
 
 ## Vocals (`src/aivox.c`, `tools/assets/aivox.py`)
 

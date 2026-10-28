@@ -382,7 +382,7 @@ def load_manifest(audio):
 
 
 def scripted_sound_tags(map_dir):
-    """Every sound a campaign script, conversation or cinematic plays through the stream/effect paths (what build_a10.py
+    """Every sound a campaign script, conversation or cinematic plays through the stream/effect paths (what build_map.py's a10 staging
     audio_dependencies checks). None when the map has no campaign audit (nothing can be proven)."""
     audit = map_dir / "campaign" / "runtime_audit.json"
     if not audit.exists():
@@ -391,7 +391,7 @@ def scripted_sound_tags(map_dir):
     tags = set(data.get("sound_tags", [])) | set(data.get("music_tags", []))
     cin = map_dir / "campaign" / "cinematics.bin"
     if cin.exists():
-        import build_a10
+        import build_map as build_a10   # a10's checks (until 2026-10-27 build_a10.py)
         _, sounds, music, sfx = build_a10.cinematic_dependencies(cin)
         tags |= set(sounds) | set(music) | set(sfx)
     return tags

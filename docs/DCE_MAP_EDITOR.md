@@ -24,7 +24,7 @@ It needs the converted assets under `assets_build/a10`. If they are missing the 
 commands (copy buttons), for example:
 
 ```text
-python tools/assets/build_a10.py --only models,bitmaps,bsp,tags,campaign
+python tools/assets/build_map.py --map a10 --only models,bitmaps,bsp,tags,campaign
 python tools/assets/bake_impostors.py --map a10 --preview          # optional: card previews and card status
 python tools/assets/export_3d.py                                   # optional: full-size textures (View > Full-resolution textures)
 ```
@@ -85,7 +85,7 @@ them again):
    background (pinned-version bake, then `make disc`) with `CDI_OUT` forced to `<DC_OUT>/halo-dce-dev.cdi`. A log window shows
    it live (you can keep editing; closing the window does not stop it) and ends with **Done** or **Build failed** and the reason.
    A second build is refused while one runs. The editor never promotes the image: copy `halo-dce-dev.cdi` to `halo-dce.cdi`
-   yourself when the dev image looks good. `make disc` and `python tools/assets/build_a10.py` still work as before; the build
+   yourself when the dev image looks good. `make disc` and `python tools/assets/build_map.py --map a10` still work as before; the build
    writes placement overrides into `.pl` byte 29 and cutscene overrides into `cinematics.bin`.
 
 ## Remove from game (Delete)
@@ -372,7 +372,7 @@ remembered; *View > Reset layout* undoes the layout.
 
 Same semantics as before (details, project files and the build pin: `docs/CUTSCENE_EDITOR.md`): every edit autosaves the
 working copy (`working.json`); **Save** writes an immutable snapshot with an automatic name *and* pins it (the version the next
-game build freezes, `build_a10.py --only profile-bake` -> `assets_build/cutscene-profile-build.json`); *Save as named version...*
+game build freezes, `build_map.py --map a10 --only profile-bake` -> `assets_build/cutscene-profile-build.json`); *Save as named version...*
 does the same with your name; *Versions... > Load* copies one into the working copy, *Use for the game build* pins one;
 *Reset to source defaults...* resets the working copy (neither touches saved versions). "Unsaved" means the working copy differs
 from the pinned version (actors, placements **and spawns**). Load and Reset are undoable. Old schema-1 versions (including your `x10-alt`) load unchanged; actors saved as
