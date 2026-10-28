@@ -97,14 +97,21 @@ const uint8_t video_wall_glass[VIDEO_WALL_COUNT] = { 0, 1, 1, 2, 1 };
 const uint8_t video_wall_shine[VIDEO_WALL_COUNT] = { VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_REFL_OFF };
 const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1 };   /* 1: the Chief in a vehicle's seat keeps his volume beside the vehicle's (CALIBUR (HIGH), WORLD SERIES (HIGH) and (COLOUR): the values with vehicle volumes; her rule 6c 2026-10-23). The LOW values: he casts none while he rides, the vehicle keeps its box. Cutscenes only otherwise (user ruling 2026-10-21) */
 const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT] = { 12.0f, 16.0f, 24.0f, 36.0f, 55.0f, 0.0f };
-const video_row_id_t video_tab_rows[VIDEO_TABS][VIDEO_TAB_MAX_ROWS] = {
+int menu_dev_image;
+int menu_debug_clusters, menu_debug_pick, menu_debug_teleport = -1;
+int (*menu_debug_cluster_valid)(int cluster);
+int video_tab_count(void) { return menu_dev_image ? VIDEO_TABS_ALL : VIDEO_TABS; }
+const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_HUD_MARGIN, VROW_DEFAULTS },
     { VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_OBJECT_DISTANCE },
     { VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE },
     { VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
     { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING },
+    { VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_MEMLOG, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_LADDER, VROW_DEBUG_KEEPNAMES },   /* DEBUG: dev images only */
+    { VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE },                                           /* COMPARE */
+    { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_DEBUG_UPFAILS },                                                      /* TOOLS: UPFAILS the last row */
 };
-const int video_tab_row_count[VIDEO_TABS] = { 6, 4, 5, 4, 4 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 6, 4, 5, 4, 4, 6, 5, 5 };
 const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f, 9.0f, 12.0f, 16.0f, 24.0f, 32.0f };
 
 /* Performance: 640x480 and the cheapest scene settings (24 scorches, fixed sun, 16 + SOFT LIMBS shadows (CPU only), no anti-aliasing). No wall or vehicle reflections (glass keeps its chrome, level.c draw_glass_chunk); the
@@ -228,6 +235,11 @@ void menu_sanitize(menu_t *m) {
     m->video.armour_detail = m->video.armour_detail != 0;
     if (m->video.vehicle_particles != VIDEO_VEH_ANY) m->video.vehicle_particles = clamp(m->video.vehicle_particles, 0, VIDEO_VEHICLE_PARTICLE_COUNT - 1);
     m->video.age = clamp(m->video.age, 0, VIDEO_AGE_MAX);
+    m->video.debug_ship_cards = menu_dev_image && m->video.debug_ship_cards != 0;   /* DEBUG rows: OFF in a release image, whatever the save holds */
+    m->video.debug_all_cards = menu_dev_image && m->video.debug_all_cards != 0;
+    m->video.debug_upfails = menu_dev_image && m->video.debug_upfails != 0;
+    m->video.debug_bits = menu_dev_image ? m->video.debug_bits & MENU_DBG_ALL : 0u;
+    m->video.debug_ladder = menu_dev_image ? clamp(m->video.debug_ladder, 0, MENU_DBG_LADDER_STEPS - 1) : 0;
     m->video.frame_rate = clamp(m->video.frame_rate, 0, VIDEO_FPS_COUNT - 1);
     video_wide_fix(&m->video);
 }
@@ -623,11 +635,12 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_BACK;
     }
     if (m->page == PAGE_VIDEO) {   /* L / R: the next tab, wrapping; the cursor starts at that tab's first setting. */
-        m->video_tab = clamp(m->video_tab, 0, VIDEO_TABS - 1);
+        const int tabs = video_tab_count();   /* the DEBUG tab on a dev image only */
+        m->video_tab = clamp(m->video_tab, 0, tabs - 1);
         m->video_row = clamp(m->video_row, 0, video_tab_row_count[m->video_tab] - 1);
         if (pressed & (INPUT_TAB_PREV | INPUT_TAB_NEXT)) {
-            int step = (pressed & INPUT_TAB_NEXT) ? 1 : VIDEO_TABS - 1;
-            m->video_tab = (m->video_tab + step) % VIDEO_TABS;
+            int step = (pressed & INPUT_TAB_NEXT) ? 1 : tabs - 1;
+            m->video_tab = (m->video_tab + step) % tabs;
             m->video_row = 0;
             return MENU_MOVE;
         }
@@ -1152,6 +1165,35 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (!step_option(&m->video.vehicle_particles, VIDEO_VEHICLE_PARTICLE_COUNT, movement, accept)) return MENU_SILENT;
                 break;
             case VROW_FLASHLIGHT: m->video.flash_objects ^= 1; break;
+            case VROW_DEBUG_SHIP_CARDS: if (!menu_dev_image) return MENU_SILENT; m->video.debug_ship_cards ^= 1; break;
+            case VROW_DEBUG_ALL_CARDS: if (!menu_dev_image) return MENU_SILENT; m->video.debug_all_cards ^= 1; break;
+            case VROW_DEBUG_UPFAILS: if (!menu_dev_image) return MENU_SILENT; m->video.debug_upfails ^= 1; break;
+            case VROW_DEBUG_MEMLOG: case VROW_DEBUG_LOGSCREEN: case VROW_DEBUG_KEEPNAMES: case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS:
+            case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: {
+                static const struct { video_row_id_t row; unsigned bit; } bits[] = {
+                    { VROW_DEBUG_MEMLOG, MENU_DBG_MEMLOG }, { VROW_DEBUG_LOGSCREEN, MENU_DBG_LOGSCREEN }, { VROW_DEBUG_KEEPNAMES, MENU_DBG_KEEPNAMES },
+                    { VROW_CMP_HIDE, MENU_DBG_HIDE_OFF }, { VROW_CMP_TREES, MENU_DBG_TREES_OFF }, { VROW_CMP_ROCKS, MENU_DBG_ROCKS_OFF },
+                    { VROW_CMP_BALANCED, MENU_DBG_BALANCED_OFF }, { VROW_CMP_SPHERE, MENU_DBG_SPHERE_OFF }, { VROW_TOOL_GOD, MENU_DBG_GOD }, { VROW_TOOL_FREEZE, MENU_DBG_FREEZE } };
+                if (!menu_dev_image) return MENU_SILENT;
+                for (size_t i = 0; i < sizeof(bits) / sizeof(bits[0]); i++) if (bits[i].row == (video_row_id_t)video_tab_rows[m->video_tab][*row]) m->video.debug_bits ^= bits[i].bit;
+                break;
+            }
+            case VROW_DEBUG_LADDER:
+                if (!menu_dev_image || !step_option(&m->video.debug_ladder, MENU_DBG_LADDER_STEPS, movement, accept)) return MENU_SILENT;
+                break;
+            case VROW_TOOL_TELEPORT:   /* LEFT / RIGHT pick a cluster, A asks for the jump (level.c debug_teleport_frame) */
+                if (!menu_dev_image || menu_debug_clusters <= 0) return MENU_SILENT;
+                if (accept) { menu_debug_teleport = menu_debug_pick; break; }
+                if (!step_option(&menu_debug_pick, menu_debug_clusters, movement, 0)) return MENU_SILENT;
+                return MENU_MOVE;
+            case VROW_TOOL_NEXT:   /* her pick 2026-10-27: the next cluster of the BSP in order, wrapping, teleported to at once on resume */
+                if (!menu_dev_image || menu_debug_clusters <= 0) return MENU_SILENT;
+                for (int k = 0; k < menu_debug_clusters; k++) {   /* the next cluster with chunks (EMPTY ones skipped) */
+                    menu_debug_pick = (menu_debug_pick + 1) % menu_debug_clusters;
+                    if (!menu_debug_cluster_valid || menu_debug_cluster_valid(menu_debug_pick)) break;
+                }
+                menu_debug_teleport = menu_debug_pick;
+                break;
             case VROW_ANTI_ALIASING:
                 if (m->video.res_index == VIDEO_RES_WIDE) return MENU_SILENT;   /* greyed at 768x480: nothing changes it */
                 if (!step_option(&m->video.anti_aliasing, VIDEO_AA_COUNT, movement, accept)) return MENU_SILENT;

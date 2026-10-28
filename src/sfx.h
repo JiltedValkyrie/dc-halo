@@ -43,6 +43,7 @@ int sfx_play_entry(uint32_t entry, int volume, int pan);  /* resident entry only
 uint32_t sfx_duration_ms(uint32_t tag_index);             /* length of the tag's first permutation, 0 if unknown */
 uint32_t sfx_entry_count(void);
 uint32_t sfx_resident_bytes(void);
+extern void (*sfx_log_hook)(const char *line);   /* DEBUG (level.c, dev images): the SFX block lines, NULL off */
 void sfx_shutdown(void);                     /* stops loops first, then every channel, then unloads the clips */
 void sfx_silence(void);                      /* stops loops first, then every channel; the clips, pins and tables stay (a resident retry reloads the same BSP) */
 

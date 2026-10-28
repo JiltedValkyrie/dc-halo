@@ -561,6 +561,7 @@ static inline void gameplay_actor_wake(gameplay_actor_t *a) { if (a->dormant) { 
 /* ENEMY SLEEP (her decision 2026-10-27; Halo: DCE DEPARTURE): an enemy of the player farther than `wu` from the player also wants to be dormant (tick_dormancy: the
  * same timer, the same exceptions: fighting the player, force active, damage wakes it). 0: off (OpenCE's PVS rule alone; FIREFIGHT, cutscenes). */
 void gameplay_set_awake_range(float wu);
+void gameplay_set_freeze_ai(int on);   /* DEBUG (dev images): every actor dormant while on */
 /* A weaponless Flood form (combat form, infection form, carrier): it fights by melee alone, so it never holds at a firing position and closes in on its
  * target (gameplay.c move_actor, "AI melee"). src/ai.c chases with such a unit (and with any other charging unit, gameplay_actor_charges) instead of sending it to a firing position. */
 int gameplay_actor_melee_only(const gameplay_actor_t *actor);

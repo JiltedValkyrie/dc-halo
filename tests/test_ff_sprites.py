@@ -80,7 +80,7 @@ class Wiring(unittest.TestCase):
 
     def test_hand_weapons_have_no_atlas_and_preload_mesh_textures(self):
         self.assertIn("!cinema_mode && !firefight_mode;   /* a weapon an armed actor holds", self.level)
-        self.assertIn("if (!cinema_mode && !firefight_mode && models[i].held_card", self.level)
+        self.assertIn("since NO GUN CARDS every gun is its mesh in the campaign: its textures preload", self.level)   # 2026-10-27: the held-only skip is gone (guns are meshes)
 
     def test_solid_streak_is_budgeted(self):
         body = self.level[self.level.index("static void draw_solid_streak("):self.level.index("static void ff_sprite(")]

@@ -3503,7 +3503,10 @@ static void tick_actor_vitality(gameplay_t *g, gameplay_actor_t *a, int slot) {
  * The OpenCE rules on top stay (it may not sleep while fighting the player, damage wakes it, force active never sleeps). */
 static float awake_range;
 void gameplay_set_awake_range(float wu) { awake_range = finite_float(wu) && wu > 0.0f ? wu : 0.0f; }
+static int freeze_ai;   /* DEBUG TOOLS > FREEZE AI (level.c, dev images): every actor dormant, whatever wakes it */
+void gameplay_set_freeze_ai(int on) { freeze_ai = on != 0; }
 static void tick_dormancy(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
+    if (freeze_ai && !(a->ai_flags & GP_AI_FORCE_ACTIVE)) { a->dormant = 1; a->state = GP_IDLE; return; }   /* a script's force active actor keeps running */
     if (!world || !world->coarse_vis) { a->dormant_desire = 0; gameplay_actor_wake(a); return; }   /* no PVS gate: never dormant */
     if (g->tick % GP_DORMANT_REFRESH == 0)
         a->dormant_desire = !world->coarse_vis(world->user, -1, slot) ||

@@ -8,6 +8,10 @@
 #include "dialogue.h"
 #include "loading.h"
 #include "ram32.h"
+/* DEBUG MEMORY LOG / LOG ON SCREEN (level.c, dev images): the SFX block lines also go to sfx_log_hook while it is set. */
+void (*sfx_log_hook)(const char *line);
+#define SFX_LOG(...) do { char sl_[256]; if (snprintf(sl_, sizeof(sl_), __VA_ARGS__) >= (int)sizeof(sl_)) sl_[sizeof(sl_) - 2] = '\n'; fputs(sl_, stdout); \
+                             if (sfx_log_hook) sfx_log_hook(sl_); } while (0)   /* a cut line keeps its end of line */
 
 /* Hardware seam. The Dreamcast build drives KallistiOS' sfx manager and the AICA driver; the host test (tests/sfx_test.c)
  * defines SFX_HW_EXTERNAL and supplies sfxhnd_t, SFXHND_INVALID and the hw_* functions below before including this file.
@@ -20,6 +24,7 @@
 #include <dc/sound/sfxmgr.h>
 #include <dc/sound/sound.h>
 #include <dc/sound/aica_comm.h>
+
 
 static sfxhnd_t hw_load(const void *adpcm, size_t padded, uint32_t rate) {
     return snd_sfx_load_raw_buf((char *)adpcm, padded, rate, 4, 1);   /* mono AICA ADPCM */
@@ -388,7 +393,7 @@ int sfx_preload_block(uint32_t first, uint32_t count) {
     for (uint32_t i = 0; i < count; i++) {
         const sfx_entry *e = &entries[first + i];
         if (e->group != group || (i && e->offset < last_end) || (e->offset & 31)) {
-            printf("SFX block %s NOT loaded: clips are not one contiguous aligned range of one pak\n", block_label(first));
+            SFX_LOG("SFX block %s NOT loaded: clips are not one contiguous aligned range of one pak\n", block_label(first));
             return -1;   /* not one contiguous, 32 byte aligned range of one pak */
         }
         last_end = e->offset + e->size;
@@ -400,7 +405,7 @@ int sfx_preload_block(uint32_t first, uint32_t count) {
             slots[first + i].pinned = 1;   /* protect clips already resident before making room for the rest */
     if (need) {
         if (!make_room(need)) {
-            printf("SFX block %s (%u clips) NOT loaded: no AICA room for %u KB\n", block_label(first), (unsigned)count, (unsigned)(need >> 10));
+            SFX_LOG("SFX block %s (%u clips) NOT loaded: no AICA room for %u KB\n", block_label(first), (unsigned)count, (unsigned)(need >> 10));
             return -1;
         }
         FILE *f = group_stream(group);
@@ -426,11 +431,11 @@ int sfx_preload_block(uint32_t first, uint32_t count) {
             }
             if (cap <= single) break;
             const uint32_t next = cap / 2 > single ? cap / 2 : single;
-            printf("SFX block %s: no %u KB hole for the read buffer, trying runs of %u KB\n", block_label(first), (unsigned)(failed >> 10), (unsigned)(next >> 10));
+            SFX_LOG("SFX block %s: no %u KB hole for the read buffer, trying runs of %u KB\n", block_label(first), (unsigned)(failed >> 10), (unsigned)(next >> 10));
             cap = next;
         }
         if (!buf) {
-            printf("SFX block %s (%u clips) NOT loaded: %s (%u KB buffer)\n", block_label(first), (unsigned)count, f ? "no RAM" : "pak not open", (unsigned)(padded_largest >> 10));
+            SFX_LOG("SFX block %s (%u clips) NOT loaded: %s (%u KB buffer)\n", block_label(first), (unsigned)count, f ? "no RAM" : "pak not open", (unsigned)(padded_largest >> 10));
             return -1;
         }
         at = 0;
@@ -438,7 +443,7 @@ int sfx_preload_block(uint32_t first, uint32_t count) {
             memset(buf, 0, padded_largest);
             if (!loading_read(f, (long)run_start, buf, run_end - run_start)) {
                 free(buf);
-                printf("SFX block %s NOT loaded: read failed at %u\n", block_label(first), (unsigned)run_start);
+                SFX_LOG("SFX block %s NOT loaded: read failed at %u\n", block_label(first), (unsigned)run_start);
                 return -1;
             }
             for (uint32_t i = 0; i < at; i++) {
@@ -465,7 +470,7 @@ int sfx_preload_block(uint32_t first, uint32_t count) {
             slots[first + i].used = ++tick;
             loaded++;
         }
-    if (!loaded) printf("SFX block %s: 0 of %u clips uploaded (AICA alloc)\n", block_label(first), (unsigned)count);
+    if (!loaded) SFX_LOG("SFX block %s: 0 of %u clips uploaded (AICA alloc)\n", block_label(first), (unsigned)count);
     return loaded ? loaded : -1;
 }
 

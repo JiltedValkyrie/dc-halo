@@ -421,6 +421,8 @@ static int cinema_mode; static unsigned stats_scene;
 static int firefight_mode;   /* FIREFIGHT: its held weapons are sprites (level.c ff_held_weapon_model); the campaign cards here are not */
 static int ff_held_weapon_model(uint32_t i) { (void)i; return 0; }
 static int campaign_gun_model(const model_t *m) { (void)m; return 0; }   /* level.c NO GUN CARDS: no gun here */
+static int dbg_all_cards, dbg_ship_cards;   /* level.c DEBUG (dev images): off here */
+static void upfail_note(const char *what, const char *why, uint32_t tag, int entry, uint32_t asked) { (void)what; (void)why; (void)tag; (void)entry; (void)asked; }
 static const char *path_static, *path_scripted;
 static FILE *fake_fopen(const char *path, const char *mode) {
     const char *real = strstr(path, "scripted_impostors") ? path_scripted : path_static;

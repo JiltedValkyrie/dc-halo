@@ -90,6 +90,7 @@ static void analyse(int wide) {
 }
 
 int main(int argc, char **argv) {
+    menu_dev_image = 1;   /* the dev images' DEBUG / COMPARE / TOOLS tabs are laid out too (2026-10-27) */
     if (argc < 2 || font_load(argv[1]) != 0) { fprintf(stderr, "usage: menu_overlap_test fonts.pak\n"); return 2; }
     static menu_t m;
     {   /* the detector itself: two texts one line apart overlap, a text across a chip too, a text off the screen; clear texts do not */
@@ -153,7 +154,7 @@ int main(int argc, char **argv) {
                     m.music_volume = 10; m.controls.scheme = v; m.campaign_active = v & 1; m.save_present = v >> 1; m.save_map = 4; m.save_difficulty = 3; m.difficulty = 3;
                     snprintf(m.objective, sizeof(m.objective), "Return to the bridge, find Captain Keyes, then meet the marines at the hangar now.");
                     snprintf(m.help, sizeof(m.help), "RESTORE THE POWER\nFind the three power cells and carry them to the lift.\n\nPress X to use a device.");
-                    if (page == PAGE_VIDEO) { m.video_tab = row % VIDEO_TABS; m.video_row = row / VIDEO_TABS; if (m.video_row >= video_tab_row_count[m.video_tab]) continue; }
+                    if (page == PAGE_VIDEO) { m.video_tab = row % VIDEO_TABS_ALL; m.video_row = row / VIDEO_TABS_ALL; if (m.video_row >= video_tab_row_count[m.video_tab]) continue; }
                     snprintf(what, sizeof(what), "page %d wide %d row %d v %d", page, wide, row, v);
                     check_page(&m, wide);
                 }
