@@ -20,9 +20,12 @@ def build_and_run(test, sources):
         raise unittest.SkipTest("host gcc unavailable")
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "t.exe"
-        subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+        subprocess.run([cc, "-std=gnu17", "-include", str(ROOT / "tests/host_no_dialogs.h"), "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
                         str(ROOT / "tests" / test), *[str(ROOT / "src" / s) for s in sources], "-lm", "-o", str(exe)], check=True)
-        return subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout
+        result = subprocess.run([str(exe)], capture_output=True, text=True, timeout=60)
+        if result.returncode:
+            raise AssertionError(result.stdout + result.stderr)
+        return result.stdout
 
 
 def function(name):

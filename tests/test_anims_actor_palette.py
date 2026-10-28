@@ -42,6 +42,12 @@ def scn(*units):
 
 
 class ActorPalette(unittest.TestCase):
+    def test_wounded_shared_mesh_keeps_armored_marine_graph(self):
+        marine, wounded = bipd(1, "marine_armored"), bipd(2, "sitting_1")
+        wounded["model"] = marine["model"]
+        s = {"biped palette": [{"name": t} for t in (marine, wounded)]}
+        self.assertEqual(ca.placed_biped_graphs(s), {501: 1001})
+
     def test_collects_in_order_without_duplicates(self):
         j, h = bipd(1, "characters\\jackal\\jackal"), bipd(2, "characters\\hunter\\hunter")
         self.assertEqual([t.path for t in ca.actor_palette_bipeds(scn(j, h, j, None))], [j.path, h.path])
@@ -60,6 +66,17 @@ def rows(pak):
     data = pak.read_bytes()
     assert data[:4] == b"DCAP"
     return {struct.unpack_from("<I", data, 8 + 12 * i)[0] for i in range(struct.unpack_from("<I", data, 4)[0])}
+
+
+@unittest.skipUnless((ROOT / "assets_build/a30/anims.json").exists(), "a30 anims not built")
+class A30Baked(unittest.TestCase):
+    def test_armored_marines_keep_normal_graph_and_walk(self):
+        rep = json.loads((ROOT / "assets_build/a30/anims.json").read_text())
+        normal = rep["graph characters\\marine\\marine"]["antr_tag"]
+        self.assertEqual(rep["characters\\marine_armored\\marine_armored"]["antr_tag"], normal)
+        stances = rep["stances characters\\marine\\marine"]
+        self.assertGreaterEqual(stances["ar"][1], 0)
+        self.assertGreaterEqual(stances["unarmed"][1], 0)
 
 
 @unittest.skipUnless((ROOT / "assets_build/b30/anims.json").exists(), "b30 anims not built")

@@ -19,18 +19,19 @@ typedef struct { float pos[3], vel[3]; int valid; } fftp_spring_t;
  *   turn (180 degrees in 0.25 or 0.5 s): the camera stays on the shoulder spot, 0 wu off, 0 s lag (the old rule, the whole position on the spring, sat 0.6 wu off it, at its clamp, for every turn and took
  *   0.23-0.25 s to come back after the turn);
  *   standing still: no drift (the pivot is the eye);
- *   running: it trails the eye by the speed x FF_TP_LAG: 0.23-0.25 wu at 2.25 wu/s, 0.30-0.33 wu at 3 wu/s, never more than FF_TP_LAG_MAX (the old rule's 0.06 s lookahead cancelled most of the trail: 0.09-0.15 wu);
- *   stopping: back within 0.03 wu in 0.17-0.20 s, no overshoot (critically damped). */
-#define FF_TP_BACK 1.6f            /* explore: wu behind the eye ... */
-#define FF_TP_RIGHT 0.45f          /* ... beside it, over the right shoulder (the left one when that side is blocked) ... */
-#define FF_TP_UP 0.22f             /* ... and above it */
-#define FF_TP_AIM_BACK 0.95f       /* aim (a zoom level on, the ZOOM action): closer ... */
-#define FF_TP_AIM_RIGHT 0.50f
-#define FF_TP_AIM_UP 0.15f
+ *   running (FF_TP_LAG 0.2 s, was 0.12: a little too rigid): it trails the eye by the speed x FF_TP_LAG, held at FF_TP_LAG_MAX (0.45 wu: a run at 3 wu/s would trail 0.6), so above 2.25 wu/s the lag is shorter than 0.2 s (0.15 s at 3 wu/s). The old rule's 0.06 s lookahead cancelled most of the trail (0.09-0.15 wu);
+ *   stopping: back within 0.03 wu in about 0.4 s (0.5 at most), no overshoot (critically damped). */
+#define FF_TP_BACK 0.55f           /* explore: wu behind the eye (1.7 m: close over the shoulder, as Mass Effect 2; it was 1.6 wu, 4.9 m) ... */
+#define FF_TP_RIGHT 0.20f          /* ... beside it, over the right shoulder (the left one when that side is blocked) (0.6 m; was 0.45 wu) ... */
+#define FF_TP_UP 0.10f             /* ... and above it (0.3 m; was 0.22 wu) */
+#define FF_TP_AIM_BACK 0.35f       /* aim (a zoom level on, the ZOOM action): closer ... */
+#define FF_TP_AIM_RIGHT 0.17f
+#define FF_TP_AIM_UP 0.06f
+#define FF_TP_SOCKET_BACK 0.10f    /* zoomed, the camera is not on the shoulder but on the weapon's firing socket (its `primary trigger` marker on the posed hand), this far behind it along the aim */
 #define FF_TP_MODE_S 0.15f         /* seconds to blend explore <-> aim and one shoulder to the other */
-#define FF_TP_LAG 0.12f            /* the pivot's critically damped lag behind the eye, seconds (the yaw and pitch never lag) */
-#define FF_TP_LAG_MAX 0.6f         /* wu the pivot may trail the eye at most (a run trails about 0.3) */
-#define FF_TP_RADIUS 0.12f         /* the pull-in sphere (coll_trace: the arena and its props) */
+#define FF_TP_LAG 0.20f            /* the pivot's critically damped lag behind the eye, seconds (the yaw and pitch never lag); was 0.12, a little too rigid */
+#define FF_TP_LAG_MAX 0.45f        /* wu the pivot may trail the eye at most (a run at 3 wu/s would trail 0.6) */
+#define FF_TP_RADIUS 0.10f         /* the pull-in sphere (coll_trace: the arena and its props) */
 #define FF_TP_SWAP_BLOCK 0.5f      /* the shoulder swaps when its side is blocked within this share of the offset and the other side is clearer */
 #define FF_TP_MIN_AHEAD 0.6f       /* aim: a reticle point less than this ahead of the eye fires along the eye's forward */
 #define FF_TP_BEND_COS 0.906f      /* ... and the shot bends at most 25 degrees from it */
@@ -69,6 +70,21 @@ static inline void fftp_cam_follow(fftp_spring_t *pivot, const float eye[3], con
     fftp_spring_step(pivot, eye, FF_TP_LAG, dt);
     fftp_spring_clamp(pivot, eye, FF_TP_LAG_MAX);
     for (int i = 0; i < 3; i++) out[i] = pivot->pos[i] + offset[i];
+}
+
+/* Zoomed, the camera moves to the weapon's firing socket: the muzzle backed off `back` along the aim (fwd: unit), so the zoom is centred on where the weapon fires from, not on the shoulder.
+ * fftp_cam_blend blends the shoulder camera toward this position (k = 0..1). */
+static inline void fftp_socket_cam(const float muzzle[3], const float fwd[3], float back, float out[3]) {
+    const shz_vec3_t m = shz_vec3_init(muzzle[0], muzzle[1], muzzle[2]);
+    const shz_vec3_t f = shz_vec3_init(fwd[0], fwd[1], fwd[2]);
+    const shz_vec3_t p = shz_vec3_sub(m, shz_vec3_scale(f, back));
+    out[0] = p.x; out[1] = p.y; out[2] = p.z;
+}
+static inline void fftp_cam_blend(float pos[3], const float to[3], float k) {
+    const shz_vec3_t a = shz_vec3_init(pos[0], pos[1], pos[2]);
+    const shz_vec3_t b = shz_vec3_init(to[0], to[1], to[2]);
+    const shz_vec3_t p = shz_vec3_lerp(a, b, k);
+    pos[0] = p.x; pos[1] = p.y; pos[2] = p.z;
 }
 
 /* The fire direction from the eye toward p (the camera ray's hit, or its far point). fwd: the eye's unit forward. A p less than min_ahead along fwd (or behind the eye) gives fwd; the angle to fwd is at most

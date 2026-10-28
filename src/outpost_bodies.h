@@ -18,6 +18,7 @@
 
 enum { OB_MARINE_M_MARCUS, OB_MARINE_M_CHARLES, OB_MARINE_M_CAP, OB_MARINE_F_LAURA, OB_MARINE_F_LORRAINE, OB_MARINE_F_MICHELLE, OB_SPARTAN_F, OB_SPARTAN_M,
        OB_SPARTAN_F_MARK_VI,   /* the female player's Mark VI (O12, 03): never drawn by a seed or a squad slot, only by oa_body */
+       OB_GRUNT,               /* the player body of a refused callsign (Halo: DCE DEPARTURE, docs/plans/OUTPOST.md "GRUNT"): never drawn by a seed or a squad slot, only by oa_body */
        OB_BODIES };
 enum { OB_CLASS_SPARTAN_M, OB_CLASS_SPARTAN_F, OB_CLASS_MARINE_M, OB_CLASS_MARINE_F, OB_CLASSES };
 #define OB_ROW_CATALOG 0xFE00u   /* gallery.pak row catalog = OB_ROW_CATALOG | row (build_gallery ROW_BODY rows) */
@@ -31,7 +32,12 @@ static const ob_body_t ob_bodies[OB_BODIES] = {
     { "MARINE F LAURA", OB_CLASS_MARINE_F, 3, 750 }, { "MARINE F LORRAINE", OB_CLASS_MARINE_F, 4, 802 }, { "MARINE F MICHELLE", OB_CLASS_MARINE_F, 5, 846 },
     { "SPARTAN F", OB_CLASS_SPARTAN_F, 6, 612 }, { "SPARTAN M", OB_CLASS_SPARTAN_M, OB_NO_ROW, 653 },
     { "SPARTAN F MARK VI", OB_CLASS_SPARTAN_F, 7, 819 },
+    { "GRUNT", OB_CLASS_SPARTAN_M, 8, 342 },   /* the Covenant grunt's super low (far) mesh on the cyborg rig; not in ob_class_first, so no seed reaches it */
 };
+/* The grunt is drawn at its real size: a per-placement scale about the feet (placement_t.scale), per mille. tools/assets/outpost_bodies.py prints the value
+ * it measured (GRUNT_SCALE_PM) and writes it into this header's check (tests/test_outpost_bodies.py); every other body is drawn at 1. */
+#define OB_GRUNT_SCALE_PM 756
+static inline float ob_body_scale(int body) { return body == OB_GRUNT ? (float)OB_GRUNT_SCALE_PM / 1000.0f : 1.0f; }
 /* a class's bodies (its heads): the first body and the count */
 static const uint8_t ob_class_first[OB_CLASSES] = { OB_SPARTAN_M, OB_SPARTAN_F, OB_MARINE_M_MARCUS, OB_MARINE_F_LAURA };
 static const uint8_t ob_class_heads[OB_CLASSES] = { 1, 1, 3, 3 };

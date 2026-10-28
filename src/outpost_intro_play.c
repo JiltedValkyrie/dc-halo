@@ -51,7 +51,7 @@ static void oi_gradient(void *user, int x, int y, int w, int h, uint32_t colour_
     quad4(px, py, c, 1400.0f);
 }
 
-int outpost_intro_play(const char tag[4], int female, int music_volume) {
+int outpost_intro_play(const char tag[5], int female, int music_volume) {
     pvr_poly_cxt_t ctx;
     pvr_poly_cxt_col(&ctx, PVR_LIST_TR_POLY);
     ctx.gen.culling = PVR_CULLING_NONE;
@@ -110,13 +110,13 @@ int outpost_intro_play(const char tag[4], int female, int music_volume) {
 /* The free reader (outpost_reader.h) for document `doc`: auto-scroll on from the first line, a manual scroll pauses it, A / Space toggles it, B / START / Esc leaves. Returns 1 when the player
  * read to the end. The video setup is the caller's. The backdrop and the stars run on the wall clock. The music is the document's song (outpost_reader_music.h: the Halo 2 theme by default),
  * looped (THE LONG WATCH once), on the title stream (a reader that did not pump the stream, as this one did not before, left the menu's song replaying the one second the AICA held). */
-int outpost_reader_play(unsigned doc, const char tag[4], int female, int music_volume) {
+int outpost_reader_play(unsigned doc, const char tag[5], int female, int music_volume) {
     if (doc >= outpost_doc_count) return 0;
     osa_select_doc(doc);
     return outpost_reader_play_doc(&outpost_docs[doc], tag, female, music_volume);
 }
 /* The same page for any oi_doc_t, such as a report or the ending loaded from outpost_story.bin (src/outpost_story.h ost_load_doc): the document must stay valid until the call returns. */
-int outpost_reader_play_doc(const oi_doc_t *d, const char tag[4], int female, int music_volume) {
+int outpost_reader_play_doc(const oi_doc_t *d, const char tag[5], int female, int music_volume) {
     if (!d) return 0;
     pvr_poly_cxt_t ctx;
     pvr_poly_cxt_col(&ctx, PVR_LIST_TR_POLY);

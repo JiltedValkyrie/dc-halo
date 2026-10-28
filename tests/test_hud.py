@@ -49,12 +49,17 @@ class ControlsTests(unittest.TestCase):
             self.skipTest("host gcc unavailable")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "t.exe"
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests" / test),
+            subprocess.run([cc, "-std=c11", "-include", str(ROOT / "tests/host_no_dialogs.h"), "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests" / test),
                             *[str(ROOT / "src" / s) for s in sources], "-o", str(exe)], check=True)
-            return subprocess.run([str(exe)], capture_output=True, text=True, check=True, cwd=ROOT).stdout
+            result = subprocess.run([str(exe)], capture_output=True, text=True, cwd=ROOT, timeout=60)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return result.stdout
 
     def test_controls(self):
         self.assertIn("controls_test: ok", self.run_c("controls_test.c", ["controls.c"]))
+
+    def test_tutorial_ui_input_and_icons(self):
+        self.assertIn("controls_ui_test: ok", self.run_c("controls_ui_test.c", []))
 
     def test_menu_and_remap(self):
         self.run_c("menu_test.c", ["menu.c", "controls.c", "map.c"])

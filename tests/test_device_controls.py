@@ -166,7 +166,9 @@ class OverlayRotationTests(unittest.TestCase):
 class HostCTests(unittest.TestCase):
     def compile(self, name, sources, out):
         exe = Path(out) / (name + (".exe" if os.name == "nt" else ""))
-        subprocess.run([CC, *CFLAGS, *[str(ROOT / s) for s in sources], "-lm", "-o", str(exe)], check=True, cwd=ROOT)
+        # gcc runs cc1 and its DLLs (libisl, libgmp) from its own folder: put that folder first on PATH, or the driver exits 1 with no message
+        env = dict(os.environ, PATH=str(Path(CC).parent) + os.pathsep + os.environ.get("PATH", ""))
+        subprocess.run([CC, *CFLAGS, *[str(ROOT / s) for s in sources], "-lm", "-o", str(exe)], check=True, cwd=ROOT, env=env)
         return exe
 
     def test_devices_and_controls(self):

@@ -122,15 +122,18 @@ H A NAME FOR THE CHANNEL
 N Every volunteer needs a call sign.
 N The old ones are spoken for
 N or lost. The rule here is plain:
-N three letters, yours to choose.
+N up to four characters, yours to
+N choose. Shorter is fine.
 -
 N You chose {TAG}.
 N Reef types it into the roster
 N and says it once aloud,
 N to see how it sounds on the net.
 -
-N "{TAG}. Fine."
-N "Then the net knows who you are."
+N "{TAG}. Fine." | "{TAG}. Impressive!" | "{TAG}. Are you serious?" | "I don't know how you got
+N "Then the net knows who you are." | "I like your style... | "Don't come crying to me if | that callsign..."
+N | the net's updated." | you get picked on." | "I'm going to keep my eyes
+N | | | on you... LOSR."
 -
 H WHAT COMES NEXT
 N The platform is quiet now.

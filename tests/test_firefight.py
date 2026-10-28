@@ -80,7 +80,7 @@ class FirefightPins(unittest.TestCase):
     def test_hosted_wiring(self):
         level = read("src/level.c")
         for needle in ("if (firefight_mode && !ff_world.bsp) return load_assets_firefight(name);", "coll_set_analytic(1);", "coll_set_extra(firefight_extra_trace);",
-                       "if (firefight_mode) pcount = ff_scenery + firefight_ring_rows(table, mcount, rows + (size_t)ff_scenery * 32);", "campaign_synth(&campaign, &start, FF_SPAWN_ROWS)",
+                       "if (firefight_mode) pcount = ff_scenery + firefight_ring_rows(table, mcount, rows + (size_t)ff_scenery * PL_ROW_BYTES);", "campaign_synth(&campaign, &start, FF_SPAWN_ROWS)",
                        "firefight_draw(0);", "firefight_draw(1);", "ff_props_update(&ff_world, cam[0], cam[1])) firefight_props_sync();", "coll_set_analytic(0);",
                        "!weapon_has(&weapon,k) && !firefight_mode"):
             self.assertIn(needle, level, needle)
@@ -161,7 +161,7 @@ class FirefightPins(unittest.TestCase):
         level = read("src/level.c")
         tp = read("src/firefight_tp.h")   # the camera's constants are one block there (tests/firefight_tp_test.c pins the response times)
         block = tp[tp.index("#define FF_TP_BACK"):tp.index("#define FF_TP_BEND_COS") + 80]
-        for name in ("FF_TP_RIGHT", "FF_TP_UP", "FF_TP_AIM_BACK", "FF_TP_LAG", "FF_TP_LAG_MAX", "FF_TP_SWAP_BLOCK", "FF_TP_MIN_AHEAD", "FF_TP_BEND_COS"):
+        for name in ("FF_TP_RIGHT", "FF_TP_UP", "FF_TP_AIM_BACK", "FF_TP_SOCKET_BACK", "FF_TP_LAG", "FF_TP_LAG_MAX", "FF_TP_SWAP_BLOCK", "FF_TP_MIN_AHEAD", "FF_TP_BEND_COS"):
             self.assertIn("#define " + name + " ", block, name)
         self.assertNotIn("#define FF_TP_", level)
         self.assertNotIn("FF_TP_LOOKAHEAD", level + tp)   # the old lookahead cancelled the run's trail

@@ -78,15 +78,7 @@ unsigned controls_dc_menu_input(int *have_input) {
         cont_state_t *s = pad ? maple_dev_status(pad) : NULL;
         if (s && (s->buttons & CONT_START)) input |= INPUT_ACCEPT;
     }
-    if (in.have_keyboard) {
-        static const struct { unsigned key, bit; } keys[] = {
-            { 0x52, INPUT_UP }, { 0x51, INPUT_DOWN }, { 0x50, INPUT_LEFT }, { 0x4f, INPUT_RIGHT },
-            { 0x28, INPUT_ACCEPT }, { 0x2c, INPUT_ACCEPT }, { 0x29, INPUT_BACK }, { 0x2a, INPUT_BACK },
-            { 0x14, INPUT_TAB_PREV }, { 0x4b, INPUT_TAB_PREV }, { 0x08, INPUT_TAB_NEXT }, { 0x4e, INPUT_TAB_NEXT },   /* Q / PgUp, E / PgDn */
-        };
-        for (unsigned i = 0; i < sizeof(keys) / sizeof(keys[0]); i++)
-            if ((in.keys[keys[i].key >> 3] >> (keys[i].key & 7)) & 1u) input |= keys[i].bit;
-    }
+    if (in.have_keyboard) input |= menu_key_input(&in);
     return input;
 }
 

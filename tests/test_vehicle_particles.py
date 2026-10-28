@@ -43,7 +43,7 @@ class Wiring(unittest.TestCase):
         for name, want in (("VIDEO_VEH_PERFORMANCE", 50), ("VIDEO_VEH_DEFAULT", 70), ("VIDEO_VEH_FIDELITY", 80), ("VIDEO_VEH_XTREME", 100)):
             index = int(re.search(r"#define %s (\d)" % name, self.menu_h).group(1))
             self.assertEqual(pct[index], want, name)
-        rows = re.findall(r"VIDEO_VEH_(PERFORMANCE|DEFAULT|FIDELITY|XTREME) \}", self.menu_c)
+        rows = re.findall(r"VIDEO_VEH_(PERFORMANCE|DEFAULT|FIDELITY|XTREME)(?=,)", self.menu_c)
         self.assertEqual(rows, ["PERFORMANCE", "DEFAULT", "FIDELITY", "XTREME"])   # one per preset, in the presets' order
 
     def test_every_emitter_reads_the_one_function(self):
@@ -61,11 +61,11 @@ class Wiring(unittest.TestCase):
 
     def test_the_row_is_on_effects_and_the_byte_is_free(self):
         self.assertIn("{ VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING },", self.menu_c)
-        self.assertIn("const int video_tab_row_count[VIDEO_TABS_ALL] = { 6, 4, 5, 4, 4, 6, 5, 5 };", self.menu_c)
+        self.assertIn("const int video_tab_row_count[VIDEO_TABS_ALL] = { 7, 4, 6, 4, 4, 6, 5, 5 };", self.menu_c)
         settings = source("src/settings.c")
         self.assertIn("bits 3-6: VEHICLE PARTICLES + 1", settings)
         self.assertIn("const int stored = version >= 38 ? data[VIDEO_MORE_AT + 15] >> 3 & 15 : 0;", settings)
-        self.assertIn("SETTINGS_SIZE 324", source("src/settings.h"))   # VEHICLE PARTICLES took no byte; byte 322 is the dev DEBUG rows (2026-10-27), no new version
+        self.assertIn("SETTINGS_SIZE 325", source("src/settings.h"))   # VEHICLE PARTICLES took no byte; byte 322 is the dev DEBUG rows (2026-10-27), byte 324 the CAMPAIGN FOV (2026-10-28), no new version
         self.assertIn("v.vehicle_particles = VIDEO_VEHICLE_PARTICLE_COUNT - 1;", source("src/gallery.h"))   # the extras viewer: everything on
 
     def test_readme_and_controls_say_the_same_table(self):

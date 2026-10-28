@@ -7,6 +7,7 @@ import sys
 import unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # test_firefight.py sits beside this file (python -m unittest tests.<module> has no tests/ on sys.path)
 import test_firefight
 from test_firefight import read
 
@@ -68,10 +69,10 @@ class ArenaWiring(unittest.TestCase):
         level = read("src/level.c")
         fn = level[level.index("static uint32_t firefight_bsp_scenery(const char *name, uint8_t **out) {"):]
         fn = fn[:fn.index("\n}\n")]
-        for needle in ("if ((r[28] != 0 && r[28] != 7) || shz_vec2_distance_sqr(", "*out = malloc((size_t)(kept + FF_RING_ROWS) * 32 + 1);"):
+        for needle in ("if ((r[28] != 0 && r[28] != 7) || shz_vec2_distance_sqr(", "*out = malloc((size_t)(kept + FF_RING_ROWS) * PL_ROW_BYTES + 1);"):   # the row stride: 48 bytes, the .pl row convert_placements.py writes
             self.assertIn(needle, fn)
         self.assertIn("if (ff_world.bsp) ff_scenery = firefight_bsp_scenery(name, &rows);", level)
-        self.assertIn("pcount = ff_scenery + firefight_ring_rows(table, mcount, rows + (size_t)ff_scenery * 32);", level)
+        self.assertIn("pcount = ff_scenery + firefight_ring_rows(table, mcount, rows + (size_t)ff_scenery * PL_ROW_BYTES);", level)
         self.assertIn("bipmove_set_objects(objcoll_features_loaded() ? level_objects_gather : NULL, NULL);   /* A1b", level)
         self.assertIn("(ff_world.live_count || ff_world.bsp) && objcoll_trace(a, b, radius, &o)", level)
 

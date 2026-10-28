@@ -6,7 +6,7 @@
 #include <stdint.h>
 #include "menu.h"
 
-#define SETTINGS_SIZE 324   /* bytes 322-323 (2026-10-27, no version step, as byte 321): the dev images' DEBUG / COMPARE / TOOLS rows; a shorter save reads them OFF. versions 2 to 37: 320 bytes (3 adds the video options at byte 304); version 38 adds byte 320 (AGE), then byte 321 (the unlocks, 2026-10-23,
+#define SETTINGS_SIZE 325   /* byte 324: campaign FOV degrees (optional, 2026-10-28); bytes 322-323 (2026-10-27, no version step, as byte 321): the dev images' DEBUG / COMPARE / TOOLS rows; a shorter save reads them OFF. versions 2 to 37: 320 bytes (3 adds the video options at byte 304); version 38 adds byte 320 (AGE), then byte 321 (the unlocks, 2026-10-23,
                              * no version step: a 321 byte v38 save reads no unlocks, an older build reads a 322 byte save and ignores the byte); version 1 saves were the first 16 bytes */
 #define SETTINGS_SIZE_V39 322   /* the save before the DEBUG bytes */
 #define SETTINGS_SIZE_V38 321   /* the unlocks and flags in bits 0-4 and RUMBLE STRENGTH + 1 in bits 5-7 (2026-10-25, no version step) */

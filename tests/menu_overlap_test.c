@@ -146,7 +146,7 @@ int main(int argc, char **argv) {
                     m.ff_codex_row = row % FFB_BOTS; m.ff_score_row = row % 10; m.ff_table.count = (uint8_t)(v * 5); m.ff_saved = v & 1;
                     for (int q = 0; q < FFR_MAX; q++) { m.ff_table.e[q].score = 999999u - (unsigned)q; m.ff_table.e[q].wave = 255; m.ff_table.e[q].won = 1; ffr_entry_set_difficulty(&m.ff_table.e[q], (unsigned)(q % FF_STEPS), (unsigned)((q + v) % FF_DIFFS), (q & 1) ? 127u : 0u); m.ff_table.e[q].side = (uint8_t)((q % 3) | (q % MENU_FF_ARENAS) << 4); m.ff_table.e[q].seconds = 5999; m.ff_table.e[q].kills = 9999; m.ff_table.e[q].humans = 4; m.ff_table.e[q].bots = 3; m.ff_table.e[q].shots[q % 8] = 9; }
                     for (int q = 0; q < OPS_BACKSTORY; q++) m.op.backstory[q] = (uint8_t)((row + q + v) % OPS_BACKSTORY_CHOICES);
-                    m.op.interests = (uint16_t)(v == 1 ? 0x8001u : v == 2 ? 0xE000u : 0u); memcpy(m.op.tag, v == 3 ? "WWW" : "A0Z", 3);
+                    m.op.interests = (uint16_t)(v == 1 ? 0x8001u : v == 2 ? 0xE000u : 0u); strcpy(m.op.tag, v == 3 ? "WWWW" : "A0Z9");
                     m.dg_view = v % 3; m.dg_row = row % DISCOG_TRACKS; m.dg_album = row & 1; m.dg_button = row % DG_BUTTONS;   /* DISCOGRAPHY, as menu_draw_test sets it */
                     memset(m.dg_present, 1, sizeof(m.dg_present));
                     for (int q = 0; q < DISCOG_TRACKS; q++) m.dg_length_ms[q] = 59000u + 61000u * (unsigned)q;
@@ -194,6 +194,60 @@ int main(int argc, char **argv) {
                 for (int i = 0; i < text_count; i++) if (strstr(texts[i].text, "...") && failures++ < 12) fprintf(stderr, "CUT [%s]: \"%s\"\n", what, texts[i].text);
             }
         mw_set_keyboard_keys(0);
+    }
+    /* OUTPOST Friend ID (a Halo: DCE DEPARTURE, docs/plans/OUTPOST_SHARE_CODE.md): the PROFILE page with and without the FRIEND ID row, the ROSTER with imported friends, every stage of the IMPORT page */
+    for (int wide = 0; wide < 2; wide++) {
+        static const char *const tags[] = { "A0Z9", "WWWW", "ANAL", "A--9", "R-Z" };
+        for (int made = 0; made < 2; made++)
+            for (unsigned t = 0; t < sizeof(tags) / sizeof(tags[0]); t++)
+                for (int row = 0; row < PROFILE_ROWS; row++) {
+                    menu_init(&m);
+                    if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                    m.page = PAGE_OP_PROFILE; m.profile_row = row;
+                    memset(m.op.tag, 0, sizeof(m.op.tag)); strcpy(m.op.tag, tags[t]);
+                    m.op.flags = (uint8_t)(made ? OPS_F_CREATED : 0); m.op.char_id = 0xABCDu; m.op.colour = (uint8_t)(t * 50); m.op.interests = (uint16_t)(t & 1 ? 0xE000u : 0u);
+                    snprintf(what, sizeof(what), "profile friend wide %d made %d tag %u row %d", wide, made, t, row);
+                    check_page(&m, wide);
+                }
+        for (int friends = 0; friends <= OPS_IMPORTS; friends += OPS_IMPORTS)
+            for (int row = 0; row < OPS_ROSTER + friends + 1; row++)
+                for (int v = 0; v < 3; v++) {
+                    menu_init(&m);
+                    if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                    m.page = PAGE_OP_ROSTER; m.rost_row = row;
+                    for (int q = 0; q < OPS_ROSTER; q++) { m.op.bot[q].state = (uint8_t)((q + v) % 3); m.op.bot[q].affinity = (uint8_t)(q * 5); }
+                    for (int q = 0; q < friends; q++) {
+                        ops_share_t s; unsigned slot;
+                        memset(&s, 0, sizeof(s)); memcpy(s.tag, v == 0 ? "WWWW" : "XK7Q", 4); s.gender = (uint8_t)(q & 1); s.swatch = (uint8_t)q; s.tier = (uint8_t)((q + v) % 3);
+                        s.interests = (uint16_t)(v == 2 ? OPX_I(OPX_I_MECHANICS) | OPX_I(OPX_I_BOARD_GAMES) | OPX_I(OPX_I_OLD_WAR_STORIES) : 0x4100u << (q % 2));
+                        (void)opsh_import(&m.op, &s, &slot);
+                    }
+                    snprintf(what, sizeof(what), "roster friends wide %d friends %d row %d v %d", wide, friends, row, v);
+                    check_page(&m, wide);
+                }
+        for (int err = 0; err <= OPSH_E_DUPLICATE; err++)
+            for (int n = 0; n <= OPSH_SYMBOLS; n++)
+                for (int cell = 0; cell < IMP_CELLS; cell += 5) {
+                    menu_init(&m);
+                    if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                    m.page = PAGE_OP_IMPORT; m.imp_stage = IMP_GRID; m.imp_err = err; m.imp_n = n; m.imp_cell = cell;
+                    for (int q = 0; q < n; q++) m.imp_code[q] = opsh_alphabet[(q * 7 + cell) % 64];
+                    memcpy(m.op.import[0].tag, "WWWW", 4); m.op.import[0].flags = 1; m.op.import[0].counter = 36;
+                    snprintf(what, sizeof(what), "import grid wide %d err %d n %d cell %d", wide, err, n, cell);
+                    check_page(&m, wide);
+                }
+        for (int stage = IMP_CONFIRM; stage <= IMP_SENDHOME; stage++)
+            for (int v = 0; v < 6; v++) {
+                menu_init(&m);
+                if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                m.page = PAGE_OP_IMPORT; m.imp_stage = stage; m.imp_n = OPSH_SYMBOLS; m.imp_pending = stage != IMP_SENDHOME || (v & 1); m.imp_row = v; m.imp_slot = v;
+                memcpy(m.imp_code, "Aa0+/zZ9", OPSH_SYMBOLS + 1);
+                memcpy(m.imp_decoded.tag, v & 1 ? "WWWW" : "W-W", 4); m.imp_decoded.gender = (uint8_t)(v & 1); m.imp_decoded.tier = (uint8_t)(v % 3);
+                m.imp_decoded.interests = (uint16_t)(v >= 4 ? OPX_I(OPX_I_MECHANICS) | OPX_I(OPX_I_BOARD_GAMES) | OPX_I(OPX_I_OLD_WAR_STORIES) : 0x4100u << (v & 1));
+                for (int q = 0; q < OPS_IMPORTS; q++) { memcpy(m.op.import[q].tag, "WWWW", 4); m.op.import[q].flags = 1; m.op.import[q].counter = (uint8_t)(q ? 36 - q : 0); m.op.import[q].interests = (uint16_t)(1u << q); }
+                snprintf(what, sizeof(what), "import stage %d wide %d v %d", stage, wide, v);
+                check_page(&m, wide);
+            }
     }
     fprintf(stderr, "menu_overlap: %d page states, %d problems\n", states, failures);
     if (failures) return 2;

@@ -11,6 +11,7 @@
 #include <stdarg.h>   /* level_printf (DEBUG LOG ON SCREEN) */
 #include "ram32.h"   /* the two caps lifted on a 32 MB RAM mod console (KOS HW_MEMSIZE) */
 #include "level.h"
+#include "controls_ui.h"
 #include "bsp_xform.h"   /* bsp_vertex, XF_STRIDE, GUARD, outcode_k, pack_rgb and the chunk transform loops */
 #include "hud_game.h"
 #include "texcap.h"
@@ -429,6 +430,7 @@ static int player_input_off, cinematic_on, look_invert_script = -1, look_inverte
 static float player_max_body = 75.0f, player_max_shield = 75.0f;
 static script_camera_t scam;
 #define BASE_HALF_FOV 0.61086524f   /* 35 degrees: the horizontal half field of view, tan 0.70020753821 */
+static float campaign_half_fov = 0.523598776f; /* 60 degrees, default Balanced. */
 static uint32_t campaign_music=CAMPAIGN_NONE;
 static int campaign_music_volume=255, campaign_music_alt;   /* the playing looping sound is on its alternate (sound_looping_set_alternate) */
 static struct {
@@ -818,6 +820,7 @@ static int gallery_on;
  * cluster that carries the host map's sky (load_assets_firefight), load_models takes its placements (the weapon ring) from firefight_ring_rows, and the world
  * the player and the actors touch is ff_world through collision.c's extra hook (firefight_extra_trace). */
 static int firefight_mode;
+static float gameplay_half_fov(void) { return campaign_mode && !firefight_mode ? campaign_half_fov : BASE_HALF_FOV; }
 /* FFVEH (Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only; docs: <patches>/9c_ffveh_plan.md): the host's vehicles.bin is loaded for the run and FIREFIGHT owns its
  * vehicles (vehicles_reconcile leaves them alone): the friendly Warthog near the player at the start, again at a wave's end when it is gone or abandoned
  * (firefight_vehicles.h). FIREFIGHT_VEHICLES 0 (make EXTRA_CFLAGS=-DFIREFIGHT_VEHICLES=0) turns the whole piece off: no vehicles.bin, no vehicle, as before. */
@@ -1063,6 +1066,9 @@ static uint64_t ff_cc_rows;   /* the copy rows (OB_RECRUIT_ROW0 and up) the matc
  * SETTINGS > MASTER CHIEF is not read then: alt_chief_prepare takes the alternate body from the tier alone. ff_player_model: models[] index of a body row (marine, female Spartan), -1: the Chief's. */
 static int outpost_pl_on;
 static oa_body_t outpost_pl_body;
+static float outpost_pl_scale = 1.0f;   /* the OUTPOST player body's placement scale (ob_body_scale: the grunt of a refused callsign is drawn at its real size, about the feet; 1 for every other body) */
+static char outpost_pl_tag[5];   /* the OUTPOST player's callsign: the FIREFIGHT chat says it for the player (ffc_set_player), never "Spartan" */
+static int outpost_pl_female;
 static int16_t ff_player_model = -1;
 static inline int outpost_player_active(void) { return outpost_pl_on && firefight_mode; }
 static uint8_t ff_player_cc_row = OB_NO_CC_ROW;   /* O12 (03): the OUTPOST player's armour swatch, a palette row OB_RECRUIT_ROW0 + index; set before the load */
@@ -1227,6 +1233,15 @@ static int use_lighting = 1;   /* baked vertex colours (X toggles) */
 
 static int read_at(FILE *f, uint32_t off, void *dst, size_t n) {
     return fseek(f, (long)off, SEEK_SET) == 0 && fread(dst, 1, n, f) == n;
+}
+
+/* The file's exact byte size (negative: fseek/ftell failed). Used to reject a .pl whose size does not match its header's
+ * row count at PL_ROW_BYTES exactly: an older 32-byte file, or anything else the wrong length, is rejected outright rather
+ * than misread at the new stride. */
+static long file_size(FILE *f) {
+    if (fseek(f, 0, SEEK_END) != 0) return -1;
+    long sz = ftell(f);
+    return sz;
 }
 
 /* FIREFIGHT's material responses keep this many permutations of each sound resident (Halo: DCE DEPARTURE, docs/plans/FIREFIGHT.md "Sound budget"): the run's sound set was 592 KB over the
@@ -4227,9 +4242,9 @@ static void player_script_damage(uint32_t lower_bits, float upper);   /* CAMP_PL
  * skip_window = cinematic_globals->can_be_skipped, set by CAMP_CAMERA_SKIP. OpenCE reverts the game state at once when accept is pressed in the window. The port reverts through the
  * death revert's path (level_view returns 5, level_campaign restore_checkpoint), which reloads the BSP: a Dreamcast adaptation of the in-place revert. skip_saved: a checkpoint was
  * written since the window opened (the script's own game_save_totally_unsafe), so the revert goes to the right save (OpenCE has a window of a tick or two in which accept would revert to an
- * older one). skip_accept_prev: accept edge. Every revert (a skip, a retry from the pause menu, a death) sets campaign.reverted after its restore: game_state_reverted is true on the tick of ANY
+ * older one). controls_ui_edges supplies accept edges. Every revert (a skip, a retry from the pause menu, a death) sets campaign.reverted after its restore: game_state_reverted is true on the tick of ANY
  * game_state_revert (game_state.c:442), and the one script that reads it opens the window first, which clears it. */
-static uint8_t skip_window, skip_saved, skip_accept_prev;
+static uint8_t skip_window, skip_saved;
 
 /* CAMP_PLAYER: the script's hand on the player's unit and controls. unit_set_maximum_vitality (object_initialize_vitality, damage.c:414): the
  * maximums are set and the body and shield start full (a shield maximum of 0 takes the shield away); unit_set_current_vitality
@@ -4271,7 +4286,7 @@ static void apply_player_event(const campaign_event_t *e) {
  * tangent being tan(fov / 2) * 0.85 (render_cameras.c:298-302); render_camera_build_frustum (render_cameras.c:1165-1170) widens it by the viewport's
  * width / height, so at 4:3 the horizontal half tangent is 0.85 tan(fov / 2) and the vertical 0.75 of that. focal = 320 / (0.85 tan(fov / 2)): set_camera
  * then gives frustum_x = 0.85 tan(fov / 2) / xsq and frustum_y = 0.75 * 0.85 tan(fov / 2), the 3D resolution scaler and xsq unchanged. Cutscenes and
- * the in-level scripted camera only (the user's choice): the player's own view keeps BASE_HALF_FOV, a recorded departure. */
+ * the in-level scripted camera only (the user's choice): the player's own view uses the campaign FOV option, a recorded departure. */
 #define OPENCE_FOV_TANGENT_SCALE 0.85f
 static float cutscene_focal(float fov) {
     shz_sincos_t sc=shz_sincosf(fov*0.5f);
@@ -4814,6 +4829,36 @@ typedef struct {
 } placement_light_t;
 static placement_light_t gallery_ground_light;   /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): the one placement's ray result against the floor (shadow_prepare) */
 static placement_light_t *placement_light;
+/* Per placement: its glow disc (dce-map-editor profile `halo`, .pl bytes 32-47, tools/assets/cutscene_profiles.py HALO_STRUCT),
+ * decoded once at load (unpack_placement_halo) into the same units gallery_halo_draw's knob table already uses. brightness 0
+ * (the array is calloc'd, so this is also "never set"): no halo, placement_halo_draw returns at once, nothing else is read.
+ * A parallel array (placement_light, placement_matcap): most placements have none, so placement_t itself stays lean. */
+typedef struct {
+    float brightness, size, feather, depth, hue, x, y, z;
+    uint8_t top;
+} placement_halo_t;
+static placement_halo_t *placement_halo;
+/* .pl bytes 32-47 (r points at byte 32) -> out, in gallery_halo_draw's own units (its h[GH_*] table): brightness 0..~2, size
+ * and depth in world units, feather 0..1, hue 0..360. HALO_BRIGHT/SIZE/DEPTH_MAX here must match
+ * tools/assets/cutscene_profiles.py's HALO_BRIGHT_MAX / HALO_SIZE_MAX / HALO_DEPTH_MAX (the inverse of halo_bytes there). out is
+ * left zeroed (brightness 0, no halo) when r[0] (brightness) is 0: the common case, synthesised rows (FIREFIGHT's ring, the BUY
+ * TERMINAL) and any .pl built before this field all read this way. */
+#define PL_HALO_BRIGHT_MAX 2.0f
+#define PL_HALO_SIZE_MAX 6.0f
+#define PL_HALO_DEPTH_MAX 12.0f
+static void unpack_placement_halo(const uint8_t *r, placement_halo_t *out) {
+    memset(out, 0, sizeof(*out));
+    if (!r[0]) return;   /* brightness byte 0: no halo (cp.normalize_halo's gate) */
+    int16_t x, y, z;
+    memcpy(&x, r + 10, 2); memcpy(&y, r + 12, 2); memcpy(&z, r + 14, 2);
+    out->brightness = (float)r[0] * (PL_HALO_BRIGHT_MAX / 255.0f);
+    out->size = (float)r[1] * (PL_HALO_SIZE_MAX / 255.0f);
+    out->feather = (float)r[2] * (1.0f / 255.0f);
+    out->depth = (float)r[3] * (PL_HALO_DEPTH_MAX / 255.0f);
+    out->hue = (float)r[4] * (360.0f / 255.0f);
+    out->top = (uint8_t)(r[5] & 1u);
+    out->x = (float)x * 0.1f; out->y = (float)y * 0.1f; out->z = (float)z * 0.1f;   /* tenths of a wu, OFFSET_UNIT */
+}
 static uint32_t light_frame = 1;
 static uint32_t card_count;
 /* Object detail (draw_detail): placements the opaque model pass drew whole as unposed meshes within the detail distance, nearest
@@ -5042,6 +5087,8 @@ static int player_body = -1;
 /* The player's own drawn body (third person on foot AND in every vehicle seat): the OUTPOST tier's body row (a marine, a female Spartan) when one loaded, else player_body
  * (the Chief, or the alternate Mark VI that alt_chief_prepare put in its row). Its colour is the placement's outpost_pl flag (cc_colour_prepare). */
 static inline int player_drawn_body(void) { return ff_player_model >= 0 && outpost_player_active() ? ff_player_model : player_body; }
+/* its placement scale: the same condition as the model, so a body row that failed to load (the Chief's body drawn instead) stays at 1 */
+static inline float player_drawn_scale(void) { return ff_player_model >= 0 && outpost_player_active() ? outpost_pl_scale : 1.0f; }
 static uint32_t corpse_frame;
 /* Scenario bipeds placed dead (OpenCE units.c:4731 unit_place, _scenario_unit_dead_bit): campaign/bodies.bin (tools/assets/placed_bodies.py), one
  * row per body of the whole map; the rows of the loaded BSP whose model is resident are listed in placed_resident (row index, models[] index).
@@ -7506,6 +7553,7 @@ static void sync_vehicle_placements(void) {
             c->model = (uint16_t)player_body; c->actor = -1; c->device = -1; c->scale = 1.0f; c->seated = 1;
             if (bot >= 0) { c->model = (uint16_t)(ff_body_model[bot] >= 0 ? ff_body_model[bot] : player_body); c->bot = (uint8_t)(bot + 1); }   /* its armour colour, its body */
             else { c->model = (uint16_t)player_drawn_body(); c->outpost_pl = (uint8_t)outpost_player_active(); }   /* the player: the OUTPOST body and swatch in every seat, as on foot (her boot 2026-10-25: "turns into Master Chief" when seated) */
+            if (bot < 0) c->scale = player_drawn_scale();   /* the grunt's real size, about the seat marker's origin (Halo: DCE DEPARTURE; 1 for every other body) */
             memcpy(c->pos, world.elem + 9, 12);
             shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)c->r);   /* column major -> row major, as capture_held */
             /* units.c unit_enter_seat / unit_try_and_exit_seat: the enter clip, then the idle loop, then the exit clip (held on its last frame until the
@@ -7714,12 +7762,17 @@ static void firefight_props_sync(void) {
     }
 }
 
-/* FIREFIGHT's ring as .pl rows (32 bytes: tag, x y z, yaw pitch roll, kind, representation, cull): the pickups are PLACEMENTS of kind 3 (equipment), so populate_pickups, the pickup
+/* FIREFIGHT's ring as .pl rows (PL_ROW_BYTES bytes: tag, x y z, yaw pitch roll, kind, representation, cull, halo): the pickups are PLACEMENTS of kind 3 (equipment), so populate_pickups, the pickup
  * residency and the drawing are the campaign's own. The ring slots 8 the frag grenade, 9 the plasma grenade, 10 and 11 health, the outer ring the ammo boxes. Slots 0..7 (the weapons in
  * WPN_ order) stay empty since the BUY TERMINAL (her request 2026-10-27, Halo: DCE DEPARTURE: "no extra weapons drop at the start anymore"): a weapon the host map's pak holds BOTH models of
  * (a weapon the Chief could not hold or see is never offered) is a row of the terminal's WEAPONS tab instead (ff_term.weapons), and its ammo box stays on the outer ring. The terminal
  * itself is the last row (scenery, a mesh) at the ring's centre when the pak has FFT_MODEL_NAME. Returns the row count (at most FF_RING_ROWS). */
 #define FF_RING_ROWS (FF_RING_ITEMS + 1)
+/* tools/assets/convert_placements.py ROW + cp.HALO_STRUCT: tag u32, x y z f32, yaw pitch roll f32, kind u8, representation u8,
+ * cull u16 (32 bytes), then the halo block (16 bytes: brightness/size/feather/depth/hue/flags u8, 4 reserved, x y z s16).
+ * A synthesised row here (the FIREFIGHT ring, the BUY TERMINAL) has no halo: its trailing 16 bytes are zeroed, which
+ * placement_halo_unpack reads as "no halo" (brightness 0), the same as an old .pl file that predates this field. */
+#define PL_ROW_BYTES 48
 static int ff_pak_has(const uint32_t *table, uint32_t mcount, uint32_t tag) {
     if (tag == WPN_NONE || tag == UINT32_MAX) return 0;
     for (uint32_t k = 0; k < mcount; k++) if (table[k * 3] == tag) return 1;
@@ -7760,8 +7813,8 @@ static uint32_t firefight_ring_rows(const uint32_t *table, uint32_t mcount, uint
         float pos[3], f[6];
         ff_ring_spot(&ff_world, i, pos);   /* a BSP arena's baked spot on the level's floor, else the circle round the origin on z 0 */
         f[0] = pos[0]; f[1] = pos[1]; f[2] = pos[2] + 0.03f; f[3] = (float)i * 0.7f; f[4] = 0.0f; f[5] = 0.0f;
-        uint8_t *r = rows + count * 32;
-        memset(r, 0, 32);
+        uint8_t *r = rows + count * PL_ROW_BYTES;
+        memset(r, 0, PL_ROW_BYTES);
         memcpy(r, &tags[i], 4);
         memcpy(r + 4, f, sizeof(f));
         r[28] = i < WPN_TYPES ? 4 : 3;   /* .pl kinds: 3 equipment (grenades, health, ammo), 4 weapon (convert_campaign.py OBJECT_TABLES) */
@@ -7774,8 +7827,8 @@ static uint32_t firefight_ring_rows(const uint32_t *table, uint32_t mcount, uint
         if (ff_world.bsp) { memcpy(ff_term.pos, ff_world.bsp->starts[0], sizeof(ff_term.pos)); ff_term.yaw = ff_world.bsp->starts[0][3]; }
         else { ff_term.pos[0] = ff_term.pos[1] = ff_term.pos[2] = 0.0f; ff_term.yaw = 0.0f; }
         float f[6] = { ff_term.pos[0], ff_term.pos[1], ff_term.pos[2], ff_term.yaw + 3.14159265f, 0.0f, 0.0f };   /* turned to the player, who starts behind it facing the start's yaw (level_firefight) */
-        uint8_t *r = rows + count * 32;
-        memset(r, 0, 32);
+        uint8_t *r = rows + count * PL_ROW_BYTES;
+        memset(r, 0, PL_ROW_BYTES);
         memcpy(r, &table[term * 3], 4);
         memcpy(r + 4, f, sizeof(f));
         r[28] = 0;   /* scenery */
@@ -7803,21 +7856,24 @@ static uint32_t firefight_bsp_scenery(const char *name, uint8_t **out) {
     *out = NULL;
     snprintf(path, sizeof(path), "%s/bsp/%s.pl", map_root(), name);
     FILE *f = fopen(path, "rb");
-    if (f && read_at(f, 0, head, 8) && !memcmp(head, "DCPL", 4) && head[1] <= 4096 && (all = malloc((size_t)head[1] * 32 + 1)) && loading_read(f, 8, all, (size_t)head[1] * 32)) {
+    /* file_size check: an older 32-byte .pl, or any other size mismatch, is rejected like a bad DCPL header (see load_models). */
+    if (f && read_at(f, 0, head, 8) && !memcmp(head, "DCPL", 4) && head[1] <= 4096 &&
+        file_size(f) == (long)(8u + (uint64_t)head[1] * PL_ROW_BYTES) &&
+        (all = malloc((size_t)head[1] * PL_ROW_BYTES + 1)) && loading_read(f, 8, all, (size_t)head[1] * PL_ROW_BYTES)) {
         const float reach = ff_radius(&ff_world) + FF_SCENERY_REACH, ox = ff_origin_x(&ff_world), oy = ff_origin_y(&ff_world);
         for (uint32_t i = 0; i < head[1]; i++) {
-            const uint8_t *r = all + (size_t)i * 32;
+            const uint8_t *r = all + (size_t)i * PL_ROW_BYTES;
             float pos[3];
             memcpy(pos, r + 4, sizeof(pos));
-            if (r[28] == 5 && ff_seal_door(ff_world.bsp, i)) { memmove(all + (size_t)kept * 32, r, 32); kept++; continue; }   /* SEALS: the door a sealer asks for, shut (bind pose) */
+            if (r[28] == 5 && ff_seal_door(ff_world.bsp, i)) { memmove(all + (size_t)kept * PL_ROW_BYTES, r, PL_ROW_BYTES); kept++; continue; }   /* SEALS: the door a sealer asks for, shut (bind pose) */
             if ((r[28] != 0 && r[28] != 7) || shz_vec2_distance_sqr(shz_vec2_init(pos[0], pos[1]), shz_vec2_init(ox, oy)) > reach * reach) continue;
-            memmove(all + (size_t)kept * 32, r, 32);
+            memmove(all + (size_t)kept * PL_ROW_BYTES, r, PL_ROW_BYTES);
             kept++;
         }
     } else head[1] = 0;
     if (f) fclose(f);
-    *out = malloc((size_t)(kept + FF_RING_ROWS) * 32 + 1);
-    if (*out && kept) memcpy(*out, all, (size_t)kept * 32);
+    *out = malloc((size_t)(kept + FF_RING_ROWS) * PL_ROW_BYTES + 1);
+    if (*out && kept) memcpy(*out, all, (size_t)kept * PL_ROW_BYTES);
     free(all);
     printf("FIREFIGHT arena scenery: %lu of %lu rows of %s (kinds 0 and 7 within %.0f wu)\n", (unsigned long)kept, (unsigned long)head[1], path, (double)(ff_radius(&ff_world) + FF_SCENERY_REACH));
     return kept;
@@ -7843,7 +7899,7 @@ static int load_models(const char *name) {
     uint32_t pcount = 0, ff_scenery = 0;
     if (firefight_mode) {   /* no .pl: the weapon ring's rows are made below, once the pak's index says which weapons this host map has */
         if (ff_world.bsp) ff_scenery = firefight_bsp_scenery(name, &rows);   /* A1b: a BSP arena keeps its level's scenery (the .pl's scenery and light fixtures), the ring rows follow */
-        else rows = malloc((size_t)FF_RING_ROWS * 32 + 1);
+        else rows = malloc((size_t)FF_RING_ROWS * PL_ROW_BYTES + 1);
         if (!rows) goto done;
     } else {
     snprintf(path, sizeof(path), "%s/bsp/%s.pl", map_root(), name);
@@ -7851,11 +7907,16 @@ static int load_models(const char *name) {
     pl = fopen(path, "rb");
     if (!pl || !read_at(pl, 0, head, 8) || memcmp(head, "DCPL", 4) || head[1] > 4096)
         goto done;
+    /* The row grew from 32 to 48 bytes for the halo block (PL_ROW_BYTES, tools/assets/convert_placements.py); an older 32-byte
+     * .pl, or any other size mismatch, is rejected outright rather than misread at the new stride (the same failure as a bad
+     * DCPL header above: this BSP's placements do not load, as a missing or unbuilt .pl already does elsewhere). Every map's
+     * .pl is rebuilt by the placements step from the profile, so there is no old file to carry forward; it is always rebaked. */
+    if (file_size(pl) != (long)(8u + (uint64_t)head[1] * PL_ROW_BYTES)) goto done;
     pcount = head[1];
-    rows = malloc((size_t)pcount * 32 + 1);
+    rows = malloc((size_t)pcount * PL_ROW_BYTES + 1);
     if (!rows) goto done;
     loading_show("Loading object placements",path);
-    if (!loading_read(pl, 8, rows, (size_t)pcount * 32)) goto done;
+    if (!loading_read(pl, 8, rows, (size_t)pcount * PL_ROW_BYTES)) goto done;
     fclose(pl);
     pl = NULL;
     }
@@ -7876,9 +7937,10 @@ static int load_models(const char *name) {
         models = calloc(model_capacity, sizeof(model_t));
         if (!table || !models || !loading_read(pakf, 8, table, mcount * 12)) goto fail;
     }
-    if (firefight_mode) pcount = ff_scenery + firefight_ring_rows(table, mcount, rows + (size_t)ff_scenery * 32);
-    free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_kept); free(placement_floor_far); free(placement_matcap); free(placement_light);
+    if (firefight_mode) pcount = ff_scenery + firefight_ring_rows(table, mcount, rows + (size_t)ff_scenery * PL_ROW_BYTES);
+    free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_kept); free(placement_floor_far); free(placement_matcap); free(placement_light); free(placement_halo);
     placement_light = NULL;
+    placement_halo = NULL;
     placement_count = static_placement_count = 0; player_foot_placement = -1;
     card_count = 0;
     for (uint32_t j = 0; j < model_count; j++)
@@ -7896,8 +7958,9 @@ static int load_models(const char *name) {
     placement_kept = calloc(placement_capacity, 1);   /* NULL: no budget or scenery LOD hysteresis (as before) */
     placement_matcap = calloc(placement_capacity, 1);   /* NULL: no enemy matcap, nothing else */
     placement_light = calloc(placement_capacity, sizeof(placement_light_t));   /* zeroed: not primed, no ray */
+    placement_halo = calloc(placement_capacity, sizeof(placement_halo_t));   /* zeroed: brightness 0, no halo */
     loaded_as = malloc((mcount ? mcount : 1) * sizeof(int16_t));
-    if (!placements || !placement_order || !card_queue || !placement_card || !placement_light || !loaded_as) goto fail;
+    if (!placements || !placement_order || !card_queue || !placement_card || !placement_light || !placement_halo || !loaded_as) goto fail;
     /* Reuse models by tag, independent of changed placement/cluster indices. */
     for (uint32_t i = 0; i < mcount; i++) {
         loaded_as[i] = -1;
@@ -7905,7 +7968,7 @@ static int load_models(const char *name) {
             if (models[j].tag == table[i * 3]) { loaded_as[i] = (int16_t)j; break; }
     }
     for (uint32_t i = 0; i < pcount; i++) {
-        const uint8_t *r = rows + i * 32;
+        const uint8_t *r = rows + i * PL_ROW_BYTES;
         uint32_t tag;
         float f[6];
         memcpy(&tag, r, 4);
@@ -7974,6 +8037,7 @@ static int load_models(const char *name) {
          * (placement_reach). OpenCE has no per-object draw distance (render_objects.c: detail_cutoff_pixels per model only);
          * this is the user's Dreamcast vertex-budget adaptation, chosen per placement in dce-map-editor. Old files hold zeros. */
         p->cull = (uint16_t)(r[30] | r[31] << 8);
+        if (placement_halo) unpack_placement_halo(r + 32, &placement_halo[placement_count - 1]);   /* .pl bytes 32-47 (profile `halo`): 0 brightness, no halo */
         p->anim.anim = -1;
         if (models[p->model].idle >= 0 && p->kind != 5) {   /* start the idle loop at a position dependent phase so crowds do not move in step */
             anim_play(&p->anim, models[p->model].idle, 1);
@@ -12147,10 +12211,15 @@ static float reach_fade(float reach, float dist2) {
  * :1046-1051, render_objects.c:454-469). Past OBJECT DISTANCE a far scenery placement (far_scenery: trees, rocks; never FIREFIGHT, cutscenes, devices or doors) whose
  * model has a far-far form keeps being drawn out to XFAR_WU (min the far clip): a light prop (a size 0 models_x.pak row: xfar_self) its own mesh (object_reach_rule
  * gives it XFAR_WU), her low-poly rock (models_x.pak, a whole DCMD of 5 permutations) or the tree's cross-4
- * card (xfar_cards.pak, two textured quads, 128x128 atlas: front | side). The far-far starts at the real mesh's fade (85 % of the reach) and is opaque under it, so
- * the cross-fade has no hole; it fades over the last REACH_FADE of XFAR_WU. No pose, shadow, matcap, env or fairy capture; nearest-first order puts it last for the
+ * card (xfar_cards.pak, two textured quads, 128x128 atlas: front | side). The far-far fades in as the real mesh fades out (85-100 % of the reach); it fades over the last REACH_FADE of XFAR_WU. No pose, shadow, matcap, env or fairy capture; nearest-first order puts it last for the
  * vertex budget. Only where OBJECT DISTANCE is short of XFAR_WU. Loaded in gameplay only, and only while the heap keeps XFAR_RAM_MARGIN (else today's look). */
-static float xfar_reach(void) { return XFAR_WU < far_gameplay ? XFAR_WU : far_gameplay; }
+static float xfar_reach(void) {
+    return shz_fminf(XFAR_WU, far_gameplay);
+}
+static float xfar_alpha(float dist2) {
+    /* Complement the real mesh's fade; retain the outer tier's own fade-out. */
+    return (1.0f - reach_fade(object_reach(), dist2)) * reach_fade(xfar_reach(), dist2);
+}
 static int xfar_on(const model_t *m, const placement_t *pl) {
     const int mesh = m->xfar && !(dbg_bits & MENU_DBG_ROCKS_OFF), card = m->xcard && !(dbg_bits & MENU_DBG_TREES_OFF);   /* DEBUG COMPARE: FAR ROCKS / TREE CARDS OFF */
     return (mesh || card) && far_scenery(pl) && !firefight_mode && object_reach() < xfar_reach();
@@ -12237,7 +12306,7 @@ static float object_reach_rule(const model_t *m, const placement_t *pl, int *fad
     /* A static row with its own .pl draw distance (placement_t.cull, the editor's): faded over the last REACH_FADE of it instead of cut (2026-10-27). */
     if (pl->cull && pl->actor < 0 && !pl->cinema_anim && !pl->corpse && !pl->vehicle && !pl->seated && !placement_may_card(m, pl)) {
         *fades = 1;
-        return shz_fminf((float)pl->cull * CULL_UNIT, MODEL_FAR);   /* never farther than the old MODEL_FAR cut: a fade, not a longer campaign reach */
+        return (float)pl->cull * CULL_UNIT;   /* the editor's Visible up to, past MODEL_FAR too (2026-10-28: the a30 bridge, a machine, popped at 15 wu; OpenCE has no object reach, render_objects.c) */
     }
     return 0.0f;
 }
@@ -12661,7 +12730,7 @@ static uint32_t char_near, char_far, char_card, char_kept, char_verts;
 
 /* XFAR draw of one placement (draw_models' second loop): the mesh opaque at full alpha, translucent while it fades; the card on the translucent list. */
 static void xfar_draw(const model_t *m, const placement_t *pl, float dist2, int translucent, uint32_t floor) {
-    const float alpha = reach_fade(xfar_reach(), dist2);
+    const float alpha = xfar_alpha(dist2);
     if (alpha <= 0.0f) return;
     if (verts_left <= floor + 60u + (translucent ? FX_VERTEX_RESERVE : 0u)) return;   /* the object budget's floor, and the TR list's reserve for cards, tracers and particles */
     if (m->xfar && !(dbg_bits & MENU_DBG_ROCKS_OFF)) {
@@ -12702,6 +12771,55 @@ static void xfar_draw(const model_t *m, const placement_t *pl, float dist2, int 
         clip_emit(vx[0], vx[2], vx[3]);
     }
     draw_alpha = 255;
+}
+
+#define PL_HALO_RIM 16   /* the same feathered-disc tessellation Cortana's viewer halo uses (gallery_ui.h, GALLERY_HALO_RIM, defined later in this file) */
+/* A placement's glow disc (dce-map-editor profile `halo`, unpack_placement_halo), drawn in real gameplay: campaign, FIREFIGHT
+ * and OUTPOST all call draw_models (the one shared placement render path), so one call site here covers all three. Built the
+ * same way as the gallery viewer's own halo (gallery_halo_draw, SH4DER-CORE's feathered disc: sh4der_bloom_disc_feather, the
+ * hue ramp, DEPTH pulling it toward the camera, TEST/ON TOP via sh4der_header / sh4der_header_top) but from the placement's
+ * plain world transform (view_mat) instead of a skinned actor's node row: a level placement has no skin. DRAW TEST (depth
+ * tested, sh4der_header, no depth write) is the default; ON TOP is depth compare ALWAYS (sh4der_header_top), pushed nearest
+ * (emit_z_scale 8), over everything, matching the viewer's wording. Called from draw_models's translucent pass only, after a
+ * placement's own translucent parts, past the same frustum/cluster/reach culling and the same shared vertex budget
+ * (verts_left) as every other translucent draw there: a halo on a placement the engine has already culled, or when the list
+ * is nearly out of budget, simply does not draw. User departure: OpenCE has no per-object sprite glow (render_objects.c
+ * render_object_list draws every object as its mesh only). */
+static void placement_halo_draw(const placement_t *pl, const placement_halo_t *h) {
+    if (!(h->brightness > 0.0f) || verts_left <= 9 * PL_HALO_RIM) return;
+    const float *ve = view_mat.elem;   /* column major: element 3*k+j is world axis k's j-th view coordinate, translation at 9..11 */
+    const float wx = pl->pos[0] + h->x, wy = pl->pos[1] + h->y, wz = pl->pos[2] + h->z;
+    /* Keep the original sum order and leave XMTRX untouched for the shared model pass. */
+    shz_vec3_t c = shz_vec3_add(shz_vec3_scale(view_mat.col[0], wx), shz_vec3_scale(view_mat.col[1], wy));
+    c = shz_vec3_add(c, shz_vec3_scale(view_mat.col[2], wz));
+    c = shz_vec3_add(c, shz_vec3_init(ve[9], ve[10], ve[11]));
+    float centre[3] = { c.x, c.y, c.z };
+    const float d = shz_sqrtf(shz_mag_sqr3f(centre[0], centre[1], centre[2]));
+    if (!(d > h->depth + near_z)) return;
+    const float pull = shz_divf(d - h->depth, d);   /* toward the camera (the view origin) */
+    c = shz_vec3_scale(c, pull);
+    centre[0] = c.x; centre[1] = c.y; centre[2] = c.z;
+    static const float eye[3] = { 0.0f, 0.0f, 0.0f };
+    float xyz[1 + 2 * PL_HALO_RIM][3], level[1 + 2 * PL_HALO_RIM], hue[3], edge[3], core[3];
+    uint8_t tris[3 * PL_HALO_RIM][3];
+    sh4der_bloom_disc_feather(xyz, level, centre, h->size, h->feather, eye, h->brightness, PL_HALO_RIM);
+    const unsigned nt = sh4der_bloom_disc_feather_tris(PL_HALO_RIM, tris);
+    gallery_hue_rgb(h->hue, hue);
+    sh4der_ramp_colours(hue, 0.0f, edge, core);
+    float vx[1 + 2 * PL_HALO_RIM][XF_STRIDE];
+    for (int i = 0; i <= 2 * PL_HALO_RIM; i++) {
+        float col[3];
+        sh4der_ramp_(edge, core, level[i], col);
+        vx[i][0] = xyz[i][0]; vx[i][1] = xyz[i][1]; vx[i][2] = xyz[i][2];
+        vx[i][3] = vx[i][4] = 0.0f;
+        vx[i][5] = col[0] * brightness; vx[i][6] = col[1] * brightness; vx[i][7] = col[2] * brightness;
+    }
+    draw_alpha = 255;
+    prim_world(h->top ? &sh4der_header_top : &sh4der_header);
+    if (h->top) emit_z_scale = 8.0f;   /* nearest of all in the list's sort */
+    for (unsigned t = 0; t < nt; t++)
+        clip_emit(vx[tris[t][0]], vx[tris[t][1]], vx[tris[t][2]]);
+    emit_z_scale = 1.0f;
 }
 
 static int campaign_gun_model(const model_t *m);
@@ -12862,7 +12980,7 @@ static void draw_models(int translucent) {
         const float object_reach_wu = object_reach_rule(m, pl, &reach_fades);   /* 0: no OBJECT DISTANCE rule (enemies, bodies, .pl cull, cutscenes) */
         if (reach_fades) {
             if (xfar_on(m, pl) && dist2 > object_reach_wu * object_reach_wu * (1.0f - REACH_FADE) * (1.0f - REACH_FADE))
-                xfar_draw(m, pl, dist2, translucent, floor);   /* XFAR: from the real mesh's fade out to XFAR_WU */
+                xfar_draw(m, pl, dist2, translucent, floor);   /* XFAR: complementary handoff, then out to XFAR_WU (far clip capped) */
             if (dist2 > object_reach_wu * object_reach_wu) continue;   /* past the reach: nothing more (trees and rocks are cards only as XFAR, her OK 2026-10-27) */
             fade = reach_fade(object_reach_wu, dist2);
             if (translucent && fade >= 1.0f && !m->has_translucent && (!m->has_env || far_scenery(pl))) continue;   /* let in by the first loop only in case it fades (or draws its reflection) */
@@ -13232,6 +13350,17 @@ static void draw_models(int translucent) {
         }
 #endif
     }
+    /* Placement halos (dce-map-editor profile `halo`): a separate pass over the frame's already visible set (placement_order,
+     * built above by the shared frustum/cluster/reach culling), so a halo draws whether its placement is a mesh, a card, or
+     * drawn as neither this frame for its own reasons (IMPOSTOR_DRAW_CARD and IMPOSTOR_DRAW_NONE both `continue` out of the
+     * mesh-drawing loop above well before cortana_halos_draw's call site, which a card-only placement would otherwise never
+     * reach). Translucent pass only, matching Cortana's own halo (additive, no depth write) and keeping this out of the
+     * opaque pass's vertex accounting. */
+    if (translucent && placement_halo)
+        for (uint32_t k = 0; k < n; k++) {
+            const uint32_t i = placement_order[k].i;
+            if (placement_halo[i].brightness > 0.0f) placement_halo_draw(&placements[i], &placement_halo[i]);
+        }
 }
 
 /* The cards the opaque pass chose, in the translucent list (blended ARGB1555 cut-outs; this PVR setup has no punch-through
@@ -14005,7 +14134,7 @@ static int fx_sheet_ready(unsigned sheet) {
 
 /* ---- projectiles and tracers (W7). They are drawn straight from the pool, not as particles (FX_MAX stays for impacts and smoke):
  * a streak is a quad stretched from the projectile's head to its tail, additive, tinted with the exported light colour. ---- */
-typedef struct { float a[3], b[3], age, life, size; uint32_t rgb; uint8_t sheet; } tracer_t;
+typedef struct { float a[3], b[3], age, life, size; uint32_t rgb; uint8_t sheet, sniper; } tracer_t;
 #define MAX_TRACERS 24
 static tracer_t tracers[MAX_TRACERS];
 static unsigned next_tracer;
@@ -14013,7 +14142,17 @@ static unsigned next_tracer;
 static void add_tracer(const float a[3], const float b[3], float life, float size, uint32_t rgb) {
     tracer_t *t = &tracers[next_tracer++ % MAX_TRACERS];
     memcpy(t->a, a, 12); memcpy(t->b, b, 12);
-    t->age = 0.0f; t->life = life; t->size = size; t->rgb = rgb; t->sheet = FX_SHEET_FLASH;
+    t->age = 0.0f; t->life = life; t->size = size; t->rgb = rgb; t->sheet = FX_SHEET_FLASH; t->sniper = 0;
+}
+
+/* OpenCE items/projectiles.c projectile_new -> cont attachment;
+ * effects/contrails.c contrail_update_points advances the sniper's three states.
+ * Bounded DC ribbon: same widths/colours, midpoint of the grey state's random
+ * 0.1..0.35 s hold. Reuses smoke atlas and tracer pool instead of 250 points/s.
+ * No per-point smoke physics or texture repeats; see docs/SNIPER_MARINE_FIX.md. */
+static void add_sniper_trail(const float a[3], const float b[3]) {
+    add_tracer(a, b, 1.25f, 0.025f, 0xfff2d997u);
+    tracers[(next_tracer - 1u) % MAX_TRACERS].sniper = 1;
 }
 
 static void to_camera(const float p[3], float out[3]) {
@@ -14454,6 +14593,17 @@ static void draw_projectiles(void) {
     for (int i = 0; i < MAX_TRACERS; i++) {
         tracer_t *t = &tracers[i];
         if (t->life <= 0.0f || t->age >= t->life) continue;
+        if (t->sniper) {
+            const float first = shz_fminf(t->age / 0.15f, 1.0f);
+            const float last = shz_fmaxf((t->age - 0.375f) / 0.875f, 0.0f);
+            const float width = t->age < 0.15f ? shz_lerpf(0.025f, 0.04375f, first) : shz_lerpf(0.04375f, 0.0875f, last);
+            const float r = shz_lerpf(shz_lerpf(242.0f, 196.0f, first), 255.0f, last);
+            const float g = shz_lerpf(shz_lerpf(217.0f, 196.0f, first), 255.0f, last);
+            const float b = shz_lerpf(shz_lerpf(151.0f, 196.0f, first), 255.0f, last);
+            const uint32_t alpha = (uint32_t)(255.0f * (1.0f - last));
+            draw_streak(FX_SHEET_SMOKE, 0, t->b, t->a, width, alpha << 24 | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)b);
+            continue;
+        }
         float fade = 1.0f - t->age / t->life;
         float tail[3];   /* a bright segment 1.2 wu long that runs from the muzzle to the impact */
         float dx = t->b[0] - t->a[0], dy = t->b[1] - t->a[1], dz = t->b[2] - t->a[2];
@@ -17077,6 +17227,7 @@ static void draw_weapon_effects(void) {
     memset(&f, 0, sizeof(f));
     f.visible = (!campaign_mode || !gameplay.player.dead) && !cinematic_on;
     f.hide = hud_hide; f.blink = hud_blink; f.controls = hud_controls;
+    f.keyboard_mouse = pause_menu && pause_menu->controls.scheme == SCHEME_KEY_MOUSE;
     f.ticks = (int)(timer_ms_gettime64() * 30 / 1000);
     f.weapon_kind = campaign_mode && (!campaign_armed || player_vehicle >= 0) && !player_seat_fire ? -1 : (int)weapon.kind;   /* no weapon until the cryo tube tutorial ends: OpenCE's "empty" weapon HUD; 9c_hog_passenger_fire: a seat that can use the weapon shows it and its reticle */
     f.mag = weapon.mag;
@@ -17203,6 +17354,7 @@ static void shadow_cutscene_frame(void) {
 }
 
 static void video_apply_options(const video_t *video) {
+    campaign_half_fov = (float)video->campaign_fov * (0.01745329252f * 0.5f);
     {   /* the shape squeeze (menu.h video_xsq) for the mode that is ACTIVE, not the one the menu asks for (a wide fallback runs at 640x480); 768x480 has no 4:3 */
         const int res = screen_wide ? VIDEO_RES_WIDE : screen_low ? 0 : VIDEO_RES_DEFAULT;
         int shape = video ? video->widescreen : VIDEO_SHAPE_43;
@@ -19172,7 +19324,7 @@ static void render(void) {
         const float saved_cam[3]={cam[0],cam[1],cam[2]},saved_focal=focal;
         memcpy(cam,chase_view_pos,sizeof(cam));
         if(chase_view_seated) {
-            shz_sincos_t half=shz_sincosf(BASE_HALF_FOV);
+            shz_sincos_t half=shz_sincosf(gameplay_half_fov());
             focal=320.0f*half.cos*shz_invf(half.sin);
         }
         render_world();
@@ -20834,6 +20986,7 @@ static void player_died(const float pos[3]) {
     set_camera();   /* the axes of the view the player died looking through */
     dead_cam_seed ^= (uint32_t)timer_us_gettime64() * 2654435761u;   /* dead_camera_new draws from the LOCAL render seed */
     deadcam_start(&dead_cam, &dead_cam_seed, cam, fwd_axis, 2.0f * shz_atan2f(320.0f, focal));   /* focal: tan(half horizontal fov) = 320 / focal */
+    dead_cam.fov1 = 2.0f * gameplay_half_fov(); /* Campaign slider also sets the non-cinematic death lens. */
     dead_view_on = 0;
     const model_t *bm = player_body >= 0 && (uint32_t)player_body < model_count ? &models[player_body] : NULL;
     if (!bm || !bm->graph || !bm->rig || !bm->graph->has_damage) {
@@ -21387,6 +21540,12 @@ static oct_mem_t ff_lines_mem;
 static char ff_lines_buf[96];
 static const char *firefight_chat_line(int slot, int situation) {
     if (!ff_lines.d || slot < 0 || slot >= 3 || !ffa_slot_callsign[slot] || ffa_slot_id[slot] < 0) return NULL;
+    const int imp = ot_slot_import(slot);
+    if (imp >= 0) {   /* a friend's imported bot (the Friend ID): bot -1 and its role's voice, never its id as an owner; its trust tier from the save */
+        const ops_import_t *im = &outpost.import[imp];
+        return oct_event_line_import(&ff_lines, &ff_lines_state, &ff_lines_mem, oib_chat_voice(im), im->affinity, situation, ff_lines_buf, sizeof(ff_lines_buf));
+    }
+    if (ot_slot_roster(slot) < 0) return NULL;
     return oct_event_line(&ff_lines, &ff_lines_state, &ff_lines_mem, ffa_slot_id[slot], -1, situation, ff_lines_buf, sizeof(ff_lines_buf));
 }
 static void firefight_lines_close(void) {
@@ -21448,21 +21607,34 @@ static void firefight_mission_record(void) {
  * the run earns trust: +1 for every wave cleared together, +2 for a revive either way (the bot revived or the bot reviving), x1.5 with a shared interest, +8 at most a bot; the byte moves once, at the end of the run
  * (COMMS multiplies the gain, outpost_base.h obase_comms_gain_pm). The chat adds its own topics on the TALK page. The tag-team points are not counted yet. */
 static oaf_run_t ff_oaf;
-static int ff_oaf_id(int bot) { return OUTPOST_RELEASE && bot >= 0 && bot < FFA_BOTS && ffa_slot_callsign[bot] && ffa_slot_id[bot] >= 0 ? (int)ffa_slot_id[bot] : -1; }
+static int ff_oaf_id(int bot) { return OUTPOST_RELEASE ? ot_slot_roster(bot) : -1; }   /* the ROSTER row of a seated bot; -1 for a companion and for a friend's import (ot_slot_roster: an import id is never a roster row) */
+/* The Friend ID (Halo: DCE DEPARTURE, outpost_import_bot.h): an imported bot has its own 8 entry tracker (import slot 0..7), its trust stops at TRUSTED (oaf_commit walkin 1) and its byte lives in the import slot. */
+static oaf_run_t ff_oaf_imp;
+static int ff_oaf_imp_slot(int bot) { return OUTPOST_RELEASE ? ot_slot_import(bot) : -1; }
 static void firefight_oaf_begin(void) {
     uint16_t interests[OAF_BOTS];
     for (unsigned b = 0; b < OAF_BOTS; b++) interests[b] = b < OPR_COUNT ? opr_rows[b].interests : 0u;
     oaf_run_begin(&ff_oaf, outpost.interests, interests);
-    for (unsigned i = 0; i < FFA_BOTS; i++) { const int id = ff_oaf_id((int)i); ff_bot_affinity[i] = id >= 0 ? (uint8_t)oaf_tier(outpost.bot[id].affinity) : 0u; }
+    oib_run_begin(&ff_oaf_imp, &outpost);
+    for (unsigned i = 0; i < FFA_BOTS; i++) {
+        const int id = ff_oaf_id((int)i), imp = ff_oaf_imp_slot((int)i);
+        ff_bot_affinity[i] = id >= 0 ? (uint8_t)oaf_tier(outpost.bot[id].affinity) : imp >= 0 ? (uint8_t)oaf_tier(outpost.import[imp].affinity) : 0u;
+    }
 }
 static void firefight_oaf_revive(int reviver, int revived) {   /* match slots 1..3 are the bots, 0 the player (-1: nobody) */
-    if (revived >= 1) { const int id = ff_oaf_id(revived - 1); if (id >= 0) oaf_revived(&ff_oaf, id); }
-    if (reviver >= 1) { const int id = ff_oaf_id(reviver - 1); if (id >= 0) oaf_revived(&ff_oaf, id); }
+    if (revived >= 1) { const int id = ff_oaf_id(revived - 1), imp = ff_oaf_imp_slot(revived - 1); if (id >= 0) oaf_revived(&ff_oaf, id); else if (imp >= 0) oaf_revived(&ff_oaf_imp, imp); }
+    if (reviver >= 1) { const int id = ff_oaf_id(reviver - 1), imp = ff_oaf_imp_slot(reviver - 1); if (id >= 0) oaf_revived(&ff_oaf, id); else if (imp >= 0) oaf_revived(&ff_oaf_imp, imp); }
 }
 /* The run ends: each seated bot's byte takes what the run earned. */
 static void firefight_oaf_commit(void) {
     for (unsigned i = 0; i < FFA_BOTS; i++) {
-        const int id = ff_oaf_id((int)i);
+        const int id = ff_oaf_id((int)i), imp = ff_oaf_imp_slot((int)i);
+        if (imp >= 0) {   /* a friend: the same COMMS gain, never past TRUSTED */
+            const unsigned before = outpost.import[imp].affinity, after = oib_trust_after(&ff_oaf_imp, (unsigned)imp, before, obase_comms_gain_pm(ff_base));
+            outpost.import[imp].affinity = (uint8_t)after;
+            if (after != before) { char nm[8]; ops_import_name(&outpost.import[imp], nm); printf("OUTPOST trust: %s %u -> %u%s%s\n", nm, before, after, oaf_tier_up(before, after) >= 0 ? ", now " : "", oaf_tier_up(before, after) >= 0 ? oaf_tier_name[oaf_tier(after)] : ""); }
+            continue;
+        }
         if (id < 0) continue;
         const unsigned before = outpost.bot[id].affinity, after = orun_trust(before, oaf_commit(&ff_oaf, id, before, 0), obase_comms_gain_pm(ff_base));
         outpost.bot[id].affinity = (uint8_t)after;
@@ -21519,7 +21691,7 @@ static void firefight_wave_end(int wave, int by_timer) {
     snprintf(t, sizeof(t), by_timer ? "WAVE %d OVER  +%d" : "WAVE %d CLEARED  +%d  RESUPPLY", wave, gained);
     firefight_say(t);
     ffc_event(&ff.chat, FFC_S_WAVE_CLEAR, FFC_NO_BOT);
-    if (OUTPOST_RELEASE) { uint32_t together = 0; for (unsigned i = 0; i < ff.bots && i < FFA_BOTS; i++) { const int id = ff_oaf_id((int)i); if (id >= 0) together |= 1u << id; } oaf_wave_won(&ff_oaf, together); }   /* O7: +1 trust each */
+    if (OUTPOST_RELEASE) { uint32_t together = 0, together_imp = 0; for (unsigned i = 0; i < ff.bots && i < FFA_BOTS; i++) { const int id = ff_oaf_id((int)i), imp = ff_oaf_imp_slot((int)i); if (id >= 0) together |= 1u << id; else if (imp >= 0) together_imp |= 1u << imp; } oaf_wave_won(&ff_oaf, together); oaf_wave_won(&ff_oaf_imp, together_imp); }   /* O7: +1 trust each (a friend's import has its own tracker) */
     printf("FIREFIGHT wave %d end (%s): %u kills, style %u (+%u), health %.0f, +%d, score %d, %u alive, %u queued, %.0f s\n", wave, by_timer ? "timer" : "beaten", kills, style_before,
            ff.wave.style - style_before, (double)health, gained, ff.score, ff.live, ff.dir.to_spawn, (double)ff.dir.clock);
 }
@@ -21638,6 +21810,13 @@ static const struct { const char *model, *variant; } ff_bot_defs[FFA_BOTS][2] = 
 static const ffs_row_t *firefight_bot_row(unsigned i) {
     static ffs_row_t row;
     if (i >= FFA_BOTS) return NULL;
+    const int imp = ot_slot_import((int)i);
+    if (imp >= 0) {   /* a friend's imported bot (the Friend ID): the skill of its role, a marine when its tier is VOLUNTEER, the skill's own weapon, never a companion */
+        const ops_import_t *im = &outpost.import[imp];
+        row = ffs_row_from_roster(oib_skill(im), oib_marine(im), FFS_NO_WEAPON, oib_drive_pref(im), FFS_NO_DRIVE_SKILL, 0);
+        row.affinity = ff_bot_affinity[i]; row.medbay = ff_base_medbay;
+        return &row;
+    }
     const char *name = ffa_name((int)i + 1);
     for (unsigned r = 0; r < OPR_COUNT; r++) {
         const opr_row_t *o = &opr_rows[r];
@@ -21750,7 +21929,8 @@ static void firefight_allies_start(void) {
     ff_allies.players = (uint8_t)(1u + made);
     firefight_lines_open();   /* OUTPOST: 83's lines for the seated roster bots (the hook ffc_pick asks) */
     ffc_init(&ff.chat, (uint32_t)timer_us_gettime64() ^ 0x5bd1e995u, made);   /* 83: the bots' chat for this run (the orders start NORMAL) */
-    ff.chat.spartan = 1;   /* OUTPOST FIREFIGHT: she is a Spartan volunteer, not the Chief: "Spartan" until a TAG exists (ffc_set_player) */
+    ff.chat.spartan = 1;   /* OUTPOST FIREFIGHT: she is a Spartan volunteer, not the Chief: "Spartan" only while no callsign is set (ffc_who_name_c) */
+    if (outpost_player_active() && outpost_pl_tag[0]) ffc_set_player(&ff.chat, outpost_pl_tag, outpost_pl_female);   /* the bots call the player by her callsign */
     ff.chat_pos[0] = gameplay.player_pos[0]; ff.chat_pos[1] = gameplay.player_pos[1];
     if (made) populate_actors();
     for (unsigned i = 0; i < made; i++) firefight_bot_apply_skill(i);
@@ -22159,7 +22339,7 @@ static void firefight_hog_seats(void) {
         memset(o, 0, sizeof(*o));
         o->role = -1;
         o->alive = b->state == FFA_ALIVE && b->actor >= 0;
-        o->drive_pref = ffa_slot_callsign[i] && ffa_slot_id[i] >= 0 ? opr_rows[ffa_slot_id[i]].drive_pref : ffb_people[i].drive_pref;   /* the seated bot's own (OPR_DRIVE_* is the order of FFB_PREF_*), else the slot's companion */
+        o->drive_pref = ot_slot_roster((int)i) >= 0 ? opr_rows[ot_slot_roster((int)i)].drive_pref : ot_slot_import((int)i) >= 0 ? (uint8_t)oib_drive_pref(&outpost.import[ot_slot_import((int)i)]) : ffb_people[i].drive_pref;   /* the seated bot's own (OPR_DRIVE_* is the order of FFB_PREF_*; a friend's import: DRIVER loves it, the rest drive if nobody else), else the slot's companion */
         o->drive_skill = ff_allies.skill[i].drive_skill; o->turret_first = (uint8_t)ffs_has(&ff_allies.skill[i], FFS_F_TURRET_FIRST);   /* O3 */
         o->order = ff_allies.orders[i].vehicle;
         o->reviver = reviver == (int)i;
@@ -22838,6 +23018,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
             break;
         }
     }
+    if(kind==GP_EVENT_SNIPER_TRAIL) add_sniper_trail(pos,target);
     if(kind==GP_EVENT_ACTOR_SHOT) {   /* the shooter's own weapon: its trigger's firing effect sound (weapons.c:2591) */
         /* weapons.c:2802 weapon_fire -> units.c:3590 unit_handle_weapon_state_change -> unit_animation_start_overlay_action: the shot starts the
          * weapon type's fire-1 overlay (actor_fire_start: the restart priority, the refused states, the DCFA clip by weapon label; the pose
@@ -23051,6 +23232,17 @@ static void ff_tp_offset(float offset[3]) {
     const float back = shz_lerpf(FF_TP_BACK, FF_TP_AIM_BACK, ff_tp_aim_k), side = shz_lerpf(FF_TP_RIGHT, FF_TP_AIM_RIGHT, ff_tp_aim_k), up = shz_lerpf(FF_TP_UP, FF_TP_AIM_UP, ff_tp_aim_k);
     for (int i = 0; i < 3; i++) offset[i] = r[i] * ff_tp_side * side - f[i] * back + (i == 2 ? up : 0.0f);
 }
+/* Zoomed (ff_tp_aim_k -> 1) the camera moves to the weapon's firing socket, the posed hand's muzzle (player_tp_muzzle: the weapon's `primary trigger` marker), FF_TP_SOCKET_BACK behind it along the aim:
+ * the zoom is centred on where the weapon fires from, not on the shoulder. pos is the shoulder camera (pivot + offset) and is blended in place; the frame's camera and the reticle's ray both call this, so
+ * they stay on one line. No usable muzzle (no posed hand yet, or another weapon's) leaves the shoulder camera. */
+static void ff_tp_socket_blend(float pos[3]) {
+    if (ff_tp_aim_k <= 0.0f || !held_muzzle_usable(gameplay.tick, player_tp_muzzle_tick, player_tp_muzzle_kind, weapon.kind, player_tp_muzzle, cam)) return;
+    const shz_sincos_t y = shz_sincosf(yaw), p = shz_sincosf(pitch);
+    const float f[3] = { p.cos * y.cos, p.cos * y.sin, p.sin };   /* this frame's aim, as ff_tp_offset */
+    float to[3];
+    fftp_socket_cam(player_tp_muzzle, f, FF_TP_SOCKET_BACK, to);
+    fftp_cam_blend(pos, to, ff_tp_aim_k);
+}
 /* aim_line.h: where the reticle's ray starts this frame; it runs along fwd_axis (the reticle is the middle of the picture: hud_layout.c crosshairs at HUD_ANCHOR_CENTER, offset 0, 0 in the
  * tags; the picture is projected about scr_mid / 240, the same centre). Seated: the seat's chase camera unsmoothed (vehicle_view_position: OpenCE director_camera_deterministic ->
  * following_camera_deterministic, then observer_postcheck's wall pull, which keeps the ray; the drawn camera is on it once the observer has settled, the 1 s ease on boarding aside).
@@ -23060,9 +23252,14 @@ static void ff_tp_offset(float offset[3]) {
 static int player_view_ray(float pos[3]) {
     if (ff_tp_active() && chase_view_on) {
         if (!ff_tp_cam.valid) { memcpy(pos, chase_view_pos, 3 * sizeof(float)); return 1; }
-        float offset[3];
+        float offset[3], full[3];
         ff_tp_offset(offset);
-        for (int i = 0; i < 3; i++) pos[i] = cam[i] + (ff_tp_cam.pos[i] + offset[i] - cam[i]) * ff_tp_pull;
+        const shz_vec3_t p = shz_vec3_add(shz_vec3_init(ff_tp_cam.pos[0], ff_tp_cam.pos[1], ff_tp_cam.pos[2]),
+                                        shz_vec3_init(offset[0], offset[1], offset[2]));
+        full[0] = p.x; full[1] = p.y; full[2] = p.z;
+        ff_tp_socket_blend(full);   /* zoomed: the weapon's firing socket, as the drawn camera */
+        memcpy(pos, cam, sizeof(full));
+        fftp_cam_blend(pos, full, ff_tp_pull);
         return 1;
     }
     if (player_vehicle >= 0 && vehicle_view_position(pos)) return 1;
@@ -23776,6 +23973,7 @@ static void firefight_player_body(void) {
     memset(p, 0, sizeof(*p));
     p->model = (uint16_t)player_drawn_body(); p->actor = -1; p->device = -1; p->script_name = -1; p->kind = 1; p->scale = 1.0f;   /* OUTPOST: the tier's body on the Chief's rig and graph */
     p->outpost_pl = (uint8_t)outpost_player_active();   /* cc_colour_prepare: the player's swatch row */
+    p->scale = player_drawn_scale();   /* the grunt of a refused callsign at its real size about the feet (pos is the sole); 1 for every other body */
     p->pos[0] = cam[0]; p->pos[1] = cam[1]; p->pos[2] = cam[2] - coll_eye_offset(player_head) - COLL_RADIUS;
     rotation(yaw, 0.0f, 0.0f, p->r);
     p->anim.anim = -1;
@@ -23948,6 +24146,7 @@ static void sync_actor_models(void) {
         memset(p,0,sizeof(*p));p->model=(uint16_t)model;p->actor=-1;p->device=-1;p->scale=1;p->corpse=(uint8_t)(s+1);
         if(c->is_player) p->outpost_pl=(uint8_t)outpost_player_active();   /* cc_colour_prepare: the OUTPOST player's swatch on the dead body too, as on foot */
         if(firefight_mode && c->actor_id<FF_SPAWN_ROWS && ff.row_scale[c->actor_id]>0.0f) p->scale=ff.row_scale[c->actor_id];   /* a MAYHEM unit dies at its size */
+        if(c->is_player) p->scale=player_drawn_scale();   /* the dead grunt keeps its real size (after the MAYHEM row scale, which is for actors) */
         memcpy(p->pos,c->pos,12);rotation(c->yaw,0,0,p->r);
         p->anim.anim=c->clip;p->anim.t=corpse_hold_time(&models[model],c,now);
         /* a settled body keeps its cluster reach; a moving one flows through the portals again each frame */
@@ -24072,7 +24271,8 @@ static void fire_player_shot(const float aim[3], const float *origin_in, const f
                 float start[3];   /* TP2: from the third person Chief's hands (player_hand_muzzle) */
                 if(muzzle) memcpy(start,muzzle,sizeof(start));
                 else player_hand_muzzle(start);
-                if(firefight_mode) add_tracer(start,end,FFB_TRACER_LIFE,FFB_TRACER_SIZE,FFB_FRIEND_RGB);
+                if(weapon.kind == WPN_SNIPER) add_sniper_trail(start,end);
+                else if(firefight_mode) add_tracer(start,end,FFB_TRACER_LIFE,FFB_TRACER_SIZE,FFB_FRIEND_RGB);
                 else add_tracer(start,end,0.07f,0.012f,0xffffe0a0u);
             }
         } else {
@@ -24832,6 +25032,7 @@ static void chase_camera_frame(float dt) {
         float offset[3], pos[3];   /* the shoulder offset in the aim's frame: rigid, so a turn never lags; only the eye it hangs from trails (fftp_cam_follow) */
         ff_tp_offset(offset);
         fftp_cam_follow(&ff_tp_cam, cam, offset, dt, pos);
+        ff_tp_socket_blend(pos);   /* zoomed: the camera sits on the weapon's firing socket, not on the shoulder */
         ff_tp_pull = 1.0f;
         if (coll_trace(cam, pos, FF_TP_RADIUS, &t) && t.fraction < 1.0f) {   /* pulled in at once by a wall (the eye is the trace's start, never the trailing pivot) */
             const float k = t.fraction * 0.92f;
@@ -26299,6 +26500,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
     }
     const controls_t *ctl = controls ? controls : &default_controls;
     controls_state_t cstate;
+    unsigned campaign_ui_previous = CONTROLS_UI_ALL;
     controls_state_reset(&cstate);
     int previous_start=1;
     float look_scale = 0.4f + 0.12f * ctl->look_sens, pitch_sign = ctl->invert_y ? -1.0f : 1.0f;
@@ -26324,7 +26526,7 @@ full_start:
     if (wide_note) { wide_note=0;loading_show("768x480 not used","Does not fit this map: 640x480");thd_sleep(2500); }   /* long enough to read */
 reload_scene:   /* level_resident_revert comes back here: the PVR, the video options, the HUD fonts and sprites and everything the load keeps are as they were */
     fall_speed=campaign_mode?player_fall:0;grounded=campaign_mode?player_grounded:0;
-    controls_state_reset(&cstate);previous_start=1;
+    controls_state_reset(&cstate);previous_start=1;campaign_ui_previous=CONTROLS_UI_ALL;
     zoom_level=-1;aim_has=0;aim_tracker_reset(&aim_track);aim_yaw_accel=aim_pitch_held=aim_yaw_held=aim_autolevel_held=0;aim_mouse_last=0;hud_game_reset();flashlight_reset(&flash);flash_last_ms=flash_aim_next_ms=0;flash_aim.hit=0;last_hit_serial=gameplay.player.hit_serial;
     if (load_assets_chief2(name) < 0) {
         if (resident_reload) { resident_why = "the quick retry could not load the level"; goto resident_fallback; }   /* the full load tries: it is what a death did before */
@@ -26614,7 +26816,8 @@ resident_fallback:
         player_seat_fire_update();   /* 9c_hog_passenger_fire: may the seated player use his own weapon this frame (the seat rule, src/seat_fire.h) */
         if(walk_mode && !cinema_mode) {   /* weapon_get_field_of_view: the field of view divided by the zoom magnification */
             const aim_weapon_t *aw=zoom_level>=0 && aim_tags_load()==0?aim_tags_weapon(weapon.kind):NULL;
-            float half=aw?aim_field_of_view(aw,BASE_HALF_FOV*2.0f,zoom_level)*.5f:BASE_HALF_FOV;
+            float base_half = gameplay_half_fov();
+            float half=aw?aim_field_of_view(aw,base_half*2.0f,zoom_level)*.5f:base_half;
             shz_sincos_t sc=shz_sincosf(half);focal=320.0f*sc.cos*shz_invf(sc.sin);
         }
         if(campaign_mode && controller_missing) { weapon_audio_silence(); ambient_set_paused(1);vehsound_set_paused(1);PROFILE_JOB(FP_AUDIO, dialogue_poll());render();continue; }
@@ -26642,14 +26845,16 @@ resident_fallback:
                 resident_help_screen(index);
                 last=timer_ms_gettime64();previous=~0u;previous_start=1;
                 controls_state_reset(&cstate);aim_pitch_held=aim_yaw_held=0;
-                skip_accept_prev=1;   /* the help screen's accept may still be held */
+                campaign_ui_previous=CONTROLS_UI_ALL;   /* suppress held accept AND back from the help screen */
                 fps_acc=0;fps_frames=0;
                 continue;
             }
             if(campaign_mode) {   /* player_control.c:1804 player_control_action_test_check_reset_input_blob: accept while the cinematic can be skipped is main_skip_cinematic. Accept is the pad's A or Enter / Space, the menus' accept (controls_dc.c); an edge, so a button held through the opening does not skip it */
-                const int accept=(int)((cin.pad>>PAD_A)&1u)|(int)((cin.keys[KEY_ENTER>>3]>>(KEY_ENTER&7))&1u)|(int)((cin.keys[KEY_SPACE>>3]>>(KEY_SPACE&7))&1u);
-                const int accept_edge=accept && !skip_accept_prev;
-                skip_accept_prev=(uint8_t)accept;
+                const unsigned ui_edges=controls_ui_edges(&cin,&campaign_ui_previous);
+                const int accept_edge=(ui_edges&CONTROLS_UI_ACCEPT)!=0;
+                /* OpenCE player_control_action_test_check_reset_input_blob latches the same accept used for cinematic skip. */
+                if(accept_edge) campaign_note_actions(&campaign,CAMP_ACT_ACCEPT);
+                if(ui_edges&CONTROLS_UI_BACK) campaign_note_actions(&campaign,CAMP_ACT_BACK);
                 if(accept_edge && skip_window && skip_saved && checkpoint_valid && !gameplay.player.dead) { if(level_resident_ok(video)) goto resident_revert;paused=5;break; }
             }
             int start_edge = cin.start && !previous_start;
@@ -26664,7 +26869,7 @@ resident_fallback:
                     look_scale=0.4f+0.12f*ctl->look_sens;
                     last=timer_ms_gettime64();previous=~0u;previous_start=1;
                     controls_state_reset(&cstate);aim_pitch_held=aim_yaw_held=0;
-                    skip_accept_prev=1;   /* the pause menu's accept may still be held: not a fresh press for the opening's skip */
+                    campaign_ui_previous=CONTROLS_UI_ALL;   /* suppress held accept AND back from the pause menu */
                     fps_acc=0;fps_frames=0;
                     continue;
                 }
@@ -26750,8 +26955,6 @@ resident_fallback:
                 if((look>>(ACT_LOOK_RIGHT-ACT_LOOK_UP))&1u) bits|=CAMP_ACT_LOOK_RIGHT;
                 if((look>>(ACT_LOOK_UP-ACT_LOOK_UP))&1u) bits|=CAMP_ACT_LOOK_UP;
                 if((look>>(ACT_LOOK_DOWN-ACT_LOOK_UP))&1u) bits|=CAMP_ACT_LOOK_DOWN;
-                if(pressed&CONT_A) bits|=CAMP_ACT_ACCEPT;   /* the pad's A and B are the UI's accept and back (player_control.c:1816) */
-                if(pressed&CONT_B) bits|=CAMP_ACT_BACK;
                 campaign_note_actions(&campaign,bits);
             }
             if(!((co.held>>ACT_RELOAD)&1)) control_latch=0;
@@ -28145,7 +28348,7 @@ int level_outpost_range(const controls_t *controls, const video_t *video, int mu
     return status;
 }
 
-void level_outpost_intro(const video_t *video, int music_volume, const char tag[4], int female) {
+void level_outpost_intro(const video_t *video, int music_volume, const char tag[5], int female) {
     release_menu_buffers();   /* the title music's stream is alive here: its fill buffer stays (audio_release_buffers), everything else goes */
     wide_forced_off=1;   /* the scene runs at 640x480 */
     level_pvr_start(video);
@@ -28155,7 +28358,7 @@ void level_outpost_intro(const video_t *video, int music_volume, const char tag[
     hud_shutdown();
     menu_pvr_start();
 }
-int level_outpost_reader_doc(const video_t *video, const struct oi_doc *doc, const char tag[4], int female, int music_volume) {
+int level_outpost_reader_doc(const video_t *video, const struct oi_doc *doc, const char tag[5], int female, int music_volume) {
     release_menu_buffers();
     wide_forced_off=1;
     level_pvr_start(video);
@@ -28166,7 +28369,7 @@ int level_outpost_reader_doc(const video_t *video, const struct oi_doc *doc, con
     menu_pvr_start();
     return finished;
 }
-int level_outpost_reader(const video_t *video, unsigned doc, const char tag[4], int female, int music_volume) {
+int level_outpost_reader(const video_t *video, unsigned doc, const char tag[5], int female, int music_volume) {
     release_menu_buffers();
     wide_forced_off=1;
     level_pvr_start(video);
@@ -28181,10 +28384,15 @@ int level_outpost_reader(const video_t *video, unsigned doc, const char tag[4], 
 int level_campaign_active(void) { return campaign_valid; }
 void level_set_alt_chief(int alternate) { alt_chief_want = alternate != 0; alt_chief_block = 0; }
 /* OUTPOST (Halo: DCE DEPARTURE): the player's earned armour for the next FIREFIGHT load. active 0: the campaign's rules (the Chief and SETTINGS > MASTER CHIEF). shown_tier: oa_shown_tier of the
- * EARNED total; tag: the three characters (a volunteer's head); swatch 0..7: the armour colour (ob_player_swatch), -1 none; a Mark VI and a marine have no swatch. */
-void level_set_outpost_player(int active, unsigned shown_tier, int female, const char tag[3], int swatch) {
+ * EARNED total; tag: the four characters (a volunteer's head); swatch 0..7: the armour colour (ob_player_swatch), -1 none; a Mark VI and a marine have no swatch. */
+void level_set_outpost_player(int active, unsigned shown_tier, int female, const char tag[4], int swatch) {
     outpost_pl_on = active != 0;
     outpost_pl_body = oa_body(shown_tier, female != 0, tag);
+    outpost_pl_scale = ob_body_scale(outpost_pl_body.body);
+    char real[5] = { 0 };
+    if (tag) memcpy(real, tag, 4);
+    snprintf(outpost_pl_tag, sizeof(outpost_pl_tag), "%s", oc_label(real));   /* the bots say the label: LOSR for a callsign that is not allowed (a byte edited save) */
+    outpost_pl_female = female != 0;
     ff_player_cc_row = active && oa_takes_colour(&outpost_pl_body) && swatch >= 0 ? ob_player_row((unsigned)swatch) : (uint8_t)OB_NO_CC_ROW;
 }
 
@@ -28762,7 +28970,11 @@ static void alt_chief_prepare(void) {
 /* A bot slot's kind and gender (OUTPOST 8.1: the body class follows them). d2's roster indirection (O2) answers from the slot's roster row; until it lands a
  * companion's are those of its fixed body and any other callsign is a male Spartan. */
 static void ff_slot_kind(unsigned slot, const char *callsign, uint8_t *spartan, uint8_t *female) {
-    (void)slot;
+    const int imp = ot_slot_import((int)slot - 1);
+    if (imp >= 0) {   /* a friend's imported bot (the Friend ID): its own tier and gender, never a roster row; the VOLUNTEER tier is a marine */
+        *spartan = (uint8_t)!oib_marine(&outpost.import[imp]); *female = (uint8_t)oib_female(&outpost.import[imp]);
+        return;
+    }
     for (unsigned r = 0; r < OPR_COUNT; r++)   /* OUTPOST: the roster row of the slot's callsign (d2's slot -> roster id: ffa_name answers from the team) */
         if (!strcmp(opr_rows[r].callsign, callsign)) { *spartan = (uint8_t)(opr_rows[r].kind == OPR_KIND_SP); *female = (uint8_t)(opr_rows[r].gender == OPR_GENDER_F); return; }
     const int c = ob_companion_index(callsign);
@@ -28781,6 +28993,10 @@ static void ff_squad_prepare(void) {
         ff_slot_kind(k + 1u, names[k], &spartan[k], &female[k]);
     }
     ob_squad_slots(names, spartan, female, FFA_BOTS, ff_slot);
+    for (unsigned k = 0; k < FFA_BOTS; k++) {   /* a friend's imported bot (the Friend ID, outpost_import_bot.h oib_slot): a seeded marine of its gender, or the Spartan in the sharer's swatch (MARK VI drawn as MARK V), never twin re-rolled; the copy row still goes through ob_rows_mask below */
+        const int imp = ot_slot_import((int)k);
+        if (imp >= 0) ff_slot[k] = oib_slot(&outpost.import[imp], names[k]);
+    }
     for (unsigned k = 0; k < FFA_BOTS; k++) if (ffa_slot_callsign[k]) ffa_slot_argb[k] = ff_slot[k].argb;   /* the chat, the tags and the minimap wear the colour the body does */
     const unsigned bots = ff_match_bots < 0 ? 0u : ff_match_bots > FFA_BOTS ? FFA_BOTS : (unsigned)ff_match_bots;
     ff_cc_rows = ob_rows_mask(ff_slot, bots);
@@ -30722,9 +30938,9 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
             menu_in &= ~(INPUT_UP | INPUT_DOWN | INPUT_LEFT | INPUT_RIGHT) | dpad;
         }
         unsigned menu_edge = menu_in & ~prev_menu;
-        const int all_four = !picker && gallery_ui.focus && gallery_ui.key_grab;   /* all four D-Pad directions repeat while the key light is grabbed */
-        if (menu_in && menu_in == prev_menu && now >= repeat_at) { menu_edge = menu_in & (all_four ? (INPUT_UP | INPUT_DOWN | INPUT_LEFT | INPUT_RIGHT) : (INPUT_UP | INPUT_DOWN)); repeat_at = now + 110; }
-        else if (menu_edge) repeat_at = now + 380;
+        const int all_four = !picker && gallery_ui.focus;   /* all focused tuning sliders repeat LEFT / RIGHT as well as UP / DOWN */
+        if (menu_in && menu_in == prev_menu && now >= repeat_at) { menu_edge = menu_in & (all_four ? (INPUT_UP | INPUT_DOWN | INPUT_LEFT | INPUT_RIGHT) : (INPUT_UP | INPUT_DOWN)); repeat_at = now + 140; }
+        else if (menu_edge) repeat_at = now + 400;
         prev_menu = menu_in;
         gallery_dt = dt;
         const int start_edge = cin.start && !prev_start;

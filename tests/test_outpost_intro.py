@@ -101,8 +101,8 @@ class Pins(unittest.TestCase):
 class Hook(unittest.TestCase):
     def test_the_tiny_hook(self):
         level, header, main_c = read("src/level.c"), read("src/level.h"), read("src/main.c")
-        self.assertIn("void level_outpost_intro(const video_t *video, int music_volume, const char tag[4], int female)", header)
-        self.assertIn("int level_outpost_reader(const video_t *video, unsigned doc, const char tag[4], int female, int music_volume)", header)
+        self.assertIn("void level_outpost_intro(const video_t *video, int music_volume, const char tag[5], int female)", header)
+        self.assertIn("int level_outpost_reader(const video_t *video, unsigned doc, const char tag[5], int female, int music_volume)", header)
         self.assertIn("outpost_intro_play(tag, female, music_volume);", level)
         self.assertIn("outpost_reader_play(doc, tag, female, music_volume)", level)
         # the DEBUG way in: CREDITS with DEBUG INFO and god mode on plays the opening on the kept title stream; otherwise the credits are untouched

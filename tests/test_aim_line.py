@@ -86,8 +86,12 @@ class WiringTests(unittest.TestCase):
         ray = function("player_view_ray")
         self.assertIn("if (player_vehicle >= 0 && vehicle_view_position(pos)) return 1;", ray)   # seated: following_camera_deterministic + observer_postcheck
         self.assertIn("ff_tp_offset(offset);", ray)                                              # FIREFIGHT third person: this frame's aim
-        self.assertIn("pos[i] = cam[i] + (ff_tp_cam.pos[i] + offset[i] - cam[i]) * ff_tp_pull;", ray)
+        self.assertIn("shz_vec3_init(ff_tp_cam.pos[0], ff_tp_cam.pos[1], ff_tp_cam.pos[2])", ray)   # the shoulder camera plus this frame's offset
+        self.assertIn("full[0] = p.x; full[1] = p.y; full[2] = p.z;", ray)
+        self.assertIn("ff_tp_socket_blend(full);", ray)                                          # zoomed: the weapon's firing socket, the same blend as the picture's camera
+        self.assertIn("fftp_cam_blend(pos, full, ff_tp_pull);", ray)   # pos = cam + (full - cam) * ff_tp_pull (shz_vec3_lerp)
         self.assertIn("ff_tp_offset(offset);", function("chase_camera_frame"))                   # the picture's camera uses the same offset
+        self.assertIn("ff_tp_socket_blend(pos);", function("chase_camera_frame"))
         self.assertIn("ff_tp_pull = k;", function("chase_camera_frame"))
 
     def test_the_gunner(self):

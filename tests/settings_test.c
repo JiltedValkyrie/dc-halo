@@ -5,6 +5,23 @@
 #include "settings.h"
 
 int main(void) {
+    { /* New lens byte and migration of saves without it. */
+        menu_t f, g; uint8_t saved[SETTINGS_SIZE];
+        menu_init(&f); menu_init(&g);
+        for (int p = 0; p < VIDEO_PRESETS; p++) {
+            video_apply_preset(&f.video, p); settings_pack(&f, saved);
+            assert(settings_unpack(&g, saved, 324) == 0);
+            assert(g.video.campaign_fov == (p < 2 ? 60 : 70));
+            assert(video_preset_of(&g.video) == p);
+        }
+        f.video.campaign_fov = 79; settings_pack(&f, saved);
+        assert(settings_unpack(&g, saved, sizeof(saved)) == 0 && g.video.campaign_fov == 79);
+        saved[324] = 255;
+        assert(settings_unpack(&g, saved, sizeof(saved)) == 0 && g.video.campaign_fov == 70);
+        f.video.draw_distance = VIDEO_DRAW_INDEX(55); settings_pack(&f, saved);
+        assert(settings_unpack(&g, saved, 324) == 0 && g.video.campaign_fov == 70);
+    }
+
     menu_t a, b;
     menu_init(&a);
     menu_init(&b);
@@ -686,7 +703,7 @@ int main(void) {
      * (the blob is 321 bytes now; older saves are 320). A v38 save is read from byte 320; v35-37 OFF -> 0, NORMAL -> 30, HIGH -> 99; a v30-34 ON -> 30, OFF -> 0; older -> 30. */
     {
         menu_init(&a);
-        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 30 && SETTINGS_SIZE == 324 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
+        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 30 && SETTINGS_SIZE == 325 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
         for (int fr = 0; fr < 2; fr++)
             for (int age = 0; age <= VIDEO_AGE_MAX; age++) {
                 a.video.armour_detail = age & 1; a.video.age = age; a.video.frame_rate = fr;

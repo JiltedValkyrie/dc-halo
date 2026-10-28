@@ -11,8 +11,64 @@ static menu_sound_t tap(menu_t *m, unsigned key) {
     menu_update(m, 0, now += 20);
     return menu_update(m, key, now += 20);
 }
+/* IMPORT page helpers (Halo: DCE DEPARTURE, docs/plans/OUTPOST_SHARE_CODE.md): a valid code text with a chosen TAG, and a typist that picks each symbol's grid cell and presses A */
+static void share_code(const char *tag, unsigned gender, unsigned swatch, unsigned tier, unsigned interests, char out[OPSH_TEXT_LEN]) {
+    ops_share_t s; memset(&s, 0, sizeof(s));
+    strncpy(s.tag, tag, OPS_TAG_LEN); s.gender = (uint8_t)gender; s.swatch = (uint8_t)swatch; s.tier = (uint8_t)tier; s.interests = (uint16_t)interests;
+    assert(opsh_encode(&s, out) == OPSH_OK);
+}
+static void raw_code_of(const char *tag, char out[OPSH_TEXT_LEN]) {   /* a code with a good checksum for a TAG the encoder refuses (a banned word) */
+    uint32_t v;
+    assert(opsh_tag_pack(tag, &v) == 0);
+    const uint64_t payload = ((uint64_t)v * 48u + 1u) * OPSH_INTEREST_SETS;
+    opsh_text_from_word((payload << 12) | opsh_crc12(payload), out);
+}
+static void type_symbols(menu_t *m, const char *text) {   /* the dashes of a code are not typed */
+    for (; *text; text++) {
+        if (*text == '-') continue;
+        const char *at = strchr(opsh_alphabet, *text);
+        assert(at);
+        m->imp_cell = (int)(at - opsh_alphabet);
+        tap(m, INPUT_ACCEPT);
+    }
+}
+static unsigned key_input(unsigned usage) {   /* one HID usage held down, as controls_dc_poll reads it */
+    controls_input_t in;
+    memset(&in, 0, sizeof(in));
+    in.have_keyboard = 1;
+    in.keys[usage >> 3] |= (uint8_t)(1u << (usage & 7));
+    return menu_key_input(&in);
+}
 
 int main(void) {
+    { /* Campaign lens presets and precise time-based hold repeat. */
+        menu_t f; menu_init(&f);
+        for (int p = 0; p < VIDEO_PRESETS; p++) {
+            video_apply_preset(&f.video, p);
+            assert(f.video.campaign_fov == (p < 2 ? 60 : 70));
+            assert(video_preset_of(&f.video) == p);
+        }
+        video_apply_preset(&f.video, VIDEO_PRESET_DEFAULT);
+        f.page = PAGE_VIDEO; f.video_tab = VIDEO_TAB_DISPLAY;
+        for (int r = 0; r < video_tab_row_count[VIDEO_TAB_DISPLAY]; r++)
+            if (video_tab_rows[VIDEO_TAB_DISPLAY][r] == VROW_CAMPAIGN_FOV) f.video_row = r;
+        menu_update(&f, 0, 0);
+        menu_update(&f, INPUT_RIGHT, 10); assert(f.video.campaign_fov == 61);
+        menu_update(&f, INPUT_RIGHT, 409); assert(f.video.campaign_fov == 61);
+        menu_update(&f, INPUT_RIGHT, 410); assert(f.video.campaign_fov == 62);
+        menu_update(&f, INPUT_RIGHT, 549); assert(f.video.campaign_fov == 62);
+        menu_update(&f, INPUT_RIGHT, 550); assert(f.video.campaign_fov == 63);
+        menu_update(&f, INPUT_RIGHT, 5000); assert(f.video.campaign_fov == 64); /* no catch-up burst */
+        menu_update(&f, 0, 5010);
+        menu_update(&f, INPUT_RIGHT, 5020); assert(f.video.campaign_fov == 65); /* fresh tap */
+        menu_update(&f, INPUT_LEFT, 5030); assert(f.video.campaign_fov == 64); /* reverse immediately */
+        assert(video_preset_of(&f.video) == VIDEO_PRESET_CUSTOM);
+        f.video.campaign_fov = VIDEO_FOV_MIN; menu_update(&f, 0, 5040);
+        menu_update(&f, INPUT_LEFT, 5050); assert(f.video.campaign_fov == VIDEO_FOV_MIN);
+        f.video.campaign_fov = VIDEO_FOV_MAX; menu_update(&f, 0, 5060);
+        menu_update(&f, INPUT_RIGHT, 5070); assert(f.video.campaign_fov == VIDEO_FOV_MAX);
+    }
+
     { /* DEBUG MODE code on the title: up up down down up up up up (the last UP unlocks; START afterwards enters the menu as usual). */
         menu_t c; menu_init(&c);
         menu_dev_image = 0;
@@ -203,7 +259,9 @@ int main(void) {
             tap(&m, INPUT_RIGHT);
             assert(m.profile_pos == 1);
             tap(&m, INPUT_LEFT); tap(&m, INPUT_LEFT);
-            assert(m.profile_pos == 2);   /* wraps */
+            assert(m.profile_pos == 3);   /* wraps to the 4th cell */
+            tap(&m, INPUT_LEFT);
+            assert(m.profile_pos == 2);
             tap(&m, INPUT_DOWN);
             assert(m.op.tag[2] == 'B');   /* C -> B */
             tap(&m, INPUT_BACK);
@@ -236,6 +294,65 @@ int main(void) {
             m.page = PAGE_OP_PROFILE; tap(&m, INPUT_BACK);
             assert(m.page == PAGE_OUTPOST && m.launch_level == 0);   /* once only */
             m.page = PAGE_MAIN;
+            {   /* the callsign rules: a banned one keeps DONE off and goes back to the last allowed one when the page is left */
+                m.page = PAGE_OP_PROFILE; m.profile_edit = 0; m.profile_row = PROFILE_DONE;
+                memcpy(m.profile_tag_ok, "TPB", 4); memcpy(m.op.tag, "ANAL", 5); m.op.flags &= (uint8_t)~OPS_F_CREATED;   /* tag_ok as the page seeds it on its first update */
+                assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_OP_PROFILE && !(m.op.flags & OPS_F_CREATED));   /* the OK button is off */
+                tap(&m, INPUT_BACK);
+                assert(m.page == PAGE_OUTPOST && !strcmp(m.op.tag, "TPB"));   /* left: the last allowed callsign */
+                m.page = PAGE_OP_PROFILE; m.profile_row = PROFILE_DONE; m.profile_edit = 0;
+                assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OUTPOST && (m.op.flags & OPS_F_CREATED) && m.op.char_id != 0);   /* a clean one: made, with its CHARACTER ID */
+            }
+            {   /* made: only the callsign and DONE change; the CHARACTER ID is shown, not changed */
+                m.page = PAGE_OP_PROFILE; m.profile_edit = 0;
+                const uint8_t colour = m.op.colour;
+                const uint16_t id = m.op.char_id;
+                m.profile_row = PROFILE_COLOUR; tap(&m, INPUT_RIGHT);
+                assert(m.op.colour == colour);
+                m.profile_row = PROFILE_RANDOM; tap(&m, INPUT_ACCEPT);
+                assert(m.op.colour == colour && strcmp(m.op.tag, "TPB") == 0);   /* RANDOMISE is for a new profile only */
+                m.profile_row = PROFILE_ID; tap(&m, INPUT_ACCEPT);
+                assert(m.op.char_id == id);
+            }
+            {   /* FRIEND ID (docs/plans/OUTPOST_SHARE_CODE.md): under TAG, only once made, read only; the cursor steps over it while creating */
+                m.page = PAGE_OP_PROFILE; m.profile_edit = 0; m.profile_row = PROFILE_TAG;
+                assert(m.op.flags & OPS_F_CREATED);
+                tap(&m, INPUT_DOWN);
+                assert(m.profile_row == PROFILE_FRIEND);   /* made: the row exists, right under TAG */
+                { const ops_t before = m.op; const int dirty = m.op_dirty;
+                  assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && tap(&m, INPUT_LEFT) == MENU_SILENT && tap(&m, INPUT_RIGHT) == MENU_SILENT);
+                  assert(m.profile_row == PROFILE_FRIEND && m.page == PAGE_OP_PROFILE && !m.profile_edit && !memcmp(&before, &m.op, sizeof(before)) && m.op_dirty == dirty); }
+                tap(&m, INPUT_DOWN);
+                assert(m.profile_row == PROFILE_COLOUR);
+                tap(&m, INPUT_UP); tap(&m, INPUT_UP);
+                assert(m.profile_row == PROFILE_TAG);
+                tap(&m, INPUT_UP);
+                assert(m.profile_row == PROFILE_DONE);   /* wraps over the row */
+                m.profile_row = PROFILE_COLOUR; tap(&m, INPUT_UP);
+                assert(m.profile_row == PROFILE_FRIEND);   /* UP from COLOUR lands on it too */
+            }
+            m.op.flags &= (uint8_t)~OPS_F_CREATED; m.op.char_id = 0;   /* a new profile again */
+            {   /* creating: FRIEND ID is not reachable (the cursor steps over it, both ways, at any press) and a stale cursor on it goes to TAG; DONE then makes it appear */
+                m.page = PAGE_OP_PROFILE; m.profile_edit = 0; m.profile_row = PROFILE_TAG;
+                tap(&m, INPUT_DOWN);
+                assert(m.profile_row == PROFILE_COLOUR);
+                tap(&m, INPUT_UP);
+                assert(m.profile_row == PROFILE_TAG);
+                tap(&m, INPUT_UP);
+                assert(m.profile_row == PROFILE_DONE);
+                for (int i = 0; i < PROFILE_ROWS * 2; i++) { tap(&m, INPUT_DOWN); assert(m.profile_row != PROFILE_FRIEND); }
+                for (int i = 0; i < PROFILE_ROWS * 2; i++) { tap(&m, INPUT_UP); assert(m.profile_row != PROFILE_FRIEND); }
+                m.profile_row = PROFILE_FRIEND;   /* stale: a page opened with the row remembered */
+                tap(&m, INPUT_RIGHT);
+                assert(m.profile_row == PROFILE_TAG && !menu_profile_row_shown(&m, PROFILE_FRIEND));
+                m.profile_row = PROFILE_DONE;
+                assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && (m.op.flags & OPS_F_CREATED) && m.page == PAGE_OUTPOST);
+                assert(menu_profile_row_shown(&m, PROFILE_FRIEND));   /* after DONE the row appears */
+                m.page = PAGE_OP_PROFILE; m.profile_row = PROFILE_TAG;
+                tap(&m, INPUT_DOWN);
+                assert(m.profile_row == PROFILE_FRIEND);
+            }
+            m.op.flags &= (uint8_t)~OPS_F_CREATED; m.op.char_id = 0; m.page = PAGE_MAIN;   /* a new profile again */
         }
         tap(&m, INPUT_ACCEPT);
         if (OUTPOST_RELEASE) {   /* OUTPOST: the hub first; CODEX from it goes back to it, MISSIONS is the FIREFIGHT page */
@@ -260,7 +377,127 @@ int main(void) {
                 m.op.base[OPS_FAC_BARRACKS] = 1;
                 assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.op.bot[7].state == OPS_BOT_RECRUITED);
                 tap(&m, INPUT_UP);
-                m.rost_row = 0; tap(&m, INPUT_UP); assert(m.rost_row == OPS_ROSTER - 1);   /* wraps */
+                m.rost_row = 0; tap(&m, INPUT_UP); assert(m.rost_row == (int)menu_op_roster_rows(&m) - 1 && m.rost_row == OPS_ROSTER);   /* wraps, to the IMPORT row after the 21 people */
+                {   /* imported friends (docs/plans/OUTPOST_SHARE_CODE.md): a row each, then IMPORT; A on a friend is silent for now; A on IMPORT opens the grid */
+                    const ops_t keep = m.op;
+                    char code[OPSH_TEXT_LEN], again[OPSH_TEXT_LEN];
+                    ops_share_t s;
+                    unsigned slot;
+                    assert(menu_op_roster_rows(&m) == OPS_ROSTER + 1u);
+                    m.rost_row = OPS_ROSTER - 1; tap(&m, INPUT_DOWN);
+                    assert(m.rost_row == OPS_ROSTER);
+                    memset(&s, 0, sizeof(s)); memcpy(s.tag, "XK7Q", 4); s.gender = 1; s.swatch = 2; s.tier = 1; s.interests = (uint16_t)OPX_I(OPX_I_VEHICLES);
+                    assert(opsh_import(&m.op, &s, &slot) == OPSH_OK && slot == 0);
+                    s.swatch = 3;
+                    assert(opsh_import(&m.op, &s, &slot) == OPSH_OK && slot == 1);
+                    assert(menu_op_roster_rows(&m) == OPS_ROSTER + 3u && menu_op_roster_import(&m, OPS_ROSTER + 1) == 1 && menu_op_roster_import(&m, OPS_ROSTER) == 0 && menu_op_roster_import(&m, OPS_ROSTER + 2) == -1 && menu_op_roster_import(&m, 3) == -1);
+                    m.rost_row = 0; tap(&m, INPUT_UP);
+                    assert(m.rost_row == OPS_ROSTER + 2);   /* wraps to the IMPORT row */
+                    tap(&m, INPUT_DOWN);
+                    assert(m.rost_row == 0);
+                    m.rost_row = OPS_ROSTER;
+                    /* A on a friend seats it like a recruited bot: the first empty seat (else seat 1), the next seat each press, and out after the last; the friend stays held (Friend ID M3a) */
+                    { const unsigned id = OPS_ID_IMPORT0 + 0u; int steps = 0, prev = -1;
+                      assert(ops_slot_of(&m.op, id) < 0);
+                      for (; steps < 6; steps++) {
+                          assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_ROSTER && m.op_dirty);
+                          const int at = ops_slot_of(&m.op, id);
+                          if (at < 0) break;
+                          assert(at != prev && at >= 0 && at < OPS_SLOTS);
+                          prev = at;
+                          assert(menu_ff_bots_seated(&m, NULL) >= 1u);
+                      }
+                      assert(steps >= 1 && steps < 6 && ops_slot_of(&m.op, id) < 0 && (m.op.import[0].flags & 1u));   /* out of the team again, still held */
+                      m.op_dirty = 0; }
+                    /* L on a friend asks before sending it home; B changes nothing; the second A does */
+                    assert(tap(&m, INPUT_TAB_PREV) == MENU_ACCEPT && m.page == PAGE_OP_IMPORT && m.imp_stage == IMP_SENDHOME && m.imp_slot == 0 && !m.imp_pending);
+                    { const ops_t before = m.op;
+                      tap(&m, INPUT_BACK);
+                      assert(m.page == PAGE_OP_ROSTER && !memcmp(&before, &m.op, sizeof(before))); }
+                    m.rost_row = OPS_ROSTER + 2;
+                    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_IMPORT && m.imp_n == 0 && m.imp_stage == IMP_GRID && m.imp_err == 0);
+                    /* the grid: the D-pad wraps over 8 x 8 cells, A types the symbol of the cell */
+                    m.imp_cell = 0;
+                    for (int i = 0; i < IMP_COLS; i++) tap(&m, INPUT_RIGHT);
+                    assert(m.imp_cell == 0);
+                    tap(&m, INPUT_LEFT); assert(m.imp_cell == IMP_COLS - 1);
+                    tap(&m, INPUT_RIGHT); tap(&m, INPUT_UP); assert(m.imp_cell == IMP_CELLS - IMP_COLS);
+                    tap(&m, INPUT_DOWN); assert(m.imp_cell == 0);
+                    for (int k = 0; k < IMP_CELLS; k++) { m.imp_cell = k; assert(tap(&m, INPUT_ACCEPT) == MENU_MOVE && m.imp_code[m.imp_n - 1] == opsh_alphabet[k]); if (m.imp_n == OPSH_SYMBOLS - 1) { tap(&m, INPUT_TAB_NEXT); assert(m.imp_n == 0); } }
+                    tap(&m, INPUT_TAB_NEXT);
+                    assert(m.imp_n == 0 && m.imp_code[0] == 0);   /* R clears */
+                    assert(tap(&m, INPUT_TAB_NEXT) == MENU_SILENT);
+                    /* A good code: the eighth symbol opens the card; B keeps the code for editing. */
+                    share_code("B7", 1, 4, 1, (uint16_t)(OPX_I(OPX_I_VEHICLES) | OPX_I(OPX_I_MUSIC)), code);
+                    type_symbols(&m, code);
+                    assert(m.imp_stage == IMP_CONFIRM && m.imp_n == OPSH_SYMBOLS && !strcmp(m.imp_decoded.tag, "B7") && m.imp_decoded.swatch == 4 && m.imp_err == 0);
+                    assert(ops_import_count(&m.op) == 2);   /* nothing is kept before A */
+                    tap(&m, INPUT_BACK);
+                    assert(m.imp_stage == IMP_GRID && m.imp_n == OPSH_SYMBOLS);
+                    tap(&m, INPUT_BACK);
+                    assert(m.imp_n == OPSH_SYMBOLS - 1 && m.imp_err == 0);   /* B deletes the last symbol */
+                    type_symbols(&m, code + strlen(code) - 1);
+                    assert(m.imp_stage == IMP_CONFIRM);
+                    m.op_dirty = 0;
+                    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_ROSTER && m.op_dirty && ops_import_count(&m.op) == 3);   /* A keeps it */
+                    assert(!strncmp(m.op.import[2].tag, "B7", 2) && m.rost_row == OPS_ROSTER + 2 && m.op.import[2].affinity == 0);
+                    /* a wrong checksum: the refusal shows, the entry stays editable; the next key clears the refusal */
+                    m.rost_row = (int)menu_op_roster_rows(&m) - 1;
+                    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_IMPORT);
+                    share_code("QX", 0, 1, 2, 0, again);
+                    { char bad[OPSH_TEXT_LEN]; strcpy(bad, again); bad[strlen(bad) - 1] = bad[strlen(bad) - 1] == '0' ? '1' : '0';
+                      type_symbols(&m, bad); }
+                    assert(m.imp_stage == IMP_GRID && m.imp_n == OPSH_SYMBOLS && m.imp_err == OPSH_E_CHECK && ops_import_count(&m.op) == 3);
+                    assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.imp_n == OPSH_SYMBOLS);   /* a full entry takes no ninth */
+                    tap(&m, INPUT_BACK);
+                    assert(m.imp_n == OPSH_SYMBOLS - 1 && m.imp_err == 0);
+                    tap(&m, INPUT_TAB_NEXT);
+                    assert(m.imp_n == 0);
+                    /* a code whose TAG is a banned word has a good checksum: refused, and not told apart from a bad code */
+                    raw_code_of("ANAL", code);
+                    assert(opsh_decode(code, &s) == OPSH_E_BANNED);
+                    type_symbols(&m, code);
+                    assert(m.imp_stage == IMP_GRID && m.imp_err == OPSH_E_BANNED && ops_import_count(&m.op) == 3);
+                    tap(&m, INPUT_TAB_NEXT);
+                    raw_code_of("REEF", code);   /* a reserved name, too */
+                    type_symbols(&m, code);
+                    assert(m.imp_err == OPSH_E_BANNED && ops_import_count(&m.op) == 3);
+                    tap(&m, INPUT_TAB_NEXT);
+                    /* a code already kept: ALREADY IN YOUR SQUAD, naming it */
+                    share_code("XK7Q", 1, 3, 1, (uint16_t)OPX_I(OPX_I_VEHICLES), again);
+                    type_symbols(&m, again);
+                    assert(m.imp_stage == IMP_GRID && m.imp_err == OPSH_E_DUPLICATE && m.imp_slot == 1 && ops_import_count(&m.op) == 3);
+                    tap(&m, INPUT_TAB_NEXT);
+                    /* the squad full: A on the card asks who goes home, then asks again; only the second A changes anything */
+                    for (unsigned k = 3; k < OPS_IMPORTS; k++) { char c2[OPSH_TEXT_LEN]; share_code("ZZ", 0, k, 0, 0, c2); ops_share_t f; assert(opsh_decode(c2, &f) == OPSH_OK); assert(opsh_import(&m.op, &f, &slot) == OPSH_OK); }
+                    assert(ops_import_count(&m.op) == OPS_IMPORTS);
+                    share_code("NW9", 0, 5, 0, 0, code);
+                    type_symbols(&m, code);
+                    assert(m.imp_stage == IMP_CONFIRM);
+                    tap(&m, INPUT_ACCEPT);
+                    assert(m.imp_stage == IMP_FULL && ops_import_count(&m.op) == OPS_IMPORTS && m.imp_pending);
+                    { const ops_t before = m.op;
+                      tap(&m, INPUT_DOWN); assert(m.imp_row == 1);
+                      tap(&m, INPUT_UP); tap(&m, INPUT_UP); assert(m.imp_row == OPS_IMPORTS - 1);   /* wraps */
+                      tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN); assert(m.imp_row == 1);
+                      tap(&m, INPUT_ACCEPT);
+                      assert(m.imp_stage == IMP_SENDHOME && m.imp_slot == 1 && !memcmp(&before, &m.op, sizeof(before)));   /* the first A only asks */
+                      tap(&m, INPUT_BACK);
+                      assert(m.imp_stage == IMP_FULL && !memcmp(&before, &m.op, sizeof(before)));
+                      tap(&m, INPUT_ACCEPT);
+                      assert(m.imp_stage == IMP_SENDHOME && !memcmp(&before, &m.op, sizeof(before))); }
+                    { char new_name[8]; menu_imp_new_name(&m, new_name); assert(!strcmp(new_name, "NW9-B")); }
+                    m.op_dirty = 0;
+                    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_ROSTER && m.op_dirty);
+                    assert(ops_import_count(&m.op) == OPS_IMPORTS && !strncmp(m.op.import[1].tag, "NW9", 3) && m.op.import[1].flags == 1 && m.rost_row == OPS_ROSTER + 1);   /* the one sent home was slot 1; the new friend took it */
+                    /* L on a friend sends it home on its own question, nothing else changes */
+                    m.rost_row = OPS_ROSTER + 4;
+                    tap(&m, INPUT_TAB_PREV);
+                    assert(m.page == PAGE_OP_IMPORT && m.imp_stage == IMP_SENDHOME && m.imp_slot == 4);
+                    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_ROSTER && ops_import_count(&m.op) == OPS_IMPORTS - 1u && !(m.op.import[4].flags & 1u));
+                    m.op = keep;
+                    m.page = PAGE_OP_ROSTER;
+                }
                 tap(&m, INPUT_BACK);
                 assert(m.page == PAGE_OUTPOST && m.op_row == OP_ROW_ROSTER);
             }
@@ -703,7 +940,7 @@ int main(void) {
     assert(!m.video.widescreen && m.video.res_index == VIDEO_RES_DEFAULT && video_res_width[m.video.res_index] == 640);
     assert(video_res_width[0] == 320);   /* the 320x240 video mode */
     /* the tabs (menu.h video_tab_rows): at most 6 rows, QUALITY only on DISPLAY, every option on exactly one tab */
-    assert(m.video_tab == VIDEO_TAB_DISPLAY && video_tab_row_count[VIDEO_TAB_DISPLAY] == 6);
+    assert(m.video_tab == VIDEO_TAB_DISPLAY && video_tab_row_count[VIDEO_TAB_DISPLAY] == 7);
     assert(video_tab_row_count[VIDEO_TAB_WORLD] == 4 && video_tab_rows[VIDEO_TAB_WORLD][3] == VROW_OBJECT_DISTANCE);
     int seen[VROW_ANTI_ALIASING + 1] = { 0 };
     for (int t = 0; t < VIDEO_TABS; ++t) {
@@ -787,6 +1024,7 @@ int main(void) {
     { int keep = m.video.frame_rate; int p = video_preset_of(&m.video); (void)p; video_apply_preset(&m.video, VIDEO_PRESET_PERFORMANCE); assert(m.video.frame_rate == keep); video_apply_preset(&m.video, VIDEO_PRESET_DEFAULT); }
     m.video.frame_rate = VIDEO_FPS_CAP30;
     tap(&m, INPUT_DOWN);
+    tap(&m, INPUT_DOWN); /* pass CAMPAIGN FOV */
     assert(m.video.hud_margin == HUD_MARGIN_DEFAULT);
     tap(&m, INPUT_RIGHT);
     assert(m.video.hud_margin == HUD_MARGIN_MAX);
@@ -958,24 +1196,22 @@ int main(void) {
         assert(tap(&m, INPUT_LEFT) == MENU_SILENT && m.video.age == 0);                   /* ... the left end stops */
         assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.video.age == VIDEO_AGE_DEFAULT); /* ... and back to 30 */
         for (int p = 0; p < VIDEO_PRESETS; p++) { video_t t = m.video; t.age = 77; video_apply_preset(&t, p); assert(t.age == 77); }   /* a preset leaves it alone */
-        /* a held direction: 1 per step until 700 ms, then 5 (the repeat is 400 ms, then every 140 ms) */
+        /* A held direction repeats one precise step after 400 ms, every 140 ms. */
         menu_update(&m, 0, now += 100);
         const int start = m.video.age;
         uint64_t t0 = now + 20;
-        int steps = 0, last = start, fast = 0;
+        int steps = 0, last = start;
         for (uint64_t t = t0; t < t0 + 1600; t += 20) {
             menu_update(&m, INPUT_RIGHT, t);
             if (m.video.age != last) {
                 const int d = m.video.age - last;
-                assert(d == 1 || d == 5);
-                if (d == 5) { fast = 1; assert(t - t0 >= 700); }
-                else assert(!fast);   /* once fast, always fast while held */
+                assert(d == 1);
                 last = m.video.age; steps++;
             }
         }
         now = t0 + 1700;
         menu_update(&m, 0, now);
-        assert(fast && steps >= 6 && m.video.age > start + 15);
+        assert(steps >= 6 && m.video.age == start + steps);
         for (int i = 0; i < 40; i++) { menu_update(&m, INPUT_RIGHT, now += 400); menu_update(&m, 0, now += 20); }   /* taps to the top */
         for (uint64_t t = now + 20; t < now + 3000 && m.video.age < VIDEO_AGE_MAX; t += 20) menu_update(&m, INPUT_RIGHT, t);
         assert(m.video.age == VIDEO_AGE_MAX);
@@ -1052,8 +1288,8 @@ int main(void) {
     /* DISPLAY again; RESTORE DEFAULTS restores every tab's options (and the display ones), the last row of DISPLAY */
     m.video.particles = 0; m.video.reflection_vehicles = VIDEO_REFL_BASIC; m.video.draw_distance = 2;
     assert(m.video_tab == VIDEO_TAB_DISPLAY && m.video_row == 0);
-    for (int i = 0; i < 5; ++i) tap(&m, INPUT_DOWN);
-    assert(m.video_row == 5 && video_tab_rows[VIDEO_TAB_DISPLAY][m.video_row] == VROW_DEFAULTS);
+    for (int i = 0; i < 6; ++i) tap(&m, INPUT_DOWN);
+    assert(m.video_row == 6 && video_tab_rows[VIDEO_TAB_DISPLAY][m.video_row] == VROW_DEFAULTS);
     assert(tap(&m, INPUT_RIGHT) == MENU_SILENT);   /* an action row: only A */
     tap(&m, INPUT_ACCEPT);
     assert(!m.video.widescreen && m.video.res_index == VIDEO_RES_DEFAULT && m.video.hud_margin == HUD_MARGIN_DEFAULT);
@@ -1265,8 +1501,8 @@ int main(void) {
     assert(video_preset_match(&m.video, 1) == VIDEO_PRESET_PERFORMANCE && m.video.res_index == 0 && m.page == PAGE_VIDEO);
     tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT);
     assert(video_preset_match(&m.video, 1) == VIDEO_PRESET_FIDELITY && m.video.res_index == 0);
-    m.video.res_index = 1; m.video_row = 5;   /* RESTORE DEFAULTS keeps the running game's resolution */
-    assert(video_tab_rows[0][5] == VROW_DEFAULTS);
+    m.video.res_index = 1; m.video_row = 6;   /* RESTORE DEFAULTS keeps the running game's resolution */
+    assert(video_tab_rows[0][6] == VROW_DEFAULTS);
     tap(&m, INPUT_ACCEPT);
     assert(video_preset_match(&m.video, 1) == VIDEO_PRESET_DEFAULT && m.video.res_index == 1 && m.page == PAGE_VIDEO);
     m.video.res_index = 0; tap(&m, INPUT_ACCEPT);
@@ -1447,6 +1683,19 @@ int main(void) {
         assert(controls_stick2_poll(&st, &dev_b + 0, 3u, 0, 100, &rrx, &rry) == 0);   /* same pointer, same bits, no gap: unchanged */
         static int other;
         assert(controls_stick2_poll(&st, &other, 3u, 0, -128, &rrx, &rry) == 0 && rry == -128);   /* another device: fresh */
+    }
+    {   /* the keyboard's keys (menu_key_input, controls_dc.c): Q / PgUp and E / PgDn are the tabs, Escape and Backspace leave a menu, Enter and Space accept; other keys do nothing */
+        assert(key_input(0x28) == INPUT_ACCEPT && key_input(0x2c) == INPUT_ACCEPT);   /* Enter, Space */
+        assert(key_input(0x29) == INPUT_BACK && key_input(0x2a) == INPUT_BACK);      /* Escape, Backspace */
+        assert(key_input(0x14) == INPUT_TAB_PREV && key_input(0x4b) == INPUT_TAB_PREV);   /* Q, PgUp */
+        assert(key_input(0x08) == INPUT_TAB_NEXT && key_input(0x4e) == INPUT_TAB_NEXT);   /* E, PgDn */
+        assert(key_input(0x52) == INPUT_UP && key_input(0x51) == INPUT_DOWN);
+        assert(key_input(0x50) == INPUT_LEFT && key_input(0x4f) == INPUT_RIGHT);
+        assert(key_input(0x04) == 0);   /* A is not a menu key */
+        controls_input_t none;
+        memset(&none, 0, sizeof(none));
+        none.have_keyboard = 1;
+        assert(menu_key_input(&none) == 0);   /* keyboard attached, nothing held */
     }
     {   /* the right stick scrolls the menus on a pad with a second stick (menu_pad_input); a one-stick pad is unchanged */
         controls_input_t in;

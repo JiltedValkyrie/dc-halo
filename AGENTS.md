@@ -18,6 +18,8 @@ Always caveman talk. Not use regular talk. We want save token help make code bet
 
 ## Performance work
 
+- Map asset rebuilds run all maps simultaneously (user 2026-10-28). Use the Numba-enabled build Python; stage the disc after all map jobs finish.
+
 - Before touching perf, render, AI, collision, anim or culling code, read `docs/plans/PERF_PLAN.md` first. It is the approved
   M8 plan: audit evidence, phase order, boot ladder, OpenCE citations, and the user's pre-authorized decisions (including the
   KOS `-DNDEBUG -DDBGLOG_DISABLED` rebuild). Follow its phases and workflow; log boot results in `docs/PERF_NOTES.md`.
@@ -37,11 +39,11 @@ Always caveman talk. Not use regular talk. We want save token help make code bet
 
 - Versioning: see [docs/VERSIONING.md](docs/VERSIONING.md). MAJOR.MINOR.PATCH in `src/version.h` is the campaign progress in percent (v0.3.8 = 38 %) and changes only on the user's decision; the build number counts images made at that exact version (`docs/BUILDS.md`, `tools/build_number.py`), not commits; the hash comes from git; a `-dirty` image never goes to a tester.
 
-## Numbered images only (no dev image)
+## Numbered images only, no dev builds
 
-- The user's ruling 2026-10-26: no `-dev` image, ever. Every image is a numbered release `halo-dce-v<M.m.p>-b<N>.cdi` made by the versioning flow ([docs/VERSIONING.md](docs/VERSIONING.md), `tools/build_number.py`, a row in `docs/BUILDS.md`), so the user can track good releases. Big changes are built the same way and tested by booting that numbered image.
-- Build from a clean, committed tree (no `-dirty`). Never overwrite an earlier numbered image or `out/halo-dce.cdi`; never boot the emulator (the user does).
-- Promoting an image to `out/halo-dce.cdi` happens only when the user says it looks good.
+- The user's ruling 2026-10-28: there are no dev builds. Every build is a release, and every image is a numbered `halo-dce-v<M.m.p>-b<N>.cdi` made by the versioning flow ([docs/VERSIONING.md](docs/VERSIONING.md), `tools/build_number.py name`, a row in `docs/BUILDS.md`). `out/halo-dce.cdi` and `-dev` file names are gone.
+- Big changes are built the same way and tested by booting that numbered image.
+- Build from a clean, committed tree (no `-dirty`). Never overwrite an earlier numbered image; never boot the emulator (the user does).
 
 ## Never delete, never overwrite without asking
 

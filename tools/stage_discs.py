@@ -2,10 +2,10 @@
 """Split a staged single-disc folder into the two release discs' folders (docs/MAPS.md "Two discs", docs/plans/DISC_LOAD_PLAN.md "CD-R fit").
 
   python tools/stage_discs.py [SRC] [DEST]       SRC default assets_build/disc (build_map.py --map a10 + build_map.py --stage), DEST default assets_build/discs
-  python tools/stage_discs.py --sizes [SRC]      copies nothing: each disc's size as mkdcdisc counts it (sectors, MiB) against the 80-minute CD-R
+  python tools/stage_discs.py --sizes [SRC]      copies nothing: each disc's size as mkdcdisc counts it (sectors, MiB) against the 800 MB CD-R
 
-Each disc must burn to an 80-minute CD-R: mkdcdisc warns past 360,000 sectors (third_party/mkdcdisc/src/disc_layout.hpp CD_80MIN_SECTORS) and the
-release keeps 3 % of that free (DISC_LIMIT). DEST/disc1 and DEST/disc2 each get:
+Each disc must burn to an 800 MB (90-minute, 405,000 sectors) CD-R, the user's ruling 2026-10-28 (mkdcdisc's own warning stays at 80 minutes, 360,000 sectors,
+third_party/mkdcdisc/src/disc_layout.hpp CD_80MIN_SECTORS) and the release keeps 3 % of the 800 MB disc free (DISC_LIMIT, 392,850 sectors). DEST/disc1 and DEST/disc2 each get:
   - the map folders of that disc (src/map.c / build_map.MAPS: a10 a30 a50 b30 b40 = 1, c10 c20 c40 d20 d40 = 2; never moved between discs);
   - the root files of SRC (the menu: fonts, sounds, title music.dat, scene, logo; credits_art.pak; story_art.pak (OUTPOST story pictures); gallery.pak + its shadow proxies, which the campaign's
     Halo 2 Chief and OUTPOST's bodies read too; gallery_h2sky.bin), EXCEPT the songs in ROOT_ONE_DISC, which go to one disc only. The game finds every
@@ -51,7 +51,9 @@ ROOT_DIRS = ("ffmusic",)
 SECTOR = 2048
 CD_80MIN_SECTORS = 360_000                  # disc_layout.hpp: the warning "It will not burn to standard media"
 CD_74MIN_SECTORS = 333_000                  # disc_layout.cpp estimate_padding_sectors: a smaller disc is padded up to this
-DISC_LIMIT = CD_80MIN_SECTORS * 97 // 100   # the release keeps 3 % free: 349,200 sectors
+CD_90MIN_SECTORS = 405_000                  # a 90-minute (800 MB class) CD-R: 90 * 60 * 75 sectors; mkdcdisc still prints its 80-minute warning past 360,000
+CDR_SECTORS = CD_90MIN_SECTORS              # the user's ruling 2026-10-28: the release discs require 800 MB CD-Rs (Dreamcast-Talk reports they work); was the 80-minute disc
+DISC_LIMIT = CDR_SECTORS * 97 // 100        # the release keeps 3 % free: 392,850 sectors
 SESSION1 = 4500 + 6750 + 150 + 300          # the audio session: lead-in, first lead-out, pregap, the 4 s silence track
 SESSION2 = 4500 + 2250 + 150 + 2            # the data session: lead-in, lead-out, pregap, postgap; the ISO comes on top
 ISO_PADDING_GUESS = 10 * 1024 * 1024 // SECTOR   # estimate_padding_sectors' own allowance for the ISO structures
@@ -195,12 +197,12 @@ def main(argv):
         src = Path(argv[1]) if len(argv) > 1 else ROOT / "assets_build" / "disc"
         elf = ROOT / "out" / "halo-dce.elf"
         boot = elf_boot_bytes(elf) if elf.is_file() else BOOT_BYTES
-        print(f"stage_discs: sizes of {src} (1ST_READ.BIN {boot} B); CD-R limit {CD_80MIN_SECTORS} sectors, release limit {DISC_LIMIT} (3 % free)")
+        print(f"stage_discs: sizes of {src} (1ST_READ.BIN {boot} B); CD-R limit {CDR_SECTORS} sectors (800 MB class), release limit {DISC_LIMIT} (3 % free)")
         over = 0
         for label, n, total, sectors in size_report(src, boot):
-            verdict = "fits" if sectors <= DISC_LIMIT else "OVER the CD-R limit" if sectors > CD_80MIN_SECTORS else "over the 3 % margin"
+            verdict = "fits" if sectors <= DISC_LIMIT else "OVER the CD-R limit" if sectors > CDR_SECTORS else "over the 3 % margin"
             print(f"  {label:12} {n:5} files {total / 1048576:7.1f} MiB data  {sectors:7} sectors = {sectors * SECTOR / 1048576:6.1f} MiB  "
-                  f"{100 * (1 - sectors / CD_80MIN_SECTORS):5.1f} % free  {verdict if label != 'single image' else '(GDemu / emulator: no limit)'}")
+                  f"{100 * (1 - sectors / CDR_SECTORS):5.1f} % free  {verdict if label != 'single image' else '(GDemu / emulator: no limit)'}")
             over |= label != "single image" and sectors > DISC_LIMIT
         return 1 if over else 0
     src = Path(argv[0]) if argv else ROOT / "assets_build" / "disc"
@@ -212,12 +214,12 @@ def main(argv):
         folder = dest / f"disc{disc}"
         files = {"/" + p.relative_to(folder).as_posix(): p.stat().st_size for p in folder.rglob("*") if p.is_file()}
         sectors = disc_sectors(files)
-        print(f"  disc {disc}: {sectors} sectors ({sectors * SECTOR / 1048576:.1f} MiB), {100 * (1 - sectors / CD_80MIN_SECTORS):.1f} % of a CD-R free")
+        print(f"  disc {disc}: {sectors} sectors ({sectors * SECTOR / 1048576:.1f} MiB), {100 * (1 - sectors / CDR_SECTORS):.1f} % of a CD-R free")
         if sectors > DISC_LIMIT:
-            print(f"stage_discs: disc {disc} is past {DISC_LIMIT} sectors (an 80-minute CD-R less 3 %): move a song in ROOT_ONE_DISC "
+            print(f"stage_discs: disc {disc} is past {DISC_LIMIT} sectors (an 800 MB CD-R less 3 %): move a song in ROOT_ONE_DISC "
                   f"(docs/plans/DISC_LOAD_PLAN.md \"CD-R fit\")", file=sys.stderr)
         worst = max(worst, sectors)
-    return 1 if worst > CD_80MIN_SECTORS else 0   # past the margin: a warning; past the CD-R: the disc cannot burn, the build stops
+    return 1 if worst > CDR_SECTORS else 0  # past the margin: a warning; past the CD-R: the disc cannot burn, the build stops
 
 
 if __name__ == "__main__":

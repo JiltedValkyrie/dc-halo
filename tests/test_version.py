@@ -114,6 +114,26 @@ class BuildNumberTests(unittest.TestCase):
     def test_checked_in_record_has_the_header(self):
         self.assertIn("| Version | Build | Commit | Image | sha256 | Date |", (ROOT / "docs/BUILDS.md").read_text(encoding="utf-8"))
 
+    def test_disc_refuses_existing_output_before_writing(self):
+        shell = shutil.which("sh")
+        if not shell:
+            self.skipTest("needs a POSIX shell for the disc recipe")
+        makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+        # Execute the actual first recipe command, without building assets or a disc.
+        recipe = makefile.split("\ndisc:", 1)[1].splitlines()[1].lstrip("\t@")
+        command = recipe.replace("$(CDI_OUT)", "$CDI_OUT")
+        with tempfile.TemporaryDirectory() as tmp:
+            image = Path(tmp) / "numbered image.cdi"
+            env = dict(os.environ, CDI_OUT=image.name)
+            absent = subprocess.run([shell, "-c", command], cwd=tmp, env=env, capture_output=True, text=True)
+            self.assertEqual(absent.returncode, 0, absent.stdout + absent.stderr)
+            self.assertFalse(image.exists())
+            image.write_bytes(b"existing image must survive")
+            present = subprocess.run([shell, "-c", command], cwd=tmp, env=env, capture_output=True, text=True)
+            self.assertNotEqual(present.returncode, 0)
+            self.assertIn("an image is never overwritten", present.stdout)
+            self.assertEqual(image.read_bytes(), b"existing image must survive")
+
 
 if __name__ == "__main__":
     unittest.main()

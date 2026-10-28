@@ -73,7 +73,7 @@ class CampaignStagingTests(unittest.TestCase):
         for name in ("a10a", "a10b", "a10c", "a10d", "a10e", "a10f", "a10g", "a10_space", "x10hangar"):
             (root / f"bsp/{name}.dcb").write_bytes(bytes(1000))
             (root / f"bsp/{name}.dcc").write_bytes(bytes(200))
-            (root / f"bsp/{name}.pl").write_bytes(b"DCPL" + struct.pack("<I", 2) + struct.pack("<I6fB3x", 0, 0, 0, 0, 0, 0, 0, 0) * 2)
+            (root / f"bsp/{name}.pl").write_bytes(b"DCPL" + struct.pack("<I", 2) + (struct.pack("<I6fB3x", 0, 0, 0, 0, 0, 0, 0, 0) + bytes(16)) * 2)   # 48-byte rows: 32 base + 16 halo (convert_placements.py)
         return root
 
     def test_shared_assets_count_once_and_actor_dependencies_included(self):
@@ -107,7 +107,7 @@ class CampaignStagingTests(unittest.TestCase):
             (root / "models.pak").write_bytes(b"DCMP" + struct.pack("<4I", 1, 7, 20, 1000))
             with self.assertRaisesRegex(ValueError, "entry"):
                 builder.pak_entries(root / "models.pak", b"DCMP")
-            (root / "a.pl").write_bytes(b"DCPL" + struct.pack("<I", 2) + bytes(32))
+            (root / "a.pl").write_bytes(b"DCPL" + struct.pack("<I", 2) + bytes(48))
             with self.assertRaisesRegex(ValueError, "placements"):
                 builder.placement_models(root / "a.pl")
 

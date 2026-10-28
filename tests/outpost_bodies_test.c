@@ -44,10 +44,20 @@ int main(void) {
     }
     for (int b = 0; b < OB_BODIES; b++) {
         if (b == OB_SPARTAN_F_MARK_VI) { CHECK(heads[b] == 0, "no seed draws the player-only Mark VI"); continue; }
+        if (b == OB_GRUNT) { CHECK(heads[b] == 0, "no seed draws the player-only grunt"); continue; }
         const unsigned expect = 1000u / ob_class_heads[ob_bodies[b].cls];
         CHECK(heads[b] * 10u >= expect * 7u, "head %s starved: %u of %u", ob_bodies[b].name, heads[b], expect);
         printf("spread %s %u\n", ob_bodies[b].name, heads[b]);
     }
+
+    /* the grunt (a refused callsign's player body, Halo: DCE DEPARTURE): the last row, never in a class's bodies, drawn at its real size, everyone else at 1 */
+    CHECK(OB_GRUNT == OB_BODIES - 1 && ob_bodies[OB_GRUNT].row == 8u && ob_bodies[OB_GRUNT].row != OB_NO_ROW, "grunt row 8");
+    CHECK(!strcmp(ob_bodies[OB_GRUNT].name, "GRUNT"), "grunt name");
+    for (int cls = 0; cls < OB_CLASSES; cls++) CHECK(ob_class_first[cls] + ob_class_heads[cls] <= OB_GRUNT && ob_class_first[cls] != OB_GRUNT, "class %d reaches the grunt", cls);
+    CHECK(ob_body_scale(OB_GRUNT) > 0.5f && ob_body_scale(OB_GRUNT) < 0.95f, "grunt scale %f", ob_body_scale(OB_GRUNT));
+    CHECK(OB_GRUNT_SCALE_PM == 756 && ob_body_scale(OB_GRUNT) == 0.756f, "the grunt's measured scale (tools/assets/outpost_bodies.py GRUNT_SCALE_PM)");
+    for (int b = 0; b < OB_BODIES; b++) if (b != OB_GRUNT) CHECK(ob_body_scale(b) == 1.0f, "body %d scale", b);
+    CHECK(ob_body_scale(-1) == 1.0f && ob_body_scale(OB_BODIES) == 1.0f, "unknown body scale 1");
 
     /* the companions keep their fixed look whatever kind / gender a caller passes; the bot slots map to them */
     const char *squad[] = { "quill", "Kiln", "REEF", "ASHLAR" };

@@ -844,7 +844,7 @@ def parse_dcci(data):
 
 # ----------------------------------------------------------------------------------------------------------- DCPL
 PL_ROW = np.dtype([("model", "<u4"), ("pos", "<f4", 3), ("rot", "<f4", 3), ("kind", "u1"), ("representation", "u1"),
-                   ("cull", "<u2")])   # bytes 30-31: draw distance in tenths of a wu, 0 = default (cutscene_profiles.CULL_UNIT)
+                   ("cull", "<u2"), ("halo", "u1", 16)])   # bytes 30-31: draw distance in tenths of a wu, 0 = default (cutscene_profiles.CULL_UNIT); bytes 32-47: the halo block (cutscene_profiles.HALO_STRUCT), 48-byte rows
 PL_LOD_SHIFT = 2     # byte 29 bits 2-3: character LOD (0 auto, 1 high, 2 low); bits 0-1 the representation
 PL_KINDS = ("scenery", "biped", "vehicle", "equipment", "weapon", "machine", "control", "light_fixture")
 
@@ -855,7 +855,7 @@ def parse_dcpl(data):
     if data[:4] != b"DCPL":
         raise ValueError("not a DCPL file")
     count = struct.unpack_from("<I", data, 4)[0]
-    if len(data) != 8 + 32 * count:
+    if len(data) != 8 + PL_ROW.itemsize * count:
         raise ValueError("DCPL size mismatch")
     return np.frombuffer(data, PL_ROW, count, 8)
 

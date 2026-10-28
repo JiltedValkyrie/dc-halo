@@ -98,19 +98,19 @@ static void first_person(void) {
 }
 
 static void third_person(void) {
-    /* FIREFIGHT's shoulder camera (firefight_tp.h FF_TP_BACK 1.6, FF_TP_RIGHT 0.45, FF_TP_UP 0.22): the trace starts abreast of the eye, the shot leaves the eye */
+    /* FIREFIGHT's shoulder camera (firefight_tp.h FF_TP_BACK 0.55, FF_TP_RIGHT 0.20, FF_TP_UP 0.10): the trace starts abreast of the eye, the shot leaves the eye */
     const float eye[3] = { 0.0f, 0.0f, 0.62f };
     float f[3];
     forward_of(DEG(0), DEG(5), f);
     const float r[3] = { 0.0f, -1.0f, 0.0f };
     float cam[3];
-    for (int k = 0; k < 3; k++) cam[k] = eye[k] + r[k] * 0.45f - f[k] * 1.6f + (k == 2 ? 0.22f : 0.0f);
+    for (int k = 0; k < 3; k++) cam[k] = eye[k] + r[k] * 0.20f - f[k] * 0.55f + (k == 2 ? 0.10f : 0.0f);
     float worst_before = 0.0f;
     for (int i = 0; i < RANGES; i++) {
         float p[3], d[3];
-        const float wall = ranges[i] + 1.6f;   /* the wall's distance from the camera: ranges[i] ahead of the eye */
+        const float wall = ranges[i] + 0.55f;   /* the wall's distance from the camera: ranges[i] ahead of the eye */
         const float along = plane_point(cam, f, eye, wall, p);
-        CHECK(along > 1.6f, "third person: the trace starts abreast of the body (%.2f wu along the ray)", along);
+        CHECK(along > 0.55f, "third person: the trace starts abreast of the body (%.2f wu along the ray)", along);
         aim_line_converge(eye, f, p, NULL, 0.0f, DEG(25), d);   /* fftp_converge's cap is 25 degrees (FF_TP_BEND_COS 0.906) */
         const float miss = ray_miss(eye, d, p), before = ray_miss(eye, f, p);
         if (before > worst_before) worst_before = before;

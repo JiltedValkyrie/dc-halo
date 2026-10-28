@@ -12,6 +12,13 @@ spec.loader.exec_module(launcher)
 
 
 class ImageLaunchTests(unittest.TestCase):
+    def test_bake_effort_defaults_and_build_arguments(self):
+        for value, expected in ((None, "0"), ("bad", "0"),
+                                *zip(launcher.BAKE_EFFORTS, ("1", "3", "0"))):
+            cfg = {} if value is None else {"BAKE_EFFORT": value}
+            argv = launcher.build_steps(cfg)[3][1]
+            self.assertEqual(argv[argv.index("-BakeEffort") + 1], expected)
+
     def test_build_requires_halo2_before_running_tools(self):
         with patch.object(launcher, "load", return_value={}):
             with patch.object(launcher.subprocess, "call") as call:
@@ -40,7 +47,7 @@ class ImageLaunchTests(unittest.TestCase):
 
     def test_built_time_and_age(self):
         with tempfile.TemporaryDirectory() as directory:
-            image = Path(directory) / "halo-dce.cdi"
+            image = Path(directory) / "halo-dce-v0.3.8-b1.cdi"
             self.assertIn("no image", launcher.image_built(image))
             image.touch()
             stamp = image.stat().st_mtime

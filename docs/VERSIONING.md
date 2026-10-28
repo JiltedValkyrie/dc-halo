@@ -47,17 +47,17 @@ Between bumps the version does not move; the build number tells two images apart
 Every image is named `halo-dce-v<MAJOR.MINOR.PATCH>-b<N>.cdi` (for example `halo-dce-v0.3.8-b3.cdi`), the version and build on the title screen. Never `batch##`:
 batch is not a release identity. The hash stays on the title screen, in `docs/BUILDS.md` and in the release notes.
 
-## The dev flag (`-dev` is a file, not a file name)
+## No dev builds (the flag file is always `RELS`)
 
-Her decision 2026-10-27: the debug menu exists only in a **dev** image, switched by a flag file ON THE DISC, `/devmode.bin` (`tools/devmode.py`; engine side `/cd/devmode.bin`):
-exactly 2048 bytes (one sector) at the root of every disc, bytes 0..3 the magic, the rest zero. `DEVM` = dev (debug menu available), `RELS` = release; anything else, a short file
-or no file is a release. Every image the build makes carries `DEVM` (`make disc` runs `tools/devmode.py` on the staged disc before `verify_build_inputs.py`, which refuses a
-stage whose devmode.bin is missing or not `DEVM`). Images keep their numbered names: the old ruling "no `-dev` image" is about FILE NAMES (`halo-dce-dev.cdi`) and stands.
+The user's ruling 2026-10-28: there are no dev builds, and the code is good enough. Every image is a release and every name is numbered (`halo-dce-v<M.m.p>-b<N>.cdi`,
+from `tools/build_number.py name`). `out/halo-dce.cdi` and `-dev` file names are gone.
 
-Promoting a numbered image to `out/halo-dce.cdi` (only when the user says it looks good, AGENTS.md) is `python tools/promote_image.py out/halo-dce-v<M.m.p>-b<N>.cdi`: it copies the
-numbered image, patches the copy's devmode.bin to `RELS` in every ISO volume of the image (found through the ISO directory, sector EDC / ECC recomputed), re-reads the file from the
-copy to verify and prints its sha256. An existing `out/halo-dce.cdi` is moved aside to `out/halo-dce-promoted-<date>.cdi` first (never deleted, never overwritten); the numbered
-original stays byte for byte as built. `--dry-run` only reports where the flag sits.
+The flag file is still on the disc: `/devmode.bin` at the root of every disc (`tools/devmode.py`; engine side `/cd/devmode.bin`), exactly 2048 bytes (one sector),
+bytes 0..3 the magic, the rest zero. `make disc` writes `RELS`, and `tools/verify_build_inputs.py` refuses a stage whose flag is not `RELS`. `DEVM` (debug menu
+available) is never written by a build; a short file or no file is also a release.
+
+`tools/promote_image.py` (copied a numbered image to `out/halo-dce.cdi` and patched its flag to `RELS`) is gone: with every image already `RELS` it had nothing to do.
+It was sent to the Recycle Bin on her yes, 2026-10-28; git history still has it.
 
 A release player can still turn the debug menu on for one session (her ask 2026-10-28, so issues can be reported): on the PRESS START title, UP UP DOWN DOWN UP UP UP UP (keyboard: arrows). The last UP plays the accept sound and the title stays; START then goes on as usual and "Debug Mode" shows next to the build. A wrong press starts the code over; it works on the title only, and the next boot is a release again (`src/menu.c` update, `tests/menu_test.c`).
 
@@ -74,8 +74,7 @@ A release player can still turn the debug menu on for one session (her ask 2026-
 1. Clean tree: no `-dirty` in the string. A dirty image is a development build and is not given out.
 2. Built from a commit that is on `main` (or the branch the user named) and whose tests pass or whose failures are
    written down.
-3. Built as a numbered image (every image has the dev flag, see above). Promoting it to `out/halo-dce.cdi` (`tools/promote_image.py`, a RELS copy) needs the user's explicit
-   OK (see `AGENTS.md`). The build string on the title screen is how the user and tester agree on which
+3. Built as a numbered image; every build is a release (see above). The build string on the title screen is how the user and tester agree on which
    image they are talking about; bug reports quote it.
 4. If the version changed for this build, the bump is its own commit (`Version 0.3.9`) made before the build, so the image carries the new number.
 5. Built in a fresh `git archive` copy with no reused `.o` files, so no old compile flags can linger in the objects.
@@ -93,8 +92,8 @@ A release player can still turn the debug menu on for one session (her ask 2026-
 1. `git status` is clean (everything committed, by owner file lists).
 2. User says which version (or "same version, new build").
 3. If the version changes: edit `src/version.h`, commit `Version X.Y.Z`.
-4. `python tools/assets/build_map.py --map a10 --stage-only`, then the dev build (`tools/build-game.ps1`, CDI to
-   `out/halo-dce-v<X.Y.Z>-b<N>.cdi` or `out/halo-dce-dev*.cdi`; if the emulator holds the file, build to a new name).
+4. `python tools/assets/build_map.py --map a10 --stage-only`, then the build (`tools/build-game.ps1`, CDI to
+   `out/halo-dce-v<X.Y.Z>-b<N>.cdi`, the name `tools/build_number.py name` prints; if the emulator holds the file, build to a new name).
 5. `tools/build-game.ps1` adds the row to `docs/BUILDS.md` after the image exists (only for a make that exited 0 and wrote a new image). Commit that row.
 6. Check the title screen string: right version, right build number, no `-dirty`.
 7. Tell the user the string, the image path, the sha256 and the commit hash. Promote and push only on their word.

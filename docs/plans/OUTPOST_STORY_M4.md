@@ -2,7 +2,7 @@
 
 **Halo: DCE DEPARTURE, port-only, not OpenCE.** OpenCE has no OUTPOST layer and no story after the campaign. Original text; no Halo script copied. The texts themselves are `tools/assets/outpost_story/*.txt` (packed by `tools/assets/outpost_story.py`, read by `src/outpost_story.h`); this file keeps what the sources do not: the story in one paragraph, the unlock narration, the liberties (inventions, not canon, each one can be changed), the sources, her decisions and what the lore checks changed. The per-contract notes (in-world reason, place) stay in the draft kept in her scratch (`<scratch>/outpost_story_m4/STORY_DRAFT.md`).
 
-Format of the sources: `@doc ID TITLE`, `@unlock BIT..` (the chain's cleared mask, bit n - 1 = contract n; none = always readable), `H` heading, `N` line (at most 34 characters with `{TAG}` as 3 and `{SIR}` as 5), `-` blank; `@brief N` and `@debrief N` (contract number 1..27, 2 lines of at most 38 upper case ASCII characters). Document ids: 0 the opening, 1 to 27 the contracts' reports, 28 THE CONTRACTS (the tie-in), 29 THE LONG WATCH (the ending, opens with contract 27), 30 THE DEEPER DEBRIS (the disc 2 bridge, opens with contract 14).
+Format of the sources: `@doc ID TITLE`, `@unlock BIT..` (the chain's cleared mask, bit n - 1 = contract n; none = always readable), `H` heading, `N` line (at most 34 characters with `{TAG}` as 4 and `{SIR}` as 5), `-` blank; `@brief N` and `@debrief N` (contract number 1..27, 2 lines of at most 38 upper case ASCII characters). Document ids: 0 the opening, 1 to 27 the contracts' reports, 28 THE CONTRACTS (the tie-in), 29 THE LONG WATCH (the ending, opens with contract 27), 30 THE DEEPER DEBRIS (the disc 2 bridge, opens with contract 14).
 
 ## 1. The story in one paragraph
 

@@ -334,6 +334,7 @@ class SharedFields:
     hidden: Field = field(default_factory=lambda: Field(False))    # actors / placements: hidden in cutscenes (True/False/MIXED)
     offset: Field = field(default_factory=lambda: Field(False))    # actors / placements: ((dx, dy, dz, yaw) per axis or MIXED) in wu / degrees
     hero: Field = field(default_factory=lambda: Field(False))      # cutscene actors: Hero shadow None rules / 'on' / 'off' / MIXED (disabled: why not)
+    halo: Field = field(default_factory=lambda: Field(False))      # placements: glow disc dict (see cp.normalize_halo) or None, or MIXED
     lod_tiers: tuple = ()            # ((tier name, 'all' | 'some' | 'none'), ...) for TIER_NAMES over the selection's models; () unknown
 
     @property
@@ -581,6 +582,7 @@ class EditorState:
         self._twin_names = None          # scenario object name -> the cutscene actor keys a cutscene creates under it
         self._lod_levels = {}            # model tag -> 1 | 2 detail levels
         self._model_tiers = {}           # model tag -> frozenset of TIER_NAMES
+        self._halo_clipboard = None      # copy_halo's glow (dict or None = no glow); in memory only, never saved or undone
         self.profile = self._load_initial()
         self.scenes = scene_list(catalog)
         self._scene_by_id = {s.id: s for s in self.scenes}
@@ -750,6 +752,7 @@ class EditorState:
             if any(e.offset) or e.yaw_offset:     # the drawn pose, as src/level.c adds it; the unresolved entity keeps the scenario pose
                 e.position = tuple(float(p) + d for p, d in zip(e.position, e.offset))
                 e.rotation = (float(e.rotation[0]) + math.radians(e.yaw_offset), *e.rotation[1:])
+        e.halo = cp.row_halo(row) if row and e.source == "placement" else None
         if e.source == "placement":
             try:
                 e.cull_distance = cp.normalize_cull_distance(row.get("cull_distance")) if row else None
@@ -1015,12 +1018,14 @@ class EditorState:
         return e.model_tag if e is not None else None
 
     def _make_row(self, key, rep, model_tag, variant, before, *, cull=KEEP, disabled=KEEP, lod=KEEP, hidden=KEEP,
-                  offset=KEEP, yaw_offset=KEEP, hero=KEEP):
+                  offset=KEEP, yaw_offset=KEEP, hero=KEEP, halo=KEEP):
         """The profile row for `key` with these values (None when everything is Default), built by cutscene_profiles.
-        Placement-only fields (`cull`, `disabled`), `lod`, `hidden`, `offset` and `yaw_offset` default to what `before` holds
-        (KEEP), so a representation edit never drops a draw distance, a LOD choice or an offset and the other way round."""
+        Placement-only fields (`cull`, `disabled`), `lod`, `hidden`, `offset`, `yaw_offset` and `halo` default to what `before`
+        holds (KEEP), so a representation edit never drops a draw distance, a LOD choice, an offset or a glow and the other way round."""
         e = self._entity(key)
         scratch = {"actors": [], "placements": []}
+        if halo is KEEP:
+            halo = cp.row_halo(before)
         if lod is KEEP:
             lod = _row_lod(before)
         if hidden is KEEP:
@@ -1046,7 +1051,7 @@ class EditorState:
             disabled = (before or {}).get("disabled", False)
         cp.set_placement_override(scratch, e.kind, e.block_index, e.model_tag, e.position, rep, e.label,
                                   cull_distance=cull, disabled=disabled, lod=lod, hidden=hidden,
-                                  offset=offset, yaw_offset=yaw_offset)
+                                  offset=offset, yaw_offset=yaw_offset, halo=halo)
         return scratch["placements"][0] if scratch["placements"] else None
 
     def _apply_changes(self, label, changes, coalesce=None):
@@ -1467,6 +1472,20 @@ class EditorState:
             return OFFSET_NAMED_TEXT
         return None
 
+    def _halo_skip(self, e) -> "str | None":
+        """Why a glow disc does not apply to a resolved entity (None: it does). Level placements only (any kind): unlike
+        offset, a halo has no collision or script-name interaction, so machines, controls and named placements are all
+        eligible."""
+        if e is None:
+            return "unknown item"
+        if e.source != "placement":
+            return "glow is for level placements only"
+        if e.disabled:
+            return "removed from the game: nothing to glow"
+        if not e.in_campaign:
+            return NOT_IN_CAMPAIGN_TEXT
+        return None
+
     def set_offset(self, keys, dx=KEEP, dy=KEEP, dz=KEEP, yaw=KEEP) -> OpResult:
         """Nudge cutscene actors and level placements (profile `offset` in wu, `yaw_offset` in degrees). Each argument sets that
         axis for every key (0 clears it); KEEP leaves what each key holds, so one spin box edit never touches the others of a
@@ -1505,6 +1524,92 @@ class EditorState:
             changes[key] = (before, after)
             result.changed.append(key)
         self._apply_changes(result.label, changes, coalesce="offset:" + ",".join(sorted(changes)))
+        return result
+
+    def set_halo(self, keys, brightness=KEEP, size=KEEP, feather=KEEP, depth=KEEP, hue=KEEP, x=KEEP, y=KEEP, z=KEEP,
+                 top=KEEP) -> OpResult:
+        """Set a level placement's glow disc (profile `halo`: brightness, size, feather, depth in wu, hue in degrees, x/y/z
+        offset in wu, top = drawn over the scene). Each argument sets that field for every key; KEEP leaves what each key
+        holds, so a mixed selection keeps its own values. A field a key has no glow for yet starts at the normalize_halo
+        default. Brightness 0 clears the glow. Repeated edits of one selection within COALESCE_SECONDS are one undo step.
+        User departure: OpenCE has no per-object sprite glow."""
+        result = OpResult("Glow")
+        changes = {}
+        wanted = {"brightness": brightness, "size": size, "feather": feather, "depth": depth, "hue": hue,
+                  "x": x, "y": y, "z": z, "top": top}
+        defaults = {"brightness": 0.0, "size": 1.0, "feather": 0.5, "depth": 0.0, "hue": 0.0, "x": 0.0, "y": 0.0, "z": 0.0,
+                    "top": False}
+        for key in self._clean(keys):
+            e = self.lookup(key)
+            why = self._halo_skip(e)
+            if why:
+                result.skipped.append((key, why))
+                continue
+            before = self._row_copy(key)
+            held = cp.row_halo(before) or {}
+            merged = {f: (held.get(f, defaults[f]) if v is KEEP else v) for f, v in wanted.items()}
+            try:
+                # normalize_halo returns None at brightness 0 before it checks the other fields, so check with a live brightness
+                check = cp.normalize_halo({**merged, "brightness": merged["brightness"] or cp.HALO_BRIGHT_MAX})
+            except ValueError as error:
+                result.skipped.append((key, str(error)))
+                continue
+            rep = cp.normalize_representation((before or {}).get("representation"))
+            after = self._make_row(key, rep, None, None, before, halo=check if merged["brightness"] else None)
+            if after == before:
+                result.skipped.append((key, "already there"))
+                continue
+            changes[key] = (before, after)
+            result.changed.append(key)
+        self._apply_changes(result.label, changes, coalesce="halo:" + ",".join(sorted(changes)))
+        return result
+
+    def clear_halo(self, keys) -> OpResult:
+        """Remove the glow from each level placement that has one. Same skip rule as set_halo."""
+        result = OpResult("Glow")
+        changes = {}
+        for key in self._clean(keys):
+            why = self._halo_skip(self.lookup(key))
+            if why:
+                result.skipped.append((key, why))
+                continue
+            before = self._row_copy(key)
+            rep = cp.normalize_representation((before or {}).get("representation"))
+            after = self._make_row(key, rep, None, None, before, halo=None)
+            if after == before:
+                result.skipped.append((key, "already there"))
+                continue
+            changes[key] = (before, after)
+            result.changed.append(key)
+        self._apply_changes(result.label, changes, coalesce="halo_clear:" + ",".join(sorted(changes)))
+        return result
+
+    def copy_halo(self, key) -> "dict | None":
+        """Copy one item's glow to the in-memory clipboard (None = no glow, which paste_halo then clears). A plain read for
+        the caller: nothing is written to the profile and nothing goes on the undo stack."""
+        self._halo_clipboard = cp.row_halo(self._row_copy(key))
+        return self._halo_clipboard
+
+    def paste_halo(self, keys) -> OpResult:
+        """Give each level placement the glow copy_halo last stored (a full overwrite, no KEEP merge). With nothing copied, or
+        a copy of no glow, glows are cleared. Same skip rule as set_halo."""
+        result = OpResult("Glow")
+        changes = {}
+        halo = self._halo_clipboard
+        for key in self._clean(keys):
+            why = self._halo_skip(self.lookup(key))
+            if why:
+                result.skipped.append((key, why))
+                continue
+            before = self._row_copy(key)
+            rep = cp.normalize_representation((before or {}).get("representation"))
+            after = self._make_row(key, rep, None, None, before, halo=halo)
+            if after == before:
+                result.skipped.append((key, "already there"))
+                continue
+            changes[key] = (before, after)
+            result.changed.append(key)
+        self._apply_changes(result.label, changes, coalesce="halo_paste:" + ",".join(sorted(changes)))
         return result
 
     def effective_reach(self, entity) -> str:
@@ -1838,6 +1943,15 @@ class EditorState:
         else:
             offset_f = Field(True, False, None, " ".join(dict.fromkeys(move_skips)))
 
+        # -- halo (FX > Glow): placements only. value = the glow dict, None (no glow) or MIXED
+        glow_skips = [self._halo_skip(e) for e in ents]
+        glowers = [e for e, why in zip(ents, glow_skips) if why is None]
+        if glowers:
+            note = " The other selected things are skipped." if len(glowers) < n else ""
+            halo_f = Field(True, True, common(e.halo for e in glowers), note.strip())
+        else:
+            halo_f = Field(True, False, None, " ".join(dict.fromkeys(glow_skips)))
+
         # -- cards
         cards = self.card_requirements(keys)
         bakeable = [r for r in cards if r.can_bake]
@@ -1847,7 +1961,7 @@ class EditorState:
             if blocked:
                 bake_all = Field(True, False, 0, blocked[0].reason)
         return SharedFields(n, header, sources, mixed_sources, info, extras, representation, shown, model_f, variant_f,
-                            cards, bake_all, notes, cull_f, enabled_f, lod_f, hidden_f, offset_f, hero_f,
+                            cards, bake_all, notes, cull_f, enabled_f, lod_f, hidden_f, offset_f, hero_f, halo_f,
                             lod_tiers=self._tier_rows(ents) if lod_f.visible else ())
 
     # ------------------------------------------------------------------------------------------------ outliner

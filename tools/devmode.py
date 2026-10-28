@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""The dev flag file: /devmode.bin at the root of every disc (2026-10-27, her decision: the debug menu exists only in a dev image).
+"""The flag file: /devmode.bin at the root of every disc. There are no dev builds (the user, 2026-10-28): every image is a release.
 
-  python tools/devmode.py <disc assets dir>      write <dir>/devmode.bin as a DEV file (the Makefile `disc` target does, before verify_build_inputs and mkdcdisc)
+  python tools/devmode.py <disc assets dir>      write <dir>/devmode.bin as a RELS file (the Makefile `disc` target does, before verify_build_inputs and mkdcdisc)
 
 Layout, read by src/ at boot as /cd/devmode.bin (ISO name DEVMODE.BIN): exactly 2048 bytes (one sector), bytes 0..3 the magic, the rest zero.
-  'DEVM'  a dev image: the debug menu is available.  Every image the build makes carries this.
-  'RELS'  a release image: tools/promote_image.py patches this into the COPY it writes to out/halo-dce.cdi.
+  'RELS'  a release image. Every image the build makes carries this.
+  'DEVM'  a dev image: the debug menu is available. Not made by the build any more.
 Anything else, a short file or no file is a release.  The file name, not the image name, is the flag: images keep their numbered names (docs/VERSIONING.md)."""
 import sys
 from pathlib import Path
@@ -44,4 +44,4 @@ def read_magic(path) -> bytes:
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         raise SystemExit(__doc__)
-    print(f"devmode: {write_flag(sys.argv[1])} = DEVM ({SIZE} bytes)")
+    print(f"devmode: {write_flag(sys.argv[1], RELEASE)} = RELS ({SIZE} bytes)")

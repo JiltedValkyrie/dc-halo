@@ -36,13 +36,13 @@ void gallery_reopen(void);
 void level_credits(const video_t *video, int music_volume);
 void level_outpost_base(const uint8_t levels[6], unsigned armoury_pick);   /* OUTPOST O9: the base's six levels (HALOPOST base[]) and the ARMOURY pick for the next FIREFIGHT run (src/outpost_base.h) */
 int level_outpost_range(const controls_t *controls, const video_t *video, int music_volume, int side, ffr_table_t *record);   /* OUTPOST O9: the SHOOTING RANGE practice run (no waves, no score, no record); -1 when it is not bought */
-void level_outpost_intro(const video_t *video, int music_volume, const char tag[4], int female);   /* the OUTPOST opening (src/outpost_intro.h); the title music's stream must be alive (main.c keeps it for this) */
+void level_outpost_intro(const video_t *video, int music_volume, const char tag[5], int female);   /* the OUTPOST opening (src/outpost_intro.h); the title music's stream must be alive (main.c keeps it for this) */
 struct oi_doc;
-int level_outpost_reader_doc(const video_t *video, const struct oi_doc *doc, const char tag[4], int female, int music_volume);   /* the same page for a document loaded from outpost_story.bin (src/outpost_story.h ost_load_doc): 1 when read to the end; the document stays valid until the call returns */
-int level_outpost_reader(const video_t *video, unsigned doc, const char tag[4], int female, int music_volume);   /* a diary or mission report (outpost_reader.h): 1 when read to the end */
+int level_outpost_reader_doc(const video_t *video, const struct oi_doc *doc, const char tag[5], int female, int music_volume);   /* the same page for a document loaded from outpost_story.bin (src/outpost_story.h ost_load_doc): 1 when read to the end; the document stays valid until the call returns */
+int level_outpost_reader(const video_t *video, unsigned doc, const char tag[5], int female, int music_volume);   /* a diary or mission report (outpost_reader.h): 1 when read to the end */
 void level_set_god_mode(int enabled);
 int level_outpost_mark_vi_available(void);   /* OUTPOST: 1 when gallery.pak carries the alternate player body (the Mark VI of a male player); the shown tier falls back to MARK V without it (outpost_armour.h oa_shown_tier) */
-void level_set_outpost_player(int active, unsigned shown_tier, int female, const char tag[3], int swatch);   /* OUTPOST earned armour (outpost_armour.h): the player's body and armour swatch in the next FIREFIGHT load; active 0 = the campaign's rules */
+void level_set_outpost_player(int active, unsigned shown_tier, int female, const char tag[4], int swatch);   /* OUTPOST earned armour (outpost_armour.h): the player's body and armour swatch in the next FIREFIGHT load; active 0 = the campaign's rules */
 void level_set_alt_chief(int alternate);   /* SETTINGS > MASTER CHIEF: the alternate model in place of the campaign Chief's (gallery.pak row ROW_ALT), from the next load */
 void level_set_debug_info(int enabled);
 /* CAMPAIGN_SECTIONS index (campaign.h) a new campaign begins at; 0 is the very beginning. Call before level_campaign(1, ...). */

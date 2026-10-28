@@ -2,6 +2,7 @@
 starts at 1 again when the version changes. docs/BUILDS.md is the record, one table row per image.
   build_number.py next                      print the number the next image gets (highest recorded for this version + 1)
   build_number.py record CDI [--hash H]     append a row after the image was made (sha256 of CDI, today's date)
+  build_number.py name                      print the image file name the next build writes: halo-dce-v<M.m.p>-b<N>.cdi
 Run from anywhere; paths are relative to the repository. Use only after a successful image: a failed build leaves no row, so no gap."""
 import argparse
 import datetime
@@ -26,6 +27,12 @@ One row per image made (the build number is images made for that version, not co
 def version():
     h = (ROOT / "src" / "version.h").read_text(encoding="utf-8")
     return ".".join(re.search(r"#define HALO_VERSION_%s (\d+)" % k, h).group(1) for k in ("MAJOR", "MINOR", "PATCH"))
+
+
+def image_name(ver=None, text=None):
+    """The numbered image file name for the next build: halo-dce-v<M.m.p>-b<N>.cdi (docs/VERSIONING.md "CDI file names")."""
+    ver = ver or version()
+    return "halo-dce-v%s-b%d.cdi" % (ver, next_build(ver, text))
 
 
 def rows(text=None):
@@ -74,12 +81,14 @@ def record(cdi, commit=None, ver=None, today=None, number=None):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=("next", "record"))
+    ap.add_argument("cmd", choices=("next", "record", "name"))
     ap.add_argument("cdi", nargs="?")
     ap.add_argument("--hash")
     a = ap.parse_args()
     if a.cmd == "next":
         print(next_build())
+    elif a.cmd == "name":
+        print(image_name())
     else:
         if not a.cdi:
             sys.exit("record needs the image path")

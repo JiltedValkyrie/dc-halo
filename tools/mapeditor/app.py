@@ -1454,6 +1454,9 @@ class DetailsPanel(QWidget):
     hiddenChanged = Signal(bool)
     heroChanged = Signal(object)        # the Hero shadow choice: None (Automatic), 'on' or 'off'
     offsetChanged = Signal(str, float)  # axis 'x' | 'y' | 'z' (wu) | 'yaw' (degrees) | 'reset' (all four to 0)
+    haloChanged = Signal(str, object)   # field name ('brightness'|'size'|'feather'|'depth'|'hue'|'x'|'y'|'z'|'top') and its new value, or ('reset', None)
+    haloCopyRequested = Signal()
+    haloPasteRequested = Signal()
     bakeRequested = Signal(object)
     bakeAllRequested = Signal()
     showAllModelsChanged = Signal(bool)
@@ -1699,6 +1702,73 @@ class DetailsPanel(QWidget):
         db.addWidget(self.dc_note)
         self.lay.addWidget(self.dc_box)
         self.dc_box.setVisible(False)
+        # FX: Dreamcast-only per-object effects (a camera-facing glow disc today; more may follow under this heading)
+        self.fx_box = QWidget()
+        fb = QVBoxLayout(self.fx_box)
+        fb.setContentsMargins(0, 0, 0, 0)
+        fb.setSpacing(4)
+        fx_title = make_label("FX", "section")
+        fx_title.setToolTip("Dreamcast-only visual effects for this object.")
+        fb.addWidget(fx_title)
+        self.glow_on = QCheckBox("Glow")
+        self.glow_on.setToolTip("A soft glowing disc that always faces the camera, the same look used elsewhere in the game. "
+                                "Untick to remove it.")
+        self.glow_on.toggled.connect(self._glow_toggled)
+        fb.addWidget(self.glow_on)
+        self.glow_box = QWidget()
+        gb = QtWidgets.QGridLayout(self.glow_box)
+        gb.setContentsMargins(0, 0, 0, 0)
+        gb.setSpacing(4)
+        self.glow_spins = {}
+        # field: (label text, range, step, suffix, decimals)
+        for row, (field_name, title, lo, hi, step, suffix, decimals) in enumerate((
+                ("brightness", "Brightness", 0.0, cp.HALO_BRIGHT_MAX, 0.1, "", 2),
+                ("size", "Size", 0.0, cp.HALO_SIZE_MAX, 0.1, " wu", 2),
+                ("feather", "Feather", 0.0, 1.0, 0.05, "", 2),
+                ("depth", "Pull forward", 0.0, cp.HALO_DEPTH_MAX, 0.1, " wu", 2),
+                ("hue", "Colour", 0.0, 360.0, 5.0, " °", 0))):
+            spin = ScrubDoubleSpinBox()
+            spin.setRange(lo, hi)
+            spin.setDecimals(decimals)
+            spin.setSingleStep(step)
+            spin.setSuffix(suffix)
+            spin.setKeyboardTracking(False)
+            spin.valueChanged.connect(lambda value, f=field_name: self._glow_changed(f, value))
+            self.glow_spins[field_name] = spin
+            label = make_label(title, "dim")
+            gb.addWidget(label, row, 0)
+            gb.addWidget(spin, row, 1)
+        for row, (field_name, title) in enumerate((("x", "X"), ("y", "Y"), ("z", "Z"))):
+            spin = ScrubDoubleSpinBox()
+            spin.setRange(-cp.HALO_OFFSET_MAX, cp.HALO_OFFSET_MAX)
+            spin.setDecimals(1)
+            spin.setSingleStep(cp.OFFSET_UNIT)
+            spin.setSuffix(" wu")
+            spin.setKeyboardTracking(False)
+            spin.valueChanged.connect(lambda value, f=field_name: self._glow_changed(f, value))
+            self.glow_spins[field_name] = spin
+            label = make_label(title, "dim")
+            gb.addWidget(label, 5 + row, 0)
+            gb.addWidget(spin, 5 + row, 1)
+        self.glow_top = QCheckBox("Draw over everything")
+        self.glow_top.setToolTip("On: always shows, even through walls or people. Off (the usual choice): hidden by anything in front of it.")
+        self.glow_top.toggled.connect(self._glow_top_toggled)
+        gb.addWidget(self.glow_top, 8, 0, 1, 2)
+        fb.addWidget(self.glow_box)
+        glow_buttons = QHBoxLayout()
+        self.glow_copy = QPushButton("Copy glow")
+        self.glow_copy.setToolTip("Remember this glow so Paste glow can give it to other objects.")
+        self.glow_copy.clicked.connect(lambda _=False: self.haloCopyRequested.emit())
+        self.glow_paste = QPushButton("Paste glow")
+        self.glow_paste.setToolTip("Give every selected object the last copied glow.")
+        self.glow_paste.clicked.connect(lambda _=False: self.haloPasteRequested.emit())
+        glow_buttons.addWidget(self.glow_copy)
+        glow_buttons.addWidget(self.glow_paste)
+        fb.addLayout(glow_buttons)
+        self.glow_note = make_label("", "dim", wrap=True)
+        fb.addWidget(self.glow_note)
+        self.lay.addWidget(self.fx_box)
+        self.fx_box.setVisible(False)
         self.notes = make_label("", "dim", wrap=True)
         self.lay.addWidget(self.notes)
         self.lay.addStretch(1)
@@ -1769,6 +1839,19 @@ class DetailsPanel(QWidget):
         spin = self.offset_spins[axis]
         if not self._updating and value > spin.minimum() + 1e-9:     # the lowest step is the "mixed" display
             self.offsetChanged.emit(axis, float(value))
+
+    def _glow_toggled(self, on):
+        self.glow_box.setEnabled(on)
+        if not self._updating:
+            self.haloChanged.emit("brightness", (1.0 if on else 0.0))    # 0 clears the glow; 1.0 is a sane starting brightness
+
+    def _glow_changed(self, field_name, value):
+        if not self._updating:
+            self.haloChanged.emit(field_name, float(value))
+
+    def _glow_top_toggled(self, on):
+        if not self._updating:
+            self.haloChanged.emit("top", bool(on))
 
     def _enabled_toggled(self, on):
         if not self._updating:
@@ -2124,6 +2207,21 @@ class DetailsPanel(QWidget):
         # in the game: remove / put back, visible up to
         self.dc_box.setVisible(f.cull.visible or f.enabled.visible or f.hidden.visible or f.offset.visible or f.hero.visible)
         self.offset_box.setVisible(f.offset.visible)
+        self.fx_box.setVisible(f.halo.visible)
+        if f.halo.visible:
+            halo = f.halo.value   # a dict (has a glow), None (no glow), or S.MIXED
+            mixed = halo is S.MIXED
+            has_glow = isinstance(halo, dict)
+            self.glow_on.setChecked(has_glow)
+            self.glow_box.setEnabled(has_glow)
+            if has_glow:
+                for field_name, spin in self.glow_spins.items():
+                    spin.setValue(halo[field_name])
+                self.glow_top.setChecked(bool(halo["top"]))
+            self.glow_copy.setEnabled(not mixed)
+            self.glow_paste.setEnabled(f.halo.enabled)
+            self.glow_note.setText(f.halo.reason)
+            self.glow_note.setVisible(bool(f.halo.reason))
         self.enabled.setVisible(f.enabled.visible)
         self.cine_hidden.setVisible(f.hidden.visible)
         for w in (self.hero_title, self.hero, self.hero_note):
@@ -2476,7 +2574,7 @@ CONTROLS_ROWS = (
     ("Right click (no drag)", "Menu for the thing under the cursor: remove from game, put back, show as, detail..."),
     ("Delete", "Remove the selection from the game (Ctrl+Z or Edit > Put back brings it back)"),
     ("H", "Hide the selection in cutscenes, or show it again (it still exists; cutscene props are clickable for this)"),
-    ("Ctrl + S  /  Ctrl + B", "Save (the next game build uses it)  /  Build the game (dev image)"),
+    ("Ctrl + S  /  Ctrl + B", "Save (the next game build uses it)  /  Build the game"),
     ("Hold Right Mouse", "Fly mode: the cursor hides, the mouse looks (drag right turns right, drag up looks up). Release ends it, Esc cancels."),
     ("W / S / A / D (while flying)", "Forward / back / strafe left / strafe right"),
     ("E or Space / Q or C (while flying)", "Up / down"),
@@ -2640,13 +2738,13 @@ class BakeDialog(QDialog):
 
 
 class BuildDialog(QDialog):
-    """The game build (Build > Build dev image): a live log window that is not modal (keep editing while it runs), Cancel,
+    """The game build (Build > Build game): a live log window that is not modal (keep editing while it runs), Cancel,
     and a clear done / failed line. Closing the window while it runs only hides it; Build game shows it again."""
     buildFinished = Signal(bool, str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Build game (dev image)")
+        self.setWindowTitle("Build game")
         self.setModal(False)
         self.resize(860, 540)
         self.result = None
@@ -2689,7 +2787,7 @@ class BuildDialog(QDialog):
         self.image = str(image)
         self.log.clear()
         self.title.setText("Building the game...")
-        self.where.setText(f"Writes the dev image {image}. The normal image halo-dce.cdi is never touched.")
+        self.where.setText(f"Writes {image}. Earlier numbered images are never overwritten.")
         self.outcome.setVisible(False)
         self.bar.setRange(0, 0)
         self.button.setText("Stop build")
@@ -2734,7 +2832,7 @@ class GettingStartedPanel(QFrame):
              "Change it on the right: Show as, Detail, In the game. Hover any field for help.",
              "Press Delete to remove it from the game (Ctrl+Z brings it back). Right click opens a menu.",
              "Press Save (Ctrl+S): the next game build uses your changes.",
-             "Press Build game (Ctrl+B) to make the dev disc image, then try it in the emulator.")
+             "Press Build game (Ctrl+B) to make the game image, then try it in the emulator.")
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -3237,6 +3335,9 @@ class MainWindow(QMainWindow):
         d.cullChanged.connect(self.slot_arg(lambda v: self._report(self.state.set_cull_distance(self.state.selection, v))))
         d.enabledChanged.connect(self.slot_arg(self._enabled_chosen))
         d.offsetChanged.connect(self.slot_arg(lambda axis, v: self._report(self._set_offset(axis, v))))
+        d.haloChanged.connect(self.slot_arg(lambda field, v: self._report(self._set_halo(field, v))))
+        d.haloCopyRequested.connect(self.slot_arg(lambda: self._copy_halo()))
+        d.haloPasteRequested.connect(self.slot_arg(lambda: self._report(self.state.paste_halo(self.state.selection))))
         d.heroChanged.connect(self.slot_arg(lambda hero: self._report(self.state.set_hero(self.state.selection, hero))))
         d.hiddenChanged.connect(self.slot_arg(lambda on: self._report(self.state.set_cutscene_hidden(self.state.selection, on))))
         d.bakeRequested.connect(self.slot_arg(lambda req: self.bake([req])))
@@ -3283,7 +3384,7 @@ class MainWindow(QMainWindow):
         self.a_pin = A("Use this version for the game build", self.pin_working, None, "pin",
                        "Make the next game build use the version you work on (Save does this for you)")
         self.a_build = A("Build game", self.build_game, "Ctrl+B", "disc",
-                         "Build the dev disc image (out/halo-dce-dev.cdi) with your saved changes; saves first. A log window shows progress.")
+                         "Build the game image (a new numbered halo-dce-v<M.m.p>-b<N>.cdi in the output folder) with your saved changes; saves first. A log window shows progress.")
         self.a_remove = A("Remove from game", self.remove_selection, "Delete", "x",
                           "Leave the selection out of the game (Delete). Ctrl+Z or Put back brings it back.", color=C["error"])
         self.a_restore = A("Put back", self.restore_selection, None, "reset", "Bring removed things back into the game")
@@ -3422,9 +3523,9 @@ class MainWindow(QMainWindow):
             c.addSeparator() if a is None else c.addAction(a)
         self.menu_cutscene = c
         b = mb.addMenu("&Build")
-        self.a_build_dev = b.addAction(icon("disc"), "Build dev image")
-        self.a_build_dev.setToolTip(self.a_build.toolTip())
-        self.a_build_dev.triggered.connect(self.slot(self.build_game))
+        self.a_build_menu = b.addAction(icon("disc"), "Build game")
+        self.a_build_menu.setToolTip(self.a_build.toolTip())
+        self.a_build_menu.triggered.connect(self.slot(self.build_game))
         self.menu_build = b
         h = mb.addMenu("&Help")
         h.addAction(self.a_getting_started)
@@ -3686,7 +3787,7 @@ class MainWindow(QMainWindow):
         """Every action that dereferences the editor state: disabled (with its shortcut) while no assets are open."""
         return (self.a_save, self.a_save_named, self.a_versions, self.a_defaults, self.a_pin, self.a_reload, self.a_card,
                 self.a_model, self.a_default, self.a_bake, self.a_undo, self.a_redo, self.a_focus, self.a_frame_all,
-                self.a_select_all, self.a_select_none, self.a_step_back, self.a_step_fwd, self.a_build, self.a_build_dev,
+                self.a_select_all, self.a_select_none, self.a_step_back, self.a_step_fwd, self.a_build, self.a_build_menu,
                 self.a_remove, self.a_restore, self.a_hide, self.a_export_map, self.a_export_textures)
 
     def retry_open(self):
@@ -3712,7 +3813,7 @@ class MainWindow(QMainWindow):
         for d in (self.dock_outliner, self.dock_details, self.dock_issues):
             d.setVisible(True)
         for a in (self.a_save, self.a_save_named, self.a_versions, self.a_defaults, self.a_pin, self.a_reload, self.a_frame_all,
-                  self.a_select_all, self.a_select_none, self.a_step_back, self.a_step_fwd, self.a_build, self.a_build_dev,
+                  self.a_select_all, self.a_select_none, self.a_step_back, self.a_step_fwd, self.a_build, self.a_build_menu,
                   self.a_export_map, self.a_export_textures):
             a.setEnabled(True)
         self._fill_map_combo()
@@ -3801,7 +3902,7 @@ class MainWindow(QMainWindow):
     def _apply_map_limits(self):
         """Bake, game build and actor import work on the a10 pipeline only: off (with the reason) for other maps."""
         a10 = self._is_a10()
-        for a in (self.a_build, self.a_build_dev, self.a_bake, self.a_export_actor, self.a_import_actor):
+        for a in (self.a_build, self.a_build_menu, self.a_bake, self.a_export_actor, self.a_import_actor):
             tip = self._base_tips.setdefault(a, a.toolTip())
             a.setToolTip(tip if a10 else f"{tip}\n\n{self.MAP_LIMIT_TIP}".strip())
             a.setEnabled(a10 and a is not self.a_bake)
@@ -4299,7 +4400,7 @@ class MainWindow(QMainWindow):
                                      "Press Save (Ctrl+S) so the game gets them.")
         else:
             self.pin_chip.set(self.SAVED_TEXT, C["ok"])
-            self.pin_chip.setToolTip(f"Saved as '{name}'. Press Build game (Ctrl+B) to make the dev disc image.")
+            self.pin_chip.setToolTip(f"Saved as '{name}'. Press Build game (Ctrl+B) to make the game image.")
         self.a_pin.setEnabled(True)
         self.setWindowTitle(self._title())
 
@@ -4602,6 +4703,17 @@ class MainWindow(QMainWindow):
             return s.set_offset(s.selection, 0, 0, 0, 0)
         return s.set_offset(s.selection, **{{"x": "dx", "y": "dy", "z": "dz", "yaw": "yaw"}[axis]: value})
 
+    def _set_halo(self, field_name, value):
+        """Details > FX > Glow: one field of the selection's glow (brightness 0 clears it)."""
+        s = self.state
+        return s.set_halo(s.selection, **{field_name: value})
+
+    def _copy_halo(self):
+        """Details > FX > Glow > Copy glow: remember the (single) selection's glow for Paste glow."""
+        s = self.state
+        if len(s.selection) == 1:
+            s.copy_halo(s.selection[0])
+
     def toggle_hidden_selection(self):
         """H / Edit > Hide in cutscene: hide the selection in cutscenes, or show it when all of it is hidden already."""
         s = self.state
@@ -4617,9 +4729,9 @@ class MainWindow(QMainWindow):
         self.say(f"Put back {n} thing{'s' if n != 1 else ''} into the game." if n else "Nothing selected was removed.")
         return result
 
-    # -- the game build (Build > Build dev image)
+    # -- the game build (Build > Build game)
     def build_game(self):
-        """Build the dev disc image in the background with a live log: saves first, refuses a second build."""
+        """Build the game image in the background with a live log: saves first, refuses a second build."""
         if self.build_dialog is not None and self.build_dialog.running:
             self.build_dialog.show()
             self.build_dialog.raise_()
@@ -4630,7 +4742,7 @@ class MainWindow(QMainWindow):
                 self.say("The build did not start: your changes could not be saved.")
                 return False
         steps = B.game_build_steps(command=self.build_command)
-        image = steps[0].env.get("CDI_OUT", B.DEV_IMAGE)
+        image = steps[0].env["CDI_OUT"]
         if self.build_dialog is None:
             self.build_dialog = BuildDialog(self)
             self.build_dialog.buildFinished.connect(self._build_finished)

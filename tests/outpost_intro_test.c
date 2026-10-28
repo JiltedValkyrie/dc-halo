@@ -39,7 +39,7 @@ int main(int argc, char **argv) {
     CHECK(outpost_doc_count >= 1 && outpost_docs[0].lines == outpost_intro_lines && outpost_docs[0].count == outpost_intro_line_count && !strcmp(outpost_docs[0].title, "OUTPOST") && outpost_docs[0].unlock_bit == OI_ALWAYS);
     CHECK(outpost_intro_line_count > 100 && !strcmp(outpost_intro_lines[0].text, "OUTPOST") && outpost_intro_lines[0].kind == OI_HEADER && !strcmp(outpost_intro_lines[outpost_intro_line_count - 1].text, "OUTPOST"));
     int tag_lines = 0, sir_lines = 0, widest = 0, headings = 0;
-    static const char *const tags[] = { "WWW", "iii", "a1z", "", "MMMM" };
+    static const char *const tags[] = { "WWWW", "iii", "a1z", "", "MMMMM" };
     for (unsigned d = 0; d < outpost_doc_count; d++)
         for (unsigned i = 0; i < outpost_docs[d].count; i++) {
             const oi_line_t *l = &outpost_docs[d].lines[i];
@@ -83,6 +83,19 @@ int main(int argc, char **argv) {
         outpost_intro_line(tag, NULL, 1, out, sizeof(out)); CHECK(strstr(out, "???") != NULL);
         outpost_intro_line(tag, "abc", 1, out, 6); CHECK(strlen(out) == 5);   /* a short buffer is cut, never overrun */
         outpost_intro_line(outpost_intro_line_count + 5, "abc", 0, out, sizeof(out)); CHECK(!out[0]);
+    }
+    {   /* her pick lines: one answer per callsign class (oc_response), the answer trimmed, no bar left in the text */
+        unsigned pick = 0;
+        for (unsigned i = 0; i < outpost_intro_line_count; i++) if (strstr(outpost_intro_lines[i].text, "Are you serious?")) { pick = i; break; }
+        char out[64];
+        outpost_intro_line(pick, "WWWW", 0, out, sizeof(out)); CHECK(strstr(out, "WWWW. Fine.") != NULL && !strchr(out, '|'));   /* neutral */
+        outpost_intro_line(pick, "HALO", 0, out, sizeof(out)); CHECK(strstr(out, "WWWW") == NULL && strstr(out, "HALO. Impressive!") != NULL);   /* impressive */
+        outpost_intro_line(pick, "CUM1", 0, out, sizeof(out)); CHECK(strstr(out, "CUM1. Are you serious?") != NULL);   /* inappropriate */
+        outpost_intro_line(pick, "ANAL", 0, out, sizeof(out)); CHECK(strstr(out, "I don't know how you got") != NULL);   /* banned */
+        outpost_intro_line(pick, "KILN", 0, out, sizeof(out)); CHECK(strstr(out, "I don't know how you got") != NULL);   /* reserved: the banned answers */
+        outpost_intro_line(pick + 1, "ANAL", 0, out, sizeof(out)); CHECK(strstr(out, "that callsign") != NULL);
+        outpost_intro_line(pick + 3, "ANAL", 0, out, sizeof(out)); CHECK(strstr(out, "on you... LOSR.") != NULL);
+        outpost_intro_line(pick + 2, "WWWW", 0, out, sizeof(out)); CHECK(out[0] == 0);   /* an empty neutral answer */
     }
 
     /* the timeline: under the credits' bound, the first line enters at the bottom at the start, the last has left at the top at the end, the music ends before the song */

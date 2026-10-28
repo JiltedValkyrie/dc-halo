@@ -43,11 +43,19 @@ class StoryError(Exception):
 
 
 def filled_len(text):
-    """the length with {TAG} as 3 characters (WWW is the widest the C test measures) and {SIR} as ma'am"""
-    return len(text.replace("{TAG}", "WWW").replace("{SIR}", "ma'am"))
+    """the length with {TAG} as 4 characters (WWWW is the widest the C test measures) and {SIR} as ma'am"""
+    return len(text.replace("{TAG}", "WWWW").replace("{SIR}", "ma'am"))
 
 
 def check_text(text, width):
+    if "|" in text:   # a pick line: four answers (neutral, impressive, inappropriate, banned), one per callsign class; an answer may be empty
+        fields = [f.strip() for f in text.split("|")]
+        if len(fields) != 4:
+            raise StoryError("a pick line needs four answers separated by |, got %d: %r" % (len(fields), text))
+        for f in fields:
+            if f:
+                check_text(f, width)
+        return
     if not text and width:
         raise StoryError("empty text")
     for ch in text:

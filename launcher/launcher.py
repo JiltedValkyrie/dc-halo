@@ -61,6 +61,13 @@ LABELS = {
     "DC_OUT": "Output folder",
 }
 L = "python launcher/launcher.py"   # how the steps are typed in the terminal (dc-halo.bat <step> does the same)
+BAKE_EFFORTS = ("Sequentially (Slow)", "Hunks (3 at a time, sequentially)", "Max (Full concurrent)")
+
+
+def bake_effort(cfg):
+    value = cfg.get("BAKE_EFFORT", "")
+    return value if value in BAKE_EFFORTS else BAKE_EFFORTS[-1]
+
 # What to do about each failed doctor line: the same words in the terminal and in the window.
 FIX = {
     "HALO_XISO": f"run '{L} setup' and pick your own Halo CE Xbox disc image (.iso/.xiso) or its extracted folder",
@@ -956,7 +963,8 @@ def build_steps(cfg):
              ("Extract menu audio", [py, str(ROOT / "tools" / "extract-menu-audio.py")]),
              ("Extract menu graphics", [py, str(ROOT / "tools" / "extract-menu-graphics.py")]),
              ("Compile the game and write the disc image",
-              ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)])]
+              ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script),
+               "-BakeEffort", str((1, 3, 0)[BAKE_EFFORTS.index(bake_effort(cfg))])])]
     if play_mode(cfg) == "gdrom":
         # -File cannot pass a list to -MakeArgs, so the disc builds go through -Command (docs/BUILD.md "The two release discs").
         discs = ROOT / "assets_build" / "discs"
@@ -992,12 +1000,13 @@ def cmd_build(_):
 
 
 def built_image(cfg):
-    """The newer of the dev image (what the build writes) and the promoted image."""
+    """The newest numbered image in the output folder (halo-dce-v<M.m.p>-b<N>.cdi, newest by file time). With none yet, the
+    pattern itself is returned, so the screens say there is no image yet."""
     out = Path(cfg.get("DC_OUT") or ROOT / "out")
-    promoted, dev = out / "halo-dce.cdi", out / "halo-dce-dev.cdi"
-    if dev.is_file() and (not promoted.is_file() or dev.stat().st_mtime > promoted.stat().st_mtime):
-        return dev
-    return promoted
+    images = [p for p in out.glob("halo-dce-v*-b*.cdi") if p.is_file()]
+    if images:
+        return max(images, key=lambda p: p.stat().st_mtime)
+    return out / "halo-dce-v*-b*.cdi"
 
 
 def built_images(cfg):
@@ -1216,6 +1225,7 @@ def cmd_gui(_):
     tabs.add(play, text="Play")
     tabs.add(settings, text="Settings")
     vars_ = {k: tk.StringVar(value=cfg.get(k, "")) for k in KEYS}
+    effort_var = tk.StringVar(value=bake_effort(cfg))
     if vars_["EMU"].get() not in EMU_CHOICES:
         vars_["EMU"].set("")   # empty = the first emulator found (Flycast first); only a click on a choice saves one
     image_var = tk.StringVar(value=file_cfg.get("DC_IMAGE") or str(built_image(cfg)))
@@ -1231,7 +1241,7 @@ def cmd_gui(_):
         return {k: v.get() for k, v in vars_.items()}
 
     def current():   # what the fields say right now, without writing anything
-        return {**load(), **{k: v for k, v in fields().items() if v.strip()}}
+        return {**load(), **{k: v for k, v in fields().items() if v.strip()}, "BAKE_EFFORT": effort_var.get()}
 
     shown = fields()   # what each field showed when it was last filled or saved: a field that differs was edited by the user
 
@@ -1241,6 +1251,7 @@ def cmd_gui(_):
         c = gui_config_to_save(file_cfg, now, image_var.get(), built_image({**cfg, **{k: v for k, v in now.items() if v.strip()}}),
                                edited={k for k, v in now.items() if v != shown.get(k)})
         c.update({k: v for k, v in load_file().items() if k in UPDATE_KEYS})   # the update check writes these behind the window
+        c["BAKE_EFFORT"] = effort_var.get()
         save(c)
         file_cfg = load_file()
         shown.update(now)
@@ -1455,6 +1466,10 @@ def cmd_gui(_):
             ttk.Label(rows, text=s["detail"], wraplength=300, justify="left").grid(row=n, column=1, sticky="w", padx=6)
             bar = ttk.Frame(rows)
             bar.grid(row=n, column=2, sticky="ne")
+            if s["id"] == "build":
+                effort = ttk.Combobox(bar, textvariable=effort_var, values=BAKE_EFFORTS,
+                                      state="disabled" if building["on"] else "readonly", width=32)
+                effort.pack(side="left", padx=2)
             for label, fn in actions_for(s, mode):
                 b = ttk.Button(bar, text=label, command=fn)
                 if fn is None:

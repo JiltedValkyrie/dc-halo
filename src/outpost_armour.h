@@ -13,6 +13,7 @@
  * The campaign's SETTINGS > MASTER CHIEF is NOT read in OUTPOST: oa_alt_chief_wanted decides the alternate body from the tier alone. */
 #include <stdint.h>
 #include "outpost_bodies.h"
+#include "outpost_callsigns.h"
 
 enum { OA_VOLUNTEER, OA_MARK_V, OA_MARK_VI, OA_TIERS };
 #define OA_CHAIN_MARK_V 5u        /* outpost_chain.h contract 5, THE RUBBLE (the host test pins the name) */
@@ -46,12 +47,16 @@ static inline unsigned oa_service_percent(uint32_t chain, unsigned tier) {
 }
 
 /* The player's body: a body of outpost_bodies.h (OB_*), whether it takes the armour colour, and whether the alternate player body (Mark VI, male) is the model.
- * tag: the player's three characters (the seed of a volunteer's head). */
-typedef struct { uint8_t body, spartan, alt_body, tier; } oa_body_t;
-static inline oa_body_t oa_body(unsigned shown_tier, int female, const char tag[3]) {
-    oa_body_t b = { OB_SPARTAN_M, 1, 0, (uint8_t)shown_tier };   /* Mark V and Mark VI both wear the player's swatch (the Mark VI's maps carry the copy rows); only the marine does not */
+ * tag: the player's four characters (the seed of a volunteer's head). */
+typedef struct { uint8_t body, spartan, alt_body, tier, grunt; } oa_body_t;
+/* A refused callsign (banned or reserved, LOSR itself included: oc_class >= OC_BANNED; a byte edited save can carry one) is a Covenant GRUNT, whatever the tier:
+ * the grunt row, pink, no swatch, no alternate Chief (Halo: DCE DEPARTURE). Only the body is overridden: the tag is read, never written, so the saved callsign
+ * stays what it was. tag may be an unterminated char[4]. */
+static inline oa_body_t oa_body(unsigned shown_tier, int female, const char tag[4]) {
+    oa_body_t b = { OB_SPARTAN_M, 1, 0, (uint8_t)shown_tier, 0 };   /* Mark V and Mark VI both wear the player's swatch (the Mark VI's maps carry the copy rows); only the marine does not */
+    const char key[5] = { tag ? tag[0] : 0, tag ? tag[1] : 0, tag ? tag[2] : 0, tag ? tag[3] : 0, 0 };
+    if (oc_class(key) >= OC_BANNED) { b.body = OB_GRUNT; b.spartan = 0; b.grunt = 1; return b; }
     if (shown_tier == OA_VOLUNTEER) {
-        const char key[4] = { tag ? tag[0] : 0, tag ? tag[1] : 0, tag ? tag[2] : 0, 0 };
         const ob_look_t l = ob_look(ob_class_of(0, female), ob_seed(key, 0));
         b.body = l.body; b.spartan = 0;
     } else if (female) b.body = shown_tier >= OA_MARK_VI ? OB_SPARTAN_F_MARK_VI : OB_SPARTAN_F;   /* her approved cut of the Mark VI (tools/assets/outpost_mark_vi_f.py) */

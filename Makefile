@@ -19,7 +19,8 @@ MATHFLAGS = -I$(SH4ZAM)/include -ffast-math -ffp-contract=fast -mfsrra -mfsca -f
 GALLERY_ONLY ?= 0
 NAME    = $(if $(filter 1,$(GALLERY_ONLY)),halo-dce-gallery,halo-dce)
 TARGET  = $(DC_OUT)/$(NAME).elf
-CDI_OUT ?= $(DC_OUT)/$(if $(filter 1,$(GALLERY_ONLY)),gallery,$(NAME)).cdi
+# The image is the next numbered one (docs/VERSIONING.md "CDI file names"): halo-dce-v<M.m.p>-b<N>.cdi from tools/build_number.py name
+CDI_OUT ?= $(DC_OUT)/$(if $(filter 1,$(GALLERY_ONLY)),gallery.cdi,$(shell "$(PYTHON)" tools/build_number.py name))
 CDI_TMP = $(basename $(CDI_OUT)).tmp.cdi
 SRCS    = $(wildcard src/*.c)
 OBJS    = $(patsubst src/%.c,build/%.o,$(SRCS))
@@ -119,7 +120,8 @@ $(TARGET): $(OBJS) $(SH4ZAM_LIB)
 
 # Self-boot MIL-CD, including bootstrap, scrambled executable and both sessions.
 disc: h2-map $(TARGET) cutscene-profile-bake
-	"$(PYTHON)" tools/devmode.py "$(DISC_ASSETS)"   # /devmode.bin = 'DEVM' at the disc root of every image (tools/promote_image.py makes the RELS copy; docs/VERSIONING.md "The dev flag")
+	@test ! -e "$(CDI_OUT)" || { echo "disc: $(CDI_OUT) exists; give another CDI_OUT (an image is never overwritten)"; exit 1; }
+	"$(PYTHON)" tools/devmode.py "$(DISC_ASSETS)"   # /devmode.bin = 'RELS' at the disc root of every image: no dev builds (docs/VERSIONING.md "The flag file")
 	"$(PYTHON)" tools/verify_build_inputs.py "$(DISC_ASSETS)" --cdi "$(CDI_OUT)"   # forbidden / stale inputs (the Halo CE Cortana, a stale stage or bake, the gallery; a numbered CDI_OUT = release rules): docs/BUILD.md "Strict build requirements", "Build self-checks"
 	@test -f "$(MENU_ASSETS)/music.dat" || (echo "Run python tools/extract-menu-audio.py first"; exit 1)
 	"$(PYTHON)" tools/scrub_build_identity.py "$(TARGET)"   # the KOS banner carries user@host:/path; same-length scrub, fails on any identity string left in the ELF

@@ -142,7 +142,7 @@ class SourceTests(unittest.TestCase):
 
     def test_debug_way_in_to_the_outpost_opening_asks_for_the_page_song_again(self):
         main = (SRC / "main.c").read_text(encoding="utf-8")   # the opening plays on the title music's stream (keep_audio): the page must ask for its song when it is back, as action 12 does
-        self.assertIn('if(keep_audio) { level_outpost_intro(&menu.video,menu.music_enabled?menu.music_volume*255/10:0,"DBG",menu.debug_info==2); om_last=-1; }', main)
+        self.assertIn('if(keep_audio) { level_outpost_intro(&menu.video,menu.music_enabled?menu.music_volume*255/10:0,"DBG0",menu.debug_info==2); om_last=-1; }', main)
 
     def test_credits_read_any_dcm_rate(self):
         play = (SRC / "credits_play.c").read_text(encoding="utf-8")

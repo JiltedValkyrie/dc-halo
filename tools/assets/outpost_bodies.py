@@ -77,7 +77,11 @@ def check_h2_bones(names, parents):
 
 BODIES = [("MARINE M MARCUS", "marine_m", "head_marcus"), ("MARINE M CHARLES", "marine_m", "head_charles"), ("MARINE M CAP", "marine_m", "head_marcus_cap"),
           ("MARINE F LAURA", "marine_f", "laura"), ("MARINE F LORRAINE", "marine_f", "lorraine"), ("MARINE F MICHELLE", "marine_f", "michelle"),
-          ("SPARTAN F", "spartan_f", None), ("SPARTAN F MARK VI", "mark_vi_f", None)]
+          ("SPARTAN F", "spartan_f", None), ("SPARTAN F MARK VI", "mark_vi_f", None), ("GRUNT", "grunt", None)]
+GRUNT = "characters\grunt\grunt"      # the Covenant grunt's biped model tag (Halo 1 a30)
+GRUNT_PERM = "base00"                  # the bare permutation (342 super low triangles; "shellback" carries the methane tank's shell)
+GRUNT_PINK_ARGB = 0xFFFF10F0           # the fixed neon pink the grunt is baked in (the user's ruling 2026-10-28): no player swatch, no change colour copies
+GRUNT_SCALE_PM = 756                   # src/outpost_bodies.h OB_GRUNT_SCALE_PM: the per mille the bent body is scaled about the feet to be the grunt's real height (grunt() measures it and prints it; tests/test_outpost_bodies.py pins the two together)
 FEMALE_TINTED = {"body", "legs", "helmet", "packs_abdomin", "packs_arms", "packs_chest", "packs_thigh"}   # the vertex change colour mask (255)
 SHADER_CC, SHADER_CC_MAP = 8, 16       # convert_models.py
 CHIEF_BOT_ROW0 = 45                    # convert_bitmaps.py CHIEF_BOT_ROW0 / CHIEF_BOT_COLOURS
@@ -133,7 +137,7 @@ def stretch_bend(W_src, cyb_of, ride_of, W_cyb, parents):
             continue
         kids = [c for c in range(len(parents)) if parents[c] == j]
         A = np.eye(4)
-        if len(kids) == 1:
+        if len(kids) == 1 and kids[0] in src_of_cyb:   # a source without hand nodes (the grunt's 17): its forearm keeps its length
             ci = src_of_cyb[kids[0]]
             t_src = (np.linalg.inv(W_src[i]) @ W_src[ci])[:3, 3] * s
             t_cyb = (np.linalg.inv(W_cyb[j]) @ W_cyb[kids[0]])[:3, 3]
@@ -545,6 +549,73 @@ def spartan_f(src):
     return parts, {"armor": h1_bitmap(src, base_map)}, dict(base_map=base_map, env=env)
 
 
+def pink_bake(img):
+    """The grunt's map in GRUNT_PINK_ARGB: the map's own light and dark kept (its luma, normalised to its 98th percentile) between 60 % and 100 % of the pink, alpha untouched.
+    A change colour multiply (convert_bitmaps.apply_cc_copy) cannot lighten and leaves the unmasked skin as it was, so the whole map is rebuilt from the pink instead."""
+    a = np.asarray(img.convert("RGBA")).astype(np.float64)
+    lum = a[..., :3] @ np.array([0.299, 0.587, 0.114])
+    ref = max(float(np.percentile(lum, 98)), 1.0)
+    k = 0.6 + 0.4 * np.clip(lum / ref, 0.0, 1.0)
+    pink = np.array([(GRUNT_PINK_ARGB >> 16) & 255, (GRUNT_PINK_ARGB >> 8) & 255, GRUNT_PINK_ARGB & 255], np.float64)
+    out = a.copy()
+    out[..., :3] = pink * k[..., None]
+    from PIL import Image
+    return Image.fromarray(np.rint(out).clip(0, 255).astype(np.uint8), "RGBA")
+
+
+def grunt(src):
+    """The Covenant grunt of a refused callsign (Halo: DCE DEPARTURE): ONLY its super low (far) geometry, base00, bound to the cyborg's 19 node rig by stretch_bend
+    (the grunt's 17 nodes are the cyborg's first 17 by name and index, no hands), so every Chief clip drives it and the row needs no LOD logic (the single geometry is
+    both LODs). The soles sit at z = 0. The bent body has the Chief's bone lengths; GRUNT_SCALE_PM brings it to the grunt's real height, applied at run time as a
+    placement scale about the feet (src/outpost_bodies.h ob_body_scale). One fixed pink bake of its three maps."""
+    import convert_models as cm
+    import convert_bsp as cb
+    t = h1_tag(src, GRUNT)
+    n = t.node
+    nodes = n["nodes"]
+    names = [x["name"] for x in nodes]
+    if len(names) != 17 or any(CYB_NAMES.index(x) != i for i, x in enumerate(names)):
+        raise BodyError(f"the grunt's skeleton is not the cyborg's first 17 nodes: {names}")
+    W_g = h1_worlds([x["default rotation"] for x in nodes], [x["default translation"] for x in nodes], [x["parent node index"] for x in nodes])
+    cyb_of = list(range(17))
+    bend, s = stretch_bend(W_g, cyb_of, [None] * 17, src.W_cyb, src.parents)
+    us, vs = n["base map u scale"] or 1.0, n["base map v scale"] or 1.0
+    m = src.h1()
+    parts, raw, tex = [], [], {}
+    for region in n["regions"]:
+        perm = next(p for p in region["permutations"] if p["name"] == GRUNT_PERM)   # both regions (arms and legs, head and back) have it
+        g = perm["super low"]
+        for p in n["geometries"][g]["parts"]:
+            if not p["vertex count"] or not p["triangle count"]:
+                continue
+            sh = n["shaders"][p["shader index"]]["shader"]
+            key = sh.path.split("\\")[-1]
+            v, tris = cm.read_part(m, p)
+            P = v["p"].astype(float)
+            n0 = v["n0"].astype(int)
+            n1 = np.where(v["n1"].astype(int) >= 17, n0, v["n1"].astype(int))
+            w = np.where(n0 == n1, 1.0, v["w"].astype(float) / 32767.0)
+            if n0.max() > 16:
+                raise BodyError("a grunt vertex rides a node past the 17th")
+            Q = lbs(P, np.stack([n0, n1], 1), np.stack([w, 1 - w], 1), bend)
+            T = np.array(tris).reshape(-1, 3)[:, [0, 2, 1]]   # counter-clockwise, as spartan_f (else wound inside out)
+            if key not in tex:
+                tex[key] = pink_bake(h1_bitmap(src, cb.base_map(sh)[0]))
+            raw.append(P)
+            parts.append((key, dict(positions=Q, uvs=v["uv"].astype(float) / 32767.0 * [us, vs], triangles=T, n0=n0, n1=n1, w=w, mask=None)))
+    if not parts:
+        raise BodyError("the grunt has no super low geometry")
+    allq = np.concatenate([p["positions"] for _, p in parts])
+    sole = float(allq[:, 2].min())
+    for _, p in parts:
+        p["positions"][:, 2] -= sole   # the soles at z = 0, so a scale about the feet keeps them on the ground
+    bent_h = float(allq[:, 2].max()) - sole
+    rawz = np.concatenate(raw)[:, 2]
+    real_h = float(rawz.max() - rawz.min())
+    k = real_h / bent_h
+    return parts, tex, dict(uniform_scale=round(s, 4), scale=round(k, 4), scale_pm=int(round(k * 1000)), sole_shift=round(sole, 4))
+
+
 def spartan_copies(src, base_map, img):
     """The bot colour copies of the untinted cyborg map: convert_bitmaps.apply_tint with the bots' colours (companions rows 45..47, recruits 30..44)."""
     import convert_bitmaps as cbm
@@ -577,6 +648,10 @@ def build_body(src, body, F=None):
         parts, tex, info = marine_m(src, head)
     elif kind == "marine_f":
         parts, tex, info = marine_f(src, head, F)
+    elif kind == "grunt":
+        parts, tex, info = grunt(src)
+        if info["scale_pm"] != GRUNT_SCALE_PM:
+            print(f"  outpost body GRUNT: measured scale {info['scale_pm']} per mille, GRUNT_SCALE_PM / OB_GRUNT_SCALE_PM say {GRUNT_SCALE_PM}: update both")
     else:
         parts, tex, info = spartan_f(src)
         copies = spartan_copies(src, info["base_map"], tex["armor"])
@@ -666,6 +741,8 @@ def main(argv=None):
         mb = sum(len(e[8]) for e in maps.values()) + sum(len(e[8]) for e in stats.get("copies", {}).values())
         print(f"{entry['label']:<20} {stats['triangles']:5d} tris {stats['vertices']:5d} verts  model {len(blob) / 1024:6.1f} KB  maps {mb / 1024:6.1f} KB"
               f"  ({len(maps)} + {len(stats.get('copies', {}))} copies)")
+        if "scale_pm" in stats["info"]:
+            print(f"{'':<20} real size scale {stats['info']['scale']} = {stats['info']['scale_pm']} per mille (src/outpost_bodies.h OB_GRUNT_SCALE_PM), uniform {stats['info']['uniform_scale']}, sole shift {stats['info']['sole_shift']}")
 
 
 if __name__ == "__main__":

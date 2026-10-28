@@ -49,8 +49,8 @@ class RuleTests(unittest.TestCase):
         # OpenCE render_objects.c:454-469: a cinematic movie star never switches (the argument of both calls above, `cinema_mode && pl->movie_star`)
         self.assertIn("mode = lod_far ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NEAR;", body)
         # the cinematic Chief (user ruling 2026-10-21): OpenCE's movie star / ladder pick; gameplay and every other model OBJECT DETAIL
-        self.assertIn("const unsigned tier = johnson_high && m->tier.rows ? MODEL_TIER_FIDELITY : (cinema_mode || cinematic_on) && m->chief\n            ? model_tier_cinematic(&m->tier, hero_tier, focal, pl->scale,", body)
-        self.assertIn("fwd_axis[2])), pl->movie_star || (cinematic_on && !cinema_mode))\n            : hero_tier;", body)   # an in-level cutscene: the Chief is its star (user 2026-10-21)
+        self.assertIn("const unsigned tier = johnson_high && m->tier.rows ? MODEL_TIER_FIDELITY : (cinema_mode || cinematic_on) && m->chief\n            ? model_tier_cinematic(&m->tier, cine_tier, focal, pl->scale,", body)   # CUTSCENE DETAIL (cine_tier), not OBJECT DETAIL, picks the cutscene Chief (commit e0f5888)
+        self.assertIn("fwd_axis[2])), pl->movie_star || (cinematic_on && !cinema_mode))\n            : (cinema_mode || cinematic_on) && m->character ? cine_tier : m->character ? play_tier : hero_tier;", body)   # an in-level cutscene: the Chief is its star (user 2026-10-21)
         self.assertIn("const unsigned tier = johnson_high && m->tier.rows ? MODEL_TIER_FIDELITY", body)
         self.assertLess(body.index("draw_tier = drawn_tier;"), body.index("draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);"))
         self.assertIn("q->tier = (uint8_t)drawn_tier;", body)   # the detail layer lies on the same geometry

@@ -1147,6 +1147,19 @@ def actor_palette_bipeds(scn):
     return out
 
 
+def placed_biped_graphs(scn):
+    """One default graph per mesh; later pose-only bipeds cannot replace it.
+    OpenCE objects/objects.c object_new assigns the graph from the object tag,
+    independently of its mesh. DC's shared model map keeps its first default.
+    """
+    pairs = {}
+    for e in scn["biped palette"]:
+        o = e["name"].tag.node
+        if o["model"] and o["animation graph"]:
+            pairs.setdefault(o["model"].tag.index, o["animation graph"].tag.index)
+    return pairs
+
+
 def main(argv):
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
     melee = name in MELEE_MAPS or "--melee" in argv
@@ -1160,11 +1173,9 @@ def main(argv):
     models = {struct.unpack_from("<I", mp, 8 + 12 * i)[0] for i in range(struct.unpack_from("<I", mp, 4)[0])}
     by_index = {t.index: t for t in m.tags}
 
-    pairs = {}   # model tag -> antr tag
-    for e in scn["biped palette"]:
-        o = e["name"].tag.node
-        if o["model"] and o["animation graph"]:
-            pairs[o["model"].tag.index] = o["animation graph"].tag.index
+    # a30 lists marine_armored before sitting_1, which shares its mesh but has
+    # no locomotion or vehicle clips. It must not replace the Marine default.
+    pairs = placed_biped_graphs(scn)
     for t in m.tags:
         if t.cls == "bipd" and t.path in BIPEDS and t.node["model"] and t.node["animation graph"]:
             pairs[t.node["model"].tag.index] = t.node["animation graph"].tag.index

@@ -23,16 +23,25 @@ static char g_text[96] = "";
 static const font_id_t font_of[3] = { FONT_INTERSTATE, FONT_LARGE, FONT_SMALL };
 
 static int rect_count, text_count, hub_rows;
+/* OUTPOST Friend ID: what a page drew of the imported-friend icon (11 rects: a 16 x 16 border, the plate, 9 shape rects) and of the FRIEND ID words */
+static int icons_list, icons_card, icon_open, icon_bad, icon_x, icon_y, shifted_texts, friend_words, code_seen, recognised;
+static char shifted_text[40][12], want_code[OPSH_TEXT_LEN];
 static const char *const hub_order[OP_ROWS] = { "STORY", "ROSTER", "BASE", "FIREFIGHT", "CODEX", "PROFILE" };
 static void rec_rect(void *u, int x, int y, int w, int h, uint32_t argb) {
-    (void)u; (void)argb;
+    (void)u;
     rect_count++;
+    if (argb == 0xff60c8ffu && w == 16 && h == 16 && !icon_open) { icon_open = 10; icon_x = x; icon_y = y; if (x < MD_CARD_X - 10) icons_list++; else icons_card++; }   /* the icon's border opens its 10 rects */
+    else if (icon_open > 0) { icon_open--; if (x < icon_x || y < icon_y || x + w > icon_x + 16 || y + h > icon_y + 16) icon_bad = 1; }
     if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 640 || y + h > 480) { snprintf(g_text, sizeof(g_text), "rect %d,%d %dx%d", x, y, w, h); g_fail = 1; }
 }
 static int rec_width(void *u, mw_font_t f, const char *s, int pct) { (void)u; return font_width_scaled(font_of[f], s, pct); }
 static void rec_text(void *u, mw_font_t f, int x, int baseline, const char *s, uint32_t argb, int pct) {
     (void)u; (void)argb;
     text_count++;
+    if (strstr(s, "FRIEND") || strstr(s, "CODE")) friend_words++;
+    if (want_code[0] && !strcmp(s, want_code)) code_seen++;
+    if (!strcmp(s, "CODE NOT RECOGNISED")) recognised++;
+    if (x == MD_LIST_X + 4 + 20 && baseline > 120 && baseline < 400 && shifted_texts < 40) snprintf(shifted_text[shifted_texts++], sizeof(shifted_text[0]), "%.11s", s);   /* a list label moved right by the icon */
     if (g_page == PAGE_OUTPOST && x < MD_CARD_X - 10 && baseline > 120 && baseline < 400 && hub_rows < OP_ROWS && !strcmp(s, hub_order[hub_rows])) hub_rows++;
     if (g_fail) return;   /* keep the first offender in g_text */
     const int w = rec_width(NULL, f, s, pct);
@@ -52,6 +61,7 @@ static int draw(const menu_t *m, int controller) {
     menu_draw_info_t info = { controller, 0, 0, 1, 1, 0, 1234, "0.3.7  b430  25f0f40-dirty", "SAVED TO VMU A1", section_name };
     g_card = m->page != PAGE_TITLE && m->page != PAGE_HELP && m->page != PAGE_GUIDE;
     g_fail = 0; g_text[0] = 0; rect_count = text_count = hub_rows = 0;
+    icons_list = icons_card = icon_open = icon_bad = shifted_texts = friend_words = code_seen = recognised = 0;
     if (!menu_draw_page(&sink, m, &info)) return -1;
     if (g_fail) return 1;
     if (m->page == PAGE_OUTPOST && hub_rows != OP_ROWS) return 3;
@@ -62,6 +72,20 @@ static int draw(const menu_t *m, int controller) {
 int main(int argc, char **argv) {
     if (argc < 2) { fprintf(stderr, "usage: menu_draw_test fonts.pak\n"); return 2; }
     if (font_load(argv[1]) != 0) { fprintf(stderr, "fonts.pak not loaded\n"); return 1; }
+    /* Case-sensitive IDs require 64 visibly distinct symbols, including I/l/1
+     * and O/0. Exercise the actual fonts and renderer, not just alphabet strings. */
+    static uint16_t glyphs[64][32 * 32];
+    for (int id = FONT_INTERSTATE; id <= FONT_SMALL; id++) {
+        memset(glyphs, 0, sizeof(glyphs));
+        for (int i = 0; i < 64; i++) {
+            const char symbol[2] = { opsh_alphabet[i], 0 };
+            font_draw((font_id_t)id, FONT_RGB565, glyphs[i], 32, 32, 32, 4, 4, 0xffff, symbol);
+            int ink = 0;
+            for (int pixel = 0; pixel < 32 * 32; pixel++) ink |= glyphs[i][pixel];
+            CHECK(ink);
+            for (int j = 0; j < i; j++) CHECK(memcmp(glyphs[i], glyphs[j], sizeof(glyphs[i])) != 0);
+        }
+    }
     static menu_t m;
     static ost_img_t story;   /* the real briefing texts, when the staged file is there (argv[2] or assets_build/disc/b30): the longest line must fit the card too */
     {
@@ -113,7 +137,7 @@ int main(int argc, char **argv) {
                 m.rost_row = row; m.au_old = row % 2; m.au_new = row % 2 + 1; m.op.earned = (uint32_t)(row * 400);
                 for (int q = 0; q < OPS_ROSTER; q++) { m.op.bot[q].state = (uint8_t)((q + variant) % 3); m.op.bot[q].affinity = (uint8_t)(q * 5); }
                 m.op_row = row; m.story_menu_row = row & 1; m.profile_row = row; m.int_row = row; m.profile_edit = variant & 1; m.profile_pos = variant % OPS_TAG_LEN;   /* OUTPOST: the hub, your Spartan (the tag being edited), the interests */
-                memcpy(m.op.tag, variant == 3 ? "WWW" : "A0Z", 3); m.op.colour = (uint8_t)(variant * 85); m.op.gender = (uint8_t)(variant & 1); m.op.flags = (uint8_t)(variant & 1 ? OPS_F_ROMANCE : 0);
+                strcpy(m.op.tag, variant == 3 ? "WWWW" : "A0Z9"); m.op.colour = (uint8_t)(variant * 85); m.op.gender = (uint8_t)(variant & 1); m.op.flags = (uint8_t)(variant & 1 ? OPS_F_ROMANCE : 0);
                 m.op.interests = (uint16_t)(variant == 0 ? 0 : variant == 1 ? 0x8001 : 0xE000); m.op.contracts = variant == 3 ? 0xFFFFFFu : 0;
                 for (int q = 0; q < OPS_BACKSTORY; q++) m.op.backstory[q] = (uint8_t)((q + variant + row) % OPS_BACKSTORY_CHOICES);
                 m.ff_codex_row = row; m.ff_codex_scroll = variant * 7;   /* the CODEX: every bot, scrolled to the top and down the profile */
@@ -168,6 +192,90 @@ int main(int argc, char **argv) {
                 m.controls.scheme = scheme; m.remap_row = row; m.remap_slot = flag & 1; m.remap_capture = flag >> 1;
                 g_page = PAGE_REMAP; g_row = row;
                 CHECK(draw(&m, 1) == 0);
+            }
+
+    /* OUTPOST Friend ID (a Halo: DCE DEPARTURE, docs/plans/OUTPOST_SHARE_CODE.md): PROFILE with and without the FRIEND ID row */
+    static const char *const tags[] = { "A0Z9", "WWWW", "ANAL", "A--9", "Q", "R-Z" };
+    for (int made = 0; made < 2; made++)
+        for (unsigned t = 0; t < sizeof(tags) / sizeof(tags[0]); t++)
+            for (int row = 0; row < PROFILE_ROWS; row++)
+                for (int edit = 0; edit < 2; edit++) {
+                    menu_init(&m);
+                    m.page = PAGE_OP_PROFILE; m.profile_row = row; m.profile_edit = edit; m.profile_pos = row % OPS_TAG_LEN;
+                    memset(m.op.tag, 0, sizeof(m.op.tag)); strcpy(m.op.tag, tags[t]);
+                    m.op.flags = (uint8_t)(made ? OPS_F_CREATED : 0); m.op.char_id = made ? 0xABCDu : 0; m.op.colour = (uint8_t)(t * 40); m.op.gender = (uint8_t)(t & 1);
+                    m.op.interests = (uint16_t)(t == 0 ? 0 : t == 1 ? 0x4100 : 0xE000);
+                    m.op.chain = t == 3 ? OPC_ALL : 0;
+                    want_code[0] = 0;
+                    const int ok = made && opsh_encode_ops(&m.op, want_code) == OPSH_OK;
+                    if (!ok) want_code[0] = 0;
+                    g_page = PAGE_OP_PROFILE; g_row = row;
+                    CHECK(draw(&m, 1) == 0);
+                    CHECK(!icon_bad && icons_list == 0 && icons_card == 0);
+                    if (!made) CHECK(friend_words == 0);   /* creating: no FRIEND ID, no word of it, even with the hidden row selected */
+                    else if (row == PROFILE_FRIEND) { CHECK(friend_words >= 2); if (ok) CHECK(code_seen >= 2); }   /* the row and its card; the code is the profile's own */
+                    else if (ok && row != PROFILE_FRIEND) CHECK(code_seen <= 1);                                      /* the list row shows it, a card of another row does not */
+                }
+    want_code[0] = 0;
+    /* ROSTER with 0 and 8 imported friends: the icon is drawn before each imported name and nowhere else */
+    for (int friends = 0; friends <= OPS_IMPORTS; friends += OPS_IMPORTS) {
+        menu_init(&m);
+        m.page = PAGE_OP_ROSTER;
+        for (int q = 0; q < OPS_ROSTER; q++) { m.op.bot[q].state = (uint8_t)(q % 3); m.op.bot[q].affinity = (uint8_t)(q * 5); }
+        for (int q = 0; q < friends; q++) {
+            ops_share_t s; unsigned slot;
+            memset(&s, 0, sizeof(s)); memcpy(s.tag, q < 4 ? "XK7Q" : "WWWW", 4); s.gender = (uint8_t)(q & 1); s.swatch = (uint8_t)q; s.tier = (uint8_t)(q % 3); s.interests = (uint16_t)(0x4100u << (q % 2));
+            CHECK(opsh_import(&m.op, &s, &slot) == OPSH_OK);
+        }
+        CHECK(menu_op_roster_rows(&m) == (unsigned)(OPS_ROSTER + friends + 1));
+        for (int row = 0; row < (int)menu_op_roster_rows(&m); row++) {
+            m.rost_row = row;
+            g_page = PAGE_OP_ROSTER; g_row = row;
+            CHECK(draw(&m, 1) == 0);
+            const int is_friend = menu_op_roster_import(&m, row) >= 0;
+            CHECK(!icon_bad && icons_list == shifted_texts && icons_list <= friends);   /* one icon for every label moved right, none for a named bot, a companion, CHIEF (SIM) or IMPORT */
+            CHECK(icons_card == (is_friend ? 1 : 0));
+            if (friends == OPS_IMPORTS && is_friend) {   /* the selected friend is always on screen: its label sits right of its icon */
+                char name[8]; int found = 0;
+                ops_import_name(&m.op.import[menu_op_roster_import(&m, row)], name);
+                for (int k = 0; k < shifted_texts; k++) if (!strcmp(shifted_text[k], name)) found = 1;
+                CHECK(found);
+            }
+            for (int k = 0; k < shifted_texts; k++) { int known = 0; for (int i = 0; i < OPS_IMPORTS; i++) { char name[8]; ops_import_name(&m.op.import[i], name); if ((m.op.import[i].flags & 1u) && !strcmp(shifted_text[k], name)) known = 1; } CHECK(known); }
+        }
+    }
+    /* IMPORT: the grid with every cursor, every typed length and every refusal; the card; the full squad; the last question */
+    for (int err = 0; err <= OPSH_E_DUPLICATE; err++)
+        for (int n = 0; n <= OPSH_SYMBOLS; n += 4)
+            for (int cell = 0; cell < IMP_CELLS; cell++) {
+                menu_init(&m);
+                m.page = PAGE_OP_IMPORT; m.imp_stage = IMP_GRID; m.imp_err = err; m.imp_n = n; m.imp_cell = cell; m.imp_slot = 0;
+                for (int q = 0; q < n; q++) m.imp_code[q] = opsh_alphabet[(q * 7 + cell) % 64];
+                memcpy(m.op.import[0].tag, "XK7Q", 4); m.op.import[0].flags = 1; m.op.import[0].counter = 36;
+                g_page = PAGE_OP_IMPORT; g_row = cell;
+                CHECK(draw(&m, 1) == 0 && icons_list == 0 && icons_card == 0 && !icon_bad);
+                CHECK(recognised == (err == OPSH_E_BAD || err == OPSH_E_BANNED ? 1 : 0));   /* a banned or reserved TAG reads as an unknown code: one text for both */
+            }
+    for (int tier = 0; tier < 3; tier++)
+        for (int pick = 0; pick < 4; pick++) {
+            menu_init(&m);
+            m.page = PAGE_OP_IMPORT; m.imp_stage = IMP_CONFIRM; m.imp_n = OPSH_SYMBOLS;
+            memcpy(m.imp_code, "Aa0+/zZ9", OPSH_SYMBOLS + 1);
+            memcpy(m.imp_decoded.tag, tier == 0 ? "WWWW" : "W-W", 4); m.imp_decoded.gender = (uint8_t)(pick & 1); m.imp_decoded.tier = (uint8_t)tier;
+            m.imp_decoded.interests = (uint16_t)(pick == 0 ? 0 : pick == 1 ? OPX_I(OPX_I_MECHANICS) | OPX_I(OPX_I_BOARD_GAMES) | OPX_I(OPX_I_OLD_WAR_STORIES) : pick == 2 ? OPX_I(OPX_I_SEA) : OPX_I(OPX_I_VEHICLES) | OPX_I(OPX_I_QUIET));
+            memcpy(m.op.import[0].tag, "WWWW", 4); m.op.import[0].flags = 1; m.op.import[0].counter = 36;
+            g_page = PAGE_OP_IMPORT; g_row = tier * 4 + pick;
+            CHECK(draw(&m, 1) == 0 && icons_card == 1 && icons_list == 0 && !icon_bad);
+        }
+    for (int stage = IMP_FULL; stage <= IMP_SENDHOME; stage++)
+        for (int pending = 0; pending < 2; pending++)
+            for (int row = 0; row < OPS_IMPORTS; row++) {
+                menu_init(&m);
+                m.page = PAGE_OP_IMPORT; m.imp_stage = stage; m.imp_pending = pending || stage == IMP_FULL; m.imp_row = row; m.imp_slot = row;
+                memcpy(m.imp_decoded.tag, "WWWW", 4); m.imp_decoded.interests = 0x4100;
+                for (int q = 0; q < OPS_IMPORTS; q++) { memcpy(m.op.import[q].tag, "WWWW", 4); m.op.import[q].flags = 1; m.op.import[q].counter = (uint8_t)(q ? 36 - q : 0); m.op.import[q].interests = (uint16_t)(1u << q); }
+                g_page = PAGE_OP_IMPORT; g_row = row;
+                CHECK(draw(&m, 1) == 0 && !icon_bad && icons_list == shifted_texts && icons_list == OPS_IMPORTS);
             }
 
     puts("menu_draw_test: ok");
