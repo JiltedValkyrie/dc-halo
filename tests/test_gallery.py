@@ -104,7 +104,7 @@ class AnimationTests(unittest.TestCase):
                      "gallery_on ? &gallery_ground_light : &placement_light[q->placement]", "(gallery_on || (light_grid.layer_count && placement_light))",
                      "(!gallery_on && (!light_grid.layer_count || !placement_light))", "|| cinematic_on || gallery_on;", "static void shadow_options_set(int s) {"):
             self.assertIn(text, LEVEL, text)
-        self.assertIn("shadow_options_set(video_option(video ? video->object_shadows : -1, VIDEO_SHADOW_COUNT, VIDEO_SHADOW_DEFAULT));", function("video_apply_options"))
+        self.assertIn("shadow_options_set(shadow_setting);", function("video_apply_options"))
         frame = function("gallery_frame")
         for text in ("draw_shadow_volumes();", "draw_shadows();", "gallery_ground_on = gallery_floor;", "shadow_count = shadow_hero_count = ws_hero_count = 0;"):
             self.assertIn(text, frame, text)
@@ -549,7 +549,7 @@ class WiringTests(unittest.TestCase):
         # her ask 2026-10-27 (b5 a10b screenshot): the halos, the inner light and SHADE in the game at OBJECT DETAIL Balanced and up, her approved values from
         # the one table (sh4der_knobs: gallery_ui.h's defaults), no SOLID pass; Performance none of it
         dm = function("draw_models")
-        self.assertIn("const int cortana_fx = CORTANA2 && m->cortana && translucent && hero_tier >= MODEL_TIER_BALANCED && mode != IMPOSTOR_DRAW_FAR && fade >= 1.0f;", dm)
+        self.assertIn("const int cortana_fx = CORTANA2 && m->cortana && translucent && (hero_tier >= MODEL_TIER_BALANCED || cinema_mode || cinematic_on) && mode != IMPOSTOR_DRAW_FAR && fade >= 1.0f;", dm)
         self.assertLess(dm.index("if (cortana_fx) cortana_inner_set(sh4der_knobs());"), dm.index("build_ctx(m, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);"))
         self.assertLess(dm.index("build_ctx(m, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);"), dm.index("if (cortana_fx) cortana_shade_prepare(m, sh4der_knobs(), 0);"))
         after = dm[dm.index("draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);"):]

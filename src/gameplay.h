@@ -460,6 +460,9 @@ typedef struct {
     float actor_muzzle[GP_MAX_ACTORS][3];
     uint32_t actor_muzzle_tick[GP_MAX_ACTORS];
     uint8_t actor_muzzle_weapon[GP_MAX_ACTORS];
+    /* ENEMY HIDE (level.c actor_veil_frame, her decision 2026-10-27; Halo: DCE DEPARTURE): 1 while the renderer hides that actor slot's enemy past OBJECT DISTANCE (not
+     * fighting the player): the player's rays pass through it (hitscan, projectiles, melee fan, aim assist: gameplay_ray_actors, aim.c). Set each frame by level.c. */
+    uint8_t actor_veiled[GP_MAX_ACTORS];
     uint32_t rng, tick, events, dropped_ticks, projectile_serial;
     uint16_t persistent_count, pickup_save_count, persistent_cap;
     float pickup_pack_range;   /* FIREFIGHT (Halo: DCE DEPARTURE): health and shield packs stay resident this far from the player (0: the same range as every pickup), so the bots can see them (level.c) */
@@ -555,6 +558,9 @@ int gameplay_actor_death_done(const gameplay_actor_t *actor);
 /* actor_set_dormant(actor, FALSE) (actors.c:2978-3043): a dormant actor wakes and its become_dormant_timer restarts; an awake one is unchanged
  * (the timer keeps what it counted, as in OpenCE). Callers: damage, the player's magic sight, a command list that moves it (actor_moving.c:2270). */
 static inline void gameplay_actor_wake(gameplay_actor_t *a) { if (a->dormant) { a->dormant = 0; a->dormant_ticks = 0; } }
+/* ENEMY SLEEP (her decision 2026-10-27; Halo: DCE DEPARTURE): an enemy of the player farther than `wu` from the player also wants to be dormant (tick_dormancy: the
+ * same timer, the same exceptions: fighting the player, force active, damage wakes it). 0: off (OpenCE's PVS rule alone; FIREFIGHT, cutscenes). */
+void gameplay_set_awake_range(float wu);
 /* A weaponless Flood form (combat form, infection form, carrier): it fights by melee alone, so it never holds at a firing position and closes in on its
  * target (gameplay.c move_actor, "AI melee"). src/ai.c chases with such a unit (and with any other charging unit, gameplay_actor_charges) instead of sending it to a firing position. */
 int gameplay_actor_melee_only(const gameplay_actor_t *actor);

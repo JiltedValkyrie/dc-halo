@@ -1139,7 +1139,7 @@ float gameplay_ray_actors(const gameplay_t *g, const float origin[3], const floa
     float nearest = limit;
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         const gameplay_actor_t *a = &g->actors[i];
-        if (!a->occupied || a->state == GP_DEAD) continue;
+        if (!a->occupied || a->state == GP_DEAD || g->actor_veiled[i]) continue;   /* the player's reticle: a hidden enemy is not there (ENEMY HIDE) */
         const volume_t v = body_volume(a);
         const float d = body_hit(origin, dir, v.feet, v.height, v.radius, nearest, NULL);
         if (d < nearest) nearest = d;
@@ -1164,7 +1164,7 @@ int gameplay_hitscan_kind(gameplay_t *g, const float origin[3], const float dire
     int hit = -1;
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         gameplay_actor_t *a = &g->actors[i];
-        if (!a->occupied || a->state == GP_DEAD) continue;
+        if (!a->occupied || a->state == GP_DEAD || g->actor_veiled[i]) continue;   /* the player's shot: a hidden enemy is not there (ENEMY HIDE) */
         volume_t v = body_volume(a);
         float d = body_hit(origin, dir, v.feet, v.height, v.radius, nearest, NULL);
         if (d < nearest) { nearest = d; hit = i; }
@@ -2099,7 +2099,7 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
             int hit = -1;
             for (int k = 0; k < GP_MAX_ACTORS; k++) {
                 const gameplay_actor_t *a = &g->actors[k];
-                if (!a->occupied || a->state == GP_DEAD) continue;
+                if (!a->occupied || a->state == GP_DEAD || g->actor_veiled[k]) continue;   /* the player's melee: a hidden enemy is not there (ENEMY HIDE) */
                 volume_t v = body_volume(a);
                 float t = body_hit(origin, dir, v.feet, v.height, v.radius, nearest, NULL);
                 if (t < nearest) { nearest = t; hit = k; }
@@ -2495,7 +2495,7 @@ __attribute__((noinline)) static void find_hit(gameplay_t *g, int owner, int ign
     }
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         const gameplay_actor_t *a = &g->actors[i];
-        if (!a->occupied || a->state == GP_DEAD || i == owner || i == ignore) continue;
+        if (!a->occupied || a->state == GP_DEAD || i == owner || i == ignore || (owner == -1 && g->actor_veiled[i])) continue;   /* the player's projectile passes a hidden enemy (ENEMY HIDE) */
         if (skip_vehicle >= 0 && (a->ai_flags & GP_AI_SEATED) && vehicle_ops && vehicle_ops->seat_of && world && vehicle_ops->seat_of(world->user, i) == skip_vehicle) continue;   /* a rider of the shooter's vehicle */
         int sphere = 0;
         volume_t v = body_volume(a);
@@ -3497,9 +3497,18 @@ static void tick_actor_vitality(gameplay_t *g, gameplay_actor_t *a, int slot) {
  * squad disable_dormant (encounters.c:776) is not in ai.bin. */
 #define GP_DORMANT_TICKS 60     /* actors.c:4030 */
 #define GP_DORMANT_REFRESH 30   /* encounters.c:2300 TICKS_PER_SECOND */
+/* ENEMY SLEEP (Halo: DCE DEPARTURE, her decision 2026-10-27, docs/PERF_NOTES.md): OpenCE's desire is the PVS alone; the Dreamcast adds distance for the player's enemies:
+ * past awake_range from the player an idle one wants to sleep too, so a big open map's far encounters stop thinking. Idle: no target (a far fight with allies goes on: 1:1
+ * gameplay), not seated (a crew follows its vehicle), no goal (a squad the script migrates keeps walking, as OpenCE wakes an actor that starts a move, actor_moving.c:576).
+ * The OpenCE rules on top stay (it may not sleep while fighting the player, damage wakes it, force active never sleeps). */
+static float awake_range;
+void gameplay_set_awake_range(float wu) { awake_range = finite_float(wu) && wu > 0.0f ? wu : 0.0f; }
 static void tick_dormancy(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
     if (!world || !world->coarse_vis) { a->dormant_desire = 0; gameplay_actor_wake(a); return; }   /* no PVS gate: never dormant */
-    if (g->tick % GP_DORMANT_REFRESH == 0) a->dormant_desire = !world->coarse_vis(world->user, -1, slot);
+    if (g->tick % GP_DORMANT_REFRESH == 0)
+        a->dormant_desire = !world->coarse_vis(world->user, -1, slot) ||
+                            (awake_range > 0.0f && enemy_of_player(g, a->faction) && a->target == -2 && !a->goal_valid && !(a->ai_flags & GP_AI_SEATED) &&
+                             distance2(a->pos, g->player_pos) > awake_range * awake_range);
     if (!a->dormant_desire || (a->ai_flags & (GP_AI_FORCE_ACTIVE | GP_AI_BRAINDEAD))) { gameplay_actor_wake(a); return; }   /* braindead: actors.c:3456 */
     if (a->dormant) return;
     if (a->target == -1 && a->last_seen > 0.0f && !g->player.dead) return;   /* it is fighting the player: it may not sleep (the timer keeps its count) */

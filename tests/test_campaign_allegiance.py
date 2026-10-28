@@ -223,7 +223,7 @@ class WiringTests(unittest.TestCase):
             self.assertNotIn(needle, code, needle)
         # the helper's definition and six sites: the four below, object_reach_rule's actor branch (OBJECT DISTANCE: a hostile actor is never faded out, level.c
         # object_reach_rule asks the helper, it compares no faction number) and placement_enemy (a live hostile actor keeps its authored lowest mesh far away)
-        self.assertEqual(code.count("faction_hostile_to_player("), 7)
+        self.assertEqual(code.count("faction_hostile_to_player("), 8)   # + ENEMY HIDE (level.c actor_veil_frame)
         self.assertIn("return gameplay_factions_hostile(&gameplay, faction, GP_HUMAN);", level)
         aim = re.sub(r"/\*.*?\*/", "", read("src/aim.c"), flags=re.S)
         self.assertNotIn("GP_COVENANT", aim)
