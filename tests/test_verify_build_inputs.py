@@ -90,6 +90,7 @@ class Fixture:
             if rel != vbi.PACKAGE_REL:
                 put(r / rel, f"# {rel}\n", OLD)
         put(r / "tools/assets/jiggle_weights.py", "VERSION = 1\n", OLD)
+        put(self.disc / "devmode.bin", b"DEVM" + b"\0" * 2044, OLD)   # the dev flag file every fresh build carries (tools/devmode.py)
         put(r / "tools/assets/body_weights.py", "VERSION = 2\n", OLD)
         put(r / "tools/assets/story_art.py", "# story\n", OLD)
         put(r / "tools/extract-menu-graphics.py", "# menu\n", OLD)
@@ -177,6 +178,12 @@ class VerifyBuildInputsTests(unittest.TestCase):
         for line in bad:   # every failure says how to fix it
             self.assertIn("Fix: ", line)
         return bad
+
+    def test_devmode_flag_is_required_and_must_be_dev(self):
+        (self.fx.disc / "devmode.bin").unlink()
+        self.assertRefused("devmode.bin")
+        (self.fx.disc / "devmode.bin").write_bytes(b"RELS" + b"\0" * 2044)   # a release flag never comes out of a fresh build
+        self.assertRefused("devmode.bin")
 
     def test_clean_fixture_passes_fast_with_no_warning(self):
         t = time.time()
@@ -435,7 +442,7 @@ class BuildWiringTests(unittest.TestCase):
         """make disc may run it under the MSYS2 python (no numpy, no Pillow)."""
         src = (ROOT / "tools/verify_build_inputs.py").read_text(encoding="utf-8")
         imports = {line.split()[1].split(".")[0] for line in src.splitlines() if line.startswith(("import ", "from "))}
-        self.assertLessEqual(imports, {"hashlib", "json", "os", "re", "struct", "subprocess", "sys", "time", "zipfile", "pathlib"})
+        self.assertLessEqual(imports, {"hashlib", "json", "os", "re", "struct", "subprocess", "sys", "time", "zipfile", "pathlib", "devmode"})
 
 
 if __name__ == "__main__":
