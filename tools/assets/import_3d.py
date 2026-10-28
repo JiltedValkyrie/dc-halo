@@ -204,6 +204,32 @@ def resolve_parts(n, path, groups, xfar=False):
     return res
 
 
+def fit_uv(uv, us, vs, label):
+    """The model stores UVs as int16 / 32767 of (u / base map u scale, (1 - v) / base map v scale): the stored value must lie in [-1, 1] (never clipped silently).  A part that sticks out is
+    moved by WHOLE tiles (textures repeat, so it looks the same), one shift for the whole part so seams stay continuous.  -> (uv, (tiles in u, tiles in v)); ImportMaterialError when one
+    part spans more than the range."""
+    out = np.array(uv, np.float64)
+    shift = []
+    for axis, (scale, flip) in enumerate(((us, False), (vs, True))):
+        w = (1.0 - out[:, axis]) if flip else out[:, axis]   # the value that is divided by the scale
+        lo, hi = float(w.min()), float(w.max())
+        if lo >= -scale and hi <= scale:
+            shift.append(0)
+            continue
+        if hi - lo > 2 * scale:
+            raise ImportMaterialError(f"{label}: UV {'uv'[axis]} spans {hi - lo:.3f} (range {lo:.3f}..{hi:.3f}) but the model stores {-scale:g}..{scale:g}: split the part or scale its UVs")
+        k = -int(round((lo + hi) / 2))
+        for cand in (k, k - 1, k + 1):
+            if lo + cand >= -scale and hi + cand <= scale:
+                k = cand
+                break
+        else:
+            raise ImportMaterialError(f"{label}: UV {'uv'[axis]} range {lo:.3f}..{hi:.3f} cannot be moved by whole tiles into {-scale:g}..{scale:g}")
+        shift.append(-k if flip else k)   # the tiles added to the OBJ's own u / v
+        out[:, axis] = out[:, axis] - k if flip else out[:, axis] + k
+    return out, tuple(shift)
+
+
 def check_part(m, n, key, info, pos, uv, tris, path):
     """One resolved part: -> (report row, problems).  info: original_parts()[key]; pos / uv / tris: the welded imported part."""
     import convert_models as cm   # lazy
@@ -219,6 +245,13 @@ def check_part(m, n, key, info, pos, uv, tris, path):
     if not np.isfinite(uv).all():
         problems.append(f"{path.name}: {row['part']} has non-finite UVs")
         return row, problems
+    try:
+        _, tiles = fit_uv(uv, n["base map u scale"] or 1.0, n["base map v scale"] or 1.0, f"{path.name}: {row['part']}")
+    except ImportMaterialError as e:
+        problems.append(str(e))
+        return row, problems
+    if tiles != (0, 0):
+        row["uv_shift_tiles"] = list(tiles)
     if m is None:   # no map data (a host test's stub model): nothing to compare the UVs with
         return row, problems
     g = n["geometries"][key[0]]["parts"][key[1]]
@@ -502,6 +535,8 @@ def model_overrides(m, tag, names, map_id="a10", far=False, arena=False, xfar=Fa
         pos, uv, nrm, tris = weld(obj)
         if not len(tris):
             continue
+        if uv is not None:
+            uv, _ = fit_uv(uv, us, vs, f"{f.name}: G{gi}_P{pi}")
         if len(pos) > 65535:
             raise ValueError(f"{f}: G{gi}_P{pi} has {len(pos)} vertices (max 65535 per part)")
 
@@ -516,7 +551,7 @@ def model_overrides(m, tag, names, map_id="a10", far=False, arena=False, xfar=Fa
                 out["n"] = np.clip(np.rint(nrm / np.where(nl > 0, nl, 1) * 127), -127, 127).astype(np.int8)
             else:
                 out["n"] = v["n"][near]
-            if uv is not None:
+            if uv is not None:   # fit_uv has already moved the part by whole tiles into the stored range (check_part reported it), so the clip below never bites
                 out["uv"] = np.clip(np.rint(np.stack([uv[:, 0] / us, (1.0 - uv[:, 1]) / vs], -1) * 32767), -32768, 32767).astype(np.int16)
             else:
                 out["uv"] = v["uv"][near]
