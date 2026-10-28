@@ -172,7 +172,7 @@ def machines(models, name):
     count = struct.unpack_from("<I", pl, 4)[0]
     out = []
     for k in range(count):
-        row = pl[8 + 32 * k:8 + 32 * k + 32]
+        row = pl[8 + 48 * k:8 + 48 * k + 48]
         tag = struct.unpack_from("<I", row, 0)[0]
         if row[28] == 5 and tag in models.table:
             out.append((k, tag, struct.unpack_from("<3f", row, 4), rotation(*struct.unpack_from("<3f", row, 16))))

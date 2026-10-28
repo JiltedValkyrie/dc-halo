@@ -97,7 +97,7 @@ int main(int argc, char **argv) {
     assert(!memcmp(pak, "DCAP", 4));
     memcpy(&pak_count, pak + 4, 4);
     pak_table = (const uint32_t *)(pak + 8);
-    graph_t marine_graph = graph_of(1308), pilot_graph = graph_of(1305), no_damage = pilot_graph;
+    graph_t marine_graph = graph_of(%(marine_antr)d), pilot_graph = graph_of(1305), no_damage = pilot_graph;
     CHECK(marine_graph.has_damage && !pilot_graph.has_damage);
     model_t table[3] = { { 347, &marine_graph, (void *)1 }, { 1299, &pilot_graph, (void *)1 }, { 5000, &no_damage, (void *)1 } };
     models = table; model_count = 3;
@@ -360,7 +360,9 @@ class PlacedBodiesHarness(unittest.TestCase):
         graph = re.search(r"^typedef struct graph \{.*?\} graph_t;", source, re.M | re.S)
         self.assertIsNotNone(graph)
         blend = sliced(source, "static corpse_pool_t corpse_pool;", "/* The weapon overlay an actor shows")
+        marine_antr = json.loads((A30 / "anims.json").read_text(encoding="utf8"))["graph characters\\marine\\marine"]["antr_tag"]   # the baked marine graph (398 in the current bake; 1308 was an older tag layout)
         harness = HARNESS % {
+            "marine_antr": marine_antr,
             "graph_typedef": graph.group(),
             "corpse_state": blend + "static uint32_t corpse_frame;",
             "placed_state": sliced(source, "/* Scenario bipeds placed dead (OpenCE units.c:4731 unit_place", "#define PLACED_SETTLE_FRAMES 3") + "#define PLACED_SETTLE_FRAMES 3\nstatic float cam[3];",
@@ -538,7 +540,7 @@ class A30ScriptCreatedScenery(unittest.TestCase):
         for bsp in ("a30_a", "a30_b"):
             data = (A30 / "bsp" / f"{bsp}.pl").read_bytes()
             count = struct.unpack_from("<I", data, 4)[0]
-            placements[bsp] = [struct.unpack_from("<I6fBBH", data, 8 + 32 * i) for i in range(count)]
+            placements[bsp] = [struct.unpack_from("<I6fBBH", data, 8 + 48 * i) for i in range(count)]
         scenery = inv["scenery"]
         names = {n["name"]: n for n in inv["object names"]}
         objects = (A30 / "campaign/objects.bin").read_bytes()

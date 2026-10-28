@@ -109,7 +109,7 @@ int main(void) {
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
             cfile, executable = path / "level_regression.c", path / "level_regression.exe"
-            cfile.write_text(harness + defines + "\n" + "\n".join(functions) + cases)
+            cfile.write_text(harness + defines + "\nstatic float floor_below_in(float x, float y, float zmax, int cluster);\n" + "\n".join(functions) + cases)
             subprocess.run([gcc, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra",
                             "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"), str(cfile),
                             str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"),
