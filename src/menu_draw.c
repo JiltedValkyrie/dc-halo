@@ -285,13 +285,13 @@ static const char *const wall_levels[] = { "< OFF >", "< CHROME >", "< TINTED CH
 static const char *const wall_notes[] = { "No shine; glass is only tinted.",
                                           "Chrome slides on metal walls and on glass.",
                                           "Chrome tinted by each map's colour, on twice as many walls, plus glass chrome.",
-                                          "Halo's real reflection maps on walls and glass.",
+                                          "Halo's real reflection maps on walls and glass, in cutscenes; in play tinted chrome.",
                                           "Chrome on all glass only, no wall shine." };
 static const char *const vehicle_levels[] = { "< OFF >", "< CHROME, YOURS >", "< REAL, NEAR >", "< REAL, ALL >" };
 static const char *const vehicle_notes[] = { "No shine on vehicle bodies.",
                                              "Chrome on the vehicle you ride.",
-                                             "Real maps on yours and vehicles in reach.",
-                                             "Real maps on every vehicle." };
+                                             "Real maps on yours and vehicles in reach, in cutscenes; in play chrome on yours.",
+                                             "Real maps on every vehicle, in cutscenes; in play chrome on yours." };
 static const char *const armour_levels[] = { "< OFF >", "< VISOR >", "< FINE VISOR, FOES >", "< FULL ARMOUR >" };
 static const char *const armour_notes[] = { "No shine on the Chief's visor.",
                                             "Visor shine on its base mesh.",

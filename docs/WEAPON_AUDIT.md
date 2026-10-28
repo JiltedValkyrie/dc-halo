@@ -841,7 +841,7 @@ a10 values: pistol jpt 40 / 50-60, 45 frames, key frame 4 (34 ticks, the blow on
 ## Grenade sounds (2026-10-19)
 
 Confirmed in OpenCE:
-- Throw: `units/units.c:4575 unit_throw_grenade_begin` plays the matg grenade's `throwing effect` at the thrower (`weaponsrag grenade\effects	hrow` -> `throwgren`; the plasma grenade uses the same sound).
+- Throw: `units/units.c:4575 unit_throw_grenade_begin` plays the matg grenade's `throwing effect` at the thrower (`weapons\frag grenade\effects	hrow` -> `throwgren`; the plasma grenade uses the same sound).
 - Pickup: `items/equipment.c:64 equipment_handle_pickup` plays the equipment's `pickup sound` unspatialized at volume 1 (`grenade_ammo`, `grenade_plas_ammo`).
 - Bounce: `items/projectiles.c:1685-1722` (`projectile_collision`) plays the material response's default (or potential) effect when the impact velocity is above 1/120; frag has dirt / metal / energy / water sounds, plasma has dirthits / med_splash.
 - Detonation started (plasma, `detonation started` effect `dirthits`): `projectiles.c:1713`, once the grenade stops or sticks and its timer is not yet running.

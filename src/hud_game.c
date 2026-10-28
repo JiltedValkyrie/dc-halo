@@ -45,6 +45,7 @@ static uint32_t wphi_empty = HUD_NONE;                   /* ui\hud\empty: hudg d
 static const char *fail_reason;
 static uint32_t grhi_plasma_tag = HUD_NONE;   /* matg grenades[1].hud interface: ui\hud\plasma_flare */
 static uint32_t unhi_tag = HUD_NONE, grhi_tag = HUD_NONE, digits_tag = HUD_NONE, hudg_tag = HUD_NONE;
+static uint32_t sniper_bars_tag = HUD_NONE, sniper_caption_tag = HUD_NONE;   /* drawn as generated shapes / text, never uploaded (sniper_bars_draw, sniper_caption_draw) */
 static int help_flash_on, help_flash_start;
 static uint32_t help_text_tag = HUD_NONE;
 static uint32_t custom_names_tag = HUD_NONE;   /* levels\<map>\custom_object_names (ustr): the scenario's custom names, a control's custom_device prompt */
@@ -306,9 +307,79 @@ static void draw_pips(const meter_t *mt, int above, int up_to, const float x[4],
     prof_us[HUD_PROF_PIPS] += (uint32_t)(timer_us_gettime64() - pip_t0);   /* inside the render sections too: a share of them, not extra */
 }
 
+/* The sniper's zoomed bars and its TARGET labels without their bitmaps (her decision 2026-10-27: 122 KB of VRAM on a30 / a50 / b40 / c40 / d20; docs/HUD.md
+ * "Sniper scope bars and labels"). OpenCE draws them as wphi crosshair items (interface/hud_weapon.c crosshairs_draw :960, item loop :1013-1322): the bars are crosshair
+ * [2], AIM, NOT_A_SPRITE (:1065, the bitmap is the item's sequence index, :1232-1234), NOT_ON_DEFAULT_ZOOM (:1048-1052), tint 0x78000000; the labels crosshair [5], a
+ * sprite with FLASHES (:1080-1094: the flash colour only at an autoaim lock). The port keeps those gates and placements (hud_layout.c) and replaces the texels: the
+ * shapes below are the bitmaps' own, measured in their original texels (64x256 tick bars, 128x8 lines, 8x128 stalk; the tint is black, so only the texel alpha
+ * shows), drawn as flat alpha-blended quads at alpha = tint alpha x texel alpha. Dreamcast departure (VRAM): exact texel edges and the slab's white bevel are not
+ * reproduced; the labels are the HUD's small font, not the bitmap's lettering. */
+static const pvr_poly_hdr_t *blend_header(void);
+static void sniper_rect(const float x[4], const float y[4], float w, float h, float tx0, float ty0, float tx1, float ty1, uint32_t argb) {
+    float qx[4], qy[4];
+    for (int i = 0; i < 4; i++) {   /* top left, top right, bottom left, bottom right (hud_quad) */
+        const float u = ((i & 1) ? tx1 : tx0) / w, v = ((i & 2) ? ty1 : ty0) / h;
+        qx[i] = x[0] + (x[1] - x[0]) * u + (x[2] - x[0]) * v;
+        qy[i] = y[0] + (y[1] - y[0]) * u + (y[2] - y[0]) * v;
+    }
+    quad_verts(qx, qy, 0, 0, 0, 0, argb, argb);
+}
+static uint32_t sniper_alpha(uint32_t tint, unsigned texel_alpha) {
+    return ((((tint >> 24) & 0xffu) * texel_alpha / 255u) << 24) | (tint & 0x00ffffffu);
+}
+static void sniper_bars_draw(const hud_draw_t *d, unsigned data_index) {
+    unsigned w, h;
+    if (!level_hud_size(d->bitmap, data_index, &w, &h)) return;
+    float x[4], y[4];
+    hud_quad(d, (float)w, (float)h, x, y);
+    const uint32_t tint = hud_color_alpha(d->argb);
+    if (((tint >> 24) & 0xffu) < 2u) return;
+    pvr_prim((void *)blend_header(), sizeof(pvr_poly_hdr_t));
+    const float W = (float)w, Hh = (float)h;
+    if (data_index <= 1) {   /* the tick bars, 64 x 256: a slab cols 26..37 rows 36..219 with chamfered ends, 17 ticks 2 rows tall; d1 is d0 mirrored (ticks face out) */
+        static const uint8_t ticks[17] = { 54, 64, 72, 82, 90, 100, 108, 118, 126, 136, 144, 154, 162, 172, 180, 190, 198 };
+        const int m = data_index == 1;
+        const float sx = W / 64.0f, sy = Hh / 256.0f;
+        #define SX(c) (m ? (64.0f - (c)) * sx : (c) * sx)
+        const uint32_t slab = sniper_alpha(tint, 136), tick = sniper_alpha(tint, 119);
+        sniper_rect(x, y, W, Hh, m ? SX(38) : SX(26), 52 * sy, m ? SX(26) : SX(38), 204 * sy, slab);
+        for (int e = 0; e < 2; e++) {   /* the chamfers: 16 rows each, two steps wide */
+            const float y0 = e ? 204 : 36, y1 = e ? 220 : 52;
+            sniper_rect(x, y, W, Hh, m ? SX(38) : SX(32), y0 * sy, m ? SX(32) : SX(38), y1 * sy, slab);
+            sniper_rect(x, y, W, Hh, m ? SX(32) : SX(26), (e ? y0 : y0 + 8) * sy, m ? SX(26) : SX(32), (e ? y1 - 8 : y1) * sy, slab);
+        }
+        for (int t = 0; t < 17; t++)
+            sniper_rect(x, y, W, Hh, m ? SX((t & 1) ? 62 : 56) : SX(50), ticks[t] * sy, m ? SX(50) : SX((t & 1) ? 62 : 56), (ticks[t] + 2) * sy, tick);
+        #undef SX
+    } else if (data_index <= 3) {   /* the side lines, 128 x 8: a bright 1 row line cols 0..91 on row 3 and a soft block cols 0..39 rows 1..5; d3 is d2 mirrored */
+        const int m = data_index == 3;
+        const float sx = W / 128.0f, sy = Hh / 8.0f;
+        #define LX(c) (m ? (128.0f - (c)) * sx : (c) * sx)
+        const uint32_t block = sniper_alpha(tint, 78), line = sniper_alpha(tint, 178);
+        sniper_rect(x, y, W, Hh, m ? LX(40) : LX(0), 1 * sy, m ? LX(0) : LX(40), 3 * sy, block);
+        sniper_rect(x, y, W, Hh, m ? LX(40) : LX(0), 4 * sy, m ? LX(0) : LX(40), 6 * sy, block);
+        sniper_rect(x, y, W, Hh, m ? LX(92) : LX(0), 3 * sy, m ? LX(0) : LX(92), 4 * sy, line);
+        #undef LX
+    } else {   /* the stalk, 8 x 128: solid cols 1..5 rows 80..127, a faint col 3 rows 28..79 */
+        const float sx = W / 8.0f, sy = Hh / 128.0f;
+        sniper_rect(x, y, W, Hh, 1 * sx, 80 * sy, 6 * sx, 128 * sy, sniper_alpha(tint, 153));
+        sniper_rect(x, y, W, Hh, 3 * sx, 28 * sy, 4 * sx, 80 * sy, sniper_alpha(tint, 19));
+    }
+}
+static void sniper_caption_draw(const hud_draw_t *d) {
+    const uint32_t c = hud_color_alpha(d->argb);
+    if (((c >> 24) & 0xffu) < 8u) return;   /* the tag's off colour is alpha 1: nothing to see until the lock */
+    float x[4], y[4];
+    hud_quad(d, 128.0f, 32.0f, x, y);   /* sequence 0: the top 128 x 32 of the 128 x 128 bitmap */
+    hud_small_text(x[0], y[0] + 1.0f, "TARGET DISTANCE:", c);   /* the tag's lock colour with its alpha (0x78): never brighter than OpenCE */
+    hud_small_text(x[0], y[0] + 13.0f, "TARGET ELEVATION:", c);
+}
+
 /* hud_draw_bitmap_internal :1548 on the PVR. Colour alpha 0 in a tag means "unused" (docs/HUD.md). */
 static void sink_draw(void *user, const hud_draw_t *d) {
     (void)user;
+    if (d->bitmap == sniper_bars_tag && d->sequence < 0) { sniper_bars_draw(d, (unsigned)(d->frame < 0 ? 0 : d->frame)); return; }
+    if (d->bitmap == sniper_caption_tag) { sniper_caption_draw(d); return; }
     unsigned data_index, w, h;
     float u0 = 0, v0 = 0, u1 = 1, v1 = 1;
     int sp = -1;
@@ -416,6 +487,8 @@ int hud_game_ready(void) {
     grhi_plasma_tag = find_tag("ihrg", "ui\\hud\\plasma_flare");
     digits_tag = find_tag("#duh", "ui\\hud\\counter");
     hudg_tag = find_tag("gduh", "ui\\hud\\default");
+    sniper_bars_tag = find_tag("mtib", "ui\\hud\\bitmaps\\sniper\\sniper_scope_crosshairs2");
+    sniper_caption_tag = find_tag("mtib", "ui\\hud\\bitmaps\\sniper\\caption");
     for (unsigned k = 0; k < WPN_TYPES; k++) {
         uint32_t tag = weapon_def(k)->hud_interface;
         wphi_for[k] = tag == WPN_NONE ? HUD_NONE : tag;

@@ -465,7 +465,7 @@ OpenCE has no Firefight, no downed state and no bots. What the code does (`src/f
   barrier's list, no texture, no VRAM. Sound: OpenCE's shield recharge clip (`sound\sfx\ui\shield_charge`, hud_unit.c:435-468 -> hud_sounds.c:55) while someone revives, once louder when it is done. (The health pack makes no sound in the
   port, so there is none to reuse.)
 - **Colours** (2026-10-25): REEF is Blue, KILN Red, QUILL White. The Chief's armour base map is baked once more per colour from the UNTINTED map with the same gain and saturation as the player's own olive bake
-  (`convert_bitmaps.py apply_tint`; `CHIEF_BOT_COLOURS`), as copies at data indices 0xC0 + 45 .. 47 of the armour bitmap (`characters\cyborgitmaps\cyborg`, 23.9 KB each, the first person hands
+  (`convert_bitmaps.py apply_tint`; `CHIEF_BOT_COLOURS`), as copies at data indices 0xC0 + 45 .. 47 of the armour bitmap (`characters\cyborg\bitmaps\cyborg`, 23.9 KB each, the first person hands
   excluded), only on the maps FIREFIGHT hosts (`CHIEF_BOT_MAPS`: b30, d40 and ffmaw, which is a copy of d40's files, and d20). The cyborg is a step 2 change colour model (`convert_models.py CC_BITMAP_MODELS`), so its
   armour shader carries the copy flag; the player's own Chief is an actor-less placement and never picks a copy. `cc_colour_prepare` gives a bot placement (`placement_t.bot`) the copy row of its slot
   (`FF_BOT_CC_ROW0`). The copies obey the existing VRAM guard (a refused copy keeps the olive base map). **Needs a rebuild of bitmaps.pak and models.pak of b30 and d40** (`convert_bitmaps.py`, `convert_models.py`, then the stage);

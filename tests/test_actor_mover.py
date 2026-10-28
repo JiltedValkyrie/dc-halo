@@ -245,7 +245,7 @@ class LevelGlueTests(unittest.TestCase):
         # 03_mover_wedge: the .dcm is the FIRST of the loads that can be left out (right after the collision tables, before the models, the cards and the shadow proxies): the mover is never
         # declined for RAM (no heap probe), our additions degrade instead (1:1 gameplay); only a failed allocation declines it
         self.assertLess(LEVEL.index("amove_load(path));"), LEVEL.index("if (load_models(name) < 0)"))
-        self.assertLess(LEVEL.index("amove_load(path));"), LEVEL.index("chunk_order = malloc((counts[2] + 1) * sizeof(chunk_key_t));"))
+        self.assertLess(LEVEL.index("render_buffers_alloc(max_chunk_vertices > max_part_vertices ? max_chunk_vertices : max_part_vertices)"), LEVEL.index("amove_load(path));"))   # 2026-10-27: the render buffers right after the BSP, before the mover and every optional load
         self.assertIn("amove_set_heap_probe(NULL);", LEVEL)
         self.assertIn("size_t free_ram=sys_free_ram();", LEVEL)
         unload = LEVEL.index("amove_unload();   /* borrows the collision tables: before coll_free */")
