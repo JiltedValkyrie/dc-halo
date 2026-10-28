@@ -278,7 +278,7 @@ static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "<
 /* Value names say what the value does (user 2026-10-21); the notes say what an option does, never what it costs: the pips on the card are the cost (user 2026-10-24) */
 static const char *const levels[] = { "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* Halo's own LOD names */
 static const char *const level_notes[] = { "The simplest gameplay models; things past 37 m turn into flat cards. Cutscenes use CUTSCENE DETAIL. The Chief changes on resume, other characters on the next load.",
-                                           "LOW character models in gameplay; small far things turn into flat cards. Only 2 enemies keep the near model: your aim target, then the nearest in view. On Halo every enemy keeps LOW. Cutscenes use CUTSCENE DETAIL. Hands stay MEDIUM. Other characters change on the next load.",
+                                           "LOW character models in gameplay; small far things turn into flat cards. Only 2 enemies at a time get the sharper model: your aim target, then the nearest in view. On Halo every enemy keeps LOW. Cutscenes use CUTSCENE DETAIL. Hands stay MEDIUM. Other characters change on the next load.",
                                            "Rounder, sharper models up close. Cortana glows. The Chief changes on resume, other characters on the next load.",
                                            "The sharpest, roundest Chief and models up close. Cortana glows. The Chief changes on resume, other characters on the next load." };
 static const char *const wall_levels[] = { "< OFF >", "< CHROME >", "< TINTED CHROME >", "< REAL MAP >", "< GLASS ONLY >" };   /* by stored value (menu.h) */
