@@ -318,6 +318,7 @@ void video_firefight_profile(const video_t *saved, int rate60, video_t *out);
 typedef struct {
     menu_page_t page;
     uint8_t run_active;  /* session only: the pause menu's SETTINGS pages are open over an OUTPOST / FIREFIGHT run (level.c firefight_overlay_frame): the MAIN MENU lists no VIDEO row then (her ask 2026-10-26) */
+    uint8_t code_pos;    /* the title's DEBUG MODE code: steps matched so far (menu.c update) */
     uint8_t main_seen;   /* the campaign_active the MAIN MENU's rows were last laid out for (menu_main_rows): the cursor follows its row when it changes */
     int main_row, settings_row, controls_row, video_row, video_tab, campaign_row;   /* video_row: the row within the video_tab */
     int pause_row, debug_info, god_mode; /* diagnostics persistent; god mode is session-only. debug_info: 0 off, 1 simple, 2 verbose, 3 assets, 4 Foggy Hill, 5 KOS */

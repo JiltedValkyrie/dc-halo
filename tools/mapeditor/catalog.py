@@ -142,7 +142,6 @@ class Entity:
     cutscene_hidden: bool = False    # actors / placements: profile cutscene_hidden (a cutscene does not draw it)
     offset: tuple = (0.0, 0.0, 0.0)  # actors / placements: profile offset in wu, ALREADY added to position by State.resolve
     yaw_offset: int = 0              # actors / placements: profile yaw_offset in degrees, ALREADY added to rotation[0] by State.resolve
-    halo: "dict | None" = None       # placements only: profile glow disc (cp.normalize_halo's dict), or None
     marker: object = None           # gameplay entities (source 'gameplay'): tools/mapeditor/gameplay.py Marker
     full_detail: bool = False        # a hero model or a cutscene movie star: the game always draws its high version
 
@@ -1369,8 +1368,7 @@ class Catalog:
         """The cutscenes: none when the map has no campaign/cinematics.bin (a30, a50: only the BSP levels list)."""
         if not self.paths.file("campaign/cinematics.bin").exists():
             return []
-        held = self.cinematics.scenes   # a map's bin holds only its own scenes (a30: 1, c40: 1): a saved or listed slot past them has no timeline
-        return [name for i, name in enumerate(F.EDITOR_SCENES) if i < len(held) and held[i][1] > 0]
+        return list(F.EDITOR_SCENES)
 
     @_locked
     def timeline(self, scene, source_defaults=True):

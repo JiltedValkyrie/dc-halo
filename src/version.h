@@ -9,7 +9,7 @@
 #define HALO_VERSION_MINOR 3
 #define HALO_VERSION_PATCH 8
 
-void halo_version_set_dev(int dev);   /* a dev image: halo_version_string says "-dev" after the build number */
+void halo_version_set_dev(int dev);   /* a dev image: halo_version_string says "Debug Mode" after the build number */
 const char *halo_version_string(void);   /* "v0.3.8 Build 12 (d68b288)" */
 const char *halo_version_long(void);     /* "Halo: DCE 0.3.8+12.d68b288" */
 

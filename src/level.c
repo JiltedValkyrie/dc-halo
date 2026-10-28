@@ -12237,7 +12237,7 @@ static float object_reach_rule(const model_t *m, const placement_t *pl, int *fad
     /* A static row with its own .pl draw distance (placement_t.cull, the editor's): faded over the last REACH_FADE of it instead of cut (2026-10-27). */
     if (pl->cull && pl->actor < 0 && !pl->cinema_anim && !pl->corpse && !pl->vehicle && !pl->seated && !placement_may_card(m, pl)) {
         *fades = 1;
-        return (float)pl->cull * CULL_UNIT;   /* the editor's Visible up to, past MODEL_FAR too (2026-10-28: the a30 bridge, a machine, popped at 15 wu; OpenCE has no object reach, render_objects.c) */
+        return shz_fminf((float)pl->cull * CULL_UNIT, MODEL_FAR);   /* never farther than the old MODEL_FAR cut: a fade, not a longer campaign reach */
     }
     return 0.0f;
 }

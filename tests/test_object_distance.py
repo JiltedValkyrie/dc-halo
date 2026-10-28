@@ -160,7 +160,6 @@ int main(void) {
         assert(near(placement_reach(&m, &dev, 0), MODEL_FAR) && near(placement_reach(&m, &dev, 1), MODEL_FAR));
         cinema_mode = 1; assert(object_reach_rule(&m, &dev, &fades) == 0.0f && !fades); cinema_mode = 0;
         placement_t dcull = dev; dcull.cull = 55; assert(near(object_reach_rule(&m, &dcull, &fades), 5.5f) && fades);
-        placement_t dfar = dev; dfar.cull = 300; assert(near(object_reach_rule(&m, &dfar, &fades), 30.0f) && near(placement_reach(&m, &dfar, 0), 30.0f) && fades);   /* 2026-10-28: Visible up to is not capped at MODEL_FAR (12 here) */
         placement_t dcard = dev; dcard.representation = 2; assert(object_reach_rule(&m, &dcard, &fades) == 0.0f && !fades);
     }
     /* enemy ships (user ruling 2026-10-21): OpenCE's z_far (map_far, past the shortened far clip), no fade (a fogged far card by then), crewed or not;

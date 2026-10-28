@@ -59,6 +59,8 @@ numbered image, patches the copy's devmode.bin to `RELS` in every ISO volume of 
 copy to verify and prints its sha256. An existing `out/halo-dce.cdi` is moved aside to `out/halo-dce-promoted-<date>.cdi` first (never deleted, never overwritten); the numbered
 original stays byte for byte as built. `--dry-run` only reports where the flag sits.
 
+A release player can still turn the debug menu on for one session (her ask 2026-10-28, so issues can be reported): on the PRESS START title, UP UP DOWN DOWN UP UP UP UP (keyboard: arrows). The last UP plays the accept sound and the title stays; START then goes on as usual and "Debug Mode" shows next to the build. A wrong press starts the code over; it works on the title only, and the next boot is a release again (`src/menu.c` update, `tests/menu_test.c`).
+
 ## Build number rules
 
 - It is a plain decimal, no leading zeros, no separators: `1`, `12`, `103`.

@@ -516,6 +516,20 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (pressed & (INPUT_ACCEPT | INPUT_BACK)) { m->load_error[0] = 0; return (pressed & INPUT_ACCEPT) ? MENU_ACCEPT : MENU_BACK; }
         return MENU_SILENT;
     }
+    if (m->page != PAGE_TITLE) m->code_pos = 0;
+    else if (!menu_dev_image && pressed) {   /* DEBUG MODE unlock (DEPARTURE, not OpenCE; her ask 2026-10-28, so a release player can report issues): the code on the PRESS START screen only. One new press a step; a wrong press starts over (and counts as the first step when it is one). The last UP plays the accept sound and stays on the title (no START in the code: the player presses it once, to go on). Session only: the next boot is a release again. */
+        static const unsigned code[] = { INPUT_UP, INPUT_UP, INPUT_DOWN, INPUT_DOWN, INPUT_UP, INPUT_UP, INPUT_UP, INPUT_UP };
+        const unsigned steps = (unsigned)(sizeof(code) / sizeof(code[0]));
+        if (pressed == code[m->code_pos]) {
+            if (++m->code_pos == steps) {
+                m->code_pos = 0;
+                menu_dev_image = 1;   /* main.c then puts "Debug Mode" next to the build (halo_version_set_dev) */
+                return MENU_ACCEPT;
+            }
+            return MENU_SILENT;
+        }
+        m->code_pos = pressed == code[0] ? 1 : 0;
+    }
     if (m->main_seen != (uint8_t)main_mode(m)) {   /* the campaign started or ended since the MAIN MENU was laid out: the cursor stays on its row (CAMPAIGN if that row is gone) */
         const int id = main_id_for(m->main_seen, m->main_row);
         m->main_seen = (uint8_t)main_mode(m);
