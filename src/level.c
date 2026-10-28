@@ -4730,7 +4730,8 @@ static struct { uint16_t tag; int16_t model; } held_extra[HELD_EXTRA_MAX];
 static unsigned held_extra_count;
 /* A thrown grenade is a card of its equipment model (weapon_grenade()->model, docs/IMPOSTORS.md grenades), -1 none: the old dark ball / blue glow stays. */
 static int16_t grenade_models[2] = { -1, -1 };
-typedef struct { uint16_t model; int16_t actor; float pos[3], r[9]; } held_card_t;   /* actor: the holder's gameplay actor, -1 none (a drop, the player's seat, a cutscene hand) */
+typedef struct { uint16_t model; int16_t actor; float pos[3], r[9]; uint8_t lod; } held_card_t;   /* actor: the holder's gameplay actor, -1 none (a drop, the player's seat, a cutscene hand);
+                                                                                                    * lod: the map editor's per-placement LOD of the carrier (PLACEMENT_LOD_*, draw_weapon_mesh) */
 static held_card_t held_cards[GP_MAX_ACTORS + GP_MAX_PICKUPS];   /* the actors' weapons, then the dropped ones (draw_held_cards) */
 static uint32_t held_count;
 static int player_foot_placement = -1;   /* FIREFIGHT third person: the player's own body on foot this frame (firefight_player_body), -1 none: it holds his weapon (capture_player_held) */
@@ -12483,8 +12484,10 @@ static void capture_held(const model_t *m, const placement_t *pl, const anim_mat
     else local = m->hand_local;
     anim_mat_mul(&place, &local, &world);
     held_card_t *h = &held_cards[held_count++];
+    h->lod = PLACEMENT_LOD_AUTO;
     h->model = (uint16_t)w;
     h->actor = pl->actor;
+    h->lod = (uint8_t)placement_lod(pl);   /* the map editor's LOD of the carrier (campaign spawn flags / .pl byte 29) */
     memcpy(h->pos, world.elem + 9, 12);
     shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)h->r);   /* column-major -> row-major */
     held_muzzle_capture(&models[w], &world, skin != NULL, pl->actor, a->weapon);
@@ -12507,6 +12510,7 @@ static void capture_player_held(model_t *m, const placement_t *pl, const anim_ma
     else local = m->hand_local;
     anim_mat_mul(&place, &local, &world);
     held_card_t *h = &held_cards[held_count++];
+    h->lod = PLACEMENT_LOD_AUTO;
     h->model = (uint16_t)w;
     h->actor = -1;
     memcpy(h->pos, world.elem + 9, 12);
@@ -12542,6 +12546,7 @@ static void capture_bot_held(model_t *m, const placement_t *pl, const anim_mat_t
     else local = m->hand_local;
     anim_mat_mul(&place, &local, &world);
     held_card_t *h = &held_cards[held_count++];
+    h->lod = PLACEMENT_LOD_AUTO;
     h->model = (uint16_t)w;
     h->actor = b->actor;
     memcpy(h->pos, world.elem + 9, 12);
@@ -12560,8 +12565,10 @@ static void capture_held_card(const model_t *m, const placement_t *pl) {
 static void capture_cine_held(const placement_t *pl) {
     if (held_count >= GP_MAX_ACTORS) return;
     held_card_t *h = &held_cards[held_count++];
+    h->lod = PLACEMENT_LOD_AUTO;
     h->model = pl->model;
     h->actor = -1;
+    h->lod = (uint8_t)placement_lod(pl);   /* the cutscene weapon object's own OP_LOD (the dce-map-editor per-actor LOD) */
     memcpy(h->pos, pl->pos, sizeof(h->pos));
     memcpy(h->r, pl->r, sizeof(h->r));
 }
@@ -12693,6 +12700,7 @@ static void xfar_draw(const model_t *m, const placement_t *pl, float dist2, int 
     draw_alpha = 255;
 }
 
+static int campaign_gun_model(const model_t *m);
 static void draw_models(int translucent) {
     uint32_t n = 0;
     if (!translucent) {
@@ -12966,6 +12974,8 @@ static void draw_models(int translucent) {
         }
         if (mode == IMPOSTOR_DRAW_NEAR && m->low_pinned && !cinema_mode)
             mode = IMPOSTOR_DRAW_FAR;   /* LOW PINNED (the a30 crashed lifepod at Balanced): its far mesh at every distance */
+        if (mode == IMPOSTOR_DRAW_NEAR && !gallery_on && campaign_gun_model(m))
+            mode = IMPOSTOR_DRAW_FAR;   /* NO GUN CARDS (her b7 boot): a placed or cutscene gun is its lowest geometry at every distance, in gameplay and baked cutscenes */
         if (mode == IMPOSTOR_DRAW_NEAR && ff_lowest_tier(pl))
             mode = IMPOSTOR_DRAW_FAR;   /* OUTPOST / FIREFIGHT (her ruling 2026-10-26): props, pickups and vehicles always draw their lowest tier, the OBJECT DETAIL slider is ignored for them; a prop's lowest tier is the arena tier of models_a.pak (one geometry of at most 100 triangles, or her hand cut) when it has one */
         if (mode == IMPOSTOR_DRAW_NEAR && firefight_mode && m->ff_low_far && !cinema_mode)   /* FIREFIGHT only: a resident retry after it never draws a campaign Elite as its far mesh */
@@ -13273,7 +13283,7 @@ static int emit_card(const impostor_t *im, unsigned first_cell, const pvr_poly_h
  * placement rotation r (row-major, as held_card_t.r). Its textures upload lazily (texture_for_scope) from the slack fit_room leaves. Far past
  * WEAPON_MESH_NEAR it takes the model's low geometry. A model with no textures resident draws nothing for those parts (draw_regions). */
 #define WEAPON_MESH_NEAR 14.0f
-static void draw_weapon_mesh(int w, const float pos[3], const float r[9]) {
+static void draw_weapon_mesh(int w, const float pos[3], const float r[9], int lod) {
     if (w < 0 || w >= (int)model_count || verts_left <= 12) return;
     const model_t *m = &models[w];
     if (!m->data) return;
@@ -13290,7 +13300,12 @@ static void draw_weapon_mesh(int w, const float pos[3], const float r[9]) {
     pose_cull.on = 0;
     draw_part_missing = 0;
     draw_fade = 0.996f;
-    draw_regions(m, dx * dx + dy * dy + dz * dz > WEAPON_MESH_NEAR * WEAPON_MESH_NEAR, 1, 0);
+    /* her b7 boot (2026-10-28, the x10 hangar marines with the 970 polygon rifle): in the campaign, gameplay and baked cutscenes alike, a third person gun is its
+     * lowest geometry at every distance (rifle 36 triangles, pistol 40, ...; a model without one, the rocket launcher and the sword, keeps its only mesh: draw_regions);
+     * OUTPOST / FIREFIGHT keep WEAPON_MESH_NEAR. The first person weapon and the ONI DATABASE never come here. */
+    /* her follow-up (2026-10-28): the map editor wins: its per-placement LOD of the carrier (held_card_t.lod) HIGH draws the near mesh, LOW the low one; AUTO the default above */
+    const int low = firefight_mode ? dx * dx + dy * dy + dz * dz > WEAPON_MESH_NEAR * WEAPON_MESH_NEAR : lod != PLACEMENT_LOD_HIGH;
+    draw_regions(m, low, 1, 0);
     draw_fade = 0.0f;
 }
 
@@ -13324,6 +13339,7 @@ static void draw_held_cards(uint32_t argb) {
         float dx = p->pos[0] - cam[0], dy = p->pos[1] - cam[1];
         if (w < 0 || dx * dx + dy * dy > DROPPED_WEAPON_REACH * DROPPED_WEAPON_REACH) continue;
         held_card_t *h = &held_cards[held_count++];
+        h->lod = PLACEMENT_LOD_AUTO;
         static const float flat[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
         h->model = (uint16_t)w;
         h->actor = -1;
@@ -13343,7 +13359,7 @@ static void draw_held_cards(uint32_t argb) {
             const float mx = h->pos[0] - cam[0], my = h->pos[1] - cam[1], mz = h->pos[2] - cam[2];
             if (mx * mx + my * my + mz * mz > FF_HELD_MESH_REACH * FF_HELD_MESH_REACH) continue;   /* NO GUN CARDS: the campaign's gun meshes stop at FIREFIGHT's reach too (the rocket launcher has no low geometry) */
             sh4der_phase = h->actor >= 0 ? 57u * (uint32_t)h->actor : 0u;   /* SH4DER-DC: each holder's sword out of step with the squad's */
-            draw_weapon_mesh(h->model, h->pos, h->r);
+            draw_weapon_mesh(h->model, h->pos, h->r, h->lod);
             sh4der_phase = 0;
             continue;
         }
@@ -14133,7 +14149,7 @@ static int draw_grenade_card(const gameplay_projectile_t *p, int slot, const flo
         float spin = (float)(gameplay.tick * 3 + slot * 7) * 0.35f, c = shz_cosf(shz_fmodf(spin, 6.2831853f)), s = shz_sinf(shz_fmodf(spin, 6.2831853f));
         const float r[9] = { c, -s, 0, s, c, 0, 0, 0, 1 };   /* row-major, as held_card_t.r */
         if (!m->card_mem || !m->card) {   /* the atlas is not resident (VRAM): the grenade is its mesh, never the dark dot */
-            draw_weapon_mesh(w, head, r);
+            draw_weapon_mesh(w, head, r, PLACEMENT_LOD_AUTO);   /* a thrown grenade: no carrier */
             return 1;
         }
         const shz_mat3x3_t *rot = (const shz_mat3x3_t *)r;
