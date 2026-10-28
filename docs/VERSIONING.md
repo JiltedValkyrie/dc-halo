@@ -14,11 +14,11 @@ Set by the user's ruling 2026-10-26: the version is the campaign progress in per
 
 | Part | What it means | Where it comes from | Who changes it |
 |---|---|---|---|
-| `v0.M.P` | the campaign is `10*M + P` percent finished: `v0.3.1` is 31 %, `v0.3.5` is 35 %, `v0.9.9` is 99 % | constants in `src/version.h` | a human decision only (the user says when), never an agent on its own |
+| `v0.M.P` | the campaign is `10*M + P` percent finished: `v0.3.1` is 31 %, `v0.3.5` is 35 %, `v0.9.9` is 99 % | constants in `src/version.h` | dc-halo-lead's decision only (the user's ruling 2026-10-28), from perceived campaign progress; no other session changes it |
 | `Build N` | images made at this exact version: the highest row for it in `docs/BUILDS.md` plus one | `tools/build_number.py next` (read by the Makefile); `tools/build-game.ps1` adds the row after an image was made | nobody types it |
 | `(d68b288)` | the commit | `git rev-parse --short=7 HEAD`; `-dirty` when `git diff --quiet HEAD` fails (`docs/BUILDS.md` itself is ignored by that test, since its row is added after the image) | nobody |
 
-`v0` means the campaign is not finished. `v1.0.0` is the whole campaign playable from beginning to end, the user's call. Her example: 35 % is `v0.3.5 Build 1` on
+`v0` means the campaign is not finished. `v1.0.0` is the whole campaign playable from beginning to end, the user's call. `v1.0.0` is declared when the lead judges the campaign complete. Her example: 35 % is `v0.3.5 Build 1` on
 its first image; if the progress does not change and more images are made it becomes `v0.3.5 Build 12`, and so on. When the version ticks up, the build number
 starts again at 1 for the new version (no row exists for it yet).
 
@@ -27,7 +27,7 @@ the hash is `nogit`; if `docs/BUILDS.md` cannot be read the build is `0`.
 
 ## When the version changes
 
-- **Who:** the user decides; the lead may propose the number with its working. A bump is its own commit (`Version 0.3.8`) made before the image build, with a
+- **Who:** dc-halo-lead decides (the user's ruling 2026-10-28: the version is no longer the user's call). Only progress on the ported OpenCE campaign counts; anything that deviates from OpenCE Campaign (FIREFIGHT, OUTPOST, menus, editor, extras, tools) adds nothing. A bump is its own commit (`Version 0.3.8`) made before the image build, with a
   one-line progress estimate in the message. It never goes backwards.
 - **How progress is measured:** against `docs/ROADMAP.md` and the blocks of `docs/plans/FULL_GAME_PLAN.md`, by what is finished and what is left, not by the plan's
   week estimates (far too slow: the user, 2026-10-26, the project started 2026-10-14 and her date for the whole campaign is 2026-12-24 at the latest). Work counts in full
