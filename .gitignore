@@ -29,6 +29,10 @@ __pycache__/
 
 # 3D exchange with the artist: export/3d = from disc (ignored); import/ = her hand-cut results and the Cortana package, TRACKED since 2026-10-26 (private repo, her ruling: the developers need it for perf runs; copyright cleanup comes later)
 export/
+# import/3d meshes (.obj + .mtl) are tracked; a hand-made mesh carries NO game texture (docs/ASSETS.md "A hand-made mesh carries no game texture"): the builder applies the model's own shader through the UVs, so
+# an image beside a mesh stays out of git. Only an explicit texture edit (import/3d/[<map>/]textures/<name>_<tag>.png) is tracked.
+/import/3d/**/*.png
+!/import/3d/**/textures/*.png
 assets_editable/cutscene-editor/
 assets_editable/dce-map-editor/
 
