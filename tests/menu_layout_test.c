@@ -72,6 +72,7 @@ static const text_t *find_text(const char *s) {
 }
 
 int main(int argc, char **argv) {
+    menu_dev_image = 1;   /* the dev images' DEBUG / COMPARE / TOOLS tabs are laid out too (2026-10-27) */
     if (argc < 2 || font_load(argv[1]) != 0) { fprintf(stderr, "usage: menu_layout_test fonts.pak\n"); return 2; }
     static menu_t m;
 
@@ -132,7 +133,7 @@ int main(int argc, char **argv) {
     int worst_scale = 100, rows_checked = 0;
     for (int wide = 0; wide < 2; wide++)
         for (int preset = 0; preset <= VIDEO_PRESETS; preset++)
-            for (int tab = 0; tab < VIDEO_TABS; tab++)
+            for (int tab = 0; tab < VIDEO_TABS_ALL; tab++)
                 for (int row = 0; row < video_tab_row_count[tab]; row++) {
                     menu_init(&m);
                     m.page = PAGE_VIDEO; m.video_tab = tab; m.video_row = row;
@@ -213,7 +214,7 @@ int main(int argc, char **argv) {
         for (int i = 0; i < text_count; i++) if (texts[i].font == MW_FONT_SMALL && texts[i].x < MD_CARD_X - 10 && texts[i].base == label->base + 16) second = 1;
         CHECK(second);
     }
-    for (int tab = 0; tab < VIDEO_TABS; tab++) {
+    for (int tab = 0; tab < VIDEO_TABS_ALL; tab++) {
         menu_init(&m);
         m.page = PAGE_VIDEO; m.video_tab = tab;
         snprintf(g_what, sizeof(g_what), "tabs %d", tab);
@@ -269,7 +270,7 @@ int main(int argc, char **argv) {
     {
         int checked = 0, smallest = 100;
         for (int wide = 0; wide < 2; wide++)
-            for (int tab = 0; tab < VIDEO_TABS; tab++)
+            for (int tab = 0; tab < VIDEO_TABS_ALL; tab++)
                 for (int row = 0; row < video_tab_row_count[tab]; row++) {
                     menu_init(&m);
                     m.page = PAGE_VIDEO; m.video_tab = tab; m.video_row = row;
@@ -297,7 +298,7 @@ int main(int argc, char **argv) {
     /* --- the cost pips: a row with a figure shows CPU / GPU / VRAM and the caption in the card, the others none; at every value of every such row */
     {
         int rows_with = 0, rows_without = 0, states = 0;
-        for (int tab = 0; tab < VIDEO_TABS; tab++)
+        for (int tab = 0; tab < VIDEO_TABS_ALL; tab++)
             for (int row = 0; row < video_tab_row_count[tab]; row++) {
                 const video_row_id_t id = video_tab_rows[tab][row];
                 const int values = video_cost_values(id) ? video_cost_values(id) : 1;
@@ -442,7 +443,7 @@ int main(int argc, char **argv) {
                     menu_init(&m);
                     m.page = (menu_page_t)page;
                     m.main_row = row % 6; m.settings_row = row % SETTINGS_ROWS; m.controls_row = row % CONTROLS_ROWS; m.campaign_row = row % 3; m.pause_row = row % 5; m.vmu_row = row % (VMU_SLOTS + 1); m.remap_row = row % REMAP_ROWS;   /* each page's own range */
-                    if (page == PAGE_VIDEO) { m.video_tab = row % VIDEO_TABS; m.video_row = row / VIDEO_TABS; if (m.video_row >= video_tab_row_count[m.video_tab]) continue; }
+                    if (page == PAGE_VIDEO) { m.video_tab = row % VIDEO_TABS_ALL; m.video_row = row / VIDEO_TABS_ALL; if (m.video_row >= video_tab_row_count[m.video_tab]) continue; }
                     if (wide) m.video.res_index = VIDEO_RES_WIDE;
                     snprintf(g_what, sizeof(g_what), "card page %d row %d wide %d", page, row, wide);
                     draw(&m);

@@ -2688,3 +2688,8 @@ Her report: "the BSP issue is gone" on a30_a (the map that ran at 99.9 % heap wi
 ## 2026-10-27 Sniper HUD pictures dropped (her decision; code only, nothing booted)
 
 - `level.c hud_keep_mark` skips `sniper_scope_crosshairs2`, `sniper_scope_crosshairs_sm` and `ui\hud\bitmaps\sniper\caption`: 125,440 B of HUD VRAM on a30, a50, b40, c40, d20. The zoomed bars and the TARGET labels are drawn without them (`hud_game.c sniper_bars_draw`, `sniper_caption_draw`; docs/HUD.md "Sniper scope bars and TARGET labels without bitmaps", OpenCE `interface/hud_weapon.c crosshairs_draw` :960-1322). The `_sm` set is split screen only (wphi use 2) and was uploaded for nothing. `hud_reticles_scope` (2x / 10x and the circle) stays. Cost: about 50 flat quads a zoomed frame on the translucent HUD list.
+
+## 2026-10-27 a30 crashed lifepod at Balanced; DEBUG tab (her decisions; code only, nothing booted)
+
+- `level.c model_t.low_pinned`: on a30 at OBJECT DETAIL Balanced, `scenery\vehicles\lifepod_crashed\lifepod_crashed` draws its far mesh at every distance in gameplay (near hand cut 3974 triangles, far 527: 3447 fewer while it is in view at the start of play); cutscenes keep the tier. Latched per load.
+- DEBUG tab (dev images only): docs/CONTROLS.md "Debug (dev images only)". DISABLE VEHICLE CARDS / DISABLE ALL CARDS are the measuring switches for the card VRAM (178-357 KB of ship cards a map); UPFAILS logs every upload and load failure with its reason. Note: an editor per-placement LOD (placement_lod_mode HIGH) on the a30 lifepod placement runs after the pin and undoes it (by design: the editor wins).

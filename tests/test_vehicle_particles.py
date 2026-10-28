@@ -61,11 +61,11 @@ class Wiring(unittest.TestCase):
 
     def test_the_row_is_on_effects_and_the_byte_is_free(self):
         self.assertIn("{ VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING },", self.menu_c)
-        self.assertIn("const int video_tab_row_count[VIDEO_TABS] = { 6, 4, 5, 4, 4 };", self.menu_c)
+        self.assertIn("const int video_tab_row_count[VIDEO_TABS_ALL] = { 6, 4, 5, 4, 4, 6, 5, 5 };", self.menu_c)
         settings = source("src/settings.c")
         self.assertIn("bits 3-6: VEHICLE PARTICLES + 1", settings)
         self.assertIn("const int stored = version >= 38 ? data[VIDEO_MORE_AT + 15] >> 3 & 15 : 0;", settings)
-        self.assertIn("SETTINGS_SIZE 322", source("src/settings.h"))   # no new byte, no new version: the blob and its version are as before
+        self.assertIn("SETTINGS_SIZE 324", source("src/settings.h"))   # VEHICLE PARTICLES took no byte; byte 322 is the dev DEBUG rows (2026-10-27), no new version
         self.assertIn("v.vehicle_particles = VIDEO_VEHICLE_PARTICLE_COUNT - 1;", source("src/gallery.h"))   # the extras viewer: everything on
 
     def test_readme_and_controls_say_the_same_table(self):

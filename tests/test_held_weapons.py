@@ -426,7 +426,8 @@ class CutsceneHeldWeaponTests(unittest.TestCase):
     # 2026-10-27 her boot (FIREFIGHT / OUTPOST hands still a placeholder): draw_held_cards draws held_cards[0 .. held_mesh_upto) as the mesh; held_mesh_upto is 0 outside FIREFIGHT
     # 2026-10-27 her ruling ("don't fall back to the hip"): capture_held hands the muzzle through held_muzzle_capture (a posed hand only; no marker: past the hand along the weapon)
     # 2026-10-27 her ask (loot clutter): draw_held_cards skips a faded enemy-loot drop (ff_loot_hidden, the last 2 s blink of a 30 s loot item; src/ff_loot.h)
-    GAMEPLAY = {"capture_held": "35c06650ab1befec", "capture_held_card": "d541028585941c5a", "draw_held_cards": "f1f3b964de1507a7",
+    # 2026-10-27 NO GUN CARDS (her decision): draw_held_cards stops a campaign gun mesh at FF_HELD_MESH_REACH too (the rocket launcher has no low geometry); gameplay only
+    GAMEPLAY = {"capture_held": "35c06650ab1befec", "capture_held_card": "d541028585941c5a", "draw_held_cards": "4be2ed25f64f1e68",
                 "hold_weapon": "e9564e35d7957750", "draw_weapon_mesh": "b89cda30f72a5e58"}
 
     def test_the_gameplay_held_weapon_code_is_unchanged(self):

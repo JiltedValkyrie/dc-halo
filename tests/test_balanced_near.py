@@ -40,7 +40,7 @@ class RuleTests(unittest.TestCase):
 class WiringTests(unittest.TestCase):
     def test_only_balanced_gameplay(self):
         self.assertIn('#include "balanced_near.h"', LEVEL)
-        self.assertIn("static inline int balanced_rule_on(void) { return hero_tier == MODEL_TIER_BALANCED && !cinema_mode && !cinematic_on && !gallery_on; }", LEVEL)
+        self.assertIn("static inline int balanced_rule_on(void) { return hero_tier == MODEL_TIER_BALANCED && !cinema_mode && !cinematic_on && !gallery_on && !(dbg_bits & MENU_DBG_BALANCED_OFF); }", LEVEL)
 
     def test_who_is_asked(self):
         # hostile living actors only (placement_enemy), never heroes, vehicles, bots, or a model whose far mesh is not lighter

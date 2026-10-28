@@ -54,6 +54,7 @@ void level_set_pause_menu(menu_t *menu, void (*draw)(const menu_t *, int, uint64
 void level_menu_rect(float x, float y, float w, float h, uint32_t color);
 int level_campaign_active(void);
 /* bitmaps.pak texture for the HUD (uploaded on first use), NULL when the bitmap is not resident. Original pixel size out. */
+int level_dev_image_probe(void);   /* 1: /cd/devmode.bin starts with 'DEVM' (a dev image; main.c at boot) */
 const pvr_poly_hdr_t *level_hud_flat(void);   /* untextured additive: the HUD meter pips */
 const pvr_poly_hdr_t *level_hud_texture(uint32_t tag, unsigned data_index, unsigned *width, unsigned *height);
 int level_hud_size(uint32_t tag, unsigned data_index, unsigned *width, unsigned *height);   /* the bitmap entry's pixel size, no upload; 0 if absent */

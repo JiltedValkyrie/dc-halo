@@ -380,6 +380,10 @@ int main(int argc, char **argv) {
     (void)argc; (void)argv;
     pvr_init_defaults();
     menu_t menu;
+    {   /* a dev image (6f's build writes /cd/devmode.bin 'DEVM'; promote_image.py patches the release copy to 'RELS'): the DEBUG tab and '-dev' in the version */
+        menu_dev_image = level_dev_image_probe();
+        halo_version_set_dev(menu_dev_image);
+    }
     menu_init(&menu);
     level_set_pause_menu(&menu,draw_resident_menu);
     settings_load(&menu);   /* saved VMU settings, if any; the intro already honours the widescreen option */

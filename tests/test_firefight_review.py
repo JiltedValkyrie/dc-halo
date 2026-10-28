@@ -30,7 +30,7 @@ class RunExitState(unittest.TestCase):
         after_loop = exit_path[exit_path.index("firefight_mode = 0;"):]
         self.assertIn("ff_invuln_left = 0.0f;", after_loop.split("firefight_gravity(1.0f);")[0])
         # the use that leaks: level_view reads it every frame, in or out of FIREFIGHT
-        self.assertIn("gameplay.player.invulnerable=god_mode || !campaign_armed || ff_invuln_left>0.0f;", LEVEL)
+        self.assertIn("gameplay.player.invulnerable=god_now || !campaign_armed || ff_invuln_left>0.0f;", LEVEL)
 
     def test_the_menu_keeps_its_campaign_flag_over_a_run(self):
         run = body("int level_firefight(")

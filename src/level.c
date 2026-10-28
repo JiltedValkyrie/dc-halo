@@ -8,6 +8,7 @@
 #include <arch/stack.h>
 #include <string.h>
 #include "heap_probe.h"   /* RAM diet D0: the largest malloc block on the LOADRAM / HEAP / LOAD FAILED rows */
+#include <stdarg.h>   /* level_printf (DEBUG LOG ON SCREEN) */
 #include "ram32.h"   /* the two caps lifted on a 32 MB RAM mod console (KOS HW_MEMSIZE) */
 #include "level.h"
 #include "bsp_xform.h"   /* bsp_vertex, XF_STRIDE, GUARD, outcode_k, pack_rgb and the chunk transform loops */
@@ -169,6 +170,26 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #include "sh4der_bloom.h"   /* third_party/sh4der-core/include: SH4DER-CORE's blade effect (the tube / blocker glow of a material group: the energy sword's blades, sh4der_blade_*) and its bloom (sh4der_bloom_*) */
 #include "sh4der_holo.h"   /* CORTANA2: SH4DER-CORE's holo effect: Cortana's chest core constants (SH4DER_HOLO_*) and the shared breath span (SH4DER_BREATH_SPAN) */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
+
+/* DEBUG MEMORY LOG / LOG ON SCREEN (dev images): this file's printf lines go to the serial log as before and, while one of the rows is on, into a ring the
+ * screen pages through (dbg_log_draw); sfx.c hands its SFX block lines over by sfx_log_hook. Off: one vsnprintf more a line, no RAM. */
+static int dbg_capture_on;
+static void dbg_capture(const char *text);
+static int level_printf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static int level_printf(const char *fmt, ...) {
+    char buf[208];
+    va_list ap, full;
+    va_start(ap, fmt);
+    va_copy(full, ap);
+    const int n = vsnprintf(buf, sizeof(buf), fmt, ap);
+    va_end(ap);
+    if (n >= (int)sizeof(buf)) { vprintf(fmt, full); if (strchr(fmt, '\n')) buf[sizeof(buf) - 2] = '\n'; }   /* the serial line whole; the copy cut, its line end kept */
+    else fputs(buf, stdout);
+    va_end(full);
+    if (dbg_capture_on) dbg_capture(buf);
+    return n;
+}
+#define printf(...) level_printf(__VA_ARGS__)
 
 #define NEAR_Z_WORLD 0.0625f   /* rasterizer_global_defaults.near_clip_distance */
 static float near_z = NEAR_Z_WORLD;   /* the first-person rig lowers it: it is built around the eye, parts are within 0.1 wu */
@@ -1441,6 +1462,41 @@ static struct { uint8_t on, decided; uint32_t free_kb, need_kb, denied; } cc_cop
 static uint32_t fit_levels, fit_saved;   /* fit_shrink_one: levels dropped and bytes saved this load */
 static char fail_recent[3][40];
 static unsigned fail_recent_n;
+/* DEBUG (dev images only, VIDEO > DEBUG; her decisions 2026-10-27): set by video_apply_options from video_t.debug_* and menu_dev_image (a release image never applies them).
+ * dbg_ship_cards: DISABLE VEHICLE CARDS (no enemy ship far card: load_models' card_tried, load_cards; a ship whose LOD is NONE draws its far mesh while the list has room);
+ * dbg_all_cards: DISABLE ALL CARDS (load_cards, load_motion_cards and xfar_load_cards load nothing: no atlas, every model is its mesh or culled); dbg_upfails: UPFAILS. */
+static int dbg_ship_cards, dbg_all_cards, dbg_upfails;
+static unsigned dbg_bits;   /* MENU_DBG_* of the DEBUG / COMPARE / TOOLS tabs (dev images only), 0 in a release image */
+static int dbg_ladder;      /* FORCE RAM LADDER: 0 OFF, 1 L1, 2 L1+L2, 3 L1+L2+L4 (load time) */
+static size_t sys_free_ram(void);
+/* UPFAILS: every texture, card, model, buffer and file the load or the game could not have, with what was asked and what was free, the reason and the load phase;
+ * on the serial log as it happens ("UPFAIL ...") and on screen (upfails_draw, pages of UPFAIL_PAGE rows turning every 3 s). The log is malloc'd at the first
+ * failure (UPFAIL_LOG x 96 B, about 3 KB) and only while the row is on; the tag names stay resident in a dev image with UPFAILS on (tag_names_drop skipped),
+ * so a failure in gameplay still reads its name (about 150-190 KB of RAM in that mode only). */
+#define UPFAIL_LOG 32
+#define UPFAIL_PAGE 8
+typedef struct { char name[40]; uint32_t tag, asked, vram_free, ram_free; uint16_t w, h; uint8_t data_index, fmt, mips, pad; const char *what, *why; char phase[16]; } upfail_t;
+static upfail_t *upfail_log;
+static unsigned upfail_n;
+static char upfail_phase[16] = "play";   /* load_phase's last label; "play" between loads */
+static void upfail_note(const char *what, const char *why, uint32_t tag, int entry, uint32_t asked) {
+    if (!dbg_upfails) return;
+    if (!upfail_log && !(upfail_log = calloc(UPFAIL_LOG, sizeof(upfail_t)))) return;
+    upfail_t *u = &upfail_log[upfail_n++ % UPFAIL_LOG];
+    memset(u, 0, sizeof(*u));
+    const char *name = tag != UINT32_MAX ? asset_tag_name(tag) : NULL;
+    snprintf(u->name, sizeof(u->name), "%.39s", name ? name : what);
+    u->tag = tag; u->asked = asked; u->what = what; u->why = why;
+    u->vram_free = (uint32_t)pvr_mem_available(); u->ram_free = (uint32_t)sys_free_ram();
+    if (entry >= 0 && (uint32_t)entry < entry_count) {
+        const pak_texture *e = &entries[entry];
+        u->w = e->w; u->h = e->h; u->data_index = e->data_index; u->fmt = e->fmt; u->mips = e->mips;
+    }
+    snprintf(u->phase, sizeof(u->phase), "%s", upfail_phase);
+    printf("UPFAIL %s: %s (tag %ld, data %u) %ux%u fmt %u mips %u: asked %lu B, VRAM free %lu KB, RAM free %lu KB: %s, phase %s\n", what, u->name,
+           tag == UINT32_MAX ? -1L : (long)tag, (unsigned)u->data_index, (unsigned)u->w, (unsigned)u->h, (unsigned)u->fmt, (unsigned)u->mips, (unsigned long)asked,
+           (unsigned long)(u->vram_free / 1024), (unsigned long)(u->ram_free / 1024), why, u->phase);
+}
 
 /* VERBOSE rows: what the texture pool holds (totals, the three largest residents) and the last failures. Refreshed with the overlay cache. */
 static int vram_rows(char out[][128]) {
@@ -1553,6 +1609,8 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
             prof_upload_fails++;
             pvr_free_valid = 0;
             t->fail_free = (uint32_t)vram_free_now();
+            upfail_note("texture", loading_textures ? "no VRAM at the load (fit_room shrank what it could)" : "no VRAM (a lazy upload in play)", entries[entry].tag, entry,
+                        (entries[entry].size + 31u) & ~31u);
             if (upload_fail_logged == 0) vram_report();
             {
                 const char *fname = asset_tag_name(entries[entry].tag);
@@ -1678,6 +1736,16 @@ int level_hud_size(uint32_t tag, unsigned data_index, unsigned *width, unsigned 
 }
 
 /* Untextured additive header for the HUD meters (hud_game.c): vertex colour times vertex alpha, added to the frame. */
+/* A dev image (6f's build writes /cd/devmode.bin, 2048 B, 'DEVM' at byte 0; promote_image.py patches the release copy to 'RELS'): only the first 4 bytes count. Read
+ * through discio like every disc file of this file. */
+int level_dev_image_probe(void) {
+    FILE *f = fopen("/cd/devmode.bin", "rb");
+    char magic[4] = { 0 };
+    const int dev = f && fread(magic, 1, 4, f) == 4 && !memcmp(magic, "DEVM", 4);
+    if (f) fclose(f);
+    return dev;
+}
+
 const pvr_poly_hdr_t *level_hud_flat(void) {
     static pvr_poly_hdr_t header;
     static int built;
@@ -1846,6 +1914,7 @@ static void load_files_report(void) {
 }
 static void load_phase(const char *label) {
     uint64_t now = timer_ms_gettime64();
+    snprintf(upfail_phase, sizeof(upfail_phase), "%s", label ? label : "play");   /* UPFAILS: the phase a failure happened in */
     if (!label) {   /* a mark: the reads since the previous one (gameplay's lazy reads at a cleanup; the cleanup and the campaign start files at a load) */
         load_disc_row("disc since the last mark", &load_disc_prev, load_screen_prev);
         load_phase_start = load_phase_prev = now; load_files_us = 0; load_files_rows = 0;
@@ -2035,6 +2104,7 @@ static void xfar_load_cards(void);
 static int load_assets(const char *name) {
     char path[96];
     env_caps_apply();   /* SPHERE MAP CAP: a baked cutscene keeps the full set, gameplay the capped one (the uploads below read it) */
+    menu_debug_clusters = 0; menu_debug_teleport = -1;   /* DEBUG TELEPORT: a request from the last map never jumps the first frame of this one */
     if (ram32_active((uint32_t)HW_MEMSIZE))   /* one row a load, only on a 32 MB mod console (ram32.h): what it lifts */
         printf("RAM MODE: 32 MB console detected: motion card cap %lu KB, sound block %lu KB\n",
                (unsigned long)(ram32_motion_card_ram_max((uint32_t)HW_MEMSIZE) / 1024), (unsigned long)(ram32_sfx_block_read_max((uint32_t)HW_MEMSIZE) / 1024));
@@ -2162,6 +2232,7 @@ static int load_assets(const char *name) {
         }
     }
     if (!render_buffers_alloc(max_chunk_vertices > max_part_vertices ? max_chunk_vertices : max_part_vertices)) {   /* early: see render_buffers_alloc */
+        upfail_note("render buffers", "no RAM right after the BSP (retried at the end)", UINT32_MAX, -1, (uint32_t)render_buffer_bytes());
         printf("Render buffers: refused right after the BSP (%lu KB free, %lu KB needed): retried at the end of the load\n",
                (unsigned long)(sys_free_ram() / 1024), (unsigned long)(render_buffer_bytes() / 1024));
         free_render_buffers();
@@ -2270,7 +2341,8 @@ static int load_assets(const char *name) {
     gameplay_set_move_actor(actor_move_slot);ai_set_body_trace_actor(ai_body_trace_actor);   /* the walking actors on OpenCE's mover when this BSP has one (actor_move_slot falls back to actor_move) */
     vehicle_combat_register();   /* CE fidelity F: hull hits, vehicle damage, the AI pilots of the fighters */
     snprintf(path, sizeof(path), "%s/bsp/%s.dcl", map_root(), name);
-    LOAD_FILE("object light dcl", objlight_load(&light_grid, path));   /* optional: without it objects get default_object_lighting (the Chief visor reflection tint 0.5, 1, 1, 1) */
+    if (dbg_ladder >= 3) printf("DEBUG FORCE RAM LADDER L4: no object light grid this load\n");   /* objects get default_object_lighting */
+    else LOAD_FILE("object light dcl", objlight_load(&light_grid, path));   /* optional: without it objects get default_object_lighting (the Chief visor reflection tint 0.5, 1, 1, 1) */
     snprintf(path, sizeof(path), "%s/bsp/%s.dyl", map_root(), name);
     LOAD_FILE("dyn lights dyl", dynlight_load(&dyn_set, path));   /* optional: without it no dynamic lights, and every sotr / schi is drawn unlit */
     snprintf(path, sizeof(path), "%s/bsp/%s.dcf", map_root(), name);
@@ -2419,6 +2491,7 @@ static int load_assets(const char *name) {
     if (!(xf && xf_out && xf_argb && xf_scr && chunk_order)) {   /* name it: the failure screen shows the last stage and asset */
         char need[40];
         snprintf(need, sizeof(need), "%lu KB free, %lu KB needed", (unsigned long)(sys_free_ram() / 1024), (unsigned long)(render_buffer_bytes() / 1024));
+        upfail_note("render buffers", "no RAM at the end of the load: the load fails", UINT32_MAX, -1, (uint32_t)render_buffer_bytes());
         printf("LOAD FAILED: %s: render buffers (%lu verts): %s\n", name, (unsigned long)max_chunk_vertices, need);
         heap_frag_row("load failed");
         free_render_buffers();   /* the ones that did fit: the failure screen needs main RAM for its text sheet (loading.c) and unload_assets frees NULLs */
@@ -2569,6 +2642,7 @@ static int load_assets_firefight(const char *name) {
     if (!(xf && xf_out && xf_argb && xf_scr && chunk_order)) {
         char need[40];
         snprintf(need, sizeof(need), "%lu KB free, %lu KB needed", (unsigned long)(sys_free_ram() / 1024), (unsigned long)(render_buffer_bytes() / 1024));
+        upfail_note("render buffers", "no RAM at the end of the load: the load fails", UINT32_MAX, -1, (uint32_t)render_buffer_bytes());
         printf("LOAD FAILED: %s: render buffers (%lu verts): %s\n", name, (unsigned long)max_chunk_vertices, need);
         heap_frag_row("load failed");
         free_render_buffers();   /* the ones that did fit: the failure screen needs main RAM for its text sheet (loading.c) and unload_assets frees NULLs */
@@ -2617,6 +2691,7 @@ static void unload_bsp(void) {
     free(leaf_clusters); leaf_clusters = NULL; leaf_cluster_count = 0;
     bsp = NULL; material_texture = NULL; xf = NULL; xf_out = NULL; xf_argb = NULL; xf_scr = NULL;
     render_buffer_verts = render_buffer_chunks = 0;   /* render_buffers_alloc: none held */
+    menu_debug_clusters = 0; menu_debug_teleport = -1;   /* DEBUG TELEPORT: no jump survives the BSP */
     material_detail_texture = NULL; material_env_texture = NULL; detail_layers = NULL; world_env = NULL;
     chunk_order = NULL; chunk_order_count = 0;
     pvs = NULL; pvs_count = pvs_words = 0; chunk_owner = NULL;
@@ -4497,6 +4572,7 @@ typedef struct {
     void *xfar;    /* XFAR (xfar_load): this far scenery model's far-far mesh (a model_t of models_x.pak), NULL none */
     void *xcard;   /* XFAR: its cross-4 card (an xfar_card_t of xfar_cards.pak), NULL none */
     uint8_t xfar_self;   /* XFAR: a light prop whose own mesh reaches XFAR_WU (a size 0 row of models_x.pak) */
+    uint8_t low_pinned;  /* drawn at its far (low) mesh at every distance in gameplay (load_slot: the a30 crashed lifepod at OBJECT DETAIL Balanced) */
 } model_t;
 typedef struct { float hw, h, base_z, cx, cy; pvr_ptr_t mem; uint32_t bytes; pvr_poly_hdr_t hdr; } xfar_card_t;   /* XFAR: a tree's cross-4 card (xfar_load) */
 #define XFAR_WU 50.0f   /* XFAR: the far-far props' reach (xfar_on), the same 50 wu as the enemies' awake range */
@@ -4514,6 +4590,7 @@ static uint8_t shadow_mesh_mode;   /* (declared again with its values below) */
 static uint8_t shadow_proxy_ready;
 static uint32_t shadow_proxy_taken, shadow_proxy_declined;
 static void shadow_proxy_attach(model_t *m) {
+    if (dbg_ladder >= 1) return;   /* DEBUG FORCE RAM LADDER L1: no shadow proxy rows */
     memset(&m->proxy, 0, sizeof(m->proxy));
     free(m->proxy_row);
     m->proxy_row = NULL;
@@ -5772,7 +5849,7 @@ static void xfar_load_meshes(void) {
                 if (k < 0) continue;
                 const uint32_t *r = rows + (uint32_t)k * MODEL_TIER_PAK_WORDS;
                 if (!r[2]) { m->xfar_self = 1; selfs++; continue; }   /* a light prop: its own mesh reaches XFAR_WU, nothing to load */
-                if (sys_free_ram() < (size_t)r[2] + XFAR_RAM_MARGIN) { printf("XFAR: RAM short (%lu KB free): no more far-far meshes\n", (unsigned long)(sys_free_ram() / 1024)); break; }
+                if (sys_free_ram() < (size_t)r[2] + XFAR_RAM_MARGIN) { upfail_note("xfar mesh", "RAM under XFAR_RAM_MARGIN", m->tag, -1, r[2]); printf("XFAR: RAM short (%lu KB free): no more far-far meshes\n", (unsigned long)(sys_free_ram() / 1024)); break; }
                 model_t *x = calloc(1, sizeof(model_t));
                 const model_row_t row = { f, r[1], r[2], r[3], MODEL_TIER_PAK_ARENA };
                 if (!x || load_model(x, &row) < 0) { if (x) { free_model(x); free(x); } continue; }
@@ -5786,6 +5863,7 @@ static void xfar_load_meshes(void) {
     if (meshes || selfs) printf("XFAR: %u far-far meshes (%lu KB RAM), %u props on their own mesh, out to %.0f wu\n", meshes, (unsigned long)(ram / 1024), selfs, (double)XFAR_WU);
 }
 static void xfar_load_cards(void) {
+    if (dbg_all_cards) return;   /* DEBUG DISABLE ALL CARDS */
     if (!campaign_mode || firefight_mode || cinema_mode || gallery_on || !models) return;
     unsigned cards = 0;
     size_t vram = 0;
@@ -5810,7 +5888,10 @@ static void xfar_load_cards(void) {
                 const uint32_t bytes = (tex_bytes + 31) & ~31u;
                 xfar_card_t *c = NULL;
                 if (h16[0] != 1 || tex_offset < 64 || tex_offset > size || tex_bytes > size - tex_offset || pvr_mem_available() < bytes + XFAR_VRAM_RESERVE ||
-                    !(c = calloc(1, sizeof(*c))) || !(c->mem = pvr_mem_malloc(bytes))) { free(c); free(blob); continue; }
+                    !(c = calloc(1, sizeof(*c))) || !(c->mem = pvr_mem_malloc(bytes))) {
+                    upfail_note("xfar card", pvr_mem_available() < bytes + XFAR_VRAM_RESERVE ? "VRAM under XFAR_VRAM_RESERVE" : "bad blob or allocation", m->tag, -1, bytes);
+                    free(c); free(blob); continue;
+                }
                 memset(blob + size, 0, ((size + 31) & ~31u) - size);
                 pvr_txr_load(blob + tex_offset, c->mem, bytes);   /* the DMA reads the alignment padding too */
                 free(blob);
@@ -5948,6 +6029,10 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
     shadow_model_flags(m, name);
     shadow_proxy_attach(m);
     m->distant = name && !strcmp(name, "scenery\\halo\\halo");
+    /* her report 2026-10-27: on a30 at Balanced the crashed lifepod at the start of play showed its near hand cut (3974 triangles); there it is pinned to its far
+     * mesh (527), the Performance look, in gameplay (cutscenes keep the tier). Latched per load like the character tiers. */
+    m->low_pinned = name && !strcmp(name, "scenery\\vehicles\\lifepod_crashed\\lifepod_crashed") && hero_tier == MODEL_TIER_BALANCED &&
+                    map_info(map_current()) && !strcmp(map_info(map_current())->id, "a30");
     m->euler_ce = name && !strncmp(name, "cinematics\\scenery\\planets\\", 27);
     for (unsigned h = 0; name && h < sizeof(ENEMY_SHIP_MODELS) / sizeof(ENEMY_SHIP_MODELS[0]); h++)
         if (!strcmp(name, ENEMY_SHIP_MODELS[h])) m->enemy_ship = 1;
@@ -6666,6 +6751,7 @@ static void stuck_watch_placements(void) {   /* once per set of placements (a BS
     seen_array = placements; seen_count = static_placement_count;
     stuck_oxy_log("placements set up");
 }
+static void debug_teleport_frame(void);
 static void stuck_watch_doors(void) {
     static float prev[DEVICE_NAMES];
     static unsigned lines;
@@ -7140,7 +7226,7 @@ static void vehicle_models_load(FILE *pakf, const uint32_t *table, uint32_t mcou
         }
         if (loaded_as[slot] < 0) { printf("Vehicle model %lu did not load: type %u not drawn\n", (unsigned long)ty->model_tag, t); continue; }
         model_t *m = &models[loaded_as[slot]];
-        m->card_tried = !m->enemy_ship;   /* a gameplay vehicle never loads an impostor atlas; an enemy ship its far card (load_cards) */
+        m->card_tried = !m->enemy_ship || dbg_ship_cards || dbg_all_cards;   /* a gameplay vehicle never loads an impostor atlas; an enemy ship its far card (load_cards), unless DEBUG says none */
         m->motion_tried = 1;
         vehicle_model[t] = loaded_as[slot];
         vehicle_markers_setup(t);
@@ -7737,6 +7823,7 @@ static int load_models(const char *name) {
     if (campaign_mode && !firefight_mode && !cinema_mode && hero_tier == MODEL_TIER_BALANCED && map_info(map_current()))   /* the viewer: model_row's own guard */
         for (size_t k = 0; k < sizeof(RAM_L2_MAPS) / sizeof(RAM_L2_MAPS[0]); k++)
             if (!strcmp(map_info(map_current())->id, RAM_L2_MAPS[k])) ram_l2_char_base = 1;
+    if (dbg_ladder >= 2 && campaign_mode && !firefight_mode && !cinema_mode) ram_l2_char_base = 1;   /* DEBUG FORCE RAM LADDER L2: any map, any tier */
     if (ram_l2_char_base) printf("RAM LADDER L2: %s enemies load their base tier (OBJECT DETAIL Balanced)\n", name);
     char path[96];
     FILE *pl = NULL, *pakf = NULL;
@@ -11972,8 +12059,10 @@ static void veil_step(int slot, uint32_t id, int want, float step) {
 }
 static void actor_veil_frame(float dt) {
     const float reach = object_reach(), reach2 = reach * reach, step = dt * (1.0f / VEIL_FADE_S);
-    veil_on = campaign_mode && !cinema_mode && !firefight_mode && reach < far_gameplay;
-    gameplay_set_awake_range(campaign_mode && !firefight_mode && !cinema_mode && !cinematic_on ? AI_AWAKE_RANGE : 0.0f);
+    const int hide_off = (dbg_bits & MENU_DBG_HIDE_OFF) != 0;   /* DEBUG COMPARE: ENEMY HIDE/SLEEP OFF */
+    veil_on = campaign_mode && !cinema_mode && !firefight_mode && reach < far_gameplay && !hide_off;
+    gameplay_set_awake_range(campaign_mode && !firefight_mode && !cinema_mode && !cinematic_on && !hide_off ? AI_AWAKE_RANGE : 0.0f);
+    gameplay_set_freeze_ai((dbg_bits & MENU_DBG_FREEZE) && !cinematic_on && !cinema_mode);   /* DEBUG TOOLS: FREEZE AI (never in a scripted scene: its actors run the script) */
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         gameplay_actor_t *a = &gameplay.actors[i];
         gameplay.actor_veiled[i] = 0;
@@ -12058,7 +12147,8 @@ static float reach_fade(float reach, float dist2) {
  * vertex budget. Only where OBJECT DISTANCE is short of XFAR_WU. Loaded in gameplay only, and only while the heap keeps XFAR_RAM_MARGIN (else today's look). */
 static float xfar_reach(void) { return XFAR_WU < far_gameplay ? XFAR_WU : far_gameplay; }
 static int xfar_on(const model_t *m, const placement_t *pl) {
-    return (m->xfar || m->xcard) && far_scenery(pl) && !firefight_mode && object_reach() < xfar_reach();
+    const int mesh = m->xfar && !(dbg_bits & MENU_DBG_ROCKS_OFF), card = m->xcard && !(dbg_bits & MENU_DBG_TREES_OFF);   /* DEBUG COMPARE: FAR ROCKS / TREE CARDS OFF */
+    return (mesh || card) && far_scenery(pl) && !firefight_mode && object_reach() < xfar_reach();
 }
 
 /* 1: the vehicle in vehicles.v[slot] keeps the far clip and never fades: the player aboard (driver, gunner or passenger), or a shooter at its
@@ -12123,7 +12213,7 @@ static float object_reach_rule(const model_t *m, const placement_t *pl, int *fad
     }
     if (far_scenery(pl)) {
         if (firefight_mode) return FF_PROP_REACH;
-        if (m->xfar_self && object_reach() < xfar_reach()) { *fades = 1; return xfar_reach(); }   /* XFAR: a light prop's own mesh reaches XFAR_WU, faded over its last REACH_FADE */   /* OUTPOST / FIREFIGHT: every prop of the arena is drawn, no OBJECT DISTANCE and no fade (her ask 2026-10-26: no pop-in; OpenCE render_objects.c render_object_list has no distance cull for scenery) */
+        if (m->xfar_self && object_reach() < xfar_reach() && !(dbg_bits & MENU_DBG_ROCKS_OFF)) { *fades = 1; return xfar_reach(); }   /* XFAR: a light prop's own mesh reaches XFAR_WU, faded over its last REACH_FADE */   /* OUTPOST / FIREFIGHT: every prop of the arena is drawn, no OBJECT DISTANCE and no fade (her ask 2026-10-26: no pop-in; OpenCE render_objects.c render_object_list has no distance cull for scenery) */
         *fades = 1;
         return object_reach();
     }
@@ -12527,7 +12617,7 @@ static int character_floor(const model_t *m, const placement_t *pl) {
 static uint8_t bal_hostile[GP_MAX_ACTORS], bal_eligible[GP_MAX_ACTORS], bal_near[GP_MAX_ACTORS];
 static float bal_dist2[GP_MAX_ACTORS];
 static uint32_t bal_held[GP_MAX_ACTORS], bal_row_tick;
-static inline int balanced_rule_on(void) { return hero_tier == MODEL_TIER_BALANCED && !cinema_mode && !cinematic_on && !gallery_on; }
+static inline int balanced_rule_on(void) { return hero_tier == MODEL_TIER_BALANCED && !cinema_mode && !cinematic_on && !gallery_on && !(dbg_bits & MENU_DBG_BALANCED_OFF); }   /* DEBUG COMPARE */
 static void balanced_note(const model_t *m, const placement_t *pl, float dist2) {
     if (!balanced_rule_on() || !m->far_lighter || m->hero || pl->vehicle || pl->bot || !placement_enemy(pl)) return;
     const int a = pl->actor;   /* placement_enemy: a living hostile actor slot */
@@ -12563,7 +12653,7 @@ static void xfar_draw(const model_t *m, const placement_t *pl, float dist2, int 
     const float alpha = reach_fade(xfar_reach(), dist2);
     if (alpha <= 0.0f) return;
     if (verts_left <= floor + 60u + (translucent ? FX_VERTEX_RESERVE : 0u)) return;   /* the object budget's floor, and the TR list's reserve for cards, tracers and particles */
-    if (m->xfar) {
+    if (m->xfar && !(dbg_bits & MENU_DBG_ROCKS_OFF)) {
         const model_t *x = (const model_t *)m->xfar;
         if (!translucent && alpha < 1.0f) return;   /* fading: the translucent pass draws all of it */
         if (translucent && alpha >= 1.0f && !x->has_translucent) return;   /* an opaque rock at full alpha: nothing for this pass */
@@ -12575,7 +12665,7 @@ static void xfar_draw(const model_t *m, const placement_t *pl, float dist2, int 
         return;
     }
     const xfar_card_t *c = (const xfar_card_t *)m->xcard;
-    if (!translucent || !c || verts_left <= 12) return;
+    if (!translucent || !c || verts_left <= 12 || (dbg_bits & MENU_DBG_TREES_OFF)) return;
     /* two quads in model space (front: the XZ plane, u 0..0.5; side: the YZ plane, u 0.5..1; v 0 at the top), to the world (pos + r * p * scale), to the view */
     const float z0 = c->base_z, z1 = c->base_z + c->h;
     const float q[2][4][3] = { { { c->cx - c->hw, c->cy, z1 }, { c->cx + c->hw, c->cy, z1 }, { c->cx + c->hw, c->cy, z0 }, { c->cx - c->hw, c->cy, z0 } },
@@ -12865,6 +12955,8 @@ static void draw_models(int translucent) {
             mode = lod == VEHICLE_LOD_NEAR ? IMPOSTOR_DRAW_NEAR : lod == VEHICLE_LOD_FAR ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NONE;
             if (ship && !translucent && m->card_mem && m->card && (pixels < ENEMY_CARD_PIXELS || mode == IMPOSTOR_DRAW_NONE))
                 mode = IMPOSTOR_DRAW_CARD;
+            else if (ship && mode == IMPOSTOR_DRAW_NONE && !m->card_mem && (dbg_ship_cards || dbg_all_cards) && verts_left > floor + 60)
+                mode = IMPOSTOR_DRAW_FAR;   /* DEBUG DISABLE VEHICLE / ALL CARDS: no card to stand in, so the far mesh to the fog (it never vanishes while the list has room) */
         } else mode = impostor_choose(&choice);
         if (m->tier.far_pixels > 0.0f && !pl->vehicle && !choice.list_full && (mode == IMPOSTOR_DRAW_NEAR || mode == IMPOSTOR_DRAW_FAR))
             mode = lod_far ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NEAR;   /* OpenCE's switch alone, not the port's pixel and budget rules */
@@ -12872,6 +12964,8 @@ static void draw_models(int translucent) {
             const float line = scenery_low_by_option[scenery_option] - (kept && (*kept & KEPT_LOW) ? SCENERY_LOW_HOLD : 0.0f);   /* low last frame: held SCENERY_LOW_HOLD inside the line */
             if (line <= 0.0f || dist2 >= line * line) mode = IMPOSTOR_DRAW_FAR;
         }
+        if (mode == IMPOSTOR_DRAW_NEAR && m->low_pinned && !cinema_mode)
+            mode = IMPOSTOR_DRAW_FAR;   /* LOW PINNED (the a30 crashed lifepod at Balanced): its far mesh at every distance */
         if (mode == IMPOSTOR_DRAW_NEAR && ff_lowest_tier(pl))
             mode = IMPOSTOR_DRAW_FAR;   /* OUTPOST / FIREFIGHT (her ruling 2026-10-26): props, pickups and vehicles always draw their lowest tier, the OBJECT DETAIL slider is ignored for them; a prop's lowest tier is the arena tier of models_a.pak (one geometry of at most 100 triangles, or her hand cut) when it has one */
         if (mode == IMPOSTOR_DRAW_NEAR && firefight_mode && m->ff_low_far && !cinema_mode)   /* FIREFIGHT only: a resident retry after it never draws a campaign Elite as its far mesh */
@@ -13407,6 +13501,7 @@ static impostor_card_state_t model_card_state(const model_t *m) {
 }
 
 static void load_cards(void) {
+    if (dbg_all_cards) { printf("DEBUG: DISABLE ALL CARDS: no impostor atlas this load\n"); return; }
     if (!model_count)
         return;
     int pak_ok = 0;
@@ -13433,7 +13528,7 @@ static void load_cards(void) {
             int requested = model_card_requested(&models[i]);
             int held = models[i].held_card && !models[i].held_mesh && !cinema_mode && !firefight_mode;   /* a weapon an armed actor holds: drawn only as its card (a held_mesh sword is its mesh: no atlas; FIREFIGHT / OUTPOST hands are meshes: no atlas) */
             int far = models[i].far_card && !cinema_mode;      /* far scenery: the card stands in past the mesh reach */
-            int ship = models[i].enemy_ship && !cinema_mode;   /* an enemy ship's far card (user ruling 2026-10-21) */
+            int ship = models[i].enemy_ship && !cinema_mode && !dbg_ship_cards;   /* an enemy ship's far card (user ruling 2026-10-21); DEBUG DISABLE VEHICLE CARDS: none */
             if ((requested || held || far || ship) && !models[i].card_tried &&
                 (pick < 0 || (held && !(models[pick].held_card && !models[pick].held_mesh && !cinema_mode)) ||
                  (held == (models[pick].held_card && !models[pick].held_mesh && !cinema_mode) && uses[i] > uses[pick]))) pick = (int)i;   /* held weapons and grenades before the scenery: they have no placement uses to rank by */
@@ -13481,6 +13576,7 @@ static void load_cards(void) {
         free(tex);
         tex = NULL;
         if (!mem) {
+            upfail_note("card", card_vram + bytes > CARD_VRAM_MAX ? "CARD_VRAM_MAX reached" : "VRAM below the card reserve (or the read / allocation failed)", m->tag, -1, bytes);
             printf("Object card skipped (VRAM): tag %lu, %lu KB resident\n", (unsigned long)m->tag, (unsigned long)(card_vram / 1024));
             free(im);
             m->card_fail = IMPOSTOR_ATLAS_VRAM;
@@ -13516,6 +13612,7 @@ done:
  * over budget degrades to the mesh (resolve_card_requests). */
 #define MOTION_CARD_RAM_MAX ram32_motion_card_ram_max((uint32_t)HW_MEMSIZE)   /* 256 KB stock, 1 MB on a 32 MB mod (ram32.h) */
 static void load_motion_cards(void) {
+    if (dbg_all_cards) return;   /* DEBUG DISABLE ALL CARDS */
     if (!cinema_mode) return;
     FILE *f = fopen(map_file("campaign/scripted_impostors.pak"), "rb");
     uint32_t head[2], *table = NULL;
@@ -16770,6 +16867,88 @@ static void draw_perf_overlay(void) {
     else perf_draw_frame();
 }
 
+/* UPFAILS on screen: the latest failures, UPFAIL_PAGE rows a page, the page turning every 3 s (screenshots catch them all), under the top status rows. */
+/* The rings: DBG_LOG_LINES of every captured line (LOG ON SCREEN) and DBG_MEM_LINES of the memory ones (MEMORY LOG: the lines that start with a DBG_MEM_PREFIX),
+ * malloc'd when a row turns on (about 12 KB), freed when it turns off (dbg_capture_setup, each resume). */
+#define DBG_LOG_LINES 100
+#define DBG_MEM_LINES 48
+#define DBG_LINE 100
+static char (*dbg_log)[DBG_LINE], (*dbg_mem)[DBG_LINE];
+static unsigned dbg_log_n, dbg_mem_n;
+static char dbg_pending[DBG_LINE];
+static unsigned dbg_pending_len;
+static const char *const DBG_MEM_PREFIX[] = { "LOADRAM", "HEAP", "Player body", "TAGNAMES", "XFAR", "SFX block", "RAM LADDER", "Render buffers", "UPFAIL",
+                                              "LOAD FAILED", "RAM MODE", "DEBUG FORCE", "Object card skipped", "Texture upload failed" };
+static void dbg_line_done(const char *line) {
+    if (dbg_log) snprintf(dbg_log[dbg_log_n++ % DBG_LOG_LINES], DBG_LINE, "%s", line);
+    if (!dbg_mem) return;
+    for (size_t k = 0; k < sizeof(DBG_MEM_PREFIX) / sizeof(DBG_MEM_PREFIX[0]); k++)
+        if (!strncmp(line, DBG_MEM_PREFIX[k], strlen(DBG_MEM_PREFIX[k]))) { snprintf(dbg_mem[dbg_mem_n++ % DBG_MEM_LINES], DBG_LINE, "%s", line); return; }
+}
+static void dbg_capture(const char *text) {
+    for (const char *c = text; *c; c++) {
+        if (*c == '\n') { dbg_pending[dbg_pending_len] = 0; dbg_line_done(dbg_pending); dbg_pending_len = 0; continue; }
+        if (dbg_pending_len + 1 < DBG_LINE) dbg_pending[dbg_pending_len++] = *c;
+    }
+}
+static void sfx_log_line(const char *line) { if (dbg_capture_on) dbg_capture(line); }
+/* the rings follow the rows (video_apply_options) */
+static void dbg_capture_setup(void) {
+    if ((dbg_bits & MENU_DBG_LOGSCREEN) && !dbg_log) dbg_log = calloc(DBG_LOG_LINES, DBG_LINE);
+    if ((dbg_bits & MENU_DBG_MEMLOG) && !dbg_mem) dbg_mem = calloc(DBG_MEM_LINES, DBG_LINE);
+    if (!(dbg_bits & MENU_DBG_LOGSCREEN) && dbg_log) { free(dbg_log); dbg_log = NULL; dbg_log_n = 0; }   /* a row off: its ring goes */
+    if (!(dbg_bits & MENU_DBG_MEMLOG) && dbg_mem) { free(dbg_mem); dbg_mem = NULL; dbg_mem_n = 0; }
+    dbg_capture_on = ((dbg_bits & MENU_DBG_LOGSCREEN) && dbg_log) || ((dbg_bits & MENU_DBG_MEMLOG) && dbg_mem);
+    sfx_log_hook = dbg_capture_on ? sfx_log_line : NULL;
+}
+static void dbg_text(float x, float y, const char *s, uint32_t argb) { hud_small_text(x + 1, y + 1, s, 0xe0000000); hud_small_text(x, y, s, argb); }
+/* MEMORY LOG at the top (a live row: main RAM free and its largest block, VRAM, AICA; then the memory lines, 12 a page), LOG ON SCREEN under it (14 a page);
+ * pages turn every 4 s, oldest first, so a run of screenshots catches them all. */
+static void dbg_log_draw(void) {
+    char line[200];
+    const unsigned turn = (unsigned)(timer_ms_gettime64() / 4000u);
+    if ((dbg_bits & MENU_DBG_MEMLOG) && dbg_mem) {
+        static char frag[112];
+        static uint64_t probed;
+        const uint64_t now = timer_ms_gettime64();
+        if (!frag[0] || now - probed >= 2000u) { probed = now; heap_frag_text(frag, sizeof(frag)); }   /* the largest-block search: every 2 s, and only while this page is on */
+        const uint32_t aica = sfx_budget_bytes() > sfx_resident_bytes() ? sfx_budget_bytes() - sfx_resident_bytes() : 0;
+        snprintf(line, sizeof(line), "MEMORY  RAM %lu KB (%s)  VRAM %lu KB  AICA %lu KB", (unsigned long)(sys_free_ram() / 1024), frag,
+                 (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(aica / 1024));
+        dbg_text(18, 40, line, 0xffa0ffa0);
+        const unsigned n = dbg_mem_n < DBG_MEM_LINES ? dbg_mem_n : DBG_MEM_LINES, pages = n ? (n + 11) / 12 : 1, page = turn % pages, first = dbg_mem_n - n;
+        for (unsigned r = 0; r < 12 && page * 12 + r < n; r++) dbg_text(18, 54.0f + 13.0f * (float)r, dbg_mem[(first + page * 12 + r) % DBG_MEM_LINES], 0xffd0ffd0);
+    }
+    if ((dbg_bits & MENU_DBG_LOGSCREEN) && dbg_log) {
+        const unsigned n = dbg_log_n < DBG_LOG_LINES ? dbg_log_n : DBG_LOG_LINES, pages = n ? (n + 13) / 14 : 1, page = turn % pages, first = dbg_log_n - n;
+        snprintf(line, sizeof(line), "LOG %u lines (page %u/%u)", dbg_log_n, page + 1, pages);
+        dbg_text(18, 214, line, 0xffffffa0);
+        for (unsigned r = 0; r < 14 && page * 14 + r < n; r++) dbg_text(18, 228.0f + 13.0f * (float)r, dbg_log[(first + page * 14 + r) % DBG_LOG_LINES], 0xffffffd0);
+    }
+}
+
+static void upfails_draw(void) {
+    if (dbg_bits & (MENU_DBG_GOD | MENU_DBG_FREEZE)) {   /* DEBUG TOOLS: a small tag while they act (session only) */
+        char tag[32];
+        snprintf(tag, sizeof(tag), "%s%s", dbg_bits & MENU_DBG_GOD ? "GODMODE " : "", dbg_bits & MENU_DBG_FREEZE ? "AI FROZEN" : "");
+        hud_small_text(541, 25, tag, 0xe0000000); hud_small_text(540, 24, tag, 0xffff6060);
+    }
+    if (!dbg_upfails || !upfail_log || !upfail_n) return;
+    const unsigned n = upfail_n < UPFAIL_LOG ? upfail_n : UPFAIL_LOG, pages = (n + UPFAIL_PAGE - 1) / UPFAIL_PAGE;
+    const unsigned page = (unsigned)(timer_ms_gettime64() / 3000u) % pages;
+    char line[160];
+    snprintf(line, sizeof(line), "UPFAILS %u (page %u/%u)", upfail_n, page + 1, pages);
+    hud_small_text(19, 357, line, 0xe0000000); hud_small_text(18, 356, line, 0xffff9070);
+    for (unsigned r = 0; r < UPFAIL_PAGE; r++) {
+        const unsigned k = page * UPFAIL_PAGE + r;
+        if (k >= n) break;
+        const upfail_t *u = &upfail_log[(upfail_n - 1 - k) % UPFAIL_LOG];   /* the newest first */
+        snprintf(line, sizeof(line), "%.12s %.30s %ux%u f%u m%u %luB V%luK R%luK %.32s [%.10s]", u->what, u->name, (unsigned)u->w, (unsigned)u->h, (unsigned)u->fmt,
+                 (unsigned)u->mips, (unsigned long)u->asked, (unsigned long)(u->vram_free / 1024), (unsigned long)(u->ram_free / 1024), u->why, u->phase);
+        hud_small_text(19, 371.0f + 13.0f * (float)r, line, 0xe0000000); hud_small_text(18, 370.0f + 13.0f * (float)r, line, 0xffffd0a0);
+    }
+}
+
 static void draw_stats(void) {
     char line[160],load[64];
     unsigned ram,vram;sys_usage(&ram,&vram);
@@ -16799,11 +16978,14 @@ static void draw_stats(void) {
 }
 
 /* Highest surface below zmax under (x, y) among the visible chunks, or -1e30. Fallback floor when no collision BSP loaded. */
-static float floor_below(float x, float y, float zmax) {
+static float floor_below_in(float x, float y, float zmax, int cluster);
+static float floor_below(float x, float y, float zmax) { return floor_below_in(x, y, zmax, -1); }
+/* cluster < 0: the visible chunks (the PVS); else that cluster's own chunks, seen or not (DEBUG TELEPORT) */
+static float floor_below_in(float x, float y, float zmax, int cluster) {
     float best = -1e30f;
     for (uint32_t i = 0; i < counts[2]; i++) {
         const bsp_chunk *c = &chunks[i];
-        if (!visible[c->cluster] || x < c->lo[0] || x > c->hi[0] || y < c->lo[1] || y > c->hi[1] || c->lo[2] > zmax)
+        if ((cluster < 0 ? !visible[c->cluster] : (int)c->cluster != cluster) || x < c->lo[0] || x > c->hi[0] || y < c->lo[1] || y > c->hi[1] || c->lo[2] > zmax)
             continue;
         const bsp_vertex *v = &vertices[c->first_vertex];
         const uint16_t *idx = &indices[c->first_index];
@@ -16985,7 +17167,7 @@ static void shadow_options_set(int s) {
 }
 
 static void env_caps_apply(void) {
-    const int full = cinema_mode || gallery_on;
+    const int full = cinema_mode || gallery_on || (dbg_bits & MENU_DBG_SPHERE_OFF);   /* DEBUG COMPARE: SPHERE CAP OFF */
     env_refl = !full && env_refl_set == VIDEO_REFL_FULL ? VIDEO_REFL_MEDIUM : env_refl_set;
     glass_refl = !full && glass_refl_set > 1 ? 1 : glass_refl_set;
     vehicle_refl = !full && vehicle_refl_set > VIDEO_REFL_BASIC ? VIDEO_REFL_BASIC : vehicle_refl_set;
@@ -17029,6 +17211,13 @@ static void video_apply_options(const video_t *video) {
     }
     vehicle_refl_set = video_option(video ? video->reflection_vehicles : -1, VIDEO_REFL_LEVELS, VIDEO_REFL_MEDIUM);
     env_caps_apply();   /* SPHERE MAP CAP: gameplay at most Balanced's spheres */
+    dbg_ship_cards = menu_dev_image && video && video->debug_ship_cards;   /* DEBUG (dev images only): the cards act at the next load */
+    dbg_all_cards = menu_dev_image && video && video->debug_all_cards;
+    dbg_upfails = menu_dev_image && video && video->debug_upfails;
+    dbg_bits = menu_dev_image && video ? video->debug_bits : 0u;
+    dbg_ladder = menu_dev_image && video ? video->debug_ladder : 0;
+    env_caps_apply();   /* again: COMPARE > SPHERE CAP OFF reads dbg_bits */
+    dbg_capture_setup();   /* MEMORY LOG / LOG ON SCREEN rings */
     armour_refl = video_option(video ? video->reflection_armour : -1, VIDEO_REFL_LEVELS, VIDEO_REFL_MEDIUM);
     /* ARMOUR REFLECTIONS is the Chief's reflection mesh level (env_levels.h): BASIC = ENV_LEVEL_VISOR (base visor), MEDIUM = ENV_LEVEL_TESS (4x),
      * FULL = ENV_LEVEL_FULL (16x and the armour); the presets keep the old OBJECT DETAIL mapping (Performance base, Balanced 4x, Fidelity full). */
@@ -18706,6 +18895,8 @@ static void render_world(void) {
         hud_text(30,450,frame?frame->title:"",.7f,55,0xffc0d8f0);
         hud_text(500,15,"START SKIP",.6f,12,0xffd0d0d0);
     }
+    upfails_draw();   /* DEBUG UPFAILS: nothing unless the row is on and something failed */
+    dbg_log_draw();   /* DEBUG MEMORY LOG / LOG ON SCREEN */
     if (show_stats)
         PROFILE_JOB(FP_OVERLAY, draw_stats());   /* its own bucket: the perf overlay leaves it out of its numbers */
     else if(!campaign_mode) {
@@ -26043,6 +26234,30 @@ static void look_diag(const controls_out_t *raw, const controls_input_t *cin, in
            campaign_mode ? gameplay.player.dead : 0, controller_missing, scheme, cin->second_stick, controls_dual_fallback(scheme, cin), cin->have_pad, cin->lx, cin->ly, cin->rx, cin->ry);
 }
 
+/* DEBUG TOOLS > TELEPORT TO CLUSTER (dev images): the menu picks a cluster of this BSP (menu_debug_clusters), A asks (menu_debug_teleport); here the player stands in its
+ * middle, on the floor under its centre when one is drawn there, else at its lowest point plus the eye. A seated player leaves the seat first, as CAMP_TELEPORT does. */
+static int debug_cluster_ok(int c) {   /* a cluster with chunks and a real extent (one with none keeps 1e30 / -1e30; d40_space's spans the world) */
+    if (c < 0 || c >= (int)counts[1]) return 0;
+    for (int k = 0; k < 3; k++)
+        if (!(cluster_lo[c][k] <= cluster_hi[c][k]) || cluster_hi[c][k] - cluster_lo[c][k] >= 1e8f) return 0;
+    return 1;
+}
+static void debug_teleport_frame(void) {
+    menu_debug_clusters = menu_dev_image && !cinema_mode ? (int)counts[1] : 0;
+    menu_debug_cluster_valid = debug_cluster_ok;
+    if (menu_debug_pick >= menu_debug_clusters) menu_debug_pick = 0;
+    const int c = menu_debug_teleport;
+    menu_debug_teleport = -1;
+    if (!menu_dev_image || !debug_cluster_ok(c) || cinematic_on || gameplay.player.dead) return;   /* as CAMP_TELEPORT: not in a scripted scene, not dead */
+    const float cx = 0.5f * (cluster_lo[c][0] + cluster_hi[c][0]), cy = 0.5f * (cluster_lo[c][1] + cluster_hi[c][1]);
+    float z = floor_below_in(cx, cy, cluster_hi[c][2], c);   /* its own chunks, in the PVS or not */
+    if (z < cluster_lo[c][2] - 1.0f) z = cluster_lo[c][2];   /* nothing under the centre: its lowest point */
+    if (player_vehicle >= 0) vehicle_player_leave();
+    cam[0] = cx; cam[1] = cy; cam[2] = z + 0.1f + COLL_RADIUS + coll_eye_offset(player_head);
+    player_fall = 0; player_grounded = 0;
+    printf("DEBUG TELEPORT: cluster %d at (%.1f %.1f %.1f)\n", c, (double)cx, (double)cy, (double)z);
+}
+
 int level_view(const char *name, const controls_t *controls, const video_t *video, int resume) {
     release_menu_buffers();   /* F1-F4: no menu or credits buffer survives into a level */
     static float saved_cam[3], saved_yaw, saved_pitch;
@@ -26321,7 +26536,7 @@ resident_fallback:
     fx_set_decal_quality(&fx_pool, decal_quality);
     load_phase("viewmodel/fx");
     load_files_report();
-    if (campaign_mode && !firefight_mode && !cinema_mode) {   /* RAM (her a30 / b30 reports 2026-10-27): the tag names the game no longer reads go back to the heap */
+    if (campaign_mode && !firefight_mode && !cinema_mode && !dbg_upfails && !(dbg_bits & MENU_DBG_KEEPNAMES)) {   /* DEBUG KEEP TAG NAMES / UPFAILS: kept */   /* RAM (her a30 / b30 reports 2026-10-27): the tag names the game no longer reads go back to the heap (UPFAILS keeps them: a failure in play reads its name) */
         const size_t freed = asset_tag_names_drop(tag_name_runtime);
         printf("TAGNAMES: %lu KB of tag names freed after load\n", (unsigned long)(freed / 1024));
     }
@@ -26849,9 +27064,11 @@ after_input:
                     campaign.state.door_position[i]=devices.dev[i].position;campaign.state.door_power[i]=devices.dev[i].power;
                 }
                 stuck_watch_doors();   /* VERBOSE: a door near the x10 dressing starts to open */
+            debug_teleport_frame();   /* DEBUG TOOLS: TELEPORT TO CLUSTER */
             }
-            gameplay.player.invulnerable=god_mode || !campaign_armed || ff_invuln_left>0.0f;   /* FIREFIGHT: 2 s after a revive */
-            gameplay.player.god_mode=(uint8_t)god_mode;
+            const int god_now = god_mode || (dbg_bits & MENU_DBG_GOD);   /* DEBUG TOOLS: GODMODE */
+            gameplay.player.invulnerable=god_now || !campaign_armed || ff_invuln_left>0.0f;   /* FIREFIGHT: 2 s after a revive */
+            gameplay.player.god_mode=(uint8_t)god_now;
             PROFILE_JOB(FP_PHYSICS, vehicles_frame(dt,feet));   /* P-B3, vehicles spec D11: after the devices, before gameplay_update */
             PROFILE_JOB(FP_AI, ai_frame(dt));
             gameplay_set_player_aim(&gameplay,fwd_axis);   /* J2a: the player's aiming vector (the enemies' `visible facing me` threat) */

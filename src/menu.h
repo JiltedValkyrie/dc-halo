@@ -58,7 +58,25 @@ typedef struct {
                               * stored: an older save takes its preset's, else 100 %), no version step. VIDEO_VEH_ANY is the wildcard settings_unpack uses while it migrates an old save (never a value the menu holds) */
     int armour_detail;    /* the Chief's detail map (OpenCE soso detail on his armour and first person hands, level.c draw_hero_detail); QUALITY: Performance
                            * off, Balanced and up on (the user's ruling 2026-10-21). Inside DETAIL DISTANCE like every detail layer */
+    /* DEBUG (dev images only, menu_dev_image; her decision 2026-10-27): settings byte 322 bits 0-2, default OFF, cleared in a release image (menu_sanitize).
+     * debug_ship_cards: DISABLE VEHICLE CARDS (no enemy ship far card; a ship too small for its LOD draws its far mesh); debug_all_cards: DISABLE ALL CARDS (no
+     * impostor card of any kind); debug_upfails: UPFAILS (every upload / load failure listed on screen and on the serial log). The cards take effect at the next load. */
+    int debug_ship_cards, debug_all_cards, debug_upfails;
+    /* the rest of the DEBUG, COMPARE and TOOLS tabs (dev images only): MENU_DBG_* bits (settings bytes 322 bits 5-7 and 323), debug_ladder FORCE RAM LADDER 0 OFF,
+     * 1 L1, 2 L1+L2, 3 L1+L2+L4 (byte 322 bits 3-4) */
+    unsigned debug_bits;
+    int debug_ladder;
 } video_t;
+enum { MENU_DBG_MEMLOG = 1u, MENU_DBG_LOGSCREEN = 2u, MENU_DBG_KEEPNAMES = 4u, MENU_DBG_HIDE_OFF = 8u, MENU_DBG_TREES_OFF = 16u, MENU_DBG_ROCKS_OFF = 32u,
+       MENU_DBG_BALANCED_OFF = 64u, MENU_DBG_SPHERE_OFF = 128u, MENU_DBG_GOD = 256u, MENU_DBG_FREEZE = 512u, MENU_DBG_ALL = 1023u };
+#define MENU_DBG_LADDER_STEPS 4
+/* TOOLS > TELEPORT TO CLUSTER (dev images): level.c gives the BSP's cluster count (menu_debug_clusters, 0 outside a level); the row's LEFT / RIGHT picks
+ * menu_debug_pick, A asks for it (menu_debug_teleport, level.c moves the player there on the next gameplay frame and sets it back to -1). Not saved. */
+extern int menu_debug_clusters, menu_debug_pick, menu_debug_teleport;
+extern int (*menu_debug_cluster_valid)(int cluster);   /* level.c: 0 for a cluster with no chunk or the world-spanning one (shown EMPTY, NEXT CLUSTER skips it); NULL: every one */
+/* 1 on a dev image (main.c reads /cd/devmode.bin at boot: 'DEVM' = dev; 6f's build writes it, promote_image.py patches it to 'RELS'): the VIDEO menu's DEBUG tab and
+ * '-dev' in the version text. 0 (a release image, a missing file, host tests): no DEBUG tab and every debug row reads OFF. */
+extern int menu_dev_image;
 /* DREAMCAST MAGIC (src/gallery.h, level.c level_gallery): the extras model viewer's main menu row. Kill switch: 0 hides the row. */
 #define GALLERY_MODE 1
 /* FIREFIGHT (src/firefight.h, level.c level_firefight): the wave mode of the main menu, after DREAMCAST MAGIC. A Halo: DCE DEPARTURE, not OpenCE. Kill switch: 0 hides the row. */
@@ -109,20 +127,26 @@ void vmu_screens_defaults(int screens[VMU_SLOTS]);    /* CORTANA, FPS, HALO LOGO
 /* The VIDEO page is tabs (L / R switch, wrapping), at most VIDEO_TAB_MAX_ROWS rows each, so a tab never scrolls. QUALITY is only DISPLAY's first
  * row; any change below reads CUSTOM. video_tab_rows names each tab's rows (menu.c handles a row by its id,
  * main.c draws it by the same table). */
-enum { VIDEO_TAB_DISPLAY, VIDEO_TAB_WORLD, VIDEO_TAB_OBJECTS, VIDEO_TAB_REFLECTIONS, VIDEO_TAB_EFFECTS, VIDEO_TABS };
+enum { VIDEO_TAB_DISPLAY, VIDEO_TAB_WORLD, VIDEO_TAB_OBJECTS, VIDEO_TAB_REFLECTIONS, VIDEO_TAB_EFFECTS, VIDEO_TABS, VIDEO_TAB_DEBUG = VIDEO_TABS, VIDEO_TAB_COMPARE, VIDEO_TAB_TOOLS,
+       VIDEO_TABS_ALL };   /* DEBUG, COMPARE, TOOLS: dev images only (video_tab_count) */
+int video_tab_count(void);   /* VIDEO_TABS_ALL on a dev image, else VIDEO_TABS */
 typedef enum {
     VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_HUD_MARGIN, VROW_DEFAULTS,    /* DISPLAY */
     VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_OBJECT_DISTANCE,                             /* WORLD */
     VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE, /* OBJECTS: the CHEST MOTION row (AGE) */
     VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS, /* REFLECTIONS */
-    VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING                                                   /* EFFECTS */
+    VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING,                                                  /* EFFECTS */
+    VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_UPFAILS,                                                                /* DEBUG (dev images only) */
+    VROW_DEBUG_MEMLOG, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_LADDER, VROW_DEBUG_KEEPNAMES,
+    VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE,                                               /* COMPARE */
+    VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE                                                                              /* TOOLS (then UPFAILS) */
 } video_row_id_t;
 #define VIDEO_TAB_MAX_ROWS 6
 #define VIDEO_FPS_CAP30 0
 #define VIDEO_FPS_UNCAPPED 1
 #define VIDEO_FPS_COUNT 2
-extern const video_row_id_t video_tab_rows[VIDEO_TABS][VIDEO_TAB_MAX_ROWS];
-extern const int video_tab_row_count[VIDEO_TABS];
+extern const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS];
+extern const int video_tab_row_count[VIDEO_TABS_ALL];
 #define HUD_MARGIN_MAX 3
 #define HUD_MARGIN_DEFAULT 2
 #define VIDEO_RES_COUNT 3

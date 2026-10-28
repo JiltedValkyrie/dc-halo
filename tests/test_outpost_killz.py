@@ -20,7 +20,7 @@ def level_source():
 def chunk_loop(level):
     """The cluster box reset and the chunk loop of the loader, verbatim (the part that sizes the transform buffers from max_chunk_vertices)."""
     a = level.index("    for (uint32_t c = 0; c < counts[1]; c++) {" + NL + "        for (int k = 0; k < 3; k++) { cluster_lo[c][k] = 1e30f;")
-    end = level.index('    snprintf(path, sizeof(path), "%s/bsp/%s.dcv"', a)
+    end = level.index('    if (!render_buffers_alloc(max_chunk_vertices > max_part_vertices', a)   # 2026-10-27: the render buffers are taken right after this loop
     return level[a:end]
 
 

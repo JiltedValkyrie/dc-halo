@@ -549,13 +549,13 @@ class WiringSourceRules(unittest.TestCase):
             self.assertNotIn(gone, LEVEL, gone)
         self.assertIn("return pl->representation == 2;", function("placement_may_card"))   # Card is the explicit request only
         load = function("vehicle_models_load")
-        self.assertIn("m->card_tried = !m->enemy_ship;", load)   # a gameplay vehicle never loads an impostor atlas ...
+        self.assertIn("m->card_tried = !m->enemy_ship || dbg_ship_cards || dbg_all_cards;", load)   # a gameplay vehicle never loads an impostor atlas ...
         self.assertIn("m->motion_tried = 1;", load)
         # ... but an enemy ship its far card (user ruling 2026-10-21): only under ENEMY_CARD_PIXELS (or a full list), never the player's own
         models = function("draw_models")
         self.assertIn("const int ship = m->enemy_ship && !cinema_mode && (int)pl->vehicle - 1 != player_vehicle;", models)
         self.assertIn("(pixels < ENEMY_CARD_PIXELS || mode == IMPOSTOR_DRAW_NONE)", models)
-        self.assertIn("int ship = models[i].enemy_ship && !cinema_mode;", function("load_cards"))
+        self.assertIn("int ship = models[i].enemy_ship && !cinema_mode && !dbg_ship_cards;", function("load_cards"))
         load_models = function("load_models")
         block, call, end = (load_models.index(x) for x in ("if(campaign_mode && !cinema_mode) {", "vehicle_models_load(pakf,table,mcount,loaded_as);",
                                                           "placement_visibility(&placements[i]);"))

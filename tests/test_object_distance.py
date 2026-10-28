@@ -43,6 +43,8 @@ static int actor_shooter(int a) { return a >= 0 && shooter[a]; }
 static int faction_hostile_to_player(unsigned f) { return f == 1; }   /* faction 1: Covenant */
 static int placement_may_card(const model_t *m, const placement_t *pl) { (void)m; return pl->representation == 2; }
 static float xfar_reach(void) { return 50.0f < far_gameplay ? 50.0f : far_gameplay; }   /* level.c XFAR_WU */
+static unsigned dbg_bits;   /* level.c DEBUG COMPARE (dev images): off here */
+#define MENU_DBG_ROCKS_OFF 32u
 #define CULL_UNIT 0.1f
 '''
 

@@ -234,6 +234,12 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     /* Byte 321 (no version step; a 321 byte v38 save lacks it and loads as no unlocks, 100 % rumble): bits 0-4 the unlocks and flags (menu.h MENU_UNLOCK_* / MENU_FLAG_*: 1 H2 CHIEF found,
      * 2 control scheme asked, 4 MASTER CHIEF choice, 8 shadow presets ran, 16 DRAW30 ran; MENU_UNLOCK_MASK), bits 5-7 RUMBLE STRENGTH index + 1 (MENU_RUMBLE_SHIFT; 0 never set = 100 %). */
     out[SETTINGS_SIZE_V38] = (uint8_t)((m->unlocks & MENU_UNLOCK_MASK) | (m->rumble_strength >= 0 && m->rumble_strength < RUMBLE_STRENGTH_STEPS ? m->rumble_strength + 1 : 0) << MENU_RUMBLE_SHIFT);
+    /* Byte 322 (2026-10-27, no version step, as byte 321: an older build reads the 323 bytes and ignores it; a 322 byte save loads with every DEBUG row OFF): the dev images' DEBUG rows,
+     * bit 0 DISABLE VEHICLE CARDS, bit 1 DISABLE ALL CARDS, bit 2 UPFAILS. */
+    /* byte 322 bits 3-4 FORCE RAM LADDER, bits 5-7 MEMORY LOG, LOG ON SCREEN, KEEP TAG NAMES; byte 323 the COMPARE and TOOLS toggles (MENU_DBG_HIDE_OFF >> 3 ...) */
+    out[SETTINGS_SIZE_V39] = (uint8_t)((m->video.debug_ship_cards != 0) | (m->video.debug_all_cards != 0) << 1 | (m->video.debug_upfails != 0) << 2 |
+                                       (m->video.debug_ladder & 3) << 3 | (m->video.debug_bits & 7u) << 5);
+    out[SETTINGS_SIZE_V39 + 1] = (uint8_t)((m->video.debug_bits & MENU_DBG_ALL & ~(MENU_DBG_GOD | MENU_DBG_FREEZE)) >> 3);   /* GODMODE and FREEZE AI: this session only */
 }
 
 int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
@@ -241,9 +247,15 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         return -1;
     int version = data[4];
     if (version >= 2 && size < (version >= 38 ? (size_t)SETTINGS_SIZE_V38 : (size_t)SETTINGS_SIZE_V35)) return -1;   /* versions 2 to 4 share the 320 byte blob */
-    m->unlocks = size >= SETTINGS_SIZE ? data[SETTINGS_SIZE_V38] & MENU_UNLOCK_MASK : 0;
+    m->unlocks = size >= SETTINGS_SIZE_V39 ? data[SETTINGS_SIZE_V38] & MENU_UNLOCK_MASK : 0;
+    {   /* DEBUG (byte 322): OFF from a shorter save; menu_sanitize clears them again on a release image */
+        const uint8_t d = size > SETTINGS_SIZE_V39 ? data[SETTINGS_SIZE_V39] : 0, e = size >= SETTINGS_SIZE ? data[SETTINGS_SIZE_V39 + 1] : 0;
+        m->video.debug_ship_cards = d & 1; m->video.debug_all_cards = (d >> 1) & 1; m->video.debug_upfails = (d >> 2) & 1;
+        m->video.debug_ladder = (d >> 3) & 3;
+        m->video.debug_bits = (((unsigned)(d >> 5) & 7u) | (unsigned)e << 3) & ~(MENU_DBG_GOD | MENU_DBG_FREEZE);
+    }
     {   /* RUMBLE STRENGTH (2026-10-25, no version step): byte 321 bits 5-7 hold index + 1; a save without them (0, or a shorter blob) is the default 100 % */
-        const int stored = size >= SETTINGS_SIZE ? (data[SETTINGS_SIZE_V38] >> MENU_RUMBLE_SHIFT) & 7 : 0;
+        const int stored = size >= SETTINGS_SIZE_V39 ? (data[SETTINGS_SIZE_V38] >> MENU_RUMBLE_SHIFT) & 7 : 0;
         m->rumble_strength = stored >= 1 && stored <= RUMBLE_STRENGTH_STEPS ? stored - 1 : RUMBLE_STRENGTH_DEFAULT;
     }   /* a save from before the byte: nothing found yet */
     m->music_enabled = data[5];

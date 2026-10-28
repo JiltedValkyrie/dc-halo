@@ -278,7 +278,7 @@ static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "<
 /* Value names say what the value does (user 2026-10-21); the notes say what an option does, never what it costs: the pips on the card are the cost (user 2026-10-24) */
 static const char *const levels[] = { "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* Halo's own LOD names */
 static const char *const level_notes[] = { "The simplest models; things past 37 m turn into flat cards. In cutscenes Cortana glows and shadows are Foggy Hill (high). The Chief changes on resume, other characters on the next load.",
-                                           "Rounder models than LOW; small far things turn into flat cards. Only 2 enemies at a time get the sharper model: the one you aim at, then the nearest in view; on the level Halo none, so it can load. Cortana glows. The Chief changes on resume, other characters on the next load.",
+                                           "Rounder models than LOW; small far things turn into flat cards. Only 2 enemies at a time get the sharper model: the one you aim at, then the nearest in view; on the level Halo every enemy keeps its LOW (Performance) model so the level loads. Cortana glows. The Chief changes on resume, other characters on the next load.",
                                            "Rounder, sharper models up close. Cortana glows. The Chief changes on resume, other characters on the next load.",
                                            "The sharpest, roundest Chief and models up close. Cortana glows. The Chief changes on resume, other characters on the next load." };
 static const char *const wall_levels[] = { "< OFF >", "< CHROME >", "< TINTED CHROME >", "< REAL MAP >", "< GLASS ONLY >" };   /* by stored value (menu.h) */
@@ -309,6 +309,7 @@ static const char *const video_shape_names[VIDEO_SHAPE_COUNT] = { "4:3", "16:10"
 static const char *const shadow_names[VIDEO_SHADOW_COUNT] = { "OFF", "", "", "ITALIAN", "FAIRY", "", "", "",
                                                                 "", "FOGGY HILL (HIGH)", "FOGGY HILL (LOW)", "", "WORLD SERIES", "CALIBUR", "" };   /* by stored value; "" = deprecated */
 
+static void debug_row_text(const video_t *v, video_row_id_t id, const char **label, char *value, size_t cap, const char **note);   /* below the pages marker */
 static void video_row_text(const menu_t *m, video_row_id_t id, const char **label, char *value, size_t cap, const char **note) {
     const video_t *v = &m->video;
     int width = video_res_width[v->res_index];
@@ -423,6 +424,10 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_FLASHLIGHT:
             *label = "FLASHLIGHT ON OBJECTS"; *note = v->flash_objects ? "Flashlight also lights characters and props." : "Flashlight lights walls only.";
             snprintf(value, cap, "%s", v->flash_objects ? "ON" : "OFF"); break;
+        case VROW_DEBUG_SHIP_CARDS: case VROW_DEBUG_ALL_CARDS: case VROW_DEBUG_UPFAILS: case VROW_DEBUG_MEMLOG: case VROW_DEBUG_LOGSCREEN: case VROW_DEBUG_LADDER:
+        case VROW_DEBUG_KEEPNAMES: case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS: case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_TOOL_TELEPORT:
+        case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE:
+            debug_row_text(v, id, label, value, cap, note); break;
         case VROW_ANTI_ALIASING:   /* the PVR's horizontal supersample (level.c level_pvr_fsaa); the PVR is set up when a level starts */
             *label = "ANTI-ALIASING"; *note = v->res_index == VIDEO_RES_WIDE ? "Off at 768x480." : v->anti_aliasing == VIDEO_AA_2X ? "Smoother upright edges. On reload." : "No edge smoothing.";
             snprintf(value, cap, "< %s >", v->anti_aliasing == VIDEO_AA_2X ? "2X" : "OFF"); break;
@@ -433,6 +438,84 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
 
 
 /* ---- pages */
+/* The DEBUG, COMPARE and TOOLS rows (dev images only, menu_dev_image): engineering text for the testers (memory words allowed here, not in the player rows). */
+static void debug_row_text(const video_t *v, video_row_id_t id, const char **label, char *value, size_t cap, const char **note) {
+    switch (id) {
+        case VROW_DEBUG_SHIP_CARDS:   /* level.c debug_ship_cards (dev images only) */
+            *label = "DISABLE VEHICLE CARDS";
+            *note = "Banshee, Ghost, Wraith and dropship never turn into a flat picture: far away they draw their simplest model. Takes effect after the next map load.";
+            snprintf(value, cap, "%s", v->debug_ship_cards ? "ON" : "OFF"); break;
+        case VROW_DEBUG_ALL_CARDS:
+            *label = "DISABLE ALL CARDS";
+            *note = "No flat pictures at all (ships, far props and trees, weapons, characters): things draw their model up close and vanish where the picture was. Takes effect after the next map load.";
+            snprintf(value, cap, "%s", v->debug_all_cards ? "ON" : "OFF"); break;
+        case VROW_DEBUG_MEMLOG:
+            *label = "MEMORY LOG";
+            *note = "A screen of what each load phase left free (main, video and sound), the failed sound blocks, the player body check, the tag names freed and the far props loaded. Next map load fills it.";
+            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_MEMLOG ? "ON" : "OFF"); break;
+        case VROW_DEBUG_LOGSCREEN:
+            *label = "LOG ON SCREEN";
+            *note = "The last 100 serial log lines on screen, a page at a time, for screenshots.";
+            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_LOGSCREEN ? "ON" : "OFF"); break;
+        case VROW_DEBUG_LADDER: {
+            static const char *const steps[MENU_DBG_LADDER_STEPS] = { "< OFF >", "< L1 >", "< L1+L2 >", "< L1+L2+L4 >" };
+            *label = "FORCE RAM LADDER";
+            *note = "Forces the tight-map steps on any map: L1 no character shadow proxies, L2 enemies on their Performance model, L4 no room lighting on objects. Takes effect after the next map load.";
+            snprintf(value, cap, "%s", steps[v->debug_ladder < 0 ? 0 : v->debug_ladder >= MENU_DBG_LADDER_STEPS ? MENU_DBG_LADDER_STEPS - 1 : v->debug_ladder]); break;
+        }
+        case VROW_DEBUG_KEEPNAMES:
+            *label = "KEEP TAG NAMES";
+            *note = "The map's file names stay loaded after the load, so every log line names its file. Takes effect after the next map load.";
+            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_KEEPNAMES ? "ON" : "OFF"); break;
+        case VROW_CMP_HIDE:
+            *label = "ENEMY HIDE/SLEEP OFF";
+            *note = "Enemies past the object distance are drawn and targetable again, and far ones keep thinking. At once.";
+            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_HIDE_OFF ? "ON" : "OFF"); break;
+        case VROW_CMP_TREES:
+            *label = "TREE CARDS OFF";
+            *note = "Far trees past the object distance are not drawn as crossed pictures. At once.";
+            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_TREES_OFF ? "ON" : "OFF"); break;
+        case VROW_CMP_ROCKS:
+            *label = "FAR ROCKS OFF";
+            *note = "Far rocks and small props past the object distance are not drawn. At once.";
+            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_ROCKS_OFF ? "ON" : "OFF"); break;
+        case VROW_CMP_BALANCED:
+            *label = "BALANCED NEAR/FAR OFF";
+            *note = "At Balanced every enemy gets the sharper model again, not just the aimed and nearest ones. At once.";
+            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_BALANCED_OFF ? "ON" : "OFF"); break;
+        case VROW_CMP_SPHERE:
+            *label = "SPHERE CAP OFF";
+            *note = "Real reflection maps on walls, glass and vehicles in play, as the setting says. On resume.";
+            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_SPHERE_OFF ? "ON" : "OFF"); break;
+        case VROW_TOOL_TELEPORT:
+            *label = "TELEPORT TO CLUSTER";
+            *note = "LEFT / RIGHT picks a room of this map, A moves you to its middle when you resume.";
+            if (menu_debug_clusters > 0) snprintf(value, cap, "< %d OF %d%s >", menu_debug_pick + 1, menu_debug_clusters,
+                                                  menu_debug_cluster_valid && !menu_debug_cluster_valid(menu_debug_pick) ? " EMPTY" : "");
+            else snprintf(value, cap, "IN A LEVEL ONLY");
+            break;
+        case VROW_TOOL_NEXT:
+            *label = "NEXT CLUSTER";
+            *note = "A moves you to the middle of the next room of this map, in order, when you resume.";
+            if (menu_debug_clusters > 0) snprintf(value, cap, "%d OF %d", menu_debug_pick + 1, menu_debug_clusters);
+            else snprintf(value, cap, "IN A LEVEL ONLY");
+            break;
+        case VROW_TOOL_GOD:
+            *label = "GODMODE";
+            *note = "You take no damage. At once.";
+            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_GOD ? "ON" : "OFF"); break;
+        case VROW_TOOL_FREEZE:
+            *label = "FREEZE AI";
+            *note = "Every character stands still and does not think or shoot. At once.";
+            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_FREEZE ? "ON" : "OFF"); break;
+        case VROW_DEBUG_UPFAILS:
+            *label = "UPFAILS";
+            *note = "Lists every texture, picture, model and file that failed to load or upload, with its size, the space left and why, on screen and on the serial log. Keeps the map's file names loaded while on.";
+            snprintf(value, cap, "%s", v->debug_upfails ? "ON" : "OFF"); break;
+        default: *label = ""; *note = ""; break;
+    }
+}
+
 static void page_main(page_t *p, const menu_t *m) {
     /* by id (menu.h main_id_t); the order on screen is menu.c menu_main_order */
     static const char *const labels[MAIN_IDS] = { "CAMPAIGN", OUTPOST_RELEASE ? "OUTPOST" : "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS" };
@@ -1592,10 +1675,10 @@ const char *menu_draw_video_note(const menu_t *m, int tab, int row) {
 static const mw_hint_t hints_video[4] = { { MW_BTN_L, "TAB" }, { MW_BTN_R, "TAB" }, { MW_BTN_LEFTRIGHT, "ADJUST" }, { MW_BTN_B, "BACK" } };
 
 static void page_video(page_t *p, const menu_t *m) {
-    static const char *const tab_names[VIDEO_TABS] = { "DISPLAY", "WORLD", "OBJECTS", "REFLECTIONS", "EFFECTS" };
+    static const char *const tab_names[VIDEO_TABS_ALL] = { "DISPLAY", "WORLD", "OBJECTS", "REFLECTIONS", "EFFECTS", "DEBUG", "COMPARE", "TOOLS" };
     const int tab = m->video_tab, rows = video_tab_row_count[tab];
     begin(p, "VIDEO", 1, 0);
-    mw_draw_tabs(p->s, tab_names, VIDEO_TABS, tab, LIST_X, LIST_X + LIST_W, 152, NULL, NULL);
+    mw_draw_tabs(p->s, tab_names, video_tab_count(), tab, LIST_X, LIST_X + LIST_W, 152, NULL, NULL);   /* DEBUG: dev images only */
     card_t c = { 0 };
     chips_t chips = { { { 0 } }, { NULL }, 0, -1 };
     char current[40] = "";
