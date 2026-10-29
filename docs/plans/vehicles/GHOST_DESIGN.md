@@ -1,15 +1,14 @@
 # Ghost, player-driven (VEHICLES A, piece 1): design note
 
-Status: **design only; first written 2026-10-22, restarted 2026-10-24 against HEAD 4f449aa (Emerald May: "restart the design of a playable Ghost").** No solver
-code written, nothing built, nothing booted. Sections 1-3 (OpenCE trace, tags, controls) stand as written; **sections 4-5 and the departures are rewritten**:
+Status: **design; scout solver coded 2026-10-29 (see below); first written 2026-10-22, restarted 2026-10-24 against HEAD 4f449aa (Emerald May: "restart the design of a playable Ghost").** Update 2026-10-29: the scout solver (G1) and the G2 wiring are coded (src/vehicle.c `update_alien_scout_physics` port, controls.c, level.c), host tested, not booted. The sections below are the 2026-10-24 design text. Sections 1-3 (OpenCE trace, tags, controls) stand as written; **sections 4-5 and the departures are rewritten**:
 what HEAD has now, where the Ghosts are, RAM / CPU / checkpoint measured today, pieces G1-G6, open questions. The Ghost model is already inside every
-b40 floor (the 2026-10-22 RAM estimate counted it twice). Later pieces (not here): Scorpion (driver + gunner, treads), player-flown Banshee. Roadmap slot: CE fidelity plan phase G, item V4 ([../CE_FIDELITY_PLAN.md](../CE_FIDELITY_PLAN.md) :67).
+b40 floor (the 2026-10-22 RAM estimate counted it twice). Later pieces (not here): player-flown Banshee (the Scorpion is coded, 9c P5b, see VEHICLES.md). Roadmap slot: CE fidelity plan phase G, item V4 ([../CE_FIDELITY_PLAN.md](../CE_FIDELITY_PLAN.md) :67).
 
 Caveman summary: Ghost is OpenCE `alien scout`. Hover = 2 antigrav powered mass points (3 mass points use them) + "magic" force and torque from
 `update_alien_scout_physics`. Look steers, left stick drives AND strafes, jump = brake-lift, fire = ghost gun. **Halo CE Ghost has NO boost.** Do not add one.
 Port already has almost everything (DCVH rows carry antigrav numbers, ghost gun in weapons.bin v6, seat, camera track, damage). Missing: the scout
 solver, `hover` state, two small level.c fixes (strafe sign + unit-length throttle, camera marker fallback). Ghost lives on b40 (16 placed at load),
-which still has `VEHICLES = False`: turning b40 on costs about 30 KB (up to 85 KB with ship hulls) of the 176 KB b40_a has left under the 11.0 MiB tripwire.
+where `VEHICLES = True` is set now (campaign_maps/b40.py:15); the 2026-10-24 estimate for turning it on was about 30 KB (up to 85 KB with ship hulls) of the 176 KB b40_a has left under the 11.0 MiB tripwire.
 
 All OpenCE paths are under `<OpenCE checkout>/source/`. Tag numbers are read with `tools/assets/halotags.py` (b40 map, and the
 b30 build's `assets_build/b30/vehicles.json`, which already carries the Ghost row; the two maps hold the same `vehicles\ghost\ghost` tag values).

@@ -684,7 +684,7 @@ What the change costs (design, not measured yet):
 | Object lighting LIGHTMAP | model vertex loop | one more FIPR and six multiply-adds per model vertex, about +0.3 to +0.6 ms at 10-13k model vertices; one 5-point grid query per object that moved 0.05 wu |
 | Object shadows (8) | translucent list | one BSP ray per moved caster, 4 vertices each, 2 KB VRAM |
 
-Boot checklist (`out/halo-dce-dev.cdi`):
+Boot checklist (numbered image `out/halo-dce-v<M.m.p>-b<N>.cdi`):
 
 1. a10a cryo bay (the screenshot spot): the technician and the Chief take the room's light (darker, coloured), soft shadows under feet, the
    far room fades to black.
@@ -720,7 +720,7 @@ Always low*). Labelled Dreamcast departure (AGENTS.md):
   image without pins draws exactly as before. Characters pinned High were previously only spared the character rule; now the size and
   pressure rules spare them too (the user's request).
 
-Boot checklist (after the next game build, `out/halo-dce-dev.cdi`): pin a prop or door to Always low in the editor, Save, Build game:
+Boot checklist (after the next game build, numbered image `out/halo-dce-v<M.m.p>-b<N>.cdi`): pin a prop or door to Always low in the editor, Save, Build game:
 it shows its simple version up close. Pin a far crate row to Always high: it keeps its detailed version far away; the VERBOSE object
 budget line must not overflow (the cap). Heroes and the cutscene stars look unchanged.
 
@@ -1651,7 +1651,7 @@ User ruling: halo-64's machine decimation of props "looks awful" (a10 oxy tank),
   The list, ratios and the models left whole between 1500 and 3000 triangles: [PROP_REDUCTIONS.md](PROP_REDUCTIONS.md). Keep it current.
 - **Cost, not measured.** If every prop of a map were drawn in its far version the triangles go up about 4x (a10 42k -> 187k, a30 52k -> 212k; worst case, not a frame): the far path no
   longer saves vertices for single-LOD props. OBJECT DISTANCE (24 / 36 / 55 wu), the pixel cutoff and the object vertex budget still bound it.
-- **Boot checklist** (`out/halo-dce-dev.cdi`, user boots): a10 start + hangar (oxy tanks, doors, the lifepod), a30 trees and boulders on Performance and Balanced, b30 control room display room, c10 crashed Pelican;
+- **Boot checklist** (numbered image `out/halo-dce-v<M.m.p>-b<N>.cdi`, user boots): a10 start + hangar (oxy tanks, doors, the lifepod), a30 trees and boulders on Performance and Balanced, b30 control room display room, c10 crashed Pelican;
   VERBOSE tris and HOT rows against the earlier entries; any prop that shows up gets its row in PROP_REDUCTIONS.md.
 
 ## K2-C3: stand-up gate, door pose, deck test, the mover as a disc requirement, a derived heap reserve, AI on props, review lows (host only, dev image boot pending)

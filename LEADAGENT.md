@@ -71,7 +71,7 @@ Traps seen while sharding:
 
 - Never write scratch, logs or temp files on the system drive or inside the repo. Everything goes under the scratch root the user names (one folder per session or agent) (`TEMP`/`TMP` pointed there for every command and agent). Claude's own per-session temp folders under the user's Temp directory grow to many GB: recycle finished ones (the user gave a standing yes for finished scratch; Recycle Bin only).
 - **Every agent brief ends with a cleanup line:** "when your work is done and reported, send your own scratch/TEMP folder under the scratch root to the Recycle Bin (never through a junction; keep only files the lead asked you to deliver, e.g. a REPORT.md, and say which you kept)". The lead checks after the hand-back that the folder is gone and recycles leftovers itself.
-- Tests that make temp folders must remove them (`tests/test_bipmove.py` left 73 folders).
+- Tests that make temp folders must remove them. `tests/test_bipmove.py` does (`tearDownModule`); its 73 leftover folders came from killed or crashed runs, so after killing a test run, recycle its temp folders.
 - Never delete: Recycle Bin only, after the user's yes for that item, never through a junction. Long paths that the Recycle Bin refuses: robocopy-move them to a short path under the scratch root, then recycle there.
 
 ## 7. Overnight / autonomous runs

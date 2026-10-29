@@ -29,7 +29,7 @@ accepted it), **promoted** (copied to `out/halo-dce.cdi`, only on the user's wor
 | M6 | VMU campaign save (quit-to-menu + map won), CAMPAIGN page Continue; the disc swap rides on the won save (Continue starts the next map) | **coded** (host tested, in dev image out/halo-dce-dev.cdi, not booted) | [SAVEGAME.md](SAVEGAME.md) |
 | M8 | Perf gate (16 fps now, target stable 30 or a measured floor); outdoor map perf | **plan approved 2026-10-18**, implementation queued (Ultracode); boot ladder A-E. 2026-10-19: PERFORMANCE preset texture cap (128 px for actors and landscape only, `src/texcap.h`, [ASSETS.md](ASSETS.md) "Performance texture cap"): coded, host tested, halves nothing on today's paks (the converter already caps them at 128), not booted | [plans/PERF_PLAN.md](plans/PERF_PLAN.md) |
 | M9 | HSC census + generic campaign compiler; **shared tag pack per disc** (deferred here from M7) | **wip**: census (V P-A1), compiler split (V P-A2), runtime capacity and wake (V P-A3) and the a30 package with the non-alpha switch (V P-A4) done 2026-10-18; dropship waves (V P-A5) coded 2026-10-19 (audit + streaming test, interim off). Coded, in dev image (2026-10-19), not booted | [plans/vehicles/CENSUS.md](plans/vehicles/CENSUS.md), plan M9 |
-| M10-11 | Vehicles: Warthog core, then gunner, Ghost, Scorpion, Banshee | **Warthog core coded, in dev image, not booted** (P-B1 to P-B6, P-B3b below; host tested, 2026-10-19 integration build). Gunner weapon, Ghost, Scorpion and the player-flyable Banshee: todo. The AI-flown a30 Banshees are P-C4 and the lifepods P-C5 (coded 2026-10-19, below). **Completeness pass (SPEC Definition of done, 2026-10-19): items 1-7 host verified, boot pending; item 6 was NOT met until the same day's F1 work: the bridge control (`ctrl` examine / toggle, action key, prompt) and the torpedo_bridge collision are now in the port (coded, in the dev image, not booted)** ([VEHICLES.md](VEHICLES.md) "Definition of done", F1 below) | [VEHICLES.md](VEHICLES.md), plan M10-11 |
+| M10-11 | Vehicles: Warthog core, then gunner, Ghost, Scorpion, Banshee | **Warthog core coded, in dev image, not booted** (P-B1 to P-B6, P-B3b below; host tested, 2026-10-19 integration build). Ghost (solver G1, wiring G2) and Scorpion (tank solver 9c P5b, cannon and MG gunner) coded, not booted; player-flyable Banshee: todo. The AI-flown a30 Banshees are P-C4 and the lifepods P-C5 (coded 2026-10-19, below). **Completeness pass (SPEC Definition of done, 2026-10-19): items 1-7 host verified, boot pending; item 6 was NOT met until the same day's F1 work: the bridge control (`ctrl` examine / toggle, action key, prompt) and the torpedo_bridge collision are now in the port (coded, in the dev image, not booted)** ([VEHICLES.md](VEHICLES.md) "Definition of done", F1 below) | [VEHICLES.md](VEHICLES.md), plan M10-11 |
 | M12-13 | Multiplayer: 2P Slayer on Blood Gulch, then game types + 13 MP maps | todo | plan M12-13 |
 | M14-16 | AI pathfinding/vehicle AI, new actor types (Jackal, Hunter, Flood, Sentinel), dropships/recordings | todo | plan M14-16; enemy census: [ENEMY_BEHAVIOUR.md](ENEMY_BEHAVIOUR.md) |
 | M17+ | One Alpha map at a time to full campaign: a30, a50 (OpenCE order), b30, b40, then disc 2 | **Disc 2 bring-up 2026-10-22: all ten maps are compiled campaigns (c40, d20, then c10, c20, d40 after the spawn tables sized at load); host tested, assets rebuilt, not staged, no dev image, nothing booted**, see log; b30 compiler bring-up K1 (2026-10-20, not complete, see log); a50 compiler bring-up J1 (2026-10-19, not complete, see log); a30 **coded as a compiled campaign, in dev image, not booted** (P-A4 package, Warthog, cave objective wait). Dropship waves (P-A5) coded 2026-10-19 (squads stay at their start, interim off); the rest of a30 (Part C), b30 and later: todo | plan M17+ |
@@ -175,7 +175,7 @@ assets `DCDA`, `DCFA` and the Chief's body: [ASSETS.md](ASSETS.md). Coded and ho
 
 Rebuild before the dev image (the other maps' `anims.pak` have no `DCDA` / `DCFA` rows yet): `python tools/assets/build_map.py --map a10 --only anims`,
 `python tools/assets/build_map.py --all --only anims` (prints the player body budget line per map and fails if a piece is missing),
-`python tools/assets/build_map.py --map a10 --stage-only`, then `.\tools\build-game.ps1` (writes `out/halo-dce-dev.cdi` only).
+`python tools/assets/build_map.py --map a10 --stage-only`, then `.\tools\build-game.ps1` (writes the numbered image `out/halo-dce-v<M.m.p>-b<N>.cdi`, name from `python tools/build_number.py name`, see docs/VERSIONING.md).
 
 To check on boot: bodies fall in the direction of the shot (shoot one from behind, from the front, in the head) and **stay** on the floor, they
 do not vanish after a second; marines flinch on any hit to the body, elites on shield hits and when the shield breaks, grunts only after a
@@ -201,7 +201,7 @@ play-tested.
 
 Rebuild before the dev image: the staged `assets_build/disc/<map>/weapons.bin` files are still v3 and the v4 loader refuses them (the game would
 fall back to the built-in pistol and rifle with no variant tables). Re-export is done for `assets_build/<map>/`; run
-`python tools/assets/build_map.py --map a10 --stage-only` (or `build_map.py --stage`), then `.\tools\build-game.ps1` (writes `out/halo-dce-dev.cdi` only).
+`python tools/assets/build_map.py --map a10 --stage-only` (or `build_map.py --stage`), then `.\tools\build-game.ps1` (writes the numbered image `out/halo-dce-v<M.m.p>-b<N>.cdi`, name from `python tools/build_number.py name`, see docs/VERSIONING.md).
 
 To check on boot (HYPOTHESES until played):
 
@@ -270,9 +270,9 @@ To check on boot (HYPOTHESES until played):
 - NPC weapons are sprite cards (vertex budget departure).
 - All maps get vehicles; every map except a10 and a30 (compiled campaigns) shows the "Alpha" warning.
 - Two discs. Disc 1: a10, a30, a50, b30, b40 + MP. Disc 2: c10, c20, c40, d20, d40 + same MP. Dev image is ONE CDI with all 10 maps.
-- All dialogue 11025 Hz mono. A shared tag pack per disc is vital (M9).
+- Dialogue 22050 Hz by default (cutscene 44100 Hz; `tools/audio/convert_audio.py` DEFAULT_ENCODING; 11025 Hz is LEGACY_ENCODING). A shared tag pack per disc is vital (M9).
 - VMU save on quit-to-menu and on map won.
-- Multiplayer is built (2P cap on vehicle/outdoor maps).
+- Multiplayer is not built: M12-13 is todo, design only in [plans/NETPLAY.md](plans/NETPLAY.md); no netplay code in src/.
 - The map editor and every file of it (json, reports, previews) stay on the PC; the disc holds runtime binaries only.
 - Autopilot: make executive decisions from these choices, build the dev image, the user boots it.
 
@@ -282,8 +282,7 @@ To check on boot (HYPOTHESES until played):
   (editor suites need `QT_QPA_PLATFORM=offscreen`). 609 tests green on 2026-10-16; 984 on 2026-10-18 with the known failures (pak decode, `card_policy` in `test_scripted_impostors`).
 - Rebuild one Alpha map: `python tools/assets/build_map.py --map a30` (`--all`, `--only step,step`, `--skip-audio`).
 - a10 + staging: `python tools/assets/build_map.py --map a10` (`--stage-only` restages every built map into `assets_build/disc`).
-- Dev image (PowerShell, repo root): `.\tools\build-game.ps1` writes `out/halo-dce-dev.cdi`. If make says nothing to do after a
-  restage, delete `out/halo-dce-dev.cdi` (never `halo-dce.cdi`). Use `-SkipProfileBake` when the map editor is open.
+- Image (PowerShell, repo root): `.\tools\build-game.ps1` writes the numbered image `out/halo-dce-v<M.m.p>-b<N>.cdi`. If make says nothing to do after a restage, build the next numbered image from a clean committed tree; an earlier numbered image is never overwritten (AGENTS.md, docs/VERSIONING.md). Use `-SkipProfileBake` when the map editor is open.
 - Harness tests regex-copy functions from `src/level.c`; when level.c gains a symbol they use, add a stub in the fixture.
 
 ## Log

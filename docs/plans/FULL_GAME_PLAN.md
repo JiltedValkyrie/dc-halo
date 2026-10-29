@@ -40,7 +40,7 @@ The a10 slice phases 1-12 all have code, but the game is not real Halo yet. User
 - Everything above gets fixed.
 - NPC weapons are drawn as sprites.
 - All maps get wired up with vehicles; non-a10 maps carry an "Alpha" warning.
-- Multiplayer is built now.
+- Multiplayer is not built (M12-13 todo; design only in [NETPLAY.md](NETPLAY.md)).
 - 2 discs:
   - Disc 1: a10, a30, a50, b30, b40, plus MP.
   - Disc 2: c10, c20, c40, d20, d40, plus the same MP.

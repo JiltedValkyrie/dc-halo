@@ -171,7 +171,7 @@ Memory: the Warthog costs 43 KB of VRAM (0.5% of 8 MB) and about 56 KB model + 3
 ### Look at it on a dev image
 
 ```
-$env:CDI_OUT = "out/halo-dce-dev.cdi"; $env:DC_VEHICLE_PREVIEW = "1"; .\tools\build-game.ps1
+$env:CDI_OUT = "out/halo-dce-v<M.m.p>-b<N>.cdi"; $env:DC_VEHICLE_PREVIEW = "1"; .\tools\build-game.ps1
 ```
 
 Start a30 (the first section). A Warthog stands across the bridge, on the west ledge (see Dev preview, item 5; it was 9 wu ahead of the start, side on, until 2026-10-19) (empty since P-B4: walk up and board it, see "Driver mode"); its wheels hang at the suspension rest pose. The a30_b Warthog (`test_jeep_2`) is at its placement (-408, 45, 46) after the
@@ -301,7 +301,7 @@ the real a30; the level.c glue in a host harness: ops on a vehicle that does not
 
 ### Dev image
 
-`out/halo-dce-dev.cdi` (staged with `DC_VEHICLE_PREVIEW=1`, built with `tools/build-game.ps1 -SkipProfileBake`: the pinned-profile bake could not write `assets_build/a10/models.pak`, the map editor holds it open; a30 does not use that file). The Warthog stands 9 wu ahead of the a30 start, as in P-B4. To see the pure script path stage without the variable (`python tools/assets/build_map.py --map a10 --stage-only`, then `build-game.ps1`): the jeep then appears when `mission_first` finishes its six waves. Check list for the user: board the jeep (action / reload button) and drive; after the first fight (`mission_first` wakes `objective_cave` once the Pelican scene is over) the cave objective should only go on once you sit in the driver seat; park beside the truck while it rolls and a checkpoint request should wait for it to stop; getting out and back in works. Never booted by the agent, never promoted.
+the numbered image `out/halo-dce-v<M.m.p>-b<N>.cdi` (staged with `DC_VEHICLE_PREVIEW=1`, built with `tools/build-game.ps1 -SkipProfileBake`: the pinned-profile bake could not write `assets_build/a10/models.pak`, the map editor holds it open; a30 does not use that file). The Warthog stands 9 wu ahead of the a30 start, as in P-B4. To see the pure script path stage without the variable (`python tools/assets/build_map.py --map a10 --stage-only`, then `build-game.ps1`): the jeep then appears when `mission_first` finishes its six waves. Check list for the user: board the jeep (action / reload button) and drive; after the first fight (`mission_first` wakes `objective_cave` once the Pelican scene is over) the cave objective should only go on once you sit in the driver seat; park beside the truck while it rolls and a checkpoint request should wait for it to stop; getting out and back in works. Never booted by the agent, never promoted.
 
 ## Checkpoint, save and performance (P-B6)
 
