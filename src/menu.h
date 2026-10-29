@@ -36,12 +36,15 @@ typedef struct {
     /* Dreamcast performance options (VIDEO and VIDEO MORE pages), not in OpenCE; every default is the behaviour before them.
      * level.c video_apply_options reads them at level start and on every resume. */
     int draw_distance;    /* index into video_draw_scale[]: gameplay far clip and object ranges */
-    int object_detail;    /* 0 performance, 1 balanced, 2 fidelity, 3 xtreme: impostor.c impostor_detail_levels (far mesh and card thresholds), model_tier.h */
+    int object_detail;    /* the OBJECT DETAIL menu index (HALOCFG v39): 0 DYNAMIC, 1 performance, 2 balanced, 3 fidelity, 4 xtreme. The engine tier (impostor.c
+                           * impostor_detail_levels, model_tier.h, 0..3) is video_object_tier(); DYNAMIC = the balanced tier + level.c FRAME FAR */
     int particles;        /* index into video_particle_cap[]: fx.c particle pool and scorch quality */
     int flash_objects;    /* the flashlight lights actors and scenery too (off: the world only) */
     int detail_distance;  /* index into video_detail_distance[]: detail map range, 0 = off */
     int bump_distance;    /* index into video_bump_distance[]: native PVR bump range, 0 = off */
     int object_distance;  /* index into video_object_distance[]: how far props, vehicles and allied / neutral bipeds draw (level.c object_reach), last entry = the far clip */
+    int far_props;        /* FAR PROPS (user 2026-10-29, Halo: DCE DEPARTURE): 0 OFF, 1 ON. The XFAR far-far trees (2-card crosses) and rocks past OBJECT DISTANCE (level.c xfar_on); OFF loads no xfar paks and
+                           * trees and rocks fade out at the object distance. Campaign only: OUTPOST / FIREFIGHT always run XFAR. HALOCFG v39: byte 319 bit 1 (an older save: OFF). Every preset OFF (video_presets) */
     /* reflections per target, VIDEO_REFL_* each: environment = walls, floors, pipes (BASIC / MEDIUM the chrome matcap pass, FULL the real reflection
      * pass); vehicles (BASIC the one you ride, MEDIUM those within the reflection distance, FULL all); armour = the Chief (BASIC the visor,
      * MEDIUM a finer visor, FULL the finest visor and the armour). level.c video_apply_options. */
@@ -121,9 +124,9 @@ extern int menu_codex_max_scroll;   /* see menu.c */
 int menu_main_row_of(int id);   /* the display row of an id in the full list (no campaign running), -1 when that mode is switched off */
 enum { DG_VIEW_LIST, DG_VIEW_ALBUM, DG_VIEW_PLAYER };   /* PAGE_DISCOG: PLAY ALL + albums, an album's tracks, the player */
 enum { DG_BUTTON_BACK, DG_BUTTON_PAUSE, DG_BUTTON_NEXT, DG_BUTTON_LOOP_ONE, DG_BUTTON_LOOP_ALL, DG_BUTTONS };
-#define SETTINGS_ROWS 8 /* music, volume, menu sounds, debug info, god mode, vmu screens, rumble strength, defaults */
+#define SETTINGS_ROWS 7 /* music, volume, menu sounds, debug info, vmu screens, rumble strength, defaults (GODMODE is DEBUG TOOLS only: her ruling 2026-10-28) */
 #define SETTINGS_ROWS_MAX (SETTINGS_ROWS + 1)   /* + MASTER CHIEF before RESTORE DEFAULTS, only when MENU_UNLOCK_H2_CHIEF is set */
-enum { SROW_MUSIC, SROW_VOLUME, SROW_SOUNDS, SROW_DEBUG, SROW_GOD, SROW_VMU, SROW_RUMBLE, SROW_DEFAULTS, SROW_CHIEF };   /* the SETTINGS rows by id */
+enum { SROW_MUSIC, SROW_VOLUME, SROW_SOUNDS, SROW_DEBUG, SROW_VMU, SROW_RUMBLE, SROW_DEFAULTS, SROW_CHIEF };   /* the SETTINGS rows by id */
 /* VMU SCREENS page (from SETTINGS): what each controller VMU LCD shows while a level plays (vmu.c draws them). VMU 1..4 are the
  * LCDs in Maple enumeration order, port A first. Each VMU picks any screen on its own; the same screen may show on several VMUs. */
 enum { VMU_SCREEN_FPS, VMU_SCREEN_LOGO, VMU_SCREEN_GEOMETRY, VMU_SCREEN_POSITION, VMU_SCREEN_FRAME, VMU_SCREEN_CORTANA, VMU_SCREEN_COUNT };   /* saved as the id (a nibble): append only */
@@ -139,7 +142,7 @@ enum { VIDEO_TAB_DISPLAY, VIDEO_TAB_WORLD, VIDEO_TAB_OBJECTS, VIDEO_TAB_REFLECTI
 int video_tab_count(void);   /* VIDEO_TABS_ALL on a dev image, else VIDEO_TABS */
 typedef enum {
     VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_DEFAULTS,    /* DISPLAY */
-    VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_OBJECT_DISTANCE,                             /* WORLD */
+    VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS,              /* WORLD */
     VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE, /* OBJECTS: the CHEST MOTION row (AGE) */
     VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS, /* REFLECTIONS */
     VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING,                                                  /* EFFECTS */
@@ -172,17 +175,35 @@ extern const int video_res_height[VIDEO_RES_COUNT];   /* 240 480 480: the menu s
 #define VIDEO_SHAPE_169 2
 #define VIDEO_SHAPE_COUNT 3
 float video_xsq(int res_index, int shape);
-#define VIDEO_DRAW_COUNT 15
+#define VIDEO_DRAW_COUNT 15   /* the percent steps 30..100; DYNAMIC is the value after them (VIDEO_DRAW_DYNAMIC), so the arrays of steps stay this long */
+#define VIDEO_DRAW_DYNAMIC VIDEO_DRAW_COUNT   /* user 2026-10-28: the draw distance follows the frame time (dyndist.h); video_draw_scale[] has no entry for it */
+#define VIDEO_DRAW_VALUES (VIDEO_DRAW_COUNT + 1)
 #define VIDEO_DRAW_PERCENT_MIN 30   /* video_draw_scale[0] in percent (the saved byte is the percent) */
 #define VIDEO_DRAW_INDEX(pct) (((pct) - VIDEO_DRAW_PERCENT_MIN) / 5)
 #define VIDEO_DRAW_60 VIDEO_DRAW_INDEX(60)
 #define VIDEO_DRAW_PERFORMANCE VIDEO_DRAW_INDEX(30)   /* the presets: 30 / 90 / 90 / 90% (Performance was 50%, above Balanced; 30% since 2026-10-25, lead 4d / her note 4) */
-#define VIDEO_DRAW_DEFAULT VIDEO_DRAW_INDEX(90)       /* the Balanced preset (user 2026-10-28: 90%; 40% from HALOCFG v28, 60% before) */
-#define VIDEO_DRAW_FIDELITY VIDEO_DRAW_INDEX(90)      /* user 2026-10-28: 90% (75% before) */
-#define VIDEO_DRAW_XTREME VIDEO_DRAW_INDEX(90)
-extern const float video_draw_scale[VIDEO_DRAW_COUNT];   /* 0.30 to 1.00 in 0.05 steps */
-#define VIDEO_DETAIL_LEVELS 4
-#define VIDEO_DETAIL_DEFAULT 1   /* balanced (its far/card rules; the gameplay models are Low, level.c play_tier, user 2026-10-28) */
+#define VIDEO_DRAW_DEFAULT VIDEO_DRAW_DYNAMIC         /* the Balanced preset (user 2026-10-28: DYNAMIC, starting at 90%; 90% before that, 40% from HALOCFG v28, 60% before) */
+#define VIDEO_DRAW_FIDELITY VIDEO_DRAW_INDEX(90)      /* user 2026-10-28: a fixed 90% (75% before; only Balanced is DYNAMIC) */
+#define VIDEO_DRAW_XTREME VIDEO_DRAW_INDEX(90)        /* a fixed 90% (user 2026-10-28: it stays) */
+extern const float video_draw_scale[VIDEO_DRAW_COUNT];   /* 0.30 to 1.00 in 0.05 steps (not indexed by DYNAMIC) */
+int video_draw_percent(int index);   /* the menu's percent for a value: the step, or 90 (where it starts) for DYNAMIC */
+extern int menu_dyndist_live_pct;   /* level.c: the percent DYNAMIC is at right now, 0 when none runs (the row's note) */
+#define VIDEO_DETAIL_LEVELS 4    /* the model tiers 0..3 (performance, balanced, fidelity, xtreme): CUTSCENE DETAIL's values, the engine tier of OBJECT DETAIL */
+#define VIDEO_DETAIL_BALANCED 1  /* the balanced tier (its far/card rules; the gameplay models are Low, level.c play_tier, user 2026-10-28) */
+/* OBJECT DETAIL's menu values (HALOCFG v39, user 2026-10-28): DYNAMIC first, then the four tiers one slot up. DYNAMIC = the balanced tier's model rules plus
+ * level.c FRAME FAR (while frames run past 34 ms the furthest characters take their far geometry); with any other value FRAME FAR is off. */
+#define VIDEO_OBJECT_DETAIL_LEVELS 5
+#define VIDEO_OBJECT_DYNAMIC 0
+#define VIDEO_OBJECT_PERFORMANCE 1
+#define VIDEO_OBJECT_BALANCED 2
+#define VIDEO_OBJECT_FIDELITY 3
+#define VIDEO_OBJECT_XTREME 4
+#define VIDEO_OBJECT_DETAIL_DEFAULT VIDEO_OBJECT_DYNAMIC   /* the Balanced preset */
+/* The engine tier (0..3) of an OBJECT DETAIL menu value: DYNAMIC the balanced tier, 1..4 the tier one below; out of range the top tier (as level.c's fallback). */
+static inline int video_object_tier(int object_detail) {
+    if (object_detail == VIDEO_OBJECT_DYNAMIC) return VIDEO_DETAIL_BALANCED;
+    return object_detail >= 1 && object_detail < VIDEO_OBJECT_DETAIL_LEVELS ? object_detail - 1 : VIDEO_DETAIL_LEVELS - 1;
+}
 #define VIDEO_CUT_DEFAULT 1      /* CUTSCENE DETAIL of Performance and Balanced: MEDIUM */
 #define VIDEO_CUT_ANY 255
 #define VIDEO_PARTICLE_COUNT 4     /* 32 64 128 XTREME (index 3, HALOCFG v21: attachment emitters at OpenCE counts, level.c att_update) */
@@ -310,7 +331,7 @@ extern const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT];  
 #define VIDEO_PRESET_XTREME 3
 typedef struct { int res_index, draw_distance, object_detail, particles, flash_objects, detail_distance, bump_distance,
                  reflection_environment, reflection_vehicles, reflection_armour, object_lighting, object_shadows,
-                 reflection_distance, anti_aliasing, object_distance, armour_detail, vehicle_particles, cutscene_detail; } video_preset_t;
+                 reflection_distance, anti_aliasing, object_distance, armour_detail, vehicle_particles, cutscene_detail, far_props; } video_preset_t;
 extern const video_preset_t video_presets[VIDEO_PRESETS];   /* performance, balanced, fidelity, xtreme */
 int video_preset_of(const video_t *video);   /* 0..VIDEO_PRESETS-1, or VIDEO_PRESET_CUSTOM */
 void video_apply_preset(video_t *video, int preset);
@@ -329,7 +350,7 @@ typedef struct {
     uint8_t code_pos;    /* the title's DEBUG MODE code: steps matched so far (menu.c update) */
     uint8_t main_seen;   /* the campaign_active the MAIN MENU's rows were last laid out for (menu_main_rows): the cursor follows its row when it changes */
     int main_row, settings_row, controls_row, video_row, video_tab, campaign_row;   /* video_row: the row within the video_tab */
-    int pause_row, debug_info, god_mode; /* diagnostics persistent; god mode is session-only. debug_info: 0 off, 1 simple, 2 verbose, 3 assets, 4 Foggy Hill, 5 KOS */
+    int pause_row, debug_info; /* diagnostics persistent. debug_info: 0 off, 1 simple, 2 verbose, 3 assets, 4 Foggy Hill, 5 KOS */
     int vmu_screen[VMU_SLOTS], vmu_row;  /* VMU SCREENS: the screens persistent, the cursor session only */
     int remap_row, remap_slot;      /* REMAP page cursor */
     int remap_capture;              /* 1: waiting for the next input to bind (main.c / level.c read the devices) */

@@ -205,7 +205,7 @@ def gated_portals(lib, models, bsp, rows, guard=True):
     portal_doors_build also refuses a door that is not drawn from both clusters of the portal (the placement's cluster reach, placement_visibility:
     cluster_at + clusters_in_sphere with the model's bounding radius), so the real gated set is the picks that pass it."""
     lib.pd_covers.argtypes = [ctypes.POINTER(ctypes.c_float), ctypes.c_uint, ctypes.POINTER(ctypes.c_float), ctypes.c_void_p,
-                              ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float), ctypes.c_float]
+                              ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float), ctypes.c_float, ctypes.c_int]
     lib.pd_covers.restype = ctypes.c_int
     import bsp_replay
     out = {}
@@ -219,7 +219,8 @@ def gated_portals(lib, models, bsp, rows, guard=True):
             d = math.dist(pos, portal["cen"])
             if d > 0.8 or (best is not None and d >= best[0]):
                 continue
-            if lib.pd_covers(pv, portal["vc"], centre, ctypes.addressof(models.blob(tag)), (ctypes.c_float * 3)(*pos), (ctypes.c_float * 9)(*rot), 1.0) >= 0:
+            if lib.pd_covers(pv, portal["vc"], centre, ctypes.addressof(models.blob(tag)), (ctypes.c_float * 3)(*pos), (ctypes.c_float * 9)(*rot), 1.0,
+                             int(models.names[tag].split("\\")[-1].startswith("door blast"))) >= 0:   # level.c model_t.blast_gate
                 best = (d, row, tag, pos)
         if not best:
             continue
@@ -361,12 +362,13 @@ class RealA10(unittest.TestCase):
         # sphere_meets_portal used Newell's normal, portals 17 and 18 (first three corners on a line) were refused here and the engine gated 12 portals, not 17.
         bsp, gates = self.gates("a10a")
         _, picked = bsp, gated_portals(self.lib, self.models, bsp, machines(self.models, "a10a"), guard=False)
-        self.assertEqual(sorted(gates), [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 24, 25, 27, 30, 32])
+        # her blast doors (2026-10-28): door blast / door blast closed gate too (glass_ok for a blast door's window), so portals 1-8 join the 17
+        self.assertEqual(sorted(gates), [1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 24, 25, 27, 30, 32])
         self.assertEqual(sorted(picked), sorted(gates), "the guard refuses no a10a door")
 
     def test_gated_portal_counts_of_every_a10_map(self):
-        # docs/PERF_NOTES.md: 17 of 34 portals on a10a, 17 of 37 a10b, 5 a10c, 6 a10d, 3 a10e, 10 a10f, 4 a10g, 0 x10hangar (the guard refuses none of them)
-        expected = {"a10a": 17, "a10b": 17, "a10c": 5, "a10d": 6, "a10e": 3, "a10f": 10, "a10g": 4, "x10hangar": 0}
+        # docs/PERF_NOTES.md "Shut blast doors block what is behind them" (2026-10-28): the blast doors gate too (17 / 17 / 5 / 6 / 3 / 10 / 4 before): a10a 25, a10b 28, a10c 14, a10d 16, a10e 35, a10f 15, a10g 10, 0 x10hangar
+        expected = {"a10a": 25, "a10b": 28, "a10c": 14, "a10d": 16, "a10e": 35, "a10f": 15, "a10g": 10, "x10hangar": 0}
         for name, count in expected.items():
             if not (BSP / (name + ".dcb")).exists():
                 continue
@@ -404,17 +406,19 @@ class RealA10(unittest.TestCase):
                 continue
             bsp, gates = self.gates(name)
             for portal, (row, tag) in gates.items():
-                self.assertEqual(set(self.models.kinds(tag)), {0}, (name, portal, self.models.names[tag]))
+                kinds = set(self.models.kinds(tag))
+                blast = self.models.names[tag].split("\\")[-1].startswith("door blast")
+                self.assertEqual(kinds, {0, 4} if blast and 4 in kinds else {0}, (name, portal, self.models.names[tag]))   # only a blast door may gate with its window (glass_ok)
                 self.assertNotIn("jeff tube", self.models.names[tag])
 
     def test_a_door_that_leaves_a_gap_never_gates(self):
-        # door blast closed: its low geometry covers 63% of the doorway, door blast half leaves the gap under the gate
+        # door blast half leaves the gap under the gate (the coverage test measured it); door blast and door blast closed pass it since her blast door cut (2026-10-28)
         for name in ("a10d", "a10e", "a10f", "a10g"):
             if not (BSP / (name + ".dcb")).exists():
                 continue
             bsp, gates = self.gates(name)
             for portal, (row, tag) in gates.items():
-                self.assertNotIn("blast", self.models.names[tag], (name, portal))
+                self.assertNotIn("blast half", self.models.names[tag], (name, portal))
 
     def test_closed_cryo_doors_cut_the_start_view_and_an_open_door_floods_again(self):
         r = self.replay
@@ -433,7 +437,7 @@ class RealA10(unittest.TestCase):
         closed_plain = chunks(cryo)
         closed = r.chunk_order(bsp, camera, r.visibility(bsp, camera, blocked=cryo), leak)
         self.assertLess(len(closed_plain), len(closed), "the leak rule keeps chunks the flood dropped")
-        self.assertEqual((len(open_all), len(closed)), (244, 165), "the VERBOSE numbers of CULLING.md: 244 chunks, 165 with the four cryo doors shut and the leak rule")
+        self.assertEqual((len(open_all), len(closed)), (241, 163), "the VERBOSE numbers of CULLING.md: 241 chunks, 163 with the four cryo doors shut and the leak rule (10-29 converter changes; was 244/165)")
         self.assertLess(len(closed), 0.8 * len(open_all))
         self.assertGreaterEqual(len(closed), 100)
         self.assertGreater(len(chunks(cryo - {13})), len(closed_plain) + 10, "door 13 open: its room floods again")

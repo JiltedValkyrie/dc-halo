@@ -181,6 +181,120 @@ class EmulatorChoiceTests(unittest.TestCase):
         self.assertEqual(g["DC_EMU"], str(self.demul))
 
 
+class FlycastConsoleTests(unittest.TestCase):
+    """The Play tab checkbox and `run --console`: Flycast's own serial console, one run only (no emu.cfg change)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="flycast console ")
+        self.root = Path(self.tmp.name)
+        self.fly = self.root / "flycast" / "flycast.exe"
+        self.demul = self.root / "demul" / "demul.exe"
+        for exe in (self.fly, self.demul):
+            exe.parent.mkdir()
+            exe.touch()
+        (self.demul.parent / "plugins").mkdir()
+        (self.demul.parent / "plugins/gdrImage.dll").touch()
+        self.demul_ini = self.demul.parent / "Demul.ini"
+        self.demul_ini.write_bytes(b"[plugins]\r\ngdr = gdrImage.dll\r\n")
+        self.image = self.root / "Halo DCE.cdi"
+        self.image.touch()
+        self.emu_cfg = self.fly.parent / "emu.cfg"
+        self.emu_cfg_bytes = b"[config]\r\nDebug.SerialConsoleEnabled = no\r\n"
+        self.emu_cfg.write_bytes(self.emu_cfg_bytes)
+        self.cfg = {"FLYCAST_EXE": str(self.fly), "DC_EMU": str(self.demul), "DC_IMAGE": str(self.image), "EMU": "flycast"}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def started(self, cfg, emulator=None):
+        """The (argv, kwargs) that launch_image hands to Popen."""
+        with patch.object(launcher.subprocess, "Popen") as spawn:
+            launcher.launch_image(cfg, emulator=emulator)
+            spawn.assert_called_once()
+        return spawn.call_args[0][0], spawn.call_args[1]
+
+    def test_the_serial_switch_is_flycasts_own_config_entry(self):
+        # core/cfg/cl.cpp: -config section:key=value; core/hw/sh4/modules/serial.cpp reads Debug.SerialConsoleEnabled
+        self.assertEqual(launcher.FLYCAST_CONSOLE_CONFIG, "config:Debug.SerialConsoleEnabled=yes")
+
+    def test_unticked_is_exactly_the_command_line_as_before(self):
+        exe, image = str(self.fly.resolve()), str(self.image.resolve())
+        for value in (None, "", "0", "no"):
+            cfg = dict(self.cfg)
+            if value is not None:
+                cfg["FLYCAST_CONSOLE"] = value
+            argv, kwargs = self.started(cfg)
+            self.assertEqual(argv, [exe, image])
+            self.assertEqual(kwargs, {"cwd": str(self.fly.resolve().parent)})
+
+    def test_ticked_adds_only_the_config_pair_before_the_image(self):
+        exe, image = str(self.fly.resolve()), str(self.image.resolve())
+        for value in ("1", "yes", "ON", "true"):
+            argv, kwargs = self.started({**self.cfg, "FLYCAST_CONSOLE": value})
+            self.assertEqual(argv, [exe, "-config", "config:Debug.SerialConsoleEnabled=yes", image])
+            self.assertEqual(kwargs, {"cwd": str(self.fly.resolve().parent)})
+
+    def test_ticked_never_touches_emu_cfg_or_leaves_a_backup(self):
+        before = sorted(p.name for p in self.fly.parent.iterdir())
+        self.started({**self.cfg, "FLYCAST_CONSOLE": "1"})
+        self.assertEqual(self.emu_cfg.read_bytes(), self.emu_cfg_bytes)
+        self.assertEqual(sorted(p.name for p in self.fly.parent.iterdir()), before)
+
+    def test_demul_is_unchanged_by_the_tick(self):
+        original = self.demul_ini.read_bytes()
+        argv, _ = self.started({**self.cfg, "FLYCAST_CONSOLE": "1"}, emulator="demul")
+        self.assertEqual(argv, [str(self.demul.resolve()), "-run=dc", f"-image={self.image.resolve()}"])
+        self.assertEqual(self.demul_ini.read_bytes(), original)
+
+    def test_flycast_argv_is_exe_and_image_unless_asked(self):
+        self.assertEqual(launcher.flycast_argv("a.exe", "b.cdi"), ["a.exe", "b.cdi"])
+        self.assertEqual(launcher.flycast_argv("a.exe", "b.cdi", False), ["a.exe", "b.cdi"])
+        self.assertEqual(launcher.flycast_argv("a.exe", "b.cdi", True), ["a.exe", "-config", launcher.FLYCAST_CONSOLE_CONFIG, "b.cdi"])
+
+    def test_saved_value_reads_as_on_or_off(self):
+        for value in ("1", "yes", "on", "TRUE"):
+            self.assertTrue(launcher.flycast_console_on({"FLYCAST_CONSOLE": value}))
+        for cfg in ({}, {"FLYCAST_CONSOLE": ""}, {"FLYCAST_CONSOLE": "0"}, {"FLYCAST_CONSOLE": "no"}):
+            self.assertFalse(launcher.flycast_console_on(cfg))
+
+    def test_checkbox_is_live_only_when_play_starts_flycast(self):
+        self.assertTrue(launcher.console_allowed({**self.cfg, "EMU": "flycast"}))
+        self.assertFalse(launcher.console_allowed({**self.cfg, "EMU": "demul"}))
+        self.assertTrue(launcher.console_allowed({**self.cfg, "EMU": "ask"}))   # Flycast may be the answer
+        self.assertTrue(launcher.console_allowed({"EMU": ""}))   # nothing found: Play would say Flycast is missing
+        self.assertFalse(launcher.console_allowed({"DC_EMU": str(self.demul)}))   # EMU empty, only Demul found: Play starts Demul
+        self.assertFalse(launcher.console_allowed({"EMU": "", "FLYCAST_EXE": "", "DC_EMU": str(self.demul)}))
+        self.assertTrue(launcher.console_allowed({"EMU": "", "FLYCAST_EXE": str(self.fly), "DC_EMU": str(self.demul)}))   # Flycast first
+
+    def test_run_console_flag_is_this_run_only(self):
+        with patch.object(launcher, "load", return_value=dict(self.cfg)), patch.object(launcher, "launch_image") as launch:
+            self.assertEqual(launcher.cmd_run(["--console", "x.cdi"]), 0)
+            cfg, image, emulator = launch.call_args[0]
+            self.assertEqual((cfg["FLYCAST_CONSOLE"], image, emulator), ("1", "x.cdi", None))
+            self.assertNotIn("FLYCAST_CONSOLE", self.cfg)
+            launch.reset_mock()
+            self.assertEqual(launcher.cmd_run(["x.cdi"]), 0)
+            self.assertNotIn("FLYCAST_CONSOLE", launch.call_args[0][0])
+
+    def test_run_console_with_demul_says_it_starts_as_usual(self):
+        with patch.object(launcher, "load", return_value=dict(self.cfg)), patch.object(launcher, "launch_image") as launch:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(launcher.cmd_run(["--console", "--emu", "demul", "x.cdi"]), 0)
+        self.assertIn("Demul has no such window", out.getvalue())
+        self.assertEqual(launch.call_args[0][2], "demul")
+
+    def test_setting_is_a_flag_not_a_settings_path(self):
+        self.assertNotIn("FLYCAST_CONSOLE", launcher.KEYS)   # no Entry row, no path check in the doctor
+        self.assertIn("FLYCAST_CONSOLE", launcher.OPTION_KEYS)
+        example = (Path(launcher.__file__).resolve().parents[1] / "config" / "paths.example.cfg").read_text(encoding="utf-8")
+        self.assertIn("\nFLYCAST_CONSOLE=\n", example)
+
+    def test_saving_keeps_the_saved_flag(self):
+        saved = launcher.gui_config_to_save({"FLYCAST_CONSOLE": "1", "EMU": "flycast"}, {"EMU": "flycast"}, "", "")
+        self.assertEqual(saved["FLYCAST_CONSOLE"], "1")
+
+
 class InstallOfferTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="install offer ")

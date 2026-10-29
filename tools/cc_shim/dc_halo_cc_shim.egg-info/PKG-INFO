@@ -1,0 +1,5 @@
+Metadata-Version: 2.4
+Name: dc-halo-cc-shim
+Version: 1.0
+Summary: gcc / cc launchers that run zig cc, so host C tests need no system gcc or PATH setup
+Requires-Dist: ziglang

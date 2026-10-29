@@ -65,8 +65,15 @@ def threads(inventory, scripts):
 def start_override(inventory, bsp, position, yaw):
     """The scenario's player start of BSP 0 lies 1 wu beside the cryotube (-55.43, 0.80) and the Chief stood there, outside the pod. OpenCE:
     mission_a10's opening calls `unit_enter_vehicle player0 cryotube_1 "CT-driver"` (units.c unit_scripting_enter_vehicle :4799), which seats the
-    unit at the tube's `driver` marker: the player is at that marker until `unit_exit_vehicle` and the teleport to tutorial_exit_cryotube_flag. The
-    start is therefore the marker's world position (the tube's yaw applied; the unit keeps the start's facing)."""
+    unit in the CT-driver seat. The seated unit's first person eye is the seat's CAMERA marker (units.c unit_get_camera_position: parent object
+    position, then `parent_seat->camera.marker_name` when the vehicle has one; first_person_camera.c first_person_camera_for_unit_and_vector :159:
+    position, no seat flag so the vehicle's forward). The CT-driver seat names marker `camera` (tag `levels\\a10\\devices\\cryotube\\cryotube`).
+    The start is the feet point under that eye: the eye is COLL_EYE_STAND (0.62 wu, src/collision.h) above the feet (teleport: cam = pos +
+    COLL_RADIUS + coll_eye_offset(standing)). The `driver` marker is the Chief's own origin (the render path, level.c sync_cryo_choreography),
+    not the eye: using it put the eye 0.43 wu off the tube's centre line (the marker is 0.15 wu aft and 0.21 wu below the camera). Markers are
+    model-node space: node 0 of the tube turns it -90 degrees about x (the port's quaternion convention, anim.c anim_mat_from), so the tube's
+    model y is its up axis here; model_point applies each node's default transform up to the root. The tube's yaw is applied; pitch and roll are
+    0 in the scenario. The unit keeps the start's facing (the scenario's own facing, 0.43 degrees off the tube's forward)."""
     if bsp != 0:
         return position, yaw
     import sys
@@ -80,14 +87,35 @@ def start_override(inventory, bsp, position, yaw):
         return position, yaw
     tube = inventory["vehicles"][names[index]["object index"]]
     tags = {t.index: t for t in ht.load_map("a10").tags}
-    model = tags[inventory["vehicle palette"][tube["type"]]["name"]["tag_index"] & 0xFFFF].node["model"].tag.node
-    marker = next((i for mk in model["markers"] if mk["name"] == "driver" for i in mk["instances"]), None)
+    vehicle = tags[inventory["vehicle palette"][tube["type"]]["name"]["tag_index"] & 0xFFFF].node
+    model = vehicle["model"].tag.node
+    seat = next((s for s in vehicle["seats"] if s["label"].lower() == "ct-driver"), None)
+    camera = seat["camera marker name"] if seat is not None else ""
+    marker = next((i for mk in model["markers"] if camera and mk["name"] == camera for i in mk["instances"]), None)
     if marker is None:
         return position, yaw
-    node = model["nodes"][marker["node index"]]
-    local = [a + b for a, b in zip(marker["translation"], node["default translation"])] if marker["node index"] else list(marker["translation"])
+    local = model_point(model, marker["node index"], list(marker["translation"]))
     c, s = math.cos(tube["rotation"][0]), math.sin(tube["rotation"][0])
-    return [tube["position"][0] + local[0] * c - local[1] * s, tube["position"][1] + local[0] * s + local[1] * c, tube["position"][2] + local[2]], yaw
+    eye = 0.62   # COLL_EYE_STAND (src/collision.h): the eye above the feet point
+    return [tube["position"][0] + local[0] * c - local[1] * s, tube["position"][1] + local[0] * s + local[1] * c, tube["position"][2] + local[2] - eye], yaw
+
+
+def model_point(model, node, p):
+    """A point in a node's frame -> the model root frame: each node's default transform up to the root, the port's convention (src/anim.c
+    anim_mat_from, OpenCE matrix4x3_rotation_from_quaternion): forward, left and up are the rows, p' = p . rows + default translation."""
+    while node is not None and 0 <= node < len(model["nodes"]):
+        nd = model["nodes"][node]
+        x, y, z, w = nd["default rotation"]
+        n2 = x * x + y * y + z * z + w * w
+        k = 2.0 / n2 if n2 > 1e-12 else 0.0
+        xs, ys, zs = k * x, k * y, k * z
+        xx, xy, xz, yy, yz, zz = x * xs, x * ys, x * zs, y * ys, y * zs, z * zs
+        wx, wy, wz = w * xs, w * ys, w * zs
+        rows = ((1 - (yy + zz), xy - wz, xz + wy), (xy + wz, 1 - (xx + zz), yz - wx), (xz - wy, yz + wx, 1 - (xx + yy)))
+        t = nd["default translation"]
+        p = [p[0] * rows[0][i] + p[1] * rows[1][i] + p[2] * rows[2][i] + t[i] for i in range(3)]
+        node = nd["parent node index"]
+    return p
 
 
 def point_bsp(name):

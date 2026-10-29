@@ -143,6 +143,21 @@ size_t cinematic_scene_sfx_tags(unsigned scene, uint32_t *out, size_t capacity) 
     return count;
 }
 
+/* The effe tags a scene fires (OP_EFFECT, hs effect_new at a cutscene flag), each once: level.c preloads their sprite textures before the scene. */
+size_t cinematic_scene_effect_tags(unsigned scene, uint32_t *out, size_t capacity) {
+    if (!events || !out || scene >= scene_count) return 0;
+    size_t count = 0;
+    uint32_t end = scenes[scene].first + scenes[scene].count;
+    for (uint32_t i = scenes[scene].first; i < end; ++i) {
+        const event_t *e = &events[i];
+        if (e->op != OP_EFFECT) continue;
+        size_t j = 0;
+        while (j < count && out[j] != e->arg) ++j;
+        if (j == count && count < capacity) out[count++] = e->arg;
+    }
+    return count;
+}
+
 int cinematic_scene_has_paths(unsigned scene) {
     if (!events || scene >= scene_count) return 0;
     uint32_t end = scenes[scene].first + scenes[scene].count;

@@ -61,7 +61,7 @@ class Wiring(unittest.TestCase):
 
     def test_the_row_is_on_effects_and_the_byte_is_free(self):
         self.assertIn("{ VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING },", self.menu_c)
-        self.assertIn("const int video_tab_row_count[VIDEO_TABS_ALL] = { 7, 4, 6, 4, 4, 6, 5, 5 };", self.menu_c)
+        self.assertIn("const int video_tab_row_count[VIDEO_TABS_ALL] = { 7, 5, 6, 4, 4, 6, 5, 5 };", self.menu_c)   # WORLD 5: FAR PROPS row (menu_test pins it too); EFFECTS (index 4) still 4 rows
         settings = source("src/settings.c")
         self.assertIn("bits 3-6: VEHICLE PARTICLES + 1", settings)
         self.assertIn("const int stored = version >= 38 ? data[VIDEO_MORE_AT + 15] >> 3 & 15 : 0;", settings)

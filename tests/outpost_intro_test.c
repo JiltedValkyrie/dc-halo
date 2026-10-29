@@ -137,6 +137,10 @@ int main(int argc, char **argv) {
         outpost_reader_init(&r, d);
         CHECK(r.auto_on && r.y == OI_READ_START && !r.finished && !r.closed && r.travel == outpost_doc_travel(d));
         oi_reader_in_t in = none();
+        outpost_reader_update(&r, OI_READ_HOLD_S - 0.5f, &in);
+        CHECK(r.y == OI_READ_START && r.auto_on);   /* tester report b8: the text rests at the top for OI_READ_HOLD_S first */
+        outpost_reader_update(&r, 0.5f, &in);
+        CHECK(r.y == OI_READ_START && r.hold <= 0.0f);
         outpost_reader_update(&r, 1.0f, &in);
         CHECK(fabsf(r.y - (OI_READ_START + OI_READ_SPEED)) < 0.001f && r.auto_on);
         in.move = 1.0f;   /* scroll down by hand: the auto-scroll pauses */
@@ -174,7 +178,7 @@ int main(int argc, char **argv) {
         in = none();
         float seconds = 0.0f;
         while (!r.finished && seconds < 2000.0f) { outpost_reader_update(&r, 0.1f, &in); seconds += 0.1f; }
-        CHECK(r.finished && fabsf(seconds - (r.travel - OI_READ_START) / OI_READ_SPEED) < 0.5f && r.auto_on);
+        CHECK(r.finished && fabsf(seconds - OI_READ_HOLD_S - (r.travel - OI_READ_START) / OI_READ_SPEED) < 0.5f && r.auto_on);
         /* her boot report: the reader opened on a title and stars with an empty body. The first frame of every document must show text, and the page must not rest on text-free frames. */
         for (unsigned id = 0; id < outpost_doc_count; id++) {
             const oi_doc_t *e = &outpost_docs[id];

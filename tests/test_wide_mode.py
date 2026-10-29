@@ -93,7 +93,7 @@ class Pool(unittest.TestCase):
     def test_guards_read_the_live_pool(self):
         level = text("src/level.c")
         self.assertIn("vram_pool = pvr_mem_available();", level)
-        self.assertIn("fit_short = !cinema_mode && !fit_room(FIT_SLACK);", level)
+        self.assertIn("fit_short = !cinema_mode && !fit_room(lazy_reserve);", level)
         # the fallback: a map that did not fit goes back to 640x480 with a note, through the existing full reload
         i = level.index("if (screen_wide && !resident_reload && (prof_upload_fails > 0 || fit_short))")
         block = level[i:i + 900]

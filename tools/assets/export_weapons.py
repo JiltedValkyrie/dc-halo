@@ -31,7 +31,8 @@ difficulty + damage data, v3 the weapon expansion, W1; an older file is refused 
       age_heat_recovery_penalty, age_rof_penalty, age_misfire_start, age_misfire_chance f32, ready_time f32,
       fp_model, fp_anims, hud_interface, pickup_sound, ready_effect, overheated_effect, ammo_equipment u32,
       ammo_rounds s16, pickup_message u16 (item hud_message_index, tag `pickup text index`), fp_ticks u16[12], fp_sound u32[12],
-      melee_damage u32 (the `player melee damage` jpt! tag index, the melee block has its numbers), model_tag u32, zoom_levels u8, pad 3, zoom_mag_lo, zoom_mag_hi f32, reserved u32
+      melee_damage u32 (the `player melee damage` jpt! tag index, the melee block has its numbers), model_tag u32, zoom_levels u8, pad 3, zoom_mag_lo, zoom_mag_hi f32, charge_sound u32,
+      zoom_in_sound, zoom_out_sound u32 (v10: the tag's `zoom in sound` / `zoom out sound` snd!, items/weapon_definitions.h:216-217; NONE; 200 -> 208 bytes)
       (fp slots: reload empty 7, reload full 8, overheated 9, ready 10, put away 11, overcharged 12, overheating 21,
        overheating again 22, shotgun enter 23, shotgun exit empty 24, shotgun exit full 25, overheated exit 26;
        items/weapons.h first person animation slots; ticks = the slot's frame count, 0 when absent)
@@ -188,12 +189,13 @@ import actor_kinds  # noqa: E402   (the campaign actor kind of a unit tag path: 
 
 ROOT = Path(__file__).resolve().parents[2]
 NONE = 0xFFFFFFFF
-VERSION = 9   # 2: six dialogue variants; 3: eight weapons, projectile + response tables, 12 first person slots;
+VERSION = 10   # 2: six dialogue variants; 3: eight weapons, projectile + response tables, 12 first person slots;
               # 4: difficulty rows, actor firing parameters, damage material modifiers, collision bodies;
               # 5: the player's melee block; 6: vehicle weapons, mounts, charge / super detonation sounds (this file's docstring);
               # 7: the actors' defense block (Defenses: the actr defensive block of the kinds the runtime models; header + defense_off, count);
               # 8: the actors' change colours and shader tints (Tints, appear rows; header + appear_off, tint_off, tint_count);
               # 9: the change colour palettes (pick rows per variant, palette rows; header + pick_off, palette_off, palette_count)
+              # 10: wpn_def_t + zoom_in_sound, zoom_out_sound (200 -> 208 bytes)
 # WPN_* kind order (src/weapon.h): the four a10 weapons first, then the sniper, shotgun, rocket launcher and needler
 ORDER = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifle",
          "weapons\\plasma pistol\\plasma pistol", "weapons\\plasma rifle\\plasma rifle",
@@ -214,7 +216,7 @@ MAX_PROJECTILES = 32
 MAX_RESPONSES = 96
 
 HEADER = "<4s6H5I2H2I5I4HI2H3I2H3fI2H2I2H2I2H"   # v9: + pick_off, palette_off u32, palette_count u16, pad u16; v8: + appear_off, tint_off u32, tint_count u16, pad u16; v6: + vehicle_weapon_count, mount_count, vfire_off, mount_off, sound_off, vehicle_collision u16, pad u16, its damage min / lo / hi; v7: + defense_off u32, defense_count u16, pad u16
-WEAPON = "<I4sI4B4hhHHH5f4ff7IhH%dH%dI2I2B2x2fI" % (FP_COUNT, FP_COUNT)   # v6: zoom_levels u8, chamber_ticks u8, pad 2; the last u32 is charge_sound
+WEAPON = "<I4sI4B4hhHHH5f4ff7IhH%dH%dI2I2B2x2fI2I" % (FP_COUNT, FP_COUNT)   # v10: + zoom_in_sound, zoom_out_sound u32; v6: zoom_levels u8, chamber_ticks u8, pad 2; the last u32 is charge_sound
 TRIGGER = "<I4f4h4f3f2H2B3H3fH2xI5fI3fB3x"
 EFFECT = "<7I2H"
 GRENADE = "<2I2BH4f3I5fI2H2I"
@@ -271,7 +273,7 @@ AIM_STILL = 25                  # units/units.h _unit_weapon_class_animation_aim
 VEHICLE_AI_WEAPON_CANNOT_ROTATE = 1 << 8   # vehi `vehicle flags` (ai/actor_combat.c:178)
 UNIT_FIRES_FROM_CAMERA = 1 << 3            # unit flags (units/unit_definitions.h)
 UNIT_HAS_NO_AIMING = 1 << 10
-SIZES = {HEADER: 144, WEAPON: 200, TRIGGER: 128, EFFECT: 32, GRENADE: 76, VARIANT: 144, ITEM: 16, PROJECTILE: 200, RESPONSE: 60,
+SIZES = {HEADER: 144, WEAPON: 208, TRIGGER: 128, EFFECT: 32, GRENADE: 76, VARIANT: 144, ITEM: 16, PROJECTILE: 200, RESPONSE: 60,
          DIFFICULTY: 320, AIFIRE: 192, DAMAGE: 144, PROJDMG: 4, BODY: 512, MELEE: 40, MELEE_MATERIALS: 132, MOUNT: 228, DEFENSE: 76,
          APPEAR: 16, TINT: 72, CCPICK: 8, PALETTE: 8}
 for fmt, size in SIZES.items():
@@ -625,7 +627,7 @@ def missing_weapon():
     """A kind the map does not carry: weapon_kind_for_tag never matches it and it has no triggers."""
     return struct.pack(WEAPON, NONE, b"", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                        *([0.0] * 10), NONE, NONE, NONE, NONE, NONE, NONE, NONE, 0, 0,
-                       *([0] * FP_COUNT), *([NONE] * FP_COUNT), NONE, NONE, 0, 0, 0.0, 0.0, NONE)
+                       *([0] * FP_COUNT), *([NONE] * FP_COUNT), NONE, NONE, 0, 0, 0.0, 0.0, NONE, NONE, NONE)
 
 
 def weapon_records(m, ammo_rounds, reg):
@@ -709,12 +711,13 @@ def pack_weapon(tag, path, kind, triggers, reg, ammo_rounds=None):
                          idx(w["first person model"]), idx(w["first person animations"]), idx(w["hud interface"]),
                          idx(w["pickup sound"]), idx(w["ready effect"]), idx(w["overheated"]), ammo_eq,
                          ammo_n, int(w["pickup text index"]) & 0xFFFF, *ticks, *sounds, idx(w["player melee damage"]),
-                         idx(w["model"]), int(w["zoom levels"]) & 0xFF, chamber, float(zoom[0]), float(zoom[1]), charge)
+                         idx(w["model"]), int(w["zoom levels"]) & 0xFF, chamber, float(zoom[0]), float(zoom[1]), charge, idx(w["zoom in sound"]), idx(w["zoom out sound"]))
     info = dict(tag=tag.index, path=path, label=label.decode(), model=idx(w["model"]), fp_model=idx(w["first person model"]),
                 hud=idx(w["hud interface"]), magazine=[ri("rounds loaded maximum"), ri("rounds total initial"),
                 ri("rounds reserved maximum")], ammo=[ammo_eq, ammo_n], recoil_ticks=recoil_ticks(w),
                 fp_ticks=dict(zip(FP_SLOTS, ticks)), fp_sound=dict(zip(FP_SLOTS, sounds)), triggers=tinfo,
-                chamber_ticks=chamber, magazine_flags=int(mag["flags"]) if mag is not None else 0, charge_sound=charge)
+                chamber_ticks=chamber, magazine_flags=int(mag["flags"]) if mag is not None else 0, charge_sound=charge,
+                zoom_in_sound=idx(w["zoom in sound"]), zoom_out_sound=idx(w["zoom out sound"]))
     return record, info
 
 

@@ -44,6 +44,7 @@ typedef struct {
     uint8_t character, hero, distant, movie_star_model, scene_actor_model, card_tried, card_only,
             cinematic_card_requested, cinematic_mesh_requested, placement_card, placement_mesh, card_fail, card_degraded,
             motion_tried, held_card, held_mesh, machine, cinema_invisible, chief, cortana;   /* chief / cortana: the first tier of hero512_plan */
+    void *xcard, *xfar;   /* level.c XFAR forms */
     void *card_mem; uint32_t card_bytes; impostor_t *card; motion_card_t *motion_cards;
     void *motion_slot; uint32_t motion_slot_bytes; struct motion_card *motion_slot_owner;
     uint8_t *cinema_blob; struct { unsigned anim_count; } cinema_set;
@@ -52,6 +53,7 @@ typedef struct {
     struct { int tex; unsigned char min_level; } *env;   /* level.c model_env_t: the Chief's reflection sphere maps, none here */
 } model_t;
 static void hero512_plan(void) {}   /* level.c: the scene's characters' cutscene-only 512 px maps (priority order, each if the pool holds it), none here */
+static void att_effect_prefetch(uint32_t tag) { (void)tag; }   /* level.c: sprite sheets of the scene's effects before the first particle; no effects here */
 static int cine_held_card_test(uint32_t child, uint32_t parent) { (void)child; (void)parent; return 0; }   /* level.c: a weapon in a non-hero's hand is a card, no weapon here */
 static inline int env_texture(const void *ev, unsigned level) { (void)ev; (void)level; return -1; }   /* level.c env_texture / env_resident_level (src/env_levels.h): no model here has a reflection */
 static unsigned env_resident_level(void) { return 3; }
@@ -408,6 +410,7 @@ typedef struct {
     uint32_t tag;
     uint8_t hero, distant, card_tried, card_only, cinematic_card_requested, cinematic_mesh_requested,
             placement_card, placement_mesh, card_fail, scene_actor_model, motion_tried, held_card, held_mesh, machine, far_card, cortana, enemy_ship;
+    void *xcard, *xfar;   /* level.c XFAR forms (OUTPOST / FIREFIGHT models are never drawn as their mesh) */
     uint8_t *cinema_blob; uint32_t cinema_crc, model_crc; anim_set_t cinema_set;
     impostor_t *card; pvr_ptr_t card_mem; uint32_t card_bytes; pvr_poly_hdr_t card_hdr; motion_card_t *motion_cards;
     pvr_ptr_t motion_slot; uint32_t motion_slot_bytes; struct motion_card *motion_slot_owner;
@@ -443,7 +446,7 @@ static void loading_show(const char *a, const char *b) { (void)a; (void)b; }
 static const char *asset_tag_name(uint32_t t) { (void)t; return "x"; }
 static int anim_frame_count(const anim_set_t *s, int a) { (void)s; (void)a; return 0; }
 static void make_headers(gpu_texture *t, const pak_texture *e) { t->tr.tag = e->side; }
-''' + macros + "\n" + functions + r'''
+''' + macros + "\n#define LAZY_EXTRA 0u\n" + functions + r'''
 static int loading_read(FILE *f, uint32_t off, void *dst, size_t n) { return read_at(f, off, dst, n); }
 static uint8_t cin_graph[4];
 static void build(const uint32_t *tags, const int *flag, unsigned count) {   /* flag: card-requested */

@@ -49,7 +49,8 @@
 #define GP_AI_FORCE_ACTIVE 64u   /* ai_force_active (ai_script.c:1588 encounter->force_active): never dormant (actors.c:3972-3980) */
 #define GP_AI_BLIND 256u         /* ai_set_blind (ai_script.c:1707 encounter_set_blind, encounter->blind): the actor's encounter cannot see; sense() acquires nothing by sight (actor_perception.c:3795, :4007, :4140, :4173). Mirrored from ai.c each tick */
 #define GP_AI_DEAF 512u          /* ai_set_deaf (ai_script.c:1681 encounter_set_deaf, encounter->deaf): the actor's encounter hears nothing (actors.c:3473, actor_perception.c:4238). The port has no hearing model yet, so nothing reads it */
-#define GP_AI_KEEP_YAW 128u      /* a go-to-and-face command owns the facing at its destination (src/ai.c cl_perform writes the yaw): move_actor leaves the yaw alone */
+#define GP_AI_ADVANCE 1024u      /* FIREFIGHT / OUTPOST (Halo: DCE DEPARTURE, level.c firefight_hunt_tick): the unit presses on toward its target instead of camping: the Jackal's defensive crouch halt and GP_AI_HOLD yield to the chase. Never set in the campaign */
+#define GP_AI_KEEP_YAW 128u     /* a go-to-and-face command owns the facing at its destination (src/ai.c cl_perform writes the yaw): move_actor leaves the yaw alone */
 /* gameplay_actor_t.melee_state: OpenCE's charge action with the melee goal (ai/action_charge.c) and the unit's melee attack animation state.
  * CHARGE: the actor runs at its target (gameplay.c move_actor) until the strike condition holds; SWING: the animation plays (the actor neither
  * moves under its own control nor shoots), melee_age counts its frames. */

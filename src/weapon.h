@@ -118,6 +118,7 @@ typedef struct {
     uint8_t chamber_ticks, pad[2];               /* v6: magazine 0 `chamber time` x 30 (weapons.c:1591 weapon_magazine_start_chamber); read by the vehicle weapons (vehweapon.c) */
     float zoom_mag_lo, zoom_mag_hi;
     uint32_t charge_sound;                       /* v6 (reserved before): the start snd! of the weapon's charge lsnd attachment (export_weapons.py charge_sound), WPN_NONE */
+    uint32_t zoom_in_sound, zoom_out_sound;      /* v10: the weapon tag's `zoom in sound` / `zoom out sound` (items/weapon_definitions.h:216-217; played at units.c:5807 / unit_unzoom), WPN_NONE */
 } wpn_def_t;
 
 typedef struct {

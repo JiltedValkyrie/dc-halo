@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dc-halo-cc-shim"
+version = "1.0"
+description = "gcc / cc launchers that run zig cc, so host C tests need no system gcc or PATH setup"
+dependencies = ["ziglang"]
+
+[project.scripts]
+gcc = "ccshim:main"
+cc = "ccshim:main"
+
+[tool.setuptools]
+py-modules = ["ccshim"]

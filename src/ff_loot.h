@@ -4,9 +4,9 @@
  * this mode. It clutters the floor ... Weapons dropped should fade away after 30 seconds ... Randomise the table for loot. Add
  * SUPPLY as loot ... Sometimes let enemies drop a grenade, or just ammo, or nothing. 50% nothing dropped."
  * So a death here rolls ONE item from the weighted table below (out of FFLT_W_TOTAL), with the gameplay RNG (gameplay_random_unit):
- *   nothing 50, the enemy's own weapon 8 (the rarest drop), a grenade 14 (the variant's own type, else frag / plasma by the
- *   weapon's side), an ammo pack 16 (rounds only, no gun: the enemy's weapon's, else the one in the player's hand; battery weapons
- *   have none), SUPPLY 12 (OUTPOST's SUPPLY counter, ops_t.supply, paid at the run's end with the run's own SUPPLY).
+ *   nothing 85 (tester report b8, 2026-10-28: 15 % of kills drop), the enemy's own weapon 4, a grenade 2 (the rarest; the variant's own type, else frag / plasma by the
+ *   weapon's side), an ammo pack 5 (rounds only, no gun: the enemy's weapon's, else the one in the player's hand; battery weapons
+ *   have none), SUPPLY 4 (OUTPOST's SUPPLY counter, ops_t.supply, paid at the run's end with the run's own SUPPLY).
  * Every such item lies FFLT_LIFE_TICKS and blinks over the last FFLT_BLINK_TICKS, then is gone (no alpha on the cards or the
  * sprites: a blink is free). The player's drops, the ring, health packs and script-placed pickups never fade. */
 #ifndef DCE_FF_LOOT_H
@@ -15,11 +15,11 @@
 #include <stdint.h>
 
 /* the table: weights out of FFLT_W_TOTAL (100, so each is a percent) */
-#define FFLT_W_NOTHING 50   /* her "50% nothing dropped" */
-#define FFLT_W_WEAPON 8     /* the dead's own weapon: the lowest weight of the drops */
-#define FFLT_W_GRENADE 14   /* one grenade */
-#define FFLT_W_AMMO 16      /* an ammo pack, no weapon */
-#define FFLT_W_SUPPLY 12    /* a SUPPLY crate */
+#define FFLT_W_NOTHING 85   /* tester report b8: only 15 % of kills drop anything (was 50 %) */
+#define FFLT_W_WEAPON 4     /* the dead's own weapon */
+#define FFLT_W_GRENADE 2    /* one grenade: the rarest drop (was 14) */
+#define FFLT_W_AMMO 5       /* an ammo pack, no weapon */
+#define FFLT_W_SUPPLY 4     /* a SUPPLY crate */
 #define FFLT_W_TOTAL (FFLT_W_NOTHING + FFLT_W_WEAPON + FFLT_W_GRENADE + FFLT_W_AMMO + FFLT_W_SUPPLY)
 
 #define FFLT_LIFE_TICKS (30u * 30u)   /* 30 s at 30 ticks a second after it lands */

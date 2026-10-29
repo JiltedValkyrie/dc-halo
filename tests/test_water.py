@@ -37,14 +37,18 @@ def river(path="levels\\a30\\shaders\\river_a", period=-6.0, v_scale=4.0, same=F
 
 
 class RiverFlowTests(unittest.TestCase):
-    def test_a_sliding_second_map_is_a_detail_layer_with_the_slide_in_the_row(self):
+    def test_a_sliding_second_map_is_the_texture_of_one_pass_with_the_slide_in_the_row(self):
         layer, field = cb.river_flow(river())
         self.assertEqual(layer, (3151, 1.0, 4.0, cb.DETAIL_FAR_UNLIMITED, cb.DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY))
         self.assertEqual(field & 0xFFFF, 1667)   # 1 / 6 repeat a second
         self.assertAlmostEqual((field >> 16) / 65535 * 360.0, 270.0, delta=0.01)   # a negative period runs down v
-        self.assertEqual(cb.detail_layers(river(), 1, 1.0), [layer, cb.DETAIL_NONE])
+        # one pass (flow_vertices): the picture is the material's texture, no detail layer, the shape is per vertex
+        self.assertEqual(cb.base_map(river())[0], 3151)
+        self.assertEqual(cb.detail_layers(river(), 1, 1.0), [cb.DETAIL_NONE, cb.DETAIL_NONE])
         row = cb.world_env(river(), 1)
-        self.assertEqual((row[0], row[9]), (field, cb.FLOW_ROW))
+        self.assertEqual(row[9], cb.SURF_ROW | cb.FLOW_ROW)   # a surf row (level.c surf_slide), one layer
+        self.assertAlmostEqual(row[1], 0.0)
+        self.assertAlmostEqual(row[2], -1.0 / 6.0, places=4)   # perpendicular (u, v) = layer A's slide, repeats a second
         self.assertEqual(len(cb.WORLD_ENV.pack(*row)), 40)
 
     def test_a_positive_period_runs_the_other_way(self):

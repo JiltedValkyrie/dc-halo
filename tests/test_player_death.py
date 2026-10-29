@@ -139,7 +139,7 @@ class PlayerDeathWiring(unittest.TestCase):
         source = level_source()
         for name in ("restore_checkpoint", "campaign_begin_state", "unload_models"):
             self.assertIn("player_death_reset()", function(source, name), name)
-        self.assertIn("player_death_reset();", function(source, "level_set_god_mode", static=False))
+        self.assertNotIn("level_set_god_mode", source)   # the settings GOD MODE path is gone (her ruling 2026-10-28)
         view = source[source.index("cleanup:"):][:200]
         self.assertIn("player_death_reset()", view)
         reset = function(source, "player_death_reset")

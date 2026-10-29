@@ -473,7 +473,7 @@ int main(int argc, char **argv) {
                 if(level_save_for_quit()) action=4;
                 else { menu_save_failed(&menu,level_save_message());menu.previous=~0u;menu.direction=0;continue; }
             }
-            const int keep_audio = action==6 || action==11 || action==12 || (action==7 && menu.debug_info && menu.god_mode);   /* the viewer, and the OUTPOST opening preview (below), play on the title music's stream */
+            const int keep_audio = action==6 || action==11 || action==12 || (action==7 && menu.debug_info && (menu.video.debug_bits & MENU_DBG_GOD));   /* the viewer, and the OUTPOST opening preview (below), play on the title music's stream */
             story_release(&menu);   /* the briefing's file is not kept through a run */
             scene_shutdown();
             if(!keep_audio) audio_shutdown();   /* DREAMCAST MAGIC keeps the title music looping through its loads (level_gallery feeds it) */
@@ -544,11 +544,12 @@ int main(int argc, char **argv) {
                 static ost_doc_t story_doc;
                 if(story_data && ost_open(&story_img,story_data,story_n) && ost_load_doc(&story_img,(unsigned)menu.story_doc,&story_doc)) {
                     osa_select_doc((unsigned)menu.story_doc);   /* the reader's picture(s): OPEN-n, Cnn or END-n (outpost_story_art.h) */
+                    const int was_read=od_read(&menu.op,(unsigned)menu.story_doc);
                     const int finished=level_outpost_reader_doc(&menu.video,&story_doc.doc,oc_label(menu.op.tag),menu.op.gender==OPS_GENDER_FEMALE,menu.music_enabled?menu.music_volume*255/10:0);
                     om_last=-1;   /* the reader gave the stream back at the title theme: the page asks for its song again */
-                    if(finished && !od_read(&menu.op,(unsigned)menu.story_doc)) {   /* EARNED only: reading never raises the armour tier (the story chain does) */
+                    if(!was_read) {   /* tester report b8: opening a report marks it read (the list says READ), whether or not it was scrolled to the end */
                         od_mark_read(&menu.op,(unsigned)menu.story_doc);
-                        ops_add_earned(&menu.op,OD_READ_POINTS);
+                        if(finished) ops_add_earned(&menu.op,OD_READ_POINTS);   /* EARNED only for reading to the end the first time: reading never raises the armour tier (the story chain does) */
                         menu.op_dirty=1;
                     }
                 } else printf("OUTPOST STORY: document %d is not on this disc\n",menu.story_doc);
@@ -575,7 +576,6 @@ int main(int argc, char **argv) {
                 else level_credits(&menu.video,menu.music_enabled?menu.music_volume*255/10:0);
                 menu.page=PAGE_MAIN;
             } else {
-            level_set_god_mode(menu.god_mode);
             level_set_alt_chief((menu.unlocks&(int)MENU_UNLOCK_H2_CHIEF) && (menu.unlocks&(int)MENU_FLAG_ALT_CHIEF));   /* SETTINGS > MASTER CHIEF */
             if(action==1 && !disc_prompt_ensure((unsigned)menu.level)) {   /* a map on the other disc: INSERT DISC N first, before a running game is dropped; B: the menu as it was */
                 menu.page=PAGE_CAMPAIGN;

@@ -1458,6 +1458,7 @@ static void defensive_crouch_update(const gameplay_t *g, gameplay_actor_t *a) {
  * (actor_nearby_firing_positions) is taken as true: every encounter unit has positions around it (HYPOTHESIS). */
 static int crouch_halts(const gameplay_t *g, const gameplay_actor_t *a) {
     const wpn_defense_t *d = actor_defense(a);
+    if (a->ai_flags & GP_AI_ADVANCE) return 0;   /* FIREFIGHT / OUTPOST: tester report b8, the Jackals crouched where they stood; the advance order beats the crouch */
     if (!d || !(a->dcrouch & GP_DCROUCH_WANT) || !(d->flags & WPN_DEFENSE_TRY_NOT_TO_MOVE)) return 0;
     if (a->dcrouch & (GP_DCROUCH_SEEK | GP_DCROUCH_COWER)) return 0;   /* J2b: the flee / guard actions, not action_fight_perform: src/ai.c moves or holds it */
     if (a->moving && !threat_facing_me(g, a)) {
@@ -1560,7 +1561,7 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
         return;
     } else if (a->goal_valid) {
         goal = a->goal;   /* src/ai.c: a command list's destination, a path point or a firing position */
-    } else if ((a->ai_flags & GP_AI_OBEY) || ((a->ai_flags & GP_AI_HOLD) && !(melee_only(a) && a->last_seen > 0.0f && a->target != -2))) {
+    } else if ((a->ai_flags & GP_AI_OBEY) || ((a->ai_flags & GP_AI_HOLD) && !(a->ai_flags & GP_AI_ADVANCE) && !(melee_only(a) && a->last_seen > 0.0f && a->target != -2))) {
         a->state = a->state == GP_ATTACK ? GP_ATTACK : GP_IDLE;   /* holds its place; it still shoots (attack()) */
         /* WP7b: a unit that holds its place (src/ai.c sets GP_AI_HOLD only while engaged) faces what it perceives at its turning rate. WP7 had removed
          * the yaw write from sense() and left this branch without a turn, so a unit that arrived kept its walking heading and shot from it. OpenCE:

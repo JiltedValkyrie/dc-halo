@@ -27,13 +27,17 @@ Halo 2 original Xbox disc images, and Flycast or Demul (or real DC).
    (portable: `emu.cfg` and `data/` beside the exe, your own `dc_boot.bin` in `data/`) and keeps Demul exactly as before:
    it selects Demul's `gdrImage` plugin automatically, backing up changed
    settings to `Demul.ini.launcher-backup` (it prints a line when it changes that file). Close an existing emulator game first.
+   **Open Flycast's serial console window** (Play tab, beside the Emulator box; greyed out when Play starts Demul): with it ticked the launcher runs
+   `flycast.exe -config config:Debug.SerialConsoleEnabled=yes <image.cdi>`. Flycast then opens its own console window and prints the game's serial lines there
+   (the same switch as Flycast's Settings, Serial Console). The `-config` value lasts for that one run: `emu.cfg` is never read for it or written, so nothing is backed up.
+   The tick is saved as `FLYCAST_CONSOLE=1` (or `0`) in `config.local`; unticked the command line is exactly `flycast.exe <image.cdi>`.
    Configure a controller in the emulator's own input settings.
    **How to play** (saved as `PLAY_MODE` in `config.local`; `setup` asks it too): **Emulator** and **GDemu** build one image (`halo-dce-v<M.m.p>-b<N>.cdi`, no disc swap; for GDemu copy the image: it is the Emulator image byte for byte, all ten maps, so the game never asks for a disc and drops its disc numbers, by the single-image rule in `src/disc_prompt.c`; the serial log's boot row reads `Disc swap: SINGLE IMAGE: all 10 maps present, disc prompts off`); **GD-ROM (CD-R)** builds two images
    (`halo-dce-disc1.cdi`, `halo-dce-disc2.cdi`: the build, then `tools/stage_discs.py`, then `make disc` per disc, as in "The two release discs" below) and the game asks you to swap discs. It needs the converted campaign maps
    and no `assets_build/discs/` from an earlier run (the launcher never deletes or overwrites). The **Emulator** step appears only for Emulator; keep Flycast and Demul both set up and choose which one Play starts (`EMU`: flycast, demul or ask).
    Halo discs: only Xbox ISOs/folders are build input. **MCC (PC)** is shown greyed out ("not supported yet"); **Purchase Master Chief Collection (Steam)** (one button, top of Start here) opens the Steam store page in your browser (nothing is downloaded).
-   CLI: `python launcher/launcher.py run` (asks Flycast or Demul when both are found and `EMU` is not saved), `run --emu demul`, or `run "path/to/game.cdi"`.
-   Config keys: `EMU=flycast|demul`, `FLYCAST_EXE`, `DC_EMU` (Demul); `setup` finds sibling `flycast*` and `demul*` folders.
+   CLI: `python launcher/launcher.py run` (asks Flycast or Demul when both are found and `EMU` is not saved), `run --emu demul`, `run --console` (Flycast with its serial window, this run only), or `run "path/to/game.cdi"`.
+   Config keys: `EMU=flycast|demul`, `FLYCAST_EXE`, `DC_EMU` (Demul), `FLYCAST_CONSOLE=1|0` (the serial window tick); `setup` finds sibling `flycast*` and `demul*` folders.
    **Missing tools:** `python launcher/launcher.py install` (or the **Get missing tools** button, or `doctor`'s hints) offers, one question at a time and
    never silently, to fetch Flycast (the official release zip, or `git clone --recursive` plus cmake), to explain where to get Demul (closed source: no automatic download; official site
    https://demul.emulation64.com/), and to clone and build KallistiOS with its toolchain, SH4ZAM and mkdcdisc with the scripts above. Existing folders are never overwritten or deleted. It never downloads a BIOS:
@@ -103,8 +107,29 @@ Every image carries the fixed disc serial `HALODCE001` (mkdcdisc `-s`). mkdcdisc
 Flycast's per-game VMU is keyed on the serial: without the fixed one every build (and each disc) got a new, empty VMU, so settings and the campaign save
 seemed to vanish.
 
+**Rebuild all maps: the checklist and the traps that cost hours (2026-10-29).**
+
+1. `python tools/assets/build_map.py --all` (nine maps at once, never a10). Wait for its exit status; a failure in one map stops the run with a traceback at the end of the log, so read the tail, not the start.
+2. `python tools/assets/build_map.py --map a10`, only after step 1 has finished.
+3. `python tools/assets/build_map.py --stage`, once, after both.
+4. Host suite (`tools/bin/cc-venv/Scripts/python.exe -m unittest discover -s tests`, see the gcc paragraph below), then commit, then the numbered image.
+
+Traps:
+- **`--skip-audio` is only for runs where nothing changed the sound plan.** A new sound reference (a weapon's zoom sounds, an attachment, a vehicle loop) changes the planned class rates, and `sfx_areas.py` then stops with `the audio must be converted again with the planned class rates` (exit 2, "sfx quality") on the first map it reaches: the whole run fails late, after the slow steps. After such a change run without `--skip-audio`, every map.
+- **Never run `--all` and `--map a10` at the same time** (see the order rule below).
+- **Check the exit status of every step before the next one**; the chain stops at the first failure. A build "finished" line in the log is not success.
+- **Assets and `weapons.bin`:** a version bump of any exported bin (weapons.bin v10) makes every built map stale; rebuild all maps, then the tests that read built data pass again.
+- **Converter changes that touch geometry** (BSP winding, collision) change the built `.dcb` of many maps; the arena tables (`tools/assets/outpost_arenas/*.bin`) are baked from them and `tests/test_firefight_arena.py` fails when the committed `.bin` no longer matches. Check it before blaming the arena.
+- **Scratch and logs** go under the session's scratch folder, with `TEMP` and `TMP` pointed there; never on C:.
+
+**Map asset build order (the user, 2026-10-29): a10 always builds last, on its own.** `build_map.py --all` builds the other nine maps (all at once) and never a10; start `build_map.py --map a10` only after that run has finished (two runs touching a10's files at the same time left its anims and graph data inconsistent), then stage once with `build_map.py --stage`.
 Host checks: `python -m unittest discover -s tests -v`. The Python suites also compile
-and run the C tests (`tests/*_test.c`) with the host `gcc`, so MinGW `gcc` must be on `PATH`;
+and run the C tests (`tests/*_test.c`) with the host `gcc`. Run `tools/setup_cc_venv.ps1` once, then run the suite
+with `tools/bin/cc-venv/Scripts/python.exe` (it brings a `gcc` launcher onto `PATH` for itself and its child processes).
+The launcher (`tools/cc_shim/ccshim.py`) runs a real gcc first: the `HOST_GCC` env var (full path to gcc.exe), else the
+`MINGW_BIN` key (bin dir of MinGW-w64 gcc, MSYS2 `mingw64/bin`) from `config/config.local`. Only when neither is set does it
+fall back to `zig cc` (clang, so clang-only warnings can fail `-Werror`). Reinstall after editing the shim:
+`tools/bin/cc-venv/Scripts/python.exe -m pip install ./tools/cc_shim`;
 the editor suites need `QT_QPA_PLATFORM=offscreen`. Most tests use synthetic data; some
 read the built assets in `assets_build/` and skip when they are missing.
 

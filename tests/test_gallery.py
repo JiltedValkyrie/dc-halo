@@ -557,17 +557,19 @@ class WiringTests(unittest.TestCase):
         self.assertLess(dm.index("if (cortana_fx) cortana_inner_set(sh4der_knobs());"), dm.index("build_ctx(m, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);"))
         self.assertLess(dm.index("build_ctx(m, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);"), dm.index("if (cortana_fx) cortana_shade_prepare(m, sh4der_knobs(), 0);"))
         after = dm[dm.index("draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);"):]
-        self.assertTrue(after.startswith("draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);\n        if (cortana_fx && !pose_skip) cortana_halos_draw(m, sh4der_knobs());"))
+        self.assertTrue(after.startswith("draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);\n        draw_hide_mask = 0;\n        if (cortana_fx && !pose_skip) cortana_halos_draw(m, sh4der_knobs());"))   # draw_hide_mask = 0 (the lifepod interior cut) resets between the two
         self.assertIn("cortana2_inner.on = 0;\n        cortana_shade.on = 0;", after[:600])   # never outlive her draw
         self.assertIn("cortana_shade.solid = solid ? h[GH_SH_SOLID] : 0.0f;", function("cortana_shade_prepare"))   # SOLID: the viewer only
         self.assertIn("if (!(h[GH_BRIGHT] > 0.0f) || verts_left <= 9 * GALLERY_HALO_RIM) return;", function("gallery_halo_draw"))   # the list guard, each halo
         self.assertIn("if (gallery_on) return gallery_halo;", function("sh4der_knobs"))   # one table: the viewer's live sliders, else her defaults
         menu = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
-        notes = menu[menu.index("static const char *const level_notes[] = {"):]
+        notes = menu[menu.index("static const char *const level_notes[VIDEO_OBJECT_DETAIL_LEVELS] = {"):]
         notes = notes[:notes.index("};")]
         detail_notes = re.findall(r'"([^"\n]*)"', notes)
-        self.assertEqual(len(detail_notes), 4)
-        for tier, note in enumerate(detail_notes):
+        self.assertEqual(len(detail_notes), 5)   # HALOCFG v39: DYNAMIC (MEDIUM's models + FRAME FAR) first, then the four tiers
+        self.assertTrue(detail_notes[0].startswith("MEDIUM;"), detail_notes[0])
+        self.assertNotIn("Cortana glows.", detail_notes[0])
+        for tier, note in enumerate(detail_notes[1:]):
             self.assertEqual("Cortana glows." in note, tier >= 2, note)
             if tier < 2:
                 self.assertIn("Cutscenes use CUTSCENE DETAIL.", note)
@@ -623,11 +625,17 @@ class WiringTests(unittest.TestCase):
         self.assertIn("gallery_osc_s = gallery_pulse_turns = gallery_flow_u = 0.0f;", g)   # the clocks restart with the sliders
         hud = function("gallery_hud_draw")   # the on-screen readout on every glow tab (screenshots carry them)
         self.assertIn("label_text = gallery_halo_sliders[id].label;", hud)
-        self.assertIn("if (gallery_ui.tab >= GUI_TAB_HALO && gallery_ui.tab <= GUI_TAB_PULSE) {", hud)
+        self.assertIn("if (gallery_ui.tab >= GUI_TAB_HALO && gallery_ui.tab <= GUI_TAB_CHIP_XYZ) {", hud)
         self.assertIn("gallery_halo_readout(gallery_halo, first + row, readout, sizeof(readout));", hud)
+        self.assertIn("const int chip = gallery_ui.tab >= GUI_TAB_CHIP,", hud)   # the chip's tabs read their own line (GALLERY_LINE_CHIP), not the bridge's
         self.assertIn('if (b < tab_count) gallery_text(GR_HINT, x + w - 12.0f, y - 6, ">");', hud)   # a strip wider than the panel scrolls
         self.assertIn("gallery_ui.has_sword = m->sh4der_mask", p)
         self.assertIn("gallery_ui.has_bridge = m->ta && texanim_device_driven(&m->ta_hdr);", p)
+        self.assertIn("gallery_ui.has_chip = m->chip;", p)   # the chip's CHIP / CXYZ tabs
+        self.assertIn("if (translucent && !pose_skip && m->chip) chip_halo_draw(m, gallery_halo);", p)   # the viewer always draws the chip's halo
+        self.assertIn("#define CHIP_HALO_IN_GAME 0", LEVEL)   # the game's chip halo stays off until her numbers are picked
+        self.assertIn("chip_halo_draw(m, sh4der_knobs());", function("draw_models"))   # the game's call: the knob table, gated
+        self.assertIn("m->chip = name && !strcmp(name, \"scenery\\\\cortana_chip\\\\cortana_chip\");", LEVEL)   # the chip flag, set at load
         tp = function("texanim_part")   # PULSE / TINT on the deck: the viewer's sliders, her values in the game (sh4der_knobs)
         self.assertIn("if (texanim_device_driven(&m->ta_hdr)) {", tp)
         self.assertIn("ta_force_uv = 0;", tp[:tp.index("if (!m->ta")])   # reset on every part: the game never inherits them

@@ -12,7 +12,7 @@ Usage:
   python launcher/launcher.py install   # offer to fetch/build missing emulators and tools (asks first)
   python launcher/launcher.py doctor    # every check, with a fix for each failure
   python launcher/launcher.py build     # menu assets, then compile and write the disc image
-  python launcher/launcher.py run       # start emulator on built image (Flycast first, or --emu demul)
+  python launcher/launcher.py run       # start emulator on built image (Flycast first, or --emu demul; --console: Flycast's serial window)
 """
 import os
 import re
@@ -103,6 +103,13 @@ FLYCAST_API = "https://api.github.com/repos/flyinghead/flycast/releases/latest"
 FLYCAST_REPO = "https://github.com/flyinghead/flycast"
 DEMUL_URL = "https://demul.emulation64.com/"
 FLYCAST_BIOS = ("dc_boot.bin", "dc_bios.bin")   # the names Flycast looks for in its data/ folder
+# "With the console" for Flycast (checked on the Play tab, or run --console): Flycast's own serial console, on Windows an
+# AllocConsole() window that prints the game's serial/printf lines (flycast core/hw/sh4/modules/serial.cpp PTYPipe::init).
+# It is the transient -config value of that one run (core/cfg/cl.cpp parseConfigOption): emu.cfg is never read for it,
+# never written, nothing to back up. Demul has no such switch: the checkbox is greyed out when Play starts Demul.
+FLYCAST_CONSOLE_CONFIG = "config:Debug.SerialConsoleEnabled=yes"
+# config.local flags that are not paths: no settings row, no doctor line (the same idea as UPDATE_KEYS)
+OPTION_KEYS = ("FLYCAST_CONSOLE",)
 HALO_MCC_URL = "https://www.halowaypoint.com/halo-the-master-chief-collection"
 STEAM_MCC_URL = "https://store.steampowered.com/app/976730/Halo_The_Master_Chief_Collection/"
 HALO2_REQUIRED = ("HALO2_XISO is required: set it to your own Halo 2 Xbox XISO or extracted disc folder; "
@@ -435,6 +442,21 @@ def pick_emulator(cfg):
     if want in EMULATORS:
         return want
     return next((e for e in EMULATORS if emulator_exe(cfg, e)), EMULATORS[0])
+
+
+def flycast_console_on(cfg):
+    """FLYCAST_CONSOLE=1 in config.local (the Play tab checkbox, or `run --console`): Flycast opens its serial console."""
+    return (cfg.get("FLYCAST_CONSOLE") or "").strip().lower() in ("1", "yes", "on", "true")
+
+
+def console_allowed(cfg):
+    """The checkbox is live when Play starts Flycast: EMU is flycast, nothing is chosen and Flycast is the one found, or EMU asks."""
+    return (cfg.get("EMU") or "").strip().lower() == "ask" or pick_emulator(cfg) == "flycast"
+
+
+def flycast_argv(exe, image, console=False):
+    """The Flycast command line: exe, [-config FLYCAST_CONSOLE_CONFIG], image. Unchecked it is exactly exe and image."""
+    return [str(exe), *(["-config", FLYCAST_CONSOLE_CONFIG] if console else []), str(image)]
 
 
 def choose_emulator(cfg, ask=input):
@@ -1051,8 +1073,8 @@ def launch_image(cfg, image_path=None, emulator=None):
     if image.suffix.lower() not in {".cdi", ".gdi"}:
         raise ValueError("Choose a bootable Dreamcast CDI or GDI image.")
     emu = emu.resolve()
-    if which == "flycast":   # portable Flycast reads emu.cfg and data/ beside its exe; the image is its only argument
-        return subprocess.Popen([str(emu), str(image)], cwd=str(emu.parent))
+    if which == "flycast":   # portable Flycast reads emu.cfg and data/ beside its exe; the image is its only argument (plus -config with the console)
+        return subprocess.Popen(flycast_argv(emu, image, flycast_console_on(cfg)), cwd=str(emu.parent))
     # Demul retains its last GD-ROM plugin; gdrCHD cannot load our CDI.
     # Preserve the original INI verbatim except for this one plugin setting.
     plugin = emu.parent / "plugins" / "gdrImage.dll"
@@ -1079,7 +1101,8 @@ def launch_image(cfg, image_path=None, emulator=None):
 
 
 def cmd_run(args):
-    """run [--emu flycast|demul] [image]: with both emulators found and no EMU saved, a terminal asks which."""
+    """run [--emu flycast|demul] [--console] [image]: with both emulators found and no EMU saved, a terminal asks which.
+    --console starts Flycast with its serial console window (same as the Play tab checkbox, for this run only)."""
     args = list(args or [])
     emulator = None
     if "--emu" in args:
@@ -1089,6 +1112,8 @@ def cmd_run(args):
             return 2
         emulator = args[i + 1].lower()
         del args[i:i + 2]
+    console = "--console" in args
+    args = [a for a in args if a != "--console"]
     try:
         cfg = load()
         if play_mode(cfg) != "emulator" and emulator is None and not args:
@@ -1097,6 +1122,10 @@ def cmd_run(args):
             return 0
         if emulator is None and cfg.get("EMU", "") in ("", "ask") and sys.stdin.isatty():
             emulator = choose_emulator(cfg)
+        if console:
+            cfg = {**cfg, "FLYCAST_CONSOLE": "1"}   # this run only: config.local is not written
+            if (emulator or pick_emulator(cfg)) != "flycast":
+                print("--console opens Flycast's serial console; Demul has no such window, so it starts as usual.")
         launch_image(cfg, args[0] if args else None, emulator)
         return 0
     except (OSError, ValueError) as exc:
@@ -1228,6 +1257,7 @@ def cmd_gui(_):
     effort_var = tk.StringVar(value=bake_effort(cfg))
     if vars_["EMU"].get() not in EMU_CHOICES:
         vars_["EMU"].set("")   # empty = the first emulator found (Flycast first); only a click on a choice saves one
+    console_var = tk.BooleanVar(value=flycast_console_on(file_cfg))   # Play tab checkbox: FLYCAST_CONSOLE in config.local
     image_var = tk.StringVar(value=file_cfg.get("DC_IMAGE") or str(built_image(cfg)))
     status = tk.StringVar(value="Pick your image and emulator, then Play. Close any running emulator game first.")
     building = {"on": False}
@@ -1252,6 +1282,7 @@ def cmd_gui(_):
                                edited={k for k, v in now.items() if v != shown.get(k)})
         c.update({k: v for k, v in load_file().items() if k in UPDATE_KEYS})   # the update check writes these behind the window
         c["BAKE_EFFORT"] = effort_var.get()
+        c["FLYCAST_CONSOLE"] = "1" if console_var.get() else "0"
         save(c)
         file_cfg = load_file()
         shown.update(now)
@@ -1480,6 +1511,7 @@ def cmd_gui(_):
         play_button.configure(state="disabled" if building["on"] or playing() else "normal")
         next_var.set(f"Next: {nxt['title']}" if nxt else "Everything is ready.")
         update_built()
+        sync_console()
 
     ttk.Button(start, text="Check everything", command=lambda: run_check(cmd_doctor)).grid(row=5, column=0, sticky="w", pady=(8, 0))
 
@@ -1665,6 +1697,14 @@ def cmd_gui(_):
     ttk.Button(play, text="Browse...", command=browse_image).grid(row=0, column=2)
     ttk.Label(play, text="Emulator").grid(row=1, column=0, sticky="w", pady=8)
     ttk.Combobox(play, textvariable=vars_["EMU"], values=EMU_CHOICES, state="readonly", width=12).grid(row=1, column=1, sticky="w", padx=8)
+    console_box = ttk.Checkbutton(play, text="Open Flycast's serial console window (Flycast only)", variable=console_var)
+    console_box.grid(row=1, column=2, sticky="w", padx=8)
+
+    def sync_console():   # greyed out whenever Play would start Demul, which has no such window
+        console_box.state(["!disabled"] if console_allowed(current()) else ["disabled"])
+
+    for k in ("EMU", "FLYCAST_EXE", "DC_EMU"):   # the choice, or a path typed by hand, decides whether the box is live
+        vars_[k].trace_add("write", lambda *_: sync_console())
     for row, (key, text) in enumerate((("FLYCAST_EXE", "Flycast program"), ("DC_EMU", "Demul program (optional)")), start=2):
         ttk.Label(play, text=text).grid(row=row, column=0, sticky="w", pady=8)
         ttk.Entry(play, textvariable=vars_[key]).grid(row=row, column=1, sticky="ew", padx=8)
@@ -1739,7 +1779,7 @@ HELP = f"""Halo: DCE launcher. First time? Run 'setup', then follow the line tha
   {L} repos       clone the public source repos (no BIOS, no game files)
   {L} doctor      every check, with a fix for each failure
   {L} build       build the game image
-  {L} run         start the game in the emulator ([--emu flycast|demul] [image])
+  {L} run         start the game in the emulator ([--emu flycast|demul] [--console] [image]; --console: Flycast's serial window)
 """
 
 

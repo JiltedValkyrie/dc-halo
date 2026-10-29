@@ -180,10 +180,8 @@ int main(void) {
     assert(m.debug_info == 0);
     tap(&m, INPUT_LEFT);
     assert(m.debug_info == DEBUG_INFO_KOS);
-    tap(&m, INPUT_DOWN);
-    tap(&m, INPUT_ACCEPT);
-    assert(m.god_mode && m.dirty);          /* session GOD MODE toggle */
-    tap(&m, INPUT_DOWN);
+    tap(&m, INPUT_DOWN);   /* the next row is VMU SCREENS: there is no GOD MODE row any more (GODMODE is DEBUG TOOLS only, campaign only) */
+    assert(menu_settings_row_id(&m, m.settings_row) == SROW_VMU);
     tap(&m, INPUT_ACCEPT);
     assert(m.page == PAGE_VMU && m.vmu_row == 0);   /* VMU SCREENS: which screen each LCD shows in a level */
     assert(m.vmu_screen[0] == VMU_SCREEN_CORTANA && m.vmu_screen[1] == VMU_SCREEN_FPS && m.vmu_screen[2] == VMU_SCREEN_LOGO && m.vmu_screen[3] == VMU_SCREEN_GEOMETRY);   /* chibi Cortana is VMU 1's default */
@@ -206,7 +204,7 @@ int main(void) {
     menu_sanitize(&m);
     assert(m.vmu_screen[0] == VMU_SCREEN_COUNT - 1 && m.vmu_screen[1] == VMU_SCREEN_COUNT - 1 && m.vmu_screen[2] == VMU_SCREEN_COUNT - 1 && m.vmu_screen[3] == VMU_SCREEN_COUNT - 1);
     tap(&m, INPUT_BACK);
-    assert(m.page == PAGE_SETTINGS && m.settings_row == 5);
+    assert(m.page == PAGE_SETTINGS && m.settings_row == SROW_VMU);
     tap(&m, INPUT_DOWN);   /* RUMBLE STRENGTH: LEFT / RIGHT step OFF, 25, 50, 75, 100, 125, 150 %, stopping at both ends */
     assert(m.settings_row == SROW_RUMBLE && m.rumble_strength == RUMBLE_STRENGTH_DEFAULT && menu_rumble_percent(m.rumble_strength) == 100);
     tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT);
@@ -219,7 +217,7 @@ int main(void) {
     assert(menu_settings_row_id(&m, m.settings_row) == SROW_DEFAULTS);
     tap(&m, INPUT_ACCEPT);
     assert(m.rumble_strength == RUMBLE_STRENGTH_DEFAULT);   /* RESTORE DEFAULTS: 100 % */
-    assert(m.effects_enabled && m.music_enabled && m.music_volume == 8 && m.debug_info == 0 && m.god_mode);
+    assert(m.effects_enabled && m.music_enabled && m.music_volume == 8 && m.debug_info == 0);
     assert(m.vmu_screen[0] == VMU_SCREEN_CORTANA && m.vmu_screen[1] == VMU_SCREEN_FPS);   /* RESTORE DEFAULTS covers the VMU screens */
     tap(&m, INPUT_BACK);
     const int base_row = menu_main_row_of(MAIN_SETTINGS);
@@ -800,14 +798,14 @@ int main(void) {
         assert(m.dg_player.flat == 0);   /* BACK: the track before */
         tap(&m, INPUT_BACK);
         assert(m.page == PAGE_DISCOG && m.dg_view == DG_VIEW_LIST && m.dg_player.active);   /* B from the player: the list, the music goes on */
-        tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN);
-        assert(m.dg_row == 3);
-        tap(&m, INPUT_ACCEPT);
-        assert(m.dg_view == DG_VIEW_ALBUM && m.dg_album == 2 && m.dg_row == 0);   /* OUTPOST (PLAY ALL, HALO, DC EVOLVED, OUTPOST) */
         tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN);
         assert(m.dg_row == 2);
         tap(&m, INPUT_ACCEPT);
-        assert(m.dg_view == DG_VIEW_PLAYER && m.dg_player.scope == 2 && m.dg_player.flat == DISCOG_T_WELD);
+        assert(m.dg_view == DG_VIEW_ALBUM && m.dg_album == 1 && m.dg_row == 0);   /* DC EVOLVED (PLAY ALL, HALO, DC EVOLVED) */
+        tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN);
+        assert(m.dg_row == 2);
+        tap(&m, INPUT_ACCEPT);
+        assert(m.dg_view == DG_VIEW_PLAYER && m.dg_player.scope == 1 && m.dg_player.flat == DISCOG_T_WELD);
         tap(&m, INPUT_BACK);
         assert(m.dg_view == DG_VIEW_ALBUM);
         tap(&m, INPUT_BACK);
@@ -941,7 +939,11 @@ int main(void) {
     assert(video_res_width[0] == 320);   /* the 320x240 video mode */
     /* the tabs (menu.h video_tab_rows): at most 6 rows, QUALITY only on DISPLAY, every option on exactly one tab */
     assert(m.video_tab == VIDEO_TAB_DISPLAY && video_tab_row_count[VIDEO_TAB_DISPLAY] == 7);
-    assert(video_tab_row_count[VIDEO_TAB_WORLD] == 4 && video_tab_rows[VIDEO_TAB_WORLD][3] == VROW_OBJECT_DISTANCE);
+    assert(video_tab_row_count[VIDEO_TAB_WORLD] == 5 && video_tab_rows[VIDEO_TAB_WORLD][3] == VROW_OBJECT_DISTANCE && video_tab_rows[VIDEO_TAB_WORLD][4] == VROW_FAR_PROPS);
+    /* FAR PROPS (user 2026-10-29): every preset OFF for now, a new install OFF, the row toggles and reads CUSTOM */
+    for (int p = 0; p < VIDEO_PRESETS; p++) assert(video_presets[p].far_props == 0);
+    assert(m.video.far_props == 0 && video_preset_of(&m.video) != VIDEO_PRESET_CUSTOM);
+    { video_t t = m.video; t.far_props = 1; assert(video_preset_of(&t) == VIDEO_PRESET_CUSTOM); video_apply_preset(&t, VIDEO_PRESET_DEFAULT); assert(t.far_props == 0); }
     int seen[VROW_ANTI_ALIASING + 1] = { 0 };
     for (int t = 0; t < VIDEO_TABS; ++t) {
         assert(video_tab_row_count[t] >= 2 && video_tab_row_count[t] <= VIDEO_TAB_MAX_ROWS);
@@ -964,7 +966,7 @@ int main(void) {
     /* QUALITY preset row: Balanced by default, LEFT/RIGHT step and stop at the ends, A wraps, any single change reads CUSTOM */
     assert(m.video_row == 0 && video_preset_of(&m.video) == 1 && m.video.anti_aliasing == VIDEO_AA_2X);   /* Balanced and up: 2X */
     assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && video_preset_of(&m.video) == 0 && m.video.anti_aliasing == VIDEO_AA_OFF);   /* Performance: OFF (v25: cheapest first) */
-    assert(m.video.res_index == VIDEO_RES_DEFAULT && video_draw_scale[m.video.draw_distance] == 0.3f && m.video.object_detail == 0 && m.video.particles == 0 &&
+    assert(m.video.res_index == VIDEO_RES_DEFAULT && video_draw_scale[m.video.draw_distance] == 0.3f && m.video.object_detail == VIDEO_OBJECT_PERFORMANCE && m.video.particles == 0 &&
            !m.video.flash_objects && m.video.detail_distance == 1 && m.video.bump_distance == 0 &&   /* 3 wu detail (v25) */
            m.video.reflection_environment == VIDEO_REFL_OFF && m.video.reflection_vehicles == VIDEO_REFL_OFF &&   /* no wall or vehicle chrome */
            m.video.reflection_armour == VIDEO_REFL_BASIC &&
@@ -972,8 +974,8 @@ int main(void) {
            video_object_distance[m.video.object_distance] == 16.0f && !m.video.armour_detail);   /* no Chief detail map; OBJECT DISTANCE 16 wu (her decision 2026-10-27) */
     assert(tap(&m, INPUT_LEFT) == MENU_SILENT);
     tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT);
-    assert(video_preset_of(&m.video) == VIDEO_PRESET_FIDELITY && m.video.res_index == VIDEO_RES_DEFAULT && video_draw_scale[m.video.draw_distance] == 0.9f &&
-           m.video.object_detail == 2 && m.video.particles == 2 &&   /* OBJECT DETAIL FIDELITY: the Chief's high geometry; PARTICLES 128 */
+    assert(video_preset_of(&m.video) == VIDEO_PRESET_FIDELITY && m.video.res_index == VIDEO_RES_DEFAULT && m.video.draw_distance == VIDEO_DRAW_INDEX(90) &&
+           m.video.object_detail == VIDEO_OBJECT_DYNAMIC && m.video.particles == 2 &&   /* OBJECT DETAIL FIDELITY: the Chief's high geometry; PARTICLES 128 */
            m.video.flash_objects && video_detail_distance[m.video.detail_distance] == 16.0f &&
            video_bump_distance[m.video.bump_distance] == 12.0f && m.video.reflection_environment == VIDEO_REFL_FULL &&   /* v25: bump 12 wu */
            m.video.reflection_vehicles == VIDEO_REFL_MEDIUM && m.video.reflection_armour == VIDEO_REFL_FULL &&   /* v25: REAL, NEAR */
@@ -984,7 +986,7 @@ int main(void) {
     assert(m.page == PAGE_VIDEO_CONFIRM && m.video.res_index == VIDEO_RES_DEFAULT);
     tap(&m, INPUT_ACCEPT);
     assert(m.page == PAGE_VIDEO && video_preset_of(&m.video) == VIDEO_PRESET_XTREME && m.video.res_index == 0 &&
-           m.video.object_detail == VIDEO_DETAIL_LEVELS - 1 &&   /* OBJECT DETAIL XTREME: the Chief's super high geometry */
+           m.video.object_detail == VIDEO_OBJECT_XTREME &&   /* OBJECT DETAIL XTREME: the Chief's super high geometry */
            video_detail_distance[m.video.detail_distance] == 24.0f && video_bump_distance[m.video.bump_distance] == 24.0f &&
            video_reflection_distance[m.video.reflection_distance] == 24.0f && m.video.anti_aliasing == VIDEO_AA_2X &&
            video_object_distance[m.video.object_distance] == 0.0f && m.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH &&
@@ -1034,7 +1036,7 @@ int main(void) {
     assert(m.video.hud_margin == 0);
     /* WORLD: draw distance, detail distance, bump map. Draw distance defaults to 40% (Balanced, HALOCFG v28), steps stop at the ends */
     assert(tap(&m, INPUT_TAB_NEXT) == MENU_MOVE && m.video_tab == VIDEO_TAB_WORLD && m.video_row == 0);
-    assert(m.video.object_detail == VIDEO_DETAIL_DEFAULT && m.video.particles == VIDEO_PARTICLE_DEFAULT &&
+    assert(m.video.object_detail == VIDEO_OBJECT_DETAIL_DEFAULT && VIDEO_OBJECT_DETAIL_DEFAULT == VIDEO_OBJECT_DYNAMIC && m.video.particles == VIDEO_PARTICLE_DEFAULT &&
            m.video.flash_objects && m.video.detail_distance == VIDEO_DETAIL_DISTANCE_DEFAULT &&
            m.video.bump_distance == VIDEO_BUMP_DISTANCE_DEFAULT && m.video.reflection_environment == VIDEO_WALL_GLASS &&
            m.video.reflection_vehicles == VIDEO_REFL_BASIC && m.video.reflection_armour == VIDEO_REFL_FULL &&
@@ -1094,11 +1096,12 @@ int main(void) {
     assert(video_shadow_heroes[VIDEO_SHADOW_VOLUME_4] == 4 && video_shadow_heroes[VIDEO_SHADOW_VOLUME_8] == 8 && video_shadow_heroes[VIDEO_SHADOW_VOLUME] == 16 &&
            !video_shadow_seated[VIDEO_SHADOW_VOLUME_4] && !video_shadow_seated[VIDEO_SHADOW_VOLUME_8] && !video_shadow_seated[VIDEO_SHADOW_VOLUME] &&   /* cutscenes only */
            !video_shadow_cast[VIDEO_SHADOW_VOLUME_4] && video_shadow_cap[VIDEO_SHADOW_VOLUME_4] == 8 && video_shadow_volume[VIDEO_SHADOW_VOLUME_8] == 1);
-    assert(m.video_row == 0 && m.video.draw_distance == VIDEO_DRAW_DEFAULT && video_draw_scale[m.video.draw_distance] == 0.9f);   /* Balanced 90% (user 2026-10-21, v28) */
-    assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && video_draw_scale[m.video.draw_distance] == 0.95f);   /* 5% steps */
-    for (int i = 0; i < 11; ++i) tap(&m, INPUT_RIGHT);
-    assert(m.video.draw_distance == VIDEO_DRAW_COUNT - 1 && video_draw_scale[VIDEO_DRAW_COUNT - 1] == 1.0f);
-    assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.video.draw_distance == VIDEO_DRAW_COUNT - 1);
+    assert(m.video_row == 0 && m.video.draw_distance == VIDEO_DRAW_DEFAULT && VIDEO_DRAW_DEFAULT == VIDEO_DRAW_DYNAMIC);   /* Balanced DYNAMIC (user 2026-10-28; 90% before) */
+    assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.video.draw_distance == VIDEO_DRAW_DYNAMIC);   /* DYNAMIC is the last value */
+    assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && video_draw_scale[m.video.draw_distance] == 1.0f);   /* 100% below it */
+    assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && video_draw_scale[m.video.draw_distance] == 0.95f);   /* 5% steps */
+    assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && tap(&m, INPUT_RIGHT) == MENU_ACCEPT && m.video.draw_distance == VIDEO_DRAW_DYNAMIC);
+    assert(video_draw_percent(VIDEO_DRAW_DYNAMIC) == 90 && video_draw_percent(0) == 30 && video_draw_percent(VIDEO_DRAW_COUNT - 1) == 100);
     for (int i = 0; i < 20; ++i) tap(&m, INPUT_LEFT);
     assert(m.video.draw_distance == 0 && video_draw_scale[0] == 0.3f);   /* as low as 30% */
     tap(&m, INPUT_DOWN);   /* DETAIL DISTANCE */
@@ -1127,18 +1130,20 @@ int main(void) {
     /* OBJECTS: object detail, object lighting, object shadows */
     tap(&m, INPUT_TAB_NEXT);
     assert(m.video_tab == VIDEO_TAB_OBJECTS && m.video_row == 0);
-    tap(&m, INPUT_LEFT);
-    assert(m.video.object_detail == 0);
-    tap(&m, INPUT_ACCEPT);   /* A cycles and wraps: PERFORMANCE BALANCED FIDELITY XTREME */
+    assert(m.video.object_detail == VIDEO_OBJECT_DYNAMIC);   /* HALOCFG v39: DYNAMIC is the first value and Balanced's */
+    assert(tap(&m, INPUT_LEFT) == MENU_SILENT && m.video.object_detail == VIDEO_OBJECT_DYNAMIC);
+    assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && m.video.object_detail == VIDEO_OBJECT_PERFORMANCE);   /* LOW */
+    tap(&m, INPUT_ACCEPT);   /* A cycles and wraps: DYNAMIC LOW MEDIUM HIGH SUPER HIGH */
     tap(&m, INPUT_ACCEPT);
     tap(&m, INPUT_ACCEPT);
-    assert(m.video.object_detail == VIDEO_DETAIL_LEVELS - 1);
+    assert(m.video.object_detail == VIDEO_OBJECT_XTREME && VIDEO_OBJECT_XTREME == VIDEO_OBJECT_DETAIL_LEVELS - 1);
+    assert(tap(&m, INPUT_RIGHT) == MENU_SILENT);
     tap(&m, INPUT_ACCEPT);
-    assert(m.video.object_detail == 0);
+    assert(m.video.object_detail == VIDEO_OBJECT_DYNAMIC);
     tap(&m, INPUT_DOWN);   /* CUTSCENE DETAIL: independent from gameplay */
     assert(m.video_row == 1 && m.video.cutscene_detail == VIDEO_CUT_DEFAULT);
     tap(&m, INPUT_LEFT);
-    assert(m.video.cutscene_detail == 0 && m.video.object_detail == 0);
+    assert(m.video.cutscene_detail == 0 && m.video.object_detail == VIDEO_OBJECT_DYNAMIC);
     tap(&m, INPUT_ACCEPT);
     assert(m.video.cutscene_detail == 1);
     tap(&m, INPUT_DOWN);   /* OBJECT LIGHTING */
@@ -1294,7 +1299,7 @@ int main(void) {
     tap(&m, INPUT_ACCEPT);
     assert(!m.video.widescreen && m.video.res_index == VIDEO_RES_DEFAULT && m.video.hud_margin == HUD_MARGIN_DEFAULT);
     assert(m.video.anti_aliasing == VIDEO_AA_2X);   /* Balanced's */
-    assert(m.video.draw_distance == VIDEO_DRAW_DEFAULT && m.video.object_detail == VIDEO_DETAIL_DEFAULT &&
+    assert(m.video.draw_distance == VIDEO_DRAW_DEFAULT && m.video.object_detail == VIDEO_OBJECT_DETAIL_DEFAULT &&
            m.video.particles == VIDEO_PARTICLE_DEFAULT && m.video.flash_objects &&
            m.video.detail_distance == VIDEO_DETAIL_DISTANCE_DEFAULT && m.video.bump_distance == VIDEO_BUMP_DISTANCE_DEFAULT &&
            m.video.reflection_environment == VIDEO_WALL_GLASS && m.video.reflection_vehicles == VIDEO_REFL_BASIC &&   /* v25: GLASS ONLY */
@@ -1314,7 +1319,7 @@ int main(void) {
     m.video.res_index = VIDEO_RES_COUNT - 1;
     assert(m.video.object_lighting == VIDEO_LIGHTING_COUNT - 1 && m.video.object_shadows == 0);
     assert(m.video.res_index == VIDEO_RES_COUNT - 1 && m.video.hud_margin == HUD_MARGIN_MAX);
-    assert(m.video.draw_distance == 0 && m.video.object_detail == VIDEO_DETAIL_LEVELS - 1 &&
+    assert(m.video.draw_distance == 0 && m.video.object_detail == VIDEO_OBJECT_DETAIL_LEVELS - 1 &&
            m.video.particles == VIDEO_PARTICLE_COUNT - 1 && m.video.flash_objects == 1 &&
            m.video.detail_distance == VIDEO_DETAIL_DISTANCE_COUNT - 1 && m.video.bump_distance == VIDEO_BUMP_DISTANCE_COUNT - 1 &&
            m.video.reflection_distance == VIDEO_REFLECTION_DISTANCE_COUNT - 1 && m.video.reflection_environment == VIDEO_WALL_COUNT - 1 &&   /* 5 wall values (v25) */

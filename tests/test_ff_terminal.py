@@ -35,10 +35,11 @@ class TerminalReview(unittest.TestCase):
     def test_level(self):
         level = read("src/level.c")
         self.assertIn("return fft_menu_bits(input, st && (st->buttons & CONT_START));", level)   # START closes, never buys
-        modal = level[level.index("static void firefight_terminal_modal(void) {"):]
-        modal = modal[:modal.index("\n}\n")]
-        for text in ("firefight_terminal_menu_input(&have_input)", "aivox_silence(&aivox)", "pvr_wait_ready();", "ff_chat_fresh = 1;"):
-            self.assertIn(text, modal)
+        self.assertNotIn("firefight_terminal_modal", level)   # tester report b8: the menu never pauses (co-op)
+        opened = level[level.index("static int firefight_terminal_open(void) {"):]
+        self.assertIn("fft_open(&ff_term_menu, 0);", opened[:opened.index("\n}\n")])
+        self.assertIn("p->scale = p->ff_terminal ? FFT_SCALE : 1.0f;", level)   # half width and height
+        self.assertIn("draw_floor_glow(ff_term.pos, FFL_FLOOR_HALF, ffl_scale(FFT_MARKER_RGB, FFL_FLOOR_LEVEL))", level)   # the health packs' green glow
         self.assertIn("const unsigned input = firefight_terminal_menu_input(&have_input);", level[level.index("static void firefight_terminal_frame("):])
         start = level[level.index("static void firefight_terminal_start("):]
         start = start[:start.index("\n}\n")]

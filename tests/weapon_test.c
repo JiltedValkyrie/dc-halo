@@ -212,7 +212,9 @@ static void refuses_bad_v3(const char *path) {
     memcpy(&projectile_off, blob + 40, 4);
     memcpy(&trigger_off, blob + 20, 4);
     memcpy(&aifire_off, blob + 52, 4);
-    CHECK(blob[4] == 9 && weapon_defs_load(blob, (uint32_t)n) == 0, "the file is version 9 and loads again");
+    CHECK(blob[4] == 10 && weapon_defs_load(blob, (uint32_t)n) == 0, "the file is version 10 and loads again");
+    blob[4] = 9;
+    CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 9 is refused (a 200 byte weapon record, no zoom sounds)");
     blob[4] = 8;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 8 is refused (no change colour palettes, a 132 byte header)");
     blob[4] = 7;
@@ -227,9 +229,9 @@ static void refuses_bad_v3(const char *path) {
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 3 is refused (this file's blocks are v6: the old reader would misread them)");
     blob[4] = 2;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 2 is refused");
-    blob[4] = 10;
+    blob[4] = 11;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "a future version is refused");
-    blob[4] = 9;
+    blob[4] = 10;
     uint8_t defense = blob[aifire_off + 188];   /* v7: the first AI fire row's defense index */
     blob[aifire_off + 188] = 200;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "an AI fire row naming a defense row past the table is refused");
@@ -529,7 +531,7 @@ static uint32_t build_synthetic(void) {
     uint32_t at = 144;
     for (int i = 0; i < 21; i++) { syn_off[i] = at; at += sizes[i]; }
     memcpy(syn, "DCWP", 4);
-    put16(4, 9); put16(6, 9); put16(8, SYN_TRIGGERS); put16(10, 0); put16(12, SYN_VARIANTS); put16(14, 0);
+    put16(4, 10); put16(6, 9); put16(8, SYN_TRIGGERS); put16(10, 0); put16(12, SYN_VARIANTS); put16(14, 0);
     put32(16, syn_off[0]); put32(20, syn_off[1]); put32(24, syn_off[2]); put32(28, syn_off[3]); put32(32, syn_off[4]);
     put16(36, SYN_PROJECTILES); put16(38, 1); put32(40, syn_off[5]); put32(44, syn_off[6]);
     put32(48, syn_off[7]); put32(52, syn_off[8]); put32(56, syn_off[9]); put32(60, syn_off[10]); put32(64, syn_off[11]);
@@ -698,7 +700,7 @@ static void synthetic(void) {
 
     /* every break below must be refused, the good table kept */
     struct { const char *what; uint32_t at; uint32_t value; int bytes; } breaks[] = {
-        { "version 3", 4, 3, 2 }, { "version 4", 4, 4, 2 }, { "version 5", 4, 5, 2 }, { "version 6", 4, 6, 2 }, { "version 7", 4, 7, 2 }, { "version 8", 4, 8, 2 }, { "version 10", 4, 10, 2 }, { "magic", 0, 0x58585858u, 4 },
+        { "version 3", 4, 3, 2 }, { "version 4", 4, 4, 2 }, { "version 5", 4, 5, 2 }, { "version 6", 4, 6, 2 }, { "version 7", 4, 7, 2 }, { "version 8", 4, 8, 2 }, { "version 9", 4, 9, 2 }, { "version 11", 4, 11, 2 }, { "magic", 0, 0x58585858u, 4 },
         { "weapon count not 8 + the vehicle weapons", 6, 8, 2 }, { "vehicle weapon count past the table", 80, 9, 2 },
         { "mount count past the table", 82, 13, 2 }, { "vfire block moved", 84, 96, 4 },
         { "mount names a player kind", syn_off[14] + offsetof(wpn_mount_t, weapon), 3, 2 },

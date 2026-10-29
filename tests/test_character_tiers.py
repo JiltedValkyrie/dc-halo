@@ -176,7 +176,7 @@ class RuntimeTests(unittest.TestCase):
         readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         self.assertIn("change **at each load**", readme)
         self.assertIn("reaches them at the next load (the next area of the map, the next map or a new game)", (ROOT / "docs" / "CONTROLS.md").read_text(encoding="utf-8"))
-        self.assertEqual((ROOT / "src" / "menu_draw.c").read_text(encoding="utf-8").split("static const char *const level_notes[]", 1)[1].split("static const char *const wall_levels[]", 1)[0].count("next load."), 4)   # the four level notes of video_row_text
+        self.assertEqual((ROOT / "src" / "menu_draw.c").read_text(encoding="utf-8").split("static const char *const level_notes[", 1)[1].split("static const char *const wall_levels[", 1)[0].count("next load."), 2)   # level_notes is sized by VIDEO_OBJECT_DETAIL_LEVELS since the DYNAMIC slot; the shortened DYNAMIC, LOW and MEDIUM notes carry no load wording, HIGH and SUPER HIGH keep "others on the next load."
         doc = (ROOT / "docs" / "PROP_REDUCTIONS.md").read_text(encoding="utf-8")
         self.assertIn("## Character cuts", doc)
         self.assertIn("models.c` `render_model` :1046-1050", doc)

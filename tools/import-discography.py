@@ -6,7 +6,7 @@ r"""Import the DC EVOLVED songs of the DISCOGRAPHY menu (src/discography.h) into
 Each song's source file comes from a config key, never from the repo: config/config.local (git-ignored) or an environment variable of the same name,
 the way HALO_XISO and HALO2_XISO do. The key holds the full path of ONE WAV file (any rate, stereo or mono, PCM16 or float: ffmpeg decodes it):
 
-  DISCOGRAPHY_NO_GOD         No God Amongst Men (X@GrimfelOfficial)
+  DISCOGRAPHY_NO_GOD         No God Amongst Men (Grimfel)
 
 Svet Sinteze and AnniH8tion left the game on 2026-10-27 (her ruling: OUTPOST's fights play her own songs, tools/assets/outpost_music.py, which also makes the OUTPOST album).
 

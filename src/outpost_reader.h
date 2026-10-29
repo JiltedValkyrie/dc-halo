@@ -11,7 +11,8 @@
 #include "outpost_intro.h"
 
 #define OI_READ_SPEED 15.0f     /* px/s of the auto-scroll: a line (21.5 px) every 1.4 s; was 12 (a line every 1.8 s), 25 % faster at her request (the opening is slower on purpose: it is timed to the song) */
-#define OI_MANUAL_SPEED 150.0f  /* px/s at full stick or a held arrow */
+#define OI_READ_HOLD_S 7.0f     /* seconds the text rests at the top before the auto-scroll starts (tester report b8: it moved off before it could be read) */
+#define OI_MANUAL_SPEED 150.0f /* px/s at full stick or a held arrow */
 #define OI_STICK_DEAD_RAW 48    /* the menus' stick threshold, of 127 (menu.c MENU_STICK_DEAD): inside it the stick does nothing, past it the speed grows from 0 to OI_MANUAL_SPEED at full deflection */
 /* The reader starts with the first line already inside the text band (its baseline just under the top fade). At y 0 the first line sits at the bottom edge, below the band's fade (baseline
  * 436, the band ends at CREDITS_TEXT_BOTTOM 396): the page showed the title and the stars only, for 3.3 s at OI_READ_SPEED (her boot report: an empty body). The timed opening and the
@@ -22,6 +23,7 @@
 typedef struct {
     float y;            /* how far the text has moved up (px): OI_READ_START the first line at the top of the band (where the reader begins), travel the last line gone off the top */
     float travel;       /* the document's whole travel */
+    float hold;         /* seconds left of the rest at the top (OI_READ_HOLD_S); a hand scroll ends it */
     uint8_t auto_on;    /* the auto-scroll runs (default 1) */
     uint8_t finished;   /* the end was reached: once set, stays (the reward is asked once) */
     uint8_t closed;     /* the player closed the page */
@@ -38,6 +40,7 @@ static inline void outpost_reader_init(oi_reader_t *r, const oi_doc_t *d) {
     r->travel = outpost_doc_travel(d);
     r->y = OI_READ_START;
     r->auto_on = 1;
+    r->hold = OI_READ_HOLD_S;
 }
 /* One frame. Returns 1 while the page stays open. Manual scrolling pauses the auto-scroll (and never resumes it by itself: the button does); the text stops at both ends; the end latches finished. */
 static inline int outpost_reader_update(oi_reader_t *r, float dt, const oi_reader_in_t *in) {
@@ -46,9 +49,11 @@ static inline int outpost_reader_update(oi_reader_t *r, float dt, const oi_reade
     const float m = in->move > 1.0f ? 1.0f : in->move < -1.0f ? -1.0f : in->move;   /* the input has applied the dead zone (outpost_reader_input) */
     if (m != 0.0f) {
         r->auto_on = 0;
+        r->hold = 0.0f;
         r->y += m * OI_MANUAL_SPEED * dt;
     } else if (r->auto_on) {
-        r->y += OI_READ_SPEED * dt;
+        if (r->hold > 0.0f) r->hold -= dt;   /* rest at the top first */
+        else r->y += OI_READ_SPEED * dt;
     }
     if (r->y < OI_READ_START) r->y = OI_READ_START;
     if (r->y >= r->travel) { r->y = r->travel; r->finished = 1; }

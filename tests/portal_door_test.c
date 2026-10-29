@@ -13,10 +13,11 @@
 #define EXPORT
 #endif
 /* One portal against one placed model blob; returns portal_door_pick's answer for a single candidate with id 7 (7 covered, -1 not). */
-EXPORT int pd_covers(const float *pv, unsigned n, const float centroid[3], const uint8_t *model, const float pos[3], const float r[9], float scale) {
+EXPORT int pd_covers(const float *pv, unsigned n, const float centroid[3], const uint8_t *model, const float pos[3], const float r[9], float scale, int glass_ok) {
     portal_door_cand_t c;
     memset(&c, 0, sizeof(c));
     c.model = model;
+    c.glass_ok = (uint8_t)glass_ok;   /* level.c portal_doors_build: a blast door (model_t.blast_gate) */
     memcpy(c.pos, pos, sizeof(c.pos));
     memcpy(c.r, r, sizeof(c.r));
     c.scale = scale;

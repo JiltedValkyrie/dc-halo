@@ -268,7 +268,9 @@ class RealGraphTests(unittest.TestCase):
             self.assertIn(ca.GRAPH_KEY | antr, self.pak)
             self.assertEqual(self.pak[ca.DAMAGE_KEY | antr][:4], b"DCDA")
         for key, blob in self.pak.items():   # no old layout changed: every blob still starts with its own magic
-            if key & 0xE0000000 == ca.DAMAGE_KEY:
+            if key & 0xF0000000 == ca.AIM_KEY:   # DCAI = 0111: bit 28 set, so the 0xE0000000 mask below reads it as MOUTH_KEY (011); classify it first
+                self.assertEqual(blob[:4], b"DCAI")
+            elif key & 0xE0000000 == ca.DAMAGE_KEY:
                 self.assertEqual(blob[:4], b"DCDA")
             elif key & 0xE0000000 == ca.GRAPH_KEY:
                 self.assertEqual(blob[:4], b"DCN2")

@@ -283,10 +283,12 @@ static const char *const presets[] = { "< PERFORMANCE >", "< BALANCED >", "< FID
 static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "< LARGE >" };
 /* Value names say what the value does (user 2026-10-21); the notes say what an option does, never what it costs: the pips on the card are the cost (user 2026-10-24) */
 static const char *const levels[] = { "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* Halo's own LOD names */
-static const char *const level_notes[] = { "The simplest gameplay models; things past 37 m turn into flat cards. Cutscenes use CUTSCENE DETAIL. The Chief changes on resume, other characters on the next load.",
-                                           "LOW character models in gameplay; small far things turn into flat cards. Only 2 enemies at a time get the sharper model: your aim target, then the nearest in view. On Halo every enemy keeps LOW. Cutscenes use CUTSCENE DETAIL. Hands stay MEDIUM. Other characters change on the next load.",
+static const char *const object_levels[VIDEO_OBJECT_DETAIL_LEVELS] = { "< DYNAMIC >", "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* OBJECT DETAIL by menu value (menu.h VIDEO_OBJECT_*) */
+static const char *const level_notes[VIDEO_OBJECT_DETAIL_LEVELS] = { "MEDIUM; under 30 fps the furthest enemies and allies go simpler, your hands last; one back each 0.5 s at 30 fps.",
+                                           "The simplest models; things past 37 m become flat cards. Cutscenes use CUTSCENE DETAIL. The Chief changes on resume.",
+                                           "LOW characters. Only 2 enemies at a time get the sharper model: aimed, then nearest. Cutscenes use CUTSCENE DETAIL.",
                                            "Rounder, sharper models up close. Cortana glows. The Chief changes on resume, other characters on the next load.",
-                                           "The sharpest, roundest Chief and models up close. Cortana glows. The Chief changes on resume, other characters on the next load." };
+                                           "The sharpest Chief and models up close. Cortana glows. The Chief changes on resume, others on the next load." };   /* five values put the chips on two rows: each note fits under them (menu_layout_test) */
 static const char *const wall_levels[] = { "< OFF >", "< CHROME >", "< TINTED CHROME >", "< REAL MAP >", "< GLASS ONLY >" };   /* by stored value (menu.h) */
 static const char *const wall_notes[] = { "No shine; glass is only tinted.",
                                           "Chrome slides on metal walls and on glass.",
@@ -354,7 +356,14 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "RESTORE DEFAULTS"; *note = "Balanced quality, all video options."; break;
         case VROW_DRAW_DISTANCE:
             *label = "DRAW DISTANCE"; *note = "How far the world is drawn, as a share of full range. Fog hides the edge.";
-            snprintf(value, cap, "< %d%% >", (int)(video_draw_scale[v->draw_distance] * 100.0f + 0.5f)); break;
+            if (v->draw_distance == VIDEO_DRAW_DYNAMIC) {
+                static char dyn_note[112];
+                if (menu_dyndist_live_pct > 0) snprintf(dyn_note, sizeof(dyn_note), "Starts at 90%% and moves in 5%% steps to keep each frame under 33 ms. Now %d%%. Fog hides the edge.", menu_dyndist_live_pct);
+                else snprintf(dyn_note, sizeof(dyn_note), "Starts at 90%% and moves in 5%% steps (30 to 100%%) to keep each frame under 33 ms. Fog hides the edge.");
+                *note = dyn_note;
+                snprintf(value, cap, "< DYNAMIC >"); break;
+            }
+            snprintf(value, cap, "< %d%% >", video_draw_percent(v->draw_distance)); break;
         case VROW_DETAIL_DISTANCE:
             *label = "DETAIL DISTANCE"; *note = "Fine grain textures on near walls, up to this many metres.";
             if (video_detail_distance[v->detail_distance] <= 0.0f) { snprintf(value, cap, "< OFF >"); }
@@ -366,13 +375,16 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             else { snprintf(value, cap, "< %d m >", metres(video_bump_distance[v->bump_distance])); }
             break;
         case VROW_OBJECT_DISTANCE:   /* level.c object_reach: props, vehicles and allied / neutral bipeds fade out here; enemies keep their own rule */
-            *label = "OBJECT DISTANCE"; *note = "Props, vehicles and characters are drawn up to this many metres. Enemies past it stay hidden until they fight you. Trees and rocks fade into simple shapes past it, out to 152 m.";
+            *label = "OBJECT DISTANCE"; *note = "Props, doors, panels, lights, vehicles and characters are drawn up to this many metres (a door in a doorway follows the draw distance). Enemies past it stay hidden until they fight you. Trees and rocks fade out there too (FAR PROPS keeps simple ones out to 152 m).";
             if (video_object_distance[v->object_distance] <= 0.0f) { snprintf(value, cap, "< FAR >"); }
             else { snprintf(value, cap, "< %d m >", metres(video_object_distance[v->object_distance])); }
             break;
+        case VROW_FAR_PROPS:   /* level.c xfar_on: the XFAR far-far trees (cross cards) and rocks; campaign only, OUTPOST / FIREFIGHT always show them */
+            *label = "FAR PROPS"; *note = "Trees and rocks past the object distance. ON shows simple far ones out to 152 m; OFF fades them out at the object distance. OUTPOST and FIREFIGHT always show them. Applies at the next load.";
+            snprintf(value, cap, "%s", v->far_props ? "ON" : "OFF"); break;
         case VROW_OBJECT_DETAIL:
             *label = "OBJECT DETAIL"; *note = level_notes[v->object_detail];
-            snprintf(value, cap, "%s", levels[v->object_detail]); break;
+            snprintf(value, cap, "%s", object_levels[v->object_detail]); break;
         case VROW_CUTSCENE_DETAIL:
             *label = "CUTSCENE DETAIL"; *note = "Cutscene models: Chief, Cortana and Johnson; other characters on a story scene load. In-level scenes keep the loaded characters. LOW: plain Cortana, Foggy Hill (high) shadows unless off. MEDIUM and up: Cortana glow and code rain. Presets: Medium, Medium, High, Super high.";
             snprintf(value, cap, "%s", levels[v->cutscene_detail]); break;
@@ -515,7 +527,7 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
             break;
         case VROW_TOOL_GOD:
             *label = "GODMODE";
-            *note = "You take no damage. At once.";
+            *note = "You take no damage. At once. Campaign only: never in OUTPOST or FIREFIGHT.";
             snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_GOD ? "ON" : "OFF"); break;
         case VROW_TOOL_FREEZE:
             *label = "FREEZE AI";
@@ -1471,12 +1483,12 @@ static void page_pause(page_t *p, const menu_t *m) {
 }
 
 static void page_settings(page_t *p, const menu_t *m) {
-    static const char *const labels[SETTINGS_ROWS_MAX] = { "MUSIC", "MUSIC VOLUME", "MENU SOUNDS", "DEBUG INFO", "GOD MODE", "VMU SCREENS", "RUMBLE STRENGTH", "RESTORE DEFAULTS",
+    static const char *const labels[SETTINGS_ROWS_MAX] = { "MUSIC", "MUSIC VOLUME", "MENU SOUNDS", "DEBUG INFO", "VMU SCREENS", "RUMBLE STRENGTH", "RESTORE DEFAULTS",
                                                            "MASTER CHIEF" };
     static const char *const notes[SETTINGS_ROWS_MAX] = {
         "Menu and level music.", "How loud the music plays, 0 to 100 percent.", "The cursor and button sounds.",
         "SIMPLE: frame rate. VERBOSE: timing rows and what slows the world. ASSETS: a list of the models in view. FOGGY: Foggy Hill shadow times only. KOS: CPU counters.",
-        "The Chief takes no damage. Not saved: it resets when you quit.", "What each controller's VMU shows during a level.",
+        "What each controller's VMU shows during a level.",
         "How hard the controller rumble kicks. 100% is the standard strength.",
         "Music, sounds, debug info, VMU screens and rumble strength.",
         "Which Master Chief the campaign shows. Applies from the next level load."
@@ -1488,7 +1500,7 @@ static void page_settings(page_t *p, const menu_t *m) {
     if (menu_rumble_percent(m->rumble_strength)) snprintf(rumble, sizeof(rumble), "%d%%", menu_rumble_percent(m->rumble_strength));
     else snprintf(rumble, sizeof(rumble), "OFF");
     const int alt = (m->unlocks & (int)MENU_FLAG_ALT_CHIEF) != 0;
-    const char *values[SETTINGS_ROWS_MAX] = { on_off[!!m->music_enabled], volume, on_off[!!m->effects_enabled], debug_name(m->debug_info), on_off[!!m->god_mode], NULL, rumble, NULL,
+    const char *values[SETTINGS_ROWS_MAX] = { on_off[!!m->music_enabled], volume, on_off[!!m->effects_enabled], debug_name(m->debug_info), NULL, rumble, NULL,
                                               chiefs[alt] };
     const int rows = menu_settings_rows(m);
     begin(p, "SETTINGS", 0, 0);
@@ -1499,7 +1511,7 @@ static void page_settings(page_t *p, const menu_t *m) {
     c.value = values[r];
     c.adjustable = c.value != NULL;
     c.note = notes[r];
-    if (r == SROW_MUSIC || r == SROW_SOUNDS || r == SROW_GOD) { c.options = on_off; c.option_count = 2; c.option_current = r == SROW_MUSIC ? !!m->music_enabled : r == SROW_SOUNDS ? !!m->effects_enabled : !!m->god_mode; }
+    if (r == SROW_MUSIC || r == SROW_SOUNDS) { c.options = on_off; c.option_count = 2; c.option_current = r == SROW_MUSIC ? !!m->music_enabled : !!m->effects_enabled; }
     if (r == SROW_DEBUG) { c.options = debug_options; c.option_count = DEBUG_INFO_TIERS; c.option_current = m->debug_info; }
     if (r == SROW_CHIEF) { c.options = chiefs; c.option_count = 2; c.option_current = alt; }
     c.status = p->info->saved_ok ? "Saved to VMU." : "No VMU: settings not saved.";
@@ -1807,7 +1819,8 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
         case VROW_DETAIL_DISTANCE: chips_distance(c, video_detail_distance, VIDEO_DETAIL_DISTANCE_COUNT, v->detail_distance, "OFF"); break;
         case VROW_BUMP: chips_distance(c, video_bump_distance, VIDEO_BUMP_DISTANCE_COUNT, v->bump_distance, "OFF"); break;
         case VROW_OBJECT_DISTANCE: chips_distance(c, video_object_distance, VIDEO_OBJECT_DISTANCE_COUNT, v->object_distance, "FAR"); break;
-        case VROW_OBJECT_DETAIL: chips_from(c, levels, 4, v->object_detail); break;
+        case VROW_FAR_PROPS: chips_from(c, off_on, 2, !!v->far_props); break;
+        case VROW_OBJECT_DETAIL: chips_from(c, object_levels, VIDEO_OBJECT_DETAIL_LEVELS, v->object_detail); break;
         case VROW_CUTSCENE_DETAIL: chips_from(c, levels, 4, v->cutscene_detail); break;
         case VROW_OBJECT_LIGHTING: chips_from(c, lighting, VIDEO_LIGHTING_COUNT, v->object_lighting); break;
         case VROW_ARMOUR_DETAIL: chips_from(c, off_on, 2, !!v->armour_detail); break;

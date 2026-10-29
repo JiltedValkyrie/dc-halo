@@ -11,11 +11,11 @@ int main(void) {
     assert(credits_line_count > 200);
     assert(credits_lines[0].kind == CREDITS_HEADER && !strcmp(credits_lines[0].text, "Dreamcast Port"));
     assert(credits_lines[1].kind == CREDITS_NAME && !strcmp(credits_lines[1].text, "Jilted Valkyrie (X@JiltedValkyrie)"));
-    {   /* the DCE section credits the music: Jilted Valkyrie and X@GrimfelOfficial (the DISCOGRAPHY songs), a heading, two names, a blank */
+    {   /* the DCE section credits the music: Jilted Valkyrie and Grimfel (the DISCOGRAPHY songs), a heading, two names, a blank */
         unsigned music = 0;
         while (music < credits_line_count && strcmp(credits_lines[music].text, "Music")) music++;
         assert(music == 3 && credits_lines[music].kind == CREDITS_HEADER && credits_lines[music - 1].kind == CREDITS_BLANK);
-        assert(!strcmp(credits_lines[music + 1].text, "Jilted Valkyrie") && !strcmp(credits_lines[music + 2].text, "X@GrimfelOfficial") && credits_lines[music + 3].kind == CREDITS_BLANK);
+        assert(!strcmp(credits_lines[music + 1].text, "Jilted Valkyrie") && !strcmp(credits_lines[music + 2].text, "Grimfel") && credits_lines[music + 3].kind == CREDITS_BLANK);
     }
     int port_end = -1, project_lead = -1, coffee = -1;
     for (unsigned i = 0; i < credits_line_count; i++) {

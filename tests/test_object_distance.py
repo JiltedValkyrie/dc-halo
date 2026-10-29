@@ -2,7 +2,7 @@
 
 The rules are the Dreamcast departure written up in docs/PERF_NOTES.md (OpenCE has no object draw distance); these tests pin what the README promises:
 props, vehicles and allied / neutral bipeds draw to the slider (capped by the far clip) and fade over the last 15%, the exemptions keep the far clip,
-enemies keep MODEL_FAR, doors / panels / light fixtures keep MODEL_FAR but fade over its last 15%."""
+enemies keep MODEL_FAR, doors / panels / light fixtures take the slider (a doorway door keeps MODEL_FAR), all fading over the last 15%."""
 import os
 import re
 import shutil
@@ -30,13 +30,14 @@ FIXTURE = r'''
 #define MODEL_FAR 12.0f
 #define CARD_FAR 70.0f
 #define FF_PROP_REACH 200.0f
-typedef struct { int distant; void *card_mem; int enemy_ship; int xfar_self; } model_t;   /* xfar_self: level.c XFAR, a light prop on its own mesh */
-typedef struct { int kind, cinema_anim, cull, actor, corpse, vehicle, seated, representation, bot; } placement_t;
+typedef struct { int distant; void *card_mem; int enemy_ship; int xfar_self; void *xcard, *xfar; } model_t;   /* xfar_self: level.c XFAR, a light prop on its own mesh */
+typedef struct { int kind, cinema_anim, cull, actor, corpse, vehicle, seated, representation, bot, portal_door; } placement_t;
 typedef struct { unsigned faction; } gameplay_actor_t;
 static struct { gameplay_actor_t actors[GP_MAX_ACTORS]; } gameplay;
 typedef struct { int8_t driver, gunner; uint8_t rider[VEHICLE_MAX_SEATS], rider_actor[VEHICLE_MAX_SEATS]; } vehicle_t;
 static struct { vehicle_t v[4]; } vehicles;
 static int cinema_mode, player_vehicle = -1, shooter[GP_MAX_ACTORS], firefight_mode;
+static int far_props_on = 1;   /* FAR PROPS (level.c): on, so the reach rules under test see the XFAR forms */
 static float far_gameplay = 72.0f, object_far, map_far = 90.0f;
 static uint8_t actor_vehicle[GP_MAX_ACTORS];
 static int actor_shooter(int a) { return a >= 0 && shooter[a]; }
@@ -45,13 +46,14 @@ static int placement_may_card(const model_t *m, const placement_t *pl) { (void)m
 #define XFAR_WU 50.0f
 static unsigned dbg_bits;   /* level.c DEBUG COMPARE (dev images): off here */
 #define MENU_DBG_ROCKS_OFF 32u
+#define MENU_DBG_TREES_OFF 64u
 #define CULL_UNIT 0.1f
 '''
 
 MAIN = r'''
 static int near(float a, float b) { return fabsf(a - b) < 1e-3f; }
 int main(void) {
-    model_t m = {0, 0, 0, 0}, sky = {1, 0, 0, 0}, ship = {0, 0, 1, 0};
+    model_t m = {0, 0, 0, 0, 0, 0}, sky = {1, 0, 0, 0, 0, 0}, ship = {0, 0, 1, 0, 0, 0};
     int fades;
     placement_t prop = {0}, seat = {0}, veh = {0}, ally = {0}, enemy = {0}, rider = {0};
     seat.seated = 1;
@@ -176,8 +178,12 @@ int main(void) {
     for (int kind = 3; kind <= 7; kind++) {
         placement_t dev = prop; dev.kind = kind;
         assert(!far_scenery(&dev));
-        assert(near(object_reach_rule(&m, &dev, &fades), MODEL_FAR) && fades);
-        assert(near(placement_reach(&m, &dev, 0), MODEL_FAR) && near(placement_reach(&m, &dev, 1), MODEL_FAR));
+        /* her ruling 2026-10-28: doors, panels and light fixtures (kinds 5..7) take OBJECT DISTANCE; a door covering a doorway portal and the pickups keep MODEL_FAR */
+        const float want = kind >= 5 ? object_reach() : MODEL_FAR;
+        assert(near(object_reach_rule(&m, &dev, &fades), want) && fades);
+        assert(near(placement_reach(&m, &dev, 0), want) && near(placement_reach(&m, &dev, 1), want));
+        placement_t gate = dev; gate.portal_door = 1;
+        assert(near(object_reach_rule(&m, &gate, &fades), MODEL_FAR) && fades);
         cinema_mode = 1; assert(object_reach_rule(&m, &dev, &fades) == 0.0f && !fades); cinema_mode = 0;
         placement_t dcull = dev; dcull.cull = 55; assert(near(object_reach_rule(&m, &dcull, &fades), 5.5f) && fades);
         placement_t dfar = dev; dfar.cull = 300; assert(near(object_reach_rule(&m, &dfar, &fades), 30.0f) && near(placement_reach(&m, &dfar, 0), 30.0f) && fades);   /* 2026-10-28: Visible up to is not capped at MODEL_FAR (12 here) */
@@ -208,9 +214,10 @@ class ReachRuleTests(unittest.TestCase):
             self.skipTest("host C compiler unavailable")
         fade = re.search(r"^#define REACH_FADE .*$", LEVEL, re.M).group()
         cull = re.search(r"^#define CULL_UNIT .*$", LEVEL, re.M).group()
-        body = "\n".join(function(n) for n in ("object_reach", "far_scenery", "reach_fade", "xfar_reach", "xfar_alpha", "vehicle_player_aboard", "vehicle_reach_exempt",
+        body = "\n".join(function(n) for n in ("object_reach", "far_scenery", "reach_fade", "xfar_reach", "xfar_near_reach", "xfar_alpha", "xfar_on", "vehicle_player_aboard", "vehicle_reach_exempt",
                                                 "object_reach_rule", "placement_reach"))
-        source = FIXTURE + fade + "\n" + body + "\n" + MAIN
+        ffmesh = re.search(r"^#define FF_XFAR_MESH_WU .*$", LEVEL, re.M).group()
+        source = FIXTURE + fade + "\n" + ffmesh + "\n" + body + "\n" + MAIN
         with tempfile.TemporaryDirectory() as folder:
             c = Path(folder) / "object_distance.c"
             exe = Path(folder) / "object_distance.exe"
@@ -222,8 +229,8 @@ class ReachRuleTests(unittest.TestCase):
 
 class WiringTests(unittest.TestCase):
     def test_far_mesh_and_card_share_both_fades(self):
-        draw = function("xfar_draw")
-        self.assertIn("const float alpha = xfar_alpha(dist2);", draw)
+        self.assertIn("const float alpha = xfar_alpha(dist2);", function("xfar_draw"))
+        draw = function("xfar_draw_in")
         self.assertIn("draw_fade = alpha < 1.0f ? alpha : 0.0f;", draw)
         self.assertIn("draw_alpha = (uint8_t)(alpha * 255.0f);", draw)
 

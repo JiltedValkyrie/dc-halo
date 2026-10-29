@@ -47,7 +47,7 @@ class Extra(unittest.TestCase):
         keep = {0, 10, 11}   # the lean graph already has the idle, the throw and the pistol turn-left
         got = [names[i] for i in self.ca.firefight_body_extra(anims, keep, {"ar", "hp", "rl"})]
         self.assertEqual(got, ["stand rifle ar melee", "stand pistol hp melee%1", "stand rifle turn-left", "stand rifle turn-right", "stand missile rl melee"])
-        self.assertEqual(self.ca.FIREFIGHT_BODY_MAPS, frozenset({"c40", "d40", "b30"}))
+        self.assertEqual(self.ca.FIREFIGHT_BODY_MAPS, frozenset({"c40", "d40", "b30", "a10", "a30", "a50", "b40", "c10", "c20", "d20"}))   # hosts + OUTPOST contract maps
 
     def test_picks_the_crouch_moves_for_the_third_person_pose(self):
         names = ["stand rifle idle", "crouch rifle idle", "crouch rifle move-front", "crouch rifle move-back", "crouch rifle move-left", "crouch rifle move-right",

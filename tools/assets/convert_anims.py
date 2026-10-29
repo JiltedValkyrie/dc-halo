@@ -1102,7 +1102,7 @@ def actor_graph_labels(scn):
 # TP2b (FIREFIGHT's third person Chief; Halo: DCE DEPARTURE): the clips of the player's graph the lean body graph leaves out and FIREFIGHT plays, in their own file assets_build/<map>/ffbody.bin
 # ('DCFB' | antr u32 | a DCN2 of the same node tree holding only them; src/level.c ff_body_merge appends it to the graph for a FIREFIGHT run, src/anim.c anim_set_append). The campaign never reads it, so its
 # headroom is untouched (the lead's ruling 2026-10-25). Maps: FIREFIGHT's hosts (src/level.c ff_hosts; ffmaw copies d40's folder).
-FIREFIGHT_BODY_MAPS = frozenset({"c40", "d40", "b30"})
+FIREFIGHT_BODY_MAPS = frozenset({"c40", "d40", "b30", "a10", "a30", "a50", "b40", "c10", "c20", "d20"})   # the hosts + the OUTPOST contract maps (build_map.py ANIMS_FF_MAPS; bug report b8)
 FFBODY_FILE = "ffbody.bin"
 FFBODY_MELEE_CLASSES = ("rifle", "pistol", "missile", "support")   # the stand seat weapon classes: "stand <class> <label> melee" (weapon type slot 8, OpenCE bipeds.c:4373)
 FFBODY_TURN_CLASSES = ("rifle", "pistol", "missile")               # "stand <class> turn-left / turn-right" (class slots 2 / 3)
@@ -1148,15 +1148,27 @@ def actor_palette_bipeds(scn):
 
 
 def placed_biped_graphs(scn):
-    """One default graph per mesh; later pose-only bipeds cannot replace it.
-    OpenCE objects/objects.c object_new assigns the graph from the object tag,
-    independently of its mesh. DC's shared model map keeps its first default.
+    """One default graph per mesh. OpenCE objects/objects.c object_new assigns the graph from the object tag,
+    independently of its mesh; DC's shared model map keeps one default per model.
+    Two real graphs on one mesh: the first palette entry wins, so a pose-only biped cannot replace it (a30
+    marine_armored, then sitting_1 on the marine mesh; tests/test_anims_actor_palette.py).
+    A cinematics\\ graph takes part in last-wins: it replaces a real default and a real graph replaces it
+    (a10 model 1386: cyborg_unarmed 1393, then the cinematic cyborg 1911, the DCAR the cinematic path reads;
+    c10 model 592: the cinematic marine_suicidal 1589 comes first, then the marine 633, which stays the default).
+    Every pairing except the first-wins one above keeps the pre-e17dd52 last-wins result (player_body.py).
     """
-    pairs = {}
+    pairs, cinematic_default = {}, set()
     for e in scn["biped palette"]:
         o = e["name"].tag.node
         if o["model"] and o["animation graph"]:
-            pairs.setdefault(o["model"].tag.index, o["animation graph"].tag.index)
+            model, graph = o["model"].tag.index, o["animation graph"].tag
+            is_cinematic = graph.path.startswith("cinematics\\")
+            if model not in pairs or is_cinematic or model in cinematic_default:
+                pairs[model] = graph.index
+                if is_cinematic:
+                    cinematic_default.add(model)
+                else:
+                    cinematic_default.discard(model)
     return pairs
 
 

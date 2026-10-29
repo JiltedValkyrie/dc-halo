@@ -18,6 +18,8 @@ HAND_CUT_PROPS = {
     "scenery\\vehicles\\lifepod_crashed\\lifepod_crashed",
     "levels\\b30\\devices\\interior tech objects\\holo control room display\\holo control room display",
     "scenery\\vehicles\\pelican_crashed\\pelican_crashed",
+    "levels\\a10\\devices\\h oxy tank\\h oxy tank",              # her hand cut 2026-10-28 (import/3d/devices/h_oxy_tank, collision-fit)
+    "levels\\a10\\devices\\doors\\door blast\\door blast",       # her hand cut 2026-10-28 (import/3d/devices/door_blast)
 }
 
 
@@ -189,11 +191,12 @@ class VehicleCutTests(unittest.TestCase):
 
 @unittest.skipUnless((BUILD / "a10" / "models.json").exists(), "a10 models.json not built")
 class OxyTankTests(unittest.TestCase):
-    def test_the_oxy_tank_is_halos_one_geometry_whole(self):
-        """335 triangles / 482 vertices is the tag's only geometry (export/3d LIST.md); the machine far version made it 425 / 657 (90 triangle far copy)."""
+    def test_the_oxy_tank_is_her_approved_hand_cut_in_one_geometry(self):
+        """Her approved cut (2026-10-28, import/3d/devices/h_oxy_tank, fitted inside the collision model so bullet marks land): 198 triangles / 342 vertices in the
+        tag's one geometry, no far copy (Halo's tag is 335 / 482; the machine far version once made it 425 / 657, a 90 triangle far copy)."""
         tank = next(m for m in json.loads((BUILD / "a10" / "models.json").read_text()) if m["name"].endswith("h oxy tank\\h oxy tank"))
-        self.assertEqual((tank["triangles"], tank["vertices"]), (335, 482))
-        self.assertEqual(tank["prop_lod"], {"near_tris": 335, "far_tris": 335, "hand_cut": False})
+        self.assertEqual((tank["triangles"], tank["vertices"]), (198, 342))
+        self.assertEqual(tank["prop_lod"], {"near_tris": 198, "far_tris": 198, "hand_cut": True})
 
 
 class BuiltMapsTests(unittest.TestCase):

@@ -293,6 +293,28 @@ int main(int argc, char **argv) {
                     }
                     checked++;
                 }
+        /* OBJECT DETAIL (HALOCFG v39): five values, so two chip rows may push the note down; every value's note stays whole and above the status line */
+        for (int wide = 0; wide < 2; wide++)
+            for (int od = 0; od < VIDEO_OBJECT_DETAIL_LEVELS; od++) {
+                int row = -1;
+                for (int r = 0; r < video_tab_row_count[VIDEO_TAB_OBJECTS]; r++) if (video_tab_rows[VIDEO_TAB_OBJECTS][r] == VROW_OBJECT_DETAIL) row = r;
+                CHECK(row >= 0);
+                menu_init(&m);
+                m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = row; m.video.object_detail = od;
+                if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                snprintf(g_what, sizeof(g_what), "object detail note %d wide %d", od, wide);
+                const char *note = menu_draw_video_note(&m, VIDEO_TAB_OBJECTS, row);
+                draw(&m);
+                char joined[2048] = "", normal[512];
+                int last_base = 0;
+                for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 200)
+                    if (strlen(joined) + strlen(texts[i].text) + 2 < sizeof(joined)) { strcat(joined, texts[i].text); strcat(joined, " "); }
+                snprintf(normal, sizeof(normal), "%s ", note);
+                CHECK(note[0] && strstr(joined, normal) != NULL);
+                for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && strstr(note, texts[i].text) && texts[i].base > last_base) last_base = texts[i].base;
+                CHECK(last_base <= 400 - 22);
+                checked++;
+            }
         fprintf(stderr, "menu_layout: %d notes checked whole, the smallest note text is drawn at %d %%\n", checked, smallest);
     }
     /* --- the cost pips: a row with a figure shows CPU / GPU / VRAM and the caption in the card, the others none; at every value of every such row */
@@ -313,6 +335,7 @@ int main(int argc, char **argv) {
                         case VROW_DETAIL_DISTANCE: m.video.detail_distance = value; break;
                         case VROW_BUMP: m.video.bump_distance = value; break;
                         case VROW_OBJECT_DISTANCE: m.video.object_distance = value; break;
+                        case VROW_FAR_PROPS: m.video.far_props = value; break;
                         case VROW_OBJECT_DETAIL: m.video.object_detail = value; break;
                         case VROW_CUTSCENE_DETAIL: m.video.cutscene_detail = value; break;
                         case VROW_OBJECT_LIGHTING: m.video.object_lighting = value; break;
@@ -354,19 +377,19 @@ int main(int argc, char **argv) {
             CHECK(last->base <= 378 && last->x + last->width <= MD_CARD_R);
         }
     /* --- DISCOGRAPHY: the list, an album, the player on every track, both widths: the card stays inside its box, a title is never cut ("..."), "THE WELD GIVES WAY" (the longest
-     * title) is drawn exactly, and so is her credit "Copyright (c) 2026 Jilted Valkyrie", the second line of each OUTPOST track */
+     * title) is drawn exactly, and so is the Grimfel song's artist line (her songs carry no credit line any more) */
     {
         int states = 0, exact_player = 0, exact_row = 0, credit = 0;
         for (int wide = 0; wide < 2; wide++)
             for (int view = 0; view < 3; view++)
                 for (int row = 0; row < DISCOG_TRACKS; row++) {
                     menu_init(&m);
-                    m.page = PAGE_DISCOG; m.dg_view = view; m.dg_row = row % 3; m.dg_album = row >= DISCOG_T_ROOM ? 2 : row >= DISCOG_T_NO_GOD ? 1 : 0; m.dg_button = row % DG_BUTTONS;
+                    m.page = PAGE_DISCOG; m.dg_view = view; m.dg_row = row % 3; m.dg_album = row >= DISCOG_T_ROOM ? 1 : 0; m.dg_button = row % DG_BUTTONS;
                     memset(m.dg_present, 1, sizeof(m.dg_present));
                     for (int q = 0; q < DISCOG_TRACKS; q++) m.dg_length_ms[q] = 196240u;
                     m.dg_player.active = 1; m.dg_player.flat = row; m.dg_player.scope = view == 1 ? m.dg_album : -1; m.dg_player.pos_ms = 125000u; m.dg_player.len_ms = 232590u;
                     m.dg_player.loop = row % 3; m.dg_player.paused = row & 1;
-                    if (view == 1) m.dg_row = row >= DISCOG_T_ROOM ? row - DISCOG_T_ROOM : row >= DISCOG_T_NO_GOD ? row - DISCOG_T_NO_GOD : row;
+                    if (view == 1) m.dg_row = row >= DISCOG_T_ROOM ? row - DISCOG_T_ROOM : row;
                     if (wide) m.video.res_index = VIDEO_RES_WIDE;
                     snprintf(g_what, sizeof(g_what), "discography view %d row %d wide %d", view, row, wide);
                     draw(&m);
@@ -377,7 +400,7 @@ int main(int argc, char **argv) {
                         }
                         CHECK(strstr(texts[i].text, "...") == NULL);
                         if (strcmp(texts[i].text, "THE WELD GIVES WAY") == 0) { if (view == 2) exact_player++; else exact_row++; }
-                        if (strcmp(texts[i].text, "Copyright (c) 2026 Jilted Valkyrie") == 0) credit++;   /* the album's list rows: her credit whole on the second line */
+                        if (strcmp(texts[i].text, "Jilted Valkyrie") == 0) credit++;   /* the album's list rows: her artist name on each of her songs */
                     }
                     states++;
                 }

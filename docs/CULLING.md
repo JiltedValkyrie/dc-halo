@@ -174,7 +174,7 @@ Dreamcast DEPARTURE from OpenCE. Reason, difference and wiring below; the number
   `grow_clipping_rectangle_by_portal_hull`). The file has no door, machine or occluder input (grep `occlu` finds only lens flares, `render.c:345`). A closed door is an
   opaque object, and the depth buffer hides what is behind it.
 - **Platform reason.** The SH4 does all vertex work (no vertex shader, 2-3 us per vertex, PERF_NOTES) and the Z buffer cannot give that time back. The cryo bay start
-  (a10a, POS -55.43 0.80 0.62, yaw -0.25, pitch 0.16, widescreen xsq 0.75; the replay reproduces the user's VERBOSE VIS count of 244 chunks) transforms 15154 BSP vertices, of
+  (a10a, POS -55.43 0.80 0.62, yaw -0.25, pitch 0.16, widescreen xsq 0.75; the replay reproduces the user's VERBOSE VIS count of 244 chunks, 241 after the 10-29 converter changes) transforms 15154 BSP vertices, of
   which 7581 are in rooms behind the four closed cryo doors (portals 13, 17, 18, 20).
 - **Smallest adaptation: three parts.**
   1. *The gate.* `portal_walk` (level.c) does not take a portal while `door_gates_portal` is true. That needs all of: the portal has a covering door (found at the BSP load);
@@ -204,17 +204,17 @@ Dreamcast DEPARTURE from OpenCE. Reason, difference and wiring below; the number
   not measured), 10 KB of tables, one 64 bit AND per chunk per frame.
 - **Measured** (host, `tests/test_portal_door.py` and a ray tracer over the replay: BSP triangles with back face culling plus the closed doors' triangles at their placements; a pixel
   differs when its nearest opaque surface, or the translucent one in front of it, changes against the ungated flood).
-  - a10a start, four cryo doors closed: 244 chunks / 15154 BSP vertices -> **165 / 10463 (-31%)** with the leak rule (119 / 7573 without it); **0 differing pixels** at yaw -0.25 pit 0.16
-    and at yaw -0.90 pit -0.03 (167 / 10826 -> 150 / 9994, plain gate 122 / 8243), at 128x96 and at 96x72, for both geometries (LODs) of the cryo door. No door closed: OpenCE's 244.
+  - a10a start, four cryo doors closed: 241 chunks / 15154 BSP vertices -> **163 / 10463 (-31%)** with the leak rule (119 / 7573 without it); **0 differing pixels** at yaw -0.25 pit 0.16
+    and at yaw -0.90 pit -0.03 (167 / 10826 -> 150 / 9994, plain gate 122 / 8243), at 128x96 and at 96x72, for both geometries (LODs) of the cryo door. No door closed: OpenCE's 244 (241 after the 10-29 converter changes).
   - 124 cameras in the bay (grid of positions x 6 headings, doors closed, a gate firing): vertices -19.7%; 119 of them identical, 5 differ by at most 44 pixels of 6912 (0.6%).
     The plain gate there: -30.4%, 7 poses differ, up to 506 pixels (7.3%).
   - 537 cameras 0.6 to 7 wu from every gated door of a10a on both sides, every gated door closed: vertices -42.1%; 5 poses differ. The plain gate: -54.0%, **254 poses differ**,
     up to 2609 pixels (38%): standing 1 wu from a door, the frame and the wall around the doorway change 9-13% of the screen (the leak rule's reason).
   - **Gate set of the shipped code (2026-10-21 review fix).** The reach guard in `portal_doors_build` (the door must be drawn from both clusters of its portal) uses
     `sphere_meets_portal`; with the old first-three-corners plane it refused portals 17 and 18 (a10a placements 95 and 96 reached cluster 0 only), so the engine gated 12 portals
-    and 244 -> 152 chunks / 15154 -> 9513 vertices at the start pose, not what is written here. With Newell's normal the guard refuses no door of a10a-g and the gated set is the
+    and 241 -> 152 chunks / 15154 -> 9513 vertices at the start pose, not what is written here. With Newell's normal the guard refuses no door of a10a-g and the gated set is the
     17 portals 11-20, 22-25, 27, 30 and 32 (a10a 17 of 34, a10b 17 of 37, a10c 5, a10d 6, a10e 3, a10f 10, a10g 4, x10hangar 0). `tests/test_portal_door.py` now models the
-    guard (`cluster_at` + `clusters_in_sphere` + the real `portal_sphere_meets` through the shared library) and pins these sets and the 244 -> 165 start count, so a change of the real
+    guard (`cluster_at` + `clusters_in_sphere` + the real `portal_sphere_meets` through the shared library) and pins these sets and the 241 -> 163 start count, so a change of the real
     gated set fails the test. All 17 doors cover 100% of their samples from both sides (not marginal), so no threshold separates 17 and 18 from the rest.
   - **17 and 18 in or out (decided with data: in).** A ray trace of 1050 random cameras (0.12 wu or more from every surface; 600 at 128x96 and 450 at 96x72; 70% within 3 wu of a gated door;
     doors closed): 4 poses differ, 7 pixels in all (1 to 3 each). The same 600 at 128x96 with 17 and 18 not gated: 1 pose, 2 pixels; gating them saved 2.8% more BSP vertices over those
@@ -258,7 +258,7 @@ Dreamcast DEPARTURE from OpenCE. Reason, difference and wiring below; the number
 - **Diagnostics.** VERBOSE `VIS home H  PVS p  clu a of b  chunks c  walks w  doors k of m  leak l`: PVS = clusters in the home cluster's PVS, clu = clusters left after the portal
   rectangles, doors = portals skipped this frame by a shut door of the BSP's m covered portals, leak = chunks in the list only because of the leak rule.
 - **Tests.** `tests/portal_door_test.c` (the header: grid, covering rules, culled sides, gaps, LODs, shader kinds, the 0.2 wu plane, placements, run time state, the leak rule on
-  triangles, chunks as lists and strips, spheres), `tests/test_portal_door.py` (that; the reach guard modelled with the real `portal_sphere_meets`, the gated set of every a10 map and the 244 -> 165 start count pinned, every portal of every converted map met by a sphere on its middle, collinear leading corners included; the level.c wiring of the gate, the leak rule, the drawn-whole record and the VERBOSE row, and the real
+  triangles, chunks as lists and strips, spheres), `tests/test_portal_door.py` (that; the reach guard modelled with the real `portal_sphere_meets`, the gated set of every a10 map and the 241 -> 163 start count pinned, every portal of every converted map met by a sphere on its middle, collinear leading corners included; the level.c wiring of the gate, the leak rule, the drawn-whole record and the VERBOSE row, and the real
   a10 data through a shared build of the same header: cryo exits gated, no blast, jeff tube or glass door ever gated, the start view replay, **zero differing pixels at both start poses at
   two resolutions (128x96, 96x72)**, and near five doors the plain gate changes the picture and the leak rule does not; the replay's plane side agrees with the header's), `tests/test_level_regressions.py`
   (the real `portal_walk` / `compute_visibility` with a gated portal), `tests/bsp_replay.py` (the Python replay and the ray tracer).
