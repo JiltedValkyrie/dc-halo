@@ -4,8 +4,7 @@ All ten Halo campaign maps load from the level select. a10 (The Pillar of Autumn
 compiled campaign since vehicles spec phase P-A4 (its scenario scripts, AI, encounters and checkpoints run; no vehicles, dropships,
 dialogue, music or cutscenes yet: [plans/vehicles/SPEC.md](plans/vehicles/SPEC.md), [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md)); a50 (The Truth and
 Reconciliation) is a **bring-up** compiled campaign since work item J1 (2026-10-19: its package compiles and its encounters, scripts and checkpoints exist; it is not
-complete, see [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md) "a50 as a compiled campaign"), and so is b30 (The Silent Cartographer) since work item K1 (2026-10-20, "b30 as a compiled campaign"), and so is b40 (Assault on the Control Room) since work item L1 (2026-10-20, "b40 as a compiled campaign"); the other five are **Alpha maps**. An Alpha map loads and is walkable, but it has no AI, scripts, vehicles or cutscenes yet. Those arrive with the
-generic script compiler (M9), vehicles (M10-11) and the AI milestones (M14-16).
+complete, see [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md) "a50 as a compiled campaign"), and so is b30 (The Silent Cartographer) since work item K1 (2026-10-20, "b30 as a compiled campaign"), and so is b40 (Assault on the Control Room) since work item L1 (2026-10-20, "b40 as a compiled campaign"); the other five (c10, c20, c40, d20, d40) are compiled campaigns too: `src/map.h` says all ten are, since the disc 2 bring-up (2026-10-22, ROADMAP M17+); host tested, not booted. An Alpha map (the alpha flag in `src/map.h`) loads and is walkable, with no AI, scripts, vehicles or cutscenes; the Alpha rules below still apply to any map that carries the flag.
 
 **Mission chain.** Winning a compiled map (`alpha == 0`) begins the next map in this order at the same difficulty and writes a "won" save (a10 -> a30 -> a50 -> b30 -> b40;
 OpenCE `main.c` `main_won_map_private`: level+1, `ui_set_next_level`). The last compiled map (b40 until c10 is compiled) shows the THANK YOU screen instead, because
@@ -212,7 +211,7 @@ The port (`convert_bsp.py water_env` / `water_ripple_layers` / `river_flow`, `le
    fog). The far clip stays the sky's outdoor fog opaque distance, within 90-400 world units. Planar fog (BSP fog planes): a10 only was exported, and it is off in every mode since 2026-10-25 (her ruling; `PLANAR_FOG_ENABLED` 0, `ENABLED_MAPS` empty) (the a10a smoke, user ruling 2026-10-21; `src/planarfog.h`, `docs/CAMPAIGN_PRESENTATION.md`
    "Planar fog"); the other maps' fogs (a30 valley, b30 / d20 / d40 water, b40 / c40 snow, b40 machine and pit, c10 swamp, c20 shaft) are not
    exported yet (`export_planar_fog.py ENABLED_MAPS`).
-7. **Dialogue at 11025 Hz** (`convert_audio.py --dialog-rate`). This is for disc capacity; sound effects were already 11025 Hz.
+7. **Dialogue at 22050 Hz** by default (`convert_audio.py --dialog-rate`; 11025 Hz is `LEGACY_ENCODING`). Sound effects are 11025 Hz.
 8. **No sbsp on the disc** (see Build).
 9. **Starting profile**: the map's `weapons.bin` is loaded before the start state (`level_campaign`), so every profile weapon
    resolves (a50 sniper 4/64 + assault rifle 60/360, c40 plasma pistol + shotgun). The profile writes its rounds raw, as

@@ -811,7 +811,7 @@ checkpoint.
   targetable); `magic sight after timer` points the released squad at the player. The delay always starts at `ai_place` (OpenCE: with the encounter's first
   contact unless `timer starts immediately`).
 
-Differences from OpenCE that remain: no vehicles, swarms (Flood) or Sentinels; only the 32 units nearest the player run (the rest keep their last place); `ai_living_count`
+Differences from OpenCE that remain: vehicles only where a map's `SIMULATED_VEHICLES` lists them (VEHICLES.md); the Flood and sentinel kinds are coded (section "Flood, sentinel and monitor actors"), not booted; only the 32 units nearest the player run (the rest keep their last place); `ai_living_count`
 and `ai_strength` use the unit's *scenario* squad (no a10 script reads them after a migration); no cover seeking or panic (except the Jackal's, ENEMY_BEHAVIOUR.md "J2b" / "J2c"), grenade avoidance, flee behaviour (fleeing squads
 stand) or dialogue triggers (`ai_dialogue_triggers` is a no-op); firing position choice is a simplified `actor_select_firing_position` (distance, a free position,
 line of sight while fighting, WP7's hysteresis and discards); no pathfinding surface, so two positions with a wall between them inside one cluster cannot be walked between

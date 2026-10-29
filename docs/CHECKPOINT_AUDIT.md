@@ -30,13 +30,7 @@ RAM-only while playing: source Xbox can serialize its much larger game state, wh
 Dreamcast port has a bounded value snapshot, written to the VMU on quit and win ([SAVEGAME.md](SAVEGAME.md)). On
 restore, resident models and audio are rebuilt at the level boundary.
 
-The converter currently maps safe, no-timeout, and unsafe `game_save` calls to
-the same immediate `CAMP_CHECKPOINT` event. This can save during danger where
-OpenCE would defer or time out, and can capture a slightly earlier script
-state. It is an explicit remaining behavior difference; implementing the
-OpenCE safety tests needs the combat/physics state at the level driver, not
-just the campaign interpreter. Do not claim checkpoint timing fidelity until
-that integration exists.
+The converter maps `game_save`, `game_save_no_timeout`, `game_save_totally_unsafe` and `game_save_cancel` to `CAMP_CHECKPOINT` with aux 0, 1, 2 and 3 (`tools/assets/convert_campaign.py` `SAVE_AUX`). `src/level.c` (the `CAMP_CHECKPOINT` case) passes aux 0-2 to `autosave_request` and aux 3 to `autosave_cancel`, so the three save modes of OpenCE `main_save_map_*` are kept in `src/autosave.c` (constants from OpenCE main.c:2090, :2105, :2114 in `src/autosave.h`). The save waits for a safe moment in `autosave_frame`; level.c:26601 names `game_safe_to_save` (game.c:533) as that test. Not verified: the port's safe test against OpenCE on hardware, and the timeout case. Do not claim checkpoint timing fidelity until a boot compares it.
 
 The no-checkpoint death path is covered by
 `tests/test_campaign_integration.py`: two consecutive simulated deaths before

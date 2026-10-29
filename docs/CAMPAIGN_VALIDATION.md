@@ -2,7 +2,7 @@
 
 Dated a10 campaign build/test record (2026-10-14 to 2026-10-15). Test counts, image
 sizes and hashes below are historical. Current status, test count and dev image:
-[ROADMAP.md](ROADMAP.md). Builds now go to `out/halo-dce-dev.cdi` first.
+[ROADMAP.md](ROADMAP.md). Builds go to the numbered image `out/halo-dce-v<M.m.p>-b<N>.cdi` (docs/VERSIONING.md).
 
 ## 2026-10-15 SH4ZAM audit and refreshed image
 
@@ -132,7 +132,7 @@ they are not a new visual or hardware acceptance claim.
 
 Code and local disc built. Physical campaign acceptance still open.
 
-Outputs: `out/halo-dce.elf` and `out/halo-dce.cdi`.
+Outputs: `out/halo-dce.elf` and the numbered image `out/halo-dce-v<M.m.p>-b<N>.cdi`.
 CDI build completed with boot prerequisites checked by mkdcdisc.
 No emulator launched during this work.
 
@@ -308,7 +308,7 @@ Validation for this pass: 73 Python-discovered tests pass (including native C
 fixtures, real source timeline playback, marker transforms, cycle rejection,
 hangar surface/UV equivalence and exclusive profiler accounting). Dreamcast ELF
 and CDI build pass; restored hangar staged hash matches conversion output.
-Playable output: `out/halo-dce.cdi`. No emulator visual acceptance performed in
+Playable output: the numbered image `out/halo-dce-v<M.m.p>-b<N>.cdi`. No emulator visual acceptance performed in
 this pass; CPU hotspot and restored hangar's actual submission budget unmeasured.
 # 2026-10-14 visibility and thin-floor repair
 
