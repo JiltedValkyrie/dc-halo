@@ -24,6 +24,9 @@ if (-not $env:HALO2_XISO) {
 }
 if (-not $env:KOS_BASE -and -not $DryRun) { throw "KOS_BASE not set" }
 $msys = if ($env:MSYS2_ROOT) { $env:MSYS2_ROOT } else { "C:\msys64" }
+# Host gcc for the bake (recorded_paths plane probe, C helpers): MINGW_BIN from config.local, else MSYS2's mingw64\bin, first on PATH
+$mingwBin = if ($cfgValues.ContainsKey("MINGW_BIN")) { $cfgValues["MINGW_BIN"] } else { Join-Path $msys "mingw64\bin" }
+if ((Test-Path (Join-Path $mingwBin "gcc.exe")) -and (($env:PATH -split ';') -notcontains $mingwBin)) { $env:PATH = "$mingwBin;$env:PATH" }
 
 function Find-WindowsPython {
     # PYTHON env / config.local first, then the py launcher, then python on PATH; never an MSYS2 python.
