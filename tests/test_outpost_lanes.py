@@ -75,7 +75,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("firefight_lanes_ensure();", pick[:200])
 
     def test_the_tick_runs_after_the_kill_floor(self):
-        self.assertIn("    firefight_killz();" + NL + "    firefight_outside_tick(dt);", self.level)
+        self.assertIn("    firefight_killz();" + NL + "    firefight_recover_tick(dt);" + NL + "    firefight_outside_tick(dt);", self.level)   # recover (OUTPOST ledge rule) runs right after the kill floor
         self.assertGreater(self.level.index("static void firefight_outside_tick(float dt) {"), self.level.index("static const gameplay_world_t combat_world="))   # it uses the death event
 
     def test_enemies_walk_in_and_die_by_the_clock(self):

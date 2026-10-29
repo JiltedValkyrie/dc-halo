@@ -151,9 +151,9 @@ class LevelGlue(unittest.TestCase):
         shots = view.index("shot_bytes = vehsound_preload_shots(), hum_bytes = vehsound_preload_actors();")
         self.assertLess(view.index("ambient_init(name,"), shots)
         self.assertIn("FIREFIGHT vehicle sound: %s, %lu B of engine loops (first) + %lu B of impulse clips + %lu B of sentinel hum (AICA %lu of %lu B resident)", view)
-        campaign = view.index("} else if (vehicle_ready || campaign_mode) {")   # the campaign (and a FIREFIGHT host without vehicles.bin): after ambient, as before
+        campaign = view.index("} else if (!camp_vs_early && (vehicle_ready || campaign_mode)) {")   # a campaign map without gameplay vehicles (a10) and a FIREFIGHT host without vehicles.bin: after ambient, as before; a map WITH vehicles loads its loops first (camp_vs_early, bug report b8, a30)
         self.assertLess(view.index("ambient_init(name,"), campaign)
-        self.assertEqual(view.count("vehsound_load("), 2)
+        self.assertEqual(view.count("vehsound_load("), 3)
         vs = (ROOT / "src/vehsound.c").read_text(encoding="utf-8")
         self.assertIn("if (!MASKED) vs_preload_shots();", vs)               # a masked load: loops only; the campaign's load keeps its one-shots
         self.assertIn("vs_loaded_bytes = 0;\n    vehsound_shutdown();", vs)       # a refused load prints 0 B, not the last load's bytes

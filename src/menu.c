@@ -68,6 +68,8 @@ static void video_wide_fix(video_t *v) {
     if (v->widescreen == VIDEO_SHAPE_43) v->widescreen = VIDEO_SHAPE_1610;
 }
 /* Dreamcast performance options; the last (draw, particles) or 12 wu (detail) step is the behaviour before the options existed. */
+int menu_dyndist_live_pct;
+int video_draw_percent(int index) { return index >= 0 && index < VIDEO_DRAW_COUNT ? (int)(video_draw_scale[index] * 100.0f + 0.5f) : 90; }
 const float video_draw_scale[VIDEO_DRAW_COUNT] = { 0.3f, 0.35f, 0.4f, 0.45f, 0.5f, 0.55f, 0.6f, 0.65f, 0.7f, 0.75f, 0.8f, 0.85f, 0.9f, 0.95f, 1.0f };
 const uint8_t video_vehicle_particle_pct[VIDEO_VEHICLE_PARTICLE_COUNT] = { 25, 40, 50, 60, 70, 80, 90, 100 };   /* VEHICLE PARTICLES (src/vehicle_fx_density.h); the presets pick 50 / 70 / 80 / 100 */
 const int video_particle_cap[VIDEO_PARTICLE_COUNT] = { 32, 64, 128, 256 };   /* index 3 XTREME: the whole pool (fx.h FX_MAX) */
@@ -103,7 +105,7 @@ int (*menu_debug_cluster_valid)(int cluster);
 int video_tab_count(void) { return menu_dev_image ? VIDEO_TABS_ALL : VIDEO_TABS; }
 const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_DEFAULTS },
-    { VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_OBJECT_DISTANCE },
+    { VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS },
     { VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE },
     { VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
     { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING },
@@ -111,7 +113,7 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE },                                           /* COMPARE */
     { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_DEBUG_UPFAILS },                                                      /* TOOLS: UPFAILS the last row */
 };
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 7, 4, 6, 4, 4, 6, 5, 5 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 7, 5, 6, 4, 4, 6, 5, 5 };
 const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f, 9.0f, 12.0f, 16.0f, 24.0f, 32.0f };
 
 /* Performance: 640x480 and the cheapest scene settings (24 scorches, fixed sun, 16 + SOFT LIMBS shadows (CPU only), no anti-aliasing). No wall or vehicle reflections (glass keeps its chrome, level.c draw_glass_chunk); the
@@ -125,14 +127,16 @@ const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f,
  * ARMOUR DETAIL (the Chief's and his hands' detail map): Performance off, Balanced and up on (the user's ruling 2026-10-21).
  * OBJECT SHADOWS (user 2026-10-24): Performance FAIRY, Balanced FOGGY HILL (LOW), Fidelity and Xtreme FOGGY HILL (HIGH). Before (HALOCFG v31, user 2026-10-22): every preset FOGGY HILL (16 + LIGHT LIMBS; Performance had 16 + SOFT LIMBS in v29-30), Balanced too since 2026-10-23 (FAIRY in v37-38)
  * since v37 (user 2026-10-22; the foot cones, 2 KB VRAM) (CALIBUR and WORLD SERIES stay selectable by hand). Only the FOGGY HILL values have the soft self-shadow in cutscenes (video_shadow_soft).
- * OBJECT LIGHTING: Performance SIMPLE, Balanced LIGHTMAP, Fidelity and Xtreme LIGHTMAP + LIGHTS (the placed objects' dynamic lights; HALOCFG v22). */
+ * OBJECT LIGHTING: Performance SIMPLE, Balanced LIGHTMAP, Fidelity and Xtreme LIGHTMAP + LIGHTS (the placed objects' dynamic lights; HALOCFG v22).
+ * OBJECT DETAIL (HALOCFG v39, user 2026-10-28): Balanced DYNAMIC (the medium tier + level.c FRAME FAR); Performance LOW, Fidelity HIGH, Xtreme SUPER HIGH keep their
+ * tiers and run without FRAME FAR (DYNAMIC's models are Balanced's, so the dearer presets keep their own detail). */
 const video_preset_t video_presets[VIDEO_PRESETS] = {
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_PERFORMANCE, 0, 0, 0, 1, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 1, 0, VIDEO_VEH_PERFORMANCE, VIDEO_CUT_DEFAULT },   /* OBJECT DISTANCE 16 wu (her decision 2026-10-27; 24 wu before): enemies past it hide (level.c ENEMY HIDE) */
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_DEFAULT, VIDEO_DETAIL_DEFAULT, VIDEO_PARTICLE_DEFAULT, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_PERFORMANCE, VIDEO_OBJECT_PERFORMANCE, 0, 0, 1, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 1, 0, VIDEO_VEH_PERFORMANCE, VIDEO_CUT_DEFAULT, 0 },   /* OBJECT DISTANCE 16 wu (her decision 2026-10-27; 24 wu before): enemies past it hide (level.c ENEMY HIDE) */
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_DEFAULT, VIDEO_OBJECT_DETAIL_DEFAULT, VIDEO_PARTICLE_DEFAULT, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
       VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_FULL, VIDEO_LIGHTING_DEFAULT, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_DISTANCE_DEFAULT, VIDEO_AA_2X,
-      VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_DEFAULT, VIDEO_CUT_DEFAULT },
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, 2, 2, 1, 5, 4, VIDEO_REFL_FULL, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 3, VIDEO_AA_2X, 4, 1, VIDEO_VEH_FIDELITY, 2 },
-    { 0, VIDEO_DRAW_XTREME, 3, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3 },
+      VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_DEFAULT, VIDEO_CUT_DEFAULT, 0 },
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, VIDEO_OBJECT_DYNAMIC, 2, 1, 5, 4, VIDEO_REFL_FULL, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 3, VIDEO_AA_2X, 4, 1, VIDEO_VEH_FIDELITY, 2, 0 },
+    { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_XTREME, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 0 },   /* the last column is FAR PROPS: OFF in every preset for now (user 2026-10-29); flip a preset to ON here */
 };
 
 int video_preset_of(const video_t *v) { return video_preset_match(v, 0); }
@@ -143,7 +147,7 @@ int video_preset_match(const video_t *v, int ignore_res) {
         const int wide = v->res_index == VIDEO_RES_WIDE;   /* 768x480 keeps the preset (its resolution and the 2X anti-aliasing it forbids are the only differences) */
         if ((v->campaign_fov == VIDEO_FOV_ANY || v->campaign_fov == video_preset_fov(i)) && (ignore_res || wide || v->res_index == p->res_index) && v->draw_distance == p->draw_distance && v->object_detail == p->object_detail &&
             v->particles == p->particles && v->flash_objects == p->flash_objects && v->detail_distance == p->detail_distance &&
-            v->bump_distance == p->bump_distance && v->object_distance == p->object_distance &&
+            v->bump_distance == p->bump_distance && v->object_distance == p->object_distance && v->far_props == p->far_props &&
             v->reflection_environment == p->reflection_environment && v->reflection_vehicles == p->reflection_vehicles &&
             v->reflection_armour == p->reflection_armour && v->object_lighting == p->object_lighting && v->object_shadows == p->object_shadows &&
             v->reflection_distance == p->reflection_distance && (wide || v->anti_aliasing == p->anti_aliasing) && v->armour_detail == p->armour_detail &&
@@ -167,6 +171,7 @@ void video_apply_preset(video_t *v, int preset) {
     v->detail_distance = p->detail_distance;
     v->bump_distance = p->bump_distance;
     v->object_distance = p->object_distance;
+    v->far_props = p->far_props;
     v->reflection_environment = p->reflection_environment;
     v->reflection_vehicles = p->reflection_vehicles;
     v->reflection_armour = p->reflection_armour;
@@ -221,8 +226,8 @@ void menu_sanitize(menu_t *m) {
     m->video.widescreen = clamp(m->video.widescreen, 0, VIDEO_SHAPE_COUNT - 1);
     m->video.res_index = clamp(m->video.res_index, 0, VIDEO_RES_COUNT - 1);
     m->video.hud_margin = clamp(m->video.hud_margin, 0, HUD_MARGIN_MAX);
-    m->video.draw_distance = clamp(m->video.draw_distance, 0, VIDEO_DRAW_COUNT - 1);
-    m->video.object_detail = clamp(m->video.object_detail, 0, VIDEO_DETAIL_LEVELS - 1);
+    m->video.draw_distance = clamp(m->video.draw_distance, 0, VIDEO_DRAW_VALUES - 1);
+    m->video.object_detail = clamp(m->video.object_detail, 0, VIDEO_OBJECT_DETAIL_LEVELS - 1);
     if (m->video.cutscene_detail != VIDEO_CUT_ANY) m->video.cutscene_detail = clamp(m->video.cutscene_detail, 0, VIDEO_DETAIL_LEVELS - 1);
     m->video.particles = clamp(m->video.particles, 0, VIDEO_PARTICLE_COUNT - 1);
     m->video.flash_objects = m->video.flash_objects != 0;
@@ -237,6 +242,7 @@ void menu_sanitize(menu_t *m) {
     m->video.reflection_distance = clamp(m->video.reflection_distance, 0, VIDEO_REFLECTION_DISTANCE_COUNT - 1);
     m->video.anti_aliasing = clamp(m->video.anti_aliasing, 0, VIDEO_AA_COUNT - 1);
     m->video.armour_detail = m->video.armour_detail != 0;
+    m->video.far_props = m->video.far_props != 0;
     if (m->video.vehicle_particles != VIDEO_VEH_ANY) m->video.vehicle_particles = clamp(m->video.vehicle_particles, 0, VIDEO_VEHICLE_PARTICLE_COUNT - 1);
     m->video.age = clamp(m->video.age, 0, VIDEO_AGE_MAX);
     m->video.debug_ship_cards = menu_dev_image && m->video.debug_ship_cards != 0;   /* DEBUG rows: OFF in a release image, whatever the save holds */
@@ -356,14 +362,14 @@ int menu_help_lines(const char *p) {
     return count;
 }
 
-/* Persistent options and session GOD MODE use the existing dirty/save boundary. */
+/* Persistent options use the existing dirty/save boundary. */
 menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
-    struct { int a, b, c, d, e, f, g; controls_t controls; video_t video; int vmu[VMU_SLOTS]; } before = {
-        m->music_enabled, m->music_volume, m->effects_enabled, m->debug_info, m->god_mode, m->unlocks, m->rumble_strength, m->controls, m->video,
+    struct { int a, b, c, d, e, f; controls_t controls; video_t video; int vmu[VMU_SLOTS]; } before = {
+        m->music_enabled, m->music_volume, m->effects_enabled, m->debug_info, m->unlocks, m->rumble_strength, m->controls, m->video,
         { m->vmu_screen[0], m->vmu_screen[1], m->vmu_screen[2], m->vmu_screen[3] }
     };
     menu_sound_t sound = update(m, input, now);
-    if (before.a != m->music_enabled || before.b != m->music_volume || before.c != m->effects_enabled || before.d != m->debug_info || before.e != m->god_mode || before.f != m->unlocks || before.g != m->rumble_strength ||   /* f: SETTINGS > MASTER CHIEF (byte 321) */
+    if (before.a != m->music_enabled || before.b != m->music_volume || before.c != m->effects_enabled || before.d != m->debug_info || before.e != m->unlocks || before.f != m->rumble_strength ||   /* e: SETTINGS > MASTER CHIEF (byte 321) */
        
         memcmp(&before.controls, &m->controls, sizeof(controls_t)) || memcmp(&before.video, &m->video, sizeof(video_t)) ||
         memcmp(before.vmu, m->vmu_screen, sizeof(before.vmu)))
@@ -1305,7 +1311,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                   video_apply_preset(&pending, VIDEO_PRESET_DEFAULT); video_request(m, &pending, 0); }
                 break;
             case VROW_DRAW_DISTANCE:
-                if (!step_option(&m->video.draw_distance, VIDEO_DRAW_COUNT, movement, accept)) return MENU_SILENT;
+                if (!step_option(&m->video.draw_distance, VIDEO_DRAW_VALUES, movement, accept)) return MENU_SILENT;
                 break;
             case VROW_DETAIL_DISTANCE:
                 if (!step_option(&m->video.detail_distance, VIDEO_DETAIL_DISTANCE_COUNT, movement, accept)) return MENU_SILENT;
@@ -1317,7 +1323,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (!step_option(&m->video.object_distance, VIDEO_OBJECT_DISTANCE_COUNT, movement, accept)) return MENU_SILENT;
                 break;
             case VROW_OBJECT_DETAIL:
-                if (!step_option(&m->video.object_detail, VIDEO_DETAIL_LEVELS, movement, accept)) return MENU_SILENT;
+                if (!step_option(&m->video.object_detail, VIDEO_OBJECT_DETAIL_LEVELS, movement, accept)) return MENU_SILENT;
                 break;
             case VROW_CUTSCENE_DETAIL:
                 if (!step_option(&m->video.cutscene_detail, VIDEO_DETAIL_LEVELS, movement, accept)) return MENU_SILENT;
@@ -1334,6 +1340,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                     m->video.object_shadows = video_shadow_order[pos];
                 }
                 break;
+            case VROW_FAR_PROPS: m->video.far_props ^= 1; break;
             case VROW_ARMOUR_DETAIL: m->video.armour_detail ^= 1; break;
             case VROW_AGE: {   /* LEFT / RIGHT repeat one step; A toggles OFF / the default. */
                 if (horizontal) {
@@ -1378,7 +1385,11 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                     { VROW_CMP_HIDE, MENU_DBG_HIDE_OFF }, { VROW_CMP_TREES, MENU_DBG_TREES_OFF }, { VROW_CMP_ROCKS, MENU_DBG_ROCKS_OFF },
                     { VROW_CMP_BALANCED, MENU_DBG_BALANCED_OFF }, { VROW_CMP_SPHERE, MENU_DBG_SPHERE_OFF }, { VROW_TOOL_GOD, MENU_DBG_GOD }, { VROW_TOOL_FREEZE, MENU_DBG_FREEZE } };
                 if (!menu_dev_image) return MENU_SILENT;
-                for (size_t i = 0; i < sizeof(bits) / sizeof(bits[0]); i++) if (bits[i].row == (video_row_id_t)video_tab_rows[m->video_tab][*row]) m->video.debug_bits ^= bits[i].bit;
+                for (size_t i = 0; i < sizeof(bits) / sizeof(bits[0]); i++) {
+                    if (bits[i].row != (video_row_id_t)video_tab_rows[m->video_tab][*row]) continue;
+                    if (m->run_active && bits[i].bit == MENU_DBG_GOD) return MENU_SILENT;   /* GODMODE: never over an OUTPOST / FIREFIGHT run */
+                    m->video.debug_bits ^= bits[i].bit;
+                }
                 break;
             }
             case VROW_DEBUG_LADDER:
@@ -1451,9 +1462,6 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             break;
         case SROW_DEBUG:   /* OFF -> SIMPLE -> VERBOSE -> ASSETS -> FOGGY; LEFT steps back */
             m->debug_info = (m->debug_info + ((movement & INPUT_LEFT) ? DEBUG_INFO_TIERS - 1 : 1)) % DEBUG_INFO_TIERS;
-            break;
-        case SROW_GOD:
-            m->god_mode ^= 1;
             break;
         case SROW_RUMBLE: {   /* OFF .. 150 %, LEFT / RIGHT step, no wrap */
             if (!horizontal) return MENU_SILENT;

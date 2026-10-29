@@ -260,6 +260,161 @@ def surf_vertices(m, V, chunks, mats):
     return alpha
 
 
+FLOW_MAX_EDGE = 8.0   # wu: longest edge of a flowing triangle after subdivide_long_edges (0 = Halo's own triangles). The shape's alpha is sampled per vertex: 8 wu adds ~2% tris on a30 (4 wu: ~9%, a finer silhouette)
+COINCIDENT_NUDGE = 0.05   # wu: how far a coincident water / flow sheet is lifted along its normal (nudge_coincident_sheets)
+
+
+def flow_base(shader):
+    """(shape bitmap tag, picture u scale, picture v scale) of a flowing river / waterfall / coolant material (river_flow), else None.
+    The shape is map 0 (OpenCE chicago: the shape's alpha is the framebuffer alpha); the picture is map 1, the material's texture."""
+    flow = river_flow(shader)
+    if not flow:
+        return None
+    (_, su, sv, _, _), _ = flow
+    return shader.tag.node["maps"][0]["map"].tag, su, sv
+
+
+def is_flow(mat):
+    """A flowing river / waterfall / coolant material (its flow entry, flow_base)."""
+    return mat.get("flow") is not None
+
+
+def flow_vertices(m, V, chunks, mats, alpha):
+    """Flowing materials as ONE pass. OpenCE draws a chicago shader in one pass: map 0 the shape, map 1 the picture, the double multiply
+    of the two into the framebuffer with the shape's alpha. The PVR draws one texture a pass, so the material's texture is the PICTURE
+    (base map = map 1) and the shape is carried per vertex (surf_vertices' way):
+      alpha byte (into `alpha`): the shape's alpha at the vertex uv, bilinear with wrap (the base pass's own uv): the framebuffer alpha;
+      rgb: 2 x the shape's alpha-weighted mean colour, clamped (the double multiply's base colour; one colour per material, the shape's
+        texels are not carried);
+      uv: multiplied by the picture's map scale (OpenCE map_scale), the slide is added at run time (level.c surf_slide).
+    level.c draws it through the surf path (XF_SURF: colour = rgb, alpha = the vertex alpha), with the picture's own alpha ignored."""
+    cache = {}
+    for c in chunks:
+        fl = mats[c["material"]].get("flow")
+        if not fl:
+            continue
+        base, su, sv = fl
+        if base.index not in cache:
+            bds = base.node["bitmap data"]
+            dec = cbm.decode(m, bds[0]) if bds else None
+            if dec is None:
+                cache[base.index] = None
+            else:
+                img = np.asarray(dec).astype(np.float32) / 255.0
+                rgb, a = img[..., :3], img[..., 3]
+                wsum = float(a.sum())
+                mean = (rgb * a[..., None]).reshape(-1, 3).sum(0) / wsum if wsum > 0 else rgb.reshape(-1, 3).mean(0)
+                cache[base.index] = (img, np.clip(2.0 * mean, 0.0, 1.0))
+        if cache[base.index] is None:
+            continue
+        img, colour = cache[base.index]
+        s = slice(c["first_vertex"], c["first_vertex"] + c["vertex_count"])
+        h, w = img.shape[:2]
+        x = (V[s, 3] % 1.0) * w - 0.5
+        y = (V[s, 4] % 1.0) * h - 0.5
+        x0, y0 = np.floor(x).astype(int), np.floor(y).astype(int)
+        fx, fy = (x - x0), (y - y0)
+        x0, y0, x1, y1 = x0 % w, y0 % h, (x0 + 1) % w, (y0 + 1) % h
+        a = img[..., 3]
+        t = a[y0, x0] * (1 - fx) * (1 - fy) + a[y0, x1] * fx * (1 - fy) + a[y1, x0] * (1 - fx) * fy + a[y1, x1] * fx * fy
+        alpha[s] = np.clip(np.rint(t * 255.0), 0, 255).astype(np.uint8)
+        V[s, 7:10] = colour
+        V[s, 3] *= su
+        V[s, 4] *= sv
+    return alpha
+
+
+def chunk_strip_triangles(idx, first, count):
+    """The triangles (chunk-relative vertex indices) of one chunk's strip indices (strip_indices: a length, then that many indices; every
+    other triangle turned round). Degenerate ones dropped."""
+    out, s, i = [], idx[first:first + count], 0
+    while i < len(s):
+        n = int(s[i])
+        strip = [int(q) for q in s[i + 1:i + 1 + n]]
+        i += 1 + n
+        for k in range(len(strip) - 2):
+            t = (strip[k], strip[k + 1], strip[k + 2]) if k % 2 == 0 else (strip[k + 1], strip[k], strip[k + 2])
+            if len(set(t)) == 3:
+                out.append(t)
+    return out
+
+
+def sheet_normal(V, first_vertex, tris):
+    """Area-weighted unit normal of a chunk's triangles. Two-sided sheets wind both ways, so each triangle's normal is taken on one side:
+    upward (z >= 0) unless the sheet is vertical, then the side of its first clear component. None for a chunk with no area."""
+    acc = np.zeros(3)
+    for a, b, c in tris:
+        p, q, r = (V[first_vertex + k, :3].astype(np.float64) for k in (a, b, c))
+        n = np.cross(q - p, r - p)
+        length = np.linalg.norm(n)
+        if length <= 1e-12:
+            continue
+        if abs(n[2]) > 0.2 * length:
+            flip = n[2] < 0.0
+        else:
+            flip = n[int(np.argmax(np.abs(n) > 1e-9))] < 0.0
+        acc += -n if flip else n
+    length = np.linalg.norm(acc)
+    return acc / length if length > 1e-12 else None
+
+
+def nudge_coincident_sheets(V, idx, chunks, mats):
+    """Water and flowing sheets on the same triangles (a30_a: the swat lake under its river sheets, 0.019 wu apart; a30_b: flowing sheets at
+    identical height) are drawn in the translucent list, where the PVR sorts each triangle on its own: two coincident triangles can swap order
+    from one triangle to the next. OpenCE draws both and no sheet is dropped. The fixed order here: the upper sheet is lifted COINCIDENT_NUDGE
+    along its normal. The upper one is the flowing sheet of a water / flow pair; between two flows, the one of the higher material index (a
+    fixed, not an OpenCE, order). Coincident means: at least 3 corners of the smaller sheet (xy to 0.1 wu) sit on the larger one within 0.5 wu
+    in z, 90% of its corners, and the two sheets are parallel (|n a . n b| >= 0.98). A sheet that only shares an edge, or a wall whose foot
+    lies on a floor, is left alone. A sheet is lifted once; a pair with a lifted sheet is not checked again. Bounds grow by the nudge.
+    -> the number of chunks lifted."""
+    by_cluster = {}
+    for ci, c in enumerate(chunks):
+        mat = mats[c["material"]]
+        if is_flow(mat) or is_water(mat):
+            by_cluster.setdefault(c["cluster"], []).append(ci)
+    tris_of, pts_of, normal_of, lifted = {}, {}, {}, set()
+    for members in by_cluster.values():
+        for ci in members:
+            c = chunks[ci]
+            tris_of[ci] = chunk_strip_triangles(idx, c["first_index"], c["index_count"])
+            pts_of[ci] = V[c["first_vertex"]:c["first_vertex"] + c["vertex_count"], :3].astype(np.float64)
+            normal_of[ci] = sheet_normal(V, c["first_vertex"], tris_of[ci])
+    for members in by_cluster.values():
+        for i, ai in enumerate(members):
+            for bi in members[i + 1:]:
+                # the smaller sheet's corners (xy to 0.1 wu) must sit on the larger one within 0.5 wu in z: a 4-corner sheet over a finer
+                # triangulation of the same ground is coincident; a sheet that only shares an edge (two corners) is not
+                small, big = (ai, bi) if len(pts_of[ai]) <= len(pts_of[bi]) else (bi, ai)
+                on = {}
+                for p in pts_of[big]:
+                    on.setdefault(tuple(np.round(p[:2], 1)), []).append(p[2])
+                corners = {tuple(np.round(p[:2], 1)): p[2] for p in pts_of[small]}
+                hits = sum(1 for k, z in corners.items() if k in on and min(abs(z - zb) for zb in on[k]) <= 0.5)
+                if hits < 3 or hits < 0.9 * len(corners):
+                    continue
+                # the same ground: parallel sheets (a flow wall whose foot lies on a floor sheet has its corners there too, and is not coincident)
+                na, nb = normal_of.get(ai), normal_of.get(bi)
+                if na is None or nb is None or abs(float(na @ nb)) < 0.98:
+                    continue
+                ma, mb = mats[chunks[ai]["material"]], mats[chunks[bi]["material"]]
+                if is_flow(ma) != is_flow(mb):
+                    upper = ai if is_flow(ma) else bi
+                else:
+                    upper = ai if chunks[ai]["material"] > chunks[bi]["material"] else bi
+                if ai in lifted or bi in lifted:   # a lifted sheet already sits off this one; a second lift would bring them back together
+                    continue
+                n = normal_of[upper]
+                if n is None:
+                    continue
+                c = chunks[upper]
+                sl = slice(c["first_vertex"], c["first_vertex"] + c["vertex_count"])
+                V[sl, :3] += (COINCIDENT_NUDGE * n).astype(np.float32)
+                c["lo"] = c["lo"] - COINCIDENT_NUDGE
+                c["hi"] = c["hi"] + COINCIDENT_NUDGE
+                lifted.add(upper)
+    return len(lifted)
+
+
 def base_map(shader):
     """Single-pass DC approximation: 0 opaque, 1 alpha, 2 additive, 3 tested, 4 glass, 5 multiply."""
     if not shader or not shader.tag:
@@ -284,6 +439,9 @@ def base_map(shader):
         bm = n["base map"].tag if n["base map"] else None
         return first("base map"), (3 if bm is not None and not flags & 4 and alpha_cuts(bm) else 0)
     if cls in ("schi", "scex", "sotr"):
+        flow = river_flow(shader)
+        if flow:   # one pass: the material's texture is the picture (map 1); the shape is per vertex (flow_vertices)
+            return flow[0][0], 1
         maps = (n["maps 4 stage"] or n["maps 2 stage"]) if cls == "scex" else n["maps"]
         flags = n[{"schi": "shader transparent chicago flags", "scex": "shader transparent chicago extended flags",
                    "sotr": "shader transparent generic flags"}[cls]]
@@ -459,9 +617,8 @@ def detail_layers(shader, kind, ratio):
     none = [DETAIL_NONE, DETAIL_NONE]
     if shader and getattr(shader, "tag", None) and getattr(shader, "cls", None) == "swat":
         return water_ripple_layers(shader)
-    flow = river_flow(shader)
-    if flow:
-        return [flow[0], DETAIL_NONE]
+    if river_flow(shader):
+        return none   # a flowing picture is the material's texture (base_map), not a detail layer: one pass
     if not shader or not shader.tag or shader.cls != "senv" or kind != 0:
         return none
     n = shader.tag.node
@@ -544,9 +701,9 @@ def world_env(shader, kind, index=0):
     empty = (WORLD_ENV_NONE, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0)
     if shader and getattr(shader, "tag", None) and getattr(shader, "cls", None) == "swat":
         return water_env(shader)   # its own row: no cube pass (flags bit 0 clear), level.c reads the tints for the water colour
-    flow = river_flow(shader)
-    if flow:   # the slide of its picture; no cube pass
-        return (flow[1], 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, FLOW_ROW)
+    if river_flow(shader):   # the picture's slide, as a surf row (level.c surf_slide: perp = layer A's u / v speed); one layer, no cube pass
+        du, dv = _slide_speed(shader.tag.node["maps"][1])
+        return (WORLD_ENV_NONE, du, dv, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, SURF_ROW | FLOW_ROW)
     surf = surf_scroll(shader)
     if surf:   # the speeds of the two layers; no cube pass (flags bit 0 clear)
         return (WORLD_ENV_NONE, surf[2][0], surf[2][1], surf[3][0], surf[3][1], 0.0, 0.0, 0.0, 0.0, SURF_ROW)
@@ -766,6 +923,120 @@ def orient(pos, idx, nrm, double_weak=False):
     if double_weak and weak:
         idx = np.concatenate([idx, idx[np.abs(d) < 0.3 * scale][:, [0, 2, 1]]])
     return idx, int((~flip).sum()), int(flip.sum()), weak
+
+
+def orient_groups(groups):
+    """orient() for a whole BSP at once: groups = [(pos (n,3), idx (T,3), nrm (n,3), double_weak)], one per chunk -> [(idx, agreeing,
+    flipped, weak)] in the same order.
+
+    orient() decides each triangle alone from its corners' normals. A sliver left by a decimation collapse (or a triangle whose corners
+    carry the normal of the surface beside it) can point against the surface it belongs to: its shared edges then run the wrong way
+    and the runtime's back-face cull drops it from the side the rest of the surface is seen (b30b: 327 inconsistent shared edges in
+    the compiled data, 0 in the source BSP, measured 2026-10-28). Here the one-sided chunks are wound by their shared edges across
+    the whole BSP: neighbours keep the source's relative windings, and each connected surface takes one flip, the one that makes its
+    area-weighted normal vote positive. The walk does not cross an edge the source itself winds as a fold (same direction on both
+    faces): such a surface part keeps its own vote, so a large sheet beyond a fold cannot flip a confident floor beside it. Weak triangles keep the double-copy rule of orient(). Two-sided chunks keep orient() (they are
+    drawn from both sides, so their winding never culls)."""
+    res = [None] * len(groups)
+    one = []   # (group, pos (T,3,3) float, idx (T,3), cos (T,), area (T,), weak (T,)) per one-sided chunk
+    for gi, (pos, idx, nrm, dw) in enumerate(groups):
+        if not dw:
+            res[gi] = orient(pos, idx, nrm, dw)
+            continue
+        p = pos[idx].astype(np.float64)
+        f = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+        ref = nrm[idx].sum(1).astype(np.float64)
+        ln = np.linalg.norm(f, axis=1) * np.linalg.norm(ref, axis=1) + 1e-20
+        cos = (f * ref).sum(1) / ln
+        one.append((gi, p, idx, cos, 0.5 * np.linalg.norm(f, axis=1)))
+    if one:
+        P_all = np.concatenate([o[1] for o in one])                      # (N,3,3)
+        cos_all = np.concatenate([o[3] for o in one])
+        area_all = np.concatenate([o[4] for o in one])
+        N = len(P_all)
+        uniq, inv = np.unique(P_all.reshape(-1, 3), axis=0, return_inverse=True)   # welded by exact position
+        W = inv.reshape(-1, 3)
+        # directed edge e = 3 t + s runs W[t, s] -> W[t, s + 1]
+        du = W.reshape(-1)
+        dv = W[:, [1, 2, 0]].reshape(-1)
+        lo, hi = np.minimum(du, dv), np.maximum(du, dv)
+        key = lo * len(uniq) + hi
+        order = np.argsort(key, kind="stable")
+        ks = key[order]
+        start = np.r_[True, ks[1:] != ks[:-1]]
+        run = np.cumsum(start) - 1
+        size = np.bincount(run)
+        first = np.nonzero(start & (size[run] == 2))[0]
+        ea, eb = order[first], order[first + 1]                           # the two directed edges of each 2-face edge
+        consistent = (du[ea] == dv[eb]) & (dv[ea] == du[eb])               # opposite directions: the neighbour agrees
+        # only the edges the source winds coherently are crossed: a same-direction edge is a fold in the source (or back-to-back faces),
+        # and crossing it flips one side against its own normals. Measured 2026-10-29 with the collision oracle (front side air = right):
+        # d20 hangar crossing flipped 17k triangles, most of them onto the solid side; b30a 234 triangles, same. Each side keeps its vote.
+        ta, tb = ea[consistent] // 3, eb[consistent] // 3
+        src = np.concatenate([ta, tb])
+        dst = np.concatenate([tb, ta])
+        by = np.argsort(src, kind="stable")
+        nbr = dst[by].tolist()
+        ptr = np.r_[0, np.cumsum(np.bincount(src, minlength=N))].tolist()
+        g = [0] * N
+        comp = [-1] * N
+        nc = 0
+        for s in range(N):
+            if comp[s] >= 0:
+                continue
+            comp[s] = nc
+            g[s] = 1
+            stack = [s]
+            while stack:
+                t = stack.pop()
+                for k in range(ptr[t], ptr[t + 1]):
+                    u = nbr[k]
+                    if comp[u] < 0:
+                        comp[u] = nc
+                        g[u] = g[t]
+                        stack.append(u)
+            nc += 1
+        g = np.array(g, np.int64)
+        comp = np.array(comp, np.int64)
+        vote = np.bincount(comp, weights=area_all * np.sign(cos_all) * g, minlength=nc)
+        g = g * np.where(vote < 0, -1, 1)[comp]
+        at = 0
+        for gi, _p, idx, cos, _a in one:
+            n = len(idx)
+            flip = g[at:at + n] < 0
+            at += n
+            out = idx.copy()
+            out[flip] = out[flip][:, [0, 2, 1]]
+            weak = np.abs(cos) < 0.3   # normals barely say which side is front (orient's rule)
+            if weak.any():   # both windings drawn: a wrong guess is a hole
+                out = np.concatenate([out, out[weak][:, [0, 2, 1]]])
+            res[gi] = (out, int((~flip).sum()), int(flip.sum()), int(weak.sum()))
+    return res
+
+
+def wind_bsp(prep_all, mats):
+    """{ci: {mi: (ss, v, idx, vn_out)}} for the decimated chunks prep_all = [(ci, {mi: (ss, v, idx, v_in, vn_in)})] (the cluster loop
+    of convert()). Each chunk keeps only the vertices its triangles use; all chunks of the BSP are wound together (orient_groups) and
+    each material's wind counts (agreeing, flipped, weak) accumulate as before."""
+    keys, groups, out = [], [], {}
+    for ci, prepared in prep_all:
+        out[ci] = {}
+        for mi, (ss, v, idx, v_in, vn_in) in sorted(prepared.items()):
+            if not len(idx):
+                continue   # a joint collapse can take a small material's last triangles
+            used_v = np.unique(idx)               # drop vertices orphaned by the collapse
+            remap = np.zeros(len(v), np.int64)
+            remap[used_v] = np.arange(len(used_v))
+            v, idx = v[used_v], remap[idx]
+            # winding from the source normals (decimated / imported vertices take their nearest source vertex's)
+            vn_out = vn_in[nearest_index(v[:, :3], v_in[:, :3])]
+            keys.append((ci, mi))
+            groups.append((v[:, :3], idx, vn_out, not mats[mi]["two_sided"]))
+            out[ci][mi] = [ss, v, idx, vn_out]
+    for (ci, mi), (idx, *w) in zip(keys, orient_groups(groups)):
+        mats[mi]["wind"] = [a + b for a, b in zip(mats[mi]["wind"], w)]
+        out[ci][mi][2] = idx
+    return {ci: {mi: tuple(row) for mi, row in rows.items()} for ci, rows in out.items()}
 
 
 def triangle_strips(triangles):
@@ -1278,7 +1549,7 @@ def convert(m, entry, tag_by_id, with_obj=False):
             mtri = tri[first:first + count].astype(np.int64)
             mtri = mtri[(mtri < len(arr)).all(1)] if len(mtri) else mtri
             ratio = uv_ratio(arr[:, :3], arr[:, 3:5], mtri)
-            mats.append(dict(surf=surf_scroll(shader), detail=detail_layers(shader, kind, ratio), env=world_env(shader, kind, len(mats)), uv_ratio=ratio,shader=shader.tag.index if shader else 0xFFFFFFFF, base=0xFFFFFFFF if bm is None else bm, kind=kind, shader_path=shader.path if shader else None,
+            mats.append(dict(surf=surf_scroll(shader), flow=flow_base(shader), detail=detail_layers(shader, kind, ratio), env=world_env(shader, kind, len(mats)), uv_ratio=ratio,shader=shader.tag.index if shader else 0xFFFFFFFF, base=0xFFFFFFFF if bm is None else bm, kind=kind, shader_path=shader.path if shader else None,
                              two_sided=two_sided(shader), wind=[0, 0, 0],
                              lightmap=lm_i if has_lm else -1, flags=mat["flags"], first=first, count=count))
             verts.append(arr)
@@ -1317,8 +1588,8 @@ def convert(m, entry, tag_by_id, with_obj=False):
     vbase = ibase = 0
     tri_count = strip_count = 0
     cluster_first = []
+    prep_all = []   # (ci, prepared): the decimated chunks of each cluster, wound together below (wind_bsp)
     for ci in range(cl_count):
-        cluster_first.append(len(chunks))
         sel = np.nonzero(owner == ci)[0]
         if not len(sel):
             continue
@@ -1341,8 +1612,9 @@ def convert(m, entry, tag_by_id, with_obj=False):
             if (ci, mi) in OVERRIDE:
                 v, idx = OVERRIDE[(ci, mi)](v, idx)
             else:
-                if WATER_MAX_EDGE and is_water(mat) and len(idx):
-                    v, idx, vn = subdivide_long_edges(v, idx, vn, WATER_MAX_EDGE)
+                limit = FLOW_MAX_EDGE if is_flow(mat) else WATER_MAX_EDGE if is_water(mat) else 0.0
+                if limit and len(idx):   # flowing shapes: the shape's alpha is sampled per vertex, so their triangles must be fine enough for its silhouette
+                    v, idx, vn = subdivide_long_edges(v, idx, vn, limit)
                     v_in, vn_in = v, vn
                 if splitters[mi] and not USE_HALO64:   # a halo-64 BSP splits after its collapse (below)
                     v, idx, vn = splitters[mi].split(v, idx, vn)
@@ -1360,18 +1632,15 @@ def convert(m, entry, tag_by_id, with_obj=False):
                     ss, v, idx, _, vn_in = prepared[mi]
                     v, idx, vn = splitters[mi].split(v, idx, vn_in)
                     prepared[mi] = (ss, v, idx, v, vn)
-        for mi, (ss, v, idx, v_in, vn_in) in sorted(prepared.items()):
-            if not len(idx):
-                continue   # a joint collapse can take a small material's last triangles
+        prep_all.append((ci, prepared))
+    wound = wind_bsp(prep_all, mats)   # every chunk's triangles wound against their neighbours (orient_groups)
+    for ci in range(cl_count):
+        cluster_first.append(len(chunks))
+        prepared = wound.get(ci)
+        if prepared is None:
+            continue
+        for mi, (ss, v, idx, vn_out) in sorted(prepared.items()):
             mat = mats[mi]
-            used_v = np.unique(idx)               # drop vertices orphaned by the collapse
-            remap = np.zeros(len(v), np.int64)
-            remap[used_v] = np.arange(len(used_v))
-            v, idx = v[used_v], remap[idx]
-            # winding from the source normals (decimated / imported vertices take their nearest source vertex's)
-            vn_out = vn_in[nearest_index(v[:, :3], v_in[:, :3])]
-            idx, *w = orient(v[:, :3], idx, vn_out, not mat["two_sided"])
-            mat["wind"] = [a + b for a, b in zip(mat["wind"], w)]
             tri_count += len(idx)
             owners = 0
             for s_ in ss:
@@ -1454,7 +1723,8 @@ def convert(m, entry, tag_by_id, with_obj=False):
     blobs["chunks"] = bytes(b)
     vb = np.zeros((len(V), 8), np.float32)
     vb[:, :7] = V[:, :7]
-    surf_alpha = surf_vertices(m, V, chunks, mats).astype(np.uint32)   # 255 for every other material
+    nudge_coincident_sheets(V, I, chunks, mats)   # coincident water / flow sheets: the upper one lifted (COINCIDENT_NUDGE)
+    surf_alpha = flow_vertices(m, V, chunks, mats, surf_vertices(m, V, chunks, mats)).astype(np.uint32)   # 255 for every other material (flowing: the base shape's alpha)
     rgb = np.clip(np.rint(V[:, 7:10] * 255), 0, 255).astype(np.uint32)
     argb = (surf_alpha << 24) | (rgb[:, 0] << 16) | (rgb[:, 1] << 8) | rgb[:, 2]
     vb[:, 7] = argb.view(np.float32)

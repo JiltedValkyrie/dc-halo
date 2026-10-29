@@ -11,7 +11,7 @@
 const credits_line_t credits_lines[] = {
     /* the Dreamcast port */
     H("Dreamcast Port"), N("Jilted Valkyrie (X@JiltedValkyrie)"), B,
-    H("Music"), N("Jilted Valkyrie"), N("X@GrimfelOfficial"), B,
+    H("Music"), N("Jilted Valkyrie"), N("Grimfel"), B,
     H("Testers"), N("Falco Girgis (X@falco_girgis)"), N("Sega Guru (X@thesegaguru)"), B,
     H("Dreamcast Maths Library"), N("SH4ZAM by Falco Girgis"), B,
     H("Dreamcast SDK"), N("KallistiOS"), N("Megan Potter, Lawrence Sebald"), N("and the KallistiOS contributors"), B,

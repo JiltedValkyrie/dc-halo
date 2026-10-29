@@ -174,6 +174,42 @@ int main(void) {
         tele = source.index("if(e.type==CAMP_TELEPORT) {")
         self.assertIn("vehicle_player_leave();", source[tele:tele + 700])   # hs_object_orient: a seated unit leaves the seat first
 
+    def test_vehicle_table_survives_a_gameplay_bsp_switch(self):
+        """OpenCE objects.c keeps every vehicle across a structure BSP switch (only scenery and light fixtures are placed again, object_types.c
+        _object_mask_remove_on_bsp_switch). The port keeps the static table through the BSP load (no copy, no heap block), carries the rows whose
+        centre is inside the new BSP, and puts the player back in his seat."""
+        source = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        campaign = self._function(source, "static int campaign_events(float dt) {")
+        self.assertIn("if(e.type==CAMP_BSP) { vehicle_switch_save(); return 2; }", campaign)
+        self.assertIn("{ vehicle_switch_save(); return 2; }", campaign[campaign.index("if(e.type==CAMP_TELEPORT)"):])   # the cross-BSP teleport too
+        save = self._function(source, "static void vehicle_switch_save(void) {")
+        self.assertNotIn("malloc", save)
+        load = self._function(source, "static void vehicle_models_load(")
+        self.assertIn("if (!carry) vehicles_init(&vehicles);", load)            # the table is kept in place across the switch
+        self.assertLess(load.index("if (carry) vehicle_switch_rows();"), load.index("for (unsigned t = 0; t < vehicle_defs.type_count; t++)"))   # before the models: a carried type needs its model
+        self.assertIn("used = vehicles.v[i].created && vehicles.v[i].type == t;", load)   # a carried vehicle's model is loaded here
+        self.assertLess(load.index("vehicle_markers_setup(t);"), load.index("if (carry) vehicle_switch_seats();"))   # the seat after the seats' markers
+        rows = self._function(source, "static void vehicle_switch_rows(void) {")
+        self.assertIn("cluster_at(vehicles.v[i].com)", rows)
+        self.assertNotIn("malloc", rows)
+        self.assertIn("vehicle_destroy(&vehicles, i);", rows)
+        seats = self._function(source, "static void vehicle_switch_seats(void) {")
+        self.assertIn("vehicle_player_frame(feet);", seats)
+        self.assertNotIn("malloc", seats)
+        reconcile = self._function(source, "static void vehicles_reconcile(void) {")
+        self.assertIn("int exists = (carried && vehicle_placement_alive(pi)) || (in_bsp && (", reconcile)   # a carried row still dies with its script object
+        populate = self._function(source, "static void populate_actors(void) {")
+        self.assertIn("!(s->id<populate_rows && riding[s->id])", populate)   # a carried rider keeps its actor
+        restore = self._function(source, "static void vehicle_checkpoint_restore(void) {")
+        self.assertIn("vehicle_switch_clear();", restore)
+        begin = source[source.index("static int campaign_begin_state(unsigned difficulty) {"):]
+        self.assertIn("vehicle_switch_clear();", begin[:6000])
+        done = source[source.index("done:\n    free(loaded);"):]
+        self.assertIn("vehicle_switch_clear();", done[:400])
+        view = self._function(source, "int level_view(const char *name, const controls_t *controls, const video_t *video, int resume) {")
+        fallback = view.index("an actor model did not load on the quick retry")   # the last fallback reload of the new BSP
+        self.assertGreater(view.index("vehicle_switch_clear();"), fallback)   # a fallback reload keeps the carry; cleared once the BSP is in
+
     def test_campaign_refuses_a_missing_or_old_weapons_bin(self):
         source = (ROOT / "src/level.c").read_text(encoding="utf-8")
         start = source.index('weapon_defs_load_file(map_file("weapons.bin"))')

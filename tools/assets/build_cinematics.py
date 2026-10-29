@@ -126,6 +126,20 @@ HANDOVER_NOT_COMPILED = ("wake", "ai_place", "ai_erase", "vehicle_load_magic", "
 PART_OBJECT_BASE = 0x7000
 SCENE_NAMES = ("x10", "x20", "x30", "x20_handover")   # a10's (campaign_maps/a10.py CINEMATIC_SCENES); a Compiler reads its map's table
 SCENE_LOCKED = 0x100   # src/cinematic.h CINEMATIC_SCENE_LOCKED: the scene's bsp word, a scene START does not skip
+# DEPARTURE (user ruling 2026-10-28, OpenCE data clips; docs/CUTSCENE_CENSUS.md "x30 look-out nudge"). x30's look_out_hatch (custom animation of
+# the Chief, graph 1911, model 1386) plays at chief_autumn_look_base: the Chief faces the pod's rear (teleport facing +pi/2, pod yaw -pi/2). The
+# clip carries root motion (pelvis +0.24 wu toward the rear) and the head and hands then pass the rear interior panel (x -1.02) and the rear glass
+# (x -1.004) by 0.04 to 0.09 wu. OpenCE keeps the same root translation (objects.c object_compute_node_matrices: node 0 from the animation unless
+# the clip is world relative; this clip is not), so OpenCE clips the same way. Dreamcast departure: the drawn Chief moves 0.12 wu toward the pod's
+# front (world -y at pod yaw -pi/2) for this clip only: OP_OFFSET starts with the clip and resets after its last frame. Margins after the nudge:
+# 0.036 to the glass, 0.051 to the panel (pinned by tests/test_cutscene_lookout_nudge.py).
+LOOKOUT_NUDGE_KEY = ("x30", "look_out_hatch", 1386)   # (scene, animation, model tag): 1386 = characters\cyborg\cyborg
+LOOKOUT_NUDGE = (0.0, -0.12, 0.0)                    # world wu added to the drawn position (cinematic_models); 0.12 along the pod's forward
+
+
+def lookout_nudge(scene, animation, model):
+    """The drawn-pose offset of a custom animation under the look-out departure, None for every other clip."""
+    return LOOKOUT_NUDGE if (scene, animation, model) == LOOKOUT_NUDGE_KEY else None
 # hs function -> (opcode, aux, argument count)
 PLAYER_EFFECTS = {"player_effect_set_max_translation": (SHAKE, 0, 3), "player_effect_set_max_rotation": (SHAKE, 1, 3), "player_effect_set_max_rumble": (RUMBLE, 0, 2),
                   "player_effect_start": (RUMBLE, 1, 2), "player_effect_stop": (RUMBLE, 2, 1)}
@@ -1220,6 +1234,10 @@ class Compiler:
                 clip, frames = self.animations.request(self.scene_index, model, graph, animation)
                 self.emit(ANIMATION, index, clip, (float(frames),))
                 self.animation_end[index] = self.tick + frames - 1
+                nudge = lookout_nudge(self.scene_names[self.scene_index], animation, model)   # DEPARTURE, see LOOKOUT_NUDGE_KEY
+                if nudge:
+                    self.emit(OFFSET, index, 1, (*nudge, 0.0))
+                    self.emit_at(self.tick + frames, OFFSET, index, 1, (0.0, 0.0, 0.0, 0.0))   # the tick after the clip's last frame
                 self.animation_name[index] = (animation, self.tick)   # a recording started under it waits for its end (simulate_recording)
                 self.seat_loop.pop(index, None)
         elif name in ("unit_open", "unit_close") and self.animations:

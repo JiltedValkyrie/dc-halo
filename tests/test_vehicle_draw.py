@@ -130,6 +130,10 @@ static void vehicle_guns_frame(float dt) { (void)dt; }   /* the vehicle weapons:
 static void vehicle_runover_frame(void) {}   /* the run-over: tests/vehicle_test.c test_runover */
 static void vehicle_pilot_reset_all(void) {}   /* the pilots' fire state: tests/test_banshee_pilot_fire.py */
 static void vehicle_movie_keep_drop(void) {}   /* the table kept across a baked scene: tests/test_level_regressions.py pins its order */
+static void vehicle_switch_clear(void) {}      /* the kept seat of a gameplay BSP switch (level.c vehicle_switch_*): tests/test_level_regressions.py pins it */
+static uint8_t vehicle_carried[VEHICLE_MAX];   /* 1: a row the BSP switch carried into this BSP (vehicle_switch_rows); the reconcile reads it */
+static int loading_bsp;                        /* level.c: the BSP being loaded */
+static int cluster_at(const float p[3]) { return p[0] > 0.0f ? 1 : -1; }   /* level.c: the new BSP's cluster of a point; this harness has no structure: x > 0 is inside */
 static void vehicle_table_put_back(const vehicles_t *table, int slot, int seat);
 typedef struct { float seat[3]; int vi; int relaxed; float centre[3]; } vehicle_exit_ctx_t;   /* level.c */
 static struct { uint32_t type_count; float *reach; } vehicle_coll;   /* level.c vehcoll_t: no hulls in this harness */
@@ -168,7 +172,7 @@ static void vehicle_riders_frame(void) {}   /* P-B5: tests/test_vehicle_scripts.
 static void vehicle_lost_riders(void) {}    /* work item E: the units of a deleted vehicle (vehicles_reconcile ends with it); tests/test_vehicle_scripts.py runs the real one */
 static void vehicle_player_rule(int vi, vehicle_entrant_t *rule) { (void)vi; memset(rule, 0, sizeof(*rule)); }   /* 9c P1: no actors here; tests/test_vehicle_scripts.py runs the real one */
 ''' + "\n".join(function(n) for n in ("vehicle_trace", "vehicle_placement_alive", "vehicle_placement_grounded", "vehicle_preview_far_pose", "vehicle_preview_pose", "vehicles_reconcile",
-          "vehicle_player_clear", "vehicle_clip_ticks", "vehicle_body_centre", "vehicle_offer_update", "vehicle_player_enter", "vehicle_player_action", "vehicle_exit_hint",
+          "vehicle_switch_rows", "vehicle_player_clear", "vehicle_clip_ticks", "vehicle_body_centre", "vehicle_offer_update", "vehicle_player_enter", "vehicle_player_action", "vehicle_exit_hint",
           "vehicle_exit_fit", "vehicle_exit_spot_of", "vehicle_player_exit_point", "vehicle_player_leave", "vehicle_checkpoint_eye", "vehicle_checkpoint_save", "vehicle_checkpoint_restore", "vehicle_checkpoint_apply", "vehicle_table_put_back", "vehicle_player_frame", "vehicle_player_request_exit", "vehicle_seated_input",
           "vehicle_view_position", "vehicles_frame")) + r'''
 
@@ -237,6 +241,32 @@ int main(int argc, char **argv) {
     vehicle_bsp = 0;
     vehicles_reconcile();
     assert(live_count() == 0);   /* leaving the BSP removes it */
+
+    /* 5b. a BSP switch (vehicle_switch_rows, level.c): a vehicle whose placement is in the old BSP stays while its centre is inside the new one, else it goes */
+    reset();
+    create_object(12, 1);
+    vehicle_bsp = 0; loading_bsp = 0;
+    vehicles_reconcile();
+    slot = vehicle_find_placement(&vehicles, jeep);
+    assert(slot >= 0);
+    vehicles.v[slot].com[0] = 5.0f;   /* driven across the switch: inside the new BSP */
+    vehicle_bsp = 1; loading_bsp = 1;
+    vehicle_switch_rows();
+    assert(vehicle_carried[slot] == 1 && vehicles.v[slot].created);
+    vehicles_reconcile();
+    assert(vehicles.v[slot].created && vehicle_find_placement(&vehicles, jeep) == slot && vehicle_carried[slot] == 1);
+    reset();
+    create_object(12, 1);
+    vehicle_bsp = 0; loading_bsp = 0;
+    vehicles_reconcile();
+    slot = vehicle_find_placement(&vehicles, jeep);
+    vehicles.v[slot].com[0] = -5.0f;   /* outside the new BSP: it does not come across */
+    vehicle_bsp = 1; loading_bsp = 1;
+    vehicle_switch_rows();
+    assert(!vehicles.v[slot].created && live_count() == 0 && vehicle_carried[slot] == 0);
+    vehicles_reconcile();
+    assert(live_count() == 0);   /* the jeep is not in BSP 1 */
+    vehicle_bsp = 0; loading_bsp = 0;
 
     /* 6. a type whose model is not loaded (phase C types, or no model in this BSP) is not created, whatever the script says */
     reset();
@@ -593,7 +623,7 @@ class WiringSourceRules(unittest.TestCase):
         load = function("vehicle_models_load")
         self.assertIn("vehicle_checkpoint_apply();", load)
         self.assertLess(load.rindex("vehicle_markers_setup(t);"), load.index("vehicle_checkpoint_apply();"))   # the seat markers exist before the player is put back in the seat
-        self.assertIn("if (!vehicle_ready) { vehicle_checkpoint_pending = 0; return; }", load)
+        self.assertIn("if (!vehicle_ready) { vehicle_checkpoint_pending = 0; vehicle_switch_clear(); return; }", load)
         self.assertLess(load.index("vehicles_init(&vehicles);"), load.index("vehicle_checkpoint_apply();"))    # the BSP load empties the table first
         self.assertRegex(LEVEL, r"vehicles_t vehicles;\s+/\* P-B6")
         self.assertIn("checkpoint.vehicles_bsp != vehicle_bsp", function("vehicle_checkpoint_apply"))          # a table belongs to the BSP it was saved in
@@ -659,7 +689,7 @@ class WiringSourceRules(unittest.TestCase):
         # the picture: the chase camera is swapped in for the frame, first, and the first person weapon is not drawn
         render = function("render")
         self.assertLess(render.index("chase_view_on"), render.index("dead_view_on"))   # P-B4 smoothing: chase_camera_frame (tests/test_chasecam.py) fills it
-        self.assertRegex(function("draw_viewmodel").replace("\r\n", "\n"), r"\|\| player_vehicle >= 0 \|\| chasecam_busy\(&chase_cam\) \|\| \(firefight_mode && chase_view_on\)\)[^\n]*\n\s+return;")
+        self.assertRegex(function("draw_viewmodel").replace("\r\n", "\n"), r"\|\| player_vehicle >= 0 \|\| chasecam_busy\(&chase_cam\) \|\| \(firefight_mode && chase_view_on\) \|\| zoom_level >= 0\)[^\n]*\n\s+return;")
         self.assertIn("(!campaign_armed || player_vehicle >= 0) && !player_seat_fire ? -1", LEVEL)                               # the driver has the empty weapon HUD (a seat that can use the weapon shows it: 9c_hog_passenger_fire)
         # a revert and a save: the player is on foot, the saved eye is the spot outside the seat
         self.assertIn("vehicle_checkpoint_eye(checkpoint.eye);", function("save_checkpoint"))

@@ -51,6 +51,11 @@ OUTPOST_REPO_FILES = {outpost_roster.BIN_NAME: outpost_roster.roster_bytes, outp
 ROOT = Path(__file__).resolve().parents[2]
 B = ROOT / "assets_build"
 FIREFIGHT_HOSTS = ("c40", "d40", "b30")   # the maps that host FIREFIGHT (src/level.c firefight_host)
+# The OUTPOST contract maps that are no FIREFIGHT host (src/outpost_chain.h): a contract runs in firefight_mode on its own level, and open_anims reads <map>/anims_ff.pak (the whole AI graphs) first.
+# Without it a contract fell back to the campaign anims.pak, trimmed to the clips that map's campaign actors play (bug report b8, a30 Contract 3 animations failed; lead ruling 2026-10-28).
+# Only the whole-graph copy and the FIREFIGHT body clips (convert_anims.py FIREFIGHT_BODY_MAPS) follow this list: voices, roster and discography stay with FIREFIGHT_HOSTS.
+OUTPOST_CONTRACT_MAPS = ("a10", "a30", "a50", "b40", "c10", "c20", "d20")
+ANIMS_FF_MAPS = FIREFIGHT_HOSTS + OUTPOST_CONTRACT_MAPS
 # FIREFIGHT / OUTPOST buy terminal (src/ff_terminal.h; Halo: DCE DEPARTURE): every map a run or an OUTPOST contract is hosted on carries the cryo bay's computer bank
 # (ff_terminal_model.py copies it from the built a10 / d40, which have it in their own tags; a10 needs no copy)
 FF_TERMINAL_MAPS = ("a30", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
@@ -133,7 +138,10 @@ def steps(name):
         "door-collision": [T + "convert_door_collision.py", *m],
         "object-collision": [T + "convert_object_collision.py", *m],   # scenery / control / light fixture coll tags
         # FIREFIGHT (docs/plans/FIREFIGHT.md): the host maps bake the player body's walk clips too (--body-trim-safe, about 105 KB more on the body graph), so the third person Chief walks
-        "anims": [T + "convert_anims.py", *m] + (["--vehicles"] if vehicles else []) + (["--body-trim-safe", "--actor-trim-ff"] if name in FIREFIGHT_HOSTS else []),   # the campaign pak of a FIREFIGHT host is trimmed too; the whole copy is the anims-ff step
+        # Only a host's campaign pak takes --body-trim-safe. A contract map (ANIMS_FF_MAPS, no host) reads anims_ff.pak in firefight mode (level.c open_anims), which
+        # already has the walk clips, so its campaign pak stays lean (tests/test_body_graph_trim.py). Contract maps keep the actor trim (--actor-trim-ff; a30 -597 KB)
+        "anims": [T + "convert_anims.py", *m] + (["--vehicles"] if vehicles else [])
+                 + (["--body-trim-safe", "--actor-trim-ff"] if name in FIREFIGHT_HOSTS else ["--actor-trim-ff"] if name in ANIMS_FF_MAPS else []),   # the campaign pak of a FIREFIGHT host is trimmed too; the whole copy is the anims-ff step
         "preferred-models": [T + "apply_preferred_models.py", *m],  # opt-in import/prefer/<retail tag path>.dcactor geometry swaps
         "impostors": [T + "bake_impostors.py", *m],
         "xfar-cards": [T + "xfar.py", *m],   # xfar_cards.pak: the far-far cross-4 tree cards (docs/PERF_NOTES.md "Far-far props"); after models (reads models.pak / models.json); models_x.pak is written by the models step
@@ -179,7 +187,7 @@ def steps(name):
         table["dialogue"] = [T + "build_dialogue.py", "--audio", f"assets_build/{name}/audio"]
         order[at:at] = ["stitch-music", "dialogue"]
         table = {k: table[k] for k in order}
-    if name in FIREFIGHT_HOSTS:   # anims_ff.pak: the whole AI graphs (no actor_keep trim) a FIREFIGHT run reads instead of anims.pak (src/level.c open_anims); FIREFIGHT gives any bot any weapon and the FFVEH seats
+    if name in ANIMS_FF_MAPS:   # anims_ff.pak: the whole AI graphs (no actor_keep trim) a FIREFIGHT run reads instead of anims.pak (src/level.c open_anims); FIREFIGHT gives any bot any weapon and the FFVEH seats
         order = list(table)
         order.insert(order.index("anims") + 1, "anims-ff")
         table["anims-ff"] = [T + "convert_anims.py", *m] + (["--vehicles"] if vehicles else []) + ["--body-trim-safe", "--no-actor-trim", "--out-name", "anims_ff.pak"]
@@ -401,7 +409,7 @@ def stage_map(name, disc):
 # dialogue / cutscene streams (campaign/objcoll.pak + objfeat.pak are the props' collision, P70): level.c load_assets_firefight builds one empty cluster, campaign_synth is in memory (docs/plans/FIREFIGHT.md "The Maw on disc 1").
 FIREFIGHT_HOST = "d40"
 FIREFIGHT_HOST_FOLDER = "ffmaw"
-FIREFIGHT_HOST_FILES = ("tagindex.bin", "map.bin", "models.pak", "models_b.pak", "models_f.pak", "bitmaps.pak", "weapons.bin", "bodymesh.bin", "anims_ff.pak", "anims.pak", "impostors.pak",
+FIREFIGHT_HOST_FILES = ("tagindex.bin", "map.bin", "models.pak", "models_b.pak", "models_f.pak", "bitmaps.pak", "weapons.bin", "bodymesh.bin", "anims_ff.pak", "anims.pak", "models_x.pak", "xfar_cards.pak", "impostors.pak",
                         "shadow_proxy.pak", "models_a.pak", "hud_sprites.pak", "tags.pak", "shield.bin", "audio/dialogue_index.bin", "audio/music.bin", "ffbody.bin",
                         "vehicles.bin", "vehcoll.pak", "vehfeat.pak", "outpost_roster.bin", "outpost_lines.bin", "outpost_story.bin",
                         "campaign/objcoll.pak", "campaign/objfeat.pak")   # P70: the CE collision tags of the props (objcoll.pak 18,896 B, objfeat.pak the same parts' features); FFVEH: the Warthog of a FIREFIGHT run (45,132 B); never vehpaths.bin   # sfx/: every disc sfx file (disc_sfx_files)

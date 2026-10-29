@@ -372,12 +372,16 @@ int main(void) {
                   tabs[7] == GUI_TAB_TPOS && tabs[8] == GUI_TAB_OSC, "the sword: SWORD, TIP, TINT, ROT, TPOS, OSC");
             ui.has_sword = 0; ui.has_bridge = 1;
             CHECK(gallery_ui_tabs(&ui, tabs) == 6 && tabs[3] == GUI_TAB_BRIDGE && tabs[4] == GUI_TAB_PULSE, "the torpedo bridge: BRIDGE, PULSE");
-            ui.has_bridge = 0; ui.has_cortana = 1;
+            ui.has_bridge = 0; ui.has_cortana = 0; ui.has_chip = 1;
+            CHECK(gallery_ui_tabs(&ui, tabs) == 6 && tabs[3] == GUI_TAB_CHIP && tabs[4] == GUI_TAB_CHIP_XYZ && tabs[5] == GUI_TAB_MORE,
+                  "the chip: CHIP, CXYZ (and no Cortana tabs)");
+            ui.has_chip = 0; ui.has_cortana = 1;
+            CHECK(gallery_ui_tabs(&ui, tabs) == 18, "no chip, Cortana on: the Cortana tabs only");
             for (int t = 0; t < GUI_TABS; t++) {   /* short labels: the strip scrolls past the panel, but none is longer than SWORD */
                 CHECK(strlen(gallery_ui_tab_names[t]) <= 6, "tab label %s is short", gallery_ui_tab_names[t]);
             }
             int total = 0;
-            for (int t = GUI_TAB_HALO; t <= GUI_TAB_PULSE; t++) {
+            for (int t = GUI_TAB_HALO; t <= GUI_TAB_CHIP_XYZ; t++) {
                 ui.tab = t;
                 const int n = gallery_ui_rows(&ui, 1, rows);
                 CHECK(n >= 1 && n <= 5, "tab %d: 1 to 5 sliders (%d)", t, n);
@@ -405,6 +409,11 @@ int main(void) {
             CHECK(v[GH_O_AMOUNT] == 1.0f && v[GH_O_PULSES] == 3.0f && v[GH_O_DETAIL] == 16.0f && v[GH_O_SPEED] == 1.60f && v[GH_R_ROLL] == 0.0f && v[GH_P_X] == 0.0f,
                   "OSC / ROT / TPOS: her tuned glow");
             CHECK(v[GH_B_AMOUNT] == 0.35f && v[GH_B_FLOW] == 0.0f && v[GH_B_TINT] == 1.0f && v[GH_B_PHASE] == 0.35f, "PULSE and TINT: her tuned deck");
+            CHECK(GH_CHIP == GH_B_PHASE + 1 && GALLERY_HALO_SLIDERS == GH_CHIP + 9 && GH_CHIP_X == GH_CHIP + GH_X, "the chip's block follows the deck's");
+            CHECK(v[GH_CHIP + GH_BRIGHT] == 0.40f && v[GH_CHIP + GH_SIZE] == 0.040f && v[GH_CHIP + GH_FEATHER] == 0.6f && v[GH_CHIP + GH_DEPTH] == 0.0f &&
+                  v[GH_CHIP + GH_HUE] == 230.0f && v[GH_CHIP + GH_TOP] == 0.0f, "the chip: blue disc, DRAW TEST, the starting numbers");
+            CHECK(v[GH_CHIP_X + 0] == 0.0f && v[GH_CHIP_X + 1] == 0.0f && v[GH_CHIP_X + 2] == 0.0f, "the chip's offset starts at the bounds centre");
+            CHECK(gallery_halo_step(GH_CHIP + GH_SIZE, 0.600f, 1) == 0.600f && gallery_halo_step(GH_CHIP + GH_Z, 0.0f, -1) == -0.01f, "the chip's SIZE clamps, Z steps 0.01");
             CHECK(gallery_halo_step(GH_B_PHASE, 0.95f, 1) < 0.01f && gallery_halo_step(GH_R_ROLL, 0.0f, -1) == 345.0f, "PHASE and ROLL wrap");
             CHECK(gallery_halo_step(GH_TOP, 1.0f, 1) == 0.0f && gallery_halo_step(GH_TOP, 0.0f, -1) == 1.0f, "DRAW toggles");
             CHECK(v[GH_FACE] == 0.0f && gallery_halo_sliders[GH_FACE].kind == GS_FACE && gallery_halo_step(GH_FACE, 0.0f, 1) == 1.0f && gallery_halo_step(GH_FACE, 1.0f, 1) == 0.0f,
@@ -431,7 +440,8 @@ int main(void) {
                 "HD b0.60 s0.010 f1.00 d0.015 h240 top0 | XYZ 0.000 0.000 0.030", "HP b0.30 s0.020 f1.00 d0.040 h260 top0 | XYZ 0.000 0.000 0.000",
                 "HN b0.40 s0.005 f1.00 d0.020 h240 top0 | XYZ 0.000 0.000 0.000", "SH i0.90 h250 s1.00 f1.00 so0.25 fd0.6-1.0 | bones 111111111111 | face f",
                 "S s1.20 b0.30 w1.10 l0.12 f1.00 | T s0.30 b0.30 fl0.70 | C fd0.380 h200 t1.00",
-                "R r0 y0 p0 | TP 0.000 0.000 0.000 | O sp1.60 a1.00 pu3 d16 dp0.50", "B deck1.00 e2.30 h150 t1.00 ce1 | P sp1.20 a0.35 fl0.00 ph0.35" };
+                "R r0 y0 p0 | TP 0.000 0.000 0.000 | O sp1.60 a1.00 pu3 d16 dp0.50", "B deck1.00 e2.30 h150 t1.00 ce1 | P sp1.20 a0.35 fl0.00 ph0.35",
+                "CP b0.40 s0.040 f0.60 d0.000 h230 top0 | XYZ 0.000 0.000 0.000" };
             for (int k = 0; k < GALLERY_HALO_LINES; k++) {
                 char line[160];
                 const int len = gallery_halo_readout(v, k, line, sizeof(line));
@@ -617,7 +627,7 @@ int main(void) {
     CHECK(g.anti_aliasing == VIDEO_AA_2X, "AA 2X");
     CHECK(g.draw_distance == VIDEO_DRAW_COUNT - 1 && video_draw_scale[g.draw_distance] == 1.0f, "draw 100%%");
     CHECK(g.detail_distance == VIDEO_DETAIL_DISTANCE_COUNT - 1 && g.bump_distance == VIDEO_BUMP_DISTANCE_COUNT - 1, "detail / bump furthest");
-    CHECK(g.object_distance == VIDEO_OBJECT_DISTANCE_FAR && g.object_detail == VIDEO_DETAIL_LEVELS - 1, "objects FAR, XTREME");
+    CHECK(g.object_distance == VIDEO_OBJECT_DISTANCE_FAR && g.object_detail == VIDEO_OBJECT_XTREME, "objects FAR, XTREME");
     CHECK(g.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL && g.object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH, "lighting top, shadows FOGGY HILL (HIGH) (the viewer's fixed shadow)");
     CHECK(g.armour_detail == 1 && g.flash_objects == 1 && g.age == 55, "on / on / the player's AGE (CHEST MOTION), not forced to the top");
     { video_t none; gallery_video_profile(&none, NULL); CHECK(none.age == VIDEO_AGE_DEFAULT, "no player: AGE 30"); }
@@ -631,7 +641,7 @@ int main(void) {
         for (unsigned k = 0; k < VIDEO_WALL_COUNT; k++) { if (video_wall_order[k] == q.reflection_environment) wq = k; if (video_wall_order[k] == g.reflection_environment) wg = k; }
         unsigned sq = 0, sg = 0;   /* the shadow by its cost position (video_shadow_order), not its enum value */
         for (unsigned k = 0; k < VIDEO_SHADOW_MENU; k++) { if (video_shadow_order[k] == q.object_shadows) sq = k; if (video_shadow_order[k] == g.object_shadows) sg = k; }
-        CHECK(g.res_index >= q.res_index && g.draw_distance >= q.draw_distance && g.object_detail >= q.object_detail && g.particles >= q.particles &&
+        CHECK(g.res_index >= q.res_index && video_draw_percent(g.draw_distance) >= video_draw_percent(q.draw_distance) && g.object_detail >= q.object_detail && g.particles >= q.particles &&
               g.flash_objects >= q.flash_objects && g.detail_distance >= q.detail_distance && g.bump_distance >= q.bump_distance && wg >= wq &&
               g.reflection_vehicles >= q.reflection_vehicles && g.reflection_armour >= q.reflection_armour && g.object_lighting >= q.object_lighting &&
               sg >= sq && g.reflection_distance >= q.reflection_distance && g.anti_aliasing >= q.anti_aliasing &&

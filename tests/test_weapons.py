@@ -51,7 +51,7 @@ class HostTests(unittest.TestCase):
 
 
 class Bin:
-    """weapons.bin v9 split into its blocks (tools/assets/export_weapons.py)."""
+    """weapons.bin v10 split into its blocks (tools/assets/export_weapons.py)."""
 
     def __init__(self, path):
         self.data = path.read_bytes()
@@ -62,7 +62,7 @@ class Bin:
         self.vehicle_collision, self.vehicle_collision_damage = vc, (vc0, vc1, vc2)
         self.player_body = player
         d = self.data
-        every = [struct.unpack_from(ex.WEAPON, d, wo + 200 * i) for i in range(nw)]
+        every = [struct.unpack_from(ex.WEAPON, d, wo + 208 * i) for i in range(nw)]
         self.weapons, self.vehicle_weapons = every[:8], every[8:]   # v6: the vehicle weapons follow the eight kinds
         assert nvw == nw - 8
         self.triggers = [d[to + 192 * i: to + 192 * (i + 1)] for i in range(nt)]
@@ -171,7 +171,7 @@ class WeaponsBinTests(unittest.TestCase):
 
     def test_layout(self):
         magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io, npj, nr, po, ro = self.header[:16]
-        self.assertEqual((magic, version, nw, ng), (b"DCWP", 9, 10, 2))          # v6: + the hog gun and the scorpion cannon of the cinematic vehicles; v7: defenses; v8: tints; v9: palettes
+        self.assertEqual((magic, version, nw, ng), (b"DCWP", 10, 10, 2))          # v10: zoom sounds; v6: + the hog gun and the scorpion cannon of the cinematic vehicles; v7: defenses; v8: tints; v9: palettes
         self.assertEqual(len(self.data), self.bin.end)                           # the sixteen blocks follow each other exactly
         self.assertEqual(wo, 144)
         self.assertEqual([w[0] for w in self.weapons], [2136, 1164, 2747, 2512, NONE, NONE, NONE, NONE])   # record index = WPN_* kind
@@ -344,7 +344,7 @@ class WeaponsBinV4Tests(unittest.TestCase):
         self.assertEqual([struct.calcsize(f) for f in (ex.DIFFICULTY, ex.AIFIRE, ex.DAMAGE, ex.PROJDMG, ex.BODY)], [320, 192, 144, 4, 512])
         self.assertEqual((len(b.aifire), len(b.variants), len(b.projdmg), len(b.projectiles)), (14, 14, 10, 10))
         self.assertEqual((len(b.damages), len(b.bodies), b.player_body), (20, 6, 5))   # 8 of the projectiles, 8 more: the melee jpt!s, 3 the vehicle projectiles and the run-over (v6)
-        self.assertEqual(ex.VERSION, 9)
+        self.assertEqual(ex.VERSION, 10)
         self.assertEqual([struct.calcsize(f) for f in (ex.MELEE, ex.MELEE_MATERIALS)], [40, 132])
 
     def test_difficulty_rows(self):
@@ -767,7 +767,7 @@ class AllMapsTests(unittest.TestCase):
         for path in paths:
             b = Bin(path)
             name = path.parent.name
-            self.assertEqual(b.header[1], 9, name)
+            self.assertEqual(b.header[1], 10, name)
             self.assertEqual(b.header[2], 8 + len(b.vehicle_weapons), name)
             self.assertEqual(len(b.data), b.end, name)
             self.assertEqual([w[0] != NONE for w in b.weapons[:4]], [True] * 4, name)

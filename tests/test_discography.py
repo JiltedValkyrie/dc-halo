@@ -61,10 +61,10 @@ class Pins(unittest.TestCase):
         spec.loader.exec_module(om)
         table = read("src/discography.h")
         for name, (wav, dcm, title) in om.SONGS.items():
-            self.assertIn(f'{{ "{title}", DISCOG_OUTPOST_CREDIT, "", "/cd/{dcm}"', table, name)
+            self.assertIn(f'{{ "{title}", "", "Jilted Valkyrie", "/cd/{dcm}"', table, name)
         self.assertEqual([v[2] for v in om.SONGS.values()], ["A ROOM WITH A DOOR", "HOLD THE DOOR", "THE WELD GIVES WAY", "THE LONG WATCH"])
-        self.assertIn('{ "OUTPOST", "Jilted Valkyrie",', table)
-        self.assertIn('#define DISCOG_OUTPOST_CREDIT "Copyright (c) 2026 Jilted Valkyrie"', table)   # her credit as she gives it
+        self.assertIn('{ "DC EVOLVED", "",', table)   # one album now (her ruling 2026-10-28)
+        self.assertNotIn("Copyright", table)   # no credit line on her songs: the artist name only
         self.assertEqual(om.DCM_RATE, 22050)   # what fits disc 2 (docs/AUDIO.md "OUTPOST songs and FIREFIGHT's fight music")
 
     def test_config_keys_carry_no_path(self):
@@ -109,7 +109,7 @@ class DiscAndDocs(unittest.TestCase):
 
     def test_credits_name_both_artists(self):
         text = read("src/credits_text.c")
-        self.assertIn('H("Music"), N("Jilted Valkyrie"), N("X@GrimfelOfficial"), B,', text)
+        self.assertIn('H("Music"), N("Jilted Valkyrie"), N("Grimfel"), B,', text)
 
     def test_the_unlockable_track_is_an_easter_egg_kept_out_of_the_docs(self):
         header, main_c = read("src/discography.h"), read("src/main.c")
@@ -125,7 +125,7 @@ class DiscAndDocs(unittest.TestCase):
         readme, controls, layout = read("docs/GAME_GUIDE.md"), read("docs/CONTROLS.md"), read("docs/MENU_LAYOUT.md")
         for text in (readme, controls, layout):
             self.assertIn("DISCOGRAPHY", text)
-        for word in ("PLAY ALL", "LOOP 1", "LOOP ALL", "Marty O'Donnell", "No God Amongst Men", "X@GrimfelOfficial", "Copyright (c) 2026 Jilted Valkyrie",
+        for word in ("PLAY ALL", "LOOP 1", "LOOP ALL", "Marty O'Donnell", "No God Amongst Men", "Grimfel", "DC EVOLVED",
                      "A ROOM WITH A DOOR", "HOLD THE DOOR", "THE WELD GIVES WAY", "THE LONG WATCH"):
             self.assertIn(word, readme)
         draw = read("src/menu_draw.c")

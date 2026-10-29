@@ -1,0 +1,3 @@
+[console_scripts]
+cc = ccshim:main
+gcc = ccshim:main

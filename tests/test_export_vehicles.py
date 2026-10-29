@@ -181,7 +181,8 @@ class FormatTests(unittest.TestCase):
         self.assertIn("--vehicle-lod", steps["models"])
         self.assertIn("--vehicles", steps["anims"])
         order = list(steps)
-        self.assertEqual(order[order.index("anims") + 1], "vehicles")
+        self.assertLess(order.index("anims"), order.index("vehicles"))   # anims-ff (an OUTPOST contract map, build_map.ANIMS_FF_MAPS) may sit between them
+        self.assertIn("--vehicles", steps["anims-ff"])   # the whole-graph copy carries the vehicle rows too
         self.assertLess(order.index("models"), order.index("vehicles"))
         self.assertLess(order.index("bsp"), order.index("vehicles"))
         for name in ("d20", "c20"):   # b40 has vehicles since 9c P5a

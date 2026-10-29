@@ -407,5 +407,25 @@ class ConverterRules(unittest.TestCase):
         self.assertIn("t.path.startswith(PLAYER_BIPEDS)", main)
 
 
+class AnimsStepArguments(unittest.TestCase):
+    """build_map.py's anims step (no assets needed): only a FIREFIGHT host's campaign pak takes the safe body trim; a contract map (ANIMS_FF_MAPS)
+    keeps the actor trim but its campaign pak stays lean, because firefight mode reads anims_ff.pak (level.c open_anims) for it."""
+
+    def test_only_a_host_campaign_pak_takes_the_safe_body_trim(self):
+        import build_map as bm
+        for name in bm.FIREFIGHT_HOSTS:
+            self.assertIn("--body-trim-safe", bm.steps(name)["anims"], name)
+            self.assertIn("--actor-trim-ff", bm.steps(name)["anims"], name)
+        for name in bm.OUTPOST_CONTRACT_MAPS:
+            if name in bm.FIREFIGHT_HOSTS:
+                continue
+            anims = bm.steps(name)["anims"]
+            self.assertNotIn("--body-trim-safe", anims, name)
+            self.assertIn("--actor-trim-ff", anims, name)
+            self.assertIn("--body-trim-safe", bm.steps(name)["anims-ff"], name)   # the whole copy keeps the walk clips
+        # a10 is in ANIMS_FF_MAPS, so it gets --actor-trim-ff, a no-op there (convert_anims ACTOR_TRIM_MAPS leaves a10 out); its pak stays byte for byte
+        self.assertNotIn("--body-trim-safe", bm.steps("a10")["anims"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,7 +1,12 @@
 #include "settings.h"
 #include <string.h>
 
-#define VERSION 38   /* (2026-10-25, no version step, bytes unchanged: the OBJECT SHADOWS menu lost CALIBUR (LOW) and the WORLD SERIES (LOW) / (HIGH) values; a saved 5, 6, 7 reads CALIBUR (13, the former CALIBUR (HIGH)) and 11, 14 read WORLD SERIES (12, the former COLOUR) through menu.c video_shadow_kept, which menu_sanitize applies on every load, so no save can hold a removed value and an older build reads the stored byte as the value it always was.)
+#define VERSION 39   /* v39 (user 2026-10-28): DRAW DISTANCE value DYNAMIC (byte 304 = 101; see draw_byte), the Balanced, Fidelity and Xtreme presets use it. Bytes unchanged. A save of v38 or older that is exactly Balanced, Fidelity or Xtreme with 90% takes DYNAMIC (settings_unpack); any other 90% is a choice and stays. An older build reads 101 as past the last step and clamps it to 100%.
+                      * Also v39 (user 2026-10-28): OBJECT DETAIL (byte 305) gains DYNAMIC as value 0 (menu.h VIDEO_OBJECT_*: the Balanced tier + level.c FRAME FAR); LOW / MEDIUM / HIGH /
+                      * SUPER HIGH move from 0..3 to 1..4. settings_unpack reads a v38-or-older byte N as N + 1 before every older step (those steps and the v9 table compare new values),
+                      * saved_preset_match reads an explicit MEDIUM as the Balanced preset's DYNAMIC, and once: a save that is exactly the old Balanced preset takes DYNAMIC; any hand-picked
+                      * value keeps its meaning (old N -> N + 1). CUTSCENE DETAIL keeps the tiers 0..3.
+                      * (2026-10-25, no version step, bytes unchanged: the OBJECT SHADOWS menu lost CALIBUR (LOW) and the WORLD SERIES (LOW) / (HIGH) values; a saved 5, 6, 7 reads CALIBUR (13, the former CALIBUR (HIGH)) and 11, 14 read WORLD SERIES (12, the former COLOUR) through menu.c video_shadow_kept, which menu_sanitize applies on every load, so no save can hold a removed value and an older build reads the stored byte as the value it always was.)
                       * (2026-10-23, no version step: a save whose CLASSIC map is still exactly the old default, face buttons looking and the D-pad the action diamond, loads the swapped default; a remapped one is kept, see settings_unpack.)
                       * v38 (user 2026-10-22; v36 was reserved for it, 47's Balanced took v37): AGE 0..99 (0 = OFF) in its own byte 320 (the blob grows from 320 to 321 bytes: a VMU file is 512 byte
                       * blocks, so it stays one block); it replaces v35's CHEST MOTION OFF / NORMAL / HIGH (bits 1-2 of byte 319): v35-37 OFF -> 0, NORMAL -> 30 (the default), HIGH -> 99;
@@ -41,19 +46,32 @@ _Static_assert(VIDEO_MORE_AT + 16 <= SETTINGS_SIZE, "video options past the blob
 /* Byte 304, DRAW DISTANCE: the percent, 30 (v27; 50 before) to 100 in steps of 5. Saves before the 5% steps held the index of 60 / 80 / 100% (0, 1, 2),
  * which no percent can be, so either reads without a version step. Anything else reads past the last step (menu_sanitize clamps it). */
 static uint8_t draw_byte(int index) {
+    if (index == VIDEO_DRAW_DYNAMIC) return 101;   /* v39: past 100%, which no percent can be */
     return (uint8_t)(VIDEO_DRAW_PERCENT_MIN + 5 * index);
 }
 
 static int draw_index(uint8_t b) {
     if (b <= 2) return VIDEO_DRAW_60 + 4 * b;   /* 60 / 80 / 100% */
     if (b >= VIDEO_DRAW_PERCENT_MIN && b <= 100) return VIDEO_DRAW_INDEX(b);
-    return VIDEO_DRAW_COUNT;
+    if (b == 101) return VIDEO_DRAW_DYNAMIC;
+    return VIDEO_DRAW_VALUES;
 }
 
 /* Before CUTSCENE DETAIL existed, preset matching must also recognize the
  * previous draw distances while the other settings migrations run. */
+/* The OBJECT DETAIL each preset stored through v38 (all three upper presets had 90% draw distance): Performance LOW, Balanced MEDIUM, Fidelity HIGH, Xtreme SUPER HIGH. */
+static const uint8_t v38_object[VIDEO_PRESETS] = { VIDEO_OBJECT_PERFORMANCE, VIDEO_OBJECT_BALANCED, VIDEO_OBJECT_FIDELITY, VIDEO_OBJECT_XTREME };
 static int saved_preset_match(const video_t *v, int ignore_res) {
     int p = video_preset_match(v, ignore_res);
+    if (p == VIDEO_PRESET_CUSTOM) {   /* v39: a v38 Balanced, Fidelity or Xtreme (draw 90%, OBJECT DETAIL MEDIUM / HIGH / SUPER HIGH) is still that preset for the older steps */
+        for (int i = VIDEO_PRESET_DEFAULT; i < VIDEO_PRESETS; i++) {
+            if ((v->draw_distance != VIDEO_DRAW_INDEX(90) && v->draw_distance != video_presets[i].draw_distance) || v->object_detail != v38_object[i]) continue;   /* the draw distance may already be today's */
+            video_t w = *v;
+            w.draw_distance = video_presets[i].draw_distance;
+            w.object_detail = video_presets[i].object_detail;
+            if (video_preset_match(&w, ignore_res) == i) return i;
+        }
+    }
     if (p != VIDEO_PRESET_CUSTOM || v->cutscene_detail != VIDEO_CUT_ANY) return p;
     static const int old_draw[VIDEO_PRESETS] = { 30, 40, 75, 90 };
     for (int i = 0; i < VIDEO_PRESETS; i++) {
@@ -68,12 +86,12 @@ static int saved_preset_match(const video_t *v, int ignore_res) {
 static int saved_preset_of(const video_t *v) { return saved_preset_match(v, 0); }
 
 /* Version 9 was the three-tier table before Fidelity became the middle tier and Xtreme inherited the old maximum tier. Exact old
- * presets migrate as presets; any custom mix is left exactly as the player saved it. */
+ * presets migrate as presets; any custom mix is left exactly as the player saved it. OBJECT DETAIL in v39 menu values (settings_unpack shifts the old byte first). */
 static int video_preset_of_v9(const video_t *v) {
     static const video_preset_t old[3] = {
-        { 0, VIDEO_DRAW_60, 0, 0, 0, 0, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0, VIDEO_AA_OFF, 0, 0, 0, 0 },   /* vehicle particles, anti-aliasing, object distance and armour detail: not compared (version 9 had none) */
-        { 1, VIDEO_DRAW_60, 1, 1, 1, 3, 2, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_LIGHTMAP, 2, 2, VIDEO_AA_OFF, 0, 0, 0, 0 },
-        { 1, VIDEO_DRAW_COUNT - 1, 2, 2, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 3, VIDEO_AA_OFF, 0, 0, 0, 0 },
+        { 0, VIDEO_DRAW_60, VIDEO_OBJECT_PERFORMANCE, 0, 0, 0, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0, VIDEO_AA_OFF, 0, 0, 0, 0, 0 },   /* vehicle particles, anti-aliasing, object distance and armour detail: not compared (version 9 had none) */
+        { 1, VIDEO_DRAW_60, VIDEO_OBJECT_BALANCED, 1, 1, 3, 2, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_LIGHTMAP, 2, 2, VIDEO_AA_OFF, 0, 0, 0, 0, 0 },
+        { 1, VIDEO_DRAW_COUNT - 1, VIDEO_OBJECT_FIDELITY, 2, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 3, VIDEO_AA_OFF, 0, 0, 0, 0, 0 },
     };
     for (int p = 0; p < 3; p++) {
         const video_preset_t *q = &old[p];
@@ -172,10 +190,10 @@ static int preset_of_v18(const video_t *v) {
     return VIDEO_PRESET_CUSTOM;
 }
 
-/* The preset a pre-v15 save matches: OBJECT DETAIL had three levels and the Xtreme preset stored FIDELITY (2); XTREME (3) is new. */
+/* The preset a pre-v15 save matches: OBJECT DETAIL had three levels and the Xtreme preset stored FIDELITY (old 2, v39 value 3); XTREME is new. */
 static int preset_of_v14(const video_t *v) {
     video_t w = *v;
-    if (w.object_detail == 2) {
+    if (w.object_detail == VIDEO_OBJECT_FIDELITY) {
         w.object_detail = video_presets[VIDEO_PRESET_XTREME].object_detail;
         if (preset_of_v18(&w) == VIDEO_PRESET_XTREME) return VIDEO_PRESET_XTREME;
     }
@@ -247,7 +265,7 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[VIDEO_MORE_AT + 12] = (uint8_t)m->video.object_shadows;
     out[VIDEO_MORE_AT + 13] = (uint8_t)m->video.reflection_distance;
     out[VIDEO_MORE_AT + 14] = (uint8_t)m->video.object_distance;
-    out[VIDEO_MORE_AT + 15] = (uint8_t)((m->video.armour_detail != 0) | ((m->video.vehicle_particles >= 0 && m->video.vehicle_particles < VIDEO_VEHICLE_PARTICLE_COUNT ? m->video.vehicle_particles + 1 : 0) & 15) << 3 | (m->video.frame_rate != 0) << 7);   /* bits 3-6: VEHICLE PARTICLES + 1 */
+    out[VIDEO_MORE_AT + 15] = (uint8_t)((m->video.armour_detail != 0) | ((m->video.vehicle_particles >= 0 && m->video.vehicle_particles < VIDEO_VEHICLE_PARTICLE_COUNT ? m->video.vehicle_particles + 1 : 0) & 15) << 3 | (m->video.frame_rate != 0) << 7 | (m->video.far_props != 0) << 1);   /* bits 3-6: VEHICLE PARTICLES + 1; bit 1: FAR PROPS (v39; v30-37 held AGE here, v38 nothing) */
     out[SETTINGS_SIZE_V35] = (uint8_t)(m->video.age < 0 ? 0 : m->video.age > VIDEO_AGE_MAX ? VIDEO_AGE_MAX : m->video.age);   /* v38: AGE */
     /* Byte 321 (no version step; a 321 byte v38 save lacks it and loads as no unlocks, 100 % rumble): bits 0-4 the unlocks and flags (menu.h MENU_UNLOCK_* / MENU_FLAG_*: 1 H2 CHIEF found,
      * 2 control scheme asked, 4 MASTER CHIEF choice, 8 shadow presets ran, 16 DRAW30 ran; MENU_UNLOCK_MASK), bits 5-7 RUMBLE STRENGTH index + 1 (MENU_RUMBLE_SHIFT; 0 never set = 100 %). */
@@ -293,9 +311,11 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     m->debug_info = data[13];
     if (version >= 3) {   /* older saves leave the video options as they were (menu_init: the defaults) */
         m->video.cutscene_detail = VIDEO_CUT_ANY;   /* likewise, resolved after VEHICLE PARTICLES */
+        m->video.far_props = 0;   /* FAR PROPS: read from byte 319 bit 1 of a v39 save only */
         m->video.vehicle_particles = VIDEO_VEH_ANY;   /* the wildcard until the end of this function: every migration below asks "was this save a preset" and the byte is read last */
         m->video.draw_distance = draw_index(data[VIDEO_MORE_AT + 0]);
         m->video.object_detail = data[VIDEO_MORE_AT + 1];
+        if (version < 39 && m->video.object_detail < VIDEO_DETAIL_LEVELS) m->video.object_detail++;   /* v39: DYNAMIC took value 0, the four tiers moved up one; every step below compares v39 values */
         m->video.particles = data[VIDEO_MORE_AT + 2];
         m->video.flash_objects = data[VIDEO_MORE_AT + 3];
         m->video.detail_distance = data[VIDEO_MORE_AT + 4];
@@ -309,7 +329,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
             m->video.reflection_armour = data[VIDEO_MORE_AT + 8];
         } else if (version >= 6) {   /* quality OFF / BASIC / FULL and three target toggles -> a level per target */
             int q = data[VIDEO_MORE_AT + 6], env = data[VIDEO_MORE_AT + 8], veh = data[VIDEO_MORE_AT + 9], arm = data[VIDEO_MORE_AT + 10];
-            int detail = m->video.object_detail;   /* the visor tessellation used to follow OBJECT DETAIL */
+            int detail = video_object_tier(m->video.object_detail);   /* the visor tessellation used to follow OBJECT DETAIL (its tier 0..2 then) */
             old_quality = q;
             old_preset_reflections = env && veh && arm;
             m->video.reflection_environment = q == 2 && env ? VIDEO_REFL_FULL : VIDEO_REFL_OFF;
@@ -327,6 +347,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
             m->video.object_distance = data[VIDEO_MORE_AT + 14];
         if (version >= 19) {
             m->video.armour_detail = data[VIDEO_MORE_AT + 15] & 1;
+            m->video.far_props = version >= 39 ? (data[VIDEO_MORE_AT + 15] >> 1) & 1 : 0;   /* FAR PROPS (user 2026-10-29): an older save, whose bit 1 was AGE, is OFF */
             m->video.frame_rate = version >= 34 ? (data[VIDEO_MORE_AT + 15] >> 7) & 1 : VIDEO_FPS_CAP30;   /* before v34 the bit did not exist: 30 CAP */
             m->video.age = version >= 38 ? data[SETTINGS_SIZE_V35]   /* its own byte */
                          : version >= 35 ? (((data[VIDEO_MORE_AT + 15] >> 1) & 3) == 0 ? VIDEO_AGE_OFF : ((data[VIDEO_MORE_AT + 15] >> 1) & 3) == 1 ? VIDEO_AGE_DEFAULT : VIDEO_AGE_MAX)   /* v35 OFF -> 0 / NORMAL -> 30 / HIGH -> 99 */
@@ -500,6 +521,16 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
             if (saved_preset_of(&w) == VIDEO_PRESET_DEFAULT) m->video = w;
         }
     }
+    if (version < 39) {   /* v39, once (user 2026-10-28): exactly the v38 Balanced takes DYNAMIC draw distance and DYNAMIC object detail, the v38 Fidelity keeps 90% and takes DYNAMIC object
+                           * detail, the v38 Xtreme takes 100%; Performance is unchanged; a hand-picked mix keeps its values */
+        for (int i = VIDEO_PRESET_DEFAULT; i < VIDEO_PRESETS; i++) {
+            if ((m->video.draw_distance != VIDEO_DRAW_INDEX(90) && m->video.draw_distance != video_presets[i].draw_distance) || m->video.object_detail != v38_object[i]) continue;
+            video_t w = m->video;
+            w.draw_distance = video_presets[i].draw_distance;
+            w.object_detail = video_presets[i].object_detail;
+            if (video_preset_match(&w, 1) == i) { m->video.draw_distance = w.draw_distance; m->video.object_detail = w.object_detail; break; }
+        }
+    }
     if (!(m->unlocks & (int)MENU_FLAG_DRAW30)) {   /* 2026-10-25, once (byte 321, no version step): a save that was exactly Performance but for DRAW DISTANCE 50% takes the preset's 30%; any other mix keeps its percent */
         video_t w = m->video;
         if (w.draw_distance == VIDEO_DRAW_INDEX(50)) {
@@ -537,7 +568,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         const int stored = version >= 38 && size >= 324 ? data[SETTINGS_SIZE_V39 + 1] >> 5 : 0;
         if (stored >= 1 && stored <= VIDEO_DETAIL_LEVELS) m->video.cutscene_detail = stored - 1;
         else {
-            m->video.cutscene_detail = m->video.object_detail;
+            m->video.cutscene_detail = video_object_tier(m->video.object_detail);   /* the tier (0..3), not the OBJECT DETAIL menu value */
             for (int pr = 0; pr < VIDEO_PRESETS; pr++) {
                 video_t w = m->video;
                 w.cutscene_detail = VIDEO_CUT_ANY;

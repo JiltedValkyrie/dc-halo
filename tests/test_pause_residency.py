@@ -70,8 +70,6 @@ static unsigned controls_dc_menu_input(int *have) {
     return input;
 }
 static void controls_dc_service_capture(menu_t *m,unsigned *input) { (void)m;(void)input; }
-static int god_mode_calls;
-static void level_set_god_mode(int enabled) { (void)enabled;god_mode_calls++; }
 static void dialogue_poll(void) { polls++; }
 static int hud_silences;
 static void hud_game_silence(void) { assert(pause_active);hud_silences++; }

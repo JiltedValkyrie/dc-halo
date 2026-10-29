@@ -14,15 +14,15 @@ int main(void) {
     all_present(present);
 
     /* the table: three albums, twelve tracks, exact spellings (her ruling 2026-10-27: Svet Sinteze and AnniH8tion are gone, her four OUTPOST songs came) */
-    CHECK(DISCOG_ALBUMS == 3 && discog_total() == DISCOG_TRACKS && DISCOG_TRACKS == 12);
+    CHECK(DISCOG_ALBUMS == 2 && discog_total() == DISCOG_TRACKS && DISCOG_TRACKS == 12);
     CHECK(strcmp(discog_albums[0].name, "HALO") == 0 && strcmp(discog_albums[0].artist, "Marty O'Donnell") == 0 && discog_albums[0].count == 7);
-    CHECK(strcmp(discog_albums[1].name, "DC EVOLVED") == 0 && discog_albums[1].count == 1);
-    CHECK(strcmp(discog_albums[2].name, "OUTPOST") == 0 && discog_albums[2].count == 4 && strcmp(discog_albums[2].artist, "Jilted Valkyrie") == 0);
-    CHECK(strcmp(discog_track(DISCOG_T_NO_GOD)->title, "No God Amongst Men") == 0 && strcmp(discog_artist(DISCOG_T_NO_GOD), "X@GrimfelOfficial") == 0);
+    CHECK(strcmp(discog_albums[1].name, "DC EVOLVED") == 0 && discog_albums[1].count == 5 && discog_albums[1].artist[0] == 0);   /* one album: her four songs, then the Grimfel song last */
+    CHECK(strcmp(discog_track(DISCOG_T_NO_GOD)->title, "No God Amongst Men") == 0 && strcmp(discog_artist(DISCOG_T_NO_GOD), "Grimfel") == 0 && DISCOG_T_NO_GOD == DISCOG_T_ROOM + 4);
     CHECK(strcmp(discog_track(DISCOG_T_ROOM)->title, "A ROOM WITH A DOOR") == 0 && strcmp(discog_track(DISCOG_T_HOLD)->title, "HOLD THE DOOR") == 0);
     CHECK(strcmp(discog_track(DISCOG_T_WELD)->title, "THE WELD GIVES WAY") == 0 && strcmp(discog_track(DISCOG_T_WATCH)->title, "THE LONG WATCH") == 0);
     CHECK(strcmp(discog_artist(DISCOG_T_HOLD), "Jilted Valkyrie") == 0 && strcmp(discog_artist(DISCOG_T_TITLE), "Marty O'Donnell") == 0);
-    for (int f = DISCOG_T_ROOM; f <= DISCOG_T_WATCH; f++) CHECK(strcmp(discog_track(f)->subtitle, "Copyright (c) 2026 Jilted Valkyrie") == 0);   /* her credit, each track's second line */
+    for (int f = 0; f < discog_total(); f++) CHECK(discog_track(f)->subtitle[0] == 0);   /* no credit line on any track: the artist name is the line */
+    for (int f = DISCOG_T_ROOM; f <= DISCOG_T_WATCH; f++) CHECK(strcmp(discog_artist(f), "Jilted Valkyrie") == 0);
     CHECK(strcmp(discog_track(DISCOG_T_ROOM)->path, "/cd/dce_outpost_opening.dcm") == 0 && strcmp(discog_track(DISCOG_T_WATCH)->path, "/cd/dce_outpost_endtheme.dcm") == 0);
     CHECK(strcmp(discog_track(DISCOG_T_HOLD)->path, "/cd/dce_outpost_covenant.dcm") == 0 && strcmp(discog_track(DISCOG_T_WELD)->path, "/cd/dce_outpost_flood.dcm") == 0);
     CHECK(strcmp(discog_track(DISCOG_T_CREDITS)->title, "CREDITS") == 0 && strcmp(discog_track(DISCOG_T_TITLE)->path, "/cd/music.dat") == 0);
@@ -33,7 +33,7 @@ int main(void) {
         for (int g = f + 1; g < discog_total(); g++) CHECK(strcmp(discog_track(f)->path, discog_track(g)->path) != 0);
     }
     CHECK(discog_flat(0, 7) == -1 && discog_flat(3, 0) == -1 && discog_flat(-1, 0) == -1 && discog_track(discog_total()) == 0 && discog_track(-1) == 0);
-    CHECK(discog_flat(2, 0) == DISCOG_T_ROOM && discog_flat(1, 0) == DISCOG_T_NO_GOD);
+    CHECK(discog_flat(1, 0) == DISCOG_T_ROOM && discog_flat(1, 4) == DISCOG_T_NO_GOD);
     CHECK(discog_campaign_tag(DISCOG_T_NO_GOD) == DISCOG_TAG_NO_GOD && discog_campaign_tag(DISCOG_T_HOLD) == DISCOG_TAG_COVENANT && discog_campaign_tag(DISCOG_T_WELD) == DISCOG_TAG_FLOOD
           && discog_campaign_tag(DISCOG_T_ROOM) == 0 && discog_campaign_tag(DISCOG_T_WATCH) == 0 && discog_campaign_tag(DISCOG_T_TITLE) == 0 && discog_campaign_tag(99) == 0);
     CHECK(DISCOG_TAG_NO_GOD == 0xFFF2u && DISCOG_TAG_COVENANT == 0xFFF4u && DISCOG_TAG_FLOOD == 0xFFF5u && DISCOG_TAG_QUARANTINE == 0xFFF6u);   /* tools/assets/outpost_music.py FIGHT_LOOPS */
@@ -94,13 +94,13 @@ int main(void) {
     p.loop = DP_LOOP_OFF;
 
     /* an album's track walks that album only */
-    discog_play(&p, present, 2, DISCOG_T_ROOM);
-    CHECK(p.scope == 2 && discog_next(&p, present) == DISCOG_T_HOLD && discog_next(&p, present) == DISCOG_T_WELD && discog_next(&p, present) == DISCOG_T_WATCH && discog_next(&p, present) == -1);
+    discog_play(&p, present, 1, DISCOG_T_ROOM);
+    CHECK(p.scope == 1 && discog_next(&p, present) == DISCOG_T_HOLD && discog_next(&p, present) == DISCOG_T_WELD && discog_next(&p, present) == DISCOG_T_WATCH && discog_next(&p, present) == DISCOG_T_NO_GOD && discog_next(&p, present) == -1);
     p.loop = DP_LOOP_ALL;
     CHECK(discog_next(&p, present) == DISCOG_T_ROOM);   /* wraps inside the album, not to HALO */
     p.loop = DP_LOOP_OFF;
     discog_play(&p, present, 1, DISCOG_T_NO_GOD);
-    CHECK(p.scope == 1 && discog_next(&p, present) == -1);   /* DC EVOLVED: one track now */
+    CHECK(p.scope == 1 && discog_next(&p, present) == -1);   /* DC EVOLVED: the Grimfel song is its last track */
     p.loop = DP_LOOP_OFF;
     discog_play(&p, present, 0, DISCOG_T_H2_THEME);
     CHECK(discog_next(&p, present) == -1);   /* the HALO album ends at its last track, the next flat number is another album's */
@@ -154,8 +154,8 @@ int main(void) {
     some[DISCOG_T_WELD] = 1;
     CHECK(discog_play(&p, some, -1, DISCOG_T_NIGHT) == -1);
     CHECK(discog_play_all(&p, some) == 0 && p.flat == DISCOG_T_TITLE);
-    CHECK(discog_next(&p, some) == DISCOG_T_NO_GOD && discog_next(&p, some) == DISCOG_T_WELD && discog_next(&p, some) == -1);
-    CHECK(discog_back(&p, some) == DISCOG_T_NO_GOD);   /* at 0 ms: the one before, skipping the absent tracks between */
+    CHECK(discog_next(&p, some) == DISCOG_T_WELD && discog_next(&p, some) == DISCOG_T_NO_GOD && discog_next(&p, some) == -1);
+    CHECK(discog_back(&p, some) == DISCOG_T_WELD);   /* at 0 ms: the one before, skipping the absent tracks between */
     CHECK(discog_back(&p, some) == DISCOG_T_TITLE);
     memset(some, 0, sizeof(some));
     some[DISCOG_T_WATCH] = 1;

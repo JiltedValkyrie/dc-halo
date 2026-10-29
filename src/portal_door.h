@@ -25,6 +25,7 @@
 #define PORTAL_DOOR_MIN_POINTS 24                                   /* fewer interior samples: the portal is a sliver, not gated */
 #define PORTAL_DOOR_MARGIN 0.02f                                    /* wu: samples closer than this to a portal edge are not counted (the door meets the frame there) */
 #define PORTAL_DOOR_PLANE 0.2f                                      /* wu: only triangles within this of the portal plane count as the door (a10 doors sit 0.05 to 0.15 off it) */
+#define PORTAL_DOOR_PLANE_BLAST 0.35f                               /* wu: the same for a glass_ok door: the a10 blast doors sit 0.10 to 0.29 behind their portal (recessed in the frame) */
 #define PORTAL_DOOR_COVER 0.995f                                    /* share of samples every geometry must cover, from each side */
 #define PORTAL_DOOR_NEAR 0.8f                                       /* wu: the machine origin to the portal centroid */
 #define PORTAL_DOOR_EYE 0.5f                                        /* wu: the eye this close to the portal's box: always flood */
@@ -131,7 +132,7 @@ static inline void portal_door_bounds(const float *pv, uint32_t n, float lo[3], 
  * shader not two sided), so a triangle blocks the view from the side it faces only; otherwise from both. Only triangles within
  * PORTAL_DOOR_PLANE of the portal plane count (a door is a slab in the portal). Cost: the cells under each triangle's box. */
 static inline void portal_door_grid_cover(portal_door_grid_t *g, const float pos[3], const float r[9], float scale, const uint8_t *vertices,
-                                          uint32_t vcount, const uint8_t *idx, uint32_t icount, int culled) {
+                                          uint32_t vcount, const uint8_t *idx, uint32_t icount, int culled, float plane) {
     shz_vec3_t o = portal_door_v3(g->o), u = portal_door_v3(g->u), v = portal_door_v3(g->v), nrm = portal_door_v3(g->n);
     shz_vec3_t row0 = portal_door_v3(r), row1 = portal_door_v3(r + 3), row2 = portal_door_v3(r + 6), at = portal_door_v3(pos);
     for (uint32_t t = 0; t + 3 <= icount; t += 3) {
@@ -148,7 +149,7 @@ static inline void portal_door_grid_cover(portal_door_grid_t *g, const float pos
             shz_vec3_t d = shz_vec3_sub(w, o);
             c[k][0] = shz_vec3_dot(d, u);
             c[k][1] = shz_vec3_dot(d, v);
-            near_plane &= fabsf(shz_vec3_dot(d, nrm)) <= PORTAL_DOOR_PLANE;
+            near_plane &= fabsf(shz_vec3_dot(d, nrm)) <= plane;
         }
         if (!ok || !near_plane) continue;
         float area2 = (c[1][0] - c[0][0]) * (c[2][1] - c[0][1]) - (c[1][1] - c[0][1]) * (c[2][0] - c[0][0]);
@@ -210,8 +211,8 @@ static inline int portal_door_mesh_opaque(const portal_door_mesh_t *m) {
 }
 
 /* 1 when the placed model stops every view through the portal, from either side, whichever of its geometries (LODs) is drawn. */
-static inline int portal_door_mesh_covers(const portal_door_mesh_t *m, portal_door_grid_t *g, const float pos[3], const float r[9], float scale) {
-    if (!portal_door_mesh_opaque(m)) return 0;
+static inline int portal_door_mesh_covers(const portal_door_mesh_t *m, portal_door_grid_t *g, const float pos[3], const float r[9], float scale, int glass_ok) {
+    if (!glass_ok && !portal_door_mesh_opaque(m)) return 0;
     uint32_t need = (uint32_t)ceilf((float)g->points * PORTAL_DOOR_COVER);
     for (uint32_t gi = 0; gi < m->geoms; gi++) {
         uint16_t first, count;
@@ -237,7 +238,7 @@ static inline int portal_door_mesh_covers(const portal_door_mesh_t *m, portal_do
             memcpy(&shader_flags, m->d + m->off[4] + (size_t)shader * PORTAL_DOOR_SHADER_STRIDE + 12, 4);
             int culled = m->version >= 1 && !(shader_flags & 1u);
             portal_door_grid_cover(g, pos, r, scale, m->d + m->off[7] + (size_t)first_vertex * PORTAL_DOOR_VERTEX_STRIDE, vertex_count,
-                                   m->d + m->off[8] + (size_t)first_index * 2, index_count, culled);
+                                   m->d + m->off[8] + (size_t)first_index * 2, index_count, culled, glass_ok ? PORTAL_DOOR_PLANE_BLAST : PORTAL_DOOR_PLANE);
             tris += index_count / 3;
         }
         if (!tris || portal_door_grid_covered(g, 0) < need || portal_door_grid_covered(g, 1) < need) return 0;
@@ -246,7 +247,8 @@ static inline int portal_door_mesh_covers(const portal_door_mesh_t *m, portal_do
 }
 
 /* A door machine placement the BSP load found (level.c portal_doors_build): its model blob and placement. */
-typedef struct { const uint8_t *model; float pos[3], r[9], scale; int32_t id; } portal_door_cand_t;
+/* glass_ok (her ruling 2026-10-28, the a10 blast doors): the door gates although a shader is not opaque (its window); its glass triangles cover like the rest. 0: every shader must be opaque. */
+typedef struct { const uint8_t *model; float pos[3], r[9], scale; int32_t id; uint8_t glass_ok; } portal_door_cand_t;
 
 /* The covering door of one portal: of the candidates whose origin lies within PORTAL_DOOR_NEAR of the portal centroid the nearest whose model
  * covers the polygon (portal_door_mesh_covers); its id, or -1. The caller still decides at run time whether that door is shut. */
@@ -265,7 +267,7 @@ static inline int32_t portal_door_pick(const float *pv, uint32_t n, const float 
             if (!portal_door_grid_init(&grid, pv, n)) return -1;
             ready = 1;
         }
-        if (!portal_door_mesh_covers(&mesh, &grid, cand[i].pos, cand[i].r, cand[i].scale)) continue;
+        if (!portal_door_mesh_covers(&mesh, &grid, cand[i].pos, cand[i].r, cand[i].scale, cand[i].glass_ok)) continue;
         best = cand[i].id;
         best_d2 = d2;
     }

@@ -24,14 +24,13 @@ typedef struct {
     int count;
 } discog_album_t;
 
-#define DISCOG_ALBUMS 3
+#define DISCOG_ALBUMS 2
 #define DISCOG_MAX_TRACKS 16   /* the flat list of every track of every album; the table asserts it */
 
 /* Flat track numbers (album by album, in table order): the order of the arrays below. */
 enum {
     DISCOG_T_TITLE, DISCOG_T_OPENING, DISCOG_T_NIGHT, DISCOG_T_MAW, DISCOG_T_ENDING, DISCOG_T_CREDITS, DISCOG_T_H2_THEME,   /* HALO */
-    DISCOG_T_NO_GOD,                                                                                     /* DC EVOLVED */
-    DISCOG_T_ROOM, DISCOG_T_HOLD, DISCOG_T_WELD, DISCOG_T_WATCH,                                         /* OUTPOST */
+    DISCOG_T_ROOM, DISCOG_T_HOLD, DISCOG_T_WELD, DISCOG_T_WATCH, DISCOG_T_NO_GOD,                        /* DC EVOLVED: her four songs, then the Grimfel song last */
     DISCOG_TRACKS
 };
 _Static_assert(DISCOG_TRACKS <= DISCOG_MAX_TRACKS, "DISCOG_MAX_TRACKS");
@@ -54,22 +53,18 @@ static const discog_track_t discog_halo_tracks[] = {
     { "CREDITS", "", "Marty O'Donnell", "/cd/credits.dcm", 0, 0 },
     { "HALO 2 THEME", "", "", "/cd/gallery_h2theme.dcm", 0, DISCOG_UNLOCK_H2_CHIEF },   /* the viewer's file (tools/extract-h2-music.py): one copy on the disc */
 };
+/* DC EVOLVED (one album, her ruling 2026-10-28: the two non-Halo albums are merged): her four songs in their order, then the Grimfel song last. Each track carries its artist name
+ * on the artist line, and no credit line (the second line is empty). */
 static const discog_track_t discog_evolved_tracks[] = {
-    { "No God Amongst Men", "", "X@GrimfelOfficial", "/cd/dce_no_god_amongst_men.dcm", DISCOG_TAG_NO_GOD, 0 },
-};
-/* OUTPOST: her own four songs (22050 Hz stereo DCM2; the story reader plays A ROOM WITH A DOOR and THE LONG WATCH from the same files, src/outpost_reader_music.h). The album's
- * artist is her name, as the other albums' are; each track's second line is her credit as she gives it (the card wraps a long artist line between words, the list row does not). */
-#define DISCOG_OUTPOST_CREDIT "Copyright (c) 2026 Jilted Valkyrie"
-static const discog_track_t discog_outpost_tracks[] = {
-    { "A ROOM WITH A DOOR", DISCOG_OUTPOST_CREDIT, "", "/cd/dce_outpost_opening.dcm", 0, 0 },
-    { "HOLD THE DOOR", DISCOG_OUTPOST_CREDIT, "", "/cd/dce_outpost_covenant.dcm", DISCOG_TAG_COVENANT, 0 },
-    { "THE WELD GIVES WAY", DISCOG_OUTPOST_CREDIT, "", "/cd/dce_outpost_flood.dcm", DISCOG_TAG_FLOOD, 0 },
-    { "THE LONG WATCH", DISCOG_OUTPOST_CREDIT, "", "/cd/dce_outpost_endtheme.dcm", 0, 0 },
+    { "A ROOM WITH A DOOR", "", "Jilted Valkyrie", "/cd/dce_outpost_opening.dcm", 0, 0 },
+    { "HOLD THE DOOR", "", "Jilted Valkyrie", "/cd/dce_outpost_covenant.dcm", DISCOG_TAG_COVENANT, 0 },
+    { "THE WELD GIVES WAY", "", "Jilted Valkyrie", "/cd/dce_outpost_flood.dcm", DISCOG_TAG_FLOOD, 0 },
+    { "THE LONG WATCH", "", "Jilted Valkyrie", "/cd/dce_outpost_endtheme.dcm", 0, 0 },
+    { "No God Amongst Men", "", "Grimfel", "/cd/dce_no_god_amongst_men.dcm", DISCOG_TAG_NO_GOD, 0 },
 };
 static const discog_album_t discog_albums[DISCOG_ALBUMS] = {
     { "HALO", "Marty O'Donnell", discog_halo_tracks, (int)(sizeof(discog_halo_tracks) / sizeof(discog_halo_tracks[0])) },
     { "DC EVOLVED", "", discog_evolved_tracks, (int)(sizeof(discog_evolved_tracks) / sizeof(discog_evolved_tracks[0])) },
-    { "OUTPOST", "Jilted Valkyrie", discog_outpost_tracks, (int)(sizeof(discog_outpost_tracks) / sizeof(discog_outpost_tracks[0])) },
 };
 
 static inline int discog_total(void) {

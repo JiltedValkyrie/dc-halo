@@ -56,7 +56,7 @@ class WiringTests(unittest.TestCase):
         rule = body.index("placement_lod_mode(&lod_in)")
         self.assertLess(body.index("mode = impostor_choose(&choice)"), rule)
         self.assertLess(body.index("vehicle_lod(&vehicle_defs.types"), rule)    # vehicles too
-        self.assertLess(body.index("scenery_low_by_option[scenery_option]"), rule)
+        self.assertLess(body.index("scenery_low_line()"), rule)   # the far scenery low line (level.c scenery_low_line, the table moved there with DYNAMIC draw distance)
         self.assertLess(rule, body.index("impostor_camera_inside(pl->r"))         # the hollow-model fix still wins
         self.assertLess(rule, body.index("if (mode == IMPOSTOR_DRAW_CARD)"))
 

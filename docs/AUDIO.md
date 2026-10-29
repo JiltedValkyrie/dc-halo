@@ -1074,7 +1074,7 @@ files for it (no stale `dialog.bin` / `cutscene.bin`). Running it again first re
 Her ruling 2026-10-27: her four songs (`import/music`, or the folder `OUTPOST_MUSIC_DIR` names) replace the fight music; Svet Sinteze and AnniH8tion leave the fights, the DISCOGRAPHY
 and the discs; No God Amongst Men stays for TERMINUS. DEPARTURE, not OpenCE (OpenCE has no OUTPOST, no FIREFIGHT and no music player). `tools/assets/outpost_music.py` makes:
 
-* **The stream files** (DISCOGRAPHY album OUTPOST, artist Jilted Valkyrie, each track's second line "Copyright (c) 2026 Jilted Valkyrie"; and the story reader): DCM2 PCM16 stereo **22050 Hz**, loop byte 0, in `assets_build/menu`.
+* **The stream files** (DISCOGRAPHY album DC EVOLVED, artist Jilted Valkyrie on each track; and the story reader): DCM2 PCM16 stereo **22050 Hz**, loop byte 0, in `assets_build/menu`.
   | song | file | length | bytes | sectors | discs |
   |---|---|---|---|---|---|
   | A ROOM WITH A DOOR | `dce_outpost_opening.dcm` | 198.00 s | 17,465,648 | 8,529 | both |
@@ -1289,3 +1289,10 @@ OpenCE source of the inputs: `objects/objects.c` :2362 `object_export_function_v
 * The aiming change is the YAW change of the tick: the port keeps a yaw, not an aiming vector, so a sentinel that only pitches its aim (the campaign sentinels hover and aim in place) does not hum its laser. HYPOTHESIS: the numbers OpenCE's AI would produce are not traced. The flying speed is the actor's velocity: FIREFIGHT's sentinels fly (`firefight_sentinels_tick`), the campaign's hover (speed 0: the engine hums at its lowest pitch, as OpenCE's hovering sentinel's would).
 * One clip per loop (the longest of the 3 permutations, 11,025 Hz mono ADPCM, as every vehicle loop): OpenCE chooses among the permutations and plays 22,050 Hz.
 * Nothing was booted: the loudness against the weapons, the Warthog and the music is unheard; the ARAM fit on c40 / d40 FIREFIGHT is read from the serial line on the first boot (best effort: a clip that does not fit is silent).
+
+## Zoom sounds (2026-10-29)
+
+- OpenCE: `units/units.c:5778-5815` (unit_update) plays the weapon tag's `zoom in sound` (level on) or `zoom out sound` (level none) for the local player when current_zoom_level changes, `unspatialized_impulse_sound_new(sound, scale)`, scale = level / (zoom_level_count - 1) when there is more than one level (so the first zoom of the two level sniper is scale 0, silent; the source), else 1; `unit_unzoom` (`units.c:6300-6340`) plays the zoom out sound at scale 1. Tag fields `items/weapon_definitions.h:216-217`.
+- Port: weapons.bin v10 (`wpn_def_t` 200 -> 208 bytes: `zoom_in_sound`, `zoom_out_sound`, export_weapons.py), `level.c zoom_sound_frame` (one compare of zoom_level a frame, campaign and OUTPOST), sounds preloaded for the weapons that zoom. The shipped pistol and sniper tags both name `sniper_2x_zoom` (zoom in) and `sniper_10x_zoom` (zoom out).
+- AICA: 2017 + 3361 bytes ADPCM (both already in every map's common sfx group), about 5.4 KB of the 1728 KB budget; a map that cannot fit them loses them first (preload_sound fails quietly), nothing else gives way.
+- Not booted. Needs the weapons.bin rebuild of every map.

@@ -63,9 +63,10 @@ class ReviewFixes(unittest.TestCase):
         self.assertNotIn("shz_fminf((float)pl->cull * CULL_UNIT, MODEL_FAR)", LEVEL)
 
     def test_no_stale_dropped_flag(self):
-        self.assertIn("enum { KEPT_DROPPED = 1, KEPT_LOW = 2, KEPT_SEEN = 4 };", LEVEL)
+        self.assertIn("enum { KEPT_DROPPED = 1, KEPT_LOW = 2, KEPT_SEEN = 4, KEPT_DOOR = 8 };", LEVEL)   # KEPT_DOOR: the far blast door hysteresis (door_far_model)
         self.assertIn("placement_kept[i] = (uint8_t)(placement_kept[i] & KEPT_SEEN ? placement_kept[i] & ~KEPT_SEEN : 0);", LEVEL)   # not reached last frame: cleared
-        self.assertIn("*kept = (uint8_t)(KEPT_SEEN | (mode == IMPOSTOR_DRAW_NONE && choice.list_full ? KEPT_DROPPED : 0)", LEVEL)
+        # each opaque pass rewrites KEPT_DROPPED from this frame's choice; only KEPT_DOOR is carried over
+        self.assertIn("*kept = (uint8_t)(KEPT_SEEN | (*kept & KEPT_DOOR) | (mode == IMPOSTOR_DRAW_NONE && choice.list_full ? KEPT_DROPPED : 0)", LEVEL)
 
 
 if __name__ == "__main__":

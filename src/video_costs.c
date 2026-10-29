@@ -4,7 +4,7 @@
  * The source line of each block says where the numbers come from; "estimate" means no measurement exists and the figure is the ordering the row's own hint text gives
  * (little / more / most) or a count ratio. Distance rows scale a surface the distance reaches: ceil(4 * (value / largest)^2), at least 1 for any value above off. */
 /* Menu text pass 2026-10-24: the README, docs/CONTROLS.md and the value notes no longer carry cost wording (the pips ARE the cost). The wording these figures were first read from ("little CPU", "frees VRAM", "a quarter less texture memory", ...) is recorded in docs/PERF_NOTES.md "Video menu text pass"; the figures and their reasons below stand. */
-#define MAXV 15
+#define MAXV 16
 
 typedef struct { video_row_id_t row; int count; const char *source; video_cost_t cost[MAXV]; } row_cost_t;
 
@@ -20,8 +20,8 @@ static const row_cost_t table[] = {
     { VROW_ANTI_ALIASING, 2, "README Anti-aliasing row: twice the width", { { 0, 0, 0 }, { 0, 4, 4 } } },
     /* DRAW DISTANCE 30 .. 100 % in 5 % steps: the far clip, so the world surface (area, ceil(4 * pct^2)) that is submitted: CPU per transformed vertex and the GPU's polygons.
      * No memory. SOURCE: README Draw distance paragraph; PERF_NOTES "BSP is ~1.4-1.7 us per transformed vertex"; the area rule is an estimate. */
-    { VROW_DRAW_DISTANCE, 15, "PERF_NOTES BSP per vertex cost; area rule is an estimate",
-      { { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 2, 2, 0 }, { 2, 2, 0 }, { 2, 2, 0 }, { 2, 2, 0 }, { 3, 3, 0 }, { 3, 3, 0 }, { 3, 3, 0 }, { 4, 4, 0 }, { 4, 4, 0 }, { 4, 4, 0 } } },
+    { VROW_DRAW_DISTANCE, 16, "PERF_NOTES BSP per vertex cost; area rule is an estimate; DYNAMIC (starts at 90%, up to 100%) is shown as the dearest step",
+      { { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 2, 2, 0 }, { 2, 2, 0 }, { 2, 2, 0 }, { 2, 2, 0 }, { 3, 3, 0 }, { 3, 3, 0 }, { 3, 3, 0 }, { 4, 4, 0 }, { 4, 4, 0 }, { 4, 4, 0 }, { 4, 4, 0 } } },
     /* DETAIL DISTANCE off, 3, 6, 9, 12, 16, 24 wu: each wall in range gets one more pass (README): area rule, ceil(4 * (d / 24)^2). VRAM: about 8 KB per VQ detail map
      * (docs/DETAIL_MAPS.md), a few maps: 1 for any distance above off. */
     { VROW_DETAIL_DISTANCE, 7, "README Detail distance row; docs/DETAIL_MAPS.md 8 KB per map; area rule is an estimate",
@@ -34,14 +34,18 @@ static const row_cost_t table[] = {
      * the reach linearly: ceil(4 * d / 55), FAR = 4. No GPU figure, no memory. SOURCE: README Object distance row; the linear rule is an estimate. */
     { VROW_OBJECT_DISTANCE, 6, "PERF_NOTES models 2.0-3.2 us per vertex; the linear rule is an estimate",
       { { 1, -1, 0 }, { 2, -1, 0 }, { 2, -1, 0 }, { 3, -1, 0 }, { 4, -1, 0 }, { 4, -1, 0 } } },
+    /* FAR PROPS OFF, ON: ON loads the far trees' cross cards and the hand-cut far rocks (a few cards of a 128x128 atlas, about 1800 vertices a frame at most: XFAR_VERTEX_SHARE,
+     * estimate 1.5 ms on the SH-4, PERF_NOTES) and holds their VRAM and RAM for the level. A little of each: 1. */
+    { VROW_FAR_PROPS, 2, "level.c XFAR_VERTEX_SHARE 1800 vertices; an estimate", { { 0, 0, 0 }, { 1, 1, 1 } } },
     /* OBJECT DETAIL LOW .. SUPER HIGH: model triangles. Per level the mean of the Chief (653 / 1134 / 1605 / 1767), the Warthog (588 / 924 / 1772 / 2798) and the first
      * person arms (990 / 1300 / 1618 / 1618) against the top level: round(4 * share) = 2, 2, 3, 4. CPU per model vertex 2.0-3.2 us (PERF_NOTES), GPU per triangle.
-     * VRAM: no figure (the model textures do not change with the level, the cutscene exceptions are in the README). SOURCE: README presets table. */
-    { VROW_OBJECT_DETAIL, 4, "README presets table: triangle counts", { { 2, 2, -1 }, { 2, 2, -1 }, { 3, 3, -1 }, { 4, 4, -1 } } },
+     * VRAM: no figure (the model textures do not change with the level, the cutscene exceptions are in the README). SOURCE: README presets table.
+     * DYNAMIC (menu value 0, HALOCFG v39): MEDIUM's models, lighter only while frames are slow (level.c FRAME FAR): shown as MEDIUM, its dearest case. */
+    { VROW_OBJECT_DETAIL, 5, "README presets table: triangle counts; DYNAMIC shown as MEDIUM (its dearest case)", { { 2, 2, -1 }, { 2, 2, -1 }, { 2, 2, -1 }, { 3, 3, -1 }, { 4, 4, -1 } } },
     /* OBJECT LIGHTING FIXED SUN, ROOM LIGHT, ROOM + LAMPS, ROOM + ALL LAMPS. The sun is the baseline (0). ROOM LIGHT is one lightmap lookup a model ("little CPU"). ROOM + LAMPS
      * lights at most DYN_WORLD_BUDGET = 1500 wall vertices a frame (docs/CAMPAIGN_PRESENTATION.md) at the BSP's 1.2-2.1 us a vertex (PERF_NOTES): a few ms. ALL LAMPS has
      * no cap. GPU and VRAM: none (vertex colours; the lamps' glow is baked). */
-    { VROW_CUTSCENE_DETAIL, 4, "as OBJECT DETAIL (cutscenes only)", { { 2, 2, -1 }, { 2, 2, -1 }, { 3, 3, -1 }, { 4, 4, -1 } } },
+    { VROW_CUTSCENE_DETAIL, 4, "as OBJECT DETAIL's LOW .. SUPER HIGH (cutscenes only)", { { 2, 2, -1 }, { 2, 2, -1 }, { 3, 3, -1 }, { 4, 4, -1 } } },
     { VROW_OBJECT_LIGHTING, 4, "docs/CAMPAIGN_PRESENTATION.md DYN_WORLD_BUDGET 1500; PERF_NOTES BSP per vertex",
       { { 0, 0, 0 }, { 1, 0, 0 }, { 3, 0, 0 }, { 4, 0, 0 } } },
     /* OBJECT SHADOWS by stored value (2026-10-25: the menu offers seven, OFF, ITALIAN, FAIRY, FOGGY HILL (LOW) (10) / (HIGH) (9), CALIBUR (13, the former CALIBUR (HIGH)), WORLD SERIES (12, the former COLOUR); the older names below describe the rows of the deprecated values, which load as those two). (1, 2, 5, 6, 7, 8, 11, 14 are never shown.) The hint text of each value gives the figure: ITALIAN 1 floor ray + one small quad each
@@ -94,6 +98,7 @@ int video_cost_of(const video_t *v, video_row_id_t row, video_cost_t *cost) {
         case VROW_DETAIL_DISTANCE: value = v->detail_distance; break;
         case VROW_BUMP: value = v->bump_distance; break;
         case VROW_OBJECT_DISTANCE: value = v->object_distance; break;
+        case VROW_FAR_PROPS: value = v->far_props != 0; break;
         case VROW_OBJECT_DETAIL: value = v->object_detail; break;
         case VROW_CUTSCENE_DETAIL: value = v->cutscene_detail; break;
         case VROW_OBJECT_LIGHTING: value = v->object_lighting; break;

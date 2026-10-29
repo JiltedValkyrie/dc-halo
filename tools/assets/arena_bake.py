@@ -88,6 +88,12 @@ PICK_CONTRACT = 0xFF   # firefight.h FF_PICK_CONTRACT: no ARENA row (OUTPOST M2:
 AUTO = None            # near / ring_r / ground_up worked out by the bake (new pieces)
 # The ARENA row's name of each and its index there (firefight.h FF_PICKS: 0 PURGATORY and 1 TERMINUS are the flat ones; her 2nd playtest, addendum 3 A: one name per real-level arena).
 # (map id, arena, bsp, centre x, y, radius, label): FF_ARENA_PURGATORY 0, FF_ARENA_TERMINUS 1 (firefight.h): the rules of the base arena
+# DOCK SHIELD (tester report b8, OUTPOST contract 2 LIFEBOAT BAY: "the lifepod docks are open to space, the allies fell off and the enemies got stuck"): a hand-placed energy shield (an
+# ff_seal_t, solid to the player, the allies, the enemies and every shot, drawn as the other sealers) across the one corridor into the west dock block (probe: x -96..-87, y 36..44, floor
+# 2.04; its only connection to the rest of the bay is the corridor x -89..-88 north of y 44), and no spawn spot behind it, so nobody is shut in. portal SEAL_NO_PORTAL: it shuts no BSP portal
+# (the loader wants a non-negative id; ai_portal_blocked only compares it).
+SEAL_NO_PORTAL = 32767
+LIFEPOD_DOCKS = dict(c=(-88.5, 44.5), n=(0.0, 1.0), half=1.6, z0=1.5, z1=5.5, keep_out=(-97.0, 34.0, -86.0, 44.5))   # keep_out: x0, y0, x1, y1 of the shut-off block
 ARENAS = [
     row("b30", 0, "b30a", -61.75, -13.75, 22.0, "b30a beach", "LANDFALL", 2, contract=9),
     row("b30", 1, "b30a", 28.75, -15.75, 22.0, "b30a plateau", "HIGH GROUND", 3, contract=10),
@@ -104,7 +110,7 @@ ROOM = dict(NEW, barrier=0, flood=True, ground_up=AUTO, cells=700, reach=26.0)
 CUT = dict(ROOM, barrier=1)
 ARENAS += [
     row("a10", 0, "a10b", -22.2, -1.6, 12.0, "a10b cafeteria", "MESS HALL", contract=1, cz=0.0, **ROOM),
-    row("a10", 0, "a10e", -68.7, 33.7, 12.0, "a10e lifepod bay", "LIFEBOAT BAY", contract=2, cz=2.0, **dict(ROOM, reach=30.0)),
+    row("a10", 0, "a10e", -68.7, 33.7, 12.0, "a10e lifepod bay", "LIFEBOAT BAY", contract=2, cz=2.0, **dict(ROOM, reach=30.0, docks=[LIFEPOD_DOCKS])),
     row("a30", 0, "a30_a", 24.0, -58.3, 22.0, "a30_a lz", "CRASH SITE", contract=3, **NEW),
     row("a30", 0, "a30_b", -523.9, 54.3, 22.0, "a30_b cliff", "THE CLIFFSIDE", contract=4, **NEW),
     row("a30", 0, "a30_b", -382.9, 174.1, 22.0, "a30_b rubble", "THE RUBBLE", contract=5, **NEW),
@@ -769,6 +775,12 @@ def bake_arena(r, ras, coll=None, bsp_dir=None):
     else:
         out["ground_up"], out["ground_share"] = r["ground_up"], None
     out["seals"], out["seal_open"], out["seal_doors"] = find_seals(r, coll, pts, reach, radius, bsp_dir) if r.get("seal", True) else ([], {}, {})
+    for d in r.get("docks", []):   # hand-placed shields; the spots behind them are dropped so no enemy spawns shut in
+        out["seals"].append(dict(portal=SEAL_NO_PORTAL, c=d["c"], n=d["n"], half=d["half"], z0=d["z0"], z1=d["z1"], door=-1, door_name=None, door_tris=0))
+        x0, y0, x1, y1 = d["keep_out"]
+        for key in ("spawns", "ring", "starts"):
+            out[key] = [q for q in out[key] if not (x0 <= q[0] <= x1 and y0 <= q[1] <= y1)]
+    assert len(out["seals"]) <= SEALS_MAX
     out.update(near=near, radius=radius, nogo=kept, grid=grid, frontier=frontier, cell=GRID)
     return out
 

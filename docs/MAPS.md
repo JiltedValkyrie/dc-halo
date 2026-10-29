@@ -138,12 +138,31 @@ The port (`convert_bsp.py water_env` / `water_ripple_layers` / `river_flow`, `le
   `FLOW_REACH` (48 wu, or the draw distance when shorter) at EVERY DETAIL DISTANCE value including OFF, fading over its last 30%: before, it stopped
   at the setting (3-24 wu), so the sea past it was a still sheet. Speeds are the tags': b30 0.03 repeats a second, a30's river 0.05, c10's swamp 0.002
   (stagnant) and d20's coolant sheet 0 (OpenCE's coolant sheet is still; its drain flows, below).
-- **Rivers, waterfalls, coolant drain** (2026-10-22, `river_flow`, world_env flags bit 5 `FLOW_ROW`): a30's `river_a / b / c / central hub /
-  falls start / frontatop` and `waterfall_*`, d20's `d20_coolant_drain` are `shader transparent chicago` of two maps or more: a static shape
-  (the river's colour and alpha) and a `waterfall_color` / `d20_coolant_flow` picture (double multiply, `v animation function slide`, period -4 to
-  -8 s, scale 1 to 4) that OpenCE (`shader_texture_animation_evaluate`, shaders.c:563) slides under it. The shape stays the base map; the picture is a
-  detail layer scrolled by the row (the same field as a water ripple: a negative period runs down v). Before, the shape alone drew and nothing moved.
-  A waterfall's second picture (a different period) is not drawn.
+- **Rivers, waterfalls, coolant drain** (2026-10-22; one pass 2026-10-28, `convert_bsp.py flow_base` / `flow_vertices` / `nudge_coincident_sheets`,
+  `level.c draw_list` flowing header and the surf row): a30's `river_a / b / c / central hub / falls start / frontatop` and `waterfall_*`, d20's
+  `d20_coolant_drain` are `shader transparent chicago` of two maps: a static shape (map 0: the river's colour and alpha) and a `waterfall_color` /
+  `d20_coolant_flow` picture (map 1: double multiply, `v animation function slide`, period -4 to -8 s, scale 1 to 4) that OpenCE
+  (`shader_texture_animation_evaluate`, shaders.c:563) slides under it. OpenCE draws the two in ONE pass
+  (`rasterizer/xbox/shader_transparent_chicago_preprocessor.c` :140-195, the combiner stages with map 0 first; `rasterizer/xbox/rasterizer_xbox_transparent_geometry.c`
+  :2397-2620, the framebuffer blend, alpha blended). The tag names the picture's function `double multiply`; the combiner table entry for that encoding is
+  0x080c080c (`shader_transparent_chicago_combiner_table`, the same bits as the 2ab detail layer): 2 x C x D with C the stage before it.
+  Not byte-checked: which table index the flow's function selects, and that the shape's alpha is the framebuffer alpha.
+  Dreamcast port, one PVR pass per sheet (the PVR has one texture a pass and no alpha on its multiply):
+  - the material's texture is the PICTURE (map 1), drawn as a surf row (`level.c surf_slide`: the slide is map 1's, the speed in the row's perpendicular
+    u / v, one layer: `FLOW_ROW` stops the second layer); the picture's own alpha is ignored (the header's texture-alpha bit set, `flow_hdr`);
+  - the SHAPE is per vertex: its alpha in the vertex alpha byte (sampled at the vertex uv, bilinear with wrap, as `surf_vertices` does), so the
+    framebuffer alpha is the shape's; the picture's uv is multiplied by its map scale (OpenCE map_scale);
+  - the vertex colour is 2 x the shape's alpha-weighted mean colour, clamped to 1: OpenCE's base colour per texel becomes one colour per material
+    (the texels of the shape are not carried). Brightness: 2 x mean shape x picture, so a bright fog behind a sheet is not doubled (the old
+    multiply of the frame by 2 x picture is gone: that was the white band on a30's waterfalls, and the black edge where the picture was dark over
+    clear shape texels);
+  - flowing triangles are subdivided to `FLOW_MAX_EDGE` 8 wu (the shape's alpha is per vertex: 8 wu adds ~2% tris on a30; 4 wu ~9% for a finer
+    silhouette); d20's coolant sheets are already finer (+0%);
+  - coincident sheets (a30_a: the swat lake under its river sheets, 0.019 wu apart; a30_b: a duplicate flow sheet at identical height) draw in the
+    same translucent list; the PVR sorts each triangle on its own, so the order of two coincident triangles is not fixed. The upper sheet is lifted
+    `COINCIDENT_NUDGE` 0.05 wu along its normal: the flow over a water, else the higher material index. Only sheets with at least 3 corners on the
+    other within 0.5 wu in z (90% of them) and parallel normals; an edge-sharing sheet, a wall on a floor, a fold are left alone.
+  A waterfall's second picture (a different period) is not drawn. Needs the map rebuild to take effect (a30_a, a30_b, d20_exterior).
 - Departures: the sky is its mean colour, not the cube's pixels bent by each ripple normal; the reflection is a body colour over the frame, not
   added to it; the ripples shade the frame instead of bending the reflection, and they are not masked by the base map's alpha, so a shore texel the
   mask makes clear still gets the shading; one ripple map, not the block's four; a river's picture shades (2ab) instead of multiplying colour and

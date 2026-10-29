@@ -30,8 +30,11 @@ class N(dict):
         return self
 
 
-def bipd(index, path, model=True, graph_nodes=3, graph=True):
-    g = N(index=index + 1000, cls="antr", node=None) if graph else None
+CINEMATIC_GRAPH = "cinematics\\animations\\chief\\x30\\x30"
+
+
+def bipd(index, path, model=True, graph_nodes=3, graph=True, cinematic=False):
+    g = N(index=index + 1000, cls="antr", node=None, path=CINEMATIC_GRAPH if cinematic else path) if graph else None
     if g is not None:
         g["nodes"] = [0] * graph_nodes
     return N(index=index, path=path, cls="bipd", **{"model": N(index=index + 500) if model else None, "animation graph": g})
@@ -47,6 +50,20 @@ class ActorPalette(unittest.TestCase):
         wounded["model"] = marine["model"]
         s = {"biped palette": [{"name": t} for t in (marine, wounded)]}
         self.assertEqual(ca.placed_biped_graphs(s), {501: 1001})
+
+    def test_cinematic_graph_replaces_a_real_default_on_the_same_mesh(self):
+        # a10: cyborg_unarmed (graph 1393) first, the cinematic cyborg (graph 1911) after: the DCAR of the model names 1911
+        cyborg, cine = bipd(1, "cyborg_unarmed"), bipd(2, "cyborg_cinematic", cinematic=True)
+        cine["model"] = cyborg["model"]
+        s = {"biped palette": [{"name": t} for t in (cyborg, cine)]}
+        self.assertEqual(ca.placed_biped_graphs(s), {501: 1002})
+
+    def test_real_graph_replaces_a_cinematic_default_on_the_same_mesh(self):
+        # c10: the cinematic marine_suicidal graph first, the marine (real graph) after: last-wins, the marine graph stays the default
+        suicidal, marine = bipd(1, "marine_suicidal", cinematic=True), bipd(2, "marine")
+        marine["model"] = suicidal["model"]
+        s = {"biped palette": [{"name": t} for t in (suicidal, marine)]}
+        self.assertEqual(ca.placed_biped_graphs(s), {501: 1002})
 
     def test_collects_in_order_without_duplicates(self):
         j, h = bipd(1, "characters\\jackal\\jackal"), bipd(2, "characters\\hunter\\hunter")

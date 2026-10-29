@@ -61,7 +61,7 @@ static int zoom_level=-1;   /* level.c: the player's zoom (campaign_step publish
 static int loading_error, voice_started;
 enum { HUD_PIECE_CROSSHAIR = 1, HUD_PIECE_HEALTH = 2, HUD_PIECE_SHIELD = 4, HUD_PIECE_MOTION = 8, HUD_PIECE_ALL = 16 };
 static unsigned char hud_hide, hud_blink;
-static int god_mode, start_section;
+static int start_section;
 typedef struct { int on, have; float cur[7], from[7], to[7]; float timer, total; } script_camera_t;
 static int player_input_off, cinematic_on, look_invert_script=-1, look_inverted_now, joystick_normal_now, player_suspended;
 #define NEAR_Z_WORLD 0.0625f
@@ -143,6 +143,8 @@ static int player_vehicle=-1,firefight_mode;   /* campaign_events ejects a seate
 static void vehicle_player_leave(void) {}
 static void vehicle_movie_keep_save(void) {}   /* the Warthog table kept across a baked scene */
 static void vehicle_movie_keep_drop(void) {}
+static void vehicle_switch_save(void) {}   /* the Warthog kept across a gameplay BSP switch (level.c vehicle_switch_*): tests/test_level_regressions.py pins it */
+static void vehicle_switch_clear(void) {}
 static int disc_single_image(void) { return 0; }   /* level.c's single-image rule (11fa581) */
 static int vehicle_moving_near_player(void) { return 0; }   /* P-B5: game_safe_to_save's vehicle rule; no vehicles here */
 static int vehicle_campaign_query(void *user, uint32_t kind, uint32_t name, uint32_t code, float point[3]) { (void)user; (void)kind; (void)name; (void)code; (void)point; return 0; }

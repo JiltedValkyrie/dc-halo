@@ -188,6 +188,7 @@ void rumble_init(void) {
     char path[64];
     snprintf(path, sizeof(path), "%s/tagindex.bin", map_root());
     if (!asset_tag_count()) asset_tagindex_open(path);
+    if (tags_open) { asset_pak_close(&tags); tags_open = 0; }   /* level_view's resident retry falls back to a full start without rumble_shutdown: the first tags.pak handle is not leaked */
     snprintf(path, sizeof(path), "%s/tags.pak", map_root());
     if (asset_pak_open(&tags, path) == 0) tags_open = 1;
     frag_explosion_tag = named_damage_tag("weapons\\frag grenade\\explosion");

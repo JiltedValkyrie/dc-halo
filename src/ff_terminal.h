@@ -2,8 +2,8 @@
  * A run starts with the pistol, the assault rifle and two frag grenades only (no weapon lies on the ring any more: level.c firefight_ring_rows keeps the grenades, the health and the
  * ammo boxes). At the centre of the spawn ring stands the cryo bay's computer bank of The Pillar of Autumn (FFT_MODEL_NAME, a10 tag; tools/assets/ff_terminal_model.py copies it into
  * the other host maps), drawn 80 % opaque, never solid (no object collision, so it stops no body, no shot and no sight line). On foot within FFT_USE_R of it the action button opens
- * this menu at ANY time: WEAPONS and VEHICLES, each row a name and a price in SUPPLY, paid from the OUTPOST BALANCE at once. Between waves (before wave 1 and in a wave's break) a
- * marker stands over it and the menu PAUSES the game; during a wave there is no marker and the menu does not pause (the world keeps running: the player's risk).
+ * this menu at ANY time: WEAPONS and VEHICLES, each row a name and a price in SUPPLY, paid from the OUTPOST BALANCE at once. A green glow lies under it always and,
+ * between waves (before wave 1 and in a wave's break), a marker stands over it. The menu NEVER pauses the game (tester report b8: it stalled the other player in co-op): the world keeps running, the player's risk.
  * The rules and the numbers are here, host tested by tests/ff_terminal_test.c; level.c draws the menu and acts on fft_input's answer. */
 #ifndef DCE_FF_TERMINAL_H
 #define DCE_FF_TERMINAL_H
@@ -18,9 +18,10 @@
 #define FFT_USE_DZ 1.0f         /* wu: the player's feet within this of the terminal's base, up or down */
 #define FFT_ALPHA 0.8f          /* drawn 80 % opaque: it reads as no obstacle */
 #define FFT_START_BACK 2.0f     /* wu: a flat arena's player start stands this far behind the terminal, facing it (the start was the ring's centre) */
-#define FFT_MARKER_LIFT 1.3f    /* wu over the terminal's base where the marker's shaft starts (the bank is about 1 wu tall) */
+#define FFT_MARKER_LIFT 0.8f    /* wu over the terminal's base where the marker's shaft starts (the bank is about 1 wu tall, half that at FFT_SCALE) */
 #define FFT_MARKER_SHAFT 1.2f   /* wu of shaft */
-#define FFT_MARKER_RGB 0xff60e8ffu   /* cyan: no pickup beacon has it (src/ff_beacon.h ffl_rgb) */
+#define FFT_MARKER_RGB 0xff40ff60u   /* green as the health packs' beacon (src/ff_beacon.h ffl_rgb(GP_PICKUP_HEALTH)); tester report b8 */
+#define FFT_SCALE 0.5f          /* the bank is drawn at half width and height (tester report b8; its tag is about 1 wu tall) */
 #define FFT_VEHICLES_LIVE 2     /* bought vehicles alive at once; one of each type */
 
 /* PRICES in SUPPLY (placeholders, her numbers to tune). Weapons by tier; only the weapons this host's pak holds (world and first person model) are listed. */
@@ -61,7 +62,7 @@ static const char *const fft_tab_names[FFT_TABS] = { "WEAPONS", "VEHICLES" };
 
 typedef struct {
     uint8_t open, tab, row;
-    uint8_t paused;        /* opened between waves: the game is paused while it is open (level.c's modal loop) */
+    uint8_t paused;        /* always 0 since the b8 report: the menu never pauses the game (kept for the dim and the note) */
     unsigned previous;     /* the menu input of the last frame: an edge is a press */
 } fft_t;
 
@@ -123,7 +124,7 @@ static inline int fft_spend(uint32_t *saved, uint32_t loot, uint32_t *loot_spent
     return 1;
 }
 
-/* The marker shows between waves only (before wave 1, a wave's break); the menu pauses the game only then too. */
+/* The marker shows between waves only (before wave 1, a wave's break); the menu never pauses. */
 static inline int fft_between_waves(int state_pre, int state_break) { return state_pre || state_break; }
 
 /* On foot, the feet within FFT_USE_R of the terminal's base across the floor and FFT_USE_DZ up or down. */

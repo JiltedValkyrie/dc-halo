@@ -93,7 +93,7 @@ class FirefightPins(unittest.TestCase):
         body = level[start:]
         for forbidden in ("save_write(", "save_vmu_write(", "settings_save("):
             self.assertNotIn(forbidden, body)   # the mode writes nothing
-        self.assertIn("#define VERSION 38", read("src/settings.c"))   # HALOCFG is untouched
+        self.assertIn("#define VERSION 39", read("src/settings.c"))   # HALOCFG is untouched
 
     def test_ring_only_what_the_host_has(self):
         level = read("src/level.c")
@@ -131,7 +131,7 @@ class FirefightPins(unittest.TestCase):
         self.assertIn("firefight_vmu_load(&menu.ff_table)", main_c)
         self.assertIn("case PAGE_FF_SCORES: page_ff_scores(&p, m); return 1;", read("src/menu_draw.c"))
         self.assertIn('#define FFR_FILE_NAME "HALOFIRE"', read("src/firefight_record.h"))
-        self.assertIn("#define VERSION 38", read("src/settings.c"))   # HALOCFG untouched
+        self.assertIn("#define VERSION 39", read("src/settings.c"))   # HALOCFG untouched
         self.assertNotIn("settings_save(", read("src/firefight_vmu.c"))
         self.assertIn("**best sixteen runs**", read("docs/GAME_GUIDE.md"))
         record = read("src/firefight_record.h")
@@ -145,7 +145,7 @@ class FirefightPins(unittest.TestCase):
     def test_third_person_wiring(self):
         level = read("src/level.c")
         for needle in ("#define FIREFIGHT_THIRD_PERSON 1", "static void firefight_player_body(void)", "firefight_player_body();   /* FIREFIGHT's third person Chief */",
-                       "if (ff_tp_active()) {", "|| (firefight_mode && chase_view_on))"):
+                       "if (ff_tp_active()) {", "|| (firefight_mode && chase_view_on) || zoom_level >= 0)"):
             self.assertIn(needle, level, needle)
         self.assertIn("**Third person**", read("docs/GAME_GUIDE.md"))
 
@@ -279,7 +279,7 @@ class FirefightPins(unittest.TestCase):
         self.assertIn("ff_spawn_point_spread(d->seed, d->wave, d->made, d->spawn_r, player, (const float (*)[2])d->recent, d->recent_n, p);", waves)
         self.assertIn("ff_dir_note_spawn(d, p[0], p[1]);", waves)
         self.assertIn("#define FF_HUNT_LIVE 3u", waves)
-        for needle in ("firefight_hunt_tick(dt, live);", "if (!ff_dir_aggro(&ff.dir, live)) { ff.hunt_left = 0.0f; return; }", "if (gameplay_actor_sees_target(a)) continue;",
+        for needle in ("firefight_hunt_tick(dt, live);", "if (!ff_dir_aggro(&ff.dir, live)) { ff.hunt_left = 0.0f; return; }", "if (!gameplay_actor_sees_target(a)) firefight_aggro(a);",
                        "if (a->last_seen < 1.0f) a->last_seen = 1.0f;", "ffsp_pick((const float (*)[3])spot, n, w, nw, (const float (*)[2])veh, nv, &ff.spawn_recent,"):
             self.assertIn(needle, level, needle)
         body = level[level.index("firefight_drops_trim();\n    firefight_hunt_tick"):]

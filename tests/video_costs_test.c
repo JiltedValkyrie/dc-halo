@@ -26,7 +26,7 @@ int main(void) {
             video_cost_t c;
             CHECK(!video_cost_value(row, n, &c) && !video_cost_value(row, -1, &c));
         }
-    CHECK(listed == 16);   /* the rows with a figure; QUALITY, SCREEN SHAPE, HUD MARGIN, RESTORE DEFAULTS, CHEST MOTION, FLASHLIGHT, ARMOUR DETAIL have none */
+    CHECK(listed == 17);   /* the rows with a figure; QUALITY, SCREEN SHAPE, HUD MARGIN, RESTORE DEFAULTS, CHEST MOTION, FLASHLIGHT, ARMOUR DETAIL have none */
     { video_cost_t c; CHECK(!video_cost_value(VROW_AGE, 0, &c) && !video_cost_value(VROW_QUALITY, 0, &c) && !video_cost_value(VROW_FLASHLIGHT, 0, &c)); }
 
     /* the distance rows are their area rule */
@@ -50,7 +50,7 @@ int main(void) {
         CHECK(c.cpu == (int)ceil(4.0 * d / 55.0 - 1e-9) && c.gpu == -1);
     }
     /* the ordered rows never get cheaper going up the menu's order (the stored order of every row but the shadows and the wall shine, which the menu steps differently) */
-    static const video_row_id_t ordered[] = { VROW_RESOLUTION, VROW_FRAME_RATE, VROW_ANTI_ALIASING, VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_OBJECT_DISTANCE,
+    static const video_row_id_t ordered[] = { VROW_RESOLUTION, VROW_FRAME_RATE, VROW_ANTI_ALIASING, VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS,
                                               VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS, VROW_PARTICLES };
     for (unsigned k = 0; k < sizeof(ordered) / sizeof(ordered[0]); k++)
         for (int v = 1; v < video_cost_values(ordered[k]); v++) {
@@ -74,6 +74,17 @@ int main(void) {
         v.reflection_environment = VIDEO_WALL_GLASS; CHECK(video_cost_of(&v, VROW_WALL_REFLECTIONS, &c) && c.cpu == 1);
         v.anti_aliasing = VIDEO_AA_2X; CHECK(video_cost_of(&v, VROW_ANTI_ALIASING, &c) && c.gpu == 4 && c.vram == 4);
         CHECK(!video_cost_of(&v, VROW_AGE, &c));
+    }
+    {   /* OBJECT DETAIL (HALOCFG v39): a pip set per menu value, DYNAMIC first; DYNAMIC costs MEDIUM's at most (its models are MEDIUM's, lighter while frames are slow) */
+        CHECK(video_cost_values(VROW_OBJECT_DETAIL) == VIDEO_OBJECT_DETAIL_LEVELS && video_cost_values(VROW_CUTSCENE_DETAIL) == VIDEO_DETAIL_LEVELS);
+        video_cost_t d, med;
+        CHECK(video_cost_value(VROW_OBJECT_DETAIL, VIDEO_OBJECT_DYNAMIC, &d) && video_cost_value(VROW_OBJECT_DETAIL, VIDEO_OBJECT_BALANCED, &med));
+        CHECK(d.cpu <= med.cpu && d.gpu <= med.gpu && d.vram == med.vram);
+        for (int t = 0; t < VIDEO_DETAIL_LEVELS; t++) {   /* LOW .. SUPER HIGH keep their figures one value up, the same as CUTSCENE DETAIL's tiers */
+            video_cost_t o, cu;
+            CHECK(video_cost_value(VROW_OBJECT_DETAIL, t + 1, &o) && video_cost_value(VROW_CUTSCENE_DETAIL, t, &cu));
+            CHECK(o.cpu == cu.cpu && o.gpu == cu.gpu && o.vram == cu.vram);
+        }
     }
     puts("video_costs_test: ok");
     return 0;

@@ -8,7 +8,7 @@
 #include "weapon.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
-_Static_assert(sizeof(wpn_def_t) == 200, "weapons.bin weapon record");
+_Static_assert(sizeof(wpn_def_t) == 208, "weapons.bin weapon record");
 _Static_assert(sizeof(wpn_trigger_def_t) == 192, "weapons.bin trigger record");
 _Static_assert(sizeof(wpn_effect_t) == 32, "weapons.bin firing effect");
 _Static_assert(sizeof(wpn_grenade_def_t) == 76, "weapons.bin grenade record");
@@ -40,9 +40,9 @@ _Static_assert(sizeof(wpn_ccpick_t) == 8 && sizeof(wpn_palette_t) == 8, "weapons
 #define MAX_RESPONSES 96     /* distinct material responses per map */
 #define MAX_DAMAGES 48       /* distinct damage effects (jpt!) the projectiles and the melee use per map (the largest, c40: 32) */
 #define MAX_BODIES 16        /* distinct unit collision bodies per map, the player's included (the largest, c10 / c40: 13) */
-#define WEAPONS_BIN_VERSION 9   /* 3: the weapon expansion; 4: difficulty rows, AI fire, damage modifiers, bodies; 5: the player's melee; 6: vehicle weapons, mounts,
+#define WEAPONS_BIN_VERSION 10   /* 3: the weapon expansion; 4: difficulty rows, AI fire, damage modifiers, bodies; 5: the player's melee; 6: vehicle weapons, mounts,
                                 * charge / super detonation sounds, the damage passthrough penalty; 7: the actors' defense block; 8: the actors' change colours and
-                                * shader tints; 9: the change colour palettes. An older file is refused. */
+                                * shader tints; 9: the change colour palettes; 10: the weapons' zoom in / out sounds. An older file is refused. */
 #define MAX_DEFENSES WPN_MAX_DEFENSES
 #define MAX_TINTS WPN_MAX_TINTS
 #define MAX_PALETTE WPN_MAX_PALETTE
@@ -125,7 +125,7 @@ static void builtin_init(void) {
         wpn_trigger_def_t *t = &builtin_triggers[k];
         memset(d, 0, sizeof(*d)); memset(t, 0, sizeof(*t));
         d->trigger_count = 1; d->first_trigger = (uint8_t)k; d->magazine_count = 1;
-        d->pickup_sound = d->ready_effect = d->overheated_effect = d->melee_damage = WPN_NONE;
+        d->pickup_sound = d->ready_effect = d->overheated_effect = d->melee_damage = d->zoom_in_sound = d->zoom_out_sound = WPN_NONE;
         for (int s = 0; s < WFP_COUNT; s++) d->fp_sound[s] = WPN_NONE;
         t->magazine = 0; t->rounds_per_shot = 1; t->projectiles_per_shot = 1; t->effect_count = 1; t->hitscan = 1;
         t->projectile_def = WPN_NO_PROJECTILE;   /* hitscan with the trigger's flat damage until a weapons.bin loads */
