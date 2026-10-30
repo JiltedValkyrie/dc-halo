@@ -62,6 +62,7 @@ static int state_slot(int state) {
         case FP_STATE_SHOTGUN_EXIT_EMPTY: return ANIM_SLOT_SHOTGUN_EXIT_EMPTY;
         case FP_STATE_SHOTGUN_EXIT_FULL: return ANIM_SLOT_SHOTGUN_EXIT_FULL;
         case FP_STATE_MELEE: return ANIM_SLOT_MELEE;
+        case FP_STATE_CHARGED: return ANIM_SLOT_OVERCHARGED;   /* first_person_weapons.c:2287 */
         case FP_STATE_THROW_GRENADE: return ANIM_SLOT_THROW_GRENADE;   /* first_person_weapons.c:2313-2316 */
         default: return ANIM_SLOT_READY;
     }
@@ -76,7 +77,7 @@ static void set_state(fp_weapon_t *fp, int state) {
     if ((state == FP_STATE_FIRE || state == FP_STATE_SECONDARY_FIRE) && fp->state != FP_STATE_IDLE && fp->state != FP_STATE_POSING &&
         fp->state != FP_STATE_FIRE && fp->state != FP_STATE_RELOAD_EMPTY && fp->state != FP_STATE_RELOAD_FULL &&
         fp->state != FP_STATE_SHOTGUN_ENTER && fp->state != FP_STATE_SHOTGUN_EXIT_EMPTY && fp->state != FP_STATE_SHOTGUN_EXIT_FULL &&
-        fp->state != FP_STATE_OVERHEATED_EXIT)
+        fp->state != FP_STATE_OVERHEATED_EXIT && fp->state != FP_STATE_CHARGED)   /* :994 a charged shot is released by a fire */
         return;
     int anim = anim_slot(fp->set, state_slot(state));
     if (anim < 0)
@@ -96,6 +97,7 @@ void fp_init(fp_weapon_t *fp, const anim_set_t *set) {
     fp->set = set;
     fp->state = -1;
     fp->moving_anim = -1;
+    fp->jitter_anim = -1;
     fp->rng = 0x2545F491u;
     for (int n = 0; n < set->node_count; n++)
         fp->current[n].rot[3] = 1.0f;
@@ -138,6 +140,9 @@ void fp_message(fp_weapon_t *fp, int message) {
         case FP_MSG_MELEE:   /* first_person_weapons.c:2251: any state may start the swing; it returns to idle (:1731) */
             set_state(fp, FP_STATE_MELEE);
             break;
+        case FP_MSG_CHARGED:   /* first_person_weapons.c:2265, sent by weapons.c:1640 weapon_trigger_fully_charged */
+            set_state(fp, FP_STATE_CHARGED);
+            break;
         case FP_MSG_THROW_GRENADE:   /* first_person_weapons.c:2269-2270 (units.c:4568 sends it at the throw's start); render only: nothing is timed by it (:1870-1873); it returns to idle */
             set_state(fp, FP_STATE_THROW_GRENADE);
             break;
@@ -148,11 +153,23 @@ void fp_set_overheated(fp_weapon_t *fp, int overheated) {
     fp->overheated = overheated != 0;
 }
 
+void fp_release_charge(fp_weapon_t *fp) {
+    if (fp->state != FP_STATE_CHARGED) return;
+    set_state(fp, FP_STATE_IDLE);
+    fp->jitter_anim = -1;
+}
+
+void fp_set_overcharged(fp_weapon_t *fp, float overcharged) {
+    fp->overcharged = overcharged < 0.0f ? 0.0f : overcharged > 1.0f ? 1.0f : overcharged;
+}
+
 static void tick(fp_weapon_t *fp, float throttle_i, float throttle_j, int airborne, float yaw, float pitch) {
     const anim_set_t *set = fp->set;
     /* the state animation: on its last frame (and not looping) the weapon goes on to idle */
     int frames = anim_frame_count(set, fp->anim);
-    if (fp->frame + 1 >= frames && anim_loop_frame(set, fp->anim) == 0) {
+    if (fp->state == FP_STATE_CHARGED && fp->frame + 1 >= frames) {
+        /* no next state for charged (first_person_weapons.c:1690-1790): the last frame holds until a fire, a reload or the release changes the state */
+    } else if (fp->frame + 1 >= frames && anim_loop_frame(set, fp->anim) == 0) {
         /* overheating ends in the overheated loop while the weapon stays hot, which leaves through the exit animation; everything
          * else goes on to idle */
         if ((fp->state == FP_STATE_OVERHEATING || fp->state == FP_STATE_OVERHEATING_AGAIN || fp->state == FP_STATE_OVERHEATED) && fp->overheated) {
@@ -166,6 +183,15 @@ static void tick(fp_weapon_t *fp, float throttle_i, float throttle_j, int airbor
         fp->frame++;
     if (fp->state == FP_STATE_OVERHEATED && !fp->overheated)
         set_state(fp, FP_STATE_OVERHEATED_EXIT);
+
+    /* the overcharged jitter overlay (:1940-1980): started on entering CHARGED, advanced by (overcharged + 1) * 2 frames a tick, dropped when the state leaves */
+    if (fp->jitter_anim < 0) {
+        if (fp->state == FP_STATE_CHARGED) { fp->jitter_frame = 0.0f; fp->jitter_anim = anim_slot(set, ANIM_SLOT_OVERCHARGED_JITTER); }
+    } else if (fp->state == FP_STATE_CHARGED) {
+        const int jf = anim_frame_count(set, fp->jitter_anim);
+        fp->jitter_frame = jf > 0 ? fmodf((fp->overcharged + 1.0f) * 2.0f + fp->jitter_frame, (float)jf) : 0.0f;
+    } else
+        fp->jitter_anim = -1;
 
     int moving = throttle_i * throttle_i + throttle_j * throttle_j > 0.01f && !airborne;
     if (fp->moving_anim >= 0) {
@@ -236,6 +262,9 @@ void fp_build(fp_weapon_t *fp, int rounds_loaded, const anim_mat_t *root, anim_m
         anim_orient_overlay(set, ammo, rounds_loaded, 1.0f, o);
     if (fp->moving_anim >= 0)
         anim_orient_overlay(set, fp->moving_anim, fp->moving_frame, 1.0f, o);
+
+    if (fp->jitter_anim >= 0)   /* :1328-1343, after the moving overlay: the continuous overlay scaled by overcharged + 0.5 */
+        anim_orient_overlay_continuous(set, fp->jitter_anim, fp->jitter_frame, fp->overcharged + 0.5f, o);
 
     int overlays = anim_slot(set, ANIM_SLOT_OVERLAYS);
     if (overlays >= 0 && anim_frame_count(set, overlays) >= OVERLAY_FRAMES) {

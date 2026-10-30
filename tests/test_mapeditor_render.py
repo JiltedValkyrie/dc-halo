@@ -692,7 +692,7 @@ class RenderPolicy(GLBase):
 
     def test_alpha_tested_surfaces_are_blended_translucent_surfaces_like_the_game(self):
         from tools.mapeditor.render.gpu import TRANSLUCENT_KINDS
-        self.assertEqual(sorted(TRANSLUCENT_KINDS), [1, 2, 3, 4])
+        self.assertEqual(sorted(TRANSLUCENT_KINDS), [1, 2, 3, 4, 5])   # + 5 multiply (gpu.py), blended like the others
         r = make_renderer([])
         r._begin_state((0, 0, 8, 8))
         r.p_model.use()

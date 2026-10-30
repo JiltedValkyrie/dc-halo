@@ -98,7 +98,8 @@ static void test_hull_ray(void) {
     int hog_placement = -1;
     for (unsigned k = 0; k < defs.placement_count && hog_placement < 0; k++) if (defs.placements[k].type == WARTHOG) hog_placement = (int)k;
     const int hog = vehicle_create(&vs, &defs, &world, hog_placement, (const float[3]){ 40, 0, 0.6f }, NULL, 0);
-    CHECK(hog >= 0 && !vehicle_hittable(&defs, &vs.v[hog]) && vehicle_hull_distance(&vs, &defs, hog, far) < 0.0f, "a Warthog is not hittable (body 0)");
+    CHECK(hog >= 0 && vehicle_hittable(&defs, &vs.v[hog]) && vehicle_hull_distance(&vs, &defs, hog, far) > 8.0f, "a Warthog has a hull (stops shots, passes its rider fraction) though its body vitality is 0 (damage.c :1588-1630)");
+    CHECK(hog >= 0 && vehicle_damage(&vs, &defs, hog, 0.5f) == 0 && vs.v[hog].body >= 1.0f - 1e-6f, "and takes no body damage: maximum 0");
 }
 
 static void test_body(void) {

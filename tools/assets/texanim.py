@@ -33,7 +33,11 @@ RECORD = struct.Struct("<HBB3Bx3Bx3f3f3f2f2f2fff")   # src/texanim.h texanim_rec
 assert RECORD.size == 80
 MODEL_HEADER = struct.Struct("<BBH4B4f8x")              # src/texanim.h texanim_model_hdr_t; bytes 24..27 of the pad hold in_mode[4] (the device input modes, set by model_section)
 assert MODEL_HEADER.size == 32
-UV, GAIN = 1, 2                                         # record flags (TEXANIM_UV, TEXANIM_GAIN)
+UV, GAIN, FADE_PARALLEL = 1, 2, 4                         # record flags (TEXANIM_UV, TEXANIM_GAIN, TEXANIM_FADE_PARALLEL)
+# FADE WHEN PARALLEL (her Pelican jets report 2026-10-30, F57): the chicago / generic `framebuffer fade mode` (rasterizer_xbox_transparent_geometry.c:2763-2776) fades an additive
+# surface by |N.V|. A shader with the mode and NO fade source (the volume lights: light cone, foglamp, spotlight, holo control vol, teleport ring, ...) gets a record carrying
+# FADE_PARALLEL (the runtime rule for a shader that has a fade source, the Pelican / fighterbomber jets, needs no bit). convert_models.py turns it off for a10 (frozen data).
+FADE_PARALLEL_ON = True
 IN_REST, IN_VEHICLE, IN_MOUTH = 0, 1, 2                 # TEXANIM_IN_*
 IN_DEVICE = 5                                           # a machine / control input (device a..d in): the live device, src/objfunc.h OBJFUNC_DEVICE_* mode in the header
 IN_TREAD_LEFT, IN_TREAD_RIGHT = 3, 4                    # 9c TREADS: a vehicle's `left / right tread position` (units/vehicles.c:716-722), read from the runtime's tank state
@@ -164,19 +168,23 @@ def shader_record(shader, index, model=False):
     flags = n[{"schi": "shader transparent chicago flags", "scex": "shader transparent chicago extended flags",
                "sotr": "shader transparent generic flags"}[shader.cls]]
     fade_src = _enum(n.get("framebuffer fade source"), SOURCES) if model else 0
+    fade_par = bool(FADE_PARALLEL_ON and model and not fade_src and str(n.get("framebuffer fade mode") or "none") == "fade when parallel")
     use, note = i, "drawn map"
     if not map_animates(maps[i]):
         same = [j for j in range(len(maps)) if j != i and maps[j]["map"] and maps[j]["map"].tag.index == maps[i]["map"].tag.index
                 and map_animates(maps[j])]
         if same:
             use, note = same[0], f"map {same[0]} (same bitmap as drawn map {i})"
-        elif not fade_src and not (model and holo_display(shader)):   # a holo display's still face still gets a (no-op) record: it is what makes the model DCMD v3, so its band and readout layers can ride (her report 2026-10-30)
+        elif not fade_src and not fade_par and not (model and holo_display(shader)):   # a holo display's still face still gets a (no-op) record: it is what makes the model DCMD v3, so its band and readout layers can ride (her report 2026-10-30)
             return None, "drawn map static"
     if use == 0 and (int(flags) & (8 | 64)):   # first map in screen space / scaled with distance (ShaderTransparentGenericFlags bits 3, 6): not the surface uv
         return None, "screen space first map"
     mp = maps[use]
     map_scale = (1.0, 1.0) if sky else (_f(mp, "map u scale", 1.0) or 1.0, _f(mp, "map v scale", 1.0) or 1.0)
-    return _record(index, mp, fade_src, map_scale), note
+    rec = _record(index, mp, fade_src, map_scale)
+    if fade_par:
+        rec["flags"] |= FADE_PARALLEL
+    return rec, note
 
 
 # ---- object functions of a model (the sources A..D out of a DCMD record) ----

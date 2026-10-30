@@ -585,6 +585,10 @@ int main(void) {
             assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_PROFILE);
             tap(&m, INPUT_BACK);
             tap(&m, INPUT_DOWN);
+            assert(m.op_row == OP_ROW_FIELDOPS);   /* the FIELD OPS (VMU) row, after PROFILE */
+            assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_FIELDOPS);
+            assert(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_OUTPOST);   /* B goes back to the hub */
+            tap(&m, INPUT_DOWN);
             assert(m.op_row == OP_ROW_STORY);   /* wraps to main progression */
             assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_STORY);
             {   /* STORY (docs/plans/OUTPOST_CHAIN_API.md): CONTINUE -> the briefing of the next contract; CONTRACTS -> the list; START is launch 13 */
@@ -638,7 +642,7 @@ int main(void) {
             tap(&m, INPUT_BACK); tap(&m, INPUT_BACK);
             assert(m.page == PAGE_OUTPOST);
             tap(&m, INPUT_UP);
-            assert(m.op_row == OP_ROW_PROFILE);
+            assert(m.op_row == OP_ROW_FIELDOPS);   /* wraps to the last row, FIELD OPS (VMU) */
             m.op_row = OP_ROW_FIREFIGHT;
             assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT);
         }

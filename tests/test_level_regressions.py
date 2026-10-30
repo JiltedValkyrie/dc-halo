@@ -241,7 +241,9 @@ int main(void) {
         door_at = begin.index('if(door_collision_load(map_file("campaign/doorcoll.pak"))')
         self.assertLess(load_at, reserve_at)        # the package decides the map before its BSPs can be sized
         self.assertLess(reserve_at, door_at)        # reserved before the first small persistent table (door_collision_load) runs
-        self.assertNotIn("campaign_bsp_placeholder_free();", begin[:begin.index("done:\n    free(loaded);")])   # no free before the done: safety net in this function: the real free lives in load_assets, not here
+        # the real free lives in load_assets; level_campaign also hands an UNUSED hold back after level_view / play_campaign_scene returned (2026-10-30, an early failure), never between the reserve and the first view
+        view_at = begin.index("status=forced_status ? forced_status : level_view(")
+        self.assertNotIn("campaign_bsp_placeholder_free();", begin[begin.index("campaign_bsp_placeholder_reserve(map_current());"):begin.index('if(door_collision_load(map_file("campaign/doorcoll.pak"))')])
         done_at = begin.index("done:\n    free(loaded);")
         self.assertLess(done_at, begin.index("campaign_bsp_placeholder_free();", done_at))   # every goto done between reserve and load_assets' real free also frees it (a no-op once load_assets already did)
         assets = self._function(source, "static int load_assets(const char *name) {")

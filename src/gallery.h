@@ -96,6 +96,8 @@ static const gallery_entry_t gallery_catalog[] = {
     { GALLERY_TAB_PROPS, 0, "HOLO DISPLAY SQUARE", "levels\\b30\\devices\\interior tech objects\\holo display square\\holo display square", NULL, 0x068u, 0x000u },
     { GALLERY_TAB_PROPS, 0, "HOLO DISPLAY TALL", "levels\\b30\\devices\\interior tech objects\\holo display tall\\holo display tall", NULL, 0x068u, 0x000u },
     { GALLERY_TAB_PROPS, 0, "HOLO DISPLAY WIDE", "levels\\b30\\devices\\interior tech objects\\holo display wide\\holo display wide", NULL, 0x068u, 0x000u },
+    { GALLERY_TAB_PROPS, 0, "TELEPORT RING", "cinematics\\effects\\teleportation\\teleportation", NULL, 0x1e0u, 0x000u },   /* a fade-when-parallel volume (VOLUMES on the JETS tab) */
+    { GALLERY_TAB_PROPS, 0, "FOGLIGHT", "levels\\b40\\devices\\b40_foglight\\b40_foglight", NULL, 0x0b0u, 0x000u },   /* ... and a light volume */
     { GALLERY_TAB_PROPS, 0, "CORTANA CHIP", "scenery\\cortana_chip\\cortana_chip", NULL, 0x291u, 0x000u },
     /* The user's easter egg (docs/plans/DREAMCAST_MAGIC.md "The Halo 2 Master Chief"): the LAST row of the HEROES list with a BLANK label until the first A on it, built
      * from her Halo 2 disc by build_gallery.py (no map of the Halo CE disc holds him: maps 0, loaded from gallery.pak by his catalog index). */
@@ -204,7 +206,7 @@ static inline uint16_t gallery_held_maps(unsigned index, uint16_t maps) {
     return w >= 0 ? (uint16_t)(maps & gallery_catalog[w].maps) : maps;
 }
 static inline const char *gallery_entry_label(unsigned index, int revealed) { return gallery_entry_is_egg(index) && !revealed ? "" : gallery_catalog[index].label; }
-#define GALLERY_TAB_MAX 16   /* the most entries one tab (or ENEMY sub-tab) has, with room */
+#define GALLERY_TAB_MAX 24   /* the most entries one tab (or ENEMY sub-tab) has, with room */
 
 /* The entries of one tab (and sub-tab), in catalog order: writes up to cap indices, returns the count. */
 static inline unsigned gallery_tab_entries(unsigned tab, unsigned sub, uint16_t *out, unsigned cap) {

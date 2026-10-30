@@ -45,7 +45,7 @@ Missing, by function: `unit_enter_vehicle` x2
 | 0 | 0:00.0 | cutscene_insertion_a | `(object_pvs_activate awake_1)` | hs/hs.c:6766 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
 | 0 | 0:00.0 | cutscene_insertion_a | `(camera_set insertion_1b 300)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
 | 0 | 0:00.0 | cutscene_insertion_a | `(unit_set_seat awake_1 "crouch")` | hs/hs.c:7265 unit_scripting_set_seat_evaluate | ANIMATION | CONFIRMED |  |
-| 0 | 0:00.0 | cutscene_insertion_a | `(recording_play awake_1 gun)` | hs/hs.c:6450 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | ANIMATION, RECORDING, PATH | HYPOTHESIS | the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips) |
+| 0 | 0:00.0 | cutscene_insertion_a | `(recording_play awake_1 grunt_walk_1 [recording 23])` | hs/hs.c:6450 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | ANIMATION, RECORDING, PATH | HYPOTHESIS | the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips) |
 | 0 | 0:00.0 | cutscene_insertion_a | `(sleep 300)` | hs/hs.c:5767 | - | CONFIRMED | waits 300 ticks (hs_runtime.c sleep: the scene clock) |
 | 300 | 0:10.0 | cutscene_insertion_a | `(cinematic_set_near_clip_distance 0.009999999776482582)` | hs/hs.c:11478 rasterizer_set_near_clip_distance_evaluate -> rasterizer_set_near_clip_distance rasterizer/rasterizer_cinematics.c:474 | NEAR | CONFIRMED |  |
 | 300 | 0:10.0 | cutscene_insertion_a | `(camera_set gah_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
@@ -54,7 +54,7 @@ Missing, by function: `unit_enter_vehicle` x2
 | 300 | 0:10.0 | pelican_up | `(object_destroy insertion_pelican)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
 | 300 | 0:10.0 | pelican_up | `(object_create insertion_pelican)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE | CONFIRMED |  |
 | 300 | 0:10.0 | pelican_up | `(object_teleport insertion_pelican insertion_pelican_1)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 300 | 0:10.0 | pelican_up | `(recording_play insertion_pelican grip)` | hs/hs.c:6450 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | RECORDING, VPATH | HYPOTHESIS | the recorded controls run through the vehicle physics offline |
+| 300 | 0:10.0 | pelican_up | `(recording_play insertion_pelican insertion_pelican_in [recording 19])` | hs/hs.c:6450 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | RECORDING, VPATH | HYPOTHESIS | the recorded controls run through the vehicle physics offline |
 | 300 | 0:10.0 | pelican_up | `(unit_enter_vehicle (player0) insertion_pelican "p-riderlf")` | hs/hs.c:7075 unit_scripting_enter_vehicle_evaluate | - | MISSING | not compiled by build_cinematics.py |
 | 300 | 0:10.0 | pelican_up | `(unit_enter_vehicle (player1) insertion_pelican "p-riderrf")` | hs/hs.c:7075 unit_scripting_enter_vehicle_evaluate | - | MISSING | not compiled by build_cinematics.py |
 | 300 | 0:10.0 | cutscene_insertion_a | `(recording_kill awake_1)` | hs/hs.c:6498 recorded_animation_kill_evaluate | RECORDING | CONFIRMED |  |

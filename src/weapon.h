@@ -528,6 +528,8 @@ uint32_t weapon_charge_sound(unsigned kind);
 
 void weapon_init(weapon_t *w);
 /* Advance one frame. eye/dir: where the player looks (dir unit length). Returns WPN_EV_* bits. */
+/* weapons.c:3354 weapon.overcharged: 0 unless trigger 0 is charged, then 1 - the charged time left / charged_time (0..1). */
+float weapon_overcharged(const weapon_t *w);
 int weapon_update(weapon_t *w, float dt, int fire_held, int reload_pressed, const float eye[3], const float dir[3]);
 /* 0..1 how far the gun is lowered (reloading). */
 float weapon_lowered(const weapon_t *w);

@@ -16,20 +16,20 @@ def p(s):
 
 class Hires512(unittest.TestCase):
     def test_list(self):
-        self.assertEqual(cb.HIRES512_BITMAPS, {p("characters/monitor/bitmaps/monitor_base"), p("levels/a10/devices/command display/bitmaps/command display")})   # her ruling 2026-10-30: Guilty Spark's base map and the a10 command display
+        self.assertEqual(cb.HIRES512_BITMAPS, {p("levels/a10/devices/command display/bitmaps/command display")})   # her ruling 2026-10-30: Guilty Spark's base map and the a10 command display
         for name in ("characters/captain/bitmaps/captain_head", "characters/captain/bitmaps/captain_body",
                      "characters/flood_captain/bitmaps/flood_captain", "characters/marine_armored/bitmaps/marine_arms_johnson", "characters/marine/bitmaps/marine_body johnson",
                      "levels/a10/devices/command display/bitmaps/command nos", "characters/captain/bitmaps/captain_body_multi", "characters/monitor/bitmaps/monitor_multipurpose"):
             self.assertNotIn(p(name), cb.HIRES512_BITMAPS)   # the other displays, Keyes, Johnson and the flood captain stay at the default size (the 512 VQ looked blocky; frame drops)
 
     def test_sizes_never_upscale(self):
-        self.assertEqual(cb.target_size(p("characters/monitor/bitmaps/monitor_base"), 512, 512, "default", cb.HIRES512_SIDE), (512, 0))
-        self.assertEqual(cb.target_size(p("characters/monitor/bitmaps/monitor_base"), 256, 256, "default", cb.HIRES512_SIDE), (256, 0))   # never upscaled
+        self.assertEqual(cb.target_size(p("levels/a10/devices/command display/bitmaps/command display"), 512, 512, "default", cb.HIRES512_SIDE), (512, 0))
+        self.assertEqual(cb.target_size(p("levels/a10/devices/command display/bitmaps/command display"), 256, 256, "default", cb.HIRES512_SIDE), (256, 0))   # never upscaled
 
     def test_choose_gives_512_limit(self):
         bm = {"usage": "default", "type": "2d textures"}
         bd = {"format": "dxt1", "type": "2d texture"}
-        self.assertEqual(cb.choose(bm, bd, p("characters/monitor/bitmaps/monitor_base")), ("default", 512))
+        self.assertEqual(cb.choose(bm, bd, p("characters/monitor/bitmaps/monitor_base")), ("default", 128))   # Guilty Spark: the default size again (her ruling 2026-10-30); his chrome reflection is the cube map
         self.assertEqual(cb.choose(bm, bd, p("levels/a10/devices/command display/bitmaps/command display")), ("default", 512))
         self.assertEqual(cb.choose(bm, bd, p("characters/captain/bitmaps/captain_body")), ("default", 128))
 

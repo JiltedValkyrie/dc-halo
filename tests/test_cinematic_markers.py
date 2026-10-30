@@ -40,7 +40,7 @@ class MarkerTests(unittest.TestCase):
             self.skipTest('host gcc unavailable')
         source = (ROOT / 'src/level.c').read_text()
         functions = []
-        for name in ('pose_placement', 'cinematic_mount'):
+        for name in ('pose_placement_e', 'cinematic_mount'):   # pose_placement is a macro over pose_placement_e (emotion overlay)
             match = re.search(r'^static [^\n]*\b'+name+r'\([^\n]*\) \{.*?^\}', source, re.M | re.S)
             self.assertIsNotNone(match)
             functions.append(match.group())
@@ -53,9 +53,9 @@ class MarkerTests(unittest.TestCase):
 #include "cinematic.h"
 #define PROFILE_JOB(job, statement) do { statement; } while(0)
 typedef struct { anim_set_t set; } graph_t;
-typedef struct { uint32_t tag; uint8_t *data; uint32_t off[9]; uint16_t nodes; int16_t mouth_anim;
+typedef struct { uint32_t tag; uint8_t *data; uint32_t off[9]; uint16_t nodes; int16_t mouth_anim, emotion_anim;
     anim_set_t cinema_set; rig_t *cinema_rig,*rig; graph_t *graph; } model_t;
-typedef struct { unsigned model; float pos[3],r[9],scale,mouth_aperture; animator_t anim; int cinema_anim; } placement_t;
+typedef struct { unsigned model; float pos[3],r[9],scale,mouth_aperture; animator_t anim; int cinema_anim; uint16_t emotion1; } placement_t;
 static model_t models[1]; static placement_t placements[3];
 static unsigned static_placement_count;
 void cinematic_actor_pose(uint32_t object,const float p[3],float y,float t,float r) {

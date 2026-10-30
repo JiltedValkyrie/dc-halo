@@ -35,7 +35,7 @@ sys.path.append(str(ROOT / "tests"))
 from opence_path import UNAVAILABLE, opence_source  # noqa: E402   OPENCE_SOURCE (environment or config/config.local)
 
 OPENCE = opence_source()   # None when OPENCE_SOURCE is not set or not on this machine
-OP_NAMES = {v: k for k, v in vars(bc).items() if k.isupper() and isinstance(v, int) and 1 <= v <= 40 and k not in ("MAX_PATHS", "PATH_NAME", "MAX_VPATHS")}
+OP_NAMES = {v: k for k, v in vars(bc).items() if k.isupper() and isinstance(v, int) and 1 <= v <= 42 and k not in ("MAX_PATHS", "PATH_NAME", "MAX_VPATHS")}
 STRUCTURE = {"begin", "begin_random", "if", "set", "=", "!=", ">", "<", ">=", "<=", "+", "-", "*", "/", "and", "or", "not"}
 PREDICATES = {"camera_time", "sound_impulse_time", "unit_get_custom_animation_time", "recording_time", "game_difficulty_get_real", "scenery_get_animation_time", "ai_command_list_status",
               "player0", "player1", "players"}
@@ -53,7 +53,7 @@ NOT_EMITTED = {
     "cinematic_screen_effect_set_filter": ("MISSING", "screen filters: owned by session b1"),
     "cinematic_screen_effect_set_filter_desaturation_tint": ("MISSING", "screen filters: owned by session b1"),
     "cinematic_screen_effect_set_convolution": ("MISSING", "screen filters (convolution blur): owned by session b1"),
-    "rasterizer_model_ambient_reflection_tint": ("MISSING", "the model ambient / reflection tint is not in the port's scene renderer"),
+    "rasterizer_model_ambient_reflection_tint": ("HYPOTHESIS", "OP_MODEL_TINT -> cinematic_frame_t.model_tint (alpha red green blue; rasterizer_xbox_models.c:543, used by the model pass :2155-2175 while any is > 0); the scene renderer's env pass reading it is dc-halo-graphics' (level.c)"),
     "device_set_power": ("MISSING", "devices do not run inside a baked scene"),
     "unit_set_emotion_unused": ("MISSING", "the face keeps its neutral pose (OpenCE units.c:4051 unit_set_emotion starts the unit's emotion animation overlay on the face nodes; the port has no animation overlay layer): the mouth follows the voice only"),
     "unit_set_seat": ("MISSING", "not compiled: the object is not a biped actor of the scene"),
@@ -70,8 +70,12 @@ NOT_EMITTED = {
     "ai_set_deaf": ("DEPARTURE", "no AI in a baked scene (nothing perceives)"),
     "object_cannot_take_damage": ("DEPARTURE", "no damage in a baked scene (nothing shoots)"),
     "object_can_take_damage": ("DEPARTURE", "no damage in a baked scene (nothing shoots)"),
-    "numeric_countdown_timer_set": ("MISSING", "the numeric countdown display is not drawn in a scene"),
-    "numeric_countdown_timer_stop": ("MISSING", "the numeric countdown display is not drawn in a scene"),
+    "numeric_countdown_timer_set": ("HYPOTHESIS", "OP_COUNTDOWN -> cinematic_frame_t.countdown_ms; the d40 countdown display's digits (convert_models numeric limit 255) read it (level.c numeric_entry, shaders.c:735-840 numeric_countdown_timer_get); not booted"),
+    "numeric_countdown_timer_stop": ("HYPOTHESIS", "OP_COUNTDOWN aux 1 (see numeric_countdown_timer_set)"),
+    "numeric_countdown_timer_restart": ("HYPOTHESIS", "OP_COUNTDOWN aux 2 (see numeric_countdown_timer_set)"),
+    "breakable_surfaces_enable": ("DEPARTURE", "no damage in a baked scene: nothing breaks a BSP surface, so enabling or disabling breaking has no visible effect there (the level's own glass state is not touched)"),
+    "breakable_surfaces_reset": ("DEPARTURE", "no damage in a baked scene: no surface is broken to restore; the level's broken glass is not restored by the scene (not verified)"),
+    "object_pvs_clear": ("DEPARTURE", "the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach), so clearing the PVS camera has nothing to undo"),
     "object_type_predict": ("DEPARTURE", "a resource prefetch only (objects.c:628 object_definition_predict -> predicted_resources_precache): no visible effect; the port loads the scene's models before the scene starts (preload_scene_models)"),
     "objects_predict": ("DEPARTURE", "a resource prefetch only (hs_library_external.c:684 hs_objects_predict -> objects.c:640 object_predict): no visible effect; the port loads the scene's models before the scene starts"),
     "game_skip_ticks": ("CONFIRMED", "main.c:1639 main_skip -> :2045 main_skip_private: game time runs N ticks ahead of the world, so every later script event is N ticks earlier (build_cinematics apply_game_skips); the tick column is script time"),
@@ -176,6 +180,12 @@ class Tracer(bc.Compiler):
         result = super().eval(datum, depth)
         row["ops"] = [OP_NAMES.get(e[1], str(e[1])) for e in self.events[before:]]
         row["delta"] = sorted((Counter(self.approximations) - approximations).keys())
+        if name.startswith("recording_play"):   # the script literal is not the scenario recording's name: label the statement with the recording the baker played (the compiled index)
+            played = [e for e in self.events[before:] if e[1] == bc.RECORDING]
+            if played and 0 <= int(played[0][4]) < len(self.recordings):
+                index = int(played[0][4])
+                head = " ".join(row["text"].split(" ")[:2])
+                row["text"] = f"{head} {self.recordings[index][5]} [recording {index}])"
         row["end"] = self.tick
         row["unreplayed"] = self.unreplayed[unreplayed:]   # "<object>: <recording> (tick n)" of the recordings this statement did not replay
         return result
@@ -196,6 +206,8 @@ def status(row, vm=()):
     for key in delta:
         if key in APPROXIMATED and (APPROXIMATED[key][0] != "CONFIRMED" or not ops):
             return APPROXIMATED[key][0], APPROXIMATED[key][1], ""
+    if name == "ai_command_list_by_unit" and not ops and re.search(r"_fire\)$", row["text"]):
+        return "MISSING", "a shoot atom at a point for 2 to 3 s (ai/actions.c command list atom shoot; the sentinel fires its weapon at the point): the port plays no actor weapon fire in a baked scene; needs the sentinel's weapon projectile from its muzzle marker toward the list's point", ""
     if ops:
         return "CONFIRMED", "", ""
     if name == "object_create" and "object_without_renderable_model" not in delta:

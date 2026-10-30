@@ -52,7 +52,7 @@ class Runtime(unittest.TestCase):
         self.assertIn("if (!cinema_mode) return 0;", function("static int placement_may_card"))   # gameplay: never a card
 
     def test_a_row_without_its_atlas_keeps_the_far_mesh(self):
-        self.assertIn("if (mode == IMPOSTOR_DRAW_NEAR && pl->card_far && cinema_mode)", LEVEL)
+        self.assertIn("if (mode == IMPOSTOR_DRAW_NEAR && pl->card_far && cinema_mode", LEVEL)   # (X10PERF row 17 adds a gate)
 
 
 class Filter(unittest.TestCase):
@@ -96,6 +96,23 @@ class Build(unittest.TestCase):
         for line in BUILD.splitlines():   # impostors.pak itself is never staged
             if "for f in (" in line or "for name in (" in line:
                 self.assertNotIn('"impostors.pak"', line)
+
+
+class MapPins(unittest.TestCase):
+    """a50 / b30 / c10: the Card rows of the map's own editor pin reach the .pl (convert_placements.card_rows_of_map_pin); nothing else of the pin does."""
+
+    def test_only_the_card_rows_and_only_the_three_maps(self):
+        import sys
+        sys.path.insert(0, str(ROOT / "tools" / "assets"))
+        import convert_placements as cpl
+        self.assertEqual(cpl.CARD_PIN_MAPS, ("a50", "b30", "c10"))
+        self.assertIsNone(cpl.card_rows_of_map_pin("a30", ROOT))   # a30's pin holds disabled / LOD rows too: never applied here
+        pin = cpl.card_rows_of_map_pin("b30", ROOT)
+        if pin is None:
+            self.skipTest("no b30 map pin or build")
+        self.assertTrue(pin["placements"] and all(r["representation"] == "card" for r in pin["placements"]))
+        self.assertTrue(all(set(r) <= {"kind", "block_index", "name", "model_tag", "model_name", "pos", "id", "representation"} for r in pin["placements"]))
+        self.assertEqual(pin["actors"], [])
 
 
 if __name__ == "__main__":

@@ -699,7 +699,7 @@ class CinematicTests(unittest.TestCase):
             subprocess.run([str(exe), str(path), "velocity"], check=True)
             path.write_bytes(player_effect_fixture())
             subprocess.run([str(exe), str(path), "playereffect"], check=True)
-            for event, field, value in ((1, 8, 1), (1, 12, 2), (4, 8, 1), (4, 12, 3), (1, 4, 34), (5, 8, 65536), (5, 12, 2), (7, 8, 65536), (7, 12, 65536)):   # SHAKE aux 0..1, RUMBLE aux 0..2, arg 0, DEVICE arg < 65536 aux 0..1, MARKER_EFFECT arg and object < 65536, ops past 33 refused
+            for event, field, value in ((1, 8, 1), (1, 12, 2), (4, 8, 1), (4, 12, 3), (1, 4, 34), (5, 8, 65536), (5, 12, 3), (7, 8, 65536), (7, 12, 65536)):   # SHAKE aux 0..1, RUMBLE aux 0..2, arg 0, DEVICE arg < 65536 aux 0..1, MARKER_EFFECT arg and object < 65536, ops past 33 refused
                 damaged = bytearray(player_effect_fixture())
                 struct.pack_into("<I", damaged, 72 + event * 48 + field, value)
                 path.write_bytes(damaged)

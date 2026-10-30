@@ -280,7 +280,7 @@ static int v_info(void *user, int vehicle, gameplay_vehicle_info_t *out) { (void
 static int v_damage(void *user, int vehicle, float fraction) { (void)user; (void)vehicle; (void)fraction; return 0; }
 static int v_seat_of(void *user, int slot) { (void)user; seat_of_calls++; return slot == -1 ? own_vehicle : slot == rider_slot && slot >= 0 ? 0 : -1; }
 static float v_distance(void *user, int vehicle, const float point[3]) { (void)user; (void)vehicle; (void)point; return -1.0f; }
-static const gameplay_vehicle_ops_t vops = { v_ray, v_info, v_damage, v_seat_of, v_distance, 1, NULL };
+static const gameplay_vehicle_ops_t vops = { v_ray, v_info, v_damage, v_seat_of, v_distance, 1, NULL, NULL };
 static gameplay_t game;
 
 static void aim_point(void) {

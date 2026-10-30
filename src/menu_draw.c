@@ -734,14 +734,15 @@ static void page_firefight(page_t *p, const menu_t *m) {
 
 /* The OUTPOST hub (docs/plans/OUTPOST.md O1, a Halo: DCE DEPARTURE): one row per screen. The values read the save (HALOPOST, outpost_save.h). */
 static void page_outpost(page_t *p, const menu_t *m) {
-    static const char *const names[OP_ROWS] = { "STORY", "ROSTER", "BASE", "FIREFIGHT", "CODEX", "PROFILE" };
+    static const char *const names[OP_ROWS] = { "STORY", "ROSTER", "BASE", "FIREFIGHT", "CODEX", "PROFILE", "FIELD OPS (VMU)" };
     static const char *const notes[OP_ROWS] = {
         "Continue the story or review its contracts. Each contract sets the location, enemy and objective.",
         "Your squad and who is unlocked. A first clear brings a new one.",
         "Spend SUPPLY on the armoury, barracks, motor pool, med bay, comms, range. Opens at contract 5.",
         "Custom run: arena, enemies and difficulty. Ten waves, then endless. Story not affected.",
         "PEOPLE: squad cards and conversations. ARCHIVE: unlocked documents to read again.",
-        "Your Spartan: tag, armour colour, background and likes. Your squad uses them when it talks."
+        "Your Spartan: tag, armour colour, background and likes. Your squad uses them when it talks.",
+        "Your Spartan's training on a VMU card: skill levels and the SUPPLY it earned."
     };
     const int row = m->op_row >= 0 && m->op_row < OP_ROWS ? m->op_row : 0;
     char roster_count[16], base_value[24], archive_value[16], story_value[16];
@@ -1330,6 +1331,44 @@ static void page_op_reward(page_t *p, const menu_t *m) {
     mw_card(s, CARD_X - 10, top, CARD_W + 20, CARD_BOTTOM - top);
     for (int i = 0; i < OCX_SIM_UNLOCK_LINES; i++) mw_text_fit(s, MW_FONT_SMALL, x, top + 34 + i * 20, ocx_sim_unlock[i], i == 0 || i == OCX_SIM_UNLOCK_LINES - 1 ? MW_HEAD : MW_WHITE, CARD_W, 100, 70, 0);
     static const mw_hint_t hints[1] = { { MW_BTN_A, "CONTINUE" } };
+    footer(p, hints, 1, NULL, 0);
+}
+
+/* FIELD OPS (VMU, docs/plans/VMU_MINIGAME.md; Halo: DCE DEPARTURE, not OpenCE): the report of the start-up check of the VMU cards (outpost_train.h ot_check): what it found, the SUPPLY it paid and the skill levels the character keeps.
+ * The levels are shown; their effect on the game is not wired yet (outpost_caps.h). */
+static void page_op_fieldops(page_t *p, const menu_t *m) {
+    const ot_report_t *r = &m->train_report;
+    const ops_t *o = &m->op;
+    char value[32], status[64], note[320];
+    const char *name = "NO CARD";
+    switch (r->kind) {
+        case OT_MERGED:
+            name = "TRAINING MERGED";
+            snprintf(note, sizeof(note), "%u levels and %u XP came in from the VMU card. Paid: %u SUPPLY, and as much EARNED.", r->levels, r->xp, r->supply);
+            break;
+        case OT_NOTHING_NEW:
+            name = "NOTHING NEW";
+            snprintf(note, sizeof(note), "The VMU card holds no training newer than the last merge. Nothing paid.");
+            break;
+        case OT_OTHERS_ONLY:
+            name = "NOT YOURS";
+            snprintf(note, sizeof(note), "The VMU cards hold another character's training. Nothing was taken.");
+            break;
+        default:
+            snprintf(note, sizeof(note), "No FIELD OPS character on a VMU card. Copy FIELDCHR to a VMU in any slot, then start the game again.");
+            break;
+    }
+    snprintf(value, sizeof(value), "%lu SUPPLY", (unsigned long)o->supply);
+    snprintf(status, sizeof(status), "SHIELD %u  MOVE %u  MELEE %u  REVIVE %u  AIM %u", (unsigned)o->train.level[0], (unsigned)o->train.level[1], (unsigned)o->train.level[2], (unsigned)o->train.level[3], (unsigned)o->train.level[4]);
+    begin(p, "FIELD OPS", 0, 0);
+    list_row(p, 0, "REPORT", value, 1);
+    card_t c = { 0 };
+    c.name = name;
+    c.value = value;
+    c.note = note;
+    c.status = status;
+    card_draw(p, &c);
+    static const mw_hint_t hints[1] = { { MW_BTN_A, "BACK" } };
     footer(p, hints, 1, NULL, 0);
 }
 
@@ -2186,6 +2225,7 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
         case PAGE_OP_CODEX: page_op_codex(&p, m); return 1;
         case PAGE_OP_TALK: page_op_talk(&p, m); return 1;
         case PAGE_OP_REWARD: page_op_reward(&p, m); return 1;
+        case PAGE_OP_FIELDOPS: page_op_fieldops(&p, m); return 1;
         case PAGE_OP_INTERESTS: page_op_interests(&p, m); return 1;
         case PAGE_FIREFIGHT: page_firefight(&p, m); return 1;
         case PAGE_FF_SCORES: page_ff_scores(&p, m); return 1;

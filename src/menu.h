@@ -5,6 +5,7 @@
 #include "firefight_bots.h"
 #include "outpost.h"        /* OUTPOST_RELEASE */
 #include "outpost_save.h"   /* the hub shows the save (HALOPOST) */
+#include "outpost_train.h"  /* the FIELD OPS (VMU) report of the auto-check (ot_report_t) */
 #include "outpost_share.h"  /* the FRIEND ID row and the IMPORT page (docs/plans/OUTPOST_SHARE_CODE.md; Halo: DCE DEPARTURE) */
 #include "outpost_story.h"  /* ost_img_t: the briefing texts */
 #include <stdint.h>
@@ -13,7 +14,7 @@
 typedef enum { PAGE_TITLE, PAGE_MAIN, PAGE_CAMPAIGN, PAGE_CAMPAIGN_START, PAGE_SETTINGS,
                PAGE_CONTROLS, PAGE_GUIDE, PAGE_VIDEO, PAGE_PAUSE, PAGE_REMAP,
                PAGE_HELP, PAGE_VIDEO_CONFIRM, PAGE_VMU, PAGE_WIDE_TEST,
-               PAGE_SCHEME_ASK, PAGE_SCHEME_WARN, PAGE_FIREFIGHT, PAGE_FF_SCORES, PAGE_DISCOG, PAGE_FF_CODEX, PAGE_OUTPOST, PAGE_OP_PROFILE, PAGE_OP_INTERESTS, PAGE_OP_ROSTER, PAGE_OP_ARMOUR_UP, PAGE_OP_BASE, PAGE_OP_CODEX, PAGE_OP_TALK, PAGE_OP_REWARD, PAGE_OP_STORY, PAGE_OP_CONTRACTS, PAGE_OP_BRIEFING, PAGE_OP_IMPORT } menu_page_t;   /* PAGE_OUTPOST (OUTPOST_RELEASE): the hub opened by the main OUTPOST row: STORY, ROSTER, BASE, FIREFIGHT, CODEX, PROFILE */   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
+               PAGE_SCHEME_ASK, PAGE_SCHEME_WARN, PAGE_FIREFIGHT, PAGE_FF_SCORES, PAGE_DISCOG, PAGE_FF_CODEX, PAGE_OUTPOST, PAGE_OP_PROFILE, PAGE_OP_INTERESTS, PAGE_OP_ROSTER, PAGE_OP_ARMOUR_UP, PAGE_OP_BASE, PAGE_OP_CODEX, PAGE_OP_TALK, PAGE_OP_REWARD, PAGE_OP_STORY, PAGE_OP_CONTRACTS, PAGE_OP_BRIEFING, PAGE_OP_IMPORT, PAGE_OP_FIELDOPS } menu_page_t;   /* PAGE_OP_FIELDOPS (docs/plans/VMU_MINIGAME.md): the FIELD OPS (VMU) report of the auto-check; B and A go back to the hub */   /* PAGE_OUTPOST (OUTPOST_RELEASE): the hub opened by the main OUTPOST row: STORY, ROSTER, BASE, FIREFIGHT, CODEX, PROFILE */   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
 enum { INPUT_UP=1, INPUT_DOWN=2, INPUT_LEFT=4, INPUT_RIGHT=8,
        INPUT_ACCEPT=16, INPUT_BACK=32,
        INPUT_TAB_PREV=64, INPUT_TAB_NEXT=128 };   /* the L and R triggers (PAGE_VIDEO's tabs) */
@@ -101,7 +102,7 @@ extern int menu_dev_image;
 #define MENU_FF_ROW_CODEX 7   /* the CODEX of the bots (PAGE_FF_CODEX, src/firefight_bots.h) */
 /* PAGE_OUTPOST (the hub): one row per OUTPOST screen, in this order; a piece that adds a screen adds its row here and in menu.c / menu_draw.c (op_*) */
 enum { BRIEF_ROW_DIFFICULTY, BRIEF_ROW_START, BRIEF_ROWS };   /* PAGE_OP_BRIEFING: only DIFFICULTY is the player's (her ruling 2026-10-26), then START */
-enum { OP_ROW_STORY, OP_ROW_ROSTER, OP_ROW_BASE, OP_ROW_FIREFIGHT, OP_ROW_CODEX, OP_ROW_PROFILE, OP_ROWS };
+enum { OP_ROW_STORY, OP_ROW_ROSTER, OP_ROW_BASE, OP_ROW_FIREFIGHT, OP_ROW_CODEX, OP_ROW_PROFILE, OP_ROW_FIELDOPS, OP_ROWS };   /* OP_ROW_FIELDOPS: FIELD OPS (VMU), the report of the VMU auto-check (outpost_train.h) */
 /* PAGE_OP_BASE (docs/plans/OUTPOST_BASE.md): the six facilities (outpost_base.h OBA_*, the order of HALOPOST base[]), then PRACTICE (the SHOOTING RANGE run, launch 10) */
 #define BASE_ROW_PRACTICE OPS_FACILITIES
 #define BASE_ROWS (OPS_FACILITIES + 1)
@@ -415,6 +416,8 @@ typedef struct {
     uint8_t single_image;      /* every map is on this disc (the emulator / GDemu image; main.c from disc_single_image at boot): no "Disc N." / "DISC n" text, no prompt */
     const ost_img_t *story;    /* outpost_story.bin while STORY, CONTRACTS or the BRIEFING is on screen (main.c loads and frees it), NULL: the briefing shows the chain table's lines only */
     int op_row, op_codex_hub;  /* PAGE_OUTPOST: the highlighted row (OP_ROW_*); op_codex_hub: the CODEX page was opened from the hub, so B goes back to the hub (session only) */
+    ot_report_t train_report;  /* FIELD OPS (VMU): the auto-check at start (outpost_train_scan, main.c); session only */
+    int train_new;             /* the check merged a character: its report is shown on the next OUTPOST visit, then cleared (session only) */
     ffr_table_t ff_table;      /* PAGE_FF_SCORES: the best sixteen runs (firefight_record.h), read from HALOFIRE at start by main.c, updated by level_firefight, saved by main.c */
     int ff_score_row, ff_saved;   /* the highlighted run; ff_saved: 1 the file is on the card, 0 no card or unwritten */
     unsigned ff_sides;         /* the sides this disc can host, one bit each (main.c sets it from level_firefight_sides) */

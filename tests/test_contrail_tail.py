@@ -26,10 +26,13 @@ class Host(unittest.TestCase):
         body = level[level.index("static void draw_projectiles(void) {"):]
         body = body[:body.index("\n}\n")]
         self.assertIn("if (!firefight_mode) {", body)
-        self.assertIn("contrail_tail_wu(speed, CT_BOLT_TICKS, CT_BOLT_MAX_WU)", body)
+        self.assertNotIn("CT_BOLT_TICKS", body)   # her ruling 2026-10-30: a plasma bolt has no tail ("Only the needler needs it")
+        self.assertIn("const int head_only = !firefight_mode && d->render_class == WPN_RENDER_BOLT;", body)
+        self.assertIn("tail[k] = head_only ? head[k] : head[k] - p->vel[k] * tail_length;", body)
         self.assertIn("contrail_tail_wu(speed, CT_SHELL_TICKS, CT_SHELL_MAX_WU)", body)
         self.assertIn("(firefight_mode ? ffb_tail_scale(campaign_tail) : campaign_tail)", body)
         self.assertIn("if (campaign_tail > flown) campaign_tail = flown > old_tail ? flown : old_tail;", body)   # never behind the muzzle
+        self.assertIn("d->render_class == WPN_RENDER_TRACER && d->contrail_tag != WPN_NONE", body)   # the Scorpion shell keeps its tail
 
     def test_frag_grenade_smokes(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")

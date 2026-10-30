@@ -40,7 +40,7 @@ class OutpostSave(unittest.TestCase):
         self.assertIn("PAGE_OUTPOST", header)
         self.assertIn("#define MENU_FF_SIDES 3", header)
         self.assertIn("menu_ff_side_ok", header)
-        self.assertIn("m->page = !OUTPOST_RELEASE ? PAGE_FIREFIGHT : (m->op.flags & OPS_F_PROFILE) ? PAGE_OUTPOST : PAGE_OP_PROFILE;", menu)
+        self.assertIn("m->page = !OUTPOST_RELEASE ? PAGE_FIREFIGHT : (m->op.flags & OPS_F_PROFILE) ? (m->train_new ? PAGE_OP_FIELDOPS : PAGE_OUTPOST) : PAGE_OP_PROFILE;", menu)
         self.assertIn("PAGE_OP_PROFILE", header)
         self.assertIn("static void page_op_profile(", draw)
         self.assertIn("static void page_op_interests(", draw)

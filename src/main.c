@@ -289,6 +289,7 @@ static int om_of_page(const menu_t *m) {
         case PAGE_OP_CODEX: return OM_CODEX;
         case PAGE_OP_TALK: return OM_TALK;
         case PAGE_OP_REWARD: return OM_REWARD;
+        case PAGE_OP_FIELDOPS: return OM_HUB;   /* the FIELD OPS report stays on the hub's theme */
         case PAGE_OP_PROFILE: case PAGE_OP_INTERESTS: return OM_PROFILE;
         case PAGE_FF_CODEX: return m->op_codex_hub ? OM_CODEX : OM_MISSIONS;
         case PAGE_OP_ARMOUR_UP: return OM_ARMOUR_UP;
@@ -397,7 +398,10 @@ int main(int argc, char **argv) {
     settings_load(&menu);   /* saved VMU settings, if any; the intro already honours the widescreen option */
     menu.save_present = level_save_peek((unsigned *)&menu.save_map, (unsigned *)&menu.save_difficulty, &menu.save_won);
     menu.ff_saved = firefight_vmu_load(&menu.ff_table) == 0;   /* HIGH SCORES: the best sixteen, if the card has them; the FRAME RATE choice (flags) with them */
-    outpost_load();   /* HALOPOST (OUTPOST, src/outpost_save.h): the roster, base and progress, or a new file; no card keeps the session in RAM */
+    const int outpost_read = outpost_load() == 0;   /* HALOPOST (OUTPOST, src/outpost_save.h): the roster, base and progress, or a new file; no card keeps the session in RAM */
+    if (outpost_read) outpost_train_scan(&menu.train_report);   /* FIELD OPS (VMU): the auto-check of the VMU cards' FIELDCHR training (outpost_train.h); only on a save that was read, so a default profile is never merged or written over an unreadable file */
+    menu.train_new = menu.train_report.merged > 0;   /* the FIELD OPS report opens on the next OUTPOST visit */
+    if (menu.train_report.merged) outpost_store();   /* a merge is written now, at the quiet start (a card with no room keeps the RAM copy) */
     menu.op = outpost;   /* the menu edits its own copy; it is written back below */
     uint8_t ff_flags_card = menu.ff_table.flags;   /* the FRAME RATE choice the card holds: a changed choice is written with the table */
     menu.ff_sides = level_firefight_sides();   /* FIREFIGHT's FIGHT row: the sides this disc can host (the host map must be on it) */

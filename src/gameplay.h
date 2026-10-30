@@ -462,6 +462,7 @@ typedef struct {
     uint16_t material;              /* the hull material's OpenCE type, 0xFFFF none */
     uint8_t faction;                /* the vehicle's team: its driver's (units.c:5553), GP_NEUTRAL none */
     uint8_t driven;                 /* a driver sits in it */
+    uint8_t player_aboard;          /* the player sits in a seat: a hull hit passes him the rider fraction too (damage.c :1595-1620: a player child always, an AI one only as the driver) */
     float accel_scale;              /* the object's `acceleration scale` (damage.c:1043): 0 takes no knock */
     int16_t driver;                 /* actor slot of the AI driver, -1 none */
     uint16_t pad;

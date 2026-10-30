@@ -71,7 +71,6 @@ HIRES_BITMAPS = {
 # load's FIT shrink under VRAM pressure still apply. Keyes' and Johnson's _multi, eyes, decal and 128 px face maps are not here (no larger source).
 HIRES512_BITMAPS = {
     "levels\\a10\\devices\\command display\\bitmaps\\command display",   # the a10 bridge command display, 512x512 source: 512 in cutscenes and gameplay (her final word 2026-10-30)
-    "characters\\monitor\\bitmaps\\monitor_base",   # 343 Guilty Spark (c10, c20), 512x512: stays 512 (her ruling 2026-10-30); Keyes, Johnson and the flood captain went back to the default size (the 512 VQ looked blocky, frame drops)
 }
 HIRES512_SIDE = 512
 F_KEEP512 = 8   # src/texcap.h TEXCAP_F_KEEP512
@@ -192,9 +191,12 @@ ENV_VQ = True
 ENV_PROBE_DATA_INDEX = 0xB2   # src/level.c env_probe_for: find_entry(tag, ENV_PROBE_DATA_INDEX) (0xB0 hero 512, 0xB1 gallery face original; 0xC0.. change colour copies)
 ENV_PROBE_SIDE = 32
 ENV_RAW_PATHS = ("characters\\cyborg\\bitmaps\\cubemap mirror surface", "characters\\cyborg\\bitmaps\\cyborg reflection armor", "levels\\b30\\bitmaps\\cube map forerunner interiors")
+# (cube map monitor: Guilty Spark reflects it since 2026-10-30, convert_models FULL_FIDELITY_MODELS, so ENV_MAP_KEEPS keeps it in c10 / c20 / d40 or he has no chrome in a cutscene.)
 # Sphere maps no model, world surface or glass of any map that has them reflects (census 2026-10-27 over models.json env records, senv and sgla / sotr shaders of the ten maps): the campaign pak leaves them out.
-ENV_UNUSED_PATHS = ("weapons\\pistol\\bitmaps\\pistol cubemap", "weapons\\plasma rifle\\bitmaps\\cubemap plasma rifle", "characters\\monitor\\bitmaps\\cube map monitor",
+ENV_UNUSED_PATHS = ("characters\\monitor\\bitmaps\\cube map monitor", "weapons\\pistol\\bitmaps\\pistol cubemap", "weapons\\plasma rifle\\bitmaps\\cubemap plasma rifle",
                     "levels\\b30\\bitmaps\\cube map lift", "levels\\c10\\bitmaps\\cubemap swamp")
+# A sphere map of ENV_UNUSED_PATHS that one map's model now reflects stays in that map only (the frozen a10 keeps leaving it out): Guilty Spark's monitor cube map in the maps that have him.
+ENV_MAP_KEEPS = {"characters\\monitor\\bitmaps\\cube map monitor": ("c10", "c20", "d40")}
 ENV_PROBES = {}   # bitmap tag index -> the raw 32 x 32 probe blob of the VQ sphere map convert_tag just made (main writes it as a derived entry)
 KIND_CAMPAIGN, KIND_MP = "campaign", "mp"
 KINDS = (KIND_CAMPAIGN, KIND_MP)
@@ -207,7 +209,7 @@ def skipped_for_kind(path, kind):
         return False
     low = path.lower()
     leaf = low.split(chr(92))[-1]
-    if ENV_VQ and low in ENV_UNUSED_PATHS:
+    if ENV_VQ and low in ENV_UNUSED_PATHS and not (low in ENV_MAP_KEEPS and MAP_ID in ENV_MAP_KEEPS[low]):
         return True
     if low.startswith("ui" + chr(92) + "shell" + chr(92)) and leaf in CAMPAIGN_UNUSED_SHELL:
         return True
@@ -465,6 +467,95 @@ def apply_tint(m, img, tint):
     grey = float(k @ np.array([0.299, 0.587, 0.114], np.float32))
     k = np.clip(grey + (k - grey) * TINT_SAT, 0, 1.5)
     a[..., :3] = a[..., :3] * (1 - mask[..., None]) + np.clip(a[..., :3] * k, 0, 255) * mask[..., None]
+    return Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
+
+
+# CHIEF ARMOUR REFLECTION, BAKED (her pick OPTION 1, 2026-10-30; docs/plans/CHIEF_ARMOUR_GRAPHICS.md and CHIEF_ARMOUR_PARITY.md): OpenCE adds, per pixel, cube(R) x tint x the multipurpose RED
+# (rasterizer_xbox_models.c:2020-2330). The port's per VERTEX mask bled across triangles (vertical streaks, reflective black spots). The per-texel version is baked into the Chief's
+# colour map AFTER the change-colour tint: colour += REFLECT_K x (the cube bitmap's mean colour) x RED. REFLECT_K 0.5 = the default object lighting reflection tint alpha (object_lights.c:469-482)
+# the gameplay lightmap tint gives; the view dependence of the (soft, low contrast) cube is not kept. Maps and shaders: the armour soso under TINT_SHADERS only (not the visor). level.c env_texture
+# stops the armour pass in gameplay (ARMOUR_REFLECTION_BAKED); cutscenes keep their pass until the mask pass replaces it. REFLECT: base bitmap tag index -> (multipurpose tag, cube mean rgb 0..255).
+REFLECT_K = 0.5
+REFLECT = {}
+WEAR = {}   # base bitmap tag index -> (detail map tag, detail scale): wear_table (Plan A)
+
+
+def reflect_table(m):
+    out = {}
+    for t in m.find("soso"):
+        n = t.node
+        if not t.path.startswith(TINT_SHADERS) or not t.path.endswith(chr(92) + "armor") or not n["base map"] or not n["multipurpose map"] or not n["reflection cube map"]:
+            continue
+        cube = n["reflection cube map"].tag
+        faces = [decode(m, bd) for bd in cube.node["bitmap data"]]
+        faces = [np.asarray(f.convert("RGB")).astype(np.float32) for f in faces if f is not None]
+        if not faces:
+            continue
+        mean = np.mean([f.reshape(-1, 3).mean(axis=0) for f in faces], axis=0)
+        out[n["base map"].tag.index] = (n["multipurpose map"].tag, [float(x) for x in mean])
+    return out
+
+
+def apply_reflection(m, img, refl):
+    """The tinted Chief colour map + REFLECT_K x cube mean x the multipurpose RED (per texel)."""
+    mask_tag, mean = refl
+    img0 = decode(m, mask_tag.node["bitmap data"][0])
+    if img0.size != img.size:
+        img0 = img0.resize(img.size, Image.BILINEAR)
+    red = np.asarray(img0)[..., 0].astype(np.float32) / 255.0
+    a = np.asarray(img).astype(np.float32)
+    a[..., :3] = np.clip(a[..., :3] + REFLECT_K * np.asarray(mean, np.float32) * red[..., None], 0, 255)
+    return Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
+
+
+# CHIEF WEAR, PLAN A (her pick 2026-10-30; docs/plans/CHIEF_ARMOUR_GRAPHICS.md, renders in the graphics scratch folder): the LOW-FREQUENCY relief of the armour's detail map baked into the Chief colour map
+# with her approved bump formula (key light L (0.55, -0.45, 0.70), strength 1.0: I = 1 + 1.25 min(D, 0) + 0.5 max(D, 0), D = n_bump . L - n_geom . L): the detail repeats 10x over the uv (1280 px across a
+# 512 map), is area-averaged to the map size and blurred 4 texels; the fine crinkle does not survive at 512 and stays the runtime ARMOUR DETAIL layer's. Applied AFTER the baked reflection. The slope scale has no
+# bake source: the 99th percentile slope is set to WEAR_SLOPE_P99 (the sheet's 0.3; relief gain stays within about +-10 %). WEAR_BAKE_ON 0 turns it off (the reflection bake stays).
+WEAR_BAKE_ON = True
+WEAR_SLOPE_P99 = 0.3
+WEAR_BLUR_TEXELS = 4.0
+WEAR_KEY_LIGHT = (0.55, -0.45, 0.70)
+
+
+def wear_table(m):
+    """base bitmap tag index -> the armour shader's detail map tag (the Chief's armour only)."""
+    out = {}
+    for t in m.find("soso"):
+        n = t.node
+        if t.path.startswith(TINT_SHADERS) and t.path.endswith(chr(92) + "armor") and n["base map"] and n["detail map"]:
+            out[n["base map"].tag.index] = (n["detail map"].tag, float(n["detail map scale"] or 1.0))
+    return out
+
+
+def _blur_periodic(a, sigma):
+    f = np.fft.fft2(a)
+    ky = np.fft.fftfreq(a.shape[0])[:, None]
+    kx = np.fft.fftfreq(a.shape[1])[None, :]
+    return np.real(np.fft.ifft2(f * np.exp(-2 * np.pi ** 2 * sigma ** 2 * (kx ** 2 + ky ** 2))))
+
+
+def apply_wear(m, img, wear):
+    """img x the low-frequency relief gain of the armour detail map (Plan A)."""
+    dtag, scale = wear
+    det = decode(m, dtag.node["bitmap data"][0])
+    if det is None:
+        return img
+    h = np.asarray(det.convert("L")).astype(np.float32) / 255.0
+    reps = max(1, int(round(scale)))
+    canvas = np.tile(h, (reps, reps))
+    side = img.size[0]
+    lo = np.asarray(Image.fromarray(canvas).resize((side, side), Image.BOX), np.float32)
+    lo = _blur_periodic(lo, WEAR_BLUR_TEXELS * side / 512.0)
+    gy, gx = np.gradient(lo)
+    k = WEAR_SLOPE_P99 / max(float(np.percentile(np.hypot(gx, gy), 99)), 1e-9)
+    nrm = np.stack([-k * gx, -k * gy, np.ones_like(gx)], -1)
+    nrm /= np.linalg.norm(nrm, axis=-1, keepdims=True)
+    L = np.asarray(WEAR_KEY_LIGHT, np.float32)
+    d = nrm @ L - L[2]
+    gain = 1.0 + 1.25 * np.minimum(d, 0) + 0.5 * np.maximum(d, 0)
+    a = np.asarray(img.convert("RGBA")).astype(np.float32)
+    a[..., :3] = np.clip(a[..., :3] * gain[..., None], 0, 255)
     return Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
 
 
@@ -1028,9 +1119,17 @@ def convert_tag(m, tag, cc=None):
             img = apply_texture_override(tag, img)
         if bi == 0 and cc is not None and len(cc) == 3:   # a Chief bot's armour: the UNTINTED map tinted with the bot's colour, as the player's own bake is (not the olive map times a colour)
             img = apply_tint(m, img.convert("RGBA"), (cc[1], cc[0]))
+            if tag.index in REFLECT:
+                img = apply_reflection(m, img, REFLECT[tag.index])
+            if WEAR_BAKE_ON and tag.index in WEAR:
+                img = apply_wear(m, img, WEAR[tag.index])
         else:
             if bi == 0 and tag.index in TINT:
                 img = apply_tint(m, img, TINT[tag.index])
+                if tag.index in REFLECT:
+                    img = apply_reflection(m, img, REFLECT[tag.index])
+                if WEAR_BAKE_ON and tag.index in WEAR:
+                    img = apply_wear(m, img, WEAR[tag.index])
             if bi == 0 and cc is not None:
                 img = apply_cc_copy(m, img.convert("RGBA"), cc[0], cc[1])
         if bi == 0 and tag.index in ALPHA_FROM_BUMP:
@@ -1114,6 +1213,10 @@ def hero512_entry(m, tag, floor_side=0):
         img = apply_texture_override(tag, img)
     if tag.index in TINT:
         img = apply_tint(m, img, TINT[tag.index])
+        if tag.index in REFLECT:
+            img = apply_reflection(m, img, REFLECT[tag.index])
+        if WEAR_BAKE_ON and tag.index in WEAR:
+            img = apply_wear(m, img, WEAR[tag.index])
     e = encode_hero512(img, floor_side)
     if e is None:
         return None
@@ -1133,6 +1236,20 @@ def holo_flip_entries(m):
         return []
     boxes = hm.display_uv_boxes(m=m)
     return [(i, hm.flip_frames(layers, boxes[name])) for i, name in enumerate(hm.FLIP_TYPES) if name in boxes]
+
+
+CHIEF_MASK_SIDE = 256   # the armour mask pass (level.c cine_armour_mask_on): the narrow bands need 256 px (128 loses them); VQ + mips ~23.9 KB
+
+
+def chief_mask_sources(m):
+    """bitmap tag index -> (side, make) for the Chief armour shader's multipurpose map: the RED channel as a grey image (rs.ring_mask), data index rs.MASK_DATA_INDEX."""
+    out = {}
+    for t in m.find("soso"):
+        n = t.node
+        if t.path.startswith(TINT_SHADERS) and t.path.endswith(chr(92) + "armor") and n["multipurpose map"] and n["reflection cube map"]:
+            mp = n["multipurpose map"].tag
+            out[mp.index] = (CHIEF_MASK_SIDE, lambda mp=mp: rs.ring_mask(m, mp))
+    return out
 
 
 def sheen_mask_entry(tag):
@@ -1289,6 +1406,10 @@ def main(argv):
     if "--tint-sat" in argv:
         TINT_SAT = float(argv[argv.index("--tint-sat") + 1])
     TINT.update(tint_table(m))
+    REFLECT.clear()
+    REFLECT.update(reflect_table(m))   # the baked armour reflection (REFLECT_K, her Option 1)
+    WEAR.clear()
+    WEAR.update(wear_table(m))   # the low-frequency wear (Plan A)
     if USE_IMPORT:
         check_texture_edits(m, name)
     ENV_CUBES.clear()
@@ -1296,6 +1417,7 @@ def main(argv):
     print(f"  {len(ENV_CUBES)} cube maps baked as reflection sphere maps")
     SHEEN_MASKS.clear()
     SHEEN_MASKS.update(rs.mask_sources(m))
+    SHEEN_MASKS.update(chief_mask_sources(m))   # the Chief armour's multipurpose RED as a grey mask (the cutscene mask pass)
     print(f"  {len(SHEEN_MASKS)} ring sheen masks")
     RIPPLES.clear()
     RIPPLES.update(t.node['ripple maps'].tag.index for t in m.find('swat') if t.node['ripple maps'] and t.node['ripple maps'].tag)
@@ -1306,7 +1428,7 @@ def main(argv):
     SKY_COMPOSITES.clear()
     SKY_COMPOSITES.update(sc.scan(m))
     print(f"  {sum(len(v) for v in SKY_COMPOSITES.values())} sky cloud composites")
-    print(f"  {len(TINT)} bitmaps tinted (change color baked)")
+    print(f"  {len(TINT)} bitmaps tinted (change color baked), {len(REFLECT)} with the armour reflection baked")
     CC_COPIES.clear()
     CC_COPIES.update(cc_copy_table(m))
     print(f"  {sum(len(v) for v in CC_COPIES.values())} change colour copies of {len(CC_COPIES)} base maps (step 2)")

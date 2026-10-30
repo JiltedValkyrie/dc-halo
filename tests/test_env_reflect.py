@@ -490,6 +490,8 @@ class LevelTests(unittest.TestCase):
             self.skipTest("host gcc unavailable")
         src = self.level()
         parts = [re.search(r"^typedef struct \{ int tex, mask; float perp_tint\[3\].*?\} model_env_t;", src, re.M | re.S).group(),
+                 re.search(r"^#define ARMOUR_REFLECTION_BAKED 1$", src, re.M).group(),
+                 re.search(r"^static inline int env_texture_baked_away\(.*?\}", src, re.M | re.S).group(),
                  re.search(r"^static inline int env_texture\(.*?\}", src, re.M | re.S).group(),
                  re.search(r"^static model_env_t \*load_model_env\(.*?^\}", src, re.M | re.S).group()]
         good = env_row(1005)
@@ -523,6 +525,7 @@ class LevelTests(unittest.TestCase):
              # entries 5: the plain baked sphere map; 6: with the chain; 7 an old pak's 64 px cube face; 8 VQ; 9 VQ and mipped; 10 ARGB1555; 11 a rectangle; 12 a 256 with the chain; 13 a 512
              "static pak_texture entries[16] = { [5] = {128, 0, 1, 1}, [6] = {128, 0, 1, 5}, [7] = {64, 0, 1, 1}, [8] = {128, 0, 1, 3}, [9] = {128, 0, 1, 7}, [10] = {128, 0, 0, 1}, "
              "[11] = {128, 64, 1, 1}, [12] = {256, 0, 1, 5}, [13] = {512, 0, 1, 5} };",
+             "static int gallery_on = 0;   /* a baked scene: the armour sphere record is dropped in every mode (baked into the colour map); cutscenes redraw it as the mask pass, tests/test_armour_reflect.py */",
              "static int find_entry(uint32_t tag, int data_index) { return data_index == ENV_MASK_DATA_INDEX ? (tag == 2001 ? 14 : -1) : data_index == 0 && tag >= 1000 ? (int)(tag - 1000) : -1; }"]
         c += parts
         main = ["int main(void) {"]
@@ -846,7 +849,9 @@ class RealDataTests(unittest.TestCase):
         self.assertEqual(env_count, 4)
         rows = [er.ENV_ENTRY.unpack_from(blob, env_off + 56 * i) for i in range(4)]
         self.assertEqual([r[0] for r in rows], [NONE, NONE, 43, 222])   # the armor is shader 2 of the Chief, the visor shader 3
-        self.assertEqual([r[14] for r in rows], [0, 0, 3, 1])           # armor: full level only; visor: from level 1
+        self.assertEqual([r[14] & 255 for r in rows], [0, 0, 3, 1])
+        self.assertGreater(rows[2][14] >> 8, 0)   # the armour record names its multipurpose RED mask (cutscene mask pass)
+        self.assertEqual(rows[3][14] >> 8, 0)           # armor: full level only; visor: from level 1
         self.assertAlmostEqual(rows[3][7], 0.447059, places=5)
         self.assertEqual([round(x, 3) for x in rows[2][3:11]], [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0])   # armor: perpendicular = parallel = white, brightness 1: flat
         tier_off, tier_count = struct.unpack_from("<II", blob, 88)   # the Halo LOD tiers (test_model_tier) follow the env table and end the blob

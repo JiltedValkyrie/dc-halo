@@ -799,6 +799,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             return MENU_BACK;
         }
         if (m->page == PAGE_OP_REWARD) { m->page = m->reward_next ? (menu_page_t)m->reward_next : PAGE_FIREFIGHT; return MENU_BACK; }
+        if (m->page == PAGE_OP_FIELDOPS) { m->page = PAGE_OUTPOST; m->train_new = 0; return MENU_BACK; }
         if (m->page == PAGE_OP_STORY) { m->page = PAGE_OUTPOST; return MENU_BACK; }
         if (m->page == PAGE_OP_CONTRACTS) { m->page = PAGE_OP_STORY; return MENU_BACK; }
         if (m->page == PAGE_OP_BRIEFING) { m->page = m->brief_from ? (menu_page_t)m->brief_from : PAGE_OP_CONTRACTS; return MENU_BACK; }
@@ -940,6 +941,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->op_row == OP_ROW_PROFILE) { m->page = PAGE_OP_PROFILE; m->profile_row = 0; m->profile_edit = 0; return MENU_ACCEPT; }
         if (m->op_row == OP_ROW_STORY) { m->page = PAGE_OP_STORY; m->story_menu_row = opc_next(m->op.chain) ? 0 : 1; return MENU_ACCEPT; }   /* a finished chain opens on CONTRACTS */
         if (m->op_row == OP_ROW_CODEX) { m->page = PAGE_OP_CODEX; m->cdx_tab = 0; m->cdx_row = 0; m->cdx_scroll = 0; return MENU_ACCEPT; }
+        if (m->op_row == OP_ROW_FIELDOPS) { m->page = PAGE_OP_FIELDOPS; return MENU_ACCEPT; }
         return MENU_SILENT;
     }
     /* STORY (OUTPOST, a Halo: DCE DEPARTURE; docs/plans/OUTPOST_CHAIN_API.md): the 27 contracts in one linear chain. CONTINUE opens the briefing of the next contract that is not cleared
@@ -986,6 +988,12 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     if (m->page == PAGE_OP_REWARD) {   /* the reward: A goes on (B too, above) */
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         m->page = m->reward_next ? (menu_page_t)m->reward_next : PAGE_FIREFIGHT;
+        return MENU_ACCEPT;
+    }
+    if (m->page == PAGE_OP_FIELDOPS) {   /* the FIELD OPS report: A goes back to the hub (B too, above) */
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        m->page = PAGE_OUTPOST;
+        m->train_new = 0;
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_OP_CODEX) {   /* CODEX (OUTPOST), two sections: L / R switch between PEOPLE (the people: UP / DOWN pick one, LEFT / RIGHT scroll the card, A talks to someone unlocked) and ARCHIVE (the 26 documents: UP / DOWN pick, A reads an open one, main.c launch 11), B goes back (above) */
@@ -1244,7 +1252,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         }
         if (FIREFIGHT_MODE && id == MAIN_FIREFIGHT) {   /* FIREFIGHT (DEPARTURE, not OpenCE): its start page (FIGHT, START), then main.c runs level_firefight; not over a campaign in progress (it would drop that map's tables) */
             if (m->campaign_active) return MENU_SILENT;
-            m->page = !OUTPOST_RELEASE ? PAGE_FIREFIGHT : (m->op.flags & OPS_F_PROFILE) ? PAGE_OUTPOST : PAGE_OP_PROFILE;   /* OUTPOST: the hub (STORY is separate from FIREFIGHT), your Spartan first on the first visit; without it FIREFIGHT as before */
+            m->page = !OUTPOST_RELEASE ? PAGE_FIREFIGHT : (m->op.flags & OPS_F_PROFILE) ? (m->train_new ? PAGE_OP_FIELDOPS : PAGE_OUTPOST) : PAGE_OP_PROFILE;   /* OUTPOST: the hub (STORY is separate from FIREFIGHT), your Spartan first on the first visit; without it FIREFIGHT as before; a VMU merge at start shows its FIELD OPS report first */
             m->op_row = 0;
             m->profile_row = 0;
             m->profile_edit = 0;

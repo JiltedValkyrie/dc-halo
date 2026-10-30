@@ -1090,6 +1090,13 @@ static int fire(weapon_t *w, unsigned trigger, const float eye[3], const float d
     return ev;
 }
 
+float weapon_overcharged(const weapon_t *w) {
+    const wpn_trigger_def_t *t0 = weapon_trigger(w->kind, 0);
+    if (!t0 || w->trigger_state != WPN_TRIGGER_CHARGED || t0->charged_ticks == 0) return 0.0f;
+    const float total = (float)t0->charged_ticks * TICK, f = 1.0f - w->charge_t / total;   /* weapons.c:3354 */
+    return f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f;
+}
+
 int weapon_update(weapon_t *w, float dt, int fire_held, int reload_pressed, const float eye[3], const float dir[3]) {
     const wpn_def_t *d = weapon_def(w->kind);
     const wpn_trigger_def_t *t0 = weapon_trigger(w->kind, 0);

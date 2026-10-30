@@ -494,6 +494,13 @@ int campaign_spawn_placed(const campaign_t *c, uint32_t spawn_id);   /* ai_place
 void campaign_save(const campaign_t *c, campaign_snapshot_t *out);
 int campaign_restore(campaign_t *c, const campaign_snapshot_t *saved);
 const campaign_point_t *campaign_start_point(const campaign_t *c, unsigned bsp);
+/* The load-cost rule of an opening that is a scene (FEATURE_GAPS F61; Halo: DCE DEPARTURE, OpenCE loads the same two BSPs behind fade_out 0 with no loading screen): called right after
+ * campaign_start. The VM is run on a copy of its state for CAMPAIGN_OPENING_TICKS ticks with default answers; when, before the first CAMP_MOVIE, it raises exactly one CAMP_BSP and nothing
+ * but level-independent events (spawn rows, fades, camera, checkpoint, music, a teleport inside that BSP), the BSP switch is the script's first act and the scene follows: returns that BSP, and
+ * the caller starts the level there, so the script's own switch is a no-op (campaign.c: a switch to the loaded BSP does nothing) and one load goes. CAMPAIGN_NONE otherwise (no change). The
+ * state is restored to what campaign_start made; only the returned index is new. */
+#define CAMPAIGN_OPENING_TICKS 90
+uint32_t campaign_opening_bsp(campaign_t *c, int *headless);   /* *headless (may be NULL): 1 when every event before the scene was a spawn row, checkpoint request, fade or letterbox/skip/control camera, teleport inside the BSP or wake, i.e. all the level's headless opening pump (level.c campaign_headless_opening) applies without a loaded level */
 /* The scenario's second player starting location of that BSP (the package's __startalt_<bsp>), NULL if it has none. OpenCE game/players.c:1275 find_best_starting_location_index rates
  * every location and keeps the best of rating * sqrt(random): with no game engine every location is eligible (game_engine.c:3598 match_game_type) at rating 1, so a single player
  * starts at one of them with equal chance. The level draws between campaign_start_point and this. */

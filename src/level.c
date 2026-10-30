@@ -67,6 +67,7 @@
 #include "matfx.h"
 #include "ff_bullets.h"
 #include "needle_shape.h"   /* the needler's needle: the CE body, the pink tip glow, the pink floor light (Halo: DCE, departures in the header) */
+#include "jet_glow.h"   /* dc-halo-extrawork: the procedural jet / light glow build (docs/plans/JET_GLOW.md) */
 #include "energy_glow.h"   /* the shared energy shot: the needle and the plasma bolts (core, halo, tip, contrail; Halo: DCE departures in the header) */
 #include "ff_beacon.h"
 #include "ff_terminal.h"      /* FIREFIGHT / OUTPOST buy terminal: prices, the menu's rules (Halo: DCE DEPARTURE) */
@@ -93,7 +94,6 @@
 #include "campaign.h"
 #include "gameplay.h"
 #include "seat_fire.h"   /* 9c_hog_passenger_fire: the player's own weapon in a vehicle seat (the seat rule, the aim clip, FIREFIGHT's unlimited ammo) */
-#include "contrail_tail.h"   /* the plasma bolt and Scorpion shell contrail lengths (FEATURE_GAPS F6) */
 #include "conv_gate.h"   /* F26: the conversation gates' decisions (run to the player, begin and line holds) */
 #include "seat_view.h"   /* the seat's camera (first person unless the seat asks for the follow camera), its yaw arc and the exit gate (c10 opening ride) */
 #include "devices.h"
@@ -125,6 +125,8 @@ static int fx_scorch_on_structure(const float pos[3], const float into[3]);   /*
 #include "chunkvis.h"
 #include "fall_damage.h"
 #include "player_motion.h"   /* the player's falling damage (OpenCE bipeds.c biped_falling_damage) */
+#include "countdown_digit.h"   /* the d40 countdown display: numeric_countdown_timer_get (OpenCE shaders.c) */
+#include "contrail_tail.h"   /* the Scorpion shell contrail length (FEATURE_GAPS F6; the plasma bolt has no tail since 2026-10-30) */
 #include "elevator.h"       /* the lifts carry the bipeds on them (OpenCE bipeds.c elevator_object_index, device_machines.c) */
 #include "spatial.h"   /* spatial_gains: the DirectSound 3D law (device sounds) */
 #include "planarfog.h"
@@ -1584,12 +1586,13 @@ static unsigned dbg_bits;   /* MENU_DBG_* of the DEBUG / COMPARE / TOOLS tabs (d
 #define X10PERF 0
 #endif
 enum { CP_OPAQUE_MODELS, CP_TRANS_MODELS, CP_CARD_ROWS, CP_HELD, CP_LAYERS, CP_FX, CP_LIGHTS, CP_DETAIL, CP_REFLECT, CP_SELFILLUM, CP_SHADOWS, CP_BSP_OPAQUE, CP_BSP_TRANS,
-       CP_SOUND, CP_DYNLIGHT, CP_COUNT };
+       CP_SOUND, CP_DYNLIGHT, CP_PLHIDE, CP_CARDFAR_NEAR, CP_COUNT };
 static unsigned cperf_off;   /* bit CP_*: that piece is left out of this baked scene's frames */
 #define CPERF_OFF(b) (X10PERF && cinema_mode && (cperf_off >> (b) & 1u))
 enum { CV_VIEW, CV_MODELS_OP, CV_BSP_OP, CV_LM, CV_BSP_TR, CV_MODELS_TR, CV_FX, CV_PASSES, CV_COUNT };   /* the CPERF row's vertex columns, in draw_list's order */
 static uint32_t cperf_v[CV_COUNT], cperf_v_mark;
-static uint8_t cperf_child[512];   /* bit per placement index: a scene actor carried by another (a weapon in a hand), set by the scene's placement build */
+static uint8_t cperf_child[512];
+static uint8_t cperf_plhide[512];   /* bit per placement index: a .pl row with byte 29 bit 4 (hidden in cutscenes) */   /* bit per placement index: a scene actor carried by another (a weapon in a hand), set by the scene's placement build */
 static uint32_t static_placement_count;
 static inline int cperf_is_child(uint32_t k) { return X10PERF && k >= static_placement_count && k < 4096u && (cperf_child[k >> 3] >> (k & 7) & 1u); }   /* scene actors only: they follow the .pl rows */
 static inline void cperf_vmark(int cat) {   /* adds the vertices submitted since the last mark to `cat` */
@@ -1934,6 +1937,8 @@ static void load_sky_mesh(int sky, const char *name);
 static void gsky_free(void);
 static void campaign_body_placeholder_free(void);   /* the Chief's body hole, freed right before player_body_load (defined with level_campaign) */
 static int campaign_body_placeholder_held(void);
+static void campaign_bsp_hold_early(unsigned map);   /* BSP_SWITCH_FRAGMENTATION.md: hold the BSP's hole BEFORE the package, the dialogue index, cinematics.bin and the other small loads can carve it */
+static void campaign_bsp_hold_named(const char *bsp_name);
 static void campaign_bsp_placeholder_free(void);   /* F: level_campaign's heap-fragmentation placeholder (defined with level_campaign); freed here, right before the BSP memalign */
 static uint8_t *body_meshes_data;   /* bodymesh.bin of this map (body_mesh_load_map), NULL none */
 static void body_mesh_load_map(void);
@@ -1995,6 +2000,18 @@ static void heap_frag_row(const char *where) {
     char frag[112];
     heap_frag_text(frag,sizeof(frag));
     printf("HEAPFRAG %s: free %lu KB, %s\n",where,(unsigned long)(sys_free_ram()/1024),frag);
+}
+/* HEAPLEAK <where>: the malloc'd bytes in use (mallinfo.uordblks) against the first reading of the session (the title, before any level), and the largest hole now. Her steps of
+ * 2026-10-30 (a30b, a30a, a30 scene, then a10) left the heap unable to give a10b its 3.67 MB again, and the reload failed the same way: what a level allocates and does not give back at
+ * its exit shows here as a growing "+N KB", and the hole as a shrinking "largest". One row at every level start and exit (level_campaign), cheap (mallinfo + the probe). */
+static long heap_used_baseline = -1;
+static void heap_leak_row(const char *where) {
+    const struct mallinfo mi = mallinfo();
+    const long used = (long)mi.uordblks;
+    if (heap_used_baseline < 0) heap_used_baseline = used;
+    char frag[112];
+    heap_frag_text(frag, sizeof(frag));
+    printf("HEAPLEAK %s: in use %ld KB (%+ld KB since the first reading), %s\n", where, used / 1024, (used - heap_used_baseline) / 1024, frag);
 }
 /* HEAPWALK (G1, a load that found no contiguous block): KOS malloc (dlmalloc 2.7, kernel/libc/koslib/malloc.c) keeps one contiguous arena from
  * KOS mm_sbrk's first block (end, 4-aligned) to mm_sbrk(0); a chunk is {prev_size, size | PREV_INUSE}, its own in-use bit sits in the NEXT chunk's
@@ -3655,6 +3672,22 @@ static unsigned hero_tier = MODEL_TIER_XTREME;   /* OBJECT DETAIL: the near geom
  * Performance and Balanced MEDIUM). Dreamcast adaptation (SH4 vertex cost; OpenCE walks every slot by pixels, models.c:1046-1050). Non-hero characters are one blob per load (tier_pak_open):
  * a baked cutscene (cinema_mode, its own load) gets the cutscene tier's pak, an in-level cinematic keeps the level's low pak; the heroes (Chief, Cortana, Johnson) switch live. */
 static unsigned play_tier = MODEL_TIER_XTREME, cine_tier = MODEL_TIER_XTREME;
+/* Her ruling 2026-10-30 ("Chief on High on Balanced ... high when under 5 wu and medium over 5 wu"): at the Balanced preset (OBJECT DETAIL DYNAMIC with CUTSCENE DETAIL MEDIUM) the cutscene
+ * Chief takes Halo's HIGH geometry while the camera is within CHIEF_HIGH_NEAR wu and MEDIUM beyond; once High he stays High to CHIEF_HIGH_FAR (hysteresis: no pop at the boundary). The
+ * other cutscene stars and every other preset are untouched. Dreamcast vertex budget choice (OpenCE draws the star at super high at any setting). */
+#define CHIEF_HIGH_NEAR 5.0f
+#define CHIEF_HIGH_FAR 5.5f
+static int chief_cine_near;
+static struct { int key; uint8_t high; } chief_high_state[4];
+static unsigned chief_balanced_pick(int key, float dist2, unsigned base) {
+    if (!key || !chief_cine_near || base != MODEL_TIER_BALANCED) return base;   /* key 0: a Chief blob without tiers */
+    int slot = -1;
+    for (int i = 0; i < 4; i++) if (chief_high_state[i].key == key) { slot = i; break; }
+    if (slot < 0) { slot = key & 3; chief_high_state[slot].key = key; chief_high_state[slot].high = 0; }
+    const float limit = chief_high_state[slot].high ? CHIEF_HIGH_FAR : CHIEF_HIGH_NEAR;
+    chief_high_state[slot].high = dist2 < limit * limit;
+    return chief_high_state[slot].high ? MODEL_TIER_FIDELITY : base;
+}
 static unsigned draw_tier = MODEL_TIER_XTREME;   /* draw_regions: the near tier of the model being drawn: hero_tier, or the cinematic Chief's (model_tier_cinematic) */
 /* The level whose textures stay resident / are preloaded: a gameplay Chief is a seated driver (armor reflection off) or a corpse, so the armor sphere map
  * uploads lazily; a cutscene preloads everything. */
@@ -4738,7 +4771,12 @@ typedef struct { int tex; float su, sv, far_sq; uint8_t func, mask; } model_deta
  * mask is each vertex's pad byte (byte 15 of the 24 byte vertex). */
 typedef struct { int tex, mask; float perp_tint[3], perp_brightness, para_tint[3], para_brightness, falloff, cutoff, mask_scale; uint8_t min_level, glass; uint32_t tint; } model_env_t;   /* mask: ENV_LEVEL_RING's mask entry, else -1; glass: an ENV_LEVEL_GLASS record, tint its tint pass 0xBBGGRR | 1 << 24 (0 none) */
 /* The sphere map pak entry of a shader's reflection, or -1 when `level` does not draw it (the armor's needs ENV_LEVEL_FULL, env_levels.h). */
-static inline int env_texture(const model_env_t *ev, unsigned level) { return env_level_draws(level, ev->min_level) ? ev->tex : -1; }
+/* ARMOUR_REFLECTION_BAKED (her Option 1, 2026-10-30; docs/plans/CHIEF_ARMOUR_GRAPHICS.md): the Chief's armour reflection (the record with min level FULL) is baked into his colour map per texel
+ * (tools/assets/convert_bitmaps.py REFLECT, 0.5 x cube mean x multipurpose RED), so the per VERTEX armour pass (vertical streaks, reflective black spots) and its sphere map are not drawn in
+ * gameplay or cutscenes. A baked scene whose model tint op is set draws the per PIXEL mask pass (cine_armour_mask_on, draw_ring_part) for the strength beyond the baked 0.5; the viewer keeps the old pass (its bitmaps are not baked). ONLY records that name a mask entry (ev->mask, the Chief armour's multipurpose RED) are baked away: vehicles, the monitor, the Mark VI and the Halo 2 Chief records are also min level FULL and keep their pass (review finding 2026-10-30). The visor (min level VISOR) is unchanged. */
+#define ARMOUR_REFLECTION_BAKED 1
+static inline int env_texture_baked_away(const model_env_t *ev) { return ARMOUR_REFLECTION_BAKED && ev->min_level >= ENV_LEVEL_FULL && ev->min_level <= ENV_LEVELS && ev->mask >= 0 && !gallery_on; }
+static inline int env_texture(const model_env_t *ev, unsigned level) { return env_level_draws(level, ev->min_level) && !env_texture_baked_away(ev) ? ev->tex : -1; }
 
 typedef struct {
     uint8_t *data;
@@ -5852,7 +5890,7 @@ static model_env_t *load_model_env(const uint8_t *d, uint32_t size, uint16_t ver
                  et[i].mask_scale >= 0.0f && et[i].mask_scale <= 4.0f &&
                  ((ext & 255u) <= ENV_LEVELS || (ext & 255u) == ENV_LEVEL_SHEEN || (ext & 255u) == ENV_LEVEL_RING);
         et[i].tex = ok ? find_entry(tag, 0) : -1;
-        et[i].mask = ok && (ext & 255u) == ENV_LEVEL_RING ? find_entry(env_record_mask_tag(ext), ENV_MASK_DATA_INDEX) : -1;
+        et[i].mask = ok && ((ext & 255u) == ENV_LEVEL_RING || ((ext & 255u) == ENV_LEVEL_FULL && env_record_mask_tag(ext))) ? find_entry(env_record_mask_tag(ext), ENV_MASK_DATA_INDEX) : -1;   /* the Chief armour record (min level FULL) may name the multipurpose RED as a grey mask: the cutscene mask pass (cine_armour_mask_on) */
         if ((ext & 255u) == ENV_LEVEL_RING && et[i].mask < 0)
             et[i].tex = -1;   /* a bitmaps.pak without the mask: no pass */
         if (et[i].tex >= 0) {   /* a bitmaps.pak older than this models.pak holds the cube map's 64 px first face under the same tag: not a sphere map */
@@ -8631,6 +8669,7 @@ static int load_models(const char *name) {
         if (p->kind == 5) { p->representation = machine_card(&models[p->model]) ? 2 : 1; models[p->model].machine = 1; }   /* machines (doors, gates ...) are meshes whatever the .pl asks, but machine_card */
         /* 'Hide in cutscene' (byte 29 bit 4): a cutscene never draws the row, so it asks for no mesh or card. OpenCE draws every
          * object (render_objects.c render_object_list); this is the user's Dreamcast VRAM / fill departure. Gameplay ignores it. */
+        if (X10PERF && cinema_mode && (uint32_t)(p - placements) < 4096u) { const uint32_t pk = (uint32_t)(p - placements); if (r[29] & PL_CINEMA_HIDDEN) cperf_plhide[pk >> 3] |= (uint8_t)(1u << (pk & 7)); else cperf_plhide[pk >> 3] &= (uint8_t)~(1u << (pk & 7)); }   /* CINEMA PERF row 16 */
         if (cinema_mode && (r[29] & PL_CINEMA_HIDDEN)) p->hidden = 1;
         else if (p->representation == 2) models[p->model].placement_card = 1;
         else models[p->model].placement_mesh = 1;
@@ -8884,6 +8923,87 @@ static void texanim_object(const model_t *m, const placement_t *pl, uint32_t abs
         }
     }
 }
+/* JET GLOW interface (dc-halo-extrawork's src/jet_glow.[ch], docs/plans/JET_GLOW.md; the call sites are level.c's, one line each):
+ *  jet_nozzles_of(m): where the model's jets are, from the geometry (the Pelican has no nozzle marker, only the parts `hover thrusters` / `jet thrusters`): per part whose shader has a fade source
+ *    (an engine function: texanim record fade_src != 0) the cloud of its vertices, MODEL space of the part's node: `origin` the centre of the nozzle end, `axis` the unit exhaust direction (away from
+ *    the nozzle), `length` the extent along it, `radius` the mean distance of the nozzle end's vertices from the axis, `node` the part's first vertex node (the skinned parts' world transform is
+ *    draw_ctx.row[node] at draw time), `fade_src` 1..4 = A..D out. HYPOTHESIS (parity to check against the Xbox shots): the nozzle is the END WITH THE LARGER cross section (the plume tapers
+ *    to its tip). Computed once a model, cached.
+ *  jet_level_for(pl, out): the placement's hover (A out) and thrust (B out) values this frame (texanim_object: a cutscene actor's recording / clip powers the seat so both read 1; a live vehicle
+ *    reads its vehicle sound state), out[0] hover, out[1] thrust, both clamped 0..1; returns the larger. */
+#define JET_NOZZLES_MAX 8
+typedef struct { float origin[3], axis[3], length, radius; uint8_t node, fade_src; } jet_nozzle_t;
+typedef struct { const model_t *m; uint8_t count; jet_nozzle_t n[JET_NOZZLES_MAX]; } jet_nozzles_t;
+static jet_nozzles_t jet_cache[8];
+static const jet_nozzles_t *jet_nozzles_of(const model_t *m) {
+    unsigned slot = 0;
+    while (slot < 8 && jet_cache[slot].m && jet_cache[slot].m != m) slot++;
+    if (slot < 8 && jet_cache[slot].m == m) return &jet_cache[slot];
+    if (slot >= 8) slot = 7;   /* full: reuse the last (a scene seldom shows more than a few jet models) */
+    jet_nozzles_t *out = &jet_cache[slot];
+    memset(out, 0, sizeof(*out));
+    out->m = m;
+    if (!m->ta) return out;
+    for (unsigned g = 0; g < m->parts && out->count < JET_NOZZLES_MAX; g++) {
+        const uint8_t *part = m->data + m->off[6] + g * 40;
+        int16_t shader;
+        memcpy(&shader, part, 2);
+        if (shader < 0 || shader >= (int)m->shaders || m->ta_of[shader] == TEXANIM_NONE || !m->ta[m->ta_of[shader]].fade_src) continue;
+        uint32_t first, count;
+        memcpy(&first, part + 4, 4); memcpy(&count, part + 8, 4);
+        if (count < 4) continue;
+        const uint8_t *vb = m->data + m->off[7] + first * 24;
+        float lo[3] = { 1e20f, 1e20f, 1e20f }, hi[3] = { -1e20f, -1e20f, -1e20f };
+        for (uint32_t i = 0; i < count; i++) {
+            const float *p = (const float *)(vb + i * 24);
+            for (int k = 0; k < 3; k++) { if (p[k] < lo[k]) lo[k] = p[k]; if (p[k] > hi[k]) hi[k] = p[k]; }
+        }
+        int ax = 0;   /* the longest side of the box is the jet's axis */
+        for (int k = 1; k < 3; k++) if (hi[k] - lo[k] > hi[ax] - lo[ax]) ax = k;
+        const float len = hi[ax] - lo[ax];
+        if (len <= 1.0e-6f) continue;
+        float c[2][3] = { { 0, 0, 0 }, { 0, 0, 0 } }, rr[2] = { 0, 0 };
+        unsigned nn[2] = { 0, 0 };
+        for (uint32_t i = 0; i < count; i++) {   /* the two end quarters: their centres, then their mean radius about the axis */
+            const float *p = (const float *)(vb + i * 24);
+            const float t = (p[ax] - lo[ax]) / len;
+            const int e = t < 0.25f ? 0 : t > 0.75f ? 1 : -1;
+            if (e < 0) continue;
+            for (int k = 0; k < 3; k++) c[e][k] += p[k];
+            nn[e]++;
+        }
+        if (!nn[0] || !nn[1]) continue;
+        for (int e = 0; e < 2; e++) for (int k = 0; k < 3; k++) c[e][k] /= (float)nn[e];
+        for (uint32_t i = 0; i < count; i++) {
+            const float *p = (const float *)(vb + i * 24);
+            const float t = (p[ax] - lo[ax]) / len;
+            const int e = t < 0.25f ? 0 : t > 0.75f ? 1 : -1;
+            if (e < 0) continue;
+            float d2 = 0.0f;
+            for (int k = 0; k < 3; k++) if (k != ax) { const float d = p[k] - c[e][k]; d2 += d * d; }
+            rr[e] += shz_sqrtf(d2);
+        }
+        for (int e = 0; e < 2; e++) rr[e] /= (float)nn[e];
+        const int nz = rr[0] >= rr[1] ? 0 : 1;   /* HYPOTHESIS: the larger end is the nozzle */
+        jet_nozzle_t *j = &out->n[out->count++];
+        memcpy(j->origin, c[nz], 12);
+        j->axis[0] = j->axis[1] = j->axis[2] = 0.0f;
+        j->axis[ax] = nz == 0 ? 1.0f : -1.0f;   /* away from the nozzle, toward the other end */
+        j->length = len; j->radius = rr[nz];
+        j->node = m->nodes ? vb[20] : 0;
+        j->fade_src = m->ta[m->ta_of[shader]].fade_src;
+    }
+    return out;
+}
+static float jet_level_for(const placement_t *pl, float out[2]) {
+    out[0] = out[1] = 0.0f;
+    if (!pl || pl->model >= model_count || !models[pl->model].ta) return 0.0f;
+    const model_t *m = &models[pl->model];
+    texanim_object(m, pl, (uint32_t)(pl - placements));
+    out[0] = shz_clampf(ta_values[0], 0.0f, 1.0f);   /* hover thrusters: A out */
+    out[1] = shz_clampf(ta_values[1], 0.0f, 1.0f);   /* jet thrusters: B out */
+    return out[0] > out[1] ? out[0] : out[1];
+}
 /* The transform of a part's shader this frame, NULL when it does not animate. */
 static int ta_force_uv;          /* the viewer's PULSE FLOW: apply the uv of a fade-only record too */
 /* The HOLO tab's numbers (gallery_ui.h GH_HL_*): the viewer's sliders, in the game the defaults (BASE on, BAND and READOUT off: the added, unmasked band was the stripes on c10's displays). */
@@ -8956,6 +9076,10 @@ static const model_t *gallery_holo_model;   /* the viewer's holo display entry (
 static int holo_entry(const model_t *m) { return gallery_on && m == gallery_holo_model; }   /* the viewer's holo display (draw_regions keeps no gallery_ name: test_gallery) */
 static int ta_layer_holo;   /* the extra layer being drawn belongs to a holo display: 1 the band (u slide), 2 the readout (v slide); 0 any other (the bridge's) */
 static const texanim_rec_t *ta_layer_rec;   /* an extra layer's pass (draw_regions): texanim_part evaluates its record instead of the shader's */
+/* VIEWER SELF-CHECK (her gallery-17 report: "nothing works"): per frame, how many parts each tuner reached the draw of; the readout line CHK prints them, so a screenshot proves the knobs act. */
+static unsigned chk_bridge, chk_holo, chk_jets, chk_vol, chk_lights, chk_sd;
+static int jet_plume_replaced(const model_t *m, int shader);   /* below, with the JET GLOW call site */
+static int jet_glow_new_look = 1;   /* JET GLOW (extrawork): 1 the procedural glow replaces the textured jet plume, 0 the old look (facing fade); the tuners' toggle is extrawork's knob */
 static int ta_layers_on = 1;   /* draw the extra layers (her approval 2026-10-27: the game too); the viewer's BRIDGE > CE PULSE sets it around its draw, back to 1 after */
 static const float *ta_rgb;      /* the viewer's BRIDGE TINT: per channel x the gain, NULL the game's */
 static const texanim_rec_t *texanim_part(const model_t *m, const uint8_t *part, texanim_xf_t *t) {
@@ -8977,11 +9101,13 @@ static const texanim_rec_t *texanim_part(const model_t *m, const uint8_t *part, 
     if (ta_model != m) texanim_object(m, NULL, 0);
     const texanim_rec_t *r = &m->ta[m->ta_of[shader]];
     texanim_eval(r, ta_values, texanim_t, t);
+    if (gallery_on && r->fade_src && !texanim_device_driven(&m->ta_hdr)) t->gain = 1.0f;   /* the viewer: ENGINES ON (never the bridge deck: its gain carries ENERGY / PULSE) (the jets' hover / thrust functions read 0 with no vehicle, so the cones were invisible) */
     if (texanim_device_driven(&m->ta_hdr)) {   /* BRIDGE / PULSE (gallery_ui.h) on the deck's base layer: the viewer's sliders, in the game her values (sh4der_knobs:
                                               * her ask 2026-10-27, a DEPARTURE with no CE source: CE's motion is the shader's three pulse layers, which the game's
                                               * paks do not carry yet; the viewer can show them, CE PULSE) */
         static float rgb[3];
         const float *h = sh4der_knobs();
+        chk_bridge++;
         const float turns = gallery_on ? gallery_pulse_turns : texanim_t * h[GH_B_SPEED];
         t->gain *= 1.0f - h[GH_B_AMOUNT] * 0.5f * (1.0f - shz_cosf(6.2831853f * (turns + h[GH_B_PHASE])));
         if (h[GH_B_FLOW] != 0.0f) {
@@ -9849,6 +9975,35 @@ static __attribute__((noinline)) void dyn_part_vertices(const model_t *m, const 
     }
 }
 
+/* FADE WHEN PARALLEL (her ask 2026-10-30: the Pelican jets "look lame" against the Xbox; F57): the chicago shader's `framebuffer fade mode` (OpenCE rasterizer_xbox_transparent_geometry.c:2763-2776, combiner
+ * constant 0x05) scales an additive surface by how squarely it faces the eye, so a cone's silhouette dissolves and its middle stays bright. The port read only the fade SOURCE (TEXANIM_GAIN) until now.
+ * Runtime route (no models rebake; the lead's ruling): applied to the additive parts that carry a fade source (the Pelican hover / jet thrusters, the fighterbomber afterburners: the only schi
+ * with the mode in a10 / a30 / c10), never in a10's baked scenes (x10 stays as b10). |N.V| per vertex, the view-space normal through the vertex's node as dyn_part_vertices takes it. */
+static float jet_knob(int i) { return tuners_live() ? gallery_halo[i] : gallery_halo_sliders[i].def; }   /* JETS: the viewer's sliders, the game's (DEBUG INFO) tuners, else the defaults */
+static __attribute__((noinline)) void facing_fade_vertices(const model_t *m, const uint8_t *src, uint32_t vertex_count, int volume) {
+    if (volume) chk_vol++; else chk_jets++;
+    const draw_ctx_t *c = &draw_ctx;
+    const uint32_t alpha = (uint32_t)draw_alpha << 24;
+    for (uint32_t i = 0; i < vertex_count; i++) {
+        const uint8_t *vb = src + i * 24;
+        unsigned n0 = c->skinned ? vb[20] : 0;
+        if (n0 >= m->nodes) n0 = 0;
+        const float *e = c->node[n0].elem;
+        const int8_t *n = (const int8_t *)(vb + 12);
+        const float nx = (float)n[0], ny = (float)n[1], nz = (float)n[2];
+        float *o = &xf[i * XF_STRIDE];
+        const float vx = e[0] * nx + e[3] * ny + e[6] * nz, vy = e[1] * nx + e[4] * ny + e[7] * nz, vz = e[2] * nx + e[5] * ny + e[8] * nz;
+        const float dp = vx * o[0] + vy * o[1] + vz * o[2];   /* the normal against the vertex's view-space position (the eye is the origin) */
+        const float l2 = (vx * vx + vy * vy + vz * vz) * (o[0] * o[0] + o[1] * o[1] + o[2] * o[2]);
+        if (l2 <= 1.0e-12f) continue;
+        const float cosf_ = shz_fabsf(dp) * shz_invf_fsrra(l2);   /* |cos| of the angle between the surface normal and the view ray */
+        const float soft = jet_knob(GH_PJ_SOFT), f = shz_saturatef(1.0f - soft * (1.0f - cosf_)) * jet_knob(GH_PJ_ALPHA);   /* SOFT 1: the cosine itself; 0: no fade; ALPHA scales */
+        o[5] *= f; o[6] *= f; o[7] *= f;
+        if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD)))
+            xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
+    }
+}
+
 /* Screens (CE fidelity plan B3): a transparent generic / chicago shader (sotr, schi, scex) without the transparent-lit bit is drawn by OpenCE without
  * lighting (shaders.c shader_get_vertex_shader_permutation :250-345: permutation 5, the lit one, only with the bit). The port room-shaded them;
  * draw_part now gives such a part a flat colour at SCREEN_GLOW (the user's 2026-10-19 ruling against full-bright self-lit glows: the engine
@@ -9861,6 +10016,7 @@ static __attribute__((noinline)) void dyn_part_vertices(const model_t *m, const 
 #define HOLO_SCREEN_GLOW 1.0f
 static int draw_unlit;   /* the part being drawn is such a screen (draw_regions) */
 static int draw_holo_screen;   /* ... and its shader is a holo display (shader_is_holo) */
+static int draw_sd_screen;     /* ... or d40's self destruct countdown panel (shader_is_sd): OpenCE's own level, not SCREEN_GLOW */
 static int shader_is_holo(const model_t *m, int shader) {
     if (shader < 0 || shader >= m->shaders) return 0;
     uint32_t tag;
@@ -9868,6 +10024,15 @@ static int shader_is_holo(const model_t *m, int shader) {
     const char *name = asset_tag_name(tag);
     /* the holo displays only (review 2026-10-30): "holo control" (b30 interior tech objects, a50 holo control dual / sphere), "holo panel", "holo state control"; not the rings, halos, beams or Cortana's */
     return name && (strstr(name, "holo control") || strstr(name, "holo panel") || strstr(name, "holo state")) && !strstr(name, "ring") && !strstr(name, "halo");
+}
+/* d40's self destruct countdown (levels\\d40\\shaders\\sd background / sd text / sd numbers, additive sotr / schi, no fade mode): her report 2026-10-30 (perf3, the cutscene with Guilty Spark): "the big panel was
+ * mostly empty": the 0.58 SCREEN_GLOW ruling (engine glows, 2026-10-19) dimmed the whole panel, whose texture OpenCE draws at its own level 1.0. The panel is drawn at 1.0, every mode (no a10 scene has it). */
+static int shader_is_sd(const model_t *m, int shader) {
+    if (shader < 0 || shader >= m->shaders) return 0;
+    uint32_t tag;
+    memcpy(&tag, m->data + m->off[4] + (unsigned)shader * 16, 4);
+    const char *name = asset_tag_name(tag);
+    return name && strstr(name, "levels\\d40\\shaders\\sd ") != NULL;
 }
 static int shader_unlit_screen(const model_t *m, int shader) {
     if (shader < 0 || shader >= m->shaders || m->cortana || m->holo) return 0;   /* Cortana and the holo stand keep their own tuned levels */
@@ -10444,6 +10609,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         else if (m->holo && draw_kind == 2) fr = fg = fb = brightness * holo_flicker;
         else if (draw_holo_screen) fr = fg = fb = brightness * HOLO_SCREEN_GLOW * holo_knob(GH_HL_GLOW) * (ta_layer_holo || holo_knob(GH_HL_BASE) > 0.5f ? 1.0f : 0.0f);   /* BASE hides the face only, never the band / readout layer passes */   /* a holo display (before the viewer's meter tint, which would take it there) */
         else if (draw_tint) { fr = brightness * draw_tint[0]; fg = brightness * draw_tint[1]; fb = brightness * draw_tint[2]; }   /* P2: unlit, the shader's tint */
+        else if (draw_sd_screen) fr = fg = fb = brightness * HOLO_SCREEN_GLOW;   /* d40's countdown panel at the texture's own level (shader_is_sd) */
         else if (draw_unlit) fr = fg = fb = brightness * (draw_holo_screen ? HOLO_SCREEN_GLOW * holo_knob(GH_HL_GLOW) * (holo_knob(GH_HL_BASE) > 0.5f ? 1.0f : 0.0f) : SCREEN_GLOW);   /* an unlit sotr / schi screen (shader_unlit_screen) */
         else if (use_nrm && draw_kind != KIND_MULTIPLY) {   /* multiply stays flat white: the texel alone scales the frame */
             /* Space shots have no local lightmap. Lift the ship's ambient term so its dark Xbox texture remains visible against the sky. */
@@ -10482,6 +10648,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         if (CORTANA2 && m->cortana && draw_kind == 1) cortana2_part_vertices(src, vertex_count);   /* CORTANA2: her chest light and breath */
         texanim_xf_t ta_xf;
         const texanim_rec_t *ta_rec = m->ta ? texanim_part(m, part, &ta_xf) : NULL;
+        if (ta_rec && (ta_rec->fade_src || ((ta_rec->flags & TEXANIM_FADE_PARALLEL) && jet_knob(GH_PJ_VOL) > 0.5f)) && draw_kind == 2 && !(cinema_mode && map_current() == MAP_A10)) facing_fade_vertices(m, src, vertex_count, !ta_rec->fade_src);   /* FADE MODE: the data-bit volumes only with VOLUMES on */   /* FADE WHEN PARALLEL (F57): the jets' soft edge */
         if (holo_flip_active && holo_flip_part == part && !ta_layer_rec) {   /* HOLO FLIPBOOKS: the atlas area into the frame */
             if (!ta_rec) { const texanim_xf_t id = { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, 1.0f }; ta_xf = id; }
             holo_flip_uv(&ta_xf, holo_flip_active - 1u);
@@ -10956,10 +11123,17 @@ static float scenario_local_north(void) {
  * animation values; this port does not track a dropped or placed weapon's rounds_loaded, so every other model (a weapon on the floor,
  * an actor's rifle) shows a full magazine and the compass at north (value 1.0 / 0.5). The compass heading is the camera's forward,
  * not the weapon object's node 0 forward (the first-person gun follows the aim). */
+#define NUM_LIMIT_COUNTDOWN 255   /* convert_models.py COUNTDOWN_LIMIT: the shader is the countdown display (the digit is the timer's), not a weapon counter */
+/* Census 2026-10-30 of every map's chicago numeric shaders: the weapons' counters have limits 8 (compass) and 60, the countdown display (levels\d40\shaders\sd numbers) exists in d40 only, so limit 255 collides with nothing. */
+static int32_t numeric_countdown_ms;   /* cinematic_frame()->countdown_ms of the scene being drawn (OP_COUNTDOWN); 0 outside a scene */
 static int numeric_entry(const model_t *m, unsigned shader) {
     int frames = m->num_frames[shader];
     if (frames <= 0)
         return m->tex[shader];
+    if (m->num_limit[shader] == NUM_LIMIT_COUNTDOWN) {   /* rasterizer_xbox_transparent_geometry.c:2467: numeric_countdown_timer_get(the quad's digit index) */
+        const int digit = countdown_digit(cinema_mode ? numeric_countdown_ms : 0, m->num_digit[shader]);
+        return m->num_first[shader] + (digit < frames ? digit : frames - 1);
+    }
     int held = 0;
     for (unsigned k = 0; k < WPN_TYPES; k++) held |= m == gun_models[k] || m == hand_models[k];
     float value;
@@ -11016,13 +11190,17 @@ static const uint8_t *env_alt_part(const model_t *m, const uint8_t *part, unsign
  * object when the BSP has an object light grid (objlight.h, object_lights.c:2323-2386), else the OpenCE default (0.5, 1, 1, 1). Bounding sphere = the model
  * box's centre and half diagonal (HYPOTHESIS for OpenCE's object bounding sphere; the placement's yaw is ignored). */
 static float draw_env_light[4] = { ENV_LIGHT_ALPHA, ENV_LIGHT_RGB, ENV_LIGHT_RGB, ENV_LIGHT_RGB };
+static int env_light_from_tint;   /* env_light_update took the scene's model tint this placement (cine_armour_mask_on) */
 /* The object's bounding sphere as the light grid queries take it (centre over its position at the box's mid height, half diagonal). */
 static float object_sphere(const model_t *m, const placement_t *pl, float c[3]) {
     c[0] = pl->pos[0]; c[1] = pl->pos[1]; c[2] = pl->pos[2] + 0.5f * (m->lo[2] + m->hi[2]) * pl->scale;
     shz_vec3_t d = shz_vec3_init(m->hi[0] - m->lo[0], m->hi[1] - m->lo[1], m->hi[2] - m->lo[2]);
     return 0.5f * shz_sqrtf(shz_vec3_dot(d, d)) * pl->scale;
 }
-static void env_light_update(const model_t *m, const placement_t *pl, const objlight_lighting_t *L) {
+/* hs rasterizer_model_ambient_reflection_tint (hs/hs.c:11343, :14765 -> rasterizer_xbox_models.c:543, read at :2155-2175; cutscene/cinematics.c:250 zeroes it at a cutscene's end): while any of its
+ * alpha / red / green / blue is above 0, a scene's model shaders take it as their reflection tint in place of each object's own sample (and the specular colour goes to 0). The op is
+ * cinematic.c OP_MODEL_TINT, held in cinematic_frame()->model_tint (alpha, red, green, blue). Halo: DCE: the reflection part only; the port draws no per object specular term there. */
+static void env_light_update_own(const model_t *m, const placement_t *pl, const objlight_lighting_t *L) {
     if (L) {   /* the placement's tracked lighting (placement_lighting): the same sample, smoothed as OpenCE smooths it */
         memcpy(draw_env_light, L->reflection_tint, sizeof(draw_env_light));
         return;
@@ -11030,6 +11208,14 @@ static void env_light_update(const model_t *m, const placement_t *pl, const objl
     float c[3];
     float r = object_sphere(m, pl, c);
     objlight_reflection_tint(&light_grid, c, r, draw_env_light);
+}
+static void env_light_update(const model_t *m, const placement_t *pl, const objlight_lighting_t *L) {
+    env_light_update_own(m, pl, L);
+    if (!cinema_mode) return;
+    const cinematic_frame_t *fr = cinematic_frame();
+    const float *t = fr ? fr->model_tint : NULL;
+    env_light_from_tint = 0;
+    if (t && (t[0] > 0.0f || t[1] > 0.0f || t[2] > 0.0f || t[3] > 0.0f)) { memcpy(draw_env_light, t, sizeof(draw_env_light)); env_light_from_tint = 1; }   /* alpha, red, green, blue as draw_env_light */
 }
 
 /* The object's lighting this frame (render_objects.c object_render_state_refresh, OpenCE trace in objlight.h): the five point sample at its
@@ -11538,7 +11724,15 @@ static void draw_env_part(const model_t *m, const uint8_t *part, unsigned shader
  * multipurpose RED. Dreamcast adaptation: one additive GEQUAL pass of the part with the mask as its texture (base uv, wrapped: the ring repeats the
  * map six times) and as vertex colour env_vertex's tints and Fresnel times the sphere map sampled along R (env_probe.h), so the glint is Gouraud
  * between vertices; the coastlines are the mask's. Always drawn: no quality setting (the user's ruling 2026-10-20). */
-static void draw_ring_part(const model_t *m, const uint8_t *part, unsigned shader) {
+#define ARMOUR_BAKED_REFLECTION 0.5f   /* convert_bitmaps.py REFLECT_K: the strength of the reflection baked into the Chief colour map (= the lightmap default tint alpha) */
+/* The Chief armour mask pass: the armour shader's env record (min level FULL) names a grey mask entry (the multipurpose RED, bitmaps.pak data index 0xF0: convert_bitmaps SHEEN_MASKS), the model is
+ * drawn in a baked scene and the scene's model tint (hs rasterizer_model_ambient_reflection_tint, F56) is nonzero: the per pixel mask pass at (tint - 0.5), the rest being baked. Costs 0.8-1.6 ms at the
+ * Fidelity tier (measured on the High mesh, docs/plans/CHIEF_ARMOUR_GRAPHICS.md); nothing without the data. */
+static int cine_armour_mask_on(const model_t *m, int shader) {
+    return cinema_mode && draw_env_on && env_light_from_tint && m->env && shader >= 0 && shader < (int)m->shaders && m->env[shader].min_level == ENV_LEVEL_FULL && m->env[shader].mask >= 0 &&
+           m->env[shader].tex >= 0 && m->kind[shader] == 0 && draw_env_light[0] > ARMOUR_BAKED_REFLECTION;
+}
+static void draw_ring_part(const model_t *m, const uint8_t *part, unsigned shader, float alpha_sub) {
     const model_env_t *ev = &m->env[shader];
     if (m->tex[shader] < 0 || !textures[m->tex[shader]].mem)   /* resident only: the opaque pass drew the base */
         return;
@@ -11549,7 +11743,7 @@ static void draw_ring_part(const model_t *m, const uint8_t *part, unsigned shade
     float perp[3], para[3];
     for (int k = 0; k < 3; k++) { perp[k] = ev->perp_tint[k] * draw_env_light[1 + k]; para[k] = ev->para_tint[k] * draw_env_light[1 + k]; }
     env_shade_init(&env_shade, perp, ev->perp_brightness, para, ev->para_brightness,
-                   env_reflection_fraction(draw_env_distance, ev->falloff, ev->cutoff), draw_env_light[0], 1.0f, ev->mask_scale);
+                   env_reflection_fraction(draw_env_distance, ev->falloff, ev->cutoff), draw_env_light[0] > alpha_sub ? draw_env_light[0] - alpha_sub : 0.0f, 1.0f, ev->mask_scale);   /* alpha_sub: the strength already baked into the texture (the Chief armour, 0.5) */
     env_shade.pole_start = 2.0f;   /* no -Z cap fade: it hides sphere uv interpolation, and this pass samples the map at each vertex */
     pvr_poly_hdr_t header;
     env_header(t, &entries[ev->mask], &header);
@@ -11969,7 +12163,11 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             }
             if (translucent && m->env && !detail_mode && draw_fade <= 0.0f && shader >= 0 && shader < m->shaders &&
                 m->env[shader].min_level == ENV_LEVEL_RING && m->env[shader].tex >= 0 && m->kind[shader] == 0) {
-                draw_ring_part(m, part, (unsigned)shader);
+                draw_ring_part(m, part, (unsigned)shader, 0.0f);
+                continue;
+            }
+            if (translucent && cine_armour_mask_on(m, shader) && !detail_mode && draw_fade <= 0.0f && !lod) {   /* CHIEF ARMOUR MASK PASS (her Option 1): a baked scene whose model tint is set */
+                draw_ring_part(m, part, (unsigned)shader, ARMOUR_BAKED_REFLECTION);
                 continue;
             }
             if (translucent && m->env && !lod && !detail_mode && draw_fade <= 0.0f && shader >= 0 && shader < m->shaders) {
@@ -12027,6 +12225,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 if (ft) { t = ft; holo_flip_active = m->holo_flip; holo_flip_part = part; }
             }
             if (!t && kind != 4 && !sh4) { draw_part_missing = 1; continue; }
+            if (kind == 2 && jet_plume_replaced(m, shader)) continue;   /* JET GLOW: the textured plume gives way to the procedural glow (jet_glow_draw_placement) */
             if (pose_part_culled(m, part)) continue;   /* beyond one plane with every node it moves: the triangle loop would reject all of it */
             /* glass (ENV_LEVEL_GLASS, docs "Glass"): OpenCE's tint pass, the base (diffuse / frost) pass if it has a map, the reflection (draw_glass_part) */
             const model_env_t *glass = translucent && m->has_glass && m->env[shader].glass && draw_fade <= 0.0f ? &m->env[shader] : NULL;
@@ -12073,7 +12272,9 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
              * no HOLO slider did anything) */
             const int viewer_holo = holo_entry(m) && translucent && kind != 0 && kind != 4 && kind != KIND_MULTIPLY;
             draw_unlit = (use_lighting && kind != 0 && kind != 4 && kind != KIND_MULTIPLY && shader_unlit_screen(m, shader)) || viewer_holo;   /* B3: an unlit screen */
-            draw_holo_screen = (draw_unlit && !cinema_mode && shader_is_holo(m, shader)) || viewer_holo;   /* gameplay only: a baked scene keeps b10's screen look (x10 unchanged) */
+            draw_sd_screen = kind != 0 && kind != 4 && kind != KIND_MULTIPLY && shader_is_sd(m, shader);   /* d40's countdown panel: the texture's own level, lit or not */
+            draw_holo_screen = (draw_unlit && !cinema_mode && shader_is_holo(m, shader)) || viewer_holo;
+            if (draw_holo_screen) chk_holo++;   /* gameplay only: a baked scene keeps b10's screen look (x10 unchanged) */
             draw_tint = kind == 2 ? (shader < 32 && (m->meter_mask >> shader & 1u) ? meter_tint : actor_tint_of(m, (unsigned)shader)) : NULL;   /* P2: the actor's tinted additive shader; a viewer gauge breathes */
             draw_cc = (kind == 0 || kind == 3) && m->cc[shader] && !(m->cc[shader] & MODEL_CC_MAP) && cc_colour.m == m ? cc_colour.rgb[(m->cc[shader] & 15u) - 1] : NULL;   /* step 1 */
             if (sh4) {   /* this instance's tubes, blocker and pulse (a few FSCA), its phase from draw_weapon_mesh */
@@ -12117,7 +12318,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 sh4der_bloomed = 1;
             }
             draw_sh4der = 0;
-            draw_unlit = 0; draw_holo_screen = 0; holo_flip_active = 0;
+            draw_unlit = 0; draw_holo_screen = 0; draw_sd_screen = 0; holo_flip_active = 0;
             draw_tint = NULL;
             draw_cc = NULL;
             rain_hdr = NULL;
@@ -12214,7 +12415,7 @@ static int ws_capture(const model_t *m, const placement_t *pl, uint32_t placemen
 
 /* A biped's idle: its graph's base animation at the placement's time, down the graph's tree, onto the model's nodes. */
 static void pose_placement_e(const model_t *m, const animator_t *a, int cinema_anim, float mouth_aperture, int emotion1, anim_mat_t skin[]);
-/* emotion1: hs unit_set_emotion's index + 1 (0 none): the stand seat's emotions overlay at that frame, after the mouth (units.c:11390-11450: emotion, then the mouth aperture) */
+/* emotion1: hs unit_set_emotion's index + 1 (0 none): the stand seat's emotions overlay at that frame, BEFORE the mouth aperture (units.c:11390-11450: emotion first, then the mouth) */
 #define pose_placement(m, a, c, mouth, skin) pose_placement_e(m, a, c, mouth, 0, skin)
 static void pose_placement_e(const model_t *m, const animator_t *a, int cinema_anim, float mouth_aperture, int emotion1, anim_mat_t skin[]) {
     anim_orient_t o[ANIM_MAX_NODES];
@@ -12223,17 +12424,17 @@ static void pose_placement_e(const model_t *m, const animator_t *a, int cinema_a
     const rig_t *rig = cinema_anim ? m->cinema_rig : m->rig;
     anim_mat_identity(&root);
     anim_orient_base(set, a->anim, a->t, o);
-    if (mouth_aperture > 0.0f && m->mouth_anim >= 0) {
-        if (cinema_anim)
-            anim_orient_overlay_mapped(&m->graph->set, m->mouth_anim, 0, mouth_aperture, m->rig->map, m->nodes, o);
-        else
-            anim_orient_overlay(&m->graph->set, m->mouth_anim, 0, mouth_aperture, o);
-    }
     if (emotion1 > 0 && m->emotion_anim >= 0 && emotion1 - 1 < anim_frame_count(&m->graph->set, m->emotion_anim)) {   // units.c:11413-11421: only a frame the clip has
         if (cinema_anim)
             anim_orient_overlay_mapped(&m->graph->set, m->emotion_anim, emotion1 - 1, 1.0f, m->rig->map, m->nodes, o);
         else
             anim_orient_overlay(&m->graph->set, m->emotion_anim, emotion1 - 1, 1.0f, o);
+    }
+    if (mouth_aperture > 0.0f && m->mouth_anim >= 0) {
+        if (cinema_anim)
+            anim_orient_overlay_mapped(&m->graph->set, m->mouth_anim, 0, mouth_aperture, m->rig->map, m->nodes, o);
+        else
+            anim_orient_overlay(&m->graph->set, m->mouth_anim, 0, mouth_aperture, o);
     }
     anim_world(set, o, &root, world);
     rig_skin(rig, world, skin);
@@ -13904,6 +14105,100 @@ static int device_posed_bounds(const placement_t *pl, float centre[3], float *ra
     return 1;
 }
 
+/* CINE WATCH (dc-halo-parity's request 2026-10-30, the c40 holo machines): one serial row per baked-scene placement of the watched model tags, once a scene: its state when draw_models first
+ * reaches it (hidden / absent), how many shader textures are resident and their bytes, and a second row the first time it reaches draw_regions (drawn at which pass). Settles whether the machines
+ * draw at all. Tags are the map's own tag numbers (c40: 437 ring, 451 solar system, 471 control, 42). Serial only, a few rows a scene. */
+static const uint32_t cine_watch_tags[] = { 437, 451, 471, 42 };
+static uint8_t cine_watch_seen[2][512];   /* [0] the arrival row, [1] the drawn row; cleared when the scene's placements are rebuilt (cinematic_models) */
+static int cine_watched(const model_t *m) {
+    for (unsigned i = 0; i < sizeof(cine_watch_tags) / sizeof(cine_watch_tags[0]); i++) if (m->tag == cine_watch_tags[i]) return 1;
+    return 0;
+}
+/* JET GLOW call site (dc-halo-extrawork's src/jet_glow.[ch], docs/plans/JET_GLOW.md; Halo: DCE departure: the Xbox's volumetric jet drawn as a procedural additive strip, no texture): for a placement whose
+ * model has jet nozzles (jet_nozzles_of), one glow per nozzle at its hover / thrust level (jet_level_for), built in VIEW space from the nozzle's node row (draw_ctx, still current right after draw_regions),
+ * the radius capped to JET_GLOW_MAX_PX on screen (PVR fill), submitted as JET_GLOW_SIDES strips of 4 vertices (48) under sh4der_header (additive, depth tested, no depth write) in the translucent
+ * pass. Never in a10's baked scenes (x10 stays as b10); CPERF_OFF(CP_LIGHTS). jet_glow_new_look 0 = the old look (the textured plume, facing fade) for the tuners' toggle (extrawork wires the knob). */
+#define JET_GLOW_MAX_PX 160.0f
+static unsigned chk_glow;
+/* The textured jet plume part gives way to the procedural glow: an additive part with a fade source on a model with nozzles, while the new look is on (never in the viewer, never a10 cinema). */
+static int jet_plume_replaced(const model_t *m, int shader) {
+    /* the same gates as jet_glow_draw_placement, or the plume is hidden with nothing drawn in its place: walk / cinema only, CPERF lights on, budget left for one glow */
+    return jet_glow_new_look && (walk_mode || cinema_mode) && !CPERF_OFF(CP_LIGHTS) && verts_left >= 12 + 4 * JET_GLOW_SIDES && !gallery_on && !(cinema_mode && map_current() == MAP_A10) && m->ta && shader < (int)m->shaders && m->ta_of[shader] != TEXANIM_NONE &&
+           m->ta[m->ta_of[shader]].fade_src && jet_nozzles_of(m)->count;
+}
+static void jet_glow_draw_placement(const model_t *m, const placement_t *pl) {
+    jet_glow_new_look = jet_knob(GH_JG_ON) > 0.5f;   /* the JET GLOW ON knob: the viewer's / the DEBUG tuners', else the default (1) */
+    if (!jet_glow_new_look || !(walk_mode || cinema_mode) || (cinema_mode && map_current() == MAP_A10) || CPERF_OFF(CP_LIGHTS)) return;
+    const jet_nozzles_t *jn = jet_nozzles_of(m);
+    if (!jn->count) return;
+    float lv[2];
+    if (jet_level_for(pl, lv) <= 0.0f) return;
+    float kn[JET_GLOW_KNOBS];
+    for (int i = 0; i < JET_GLOW_KNOBS; i++) kn[i] = jet_knob(GH_JG_ON + i);
+    jet_glow_tune_t t;
+    jet_glow_from_knobs(&t, kn);   /* clamps itself */
+    const float tick = (float)(timer_ms_gettime64() % 1000000u) * 0.001f;
+    for (unsigned i = 0; i < jn->count; i++) {
+        const jet_nozzle_t *n = &jn->n[i];
+        const float level = n->fade_src == 1 ? lv[0] : n->fade_src == 2 ? lv[1] : (lv[0] > lv[1] ? lv[0] : lv[1]);
+        if (level <= 0.0f || verts_left < 12 + 4 * JET_GLOW_SIDES) continue;
+        const shz_vec4_t *row = draw_ctx.row[draw_ctx.skinned && m->nodes > n->node ? n->node : 0];
+        const shz_vec4_t o4 = shz_vec4_init(n->origin[0], n->origin[1], n->origin[2], 1.0f);
+        float o[3] = { shz_vec4_dot(row[0], o4), shz_vec4_dot(row[1], o4), shz_vec4_dot(row[2], o4) };
+        float a[3] = { row[0].x * n->axis[0] + row[0].y * n->axis[1] + row[0].z * n->axis[2], row[1].x * n->axis[0] + row[1].y * n->axis[1] + row[1].z * n->axis[2],
+                       row[2].x * n->axis[0] + row[2].y * n->axis[1] + row[2].z * n->axis[2] };
+        const float s = shz_sqrtf(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+        if (s <= 1.0e-6f || o[2] <= near_z + 0.05f || o[2] > FAR_Z) continue;
+        const float inv_s = 1.0f / s;
+        a[0] *= inv_s; a[1] *= inv_s; a[2] *= inv_s;
+        const float px_per_wu = shz_invf_fsrra(o[2]) * focal * rscale;
+        const float radius = jet_glow_radius_cap(n->radius * s, px_per_wu, JET_GLOW_MAX_PX);
+        jet_glow_vtx_t vtx[JET_GLOW_VERTS];
+        if (!jet_glow_build(&t, o, a, n->length * s, radius, level, tick, vtx)) continue;
+        float px[JET_GLOW_VERTS], py[JET_GLOW_VERTS], vi[JET_GLOW_VERTS];
+        int ok = 1;
+        for (unsigned k = 0; k < JET_GLOW_VERTS && ok; k++) {
+            if (vtx[k].xyz[2] < near_z || vtx[k].xyz[2] > FAR_Z) { ok = 0; break; }
+            const float inv = shz_invf_fsrra(vtx[k].xyz[2]);
+            px[k] = 320.0f * rscale + scr_off + vtx[k].xyz[0] * inv * focal * xsq * rscale;
+            py[k] = 240.0f * rscale - vtx[k].xyz[1] * inv * focal * rscale;
+            vi[k] = inv;
+        }
+        if (!ok) continue;
+        pvr_prim(&sh4der_header, sizeof(sh4der_header));
+        for (unsigned side = 0; side < JET_GLOW_SIDES; side++) {   /* one strip a side: nozzle ring side, far ring side, nozzle ring next side, far ring next side */
+            const unsigned s1 = (side + 1) % JET_GLOW_SIDES;
+            const unsigned order[4] = { side, JET_GLOW_SIDES + side, s1, JET_GLOW_SIDES + s1 };
+            for (unsigned q = 0; q < 4; q++) {
+                const unsigned k = order[q];
+                pvr_vertex_t v;
+                v.flags = q == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+                v.oargb = 0; v.argb = vtx[k].argb;
+                v.x = px[k] * fsaa_x; v.y = py[k]; v.z = vi[k];
+                v.u = v.v = 0.0f;
+                pvr_prim(&v, sizeof(v));
+            }
+        }
+        verts_left = verts_left > 4 * JET_GLOW_SIDES ? verts_left - 4 * JET_GLOW_SIDES : 0;
+        frame_vertices += 4 * JET_GLOW_SIDES;
+        frame_triangles += 2 * JET_GLOW_SIDES;
+        chk_glow++;
+    }
+    ta_model = NULL;   /* jet_level_for evaluated this placement's functions: the next part re-reads its own */
+}
+static void cine_watch_row(const model_t *m, uint32_t k, int which, const char *state) {
+    if (!cinema_mode || k >= 512 || cine_watch_seen[which][k] || !cine_watched(m)) return;
+    cine_watch_seen[which][k] = 1;
+    unsigned resident = 0, mapped = 0;
+    unsigned long bytes = 0;
+    for (int s = 0; s < (int)m->shaders; s++) {
+        if (!m->tex || m->tex[s] < 0) continue;
+        mapped++;
+        if (textures[m->tex[s]].mem) { resident++; bytes += entries[m->tex[s]].size; }
+    }
+    printf("CINE WATCH placement %lu tag %lu %s: %s | shaders %u, textures mapped %u resident %u (%lu B), kind %d, data %s, hidden-by-card %d\n", (unsigned long)k, (unsigned long)m->tag, which ? "pass" : "arrival", state,
+           (unsigned)m->shaders, mapped, resident, bytes, (int)placements[k].kind, m->data ? "loaded" : "MISSING", (int)placements[k].card_far);
+}
 static void draw_models(int translucent) {
     uint32_t n = 0;
     if (!translucent) {
@@ -13932,7 +14227,8 @@ static void draw_models(int translucent) {
         matcap_model_left = MATCAP_MODEL_BUDGET;
     for (uint32_t k = 0; k < placement_count; k++) {
         const placement_t *pl = &placements[k];
-        if(pl->hidden || pl->absent) continue;
+        cine_watch_row(&models[pl->model], k, 0, pl->hidden ? "HIDDEN (editor hide)" : pl->absent ? "ABSENT" : "present");
+        if((pl->hidden && !(X10PERF && cinema_mode && CPERF_OFF(CP_PLHIDE) && k < 4096u && (cperf_plhide[k >> 3] >> (k & 7) & 1u))) || pl->absent) continue;   /* CINEMA PERF row 16: draw the editor-hidden .pl rows (their textures may not be loaded) */
         if (X10PERF && cinema_mode && (CPERF_OFF(translucent ? CP_TRANS_MODELS : CP_OPAQUE_MODELS) || (pl->card_far && CPERF_OFF(CP_CARD_ROWS)) || (CPERF_OFF(CP_HELD) && cperf_is_child(k))))
             continue;   /* CINEMA PERF */
         const model_t *m = &models[pl->model];
@@ -14198,7 +14494,7 @@ static void draw_models(int translucent) {
             const float line = scenery_low_line() - (kept && (*kept & KEPT_LOW) ? SCENERY_LOW_HOLD : 0.0f);   /* low last frame: held SCENERY_LOW_HOLD inside the line */
             if (line <= 0.0f || dist2 >= line * line) mode = IMPOSTOR_DRAW_FAR;
         }
-        if (mode == IMPOSTOR_DRAW_NEAR && pl->card_far && cinema_mode)
+        if (mode == IMPOSTOR_DRAW_NEAR && pl->card_far && cinema_mode && !CPERF_OFF(CP_CARDFAR_NEAR))   /* CINEMA PERF row 17: the near mesh */
             mode = IMPOSTOR_DRAW_FAR;   /* b11 regression (x10 ring scene): the 30 editor card rows became full near meshes when the impostors went (2026-10-29); a card stood for a far, small object, so its far mesh does */
         if (mode == IMPOSTOR_DRAW_NEAR && m->low_pinned && !cinema_mode)
             mode = IMPOSTOR_DRAW_FAR;   /* LOW PINNED (the a30 crashed lifepod at Balanced): its far mesh at every distance */
@@ -14369,9 +14665,9 @@ static void draw_models(int translucent) {
          * the a10 cryo opening, the a30 crash) never took this pick. There the Chief is the scene's subject: he counts as its movie star (Dreamcast
          * choice; the baked cutscenes keep OpenCE's object_beautify flag). */
         const unsigned tier = johnson_high && m->tier.rows ? MODEL_TIER_FIDELITY : (cinema_mode || cinematic_on) && m->chief
-            ? model_tier_cinematic(&m->tier, cine_tier, focal, pl->scale,
+            ? chief_balanced_pick(m->tier.rows ? (int)placement_order[k].i + 1 : 0, dist2, model_tier_cinematic(&m->tier, cine_tier, focal, pl->scale,
                                    shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]),
-                                                shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2])), pl->movie_star || (cinematic_on && !cinema_mode))
+                                                shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2])), pl->movie_star || (cinematic_on && !cinema_mode)))
             : (cinema_mode || cinematic_on) && m->character ? cine_tier : m->character ? play_tier : hero_tier;
         /* the Chief seated in a gameplay vehicle or the player's death body: Halo's low (model_tier_rider, user ruling 2026-10-24); cutscenes keep the pick above. FIREFIGHT's Chief bots
          * (placement_t.bot) are always Halo's low, whatever OBJECT DETAIL says (her rule 2026-10-25: all bots use low models only; the player's own body keeps its tier) */
@@ -14386,9 +14682,11 @@ static void draw_models(int translucent) {
         prim_mod_cmd = sv_hero && (!shadow_mesh_mode || (WS_SELF_CAST && shadow_mesh_mode != MESH_CALIBUR)) ? shadow_mod_cmd : 0;
         hero512_on = hero512_resident_n && (m->character || m->chief || m->cortana) && mode != IMPOSTOR_DRAW_FAR && hero512_cutscene();
         draw_hide_mask = interior_hide_mask(m, dist2);
+        cine_watch_row(m, k, 1, translucent ? "drawn (translucent pass)" : "drawn (opaque pass)");
         draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);
         draw_hide_mask = 0;
         if (cortana_fx && !pose_skip) cortana_halos_draw(m, sh4der_knobs());   /* DRAW TEST: depth tested, never over a wall or the Chief */
+        if (translucent && m->ta) jet_glow_draw_placement(m, pl);   /* JET GLOW (extrawork): draw_ctx is still this placement's */
         cortana2_inner.on = 0;
         cortana_shade.on = 0;
         if (CHIP_HALO_IN_GAME && m->chip && translucent && !pose_skip && mode != IMPOSTOR_DRAW_FAR && fade >= 1.0f && (cinema_mode || cinematic_on ? cine_tier : hero_tier) >= MODEL_TIER_BALANCED)
@@ -15057,8 +15355,11 @@ static void viewmodel_update(float dt, int ev, int mag_before, int drew) {
     int shotgun = wd->type == 1;   /* weapon type shotgun (weapon_definitions.h) */
     const int fp_state_before = fp.state;
     fp_set_overheated(&fp, weapon.overheated);
+    fp_set_overcharged(&fp, weapon_overcharged(&weapon));   /* the charged shot's jitter (first_person_weapons.c:1328, :1965) */
     if (drew) fp_message(&fp, FP_MSG_READY);
+    if (ev & WPN_EV_CHARGED) fp_message(&fp, FP_MSG_CHARGED);   /* weapons.c:1640 weapon_trigger_fully_charged -> the charged state */
     if (ev & WPN_EV_FIRE) fp_message(&fp, FP_MSG_FIRE);
+    if (weapon.trigger_state != WPN_TRIGGER_CHARGED) fp_release_charge(&fp);   /* a charged shot that ended without a fire (a misfire, a dry release) */
     if (ev & WPN_EV_FIRE2) fp_message(&fp, FP_MSG_FIRE2);
     if (ev & WPN_EV_OVERHEAT) fp_message(&fp, FP_MSG_OVERHEATING);
     if (ev & WPN_EV_RELOAD) {
@@ -15671,11 +15972,13 @@ static void draw_solid_streak(const float head[3], const float tail[3], float ha
     float hx = 320.0f * rscale + scr_off + h[0] * ih * focal * xsq * rscale, hy = 240.0f * rscale - h[1] * ih * focal * rscale;
     float tx = 320.0f * rscale + scr_off + t[0] * it * focal * xsq * rscale, ty = 240.0f * rscale - t[1] * it * focal * rscale;
     float dx = tx - hx, dy = ty - hy, len = sqrtf(dx * dx + dy * dy);
-    if (len < 0.5f) { dx = 1.0f; dy = 0.0f; len = 1.0f; }
-    float nx = -dy / len, ny = dx / len;
     float wh = half * focal * ih * rscale, wt = half * focal * it * rscale;
     if (wh < FFS_MIN_PX) wh = FFS_MIN_PX;
     if (wt < FFS_MIN_PX) wt = FFS_MIN_PX;
+    /* END-ON (projected axis under 0.5 px): a square of the streak's half width at the middle, never the old forced vertical stick (the energy shots' rule, draw_streak; this flat quad has no round sheet) */
+    const int end_on = len < 0.5f;
+    if (end_on) { const float w = wh > wt ? wh : wt, mx = 0.5f * (hx + tx), my = 0.5f * (hy + ty); hx = mx - w; hy = my; tx = mx + w; ty = my; wh = wt = w; dx = 1.0f; dy = 0.0f; len = 1.0f; }
+    float nx = -dy / len, ny = dx / len;
     pvr_prim(&hdr, sizeof(hdr));
     const float px[4] = { hx + nx * wh, hx - nx * wh, tx + nx * wt, tx - nx * wt }, py[4] = { hy + ny * wh, hy - ny * wh, ty + ny * wt, ty - ny * wt };
     const float vi[4] = { ih, ih, it, it };
@@ -15725,17 +16028,21 @@ static void ff_draw_missing_sprites(void) {
 /* The sentinels' beams (src/sentinel_beam.h; OpenCE's `characters\sentinel\beam` contrail): every sentinel's latest beam as two additive streaks of the flash sprite from the muzzle to where the shot ended, 0.095 wu wide
  * (the contrail's first point state) narrowing to 0.002 and fading to black over 0.2 s, the white-hot core a third as wide: 8 vertices a live beam, only while more than SBM_VERTS are left in the frame's list. */
 static sbm_pool_t sentinel_beams;
+static sbm_pool_t scene_beams;   /* a baked scene's beams (OP_FIRE, cinematic_fire_beams): the same ribbon, aged on the scene's tick */
+static uint32_t scene_beam_tick;
 _Static_assert(SBM_SLOTS >= GP_MAX_ACTORS, "one beam an actor slot: combat_event indexes the pool by the actor's slot");
 static void draw_sentinel_beams(void) {
-    if (verts_left <= SBM_VERTS || !walk_mode || cinema_mode) return;
-    float frac = gameplay.accumulator * 30.0f;
+    if (verts_left <= SBM_VERTS || (!walk_mode && !cinema_mode)) return;
+    sbm_pool_t *pool = cinema_mode ? &scene_beams : &sentinel_beams;   /* a baked scene has its own pool and tick: gameplay.tick does not run there */
+    const uint32_t now = cinema_mode ? scene_beam_tick : gameplay.tick;
+    float frac = cinema_mode ? 0.0f : gameplay.accumulator * 30.0f;
     if (frac > 1.0f) frac = 1.0f;
     const float old_min = streak_min_px;
     streak_min_px = SBM_MIN_PX;
     for (int i = 0; i < SBM_SLOTS && verts_left > SBM_VERTS; i++) {
-        const int age = sbm_age(&sentinel_beams, i, gameplay.tick);
+        const int age = sbm_age(pool, i, now);
         if (age < 0) continue;
-        const sbm_beam_t *b = &sentinel_beams.b[i];
+        const sbm_beam_t *b = &pool->b[i];
         const float progress = sbm_progress(age, frac), half = 0.5f * sbm_width(progress), strength = sbm_strength(progress);
         draw_streak(FX_SHEET_FLASH, 1, b->from, b->to, half, sbm_scale_rgb(SBM_BODY_RGB, strength));
         draw_streak(FX_SHEET_FLASH, 1, b->from, b->to, half * SBM_CORE_SHARE, sbm_scale_rgb(SBM_CORE_RGB, strength));
@@ -15870,6 +16177,7 @@ static void vlight_light_draw(const float c[3], int head, float power, const flo
     if (level <= 0.0f) return;
     const float half = (VLIGHT_HALF + VLIGHT_HALF_PER_WU * c[2]) * lamp_knob(b + o + 1) * lamp_knob(GH_LP_CAR_SIZE);
     vlight_feather = lamp_knob(b + o + 4); vlight_rim = (unsigned)(lamp_knob(b + o + 10) + 0.5f); vlight_flat = 1;
+    chk_lights++;
     vlight_halo(c, half, col, level);
     vlight_feather = VLIGHT_FEATHER; vlight_rim = VLIGHT_RIM; vlight_flat = 0;
 }
@@ -16176,18 +16484,21 @@ static void draw_projectiles(void) {
         for (int k = 0; k < 3; k++) head[k] = p->prev[k] + (p->pos[k] - p->prev[k]) * frac;
         float speed = sqrtf(p->vel[0] * p->vel[0] + p->vel[1] * p->vel[1] + p->vel[2] * p->vel[2]);
         float campaign_tail = ffb_campaign_tail(speed);   /* up to a bit under one world unit of streak (FIREFIGHT: twice that) */
-        if (!firefight_mode) {   /* contrail_tail.h: the plasma bolt's and the Scorpion shell's contrail ribbons are tens of wu in OpenCE */
-            if (d->render_class == WPN_RENDER_BOLT || (d->render_class == WPN_RENDER_TRACER && d->contrail_tag != WPN_NONE)) {
+        if (!firefight_mode) {   /* contrail_tail.h: the Scorpion shell's contrail ribbon is tens of wu in OpenCE (plasma bolts: no tail since her ruling 2026-10-30, below) */
+            if (d->render_class == WPN_RENDER_TRACER && d->contrail_tag != WPN_NONE) {
                 static struct { uint32_t serial, tick; } born[GP_MAX_PROJECTILES];   /* the ribbon starts where the shot did: never behind the muzzle (a tail past the eye clips at the near plane and streaks across the screen) */
                 if (born[i].serial != p->serial + 1u) { born[i].serial = p->serial + 1u; born[i].tick = gameplay.tick; }
                 const float flown = speed * ((float)(gameplay.tick - born[i].tick) + frac);
                 const float old_tail = campaign_tail;
-                campaign_tail = d->render_class == WPN_RENDER_BOLT ? contrail_tail_wu(speed, CT_BOLT_TICKS, CT_BOLT_MAX_WU) : contrail_tail_wu(speed, CT_SHELL_TICKS, CT_SHELL_MAX_WU);
+                campaign_tail = contrail_tail_wu(speed, CT_SHELL_TICKS, CT_SHELL_MAX_WU);
                 if (campaign_tail > flown) campaign_tail = flown > old_tail ? flown : old_tail;
             }
         }
+        /* Her ruling 2026-10-30, "No tail. Unnecessary on Dreamcast. Only the needler needs it": a plasma bolt (the pistol's charged one, the rifle's, the Banshee's, the Ghost's, a turret's) is a glowing head only:
+         * the campaign collapses its tail onto the head, so draw_energy_shot draws the end-on round glow. The needle, the shell, the mortar and FIREFIGHT's flat streak (ffb_tail_scale) are unchanged. */
+        const int head_only = !firefight_mode && d->render_class == WPN_RENDER_BOLT;
         float tail_length = speed > 1.0e-4f ? (firefight_mode ? ffb_tail_scale(campaign_tail) : campaign_tail) / speed : 0.0f;
-        for (int k = 0; k < 3; k++) tail[k] = head[k] - p->vel[k] * tail_length;
+        for (int k = 0; k < 3; k++) tail[k] = head_only ? head[k] : head[k] - p->vel[k] * tail_length;
         uint32_t argb;
         float size;
         if (d->render_class == WPN_RENDER_BULLET) {   /* FIREFIGHT: an actor's plain bullet, orange-red when it is an enemy's, yellow when a friend's */
@@ -18490,7 +18801,7 @@ static int perf_pad_poll(const cont_state_t *st) {
 /* CINEMA PERF (X10PERF images): the pad, the line on screen and the once a second serial row (see CP_* by dbg_bits). */
 static const char *const cperf_names[CP_COUNT] = { "OPAQUE MODELS", "TRANSLUCENT MODELS", "CARD ROWS (now far meshes)", "HELD WEAPONS", "TEXANIM LAYERS", "FX + EMITTERS",
     "LIGHTS / HALOS", "DETAIL + LIGHTMAP LAYER", "WORLD + GLASS REFLECTIONS", "SELF ILLUM + PLANAR FOG", "SHADOWS", "BSP OPAQUE", "BSP TRANSLUCENT", "SOUND FRAME WORK",
-    "DYNAMIC LIGHTS" };
+    "DYNAMIC LIGHTS (.dyl)", "IGNORE .PL HIDE BIT 4", "CARD ROWS AS NEAR MESH" };
 static unsigned cperf_row;
 static uint64_t cperf_show_ms;   /* the line stays this long after the last press */
 static void cperf_pad(const cont_state_t *st) {
@@ -19250,6 +19561,7 @@ static void video_apply_options(const video_t *video) {
     {
         const int cd = video ? video->cutscene_detail : IMPOSTOR_DETAIL_LEVELS - 1;
         cine_tier = (unsigned)(cd < 0 || cd >= IMPOSTOR_DETAIL_LEVELS ? IMPOSTOR_DETAIL_LEVELS - 1 : cd);
+        chief_cine_near = video && video->object_detail == VIDEO_OBJECT_DYNAMIC && cine_tier == MODEL_TIER_BALANCED;   /* the Balanced preset's pair: the Chief is High within 5 wu */
     }
     hero_tier = (unsigned)(object_detail - impostor_detail_levels);
     play_tier = hero_tier == MODEL_TIER_BALANCED ? MODEL_TIER_PERFORMANCE : hero_tier;   /* Performance lod0, Balanced / Fidelity / Xtreme the Chief's and the hands' tiers */
@@ -28011,7 +28323,7 @@ static int vc_info(void *user, int vi, gameplay_vehicle_info_t *out) {
     const int driver = vehicle_driver_actor(v);
     memset(out, 0, sizeof(*out));
     out->max_body = t->body_vitality; out->body_mult = t->hull_body_mult; out->child_fraction = t->child_damage_fraction; out->resist_flags = t->coll_flags;
-    out->material = t->hull_material; out->driven = (uint8_t)vehicle_driven(v); out->accel_scale = (float)t->accel_milli * 0.001f;
+    out->material = t->hull_material; out->driven = (uint8_t)vehicle_driven(v); out->player_aboard = (uint8_t)(player_vehicle == vi); out->accel_scale = (float)t->accel_milli * 0.001f;
     out->driver = (int16_t)(driver >= 0 && driver < GP_MAX_ACTORS && gameplay.actors[driver].occupied ? driver : -1);
     out->faction = out->driver >= 0 ? gameplay.actors[out->driver].faction : (v->driver == 0 ? GP_PLAYER_FACTION : GP_NEUTRAL);   /* units.c:5553: the driver's team */
     return 1;
@@ -30553,6 +30865,7 @@ static int cine_preload_ran;   /* play_campaign_scene: preload_scene_models ran 
 static int cinematic_models(const cinematic_frame_t *frame) {
     if(!models || !placements || !placement_order) { printf("Cinematic models: no model or placement table\n");return -1; }
     placement_count=static_placement_count;
+    memset(cine_watch_seen, 0, sizeof(cine_watch_seen));   /* CINE WATCH: the scene's placements are new */
     cine_lifepod_scene=0;   /* shadow.h shadow_actor_t.lifepod_scene: set below by any lifepod actor of the scene */
     for(uint32_t i=0;i<frame->actor_count;i++) {
         const cinematic_actor_t *a=&frame->actors[i];unsigned model=model_count;
@@ -30677,6 +30990,29 @@ static int cinematic_actor_marker(const cinematic_frame_t *frame,uint32_t object
     anim_mat_mul(&node_world,&local,&aligned);
     anim_mat_mul(&place,&aligned,result);
     return 1;
+}
+
+/* A baked scene's weapon bursts (OP_FIRE: a command list shoot atom, OpenCE ai/action_obey.c:2139-2152 shoot_target + shoot_burst_length): from its first tick the actor's weapon fires every tick
+ * for the burst, from the `primary trigger` marker of its model (weapons.c:2395; the sentinel's weapon has no model of its own, so the unit's) to the point; the sentinel's beam is one
+ * hitscan ribbon a tick (src/sentinel_beam.h), the slot of the burst is its index here. Departure: no impact effect at the point and no damage (a baked scene has neither). */
+typedef struct { uint32_t object, start, ticks; int node; float target[3], pos[3]; uint8_t live; } cine_fire_t;
+static cine_fire_t cine_fire[8];
+static void cinematic_fire_beams(const cinematic_frame_t *frame) {
+    static float last_elapsed = -1.0f;
+    if (frame->elapsed < last_elapsed) { memset(cine_fire, 0, sizeof(cine_fire)); sbm_clear(&scene_beams); }   /* a new scene or a restart: nothing of the last one stays */
+    last_elapsed = frame->elapsed;
+    const uint32_t tick = frame->elapsed > 0.0f ? (uint32_t)(frame->elapsed * 30.0f) : 0u;
+    scene_beam_tick = tick;
+    for (unsigned n = 0; n < 8; n++) {
+        cine_fire_t *f = &cine_fire[n];
+        if (!f->live) continue;
+        if (f->start == UINT32_MAX) f->start = tick;
+        if (tick < f->start || tick - f->start >= f->ticks) { f->live = 0; continue; }   /* over, or the scene restarted */
+        static const float identity[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+        anim_mat_t result;
+        if (f->node < 0 || !cinematic_actor_marker(frame, f->object, f->node, f->pos, identity, &result)) continue;
+        sbm_add(&scene_beams, (int)n, result.elem + 9, f->target, tick);
+    }
 }
 
 static void cinematic_marker_effects(const cinematic_frame_t *frame) {
@@ -31110,7 +31446,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
              * must go too: keeping every earlier shot's atlases exhausts
              * the PVR's 8 MB before the bridge/hangar transition. The scene
              * animation preload and audio live outside unload_assets. */
-            if(loaded) { render_drain();unload_assets(); }
+            if(loaded) { render_drain();unload_assets();campaign_bsp_hold_named(bsp_name); }   /* the old BSP's block is free: keep it for the next one before the scene's other loads */
             else { level_pvr_start(video);video_setup(video);hud_init(); }
             stats_previous_end=0;stats_valid=0;
             pvr_poly_cxt_t ctx;pvr_poly_cxt_col(&ctx,PVR_LIST_TR_POLY);ctx.gen.culling=PVR_CULLING_NONE;
@@ -31184,6 +31520,10 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
             else if(event.type==CINEMATIC_EFFECT_MARKER) {   /* hs effect_new_on_object_marker: started below, once the actors are posed */
                 if(cine_marker_fx_count<8) cine_marker_fx[cine_marker_fx_count++]=(cine_marker_fx_t){event.tag,event.source_object,event.volume,{event.pos[0],event.pos[1],event.pos[2]},{event.quat[0],event.quat[1],event.quat[2],event.quat[3]}};
             }
+            else if(event.type==CINEMATIC_FIRE) {   /* a shoot atom: the burst's beam (cinematic_fire_beams) */
+                for(unsigned k=0;k<8;k++) if(cine_fire[k].live && cine_fire[k].object==event.source_object) cine_fire[k].live=0;   /* one burst an actor: a new shoot replaces the old (action_obey.c:2149-2151) */
+                for(unsigned k=0;k<8;k++) if(!cine_fire[k].live) { cine_fire[k]=(cine_fire_t){event.source_object,UINT32_MAX,event.tag,event.volume,{event.pos[0],event.pos[1],event.pos[2]},{event.quat[0],event.quat[1],event.quat[2]},1};break; }
+            }
             else if(event.type==CINEMATIC_DEVICE) {   /* hs device_set_position / device_set_power (devices.c device_set_desired_position, device_set_power): the CAMP_DOOR events of a script */
                 if(cinema_devices) { if(event.volume==2) devices_set_actual_position(&devices,event.tag,event.pos[0]); else if(event.volume) devices_set_power(&devices,event.tag,event.pos[0]); else devices_set_desired_position(&devices,event.tag,event.pos[0]); }   /* volume 2: device_set_position_immediate */
             }
@@ -31210,8 +31550,9 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
             }
         }
         cinematic_set_mouth_aperture(mouth_speaker, dialogue_mouth_aperture());
+        numeric_countdown_ms = frame->countdown_ms;
         int model_result;PROFILE_JOB(FP_ACTORS, model_result=cinematic_models(frame));
-        if(model_result>=0) cinematic_marker_effects(frame);
+        if(model_result>=0) { cinematic_marker_effects(frame); cinematic_fire_beams(frame); }
         else cine_marker_fx_count=0;
         if(!CPERF_OFF(CP_FX)) {   /* CINEMA PERF */
         PROFILE_JOB(FP_FX, FX_TIMED(4, att_update(dt)));   /* the effects of the scene (scripted effect_new) and the placed objects' attachments, as gameplay */
@@ -31490,8 +31831,74 @@ static int spawn_tables_reserve(uint32_t rows) {
     return 0;
 }
 
+/* F61, the headless opening (Halo: DCE DEPARTURE for load cost; OpenCE runs these statements behind fade_out 0 in the loaded level): campaign_opening_bsp certified that the events
+ * before the first scene are only spawn rows, a checkpoint request, fades / letterbox / skip window / camera control, a teleport inside the BSP and wakes, so the level does not need to
+ * load for them. This pumps them with the same effects the level's event handler has (campaign_events), stopping at the scene (left pending: the campaign loop plays it) or at any
+ * event it does not know (also left pending: the level loads and handles it as before, the acked ones having done what the level would have done). Spawn rows are only acked: the
+ * living rows of the BSP are placed by populate_actors when it loads (as after a saved game). The checkpoint request runs the autosave machine with the player taken as safe, as the
+ * level's first grounded frames do, so the skip window's save exists before the scene. */
+static uint8_t opening_headless;
+static void campaign_headless_opening(void) {
+    for(unsigned tick=0;tick<CAMPAIGN_OPENING_TICKS;tick++) {
+        campaign_step(1.0f/30.0f,cam);
+        for(;;) {
+            const campaign_event_t *event=campaign_event(&campaign);
+            if(!event) break;
+            const campaign_event_t e=*event;
+            if(e.type==CAMP_MOVIE) return;
+            switch(e.type) {
+            case CAMP_SPAWN: break;   /* placed below, after the ack marked the rows */
+            case CAMP_WAKE: break;
+            case CAMP_CHECKPOINT: if(e.aux==3) autosave_cancel(&autosave); else autosave_request(&autosave,(int)e.aux); break;
+            case CAMP_SCREEN:
+                if(e.aux==CAMP_SCREEN_TITLE) return;
+                if(e.aux==CAMP_SCREEN_HUD) { if(e.arg) hud_hide&=(uint8_t)~HUD_PIECE_ALL; else hud_hide|=HUD_PIECE_ALL; }
+                else hud_game_screen((int)e.aux,(int)e.arg,(uint32_t)e.value,(int)(timer_ms_gettime64()*30/1000));
+                break;
+            case CAMP_CAMERA:
+                if(e.aux==CAMP_CAMERA_CINEMATIC) {
+                    cinematic_on=(int)e.arg;player_input_off=cinematic_on;
+                    if(e.arg) gameplay_projectiles_delete_all(&gameplay);
+                    gameplay.dialogue_triggers_off=(uint8_t)(e.arg!=0);
+                    hud_game_screen(CAMP_SCREEN_LETTERBOX,(int)e.arg,0,(int)(timer_ms_gettime64()*30/1000));
+                } else if(e.aux==CAMP_CAMERA_CONTROL) { scam.on=e.arg!=0; if(!scam.on) sdead_active=0; }
+                else if(e.aux==CAMP_CAMERA_SKIP) { skip_window=(uint8_t)(e.arg!=0);skip_saved=0;campaign.reverted=0; }
+                else return;
+                break;
+            case CAMP_TELEPORT: {
+                if(e.arg>=campaign.point_count) return;
+                const campaign_point_t *p=&campaign.points[e.arg];
+                if(p->bsp!=CAMPAIGN_NONE && p->bsp!=campaign.state.bsp) return;   /* another BSP: the level handles it */
+                memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+coll_eye_offset(player_head);yaw=p->yaw;pitch=p->pitch;
+                player_fall=0;player_grounded=0;
+                break;
+            }
+            default: return;
+            }
+            uint8_t fresh[(CAMPAIGN_MAX_SPAWNS+7)/8];
+            memset(fresh,0,sizeof(fresh));
+            if(e.type==CAMP_SPAWN)   /* campaign_events: the rows this ai_place makes (not alive before it) get their start list, squad hold and wake sight from ai_place_unit */
+                for(uint32_t id=0;id<campaign.spawn_count && id<CAMPAIGN_MAX_SPAWNS;id++)
+                    if(campaign_spawn_matches(&campaign.spawns[id],e.arg) && !campaign_spawn_alive(&campaign,id)) fresh[id>>3]|=(uint8_t)(1u<<(id&7));
+            if(campaign_ack(&campaign,e.id)<0) return;
+            if(e.type==CAMP_SPAWN && ai_data.storage)
+                for(uint32_t id=0;id<campaign.spawn_count && id<CAMPAIGN_MAX_SPAWNS;id++)
+                    if(((fresh[id>>3]>>(id&7))&1u) && campaign_spawn_alive(&campaign,id)) ai_place_unit(&ai_state,&ai_data,&campaign,id);
+            campaign_step(0,cam);   /* zero-time work following the event, as campaign_events does */
+        }
+        /* autosave_frame's tick (level.c), the player taken as safe and on the ground, no HUD (the level is not up) */
+        const int step=autosave_tick(&autosave,1);
+        if(step==AUTOSAVE_WRITE) {
+            if(campaign.pending_valid) autosave.completed=1;
+            else save_checkpoint();
+        }
+        campaign.saving=autosave.saving || autosave.completed;   /* autosave_frame's last line: the script's sleep_until (not game_saving) waits on it */
+    }
+}
+
 static int campaign_begin_state(unsigned difficulty) {
     campaign_start(&campaign,difficulty);
+    opening_headless=0;
     autosave_init(&autosave);campaign.saving=0;   /* main_reset_map clears saving_map (main.c:957); a new map starts with no request */
     amove_reset_all();
     if(!map_info(map_current())->alpha && gameplay_reserve(&gameplay,(campaign.spawn_count+31u)&~31u)<0) return -1;   /* the campaign's record pool, before gameplay_init (which keeps it): no default pool made and freed on the way */
@@ -31555,6 +31962,12 @@ static int campaign_begin_state(unsigned difficulty) {
         if(start_section>=2) weapon_give(&weapon,WPN_RIFLE,240);
         gameplay.player.grenades=2;
     }
+    if(start_section==0 && !section) {   /* F61: an opening that is a scene starts at the BSP its first switch names, so the level loads once instead of twice (campaign_opening_bsp); a save or checkpoint restore replaces this state */
+        int headless=0;
+        const uint32_t opening=campaign_opening_bsp(&campaign,&headless);
+        if(opening!=CAMPAIGN_NONE) campaign.state.bsp=opening;
+        opening_headless=(uint8_t)headless;   /* consumed by the campaign loop's first pass; a saved game clears it */
+    }
     memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+coll_eye_offset(COLL_HEAD);
     yaw=p->yaw;pitch=p->pitch;
     return 0;
@@ -31592,6 +32005,42 @@ static void campaign_bsp_placeholder_free(void) {
     free(campaign_bsp_placeholder);
     campaign_bsp_placeholder = NULL;
 }
+/* Her boot of v0.5.0 b2 (a10b: "Cutscene 1 (a10b) failed: Loading level geometry", then the reload failed the same way): the serial showed the hold FAILED -- the placeholder asked for the
+ * biggest BSP of the map (a10g, 3,987,880 B) and no hole that big existed ("Out of memory ... diff 3989504"), so NOTHING was held, and campaign a10.dccp (140 KB), dialogue_index.bin and
+ * cinematics.bin (89 KB) were carved from the one hole the next BSP (a10b, 3,668,920 B) needed, leaving it 952 B short (3,582 KB hole, HEAPWALK). The hold now (1) is the SMALLER of the
+ * wanted size and the largest hole there is (a partial hold still keeps every small load out of the best hole), (2) is taken at the EARLIEST point of every path that loads a BSP: the top
+ * of a fresh start (before map_data_load, weapon_defs_load, campaign_load), the top of a cutscene (before cinematic_load / the scene's loads), and after every BSP unload with the
+ * NEXT BSP's own size (a scripted switch, a scene's second BSP); load_assets still frees it as the last step before its memalign. A hold already in hand is never replaced. */
+static size_t campaign_bsp_file_size(const char *bsp_name) {
+    char path[96];
+    snprintf(path, sizeof(path), "%s/bsp/%s.dcb", map_root(), bsp_name);
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    const long n = file_size(f);
+    fclose(f);
+    return n > 0 ? (size_t)n : 0;
+}
+static void campaign_bsp_hold_size(size_t want) {
+    if (campaign_bsp_placeholder || !want) return;
+    const size_t total = sys_free_ram();
+    const size_t hole = heap_probe_largest(4096, total, heap_probe_fits, NULL);
+    const size_t size = want < hole ? want : hole & ~(size_t)4095u;
+    if (!size) return;
+    campaign_bsp_placeholder = memalign(32, size);
+    if (!campaign_bsp_placeholder) heap_frag_row("BSP hold");
+    else if (size < want) printf("BSP hold: %lu of the wanted %lu bytes (the largest hole)\n", (unsigned long)size, (unsigned long)want);
+}
+static void campaign_bsp_hold_early(unsigned map) {
+    const map_info_t *mi = map_info(map);
+    size_t largest = 0;
+    if (!mi) return;
+    for (unsigned i = 0; i < mi->bsp_count; i++) {
+        const size_t n = campaign_bsp_file_size(mi->bsps[i]);
+        if (n > largest) largest = n;
+    }
+    campaign_bsp_hold_size(largest);
+}
+static void campaign_bsp_hold_named(const char *bsp_name) { if (bsp_name) campaign_bsp_hold_size(campaign_bsp_file_size(bsp_name)); }
 /* The Chief's body (her b10 boot, 2026-10-29: the Chief missing on b30 / b40, invisible in the vehicles): player_body_load runs AFTER load_assets, and by then the BSP,
  * the models, the textures and the many small tables have split the heap, so its honest largest-block probe declined although the total was free. Same cure as the
  * BSP: hold a hole of the body's build budget (tools/assets/player_body.py PLAYER_BODY_LIMIT, 1 MiB: model + graph + damage rows) from the package load on, beside
@@ -31644,10 +32093,12 @@ begin_map:
         campaign_free(&campaign);campaign_valid=checkpoint_valid=0;
         return -1;
     }
+    heap_leak_row("level start");
     if(action==1 || action==5 || !campaign_valid) {
         campaign_free(&campaign);campaign_valid=checkpoint_valid=0;
         gameplay_release(&gameplay);gameplay_release(&checkpoint.combat);ai_state_release(&ai_state);ai_state_release(&checkpoint.ai);spawn_tables_reserve(0);   /* sized again by campaign_begin_state */
         resource_peak_ram=resource_peak_vram=0;resource_peak_audio=0;
+        campaign_bsp_hold_early(map_current());   /* BEFORE the package, the weapons table and every small load: the biggest hole the map's BSPs can use (campaign_bsp_hold_size) */
         char package[64];
         snprintf(package,sizeof(package),"campaign/%s.dccp",map_info(map_current())->id);
         loading_show("Loading campaign",package);
@@ -31686,12 +32137,14 @@ begin_map:
         ai_load(&ai_data,map_file("campaign/ai.bin"));   /* missing: the actors only do what gameplay.c does */
         if(campaign_begin_state(difficulty)<0) { campaign_fail("Campaign start state failed (actor tables)");goto done; }
         campaign_valid=1;
+        if(loaded) opening_headless=0;   /* a saved game replaces the beginning: no opening to pump */
         if(loaded && save_apply(loaded)<0) {
             /* written by another build of this map's package (its package_id: the header's hash of the .dccp, which every rebuild changes, e.g. the per-difficulty
              * squads of encounters.c:2205): nothing of it is applied, the level starts from its beginning at the saved difficulty, and the loading screen says so */
             printf("Save: package %08lx is not this build's %08lx: the level starts anew\n",(unsigned long)loaded->package_id,(unsigned long)campaign.package_id);
             stale_save=1;
             free(loaded);loaded=NULL;
+            if(campaign_begin_state(difficulty)<0) { campaign_fail("Campaign start state failed (actor tables)");goto done; }   /* F61: the opening rule and its pump again, from a clean start (the first state had a save's flag cleared) */
         }
         if(loaded) {   /* the saved checkpoint replaces the beginning */
             if(restore_checkpoint()<0) {
@@ -31726,6 +32179,7 @@ begin_map:
     voice_started=0;
     if(campaign_music!=CAMPAIGN_NONE) { dialogue_music_start(campaign_music,campaign_music_volume);if(campaign_music_alt) dialogue_music_set_alternate(campaign_music,1); }
     for(;;) {
+        if(opening_headless) { opening_headless=0;campaign_headless_opening(); }   /* F61: the opening's level-independent events run before any level load, up to the scene */
         campaign_step(0,cam);
         const campaign_event_t *event=campaign_event(&campaign);
         if(event && event->type==CAMP_MOVIE) {
@@ -31737,13 +32191,16 @@ begin_map:
             }
             scene_merged_done=-1;
             voice_read=voice_write=0;voice_started=0;dialogue_stop();
+            campaign_bsp_hold_early(map_current());   /* before cinematics.bin and the scene's other loads: they used to carve the hole a10b needed */
             if(!cinematic_scene_count()) {   /* loaded at the movie (a map other than a10), freed after it */
                 loading_show("Loading in-engine cutscenes","cinematics.bin");
                 if(cinematic_load(NULL)<0) goto done;
             }
             scene_skipped=0;
             vehicle_movie_keep_save();   /* the scene's BSP loads empty the vehicle table: OpenCE keeps the vehicles */
-            if(play_campaign_scene(scene,video)<0) goto done;
+            const int scene_result=play_campaign_scene(scene,video);
+            campaign_bsp_placeholder_free();   /* a scene that never reached its BSP load hands the hole back */
+            if(scene_result<0) goto done;
             scene_merged_done=scene_skipped ? -1 : cinematic_scene_merged(scene);   /* a skipped x20 is followed by the handover as a scene of its own, as OpenCE */
             if(map_current()!=MAP_A10) cinematic_unload();
             /* a scene inside a skip window (c40's opening: (if (cinematic_skip_start) (cutscene_insertion))) skipped with START: OpenCE main_skip_cinematic
@@ -31761,7 +32218,9 @@ begin_map:
         if(!name) { char text[96];snprintf(text,sizeof(text),"Level BSP %d unknown",loading_bsp);campaign_fail(text);goto done; }
         int status;
         revert:
+        if(!forced_status) campaign_bsp_hold_named(name);   /* this BSP's hole, held before level_view's own small loads (dialogue index, tuners, ...) */
         status=forced_status ? forced_status : level_view(name,controls,video,1);
+        campaign_bsp_placeholder_free();   /* load_assets freed it; a level_view that returned before its load (an early failure) must not keep the hole through the next scene */
         forced_status=0;
         if(status==6) { if(!quit_saved) save_write(0);quit_saved=0;campaign_free(&campaign);campaign_valid=checkpoint_valid=0;result=0;break; }
         if(status==1) { result=1;break; }
@@ -31822,6 +32281,7 @@ done:
         campaign_free(&campaign);
         campaign_valid=checkpoint_valid=0;
     }
+    heap_leak_row("level exit");
     return result;
 }
 
@@ -31860,6 +32320,14 @@ static int gallery_egg_revealed;   /* the Halo 2 Chief row's label shows from th
 static int *gallery_unlocks;        /* level_gallery's: menu_t.unlocks */
 static int gallery_floor_pilot_off;     /* the last entry opened was the pilot (floor forced OFF) */
 static int gallery_floor = 1;           /* gallery.h FLOOR: GALLERY_FLOOR_MATCHING by default (OFF / MATCHING / WHITE) */
+/* An entry that does not stand on the ground opens with the FLOOR off (her gallery-16 screenshot: Guilty Spark sunk into the plane): every PROPS entry, and the floating
+ * enemies and ships by name. Characters that stand, the weapons and the ground vehicles keep the floor. */
+static int gallery_entry_floats(const char *tag, int tab) {
+    if (tab == GALLERY_TAB_PROPS) return 1;
+    static const char *const floaters[] = { "sentinel", "monitor", "banshee", "dropship", "pelican", "fighterbomber", "longsword" };
+    for (unsigned i = 0; i < sizeof(floaters) / sizeof(floaters[0]); i++) if (strstr(tag, floaters[i])) return 1;
+    return 0;
+}
 _Static_assert(GALLERY_SKY_MAPS == MAP_COUNT, "a sky backdrop per map");
 static uint16_t gallery_sky_maps;          /* maps on this disc with a sky backdrop (a10: its SPACE), from each map.bin (gallery_sky_scan) */
 static float gallery_sky_fog[MAP_COUNT][3];   /* each map's first sky's outdoor fog colour (sky tag): the MATCHING floor over its sky */
@@ -33126,6 +33594,7 @@ static void gallery_model_pass(int translucent) {
     gallery_ui.has_bridge = m->ta && texanim_device_driven(&m->ta_hdr);   /* the BRIDGE and PULSE tabs */
     gallery_ui.has_holo = m->ta && m->ta_layer && m->ta_layer_count && !texanim_device_driven(&m->ta_hdr);
     gallery_holo_model = gallery_ui.has_holo ? m : NULL;   /* draw_regions: its translucent parts take the holo path */   /* the HOLO tab: extra layers that no device drives (a holo display's band and readout; the bridge's are device driven) */
+    { const char *jn = asset_tag_name(m->tag); gallery_ui.has_jets = gallery_ui.dev || (jn && (strstr(jn, "pelican") || strstr(jn, "fighterbomber") || strstr(jn, "teleportation") || strstr(jn, "foglight"))); }   /* the JETS tab */
     gallery_ui.has_car_lights = 0;
     for (unsigned i = 0; i < m->markers && !gallery_ui.has_car_lights; i++)
         gallery_ui.has_car_lights = !strncasecmp((const char *)(m->data + m->off[3] + i * 68), "headlights", 32) || !strncasecmp((const char *)(m->data + m->off[3] + i * 68), "taillights", 32);
@@ -33631,7 +34100,12 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
         char readout[128];
         const int chip = gallery_ui.tab >= GUI_TAB_CHIP, lamps = !chip && gallery_ui.tab == GUI_TAB_LAMPS, holo = !chip && !lamps && (gallery_ui.tab == GUI_TAB_HOLO || gallery_ui.tab == GUI_TAB_READ), bridge = !chip && !holo && !lamps && gallery_ui.tab >= GUI_TAB_BRIDGE, sword = !chip && !holo && !bridge && gallery_ui.tab >= GUI_TAB_SWORD;
         const int car = gallery_ui.tab >= GUI_TAB_CARHD && gallery_ui.tab <= GUI_TAB_CARTL3;   /* HEADLT / TAILLT: both lights' lines */
-        const int first = car ? GALLERY_LINE_CAR_HEAD : chip ? GALLERY_LINE_CHIP : lamps ? GALLERY_LINE_LAMPS : holo ? GALLERY_LINE_HOLO : bridge ? GALLERY_LINE_BRIDGE : sword ? GALLERY_LINE_SWORD : 0, count = car ? 2 : chip || lamps || holo || bridge ? 1 : sword ? 2 : GALLERY_LINE_SWORD;   /* Cortana's five, the sword's two, the bridge's one, the chip's one */
+        const int jets = gallery_ui.tab == GUI_TAB_JETS;
+        const int jg = gallery_ui.tab >= GUI_TAB_JG_GLOW && gallery_ui.tab <= GUI_TAB_JG_LOOK;   /* JET GLOW: one readout line per tab (gallery_ui.h) */
+        const int first = jets ? GALLERY_LINE_JETS : jg ? GALLERY_LINE_JG_GLOW + (gallery_ui.tab - GUI_TAB_JG_GLOW) : car ? GALLERY_LINE_CAR_HEAD : chip ? GALLERY_LINE_CHIP : lamps ? GALLERY_LINE_LAMPS : holo ? GALLERY_LINE_HOLO : bridge ? GALLERY_LINE_BRIDGE : sword ? GALLERY_LINE_SWORD : 0, count = jets || jg ? 1 : car ? 2 : chip || lamps || holo || bridge ? 1 : sword ? 2 : GALLERY_LINE_SWORD;   /* Cortana's five, the sword's two, the bridge's one, the chip's one */
+        char chk[128];
+        snprintf(chk, sizeof(chk), "CHK bridge %u | holo %u | jets %u | vol %u | lights %u | glow %u", chk_bridge, chk_holo, chk_jets, chk_vol, chk_lights, chk_glow);   /* the knobs that reached a draw last frame */
+        gallery_text(GR_HINT, x, y0 - 6, chk);
         for (int row = 0; row < count; row++) {
             gallery_halo_readout(gallery_halo, first + row, readout, sizeof(readout));
             if (holo && gallery_holo_model) {   /* her ask: proof the layers are there */
@@ -34086,9 +34560,11 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
                         printf("GALLERY backdrop: %s for %s (primary %02x%02x%02x%s)\n", gallery_back_names[back], label, gr ? gr->primary[0] : 0, gr ? gr->primary[1] : 0,
                                gr ? gr->primary[2] : 0, cortana ? ", Cortana" : gr && gr->has_primary ? "" : ", none: kept");
                     }
-                    if (!strcmp(gallery_catalog[list[row]].tag, "characters\\pilot\\pilot")) gallery_floor = GALLERY_FLOOR_OFF;   /* her ask 2026-10-27: the pilot's seated idle sinks its legs into the floor, so it opens with the FLOOR off (the bind pose is a T-pose, banned) */
+                    const int floor_off = gallery_entry_floats(gallery_catalog[list[row]].tag, gallery_catalog[list[row]].tab);
+                    if (floor_off) gallery_floor = GALLERY_FLOOR_OFF;   /* her ask 2026-10-30: props, 343, the sentinels and the ships float: no ground plane under them */
+                    else if (!strcmp(gallery_catalog[list[row]].tag, "characters\\pilot\\pilot")) gallery_floor = GALLERY_FLOOR_OFF;   /* her ask 2026-10-27: the pilot's seated idle sinks its legs into the floor, so it opens with the FLOOR off (the bind pose is a T-pose, banned) */
                     else if (gallery_floor_pilot_off) gallery_floor = GALLERY_FLOOR_MATCHING;   /* the next entry gets the floor back */
-                    gallery_floor_pilot_off = !strcmp(gallery_catalog[list[row]].tag, "characters\\pilot\\pilot");
+                    gallery_floor_pilot_off = floor_off || !strcmp(gallery_catalog[list[row]].tag, "characters\\pilot\\pilot");
                     back = gallery_back_step(back, 0, gallery_usable);   /* a backdrop the new map lacks falls back to grey */
                     if (back < GALLERY_FIRST_GRADIENT && !(gallery_usable >> back & 1u)) back = GALLERY_BACK_GREY;   /* the gradients are always there */
                 } else label = "";

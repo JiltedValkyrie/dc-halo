@@ -21,7 +21,7 @@ class SceneTitles(unittest.TestCase):
     def test_runtime_accepts_and_applies(self):
         c = SRC["cinematic.c"]
         self.assertIn("OP_TITLE = 37,", c)
-        self.assertIn("e->op != OP_TITLE && e->op != OP_SOUND_CLASS)", c)
+        self.assertIn("e->op != OP_TITLE && e->op != OP_SOUND_CLASS &&", c)
         self.assertIn("if (e->op == OP_TITLE && (e->arg >= 65536 || e->aux >= 8192 ||", c)
         self.assertIn("frame.title_string = (int32_t)e->arg; frame.title_value = e->aux; frame.title_serial++;", c)
         self.assertIn("frame.title_string = -1;", c)   # a new scene starts with none
