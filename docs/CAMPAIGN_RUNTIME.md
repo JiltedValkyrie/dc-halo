@@ -1881,3 +1881,22 @@ A hitscan that crosses its whole range in one tick leaves a point at the muzzle 
 **Halo: DCE DEPARTURE (Dreamcast reason: VRAM and a texture slot).** OpenCE textures the ribbon its contrail points make with the 32 x 32 contrail map. The port draws the ribbon from the flash sprite that is already resident (additive, as the contrail is) and does not upload the contrail map: a map of its own would cost VRAM and a texture slot in every host for a beam that is a few pixels wide. The body and core colours are read off the map (its mean over the lit rows, its hot core line), not sampled per pixel, so the shape across the beam is a two-step approximation of the map's falloff. The ribbon's ends (muzzle, hit or range), its starting width, its end width and its 0.2 s fade are OpenCE's numbers. Not compared side by side with OpenCE: nothing was booted.
 
 **Hum loops.** The two hum loops the sentinel carries (`sent_laser` by its aiming change, `sent_engine` by its flying velocity, heard within 8 wu) are ported: see docs/AUDIO.md "Sentinel hum".
+
+## In-level cutscenes: compiled, baked or missing (census 2026-10-30)
+
+Per map, the scripts that call `cinematic_start`: baked (campaign_maps CINEMATIC_SCENES, played by cinematics.bin), compiled in-level (inline statics: camera_set, sounds and the rest run on the campaign VM) or missing. Built from assets_build/<map>/campaign (events.json, scripts.json, runtime_audit.json).
+
+| map | baked scenes | compiled in-level | still missing or partial |
+| --- | --- | --- | --- |
+| a10 | x10, x20, x30, x20_handover | cryo opening and the rest | - |
+| a30 | cutscene_bridge | cutscene_intro, the three extraction skips | - |
+| a50 | extraction, rescue (2026-10-30) | cutscene_insertion, cutscene_energy_lift | - |
+| b30 | - | cutscene_insertion, cutscene_map, cutscene_extraction_exit, cutscene_shaftb_goal | cutscene_ledge (flavour): custom_animation, recording_play, objects_attach, scenery_animation_start skipped |
+| b40 | extraction (2026-10-29), insertion (2026-10-30, Pelican head start) | - | - |
+| c10 | x50, extraction | - | the placeholders are called by nothing (dead) |
+| c20 | insertion, extraction (2026-10-30) | - | - |
+| c40 | insertion, extraction (2026-10-30) | - | - |
+| d20 | insertion, captain, lift, fall, outro (2026-10-30) | - | outro: the AI-placed Banshees are not in the cast |
+| d40 | x70, x70_legendary, insertion, bridge, lose (2026-10-30) | - | - |
+
+Dialogue: c20, c40, d20, d40 have no dialogue stream yet, so their scenes play without voices (docs/b10block.md, item 3).

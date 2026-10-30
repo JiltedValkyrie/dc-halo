@@ -378,12 +378,29 @@ def export(name):
             death_rows.append((eff.tag.index, len(feet)))
             death_report[eff.path] = {"vehicle": t.path, "key": key, "recipe": r}
             feet.append(table)
-    vehi_rows = sorted(death_rows + [(tag, vehicle_foot) for tag, f in vehis if vehicle_foot is not None and f.index == vehicle_foot_tag.index] + proj_rows)
+    # Vehicle hover thruster effects (units/vehicles.c create_ghost_effect :1224-1294, the vehi tag's `effect`: the Wraith's, Banshee's and dropship's `antigravity particles`, the
+    # Pelican's `pelican landing dust`): one foot table per effect tag with the recipe on event 0 / material 0, listed under the vehi tag index | 0x80000000 (the plain vehi tag
+    # index is the slip foot; src/level.c vehicle_thruster_dust). Only the alien scout / fighter call create_ghost_effect, and only a model with a `hover thrusters` marker makes
+    # anything at run time; the recipes are exported for every vehi that has an effect.
+    thruster_rows, thruster_report = [], {}
+    for t in m.find("vehi"):
+        eff = t.node["effect"]
+        if not eff or not eff.tag:
+            continue
+        r = add_recipe(eff)
+        if r is None:
+            continue
+        table = [[None] * MATERIALS for _ in range(EVENTS)]
+        table[0][0] = r
+        thruster_rows.append((t.index | 0x80000000, len(feet)))
+        thruster_report[t.path] = {"effect": eff.path, "recipe": r}
+        feet.append(table)
+    vehi_rows = sorted(death_rows + thruster_rows + [(tag, vehicle_foot) for tag, f in vehis if vehicle_foot is not None and f.index == vehicle_foot_tag.index] + proj_rows)
     data = pack_matfx(feet, vehicle_foot, vehi_rows, recipes, events, emitters, parts, sprites)
     (root / "sfx").mkdir(parents=True, exist_ok=True)
     (root / "sfx" / "matfx.bin").write_bytes(data)
     used = {(f, e, mat): r for f, t in enumerate(feet) for e, row in enumerate(t) for mat, r in enumerate(row) if r is not None}
-    report = {"map": name, "feet": [t.path for t in feet_tags], "vehicle_foot": vehicle_foot, "vehis": [[t, f] for t, f in vehi_rows], "projectile_water": proj_report, "vehicle_death": death_report,
+    report = {"map": name, "feet": [t.path for t in feet_tags], "vehicle_foot": vehicle_foot, "vehis": [[t, f] for t, f in vehi_rows], "projectile_water": proj_report, "vehicle_death": death_report, "vehicle_thrusters": thruster_report,
               "materials_kept": sorted(kept), "vehicle_extra_materials": sorted(extra),
               "material_share": {str(k): round(v, 4) for k, v in sorted(share.items())},
               "recipes": report_recipes, "table": {f"{f}/{e}/{mat}": report_recipes[r] for (f, e, mat), r in sorted(used.items())},

@@ -22,8 +22,14 @@ MOVIES = ()
 # OpenCE cinematic_skip_start (cutscene/cinematics.c:163) opens the skip window and saves at tick 0 (game_save_totally_unsafe); accept in the window reverts to that save
 # (player_control.c:1804, main.c:2013 main_skip_cinematic -> game_state_revert) and the body does not run (game_reverted). Same compile as a30 cutscene_intro / c40 cutscene_insertion.
 SKIPPABLE_BODIES = ("cinematic_intro",)
-# No dialogue stream is built for c20 (as a50, b30, b40): ai_conversation lines are timed from the snd! source length, only the voice is missing.
-SILENT_CONVERSATIONS = True
+# The two cutscenes (2026-10-30, the census of in-level cutscenes neither compiled nor baked): cinematic_intro (the skip window above) calls cutscene_insertion
+# (cinematic_start, switch_bsp 0, the shots); enc7_10 calls cutscene_extraction with no skip window, which ends in game_won. Both are baked scenes; the VM runs
+# what the gameplay keeps around them. intro_cutscene_aux (woken in the window just before) plays inline in the opening.
+C20_SCENE_VM = ("switch_bsp", "object_teleport", "wake", "object_create", "object_create_anew", "object_destroy", "set", "game_won")
+CINEMATIC_SCENES = (("insertion", "cutscene_insertion", {"vm": C20_SCENE_VM, "movie_at": "cinematic_start"}),
+                    ("extraction", "cutscene_extraction", {"vm": C20_SCENE_VM, "movie_at": "cinematic_start"}))
+CINEMATIC_WAKE_INLINE = ("intro_cutscene_aux",)
+# SILENT_CONVERSATIONS is gone (2026-10-30): c20 streams its dialogue, the scenes' audio with lip sync, music and unit vocals (build_map.py DIALOGUE_MAPS).
 SKIPPED_STATICS = {}
 strict_starts = False
 SCOPE = "Dreamcast gameplay adaptation of c20 through the generic compiler (disc 2 bring-up); unsupported operations are skipped and logged, not complete HSC emulation"

@@ -82,7 +82,7 @@ class BuildTableTests(unittest.TestCase):
     def test_the_runtime_knows_the_dialogue_maps(self):
         text = (ROOT / "src" / "map.c").read_text(encoding="utf-8")
         line = next(l for l in text.splitlines() if l.startswith("int map_has_dialogue"))
-        self.assertIn("map >= 1 && map <= 5", line)                           # map ids a30, a50, b30, b40, c10 (src/map.c order)
+        self.assertIn("map >= 1 && map <= 6", line)                           # map ids a30, a50, b30, b40, c10, c20 (src/map.c order)
         for name, (map_id, *_rest) in MAPS.items():
             self.assertTrue(1 <= map_id <= 4, name)
 

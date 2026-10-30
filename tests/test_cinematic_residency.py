@@ -57,7 +57,7 @@ static void att_effect_prefetch(uint32_t tag) { (void)tag; }   /* level.c: sprit
 static int cine_held_card_test(uint32_t child, uint32_t parent) { (void)child; (void)parent; return 0; }   /* level.c: a weapon in a non-hero's hand is a card, no weapon here */
 static inline int env_texture(const void *ev, unsigned level) { (void)ev; (void)level; return -1; }   /* level.c env_texture / env_resident_level (src/env_levels.h): no model here has a reflection */
 static unsigned env_resident_level(void) { return 3; }
-typedef struct { uint16_t model; uint8_t representation, hidden; } placement_t;
+typedef struct { uint16_t model; uint8_t representation, hidden, card_far; } placement_t;
 typedef struct { uint32_t tag; } pak_texture;
 typedef struct { void *mem; int tried; unsigned char shrink_ok; } gpu_texture;
 static model_t *models; static uint32_t model_count;
@@ -212,7 +212,7 @@ int main(int argc, char **argv) {
     models[1].placement_card = 1;
     models[3].placement_card = 1;
     models[0].cinematic_card_requested = models[1].cinematic_card_requested = models[3].cinematic_card_requested = 1;   /* a gameplay placement_card alone requests nothing now (her ruling 2026-10-29); these stand for editor card overrides */
-    placement_t pl[] = { {0, 2, 0}, {0, 0, 0}, {0, 1, 0}, {1, 2, 0}, {1, 2, 0}, {2, 0, 0}, {3, 2, 0} };
+    placement_t pl[] = { {0, 2, 0, 0}, {0, 0, 0, 0}, {0, 1, 0, 0}, {1, 2, 0, 0}, {1, 2, 0, 0}, {2, 0, 0, 0}, {3, 2, 0, 0} };
     placements = pl; static_placement_count = 7;
     load_cards(); resolve_card_requests();
     assert(!models[0].card_degraded && models[1].card_degraded && !models[2].card_degraded && models[3].card_degraded);

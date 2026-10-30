@@ -26,10 +26,10 @@ class ModuleTests(unittest.TestCase):
         self.assertFalse(m.STRICT)
         self.assertEqual(0, m.FLAGS)
         self.assertTrue(m.PRUNE_UNUSED_GLOBALS)
-        self.assertEqual({"cutscene_rescue"}, set(m.SKIPPED_STATICS))   # cutscene_extraction is a baked scene since the ending fix
-        self.assertEqual([("extraction", "cutscene_extraction")], [r[:2] for r in m.CINEMATIC_SCENES])
+        self.assertEqual(set(), set(m.SKIPPED_STATICS))   # cutscene_extraction (the ending fix) and cutscene_rescue (2026-10-30) are baked scenes
+        self.assertEqual([("extraction", "cutscene_extraction"), ("rescue", "cutscene_rescue")], [r[:2] for r in m.CINEMATIC_SCENES])
         self.assertEqual({"bsp": 2, "skippable": True, "movie_at": "cinematic_start", "vm": ("switch_bsp", "object_teleport")}, m.CINEMATIC_SCENES[0][2])   # the ending's window (OpenCE cinematics.c:163) and the VM ops around the scene
-        self.assertEqual(("cutscene_extraction",), m.SKIPPABLE_BODIES)   # game_win_script: (if (cinematic_skip_start) (cutscene_extraction)); the compiler reads this for the window
+        self.assertEqual(("cutscene_extraction", "cutscene_rescue"), m.SKIPPABLE_BODIES)   # game_win_script: (if (cinematic_skip_start) (cutscene_extraction)); the compiler reads this for the window
         self.assertFalse(hasattr(m, "SKIP_VALUES"))   # unit_get_health is a real predicate now (captain_keyes's NAMED_BIPEDS spawn row, CAMP_P_OBJ_HEALTH): no SKIP_VALUES is needed in a50
         self.assertEqual({"captain_keyes"}, m.UNPLACED_ALIVE)   # lead's ruling 2026-10-29: game_lost_script's wait must not pass while he has no spawn row yet (see test_game_lost_script_does_not_fire_while_the_player_lives)
         self.assertEqual(("pelican", "c_dropship", "c gun turret"), tuple(m.SIMULATED_VEHICLES))   # J2b: the gun turret is a fixed vehicle (gunner seat only); the Wraith has no placement and no script op
@@ -129,7 +129,7 @@ class RealA50Tests(unittest.TestCase):
         switch_bsp 2 is the ending's, the VM op kept around the baked scene (cutscene_extraction, CINEMATIC_SCENES vm)."""
         comp = self.report["compiler"]
         events = [i for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["bsp"]]
-        self.assertEqual([1, 2, 3, 3], sorted(i[2] for i in events))
+        self.assertEqual([1, 2, 3, 3, 3], sorted(i[2] for i in events))   # + the rescue's switch_bsp 3, the VM op kept around its baked scene (2026-10-30)
         self.assertEqual(0, sum(1 for s in self.report["audit"]["skipped"] if s["op"] == "switch_bsp"))
 
     def test_console_ops_are_noted_not_skipped(self):
@@ -143,7 +143,7 @@ class RealA50Tests(unittest.TestCase):
         "custom_animation_list": 25, "object_set_permutation": 16, "custom_animation": 14, "device_one_sided_set": 13, "ai_braindead_by_unit": 7,
         "object_teleport": 7, "unit_set_seat": 6, "ai_teleport_to_starting_location_if_unsupported": 5, "sound_class_set_gain": 5, "ai_link_activation": 4, "unit_stop_custom_animation": 4,
         "units_set_desired_flashlight_state": 4, "ai_allegiance": 3, "camera_set_relative": 3, "object_destroy_containing": 2, "activate_team_nav_point_object": 1,
-        "ai_allegiance_broken": 1, "camera_set_dead": 1, "cutscene_rescue": 1, "device_group_change_only_once_more_set": 1, "game_lost": 1,
+        "ai_allegiance_broken": 1, "camera_set_dead": 1, "device_group_change_only_once_more_set": 1, "game_lost": 1,
         "object_create_anew_containing": 1, "objects_attach": 1, "players_unzoom_all": 1, "recording_kill": 1, "recording_play": 1,
         # unit_get_health is gone (was 1): its one call in a50 is game_lost_script's (unit_get_health captain_keyes), now a real CAMP_P_OBJ_HEALTH predicate (src/campaign.c
         # object_health over his NAMED_BIPEDS spawn row), not a skip.
@@ -197,7 +197,7 @@ class RealA50Tests(unittest.TestCase):
         self.assertEqual(self.EXPECTED_SKIPS, folded)
         # 129 = 132 (HEAD) - cutscene_extraction (a baked scene now) - ai_detach of the player (a note now, ai_script.c:1925: the easywins_ai_ops hunk of convert_campaign.py, not in HEAD)
         # - unit_get_health (its one a50 call, game_lost_script's, is a real CAMP_P_OBJ_HEALTH predicate now, not a skip). 134 before MAP_STARTS P7 (the two object_set_facing).
-        self.assertEqual(129, sum(folded.values()))
+        self.assertEqual(128, sum(folded.values()))   # 129 before the baked rescue (2026-10-30: its skip is gone)
 
     def track(self, name):
         comp = self.report["compiler"]
@@ -214,7 +214,7 @@ class RealA50Tests(unittest.TestCase):
         # after the movie: the BSP switch to 2 and the players' teleport (option vm), then the window closes, then the win (the scene and its VM ops are one thread)
         self.assertEqual([cc.EVENT["bsp"], cc.EVENT["teleport"], cc.EVENT["camera"], cc.EVENT["win"]], [e for e, _ in events[movie + 1:]])
         self.assertEqual((cc.EVENT["bsp"], 2), events[movie + 1])
-        self.assertEqual(1, sum(1 for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["movie"]))   # the only scene of a50
+        self.assertEqual(2, sum(1 for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["movie"]))   # the ending and (2026-10-30) the rescue
         # the skip window (OpenCE cinematics.c:163 cinematic_skip_start, :171 cinematic_skip_stop): open, the unsafe save, the movie, close, win (c10's pattern)
         skip = cc.CAMERA_AUX["skip"]
         opens = [k for k, i in enumerate(code) if (i[1], i[2], i[3]) == (cc.EVENT["camera"], 1, skip)]
@@ -227,7 +227,7 @@ class RealA50Tests(unittest.TestCase):
         self.assertLess(closes[0], len(code) - 1)
         self.assertEqual(cc.EVENT["win"], code[-1][1])
         self.assertNotIn("cutscene_extraction", {s["op"] for s in self.report["audit"]["skipped"]})
-        self.assertIn("cutscene_rescue", {s["op"] for s in self.report["audit"]["skipped"]})   # still skipped, logged
+        self.assertNotIn("cutscene_rescue", {s["op"] for s in self.report["audit"]["skipped"]})   # a baked scene since 2026-10-30, no longer skipped
 
     def test_game_lost_script_does_not_fire_while_the_player_lives(self):
         """game_lost_script (woken by mission_prison) waits for `(<= (unit_get_health captain_keyes) 0)` -- the argument is captain_keyes (object name index 49, one of the module's

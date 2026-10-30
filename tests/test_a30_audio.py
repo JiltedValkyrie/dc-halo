@@ -33,7 +33,7 @@ class BuildTableTests(unittest.TestCase):
         self.assertEqual(table["dialogue"][-2:], ["--audio", "assets_build/a30/audio"])
 
     def test_alpha_maps_stay_sfx_only(self):
-        for name in ("c20", "d20", "d40"):   # c10 streams its dialogue since 2026-10-29 (build_map.py DIALOGUE_CATEGORIES)
+        for name in ("d20", "d40"):   # c10 (2026-10-29) and c20 (2026-10-30) stream their dialogue
             table = bm.steps(name)
             self.assertEqual(table["audio"][-2:], ["--categories", "sfx"], name)
             self.assertNotIn("stitch-music", table)
