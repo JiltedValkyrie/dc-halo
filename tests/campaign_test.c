@@ -462,6 +462,40 @@ static int input_wait_fires(campaign_predicate_t predicate,int look_inverted,uns
     return fired;
 }
 
+/* CAMP_P_CONV_VARIANT (a conversation participant's variant, ai_communication.c :3531-3600): (seed + participant x 3) mod candidates, the seed in conv_status bits 3..7; the status
+ * predicate and the begin / end events read and keep only the low three bits */
+static int conv_wait_fires(campaign_predicate_t *p,unsigned n,uint8_t status) {
+    static campaign_predicate_t predicates[3];
+    static campaign_instruction_t instructions[] = {
+        {CAMP_OP_WAIT,0,3,0,-1}, {CAMP_OP_EVENT,CAMP_OBJECTIVE,7,0,0}, {CAMP_OP_END,0,0,0,0}
+    };
+    static campaign_track_t track = {0,3,0,"conv"};
+    const float player[3]={50,50,50};
+    campaign_t c;
+    int fired;
+    fixture(&c);
+    for (unsigned i=0;i<n;i++) predicates[i]=p[i];
+    instructions[0].b=n;
+    c.predicates=predicates;c.predicate_count=n;
+    c.instructions=instructions;c.instruction_count=3;
+    c.tracks=&track;c.track_count=1;c.state.pc[0]=0;
+    c.state.conv_status[3]=status;
+    campaign_update(&c,0,player);
+    fired=campaign_event(&c)!=NULL;
+    campaign_free(&c);
+    return fired;
+}
+static void test_conversation_variants(void) {
+    const uint8_t seed=5u<<3;   /* seed 5, status 1 (running) */
+    for (unsigned part=0;part<3;part++)
+        for (unsigned v=0;v<3;v++) {
+            campaign_predicate_t p[3]={{CAMP_P_CONV_VARIANT,3u|part<<8|3u<<16,0},{CAMP_P_CONST,0,(float)v},{CAMP_P_EQ,0,0}};
+            CHECK(conv_wait_fires(p,3,(uint8_t)(seed|1u))==(v==(5u+part*3u)%3u));
+        }
+    campaign_predicate_t st[3]={{CAMP_P_CONV_STATUS,3,0},{CAMP_P_CONST,0,1.0f},{CAMP_P_EQ,0,0}};
+    CHECK(conv_wait_fires(st,3,(uint8_t)(seed|1u)) && !conv_wait_fires(st,3,(uint8_t)(seed|6u)));   /* the seed bits never change the status */
+}
+
 /* player0_look_pitch_is_inverted and player_action_test_accept / _back (player_control.c:1621, :1816) */
 static void test_player_input_predicates(void) {
     campaign_predicate_t inverted={CAMP_P_LOOK_INVERTED,0,0}, accept={CAMP_P_ACTION,CAMP_ACT_ACCEPT,0}, back={CAMP_P_ACTION,CAMP_ACT_BACK,0};
@@ -1087,7 +1121,11 @@ static void test_a30_predicates_are_validated(void) {
     p[0]=(campaign_predicate_t){CAMP_P_DEVICE_POWER,12,0};              /* d40 enc5_1: device_get_power of the manifold controls */
     CHECK(CAMP_P_DEVICE_POWER==CAMP_P_NONSWARM+5 && load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
     p[0]=(campaign_predicate_t){CAMP_P_ALLEGIANCE_BROKEN,1,0};          /* ai_allegiance_broken of the player: arg 0 the humans, 1 the sentinels */
-    CHECK(CAMP_P_ALLEGIANCE_BROKEN==CAMP_P_DEVICE_POWER+1 && CAMP_P_ALLEGIANCE_BROKEN==CAMP_P_LAST && load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
+    CHECK(CAMP_P_ALLEGIANCE_BROKEN==CAMP_P_DEVICE_POWER+1 && load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
+    p[0]=(campaign_predicate_t){CAMP_P_CONV_VARIANT,3u|1u<<8|3u<<16,0};  /* a conversation participant's variant: conversation 3, participant 1, 3 candidates */
+    CHECK(CAMP_P_CONV_VARIANT==CAMP_P_ALLEGIANCE_BROKEN+1 && CAMP_P_CONV_VARIANT==CAMP_P_LAST && load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
+    p[0]=(campaign_predicate_t){CAMP_P_CONV_VARIANT,3u|1u<<8|7u<<16,0};  /* more candidates than the six variants */
+    CHECK(load_package(&c,one,1,code,3,p,1)==-1);campaign_free(&c);
     p[0]=(campaign_predicate_t){CAMP_P_ALLEGIANCE_BROKEN,2,0};          /* a third pair does not exist */
     CHECK(load_package(&c,one,1,code,3,p,1)==-1);campaign_free(&c);
     p[0]=(campaign_predicate_t){CAMP_P_DEVICE_POWER,CAMPAIGN_MAX_OBJECTS,0};   /* an object name beyond the table */
@@ -1739,6 +1777,7 @@ int main(int argc,char **argv) {
     test_can_see_and_quiet();
     test_player_absent();
     test_player_input_predicates();
+    test_conversation_variants();
     test_wake();
     test_wake_snapshot();
     test_package_limits();

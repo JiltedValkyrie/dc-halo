@@ -341,6 +341,11 @@ void gameplay_init(gameplay_t *g, unsigned difficulty, uint32_t seed) {
     g->rng = seed ? seed : 0x9e3779b9u;
 }
 
+/* cutscene/cinematics.c:196 cinematic_start -> projectiles_delete_all: nothing in flight survives into the scene */
+void gameplay_projectiles_delete_all(gameplay_t *g) {
+    memset(g->projectiles, 0, sizeof(g->projectiles));
+}
+
 void gameplay_clear_actors(gameplay_t *g) {
     for (int i = 0; i < GP_MAX_ACTORS; i++)
         if (g->actors[i].occupied) remember(g, &g->actors[i]);

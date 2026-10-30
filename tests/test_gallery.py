@@ -276,6 +276,19 @@ class AnimationTests(unittest.TestCase):
         self.assertNotIn("gallery_fit(name, sizeof(name), gallery_anim.count <= 1 ? \"NO ANIMATIONS FOR THIS MODEL\" : clip < 0 ? \"BIND POSE\" : gallery_clip_name", hud)
         self.assertIn("static int gallery_floor = 1;", LEVEL)   # the FLOOR row starts ON
 
+    def test_holo_sliders_reach_the_viewer_draw(self):
+        # her gallery-13 report: no HOLO slider changed the picture. gallery.pak renumbers tag ids, so shader_is_holo / shader_unlit_screen never matched the viewer's model
+        self.assertIn("gallery_holo_model = gallery_ui.has_holo ? m : NULL;", LEVEL)
+        regions = function("draw_regions")
+        self.assertIn("const int viewer_holo = holo_entry(m) && translucent", regions)
+        self.assertIn("|| viewer_holo;", regions)
+        self.assertIn("return gallery_on && m == gallery_holo_model;", function("holo_entry"))
+        part = function("draw_part")
+        i, j = part.index("else if (draw_holo_screen) fr = fg = fb"), part.index("else if (draw_tint)")
+        self.assertLess(i, j)   # the holo colour comes before the viewer's meter tint
+        self.assertIn("ta_layer_holo || holo_knob(GH_HL_BASE) > 0.5f", part)   # BASE hides the face only
+        self.assertIn('" | layers %u"', LEVEL)   # the readout proves the layers are there
+
     def test_meters_breathe_in_the_viewer(self):
         """The gauges (convert_models SHADER_METER) are drawn additive with a tint that breathes 0.25..1.0 on the texanim clock, set each frame by the viewer."""
         self.assertIn("#define MODEL_SHADER_METER 32u", LEVEL)
@@ -561,7 +574,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("cortana2_inner.on = 0;\n        cortana_shade.on = 0;", after[:600])   # never outlive her draw
         self.assertIn("cortana_shade.solid = solid ? h[GH_SH_SOLID] : 0.0f;", function("cortana_shade_prepare"))   # SOLID: the viewer only
         self.assertIn("if (!(h[GH_BRIGHT] > 0.0f) || verts_left <= 9 * GALLERY_HALO_RIM) return;", function("gallery_halo_draw"))   # the list guard, each halo
-        self.assertIn("if (gallery_on) return gallery_halo;", function("sh4der_knobs"))   # one table: the viewer's live sliders, else her defaults
+        self.assertIn("if (tuners_live()) return gallery_halo;", function("sh4der_knobs")); self.assertIn("return gallery_on || (show_stats > 0 && gallery_halo_set);", function("tuners_live"))   # one table: the viewer's live sliders, else her defaults
         menu = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
         notes = menu[menu.index("static const char *const level_notes[VIDEO_OBJECT_DETAIL_LEVELS] = {"):]
         notes = notes[:notes.index("};")]

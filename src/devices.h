@@ -26,6 +26,7 @@ typedef struct {
     uint8_t mflags;     /* placement machine flags: bit0 does not operate automatically, bit1 one sided */
     uint8_t dflags;     /* DEVICE_F_* */
     uint8_t valid, bound, changed;   /* changed: position or power moved since the pose was last refreshed */
+    uint8_t elevator;   /* the machine tag's is-elevator flag (device_definitions.h _machine_is_elevator_bit): it carries the bipeds standing on it (level.c lift_carry) */
     uint8_t absent;     /* a not automatic placement no script has object_created yet (objects.c object_new_from_scenario): it has no collision */
     float centre[3], forward[3];     /* world, set by devices_bind */
     uint32_t graph_tag;

@@ -559,6 +559,7 @@ static void run_pending(aivox_t *a, const gameplay_t *g, const aivox_listener_t 
         if (p->slot >= GP_MAX_ACTORS) continue;
         const gameplay_actor_t *act = &g->actors[p->slot];
         if (!act->occupied || act->id != p->id) continue;
+        if (g->dialogue_triggers_off && (p->type == PEND_FRIEND_DIED || p->type == PEND_SIGHTED)) continue;   /* ai_communication.c :6198: no communication line while the dialogue triggers are off (a cinematic, ai_dialogue_triggers false) */
         if (p->type == PEND_FRIEND_DIED) { run_friend_died(a, g, p, l, world); continue; }   /* the speaker is a witness, the dead unit needs no voice */
         aivox_unit_t *u = bind(a, p->slot, act);
         u->dead = act->state == GP_DEAD;
@@ -621,7 +622,7 @@ void aivox_update(aivox_t *a, uint32_t tick, const gameplay_t *g, const aivox_li
             if (u->voice == AIVOX_NO_VOICE) continue;
             u->dead = act->state == GP_DEAD;
             dialogue_tick(a, u, i, act, l);
-            if (!u->dead) idle_tick(a, u, act);
+            if (!u->dead && !g->dialogue_triggers_off) idle_tick(a, u, act);   /* actor_communication_update :3041: no idle chatter while the dialogue triggers are off */
         }
     }
 }

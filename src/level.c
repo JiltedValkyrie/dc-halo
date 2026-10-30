@@ -93,6 +93,7 @@
 #include "campaign.h"
 #include "gameplay.h"
 #include "seat_fire.h"   /* 9c_hog_passenger_fire: the player's own weapon in a vehicle seat (the seat rule, the aim clip, FIREFIGHT's unlimited ammo) */
+#include "seat_view.h"   /* the seat's camera (first person unless the seat asks for the follow camera), its yaw arc and the exit gate (c10 opening ride) */
 #include "devices.h"
 #include "objcoll.h"
 #include "dmgtarget.h"
@@ -4497,6 +4498,7 @@ static void apply_player_event(const campaign_event_t *e) {
     case CAMP_PLAYER_PREFERRED: gameplay.player_preferred=(uint8_t)(e->arg!=0);break;   /* ai_prefer_target (players) */
     case CAMP_PLAYER_IGNORED: gameplay.player_ignored=(uint8_t)(e->arg!=0);break;   /* ai_disregard (players) */
     case CAMP_PLAYER_GRENADES: gameplay.grenades_enabled_off=(uint8_t)(e->arg==0);break;   /* ai_grenades (ai.c:1905): off stops every actor's throw */
+    case CAMP_PLAYER_DIALOGUE_TRIGGERS: gameplay.dialogue_triggers_off=(uint8_t)(e->arg==0);break;   /* ai_dialogue_triggers (ai.c:566): off mutes idle chatter and communication lines (src/aivox.c) */
     case CAMP_PLAYER_SUSPENDED: player_suspended=e->arg!=0;break;   /* a saved game (the VMU) does not keep it: the intro that sets it also clears it */
     case CAMP_PLAYER_FACING:   /* hs_library_external.c hs_object_orient (:948) with set_facing only: player_control_set_facing to the flag's facing, the position is not moved */
         if(e->arg<campaign.point_count) { yaw=campaign.points[e->arg].yaw;pitch=campaign.points[e->arg].pitch; }
@@ -6867,21 +6869,11 @@ static int device_posed(const model_t *m, const placement_t *pl) {
  * (the rig_init rule). */
 /* ELEVATORS (src/elevator.h; OpenCE device_machines.c machine_update :304-345, bipeds.c :3003-3030, :4000-4010). The lift machines (tag name lift / elevator, devices with a collision box) move their
  * platform by the pose; the bodies standing on one are carried by what the platform moved, so a platform that descends faster than gravity pulls never leaves its rider behind (the port had no carry:
- * the Chief fell behind c10's lift_a, landed on it at 5 to 8 wu/s, bounced and fell through to his death). lift_delta: the displacement of the platform box's centre since the last carry. */
+ * the Chief fell behind c10's lift_a, landed on it at 5 to 8 wu/s, bounced and fell through to his death). The elevators are the machines whose tag has _machine_is_elevator_bit
+ * (machine flags 4: c10 lift / falling lift, b40 lift1600 / lift4800, d40 elevator; b40_towerlift and the doors do not). lift_delta: the displacement of the platform box's centre since the last carry. */
 static uint8_t lift_dev[DEVICE_NAMES];
 static float lift_delta[DEVICE_NAMES][3];
 static elevator_rider_t player_lift={-1,0};
-static int lift_name(const model_t *m) {
-    const char *name=asset_tag_name(m->tag);
-    if(!name) return 0;
-    const char *last=strrchr(name,'\\');
-    last=last ? last+1 : name;
-    for(const char *p=last;*p;p++) {
-        if((p[0]=='l'||p[0]=='L') && (p[1]=='i'||p[1]=='I') && (p[2]=='f'||p[2]=='F') && (p[3]=='t'||p[3]=='T')) return 1;
-        if(!strncasecmp(p,"elevator",8)) return 1;
-    }
-    return 0;
-}
 static void devices_refresh_poses(int all) {
     if(all) { memset(lift_dev,0,sizeof(lift_dev));memset(lift_delta,0,sizeof(lift_delta)); }
     for(uint32_t i=0;i<placement_count;i++) {
@@ -6893,7 +6885,7 @@ static void devices_refresh_poses(int all) {
         anim_mat_t skin[ANIM_MAX_NODES];
         const model_t *dm=&models[pl->model];
         if(!device_posable(dm)) continue;   /* graph-less: its collision stays at the bind pose */
-        if(all) lift_dev[pl->device]=(uint8_t)(dev->type!=2 && lift_name(dm));
+        if(all) lift_dev[pl->device]=dev->elevator;   /* the machine tag's is-elevator flag (machine_row exports it in tag_flags) */
         int nodes=(int)dm->nodes;
         pose_device(dm,dev,skin);
         for(unsigned b=0;b<devices.count;b++) {
@@ -8854,7 +8846,14 @@ static void texanim_object(const model_t *m, const placement_t *pl, uint32_t abs
 /* The transform of a part's shader this frame, NULL when it does not animate. */
 static int ta_force_uv;          /* the viewer's PULSE FLOW: apply the uv of a fade-only record too */
 /* The HOLO tab's numbers (gallery_ui.h GH_HL_*): the viewer's sliders, in the game the defaults (BASE on, BAND and READOUT off: the added, unmasked band was the stripes on c10's displays). */
-static float holo_knob(int i) { return gallery_on ? gallery_halo[i] : gallery_halo_sliders[i].def; }
+static int gallery_halo_set;   /* the viewer set gallery_halo's defaults once (ONI DATABASE visited): its sliders may then drive the game (tuners_live) */
+/* Her ask 2026-10-30: with DEBUG INFO on, the glow and holo sliders she sets in the ONI DATABASE stay live in the game (the halos, the holo displays, the lamps' glows); OFF, the
+ * game reads the slider defaults, which are the game's own values. */
+static int tuners_live(void) { return gallery_on || (show_stats > 0 && gallery_halo_set); }
+static float holo_knob(int i) { return tuners_live() ? gallery_halo[i] : gallery_halo_sliders[i].def; }
+static float lamp_knob(int i) { return tuners_live() ? gallery_halo[i] : gallery_halo_sliders[i].def; }   /* LAMPS: x the lens flares, vehicle light halos, placement halos */
+static const model_t *gallery_holo_model;   /* the viewer's holo display entry (gallery_ui.has_holo), NULL otherwise */
+static int holo_entry(const model_t *m) { return gallery_on && m == gallery_holo_model; }   /* the viewer's holo display (draw_regions keeps no gallery_ name: test_gallery) */
 static int ta_layer_holo;   /* the extra layer being drawn belongs to a holo display: 1 the band (u slide), 2 the readout (v slide); 0 any other (the bridge's) */
 static const texanim_rec_t *ta_layer_rec;   /* an extra layer's pass (draw_regions): texanim_part evaluates its record instead of the shader's */
 static int ta_layers_on = 1;   /* draw the extra layers (her approval 2026-10-27: the game too); the viewer's BRIDGE > CE PULSE sets it around its draw, back to 1 after */
@@ -9808,7 +9807,7 @@ static uint32_t sh4der_phase;          /* draw_weapon_mesh: 57 x the holder's ac
 /* The sword's knobs this draw: the viewer's live sliders, else the game's tuning (the same table's defaults, filled on first use). Read every draw,
  * never baked into model_t: a slider moves the sword at once, and the very first draw after a load has the right ramp. */
 static const float *sh4der_knobs(void) {
-    if (gallery_on) return gallery_halo;
+    if (tuners_live()) return gallery_halo;   /* the viewer, or the game with DEBUG INFO on after a visit (her ask 2026-10-30) */
     if (!sh4der_tuning_ready) { gallery_halo_defaults(sh4der_tuning); sh4der_tuning_ready = 1; }
     return sh4der_tuning;
 }
@@ -10343,6 +10342,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         if (draw_kind == 4) { fr = glass_rgb[0]; fg = glass_rgb[1]; fb = glass_rgb[2]; }   /* glass: the record's tint pass colour, else the old wash */
         else if (m->cortana && (draw_kind == 2 || (CORTANA2 && draw_kind == 1))) fr = fg = fb = brightness * cortana_level;   /* CORTANA2: kind 1 stays flat (the post pass colours it) */
         else if (m->holo && draw_kind == 2) fr = fg = fb = brightness * holo_flicker;
+        else if (draw_holo_screen) fr = fg = fb = brightness * HOLO_SCREEN_GLOW * holo_knob(GH_HL_GLOW) * (ta_layer_holo || holo_knob(GH_HL_BASE) > 0.5f ? 1.0f : 0.0f);   /* BASE hides the face only, never the band / readout layer passes */   /* a holo display (before the viewer's meter tint, which would take it there) */
         else if (draw_tint) { fr = brightness * draw_tint[0]; fg = brightness * draw_tint[1]; fb = brightness * draw_tint[2]; }   /* P2: unlit, the shader's tint */
         else if (draw_unlit) fr = fg = fb = brightness * (draw_holo_screen ? HOLO_SCREEN_GLOW * holo_knob(GH_HL_GLOW) * (holo_knob(GH_HL_BASE) > 0.5f ? 1.0f : 0.0f) : SCREEN_GLOW);   /* an unlit sotr / schi screen (shader_unlit_screen) */
         else if (use_nrm && draw_kind != KIND_MULTIPLY) {   /* multiply stays flat white: the texel alone scales the frame */
@@ -11949,8 +11949,12 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                     rain_phase = shz_fmodf(fx_time, RAIN_PERIOD) * (1.0f / RAIN_PERIOD);
                 }
             }
-            draw_unlit = use_lighting && kind != 0 && kind != 4 && kind != KIND_MULTIPLY && shader_unlit_screen(m, shader);   /* B3: an unlit screen */
-            draw_holo_screen = draw_unlit && !cinema_mode && shader_is_holo(m, shader);   /* gameplay only: a baked scene keeps b10's screen look (x10 unchanged) */
+            /* the viewer's holo display (holo_entry): gallery.pak renumbers its tag ids into the entry's own space, so the shader's class and path (shader_unlit_screen,
+             * shader_is_holo) are not found there; the entry is known to be one (its HOLO tab shows), so its translucent parts take the holo path (her gallery-13 report:
+             * no HOLO slider did anything) */
+            const int viewer_holo = holo_entry(m) && translucent && kind != 0 && kind != 4 && kind != KIND_MULTIPLY;
+            draw_unlit = (use_lighting && kind != 0 && kind != 4 && kind != KIND_MULTIPLY && shader_unlit_screen(m, shader)) || viewer_holo;   /* B3: an unlit screen */
+            draw_holo_screen = (draw_unlit && !cinema_mode && shader_is_holo(m, shader)) || viewer_holo;   /* gameplay only: a baked scene keeps b10's screen look (x10 unchanged) */
             draw_tint = kind == 2 ? (shader < 32 && (m->meter_mask >> shader & 1u) ? meter_tint : actor_tint_of(m, (unsigned)shader)) : NULL;   /* P2: the actor's tinted additive shader; a viewer gauge breathes */
             draw_cc = (kind == 0 || kind == 3) && m->cc[shader] && !(m->cc[shader] & MODEL_CC_MAP) && cc_colour.m == m ? cc_colour.rgb[(m->cc[shader] & 15u) - 1] : NULL;   /* step 1 */
             if (sh4) {   /* this instance's tubes, blocker and pulse (a few FSCA), its phase from draw_weapon_mesh */
@@ -13668,6 +13672,7 @@ static void xfar_draw_in(const model_t *m, const placement_t *pl, float dist2, i
     draw_alpha = 255;
 }
 
+#define PL_HALO_FADE_END_PX 4.0f   /* OpenCE's particle `fade end size` (and `fade start size` 5): below this diameter in pixels (at 640 wide) the halo is not drawn */
 #define PL_HALO_RIM 16   /* the same feathered-disc tessellation Cortana's viewer halo uses (gallery_ui.h, GALLERY_HALO_RIM, defined later in this file) */
 /* A placement's glow disc (dce-map-editor profile `halo`, unpack_placement_halo), drawn in real gameplay: campaign, FIREFIGHT
  * and OUTPOST all call draw_models (the one shared placement render path), so one call site here covers all three. Built the
@@ -13694,6 +13699,14 @@ static void placement_halo_draw(const placement_t *pl, const placement_halo_t *h
     const float pull = shz_divf(d - h->depth, d);   /* toward the camera (the view origin) */
     c = shz_vec3_scale(c, pull);
     centre[0] = c.x; centre[1] = c.y; centre[2] = c.z;
+    /* OpenCE's particle rule (render_particles.c :321, the tag's `fade start size` 5 / `fade end size` 4 pixels, the same numbers as the grav lift's): a sprite narrower than 4 px is not
+     * built and fades in over the next pixel. A halo past that reach is a speck the PVR still pays a 48 vertex disc for (her a50 / c10 report: glows visible from forever far away). */
+    float pixel_fade = 1.0f;
+    if (centre[2] > near_z) {
+        const float diameter = 2.0f * h->size * focal * shz_invf_fsrra(centre[2]) * rscale;
+        pixel_fade = shz_saturatef(diameter - PL_HALO_FADE_END_PX);   /* 0 at 4 px, 1 at 5 px */
+        if (!(pixel_fade > 0.0f)) return;
+    }
     static const float eye[3] = { 0.0f, 0.0f, 0.0f };
     float xyz[1 + 2 * PL_HALO_RIM][3], level[1 + 2 * PL_HALO_RIM], hue[3], edge[3], core[3];
     uint8_t tris[3 * PL_HALO_RIM][3];
@@ -13707,7 +13720,8 @@ static void placement_halo_draw(const placement_t *pl, const placement_halo_t *h
         sh4der_ramp_(edge, core, level[i], col);
         vx[i][0] = xyz[i][0]; vx[i][1] = xyz[i][1]; vx[i][2] = xyz[i][2];
         vx[i][3] = vx[i][4] = 0.0f;
-        vx[i][5] = col[0] * brightness; vx[i][6] = col[1] * brightness; vx[i][7] = col[2] * brightness;
+        const float pf = pixel_fade * lamp_knob(GH_LP_HALO_LV);
+        vx[i][5] = col[0] * brightness * pf; vx[i][6] = col[1] * brightness * pf; vx[i][7] = col[2] * brightness * pf;
     }
     draw_alpha = 255;
     prim_world(h->top ? &sh4der_header_top : &sh4der_header);
@@ -14979,7 +14993,7 @@ static void draw_viewmodel(int translucent) {
     if (!translucent) { fp_arms_detail = 0; fp_arms_drawn = 0; fp_arms_detail_pass = 0; fp_arms_tier = frame_far_arms_low ? MODEL_TIER_PERFORMANCE : hero_tier; }   /* FRAME FAR's last drop, see frame_far_arms_low */
     /* dead: the first person weapon is gone the tick the unit dies (first_person_weapons.c:654 render_update shows it only when the
      * director's perspective is first person, and the dead camera is neutral, camera/director.c:300-326) */
-    if (!viewmodel || !walk_mode || cinema_mode || (campaign_mode && (!campaign_armed || gameplay.player.dead)) || cinematic_on || (scam.on && scam.have) || player_vehicle >= 0 || chasecam_busy(&chase_cam) || (firefight_mode && chase_view_on) || zoom_level >= 0)   /* FIREFIGHT's third person view shows the Chief, not his hands */
+    if (!viewmodel || !walk_mode || cinema_mode || (campaign_mode && (!campaign_armed || gameplay.player.dead)) || (scam.on && scam.have) || player_vehicle >= 0 || chasecam_busy(&chase_cam) || (firefight_mode && chase_view_on) || zoom_level >= 0)   /* FIREFIGHT's third person view shows the Chief, not his hands */
         return;   /* seated: the driver has no weapon (a seat of the Warthog allows none in v1) */
     placement_t pl;
     viewmodel_place(&pl);
@@ -15671,9 +15685,9 @@ static void vlight_glow_row(const vehicle_t *v, const vehicle_pose_t *vp, int ro
         w[k] = vp->origin[k] + vp->r[3 * k] * (p[0] + way * VLIGHT_LIFT) + vp->r[3 * k + 1] * p[1] + vp->r[3 * k + 2] * p[2];
     to_camera(w, c);
     if (c[2] <= near_z || c[2] >= far_fade) return;
-    const float level = power * vlight_strength(c[2], near_fade, far_fade);
+    const float level = power * vlight_strength(c[2], near_fade, far_fade) * lamp_knob(GH_LP_CAR_LV);
     if (level <= 0.0f) return;
-    const float half = (VLIGHT_HALF + VLIGHT_HALF_PER_WU * c[2]) * (way > 0.0f ? VLIGHT_HEAD_SIZE : VLIGHT_TAIL_SIZE);
+    const float half = (VLIGHT_HALF + VLIGHT_HALF_PER_WU * c[2]) * (way > 0.0f ? VLIGHT_HEAD_SIZE : VLIGHT_TAIL_SIZE) * lamp_knob(GH_LP_CAR_SIZE);
     vlight_halo(c, half, rgb, level);
 }
 /* B1: OpenCE draws a flare at EVERY instance of the marker name (models.c model_get_marker_by_name :832-905, up to 8; object_lights.c :1249-1290). The
@@ -15777,6 +15791,8 @@ static int vehicle_headlights_frame(dynlight_frame_light_t *out, int max) {
 #define LIFT_CYCLE_S 5.0f
 #define LIFT_HALO_RADIUS 0.9f
 #define LIFT_REACH 120.0f
+#define LIFT_FILL_SCREENS 1.5f     /* PORT: the discs of one frame cover at most this many screens (area pi r^2 each, the screen caps one disc): the 150 sprites they stand for are budgeted at FX_FILL_SCREENS 3 */
+#define LIFT_DISC_MAX_PX 160.0f    /* PORT: one disc's largest radius in pixels at 640 wide: a halo at the camera cannot cover the screen */
 static int lift_model_find(void) {   /* the model index of the lift scenery, -1 none; cached per load (models array identity and count) */
     static const void *key; static uint32_t key_count; static int cached = -1;
     if (key != (const void *)models || key_count != model_count) {
@@ -15793,6 +15809,8 @@ static void draw_lift_halos(void) {
     if (lm < 0 || !(walk_mode || cinema_mode) || verts_left <= 24 + 54 * LIFT_HALOS) return;
     static const float rgb[3] = { 0.55f, 0.78f, 1.0f };
     const float t = (float)(timer_ms_gettime64() % 1000000u) * 0.001f;
+    const float screen = 640.0f * rscale * 480.0f * rscale;
+    float fill_left = LIFT_FILL_SCREENS * screen;   /* px of disc area this frame */
     for (uint32_t k = 0; k < placement_count; k++) {
         const placement_t *pl = &placements[k];
         if (pl->model != (uint16_t)lm || pl->hidden || pl->absent) continue;
@@ -15811,7 +15829,14 @@ static void draw_lift_halos(void) {
             float c[3];
             to_camera(w, c);
             if (c[2] <= near_z || c[2] >= FAR_Z) continue;
-            vlight_halo(c, LIFT_HALO_RADIUS * (0.8f + 0.4f * fade), rgb, 0.45f * fade);
+            float radius = LIFT_HALO_RADIUS * (0.8f + 0.4f * fade);
+            const float px = radius * focal * shz_invf_fsrra(c[2]) * rscale;   /* the disc's radius on screen */
+            if (px > LIFT_DISC_MAX_PX * rscale) radius *= LIFT_DISC_MAX_PX * rscale / px;
+            const float r_px = shz_fminf(px, LIFT_DISC_MAX_PX * rscale);
+            const float area = shz_fminf(3.14159265f * r_px * r_px, screen);
+            if (area > fill_left) continue;   /* the frame's fill budget for the discs is spent */
+            fill_left -= area;
+            vlight_halo(c, radius, rgb, 0.45f * fade);
         }
     }
 }
@@ -15871,13 +15896,13 @@ static void draw_lens_flares(void) {
         float w[3] = { fr.pos[0] - eye[0] * LENS_FLARE_LIFT, fr.pos[1] - eye[1] * LENS_FLARE_LIFT, fr.pos[2] - eye[2] * LENS_FLARE_LIFT }, c[3];
         to_camera(w, c);
         if (c[2] <= near_z || c[2] >= FAR_Z) continue;
-        float radius = f->radius_lo + (f->radius_hi - f->radius_lo) * fr.scale;
+        float radius = (f->radius_lo + (f->radius_hi - f->radius_lo) * fr.scale) * lamp_knob(GH_LP_FLARE_SIZE);
         if (f->refl_flags & 2u) radius *= depth;   /* _lens_flare_reflection_radius_not_scaled_by_distance_bit */
         const float inv = shz_invf_fsrra(c[2]);
         const float r = shz_fmaxf(radius * focal * inv * rscale, LENS_FLARE_MIN_PX);
         const float sx = 320.0f * rscale + scr_off + c[0] * inv * focal * xsq * rscale, sy = 240.0f * rscale - c[1] * inv * focal * rscale;
         if (sx + r < 0.0f || sx - r > 640.0f * rscale || sy + r < 0.0f || sy - r > 480.0f * rscale) continue;
-        const float bs = b > 1.0f ? 1.0f : b;
+        const float bl = b * lamp_knob(GH_LP_FLARE_LV), bs = bl > 1.0f ? 1.0f : bl;
         const uint32_t argb = 0xff000000u | (uint32_t)(shz_clampf(fr.rgb[0] * bs, 0.0f, 1.0f) * 255.0f) << 16 | (uint32_t)(shz_clampf(fr.rgb[1] * bs, 0.0f, 1.0f) * 255.0f) << 8 | (uint32_t)(shz_clampf(fr.rgb[2] * bs, 0.0f, 1.0f) * 255.0f);
         emit_glow_quad(FX_SHEET_FLASH, 1, sx, sy, inv, r, argb);
         if (verts_left <= 8) break;
@@ -15938,7 +15963,7 @@ static void draw_projectiles(void) {
     streak_min_px = firefight_mode ? FFB_MIN_PX : 0.6f;   /* reset at the end of this function (the tracers below use it too) */
     energy_shots_drawn = energy_verts_used = energy_drop_core = energy_drop_halo = energy_drop_tip = energy_drop_trail = 0;   /* the VERBOSE ENERGY row: this frame */
     if (!walk_mode || cinema_mode || !campaign_mode) return;
-    if (viewmodel && campaign_armed && !gameplay.player.dead && player_vehicle < 0 && !cinematic_on && !(scam.on && scam.have) &&
+    if (viewmodel && campaign_armed && !gameplay.player.dead && player_vehicle < 0 && !(scam.on && scam.have) &&
         weapon.kind == WPN_PLASMA_PISTOL &&
         (weapon.trigger_state == WPN_TRIGGER_CHARGING || weapon.trigger_state == WPN_TRIGGER_CHARGED)) {
         float p[3]; weapon_effect_position("secondary trigger flare1", p);
@@ -18737,7 +18762,7 @@ static void draw_weapon_effects(void) {
     /* muzzle flash and impacts are particles now (fx.c, draw_fx). The HUD is the OpenCE tag HUD (hud_game.c, docs/HUD.md). */
     hud_frame_t f;
     memset(&f, 0, sizeof(f));
-    f.visible = (!campaign_mode || !gameplay.player.dead) && !cinematic_on;
+    f.visible = (!campaign_mode || !gameplay.player.dead) && !(campaign_mode && scam.on && scam.have);   /* hud.c:1433-1450 / first_person_weapons.c:657: only a scripted camera (camera_control true) hides the weapon and the HUD pieces; cinematic_start alone hides nothing, the scripts' show_hud false does (hud_hide) */
     f.hide = hud_hide; f.blink = hud_blink; f.controls = hud_controls;
     f.keyboard_mouse = pause_menu && pause_menu->controls.scheme == SCHEME_KEY_MOUSE;
     f.ticks = (int)(timer_ms_gettime64() * 30 / 1000);
@@ -21819,6 +21844,7 @@ static int save_apply(const save_t *s) {
     checkpoint.music=s->music;checkpoint.music_volume=s->music_volume;checkpoint.music_alt=(int)s->music_alt;
     checkpoint.hud_hide=s->hud_hide;checkpoint.hud_blink=s->hud_blink;
     checkpoint.player_input_off=s->input_off;checkpoint.player_suspended=0;checkpoint.cinematic_on=s->cinematic_on;checkpoint.look_invert_script=s->look_invert;
+    gameplay.dialogue_triggers_off=(uint8_t)(s->cinematic_on!=0);   /* gameplay_init above reset it: a save made inside a cinematic resumes with the triggers off, as cinematic_start left them */
     checkpoint.player_max_body=s->max_body>0.0f ? s->max_body : 75.0f;checkpoint.player_max_shield=s->max_shield;
     if(s->max_body>0.0f) gameplay_set_player_max(&checkpoint.combat,s->max_body,s->max_shield); else gameplay_set_player_max(&checkpoint.combat,-1.0f,-1.0f);
     checkpoint.combat.player.shield_off=s->shield_off;   /* the setter derives it from the maximum; the save's flag wins as before */
@@ -22089,24 +22115,39 @@ static float player_clip(void *user,const float a[3],const float b[3],float heig
 static int player_walk_bip(float feet[3],const float move[3],const float heading[2],const float aiming[3],float dt,float head,float *fall_speed,int *grounded,float *impact) {
     uint64_t t0=timer_us_gettime64();
     float crouch=shz_clampf((COLL_HEAD-head)*shz_invf(COLL_HEAD-COLL_CROUCH_HEAD),0.0f,1.0f);
-    const float before[3]={feet[0],feet[1],feet[2]};
-    amove_player_in_t in={{move[0],move[1]},{heading[0],heading[1]},dt,crouch,*fall_speed,!*grounded};
-    amove_player_out_t out;
-    float origin[3];
-    *impact=0.0f;
-    if(amove_player_step_aim(&in,aiming,feet,&out)) return 0;
-    memcpy(origin,out.start,12);   /* the clip sweeps from where the step started (a placement may have been lifted out of a wall first) */
-    *fall_speed=out.fall_speed;*grounded=out.grounded;*impact=out.impact;
-    amove_clip_t clip;   /* the door panels clip the finished step (the props are features of the mover) */
-    amove_player_clip(origin,feet,crouch,player_clip,NULL,&clip);
-    if(clip.on_floor) {   /* a floor the mover does not know: a panel, the bridge */
-        if(!out.grounded) *impact=*fall_speed>0.0f ? *fall_speed : 0.0f;
-        *fall_speed=0.0f;*grounded=1;
-        amove_player_on_floor(clip.floor_normal);
-    } else if(clip.ceiling && *fall_speed<0.0f) *fall_speed=0.0f;   /* a jump under a lintel */
+    /* OpenCE's physics is a fixed 30 Hz tick (bipeds.c steps the support rule, the ground plane and gravity once a tick). A frame longer than a tick (the outdoor maps run at 15 to 25 fps) is
+     * walked in pieces of at most a tick: one long step over uneven floor left the ground and landed again two to four times as often as the same walk at 30 Hz (tests/strafe_test.c on the real
+     * c10 exterior: 2860 / 3921 / 4299 ground changes at 50 / 66 / 100 ms against 1360 at 33 ms, 1066 / 1794 / 1490 in pieces), and every hop was a jerk of the step the camera follows. */
+    unsigned pieces=(unsigned)ceilf(dt*PM_TICKS-0.05f);
+    if(pieces<1) pieces=1;
+    if(pieces>4) pieces=4;
+    const float piece_dt=dt/(float)pieces;
+    const float piece_move[3]={move[0]/(float)pieces,move[1]/(float)pieces,move[2]/(float)pieces};
+    int blocked=0;
+    float worst=0.0f;
+    for(unsigned piece=0;piece<pieces;piece++) {
+        const float before[3]={feet[0],feet[1],feet[2]};
+        amove_player_in_t in={{piece_move[0],piece_move[1]},{heading[0],heading[1]},piece_dt,crouch,*fall_speed,!*grounded};
+        amove_player_out_t out;
+        float origin[3];
+        *impact=0.0f;
+        if(amove_player_step_aim(&in,aiming,feet,&out)) return 0;
+        memcpy(origin,out.start,12);   /* the clip sweeps from where the step started (a placement may have been lifted out of a wall first) */
+        *fall_speed=out.fall_speed;*grounded=out.grounded;*impact=out.impact;
+        amove_clip_t clip;   /* the door panels clip the finished step (the props are features of the mover) */
+        amove_player_clip(origin,feet,crouch,player_clip,NULL,&clip);
+        if(clip.on_floor) {   /* a floor the mover does not know: a panel, the bridge */
+            if(!out.grounded) *impact=*fall_speed>0.0f ? *fall_speed : 0.0f;
+            *fall_speed=0.0f;*grounded=1;
+            amove_player_on_floor(clip.floor_normal);
+        } else if(clip.ceiling && *fall_speed<0.0f) *fall_speed=0.0f;   /* a jump under a lintel */
+        stuck_watch_player(before,feet,piece_move,piece_dt,crouch);   /* VERBOSE: wanted to walk, did not */
+        blocked|=out.blocked;
+        if(*impact>worst) worst=*impact;
+    }
+    *impact=worst;   /* the hardest landing of the frame */
     amove_add_us((uint32_t)(timer_us_gettime64()-t0));
-    stuck_watch_player(before,feet,move,dt,crouch);   /* VERBOSE: wanted to walk, did not */
-    return out.blocked;
+    return blocked;
 }
 
 /* The stateless move (gameplay_world_t.move, the steering probes' fallback, a corpse with the mover off). */
@@ -27084,9 +27125,13 @@ static void vehicle_player_frame(float feet[3]) {
     float seat_w[3];
     if (mk->ok) vehicle_model_to_world(&vehicle_defs, v, mk->pos, seat_w); else memcpy(seat_w, v->com, 12);
     for (int k = 0; k < 3; k++) cam[k] = seat_w[k] + v->up[k] * VEHICLE_SEAT_EYE;
+    const int settled = v->seat_phase == VEHICLE_PHASE_SEATED;
+    if (!seat_view_follows(vehicle_defs.seats[vehicle_defs.types[v->type].first_seat + player_seat].flags, settled) && vehicle_cam_marker[v->type][player_seat].ok)
+        vehicle_model_to_world(&vehicle_defs, v, vehicle_cam_marker[v->type][player_seat].pos, cam);   /* first_person_camera: units.c:7377 unit_get_camera_position, the seat's camera marker (a Pelican rider's eyes) */
     feet[0] = cam[0]; feet[1] = cam[1]; feet[2] = cam[2] - coll_eye_offset(player_head) - COLL_RADIUS;
     player_fall = 0.0f; player_grounded = 1;
-    hud_game_vehicle_prompt(v->seat_phase == VEHICLE_PHASE_SEATED ? 2 : 0, vehicle_defs.types[v->type].icon_text, -1);   /* exit_vehicle: only when not busy (unit_animation_busy) */
+    /* exit_vehicle: only when the press exits (not busy: unit_animation_busy; the input on: no cinematic_start / player_enable_input false; no scripted camera) */
+    hud_game_vehicle_prompt(seat_exit_ok(settled, 0, player_input_off, cinematic_on, scam.on && scam.have) ? 2 : 0, vehicle_defs.types[v->type].icon_text, -1);
 }
 
 /* Halo: DCE DEPARTURE horn: the seated driver of a horn vehicle (vehsound.h vehicle_horn_gate with the driver flag). campaign_note_actions reads it so the
@@ -27123,6 +27168,15 @@ static void vehicle_seated_input(const controls_out_t *co, float dt, float look_
     }
     const float ticks = dt * 30.0f;
     yaw += dyaw * look_scale * ticks - co->mouse_look[0] * MOUSE_RADIANS_PER_PIXEL * look_scale;
+    if ((seat->yaw_min != 0.0f || seat->yaw_max != 0.0f) && vehicle_seat_marker[v->type][player_seat].ok) {
+        /* player_control.c :1981-2018: the yaw stays inside the seat's arc around the seat marker's facing, which turns with the vehicle (any seat with a range (every baked driver and gunner seat has none, so only the passengers' arcs act; a ranged
+         * turret seat would need the posed marker, not the bind pose) */
+        const float *r = vehicle_seat_marker[v->type][player_seat].r;
+        float m[12];
+        vehicle_model_matrix(&vehicle_defs, v, m);
+        const float fx = m[0] * r[0] + m[1] * r[1] + m[2] * r[2], fy = m[4] * r[0] + m[5] * r[1] + m[6] * r[2];
+        yaw = seat_view_clamp_yaw(yaw, shz_atan2f(fy, fx), seat->yaw_min, seat->yaw_max);
+    }
     float mouse_pitch = -co->mouse_look[1] * MOUSE_RADIANS_PER_PIXEL * look_scale * pitch_sign;
     /* player_control_modify_desired_angles: the seat's pitch range (rotated by the tilt of the vehicle) and the autolevel toward it, then the delta */
     float pmin = -1.4f, pmax = 1.4f, level = 0.0f;
@@ -27149,7 +27203,7 @@ static void vehicle_seated_input(const controls_out_t *co, float dt, float look_
         memcpy(vehicle_gun_player_aim, fwd_axis, 12);
         vehicle_gun_player_held = ((co->held >> ACT_FIRE) & 1u) | ((((co->held >> ACT_GRENADE) & 1u)) << 1);
         throttle_forward = throttle_left = 0.0f;
-        if (cv.action_pressed && !entered_now && v->seat_phase == VEHICLE_PHASE_SEATED) vehicle_player_request_exit();   /* the exit, as below */
+        if (cv.action_pressed && !entered_now && seat_exit_ok(v->seat_phase == VEHICLE_PHASE_SEATED, gameplay.player.dead, player_input_off, cinematic_on, scam.on && scam.have)) vehicle_player_request_exit();   /* the exit, as below */
         return;
     }
     vehicle_control_t *c = &vehicle_ctl[player_vehicle];
@@ -27174,7 +27228,7 @@ static void vehicle_seated_input(const controls_out_t *co, float dt, float look_
     vehicle_horn_want = cv.horn && vehicle_horn_gate(vehicle_defs.types[v->type].vehicle_type, v->seat_phase, 1, entered_now, gameplay.player.dead, cinema_mode);
     if (vehicle_horn_want) vehicle_bounding_centre(&vehicle_defs, v, vehicle_horn_at);
     /* the action button: exit, on the press (biped_update: the action control flag -> unit_try_and_exit_seat, refused while the unit is busy) */
-    if (cv.action_pressed && !entered_now && v->seat_phase == VEHICLE_PHASE_SEATED) {
+    if (cv.action_pressed && !entered_now && seat_exit_ok(v->seat_phase == VEHICLE_PHASE_SEATED, gameplay.player.dead, player_input_off, cinematic_on, scam.on && scam.have)) {
         vehicle_player_request_exit();
     }
 }
@@ -27184,6 +27238,7 @@ static int vehicle_view_position(float pos[3]) {
     if (player_vehicle < 0) return 0;
     const vehicle_t *v = &vehicles.v[player_vehicle];
     if (!v->created || vehicle_player_seat(v) != player_seat || v->type >= VEHICLE_TYPES_MAX) return 0;
+    if (!seat_view_follows(vehicle_defs.seats[vehicle_defs.types[v->type].first_seat + player_seat].flags, v->seat_phase == VEHICLE_PHASE_SEATED)) return 0;   /* a first person seat's view is the eye (cam) */
     vehicle_cam_t vc;
     vehicle_world_t world = { vehicle_trace, NULL };
     vehicle_camera(&vehicle_defs, v, player_seat, &vehicle_cam_marker[v->type][player_seat], yaw, pitch, &world, &vc);
@@ -27238,9 +27293,11 @@ static void chase_camera_frame(float dt) {
     if (player_vehicle >= 0) {
         const vehicle_t *v = &vehicles.v[player_vehicle];
         if (v->created && vehicle_player_seat(v) == player_seat && v->type < VEHICLE_TYPES_MAX && player_seat < VEHICLE_MAX_SEATS) {
-            vehicle_camera_command(&vehicle_defs, v, player_seat, &vehicle_cam_marker[v->type][player_seat], pitch, &cmd);
-            crouched = (vehicle_ctl[player_vehicle].flags & (VEHICLE_CTL_CROUCH | VEHICLE_CTL_JUMP)) != 0;   /* crouch modifier or jump */
-            seated = 1;
+            seated = seat_view_follows(vehicle_defs.seats[vehicle_defs.types[v->type].first_seat + player_seat].flags, v->seat_phase == VEHICLE_PHASE_SEATED);   /* director.c :328: only a seat that asks for the follow camera */
+            if (seated) {
+                vehicle_camera_command(&vehicle_defs, v, player_seat, &vehicle_cam_marker[v->type][player_seat], pitch, &cmd);
+                crouched = (vehicle_ctl[player_vehicle].flags & (VEHICLE_CTL_CROUCH | VEHICLE_CTL_JUMP)) != 0;   /* crouch modifier or jump */
+            }
         }
     }
     if (!seated) {
@@ -28534,8 +28591,11 @@ static int campaign_events(float dt) {
             if(e.aux==CAMP_SCREEN_HUD) { if(e.arg) hud_hide&=(uint8_t)~HUD_PIECE_ALL; else hud_hide|=HUD_PIECE_ALL; }   /* show_hud (hud.c:299) */
             else hud_game_screen((int)e.aux,(int)e.arg,(uint32_t)e.value,now);
         } else if(e.type==CAMP_CONVERSATION) {
-            if(e.aux==0 && ai_data.storage && e.arg<CAMPAIGN_MAX_CONVERSATIONS)
+            if(e.aux==0 && ai_data.storage && e.arg<CAMPAIGN_MAX_CONVERSATIONS) {
                 campaign.state.conv_status[e.arg]=(uint8_t)ai_conversation_begin(&ai_state,&ai_data,&campaign,e.arg);
+                campaign.state.random_seed=campaign.state.random_seed*1664525u+1013904223u;   /* the participants' variants (CAMP_P_CONV_VARIANT): OpenCE's seed_random_range pick (ai_communication.c :3591) */
+                campaign.state.conv_status[e.arg]=(uint8_t)(CAMP_CONV_STATUS(campaign.state.conv_status[e.arg])|((campaign.state.random_seed>>16)&31u)<<3);
+            }
         } else if(e.type==CAMP_HELP) {
             if(e.aux==CAMP_HELP_SCREEN) scenario_help_pending=(int)e.arg;
         } else if(e.type==CAMP_EFFECT) {
@@ -28546,6 +28606,8 @@ static int campaign_events(float dt) {
         } else if(e.type==CAMP_CAMERA) {
             if(e.aux==CAMP_CAMERA_CINEMATIC) {   /* cinematics.c:188 / :242: input off or on, the letterbox, no HUD */
                 cinematic_on=(int)e.arg;player_input_off=cinematic_on;
+                if(e.arg) gameplay_projectiles_delete_all(&gameplay);   /* cinematics.c:196 cinematic_start: projectiles_delete_all */
+                gameplay.dialogue_triggers_off=(uint8_t)(e.arg!=0);   /* cinematics.c:192 cinematic_start turns the dialogue triggers off, :247 cinematic_stop on */
                 if(!e.arg) { cryo_choreo_stop_exits(); world_near_z=near_z=NEAR_Z_WORLD; }   /* cinematics.c:257 cinematic_stop: rasterizer_set_near_clip_distance(0) */
                 hud_game_screen(CAMP_SCREEN_LETTERBOX,(int)e.arg,0,(int)(timer_ms_gettime64()*30/1000));
             } else if(e.aux==CAMP_CAMERA_CONTROL) scam.on=e.arg!=0;
@@ -31114,7 +31176,7 @@ begin_map:
         if(campaign_begin_state(campaign.state.difficulty)<0) goto done;
     }
     int alpha=map_info(map_current())->alpha;
-    loading_set_banner(alpha ? "ALPHA: MAP ONLY - NO AI, SCRIPTS, VEHICLES OR CUTSCENES YET" : stale_save ? "SAVE FROM ANOTHER VERSION: THE LEVEL STARTS FROM ITS BEGINNING" : NULL);
+    loading_set_banner(alpha ? "ALPHA: MAP ONLY - NO AI, SCRIPTS, VEHICLES OR CUTSCENES YET" : stale_save ? "SAVE FROM ANOTHER BUILD: STARTING THE LEVEL FROM THE BEGINNING" : NULL);
     stale_save=0;   /* the next map of the chain loads without the notice */
     if(!alpha) {   /* an Alpha map has no dialogue, music or cutscenes yet (docs/MAPS.md); a30 streams its dialogue and music (F4) but has no cinematics yet (vehicles spec adaptation 15) */
         if(map_has_dialogue(map_current())) {
@@ -32510,7 +32572,8 @@ static void gallery_model_pass(int translucent) {
     if (CORTANA2 && m->cortana) cortana2_prepare(-2, gallery_posed ? gallery_skin : NULL, m->nodes);   /* CORTANA2: her breath in the viewer (its own slot) */
     gallery_ui.has_cortana = CORTANA2 && m->cortana;   /* the HALO, XYZ and INNER tabs */
     gallery_ui.has_bridge = m->ta && texanim_device_driven(&m->ta_hdr);   /* the BRIDGE and PULSE tabs */
-    gallery_ui.has_holo = m->ta && m->ta_layer && m->ta_layer_count && !texanim_device_driven(&m->ta_hdr);   /* the HOLO tab: extra layers that no device drives (a holo display's band and readout; the bridge's are device driven) */
+    gallery_ui.has_holo = m->ta && m->ta_layer && m->ta_layer_count && !texanim_device_driven(&m->ta_hdr);
+    gallery_holo_model = gallery_ui.has_holo ? m : NULL;   /* draw_regions: its translucent parts take the holo path */   /* the HOLO tab: extra layers that no device drives (a holo display's band and readout; the bridge's are device driven) */
     gallery_ui.has_chip = m->chip;   /* the CHIP and CXYZ tabs (the chip's halo, chip_halo_draw) */
     gallery_ui.has_sword = m->sh4der_mask || (gallery_held >= 0 && models[gallery_held].sh4der_mask);   /* the SWORD, TIP and TINT tabs: a sword held or on show */
     if (CORTANA2 && m->cortana) cortana_inner_set(gallery_halo);   /* INNER: the light inside her (cortana2_part_vertices), around this draw only */
@@ -33010,10 +33073,14 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
     }
     if (gallery_ui.tab >= GUI_TAB_HALO && gallery_ui.tab <= GUI_TAB_CHIP_XYZ) {   /* her screenshots carry every value (the serial line stays too) */
         char readout[128];
-        const int chip = gallery_ui.tab >= GUI_TAB_CHIP, holo = !chip && (gallery_ui.tab == GUI_TAB_HOLO || gallery_ui.tab == GUI_TAB_READ), bridge = !chip && !holo && gallery_ui.tab >= GUI_TAB_BRIDGE, sword = !chip && !holo && !bridge && gallery_ui.tab >= GUI_TAB_SWORD;
-        const int first = chip ? GALLERY_LINE_CHIP : holo ? GALLERY_LINE_HOLO : bridge ? GALLERY_LINE_BRIDGE : sword ? GALLERY_LINE_SWORD : 0, count = chip || holo || bridge ? 1 : sword ? 2 : GALLERY_LINE_SWORD;   /* Cortana's five, the sword's two, the bridge's one, the chip's one */
+        const int chip = gallery_ui.tab >= GUI_TAB_CHIP, lamps = !chip && gallery_ui.tab == GUI_TAB_LAMPS, holo = !chip && !lamps && (gallery_ui.tab == GUI_TAB_HOLO || gallery_ui.tab == GUI_TAB_READ), bridge = !chip && !holo && !lamps && gallery_ui.tab >= GUI_TAB_BRIDGE, sword = !chip && !holo && !bridge && gallery_ui.tab >= GUI_TAB_SWORD;
+        const int first = chip ? GALLERY_LINE_CHIP : lamps ? GALLERY_LINE_LAMPS : holo ? GALLERY_LINE_HOLO : bridge ? GALLERY_LINE_BRIDGE : sword ? GALLERY_LINE_SWORD : 0, count = chip || lamps || holo || bridge ? 1 : sword ? 2 : GALLERY_LINE_SWORD;   /* Cortana's five, the sword's two, the bridge's one, the chip's one */
         for (int row = 0; row < count; row++) {
             gallery_halo_readout(gallery_halo, first + row, readout, sizeof(readout));
+            if (holo && gallery_holo_model) {   /* her ask: proof the layers are there */
+                const size_t used = strlen(readout);
+                snprintf(readout + used, sizeof(readout) - used, " | layers %u", (unsigned)gallery_holo_model->ta_layer_count);
+            }
             gallery_text(GR_HINT, x, y0 - 4 - 16 * (float)(count - row), readout);
         }
         if (sword) {   /* her ask: the SH4DER RAMP check on screen (she reads screenshots, not the serial log) */
@@ -33334,6 +33401,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
     gallery_sway_t = 0.0f;
     gallery_glow = GALLERY_GLOW_NORMAL;   /* LIGHT > GLOW: NORMAL on every visit (a test mode, never saved) */
     gallery_halo_defaults(gallery_halo);   /* the glow sliders: the defaults on every visit (she sends the values to bake) */
+    gallery_halo_set = 1;
     gallery_osc_s = gallery_pulse_turns = gallery_flow_u = 0.0f;
     gallery_close_map();   /* nothing of a level that ran before stays (a quit campaign has already freed it) */
     memset(counts, 0, sizeof(counts));
@@ -33389,7 +33457,8 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
     unsigned count = gallery_tab_entries(tab, sub, list, GALLERY_TAB_MAX);
     int picker = 1, back = GALLERY_BACK_GREY;
     gallery_ui_reset(&gallery_ui);
-    gallery_ui.dev = level_gallery_dev;   /* the tuning UI only in the gallery-only image */
+    gallery_ui.dev = level_gallery_dev || show_stats > 0;   /* the tuning UI: the gallery-only image, and the game's ONI DATABASE while DEBUG INFO is on (her ask 2026-10-30) */
+    gallery_ui.has_lamps = gallery_ui.dev;   /* LAMPS: the game's lamp glow multipliers (lamp_knob) */
     gallery_egg_revealed = unlocks && (*unlocks & MENU_UNLOCK_H2_CHIEF);   /* found once: named for good (HALOCFG), else blank until the first A */
     const char *label = "";
     if (gallery_load_entry(list[0]) == 0) label = gallery_catalog[list[0]].label;

@@ -53,7 +53,10 @@ class ParticleFillTests(unittest.TestCase):
         self.assertIn("#define LIFT_HALOS 16", LEVEL)
         i = LEVEL.index("static void draw_lift_halos(void) {")
         halos = LEVEL[i:LEVEL.index(chr(10) + "}" + chr(10), i)]
-        self.assertIn("vlight_halo(c, LIFT_HALO_RADIUS", halos)             # the Warthog light / Cortana disc, additive, depth tested
+        self.assertIn("vlight_halo(c, radius, rgb, 0.45f * fade)", halos)  # the Warthog light / Cortana disc, additive, depth tested
+        self.assertIn("float radius = LIFT_HALO_RADIUS", halos)            # ... of the lift's own radius,
+        self.assertIn("LIFT_FILL_SCREENS", halos)                          # ... under a per-frame fill budget
+        self.assertIn("LIFT_DISC_MAX_PX", halos)                           # ... and a largest disc on screen
         self.assertIn("verts_left <= 24 + 54 * LIFT_HALOS", halos)         # the shared vertex budget
         self.assertIn("vis_bits[c0 >> 5]", halos)                          # only while its cluster is in view
         self.assertIn("LIFT_REACH", halos)
@@ -67,6 +70,16 @@ class ParticleFillTests(unittest.TestCase):
         fx = body("draw_fx")
         untagged = fx[fx.index("} else {\n            hdr = &fx_hdr[p->sheet][add];"):]
         self.assertNotIn("fill_left", untagged)
+
+    def test_placement_halos_follow_opences_particle_size_rule(self):
+        # her a50 / c10 report (2026-10-30): glows visible from forever far away. render_particles.c :321, `fade start size` 5 / `fade end size` 4 px: a sprite narrower than 4 px is not built, it fades in over the next pixel
+        i = LEVEL.index("static void placement_halo_draw(")
+        halo = LEVEL[i:LEVEL.index(chr(10) + "}" + chr(10), i)]
+        self.assertIn("#define PL_HALO_FADE_END_PX 4.0f", LEVEL)
+        self.assertIn("shz_saturatef(diameter - PL_HALO_FADE_END_PX)", halo)
+        self.assertIn("if (!(pixel_fade > 0.0f)) return;", halo)
+        self.assertIn("const float pf = pixel_fade * lamp_knob(GH_LP_HALO_LV);", halo)   # the fade, times the LAMPS tuner (1: the game's value)
+        self.assertIn("col[0] * brightness * pf", halo)
 
 
 if __name__ == "__main__":

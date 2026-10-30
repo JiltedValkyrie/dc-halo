@@ -366,6 +366,29 @@ static void test_friend_died(void) {
     CHECK(nplays == 0, "nobody to witness: silent, and the dead unit does not speak it");
 }
 
+/* ai_dialogue_triggers false / a cinematic (ai.c:566, cinematics.c:192): no communication line (ai_communication.c :6198) and no idle chatter (:3041); pain and death speak on */
+static void test_dialogue_triggers_off(void) {
+    fresh();
+    game.dialogue_triggers_off = 1;
+    spawn(0, 1, 7003, GP_COVENANT, 6, 0);
+    spawn(1, 2, 7000, GP_COVENANT, 6, 1);   /* a grunt that chatters (idle 3-7 s) */
+    aivox_who_t w = who(0);
+    aivox_sighted(&av, &w, GP_SIGHT_FIRST, 65535);
+    run(300);   /* 10 s: the chatterer's idle timer would have fired */
+    CHECK(nplays == 0, "triggers off: no sighted line, no idle chatter (%d plays)", nplays);
+    game.actors[0].state = GP_DEAD;
+    aivox_death_t how = { 1, 0, 0 };
+    aivox_die(&av, &w, &how);
+    run(2);
+    CHECK(nplays == 1, "triggers off: the death sound still plays (%d)", nplays);
+    game.dialogue_triggers_off = 0;
+    spawn(2, 3, 7003, GP_COVENANT, 7, 0);
+    w = who(2);
+    aivox_sighted(&av, &w, GP_SIGHT_FIRST, 65535);
+    run(40);
+    CHECK(nplays >= 2, "triggers on again: the sighted line plays (%d)", nplays);
+}
+
 static void test_sighted(void) {
     fresh();
     spawn(0, 1, 7003, GP_COVENANT, 6, 0);
@@ -633,6 +656,7 @@ int main(int argc, char **argv) {
     test_death_and_scream();
     test_sighted();
     test_friend_died();
+    test_dialogue_triggers_off();
     test_idle();
     test_listener();
     test_live_voices();

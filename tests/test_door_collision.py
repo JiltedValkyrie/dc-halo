@@ -17,8 +17,38 @@ import collision_parts as cparts  # noqa: E402
 import convert_campaign as cc  # noqa: E402
 
 
+def machine_model_tags(base):
+    """(decks, obstacles): the model tags of this built map's non-door machines that collide (convert_campaign.machine_tag_collides). Decks are the walkable ones -- lifts, elevators and the c10
+    energy bridge (a name saying lift / elevator / bridge): door_open_walk_test.c reports them on their own line and asserts a body
+    standing on the extended deck is not blocked. Obstacles (c20's platforms, d40's engine pistons, louvres and signal lights, alert lights) are colliders that block by design: left out of the sweep."""
+    if not (base / "tags.pak").exists() or not (base / "tagindex.bin").exists():
+        return [], []
+    import campaign_maps
+    module = campaign_maps.load(base.name)
+    pack = cc.Pack(base)
+    decks, obstacles = [], []
+    try:
+        scenario = next(pack.node(i) for i, t in pack.tags.items() if t.cls == "scnr")
+        for entry in scenario["machine palette"]:
+            mach = pack.dep(entry, "name")
+            if mach == cc.NONE or not cc.machine_tag_collides(pack, module, mach):
+                continue
+            full = pack.tags[mach].path.lower()
+            last = full.rsplit("\\", 1)[-1]
+            if "door" in last or "\\doors\\" in full:
+                continue
+            model = pack.dep(pack.node(mach), "model")
+            if model == cc.NONE:
+                continue
+            deck = any(w in last for w in ("lift", "elevator", "bridge")) and "piston" not in last   # c20's platforms rest ON the model origin (a slab z -0.8 .. 0.7): the sweep's floor is inside them
+            (decks if deck else obstacles).append(model)
+        return decks, obstacles
+    finally:
+        pack.stream.close()
+
+
 def floor_machine_model_tags(base):
-    """The model tags of this built map's lift/elevator machines (convert_campaign.machine_collides' "lift"/"elevator" rule):
+    """The model tags of this built map's non-door machines that collide (convert_campaign.machine_tag_collides: lifts, elevators, the c10 energy bridge, platforms, pistons):
     door_open_walk_test.c's headline sweep assumes a vertical door panel, so these floor-travel slabs (her fall-through-the-lift
     report, 2026-10-29) are reported on their own line like the a30 bridge, not asserted against the door-shaped invariant."""
     if not (base / "tags.pak").exists() or not (base / "tagindex.bin").exists():
@@ -31,11 +61,12 @@ def floor_machine_model_tags(base):
         tags = []
         for entry in scenario["machine palette"]:
             mach = pack.dep(entry, "name")
-            if mach == cc.NONE or not cc.machine_collides(module, pack.tags[mach].path):
+            if mach == cc.NONE or not cc.machine_tag_collides(pack, module, mach):
                 continue
-            path = pack.tags[mach].path.lower().rsplit("\\", 1)[-1]
-            if "lift" not in path and "elevator" not in path:
-                continue
+            full = pack.tags[mach].path.lower()
+            path = full.rsplit("\\", 1)[-1]
+            if "door" in path or ("\\doors\\" in full):
+                continue   # a door panel keeps the door-shaped invariant; everything else with a collider (lifts, elevators, the c10 energy bridge, c20 platforms, d40 pistons and lights) is a floor machine
             model = pack.dep(pack.node(mach), "model")
             if model != cc.NONE:
                 tags.append(model)
@@ -133,8 +164,9 @@ class OpenDoorTests(unittest.TestCase):
             closed_blocked = open_lines = open_pass = open_lip = bridge_lines = 0
             for m in maps:
                 base = ROOT / "assets_build" / m
-                tags = ",".join(str(t) for t in floor_machine_model_tags(base))
-                run = subprocess.run([str(exe), str(base / "campaign/doorcoll.pak"), str(base / "models.pak"), str(base / "anims.pak"), "", tags],
+                decks, obstacles = machine_model_tags(base)
+                tags = ",".join(str(t) for t in decks)
+                run = subprocess.run([str(exe), str(base / "campaign/doorcoll.pak"), str(base / "models.pak"), str(base / "anims.pak"), "", tags, ",".join(str(t) for t in obstacles)],
                                       capture_output=True, text=True)
                 self.assertEqual(run.returncode, 0, f"{m}: {run.stdout}{run.stderr}")
                 pose = {name: tuple(int(v) for v in vals) for name, *vals in

@@ -112,3 +112,19 @@ unphased; an unphased BSP is byte identical to today).
 Risks: the trigger order is static analysis of scripts that the player can run in different orders (the union rule covers it, at the cost of the saving); a prefetch competing with dialogue
 streams on the one GD-ROM (guarded by the ring margin; unmeasured on hardware: the first boot must read the `PHASE` rows); cutscene baked scenes load their own sounds (unchanged).
 Nothing here is booted. CD-R safe: no new disc data.
+
+## 8. Measured outcome (2026-10-30): steps 2 and 3 are not worth building
+
+Step 1 (per-BSP device split) is built and baked. Before building the vocal groups the gain was measured from the scenario's spawn positions and encounters (the voices each spawn row needs:
+the squad's actor variant -> its udlg, or the marine pool):
+
+- **Spatial phasing** (the voices of the spawn rows within R of a point; R = 40 / 80 / 150 wu): saves nothing on almost every BSP (0 KB), at most 5-24 KB (a30_b 482 -> 458, b40_a 328 -> 317,
+  c10_exteriorb 126 -> 119): grunts, elites and marines stand together everywhere.
+- **Temporal phasing, best case** (only the voices of the single largest encounter resident, perfect knowledge of the order; the design needs current + next, which gives most of it back):
+  a30_b 482 -> 246, b40_b 406 -> 223, c10_interiora 316 -> 169, a50_hangar 414 -> 252, b30a 328 -> 212, a10d 365 -> 185, c40_a 242 -> 223, c40_c 212 -> 212, d20_muster 198 -> 198, and nothing on
+  the many BSPs with 2-3 encounters (b40_a1 / a2 / b3 / c1, most of c40 and d20).
+- The trigger order is not in the compiled bytecode (waits are runtime predicates); a symbolic execution of the script graph would be needed, and a wrong order leaves units silent.
+- The `script` group is not counted by the planner (the margin covers it), so unloading it recovers no steps either.
+
+The estimate table of section 4 (vocals freed at 50 / 75 / 100 %) assumed half of the vocals phaseable; the measurement says 0 to about 80 KB on a30 / b40 / c10 / a50 and 0 elsewhere (1 to 3 steps at
+most). Decision: not built. Alternatives with no quality loss that the planner can see: the footsteps blocks (170-290 KB per BSP), the vehicle loop blocks and the ambient loops, per BSP.

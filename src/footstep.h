@@ -16,7 +16,8 @@
 enum { FOOT_WALK, FOOT_RUN, FOOT_SLIDE, FOOT_SHUFFLE, FOOT_JUMP, FOOT_LAND, FOOT_EVENTS };   /* bipeds.c _material_effect_biped_* */
 #define FOOT_MATERIALS 32            /* OpenCE global material types */
 #define FOOT_NO_SND 0xFFFFu
-#define FOOT_BLOCK "footsteps"       /* the sound block of the sfx index */
+#define FOOT_BLOCK "footsteps"       /* the sound block of the sfx index; a split map also has "footsteps_2" .. "footsteps_<FOOT_BLOCK_SPLITS>", each for its own BSPs */
+#define FOOT_BLOCK_SPLITS 16
 #define FOOT_VEHICLE_BLOCK "vehfoot" /* the vehicle foot's water sound (the BSPs whose floors have water) */
 #define FOOT_VEHICLE_DIRT_BLOCK "vehdirt" /* dirt_skid, the dirt and sand rows (the BSPs whose floors have dirt or sand) */
 #define FOOT_MATERIAL_WATER 28

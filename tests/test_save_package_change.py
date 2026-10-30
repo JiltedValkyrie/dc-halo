@@ -26,7 +26,7 @@ class SavePackageChange(unittest.TestCase):
         block = source[start:source.index("        if(loaded) {", start)]
         self.assertIn("free(loaded);loaded=NULL;", block)   # the level starts anew, no goto done
         self.assertNotIn("goto done", block)
-        self.assertIn('"SAVE FROM ANOTHER VERSION: THE LEVEL STARTS FROM ITS BEGINNING"', source)
+        self.assertIn('"SAVE FROM ANOTHER BUILD: STARTING THE LEVEL FROM THE BEGINNING"', source)
 
     def test_v030_fixtures_are_not_todays_packages(self):
         for fixture, name in (("save_v6_map0.bin", "a10"), ("save_v6_map4.bin", "b40")):

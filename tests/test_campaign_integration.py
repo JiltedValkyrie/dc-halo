@@ -462,7 +462,7 @@ int main(int argc,char **argv) {
         vmu_size=save_pack(old,vmu_blob,sizeof(vmu_blob));assert(vmu_size);
         banner_text=NULL;campaign_error[0]=0;set_map_calls=0;
         assert(level_campaign(5,3,NULL,NULL,180)==1);
-        assert(map_current()==MAP_A10 && campaign.state.difficulty==2 && campaign_valid && !campaign_error[0] && banner_text && strstr(banner_text,"ANOTHER VERSION"));
+        assert(map_current()==MAP_A10 && campaign.state.difficulty==2 && campaign_valid && !campaign_error[0] && banner_text && strstr(banner_text,"ANOTHER BUILD"));
         free(old);vmu_size=0;
     }
     campaign_free(&campaign);

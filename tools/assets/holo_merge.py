@@ -186,13 +186,132 @@ def make_renders(out_dir, map_name=SOURCE_MAP, scale=2):
     return written
 
 
+
+# VQ bytes of one texture (2 bits a pixel of index data, 1/3 more for the mips, a 2 KB codebook): the VRAM a merged display texture would take
+def vq_kb(w, h):
+    return (w * h // 4 * 4 // 3 + 2048) / 1024.0
+
+
+def pow2(x):
+    n = 8
+    while n < x:
+        n *= 2
+    return n
+
+
+def text_block(lines, width, pad=4, line_h=13, bg=(32, 32, 32)):
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (width, pad * 2 + line_h * len(lines)), bg)
+    d = ImageDraw.Draw(im)
+    for i, l in enumerate(lines):
+        d.text((pad, pad + i * line_h), l, fill=(235, 235, 235))
+    return im
+
+
+def panel(arr, caption, scale, width=None):
+    """the picture (scaled) over a caption block of several lines"""
+    from PIL import Image
+    im = to_pil(arr, scale)
+    w = width or im.width
+    cap = text_block(caption, max(w, 200))
+    out = Image.new("RGB", (max(im.width, cap.width), im.height + cap.height), (24, 24, 24))
+    out.paste(im, (0, 0))
+    out.paste(cap, (0, im.height))
+    return out
+
+
+def hstack(images, gap=8, bg=(24, 24, 24)):
+    from PIL import Image
+    w = sum(i.width for i in images) + gap * (len(images) + 1)
+    h = max(i.height for i in images) + 2 * gap
+    out = Image.new("RGB", (w, h), bg)
+    x = gap
+    for i in images:
+        out.paste(i, (x, gap)); x += i.width + gap
+    return out
+
+
+def vstack(images, gap=8, bg=(24, 24, 24)):
+    from PIL import Image
+    w = max(i.width for i in images) + 2 * gap
+    h = sum(i.height for i in images) + gap * (len(images) + 1)
+    out = Image.new("RGB", (w, h), bg)
+    y = gap
+    for i in images:
+        out.paste(i, (gap, y)); y += i.height + gap
+    return out
+
+
+def resize_arr(arr, w, h):
+    from PIL import Image
+    im = to_pil(arr).resize((max(1, w), max(1, h)), Image.BILINEAR)
+    return np.asarray(im, dtype=np.float32) / 255.0
+
+
+VERDICTS = {
+    "holo control": "4-frame half: the readout moves, 23 KB a frame; still half if VRAM is tight",
+    "holo display square": "small on screen: still half (3.4 KB) looks the same as any animated form",
+    "holo display tall": "4-frame half (52 KB) or still half (13 KB): the fill scroll reads at close range only",
+    "holo display wide": "4-frame half (52 KB) or still half (13 KB): the fill scroll reads at close range only",
+}
+
+
+def make_chart(out_dir, map_name=SOURCE_MAP):
+    """comparison_chart.png (one row per display type: FACE ONLY (now) | STILL full | STILL half | 4-FRAME readout cycle | 8-FRAME readout cycle, each captioned with its VRAM and what moves, a verdict per
+    row) and wall_sizes.png (each form at three on-screen sizes, game-like: the texture drawn at that many pixels and blown up so the pixels show)."""
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    layers = load_layers(map_name)
+    boxes = display_uv_boxes(map_name)
+    rows, wall_rows = [], []
+    for name, box in boxes.items():
+        face = crop(render(layers, 0.0, readout=False, band=False), box)
+        h, w = face.shape[:2]
+        W, H = pow2(w), pow2(h)
+        if name == "holo display wide":
+            H = min(H, 256)   # the 6 % squash of the wide display's 272 px
+        full_kb, half_kb = vq_kb(W, H), vq_kb(max(8, W // 2), max(8, H // 2))
+        still = crop(render(layers, 0.0), box)
+        still_half = resize_arr(resize_arr(still, max(1, w // 2), max(1, h // 2)), w, h)
+        f4 = [crop(render(layers, 0.0, read_t=k * READ_PERIOD / 4), box) for k in range(4)]
+        f8 = [crop(render(layers, 0.0, read_t=k * READ_PERIOD / 8), box) for k in range(8)]
+        scale = 1 if w > 200 else 2
+        small = lambda a: resize_arr(a, max(1, a.shape[1] // 2), max(1, a.shape[0] // 2))
+        cells = [
+            panel(face, ["FACE ONLY (the game now)", f"VRAM: the shared face atlas", "moves: nothing", "no band, no readout fill"], scale),
+            panel(still, ["STILL, full size (OpenCE t = 0)", f"VRAM {full_kb:.1f} KB ({W}x{H} VQ)", "moves: nothing (frozen frame)", "band stripes + readout fill in the glyphs"], scale),
+            panel(still_half, ["STILL, half size", f"VRAM {half_kb:.1f} KB ({W // 2}x{H // 2} VQ)", "moves: nothing", "same picture, softer"], scale),
+            panel(np.concatenate([small(a) for a in f4], axis=1), ["4-FRAME readout cycle (half size)", f"VRAM {4 * half_kb:.1f} KB (4 x {half_kb:.1f})", "moves: the readout fill, 15 Hz", "band frozen at t = 0"], scale),
+            panel(np.concatenate([small(a) for a in f8], axis=1), ["8-FRAME readout cycle (half size)", f"VRAM {8 * half_kb:.1f} KB (8 x {half_kb:.1f})", "moves: the readout fill, 30 Hz (6 % slow)", "band frozen at t = 0"], scale),
+        ]
+        title = text_block([f"{name.upper()}   (area {w} x {h} px of the face atlas)   VERDICT: {VERDICTS.get(name, '')}"], 900, bg=(50, 50, 70))
+        rows.append(vstack([title, hstack(cells)], gap=2))
+        # the wall view: each form drawn at 3 on-screen widths (close ~ 3/4 screen, medium ~ 1/4, far ~ 1/16 of 640 px), shown 2x so the pixels read
+        sizes = [("close", 320), ("medium", 120), ("far", 40)]
+        forms = [("FACE ONLY", face), ("STILL full", still), ("STILL half", still_half), ("4-FRAME (frame 0)", f4[0]), ("8-FRAME (frame 0)", f8[0])]
+        wcells = []
+        for label, arr in forms:
+            col = []
+            for sname, px in sizes:
+                hh = max(1, round(px * h / w))
+                shown = resize_arr(arr, px, hh)
+                col.append(panel(shown, [f"{label}: {sname} ({px} px wide)"], 2 if px <= 120 else 1))
+            wcells.append(vstack(col, gap=2))
+        wall_rows.append(vstack([text_block([f"{name.upper()} on a wall at three viewing sizes"], 900, bg=(50, 50, 70)), hstack(wcells)], gap=2))
+    chart, wall = vstack(rows), vstack(wall_rows)
+    p1, p2 = out / "comparison_chart.png", out / "wall_sizes.png"
+    chart.save(p1)
+    wall.save(p2)
+    return [p1, p2]
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--renders", metavar="DIR", required=True, help="write the contact sheets, strips and brightness rows (and README.txt) here")
+    ap.add_argument("--chart", action="store_true", help="only the comparison chart and the wall view (comparison_chart.png, wall_sizes.png)")
     ap.add_argument("--map", default=SOURCE_MAP)
     ap.add_argument("--scale", type=int, default=2)
     args = ap.parse_args(argv)
-    for p in make_renders(args.renders, args.map, args.scale):
+    for p in (make_chart(args.renders, args.map) if args.chart else make_renders(args.renders, args.map, args.scale)):
         print(p)
 
 

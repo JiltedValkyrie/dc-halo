@@ -8,6 +8,7 @@
 #include "hud.h"
 #include "font.h"
 #include <sh4zam/shz_sh4zam.h>
+#include "loading_fit.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 static char current_stage[96], current_asset[128];
 static char banner[96];   /* loading_set_banner: a fourth line under the status, e.g. the Alpha map warning */
@@ -16,16 +17,21 @@ static void (*loading_tick)(void);
 void loading_set_tick(void (*tick)(void)) { loading_tick=tick; asset_set_read_tick(tick); }   /* the tagindex read (assets.c) is one 200 KB read: it ticks too */
 
 static void line(uint16_t *pixels, unsigned y, const char *text, font_id_t font) {
-    char clipped[43];
+    char clipped[97];
     if(!text) text="";
     size_t length=strlen(text);
-    if(length>42) text+=length-42;
+    if(length>96) text+=length-96;
     snprintf(clipped,sizeof(clipped),"%s",text);
     if(font_ready()) {
-        int x=(512-font_width(font,clipped))/2;
-        font_draw(font,FONT_ARGB4444,pixels,512,512,128,x<0?0:x,y,0xffff,clipped);
+        const char *shown=clipped;
+        while(shown[1] && font_width_scaled(font,shown,LOADING_MIN_PCT)>LOADING_SAFE_W) shown++;   /* too long even squeezed (a file path): the left end goes */
+        const int pct=loading_fit_pct(font_width(font,shown));
+        const int x=(LOADING_SHEET_W-font_width_scaled(font,shown,pct))/2;
+        if(pct==100) font_draw(font,FONT_ARGB4444,pixels,512,512,128,x<0?0:x,y,0xffff,shown);
+        else font_draw_scaled(font,FONT_ARGB4444,pixels,512,512,128,x<0?0:x,y,0xffff,shown,pct);
         return;
     }
+    if(strlen(clipped)>42) memmove(clipped,clipped+strlen(clipped)-42,43);
     int x=(512-(int)strlen(clipped)*12)/2;
     if(x<0) x=0;
     bfont_draw_str_ex(pixels+y*512+x,512,0xffff,0,16,false,clipped);
