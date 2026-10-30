@@ -73,10 +73,10 @@ What the campaign lacked (the correction above) and what both modes play now. Th
   and `src/rumble.c fire_kick` reads `rf_h2`. **Halo: DCE DEPARTURE**: OpenCE's own trigger effect (`rf_ce`, `items/weapons.c` :2790-2805 above) is the original; it stays tabled in `src/rumble_fire.h`,
   pinned by `tests/rumble_fire_test.c`, and no longer plays. The remaining difference from OpenCE: kicks are 34 to 100 ms where OpenCE's are 0.1 to 0.4 s (the rocket 1 s), and the Scorpion's cannon kicks
   (Halo 2's `scorpion_cannon_trigger`) where the CE cannon has no trigger effect. Hits taken, grenades and explosions already rumble through `rumble_player_damage`; they are not changed.
-- **RUMBLE STRENGTH** (SETTINGS row, 2026-10-25, Halo: DCE DEPARTURE; OpenCE has no such option): OFF, 25, 50, 75, 100, 125, 150 %, default 100 % (the tuned level below). `rumble.c send_level`, the
+- **RUMBLE STRENGTH** (SETTINGS row, 2026-10-25, Halo: DCE DEPARTURE; OpenCE has no such option): OFF, 25, 50, 75, 100, 125, 150 %, default 75 % (her ruling 2026-10-29; was 100 %, the tuned level below; saves keep a stored value, a save without one loads 75 %). `rumble.c send_level`, the
   single point where anything reaches the pack, multiplies the summed level by the percent (`rf_power_step_scaled`), then takes the same 0..7 power step (at least 1 unless OFF, never above 7), so it covers gun kicks,
   melee, damage taken, explosions and cutscene shakes. 100 % is bit for bit the old output. `level.c rumble_tick` reads `menu_t.rumble_strength` each frame (the pause menu changes it mid level).
-  Saved in HALOCFG byte 321 bits 5-7 as index + 1, no version step; an older save reads 100 %, never OFF (docs/CONTROLS.md).
+  Saved in HALOCFG byte 321 bits 5-7 as index + 1, no version step; a save without the bits reads 75 %, never OFF (docs/CONTROLS.md).
   A pause (the pause menu and the help screen) stops the pack at once (`rumble_pause(1)`: gun kicks end, `rumble_update` sends nothing while paused) and the resume (`rumble_pause(0)`) starts from silence; a running
   scripted shake / rumble (campaign script, cinematic) is kept and carries on after the resume, as OpenCE's global scripted effect does (`rumble_clear` would drop it; it is for level changes). The paused menu hands a
   changed strength on (`rumble_apply_strength`). `tests/rumble_behavior_test.c` runs `src/rumble.c` against a stubbed pack: strength steps, OFF, pause silence, the scripted effect surviving a pause.

@@ -24,6 +24,10 @@ Always caveman talk. Not use regular talk. We want save token help make code bet
   M8 plan: audit evidence, phase order, boot ladder, OpenCE citations, and the user's pre-authorized decisions (including the
   KOS `-DNDEBUG -DDBGLOG_DISABLED` rebuild). Follow its phases and workflow; log boot results in `docs/PERF_NOTES.md`.
 
+## Quiet test and build runs
+
+- Keep test/build workers hidden. Send stdout/stderr to own logs. No visible console or error popup. Suppress OS error dialog for child where supported.
+
 ## Player-facing video settings: menus first, then the game guide (README stays short)
 
 - The README only says what the project is, how to build it, and the map editor (the user, 2026-10-26: no feature detail there, nothing the menus already say).

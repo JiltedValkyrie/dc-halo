@@ -307,7 +307,7 @@ static void test_runtime(const char *d) {
     /* a Warthog: audible only with a driver, scale = the speed blend, gain 0.6 x scale law, pitch 1 + scale played by the 1.25 range */
     begin(d, "bspA", "vehsfx.bin");
     assert(vehsound_load(bank, NULL, NULL) == 0 && vehsound_voice_count() == 0);
-    assert(count_ev(E_LOAD) == 4);                            /* vehl0: four clips resident; vehl1 is another area's */
+    assert(count_ev(E_LOAD) == 6);                            /* vehl0: four clips resident; vehl1 is another area's; + the horn's two (vehh1, vehh0: any area) */
     vehsnd_source_t w = mk(11, 0, 2.0f, 0.0f, 0.0f);
     w.in.seat_power[0] = 1.0f; w.in.speed = w.in.vel_forward = 0.1275f; w.in.vel_mag = 0.1275f;
     run(&w, 1, 3);
@@ -430,7 +430,7 @@ static void test_runtime(const char *d) {
 
     /* the other area: only its own block is resident; the types whose clips are not here are silent */
     begin(d, "bspB", "vehsfx.bin");
-    assert(vehsound_load(bank, NULL, NULL) == 0 && count_ev(E_LOAD) == 1);
+    assert(vehsound_load(bank, NULL, NULL) == 0 && count_ev(E_LOAD) == 3);   /* the horn's two clips and bspB's vehl1 */
     vehsnd_source_t pl = mk(51, 1, 10.0f, 0.0f, 0.0f);
     fly(&pl, 0.25f, 3, 0.5f);
     vehsnd_source_t o = mk(52, 4, 10.0f, 0.0f, 0.0f);
@@ -449,7 +449,7 @@ static void test_runtime(const char *d) {
     bank_path("vehsfx.bin");
     assert(vehsound_load(bank, NULL, NULL) == -1 && count_ev(E_LOAD) == 0);
     vehsound_set_types(1u << 0);
-    assert(vehsound_load(bank, NULL, NULL) == 0 && count_ev(E_LOAD) == 1 && vehsound_loaded_bytes() > 0);
+    assert(vehsound_load(bank, NULL, NULL) == 0 && count_ev(E_LOAD) == 1 && vehsound_loaded_bytes() > 0);   /* a mask: no horn */
     vehsnd_source_t jeep = mk(61, 0, 3.0f, 0.0f, 0.0f), other = mk(62, 4, 3.0f, 0.0f, 0.0f);
     jeep.in.seat_power[0] = 1.0f; jeep.in.speed = jeep.in.vel_forward = jeep.in.vel_mag = 0.1275f;   /* driven (by a bot or the player: the same vehicle_t, HOGDRV) */
     vehsnd_source_t pair[2] = { jeep, other };
@@ -496,15 +496,15 @@ static void test_runtime(const char *d) {
     (void)sfx_enter_area("ff");
     bank_path("vehsfx_shots.bin");
     vehsound_set_types(1u << 0);
-    assert(vehsound_load(bank, NULL, NULL) == 0 && count_ev(E_LOAD) == 1);   /* clip A: the loop only */
+    assert(vehsound_load(bank, NULL, NULL) == 0 && count_ev(E_LOAD) == 1);   /* clip A: the loop only (a mask: no horn) */
     const uint32_t loop_bytes = vehsound_loaded_bytes();
     assert(vehsound_preload_shots() == 64 && count_ev(E_LOAD) == 2 && vehsound_loaded_bytes() == loop_bytes + 64);
     vehsound_set_types(0);
     vehsound_shutdown();
     sfx_shutdown();
     begin(d, "bspA", "vehsfx_shots.bin");
-    assert(vehsound_load(bank, NULL, NULL) == 0 && count_ev(E_LOAD) == 5);   /* vehl0's four clips (B among them) and type 4's clip D */
-    assert(vehsound_preload_shots() == 0 && count_ev(E_LOAD) == 5);
+    assert(vehsound_load(bank, NULL, NULL) == 0 && count_ev(E_LOAD) == 7);   /* vehl0's four clips (B among them) and type 4's clip D, + the horn's two (no mask) */
+    assert(vehsound_preload_shots() == 0 && count_ev(E_LOAD) == 7);
     vehsound_shutdown();
     sfx_shutdown();
 }
@@ -516,6 +516,133 @@ static int marker_cb(void *user, unsigned type, int index, float out[3]) {
     marker_calls++; marker_last_type = (int)type; marker_last_index = index;
     out[0] = 0.0f; out[1] = 4.0f; out[2] = 0.0f;
     return 1;
+}
+
+/* Halo: DCE DEPARTURE horn (vehsound_horn; the fixture's play block vehh0: entry 0 the one-shot "in" = first byte 0, entry 1 the loop = first byte 1):
+ * the press plays "in" once, the loop starts HORN_IN_TICKS (8) after it while held and takes a vehicle voice, the release stops it and frees the voice. */
+static void test_horn(const char *d) {
+    begin(d, "bspA", "vehsfx.bin");
+    assert(vehsound_load(bank, NULL, NULL) == 0);
+    assert(vehsound_horn_loaded());                           /* vehh0 resident: both clips */
+    const float at[3] = {2.0f, 0.0f, 0.0f};
+    int plays = count_ev(E_PLAY), loops = count_ev(E_LOOPPLAY);
+    vehsound_horn(0, at);                                     /* not held: nothing */
+    run(NULL, 0, 3);
+    assert(count_ev(E_PLAY) == plays && count_ev(E_LOOPPLAY) == loops && vehsound_voice_count() == 0);
+    vehsound_horn(1, at);                                     /* the press: "in" at once, the loop not yet */
+    run(NULL, 0, 1);
+    assert(count_ev(E_PLAY) == plays + 1 && count_ev(E_LOOPPLAY) == loops && vehsound_voice_count() == 0);
+    run(NULL, 0, 4);                                          /* 5 ticks: still before the loop */
+    assert(count_ev(E_LOOPPLAY) == loops && vehsound_voice_count() == 0);
+    run(NULL, 0, 4);                                          /* 9 ticks: the loop starts, on a vehicle voice */
+    assert(count_ev(E_LOOPPLAY) == loops + 1 && vehsound_voice_count() == 1);
+    int ch = chan_of(1);
+    assert(ch >= 0 && chan_live(ch));
+    run(NULL, 0, 60);                                         /* held on: one "in", the loop keeps playing */
+    assert(count_ev(E_PLAY) == plays + 1 && count_ev(E_LOOPPLAY) == loops + 1 && vehsound_voice_count() == 1 && chan_live(ch));
+    vehsound_horn(0, at);                                     /* let go: the loop ramps out and frees its voice */
+    run(NULL, 0, 40);
+    assert(vehsound_voice_count() == 0 && !chan_live(ch));
+    vehsound_horn(1, at);                                     /* a second press: "in" again */
+    run(NULL, 0, 1);
+    assert(count_ev(E_PLAY) == plays + 2);
+    vehsound_horn(0, at);
+    run(NULL, 0, 2);
+    vehsound_shutdown();
+    sfx_shutdown();
+}
+
+/* The horn's gate (src/vehsound.h vehicle_horn_gate, the rule level.c uses for the driver's horn and for the zoom it takes from the script latch): real enum values. */
+static void test_horn_gate(void) {
+    const int jeep = DCVH_VEHICLE_HUMAN_JEEP;
+    assert(vehicle_horn_gate(jeep, VEHICLE_PHASE_SEATED, 1, 0, 0, 0) == 1);          /* the Warthog's driver, seated, alive, no cutscene */
+    assert(vehicle_horn_gate(DCVH_VEHICLE_HUMAN_TANK, VEHICLE_PHASE_SEATED, 1, 0, 0, 0) == 0);   /* another vehicle type: no horn */
+    assert(vehicle_horn_gate(DCVH_VEHICLE_ALIEN_SCOUT, VEHICLE_PHASE_SEATED, 1, 0, 0, 0) == 0);
+    assert(vehicle_horn_gate(jeep, VEHICLE_PHASE_ENTERING, 1, 0, 0, 0) == 0);
+    assert(vehicle_horn_gate(jeep, VEHICLE_PHASE_EXITING, 1, 0, 0, 0) == 0);
+    assert(vehicle_horn_gate(jeep, VEHICLE_PHASE_EXIT_DONE, 1, 0, 0, 0) == 0);
+    assert(vehicle_horn_gate(jeep, VEHICLE_PHASE_SEATED, 0, 0, 0, 0) == 0);         /* a passenger or gunner seat */
+    assert(vehicle_horn_gate(jeep, VEHICLE_PHASE_SEATED, 1, 1, 0, 0) == 0);         /* the frame the player enters */
+    assert(vehicle_horn_gate(jeep, VEHICLE_PHASE_SEATED, 1, 0, 1, 0) == 0);         /* dead */
+    assert(vehicle_horn_gate(jeep, VEHICLE_PHASE_SEATED, 1, 0, 0, 1) == 0);         /* a cutscene */
+}
+
+/* Out of range the horn is silent and its count holds: walking back in while held plays "in" once at the first audible frame, then the loop after 8 audible ticks. */
+static void test_horn_range(const char *d) {
+    begin(d, "bspA", "vehsfx.bin");
+    assert(vehsound_load(bank, NULL, NULL) == 0);
+    const float near[3] = {2.0f, 0.0f, 0.0f}, far[3] = {500.0f, 0.0f, 0.0f};
+    const int plays = count_ev(E_PLAY), loops = count_ev(E_LOOPPLAY);
+    vehsound_horn(1, far);                                    /* held out of range for 30 ticks: nothing */
+    run(NULL, 0, 30);
+    assert(count_ev(E_PLAY) == plays && count_ev(E_LOOPPLAY) == loops && vehsound_voice_count() == 0);
+    vehsound_horn(1, near);                                   /* walked in, still held: "in" now, the loop not yet */
+    run(NULL, 0, 1);
+    assert(count_ev(E_PLAY) == plays + 1 && count_ev(E_LOOPPLAY) == loops && vehsound_voice_count() == 0);
+    vehsound_horn(1, near); run(NULL, 0, 4);                  /* 5 audible ticks */
+    assert(count_ev(E_LOOPPLAY) == loops && vehsound_voice_count() == 0);
+    vehsound_horn(1, near); run(NULL, 0, 4);                  /* 9 audible ticks: the loop starts */
+    assert(count_ev(E_LOOPPLAY) == loops + 1 && vehsound_voice_count() == 1);
+    vehsound_horn(1, far);                                    /* out of range again while held: the loop is not picked, its voice frees */
+    run(NULL, 0, 40);
+    assert(vehsound_voice_count() == 0 && count_ev(E_PLAY) == plays + 1);
+    vehsound_horn(1, near); run(NULL, 0, 1);                  /* back in: the count is kept (already past 8), the loop restarts at once, "in" not replayed */
+    assert(count_ev(E_LOOPPLAY) == loops + 2 && vehsound_voice_count() == 1 && count_ev(E_PLAY) == plays + 1);
+    vehsound_horn(0, near);
+    run(NULL, 0, 40);
+    vehsound_shutdown();
+    sfx_shutdown();
+}
+
+/* Pause stops the horn loop (a ramp, the voice freed) and nothing starts while paused; resume with the horn still held restarts the loop at once. */
+static void test_horn_pause(const char *d) {
+    begin(d, "bspA", "vehsfx.bin");
+    assert(vehsound_load(bank, NULL, NULL) == 0);
+    const float at[3] = {2.0f, 0.0f, 0.0f};
+    vehsound_horn(1, at);
+    run(NULL, 0, 10);
+    const int ch = chan_of(1), loops = count_ev(E_LOOPPLAY), plays = count_ev(E_PLAY);
+    assert(vehsound_voice_count() == 1 && ch >= 0 && chan_live(ch));
+    vehsound_set_paused(1);
+    assert(vehsound_voice_count() == 0 && !chan_live(ch));    /* stopped, not only muted */
+    vehsound_horn(1, at);
+    run(NULL, 0, 20);                                         /* paused: no update runs */
+    assert(count_ev(E_LOOPPLAY) == loops && count_ev(E_PLAY) == plays && vehsound_voice_count() == 0);
+    vehsound_set_paused(0);
+    vehsound_horn(1, at);
+    run(NULL, 0, 1);
+    assert(count_ev(E_LOOPPLAY) == loops + 1 && vehsound_voice_count() == 1 && count_ev(E_PLAY) == plays);   /* resumed: the loop, no second "in" */
+    vehsound_horn(0, at);
+    run(NULL, 0, 40);
+    vehsound_shutdown();
+    sfx_shutdown();
+}
+
+/* A map change (vehsound_shutdown, then a load): the horn's count and hold go with the old map; a hold that is still set does not sound on the new one. */
+static void test_horn_reload(const char *d) {
+    begin(d, "bspA", "vehsfx.bin");
+    assert(vehsound_load(bank, NULL, NULL) == 0);
+    const float at[3] = {2.0f, 0.0f, 0.0f};
+    vehsound_horn(1, at);
+    run(NULL, 0, 10);
+    assert(vehsound_voice_count() == 1);
+    vehsound_shutdown();
+    sfx_shutdown();
+    assert(vehsound_voice_count() == 0 && !vehsound_horn_loaded());
+    begin(d, "bspA", "vehsfx.bin");
+    assert(vehsound_load(bank, NULL, NULL) == 0 && vehsound_horn_loaded());
+    const int plays = count_ev(E_PLAY), loops = count_ev(E_LOOPPLAY);
+    run(NULL, 0, 3);                                          /* the stale hold is cleared by the load: nothing sounds */
+    assert(count_ev(E_PLAY) == plays && count_ev(E_LOOPPLAY) == loops && vehsound_voice_count() == 0);
+    vehsound_horn(1, at);
+    run(NULL, 0, 1);
+    assert(count_ev(E_PLAY) == plays + 1 && count_ev(E_LOOPPLAY) == loops);   /* a new press: "in" at once, the count from zero */
+    run(NULL, 0, 8);
+    assert(count_ev(E_LOOPPLAY) == loops + 1);
+    vehsound_horn(0, at);
+    run(NULL, 0, 40);
+    vehsound_shutdown();
+    sfx_shutdown();
 }
 
 static void test_markers(const char *d) {
@@ -706,7 +833,7 @@ static void test_actors(const char *d) {
     assert(sfx_budget_bytes() == 64);
     vehsound_set_actors(1);
     assert(vehsound_load(bank, NULL, NULL) == 0);
-    assert(vehsound_preload_actors() == 64 && count_ev(E_LOAD) == 1);
+    assert(vehsound_preload_actors() == 64 && count_ev(E_LOAD) == 1);   /* a mask: no horn; the laser is the one clip that fits */
     s = mk_actor(9, 7, 2.0f);
     s.in.actor_aim_change = 0.6f; s.in.actor_fly = 0.5f;
     run(&s, 1, 60);
@@ -757,6 +884,11 @@ int main(int argc, char **argv) {
     test_limit_pitch();
     test_sample();
     test_runtime(argv[1]);
+    test_horn(argv[1]);
+    test_horn_gate();
+    test_horn_range(argv[1]);
+    test_horn_pause(argv[1]);
+    test_horn_reload(argv[1]);
     test_markers(argv[1]);
     test_machines(argv[1]);
     test_actors(argv[1]);

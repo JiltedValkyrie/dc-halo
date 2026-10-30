@@ -131,6 +131,16 @@ def chicago(maps, fade="none", flags=0, path="vehicles\\x\\shaders\\y"):
                                        "framebuffer fade source": fade, "framebuffer blend function": "add"})
 
 
+def holo_sotr(blend="add"):
+    """A synthetic copy of tag 1948's shape (a30 bridge control holo control): sotr, 3 maps, 2 stages. Bitmaps 101 band, 102 face, 103 readout;
+    the sotr map has no colour function (only the fields the converter reads)."""
+    node = {"maps": [fmap(101, **{"u animation function": "slide", "u animation period": 2.0}), fmap(102),
+                     fmap(103, **{"v animation function": "slide", "v animation period": 4.0})],
+            "stages": [{}, {}], "first map type": "2d map", "shader transparent generic flags": 4, "framebuffer fade source": "none",
+            "framebuffer blend function": blend}
+    return fake_shader("sotr", "levels\\b30\\devices\\interior tech objects\\holo control\\holo control", node)
+
+
 class ConverterTests(unittest.TestCase):
     def test_pelican_takes_the_sliding_copy_of_its_drawn_bitmap(self):
         sh = chicago([fmap(64), fmap(64, **{"v animation function": "slide", "v animation period": 0.5, "v animation scale": -1.0,
@@ -224,6 +234,39 @@ class LayerTests(unittest.TestCase):
         blend.tag.node["framebuffer blend function"] = "alpha blend"
         for sh in (static, multiply, same, blend):
             self.assertEqual(ta.layer_rows([{"shader": sh}]), [])
+
+    def test_holo_sotr_readout_is_an_additive_layer(self):
+        """Tag 1948 shape (a30 bridge control, holo control): sotr, blend add, 3 maps (band u slide, static face, readout v slide), 2 stages.
+        Fix B: the still face (map 1) is the base map, band and readout are the two additive layers."""
+        import convert_bsp as cb
+        sh = holo_sotr()
+        self.assertEqual(ta.drawn_map(sh), (1, False))
+        self.assertEqual(cb.base_map(sh)[0], 102)   # parity with drawn_map
+        r, note = ta.shader_record(sh, 3, model=True)
+        self.assertEqual((r, note), (None, "drawn map static"))   # the face does not move
+        rows = ta.layer_rows([{"shader": sh}])
+        self.assertEqual([t for t, _ in rows], [101, 103])
+        index, lr = rows[1][1]["index"], rows[1][1]
+        self.assertEqual((index, lr["flags"], lr["fade_src"]), (0, ta.UV, 0))
+        self.assertEqual((lr["func"][1], lr["period"][1]), (ta.WAVES.index("slide"), 4.0))
+        self.assertEqual(lr["map_scale"], (1.0, 1.0))
+        self.assertEqual(len(ta.pack_record(lr)), 80)
+        # the gate: alpha blend gives no layer; a chicago with the same maps but no colour function gives none either (sotr only)
+        alpha = holo_sotr(blend="alpha blend")
+        self.assertEqual(ta.layer_rows([{"shader": alpha}]), [])
+        self.assertEqual(ta.drawn_map(alpha), (0, False))   # fix B is additive only
+        no_colour = chicago([fmap(101, **{"u animation function": "slide"}), fmap(102), fmap(103, **{"v animation function": "slide"})])
+        self.assertEqual(ta.layer_rows([{"shader": no_colour}]), [])
+
+    def test_holo_component_max_face_is_base(self):
+        """b30 room display / ring (tags 2167, 2170, 2248, 2251, 2252): sotr, component max, band u slide + still picture. The picture is the
+        base (drawn additive, convert_bsp.base_map), the band is the one layer."""
+        import convert_bsp as cb
+        sh = holo_sotr(blend="component max")
+        sh.tag.node["maps"] = sh.tag.node["maps"][:2]
+        self.assertEqual(ta.drawn_map(sh), (1, False))
+        self.assertEqual(cb.base_map(sh), (102, 2))
+        self.assertEqual([t for t, _ in ta.layer_rows([{"shader": sh}])], [101])
 
     def test_extend_layers(self):
         blob, _, _ = dcmd_v2()

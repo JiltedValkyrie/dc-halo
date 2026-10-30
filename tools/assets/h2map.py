@@ -83,7 +83,17 @@ def require_maps(*names: str) -> dict:
 class H2Map:
     def __init__(self, path: Path):
         self.path = Path(path)
+        self._shared = {}
+        self._shared_files = []
+        self.m = None
         self._f = open(self.path, "rb")
+        try:
+            self._parse()
+        except BaseException:
+            self.close()   # a map that does not parse must not hold its file open
+            raise
+
+    def _parse(self) -> None:
         self.m = mmap.mmap(self._f.fileno(), 0, access=mmap.ACCESS_READ)
         m = self.m
         if m[:4] != b"daeh" or self.u32(4) != 8:
@@ -104,7 +114,26 @@ class H2Map:
         count, size, index_off, table_off = self.u32(0x164), self.u32(0x168), self.u32(0x16C), self.u32(0x170)
         self._sid_index = struct.unpack_from(f"<{count}I", m, index_off)
         self._sid_table = m[table_off:table_off + size]
+
+    def close(self) -> None:
+        """Releases the map and any shared maps it opened (raw data lives there). Safe to call twice; the object is unusable after."""
+        for mm in list(getattr(self, "_shared", {}).values()):
+            mm.close()
+        for f in getattr(self, "_shared_files", []):
+            f.close()
         self._shared = {}
+        self._shared_files = []
+        if getattr(self, "m", None) is not None:
+            self.m.close()
+            self.m = None
+        if getattr(self, "_f", None) is not None:
+            self._f.close()
+
+    def __enter__(self) -> "H2Map":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.close()
 
     def u32(self, off: int) -> int:
         return struct.unpack_from("<I", self.m, off)[0]
@@ -149,6 +178,7 @@ class H2Map:
             if path is None:
                 raise H2Error(f"raw data lives in {SHARED[where]}; extract it next to {self.path.name}: {extract_command(SHARED[where])}")
             f = open(path, "rb")
+            self._shared_files.append(f)
             other = self._shared[where] = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
         return other[off:off + size]
 

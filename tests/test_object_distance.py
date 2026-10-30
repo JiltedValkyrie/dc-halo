@@ -2,7 +2,7 @@
 
 The rules are the Dreamcast departure written up in docs/PERF_NOTES.md (OpenCE has no object draw distance); these tests pin what the README promises:
 props, vehicles and allied / neutral bipeds draw to the slider (capped by the far clip) and fade over the last 15%, the exemptions keep the far clip,
-enemies keep MODEL_FAR, doors / panels / light fixtures take the slider (a doorway door keeps MODEL_FAR), all fading over the last 15%."""
+enemies keep MODEL_FAR, doors / panels / light fixtures take the slider (a doorway door keeps MODEL_FAR), pickups twice MODEL_FAR up to 50 wu, all fading over the last 15%."""
 import os
 import re
 import shutil
@@ -27,7 +27,8 @@ FIXTURE = r'''
 #include <sh4zam/shz_sh4zam.h>
 #define GP_MAX_ACTORS 32
 #define VEHICLE_MAX_SEATS 4
-#define MODEL_FAR 12.0f
+#define MODEL_FAR model_far
+static float model_far = 12.0f, pickup_far_static = 12.0f;   /* level.c: model_far moves with DYNAMIC, pickup_far_static is the menu's */
 #define CARD_FAR 70.0f
 #define FF_PROP_REACH 200.0f
 typedef struct { int distant; void *card_mem; int enemy_ship; int xfar_self; void *xcard, *xfar; } model_t;   /* xfar_self: level.c XFAR, a light prop on its own mesh */
@@ -178,12 +179,19 @@ int main(void) {
     for (int kind = 3; kind <= 7; kind++) {
         placement_t dev = prop; dev.kind = kind;
         assert(!far_scenery(&dev));
-        /* her ruling 2026-10-28: doors, panels and light fixtures (kinds 5..7) take OBJECT DISTANCE; a door covering a doorway portal and the pickups keep MODEL_FAR */
-        const float want = kind >= 5 ? object_reach() : MODEL_FAR;
+        /* her ruling 2026-10-28: doors, panels and light fixtures (kinds 5..7) take OBJECT DISTANCE; a door covering a doorway portal keeps MODEL_FAR */
+        /* the pickups (kinds 3 / 4, 2026-10-29): twice MODEL_FAR at the menu's DRAW DISTANCE, at most 50 wu; DYNAMIC lowering model_far does not shrink it */
+        const float want = kind >= 5 ? object_reach() : 24.0f;
         assert(near(object_reach_rule(&m, &dev, &fades), want) && fades);
+        if (kind <= 4) {
+            model_far = 3.6f;  assert(near(object_reach_rule(&m, &dev, &fades), 24.0f));   /* DYNAMIC at its floor */
+            model_far = 15.0f; assert(near(object_reach_rule(&m, &dev, &fades), 30.0f));   /* DYNAMIC above the start */
+            pickup_far_static = 40.0f; assert(near(object_reach_rule(&m, &dev, &fades), 50.0f));   /* the cap */
+            pickup_far_static = 12.0f; model_far = 12.0f;
+        }
         assert(near(placement_reach(&m, &dev, 0), want) && near(placement_reach(&m, &dev, 1), want));
         placement_t gate = dev; gate.portal_door = 1;
-        assert(near(object_reach_rule(&m, &gate, &fades), MODEL_FAR) && fades);
+        assert(near(object_reach_rule(&m, &gate, &fades), kind >= 5 ? MODEL_FAR : 24.0f) && fades);   /* portal_door is a machine's (kinds 5..7) */
         cinema_mode = 1; assert(object_reach_rule(&m, &dev, &fades) == 0.0f && !fades); cinema_mode = 0;
         placement_t dcull = dev; dcull.cull = 55; assert(near(object_reach_rule(&m, &dcull, &fades), 5.5f) && fades);
         placement_t dfar = dev; dfar.cull = 300; assert(near(object_reach_rule(&m, &dfar, &fades), 30.0f) && near(placement_reach(&m, &dfar, 0), 30.0f) && fades);   /* 2026-10-28: Visible up to is not capped at MODEL_FAR (12 here) */
@@ -200,7 +208,7 @@ int main(void) {
     assert(near(object_reach_rule(&ship, &prop, &fades), 36.0f));   /* a crashed ship as scenery: the slider */
     cinema_mode = 1; assert(object_reach_rule(&ship, &veh, &fades) == 0.0f); cinema_mode = 0;
     placement_t rifle = prop; rifle.kind = 4;
-    assert(near(object_reach_rule(&m, &rifle, &fades), MODEL_FAR) && fades);
+    assert(near(object_reach_rule(&m, &rifle, &fades), 24.0f) && fades);
     firefight_mode = 1; assert(near(object_reach_rule(&m, &rifle, &fades), FF_PROP_REACH) && !fades); firefight_mode = 0;   /* the ring: never culled by range, as the props (2026-10-27) */
     return 0;
 }
@@ -217,7 +225,8 @@ class ReachRuleTests(unittest.TestCase):
         body = "\n".join(function(n) for n in ("object_reach", "far_scenery", "reach_fade", "xfar_reach", "xfar_near_reach", "xfar_alpha", "xfar_on", "vehicle_player_aboard", "vehicle_reach_exempt",
                                                 "object_reach_rule", "placement_reach"))
         ffmesh = re.search(r"^#define FF_XFAR_MESH_WU .*$", LEVEL, re.M).group()
-        source = FIXTURE + fade + "\n" + ffmesh + "\n" + body + "\n" + MAIN
+        pickup = "\n".join(re.search(rf"^#define {n} .*$", LEVEL, re.M).group() for n in ("PICKUP_REACH_SCALE", "PICKUP_REACH_CAP")) + "\n" + function("pickup_reach")
+        source = FIXTURE + fade + "\n" + ffmesh + "\n" + pickup + "\n" + body + "\n" + MAIN
         with tempfile.TemporaryDirectory() as folder:
             c = Path(folder) / "object_distance.c"
             exe = Path(folder) / "object_distance.exe"

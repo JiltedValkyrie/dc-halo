@@ -6,6 +6,7 @@
 #include <string.h>
 #define AI_FIRE_IMPLEMENTATION   /* the burst state machine is tested as a unit (fire_machine) */
 #include "gameplay.h"
+#include "scorch_probe.h"
 #include "weapon.h"
 #include <math.h>
 
@@ -372,12 +373,17 @@ static float p_trace_n(void *user, const float a[3], const float b[3], float rad
     return plane_trace(f, a, b, n);
 }
 static int p_explosions;
+static int p_needles;   /* GP_EVENT_EXPLOSION with target[0] <= 0: a needle that went off alone (no area) */
+static int p_needles_unit;   /* ... and target[0] -1: still stuck to a unit (no scorch) */
 static float p_cutoff;
+static float p_blast_dir[3];   /* the last area blast's scorch probe direction (target[1..2], scorch_dir_unpack): into the surface its projectile struck, down when none */
 static uint32_t p_sounds[64];
 static int p_sound_count;
+static uint32_t p_body_id; static int p_body_count; static float p_body_dir[3];
 static void p_event(void *user, unsigned kind, uint32_t id, const float pos[3], const float to[3]) {
     (void)user; (void)pos;
-    if (kind == GP_EVENT_EXPLOSION) { p_explosions++; p_cutoff = to[0]; }
+    if (kind == GP_EVENT_EXPLOSION) { p_explosions++; if (to[0] > 0.0f) { p_cutoff = to[0]; scorch_dir_unpack(to + 1, p_blast_dir); } if (to[0] <= 0.0f) p_needles++; if (to[0] < 0.0f) p_needles_unit++; }   /* p_cutoff / p_blast_dir: the last area blast (a needle pop has none) */
+    if (kind == GP_EVENT_BODY_IMPACT) { p_body_id = id; p_body_count++; memcpy(p_body_dir, to, sizeof(p_body_dir)); }
     if (kind == GP_EVENT_SOUND && p_sound_count < 64) p_sounds[p_sound_count++] = id;
 }
 static int p_heard(uint32_t sound) { for (int i = 0; i < p_sound_count; i++) if (p_sounds[i] == sound) return 1; return 0; }
@@ -512,6 +518,7 @@ static void projectiles_a10(void) {
         if (p_explosions) boom_tick = t;
     }
     CHECK(boom_tick > 0 && p_cutoff == 2.5f, "the frag explodes (tick %d, cutoff %f)", boom_tick, p_cutoff);
+    CHECK(p_blast_dir[2] < -0.99f, "a frag at rest on the floor: its scorch probe points down into it (%f %f %f)", p_blast_dir[0], p_blast_dir[1], p_blast_dir[2]);
     CHECK(boom_tick >= 44, "not before it is armed (tick %d)", boom_tick);
     CHECK(game.actors[hunter].health < 300.0f || game.actors[hunter].shield < 100.0f, "and hurts what is near");
     CHECK(live_projectiles() == 0, "the grenade is gone");
@@ -651,6 +658,40 @@ static void impact_sounds(void) {
     printf("  impact sound rows: pistol stone %u dirt %u, plasma rifle bolt stone %u / potential %u (%u = none)\n", (unsigned)stone, (unsigned)dirt, (unsigned)bolt_stone, (unsigned)bolt_potential, (unsigned)WPN_NONE);
 }
 
+/* GP_EVENT_BODY_IMPACT from collide() (a projectile, not a ray): a plasma bolt into a grunt sends its impact once, with the bolt's definition, the grunt's
+ * material (11), the travel direction along the shot and a normal that faces the shooter (gameplay.c collide -> emit_body_impact; projectiles.c:1731-1763). */
+static void body_impact_projectile(void) {
+    bind_weapon_tables();
+    pfixture_t f = { 0 };
+    gameplay_world_t w = pworld(&f);
+    gameplay_init(&game, 1, 31);
+    const unsigned bolt = def_of(WPN_PLASMA_RIFLE, 0);
+    int a = gameplay_spawn(&game, 42, 1, 1, GP_GRUNT, GP_COVENANT, enemy, 0);
+    game.actors[a].cooldown = 1000;
+    game.actors[a].health = 1000.0f;
+    const float muzzle[3] = { 0, 0, 0.15f };
+    p_body_count = 0;
+    gameplay_fire_projectile(&game, bolt, muzzle, direction, -1, GP_TARGET_NONE);
+    pticks(40, &w);
+    CHECK(p_body_count == 1, "a plasma bolt into a grunt sends one body impact (%d events)", p_body_count);
+    CHECK((p_body_id & 8191u) == bolt && (p_body_id >> 14 & 63u) == 11u, "the body impact names the bolt and the grunt material (id 0x%x)", (unsigned)p_body_id);
+    CHECK(p_body_dir[0] > 0.99f, "the travel direction is along the shot (%f %f %f)", p_body_dir[0], p_body_dir[1], p_body_dir[2]);
+    float n[3];
+    gameplay_impact_normal(p_body_id, n);
+    CHECK(n[0] < -0.5f, "the normal faces the shooter (%f)", n[0]);
+    /* a frag grenade into the grunt sends the same event: no grenade exception (projectiles.c:1731-1763 runs for every projectile) */
+    gameplay_init(&game, 1, 32);
+    game.player.grenades = 2;
+    a = gameplay_spawn(&game, 43, 1, 1, GP_GRUNT, GP_COVENANT, enemy, 0);
+    game.actors[a].cooldown = 1000;
+    game.actors[a].health = 1000.0f;
+    p_body_count = 0;
+    CHECK(gameplay_throw_grenade(&game, eye, direction), "a frag is thrown at the grunt");
+    pticks(60, &w);
+    CHECK(p_body_count >= 1 && (p_body_id & 8191u) == grenade_def_for_test() && (p_body_id >> 14 & 63u) == 11u,
+          "the grenade's hit on the grunt sends its body impact (%d events, last id 0x%x)", p_body_count, (unsigned)p_body_id);   /* the grenade bounces off the grunt and hits again: one event per collision */
+}
+
 static void hitscan_defs(void) {
     pfixture_t f = {0};
     gameplay_world_t w = pworld(&f);
@@ -662,8 +703,19 @@ static void hitscan_defs(void) {
     game.actors[a].health = game.actors[b].health = 1000.0f;
     float muzzle[3] = { 0, 0, 0.15f };
     gameplay_shot_t shot;
+    p_body_count = 0;
     int hit = gameplay_hitscan_def(&game, def_of(WPN_PISTOL, 0), muzzle, direction, -1, &w, &shot);
     CHECK(hit == a && shot.bodies == 1 && game.actors[a].health == 975.0f && game.actors[b].health == 1000.0f, "a pistol round stops at the first grunt");
+    {   /* the blood: GP_EVENT_BODY_IMPACT with the pistol round, the grunt material (11), default effect, the travel direction (projectiles.c:1578-1613) */
+        CHECK(p_body_count == 1 && (p_body_id & 8191u) == def_of(WPN_PISTOL, 0) && !(p_body_id >> 13 & 1u) && (p_body_id >> 14 & 63u) == 11u && p_body_dir[0] > 0.99f,
+              "a body hit sends its impact effect (%d events, id 0x%x)", p_body_count, (unsigned)p_body_id);
+        {   /* the encoded normal decodes to the hit's own normal (the real encoder, emit_body_impact -> gameplay_impact_normal) */
+            float got[3];
+            gameplay_impact_normal(p_body_id, got);
+            CHECK(got[0] * shot.normal[0] + got[1] * shot.normal[1] + got[2] * shot.normal[2] > 0.99f && shot.normal[0] < -0.5f,
+                  "the impact's normal decodes to the hit's normal (%f %f %f vs %f %f %f)", got[0], got[1], got[2], shot.normal[0], shot.normal[1], shot.normal[2]);
+        }
+    }
     hit = gameplay_hitscan_def(&game, def_of(WPN_RIFLE, 0), muzzle, direction, -1, &w, &shot);
     CHECK(hit == a && shot.bodies == 2 && game.actors[a].health == 965.0f && game.actors[b].health == 990.0f,
           "an assault rifle round goes through flesh (%f %f)", game.actors[a].health, game.actors[b].health);
@@ -721,10 +773,50 @@ static void projectiles_c40(void) {
     CHECK(slot >= 0, "rocket fired");
     pticks(30, &w);
     CHECK(p_explosions == 1 && fabsf(p_cutoff - 2.0f) < 1e-4f && live_projectiles() == 0, "the rocket explodes on the wall (%d, %f)", p_explosions, p_cutoff);
+    CHECK(p_blast_dir[2] < -0.99f, "the rocket struck the hunter beside the wall: no struck surface, the probe points down (%f)", p_blast_dir[2]);
     float dmg_a = 1000.0f - game.actors[a].health, dmg_b = 1000.0f - game.actors[b].health, dmg_c = 1000.0f - game.actors[c].health;
     CHECK(dmg_a > 250.0f, "a rocket at the wall hurts a hunter beside it (%f)", dmg_a);
     CHECK(dmg_b > 80.0f && dmg_b < dmg_a, "less farther off (%f)", dmg_b);
     CHECK(dmg_c == 0.0f, "nothing at 2.5 wu (%f)", dmg_c);
+    {   /* a rocket on the wall 1.5 wu up (a door face high above the floor): the blast carries the direction into the wall it struck, not down */
+        gameplay_init(&game, 1, 12);
+        p_explosions = 0; p_blast_dir[0] = p_blast_dir[1] = p_blast_dir[2] = 0.0f;
+        float high[3] = { 4.0f, 0.0f, 1.5f };
+        CHECK(gameplay_fire_projectile(&game, def_of(WPN_ROCKET, 0), high, direction, -1, GP_TARGET_NONE) >= 0, "rocket fired");
+        pticks(30, &w);
+        CHECK(p_explosions == 1 && p_blast_dir[0] > 0.99f && fabsf(p_blast_dir[2]) < 0.01f, "a rocket on a wall: the blast carries the direction into it (%d, %f %f %f)",
+              p_explosions, p_blast_dir[0], p_blast_dir[1], p_blast_dir[2]);
+    }
+    {   /* a plasma grenade thrown at the wall bounces off it (the stone response) and comes to rest on the floor: the last surface struck, down */
+        pfixture_t room = { .floor = 1, .wall = 1, .floor_z = 0.0f, .wall_x = 6.0f };
+        gameplay_world_t rw = pworld(&room);
+        gameplay_init(&game, 1, 12);
+        p_explosions = 0; p_blast_dir[0] = p_blast_dir[1] = p_blast_dir[2] = 0.0f;
+        float side[3] = { 5.0f, 0.0f, 1.5f };
+        const int pg = gameplay_fire_projectile(&game, weapon_grenade(1)->projectile_def, side, direction, -1, GP_TARGET_NONE);
+        if (pg >= 0) game.projectiles[pg].vel[0] = 10.0f / 30.0f;   /* a throw's 10 wu/s (the definition's own speed is the thrower's) */
+        int bounced = 0;
+        for (int t = 0; t < 300 && !p_explosions; t++) {
+            pticks(1, &rw);
+            if (pg >= 0 && game.projectiles[pg].active && game.projectiles[pg].vel[0] < 0.0f) bounced = 1;
+        }
+        CHECK(pg >= 0 && bounced && p_explosions == 1 && p_blast_dir[2] < -0.99f, "a grenade off the wall at rest on the floor: the probe points down (bounced %d, %d, %f %f %f)",
+              bounced, p_explosions, p_blast_dir[0], p_blast_dir[1], p_blast_dir[2]);
+        /* stuck on the side of the wall (a door panel; collide's attach response on the world): the blast carries the direction into it, not down */
+        gameplay_init(&game, 1, 12);
+        p_explosions = 0; p_blast_dir[0] = p_blast_dir[1] = p_blast_dir[2] = 0.0f;
+        const int sg = gameplay_fire_projectile(&game, grenade_def_for_test(), side, direction, -1, GP_TARGET_NONE);
+        CHECK(sg >= 0, "grenade spawned");
+        gameplay_projectile_t *sp = &game.projectiles[sg];
+        sp->vel[0] = sp->vel[1] = sp->vel[2] = 0.0f;
+        sp->flags |= GP_PF_ATTACHED | GP_PF_AT_REST | GP_PF_STOPPED; sp->attached = GP_TARGET_NONE;
+        sp->into[0] = 1.0f; sp->into[1] = 0.0f; sp->into[2] = 0.0f;
+        sp->arming = 1.0f; sp->timer = 0.999f;
+        pfixture_t none = {0}; gameplay_world_t nw = pworld(&none);
+        pticks(2, &nw);
+        CHECK(p_explosions == 1 && p_blast_dir[0] > 0.99f && fabsf(p_blast_dir[2]) < 0.01f, "stuck on a wall: the blast carries the direction into it (%d, %f %f %f)",
+              p_explosions, p_blast_dir[0], p_blast_dir[1], p_blast_dir[2]);
+    }
     /* needler: needles stick in a hunter and the seventh makes one super explosion */
     gameplay_init(&game, 1, 11);
     float hp[3] = { 3, 0, 0 };
@@ -743,6 +835,7 @@ static void projectiles_c40(void) {
     p_explosions = 0; p_sound_count = 0;
     pticks(60, &ow);
     CHECK(p_explosions >= 1 && fabsf(p_cutoff - 1.0f) < 1e-4f, "the super combine explosion has the needle's 1.0 wu radius (%d, %f)", p_explosions, p_cutoff);
+    CHECK(p_blast_dir[2] < -0.99f, "stuck in a unit: no struck surface, the probe points down (%f)", p_blast_dir[2]);
     {   /* weapons.bin v6: the super detonation effect's sound replaces the detonation's (projectiles.c:1410 effect_definition_index) */
         const wpn_projectile_def_t *nd = weapon_projectile(needle);
         uint32_t super = wpn_projectile_super_sound(nd);
@@ -1775,6 +1868,52 @@ static void fire_machine(void) {
     for (int t = 0; t < 40; t++) if (ai_fire_step(&f, &in, &rng, lof_cb, &lof, aim)) pulls[n++] = t;
     CHECK(n >= 5 && pulls[2] - pulls[1] == 1, "rate 0: every tick");
     p.rate_of_fire = 5.0f;
+    /* a charging trigger (the Hunter's fuel rod, items/weapons.c:2863-3010, 3283, 3425; ai_fire.h header): rate 0 would pull every tick and the trigger rate
+     * 10 / s every 3, but the weapon charges 37 ticks and then shoots once per cycle of charge + 1 + interval = 41 ticks while the trigger stays down; the first
+     * press shoots nothing. A burst of 60 ticks holds it for one shot. Bounded by the weapon cycle, not by the rate. */
+    p.rate_of_fire = 0.0f;
+    p.first_burst_delay_lo = p.first_burst_delay_hi = 1.0f;
+    p.burst_duration_lo = p.burst_duration_hi = 2.0f;
+    p.burst_separation_lo = p.burst_separation_hi = 2.0f;
+    in.min_interval = 3; in.charge_ticks = 37;
+    memset(&f, 0, sizeof(f)); rng = 7u; n = 0;
+    for (int t = 0; t < 600; t++) if (ai_fire_step(&f, &in, &rng, lof_cb, &lof, aim)) pulls[n++] = t;
+    CHECK(n >= 4 && n <= 6, "Hunter fuel rod: one shot per 2 s burst cycle, %d in 20 s (not 10 a second)", n);
+    CHECK(n >= 2 && pulls[1] - pulls[0] >= 110 && pulls[1] - pulls[0] <= 130, "its shots are one burst + one pause apart: 60 + 60 ticks (%d)", n >= 2 ? pulls[1] - pulls[0] : -1);
+    CHECK(pulls[0] == 30 + 40, "the first shot is a whole 41 tick cycle into the first burst, not at its start (tick %d)", pulls[0]);
+    /* a burst shorter than the cycle shoots nothing: the 41st tick is never reached (exactly 41 ticks is the first shot) */
+    p.burst_duration_lo = p.burst_duration_hi = 40.0f / 30.0f;
+    memset(&f, 0, sizeof(f)); rng = 7u; n = 0;
+    for (int t = 0; t < 600; t++) if (ai_fire_step(&f, &in, &rng, lof_cb, &lof, aim)) pulls[n++] = t;
+    CHECK(n == 0, "a trigger held 40 ticks, one short of the 41 tick cycle, fires nothing (%d)", n);
+    p.burst_duration_lo = p.burst_duration_hi = 41.0f / 30.0f;
+    memset(&f, 0, sizeof(f)); rng = 7u; n = 0;
+    for (int t = 0; t < 600; t++) if (ai_fire_step(&f, &in, &rng, lof_cb, &lof, aim)) pulls[n++] = t;
+    CHECK(n >= 1 && pulls[0] == 30 + 40, "a trigger held exactly 41 ticks fires once (%d)", n);
+    /* a long burst shoots every cycle: 100 ticks = two shots, 41 ticks apart */
+    p.burst_duration_lo = p.burst_duration_hi = 100.0f / 30.0f;
+    memset(&f, 0, sizeof(f)); rng = 7u; n = 0;
+    for (int t = 0; t < 135; t++) if (ai_fire_step(&f, &in, &rng, lof_cb, &lof, aim)) pulls[n++] = t;
+    CHECK(n == 2 && pulls[1] - pulls[0] == 41, "a 100 tick burst: two shots a cycle (41 ticks) apart (%d)", n);
+    p.burst_duration_lo = p.burst_duration_hi = 2.0f;
+    /* the firing decision lost, or the line blocked, lets go of the trigger: the cycle starts over, nothing is shot for the released charge */
+    memset(&f, 0, sizeof(f)); rng = 7u; n = 0;
+    for (int t = 0; t < 120; t++) { in.fire = t < 60; if (ai_fire_step(&f, &in, &rng, lof_cb, &lof, aim)) pulls[n++] = t; }
+    in.fire = 1;
+    CHECK(n == 0, "the firing decision lost at tick 60, before the cycle ended (tick 70): no shot (%d)", n);
+    memset(&f, 0, sizeof(f)); rng = 7u; n = 0;
+    for (int t = 0; t < 120; t++) { in.fire = t < 80; if (ai_fire_step(&f, &in, &rng, lof_cb, &lof, aim)) pulls[n++] = t; }
+    in.fire = 1;
+    CHECK(n == 1 && pulls[0] == 70, "lost after the shot at tick 70: that one shot only (%d)", n);
+    memset(&f, 0, sizeof(f)); rng = 7u; n = 0;
+    for (int t = 0; t < 120; t++) { lof.clear = !(t >= 50 && t < 60); if (ai_fire_step(&f, &in, &rng, lof_cb, &lof, aim)) pulls[n++] = t; }
+    lof.clear = 1;
+    CHECK(n == 0, "a blocked line at ticks 50-59 lets go of the trigger (actors.c:2149): the cycle restarts and the burst ends first, no shot (%d); held on, the shot would come at tick 80", n);
+    in.min_interval = 0; in.charge_ticks = 0;
+    p.rate_of_fire = 5.0f;
+    p.first_burst_delay_lo = p.first_burst_delay_hi = 0.5f;
+    p.burst_duration_lo = p.burst_duration_hi = 1.0f;
+    p.burst_separation_lo = p.burst_separation_hi = 1.0f;
     /* the new-target pattern: duration x0.5 (15 ticks), separation x2, rate x2 (3 ticks) */
     in.target_ticks = 0;
     memset(&f, 0, sizeof(f)); n = 0;
@@ -2167,6 +2306,31 @@ static void seated(void) {
     float health = game.actors[grunt].health, shield = game.actors[grunt].shield;
     gameplay_damage_actor(&game, grunt, 5, &w);
     CHECK(game.actors[grunt].health < health || game.actors[grunt].shield < shield, "damage still applies to a rider");
+    /* units.c:6710-6721 (OpenCE): a rider takes no hard ping (no clip, no state change); a soft ping still plays (units.c:6676) */
+    dfixture_t df;
+    gameplay_init(&game, 1, 3);
+    grunt = gameplay_spawn(&game, 1, 1, 400, GP_GRUNT, GP_COVENANT, start, 0);
+    game.actors[grunt].ai_flags |= GP_AI_SEATED;
+    gameplay_set_actor_thresholds(&game, grunt, 0.1f, 0.5f, 0.7f, 9, 0);
+    memset(&df, 0, sizeof(df)); df.slot = grunt;
+    w = dworld(&df);
+    shoot(grunt, 27, 0, &w);   /* 30 hp grunt: body 0.6, over the hard 0.5, under the kill 0.7 (a kill is no ping) */
+    CHECK(df.pings == 0 && game.actors[grunt].ping_kind == GP_PING_NONE && game.actors[grunt].state != GP_DEAD, "a seated grunt hard hit, alive: no hard ping (%d pings)", df.pings);
+    gameplay_init(&game, 1, 3);
+    grunt = gameplay_spawn(&game, 1, 1, 400, GP_GRUNT, GP_COVENANT, start, 0);
+    game.actors[grunt].ai_flags |= GP_AI_SEATED;
+    gameplay_set_actor_thresholds(&game, grunt, 0.1f, 0.5f, 0.7f, 9, 0);
+    memset(&df, 0, sizeof(df)); df.slot = grunt;
+    w = dworld(&df);
+    shoot(grunt, 15, 0, &w);
+    CHECK(df.pings == 1 && df.kind_at_ping == GP_PING_SOFT, "a seated grunt soft hit: one soft ping (%d pings)", df.pings);
+    gameplay_init(&game, 1, 3);
+    grunt = gameplay_spawn(&game, 1, 1, 400, GP_GRUNT, GP_COVENANT, start, 0);
+    gameplay_set_actor_thresholds(&game, grunt, 0.1f, 0.5f, 0.7f, 9, 0);
+    memset(&df, 0, sizeof(df)); df.slot = grunt;
+    w = dworld(&df);
+    shoot(grunt, 27, 0, &w);
+    CHECK(df.pings == 1 && df.kind_at_ping == GP_PING_HARD, "unseated control grunt: hard ping (%d pings)", df.pings);
 }
 
 /* CE fidelity G / V1: a seated unit that guns its vehicle (gameplay_set_gunner_ops) runs the combat fire model with the vehicle weapon's firing variant
@@ -3438,13 +3602,85 @@ static void hunter_berserk(void) {
     }
 }
 
+/* GP_EVENT_BODY_IMPACT's normal: octahedral 6+6 bits in id 20-31 come back within a few degrees, both hemispheres */
+static void body_impact_normal(void) {
+    const float ns[4][3] = { { 0, 0, 1 }, { 0.6f, -0.8f, 0 }, { -0.48f, 0.6f, -0.64f }, { 0, 0, -1 } };
+    for (int i = 0; i < 4; i++) {
+        const float *n = ns[i];
+        const float s = fabsf(n[0]) + fabsf(n[1]) + fabsf(n[2]);
+        float u = n[0] / s, v = n[1] / s;
+        if (n[2] < 0.0f) { const float ou = u; u = copysignf(1.0f - fabsf(v), u); v = copysignf(1.0f - fabsf(ou), v); }
+        const uint32_t id = (uint32_t)((u * 0.5f + 0.5f) * 63.0f + 0.5f) << 20 | (uint32_t)((v * 0.5f + 0.5f) * 63.0f + 0.5f) << 26;
+        float out[3];
+        gameplay_impact_normal(id, out);
+        CHECK(out[0] * n[0] + out[1] * n[1] + out[2] * n[2] > 0.99f, "impact normal %d round trip (%f %f %f)", i, out[0], out[1], out[2]);
+    }
+}
+
+/* OpenCE projectile_handle_parent_destroyed (items/projectiles.c:432-446), reached from object_destroy's notify of the children (objects/damage.c:604-646):
+ * a needle stuck to a DESTROYED unit (the carrier, a destroyed-after-dying kind) is detached and goes off on the next ticks, alone: no super combine (seven
+ * needles would make one) and no attached damage. A needle stuck to a DEAD unit (the hunter) stays on the body: object_deplete_body only sets the dead bit
+ * (damage.c:549-562). The fuse is unchanged: a stuck needle goes off 22.5 ticks (0.75 s) after it sticks (items/projectiles.c:544-558, :695-723). */
+static int needle_stuck_on(int h) {
+    int n = 0;
+    for (int i = 0; i < GP_MAX_PROJECTILES; i++) n += game.projectiles[i].active && (game.projectiles[i].flags & GP_PF_ATTACHED) && game.projectiles[i].attached == h;
+    return n;
+}
+static void needle_parent_death(void) {
+    bind_weapon_tables();
+    const unsigned needle = def_of(WPN_NEEDLER, 0);
+    const uint32_t super = wpn_projectile_super_sound(weapon_projectile(needle));
+    const float origin[3] = { 0, 0, 0.3f };
+    pfixture_t open = {0}; gameplay_world_t ow = pworld(&open);
+    /* the hunter: one needle, the fuse, and its death in between */
+    gameplay_init(&game, 1, 12);
+    float hp[3] = { 3, 0, 0 };
+    int h = gameplay_spawn(&game, 60, 1, 1, GP_HUNTER, GP_COVENANT, hp, 0);
+    game.actors[h].health = 1000.0f; game.actors[h].cooldown = 1000;
+    gameplay_fire_projectile(&game, needle, origin, direction, -1, h);
+    p_explosions = 0; p_needles = 0; p_needles_unit = 0;
+    unsigned stuck_at = 0, boom_at = 0, on_dead = 0;
+    for (unsigned t = 1; t < 150 && !boom_at; t++) {
+        pticks(1, &ow);
+        if (!stuck_at && needle_stuck_on(h)) { stuck_at = t; gameplay_damage_actor(&game, h, 1.0e6f, &ow); }
+        if (stuck_at && t == stuck_at + 5) on_dead = needle_stuck_on(h);
+        if (p_explosions && !boom_at) boom_at = t;
+    }
+    CHECK(stuck_at > 0 && game.actors[h].state == GP_DEAD, "the needle sticks and the hunter dies (%u)", stuck_at);
+    CHECK(on_dead == 1, "a dead hunter keeps its needle on its body (%u)", on_dead);
+    CHECK(boom_at > 0 && boom_at - stuck_at >= 22 && boom_at - stuck_at <= 24, "the fuse is 0.75 s after the stick (%u ticks)", boom_at - stuck_at);
+    CHECK(p_needles == 1, "one needle, one detonation with no area (%d)", p_needles);
+    CHECK(p_needles_unit == 1, "stuck to the living-then-dead hunter at its fuse: target[2] says unit, no scorch (%d)", p_needles_unit);
+    pticks(10, &ow);
+    CHECK(live_projectiles() == 0, "the needle is gone after its fuse");
+    /* the carrier: seven needles stuck, then it is destroyed (the kill): all seven go off alone on the next ticks, no super */
+    gameplay_init(&game, 1, 13);
+    float cp[3] = { 3, 0, 0 };
+    int c = spawn_tag(1, GP_CARRIER, GP_FLOOD, C40_CARRIER, cp, 0.0f);
+    CHECK(c >= 0, "the carrier spawns (%d)", c);
+    if (c < 0) return;
+    game.actors[c].health = 1000.0f; game.actors[c].cooldown = 1000; game.actors[c].ai_flags |= GP_AI_BRAINDEAD;
+    for (int i = 0; i < 7; i++) gameplay_fire_projectile(&game, needle, origin, direction, -1, c);
+    p_explosions = 0; p_needles = 0; p_needles_unit = 0; p_sound_count = 0;
+    for (unsigned t = 0; t < 150 && needle_stuck_on(c) < 7; t++) pticks(1, &ow);
+    CHECK(needle_stuck_on(c) == 7, "seven needles stick in the carrier (%d)", needle_stuck_on(c));
+    gameplay_damage_actor(&game, c, 1.0e6f, &ow);
+    CHECK(needle_stuck_on(c) == 0, "the destroyed carrier lets go of its needles at once (%d)", needle_stuck_on(c));
+    CHECK(p_explosions == 0, "none has gone off yet (%d)", p_explosions);
+    pticks(12, &ow);
+    CHECK(live_projectiles() == 0, "every detached needle is gone (%d)", live_projectiles());
+    CHECK(p_needles == 7 && p_explosions == 7, "seven needle detonations, none with the area (%d, %d)", p_needles, p_explosions);
+    CHECK(p_needles_unit == 0, "detached needles are not stuck to a unit: their scorch may land (%d)", p_needles_unit);
+    CHECK(!p_heard(super), "no super detonation sound: the parent is gone (%u)", (unsigned)super);
+}
+
 int main(int argc, char **argv) {
     vitals(); shooting_and_persistence(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); weapons_on_ground(); seat_aim_clip();
-    death_and_ping_tests(); voice_events(); disregard(); blind(); seated(); melee_fan(); perf_fidelity();
+    death_and_ping_tests(); voice_events(); disregard(); blind(); seated(); melee_fan(); perf_fidelity(); body_impact_normal();
     flood_relations(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
-    if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_given_back(); projectile_water(); grenade_power(); projectiles_a10(); projectiles_bolts(); hitscan_defs(); impact_sounds(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10(); }
+    if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_given_back(); projectile_water(); grenade_power(); projectiles_a10(); projectiles_bolts(); hitscan_defs(); body_impact_projectile(); impact_sounds(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10(); }
     else puts("SKIP projectile tests: no a10 weapons.bin given");
-    if (argc > 2 && weapon_defs_load_file(argv[2]) == 0) { projectiles_c40(); seated_gunner(); voice_scream(); headshots_c40(); flood_c40(); flood_permutation(); flood_pops(); flood_contact_strikes(); ping_vs_swing(); }
+    if (argc > 2 && weapon_defs_load_file(argv[2]) == 0) { projectiles_c40(); seated_gunner(); voice_scream(); headshots_c40(); flood_c40(); flood_permutation(); flood_pops(); flood_contact_strikes(); ping_vs_swing(); needle_parent_death(); }
     else puts("SKIP c40 projectile tests: no c40 weapons.bin given");
     if (argc > 3 && weapon_defs_load_file(argv[3]) == 0) { melee_ai(); sword_permutation(); hunter_ping_swing(); body_test_cap(); jackal_crouch(); jackal_cower(); hunter_berserk(); }
     else puts("SKIP AI melee tests: no b30 weapons.bin given");

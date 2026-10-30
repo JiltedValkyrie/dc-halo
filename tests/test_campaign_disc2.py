@@ -86,15 +86,15 @@ class ModuleTests(unittest.TestCase):
     def test_new_ops_are_appended(self):
         """CAMP_P_NONSWARM and CAMP_P_DIV come after every older predicate value; AI_OP_SPAWN_ACTOR after every older AI op (packages of a10 .. b40 do not move)."""
         names = list(cc.PRED)
-        self.assertEqual(["ai_status", "nonswarm", "/", "hud_timer"], names[-4:])   # hud_timer: CAMP_P_HUD_TIMER (d40)
+        self.assertEqual(["ai_status", "nonswarm", "/", "hud_timer", "obj_health", "player_health"], names[-6:])   # hud_timer: CAMP_P_HUD_TIMER (d40); obj_health / player_health: CAMP_P_OBJ_HEALTH / CAMP_P_PLAYER_HEALTH (unit_get_health, 2026-10-29), after hud_timer so no older value moves
         self.assertEqual(27, cc.AI_OPS["ai_spawn_actor"])
-        self.assertEqual(28, max(cc.AI_OPS.values()))   # 28: AI_OP_TELEPORT (free actors) after it
+        self.assertEqual(29, max(cc.AI_OPS.values()))   # 29: AI_OP_FOLLOW_DISTANCE (ai_follow_distance) after 28, AI_OP_TELEPORT (free actors)
         h = (ROOT / "src/campaign.h").read_text(encoding="utf-8")
         self.assertIn("#define CAMP_AI_OP_SPAWN_ACTOR 27", h)
         self.assertIn("#define CAMP_P_DIV (CAMP_P_NONSWARM + 1)", h)
         ai_h = (ROOT / "src/ai.h").read_text(encoding="utf-8")
         ops = re.search(r"enum \{ (AI_OP_MAGIC_SEE.*?)AI_OP_COUNT \}", ai_h, re.S).group(1)
-        self.assertEqual(28, len(re.findall(r"\bAI_OP_[A-Z_]+", ops)) - 1)   # AI_OP_SPAWN_ACTOR 27, AI_OP_TELEPORT 28 (the last values)
+        self.assertEqual(29, len(re.findall(r"\bAI_OP_[A-Z_]+", ops)) - 1)   # AI_OP_SPAWN_ACTOR 27, AI_OP_TELEPORT 28, AI_OP_FOLLOW_DISTANCE 29 (the last values)
 
 
 class _MapCase:
@@ -257,7 +257,8 @@ class RealC40Tests(_MapCase, unittest.TestCase):
     # unit_set_enterable_by_player 6, vehicle_test_seat_list 9); objects_attach stays (unsupported op)
     EXPECTED_SKIPS = {
         "ai_prefer_target": 7, "custom_animation": 3, "damage_object": 5, "device_set_never_appears_locked": 4, "object_set_scale": 1, "object_teleport": 1, "objects_attach": 1,
-        "rasterizer_model_ambient_reflection_tint": 2, "unit_get_health": 2, "unit_stop_custom_animation": 1,
+        "rasterizer_model_ambient_reflection_tint": 2, "unit_stop_custom_animation": 1,
+        # unit_get_health is gone (was 2): both calls are real CAMP_P_OBJ_HEALTH / CAMP_P_PLAYER_HEALTH predicates now (2026-10-29).
     }
 
     def test_p5_seat_labels_are_the_built_vehicles(self):
@@ -318,7 +319,7 @@ class RealD20Tests(_MapCase, unittest.TestCase):
     STARTS = (0, 2, 3, 4)   # the exterior (1) has no player start and no switch volume leads to it: a script switches there
     UNITS = {"characters\\elite\\elite": 36, "characters\\elite\\elite special": 19, "characters\\flood_infection\\flood_infection": 242, "characters\\floodcarrier\\floodcarrier": 55, "characters\\floodcombat elite\\floodcombat elite": 81, "characters\\floodcombat_human\\floodcombat_human": 77, "characters\\grunt\\grunt": 60, "characters\\grunt\\grunt specops": 33, "characters\\hunter\\hunter": 4}
     # the four cutscenes are baked scenes (CINEMATIC_SCENES): their camera, custom animation, attach and effect ops are no longer skipped in the level
-    EXPECTED_SKIPS = {"ai_go_to_vehicle": 1, "ai_link_activation": 7, "ai_maneuver": 3, "ai_vehicle_enterable_distance": 2, "garbage_collect_now": 5,
+    EXPECTED_SKIPS = {"ai_go_to_vehicle": 1, "ai_link_activation": 7, "ai_vehicle_enterable_distance": 2, "garbage_collect_now": 5,
                       "object_can_take_damage": 1, "object_cannot_take_damage": 4, "object_create_containing": 2, "object_destroy_containing": 3,
                       "object_set_melee_attack_inhibited": 1, "object_set_permutation": 9, "object_teleport": 10, "recording_play": 5, "recording_play_and_hover": 3,
                       "recording_time": 9, "sound_class_set_gain": 1, "vehicle_hover": 1, "vehicle_test_seat_list": 3, "vehicle_unload": 6, "volume_test_objects": 2}
@@ -350,9 +351,10 @@ class RealC10Tests(_MapCase, unittest.TestCase):
     STARTS = (0, 1, 2, 3, 4, 5)
     UNITS = {"characters\\flood_infection\\flood_infection": 63, "characters\\flood_infection\\flood_infection nopop": 802, "characters\\floodcombat elite\\floodcombat elite": 217, "characters\\floodcombat_human\\floodcombat_human": 35, "characters\\grunt\\grunt": 60, "characters\\jackal\\jackal": 43, "characters\\jackal\\jackal major": 1, "characters\\marine\\marine": 22, "characters\\monitor\\monitor": 2, "characters\\sentinel\\sentinel": 4}
     # x50 (Jenkins' helmet camera) and cutscene_extraction are baked scenes: their camera, animation, recording and attach ops are no longer skipped in the level
-    EXPECTED_SKIPS = {"ai_allegiance": 1, "ai_attach": 1, "ai_disregard": 3, "ai_maneuver": 2, "cinematic_set_title": 2, "device_set_position": 1, "garbage_collect_now": 7, "object_teleport": 1, "recording_play_and_delete": 1,
-                      "recording_play_and_hover": 1, "recording_time": 1, "set": 2, "unit_get_health": 1, "unit_impervious": 6, "unit_set_current_vitality": 1,
+    EXPECTED_SKIPS = {"ai_allegiance": 1, "ai_attach": 1, "ai_disregard": 3, "cinematic_set_title": 2, "device_set_position": 1, "garbage_collect_now": 7, "object_teleport": 1, "recording_play_and_delete": 1,
+                      "recording_play_and_hover": 1, "recording_time": 1, "set": 2, "unit_impervious": 6, "unit_set_current_vitality": 1,
                       "unit_set_enterable_by_player": 1, "unit_set_maximum_vitality": 1, "vehicle_hover": 1}
+    # unit_get_health is gone (was 1): the call is a real CAMP_P_OBJ_HEALTH / CAMP_P_PLAYER_HEALTH predicate now (2026-10-29).
 
     def test_the_placed_dead_bipeds_are_bodies(self):
         """MAP_STARTS P5a. units.c:4731 unit_place: a scenario biped with the dead flag is a dead unit at load; bsp_biped_recycler's object_create_anew_containing "bsp0_biped" (the 25 of swamp A) and
@@ -404,7 +406,7 @@ class RealC20Tests(_MapCase, unittest.TestCase):
     BSPS = ('c20_1', 'c20_2', 'c20_3', 'c20_4')
     STARTS = (0, 1, 2, 3)
     UNITS = {"characters\\flood_infection\\flood_infection": 396, "characters\\floodcarrier\\floodcarrier": 178, "characters\\floodcombat elite\\floodcombat elite": 128, "characters\\floodcombat_human\\floodcombat_human": 113, "characters\\monitor\\monitor": 4, "characters\\sentinel\\sentinel": 35}
-    EXPECTED_SKIPS = {"ai_attach_free": 2, "ai_command_list_by_unit": 3, "ai_follow_distance": 1, "ai_maneuver": 3, "custom_animation": 3, "damage_object": 10, "effect_new_on_object_marker": 1, "object_cannot_take_damage": 1, "object_pvs_activate": 2, "object_pvs_set_camera": 1, "object_set_permutation": 2, "object_set_scale": 5, "object_teleport": 4, "objects_attach": 3, "scenery_animation_start": 1, "sound_class_set_gain": 6, "time_code_show": 1, "time_code_start": 1, "unit_get_custom_animation_time": 1}
+    EXPECTED_SKIPS = {"ai_attach_free": 2, "ai_command_list_by_unit": 3, "custom_animation": 3, "damage_object": 10, "effect_new_on_object_marker": 1, "object_cannot_take_damage": 1, "object_pvs_activate": 2, "object_pvs_set_camera": 1, "object_set_permutation": 2, "object_set_scale": 5, "object_teleport": 4, "objects_attach": 3, "scenery_animation_start": 1, "sound_class_set_gain": 6, "time_code_show": 1, "time_code_start": 1, "unit_get_custom_animation_time": 1}
 
     def test_easy_start_is_a_profile_the_equipment_event_names(self):
         """MAP_STARTS P2b. diff_control: (if (= easy (game_difficulty_get_real)) ... (player_add_equipment (player0) easy_start true)): OpenCE players.c:4593 deletes the unit's weapons and
@@ -422,6 +424,20 @@ class RealC20Tests(_MapCase, unittest.TestCase):
         easy = inv["player starting profile"][2]
         self.assertEqual("easy_start", easy["name"])
         self.assertEqual((easy["primary weapon"]["tag_index"], 12, 48, easy["secondary weapon"]["tag_index"], 12, 60, 4, 0, 0), row)
+
+    def test_ai_follow_distance_and_maneuver_are_events_not_skips(self):
+        """ai_follow_distance (enc3_5, 5.0 wu; ai_script.c:1508, :1521): AI_OP_FOLLOW_DISTANCE (29), the float bits of the distance in aux. ai_maneuver (enc3_4, enc2_12, enc6_6;
+        ai_script.c:1148 ai_scripting_maneuver, the body of ai_scripting_retreat) is AI_OP_RETREAT (12): an event row, not a skipped node."""
+        import struct
+        comp = self.report["compiler"]
+        ai = [i for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["ai"]]
+        follow = [i for i in ai if i[4] == cc.AI_OPS["ai_follow_distance"]]
+        self.assertEqual(29, cc.AI_OPS["ai_follow_distance"])
+        self.assertEqual(1, len(follow))
+        self.assertEqual(struct.unpack("<I", struct.pack("<f", 5.0))[0], follow[0][3])
+        self.assertGreaterEqual(sum(1 for i in ai if i[4] == cc.AI_OPS["ai_maneuver"]), 3)
+        skipped = {s["op"] for s in self.report["audit"]["skipped"]}
+        self.assertFalse({"ai_follow_distance", "ai_maneuver"} & skipped)
 
     def test_the_intro_is_a_skip_window_with_the_tick_0_save(self):
         """MAP_STARTS P3. mission: (if (cinematic_skip_start) (begin (set cinematic_ran true) (wake intro_cutscene_aux) (cinematic_intro))): the window opens, the unsafe save is written
@@ -454,7 +470,7 @@ class RealD40Tests(_MapCase, unittest.TestCase):
     BSPS = ('d40a', 'd40b', 'd40c', 'd40d', 'd40e', 'd40f', 'd40g', 'd40h', 'd40_terrain', 'd40_space')
     STARTS = (0, 1, 2, 3, 4, 5, 6, 7)
     UNITS = {"characters\\elite\\elite special": 23, "characters\\flood_infection\\flood_infection": 617, "characters\\floodcarrier\\floodcarrier": 23, "characters\\floodcombat elite\\floodcombat elite": 100, "characters\\floodcombat_human\\floodcombat_human": 82, "characters\\grunt\\grunt specops": 59, "characters\\hunter\\hunter": 8, "characters\\monitor\\monitor": 1, "characters\\monitor\\monitor_no_light": 1, "characters\\sentinel\\sentinel": 77}
-    EXPECTED_SKIPS = {"ai_detach": 1, "ai_go_to_vehicle": 1, "ai_link_activation": 6, "ai_maneuver": 1, "ai_vehicle_encounter": 2, "breakable_surfaces_enable": 3, "breakable_surfaces_reset": 2, "custom_animation": 24, "damage_object": 10, "device_get_power": 8, "effect_new": 15, "effect_new_on_object_marker": 2, "numeric_countdown_timer_set": 1, "numeric_countdown_timer_stop": 1, "object_can_take_damage": 4, "object_cannot_take_damage": 4, "object_destroy_all": 1, "object_pvs_activate": 6, "object_set_permutation": 4, "object_set_ranged_attack_inhibited": 1, "object_teleport": 12, "objects_attach": 2, "objects_detach": 2, "recording_kill": 2, "recording_play": 6, "recording_time": 4, "scenery_animation_start": 1, "sound_class_set_gain": 2, "unit_custom_animation_at_frame": 2, "unit_get_custom_animation_time": 4, "unit_get_health": 8, "unit_set_emotion": 11, "unit_set_seat": 1, "unit_stop_custom_animation": 6, "unit_suspended": 1, "vehicle_hover": 1}   # x70_finale is no skip: its call is the movie of the difficulty (CINEMATIC_SCENES)
+    EXPECTED_SKIPS = {"ai_detach": 1, "ai_go_to_vehicle": 1, "ai_link_activation": 6, "ai_vehicle_encounter": 2, "breakable_surfaces_enable": 3, "breakable_surfaces_reset": 2, "custom_animation": 24, "damage_object": 10, "device_get_power": 8, "effect_new": 15, "effect_new_on_object_marker": 2, "numeric_countdown_timer_set": 1, "numeric_countdown_timer_stop": 1, "object_can_take_damage": 4, "object_cannot_take_damage": 4, "object_destroy_all": 1, "object_pvs_activate": 6, "object_set_permutation": 4, "object_set_ranged_attack_inhibited": 1, "object_teleport": 12, "objects_attach": 2, "objects_detach": 2, "recording_kill": 2, "recording_play": 6, "recording_time": 4, "scenery_animation_start": 1, "sound_class_set_gain": 2, "unit_custom_animation_at_frame": 2, "unit_get_custom_animation_time": 4, "unit_get_health": 8, "unit_set_emotion": 11, "unit_set_seat": 1, "unit_stop_custom_animation": 6, "unit_suspended": 1, "vehicle_hover": 1}   # x70_finale is no skip: its call is the movie of the difficulty (CINEMATIC_SCENES)
 
     def test_the_placed_dead_flood_are_bodies(self):
         """MAP_STARTS P8b. asspain_9 / asspain_10 (mission) and nipple_flood_1a..1i (food_nipple_test) are Flood bodies placed dead (scenario flags 1), no longer "cannot be created": campaign/bodies.bin

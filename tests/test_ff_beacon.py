@@ -43,9 +43,12 @@ class Wiring(unittest.TestCase):
         for gone in ("born", "ffl_spire", "ffl_track", "SPIRE_TICKS"):
             self.assertNotIn(gone, level[level.index("static void draw_floor_glow("):level.index("static void draw_projectiles(void) {")])
         glow = level[level.index("static void draw_floor_glow("):level.index("static void draw_loot_beacons(void) {")]
-        self.assertIn("verts_left = verts_left > 4 ? verts_left - 4 : 0;", glow)                           # 4 vertices a glow, counted
+        self.assertIn("glow_quad(quad, argb);", glow)                                                      # the quad goes through glow_quad, which draws and counts it
         self.assertIn("FFL_FLOOR_LIFT", glow)
-        self.assertIn("fx_hdr[FX_SHEET_FLASH][1]", glow)                                                   # the additive flash sprite
+        quad = level[level.index("static void glow_quad("):level.index("static void draw_floor_glow(")]
+        self.assertIn("verts_left = verts_left > 4 ? verts_left - 4 : 0;", quad)                           # 4 vertices a glow, counted (the beacon quad still costs 4 of the budget)
+        self.assertIn("if (verts_left <= 12 || !fx_sheet_ready(FX_SHEET_FLASH)) return;", quad)
+        self.assertIn("fx_hdr[FX_SHEET_FLASH][1]", quad)                                                   # the additive flash sprite
         beacon = (ROOT / "src/ff_beacon.h").read_text(encoding="utf8")
         for gone in ("FFL_SPIRE", "ffl_track", "ffl_spire_alpha", "FFL_SEEN_MAX"):
             self.assertNotIn(gone, beacon)

@@ -51,11 +51,13 @@ float atmofog_density_at(const atmofog_params_t *p, float depth);
 /* The PVR fog table for p: table[0..128] (0 farthest) and the far depth for pvr_fog_far_depth. 0 (table untouched) when there is no fog. */
 int atmofog_table(const atmofog_params_t *p, float table[ATMOFOG_TABLE], float *far_depth);
 
-/* Dreamcast departure, not OpenCE: VIDEO draw distance under 100% cuts the BSP at a nearer far clip, and OpenCE's fog does not reach full
- * density there (a30 and b30 outdoors stop at 0.5), so the cut showed as a hard edge. With clip > 0 a second layer of the same fog colour
+/* Dreamcast departure, not OpenCE: the port cuts the BSP at the far clip (nearer under 100% VIDEO draw distance, the gameplay far clip at
+ * 100%), and OpenCE's fog does not reach full density there (a30 and b30 outdoors stop at 0.5), so the cut showed as a hard edge. With clip > 0 a second layer of the same fog colour
  * rises from 0 at (ATMOFOG_CLIP_OPAQUE - ATMOFOG_CLIP_FADE) x clip to 1 at ATMOFOG_CLIP_OPAQUE x clip: density = f + (1 - f) x ramp, f the
  * OpenCE term. Opaque short of the clip, so geometry drawing in at the clip is already solid fog (user boot 2026-10-21: at 100% of the clip
- * the draw-in still showed). The far depth is then at least the clip. clip 0 (100%, cutscenes) is atmofog_table exactly. */
+ * the draw-in still showed). The far depth is then at least the clip. clip 0 (cutscenes, and 100% where OpenCE's own fog is already solid within the far clip) is atmofog_table exactly. A fog with no
+ * opaque distance (atmofog_resolve 0) still gets the ramp alone when clip > 0 (density 0 under it); level.c update_fog passes clip > 0 there
+ * only when the fog colour is not black (the real no-fog tags carry (0,0,0): the ramp would fade rooms to black). */
 #define ATMOFOG_CLIP_OPAQUE 0.9f
 #define ATMOFOG_CLIP_FADE 0.3f
 int atmofog_table_clipped(const atmofog_params_t *p, float clip, float table[ATMOFOG_TABLE], float *far_depth);

@@ -78,3 +78,19 @@ Traps seen while sharding:
 
 - When the user says "run overnight, no prompts": start every lane immediately. Do not gate lanes behind the image. Commit lane work on a side branch; main and the image stay the reference.
 - If the gating step fails, fix it and continue; do not stop and wait for morning.
+
+## 8. Finish rule: ONE review agent, fixer only if needed (the user, 2026-10-29; supersedes the two-reviewer version, usage is tight)
+
+When a session finishes a piece of work and before it reports "done":
+1. Send ONE review agent (fresh eyes; give it the diff + OpenCE citations, not your conclusion) that checks BOTH correctness/OpenCE fidelity/tests AND conflicts with the shared tree and other sessions' patches (same files/hunks, version bumps, generated data, docs that must change together).
+2. Only if it finds real misses, send ONE fixer agent (or fix them yourself if small), re-run the touched tests.
+3. Report to the lead with the review findings and the result, not just "done".
+4. Tests are part of the work: every change updates or adds its tests (new behaviour gets a pin; a changed behaviour updates the stale pins and keeps their meaning). The report names the test files touched. No "done" without them.
+5. Usage is limited: no extra parallel agents beyond what the task needs; no re-runs of reviews on unchanged code.
+6. MODEL: review agents ALWAYS run on haiku (Agent tool `model: "haiku"`), period (the user, 2026-10-29: opus review agents burned her usage). Do not let a review agent inherit the parent model. Fixers and other work agents use the cheapest model that can do the job; opus only when the task truly needs it.
+
+## 9. Which sessions the lead may message (the user, 2026-10-29)
+
+- Never message a session older than 3 hours, an ended session, or an archived chat. Allowed only case by case when the user says so for that session.
+- Waking old or archived sessions wasted her credits (12 sessions with 2-3 agents each). New work goes to a fresh session or is done by the lead itself.
+- Check `ListAgents` for the session's age and state before every send. A session that is gone or renamed is not to be chased.

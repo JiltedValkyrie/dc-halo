@@ -415,6 +415,25 @@ def nudge_coincident_sheets(V, idx, chunks, mats):
     return len(lifted)
 
 
+def holo_face_index(shader):
+    """Map index of a holo display's static face, else None. An additive (or component max, drawn additive: base_map) sotr (shader_transparent_generic: OpenCE
+    rasterizer_xbox_transparent_geometry.c:1975-1995 binds every map) whose map 0 moves (the scrolling band) and map 1 is a still picture
+    (the face) draws the face as its base; the band and the readout come back as additive layers (texanim.layer_rows). DREAMCAST
+    ADAPTATION: OpenCE combines the maps in the stage combiners, the port ADDS them. texanim.drawn_map uses this same rule."""
+    if not shader or not shader.tag or shader.cls != "sotr":
+        return None
+    n = shader.tag.node
+    maps = n["maps"]
+    if n["first map type"] != "2d map" or str(n["framebuffer blend function"]) not in ("add", "component max") or len(maps) < 2:
+        return None
+    if not maps[0]["map"] or not maps[1]["map"]:
+        return None
+    import texanim as ta
+    if ta.map_animates(maps[0]) and not ta.map_animates(maps[1]):
+        return 1
+    return None
+
+
 def base_map(shader):
     """Single-pass DC approximation: 0 opaque, 1 alpha, 2 additive, 3 tested, 4 glass, 5 multiply."""
     if not shader or not shader.tag:
@@ -454,6 +473,8 @@ def base_map(shader):
         reflection = n["first map type"] != "2d map"
         if reflection:
             index = 1
+        if holo_face_index(shader) is not None:
+            index = holo_face_index(shader)
         stage = sky_stage(shader)
         if stage and not reflection:
             index = stage[0]
@@ -593,6 +614,11 @@ def river_flow(shader):
     if not shader or not getattr(shader, "tag", None) or getattr(shader, "cls", None) != "schi":
         return None
     if not (getattr(shader, "path", None) or "").startswith("levels\\"):
+        return None
+    # the one pass (flow_vertices) draws the shape's alpha as the framebuffer alpha: OpenCE alpha blend only. An additive chicago that
+    # slides a second map (a30 / c10 torpedo bridge energy field, a device model, OpenCE rasterizer_set_framebuffer_blend_function add)
+    # keeps its own first map and blend.
+    if shader.tag.node["framebuffer blend function"] != "alpha blend":
         return None
     maps = list(shader.tag.node["maps"])
     if len(maps) < 2 or not maps[0]["map"] or not maps[1]["map"] or maps[0]["map"].tag.index == maps[1]["map"].tag.index:

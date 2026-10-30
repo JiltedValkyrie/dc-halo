@@ -8,7 +8,9 @@ NAME = "d20"
 PLAYABLE = True
 STRICT = False
 PRUNE_UNUSED_GLOBALS = True
-VEHICLES = False
+VEHICLES = False   # AI gate census 2026-10-29: enc7_2 (game_won) and banshee_safety_net wait on vehicle_test_seat_list / volume_test_objects of the two ending_banshee
+                   # objects, which pass AT ONCE (proceed true, 0 deadlock risk) because no banshee is simulated here, so enc7_2 reaches game_won early, without
+                   # boarding required; documented departure, not fixed (docs/CAMPAIGN_RUNTIME.md "d20's ending gates")
 FLAGS = 0
 # OpenCE encounters.c:2158 encounter_create places min_count actors (Easy, Normal), the average (Hard) or max_count (Impossible): a squad whose counts are both 0 places nothing (as b40).
 OPENCE_ZERO_COUNT = True

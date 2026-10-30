@@ -33,6 +33,7 @@ import convert_object_collision as coc  # noqa: E402
 
 BOUNDS_SLACK = 0.05
 EXTRA_SLACK = 0.5
+NAME_SLACK = 1.0   # a door found by its tag name only (no folder): 0.004 to 0.57 wu past its mesh bounds (c20 door_large is the 0.57)
 points_bounds = cparts.points_bounds
 
 
@@ -64,9 +65,11 @@ def bake(directory):
         pack.stream.seek(offset)
         raw = pack.stream.read(size)
         found = cparts.node_parts(raw, coll_nodes, world, features=coc.object_features)
-        # A door's collision hugs its mesh. A map-listed machine (the torpedo bridge) has a slab that sticks out of the mesh by 0.24 wu below (z -2.09
-        # against -1.85): the check is only there to catch a mismapped node, so it allows half a world unit for those.
-        slack = BOUNDS_SLACK if cc.machine_collides(None, pack.tags[mach].path) else EXTRA_SLACK
+        # A door's collision hugs its mesh (a folder door: at most 0.02 wu past the bounds). The check only catches a mismapped node: a door found by its tag name
+        # (a50 small door and prison door, d20 small door: 0.06 wu past the bounds; c20 door_large, placed 11 times: 0.57) gets a full unit, and a map-listed
+        # machine (the torpedo bridge: a slab 0.24 wu below the mesh, z -2.09 against -1.85) half a unit.
+        low = pack.tags[mach].path.lower()
+        slack = BOUNDS_SLACK if "\\doors\\" in low else NAME_SLACK if cc.machine_collides(None, low) else EXTRA_SLACK
         for n, _, _, points, _ in found:
             for p in points:
                 if any(p[k] < lo[k] - slack or p[k] > hi[k] + slack for k in range(3)):

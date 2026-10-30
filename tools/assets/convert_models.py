@@ -439,6 +439,36 @@ def bone_sorted(v, tris):
     return v[order], [int(inv[i]) for i in tris]
 
 
+def blend_key(p, far):
+    """Key of a part's skin-blend mark. The same part dict is read for the near and the far version (parts_of), so the key names the version
+    whose own hand cut carried the rows: far True for a FAR_OVERRIDE callable, far False for an OVERRIDE callable."""
+    return (id(p), bool(far))
+
+
+def mark_blended(blended, p, cut, far):
+    """Record part `p` when its hand cut callable `cut` carries skin sidecar rows (import_3d.py marks it skin_blended). far: the FAR_OVERRIDE table.
+    A near OVERRIDE callable marks the near version only: a far version drawn from that part is still decimated (the far LOD)."""
+    if getattr(cut, "skin_blended", False):
+        blended.add(blend_key(p, far))
+
+
+def blended_exempt(blended, p, label, n, want, far=False):
+    """True when part `p` of the version `far` is a hand cut whose skin sidecar rows (import_3d.py skin_blends, the callable's skin_blended mark) put
+    blended vertices in it: decimate_to keeps one node per vertex, so a second machine pass would collapse them away (a 150 triangle part kept 11 of
+    20 blended vertices in tests/test_convert_models_blend.py). The part stays whole; the build says what the budget would have cut it to."""
+    if blend_key(p, far) not in blended:
+        return False
+    print(f"  WARNING: {label}: hand cut with skin blend rows kept whole ({n} triangles; the budget would have taken it to {want})")
+    return True
+
+
+def check_part_indices(nverts, label):
+    """A part's triangle list is stored as uint16 indices local to the part (np.array(..., np.uint16)): above 65536 vertices they wrap silently, so the
+    build stops instead."""
+    if nverts > 65536:
+        raise ValueError(f"{label}: {nverts} vertices; a part's uint16 triangle indices stop at 65536")
+
+
 def decimate_to(v, tris, target, lock_open=True, deviation=None):
     """Quadric edge collapse (halo-64) of a part down to `target` triangles, cross-node collapses allowed (not for the hands).
     lock_open False (far versions): open edges move too, or hard-surface models (lifepod, cryotube) barely simplify."""
@@ -862,6 +892,7 @@ def convert(m, tag, only_low=False):
     if vehicle and budget is not None:
         budget = VEHICLE_BUDGET   # the group table's "vehi" 1500 undershoots on articulated models (Warthog shipped 1648 near): vehicles spec D9
     read = {}   # (geometry index, raw, far) -> [(part, vertices, triangles)] as stored; raw: before DECIMATE (the hero tiers' source); far: FAR_OVERRIDE
+    blended = set()   # blend_key(part dict, version) of the hand cuts that carry skin sidecar rows: never decimated again (blended_exempt)
 
     def has_far_cut(gi):
         return not only_low and any(g == gi for g, _ in FAR_OVERRIDE)
@@ -877,8 +908,10 @@ def convert(m, tag, only_low=False):
                         pass   # Halo's mesh as authored
                     elif far and (gi, pi) in FAR_OVERRIDE:
                         v, tris = FAR_OVERRIDE[(gi, pi)](v, tris)
+                        mark_blended(blended, p, FAR_OVERRIDE[(gi, pi)], True)
                     elif (gi, pi) in OVERRIDE:
                         v, tris = OVERRIDE[(gi, pi)](v, tris)
+                        mark_blended(blended, p, OVERRIDE[(gi, pi)], False)
                     elif DECIMATE and not raw:
                         v, tris = decimate_part(v, tris)
                     read[(gi, raw, far)].append((p, v, tris))
@@ -983,6 +1016,7 @@ def convert(m, tag, only_low=False):
         soft_channels[len(parts)] = soft
         parts.append((sh, flags, vcount, nv, icount, len(tris), p["centroid"]))
         V.append(v)
+        check_part_indices(nv, f"{tag.path} part {len(parts)}")
         I.append(np.array(tris, np.uint16))
         vcount += nv
         icount += len(tris)
@@ -997,7 +1031,7 @@ def convert(m, tag, only_low=False):
         target = target_for(gi, role)
         for k, (p, v, tris) in enumerate(parts_of(gi, far=role == "far")):
             n = len(tris) // 3
-            if target < total and n > 8:
+            if target < total and n > 8 and not blended_exempt(blended, p, f"{tag.path} G{gi}", n, max(8, target * n // total), far=role == "far"):   # the version read as role's far flag (parts_of)
                 share = max(8, target * n // total)
                 # Articulated models share neck/shoulder seams between shader
                 # parts. Unlocking those edges in far LOD opened visible holes
@@ -1044,6 +1078,7 @@ def convert(m, tag, only_low=False):
                 if sh in cc_src:
                     v2, _ = cc_pad(v2, t2, sh, True)
                 parts.append((sh, base[1] & ~(bw.PART_BODY_MOTION | bw.PART_BODY_SOFT), vcount, len(v2), icount, len(t2), base[6]))   # an alternative carries no soft channel
+                check_part_indices(len(v2), f"{tag.path} tessellated part {part_index} level {level}")
                 V.append(v2)
                 I.append(np.array(t2, np.uint16))
                 vcount += len(v2)
@@ -1087,7 +1122,9 @@ def convert(m, tag, only_low=False):
                 target = total if spec is None or isinstance(spec, float) else min(total, int(total * spec / max(1, raw_total)))
                 first_part = len(parts)
                 for p, v, tris in src:
-                    if isinstance(spec, float):
+                    if blend_key(p, False) in blended and (isinstance(spec, float) or (target < total and len(tris) // 3 > 8)):
+                        blended_exempt(blended, p, f"{tag.path} G{gi} tier", len(tris) // 3, f"{spec:g} of it" if isinstance(spec, float) else max(8, target * (len(tris) // 3) // total), far=False)
+                    elif isinstance(spec, float):
                         v, tris = decimate_part(v, tris, (spec, None))
                     elif target < total and len(tris) // 3 > 8:
                         v, tris = decimate_to(v, tris, max(8, target * (len(tris) // 3) // total), True)

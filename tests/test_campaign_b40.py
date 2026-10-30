@@ -158,14 +158,17 @@ class RealB40Tests(unittest.TestCase):
         self.assertEqual(9, len(comp.pruned_globals))
         self.assertLessEqual(comp.global_count, cc.SHAKE_TEMP)
 
-    # 129 skipped nodes in 24 ops (133 / 26 before MAP_STARTS P2 and P6) (306 with VEHICLES False, 9c P1; 9c P5a made 165 vehicle ops real, 9c P5b the Scorpion's 8). The vehicle ops left are the recordings of units and of
-    # the game_win cutscene; the rest is cutscene, presentation and animation leftovers.
+    # 125 skipped nodes in 23 ops (129 / 24 before unit_get_health became a real predicate, 2026-10-29; 133 / 26 before MAP_STARTS P2 and P6) (306 with VEHICLES False, 9c P1; 9c P5a
+    # made 165 vehicle ops real, 9c P5b the Scorpion's 8). The vehicle ops left are the recordings of units and of the game_win cutscene; the rest is cutscene, presentation and
+    # animation leftovers.
     EXPECTED_SKIPS = {
         "ai_allegiance": 2, "ai_follow_target_ai": 4, "ai_teleport_to_starting_location": 1, "custom_animation": 24,
         "device_one_sided_set": 4, "device_set_never_appears_locked": 4, "effect_new_on_object_marker": 1, "object_create_containing": 13,
         "object_destroy_containing": 13, "object_pvs_activate": 3, "object_set_scale": 4, "object_teleport": 4, "objects_attach": 2, "rasterizer_model_ambient_reflection_tint": 2,
-        "recording_kill": 2, "recording_play": 3, "recording_time": 1, "sound_class_set_gain": 2, "unit_get_custom_animation_time": 2, "unit_get_health": 4, "unit_set_emotion": 9,
+        "recording_kill": 2, "recording_play": 3, "recording_time": 1, "sound_class_set_gain": 2, "unit_get_custom_animation_time": 2, "unit_set_emotion": 9,
         "unit_set_seat": 2, "unit_stop_custom_animation": 22, "unit_suspended": 1,
+        # unit_get_health is gone (was 4): dialog_ext_a_c and music_b40_03's wraith_a/b health checks are real CAMP_P_OBJ_HEALTH predicates now (src/campaign.c object_health
+        # over their SIMULATED_VEHICLES rows), not skips; the gate they made (gated_waits) is gone with them, see test_no_wait_can_deadlock.
     }
 
     def test_second_starting_location_is_packaged(self):
@@ -194,7 +197,7 @@ class RealB40Tests(unittest.TestCase):
         for row in self.report["audit"]["skipped"]:
             folded[row["op"]] = folded.get(row["op"], 0) + row["count"]
         self.assertEqual(self.EXPECTED_SKIPS, folded)
-        self.assertEqual(129, sum(folded.values()))   # 133 before MAP_STARTS P2 (game_difficulty_get_real is a predicate now: insertion_turrets wakes on Legendary only); cinematic_set_near_clip_distance is real since CE fidelity A5; ai_exit_vehicle since 9c P1; the palette since 9c P5a / P5b
+        self.assertEqual(125, sum(folded.values()))   # 129 before unit_get_health became a real predicate (2026-10-29); 133 before MAP_STARTS P2 (game_difficulty_get_real is a predicate now: insertion_turrets wakes on Legendary only); cinematic_set_near_clip_distance is real since CE fidelity A5; ai_exit_vehicle since 9c P1; the palette since 9c P5a / P5b
 
     def test_p3_vehicle_ai_ops_are_real_with_the_palette_simulated(self):
         """9c P3 ops on the simulated palette (9c P5a / P5b): 42 ai_vehicle_encounter, 13 radii (Ghosts 10 / 15 / 20 wu, turrets), 3 turret
@@ -235,10 +238,10 @@ class RealB40Tests(unittest.TestCase):
         self.assertEqual(list(m.SEAT_LABELS["scorpion"]), labels["scorpion"])
 
     def test_no_wait_can_deadlock(self):
-        """1 wait is made only of skipped predicates (7 before the palette was simulated, 4 before the Scorpion, 9c P5a / P5b); it passes with the proceed value of its call site."""
+        """0 waits are made only of skipped predicates (1 before unit_get_health became a real predicate, 2026-10-29: dialog_ext_a_c's wait on wraith_a/b health is a real
+        CAMP_P_OBJ_HEALTH check now, src/campaign.c object_health; 7 before the palette was simulated, 4 before the Scorpion, 9c P5a / P5b)."""
         gated = self.report["audit"]["gated_waits"]
-        self.assertEqual(1, len(gated))
-        self.assertEqual(0, sum(g["deadlock_risk"] for g in gated))
+        self.assertEqual(0, len(gated))
 
     def test_game_won_is_reachable(self):
         comp = self.report["compiler"]

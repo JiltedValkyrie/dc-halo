@@ -1713,6 +1713,72 @@ static void test_moving_near(void) {
     CHECK(!vehicle_moving_near(&vs, &defs, near_by), "a destroyed vehicle does not count");
 }
 
+/* FEATURE_GAPS Vehicles 12 (Ghost G5): a scripted load fills the driver seat of a Ghost (vehicle_type 4, the alien scout class) as OpenCE does (units.c
+ * vehicle_scripting_load_magic has no driver exclusion; unit_enter_seat -> unit_update_driver_and_gunner). The blob's only type is the Warthog, so the Ghost class is the
+ * Warthog relabelled for these checks: the type and the driver seat's gunner flag are put back at the end. Type 5 and the Warthog keep their rules. */
+static void test_ghost_driver_load(void) {
+    fresh();
+    int a = spawn_p(0, 0.0f, 0.0f, 0.0f);
+    vehicle_t *v = &vs.v[a];
+    const int driver = seat_of(0, "w-driver"), passenger = seat_of(0, "w-passenger"), gunner = seat_of(0, "w-gunner");
+    CHECK(driver >= 0 && passenger >= 0 && gunner >= 0, "the Warthog's three seats");
+    dcvh_type_t *type_rw = (dcvh_type_t *)defs.types;   /* the blob is this test's heap copy: its type and seat rows are edited in place and put back */
+    dcvh_seat_t *drow = (dcvh_seat_t *)&defs.seats[defs.types[0].first_seat + driver];
+    const uint8_t type_was = defs.types[0].vehicle_type;
+    const uint32_t flags_was = drow->flags;
+    const unsigned mask_driver = 1u << driver, mask_pass = 1u << passenger, mask_gunner = 1u << gunner;
+    uint16_t one[1] = { 7 }, two[1] = { 8 };
+    int table[16];
+    for (int i = 0; i < 16; i++) table[i] = -1;
+
+    /* the Warthog (vehicle_type 1): its driver seat is still refused to a script */
+    CHECK(vehicle_ride_load(&vs, &defs, a, mask_driver, one, 1) == 0 && v->rider[driver] == 0 && v->driver == -1, "Warthog: a scripted load does not take the driver seat");
+
+    /* the Ghost class: the driver seat takes the unit; its driver and gunner slots are reserved until bind (the Ghost's driver seat is its gunner seat too) */
+    type_rw[0].vehicle_type = DCVH_VEHICLE_ALIEN_SCOUT;
+    drow->flags |= DCVH_SEAT_GUNNER;
+    CHECK(vehicle_ride_load(&vs, &defs, a, mask_driver, one, 1) == 1, "Ghost: one unit takes the driver seat");
+    CHECK(v->rider[driver] == 2 && v->rider_actor[driver] == 0 && v->rider_spawn[driver] == 8, "the seat holds spawn 7, not yet bound");
+    CHECK(v->driver == VEHICLE_RESERVED_SLOT && v->driver_seat == driver + 1, "driver slot reserved, driver_seat is the seat + 1");
+    CHECK(v->gunner == VEHICLE_RESERVED_SLOT && v->gunner_seat == driver + 1, "gunner slot reserved too (the driver seat has the gunner flag)");
+    CHECK(vehicle_occupied(v) && vehicle_driver_actor(v) == -1, "occupied, but no actor drives until bind");
+    CHECK(vehicle_ride_load(&vs, &defs, a, mask_driver, two, 1) == 0, "the driver seat is filled: a second unit is refused");
+    CHECK(vehicle_ride_load(&vs, &defs, a, mask_gunner, two, 1) == 0, "a gunner-only seat is still refused to a script");
+    CHECK(vehicle_ride_load(&vs, &defs, a, mask_pass, two, 1) == 1 && v->rider[passenger] == 2, "the passenger seat still takes a unit beside the driver");
+
+    /* bind: resident in slot 3 -> the driver and gunner slots hold slot + 1; the passenger (spawn 8) is not resident and keeps no slot */
+    table[7] = 3;
+    vehicle_ride_bind(&vs, ride_slot_of, table);
+    CHECK(v->rider_actor[driver] == 4 && v->driver == 4 && v->gunner == 4 && vehicle_actor_seat(v, 3) == driver, "bound: the driver slot is the unit's actor slot + 1");
+    CHECK(vehicle_driver_actor(v) == 3, "the driver is the actor in slot 3");
+    CHECK(v->rider[passenger] == 2 && v->rider_actor[passenger] == 0, "the passenger stays reserved until resident");
+
+    /* the unit dies: the driver and gunner slots are freed with its seat */
+    table[7] = -2;
+    vehicle_ride_bind(&vs, ride_slot_of, table);
+    CHECK(v->rider[driver] == 0 && v->driver == -1 && v->gunner == -1 && v->driver_seat == 0 && v->gunner_seat == 0, "a dead driver frees the Ghost's driver seat");
+    CHECK(vehicle_ride_load(&vs, &defs, a, mask_driver, one, 1) == 1 && v->driver == VEHICLE_RESERVED_SLOT, "and a new unit can take it");
+    vehicle_exit_actor(&vs, a, driver);
+    CHECK(v->driver == -1 && v->gunner == -1 && v->rider[driver] == 0, "a scripted exit frees it too");
+
+    /* type 5: the driver seat takes its pilot, as before (the pilot path) and the driver slot is not touched */
+    fresh();
+    a = spawn_p(0, 0.0f, 0.0f, 0.0f);
+    v = &vs.v[a];
+    type_rw[0].vehicle_type = 5;
+    CHECK(vehicle_ride_load(&vs, &defs, a, mask_driver, one, 1) == 1 && v->pilot == VEH_PILOT_SEATED && v->pilot_seat == driver, "fighter: the driver seat takes its pilot");
+    CHECK(v->driver == -1 && v->gunner == -1 && v->driver_seat == 0, "fighter: no driver or gunner slot is reserved");
+
+    /* put the blob back: the Warthog's type and driver seat flags */
+    type_rw[0].vehicle_type = type_was;
+    drow->flags = flags_was;
+    fresh();
+    a = spawn_p(0, 0.0f, 0.0f, 0.0f);
+    v = &vs.v[a];
+    CHECK(vehicle_ride_load(&vs, &defs, a, mask_driver, one, 1) == 0 && v->rider[driver] == 0, "Warthog again: the driver seat is refused after the restore");
+    fresh();
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) { printf("usage: vehicle_test <vehicles.bin> [label]\n"); return 2; }
     FILE *f = fopen(argv[1], "rb");
@@ -1761,6 +1827,7 @@ int main(int argc, char **argv) {
     test_squad_rides();
     test_boarding();
     test_moving_near();
+    test_ghost_driver_load();
     printf("%d checks, %d failures\n", checks, failures);
     printf(failures ? "FAILED\n" : "ok\n");
     return failures ? 1 : 0;

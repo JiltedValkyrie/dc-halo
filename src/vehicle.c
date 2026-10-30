@@ -1867,12 +1867,19 @@ int vehicle_ride_load(vehicles_t *vs, const vehicle_defs_t *defs, int vi, unsign
         for (unsigned s = 0; s < t->seat_count && s < VEHICLE_MAX_SEATS; s++) {
             const dcvh_seat_t *row = &defs->seats[t->first_seat + s];
             const int pilot_seat = t->vehicle_type == 5 && (row->flags & DCVH_SEAT_DRIVER);   /* P-C4: the driver seat of a fighter takes its pilot (rider only: v->driver stays free, nothing here is the player) */
-            if (!(mask >> s & 1u) || row->label[0] == 0 || ((row->flags & (DCVH_SEAT_DRIVER | DCVH_SEAT_GUNNER)) && !pilot_seat) || !seat_is_free(v, row, (int)s)) continue;
+            /* the driver seat of a Ghost (alien scout, vehicle_type 4; the Wraith shares the class) takes a scripted unit as OpenCE does: units.c vehicle_scripting_load_magic has no driver
+             * exclusion, unit_enter_seat -> unit_update_driver_and_gunner sets driver_object_index, which powers the ship (seat_power, units.c :6058-6098, vehicles.c update_alien_scout_physics :2105) */
+            const int ghost_driver = t->vehicle_type == DCVH_VEHICLE_ALIEN_SCOUT && (row->flags & DCVH_SEAT_DRIVER);
+            if (!(mask >> s & 1u) || row->label[0] == 0 || ((row->flags & (DCVH_SEAT_DRIVER | DCVH_SEAT_GUNNER)) && !pilot_seat && !ghost_driver) || !seat_is_free(v, row, (int)s)) continue;
             for (int i = 0; i < VEHICLE_MAX; i++)                  /* unit_exit_seat_end first: one seat per unit */
                 for (int k = 0; k < VEHICLE_MAX_SEATS; k++)
                     if (vs->v[i].created && vs->v[i].rider[k] == 2 && vs->v[i].rider_spawn[k] == spawns[n] + 1u) vehicle_exit_actor(vs, i, k);
             v->rider[s] = 2; v->rider_actor[s] = 0; v->rider_spawn[s] = (uint16_t)(spawns[n] + 1u);
             if (pilot_seat) { v->pilot = VEH_PILOT_SEATED; v->pilot_seat = (uint8_t)s; }
+            if (ghost_driver) {                                  /* a reserved rider (board_seat_unit): vehicle_ride_bind puts its actor slot in the driver / gunner slot */
+                v->driver = VEHICLE_RESERVED_SLOT; v->driver_seat = (uint8_t)(s + 1);
+                if (row->flags & DCVH_SEAT_GUNNER) { v->gunner = VEHICLE_RESERVED_SLOT; v->gunner_seat = (uint8_t)(s + 1); }   /* the Ghost's driver seat is its gunner seat too (tag flags 0x1c) */
+            }
             loaded++;
             break;
         }

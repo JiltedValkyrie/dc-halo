@@ -84,10 +84,14 @@ enum { GP_PICKUP_HEALTH, GP_PICKUP_SHIELD, GP_PICKUP_GRENADE,
        GP_PICKUP_AMMO = GP_PICKUP_WEAPON + GP_WEAPON_KINDS,
        GP_PICKUP_SUPPLY = GP_PICKUP_AMMO + GP_WEAPON_KINDS,
        GP_PICKUP_KINDS = GP_PICKUP_SUPPLY + 1 };
-/* GP_EVENT_EXPLOSION: a projectile detonated: id = its definition index, pos, target[0] = the damage cutoff radius (0: none).
- * GP_EVENT_PROJECTILE_IMPACT: a projectile hit something: id = its definition index, pos, target = the surface normal.
+/* GP_EVENT_EXPLOSION: a projectile detonated: id = its definition index, pos, target[0] = the damage cutoff radius (0: none). With a cutoff (an area blast)
+ *   target[1..2] = the direction into the surface it last struck, packed by scorch_dir_pack (src/scorch_probe.h; 0 0: none = straight down), for the scorch
+ *   probe. A needle that went off alone (no cutoff) packs its direction the same way; target[0] -1 when it is stuck to a unit (no scorch).
+ * GP_EVENT_PROJECTILE_IMPACT: a projectile hit something: id = its definition index (bits 0-12), bit 13 a body was hit, bit 14 water (a media hit: OpenCE decal_new_from_media_collision makes no decal), pos, target = the surface normal.
  * GP_EVENT_PROJECTILE_WATER: a projectile's water material effect (projectiles.c projectile_collision :1759 / :1775 and projectile_detonate :1465
- *   with the water material): id = GP_WATER_ID (definition index, the player's own, which effect, the effect scale), pos, target = the normal. */
+ *   with the water material): id = GP_WATER_ID (definition index, the player's own, which effect, the effect scale), pos, target = the normal.
+ * Bit 13 of the id means a different thing in each of these three events: PROJECTILE_IMPACT a body was hit, BODY_IMPACT the potential effect, PROJECTILE_WATER
+ * the player fired it. Each reader looks at its own event's bit (level.c projectile_impact_fx, body_impact_fx, projectile_water_fx). */
 enum { GP_EVENT_PLAYER_HURT = 1, GP_EVENT_PLAYER_DEAD = 2,
        GP_EVENT_ACTOR_SHOT = 4, GP_EVENT_ACTOR_DEAD = 8,
        GP_EVENT_PICKUP = 16, GP_EVENT_EXPLOSION = 32, GP_EVENT_PROJECTILE_IMPACT = 64,
@@ -97,7 +101,13 @@ enum { GP_EVENT_PLAYER_HURT = 1, GP_EVENT_PLAYER_DEAD = 2,
        GP_EVENT_PROJECTILE_WATER = 32768,
        GP_EVENT_VEHICLE_DEATH = 65536,   /* a vehicle's body was depleted (damage.c:1346 object_deplete_body): id = the vehicle table slot, pos = where it blew (its centre), target[0] = the blast's cutoff radius, target[1] = its falloff radius (0 / 0: no blast). The area damage has been dealt by gameplay.c; the effect, the sound and the riders' deaths are the level's. */
        GP_EVENT_ACTOR_BEAM = 131072,   /* sentinel beam: muzzle -> hit or range; src/sentinel_beam.h */
-       GP_EVENT_SNIPER_TRAIL = 262144 };   /* sniper contrail: pos = muzzle, target = actual hitscan endpoint */
+       GP_EVENT_SNIPER_TRAIL = 262144,   /* sniper contrail: pos = muzzle, target = actual hitscan endpoint */
+       GP_EVENT_BODY_IMPACT = 524288 };   /* a round hit a body (actor or player; any projectile, grenades too): the response's effect (projectiles.c:1578-1613, the struck material. The port's material is
+                                           * the shield-aware actor material (shield > 0 before the hit); OpenCE damage.c:1852-1868 uses the shield's when shield damage > body damage. See gameplay.c emit_body_impact.)
+                                           * id: bits 0-12 the projectile definition index, bit 13 the potential effect, bits 14-19 the material (wpn_projectile_spatter),
+                                           * bits 20-31 the surface normal (octahedral 6+6, gameplay_impact_normal); pos = the hit, target = the unit travel direction. The particles
+                                           * and the decal are the level's. */
+void gameplay_impact_normal(uint32_t id, float normal[3]);   /* decodes GP_EVENT_BODY_IMPACT's normal */
 /* GP_EVENT_PROJECTILE_WATER id: bits 0-12 the projectile definition index (wpn_projectile_def_t), bit 13 the player fired it, bits 14-15 the
  * effect (0 the response's default effect, 1 its potential effect, 2 its detonation effect), bits 16-23 the effect scale 0..1 as 0..255. */
 #define GP_WATER_ID(def, mine, which, scale) ((uint32_t)(def) | ((uint32_t)(mine) << 13) | ((uint32_t)(which) << 14) | ((uint32_t)((scale) * 255.0f + 0.5f) << 16))
@@ -302,7 +312,10 @@ enum { GP_PA_NONE, GP_PA_DETONATE, GP_PA_DISAPPEAR };
 typedef struct {
     float pos[3], vel[3], prev[3];   /* wu, wu per tick; prev is last tick's position, for drawing */
     float odometer, timer, timer_delta, arming, decel_timer;
-    float attach_off[3];             /* attached to an actor: the offset from its feet in its yaw frame */
+    union {
+        float attach_off[3];         /* attached to an actor: the offset from its feet in its yaw frame */
+        float into[3];               /* otherwise: into the last world surface it struck (-normal, gameplay.c collide), 0 0 0 none: the blast scorch probe (GP_EVENT_EXPLOSION) */
+    };
     int16_t target;                  /* homing target: GP_TARGET_NONE, -1 the player, an actor slot */
     int16_t attached;                /* the parent when GP_PF_ATTACHED: -1 the player, an actor slot, GP_TARGET_NONE the world */
     int16_t ignore, owner;           /* not hit by this body (the shooter, a body already passed through); who shot it */

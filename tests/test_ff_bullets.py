@@ -40,10 +40,12 @@ class Wiring(unittest.TestCase):
         start = self.level.index("static void draw_projectiles(void) {")
         end = self.level.index("static void update_tracers(float dt) {")
         body = self.level[start:end]
-        # the flare of the plasma pistol (before the loop), the grenade balls and the stuck needle's pulse keep draw_streak; every other streak of a flying projectile is enlarged
+        # the flare of the plasma pistol (before the loop), the grenade balls and the stuck needle's pulse keep draw_streak; every other streak of a flying projectile is enlarged.
+        # The plasma bolts and the needle are the shared energy shot (src/energy_glow.h): draw_energy_shot enlarges them itself (ffb_size, no white core).
         loop = body[body.index("for (int i = 0; i < GP_MAX_PROJECTILES; i++) {"):body.index("for (int i = 0; i < MAX_TRACERS; i++) {")]
         wrapped = loop.count("draw_proj_streak(")
-        self.assertEqual(wrapped, 7, wrapped)   # bullet, bolt, tracer shell and mortar (2), needle, rocket, needle in flight
+        self.assertEqual(wrapped, 5, wrapped)   # bullet, tracer shell and mortar (2), rocket, needle in flight (the fallback for a class that is not a needle)
+        self.assertEqual(loop.count("draw_energy_shot("), 2)   # the plasma bolt and the needle
         self.assertIn("ffb_color(gameplay_factions_hostile(&gameplay, GP_HUMAN, p->faction))", loop)
 
     def test_every_hitscan_shot_gets_a_tracer_in_firefight(self):

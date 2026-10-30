@@ -114,6 +114,7 @@ typedef struct {
     uint8_t force_active;    /* ai_force_active (ai_script.c:1588 encounter->force_active): its actors never go dormant (PERF_PLAN phase 7) */
     uint32_t dormant_off[2]; /* squads 0..63: squad->disable_dormant (ai_allow_dormant false, ai_script.c:1363) */
     uint32_t auto_flip[2];   /* squads 0..63: the squad's automatic_migration_target differs from its definition bit (ai_automatic_migration_target, ai_script.c:1462) */
+    float follow_distance;   /* encounter->follow_target_distance (ai_follow_distance, ai_script.c:1508): the tolerance of the follow migration (encounters.c:3849); 0 unset, 2 wu */
 } ai_encounter_state_t;
 /* J2c: the panic types src/ai.c raises (OpenCE actions.c:264 _actor_panic_*; 4 has no name in the source: J2b's no-cover fallback) and the forced flee
  * (action_flee.c:343-395 forced_flee_ticks = 6 x 30) */
@@ -200,6 +201,8 @@ enum { AI_OP_MAGIC_SEE, AI_OP_MAGIC_SEE_PLAYERS, AI_OP_TRY_FIGHT, AI_OP_TRY_FIGH
        AI_OP_SPAWN_ACTOR,       /* ai_spawn_actor (ai_script.c:3013): one more unit in the reference's squad; the level makes it (campaign_dynamic_spawn_actor, ai_place_clone), ai_op ignores it */
        AI_OP_TELEPORT,          /* object_teleport of a named biped (a free actor, campaign_maps FREE_ACTORS; hs_object_teleport, hs_library_external.c:1037): the units of the reference go to
                                  * cutscene flag `aux` (ai_teleport); the level calls it, ai_op ignores it */
+       AI_OP_FOLLOW_DISTANCE,   /* ai_follow_distance (ai_script.c:1508 -> encounter->follow_target_distance, :1521): extra = the float bits of the distance in wu, stored
+                                 * per encounter (a & 0xffff) as ai_encounter_state_t.follow_distance; the follow migration's tolerance (encounters.c:3849) */
        AI_OP_COUNT };   /* tools/assets/convert_campaign.py AI_OPS */
 /* ai_place made unit `spawn` (a campaign spawn row) anew: its scenario squad, platoon and starting command list, and its squad delay. */
 void ai_place_unit(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t spawn);

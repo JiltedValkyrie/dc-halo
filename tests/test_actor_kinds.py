@@ -153,7 +153,7 @@ class EveryMapTests(unittest.TestCase):
             if not path.exists():
                 continue
             data = path.read_bytes()
-            h = struct.unpack_from(ex.HEADER, data, 0)
+            h = struct.unpack_from(ex.HEADER if struct.unpack_from("<H", data, 4)[0] >= 11 else ex.HEADER_V10, data, 0)   # v10 or v11
             nv, vo, afo = h[5], h[10], h[17]
             info = json.loads((ROOT / "assets_build" / name / "weapons.json").read_text(encoding="utf-8"))
             for i in range(nv):

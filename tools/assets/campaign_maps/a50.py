@@ -2,8 +2,8 @@
 
 a50 is Truth and Reconciliation, the map after a30 in OpenCE main.c:712 scenario_paths. Nothing is hand-built. The tracks are the automatic entry points of
 the scenario scripts (1 startup, 18 continuous in the 2026-10-19 inventory): `mission_a50` starts with the map, the continuous ones loop. Every other
-script is woken by them. Flags 0: a50 has no stage gates on BSP switches (3 bsp switch volumes: 1->2, 2->3, 3->2). Cutscene scripts are skipped and
-logged (spec D3b).
+script is woken by them. Flags 0: a50 has no stage gates on BSP switches (3 bsp switch volumes: 1->2, 2->3, 3->2). Its in-level cutscene cutscene_rescue is skipped and
+logged (spec D3b); the ending cutscene_extraction is a baked scene (CINEMATIC_SCENES).
 
 This is a BRING-UP module (J1): the package compiles and the encounters, scripts and checkpoints run; a50 is not complete (see docs/CAMPAIGN_RUNTIME.md "a50").
 """
@@ -36,7 +36,7 @@ SEAT_LABELS = {"pelican": ("P-driver", "P-riderLF", "P-riderLM", "P-riderLB", "P
 # (convert_campaign.named_bipeds, campaign.h CAMPAIGN_SPAWN_NAMED_SHIFT, a30's gunner is the first): the seven insertion marines of cutscene_insertion (left squad 1-3, right 4-7), Keyes and the three
 # jailed marines of the prison (enc_spawn_captain / enc_spawn_marines), the freed captain and marines (ini_post_rescue) and the seven marines the second Pelican brings to the gravity pad
 # (pelican_area5_b). A biped the scripts attach but never create (ini_marine_3 and _6, ship_marine_2 and _6: the original scripts skip them) has no row alive, as no object exists in OpenCE.
-# final_hunter_1/2 (cutscene_extraction, skipped) and the lift marines (not scripted) are not listed.
+# final_hunter_1/2 (cutscene_extraction, the baked ending scene) and the lift marines (not scripted) are not listed.
 NAMED_BIPEDS = {
     "ini_marine_1": ("marines_initial", "marines_ini_left"), "ini_marine_2": ("marines_initial", "marines_ini_left"), "ini_marine_3": ("marines_initial", "marines_ini_left"),
     "ini_marine_4": ("marines_initial", "marines_ini_right"), "ini_marine_5": ("marines_initial", "marines_ini_right"), "ini_marine_6": ("marines_initial", "marines_ini_right"),
@@ -56,17 +56,39 @@ NAMED_BIPEDS = {
 # SILENT_CONVERSATIONS is gone: the dialogue stream is built (docs/AUDIO.md "Dialogue, music and unit vocals on a50, b30, b40"), conversation lines take the clip lengths of the index
 FLAGS = 0
 MOVIES = ()
-# The in-level cutscene scripts of a50 (OpenCE plays them with camera_set, custom_animation and recorded unit control, none of which the port has).
+# The in-level cutscene of a50 that is still skipped (OpenCE plays it with camera_set, custom_animation and recorded unit control, none of which the VM has).
 SKIPPED_STATICS = {
     "cutscene_rescue": "in-level cutscene (spec D3b): camera_set, custom_animation and recorded unit control are not in the port",
-    "cutscene_extraction": "in-level cutscene (spec D3b): camera_set, custom_animation and recorded unit control are not in the port",
 }
+# The ending: game_win_script waits for the marines' cheer, runs extraction_cleanup (the fade out, the marines killed silently), then `(if (cinematic_skip_start) (cutscene_extraction))`,
+# then game_won. cutscene_extraction is a Pelican taking the Chief and the marines off the roof (camera_set shots, a Pelican recording, the final hunters, scenery_animation_start,
+# unit_custom_animation_at_frame). It is a baked scene (build_cinematics.py) inside the skip window of OpenCE (cinematics.c:163 cinematic_skip_start, :171 cinematic_skip_stop):
+# SKIPPABLE_BODIES compiles the window, the save and the revert test, and START in the scene reverts to that save (level.c CAMP_MOVIE, as main_skip_cinematic; the same window as c10).
+# After a revert the body is not run. The campaign VM runs after the movie the statements the gameplay after the scene keeps (option vm: the BSP switch to 2 and the players' teleports;
+# the scene's cameras, cast and sounds are the movie's).
+SKIPPABLE_BODIES = ("cutscene_extraction",)
+CINEMATIC_SCENES = (("extraction", "cutscene_extraction", {"bsp": 2, "skippable": True, "movie_at": "cinematic_start", "vm": ("switch_bsp", "object_teleport")}),)
+# game_lost_script (woken by mission_prison) is `(sleep_until (<= (unit_get_health captain_keyes) 0))` then the lost sequence (conversation, letterbox, input off, camera): it is
+# CAPTAIN KEYES's health, not the player's (the compiled argument is object name index 49, captain_keyes, one of NAMED_BIPEDS above -- an earlier note here wrongly assumed
+# `(unit (list_get (players) 0))`). OpenCE: hs/hs.c:7333 unit_get_health_definition -> units/unit_scripting_commands.c:171 unit_scripting_get_health (the body vitality fraction
+# [0,1], -1 for no unit). unit_get_health is a real compiler case now (convert_campaign.py: player0/players -> CAMP_P_PLAYER_HEALTH, a NAMED_BIPEDS biped or a SIMULATED_VEHICLES
+# vehicle -> CAMP_P_OBJ_HEALTH), so this is no longer skipped and SKIP_VALUES is not needed: src/campaign.c object_health reads Keyes's real spawn-row body vitality each tick
+# (campaign_set_body_vitality follows his damage).
+# UNPLACED_ALIVE (lead's ruling 2026-10-29, Dreamcast departure): object_health returns -1 while a NAMED_BIPEDS row is not yet active (not placed), and a bare `-1 <= 0` would read
+# true, firing game_lost_script's lost sequence before captain_keyes exists. Trace of the compiled a50 data (2026-10-29): enc_spawn_captain (track index 115, its first statement an
+# unconditional object_create -- see NAMED_BIPEDS) is woken by mission_prison's statement 3 of 34; game_lost_script (track index 125) is only woken by mission_prison's LAST statement
+# (34), with several sleep / sleep_until statements between them (so several ticks pass; every track runs strictly in its own index order each tick, and enc_spawn_captain's track
+# index 115 is well below game_lost_script's 125). This is strong but not boot-proven (a skipped prison section, an interrupted tick, or a checkpoint revert mid-wait are not ruled
+# out), so the lead's ruling is to guard it anyway rather than rely on the trace alone: captain_keyes is listed here, so convert_campaign.py's unit_get_health case substitutes a
+# per-call expression that reads an unplaced biped as full health (alive), not as the -1 / "<=0 passes" value; a real death still reads as 0 (see the compiler case's own comment).
+# This does not change object_health itself or any other map/use of unit_get_health (b40's dialog_ext_a_c wraith checks are untouched).
+UNPLACED_ALIVE = {"captain_keyes"}
 strict_starts = False
 SCOPE = "Dreamcast gameplay adaptation of a50 through the generic compiler (bring-up); unsupported operations are skipped and logged, not complete HSC emulation"
 LIMITATIONS = [
     "Unsupported operations are skipped and listed under `skipped`; a skipped predicate takes the proceed value of its call site (spec D1)",
     "Bring-up (work item J1): the Pelican and the c_dropship are simulated (kinematic, baked recordings); the gun turrets (43 ai_go_to_vehicle calls) and the Wraith have no runtime support, so their script ops are skipped and logged",
-    "cutscene_rescue and cutscene_extraction are skipped and logged; cutscene_insertion and cutscene_energy_lift compile as written",
+    "cutscene_rescue is skipped and logged; cutscene_extraction is a baked scene (CINEMATIC_SCENES); cutscene_insertion and cutscene_energy_lift compile as written",
 ]
 
 

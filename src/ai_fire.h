@@ -19,7 +19,16 @@
  *   - no alignment gate (:2010): actors turn instantly (gameplay.c sense() sets the facing), so the weapon vector always equals the aim;
  *   - the berserk pattern only for a berserk Hunter (H2, gameplay.c in.berserk), no bombardment, no special (secondary / overcharge) fire,
  *     no damage_per_second modifier (no shipped variant has a damage_per_second above 0);
- *   - the weapon's own rate limit is one number (min_interval), not its trigger state machine.
+ *   - the weapon's own rate limit is one number (min_interval), not its trigger state machine, EXCEPT a single-trigger weapon with a charging time
+ *     (the Hunter's fuel rod: charging 37 ticks, rate 10 / s, rate acceleration and deceleration 1.0 per tick in weapons.bin). items/weapons.c, per tick,
+ *     trigger down: weapon_update :3425-3430 raises the runtime trigger rate_of_fire to 1 at the END of the tick (deceleration drops it to 0 on the first
+ *     tick the trigger is up, :3443-3446). _trigger_idle :3283 + weapon_trigger_begin_firing :2863-2935: with charging_time > 0 and ONE trigger it fires
+ *     before charging only if that runtime rate is > 0 (:2918-2921), then enters _trigger_charging for charging_time ticks (:3324-3350; the trigger up
+ *     goes idle with no shot). _trigger_charged :3352-3378 with charged_time 0 calls weapon_trigger_overcharged :2993-3010 (overcharged action discharge)
+ *     -> weapon_trigger_release_charge :2963-2988, which fires nothing for a one trigger weapon and recovers the trigger to idle (rate 0, idle_ticks 0).
+ *     The rate climbs again at the end of that tick, so after weapon_trigger_can_fire_again's wait (:1935-1981, 30 / rate ticks) the next begin_firing
+ *     FIRES and charges again. First press: rate 0, no shot. Then one shot every charge + 1 + interval ticks (37 + 1 + 3 = 41, 1.37 s) while the trigger stays down.
+ *     ai_fire_in_t.charge_ticks switches this on; ai_fire_t.held counts the cycle. HYPOTHESIS: the runtime acceleration is the exported rof_accel (1.0).
  * Everything runs on the gameplay RNG (one uint32_t xorshift state), so a copy of the state is a checkpoint. */
 #ifndef AI_FIRE_H
 #define AI_FIRE_H
@@ -33,7 +42,7 @@ enum { AIF_F_MOVING = 1, AIF_F_NEW_TARGET = 2, AIF_F_BERSERK = 4 };   /* the pat
 
 typedef struct {
     int16_t timer;                       /* control.fire_state_timer, ticks */
-    uint8_t state, trigger_delay, flags, pad[3];
+    uint8_t state, trigger_delay, flags, held, pad[2];   /* held: ticks into the charge cycle of the trigger held down in this burst (ai_fire_in_t.charge_ticks), 0 = trigger up */
     float initial[3], relative[3], adjust[3];   /* burst_initial_position, burst_relative_position, burst_adjustment (per tick) */
     float error;                         /* burst_error, radians; 0: the trigger's own error */
     float damage_mod;                    /* burst_damage_modifier; 0: none */
@@ -49,6 +58,7 @@ typedef struct {
     int moving, berserk, playfight;
     uint16_t target_ticks;               /* control.current_fire_target_timer */
     uint8_t min_interval;                /* ticks: the weapon's own rate limit */
+    uint8_t charge_ticks;                /* the trigger's charging time in ticks, 0: none (the weapon's charge cycle, ai_fire.h header: a shot every charge + 1 + min_interval ticks the trigger stays down) */
     float head[3];                       /* the shooter's head position */
     float target[3];                     /* the target's centre of mass now */
     float target_velocity[3];            /* per tick */
@@ -76,7 +86,7 @@ static inline float aif_unit(uint32_t *s) { return (float)(aif_next(s) >> 8) * (
 /* actor_combat_real_random_range_inline */
 static inline float aif_range(uint32_t *s, float lo, float hi) { return lo + (hi - lo) * aif_unit(s); }
 
-static inline void ai_fire_reset(ai_fire_t *f) { f->state = AIF_NONE; f->timer = 0; f->trigger_delay = 0; f->flags = 0; }
+static inline void ai_fire_reset(ai_fire_t *f) { f->state = AIF_NONE; f->timer = 0; f->trigger_delay = 0; f->flags = 0; f->held = 0; }
 
 static inline int16_t aif_ticks(float seconds) {
     float ticks = seconds * AIF_TICKS;
@@ -173,11 +183,26 @@ static inline void aif_start_pause(ai_fire_t *f, const ai_fire_in_t *in, uint32_
 }
 
 /* One tick. Returns 1 when the trigger is pulled; aim then holds the burst target (the point the shot is aimed at, before the cone). */
+/* The point the burst aims at this tick (:2169-2211 point_from_line3d with the variant's own fractions), advancing the burst's relative position. */
+static inline void aif_aim(ai_fire_t *f, const ai_fire_in_t *in, const wpn_ai_fire_t *p, float aim[3]) {
+    float origin[3] = { f->initial[0], f->initial[1], f->initial[2] };
+    for (int k = 0; k < 3; k++) {
+        origin[k] += (in->target[k] - f->initial[k]) * p->target_track_fraction;
+        origin[k] += in->target_velocity[k] * in->lead_ticks * p->target_lead_fraction;
+    }
+    for (int k = 0; k < 3; k++) {
+        f->relative[k] += f->adjust[k];
+        aim[k] = origin[k] + f->relative[k];
+    }
+}
+
 static inline int ai_fire_step(ai_fire_t *f, const ai_fire_in_t *in, uint32_t *rng, ai_fire_clear_t clear, void *user, float aim[3]) {
     const wpn_ai_fire_t *p = in->p;
     if (f->timer > 0) f->timer--;
     if (f->trigger_delay > 0) f->trigger_delay--;
-    if (!in->fire) { f->state = AIF_NONE; return 0; }
+    /* A charging trigger (charge_ticks): the burst is the trigger held down, and the shot cadence is the weapon's charge cycle (ai_fire.h header). The trigger
+     * goes up whenever the burst is not running with a clear line (the burst ends, the firing decision is lost, the line is blocked): the cycle starts over. */
+    if (!in->fire) { f->state = AIF_NONE; f->held = 0; return 0; }
     int next = -1;
     switch (f->state) {
     case AIF_NONE: next = AIF_HOLDING; break;
@@ -189,20 +214,21 @@ static inline int ai_fire_step(ai_fire_t *f, const ai_fire_in_t *in, uint32_t *r
         else if (next == AIF_BURSTING) aif_start_burst(f, in, rng);
         else aif_start_pause(f, in, rng);
         f->state = (uint8_t)next;
+        f->held = 0;   /* a new state: a trigger that was down is up, a new burst presses it */
     }
     if (f->state != AIF_BURSTING) return 0;
-    float origin[3] = { f->initial[0], f->initial[1], f->initial[2] };
-    for (int k = 0; k < 3; k++) {   /* :2169-2211 point_from_line3d with the variant's own fractions */
-        origin[k] += (in->target[k] - f->initial[k]) * p->target_track_fraction;
-        origin[k] += in->target_velocity[k] * in->lead_ticks * p->target_lead_fraction;
-    }
-    for (int k = 0; k < 3; k++) {
-        f->relative[k] += f->adjust[k];
-        aim[k] = origin[k] + f->relative[k];
-    }
+    aif_aim(f, in, p, aim);
     if (clear && !clear(user, aim)) {
         if (f->timer < 32000) f->timer++;   /* :2339 blocked: the burst waits */
+        f->held = 0;                        /* actors.c:2149 a blocked line clears the primary trigger */
         return 0;
+    }
+    if (in->charge_ticks) {   /* the charge cycle: a shot every charge + 1 + interval ticks the trigger stays down, none on the first press */
+        unsigned period = in->charge_ticks + 1u + (in->min_interval > 1u ? in->min_interval : 1u);
+        if (period > 255u) period = 255u;
+        if (++f->held < period) return 0;
+        f->held = 0;
+        return 1;
     }
     if (f->trigger_delay != 0) return 0;
     unsigned interval = in->min_interval;

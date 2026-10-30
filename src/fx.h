@@ -54,6 +54,8 @@ typedef struct {
     float radius, rot;       /* half-size wu, random yaw about the normal */
     float age, life, decay;  /* seconds; OpenCE fades intensity while remaining < decay_time */
     uint8_t live;
+    uint8_t blood;           /* 0 the plasma-burn scorch; 1 a body hit's blood splat (fx_blood_decal): rgb tints it, level.c draws it alpha blended */
+    uint8_t rgb[3];
 } fx_decal_t;
 
 typedef struct {
@@ -93,15 +95,24 @@ void fx_trail(fx_t *fx, const float pos[3]);
 void fx_weapon_vent(fx_t *fx, const float pos[3]);
 /* Grenade / rocket blast: flash, fireball puffs, smoke, large scorch. radius in wu. */
 void fx_explosion(fx_t *fx, const float pos[3], float radius);
-/* decal 0: no scorch (a hit on a vehicle hull: OpenCE decals.c decal_new tests only structure + media, never objects, so nothing may hang in the air). */
+/* decal 0: no scorch (a hit on a vehicle hull, a door/machine panel or scenery (fx_scorch_on_structure): OpenCE decals.c decal_new tests only structure + media, never objects, so nothing may hang in the air). */
 void fx_impact_ex(fx_t *fx, const float pos[3], const float normal[3], int decal);
 void fx_explosion_ex(fx_t *fx, const float pos[3], float radius, int decal);
+/* A needler needle's detonation with no super combine (OpenCE `needle detonate`, fx.c fx_needle_detonate): flash, 5-8 spike debris, smoke, scorch when decal. */
+void fx_needle_detonate(fx_t *fx, const float pos[3], const float normal[3], int decal);   /* normal: the surface's, for the scorch (up on the floor) */
 /* One drifting grey smoke puff of about `radius` wu (53 VF1: the smoke of a badly damaged vehicle, the cheap stand-in of OpenCE's `partial damage` effect). */
 void fx_smoke_plume(fx_t *fx, const float pos[3], float radius);
 /* A plasma bolt's impact (53 VF2b, the cheap stand-in of its material effects): an additive flash and a few sparks thrown off the surface along `normal`, in the bolt's colour (r g b 0..1). */
 void fx_plasma_impact(fx_t *fx, const float pos[3], const float normal[3], float r, float g, float b);
 /* One plasma-burn scorch on a hit surface. radius is half-size in wu. */
 void fx_decal(fx_t *fx, const float pos[3], const float normal[3], float radius);
+/* A body hit's blood (GP_EVENT_BODY_IMPACT, the struck material's response effect: weapons.bin wpn_spatter_t). rgb 0..1 the species colour.
+ * Bursts: `bursts` short mists of radius burst_radius at the hit; trails: `trails` drops thrown along `dir` at trail_speed, falling, trail_life s.
+ * Every particle is a ring slot, so they count toward the PARTICLES cap (fx_set_cap); trails are held to cap / 8 so one hit never empties the ring. */
+void fx_blood_spatter(fx_t *fx, const float pos[3], const float dir[3], const float rgb[3], unsigned bursts, float burst_radius,
+                      unsigned trails, float trail_radius, float trail_speed, float trail_life);
+/* A blood splat on the structure: the same ring, cap, life and decay as fx_decal (one pool for every decal), tinted rgb 0..1. */
+void fx_blood_decal(fx_t *fx, const float pos[3], const float normal[3], float radius, const float rgb[3]);
 
 /* bitmaps.pak tag of a sheet, and the sprite rectangle (u0, v0, u1, v1) of a variant inside it. */
 uint32_t fx_sheet_tag(unsigned sheet);

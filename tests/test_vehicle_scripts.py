@@ -390,6 +390,7 @@ HARNESS = PREFIX.replace("static void vehicle_riders_frame(void) {}   /* P-B5: t
     + "#define BOARD_FLOOR_LIFT 3.0f   /* level.c: the same value */\n" \
     + "static unsigned forgotten[16]; static int forgotten_count;\n" \
     + "__attribute__((weak)) void gameplay_forget_actor(gameplay_t *g, uint32_t id) { (void)g; if (forgotten_count < 16) forgotten[forgotten_count++] = id; }   /* gameplay.c is not linked */\n" \
+    + "static void forget_actor(uint32_t id) { gameplay_forget_actor(&gameplay, id); }   /* level.c forget_actor: FRAME FAR drops the row's key (tests/test_frame_far.py), then this */\n" \
     + "__attribute__((weak)) int ai_member(const ai_state_t *s, uint32_t index, uint32_t ref) { (void)s; return index < campaign.spawn_count && campaign_spawn_matches(&campaign.spawns[index], ref); }   /* ai.c is not linked: the plain squad match */\n" \
     + "__attribute__((weak)) void ai_set_boarding(ai_state_t *s, uint32_t spawn, int on) { if (on) s->unit[spawn].flags |= AI_U_BOARD; else s->unit[spawn].flags &= (uint8_t)~AI_U_BOARD; }\n" \
     + "__attribute__((weak)) int ai_unit_held(const ai_state_t *s, uint32_t spawn) { (void)s; (void)spawn; return 0; }   /* 9c P3: ai.c is not linked; tests/ai_test.c covers the real ones */\n" \

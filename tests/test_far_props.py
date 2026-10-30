@@ -1,4 +1,4 @@
-"""FAR PROPS (VIDEO > WORLD, user 2026-10-29, default OFF): the XFAR far-far trees and rocks are optional in the campaign; OUTPOST / FIREFIGHT always run XFAR
+"""FAR PROPS (VIDEO > WORLD, user 2026-10-29, default ON in all four presets): the XFAR far-far trees and rocks are optional in the campaign; OUTPOST / FIREFIGHT always run XFAR
 (user ruling 2026-10-28). Source pins for the gate and the stored bit."""
 import unittest
 from pathlib import Path
@@ -36,7 +36,8 @@ class FarPropsTests(unittest.TestCase):
     def test_stored_bit_and_default(self):
         settings = read("settings.c")
         self.assertIn("(m->video.far_props != 0) << 1", settings)
-        self.assertIn("m->video.far_props = version >= 39 ? (data[VIDEO_MORE_AT + 15] >> 1) & 1 : 0;", settings)
+        self.assertIn("m->video.far_props = version >= 40 ? (data[VIDEO_MORE_AT + 15] >> 1) & 1 : 1;", settings)
+        self.assertIn("#define VERSION 40", settings)   # v40 (user 2026-10-29): a v39 save, written when every preset was OFF, loads ON once
         menu = read("menu.c")
         self.assertIn("VROW_OBJECT_DISTANCE, VROW_FAR_PROPS", menu)
         self.assertIn("v->far_props == p->far_props", menu)
@@ -46,6 +47,14 @@ class FarPropsTests(unittest.TestCase):
         draw = read("menu_draw.c")
         self.assertIn('*label = "FAR PROPS"', draw)
         self.assertIn("OUTPOST and FIREFIGHT always show them", draw)
+
+    def test_docs_say_on_in_every_preset(self):
+        docs = Path(__file__).resolve().parents[1] / "docs"
+        controls = (docs / "CONTROLS.md").read_text(encoding="utf-8")
+        self.assertIn("| Far props | ON | ON | ON | ON |", controls)
+        self.assertNotIn("| Far props | OFF |", controls)
+        self.assertIn("ON (default, new installs) / OFF", controls)
+        self.assertIn("only a v40 save is read, a v39 or older save takes the default ON", controls)
 
 
 if __name__ == "__main__":

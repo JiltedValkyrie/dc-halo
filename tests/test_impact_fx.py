@@ -37,5 +37,65 @@ class Wiring(unittest.TestCase):
         self.assertIn("void fx_plasma_impact(fx_t *fx, const float pos[3], const float normal[3], float r, float g, float b);", (ROOT / "src/fx.h").read_text(encoding="utf8"))
 
 
+def _body(src, start, end):
+    """The text of one C function: from its header to the next top-level function's header."""
+    i = src.index(start)
+    return src[i:src.index(end, i + len(start))]
+
+
+class BodyImpactWiring(unittest.TestCase):
+    """GP_EVENT_BODY_IMPACT (the blood of a body hit, gameplay.c emit_body_impact -> level.c body_impact_fx), pinned as source: the decal ray is
+    structure only, the splat and the spatter go to the fx pool, and draw_decals draws the scorches then the blood in two passes."""
+
+    def test_combat_event_dispatches_the_body_impact(self):
+        level = (ROOT / "src/level.c").read_text(encoding="utf8")
+        self.assertIn("if(kind==GP_EVENT_BODY_IMPACT) { body_impact_fx(id,pos,target);return; }", level)
+
+    def test_body_impact_fx_traces_structure_only(self):
+        level = (ROOT / "src/level.c").read_text(encoding="utf8")
+        fx = _body(level, "static void body_impact_fx(", "static void combat_event(")
+        self.assertIn("coll_trace_vision(pos,to,&t);", fx)   # the BSP's solid hull: no placed scenery, no doors (CE decals.c:2305-2328 structure)
+        self.assertNotIn("coll_trace(", fx)                    # coll_trace would sweep the objcoll hook too
+        self.assertIn("fx_blood_decal(&fx_pool,at,t.normal,sp->decal_radius,rgb);", fx)
+        self.assertIn("fx_blood_spatter(&fx_pool,pos,dir,rgb,sp->burst_count", fx)
+        self.assertIn("shz_vec3_reflect(vdir,vn)", fx)         # the marker math on SH4ZAM (CE projectiles.c reflect_vector3d)
+        self.assertIn("if(frame_count>=4) return;", fx)        # at most 4 hits a frame
+        self.assertIn("dx*dx+dy*dy+dz*dz<=25.0f*25.0f", fx)    # particles within 25 wu
+
+    def test_draw_decals_two_passes_one_header_switch(self):
+        level = (ROOT / "src/level.c").read_text(encoding="utf8")
+        draw = _body(level, "static void draw_decals(void) {", "/* ---- object shadows")
+        self.assertIn("for (int pass = 0; pass < 2; pass++)", draw)   # the scorches, then the blood
+        self.assertIn("if (!d->live || d->blood != pass || !(pass ? blood_ok : scorch_ok))", draw)
+        self.assertIn("verts_left > 12; i++) {", draw)                   # the vertex budget gate is kept
+        self.assertIn("pvr_prim(&fx_hdr[d->blood ? FX_SHEET_SMOKE : FX_SHEET_DECAL][0], sizeof(fx_hdr[0][0]));", draw)
+        self.assertIn("argb = (uint32_t)(fade * 255.0f + 0.5f) << 24", draw)   # the splat is alpha blended, not the double multiply
+
+    def test_chief_armour_bleeds_red(self):
+        """Halo: DCE DEPARTURE (her ruling 2026-10-29): the Chief's armour (MAT_CYBORG_ARMOR 21, the player's body material) takes the human red
+        default, not the pale peach its tag's tint gives (weapons.bin row, tests/test_weapons.py). The override is by material, in the engine."""
+        level = (ROOT / "src/level.c").read_text(encoding="utf8")
+        fx = _body(level, "static void body_impact_fx(", "static void combat_event(")
+        self.assertIn("Halo: DCE DEPARTURE (her ruling 2026-10-29): the Chief's armour bleeds red, the tag's tint is pale peach", fx)
+        self.assertIn("if(sp->tint565 && (id>>14&63u)!=21u)", fx)   # the tag's tint is used for every material but the armour
+        self.assertIn("float rgb[3]={0.424f,0.082f,0.09f};", fx)     # the human red default (tint 0)
+        gp = (ROOT / "src/gameplay.c").read_text(encoding="utf8")
+        self.assertIn("MAT_CYBORG_ARMOR = 21", gp)                   # the material the override names
+
+    def test_splat_follows_the_row_without_a_deca_count(self):
+        """The v11 row keeps the first decal part only (no count): one splat per hit, drawn when the reach is not zero and the marker is not none."""
+        level = (ROOT / "src/level.c").read_text(encoding="utf8")
+        fx = _body(level, "static void body_impact_fx(", "static void combat_event(")
+        self.assertNotIn("decal_count", fx)
+        self.assertIn("if(sp->decal_reach<=0.0f) return;", fx)
+        self.assertIn("if(sp->decal_marker==WPN_MARK_NONE) return;", fx)
+
+    def test_emit_body_impact_has_no_grenade_exception(self):
+        gp = (ROOT / "src/gameplay.c").read_text(encoding="utf8")
+        emit = _body(gp, "static void emit_body_impact(", "void gameplay_impact_normal(")
+        self.assertIn("if (!d || def >= 8192u || material >= WPN_MATERIALS) return;", emit)   # projectiles.c:1731-1763: every projectile
+        self.assertNotIn("WPN_RENDER_GRENADE", emit)
+
+
 if __name__ == "__main__":
     unittest.main()

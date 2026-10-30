@@ -434,6 +434,14 @@ class SourceTimesGitTests(unittest.TestCase):
 
 
 class BuildWiringTests(unittest.TestCase):
+    def test_bsp_shader_rules_mark_models_and_bitmaps_stale(self):
+        """convert_bsp.base_map (shader -> base bitmap + blend kind) feeds convert_models.py and convert_bitmaps.py: a change to it (the bridge
+        additive flow fix) must make both bakes stale."""
+        for step in ("models", "bitmaps"):
+            self.assertIn("tools/assets/convert_bsp.py", vbi.STEP_SOURCES[step])
+        self.assertIn("import convert_bsp as cb", (ROOT / "tools/assets/convert_models.py").read_text(encoding="utf-8"))
+        self.assertIn("import convert_bsp as cbsp", (ROOT / "tools/assets/convert_bitmaps.py").read_text(encoding="utf-8"))
+
     def test_make_disc_passes_the_image_name(self):
         text = (ROOT / "Makefile").read_text()
         rule = text[text.index("\ndisc:"):text.index("\ngallery:")]

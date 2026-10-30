@@ -9,6 +9,10 @@ PLAYABLE = True
 STRICT = False
 PRUNE_UNUSED_GLOBALS = True
 VEHICLES = False
+# Halo: DCE DEPARTURE (her decision 2026-10-29): c20's door_mainshaft stays walkable. OpenCE collides every machine's coll tag (the tag-name door rule of convert_campaign.machine_collides
+# would too), but this door opens by turning a 1.4 wu square plug 90 degrees in place: its footprint never opens, and the Dreamcast collider only follows a door's pose by position
+# (no passage can open), so it would be a permanent wall. Remaining difference: the closed shaft door does not block.
+NOT_COLLIDING_MACHINES = ("levels\\c20\\devices\\door_mainshaft\\door_mainshaft",)
 FLAGS = 0
 # OpenCE encounters.c:2158 encounter_create places min_count actors (Easy, Normal), the average (Hard) or max_count (Impossible): a squad whose counts are both 0 places nothing (as b40).
 OPENCE_ZERO_COUNT = True

@@ -206,7 +206,15 @@ def steps(name):
     import campaign_maps
     module = campaign_maps.load(name)
     if module is not None and name != FULL_CAMPAIGN and campaign_maps.cinematic_scenes(module):   # baked cutscenes (d40 x70): after the package (inventory, scripts) and the models / anims
+        order = list(table)
         table["cinematics"] = [T + "build_cinematics.py", *m]
+        # before "aivox": build_cinematics reads the campaign package (inventory, scripts, the vehicle recordings, runtime_audit) and aivox.scripted_sound_tags reads cinematics.bin
+        # and adds the scenes' sound tags only when the file exists when it runs. So the campaign steps and cinematics move in front of aivox (as A10_STEPS), keeping their order.
+        group = [k for k in ("campaign", "vehicle-paths", "campaign-runtime") if k in order] + ["cinematics"]
+        order = [k for k in order if k not in group]
+        at = order.index("aivox") if "aivox" in order else len(order)
+        order[at:at] = group
+        table = {k: table[k] for k in order}
     if name in FF_TERMINAL_MAPS:   # last: it appends to the tags, bitmaps and models steps' output (a later --only of one of them needs --only ff-terminal again)
         table["ff-terminal"] = [T + "ff_terminal_model.py", *m]
     if name == CREDITS_MAP:   # the credits roll's music (src/credits.h): the last campaign map ends on it

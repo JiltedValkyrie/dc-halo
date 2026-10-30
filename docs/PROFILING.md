@@ -84,7 +84,8 @@ a frame time graph, tabs). Diagnostic only, no gameplay change: it reads `frame_
   holds); a row per phase with avg over 120, avg over the long window, p95, max (coloured from 33 ms) and a share of frame bar (share = avg 120 over the frame's avg 120); the Frame row; "overlay N ms
   (excluded)"; a graph of the last 240 frames (2 px a frame, newest right) with guides at 16.7 / 33.3 / 66.7 ms (60, 30, 15 fps), bars green / yellow / orange / red by the budget they fit.
 - Phases (ours, each sums frame_profile jobs, exclusive so the rows add up to the frame): Audio, Input (controls_dc_poll + controls_eval), AI + gameplay (ai_frame, gameplay_update, carrier burst),
-  Script + actors (campaign / firefight / cinematic scripts, populate and sync of actors), Collision + physics (player move, devices, vehicles, actor settle), Animation + skin (every pose_*,
+  Script + actors (campaign / firefight / cinematic scripts, populate and sync of actors), Collision + physics (player move, devices, vehicles, actor settle, and every actor step, AI body probe,
+  body slide and world / sight trace, which switch to it from inside AI + gameplay: the PHYSDIAG line below splits it), Animation + skin (every pose_*,
   viewmodel_update), Texture upload, Pre-draw (cull) (set_camera, compute_visibility, chunk order: everything in render_world before the first wait), World draw (BSP: the chunk loop of draw_list),
   Detail passes (lightmap layer, scenery and BSP detail, reflections, self illumination, planar fog), Model draw (first person rig, draw_models opaque and translucent), Particles + FX (fx_update,
   draw_fx, projectiles, decals, weapon effects, attachments), Shadows (draw_shadows, draw_shadow_volumes: were inside FX), HUD / UI build (hud_game and the frame's HUD calls), PVR submit
@@ -112,6 +113,24 @@ What a slow frame spent, so a slow a30_a / d20 frame points at one cause. The se
 - **DETAIL store failed N (pool held / none)**: the a008d35 row, also on Report.
 - Cost: the timers run only while this tab is shown (not frozen, not paused): two timer reads a chunk and two a detail store, inside the BSP phase it measures. On every other tab and value
   nothing is timed; the integer counts (stores, tries, packs) are a few increments a frame.
+
+## PHYSDIAG: the Collision + physics phase by caller (2026-10-29)
+
+A serial line every 120 frames at DEBUG INFO VERBOSE or higher (or an image built with `-DCAMDIAG=1`), next to the `CAMDIAG tick` lines. Diagnostic only, no gameplay change; code:
+`src/phys_split.h` (exclusive parts like frame_profile.h, host test `tests/phys_split_test.c`), `level.c physdiag_frame` and the `PHYS_JOB` / `PHYS_ENTER` sites.
+
+    PHYSDIAG map <id> cinema <0|1> frames 120 ms/frame <T>: plyr <ms>/<n> dev <ms>/<n> veh <ms>/<n> settle <ms>/<n> walk <ms>/<n> move <ms>/<n> probe <ms>/<n> corpse <ms>/<n> trace <ms>/<n> sight <ms>/<n>
+
+- Each part is `ms per frame / entries per frame`, averaged over the 120 frames; `ms/frame` is their sum (the Collision + physics row of the Frame tab, give or take the timer reads).
+  A trace made inside a mover step counts once, under the trace (nested parts suspend their caller).
+  `<n>` counts every entry into the part from another one, and the return into a caller after a nested part is an entry too: a walk step with two traces inside it
+  counts 3 walk and 2 trace entries. So a caller's `n` is its calls plus the nested parts it ran, not its calls alone.
+- Parts: **plyr** the player's body (mover step, fallback slide, fall trace); **dev** devices_update; **veh** vehicles_frame (physics, vehicle AI, riders, guns, run-over); **settle** the
+  gravity ticks of airborne actors that did not walk; **walk** an actor's walking step on the OpenCE mover (actor_move_slot); **move** the stateless move (actor_move); **probe** the AI's body
+  probes (ai_body_trace_for: the corner skip of a new waypoint, a firing position's reach, the stuck detour; up to 72 mover calls each); **corpse** a body's root motion slide; **trace**
+  world_trace / _n / _m (projectiles, shots, melee, explosions, pickups); **sight** the AI line of sight after the PVS gate.
+- Read with the Report rows TRACE (call counts) and SIM ... MOVE (mover steps, probes, mover microseconds).
+- Cost: two timer reads per site that already had them; none added to a frame without physics. The window restarts with each level or cutscene.
 
 ## DEBUG INFO KOS: the KOS panel (2026-10-25, its own value 2026-10-26)
 
@@ -195,7 +214,7 @@ cinematics; old cinematic `worst 0ms` came from gameplay-only accounting. Loadin
 stalls remain visible. Initial incomplete frame excluded. GPU work overlaps CPU
 work and is not added to these buckets. DRAW row counts current-frame chunks, detail layer
 draws (`frame_detail_chunks`: one per chunk per layer, so up to two per chunk), `chief`
-(TR list vertices the Chief's and his hands' detail layer sent, `draw_hero_detail`; 0 = ARMOUR DETAIL off or no
+(TR list vertices the Chief's and the first person hands' detail layers sent, `draw_hero_detail`; 0 = ARMOUR DETAIL off or no
 eligible layer, e.g. an old models.pak), transformed vertices, submitted vertices and exhausted lists. Detail draws reuse
 the base pass positions and do not add to transformed; the detail pass never
 counts as list-full; processed geometry can

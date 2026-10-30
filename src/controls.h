@@ -133,12 +133,14 @@ int controls_actions_share_input(const controls_map_t *map, int a, int b);
 /* The same actions read for a seated player (vehicles spec D10, docs/CONTROLS.md "In a vehicle"): the physical controls keep their meaning, the
  * actions that drive a unit on foot become the driver's. Forward minus back is the throttle (-1..1, analog on a stick, +-1 on a button or key),
  * the strafe pair the slide (the Warthog has none), the look pair and the look vector turn the facing, jump is the handbrake (_unit_control_jump_bit),
- * crouch is passed on. The action button exits (a press; it enters on foot). Fire, grenade, melee, zoom and the two switches do nothing. */
+ * crouch is passed on. The action button exits (a press; it enters on foot). Zoom is the horn (Halo: DCE DEPARTURE, no CE source): held, and not
+ * while fire is held (LT with RT is the debug chord). Grenade, melee and the two switches do nothing. */
 typedef struct {
     float throttle, strafe;       /* -1..1; strafe positive LEFT, as OpenCE's throttle.j (input_abstraction.c :643-651; the Ghost slides along +left) */
     float look_yaw, look_pitch;   /* -1..1, right and up positive; the same values the on-foot look reads */
     int brake, crouch;            /* held */
     int action_pressed;           /* the action button went down this frame */
+    int horn;                     /* the horn (ZOOM held, FIRE not held); the driver's seat and the Warthog decide in level.c */
 } controls_vehicle_t;
 void controls_vehicle_map(const controls_out_t *co, controls_vehicle_t *out);
 

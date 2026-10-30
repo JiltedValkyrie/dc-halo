@@ -455,6 +455,7 @@ void controls_vehicle_map(const controls_out_t *co, controls_vehicle_t *out) {
     out->brake = (int)((co->held >> ACT_JUMP) & 1u);
     out->crouch = (int)((co->held >> ACT_CROUCH) & 1u);
     out->action_pressed = (int)((co->pressed >> ACT_RELOAD) & 1u);
+    out->horn = (int)((co->held >> ACT_ZOOM) & 1u) && !((co->held >> ACT_FIRE) & 1u);   /* Halo: DCE DEPARTURE (no CE source): the horn, LT / Z held; RT held is the debug chord */
 }
 
 void controls_bind(controls_map_t *map, int action, int slot, unsigned input) {

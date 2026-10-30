@@ -156,7 +156,7 @@ completeness, not new behaviour.
   scanning every portal of the BSP per visit (same visit order, same result; `tests/portal_adj_test.c` checks it against the scan), and
   loads XMTRX once per visit instead of once per portal. Without adjacency (allocation failure) rectangles stay off, so everything in the
   PVS draws.
-- **Budget overrun**: unchanged. A stopped walk keeps the conservative all-on fallback. Boot A read `CULL ovf 0` in every shot with 6-8
+- **Budget overrun**: superseded 2026-10-29 (F1 below). A stopped walk no longer turns rectangles off for the frame. Boot A read `CULL ovf 0` in every shot with 6-8
   walks per frame, so `PORTAL_WALK_MAX` (4096) stays.
 - **Near-plane rectangles: not done (departure from the plan, with the reason).** The plan clips a straddling portal or chunk box to
   z = near_z and projects the rest. A ray in the view frustum that passes through the part of a portal nearer than near_z in depth
@@ -262,3 +262,73 @@ Dreamcast DEPARTURE from OpenCE. Reason, difference and wiring below; the number
   a10 data through a shared build of the same header: cryo exits gated, no blast, jeff tube or glass door ever gated, the start view replay, **zero differing pixels at both start poses at
   two resolutions (128x96, 96x72)**, and near five doors the plain gate changes the picture and the leak rule does not; the replay's plane side agrees with the header's), `tests/test_level_regressions.py`
   (the real `portal_walk` / `compute_visibility` with a gated portal), `tests/bsp_replay.py` (the Python replay and the ray tracer).
+
+## One frame budget: FRAME FAR, draw distance, detail distance (her requests B/C/D, 2026-10-29)
+
+Halo: DCE DEPARTURE. Constraint: SH-4 vertex and PVR fill cost per frame. Adaptation: one controller (`src/dyndist.h`, applied by `level.c dd_frame`) over three port-only knobs instead of two that fought (FRAME FAR's own per-frame rule and the draw distance EMA). Remaining difference: OpenCE draws the full PVS, picks a model's LOD by its size on screen (`models.c:1046-1051`) and detail maps by mip; none of the stages has an OpenCE equivalent.
+
+- Down: S1 FRAME FAR (OBJECT DETAIL DYNAMIC; its own controller `src/framefar.h`: step 0 (her ruling 2026-10-29) sheds the first person hands' armour detail pass (`hands_shed` -> `dyndist_s1_shed`, `level.c draw_hero_detail` skipped while `dyndist_s1_active`) on the first slow decision, before any character, and only while that pass is drawn: with ARMOUR DETAIL off, the arms hidden (a vehicle seat, zoomed, FIREFIGHT's third person) or no detail map there is nothing to shed, so the characters go first, saturation does not wait on it and there is no restore step for it (`framefar_step` `hands_drawn`, fed from `level.c fp_arms_detail_pass`); the shed reaches the draw only in campaign play (`frame_far_hands_live`: cleared with OBJECT DETAIL not DYNAMIC, in FIREFIGHT / OUTPOST, paused, in a cutscene or the viewer); then one character a step on the frame's work, the arms last; a sticky far set keyed per character (a static placement's index, a live actor's id, a body's actor and slot; reset at every level load and BSP switch, a gone actor or body leaves the set at once), restores only with headroom over their cost + 1.5 ms, in reverse: the arms first, then the characters, the hand detail LAST (once the far set is empty; its cost `FF_HANDS_COST_US` = `FF_HANDS_TRIS` 990 x 1.75 us, a model number the draw side owns); reports `frame_far_sat`, which now also needs the hand detail shed. Trade-off: it misses slightly more vblanks than the old per-frame rule, about 1-2 % of frames in the `tests/framefar_test.c` replay (18 and 33 of 1800 against 0 and 2), for 10x fewer near/far flips) -> S2 draw distance (DRAW DISTANCE DYNAMIC, only after S1 has been saturated 0.5 s; floor 30 %, 50 % in any vehicle seat) -> S3 detail distance (rides on DRAW DISTANCE DYNAMIC; only with S2 at its floor or pinned; steps `video_detail_distance` down to 3 wu, never OFF because detail textures upload at load only when the distance is above 0; the live `detail_far` slides 4 wu/s so the fade edge moves).
+- Inside S1 the first-person hands' armour detail pass (`draw_hero_detail`) is the first thing shed and the last given back (her ruling 2026-10-29): level.c reports `dyndist_s1_shed` (pending FRAME FAR step 0: nothing reports it yet, so the hands never drop), and the hand pass is skipped while `dyndist_s1_active()` (OBJECT DETAIL DYNAMIC and S1 has shed). Departure: OpenCE draws the hands' detail whenever the hands are drawn; constraint: SH-4 vertex cost (about 990 triangles a frame); remaining difference: the pass is missing only while the frame is over budget.
+- Up in reverse: S3, then S2, then S1 (`dyndist_s1_may_recover`: FRAME FAR gives the arms, a character or the hand detail back only with S2 at 100 % and S3 at the chosen value).
+- `dyndist_s1_active` has no hysteresis of its own (`s1_on && s1_shed`): the hand pass inherits FRAME FAR's (0.25 s over 31 ms before a drop, 0.25 s between steps, 4 to 16 s of headroom before a restore with back-off, 30 s calm resets it) and `dyndist_s1_may_recover` (no S1 restore until S2 and S3 are at their top); step 0 is one of those steps, the first down and the last up.
+- Shared hysteresis as before: EMA 0.35 s, down after 0.5 s over 33 ms, up after 4 s under 29 ms (doubling to 16 s after a step down, reset after 30 s calm), no step while a lerp walks, frames over 100 ms ignored, held in cutscenes / pause / the viewer.
+- Underground: a per-map table of trigger volumes (`level.c ug_rows`), tested on `cam` with `campaign_contains`, pins S2 at 90 % (an ENTER volume latches; an EXIT volume, a BSP change or a checkpoint revert clears). Keying on the camera cluster's sky alone was rejected: a10a/c/d/f, c20 and c10 interiors have no sky cluster at all and would lose DYNAMIC where it helps most. Only a30 has a row; its volumes were classified against the built BSPs' cluster sky, 216 points a volume (ENTER wholly under the roof; EXIT the open mouths, every point in a sky cluster except 4 of `cave_entrance_fat`'s at its edge, against 73 in the sky; `tests/test_dyndist.py`). VERBOSE `DYNDIST ... underground= sky=` shows the latch and the camera cluster's sky so a boot can confirm the latch matches the roof.
+
+## Pickups twice as far (her ask 2026-10-29; not booted)
+
+Halo: DCE DEPARTURE. OpenCE has no object draw distance for any object type, items included: `render/render_objects.c` `find_rendered_objects` takes what
+`structure_visibility_find_objects` returns (PVS + per-cluster frustum) and `render_object_list` draws it; the only size cull is `models/models.c:991` `render_model`
+(`detail_cutoff_pixels[0]`). The port's rule before: campaign pickups (`.pl` kinds 3 equipment / 4 weapon, not a card, no editor cull, not in a cutscene) faded out at
+`MODEL_FAR` = 15 wu x DRAW DISTANCE (4.5 wu at 30 %), not OBJECT DISTANCE, and DYNAMIC's S2 shrank it further. Now `level.c pickup_reach` =
+min(`PICKUP_REACH_CAP` 50, `PICKUP_REACH_SCALE` 2 x max(`pickup_far_static`, live `model_far`)); `pickup_far_static` is the MODEL_FAR of the menu's DRAW DISTANCE
+(`video_apply_options`; DYNAMIC: its 90 % start), so S2 (floor 30 %, vehicle 50 %) and the underground hold never pull it under the doubled static value: 9 wu at 30 %,
+27 wu on DYNAMIC, 30 wu at 100 %; the cap is not reached. The clip fog (`atmofog_table_clipped`, opaque at 0.9 x clip) does not hide it: `map_far` >= 90
+(`export_map_info.py`), so at any fixed step the reach ends before the fog starts (0.6 x clip), and DYNAMIC's 30 % floor can clip at 27 wu (there the fog, opaque from
+24.3 wu, thins pickups past ~16 wu and hides those 24-27 wu out). A pickup outside every cluster (`draw_models`' half-MODEL_FAR rule, `level.c lone_far`) takes the
+same static floor: half of max(`pickup_far_static`, `model_far`). Unchanged: FIREFIGHT / OUTPOST pickups (`FF_PROP_REACH` 200, never culled by range), dropped weapons (`DROPPED_WEAPON_REACH` 60, `draw_held_cards`),
+card pickups (`CARD_FAR`), cutscenes. Cost (host count of `assets_build/*/bsp/*.pl`, kinds 3/4 within 15 vs 30 wu of any pickup, before PVS and frustum): most
+pickups lie in caches already inside 15 wu; the largest gains are a50_control +20 (12 -> 32), c10_interiorb +9, d40b +6, d40d +8 (117 -> 125 of 125), b30a / b40_a +3.
+Pickups are small meshes (the rifle's low LOD 36 triangles, the pistol's 40; per-model counts not measured) and the nearest-first object vertex budget drops the farthest first. Pins:
+`tests/test_pickup_reach.py`, `tests/test_object_distance.py` (harness: 2x, cap, DYNAMIC floor).
+
+## Cull leaks (2026-10-29: F1-F3, the C1 probe; F4 not changed; nothing booted)
+
+Source trace (OpenCE, `<OpenCE checkout>/source/structures/`): `structure_visibility_find_camera` (structure_visibility.c:363-380) keeps `render.leaf_index`
+when the camera is in no leaf; `structure_visibility_traverse_cluster` (:1745-1820) has no depth or visit cap (visited flags on the stack, neighbours filtered by PVS).
+OpenCE's only cluster limit is `MAXIMUM_RENDERED_CLUSTERS = 128` (`render/render.h:25`, the `rendered_clusters` array; `structure_visibility.c:1679` and `:1951`
+raise an error past it). The port has no such limit and does not need one for the walk; its own caps are below.
+
+- **F1, budget overrun, A1 fix** (level.c `portal_walk`, `compute_visibility`). `walk_open[]` marks a cluster entered and not returned normally. `walk_skipped[]` (A1)
+  marks a cluster whose walk was refused after the overrun (`portal_incomplete`): such a cluster may have finished with a narrow rectangle while a wider route into it
+  was never walked. On overrun (PORTAL_DEPTH 16 or PORTAL_WALK_MAX 4096) the rectangles of the finished walks are kept, and every PVS cluster the walk did not finish,
+  left open, or refused (`!has_rect || walk_open || walk_skipped`) takes the full screen. Rectangles stay on for the frame; the overrun still counts in CULL `ovf`.
+  Proof: `tests/test_visibility.py` `CullWalkRuntime.test_a1_...` (six clusters, depth 3: cluster 2 is whole). Before the A1 fix it stayed narrow (0.038 .. 0.075 x).
+- **Departures (the port's own caps).** PORTAL_DEPTH 16 and PORTAL_WALK_MAX 4096 are not OpenCE values; the explicit-stack walk was not written (no measurement of the
+  depth on the disc). An overrun is over-draw only, never a hide: the PVS clusters the walk did not reach take the whole screen, which OpenCE would not draw if no
+  portal reached them. Stated as a departure, not a fidelity claim.
+- **A3, degenerate portal.** A portal with fewer than three corners (no rectangle to project) is walked with the whole screen, not skipped. OpenCE's edge-on portals
+  (`|facing| < 0.1`, `portal_hull_from_portal` returns `_portal_hull_from_portal_degenerate`, `structure_visibility.c:953` and `:1782`) are traversed with the parent's
+  region, unclipped; the port has no facing test for a two-corner portal, so the whole screen is the conservative superset. Proof: `CullWalkRuntime.test_a3_...`.
+- **F2 / A4, door leak rule** (level.c `draw_models`, `door_gates_portal`). A leaked object (a gated door's leak rule, portal_door.h) skips the cluster test AND the
+  rectangle test, as before F2. The F2 narrowing (skip the cluster test only for objects reaching the gated portal's two clusters) was REVERTED (A4): a leaked prop whose
+  reach missed those clusters got the cluster test, so it could vanish when the door flipped (a pop). Pop-free wins; the cost is over-draw of the leaked props behind a
+  closed door. `door_gate_clusters` is removed. Pins: `tests/test_cull_leaks.py` `DoorLeakClusterTest`.
+- **F3 / A5, camera in no leaf** (level.c `compute_visibility`, `cam_home_last`, reset on BSP unload). The normal gameplay camera (`walk_mode`, not `cinema_mode`, not the
+  scripted camera `scam.on && scam.have`) keeps its last valid home cluster, as OpenCE `find_camera` does. Every other camera (the fly camera, a cutscene, a scripted
+  camera) in no leaf sees every cluster, as it did before F3. Before any valid leaf: every cluster. Proof: `tests/test_visibility.py` (`cinema_mode` case).
+- **F4, placements in no cluster: not changed.** Host count over `assets_build/*/placements.json` (each row against the leaves of each BSP it names): 264 of about 11.3k
+  placement/BSP pairs have cluster -1 (b40 89, c40 77, d40 28, a30 17, a50 18 of which 10 are machines or vehicles, a10 15, c10 8, d20 7, b30 4, c20 1). OpenCE draws none of
+  them; here a far one is dropped by the existing range rule and a near one still draws. Dropping them outright would hide legitimate machines and props, so the rule
+  stays until a boot shows which ones are really out of the world.
+- **C1, probe (OFF by default).** `c1_debug_line` (level.c, before `draw_models`) is compiled only with `-DHALO_CULL_PROBE` (host or SH-4 debug build; nothing
+  in the shipped build). It prints, for each placement of model tag 2639 (scenery c_storage) that passes the reach, cluster and rectangle tests, one serial line per
+  30 ticks: `C1 pl <k> cluster <c> reach <8 words> vis <0|1> leaked <0|1> has_cluster <0|1> rects <0|1> dist <wu>`. It also needs `show_stats == 2` (VERBOSE). The slot
+  table is 256 entries keyed by the placement index (the old 8-slot key printed every call when two placements shared a slot). Pins: `tests/test_cull_leaks.py`
+  `C1ProbeTest`.
+
+What to read on boot (VERBOSE): `CULL ovf` (overruns; rectangles now stay on, so a frame with ovf > 0 should still show `VIS clu` below `VIS pvs`); `VIS pvs` against
+`clu`; `portal_door_skips`; the `C1` lines for the c_storage placements near a wall or a door.
+
+Validation: `tests/test_cull_leaks.py` (source pins for F1-F3, A1-A6, C1); `tests/test_visibility.py` (runtime: the overlapping-rooms harness with the F3 and A5
+cases, `CullWalkRuntime` for A1 and A3); `tests/test_level_regressions.py` (runtime: the portal budget). Host gcc from MINGW_BIN (config/config.local); no gcc is an
+error, not a skip. The SH-4 compile of `src/level.c` is in the change log (see PERF_NOTES). Not booted.

@@ -107,12 +107,16 @@ else {
 $pin = Join-Path $root "assets_editable\dce-map-editor\project.json"
 if (-not $SkipProfileBake -and ($BakeOnly -or ($MakeArgs -contains "disc"))) {
     $mapBuilder = Join-Path $root "tools\assets\build_map.py"
-    if ($DryRun) { Write-Host "[dry run] <Windows Python> $mapBuilder --all --effort $BakeEffort" }
+    if ($DryRun) { Write-Host "[dry run] <Windows Python> $mapBuilder --all --effort $BakeEffort, then --map a10 (full when assets_build\a10 is missing, else --stage-only)" }
     else {
         & $py $mapBuilder --all --effort $BakeEffort
         if ($LASTEXITCODE -ne 0) { throw "Campaign map bake failed (exit $LASTEXITCODE)" }
-        & $py $mapBuilder --map a10 --stage-only
-        if ($LASTEXITCODE -ne 0) { throw "Disc staging after map bake failed (exit $LASTEXITCODE)" }
+        # a10 is the full campaign and is never part of --all (docs/BUILD.md step 7). A fresh checkout has no assets_build\a10 yet: bake it now,
+        # last and alone (it also stages the whole disc). With a10 already built it only restages, as before; --refresh-stale keeps it current.
+        if (Test-Path (Join-Path $root "assets_build\a10\campaign\a10.dccp")) { $a10Args = @("--map", "a10", "--stage-only"); $a10Why = "Disc staging after map bake" }
+        else { $a10Args = @("--map", "a10"); $a10Why = "a10 full campaign bake (first build in this checkout)"; Write-Host "a10 has not been built here yet: baking the full campaign (long)" }
+        & $py $mapBuilder @a10Args
+        if ($LASTEXITCODE -ne 0) { throw "$a10Why failed (exit $LASTEXITCODE)" }
     }
 }
 $legacyPin = Join-Path $root "assets_editable\cutscene-editor\project.json"   # pre-rename folder; the bake moves it once

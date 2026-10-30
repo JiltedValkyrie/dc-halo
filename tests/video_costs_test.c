@@ -26,7 +26,7 @@ int main(void) {
             video_cost_t c;
             CHECK(!video_cost_value(row, n, &c) && !video_cost_value(row, -1, &c));
         }
-    CHECK(listed == 17);   /* the rows with a figure; QUALITY, SCREEN SHAPE, HUD MARGIN, RESTORE DEFAULTS, CHEST MOTION, FLASHLIGHT, ARMOUR DETAIL have none */
+    CHECK(listed == 17);   /* the rows with a figure; QUALITY, SCREEN SHAPE, HUD MARGIN, RESTORE DEFAULTS, CHEST MOTION, FLASHLIGHT, FLASHLIGHT SENSITIVITY, ARMOUR DETAIL have none */
     { video_cost_t c; CHECK(!video_cost_value(VROW_AGE, 0, &c) && !video_cost_value(VROW_QUALITY, 0, &c) && !video_cost_value(VROW_FLASHLIGHT, 0, &c)); }
 
     /* the distance rows are their area rule */

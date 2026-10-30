@@ -2,8 +2,9 @@
  * map's weapon tags flattened). Pointer-free state may be copied for pause/checkpoints. Actor damage belongs to gameplay.c.
  * weapons.bin version 4 also carries the data the difficulty, AI fire and damage model reads (wpn_difficulty, wpn_ai_fire_t,
  * wpn_damage_def_t material modifiers, wpn_body_t collision bodies): the readers are at the end of this file; all of it is the
- * tags' numbers, resolved at export time. Version 6 (the current one) adds the vehicle weapons, their mounts and the charge / super
- * detonation sounds; any other version is refused (weapon_defs_load).
+ * tags' numbers, resolved at export time. Version 6 adds the vehicle weapons, their mounts and the charge / super detonation sounds.
+ * Version 11 (the current one) adds the spatter blocks (wpn_spatter_t, the blood of each impact effect, wpn_projectile_spatter). A version 10
+ * file still loads, without spatter; any other version is refused (weapon_defs_load).
  * OpenCE: items/weapons.c weapon_update :3016, weapon_trigger_begin_firing :2864, weapon_trigger_fire :2591,
  * weapon_trigger_can_fire_again :1935, weapon_magazine_start_reload :1713. */
 #ifndef WEAPON_H
@@ -45,6 +46,48 @@ enum { WPN_TRIGGER_IDLE, WPN_TRIGGER_CHARGING, WPN_TRIGGER_CHARGED, WPN_TRIGGER_
 enum { WPN_RENDER_BULLET, WPN_RENDER_BOLT, WPN_RENDER_MODEL, WPN_RENDER_GRENADE, WPN_RENDER_TRACER };
 /* wpn_response_t default / potential actions (items/projectiles.c :1591-1800) */
 enum { WPN_RESP_DISAPPEAR, WPN_RESP_DETONATE, WPN_RESP_REFLECT, WPN_RESP_OVERPENETRATE, WPN_RESP_ATTACH };
+
+/* ---- weapons.bin v11: spatter (the blood of an impact on a character) ---- */
+#define WPN_NO_SPATTER 0xFFu        /* a link: the material response's default / potential effect has no particle entry and no decal */
+#define WPN_NO_COLUMN 0xFFu         /* wpn_spatter_column: a material with no blood column (not a body material) */
+#define WPN_SPATTER_COLUMNS 13      /* the body materials with a blood column (weapon.c wpn_spatter_column; export_weapons.py SPATTER_COLUMN_MATERIALS) */
+#define WPN_MAX_SPATTER 128         /* distinct spatter rows per map (weapon.c MAX_SPATTER; export_weapons.py MAX_SPATTER; the largest shipped map, c40, has 84) */
+#define WPN_SPATTER_BURST_MAX 2     /* the exporter's caps on a row (export_weapons.py SPATTER_BURST_CAP, SPATTER_TRAIL_CAP) */
+#define WPN_SPATTER_TRAIL_MAX 12
+#define WPN_SPATTER_RADIUS_STEP 100.0f  /* the burst, trail and decal radius bytes are 1/100 wu */
+#define WPN_SPATTER_SPEED_STEP 20.0f    /* the trail speed byte is 1/20 wu/s */
+#define WPN_SPATTER_TIME_STEP 50.0f     /* the trail life byte is 1/50 s */
+#define WPN_SPATTER_REACH_STEP 50.0f    /* the decal reach byte is 1/50 wu */
+/* wpn_spatter_row_t.decal_marker: the location marker of the effect's first decal (OpenCE projectiles.c:330-337 marker names); WPN_MARK_NONE no decal */
+enum { WPN_MARK_INCIDENT, WPN_MARK_NEGATIVE_INCIDENT, WPN_MARK_GRAVITY, WPN_MARK_NORMAL, WPN_MARK_REFLECTION, WPN_MARK_NONE = 0xFF };
+
+/* weapons.bin v11 spatter row (tools/assets/export_weapons.py spatter_record), 12 bytes on disk and in the table: the blood an impact effect puts
+ * on a character, from the effe's particle entries (effects/effects.c :1706-1735 spawns them) and its decal part (OpenCE places decals on structure
+ * only, decals.c; the splat on a character is the port's own draw, sized by decal_radius and decal_reach). One per projectile x body column x
+ * (default, potential) effect, deduplicated after quantising; a link (WPN_NO_SPATTER: none) names it. The sizes are u8 steps (the constants above):
+ * the exporter raises past 255 (no shipped map reaches it: the largest radius is 2.19 wu, the largest trail speed 10.25 wu/s). Read with
+ * wpn_projectile_spatter, which decodes it into wpn_spatter_t. */
+typedef struct {
+    uint16_t tint565;        /* the blood colour, RGB565 (the largest max count among the non-white particle entries); 0xFFFF every entry white; 0: no particle entry, the engine's default */
+    uint8_t burst_count;     /* bursts and mists (max count 1 or 2): the sum of their max counts, at most WPN_SPATTER_BURST_MAX */
+    uint8_t trail_count;     /* engineer trails and bits: the largest max count above 2, at most WPN_SPATTER_TRAIL_MAX; 0 none */
+    uint8_t decal_marker;    /* WPN_MARK_*: the first deca part's location marker; WPN_MARK_NONE no decal (a marker that is not none draws one splat) */
+    uint8_t burst_radius;    /* wu / WPN_SPATTER_RADIUS_STEP: mean radius of the bursts; 0 none */
+    uint8_t trail_radius;    /* wu / WPN_SPATTER_RADIUS_STEP: the trail entry's mean radius */
+    uint8_t decal_radius;    /* wu / WPN_SPATTER_RADIUS_STEP: the first deca tag's mean radius x the part's mean radius modifier (effects/decals.c:1744) */
+    uint8_t trail_speed;     /* wu/s / WPN_SPATTER_SPEED_STEP: the trail entry's mean velocity */
+    uint8_t trail_life;      /* s / WPN_SPATTER_TIME_STEP: the trail particle tag's mean lifespan */
+    uint8_t decal_reach;     /* wu / WPN_SPATTER_REACH_STEP: the first deca part's velocity upper bound (the decal ray, decals.c:2305-2313) */
+    uint8_t pad;
+} wpn_spatter_row_t;
+
+/* wpn_projectile_spatter's decoded record: the row's counts, marker and tint as they are, the sizes in wu, wu/s and s. The accessor returns one
+ * static copy, overwritten by the next call. */
+typedef struct {
+    uint16_t tint565;
+    uint8_t burst_count, trail_count, decal_marker;
+    float burst_radius, trail_radius, trail_speed, trail_life, decal_radius, decal_reach;
+} wpn_spatter_t;
 
 /* ---- weapons.bin v4: difficulty, AI fire, damage materials, bodies ---- */
 #define WPN_DIFFICULTIES 4   /* easy, normal, hard, impossible: the matg difficulty columns (game_difficulty_level_get 0..3) */
@@ -417,6 +460,13 @@ const wpn_response_t *weapon_projectile_response(const wpn_projectile_def_t *p, 
 unsigned weapon_projectile_count(void);
 /* The loaded projectile and response blocks, as arrays (gameplay_set_projectile_defs); NULL and 0 until a weapons.bin loads. */
 void weapon_projectile_tables(const wpn_projectile_def_t **defs, unsigned *def_count, const wpn_response_t **responses, unsigned *response_count);
+/* The blood of material response `material` (0..WPN_MATERIALS-1) of projectile p, its default (potential == 0) or potential effect (weapons.bin
+ * v11), decoded into a static record that the next call overwrites. p must point into the loaded table (weapon_projectile). NULL: no record, a
+ * material with no blood column (wpn_spatter_column), p not from the table, a v10 file, or material out of range. */
+const wpn_spatter_t *wpn_projectile_spatter(const wpn_projectile_def_t *p, unsigned material, int potential);
+/* The blood column of a material response (0..WPN_SPATTER_COLUMNS-1): the body materials only (gameplay.c actor_material and the player's
+ * MAT_CYBORG_*); WPN_NO_COLUMN for any other material or one past WPN_MATERIALS. */
+unsigned wpn_spatter_column(unsigned material);
 int weapon_kind_for_tag(uint32_t weapon_tag);                        /* -1 when absent */
 
 /* ---- weapons.bin v4 readers. All bounds-checked; pointers are into the loaded table, nothing is copied. Until a weapons.bin loads

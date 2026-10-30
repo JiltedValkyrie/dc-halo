@@ -80,7 +80,18 @@ int main(void) {
     atmofog_table_clipped(&p, 0.0f, table, &far);
     CHECK(far == pfar && !memcmp(plain, table, sizeof(plain)), "clip 0 is the OpenCE table");
     atmofog_select(1, 2, a10_out, a10_in, &p);
-    CHECK(!atmofog_table_clipped(&p, 96.0f, table, &far), "no fog: no clip fog either");
+    CHECK(!atmofog_table_clipped(&p, 0.0f, table, &far), "no fog, no clip: no table");
+    /* the real no-fog clusters (a10 sky 0 / 1, c20 sky 0, d40 sky 4) carry a black fog colour: level.c update_fog passes clip 0 for them
+     * (fog_tinted), the ramp alone would fade rooms to black; the table below is for a tinted no-fog cluster */
+    CHECK(p.color[0] == 0.0f && p.color[1] == 0.0f && p.color[2] == 0.0f, "a10 space cluster: no fog, black colour");
+    /* no OpenCE fog but a clip (c20 outdoor, d40 sky 4): the ramp alone, so the cut is not a hard edge */
+    CHECK(atmofog_table_clipped(&p, 96.0f, table, &far) && far == 96.0f, "no fog: the clip ramp alone (far %g)", far);
+    for (unsigned i = 0; i < ATMOFOG_TABLE; i++) {
+        float z = atmofog_entry_depth(i, far);
+        CHECK(NEAR(table[i], atmofog_density_clipped(&p, 96.0f, z), 1e-6f), "no-fog ramp entry %d", i);
+        if (z <= 57.6f) CHECK(table[i] == 0.0f, "no-fog ramp: clear before 60%% of the clip (entry %d)", i);
+        if (z >= 86.4f) CHECK(table[i] == 1.0f, "no-fog ramp: solid from 90%% of the clip (entry %d)", i);
+    }
 
     /* smoothing (scenario.c:1511-1544): a first frame or a jump of 15 wu or more takes the target whole; a short move steps toward it */
     atmofog_state_t st;

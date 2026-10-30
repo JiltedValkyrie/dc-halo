@@ -320,14 +320,41 @@ class PlacedBodiesSourceTests(unittest.TestCase):
         self.assertIn("if(e.type==CAMP_OBJECT) {\n            apply_scripted_objects();", events)
 
     def test_placed_bodies_do_not_fade(self):
-        fade = re.search(r"^static float corpse_fade_alpha\(const corpse_t \*c\) \{.*?^\}", level_source(), re.M | re.S).group()
-        self.assertIn("c->is_player || c->placed", fade)
+        source = level_source()
+        fade = re.search(r"^static float corpse_fade_alpha\(const corpse_t \*c\) \{.*?^\}", source, re.M | re.S).group()
+        never = re.search(r"^static int corpse_never_fades\(const corpse_t \*c\) \{.*?^\}", source, re.M | re.S).group()
+        self.assertIn("c->is_player || c->placed", never)
+        self.assertIn("if (corpse_never_fades(c)) return 1.0f;", fade)   # the eviction fade (c->evicting) comes after it: a placed body, the player's and a hero never fade
+
+    def test_a_full_pool_fades_its_oldest_bodies_before_it_pops_one(self):
+        # her ruling 2026-10-29: eviction fades. corpse_tick starts the early fade (corpse.c corpse_pressure: fewer than 3 of 15 actor slots free, at most 4 at a time,
+        # never a hero / placed / player body), corpse_fade_alpha applies it with the normal fade (whichever is further on), and corpse_add takes a fading body's slot first
+        source = level_source()
+        self.assertIn("#define CORPSE_PRESSURE_FREE 3", source)
+        self.assertIn("#define CORPSE_PRESSURE_FADING 4", source)
+        self.assertIn("corpse_pressure(&corpse_pool, now, CORPSE_PRESSURE_FREE, CORPSE_PRESSURE_FADING, CORPSE_FADE_DELAY, CORPSE_FADE_TICKS, corpse_exempt_cb, NULL);", source)
+        fade = re.search(r"^static float corpse_fade_alpha\(const corpse_t \*c\) \{.*?^\}", source, re.M | re.S).group()
+        self.assertIn("corpse_fade_factor(c, gameplay.tick, CORPSE_FADE_DELAY, CORPSE_FADE_TICKS, CORPSE_EVICT_FADE_TICKS)", fade)   # the arithmetic (normal + early, lower wins) is host tested in corpse.c
+        self.assertLess(fade.index("corpse_never_fades(c)"), fade.index("corpse_fade_factor("))
+        corpse = (ROOT / "src/corpse.c").read_text(encoding="utf-8")
+        factor = re.search(r"^float corpse_fade_factor\(.*?^\}", corpse, re.M | re.S).group()
+        self.assertIn("if (c->evicting && tick > c->evict_tick) {", factor)
+        self.assertIn("if (early < alpha) alpha = early;", factor)
+        self.assertIn("if (fading >= 0) return fading;", corpse)
+        self.assertLess(corpse.index("if (fading >= 0) return fading;"), corpse.index("if (unseen >= 0) return unseen;"))
+
+    def test_a_dead_actor_with_no_death_clip_fades_instead_of_vanishing(self):
+        # the old death (no DCDA row: the idle pose rolled 90 degrees) is an actor placement; placement_veil fades it over its dying time, whether or not ENEMY HIDE is on
+        veil = re.search(r"^static float placement_veil\(const placement_t \*pl\) \{.*?^\}", level_source(), re.M | re.S).group()
+        self.assertIn("d->state == GP_DEAD && d->death_duration > 0.0f", veil)
+        self.assertIn("1.0f - d->death_age / d->death_duration", veil)
+        self.assertNotIn("if (!veil_on) return 1.0f;", veil)   # the dying fade does not depend on OBJECT DISTANCE
 
     def test_actor_destroy_is_chosen_before_the_ack_and_applied_after(self):
         events = re.search(r"^static int campaign_events\(float dt\) \{.*?^\}", level_source(), re.M | re.S).group()
         choose = events.index("campaign_nth_living_spawn(&campaign,e.arg,(uint32_t)e.value)")
         ack = events.index("campaign_ack(&campaign,e.id)", choose)
-        forget = events.index("gameplay_forget_actor(&gameplay,(uint32_t)destroy_id)")
+        forget = events.index("forget_actor((uint32_t)destroy_id)")   # level.c forget_actor: FRAME FAR's key, then gameplay_forget_actor
         self.assertLess(choose, ack)
         self.assertLess(ack, forget)
         self.assertIn("e.aux!=CAMP_ACTOR_DESTROY) apply_actor_op(&e)", events)   # the health / flag handler must not see a destroy

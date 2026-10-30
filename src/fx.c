@@ -1,4 +1,5 @@
 #include "fx.h"
+#include "fx_trail.h"
 
 #include <math.h>
 #include <string.h>
@@ -186,6 +187,17 @@ void fx_decal(fx_t *fx, const float pos[3], const float normal[3], float radius)
     d->live = 1;
 }
 
+void fx_blood_decal(fx_t *fx, const float pos[3], const float normal[3], float radius, const float rgb[3]) {
+    fx_decal(fx, pos, normal, radius);
+    unsigned cap = fx->decal_cap ? fx->decal_cap : 1;
+    if (cap > FX_DECAL_MAX)
+        cap = FX_DECAL_MAX;
+    fx_decal_t *d = &fx->d[(fx->decal_next + cap - 1) % cap];   /* the slot fx_decal just filled */
+    d->blood = 1;
+    for (int k = 0; k < 3; k++)
+        d->rgb[k] = (uint8_t)(fminf(fmaxf(rgb[k], 0.0f), 1.0f) * 255.0f + 0.5f);
+}
+
 void fx_impact(fx_t *fx, const float pos[3], const float normal[3]) {
     fx_impact_ex(fx, pos, normal, 1);
 }
@@ -207,8 +219,31 @@ void fx_impact_ex(fx_t *fx, const float pos[3], const float normal[3], int decal
     tint(s, 0.5f, 0.46f, 0.4f);
 }
 
+void fx_blood_spatter(fx_t *fx, const float pos[3], const float dir[3], const float rgb[3], unsigned bursts, float burst_radius,
+                      unsigned trails, float trail_radius, float trail_speed, float trail_life) {
+    const unsigned most = fx->cap / 8u;
+    if (trails > most)
+        trails = most;
+    for (unsigned i = 0; i < bursts; i++) {   /* the mists: OpenCE lifespans 0.16-0.34 s, no gravity */
+        fx_particle_t *p = spawn(fx, FX_SHEET_SMOKE, 0, pos, frange(fx, 0.16f, 0.34f), burst_radius * 0.6f, burst_radius);
+        cone(fx, dir, 0.4f, frange(fx, 0.05f, 0.2f), p->vel);
+        p->drag = 3.0f;
+        p->spin = frange(fx, -2.0f, 2.0f);
+        tint(p, rgb[0], rgb[1], rgb[2]);
+    }
+    for (unsigned i = 0; i < trails; i++) {   /* the drops: thrown out along the round, falling (point_physics gravity) */
+        fx_particle_t *p = spawn(fx, FX_SHEET_SMOKE, 0, pos, trail_life * frange(fx, 0.8f, 1.0f), trail_radius, trail_radius * 0.5f);
+        cone(fx, dir, 0.5f, trail_speed * frange(fx, 0.5f, 1.0f), p->vel);
+        p->grav = 3.2f;
+        p->drag = 0.5f;
+        tint(p, rgb[0] * 0.8f, rgb[1] * 0.8f, rgb[2] * 0.8f);
+    }
+}
+
 void fx_trail(fx_t *fx, const float pos[3]) {
-    fx_particle_t *s = spawn(fx, FX_SHEET_SMOKE, 0, pos, 0.6f, 0.012f, 0.04f);
+    const float life = fx_trail_life(fx->cap);   /* the PARTICLES tier: fx->cap is the pool size set by level.c fx_set_cap(particle_cap) */
+    fx_particle_t *s = spawn(fx, FX_SHEET_SMOKE, 0, pos, life, 0.012f, 0.04f);
+    s->alpha = fx_trail_alpha(life);
     s->drag = 2.0f;
     s->spin = frange(fx, -1.0f, 1.0f);
     tint(s, 0.62f, 0.6f, 0.58f);
@@ -276,6 +311,40 @@ void fx_explosion_ex(fx_t *fx, const float pos[3], float radius, int decal) {
         p->drag = 1.5f;
         p->spin = frange(fx, -1.0f, 1.0f);
         tint(p, 0.35f, 0.33f, 0.32f);
+    }
+}
+
+/* OpenCE projectile_detonate :1431-1447, the `needle detonate` effect of a needler needle that goes off alone (no super combine): one flash, 5-8 spike
+ * debris, smoke, and a scorch when decal (level.c: the point is on the structure). Approximation: the debris is the spark sheet in a dark teal (the CE
+ * bitmap is near-black with pale cyan highlights, not in the pool); the flash and smoke take the middle of the tag's tints; the scorch is FX_NEEDLE_DECAL
+ * (the tag's decal radius 2 is not read as wu). Debris speed 1-2 wu/s and the lifetimes are the tag's values. Tiers: the lowest pool (cap 32) makes 6 spikes and
+ * one smoke puff, about 8 particles; the others 5-8 spikes and two puffs. Every particle is a ring slot (fx_set_cap). */
+#define FX_NEEDLE_DECAL 0.07f
+void fx_needle_detonate(fx_t *fx, const float pos[3], const float normal[3], int decal) {
+    static const float up[3] = { 0, 0, 1 };
+    const int lowest = fx->cap <= 32;
+    if (decal) fx_decal(fx, pos, normal, FX_NEEDLE_DECAL);   /* the surface it stuck to (level.c: -the direction it struck); the debris still throws up */
+    fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE, pos, 0.12f, 0.05f, 0.10f);
+    f->spin = frange(fx, -4.0f, 4.0f);
+    tint(f, 1.0f, 0.90f, 0.17f);   /* the tag's flash: lower (1, 0.863, 0.310), upper (1, 0.929, 0.035) */
+    unsigned spikes = lowest ? 6u : 5u + (unsigned)(frand(fx) * 4.0f);
+    if (spikes > 8u) spikes = 8u;
+    for (unsigned i = 0; i < spikes; i++) {   /* `needler spike debris`: velocity 1 to 2, cone 90 degrees, radius 0.015 to 0.075 wu */
+        const float r = frange(fx, 0.015f, 0.035f);
+        fx_particle_t *p = spawn(fx, FX_SHEET_SPARK, 0, pos, frange(fx, 0.3f, 0.5f), r, r * 0.5f);
+        cone(fx, up, 1.0f, frange(fx, 1.0f, 2.0f), p->vel);
+        p->grav = 3.2f;
+        p->drag = 1.0f;
+        p->spin = frange(fx, -2.0f, 2.0f);
+        tint(p, 0.2f, 0.3f, 0.33f);
+    }
+    const unsigned puffs = lowest ? 1u : 2u;   /* `smoke impact` 8 to 12 in the tag: a few puffs, drifting up */
+    for (unsigned i = 0; i < puffs; i++) {
+        fx_particle_t *s = spawn(fx, FX_SHEET_SMOKE, 0, pos, frange(fx, 0.9f, 1.3f), 0.02f, 0.09f);
+        cone(fx, up, 0.3f, 0.15f, s->vel);
+        s->drag = 1.5f;
+        s->spin = frange(fx, -1.0f, 1.0f);
+        tint(s, 0.25f, 0.24f, 0.26f);
     }
 }
 

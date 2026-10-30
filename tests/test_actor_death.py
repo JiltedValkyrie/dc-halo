@@ -61,6 +61,9 @@ static uint64_t timer_us_gettime64(void) { return 0; }
 static int frame_profile;
 enum { FP_PHYSICS = 1 };
 static unsigned frame_profile_enter(int *profile, unsigned job, uint64_t t) { (void)profile; (void)t; return job; }
+enum { PS_CORPSE = 8 };   /* level.c PHYSDIAG split (src/phys_split.h): no timing here */
+#define PHYS_ENTER(part, now) unsigned saved_part = (part)
+#define PHYS_LEAVE(now) ((void)saved_part, (void)(now))
 #define PERF_ADD(counter) ((void)0)
 static int bip_step(unsigned body, const amove_body_t *who, float pos[3], const float delta[3]) { (void)body; (void)who; (void)pos; (void)delta; return 0; }
 
@@ -1023,6 +1026,17 @@ def has_b30_melee():
     return any(int.from_bytes(data[8 + 12 * i:12 + 12 * i], "little") & 0xF0000000 == 0x30000000 for i in range(count))
 
 
+# corpse_tick (sliced from level.c) also runs corpse.c's eviction fade (corpse_pressure); the fade constants and the hero-model test live elsewhere in level.c
+# (corpse_never_fades needs the tag names), so the harness carries the same values and no exempt model
+CORPSE_FADE_STUBS = """
+#define CORPSE_FADE_DELAY 30
+#define CORPSE_FADE_TICKS 30
+#define CORPSE_PRESSURE_FREE 3
+#define CORPSE_PRESSURE_FADING 4
+static int corpse_exempt_cb(void *user, const corpse_t *c) { (void)user; (void)c; return 0; }
+"""
+
+
 def sliced(source, start, end):
     a = source.index(start)
     return source[a:source.index(end, a)]
@@ -1107,7 +1121,7 @@ class ActorDeathHarness(unittest.TestCase):
         harness = HARNESS % {
             "graph_typedef": graph.group(),
             "rider_decls": sliced(source, "#define VEHICLE_RIDER_ROWS 64", "static vehicle_rider_row_t vehicle_rider_rows[") + RIDER_STUBS,
-            "corpse_state": sliced(source, "static corpse_pool_t corpse_pool;", "static uint32_t corpse_frame;") + "static uint32_t corpse_frame;",
+            "corpse_state": sliced(source, "static corpse_pool_t corpse_pool;", "static uint32_t corpse_frame;") + "static uint32_t corpse_frame;" + CORPSE_FADE_STUBS,
             "blend_block": sliced(source, "#define DEATH_BLEND_TICKS", "static void pose_corpse("),
             "m4_block": sliced(source, "#define PING_BLEND_TICKS", "/* gameplay.c voice events to src/aivox.c"),
         }

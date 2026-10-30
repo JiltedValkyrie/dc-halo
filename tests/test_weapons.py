@@ -1,6 +1,7 @@
 """weapons.bin (tools/assets/export_weapons.py) against the a10 tag values, and the host C tests of weapon.c and gameplay.c."""
 import math
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -8,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 WEAPONS = ROOT / "assets_build/a10/weapons.bin"
@@ -40,25 +42,42 @@ class HostTests(unittest.TestCase):
         self.assertIn("; ok", out, out)
         self.assertNotIn("FAIL", out, out)
 
+    def test_actor_charge_is_fed_to_the_fire_model(self):
+        # the Hunter's fuel rod charges 37 ticks and fires once on release (items/weapons.c:2910-3378): gameplay.c hands the trigger's charge to ai_fire_step
+        # (shots per second bounded in tests/gameplay_test.c), so an actor's fuel rod is not pulled every 3 ticks
+        gameplay = (ROOT / "src/gameplay.c").read_text(encoding="utf-8")
+        self.assertIn("in.charge_ticks = t->charging_ticks > 255u ? 255u : (uint8_t)t->charging_ticks;", gameplay)
+        self.assertIn("uint8_t charge_ticks;", (ROOT / "src/ai_fire.h").read_text(encoding="utf-8"))
+
     def test_weapon(self):
         if not COLLISION.exists():
             self.skipTest("a10a.dcc not built")
         c40 = ROOT / "assets_build/c40/weapons.bin"
         args = [COLLISION] + ([WEAPONS] if WEAPONS.exists() else []) + ([c40] if WEAPONS.exists() and c40.exists() else [])
-        out = run_c("weapon_test.c", ["weapon.c", "collision.c"], args, ["-Dmemalign(a,n)=malloc(n)"])
+        with tempfile.TemporaryDirectory() as tmp:
+            if len(args) == 3:   # argv[4]: a fresh v11 export (the spatter corruption tests), when the map can be exported
+                try:
+                    v11 = Path(tmp) / "weapons_v11.bin"
+                    v11.write_bytes(fresh_a10_weapons())
+                    args.append(v11)
+                except unittest.SkipTest:
+                    pass
+            out = run_c("weapon_test.c", ["weapon.c", "collision.c"], args, ["-Dmemalign(a,n)=malloc(n)"])
         self.assertNotIn("FAIL", out, out)
         self.assertTrue(out.rstrip().endswith("ok"), out)
 
 
 class Bin:
-    """weapons.bin v10 split into its blocks (tools/assets/export_weapons.py)."""
+    """weapons.bin (v10, or v11 with the spatter blocks) split into its blocks (tools/assets/export_weapons.py)."""
 
     def __init__(self, path):
         self.data = path.read_bytes()
-        h = struct.unpack_from(ex.HEADER, self.data, 0)
+        self.version = struct.unpack_from("<H", self.data, 4)[0]
+        h = struct.unpack_from(ex.HEADER if self.version >= 11 else ex.HEADER_V10, self.data, 0)
         self.header = h
         (magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io, npj, nr, po, ro, dfo, afo, dmo, pdo, bdo, ndm, nbd, player, _, mo,
-         nvw, nmt, vfo, mto, so, vc, _pad, vc0, vc1, vc2, dfn_off, ndef, _pad3, appear_off, tint_off, ntint, _pad4, pick_off, palette_off, npal, _pad5) = h
+         nvw, nmt, vfo, mto, so, vc, _pad, vc0, vc1, vc2, dfn_off, ndef, _pad3, appear_off, tint_off, ntint, _pad4, pick_off, palette_off, npal, _pad5) = h[:47]
+        assert version in (10, 11)
         self.vehicle_collision, self.vehicle_collision_damage = vc, (vc0, vc1, vc2)
         self.player_body = player
         d = self.data
@@ -94,6 +113,15 @@ class Bin:
         self.picks = [struct.unpack_from(ex.CCPICK, d, pick_off + 8 * i) for i in range(nv)]
         self.palette = [struct.unpack_from(ex.PALETTE, d, palette_off + 8 * i) for i in range(npal)]
         self.end = palette_off + 8 * npal
+        self.spatter_count = 0
+        self.spatter_links, self.spatter = [], []
+        if version >= 11:   # v11: the spatter link (per projectile x body column, 2 B), then the spatter rows (12 B); the file ends after them
+            slo, sro, snum, _pad6 = h[47:51]
+            assert slo == palette_off + 8 * npal and sro == slo + 2 * npj * ex.SPATTER_COLUMNS
+            self.spatter_count = snum
+            self.spatter_links = [struct.unpack_from(ex.SPATTER_LINK, d, slo + 2 * i) for i in range(npj * ex.SPATTER_COLUMNS)]
+            self.spatter = [struct.unpack_from(ex.SPATTER, d, sro + 12 * i) for i in range(snum)]
+            self.end = sro + 12 * snum
         self.variant_tags = sorted(self.variants)   # the variant block is sorted by tag; aifire[i] is variant_tags[i]
 
     def trigger(self, weapon, index=0):
@@ -109,6 +137,17 @@ class Bin:
 
     def response(self, projectile, material):
         return self.responses[projectile[-33:][material]]
+
+    def spatter_of(self, projectile_index, material, potential=0):
+        """The spatter row (SPATTER fields) of a projectile's material response: None when the material has no blood column (not a body
+        material), when its effect has none, and in a v10 file (no links)."""
+        if not self.spatter_links:
+            return None
+        column = ex.SPATTER_COLUMN[material]
+        if column == ex.NO_COLUMN:
+            return None
+        link = self.spatter_links[projectile_index * ex.SPATTER_COLUMNS + column][potential]
+        return None if link == ex.NO_SPATTER else self.spatter[link]
 
     def diff(self, row):
         """The four values [easy, normal, hard, impossible] of a difficulty row by its tag name."""
@@ -171,9 +210,10 @@ class WeaponsBinTests(unittest.TestCase):
 
     def test_layout(self):
         magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io, npj, nr, po, ro = self.header[:16]
-        self.assertEqual((magic, version, nw, ng), (b"DCWP", 10, 10, 2))          # v10: zoom sounds; v6: + the hog gun and the scorpion cannon of the cinematic vehicles; v7: defenses; v8: tints; v9: palettes
-        self.assertEqual(len(self.data), self.bin.end)                           # the sixteen blocks follow each other exactly
-        self.assertEqual(wo, 144)
+        self.assertIn(version, (10, 11))                                         # v11 (the spatter blocks) once assets_build is rebuilt; v10 until then
+        self.assertEqual((magic, nw, ng), (b"DCWP", 10, 2))                       # v10: zoom sounds; v6: + the hog gun and the scorpion cannon of the cinematic vehicles; v7: defenses; v8: tints; v9: palettes
+        self.assertEqual(len(self.data), self.bin.end)                           # the blocks follow each other exactly
+        self.assertEqual(wo, struct.calcsize(ex.HEADER if version >= 11 else ex.HEADER_V10))
         self.assertEqual([w[0] for w in self.weapons], [2136, 1164, 2747, 2512, NONE, NONE, NONE, NONE])   # record index = WPN_* kind
         self.assertNotIn(1485, [w[0] for w in self.weapons])                     # vehicle weapons stay out
         self.assertEqual(sorted(self.variants), list(self.variants))
@@ -340,11 +380,12 @@ class WeaponsBinV4Tests(unittest.TestCase):
 
     def test_header_and_sizes(self):
         b = self.bin
-        self.assertEqual(struct.calcsize(ex.HEADER), 144)
+        self.assertEqual((struct.calcsize(ex.HEADER_V10), struct.calcsize(ex.HEADER)), (144, 156))   # v11: + spatter_link_off, spatter_off, spatter_count, pad
+        self.assertEqual(struct.calcsize(ex.SPATTER), 12)   # v11: the 12 B packed row (was 32 B)
         self.assertEqual([struct.calcsize(f) for f in (ex.DIFFICULTY, ex.AIFIRE, ex.DAMAGE, ex.PROJDMG, ex.BODY)], [320, 192, 144, 4, 512])
         self.assertEqual((len(b.aifire), len(b.variants), len(b.projdmg), len(b.projectiles)), (14, 14, 10, 10))
         self.assertEqual((len(b.damages), len(b.bodies), b.player_body), (20, 6, 5))   # 8 of the projectiles, 8 more: the melee jpt!s, 3 the vehicle projectiles and the run-over (v6)
-        self.assertEqual(ex.VERSION, 10)
+        self.assertEqual(ex.VERSION, 11)
         self.assertEqual([struct.calcsize(f) for f in (ex.MELEE, ex.MELEE_MATERIALS)], [40, 132])
 
     def test_difficulty_rows(self):
@@ -586,6 +627,300 @@ class ExporterUnitTests(unittest.TestCase):
 C40 = ROOT / "assets_build/c40/weapons.bin"
 
 
+def fresh_weapons(map_name="a10"):
+    """The weapons.bin the exporter makes now for a map, in memory (the map needs HALO_XISO in config/config.local). Nothing is written."""
+    import halotags as ht
+    iso = ht.config().get("HALO_XISO")
+    if not iso or not os.path.exists(iso):
+        raise unittest.SkipTest("HALO_XISO not configured")
+    return ex.build(ht.load_map(map_name))[0]
+
+
+def fresh_a10_weapons():
+    return fresh_weapons("a10")
+
+
+class FreshWeaponsBinTests(unittest.TestCase):
+    """A fresh export (v11, the spatter blocks) of a10, pinned to the tags: the assault rifle bullet's blood in the body columns (grunt 11, hunter
+    armour 12, elite 14, the Chief's armour 21, the shields 16 / 22 / 30, human skin 24) and none for a material with no column (hunter skin 13)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.TemporaryDirectory()
+        path = Path(cls.dir.name) / "weapons.bin"
+        path.write_bytes(fresh_a10_weapons())
+        cls.bin = Bin(path)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.dir.cleanup()
+
+    def test_v11_layout(self):
+        b = self.bin
+        self.assertEqual((b.version, struct.calcsize(ex.HEADER)), (11, 156))
+        self.assertEqual(b.header[0:2], (b"DCWP", 11))
+        self.assertEqual(len(b.data), b.end)
+        self.assertEqual((struct.calcsize(ex.SPATTER), struct.calcsize(ex.SPATTER_LINK), ex.SPATTER_COLUMNS), (12, 2, 13))
+        self.assertEqual((len(b.spatter_links), b.spatter_count), (len(b.projectiles) * ex.SPATTER_COLUMNS, len(b.spatter)))
+        self.assertEqual(b.spatter_count, 53)                              # a10: 53 distinct rows after the quantise and the dedupe (c40, the largest, 84)
+
+    def test_assault_rifle_bullet_blood(self):
+        """(tint565, burst, trail, marker, burst radius, trail radius, decal radius, trail speed, trail life, decal reach): the sizes are u8 in
+        1/100 wu, 1/100 wu, 1/100 wu, 1/20 wu/s, 1/50 s and 1/50 wu; marker 0 incident, 1 negative incident, 2 gravity, 3 normal, 4 reflection, 255 none."""
+        b = self.bin
+        bullet = b.trigger(1)[0][26]                                       # the assault rifle's trigger's projectile record (weapon 1)
+        self.assertEqual(b.spatter_of(bullet, 11)[:10], (0x5DFB, 2, 12, 2, 8, 5, 19, 16, 112, 75))   # grunt: blue (90,190,222), gravity, decal 0.19 wu, reach 1.5 wu
+        self.assertIsNone(b.spatter_of(bullet, 11, potential=1))                   # no potential effect
+        self.assertEqual(b.spatter_of(bullet, 14)[:10], (0x50AA, 2, 12, 2, 8, 5, 19, 16, 112, 75))   # elite: dark magenta (82,20,82), the grunt's sizes
+        self.assertEqual(b.spatter_of(bullet, 12)[:10], (0xFE55, 2, 12, 255, 5, 3, 0, 45, 56, 0))   # hunter armour: pale sparks, no splat
+        self.assertEqual(b.spatter_of(bullet, 24)[:10], (0x8104, 2, 8, 2, 7, 5, 19, 35, 112, 75))   # human skin
+        self.assertEqual(b.spatter_of(bullet, 20)[:10], (0x3364, 2, 8, 2, 16, 10, 19, 25, 112, 75))  # flood carrier form
+        self.assertEqual(b.spatter_of(bullet, 21)[:10], (0xFE55, 2, 12, 1, 5, 3, 5, 45, 56, 100))  # the Chief's armour: the tag's pale peach (the engine draws it red: test_impact_fx.py)
+        self.assertIsNone(b.spatter_of(bullet, 13))                                # hunter skin: not a body material, no column, no blood
+        self.assertIsNone(b.spatter_of(bullet, 0))                                 # dirt
+        # the shields: the Jackal (16) and the Elite (30) shields spray cyan energy sparks; the Chief's shield (22) yellow (RGB565 r5 g6 b5)
+        self.assertEqual(b.spatter_of(bullet, 16)[:10], (0x777F, 1, 6, 255, 13, 8, 0, 0, 13, 0))
+        self.assertEqual(b.spatter_of(bullet, 30)[:10], (0x777F, 1, 6, 255, 13, 8, 0, 0, 13, 0))
+        self.assertEqual(b.spatter_of(bullet, 22)[:10], (0xFE6C, 2, 0, 255, 13, 0, 0, 0, 0, 0))
+        for m, cyan in ((16, True), (30, True), (22, False)):
+            rec = b.spatter_of(bullet, m)
+            r, g, bl = rec[0] >> 11, (rec[0] >> 5) & 63, rec[0] & 31
+            if cyan:
+                self.assertTrue(bl > r and g > r, (m, r, g, bl))
+            else:
+                self.assertTrue(r > bl and g > bl, (m, r, g, bl))
+
+    def test_the_colour_is_the_largest_non_white_entry(self):
+        """export_weapons.py spatter_tint565 (the v11 fix): the largest non-white particle entry gives the colour, so the pistol's and the plasma rifle's
+        Elite and Jackal rows are purple (their white trails no longer win), the plasma pistol's grunt row is its yellow, and a row whose entries are
+        all white is white (0xFFFF). a10 projectiles: pistol 0, assault rifle 1, plasma pistol 2, plasma rifle 4 (trigger kinds 0..3)."""
+        b = self.bin
+        pistol, plasma_pistol, plasma_rifle = b.trigger(0)[0][26], b.trigger(2)[0][26], b.trigger(3)[0][26]
+        self.assertEqual((pistol, plasma_pistol, plasma_rifle), (0, 2, 4))
+        self.assertEqual(b.spatter_of(pistol, 14)[0], 0x70ED)              # elite: purple (114, 29, 106)
+        self.assertEqual(b.spatter_of(pistol, 15)[0], 0x70ED)              # jackal: the same purple
+        self.assertEqual(b.spatter_of(plasma_rifle, 14)[0], 0x500F)        # elite: purple (82, 0, 123)
+        self.assertEqual(b.spatter_of(plasma_rifle, 15)[0], 0x500F)        # jackal: the same purple
+        self.assertEqual(b.spatter_of(plasma_rifle, 12)[0], 0xD324)        # hunter armour: its largest non-white entry, orange-brown
+        self.assertEqual(b.spatter_of(plasma_pistol, 11)[0], 0xFF41)       # grunt: the plasma pistol's yellow (255, 234, 8)
+        self.assertEqual(b.spatter_of(plasma_rifle, 11)[0], 0xFFFF)        # grunt: every entry white, so white
+        white = {(p, m) for p in range(len(b.projectiles)) for m in ex.SPATTER_COLUMN_MATERIALS
+                 if (b.spatter_of(p, m) or (0,))[0] == 0xFFFF}
+        self.assertEqual(white, {(4, 11), (4, 21), (7, 16), (7, 22)})   # the a10 rows whose every entry is white (projectile 7: a Jackal's and the Chief's shield)
+
+
+class SpatterColumnTests(unittest.TestCase):
+    """The blood columns (v11): the exporter's table and weapon.c's (wpn_spatter_column) are one table, and the columns are the materials gameplay.c
+    can put on a body hit (its MAT_ enum: actor_material and the player's cyborg armour / shield)."""
+
+    def test_columns_are_the_body_materials(self):
+        gp = (ROOT / "src/gameplay.c").read_text(encoding="utf-8")
+        values = {name: int(v) for name, v in re.findall(r"\b(MAT_[A-Z_]+) = (\d+)", gp)}
+        body = {"MAT_GRUNT", "MAT_HUNTER_ARMOR", "MAT_ELITE", "MAT_JACKAL", "MAT_JACKAL_SHIELD", "MAT_FLOOD", "MAT_FLOOD_CARRIER", "MAT_CYBORG_ARMOR",
+                "MAT_CYBORG_SHIELD", "MAT_HUMAN_SKIN", "MAT_SENTINEL", "MAT_MONITOR", "MAT_ELITE_SHIELD"}
+        self.assertEqual(set(ex.SPATTER_COLUMN_MATERIALS), {values[n] for n in body})
+        self.assertEqual(ex.SPATTER_COLUMN_MATERIALS, (11, 12, 14, 15, 16, 19, 20, 21, 22, 24, 25, 26, 30))
+        self.assertEqual(ex.SPATTER_COLUMNS, 13)
+
+    def test_engine_table_equals_the_exporter(self):
+        weapon = (ROOT / "src/weapon.c").read_text(encoding="utf-8")
+        i = weapon.index("static const uint8_t spatter_columns[WPN_MATERIALS] = {")
+        body = weapon[i:weapon.index("};", i)].split("{", 1)[1]
+        table = [int(t, 0) for t in re.findall(r"0x[0-9A-Fa-f]+|\b\d+\b", body)]
+        self.assertEqual(len(table), len(ex.SPATTER_COLUMN))
+        self.assertEqual(table, ex.SPATTER_COLUMN)
+        self.assertEqual(ex.NO_COLUMN, 0xFF)
+        self.assertIn("#define WPN_SPATTER_COLUMNS 13", (ROOT / "src/weapon.h").read_text(encoding="utf-8"))
+
+    def test_quantiser_and_static_bytes(self):
+        """spatter_u8: a size in 1/step units, a non-zero size at least one unit; a quantised value past 255 raises (no silent clamp); only zero stays zero."""
+        self.assertEqual([ex.spatter_u8(0.0, 100), ex.spatter_u8(0.001, 100), ex.spatter_u8(0.19, 100), ex.spatter_u8(2.19, 100)], [0, 1, 19, 219])
+        self.assertEqual(ex.spatter_u8(2.55, 100), 255)                       # the last value that fits (2.55 x 100 rounds to 255)
+        self.assertEqual(ex.spatter_u8(10.25, 20), 205)
+        with self.assertRaises(ValueError) as cm:
+            ex.spatter_u8(9.0, 100, "decal radius")
+        self.assertIn("decal radius", str(cm.exception))
+        self.assertIn("9.0", str(cm.exception))
+        self.assertEqual(ex.MAX_SPATTER * struct.calcsize(ex.SPATTER) + ex.MAX_PROJECTILES * ex.SPATTER_COLUMNS * struct.calcsize(ex.SPATTER_LINK),
+                         2368)   # the static spatter tables: 128 rows x 12 B + 32 projectiles x 13 columns x 2 B (was 12,416 B)
+
+    def test_every_material_the_runtime_produces_has_a_column(self):
+        """gameplay.c actor_material and the player's rule in find_hit name the materials a body hit can carry: each has a blood column
+        (wpn_spatter_column), so a new return that is not a column fails here, not as a silent missing blood."""
+        gp = (ROOT / "src/gameplay.c").read_text(encoding="utf-8")
+        values = {name: int(v) for name, v in re.findall(r"\b(MAT_[A-Z_]+) = (\d+)", gp)}
+        start = gp.index("static unsigned actor_material(const gameplay_actor_t *a) {")
+        body = gp[start:gp.index("\n}\n", start)]
+        actor = set(re.findall(r"\bMAT_[A-Z_]+\b", body))
+        self.assertTrue({"MAT_GRUNT", "MAT_HUMAN_SKIN", "MAT_ELITE_SHIELD"} <= actor, actor)   # the parse found the switch
+        player_lines = [line for line in gp.splitlines() if "hit->material = g->player.shield > 0.0f" in line]
+        self.assertEqual(len(player_lines), 1)
+        player = set(re.findall(r"\bMAT_[A-Z_]+\b", player_lines[0]))
+        self.assertEqual(player, {"MAT_CYBORG_SHIELD", "MAT_CYBORG_ARMOR"})
+        for name in sorted(actor | player):
+            material = values[name]
+            self.assertIn(material, ex.SPATTER_COLUMN_MATERIALS, name)
+            self.assertNotEqual(ex.SPATTER_COLUMN[material], ex.NO_COLUMN, name)
+
+
+class SpatterConstantsTests(unittest.TestCase):
+    """The exporter's spatter steps, caps and sentinels (export_weapons.py) are the C defines of src/weapon.h: the decode divides by the C ones,
+    the exporter quantises by its own, so the two are pinned by a regex parse of the header."""
+
+    PAIRS = (("RADIUS_STEP", "WPN_SPATTER_RADIUS_STEP"), ("SPEED_STEP", "WPN_SPATTER_SPEED_STEP"), ("TIME_STEP", "WPN_SPATTER_TIME_STEP"),
+             ("REACH_STEP", "WPN_SPATTER_REACH_STEP"), ("SPATTER_BURST_CAP", "WPN_SPATTER_BURST_MAX"), ("SPATTER_TRAIL_CAP", "WPN_SPATTER_TRAIL_MAX"),
+             ("MAX_SPATTER", "WPN_MAX_SPATTER"), ("SPATTER_COLUMNS", "WPN_SPATTER_COLUMNS"), ("NO_SPATTER", "WPN_NO_SPATTER"),
+             ("NO_COLUMN", "WPN_NO_COLUMN"), ("DECAL_MARKER_NONE", "WPN_MARK_NONE"))
+
+    @staticmethod
+    def defines():
+        text = (ROOT / "src/weapon.h").read_text(encoding="utf-8")
+        out = {}
+        for name, value in re.findall(r"^#define (WPN_[A-Z_]+)\s+(0x[0-9A-Fa-f]+|\d+(?:\.\d+)?)[uUfF]*\b", text, re.M):
+            out[name] = float(int(value, 16)) if value.startswith("0x") else float(value)
+        for name, value in re.findall(r"\b(WPN_[A-Z_]+) = (0x[0-9A-Fa-f]+|\d+)\b", text):   # an enum member (WPN_MARK_NONE)
+            out[name] = float(int(value, 16)) if value.startswith("0x") else float(value)
+        return out
+
+    def test_steps_caps_and_sentinels_equal_the_c_defines(self):
+        d = self.defines()
+        for py_name, c_name in self.PAIRS:
+            self.assertIn(c_name, d, c_name)
+            self.assertEqual(float(getattr(ex, py_name)), d[c_name], (py_name, c_name))
+
+    def test_decal_markers_follow_the_c_enum(self):
+        text = (ROOT / "src/weapon.h").read_text(encoding="utf-8")
+        enum = re.search(r"enum \{ (WPN_MARK_INCIDENT[^}]*)\}", text).group(1)
+        names = [n.strip().split(" ")[0] for n in enum.split(",") if n.strip().startswith("WPN_MARK_") and "NONE" not in n]
+        self.assertEqual(names, ["WPN_MARK_INCIDENT", "WPN_MARK_NEGATIVE_INCIDENT", "WPN_MARK_GRAVITY", "WPN_MARK_NORMAL", "WPN_MARK_REFLECTION"])
+        self.assertEqual(ex.DECAL_MARKERS, tuple(n[len("WPN_MARK_"):].lower().replace("_", " ") for n in names))
+
+
+def _obj(**kw):
+    return SimpleNamespace(**kw)
+
+
+def _tag(node):
+    return _obj(index=1, path="t", node=node)
+
+
+def _particle(count, radius, tint, lifespan=None):
+    """A particle entry of an event: count, radius and velocity (a number or a pair), tint bounds (alpha first, as the tags store them)."""
+    return {"count": count, "radius": radius, "velocity": 1.0, "tint lower bound": (1.0,) + tuple(tint), "tint upper bound": (1.0,) + tuple(tint),
+            "particle type": _obj(tag=_tag({"lifespan": (lifespan, lifespan)})) if lifespan is not None else None}
+
+
+def _effect(events, markers=("incident", "gravity")):
+    """An effe dependency with the given events (each a dict of particles and parts) and its location markers."""
+    return _obj(cls="effe", tag=_tag({"locations": [{"marker name": m} for m in markers], "events": list(events)}))
+
+
+def _event(particles=(), parts=()):
+    return {"particles": list(particles), "parts": list(parts)}
+
+
+def _decal(location, radius, reach):
+    """A deca part: its location index, the deca tag's radius, a unit radius modifier and the velocity upper bound (the decal reach)."""
+    return {"type": _obj(cls="deca", tag=_tag({"radius": (radius, radius)})), "location": location, "radius modifier bounds": (1.0, 1.0),
+            "velocity bounds": (0.0, reach)}
+
+
+WHITE = (1.0, 1.0, 1.0)
+PURPLE = (0.45, 0.1, 0.45)   # 14 / 6 / 14 in RGB565
+PURPLE565 = (14 << 11) | (6 << 5) | 14
+
+
+class SpatterRecordUnitTests(unittest.TestCase):
+    """export_weapons.py spatter_record / spatter_tint565 / the dedupe, on a small fake effect: no HALO_XISO needed (the map tests skip without it)."""
+
+    def test_the_colour_is_the_largest_non_white_entry(self):
+        white_trail = _particle(6, 0.1, WHITE)
+        purple_mist = _particle(1, 0.05, PURPLE)
+        self.assertEqual(ex.spatter_tint565([white_trail, purple_mist]), PURPLE565)   # the white trail has the larger count: not its colour
+        self.assertEqual(ex.spatter_tint565([purple_mist, white_trail]), PURPLE565)   # order does not matter
+        packed = ex.spatter_record(_effect([_event([white_trail, purple_mist])]))
+        self.assertEqual(struct.unpack(ex.SPATTER, packed)[0], PURPLE565)
+
+    def test_white_only_when_every_entry_is_white_and_zero_without_entries(self):
+        self.assertEqual(ex.spatter_tint565([_particle(6, 0.1, WHITE), _particle(1, 0.05, (0.985, 0.99, 1.0))]), 0xFFFF)   # >= 0.98 is white
+        self.assertNotEqual(ex.spatter_tint565([_particle(6, 0.1, WHITE), _particle(1, 0.05, (0.97, 0.99, 1.0))]), 0xFFFF)  # 0.97 is not
+        self.assertEqual(ex.spatter_tint565([]), 0)
+        # a decal alone: no particle entry, so tint 0 (the engine's default colour); the row exists for the splat
+        packed = ex.spatter_record(_effect([_event(parts=[_decal(0, 0.2, 1.5)])]))
+        self.assertEqual(struct.unpack(ex.SPATTER, packed)[0], 0)
+        self.assertEqual(struct.unpack(ex.SPATTER, ex.spatter_record(_effect([_event([_particle(6, 0.1, WHITE)])])))[0], 0xFFFF)
+
+    def test_ties_keep_the_first_entry_unless_the_radius_is_larger(self):
+        grunt_blue = (0.35, 0.75, 0.87)
+        a, b = _particle(3, 0.1, PURPLE), _particle(3, 0.1, grunt_blue)
+        self.assertEqual(ex.spatter_tint565([a, b]), ex.spatter_tint565([a]))              # full tie: the first wins
+        big = _particle(3, 0.2, grunt_blue)
+        self.assertEqual(ex.spatter_tint565([a, big]), ex.spatter_tint565([big]))          # equal count: the larger radius wins
+
+    def test_quantise_rounds_to_the_step_and_keeps_a_non_zero_size(self):
+        self.assertEqual([ex.spatter_u8(0.1234, 100), ex.spatter_u8(0.1267, 100), ex.spatter_u8(0.004, 100), ex.spatter_u8(0.0, 100)], [12, 13, 1, 0])
+        self.assertEqual(ex.spatter_u8(1.0, 20), 20)
+        self.assertEqual(ex.spatter_u8(12.75, 20), 255)
+        with self.assertRaises(ValueError):
+            ex.spatter_u8(12.8, 20, "trail speed")   # 256 units: past the u8
+
+    def test_an_overflowing_size_raises_in_the_record(self):
+        with self.assertRaises(ValueError) as cm:
+            ex.spatter_record(_effect([_event(parts=[_decal(0, 3.0, 1.5)])]))
+        self.assertIn("decal radius", str(cm.exception))
+        self.assertIn("3.0", str(cm.exception))
+        with self.assertRaises(ValueError) as cm:
+            ex.spatter_record(_effect([_event([_particle(6, 2.6, PURPLE)])]))
+        self.assertIn("trail radius", str(cm.exception))
+
+    def test_counts_are_capped_and_the_trail_is_the_largest_count_above_two(self):
+        packed = ex.spatter_record(_effect([_event([_particle(1, 0.05, PURPLE), _particle(2, 0.05, PURPLE), _particle(2, 0.05, PURPLE),
+                                                    _particle(9, 0.1, PURPLE, lifespan=2.0), _particle(14, 0.1, PURPLE, lifespan=1.0)])]))
+        fields = struct.unpack(ex.SPATTER, packed)   # tint, burst, trail, marker, burst r, trail r, decal r, speed, life, reach, pad
+        self.assertEqual((fields[1], fields[2]), (ex.SPATTER_BURST_CAP, ex.SPATTER_TRAIL_CAP))   # 1 + 2 + 2 = 5 capped at 2; 14 capped at 12
+        self.assertEqual(fields[8], round(1.0 * ex.TIME_STEP))   # the trail with the largest count (14) has life 1 s = 50 units
+
+    def test_identical_rows_share_one_record_and_near_ones_do_after_the_quantise(self):
+        reg = ex.Projectiles()
+        eff = _effect([_event([_particle(6, 0.1234, PURPLE)])])
+        same = _effect([_event([_particle(6, 0.1241, PURPLE)])])   # both quantise to 12 / 100 wu
+        other = _effect([_event([_particle(6, 0.2, PURPLE)])])
+        self.assertEqual(reg.spatter_index(eff), 0)
+        self.assertEqual(reg.spatter_index(same), 0)
+        self.assertEqual(reg.spatter_index(other), 1)
+        self.assertEqual(len(reg.spatter), 2)
+        self.assertEqual(reg.spatter_index(_effect([_event([])])), ex.NO_SPATTER)   # no particle entry and no decal part: no record
+        self.assertIsNone(ex.spatter_record(None))
+
+
+SPATTER_MAPS = {"a10": 53, "a30": 64, "a50": 62, "b30": 68, "b40": 73, "c10": 72, "c20": 72, "c40": 84, "d20": 76, "d40": 80}
+
+
+def bin_of_bytes(data):
+    """Bin for weapons.bin bytes (Bin reads a path, so a temporary file)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "weapons.bin"
+        path.write_bytes(data)
+        return Bin(path)
+
+
+class FreshSpatterEveryMapTests(unittest.TestCase):
+    """Every shipped map exports with its spatter rows under the table (ex.MAX_SPATTER) after the quantise and the dedupe; the counts are pinned."""
+
+    def test_every_map_fits(self):
+        import halotags as ht
+        iso = ht.config().get("HALO_XISO")
+        if not iso or not os.path.exists(iso):
+            self.skipTest("HALO_XISO not configured")
+        for name, count in SPATTER_MAPS.items():
+            b = bin_of_bytes(fresh_weapons(name))
+            self.assertEqual(b.version, 11, name)
+            self.assertEqual(len(b.spatter), count, name)
+            self.assertLessEqual(len(b.spatter), ex.MAX_SPATTER, name)
+            for r in b.spatter:   # no size reached the clamp: no radius, speed, life or reach byte is 255 (the clamp would shorten it)
+                self.assertTrue(all(v < 255 for v in r[4:10]), (name, r))
+
+
 @unittest.skipUnless(C40.exists(), "c40 weapons.bin not built")
 class C40WeaponsBinTests(unittest.TestCase):
     """c40 has all eight player weapons; the AI-only ones (fuel rod, sentinel beam) append their triggers."""
@@ -767,7 +1102,12 @@ class AllMapsTests(unittest.TestCase):
         for path in paths:
             b = Bin(path)
             name = path.parent.name
-            self.assertEqual(b.header[1], 10, name)
+            self.assertIn(b.header[1], (10, 11), name)
+            self.assertLessEqual(len(b.spatter), ex.MAX_SPATTER, name)
+            for link in b.spatter_links:   # v11: a link names a record or none (v10: no links are read, the lists are empty)
+                self.assertTrue(all(x == ex.NO_SPATTER or x < len(b.spatter) for x in link), name)
+            for r in b.spatter:   # the exporter's caps (burst 2, trail 12) and the marker range (0..4, or none)
+                self.assertTrue(r[1] <= 2 and r[2] <= 12 and (r[3] <= 4 or r[3] == 255), name)
             self.assertEqual(b.header[2], 8 + len(b.vehicle_weapons), name)
             self.assertEqual(len(b.data), b.end, name)
             self.assertEqual([w[0] != NONE for w in b.weapons[:4]], [True] * 4, name)

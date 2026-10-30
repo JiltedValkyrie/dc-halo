@@ -303,7 +303,7 @@ class LevelGlueTests(unittest.TestCase):
         self.assertIn("CORPSE_MAX 16", (ROOT / "src/corpse.h").read_text(encoding="utf-8"))
 
     def test_the_gravity_pass_runs_after_the_combat_update_and_the_burst_flush(self):
-        self.assertRegex(LEVEL, r"gameplay_update\(&gameplay,dt,feet,&combat_world\)\);\n\s+PROFILE_JOB\(FP_AI, carrier_burst_flush\(\)\);[^\n]*\n\s+PROFILE_JOB\(FP_PHYSICS, actor_settle\(\)\);")
+        self.assertRegex(LEVEL, r"gameplay_update\(&gameplay,dt,feet,&combat_world\)\);\n\s+PROFILE_JOB\(FP_AI, carrier_burst_flush\(\)\);[^\n]*\n\s+PHYS_JOB\(PS_SETTLE, actor_settle\(\)\);")   # PHYS_JOB: PROFILE_JOB(FP_PHYSICS, ...) with the PHYSDIAG part (src/phys_split.h)
 
     def test_actors_that_pass_the_maximum_falling_velocity_are_killed_after_the_update(self):
         # bipeds.c:837-850 biped_falling_damage's maximum_distance_damage branch; run from actor_settle (after gameplay_update), never inside the actor loop

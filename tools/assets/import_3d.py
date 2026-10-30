@@ -9,10 +9,16 @@ Layout (same as export/3d/, written by export_3d.py; copy the artist's files ove
 Everything not present in import/ (or any object that is missing/empty in a file) keeps the automatic conversion.
 convert_models.py / convert_bsp.py call model_overrides() / bsp_overrides() themselves; --no-import disables it.
 Models: skinning (bone indices + weights) is copied from the nearest original vertex of the same part, normals from the
-OBJ (or the nearest original vertex when the file has none). BSP: baked lightmap colour and lightmap UVs come from the
-nearest original vertex of the same chunk, so keep each chunk's outline (borders shared with neighbour chunks) intact.
+OBJ (or the nearest original vertex when the file has none). A hand cut may add a blended joint (an elbow loop, as Halo's own
+shoulder rows): the sidecar beside each OBJ (skin_blend_file: <name>.skin.json, <name>_far.skin.json, <name>_xfar.skin.json,
+<name>_arena.skin.json) holds {"G<n>_P<n>": [[x, y, z, node0, node1, weight of node 0], ...]} (load_skin_blends). Every corner of that
+part at a position takes the row (skin_blends). All sidecar checks run in model_overrides, when the OBJ is read and before any model is
+converted: a row that matches no vertex, a node the model does not have, a part not in the OBJ, or a bad sidecar raises
+ImportMaterialError / ValueError, and convert_models' main loop has no try around model_overrides, so the build stops.
+BSP: baked lightmap colour and lightmap UVs come from the nearest original vertex of the same chunk, so keep each chunk's outline (borders shared with neighbour chunks) intact.
 """
 import json
+import math
 import os
 import re
 import shutil
@@ -305,6 +311,98 @@ def nearest(src, dst):
     return out
 
 
+def skin_blend_file(f):
+    """The sidecar of one OBJ: <name>.obj -> <name>.skin.json, likewise <name>_far.obj, <name>_xfar.obj and <name>_arena.obj (each OBJ has
+    its own sidecar, read beside it; model_far_file / model_xfar_file / model_arena_file name the OBJs)."""
+    return f.with_name(f.stem + ".skin.json")
+
+
+def _is_int(x):
+    return isinstance(x, int) and not isinstance(x, bool)
+
+
+def _is_num(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool)
+
+
+def load_skin_blends(f):
+    """{(geometry, part): float array (n, 6) of x y z node0 node1 weight0} from the OBJ's sidecar; {} when there is none.
+    Format: {"G<n>_P<n>": [[x, y, z, node0, node1, weight], ...]}. Node indices are the post-divide indices 0..nodes-1 (convert_models
+    read_part stores raw // 3; OpenCE rasterizer_xbox_transparent_geometry.c :3688-3690 stores node * 3), so 0..254 here; 255 is the
+    engine's 'no node' and is not writable. weight is node 0's share (1 = node 0 only; convert_models VOUT, 32767 = 1), above 0 and at
+    most 1; below 1 node1 is the other share and must differ from node0. With weight 1 node1 is still a field: write node0 there (the
+    engine ignores it). Raises ValueError for every format fault, naming the row. The node count and the part's vertices are checked
+    later, in check_skin_rows (model_overrides)."""
+    path = skin_blend_file(f)
+    if not path.exists():
+        return {}
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as e:
+        raise ValueError(f"{path.name}: not valid JSON ({e})") from None
+    if not isinstance(doc, dict):
+        raise ValueError(f"{path.name}: the top level must be an object {{\"G<n>_P<n>\": [[x, y, z, node0, node1, weight], ...]}}, "
+                         f"not a {type(doc).__name__}")
+    out = {}
+    for name, rows in doc.items():
+        m = MODEL_RE.fullmatch(name)
+        if not m:
+            raise ValueError(f"{path.name}: '{name}' is not a part name (G<n>_P<n>, e.g. G16_P0)")
+        if not isinstance(rows, list):
+            raise ValueError(f"{path.name} {name}: the value must be a list of rows [x, y, z, node0, node1, weight]")
+        for i, r in enumerate(rows):
+            where = f"{path.name} {name} row {i}"
+            if not isinstance(r, list) or len(r) != 6:
+                raise ValueError(f"{where}: needs 6 values [x, y, z, node0, node1, weight of node 0], got {r!r}")
+            if not all(_is_num(c) and math.isfinite(c) for c in r[:3]):
+                raise ValueError(f"{where}: position x, y, z must be finite numbers, got {r[:3]!r}")
+            if not (_is_num(r[5]) and math.isfinite(r[5])):
+                raise ValueError(f"{where}: weight must be a finite number, got {r[5]!r}")
+            if not 0 < r[5] <= 1:
+                raise ValueError(f"{where}: bad weight {r[5]!r}: the weight of node 0 must be above 0 and at most 1 (1 = node 0 only)")
+            if round(r[5] * 32767) < 1:
+                raise ValueError(f"{where}: weight {r[5]!r} is too small to store (the smallest is 1/32767)")
+            for k, label in ((3, "node0"), (4, "node1")):
+                if not _is_int(r[k]):
+                    raise ValueError(f"{where}: {label} {r[k]!r} is not an integer node index")
+                if not 0 <= r[k] <= 254:
+                    raise ValueError(f"{where}: {label} {r[k]} is outside 0..254 (255 is 'no node' and cannot be written from a sidecar)")
+            if r[5] < 1 and r[3] == r[4]:
+                raise ValueError(f"{where}: node0 and node1 are both {r[3]} at weight {r[5]}: a blend needs two different nodes (or weight 1)")
+        out[(int(m.group(1)), int(m.group(2)))] = np.asarray(rows, np.float64).reshape(-1, 6)
+    return out
+
+
+def check_skin_rows(pos, rows, nodes, where):
+    """Override time (model_overrides, before any model is converted): every row must sit on a welded vertex of its part (1e-3 wu; every corner
+    at that position takes it), name nodes the model has (node0 < nodes; node1 < nodes when weight < 1), and no two rows may claim the same
+    vertex (an identical repeated row is fine). nodes: the tag's node count. Raises ValueError naming the part and the row."""
+    claimed = {}
+    for i, r in enumerate(rows):
+        at = f"{where} row {i} at {r[:3].tolist()}"
+        hit = np.flatnonzero(np.abs(pos - r[:3]).max(1) <= 1e-3).tolist()
+        if not hit:
+            raise ValueError(f"{at}: no vertex of this part is there (a stale row, or the cut moved): move the row onto a vertex or remove it")
+        if int(r[3]) >= nodes:
+            raise ValueError(f"{at}: node0 {int(r[3])} but the model has {nodes} nodes (0..{nodes - 1})")
+        if r[5] < 1 and int(r[4]) >= nodes:
+            raise ValueError(f"{at}: node1 {int(r[4])} but the model has {nodes} nodes (0..{nodes - 1}) and weight {r[5]} blends it in")
+        for h in hit:
+            if h in claimed and not np.array_equal(rows[claimed[h]], r):   # a repeated identical row (a loop's closing point) is harmless
+                raise ValueError(f"{at}: row {claimed[h]} already sits on this vertex with other values; one vertex takes one row")
+            claimed[h] = i
+
+
+def skin_blends(out, pos, rows, where):
+    """Build time: write the rows onto the welded vertices at their positions (1e-3 wu; every corner of a position); weight to the 32767 scale.
+    check_skin_rows has already proven that every row finds a vertex, so a miss here is a bug, not a bad sidecar."""
+    for r in rows:
+        hit = np.abs(pos - r[:3]).max(1) <= 1e-3
+        if not hit.any():
+            raise ValueError(f"{where}: skin row at {r[:3].tolist()} matches no vertex of the cut")
+        out["n0"][hit], out["n1"][hit], out["w"][hit] = int(r[3]), int(r[4]), int(round(r[5] * 32767))
+
+
 def skin_ties(src, src_tris, pos, tris, near):
     """nearest() for the skin, with ties settled: where several source vertices of different nodes share a position (the Wraith's hatch and gun
     touch the hull at 8 points), the vertex takes the one whose node its triangles agree on: two votes from each other vertex that is no tie, one
@@ -458,13 +556,13 @@ def import_files(map_id, kind, key, src, enable=True):
 
 
 def clear_override(map_id, kind, key, delete_file=False):
-    """Disable the override (the imported file stays) or delete the imported file and its manifest entry."""
+    """Disable the override (the imported file stays) or delete the imported file, its .mtl, its <name>.skin.json blend sidecar and its manifest entry."""
     sec = _section(kind)
     if not delete_file:
         set_override(map_id, kind, key, False)
         return
     f = override_file(map_id, kind, key)
-    for g in (f, f.with_suffix(".mtl")):
+    for g in (f, f.with_suffix(".mtl"), skin_blend_file(f)):   # a sidecar left behind would stop the next build (check_skin_rows: no vertex)
         if g.exists():
             g.unlink()
     data = load_manifest(map_id)
@@ -519,11 +617,19 @@ def model_overrides(m, tag, names, map_id="a10", far=False, arena=False, xfar=Fa
     v, vt, vn, groups = parse_obj_groups(f)
     resolved = resolve_parts(n, f, groups, xfar)
     parts = original_parts(n)
+    blends = load_skin_blends(f)
     parsed, rows, problems = {}, [], []
     for key, grs in resolved.items():
         parsed[key] = dict(v=v, vt=vt, vn=vn, faces=[face for g in grs for face in g["faces"]])
+    for (gi, pi) in sorted(set(blends) - set(parsed)):
+        problems.append(f"{skin_blend_file(f).name}: G{gi}_P{pi} is not a part of {f.name} (a typo, or that part is not in the OBJ)")
     for (gi, pi), obj in sorted(parsed.items()):
         wpos, wuv, _, wtris = weld(obj)
+        if (gi, pi) in blends:
+            try:
+                check_skin_rows(wpos, blends[(gi, pi)], len(n["nodes"]), f"{skin_blend_file(f).name} G{gi}_P{pi}")
+            except ValueError as e:
+                problems.append(str(e))
         if len(wtris):
             row, bad = check_part(m, n, (gi, pi), parts[(gi, pi)], wpos, wuv, wtris, f)
             rows.append(row)
@@ -544,12 +650,14 @@ def model_overrides(m, tag, names, map_id="a10", far=False, arena=False, xfar=Fa
         if len(pos) > 65535:
             raise ValueError(f"{f}: G{gi}_P{pi} has {len(pos)} vertices (max 65535 per part)")
 
-        def build(v, old_tris, pos=pos, uv=uv, nrm=nrm, tris=tris):
+        def build(v, old_tris, pos=pos, uv=uv, nrm=nrm, tris=tris, gi=gi, pi=pi):   # gi / pi bound per part: a late bound loop variable gave every part the LAST part's sidecar rows
             out = np.zeros(len(pos), v.dtype)
             out["p"] = pos
             near = skin_ties(v, old_tris, pos, tris, nearest(v["p"], pos))
             for k in ("n0", "n1", "w"):
                 out[k] = v[k][near]
+            if (gi, pi) in blends:
+                skin_blends(out, pos, blends[(gi, pi)], f"{skin_blend_file(f).name} G{gi}_P{pi}")
             if nrm is not None:
                 nl = np.linalg.norm(nrm, axis=1, keepdims=True)
                 out["n"] = np.clip(np.rint(nrm / np.where(nl > 0, nl, 1) * 127), -127, 127).astype(np.int8)
@@ -560,6 +668,7 @@ def model_overrides(m, tag, names, map_id="a10", far=False, arena=False, xfar=Fa
             else:
                 out["uv"] = v["uv"][near]
             return out, [int(i) for i in tris.reshape(-1)]
+        build.skin_blended = (gi, pi) in blends   # convert_models.py blended_exempt: a part with sidecar rows is never decimated again
         res[(gi, pi)] = build
     if res:
         print(f"  import/3d: {d}: {len(res)} part(s) replaced{' (far version)' if far else ''}")

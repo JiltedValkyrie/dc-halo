@@ -38,6 +38,7 @@ typedef struct {
     float to_node_bind[12];      /* model space -> that node's bind space, 3x4 row major */
     float to_node[12];           /* model space -> that node's CURRENT space (to_node_bind * inverse skin) */
     uint8_t featured;            /* the caller made this part a feature of the biped mover (doorfeat.pak): devices_trace_unfeatured skips it while its device is at rest */
+    uint8_t open_hidden;         /* a graph-less door's model box: its mesh is hidden once the device is fully open (level.c door_open_hidden), so the box is gone too (devices_box_open_passable) */
 } device_box_t;
 typedef struct {
     device_t dev[DEVICE_NAMES];
@@ -81,6 +82,8 @@ void devices_set_absent(devices_t *d, unsigned id, int absent);   /* an absent m
 float devices_trace(const devices_t *d, const float a[3], const float b[3], float radius, float normal[3]);
 /* devices_trace without the featured boxes of devices at rest (the biped mover's post clip: those panels are features of its collision_move_pill). */
 float devices_trace_unfeatured(const devices_t *d, const float a[3], const float b[3], float radius, float normal[3]);
+/* 1 when box is a graph-less door's model box (open_hidden) whose device is fully open and not closing: its mesh is not drawn, so the box does not block. */
+int devices_box_open_passable(const devices_t *d, unsigned box);
 int devices_box_at_rest(const devices_t *d, unsigned box);   /* its device does not move (position velocity 0) and is present */
 /* devices_trace that also names the device (the placement id) it hit first, -1 on a miss. */
 float devices_trace_hit(const devices_t *d, const float a[3], const float b[3], float radius, float normal[3], int *hit_id);

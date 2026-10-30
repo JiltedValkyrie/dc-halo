@@ -1080,7 +1080,11 @@ static void test_a30_predicates_are_validated(void) {
     CHECK(load_package(&c,one,1,code,3,p,1)==-1);campaign_free(&c);   /* binary: one operand on the stack is malformed */
     p[0]=(campaign_predicate_t){CAMP_P_HUD_TIMER,0,0};                 /* d40: hud_get_timer_ticks */
     CHECK(CAMP_P_HUD_TIMER==CAMP_P_DIV+1 && load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
-    p[0]=(campaign_predicate_t){CAMP_P_HUD_TIMER+1,0,0};               /* an op past the table */
+    p[0]=(campaign_predicate_t){CAMP_P_OBJ_HEALTH,0,0};                 /* unit_get_health of a named object (a50 game_lost_script); arg 0 names nothing in this fixture but the bound alone lets it load */
+    CHECK(CAMP_P_OBJ_HEALTH==CAMP_P_HUD_TIMER+1 && load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
+    p[0]=(campaign_predicate_t){CAMP_P_PLAYER_HEALTH,0,0};              /* unit_get_health of the player */
+    CHECK(CAMP_P_PLAYER_HEALTH==CAMP_P_LAST && load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
+    p[0]=(campaign_predicate_t){CAMP_P_LAST+1,0,0};                     /* an op past the table */
     CHECK(load_package(&c,one,1,code,3,p,1)==-1);campaign_free(&c);
     p[0]=(campaign_predicate_t){CAMP_P_VEH_GOING,12,0};                /* work item E: ai_going_to_vehicle of object 12 */
     CHECK(load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
@@ -1092,6 +1096,45 @@ static void test_a30_predicates_are_validated(void) {
     CHECK(load_package(&c,one,1,code,3,p,1)==-1);campaign_free(&c);
     p[0]=(campaign_predicate_t){CAMP_P_GROUP,0,0};                  /* the package has no device group 0 */
     CHECK(load_package(&c,one,1,code,3,p,1)==-1);campaign_free(&c);
+}
+
+/* a50's game_lost_script (lead's ruling 2026-10-29, Dreamcast departure, convert_campaign.py unit_get_health's UNPLACED_ALIVE case): a sleep_until gating on a named biped's
+ * health must not pass while the biped is not yet placed (object_health returns -1, and a bare `(<= health 0)` would read -1 <= 0 as true). The compiler's guard for a50's
+ * captain_keyes substitutes `(1 - (health >= 0)) * 1000000 + health`, RPN: const 1; obj_health; const 0; >=; -; const 1000000; *; obj_health; +; (then the wait's own const 0; <=).
+ * This mirrors exactly what convert_campaign.py emits (verified against a real compile there, 2026-10-29). Checks the real campaign.c evaluate() / campaign_update(), not a
+ * hand-written reimplementation. */
+static void test_unplaced_biped_health_guard(void) {
+    static campaign_track_t one[1]={{0,3,0,"n"}};
+    static campaign_instruction_t code[3]={ {CAMP_OP_WAIT,0,11,0,-1}, {CAMP_OP_EVENT,CAMP_LOST,0,0,0}, {CAMP_OP_END,0,0,0,0} };
+    static const campaign_predicate_t guarded[11]={
+        {CAMP_P_CONST,0,1.0f}, {CAMP_P_OBJ_HEALTH,13,0}, {CAMP_P_CONST,0,0.0f}, {CAMP_P_GE,0,0},
+        {CAMP_P_SUB,0,0}, {CAMP_P_CONST,0,1000000.0f}, {CAMP_P_MUL,0,0}, {CAMP_P_OBJ_HEALTH,13,0}, {CAMP_P_ADD,0,0},
+        {CAMP_P_CONST,0,0.0f}, {CAMP_P_LE,0,0},
+    };
+    static campaign_spawn_t spawns[1];
+    campaign_t c={0};
+    memset(spawns,0,sizeof(spawns));
+    spawns[0].id=0;spawns[0].encounter=0;spawns[0].squad=0;spawns[0].platoon=0;
+    spawns[0].flags=(13u+1u)<<CAMPAIGN_SPAWN_NAMED_SHIFT;   /* object name index 13 (a stand-in for captain_keyes' real index 49: the guard reads the name, not its value) */
+    package_spawns=spawns;package_spawn_count=1;
+    /* not placed: spawn_active clear (object_create has not run). campaign_named_spawn finds the row (it exists in the table), object_health returns -1 because it is inactive
+     * (campaign.c object_health: `if (!bit_get(spawn_active,row)) return -1.0f`). The guarded expression must read this as NOT <= 0: the wait must not pass, no CAMP_LOST event. */
+    CHECK(load_package(&c,one,1,code,3,guarded,11)==0);
+    campaign_start(&c,1);
+    CHECK(campaign_named_spawn(&c,13)==0);
+    CHECK(!(c.state.spawn_active[0]&1u));   /* not placed yet, as the test means it */
+    campaign_update(&c,0,(const float[3]){0,0,0});
+    CHECK(!campaign_event(&c));   /* the wait did not pass: no lost event while captain_keyes has no spawn row active */
+    /* placed and alive: the wait still must not pass (a live reading > 0 is never <= 0). */
+    c.state.spawn_active[0]|=1u;c.state.spawn_body_vitality[0]=0.6f;
+    campaign_update(&c,0,(const float[3]){0,0,0});
+    CHECK(!campaign_event(&c));
+    /* placed and dead: object_health returns exactly 0.0 (campaign.c: `bit_get(spawn_dead,row) ? 0.0f : ...`). The guard must not mask a real death: the wait passes. */
+    c.state.spawn_dead[0]|=1u;c.state.spawn_body_vitality[0]=0.0f;
+    campaign_update(&c,0,(const float[3]){0,0,0});
+    CHECK(campaign_event(&c) && campaign_event(&c)->type==CAMP_LOST);
+    campaign_free(&c);
+    package_spawns=NULL;package_spawn_count=0;
 }
 
 /* ---- Vehicles spec P-A4: the a30 package in the runtime. A host driver (no collision, no renderer, no AI) walks the first volumes of the mission. ----
@@ -1681,6 +1724,7 @@ int main(int argc,char **argv) {
     test_script_switch_bsp();
     test_tutorial_sniper_help();
     test_a30_predicates_are_validated();
+    test_unplaced_biped_health_guard();
     test_vehicle_predicates();
     test_vehicle_events_are_validated();
     test_skip_window_and_damage();

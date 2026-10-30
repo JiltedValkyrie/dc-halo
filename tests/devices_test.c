@@ -412,6 +412,31 @@ int main(void) {
         device_fx_load(NULL, 0);
         assert(device_fx_tags(tags, 32) == 0);
     }
+    /* a graph-less door's baked model box (level.c add_door_boxes, open_hidden): its mesh is hidden at position 1 and not closing (door_open_hidden), so the box must not
+     * stand in the doorway either; the posed-open door (open_hidden 0) and a closing door keep it, and a platform (type 1) never hides. */
+    {
+        static devices_t dd;
+        static coll_model_t fake;
+        const float ident12[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+        const float zero[3] = {0, 0, 0}, lo[3] = {-1, -1, -1}, hi[3] = {1, 1, 1}, a[3] = {-0.5f, 0, 0}, b[3] = {0.5f, 0, 0};
+        float n[3];
+        devices_init(&dd);
+        dd.dev[7].valid = 1; dd.dev[7].type = 0;
+        assert(devices_add_model(&dd, 7, zero, IDENT, &fake, ident12, 0, lo, hi) == 0);
+        dd.boxes[0].open_hidden = 1;
+        dd.dev[7].position = 0; dd.dev[7].position_velocity = 0;
+        assert(!devices_box_open_passable(&dd, 0) && devices_trace(&dd, a, b, 0.2f, n) < 1);     /* closed: the box stands */
+        dd.dev[7].position = 1;
+        assert(devices_box_open_passable(&dd, 0) && devices_trace(&dd, a, b, 0.2f, n) == 1);      /* open and at rest: no collision */
+        dd.dev[7].position_velocity = -0.5f;
+        assert(!devices_box_open_passable(&dd, 0) && devices_trace(&dd, a, b, 0.2f, n) < 1);     /* closing: it stands again (the mesh is drawn) */
+        dd.dev[7].position_velocity = 0;
+        dd.dev[7].type = 1;
+        assert(!devices_box_open_passable(&dd, 0) && devices_trace(&dd, a, b, 0.2f, n) < 1);     /* not a door (type 1) */
+        dd.dev[7].type = 0;
+        dd.boxes[0].open_hidden = 0;
+        assert(!devices_box_open_passable(&dd, 0) && devices_trace(&dd, a, b, 0.2f, n) < 1);     /* posed boxes (open_hidden 0) follow their panel instead */
+    }
     puts("devices test passed");
     return 0;
 }

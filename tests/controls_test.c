@@ -286,6 +286,53 @@ static void test_defaults_complete(void) {
     }
 }
 
+/* Halo: DCE DEPARTURE horn (no CE source): the vehicle map's horn is ZOOM held (LT on the pad, Z or middle mouse on the keyboard), ignored while FIRE is held
+ * (LT with RT is the debug chord). The seat (driver only, the Warthog only) is level.c's test: tests/test_warthog_horn.py pins it. */
+static void test_vehicle_horn(void) {
+    controls_vehicle_t v;
+    begin(SCHEME_DUAL_STICK);
+    frame(0.033f);
+    controls_vehicle_map(&out, &v);
+    assert(!v.horn);                                   /* nothing held: no horn */
+    button(IN_PAD + PAD_L, 1);                         /* LT: the horn while held */
+    frame(0.033f);
+    controls_vehicle_map(&out, &v);
+    assert(v.horn);
+    frame(0.033f);
+    controls_vehicle_map(&out, &v);
+    assert(v.horn);                                    /* held on: the loop goes on */
+    button(IN_PAD + PAD_R, 1);                         /* RT (fire) with LT: the debug chord, the press is ignored */
+    frame(0.033f);
+    controls_vehicle_map(&out, &v);
+    assert(!v.horn);
+    button(IN_PAD + PAD_R, 0);                         /* RT let go while LT is still held: the horn sounds again */
+    frame(0.033f);
+    controls_vehicle_map(&out, &v);
+    assert(v.horn);
+    button(IN_PAD + PAD_L, 0);                         /* release: stops */
+    frame(0.033f);
+    controls_vehicle_map(&out, &v);
+    assert(!v.horn);
+    begin(SCHEME_KEY_MOUSE);
+    key(0x1d, 1);                                      /* Z */
+    frame(0.033f);
+    controls_vehicle_map(&out, &v);
+    assert(v.horn);
+    key(0x1d, 0);
+    in.mouse_buttons = 1u << MOUSE_BTN_MIDDLE;         /* the middle mouse button is ZOOM too */
+    frame(0.033f);
+    controls_vehicle_map(&out, &v);
+    assert(v.horn);
+    in.mouse_buttons = (1u << MOUSE_BTN_MIDDLE) | (1u << MOUSE_BTN_LEFT);   /* the left mouse button is FIRE: ignored */
+    frame(0.033f);
+    controls_vehicle_map(&out, &v);
+    assert(!v.horn);
+    in.mouse_buttons = 0;
+    frame(0.033f);
+    controls_vehicle_map(&out, &v);
+    assert(!v.horn);
+}
+
 /* docs/CONTROLS.md "In a vehicle": the on-foot actions read as a driver's controls (vehicles spec D10) */
 static void test_vehicle_map(void) {
     controls_vehicle_t v;
@@ -334,6 +381,7 @@ static void test_vehicle_map(void) {
     frame(0.033f);
     controls_vehicle_map(&out, &v);
     assert(v.throttle == 0.0f && v.strafe == 0.0f && !v.brake && !v.crouch && !v.action_pressed);
+    assert(!v.horn);                                   /* L and R both held: the debug chord, no horn */
     /* digital throttle: the keyboard W / S is +-1 */
     begin(SCHEME_KEY_MOUSE);
     key(0x1a, 1);                                      /* W */
@@ -435,6 +483,7 @@ static void test_hint_text(void) {
 int main(void) {
     test_classic();
     test_vehicle_map();
+    test_vehicle_horn();
     test_face_move();
     test_tap_and_hold();
     test_dual();

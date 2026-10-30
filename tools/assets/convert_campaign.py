@@ -37,7 +37,7 @@ PRED = {n: i for i, n in enumerate(("const", "global", "volume", "bsp", "living"
                                  "not", "and", "or", "=", "!=", "<", "<=", ">", ">=", "+", "-", "*", "max", "strength", "sound_time",
                                  "random_range", "actors_volume", "can_see", "quiet", "action", "grenades", "saving", "cl_status", "shield", "random_int", "conv_status", "look_inverted", "joystick_normal",
                                  "group", "safe_save", "safe_speak", "living_fraction", "game_time",
-                                 "veh_seat_test", "veh_in_volume", "veh_rec_time", "camera_time", "weapon_readied", "night_vision", "veh_going", "reverted", "ai_status", "nonswarm", "/", "hud_timer"))}   # nonswarm: CAMP_P_NONSWARM (c40 / d20); /: CAMP_P_DIV; reverted: CAMP_P_REVERTED (work item F); veh_going: CAMP_P_VEH_GOING (work item E); the nine before it: src/campaign.h CAMP_P_GROUP .. CAMP_P_GAME_TIME (P-A4), CAMP_P_VEH_SEAT_TEST, CAMP_P_VEH_IN_VOLUME (P-B5), CAMP_P_VEH_REC_TIME, CAMP_P_CAMERA_TIME (P-C2)
+                                 "veh_seat_test", "veh_in_volume", "veh_rec_time", "camera_time", "weapon_readied", "night_vision", "veh_going", "reverted", "ai_status", "nonswarm", "/", "hud_timer", "obj_health", "player_health"))}   # nonswarm: CAMP_P_NONSWARM (c40 / d20); /: CAMP_P_DIV; reverted: CAMP_P_REVERTED (work item F); veh_going: CAMP_P_VEH_GOING (work item E); the nine before it: src/campaign.h CAMP_P_GROUP .. CAMP_P_GAME_TIME (P-A4), CAMP_P_VEH_SEAT_TEST, CAMP_P_VEH_IN_VOLUME (P-B5), CAMP_P_VEH_REC_TIME, CAMP_P_CAMERA_TIME (P-C2)
 WEAPON_KINDS = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifle", "weapons\\plasma pistol\\plasma pistol", "weapons\\plasma rifle\\plasma rifle", "weapons\\sniper rifle\\sniper rifle", "weapons\\shotgun\\shotgun", "weapons\\rocket launcher\\rocket launcher", "weapons\\needler\\needler")   # WPN_* order (src/weapon.h, export_weapons.py ORDER)
 EVENT = {n: i for i, n in enumerate(("movie", "spawn", "erase", "checkpoint", "objective", "equipment",
                                    "teleport", "door", "dialogue", "win", "bsp", "tutorial", "kill", "music",
@@ -138,7 +138,8 @@ ACTION_TESTS = {"player_action_test_primary_trigger": 1, "player_action_test_gre
 # src/ai.h AI_OP_*: the CAMP_AI event value
 AI_OPS = {"ai_magically_see_encounter": 0, "ai_magically_see_players": 1, "ai_try_to_fight": 2, "ai_try_to_fight_player": 3,
           "ai_try_to_fight_nothing": 4, "ai_braindead": 5, "ai_playfight": 6, "ai_force_active": 7, "ai_free": 8, "ai_migrate": 9,
-          "ai_defend": 10, "ai_attack": 11, "ai_retreat": 12, "ai_follow_target_players": 13, "ai_follow_target_disable": 13,
+          "ai_defend": 10, "ai_attack": 11, "ai_retreat": 12, "ai_maneuver": 12,   # ai_maneuver: ai_script.c:1148 ai_scripting_maneuver, the body ai_scripting_retreat (:1143) calls, so AI_OP_RETREAT
+          "ai_follow_target_players": 13, "ai_follow_target_disable": 13,
           "ai_timer_expire": 14, "ai_command_list": 15, "ai_command_list_advance": 16, "ai_command_list_by_unit": 17,
           "ai_disregard": 18, "ai_maneuver_enable": 19,   # 18, 19: AI_OP_DISREGARD, AI_OP_MANEUVER_ENABLE (P-A4)
           "ai_land": 20,   # 20: AI_OP_LAND, the dropship interim (P-A5): not an hs function, only emitted when the map module sets DROPSHIP_INTERIM
@@ -152,7 +153,8 @@ AI_OPS = {"ai_magically_see_encounter": 0, "ai_magically_see_players": 1, "ai_tr
           "ai_set_blind": 25,       # 25: AI_OP_SET_BLIND (ai_script.c:1707 -> encounter_set_blind): extra 0 / 1, the reference's encounter
           "ai_set_deaf": 26,        # 26: AI_OP_SET_DEAF (ai_script.c:1681 -> encounter_set_deaf)
           "ai_spawn_actor": 27,     # 27: AI_OP_SPAWN_ACTOR (ai_script.c:3013 -> encounters.c:1846 encounter_spawn_actor): one more unit in the squad; the level clones a squad row (c40 / d20)
-          "ai_teleport": 28}        # 28: AI_OP_TELEPORT: object_teleport of a named biped (FREE_ACTORS); not an hs function name, emitted only for that case
+          "ai_teleport": 28,        # 28: AI_OP_TELEPORT: object_teleport of a named biped (FREE_ACTORS); not an hs function name, emitted only for that case
+          "ai_follow_distance": 29}  # 29: AI_OP_FOLLOW_DISTANCE (ai_script.c:1508): extra = the float bits of the distance in wu (encounter->follow_target_distance)
 AI_REF_ARG2 = {"ai_magically_see_encounter", "ai_try_to_fight", "ai_migrate", "ai_migrate_and_speak"}
 AI_FLAG_ARG2 = {"ai_braindead", "ai_playfight", "ai_force_active", "ai_maneuver_enable", "ai_automatic_migration_target", "ai_allow_dormant", "ai_set_blind", "ai_set_deaf"}
 THREAD_NAMES = {name for name, _ in THREADS}
@@ -1117,6 +1119,48 @@ class Compiler:
         elif name == "unit_get_shield":
             if self.parse(args[0])[0] not in ("player0", "players"): raise ValueError(f"{self.owner}: shield of a non-player at {datum}")
             self.token("shield")
+        elif name == "unit_get_health":
+            # hs.c:7333 -> units/unit_scripting_commands.c:171 unit_scripting_get_health: -1 for no object, 0 once dead, else the body vitality (0..1). The player; a named biped of the
+            # module's NAMED_BIPEDS (its spawn row: not placed yet = no object); a simulated named vehicle (the level answers, CAMP_VQ_HEALTH). Any other object is skipped.
+            target, target_args, _ = self.parse(args[0])
+            if target == "unit" and self.parse(target_args[0])[0] == "list_get":   # (unit (list_get (players) 0)): the first player
+                inner, inner_args, _ = self.parse(self.parse(target_args[0])[1][0])
+                if inner == "players" and int(self.constant(self.parse(target_args[0])[1][1])) == 0: target = "player0"
+            if target in ("player0", "players"):
+                self.token("player_health")
+            elif self.named_biped(args[0]) is not None:
+                biped_index = self.named_biped(args[0])
+                biped_name = self.named_bipeds[biped_index]["object"]
+                if biped_name in getattr(self.map, "UNPLACED_ALIVE", ()):
+                    # DREAMCAST DEPARTURE (2026-10-29, a50 game_lost_script, lead's ruling): object_health returns -1 while this biped's spawn row is not yet
+                    # active (not placed; src/campaign.c object_health), and a bare `(<= health 0)` reads -1 <= 0 as true, so a lost/death check wired to this
+                    # biped's health would fire before it exists. Proven safe for a50 (not a blanket fix): compiled track order shows enc_spawn_captain (which
+                    # places captain_keyes via object_create, the first statement of its body with nothing blocking it) is woken at statement 3 of 34 in
+                    # mission_prison, with several sleep/sleep_until statements between that and statement 34's wake of game_lost_script -- many ticks pass
+                    # before game_lost_script's wait first runs, so captain_keyes is always placed well before it (tools/assets trace, 2026-10-29; see
+                    # docs/CAMPAIGN_RUNTIME.md "a50's ending gates"). This guard is added anyway because that is inference from compiled order, not a boot-proven
+                    # guarantee (a skipped prison section, an interrupted tick or a checkpoint revert mid-wait are not ruled out). RPN (stack grows left to
+                    # right, binary ops consume the top two, first pushed `op` second pushed): 1; health; 0; >=; -  gives (1 - (health>=0)): 0 while placed
+                    # (health is -1, 0 or in (0,1]), 1 while unplaced. ; 1000000.0; *  scales that to 0 or a value no real health reaches. ; health; +  adds
+                    # the real (or dead, or absent) health back in: unplaced -> about 1000000 - 1 (far above 0, so "not dead yet"); dead -> 0 + 0 = 0 exactly
+                    # (a real death still reads as dead); alive -> 0 + health = health, unaffected. object_health ITSELF is unchanged: this is a per-call
+                    # substitution, scoped to biped names the map module lists in UNPLACED_ALIVE (a50 only today), not a change to any other map or use of
+                    # unit_get_health (b40's dialog_ext_a_c wraith checks are untouched).
+                    self.token("const", value=1.0)
+                    self.token("obj_health", biped_index)
+                    self.token("const", value=0.0)
+                    self.token(">=")
+                    self.token("-")
+                    self.token("const", value=1000000.0)
+                    self.token("*")
+                    self.token("obj_health", biped_index)
+                    self.token("+")
+                else:
+                    self.token("obj_health", biped_index)
+            elif self.sim_vehicle(args[0]) is not None:
+                self.token("obj_health", self.sim_vehicle(args[0]))
+            else:
+                raise ValueError(f"{self.owner}: unit_get_health of an object the runtime does not track (not the player, a NAMED_BIPEDS biped or a SIMULATED_VEHICLES vehicle) at {datum}")
         elif name == "unit_get_total_grenade_count":
             if self.parse(args[0])[0] not in ("player0", "players"): raise ValueError(f"{self.owner}: grenade count of a non-player at {datum}")
             self.token("grenades")
@@ -1767,6 +1811,10 @@ class Compiler:
             named = self.named_biped(args[0])
             self.event("ai", CAMP_AI_NAMED | named, self.nodes[args[1]]["data"], AI_OPS["ai_migrate"])
             self.note(datum, f"ai_migrate_by_unit of the named biped {self.named_bipeds[named]['object']}: its spawn row migrates to the target")
+        elif name == "ai_detach" and self.parse(args[0])[0] == "player0":
+            # ai_script.c:1925 ai_scripting_detach_unit: actor_delete of the unit's actor, if it has one. The player's unit has none (units.c:2530 NONE; only
+            # actor_create_for_unit, for AI squads, makes one), so OpenCE detaches nothing
+            self.note(datum, "ai_detach of the player: the player's unit has no actor, so there is nothing to detach (ai_script.c:1925)")
         elif name in AI_OPS:
             # hs ai_script.c: the references are type 17 nodes (campaign.h ai reference encoding)
             if name == "ai_command_list_by_unit":   # (unit (list_get (ai_actors ref) n)) list, or a named biped (the module's NAMED_BIPEDS) list
@@ -1791,6 +1839,7 @@ class Compiler:
                 elif name in AI_FLAG_ARG2: extra = int(self.constant(args[1]) != 0)
                 elif name == "ai_command_list": extra = self.nodes[args[1]]["data"] & 0xffff
                 elif name == "ai_follow_target_players": extra = 1
+                elif name == "ai_follow_distance": extra = struct.unpack("<I", struct.pack("<f", float(self.constant(args[1]))))[0]   # ai_script.c:1521 follow_target_distance: the float bits in aux (the same encoding as the player damage event above)
                 else: extra = 0
                 self.event("ai", ref, extra, AI_OPS[name])
                 if name == "ai_command_list": self.banshee_command(ref, extra, datum)
@@ -2149,11 +2198,14 @@ def machine_row(pack, inv, scn, placement, obj, name_index, bsp, is_door, stats)
 
 
 def machine_collides(module, path):
-    """A machine whose OpenCE collision model (coll tag) is baked into doorcoll.pak and added as boxes: every `\\doors\\` machine (a10's blast doors, gates), plus
+    """A machine whose OpenCE collision model (coll tag) is baked into doorcoll.pak and added as boxes: every `\\doors\\` machine (a10's blast doors, gates), every machine whose
+    tag name contains "door" (a50's small and prison doors, b40's outer doors: before 2026-10-29 only the folder counted and those maps had NO door collision), plus
     the ones a map module lists in COLLIDING_MACHINES (a30's torpedo_bridge). OpenCE collides every machine; the rest of a10's (lights, displays, the lifepod
     device) stay without collision on purpose (docs/CAMPAIGN_RUNTIME.md Devices item 8), which keeps a10's package unchanged."""
     path = path.lower()
-    return "\\doors\\" in path or path in tuple(p.lower() for p in getattr(module, "COLLIDING_MACHINES", ()))
+    if path in tuple(p.lower() for p in getattr(module, "NOT_COLLIDING_MACHINES", ())): return False   # a map module's Dreamcast departure (c20's door_mainshaft)
+    last = path.rsplit("\\", 1)[-1]   # a50, d20, b40, c10 ... keep their doors outside a \\doors\\ folder (small door, prison door, b40_outerdoor, door_small_bashed): a door by its tag name collides too
+    return "\\doors\\" in path or "door" in last or path in tuple(p.lower() for p in getattr(module, "COLLIDING_MACHINES", ()))
 
 
 PROFILE_ROW = "<IhhIhhBBH"   # primary weapon tag, loaded, reserved, secondary weapon tag, loaded, reserved, frag, plasma, pad: 20 bytes
@@ -2663,7 +2715,7 @@ def alpha_package(directory, name):
     next_object_id = len(inv["object names"])
     for placement_index, placement in enumerate(inv["machines"]):
         obj = pack.dep(scn["machine palette"][placement["type"]], "name")
-        is_door = "\\doors\\" in pack.tags[obj].path.lower() or "door" in pack.tags[obj].path.lower().split("\\")[-1]
+        is_door = machine_collides(campaign_maps.load(name), pack.tags[obj].path)   # the same collider rule as package() (None for an Alpha map: no COLLIDING_MACHINES)
         name_index = named_machines.get(placement_index)
         if name_index is None:
             name_index = next_object_id

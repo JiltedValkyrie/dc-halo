@@ -39,6 +39,7 @@ HARNESS = r'''
 
 static gameplay_t gameplay, reference;
 static campaign_t campaign;
+static void forget_actor(uint32_t id) { gameplay_forget_actor(&gameplay, id); }   /* level.c also forgets its frame-far culling key; not under test here, no ff_ctl in this harness */
 static ai_state_t ai_state;
 static ai_data_t ai_data;
 %(corpse_state)s

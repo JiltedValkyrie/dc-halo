@@ -101,6 +101,9 @@ def write_fixture(base):
     play = sa.PlayGroup()
     play.add_block("vehl0", [clip(301), clip(302), clip(303), clip(305)], ["bspA"])
     play.add_block("vehl1", [clip(304)], ["bspB"])
+    # Halo: DCE DEPARTURE horn (vehicle_audio.HORN_IN_BLOCK one-shot "in", first byte 0; HORN_LOOP_BLOCK the loop, first byte 1); no area
+    play.add_block(va.HORN_IN_BLOCK, [dict(clip(0x4F570000), loop=False)], [])
+    play.add_block(va.HORN_LOOP_BLOCK, [clip(0x4F570001)], [])
     areas = ["bspA", "bspB"]
     groups = {name: dict(entries=[]) for name in ["common", "script", *areas]}
     for name in groups:
@@ -639,6 +642,64 @@ class RuntimeTests(unittest.TestCase):
             out = subprocess.run([str(exe), "fx"], capture_output=True, text=True, cwd=tmp)
             self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
             self.assertIn("vehsound_test: ok", out.stdout)
+
+
+class HornBakeTests(unittest.TestCase):
+    """Halo: DCE DEPARTURE, the Warthog horn (tools/assets/vehicle_audio.py horn_clips): the Halo 2 clips of the user's own disc, AICA ADPCM. The clip
+    tests read the disc's shared.map and skip without one (the repo has no Halo 2 data); the no-disc path is always tested."""
+
+    def test_no_halo2_map_means_no_horn_and_one_line(self):
+        import h2map
+        from io import StringIO
+        from contextlib import redirect_stdout
+        saved = h2map.MAP_DIRS
+        with tempfile.TemporaryDirectory() as d:
+            h2map.MAP_DIRS = [Path(d)]
+            try:
+                buf = StringIO()
+                with redirect_stdout(buf):
+                    self.assertIsNone(va.horn_shared_map())
+            finally:
+                h2map.MAP_DIRS = saved
+        lines = [ln for ln in buf.getvalue().splitlines() if ln.strip()]
+        self.assertEqual(len(lines), 1)
+        self.assertIn("no horn", lines[0])
+
+    def test_an_unreadable_map_is_no_horn_not_an_error(self):
+        with tempfile.TemporaryDirectory() as d:
+            bad = Path(d) / "shared.map"
+            bad.write_bytes(b"not a halo 2 map")
+            from io import StringIO
+            from contextlib import redirect_stdout
+            buf = StringIO()
+            with redirect_stdout(buf):
+                self.assertIsNone(va.horn_clips(bad, Path(d)))
+            self.assertIn("the game runs with no horn", buf.getvalue())
+
+    def test_the_block_name_and_tags_fit_the_sfx_index(self):
+        for block in (va.HORN_LOOP_BLOCK, va.HORN_IN_BLOCK):
+            self.assertRegex(block, r"^[a-z0-9_]{1,15}$")
+        self.assertEqual(va.HORN_TAG_BASE & 0xFFFF, 0)
+        self.assertNotEqual(va.HORN_TAG_BASE, 0x4F560000)   # h2snd's outpost voices
+        self.assertEqual(len(va.HORN_SNDS), 2)
+        for snd in va.HORN_SNDS:
+            self.assertTrue(snd.startswith(r"sound\vehicles\warthog\warthog_horn\horn_loop" + "\\"), snd)
+
+    def test_adpcm_roundtrip_sanity_on_the_real_clips(self):
+        import h2map
+        found = h2map.find_map("shared.map")
+        if found is None:
+            self.skipTest("no Halo 2 shared.map extracted (HALO2_XISO): the horn clips are not checked")
+        with tempfile.TemporaryDirectory() as d:
+            clips = va.horn_clips(found, Path(d))
+        self.assertIsNotNone(clips)
+        seconds = [c["samples"] / c["rate"] for c in clips]
+        self.assertAlmostEqual(seconds[0], 0.24, delta=0.03)     # the "in" clip, 6048 B at 44100 Hz
+        self.assertAlmostEqual(seconds[1], 2.05, delta=0.05)     # the loop, 50760 B at 44100 Hz
+        for c in clips:
+            self.assertEqual(c["rate"], va.HORN_RATE)
+            self.assertGreater(len(c["data"]), c["samples"] // 3)   # 4 bit ADPCM: about half a byte a sample
+            self.assertLess(len(c["data"]), c["samples"])
 
 
 if __name__ == "__main__":

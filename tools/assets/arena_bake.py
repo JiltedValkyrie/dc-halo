@@ -94,6 +94,11 @@ AUTO = None            # near / ring_r / ground_up worked out by the bake (new p
 # (the loader wants a non-negative id; ai_portal_blocked only compares it).
 SEAL_NO_PORTAL = 32767
 LIFEPOD_DOCKS = dict(c=(-88.5, 44.5), n=(0.0, 1.0), half=1.6, z0=1.5, z1=5.5, keep_out=(-97.0, 34.0, -86.0, 44.5))   # keep_out: x0, y0, x1, y1 of the shut-off block
+# PIT SHIELD (her report 2026-10-29, OUTPOST contract 3 CRASH SITE: "I still fall down a tiny waterfall area and get stuck"; debug POS 9.37 -74.01 56.69): the river bed west of the landing zone is a pocket
+# whose floor (55.3 .. 56.9) lies 1.0 .. 2.6 wu under the bank (57.9 and over). The slope up is under the ledge recovery's ORC_DROP_WU (outpost_recover.h, 2 wu: a drop of 1.5 is a step by its test), so
+# nothing fetched her out. Her spot is 21.5 wu from the centre (the pocket starts 18.9), inside the barrier circle (22 wu) and out of the baked area (its west edge is about x 13.3): a hand-placed shield
+# across the bank at x 12.4 (y -80 .. -69, floor 54 .. 62) so it cannot be entered (level.c ffsr_sweep honours it, so no enemy lane ends in the pocket); nothing is baked behind it (the keep-out box drops any spot there, there are none).
+PIT_SHIELD = dict(c=(12.4, -74.5), n=(1.0, 0.0), half=5.5, z0=54.0, z1=62.0, keep_out=(-20.0, -90.0, 12.4, -60.0))
 ARENAS = [
     row("b30", 0, "b30a", -61.75, -13.75, 22.0, "b30a beach", "LANDFALL", 2, contract=9),
     row("b30", 1, "b30a", 28.75, -15.75, 22.0, "b30a plateau", "HIGH GROUND", 3, contract=10),
@@ -111,7 +116,7 @@ CUT = dict(ROOM, barrier=1)
 ARENAS += [
     row("a10", 0, "a10b", -22.2, -1.6, 12.0, "a10b cafeteria", "MESS HALL", contract=1, cz=0.0, **ROOM),
     row("a10", 0, "a10e", -68.7, 33.7, 12.0, "a10e lifepod bay", "LIFEBOAT BAY", contract=2, cz=2.0, **dict(ROOM, reach=30.0, docks=[LIFEPOD_DOCKS])),
-    row("a30", 0, "a30_a", 24.0, -58.3, 22.0, "a30_a lz", "CRASH SITE", contract=3, **NEW),
+    row("a30", 0, "a30_a", 24.0, -58.3, 22.0, "a30_a lz", "CRASH SITE", contract=3, **dict(NEW, docks=[PIT_SHIELD])),
     row("a30", 0, "a30_b", -523.9, 54.3, 22.0, "a30_b cliff", "THE CLIFFSIDE", contract=4, **NEW),
     row("a30", 0, "a30_b", -382.9, 174.1, 22.0, "a30_b rubble", "THE RUBBLE", contract=5, **NEW),
     row("a50", 0, "a50_exterior", 25.9, 20.4, 22.0, "a50 grav pad", "GRAV LIFT FIELD", contract=7, **NEW),

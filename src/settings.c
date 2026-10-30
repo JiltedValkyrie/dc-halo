@@ -1,7 +1,10 @@
 #include "settings.h"
 #include <string.h>
 
-#define VERSION 39   /* v39 (user 2026-10-28): DRAW DISTANCE value DYNAMIC (byte 304 = 101; see draw_byte), the Balanced, Fidelity and Xtreme presets use it. Bytes unchanged. A save of v38 or older that is exactly Balanced, Fidelity or Xtreme with 90% takes DYNAMIC (settings_unpack); any other 90% is a choice and stays. An older build reads 101 as past the last step and clamps it to 100%.
+#define VERSION 40   /* v40 (user 2026-10-29): FAR PROPS ON once. Bytes unchanged. A v39 save held FAR PROPS (byte 319 bit 1) when every preset had it OFF, so a save of v39 or older
+                      * loads with FAR PROPS ON (the default, all four presets) and every other option kept; set before the "was this save a preset" steps, so a v39 preset save stays
+                      * that preset. Only a v40 save's bit is read (settings_unpack). An older build refuses a v40 save (newer version) and keeps its defaults.
+                      * v39 (user 2026-10-28): DRAW DISTANCE value DYNAMIC (byte 304 = 101; see draw_byte), the Balanced, Fidelity and Xtreme presets use it. Bytes unchanged. A save of v38 or older that is exactly Balanced, Fidelity or Xtreme with 90% takes DYNAMIC (settings_unpack); any other 90% is a choice and stays. An older build reads 101 as past the last step and clamps it to 100%.
                       * Also v39 (user 2026-10-28): OBJECT DETAIL (byte 305) gains DYNAMIC as value 0 (menu.h VIDEO_OBJECT_*: the Balanced tier + level.c FRAME FAR); LOW / MEDIUM / HIGH /
                       * SUPER HIGH move from 0..3 to 1..4. settings_unpack reads a v38-or-older byte N as N + 1 before every older step (those steps and the v9 table compare new values),
                       * saved_preset_match reads an explicit MEDIUM as the Balanced preset's DYNAMIC, and once: a save that is exactly the old Balanced preset takes DYNAMIC; any hand-picked
@@ -224,6 +227,7 @@ static int preset_of_v13(const video_t *v) {
 void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     memset(out, 0, SETTINGS_SIZE);
     out[324] = (uint8_t)m->video.campaign_fov;
+    out[325] = (uint8_t)(m->video.flash_sens >= 0 && m->video.flash_sens < VIDEO_FLASH_SENS_COUNT ? m->video.flash_sens : VIDEO_FLASH_SENS_DEFAULT);
     memcpy(out, "HALO", 4);
     out[4] = VERSION;
     out[5] = (uint8_t)m->music_enabled;
@@ -265,10 +269,10 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[VIDEO_MORE_AT + 12] = (uint8_t)m->video.object_shadows;
     out[VIDEO_MORE_AT + 13] = (uint8_t)m->video.reflection_distance;
     out[VIDEO_MORE_AT + 14] = (uint8_t)m->video.object_distance;
-    out[VIDEO_MORE_AT + 15] = (uint8_t)((m->video.armour_detail != 0) | ((m->video.vehicle_particles >= 0 && m->video.vehicle_particles < VIDEO_VEHICLE_PARTICLE_COUNT ? m->video.vehicle_particles + 1 : 0) & 15) << 3 | (m->video.frame_rate != 0) << 7 | (m->video.far_props != 0) << 1);   /* bits 3-6: VEHICLE PARTICLES + 1; bit 1: FAR PROPS (v39; v30-37 held AGE here, v38 nothing) */
+    out[VIDEO_MORE_AT + 15] = (uint8_t)((m->video.armour_detail != 0) | ((m->video.vehicle_particles >= 0 && m->video.vehicle_particles < VIDEO_VEHICLE_PARTICLE_COUNT ? m->video.vehicle_particles + 1 : 0) & 15) << 3 | (m->video.frame_rate != 0) << 7 | (m->video.far_props != 0) << 1);   /* bits 3-6: VEHICLE PARTICLES + 1; bit 1: FAR PROPS (read from v40; v39 wrote it too, v30-37 held AGE here, v38 nothing) */
     out[SETTINGS_SIZE_V35] = (uint8_t)(m->video.age < 0 ? 0 : m->video.age > VIDEO_AGE_MAX ? VIDEO_AGE_MAX : m->video.age);   /* v38: AGE */
-    /* Byte 321 (no version step; a 321 byte v38 save lacks it and loads as no unlocks, 100 % rumble): bits 0-4 the unlocks and flags (menu.h MENU_UNLOCK_* / MENU_FLAG_*: 1 H2 CHIEF found,
-     * 2 control scheme asked, 4 MASTER CHIEF choice, 8 shadow presets ran, 16 DRAW30 ran; MENU_UNLOCK_MASK), bits 5-7 RUMBLE STRENGTH index + 1 (MENU_RUMBLE_SHIFT; 0 never set = 100 %). */
+    /* Byte 321 (no version step; a 321 byte v38 save lacks it and loads as no unlocks, the default 75 % rumble): bits 0-4 the unlocks and flags (menu.h MENU_UNLOCK_* / MENU_FLAG_*: 1 H2 CHIEF found,
+     * 2 control scheme asked, 4 MASTER CHIEF choice, 8 shadow presets ran, 16 DRAW30 ran; MENU_UNLOCK_MASK), bits 5-7 RUMBLE STRENGTH index + 1 (MENU_RUMBLE_SHIFT; 0 never set = the default, 75 %). */
     out[SETTINGS_SIZE_V38] = (uint8_t)((m->unlocks & MENU_UNLOCK_MASK) | (m->rumble_strength >= 0 && m->rumble_strength < RUMBLE_STRENGTH_STEPS ? m->rumble_strength + 1 : 0) << MENU_RUMBLE_SHIFT);
     /* Byte 322 (2026-10-27, no version step, as byte 321: an older build reads the 323 bytes and ignores it; a 322 byte save loads with every DEBUG row OFF): the dev images' DEBUG rows,
      * bit 0 DISABLE VEHICLE CARDS, bit 1 DISABLE ALL CARDS, bit 2 UPFAILS. */
@@ -285,6 +289,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     int version = data[4];
     if (version >= 2 && size < (version >= 38 ? (size_t)SETTINGS_SIZE_V38 : (size_t)SETTINGS_SIZE_V35)) return -1;   /* versions 2 to 4 share the 320 byte blob */
     m->video.campaign_fov = VIDEO_FOV_ANY;
+    m->video.flash_sens = size >= SETTINGS_SIZE && data[325] < VIDEO_FLASH_SENS_COUNT ? data[325] : VIDEO_FLASH_SENS_DEFAULT;   /* FLASHLIGHT SENSITIVITY: byte 325, a shorter save (a v39 or older one never had it) takes 125 % */
     m->unlocks = size >= SETTINGS_SIZE_V39 ? data[SETTINGS_SIZE_V38] & MENU_UNLOCK_MASK : 0;
     {   /* DEBUG (byte 322): OFF from a shorter save; menu_sanitize clears them again on a release image */
         const uint8_t d = size > SETTINGS_SIZE_V39 ? data[SETTINGS_SIZE_V39] : 0, e = size >= 324 ? data[SETTINGS_SIZE_V39 + 1] : 0;
@@ -292,7 +297,8 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         m->video.debug_ladder = (d >> 3) & 3;
         m->video.debug_bits = (((unsigned)(d >> 5) & 7u) | (unsigned)(e & 31) << 3) & ~(MENU_DBG_GOD | MENU_DBG_FREEZE);
     }
-    {   /* RUMBLE STRENGTH (2026-10-25, no version step): byte 321 bits 5-7 hold index + 1; a save without them (0, or a shorter blob) is the default 100 % */
+    {   /* RUMBLE STRENGTH (2026-10-25, no version step): byte 321 bits 5-7 hold index + 1; a save without them (0, or a shorter blob) is the default 75 % (her ruling 2026-10-29, was 100 %);
+         * a stored value is the player's and is kept, a stored 100 % too: no version step, an untouched old default cannot be told from a chosen 100 % */
         const int stored = size >= SETTINGS_SIZE_V39 ? (data[SETTINGS_SIZE_V38] >> MENU_RUMBLE_SHIFT) & 7 : 0;
         m->rumble_strength = stored >= 1 && stored <= RUMBLE_STRENGTH_STEPS ? stored - 1 : RUMBLE_STRENGTH_DEFAULT;
     }   /* a save from before the byte: nothing found yet */
@@ -311,7 +317,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     m->debug_info = data[13];
     if (version >= 3) {   /* older saves leave the video options as they were (menu_init: the defaults) */
         m->video.cutscene_detail = VIDEO_CUT_ANY;   /* likewise, resolved after VEHICLE PARTICLES */
-        m->video.far_props = 0;   /* FAR PROPS: read from byte 319 bit 1 of a v39 save only */
+        m->video.far_props = 1;   /* FAR PROPS: ON (user 2026-10-29); byte 319 bit 1 of a v40 save is read below; a v39 or older save keeps ON (v39 had OFF presets, v30-37 held AGE in bit 1) */
         m->video.vehicle_particles = VIDEO_VEH_ANY;   /* the wildcard until the end of this function: every migration below asks "was this save a preset" and the byte is read last */
         m->video.draw_distance = draw_index(data[VIDEO_MORE_AT + 0]);
         m->video.object_detail = data[VIDEO_MORE_AT + 1];
@@ -347,7 +353,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
             m->video.object_distance = data[VIDEO_MORE_AT + 14];
         if (version >= 19) {
             m->video.armour_detail = data[VIDEO_MORE_AT + 15] & 1;
-            m->video.far_props = version >= 39 ? (data[VIDEO_MORE_AT + 15] >> 1) & 1 : 0;   /* FAR PROPS (user 2026-10-29): an older save, whose bit 1 was AGE, is OFF */
+            m->video.far_props = version >= 40 ? (data[VIDEO_MORE_AT + 15] >> 1) & 1 : 1;   /* FAR PROPS (user 2026-10-29): an older save takes the default ON (v30-37 held AGE in bit 1, v39 had OFF presets: v40, once) */
             m->video.frame_rate = version >= 34 ? (data[VIDEO_MORE_AT + 15] >> 7) & 1 : VIDEO_FPS_CAP30;   /* before v34 the bit did not exist: 30 CAP */
             m->video.age = version >= 38 ? data[SETTINGS_SIZE_V35]   /* its own byte */
                          : version >= 35 ? (((data[VIDEO_MORE_AT + 15] >> 1) & 3) == 0 ? VIDEO_AGE_OFF : ((data[VIDEO_MORE_AT + 15] >> 1) & 3) == 1 ? VIDEO_AGE_DEFAULT : VIDEO_AGE_MAX)   /* v35 OFF -> 0 / NORMAL -> 30 / HIGH -> 99 */

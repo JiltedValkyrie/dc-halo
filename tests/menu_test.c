@@ -206,7 +206,7 @@ int main(void) {
     tap(&m, INPUT_BACK);
     assert(m.page == PAGE_SETTINGS && m.settings_row == SROW_VMU);
     tap(&m, INPUT_DOWN);   /* RUMBLE STRENGTH: LEFT / RIGHT step OFF, 25, 50, 75, 100, 125, 150 %, stopping at both ends */
-    assert(m.settings_row == SROW_RUMBLE && m.rumble_strength == RUMBLE_STRENGTH_DEFAULT && menu_rumble_percent(m.rumble_strength) == 100);
+    assert(m.settings_row == SROW_RUMBLE && m.rumble_strength == RUMBLE_STRENGTH_DEFAULT && menu_rumble_percent(m.rumble_strength) == 75);   /* default 75 % (2026-10-29) */
     tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT);
     assert(m.rumble_strength == RUMBLE_STRENGTH_STEPS - 1 && menu_rumble_percent(m.rumble_strength) == 150 && m.dirty);
     for (int i = 0; i < RUMBLE_STRENGTH_STEPS + 2; i++) tap(&m, INPUT_LEFT);
@@ -216,7 +216,7 @@ int main(void) {
     tap(&m, INPUT_DOWN);
     assert(menu_settings_row_id(&m, m.settings_row) == SROW_DEFAULTS);
     tap(&m, INPUT_ACCEPT);
-    assert(m.rumble_strength == RUMBLE_STRENGTH_DEFAULT);   /* RESTORE DEFAULTS: 100 % */
+    assert(m.rumble_strength == RUMBLE_STRENGTH_DEFAULT);   /* RESTORE DEFAULTS: 75 % */
     assert(m.effects_enabled && m.music_enabled && m.music_volume == 8 && m.debug_info == 0);
     assert(m.vmu_screen[0] == VMU_SCREEN_CORTANA && m.vmu_screen[1] == VMU_SCREEN_FPS);   /* RESTORE DEFAULTS covers the VMU screens */
     tap(&m, INPUT_BACK);
@@ -940,10 +940,20 @@ int main(void) {
     /* the tabs (menu.h video_tab_rows): at most 6 rows, QUALITY only on DISPLAY, every option on exactly one tab */
     assert(m.video_tab == VIDEO_TAB_DISPLAY && video_tab_row_count[VIDEO_TAB_DISPLAY] == 7);
     assert(video_tab_row_count[VIDEO_TAB_WORLD] == 5 && video_tab_rows[VIDEO_TAB_WORLD][3] == VROW_OBJECT_DISTANCE && video_tab_rows[VIDEO_TAB_WORLD][4] == VROW_FAR_PROPS);
-    /* FAR PROPS (user 2026-10-29): every preset OFF for now, a new install OFF, the row toggles and reads CUSTOM */
-    for (int p = 0; p < VIDEO_PRESETS; p++) assert(video_presets[p].far_props == 0);
-    assert(m.video.far_props == 0 && video_preset_of(&m.video) != VIDEO_PRESET_CUSTOM);
-    { video_t t = m.video; t.far_props = 1; assert(video_preset_of(&t) == VIDEO_PRESET_CUSTOM); video_apply_preset(&t, VIDEO_PRESET_DEFAULT); assert(t.far_props == 0); }
+    /* FAR PROPS (user 2026-10-29): every preset ON, a new install ON, the row toggles and reads CUSTOM */
+    for (int p = 0; p < VIDEO_PRESETS; p++) assert(video_presets[p].far_props == 1);
+    assert(m.video.far_props == 1 && video_preset_of(&m.video) != VIDEO_PRESET_CUSTOM);
+    { video_t t = m.video; t.far_props = 0; assert(video_preset_of(&t) == VIDEO_PRESET_CUSTOM); video_apply_preset(&t, VIDEO_PRESET_DEFAULT); assert(t.far_props == 1); }
+    /* FLASHLIGHT SENSITIVITY (user 2026-10-29): EFFECTS row after FLASHLIGHT, 50 / 75 / 100 / 125 / 150 / 200 %, default 125 %, no QUALITY preset sets it, DEFAULTS resets it */
+    assert(video_tab_rows[VIDEO_TAB_EFFECTS][3] == VROW_FLASHLIGHT_SENS && video_tab_row_count[VIDEO_TAB_EFFECTS] == 5);
+    assert(VIDEO_FLASH_SENS_COUNT == 6 && video_flash_sens_pct[VIDEO_FLASH_SENS_DEFAULT] == 125 && m.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT);
+    assert(video_flashlight_sens(&m.video) > 1.2499f && video_flashlight_sens(&m.video) < 1.2501f);
+    for (int p = 0; p < VIDEO_PRESETS; p++) {
+        video_t t = m.video; t.flash_sens = 0; video_apply_preset(&t, p);
+        assert(t.flash_sens == 0);   /* a preset leaves it alone */
+        t = m.video; t.flash_sens = 5; assert(video_preset_of(&t) == video_preset_of(&m.video));   /* and it never makes the preset CUSTOM */
+    }
+    { video_t t = m.video; t.flash_sens = 2; assert(video_flashlight_sens(&t) > 0.9999f && video_flashlight_sens(&t) < 1.0001f); t.flash_sens = 99; assert(video_flashlight_sens(&t) > 1.2499f); }
     int seen[VROW_ANTI_ALIASING + 1] = { 0 };
     for (int t = 0; t < VIDEO_TABS; ++t) {
         assert(video_tab_row_count[t] >= 2 && video_tab_row_count[t] <= VIDEO_TAB_MAX_ROWS);
@@ -1259,7 +1269,7 @@ int main(void) {
     m.dirty = 0;
     tap(&m, INPUT_LEFT);
     assert(m.video.reflection_armour == VIDEO_REFL_MEDIUM && m.dirty);   /* from Balanced's FULL ARMOUR (v28) */
-    /* EFFECTS: particles, vehicle particles, flashlight on objects, anti-aliasing */
+    /* EFFECTS: particles, vehicle particles, flashlight on objects, flashlight sensitivity, anti-aliasing */
     tap(&m, INPUT_TAB_NEXT);
     assert(m.video_tab == VIDEO_TAB_EFFECTS && m.video_row == 0);
     for (int i = 0; i < 5; ++i) tap(&m, INPUT_LEFT);
@@ -1277,8 +1287,15 @@ int main(void) {
     m.dirty = 0;
     tap(&m, INPUT_ACCEPT);
     assert(!m.video.flash_objects && m.dirty);
+    tap(&m, INPUT_DOWN);   /* FLASHLIGHT SENSITIVITY: 50/75/100/125/150/200 %, default 125 % (index 3); a plain option, no preset sets it */
+    assert(m.video_row == 3 && video_tab_rows[VIDEO_TAB_EFFECTS][m.video_row] == VROW_FLASHLIGHT_SENS && m.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT);
+    m.dirty = 0;
+    tap(&m, INPUT_LEFT);
+    assert(m.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT - 1 && video_flash_sens_pct[m.video.flash_sens] == 100 && m.dirty);   /* the preset is already CUSTOM here (vehicle particles, above) so it cannot test "never CUSTOM" */
+    tap(&m, INPUT_RIGHT);   /* back to the default before moving on */
+    m.dirty = 0;
     tap(&m, INPUT_DOWN);   /* ANTI-ALIASING: OFF, 2X; Balanced (this menu's preset) set 2X */
-    assert(m.video_row == 3 && video_tab_rows[VIDEO_TAB_EFFECTS][m.video_row] == VROW_ANTI_ALIASING && m.video.anti_aliasing == VIDEO_AA_2X);
+    assert(m.video_row == 4 && video_tab_rows[VIDEO_TAB_EFFECTS][m.video_row] == VROW_ANTI_ALIASING && m.video.anti_aliasing == VIDEO_AA_2X);
     assert(tap(&m, INPUT_RIGHT) == MENU_SILENT);
     m.dirty = 0;
     assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && m.video.anti_aliasing == VIDEO_AA_OFF && m.dirty);
@@ -1572,8 +1589,8 @@ int main(void) {
         tap(&m, INPUT_RIGHT);
         assert(m.video.res_index == VIDEO_RES_WIDE && !m.wide_test);   /* the end of the list */
         /* AA row (EFFECTS tab) is dead at 768x480; SCREEN SHAPE (row 1) offers 16:10 and 16:9 only */
-        m.video_tab = VIDEO_TAB_EFFECTS; m.video_row = 3;
-        assert(video_tab_rows[VIDEO_TAB_EFFECTS][3] == VROW_ANTI_ALIASING);
+        m.video_tab = VIDEO_TAB_EFFECTS; m.video_row = 4;
+        assert(video_tab_rows[VIDEO_TAB_EFFECTS][4] == VROW_ANTI_ALIASING);
         assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.video.anti_aliasing == VIDEO_AA_OFF);
         m.video_tab = VIDEO_TAB_DISPLAY; m.video_row = 1;
         tap(&m, INPUT_LEFT);

@@ -127,12 +127,11 @@ class ObjectDetailRuntimeTests(unittest.TestCase):
         self.assertIn("build_ctx(m, pl, q->skin ? model_detail_skin[q->skin - 1] : NULL, NULL);", queue)   # the opaque draw's pose (no lighting: the base pass has it)
         self.assertIn("draw_regions(m, q->lod, 0, pl->variant);", queue)
         hero = self.body(text, "static void draw_hero_detail(void) {")
-        self.assertIn("build_ctx(armsmodel, &pl, fp_skin_arms, NULL);", hero)   # the hands: this frame's first person pose
-        self.assertLess(hero.index("near_z = VM_NEAR;"), hero.index("draw_regions(armsmodel, 0, 0, 0);"))
-        self.assertIn("draw_model_detail(1);", hero)
+        self.assertEqual(hero.count("draw_model_detail(1);"), 1)   # hero detail is now only the Chief bodies
+        self.assertIn("!dyndist_s1_active(&dd_ctl)", hero)   # the hands are laid again (their armour detail pass), dropped only while S1 sheds
         viewmodel = self.body(text, "static void draw_viewmodel(int translucent) {")
         self.assertIn("viewmodel_place(&pl);", viewmodel)
-        self.assertIn("fp_arms_detail = armsmodel->detail && armour_detail && verts_left > 6;", viewmodel)
+        self.assertIn("draw_regions(armsmodel, 0, translucent, 0);", viewmodel)   # the one draw of the hands
         detail = self.body(text, "static void draw_detail(void) {")
         self.assertLess(detail.index("draw_hero_detail();"), detail.index("draw_model_detail(0);"))
         self.assertLess(detail.index("draw_model_detail(0);"), detail.index("for (uint32_t k = 0; material_detail_texture"))
@@ -141,7 +140,47 @@ class ObjectDetailRuntimeTests(unittest.TestCase):
         self.assertLess(detail.index("draw_hero_detail();"), detail.index("detail_fade_p = detail_fade_init(detail_far);"))
         self.assertLess(detail.index("detail_fade_p = detail_fade_init(detail_far);"), detail.index("draw_model_detail(0);"))
         self.assertNotIn("(detail_far <= 0.0f && bump_far <= 0.0f) ||", detail)   # DETAIL DISTANCE OFF keeps the Chief's layer
-        self.assertIn("(!material_detail_texture && !model_detail_count && !fp_arms_detail)", detail)   # a10: object detail without BSP detail
+        self.assertIn("(!material_detail_texture && !model_detail_count && !fp_arms_detail) || verts_left <= DETAIL_RESERVE + 6", detail)   # a10: object detail without BSP detail
+        self.assertIn("if (fp_arms_detail || model_detail_count) {   /* the Chief first", detail)
+        self.assertIn("fp_arms_detail", detail)   # the hands' pass is laid from draw_hero_detail again
+
+    def test_hands_detail_pass_gated_by_s1(self):
+        """Her ruling 2026-10-29 (via the lead): the first person hands keep their armour detail pass (a Dreamcast departure: OpenCE applies the
+        detail stage in the hands' one draw, interface/first_person_weapons.c:583 render_model(hands)). It is dropped ONLY while the dynamic
+        controller's S1 sheds load (dyndist_s1_active, dyndist.h), and only with OBJECT DETAIL DYNAMIC (frame_far_on). FRAME FAR's ramp step 0
+        (hands, framefar.h hands_shed) reports it, and the hands are the FIRST thing S1 sheds."""
+        text = self.level()
+        self.assertIn("static int fp_arms_detail;", text)
+        view = self.body(text, "static void draw_viewmodel(int translucent) {")
+        self.assertIn("if (!translucent) { fp_arms_detail = 0; fp_arms_drawn = 0;", view)
+        self.assertIn("if (!translucent) fp_arms_detail = armsmodel->detail && armour_detail && verts_left > 6 && !dyndist_s1_active(&dd_ctl);", view)
+        self.assertLess(view.index("draw_shield_arms(armsmodel);"), view.index("fp_arms_detail = armsmodel->detail"))   # after the shield hit, drawn-whole check
+        self.assertEqual(text.count("draw_regions(armsmodel, 0, translucent, 0);"), 1)   # the opaque/translucent pass, unchanged
+        self.assertEqual(view.count("draw_regions(armsmodel"), 1)
+        hero = self.body(text, "static void draw_hero_detail(void) {")
+        self.assertIn("if (fp_arms_detail && armsmodel && armsmodel->detail && !dyndist_s1_active(&dd_ctl)) {", hero)
+        self.assertEqual(hero.count("draw_regions(armsmodel, 0, 0, 0);"), 1)
+        self.assertIn("draw_tier = fp_arms_tier;", hero)
+        self.assertIn("draw_model_detail(1);", hero)
+        self.assertEqual(text.count("draw_regions(armsmodel, 0, 0, 0);"), 1)
+        detail = self.body(text, "static void draw_detail(void) {")
+        self.assertIn("(!material_detail_texture && !model_detail_count && !fp_arms_detail)", detail)
+        self.assertIn("if (fp_arms_detail || model_detail_count) {", detail)
+        # the per-frame shed report: FRAME FAR step 0's hands_shed, fed above the !dd_on return, reported only in campaign play with OBJECT DETAIL DYNAMIC
+        dd = self.body(text, "static void dd_frame(void) {")
+        self.assertIn("dyndist_s1_shed(&dd_ctl, frame_far_hands_shed && frame_far_hands_live());", dd)
+        self.assertLess(dd.index("dyndist_s1_shed(&dd_ctl,"), dd.index("if (!dd_on || gallery_on"))   # not skipped by the early return
+        self.assertIn("dyndist_stages(&dd_ctl, frame_far_on, frame_far_sat, player_vehicle >= 0, ug_frame());", dd)
+        self.assertNotIn("TODO(dc-halo-performance)", dd)
+        self.assertNotIn("dyndist_s1_shed(&dd_ctl, 0)", text)   # no hard-wired 0 any more
+        # the models' queue never holds the hands
+        self.assertNotIn("armsmodel", self.body(text, "static void draw_model_detail(int heroes) {"))
+        self.assertNotRegex(text, r"model_detail_queue\[[^\]]*\]\s*=\s*armsmodel")
+        menu = (ROOT / "src/menu_draw.c").read_text(encoding="utf8")
+        note = extract(menu, r'\*label = "ARMOUR DETAIL"; \*note = "[^"]*";')
+        self.assertIn("his hands", note)
+        self.assertIn("Under load the hands lose it first", note)   # step 0 landed: the under-load sentence is true (PERF_NOTES)
+        self.assertNotIn("4000", note)
 
     def test_residency(self):
         text = self.level()

@@ -19,7 +19,7 @@ static const row_t d40[] = {
     { "scenery\\c_field_generator\\c_field_generator", 4, 1, 1004, 0.40f, 0.40f, 1.30f },
 };
 static const row_t b30[] = {
-    { "scenery\\c_storage\\c_storage", 22, 0, 208, 0.50f, 0.50f, 0.80f },
+    { "scenery\\c_storage\\c_storage", 22, 0, 112, 0.50f, 0.50f, 0.80f },
     { "scenery\\trees\\tree_leafy_fallentrunk_short\\tree_leafy_fallentrunk_short", 12, 0, 96, 0.80f, 0.20f, 0.40f },
     { "scenery\\trees\\tree_leafy_stump\\tree_leafy_stump", 10, 0, 104, 0.30f, 0.30f, 0.50f },
     { "scenery\\rocks\\boulder\\boulder", 14, 0, 31, 0.60f, 0.60f, 0.90f },
@@ -28,7 +28,7 @@ static const row_t b30[] = {
     { "scenery\\c_uplink\\c_uplink", 4, 1, 993, 0.60f, 0.60f, 1.50f },
 };
 static const row_t c40[] = {
-    { "scenery\\c_storage\\c_storage", 22, 0, 208, 0.50f, 0.50f, 0.80f },
+    { "scenery\\c_storage\\c_storage", 22, 0, 112, 0.50f, 0.50f, 0.80f },
     { "levels\\b40\\scenery\\b40_metal_small\\b40_metal_small", 14, 0, 24, 0.30f, 0.30f, 0.60f },
     { "levels\\b40\\scenery\\b40_metal_wide\\b40_metal_wide", 12, 0, 48, 0.90f, 0.30f, 0.80f },
     { "levels\\b40\\scenery\\b40_metal_tall\\b40_metal_tall", 10, 0, 44, 0.30f, 0.30f, 1.80f },

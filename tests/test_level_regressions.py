@@ -52,6 +52,9 @@ static int gate_portal=-1;   /* door_gates_portal: this portal is covered by a s
 static int door_gates_portal(uint32_t portal) { return (int)portal==gate_portal; }
 static void door_gate_frame(void) {}
 static uint32_t vis_pvs_bits[8];   /* the home PVS as bits (the leak rule stays inside it) */
+static uint8_t walk_open[256],walk_skipped[256];   /* F1 / A1 walk marks (level.c portal_walk) */
+static int cam_home_last=-1, walk_mode=1, cinema_mode=0;   /* F3 / A5 (level.c compute_visibility) */
+static struct {int on,have;} scam;
 static void rebuild_adj(void) { portal_adj_build(portals,sizeof(bsp_portal),counts[5],counts[1],portal_adj_start,portal_adj_buf); }
 static const float portal_verts[]={-1,-1,1, 1,-1,1, 0,1,1};
 static bsp_chunk chunks[1];
@@ -89,7 +92,7 @@ int main(void) {
     const uint16_t truncated[]={6,0,1,2};
     floor_case(1,truncated,4); assert(floor_below(.25f,.25f,3)<-1e20f);
     setup_portals(18); compute_visibility();
-    assert(portal_incomplete && !portal_rects_on);
+    assert(portal_incomplete && portal_rects_on);   /* F1: an overrun keeps the rectangles on (finished walks narrow, the rest full screen) */
     for(unsigned i=0;i<18;i++) assert(visible[i]);
     assert(vis_bits[0]==(1u<<18)-1);
     setup_portals(3); counts[5]=1; rebuild_adj(); compute_visibility();
