@@ -1,6 +1,33 @@
-# Campaign feature gaps: census of 2026-10-29
+# Campaign feature gaps: census of 2026-10-29 (standing updated 2026-10-30)
 
 Twelve read-only census agents, one topic each, traced OpenCE and our code. Nothing was booted. The sections below are their findings, condensed. Status per item: coded = in the repo; gap = missing; departure = needs a Dreamcast reason per AGENTS.md.
+
+## Standing 2026-10-30 (dc-halo-lead re-review; image v0.5.0 b1 plus the uncommitted tree)
+
+Everything below is code and host tests; nothing is booted. "Needs bake" means the tree is ahead of the staged assets. The per-gap detail sections further down are the 2026-10-29 census text and are kept as written.
+
+| # | Gap | Standing | Where |
+|---|---|---|---|
+| 1 | Seat damage clip | DONE 10-29 | gameplay.c classify_ping |
+| 2 | Holo displays | PARTLY. Root cause found: OpenCE multiplies readout x face and face x band; the PVR cannot. Game draws the face only (band and readout layers off). Offline merge script and test renders exist (holo_merge.py, holo_renders); form and look wait for her pick (comparison chart requested). Viewer tabs exist in the gallery-only image; debug-mode tuners for halo and holo tuning requested. | b10block holo; AUDIO none |
+| 3 | Sentinel beam | CODED: beams drawn before the particle pool, failed fx sheet upload retried 8 times. Needs a boot. | vehicles piece 10 |
+| 4 | Pelican troop sounds | CODED + baked (rider clip sound trailer, DCVS kind 1). Needs a boot. | vehicles piece 17 |
+| 5 | Blood | OPEN: faithful flesh impact effects (matfx) not done; spatter on enemies landed earlier. Not re-verified this wave. | Blood |
+| 6 | Trails | OPEN, not started this wave. | Trails |
+| 7 | Looping sfx | CODED + baked: scenery emitters with lsnd are now sound emitters in the ambient census. Watch the AICA budget on the first boot. | vehicles piece 16 |
+| 8 | AI gates | DONE: a50 traitor_bitch reads the real betrayal state; game_lost fixed; d20/b40/c40 gates resolved. | vehicles pieces 18-20, 34-35 |
+| 9 | ai_maneuver and friends | ai_maneuver done; ai_berserk, ai_detach, follow distance still open (not worked). | AI |
+| 10 | Dialogue triggers / variants | DONE: dialogue_triggers gated in cutscenes; conversation variant pick coded and baked (graphics). Departure: speaker's own idle voice not matched. | b10block |
+| 11 | Disc 2 voices | DONE | b10block |
+| 12 | Ghost seat from scripts | OPEN (not re-verified). | Vehicles |
+| 13 | Player Banshee flight | CODED (player_fighter_pass, OpenCE fly_step law). Feel unverified. | vehicles piece 5 |
+| 14 | Simulator | PARTLY: c40 route harness, flow audit (test_campaign_flow), elevator and strafe harnesses exist; the all-maps playthrough driver does not. | Simulator |
+| 15 | Multiplayer | NOT STARTED (a contributor is assigned). | Multiplayer |
+
+New gaps found and closed this wave: movement from the OpenCE tags (run, jump, accel, landing freeze), stun, camo loss, friendly fire, AI grenades, major upgrades, knock-back for the player and actors, backstab kill, over shield, fall damage, powerups, device sound distance law, per-permutation sound gain (the converter dropped the gain modifier), squad lines spoken from the speaker, music fades, underwater sounds, elevator carry and platform across BSP switches, chunk visibility (a50 and others), Warthog headlight spot light, lens flares, HUD parity batches 1-3, seat cameras and the vehicle exit prompt, c10 chapter titles, player faction and the betrayal incident counter.
+Skipped script operations: 391 nodes before, about 100 now; table per map in docs/CAMPAIGN_RUNTIME.md. Left on purpose: turret flashlights (units_set_desired_flashlight_state), oven damage_object with a player material modifier, c10 cinematic_set_title in test-flag scripts, d40 grunt clip, a50/b30 dummy actors for unit_set_seat.
+
+Still open (new): perception from the actor tags (docs/plans/PERCEPTION.md, waits for boots), vehicle knock-back and rocket first-person offset, speech arbitration beyond friend-died and killed-by-player (and those two are off on a30, b30, b40, c10, c40 because they cost sound quality steps), alternate-swap music crossfade, wait_until_everyone_nearby and trigger_distance for conversations, the AICA quality ladder (a30, b40, c40 at 9 of 22, c10 13: she allowed cuts of rarely heard permutations), a50 outdoor frame rate (chunk visibility is on for validated BSPs, boot needed), c10 interior triangle budget (hand cuts of door small, point lights, light_ground, wall fixture in progress, her approval per object), strafing smoothness on c10 outdoors (tick-sized movement steps added, boot needed), saves invalidated by every rebake (layout_id proposal approved, in progress), energy bridge collision on c10 and the other machines with a collision model (in progress).
 
 ## Summary: what to fix, smallest first
 
@@ -15,7 +42,7 @@ Twelve read-only census agents, one topic each, traced OpenCE and our code. Noth
 | 7 | Looping sfx missing (fire, steam, sparks, smoke, shield gens, uplinks) | scenery-palette lsnd has no path | S-M: add to ambient census | Looping sfx |
 | 8 | AI gates pass at once (a50 traitor_bitch; a50 game_lost_script fixed: SKIP_VALUES unit_get_health 1.0, it waits) | skipped predicates take "true" | S per predicate; trace a50 first | AI |
 | 9 | **ai_maneuver DONE** (AI_OPS ai_maneuver -> 12, AI_OP_RETREAT); the rest open: ai_maneuver, ai_berserk, ai_detach, follow distance | not mapped though the port has equivalents | S each | AI |
-| 10 | Idle chatter during scenes; conversations always variant 1 | ai_dialogue_triggers no-op; no variant pick | S-M; M | Dialogue |
+| 10 | **ai_dialogue_triggers DONE 2026-10-30** (CAMP_PLAYER_DIALOGUE_TRIGGERS; cinematic_start / _stop turn it off / on; src/aivox.c gates idle chatter and the communication lines); conversations always variant 1 still open | ai_dialogue_triggers no-op; no variant pick | S-M; M | Dialogue |
 | 11 | **DONE 2026-10-30** (every map in DIALOGUE_MAPS, docs/b10block.md) Disc 2 maps have no voices | not in DIALOGUE_MAPS; disc fit | M build, L disc fit | Dialogue |
 | 12 | Ghost: scripts cannot seat a unit in the driver seat | vehicle_ride_load only for fighters | S-M | Vehicles |
 | 13 | Player cannot fly the Banshee | fighter moves only from AI commands | L | Vehicles |
@@ -169,7 +196,7 @@ Doc drift: MAPS.md c10/c20/c40/d20/d40 "Alpha, no AI"; ROADMAP M14-16 todo vs la
 Headlines:
 1 Disc 1 voices wired and staged on a10,a30,a50,b30,b40 (every scripted dialog tag + conversation line has a clip at manifest level). Built, host tested, never booted/heard.
 2 Disc 2 (c10,c20,c40,d20,d40) has NO voices: 33-85 scripted dialog tags per map, conversation lines (c10 22, c40 12) timed from source snd! length and play silent; unit vocals off (aivox.py NO_VOCALS_YET). Biggest gap by count.
-3 ai_dialogue_triggers is a no-op on all 10 maps (convert_campaign.py optional list ~1918; 2-7 calls/map). OpenCE ai/ai.c:566 uses it to mute idle chatter/replies/sighted lines; cinematic_start turns it off (cutscene/cinematics.c:192). Port voice_frame (level.c ~27954) not gated by cinema_mode. HYPOTHESIS: units chatter during in-engine scenes.
+3 DONE 2026-10-30: ai_dialogue_triggers compiles to CAMP_PLAYER_DIALOGUE_TRIGGERS (gameplay_t.dialogue_triggers_off, a pad byte; checkpointed with gameplay_t, set from the save's cinematic flag on load); cinematic_start / _stop set it off / on (cinematics.c:192, :247); src/aivox.c skips idle chatter (ai_communication.c:3041) and the sighted / friend-died lines (:6198) while off; pain, scream and death still speak. Was: ai_dialogue_triggers is a no-op on all 10 maps (convert_campaign.py optional list ~1918; 2-7 calls/map). OpenCE ai/ai.c:566 uses it to mute idle chatter/replies/sighted lines; cinematic_start turns it off (cutscene/cinematics.c:192). Port voice_frame (level.c ~27954) not gated by cinema_mode. HYPOTHESIS: units chatter during in-engine scenes.
 4 Conversations always play variant 1; OpenCE picks by unit variant (ai/ai_communication.c :3531-3551, ai_conversation_find_participant :3247). Lines with 2nd variant: a30 13/81, a50 19/122, b30 8/55, b40 17/46.
 5 Combat dialogue partial. Ported: sighted/found (108/109/110), pain, scream, death, idle. Not ported: replies/notify (:4391), friend-died, killed-by-player (96,101), vehicle entry/exit/woohoo/scared/falling, berserk, sarge/sarge2.
 6 sound_class_set_gain not wired (audit skipped REQUIRED: a50 5, b30 5, b40 2, c20 6, d20 1, d40 2; source calls c10 72, d20 15, d40 12); owned by sound session (4d), DISC2_GAPS.md row 9.
