@@ -417,7 +417,7 @@ def stage_map(name, disc):
                 print(f"ram ladder: {name}/{f.stem}: {f.name} not staged ({f.stat().st_size} B of main RAM kept free)")
                 continue
             copy(f, dst / "bsp" / f.name)
-    for f in (f"{name}.dccp", "doorcoll.pak", "doorfeat.pak", "objcoll.pak", "objfeat.pak", "objects.bin", "ai.bin", "cameras.bin", "controls.bin", "devfx.bin", "bodies.bin", "targets.bin", "customanim.bin", "profiles.bin"):   # objects, ai, cameras: a compiled campaign only (a30); controls.bin: a map with a ctrl placement; devfx.bin: the sounds of its machines and controls; bodies.bin: a map with placed-dead bipeds (a30)
+    for f in (f"{name}.dccp", "doorcoll.pak", "doorfeat.pak", "objcoll.pak", "objfeat.pak", "objects.bin", "ai.bin", "cameras.bin", "controls.bin", "devfx.bin", "blips.bin", "bodies.bin", "targets.bin", "customanim.bin", "profiles.bin"):   # objects, ai, cameras: a compiled campaign only (a30); controls.bin: a map with a ctrl placement; devfx.bin: the sounds of its machines and controls; bodies.bin: a map with placed-dead bipeds (a30)
         if (src / "campaign" / f).exists():
             copy(src / "campaign" / f, dst / "campaign" / f)
     for f in disc_sfx_files(src / "sfx"):
@@ -1128,7 +1128,7 @@ def stage_a10_disc():
     for f in (a / "video").glob("*"):
         if f.is_file() and f.suffix in (".vqv", ".pcm"):   # src/video.c reads these two
             copy(f, A10 / "video" / f.name)
-    for name in ("a10.dccp", "objects.bin", "ai.bin", "cameras.bin", "devfx.bin", "profiles.bin", "cinematics.bin", "cinematic_paths.bin", "cinematic_vpaths.bin", "cinematic_anims.pak", "doorcoll.pak", "doorfeat.pak", "objcoll.pak", "objfeat.pak"):
+    for name in ("a10.dccp", "objects.bin", "ai.bin", "cameras.bin", "devfx.bin", "blips.bin", "profiles.bin", "cinematics.bin", "cinematic_paths.bin", "cinematic_vpaths.bin", "cinematic_anims.pak", "doorcoll.pak", "doorfeat.pak", "objcoll.pak", "objfeat.pak"):
         if (a / "campaign" / name).is_file():
             copy(a / "campaign" / name, A10 / "campaign" / name)
     have_sfx = (a / "sfx" / "sfx_areas.json").exists()

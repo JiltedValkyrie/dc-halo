@@ -1462,8 +1462,8 @@ int main(void) {
     menu_init(&m);
     m.campaign_active=1;m.page=PAGE_PAUSE;
     assert(!m.debug_info);
-    tap(&m,INPUT_UP);assert(m.pause_row==4);
-    tap(&m,INPUT_UP);assert(m.pause_row==3);
+    tap(&m,INPUT_UP);assert(m.pause_row==5);
+    tap(&m,INPUT_UP);assert(m.pause_row==4);   /* DEBUG INFO */
     tap(&m,INPUT_ACCEPT);assert(m.debug_info && !m.launch_level && m.dirty);   /* persisted: saved once back on the main menu */
     menu_update(&m,INPUT_ACCEPT,now+=20);assert(m.debug_info); /* Held A cannot toggle twice. */
     tap(&m,INPUT_LEFT);assert(!m.debug_info && !m.launch_level);
@@ -1473,7 +1473,9 @@ int main(void) {
     tap(&m,INPUT_BACK);assert(m.launch_level==2);
     m.launch_level=0;m.pause_row=1;
     tap(&m,INPUT_ACCEPT);assert(m.launch_level==3);
-    m.launch_level=0;m.pause_row=4;
+    m.launch_level=0;m.pause_row=PAUSE_ROW_RESTART_LEVEL;
+    tap(&m,INPUT_ACCEPT);assert(m.launch_level==14);   /* RESTART LEVEL */
+    m.launch_level=0;m.pause_row=5;
     tap(&m,INPUT_ACCEPT);assert(m.launch_level==4);
     m.launch_level=0;m.pause_row=0;
     tap(&m,INPUT_ACCEPT);assert(m.launch_level==2);

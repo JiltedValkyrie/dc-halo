@@ -41,7 +41,7 @@ PRED = {n: i for i, n in enumerate(("const", "global", "volume", "bsp", "living"
 WEAPON_KINDS = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifle", "weapons\\plasma pistol\\plasma pistol", "weapons\\plasma rifle\\plasma rifle", "weapons\\sniper rifle\\sniper rifle", "weapons\\shotgun\\shotgun", "weapons\\rocket launcher\\rocket launcher", "weapons\\needler\\needler")   # WPN_* order (src/weapon.h, export_weapons.py ORDER)
 EVENT = {n: i for i, n in enumerate(("movie", "spawn", "erase", "checkpoint", "objective", "equipment",
                                    "teleport", "door", "dialogue", "win", "bsp", "tutorial", "kill", "music",
-                                   "rumble_set", "rumble_start", "rumble_stop", "nav_on", "nav_off", "effect", "actor", "help", "object", "ai", "conversation", "screen", "shake", "player", "camera", "wake", "choreo", "vehicle", "allegiance", "hud_timer", "lost", "target", "anim"))}   # allegiance: CAMP_ALLEGIANCE (lane B, wave 2); hud_timer: CAMP_HUD_TIMER (d40)
+                                   "rumble_set", "rumble_start", "rumble_stop", "nav_on", "nav_off", "effect", "actor", "help", "object", "ai", "conversation", "screen", "shake", "player", "camera", "wake", "choreo", "vehicle", "allegiance", "hud_timer", "lost", "target", "anim", "perm"))}   # allegiance: CAMP_ALLEGIANCE (lane B, wave 2); hud_timer: CAMP_HUD_TIMER (d40)
 PLAYER_AUX = {"input": 0, "hud_show": 1, "hud_blink": 2, "max": 3, "current": 4, "invert_pitch": 5, "rumble": 6, "damage": 7, "facing": 8, "suspended": 9}   # src/campaign.h CAMP_PLAYER_*
 HUD_PIECES = {"crosshair": 0, "health": 1, "shield": 2, "motion_sensor": 3}                                         # CAMP_HUD_*
 VEH_OPS = {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 10,                                 # src/campaign.h CAMP_VEH_* (P-B5)
@@ -337,6 +337,7 @@ def blips_blob(source):
         model = t.node["model"]
         if size and model: out[model.tag.index] = max(out.get(model.tag.index, 0), size)
     if not out: return None
+    if len(out) > 64: raise ValueError(f"{len(out)} units with a non-medium blip size: the runtime table holds 64")
     return b"DCBL" + struct.pack("<I", len(out)) + b"".join(struct.pack("<II", k, out[k]) for k in sorted(out))
 
 
@@ -831,6 +832,28 @@ class Compiler:
         text = (self.nodes[args[2]].get("text") or "").lower()
         if text not in clips: return False
         self.event("anim", ref, 1, float(clips.index(text) | (256 if self.constant(args[3]) != 0 else 0)))
+        return True
+
+    def set_permutation(self, args, datum):
+        """hs object_set_permutation <object> "<region>" "<permutation>" (hs_library_external.c:633 -> objects.c object_permute_region) on a scenario object name or one unit of an ai
+        reference ((list_get (ai_actors ref) n)): CAMP_PERM, value = the module PERMUTATIONS entry's index in campaign/customanim.bin (after CUSTOM_CLIPS) | (n + 1) << 8. True when compiled."""
+        pairs = [(r.lower(), p.lower()) for r, p in getattr(self.map, "PERMUTATIONS", ())]
+        want = ((self.nodes[args[1]].get("text") or "").lower(), (self.nodes[args[2]].get("text") or "").lower())
+        if want not in pairs: return False
+        index = len(getattr(self.map, "CUSTOM_CLIPS", ())) + pairs.index(want)
+        node = self.nodes[args[0]]
+        if node["flags"] & 1 and not node["flags"] & 4:
+            name = node["data"] & 0xffff
+            rows = self.inv.get("object names", [])
+            if name >= len(rows) or name >= MAX_OBJECTS or rows[name].get("object type") in ("biped", "vehicle"): return False
+            self.event("perm", name, 0, float(index))
+            return True
+        unit, unit_args, _ = self.parse(args[0])
+        if unit != "list_get": return False
+        owner, owner_args, _ = self.parse(unit_args[0])
+        n = int(self.constant(unit_args[1]))
+        if owner != "ai_actors" or not 0 <= n < 255: return False
+        self.event("perm", self.nodes[owner_args[0]]["data"], 1, float(index | (n + 1) << 8))
         return True
 
     def damage_target(self, datum):
@@ -2099,6 +2122,13 @@ class Compiler:
             pass
         elif name in ("custom_animation", "custom_animation_list", "unit_stop_custom_animation") and self.custom_anim(name, args, datum):
             pass
+        elif name == "object_set_permutation" and self.set_permutation(args, datum):
+            pass
+        elif name == "ai_braindead_by_unit" and (self.vehicle_arg(args[0]) or (0, ""))[1] == "c_dropship":
+            # ai_script.c:3404 ai_scripting_braindead_by_unit: actor_braindead of the unit's own actor and of every unit attached to it (the dropship's pilot and the troops it carries) while the
+            # script loads or flies them. In the port the c_dropship has no pilot actor (its flight is the recorded path) and its cd-passenger seats are unarmed in every rider graph
+            # (anim_rider_t armed 0, tests/test_rider_seats.py), so a carried unit neither senses a target for nor fires from its seat: no observable difference, noted rather than skipped
+            self.note(datum, "ai_braindead_by_unit of a c_dropship: no pilot actor and unarmed passenger seats in the port, so braindead changes nothing visible")
         elif name in getattr(self.map, "UNPORTED_STAGING", {}):
             raise MapSkip(f"{self.owner}: {name}: {self.map.UNPORTED_STAGING[name]} at {datum}")   # A2: a staging op the module explains (not a generic 'unsupported')
         elif name in INLINE_STATIC:
@@ -2482,7 +2512,7 @@ def build_targets(pack, scn, inv, module):
 
 def build_custom_names(module):
     """campaign/customanim.bin ('DCCN' | count | count x 32 clip names, the module's CUSTOM_CLIPS) or None: level.c custom_anim_load; the clips themselves are convert_anims.py's CUSTOM_KEY blocks."""
-    names = getattr(module, "CUSTOM_CLIPS", ())
+    names = tuple(getattr(module, "CUSTOM_CLIPS", ())) + tuple(f"{r}|{p}" for r, p in getattr(module, "PERMUTATIONS", ()))   # clips first, then the region|permutation pairs of object_set_permutation
     if not names: return None
     if len(names) > 16 or any(len(n.encode("latin-1")) >= 32 for n in names): raise ValueError(f"{module.NAME}: CUSTOM_CLIPS holds at most 16 names under 32 bytes (level.c CUSTOM_NAMES_MAX)")
     return b"DCCN" + struct.pack("<I", len(names)) + b"".join(n.encode("latin-1").ljust(32, b"\0") for n in names)
@@ -2883,6 +2913,7 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
         (source / "cameras.bin").write_bytes(camera_rows)
         write_controls(source, controls)
         write_devfx(source, devfx)
+        write_blips(source, blips)
         write_profiles(source, profiles)
         write_bodies(source, bodies, getattr(module, "PLACED_DEAD_OBJECTS", False))
         write_targets(source, targets)

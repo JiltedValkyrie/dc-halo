@@ -62,7 +62,7 @@ class MotionSensor(unittest.TestCase):
 
 class SeatCrosshair(unittest.TestCase):
     def test_a_seat_without_a_weapon_in_hand_has_no_default_crosshair(self):   # hud_weapon.c :2010-2090 seat_disallows_hud
-        self.assertIn("f.seat_no_crosshair = campaign_mode && campaign_armed && player_vehicle >= 0 && !player_seat_fire;", LEVEL)
+        self.assertIn("f.seat_no_crosshair = !gunning && campaign_mode && campaign_armed && player_vehicle >= 0 && !player_seat_fire;", LEVEL)
         self.assertIn("&& !f->seat_no_crosshair) hud_crosshairs_draw(", HUDGAME)
 
 
@@ -82,6 +82,61 @@ class WeaponPrompts(unittest.TestCase):
 
     def test_the_throw_is_refused_by_a_reload_and_the_sword(self):   # units.c :4516, weapons.c :803
         self.assertIn("!(campaign_armed && (weapon.reload_t>0 || (weapon_def((unsigned)weapon.kind)->flags & WPN_FLAG_PREVENTS_GRENADES)))", LEVEL)
+
+
+class BlipSizesAndGunnerHud(unittest.TestCase):
+    def test_blips_blob_keeps_only_non_medium_units_by_model_tag(self):   # motion_sensor.c :1139-1170
+        import struct
+        import sys
+        sys.path.insert(0, str(ROOT / "tools" / "assets"))
+        import convert_campaign as cc
+
+        class Dep:
+            def __init__(self, index): self.tag = type("T", (), {"index": index})()
+            def __bool__(self): return True
+
+        class Tag:
+            def __init__(self, cls, size, model): self.cls, self.node = cls, {"motion sensor blip size": size, "model": Dep(model)}
+
+        class Source: tags = [Tag("bipd", "medium", 1), Tag("bipd", "large", 2), Tag("vehi", "small", 3), Tag("scen", "large", 9), Tag("vehi", "large", 2)]
+        blob = cc.blips_blob(Source())
+        self.assertEqual(b"DCBL", blob[:4])
+        n, = struct.unpack_from("<I", blob, 4)
+        rows = {a: b for a, b in (struct.unpack_from("<II", blob, 8 + 8 * i) for i in range(n))}
+        self.assertEqual({2: 2, 3: 1}, rows)   # medium units and non-units carry no row
+        class Plain: tags = [Tag("bipd", "medium", 1)]
+        self.assertIsNone(cc.blips_blob(Plain()))
+
+    def test_the_level_loads_and_uses_them(self):
+        self.assertIn("blips_load(map_file(\"campaign/blips.bin\"));", LEVEL)
+        self.assertIn("(blip_size_of(a->model_tag) << HUD_UNIT_SIZE_SHIFT)", LEVEL)
+        self.assertIn("!strncmp(vehicle_defs.seats[vt->first_seat].label, \"c_dropship\", 10)", LEVEL)
+        self.assertIn("u->size = (f->unit_flags[i] >> HUD_UNIT_SIZE_SHIFT) & 3;", HUDGAME)
+
+    def test_a_gunner_seat_shows_the_vehicle_weapon_hud(self):   # hud_weapon.c :1913-2090
+        self.assertIn("static int vehicle_gun_hud(int vi, vehicle_hud_t *out) {", LEVEL)
+        self.assertIn("f.veh_weapon = vh.record + 1;", LEVEL)
+        self.assertIn("wphi_veh[f->veh_weapon - 1 - WPN_TYPES]", HUDGAME)
+        self.assertIn("load_tag(&pak, wphi_veh[i], 1);", HUDGAME)
+
+
+MENU_DRAW = (ROOT / "src" / "menu_draw.c").read_text(encoding="utf-8", errors="replace")
+
+
+class PauseAndPickups(unittest.TestCase):
+    def test_restart_level_row(self):   # main.c main_reset_map, ui_widget_event_handler_functions.c :2003
+        self.assertIn('"RESTART CHECKPOINT", "RESTART LEVEL", "SETTINGS / MAIN MENU"', MENU_DRAW)
+        self.assertIn("if(action==14) { checkpoint_valid=0;paused=5;break; }", LEVEL)
+        self.assertIn("PAUSE_ROW_RESTART_LEVEL?14:4;", MENU)
+
+    def test_difficulty_text_and_warning_are_openence_strings(self):
+        self.assertIn("Your foes cower and fall before your unstoppable onslaught", MENU_DRAW)
+        self.assertIn("WARNING! This difficulty loses your saved progress on this level.", MENU_DRAW)
+
+    def test_must_be_readied_with_a_held_trigger(self):   # players.c :4309
+        self.assertIn("#define WPN_FLAG_MUST_BE_READIED (1u << 3)", (ROOT / "src" / "weapon.h").read_text(encoding="utf-8"))
+        self.assertIn("!(hud_trigger && (weapon_def(k)->flags & WPN_FLAG_MUST_BE_READIED))", LEVEL)
+        self.assertIn("if(hud_trigger && (weapon_def(kind)->flags & WPN_FLAG_MUST_BE_READIED)) { reload_hold=0;return; }", LEVEL)
 
 
 if __name__ == "__main__":

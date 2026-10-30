@@ -1312,7 +1312,7 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
             memcpy(u->pos, f->unit_pos[i], sizeof(u->pos));
             u->enemy = (f->unit_flags[i] & HUD_UNIT_ENEMY) != 0;
             u->self = (f->unit_flags[i] & HUD_UNIT_SELF) != 0;
-            u->size = 0;
+            u->size = (f->unit_flags[i] >> HUD_UNIT_SIZE_SHIFT) & 3;
             if (sensor_prev_tick != now) {   /* velocity per tick against the previous tick's position */
                 float dx = u->pos[0] - sensor_prev[i][0], dy = u->pos[1] - sensor_prev[i][1], dz = u->pos[2] - sensor_prev[i][2];
                 const float gap = sensor_prev_tick >= 0 && now > sensor_prev_tick ? (float)(now - sensor_prev_tick) : 1.0f;   /* OpenCE reads the velocity per tick: a slow frame spans several */

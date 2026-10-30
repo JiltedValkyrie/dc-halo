@@ -38,7 +38,7 @@ class Wiring(unittest.TestCase):
         d40 = campaign_maps.load("d40")
         self.assertEqual(8, len(d40.DAMAGE_TARGETS))
         self.assertIn("target", cc.EVENT)
-        self.assertEqual(len(cc.EVENT) - 1, cc.EVENT["target"])
+        self.assertEqual(cc.EVENT["target"] + 1, cc.EVENT["anim"])   # appended in order: target, then anim (CAMP_ANIM)
         src = (ROOT / "tools/assets/convert_campaign.py").read_text(encoding="utf-8")
         self.assertIn('self.event("target", self.damage_target(args[0]), int(name == "object_can_take_damage"))', src)
         self.assertIn("elif self.damage_target(args[0]) is not None:", src)

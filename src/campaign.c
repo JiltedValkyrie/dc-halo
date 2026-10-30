@@ -546,7 +546,7 @@ static int validate(campaign_t *c) {
             if (in->op==CAMP_OP_BRANCH && (in->c<t->start || in->c>=t->start+t->count)) return 0;
             if (in->op==CAMP_OP_JUMP && (in->a<t->start || in->a>=t->start+t->count)) return 0;
             if (in->op==CAMP_OP_EVENT) {
-                if (in->a>CAMP_ANIM) return 0;
+                if (in->a>CAMP_PERM) return 0;
                 if (in->a==CAMP_HUD_TIMER && (in->c>CAMP_TIMER_PAUSE || ((in->c==CAMP_TIMER_SET || in->c==CAMP_TIMER_WARNING) && in->b+1u>=c->global_count) ||
                                               ((in->c==CAMP_TIMER_SHOW || in->c==CAMP_TIMER_PAUSE) && in->value!=0.0f && in->value!=1.0f))) return 0;
                 if (in->a==CAMP_ALLEGIANCE && (in->b>=CAMPAIGN_GAME_TEAMS || in->c>=CAMPAIGN_GAME_TEAMS || (in->value!=0.0f && in->value!=1.0f))) return 0;   /* two game teams, create or remove */

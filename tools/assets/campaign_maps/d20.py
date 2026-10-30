@@ -17,6 +17,8 @@ VEHICLES = True
 NEVER_CREATED_VEHICLES = ("enc3_3_banshee1", "enc3_3_banshee2", "enc3_9_banshee1", "enc3_9_banshee2")
 SIMULATED_VEHICLES = ("banshee", "banshee_oldplayback", "ghost", "c gun turret")
 SEAT_LABELS = {"banshee": ("B-driver",), "banshee_oldplayback": ("B-driver",), "ghost": ("G-driver", "G-driver elite"), "c gun turret": ("GT-gunner",)}   # the d20 tags' seats (checked against vehicles.json)
+# object_set_permutation: the skin divers (and the enc1_2 unit) show the "~damaged" permutation of their head / left arm / every region (hs_library_external.c:633, objects.c object_permute_region)
+PERMUTATIONS = (("head", "~damaged"), ("left arm", "~damaged"), ("right arm", "~damaged"), ("", "~damaged"))
 FLAGS = 0
 # OpenCE encounters.c:2158 encounter_create places min_count actors (Easy, Normal), the average (Hard) or max_count (Impossible): a squad whose counts are both 0 places nothing (as b40).
 OPENCE_ZERO_COUNT = True
