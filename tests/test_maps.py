@@ -61,9 +61,9 @@ class StagingTests(unittest.TestCase):
 
     def test_steps_are_per_map_and_alpha_only(self):
         from unittest import mock
-        with mock.patch.object(bm, "CAMPAIGN", bm.CAMPAIGN - {"d20"}):   # every map is compiled since the disc 2 bring-up: d20 stands in for an Alpha map
-            table = bm.steps("d20")
-        self.assertTrue(all("--map" in c and c[c.index("--map") + 1] == "d20" for c in table.values()))
+        with mock.patch.object(bm, "CAMPAIGN", bm.CAMPAIGN - {"d40"}), mock.patch.object(bm, "DIALOGUE_MAPS", bm.DIALOGUE_MAPS - {"d40"}):   # every map is compiled and has dialogue: d40 stands in for an Alpha map
+            table = bm.steps("d40")
+        self.assertTrue(all("--map" in c and c[c.index("--map") + 1] == "d40" for k, c in table.items() if k != "discography-arena"))   # d40 hosts FIREFIGHT: that step takes --audio
         self.assertIn("--skip-not-automatic", table["placements"])
         self.assertEqual(table["audio"][-2:], ["--categories", "sfx"])
         self.assertIn("--alpha", table["campaign-runtime"])

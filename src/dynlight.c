@@ -38,6 +38,7 @@ void dynlight_free(dynlight_set_t *s) {
     free(s->placed);
     free(s->cluster);
     free(s->si);
+    free(s->flares);
     memset(s, 0, sizeof(*s));
 }
 
@@ -45,14 +46,16 @@ int dynlight_parse(dynlight_set_t *s, const uint8_t *d, size_t size) {
     memset(s, 0, sizeof(*s));
     if (!d || size < DYNLIGHT_HEADER_BYTES || memcmp(d, "DCDL", 4)) return -1;
     uint32_t version;
-    uint16_t c[7];
+    uint16_t c[7], nfl16 = 0;
     memcpy(&version, d + 4, 4);
     memcpy(c, d + 8, sizeof(c));
+    memcpy(&nfl16, d + 22, 2);   /* the flare count sits in the header's first spare bytes (0 in a file baked before flares) */
     if (version != DYNLIGHT_VERSION) return -2;
     const uint32_t no = c[0], nl = c[1], nf = c[2], ng = c[3], ns = c[4], nc = c[5], nsi = c[6];
-    if (no > DYNLIGHT_MAX_OBJECTS || nl > DYNLIGHT_MAX_LIGHTS) return -3;
+    const uint32_t nfl = nfl16;
+    if (no > DYNLIGHT_MAX_OBJECTS || nl > DYNLIGHT_MAX_LIGHTS || nfl > DYNLIGHT_MAX_FLARES) return -3;
     const size_t need = DYNLIGHT_HEADER_BYTES + (size_t)no * DYNLIGHT_OBJECT_BYTES + (size_t)nf * OBJFUNC_RECORD_BYTES + (size_t)nc * DYNLIGHT_CC_BYTES +
-                        (size_t)nl * DYNLIGHT_LIGHT_BYTES + (size_t)ng * DYNLIGHT_GEL_BYTES + (size_t)ns * 4 + (size_t)nsi * DYNLIGHT_SI_BYTES;
+                        (size_t)nl * DYNLIGHT_LIGHT_BYTES + (size_t)ng * DYNLIGHT_GEL_BYTES + (size_t)ns * 4 + (size_t)nsi * DYNLIGHT_SI_BYTES + (size_t)nfl * DYNLIGHT_FLARE_BYTES;
     if (need != size) return -4;
     s->objects = calloc(no ? no : 1, sizeof(*s->objects));
     s->fns = calloc(nf ? nf : 1, sizeof(*s->fns));
@@ -66,7 +69,8 @@ int dynlight_parse(dynlight_set_t *s, const uint8_t *d, size_t size) {
     s->placed = calloc(nl ? nl : 1, 1);
     s->cluster = malloc((nl ? nl : 1) * sizeof(*s->cluster));
     s->si = calloc(nsi ? nsi : 1, sizeof(*s->si));
-    if (!s->objects || !s->fns || !s->ccs || !s->lights || !s->placement || !s->present || !s->state || !s->incoming || !s->pose || !s->placed ||
+    s->flares = calloc(nfl ? nfl : 1, sizeof(*s->flares));
+    if (!s->flares ||!s->objects || !s->fns || !s->ccs || !s->lights || !s->placement || !s->present || !s->state || !s->incoming || !s->pose || !s->placed ||
         !s->cluster || !s->si) {
         dynlight_free(s);
         return -5;
@@ -149,6 +153,20 @@ int dynlight_parse(dynlight_set_t *s, const uint8_t *d, size_t size) {
             return -8;
         }
     }
+    for (uint32_t i = 0; i < nfl; i++, p += DYNLIGHT_FLARE_BYTES) {
+        dynlight_flare_def_t *f = &s->flares[i];
+        memcpy(&f->light, p, 2);
+        f->scale_fn = p[2];
+        f->rot_fn = p[3];
+        f->refl_flags = p[4];
+        memcpy(&f->near_fade, p + 6, 40);   /* near, far, radius lo / hi, bright lo / hi, rot scale / offset, cos falloff / cutoff */
+        memcpy(f->tint, p + 46, 12);
+        if (f->light >= nl || f->scale_fn > 3 || !finite_all(&f->near_fade, 10) || !finite_all(f->tint, 3)) {
+            dynlight_free(s);
+            return -9;
+        }
+    }
+    s->flare_count = nfl;
     s->object_count = no;
     s->light_count = nl;
     s->fn_count = nf;
@@ -323,6 +341,42 @@ void dynlight_frame(const dynlight_set_t *s, dynlight_frame_t *f, const float ca
         dist[at] = dd;
         f->l[at] = light;
     }
+}
+
+float dynlight_flare_cone(const dynlight_flare_def_t *f, float cosine) {
+    const float d = f->cos_falloff - f->cos_cutoff;
+    if (d == 0.0f) return cosine >= f->cos_cutoff ? 1.0f : 0.0f;
+    const float k = 1.0f / d;
+    return shz_clampf(cosine * k - f->cos_cutoff * k, 0.0f, 1.0f);
+}
+
+float dynlight_flare_brightness(const dynlight_flare_def_t *f, float depth, float light_scale, float scale_in) {
+    float b = 1.0f;
+    if (f->far_fade > 0.0f) b = shz_clampf((depth - f->far_fade) / (f->near_fade - f->far_fade), 0.0f, 1.0f);   /* :984-995 */
+    const float fn = f->scale_fn ? scale_in : 1.0f;
+    return b * (f->bright_lo + (f->bright_hi - f->bright_lo) * light_scale) * fn;   /* :1037-1045 */
+}
+
+int dynlight_flare_eval(const dynlight_set_t *s, uint32_t i, dynlight_flare_frame_t *out) {
+    if (i >= s->flare_count) return 0;
+    const dynlight_flare_def_t *f = &s->flares[i];
+    const dynlight_light_def_t *L = &s->lights[f->light];
+    if (!s->placed[f->light] || !s->present[L->object]) return 0;
+    float intensity;
+    objfunc_value(&s->state[L->object], L->function, &intensity);
+    float cc[3], colour[3], radius;
+    change_colour(s, L->object, L->change_color, cc);
+    if (!dynlight_colour(L, intensity, cc, colour, &radius)) return 0;
+    const float alpha = L->col_lo[0] * (1.0f - intensity) + L->col_hi[0] * intensity;   /* compressed_light_color alpha (:954-955, :998) */
+    if (alpha <= 0.0f) return 0;
+    const float *pose = s->pose[f->light];
+    memcpy(out->pos, pose, 12);
+    memcpy(out->fwd, pose + 3, 12);
+    if (f->tint[0] != 0.0f || f->tint[1] != 0.0f || f->tint[2] != 0.0f) memcpy(out->rgb, f->tint, 12);
+    else memcpy(out->rgb, colour, 12);
+    out->alpha = shz_clampf(alpha, 0.0f, 1.0f);
+    out->scale = shz_clampf(intensity, 0.0f, 1.0f);
+    return 1;
 }
 
 int dynlight_frame_push(dynlight_frame_t *f, const dynlight_frame_light_t *light, const float cam[3]) {

@@ -244,7 +244,7 @@ class BudgetTests(unittest.TestCase):
     def test_runtime_budget_matches_the_engine(self):
         self.assertEqual(sa.runtime_budget_bytes(True), 1728 * 1024)            # campaign: pool 1856 - streams 64 - margin 64
         self.assertEqual(sa.runtime_budget_bytes(False), 1792 * 1024)           # Alpha: no dialogue_init
-        self.assertEqual(sa.CAMPAIGN_MAPS, {"a10", "a30", "a50", "b30", "b40", "c10", "c20"})
+        self.assertEqual(sa.CAMPAIGN_MAPS, {"a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"})
         src = (ROOT / "src/sfx.h").read_text()
         self.assertIn("#define SFX_AICA_POOL_BYTES (1856 * 1024)", src)
         self.assertIn("#define SFX_MARGIN_BYTES (64 * 1024)", src)
@@ -262,6 +262,15 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(rep["a"], dict(play=4000, pinned=500 + 200, total=4700))   # tag 7 is stereo: unplayable, not counted
         self.assertEqual(rep["b"], dict(play=1000, pinned=500, total=1500))        # tag 8 is only in area a's group
 
+
+
+class ReencodeBeforeOverBudget(unittest.TestCase):
+    def test_reencode_is_asked_first(self):
+        """c40 2026-10-30: audio converted at an older plan's rates is over budget, the plan at the new rates fits: exit 2 (re-encode), not the over-budget error."""
+        src = (Path(__file__).resolve().parents[1] / "tools" / "assets" / "sfx_areas.py").read_text(encoding="utf-8")
+        first = src.index('if report["runtime_over_budget"] and status == "re-encode":')
+        self.assertLess(first, src.index('sys.exit(f"sfx runtime residency exceeds'))
+        self.assertIn("sys.exit(2)", src[first:first + 1200])
 
 if __name__ == "__main__":
     unittest.main()

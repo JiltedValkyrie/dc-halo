@@ -9,6 +9,9 @@ PLAYABLE = True    # P-A4: main() writes the full package (the wake model of P-A
 STRICT = False
 VEHICLES = True    # P-B1: the map has gameplay vehicles: build_map.py runs convert_models --vehicle-lod, convert_anims --vehicles and export_vehicles
 SIMULATED_VEHICLES = ("warthog", "pelican", "c_dropship", "banshee", "lifepod_entry")   # P-C5 adds the lifepod_entry (the lifeboats and the intro pods, baked paths). P-C4 adds the Banshee (kinematic, flown from its pilots' command lists, baked paths). P-B5: the palette types whose script ops are real (the runtime simulates them); P-C2 adds the Pelican (kinematic, baked paths), P-C3 the c_dropship (the same, plus riders); every other vehicle op stays skipped and logged until phase C
+# 2026-10-30 census (tests/test_vehicle_routes.py): river_pipe_cship (a dropship) and test_jeep_2 are `not automatic` and no script creates them (river_pipe_cship is only a script name that
+# mission_first wakes; test_jeep_2 is named by nothing): OpenCE objects.c object_new_from_scenario makes a not-automatic object only for object_create / _anew / _containing.
+NEVER_CREATED_VEHICLES = ("river_pipe_cship", "test_jeep_2")
 VEHICLE_PATH_OBJECTS = ("foehammer_first", "foehammer_rubble", "foehammer_cliff", "foehammer_river",   # P-C2: the scenario objects whose recordings are baked into vehpaths.bin (recorded_paths.py A30_PLANE_CHAINS)
                         "lz_cship", "pass_cship", "fort_cship", "pipe_cship", "back_cship", "rubble_rock_cship", "rubble_middle_cship", "rubble_boat_cship", "river_boat_cship",
                         "midcliff_cship_1", "midcliff_cship_2", "midriver_cship_1", "midrubble_cship_1")   # P-C3: the 13 dropship chains

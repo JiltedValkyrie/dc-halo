@@ -33,8 +33,10 @@ class BuildTableTests(unittest.TestCase):
         self.assertEqual(table["dialogue"][-2:], ["--audio", "assets_build/a30/audio"])
 
     def test_alpha_maps_stay_sfx_only(self):
-        for name in ("d20", "d40"):   # c10 (2026-10-29) and c20 (2026-10-30) stream their dialogue
-            table = bm.steps(name)
+        from unittest import mock
+        for name in ("d40",):   # every campaign map streams its dialogue since 2026-10-30: d40 out of DIALOGUE_MAPS stands in for a map without
+            with mock.patch.object(bm, "DIALOGUE_MAPS", bm.DIALOGUE_MAPS - {name}):
+                table = bm.steps(name)
             self.assertEqual(table["audio"][-2:], ["--categories", "sfx"], name)
             self.assertNotIn("stitch-music", table)
             self.assertNotIn("dialogue", table)

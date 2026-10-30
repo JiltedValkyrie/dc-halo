@@ -20835,9 +20835,50 @@ static float thruster_rand(void) {
     thruster_rng = x;
     return (float)(x >> 8) * (1.0f / 16777216.0f);
 }
+/* One thruster: the ray and, on a hit, the effect. Returns 1 when it cast a ray, 2 when it also started the effect (a separate function: the register pressure of one big loop made gcc ICE
+ * elsewhere in this file, and the caller's budget needs the answer). */
+static __attribute__((noinline)) int thruster_cast(const vehicle_pose_t *vp, const model_t *m, unsigned row, int foot, float power, int ridden) {
+    unsigned node;
+    anim_mat_t marker, bind, local;
+    if (!vehicle_marker(m, (int)row, &node, &marker)) return 0;
+    model_node_bind(m, node, &bind);
+    anim_mat_mul(&bind, &marker, &local);
+    float w[3], f[3];   /* world position and forward: vp->r is row major, model -> world */
+    for (int k = 0; k < 3; k++) {
+        w[k] = vp->origin[k] + vp->r[3 * k] * local.elem[9] + vp->r[3 * k + 1] * local.elem[10] + vp->r[3 * k + 2] * local.elem[11];
+        f[k] = vp->r[3 * k] * local.elem[0] + vp->r[3 * k + 1] * local.elem[1] + vp->r[3 * k + 2] * local.elem[2];
+    }
+    const shz_vec3_t fwd = shz_vec3_normalize_safe(shz_vec3_init(f[0], f[1], f[2]));
+    const shz_vec3_t axis = fabsf(fwd.z) < 0.9f ? shz_vec3_init(0.0f, 0.0f, 1.0f) : shz_vec3_init(1.0f, 0.0f, 0.0f);
+    const shz_vec3_t u = shz_vec3_normalize_safe(shz_vec3_cross(fwd, axis));
+    const shz_vec3_t n2 = shz_vec3_cross(fwd, u);
+    const shz_sincos_t sc = shz_sincosf(6.2831853f * thruster_rand());
+    const shz_sincos_t st = shz_sincosf(THRUSTER_CONE * thruster_rand());
+    const shz_vec3_t dir = shz_vec3_add(shz_vec3_scale(fwd, st.cos), shz_vec3_add(shz_vec3_scale(u, st.sin * sc.cos), shz_vec3_scale(n2, st.sin * sc.sin)));
+    const float b[3] = { w[0] + dir.x, w[1] + dir.y, w[2] + dir.z };
+    coll_trace_t tr;
+    if (!coll_trace(w, b, 0.0f, &tr) || tr.fraction >= 1.0f) return 1;
+    const float scale = shz_clampf(-fwd.z * (1.0f - tr.fraction) * power, 0.0f, 1.0f);
+    if (scale <= 0.0f) return 1;
+    const float dn = dir.x * tr.normal[0] + dir.y * tr.normal[1] + dir.z * tr.normal[2];
+    const float point[3] = { w[0] + dir.x * tr.fraction, w[1] + dir.y * tr.fraction, w[2] + dir.z * tr.fraction };
+    const float refl[3] = { dir.x - 2.0f * dn * tr.normal[0], dir.y - 2.0f * dn * tr.normal[1], dir.z - 2.0f * dn * tr.normal[2] };   /* reflect_vector3d */
+    matfx_vehicle(foot, 0, 0, point, refl, scale, ridden);
+    return 2;
+}
+/* The budget (docs/b10block.md piece 7): every THRUSTER_PERIOD-th frame at most THRUSTER_TRACES_MAX rays and THRUSTER_STARTS_MAX effect starts in all, however many thrusters stand
+ * near the ground, so the dust adds at most one start (2 to 3 smoke sprites of 1.5 s) per 2 frames = about 40 sprites a second, ~56 alive. The vehicle where the last budget ran out
+ * goes first next time (thruster_cursor), and a thruster takes its turn at random (a 50 % gate before the ray). OpenCE casts every thruster every tick. */
+#define THRUSTER_PERIOD 2
+#define THRUSTER_TRACES_MAX 3
+#define THRUSTER_STARTS_MAX 1
+static unsigned thruster_frame, thruster_cursor;
 static void vehicle_thruster_dust(void) {
     if (!vehicle_ready || !coll_loaded() || !matfx_loaded() || matfx_tier() <= 0) return;   /* tier 0 (VIDEO PARTICLES off): matfx_vehicle would drop every request, so no ray either */
-    for (int slot = 0; slot < VEHICLE_MAX; slot++) {
+    if (++thruster_frame % THRUSTER_PERIOD) return;
+    unsigned traces = 0, starts = 0;
+    for (unsigned n = 0; n < VEHICLE_MAX; n++) {
+        const int slot = (int)((thruster_cursor + n) % VEHICLE_MAX);
         const vehicle_t *v = &vehicles.v[slot];
         if (!v->created || v->type >= VEHICLE_TYPES_MAX || v->type >= vehicle_defs.type_count || vehicle_model[v->type] < 0) continue;
         const dcvh_type_t *t = &vehicle_defs.types[v->type];
@@ -20854,33 +20895,11 @@ static void vehicle_thruster_dust(void) {
         for (unsigned i = 0; i < m->markers && used < THRUSTER_MAX; i++) {
             if (strncasecmp((const char *)(m->data + m->off[3] + i * 68), "hover thrusters", 32)) continue;
             used++;
-            unsigned node;
-            anim_mat_t marker, bind, local;
-            if (!vehicle_marker(m, (int)i, &node, &marker)) continue;
-            model_node_bind(m, node, &bind);
-            anim_mat_mul(&bind, &marker, &local);
-            float w[3], f[3];   /* world position and forward: vp.r is row major, model -> world */
-            for (int k = 0; k < 3; k++) {
-                w[k] = vp.origin[k] + vp.r[3 * k] * local.elem[9] + vp.r[3 * k + 1] * local.elem[10] + vp.r[3 * k + 2] * local.elem[11];
-                f[k] = vp.r[3 * k] * local.elem[0] + vp.r[3 * k + 1] * local.elem[1] + vp.r[3 * k + 2] * local.elem[2];
-            }
-            const shz_vec3_t fwd = shz_vec3_normalize_safe(shz_vec3_init(f[0], f[1], f[2]));
-            const shz_vec3_t axis = fabsf(fwd.z) < 0.9f ? shz_vec3_init(0.0f, 0.0f, 1.0f) : shz_vec3_init(1.0f, 0.0f, 0.0f);
-            const shz_vec3_t u = shz_vec3_normalize_safe(shz_vec3_cross(fwd, axis));
-            const shz_vec3_t n2 = shz_vec3_cross(fwd, u);
-            const shz_sincos_t sc = shz_sincosf(6.2831853f * thruster_rand());
-            const float tilt = THRUSTER_CONE * thruster_rand();
-            const shz_sincos_t st = shz_sincosf(tilt);
-            const shz_vec3_t dir = shz_vec3_add(shz_vec3_scale(fwd, st.cos), shz_vec3_add(shz_vec3_scale(u, st.sin * sc.cos), shz_vec3_scale(n2, st.sin * sc.sin)));
-            const float b[3] = { w[0] + dir.x, w[1] + dir.y, w[2] + dir.z };
-            coll_trace_t tr;
-            if (!coll_trace(w, b, 0.0f, &tr) || tr.fraction >= 1.0f) continue;
-            const float scale = shz_clampf(-fwd.z * (1.0f - tr.fraction) * power, 0.0f, 1.0f);
-            if (scale <= 0.0f) continue;
-            const float dn = dir.x * tr.normal[0] + dir.y * tr.normal[1] + dir.z * tr.normal[2];
-            const float point[3] = { w[0] + dir.x * tr.fraction, w[1] + dir.y * tr.fraction, w[2] + dir.z * tr.fraction };
-            const float refl[3] = { dir.x - 2.0f * dn * tr.normal[0], dir.y - 2.0f * dn * tr.normal[1], dir.z - 2.0f * dn * tr.normal[2] };   /* reflect_vector3d */
-            matfx_vehicle(foot, 0, 0, point, refl, scale, slot == player_vehicle);
+            if (thruster_rand() < 0.5f) continue;   /* this thruster sits this turn out */
+            const int r = thruster_cast(&vp, m, i, foot, power, slot == player_vehicle);
+            traces += r != 0;
+            starts += r == 2;
+            if (traces >= THRUSTER_TRACES_MAX || starts >= THRUSTER_STARTS_MAX) { thruster_cursor = (unsigned)slot; return; }
         }
     }
 }

@@ -68,7 +68,7 @@ CREDITS_RATE = 44100   # credits.dcm sample rate: the movie's own rate, the user
 CREDITS_MAP = "d40"   # past it main_roll_credits (OpenCE main.c:1923): audio/credits.dcm (export_credits_audio.py) is built with this map and staged to the ROOT of every disc (stage_credits)
 PREVIEW_MARKER = "vehicle_preview.flag"   # DC_VEHICLE_PREVIEW=1 at staging time; src/level.c vehicle_defs_load
 FULL_CAMPAIGN = "a10"      # built by A10_STEPS (dialogue, music, cinematics, the editor profile) and staged with the disc root (stage_a10_disc), not by steps() / stage_map
-DIALOGUE_MAPS = {"a30", "a50", "b30", "b40", "c10", "c20"}
+DIALOGUE_MAPS = {"a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"}
 # A dialogue map that streams only some categories (music.bin / aivox.bin written empty, the index holds no music loop). Empty: c10 builds the full
 # audio (her order 2026-10-29: "most people use real hardware with GDemu"); a later CD-R (gdrom) profile may cut music and unit vocals here.
 DIALOGUE_CATEGORIES = {}

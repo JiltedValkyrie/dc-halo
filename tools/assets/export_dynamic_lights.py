@@ -51,13 +51,17 @@ OBJECT_IN_AT_REST = {"none": 0.0, "body vitality": 1.0, "shield vitality": 0.0, 
 TRANSPARENT_LIT = 4   # shader flags bit 2 (shaders.c :103 _shader_transparent_lit_bit)
 DYNAMIC = 1           # ligh flags bit 0 (object_lights.c :195)
 
-HEADER = struct.Struct("<4sI7H10x")
+HEADER = struct.Struct("<4sI7HH8x")   # the last H: the lens flare count (0 in a file baked before flares)
+FLARE = struct.Struct("<HBBB1x10f3f6x")
+# lens tag enums (rasterizer_lights.c :135-139 corona rotation, :158-162 reflection scale function; the tag names of the same order)
+LENS_ROTATION = ["none", "rotation a", "rotation b", "rotation-translation", "translation"]
+LENS_SCALE = ["none", "rotation", "rotation and strafing", "distance from center"]
 SELF_ILLUM = struct.Struct("<IIfI3f3fb3xff12x")
 SELF_ILLUM_DATA_INDEX = 0xA0   # convert_bitmaps.py SELF_ILLUM_DATA_INDEX: the derived grey RED mask of a senv self-illumination map
 OBJECT = struct.Struct("<I3fBBH4B4fHB5x")
 CC = struct.Struct("<6fbbB5x")
 LIGHT = struct.Struct("<HbbII5f4f4fh3b3x3f32s12x")
-assert HEADER.size == 32 and OBJECT.size == 48 and CC.size == 32 and LIGHT.size == 128
+assert HEADER.size == 32 and OBJECT.size == 48 and CC.size == 32 and LIGHT.size == 128 and FLARE.size == 64
 
 
 class LightError(ValueError):
@@ -127,10 +131,32 @@ def light_row(att, ligh, obj_index, gel_index, marker):
             "tag": ligh.path}
 
 
-def pack_dyl(objects, functions, ccs, lights, gels, lit_shaders, self_illum=()):
+def lens_flare_def(att, ligh):
+    """The lens flare of a non dynamic ligh -> a flare record dict (light index filled by the caller), or None. Only reflection 0 (the corona) is kept: the port draws
+    one round glow a flare (level.c draw_lens_flares), so a flare tag's other reflections (the sun's ghosts) are not exported. OpenCE rasterizer_lights.c :923-1190."""
+    ref = ligh.node.get("lens flare")
+    if not ref or not getattr(ref, "tag", None):
+        return None
+    ln = ref.tag.node
+    refl = list(ln["reflections"])
+    if not refl:
+        return None
+    r0 = refl[0]
+    tint = tuple(float(c) for c in r0["tint color"])   # argb
+    scale_name = r0["brightness scaled by"]
+    rot_name = ln["rotation function"]
+    return {"scale_fn": LENS_SCALE.index(scale_name) if scale_name in LENS_SCALE else 0, "rot_fn": LENS_ROTATION.index(rot_name) if rot_name in LENS_ROTATION else 0,
+            "refl_flags": int(r0["flags"]) & 255, "near": float(ln["near fade distance"]), "far": float(ln["far fade distance"]),
+            "radius": (float(r0["radius"][0]), float(r0["radius"][1])), "bright": (float(r0["brightness"][0]), float(r0["brightness"][1])),
+            "rot_scale": float(ln["rotation function scale"]), "rot_offset": float(r0["rotation offset"]),
+            "cos_falloff": float(ln["cos falloff angle"]), "cos_cutoff": float(ln["cos cutoff angle"]),
+            "tint": (tint[1], tint[2], tint[3]) if tint[0] != 0.0 or tint[1:] != (0.0, 0.0, 0.0) else (0.0, 0.0, 0.0), "lens": ref.path}
+
+
+def pack_dyl(objects, functions, ccs, lights, gels, lit_shaders, self_illum=(), flares=()):
     """Pure packer (the tests build files with it). objects: dicts model_tag, pos, kind, fn_first, fn_count, in_mode, in_const, cc_first, cc_count;
     functions: 64 B records; ccs: dicts lower, upper, scaled_by, darken_by, flags; lights: light_row dicts; gels: uint8 (6, 16, 16, 3) arrays."""
-    out = [HEADER.pack(b"DCDL", VERSION, len(objects), len(lights), len(functions), len(gels), len(lit_shaders), len(ccs), len(self_illum))]
+    out = [HEADER.pack(b"DCDL", VERSION, len(objects), len(lights), len(functions), len(gels), len(lit_shaders), len(ccs), len(self_illum), len(flares))]
     for o in objects:
         out.append(OBJECT.pack(o["model_tag"], *o["pos"], o["kind"], o["fn_count"], o["fn_first"], *o["in_mode"], *o["in_const"], o["cc_first"],
                                o["cc_count"]))
@@ -149,6 +175,9 @@ def pack_dyl(objects, functions, ccs, lights, gels, lit_shaders, self_illum=()):
     out.append(b"".join(struct.pack("<I", t) for t in lit_shaders))
     for r in self_illum:
         out.append(SELF_ILLUM.pack(r["shader"], r["bitmap"], r["scale"], r["flags"], *r["on"], *r["off"], r["function"], r["period"], r["phase"]))
+    for f in flares:
+        out.append(FLARE.pack(f["light"], f["scale_fn"], f["rot_fn"], f["refl_flags"], f["near"], f["far"], *f["radius"], *f["bright"], f["rot_scale"], f["rot_offset"],
+                              f["cos_falloff"], f["cos_cutoff"], *f["tint"]))
     return b"".join(out)
 
 
@@ -186,9 +215,9 @@ def export(m, records, shorts):
     palettes = {kind: scn[cp.PLACEMENT_KINDS[kind][2]] for kind in LIGHT_KINDS}
     result = {}
     for short in shorts:
-        objects, functions, ccs, lights, gels = [], [], [], [], []
+        objects, functions, ccs, lights, gels, flares = [], [], [], [], [], []
         gel_of, fn_of = {}, {}
-        report = {"lights": [], "skipped": [], "marker_missing": []}
+        report = {"lights": [], "flares": [], "skipped": [], "marker_missing": []}
         for r in records:
             if r["kind"] not in LIGHT_KINDS or short not in (r.get("bsps") or []) or r.get("pl_disabled"):
                 continue
@@ -199,10 +228,14 @@ def export(m, records, shorts):
             obj = obj_tag.node
             atts = [a for a in obj["attachments"] if a["type"] and a["type"].cls == "ligh"]
             dyn = [a for a in atts if int(a["type"].tag.node["flags"]) & DYNAMIC]
+            lens_atts = []
             for a in atts:
                 if a not in dyn:
-                    report["skipped"].append({"placement": r["id"], "ligh": a["type"].path, "why": "not dynamic (lens flare only: not drawn)"})
-            if not dyn:
+                    if lens_flare_def(a, a["type"].tag):
+                        lens_atts.append(a)
+                    else:
+                        report["skipped"].append({"placement": r["id"], "ligh": a["type"].path, "why": "not dynamic and no lens flare"})
+            if not dyn and not lens_atts:
                 continue
             mode = obj["model"].tag if obj["model"] else None
             markers = model_markers(mode.node) if mode else set()
@@ -241,9 +274,24 @@ def export(m, records, shorts):
                 lights.append(row)
                 report["lights"].append({"placement": r["id"], "object": obj_tag.path, "ligh": ligh.path, "marker": marker, "radius": row["radius"],
                                          "function": a["primary scale"], "change_color": a["change color"], "gel": cube.path if cube else None})
-        if len(objects) > 512 or len(lights) > 512:
+            for a in lens_atts:
+                marker = a["marker"] or ""
+                if marker and marker.lower() not in markers:
+                    report["marker_missing"].append({"placement": r["id"], "object": obj_tag.path, "ligh": a["type"].path, "marker": marker})
+                    marker = ""
+                ligh = a["type"].tag
+                row = light_row(a, ligh, obj_index, -1, marker)
+                row["flags"] = int(row["flags"]) & ~DYNAMIC   # a flare row is never a lighting candidate (dynlight_frame / dynlight_full need the dynamic bit)
+                row["radius"], row["rmod"] = 1.0, (1.0, 1.0)   # dynlight_colour needs a radius; the flare's own are in the flare record
+                fl = lens_flare_def(a, ligh)
+                fl["light"] = len(lights)
+                lights.append(row)
+                flares.append(fl)
+                report["flares"].append({"placement": r["id"], "object": obj_tag.path, "ligh": ligh.path, "lens": fl["lens"], "marker": marker, "near": fl["near"],
+                                         "far": fl["far"], "radius": fl["radius"], "brightness": fl["bright"]})
+        if len(objects) > 512 or len(lights) > 512 or len(flares) > 512:
             raise LightError(f"{short}: {len(objects)} objects / {len(lights)} lights, the runtime holds 512 each")
-        blob = pack_dyl(objects, functions, ccs, lights, gels, lit, si)
+        blob = pack_dyl(objects, functions, ccs, lights, gels, lit, si, flares)
         report.update(objects=len(objects), functions=len(functions), gels=len(gels), lit_shaders=len(lit), self_illum=len(si), bytes=len(blob))
         result[short] = (blob, report)
     return result
@@ -251,7 +299,7 @@ def export(m, records, shorts):
 
 NOT_DONE = ["effect lights (effects.c:1770 light_new_unattached: muzzle flashes, explosions, plasma): need the effect system's light parts",
             "vehicle headlights (export_vehicles.py records the markers; the vehicle functions are not evaluated for lights)",
-            "lens flares (non-dynamic ligh, e.g. the alert light's spinning 'alert_light flare'): no lens flare renderer"]
+            "lens flares: reflection 0 only, one round glow (the bitmap and the other reflections are not drawn), no occlusion query"]
 
 
 def main(argv=None):

@@ -12,6 +12,9 @@ PRUNE_UNUSED_GLOBALS = True
 # unsimulated: its ops are skipped and logged as before. The ending gates (enc7_2 game_won on vehicle_test_seat_list, banshee_safety_net) now wait on a real banshee
 # (docs/CAMPAIGN_RUNTIME.md "d20's ending gates").
 VEHICLES = True
+# 2026-10-30 census (tests/test_vehicle_routes.py): the four enc3_3 / enc3_9 Banshees are made only by the static scripts enc3_3_banshees (called by no script) and enc3_9_banshees (called only by
+# the dormant enc3_9_banshee_hook, which no script wakes): dead code in the retail scenario, so OpenCE never creates them (object_new_from_scenario, not automatic).
+NEVER_CREATED_VEHICLES = ("enc3_3_banshee1", "enc3_3_banshee2", "enc3_9_banshee1", "enc3_9_banshee2")
 SIMULATED_VEHICLES = ("banshee", "banshee_oldplayback", "ghost", "c gun turret")
 SEAT_LABELS = {"banshee": ("B-driver",), "banshee_oldplayback": ("B-driver",), "ghost": ("G-driver", "G-driver elite"), "c gun turret": ("GT-gunner",)}   # the d20 tags' seats (checked against vehicles.json)
 FLAGS = 0
@@ -19,8 +22,7 @@ FLAGS = 0
 OPENCE_ZERO_COUNT = True
 INLINE_DORMANT = ()
 MOVIES = ()
-# No dialogue stream is built for d20 (as a50, b30, b40): ai_conversation lines are timed from the snd! source length, only the voice is missing.
-SILENT_CONVERSATIONS = True
+# SILENT_CONVERSATIONS is gone (2026-10-30): d20 streams its dialogue, the scenes' audio with lip sync, music and unit vocals (build_map.py DIALOGUE_MAPS).
 SKIPPED_STATICS = {}
 # The four in-level cutscenes, each a static with cinematic_start inside, called through cinematic_intro (mission), cinematic_lift (enc3_8), cinematic_drop (section1) and
 # cinematic_captain (enc6_3); none is wrapped in cinematic_skip_start, so none can be skipped (CINEMATIC_SCENE_LOCKED), as in OpenCE. Each is a baked scene (build_cinematics.py)

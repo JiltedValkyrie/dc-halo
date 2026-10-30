@@ -17,14 +17,15 @@ import convert_campaign as cc  # noqa: E402
 
 BS = chr(92)
 MAPS = ("a30", "a50", "b30", "b40", "c10", "c40", "d20", "d40")
-# Census 2026-10-30: simulated, `not placed` vehicle placements that NO compiled script creates (no CAMP_OBJECT event). Most are named in scripts that only send units to them
-# (ai_go_to_vehicle, vehicle_test_seat_list) or sit in static scripts nothing calls (d20's enc3_3_banshees / enc3_9_banshees: no script_references), so OpenCE makes them only if a
-# script the compiler skips does. UNVERIFIED which of these OpenCE really creates (a30 river_pipe_cship and b30 ghost_cship share a name with a script). The test pins the set: a NEW
-# uncreated vehicle fails it; a name leaving the set (a script now creates it) fails it too, so the list stays exact.
-KNOWN_UNCREATED = {
+# Census 2026-10-30: 17 simulated `not automatic` placements that NO compiled script creates were traced against the retail scripts and OpenCE (objects.c object_new_from_scenario: a
+# not-automatic object is made only by object_create / _anew / _containing; a BSP switch re-places scenery and light fixtures only, object_types.c :1046): they are named only by
+# ai_go_to_vehicle / ai_vehicle_enterable_disable / a seat test / a script-name wake, or sit in static scripts nothing calls (d20's enc3_3_banshees, enc3_9_banshees; the dormant
+# enc3_9_banshee_hook that would call the second is woken by nobody). The campaign modules list them in NEVER_CREATED_VEHICLES (no BSP mask: no model, no VRAM). Here: nothing else
+# may be uncreated, and every listed name must really be uncreated by the compiled scripts.
+NEVER = {
     "a30": {"river_pipe_cship", "test_jeep_2"},
-    "b30": {"temp_pelican", "ghost_cship"},
-    "b40": {"ext_c_turret_a", "insertion_banshee_a", "c_dropship_a", "ext_b_a_ghost_f", "ext_b_a_ghost_e"},
+    "b30": {"temp_pelican", "ghost_cship"} | {f"falling_box_{i}" for i in range(1, 8)} | {f"beach_ghost_{i}" for i in range(1, 5)},
+    "b40": {"ext_c_turret_a", "insertion_banshee_a", "c_dropship_a", "ext_b_a_ghost_e", "ext_b_a_ghost_f"},
     "d20": {"enc3_3_banshee1", "enc3_3_banshee2", "enc3_9_banshee1", "enc3_9_banshee2"},
 }
 
@@ -53,9 +54,10 @@ class RouteCensusTests(unittest.TestCase):
                 continue
             if row["not placed"] & 1 and row["name"] not in created:
                 missing.append(label)
+        self.created_names = {names[i] for i in created if i < len(names)}
         return set(missing)
 
-    def test_the_uncreated_vehicles_are_exactly_the_known_set(self):
+    def test_no_simulated_vehicle_is_left_uncreated(self):
         found = {}
         for name in MAPS:
             try:
@@ -64,7 +66,17 @@ class RouteCensusTests(unittest.TestCase):
                 continue
             if m:
                 found[name] = m
-        self.assertEqual(KNOWN_UNCREATED, found, "simulated vehicles no compiled script creates (see the comment above KNOWN_UNCREATED)")
+        self.assertEqual({}, found, "simulated `not automatic` vehicles no compiled script creates and the module does not list in NEVER_CREATED_VEHICLES")
+
+    def test_the_never_created_lists_are_exact_and_really_never_created(self):
+        for name, expected in NEVER.items():
+            try:
+                self.census(name)
+            except unittest.SkipTest:
+                continue
+            listed = set(getattr(campaign_maps.load(name), "NEVER_CREATED_VEHICLES", ()))
+            self.assertEqual(expected, listed, name)
+            self.assertEqual(set(), listed & self.created_names, f"{name}: a compiled script creates a vehicle the module calls never created")
 
 
 if __name__ == "__main__":

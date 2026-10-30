@@ -13,6 +13,10 @@ PRUNE_UNUSED_GLOBALS = True
 VEHICLES = True
 SIMULATED_VEHICLES = ("warthog", "banshee", "c gun turret")   # 2026-10-29 (lead order: every vehicle): the trench Banshees (v_trench_banshee_1/2) and the Maw's gun turrets (enc7_7_turret_left/right, placed from the start, enc6_5_turret); the dropships, pelican_crashing and banshee_cinematic stay unsimulated
 SEAT_LABELS = {"warthog": ("W-driver", "W-passenger", "W-gunner"), "banshee": ("B-driver",), "c gun turret": ("GT-gunner",)}   # the a30 tag's seats (tests/test_campaign_disc2.py compares them with assets_build/d40/vehicles.json)
+# 2026-10-30: the two trench Banshees fly a recording (trench_attack_banshee_1 / _2: object_teleport to a flag, recording_play, no end action, then an AI pilot takes over): the
+# recordings are baked into vehpaths.bin (recorded_paths.py D40_BANSHEE_RECORDINGS) and the plain recording_play of a ship ends in a hold at its last pose.
+VEHICLE_PATH_OBJECTS = ("v_trench_banshee_1", "v_trench_banshee_2")
+RECORDING_PLAY_ENDS_IN_HOVER = True
 FLAGS = 0
 PLACED_DEAD_OBJECTS = True   # MAP_STARTS P8b: asspain_9 / asspain_10 and the nipple_flood_* are Flood bodies placed dead (scenario flags 1); mission and food_nipple_test create them (campaign/bodies.bin, as c10 / a30)
 # Halo: DCE DEPARTURE (her ruling 2026-10-29, after a floor-fall-through boot report, walking the normal route): elevator_blocker (object name "elevator_blocker", scenery
@@ -28,8 +32,7 @@ START_PLACED_OBJECTS = ("elevator_blocker",)
 OPENCE_ZERO_COUNT = True
 INLINE_DORMANT = ()
 MOVIES = ()
-# No dialogue stream is built for d40 (as a50, b30, b40): ai_conversation lines are timed from the snd! source length, only the voice is missing.
-SILENT_CONVERSATIONS = True
+# SILENT_CONVERSATIONS is gone (2026-10-30): d40 streams its dialogue, the scenes' audio with lip sync, music and unit vocals (build_map.py DIALOGUE_MAPS).
 # The ending: endgame_cinematics calls (cinematic_finale) -> (x70_finale), then (game_won), and past the last level main.c:1923 main_roll_credits (src/credits.h).
 # x70_finale (hsc) plays hangar_1..3 in d40h (BSP 7), then by game_difficulty_get_real: easy .. heroic launch_1 / launch_2 in d40_terrain (8), legendary happy_easter
 # there instead (the Legendary ending, before the credits as in OpenCE), then int_1..4 / space_1..3 in d40_space (9: no surfaces, its sky only, convert_bsp.py

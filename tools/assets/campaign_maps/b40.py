@@ -26,6 +26,10 @@ VEHICLE_PATH_OBJECTS = ("insertion_pelican", "pelican_a", "c_dropship_b")
 RECORDING_PLAY_ENDS_IN_HOVER = True   # insertion_pelican rec 19 and pelican_a rec 0 are plain recording_play, each followed by recording_time waits then the next play (OpenCE recorded_animations.c :361-366)
 # 2026-10-30 (as c40, docs/VEHICLES.md "c40 boot fixes"): the bridge turrets, a Ghost and a Banshee stand 2-7 wu outside the small BSPs b40_a1 / a2 / a3 / b3 / c1 next to them; a vehicle exists only in the BSPs of its mask
 VEHICLE_BSP_MARGIN = 6.5
+# 2026-10-30 census (tests/test_vehicle_routes.py): `not automatic` placements no script creates (object_create / _anew / _containing, OpenCE objects.c object_new_from_scenario; a BSP switch
+# re-places scenery and light fixtures only, object_types.c :1046). ext_c_turret_a and the two ext_b_a ghosts are only ai_go_to_vehicle / ai_vehicle_enterable_disable targets (OpenCE does
+# nothing for an object that is not there); insertion_banshee_a is only a seat test (help_banshee) and an objects_predict; c_dropship_a is named by nothing.
+NEVER_CREATED_VEHICLES = ("ext_c_turret_a", "insertion_banshee_a", "c_dropship_a", "ext_b_a_ghost_e", "ext_b_a_ghost_f")
 FLAGS = 0
 # OpenCE encounters.c:2158 encounter_create places min_count actors (Easy, Normal), the average (Hard) or max_count (Impossible): a squad whose counts are both 0 places nothing. b40 has 86
 # starting locations in such squads (a2_top_cov/a_bridge_cleanup 17, ext_b_area_a_cov/squad_y 32, a_bridge/a1_cleanup 14, ...); the fallback of convert_campaign.py would place them all (as a30 did).
