@@ -8,6 +8,7 @@
 #include <string.h>
 #include "collision.h"
 #include "weapon.h"
+#include "fp_weapon.h"
 
 static int failures, checks;
 #define CHECK(c, ...) do { checks++; if (!(c)) { failures++; printf("FAIL: " __VA_ARGS__); printf("\n"); } } while (0)
@@ -967,6 +968,17 @@ static void plasma(void) {
     printf("plasma rifle: first gap %d ticks, late gap %d, %d shots to overheat\n", first_gap, late_gap, n);
     CHECK(first_gap == 5 && late_gap == 4 && n == 25, "plasma rifle cadence %d/%d, %d shots", first_gap, late_gap, n);
     CHECK(weapon_fire_sound(&w) == 2596, "plasma rifle fire sound");
+    /* a dead battery (age 1, "cannot fire at maximum age"): weapons.c:2620 leaves fired FALSE, so the empty effect (the overheat sound) plays and the trigger locks; no bolt */
+    weapon_init(&w); weapon_give(&w, WPN_PLASMA_PISTOL, 0); weapon_select(&w, WPN_PLASMA_PISTOL); w.cooldown = 0; w.age = 1.0f;
+    {
+        const int e1 = step(&w, 1), e2 = step(&w, 0);
+        CHECK(((e1 | e2) & WPN_EV_DRY) && !fires(e1 | e2), "a dead battery: the empty effect, no bolt (%d %d)", e1, e2);
+    }
+    /* first_person_weapons.c :1880: the entered state's animation sound; the reloads play theirs on the reload event */
+    CHECK(weapon_fp_sound_slot(FP_STATE_READY) == WFP_READY && weapon_fp_sound_slot(FP_STATE_OVERHEATING) == WFP_OVERHEATING &&
+          weapon_fp_sound_slot(FP_STATE_OVERHEATED_EXIT) == WFP_OVERHEATED_EXIT && weapon_fp_sound_slot(FP_STATE_RELOAD_FULL) == -1 &&
+          weapon_fp_sound_slot(FP_STATE_FIRE) == -1 && weapon_fp_sound_slot(FP_STATE_IDLE) == -1, "first person state to sound slot");
+    CHECK(weapon_fp_state_sound(WPN_PISTOL, FP_STATE_RELOAD_FULL) == WPN_NONE && weapon_fp_state_sound(9999, FP_STATE_READY) == WPN_NONE, "no sound for a reload state or an unknown weapon");
 }
 
 /* W2: two weapons at most (units.c MAXIMUM_WEAPONS_PER_UNIT), swap approval, drop, ready lockout. Needs the a10 weapons.bin. */

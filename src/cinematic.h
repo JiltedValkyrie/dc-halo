@@ -55,6 +55,10 @@ typedef struct {
     uint32_t bsp;
     float eye[3], yaw, pitch, roll, fov;
     const char *title;
+    /* OP_TITLE (hs cinematic_set_title, build_cinematics.py TITLE): the chapter title's string index (-1 none) and up_time | 4096 no shadow; title_serial counts them, the
+     * level starts the HUD title (hud_game_screen kind 2) when it changes. */
+    int32_t title_string;
+    uint32_t title_value, title_serial;
     const cinematic_actor_t *actors;
     uint32_t actor_count;
     float elapsed, duration;

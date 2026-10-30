@@ -345,14 +345,17 @@ void dynlight_frame(const dynlight_set_t *s, dynlight_frame_t *f, const float ca
 
 float dynlight_flare_cone(const dynlight_flare_def_t *f, float cosine) {
     const float d = f->cos_falloff - f->cos_cutoff;
-    if (d == 0.0f) return cosine >= f->cos_cutoff ? 1.0f : 0.0f;
+    if (fabsf(d) < 1e-6f) return cosine >= f->cos_cutoff ? 1.0f : 0.0f;   /* a degenerate cone (also keeps 1 / d finite) */
     const float k = 1.0f / d;
     return shz_clampf(cosine * k - f->cos_cutoff * k, 0.0f, 1.0f);
 }
 
 float dynlight_flare_brightness(const dynlight_flare_def_t *f, float depth, float light_scale, float scale_in) {
     float b = 1.0f;
-    if (f->far_fade > 0.0f) b = shz_clampf((depth - f->far_fade) / (f->near_fade - f->far_fade), 0.0f, 1.0f);   /* :984-995 */
+    if (f->far_fade > 0.0f) {   /* :984-995 */
+        const float span = f->near_fade - f->far_fade;
+        b = fabsf(span) < 1e-6f ? (depth < f->far_fade ? 1.0f : 0.0f) : shz_clampf((depth - f->far_fade) / span, 0.0f, 1.0f);
+    }
     const float fn = f->scale_fn ? scale_in : 1.0f;
     return b * (f->bright_lo + (f->bright_hi - f->bright_lo) * light_scale) * fn;   /* :1037-1045 */
 }

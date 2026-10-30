@@ -22,9 +22,9 @@ class HoloDisplay(unittest.TestCase):
         self.assertIn('!strstr(name, "ring")', fn)   # the rings and halos keep their levels
 
     def test_set_before_the_part_and_cleared_after(self):
-        self.assertIn("draw_holo_screen = draw_unlit && shader_is_holo(m, shader);", LEVEL)
+        self.assertIn("draw_holo_screen = draw_unlit && !cinema_mode && shader_is_holo(m, shader);", LEVEL)
         self.assertIn("draw_unlit = 0; draw_holo_screen = 0;", LEVEL)
-        self.assertLess(LEVEL.index("draw_holo_screen = draw_unlit && shader_is_holo("), LEVEL.index("draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL);"))
+        self.assertLess(LEVEL.index("draw_holo_screen = draw_unlit && !cinema_mode && shader_is_holo("), LEVEL.index("draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL);"))
 
     def test_layers_play_without_a_device(self):
         self.assertIn("(texanim_device_driven(&m->ta_hdr) || draw_holo_screen))", LEVEL)

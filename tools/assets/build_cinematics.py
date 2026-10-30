@@ -76,6 +76,7 @@ VPATH = 22  # a vehicle under a recorded unit control: the 6-DoF pose along the 
 NEAR = 23   # hs cinematic_set_near_clip_distance: value[0] the distance (0 = the default); cinematic_stop resets it (OpenCE cinematics.c:257)
 FADE = 24   # hs fade_in (arg 0) / fade_out (arg 1): aux ticks, value[0..2] the colour (OpenCE player_effects.c:432-460)
 HIDE = 25   # editor override 'Hide in cutscene': aux 1, the actor is never drawn (src/cinematic.c actor->hidden)
+TITLE = 37  # hs cinematic_set_title: arg the title's string index (the help text), aux up_time ticks | 4096 when the title has no shadow (OpenCE cinematics.c:395-486; the HUD layout of convert_campaign's screen title)
 HERO = 36   # editor override 'Hero shadow': aux 1 force the hero shadow volume on, 2 force it off (src/cinematic.c actor->shadow_hero)
 OFFSET = 26   # editor override 'Offset': aux 1, value[0..2] wu and value[3] yaw radians added to the drawn pose (src/cinematic.c actor->offset)
 # hs camera_set_relative: emitted just before its CAMERA, same tick. arg = the object, value[0..2] = the object tag's "bounding offset". OpenCE
@@ -1421,6 +1422,12 @@ class Compiler:
                 self.emit_at(end_tick, SOUND_STOP, tag)
         elif name == "sound_looping_stop":
             self.emit(MUSIC_STOP, val(0))
+        elif name == "cinematic_set_title":
+            # scenario cutscene_chapter_titles (her ask 2026-10-30: c10's x50 had no titles): the same title the campaign VM draws (convert_campaign.py cinematic_set_title,
+            # level.c hud_game_screen kind 2): white, right justified in 425..597, fade in 30, up for up_time, fade out 30
+            title = self.inventory["cutscene titles"][int(val(0)) & 0xffff]
+            up = max(0, min(4095, int(round(title["up time"]))))
+            self.emit(TITLE, int(title["string index"]), up | (4096 if title["shadow color"][3] == 0 else 0))
         elif name == "cinematic_set_near_clip_distance":
             # rasterizer_cinematics.c:474 rasterizer_set_near_clip_distance; :485-497 a distance <= 0 reads as the default 0.0625
             distance = float(val(0))

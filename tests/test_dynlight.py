@@ -348,6 +348,89 @@ class DynlightTest(unittest.TestCase):
         np.testing.assert_allclose(vals[1:4], colour(L, 1.0, (1, 0.443, 0.443)), atol=1e-4)
 
 
+def flare(**k):
+    """alert_light2 (levels\\a10\\devices\\alert_light\\alert_light2): fade 10 -> 5 wu, brightness 0.7, 'rotation and strafing' with a 30 degree falloff."""
+    d = {"light": 0, "scale_fn": 2, "rot_fn": 1, "refl_flags": 0, "near": 5.0, "far": 10.0, "radius": (0.2, 0.2), "bright": (0.7, 0.7), "rot_scale": 12.566,
+         "rot_offset": 0.0, "cos_falloff": 0.8660254, "cos_cutoff": 0.0, "tint": (0.0, 0.0, 0.0)}
+    d.update(k)
+    return d
+
+
+class FlareTest(unittest.TestCase):
+    """Lens flares (OpenCE rasterizer_lights.c :532-644, :984-1045): the .dyl flare section and the brightness law."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp, cls.exe = build("dynlight_test.exe", ["tests/dynlight_test.c", "src/dynlight.c", "src/objfunc.c"])
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def write(self, name, flares, **k):
+        path = Path(self.tmp) / name
+        # a flare row is a NON dynamic light (flags 0): no lighting loop may pick it up
+        row = light(flags=0, function=-1, radius=1.0, col_lo=(0.0, 0.0, 0.0, 0.0), col_hi=(0.9, 1.0, 0.2, 0.2))
+        row.update(k)
+        path.write_bytes(edl.pack_dyl([obj(fn_count=0, in_mode=(0, 0, 0, 0))], [], [], [row], [], [], (), flares))
+        return path
+
+    def test_section_is_counted_and_old_files_have_none(self):
+        path = self.write("fl.dyl", [flare()])
+        self.assertEqual(edl.HEADER.unpack_from(path.read_bytes())[9], 1)
+        self.assertEqual(run(self.exe, ["C"], path)[:2], ["load 0 1 1 0 0 0 0", "1"])
+        old = Path(self.tmp) / "old.dyl"
+        old.write_bytes(edl.pack_dyl([obj(fn_count=0, in_mode=(0, 0, 0, 0))], [], [], [light(function=-1)], [], []))
+        self.assertEqual(run(self.exe, ["C"], old)[1], "0")
+
+    def test_damage(self):
+        path = self.write("fd.dyl", [flare(light=3)])   # the light row past the lights
+        self.assertTrue(run(self.exe, [], path)[0].startswith("load -"))
+        blob = self.write("fe.dyl", [flare()]).read_bytes()
+        bad = Path(self.tmp) / "ff.dyl"
+        bad.write_bytes(blob[:-5])
+        self.assertTrue(run(self.exe, [], bad)[0].startswith("load -"))
+
+    def test_flare_row_never_lights(self):
+        path = self.write("fn.dyl", [flare()])
+        out = run(self.exe, ["B 0 0 1", "P 0 0 0 0 1 0 0 0 0 1", "U 0", "F 0 0 0 0", "A 0"], path)
+        self.assertEqual(out[4], "0")   # dynlight_frame: no light
+        self.assertEqual(out[5], "0")   # dynlight_full: no light
+
+    def test_eval_colour_alpha_and_presence(self):
+        path = self.write("fv.dyl", [flare()])
+        out = run(self.exe, ["E 0", "B 0 0 0", "P 0 5 6 7 1 0 0 0 0 1", "E 0", "B 0 0 1", "E 0"], path)
+        self.assertEqual(out[1], "0")   # not placed
+        self.assertEqual(out[4], "0")   # placed, object absent
+        v = [float(x) for x in out[6].split()]
+        self.assertEqual(v[0], 1.0)
+        self.assertEqual(v[1:4], [5.0, 6.0, 7.0])
+        self.assertEqual(v[4:7], [1.0, 0.0, 0.0])
+        # the colour: upper bound at intensity 1 (no function), its alpha 0.9 blending toward white (the change colour of NONE)
+        np.testing.assert_allclose(v[7:10], np.clip(0.9 * np.array([1.0, 0.2, 0.2]) + 0.1, 0, 1), atol=1e-5)
+        self.assertAlmostEqual(v[10], 0.9, places=5)   # the colour alpha
+        self.assertAlmostEqual(v[11], 1.0, places=5)   # light scale = intensity
+
+    def test_black_or_zero_alpha_submits_nothing(self):
+        path = self.write("fb.dyl", [flare()], col_hi=(0.0, 0.0, 0.0, 0.0))
+        self.assertEqual(run(self.exe, ["B 0 0 1", "P 0 0 0 0 1 0 0 0 0 1", "E 0"], path)[3], "0")
+        path = self.write("fz.dyl", [flare()], col_hi=(0.0, 1.0, 1.0, 1.0), col_lo=(0.0, 0.0, 0.0, 0.0))
+        self.assertEqual(run(self.exe, ["B 0 0 1", "P 0 0 0 0 1 0 0 0 0 1", "E 0"], path)[3], "0")
+
+    def test_brightness_law(self):
+        """:984-995 fade (0 past far, 1 inside near), :1037-1045 bounds x scale function, :1018-1021 saturate(cos x k + offset)."""
+        path = self.write("fb2.dyl", [flare(), flare(scale_fn=0, far=0.0), flare(bright=(0.2, 0.8))])
+        w = lambda i, d, s, c: float(run(self.exe, [f"W {i} {d} {s} {c}"], path)[1])   # noqa: E731
+        self.assertAlmostEqual(w(0, 3.0, 1.0, 1.0), 0.7, places=5)        # inside the near fade
+        self.assertAlmostEqual(w(0, 7.5, 1.0, 1.0), 0.35, places=5)       # halfway through the fade
+        self.assertEqual(w(0, 12.0, 1.0, 1.0), 0.0)                        # past far
+        self.assertAlmostEqual(w(0, 3.0, 1.0, 0.4330127), 0.35, places=4)  # half way up the cone: cos .433 = falloff / 2
+        self.assertEqual(w(0, 3.0, 1.0, 0.0), 0.0)                         # at the cutoff
+        self.assertEqual(w(0, 3.0, 1.0, -0.5), 0.0)                        # behind the light
+        self.assertAlmostEqual(w(1, 100.0, 1.0, -1.0), 0.7, places=5)      # no far fade, scale function none: constant
+        self.assertAlmostEqual(w(2, 3.0, 0.5, 1.0), 0.5, places=5)         # bounds .2 .. .8 at light scale .5
+
+
 class FakeTag:
     def __init__(self, cls, path, index, node):
         self.cls, self.path, self.index, self.node = cls, path, index, node
@@ -367,11 +450,12 @@ class FakeNode(dict):
 
 
 class ExporterTest(unittest.TestCase):
-    def fake_map(self, marker="light", flags=1):
+    def fake_map(self, marker="light", flags=1, lens=None):
         ligh = FakeTag("ligh", "levels\\a10\\devices\\alert_light\\alert_light", 1739, FakeNode({
             "flags": flags, "radius": 2.0, "radius modifer": (1.0, 1.0), "cos falloff angle": -1.0, "cos cutoff angle": -1.0,
             "interpolation flags": 0, "color lower bound": (0, 0, 0, 0), "color upper bound": (0, 1.0, 0.17, 0.19), "primary cube map": FakeDep(None),
-            "yaw function": "one", "pitch function": "one", "roll function": "one", "yaw period": 1.0, "pitch period": 1.0, "roll period": 1.0}))
+            "yaw function": "one", "pitch function": "one", "roll function": "one", "yaw period": 1.0, "pitch period": 1.0, "roll period": 1.0,
+            "lens flare": FakeDep(lens)}))
         mode = FakeTag("mode", "levels\\a10\\devices\\alert_light\\alert_light", 1731, FakeNode({"markers": [{"name": "light"}, {"name": "lens flare"}],
                                                                                                  "regions": []}))
         func = {"flags": 0, "period": 1.0, "scale period by": "none", "function": "one", "scale function by": "a in", "wobble function": "one",
@@ -426,6 +510,31 @@ class ExporterTest(unittest.TestCase):
         blob, report = edl.export(self.fake_map(flags=0), self.records(), ["a10a"])["a10a"]
         self.assertEqual(report["objects"], 0)
         self.assertEqual(len(report["skipped"]), 1)
+
+    def lens_tag(self):
+        refl = {"flags": 0, "bitmap index": 0, "rotation offset": 0.0, "radius": (0.2, 0.2), "brightness": (0.7, 0.7), "brightness scaled by": "rotation and strafing",
+                "tint color": (0.0, 0.0, 0.0, 0.0)}
+        return FakeTag("lens", "levels\\a10\\devices\\alert_light\\alert_light2", 1700, FakeNode({
+            "cos falloff angle": 0.866, "cos cutoff angle": 0.0, "near fade distance": 5.0, "far fade distance": 10.0, "rotation function": "rotation a",
+            "rotation function scale": 12.5, "reflections": [refl]}))
+
+    def test_non_dynamic_light_with_a_lens_flare_exports_a_flare(self):
+        """alert_light flare (ligh 1737, flags 0): the object gets a flare-only row, never a lighting candidate, plus the corona record."""
+        blob, report = edl.export(self.fake_map(flags=0, lens=self.lens_tag()), self.records(), ["a10a"])["a10a"]
+        self.assertEqual((report["objects"], len(report["lights"]), len(report["flares"]), len(report["skipped"])), (1, 0, 1, 0))
+        hdr = edl.HEADER.unpack_from(blob)
+        self.assertEqual((hdr[2], hdr[3], hdr[9]), (1, 1, 1))   # one object, one light row, one flare
+        L = edl.LIGHT.unpack_from(blob, 32 + 48 + 64)
+        self.assertEqual(L[3] & 1, 0)    # no dynamic bit
+        self.assertEqual(L[5:8], (1.0, 1.0, 1.0))   # radius and modifiers: a bare 1 for dynlight_colour
+        F = edl.FLARE.unpack_from(blob, len(blob) - 64)
+        self.assertEqual(F[:4], (0, 2, 1, 0))       # light row 0, scale fn rotation and strafing, rotation a
+        np.testing.assert_allclose(F[4:14], (5.0, 10.0, 0.2, 0.2, 0.7, 0.7, 12.5, 0.0, 0.866, 0.0), rtol=1e-6)   # float32
+        self.assertEqual(F[14:], (0.0, 0.0, 0.0))
+
+    def test_dynamic_light_without_a_lens_flare_has_none(self):
+        blob, report = edl.export(self.fake_map(), self.records(), ["a10a"])["a10a"]
+        self.assertEqual((len(report["flares"]), edl.HEADER.unpack_from(blob)[9]), (0, 0))
 
     def test_object_in_constants(self):
         self.assertEqual(edl.object_in_constant("body vitality", "x"), 1.0)

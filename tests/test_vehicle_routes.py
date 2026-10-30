@@ -17,7 +17,7 @@ import convert_campaign as cc  # noqa: E402
 
 BS = chr(92)
 MAPS = ("a30", "a50", "b30", "b40", "c10", "c40", "d20", "d40")
-# Census 2026-10-30: 17 simulated `not automatic` placements that NO compiled script creates were traced against the retail scripts and OpenCE (objects.c object_new_from_scenario: a
+# Census 2026-10-30: 13 simulated `not automatic` placements that NO compiled script creates (a30 2, b30 2, b40 5, d20 4; b30 already had its 11 falling boxes and beach Ghosts) were traced against the retail scripts and OpenCE (objects.c object_new_from_scenario: a
 # not-automatic object is made only by object_create / _anew / _containing; a BSP switch re-places scenery and light fixtures only, object_types.c :1046): they are named only by
 # ai_go_to_vehicle / ai_vehicle_enterable_disable / a seat test / a script-name wake, or sit in static scripts nothing calls (d20's enc3_3_banshees, enc3_9_banshees; the dormant
 # enc3_9_banshee_hook that would call the second is woken by nobody). The campaign modules list them in NEVER_CREATED_VEHICLES (no BSP mask: no model, no VRAM). Here: nothing else
@@ -81,3 +81,4 @@ class RouteCensusTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

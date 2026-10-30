@@ -21,7 +21,7 @@ class ParticleFillTests(unittest.TestCase):
 
     def test_tagged_sprites_are_counted_and_skipped_past_the_budget(self):
         fx = body("draw_fx")
-        self.assertIn("float fill_left = FX_FILL_SCREENS * fill_w * fill_h;", fx)
+        self.assertIn("float fill_left = cinema_mode ? 3.0e38f : FX_FILL_SCREENS * fill_w * fill_h;", fx)
         counted = fx.index("if (area > fill_left) { fx_fill_skipped++; continue; }")
         self.assertLess(fx.index("if (p->tag) {"), counted)               # only data-driven sprites
         self.assertLess(counted, fx.index("pvr_prim(hdr, sizeof(*hdr));"))  # skipped before anything is sent
