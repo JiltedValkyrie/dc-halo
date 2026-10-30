@@ -420,6 +420,28 @@ static struct { uint32_t tag; int volume; } voice_queue[32];
 static unsigned voice_read,voice_write;
 static int voice_started;
 static int controller_missing;
+/* campaign/blips.bin ('DCBL', convert_campaign.py blips_blob): the model tags of the units whose `motion sensor blip size` is small (1) or large (2); every other unit is medium. */
+static struct { uint32_t model, size; } blip_sizes[64];
+static unsigned blip_size_count;
+static void blips_load(const char *path) {
+    blip_size_count = 0;
+    FILE *f = path ? fopen(path, "rb") : NULL;
+    if (!f) return;
+    uint32_t head[2];
+    if (fread(head, 4, 2, f) == 2 && head[0] == 0x4c424344u && head[1] <= 64) {   /* 'DCBL' */
+        for (uint32_t i = 0; i < head[1]; i++) {
+            uint32_t row[2];
+            if (fread(row, 4, 2, f) != 2 || row[1] > 2) { blip_size_count = 0; break; }
+            blip_sizes[blip_size_count].model = row[0]; blip_sizes[blip_size_count++].size = row[1];
+        }
+    }
+    fclose(f);
+}
+static unsigned blip_size_of(uint32_t model_tag) {
+    for (unsigned i = 0; i < blip_size_count; i++) if (blip_sizes[i].model == model_tag) return blip_sizes[i].size;
+    return 0;
+}
+
 typedef struct { int record, mag, mag_max, overheated; float heat; } vehicle_hud_t;
 static int vehicle_gun_hud(int vi, vehicle_hud_t *out);   /* the player's gunner seat: the vehicle weapon's HUD state (defined with the vehicle guns) */
 static int hud_trigger, hud_throw;   /* held fire / grenade controls for the HUD crosshair states (OpenCE unit control flags) */
@@ -8809,6 +8831,18 @@ static const texanim_rec_t *texanim_part(const model_t *m, const uint8_t *part, 
 #endif
 static struct { const model_t *m; uint8_t count, region[BODY_MESH_MAX_REGIONS], perm[BODY_MESH_MAX_REGIONS]; } shield_swap;
 static void shield_swap_prepare(const model_t *m, const placement_t *pl);   /* after the body meshes (J0 / J1 / H1 below) */
+/* Scripted custom animations and permutations (hs custom_animation, object_set_permutation; the code is with actor_animate below): campaign/customanim.bin holds the clip names, then
+ * the region|permutation pairs; object_set_permutation rows are laid over the shield swap by shield_swap_prepare. */
+#define CUSTOM_NAMES_MAX 16
+static char custom_names[CUSTOM_NAMES_MAX][32];
+static unsigned custom_name_count;
+#define SCRIPT_PERM_MAX 32
+static struct { uint8_t spawn, name; uint32_t key; } script_perm[SCRIPT_PERM_MAX];
+static unsigned script_perm_count;
+static int script_perm_region_len(const char *entry) {
+    const char *bar = strchr(entry, '|');
+    return bar ? (int)(bar - entry) : -1;
+}
 
 /* The tinted additive shaders of the actor build_ctx draws next (P2, src/actor_tint.h; weapons.bin v8): OpenCE colours the Jackal shield's sotr
  * with its unit's change colour C (rasterizer_xbox_transparent_geometry.c:2362-2378: blue on a minor, gold on a major) and flashes it to the
@@ -12390,7 +12424,7 @@ static body_mesh_set_t body_meshes;   /* a view into body_meshes_data (declared 
 /* The shield swap of the placement build_ctx draws next (above): a live actor whose shield is depleted (shield 0 of a positive maximum: the
  * port's shield_depleted state, cleared by the recharge's first tick as damage.c:2093-2103 clears the bit), its weapons.bin body's region rows;
  * a body (corpse_pool) always (object_deplete_body depletes the shield of every dead unit), the first body of its render model. */
-static void shield_swap_prepare(const model_t *m, const placement_t *pl) {
+static void shield_swap_prepare_shield(const model_t *m, const placement_t *pl) {
     shield_swap.m = NULL;
     shield_swap.count = 0;
     if (!JACKAL_SHIELD_VISUAL || !m || !pl || !body_meshes.data) return;
@@ -12405,6 +12439,36 @@ static void shield_swap_prepare(const model_t *m, const placement_t *pl) {
     }
     shield_swap.count = (uint8_t)body_mesh_shield_swaps(&body_meshes, body, m->tag, shield_swap.region, shield_swap.perm, BODY_MESH_MAX_REGIONS);
     if (shield_swap.count) shield_swap.m = m;
+}
+
+/* object_set_permutation rows for the placement build_ctx draws next, laid in front of the shield swap (a scripted permutation outranks it: it is the later, explicit choice). */
+static void shield_swap_prepare(const model_t *m, const placement_t *pl) {
+    shield_swap_prepare_shield(m, pl);
+    if (!script_perm_count || !m || !pl || pl->corpse) return;
+    int spawn = -1;
+    if (pl->actor >= 0 && pl->actor < GP_MAX_ACTORS && gameplay.actors[pl->actor].occupied) spawn = (int)gameplay.actors[pl->actor].id;
+    uint8_t region[BODY_MESH_MAX_REGIONS], perm[BODY_MESH_MAX_REGIONS];
+    unsigned n = 0;
+    for (unsigned k = 0; k < script_perm_count && n < BODY_MESH_MAX_REGIONS; k++) {
+        const int by_actor = script_perm[k].spawn;
+        if (by_actor ? (spawn < 0 || script_perm[k].key != (uint32_t)spawn) : (spawn >= 0 || pl->script_name < 0 || script_perm[k].key != (uint32_t)pl->script_name)) continue;
+        const char *entry = custom_names[script_perm[k].name];
+        const int rl = script_perm_region_len(entry);
+        const char *want = entry + rl + 1;
+        for (unsigned r = 0; r < m->regions && n < BODY_MESH_MAX_REGIONS; r++) {
+            const uint8_t *row = m->data + m->off[1] + r * 40;
+            if (rl && (strlen((const char *)row) != (size_t)rl || strncasecmp((const char *)row, entry, (size_t)rl))) continue;
+            uint16_t first, count;
+            memcpy(&first, row + 32, 2); memcpy(&count, row + 34, 2);
+            for (unsigned j = 0; j < count && first + j < m->perms; j++)
+                if (!strcasecmp((const char *)(m->data + m->off[2] + (first + j) * 48), want)) { region[n] = (uint8_t)r; perm[n++] = (uint8_t)j; break; }
+        }
+    }
+    if (!n) return;
+    for (unsigned i = 0; i < shield_swap.count && n < BODY_MESH_MAX_REGIONS && shield_swap.m == m; i++) { region[n] = shield_swap.region[i]; perm[n++] = shield_swap.perm[i]; }
+    memcpy(shield_swap.region, region, n); memcpy(shield_swap.perm, perm, n);
+    shield_swap.count = (uint8_t)n;
+    shield_swap.m = m;
 }
 
 static void body_mesh_unload(void) {
@@ -18633,9 +18697,9 @@ static void draw_weapon_effects(void) {
             unit_pos[i][0] = a->pos[0]; unit_pos[i][1] = a->pos[1]; unit_pos[i][2] = a->pos[2] + a->height * 0.5f;
             /* interface/motion_sensor.c:901 (the unit blip type): game_team_is_enemy(unit->object.owner_team_index, the local player's team) picks the enemy blip.
              * should_draw_object :1019: the unit counts as active while its primary trigger is down; the AI's trigger is held through a burst (actor_combat.c :2133-2233).
-             * Not modelled: a thrown grenade (grenade_throw_state) makes a unit active in OpenCE too. */
+             * A thrown grenade (grenade_throw_state) makes a unit active in OpenCE too; the port's actors never throw one (no AI grenade action yet), so there is nothing to flag. */
             unit_flag[i] = HUD_UNIT_VALID | (faction_hostile_to_player(a->faction) ? HUD_UNIT_ENEMY : 0) |
-                           (a->fire.state == AIF_BURSTING ? HUD_UNIT_FIRING : 0);
+                           (a->fire.state == AIF_BURSTING ? HUD_UNIT_FIRING : 0) | (blip_size_of(a->model_tag) << HUD_UNIT_SIZE_SHIFT);
         }
         int units = GP_MAX_ACTORS;
         /* motion_sensor.c :387 scans every unit, vehicles included (a vehicle is a unit): blip_type_get :829-897 colours it by the team of its gunner, else its driver,
@@ -18648,7 +18712,10 @@ static void draw_weapon_effects(void) {
             vehicle_bounding_centre(&vehicle_defs, v, unit_pos[units]);
             int seat = v->gunner > 0 ? v->gunner : v->driver > 0 ? v->driver : 0;   /* 0 player or empty, else an actor slot + 1 */
             int hostile = seat > 0 && seat <= GP_MAX_ACTORS && gameplay.actors[seat - 1].occupied && faction_hostile_to_player(gameplay.actors[seat - 1].faction);
-            unit_flag[units] = HUD_UNIT_VALID | (hostile ? HUD_UNIT_ENEMY : 0);
+            /* blip_type_get :887-897: an empty vehicle is a friend, except one whose seat 0 label starts "c_dropship" (and that has more than one seat): hostile */
+            const dcvh_type_t *vt = v->type < vehicle_defs.type_count ? &vehicle_defs.types[v->type] : NULL;
+            if (!seat && vt && vt->seat_count > 1 && !vehicle_occupied(v) && !strncmp(vehicle_defs.seats[vt->first_seat].label, "c_dropship", 10)) hostile = 1;
+            unit_flag[units] = HUD_UNIT_VALID | (hostile ? HUD_UNIT_ENEMY : 0) | ((vt ? blip_size_of(vt->model_tag) : 0) << HUD_UNIT_SIZE_SHIFT);
         }
         /* The local player's own unit is scanned too (game_engine_draw_object_in_motion_sensor is TRUE in the campaign): blip_type_get :849 gives it the self colour. */
         unit_flag[units] = 0;
@@ -21368,10 +21435,12 @@ static void save_checkpoint(void) {
 }
 
 static void carrier_burst_reset(void);
+static void custom_anim_reset(void);
 static int restore_checkpoint(void) {
     if(!checkpoint_valid || campaign_restore(&campaign,&checkpoint.script)<0) return -1;
     carrier_burst_reset();   /* forms queued by a burst of the lost timeline */
     dmgt_load(map_file("campaign/targets.bin"));   /* the damage targets (d40's detectors) start whole again: their state is not in the snapshot (src/dmgtarget.h) */
+    custom_anim_reset();   /* scripted custom animations are not in the snapshot: the restored script plays them again if it runs them again */
     ug_latched = 0;   /* UNDERGROUND (dd_frame): a revert may put the player outside the cave; inside an ENTER volume the next frame latches again */
     /* main.c:967 main_revert_map / :957 main_reset_map / :976 main_skip_cinematic clear saving_map, and a request from the lost timeline means nothing in the restored one: its script is saved at the
      * point AFTER the game_save call (campaign_ack advances the pc first), so a stale request would fire a second "Checkpoint..." at the revert's first safe moment with nobody asking for it. */
@@ -22406,9 +22475,6 @@ static int actor_seat_animate(int slot, gameplay_actor_t *a, const model_t *m) {
  * (a50: the jailed marines sit in their cells until the rescue). custom_spawn[id] is kept by SPAWN ROW (a unit the script animates may not be resident yet): low byte the clip name's
  * index + 1 (campaign/customanim.bin), bit 8 interpolate in. The clip is found by name in the actor's own graph; a graph without it (another model) keeps its normal pose. Death and a stop
  * end it. Not in a checkpoint: a reverted level plays it again only when the script runs it again. */
-#define CUSTOM_NAMES_MAX 16
-static char custom_names[CUSTOM_NAMES_MAX][32];
-static unsigned custom_name_count;
 static uint16_t custom_spawn[CAMPAIGN_MAX_SPAWNS];
 static struct { uint32_t id; uint16_t idx; uint8_t on; } actor_custom[GP_MAX_ACTORS];
 static void custom_anim_load(const char *path) {
@@ -22422,6 +22488,29 @@ static void custom_anim_load(const char *path) {
     fclose(f);
     for (unsigned k = 0; k < custom_name_count; k++) custom_names[k][31] = 0;
 }
+/* hs object_set_permutation (objects.c object_permute_region): a region (or every region, "") of an object shows its permutation of that name from now on; draw_regions reads it through
+ * shield_swap_permutation, the same swap the Jackal's depleted shield uses (shield_swap_prepare). The rows are by scenario object name (machines, scenery) or by spawn row (a unit of an ai
+ * reference, resolved when the script runs); the "region|permutation" names are campaign/customanim.bin entries after the clip names. A permutation the model lacks changes nothing. */
+static void custom_anim_reset(void) {
+    memset(custom_spawn, 0, sizeof(custom_spawn));
+    memset(actor_custom, 0, sizeof(actor_custom));
+    script_perm_count = 0;
+}
+static void custom_perm_event(const campaign_event_t *e) {
+    const unsigned idx = (uint32_t)e->value & 0xffu, nth = ((uint32_t)e->value >> 8) & 0xffu;
+    if (idx >= custom_name_count || script_perm_region_len(custom_names[idx]) < 0) return;
+    uint32_t key = e->arg;
+    if (e->aux) {
+        const int id = campaign_nth_living_spawn(&campaign, e->arg, nth ? nth - 1u : 0u);
+        if (id < 0) return;   /* the unit does not exist (yet): OpenCE's list is empty and nothing happens */
+        key = (uint32_t)id;
+    }
+    const int rl = script_perm_region_len(custom_names[idx]);
+    for (unsigned k = 0; k < script_perm_count; k++)
+        if (script_perm[k].spawn == (e->aux != 0) && script_perm[k].key == key && script_perm_region_len(custom_names[script_perm[k].name]) == rl &&
+            !strncasecmp(custom_names[script_perm[k].name], custom_names[idx], (size_t)rl)) { script_perm[k].name = (uint8_t)idx; return; }
+    if (script_perm_count < SCRIPT_PERM_MAX) { script_perm[script_perm_count].spawn = (e->aux != 0); script_perm[script_perm_count].key = key; script_perm[script_perm_count++].name = (uint8_t)idx; }
+}
 static void custom_anim_event(const campaign_event_t *e) {
     for (uint32_t id = 0; id < campaign.spawn_count && id < CAMPAIGN_MAX_SPAWNS; id++)
         if (campaign_spawn_matches(&campaign.spawns[id], e->arg))
@@ -22432,6 +22521,7 @@ static int actor_custom_animate(int slot, gameplay_actor_t *a, const model_t *m,
     if (a->state == GP_DEAD) { custom_spawn[a->id] = 0; actor_custom[slot].on = 0; return 0; }
     gameplay_animator_t *an = &a->anim;
     const anim_set_t *set = &m->graph->set;
+    actor_ping[slot].pending = 0; actor_melee[slot].active = actor_melee[slot].pending = 0;   /* the user animation state holds the unit: a hit reaction or swing that begins meanwhile is dropped, not replayed after it */
     const unsigned idx = (custom_spawn[a->id] & 0xffu) - 1u;
     if (!actor_custom[slot].on || actor_custom[slot].id != a->id || actor_custom[slot].idx != idx) {
         const int clip = idx < custom_name_count ? anim_find(set, custom_names[idx]) : -1;
@@ -26271,6 +26361,7 @@ static void update_weapon_swap(const float feet[3]) {
     if(slot<0) { reload_hold=0;return; }
     unsigned kind=c.kind-GP_PICKUP_WEAPON;
     if(kind>=WPN_TYPES || !weapon_can_swap(&weapon,kind,(float)c.age_q/255.0f)) { reload_hold=0;return; }
+    if(hud_trigger && (weapon_def(kind)->flags & WPN_FLAG_MUST_BE_READIED)) { reload_hold=0;return; }   /* players.c :4309: the early return leaves the swap branch out too */
     swap_slot=slot;
     hud_game_swap_prompt(weapon_def(kind)->pickup_message);
     if(reload_hold<SWAP_HOLD_TICKS*GP_STEP || swap_latched) return;
@@ -28292,6 +28383,7 @@ static int campaign_events(float dt) {
         }
         if(e.type==CAMP_VEHICLE) vehicle_script_event(&e);
         if(e.type==CAMP_ALLEGIANCE) script_allegiance(e.arg,e.aux,e.value!=0.0f);
+        if(e.type==CAMP_PERM) custom_perm_event(&e);   /* object_set_permutation */
         if(e.type==CAMP_ANIM) custom_anim_event(&e);   /* custom_animation / unit_stop_custom_animation */
         if(e.type==CAMP_TARGET) dmgt_set_damageable(e.arg,e.aux!=0);   /* object_can_take_damage / object_cannot_take_damage of a damage target */
         if(e.type==CAMP_LOST) { map_lost=1;autosave_cancel(&autosave);death_timer_start(&death_clock,gameplay.tick); }   /* a lost map writes no checkpoint in its 92 ticks (a50: the revert would otherwise restore a thread already past game_lost); main_lost_map: lost_map TRUE, the loss timer from now */
@@ -28865,6 +28957,7 @@ resident_fallback:
                     int action=resident_pause();
                     if(action==3) { if(level_resident_ok(video)) goto resident_revert;paused=5;break; }
                     if(action==4) { paused=6;break; }
+                    if(action==14) { checkpoint_valid=0;paused=5;break; }   /* RESTART LEVEL (main.c main_reset_map): no checkpoint to return to, the full status 5 reset of the map */
                     look_scale=0.4f+0.12f*ctl->look_sens;
                     last=timer_ms_gettime64();previous=~0u;previous_start=1;
                     controls_state_reset(&cstate);aim_pitch_held=aim_yaw_held=0;
@@ -29318,7 +29411,7 @@ after_input:
             gameplay_collected_t pickup;
             gameplay_inventory_room_t room;
             for(unsigned k=0;k<WPN_TYPES;k++) {
-                room.ammo[k]=weapon_ammo_room(&weapon,k);room.weapon[k]=weapon_can_autopick(&weapon,k) ? weapon_pickup_room(&weapon,k) : 0;
+                room.ammo[k]=weapon_ammo_room(&weapon,k);room.weapon[k]=weapon_can_autopick(&weapon,k) && !(hud_trigger && (weapon_def(k)->flags & WPN_FLAG_MUST_BE_READIED)) ? weapon_pickup_room(&weapon,k) : 0;   /* players.c :4309-4312: a held trigger blocks the auto pickup of a must-be-readied weapon */
                 room.carried[k]=(uint8_t)weapon_has(&weapon,k);
             }
             if(campaign_armed && player_vehicle<0 && gameplay_collect_inventory(&gameplay,feet,&room,&pickup,&combat_world)) {
@@ -30676,6 +30769,7 @@ begin_map:
         start_profiles_load(map_file("campaign/profiles.bin"));   /* missing: CAMP_EQUIPMENT keeps its old fixed gift */
         placed_bodies_load(map_file("campaign/bodies.bin"));   /* missing: the map places no body dead (a10, the Alpha maps) */
         controls_load(map_file("campaign/controls.bin"));   /* missing: the map has no control */
+        blips_load(map_file("campaign/blips.bin"));
         devfx_load(map_file("campaign/devfx.bin"));   /* missing: the machines are silent */
         vehicle_defs_load(map_file("vehicles.bin"),map_file("vehicle_preview.flag"),map_file("vehpaths.bin"));   /* missing: no gameplay vehicles (a10, every map without VEHICLES) */
         vehicle_coll_load(map_file("vehcoll.pak"),map_file("vehfeat.pak"));   /* after bipmove_set_objects above: the hulls register level_objects_gather too */

@@ -1464,6 +1464,9 @@ def main(argv):
         blob, count, names = bake_values(cnodes, canims, slots_of(pak[custom][1]), keep=found)
         if names != graphs[base]:
             raise ValueError(f"custom clips {custom_path} have another node list than {base_path}")
+        shadowed = {c.lower() for c in clip_names} & {a.name.lower() for a in clips_of(base)}
+        if shadowed:
+            raise ValueError(f"custom clips {sorted(shadowed)} are named like clips of {base_path}: anim_find would reach the base clip")
         add(CUSTOM_KEY | base, blob)
         report[f"custom {base_path}"] = {"antr_tag": base, "source": custom_path, "clips": sorted(clip_names), "bytes": len(blob)}
         print(f"  custom {base_path:47} {len(found)} clips from {custom_path}: {len(blob) / 1024:.1f} KB")

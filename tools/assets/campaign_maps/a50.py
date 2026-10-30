@@ -66,6 +66,8 @@ CUSTOM_CLIP_SOURCES = {
     "characters\\marine\\marine": ("cinematics\\animations\\marines\\level_specific\\a50\\a50", ("A50CellSit", "A50CellCelebrate01", "A50CellCelebrate02")),
     "characters\\captain\\captain": ("cinematics\\animations\\captain\\level_specific\\a50\\a50", ("A50KeyesSit",)),
 }
+# object_set_permutation (objects.c object_permute_region): the prison cell doors switch to the "door_off-100" permutation of their shield region when they power down
+PERMUTATIONS = (("", "door_off-100"),)
 FLAGS = 0
 MOVIES = ()
 # The in-level cutscene of a50 that is still skipped (OpenCE plays it with camera_set, custom_animation and recorded unit control, none of which the VM has).

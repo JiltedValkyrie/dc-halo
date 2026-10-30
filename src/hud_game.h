@@ -10,6 +10,7 @@
 #define HUD_MAX_NAV 4   /* MAXIMUM_NUMBER_OF_NAV_POINTS */
 
 enum { HUD_UNIT_VALID = 1, HUD_UNIT_ENEMY = 2, HUD_UNIT_FIRING = 4, HUD_UNIT_SELF = 8 };   /* SELF: the player's own unit (motion_sensor.c blip_type_get, the orange blip) */
+#define HUD_UNIT_SIZE_SHIFT 4   /* bits 4-5 of a unit flag: the unit tag's `motion sensor blip size` (0 medium, 1 small, 2 large: motion_sensor.c :128-130) */
 #define HUD_SENSOR_UNITS 80   /* actors (32) + vehicles (36) + the player: motion_sensor.c :387 scans every unit */
 
 /* Script flags (OpenCE hud_scripted_globals->show_hud, scripted_hud_show_crosshair/health/shield/motion_sensor and the blink flags). */

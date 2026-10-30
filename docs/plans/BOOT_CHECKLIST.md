@@ -30,6 +30,8 @@ One page: what to look at per map, and the serial lines to capture. Source: the 
 - **d40:** opening, bridge, time-up scenes play with dialogue. Watch the bridge for Flood or sentinels standing out of place. Chunk visibility as a30.
 - **Disc 2 maps (c10, c20, c40, d20, d40):** voices, lip sync, mission lines, music.
 
+- **HUD parity (b3):** the motion tracker shows vehicles (yellow, red with an enemy aboard) and your own orange blip; a Hunter's blip is large, an infection form's small. In a Banshee, Ghost, Warthog or turret gunner seat the vehicle weapon's reticle and heat meter show; a driver seat shows no crosshair. c10 x50: the teal HALT / TERMINATED titles at the left. Pause menu: RESTART LEVEL starts the level from its beginning; DIFFICULTY shows its description and the saved-progress warning.
+
 ## Gameplay (any campaign map)
 
 - Over shield: pick up, bar goes past full and decays. Camo: enemies stop seeing the player.

@@ -1474,15 +1474,15 @@ static void page_ff_scores(page_t *p, const menu_t *m) {
 }
 
 static void page_pause(page_t *p, const menu_t *m) {
-    static const char *const labels[5] = { "RESUME GAME", "RESTART CHECKPOINT", "SETTINGS / MAIN MENU", "DEBUG INFO", "QUIT TO TITLE" };
-    static const char *const notes[5] = { "Back to the level.", "Reload the last checkpoint.", "Open the main menu: settings, video, controls.",
+    static const char *const labels[PAUSE_ROWS] = { "RESUME GAME", "RESTART CHECKPOINT", "RESTART LEVEL", "SETTINGS / MAIN MENU", "DEBUG INFO", "QUIT TO TITLE" };
+    static const char *const notes[PAUSE_ROWS] = { "Back to the level.", "Reload the last checkpoint.", "Start the level again from the beginning.", "Open the main menu: settings, video, controls.",
                                          "Frame rate and timing rows on the screen.", "Leave the level and the campaign for the title." };
     begin(p, "PAUSED", 0, 0);
-    for (int i = 0; i < 5; i++) list_row(p, i, labels[i], i == 3 ? debug_name(m->debug_info) : NULL, i == m->pause_row);
+    for (int i = 0; i < PAUSE_ROWS; i++) list_row(p, i, labels[i], i == PAUSE_ROW_DEBUG ? debug_name(m->debug_info) : NULL, i == m->pause_row);
     card_t c = { 0 };
     c.name = labels[m->pause_row];
     c.note = notes[m->pause_row];
-    if (m->pause_row == 3) { c.value = debug_name(m->debug_info); c.adjustable = 1; c.options = debug_options; c.option_count = DEBUG_INFO_TIERS; c.option_current = m->debug_info; }
+    if (m->pause_row == PAUSE_ROW_DEBUG) { c.value = debug_name(m->debug_info); c.adjustable = 1; c.options = debug_options; c.option_count = DEBUG_INFO_TIERS; c.option_current = m->debug_info; }
     if (m->objective[0]) { c.extra_title = "OBJECTIVE"; c.extra = m->objective; }
     card_draw(p, &c);
     footer(p, hints_pause, 2, NULL, 1);
@@ -1644,6 +1644,12 @@ static void page_campaign(page_t *p, const menu_t *m) {
     } else if (r == diff_row) {
         c.name = "DIFFICULTY"; c.value = difficulty_names[m->difficulty & 3]; c.adjustable = 1;
         c.options = difficulty_names; c.option_count = 4; c.option_current = m->difficulty & 3;
+        static const char *const difficulty_notes[4] = {   /* main_menu/difficulty_select/difficulty_descriptions (OpenCE port/assets/menus/ce/strings.xml) */
+            "Your foes cower and fall before your unstoppable onslaught, yet final victory will leave you wanting more.",
+            "Hordes of aliens vie to destroy you, but nerves of steel and a quick trigger finger give you a solid chance to prevail.",
+            "Your enemies are as numerous as they are ferocious; their attacks are devastating. Survival is not guaranteed.",
+            "You face opponents who have never known defeat, who laugh in alien tongues at your efforts to survive. This is suicide." };
+        c.note = difficulty_notes[m->difficulty & 3];
     } else if (r == section_row) {
         c.name = "START POINT"; c.value = section; c.adjustable = 1;
         c.note = "Start point: begin later in the mission.";
@@ -1653,6 +1659,9 @@ static void page_campaign(page_t *p, const menu_t *m) {
         c.name = start; c.note = level->alpha ? "ALPHA: map preview only." : "Begin the level with the options below.";
     }
     if (p->info->save_message && p->info->save_message[0]) { c.status = p->info->save_message; c.status_colour = MW_WARN; }
+    else if (m->save_present && m->level == m->save_map && (m->difficulty & 3) != (m->save_difficulty & 3) && (r == diff_row || r == 0 || !active)) {   /* ui_widget_game_data_input_functions.c :3011 warn_if_difficulty_will_nuke_saved_game; main_menu/difficulty_select/warning_message */
+        c.status = "WARNING! This difficulty loses your saved progress on this level."; c.status_colour = MW_WARN;
+    }
     card_draw(p, &c);
     footer(p, hints_select, 2, NULL, 0);
 }

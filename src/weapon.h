@@ -32,6 +32,7 @@ enum { WFP_RELOAD_EMPTY, WFP_RELOAD_FULL, WFP_OVERHEATED, WFP_READY, WFP_PUT_AWA
 enum { WPN_ITEM_HEALTH, WPN_ITEM_SHIELD, WPN_ITEM_GRENADE, WPN_ITEM_WEAPON, WPN_ITEM_AMMO, WPN_ITEM_POWERUP };
 enum { WPN_TRIGGER_IDLE, WPN_TRIGGER_CHARGING, WPN_TRIGGER_CHARGED, WPN_TRIGGER_LOCKED };
 #define WPN_FLAG_PREVENTS_MELEE (1u << 9)                /* weapon flags (weapons.c:821 weapon_prevents_melee_attack) */
+#define WPN_FLAG_MUST_BE_READIED (1u << 3)                 /* players.c :4309: with a trigger held, a weapon with this flag is not picked up automatically */
 #define WPN_FLAG_PREVENTS_GRENADES (1u << 6)               /* weapons.c:803 weapon_prevents_grenade_throwing (the sword) */
 #define WPN_FLAG_CANNOT_FIRE_AT_MAXIMUM_AGE (1u << 11)
 #define WPN_TRIGGER_RANDOM_EFFECTS (1u << 1)              /* trigger flags (weapon_definitions.h:49) */

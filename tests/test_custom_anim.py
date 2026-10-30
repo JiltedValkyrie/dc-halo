@@ -102,6 +102,8 @@ int main(int argc, char **argv) {
         self.assertIn("if(e.type==CAMP_ANIM) custom_anim_event(&e);", LEVEL)
         self.assertIn('custom_anim_load(map_file("campaign/customanim.bin"));', LEVEL)
         self.assertIn("a->state == GP_DEAD) { custom_spawn[a->id] = 0;", LEVEL)
+        start = LEVEL.index("static int restore_checkpoint(void) {")
+        self.assertIn("custom_anim_reset();", LEVEL[start:LEVEL.index(chr(10) + "}" + chr(10), start)])   # a revert drops the scripted animations
 
 
 if __name__ == "__main__":

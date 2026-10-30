@@ -835,17 +835,17 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     }
     if (m->page == PAGE_PAUSE) {
         if (movement & (INPUT_UP|INPUT_DOWN)) {
-            m->pause_row=(m->pause_row+((movement&INPUT_DOWN)?1:4))%5;
+            m->pause_row=(m->pause_row+((movement&INPUT_DOWN)?1:PAUSE_ROWS-1))%PAUSE_ROWS;
             return MENU_MOVE;
         }
-        if (m->pause_row==3 && ((pressed&INPUT_ACCEPT) || (movement&(INPUT_LEFT|INPUT_RIGHT)))) {
+        if (m->pause_row==PAUSE_ROW_DEBUG && ((pressed&INPUT_ACCEPT) || (movement&(INPUT_LEFT|INPUT_RIGHT)))) {
             /* OFF -> SIMPLE -> VERBOSE -> ASSETS -> FOGGY; LEFT steps back */
             m->debug_info=(m->debug_info+((movement&INPUT_LEFT)?DEBUG_INFO_TIERS-1:1))%DEBUG_INFO_TIERS;
             return MENU_ACCEPT;
         }
         if (!(pressed&INPUT_ACCEPT)) return MENU_SILENT;
-        if (m->pause_row==2) m->page=PAGE_MAIN;
-        else m->launch_level=m->pause_row==0?2:m->pause_row==1?3:4;
+        if (m->pause_row==PAUSE_ROW_SETTINGS) m->page=PAGE_MAIN;
+        else m->launch_level=m->pause_row==0?2:m->pause_row==1?3:m->pause_row==PAUSE_ROW_RESTART_LEVEL?14:4;   /* 14: restart the level (level.c resident_pause; OpenCE main_reset_map) */
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_CAMPAIGN_START) {   /* her 2026-10-29 ruling: CONTINUE or LEVEL SELECT first, only shown when a save exists (menu.c MAIN_CAMPAIGN routing) */

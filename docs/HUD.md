@@ -451,11 +451,15 @@ to switch weapons" prompt for a depleted weapon (`hud.c` :610-690); one held wea
 `weapon_drop_last`); a reload and the sword refuse a grenade throw (`units.c` :4516, `weapons.c` :803). Unit HUD sounds on media (`hud_unit.c` :430) only apply to units whose
 `on_media` flag is set (vehicle and object physics, `physics.c` :1654, :2217), never a biped, so there is nothing to do for the Chief on foot.
 
-Open, not done: the blip size from the unit tag (`blip_type`, not exported; every blip is medium); a thrown grenade does not make an actor "active" on the sensor, and an empty
-`c_dropship` is yellow, not red; the gunner seat's vehicle weapon HUD (reticle, heat meter: `hud_weapon.c` :1913-2090, the vehicle gun's wphi is not fed); the weapon put-away
-phase on a swap (`units.c` :7645-7682: the port swaps at once); no auto pickup while the trigger is held (`players.c` :4309, the `must be readied` flag is not exported);
-a warning when the chosen difficulty differs from the saved one (`ui_widget_game_data_input_functions.c` :3011) and RESTART LEVEL as a pause row (OpenCE has it, the port reaches it
-through NEW CAMPAIGN); the pelican / play_flash / ffw_flash c10 titles (no compiled script reaches them).
+Batch 3: a gunner seat shows the vehicle weapon's HUD (`hud_weapon.c` :1913-2090; `hud_game.c` loads the vehicle guns' wphi chains, `level.c vehicle_gun_hud` feeds rounds / heat / overheated);
+the unit blip size comes from the tag (`campaign/blips.bin`, `convert_campaign.py blips_blob`: Hunter and the ships large, infection forms small, keyed by model tag) and an empty
+`c_dropship` is red; the weapon put-away phase needs nothing (`units.c` :7639-7682, :3045, :3114, :5749 all call `unit_ready_desired_weapon(.., immediate TRUE)`: the swap is instant, then the
+ready animation runs, as the port does); with a trigger held a weapon with the `must be readied` flag (weapon flag bit 3, already in weapons.bin) is neither picked up nor offered (`players.c` :4309);
+the pause menu has RESTART LEVEL (`main.c main_reset_map`, level.c action 14) and DIFFICULTY shows OpenCE's four descriptions and its saved-progress warning
+(`strings.xml` main_menu/difficulty_select/difficulty_descriptions, warning_message; preselect and warning from `ui_widget_game_data_input_functions.c` :3011).
+
+Open, not done: an AI grenade throw does not exist in the port, so a thrower never lights up the sensor (`motion_sensor.c` :1019); the pelican / play_flash / ffw_flash c10 titles (no compiled script
+reaches them).
 
 ## Checking
 
