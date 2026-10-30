@@ -107,6 +107,7 @@ static void sndclass_reset(void) {}
 static int corpse_pool; static uint32_t corpse_frame;   /* level.c: the corpse pool garbage_collect_now sweeps (tests/test_corpse*.py run the real one) */
 static int corpse_collect(void *p, uint32_t frame) { (void)p; (void)frame; return 0; }
 static void ai_teleport_start_event(uint32_t ref, uint32_t only_unsupported) { (void)ref; (void)only_unsupported; }
+static void ai_no_melee_event(uint32_t ref, uint32_t extra) { (void)ref; (void)extra; }   /* level.c: object_set_melee_attack_inhibited of one unit */
 static void blips_load(const char *path) { (void)path; }   /* level.c: the scripted motion sensor blips (another lane) */
 static uint32_t spawn_variant_tag(const campaign_spawn_t *s) { (void)s; return 0xFFFFFFFFu; }   /* level.c: the squad's variant tag (another lane) */
 static void energy_history_reset(void) {}   /* level.c: the needle contrail / last-flight-dir per-slot history (tests/energy_glow_test.c runs the real one) */

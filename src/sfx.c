@@ -129,6 +129,8 @@ typedef struct { int chan; uint32_t entry; int vol, pan, tvol, tpan, pitch, tpit
 
 static uint8_t *blob;
 static uint32_t group_count, entry_count, area_count, tag_count, preload_count, block_count, index_version;
+static const uint8_t *gain_rows;   /* version 3: gain_count x {entry u32, gain x1000 u16, pad u16}, ascending by entry (tools/assets/sfx_areas.py write_index) */
+static uint32_t gain_count;
 static const char (*group_names)[24];
 static const sfx_entry *entries;
 static const tag_row *tags;
@@ -201,9 +203,9 @@ int sfx_init(void) {
     memcpy(h, blob, sizeof(h));
     /* Version 1: groups, entries, tags, areas, preload. Version 2 appends u32 block_count and the block rows
      * (tools/assets/sfx_areas.py write_index). Both load. */
-    if (memcmp(blob, "DCSX", 4) || (h[1] != 1 && h[1] != 2) || h[2] > SFX_MAX_GROUPS) {
+    if (memcmp(blob, "DCSX", 4) || (h[1] != 1 && h[1] != 2 && h[1] != 3) || h[2] > SFX_MAX_GROUPS) {
         sfx_shutdown();
-        sfx_fail(index_path, "not DCSX v1/v2 or too many groups (version mismatch)");
+        sfx_fail(index_path, "not DCSX v1/v2/v3 or too many groups (version mismatch)");
         return -1;
     }
     /* The row counts are file data: add the tables up in 64 bits so a corrupt count cannot wrap size_t (32 bit on the SH4) and pass the
@@ -223,7 +225,8 @@ int sfx_init(void) {
     tags = (const tag_row *)(blob + off);             off += tag_count * sizeof(tag_row);
     areas = (const area_row *)(blob + off);           off += area_count * sizeof(area_row);
     off += preload_count * 4;
-    if (index_version == 2) {
+    gain_rows = NULL; gain_count = 0;
+    if (index_version >= 2) {
         uint32_t nb;
         if (off + 4 > (size_t)n) { sfx_shutdown(); sfx_fail(index_path, "no block count"); return -1; }
         memcpy(&nb, blob + off, 4);
@@ -238,6 +241,16 @@ int sfx_init(void) {
                 sfx_fail(index_path, "block outside the entries");
                 return -1;
             }
+    }
+    if (index_version == 3) {   /* the gain table: u32 count, then count x 8 bytes */
+        uint32_t ng;
+        if (off + 4 > (size_t)n) { sfx_shutdown(); sfx_fail(index_path, "no gain count"); return -1; }
+        memcpy(&ng, blob + off, 4);
+        off += 4;
+        if (ng > ((size_t)n - off) / 8) { sfx_shutdown(); sfx_fail(index_path, "gain rows run past the file"); return -1; }
+        gain_rows = blob + off;
+        gain_count = ng;
+        off += (size_t)ng * 8;
     }
     if (off != (size_t)n) {
         sfx_shutdown();
@@ -551,10 +564,25 @@ int sfx_block_in_area(uint32_t b) {
     return current_area >= 0 && current_area < 32 && (blocks[b].area_mask >> current_area & 1u);
 }
 
+/* The permutation's gain x 1000 (1000 when the table lists none): a binary search of the version 3 rows. */
+static int entry_gain_x1000(uint32_t id) {
+    uint32_t lo = 0, hi = gain_count;
+    while (lo < hi) {
+        const uint32_t mid = (lo + hi) / 2;
+        uint32_t entry;
+        uint16_t q;
+        memcpy(&entry, gain_rows + (size_t)mid * 8, 4);
+        if (entry == id) { memcpy(&q, gain_rows + (size_t)mid * 8 + 4, 2); return q; }
+        if (entry < id) lo = mid + 1; else hi = mid;
+    }
+    return 1000;
+}
+
 int sfx_play_entry(uint32_t id, int volume, int pan) {
     if (!slots || id >= entry_count || !slots[id].handle)
         return -1;
     slots[id].used = ++tick;
+    volume = (volume * entry_gain_x1000(id) + 500) / 1000;   /* OpenCE sound_manager.c :2332-2392: the permutation's gain x the snd!'s gain modifier */
     if (volume < 0) volume = 0; else if (volume > 255) volume = 255;
     if (pan < 0) pan = 0; else if (pan > 255) pan = 255;
     diag_note_play(id);
@@ -808,6 +836,7 @@ void sfx_shutdown(void) {
     blob = NULL; slots = NULL; tagstate = NULL;
     group_names = NULL; entries = NULL; tags = NULL; areas = NULL; blocks = NULL;
     group_count = entry_count = area_count = tag_count = preload_count = block_count = index_version = 0;
+    gain_rows = NULL; gain_count = 0;
     current_area = -1;
     resident = tick = 0;
 }

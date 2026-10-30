@@ -68,9 +68,9 @@ def make_fixtures(tmp):
 
     # version 1 = the same file without the block table (what the previous builder wrote)
     shutil.copytree(tmp / "v2", tmp / "v1")
-    nb = struct.unpack_from("<I", v2, len(v2) - 4 - 32 * 3)[0]
+    nb = struct.unpack_from("<I", v2, len(v2) - 8 - 32 * 3)[0]   # the file is version 3: blocks, then the (empty) gain table
     assert nb == 3
-    v1 = bytearray(v2[:len(v2) - 4 - 32 * nb])
+    v1 = bytearray(v2[:len(v2) - 8 - 32 * nb])
     struct.pack_into("<I", v1, 4, 1)
     (tmp / "v1/sfx/sfx_index.bin").write_bytes(bytes(v1))
 
@@ -79,7 +79,7 @@ def make_fixtures(tmp):
     write_fixture(tmp / "wide", [f"w{i:02}" for i in range(21)], [clip(5, 0, 64)], {}, wide_play)   # common+script+21+play = 24
 
     shutil.copytree(tmp / "v2", tmp / "bad")
-    (tmp / "bad/sfx/sfx_index.bin").write_bytes(v2[:len(v2) - 4 - 32 * nb])   # still says version 2, block count missing
+    (tmp / "bad/sfx/sfx_index.bin").write_bytes(v2[:len(v2) - 8 - 32 * nb])   # still says version 3, block count missing
     (tmp / "bad2/sfx").mkdir(parents=True)
     (tmp / "bad2/sfx/sfx_index.bin").write_bytes(b"DCSX" + struct.pack("<6I", 2, 25, 0, 0, 0, 0) + bytes(25 * 24 + 4))
     # version 1, one group and 2**29 entries: 2**29 * 24 wraps to 0 in the 32 bit size arithmetic of the SH4, so an unchecked count
@@ -109,7 +109,7 @@ class IndexTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             b = make_and_read(Path(d))
         magic, version, ng, ne, na, nt, npre = struct.unpack_from("<4s6I", b)
-        self.assertEqual((magic, version, ng, na), (b"DCSX", 2, 5, 2))        # common script a b play
+        self.assertEqual((magic, version, ng, na), (b"DCSX", 3, 5, 2))        # common script a b play
         entries = 28 + ng * 24
         rows = [struct.unpack_from("<IIIIHBBHH", b, entries + 24 * i) for i in range(ne)]
         self.assertEqual(rows[2][8], 0)
@@ -118,7 +118,7 @@ class IndexTests(unittest.TestCase):
         self.assertEqual([r[0] for r in loops], [200, 201])                    # bit1 = loop entry
         base = entries + ne * 24 + nt * 12 + na * 24 + npre * 4
         self.assertEqual(struct.unpack_from("<I", b, base)[0], 3)
-        self.assertEqual(len(b), base + 4 + 3 * 32)
+        self.assertEqual(len(b), base + 4 + 3 * 32 + 4)   # + the version 3 gain count (no entry has a gain here)
         blocks = [struct.unpack_from("<16sIIII", b, base + 4 + 32 * i) for i in range(3)]
         names = [x[0].rstrip(b"\0").decode() for x in blocks]
         self.assertEqual(names, ["steps", "amb", "voice"])
@@ -129,6 +129,20 @@ class IndexTests(unittest.TestCase):
         play_rows = rows[first_play:first_play + 5]
         self.assertTrue(all(r[6] == 4 and r[1] % 32 == 0 for r in play_rows))   # group 4, aligned
         self.assertTrue(all(play_rows[i][1] + play_rows[i][2] <= play_rows[i + 1][1] for i in range(4)))
+
+    def test_the_gain_table(self):   # version 3: the entries whose permutation gain is not 1 (OpenCE sound_manager.c :2332-2392), ascending, x1000
+        e = lambda tag, off, gain: dict(tag=tag, offset=off, size=32, rate=11025, channels=1, samples=10, gain=gain)
+        groups = {"common": dict(entries=[e(5, 0, 1.0), e(6, 32, 0.5), e(7, 64, 0.02), e(8, 96, 1.0)]), "script": dict(entries=[])}
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "i.bin"
+            sa.write_index(path, groups, {}, [])
+            b = path.read_bytes()
+        magic, version, ng, ne, na, nt, npre = struct.unpack_from("<4s6I", b)
+        self.assertEqual((magic, version, ne), (b"DCSX", 3, 4))
+        count, = struct.unpack_from("<I", b, len(b) - 4 - 8 * 2)
+        self.assertEqual(count, 2)
+        rows = [struct.unpack_from("<IHH", b, len(b) - 16 + 8 * i) for i in range(2)]
+        self.assertEqual(rows, [(1, 500, 0), (2, 20, 0)])
 
     def test_each_tag_in_one_group(self):
         e = lambda tag, off: dict(tag=tag, offset=off, size=32, rate=11025, channels=1, samples=10)

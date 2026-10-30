@@ -552,13 +552,13 @@ static int validate(campaign_t *c) {
                 if (in->a==CAMP_ALLEGIANCE && (in->b>=CAMPAIGN_GAME_TEAMS || in->c>=CAMPAIGN_GAME_TEAMS || (in->value!=0.0f && in->value!=1.0f))) return 0;   /* two game teams, create or remove */
                 if (in->a==CAMP_WAKE && (in->b>=c->track_count || in->c>1)) return 0;   /* aux 1: park */
                 if (in->a==CAMP_BSP && in->b>=CAMPAIGN_MAX_BSPS) return 0;   /* a script's switch_bsp */
-                if (in->a==CAMP_PLAYER && (in->c>CAMP_PLAYER_GRENADES || ((in->c==CAMP_PLAYER_SUSPENDED || in->c==CAMP_PLAYER_IGNORED || in->c==CAMP_PLAYER_GRENADES) && in->b>1) || (in->c==CAMP_PLAYER_FACING && in->b>=c->point_count) || ((in->c==CAMP_PLAYER_HUD_SHOW || in->c==CAMP_PLAYER_HUD_BLINK) && in->b>CAMP_HUD_MOTION) ||
+                if (in->a==CAMP_PLAYER && (in->c>CAMP_PLAYER_NO_DAMAGE || ((in->c==CAMP_PLAYER_SUSPENDED || in->c==CAMP_PLAYER_IGNORED || in->c==CAMP_PLAYER_GRENADES || in->c==CAMP_PLAYER_PREFERRED || in->c==CAMP_PLAYER_NO_DAMAGE) && in->b>1) || (in->c==CAMP_PLAYER_FACING && in->b>=c->point_count) || ((in->c==CAMP_PLAYER_HUD_SHOW || in->c==CAMP_PLAYER_HUD_BLINK) && in->b>CAMP_HUD_MOTION) ||
                                            !(in->value>=0.0f) || in->value>65535.0f)) return 0;
                 if (in->a==CAMP_CAMERA && (in->c>CAMP_CAMERA_NEAR_CLIP || (in->c==CAMP_CAMERA_SKIP && in->b>1) || (in->c==CAMP_CAMERA_NEAR_CLIP && !(in->value>=0.0f && in->value<1.0f)))) return 0;
                 if (in->a==CAMP_SHAKE && (in->c>1 || in->b+2u>=c->global_count)) return 0;
                 if (in->a==CAMP_SCREEN && (in->c>CAMP_SCREEN_FLASH || (in->c!=CAMP_SCREEN_FLASH && in->b>65535u) || (in->c==CAMP_SCREEN_TITLE && in->value>=8192.0f) || in->value<0.0f || in->value>16777215.0f)) return 0;
                 if (in->a==CAMP_CONVERSATION && (in->b>=CAMPAIGN_MAX_CONVERSATIONS || in->c>1)) return 0;
-                if (in->a==CAMP_AI && (!(in->value>=0.0f) || in->value>=33.0f)) return 0;
+                if (in->a==CAMP_AI && (!(in->value>=0.0f) || in->value>=35.0f)) return 0;
                 if (in->a==CAMP_AI && (in->value==(float)CAMP_AI_OP_LAND || in->value==(float)CAMP_AI_OP_TELEPORT) && (in->value==(float)CAMP_AI_OP_TELEPORT ? (in->c&0xffffu) : in->c)>=c->point_count) return 0;   /* the landing / teleport flag must exist (a teleport's high 16 bits are the unit index + 1, ai_teleport) */
                 if (in->a==CAMP_OBJECT && (in->b>=CAMPAIGN_MAX_OBJECTS || in->c>CAMP_OBJECT_DESTROY)) return 0;
                 if (in->a==CAMP_CHOREO && (in->b>=CAMPAIGN_MAX_OBJECTS || in->c>CAMP_CHOREO_PLAYER_ENTER)) return 0;
@@ -568,7 +568,8 @@ static int validate(campaign_t *c) {
                     if (op!=CAMP_VEH_TELEPORT && op!=CAMP_VEH_ENTER && op!=CAMP_VEH_EXIT && op!=CAMP_VEH_ENTERABLE && op!=CAMP_VEH_FREE_RIDERS &&
                         op!=CAMP_VEH_LOAD_MAGIC && op!=CAMP_VEH_HOVER && op!=CAMP_VEH_RECORDING && op!=CAMP_VEH_CARGO && op!=CAMP_VEH_LOAD_SQUAD && op!=CAMP_VEH_UNLOAD && op!=CAMP_VEH_CAMERA &&
                         op!=CAMP_VEH_GO_TO && op!=CAMP_VEH_DOOR && op!=CAMP_VEH_COLLIDEABLE && op!=CAMP_VEH_FIRST_PERSON && op!=CAMP_VEH_AIM &&
-                        op!=CAMP_VEH_AI_EXIT && (op<CAMP_VEH_AI_ENCOUNTER || op>CAMP_VEH_ENTERABLE_DISABLE)) return 0;
+                        op!=CAMP_VEH_AI_EXIT && op!=CAMP_VEH_NO_DAMAGE && (op<CAMP_VEH_AI_ENCOUNTER || op>CAMP_VEH_ENTERABLE_DISABLE)) return 0;
+                    if (op==CAMP_VEH_NO_DAMAGE && (in->b>1 || in->value!=0.0f)) return 0;
                     if (op==CAMP_VEH_AI_EXIT && ((in->c>>8)!=CAMP_VEH_ANY || in->value!=0.0f)) return 0;   /* 9c P1 ai_exit_vehicle: names no vehicle (CAMP_VEH_ANY); 9c P3 found it was refused here */
                     if ((op==CAMP_VEH_AI_ENCOUNTER || op==CAMP_VEH_ENTERABLE_ACTORS) && (in->value!=0.0f || (in->b!=CAMPAIGN_NONE && (in->b>>30)>2))) return 0;   /* 9c P3: an encounter / platoon / squad reference (NONE: none) */
                     if ((op==CAMP_VEH_ENTERABLE_TEAM || op==CAMP_VEH_ENTERABLE_TYPE) && ((in->b>=16u && in->b!=255u) || in->value!=0.0f)) return 0;   /* a port faction / kind, 255 none */

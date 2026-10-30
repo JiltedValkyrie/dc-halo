@@ -77,7 +77,9 @@ enum { CAMP_PLAYER_INPUT, CAMP_PLAYER_HUD_SHOW, CAMP_PLAYER_HUD_BLINK, CAMP_PLAY
        CAMP_PLAYER_FACING, /* object_set_facing (player0) flag: arg = the cutscene flag (a point), the player's look turns to its yaw and pitch (hs_library_external.c hs_object_orient :948) */
        CAMP_PLAYER_SUSPENDED, /* unit_suspended (player0) on / off: arg 0 / 1, units.c:2299 unit_scripting_suspended: the unit's physics holds its position (bipeds.c:4013), no fall, no walk */
        CAMP_PLAYER_IGNORED, /* ai_disregard (players) on / off: arg 0 / 1, ai_script.c:4044 ai_scripting_ignore: the actors' perception skips the players (_unit_ignored_by_actors_bit) */
-       CAMP_PLAYER_GRENADES /* ai_grenades on / off: arg 1 / 0, ai.c:1905 ai_globals->grenades_enabled (the AI throws no grenade while off; the default is on) */ };
+       CAMP_PLAYER_GRENADES, /* ai_grenades on / off: arg 1 / 0, ai.c:1905 ai_globals->grenades_enabled (the AI throws no grenade while off; the default is on) */
+       CAMP_PLAYER_PREFERRED, /* ai_prefer_target (players) on / off: arg 1 / 0, ai_script.c:4073 (_unit_preferred_target_bit, actor_perception.c:3816 prop->preferred_target) */
+       CAMP_PLAYER_NO_DAMAGE /* object_cannot_take_damage (players) / object_can_take_damage: arg 1 / 0, damage.c:774 _object_cannot_take_damage_bit (the player's shield and body take no damage, :955, :1229) */ };
 enum { CAMP_HUD_CROSSHAIR, CAMP_HUD_HEALTH, CAMP_HUD_SHIELD, CAMP_HUD_MOTION };
 /* CAMP_CAMERA aux. CINEMATIC: arg 0 / 1, cinematic_start / _stop (cinematics.c:188, :242). CONTROL: arg 0 / 1, camera_control (the scripted camera
  * replaces the player's view). SET: camera_set, arg the cutscene camera point (campaign/cameras.bin), value the transition in ticks
@@ -128,7 +130,8 @@ enum { CAMP_VEH_TELEPORT = 2, CAMP_VEH_ENTER = 3, CAMP_VEH_EXIT = 4, CAMP_VEH_EN
         * DISTANCE value the radius (wu), arg 0; TEAM arg the port faction (GP_*, 255: a team with no port faction), value 0; TYPE arg the port actor kind (GP_*, 255: an actor type
         * with no port kind), value 0; ACTORS arg the ai reference, value 0; DISABLE arg 0, value 0. src/vehicle.h vehicle_enterable_*. */
        CAMP_VEH_AI_ENCOUNTER = 21, CAMP_VEH_ENTERABLE_DISTANCE = 22, CAMP_VEH_ENTERABLE_TEAM = 23, CAMP_VEH_ENTERABLE_TYPE = 24, CAMP_VEH_ENTERABLE_ACTORS = 25,
-       CAMP_VEH_ENTERABLE_DISABLE = 26 };
+       CAMP_VEH_ENTERABLE_DISABLE = 26,
+       CAMP_VEH_NO_DAMAGE = 27 };   /* object_cannot_take_damage / object_can_take_damage of a vehicle: b = 1 / 0 (damage.c:774 / :758, _object_cannot_take_damage_bit: the body takes none, :1229) */
 /* An ai reference of a NAMED biped (work item E, a30 gunner): a scenario biped that the script ai_attach turns into a unit of a squad is a campaign spawn row of that squad, created by its
  * object_create, never by an ai_place. Kind 3 (the top two bits; 0..2 are encounter / platoon / squad) | the scenario object name: matches the one spawn whose flags name that object.
  * Its membership in the encounter and squad (ai_living_count, ai_go_to_vehicle, migration) is the plain encounter / squad match. */

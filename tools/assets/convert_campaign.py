@@ -42,7 +42,7 @@ WEAPON_KINDS = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifl
 EVENT = {n: i for i, n in enumerate(("movie", "spawn", "erase", "checkpoint", "objective", "equipment",
                                    "teleport", "door", "dialogue", "win", "bsp", "tutorial", "kill", "music",
                                    "rumble_set", "rumble_start", "rumble_stop", "nav_on", "nav_off", "effect", "actor", "help", "object", "ai", "conversation", "screen", "shake", "player", "camera", "wake", "choreo", "vehicle", "allegiance", "hud_timer", "lost", "target", "anim", "perm", "sound_class", "gc"))}   # allegiance: CAMP_ALLEGIANCE (lane B, wave 2); hud_timer: CAMP_HUD_TIMER (d40)
-PLAYER_AUX = {"grenades": 11, "input": 0, "hud_show": 1, "hud_blink": 2, "max": 3, "current": 4, "invert_pitch": 5, "rumble": 6, "damage": 7, "facing": 8, "suspended": 9, "ignored": 10}   # src/campaign.h CAMP_PLAYER_*
+PLAYER_AUX = {"grenades": 11, "input": 0, "hud_show": 1, "hud_blink": 2, "max": 3, "current": 4, "invert_pitch": 5, "rumble": 6, "damage": 7, "facing": 8, "suspended": 9, "ignored": 10, "preferred": 12, "no_damage": 13}   # src/campaign.h CAMP_PLAYER_*
 HUD_PIECES = {"crosshair": 0, "health": 1, "shield": 2, "motion_sensor": 3}                                         # CAMP_HUD_*
 VEH_OPS = {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 10,                                 # src/campaign.h CAMP_VEH_* (P-B5)
            "load_magic": 7, "hover": 8, "recording": 9, "cargo": 11,                                                  # P-C2
@@ -52,7 +52,7 @@ VEH_OPS = {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 
            "first_person": 18, "aim": 19,                                                                             # A2: camera_set_first_person / recording_play of a CAMERA_UNITS biped (CAMP_VEH_FIRST_PERSON, CAMP_VEH_AIM)
            "ai_exit": 20,                                                                                             # 9c P1: ai_exit_vehicle (CAMP_VEH_AI_EXIT)
            "ai_encounter": 21, "enterable_distance": 22, "enterable_team": 23, "enterable_type": 24,                 # 9c P3: ai_vehicle_encounter, ai_vehicle_enterable_* (CAMP_VEH_AI_ENCOUNTER ..)
-           "enterable_actors": 25, "enterable_disable": 26}
+           "enterable_actors": 25, "enterable_disable": 26, "no_damage": 27}
 # 9c P3: hs `actor_type` (OpenCE ai/actor_types.h :13-31, the enum order of the script constant) -> the port kind (gameplay.h GP_*); a type with no port kind -> VEH_NO_KIND
 ACTOR_TYPE_KINDS = {0: actor_kinds.GP_ELITE, 1: actor_kinds.GP_JACKAL, 2: actor_kinds.GP_GRUNT, 3: actor_kinds.GP_HUNTER, 7: actor_kinds.GP_MARINE, 8: actor_kinds.GP_CREW,
                     9: actor_kinds.GP_FLOODCOMBAT, 10: actor_kinds.GP_INFECTION, 11: actor_kinds.GP_CARRIER, 12: actor_kinds.GP_MONITOR, 13: actor_kinds.GP_SENTINEL_K}
@@ -156,7 +156,7 @@ AI_OPS = {"ai_magically_see_encounter": 0, "ai_magically_see_players": 1, "ai_tr
           "ai_follow_distance": 29,
           "ai_link_activation": 30,  # 30: AI_OP_LINK_ACTIVATION (ai_script.c:3732): extra = the linked encounter's reference
           "ai_teleport_to_starting_location": 31, "ai_teleport_to_starting_location_if_unsupported": 31,
-          "unit_impervious": 32}  # 32: AI_OP_IMPERVIOUS (unit_scripting_commands.c:225) on (ai_actors ref)  # 31: AI_OP_TELEPORT_START (ai_script.c:4102): extra 1 = only a unit with no floor under it  # 29: AI_OP_FOLLOW_DISTANCE (ai_script.c:1508): extra = the float bits of the distance in wu (encounter->follow_target_distance)
+          "unit_impervious": 32, "ai_prefer_target": 33, "object_set_melee_attack_inhibited": 34}  # 32: AI_OP_IMPERVIOUS (unit_scripting_commands.c:225) on (ai_actors ref)  # 31: AI_OP_TELEPORT_START (ai_script.c:4102): extra 1 = only a unit with no floor under it  # 29: AI_OP_FOLLOW_DISTANCE (ai_script.c:1508): extra = the float bits of the distance in wu (encounter->follow_target_distance)
 AI_REF_ARG2 = {"ai_magically_see_encounter", "ai_try_to_fight", "ai_migrate", "ai_migrate_and_speak", "ai_link_activation"}
 AI_FLAG_ARG2 = {"ai_braindead", "ai_playfight", "ai_force_active", "ai_maneuver_enable", "ai_automatic_migration_target", "ai_allow_dormant", "ai_set_blind", "ai_set_deaf"}
 THREAD_NAMES = {name for name, _ in THREADS}
@@ -748,6 +748,8 @@ class Compiler:
 
     def vehicle_arg(self, datum):
         """(scenario object name, palette type name) when `datum` is a leaf that names a placed vehicle of the scenario, else None."""
+        call, call_args, _ = self.parse(datum)
+        if call == "unit" and len(call_args) == 1: datum = call_args[0]   # (unit <vehicle>): the same object seen as a unit (hs_library_external.c hs_unit), d20 recording_play (unit enc5_7_dropship) n
         node = self.nodes[datum]
         if not node["flags"] & 1 or node["flags"] & 4: return None
         index = node["data"] & 0xffff
@@ -1509,7 +1511,11 @@ class Compiler:
                 sound=line["variant 1"]["tag_index"]
                 if sound!=NONE:
                     duration=self.script_sound_ticks(sound, f"{self.owner}: missing source duration for conversation sound {sound}")
-                    self.event("dialogue",sound,0,1.0)
+                    # the speaker (ai_communication.c ~5360-5445, unit_dialogue.c:1032): the line comes from the head of a unit of its participant's encounter, class scripted_dialog_other
+                    # (3 .. 20 wu); aux 0x10000 | conversation << 8 | participant tells the level (a line with no participant stays unspatialized)
+                    participant=int(line.get("participant", -1))
+                    speaker=(0x10000 | conversation_index << 8 | participant) if 0 <= participant < 256 and conversation_index < 256 else 0
+                    self.event("dialogue",sound,speaker,1.0)
                     # OpenCE advances after the sound finishes, then counts the
                     # line delay. The port has no actor speech state, so use the
                     # snd! longest-permutation script timer already tracked by
@@ -1672,6 +1678,15 @@ class Compiler:
         elif name == "unit_impervious" and self.parse(args[0])[0] == "ai_actors":
             # unit_scripting_commands.c:225: _unit_impervious_bit on the units of an ai reference (AI_OP_IMPERVIOUS: no ping reaction to a hit, units.c:7096)
             self.event("ai", self.nodes[self.parse(args[0])[1][0]]["data"], int(self.constant(args[1]) != 0), AI_OPS["unit_impervious"])
+        elif name == "ai_prefer_target" and self.parse(args[0])[0] in ("ai_actors", "players"):
+            # ai_script.c:4073 ai_scripting_prefer_target: _unit_preferred_target_bit on the units of the list (actor_perception.c:3816 prop->preferred_target, preferred_weight 2)
+            if self.parse(args[0])[0] == "players": self.event("player", int(self.constant(args[1]) != 0), PLAYER_AUX["preferred"])
+            else: self.event("ai", self.nodes[self.parse(args[0])[1][0]]["data"], int(self.constant(args[1]) != 0), AI_OPS["ai_prefer_target"])
+        elif name == "object_set_melee_attack_inhibited" and self.parse(args[0])[0] == "list_get" and self.parse(self.parse(args[0])[1][0])[0] == "ai_actors":
+            # damage.c:803 on one unit of an ai reference (list_get (ai_actors ref) n): AI_OP_NO_MELEE, extra = on | (n + 1) << 8; the unit never starts a melee charge (action_charge.c:939)
+            _, lg, _ = self.parse(args[0]); _, owner_args, _ = self.parse(lg[0]); n = int(self.constant(lg[1]))
+            if not 0 <= n < 255: raise ValueError(f"{self.owner}: list_get index {n} at {datum}")
+            self.event("ai", self.nodes[owner_args[0]]["data"], int(self.constant(args[1]) != 0) | (n + 1) << 8, AI_OPS["object_set_melee_attack_inhibited"])
         elif name == "garbage_collect_now":
             # objects.c:476 garbage_collect_now: force_garbage_collection, the next pass deletes every garbage object not seen by a player (a body that is not placed dead)
             self.event("gc")
@@ -2114,6 +2129,12 @@ class Compiler:
                 self.event("target", self.damage_target(args[0]), int(name == "object_can_take_damage"))   # a d40 damage detector (src/dmgtarget.h)
                 return
             target,target_args,_=self.parse(args[0])
+            if self.sim_vehicle(args[0]) is not None and name in ("object_cannot_take_damage", "object_can_take_damage"):
+                self.veh_event("no_damage", self.sim_vehicle(args[0]), int(name == "object_cannot_take_damage"))   # damage.c:774 / :758 on a simulated vehicle
+                return
+            if target == "players" and name in ("object_cannot_take_damage", "object_can_take_damage"):
+                self.event("player", int(name == "object_cannot_take_damage"), PLAYER_AUX["no_damage"])   # damage.c:774 / :758 on the player units (the port has the one player)
+                return
             if target!="ai_actors": raise ValueError(f"{self.owner}: {name} on a non-ai object list at {datum}")
             value=0.0
             if name=="units_set_current_vitality":

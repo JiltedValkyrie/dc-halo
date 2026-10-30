@@ -53,6 +53,8 @@
 #define GP_AI_DEAF 512u          /* ai_set_deaf (ai_script.c:1681 encounter_set_deaf, encounter->deaf): the actor's encounter hears nothing (actors.c:3473, actor_perception.c:4238). The port has no hearing model yet, so nothing reads it */
 #define GP_AI_ADVANCE 1024u      /* FIREFIGHT / OUTPOST (Halo: DCE DEPARTURE, level.c firefight_hunt_tick): the unit presses on toward its target instead of camping: the Jackal's defensive crouch halt and GP_AI_HOLD yield to the chase. Never set in the campaign */
 #define GP_AI_IMPERVIOUS 2048u   /* unit_impervious (unit_scripting_commands.c:225, _unit_impervious_bit): no ping reaction to a hit (units.c:7096; no knockback in the port either) */
+#define GP_AI_PREFERRED 4096u    /* ai_prefer_target (ai_script.c:4073 _unit_preferred_target_bit): enemies score this unit as a quarter as far (actor_perception.c:2212 preferred_weight) */
+#define GP_AI_NO_MELEE 8192u     /* object_set_melee_attack_inhibited (damage.c:803): the unit never starts a melee charge (action_charge.c:939 _charge_melee_inhibited) */
 #define GP_AI_KEEP_YAW 128u     /* a go-to-and-face command owns the facing at its destination (src/ai.c cl_perform writes the yaw): move_actor leaves the yaw alone */
 /* gameplay_actor_t.melee_state: OpenCE's charge action with the melee goal (ai/action_charge.c) and the unit's melee attack animation state.
  * CHARGE: the actor runs at its target (gameplay.c move_actor) until the strike condition holds; SWING: the animation plays (the actor neither
@@ -497,11 +499,15 @@ typedef struct {
     uint8_t actor_veiled[GP_MAX_ACTORS];
     uint32_t rng, tick, events, dropped_ticks, projectile_serial;
     struct { uint8_t trying, wind; uint32_t check; float aim[3]; } gren[GP_MAX_ACTORS];   /* per actor slot (gameplay_actor_t keeps its size): grenade_trying_to_throw (actions.c :3302), the wind-up ticks left of a throw (0 none), the tick + 1 of the last check (:3352), the planned throw velocity in wu a tick */
+    float knock_actor[GP_MAX_ACTORS][3];   /* damage.c :1040-1110: the velocity (wu a tick) a hit's `instantaneous acceleration` gives an actor; gameplay.c actor_knock walks it off, decaying by the run acceleration */
     uint32_t grenade_throw_tick[GP_GRENADE_ENCOUNTERS];   /* encounter->last_grenade_throw_time + 1 (actions.c :2066 test_grenade), indexed by the actor's encounter id mod the table */
     uint8_t grenades_enabled_off;   /* ai_grenades false (ai.c:1905: enabled by default) */
     uint16_t persistent_count, pickup_save_count, persistent_cap;
     float pickup_pack_range;   /* FIREFIGHT (Halo: DCE DEPARTURE): health and shield packs stay resident this far from the player (0: the same range as every pickup), so the bots can see them (level.c) */
     uint8_t difficulty, friendly_fire, sense_cursor;
+    uint64_t vehicle_no_damage;   /* object_cannot_take_damage of a vehicle: bit per vehicle slot (level.c vc_damage); in gameplay_t so a checkpoint keeps it */
+    uint8_t player_no_damage;  /* object_cannot_take_damage (players): damage.c _object_cannot_take_damage_bit */
+    uint8_t player_preferred;  /* ai_prefer_target (players) */
     uint8_t player_ignored;    /* ai_disregard (players): the actors' perception skips the player (ai_script.c:4044) */
     uint8_t friendly_damage;   /* the damage of a shot, a blast or a blow reaches allies too (the campaign: OpenCE has no game engine, friendly damage ALL); the AI's target choice is not changed */
     /* game_allegiance_globals.friendly_bitvector (game/game_allegiance.c): friend_mask[a] bit b = faction b is not an enemy of faction a.

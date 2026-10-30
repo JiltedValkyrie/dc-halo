@@ -89,13 +89,13 @@ class ModuleTests(unittest.TestCase):
         names = list(cc.PRED)
         self.assertEqual(["nonswarm", "/", "hud_timer", "obj_health", "player_health", "device_power"], names[-6:])   # hud_timer: CAMP_P_HUD_TIMER (d40); obj_health / player_health: CAMP_P_OBJ_HEALTH / CAMP_P_PLAYER_HEALTH (unit_get_health, 2026-10-29), after hud_timer so no older value moves
         self.assertEqual(27, cc.AI_OPS["ai_spawn_actor"])
-        self.assertEqual(32, max(cc.AI_OPS.values()))   # 32: AI_OP_IMPERVIOUS (unit_impervious) after 31, AI_OP_TELEPORT_START (ai_teleport_to_starting_location*, 2026-10-30) after 30, AI_OP_LINK_ACTIVATION (ai_link_activation, 2026-10-30) after 29, AI_OP_FOLLOW_DISTANCE (ai_follow_distance) after 28, AI_OP_TELEPORT (free actors)
+        self.assertEqual(34, max(cc.AI_OPS.values()))   # 34: AI_OP_NO_MELEE (object_set_melee_attack_inhibited of one unit), 33: AI_OP_PREFER_TARGET (ai_prefer_target, 2026-10-30) after 32, AI_OP_IMPERVIOUS (unit_impervious) after 31, AI_OP_TELEPORT_START (ai_teleport_to_starting_location*, 2026-10-30) after 30, AI_OP_LINK_ACTIVATION (ai_link_activation, 2026-10-30) after 29, AI_OP_FOLLOW_DISTANCE (ai_follow_distance) after 28, AI_OP_TELEPORT (free actors)
         h = (ROOT / "src/campaign.h").read_text(encoding="utf-8")
         self.assertIn("#define CAMP_AI_OP_SPAWN_ACTOR 27", h)
         self.assertIn("#define CAMP_P_DIV (CAMP_P_NONSWARM + 1)", h)
         ai_h = (ROOT / "src/ai.h").read_text(encoding="utf-8")
         ops = re.search(r"enum \{ (AI_OP_MAGIC_SEE.*?)AI_OP_COUNT \}", ai_h, re.S).group(1)
-        self.assertEqual(32, len(re.findall(r"\bAI_OP_[A-Z_]+", ops)) - 1)   # AI_OP_SPAWN_ACTOR 27, AI_OP_TELEPORT 28, AI_OP_FOLLOW_DISTANCE 29, AI_OP_LINK_ACTIVATION 30, AI_OP_TELEPORT_START 31, AI_OP_IMPERVIOUS 32 (the last values)
+        self.assertEqual(34, len(re.findall(r"\bAI_OP_[A-Z_]+", ops)) - 1)   # AI_OP_SPAWN_ACTOR 27, AI_OP_TELEPORT 28, AI_OP_FOLLOW_DISTANCE 29, AI_OP_LINK_ACTIVATION 30, AI_OP_TELEPORT_START 31, AI_OP_IMPERVIOUS 32, AI_OP_PREFER_TARGET 33, AI_OP_NO_MELEE 34 (the last values)
 
 
 class _MapCase:
@@ -257,7 +257,7 @@ class RealC40Tests(_MapCase, unittest.TestCase):
     # 9c P5a: the palette is simulated, so its 49 vehicle ops are real (ai_go_to_vehicle 2, ai_vehicle_encounter 12, enterable_actor_type 9, enterable_distance 11,
     # unit_set_enterable_by_player 6, vehicle_test_seat_list 9); objects_attach stays (unsupported op)
     EXPECTED_SKIPS = {
-        "ai_prefer_target": 7, "damage_object": 3,
+        "damage_object": 3,
         # 2026-10-30: custom_animation 3, object_set_scale, object_teleport, objects_attach, rasterizer_model_ambient_reflection_tint 2, unit_stop_custom_animation are the ending's (baked)
         # unit_get_health is gone (was 2): both calls are real CAMP_P_OBJ_HEALTH / CAMP_P_PLAYER_HEALTH predicates now (2026-10-29).
     }
@@ -320,9 +320,7 @@ class RealD20Tests(_MapCase, unittest.TestCase):
     STARTS = (0, 2, 3, 4)   # the exterior (1) has no player start and no switch volume leads to it: a script switches there
     UNITS = {'characters\\elite\\elite': 36, 'characters\\elite\\elite special': 20, 'characters\\flood_infection\\flood_infection': 242, 'characters\\floodcarrier\\floodcarrier': 57, 'characters\\floodcombat elite\\floodcombat elite': 80, 'characters\\floodcombat_human\\floodcombat_human': 76, 'characters\\grunt\\grunt': 60, 'characters\\grunt\\grunt specops': 32, 'characters\\hunter\\hunter': 4}
     # the four cutscenes are baked scenes (CINEMATIC_SCENES): their camera, custom animation, attach and effect ops are no longer skipped in the level
-    EXPECTED_SKIPS = {"object_can_take_damage": 1, "object_cannot_take_damage": 4, "object_create_containing": 2,
-                      "object_destroy_containing": 3, "object_set_melee_attack_inhibited": 1, "object_teleport": 2, "recording_play": 1,
-                      "recording_play_and_hover": 1, "recording_time": 3, "vehicle_unload": 2}   # 2026-10-30: the outro is baked: its Banshee recordings (4) and gain are the movie's   # d20 simulates its Banshees, Ghost and turret since 2026-10-29: the dropships' ops are what is left
+    EXPECTED_SKIPS = {}   # 2026-10-30: placed-dead bodies (PLACED_DEAD_OBJECTS), object_(can|cannot)_take_damage of the players and of a simulated vehicle, object_set_melee_attack_inhibited (AI_OP_NO_MELEE) and the dropships (c_dropship, D20_PLANE_CHAINS) compile
 
     def test_the_four_cutscenes_are_baked_scenes(self):
         """cutscene_insertion, _captain, _lift, _fall: one movie event each where the script calls them (no skip window: locked), cinematics.bin has the four scenes."""
@@ -404,7 +402,7 @@ class RealC20Tests(_MapCase, unittest.TestCase):
     BSPS = ('c20_1', 'c20_2', 'c20_3', 'c20_4')
     STARTS = (0, 1, 2, 3)
     UNITS = {'characters\\flood_infection\\flood_infection': 396, 'characters\\floodcarrier\\floodcarrier': 178, 'characters\\floodcombat elite\\floodcombat elite': 127, 'characters\\floodcombat_human\\floodcombat_human': 114, 'characters\\monitor\\monitor': 4, 'characters\\sentinel\\sentinel': 35}
-    EXPECTED_SKIPS = {"object_cannot_take_damage": 1}   # 2026-10-30: the opening and the ending are baked scenes: their cinematic ops are the movies'
+    EXPECTED_SKIPS = {}   # 2026-10-30: object_cannot_take_damage (players) is CAMP_PLAYER_NO_DAMAGE; the opening and the ending are baked scenes: their cinematic ops are the movies'
 
     def test_easy_start_is_a_profile_the_equipment_event_names(self):
         """MAP_STARTS P2b. diff_control: (if (= easy (game_difficulty_get_real)) ... (player_add_equipment (player0) easy_start true)): OpenCE players.c:4593 deletes the unit's weapons and

@@ -1040,6 +1040,11 @@ B40_PLANE_CHAINS = {
 C10_PLANE_CHAINS = {
     "insertion_pelican#insertion": ("pelican", 19, ((1, "hover"), (0, "delete"))),
 }
+D20_PLANE_CHAINS = {
+    # enc5_7_dropship_delivery (object_teleport to flag 11, recording_play of recording 1, destroyed after recording_time, so the plain recording_play ends in a hold); outro_dropship (flag 15, recording_play_and_hover of recording 7)
+    "enc5_7_dropship": ("c_dropship", 11, ((1, "hover"),)),
+    "outro_dropship": ("c_dropship", 15, ((7, "hover"),)),
+}
 PATH_STRIDE = 4                  # ticks between keys, chosen in the appendix (stride sweep)
 HOLD_TICKS = 60                  # the pause between two recordings of a chain (vehicle_hover false then the next play): no effect, measured 0 wu
 
@@ -1075,7 +1080,7 @@ def bake_a30_planes(root, stride=PATH_STRIDE, ground=True, dtype=np.float64, wor
     flags = ht.load_map(root.name).find("scnr")[0].node["cutscene flags"]
     models = {t["path"].replace("\\", "/").split("/")[-1]: plane_model(vj, i) for i, t in enumerate(vj["types"]) if t["vehicle_type"] == 3}
     out = {}
-    chains = {"a50": A50_PLANE_CHAINS, "b30": B30_PLANE_CHAINS, "b40": B40_PLANE_CHAINS, "c10": C10_PLANE_CHAINS}.get(root.name, A30_PLANE_CHAINS)
+    chains = {"a50": A50_PLANE_CHAINS, "b30": B30_PLANE_CHAINS, "b40": B40_PLANE_CHAINS, "c10": C10_PLANE_CHAINS, "d20": D20_PLANE_CHAINS}.get(root.name, A30_PLANE_CHAINS)
     for key, (path, flag, steps) in chains.items():
         name = key.split("#")[0]
         if only is not None and name not in only: continue
@@ -1094,7 +1099,7 @@ def bake_a30_planes(root, stride=PATH_STRIDE, ground=True, dtype=np.float64, wor
         state = pose_state(tuple(fl["position"]), euler_vector(*fl["facing"]), dtype)
         g = None
         if ground:
-            dcc = (a50_ground_bsp(root, fl["position"]) if root.name in ("a50", "b40", "c10") else b30_ground_bsp(root, key, fl["position"]) if root.name == "b30"
+            dcc = (a50_ground_bsp(root, fl["position"]) if root.name in ("a50", "b40", "c10", "d20") else b30_ground_bsp(root, key, fl["position"]) if root.name == "b30"
                    else "a30_b" if fl["position"][0] < -300 else "a30_a")   # a30: which BSP the flag is in (bsp_index.json bounds; the two overlap near x -300..-384)
             if dcc: g = PlaneProbe(root / "bsp" / f"{dcc}.dcc", work=work).ground
         for (index, _), (blob, poses) in zip(steps, bake_chain(models[path], state, controls, [mode for _, mode in steps], stride, g, dtype)):

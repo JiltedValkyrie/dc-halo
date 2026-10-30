@@ -418,7 +418,8 @@ static void vehicle_combat_register(void);   /* CE fidelity F: the vehicles in t
 static aivox_t aivox;   /* enemy and ally vocals of the loaded BSP (src/aivox.c); empty without sfx/aivox.bin */
 static float ai_acc;   /* display_scenario_help: the screen to open before the next frame */
 static int loading_error;
-static struct { uint32_t tag; int volume; } voice_queue[32];
+static struct { uint32_t tag; int volume; uint16_t conversation, participant; } voice_queue[32];   /* participant 0xffff: no speaker (unspatialized) */
+static uint32_t voice_speaker = 0xFFFFFFFFu;   /* the spawn id of the unit whose line plays: its death ends the line (ai_communication.c :5150 "unit died, aborting") */
 static unsigned voice_read,voice_write;
 static int voice_started;
 static int controller_missing;
@@ -4490,6 +4491,8 @@ static void apply_player_event(const campaign_event_t *e) {
         break;
     case CAMP_PLAYER_INVERT_PITCH: look_invert_script=e->arg!=0;break;
     case CAMP_PLAYER_DAMAGE: player_script_damage(e->arg,e->value);break;
+    case CAMP_PLAYER_NO_DAMAGE: gameplay.player_no_damage=(uint8_t)(e->arg!=0);break;   /* object_cannot_take_damage (players) */
+    case CAMP_PLAYER_PREFERRED: gameplay.player_preferred=(uint8_t)(e->arg!=0);break;   /* ai_prefer_target (players) */
     case CAMP_PLAYER_IGNORED: gameplay.player_ignored=(uint8_t)(e->arg!=0);break;   /* ai_disregard (players) */
     case CAMP_PLAYER_GRENADES: gameplay.grenades_enabled_off=(uint8_t)(e->arg==0);break;   /* ai_grenades (ai.c:1905): off stops every actor's throw */
     case CAMP_PLAYER_SUSPENDED: player_suspended=e->arg!=0;break;   /* a saved game (the VMU) does not keep it: the intro that sets it also clears it */
@@ -27377,6 +27380,7 @@ static int fx_scorch_on_structure(const float pos[3], const float into[3]) {
 static int vc_damage(void *user, int vi, float fraction) {
     (void)user;
     if (vi >= VEHICLE_MAX) return dmgt_damage(vi - VEHICLE_MAX, fraction);
+    if (vi >= 0 && vi < 64 && (gameplay.vehicle_no_damage >> vi & 1u)) return 0;   /* damage.c:1229: the body takes none */
     return vehicle_ready ? vehicle_damage(&vehicles, &vehicle_defs, vi, fraction) : 0;
 }
 /* 53 VF1: the death blast of a vehicle whose body was just depleted (objects/damage.c object_deplete_body :549 -> the collision model's body depleted effect -> effects.c :1739
@@ -27989,6 +27993,7 @@ static void vehicle_script_event(const campaign_event_t *e) {
     vehicles_reconcile();   /* an object_create acked a moment ago in the same budget: the vehicle exists now, not at the next frame */
     int vi = name == CAMP_VEH_ANY ? -1 : vehicle_slot_of_name(name);
     if (op >= CAMP_VEH_AI_ENCOUNTER && op <= CAMP_VEH_ENTERABLE_DISABLE) { vehicle_ai_script(op, vi, e); return; }   /* 9c P3 */
+    if (op == CAMP_VEH_NO_DAMAGE) { if (vi >= 0 && vi < 64) { if (e->arg) gameplay.vehicle_no_damage |= 1ull << vi; else gameplay.vehicle_no_damage &= ~(1ull << vi); } return; }   /* object_cannot_take_damage of a vehicle */
     if (op == CAMP_VEH_ENTERABLE) { vehicle_set_enterable(&vehicles, vi, e->arg != 0); return; }
     if (op == CAMP_VEH_CAMERA) { script_camera_set_relative(e->arg, name, e->value); return; }   /* camera_set_relative (P-C5; value = the transition's ticks) */
     if (op == CAMP_VEH_FIRST_PERSON) { script_camera_set_first_person(name, e->arg); return; }   /* camera_set_first_person of a unit seated in an invisible seat (A2) */
@@ -28126,7 +28131,44 @@ static void vehicle_script_event(const campaign_event_t *e) {
     }
 }
 
+/* A conversation participant is an encounter (ai.bin): the spawn row of a living unit of it, the one nearest the player (OpenCE picks by the participant's selection type; the nearest is the one a
+ * player hears first), 0xFFFFFFFF for a disembodied voice or none alive. */
+static uint32_t conversation_speaker(unsigned conversation,unsigned participant) {
+    if(!ai_data.storage || conversation>=ai_data.conversation_count) return 0xFFFFFFFFu;
+    const ai_conversation_t *cv=&ai_data.conversations[conversation];
+    if(participant>=cv->participant_count || cv->first_participant+participant>=ai_data.participant_count) return 0xFFFFFFFFu;
+    const uint32_t encounter=ai_data.participants[cv->first_participant+participant].encounter;
+    if(encounter==0xFFFFFFFFu) return 0xFFFFFFFFu;
+    uint32_t best=0xFFFFFFFFu;float best_d=1e30f;
+    for(int k=0;k<GP_MAX_ACTORS;k++) {
+        const gameplay_actor_t *a=&gameplay.actors[k];
+        if(!a->occupied || a->state==GP_DEAD || a->id>=ai_state.rows || ai_state.unit[a->id].encounter!=encounter) continue;
+        const float dx=a->pos[0]-cam[0],dy=a->pos[1]-cam[1],dz=a->pos[2]-cam[2],d=dx*dx+dy*dy+dz*dz;
+        if(d<best_d) { best_d=d;best=a->id; }
+    }
+    return best;
+}
+/* dialogue_spatial_update's resolver for the campaign: the head of the actor with this spawn id (unit_dialogue.c:1032 plays at the unit's head); 0 when it is not resident. */
+static int actor_voice_head(uint32_t object,float out[3],void *context) {
+    (void)context;
+    for(int k=0;k<GP_MAX_ACTORS;k++) {
+        const gameplay_actor_t *a=&gameplay.actors[k];
+        if(!a->occupied || a->state==GP_DEAD || a->id!=object) continue;
+        out[0]=a->pos[0];out[1]=a->pos[1];out[2]=a->pos[2]+a->height*0.9f;
+        return 1;
+    }
+    return 0;
+}
+
 static void campaign_voice_poll(void) {
+    if(campaign_mode && !cinema_mode) {   /* the squad lines come from their speaker: the camera is the listener, set_camera's axes */
+        shz_sincos_t y=shz_sincosf(yaw),p=shz_sincosf(pitch);
+        const float fwd[3]={p.cos*y.cos,p.cos*y.sin,p.sin},right[3]={y.sin,-y.cos,0.0f};
+        dialogue_spatial_update(cam,fwd,right,actor_voice_head,NULL);
+        if(voice_started && voice_speaker!=0xFFFFFFFFu) {   /* the speaker died or is gone: the line is cut */
+            if(!campaign_spawn_alive(&campaign,voice_speaker)) { dialogue_stop();voice_read++;voice_started=0;voice_speaker=0xFFFFFFFFu; }
+        }
+    }
     PROFILE_JOB(FP_AUDIO, dialogue_poll());
     uint32_t music_done=dialogue_music_take_finished();   /* a "not a loop" looping sound played out: checkpoints and zone changes must not start it again */
     if(music_done!=0xFFFFFFFFu && music_done==campaign_music) { campaign_music=CAMPAIGN_NONE;campaign_music_alt=0; }
@@ -28136,8 +28178,13 @@ static void campaign_voice_poll(void) {
         unsigned slot=voice_read%32;
         if(!dialogue_duration_ms(voice_queue[slot].tag)) {
             sfx_play(voice_queue[slot].tag,voice_queue[slot].volume,128);voice_read++;
-        } else if(dialogue_play(voice_queue[slot].tag,voice_queue[slot].volume)<0) voice_read++;
-        else voice_started=1;
+        } else {
+            const uint32_t speaker=voice_queue[slot].participant==0xFFFFu ? 0xFFFFFFFFu : conversation_speaker(voice_queue[slot].conversation,voice_queue[slot].participant);
+            /* sound_classes.c class 46 scripted_dialog_other: 3 wu to 20 wu; a line with no resident speaker plays as before */
+            const int r=speaker!=0xFFFFFFFFu ? dialogue_play_at(voice_queue[slot].tag,voice_queue[slot].volume,speaker,3.0f,20.0f) : dialogue_play(voice_queue[slot].tag,voice_queue[slot].volume);
+            if(r<0) voice_read++;
+            else { voice_started=1;voice_speaker=speaker; }
+        }
     }
 }
 
@@ -28226,6 +28273,17 @@ static void ai_teleport_start_event(uint32_t ref, uint32_t only_unsupported) {
         if (p->id >= campaign.spawn_count || p->dead || !campaign_spawn_matches(&campaign.spawns[p->id], ref)) continue;
         memcpy(p->pos, campaign.spawns[p->id].pos, sizeof(p->pos)); p->yaw = campaign.spawns[p->id].yaw;
     }
+}
+
+/* damage.c:803 object_set_melee_attack_inhibited on the nth living unit of an ai reference (list_get (ai_actors ref) n): extra bit 0 = on / off, bits 8.. = n + 1. The flag lives in the unit row
+ * (AI_U2_NO_MELEE) so a dormant unit keeps it; a unit that does not exist yet is OpenCE's empty list element: nothing happens. */
+static void ai_no_melee_event(uint32_t ref, uint32_t extra) {
+    const unsigned nth = (extra >> 8) & 0xffu;
+    const int id = campaign_nth_living_spawn(&campaign, ref, nth ? nth - 1u : 0u);
+    if (id < 0 || (unsigned)id >= ai_state.rows) return;
+    ai_unit_t *u = &ai_state.unit[id];
+    if (extra & 1u) u->flags2 |= AI_U2_NO_MELEE; else u->flags2 &= (uint8_t)~AI_U2_NO_MELEE;
+    for (int i = 0; i < GP_MAX_ACTORS; i++) if (gameplay.actors[i].occupied && gameplay.actors[i].id == (uint32_t)id) gameplay.actors[i].ai_flags = (uint16_t)((gameplay.actors[i].ai_flags & ~GP_AI_NO_MELEE) | ((extra & 1u) ? GP_AI_NO_MELEE : 0u));
 }
 
 static void apply_actor_op(const campaign_event_t *e) {
@@ -28424,7 +28482,10 @@ static int campaign_events(float dt) {
                 voice_write=write;
             }
             if(voice_write-voice_read>=32) return 0;
-            voice_queue[voice_write%32].tag=e.arg;voice_queue[voice_write%32].volume=(int)(e.value*255);voice_write++;
+            voice_queue[voice_write%32].tag=e.arg;voice_queue[voice_write%32].volume=(int)(e.value*255);
+            voice_queue[voice_write%32].conversation=(e.aux&0x10000u) ? (uint16_t)((e.aux>>8)&255u) : 0;
+            voice_queue[voice_write%32].participant=(e.aux&0x10000u) ? (uint16_t)(e.aux&255u) : 0xFFFFu;
+            voice_write++;
             }
         } else if(e.type==CAMP_MUSIC) {
             if(e.aux==2) { campaign_music_alt=(int)e.value;dialogue_music_set_alternate(e.arg,campaign_music_alt); }
@@ -28466,6 +28527,7 @@ static int campaign_events(float dt) {
             if((int)e.value==AI_OP_LAND) ai_land(&ai_state,&campaign,&gameplay,e.arg,e.aux);   /* the dropship interim (P-A5) */
             else if((int)e.value==AI_OP_SPAWN_ACTOR) script_spawn_actor(e.arg);
             else if((int)e.value==AI_OP_TELEPORT) ai_teleport(&ai_state,&campaign,&gameplay,e.arg,e.aux);   /* object_teleport of a named biped (free actors) */
+            else if((int)e.value==AI_OP_NO_MELEE) ai_no_melee_event(e.arg,e.aux);   /* object_set_melee_attack_inhibited of one unit */
             else if((int)e.value==AI_OP_TELEPORT_START) ai_teleport_start_event(e.arg,e.aux);   /* ai_teleport_to_starting_location(_if_unsupported) */
             else ai_op(&ai_state,&ai_data,&campaign,&gameplay,(int)e.value,e.arg,e.aux,e.aux);
         }
