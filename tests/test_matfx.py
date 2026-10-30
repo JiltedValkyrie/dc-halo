@@ -152,14 +152,18 @@ class RealMapTests(unittest.TestCase):
         death = report_json.get("vehicle_death", {})
         first_proj = len(feet) + (1 if data["vehicle_foot"] is not None else 0)
         first_death = first_proj + len(proj)
-        self.assertEqual(len(data["feet"]), first_death + len(death), "foot order of footsteps.bin, the vehicle foot, one foot per projectile water response, then one per vehicle death effect")
-        for f in range(first_death, len(data["feet"])):   # a death effect foot: event 0 on material 0 only (damage.c object_deplete_body :549), keyed by the effect's tag
+        thrusters = report_json.get("vehicle_thrusters", {})   # 2026-10-30: one foot per vehi `effect` (hover thrusters), after the death feet
+        self.assertEqual(len(data["feet"]), first_death + len(death) + len(thrusters), "foot order of footsteps.bin, the vehicle foot, one foot per projectile water response, one per vehicle death effect, then one per vehicle thruster effect")
+        first_thruster = first_death + len(death)
+        for f in range(first_death, len(data["feet"])):   # a death effect foot or a thruster effect foot (the same shape: event 0 / material 0): event 0 on material 0 only (damage.c object_deplete_body :549), keyed by the effect's tag
             self.assertIsNotNone(data["feet"][f][0][0], f"death foot {f} has its recipe")
             for e in range(em.EVENTS):
                 for m in range(em.MATERIALS):
                     if (e, m) != (0, 0):
                         self.assertIsNone(data["feet"][f][e][m], f"{name} death foot {f} event {e} material {m}")
-        self.assertEqual(sum(1 for t, f in data["vehis"] if f >= first_death), len(death), "each death effect tag is listed with its foot")
+        self.assertEqual(sum(1 for t, f in data["vehis"] if first_death <= f < first_thruster), len(death), "each death effect tag is listed with its foot")
+        self.assertEqual(sum(1 for t, f in data["vehis"] if f >= first_thruster), len(thrusters), "each thruster effect vehi (tag | 0x80000000) is listed with its foot")
+        self.assertTrue(all(t & 0x80000000 for t, f in data["vehis"] if f >= first_thruster))
         for f in range(first_proj, first_death):   # a projectile foot: effects on material 28 only (projectiles.c :1759, :1775, :1465)
             self.assertTrue(any(data["feet"][f][e][28] is not None for e in range(3)), f"projectile foot {f} has a water effect")
             for e in range(em.EVENTS):

@@ -284,7 +284,7 @@ class LayerTests(unittest.TestCase):
 
     def test_device_driven_models_carry_layers_and_the_game_draws_them(self):
         conv = (Path(__file__).resolve().parents[1] / "tools/assets/convert_models.py").read_text(encoding="utf-8")
-        self.assertIn("if ta.IN_DEVICE in ta.MODEL_HEADER.unpack_from(texanim_sec, 0)[3:7] or any(cb.holo_face_index(s[\"shader\"]) is not None for s in shaders):", conv)   # every build: device-driven models and the holo displays
+        self.assertIn("if ta.IN_DEVICE in ta.MODEL_HEADER.unpack_from(texanim_sec, 0)[3:7] or any(ta.holo_display(s[\"shader\"]) for s in shaders):", conv)   # every build: device-driven models and the holo displays
         self.assertNotIn("if GALLERY:   # the viewer's CE layers", conv)
         level = (Path(__file__).resolve().parents[1] / "src/level.c").read_text(encoding="utf-8")
         self.assertIn("if (ta_layers_on && m->ta_layer && translucent && (texanim_device_driven(&m->ta_hdr) || draw_holo_screen))", level)

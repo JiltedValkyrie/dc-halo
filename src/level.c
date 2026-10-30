@@ -4865,7 +4865,7 @@ static void shadow_model_flags(model_t *m, const char *name) {
 typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; uint8_t *damage_blob; anim_damage_t damage; int has_damage; uint8_t *fire_blob; uint32_t fire_size; uint8_t *melee_blob; uint32_t melee_size; uint8_t *aim_blob; uint32_t aim_size; } graph_t;   /* aim_blob: the DCAI row (the aiming screen bounds per class, anim_aim_find); NULL: no row */
 static void aim_cache_reset(void);
 #define MAX_GRAPHS 48   /* a10 + machine graphs + one first person graph per weapon kind: the largest anims.pak (d40) holds 28 + 5 graphs in all */
-typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual, cine_held, blob_only, shadow_hero, bot; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; uint8_t aim_on, aim_moving; int16_t aim_idle; float aim[3], aim_yaw; uint8_t outpost_pl, ff_terminal, portal_door; } placement_t;   /* portal_door: this machine covers a doorway portal (portal_doors_build): it keeps MODEL_FAR, not OBJECT DISTANCE */   /* ff_terminal: FIREFIGHT's buy terminal (ff_term): never solid, drawn at FFT_ALPHA */   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object (one per .pl row, assign_script_names), script_manual: that object is 'not automatic'; bot: FIREFIGHT's Chief bot slot 1..3 (0 none; firefight_bot_bodies), whose change colour is its armour copy row (ff_slot[bot - 1].row), shadow_hero: the editor's Hero shadow (cinematic OP_HERO, 0 rules / 1 force on / 2 force off), blob_only: the first person Chief's shadow stand-in (player_shadow_enqueue: hidden, never drawn, a round blob and no FAIRY cone), cine_held: a cutscene weapon in a non-hero's hand, drawn as the gameplay held-weapon card (cine_held_card_test, draw_models); an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
+typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual, cine_held, blob_only, shadow_hero, bot; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; uint8_t aim_on, aim_moving; int16_t aim_idle; float aim[3], aim_yaw; uint8_t outpost_pl, ff_terminal, portal_door, card_far; } placement_t;   /* portal_door: this machine covers a doorway portal (portal_doors_build): it keeps MODEL_FAR, not OBJECT DISTANCE */   /* ff_terminal: FIREFIGHT's buy terminal (ff_term): never solid, drawn at FFT_ALPHA */   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object (one per .pl row, assign_script_names), script_manual: that object is 'not automatic'; bot: FIREFIGHT's Chief bot slot 1..3 (0 none; firefight_bot_bodies), whose change colour is its armour copy row (ff_slot[bot - 1].row), shadow_hero: the editor's Hero shadow (cinematic OP_HERO, 0 rules / 1 force on / 2 force off), blob_only: the first person Chief's shadow stand-in (player_shadow_enqueue: hidden, never drawn, a round blob and no FAIRY cone), cine_held: a cutscene weapon in a non-hero's hand, drawn as the gameplay held-weapon card (cine_held_card_test, draw_models); an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
 /* placement_t.lod: the dce-map-editor per-instance LOD choice (0 auto: the character LOD rule; 1 high: never lowered by it; 2 low). */
 enum { PLACEMENT_LOD_AUTO, PLACEMENT_LOD_HIGH, PLACEMENT_LOD_LOW };
 static inline int placement_lod(const placement_t *pl) { return pl->lod <= PLACEMENT_LOD_LOW ? pl->lod : PLACEMENT_LOD_AUTO; }
@@ -7069,8 +7069,9 @@ static void stuck_list_near(const float pos[3]) {
         const placement_t *p = &placements[i];
         const float dx = p->pos[0] - pos[0], dy = p->pos[1] - pos[1];
         if (dx * dx + dy * dy > 4.0f || fabsf(p->pos[2] - pos[2]) > 3.0f) continue;
-        printf("  P%u kind %u tag %lu name %d manual %u absent %u hidden %u at (%.2f %.2f %.2f)\n", (unsigned)i, (unsigned)p->kind, (unsigned long)models[p->model].tag, (int)p->script_name,
-               (unsigned)p->script_manual, (unsigned)p->absent, (unsigned)p->hidden, p->pos[0], p->pos[1], p->pos[2]);
+        printf("  P%u kind %u tag %lu name %d manual %u absent %u hidden %u", (unsigned)i, (unsigned)p->kind, (unsigned long)models[p->model].tag, (int)p->script_name,
+               (unsigned)p->script_manual, (unsigned)p->absent, (unsigned)p->hidden);   /* split in two: one printf with eleven arguments made gcc ICE in reload (gen_reg_rtx) at -O2 */
+        printf(" at (%.2f %.2f %.2f)\n", (double)p->pos[0], (double)p->pos[1], (double)p->pos[2]);
         n++;
     }
     for (unsigned i = 0; i < DEVICE_NAMES; i++) {
@@ -7078,14 +7079,16 @@ static void stuck_list_near(const float pos[3]) {
         if (!d->valid) continue;
         const float dx = d->centre[0] - pos[0], dy = d->centre[1] - pos[1];
         if (dx * dx + dy * dy > 4.0f) continue;
-        printf("  D%u type %u position %.2f power %.2f absent %u at (%.2f %.2f %.2f)\n", i, (unsigned)d->type, d->position, d->power, (unsigned)d->absent, d->centre[0], d->centre[1], d->centre[2]);
+        printf("  D%u type %u position %.2f power %.2f absent %u", i, (unsigned)d->type, (double)d->position, (double)d->power, (unsigned)d->absent);
+        printf(" at (%.2f %.2f %.2f)\n", (double)d->centre[0], (double)d->centre[1], (double)d->centre[2]);
     }
     for (unsigned i = 0; firefight_mode && i < ff_world.count; i++) {   /* b2: the arena's props near the body (OUTPOST / FIREFIGHT), and whether the body is inside one's grown octagon */
         const ff_prop_t *p = &ff_world.prop[i];
         const float dx = p->x - pos[0], dy = p->y - pos[1];
         if (dx * dx + dy * dy > 6.25f) continue;
-        printf("  FF%u kind %u live %u at (%.2f %.2f) floor %.2f yaw %.2f top %.2f inside %d\n", i, (unsigned)p->kind, (unsigned)p->live, (double)p->x, (double)p->y, (double)p->fz, (double)p->yaw,
-               (double)(p->fz + ff_world.kind[p->kind].h), ff_prop_holds(&ff_world, p, pos, COLL_RADIUS));
+        const int inside = ff_prop_holds(&ff_world, p, pos, COLL_RADIUS);
+        printf("  FF%u kind %u live %u", i, (unsigned)p->kind, (unsigned)p->live);   /* split: one printf with these twelve arguments made gcc ICE in reload (gen_reg_rtx) at -O2 */
+        printf(" at (%.2f %.2f) floor %.2f yaw %.2f top %.2f inside %d\n", (double)p->x, (double)p->y, (double)p->fz, (double)p->yaw, (double)(p->fz + ff_world.kind[p->kind].h), inside);
     }
 }
 static void stuck_oxy_log(const char *why) {
@@ -13805,6 +13808,8 @@ static void draw_models(int translucent) {
             const float line = scenery_low_line() - (kept && (*kept & KEPT_LOW) ? SCENERY_LOW_HOLD : 0.0f);   /* low last frame: held SCENERY_LOW_HOLD inside the line */
             if (line <= 0.0f || dist2 >= line * line) mode = IMPOSTOR_DRAW_FAR;
         }
+        if (mode == IMPOSTOR_DRAW_NEAR && pl->card_far && cinema_mode)
+            mode = IMPOSTOR_DRAW_FAR;   /* b11 regression (x10 ring scene): the 30 editor card rows became full near meshes when the impostors went (2026-10-29); a card stood for a far, small object, so its far mesh does */
         if (mode == IMPOSTOR_DRAW_NEAR && m->low_pinned && !cinema_mode)
             mode = IMPOSTOR_DRAW_FAR;   /* LOW PINNED (the a30 crashed lifepod at Balanced): its far mesh at every distance */
         if (mode == IMPOSTOR_DRAW_NEAR && !gallery_on && campaign_gun_model(m))
@@ -14606,8 +14611,11 @@ static void resolve_card_requests(void) {
     }
     /* Placements read from the .pl file keep their request only when it was met; cutscene actors are rebuilt each frame. */
     for (uint32_t k = 0; k < static_placement_count; k++)
+    {
+        placements[k].card_far = (uint8_t)(placements[k].representation == 2 && models[placements[k].model].card_degraded);   /* an editor card now drawn as a mesh: its far mesh (cutscene cost, below) */
         placements[k].representation = (uint8_t)impostor_card_representation(
             placements[k].representation, models[placements[k].model].card_degraded ? IMPOSTOR_CARD_DEGRADE : IMPOSTOR_CARD_OK);
+    }
 }
 
 /* First-person weapon: the engine's own state machine and overlays (fp_weapon.c) over the pistol's graph, drawn as the pistol
@@ -20810,6 +20818,73 @@ static int matfx_pvs(const float p[3]) {
     return (uint32_t)c < pvs_count && (pvs[(uint32_t)vis_home_f * pvs_words + ((uint32_t)c >> 5)] >> (c & 31) & 1u);
 }
 
+/* HOVER THRUSTER DUST (OpenCE units/vehicles.c create_ghost_effect :1224-1294, called by update_alien_scout_physics :2390 and update_alien_fighter_physics_new :2409): while the driver's
+ * seat is powered, every `hover thrusters` marker of the model casts a ray of ONE wu along its forward turned by a random angle of up to 15 degrees; on a hit the vehicle tag's `effect`
+ * (the Wraith's, Banshee's `antigravity particles`: one event, one smoke row on its location 2, `reflected`) starts at the hit point, facing the ray reflected in the plane, with
+ * scale PIN(-marker.forward.z x (1 - t) x seat power). The Ghost's model has no such marker, so it makes nothing (GHOST_DESIGN.md). The recipe is the vehicle foot table keyed
+ * vehi tag | 0x80000000 (export_matfx.py), started through matfx_vehicle (the VIDEO PARTICLES tier gate). DREAMCAST ADAPTATIONS: once per rendered frame, not per 30 Hz tick; the ray is the
+ * structure BSP's (coll_trace; OpenCE also tests objects and machines: mask 0x61); a vehicle beyond THRUSTER_RANGE of the eye makes none; the Pelican's and the dropship's landing dust
+ * (create_pelican_effect, :1296) needs the physics `hover` / `thrust` values the kinematic ships do not have and is NOT done. */
+#define THRUSTER_RANGE 60.0f
+#define THRUSTER_MAX 15   /* OpenCE reads 15 markers (create_ghost_effect :1234) */
+#define THRUSTER_CONE 0.2617994f   /* 15 degrees */
+static uint32_t thruster_rng = 0x2545F491u;
+static float thruster_rand(void) {
+    uint32_t x = thruster_rng;
+    x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+    thruster_rng = x;
+    return (float)(x >> 8) * (1.0f / 16777216.0f);
+}
+static void vehicle_thruster_dust(void) {
+    if (!vehicle_ready || !coll_loaded() || !matfx_loaded() || matfx_tier() <= 0) return;   /* tier 0 (VIDEO PARTICLES off): matfx_vehicle would drop every request, so no ray either */
+    for (int slot = 0; slot < VEHICLE_MAX; slot++) {
+        const vehicle_t *v = &vehicles.v[slot];
+        if (!v->created || v->type >= VEHICLE_TYPES_MAX || v->type >= vehicle_defs.type_count || vehicle_model[v->type] < 0) continue;
+        const dcvh_type_t *t = &vehicle_defs.types[v->type];
+        if (t->vehicle_type != DCVH_VEHICLE_ALIEN_SCOUT && t->vehicle_type != DCVH_VEHICLE_ALIEN_FIGHTER) continue;
+        const float power = v->seat_power[0] < 0.0f ? 0.0f : v->seat_power[0] > 1.0f ? 1.0f : v->seat_power[0];
+        const int foot = power > 0.0f ? matfx_vehicle_foot(t->vehi_tag | 0x80000000u) : -1;
+        if (foot < 0) continue;
+        vehicle_pose_t vp;
+        vehicle_node_pose(&vehicle_defs, v, &vp);
+        const shz_vec3_t d = shz_vec3_init(vp.origin[0] - cam[0], vp.origin[1] - cam[1], vp.origin[2] - cam[2]);
+        if (shz_vec3_magnitude_sqr(d) > THRUSTER_RANGE * THRUSTER_RANGE) continue;
+        const model_t *m = &models[vehicle_model[v->type]];
+        unsigned used = 0;
+        for (unsigned i = 0; i < m->markers && used < THRUSTER_MAX; i++) {
+            if (strncasecmp((const char *)(m->data + m->off[3] + i * 68), "hover thrusters", 32)) continue;
+            used++;
+            unsigned node;
+            anim_mat_t marker, bind, local;
+            if (!vehicle_marker(m, (int)i, &node, &marker)) continue;
+            model_node_bind(m, node, &bind);
+            anim_mat_mul(&bind, &marker, &local);
+            float w[3], f[3];   /* world position and forward: vp.r is row major, model -> world */
+            for (int k = 0; k < 3; k++) {
+                w[k] = vp.origin[k] + vp.r[3 * k] * local.elem[9] + vp.r[3 * k + 1] * local.elem[10] + vp.r[3 * k + 2] * local.elem[11];
+                f[k] = vp.r[3 * k] * local.elem[0] + vp.r[3 * k + 1] * local.elem[1] + vp.r[3 * k + 2] * local.elem[2];
+            }
+            const shz_vec3_t fwd = shz_vec3_normalize_safe(shz_vec3_init(f[0], f[1], f[2]));
+            const shz_vec3_t axis = fabsf(fwd.z) < 0.9f ? shz_vec3_init(0.0f, 0.0f, 1.0f) : shz_vec3_init(1.0f, 0.0f, 0.0f);
+            const shz_vec3_t u = shz_vec3_normalize_safe(shz_vec3_cross(fwd, axis));
+            const shz_vec3_t n2 = shz_vec3_cross(fwd, u);
+            const shz_sincos_t sc = shz_sincosf(6.2831853f * thruster_rand());
+            const float tilt = THRUSTER_CONE * thruster_rand();
+            const shz_sincos_t st = shz_sincosf(tilt);
+            const shz_vec3_t dir = shz_vec3_add(shz_vec3_scale(fwd, st.cos), shz_vec3_add(shz_vec3_scale(u, st.sin * sc.cos), shz_vec3_scale(n2, st.sin * sc.sin)));
+            const float b[3] = { w[0] + dir.x, w[1] + dir.y, w[2] + dir.z };
+            coll_trace_t tr;
+            if (!coll_trace(w, b, 0.0f, &tr) || tr.fraction >= 1.0f) continue;
+            const float scale = shz_clampf(-fwd.z * (1.0f - tr.fraction) * power, 0.0f, 1.0f);
+            if (scale <= 0.0f) continue;
+            const float dn = dir.x * tr.normal[0] + dir.y * tr.normal[1] + dir.z * tr.normal[2];
+            const float point[3] = { w[0] + dir.x * tr.fraction, w[1] + dir.y * tr.fraction, w[2] + dir.z * tr.fraction };
+            const float refl[3] = { dir.x - 2.0f * dn * tr.normal[0], dir.y - 2.0f * dn * tr.normal[1], dir.z - 2.0f * dn * tr.normal[2] };   /* reflect_vector3d */
+            matfx_vehicle(foot, 0, 0, point, refl, scale, slot == player_vehicle);
+        }
+    }
+}
+
 /* Once per frame after the feet and the vehicles: the camera, the tyre slip events of this frame's vehicle ticks (vehicles.c create_slipping_effects,
  * a vehi with a `material effects` foot tag only), then the live effects spawn into the fx pool. */
 static void vehicle_damage_smoke(float dt);   /* below */
@@ -20837,6 +20912,7 @@ static void matfx_frame_update(float dt) {
             footstep_vehicle(ev.event, ev.material, ev.scale, ev.pos);   /* the row's sound (material_effects.c :131), docs/AUDIO.md "Vehicle foot sounds" */
         }
     }
+    vehicle_thruster_dust();   /* create_ghost_effect: the Wraith's and Banshee's hover dust */
     matfx_update(&fx_pool, dt);
     vehicle_damage_smoke(dt);
 }
@@ -29076,6 +29152,7 @@ static int cinematic_models(const cinematic_frame_t *frame) {
         if(frame->fp_object!=UINT32_MAX && (a->object_index==frame->fp_object || a->parent_object==frame->fp_object)) p->hidden=1;   /* render_objects.c:488: not the first person unit, nor what it carries */
         p->mouth_aperture=a->mouth_aperture;
         /* a card request the model could not satisfy was degraded to its mesh at load (resolve_card_requests) */
+        p->card_far=(uint8_t)(a->representation==2 && models[model].card_degraded);   /* the editor's card, deprecated 2026-10-29: drawn as the model's far mesh, not the full near mesh (cutscene frame cost: x10) */
         p->representation=(uint8_t)impostor_card_representation(a->representation,models[model].card_degraded?IMPOSTOR_CARD_DEGRADE:IMPOSTOR_CARD_OK);
         memcpy(p->pos,a->position,12);
         if(models[model].euler_ce && a->path<0 && a->vpath<0)   /* a planet backdrop (x30's halo_closeup planes, 120 degrees off with rotation()): OpenCE's own orientation (euler_ce.h); OP_OFFSET yaw outermost */

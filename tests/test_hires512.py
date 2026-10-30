@@ -16,17 +16,17 @@ def p(s):
 
 class Hires512(unittest.TestCase):
     def test_list(self):
-        for name in ("levels/a10/devices/command display/bitmaps/command display", "characters/captain/bitmaps/captain_head",
+        for name in ("characters/captain/bitmaps/captain_head",
                      "characters/captain/bitmaps/captain_body", "characters/flood_captain/bitmaps/flood_captain",
-                     "characters/marine_armored/bitmaps/marine_arms_johnson", "characters/marine/bitmaps/marine_body johnson", "characters/monitor/bitmaps/monitor_base"):
+                     "characters/marine_armored/bitmaps/marine_arms_johnson", "characters/marine/bitmaps/marine_body johnson"):
             self.assertIn(p(name), cb.HIRES512_BITMAPS)
+        for name in ("levels/a10/devices/command display/bitmaps/command display", "characters/monitor/bitmaps/monitor_base"):
+            self.assertNotIn(p(name), cb.HIRES512_BITMAPS)   # her ruling 2026-10-30: the displays and Guilty Spark's base map are back at the b10 size (the 512 VQ looked blocky)
         for name in ("levels/a10/devices/command display/bitmaps/command nos", "levels/a10/devices/command display/bitmaps/static blue-v",
                      "characters/captain/bitmaps/captain_body_multi", "characters/monitor/bitmaps/monitor_multipurpose"):
             self.assertNotIn(p(name), cb.HIRES512_BITMAPS)   # the siblings and the multipurpose maps stay
 
     def test_sizes_never_upscale(self):
-        disp = p("levels/a10/devices/command display/bitmaps/command display")
-        self.assertEqual(cb.target_size(disp, 512, 512, "default", cb.HIRES512_SIDE), (512, 0))
         self.assertEqual(cb.target_size(p("characters/captain/bitmaps/captain_body"), 512, 256, "default", cb.HIRES512_SIDE), (256, 0))
         self.assertEqual(cb.target_size(p("characters/captain/bitmaps/captain_head"), 256, 256, "default", cb.HIRES512_SIDE), (256, 0))
         self.assertEqual(cb.target_size(p("characters/captain/bitmaps/captain_body_multi"), 256, 128, "default", 128), (128, 0))   # unchanged
@@ -34,7 +34,7 @@ class Hires512(unittest.TestCase):
     def test_choose_gives_512_limit(self):
         bm = {"usage": "default", "type": "2d textures"}
         bd = {"format": "dxt1", "type": "2d texture"}
-        self.assertEqual(cb.choose(bm, bd, p("levels/a10/devices/command display/bitmaps/command display")), ("default", 512))
+        self.assertEqual(cb.choose(bm, bd, p("levels/a10/devices/command display/bitmaps/command display")), ("default", 128))   # back at the default limit (her ruling 2026-10-30)
         self.assertEqual(cb.choose(bm, bd, p("levels/a10/devices/command display/bitmaps/command nos")), ("default", 128))
 
     def test_monitor_full_fidelity(self):

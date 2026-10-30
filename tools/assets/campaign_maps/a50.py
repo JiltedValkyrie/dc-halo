@@ -58,7 +58,6 @@ FLAGS = 0
 MOVIES = ()
 # The in-level cutscene of a50 that is still skipped (OpenCE plays it with camera_set, custom_animation and recorded unit control, none of which the VM has).
 SKIPPED_STATICS = {
-    "cutscene_rescue": "in-level cutscene (spec D3b): camera_set, custom_animation and recorded unit control are not in the port",
 }
 # The ending: game_win_script waits for the marines' cheer, runs extraction_cleanup (the fade out, the marines killed silently), then `(if (cinematic_skip_start) (cutscene_extraction))`,
 # then game_won. cutscene_extraction is a Pelican taking the Chief and the marines off the roof (camera_set shots, a Pelican recording, the final hunters, scenery_animation_start,
@@ -66,8 +65,12 @@ SKIPPED_STATICS = {
 # SKIPPABLE_BODIES compiles the window, the save and the revert test, and START in the scene reverts to that save (level.c CAMP_MOVIE, as main_skip_cinematic; the same window as c10).
 # After a revert the body is not run. The campaign VM runs after the movie the statements the gameplay after the scene keeps (option vm: the BSP switch to 2 and the players' teleports;
 # the scene's cameras, cast and sounds are the movie's).
-SKIPPABLE_BODIES = ("cutscene_extraction",)
-CINEMATIC_SCENES = (("extraction", "cutscene_extraction", {"bsp": 2, "skippable": True, "movie_at": "cinematic_start", "vm": ("switch_bsp", "object_teleport")}),)
+SKIPPABLE_BODIES = ("cutscene_extraction", "cutscene_rescue")
+# The rescue of Keyes (2026-10-30, was a skipped static): mission_prison runs `(if (cinematic_skip_start) (cutscene_rescue))` then ini_post_rescue; the scene switches to BSP 3.
+# A baked skippable scene; the VM keeps the objects the script creates or destroys (Keyes and the marines go on in the gameplay), the BSP switch and the players' teleports.
+CINEMATIC_SCENES = (("extraction", "cutscene_extraction", {"bsp": 2, "skippable": True, "movie_at": "cinematic_start", "vm": ("switch_bsp", "object_teleport")}),
+                    ("rescue", "cutscene_rescue", {"bsp": 3, "skippable": True, "movie_at": "cinematic_start",
+                                                   "vm": ("switch_bsp", "object_teleport", "object_create_anew", "object_destroy")}))   # the _containing forms are not compiled on a50
 # game_lost_script (woken by mission_prison) is `(sleep_until (<= (unit_get_health captain_keyes) 0))` then the lost sequence (conversation, letterbox, input off, camera): it is
 # CAPTAIN KEYES's health, not the player's (the compiled argument is object name index 49, captain_keyes, one of NAMED_BIPEDS above -- an earlier note here wrongly assumed
 # `(unit (list_get (players) 0))`). OpenCE: hs/hs.c:7333 unit_get_health_definition -> units/unit_scripting_commands.c:171 unit_scripting_get_health (the body vitality fraction
@@ -88,7 +91,7 @@ SCOPE = "Dreamcast gameplay adaptation of a50 through the generic compiler (brin
 LIMITATIONS = [
     "Unsupported operations are skipped and listed under `skipped`; a skipped predicate takes the proceed value of its call site (spec D1)",
     "Bring-up (work item J1): the Pelican and the c_dropship are simulated (kinematic, baked recordings); the gun turrets (43 ai_go_to_vehicle calls) and the Wraith have no runtime support, so their script ops are skipped and logged",
-    "cutscene_rescue is skipped and logged; cutscene_extraction is a baked scene (CINEMATIC_SCENES); cutscene_insertion and cutscene_energy_lift compile as written",
+    "cutscene_rescue and cutscene_extraction are baked scenes (CINEMATIC_SCENES); cutscene_insertion and cutscene_energy_lift compile as written",
 ]
 
 
