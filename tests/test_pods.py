@@ -109,8 +109,8 @@ class RealA30Tests(unittest.TestCase):
     def test_what_cutscene_intro_still_skips(self):
         names = {i: o["name"] for i, o in enumerate(self.inv["object names"])}
         mine = [k for k in self.comp.skips if k["script"] == "mission_a30"]
-        self.assertEqual({"ai_allegiance", "objects_attach", "custom_animation", "objects_detach"}, {k["op"] for k in mine})
-        self.assertEqual(7, len(mine))                                    # ai_allegiance + 2 attaches + 3 animations + detach (near clip is real: CE fidelity A5; the Chief's seat, first person and recording: A2)
+        self.assertEqual({"objects_attach", "custom_animation", "objects_detach"}, {k["op"] for k in mine})   # ai_allegiance is compiled now (2026-10-30: the predicate and the ai_allegiance op)
+        self.assertEqual(6, len(mine))                                    # ai_allegiance + 2 attaches + 3 animations + detach (near clip is real: CE fidelity A5; the Chief's seat, first person and recording: A2)
         for k in self.comp.skips:                                          # nothing about a pod is skipped
             for n in ("lifeboat", "intro_pod"):
                 self.assertNotIn(n, json.dumps(k))

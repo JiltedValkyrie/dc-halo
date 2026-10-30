@@ -41,6 +41,49 @@ opening the source already has (windows, hatch). Only the cut parts are written,
 
 **Remaining difference.** The surface lies within 5.5 mm (mean) and 9.6 cm (worst) of Halo's. Two side triangles (about halfway up the -y end bevels) have their UVs pulled 14% toward their centre so they stay off the background. A first primitive rebuild (104 triangles) was dropped after her review: its flat top and cap strips sampled the background (grey) and its fins stood open at the root. Files: `import/3d/<map>/scenery/c_storage/c_storage.obj` + `.mtl` for the six maps, byte-identical; `convert_models.py` takes them as the near override (no `CUTS` row), `tests/test_crate_recreate.py` pins them, the FIREFIGHT b30 / c40 rows in `level.c` use 112.
 
+## Hand cuts of 2026-10-30 (her approval; lights, c10 plants, lily pads)
+
+**Departure from OpenCE.** OpenCE draws each of these models whole (`source/models/models.c` `render_model`; one geometry in every LOD slot, the fern
+one per permutation). Dreamcast constraint: SH4 vertex cost of props placed by the dozen (c10: 135-421 placements per plant type, 118 / 123 lily
+clusters); her ruling "under 100 tris each". Smallest adaptation: her Blender cuts (approved in her scene, exported to `import/3d/<map>/...`, not in git),
+taken by `convert_models.py` as the near override like every other hand cut. Collision comes from the coll tags, unchanged.
+
+| Model (key) | Maps | CE triangles | Game triangles / vertices | Cut |
+| --- | --- | ---: | ---: | --- |
+| `levels\c10\scenery\red point light\red point light` (`scenery/red_point_light`) | c10 (NOT a10, held) | 184 | 40 / 86 | frame 36 + area lights 4 |
+| `levels\c10\scenery\cyan point light\cyan point light` (`scenery/cyan_point_light`) | c10 | 184 | 40 / 86 | the red one's geometry, its own shaders |
+| `levels\a50\devices\light_ground\light_ground` (`devices/light_ground`) | a50, c10 | 172 | 46 / 114 | fixture 30 + volumetric cone 16 |
+| `levels\b30\devices\light fixtures\light fixture wall3\light fixture wall3` (`devices/light_fixture_wall3`) | b30, c10 | 168 | 52 / 140 | frame 22 + area lights 6 + vol 24 |
+| `scenery\plants\plant fern\plant fern` (`scenery/plant_fern`) | c10 | 42 / 54 / 42 | 32 / 96 each | her decimated fern in all three permutations (the per-placement variety goes) |
+| `levels\c10\scenery\c10_smallplant\c10_smallplant` | c10 | 280 | 60 / 166 | stem 20 + top 40, bottom layer dropped, top two sided |
+| `levels\c10\scenery\c10_bigplant\c10_bigplant` | c10 | 352 | 66 / 188 | stem 22 + top 44, the same |
+| `levels\c10\scenery\c10_plantclump\c10_plantclump` | c10 | 616 | 90 / 242 | stem 30 + top 60, the same |
+| `levels\c10\scenery\c10_lilypadcluster\c10_lilypadcluster` | c10 | 46 | 2 / 4 | one quad over a baked top-down bitmap (below) |
+| `levels\c10\scenery\c10_lilypadclusterb\c10_lilypadclusterb` | c10 | 44 | 2 / 4 | the same |
+
+**a10 held.** Her ruling 2026-10-30: a10's x10 cutscenes stay byte-identical while a perf regression is investigated. The red point light file also sits in
+the flat a10 root (`import/3d/scenery/red_point_light`); `import_3d.HELD_CUTS` holds that key on a10 (model_overrides returns nothing, whatever the manifest
+says), so only c10 takes it. Door small is not exported (waits for her approval).
+
+**`scenery\c_storage_large\c_storage_large`** (c10 only; approved 2026-10-30): 392 -> 122 triangles / 230 game vertices, a primitive box (hexagonal body,
+V notches at the crate seams, four horns), flat shaded, the `c_storage` shader and bitmap with each crate's pictures mapped once (the texture appears three
+times), UVs u 0.065-0.65 v 0.03-0.94 (re-exported after the first file sampled the grey background), the same bounds (0.60 x 1.774 x 0.84 wu). Collision
+from its coll tag, unchanged.
+
+**Lean broadleaf plants (departure).** Halo's broadleaf plants are two back-to-back layers: `broadleaf top` and `broadleaf bottom` are one-sided shaders
+over the same bitmap (`broadleaf stem` is two sided). Her cuts are one layer of cards. Instead of a turned-over copy as the bottom layer (100 / 110 / 150
+triangles), the cut file `<name>.cut.json` (`import_3d.load_cut_rules`) DROPS Halo's `G0_P2` (a part the OBJ leaves out would otherwise keep Halo's own) and
+draws `G0_P1`'s shader two sided in these three models only (the shader record's two sided bit, `convert_models.py` `cut_two_sided`): 60 / 66 / 90.
+Remaining difference: the underside of a leaf shows the top-leaf picture (Halo: the bottom-leaf picture).
+
+**Lily pad quads (departure, `tools/assets/lily_quads.py`).** The two cluster models (46 / 44 triangles of flat pads) become one horizontal quad at the
+area-weighted mean z of the pads, over the XY footprint, with a texture baked from the tag's own mesh: top-down orthographic, unlit, z-buffered, 256 x 256
+ARGB1555 VQ + mips (23.3 KB each, only while a cluster is drawn), 1-bit alpha for the shader's alpha test. The texture is a bitmaps.pak entry of its own
+under the lily MODEL's tag index (data index 0; a mode tag has no bitmap entry, and the tagindex names it, so later steps that prune bitmaps.pak rows keep it),
+named by the quad's shader record; the shared `c10_lilypad` bitmap, the bunches and the single pad are unchanged.
+Her hand cut OBJ is the switch (exists, enabled, not held); the quad itself is made from the tag so texture and quad share one frame. Remaining
+difference: about 3.5x coarser texels at full size (213 per wu against the pad bitmap's 750); the pads no longer step in height (0.06 wu spread).
+
 ## Vehicle hand cuts (no usable lower Halo LOD)
 
 Vehicles are Halo CE's own LODs ([VEHICLES.md](VEHICLES.md) item 1). Two Covenant vehicles ship ONE geometry in every slot, so Halo never draws

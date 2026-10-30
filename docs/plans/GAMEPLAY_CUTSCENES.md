@@ -30,11 +30,11 @@ and `assets_build/<m>/campaign/runtime_audit.json`; OpenCE (OPENCE_SOURCE) `cuts
 
 ## Prioritized gap list
 
-1. **a50 `game_lost_script`: `camera_set_dead @captain_keyes` rejected** (dry run a50: 1 skipped). With `camera_control true` and `scam.have`
+1. **CODED 2026-10-30 (CAMP_CAMERA_DEAD: deadcam from the scripted pose, focus on Keyes' spawn row; a50 rebaked).** **a50 `game_lost_script`: `camera_set_dead @captain_keyes` rejected** (dry run a50: 1 skipped). With `camera_control true` and `scam.have`
    never cleared, the view jumps to the last in-level camera point (insertion shot 13:3) instead of orbiting Keyes's body, for 4 s before
    `game_lost`. CONFIRMED skip, HYPOTHESIS for the stale pose. Fix: compile `camera_set_dead` (OpenCE camera/dead_camera.c) as a camera
    event on a named biped: orbit at the body; minimum fix: clear `scam.have` on `camera_control false` and fall back to player view.
-2. **`projectiles_delete_all` on `cinematic_start` missing** (cinematics.c:196). A grenade or plasma bolt in flight survives into every
+2. **FIXED 2026-10-30 (gameplay_projectiles_delete_all in the cinematic-on branch).** **`projectiles_delete_all` on `cinematic_start` missing** (cinematics.c:196). A grenade or plasma bolt in flight survives into every
    in-level cutscene (a10 cryo, a30 intro/extractions, a50 insertion, b30 map/shaftb/insertion, c10 insertion, x50 entry). CONFIRMED missing.
    Fix: call the projectile purge in the CAMP_CAMERA cinematic-on branch.
 3. **FIXED 2026-10-30 (OpenCE hud.c:1433-1450, first_person_weapons.c:657: only a scripted camera hides the gun and the HUD pieces; confirmed). Was: Viewmodel + HUD hidden by `cinematic_on`** (level.c:14981, :15951, :18750). Visible where a script returns the camera but keeps the
@@ -42,7 +42,7 @@ and `assets_build/<m>/campaign/runtime_audit.json`; OpenCE (OPENCE_SOURCE) `cuts
    no gun), c10 `mission_control` after x50 (until `cinematic_stop`). HUD part is mostly masked by `show_hud false` in the scripts;
    the gun part is HYPOTHESIS (trace OpenCE first_person_weapons render path to confirm). Fix: gate viewmodel/HUD on `scam.on && scam.have`
    plus `hud_hide`, not on `cinematic_on`.
-4. **b30 `cutscene_map` (in-level, not baked)**: `unit_custom_animation_at_frame @chief b30holomap 130` rejected (census b30: 1/1),
+4. **CODED 2026-10-30: baked as the third b30 scene (campaign_maps/b30.py), 13.8 s, 4 camera keys; boot pending.** **b30 `cutscene_map` (in-level, not baked)**: `unit_custom_animation_at_frame @chief b30holomap 130` rejected (census b30: 1/1),
    `objects_attach @chief "right hand" @rifle` likely the rejected objects_attach (HYPOTHESIS). The stand-in Chief stands in a default pose
    without the holo-map pose. Fix: bake as a scene like a30 `cutscene_bridge` (C3: same b30holomap clip family) with `vm` for teleports.
 5. **camera_set tick rounding** (level.c:4388): NOT A GAP (corrected 2026-10-30). OpenCE camera_scripting.c:283 `camera_time = (short)transition_time / TICKS_PER_SECOND` is an integer division (TICKS_PER_SECOND is an enum, cseries.h:34), so 250 ticks run 240; the port's rounding is the same and is documented at level.c:4375.

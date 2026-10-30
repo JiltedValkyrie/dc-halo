@@ -89,7 +89,7 @@ class WiringTests(unittest.TestCase):
 
     def test_level_and_gameplay_wiring(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf8")
-        self.assertIn("gameplay_vehicle_ops_t vehicle_combat_ops = { vc_ray, vc_info, vc_damage, vc_seat_of, vc_distance, VEHICLE_MAX + DMGT_MAX, vc_death };", level)   # the ray ids past the vehicle table are d40's damage targets (src/dmgtarget.h)
+        self.assertIn("gameplay_vehicle_ops_t vehicle_combat_ops = { vc_ray, vc_info, vc_damage, vc_seat_of, vc_distance, VEHICLE_MAX + DMGT_MAX, vc_death, vc_accelerate };", level)   # the ray ids past the vehicle table are d40's damage targets (src/dmgtarget.h)
         self.assertIn("if(kind==GP_EVENT_VEHICLE_DEATH) { vehicle_death_fx((int)id,pos);return; }", level)
         self.assertIn("matfx_effect(e.tag,pos,up);", level)
         self.assertIn("for (int k; (k = vehicle_pop_rider_kill(&vehicles)) >= 0;) vehicle_riders_die(k);", level)

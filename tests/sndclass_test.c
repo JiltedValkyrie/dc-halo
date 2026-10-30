@@ -33,6 +33,28 @@ int main(void) {
     CHECK(NEAR(sndclass_gain(4), 0.5f) && NEAR(sndclass_gain(2), 1.0f), "the empty string hits every named class, not an unused slot");
     sndclass_reset();
     CHECK(NEAR(sndclass_gain(4), 1.0f) && NEAR(sndclass_gain(999), 1.0f), "reset; out of range is 1");
+    /* sndclass_frame (level.c ambient_frame): real seconds become 30 Hz steps once per frame, whatever the frame rate */
+    unsigned amb = 0;
+    for (unsigned i = 0; i < SNDCLASS_COUNT; i++) if (!strcmp(sndclass_name(i), "ambient_nature")) amb = i;
+    CHECK(amb > 0, "ambient_nature has an index");
+    sndclass_set_gain("ambient", 0.0f, 30);                   /* ambient_nature, ambient_machinery, ambient_computers: one second down */
+    for (int i = 0; i < 15; i++) sndclass_frame(1.0f / 30.0f);   /* half a second at 30 fps */
+    CHECK(NEAR(sndclass_gain(amb), 0.5f), "half way after 15 frames of 1/30 (%.3f)", (double)sndclass_gain(amb));
+    sndclass_reset(); sndclass_set_gain("ambient", 0.0f, 30);
+    for (int i = 0; i < 30; i++) sndclass_frame(1.0f / 60.0f);   /* the same half second at 60 fps */
+    CHECK(NEAR(sndclass_gain(amb), 0.5f), "half way after 30 frames of 1/60 (%.3f)", (double)sndclass_gain(amb));
+    sndclass_frame(5.0f);                                      /* a stall: at most a second of the ramp */
+    CHECK(NEAR(sndclass_gain(amb), 0.0f), "there after the stall");
+    sndclass_frame(0.0f); sndclass_frame(-1.0f);
+    CHECK(NEAR(sndclass_gain(amb), 0.0f), "no time, no step");
+    /* a scene saves the desired gains and gives them back (the campaign script's own mutes survive it) */
+    sndclass_reset(); sndclass_set_gain("vehicle", 0.0f, 0); sndclass_update(1);
+    { float saved[SNDCLASS_COUNT]; sndclass_save(saved);
+      sndclass_set_gain("", 0.0f, 0); sndclass_update(1);
+      CHECK(NEAR(sndclass_gain(4), 0.0f), "the scene mutes everything");
+      sndclass_restore(saved, 15); sndclass_update(15);
+      CHECK(NEAR(sndclass_gain(4), 1.0f) && NEAR(sndclass_gain(SNDCLASS_VEHICLE_ENGINE), 0.0f), "back to the script's: weapons up, vehicles still muted"); }
+    sndclass_reset();
     printf("sndclass: %s\n", failed ? "FAILED" : "passed");
     return failed;
 }

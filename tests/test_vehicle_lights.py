@@ -76,12 +76,14 @@ class Wiring(unittest.TestCase):
 
     def test_colour_packing_and_lift_sign(self):
         body = function("vlight_glow_row")
-        self.assertIn("vlight_halo(c, half, rgb, level);", body)   # the SH4DER-CORE halo, not the flash-sprite quad (her ask 2026-10-29)
+        self.assertIn("vlight_light_draw(c, way > 0.0f, power, rgb);", body)
+        light = function("vlight_light_draw")   # HEADLT / TAILLT knobs (her ask 2026-10-30), the game's values by default
+        self.assertIn("vlight_halo(c, half, col, level);", light)   # the SH4DER-CORE halo, not the flash-sprite quad (her ask 2026-10-29)
         halo = function("vlight_halo")
-        self.assertIn("sh4der_bloom_disc_feather(xyz, lv, c, radius, VLIGHT_FEATHER, eye, 1.0f, VLIGHT_RIM);", halo)
+        self.assertIn("sh4der_bloom_disc_feather(xyz, lv, c, radius, vlight_feather, eye, 1.0f, rim);", halo)
         self.assertIn("sh4der_ramp_colours(rgb, 0.0f, edge, core);", halo)
         self.assertIn("pvr_prim(&sh4der_header, sizeof(sh4der_header));", halo)   # untextured, additive, depth tested, no depth write
-        self.assertIn("if (verts_left <= 12 + 3 * 3 * VLIGHT_RIM) return;", halo)   # the shared vertex budget
+        self.assertIn("if (verts_left <= 12 + 3 * 3 * rim) return;", halo)   # the shared vertex budget
         self.assertIn("verts_left = verts_left > 3 * nt ? verts_left - 3 * nt : 0;", halo)
         self.assertNotIn("glow_quad(", body)
         self.assertRegex(LEVEL, r"head_rgb\[3\] = \{ 1\.0f, 0\.93f, 0\.75f \}")   # warm white headlights
@@ -89,8 +91,8 @@ class Wiring(unittest.TestCase):
         self.assertRegex(LEVEL, r"#define VLIGHT_RIM 6"+chr(92)+"b")
         # the glow stands out of the body along the lamp's way: +1 headlights (forward), -1 taillights (backward)
         self.assertIn("vp->r[3 * k] * (p[0] + way * VLIGHT_LIFT)", body)
-        self.assertIn("const float level = power * vlight_strength(c[2], near_fade, far_fade);", body)
-        self.assertIn("if (c[2] <= near_z || c[2] >= far_fade) return;", body)
+        self.assertIn("const float level = power * vlight_strength(c[2], near_fade, far_fade) * lamp_knob(GH_LP_CAR_LV) * lamp_knob(b + o + 2) * lamp_knob(b + o + 3);", light)
+        self.assertIn("if (c[2] <= near_z || c[2] >= far_fade) return;", light)
 
     def test_every_instance_of_the_marker_name_is_drawn(self):
         """B1: vlight_glow walks the DCMD rows of the marker's name (case-insensitive) up to VLIGHT_INSTANCES, one glow row each."""

@@ -55,7 +55,7 @@ int campaign_contains(const campaign_volume_t *v, const float p[3]) {
 
 int campaign_spawn_matches(const campaign_spawn_t *spawn, uint32_t datum) {
     unsigned scope = datum >> 30, child = (datum >> 16) & 255;
-    if (scope == 3) return (datum & 0x3fff0000u) == 0 && (spawn->flags >> CAMPAIGN_SPAWN_NAMED_SHIFT) == (datum & 65535u) + 1u;   /* CAMP_AI_NAMED | object name: the one named spawn */
+    if (scope == 3) return (datum & 0x3fff0000u) == 0 && ((spawn->flags & CAMPAIGN_SPAWN_NAMED_MASK) >> CAMPAIGN_SPAWN_NAMED_SHIFT) == (datum & 65535u) + 1u;   /* CAMP_AI_NAMED | object name: the one named spawn */
     if (spawn->encounter != (datum & 65535u)) return 0;
     if (scope == 0) return 1;
     if (scope == 1) return spawn->platoon == child;
@@ -200,7 +200,7 @@ void campaign_erase_spawn(campaign_t *c, uint32_t id) {
 }
 
 int campaign_named_spawn(const campaign_t *c, uint32_t name) {
-    for (uint32_t i = 0; i < c->spawn_count; ++i) if ((c->spawns[i].flags >> CAMPAIGN_SPAWN_NAMED_SHIFT) == name + 1u) return (int)i;
+    for (uint32_t i = 0; i < c->spawn_count; ++i) if (((c->spawns[i].flags & CAMPAIGN_SPAWN_NAMED_MASK) >> CAMPAIGN_SPAWN_NAMED_SHIFT) == name + 1u) return (int)i;
     return -1;
 }
 
@@ -365,6 +365,7 @@ static int validate_expression(const campaign_t *c, uint32_t start, uint32_t cou
         const campaign_predicate_t *p=c->predicates+i;
         if (p->op > CAMP_P_LAST || !finite_float(p->value)) return 0;
         if (p->op == CAMP_P_CONV_STATUS && p->arg >= CAMPAIGN_MAX_CONVERSATIONS) return 0;
+        if (p->op == CAMP_P_CONV_HOLD && p->arg >= 2 * CAMPAIGN_MAX_CONVERSATIONS) return 0;
         if (p->op == CAMP_P_CONV_VARIANT && ((p->arg&255u) >= CAMPAIGN_MAX_CONVERSATIONS || (p->arg>>16&255u) < 1u || (p->arg>>16&255u) > 6u || (p->arg>>24))) return 0;
         if (p->op == CAMP_P_CAN_SEE && (p->arg & 0xff000000u) == CAMP_SEE_FLAG && (p->arg & 0xffffu) >= c->point_count) return 0;
         if (p->op == CAMP_P_ACTORS_VOLUME && (((uint32_t)p->value>>1)&255u) >= c->volume_count) return 0;
@@ -444,6 +445,7 @@ static float evaluate(campaign_t *c, uint32_t start, uint32_t count) {
             case CAMP_P_PLAYER_HEALTH: a=c->player_health; break;   /* unit_get_health of the player */
             case CAMP_P_OBJ_HEALTH: a=object_health(c,p->arg); break;
             case CAMP_P_CONV_STATUS: a=(float)CAMP_CONV_STATUS(c->state.conv_status[p->arg]); break;
+            case CAMP_P_CONV_HOLD: a=bit_get(c->conv_hold,p->arg) ? 1.0f : 0.0f; break;
             case CAMP_P_CONV_VARIANT: {   /* the participant's variant of this conversation, the same for each of its lines */
                 const uint32_t conv=p->arg&255u, part=p->arg>>8&255u, n=p->arg>>16&255u;
                 a=(float)(((uint32_t)(c->state.conv_status[conv]>>3)+part*3u)%n);
@@ -511,7 +513,7 @@ static int validate(campaign_t *c) {
     for (i=0; i<c->spawn_count; ++i) {
         campaign_spawn_t *s=c->spawns+i;
         if (s->id!=i || s->bsp>=CAMPAIGN_MAX_BSPS || s->encounter>=CAMPAIGN_MAX_ENCOUNTERS || s->kind>10 || s->faction>CAMPAIGN_FACTION_LAST) return 0;   /* kind: gameplay.h GP_CREW..GP_MONITOR (10); faction GP_NEUTRAL..GP_UNUSED6 */
-        if ((s->flags&~(CAMPAIGN_SPAWN_DISABLED|CAMPAIGN_SPAWN_LOD_MASK|CAMPAIGN_SPAWN_SKIP_MASK|(CAMPAIGN_SPAWN_NAMED_MAX<<CAMPAIGN_SPAWN_NAMED_SHIFT))) ||
+        if ((s->flags&~(CAMPAIGN_SPAWN_DISABLED|CAMPAIGN_SPAWN_LOD_MASK|CAMPAIGN_SPAWN_SKIP_MASK|CAMPAIGN_SPAWN_NAMED_MASK|CAMPAIGN_SPAWN_LEADER_MASK)) ||
             (s->flags&CAMPAIGN_SPAWN_LOD_MASK)==CAMPAIGN_SPAWN_LOD_MASK) return 0;
         for (j=0;j<3;++j) if (!finite_float(s->pos[j])) return 0;
         if (!finite_float(s->yaw)) return 0;
@@ -562,11 +564,11 @@ static int validate(campaign_t *c) {
                 if (in->a==CAMP_BSP && in->b>=CAMPAIGN_MAX_BSPS) return 0;   /* a script's switch_bsp */
                 if (in->a==CAMP_PLAYER && (in->c>CAMP_PLAYER_DIALOGUE_TRIGGERS || ((in->c==CAMP_PLAYER_SUSPENDED || in->c==CAMP_PLAYER_IGNORED || in->c==CAMP_PLAYER_GRENADES || in->c==CAMP_PLAYER_PREFERRED || in->c==CAMP_PLAYER_NO_DAMAGE || in->c==CAMP_PLAYER_DIALOGUE_TRIGGERS) && in->b>1) || (in->c==CAMP_PLAYER_FACING && in->b>=c->point_count) || ((in->c==CAMP_PLAYER_HUD_SHOW || in->c==CAMP_PLAYER_HUD_BLINK) && in->b>CAMP_HUD_MOTION) ||
                                            !(in->value>=0.0f) || in->value>65535.0f)) return 0;
-                if (in->a==CAMP_CAMERA && (in->c>CAMP_CAMERA_NEAR_CLIP || (in->c==CAMP_CAMERA_SKIP && in->b>1) || (in->c==CAMP_CAMERA_NEAR_CLIP && !(in->value>=0.0f && in->value<1.0f)))) return 0;
+                if (in->a==CAMP_CAMERA && (in->c>CAMP_CAMERA_DEAD || (in->c==CAMP_CAMERA_SKIP && in->b>1) || (in->c==CAMP_CAMERA_NEAR_CLIP && !(in->value>=0.0f && in->value<1.0f)))) return 0;
                 if (in->a==CAMP_SHAKE && (in->c>1 || in->b+2u>=c->global_count)) return 0;
                 if (in->a==CAMP_SCREEN && (in->c>CAMP_SCREEN_FLASH || (in->c!=CAMP_SCREEN_FLASH && in->b>65535u) || (in->c==CAMP_SCREEN_TITLE && in->value>=8192.0f) || in->value<0.0f || in->value>16777215.0f)) return 0;
-                if (in->a==CAMP_CONVERSATION && (in->b>=CAMPAIGN_MAX_CONVERSATIONS || in->c>1)) return 0;
-                if (in->a==CAMP_AI && (!(in->value>=0.0f) || in->value>=35.0f)) return 0;
+                if (in->a==CAMP_CONVERSATION && (in->b>=CAMPAIGN_MAX_CONVERSATIONS || in->c>CAMP_CONVERSATION_LINE_GATE)) return 0;
+                if (in->a==CAMP_AI && (!(in->value>=0.0f) || in->value>=36.0f)) return 0;
                 if (in->a==CAMP_AI && (in->value==(float)CAMP_AI_OP_LAND || in->value==(float)CAMP_AI_OP_TELEPORT) && (in->value==(float)CAMP_AI_OP_TELEPORT ? (in->c&0xffffu) : in->c)>=c->point_count) return 0;   /* the landing / teleport flag must exist (a teleport's high 16 bits are the unit index + 1, ai_teleport) */
                 if (in->a==CAMP_OBJECT && (in->b>=CAMPAIGN_MAX_OBJECTS || in->c>CAMP_OBJECT_DESTROY)) return 0;
                 if (in->a==CAMP_CHOREO && (in->b>=CAMPAIGN_MAX_OBJECTS || in->c>CAMP_CHOREO_PLAYER_ENTER)) return 0;
@@ -762,6 +764,7 @@ void campaign_start(campaign_t *c, unsigned difficulty) {
     uint32_t i;
     memset(&c->state,0,sizeof(c->state));
     memset(c->landing,0,sizeof(c->landing));
+    memset(c->conv_hold,0,sizeof(c->conv_hold));
     c->pending_valid=0;
     if (!c->storage) { failure(c,"Campaign not loaded"); return; }
     memcpy(c->state.globals,c->initial_globals,c->global_count*sizeof(float));
@@ -991,7 +994,7 @@ int campaign_ack(campaign_t *c, uint32_t id) {
     case CAMP_CONVERSATION:
         if (event->arg<CAMPAIGN_MAX_CONVERSATIONS) {
             if (event->aux==0) { if (CAMP_CONV_STATUS(c->state.conv_status[event->arg])!=5) c->state.conv_status[event->arg]=(uint8_t)((c->state.conv_status[event->arg]&~7u)|1u); }   /* the level may have set 5; bits 3..7: the variant seed */
-            else if (CAMP_CONV_STATUS(c->state.conv_status[event->arg])==1) c->state.conv_status[event->arg]=(uint8_t)((c->state.conv_status[event->arg]&~7u)|6u);
+            else if (event->aux==1 && CAMP_CONV_STATUS(c->state.conv_status[event->arg])==1) c->state.conv_status[event->arg]=(uint8_t)((c->state.conv_status[event->arg]&~7u)|6u);
         }
         break;
     case CAMP_HELP:
@@ -1024,7 +1027,7 @@ int campaign_ack(campaign_t *c, uint32_t id) {
                 if (i>=campaign_package_spawns(c)) continue;   /* a runtime row is made by its parent's destruction, never by ai_place (campaign.h) */
                 if (c->spawns[i].flags&CAMPAIGN_SPAWN_DISABLED) continue;   /* editor-disabled: never placed, never counted */
                 if (c->state.difficulty<4 && (c->spawns[i].flags>>(CAMPAIGN_SPAWN_SKIP_SHIFT+c->state.difficulty)&1u)) continue;   /* not placed on this difficulty (encounters.c:2205) */
-                if ((c->spawns[i].flags>>CAMPAIGN_SPAWN_NAMED_SHIFT) && (event->arg>>30)!=3) continue;   /* a named biped is made by its object_create, not by the ai_place of its encounter */
+                if ((c->spawns[i].flags&CAMPAIGN_SPAWN_NAMED_MASK) && (event->arg>>30)!=3) continue;   /* a named biped is made by its object_create, not by the ai_place of its encounter */
                 if (!bit_get(c->state.spawn_active,i) || bit_get(c->state.spawn_dead,i)) {
                     c->state.spawn_body_vitality[i]=1.0f;
                     c->state.spawn_flags[i]=0;   /* a freshly placed unit carries none of the old object flags */

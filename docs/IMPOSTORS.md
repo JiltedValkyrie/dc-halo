@@ -4,6 +4,15 @@
 > IMPOSTORS_DEPRECATED` neither bakes (`impostors`, `scripted-impostors` steps) nor stages either file on any map. Nothing was deleted: the bake scripts, `src/impostor.[ch]`, the draw
 > paths and any file already in `assets_build` stay, switched off. **What replaced them:** the model's own far MESH (ships, characters, weapons) and, for rocks, trees and plants, the XFAR cross-quads
 > and low-poly meshes (`cross_quads.pak`, `models_x.pak`; a separate system that stays). The text below is the history of the deprecated system.
+>
+> **Cutscene card rows are back (her ruling 2026-10-30).** x10's bridge shot fell from a steady 30 fps (b10) to about 19 when its editor card rows became meshes (7 fighterbombers at
+> 4,217 vertices each; confirmed on hardware with the CINEMA PERF image, FEATURE_GAPS F53). In a baked scene only (`cinema_mode`), `load_cards` reads `cutscene_cards.pak` and
+> `load_motion_cards` reads `campaign/scripted_impostors.pak`, exactly as b10 did; gameplay, FIREFIGHT, OUTPOST and the viewer stay card-free. `tools/assets/cutscene_cards.py`
+> (build step `cutscene-cards`, last of a map build, in a10's `profile-bake` group) keeps from the full bake (`impostors.pak`, never staged) only the atlases of the models a scene asks
+> for as a card: a cinematics.bin actor with a REPRESENTATION = 2 event while not hidden, and a `.pl` row whose byte 29 says card and not hidden in cutscenes. The blobs are copied byte
+> for byte; a10's 10 atlases (0.70 MB) and its clip cards (3.15 MB) are byte-equal to b10's. A map with no such row gets no pak. A row whose atlas is missing or does not fit VRAM keeps
+> its far mesh (`card_far`). Held weapons stay meshes (`CINE_HELD_CARDS 0`, her 2026-10-29 ruling). The full `impostors` bake runs only on an explicit `--only impostors`
+> (verify_build_inputs names it after a models / bitmaps change of a map that has cutscene cards).
 
 # Object impostor cards
 

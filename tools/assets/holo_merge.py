@@ -36,11 +36,11 @@ BAND_SIGN, READ_SIGN = 1.0, -1.0
 DISPLAYS = ("holo control", "holo display square", "holo display tall", "holo display wide")
 
 
-def load_layers(map_name=SOURCE_MAP):
-    """-> dict face (H, W, 4), band (h, w, 3), readout (h, w, 3) as float 0..1."""
+def load_layers(map_name=SOURCE_MAP, m=None):
+    """-> dict face (H, W, 4), band (h, w, 3), readout (h, w, 3) as float 0..1. m: an open map (else map_name is loaded)."""
     import halotags as ht
     import convert_bitmaps as cb
-    m = ht.load_map(map_name)
+    m = m or ht.load_map(map_name)
     want = {"face": FACE_PATH, "band": BAND_PATH, "readout": READ_PATH}
     out = {}
     for t in m.find("bitm"):
@@ -50,16 +50,16 @@ def load_layers(map_name=SOURCE_MAP):
                 out[k] = np.asarray(img.convert("RGBA"), dtype=np.float32) / 255.0
     missing = sorted(set(want) - set(out))
     if missing:
-        raise SystemExit(f"holo_merge: bitmaps not found in {map_name}: {missing}")
+        raise ValueError(f"holo_merge: bitmaps not found in {map_name}: {missing}")
     out["band"], out["readout"] = out["band"][..., :3], out["readout"][..., :3]
     return out
 
 
-def display_uv_boxes(map_name=SOURCE_MAP):
-    """display name -> (u0, v0, u1, v1) of its mesh in the face atlas (the part's uv bounding box; int16 uv / 32768)."""
+def display_uv_boxes(map_name=SOURCE_MAP, m=None):
+    """display name -> (u0, v0, u1, v1) of its mesh in the face atlas (the part's uv bounding box; int16 uv / 32768), for the display types the map holds."""
     import halotags as ht
     import convert_models as cm
-    m = ht.load_map(map_name)
+    m = m or ht.load_map(map_name)
     boxes = {}
     for name in DISPLAYS:
         path = BS.join(["levels", "b30", "devices", "interior tech objects", name, name])
@@ -185,6 +185,40 @@ def make_renders(out_dir, map_name=SOURCE_MAP, scale=2):
     (out / "README.txt").write_text(README, encoding="utf-8")
     return written
 
+
+
+# ---- the game's flipbooks (her pick 2026-10-30 from comparison_chart.png): look A (band frozen at t = 0, the readout cycling), half size, square (the PVR mips only square
+# textures), 8 frames of the readout's 0.25 s cycle; the game shows 4 of them (every second) or all 8 by its VRAM headroom (src/level.c holo_flip). ----
+FLIP_TYPES = DISPLAYS                    # type index = position: 0 holo control, 1 display square, 2 display tall, 3 display wide (src/level.c HOLO_FLIP_TYPES)
+FLIP_FRAMES = 8
+FLIP_DATA_INDEX = 0x60                   # bitmaps.pak data index of type t frame f under the face atlas tag: 0x60 + t * 8 + f (src/level.c HOLO_FLIP_DATA_INDEX)
+FLIP_GROW = 0.01                         # the crop margin round the display's uv box (crop)
+
+
+def flip_box_px(box, w=512, h=512):
+    """The display's area of the face atlas in pixels (x0, y0, x1, y1), exactly as crop() takes it; src/level.c holo_flip_box holds the same numbers (test_holo_flip)."""
+    u0, v0, u1, v1 = box
+    x0, x1 = int(max(0, (u0 - FLIP_GROW) * w)), int(min(w, np.ceil((u1 + FLIP_GROW) * w)))
+    y0, y1 = int(max(0, (v0 - FLIP_GROW) * h)), int(min(h, np.ceil((v1 + FLIP_GROW) * h)))
+    return x0, y0, x1, y1
+
+
+def flip_side(box_px):
+    """Half of the power of two that holds the area's longer side, square."""
+    x0, y0, x1, y1 = box_px
+    return max(8, pow2(max(x1 - x0, y1 - y0)) // 2)
+
+
+def flip_frames(layers, box, frames=FLIP_FRAMES):
+    """[PIL RGBA side x side] of one display type: the exact combiner (band at t = 0, readout at k / frames of its period), its atlas area stretched to the square."""
+    from PIL import Image
+    side = flip_side(flip_box_px(box))
+    out = []
+    for k in range(frames):
+        arr = crop(render(layers, 0.0, read_t=k * READ_PERIOD / frames), box, FLIP_GROW)
+        im = Image.fromarray((np.clip(arr, 0, 1) * 255 + 0.5).astype(np.uint8), "RGB").resize((side, side), Image.BILINEAR)
+        out.append(im.convert("RGBA"))
+    return out
 
 
 # VQ bytes of one texture (2 bits a pixel of index data, 1/3 more for the mips, a 2 KB codebook): the VRAM a merged display texture would take

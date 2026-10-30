@@ -15,16 +15,16 @@ class HoloDisplay(unittest.TestCase):
     def test_full_level_and_name_rule(self):
         self.assertRegex(LEVEL, r"#define HOLO_SCREEN_GLOW 1\.0f")
         self.assertRegex(LEVEL, r"#define SCREEN_GLOW 0\.58f")                       # the other screens keep their ruling
-        self.assertIn("else if (draw_unlit) fr = fg = fb = brightness * (draw_holo_screen ? HOLO_SCREEN_GLOW : SCREEN_GLOW);", LEVEL)
+        self.assertIn("else if (draw_unlit) fr = fg = fb = brightness * (draw_holo_screen ? HOLO_SCREEN_GLOW * holo_knob(GH_HL_GLOW) * (holo_knob(GH_HL_BASE) > 0.5f ? 1.0f : 0.0f) : SCREEN_GLOW);", LEVEL)
         i = LEVEL.index("static int shader_is_holo(")
         fn = LEVEL[i:LEVEL.index(chr(10) + "}" + chr(10), i)]
         self.assertIn('strstr(name, "holo control")', fn)
         self.assertIn('!strstr(name, "ring")', fn)   # the rings and halos keep their levels
 
     def test_set_before_the_part_and_cleared_after(self):
-        self.assertIn("draw_holo_screen = draw_unlit && !cinema_mode && shader_is_holo(m, shader);", LEVEL)
+        self.assertIn("draw_holo_screen = (draw_unlit && !cinema_mode && shader_is_holo(m, shader)) || viewer_holo;", LEVEL)   # gameplay only; the viewer's holo entry too
         self.assertIn("draw_unlit = 0; draw_holo_screen = 0;", LEVEL)
-        self.assertLess(LEVEL.index("draw_holo_screen = draw_unlit && !cinema_mode && shader_is_holo("), LEVEL.index("draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL);"))
+        self.assertLess(LEVEL.index("draw_holo_screen = (draw_unlit && !cinema_mode && shader_is_holo("), LEVEL.index("draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL);"))
 
     def test_layers_play_without_a_device(self):
         self.assertIn("(texanim_device_driven(&m->ta_hdr) || draw_holo_screen))", LEVEL)

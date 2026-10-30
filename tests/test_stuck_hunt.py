@@ -12,7 +12,7 @@ class Pins(unittest.TestCase):
             self.assertIn("static void %s(" % name, text)
         block = text.split("/* ---- STUCK hunt")[1].split("static void apply_scripted_objects(void) {")[0]
         self.assertGreaterEqual(block.count("if (show_stats < 2"), 5, "every watcher returns unless DEBUG INFO is VERBOSE or more")
-        self.assertIn("stuck_watch_player(before,feet,move,dt,crouch);", text)
+        self.assertIn("stuck_watch_player(before,feet,piece_move,piece_dt,crouch);", text)   # player_walk_bip walks a long frame in 30 Hz pieces; the log is per piece
         self.assertIn("    stuck_watch_actors();", text)
         self.assertIn("stuck_watch_doors();", text)
         self.assertIn("stuck_watch_placements();", text)

@@ -1,0 +1,3 @@
+newmtl c_storage
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/c_storage_1703.png

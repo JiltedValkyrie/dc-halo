@@ -433,9 +433,9 @@ class ExplicitProfileBakeTests(unittest.TestCase):
 
     def test_profile_bake_group_has_the_explicit_order(self):
         self.assertEqual(self.builder.expand_steps(["profile-bake"]),
-                         ["custom-models", "preferred-models", "campaign-runtime", "placements", "cinematics"])   # scripted-impostors is deprecated (2026-10-29): not in the group
+                         ["custom-models", "preferred-models", "campaign-runtime", "placements", "cinematics", "scripted-impostors", "cutscene-cards"])   # the scenes' clip and static cards (her ruling 2026-10-30)
         self.assertEqual(self.builder.expand_steps(["cinematics", "profile-bake", "sfx"]),
-                         ["cinematics", "custom-models", "preferred-models", "campaign-runtime", "placements", "sfx"])
+                         ["cinematics", "custom-models", "preferred-models", "campaign-runtime", "placements", "scripted-impostors", "cutscene-cards", "sfx"])
         # imported actors are appended after the converters that build the files and before everything that reads models.json
         order = list(self.builder.A10_STEPS)
         for before in ("models", "bitmaps", "anims", "tags", "impostors"):
@@ -493,8 +493,8 @@ class ExplicitProfileBakeTests(unittest.TestCase):
             self.assertEqual(ran, [])
             staged = {str(p.relative_to(disc / "a10")).replace("\\", "/") for p in (disc / "a10").rglob("*") if p.is_file()}
             self.assertTrue({"models.pak", "bsp/a10a.pl", "bsp/a10a.dcb", "campaign/cinematics.bin"} <= staged, staged)
-            self.assertNotIn("impostors.pak", staged)   # DEPRECATED 2026-10-29: never staged
-            self.assertNotIn("campaign/scripted_impostors.pak", staged)
+            self.assertNotIn("impostors.pak", staged)   # DEPRECATED 2026-10-29: the full bake is never staged
+            self.assertIn("campaign/scripted_impostors.pak", staged)   # the scenes' clip cards are (her ruling 2026-10-30)
             self.assertNotIn("placements.json", staged)   # host-only editor database stays off the disc
             on_disc = [p for p in disc.rglob("*") if p.is_file()]
             self.assertFalse([p for p in on_disc if p.suffix in (".json", ".png", ".obj", ".md", ".txt")])   # PC only

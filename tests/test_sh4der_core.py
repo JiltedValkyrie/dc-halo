@@ -389,7 +389,7 @@ class ClientTests(unittest.TestCase):
         self.assertIn("const float *h = sh4der_knobs();", now)   # her tuned sword in the game, the live sliders in the viewer
         knobs = self.level[self.level.index("static const float *sh4der_knobs(void) {"):]
         knobs = knobs[:knobs.index("\n}\n")]
-        self.assertIn("if (gallery_on) return gallery_halo;", knobs)
+        self.assertIn("if (tuners_live()) return gallery_halo;", knobs)   # the viewer, or the game in DEBUG INFO after a visit
         self.assertIn("if (!sh4der_tuning_ready) { gallery_halo_defaults(sh4der_tuning); sh4der_tuning_ready = 1; }", knobs)   # never read unfilled
         self.assertNotIn("sh4der_tuning[", self.level[self.level.index("static uint32_t sh4der_tick(void) {"):][:400])   # the tick reads the knobs, not the raw array
         ramp = self.level[self.level.index("static void sh4der_ramp_of("):]

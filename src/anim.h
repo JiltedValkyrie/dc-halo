@@ -71,6 +71,8 @@ int anim_stance_find_air(const void *blob, size_t size, const char *label, size_
 /* 'DCMA': the stand seat's OpenCE mouth-aperture overlay, as a DCN2 index. */
 #define ANIM_MOUTH_KEY 0x60000000u
 int anim_mouth_find(const void *blob, size_t size, int16_t *mouth);
+/* The same blob's emotion overlay (the spare word, DCN2 index + 1; 0 and a10's blob: none): the stand seat's emotions clip, whose frame is the emotion index (units.c:11390-11420). -1 none. */
+int anim_emotion_find(const void *blob, size_t size, int16_t *emotion);
 /* 'DCDV' (convert_anims.py, anims.pak key ANIM_DEVICE_KEY | antr tag): a machine graph's device animations (antr devices[0]) as DCN2
  * indices, -1 none: `position` (overlay on the position) and `power` (overlay on power).  0 found, -1 absent or malformed. */
 #define ANIM_DEVICE_KEY 0x20000000u

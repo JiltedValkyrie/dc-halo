@@ -94,7 +94,7 @@ class PlayerDeathWiring(unittest.TestCase):
         self.assertIn("deadcam_update(&dead_cam, dt, at, world_trace, NULL, &dead_view)", frame)
         self.assertIn("-0.02f", frame)
         self.assertIn("model_node_bind(m, 0, &bind)", frame)
-        self.assertIn("if(campaign_mode) dead_camera_frame(dt);", source)
+        self.assertIn("if(campaign_mode) { dead_camera_frame(dt); script_dead_camera_frame(dt); }", source)   # the player's dead camera, then camera_set_dead's
 
     def test_a_dead_player_is_in_no_volume_and_triggers_no_transition(self):
         source = level_source()
@@ -149,7 +149,8 @@ class PlayerDeathWiring(unittest.TestCase):
     def test_render_swaps_in_the_dead_view(self):
         render = function(level_source(), "render")
         self.assertIn("dead_view_on && campaign_mode", render)
-        self.assertIn("dead_view.eye", render)
+        self.assertIn("&dead_view : NULL;", render)   # the player's dead camera is one of the two views the swap draws (the other is camera_set_dead's sdead_view)
+        self.assertIn("memcpy(cam,dv->eye,sizeof(cam));", render)
         self.assertIn("camera_roll=shz_atan2f(", render)   # the eased up vector is carried as set_camera's roll
         self.assertIn("render_world();", render)
         self.assertIn("set_camera();", render)

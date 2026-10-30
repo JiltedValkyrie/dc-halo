@@ -37,6 +37,7 @@ import sky_clouds as sc  # noqa: E402  (the sky cloud composites)
 import pvr_bump
 
 MAP_ID = "a10"        # set by main(); the map whose import_3d texture overrides apply
+BS_LILY = "\\lily top (baked)"   # bitmaps.json name suffix of a lily quad's baked bitmap (lily_quads.py; no tag behind it)
 USE_IMPORT = True     # --no-import clears it
 
 FMT_1555, FMT_565, FMT_4444 = 0, 1, 2
@@ -69,7 +70,8 @@ HIRES_BITMAPS = {
 # a 512x256 or 256x256 one -> 256). A side over TEXCAP_MAX_SIDE carries F_KEEP512 so src/texcap.h lets it through; the Performance actor cap (128) and the
 # load's FIT shrink under VRAM pressure still apply. Keyes' and Johnson's _multi, eyes, decal and 128 px face maps are not here (no larger source).
 HIRES512_BITMAPS = {
-    "characters\\monitor\\bitmaps\\monitor_base",   # 343 Guilty Spark (c10, c20), 512x512: stays 512 (her ruling 2026-10-30); Keyes, Johnson, the flood captain and the a10 command display went back to the default size (the 512 VQ looked blocky, frame drops)
+    "levels\\a10\\devices\\command display\\bitmaps\\command display",   # the a10 bridge command display, 512x512 source: 512 in cutscenes and gameplay (her final word 2026-10-30)
+    "characters\\monitor\\bitmaps\\monitor_base",   # 343 Guilty Spark (c10, c20), 512x512: stays 512 (her ruling 2026-10-30); Keyes, Johnson and the flood captain went back to the default size (the 512 VQ looked blocky, frame drops)
 }
 HIRES512_SIDE = 512
 F_KEEP512 = 8   # src/texcap.h TEXCAP_F_KEEP512
@@ -1118,6 +1120,21 @@ def hero512_entry(m, tag, floor_side=0):
     return e["ow"], e["oh"], e["side"], 0, e["fmt"], e["flags"], e["mips"], e["blob"]
 
 
+HOLO_FACE_PATH = chr(92).join(["levels", "b30", "devices", "interior tech objects", "holo control", "bitmaps", "holo control"])   # holo_merge.FACE_PATH
+HOLO_FLIP_DATA_INDEX = 0x60   # holo_merge.FLIP_DATA_INDEX, src/level.c HOLO_FLIP_DATA_INDEX
+
+
+def holo_flip_entries(m):
+    """[(type index, [8 PIL frames])] for each holo display type whose model the map holds (holo_merge.flip_frames); [] when the map has no holo control shader's bitmaps."""
+    import holo_merge as hm
+    try:
+        layers = hm.load_layers(m=m)
+    except ValueError:
+        return []
+    boxes = hm.display_uv_boxes(m=m)
+    return [(i, hm.flip_frames(layers, boxes[name])) for i, name in enumerate(hm.FLIP_TYPES) if name in boxes]
+
+
 def sheen_mask_entry(tag):
     """The derived ring sheen mask of a bitmap tag (ring_sheen.py): grey RGB565, square, mipmapped (the ring tiles six times in x10), VQ.
     -> (ow, oh, side, height, fmt, flags, mips, blob) or None."""
@@ -1399,8 +1416,31 @@ def main(argv):
                 rows.append((t.index, data_index, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
                 blobs += blob
                 info.setdefault("sky_composites", []).append({"data index": data_index, "mask": mask.path, "scale": scale, "side": side, "bytes": len(blob)})
+        if t.path == HOLO_FACE_PATH:   # the holo displays' flipbooks (holo_merge.py, her pick 2026-10-30): 8 frames a placed display type, under the face atlas tag
+            for type_index, frames in holo_flip_entries(m):
+                for f, img in enumerate(frames):
+                    levels = mip_chain(img, img.width)
+                    blob = vq_encode([pack_pixels(np.asarray(lv), FMT_565) for lv in levels], FMT_565, None, VQ_KMEANS_ITERS)
+                    while len(blobs) % 32:
+                        blobs.append(0)
+                    rows.append((t.index, HOLO_FLIP_DATA_INDEX + type_index * 8 + f, len(blobs), len(blob), img.width, img.height, img.width, 0, FMT_565, F_TWIDDLE | F_MIPS | F_VQ, len(levels)))
+                    blobs += blob
+                    info.setdefault("holo_flip", []).append({"data index": HOLO_FLIP_DATA_INDEX + type_index * 8 + f, "type": type_index, "frame": f, "side": img.width, "bytes": len(blob)})
         if n % 50 == 0:
             print(f"  {n}/{len(tags)}  pak so far {len(blobs) / 1048576:.2f} MB")
+    if only is None and not only_bumps and "--limit" not in argv and USE_IMPORT:   # the lily quads' baked top-down bitmaps (lily_quads.py), each under its own bake tag
+        import lily_quads as lq
+        for btag, (ow, oh, side, height, fmt, flags, mips, blob), info, img in lq.bitmap_entries(m, name):
+            while len(blobs) % 32:
+                blobs.append(0)
+            rows.append((btag, 0, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
+            blobs += blob
+            infos.append(dict(tag=btag, name=info["name"] + BS_LILY, type="2d textures", usage="default", sequences=[], lily_quad=info,
+                              data=[dict(w=ow, h=oh, format="a1r5g5b5 (baked)", side=side, fmt=fmt, flags=flags, mips=mips, bytes=len(blob), cat="default")]))
+            print(f"  lily quad {info['name'][-40:]}: {side} px, {len(blob)} bytes (bitmap tag {btag})")
+            if preview:
+                (out / "preview").mkdir(exist_ok=True)
+                img.save(out / "preview" / f"lily_{btag}_{info['name'].rsplit(chr(92), 1)[-1]}.png")
     if only_bumps:
         if any("error" in i for i in infos):
             raise ValueError("native bump conversion failed; archive unchanged")

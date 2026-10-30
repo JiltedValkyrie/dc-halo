@@ -90,12 +90,12 @@ class RenumberTests(unittest.TestCase):
 
     def test_catalog_is_the_viewer_table(self):
         cat = bg.catalog()
-        self.assertEqual(len(cat), 64)   # the 58 + the Halo 2 Chief egg (a blank last row of HEROES, 66's entry) + the three OUTPOST female marines and the two female Spartans (HUMANS, her asks 2026-10-25)
+        self.assertEqual(len(cat), 68)   # the 58 + the Halo 2 Chief egg (a blank last row of HEROES, 66's entry) + the three OUTPOST female marines and the two female Spartans (HUMANS, her asks 2026-10-25) + the four b30 holo displays (PROPS, 2026-10-30)
         ready = [e["label"] for e in cat if (e["label"] in bg.READY or e["tab"] in bg.READY_TABS) and e["label"] not in bg.DEFERRED]
-        self.assertEqual(len(ready), 64)   # 23 characters + the ring (G1b), 10 vehicles (G1c), 13 weapons and 11 props (G1d): the whole catalog
+        self.assertEqual(len(ready), 68)   # 23 characters + the ring (G1b), 10 vehicles (G1c), 13 weapons and 15 props (G1d, + the holo displays): the whole catalog
         self.assertEqual(sum(1 for e in cat if e["tab"] == "VEHICLES" and e["label"] in ready), 10)
-        self.assertEqual([e["index"] for e in cat], list(range(64)))
-        self.assertEqual([e["index"] for e in cat if e["tag"] in bg.BODY_VIEWS], [59, 60, 61, 62, 63])   # last: no index before them moves
+        self.assertEqual([e["index"] for e in cat], list(range(68)))
+        self.assertEqual([e["index"] for e in cat if e["tag"] in bg.BODY_VIEWS], [63, 64, 65, 66, 67])   # last: no index before them moves
         self.assertIn("CORTANA", [e["label"] for e in cat])
         self.assertIn("CORTANA", bg.PACKAGES)
 

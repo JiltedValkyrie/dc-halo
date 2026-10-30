@@ -33,25 +33,26 @@ class NoAutoCards(unittest.TestCase):
         self.assertIn("else if (ship && mode == IMPOSTOR_DRAW_NONE && !m->card_mem && verts_left > floor + 60)", models)
 
     def test_cutscene_held_weapons_are_meshes(self):
-        self.assertIn("#define CINE_HELD_CARDS 0", LEVEL)
+        self.assertIn("#define CINE_HELD_CARDS 1", LEVEL)   # her ruling 2026-10-30: x10 = b10, held guns are cards again in a baked scene (cine_held_card_test is cinema only)
         self.assertIn("if (!CINE_HELD_CARDS) return 0;", body("static int cine_held_card_test("))
 
     def test_impostors_are_deprecated_and_never_opened(self):
         # her ruling 2026-10-29: no impostors.pak / scripted_impostors.pak read in the load path, cutscene editor cards fall back to the mesh (NO_PAK degrade)
         self.assertIn("#define IMPOSTORS_DEPRECATED 1", LEVEL)
-        self.assertIn('FILE *f = IMPOSTORS_DEPRECATED ? NULL : fopen(map_file("impostors.pak"), "rb");', body("static void load_cards(void) {"))
+        # her ruling 2026-10-30: a baked scene's card rows read their atlases again (cutscene_cards.pak, the clip cards); gameplay never opens a card pak
+        self.assertIn('FILE *f = IMPOSTORS_DEPRECATED && !cinema_mode ? NULL : fopen(map_file(IMPOSTORS_DEPRECATED ? "cutscene_cards.pak" : "impostors.pak"), "rb");', body("static void load_cards(void) {"))
         motion = body("static void load_motion_cards(void) {")
-        self.assertLess(motion.index("if (IMPOSTORS_DEPRECATED) return;"), motion.index('fopen(map_file("campaign/scripted_impostors.pak")'))
+        self.assertLess(motion.index("if (IMPOSTORS_DEPRECATED && !cinema_mode) return;"), motion.index('fopen(map_file("campaign/scripted_impostors.pak")'))
         import re
-        opens = re.findall(r'fopen\(map_file\("[^"]*impostors\.pak"\)', LEVEL)
+        opens = re.findall(r'fopen\(map_file\([^;]*impostors\.pak"', LEVEL)
         self.assertEqual(len(opens), 2)   # the two guarded opens above are the only ones in the whole file
 
     def test_build_neither_bakes_nor_stages_impostors(self):
         bm = (Path(__file__).resolve().parents[1] / "tools/assets/build_map.py").read_text(encoding="utf-8")
         self.assertIn("IMPOSTORS_DEPRECATED = True", bm)
-        self.assertIn("if IMPOSTORS_DEPRECATED and step in IMPOSTOR_STEPS:", bm)
-        self.assertNotIn('"impostors.pak", ', bm)
-        self.assertNotIn('"scripted_impostors.pak"', bm)
+        self.assertIn("if IMPOSTORS_DEPRECATED and step in IMPOSTOR_STEPS and not (only and step in only):", bm)   # the full bake: explicit --only only
+        self.assertNotIn('"impostors.pak", ', bm)   # never staged
+        self.assertIn('"scripted_impostors.pak"', bm)   # the scenes' clip cards are staged again (her ruling 2026-10-30)
 
     def test_cross_quads_stay(self):
         self.assertIn("static void xfar_load_cross_quads(void) {", LEVEL)

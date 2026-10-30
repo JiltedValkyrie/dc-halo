@@ -1358,3 +1358,14 @@ Steps that fit, before (the lines-off table above) and after the pinning: a10 22
 can play there stays; `footstep.c footstep_preload` reads "footsteps_2" .. "footsteps_16" as well). Measured: it frees AICA in the BSPs that are not the binding one (b40 313 -> 182 KB in 9 of 13 BSPs, c10 interiors 331 -> 163,
 d20 exterior 307 -> 255, a50 236 -> 153-170, d40 terrain 391 -> 337) but the worst BSP of every tight map (a30_b, b40_a/b/c, c40_a/b/c, a10) holds every material, so no quality step of any map is recovered. Kept for a
 later reason to need the room in those BSPs; all ten maps are baked in the single-block state. The vehicle loop blocks (`vehl*`, only the BSPs that place the vehicle) and the ambient loops (`ambl*`, only the BSP's sound scenery) are already per BSP.
+
+### Rarely heard permutations cut on a30, b40, c40 (her ruling 2026-10-30, AICA RAM)
+
+`tools/assets/sfx_areas.py cut_permutations`: on the maps of `PERM_CUT_MAPS` a sound of the impact / detonation / weapon fire classes keeps its first 3 permutations and drops the rest; every distinct sound stays (OpenCE plays a random permutation of all of them, sound_definitions.c sound_definition_next_permutation: the dropped ones are variants of the same sound). Never dialogue, music, HUD, device or ambience. Every PLAY_MODE (AICA is a hardware limit). The full list (map, class, sound, kept / dropped, KB): [docs/AUDIO_PERM_CUTS.md](AUDIO_PERM_CUTS.md).
+
+| map | sounds cut | permutations dropped | KB (sfx pak) | quality steps (of 22) before -> after | steps gained / lost |
+|---|---|---|---|---|---|
+| a30 | 60 | 185 | 949 | 9 -> 12 | + first person damage, weapon ready, weapon charge (class A rates) |
+| b40 | 67 | 205 | 1125 | 9 -> 11 | + first person damage, weapon ready, weapon charge; - weapon empty |
+| c40 | 72 | 234 | 1560 | 9 -> 10 | + first person damage, projectile detonation, weapon ready; - weapon empty, weapon idle |
+| c10 | tried, not cut | | | 13 -> 12 with the cut | the greedy plan took weapon reload A for weapon overheat + weapon charge: no gain, left uncut |

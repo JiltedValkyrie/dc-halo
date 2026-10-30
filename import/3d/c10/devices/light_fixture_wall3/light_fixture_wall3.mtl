@@ -1,0 +1,11 @@
+newmtl light_frame
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/light_fixtures_1756.png
+
+newmtl area_lights
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/lights_strip1_1808.png
+
+newmtl light_fixture_vol
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/light_fixture_vol_2641.png

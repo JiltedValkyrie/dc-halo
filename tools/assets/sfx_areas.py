@@ -400,6 +400,31 @@ def split_tags(glob, script, per_bsp, exclude=frozenset()):
     return common, script, {k: v - exclude - common - script for k, v in per_bsp.items()}
 
 
+# Her ruling 2026-10-30 (AICA RAM: regain quality steps on the tight maps without losing a sound): on these maps a sound of these classes keeps its first PERM_KEEP permutations
+# (the manifest's order, OpenCE's own permutation order) and drops the rest; every distinct sound stays. OpenCE plays a random permutation of all of them
+# (sound_definitions.c sound_definition_next_permutation): the dropped ones are variants of the same sound. Never dialogue, music, HUD, device or ambience sounds. Hardware
+# limit (AICA RAM), so every PLAY_MODE. The cuts are written to sfx/perm_cuts.json and listed in docs/AUDIO_PERM_CUTS.md (tools/assets/sfx_areas.py --perm-cuts-doc).
+PERM_CUT_MAPS = {"a30": 3, "b40": 3, "c40": 3}     # map -> permutations kept (c10 tried 2026-10-30: 13 -> 12 steps, so not cut there)
+PERM_CUT_CLASSES = {0: "projectile impact", 1: "projectile detonation", 4: "weapon fire", 13: "object impacts", 14: "particle impacts", 15: "slow particle impacts"}
+
+
+def cut_permutations(name, by_tag):
+    """Drop the permutations past PERM_CUT_MAPS[name] of the PERM_CUT_CLASSES sounds from by_tag (in place). -> [{tag, sound, class, kept, dropped, bytes}]."""
+    keep = PERM_CUT_MAPS.get(name)
+    cuts = []
+    if not keep:
+        return cuts
+    for tag, rows in by_tag.items():
+        cls = rows[0].get("cls") if rows else None
+        if cls not in PERM_CUT_CLASSES or len(rows) <= keep:
+            continue
+        rows.sort(key=lambda r: r["perm"])
+        dropped = rows[keep:]
+        del rows[keep:]
+        cuts.append(dict(tag=tag, sound=rows[0].get("sound", ""), cls=PERM_CUT_CLASSES[cls], kept=keep, dropped=len(dropped), bytes=sum(r["size"] for r in dropped)))
+    return sorted(cuts, key=lambda c: -c["bytes"])
+
+
 def runtime_report(groups, areas, play, resident_tags, budget, size_of=None, metas=None, perm_caps=None, area_tags=None):
     """Per area: bytes the runtime keeps resident = the play blocks of the area + the `resident` tags (common, script and the
     area's own group). {area: {"play", "pinned", "total"}}; the caller fails the build for an area above `budget`.
@@ -560,6 +585,7 @@ def main(argv):
             row = dict(e)
             row["gain"] = float(e.get("gain", 1.0)) * gain_modifier(e["tag"])
             by_tag.setdefault(e["tag"], []).append(row)
+    perm_cuts = cut_permutations(name, by_tag)   # her ruling 2026-10-30: the rarely heard extra permutations of impact / weapon / detonation sounds on the tight maps
 
     m = ht.load_map(name)
     reach = Reach(m)
@@ -721,6 +747,7 @@ def main(argv):
                    applied=plan["applied"], skipped=plan["skipped"], sfx_pak_bytes=len(sfx_bin), pinned_tags=len(resident_tags))
     report["sfx_quality"] = quality
     (sfx_dir / sfxq.QUALITY_FILE).write_text(json.dumps(quality, indent=1), encoding="utf-8")
+    (sfx_dir / "perm_cuts.json").write_text(json.dumps({"map": name, "kept": PERM_CUT_MAPS.get(name), "steps": len(plan["applied"]), "cuts": perm_cuts}, indent=1), encoding="utf-8")   # PC only (docs/AUDIO_PERM_CUTS.md)
     report["play_blocks"] = [dict(b, bytes=play.block_bytes(b)) for b in play.blocks]
     write_index(sfx_dir / "sfx_index.bin", groups, preload, areas, play.blocks)
     (sfx_dir / "sfx_areas.json").write_text(json.dumps({"report": report, "groups": groups, "preload": preload, "unassigned": unassigned}, indent=1))

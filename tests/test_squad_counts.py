@@ -26,7 +26,7 @@ def placed(package):
     out = [0, 0, 0, 0]
     for row in package["spawns"]:
         flags = row[-1]
-        if flags >> cc.SPAWN_NAMED_SHIFT:
+        if (flags >> cc.SPAWN_NAMED_SHIFT) & 1023:   # bits 8..17 (18-19: the marine leader)
             continue
         for d in range(4):
             if not flags >> (cc.SPAWN_SKIP_SHIFT + d) & 1:

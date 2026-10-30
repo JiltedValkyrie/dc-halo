@@ -8,8 +8,8 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 | status | statements |
 | --- | ---: |
-| CONFIRMED | 74 |
-| DEPARTURE | 4 |
+| CONFIRMED | 73 |
+| DEPARTURE | 5 |
 | MISSING | 1 |
 
 Missing, by function: `ai_command_list_by_unit` x1
@@ -34,7 +34,7 @@ Missing, by function: `ai_command_list_by_unit` x1
 | 15 | 0:00.5 | cutscene_extraction | `(object_beautify chief true)` | hs/hs.c:6678 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
 | 15 | 0:00.5 | cutscene_extraction | `(object_pvs_activate monitor_cine)` | hs/hs.c:6766 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
 | 15 | 0:00.5 | cutscene_extraction | `(object_set_scale chief 0.10000000149011612 0)` | hs/hs.c:6588 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
-| 15 | 0:00.5 | cutscene_extraction | `(objects_attach chief_extraction "right hand" rifle "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
+| 15 | 0:00.5 | cutscene_extraction | `(objects_attach chief_extraction "right hand" rifle "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | DEPARTURE | a weapon model attached to a character other than Cortana and the captain is drawn as its impostor card at the hand marker, not as the 3D object (user ruling 2026-10-22, the gameplay held weapon path: level.c capture_cine_held -> draw_held_cards) |
 | 15 | 0:00.5 | cutscene_extraction | `(object_teleport monitor_cine monitor_teleport_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
 | 15 | 0:00.5 | cutscene_extraction | `(camera_set chief_teleport_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
 | 15 | 0:00.5 | cutscene_extraction | `(camera_set chief_teleport_1b 60)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
@@ -50,7 +50,7 @@ Missing, by function: `ai_command_list_by_unit` x1
 | 30 | 0:01.0 | cutscene_extraction | `(sleep 90)` | hs/hs.c:5767 | - | CONFIRMED | waits 90 ticks (hs_runtime.c sleep: the scene clock) |
 | 120 | 0:04.0 | cutscene_extraction | `(camera_set monitor_close_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
 | 120 | 0:04.0 | cutscene_extraction | `(camera_set monitor_close_1b 180)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 120 | 0:04.0 | cutscene_extraction | `(sound_impulse_start c10_extract_010_monitor monitor_cine 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SFX, SOUND_STOP | CONFIRMED |  |
+| 120 | 0:04.0 | cutscene_extraction | `(sound_impulse_start c10_extract_010_monitor monitor_cine 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
 | 120 | 0:04.0 | cutscene_extraction | `(print "monitor: greetings. i am the monitor of installation zero four. i am 342 guilty spark.")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
 | 120 | 0:04.0 | cutscene_extraction | `(sleep (- (sound_impulse_time c10_extract_010_monitor) 30.0))` | hs/hs.c:5767 | - | CONFIRMED | waits 165 ticks (hs_runtime.c sleep: the scene clock) |
 | 285 | 0:09.5 | cutscene_extraction | `(object_teleport chief_extraction chief_stand_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
@@ -59,16 +59,16 @@ Missing, by function: `ai_command_list_by_unit` x1
 | 315 | 0:10.5 | cutscene_extraction | `(camera_set chief_rev_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
 | 315 | 0:10.5 | cutscene_extraction | `(camera_set chief_rev_1b 200)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
 | 315 | 0:10.5 | cutscene_extraction | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
-| 345 | 0:11.5 | cutscene_extraction | `(sound_impulse_start c10_extract_020_monitor monitor_cine 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SFX, SOUND_STOP | CONFIRMED |  |
+| 345 | 0:11.5 | cutscene_extraction | `(sound_impulse_start c10_extract_020_monitor monitor_cine 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
 | 345 | 0:11.5 | cutscene_extraction | `(print "monitor: unfortunate. someone has released the flood. it will be necessary for us to activate the i...` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
 | 345 | 0:11.5 | cutscene_extraction | `(sleep (sound_impulse_time c10_extract_020_monitor))` | hs/hs.c:5767 | - | CONFIRMED | waits 48 ticks (hs_runtime.c sleep: the scene clock) |
 | 393 | 0:13.1 | cutscene_extraction | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
 | 423 | 0:14.1 | cutscene_extraction | `(camera_set nature_of_flood_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
 | 423 | 0:14.1 | cutscene_extraction | `(camera_set nature_of_flood_1b 180)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
-| 423 | 0:14.1 | cutscene_extraction | `(sound_impulse_start c10_extract_030_monitor monitor_cine 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SFX, SOUND_STOP | CONFIRMED |  |
+| 423 | 0:14.1 | cutscene_extraction | `(sound_impulse_start c10_extract_030_monitor monitor_cine 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
 | 423 | 0:14.1 | cutscene_extraction | `(print "monitor: it is the nature of the flood to spread. my function is to prevent it from leaving this in...` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
 | 423 | 0:14.1 | cutscene_extraction | `(sleep (sound_impulse_time c10_extract_030_monitor))` | hs/hs.c:5767 | - | CONFIRMED | waits 177 ticks (hs_runtime.c sleep: the scene clock) |
-| 600 | 0:20.0 | cutscene_extraction | `(sound_impulse_start c10_extract_040_monitor monitor_cine 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SFX, SOUND_STOP | CONFIRMED |  |
+| 600 | 0:20.0 | cutscene_extraction | `(sound_impulse_start c10_extract_040_monitor monitor_cine 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
 | 600 | 0:20.0 | cutscene_extraction | `(print "monitor: come. this way.")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
 | 600 | 0:20.0 | cutscene_extraction | `(sleep (sound_impulse_time c10_extract_040_monitor))` | hs/hs.c:5767 | - | CONFIRMED | waits 42 ticks (hs_runtime.c sleep: the scene clock) |
 | 642 | 0:21.4 | cutscene_extraction | `(camera_set two_shot_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
@@ -92,7 +92,7 @@ Missing, by function: `ai_command_list_by_unit` x1
 | 717 | 0:23.9 | cutscene_extraction | `(object_destroy chief_extraction)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
 | 717 | 0:23.9 | cutscene_extraction | `(object_destroy monitor_cine)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
 | 717 | 0:23.9 | cutscene_extraction | `(sleep 60)` | hs/hs.c:5767 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
-| 777 | 0:25.9 | cutscene_extraction | `(sound_impulse_start c10_extract_050_pilot <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SFX, SOUND_STOP | CONFIRMED |  |
+| 777 | 0:25.9 | cutscene_extraction | `(sound_impulse_start c10_extract_050_pilot <type=37,raw=0xffffffff> 1.0)` | hs/hs.c:10518 scripted_sound_new_evaluate | SOUND, SOUND_STOP | CONFIRMED |  |
 | 777 | 0:25.9 | cutscene_extraction | `(print "pilot: [radio] chief!  i've lost your signal, where'd you go!?! chief! chief!")` | hs/hs.c:5879 hs_print_evaluate | - | CONFIRMED | a console print: nothing on screen in OpenCE either |
 | 777 | 0:25.9 | cutscene_extraction | `(sleep 185)` | hs/hs.c:5767 | - | CONFIRMED | waits 185 ticks (hs_runtime.c sleep: the scene clock) |
 | 962 | 0:32.1 | cutscene_extraction | `(fade_out 0.0 0.0 0.0 30)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
@@ -102,11 +102,11 @@ Missing, by function: `ai_command_list_by_unit` x1
 
 | tick | time | sound | kind | heard on the console |
 | ---: | ---: | --- | --- | --- |
-| 120 | 0:04.0 | `sound\dialog\c10\c10_extract_010_monitor` | sound effect | yes |
-| 345 | 0:11.5 | `sound\dialog\c10\c10_extract_020_monitor` | sound effect | yes |
-| 423 | 0:14.1 | `sound\dialog\c10\c10_extract_030_monitor` | sound effect | yes |
-| 600 | 0:20.0 | `sound\dialog\c10\c10_extract_040_monitor` | sound effect | yes |
-| 777 | 0:25.9 | `sound\dialog\c10\c10_extract_050_pilot` | sound effect | yes |
+| 120 | 0:04.0 | `sound\dialog\c10\c10_extract_010_monitor` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
+| 345 | 0:11.5 | `sound\dialog\c10\c10_extract_020_monitor` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
+| 423 | 0:14.1 | `sound\dialog\c10\c10_extract_030_monitor` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
+| 600 | 0:20.0 | `sound\dialog\c10\c10_extract_040_monitor` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
+| 777 | 0:25.9 | `sound\dialog\c10\c10_extract_050_pilot` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
 
 ## Actors and their level of detail
 
@@ -115,7 +115,7 @@ OpenCE `render/render_objects.c:454 object_get_level_of_detail_pixels`: during a
 | object | model | kind | movie star | speaks |
 | --- | --- | --- | --- | --- |
 | chief_extraction | `characters\cyborg\cyborg` | biped | no | no |
-| monitor_cine | `characters\monitor\monitor` | biped | no | no |
+| monitor_cine | `characters\monitor\monitor` | biped | no | yes |
 | rifle | `weapons\assault rifle\assault rifle` | scenery | no | no |
 | chief_teleport | `cinematics\effects\teleport device\teleport device` | machine | no | no |
 | monitor_teleport | `cinematics\effects\teleport device\teleport device` | machine | no | no |

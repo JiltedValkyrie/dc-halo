@@ -1,0 +1,11 @@
+newmtl broadleaf_stem
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/plant_broadleaf_leaf_1713.png
+
+newmtl broadleaf_top
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/plant_broadleaf_leaf_1713.png
+
+newmtl broadleaf_bottom
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/plant_broadleaf_leaf_1713.png

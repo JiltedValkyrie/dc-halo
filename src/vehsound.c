@@ -420,7 +420,6 @@ int vehsound_machine_reach(unsigned type, const float cam[3], const float pos[3]
 }
 
 static int vs_tier(const vehsnd_att_t *at) { return vs_old_tiers ? OLD_TIER : at->tier; }
-static float vs_class_gain(const vehsnd_att_t *at) { return sndclass_gain(vs_old_tiers || !at->sclass ? SNDCLASS_VEHICLE_ENGINE : (unsigned)at->sclass - 1u); }   /* hs sound_class_set_gain */
 
 void vehsound_shutdown(void) {
     for (int i = 0; i < VEHSND_VOICES; i++) {
@@ -669,7 +668,7 @@ void vehsound_update(float dt, const ambient_view_t *view, const vehsnd_source_t
     const float duck_goal = view->dialogue ? DUCK_GAIN : 1.0f;
     vs_duck = approach(vs_duck, duck_goal, (duck_goal < vs_duck ? DUCK_DOWN : DUCK_UP) * (float)steps);
     vs_mute = approach(vs_mute, vs_mute_goal, MUTE_STEP * (float)steps);
-    sndclass_update((unsigned)steps);                      // hs sound_class_set_gain: the class gains move with the game ticks
+    // the class gains move in sndclass_frame (level.c ambient_frame), once per frame for every sound the sfx module plays
 
     for (int i = 0; i < MAX_STATES; i++) vs_states[i].used = 0;
     cand_t *cand = vs_cand;
@@ -707,7 +706,7 @@ void vehsound_update(float dt, const ambient_view_t *view, const vehsnd_source_t
             if (entry < 0) continue;
             float g = at->gain * ((at->one_gain - at->zero_gain) * as->scale + at->zero_gain);
             if (g < 0.0f) g = 0.0f;
-            g *= distance_law(d[a], at->min_dist) * as->act * as->range * vs_class_gain(at);
+            g *= distance_law(d[a], at->min_dist) * as->act * as->range;   // the class gain (hs sound_class_set_gain) is applied once, by sfx.c, to every one shot and loop
             cand_t *c = &cand[n++];
             c->src = si; c->att = (int)a; c->serial = s->serial; c->entry = entry; c->eff = g; c->tier = vs_tier(at);
             memcpy(c->pos, pos[a], sizeof(c->pos));

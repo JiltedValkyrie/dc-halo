@@ -64,14 +64,14 @@ H2_SCENE_MAPS = ("05b_deltatowers.map", "07b_forerunnership.map", "08b_deltacont
 RELEASE_NAME = re.compile(r"^halo-dce-v\d+\.\d+\.\d+-b\d+([-.][^\\/]*)?\.cdi$", re.I)   # docs/VERSIONING.md: a numbered image
 # build step -> the generator files whose bytes its output depends on (bake_record.json keeps their hashes; point 5 of the hardening)
 STEP_SOURCES = {
-    "models": ("tools/assets/convert_models.py", "tools/assets/texanim.py", "tools/assets/custom_models.py", "tools/assets/convert_bsp.py"),
-    "bitmaps": ("tools/assets/convert_bitmaps.py", "tools/assets/convert_bsp.py"),   # convert_bsp.base_map: both steps read the map through it
+    "models": ("tools/assets/convert_models.py", "tools/assets/texanim.py", "tools/assets/custom_models.py", "tools/assets/convert_bsp.py", "tools/assets/lily_quads.py"),
+    "bitmaps": ("tools/assets/convert_bitmaps.py", "tools/assets/convert_bsp.py", "tools/assets/holo_merge.py", "tools/assets/lily_quads.py"),   # convert_bsp.base_map: both steps read the map through it; holo_merge: the holo flipbook entries; lily_quads: the lily quads' quad (models) and baked bitmap (bitmaps)
     "vehicle-collision": ("tools/assets/convert_vehicle_collision.py",),
     "matfx": ("tools/assets/export_matfx.py",),
 }
 STEP_OUTPUTS = (("models.pak", "models"), ("bitmaps.pak", "bitmaps"), ("vehcoll.pak", "vehicle-collision"), ("vehfeat.pak", "vehicle-collision"),
                 ("sfx/matfx.bin", "matfx"))
-STAGED_SAME = ("models.pak", "models_x.pak", "cross_quads.pak", "bitmaps.pak", "tagindex.bin", "anims.pak", "anims_ff.pak", "vehcoll.pak", "vehfeat.pak", "sfx/matfx.bin")   # staged == built, byte for byte
+STAGED_SAME = ("models.pak", "models_x.pak", "cross_quads.pak", "cutscene_cards.pak", "bitmaps.pak", "tagindex.bin", "anims.pak", "anims_ff.pak", "vehcoll.pak", "vehfeat.pak", "sfx/matfx.bin")   # staged == built, byte for byte
 RECORD = "bake_record.json"
 # gallery.pak's inputs (tools/assets/build_gallery.py and what it imports or reads); build_gallery.py records their hashes in GALLERY_RECORD
 GALLERY_SOURCES = tuple("tools/assets/" + n for n in (
@@ -293,7 +293,13 @@ def stage_cmd():
     return "python tools/assets/build_map.py --map a10 --stage-only"
 
 
-IMPOSTOR_STEPS = ("impostors", "scripted-impostors")   # DEPRECATED 2026-10-29 (build_map.py IMPOSTORS_DEPRECATED): never baked, so never listed as a follow-up
+IMPOSTOR_STEPS = ()   # was ("impostors", "scripted-impostors"): DEPRECATED 2026-10-29; her ruling 2026-10-30 brings the cutscene card rows back (build_map.py
+                      # IMPOSTORS_DEPRECATED, cutscene_cards.py), so a models / bitmaps change rebakes the atlases the scenes keep again
+
+def has_cutscene_cards(map_name: str) -> bool:
+    """A map whose baked scenes keep card atlases (cutscene_cards.py wrote cutscene_cards.pak): its models / bitmaps change rebakes them."""
+    return (ROOT / "assets_build" / map_name / "cutscene_cards.pak").is_file()
+
 
 def rebake_steps(map_name: str, steps) -> list:
     """The steps that rebuild `steps` of a map and what must follow them (preferred models, impostor cards, the terminal copy), in run order."""
@@ -303,14 +309,14 @@ def rebake_steps(map_name: str, steps) -> list:
         if "bitmaps" in steps:
             want += ["bitmaps", "hud-sprites"]
         if "models" in steps or "bitmaps" in steps:
-            want += ["models", "impostors", "custom-models", "preferred-models", "campaign-runtime", "placements", "cinematics", "scripted-impostors"]
+            want += ["models", "impostors", "custom-models", "preferred-models", "campaign-runtime", "placements", "cinematics", "scripted-impostors", "cutscene-cards"]
         want += [s for s in ("matfx",) if s in steps]
         return [x for x in dict.fromkeys(want) if x not in IMPOSTOR_STEPS]
     want = []
     if "bitmaps" in steps:
         want += ["bitmaps", "hud-sprites"]
     if "models" in steps or "bitmaps" in steps:
-        want += ["models"] + (["preferred-models"] if map_name in CORTANA_MODELS else []) + ["impostors"]
+        want += ["models"] + (["preferred-models"] if map_name in CORTANA_MODELS else []) + (["impostors", "cutscene-cards"] if has_cutscene_cards(map_name) else [])
     want += [s for s in ("vehicle-collision", "matfx") if s in steps]
     if map_name in FF_TERMINAL_COPIED and ("models" in steps or "bitmaps" in steps):
         want.append("ff-terminal")

@@ -73,6 +73,18 @@ $(BENCH_STAMP): FORCE
 build/level.o: $(BENCH_STAMP)
 build/level.o: EXTRA_CFLAGS += -DSHADOW_BENCH=$(SHADOW_BENCH)
 
+# X10PERF=1 (make argument or environment): the CINEMA PERF test image (level.c CP_*: toggles in a baked scene, hold L + R, D-pad, A; a CPERF serial row a second),
+# never a numbered image; 0, the default, compiles it out. The stamp rebuilds level.o whenever the value changes.
+#   make disc X10PERF=1 CDI_OUT=out/x10perf-1.cdi
+X10PERF ?= 0
+X10PERF_STAMP = build/x10perf_stamp.txt
+$(X10PERF_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(X10PERF)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/level.o: $(X10PERF_STAMP)
+build/level.o: EXTRA_CFLAGS += -DX10PERF=$(X10PERF)
+
 # SH4DOW_COLUMNS (above): level.o and sh4dow_dc.o rebuild together whenever it changes
 COLUMNS_STAMP = build/sh4dow_columns_stamp.txt
 $(COLUMNS_STAMP): FORCE

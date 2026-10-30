@@ -21,6 +21,19 @@ HAND_CUT_PROPS = {
     "levels\\a10\\devices\\h oxy tank\\h oxy tank",              # her hand cut 2026-10-28 (import/3d/devices/h_oxy_tank, collision-fit)
     "levels\\a10\\devices\\doors\\door blast\\door blast",       # her hand cut 2026-10-28 (import/3d/devices/door_blast)
     "scenery\\c_storage\\c_storage",                      # her hand cut 2026-10-29 (import/3d/<map>/scenery/c_storage, 104 triangles, six maps)
+    # her approved cuts of 2026-10-30 (docs/PROP_REDUCTIONS.md "Hand cuts of 2026-10-30"; never on a10: import_3d.HELD_CUTS)
+    "levels\\c10\\scenery\\red point light\\red point light",
+    "levels\\c10\\scenery\\cyan point light\\cyan point light",
+    "levels\\a50\\devices\\light_ground\\light_ground",
+    "levels\\b30\\devices\\light fixtures\\light fixture wall3\\light fixture wall3",
+    "scenery\\plants\\plant fern\\plant fern",
+    "levels\\c10\\scenery\\c10_smallplant\\c10_smallplant",
+    "levels\\c10\\scenery\\c10_bigplant\\c10_bigplant",
+    "levels\\c10\\scenery\\c10_plantclump\\c10_plantclump",
+    "levels\\c10\\scenery\\c10_lilypadcluster\\c10_lilypadcluster",
+    "levels\\c10\\scenery\\c10_lilypadclusterb\\c10_lilypadclusterb",
+    "scenery\\c_storage_large\\c_storage_large",            # her primitive box, approved 2026-10-30 (c10 only)
+    "levels\\b30\\devices\\doors\\door small\\door small",   # door small v2, approved 2026-10-30 (b30, b40, c10, c40; a10's door is another model)
 }
 
 
@@ -77,6 +90,8 @@ class PropPolicyTests(unittest.TestCase):
                 if m["name"] not in want or "error" in m:
                     continue
                 key, tris, verts = want[m["name"]]
+                if name != "a10":   # import_3d weld(values=True) off a10 (2026-10-30): 8 corners the OBJ wrote twice are one vertex
+                    verts -= 8
                 if not (ROOT / "import" / "3d" / ("" if name == "a10" else name) / key / f"{key.split('/')[-1]}.obj").exists():
                     continue
                 seen += 1

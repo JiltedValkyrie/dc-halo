@@ -56,8 +56,12 @@ class SoundClass(unittest.TestCase):
         self.assertIn("sndclass_set_gain(custom_names[e.arg],e.value,(int)e.aux);", LEVEL)
         self.assertIn("sndclass_reset();", LEVEL[LEVEL.index("static void custom_anim_reset(void) {"):][:400])
         vs = (ROOT / "src/vehsound.c").read_text(encoding="utf-8")
-        self.assertIn("* vs_class_gain(at);", vs)
-        self.assertIn("sndclass_update((unsigned)steps);", vs)
+        self.assertNotIn("vs_class_gain", vs)   # the class gain is applied once, in sfx.c
+        sfx = (ROOT / "src/sfx.c").read_text(encoding="utf-8")
+        self.assertIn("volume = (int)((float)volume * sndclass_gain(entries[id].flags >> 8) + 0.5f);", sfx)   # every one shot
+        self.assertIn("quant_vol((int)((float)l->tvol * sndclass_gain(entries[l->entry].flags >> 8) + 0.5f))", sfx)   # every loop
+        self.assertIn("sndclass_frame(dt);", LEVEL[LEVEL.index("static void ambient_frame(float dt) {"):][:700])
+        self.assertNotIn("sndclass_update((unsigned)steps);", vs)   # the class gains move in sndclass_frame (once per frame, for every sound sfx.c plays)
 
 
 if __name__ == "__main__":

@@ -408,12 +408,12 @@ int main(void) {
             CHECK(v[GH_HAND + GH_SIZE] == 0.005f && v[GH_HAND + GH_BRIGHT] == 0.40f && v[GH_HAND + GH_HUE] == 240.0f && v[GH_HAND + GH_DEPTH] == 0.020f &&
                   v[GH_HAND + GH_X] == 0.0f && v[GH_HAND + GH_Z] == 0.0f, "the hands: her preset, on the hand");
             CHECK(v[GH_HEAD + GH_BRIGHT] == 0.60f && v[GH_HEAD + GH_SIZE] == 0.010f && v[GH_HEAD + GH_HUE] == 240.0f && v[GH_HEAD + GH_Z] == 0.030f, "the head: her preset");
-            CHECK(v[GH_B_DECK] == 1.0f && v[GH_B_ENERGY] == 2.30f && v[GH_C_TINT] == 1.0f && v[GH_S_FEATHER] == 1.0f && v[GH_S_BRIGHT] == 0.30f && v[GH_C_FADE] == 0.380f,
+            CHECK(v[GH_B_DECK] == 1.0f && v[GH_B_ENERGY] == 2.30f && v[GH_C_TINT] == 1.0f && v[GH_S_FEATHER] == 1.0f && v[GH_S_BRIGHT] == 0.30f && v[GH_C_FADE] == 0.135f,
                   "her tuned sword and bridge (gallery-7 readouts)");
-            CHECK(v[GH_O_AMOUNT] == 1.0f && v[GH_O_PULSES] == 3.0f && v[GH_O_DETAIL] == 16.0f && v[GH_O_SPEED] == 1.60f && v[GH_R_ROLL] == 0.0f && v[GH_P_X] == 0.0f,
+            CHECK(v[GH_O_AMOUNT] == 0.20f && v[GH_O_PULSES] == 8.0f && v[GH_O_DETAIL] == 2.0f && v[GH_O_SPEED] == 2.30f && v[GH_R_ROLL] == 0.0f && v[GH_P_X] == 0.0f,
                   "OSC / ROT / TPOS: her tuned glow");
             CHECK(v[GH_B_AMOUNT] == 0.35f && v[GH_B_FLOW] == 0.0f && v[GH_B_TINT] == 1.0f && v[GH_B_PHASE] == 0.35f, "PULSE and TINT: her tuned deck");
-            CHECK(GH_HL_BASE == GH_B_PHASE + 1 && GH_LP_FLARE_SIZE == GH_HL_READ_SP + 1 && GH_CHIP == GH_LP_HALO_LV + 1 && GALLERY_HALO_SLIDERS == GH_CHIP + 9 && GH_CHIP_X == GH_CHIP + GH_X, "the holo block follows the deck's, the chip's block the holo's");
+            CHECK(GH_HL_BASE == GH_B_PHASE + 1 && GH_LP_FLARE_SIZE == GH_HL_READ_SP + 1 && GH_VH_ON == GH_LP_HALO_LV + 1 && GH_VT_ON == GH_VH_ON + 14 && GH_CHIP == GH_VT_ON + 11 && GALLERY_HALO_SLIDERS == GH_CHIP + 9 && GH_CHIP_X == GH_CHIP + GH_X, "the holo block follows the deck's, the chip's block the holo's");
             CHECK(v[GH_HL_BASE] == 1.0f && v[GH_HL_BAND] == 0.0f && v[GH_HL_READ] == 0.0f && v[GH_HL_GLOW] == 1.0f && v[GH_HL_BAND_LV] == 1.0f && v[GH_HL_READ_SP] == 1.0f, "HOLO: the face on at OpenCE's level, the added band and readout off");
             CHECK(v[GH_CHIP + GH_BRIGHT] == 0.40f && v[GH_CHIP + GH_SIZE] == 0.040f && v[GH_CHIP + GH_FEATHER] == 0.6f && v[GH_CHIP + GH_DEPTH] == 0.0f &&
                   v[GH_CHIP + GH_HUE] == 230.0f && v[GH_CHIP + GH_TOP] == 0.0f, "the chip: blue disc, DRAW TEST, the starting numbers");
@@ -444,9 +444,10 @@ int main(void) {
                 "H b0.35 s0.030 f0.60 d0.000 h230 top0 | XYZ 0.000 0.000 0.000", "L 0.000 0.000 0.025 l0.15 r0.09",
                 "HD b0.60 s0.010 f1.00 d0.015 h240 top0 | XYZ 0.000 0.000 0.030", "HP b0.30 s0.020 f1.00 d0.040 h260 top0 | XYZ 0.000 0.000 0.000",
                 "HN b0.40 s0.005 f1.00 d0.020 h240 top0 | XYZ 0.000 0.000 0.000", "SH i0.90 h250 s1.00 f1.00 so0.25 fd0.6-1.0 | bones 111111111111 | face f",
-                "S s1.20 b0.30 w1.10 l0.12 f1.00 | T s0.30 b0.30 fl0.70 | C fd0.380 h200 t1.00",
-                "R r0 y0 p0 | TP 0.000 0.000 0.000 | O sp1.60 a1.00 pu3 d16 dp0.50", "B deck1.00 e2.30 h150 t1.00 ce1 | P sp1.20 a0.35 fl0.00 ph0.35",
-                "CP b0.40 s0.040 f0.60 d0.000 h230 top0 | XYZ 0.000 0.000 0.000", "HL base1 band0 lv1.00 sp1.00 | read0 lv1.00 sp1.00 | glow1.00", "LP flare s1.00 l1.00 | car s1.00 l1.00 | halo l1.00" };
+                "S s1.00 b0.30 w1.10 l0.12 f1.00 | T s0.40 b1.20 fl0.70 | C fd0.135 h210 t1.00",
+                "R r0 y0 p0 | TP 0.000 0.000 0.000 | O sp2.30 a0.20 pu8 d2 dp0.50", "B deck1.00 e2.30 h150 t1.00 ce1 | P sp1.20 a0.35 fl0.00 ph0.35",
+                "CP b0.40 s0.040 f0.60 d0.000 h230 top0 | XYZ 0.000 0.000 0.000", "HL base1 band0 lv1.00 sp1.00 | read0 lv1.00 sp1.00 | glow1.00", "LP flare s1.00 l1.00 | car s1.00 l1.00 | halo l1.00",
+                "HD on1 v3 s1.50 l1.75 a1.00 f0.85 rgb1.00,0.50,0.10 fd5.0-10.0 sh7 | spot1 l1.00", "TL on1 s1.20 l1.00 a1.00 f0.90 rgb1.00,0.00,0.00 fd4.5-50.0 sh6" };
             for (int k = 0; k < GALLERY_HALO_LINES; k++) {
                 char line[160];
                 const int len = gallery_halo_readout(v, k, line, sizeof(line));

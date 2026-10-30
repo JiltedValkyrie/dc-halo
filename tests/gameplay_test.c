@@ -2765,6 +2765,21 @@ static void allegiance_incidents(void) {
     CHECK(game.allegiance[1].active && game.allegiance[1].decay_time == 2700 && !game.allegiance[0].active, "the sentinels have their own record (2700 at difficulty 3)");
 }
 
+/* ai_berserk (ai_script.c:1261 -> actor_perception.c:2968 actor_berserk): a script turns the emotion on for any unit, and it stays until the script turns it off; the Hunter's own
+ * rule would end it as soon as the unit has no target (berserk_update). forced_to_charge follows (gameplay_actor_berserk). */
+static void script_berserk(void) {
+    gameplay_init(&game, 1, 95);
+    int a = gameplay_spawn(&game, 1, 1, 1, GP_MARINE, GP_HUMAN, enemy, 0);
+    CHECK(a >= 0 && !gameplay_actor_berserk(&game.actors[a]), "a marine is not berserk");
+    gameplay_actor_script_berserk(&game.actors[a], 1);
+    CHECK(gameplay_actor_berserk(&game.actors[a]) && (game.actors[a].ai_flags & GP_AI_FORCE_BERSERK), "ai_berserk true");
+    fixture_t f = {0}; gameplay_world_t w = world(&f);
+    ticks(120, &w);
+    CHECK(gameplay_actor_berserk(&game.actors[a]), "and it stays with nobody to fight");
+    gameplay_actor_script_berserk(&game.actors[a], 0);
+    CHECK(!gameplay_actor_berserk(&game.actors[a]) && !(game.actors[a].ai_flags & GP_AI_FORCE_BERSERK), "ai_berserk false ends it");
+}
+
 static void flood_spawns(void) {
     gameplay_init(&game, 1, 42);
     static const struct { unsigned kind, faction; float health, shield, height, radius; int weapon; } t[] = {
@@ -3850,7 +3865,7 @@ static void backstab(void) {
 int main(int argc, char **argv) {
     vitals(); shooting_and_persistence(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); powerups(); weapons_on_ground(); seat_aim_clip();
     death_and_ping_tests(); voice_events(); disregard(); blind(); seated(); melee_fan(); perf_fidelity(); body_impact_normal();
-    flood_relations(); allegiance_incidents(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
+    flood_relations(); allegiance_incidents(); script_berserk(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
     if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_ai(); backstab(); grenade_given_back(); projectile_water(); grenade_power(); projectiles_a10(); projectiles_bolts(); hitscan_defs(); body_impact_projectile(); impact_sounds(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10(); }
     else puts("SKIP projectile tests: no a10 weapons.bin given");
     if (argc > 2 && weapon_defs_load_file(argv[2]) == 0) { projectiles_c40(); seated_gunner(); voice_scream(); headshots_c40(); flood_c40(); flood_permutation(); flood_pops(); flood_contact_strikes(); ping_vs_swing(); needle_parent_death(); }

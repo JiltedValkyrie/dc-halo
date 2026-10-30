@@ -77,6 +77,10 @@ NEAR = 23   # hs cinematic_set_near_clip_distance: value[0] the distance (0 = th
 FADE = 24   # hs fade_in (arg 0) / fade_out (arg 1): aux ticks, value[0..2] the colour (OpenCE player_effects.c:432-460)
 HIDE = 25   # editor override 'Hide in cutscene': aux 1, the actor is never drawn (src/cinematic.c actor->hidden)
 TITLE = 37  # hs cinematic_set_title: arg the title's string index (the help text), aux up_time ticks | 4096 when the title has no shadow (OpenCE cinematics.c:395-486; the HUD layout of convert_campaign's screen title)
+EMOTION = 39   # hs unit_set_emotion <unit> <emotion>: arg the actor, aux the emotion index (src/cinematic.c OP_EMOTION -> the stand seat's emotions overlay clip at that frame)
+SOUND_CLASS = 38   # hs sound_class_set_gain "<class substring>" <gain> <ticks>: arg the index in SCENE_SOUND_CLASSES, aux the ticks, value[0] the gain (src/cinematic.c OP_SOUND_CLASS -> level.c sndclass_set_gain)
+SCENE_SOUND_CLASSES = ("", "ambient", "ambient_nature", "ambient_machinery", "unit_dialog", "unit_footsteps", "weapon_fire", "vehicle_engine", "projectile_impact",
+                       "projectile_detonation", "device_door", "device_machinery", "music", "vehicle")   # the class strings the scenes of every map use (src/cinematic.c scene_sound_class)
 HERO = 36   # editor override 'Hero shadow': aux 1 force the hero shadow volume on, 2 force it off (src/cinematic.c actor->shadow_hero)
 OFFSET = 26   # editor override 'Offset': aux 1, value[0..2] wu and value[3] yaw radians added to the drawn pose (src/cinematic.c actor->offset)
 # hs camera_set_relative: emitted just before its CAMERA, same tick. arg = the object, value[0..2] = the object tag's "bounding offset". OpenCE
@@ -439,6 +443,26 @@ class Compiler:
             if tag in models:
                 self.templates[index] = (models[tag], [*placement["position"], *placement["rotation"], 1.0, float(kind_id)],
                                          placement.get("desired permutation", 0))
+
+    def permutation_variant(self, model, region, permutation):
+        """The variant number of the model's permutation named `permutation` in the region named `region` (model_region_permutation.variant_number), None when the model has none."""
+        cache = self.__dict__.setdefault("_permutation_variants", {})
+        if model not in cache:
+            rows = {}
+            try:
+                node = ht.load_map(MAP).tags[model].node
+                for r in node["regions"]:
+                    rd = dict(r)
+                    for p in rd["permutations"]:
+                        pd = dict(p)
+                        rows[(str(rd.get("name", "")).lower(), str(pd.get("name", "")).lower())] = int(pd.get("permutation number", 0))
+            except (KeyError, IndexError, TypeError, AttributeError):
+                rows = {}
+            cache[model] = rows
+        rows = cache[model]
+        if (region, permutation) in rows:
+            return rows[(region, permutation)]
+        return next((v for (r, p), v in rows.items() if p == permutation), None)
 
     def sound_distances(self, tag):
         """(minimum, maximum) distance in wu of a snd!: its own value, else its sound class's (sound/sound_definitions.c sound_definition_get_minimum_distance :71-81 and
@@ -1239,22 +1263,54 @@ class Compiler:
                 self.emit(SCALE, index, values=[scale])
                 if index in self.active:
                     self.active[index][6] = scale
+        elif name == "sound_class_set_gain" and MAP != "a10":   # a10's scenes stay as the frozen b10 bake (x10 is frozen; the rows stay counted, not played)
+            # sound/sound_classes.c sound_class_set_gain: every class whose name contains the string gets the desired gain over `ticks` (sndclass.c); the scenes mute the game's own sounds
+            # (footsteps, weapon fire, ambient loops ...) and restore them. A string the table does not know is counted, not guessed.
+            klass = str(val(0))
+            if klass in SCENE_SOUND_CLASSES:
+                # clamped to what src/cinematic.c validate_event accepts: one bad argument must not void the whole cinematics.bin
+                self.emit(SOUND_CLASS, SCENE_SOUND_CLASSES.index(klass), min(32767, max(0, int(val(2)))), (min(1.0, max(0.0, float(val(1)))),))
+            else:
+                self.approximations["sound_class_unknown"] += 1
+        elif name == "object_set_permutation" and self.animations and MAP != "a10":   # (a10 frozen, as above)
+            # hs object_set_permutation <object> "<region>" "<permutation>" (objects.c object_permute_region): the scenes use it for the monitor's lightning (`unamed` lightning-100 / monitor) and Keyes'
+            # punched head. The permutation names end in their variant number; src/cinematic.c OP_VARIANT sets the actor's variant, which picks that variant's permutation in EVERY region (level.c
+            # region_permutation) and variant 0 puts every region back to its ordinary permutation. DEPARTURE counted as permutation_is_object_variant: a region-only switch is not modelled.
+            index, region, permutation = val(0), str(val(1)).lower(), str(val(2)).lower()
+            if index in self.templates:
+                model = self.active_models.get(index, self.templates[index][0])
+                number = self.permutation_variant(model, region, permutation)
+                if number is None:
+                    self.approximations["permutation_not_in_model"] += 1
+                else:
+                    self.emit(VARIANT, index, number & 0xFFFF)
+                    self.approximations["permutation_is_object_variant"] += 1
+        elif name == "unit_set_emotion" and MAP != "a10":   # (a10 frozen)
+            # units.c:4051 unit_set_emotion: unit.animation.emotion_index; units.c:11390-11420 overlays frame `emotion` of the stand seat's emotions clip (Cortana, the captain)
+            index, emotion = val(0), int(val(1))
+            if index in self.templates and 0 <= emotion < 4096:
+                self.emit(EMOTION, index, emotion)
         elif name == "object_beautify":
             index, beautiful = val(0), bool(val(1))
             if index != -1:
                 self.emit(BEAUTIFY, index, int(beautiful))
-        elif name == "custom_animation" and self.animations:
+        elif name in ("custom_animation", "unit_custom_animation_at_frame") and self.animations:
             index, graph, animation = val(0), val(1), val(2)
             if index in self.templates:
                 model = self.active_models.get(index, self.templates[index][0])
                 clip, frames = self.animations.request(self.scene_index, model, graph, animation)
-                self.emit(ANIMATION, index, clip, (float(frames),))
-                self.animation_end[index] = self.tick + frames - 1
+                # units.c:2352-2362 unit_scripting_custom_animation_at_frame: unit_start_user_animation, then frame_index = frame when 0 <= frame < frame_count (else the clip starts at 0);
+                # ANIMATION value[1] is the start frame (as scenery_animation_start_at_frame below)
+                start = int(val(4)) if name == "unit_custom_animation_at_frame" else 0
+                if not 0 <= start < frames:
+                    start = 0
+                self.emit(ANIMATION, index, clip, (float(frames), float(start)) if start else (float(frames),))
+                self.animation_end[index] = self.tick + frames - start - 1
                 nudge = lookout_nudge(self.scene_names[self.scene_index], animation, model)   # DEPARTURE, see LOOKOUT_NUDGE_KEY
                 if nudge:
                     self.emit(OFFSET, index, 1, (*nudge, 0.0))
-                    self.emit_at(self.tick + frames, OFFSET, index, 1, (0.0, 0.0, 0.0, 0.0))   # the tick after the clip's last frame
-                self.animation_name[index] = (animation, self.tick)   # a recording started under it waits for its end (simulate_recording)
+                    self.emit_at(self.tick + frames - start, OFFSET, index, 1, (0.0, 0.0, 0.0, 0.0))   # the tick after the clip's last frame
+                self.animation_name[index] = (animation, self.tick - start)   # a recording started under it waits for its end (simulate_recording)
                 self.seat_loop.pop(index, None)
         elif name in ("unit_open", "unit_close") and self.animations:
             # units.c:5436 unit_open / :5448 unit_close: unit_animation_set_state(_unit_state_opening / _closing), the clip "<unit label> opening" / "closing" of the unit's own graph
@@ -1461,9 +1517,10 @@ class Compiler:
             # player_effect_screen_fade_in / _out (player_effects.c:432-460): colour, short ticks, from now
             rgb = [min(1.0, max(0.0, float(val(i)))) for i in range(3)]
             self.emit(FADE, int(name == "fade_out"), max(0, min(32767, round(val(3)))), rgb)
-        elif name in ("device_set_position", "device_set_power"):
+        elif name in ("device_set_position", "device_set_power") or (name == "device_set_position_immediate" and MAP != "a10"):   # (a10 frozen, as above)
             index = val(0)
-            self.emit(DEVICE, index, int(name == "device_set_power"), (min(1.0, max(0.0, float(val(1)))),))
+            # aux 2: device_set_position_immediate (hs.c:7599 device_set_actual_position -> devices.c: the machine is at the value at once, no travel)
+            self.emit(DEVICE, index, 1 if name == "device_set_power" else 2 if name == "device_set_position_immediate" else 0, (min(1.0, max(0.0, float(val(1)))),))
             for sound in self.device_sounds(index):   # the machine's effect sounds (devices.c device_effect_new) play from the scene: volume 0 rows put their samples in the scene's preload list
                 self.emit(SFX, sound, 0)
         elif name in PLAYER_EFFECTS:

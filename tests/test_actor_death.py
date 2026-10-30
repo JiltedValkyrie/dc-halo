@@ -25,6 +25,7 @@ B30_WEAPONS = ROOT / "assets_build/b30/weapons.bin"
 # 9c P2 (d26a634 / b6d2c20): level.c's actor_locomotion and actor_seat_animate read the seat tables; the harness has no riders, so the rows
 # are the real typedefs (sliced from level.c) and the lookups answer 'not seated'.
 RIDER_STUBS = r'''
+static void conv_gate_reset(void) {}   /* F26: the conversation runs, cleared by the same reset block; none here */
 enum { RIDER_PHASE_NONE = 0, RIDER_PHASE_ENTERING = 1, RIDER_PHASE_EXITING = 2 };
 typedef struct { uint32_t id; uint8_t phase, shown; uint16_t ticks, frames; int16_t clip; } rider_anim_t;
 static rider_anim_t actor_seat_anim[GP_MAX_ACTORS];

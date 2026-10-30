@@ -152,7 +152,7 @@ class BuiltAssetsTests(unittest.TestCase):
         # object_teleport left: one (the extraction Pelican's own flag, obj_shafta_goal; its movie start is the scene's `precreated`); the falling boxes and dust are the baked extraction_exit scene's
         skipped = {(row["script"], row["op"]): row["count"] for row in report["audit"]["skipped"]}
         self.assertNotIn(("flavor_cutscene_ledge", "recording_play"), skipped)   # the ledge cutscene is a baked scene (2026-10-30)
-        self.assertEqual(1, sum(row["count"] for row in report["audit"]["skipped"] if row["op"] == "object_teleport"))
+        self.assertEqual(0, sum(row["count"] for row in report["audit"]["skipped"] if row["op"] == "object_teleport"))   # the extraction Pelican flag is inside the baked cutscene_extraction_exit now (SKIPPABLE_BODIES, 2026-10-30)
         self.assertEqual([], report["audit"]["gated_waits"])
 
     # ---- the BSP a ship flies in (campaign_maps/b30.py "No SHIP_EXTRA_BSPS"): b30a, never b30b ----

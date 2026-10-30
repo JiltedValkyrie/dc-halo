@@ -46,6 +46,7 @@ One page: what to look at per map, and the serial lines to capture. Source: the 
 - Plasma bolts stun (slow walk, turn, jump); marines throw frags at bunched Covenant, grunts throw plasma; Normal/Hard Elites sometimes major; allies take damage from the player's shots and blasts.
 - Motion tracker shows vehicles and your own blip; the c10 x50 scene shows the teal HALT / TERMINATED titles; a swap or pickup in a seat shows no stray crosshair; pause menu has RESTART LEVEL.
 - c10: the opening Pelican ride; watch the heap rows (the Pelican is now a gameplay model).
+- **Conversation gates (F26), a30 / b30 / b40 / c10 / a10 / a50:** a conversation with a trigger distance waits until the nearest speaker is within it of you (no line before, never more than 45 s); its speakers then RUN TO YOU (up to the conversation's run distance, 12 s at most) and a line flagged to wait for them speaks when they arrive or give up. Check a30 (Keyes / marines with run-to-player lines), b40 and c10: no conversation hangs or never starts, nobody keeps running at you after the line, serial line `Campaign: layout id ... package hash ...` on every load.
 
 ## Far sprites and the c10 lift lights (what to ask her for, 2026-10-30)
 

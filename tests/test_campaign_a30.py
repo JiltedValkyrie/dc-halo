@@ -245,7 +245,7 @@ class RealA30Tests(unittest.TestCase):
         never came (tests/test_a30_full_route.py)."""
         self.assertTrue(self.module.OPENCE_ZERO_COUNT)
         package = self.package_of_the_dry_run()
-        placed = {(s[1], s[2]) for s in package["spawns"] if not s[-1] >> 8}   # (encounter, squad) of every ordinary spawn row
+        placed = {(s[1], s[2]) for s in package["spawns"] if not (s[-1] >> 8) & 1023}   # (encounter, squad) of every ordinary spawn row
         zero = {(ei, si) for ei, e in enumerate(self.inv["encounters"]) for si, q in enumerate(e["squads"])
                 if q["starting locations"] and q["normal diff count"] <= 0 and q["insane diff count"] <= 0}
         self.assertTrue(zero)                                        # wave_2_grunt among them
@@ -326,7 +326,7 @@ class RealA30Tests(unittest.TestCase):
         self.assertTrue(all(m < 65536 for v in masks.values() for m in v))
         package = self.package_of_the_dry_run()
         gunner = next(i for i, o in enumerate(self.inv["object names"]) if o["name"] == "gunner")
-        named = [s for s in package["spawns"] if s[-1] >> 8]
+        named = [s for s in package["spawns"] if (s[-1] >> 8) & 1023]   # bits 8..17 (bits 18-19 are the marine leader)
         self.assertEqual(1, len(named))
         spawn = named[0]
         self.assertEqual(((gunner + 1) << 8, 0, 1), (spawn[-1], spawn[1], spawn[2]))   # flags: the object name + 1; encounter first_marine (0), squad left_back (1)

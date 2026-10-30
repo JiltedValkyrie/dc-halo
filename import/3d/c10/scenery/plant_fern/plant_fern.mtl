@@ -1,0 +1,3 @@
+newmtl plant_fern
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/plant_fern_1709.png
