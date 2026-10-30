@@ -14,6 +14,34 @@ sys.path.insert(0, str(ROOT / "tests"))
 from test_object_collision_convert import coll_tag, dcmd  # noqa: E402
 sys.path.insert(0, str(ROOT / "tools/assets"))
 import collision_parts as cparts  # noqa: E402
+import convert_campaign as cc  # noqa: E402
+
+
+def floor_machine_model_tags(base):
+    """The model tags of this built map's lift/elevator machines (convert_campaign.machine_collides' "lift"/"elevator" rule):
+    door_open_walk_test.c's headline sweep assumes a vertical door panel, so these floor-travel slabs (her fall-through-the-lift
+    report, 2026-10-29) are reported on their own line like the a30 bridge, not asserted against the door-shaped invariant."""
+    if not (base / "tags.pak").exists() or not (base / "tagindex.bin").exists():
+        return []
+    import campaign_maps
+    module = campaign_maps.load(base.name)
+    pack = cc.Pack(base)
+    try:
+        scenario = next(pack.node(i) for i, t in pack.tags.items() if t.cls == "scnr")
+        tags = []
+        for entry in scenario["machine palette"]:
+            mach = pack.dep(entry, "name")
+            if mach == cc.NONE or not cc.machine_collides(module, pack.tags[mach].path):
+                continue
+            path = pack.tags[mach].path.lower().rsplit("\\", 1)[-1]
+            if "lift" not in path and "elevator" not in path:
+                continue
+            model = pack.dep(pack.node(mach), "model")
+            if model != cc.NONE:
+                tags.append(model)
+        return tags
+    finally:
+        pack.stream.close()
 
 
 class DoorCollisionTests(unittest.TestCase):
@@ -105,7 +133,9 @@ class OpenDoorTests(unittest.TestCase):
             closed_blocked = open_lines = open_pass = open_lip = bridge_lines = 0
             for m in maps:
                 base = ROOT / "assets_build" / m
-                run = subprocess.run([str(exe), str(base / "campaign/doorcoll.pak"), str(base / "models.pak"), str(base / "anims.pak")], capture_output=True, text=True)
+                tags = ",".join(str(t) for t in floor_machine_model_tags(base))
+                run = subprocess.run([str(exe), str(base / "campaign/doorcoll.pak"), str(base / "models.pak"), str(base / "anims.pak"), "", tags],
+                                      capture_output=True, text=True)
                 self.assertEqual(run.returncode, 0, f"{m}: {run.stdout}{run.stderr}")
                 pose = {name: tuple(int(v) for v in vals) for name, *vals in
                         re.findall(r"^pose (\S+) tried (\d+) blocked (\d+) lip (\d+) door-axis lines (\d+) pass (\d+)$", run.stdout, re.M)}

@@ -91,5 +91,16 @@ class MenuSpeedTests(unittest.TestCase):
         self.assertIn("div255_round", font)
 
 
+class DynamicPipWiring(unittest.TestCase):
+    def test_dynamic_rows_animate_and_redraw(self):
+        draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("video_cost_animate(&m->video, picked, (uint32_t)p->info->now, &cost)", draw)   # the card's pips
+        key = draw[draw.index("unsigned menu_draw_time_key("):]
+        key = key[:key.index(chr(10) + "}" + chr(10))]
+        self.assertIn("pip_level_dynamic((uint32_t)now, 4)", key)   # the cached page redraws when a DYNAMIC row's level changes
+        self.assertIn("VIDEO_DRAW_DYNAMIC", key)
+        self.assertIn("VIDEO_OBJECT_DYNAMIC", key)
+
+
 if __name__ == "__main__":
     unittest.main()

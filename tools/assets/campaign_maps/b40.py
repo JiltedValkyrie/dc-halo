@@ -24,6 +24,8 @@ SEAT_LABELS = {"warthog": ("W-driver", "W-passenger", "W-gunner"), "ghost": ("G-
 # cinematic_ext_a_pelican, ext_b_a_dropship_a, ext_b_b_dropship_a, ext_b_b_dropship_b)
 VEHICLE_PATH_OBJECTS = ("insertion_pelican", "pelican_a", "c_dropship_b")
 RECORDING_PLAY_ENDS_IN_HOVER = True   # insertion_pelican rec 19 and pelican_a rec 0 are plain recording_play, each followed by recording_time waits then the next play (OpenCE recorded_animations.c :361-366)
+# 2026-10-30 (as c40, docs/VEHICLES.md "c40 boot fixes"): the bridge turrets, a Ghost and a Banshee stand 2-7 wu outside the small BSPs b40_a1 / a2 / a3 / b3 / c1 next to them; a vehicle exists only in the BSPs of its mask
+VEHICLE_BSP_MARGIN = 6.5
 FLAGS = 0
 # OpenCE encounters.c:2158 encounter_create places min_count actors (Easy, Normal), the average (Hard) or max_count (Impossible): a squad whose counts are both 0 places nothing. b40 has 86
 # starting locations in such squads (a2_top_cov/a_bridge_cleanup 17, ext_b_area_a_cov/squad_y 32, a_bridge/a1_cleanup 14, ...); the fallback of convert_campaign.py would place them all (as a30 did).
@@ -36,6 +38,22 @@ MOVIES = ()
 # No dialogue stream is built for b40 (as a50 and b30): ai_conversation lines are timed from the snd! source length, only the voice is missing.
 # SILENT_CONVERSATIONS is gone: the dialogue stream is built (docs/AUDIO.md "Dialogue, music and unit vocals on a50, b30, b40")
 SKIPPED_STATICS = {}
+# The ending (her b10 boot 2026-10-29: the control room scene after the holo panel was silent, no dialogue, no lip sync): game_win_script runs
+# `(if (cinematic_skip_start) (cutscene_extraction))`, then game_won. cutscene_extraction (switch_bsp 2 = b40_c; the Chief plugs Cortana into the
+# control room, 21 lines of dialogue, tags 1004 / 1008 / 1015-1033 with mouth data in audio/dialogue_index.bin) was neither compiled nor baked.
+# It is a baked scene now, the a50 / c10 / c40 pattern: SKIPPABLE_BODIES compiles OpenCE's skip window (cinematics.c:163 / :171), the save and the
+# revert test, START reverts to that save (level.c CAMP_MOVIE, main_skip_cinematic); after the movie the VM runs only what the gameplay keeps.
+SKIPPABLE_BODIES = ("cutscene_extraction",)
+CINEMATIC_SCENES = (("extraction", "cutscene_extraction", {"bsp": 2, "skippable": True, "movie_at": "cinematic_start", "vm": ("switch_bsp", "object_teleport", "wake")}),
+                    # The opening (2026-10-30): mission_b40 calls cutscene_insertion_a inline, no skip window (as OpenCE). The scene's cameras (insertion, gah,
+                    # sleepers_rev) and the Pelican the scene wakes (pelican_up, played inline in the scene's cast) are the movie; the VM runs the BSP switch, the
+                    # players' teleports and the wake of pelican_up around it, then cutscene_insertion_b as written (intro_dialogue, the ride, cinematic_stop).
+                    ("insertion", "cutscene_insertion_a", {"bsp": 3, "movie_at": "cinematic_start", "vm": ("switch_bsp", "object_teleport", "wake")}))
+CINEMATIC_WAKE_INLINE = ("pelican_up",)
+# OpenCE wakes pelican_up at tick 300 of cutscene_insertion_a (camera insertion_1b over 300 ticks, `sleep 300`) and the scene runs 270 more (sleep 150, sleep 60,
+# camera sleepers_rev_1c over 60, sleep (camera_time) 60), so the gameplay Pelican's recording, which the VM starts after the movie, starts 270 ticks in
+# (tests/test_cinematics_flag.py sums the script's sleeps).
+RECORDING_HEAD_START = {"pelican_up": 270}
 strict_starts = False
 SCOPE = "Dreamcast gameplay adaptation of b40 through the generic compiler (bring-up); unsupported operations are skipped and logged, not complete HSC emulation"
 LIMITATIONS = [

@@ -184,7 +184,7 @@ class A30Textures(unittest.TestCase):
         big = [n for n, i in self.by_name.items() if i["data"][0].get("cat") == "default" and i["data"][0].get("side", 0) > 128]
         self.assertTrue(big)
         for n in big:
-            self.assertTrue(n.startswith("vehicles\\") or n in cbm.KEEP_ORIGINAL or n in cbm.HIRES_BITMAPS, n)
+            self.assertTrue(n.startswith("vehicles\\") or n in cbm.KEEP_ORIGINAL or n in cbm.HIRES_BITMAPS or n.lower() in cbm.HIRES512_BITMAPS, n)
             if n in cbm.HIRES_BITMAPS:
                 self.assertLessEqual(self.by_name[n]["data"][0]["side"], cbm.HIRES_TEXTURE_LIMIT, n)
 

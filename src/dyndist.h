@@ -56,6 +56,7 @@
 #define DYN_DETAIL_WU_S 4.0f    /* S3's live distance walks 1 wu per 0.25 s */
 
 typedef struct {
+    float max_pct;    /* this map's ceiling (dyndist_set_ceiling), DYN_MAX_PCT by default: DYNAMIC starts at min(DYN_START_PCT, it) and never rises above max(it, the floor) */
     float pct;        /* shown, lerped */
     float target;     /* a multiple of 5 */
     float ema_ms;
@@ -75,8 +76,25 @@ typedef struct {
 
 static inline void dyndist_reset(dyndist_t *d) {
     memset(d, 0, sizeof(*d));
+    d->max_pct = DYN_MAX_PCT;
     d->pct = d->target = DYN_START_PCT;
     d->up_need_s = DYN_UP_S;
+}
+
+/* PER-MAP CEILING (her approval 2026-10-29; Halo: DCE DEPARTURE, OpenCE has no cap): a heavy open map (a50's exterior) starts and tops out below the global 90 % / 100 %, from
+ * the replayed submitted-vertex counts (level.c dd_map_ceiling, docs/PERF_NOTES.md). Applies only while DYNAMIC drives; a fixed slider value is untouched. A ceiling under the
+ * floor in force (30 % on foot, 50 % in a vehicle) is raised to that floor: the floor wins. The underground pin (DYN_PIN_PCT) may exceed the ceiling. Call after dyndist_reset. */
+static inline void dyndist_set_ceiling(dyndist_t *d, float pct) {
+    if (pct > DYN_MAX_PCT) pct = DYN_MAX_PCT;
+    if (pct < DYN_FLOOR_PCT) pct = DYN_FLOOR_PCT;
+    d->max_pct = pct;
+    d->pct = d->target = pct < DYN_START_PCT ? pct : DYN_START_PCT;
+}
+
+/* The top of S2 this frame: the ceiling, or the floor in force when that is higher. */
+static inline float dyndist_top(const dyndist_t *d) {
+    const float f = d->vehicle ? DYN_VEHICLE_FLOOR_PCT : DYN_FLOOR_PCT;
+    return d->max_pct > f ? d->max_pct : f;
 }
 
 /* S3 setup: table = the DETAIL DISTANCE values (index 0 = OFF), menu = the chosen index. A choice at or under DYN_DETAIL_MIN_IDX leaves S3 out. */
@@ -102,7 +120,7 @@ static inline float dyndist_floor(const dyndist_t *d) { return d->vehicle ? DYN_
 
 /* 1: S1 may give a character (or the arms) back: S2 at its top (or pinned) and S3 at the chosen distance (or absent). */
 static inline int dyndist_s1_may_recover(const dyndist_t *d) {
-    const int s2_top = d->pinned || (d->target >= DYN_MAX_PCT && d->pct >= DYN_MAX_PCT);
+    const int s2_top = d->pinned || (d->target >= dyndist_top(d) && d->pct >= dyndist_top(d));
     const int s3_top = !d->detail_on || (d->detail_idx == d->detail_menu && d->detail == d->detail_table[d->detail_menu]);
     return s2_top && s3_top;
 }
@@ -148,7 +166,7 @@ static inline void dyndist_update(dyndist_t *d, float work_ms, float dt) {
     } else if (d->fast_s >= d->up_need_s) {
         d->fast_s = 0.0f;
         if (d->detail_on && d->detail_idx < d->detail_menu) d->detail_idx++;   /* S3 back first */
-        else if (!d->pinned && d->target < DYN_MAX_PCT) d->target += DYN_STEP_PCT;   /* then S2; at the top S1 recovers (dyndist_s1_may_recover) */
+        else if (!d->pinned && d->target < dyndist_top(d)) d->target += DYN_STEP_PCT;   /* then S2; at the top S1 recovers (dyndist_s1_may_recover) */
     }
 }
 #endif

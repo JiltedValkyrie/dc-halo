@@ -579,7 +579,7 @@ static int validate(campaign_t *c) {
                     if (op==CAMP_VEH_GO_TO && (in->value>=131072.0f || ((uint32_t)in->value&65535u)==0 || (in->b>>30)>2)) return 0;   /* a seat mask (16 bits, at least one) and the override bit, over an encounter / platoon / squad reference */
                     if (op==CAMP_VEH_TELEPORT && in->b>=c->point_count) return 0;
                     if ((op==CAMP_VEH_ENTERABLE || op==CAMP_VEH_HOVER) && in->b>1) return 0;
-                    if (op==CAMP_VEH_RECORDING && (in->b>=1024 || in->value>2.0f)) return 0;                 /* a recording index of the scenario; mode 0 hover, 1 delete, 2 (P-C4) the pilot dies at the end */
+                    if (op==CAMP_VEH_RECORDING && (in->b>=1024 || in->value<0.0f || in->value>=32768.0f || ((uint32_t)in->value&3u)>2u)) return 0;   /* a recording index of the scenario; value = mode (0 hover, 1 delete, 2 (P-C4) the pilot dies at the end) + 4 x the head start in ticks (a scene's wake, convert_campaign RECORDING_HEAD_START) */
                     if (op==CAMP_VEH_CARGO && (in->b>=CAMPAIGN_MAX_OBJECTS || in->value>=65536.0f)) return 0; /* the cargo's object name; the value is a 16 bit label hash */
                     if (op==CAMP_VEH_LOAD_MAGIC && (in->b!=CAMP_VEH_UNIT_PLAYER || in->value>=65536.0f)) return 0;   /* only the player is loaded by this op (the squads: LOAD_SQUAD) */
                     if ((op==CAMP_VEH_LOAD_SQUAD || op==CAMP_VEH_UNLOAD) && (in->value<1.0f || in->value>=65536.0f)) return 0;   /* a seat mask: 16 seats, at least one */

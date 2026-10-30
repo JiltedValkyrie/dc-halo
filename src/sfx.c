@@ -12,6 +12,24 @@
 void (*sfx_log_hook)(const char *line);
 #define SFX_LOG(...) do { char sl_[256]; if (snprintf(sl_, sizeof(sl_), __VA_ARGS__) >= (int)sizeof(sl_)) sl_[sizeof(sl_) - 2] = '\n'; fputs(sl_, stdout); \
                              if (sfx_log_hook) sfx_log_hook(sl_); } while (0)   /* a cut line keeps its end of line */
+#include "heap_probe.h"
+
+/* Every audio load failure prints ONE serial line (lead's order 2026-10-29 after the silent b40 scene): what failed, why, the free RAM, the largest
+ * block one malloc can take and the AICA room left. A clip that fails at an area boundary prints at most SFX_FAIL_LINES lines per area, then a count. */
+#define SFX_FAIL_LINES 8
+static unsigned sfx_fail_lines, sfx_fail_quiet;
+static int heap_fits(size_t bytes, void *user) { (void)user; void *p = malloc(bytes); free(p); return p != NULL; }
+static uint32_t sfx_budget_free(void);
+static void sfx_fail(const char *what, const char *reason) {
+    if (sfx_fail_lines >= SFX_FAIL_LINES) { sfx_fail_quiet++; return; }
+    sfx_fail_lines++;
+    unsigned long free_kb = 0;
+#ifndef SFX_HW_EXTERNAL
+    free_kb = (unsigned long)(mallinfo().fordblks / 1024);
+#endif
+    SFX_LOG("AUDIO: %s failed: %s (free RAM %lu KB, largest %lu KB, AICA %lu KB)\n", what, reason, free_kb,
+            (unsigned long)(heap_probe_largest(64 * 1024, 16u * 1024 * 1024, heap_fits, NULL) / 1024), (unsigned long)(sfx_budget_free() / 1024));
+}
 
 /* Hardware seam. The Dreamcast build drives KallistiOS' sfx manager and the AICA driver; the host test (tests/sfx_test.c)
  * defines SFX_HW_EXTERNAL and supplies sfxhnd_t, SFXHND_INVALID and the hw_* functions below before including this file.
@@ -150,20 +168,25 @@ uint32_t sfx_budget_bytes(void) {
     uint32_t reserved = hw_reserved_bytes() + SFX_MARGIN_BYTES;
     return reserved >= SFX_AICA_POOL_BYTES ? 0 : SFX_AICA_POOL_BYTES - reserved;
 }
+static uint32_t sfx_budget_free(void) { uint32_t b = sfx_budget_bytes(); return b > resident ? b - resident : 0; }
 
 int sfx_init(void) {
     sfx_shutdown();
     memset(&sdiag, 0, sizeof(sdiag));
     char index_path[64];
     snprintf(index_path, sizeof(index_path), "%s/sfx/sfx_index.bin", map_root());
+    sfx_fail_lines = sfx_fail_quiet = 0;
     FILE *f = fopen(index_path, "rb");
-    if (!f)
+    if (!f) {
+        sfx_fail(index_path, "file open");
         return -1;
+    }
     fseek(f, 0, SEEK_END);
     long n = ftell(f);
     fseek(f, 0, SEEK_SET);
     if (n < 28 || n > 1024 * 1024) {
         fclose(f);
+        sfx_fail(index_path, "bad size");
         return -1;
     }
     blob = malloc((size_t)n);
@@ -171,6 +194,7 @@ int sfx_init(void) {
     if (!blob || !loading_read(f, 0, blob, (size_t)n)) {
         fclose(f);
         sfx_shutdown();
+        sfx_fail(index_path, blob ? "read" : "malloc");
         return -1;
     }
     fclose(f);
@@ -179,6 +203,7 @@ int sfx_init(void) {
      * (tools/assets/sfx_areas.py write_index). Both load. */
     if (memcmp(blob, "DCSX", 4) || (h[1] != 1 && h[1] != 2) || h[2] > SFX_MAX_GROUPS) {
         sfx_shutdown();
+        sfx_fail(index_path, "not DCSX v1/v2 or too many groups (version mismatch)");
         return -1;
     }
     /* The row counts are file data: add the tables up in 64 bits so a corrupt count cannot wrap size_t (32 bit on the SH4) and pass the
@@ -187,6 +212,7 @@ int sfx_init(void) {
                       (uint64_t)h[4] * sizeof(area_row) + (uint64_t)h[6] * 4;
     if (tables > (uint64_t)n) {
         sfx_shutdown();
+        sfx_fail(index_path, "tables run past the file");
         return -1;
     }
     index_version = h[1];
@@ -199,26 +225,28 @@ int sfx_init(void) {
     off += preload_count * 4;
     if (index_version == 2) {
         uint32_t nb;
-        if (off + 4 > (size_t)n) { sfx_shutdown(); return -1; }
+        if (off + 4 > (size_t)n) { sfx_shutdown(); sfx_fail(index_path, "no block count"); return -1; }
         memcpy(&nb, blob + off, 4);
         off += 4;
-        if (nb > ((size_t)n - off) / sizeof(block_row)) { sfx_shutdown(); return -1; }
+        if (nb > ((size_t)n - off) / sizeof(block_row)) { sfx_shutdown(); sfx_fail(index_path, "block rows run past the file"); return -1; }
         block_count = nb;
         blocks = (const block_row *)(blob + off);
         off += nb * sizeof(block_row);
         for (uint32_t b = 0; b < block_count; b++)
             if (blocks[b].first > entry_count || blocks[b].count > entry_count - blocks[b].first) {
                 sfx_shutdown();
+                sfx_fail(index_path, "block outside the entries");
                 return -1;
             }
     }
     if (off != (size_t)n) {
         sfx_shutdown();
+        sfx_fail(index_path, "size does not match the tables (version mismatch)");
         return -1;
     }
     slots = calloc(entry_count ? entry_count : 1, sizeof(slot_t));
     tagstate = calloc(tag_count ? tag_count : 1, sizeof(tagstate_t));
-    if (!slots || !tagstate) { sfx_shutdown(); return -1; }
+    if (!slots || !tagstate) { sfx_shutdown(); sfx_fail(index_path, "malloc of the slot tables"); return -1; }
     return 0;
 }
 
@@ -277,20 +305,28 @@ static sfxhnd_t ensure_loaded(uint32_t id) {
     s->used = ++tick;
     if (s->handle)
         return s->handle;
-    if (!make_room(e->size))
+    char what[48];
+    snprintf(what, sizeof(what), "sfx clip %u (tag %u)", (unsigned)id, (unsigned)e->tag);
+    if (!make_room(e->size)) {
+        sfx_fail(what, "no AICA room");
         return SFXHND_INVALID;
+    }
     FILE *f = group_stream(e->group);
     size_t padded = (e->size + 31) & ~31u;
     void *buf = f ? memalign(32, padded) : NULL;
-    if (!buf)
+    if (!buf) {
+        sfx_fail(what, f ? "malloc" : "group pak open");
         return SFXHND_INVALID;
+    }
     memset(buf, 0, padded);
     sfxhnd_t h = SFXHND_INVALID;
     if (loading_read(f, (long)e->offset, buf, e->size))
         h = hw_load(buf, padded, e->rate);
     free(buf);
-    if (h == SFXHND_INVALID)
+    if (h == SFXHND_INVALID) {
+        sfx_fail(what, "read or AICA upload");
         return SFXHND_INVALID;
+    }
     s->handle = h;
     resident += e->size;
     return h;
@@ -301,6 +337,8 @@ int sfx_enter_area(const char *bsp_name) {
         return -1;
     for (uint32_t i = 0; i < entry_count; i++)
         slots[i].pinned = 0;
+    if (sfx_fail_quiet) SFX_LOG("AUDIO: %u more sfx load failures in the last area (lines capped)\n", sfx_fail_quiet);
+    sfx_fail_lines = sfx_fail_quiet = 0;
     current_area = -1;
     for (uint32_t a = 0; a < area_count; a++) {
         if (strncmp(areas[a].name, bsp_name, sizeof(areas[a].name)))
@@ -309,6 +347,7 @@ int sfx_enter_area(const char *bsp_name) {
         current_area = (int)a;
         return 0;
     }
+    sfx_fail(bsp_name, "BSP is not an area of sfx_index.bin (no ambience, no area sounds)");
     return -1;
 }
 

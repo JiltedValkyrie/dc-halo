@@ -1495,6 +1495,8 @@ reason. The observer now runs only on: the title's `ring_loop` (`scene.c`), the 
 `level.c script_camera_set`, `scam_obs_on`), and x10's opening flyby (scene 0 while the BSP is `a10_space`; `level.c play_campaign_scene`). Every
 other camera, including x10 from the Autumn's interior on, is the pre-observer motion again: a cutscene follows `cinematic.c`'s frame eye / angles,
 and an in-level `camera_set` eases from rest with smootherstep. Cuts (0 ticks, or under 30) stay cuts on both paths.
+
+**c10 on the observer (user ruling 2026-10-29).** Her b10 boot: c10's cutscene camera moved on a straight path with no easing. Asked which easing c10 gets, she chose OpenCE's observer for c10 only: every baked c10 scene (x50, the extraction) runs `cine_obs` like x10's flyby (`level.c play_campaign_scene`, `cine_observer_on`); every other map keeps the 2026-10-21 scope. No data change, no rebake. First person shots (Jenkins' helmet, op 35) still override the eye after the observer, as before. Boot check: c10 x50, the camera eases into and out of each moving shot, cuts stay cuts; watch for the rubber-band of 2026-10-21. Test: tests/test_cam_observer.py (scope pin, quarter-way quintic value, velocity carried across a new command).
 Boot checks: a30 intro smooth; x10 flyby smooth, then hard keyframes inside the Autumn; a10 cryo, x20, x30 and the a30 bridge cutscene as before 0d5df5d.
 
 # x30 last shots: the planet planes and the Covenant bolts (2026-10-22, boot pending)

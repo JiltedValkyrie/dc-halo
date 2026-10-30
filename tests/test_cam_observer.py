@@ -25,6 +25,13 @@ class CamObserverTests(unittest.TestCase):
             out = subprocess.run([str(exe)], cwd=ROOT, env=env, capture_output=True, text=True)
             self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
 
+    def test_cutscene_scope(self):
+        """Baked cutscenes on the observer: x10's opening flyby (ruling 2026-10-21) and every c10 scene (her ruling 2026-10-29); the rest linear."""
+        level = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
+        self.assertIn("const int cine_observer_on=(map_current()==MAP_A10 && scene==0 && frame->bsp==7) ||", level)
+        self.assertIn('(map_info(map_current()) && !strcmp(map_info(map_current())->id,"c10"));', level)
+        self.assertIn("if(!cine_observer_on) {", level)
+
 
 if __name__ == "__main__":
     unittest.main()

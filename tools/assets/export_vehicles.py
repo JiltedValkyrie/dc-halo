@@ -126,6 +126,10 @@ VEHICLE_TYPES = ("human tank", "human jeep", "human boat", "human plane", "alien
 PLAYER_BIPED = "characters\\cyborg\\cyborg"
 # Seats the baker must find an enter clip for: a Warthog the Chief cannot enter is an OpenCE impossibility, so the build fails with the labels
 # (spec D5) instead of guessing an offset.  The other palette vehicles are flagged not enterable where the Chief has no clip.
+# c40 boot 2026-10-29 (no player Banshee): ban_plat1_a / ban_plat2_a stand 1.9 / 2.6 wu outside the small platform BSPs (c40_c2, c40_b1) the player stands in, and a placement exists only
+# in the BSPs of its mask (level.c vehicles_reconcile), so the Banshee never appeared on the platform. OpenCE keeps every object alive whatever structure BSP is loaded (objects.c
+# objects_disconnect_from_structure_bsp); the smallest adaptation is a per-map margin around each BSP's clusters (campaign_maps VEHICLE_BSP_MARGIN, c40 6.5 wu instead of 0.5): a vehicle parked at the edge of a BSP also exists in its neighbour.
+VEHICLE_BSP_MARGIN = 0.5   # the default; a map module may set a larger VEHICLE_BSP_MARGIN (c40: 6.5)
 REQUIRED_ENTERABLE = {"vehicles\\warthog\\warthog": ("w-driver", "w-passenger", "w-gunner")}
 # Dreamcast departure (the user, 2026-10-21; docs/PROP_REDUCTIONS.md "Vehicle hand cuts"): OpenCE models.c:1046-1051 render_model never leaves the
 # near slot of these models, their detail_cutoff_pixels are all 0 and Halo ships ONE geometry in every slot. The port draws a hand cut far mesh
@@ -671,10 +675,12 @@ def collect(m, root):
         short = e["structure bsp"].path.split("\\")[-1]
         path = root / "bsp" / f"{short}.dcb"
         boxes.append(sa.chunk_boxes(path) if path.exists() else None)
+    import campaign_maps
+    margin = float(getattr(campaign_maps.load(root.name), "VEHICLE_BSP_MARGIN", VEHICLE_BSP_MARGIN))
     def bsp_mask_of(pos):
         mask = 0
         for b, box in enumerate(boxes):
-            if box is not None and ((box[0] - 0.5 <= pos) & (pos <= box[1] + 0.5)).all(1).any():
+            if box is not None and ((box[0] - margin <= pos) & (pos <= box[1] + margin)).all(1).any():
                 mask |= 1 << b
         return mask
 

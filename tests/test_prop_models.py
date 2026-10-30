@@ -39,7 +39,7 @@ class PropPolicyTests(unittest.TestCase):
     def test_a_prop_has_no_triangle_budget_so_no_far_share(self):
         """convert(): budget None for a prop -> ratio 1 and far_ratio 1, the far version is Halo's lowest slot whole (alias when it is the near geometry)."""
         text = (ROOT / "tools/assets/convert_models.py").read_text(encoding="utf-8")
-        self.assertRegex(text, r"budget = None if \(halo_lods or DECIMATE or only_low or prop or hand_cut or")
+        self.assertRegex(text, r"budget = None if \(halo_lods or DECIMATE or only_low or \(prop and not plant_cut\) or hand_cut or")
         self.assertIn("prop = tag.index in PROP_MODELS and not vehicle and not only_low", text)
         self.assertIn("hand_cut = bool(OVERRIDE) and tag.path in FAR_ONLY", text)
         # the other groups keep halo-64's budgets

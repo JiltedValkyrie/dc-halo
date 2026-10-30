@@ -125,7 +125,7 @@ class ReaderControls(unittest.TestCase):
         play = read("src/outpost_intro_play.c")
         self.assertIn('{ MW_BTN_UPDOWN, "SCROLL" }, { MW_BTN_A, r.auto_on ? "PAUSE" : "PLAY" }, { MW_BTN_B, "BACK" }', play)
         self.assertIn("tag, female, hints, 3);", play)
-        self.assertIn("UP and DOWN (D-pad or a stick) scroll while it reads, A pauses.", read("src/menu_draw.c"))
+        self.assertIn("The contract report and a diary page. UP / DOWN scroll; A pauses.", read("src/menu_draw.c"))
         guide = read("docs/GAME_GUIDE.md")
         self.assertIn("a line about every 1.4 seconds", guide)
         self.assertIn("on a DUAL STICK pad the right stick", guide)

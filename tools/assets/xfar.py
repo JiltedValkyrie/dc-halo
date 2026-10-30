@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""XFAR tree cards (the far-far prop tier, her ruling 2026-10-27; Halo: DCE DEPARTURE on looks only, docs/PERF_NOTES.md "Far-far props").
+"""XFAR cross-quads (the far-far prop tier, her ruling 2026-10-27; Halo: DCE DEPARTURE on looks only, docs/PERF_NOTES.md "Far-far props").
 
   python tools/assets/xfar.py --map a30 [--preview]
 
-A far_scenery tree past OBJECT DISTANCE is drawn out to 50 wu as a cross-4 card: two crossed quads (4 triangles, one in the model's XZ plane, one in its YZ plane) over a 128 x 128 atlas
+A far_scenery tree past OBJECT DISTANCE is drawn out to 50 wu as a cross-quad: two crossed quads (4 triangles, one in the model's XZ plane, one in its YZ plane) over a 128 x 128 atlas
 (front | side, 64 x 128 texels each), 1-bit alpha, ARGB1555 VQ twiddled with mips (7.5 KB of VRAM per tree type).  The views are rendered from the tree's own mesh in models.pak (the
 bake_impostors.py renderer: orthographic, z-buffered, the same texture and lighting term), so the card is the tree the map draws, not a stand-in.  Which models: a prop model (convert_models.py
-prop_lod in models.json) named like a tree whose near mesh has more than XFAR_MIN_TRIS triangles; stumps and fallen trunks (about 100 triangles) keep their own mesh.
+prop_lod in models.json) that is a tree, plant or rock (has_card), whatever its triangle count (her approval 2026-10-29).
 
-Output: assets_build/<map>/xfar_cards.pak  'DCXP' | count | count x {tag u32, offset u32, size u32} | blobs (32 byte aligned), always written (a stale pak never outlives a build); xfar_cards.json.
+Output: assets_build/<map>/cross_quads.pak  'DCXP' | count | count x {tag u32, offset u32, size u32} | blobs (32 byte aligned), always written (a stale pak never outlives a build); cross_quads.json.
 'DCXC' blob (little endian, 64 byte header, the texture at tex_offset):
    0 'DCXC' | 4 u16 version 1 | 6 u16 flags 0 | 8 u16 w 128 | 10 u16 h 128 | 12 u16 pvr_fmt (convert_bitmaps FMT_1555) | 14 u16 tex_flags (F_TWIDDLE | F_VQ | F_MIPS, the DCIM texture encoding)
   16 u16 mips | 18 u16 pad | 20 f32 half_width | 24 f32 height | 28 f32 base_z | 32 f32 cx | 36 f32 cy | 40 f32 radius | 44 u32 tex_offset (64) | 48 u32 tex_bytes | 52..63 zero
@@ -29,20 +29,39 @@ import bake_impostors as bi  # noqa: E402
 import convert_bitmaps as cbm  # noqa: E402
 import halotags as ht  # noqa: E402
 
-XFAR_MIN_TRIS = 150      # convert_models.py XFAR_MIN_TRIS: a tree with fewer triangles keeps its own mesh
+XFAR_MIN_TRIS = 0        # every tree, plant and rock gets a cross-quad (her approval 2026-10-29; was 150: stumps, shrubs and Halo boulders kept their mesh)
 CELL_W, CELL_H = 64, 128
 ATLAS = 128
 HI = 512                 # the render's square side; the card's 1:2 cell is its middle half
 GUTTER = 0.02            # margin around the tree, as a share of the card height
 MAGIC = b"DCXC"
 HEADER = struct.Struct("<4sHHHHHHHHH6fII")   # padded to 64 below
-PAK_NAME = "xfar_cards.pak"
+PAK_NAME = "cross_quads.pak"
 FRONT = (np.array([0.0, -1.0, 0.0]), np.array([1.0, 0.0, 0.0]), np.array([0.0, 0.0, 1.0]))   # (towards the camera, screen right, screen up) as bake_impostors.views()
 SIDE = (np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0]), np.array([0.0, 0.0, 1.0]))
 
 
 def is_tree(path):
     return "\\trees\\" in path or path.rsplit("\\", 1)[-1].startswith("tree")
+
+
+def is_plant(path):
+    """Foliage props: scenery\\plants\\* (c10 fern, d20 plant_yellow*), the c10_*plant* scenery, shrubs, bushes and the b40 / c40 snow bushes."""
+    tail = path.rsplit("\\", 1)[-1]
+    return ("\\plants\\" in path or "\\shrubs\\" in path or "\\bushes\\" in path or (tail.startswith("c10_") and "plant" in tail)
+            or ("snowbush" in tail))
+
+
+def is_rock(path):
+    """Boulders and rocks (scenery\\rocks\\*, the a50 / d20 level rocks); not the cutscene pebbles or the burning rubble (an effect, not a far prop)."""
+    tail = path.rsplit("\\", 1)[-1]
+    return ("\\rocks\\" in path or "boulder" in tail or tail.startswith("rock_") or tail.endswith("_rock_large")) and "cutscene" not in path and "smoldering" not in tail
+
+
+def has_card(path):
+    """Every tree, plant and rock gets a cross-quad, whatever its triangle count (her approval 2026-10-29 of the textured preview of all 61 models of the
+    ten maps). A rock with a models_x.pak far mesh (her hand low-poly rock, a QEM shard) keeps that mesh: level.c xfar_load_cross_quads skips a model with m->xfar."""
+    return is_tree(path) or is_plant(path) or is_rock(path)
 
 
 def shrink(img, w, h):
@@ -128,7 +147,7 @@ def read_pak(data):
 def trees_of(models_json):
     """[(tag, path, near_tris)]: the prop models of models.json that get a card."""
     return [(i["tag"], i["name"], i["prop_lod"]["near_tris"]) for i in models_json
-            if "prop_lod" in i and is_tree(i["name"]) and i["prop_lod"]["near_tris"] > XFAR_MIN_TRIS]
+            if "prop_lod" in i and has_card(i["name"]) and i["prop_lod"]["near_tris"] >= XFAR_MIN_TRIS]
 
 
 def main(argv):
@@ -157,8 +176,8 @@ def main(argv):
             infos.append(dict(tag=tag, name=path, near_tris=tris, model_crc=zlib.crc32(data[off:off + size]), **info))
             print(f"  xfar card {path[-44:]:44} {tris:4} tris -> 4, {info['bytes'] / 1024:5.1f} KB (height {info['height']} wu, width {info['tree_width']})")
     (out / PAK_NAME).write_bytes(pack(rows))
-    (out / "xfar_cards.json").write_text(json.dumps(infos, indent=1))
-    print(f"xfar cards: {len(rows)} trees, {sum(len(b) for _, b in rows)} bytes ({PAK_NAME})")
+    (out / "cross_quads.json").write_text(json.dumps(infos, indent=1))
+    print(f"cross-quads: {len(rows)} trees, {sum(len(b) for _, b in rows)} bytes ({PAK_NAME})")
 
 
 if __name__ == "__main__":

@@ -160,7 +160,7 @@ def shader_record(shader, index, model=False):
                 and map_animates(maps[j])]
         if same:
             use, note = same[0], f"map {same[0]} (same bitmap as drawn map {i})"
-        elif not fade_src:
+        elif not fade_src and not (model and cb.holo_face_index(shader) is not None):   # a holo display's still face still gets a (no-op) record: it is what makes the model DCMD v3, so its band and readout layers can ride (her report 2026-10-30)
             return None, "drawn map static"
     if use == 0 and (int(flags) & (8 | 64)):   # first map in screen space / scaled with distance (ShaderTransparentGenericFlags bits 3, 6): not the surface uv
         return None, "screen space first map"

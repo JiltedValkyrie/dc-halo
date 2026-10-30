@@ -14,7 +14,7 @@
  *    the soft kill row for damage direction BACK (angle 0), part 0 (gut), no hard ping (current_body_damage 0), the weapons and the
  *    equipment are deleted, the clip frame is set to MAX(0, frame_count - 4) at once (no clip plays, no root motion), the object gets
  *    _object_cannot_be_garbage_bit and _unit_placed_here_dead_bit: such a body is never collected. corpse_spawn_t.placed is that body.
- * DC departures (concrete reason: no object memory pool, 16 MB RAM): 16 slots instead of the object pool, and when every slot is
+ * DC departures (concrete reason: no object memory pool, 16 MB RAM): 20 slots instead of the object pool, and when every slot is
  * recently rendered the OLDEST non-player one is evicted anyway, where OpenCE would simply decline to collect. A placed body is the last
  * to be evicted (only when every other slot is a placed body too), as the closest stand-in for cannot_be_garbage. */
 #ifndef CORPSE_H
@@ -22,7 +22,7 @@
 
 #include <stdint.h>
 
-#define CORPSE_MAX 16
+#define CORPSE_MAX 20   /* 19 actor bodies + the player's: four spare slots so a burst of kills fades the oldest instead of taking its slot at once (her ruling 2026-10-30) */
 #define CORPSE_PLAYER_SLOT (CORPSE_MAX - 1)     /* reserved: only a player corpse lives here, only a player corpse replaces it */
 #define CORPSE_ACTOR_SLOTS (CORPSE_MAX - 1)     /* slots 0..CORPSE_ACTOR_SLOTS-1 are for actor corpses */
 #ifndef CORPSE_SEEN_FRAMES

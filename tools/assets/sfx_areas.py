@@ -60,7 +60,7 @@ AICA_POOL = 1856 * 1024         # 2048 KB sound RAM - 192 KB KOS driver image (A
 MARGIN = 64 * 1024              # allocator safety margin
 ESTIMATE_SLACK = 4 * 1024         # sfx quality plan: bytes kept clear of the line for the rounding of the rate-scaled size estimates
 DIALOGUE_STREAMS = 64 * 1024    # dialogue_aica_reserved_bytes(): two KOS streams of 2 x 16 KB, started by campaign maps only
-CAMPAIGN_MAPS = {"a10", "a30", "a50", "b30", "b40"}  # the maps with dialogue (docs/MAPS.md, src/map.c map_has_dialogue): they reserve the two KOS streams; every Alpha map reserves nothing
+CAMPAIGN_MAPS = {"a10", "a30", "a50", "b30", "b40", "c10"}  # the maps with dialogue (docs/MAPS.md, src/map.c map_has_dialogue): they reserve the two KOS streams; every Alpha map reserves nothing
 ALL_AREAS = 0xFFFFFFFF
 BLOCK_NAME = re.compile(r"^[a-z0-9_]{1,15}$")
 

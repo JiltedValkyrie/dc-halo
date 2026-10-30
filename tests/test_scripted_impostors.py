@@ -101,6 +101,7 @@ static int select_card(int cinema_mode, int loading_bsp, int vehicle, int script
     return impostor_choose(&choice);
 }
 int main(void) {
+    cinema_mode = 1;   /* placement_may_card / model_card_requested are 0 outside a cutscene since 2026-10-29 (her ruling: no automatic cards in gameplay) */
     /* A vehicle on Default is a mesh like every other model, with or without a resident atlas or clips: cutscene hangar
      * vehicles and gameplay vehicles alike (OpenCE render_object_list draws them as meshes; no more hide). */
     assert(select_card(1,8,1,0,0,1,0,0,1)==IMPOSTOR_DRAW_NEAR);   /* parked hangar vehicle */

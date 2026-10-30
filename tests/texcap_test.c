@@ -86,6 +86,18 @@ int main(void) {
     CHECK(t.side == 512 && t.size == strip && t.dropped == 0);
     /* VRAM accounting: the uploaded size is what shrinks (256 VQ chain ~ 22 KB, 128 ~ 6 KB) */
     CHECK(vq_size(256) - vq_size(128) == 128 * 128);   /* the 16 KB top level */
+    /* HIRES512 (her picks 2026-10-29): a 512 VQ chain flagged KEEP512 passes the global 256 maximum, the Performance cap still halves it twice */
+    t = make(512, 7 | TEXCAP_F_KEEP512, 0);
+    texcap_prepare_limit(&t.size, &t.side, &t.mips, &t.dropped, t.flags, t.height, texcap_limit(0, TEXCAP_SCOPE_NONE));
+    CHECK(t.side == 512 && t.size == vq_size(512) && t.dropped == 0);
+    texcap_prepare_limit(&t.size, &t.side, &t.mips, &t.dropped, t.flags, t.height, texcap_limit(1, TEXCAP_SCOPE_ACTOR));
+    CHECK(t.side == 128 && t.size == vq_size(128) && t.dropped == 2);
+    texcap_prepare_limit(&t.size, &t.side, &t.mips, &t.dropped, t.flags, t.height, texcap_limit(0, TEXCAP_SCOPE_ACTOR));
+    CHECK(t.side == 512 && t.dropped == 0);   /* restored when the preset changes back */
+    t = make(512, 7, 0);   /* the same chain without the flag: dropped to 256 as before */
+    texcap_prepare_limit(&t.size, &t.side, &t.mips, &t.dropped, t.flags, t.height, texcap_limit(0, TEXCAP_SCOPE_NONE));
+    CHECK(t.side == 256 && t.dropped == 1);
+    CHECK(vq_size(512) == 89430 && vq_size(256) == 23894 && vq_size(128) == 7510);   /* the bitmaps.json bytes */
     if (!fails) printf("texcap_test: ok\n");
     return fails != 0;
 }

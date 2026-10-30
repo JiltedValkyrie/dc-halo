@@ -1588,7 +1588,11 @@ class Compiler:
                 raise ValueError(f"{self.owner}: recording_play (no end action) of a ship has no a30 use and no baked path rule at {datum}")
             # P-C5: the intro pods' recording_play (the thread ends, the pod is left to its physics until the script destroys it): the baked path carries the uncontrolled tail
             # and the runtime holds its last pose (mode 0, like play_and_hover; recorded_paths.py A30_POD_CHAINS)
-            self.veh_event("recording", vname, self.nodes[args[1]]["data"] & 0xffff, float(name == "recording_play_and_delete"))
+            # A recording a baked scene's wake started (OpenCE runs the woken thread during the cinematic; the port's VM waits for the movie): the module's
+            # RECORDING_HEAD_START gives the ticks the scene ran on after the wake, and the path starts that far in (value = mode + 4 x ticks, src/campaign.c).
+            head = int(getattr(self.map, "RECORDING_HEAD_START", {}).get(self.owner, 0))
+            if not 0 <= head < 8192: raise ValueError(f"{self.owner}: RECORDING_HEAD_START {head} out of range at {datum}")
+            self.veh_event("recording", vname, self.nodes[args[1]]["data"] & 0xffff, float(name == "recording_play_and_delete") + 4.0 * head)
         elif name == "camera_set_relative":
             # camera/camera_scripting.c scripted_camera_set (relative_object_index = the object): the cutscene camera point is an offset from the object. P-C5 keeps the jump
             # only (a30's one use has 0 ticks); the level follows the object each frame
@@ -2199,13 +2203,16 @@ def machine_row(pack, inv, scn, placement, obj, name_index, bsp, is_door, stats)
 
 def machine_collides(module, path):
     """A machine whose OpenCE collision model (coll tag) is baked into doorcoll.pak and added as boxes: every `\\doors\\` machine (a10's blast doors, gates), every machine whose
-    tag name contains "door" (a50's small and prison doors, b40's outer doors: before 2026-10-29 only the folder counted and those maps had NO door collision), plus
-    the ones a map module lists in COLLIDING_MACHINES (a30's torpedo_bridge). OpenCE collides every machine; the rest of a10's (lights, displays, the lifepod
-    device) stay without collision on purpose (docs/CAMPAIGN_RUNTIME.md Devices item 8), which keeps a10's package unchanged."""
+    tag name contains "door" (a50's small and prison doors, b40's outer doors: before 2026-10-29 only the folder counted and those maps had NO door collision), every machine
+    whose tag name contains "lift" or "elevator" (her boot report 2026-10-29: she fell through every lift/elevator platform on every map she rode one on, because a lift is
+    not a door and had no collider at all: b40/c40's b40_lift1600 / b40_lift4800, c10's lift / falling lift, d40's elevator), plus the ones a map module lists in
+    COLLIDING_MACHINES (a30's torpedo_bridge). OpenCE collides every machine; the rest of a10's (lights, displays, the lifepod device) stay without collision on purpose
+    (docs/CAMPAIGN_RUNTIME.md Devices item 8), which keeps a10's package unchanged."""
     path = path.lower()
     if path in tuple(p.lower() for p in getattr(module, "NOT_COLLIDING_MACHINES", ())): return False   # a map module's Dreamcast departure (c20's door_mainshaft)
     last = path.rsplit("\\", 1)[-1]   # a50, d20, b40, c10 ... keep their doors outside a \\doors\\ folder (small door, prison door, b40_outerdoor, door_small_bashed): a door by its tag name collides too
-    return "\\doors\\" in path or "door" in last or path in tuple(p.lower() for p in getattr(module, "COLLIDING_MACHINES", ()))
+    return ("\\doors\\" in path or "door" in last or "lift" in last or "elevator" in last or
+            path in tuple(p.lower() for p in getattr(module, "COLLIDING_MACHINES", ())))
 
 
 PROFILE_ROW = "<IhhIhhBBH"   # primary weapon tag, loaded, reserved, secondary weapon tag, loaded, reserved, frag, plasma, pad: 20 bytes
@@ -2343,8 +2350,19 @@ OBJECT_TABLES = (("scenery", "scenery palette", 0), ("equipment", "equipment pal
 OBJECT_ROW = "<IIIfffI"   # object name, .pl kind, model tag, position, flags (bit 0: not automatic - a script's object_create makes it; bit 1: a biped placed dead, a body)
 
 
-def object_table(pack, inv, scn, placed_dead=False):
-    """campaign/objects.bin 'DCOB' count rows: every named scenario placement the .pl can draw, for object_create / object_destroy."""
+def object_table(pack, inv, scn, placed_dead=False, start_placed_names=()):
+    """campaign/objects.bin 'DCOB' count rows: every named scenario placement the .pl can draw, for object_create / object_destroy.
+    start_placed_names (a map module's departure, e.g. d40's elevator_blocker): named scenario objects to WRITE as placed (flags bit 0
+    clear) even though the scenario's own 'not placed' bit says a script creates them -- see src/campaign.c campaign_object_alive and
+    level.c apply_scripted_objects: an object a script never touches (object_touched never set) reads its `initially` parameter, which
+    is !script_manual, so writing the bit clear here makes it alive/solid from the first frame, same as any ordinary placement, while a
+    later object_destroy of the same name (none exist for elevator_blocker, checked: d40's only reference to it is enc5_3's
+    object_create) still works exactly as it does for any other object."""
+    start_placed = set()
+    if start_placed_names:
+        names_by_string = {row.get("name"): i for i, row in enumerate(inv.get("object names", []))}
+        for text in start_placed_names:
+            if text in names_by_string: start_placed.add(names_by_string[text])
     rows = []
     for table, palette_key, kind in OBJECT_TABLES:
         palette = []
@@ -2356,7 +2374,8 @@ def object_table(pack, inv, scn, placed_dead=False):
             name, index = placement["name"], placement["type"]
             if name < 0 or not 0 <= index < len(palette) or palette[index] == NONE: continue
             if name >= MAX_OBJECTS: raise ValueError(f"object name {name} beyond the object table")
-            rows.append(struct.pack(OBJECT_ROW, name, kind, palette[index], *placement["position"], placement["not placed"] & 1))
+            not_placed = 0 if name in start_placed else placement["not placed"] & 1
+            rows.append(struct.pack(OBJECT_ROW, name, kind, palette[index], *placement["position"], not_placed))
     if placed_dead:   # OpenCE units.c unit_place: a named biped with the dead flag; object_create_anew / object_create make the body (bodies.bin has its position)
         palette = []
         for entry in scn["biped palette"]:
@@ -2646,7 +2665,7 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
             audit["placed_bodies"] = body_notes   # campaign/bodies.bin: one line per scenario biped placed dead (placed_bodies.py)
         if hasattr(module, "initial_encounters"):
             audit["initial_encounters"] = module.initial_encounters(inv)   # the encounters the module's startup track places on the first tick (OpenCE encounters_create_for_new_map)
-    objects, ai_rows, camera_rows = object_table(pack, inv, scn, bool(getattr(module, "PLACED_DEAD_OBJECTS", False))), convert_ai.ai_table(inv, spawn_lists), camera_table(inv)
+    objects, ai_rows, camera_rows = object_table(pack, inv, scn, bool(getattr(module, "PLACED_DEAD_OBJECTS", False)), getattr(module, "START_PLACED_OBJECTS", ())), convert_ai.ai_table(inv, spawn_lists), camera_table(inv)
     controls = control_blob(control_table)
     devfx = devfx_blob(stats["devfx"])
     profiles = profile_blob(inv)

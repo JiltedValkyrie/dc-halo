@@ -144,6 +144,11 @@ class ControlRowTests(unittest.TestCase):
         self.assertFalse(cc.machine_collides(c20, mainshaft))
         self.assertFalse(cc.machine_collides(c20, mainshaft.upper()))   # case blind, like the tag index
         self.assertTrue(cc.machine_collides(campaign_maps.load("d20"), tag_path("small door", "small door")))
+        # her fall-through-the-lift boot report, 2026-10-29: every real lift/elevator machine on the ten maps (census: dc-halo-ai),
+        # by tag name, whatever the folder (none of them live under a \doors\ folder)
+        for tag in ("b40_lift1600", "b40_lift4800", "b40_towerlift", "lift", "falling lift", "elevator"):
+            self.assertTrue(cc.machine_collides(None, tag_path(tag, tag)), tag)
+        self.assertFalse(cc.machine_collides(None, tag_path("lifepod device", "lifepod device")))   # a10's lifepod stays uncollided on purpose (Devices item 8), not a lift
 
 
 class OverlayRotationTests(unittest.TestCase):
@@ -280,6 +285,21 @@ class WiringSourceRules(unittest.TestCase):
         self.assertIn('veh_prompt == 3 ? "custom_device" : veh_prompt == 4 ? "touch_device"', self.HUD)
         self.assertIn("custom_object_names", self.HUD)
         self.assertIn("load_tag(&pak, custom_names_tag, 0);", self.HUD)
+
+    def test_custom_names_tag_has_both_spellings_and_no_unknown_prompt(self):
+        # her c40 / b40 boot: "Press X to <unknown>". a50, b40, c10 and c40 name the ustr "custom object names" (spaces), a30 / b30 / d40 "custom_object_names"
+        self.assertIn('"levels' + chr(92)*2 + '%s' + chr(92)*2 + 'custom object names"', self.HUD)
+        self.assertIn("if (custom_names_tag == HUD_NONE) {", self.HUD)
+        self.assertNotIn('sizeof(runs[count].text), "<unknown>")', self.HUD)   # no snprintf of the literal any more
+        self.assertIn('#define PROMPT_FALLBACK "activate"', self.HUD)
+        self.assertIn("if (runs[count].text[0] == '<')", self.HUD)   # the "<need a string entry" placeholder of hud_icon_messages string 0
+
+    @unittest.skipUnless((ROOT / "assets_build/c40/tagindex.bin").exists(), "c40 not built")
+    def test_built_tag_index_names_match_the_lookup(self):
+        for m, spelled in (("c40", b"custom object names"), ("a50", b"custom object names"), ("b40", b"custom object names"), ("c10", b"custom object names"), ("a30", b"custom_object_names")):
+            idx = ROOT / "assets_build" / m / "tagindex.bin"
+            if idx.exists():
+                self.assertIn(spelled, idx.read_bytes(), m)
 
 
 class BuiltDataTests(unittest.TestCase):

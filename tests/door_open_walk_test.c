@@ -1,5 +1,5 @@
 /* What an OPEN door leaves at floor level for the walking body (docs/PERF_NOTES.md "K2: the player on OpenCE's mover", "K2-C3").
- *   door_open_walk_test <doorcoll.pak> <models.pak> <anims.pak> [verbose]
+ *   door_open_walk_test <doorcoll.pak> <models.pak> <anims.pak> [verbose] [floor_machine_tags]
  * level.c used to carry device_step, a second step-up invention that raised the body COLL_STEP over a low door lip. The player now walks on OpenCE's mover (src/actor_mover.c)
  * and the door panels only clip the finished step (level.c player_clip: devices_trace of the feet and the head sphere), so a lip left by an open door would be a wall.
  *
@@ -11,6 +11,10 @@
  * `unposed` and listed, never silently passed.
  *
  * The a30 torpedo bridge (model 1924, 80% of the sweeps of the old headline number) is a floor machine and not a door: it is reported on its own line and left out of the headline.
+ * Her fall-through-the-lift boot report, 2026-10-29: every lift/elevator machine (b40/c40's b40_lift1600 / b40_lift4800 / b40_towerlift, c10's lift, d40's elevator) is the same
+ * floor-machine shape -- a horizontal travel slab, not a vertical door panel -- so the headline's horizontal "closed centre passes" sweep legitimately passes over it from the
+ * side regardless of pose (the test's door-shaped assumption, not a collider bug: see tests/test_door_collision.py). floor_machine_tags (comma-separated model tags, argv[5], one
+ * number per map since a lift's tag differs per package) adds them to the bridge's own reported line and out of the headline, the same carve-out BRIDGE_MODEL already gets.
  * Exit status: 1 when a pose could not be built or a pak could not be read; a blocked open pose is not a failure of this program (the python test holds the numbers). */
 #include <malloc.h>
 #include <math.h>
@@ -22,12 +26,21 @@
 #include "devices.h"
 
 #define BRIDGE_MODEL 1924u
+#define MAX_FLOOR_MACHINES 16
 
 typedef struct { uint32_t tag, first, count; } entry_t;
 typedef struct { float to_node[12]; uint32_t offset, size; int32_t node; uint32_t pad; float lo[3], hi[3]; } part_t;
 
 static devices_t D;
 static coll_model_t models[8];
+static uint32_t floor_machine_tags[MAX_FLOOR_MACHINES];
+static unsigned floor_machine_count;
+
+static int is_floor_machine(uint32_t tag) {
+    if (tag == BRIDGE_MODEL) return 1;
+    for (unsigned i = 0; i < floor_machine_count; i++) if (floor_machine_tags[i] == tag) return 1;
+    return 0;
+}
 
 static uint8_t *slurp(const char *path) {
     FILE *f = fopen(path, "rb");
@@ -119,6 +132,14 @@ int main(int argc, char **argv) {
     if (!buf) { printf("no doorcoll.pak, skipped\n"); return 0; }
     if (!models_pak || !anims_pak || memcmp(buf, "DCD2", 4)) { printf("FAIL: pak read (doorcoll.pak DCD2, models.pak, anims.pak)\n"); return 1; }
     int verbose = argc > 4;
+    if (argc > 5) {
+        for (const char *p = argv[5]; *p && floor_machine_count < MAX_FLOOR_MACHINES; ) {
+            floor_machine_tags[floor_machine_count++] = (uint32_t)strtoul(p, NULL, 10);
+            p = strchr(p, ',');
+            if (!p) break;
+            p++;
+        }
+    }
     uint32_t count;
     memcpy(&count, buf + 4, 4);
     const entry_t *entries = (const entry_t *)(buf + 8);
@@ -168,17 +189,17 @@ int main(int argc, char **argv) {
             sweeps_t s;
             memset(&s, 0, sizeof s);
             sweep(lo, hi, &s);
-            sweeps_t *sum = en->tag == BRIDGE_MODEL ? &bridge[p] : &total[p];
+            sweeps_t *sum = is_floor_machine(en->tag) ? &bridge[p] : &total[p];
             sum->tried += s.tried; sum->blocked += s.blocked; sum->lip += s.lip; sum->lines += s.lines; sum->passes += s.passes; sum->centre += s.centre;
             if (p == POSE_CLOSED) closed_passes = s.passes;
-            if (p == POSE_OPEN && en->tag != BRIDGE_MODEL) {
+            if (p == POSE_OPEN && !is_floor_machine(en->tag)) {
                 shut_models += closed_passes == 0;
                 closed_through_open += closed_passes == 0 && s.passes > 0;
                 if (closed_passes == 0 && s.passes == 0) printf("shut no passage model %u\n", en->tag);   /* listed by name: the python test pins them */
             }
             if (verbose) printf("model %u %s: tried %ld blocked %ld lip %ld, door axis lines %ld pass %ld\n", en->tag, POSE_NAME[p], s.tried, s.blocked, s.lip, s.lines, s.passes);
         }
-        if (en->tag == BRIDGE_MODEL) bridge_seen++; else models_posed++;
+        if (is_floor_machine(en->tag)) bridge_seen++; else models_posed++;
     }
     for (int p = 0; p < POSES; p++)
         printf("pose %s tried %ld blocked %ld lip %ld door-axis lines %ld pass %ld\n", POSE_NAME[p], total[p].tried, total[p].blocked, total[p].lip, total[p].lines, total[p].passes);

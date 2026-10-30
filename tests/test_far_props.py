@@ -25,7 +25,7 @@ class FarPropsTests(unittest.TestCase):
         self.assertIn("far_props_on = firefight_mode || (video && video->far_props);", apply)
 
     def test_nothing_loads_when_off(self):
-        for sig in ("static void xfar_load_meshes(void) {", "static void xfar_load_cards(void) {"):
+        for sig in ("static void xfar_load_meshes(void) {", "static void xfar_load_cross_quads(void) {"):
             self.assertIn("if (!far_props_on ||", body(sig))
 
     def test_xfar_on_requires_it(self):
@@ -46,7 +46,7 @@ class FarPropsTests(unittest.TestCase):
     def test_menu_note_says_outpost(self):
         draw = read("menu_draw.c")
         self.assertIn('*label = "FAR PROPS"', draw)
-        self.assertIn("OUTPOST and FIREFIGHT always show them", draw)
+        self.assertIn("Far trees and rocks stay to 152 m", draw)   # OUTPOST / FIREFIGHT always show them: the guide row says so (test_docs below)
 
     def test_docs_say_on_in_every_preset(self):
         docs = Path(__file__).resolve().parents[1] / "docs"

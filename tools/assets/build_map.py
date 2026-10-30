@@ -68,7 +68,12 @@ CREDITS_RATE = 44100   # credits.dcm sample rate: the movie's own rate, the user
 CREDITS_MAP = "d40"   # past it main_roll_credits (OpenCE main.c:1923): audio/credits.dcm (export_credits_audio.py) is built with this map and staged to the ROOT of every disc (stage_credits)
 PREVIEW_MARKER = "vehicle_preview.flag"   # DC_VEHICLE_PREVIEW=1 at staging time; src/level.c vehicle_defs_load
 FULL_CAMPAIGN = "a10"      # built by A10_STEPS (dialogue, music, cinematics, the editor profile) and staged with the disc root (stage_a10_disc), not by steps() / stage_map
-DIALOGUE_MAPS = {"a30", "a50", "b30", "b40"}     # maps that stream campaign dialogue and music (F4): all audio categories, stitched music, dialogue_index.bin, staged audio/ (src/map.c map_has_dialogue)
+DIALOGUE_MAPS = {"a30", "a50", "b30", "b40", "c10"}
+# A dialogue map that streams only some categories (music.bin / aivox.bin written empty, the index holds no music loop). Empty: c10 builds the full
+# audio (her order 2026-10-29: "most people use real hardware with GDemu"); a later CD-R (gdrom) profile may cut music and unit vocals here.
+DIALOGUE_CATEGORIES = {}
+# build(): the steps run again when sfx_areas.py asks for an sfx quality re-encode (exit 2): the conversion at the planned class rates and what packs its clips.
+SFX_REENCODE_STEPS = ("audio", "stitch-music", "dialogue", "aivox", "footsteps", "ambient", "weapon-audio", "vehicle-audio", "outpost-voices", "sfx")     # maps that stream campaign dialogue and music (F4): all audio categories, stitched music, dialogue_index.bin, staged audio/ (src/map.c map_has_dialogue)
 
 
 # sfx/*.bin that stay on the PC (docs/plans/DISC_LOAD_PLAN.md D6): weapon_audio.py's charge loop is copied into sfx_play.bin by sfx_areas.py
@@ -144,7 +149,7 @@ def steps(name):
                  + (["--body-trim-safe", "--actor-trim-ff"] if name in FIREFIGHT_HOSTS else ["--actor-trim-ff"] if name in ANIMS_FF_MAPS else []),   # the campaign pak of a FIREFIGHT host is trimmed too; the whole copy is the anims-ff step
         "preferred-models": [T + "apply_preferred_models.py", *m],  # opt-in import/prefer/<retail tag path>.dcactor geometry swaps
         "impostors": [T + "bake_impostors.py", *m],
-        "xfar-cards": [T + "xfar.py", *m],   # xfar_cards.pak: the far-far cross-4 tree cards (docs/PERF_NOTES.md "Far-far props"); after models (reads models.pak / models.json); models_x.pak is written by the models step
+        "cross-quads": [T + "xfar.py", *m],   # cross_quads.pak: the far-far cross-quads (docs/PERF_NOTES.md "Far-far props"); after models (reads models.pak / models.json); models_x.pak is written by the models step
         "audio": ["tools/audio/convert_audio.py", *m, "--categories", "sfx"],
         "aivox": [T + "aivox.py", *m],   # no unit vocal audio on an Alpha map yet (no AI): removes stale outputs and does nothing else
         "footsteps": [T + "export_footsteps.py", *m],   # sfx/footsteps.bin + the "footsteps" play block; needs collision, audio; before sfx
@@ -182,7 +187,7 @@ def steps(name):
     if name in DIALOGUE_MAPS:   # F4: every audio category (the default), the music chunk chains joined to whole streams, the bounded stream index
         order = list(table)
         at = order.index("audio") + 1
-        table["audio"] = ["tools/audio/convert_audio.py", *m]
+        table["audio"] = ["tools/audio/convert_audio.py", *m] + (["--categories", DIALOGUE_CATEGORIES[name]] if name in DIALOGUE_CATEGORIES else [])
         table["stitch-music"] = ["tools/audio/stitch_music.py", *m]
         table["dialogue"] = [T + "build_dialogue.py", "--audio", f"assets_build/{name}/audio"]
         order[at:at] = ["stitch-music", "dialogue"]
@@ -255,6 +260,11 @@ def check_cs_patch(name):
         raise SystemExit(f"cutscene patch: {error}") from None
 
 
+# IMPOSTORS ARE DEPRECATED (her ruling 2026-10-29, src/level.c IMPOSTORS_DEPRECATED, docs/IMPOSTORS.md): the 'impostors' and 'scripted-impostors' steps do not run and
+# impostors.pak / scripted_impostors.pak are never staged on any map. The scripts (bake_impostors.py, bake_scripted_impostors.py) and any file already in assets_build stay,
+# nothing is deleted. XFAR cross-quads (cross_quads.pak) are another system and are staged as before. Set False only together with the runtime constant.
+IMPOSTORS_DEPRECATED = True
+IMPOSTOR_STEPS = ("impostors", "scripted-impostors")
 IMPOSTOR_INPUTS = "impostors_inputs.json"   # PC only, never staged: the sha256 of every pack (and weapons.json) the map folder held when its impostors were baked
 
 
@@ -292,6 +302,9 @@ def build(name, only=None, skip_audio=False, rebake_impostors=False):
             continue
         if skip_audio and step == "audio" and (B / name / "audio" / "audio_manifest.json").exists():
             continue
+        if IMPOSTORS_DEPRECATED and step in IMPOSTOR_STEPS:
+            print(f"== {name} {step}: skipped (impostors are deprecated, 2026-10-29)", flush=True)
+            continue
         # The user, 2026-10-28: rebake the impostors only when a pack of the map is not byte-identical to what they were baked from (the step took
         # 3-4 minutes per map). An explicit --only impostors or --bake-impostors always bakes.
         if step == "impostors" and not only and not rebake_impostors and impostors_current(name):
@@ -299,7 +312,19 @@ def build(name, only=None, skip_audio=False, rebake_impostors=False):
             continue
         t = time.time()
         print(f"== {name} {step}", flush=True)
-        run(command)
+        try:
+            run(command)
+        except subprocess.CalledProcessError as e:
+            # sfx_areas.py exit 2 = "re-encode": the sound quality plan (sfx/sfx_quality.json) names class rates the audio was not converted at
+            # (a map's first full audio build, c10 2026-10-30). One second pass: the audio steps up to this one again, convert_audio.py reads the plan.
+            if step != "sfx" or e.returncode != 2 or "audio" not in table:
+                raise
+            order = list(table)
+            for again in order[order.index("audio"):order.index("sfx") + 1]:
+                if again not in SFX_REENCODE_STEPS:
+                    continue   # campaign, cinematics, matfx...: they read clip lengths, not the sfx class rates
+                print(f"== {name} {again} (second pass: sfx quality re-encode)", flush=True)
+                run(table[again])
         record_bake(name, step, t)
         if step == "impostors" and (B / name / "impostors.pak").is_file():
             (B / name / IMPOSTOR_INPUTS).write_text(json.dumps(pack_fingerprint(name), indent=1))   # what the next build compares its packs with
@@ -370,7 +395,7 @@ def stage_map(name, disc):
     if (src / "bodymesh.bin").exists() and (src / "campaign" / "runtime_audit.json").exists():
         import body_mesh   # the lead's rule: a map over the floor tripwire drops its largest non-hero body mesh, never raises the tripwire
         body_mesh.fit(name)
-    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "models_a.pak", "models_x.pak", "xfar_cards.pak", "anims.pak", "anims_ff.pak", "impostors.pak", "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin", "vehicles.bin", "vehpaths.bin", "vehcoll.pak", "vehfeat.pak", "ffbody.bin"):   # ffbody.bin: FIREFIGHT's extra clips of the Chief (convert_anims.py), never read by the campaign
+    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "models_a.pak", "models_x.pak", "cross_quads.pak", "anims.pak", "anims_ff.pak", "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin", "vehicles.bin", "vehpaths.bin", "vehcoll.pak", "vehfeat.pak", "ffbody.bin"):   # ffbody.bin: FIREFIGHT's extra clips of the Chief (convert_anims.py), never read by the campaign
         if (src / f).exists():
             copy(src / f, dst / f)
     if (src / "tags.pak").exists():
@@ -417,7 +442,7 @@ def stage_map(name, disc):
 # dialogue / cutscene streams (campaign/objcoll.pak + objfeat.pak are the props' collision, P70): level.c load_assets_firefight builds one empty cluster, campaign_synth is in memory (docs/plans/FIREFIGHT.md "The Maw on disc 1").
 FIREFIGHT_HOST = "d40"
 FIREFIGHT_HOST_FOLDER = "ffmaw"
-FIREFIGHT_HOST_FILES = ("tagindex.bin", "map.bin", "models.pak", "models_b.pak", "models_f.pak", "bitmaps.pak", "weapons.bin", "bodymesh.bin", "anims_ff.pak", "anims.pak", "models_x.pak", "xfar_cards.pak", "impostors.pak",
+FIREFIGHT_HOST_FILES = ("tagindex.bin", "map.bin", "models.pak", "models_b.pak", "models_f.pak", "bitmaps.pak", "weapons.bin", "bodymesh.bin", "anims_ff.pak", "anims.pak", "models_x.pak", "cross_quads.pak", 
                         "shadow_proxy.pak", "models_a.pak", "hud_sprites.pak", "tags.pak", "shield.bin", "audio/dialogue_index.bin", "audio/music.bin", "ffbody.bin",
                         "vehicles.bin", "vehcoll.pak", "vehfeat.pak", "outpost_roster.bin", "outpost_lines.bin", "outpost_story.bin",
                         "campaign/objcoll.pak", "campaign/objfeat.pak")   # P70: the CE collision tags of the props (objcoll.pak 18,896 B, objfeat.pak the same parts' features); FFVEH: the Warthog of a FIREFIGHT run (45,132 B); never vehpaths.bin   # sfx/: every disc sfx file (disc_sfx_files)
@@ -636,6 +661,8 @@ def expand_steps(only):
     out = []
     for name in only:
         for step in A10_GROUPS.get(name, [name]):
+            if IMPOSTORS_DEPRECATED and step in IMPOSTOR_STEPS:
+                continue   # deprecated 2026-10-29: nothing bakes or stages impostors
             if step not in out:
                 out.append(step)
     return out
@@ -657,6 +684,9 @@ def freeze_pin(path=None):
 def bake_missing_cards(profile_path):
     """Static atlases for card choices of the pin that have none yet (bakeable models only), before the cinematic build."""
     import cutscene_baking as cb
+    if IMPOSTORS_DEPRECATED:
+        print("== missing cards: none baked (impostors are deprecated, 2026-10-29: a profile 'card' row resolves to the mesh)")
+        return
     import cutscene_profiles as cp
     profile = cp.upgrade_profile(json.loads(profile_path.read_text(encoding="utf-8")))
     ctx = cp.ProfileContext.from_assets(B / "a10")
@@ -1080,7 +1110,7 @@ def stage_a10_disc():
     if (a / "bodymesh.bin").exists():
         import body_mesh   # floor fit before staging (body_mesh.fit: drops the largest non-hero body mesh over the tripwire)
         body_mesh.fit("a10")
-    for name in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "models_a.pak", "models_x.pak", "anims.pak", "impostors.pak",
+    for name in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "models_a.pak", "models_x.pak", "anims.pak", 
                  "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin"):
         if (a / name).exists():
             copy(a / name, A10 / name)
@@ -1096,7 +1126,7 @@ def stage_a10_disc():
     for f in (a / "video").glob("*"):
         if f.is_file() and f.suffix in (".vqv", ".pcm"):   # src/video.c reads these two
             copy(f, A10 / "video" / f.name)
-    for name in ("a10.dccp", "objects.bin", "ai.bin", "cameras.bin", "devfx.bin", "profiles.bin", "cinematics.bin", "cinematic_paths.bin", "cinematic_vpaths.bin", "cinematic_anims.pak", "scripted_impostors.pak", "doorcoll.pak", "doorfeat.pak", "objcoll.pak", "objfeat.pak"):
+    for name in ("a10.dccp", "objects.bin", "ai.bin", "cameras.bin", "devfx.bin", "profiles.bin", "cinematics.bin", "cinematic_paths.bin", "cinematic_vpaths.bin", "cinematic_anims.pak", "doorcoll.pak", "doorfeat.pak", "objcoll.pak", "objfeat.pak"):
         if (a / "campaign" / name).is_file():
             copy(a / "campaign" / name, A10 / "campaign" / name)
     have_sfx = (a / "sfx" / "sfx_areas.json").exists()

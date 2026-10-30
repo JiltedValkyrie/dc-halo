@@ -222,6 +222,44 @@ int main(void) {
         self.assertIn("return -1", window)
         self.assertNotIn("weapons.bin v3", source)
 
+    def test_bsp_placeholder_reserves_before_the_small_tables_and_frees_immediately_before_the_real_bsp_block(self):
+        """F (heap fragmentation, her 2026-10-29 serial capture: d20_start wanted a 2,489,600 B contiguous block, the largest hole was 2,336 KB though
+        11.6 MB was free in total). The placeholder must hold the heap's biggest available hole before door_collision_load / objcoll_load /
+        scripted_objects_load / controls_load / vehicle_defs_load / campaign_begin_state (all read inside load_models, so they cannot simply run
+        after it), and be freed at the LAST possible point -- immediately before load_assets' own BSP memalign, not any earlier (her review
+        2026-10-29: freeing before the dialogue index / in-engine cutscene loads lets THEM carve the freed hole instead of the BSP getting it)."""
+        source = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        reserve = self._function(source, "static void campaign_bsp_placeholder_reserve(unsigned map) {")
+        self.assertIn("mi->bsps[i]", reserve)            # every BSP of the map, not only the one that is about to load
+        self.assertIn("memalign(32, largest)", reserve)  # the same alignment load_assets uses for the real .dcb block
+        free_fn = self._function(source, "static void campaign_bsp_placeholder_free(void) {")
+        self.assertIn("campaign_bsp_placeholder = NULL", free_fn)   # a second free (the done: safety net) must be a no-op, not a double free
+        begin = self._function(source, "int level_campaign(int action,unsigned difficulty,const controls_t *controls,const video_t *video,int music_volume) {")
+        reserve_at = begin.index("campaign_bsp_placeholder_reserve(map_current());")
+        load_at = begin.index("if(campaign_load(&campaign,map_file(package))<0) goto done;")
+        door_at = begin.index('if(door_collision_load(map_file("campaign/doorcoll.pak"))')
+        self.assertLess(load_at, reserve_at)        # the package decides the map before its BSPs can be sized
+        self.assertLess(reserve_at, door_at)        # reserved before the first small persistent table (door_collision_load) runs
+        self.assertNotIn("campaign_bsp_placeholder_free();", begin[:begin.index("done:\n    free(loaded);")])   # no free before the done: safety net in this function: the real free lives in load_assets, not here
+        done_at = begin.index("done:\n    free(loaded);")
+        self.assertLess(done_at, begin.index("campaign_bsp_placeholder_free();", done_at))   # every goto done between reserve and load_assets' real free also frees it (a no-op once load_assets already did)
+        assets = self._function(source, "static int load_assets(const char *name) {")
+        free_at = assets.index("campaign_bsp_placeholder_free();")
+        memalign_at = assets.index("bsp = memalign(32, (size_t)n);")
+        between = assets[free_at + len("campaign_bsp_placeholder_free();"):memalign_at]
+        self.assertLess(free_at, memalign_at)                         # freed immediately before the real BSP block
+        self.assertEqual("", re.sub(r"/\*.*?\*/|\s+", "", between, flags=re.S))   # "immediately": no other statement (comments and whitespace aside) between the free and the real memalign
+
+    def test_player_body_fits_probes_the_largest_free_block(self):
+        """F: sys_free_ram() is mallinfo's total free bytes, not the biggest hole one malloc can take (the same fragmentation the BSP placeholder guards
+        against); player_body_fits must be fed the real largest-hole probe (heap_probe_largest, already used for the HEAPFRAG diagnostic line), so a
+        vehicle map does not believe the Chief fits and then fail the real allocation silently."""
+        source = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        body = self._function(source, "static void player_body_load(FILE *pakf, const uint32_t *table, uint32_t mcount) {")
+        self.assertIn("heap_probe_largest(4096, free_ram_total, heap_probe_fits, NULL)", body)
+        self.assertLess(body.index("free_ram_largest = heap_probe_largest"), body.index("player_body_fits(vehicle_map, free_ram_largest"))
+        self.assertNotIn("player_body_fits(vehicle_map, sys_free_ram()", source)   # the stale, fragmentation-blind call must be gone, not duplicated
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -469,3 +469,34 @@ Her pick (option 2 of `69_flood_F2_STOP.md`): the combat forms have one body sha
 | `characters\floodcombat elite\floodcombat elite` | 88 | torso 3 / 13, shoulder hump 2 / 32, head-region hump 0 / 10 | +284 B (74,460 -> 74,744) |
 
 Strong = weight 0.6 .. 1 (protruding growth), light = under 0.6 (flat growth skin), none = host anatomy and the joins. Vertex, index and pad bytes unchanged (`tests/test_body_motion.py FloodGrowth`). The preview stills for her approval: `<scratch>\dc-halo-69\flood\f2_mask_*.png` (scratch, not shipped). Rebuild: models.pak of c10 c20 c40 d20 d40.
+
+## 512 px VQ picks: command display, Keyes, Johnson (2026-10-29, her quality choice)
+
+Halo: DCE DEPARTURE on texture size only (OpenCE uploads the source size; the port stores 128 px by default). `convert_bitmaps.py HIRES512_BITMAPS`:
+VQ with mips, side `hero512_twin_side` (never upscaled: only a 512x512 source becomes 512; 512x256, 256x512 and 256x256 sources become 256).
+A side over 256 sets pak flag 8 (`texcap.h TEXCAP_F_KEEP512`), which lets it past `TEXCAP_MAX_SIDE`. The Performance cap still makes Keyes and Johnson 128,
+and the load's FIT shrink still drops mips under VRAM pressure. When the gameplay entry is as large as the cutscene twin (`hero512`), the twin is not made.
+Bytes: VQ 512 = 89,430, 256 = 23,894, 128 = 7,510.
+
+| map | tag | bitmap | source | old side | new side | VRAM in gameplay | cutscene twin no longer made |
+| --- | ---: | --- | --- | ---: | ---: | ---: | ---: |
+| a10 | 1706 | command display | 512x512 | 128 | 512 | +81,920 | - |
+| a10 | 407 | captain_head (Keyes) | 256x256 | 128 | 256 | +16,384 | 23,894 |
+| a10 | 409 | captain_body (Keyes) | 512x256 | 128 | 256 | +16,384 | 23,894 |
+| a10 | 441 | marine_arms_johnson | 256x512 | 128 | 256 | +16,384 | 23,894 |
+| a30 | 394 | marine_arms_johnson | 256x512 | 128 | 256 | +16,384 | 23,894 |
+| a30 | 2087 | marine_body johnson | 512x256 | 128 | 256 | +16,384 | 23,894 |
+| a50 | 89 / 91 | captain_head / captain_body | 256x256 / 512x256 | 128 | 256 | +32,768 | 47,788 |
+| a50 | 170 / 1296 | marine_arms_johnson / marine_body johnson | 256x512 / 512x256 | 128 | 256 | +32,768 | 47,788 |
+| b30 | 694 | marine_arms_johnson | 256x512 | 128 | 256 | +16,384 | 23,894 |
+| b40 | 1422 | marine_arms_johnson | 256x512 | 128 | 256 | +16,384 | 23,894 |
+| c10 | 1415 / 1604 | captain_head / captain_body | 256x256 / 512x256 | 128 | 256 | +32,768 | 47,788 |
+| c10 | 594 / 2919 | marine_body johnson / marine_arms_johnson | 512x256 / 256x512 | 128 | 256 | +32,768 | 47,788 |
+| d20 | 64 | flood_captain (Keyes, Flood form) | 512x512 | 128 | 512 | +81,920 | 89,430 |
+| d40 | 1475 / 1477 | captain_head / captain_body | 256x256 / 512x256 | 128 | 256 | +32,768 | 47,788 |
+| d40 | 962 | marine_body johnson | 512x256 | 128 | 256 | +16,384 | 23,894 |
+| c10 | 1377 | monitor_base (343 Guilty Spark) | 512x512 | 128 | 512 | +81,920 | 89,430 |
+| c20 | 60 | monitor_base (343 Guilty Spark) | 512x512 | 128 | 512 | +81,920 | 89,430 |
+
+Per map, VRAM in gameplay / disc net: a10 +128 KB / +58 KB, a30 +32 / -15, a50 +64 / -29, b30 +16 / -7, b40 +16 / -7, c10 +64 / -29, d20 +80 / -7, d40 +48 / -22 (KB).
+Not changed: the siblings `command nos` and `static blue-v`, Keyes' `_multi`, eyes and patch decal, Johnson's 128 px face (no larger source).

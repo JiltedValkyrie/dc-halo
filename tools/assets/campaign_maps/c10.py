@@ -8,15 +8,19 @@ NAME = "c10"
 PLAYABLE = True
 STRICT = False
 PRUNE_UNUSED_GLOBALS = True
-VEHICLES = False
+# 2026-10-29 (lead order: every vehicle): the five covenant gun turrets (turret_1, turret_2 and three unnamed, all placed from the start) are simulated as on a50 (fixed, J2b). The Pelican
+# (insertion_pelican, x50_pelican_1) only flies in the baked cutscenes and stays unsimulated.
+VEHICLES = True
+SIMULATED_VEHICLES = ("c gun turret",)
+SEAT_LABELS = {"c gun turret": ("GT-gunner",)}
 FLAGS = 0
 PLACED_DEAD_OBJECTS = True   # MAP_STARTS P5a: the 69 scenario bipeds placed dead (25 in swamp A) are bodies (campaign/bodies.bin, src/level.c placed_bodies_*), as a30
 # OpenCE encounters.c:2158 encounter_create places min_count actors (Easy, Normal), the average (Hard) or max_count (Impossible): a squad whose counts are both 0 places nothing (as b40).
 OPENCE_ZERO_COUNT = True
 INLINE_DORMANT = ()
 MOVIES = ()
-# No dialogue stream is built for c10 (as a50, b30, b40): ai_conversation lines are timed from the snd! source length, only the voice is missing.
-SILENT_CONVERSATIONS = True
+# SILENT_CONVERSATIONS is gone (2026-10-29): c10 streams its dialogue and the scenes' audio with lip sync (build_map.py DIALOGUE_MAPS, DIALOGUE_CATEGORIES:
+# music and unit vocals included); conversation lines take the clip lengths of the index.
 SKIPPED_STATICS = {}
 # The two skippable cinematics: mission_control runs `(if (cinematic_skip_start) (x50))` (Jenkins' helmet camera, the statics setup, intro, pelican, door, check, lab,
 # final: 37 shots, 308.8 s) and mission_swamp_b `(if (cinematic_skip_start) (cutscene_extraction))`. Each is a baked scene (build_cinematics.py) in a real skip window

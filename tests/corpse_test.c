@@ -9,7 +9,7 @@ static int failed;
 #define NEAR(a, b) (fabsf((a) - (b)) < 1.0e-3f)
 
 _Static_assert(sizeof(corpse_t) == 56, "corpse_t has no hidden padding");
-_Static_assert(sizeof(corpse_pool_t) == 16 * 56 + 4, "pool is a flat array plus a counter");
+_Static_assert(sizeof(corpse_pool_t) == CORPSE_MAX * 56 + 4, "pool is a flat array plus a counter");
 
 static corpse_spawn_t spawn(uint32_t id, uint32_t tag, int16_t clip, uint16_t frames, uint32_t start) {
     corpse_spawn_t s;
@@ -324,9 +324,9 @@ int main(void) {
     {
         corpse_pool_t t;
         corpse_init(&t);
-        for (uint32_t i = 0; i < 12; i++) add_id(&t, 100 + i, 0);                   /* 3 free slots: no pressure */
+        for (uint32_t i = 0; i < CORPSE_ACTOR_SLOTS - 3; i++) add_id(&t, 100 + i, 0);   /* 3 free slots: no pressure */
         CHECK(corpse_pressure(&t, 100, 3, 4, 1000, 30, NULL, NULL) == 0);
-        add_id(&t, 112, 0);                                                         /* 2 free: pressure */
+        add_id(&t, 100 + CORPSE_ACTOR_SLOTS - 3, 0);                                 /* 2 free: pressure */
         CHECK(corpse_pressure(&t, 100, 3, 4, 1000, 30, NULL, NULL) == 4);
         /* a body whose death clip still plays, a placed body, an exempt body and the player's are never started */
         corpse_init(&t);

@@ -33,7 +33,7 @@ class Wiring(unittest.TestCase):
     def test_row_is_greyed(self):
         draw = self.text("src/menu_draw.c")
         self.assertIn("m->campaign_active && row_id == VROW_RESOLUTION", draw)
-        self.assertIn("SAVES and goes to the MAIN MENU", draw)
+        self.assertIn("Locked in a running game. Quit to the title to change it.", draw)
 
     def test_docs_say_it(self):
         self.assertIn("RESOLUTION cannot be changed at all", self.text("docs/GAME_GUIDE.md"))

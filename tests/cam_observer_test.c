@@ -28,7 +28,10 @@ int main(void) {
     CHECK(eye_x(&o) == 0.0f, "first command jumps: %f", eye_x(&o));
     /* from rest over 2 s: OpenCE's quintic from rest is 10t^3 - 15t^4 + 6t^5: half way at t = 1 s, the target at rest at 2 s */
     cam_observer_command(&o, &b, 2.0f, 0);
-    for (int i = 0; i < 30; i++) cam_observer_update(&o, dt);
+    for (int i = 0; i < 15; i++) cam_observer_update(&o, dt);
+    /* hand value at u = 0.25: 10(.25)^3 - 15(.25)^4 + 6(.25)^5 = 0.103516, x 10 wu */
+    CHECK(fabsf(eye_x(&o) - 1.03516f) < 0.05f, "quarter way at 0.5 s: %f", eye_x(&o));
+    for (int i = 0; i < 15; i++) cam_observer_update(&o, dt);
     CHECK(fabsf(eye_x(&o) - 5.0f) < 0.05f, "half way at 1 s: %f", eye_x(&o));
     float before = eye_x(&o);
     cam_observer_update(&o, dt);

@@ -71,7 +71,7 @@ STEP_SOURCES = {
 }
 STEP_OUTPUTS = (("models.pak", "models"), ("bitmaps.pak", "bitmaps"), ("vehcoll.pak", "vehicle-collision"), ("vehfeat.pak", "vehicle-collision"),
                 ("sfx/matfx.bin", "matfx"))
-STAGED_SAME = ("models.pak", "models_x.pak", "xfar_cards.pak", "bitmaps.pak", "tagindex.bin", "anims.pak", "anims_ff.pak", "vehcoll.pak", "vehfeat.pak", "sfx/matfx.bin")   # staged == built, byte for byte
+STAGED_SAME = ("models.pak", "models_x.pak", "cross_quads.pak", "bitmaps.pak", "tagindex.bin", "anims.pak", "anims_ff.pak", "vehcoll.pak", "vehfeat.pak", "sfx/matfx.bin")   # staged == built, byte for byte
 RECORD = "bake_record.json"
 # gallery.pak's inputs (tools/assets/build_gallery.py and what it imports or reads); build_gallery.py records their hashes in GALLERY_RECORD
 GALLERY_SOURCES = tuple("tools/assets/" + n for n in (
@@ -293,6 +293,8 @@ def stage_cmd():
     return "python tools/assets/build_map.py --map a10 --stage-only"
 
 
+IMPOSTOR_STEPS = ("impostors", "scripted-impostors")   # DEPRECATED 2026-10-29 (build_map.py IMPOSTORS_DEPRECATED): never baked, so never listed as a follow-up
+
 def rebake_steps(map_name: str, steps) -> list:
     """The steps that rebuild `steps` of a map and what must follow them (preferred models, impostor cards, the terminal copy), in run order."""
     steps = list(steps)
@@ -303,7 +305,7 @@ def rebake_steps(map_name: str, steps) -> list:
         if "models" in steps or "bitmaps" in steps:
             want += ["models", "impostors", "custom-models", "preferred-models", "campaign-runtime", "placements", "cinematics", "scripted-impostors"]
         want += [s for s in ("matfx",) if s in steps]
-        return list(dict.fromkeys(want))
+        return [x for x in dict.fromkeys(want) if x not in IMPOSTOR_STEPS]
     want = []
     if "bitmaps" in steps:
         want += ["bitmaps", "hud-sprites"]
@@ -312,7 +314,7 @@ def rebake_steps(map_name: str, steps) -> list:
     want += [s for s in ("vehicle-collision", "matfx") if s in steps]
     if map_name in FF_TERMINAL_COPIED and ("models" in steps or "bitmaps" in steps):
         want.append("ff-terminal")
-    return list(dict.fromkeys(want))
+    return [x for x in dict.fromkeys(want) if x not in IMPOSTOR_STEPS]
 
 
 def rebake_cmd(map_name: str, steps) -> str:

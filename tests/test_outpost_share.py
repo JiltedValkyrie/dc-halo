@@ -181,7 +181,7 @@ class OutpostSharePages(unittest.TestCase):
 
     def test_friend_card_words(self):
         draw = read("src/menu_draw.c")
-        for text in ("Your code. A friend types it in ROSTER, IMPORT", "Your game and progress are not shared.", "It changes if you change your callsign or earn new armour."):
+        for text in ("Your code. A friend types it in ROSTER, IMPORT", "Your progress is never shared."):
             self.assertIn(text, draw)
 
     def test_roster_and_import_wiring(self):

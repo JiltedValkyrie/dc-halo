@@ -169,6 +169,24 @@ int main(void) {
             else:   # the open mouths: no point under the roof
                 self.assertEqual(nosky, 0, name)
 
+class CeilingWiring(unittest.TestCase):
+    LEVEL = (ROOT / "src/level.c").read_text(encoding="utf-8", errors="replace")
+
+    def test_the_per_map_table_is_pinned(self):
+        t = self.LEVEL[self.LEVEL.index("dd_ceiling_table[] = {"):]
+        t = t[:t.index("};")]
+        rows = dict(re.findall(r'\{ "(\w+)", (\d+) \}', t))
+        self.assertEqual(rows, {"a30": "95", "c10": "50", "c40": "50", "d40": "65"})   # every other map 100 %: a50, b30, b40, d20 are under the budget with the portals counted
+        self.assertTrue(all(int(v) >= 50 for v in rows.values()))
+
+    def test_ceiling_applies_only_while_dynamic_drives_in_the_campaign(self):
+        fn = self.LEVEL[self.LEVEL.index("static float dd_map_ceiling(void) {"):]
+        fn = fn[:fn.index(chr(10) + "}" + chr(10))]
+        self.assertIn("if (!campaign_mode || firefight_mode) return 100.0f;", fn)
+        self.assertIn("dyndist_set_ceiling(&dd_ctl, dd_map_ceiling());", self.LEVEL)   # inside `if (dd_on)`: a fixed slider is untouched
+        self.assertIn("VIDEO_DRAW_INDEX((int)dd_start_pct())", self.LEVEL)
+        self.assertIn("ceil %.0f%% s1 %s", self.LEVEL)                                 # the VERBOSE DYN row
+
 
 if __name__ == "__main__":
     unittest.main()

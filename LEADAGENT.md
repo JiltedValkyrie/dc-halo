@@ -94,3 +94,5 @@ When a session finishes a piece of work and before it reports "done":
 - Never message a session older than 3 hours, an ended session, or an archived chat. Allowed only case by case when the user says so for that session.
 - Waking old or archived sessions wasted her credits (12 sessions with 2-3 agents each). New work goes to a fresh session or is done by the lead itself.
 - Check `ListAgents` for the session's age and state before every send. A session that is gone or renamed is not to be chased.
+
+- 2026-10-30 (the user): the 3 hour limit is now 16 hours, for at most 3 sessions (youngest to oldest); each session may use one haiku review agent per finished piece. She is away for stretches: the lead keeps every session and every bake, build and test moving, fixes a stalled or failed step itself, and does not stop to wait for her. When all items are done the order is every OpenCE cutscene, dialogue, camera and the rest of the campaign.

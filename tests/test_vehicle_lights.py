@@ -76,7 +76,17 @@ class Wiring(unittest.TestCase):
 
     def test_colour_packing_and_lift_sign(self):
         body = function("vlight_glow_row")
-        self.assertIn("0xff000000u | (uint32_t)(rgb[0] * level * 255.0f) << 16 | (uint32_t)(rgb[1] * level * 255.0f) << 8 | (uint32_t)(rgb[2] * level * 255.0f)", body)
+        self.assertIn("vlight_halo(c, half, rgb, level);", body)   # the SH4DER-CORE halo, not the flash-sprite quad (her ask 2026-10-29)
+        halo = function("vlight_halo")
+        self.assertIn("sh4der_bloom_disc_feather(xyz, lv, c, radius, VLIGHT_FEATHER, eye, 1.0f, VLIGHT_RIM);", halo)
+        self.assertIn("sh4der_ramp_colours(rgb, 0.0f, edge, core);", halo)
+        self.assertIn("pvr_prim(&sh4der_header, sizeof(sh4der_header));", halo)   # untextured, additive, depth tested, no depth write
+        self.assertIn("if (verts_left <= 12 + 3 * 3 * VLIGHT_RIM) return;", halo)   # the shared vertex budget
+        self.assertIn("verts_left = verts_left > 3 * nt ? verts_left - 3 * nt : 0;", halo)
+        self.assertNotIn("glow_quad(", body)
+        self.assertRegex(LEVEL, r"head_rgb\[3\] = \{ 1\.0f, 0\.93f, 0\.75f \}")   # warm white headlights
+        self.assertRegex(LEVEL, r"tail_rgb\[3\] = \{ 0\.992f, 0\.090f, 0\.114f \}")   # red taillights (the light tag colour)
+        self.assertRegex(LEVEL, r"#define VLIGHT_RIM 6"+chr(92)+"b")
         # the glow stands out of the body along the lamp's way: +1 headlights (forward), -1 taillights (backward)
         self.assertIn("vp->r[3 * k] * (p[0] + way * VLIGHT_LIFT)", body)
         self.assertIn("const float level = power * vlight_strength(c[2], near_fade, far_fade);", body)

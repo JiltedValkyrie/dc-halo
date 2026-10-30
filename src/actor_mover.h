@@ -29,7 +29,7 @@
 #ifndef AMOVE_DEFAULT_ON
 #define AMOVE_DEFAULT_ON 1      /* compile time default of the runtime switch; 0 builds with the old mover as the default (amove_set_enabled(1) turns the new one on) */
 #endif
-#define AMOVE_CORPSES 16        /* level.c CORPSE_MAX: the corpse slots follow the actor slots */
+#define AMOVE_CORPSES 20        /* level.c CORPSE_MAX: the corpse slots follow the actor slots */
 #define AMOVE_BODIES (GP_MAX_ACTORS + AMOVE_CORPSES)
 #define AMOVE_PLAYER_BODY AMOVE_BODIES   /* the state slot after the corpses: the player (amove_player_step) */
 #define AMOVE_SLOTS (AMOVE_BODIES + 1)

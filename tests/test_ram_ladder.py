@@ -64,12 +64,12 @@ class PlayerBodySource(unittest.TestCase):
     def test_vehicle_map_has_no_cushion(self):
         self.assertIn("const int vehicle_map = vehicle_ready;", self.body)
         self.assertIn("player_body_reserve(vehicle_map, render_buffer_missing(), PLAYER_BODY_RAM_RESERVE)", self.body)
-        self.assertIn("player_body_fits(vehicle_map, sys_free_ram(), body_bytes, render_buffer_missing(), PLAYER_BODY_RAM_RESERVE)", self.body)
+        self.assertIn("player_body_fits(vehicle_map, free_ram_largest, body_bytes, render_buffer_missing(), PLAYER_BODY_RAM_RESERVE)", self.body)
         self.assertNotRegex(self.body, r"render_buffer_bytes\(\)\s*\+\s*PLAYER_BODY_RAM_RESERVE", "the cushion is never added by hand again")
         self.assertNotRegex(self.body, r"sys_free_ram\(\)\s*<\s*body_bytes", "the decline goes through player_body_fits")
 
     def test_serial_rows(self):
-        self.assertIn('printf("Player body: RAM %lu KB free, needs', self.body)   # printed on success too: every number of the a30 report
+        self.assertIn('printf("Player body: RAM %lu KB free (largest block %lu KB), needs', self.body)   # printed on success too: every number of the a30 report
         self.assertIn("VEHICLE MAP: the seated Chief will not be drawn", self.body)
         self.assertIn("loading_set_stage_hook(load_ram_row);", self.c)
         self.assertIn('printf("LOADRAM %lu KB free', self.c)

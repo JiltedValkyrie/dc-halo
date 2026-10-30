@@ -44,7 +44,7 @@ typedef struct {
     uint8_t character, hero, distant, movie_star_model, scene_actor_model, card_tried, card_only,
             cinematic_card_requested, cinematic_mesh_requested, placement_card, placement_mesh, card_fail, card_degraded,
             motion_tried, held_card, held_mesh, machine, cinema_invisible, chief, cortana;   /* chief / cortana: the first tier of hero512_plan */
-    void *xcard, *xfar;   /* level.c XFAR forms */
+    void *xquad, *xfar;   /* level.c XFAR forms */
     void *card_mem; uint32_t card_bytes; impostor_t *card; motion_card_t *motion_cards;
     void *motion_slot; uint32_t motion_slot_bytes; struct motion_card *motion_slot_owner;
     uint8_t *cinema_blob; struct { unsigned anim_count; } cinema_set;
@@ -211,6 +211,7 @@ int main(int argc, char **argv) {
     models[0].placement_card = models[0].placement_mesh = 1;
     models[1].placement_card = 1;
     models[3].placement_card = 1;
+    models[0].cinematic_card_requested = models[1].cinematic_card_requested = models[3].cinematic_card_requested = 1;   /* a gameplay placement_card alone requests nothing now (her ruling 2026-10-29); these stand for editor card overrides */
     placement_t pl[] = { {0, 2, 0}, {0, 0, 0}, {0, 1, 0}, {1, 2, 0}, {1, 2, 0}, {2, 0, 0}, {3, 2, 0} };
     placements = pl; static_placement_count = 7;
     load_cards(); resolve_card_requests();
@@ -280,6 +281,7 @@ static const pak_texture *alt_chief_owner; static uint32_t alt_chief_size;   /* 
 static const void *flow_row(uint32_t material) { (void)material; return NULL; }   /* level.c flowing water (FLOW_ROW): no world_env rows in this fixture */
 static int menu_debug_clusters, menu_debug_teleport;   /* menu.h DEBUG TELEPORT: unload_bsp clears them */
 static float matcap_cap;   /* the wall matcap budget reach (level.c unload_bsp resets it) */
+static float *mat_zs;   /* per BSP material depth rung (level.c unload_bsp frees it); none in this fixture */
 static int cam_home_last;   /* F3: the camera's last valid home cluster (level.c unload_bsp resets it); not under test here */
 static int (*material_detail_texture)[2];   /* DCBS v5 detail layers: none in this fixture */
 #define DETAIL_LAYER_BUMP 0x80000000u
@@ -411,7 +413,7 @@ typedef struct {
     uint32_t tag;
     uint8_t hero, distant, card_tried, card_only, cinematic_card_requested, cinematic_mesh_requested,
             placement_card, placement_mesh, card_fail, scene_actor_model, motion_tried, held_card, held_mesh, machine, far_card, cortana, enemy_ship;
-    void *xcard, *xfar;   /* level.c XFAR forms (OUTPOST / FIREFIGHT models are never drawn as their mesh) */
+    void *xquad, *xfar;   /* level.c XFAR forms (OUTPOST / FIREFIGHT models are never drawn as their mesh) */
     uint8_t *cinema_blob; uint32_t cinema_crc, model_crc; anim_set_t cinema_set;
     impostor_t *card; pvr_ptr_t card_mem; uint32_t card_bytes; pvr_poly_hdr_t card_hdr; motion_card_t *motion_cards;
     pvr_ptr_t motion_slot; uint32_t motion_slot_bytes; struct motion_card *motion_slot_owner;
@@ -427,6 +429,7 @@ static int firefight_mode;   /* FIREFIGHT: its held weapons are sprites (level.c
 static int ff_held_weapon_model(uint32_t i) { (void)i; return 0; }
 static int campaign_gun_model(const model_t *m) { (void)m; return 0; }   /* level.c NO GUN CARDS: no gun here */
 static int dbg_all_cards, dbg_ship_cards;   /* level.c DEBUG (dev images): off here */
+#define IMPOSTORS_DEPRECATED 0   /* this harness runs the legacy loader over synthetic paks; level.c sets 1 (tests/test_no_auto_cards.py pins it) */
 static void upfail_note(const char *what, const char *why, uint32_t tag, int entry, uint32_t asked) { (void)what; (void)why; (void)tag; (void)entry; (void)asked; }
 static const char *path_static, *path_scripted;
 static FILE *fake_fopen(const char *path, const char *mode) {
@@ -456,7 +459,7 @@ static void build(const uint32_t *tags, const int *flag, unsigned count) {   /* 
     for (unsigned i = 0; i < count; i++) {
         models[i].tag = tags[i];
         if (cinema_mode) { models[i].cinematic_card_requested = (uint8_t)flag[i]; models[i].cinema_blob = cin_graph; models[i].cinema_set.anim_count = 3; }
-        else models[i].placement_card = (uint8_t)flag[i];
+        else { models[i].placement_card = (uint8_t)flag[i]; models[i].cinematic_card_requested = (uint8_t)flag[i]; }   /* the flag stands for an editor card override (her ruling 2026-10-29: gameplay placement_card alone requests nothing, see tests/test_no_auto_cards.py) */
         placements[i].model = (uint16_t)i;
     }
     card_vram = 0; motion_card_ram = 0; grants = 0;
@@ -490,12 +493,12 @@ int main(int argc, char **argv) {
       assert(models[1].card_fail == 0 && !models[0].motion_cards && !models[1].motion_cards);   /* gameplay: no scripted clips */
       assert(!models[0].motion_tried && !models[1].motion_tried);
       teardown(); }
-    /* Gameplay: a weapon an armed actor holds (held_card, M2) gets its atlas though no placement asks for a card. */
+    /* Gameplay: a weapon an armed actor holds (held_card, M2) gets NO atlas any more (her ruling 2026-10-29: cards only where she placed one for a cutscene): its mesh. */
     vram_free = 8u << 20;
     { uint32_t tags[] = {1, 2}; int req[] = {0, 0};
       build(tags, req, 2); models[1].held_card = 1;
       load_cards();
-      assert(models[1].card_mem && models[1].card && !models[0].card_tried && grants == 1);
+      assert(!models[1].card_mem && !models[1].card && !models[1].card_tried && !models[0].card_tried && grants == 0);
       teardown(); }
     /* ... but not in a cutscene, where actors do not hold cards */
     cinema_mode = 1; stats_scene = 0;

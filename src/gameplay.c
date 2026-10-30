@@ -1811,12 +1811,34 @@ static void flat_shot(gameplay_t *g, gameplay_actor_t *a, int slot, const float 
     }
 }
 
+/* AIFIRE diagnostic (her c40 boot report, "Elite fires infinity times per second"; the lead, 2026-10-29): a per-actor-slot shot
+ * count over the last second, read by level.c's VERBOSE row (no allocation, counted whether or not VERBOSE is on, since it is one
+ * uint16_t increment). gameplay_aifire_tick resets each slot's count at a second boundary and remembers the previous second's
+ * worst shooter so the row can still read it after the reset. */
+static uint16_t aifire_shots[GP_MAX_ACTORS], aifire_worst_shots;
+static int aifire_worst_slot = -1;
+static uint32_t aifire_row_tick;
+void gameplay_aifire_tick(uint32_t tick) {
+    if (tick - aifire_row_tick < 30u) return;
+    aifire_worst_shots = 0; aifire_worst_slot = -1;
+    for (unsigned i = 0; i < GP_MAX_ACTORS; i++) {
+        if (aifire_shots[i] > aifire_worst_shots) { aifire_worst_shots = aifire_shots[i]; aifire_worst_slot = (int)i; }
+        aifire_shots[i] = 0;
+    }
+    aifire_row_tick = tick;
+}
+int gameplay_aifire_worst(uint16_t *shots) {
+    if (shots) *shots = aifire_worst_shots;
+    return aifire_worst_slot;
+}
+
 /* One trigger pull (weapons.c:2480 actor_aim_projectile, :2514 projectile loop): projectiles_per_shot shots, each the burst target's
  * direction turned by a random angle between the trigger's inner error and the burst error. A hitscan trigger traces its bullet now,
  * a projectile trigger enters the pool (homing on the target), no trigger is the flat fallback ray. */
 static void actor_shoot(gameplay_t *g, gameplay_actor_t *a, int slot, const float from[3], const float aim[3],
                         const wpn_trigger_def_t *t, const gameplay_world_t *world) {
     a->flash = 0.12f; a->state = GP_ATTACK;
+    if (slot >= 0 && slot < GP_MAX_ACTORS && aifire_shots[slot] < 0xFFFFu) aifire_shots[slot]++;
     emit(g, world, GP_EVENT_ACTOR_SHOT, a->id, from, aim);
     float toward[3] = { aim[0] - from[0], aim[1] - from[1], aim[2] - from[2] };
     float l2 = length2(toward);

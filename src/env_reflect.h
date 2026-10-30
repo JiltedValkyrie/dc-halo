@@ -64,6 +64,26 @@
 #define MODEL_DECAL_Z_BIAS 1.0009f
 #define GALLERY_BUMP_Z_BIAS 1.0012f
 
+/* The WORLD (BSP) depth ladder, one scale a rung (her priority 2026-10-29: z-fighting of coplanar metal, water and glass on every map). The BSP has thousands of coplanar,
+ * overlapping surfaces of different materials (a50_control 5,100 pairs, a50_hangar 4,700, a50_muster 5,100 by a plane-and-box census), grates / panels / glass laid on a floor.
+ * OpenCE draws them with ZFUNC LESSEQUAL and the same plane equation, so equal z and the draw order decide; the PVR (GREATER on 1/w floats, plane set up per triangle from fsrra
+ * values with a 2^-21 = 4.8e-7 relative error) turns that tie into per-pixel noise. Ladder, all relative factors on 1/w (so the separation holds at every distance, see the numbers
+ * below):
+ *   material rank      1 + rank x BSP_RANK_STEP      a material's own base pass and every layer of the chunk drawn through draw_chunk (lightmap, detail, bump, flow): rank =
+ *                                                   its place in the order opaque < alpha tested < alpha blend (water, glass) < additive < multiply, then the material index
+ *                                                   (the build's draw order), capped at BSP_RANK_MAX. A later material wins a coplanar overlap.
+ *   BSP_REFLECT_Z_BIAS 1.0000025                     the wall / metal reflection layer: a rung over its OWN material, under the step to the next rank
+ *   BSP_GLASS_Z_BIAS   1.0000035                     the glass reflection over its own tint and base passes
+ * The reflection rungs must stay under one rank step (else a low material's reflection beats a higher coplanar material's base: the old 1.0006 did exactly that) and over
+ * the rasteriser noise (4.8e-7): 2.5e-6 and 3.5e-6 are 5x and 7x the noise, 0.5 and 0.7 of a 5e-6 step. Distance numbers (1/w float32: 24 bit mantissa, one ulp 1.2e-7 relative;
+ * a relative step is the same at every distance, its size in world units is z x step): a rank step is 0.00045 wu at 90 wu (the far clip of a50, b30, c10, d20), 0.0013 wu at
+ * 260 wu (d40's DYNAMIC ceiling) and 0.002 wu at 400 wu, that is 41 ulps; the capped total (200 ranks, 1e-3) is 0.09 wu at 90 wu and 0.4 wu at 400 wu, which only reorders surfaces
+ * closer together than that at that range. Models keep their own ladder above (OBJECT_DETAIL, ENV, SHIELD / DECAL, GALLERY_BUMP: 3e-4 steps). tests/test_world_depth_ladder.py. */
+#define BSP_RANK_STEP 5.0e-6f
+#define BSP_RANK_MAX 200
+#define BSP_REFLECT_Z_BIAS 1.0000025f
+#define BSP_GLASS_Z_BIAS 1.0000035f
+
 /* object_lights.c:469-482 default_object_lighting.reflection_tint_color { alpha, red, green, blue }. HYPOTHESIS for the port: the real value comes
  * from the object's lightmap samples (object_lights.c:2347-2353), which this port does not export; the default is what OpenCE uses without one. */
 #define ENV_LIGHT_ALPHA 0.5f

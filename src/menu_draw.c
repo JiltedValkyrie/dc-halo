@@ -84,6 +84,9 @@ static void begin(page_t *p, const char *title, int tabs, int full_width) {
 typedef struct { const char *label, *value; int two_line, dim; } list_item_t;   /* dim: LIST_DIM (any other row passes 0 or 1) | LIST_ICON (the imported-friend icon before the label; a fifth field would break every positional initialiser under -Wextra) */
 #define LIST_DIM 1
 #define LIST_ICON 2
+#define LIST_KEEP_VALUE 4   /* the value is never dropped: the label is squeezed (down to LIST_KEEP_MIN_PCT, then shortened) to leave room for it: the DISCOGRAPHY track times */
+#define LIST_KEEP_MIN_PCT 50
+#define LIST_KEEP_GAP 14
 
 /* 1 when any of `names` (or the current value) would not fit beside `label` in the value column */
 /* a list label is shrunk to fit its column (90 % down to 72), then shortened */
@@ -101,12 +104,15 @@ static void list_row_at(const page_t *p, int base, const list_item_t *it, int se
     if (selected) mw_selected_bar(s, LIST_X - 10, base - 18, LIST_W + 14, p->pitch - 3, p->pulse);
     const int shift = (it->dim & LIST_ICON) ? LIST_ICON_W : 0, dim = it->dim & LIST_DIM;
     if (it->dim & LIST_ICON) opi_draw(s, LIST_X + 4, base - 14, 1, dim ? 0.5f : 1.0f);
-    mw_text_fit(s, MW_FONT_ITEM, LIST_X + 4 + shift, base, it->label, dim ? MW_FAINT : selected ? MW_WHITE : MW_ITEM, LIST_W - 8 - shift, MW_ITEM_SCALE, 72, 0);
-    if (!it->value || !it->value[0]) return;
-    const int value_w = tw(s, MW_FONT_SMALL, it->value, 100);
+    const int has_value = it->value && it->value[0];
+    const int keep = (it->dim & LIST_KEEP_VALUE) && !it->two_line && has_value;   /* a long song name is squeezed so its time still shows (her request, 2026-10-29) */
+    const int value_w = has_value ? tw(s, MW_FONT_SMALL, it->value, 100) : 0;
+    mw_text_fit(s, MW_FONT_ITEM, LIST_X + 4 + shift, base, it->label, dim ? MW_FAINT : selected ? MW_WHITE : MW_ITEM,
+                LIST_W - 8 - shift - (keep ? value_w + LIST_KEEP_GAP : 0), MW_ITEM_SCALE, keep ? LIST_KEEP_MIN_PCT : 72, 0);
+    if (!has_value) return;
     const uint32_t colour = dim ? MW_FAINT : selected ? MW_VALUE : MW_MUTE;
     if (it->two_line) mw_text_fit(s, MW_FONT_SMALL, LIST_X + LIST_W - 6, base + VALUE_LINE, it->value, colour, LIST_W - 12, 100, 80, 1);   /* its own line: shrunk to the column if it is long */
-    else if (shift + label_width(s, it->label) + value_w < LIST_W - 22) mw_text_right(s, MW_FONT_SMALL, LIST_X + LIST_W - 6, base, it->value, colour, 100);
+    else if (keep || shift + label_width(s, it->label) + value_w < LIST_W - 22) mw_text_right(s, MW_FONT_SMALL, LIST_X + LIST_W - 6, base, it->value, colour, 100);
 }
 
 static void list_row_ex(const page_t *p, int k, const char *label, const char *value, int selected, int dim) {
@@ -284,32 +290,32 @@ static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "<
 /* Value names say what the value does (user 2026-10-21); the notes say what an option does, never what it costs: the pips on the card are the cost (user 2026-10-24) */
 static const char *const levels[] = { "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* Halo's own LOD names */
 static const char *const object_levels[VIDEO_OBJECT_DETAIL_LEVELS] = { "< DYNAMIC >", "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* OBJECT DETAIL by menu value (menu.h VIDEO_OBJECT_*) */
-static const char *const level_notes[VIDEO_OBJECT_DETAIL_LEVELS] = { "MEDIUM; under 30 fps the hands' armour detail goes first, then far enemies and allies one by one; back in reverse.",
-                                           "The simplest models; things past 37 m become flat cards. Cutscenes use CUTSCENE DETAIL. The Chief changes on resume.",
-                                           "LOW characters. Only 2 enemies at a time get the sharper model: aimed, then nearest. Cutscenes use CUTSCENE DETAIL.",
-                                           "Rounder, sharper models up close. Cortana glows. The Chief changes on resume, other characters on the next load.",
-                                           "The sharpest Chief and models up close. Cortana glows. The Chief changes on resume, others on the next load." };   /* five values put the chips on two rows: each note fits under them (menu_layout_test) */
+static const char *const level_notes[VIDEO_OBJECT_DETAIL_LEVELS] = { "Medium models. When frames slow, far characters go simpler, then return.",
+                                           "Simplest models; things past 37 m look flat. Applies on the next load.",
+                                           "Simpler characters. Only 2 enemies at once get sharp models: aimed, then nearest.",
+                                           "Rounder models up close; Cortana glows. Applies on the next load.",
+                                           "Sharpest models up close; Cortana glows. Applies on the next load." };   /* five values put the chips on two rows: each note fits under them (menu_layout_test) */
 static const char *const wall_levels[] = { "< OFF >", "< CHROME >", "< TINTED CHROME >", "< REAL MAP >", "< GLASS ONLY >" };   /* by stored value (menu.h) */
 static const char *const wall_notes[] = { "No shine; glass is only tinted.",
                                           "Chrome slides on metal walls and on glass.",
-                                          "Chrome tinted by each map's colour, on twice as many walls, plus glass chrome.",
-                                          "Halo's real reflection maps on walls and glass, in cutscenes; in play tinted chrome.",
+                                          "Chrome tinted to each level's colour, on twice as many walls and all glass.",
+                                          "Real reflections on walls and glass in cutscenes; in play, tinted chrome.",
                                           "Chrome on all glass only, no wall shine." };
 static const char *const vehicle_levels[] = { "< OFF >", "< CHROME, YOURS >", "< REAL, NEAR >", "< REAL, ALL >" };
 static const char *const vehicle_notes[] = { "No shine on vehicle bodies.",
                                              "Chrome on the vehicle you ride.",
-                                             "Real maps on yours and vehicles in reach, in cutscenes; in play chrome on yours.",
-                                             "Real maps on every vehicle, in cutscenes; in play chrome on yours." };
+                                             "Real reflections on your vehicle and nearby ones in cutscenes. In play: chrome on yours.",
+                                             "Real reflections on every vehicle in cutscenes. In play: chrome on yours." };
 static const char *const armour_levels[] = { "< OFF >", "< VISOR >", "< FINE VISOR, FOES >", "< FULL ARMOUR >" };
-static const char *const armour_notes[] = { "No shine on the Chief's visor.",
-                                            "Visor shine on its base mesh.",
-                                            "4x finer visor + chrome on near enemies' armour.",
-                                            "16x finer visor + all his armour + enemies." };
+static const char *const armour_notes[] = { "No armour shine.",
+                                            "Light shine, coarse.",
+                                            "Finer shine (4x), near armour too.",
+                                            "Finest shine (16x), all armour." };
 static const char *const lighting[] = { "< FIXED SUN >", "< ROOM LIGHT >", "< ROOM + LAMPS >", "< ROOM + ALL LAMPS >" };
 static const char *const lighting_notes[] = { "One grey sun in every room.",
-                                              "Models take the light under them, as Halo.",
-                                              "Also alarm lights, fires, screens and swords light models and nearest walls.",
-                                              "Lamps light every wall they reach, as Halo." };
+                                              "Characters and props take the light and colour of the floor under them.",
+                                              "Also lights from alarms, fires, screens and energy swords, on characters and near walls.",
+                                              "Every lamp lights every wall in its reach, not just the nearest." };
 
 static const char *const video_shape_names[VIDEO_SHAPE_COUNT] = { "4:3", "16:10", "16:9" };
 
@@ -325,28 +331,28 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
     switch (id) {
         case VROW_QUALITY:
             *label = "QUALITY";
-            *note = m->campaign_active ? "Sets every option but RESOLUTION and AGE. XTREME at 320x240 saves and goes to the main menu."
+            *note = m->campaign_active ? "Sets every option but RESOLUTION and AGE. XTREME asks to save, then goes to the menu."
                                        : "Sets every option on every tab but AGE. Changing one reads CUSTOM.";
             snprintf(value, cap, "%s", presets[video_preset_match(v, m->campaign_active)]); break;
         case VROW_WIDESCREEN:
             *label = "SCREEN SHAPE";
-            *note = v->res_index == VIDEO_RES_WIDE ? "Your TV's shape. Stretch the picture on the TV to match (768x480 has no 4:3)."
+            *note = v->res_index == VIDEO_RES_WIDE ? "Your TV's shape. Set the TV to stretch to match. No 4:3 at 768x480."
                                                    : "Your TV's shape. 16:10 or 16:9: stretch the picture on the TV to match.";
             snprintf(value, cap, "%s", video_shape_names[v->widescreen >= 0 && v->widescreen < VIDEO_SHAPE_COUNT ? v->widescreen : 0]); break;
         case VROW_RESOLUTION:   /* the video mode of levels and cutscenes (level.c level_pvr_start); menus always run at 640x480 */
             *label = "RESOLUTION";
             if (m->campaign_active) { *note = "Locked in a running game. Quit to the title to change it."; snprintf(value, cap, "%dx%d", width, video_res_height[v->res_index]); break; }
-            *note = v->res_index == VIDEO_RES_WIDE ? "EXPERIMENTAL wider picture, no 2X anti-aliasing. May blank the screen. Applies on reload."
-                  : width >= 640 ? "640x480: sharp. RIGHT tests 768x480 (EXPERIMENTAL): may blank the screen, goes back by itself in 10 s. Applies on reload."
-                                 : "320x240 doubled: softer. Applies on reload.";
+            *note = v->res_index == VIDEO_RES_WIDE ? "EXPERIMENTAL wider picture. May blank the screen. Applies on the next load."
+                  : width >= 640 ? "640x480: sharp. RIGHT tests 768x480 (experimental, back after 10 s). Applies on the next load."
+                                 : "320x240: softer picture. Applies on the next load.";
             snprintf(value, cap, "< %dx%d >", width, video_res_height[v->res_index]); break;
         case VROW_CAMPAIGN_FOV:
             *label = "CAMPAIGN FOV";
-            *note = "Horizontal field of view, 40 to 90 degrees. Campaign gameplay only; cinematics unchanged. Performance / Balanced 60, Fidelity / Xtreme 70. Narrower views show less world.";
+            *note = "Campaign view width, 40 to 90 degrees. Cutscenes unchanged. Presets: 60 or 70.";
             snprintf(value, cap, "< %d DEG >", v->campaign_fov); break;
         case VROW_FRAME_RATE:
             *label = "FRAME RATE";
-            *note = v->frame_rate == VIDEO_FPS_UNCAPPED ? "Draws as fast as the screen allows, up to 60 frames a second. Camera and aim feel lighter."
+            *note = v->frame_rate == VIDEO_FPS_UNCAPPED ? "Up to 60 frames a second. Camera and aim feel lighter."
                                                          : "Locks the picture to 30 frames a second: even, steady motion.";
             snprintf(value, cap, "< %s >", v->frame_rate == VIDEO_FPS_UNCAPPED ? "UNCAPPED" : "30 CAP"); break;
         case VROW_HUD_MARGIN:
@@ -358,14 +364,14 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "DRAW DISTANCE"; *note = "How far the world is drawn, as a share of full range. Fog hides the edge.";
             if (v->draw_distance == VIDEO_DRAW_DYNAMIC) {
                 static char dyn_note[144];   /* level.c dd_frame, dyndist.h: after OBJECT DETAIL DYNAMIC, this, then the detail maps; 50% floor in a vehicle, 90% fixed in a30's cave */
-                if (menu_dyndist_live_pct > 0) snprintf(dyn_note, sizeof(dyn_note), "Keeps frames under 33 ms: 5%% steps, 30-100%% (50%% in a vehicle, 90%% in caves), then detail maps down to 9 m. Now %d%%.", menu_dyndist_live_pct);
-                else snprintf(dyn_note, sizeof(dyn_note), "Keeps frames under 33 ms: 5%% steps, 30-100%% (50%% in a vehicle, 90%% in caves), then detail maps down to 9 m.");
+                if (menu_dyndist_live_pct > 0) snprintf(dyn_note, sizeof(dyn_note), "Keeps 30 frames a second: 30 to 100%%, 50%% in a vehicle. Now %d%%.", menu_dyndist_live_pct);
+                else snprintf(dyn_note, sizeof(dyn_note), "Keeps 30 frames a second: 30 to 100%%, 50%% in a vehicle.");
                 *note = dyn_note;
                 snprintf(value, cap, "< DYNAMIC >"); break;
             }
             snprintf(value, cap, "< %d%% >", video_draw_percent(v->draw_distance)); break;
         case VROW_DETAIL_DISTANCE:
-            *label = "DETAIL DISTANCE"; *note = "Fine grain textures on near walls, up to this many metres. DRAW DISTANCE DYNAMIC may pull it in to 9 m.";
+            *label = "DETAIL DISTANCE"; *note = "Fine surface detail on near walls, up to this many metres. DRAW DISTANCE DYNAMIC may cut it to 9 m.";
             if (video_detail_distance[v->detail_distance] <= 0.0f) { snprintf(value, cap, "< OFF >"); }
             else { snprintf(value, cap, "< %d m >", metres(video_detail_distance[v->detail_distance])); }
             break;
@@ -375,18 +381,18 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             else { snprintf(value, cap, "< %d m >", metres(video_bump_distance[v->bump_distance])); }
             break;
         case VROW_OBJECT_DISTANCE:   /* level.c object_reach: props, vehicles and allied / neutral bipeds fade out here; enemies keep their own rule */
-            *label = "OBJECT DISTANCE"; *note = "Props, doors, panels, lights, vehicles and characters are drawn up to this many metres (a door in a doorway follows the draw distance). Enemies past it stay hidden until they fight you. Trees and rocks fade out there too (FAR PROPS keeps simple ones out to 152 m).";
+            *label = "OBJECT DISTANCE"; *note = "Props, vehicles, doors and allies fade past this distance. Enemies stay hidden until they fight.";
             if (video_object_distance[v->object_distance] <= 0.0f) { snprintf(value, cap, "< FAR >"); }
             else { snprintf(value, cap, "< %d m >", metres(video_object_distance[v->object_distance])); }
             break;
-        case VROW_FAR_PROPS:   /* level.c xfar_on: the XFAR far-far trees (cross cards) and rocks; campaign only, OUTPOST / FIREFIGHT always show them */
-            *label = "FAR PROPS"; *note = "Trees and rocks past the object distance. ON (default) shows simple far ones out to 152 m; OFF fades them out at the object distance. OUTPOST and FIREFIGHT always show them. Applies at the next load.";
+        case VROW_FAR_PROPS:   /* level.c xfar_on: the XFAR far-far trees (cross-quads) and rocks; campaign only, OUTPOST / FIREFIGHT always show them */
+            *label = "FAR PROPS"; *note = "Far trees and rocks stay to 152 m. OFF: they fade at the object distance. Applies on the next load.";
             snprintf(value, cap, "%s", v->far_props ? "ON" : "OFF"); break;
         case VROW_OBJECT_DETAIL:
             *label = "OBJECT DETAIL"; *note = level_notes[v->object_detail];
             snprintf(value, cap, "%s", object_levels[v->object_detail]); break;
         case VROW_CUTSCENE_DETAIL:
-            *label = "CUTSCENE DETAIL"; *note = "Cutscene models: Chief, Cortana and Johnson; other characters on a story scene load. In-level scenes keep the loaded characters. LOW: plain Cortana, Foggy Hill (high) shadows unless off. MEDIUM and up: Cortana glow and code rain. Presets: Medium, Medium, High, Super high.";
+            *label = "CUTSCENE DETAIL"; *note = "Chief, Cortana, Johnson in cutscenes; some story scenes add more. MEDIUM+: Cortana glow, code rain.";
             snprintf(value, cap, "%s", levels[v->cutscene_detail]); break;
         case VROW_OBJECT_LIGHTING:
             *label = "OBJECT LIGHTING"; *note = lighting_notes[v->object_lighting];
@@ -397,16 +403,16 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                 const char *const *names = shadow_names;
                 static const char *const notes[VIDEO_SHADOW_COUNT] = {
                     "No shadows at all.", "", "",
-                    "A plumber's no-nonsense, \"it just works\" shadow: a soft blob under the 16 nearest.",
-                    "Almost makes you want to pick up the ocarina. Every character up to 61 m gets a cone under each foot, away from the nearest light; within 30 m, up to 3 more lights (a held energy sword too) add a cone each: up to 8 cones a character. SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie",
+                    "A soft round blob under the 16 nearest characters.",
+                    "Foot cones to 61 m, up to 8 cones a character. SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie",
                     "", "",
                     "",
                     "",
-                    "In your restless dreams, you see that shade... As LOW, and in play the 4 nearest characters, enemies too, get the soft limb shade. SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie",
-                    "In your restless dreams, you see that shade... Soft limb shade in cutscenes; every character up to 61 m gets a cone under each foot; within 30 m up to 3 more lights (lamps, a held energy sword) add a fainter one each: up to 8 cones a character. SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie",
+                    "Fairy's cones and the soft limb shade (4 nearest). SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie",
+                    "Soft limb shade in cutscenes; Fairy's cones in play. SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie",
                     "",
-                    "Like you've got front-row seats to the game, in colour. In cutscenes each hero within 9 m and each vehicle within 15 m of its hull casts a body-shaped soft shadow that turns the floor soft blue-grey, others get Fairy's cones. Applies on reload. Used with permission by John Brooks.",
-                    "Soul still burns, and so do the engines. In cutscenes the heroes within 9 m (Chief, Keyes, Johnson, speaking crew) and each vehicle within 15 m of its hull cast a dark, hard shadow laid flat on the floor; others get Fairy's cones. Applies on reload.",
+                    "Soft blue-grey hero shadows in cutscenes. Applies on the next load. Used with permission by John Brooks.",
+                    "Heroes near the camera cast dark, hard shadows, flat on the floor, in cutscenes. Applies on the next load.",
                     "" };
                 const int s = video_shadow_kept[v->object_shadows < 0 ? 0 : v->object_shadows >= VIDEO_SHADOW_COUNT ? VIDEO_SHADOW_COUNT - 1 : v->object_shadows];
                 *note = notes[s];
@@ -414,7 +420,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             }
             break;
         case VROW_ARMOUR_DETAIL:   /* level.c draw_hero_detail: OpenCE's detail map on the Chief's armour and the first person hands (the hands' shed under load, S1 of dyndist.h, is FRAME FAR step 0: the hands lose the grain first, OBJECT DETAIL DYNAMIC only) */
-            *label = "ARMOUR DETAIL"; *note = "Metal grain on the Chief's armour and his hands. Under load the hands lose it first (OBJECT DETAIL DYNAMIC).";
+            *label = "ARMOUR DETAIL"; *note = "Extra fine detail on the armour. OFF: plain.";
             snprintf(value, cap, "%s", v->armour_detail ? "ON" : "OFF"); break;
         case VROW_AGE:   /* level.c jig_prepare: Cortana's chest springs, a few vertices a frame; AGE is a general setting, today it drives Cortana's physics; not a QUALITY knob */
             *label = "AGE";
@@ -435,30 +441,30 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             snprintf(value, cap, "%s", armour_levels[v->reflection_armour]); break;
         case VROW_PARTICLES:
             *label = "PARTICLES";
-            *note = v->particles == VIDEO_PARTICLE_XTREME ? "256 sprites, all emitters, 2 plasma and needle floor lights. Rocket and mortar smoke trail 2.4 s. Plasma and needle shots glow the same at every value; a needle trails 0.6 s."
-                  : v->particles == 2 ? "128 sprites, 16 emitters, splashes, 2 plasma and needle floor lights. Rocket and mortar smoke trail 2 s. Plasma and needle shots glow the same at every value; a needle trails 0.6 s."
-                  : v->particles == 1 ? "64 sprites, 8 nearest emitters at 3/4 rate, 2 plasma and needle floor lights. Rocket and mortar smoke trail 1 s. Plasma and needle shots glow the same at every value; a needle trails 0.6 s."
-                  : "32 sprites, 4 nearest emitters at half rate, 2 plasma and needle floor lights. Rocket and mortar smoke trail 0.5 s. Plasma and needle shots glow the same at every value; a needle trails 0.6 s.";
+            *note = v->particles == VIDEO_PARTICLE_XTREME ? "Most sparks, smoke and scorch marks; every steam and fire in view. Rocket smoke trails 2.4 s."
+                  : v->particles == 2 ? "Many sparks, smoke and scorch marks. Rocket smoke trails 2 s."
+                  : v->particles == 1 ? "More sparks, smoke and scorch marks. Rocket smoke trails 1 s."
+                  : "Fewer sparks, smoke and scorch marks. Rocket smoke trails 0.5 s.";
             if (v->particles == VIDEO_PARTICLE_XTREME) snprintf(value, cap, "< 256, ALL EMITTERS >");
             else snprintf(value, cap, "< %d >", video_particle_cap[v->particles]);
             break;
         case VROW_VEHICLE_PARTICLES:   /* Halo: DCE DEPARTURE (src/vehicle_fx_density.h): visual only, no gameplay */
             *label = "VEHICLE PARTICLES";
-            *note = "Tyre dust and spray, damage smoke and fire, exhaust and wreck flames: this share of Halo's count. Gameplay never changes.";
+            *note = "Dust, spray, smoke and fire from vehicles, as a percent of full. Gameplay never changes.";
             snprintf(value, cap, "< %d%% >", (int)video_vehicle_particle_pct[v->vehicle_particles]); break;
         case VROW_FLASHLIGHT:
             *label = "FLASHLIGHT ON OBJECTS"; *note = v->flash_objects ? "Flashlight also lights characters and props." : "Flashlight lights walls only.";
             snprintf(value, cap, "%s", v->flash_objects ? "ON" : "OFF"); break;
         case VROW_FLASHLIGHT_SENS:   /* Halo: DCE DEPARTURE, for testing the auto-on threshold; no QUALITY preset sets it */
             *label = "FLASHLIGHT SENSITIVITY";
-            *note = "How dark it must be before the flashlight and the Warthog headlights switch on by themselves. 100% is the original level, higher switches on sooner (in brighter places), lower later. Default 125%.";
+            *note = "When the flashlight and Warthog lights switch on alone. 100% original, higher sooner. Default 125%.";
             snprintf(value, cap, "< %d%% >", video_flash_sens_pct[v->flash_sens >= 0 && v->flash_sens < VIDEO_FLASH_SENS_COUNT ? v->flash_sens : VIDEO_FLASH_SENS_DEFAULT]); break;
         case VROW_DEBUG_SHIP_CARDS: case VROW_DEBUG_ALL_CARDS: case VROW_DEBUG_UPFAILS: case VROW_DEBUG_MEMLOG: case VROW_DEBUG_LOGSCREEN: case VROW_DEBUG_LADDER:
         case VROW_DEBUG_KEEPNAMES: case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS: case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_TOOL_TELEPORT:
         case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE:
             debug_row_text(v, id, label, value, cap, note); break;
         case VROW_ANTI_ALIASING:   /* the PVR's horizontal supersample (level.c level_pvr_fsaa); the PVR is set up when a level starts */
-            *label = "ANTI-ALIASING"; *note = v->res_index == VIDEO_RES_WIDE ? "Off at 768x480." : v->anti_aliasing == VIDEO_AA_2X ? "Smoother upright edges. On reload." : "No edge smoothing.";
+            *label = "ANTI-ALIASING"; *note = v->res_index == VIDEO_RES_WIDE ? "Off at 768x480." : v->anti_aliasing == VIDEO_AA_2X ? "Smooths upright edges, HUD included. Applies on the next load." : "No edge smoothing.";
             snprintf(value, cap, "< %s >", v->anti_aliasing == VIDEO_AA_2X ? "2X" : "OFF"); break;
         default:
             *label = ""; *note = ""; break;
@@ -472,15 +478,15 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
     switch (id) {
         case VROW_DEBUG_SHIP_CARDS:   /* level.c debug_ship_cards (dev images only) */
             *label = "DISABLE VEHICLE CARDS";
-            *note = "Banshee, Ghost, Wraith and dropship never turn into a flat picture: far away they draw their simplest model. Takes effect after the next map load.";
+            *note = "Banshee, Ghost, Wraith and dropship draw their simplest model far away. Applies on the next load.";
             snprintf(value, cap, "%s", v->debug_ship_cards ? "ON" : "OFF"); break;
         case VROW_DEBUG_ALL_CARDS:
             *label = "DISABLE ALL CARDS";
-            *note = "No flat pictures at all (ships, far props and trees, weapons, characters): things draw their model up close and vanish where the picture was. Takes effect after the next map load.";
+            *note = "No flat pictures: things draw their model up close and vanish where the picture was. Applies on the next load.";
             snprintf(value, cap, "%s", v->debug_all_cards ? "ON" : "OFF"); break;
         case VROW_DEBUG_MEMLOG:
             *label = "MEMORY LOG";
-            *note = "A screen of what each load phase left free (main, video and sound), the failed sound blocks, the player body check, the tag names freed and the far props loaded. Next map load fills it.";
+            *note = "Screen of free memory per load phase, failed sounds and freed tag names. Next load fills it.";
             snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_MEMLOG ? "ON" : "OFF"); break;
         case VROW_DEBUG_LOGSCREEN:
             *label = "LOG ON SCREEN";
@@ -489,21 +495,21 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
         case VROW_DEBUG_LADDER: {
             static const char *const steps[MENU_DBG_LADDER_STEPS] = { "< OFF >", "< L1 >", "< L1+L2 >", "< L1+L2+L4 >" };
             *label = "FORCE RAM LADDER";
-            *note = "Forces the tight-map steps on any map: L1 no character shadow proxies, L2 enemies on their Performance model, L4 no room lighting on objects. Takes effect after the next map load.";
+            *note = "Forces the tight-map steps (L1, L2, L4) on any map. Applies on the next load.";
             snprintf(value, cap, "%s", steps[v->debug_ladder < 0 ? 0 : v->debug_ladder >= MENU_DBG_LADDER_STEPS ? MENU_DBG_LADDER_STEPS - 1 : v->debug_ladder]); break;
         }
         case VROW_DEBUG_KEEPNAMES:
             *label = "KEEP TAG NAMES";
-            *note = "The map's file names stay loaded after the load, so every log line names its file. Takes effect after the next map load.";
+            *note = "Keeps map file names loaded, so each log line names its file. Applies on the next load.";
             snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_KEEPNAMES ? "ON" : "OFF"); break;
         case VROW_CMP_HIDE:
             *label = "ENEMY HIDE/SLEEP OFF";
-            *note = "Enemies past the object distance are drawn and targetable again, and far ones keep thinking. At once.";
+            *note = "Enemies past the object distance drawn and targetable again; far ones keep thinking. Applies at once.";
             snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_HIDE_OFF ? "ON" : "OFF"); break;
         case VROW_CMP_TREES:
-            *label = "TREE CARDS OFF";
+            *label = "CROSS-QUADS OFF";
             *note = "Far trees past the object distance are not drawn as crossed pictures. At once.";
-            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_TREES_OFF ? "ON" : "OFF"); break;
+            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_QUADS_OFF ? "ON" : "OFF"); break;
         case VROW_CMP_ROCKS:
             *label = "FAR ROCKS OFF";
             *note = "Far rocks and small props past the object distance are not drawn. At once.";
@@ -539,7 +545,7 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
             snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_FREEZE ? "ON" : "OFF"); break;
         case VROW_DEBUG_UPFAILS:
             *label = "UPFAILS";
-            *note = "Lists every texture, picture, model and file that failed to load or upload, with its size, the space left and why, on screen and on the serial log. Keeps the map's file names loaded while on.";
+            *note = "Lists every texture, picture, model and file that failed to load, on screen and in the log.";
             snprintf(value, cap, "%s", v->debug_upfails ? "ON" : "OFF"); break;
         default: *label = ""; *note = ""; break;
     }
@@ -550,7 +556,7 @@ static void page_main(page_t *p, const menu_t *m) {
     static const char *const labels[MAIN_IDS] = { "CAMPAIGN", OUTPOST_RELEASE ? "OUTPOST" : "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS" };
     static const char *const notes[MAIN_IDS] = {
         "Campaign: choose any level.",
-        "Survive wave after wave of the Flood or the Covenant in a ruined arena. Play alone or with up to three Chief bots.",
+        "Survive waves of the Flood or Covenant in a ruined arena. Play alone or with up to 3 Chief bots.",
         "Model viewer: heroes, enemies, vehicles, weapons.",
         "The music player. Play the albums back to back or one track at a time.",
         "Audio, debug info, VMU screens.", "Resolution, draw distance, detail.", "Dreamcast controller guide.", "The people behind Halo."
@@ -576,30 +582,30 @@ static const char *arena_suffix(unsigned pick) {
 static void page_firefight(page_t *p, const menu_t *m) {
     static const char *const sides[MENU_FF_SIDES] = { "FLOOD", "COVENANT", "QUARANTINE" };
     static const char *const side_notes[MENU_FF_SIDES] = {
-        "The Flood: infection forms, combat forms with the guns they carry, carriers. Their guns drop for you. Two Betrayals on both discs.",
-        "Grunts, jackals, elites and hunters; the weapons they carry drop for you. Two Betrayals on disc 2, the Silent Cartographer on disc 1.",
-        "Covenant, Flood and rare Forerunner sentinels fight together. Sentinels are worth triple points. Two Betrayals on both discs."
+        "Flood infection, combat forms and carriers. Their guns drop for you. Hosted on both discs.",
+        "Grunts, jackals, elites and hunters; their guns drop for you. The host map differs by disc.",
+        "Covenant, Flood and rare Forerunner sentinels together. Sentinels are worth three times the points."
     };
     const int side = m->ff_side >= 0 && m->ff_side < MENU_FF_SIDES ? m->ff_side : 0;
     const int ok = menu_ff_side_ok(m, side);
-    static const char *const arenas[MENU_FF_ARENAS] = { "PURGATORY", "TERMINUS", "LANDFALL", "HIGH GROUND", "ICEFALL", "WHITEOUT", "LANDFALL", "SALT PAN", "KESTREL YARD", "VARGA RING", "LOW CAIRN", "DEAD LIGHT", "LOCKOUT", "ZANZIBAR", "MIDSHIP", "IVORY TOWER" };   /* firefight.h ff_pick_names */
+    static const char *const arenas[MENU_FF_ARENAS] = { "PURGATORY", "TERMINUS", "LANDFALL", "HIGH GROUND", "ICEFALL", "WHITEOUT", "LANDFALL", "SALT PAN", "KESTREL YARD", "VARGA RING", "LOW CAIRN", "DEAD LIGHT", "LOCKOUT", "ZANZIBAR", "MIDSHIP", "IVORY TOWER" };   /* firefight.h ff_pick_names: LANDFALL at 2 and 6 duplicate, not renamed here -- cross-file with firefight.h / firefight_arenas.h / tests/test_firefight_arena.py, flagged to the lead rather than renamed alone */
     static const char *const arena_notes[MENU_FF_ARENAS] = {
-        "PURGATORY: a flat floor, the barrier 55 m out, the host map's sky and music.",
-        "TERMINUS: a darker, tighter flat ruin, the barrier 43 m out, half gravity (another small moon), and a wave 10 gone wild.",
-        "LANDFALL: the Silent Cartographer's landing beach, under the Forerunner pylons, its stairs and decks. Barrier 67 m out.",
-        "HIGH GROUND: the Silent Cartographer's plateau, its Forerunner structure and the slopes to the shore. Barrier 67 m out, a wave 10 gone wild.",
-        "ICEFALL: the snow canyon of Two Betrayals, cliffs for walls, rock terraces. Barrier 67 m out.",
-        "WHITEOUT: the open snow bowl of Two Betrayals and its Forerunner door. Barrier 67 m out, a wave 10 gone wild.",
-        "LANDFALL: a small field under the drop zone. Barrier 40 m out.",
-        "SALT PAN: a wide dry flat, long sight lines, little cover. Barrier 55 m out.",
-        "KESTREL YARD: an old shipyard, walls and crates in short lanes. Barrier 46 m out.",
-        "VARGA RING: a dead refinery of pillars in dark rust, narrow lanes. Barrier 49 m out.",
-        "LOW CAIRN: a rock field by the old dig site. Barrier 49 m out.",
-        "DEAD LIGHT: a night arena, the floor and the barrier near black. Bring the flashlight. Barrier 49 m out.",
-        "LOCKOUT: a Halo 2 war game: a tight structure of stairs, decks and narrow lanes under the snow. Barrier 67 m out.",
-        "ZANZIBAR: a Halo 2 war game on a sunlit beach: a seawall, a big wheel, a gate and a crane. Barrier 67 m out.",
-        "MIDSHIP: a Halo 2 war game in a small covenant-style hall: a central pillar, ramps, glass and light panels. Barrier 67 m out.",
-        "IVORY TOWER: a Halo 2 war game in a park of concrete blocks, a pool and glass. Barrier 67 m out."
+        "A flat floor, the barrier 55 m out, the host map's sky and music.",
+        "A darker, tighter flat ruin, barrier 43 m out, half gravity, a wave 10 gone wild.",
+        "Beach under Forerunner pylons, with stairs and decks. Barrier 67 m out.",
+        "Plateau, Forerunner structure and shore slopes. Barrier 67 m out; a wave 10 gone wild.",
+        "Snow canyon, cliffs for walls, rock terraces. Barrier 67 m out.",
+        "Open snow bowl and a Forerunner door. Barrier 67 m out; a wave 10 gone wild.",
+        "A small field under the drop zone. Barrier 40 m out.",
+        "A wide dry flat, long sight lines, little cover. Barrier 55 m out.",
+        "An old shipyard, walls and crates in short lanes. Barrier 46 m out.",
+        "A dead refinery of pillars in dark rust, narrow lanes. Barrier 49 m out.",
+        "A rock field by the old dig site. Barrier 49 m out.",
+        "Night arena, floor and barrier near black. Bring the flashlight. Barrier 49 m out.",
+        "Stairs, decks and narrow lanes under snow. Barrier 67 m out.",
+        "Sunlit beach: seawall, big wheel, gate and crane. Barrier 67 m out.",
+        "Small hall: central pillar, ramps, glass and light panels. Barrier 67 m out.",
+        "A park of concrete blocks, a pool and glass. Barrier 67 m out."
     };
     const int arena = m->ff_arena >= 0 && m->ff_arena < MENU_FF_ARENAS ? m->ff_arena : 0;
     const unsigned arena_mask = menu_ff_arena_mask(m);   /* the card lists only the arenas this side's host offers (4 on a host with real-level arenas) */
@@ -609,7 +615,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
         if (arena_mask >> a & 1u) { if (a == arena) arena_at = arena_count; arena_list[arena_count++] = arenas[a]; }
     static const char *const rates[2] = { "60", "30" };   /* FRAME RATE, in the order of FFR_FLAG_FPS30 */
     static const char *const rate_notes[2] = {
-        "60: this run only, every video option at PERFORMANCE and a frame every refresh, up to 60 fps. When a crowded wave cannot keep 60 it holds a steady 30, and goes back to 60 after 2 seconds of room. Your saved settings are not changed.",
+        "60 fps for this run only, video at Performance. Crowded waves hold 30. Saved settings unchanged.",
         "30: your own video settings, as in the campaign."
     };
     const int rate = (m->ff_table.flags & FFR_FLAG_FPS30) ? 1 : 0;
@@ -653,19 +659,11 @@ static void page_firefight(page_t *p, const menu_t *m) {
     } else if (m->ff_row == MENU_FF_ROW_DIFF) {
         /* the numbers are the step's own (firefight_difficulty.h ffd_steps), so a tuned table never leaves the card behind */
         const ffd_step_t *st = ffd_step(ff_step_free(diff));
-        const int units = (int)(st->units * 100.0f + 0.5f) - 100, gap = (int)(st->interval * 100.0f + 0.5f) - 100, hp = (int)(st->health * 100.0f + 0.5f) - 100;   /* percent, rounded */
+        const int units = (int)(st->units * 100.0f + 0.5f) - 100, gap = (int)(st->interval * 100.0f + 0.5f) - 100;   /* percent, rounded */
         const int dmg = (int)(st->damage_add * 100.0f + (st->damage_add >= 0.0f ? 0.5f : -0.5f)), pts = (int)(st->score * 100.0f + 0.5f);
-        if (diff == FF_DIFF_NORMAL) snprintf(diff_note, sizeof(diff_note), "How hard the waves are. NORMAL is the standard fight; easier earns fewer points, harder more. Points x1.00.");
-        else {
-            char health[40] = "", cap[32] = "", reach[48] = "", hurt[112];
-            if (dmg > 0) snprintf(hurt, sizeof(hurt), "you take an extra %d%% of full damage a hit (never over full damage, so none from wave 9)", dmg);   /* added to the wave's share, clamped to full (firefight_waves.h) */
-            else snprintf(hurt, sizeof(hurt), "you take %d%% of full damage less a hit (never under %d%%)", -dmg, (int)(FFD_DAMAGE_MIN * 100.0f + 0.5f));
-            if (hp) snprintf(health, sizeof(health), " Enemies have %d%% %s health.", hp < 0 ? -hp : hp, hp < 0 ? "less" : "more");
-            if (st->live_cap != FFD_STEP_TODAY_LIVE_CAP) snprintf(cap, sizeof(cap), " Up to %u alive at once.", (unsigned)st->live_cap);
-            if (st->reach_shift) snprintf(reach, sizeof(reach), " Stronger enemies come %d wave%s %s.", st->reach_shift < 0 ? -st->reach_shift : st->reach_shift, st->reach_shift == 1 || st->reach_shift == -1 ? "" : "s", st->reach_shift < 0 ? "later" : "sooner");
-            snprintf(diff_note, sizeof(diff_note), "%s: %d%% %s enemies a wave, %d%% %s between them, %s.%s%s%s Points x%d.%02d.", ff_diff_names[diff],
-                     units < 0 ? -units : units, units < 0 ? "fewer" : "more", gap < 0 ? -gap : gap, gap < 0 ? "less time" : "more time", hurt, health, reach, cap, pts / 100, pts % 100);
-        }
+        if (diff == FF_DIFF_NORMAL) snprintf(diff_note, sizeof(diff_note), "How hard the waves are. NORMAL is standard; easier earns fewer points, harder more. Points x1.00.");
+        else snprintf(diff_note, sizeof(diff_note), "%s: %d%% %s enemies, %d%% %s apart, %d%% %s damage taken. Points x%d.%02d.", ff_diff_names[diff],
+                      units < 0 ? -units : units, units < 0 ? "fewer" : "more", gap < 0 ? -gap : gap, gap < 0 ? "less time" : "more time", dmg < 0 ? -dmg : dmg, dmg < 0 ? "less" : "more", pts / 100, pts % 100);
         c.name = "DIFFICULTY";
         c.value = diff_value;
         c.adjustable = 1;
@@ -735,11 +733,11 @@ static void page_outpost(page_t *p, const menu_t *m) {
     static const char *const names[OP_ROWS] = { "STORY", "ROSTER", "BASE", "FIREFIGHT", "CODEX", "PROFILE" };
     static const char *const notes[OP_ROWS] = {
         "Continue the story or review its contracts. Each contract sets the location, enemy and objective.",
-        "The people of the outpost: who is unlocked, who you recruited, who flies with you. A first clear brings a new one.",
-        "The base the outpost grows into: spend SUPPLY on the armoury, barracks, motor pool, med bay, comms and the shooting range. It opens when you clear contract 5, THE RUBBLE.",
-        "Choose an arena, enemy and difficulty for a custom run. Ten waves, then endless. Does not clear story contracts.",
+        "Your squad and who is unlocked. A first clear brings a new one.",
+        "Spend SUPPLY on the armoury, barracks, motor pool, med bay, comms, range. Opens at contract 5.",
+        "Custom run: arena, enemies and difficulty. Ten waves, then endless. Story not affected.",
         "PEOPLE: squad cards and conversations. ARCHIVE: unlocked documents to read again.",
-        "Your Spartan: your tag, armour colour, background and what you like. Your squad uses them when it talks."
+        "Your Spartan: tag, armour colour, background and likes. Your squad uses them when it talks."
     };
     const int row = m->op_row >= 0 && m->op_row < OP_ROWS ? m->op_row : 0;
     char roster_count[16], base_value[24], archive_value[16], story_value[16];
@@ -801,7 +799,7 @@ static void page_op_story(page_t *p, const menu_t *m, int contracts) {
         list_row(p, 1, "CONTRACTS", count, m->story_menu_row != 0);
         if (m->story_menu_row != 0) {
             c.name = "CONTRACTS";
-            c.note = "All 27 contracts in order. Each opens when the one before it is cleared. A contract has a fixed place, enemy and objective; only the difficulty is yours.";
+            c.note = "All 27 contracts in order; each opens when the one before is cleared. Only the difficulty is yours.";
         } else if (!next) {
             c.name = "ALL CONTRACTS CLEARED";
             c.note = "Every contract is cleared. CONTRACTS lists them; any of them can be played again for a better score.";
@@ -866,7 +864,7 @@ static void page_op_briefing(page_t *p, const menu_t *m) {
     card_t c = { 0 };
     static const char *const words[FF_DIFFS] = { "EASY", "NORMAL", "HEROIC", "LEGENDARY" };
     if (m->brief_row == BRIEF_ROW_DIFFICULTY) {
-        snprintf(note, sizeof(note), "Harder waves pay more: the score is multiplied by %.2f at this setting. The place, the enemy and the objective do not change. Armour and the base never change it.", (double)ffd_steps[step].score);
+        snprintf(note, sizeof(note), "Harder waves pay more: score x%.2f at this setting. Place, enemy and objective never change.", (double)ffd_steps[step].score);
         c.name = "DIFFICULTY"; c.value = ff_diff_names[level]; c.adjustable = 1;
         c.options = words; c.option_count = FF_DIFFS; c.option_current = (int)level;
         c.note = note;
@@ -924,10 +922,10 @@ static void page_op_profile(page_t *p, const menu_t *m) {
     card_t c = { 0 };
     if (row == PROFILE_TAG) {
         c.name = "TAG"; c.value = tag;
-        c.note = m->profile_edit ? "UP / DOWN change the letter in the brackets, LEFT / RIGHT move to the next, A or B when done. A blank after the first letter makes the call sign shorter." : "One to four characters, A to Z and 0 to 9, a hyphen in the second or third place. A blank after the first makes it shorter. A edits it. Your squad calls you by it, in the chat and on the carnage report.";
+        c.note = m->profile_edit ? "UP / DOWN change the letter, LEFT / RIGHT move on, A or B when done. A blank makes it shorter." : "One to four characters: A-Z, 0-9, a hyphen in place 2 or 3. Your squad calls you by it.";
     } else if (row == PROFILE_FRIEND) {
         c.name = "FRIEND ID"; c.value = friend_code;
-        if (friend_ok) snprintf(friend_note, sizeof(friend_note), "Your code. A friend types it in ROSTER, IMPORT exactly: A-Z and a-z differ. They get a recruit called %.4s-B (with a number if they already have one). Its job comes from your interests. Your game and progress are not shared. It changes if you change your callsign or earn new armour.", o->tag);
+        if (friend_ok) snprintf(friend_note, sizeof(friend_note), "Your code. A friend types it in ROSTER, IMPORT. Your progress is never shared.");
         else snprintf(friend_note, sizeof(friend_note), "No code while the callsign is not allowed.");
         c.note = friend_note;
     } else if (row == PROFILE_COLOUR) {
@@ -938,14 +936,14 @@ static void page_op_profile(page_t *p, const menu_t *m) {
         c.note = "Your voice and how the squad talks to you. Your armour is the same for both.";
     } else if (row == PROFILE_INTERESTS) {
         c.name = "INTERESTS"; c.value = picks;
-        c.note = "Pick up to three things you like. A squad mate who likes the same gets on with you sooner. A opens the list.";
+        c.note = "Pick up to three likes. Squad mates who share one warm to you sooner. A opens the list.";
     } else if (row >= PROFILE_FIELD0 && row < PROFILE_FIELD0 + OPS_BACKSTORY) {
         const int f = row - PROFILE_FIELD0;
         c.name = opp_field_names[f]; c.value = items[row].value; c.adjustable = 1; c.options = opp_choices[f]; c.option_count = OPS_BACKSTORY_CHOICES; c.option_current = o->backstory[f] % OPS_BACKSTORY_CHOICES;
         c.note = opp_field_notes[f];
     } else if (row == PROFILE_ROMANCE) {
         c.name = "ROMANCE FLAVOUR"; c.value = items[PROFILE_ROMANCE].value; c.adjustable = 1; c.options = onoff; c.option_count = 2; c.option_current = (o->flags & OPS_F_ROMANCE) ? 1 : 0;
-        c.note = "ON: a squad mate who likes your kind may tease you in the talk, once you are close. Words only, never an outcome. OFF: none.";
+        c.note = "ON: squad mates may tease you in talk once close. Words only. OFF: none.";
     } else if (row == PROFILE_RANDOM) {
         c.name = "RANDOMISE"; c.note = made ? "Set when the profile was made." : "A draws every choice on this page again, the callsign too (a clean one). New profiles only.";
     } else if (row == PROFILE_ID) {
@@ -1017,7 +1015,7 @@ static void page_op_roster(page_t *p, const menu_t *m) {
     } else if (import_row) {
         snprintf(name, sizeof(name), "IMPORT");
         snprintf(value, sizeof(value), "%u OF %u HELD", ops_import_count(o), (unsigned)OPS_IMPORTS);
-        snprintf(note, sizeof(note), "Type in the FRIEND ID of a friend (it is on their PROFILE page) to add them to your squad as a recruit. You can keep up to %u friends. A opens the grid.", (unsigned)OPS_IMPORTS);
+        snprintf(note, sizeof(note), "Enter a friend's FRIEND ID (on their PROFILE page) to add them as a recruit. Up to %u friends.", (unsigned)OPS_IMPORTS);
     } else if (st == OPS_BOT_LOCKED) {
         snprintf(name, sizeof(name), "LOCKED");
         value[0] = 0;
@@ -1081,7 +1079,7 @@ static void page_op_import(page_t *p, const menu_t *m) {
         if (text) mw_wrap(s, MW_FONT_SMALL, LIST_X + 4, y0 + IMP_ROWS * cell_h + 22, text, 0xffffa060u, LIST_W - 8, 16, 2, 100);   /* one refusal under the grid, gone at the next key */
         snprintf(name, sizeof(name), "FRIEND ID");
         snprintf(value, sizeof(value), "%d OF %d", m->imp_n, OPSH_SYMBOLS);
-        snprintf(note, sizeof(note), "8 symbols, case sensitive: A-Z, a-z, 0-9, + and /. D-pad picks, A types, B deletes, R clears. The eighth symbol checks the code. Find your code on PROFILE.");
+        snprintf(note, sizeof(note), "8 symbols, case sensitive (A-Z, a-z, 0-9, + /). D-pad picks, A types, B deletes, R clears.");
     } else if (m->imp_stage == IMP_CONFIRM) {
         const ops_share_t *d = &m->imp_decoded;
         mw_text_fit(s, MW_FONT_ITEM, LIST_X + 4, p->list_top + 2, code, MW_WHITE, LIST_W - 8, MW_ITEM_SCALE, 72, 0);
@@ -1114,7 +1112,7 @@ static void page_op_import(page_t *p, const menu_t *m) {
             snprintf(value, sizeof(value), "SEND HOME?");
             if (m->imp_pending) {
                 menu_imp_new_name(m, newname);
-                snprintf(note, sizeof(note), "SEND %s HOME FOR %s? A sends them home and keeps the new friend. B goes back. Nothing changes until A.", name, newname);
+                snprintf(note, sizeof(note), "SEND %s HOME FOR %s? A sends them home; B goes back.", name, newname);
             } else snprintf(note, sizeof(note), "SEND %s HOME? A sends them home and their trust with you is lost. B cancels.", name);
         }
     }
@@ -1187,7 +1185,7 @@ static void page_op_codex_story(page_t *p, const menu_t *m) {
     if (open) {
         c.name = titles[row]; c.value = od_read(o, (unsigned)row) ? "READ" : "NEW";
         snprintf(note, sizeof(note), "%s", row == 0 ? "The opening: how the detachment came to the platform. A reads it again." : row == OD_TIE_IN ? "How the contracts came about. A reads it." : row == OD_BRIDGE ? "A page for the second disc. A reads it." : row == OD_ENDING ? "The ending of the outpost's first chapter. A reads it." :
-                 "The report of this contract and a page from a diary. UP and DOWN (D-pad or a stick) scroll while it reads, A pauses.");
+                 "The contract report and a diary page. UP / DOWN scroll; A pauses.");
         if (!od_read(o, (unsigned)row)) c.status = "READ IT TO THE END ONCE FOR 25 EARNED";
     } else {
         c.name = "LOCKED";
@@ -1358,7 +1356,7 @@ static void page_op_base(page_t *p, const menu_t *m) {
         c.name = "BASE CLOSED"; c.note = "The detachment holds no base yet. Clear contract 5, THE RUBBLE, and the outpost moves in.";
     } else if (row == BASE_ROW_PRACTICE) {
         c.name = "PRACTICE";
-        c.note = obase_range(o->base).open ? "A starts a practice run on the shooting range: target dummies, no waves, no score. Your saved records stay as they are." : "The shooting range is closed. Buy it first (SHOOTING RANGE).";
+        c.note = obase_range(o->base).open ? "A starts a practice run: target dummies, no waves, no score. Saved records stay." : "The shooting range is closed. Buy it first (SHOOTING RANGE).";
     } else {
         const unsigned f = (unsigned)row, l = obase_level(o->base, f);
         int engineer = 0;
@@ -1491,9 +1489,9 @@ static void page_settings(page_t *p, const menu_t *m) {
                                                            "MASTER CHIEF" };
     static const char *const notes[SETTINGS_ROWS_MAX] = {
         "Menu and level music.", "How loud the music plays, 0 to 100 percent.", "The cursor and button sounds.",
-        "SIMPLE: frame rate. VERBOSE: timing rows and what slows the world. ASSETS: a list of the models in view. FOGGY: Foggy Hill shadow times only. KOS: CPU counters.",
+        "On-screen panel for testers: frame rate, timings, models in view.",
         "What each controller's VMU shows during a level.",
-        "How hard the controller rumble kicks. Default 75%, 100% is the full tuned strength.",
+        "Rumble strength. Default 75%; 100% is the full strength.",
         "Music, sounds, debug info, VMU screens and rumble strength.",
         "Which Master Chief the campaign shows. Applies from the next level load."
     };
@@ -1565,10 +1563,38 @@ static void page_controls(page_t *p, const menu_t *m) {
     footer(p, hints_adjust, 2, NULL, 0);
 }
 
+/* The saved game's level (or the NEXT one, after a win) and difficulty: the RESUME row's label names the level
+ * itself (her 2026-10-29 correction: "RESUME <level>", not a separate CONTINUE row with the name as a value) and
+ * the difficulty rides the value line when it still fits beside the label. */
+static void campaign_save_resume(const menu_t *m, char *label, size_t label_n, const char **value) {
+    const map_info_t *saved = map_info((unsigned)m->save_map);
+    if (m->save_won && (unsigned)m->save_map + 1u < MAP_COUNT) saved = map_info((unsigned)m->save_map + 1u);
+    snprintf(label, label_n, "RESUME %s", saved ? saved->title : "?");
+    *value = difficulty_names[m->save_difficulty & 3];
+}
+
+/* Her 2026-10-29 ruling, after watching new players get confused by the flat idle list: RESUME <level> or LEVEL SELECT
+ * first, only shown when a save exists (menu.c MAIN_CAMPAIGN routing skips straight to PAGE_CAMPAIGN with no save: one
+ * less click, nothing to continue). Plain labels, a one-line note under each row. */
+static void page_campaign_start(page_t *p, const menu_t *m) {
+    char resume[64];
+    const char *value;
+    campaign_save_resume(m, resume, sizeof(resume), &value);
+    begin(p, "CAMPAIGN", 0, 0);
+    list_item_t items[2] = { { resume, value, two_line_value(p->s, resume, NULL, 0, value), 0 }, { "LEVEL SELECT", NULL, 0, 0 } };
+    list_rows(p, items, 2, m->campaign_row);
+    card_t c = { 0 };
+    if (m->campaign_row == 0) { c.name = resume; c.value = value; c.note = "Resume your saved game where you left off."; }
+    else { c.name = "LEVEL SELECT"; c.note = "Pick a mission, difficulty and start point."; }
+    if (p->info->save_message && p->info->save_message[0]) { c.status = p->info->save_message; c.status_colour = MW_WARN; }
+    card_draw(p, &c);
+    footer(p, hints_select, 2, NULL, 0);
+}
+
 static void page_campaign(page_t *p, const menu_t *m) {
     const map_info_t *level = map_info((unsigned)m->level);
     if (!level) level = map_info(MAP_A10);
-    char section[48], start[64], what[64], disc[40], note[96];
+    char section[48], start[64], disc[40], note[96];
     if (level->alpha || (m->level != MAP_A10 && level->bsp_count > 1)) {   /* an Alpha or compiled map's start points are its BSPs, upper case like the menu font */
         unsigned bsp = map_start_bsp((unsigned)m->level, (unsigned)m->start_section);
         snprintf(section, sizeof(section), "%s", level->bsps[bsp < level->bsp_count ? bsp : 0]);
@@ -1576,23 +1602,20 @@ static void page_campaign(page_t *p, const menu_t *m) {
     } else snprintf(section, sizeof(section), "%s", p->info->section_name ? p->info->section_name((unsigned)m->start_section) : "");
     snprintf(start, sizeof(start), "START %s", level->title);
     snprintf(disc, sizeof(disc), "Disc %d.", level->disc);
-    const int active = m->campaign_active, base = !active && m->save_present;
-    const int rows = active ? 7 : 4 + base;
-    const int level_row = active ? 3 : 1 + base, diff_row = active ? 4 : 2 + base, section_row = active ? 5 : 3 + base;
+    const int active = m->campaign_active;
+    const int rows = active ? 7 : 4;
+    const int level_row = active ? 3 : 1, diff_row = active ? 4 : 2, section_row = active ? 5 : 3;
     static const char *const active_labels[7] = { "RESUME", "RESTART CHECKPOINT", "NEW CAMPAIGN", "LEVEL", "DIFFICULTY", "START POINT", "ABANDON TO TITLE" };
     static const char *const active_notes[7] = { "Back to the level.", "Reload the last checkpoint.", "Start again with the options below.", "", "", "", "Leave the campaign for the title." };
-    begin(p, p->info->level_paused ? "PAUSED" : "CAMPAIGN", 0, 0);
-    if (base) {
-        const map_info_t *saved = map_info((unsigned)m->save_map);
-        if (m->save_won && (unsigned)m->save_map + 1u < MAP_COUNT) saved = map_info((unsigned)m->save_map + 1u);
-        snprintf(what, sizeof(what), "%s%s %s", m->save_won ? "NEXT: " : "", saved ? saved->title : "?", difficulty_names[m->save_difficulty & 3]);
-    } else what[0] = 0;
+    /* her 2026-10-29 ruling: CONTINUE moved to PAGE_CAMPAIGN_START; this page's idle rows are always LEVEL SELECT's own list now
+     * (START, LEVEL, DIFFICULTY, START POINT), reached either with no save at all or via LEVEL SELECT (never with CONTINUE to show). */
+    begin(p, p->info->level_paused ? "PAUSED" : "LEVEL SELECT", 0, 0);
     const char *titles[MAP_COUNT];
     for (int i = 0; i < MAP_COUNT; i++) { const map_info_t *mi = map_info((unsigned)i); titles[i] = mi ? mi->title : ""; }
     list_item_t items[LIST_ROWS_MAX];
     for (int i = 0; i < rows; i++) {
-        const char *label = active ? active_labels[i] : base && i == 0 ? "CONTINUE" : i == base ? "START" : i == level_row ? "LEVEL" : i == diff_row ? "DIFFICULTY" : "START POINT";
-        const char *value = i == level_row ? level->title : i == diff_row ? difficulty_names[m->difficulty & 3] : i == section_row ? section : base && i == 0 ? what : NULL;
+        const char *label = active ? active_labels[i] : i == 0 ? "START" : i == level_row ? "LEVEL" : i == diff_row ? "DIFFICULTY" : "START POINT";
+        const char *value = i == level_row ? level->title : i == diff_row ? difficulty_names[m->difficulty & 3] : i == section_row ? section : NULL;
         const int two = i == level_row ? two_line_value(p->s, label, titles, MAP_COUNT, value) : value && two_line_value(p->s, label, NULL, 0, value);
         items[i] = (list_item_t){ label, value, two, 0 };
     }
@@ -1622,8 +1645,6 @@ static void page_campaign(page_t *p, const menu_t *m) {
         c.note = "Start point: begin later in the mission.";
     } else if (active) {
         c.name = active_labels[r]; c.note = active_notes[r];
-    } else if (base && r == 0) {
-        c.name = "CONTINUE"; c.value = what; c.note = "Load the VMU save.";
     } else {
         c.name = start; c.note = level->alpha ? "ALPHA: map preview only." : "Begin the level with the options below.";
     }
@@ -1640,7 +1661,7 @@ static void page_confirm(page_t *p, const menu_t *m) {
     card_t c = { 0 };
     if (m->campaign_active) {   /* a running game: the resolution only changes through a save and a load (menu.c video_request) */
         c.name = low ? "SAVE AND GO TO MAIN MENU" : "KEEP CURRENT RESOLUTION";
-        c.note = low ? "XTREME uses 320x240. The game SAVES and goes to the MAIN MENU. LOAD YOUR SAVE (CONTINUE) and it runs at 320x240."
+        c.note = low ? "XTREME uses 320x240. Saves, then goes to the main menu. RESUME loads it at 320x240."
                      : "XTREME applies at the current resolution. You stay in your game.";
     } else {
     c.name = low ? "USE 320X240" : "KEEP CURRENT RESOLUTION";
@@ -1672,7 +1693,7 @@ static void page_scheme_ask(page_t *p, const menu_t *m) {
     static const char *const notes[CONTROLS_SCHEMES] = {
         "The stick moves, the D-pad looks, the face buttons act. One stick is enough.",
         "The face buttons move, the stick looks, the D-pad acts. One stick is enough. The default.",
-        "The left stick moves and the second stick looks. In menus the right stick scrolls. Needs a PantherDC or a USB4Maple adapter.",
+        "Left stick moves, right stick looks. Needs a PantherDC or a USB4Maple adapter.",
         "A keyboard and a mouse."
     };
     begin(p, "CONTROLS", 0, 0);
@@ -1698,7 +1719,7 @@ static void page_scheme_warn(page_t *p, const menu_t *m) {
     c.name = m->scheme_warn_choice ? "CHOOSE ANOTHER" : "KEEP DUAL STICK";
     c.note = m->scheme_warn_choice ? "Back to the list of controls." : "You have the adapter. DUAL STICK is kept.";
     c.extra_title = "NEEDS A PANTHERDC OR A USB4MAPLE ADAPTER";
-    c.extra = "DUAL STICK looks with a second analog stick (in menus it scrolls). A standard Dreamcast pad has one, so it needs a PantherDC or a USB4Maple adapter to work.";
+    c.extra = "DUAL STICK: the second stick looks. Needs a PantherDC or USB4Maple adapter.";
     card_draw(p, &c);
     footer(p, hints_choose, 3, NULL, 0);
 }
@@ -1760,6 +1781,11 @@ static unsigned title_pulse(uint64_t now) {
 unsigned menu_draw_time_key(const menu_t *m, uint64_t now) {
     if (m->page == PAGE_TITLE) return title_pulse(now) / 10;
     if (m->page == PAGE_WIDE_TEST) return now < m->wide_deadline ? (unsigned)((m->wide_deadline - now + 999) / 1000) : 0;   /* the seconds the page shows */
+    if (m->page == PAGE_VIDEO && m->video_tab >= 0 && m->video_tab < VIDEO_TABS_ALL && m->video_row >= 0 && m->video_row < VIDEO_TAB_MAX_ROWS) {   /* a DYNAMIC row's pips move: redraw when its level changes */
+        const video_row_id_t r = video_tab_rows[m->video_tab][m->video_row];
+        if ((r == VROW_DRAW_DISTANCE && m->video.draw_distance == VIDEO_DRAW_DYNAMIC) || (r == VROW_OBJECT_DETAIL && m->video.object_detail == VIDEO_OBJECT_DYNAMIC))
+            return 1u + (unsigned)pip_level_dynamic((uint32_t)now, 4);
+    }
     return 0;
 }
 
@@ -1903,7 +1929,7 @@ static void page_video(page_t *p, const menu_t *m) {
     if (chips.count > 1) { c.options = chips.chip; c.option_count = chips.count; c.option_current = chips.current; }
     video_cost_t cost;
     const video_row_id_t picked = video_tab_rows[tab][m->video_row];
-    if (!(m->campaign_active && picked == VROW_RESOLUTION) && video_cost_of(&m->video, picked, &cost)) c.cost = &cost;   /* a locked row shows none */
+    if (!(m->campaign_active && picked == VROW_RESOLUTION) && video_cost_animate(&m->video, picked, (uint32_t)p->info->now, &cost)) c.cost = &cost;   /* DYNAMIC rows animate their CPU / GPU pips (video_costs.h) */   /* a locked row shows none */
     if (video_tab_rows[tab][m->video_row] == VROW_CAMPAIGN_FOV) { c.slider_max = VIDEO_FOV_MAX - VIDEO_FOV_MIN; c.slider_value = m->video.campaign_fov - VIDEO_FOV_MIN; }
     if (video_tab_rows[tab][m->video_row] == VROW_AGE) { c.slider_max = VIDEO_AGE_MAX; c.slider_value = m->video.age; }   /* AGE: a number slider, no chips */
     c.status = p->info->saved_ok ? "Saved to VMU." : "No VMU: settings not saved.";
@@ -2001,7 +2027,7 @@ static void page_discog(page_t *p, const menu_t *m) {
         for (int i = 0; i < n; i++) {
             const discog_track_t *tr = discog_track(flats[i]);
             discog_time_text(m->dg_length_ms[flats[i]], length[i], sizeof(length[i]));
-            items[i] = (list_item_t){ tr->title, tr->subtitle[0] ? tr->subtitle : length[i], tr->subtitle[0] != 0, 0 };
+            items[i] = (list_item_t){ tr->title, tr->subtitle[0] ? tr->subtitle : length[i], tr->subtitle[0] != 0, tr->subtitle[0] ? 0 : LIST_KEEP_VALUE };   /* a time is squeezed in beside a long title, never dropped */
         }
         const int sel = m->dg_row >= 0 && m->dg_row < n ? m->dg_row : 0;
         list_rows(p, items, n, sel);
@@ -2155,6 +2181,7 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
         case PAGE_SETTINGS: page_settings(&p, m); return 1;
         case PAGE_VMU: page_vmu(&p, m); return 1;
         case PAGE_CONTROLS: page_controls(&p, m); return 1;
+        case PAGE_CAMPAIGN_START: page_campaign_start(&p, m); return 1;
         case PAGE_CAMPAIGN: page_campaign(&p, m); return 1;
         case PAGE_VIDEO_CONFIRM: page_confirm(&p, m); return 1;
         case PAGE_HELP: page_help(&p, m); return 1;

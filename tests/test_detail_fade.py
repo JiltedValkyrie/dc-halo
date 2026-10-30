@@ -84,7 +84,7 @@ class DetailFadeTests(unittest.TestCase):
         cond = regions[setz:regions.index(";", setz) + 1]
         # Dreamcast departure widened to kinds 1, 2, 5 (the port draws detail / reflection as separate passes); never glass, the sword, a fading
         # model, a character or Cortana, and only over a model that has a detail or reflection pass at all
-        for piece in ("translucent", "draw_fade <= 0.0f", "!glass", "!sh4", "!m->character", "!m->cortana", "(m->detail || m->has_env)",
+        for piece in ("translucent", "draw_fade <= 0.0f", "!glass", "!sh4", "!m->character", "!m->cortana", "(m->detail || m->has_env || screen)",
                       "(kind == 1 || kind == 2 || kind == KIND_MULTIPLY) ? MODEL_DECAL_Z_BIAS : 1.0f;"):
             self.assertIn(piece, cond)
         draw = regions.index("draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL);", setz)

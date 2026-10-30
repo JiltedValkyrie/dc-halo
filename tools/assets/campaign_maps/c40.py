@@ -13,6 +13,8 @@ VEHICLES = True
 SIMULATED_VEHICLES = ("ghost", "wraith", "banshee", "c gun turret", "warthog")
 SEAT_LABELS = {"warthog": ("W-driver", "W-passenger", "W-gunner"), "ghost": ("G-driver", "G-driver elite"), "wraith": ("wraith-driver",), "banshee": ("B-driver",),
                "c gun turret": ("GT-gunner",)}   # the c40 tags' seats (tests/test_campaign_disc2.py compares them with vehicles.json)
+# c40 boot 2026-10-29: the platform Banshees (ban_plat1_a, ban_plat2_a) stand 2-3 wu outside the small platform BSPs c40_c2 / c40_b1 the player is in (export_vehicles.py VEHICLE_BSP_MARGIN)
+VEHICLE_BSP_MARGIN = 6.5
 FLAGS = 0
 # OpenCE encounters.c:2158 encounter_create places min_count actors (Easy, Normal), the average (Hard) or max_count (Impossible): a squad whose counts are both 0 places nothing (as b40).
 OPENCE_ZERO_COUNT = True
@@ -27,17 +29,20 @@ SILENT_CONVERSATIONS = True
 # and the campaign VM runs the frame's switch_bsp, the players' teleports, the sleep and the fade_in around it (option vm, dc-halo-01's C3). OpenCE wraps it in a skip
 # window (cinematics.c:163): SKIPPABLE_BODIES compiles the window, the save and the revert test, START in the scene reverts to that save (level.c CAMP_MOVIE, main.c:2013)
 # and the body's statements after the scene are not run, as in OpenCE.
-SKIPPABLE_BODIES = ("cutscene_insertion",)
-CINEMATIC_SCENES = (("insertion", "cutscene_insertion", {"bsp": 2, "skippable": True, "vm": ("switch_bsp", "object_teleport", "sleep", "fade_in"), "movie_at": "cinematic_start"}),)
+# The ending (2026-10-30, the census of in-level cutscenes neither compiled nor baked): `end` runs `(if (cinematic_skip_start) (cutscene_extraction))`, then game_won;
+# cutscene_extraction wakes extraction_music, switches to BSP 5, then plays its shots and lines. The a50 / b40 pattern: a skippable baked scene, the music thread inline.
+SKIPPABLE_BODIES = ("cutscene_insertion", "cutscene_extraction")
+CINEMATIC_SCENES = (("insertion", "cutscene_insertion", {"bsp": 2, "skippable": True, "vm": ("switch_bsp", "object_teleport", "sleep", "fade_in"), "movie_at": "cinematic_start"}),
+                    ("extraction", "cutscene_extraction", {"bsp": 5, "skippable": True, "vm": ("switch_bsp", "object_teleport"), "movie_at": "cinematic_start"}))
 # the threads the scene's scripts wake beside the camera thread, played inline from their wake tick (build_cinematics.py WAKE_INLINE): the music cue, the Chief's puzzled
 # walk (a recording), the wait of animation_fix_1, the chip's removal at the console
-CINEMATIC_WAKE_INLINE = ("insertion_music_1", "chief_puzzled", "animation_fix_1", "chip_insert")
+CINEMATIC_WAKE_INLINE = ("insertion_music_1", "chief_puzzled", "animation_fix_1", "chip_insert", "extraction_music")
 SKIPPED_STATICS = {}
 strict_starts = False
 SCOPE = "Dreamcast gameplay adaptation of c40 through the generic compiler (disc 2 bring-up); unsupported operations are skipped and logged, not complete HSC emulation"
 LIMITATIONS = [
     "Unsupported operations are skipped and listed under `skipped`; a skipped predicate takes the proceed value of its call site (spec D1)",
-    "Disc 2 bring-up: vehicles (Banshee, Ghost, Wraith, Warthog, c_dropship, gun turret) are not supported yet; the opening cinematic is a baked scene (CINEMATIC_SCENES)",
+    "The opening cinematic is a baked scene (CINEMATIC_SCENES); vehicles are simulated (SIMULATED_VEHICLES); the player cannot pilot the Wraith (the Chief has no wraith-driver seat, as in OpenCE)",
 ]
 
 
