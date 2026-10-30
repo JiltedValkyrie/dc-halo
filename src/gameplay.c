@@ -868,6 +868,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
                     }
                 }
             }
+            if (!a && pl->over_charging) shield_damage = total;                          /* :878 an over charging shield takes the whole damage, no leak */
             if (shield_damage < 0.0f) shield_damage = 0.0f;
             total -= shield_damage;                                                     /* :890 */
             if (friendly && enemy_attack && enemy_damage > 0.0f) shield_damage /= enemy_damage;   /* :892-904 */
@@ -1242,7 +1243,7 @@ static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *wo
         if (a->last_seen <= 0.0f) a->target = -2;
         return;
     }
-    if (!g->player.dead && hostile(g, a->faction, GP_HUMAN)) {
+    if (!g->player.dead && g->player.camo <= 0.5f && hostile(g, a->faction, GP_HUMAN)) {   /* actor_perception.c :4181: active camouflage above 0.5 makes the player invisible to its enemies */
         float d2 = distance2(a->pos, g->player_pos);
         if (a->prefer == GP_PREFER_PLAYER) d2 *= PREFERRED_TARGET_SCALE;
         if (d2 < best) { best = d2; target = -1; }
@@ -3543,7 +3544,18 @@ static void tick_player_shield(gameplay_t *g) {
         if (p->shield_damage <= 0.0f) { p->shield_damage = 0.0f; p->shield_damage_timer = -1; }
     }
     player_pools(g, 0, &body, &shield);
-    if (!p->dead && shield > 0.0f && p->shield < 100.0f) {
+    /* units.c :5621-5670: the camo value climbs 1/120 a tick while the powerup runs and falls 1/120 after; players.c :2336 counts the powerup down */
+    if (p->dead) { p->camo_ticks = 0; p->over_charging = 0; }
+    if (p->camo_ticks) { p->camo_ticks--; p->camo += 1.0f / 120.0f; if (p->camo > 1.0f) p->camo = 1.0f; }
+    else if (p->camo > 0.0f) { p->camo -= 1.0f / 120.0f; if (p->camo < 0.0f) p->camo = 0.0f; }
+    if (p->dead && p->shield > 100.0f) p->shield = 100.0f;
+    if (!p->dead && shield > 0.0f && p->over_charging) {   /* damage.c :2043-2058 +1/30 a tick up to 3.0 */
+        p->shield += 100.0f / 30.0f;
+        if (p->shield >= GP_OVERSHIELD_MAX) { p->shield = GP_OVERSHIELD_MAX; p->over_charging = 0; }
+    } else if (!p->dead && p->shield > 100.0f) {   /* :2063-2075 the extra decays 0.00074074 of the maximum a tick */
+        p->shield -= 100.0f * 0.00074074074f;
+        if (p->shield < 100.0f) p->shield = 100.0f;
+    } else if (!p->dead && shield > 0.0f && p->shield < 100.0f) {
         if (p->shield_stun) p->shield_stun--;
         else {
             const wpn_body_t *c = tables_on() ? wpn_player_body() : NULL;
@@ -3793,7 +3805,7 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
     for (int i = 0; i < GP_MAX_PICKUPS; i++) {
         gameplay_pickup_t *p = &g->pickups[i];
         if (!p->occupied) continue;
-        if (p->kind == GP_PICKUP_HEALTH || p->kind == GP_PICKUP_SHIELD) {
+        if (p->kind == GP_PICKUP_HEALTH || p->kind == GP_PICKUP_SHIELD || p->kind == GP_PICKUP_CAMO) {
             /* players.c:4494 player_examine_nearby_objects: objects_in_sphere (objects.c:2234) hands over the powerup whose bounding
              * sphere touches the unit's, no sight test, and player_handle_powerup_equipment takes it at once (no button): cyborg 0.45
              * about node 0 (the pelvis), health pack 0.17, over shield 0.10 (a10 tags). The port has no node 0 for the player: the pill
@@ -3835,7 +3847,14 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
             emit(g, world, GP_EVENT_PICKUP, p->id, p->pos, p->pos);
             return 1;
         }
-        if (p->kind == GP_PICKUP_SUPPLY) {
+        if (p->kind == GP_PICKUP_CAMO) {   /* players.c :4455 player_handle_powerup: the camo timer; the pickup is used up whole */
+            g->player.camo_ticks = GP_CAMO_TICKS;
+        } else if (p->kind == GP_PICKUP_SHIELD) {   /* players.c :4422 -> damage.c :531: only at a shield vitality of 1 or less */
+            if (g->player.shield > 100.0f || g->player.shield_off) continue;
+            g->player.over_charging = 1;
+            if (g->player.shield <= 0.0f) g->player.shield = 1.0f;   /* 0.01 of the maximum */
+            g->player.shield_stun = 0;
+        } else if (p->kind == GP_PICKUP_SUPPLY) {
             /* FIREFIGHT / OUTPOST loot (Halo: DCE DEPARTURE, src/ff_loot.h): taken whole, the level pays the SUPPLY */
         } else if (p->kind >= GP_PICKUP_AMMO) {   /* weapons.c:1084: the magazine object's rounds, up to the room left */
             unsigned room_left = room->ammo[p->kind - GP_PICKUP_AMMO];
@@ -3845,16 +3864,10 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
             unsigned room_left = *count < GP_GRENADE_MAX ? GP_GRENADE_MAX - *count : 0;
             if (take > room_left) take = room_left;
             *count += (uint8_t)take;
-        } else if (p->kind == GP_PICKUP_HEALTH || p->kind == GP_PICKUP_SHIELD) {
-            if (p->kind == GP_PICKUP_HEALTH) {
-                if (g->player.health >= 100.0f) continue;
-                g->player.health += take;
-                if (g->player.health > 100.0f) g->player.health = 100.0f;
-            } else {
-                if (g->player.shield >= 100.0f) continue;
-                g->player.shield += take;
-                if (g->player.shield > 100.0f) g->player.shield = 100.0f;
-            }
+        } else if (p->kind == GP_PICKUP_HEALTH) {
+            if (g->player.health >= 100.0f) continue;
+            g->player.health += take;
+            if (g->player.health > 100.0f) g->player.health = 100.0f;
         }
         if (!take) continue;
         p->amount -= (uint16_t)take;

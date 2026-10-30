@@ -130,10 +130,13 @@ void device_controls_clear_area(device_controls_t *t);
 #define DEVICE_FX_QUEUE 32
 enum { DEVICE_FX_OPEN, DEVICE_FX_CLOSE, DEVICE_FX_OPENED, DEVICE_FX_CLOSED, DEVICE_FX_DEPOWERED, DEVICE_FX_REPOWERED, DEVICE_FX_DELAY,
        DEVICE_FX_ON, DEVICE_FX_OFF, DEVICE_FX_DENY, DEVICE_FX_KINDS };   /* devi positive start, negative start, positive stop, negative stop, ..., ctrl on / off / denied */
-typedef struct { uint32_t id, tag; uint8_t kind; float pos[3]; } device_sound_t;   /* the device (object name), the snd! tag, DEVICE_FX_*, its bounding sphere centre */
+typedef struct { uint32_t id, tag; uint8_t kind; float pos[3]; float min_dist, max_dist; } device_sound_t;   /* min_dist / max_dist: device_fx_distance, else 0 0 */   /* the device (object name), the snd! tag, DEVICE_FX_*, its bounding sphere centre */
 /* Parses a DCDX blob (rows of 48 bytes: object name u32, DEVICE_FX_KINDS snd! tags u32, 0xFFFFFFFF none, the machine or control tag index u32: the loops of
  * vehsfx.bin version 3 are found by it). 0 when valid; NULL, a bad file or a map without devfx.bin leaves the table empty (-1). */
 int device_fx_load(const void *blob, size_t size);
+/* The distances of a device sound (the optional 'DDST' section after the rows: {snd! tag u32, minimum f32, maximum f32}, OpenCE sound_definition_get_minimum_distance / _maximum_distance:
+ * the snd!'s own, else its sound class): 1 and the pair when the table has the tag, else 0 (an older devfx.bin: the caller falls back to the device_door class 0.9 / 5 wu). */
+int device_fx_distance(uint32_t tag, float *minimum, float *maximum);
 /* Row i of the table (every placed machine or control whose tag has an effect sound or an lsnd attachment): its object name and tag index. */
 unsigned device_fx_count(void);
 int device_fx_row(unsigned i, uint32_t *object, uint32_t *tag);

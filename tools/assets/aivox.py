@@ -175,6 +175,7 @@ def collect(m):
                     slots[(off - 16) // 16] = value.tag.index   # vocalization index = (field offset - 16) / 16
             voices[t.index] = dict(path=t.path, slots=slots)
     bsp_names = [b["structure bsp"].path.split("\\")[-1] for b in scn["structure bsps"]]
+    import convert_campaign as cc   # squad_location_row: the location each package row takes
     bsp_variants = defaultdict(lambda: defaultdict(int))
     for enc in scn["encounters"]:
         bsp = enc["precomputed bsp index"]
@@ -183,7 +184,7 @@ def collect(m):
         for sq in enc["squads"]:
             locations = sq["starting locations"]
             count = max(sq["normal diff count"], sq["insane diff count"]) or len(locations)   # convert_campaign.py: the spawned rows
-            for loc in locations[:count]:
+            for loc in (cc.squad_location_row(sq, k) for k in range(count) if locations):   # the same location per row as the package (convert_campaign.squad_location_row)
                 actor_type = loc["actor type"] if loc["actor type"] >= 0 else sq["actor type"]
                 if 0 <= actor_type < len(palette) and palette[actor_type] is not None:
                     bsp_variants[bsp_names[bsp]][palette[actor_type].index] += 1

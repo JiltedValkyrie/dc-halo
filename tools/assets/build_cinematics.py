@@ -1049,6 +1049,13 @@ class Compiler:
                 result = {"+": lambda: result + other, "-": lambda: result - other,
                           "*": lambda: result * other, "/": lambda: result / other}[name]()
             return result
+        if name == "unit":   # hs `unit` converts an object to its unit: the same object index here (a scene object is one thing; before this the op fell to the unsupported default and returned 0 = the first object name)
+            return val(0)
+        if name == "vehicle_test_seat_list":
+            # units.c unit_scripting_vehicle_test_seat_list over (players): true when the single player's unit sits in this vehicle (vehicle_load_magic of (player0) remembers it); d20 cinematic_outro picks
+            # the Banshee of the player's ride by this test
+            vehicle = val(0)
+            return int(vehicle != -1 and vehicle == self.player_vehicle)
         if name == "sleep":
             self.tick += max(0, round(val(0)))
             for index, (end, _, delete) in list(self.recording_end.items()):
@@ -1192,6 +1199,14 @@ class Compiler:
             enter = name == "unit_enter_vehicle"
             parent = val(1) if enter else val(0)
             child = val(0) if enter else val(2)
+            if child == -1 and parent in self.templates and not enter:
+                # vehicle_load_magic <vehicle> <seat> (player0): the single player's unit has no cast object, so only his ride is remembered (vehicle_test_seat_list); player1 is not there in a
+                # single player game. The vehicle exists in the scene from here on (the game made it earlier: d20 enc7_2).
+                who = self.nodes[args[2]]
+                if (who["flags"] & 2) and self.inventory["scripts"][who["index_union"]]["name"] == "player0":
+                    self.player_vehicle = parent
+                    self.create(parent)
+                    self.approximations["player_seated_in_cast_vehicle"] += 1
             if parent in self.templates and child in self.templates:
                 if self.markers is None:
                     from cinematic_markers import Markers
@@ -1596,6 +1611,7 @@ class Compiler:
         self.command_list_end = {}   # unit -> the scene tick its command list's baked walk / flight ends (ai_command_list_status)
         self.path_later = []         # simulate_recording: the later segments of the walk it just baked
         self.first_person = None     # camera_set_first_person's unit until the next camera_set
+        self.player_vehicle = None   # the vehicle vehicle_load_magic seated (player0) in: vehicle_test_seat_list answers by it
         self.seated = {}             # unit -> (vehicle, seat row): unit_enter_vehicle / vehicle_load_magic (units.c:3050 unit_enter_seat)
         self.aim, self.recording_live, self.aim_tracks = {}, {}, {}   # aiming vector at the end of the last baked track; unit -> (recording, start tick, start aim)
         self.approximations, self.visited, self.peak = Counter(), set(), 0

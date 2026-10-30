@@ -134,6 +134,7 @@ def steps(name):
         "water": [T + "export_water.py", *m],   # bsp/<name>.dcw: the water fog planes for footsteps and material effects under water (src/water.h); needs only the map
         "planar-fog": [T + "export_planar_fog.py", *m],   # bsp/<name>.dcf: the BSP fog planes and their fog tags; needs only the map
         "dynamic-lights": [T + "export_dynamic_lights.py", *m],   # bsp/<name>.dyl: the placed objects' dynamic ligh attachments + lit shaders; after placements
+        "chunk-vis": [T + "export_chunk_vis.py", *m],   # bsp/<name>.vis: baked chunk visibility of the OUTDOOR BSPs (src/chunkvis.h); after bsp
         # bsp/<name>.att + attachments.json: the pctl / effe emitters of the placed objects (CE fidelity B1); after placements and bitmaps
         # (and vehicles, which moves it below)
         "attachments": [T + "export_attachments.py", *m],
@@ -411,7 +412,7 @@ def stage_map(name, disc):
     import ram_ladder   # docs/plans/RAM_DEGRADE_LADDER.md: a tight BSP leaves out the files its ladder steps name (tools/assets/ram_ladder.json), by data
     ladder = ram_ladder.load()
     for f in (src / "bsp").glob("*"):
-        if f.suffix in (".dcb", ".pl", ".dcc", ".dcm", ".dcv", ".dco", ".dcn", ".dcl", ".dlu", ".dyl", ".att", ".dcf", ".dcw"):   # .dlu: per-pixel lightmap uv (src/lmlayer.h); .dyl: dynamic lights (src/dynlight.h); .att: attachment emitters (src/fx.h); .dcf: planar fog (src/planarfog.h)
+        if f.suffix in (".dcb", ".pl", ".dcc", ".dcm", ".dcv", ".dco", ".dcn", ".dcl", ".dlu", ".dyl", ".vis", ".att", ".dcf", ".dcw"):   # .dlu: per-pixel lightmap uv (src/lmlayer.h); .dyl: dynamic lights (src/dynlight.h); .att: attachment emitters (src/fx.h); .dcf: planar fog (src/planarfog.h)
             if f.suffix in ram_ladder.skipped_suffixes(name, f.stem, ladder):
                 print(f"ram ladder: {name}/{f.stem}: {f.name} not staged ({f.stat().st_size} B of main RAM kept free)")
                 continue
@@ -453,7 +454,7 @@ FIREFIGHT_HOST_FILES = ("tagindex.bin", "map.bin", "models.pak", "models_b.pak",
 FIREFIGHT_FLOOD_HOST = "c40"
 FIREFIGHT_FLOOD_FOLDER = "ffc40"
 FIREFIGHT_FLOOD_BSPS = ("c40_a",)
-FIREFIGHT_BSP_SUFFIXES = (".dcb", ".dcv", ".dco", ".dcn", ".dlu", ".dcc", ".dcl", ".dyl", ".dcf", ".dcw", ".att", ".pl", ".dcm")   # what level.c load_assets opens of a BSP (tools/disc_sort.py BSP_EXTENSIONS)
+FIREFIGHT_BSP_SUFFIXES = (".dcb", ".dcv", ".dco", ".dcn", ".dlu", ".dcc", ".dcl", ".dyl", ".vis", ".dcf", ".dcw", ".att", ".pl", ".dcm")   # what level.c load_assets opens of a BSP (tools/disc_sort.py BSP_EXTENSIONS)
 
 
 # H2b (Halo: DCE DEPARTURE, docs/plans/H2B_WAR_GAMES.md): the Halo 2 war game arenas, assets_build/h2/<name> (tools/assets/convert_h2bsp.py --out), staged into the FIREFIGHT hosts
@@ -608,6 +609,7 @@ A10_STEPS = {
     "water": ["tools/assets/export_water.py"],   # bsp/<name>.dcw: the water fog planes (src/water.h); needs only the map
     "planar-fog": ["tools/assets/export_planar_fog.py"],   # bsp/<name>.dcf: the BSP fog planes and their fog tags (the a10a smoke); needs only the map
     "dynamic-lights": ["tools/assets/export_dynamic_lights.py"],   # bsp/<name>.dyl: the placed objects' dynamic ligh attachments + lit shaders; after placements
+    "chunk-vis": ["tools/assets/export_chunk_vis.py"],   # bsp/<name>.vis: baked chunk visibility of the outdoor BSPs (src/chunkvis.h); needs bsp
     "attachments": ["tools/assets/export_attachments.py"],   # bsp/<name>.att + attachments.json: the pctl / effe emitters (CE fidelity B1); after placements and bitmaps
     "tags": ["tools/assets/export_tags.py"],
     "weapons": ["tools/assets/export_weapons.py"],   # weapons.bin: weapon / grenade / actor variant / pickup tables, needs only the map
@@ -1121,7 +1123,7 @@ def stage_a10_disc():
         A10.mkdir(parents=True, exist_ok=True)
         (A10 / "tags.pak").write_bytes(strip_sbsp((a / "tags.pak").read_bytes()))
     for f in (a / "bsp").glob("*"):
-        if f.suffix in (".dcb", ".pl", ".dcc", ".dcm", ".dcv", ".dco", ".dcn", ".dcl", ".dlu", ".dyl", ".att", ".dcf", ".dcw"):   # .dlu: per-pixel lightmap uv (src/lmlayer.h); .dyl: dynamic lights (src/dynlight.h); .att: attachment emitters (src/fx.h); .dcf: planar fog (src/planarfog.h)
+        if f.suffix in (".dcb", ".pl", ".dcc", ".dcm", ".dcv", ".dco", ".dcn", ".dcl", ".dlu", ".dyl", ".vis", ".att", ".dcf", ".dcw"):   # .dlu: per-pixel lightmap uv (src/lmlayer.h); .dyl: dynamic lights (src/dynlight.h); .att: attachment emitters (src/fx.h); .dcf: planar fog (src/planarfog.h)
             copy(f, A10 / "bsp" / f.name)
     for f in (a / "video").glob("*"):
         if f.is_file() and f.suffix in (".vqv", ".pcm"):   # src/video.c reads these two

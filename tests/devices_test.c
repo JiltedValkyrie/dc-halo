@@ -375,6 +375,23 @@ int main(void) {
         assert(device_fx_count() == 3 && device_fx_row(2, &object, &machine) && object == 7 && machine == 902 && !device_fx_row(3, &object, &machine));                                   /* distinct tags of both rows */
         assert(device_fx_load(blob, sizeof(blob) - 1) == -1 && device_fx_tags(tags, 32) == 0);   /* a bad file empties the table */
         assert(device_fx_load(blob, sizeof(blob)) == 0);
+        {   /* the optional 'DDST' section: {tag, min, max} per sound (devices.h device_fx_distance); an older file has none and the caller falls back to the device_door class */
+            float mn = -1, mx = -1;
+            assert(!device_fx_distance(100, &mn, &mx));
+            uint8_t big[8 + 3 * 48 + 8 + 2 * 12];
+            memcpy(big, blob, sizeof(blob));
+            memcpy(big + sizeof(blob), "DDST", 4);
+            memcpy(big + sizeof(blob) + 4, (uint32_t[]){2}, 4);
+            memcpy(big + sizeof(blob) + 8, (struct { uint32_t t; float a, b; }[]){ {100, 2.0f, 10.0f}, {300, 100.0f, 100.0f} }, 24);
+            assert(device_fx_load(big, sizeof(big)) == 0);
+            assert(device_fx_distance(100, &mn, &mx) && mn == 2.0f && mx == 10.0f);
+            assert(device_fx_distance(300, &mn, &mx) && mn == 100.0f && mx == 100.0f);
+            assert(!device_fx_distance(101, &mn, &mx));
+            assert(device_fx_load(big, sizeof(big) - 1) == -1 && !device_fx_distance(100, &mn, &mx));   /* a cut section refuses the file and empties the table */
+            big[sizeof(blob)] = 'X';
+            assert(device_fx_load(big, sizeof(big)) == -1);   /* trailing bytes that are no 'DDST' section */
+            assert(device_fx_load(blob, sizeof(blob)) == 0 && !device_fx_distance(100, &mn, &mx));   /* back to a file without it */
+        }
 
         campaign_group_t g[2] = {{"power", 1.0f, 0}, {"pos", 0.0f, 0}};
         campaign_door_t r[2] = {row(5, 1, 0, 1), row(6, 3, CAMPAIGN_NONE, CAMPAIGN_NONE)};   /* a platform: no auto open or close */

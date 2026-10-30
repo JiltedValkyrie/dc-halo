@@ -62,6 +62,13 @@ LIMITATIONS = [
 ]
 
 
+# 2026-10-30 (static's leftover c): the one flavour cutscene b30 plays in the level, cutscene_ledge (flavor_cutscene_ledge: the player reaches the shaft A ledge, `game_all_quiet`; the
+# Chief kicks a rock from the ledge, the b30ledge custom animation, the rock_kick scenery animation, recording 30 of the chief with the rifle in his hand), is a baked locked scene (no
+# cinematic_skip_start around it in the retail scripts); the campaign VM runs the BSP switch, the players' teleports, the music wake, the AI switch, the scene globals and the save around it.
+B30_SCENE_VM = ("switch_bsp", "object_teleport", "wake", "set", "game_save", "game_save_no_timeout", "ai", "player_enable_input", "object_create", "object_create_anew", "object_destroy")
+CINEMATIC_SCENES = (("ledge", "cutscene_ledge", {"vm": B30_SCENE_VM, "movie_at": "cinematic_start"}),)
+
+
 def bsp_names(pack, scn):
     return [pack.tags[pack.dep(e, "structure bsp")].path.split("\\")[-1] for e in scn["structure bsps"]]
 

@@ -117,6 +117,9 @@ static int fx_scorch_on_structure(const float pos[3], const float into[3]);   /*
 #include "env_reflect.h"
 #include "objlight.h"
 #include "dynlight.h"
+#include "chunkvis.h"
+#include "fall_damage.h"   /* the player's falling damage (OpenCE bipeds.c biped_falling_damage) */
+#include "spatial.h"   /* spatial_gains: the DirectSound 3D law (device sounds) */
 #include "planarfog.h"
 #include "water.h"
 #include "atmofog.h"
@@ -226,6 +229,16 @@ static objlight_grid_t light_grid;   /* bsp/<name>.dcl, the object light grid (t
  * OBJECT LIGHTING value 2 (LIGHTMAP + LIGHTS) draws them on objects (dyn_obj, two per object) and on the BSP within their radius (dyn_chunk, a vertex
  * budget per frame); dyn_set's lit shader list also picks the unlit screens (sotr / schi without the transparent-lit bit, draw_part). */
 static dynlight_set_t dyn_set;
+/* Baked chunk visibility (chunkvis.h): the outdoor BSP's sidecar and this frame's cell (NULL: draw everything), set by build_chunk_order. */
+static chunkvis_t chunk_vis;
+static const uint32_t *chunk_vis_cell;
+/* Only a BSP whose table passed tools vis_validate (independent eyes, every vertex of every culled chunk) on REAL baked data is used; the lead flips this list after each rebake wave (a50_exterior first). The others draw everything. */
+static int chunk_vis_validated(const char *name) {
+    static const char *const ok[] = { "a50_exterior" };
+    for (unsigned i = 0; i < sizeof(ok) / sizeof(ok[0]); i++) if (!strcmp(name, ok[i])) return 1;
+    return 0;
+}
+static uint32_t prof_vis_culled, vis_culled_f;
 static dynlight_frame_t dyn_frame;
 static dynlight_draw_t dyn_obj;          /* the object being drawn: its lights in view space (dyn_object_prepare); count 0 for every other draw */
 static int dyn_lights_on;                /* OBJECT LIGHTING value 2 / 3 and the BSP has lights this frame */
@@ -2485,6 +2498,11 @@ static int load_assets(const char *name) {
     if (dbg_ladder >= 3) printf("DEBUG FORCE RAM LADDER L4: no object light grid this load\n");   /* objects get default_object_lighting */
     else LOAD_FILE("object light dcl", objlight_load(&light_grid, path));   /* optional: without it objects get default_object_lighting (the Chief visor reflection tint 0.5, 1, 1, 1) */
     snprintf(path, sizeof(path), "%s/bsp/%s.dyl", map_root(), name);
+    snprintf(path, sizeof(path), "%s/bsp/%s.vis", map_root(), name);
+    chunkvis_free(&chunk_vis);
+    chunk_vis_cell = NULL;
+    if (chunk_vis_validated(name) && chunkvis_load(&chunk_vis, path, counts[2]) == 0) printf("Chunk visibility: %u cells (%.1f wu) for %u chunks\n", (unsigned)chunk_vis.cell_count, chunk_vis.cell, (unsigned)chunk_vis.chunk_count);   /* optional: outdoor BSPs only, else everything the portals reach is drawn */
+    snprintf(path, sizeof(path), "%s/bsp/%s.dyl", map_root(), name);
     LOAD_FILE("dyn lights dyl", dynlight_load(&dyn_set, path));   /* optional: without it no dynamic lights, and every sotr / schi is drawn unlit */
     snprintf(path, sizeof(path), "%s/bsp/%s.dcf", map_root(), name);
     LOAD_FILE("planar fog dcf", pfog_load(path));   /* optional: the BSP's planar fog (planarfog.h) */
@@ -2819,6 +2837,8 @@ static void unload_bsp(void) {
     free(pfog_data); pfog_data = NULL; memset(&pfog_set, 0, sizeof(pfog_set)); pfog_on = 0;
     free(water_data); water_data = NULL; memset(&water_set, 0, sizeof(water_set));
     dynlight_free(&dyn_set);
+    chunkvis_free(&chunk_vis);
+    chunk_vis_cell = NULL;
     att_free();
     dyn_frame.count = 0;
     dyn_obj.count = 0;
@@ -7223,7 +7243,7 @@ static void add_object_collision(void) {
  * created here: the Banshee and lifepod_entry are phase C and have no model loaded, so they cost no VRAM. */
 #define VEHICLE_TYPES_MAX 12   /* CE fidelity G0: vehicle palette sizes of the vehicle maps (scnr `vehicle palette`): d40 11, b40 9, a50 / b30 7, a30 / c40 6; 8 refused d40 and b40 (== vehsound.h VEHSND_MAX_TYPES) */
 #define VEHICLE_SEATS_DRAWN 8
-typedef struct { uint8_t ok; uint16_t node; int16_t idle, enter, exit; anim_mat_t local; } vehicle_seat_draw_t;   /* local = bind[node] * marker; enter / exit / idle: the Chief's clips (DCVS kind 1), -1 none */
+typedef struct { uint8_t ok; uint16_t node; int16_t idle, enter, exit; uint32_t enter_snd, exit_snd; anim_mat_t local; } vehicle_seat_draw_t;   /* local = bind[node] * marker; enter / exit / idle: the Chief's clips (DCVS kind 1), -1 none */
 static uint8_t *vehicle_blob;
 static uint8_t *vehicle_paths_blob;   /* vehpaths.bin (P-C2): the baked recording paths of the scripted ships */
 static vehicle_defs_t vehicle_defs;
@@ -7678,6 +7698,9 @@ static void vehicle_seats_setup(void) {
     memcpy(&kind, rows + 6, 2);
     memcpy(&count, rows + 8, 2);
     if (kind != 1 || 12 + (size_t)count * 48 > size) return;
+    uint16_t ext_word;
+    memcpy(&ext_word, rows + 10, 2);
+    const size_t snd_off = (ext_word & 0x8000u) ? 12 + (size_t)count * (48 + (ext_word & 0x7fffu)) : 0;   /* #4: the sound trailer (convert_anims.py RIDER_SOUND) */
     for (unsigned t = 0; t < vehicle_defs.type_count && t < VEHICLE_TYPES_MAX; t++) {
         if (vehicle_model[t] < 0) continue;
         const model_t *m = &models[vehicle_model[t]];
@@ -7686,9 +7709,11 @@ static void vehicle_seats_setup(void) {
             const dcvh_seat_t *seat = &vehicle_defs.seats[ty->first_seat + s];
             if (seat->flags & DCVH_SEAT_NOT_ENTERABLE) continue;
             int16_t idle = -1, enter = -1, exit_clip = -1;
+            uint32_t enter_snd = 0xFFFFFFFFu, exit_snd = 0xFFFFFFFFu;
             for (unsigned k = 0; k < count; k++)
                 if (!strncasecmp((const char *)rows + 12 + k * 48, seat->label, 32)) {
                     memcpy(&enter, rows + 12 + k * 48 + 32, 2); memcpy(&exit_clip, rows + 12 + k * 48 + 34, 2); memcpy(&idle, rows + 12 + k * 48 + 36, 2);
+                    if (snd_off && snd_off + (size_t)(k + 1) * 16 <= size) { memcpy(&enter_snd, rows + snd_off + k * 16, 4); memcpy(&exit_snd, rows + snd_off + k * 16 + 4, 4); }   /* #4: the seat clips' sounds */
                     break;
                 }
             unsigned node;
@@ -7700,6 +7725,7 @@ static void vehicle_seats_setup(void) {
             d->node = (uint16_t)node; d->idle = idle; d->ok = 1;
             d->enter = enter >= 0 && enter < body->graph->set.anim_count ? enter : (int16_t)-1;   /* units.c unit_enter_seat plays clip 7, unit_try_and_exit_seat clip 8 */
             d->exit = exit_clip >= 0 && exit_clip < body->graph->set.anim_count ? exit_clip : (int16_t)-1;
+            d->enter_snd = enter_snd; d->exit_snd = exit_snd;
         }
     }
 }
@@ -10879,6 +10905,7 @@ static int dyn_cluster_visible(int cluster, void *user) {
 #define SWORD_LIGHT_RADIUS 0.875f
 static const float sword_light_at[3] = { 0.04f, 0.0f, 0.008f };   /* the weapon model's space: just above the grip, on the blades' axis */
 static const float sword_light_rgb[3] = { 0.0f, 1.0f, 1.0f };      /* the ligh's colour bounds (both the same) */
+#define VHEAD_LIGHTS_MAX 4   /* PORT: at most this many headlight spots a frame (two Warthogs of two lamps), the frame holds DYNLIGHT_FRAME_MAX */
 static void sword_lights_update(void) {
     sword_light_count = 0;
     if (object_lighting_mode < VIDEO_LIGHTING_LIGHTMAP) return;
@@ -10904,9 +10931,13 @@ static void sword_lights_update(void) {
         l->flags = DYNLIGHT_F_DYNAMIC | DYNLIGHT_F_NO_SPECULAR | DYNLIGHT_F_PORT_HELD;
     }
 }
-/* The frame's end: the swords' lights after the placed ones (OBJECT LIGHTING LIGHTS and up), then the frame's gates. */
+static int vehicle_headlights_frame(dynlight_frame_light_t *out, int max);   /* below, with the vehicle lights */
+/* The frame's end: the swords' lights and the Warthog's headlight spots after the placed ones (OBJECT LIGHTING LIGHTS and up), then the frame's gates. */
 static void dyn_frame_finish(void) {
     for (int k = 0; k < sword_light_count; k++) dynlight_frame_push(&dyn_frame, &sword_lights[k], cam);
+    dynlight_frame_light_t vh[VHEAD_LIGHTS_MAX];
+    const int nvh = vehicle_headlights_frame(vh, VHEAD_LIGHTS_MAX);
+    for (int k = 0; k < nvh; k++) dynlight_frame_push(&dyn_frame, &vh[k], cam);
     dyn_lights_on = dyn_frame.count > 0;
     dyn_world_left = object_lighting_mode >= VIDEO_LIGHTING_LIGHTS_FULL ? UINT32_MAX : DYN_WORLD_BUDGET;
 }
@@ -12052,9 +12083,11 @@ typedef struct {
     int16_t enter, exit, idle, armed_idle;
     uint16_t weapons;                       /* bit k: weapon kind k (weapon.h WPN_*) usable in the seat (its label is one of the seat's weapon types) */
     uint8_t hint_ok, pad;
+    uint32_t enter_snd, exit_snd;           /* #4: the enter / exit clip's sound tag (ANIM_RIDER_NO_SOUND none), played as the clip starts */
     float bounds[4], hand[3], hint[3];      /* aiming screen x0 x1 y0 y1; the weapon hand and the exit end in the seat marker frame */
 } vehicle_rider_row_t;
 static vehicle_rider_row_t vehicle_rider_rows[VEHICLE_RIDER_ROWS];
+static void world_sound(const float pos[3], uint32_t sound, int volume);   /* defined with the effects below */
 static unsigned vehicle_rider_row_count;
 enum { RIDER_PHASE_NONE = 0, RIDER_PHASE_ENTERING = 1, RIDER_PHASE_EXITING = 2 };
 typedef struct { uint32_t id; uint8_t phase, shown; uint16_t ticks, frames; int16_t clip; } rider_anim_t;
@@ -12094,6 +12127,7 @@ static void vehicle_rider_rows_setup(void) {
                 const int16_t clips[4] = { r.enter, r.exit, r.idle, r.armed_idle };
                 int16_t *dst[4] = { &row->enter, &row->exit, &row->idle, &row->armed_idle };
                 for (int k = 0; k < 4; k++) *dst[k] = clips[k] >= 0 && clips[k] < set->anim_count ? clips[k] : (int16_t)-1;
+                row->enter_snd = r.enter_snd; row->exit_snd = r.exit_snd;
                 row->aim = r.armed && r.aim >= 0 && r.aim < set->anim_count;
                 memcpy(row->bounds, r.bounds, sizeof(row->bounds));
                 for (unsigned k = 0; k < WPN_TYPES && k < 16; k++) {
@@ -12223,6 +12257,7 @@ static int rider_exit_clip(int slot, const gameplay_actor_t *a, int vi, int seat
     const model_t *m = rider_model_of(a);
     const int n = r && m && r->exit >= 0 ? anim_frame_count(&m->graph->set, r->exit) : 0;
     if (n <= 0) return 0;
+    if (r->exit_snd != ANIM_RIDER_NO_SOUND) world_sound(a->pos, r->exit_snd, 200);   /* units.c unit_animation_update: the clip's sound at its sound frame (0 on every seat clip) */
     rider_anim_t *s = &actor_seat_anim[slot];
     s->id = a->id; s->phase = RIDER_PHASE_EXITING; s->clip = r->exit; s->frames = (uint16_t)(n > 0xffff ? 0xffff : n); s->ticks = s->frames;
     return 1;
@@ -12250,6 +12285,7 @@ static void rider_enter_start(int slot, const gameplay_actor_t *a, int vi, int s
     const model_t *m = rider_model_of(a);
     const int n = r && m && r->enter >= 0 ? anim_frame_count(&m->graph->set, r->enter) : 0;
     if (n <= 0 || rider_busy(slot, a)) return;
+    if (r->enter_snd != ANIM_RIDER_NO_SOUND) world_sound(a->pos, r->enter_snd, 200);
     rider_anim_t *s = &actor_seat_anim[slot];
     s->id = a->id; s->phase = RIDER_PHASE_ENTERING; s->clip = r->enter; s->frames = (uint16_t)(n > 0xffff ? 0xffff : n); s->ticks = s->frames; s->shown = 0;
 }
@@ -14178,7 +14214,20 @@ static void draw_held_cards(uint32_t argb) {
      * flat on the ground at the pickup */
     for (int i = 0; i < GP_MAX_PICKUPS && held_count < GP_MAX_ACTORS + GP_MAX_PICKUPS; i++) {
         const gameplay_pickup_t *p = &gameplay.pickups[i];
-        if (!p->occupied || p->model_tag || p->kind < GP_PICKUP_WEAPON || p->kind >= GP_PICKUP_AMMO || ff_loot_hidden(p->id)) continue;   /* FIREFIGHT: a loot weapon blinks out (src/ff_loot.h) */
+        if (!p->occupied || p->model_tag || p->kind < GP_PICKUP_GRENADE || p->kind >= GP_PICKUP_AMMO || ff_loot_hidden(p->id)) continue;   /* FIREFIGHT: a loot weapon blinks out (src/ff_loot.h) */
+        if (p->kind < GP_PICKUP_WEAPON) {   /* a dead unit's grenades (units.c unit_drop_grenades): the grenade equipment's own model, if this BSP has it */
+            const wpn_grenade_def_t *gd = weapon_grenade(p->kind - GP_PICKUP_GRENADE);
+            int gm = -1;
+            for (uint32_t m = 0; m < model_count && gd && gd->model != 0xFFFF && gm < 0; m++) if (models[m].tag == gd->model) gm = (int)m;
+            const float gx = p->pos[0] - cam[0], gy = p->pos[1] - cam[1];
+            if (gm < 0 || gx * gx + gy * gy > DROPPED_WEAPON_REACH * DROPPED_WEAPON_REACH) continue;
+            held_card_t *gh = &held_cards[held_count++];
+            static const float gflat[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
+            gh->lod = PLACEMENT_LOD_AUTO; gh->model = (uint16_t)gm; gh->actor = -1;
+            memcpy(gh->r, gflat, sizeof(gflat));
+            gh->pos[0] = p->pos[0]; gh->pos[1] = p->pos[1]; gh->pos[2] = p->pos[2] + 0.05f;
+            continue;
+        }
         unsigned wk = p->kind - GP_PICKUP_WEAPON;
         int w = held_models[wk];
         if (w < 0 || !models[w].card_mem) {   /* not held by an actor here: the weapon's placed pickups in this BSP already have its card */
@@ -14810,12 +14859,14 @@ static void draw_viewmodel(int translucent) {
  * light (flash, sparks, fire); smoke blends. One header per sheet and blend, built when the sheet first loads. */
 static pvr_poly_hdr_t fx_hdr[FX_SHEETS][2];
 static uint8_t fx_hdr_state[FX_SHEETS];   /* 0 untried, 1 ready, 2 unavailable */
+static uint8_t fx_hdr_tries[FX_SHEETS];   /* failed texture uploads of a sheet this load: FX_HDR_TRIES of them latch it unavailable (a lazy upload that fails once is tried again) */
+#define FX_HDR_TRIES 8
 /* Data-driven sprites (fx_particle_t.tag != 0: attachment emitters, material effects): one header pair per bitmaps.pak tag and bitmap data
  * index (a sheet of two sub-bitmaps is two rows), alpha blend and add. */
 #define FX_TAG_HEADERS 48
 static struct { uint32_t tag; uint8_t bitmap, state; pvr_poly_hdr_t hdr[2]; } fx_tag_hdr[FX_TAG_HEADERS];
 static unsigned fx_tag_hdr_count;
-static void reset_fx_headers(void) { memset(fx_hdr_state,0,sizeof(fx_hdr_state)); fx_tag_hdr_count = 0; }
+static void reset_fx_headers(void) { memset(fx_hdr_state,0,sizeof(fx_hdr_state)); memset(fx_hdr_tries,0,sizeof(fx_hdr_tries)); fx_tag_hdr_count = 0; }
 
 /* Compiles the alpha and add headers of fx_tag_hdr[i] from its bitmaps.pak texture: 1 when the texture is resident. A miss leaves the entry to retry
  * (state 0). Before, the entry was marked failed at its first particle and never retried for the BSP, so a sheet whose lazy upload missed VRAM once
@@ -14854,6 +14905,7 @@ static int fx_sheet_ready(unsigned sheet) {
         fx_hdr_state[sheet] = 2;
         int entry = find_entry(fx_sheet_tag(sheet), 0);
         gpu_texture *t = texture_for(entry);
+        if (!t && entry >= 0 && ++fx_hdr_tries[sheet] < FX_HDR_TRIES) fx_hdr_state[sheet] = 0;   /* FEATURE_GAPS "Sentinel" B: a failed lazy upload (no VRAM that frame) does not silence the sheet for the whole map: tried again next call */
         if (t) {
             const pak_texture *e = &entries[entry];
             for (int additive = 0; additive < 2; additive++) {
@@ -15374,7 +15426,7 @@ static void draw_floor_glow(const float pos[3], float half, uint32_t argb) {
  * 4 / 50 wu, colours from the light tags (headlights white, taillights 1.0 / 0.09 / 0.11).
  * Halo: DCE DEPARTURE, approved by the user (no light button in OpenCE or on the pad): the headlights also wait for the Chief's flashlight automatic switch (`flash`, the same
  * luminance rule: dark or underground), and their power follows `flash.power` (OpenCE's 1/6 and 1/24 per tick ramp is the same one). One additive glow quad each (4 vertices, the
- * flash sprite), no lens flare bitmap, no occlusion query (the PVR depth test hides what a wall covers), no light on the BSP (the `headlights light` spot of 12 wu is not done). */
+ * flash sprite), no lens flare bitmap, no occlusion query (the PVR depth test hides what a wall covers), the `headlights light` spot of 12 wu is vehicle_headlights_frame (below). */
 #define VLIGHT_HEAD_NEAR 3.0f
 #define VLIGHT_HEAD_FAR 6.0f
 #define VLIGHT_TAIL_NEAR 4.0f
@@ -15478,6 +15530,60 @@ static void draw_vehicle_lights(void) {
     }
 }
 
+
+/* The Warthog's headlight spot on the world and the objects (the ligh `vehicles\warthog\headlights light`, the one OpenCE's `headlights_light` marker carries: flags 1 dynamic, radius 12 wu,
+ * cone cos 0.5 -> 0 (falloff 60 deg, cutoff 90 deg), colour (1, 0.851, 0.855) with alpha 0.957 toward white, gel `headlights gel warthog`; object_lights.c light_new, attachments_new
+ * with the vehicle's `a out` = the driver seat power). One frame light per marker row of that name (up to VLIGHT_INSTANCES), forward along the vehicle, the same on / off rule as the
+ * glows above (flash.power x the driver seat), pushed into the frame like the sword's: OBJECT LIGHTING LIGHTS and up only, VHEAD_LIGHTS_MAX a frame, nearest vehicles first.
+ * Halo: DCE DEPARTURES: the gel cube map is not applied (a plain cone), per vertex lighting (dynlight.h), the marker's own forward is the vehicle's forward. */
+static int vehicle_headlights_frame(dynlight_frame_light_t *out, int max) {
+    if (!vehicle_ready || cinema_mode || !campaign_mode || max <= 0 || flash.power <= 0.0f) return 0;
+    static const float base[3] = { 1.0f * 0.957f + 0.043f, 0.851f * 0.957f + 0.043f, 0.855f * 0.957f + 0.043f };   /* the colour bounds' alpha blends toward white (dynlight_colour) */
+    int n = 0;
+    float dist[VHEAD_LIGHTS_MAX];
+    for (int slot = 0; slot < VEHICLE_MAX; slot++) {
+        const vehicle_t *v = &vehicles.v[slot];
+        if (!v->created || v->type >= VEHICLE_TYPES_MAX || v->type >= vehicle_defs.type_count || vehicle_model[v->type] < 0) continue;
+        const dcvh_type_t *t = &vehicle_defs.types[v->type];
+        const float seat = v->seat_power[0] < 0.0f ? 0.0f : v->seat_power[0] > 1.0f ? 1.0f : v->seat_power[0];
+        const float power = t->marker_headlight >= 0 ? seat * flash.power : 0.0f;
+        if (power <= 0.0f) continue;
+        const model_t *m = &models[vehicle_model[v->type]];
+        vehicle_pose_t vp;
+        vehicle_node_pose(&vehicle_defs, v, &vp);
+        unsigned drawn = 0;
+        for (unsigned i = 0; i < m->markers && drawn < VLIGHT_INSTANCES; i++) {
+            if (strncasecmp((const char *)(m->data + m->off[3] + i * 68), "headlights_light", 32)) continue;
+            drawn++;
+            float p[3], w[3];
+            if (!vehicle_sound_marker(NULL, v->type, (int)i, p)) continue;
+            for (int k = 0; k < 3; k++) w[k] = vp.origin[k] + vp.r[3 * k] * p[0] + vp.r[3 * k + 1] * p[1] + vp.r[3 * k + 2] * p[2];
+            const float dd = shz_mag_sqr3f(w[0] - cam[0], w[1] - cam[1], w[2] - cam[2]);
+            int at = n;
+            if (n == max) {   /* full: the farthest goes */
+                int far = 0;
+                for (int k = 1; k < n; k++) if (dist[k] > dist[far]) far = k;
+                if (dist[far] <= dd) continue;
+                at = far;
+            } else n++;
+            dist[at] = dd;
+            dynlight_frame_light_t *l = &out[at];
+            memset(l, 0, sizeof(*l));
+            memcpy(l->pos, w, sizeof(w));
+            l->fwd[0] = vp.r[0]; l->fwd[1] = vp.r[3]; l->fwd[2] = vp.r[6];
+            for (int k = 0; k < 3; k++) l->colour[k] = base[k] * power;
+            l->radius = 12.0f;
+            l->inv_r2 = 1.0f / (12.0f * 12.0f);
+            l->brightness = shz_dot6f(l->colour[0], l->colour[1], l->colour[2], 0.299f, 0.587f, 0.114f);
+            l->fscale = 1.0f / (0.5f - 0.0f);   /* rasterizer_xbox.c :1121-1135: 1 / (cos falloff - cos cutoff), offset -scale x cos cutoff */
+            l->foffset = 0.0f;
+            l->object = -1;
+            l->gel = -1;
+            l->flags = DYNLIGHT_F_DYNAMIC | DYNLIGHT_F_NO_SPECULAR | DYNLIGHT_F_PORT_HELD;
+        }
+    }
+    return n;
+}
 
 /* A50 GRAVITY LIFT AS HALOS (her decision 2026-10-29, Halo: DCE DEPARTURE): OpenCE's levels\a50\devices\grav_lift_particles emits ~150 live additive screen facing sprites (30 an
  * event, life 5 s, radius 0.6-0.7 wu): translucent fill the PVR pays up close (docs/PERF_NOTES.md "Particle fill budget"). The port draws LIFT_HALOS big soft SH4DER halos instead
@@ -17379,6 +17485,7 @@ static void draw_list(int translucent) {
         verts_left += fx_held;
         PROFILE_JOB(FP_MODELS, MOD_TIMED(2, draw_models(1)));            /* blended things go over the world */
         draw_cards();
+        PROFILE_JOB(FP_FX, FX_TIMED(2, draw_sentinel_beams()));   /* the sentinels' beams (the campaign's too), BEFORE the particle pool: draw_fx (up to 256 sprites) and the rest spent the vertices a beam needs (FEATURE_GAPS "Sentinel" A) */
         PROFILE_JOB(FP_FX, FX_TIMED(1, draw_fx()));
         PROFILE_JOB(FP_SHADOW, FX_TIMED(1, draw_shadows()));   /* the object shadows the opaque model pass queued */
         PROFILE_JOB(FP_FX, FX_TIMED(1, draw_decals()));
@@ -17387,7 +17494,6 @@ static void draw_list(int translucent) {
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_vehicle_lights()));   /* the vehicles' headlights and taillights */
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_lift_halos()));   /* a50's gravity lift: a few big soft halos instead of ~150 sprites */
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_lens_flares()));   /* the placed lamps' lens flares (alert lights, door lights ...), gameplay only */
-        PROFILE_JOB(FP_FX, FX_TIMED(2, draw_sentinel_beams()));   /* the sentinels' beams (the campaign's too) */
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_plasma_floor()));
 #if DETAIL_PASS
         PROFILE_JOB(FP_DETAIL, draw_detail());   /* last: the rest of the list keeps its budget */
@@ -17561,8 +17667,8 @@ static void verbose_build(float y) {
     snprintf(line,sizeof(line),"COLL pt %lu boxT %lu faceT %lu  PRED %lu",(unsigned long)coll_frame.point_traces,
              (unsigned long)coll_frame.sheet_boxtests,(unsigned long)coll_frame.sheet_facetests,(unsigned long)perf_frame.script_preds);
     vb_row(y+112,line);
-    snprintf(line,sizeof(line),"CULL walks %lu ovf %lu rej %lu byp %lu clip %lu face %lu box %lu wall %lu",(unsigned long)cull_walks_f,(unsigned long)cull_ovf_f,
-             (unsigned long)cull_rej_f,(unsigned long)cull_byp_f,(unsigned long)cull_clip_f,(unsigned long)cone_skipped_f,(unsigned long)box_skipped_f,(unsigned long)occluded_f);
+    snprintf(line,sizeof(line),"CULL walks %lu ovf %lu rej %lu byp %lu clip %lu face %lu box %lu wall %lu vis %lu",(unsigned long)cull_walks_f,(unsigned long)cull_ovf_f,
+             (unsigned long)cull_rej_f,(unsigned long)cull_byp_f,(unsigned long)cull_clip_f,(unsigned long)cone_skipped_f,(unsigned long)box_skipped_f,(unsigned long)occluded_f,(unsigned long)vis_culled_f);
     vb_row(y+126,line);
     unsigned dormant_actors=0;   /* PERF_PLAN phase 7: living resident actors asleep outside the player's PVS */
     for(int i=0;i<GP_MAX_ACTORS;i++) dormant_actors+=gameplay.actors[i].occupied && gameplay.actors[i].state!=GP_DEAD && gameplay.actors[i].dormant;
@@ -18466,7 +18572,7 @@ static void draw_weapon_effects(void) {
                  (f.mag_capacity > 0 ? weapon.mag > 0 : weapon.age < 1.0f);
     f.trigger_held = hud_trigger;
     f.throw_held = hud_throw;
-    f.shield = campaign_mode ? gameplay.player.shield / 100.0f : 1.0f;
+    f.shield = campaign_mode ? (gameplay.player.shield > 100.0f ? 1.0f : gameplay.player.shield / 100.0f) : 1.0f;   /* the HUD bar stops at full: the over shield's extra is not drawn yet */
     f.health = campaign_mode ? gameplay.player.health / 100.0f : 1.0f;
     f.dead = campaign_mode && gameplay.player.dead;
     f.light_on = flashlight_meter(&flash);   /* hud_unit.c:879: the aux meter shows once integrated_light_power == 1 */
@@ -18817,7 +18923,7 @@ static void frame_counters_reset(void) {
     coll_stats_read_reset(&coll_frame);
     amove_frame_read_reset(&amove_f);
     cull_walks_f = portal_walks;cull_ovf_f = prof_portal_overruns;cull_rej_f = prof_rect_rejected;
-    cull_byp_f = prof_rect_bypassed;cull_clip_f = prof_clip_emit;cone_skipped_f = prof_cone_skipped;prof_cone_skipped = 0;box_skipped_f = prof_box_skipped;prof_box_skipped = 0;occluded_f = prof_occluded;prof_occluded = 0;
+    cull_byp_f = prof_rect_bypassed;cull_clip_f = prof_clip_emit;cone_skipped_f = prof_cone_skipped;prof_cone_skipped = 0;vis_culled_f = prof_vis_culled;prof_vis_culled = 0;box_skipped_f = prof_box_skipped;prof_box_skipped = 0;occluded_f = prof_occluded;prof_occluded = 0;
     prof_portal_overruns = prof_rect_rejected = prof_rect_bypassed = prof_clip_emit = 0;
     sim_ai_f = prof_ai_ticks;prof_ai_ticks = 0;
     sim_gp_f = gameplay.tick - prof_gp_tick_last;prof_gp_tick_last = gameplay.tick;
@@ -18852,6 +18958,8 @@ static void build_chunk_order(void) {
     door_leak_chunks = 0;
     uint32_t group_tested = 0xFFFFFFFFu;
     int group_visible = 0, group_leak = 0;
+    /* baked chunk visibility (chunkvis.h): campaign gameplay on foot only; never a cutscene, FIREFIGHT, the viewer or a camera outside every cell (a vehicle, the air) */
+    chunk_vis_cell = (chunk_vis.bits && campaign_mode && walk_mode && !cinema_mode && !firefight_mode && !(dbg_bits & MENU_DBG_VIS_OFF)) ? chunkvis_cell(&chunk_vis, cam) : NULL;
     for (uint32_t i = 0; i < counts[2]; i++) {
         const bsp_chunk *c = &chunks[i];
         int wanted, leak = 0;
@@ -18869,6 +18977,7 @@ static void build_chunk_order(void) {
         }
         if (!wanted && !leak)
             continue;
+        if (chunk_vis_cell && !leak && !chunkvis_drawn(chunk_vis_cell, i)) { prof_vis_culled++; continue; }   /* baked: no sampled eye of this cell sees it past the terrain */
         if (chunk_cone && bsp_wound && chunk_cone[i][3] >= 0.0f) {   /* every triangle faces away from the eye: (e - p) . n <= 0 for all */
             const float *k = chunk_cone[i];
             shz_vec3_t ax = shz_vec3_init(k[0], k[1], k[2]), e = shz_vec3_init(cam[0], cam[1], cam[2]);
@@ -19844,7 +19953,7 @@ static void firefight_overlay_draw(void) {
         if (d->state == FF_DIR_WAVE) snprintf(line, sizeof(line), "WHEN CLEARED");   /* WAVES: a wave ends when all its enemies are dead */
         else if (next >= 0.0f) snprintf(line, sizeof(line), "%d s", (int)(next + 0.99f)); else snprintf(line, sizeof(line), "NONE");
         ffo_row(s, lx, w, 164, "NEXT WAVE", line);
-        const float health = (gameplay.player.health + gameplay.player.shield) * 0.5f;
+        const float health = (gameplay.player.health + (gameplay.player.shield > 100.0f ? 100.0f : gameplay.player.shield)) * 0.5f;
         snprintf(line, sizeof(line), "%d", ff.score + (!ff.over ? ff_open_wave_score(d->wave, health) : 0));
         ffo_row(s, lx, w, 188, "SCORE", line);
         snprintf(line, sizeof(line), "%u", ff.kills);
@@ -20003,7 +20112,7 @@ static void firefight_unseen_tick(float dt) {
 static void firefight_wave_plate_draw(void) {
     const ff_dir_t *d = &ff.dir;
     const unsigned left = ff.live + d->to_spawn;
-    const float health = (gameplay.player.health + gameplay.player.shield) * 0.5f;
+    const float health = (gameplay.player.health + (gameplay.player.shield > 100.0f ? 100.0f : gameplay.player.shield)) * 0.5f;
     const int now_score = ff.score + (!ff.over ? ff_open_wave_score(d->wave, health) : 0);
     char top[40], bottom[80];
     fwh_lines(d, left, now_score, ff.kills, top, sizeof(top), bottom, sizeof(bottom));
@@ -22556,6 +22665,37 @@ static void world_sound(const float pos[3],uint32_t sound,int volume) {
     sfx_play(sound,(int)((float)volume*near),128+(int)(side*90.0f));
 }
 
+/* The powerups' pickup sounds (OpenCE equipment.c :64 equipment_handle_pickup: the equipment tag's `pickup sound`, unspatialized, volume 1): health pack `pickup_health`, over shield
+ * `pickup_dbl_shield`, active camouflage `pickup_invis`. weapons.bin items carry no sound field, so the tags are found BY NAME while the tag names are still loaded (the campaign sound
+ * preload, before TAGNAMES drops them) and preloaded; a map whose sfx bank lacks one plays nothing (the same tags every map's equipment names, a10 .. d40). */
+static uint32_t pickup_snd[3] = { WPN_NONE, WPN_NONE, WPN_NONE };   /* health, over shield, camouflage */
+static void pickup_sounds_find(void) {
+    static const char *const names[3] = { "sound\\sfx\\ui\\pickup_health", "sound\\sfx\\ui\\pickup_dbl_shield", "sound\\sfx\\ui\\pickup_invis" };
+    for (int k = 0; k < 3; k++) pickup_snd[k] = WPN_NONE;
+    for (uint32_t t = 0, n = asset_tag_count(); t < n; t++) {
+        const char *name = asset_tag_name(t);
+        if (!name) continue;
+        for (int k = 0; k < 3; k++) if (pickup_snd[k] == WPN_NONE && !strcmp(name, names[k])) pickup_snd[k] = t;
+    }
+    for (int k = 0; k < 3; k++) if (pickup_snd[k] != WPN_NONE) preload_sound(pickup_snd[k]);
+}
+
+/* A machine's or control's effect sound (devices.h devfx): OpenCE plays it as an object impulse sound (devices.c device_effect_new :929-970) with the DirectSound 3D law (gain min / d beyond the
+ * minimum distance, spatial.h) and cuts it beyond the maximum distance (sound_manager.c source_audible :3263-3314). The snd! tags' own distances are 0 for the b30 doors, so the sound CLASS
+ * decides (sound_definitions.c :59-81; class device_door: minimum 0.9 wu, maximum 5 wu, docs/AUDIO.md), and the port applies that to every device sound: a lift (b40: 2 - 10 wu, c10elevator
+ * 100 wu) is quieter than CE until the exporter carries each tag's distances (bake need, docs/b10block.md). Before this the sounds played at 15 % to 100 % at ANY distance (world_sound's
+ * linear 45 wu ramp with a floor): her b30 report "doors REALLY loud when far from them". */
+#define DEVICE_SOUND_MIN 0.9f
+#define DEVICE_SOUND_MAX 5.0f
+static void device_sound(const float pos[3],uint32_t sound,int volume,float min_dist,float max_dist) {   /* min / max: the snd!'s own or its class (devfx.bin 'DDST'); 0 0 from an older file: the device_door class */
+    if(sound==WPN_NONE) return;
+    if(!(min_dist>0.0f) || !(max_dist>0.0f)) { min_dist=DEVICE_SOUND_MIN; max_dist=DEVICE_SOUND_MAX; }
+    float fade; int pan;
+    const float d=spatial_gains(cam,fwd_axis,right_axis,pos,min_dist,&fade,&pan);
+    if(d>max_dist) return;
+    sfx_play(sound,(int)((float)volume*fade),pan);
+}
+
 /* ---- Carrier burst: GP_EVENT_CARRIER_BURST (OpenCE, CONFIRMED, paths relative to OpenCE/source) ----
  *  - units/units.c:10374 unit_update_animation (the dying animation has ended) -> unit_destroy (2689): object_destroy(unit) first (objects/damage.c:623: the `body destroyed
  *    effect`, then object_delete, so the carrier's body is gone), then unit_test_spawning (1617): once (unit flag _unit_spawned_actors_bit), `spawned actor count`
@@ -23168,7 +23308,7 @@ static void firefight_outpost_award(uint32_t score, int won) {
 }
 
 static void firefight_wave_end(int wave, int by_timer) {
-    const float health = (gameplay.player.health + gameplay.player.shield) * 0.5f;
+    const float health = (gameplay.player.health + (gameplay.player.shield > 100.0f ? 100.0f : gameplay.player.shield)) * 0.5f;
     unsigned callouts = 0;
     const unsigned kills = ff.wave.kills, style_before = ff.wave.style;
     const int gained = ff_step_score(ff_wave_close(&ff.wave, wave, health, &callouts), ff.dir.step);   /* DIFFICULTY: the wave's points x the step's score, once (step 3 as they are) */
@@ -23216,7 +23356,7 @@ static void firefight_record_run(void) {
     if (ff.recorded || !ff_record_to || ff.dir.wave < 1 || ff_range.on) return;   /* O9: the SHOOTING RANGE keeps no record */
     ff.recorded = 1;
     int score = ff.score;
-    if (!ff.over && ff.dir.state != FF_DIR_VICTORY) score += ff_open_wave_score(ff.dir.wave, (gameplay.player.health + gameplay.player.shield) * 0.5f);
+    if (!ff.over && ff.dir.state != FF_DIR_VICTORY) score += ff_open_wave_score(ff.dir.wave, (gameplay.player.health + (gameplay.player.shield > 100.0f ? 100.0f : gameplay.player.shield)) * 0.5f);
     ffr_entry_t e;
     memset(&e, 0, sizeof(e));
     e.score = score > 0 ? (uint32_t)score : 0u;
@@ -24315,7 +24455,7 @@ static void firefight_tick(float dt, int accept, int back) {
         return;
     }
     {   /* the damage taken: the drops of health + shield (percent of one full bar), a rise is no damage */
-        const float pool = (gameplay.player.health + gameplay.player.shield) * 0.5f;
+        const float pool = (gameplay.player.health + (gameplay.player.shield > 100.0f ? 100.0f : gameplay.player.shield)) * 0.5f;
         if (ff.pool_valid) ffrep_on_pool(&ff.rep, ff.pool_prev, pool);
         ff.pool_prev = pool; ff.pool_valid = 1;
         /* 83's chat: the player's state the events cannot say (a low health edge, no ammo left), and whether he is doing anything (the idle line) */
@@ -24585,7 +24725,20 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
             if(firefight_mode && !battery) { loaded=(unsigned)d->rounds_loaded_maximum; reserve=(unsigned)d->rounds_total_maximum/2u; }   /* FIREFIGHT: a dropped gun is full (its whole magazine) and carries half its maximum in reserve */
             unsigned age_q=battery ? (set_loaded && !firefight_mode ? (unsigned)((1.0f-frac)*255.0f+0.5f) : 0u) : 0u;   /* weapons.c:1330: a battery's loaded amount is 1 - age (FIREFIGHT: a fresh battery) */
             if(firefight_mode && !ff_range.on && id<FF_SPAWN_ROWS) ff.loot_pending[id]=1;   /* src/ff_loot.h: the rolled weapon's 30 s start when it lands (firefight_drops_trim) */
-            actor_drop_weapon(id,drop_delay,kind,reserve,loaded,age_q,pos);   /* unit_died also drops the carried grenades and rolls the death wildfire: neither is ported (docs/WEAPON_AUDIT.md M4 adaptations) */
+            actor_drop_weapon(id,drop_delay,kind,reserve,loaded,age_q,pos);   /* unit_died also rolls the death wildfire: not ported (docs/WEAPON_AUDIT.md M4 adaptations); the grenades are dropped below */
+        }
+        /* units.c:2840 unit_drop_grenades (unit_died): every grenade the unit carries falls as an item of its own. The unit's count is the actor's (`grenades`, given at its spawn from
+         * the variant's range, actors.c:2459-2468), zeroed by the death roll (actors.c:3361-3370: a roll under the variant's `dont drop grenades chance`; the port draws that roll here from the
+         * actor's id, stable across a reload). ONE pickup of the whole count, taken as the matg maximum allows (gameplay.c gameplay_collect_inventory). Campaign only (FIREFIGHT / OUTPOST
+         * rolls its own loot); not for a unit that drops no items (units.c:12104). Halo: DCE DEPARTURES: one pickup for the count, the position is the body's. Plasma grenades from every
+         * Covenant unit that carries them (her boot report 2026-10-29: "no plasma grenade found in any level"). */
+        if(!firefight_mode && dead && v && dead->grenade_type<GP_GRENADE_TYPES && dead->grenades && !(id<campaign.spawn_count && (campaign.state.spawn_flags[id]&CAMPAIGN_SPAWN_F_NO_DROP))) {
+            const uint32_t hg=(id*2246822519u)^0x85ebca6bu;
+            const float roll=(float)((hg>>8)&0xffff)/65535.0f;
+            if(roll>=v->dont_drop_grenades) {
+                float gpos[3]={pos[0]+0.12f,pos[1]+0.12f,pos[2]};
+                gameplay_spawn_pickup(&gameplay,0x30000u+id,0,GP_PICKUP_GRENADE+dead->grenade_type,dead->grenades,gpos);
+            }
         }
     }
     if(kind==GP_EVENT_ACTOR_PING) {   /* a flinch gameplay.c accepted: sync_actor_models starts the clip at this tick (hard ping or soft overlay) */
@@ -24668,6 +24821,15 @@ static void firefight_lost_tick(void) {
             gameplay_damage_actor(&gameplay, i, 1.0e6f, &combat_world);
         }
     }
+}
+/* The walking player's falling damage (src/fall_damage.h; OpenCE biped_falling_damage :803-870): campaign only (FIREFIGHT has its kill volumes), not in a scene or under the GODMODE tool.
+ * `air_time` is the seconds airborne before this landing: a spawn, checkpoint or teleport that puts the feet on the floor again is no fall (a harmful 3 wu fall takes 1.4 s). */
+static void player_fall_damage(float impact) {
+    if (!campaign_mode || firefight_mode || cinema_mode || cinematic_on || gameplay.player.dead || god_active() || air_time < 0.25f) return;
+    const float damage = fall_damage_amount(impact);
+    if (damage <= 0.0f) return;
+    printf("FALL: landed at %.1f wu/s after %.1f s, damage %.0f\n", (double)impact, (double)air_time, (double)damage);
+    gameplay_damage_player(&gameplay, damage, &combat_world);
 }
 static void actor_fall_kills(void) {
     for(int i=0;i<GP_MAX_ACTORS;i++) {   /* bipeds.c:837-850 biped_falling_damage: a biped that falls faster than the tag's maximum falling velocity takes the maximum distance damage (a kill), so an
@@ -25834,6 +25996,8 @@ static void populate_pickups(void) {
         else if(item->kind==WPN_ITEM_GRENADE && item->grenade_type<GP_GRENADE_TYPES) kind=GP_PICKUP_GRENADE+item->grenade_type;
         else if(item->kind==WPN_ITEM_WEAPON && item->weapon_kind<WPN_PLAYABLE) kind=GP_PICKUP_WEAPON+item->weapon_kind;
         else if(item->kind==WPN_ITEM_AMMO && item->weapon_kind<WPN_PLAYABLE) kind=GP_PICKUP_AMMO+item->weapon_kind;
+        else if(item->kind==WPN_ITEM_SHIELD) { kind=GP_PICKUP_SHIELD; amount=1; }   /* the over shield (equipment powerup type 2) */
+        else if(item->kind==WPN_ITEM_POWERUP && item->powerup==3) { kind=GP_PICKUP_CAMO; amount=item->message ? item->message : 1; }   /* active camouflage (type 3); its hud message index; double speed (b30) and full spectrum vision are not done */
         else continue;
         uint32_t id=2166136261u;const uint8_t *bytes=(const uint8_t *)p->pos;
         for(unsigned k=0;k<12;k++) id=(id^bytes[k])*16777619u;
@@ -26302,6 +26466,7 @@ static void vehicle_player_enter(int vi, int seat) {
     const vehicle_t *v = &vehicles.v[vi];
     int clip = seat < VEHICLE_SEATS_DRAWN && vehicle_seat_draw[v->type][seat].ok ? vehicle_seat_draw[v->type][seat].enter : -1;
     if (!vehicle_enter(&vehicles, &vehicle_defs, vi, seat, vehicle_enter_instant ? 0 : vehicle_clip_ticks(clip))) return;
+    if (!vehicle_enter_instant && clip >= 0 && vehicle_seat_draw[v->type][seat].enter_snd != 0xFFFFFFFFu) world_sound(v->com, vehicle_seat_draw[v->type][seat].enter_snd, 200);   /* #4 */
     player_vehicle = vi; player_seat = seat;
     vehicle_action_reset(&vehicle_offer);
     hud_game_vehicle_prompt(0, -1, -1);
@@ -27498,7 +27663,8 @@ static void vehicle_player_request_exit(void) {
     if (player_vehicle < 0) return;
     const vehicle_t *v = &vehicles.v[player_vehicle];
     int clip = player_seat < VEHICLE_SEATS_DRAWN && vehicle_seat_draw[v->type][player_seat].ok ? vehicle_seat_draw[v->type][player_seat].exit : -1;
-    vehicle_exit_request(&vehicles, player_vehicle, vehicle_clip_ticks(clip));
+    if (vehicle_exit_request(&vehicles, player_vehicle, vehicle_clip_ticks(clip)) && clip >= 0 && vehicle_seat_draw[v->type][player_seat].exit_snd != 0xFFFFFFFFu)
+        world_sound(v->com, vehicle_seat_draw[v->type][player_seat].exit_snd, 200);   /* #4 */
 }
 
 /* CAMP_VEHICLE (src/campaign.h): aux = op | name << 8 */
@@ -28301,7 +28467,7 @@ resident_fallback:
                 if (x->fire_sound!=WPN_NONE) preload_sound(x->fire_sound);
                 if (x->empty_sound!=WPN_NONE) preload_sound(x->empty_sound);
             }
-            for (unsigned s=0;s<WFP_COUNT;s++) if (d->fp_sound[s]!=WPN_NONE) preload_sound(d->fp_sound[s]);   /* the reloads and the other first person animation sounds (ready, overheating, ...: weapon_fp_state_sound) */
+            for (unsigned s=0;s<WFP_COUNT;s++) if (s!=WFP_PUT_AWAY && s!=WFP_OVERCHARGED && d->fp_sound[s]!=WPN_NONE) preload_sound(d->fp_sound[s]);   /* the reloads and the other first person animation sounds (ready, overheating, ...: weapon_fp_state_sound) */
             if (campaign_mode && d->tag!=WPN_NONE && k<WPN_TYPES) {   /* the player's melee: the swing's sound and the damage effect's (units.c:8821) */
                 const wpn_melee_t *mel=weapon_melee(k);
                 if (mel->fp_ticks) {
@@ -28373,10 +28539,15 @@ resident_fallback:
                     preload_sound(in->b);
             }
         }
+        if (campaign_mode) pickup_sounds_find();
         if (campaign_mode) {   /* the machines' and controls' effect sounds (devices.h): sfx_play plays resident clips only */
             uint32_t device_tags[48];
             unsigned device_tag_count = device_fx_tags(device_tags, 48);
             for (unsigned i = 0; i < device_tag_count; i++) preload_sound(device_tags[i]);
+            unsigned device_bad = 0, hud_bad = 0;   /* sfx_preload is idempotent: -1 = the tag has no playable resident permutation (no index row, or the AICA budget is spent) */
+            for (unsigned i = 0; i < device_tag_count; i++) device_bad += sfx_preload(device_tags[i]) < 0;
+            for (unsigned i = 0; i < 5; i++) hud_bad += sfx_preload(hud_game_sound_tags[i]) < 0;
+            printf("DEVFX: %u device effect sounds (%u NOT resident), %u of 5 HUD sounds not resident, %lu of %lu B of sound resident\n", device_tag_count, device_bad, hud_bad, (unsigned long)sfx_resident_bytes(), (unsigned long)sfx_budget_bytes());   /* b40 boot check: her report had silent doors and HUD sounds; a non-zero count here is the AICA budget spent before they loaded */
         }
         /* enemy and ally voices (docs/AUDIO.md, Vocals): the DCAV table, then this BSP's voice blocks, one sequential read each. No table
          * (an Alpha map, or sfx/aivox.bin not built) = silent units. */
@@ -28777,6 +28948,7 @@ resident_fallback:
                     if (!was_grounded && grounded && !cinema_mode) {
                         float floor_feet[3] = { feet[0], feet[1], feet[2] - COLL_RADIUS };
                         footstep_player_land(impact, floor_feet);
+                        player_fall_damage(impact);
                     }
                 } else {
                 fall_speed += 3.2f * bipmove_gravity_scale() * dt;
@@ -28792,6 +28964,7 @@ resident_fallback:
                 if (!was_grounded && grounded && !cinema_mode) {
                     float floor_feet[3] = { feet[0], feet[1], feet[2] - COLL_RADIUS };
                     footstep_player_land(impact, floor_feet);
+                    player_fall_damage(impact);
                 }
                 }
                 cam[0] = feet[0]; cam[1] = feet[1]; cam[2] = feet[2] + eye;
@@ -28950,7 +29123,7 @@ after_input:
                     list[listed].enemy=(uint8_t)faction_hostile_to_player(a->faction);listed++;   /* device_machines.c:259 !game_team_is_enemy(_game_team_player, unit owner team) */
                 }
                 PHYS_JOB(PS_DEVICES, devices_update(&devices,dt,list,listed));
-                for(device_sound_t machine_sound;devices_pop_sound(&devices,&machine_sound);) world_sound(machine_sound.pos,machine_sound.tag,200);   /* devices.c device_effect_new: the impulse sound at the device */
+                for(device_sound_t machine_sound;devices_pop_sound(&devices,&machine_sound);) device_sound(machine_sound.pos,machine_sound.tag,200,machine_sound.min_dist,machine_sound.max_dist);   /* devices.c device_effect_new: the impulse sound at the device */
                 devices_refresh_poses(0);
                 for(unsigned i=0;i<DEVICE_NAMES;i++) if(devices.dev[i].valid) {
                     campaign.state.door_position[i]=devices.dev[i].position;campaign.state.door_power[i]=devices.dev[i].power;
@@ -28998,13 +29171,16 @@ after_input:
                         const wpn_grenade_def_t *gd=weapon_grenade(k-GP_PICKUP_GRENADE);
                         if(gd && gd->pickup_sound!=WPN_NONE) sfx_play(gd->pickup_sound,220,128);   /* equipment.c:64 equipment_handle_pickup: unspatialized, volume 1 */
                     }   /* unit_add_grenade_type_to_inventory selects the picked type */
-                    if(k==GP_PICKUP_SUPPLY) firefight_take_supply((unsigned)amount);   /* FIREFIGHT / OUTPOST loot (src/ff_loot.h): its callout and sound, no tag item message */
+                    if(k==GP_PICKUP_HEALTH || k==GP_PICKUP_SHIELD || k==GP_PICKUP_CAMO) { const uint32_t ps=pickup_snd[k==GP_PICKUP_HEALTH ? 0 : k==GP_PICKUP_SHIELD ? 1 : 2]; if(ps!=WPN_NONE) sfx_play(ps,220,128); }   /* equipment.c:64 */
+                    if(k==GP_PICKUP_CAMO) hud_game_item(amount,0,ticks);   /* the powerup's own hud_message_index */
+                    else if(k==GP_PICKUP_SHIELD) hud_game_item(38,0,ticks);
+                    else if(k==GP_PICKUP_SUPPLY) firefight_take_supply((unsigned)amount);   /* FIREFIGHT / OUTPOST loot (src/ff_loot.h): its callout and sound, no tag item message */
                     else if(k>=GP_PICKUP_AMMO) hud_game_item(weapon_def(k-GP_PICKUP_AMMO)->pickup_message+1,amount,ticks);
                     else if(k>=GP_PICKUP_WEAPON) hud_game_item(weapon_def(k-GP_PICKUP_WEAPON)->pickup_message,0,ticks);
                     else if(k>=GP_PICKUP_GRENADE) hud_game_item((k==GP_PICKUP_GRENADE?2:40)+(amount>1),amount,ticks);
                     else hud_game_item(k==GP_PICKUP_HEALTH?36:38,0,ticks);
                 }
-                if(pickup.kind==GP_PICKUP_SUPPLY) { }
+                if(pickup.kind==GP_PICKUP_SUPPLY || pickup.kind==GP_PICKUP_CAMO) { }
                 else if(pickup.kind>=GP_PICKUP_AMMO) weapon_add_ammo(&weapon,pickup.kind-GP_PICKUP_AMMO,pickup.amount);
                 else if(pickup.kind>=GP_PICKUP_WEAPON) take_weapon_pickup(&pickup);
             }
@@ -29875,7 +30051,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
             if(cinema_devices) {   /* the machines run on the scene clock as in play: devices_update, the poses, and the sounds devices.c queued (device_effect_new) */
                 devices_update(&devices,step>0.0f ? step : 0.0f,NULL,0);
                 devices_refresh_poses(0);
-                for(device_sound_t machine_sound;devices_pop_sound(&devices,&machine_sound);) world_sound(machine_sound.pos,machine_sound.tag,200);
+                for(device_sound_t machine_sound;devices_pop_sound(&devices,&machine_sound);) device_sound(machine_sound.pos,machine_sound.tag,200,machine_sound.min_dist,machine_sound.max_dist);
             }
         }
         cinematic_set_mouth_aperture(mouth_speaker, dialogue_mouth_aperture());

@@ -12,7 +12,7 @@ Order (earlier = lower block address; weights count down from WEIGHT_TOP, below 
   1. the root: the menu's boot files, the DREAMCAST MAGIC files, then the big files (music.dat, gallery_night.dcm, gallery.pak, credits.dcm, credits_art.pak) after the maps;
   2. each map in src/map.c order (the disc 1 maps, or the disc 2 maps, or all ten on the dev image), then FIREFIGHT_FOLDERS (disc 1's ffmaw, as a map with no BSP), and inside a map
      a. the campaign start: map.bin, weapons.bin, bodymesh.bin, tagindex.bin, shield.bin, vehicles.bin, vehpaths.bin, campaign/*;
-     b. each BSP in scenario order: .dcb .dcv .dco .dcn .dlu .dcc .dcl .dyl .dcf .dcw .att .pl .dcm (level.c level_view's loads);
+     b. each BSP in scenario order: .dcb .dcv .dco .dcn .dlu .dcc .dcl .vis .dyl .dcf .dcw .att .pl .dcm (level.c level_view's loads);
      c. the pak files: tags, models (+ the two tier paks), bitmaps, anims, hud_sprites, impostors, vehcoll, vehfeat, objcoll, objfeat;
      d. sfx/, aivox/, ambient/;
      e. anything else (name order), so no staged file is ever left out;
@@ -31,7 +31,7 @@ ROOT_FILES = ("logo.argb", "fonts.pak", "difficulty.argb", "scene.bin", "back.pc
 ROOT_STREAMS = ("music.dat", "gallery_night.dcm", "gallery_opening.dcm", "gallery_long.dcm", "gallery_ending.dcm", "gallery_h2theme.dcm", "gallery_h2sky.bin", "gallery.pak", "credits.dcm", "credits_art.pak",
                 "dce_no_god_amongst_men.dcm", "dce_outpost_opening.dcm", "dce_outpost_covenant.dcm", "dce_outpost_flood.dcm", "dce_outpost_endtheme.dcm")   # gallery.pak: DREAMCAST MAGIC slice 2, 25-30 MB on each disc
 START_FILES = ("map.bin", "weapons.bin", "bodymesh.bin", "tagindex.bin", "shield.bin", "vehicles.bin", "vehpaths.bin")
-BSP_EXTENSIONS = (".dcb", ".dcv", ".dco", ".dcn", ".dlu", ".dcc", ".dcl", ".dyl", ".dcf", ".dcw", ".att", ".pl", ".dcm")
+BSP_EXTENSIONS = (".dcb", ".dcv", ".dco", ".dcn", ".dlu", ".dcc", ".dcl", ".vis", ".dyl", ".dcf", ".dcw", ".att", ".pl", ".dcm")
 PAK_FILES = ("tags.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "models_a.pak", "models_x.pak", "cross_quads.pak", "bitmaps.pak", "anims.pak", "anims_ff.pak", "hud_sprites.pak", "impostors.pak",
              "vehcoll.pak", "vehfeat.pak", "objcoll.pak", "objfeat.pak")
 SMALL_DIRS = ("sfx", "aivox", "ambient")

@@ -297,6 +297,50 @@ static void pickups_and_grenades(void) {
 }
 
 /* W3: dropped weapons keep their magazine and battery; a carried kind is drained for ammo; the swap candidate is the nearest one. */
+/* Powerups (OpenCE players.c :4398 player_handle_powerup_equipment, damage.c :531 object_double_charge_shield, :2043-2075, units.c :5621-5670, actor_perception.c :4181) */
+static void powerups(void) {
+    gameplay_init(&game, 1, 1);
+    gameplay_collected_t got;
+    /* the over shield: refused above 100 %, otherwise the over charge climbs to 300 % in 60 ticks and then decays 0.074 % a tick */
+    game.player.shield = 100.0f;
+    gameplay_spawn_pickup(&game, 5, 1, GP_PICKUP_SHIELD, 1, player);
+    CHECK(gameplay_collect(&game, player, 100, &got, NULL) && got.kind == GP_PICKUP_SHIELD && game.player.over_charging, "an over shield at full shield is taken and starts the over charge");
+    ticks(30, NULL);
+    CHECK(game.player.shield > 190.0f && game.player.shield < 210.0f, "the over charge adds 3.33 a tick (%f)", game.player.shield);
+    ticks(40, NULL);
+    CHECK(game.player.shield > 299.0f && !game.player.over_charging, "300 %% reached, the over charge ends (%f)", game.player.shield);
+    ticks(300, NULL);
+    CHECK(game.player.shield > 270.0f && game.player.shield < 280.0f, "then it decays 0.0741 a tick (%f)", game.player.shield);
+    gameplay_spawn_pickup(&game, 6, 1, GP_PICKUP_SHIELD, 1, player);
+    CHECK(!gameplay_collect(&game, player, 100, &got, NULL), "a second over shield above 100 %% is refused (object_double_charge_shield)");
+    gameplay_damage_player(&game, 50.0f, NULL);
+    CHECK(game.player.health == 100.0f && game.player.shield < 230.0f, "damage goes to the over shield, the body is untouched (%f %f)", game.player.health, game.player.shield);
+    for (int k = 0; k < 40; k++) gameplay_damage_player(&game, 50.0f, NULL);
+    CHECK(game.player.shield == 0.0f || game.player.shield < 100.0f, "the over shield can be shot away");
+    /* one that starts over charging at 0 shield: 0.01 */
+    gameplay_init(&game, 1, 1);
+    game.player.shield = 0.0f;
+    gameplay_spawn_pickup(&game, 7, 1, GP_PICKUP_SHIELD, 1, player);
+    CHECK(gameplay_collect(&game, player, 100, &got, NULL) && game.player.shield == 1.0f, "an empty shield starts at 0.01 of the maximum");
+    /* the camo: 45 s, the value climbs 1/120 a tick, above 0.5 enemies do not see the player, falls 1/120 after the timer */
+    gameplay_init(&game, 1, 1);
+    gameplay_spawn_pickup(&game, 8, 1, GP_PICKUP_CAMO, 39, player);
+    CHECK(gameplay_collect(&game, player, 100, &got, NULL) && got.kind == GP_PICKUP_CAMO && got.amount == 39 && game.player.camo_ticks == GP_CAMO_TICKS, "the camo pickup sets the 45 s timer");
+    ticks(61, NULL);
+    CHECK(game.player.camo > 0.5f && game.player.camo < 0.55f, "the camo value climbs 1/120 a tick (%f)", game.player.camo);
+    ticks(80, NULL);
+    CHECK(game.player.camo == 1.0f, "and stops at 1");
+    ticks(GP_CAMO_TICKS, NULL);
+    CHECK(game.player.camo_ticks == 0 && game.player.camo < 1.0f, "the timer ends, the value starts to fall");
+    ticks(130, NULL);
+    CHECK(game.player.camo == 0.0f, "and reaches 0 in 4 s");
+    gameplay_init(&game, 1, 1);
+    game.player.camo_ticks = 10; game.player.over_charging = 1;
+    game.player.dead = 1;
+    ticks(1, NULL);
+    CHECK(game.player.camo_ticks == 0 && !game.player.over_charging, "dying ends both");
+}
+
 static void weapons_on_ground(void) {
     gameplay_init(&game, 1, 7);
     gameplay_collected_t got;
@@ -3675,7 +3719,7 @@ static void needle_parent_death(void) {
 }
 
 int main(int argc, char **argv) {
-    vitals(); shooting_and_persistence(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); weapons_on_ground(); seat_aim_clip();
+    vitals(); shooting_and_persistence(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); powerups(); weapons_on_ground(); seat_aim_clip();
     death_and_ping_tests(); voice_events(); disregard(); blind(); seated(); melee_fan(); perf_fidelity(); body_impact_normal();
     flood_relations(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
     if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_given_back(); projectile_water(); grenade_power(); projectiles_a10(); projectiles_bolts(); hitscan_defs(); body_impact_projectile(); impact_sounds(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10(); }

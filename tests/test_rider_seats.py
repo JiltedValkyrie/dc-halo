@@ -77,8 +77,8 @@ class RiderBake(unittest.TestCase):
     def test_the_layout(self):
         self.assertEqual((self.ca.RIDER_HEAD.size, self.ca.RIDER_ROW.size, self.ca.RIDER_EXT.size), (12, 48, 72))
         blob, rows, _ = self.rows(MARINE)
-        self.assertEqual(blob[10:12], (72).to_bytes(2, "little"))   # the ext word: a v1 reader ignores it
-        self.assertEqual(len(blob), 12 + len(rows) * (48 + 72))
+        self.assertEqual(blob[10:12], (72 | 0x8000).to_bytes(2, "little"))   # the ext word: 72, bit 15 = the #4 sound trailer; a v1 reader ignores both
+        self.assertEqual(len(blob), 12 + len(rows) * (48 + 72 + 16))
 
     def test_the_marine_warthog_seats(self):
         _, rows, names = self.rows(MARINE)

@@ -528,16 +528,19 @@ int anim_device_find(const void *blob, size_t size, int16_t *position, int16_t *
 }
 
 /* 'DCVS' kind 1: 12 B header {magic, version u16 (1), kind u16 (1), count u16, ext u16}, count x 48 {label[32], enter, exit, idle, acc x3, look s16, flags u16},
- * then (ext 72) count x 72 {armed_idle s16, aim s16, flags u16, type_count u8, pad u8, x0 x1 y0 y1 f32, types[12][4]}. */
-enum { RIDER_HEAD = 12, RIDER_ROW = 48, RIDER_EXT = 72 };
+ * then (ext 72) count x 72 {armed_idle s16, aim s16, flags u16, type_count u8, pad u8, x0 x1 y0 y1 f32, types[12][4]}, then (ext bit 15, #4)
+ * count x 16 {enter_snd u32, exit_snd u32 (0xFFFFFFFF none), enter_frame s16, exit_frame s16, 4 pad}. */
+enum { RIDER_HEAD = 12, RIDER_ROW = 48, RIDER_EXT = 72, RIDER_SND = 16, RIDER_SND_FLAG = 0x8000 };
 static char lower_ascii(char c) { return (char)(c >= 'A' && c <= 'Z' ? c + 32 : c); }
 int anim_rider_find(const void *blob, size_t size, const char *seat_label, anim_rider_t *out) {
     const uint8_t *b = blob;
     if (!b || !seat_label || !out || size < RIDER_HEAD || memcmp(b, "DCVS", 4)) return -1;
     uint16_t version, kind, count, ext;
     memcpy(&version, b + 4, 2); memcpy(&kind, b + 6, 2); memcpy(&count, b + 8, 2); memcpy(&ext, b + 10, 2);
+    const int snd = (ext & RIDER_SND_FLAG) != 0;
+    ext = (uint16_t)(ext & ~RIDER_SND_FLAG);
     if (version != 1 || kind != 1 || (ext != 0 && ext != RIDER_EXT)) return -1;
-    if ((size_t)RIDER_HEAD + (size_t)count * (RIDER_ROW + ext) > size) return -1;
+    if ((size_t)RIDER_HEAD + (size_t)count * (RIDER_ROW + ext + (snd ? RIDER_SND : 0)) > size) return -1;
     for (unsigned k = 0; k < count; k++) {
         const uint8_t *row = b + RIDER_HEAD + (size_t)k * RIDER_ROW;
         size_t i = 0;
@@ -550,6 +553,12 @@ int anim_rider_find(const void *blob, size_t size, const char *seat_label, anim_
         memset(out, 0, sizeof(*out));
         memcpy(&out->enter, row + 32, 2); memcpy(&out->exit, row + 34, 2); memcpy(&out->idle, row + 36, 2);
         out->armed_idle = out->aim = -1;
+        out->enter_snd = out->exit_snd = ANIM_RIDER_NO_SOUND;
+        if (snd) {
+            const uint8_t *e = b + RIDER_HEAD + (size_t)count * (RIDER_ROW + ext) + (size_t)k * RIDER_SND;
+            memcpy(&out->enter_snd, e, 4); memcpy(&out->exit_snd, e + 4, 4);
+            memcpy(&out->enter_snd_frame, e + 8, 2); memcpy(&out->exit_snd_frame, e + 10, 2);
+        }
         if (ext) {
             const uint8_t *e = b + RIDER_HEAD + (size_t)count * RIDER_ROW + (size_t)k * RIDER_EXT;
             uint16_t flags;
