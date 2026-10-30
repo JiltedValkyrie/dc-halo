@@ -1770,7 +1770,7 @@ Actors placed (squad rows; the named bipeds of FREE_ACTORS / work item E are apa
 The game feels easier on easy / normal than in the last builds (a10 210 actors instead of 233) and matches Halo CE on every difficulty.
 
 * Rows per package (largest count): a10 233, a30 230, a50 498, b30 230, b40 630, c10 1249, c20 854, c40 781, d20 607, d40 991 (named rows included). `CAMPAIGN_MAX_SPAWNS` 1216 -> 1280 (c10 1249 + up to 24 runtime rows): the campaign snapshot 22,248 -> 22,968 B (`campaign.c` size check), `GP_MAX_PERSISTENT` 1280. The heap spawn tables per map against the old fixed layout (tests/test_spawn_tables.py): c10 +134.4 KB, d40 +76.7 KB, c20 +47.8 KB, c40 +33.3 KB (was +10.3), a50 -38.8 KB (was +10.3), a10 / a30 / b30 -96.6 KB, b40 / d20 -10.0 KB. Asset floors (campaign_floor.py) stay under the 11.0 MiB tripwire: worst c40_b 10.98, d20_hangar 10.91 MiB.
-* Saves: the save header holds the package_id (the .dccp hash), which every package rebuild changes, and `level.c save_apply` refuses a save of another package before it applies anything. A CONTINUE of such a save (every v0.3.0 save of a10 .. b40) now begins the saved map at the saved difficulty with the loading-screen notice "SAVE FROM ANOTHER VERSION: THE LEVEL STARTS FROM ITS BEGINNING" (it used to stop with "The saved game belongs to another version"). The save format is unchanged for disc 1 (768 rows). A disc 2 save (1216 -> 1280 rows) of an earlier dev image either fails to read ("The saved game cannot be read", back to the title) or reads and is refused by its package_id (the level starts anew): never applied. No tester has one. Tests: tests/test_save_package_change.py (the v0.3.0 fixtures are not today's packages, save_apply checks first), tests/test_campaign_integration.py (the fresh start).
+* Saves: the save header holds the package_id (the .dccp hash), which every package rebuild changes, and `level.c save_apply` refuses a save of another package before it applies anything. A CONTINUE of such a save (every v0.3.0 save of a10 .. b40) now begins the saved map at the saved difficulty with the loading-screen notice "SAVE FROM ANOTHER BUILD: STARTING THE LEVEL FROM THE BEGINNING" (it used to stop with "The saved game belongs to another version"). The save format is unchanged for disc 1 (768 rows). A disc 2 save (1216 -> 1280 rows) of an earlier dev image either fails to read ("The saved game cannot be read", back to the title) or reads and is refused by its package_id (the level starts anew): never applied. No tester has one. Tests: tests/test_save_package_change.py (the v0.3.0 fixtures are not today's packages, save_apply checks first), tests/test_campaign_integration.py (the fresh start).
 
 ## c40's opening cinematic (2026-10-22: coded, host tested, SH4 compiled, c40 package and cinematics rebuilt, dev image NOT built, nothing booted)
 
@@ -1919,3 +1919,29 @@ Skipped nodes per map (the compiler's skip-and-log mode: an op the runtime does 
 | d40 | 16 | `damage_object` 4 (oven, material modifier not 1), `object_teleport` 2, `recording_play` 2, `recording_time` 2, `breakable_surfaces_*` 2, and four single nodes |
 
 What the pass did (pieces 17 to 31 of `docs/b10block.md`): Pelican troop sounds, the d40 manifold damage detectors, `device_get_power`, b30's extraction scene, `ai_link_activation`, `custom_animation` and the a50 energy lift scene, `object_set_permutation`, `sound_class_set_gain`, the three device flag ops, `ai_teleport_to_starting_location*`, `camera_set_relative` transitions, `unit_set_seat` / `ai_braindead_by_unit` as documented no-ops. Not done and why: `ai_allegiance` / `ai_allegiance_broken` (the betrayal rule needs the player as a team of his own, now one faction with the marines), `units_set_desired_flashlight_state` (no light on actors), and the rest of the table above, which the lead's order did not name.
+
+## Machine collision audit, 2026-10-30 (the c10 energy bridge, dc-halo-vehicles)
+
+OpenCE collides every machine through its coll tag; the nodes are posed by the device animation (objects collision_model, bipeds.c biped_fix_position), and nothing else decides solidity
+(devices/device_machines.c has no collision rule). The c10 bridge (`levels\c10\devices\bridge\bridge`, model 1483, 4 placements + `bridge fast`) has four deck slabs (coll nodes 1 to 4, 0.2 wu
+thick, top at z +1.94 of the placement): retracted (device position 0) they rest at |y| 4.15 to 7.77 and leave an 8.3 wu hole in the middle, half way (0.5) a 3.1 wu hole, extended (position 1)
+the four slabs cover -4.39 .. 4.39 with no gap: a body falls through a retracted bridge and walks an extended one. Her walk-through was the missing collider, not a state rule.
+
+`convert_campaign.machine_tag_collides` replaces the name rules as the test: a machine whose tag has a model and a collision model collides (`doorcoll.pak`, `doorfeat.pak`, the door row's
+flag bit 0), except in a10 (STRICT) and the Alpha maps (frozen packages: the old name rules), cinematic effects (`cinematics\effects\*`: lights and flashes) and the map module's
+`NOT_COLLIDING_MACHINES` (c20's door_mainshaft, her departure). Machines whose tag has the is-elevator flag (machine flags bit 2) also carry the bodies on them (src/elevator.h).
+
+| map | machines with a coll tag (placements) | collider |
+|---|---|---|
+| a10 | doors 193 | yes; cryotube 8, cryo vis test, lifepod device 4, shield charge, alert_light 13+6: none (frozen package, docs Devices item 8) |
+| a30 | torpedo_bridge 1 | yes (COLLIDING_MACHINES; posed like the c10 bridge) |
+| a50 | small door 124, mustering_door 5, prison door 32, shuttle bay doors 2 | yes |
+| b30 | door small 7 | yes; shaft open lens (a cinematic effect): none |
+| b40, c40 | outer / giant / garage doors, door small, b40_lift1600 x2, b40_lift4800 x2 (elevator), c40_brokendoor | yes |
+| c10 | **bridge x4, bridge fast x1 (new)**, lift x3 (elevator), door_small_bashed 33, door small 50 | yes; falling lift has no coll tag (OpenCE does not collide it either) |
+| c20 | door_large 11, **platform x3, index platform x1 (new, elevator)** | yes; door_mainshaft: none (her departure) |
+| d20 | small door 114, small end door 7, mustering_door 5 | yes |
+| d40 | doors, bashed doors, elevator (elevator), **engine piston x6 (elevator), engine louvre x6, signal light 8, alert_light 6 (new)** | yes |
+
+Restage: c10, c20 and d40 change in `doorcoll.pak` / `doorfeat.pak` / the package (door rows); every other map's package is unchanged by this rule (a10 verified identical).
+Tests: `tests/test_machine_collision.py` (the audit over every map's palette, the report's machines, a10 unchanged, the host bridge walk), `tests/machine_bridge_test.c`, `tests/test_door_collision.py` (decks vs obstacles).

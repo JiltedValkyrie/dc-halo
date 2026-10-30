@@ -60,6 +60,7 @@ SEATS, CLASSES, DIRECTIONS = ("stand", "crouch"), ("unarmed", "rifle"), ("front"
 ARMED_CLASSES = ("pistol", "rifle", "missile")   # the cyborg's weapon classes: one table row for all, the foot frames are equal
 MIN_SHARE = 0.01        # a material is kept when it is at least this share of some BSP's walkable (non NONE) area ...
 MIN_AREA = 4.0          # ... and covers at least this many square world units
+SPLIT_BLOCKS = False    # one footsteps block per distinct sound set of the BSPs (lossless, the loader reads footsteps_2 ..): measured 2026-10-30, it frees AICA in BSPs that are not the binding one and recovers no quality step on any map (docs/AUDIO.md), so off
 MAX_PERMS = 3           # permutations kept per footstep sound: AICA RAM (1856 KB pool, c40 would need 690 KB with all of them)
 BLOCK = "footsteps"
 VEHICLE_FOOT = "vehicles\\vehicle"   # the Warthog, Ghost ... `material effects` foot tag (units/vehicles.c create_slipping_effects)
@@ -178,6 +179,17 @@ def material_sets(bsp_dir):
         area = {int(k): v for k, v in json.loads(f.read_text(encoding="utf-8"))["walkable_area"].items() if int(k) != MATERIAL_NONE}
         total = sum(area.values())
         sets[f.name[:-len(".materials.json")]] = {t for t, a in area.items() if t < MATERIALS and total > 0 and a / total >= MIN_SHARE and a >= MIN_AREA}
+    return sets
+
+
+def area_material_sets(bsp_dir):
+    """{bsp name: kept-by-the-map materials that have ANY walkable area in that BSP}: a floor material nobody can stand on in a BSP needs no sound there (the lossless per-BSP split;
+    material_sets above is the 1 % rule of the vehicle blocks)."""
+    kept, _ = material_set(bsp_dir)
+    sets = {}
+    for f in sorted(Path(bsp_dir).glob("*.materials.json")):
+        area = {int(k): v for k, v in json.loads(f.read_text(encoding="utf-8"))["walkable_area"].items() if int(k) != MATERIAL_NONE}
+        sets[f.name[:-len(".materials.json")]] = {t for t, a in area.items() if t < MATERIALS and a > 0} & kept
     return sets
 
 
@@ -319,10 +331,35 @@ def export(name, ai):
     biped_tags = [t for t in sound_tags if t not in vehicle_snd_tags]
     block_entries = [{"tag": t, "max_perms": MAX_PERMS} for t in biped_tags]
     block_bytes = sum(e["size"] for t in biped_tags for e in perms[t][:MAX_PERMS])
+    play_json = root / "sfx" / "play_blocks.json"
+    for old in range(2, 17):   # blocks of an earlier split
+        drop_block(play_json, f"{BLOCK}_{old}")
     if block_entries:
-        merge_blocks(root / "sfx" / "play_blocks.json", {"name": BLOCK, "bsps": None, "entries": block_entries})
+        # one block per distinct sound set of the BSPs (a BSP whose floors lack a material loads none of its sounds: sfx_areas counts what each BSP really holds); a BSP the
+        # materials files do not cover, or one set for all, keeps the single block of every BSP
+        area_sets = area_material_sets(root / "bsp")
+        index_file = root / "bsp" / "bsp_index.json"
+        areas = sorted(json.loads(index_file.read_text(encoding="utf-8"))) if index_file.exists() else None
+        groups = {}
+        if areas and set(areas) <= set(area_sets):
+            for a in areas:
+                tags = set()
+                for idx in order:
+                    tag, events = feet[idx]
+                    for row in foot_table(tag.node, sorted(events), area_sets[a], None):
+                        tags.update(t for t in row if t is not None)
+                groups.setdefault(frozenset(tags & set(biped_tags)), []).append(a)
+        if SPLIT_BLOCKS and len(groups) > 1 and len(groups) <= 16:
+            for k, (tags, bsps) in enumerate(sorted(groups.items(), key=lambda g: (-len(g[0]), g[1]))):
+                entries = [e for e in block_entries if e["tag"] in tags]
+                if entries:
+                    merge_blocks(play_json, {"name": BLOCK if k == 0 else f"{BLOCK}_{k + 1}", "bsps": sorted(bsps), "entries": entries})
+                elif k == 0:
+                    drop_block(play_json, BLOCK)
+        else:
+            merge_blocks(play_json, {"name": BLOCK, "bsps": None, "entries": block_entries})
     else:
-        drop_block(root / "sfx" / "play_blocks.json", BLOCK)
+        drop_block(play_json, BLOCK)
     # the vehicle foot's sounds: every permutation, in the BSPs whose own floors use a material that has one (docs/AUDIO.md "Vehicle foot sounds")
     # two blocks (water_tires, dirt_skid), each loaded only in the BSPs whose floors use its own materials; footstep.c plays a row only when its block is resident
     vehicle_tags = [t for t in sound_tags if t in vehicle_snd_tags]

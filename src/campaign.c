@@ -365,6 +365,7 @@ static int validate_expression(const campaign_t *c, uint32_t start, uint32_t cou
         const campaign_predicate_t *p=c->predicates+i;
         if (p->op > CAMP_P_LAST || !finite_float(p->value)) return 0;
         if (p->op == CAMP_P_CONV_STATUS && p->arg >= CAMPAIGN_MAX_CONVERSATIONS) return 0;
+        if (p->op == CAMP_P_CONV_VARIANT && ((p->arg&255u) >= CAMPAIGN_MAX_CONVERSATIONS || (p->arg>>16&255u) < 1u || (p->arg>>16&255u) > 6u || (p->arg>>24))) return 0;
         if (p->op == CAMP_P_CAN_SEE && (p->arg & 0xff000000u) == CAMP_SEE_FLAG && (p->arg & 0xffffu) >= c->point_count) return 0;
         if (p->op == CAMP_P_ACTORS_VOLUME && (((uint32_t)p->value>>1)&255u) >= c->volume_count) return 0;
         if (p->op == CAMP_P_GLOBAL && p->arg >= c->global_count) return 0;
@@ -442,7 +443,12 @@ static float evaluate(campaign_t *c, uint32_t start, uint32_t count) {
             case CAMP_P_ALLEGIANCE_BROKEN: a=(float)(c->allegiance_broken>>(p->arg&1u)&1u); break;
             case CAMP_P_PLAYER_HEALTH: a=c->player_health; break;   /* unit_get_health of the player */
             case CAMP_P_OBJ_HEALTH: a=object_health(c,p->arg); break;
-            case CAMP_P_CONV_STATUS: a=(float)c->state.conv_status[p->arg]; break;
+            case CAMP_P_CONV_STATUS: a=(float)CAMP_CONV_STATUS(c->state.conv_status[p->arg]); break;
+            case CAMP_P_CONV_VARIANT: {   /* the participant's variant of this conversation, the same for each of its lines */
+                const uint32_t conv=p->arg&255u, part=p->arg>>8&255u, n=p->arg>>16&255u;
+                a=(float)(((uint32_t)(c->state.conv_status[conv]>>3)+part*3u)%n);
+                break;
+            }
             case CAMP_P_LOOK_INVERTED: a=(float)(c->look_inverted!=0); break;
             case CAMP_P_JOYSTICK_NORMAL: a=(float)(c->joystick_normal!=0); break;
             case CAMP_P_CL_STATUS: a=c->cl_status ? (float)c->cl_status(c->cl_user,p->arg) : 1.0f; break;
@@ -554,7 +560,7 @@ static int validate(campaign_t *c) {
                 if (in->a==CAMP_ALLEGIANCE && (in->b>=CAMPAIGN_GAME_TEAMS || in->c>=CAMPAIGN_GAME_TEAMS || (in->value!=0.0f && in->value!=1.0f))) return 0;   /* two game teams, create or remove */
                 if (in->a==CAMP_WAKE && (in->b>=c->track_count || in->c>1)) return 0;   /* aux 1: park */
                 if (in->a==CAMP_BSP && in->b>=CAMPAIGN_MAX_BSPS) return 0;   /* a script's switch_bsp */
-                if (in->a==CAMP_PLAYER && (in->c>CAMP_PLAYER_NO_DAMAGE || ((in->c==CAMP_PLAYER_SUSPENDED || in->c==CAMP_PLAYER_IGNORED || in->c==CAMP_PLAYER_GRENADES || in->c==CAMP_PLAYER_PREFERRED || in->c==CAMP_PLAYER_NO_DAMAGE) && in->b>1) || (in->c==CAMP_PLAYER_FACING && in->b>=c->point_count) || ((in->c==CAMP_PLAYER_HUD_SHOW || in->c==CAMP_PLAYER_HUD_BLINK) && in->b>CAMP_HUD_MOTION) ||
+                if (in->a==CAMP_PLAYER && (in->c>CAMP_PLAYER_DIALOGUE_TRIGGERS || ((in->c==CAMP_PLAYER_SUSPENDED || in->c==CAMP_PLAYER_IGNORED || in->c==CAMP_PLAYER_GRENADES || in->c==CAMP_PLAYER_PREFERRED || in->c==CAMP_PLAYER_NO_DAMAGE || in->c==CAMP_PLAYER_DIALOGUE_TRIGGERS) && in->b>1) || (in->c==CAMP_PLAYER_FACING && in->b>=c->point_count) || ((in->c==CAMP_PLAYER_HUD_SHOW || in->c==CAMP_PLAYER_HUD_BLINK) && in->b>CAMP_HUD_MOTION) ||
                                            !(in->value>=0.0f) || in->value>65535.0f)) return 0;
                 if (in->a==CAMP_CAMERA && (in->c>CAMP_CAMERA_NEAR_CLIP || (in->c==CAMP_CAMERA_SKIP && in->b>1) || (in->c==CAMP_CAMERA_NEAR_CLIP && !(in->value>=0.0f && in->value<1.0f)))) return 0;
                 if (in->a==CAMP_SHAKE && (in->c>1 || in->b+2u>=c->global_count)) return 0;
@@ -639,11 +645,16 @@ int campaign_load(campaign_t *c, const char *path) {
     }
     data=malloc(bytes-64);
     if (!data) { fclose(file); return failure(c,"Campaign allocation failed"); }
-    if (fread(data,1,bytes-64,file)!=bytes-64 || fgetc(file)!=EOF || hash_bytes(data,bytes-64)!=h.hash) {
+    /* layout_id (convert_campaign.py layout_trailer): four bytes after the hashed body, the hash of the package with the sound durations zeroed. A package without them (an older
+     * file, the tests' hand built ones) keeps the file hash as its id. */
+    uint32_t trailer=0;
+    const size_t trailer_bytes=fread(data,1,bytes-64,file)==bytes-64 ? fread(&trailer,1,sizeof trailer,file) : (size_t)-1;
+    if (trailer_bytes==(size_t)-1 || (trailer_bytes!=0 && trailer_bytes!=sizeof trailer) || fgetc(file)!=EOF || hash_bytes(data,bytes-64)!=h.hash) {
         fclose(file); free(data); return failure(c,"Campaign truncated or checksum mismatch");
     }
     fclose(file);
-    c->storage=data; c->package_id=h.hash; c->flags=h.flags; cursor=data;
+    c->storage=data; c->file_hash=h.hash; c->package_id=trailer_bytes ? trailer : h.hash; c->flags=h.flags; cursor=data;
+    fprintf(stderr,"Campaign: layout id %08lx, package hash %08lx%s\n",(unsigned long)c->package_id,(unsigned long)h.hash,trailer_bytes ? "" : " (no layout trailer: saves follow the package hash)");
 #define TABLE(field,numfield,type,index) c->field=(type *)cursor; c->numfield=h.count[index]; cursor+=h.count[index]*sizeof(type)
     TABLE(volumes,volume_count,campaign_volume_t,0);
     TABLE(switches,switch_count,campaign_switch_t,1);
@@ -979,8 +990,8 @@ int campaign_ack(campaign_t *c, uint32_t id) {
         break;
     case CAMP_CONVERSATION:
         if (event->arg<CAMPAIGN_MAX_CONVERSATIONS) {
-            if (event->aux==0) { if (c->state.conv_status[event->arg]!=5) c->state.conv_status[event->arg]=1; }   /* the level may have set 5 */
-            else if (c->state.conv_status[event->arg]==1) c->state.conv_status[event->arg]=6;
+            if (event->aux==0) { if (CAMP_CONV_STATUS(c->state.conv_status[event->arg])!=5) c->state.conv_status[event->arg]=(uint8_t)((c->state.conv_status[event->arg]&~7u)|1u); }   /* the level may have set 5; bits 3..7: the variant seed */
+            else if (CAMP_CONV_STATUS(c->state.conv_status[event->arg])==1) c->state.conv_status[event->arg]=(uint8_t)((c->state.conv_status[event->arg]&~7u)|6u);
         }
         break;
     case CAMP_HELP:

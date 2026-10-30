@@ -374,7 +374,9 @@ int main(void) {
             CHECK(gallery_ui_tabs(&ui, tabs) == 6 && tabs[3] == GUI_TAB_BRIDGE && tabs[4] == GUI_TAB_PULSE, "the torpedo bridge: BRIDGE, PULSE");
             ui.has_bridge = 0; ui.has_holo = 1;
             CHECK(gallery_ui_tabs(&ui, tabs) == 6 && tabs[3] == GUI_TAB_HOLO && tabs[4] == GUI_TAB_READ && tabs[5] == GUI_TAB_MORE, "a holo display: HOLO, READ");
-            ui.has_holo = 0; ui.has_cortana = 0; ui.has_chip = 1;
+            ui.has_holo = 0; ui.has_lamps = 1;
+            CHECK(gallery_ui_tabs(&ui, tabs) == 5 && tabs[3] == GUI_TAB_LAMPS && tabs[4] == GUI_TAB_MORE, "the tuning UI in the game (DEBUG INFO on): LAMPS");
+            ui.has_lamps = 0; ui.has_cortana = 0; ui.has_chip = 1;
             CHECK(gallery_ui_tabs(&ui, tabs) == 6 && tabs[3] == GUI_TAB_CHIP && tabs[4] == GUI_TAB_CHIP_XYZ && tabs[5] == GUI_TAB_MORE,
                   "the chip: CHIP, CXYZ (and no Cortana tabs)");
             ui.has_chip = 0; ui.has_cortana = 1;
@@ -411,7 +413,7 @@ int main(void) {
             CHECK(v[GH_O_AMOUNT] == 1.0f && v[GH_O_PULSES] == 3.0f && v[GH_O_DETAIL] == 16.0f && v[GH_O_SPEED] == 1.60f && v[GH_R_ROLL] == 0.0f && v[GH_P_X] == 0.0f,
                   "OSC / ROT / TPOS: her tuned glow");
             CHECK(v[GH_B_AMOUNT] == 0.35f && v[GH_B_FLOW] == 0.0f && v[GH_B_TINT] == 1.0f && v[GH_B_PHASE] == 0.35f, "PULSE and TINT: her tuned deck");
-            CHECK(GH_HL_BASE == GH_B_PHASE + 1 && GH_CHIP == GH_HL_READ_SP + 1 && GALLERY_HALO_SLIDERS == GH_CHIP + 9 && GH_CHIP_X == GH_CHIP + GH_X, "the holo block follows the deck's, the chip's block the holo's");
+            CHECK(GH_HL_BASE == GH_B_PHASE + 1 && GH_LP_FLARE_SIZE == GH_HL_READ_SP + 1 && GH_CHIP == GH_LP_HALO_LV + 1 && GALLERY_HALO_SLIDERS == GH_CHIP + 9 && GH_CHIP_X == GH_CHIP + GH_X, "the holo block follows the deck's, the chip's block the holo's");
             CHECK(v[GH_HL_BASE] == 1.0f && v[GH_HL_BAND] == 0.0f && v[GH_HL_READ] == 0.0f && v[GH_HL_GLOW] == 1.0f && v[GH_HL_BAND_LV] == 1.0f && v[GH_HL_READ_SP] == 1.0f, "HOLO: the face on at OpenCE's level, the added band and readout off");
             CHECK(v[GH_CHIP + GH_BRIGHT] == 0.40f && v[GH_CHIP + GH_SIZE] == 0.040f && v[GH_CHIP + GH_FEATHER] == 0.6f && v[GH_CHIP + GH_DEPTH] == 0.0f &&
                   v[GH_CHIP + GH_HUE] == 230.0f && v[GH_CHIP + GH_TOP] == 0.0f, "the chip: blue disc, DRAW TEST, the starting numbers");
@@ -444,7 +446,7 @@ int main(void) {
                 "HN b0.40 s0.005 f1.00 d0.020 h240 top0 | XYZ 0.000 0.000 0.000", "SH i0.90 h250 s1.00 f1.00 so0.25 fd0.6-1.0 | bones 111111111111 | face f",
                 "S s1.20 b0.30 w1.10 l0.12 f1.00 | T s0.30 b0.30 fl0.70 | C fd0.380 h200 t1.00",
                 "R r0 y0 p0 | TP 0.000 0.000 0.000 | O sp1.60 a1.00 pu3 d16 dp0.50", "B deck1.00 e2.30 h150 t1.00 ce1 | P sp1.20 a0.35 fl0.00 ph0.35",
-                "CP b0.40 s0.040 f0.60 d0.000 h230 top0 | XYZ 0.000 0.000 0.000", "HL base1 band0 lv1.00 sp1.00 | read0 lv1.00 sp1.00 | glow1.00" };
+                "CP b0.40 s0.040 f0.60 d0.000 h230 top0 | XYZ 0.000 0.000 0.000", "HL base1 band0 lv1.00 sp1.00 | read0 lv1.00 sp1.00 | glow1.00", "LP flare s1.00 l1.00 | car s1.00 l1.00 | halo l1.00" };
             for (int k = 0; k < GALLERY_HALO_LINES; k++) {
                 char line[160];
                 const int len = gallery_halo_readout(v, k, line, sizeof(line));

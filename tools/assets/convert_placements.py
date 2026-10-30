@@ -245,6 +245,56 @@ def on_bsp(tree, pos):
     return point_in_leaf(tree, pos) or point_in_leaf(tree, (pos[0], pos[1], pos[2] + BOUNDING_LIFT))
 
 
+def elevator_travels(scn, root):
+    """{machine palette index: the translation (model space, x y z) of the machine's platform node from position 0 to position 1} for the palette entries whose machine tag has
+    _machine_is_elevator_bit (machine flags bit 2, devices/device_definitions.h), read from the position animation of the machine's graph (convert_anims.py bake_devices does the same
+    lookup). OpenCE machines are objects: a lift stays where it is when the structure BSP switches (object_types.c :1046 re-places only scenery and light fixtures), so a lift whose travel
+    leaves its BSP must be in the .pl of every BSP its platform can be in. {} when the tags are not readable."""
+    import numpy as np
+    import anim_lib as al
+    from convert_collision import read_pak
+    try:
+        pak = read_pak(root)
+    except OSError:
+        return {}
+    travels = {}
+    for index, entry in enumerate(scn["machine palette"]):
+        dep = entry["name"]
+        obj = dep.tag.node if dep else None
+        if obj is None or not (int(obj["machine flags"]) & 4) or not obj["animation graph"] or not obj["model"]:
+            continue
+        graph, model = obj["animation graph"].tag, obj["model"].tag
+        try:
+            _, anims = al.load_antr(pak[graph.index][1], model_nodes=model.node["nodes"])
+            position, _ = al.device_animations(graph.node)
+            a = anims[position]
+            delta = a.pos[a.frames - 1] - a.pos[0]
+        except (KeyError, IndexError, ValueError, TypeError):
+            continue
+        node = int(np.argmax(np.abs(delta).max(1)))
+        if float(np.abs(delta[node]).max()) > 1.0e-4:
+            travels[index] = [float(v) for v in delta[node]]
+    return travels
+
+
+ELEVATOR_STEP = 4.0   # wu between the sample points of a platform's travel (BSP membership of the sweep)
+
+
+def sweep_points(r):
+    """The scenario position, and for an elevator machine the points of its platform's whole travel (position 0 .. 1 either side of the placement, since the placement's own position
+    value is not in the record): every one is a place the platform can be in, and so a BSP the lift must exist in."""
+    import numpy as np
+    pos = np.array(r["pos"], np.float32)
+    travel = r.get("elevator_travel")
+    if not travel:
+        return pos[None, :]
+    yaw = r["rot"][0]
+    c, s = math.cos(yaw), math.sin(yaw)
+    t = np.array([travel[0] * c - travel[1] * s, travel[0] * s + travel[1] * c, travel[2]], np.float32)
+    n = max(1, int(math.ceil(float(np.linalg.norm(t)) / ELEVATOR_STEP)))
+    return np.array([pos + t * (k / n) for k in range(-n, n + 1)], np.float32)
+
+
 def build_pl(records, boxes_by_bsp, trees_by_bsp=None):
     """-> {bsp short name: (rows bytes list)} and updates each record's bsps / in_campaign.
 
@@ -258,7 +308,7 @@ def build_pl(records, boxes_by_bsp, trees_by_bsp=None):
     for r in records:
         if r["model_tag"] is None or r.get("pl_disabled") or not trees_by_bsp:
             continue
-        leaf_members[r["id"]] = {short for short, tree in trees_by_bsp.items() if on_bsp(tree, r["pos"])}
+        leaf_members[r["id"]] = {short for short, tree in trees_by_bsp.items() if any(on_bsp(tree, [float(v) for v in pt]) for pt in sweep_points(r))}
     out = {}
     for short, (lo, hi) in boxes_by_bsp.items():
         rows = []
@@ -267,7 +317,7 @@ def build_pl(records, boxes_by_bsp, trees_by_bsp=None):
                 continue
             pos = np.array(r["pos"], np.float32)
             members = leaf_members.get(r["id"])
-            if not ((lo - 0.5 <= pos) & (pos <= hi + 0.5)).all(1).any():
+            if not ((lo - 0.5 <= sweep_points(r)[:, None, :]) & (sweep_points(r)[:, None, :] <= hi + 0.5)).all(2).any():
                 continue   # not in a render cluster of this BSP: OpenCE draws only objects in a rendered cluster
             if members and short in trees_by_bsp and short not in members:
                 continue   # in a cluster's box but in solid space or outside the BSP's leaves: the object does not exist here
@@ -308,6 +358,10 @@ def main(argv=None):
     scn = m.find("scnr")[0].node
     palettes = palette_models(scn, {t.index for t in m.find("mode")})
     records = placement_records(scn, palettes)
+    travels = elevator_travels(scn, ht.ROOT / "assets_build" / args.map)
+    for rec in records:
+        if rec["kind"] == "machine" and rec["palette_index"] in travels:
+            rec["elevator_travel"] = travels[rec["palette_index"]]   # the lift's platform travel: its BSP membership covers the whole sweep (elevator_travels)
     names_path = root / "models.json"
     names = {int(r["tag"]): r["name"] for r in json.loads(names_path.read_text())} if names_path.is_file() else {}
     issues, applied = apply_profile(records, profile, names)

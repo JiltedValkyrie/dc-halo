@@ -226,6 +226,7 @@ void devices_load_scenario(devices_t *d, const campaign_door_t *rows, unsigned n
         dev->mflags = (uint8_t)r->machine_flags;
         dev->dflags = (uint8_t)(((r->device_flags & 8) ? DEVICE_F_REVERSED : 0) | ((r->device_flags & 16) ? DEVICE_F_NOT_USABLE : 0) |
                                 ((r->tag_flags & 1) ? DEVICE_F_LOOPS : 0) | ((r->tag_flags & 2) ? DEVICE_F_DISCRETE : 0));
+        dev->elevator = (uint8_t)((r->tag_flags >> 10 & 1u) != 0 && r->type == 1);   /* _machine_is_elevator_bit of a platform */
         dev->graph_tag = r->graph_tag;
         dev->valid = 1;
     }

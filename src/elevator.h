@@ -10,9 +10,9 @@
  * (biped.elevator_ticks, so a jump or a fall off the platform keeps the ride); each tick the machine moves its elevator node, and every biped inside its bounding sphere that
  * remembers it is translated by the node's displacement (object_translate), whatever its own velocity: the biped never falls behind a platform that outruns gravity.
  *
- * Dreamcast: the same two halves, as plain data. The "elevator machines" are the machines whose tag name says lift or elevator (the ones convert_campaign.py gives a collider; the
- * tags' machine flags and elevator node index are not exported), the node's displacement is the displacement of the platform box's centre between two poses, and "touched this
- * tick" is the body's feet standing on or inside the box's world bounds (level.c lift_contact). */
+ * Dreamcast: the same two halves, as plain data. The elevator machines are the platforms whose tag has _machine_is_elevator_bit (convert_campaign.py machine_row exports the tag's machine
+ * flags in campaign_door_t.tag_flags bits 8..15, devices.c sets device_t.elevator); the node's displacement is the displacement of the platform box's centre between two poses (the
+ * elevator node index is not exported: the box that moved most), and "touched this tick" is the body's feet standing on or inside the box's world bounds (level.c lift_contact). */
 
 #define ELEVATOR_STICKY_TICKS 60   /* bipeds.c :4008 elevator_ticks = 60 */
 

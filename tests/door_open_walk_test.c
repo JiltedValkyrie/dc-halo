@@ -1,5 +1,5 @@
 /* What an OPEN door leaves at floor level for the walking body (docs/PERF_NOTES.md "K2: the player on OpenCE's mover", "K2-C3").
- *   door_open_walk_test <doorcoll.pak> <models.pak> <anims.pak> [verbose] [floor_machine_tags]
+ *   door_open_walk_test <doorcoll.pak> <models.pak> <anims.pak> [verbose] [floor_machine_tags] [skip_tags]
  * level.c used to carry device_step, a second step-up invention that raised the body COLL_STEP over a low door lip. The player now walks on OpenCE's mover (src/actor_mover.c)
  * and the door panels only clip the finished step (level.c player_clip: devices_trace of the feet and the head sphere), so a lip left by an open door would be a wall.
  *
@@ -35,6 +35,8 @@ static devices_t D;
 static coll_model_t models[8];
 static uint32_t floor_machine_tags[MAX_FLOOR_MACHINES];
 static unsigned floor_machine_count;
+static uint32_t skip_tags[MAX_FLOOR_MACHINES];   /* argv[6]: machines that are neither door panels nor decks (pistons, louvres, lights): a collider the sweep has no invariant for */
+static unsigned skip_count;
 
 static int is_floor_machine(uint32_t tag) {
     if (tag == BRIDGE_MODEL) return 1;
@@ -140,6 +142,14 @@ int main(int argc, char **argv) {
             p++;
         }
     }
+    if (argc > 6) {
+        for (const char *p = argv[6]; *p && skip_count < MAX_FLOOR_MACHINES; ) {
+            skip_tags[skip_count++] = (uint32_t)strtoul(p, NULL, 10);
+            p = strchr(p, ',');
+            if (!p) break;
+            p++;
+        }
+    }
     uint32_t count;
     memcpy(&count, buf + 4, 4);
     const entry_t *entries = (const entry_t *)(buf + 8);
@@ -153,6 +163,7 @@ int main(int argc, char **argv) {
     for (uint32_t e = 0; e < count; e++) {
         const entry_t *en = &entries[e];
         if (!en->count || en->count > 8) continue;
+        { int skip = 0; for (unsigned q = 0; q < skip_count; q++) skip |= skip_tags[q] == en->tag; if (skip) continue; }
         uint32_t msz, asz, gsz, dsz;
         const uint8_t *m = pak_find(models_pak, en->tag, &msz), *map = pak_find(anims_pak, en->tag, &asz);
         const uint8_t *graph = NULL, *dv = NULL;

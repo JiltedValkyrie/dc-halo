@@ -87,7 +87,7 @@ class ModuleTests(unittest.TestCase):
     def test_new_ops_are_appended(self):
         """CAMP_P_NONSWARM and CAMP_P_DIV come after every older predicate value; AI_OP_SPAWN_ACTOR after every older AI op (packages of a10 .. b40 do not move)."""
         names = list(cc.PRED)
-        self.assertEqual(["nonswarm", "/", "hud_timer", "obj_health", "player_health", "device_power", "allegiance_broken"], names[-7:])   # hud_timer: CAMP_P_HUD_TIMER (d40); obj_health / player_health: CAMP_P_OBJ_HEALTH / CAMP_P_PLAYER_HEALTH (unit_get_health, 2026-10-29), after hud_timer so no older value moves
+        self.assertEqual(["nonswarm", "/", "hud_timer", "obj_health", "player_health", "device_power", "allegiance_broken"], names[names.index("nonswarm"):][:7])   # appended values are never reused: later ones follow   # hud_timer: CAMP_P_HUD_TIMER (d40); obj_health / player_health: CAMP_P_OBJ_HEALTH / CAMP_P_PLAYER_HEALTH (unit_get_health, 2026-10-29), after hud_timer so no older value moves
         self.assertEqual(27, cc.AI_OPS["ai_spawn_actor"])
         self.assertEqual(34, max(cc.AI_OPS.values()))   # 34: AI_OP_NO_MELEE (object_set_melee_attack_inhibited of one unit), 33: AI_OP_PREFER_TARGET (ai_prefer_target, 2026-10-30) after 32, AI_OP_IMPERVIOUS (unit_impervious) after 31, AI_OP_TELEPORT_START (ai_teleport_to_starting_location*, 2026-10-30) after 30, AI_OP_LINK_ACTIVATION (ai_link_activation, 2026-10-30) after 29, AI_OP_FOLLOW_DISTANCE (ai_follow_distance) after 28, AI_OP_TELEPORT (free actors)
         h = (ROOT / "src/campaign.h").read_text(encoding="utf-8")

@@ -124,7 +124,7 @@ class PlayerDeathWiring(unittest.TestCase):
         view = function(source, "draw_viewmodel")
         self.assertIn("gameplay.player.dead", view)
         effects = function(source, "draw_weapon_effects")
-        self.assertIn("f.visible = (!campaign_mode || !gameplay.player.dead) && !cinematic_on;", effects)   # hud_game.c: panels, nav, indicators hide; messages stay
+        self.assertIn("f.visible = (!campaign_mode || !gameplay.player.dead) && !(campaign_mode && scam.on && scam.have);", effects)   # hud_game.c: panels, nav, indicators hide; messages stay
         hud = (ROOT / "src/hud_game.c").read_text(encoding="utf8")
         self.assertIn("if (!f->visible || (f->hide & HUD_PIECE_ALL)) { if (!messages_early) draw_messages(now); return; }", hud)   # MSGFIRST: drawn at the head of the list when hud_game_messages_first ran
         self.assertIn("unit_state.dead = f->dead;", hud)

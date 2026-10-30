@@ -302,7 +302,7 @@ class ConversionTests(unittest.TestCase):
         cc.package(directory)
         self.assertEqual(first,target.read_bytes())
         header=struct.unpack_from('<4s15I',first)
-        self.assertEqual((header[0],header[2],header[3]),(b'DCAM',len(first),cc.fnv1a(first[64:])))
+        self.assertEqual((header[0],header[2],header[3]),(b'DCAM',len(first)-4,cc.fnv1a(first[64:-4])))
         self.assertEqual(counts[0:2],[126,12])
         audit=json.loads((directory/'campaign/runtime_audit.json').read_text())
         names={t['name'] for t in audit['threads']}
@@ -588,16 +588,20 @@ class HostRuntimeTests(unittest.TestCase):
             self.assertEqual(b"DCDX", blob[:4])
             count, = struct.unpack_from("<I", blob, 4)
             rows_end = 8 + count * 48
-            if len(blob) > rows_end:                                                             # the optional 'DDST' trailer: per-tag device sound distances (min, max)
-                self.assertEqual(b"DDST", blob[rows_end:rows_end + 4])
-                dn, = struct.unpack_from("<I", blob, rows_end + 4)
-                self.assertEqual(rows_end + 8 + dn * 12, len(blob))
-                for i in range(dn):
-                    _tag, dmin, dmax = struct.unpack_from("<Iff", blob, rows_end + 8 + 12 * i)
-                    self.assertGreater(dmin, 0.0)
-                    self.assertGreaterEqual(dmax, dmin)
-            else:
-                self.assertEqual(rows_end, len(blob))
+            at = rows_end
+            while at < len(blob):                                                                # the optional trailers: 'DDST' (per-tag device sound distances) and 'DBSP' (per machine BSP masks)
+                tag, n = blob[at:at + 4], struct.unpack_from("<I", blob, at + 4)[0]
+                if tag == b"DDST":
+                    for i in range(n):
+                        _tag, dmin, dmax = struct.unpack_from("<Iff", blob, at + 8 + 12 * i)
+                        self.assertGreater(dmin, 0.0)
+                        self.assertGreaterEqual(dmax, dmin)
+                    at += 8 + n * 12
+                elif tag == b"DBSP":
+                    at += 8 + n * 8
+                else:
+                    self.fail(f"{name}: unknown devfx trailer {tag!r}")
+            self.assertEqual(at, len(blob))
             pkg = cc.read_package(ROOT / "assets_build" / name / "campaign" / f"{name}.dccp")
             names = {row[0] for row in pkg["doors"]}
             rows = [struct.unpack_from("<12I", blob, 8 + 48 * i) for i in range(count)]

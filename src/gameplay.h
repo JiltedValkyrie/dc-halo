@@ -510,6 +510,7 @@ typedef struct {
     float knock_actor[GP_MAX_ACTORS][3];   /* damage.c :1040-1110: the velocity (wu a tick) a hit's `instantaneous acceleration` gives an actor; gameplay.c actor_knock walks it off, decaying by the run acceleration */
     uint32_t grenade_throw_tick[GP_GRENADE_ENCOUNTERS];   /* encounter->last_grenade_throw_time + 1 (actions.c :2066 test_grenade), indexed by the actor's encounter id mod the table */
     uint8_t grenades_enabled_off;   /* ai_grenades false (ai.c:1905: enabled by default) */
+    uint8_t dialogue_triggers_off;  /* ai_dialogue_triggers false or a cinematic running (ai.c:566, cinematics.c:192 / :247; on by default): src/aivox.c makes no idle chatter or communication line (fills the pad byte before persistent_count) */
     uint16_t persistent_count, pickup_save_count, persistent_cap;
     float pickup_pack_range;   /* FIREFIGHT (Halo: DCE DEPARTURE): health and shield packs stay resident this far from the player (0: the same range as every pickup), so the bots can see them (level.c) */
     uint8_t difficulty, friendly_fire, sense_cursor;
@@ -571,6 +572,7 @@ void gameplay_release(gameplay_t *g);
 /* Preserve persistent actor/pickup history and player inventory across BSP loads.
  * In-flight projectiles disappear at a loading boundary. */
 void gameplay_clear_actors(gameplay_t *g);
+void gameplay_projectiles_delete_all(gameplay_t *g);   /* cinematic_start */
 /* Free one resident slot without erasing its persistent state. */
 void gameplay_suspend_actor(gameplay_t *g, int actor);
 /* Source ai_erase deletes an actor, including its dormant state. */

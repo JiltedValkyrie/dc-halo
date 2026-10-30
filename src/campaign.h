@@ -79,7 +79,8 @@ enum { CAMP_PLAYER_INPUT, CAMP_PLAYER_HUD_SHOW, CAMP_PLAYER_HUD_BLINK, CAMP_PLAY
        CAMP_PLAYER_IGNORED, /* ai_disregard (players) on / off: arg 0 / 1, ai_script.c:4044 ai_scripting_ignore: the actors' perception skips the players (_unit_ignored_by_actors_bit) */
        CAMP_PLAYER_GRENADES, /* ai_grenades on / off: arg 1 / 0, ai.c:1905 ai_globals->grenades_enabled (the AI throws no grenade while off; the default is on) */
        CAMP_PLAYER_PREFERRED, /* ai_prefer_target (players) on / off: arg 1 / 0, ai_script.c:4073 (_unit_preferred_target_bit, actor_perception.c:3816 prop->preferred_target) */
-       CAMP_PLAYER_NO_DAMAGE /* object_cannot_take_damage (players) / object_can_take_damage: arg 1 / 0, damage.c:774 _object_cannot_take_damage_bit (the player's shield and body take no damage, :955, :1229) */ };
+       CAMP_PLAYER_NO_DAMAGE, /* object_cannot_take_damage (players) / object_can_take_damage: arg 1 / 0, damage.c:774 _object_cannot_take_damage_bit (the player's shield and body take no damage, :955, :1229) */
+       CAMP_PLAYER_DIALOGUE_TRIGGERS /* ai_dialogue_triggers on / off: arg 1 / 0, ai.c:566 ai_globals->dialogue_triggers_enabled (off: no idle chatter, no ai_communication_event line; ai_communication.c :3041, :6198; the default is on) */ };
 enum { CAMP_HUD_CROSSHAIR, CAMP_HUD_HEALTH, CAMP_HUD_SHIELD, CAMP_HUD_MOTION };
 /* CAMP_CAMERA aux. CINEMATIC: arg 0 / 1, cinematic_start / _stop (cinematics.c:188, :242). CONTROL: arg 0 / 1, camera_control (the scripted camera
  * replaces the player's view). SET: camera_set, arg the cutscene camera point (campaign/cameras.bin), value the transition in ticks
@@ -220,7 +221,11 @@ enum { CAMP_P_CONST, CAMP_P_GLOBAL, CAMP_P_VOLUME, CAMP_P_BSP, CAMP_P_LIVING,
 #define CAMP_P_PLAYER_HEALTH (CAMP_P_NONSWARM + 4)   /* unit_get_health of the player: campaign_t.player_health, 0..1, 0 when dead; set by the level each frame */
 #define CAMP_P_DEVICE_POWER (CAMP_P_NONSWARM + 5)    /* device_get_power (OpenCE hs device_get_power: the device's power): arg the machine / control's object name; campaign_t.state.door_power, which the level writes back from the device every frame */
 #define CAMP_P_ALLEGIANCE_BROKEN (CAMP_P_NONSWARM + 6)   /* ai_allegiance_broken (ai_script.c:2778) of the player with the humans (arg 0) or the sentinels (arg 1): campaign_t.allegiance_broken bit arg, set by the level each frame; any other pair is never broken (a constant 0) */
-#define CAMP_P_LAST CAMP_P_ALLEGIANCE_BROKEN
+#define CAMP_P_CONV_VARIANT (CAMP_P_NONSWARM + 7)   /* the variant a conversation participant speaks (ai_communication.c :3531-3600: a unit whose own dialogue variant is not in the participant's list takes one of the list at
+                                                 * random, seed_random_range): arg = conversation | participant << 8 | candidates << 16; value = (the conversation's seed + participant x 3) mod candidates, the seed
+                                                 * being bits 3..7 of conv_status, drawn by the level when the conversation begins (stable for every line of it, saved with the state) */
+#define CAMP_CONV_STATUS(s) ((s) & 7u)   /* conv_status low bits: 0 not begun, 1 running, 5 unable, 6 finished; bits 3..7 the variant seed (CAMP_P_CONV_VARIANT) */
+#define CAMP_P_LAST CAMP_P_CONV_VARIANT
 #define CAMP_P_DIV (CAMP_P_NONSWARM + 1)   /* binary `/` (hs_runtime.c:2286 *result = *result/argument: the float quotient, as written; d20's enc1_5_spawner); appended after the enum so the
                                           * older values never move */
 
@@ -266,7 +271,7 @@ typedef struct {
     uint32_t type;          /* mach machine type: 0 door, 1 platform, 2 gear; 3 a control placement (ctrl: groups only, its behaviour is campaign/controls.bin, devices.h) */
     uint32_t machine_flags; /* placement: bit0 does not operate automatically, bit1 one sided, bit2 never appears locked, bit3 opened by melee */
     uint32_t device_flags;  /* placement: bit0 initially open, bit1 initially off, bit2 can change only once, bit3 position reversed, bit4 not usable */
-    uint32_t tag_flags;     /* devi: bit0 position loops, bit1 animation not interpolated */
+    uint32_t tag_flags;     /* devi: bit0 position loops, bit1 animation not interpolated; bits 8..15 the machine tag's flags: bit 10 = _machine_is_elevator_bit (device_definitions.h, machine_update carries the bipeds on it) */
     uint32_t power_group, position_group;   /* scenario group index or CAMPAIGN_NONE */
     float v_pow, a_pow;     /* inverse power transition / acceleration time */
     float v_pos, a_pos;     /* inverse position transition / acceleration time */
@@ -332,7 +337,8 @@ typedef struct {
     uint32_t volume_count, switch_count, point_count, spawn_count, door_count, group_count;
     uint32_t parkable[CAMPAIGN_MAX_TRACKS / 32];   /* a bit per track some CAMP_WAKE aux 1 (park) names: only those may be saved asleep without being a dormant script (campaign_load computes it, not saved) */
     uint32_t track_count, instruction_count, predicate_count, global_count;
-    uint32_t package_id;
+    uint32_t package_id;   /* the save's key: the package's layout id (the trailer, convert_campaign.py layout_trailer), else file_hash; a save never loads into another layout */
+    uint32_t file_hash;    /* the .dccp body hash of the header (integrity, debug line) */
     uint32_t flags;               /* CAMPAIGN_FLAG_*, from the package header */
     campaign_volume_t *volumes;
     campaign_switch_t *switches;

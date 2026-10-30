@@ -47,6 +47,16 @@ One page: what to look at per map, and the serial lines to capture. Source: the 
 - Motion tracker shows vehicles and your own blip; the c10 x50 scene shows the teal HALT / TERMINATED titles; a swap or pickup in a seat shows no stray crosshair; pause menu has RESTART LEVEL.
 - c10: the opening Pelican ride; watch the heap rows (the Pelican is now a gameplay model).
 
+## Far sprites and the c10 lift lights (what to ask her for, 2026-10-30)
+
+Code audit only so far (docs/plans/SPRITE_AUDIT.md); these screenshots and rows decide the rest. Always with DEBUG INFO on VERBOSE, one screenshot per spot, plus the serial log.
+
+1. **Far sprites, a50 exterior and c10 exteriora (two frames each):** stand where the far glows are visible and look at them. Screenshot with VERBOSE showing the `XFAR cross-quads ... reach: mesh / xfar / clip` row and the `ENERGY ... FILL sprites ... EMIT ... cull` row, and a second one with DEBUG COMPARE > CROSS-QUADS OFF (and FAR ROCKS OFF): if the far things vanish they are cross-quads (trees and rocks), if not they are glows (halos, lens flares, lift halos). Say what they look like: round soft discs = halos or flares; cross-shaped trees and rocks = cross-quads; smoke billboards = particles. Frame rate with and without them.
+2. **a50 lift column:** one frame close to the lift (the discs' fill) and one from 100 wu away; the `FILL` row; fps both.
+3. **c10 lift_a, three frames:** the shaft top (the lift at rest), the platform mid-descent (look at the platform's lighting: flicker, popping, brightness jumps) and the bottom area (post_lifta: the two red or cyan light pairs and the small doors). Repeat the mid-descent frame with OBJECT LIGHTING at Performance and at Xtreme.
+4. **The post_lifta lights:** colour they show (red while the lift is locked, cyan once it is open; each state is 4 point lights, never both colours at one post).
+5. **Serial rows worth keeping:** `Loading` stage lines of the BSP, any `UPFAIL`, `TEXANIM DEV`, `DEVFX: ... NOT resident`, and the `HEAPFRAG` / `Player body` lines.
+
 ## Send back
 
 The serial log of each map, a note per item that looked wrong (map, where, what), and the frame rate on a50 with SHOW HIDDEN WALLS on and off.

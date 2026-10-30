@@ -46,14 +46,16 @@ def bake(directory):
     models, parts, feats = {}, [], []
     for entry in scenario["machine palette"]:
         mach = pack.dep(entry, "name")
-        if mach == cc.NONE or not cc.machine_collides(module, pack.tags[mach].path):
-            continue   # same collider test as convert_campaign.py (\\doors\\ machines + the map module's COLLIDING_MACHINES)
+        if mach == cc.NONE or not cc.machine_tag_collides(pack, module, mach):
+            continue   # same collider test as convert_campaign.py (the name rules, and every machine whose tag has a collision model)
         node = pack.node(mach)
         model, tag = pack.dep(node, "model"), pack.dep(node, "collision model")
         if model == cc.NONE or tag == cc.NONE or model in models:
             continue
         label = pack.tags[tag].path
         if model not in blobs:
+            if not cc.machine_collides(module, pack.tags[mach].path):
+                continue   # found by its tag data only: a model the map does not carry has no collider
             raise ValueError(f"model {model} not in models.pak")
         mblob = blobs[model]
         world = cparts.node_world(mblob)
@@ -70,9 +72,10 @@ def bake(directory):
         # machine (the torpedo bridge: a slab 0.24 wu below the mesh, z -2.09 against -1.85) half a unit.
         low = pack.tags[mach].path.lower()
         slack = BOUNDS_SLACK if "\\doors\\" in low else NAME_SLACK if cc.machine_collides(None, low) else EXTRA_SLACK
+        by_tag = not cc.machine_collides(module, pack.tags[mach].path)   # found by its tag data only (the c10 bridge: its deck slabs rest 3.4 wu outside the mesh bounds until the animation slides them in)
         for n, _, _, points, _ in found:
             for p in points:
-                if any(p[k] < lo[k] - slack or p[k] > hi[k] + slack for k in range(3)):
+                if not by_tag and any(p[k] < lo[k] - slack or p[k] > hi[k] + slack for k in range(3)):
                     raise ValueError(f"{label}: node {n} collision vertex {p} outside the model bounds {lo} {hi}")
         if not found:
             raise ValueError(f"{label}: no collision bsp")

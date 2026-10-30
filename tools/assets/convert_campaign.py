@@ -37,12 +37,12 @@ PRED = {n: i for i, n in enumerate(("const", "global", "volume", "bsp", "living"
                                  "not", "and", "or", "=", "!=", "<", "<=", ">", ">=", "+", "-", "*", "max", "strength", "sound_time",
                                  "random_range", "actors_volume", "can_see", "quiet", "action", "grenades", "saving", "cl_status", "shield", "random_int", "conv_status", "look_inverted", "joystick_normal",
                                  "group", "safe_save", "safe_speak", "living_fraction", "game_time",
-                                 "veh_seat_test", "veh_in_volume", "veh_rec_time", "camera_time", "weapon_readied", "night_vision", "veh_going", "reverted", "ai_status", "nonswarm", "/", "hud_timer", "obj_health", "player_health", "device_power", "allegiance_broken"))}   # nonswarm: CAMP_P_NONSWARM (c40 / d20); /: CAMP_P_DIV; reverted: CAMP_P_REVERTED (work item F); veh_going: CAMP_P_VEH_GOING (work item E); the nine before it: src/campaign.h CAMP_P_GROUP .. CAMP_P_GAME_TIME (P-A4), CAMP_P_VEH_SEAT_TEST, CAMP_P_VEH_IN_VOLUME (P-B5), CAMP_P_VEH_REC_TIME, CAMP_P_CAMERA_TIME (P-C2)
+                                 "veh_seat_test", "veh_in_volume", "veh_rec_time", "camera_time", "weapon_readied", "night_vision", "veh_going", "reverted", "ai_status", "nonswarm", "/", "hud_timer", "obj_health", "player_health", "device_power", "allegiance_broken", "conv_variant"))}   # nonswarm: CAMP_P_NONSWARM (c40 / d20); /: CAMP_P_DIV; reverted: CAMP_P_REVERTED (work item F); veh_going: CAMP_P_VEH_GOING (work item E); the nine before it: src/campaign.h CAMP_P_GROUP .. CAMP_P_GAME_TIME (P-A4), CAMP_P_VEH_SEAT_TEST, CAMP_P_VEH_IN_VOLUME (P-B5), CAMP_P_VEH_REC_TIME, CAMP_P_CAMERA_TIME (P-C2)
 WEAPON_KINDS = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifle", "weapons\\plasma pistol\\plasma pistol", "weapons\\plasma rifle\\plasma rifle", "weapons\\sniper rifle\\sniper rifle", "weapons\\shotgun\\shotgun", "weapons\\rocket launcher\\rocket launcher", "weapons\\needler\\needler")   # WPN_* order (src/weapon.h, export_weapons.py ORDER)
 EVENT = {n: i for i, n in enumerate(("movie", "spawn", "erase", "checkpoint", "objective", "equipment",
                                    "teleport", "door", "dialogue", "win", "bsp", "tutorial", "kill", "music",
                                    "rumble_set", "rumble_start", "rumble_stop", "nav_on", "nav_off", "effect", "actor", "help", "object", "ai", "conversation", "screen", "shake", "player", "camera", "wake", "choreo", "vehicle", "allegiance", "hud_timer", "lost", "target", "anim", "perm", "sound_class", "gc"))}   # allegiance: CAMP_ALLEGIANCE (lane B, wave 2); hud_timer: CAMP_HUD_TIMER (d40)
-PLAYER_AUX = {"grenades": 11, "input": 0, "hud_show": 1, "hud_blink": 2, "max": 3, "current": 4, "invert_pitch": 5, "rumble": 6, "damage": 7, "facing": 8, "suspended": 9, "ignored": 10, "preferred": 12, "no_damage": 13}   # src/campaign.h CAMP_PLAYER_*
+PLAYER_AUX = {"grenades": 11, "input": 0, "hud_show": 1, "hud_blink": 2, "max": 3, "current": 4, "invert_pitch": 5, "rumble": 6, "damage": 7, "facing": 8, "suspended": 9, "ignored": 10, "preferred": 12, "no_damage": 13, "dialogue_triggers": 14}   # src/campaign.h CAMP_PLAYER_*
 HUD_PIECES = {"crosshair": 0, "health": 1, "shield": 2, "motion_sensor": 3}                                         # CAMP_HUD_*
 VEH_OPS = {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 10,                                 # src/campaign.h CAMP_VEH_* (P-B5)
            "load_magic": 7, "hover": 8, "recording": 9, "cargo": 11,                                                  # P-C2
@@ -171,6 +171,12 @@ def name32(value):
     if len(raw) > 31:
         raise ValueError(f"runtime name too long: {value}")
     return raw.ljust(32, b"\0")
+
+
+class Dur(float):
+    """A tick count that comes from a sound's length (scripted_sound_durations): the only compile input of the script that is a clip duration. It changes when audio is re-encoded
+    and nothing else in the package follows from it (no branch, no list index: a duration is only the float operand of a sound_time test or of a sleep_until timeout), so the
+    layout id (layout_trailer) hashes it as 0 while the package hash keeps the value."""
 
 
 def fnv1a(data):
@@ -620,14 +626,14 @@ class Compiler:
         if name != "sound_impulse_time":
             return self.constant(datum)
         tag = self.sound_tag(args[0])
-        return float(self.script_sound_ticks(tag, f"missing sound duration for timeout {tag}"))
+        return Dur(self.script_sound_ticks(tag, f"missing sound duration for timeout {tag}"))
 
     def script_sound_ticks(self, tag, error):
         """The ticks a scripted sound plays (OpenCE scripted_sound_new): the console's clip, else, for a module with SILENT_CONVERSATIONS, the source snd! length (the sound is silent)."""
-        if tag in self.sound_durations: return self.sound_durations[tag]
+        if tag in self.sound_durations: return Dur(self.sound_durations[tag])
         if tag in self.silent_durations:
             self.silent_sounds.add(tag)
-            return self.silent_durations[tag]
+            return Dur(self.silent_durations[tag])
         raise ValueError(error)
 
     def sleep_period(self, datum, args):
@@ -947,7 +953,7 @@ class Compiler:
         return tag
 
     def emit(self, op, a=0, b=0, c=0, value=0.0):
-        self.code.append([OPS[op], a, b, c, float(value)])
+        self.code.append([OPS[op], a, b, c, value if isinstance(value, Dur) else float(value)])
         return len(self.code)-1
 
     def event(self, kind, arg=0, aux=0, value=0.0):
@@ -978,8 +984,36 @@ class Compiler:
             self.event("movie", index)
             self.code[branch][3] = len(self.code)
 
+    def line_variants(self, conversation, conversation_index, line, participant):
+        """[(snd tag, branch index or None)] of one conversation line: the variant its participant speaks (ai_communication.c :3531-3600 ai_conversation_find_participant).
+        OpenCE picks, per participant and conversation, the variant whose dialogue variant number is the speaking unit's own (or 0 = any unit); a unit whose number is not listed
+        takes one of the listed numbers below 100 at random (seed_random_range :3591). Here: a listed 0 or a scripted number (100 and up: the sergeant) is that variant, as
+        OpenCE's match on the unit that has it; otherwise the line branches on CAMP_P_CONV_VARIANT (the level draws the conversation's seed when it begins), so every line of
+        that participant in that conversation keeps one variant. DEPARTURE: the speaking unit's own voice is not matched (the port picks the variant, not the unit)."""
+        sounds = [(line.get(f"variant {k}") or {}).get("tag_index", NONE) for k in range(1, 7)]   # a fixture line may name variant 1 only
+        numbers = []
+        if 0 <= participant < len(conversation["participants"]):
+            numbers = list(conversation["participants"][participant].get("variant numbers") or [])
+        numbers = (numbers + [0xFFFF] * 6)[:6]
+        listed = [k for k in range(6) if numbers[k] != 0xFFFF and sounds[k] != NONE]
+        fixed = next((k for k in listed if numbers[k] == 0 or numbers[k] >= 100), None)
+        if fixed is not None or len(listed) <= 1 or conversation_index >= 256:
+            k = fixed if fixed is not None else (listed[0] if listed else 0)
+            if sounds[k] != NONE:
+                yield sounds[k], None
+            elif sounds[0] != NONE:
+                yield sounds[0], None
+            return
+        choices = [k for k in listed if numbers[k] < 100]
+        for i, k in enumerate(choices):   # a generator: each branch is emitted right before its own line (the caller emits the line, then patches the branch target)
+            start = len(self.pred)
+            self.token("conv_variant", conversation_index | participant << 8 | len(choices) << 16)
+            self.token("const", value=i)
+            self.token("=")
+            yield sounds[k], self.emit("branch", start, 3)
+
     def token(self, op, arg=0, value=0.0):
-        self.pred.append([PRED[op], arg, float(value)])
+        self.pred.append([PRED[op], arg, value if isinstance(value, Dur) else float(value)])
 
     def expression(self, datum):
         """A predicate. Skip-and-log mode (spec D1): an unsupported one emits ONE constant chosen by the call site: the value that lets a
@@ -1470,7 +1504,10 @@ class Compiler:
                 start, length = self.expr_range(args[0])
             finally:
                 self.gate = outer
-            timeout = self.timeout_ticks(args[2]) / 30 if len(args) >= 3 else -1.0
+            timeout = -1.0
+            if len(args) >= 3:
+                ticks = self.timeout_ticks(args[2])
+                timeout = Dur(ticks / 30) if isinstance(ticks, Dur) else ticks / 30
             self.emit("wait", start, length, self.sleep_period(datum, args), value=timeout)
             if len(self.skips) > skips:   # D1 report: a wait that is made only of skipped predicates and constants proceeds on purpose
                 value = self.condition_value(start, length)
@@ -1525,12 +1562,11 @@ class Compiler:
             start=len(self.pred);self.token("conv_status",conversation_index);self.token("const",value=5);self.token("!=")
             unable=self.emit("branch",start,3)
             for line in conversation["lines"]:
-                sound=line["variant 1"]["tag_index"]
-                if sound!=NONE:
+                participant=int(line.get("participant", -1))
+                for sound, branch in self.line_variants(conversation, conversation_index, line, participant):
                     duration=self.script_sound_ticks(sound, f"{self.owner}: missing source duration for conversation sound {sound}")
                     # the speaker (ai_communication.c ~5360-5445, unit_dialogue.c:1032): the line comes from the head of a unit of its participant's encounter, class scripted_dialog_other
                     # (3 .. 20 wu); aux 0x10000 | conversation << 8 | participant tells the level (a line with no participant stays unspatialized)
-                    participant=int(line.get("participant", -1))
                     speaker=(0x10000 | conversation_index << 8 | participant) if 0 <= participant < 256 and conversation_index < 256 else 0
                     self.event("dialogue",sound,speaker,1.0)
                     # OpenCE advances after the sound finishes, then counts the
@@ -1541,13 +1577,15 @@ class Compiler:
                     self.token("sound_time",sound,duration)
                     self.token("not")
                     self.emit("wait",start,2,value=-1)
+                    if branch is not None:
+                        self.code[branch][3]=len(self.code)   # the other variants skip this one
                 delay=line["line delay time"]
                 if delay>0:
                     start=len(self.pred);self.token("const",value=delay*30)
                     self.emit("delay",start,1)
             self.code[unable][3]=len(self.code)
             self.event("conversation",conversation_index,1)
-            self.note(datum,"Conversation variant 1 uses source sound timers and post-line delay; it is unable to begin without its required participants; actor speech interrupts and the run to the player are omitted")
+            self.note(datum,"Conversation lines pick the participant's variant (line_variants) and use source sound timers and post-line delay; it is unable to begin without its required participants; actor speech interrupts and the run to the player are omitted")
         elif name == "sound_impulse_start": self.event("dialogue",self.sound_tag(args[0]),1,self.scale_constant(args[2]))
         elif name in ("sound_looping_start", "sound_looping_stop") and self.sound_tag(args[0], True) in self.sfx_loops:
             # an sfx looping sound (the shield charger's plasma charging hum): the console's looping voices belong to the ambience bank
@@ -1942,6 +1980,8 @@ class Compiler:
                 self.note(datum, "Dreamcast adaptation (P-A5 interim, HYPOTHESIS, not OpenCE): the loaded squad is put on a ring around the dropship's landing flag at its first unload; no dropship, no seat doors")
         elif name == "unit_enter_vehicle" and self.cryo_enter(args):
             pass
+        elif name == "ai_dialogue_triggers":   # ai.c:566 ai_globals_dialogue_triggers_enabled (CAMP_PLAYER_DIALOGUE_TRIGGERS): src/aivox.c's idle chatter and communication lines
+            self.event("player", int(self.constant(args[0]) != 0), PLAYER_AUX["dialogue_triggers"])
         elif name == "ai_grenades":   # ai_script.c ai_scripting_grenades -> ai.c:1905 ai_globals->grenades_enabled (CAMP_PLAYER_GRENADES)
             self.event("player", int(self.constant(args[0]) != 0), PLAYER_AUX["grenades"])
         elif name in ("unit_enter_vehicle", "object_beautify", "player_camera_control",
@@ -2239,7 +2279,7 @@ class Compiler:
             optional = {
                         "sound_impulse_start", "sound_looping_start", "sound_looping_stop",
                         "objects_predict",
-                        "ai_berserk", "ai_dialogue_triggers",
+                        "ai_berserk",
                         "object_pvs_set_object",
                         "object_pvs_clear",
                         "ai_conversation_advance", "cinematic_skip_stop", "print", "vehicle_load_magic",
@@ -2335,6 +2375,7 @@ CONTROL_TRIGGERS = ("touched by player", "destroyed")                         # 
 FLAG_A10_STAGES = 1   # src/campaign.h CAMPAIGN_FLAG_A10_STAGES
 MAX_BSPS = 16
 SECTION_ROWS = ("<32s15f", "<3I", "<32s5fI", SPAWN_ROW, DOOR_ROW, "<3I32s", "<4If", "<2If", "<f")
+SECTION_ROWS_V7 = ("<32s15f", "<3I", "<32s5fI", SPAWN_PACKED, DOOR_ROW, "<3I32s", "<4If", "<2If", "<f")   # what a written package holds (read_package's v7 rows)
 SECTION_NAMES = ("volumes", "switches", "points", "spawns", "doors", "tracks", "instructions", "predicates", "globals")
 
 
@@ -2353,12 +2394,38 @@ def pack_spawns(rows):
     return packed, b"".join(struct.pack(WAYPOINT_ROW, *point) for point in table), len(table)
 
 
-def pack_package(parts, groups, flags):
+def pack_package(parts, groups, flags, layout=None):
     """DCAM VERSION file bytes: the nine sections (parts[3] in SPAWN_ROW, packed here), the groups, the waypoint table; the header counts and hash."""
     parts = list(parts)
     parts[3], waypoints, points = pack_spawns(parts[3])
     body = b"".join(row for section in parts for row in section) + b"".join(groups) + waypoints
-    return struct.pack(HEADER, b"DCAM", VERSION, 64 + len(body), fnv1a(body), *[len(section) for section in parts], flags, len(groups), points) + body
+    package = struct.pack(HEADER, b"DCAM", VERSION, 64 + len(body), fnv1a(body), *[len(section) for section in parts], flags, len(groups), points) + body
+    if layout is None:
+        return package
+    return package + layout_trailer(package, layout)
+
+
+def neutral_rows(fmt, rows):
+    """Rows of a section packed with every Dur (a sound's length) as 0."""
+    return [struct.pack(fmt, *[0.0 if isinstance(x, Dur) else x for x in row]) for row in rows]
+
+
+def layout_trailer(package, neutral):
+    """The four bytes after a package (src/campaign.c campaign_load reads them as the save's key, campaign_t.package_id): the hash of the package with the sections in `neutral`
+    ({section index: packed rows}) swapped for their duration-free packing. Everything else is in it: the counts, the flags, every volume, point, spawn (faction, variant, vehicle,
+    position), door, track, instruction opcode and operand, predicate, global, group and waypoint. A save indexes spawns, tracks, thread positions, doors, objects, globals and
+    conversations, so a change to any of those changes the key and an old save is refused; a re-encoded sound only changes a Dur, which the key does not see."""
+    magic, version, size, digest, *rest = struct.unpack_from(HEADER, package, 0)
+    counts = rest[:9]
+    offset, sections = 64, []
+    for fmt, count in zip(SECTION_ROWS_V7, counts):
+        width = struct.calcsize(fmt)
+        sections.append(package[offset:offset + count * width])
+        offset += count * width
+    for index, rows in neutral.items():
+        sections[index] = b"".join(rows)
+    key = struct.pack("<12I", *rest[:12]) + b"".join(sections) + package[offset:]
+    return struct.pack("<I", fnv1a(key))
 
 
 def read_package(path):
@@ -2369,6 +2436,8 @@ def read_package(path):
     magic, version, size, digest, *rest = struct.unpack_from(HEADER, data, 0)
     if magic != b"DCAM" or version not in (1, 2, 3, 4, 5, 6, 7):
         raise ValueError(f"not a DCAM v1-v7 package: {path}")
+    if len(data) == size + 4:   # the layout trailer (layout_trailer)
+        data = data[:size]
     if size != len(data) or fnv1a(data[64:]) != digest:
         raise ValueError(f"DCAM package size/hash mismatch: {path}")
     counts = rest[:9]
@@ -2466,7 +2535,7 @@ def machine_row(pack, inv, scn, placement, obj, name_index, bsp, is_door, stats)
         stats["no_bsp"] += 1
     return struct.pack(DOOR_ROW, name_index, model, bsp, flags, *placement["position"], placement["rotation"][0],
                        0.6, 1.8, position, power,
-                       MACHINE_TYPES[kind], mflags, dflags, int(node["device flags"]) & 0xff, pg, ng,
+                       MACHINE_TYPES[kind], mflags, dflags, (int(node["device flags"]) & 0xff) | (int(node.get("machine flags", 0)) & 0xff) << 8, pg, ng,   # tag_flags: the tag's device flags, then its machine flags (bit 2 = is elevator)
                        node["inverse power transition time"], node["inverse power acceleration time"],
                        node["inverse position transition time"], node["inverse position acceleration time"],
                        node["inverse depowered position transition time"], node["inverse depowered position acceleration time"],
@@ -2486,6 +2555,24 @@ def machine_collides(module, path):
     last = path.rsplit("\\", 1)[-1]   # a50, d20, b40, c10 ... keep their doors outside a \\doors\\ folder (small door, prison door, b40_outerdoor, door_small_bashed): a door by its tag name collides too
     return ("\\doors\\" in path or "door" in last or "lift" in last or "elevator" in last or
             path in tuple(p.lower() for p in getattr(module, "COLLIDING_MACHINES", ())))
+
+
+def machine_tag_collides(pack, module, machine_tag):
+    """machine_collides over the machine TAG's data. OpenCE collides every machine that has a collision model (objects.c collision_model, bipeds.c biped_fix_position): the nodes of the coll
+    tag are posed by the device animation, so a door, a lift, the c10 energy bridge (its deck slabs slide together as the position goes to 1: the walkway) and c20's platforms are all the
+    same thing. The name rules of machine_collides stay (a10, whose module is STRICT, and the Alpha maps, `module` None, keep exactly them: their packages are frozen); for every other map a machine whose tag has a
+    model and a collision model gets a collider unless the map module lists it in NOT_COLLIDING_MACHINES (a Dreamcast departure, c20's door_mainshaft) or it is a cinematic effect
+    (cinematics\\effects: a light or a flash, not an object). The tag audit of 2026-10-30: docs/CAMPAIGN_RUNTIME.md "Machine collision audit"."""
+    path = pack.tags[machine_tag].path
+    if machine_collides(module, path):
+        return True
+    if module is None or getattr(module, "STRICT", False):   # an Alpha map, or a10 (STRICT): frozen packages
+        return False
+    low = path.lower()
+    if low.startswith("cinematics\\") or low in tuple(p.lower() for p in getattr(module, "NOT_COLLIDING_MACHINES", ())):
+        return False
+    node = pack.node(machine_tag)
+    return pack.dep(node, "collision model") != NONE and pack.dep(node, "model") != NONE
 
 
 PROFILE_ROW = "<IhhIhhBBH"   # primary weapon tag, loaded, reserved, secondary weapon tag, loaded, reserved, frag, plasma, pad: 20 bytes
@@ -2900,7 +2987,7 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
     boxes=[[] if name in getattr(module, "EMPTY_BSPS", ()) else chunk_bounds(directory / "bsp" / f"{name}.dcb") for name in bsp_files]
     for placement_index, placement in enumerate(inv["machines"]):
         obj = pack.dep(scn["machine palette"][placement["type"]], "name")
-        is_door=machine_collides(module, pack.tags[obj].path)
+        is_door=machine_tag_collides(pack, module, obj)
         name_index=named_machines.get(placement_index)
         if name_index is None:
             name_index=next_object_id; next_object_id+=1
@@ -2961,7 +3048,7 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
     unknown = (disabled | set(swapped)) - {i for i in range(len(spawns))}
     if unknown:
         raise ValueError(f"profile names spawn ids the package does not have: {sorted(unknown)[:8]}")
-    package = pack_package(parts, groups, module.FLAGS)
+    package = pack_package(parts, groups, module.FLAGS, layout={6: neutral_rows("<4If", compiler.code), 7: neutral_rows("<2If", compiler.pred)})
     target = source / f"{module.NAME}.dccp"
     if compiler.track_overflow and not dry_run:
         raise ValueError(f"{module.NAME}: {compiler.track_overflow} tracks past the runtime table of {MAX_TRACKS}")
@@ -3068,7 +3155,7 @@ def alpha_package(directory, name):
     next_object_id = len(inv["object names"])
     for placement_index, placement in enumerate(inv["machines"]):
         obj = pack.dep(scn["machine palette"][placement["type"]], "name")
-        is_door = machine_collides(campaign_maps.load(name), pack.tags[obj].path)   # the same collider rule as package() (None for an Alpha map: no COLLIDING_MACHINES)
+        is_door = machine_tag_collides(pack, campaign_maps.load(name), obj)   # the same collider rule as package() (None for an Alpha map: no COLLIDING_MACHINES)
         name_index = named_machines.get(placement_index)
         if name_index is None:
             name_index = next_object_id

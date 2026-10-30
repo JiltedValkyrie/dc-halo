@@ -131,6 +131,15 @@ int footstep_preload(void) {
     int result = 0;
     int index = sfx_block_find(FOOT_BLOCK, &b);
     if (index >= 0 && sfx_block_in_area((uint32_t)index)) result = sfx_preload_block(b.first, b.count);
+    for (unsigned k = 2; k <= FOOT_BLOCK_SPLITS; k++) {   /* the per-BSP split (export_footsteps.py): "footsteps_2" .. hold the sound sets of other BSPs; the BSP's own is the one in its area */
+        char name[16];
+        snprintf(name, sizeof(name), "%s_%u", FOOT_BLOCK, k);
+        index = sfx_block_find(name, &b);
+        if (index >= 0 && sfx_block_in_area((uint32_t)index)) {
+            const int loaded = sfx_preload_block(b.first, b.count);
+            if (loaded > 0 && result <= 0) result = loaded;
+        }
+    }
     preload_vehicle_blocks();
     return result;
 }
