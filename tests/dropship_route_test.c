@@ -155,7 +155,7 @@ static void event_hook_fn(campaign_t *c, const campaign_event_t *e) {
         if (is_ship && vis && !vis->teleport) vis->teleport = vticks;
     } else if (op == CAMP_VEH_HOVER) vehicle_set_hover(&vs, vi, e->arg != 0);
     else if (op == CAMP_VEH_RECORDING) {
-        int ticks = vi >= 0 ? vehicle_record_play(&vs, &defs, vi, (int)e->arg, (int)e->value) : 0;
+        int ticks = vi >= 0 ? vehicle_record_play(&vs, &defs, vi, (int)e->arg, (int)((uint32_t)e->value & 3u))   /* value = mode + 4 x head start (campaign.c) */ : 0;
         CHECK(vi < 0 || ticks > 0);                                                    /* every recording the scripts play has a baked path */
         if (is_ship && sh) {
             if (!sh->first_rec) sh->first_rec = vticks;

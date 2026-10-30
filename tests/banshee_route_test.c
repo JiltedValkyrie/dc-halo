@@ -166,7 +166,7 @@ static void event_hook_fn(campaign_t *c, const campaign_event_t *e) {
         b->pilot_spawn = vs.v[vi].rider_spawn[vs.v[vi].pilot_seat] - 1;
         CHECK(vs.v[vi].pilot == VEH_PILOT_SEATED && vehicle_rider_count(&vs.v[vi]) == 1);
     } else if (op == CAMP_VEH_RECORDING) {
-        int ticks = vehicle_record_play(&vs, &defs, vi, (int)e->arg, (int)e->value);
+        int ticks = vehicle_record_play(&vs, &defs, vi, (int)e->arg, (int)((uint32_t)e->value & 3u))   /* value = mode + 4 x head start (campaign.c) */;
         CHECK(ticks > 0);                                                                /* every flight the scripts start has a baked path */
         if (b->plays < 8) { b->play[b->plays].recording = (int)e->arg; b->play[b->plays].mode = (int)e->value; b->play[b->plays].ticks = ticks; b->play[b->plays].at = vticks; b->plays++; }
     }

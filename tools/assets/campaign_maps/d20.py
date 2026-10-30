@@ -31,7 +31,11 @@ D20_SCENE_VM = ("switch_bsp", "object_teleport", "wake", "object_create", "objec
 CINEMATIC_SCENES = (("insertion", "cutscene_insertion", {"vm": D20_SCENE_VM, "movie_at": "cinematic_start"}),
                     ("captain", "cutscene_captain", {"vm": D20_SCENE_VM, "movie_at": "cinematic_start"}),
                     ("lift", "cutscene_lift", {"vm": D20_SCENE_VM, "movie_at": "cinematic_start"}),
-                    ("fall", "cutscene_fall", {"vm": D20_SCENE_VM, "movie_at": "cinematic_start"}))
+                    ("fall", "cutscene_fall", {"vm": D20_SCENE_VM, "movie_at": "cinematic_start"}),
+                    # the ending (2026-10-30, the census of in-level cutscenes neither compiled nor baked): enc7_2 calls cinematic_outro with no skip window, then game_won;
+                    # the outro places outro_cov (the Banshees of outro_banshees fly past the camera) and shows outro_1 / outro_2
+                    ("outro", "cinematic_outro", {"vm": D20_SCENE_VM, "movie_at": "cinematic_start"}))
+CINEMATIC_WAKE_INLINE = ("outro_banshees",)
 strict_starts = False
 SCOPE = "Dreamcast gameplay adaptation of d20 through the generic compiler (disc 2 bring-up); unsupported operations are skipped and logged, not complete HSC emulation"
 LIMITATIONS = [
