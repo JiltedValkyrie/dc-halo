@@ -1125,9 +1125,13 @@ static int squad_selected(const ai_squad_t *sq, uint32_t q, uint32_t kind, uint3
 
 /* Whether the actor of a unit never goes dormant: encounter->force_active (actors.c:3975) or squad->disable_dormant (encounters.c:776 sets dormant_desire FALSE, which the actor update
  * treats as force_active does, actors.c:3978; the port wakes the actor in gameplay.c for either). */
+#define ENCOUNTER_REMAIN_ACTIVE_TIME 150   /* encounters.c:334 */
 static int unit_force_active(const ai_state_t *s, const ai_unit_t *u) {
     if (u->encounter >= CAMPAIGN_MAX_ENCOUNTERS) return 0;
     const ai_encounter_state_t *e = &s->encounter[u->encounter];
+    /* ai_link_activation: an encounter that is not active itself stays active while a linked one is (encounters.c:4131-4146: link_encounter->remain_active_timer > 0) */
+    for (unsigned k = 0; k < 3 && e->link[k]; k++)
+        if (e->link[k] - 1u < CAMPAIGN_MAX_ENCOUNTERS && s->encounter[e->link[k] - 1u].pvs_until > s->tick) return 1;
     return e->force_active || (u->squad < 64u && ((e->dormant_off[u->squad >> 5] >> (u->squad & 31u)) & 1u));
 }
 
@@ -1245,6 +1249,15 @@ void ai_op(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g
             if (extra) s->encounter[enc].maneuver_off &= (uint8_t)~bits; else s->encounter[enc].maneuver_off |= bits;
         }
         return;
+    case AI_OP_LINK_ACTIVATION: {   /* ai_scripting_link_activation (ai_script.c:3732) -> encounter_link_activation (encounters.c:1418): add the link once, at most 3 per encounter */
+        const uint32_t e = a & 0xffffu, l = extra & 0xffffu;
+        if (e >= d->encounter_count || e >= CAMPAIGN_MAX_ENCOUNTERS || l >= d->encounter_count || l >= CAMPAIGN_MAX_ENCOUNTERS) return;
+        ai_encounter_state_t *st = &s->encounter[e];
+        unsigned k = 0;
+        while (k < 3 && st->link[k] && st->link[k] != l + 1u) k++;
+        if (k < 3) st->link[k] = (uint16_t)(l + 1u);
+        return;
+    }
     case AI_OP_FOLLOW_DISTANCE: {   /* ai_scripting_follow_distance (ai_script.c:1508): encounter->follow_target_distance = distance, the float bits in extra (ai_script.c:1521) */
         const uint32_t e = a & 0xffffu;
         if (e < d->encounter_count && e < CAMPAIGN_MAX_ENCOUNTERS) memcpy(&s->encounter[e].follow_distance, &extra, sizeof(float));
@@ -1344,11 +1357,14 @@ void ai_land(const ai_state_t *s, campaign_t *c, gameplay_t *g, uint32_t ref, ui
     }
 }
 
-void ai_teleport(const ai_state_t *s, campaign_t *c, gameplay_t *g, uint32_t ref, uint32_t flag) {
-    if (flag >= c->point_count) return;
+void ai_teleport(const ai_state_t *s, campaign_t *c, gameplay_t *g, uint32_t ref, uint32_t flag_word) {
+    /* flag_word: the cutscene flag in the low 16 bits; the high 16 bits are (n + 1) for `(list_get (ai_actors ref) n)` (hs_object_teleport of that one unit), 0 for every unit of the reference */
+    const uint32_t flag = flag_word & 0xffffu;
+    const int only = (flag_word >> 16) ? campaign_nth_living_spawn(c, ref, (flag_word >> 16) - 1u) : -1;
+    if (flag >= c->point_count || ((flag_word >> 16) && only < 0)) return;
     const campaign_point_t *p = &c->points[flag];
     for (uint32_t i = 0; i < c->spawn_count && i < s->rows; i++) {
-        if (!campaign_spawn_alive(c, i) || !member_of(s, c, i, ref)) continue;
+        if (only >= 0 ? (uint32_t)only != i : (!campaign_spawn_alive(c, i) || !member_of(s, c, i, ref))) continue;
         memcpy(c->spawns[i].pos, p->pos, sizeof(p->pos)); c->spawns[i].yaw = p->yaw; c->landing[i] = 0;
         gameplay_actor_t *a = actor_of(g, i);
         if (a) { memcpy(a->pos, p->pos, sizeof(p->pos)); a->yaw = p->yaw; memset(a->vel, 0, sizeof(a->vel)); }
@@ -1672,6 +1688,7 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
         if (a->state == GP_DEAD) { a->goal_valid = 0; continue; }
         a->ai_flags &= GP_AI_SEATED;   /* the seat belongs to the vehicle table (level.c), not to the squad logic */
         mirror_flags(u, a);
+        if (!a->dormant_desire && u->encounter < CAMPAIGN_MAX_ENCOUNTERS) s->encounter[u->encounter].pvs_until = s->tick + ENCOUNTER_REMAIN_ACTIVE_TIME;   /* in the players' PVS: the encounter is active (encounters.c:4120-4123) */
         if (unit_force_active(s, u)) a->ai_flags |= GP_AI_FORCE_ACTIVE;
         a->ai_flags |= unit_senses(s, u);   /* ai_set_blind / ai_set_deaf of the unit's encounter */
         if (a->ai_flags & GP_AI_SEATED) { a->goal_valid = 0; continue; }   /* a rider takes no orders: no command list, no firing position, no chase (units.c unit_enter_seat) */

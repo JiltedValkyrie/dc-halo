@@ -1,0 +1,45 @@
+# Boot checklist, b2 image
+
+One page: what to look at per map, and the serial lines to capture. Source: the "Unverified" lines of [docs/b10block.md](../b10block.md). Nothing here has been booted yet. Capture the whole serial log of every map, then search it for the lines named below.
+
+## Every map (search the log for these)
+
+| Line | Means |
+|---|---|
+| `Campaign failure:` / `Actor model unavailable:` | a package or model failed to load: send the line |
+| `Player body: RAM ... largest block ...` | wanted on a30, b30, b40. `Player body unavailable (RAM` or `HEAPFRAG body placeholder` = bad |
+| `AUDIO:` failure lines | any is a miss (disc 2 maps especially) |
+| `Vehicle: no baked path for recording` | a recorded vehicle ride has no path (b40: recording 19 must NOT show) |
+| `XFAR: n cross-quads` | wanted on b30, b40, c10, c40, d20 |
+| `DEVFX: n device effect sounds (m NOT resident), k of 5 HUD sounds not resident, ...` | b40 doors and Chief HUD sounds were silent before; this line says why. Send it in full |
+| `Chunk visibility: n cells (3.0 wu) for m chunks` | prints on a50, a30, b40, d20, d40 only (c40 draws everything) |
+| the 27,152 B persistent heap chunk | VERBOSE heap rows, any map: send the row |
+
+## Per map
+
+- **a10:** nothing new except the cutscenes must look exactly as before the lens flares (no flares in cinema).
+- **a30:** bridge at a distance and in the bridge cutscene (distant pieces). Holo controls animate. Chunk visibility on the river and outdoors: turn SHOW HIDDEN WALLS (TOOLS) on and off, no wall may pop in at the edge of a view.
+- **a50:** lag in the long exterior corridor (frame time with SHOW HIDDEN WALLS on and off). Brig doors open, the rescue scene plays with Keyes' lines, START skips it, Keyes follows. If Keyes dies: the level reverts about 3 s after the loss, no checkpoint loop. Spotlight glow size and fade.
+- **b30:** Chief visible (player body line above). No missing walls.
+- **b40:** opening plays (insertion, gah, sleepers shots), then the ride from the Pelican's position, drop-off. Door sounds and Chief HUD sounds: see the DEVFX line. Fall down the lift shaft pit: death. Chunk visibility as a30.
+- **c10:** x50 scene plays with its dialogue and eased camera, chapter titles show.
+- **c20:** opening and ending scenes play with their dialogue.
+- **c40:** extraction plays with its lines, START skips it, the chain continues. Warthog headlight spot at night.
+- **c40 / d20 Banshee:** fly the Banshee (throttle and look); leaving it mid-air makes it fall; a destroyed one can be boarded again. The feel is unverified.
+- **d20:** ending: Banshee seat gates, `game_won`. Outro Banshee scene. Chunk visibility as a30.
+- **d40:** opening, bridge, time-up scenes play with dialogue. Watch the bridge for Flood or sentinels standing out of place. Chunk visibility as a30.
+- **Disc 2 maps (c10, c20, c40, d20, d40):** voices, lip sync, mission lines, music.
+
+## Gameplay (any campaign map)
+
+- Over shield: pick up, bar goes past full and decays. Camo: enemies stop seeing the player.
+- Pickup sounds for health, over shield, camo.
+- Grenades drop from dead Covenant that carried them.
+- Doors and elevators: quiet at distance, loud when close (0.9 to 5 wu for doors).
+- Plasma pistol / rifle: overheat sound, dead battery clicks empty.
+- Lens flares on lamps (size and brightness), none in cutscenes.
+- Falling from a height hurts like Halo CE (about 4.4 to 6.2 wu/s starts to hurt).
+
+## Send back
+
+The serial log of each map, a note per item that looked wrong (map, where, what), and the frame rate on a50 with SHOW HIDDEN WALLS on and off.

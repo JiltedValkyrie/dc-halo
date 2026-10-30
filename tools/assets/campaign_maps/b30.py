@@ -66,7 +66,11 @@ LIMITATIONS = [
 # Chief kicks a rock from the ledge, the b30ledge custom animation, the rock_kick scenery animation, recording 30 of the chief with the rifle in his hand), is a baked locked scene (no
 # cinematic_skip_start around it in the retail scripts); the campaign VM runs the BSP switch, the players' teleports, the music wake, the AI switch, the scene globals and the save around it.
 B30_SCENE_VM = ("switch_bsp", "object_teleport", "wake", "set", "game_save", "game_save_no_timeout", "ai", "player_enable_input", "object_create", "object_create_anew", "object_destroy")
-CINEMATIC_SCENES = (("ledge", "cutscene_ledge", {"vm": B30_SCENE_VM, "movie_at": "cinematic_start"}),)
+# 2026-10-30 (her standing order: every cutscene): the extraction cutscene after the player boards extraction_pelican (obj_shafta_goal: `(if (cinematic_skip_start) (cutscene_extraction_exit))`,
+# then game_won). Its Pelican chain, dust / falling box scenery teleports and the camera are the movie (before: VM-compiled with 24 skipped scenery teleports and no cast).
+SKIPPABLE_BODIES = ("cutscene_extraction_exit",)
+CINEMATIC_SCENES = (("ledge", "cutscene_ledge", {"vm": B30_SCENE_VM, "movie_at": "cinematic_start"}),
+                    ("extraction_exit", "cutscene_extraction_exit", {"skippable": True, "vm": B30_SCENE_VM, "movie_at": "cinematic_start", "precreated": {"extraction_pelican": 10}}))
 
 
 def bsp_names(pack, scn):

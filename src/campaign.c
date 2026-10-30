@@ -373,7 +373,7 @@ static int validate_expression(const campaign_t *c, uint32_t start, uint32_t cou
         if ((p->op == CAMP_P_VEH_SEAT_TEST || p->op == CAMP_P_VEH_IN_VOLUME || p->op == CAMP_P_VEH_REC_TIME || p->op == CAMP_P_VEH_GOING) && (p->arg >= CAMPAIGN_MAX_OBJECTS || !(p->value >= 0.0f) || p->value >= 16777216.0f)) return 0;
         if (p->op == CAMP_P_VEH_IN_VOLUME && ((uint32_t)p->value>>1) >= c->volume_count) return 0;
         if (p->op == CAMP_P_VEH_SEAT_TEST && ((uint32_t)p->value >> 16) > 0) return 0;   /* the only unit list is the players */
-        if (p->op == CAMP_P_DEVICE && p->arg >= CAMPAIGN_MAX_OBJECTS) return 0;
+        if ((p->op == CAMP_P_DEVICE || p->op == CAMP_P_DEVICE_POWER) && p->arg >= CAMPAIGN_MAX_OBJECTS) return 0;
         if (p->op == CAMP_P_NOT) { if (depth<1) return 0; }
         else if ((p->op >= CAMP_P_AND && p->op <= CAMP_P_MAX) || p->op == CAMP_P_RANDOM_RANGE || p->op == CAMP_P_RANDOM_INT || p->op == CAMP_P_DIV) {
             if (depth<2) return 0;
@@ -466,6 +466,7 @@ static float evaluate(campaign_t *c, uint32_t start, uint32_t count) {
             case CAMP_P_VEH_REC_TIME: a=c->vehicle_query ? (float)c->vehicle_query(c->vehicle_user,CAMP_VQ_REC_TIME,p->arg,0,NULL) : 0.0f; break;
             case CAMP_P_VEH_GOING: a=c->vehicle_query ? (float)c->vehicle_query(c->vehicle_user,CAMP_VQ_GOING,p->arg,0,NULL) : 0.0f; break;   /* ai_going_to_vehicle: 0 with no vehicle table or no such vehicle */
             case CAMP_P_DEVICE: a=c->state.door_position[p->arg]; break;
+            case CAMP_P_DEVICE_POWER: a=c->state.door_power[p->arg]; break;
             case CAMP_P_DIFFICULTY: a=(float)c->state.difficulty; break;
             case CAMP_P_SOUND_TIME: {
                 unsigned slot;
@@ -558,7 +559,7 @@ static int validate(campaign_t *c) {
                 if (in->a==CAMP_SCREEN && (in->c>CAMP_SCREEN_FLASH || (in->c!=CAMP_SCREEN_FLASH && in->b>65535u) || (in->c==CAMP_SCREEN_TITLE && in->value>=8192.0f) || in->value<0.0f || in->value>16777215.0f)) return 0;
                 if (in->a==CAMP_CONVERSATION && (in->b>=CAMPAIGN_MAX_CONVERSATIONS || in->c>1)) return 0;
                 if (in->a==CAMP_AI && (!(in->value>=0.0f) || in->value>=32.0f)) return 0;
-                if (in->a==CAMP_AI && (in->value==(float)CAMP_AI_OP_LAND || in->value==(float)CAMP_AI_OP_TELEPORT) && in->c>=c->point_count) return 0;   /* the landing / teleport flag must exist */
+                if (in->a==CAMP_AI && (in->value==(float)CAMP_AI_OP_LAND || in->value==(float)CAMP_AI_OP_TELEPORT) && (in->value==(float)CAMP_AI_OP_TELEPORT ? (in->c&0xffffu) : in->c)>=c->point_count) return 0;   /* the landing / teleport flag must exist (a teleport's high 16 bits are the unit index + 1, ai_teleport) */
                 if (in->a==CAMP_OBJECT && (in->b>=CAMPAIGN_MAX_OBJECTS || in->c>CAMP_OBJECT_DESTROY)) return 0;
                 if (in->a==CAMP_CHOREO && (in->b>=CAMPAIGN_MAX_OBJECTS || in->c>CAMP_CHOREO_PLAYER_ENTER)) return 0;
                 if (in->a==CAMP_VEHICLE) {   /* aux = op | name << 8; value = hash | (n + 1) << 16 (an integer below 2^24) */

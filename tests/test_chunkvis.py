@@ -226,7 +226,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("chunkvis_load(&chunk_vis, path, counts[2])", LEVEL)   # the BSP's own chunk count: a table for another build is rejected
         self.assertIn("chunkvis_free(&chunk_vis);", LEVEL)
         self.assertIn("if (chunk_vis_validated(name) && chunkvis_load(", LEVEL)
-        self.assertIn('static const char *const ok[] = { "a50_exterior" };', LEVEL)   # only the BSPs validated on real data
+        self.assertIn('static const char *const ok[] = { "a50_exterior", "d20_exterior", "d40g", "a30_b", "b40_b" };', LEVEL)   # only the BSPs validated on real data
 
     def test_the_toggle_is_a_session_only_tools_row(self):
         menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")

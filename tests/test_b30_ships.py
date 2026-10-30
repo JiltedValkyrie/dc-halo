@@ -41,6 +41,9 @@ SCRIPT_RECORDINGS = {
 }
 
 
+MOVIE_RECORDINGS = (("extraction_pelican", 20), ("extraction_pelican_2", 22))   # played by the baked scene extraction_exit (campaign_maps/b30.py), not by the campaign VM
+
+
 class ModuleTests(unittest.TestCase):
     def test_the_module_declares_the_ships(self):
         m = campaign_maps.load("b30")
@@ -134,6 +137,9 @@ class BuiltAssetsTests(unittest.TestCase):
         for per in SCRIPT_RECORDINGS.values():
             for obj, recs in per.items():
                 want.setdefault(self.index[obj], set()).update(recs)
+        for obj, rec in MOVIE_RECORDINGS:   # 2026-10-30: cutscene_extraction_exit is a baked scene (cinematic_vpaths.bin); the VM no longer plays its two recordings
+            want[self.index[obj]].discard(rec)
+            if not want[self.index[obj]]: del want[self.index[obj]]
         self.assertEqual(want, played)
 
     def test_the_skip_census_lost_every_ship_op(self):
@@ -143,10 +149,10 @@ class BuiltAssetsTests(unittest.TestCase):
         for op in ("vehicle_hover", "recording_play_and_delete", "recording_play_and_hover", "recording_time", "vehicle_test_seat_list", "unit_set_enterable_by_player", "ai_go_to_vehicle",
                    "ai_going_to_vehicle", "vehicle_unload", "camera_set_relative"):
             self.assertNotIn(op, ops, op)
-        # object_teleport left: the falling boxes (7), the dust emitters (16) and four bipeds; recording_play left: the ledge cutscene's biped
+        # object_teleport left: one (the extraction Pelican's own flag, obj_shafta_goal; its movie start is the scene's `precreated`); the falling boxes and dust are the baked extraction_exit scene's
         skipped = {(row["script"], row["op"]): row["count"] for row in report["audit"]["skipped"]}
         self.assertNotIn(("flavor_cutscene_ledge", "recording_play"), skipped)   # the ledge cutscene is a baked scene (2026-10-30)
-        self.assertEqual(25, sum(row["count"] for row in report["audit"]["skipped"] if row["op"] == "object_teleport"))
+        self.assertEqual(1, sum(row["count"] for row in report["audit"]["skipped"] if row["op"] == "object_teleport"))
         self.assertEqual([], report["audit"]["gated_waits"])
 
     # ---- the BSP a ship flies in (campaign_maps/b30.py "No SHIP_EXTRA_BSPS"): b30a, never b30b ----
