@@ -338,6 +338,20 @@ def load_play_tags(path):
     return exclude, {int(t) for t in data.get("resident", [])}
 
 
+def share_tags(play, name, entries, bsps):
+    """A tag lives in ONE block (add_block). Two exporters can name the same looping sound (an ambient scenery emitter and a vehicle's engine loop: c40 tag 717
+    in ambl9 and vehl2), so a tag of this block that an earlier block already holds is dropped from this one and the earlier block's areas grow to the union of
+    both (bsps None = every area stays None), which loads the sound wherever either exporter needs it. -> the entries left (maybe none)."""
+    keep = []
+    for e in entries:
+        holder = next((blk for blk in play.blocks if any(x["tag"] == e["tag"] for x in play.entries[blk["first"]:blk["first"] + blk["count"]])), None)
+        if holder is None:
+            keep.append(e)
+        elif holder["bsps"] is not None:
+            holder["bsps"] = None if bsps is None else sorted(set(holder["bsps"]) | set(bsps))
+    return keep
+
+
 def load_play_blocks(path, base, by_tag, sfx_bin, play):
     """Add the blocks of play_blocks.json to `play`. Entry forms (see the module docstring): {"tag", "max_perms"?} takes the
     tag's entries from the sfx pak, {"tag", "file", "offset", "size", "rate", "channels", "samples", "loop"?} reads raw data
@@ -362,7 +376,9 @@ def load_play_blocks(path, base, by_tag, sfx_bin, play):
                     out.append(dict(tag=e["tag"], data=sfx_bin[r["offset"]:r["offset"] + r["size"]], rate=r["rate"],
                                     channels=r["channels"], samples=r["samples"], sound=r.get("sound"), perm=r.get("perm", 0),
                                     gain=r.get("gain", 1.0), loop=e.get("loop", False), meta=r))
-        play.add_block(b["name"], out, b.get("bsps"))
+        out = share_tags(play, b["name"], out, b.get("bsps"))
+        if out:
+            play.add_block(b["name"], out, b.get("bsps"))
 
 
 def split_tags(glob, script, per_bsp, exclude=frozenset()):

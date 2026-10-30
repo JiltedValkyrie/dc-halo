@@ -63,7 +63,7 @@ class PlayerDeathWiring(unittest.TestCase):
         window = loop[:3400]   # the FIREFIGHT tick block (firefight_tick, leave, retry) sits between campaign_step and campaign_events
         self.assertIn("PROFILE_JOB(FP_SCRIPT, campaign_step(dt,cam))", window)
         self.assertIn("PROFILE_JOB(FP_SCRIPT, transition=campaign_events(dt))", window)
-        self.assertIn("if(!gameplay.player.dead) autosave_frame(dt);", window)
+        self.assertIn("if(!gameplay.player.dead && !map_lost) autosave_frame(dt);", window)
         # campaign_step is no longer in an else branch of the death test
         before = window[:window.index("campaign_step(dt,cam)")]
         self.assertNotRegex(before.rstrip()[-40:], r"else\s*\{$")

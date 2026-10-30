@@ -345,5 +345,40 @@ class ScenerySoundEmitters(unittest.TestCase):
         self.assertIn('for p in scn["scenery"]:', src)
         self.assertIn('if p["not placed"] & 1 or not 0 <= k < len(scenery_palette) or not scenery_palette[k]:', src)
 
+class SharedLoopTag(unittest.TestCase):
+    """c40 wave-2 rebake: tag 717 was in the ambient block ambl9 AND the vehicle loop block vehl2 (add_block: a tag lives in one block)."""
+
+    def entry(self, tag):
+        return dict(tag=tag, data=b"\0" * 32, rate=22050, channels=1, samples=100, loop=True)
+
+    def test_a_tag_in_two_blocks_goes_to_the_first_with_both_areas(self):
+        import sfx_areas as sa
+        play = sa.PlayGroup()
+        play.add_block("ambl9", [self.entry(717)], ["c40_b3", "c40_b5"])
+        left = sa.share_tags(play, "vehl2", [self.entry(5), self.entry(717)], ["c40_a", "c40_b"])
+        self.assertEqual([e["tag"] for e in left], [5])
+        self.assertEqual(play.blocks[0]["bsps"], ["c40_a", "c40_b", "c40_b3", "c40_b5"])
+        play.add_block("vehl2", left, ["c40_a", "c40_b"])   # no longer raises
+        play2 = sa.PlayGroup()
+        play2.add_block("everywhere", [self.entry(7)], None)
+        self.assertEqual(sa.share_tags(play2, "x", [self.entry(7)], ["a"]), [])
+        self.assertIsNone(play2.blocks[0]["bsps"])
+
+    @unittest.skipUnless((ROOT / "assets_build/c40/sfx/play_blocks_vehsfx.json").exists(), "c40 sfx not built")
+    def test_the_real_c40_plan_loads(self):
+        import sfx_areas as sa
+        base = ROOT / "assets_build/c40"
+        play = sa.PlayGroup()
+        seen = set()
+        for f in sa.play_side_files(base / "sfx", "play_blocks"):
+            for b in json.loads(f.read_text(encoding="utf-8")).get("blocks", []):
+                kept = sa.share_tags(play, b["name"], [dict(self.entry(e["tag"]), loop=e.get("loop", False)) for e in b["entries"]], b.get("bsps"))
+                seen |= {e["tag"] for e in kept}
+                if kept:
+                    play.add_block(b["name"], kept, b.get("bsps"))
+        self.assertIn(717, play.tags)
+        self.assertEqual(sum(1 for e in play.entries if e["tag"] == 717), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

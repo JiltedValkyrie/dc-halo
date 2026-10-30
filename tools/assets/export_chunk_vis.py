@@ -360,7 +360,7 @@ def bake_bsp(bsp, cell=None, log=print):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--map", required=True)
+    ap.add_argument("--map", default="a10")
     ap.add_argument("--bsp", help="one BSP (default: every BSP of the map)")
     ap.add_argument("--assets", type=Path, help="asset root (default assets_build/<map>)")
     ap.add_argument("--out", type=Path, help="directory for the .vis files (default <assets>/bsp)")
