@@ -1616,6 +1616,16 @@ class Compiler:
         self.aim, self.recording_live, self.aim_tracks = {}, {}, {}   # aiming vector at the end of the last baked track; unit -> (recording, start tick, start aim)
         self.approximations, self.visited, self.peak = Counter(), set(), 0
         self.game_skips, self.stop_origin = [], {}
+        for object_name, flag_index in options.get("precreated", {}).items():
+            # DEPARTURE-FREE seeding: an object the campaign VM made and teleported BEFORE the skippable body starts (b30 obj_shafta_goal: object_create, object_teleport 12:10 and the hover
+            # recording of extraction_pelican, then `(if (cinematic_skip_start) (cutscene_extraction_exit))`). The scene replays it from the same flag, as the body would find it.
+            index = next(i for i, row in enumerate(self.inventory["object names"]) if row["name"] == object_name)
+            flag = self.inventory["cutscene flags"][flag_index]
+            self.create(index)
+            self.emit(MOVE, index, values=[*flag["position"], *flag["facing"], 0.0])
+            if index in self.active:
+                self.active[index][:6] = [*flag["position"], *flag["facing"], 0.0]
+            self.teleported[index] = (tuple(flag["position"]), tuple(flag["facing"]))
         if "tail" in options:
             self.handover(script, options["tail"], options["player_camera"])
         else:

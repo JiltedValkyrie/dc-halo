@@ -208,7 +208,8 @@ enum { CAMP_P_CONST, CAMP_P_GLOBAL, CAMP_P_VOLUME, CAMP_P_BSP, CAMP_P_LIVING,
 #define CAMP_P_HUD_TIMER (CAMP_P_NONSWARM + 2)   /* hud_get_timer_ticks (hud_messaging.c:808 scripted_hud_get_timer_ticks): campaign_hud_timer_ticks */
 #define CAMP_P_OBJ_HEALTH (CAMP_P_NONSWARM + 3)      /* unit_get_health of a named biped (its spawn row) or a named vehicle (the level answers, CAMP_VQ_HEALTH): arg the object name; -1 when the object does not exist (unit_scripting_get_health, unit_scripting_commands.c:171) */
 #define CAMP_P_PLAYER_HEALTH (CAMP_P_NONSWARM + 4)   /* unit_get_health of the player: campaign_t.player_health, 0..1, 0 when dead; set by the level each frame */
-#define CAMP_P_LAST CAMP_P_PLAYER_HEALTH
+#define CAMP_P_DEVICE_POWER (CAMP_P_NONSWARM + 5)    /* device_get_power (OpenCE hs device_get_power: the device's power): arg the machine / control's object name; campaign_t.state.door_power, which the level writes back from the device every frame */
+#define CAMP_P_LAST CAMP_P_DEVICE_POWER
 #define CAMP_P_DIV (CAMP_P_NONSWARM + 1)   /* binary `/` (hs_runtime.c:2286 *result = *result/argument: the float quotient, as written; d20's enc1_5_spawner); appended after the enum so the
                                           * older values never move */
 

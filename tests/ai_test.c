@@ -1161,6 +1161,28 @@ int main(int argc, char **argv) {
         CHECK(!game.actors[0].dormant && game.actors[0].goal_valid);
     }
 
+    {   /* ai_link_activation (ai_script.c:3732, encounters.c:1418 / :4131-4146): an encounter stays active while a linked one is, for ENCOUNTER_REMAIN_ACTIVE_TIME (150) ticks */
+        setup();
+        ai_reset(&state, &campaign, &d);
+        ai_op(&state, &d, &campaign, &game, AI_OP_LINK_ACTIVATION, 0x00000000u, 0, 0x00000001u);   /* encounter 0 follows encounter 1's activity */
+        ai_op(&state, &d, &campaign, &game, AI_OP_LINK_ACTIVATION, 0x00000000u, 0, 0x00000001u);   /* the same link twice is one */
+        CHECK(state.encounter[0].link[0] == 2 && state.encounter[0].link[1] == 0);
+        for (int k = 0; k < 4; k++) game.actors[k].dormant_desire = 1;                              /* encounter 0 wants to sleep: out of the PVS */
+        game.actors[4].dormant_desire = 1;
+        ai_update(&state, &d, &campaign, &game, NULL);
+        CHECK(!(game.actors[0].ai_flags & GP_AI_FORCE_ACTIVE));                                     /* nobody is in the PVS: asleep as before */
+        game.actors[4].dormant_desire = 0;                                                          /* encounter 1 is in the players' PVS */
+        ai_update(&state, &d, &campaign, &game, NULL);
+        CHECK(state.encounter[1].pvs_until > state.tick);
+        ai_update(&state, &d, &campaign, &game, NULL);
+        CHECK((game.actors[0].ai_flags & GP_AI_FORCE_ACTIVE) && !(game.actors[4].ai_flags & GP_AI_FORCE_ACTIVE));   /* the linked encounter wakes encounter 0, not itself */
+        game.actors[4].dormant_desire = 1;                                                          /* encounter 1 leaves the PVS */
+        for (int k = 0; k < 100; k++) ai_update(&state, &d, &campaign, &game, NULL);
+        CHECK(game.actors[0].ai_flags & GP_AI_FORCE_ACTIVE);                                        /* still inside the 150 tick window */
+        for (int k = 0; k < 60; k++) ai_update(&state, &d, &campaign, &game, NULL);
+        CHECK(!(game.actors[0].ai_flags & GP_AI_FORCE_ACTIVE));                                     /* the window is over: it may sleep */
+    }
+
     {   /* work item J2a: ai_status (ai_script.c:2988 / :4578), the named biped reference, ai_automatic_migration_target and the follow rule (encounters.c:3594), ai_renew, ai_allow_dormant */
         setup();
         ai_reset(&state, &campaign, &d);

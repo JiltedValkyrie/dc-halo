@@ -581,7 +581,17 @@ class HostRuntimeTests(unittest.TestCase):
             blob = path.read_bytes()
             self.assertEqual(b"DCDX", blob[:4])
             count, = struct.unpack_from("<I", blob, 4)
-            self.assertEqual(8 + count * 48, len(blob))
+            rows_end = 8 + count * 48
+            if len(blob) > rows_end:                                                             # the optional 'DDST' trailer: per-tag device sound distances (min, max)
+                self.assertEqual(b"DDST", blob[rows_end:rows_end + 4])
+                dn, = struct.unpack_from("<I", blob, rows_end + 4)
+                self.assertEqual(rows_end + 8 + dn * 12, len(blob))
+                for i in range(dn):
+                    _tag, dmin, dmax = struct.unpack_from("<Iff", blob, rows_end + 8 + 12 * i)
+                    self.assertGreater(dmin, 0.0)
+                    self.assertGreaterEqual(dmax, dmin)
+            else:
+                self.assertEqual(rows_end, len(blob))
             pkg = cc.read_package(ROOT / "assets_build" / name / "campaign" / f"{name}.dccp")
             names = {row[0] for row in pkg["doors"]}
             rows = [struct.unpack_from("<12I", blob, 8 + 48 * i) for i in range(count)]

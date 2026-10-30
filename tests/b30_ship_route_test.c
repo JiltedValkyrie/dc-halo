@@ -554,12 +554,12 @@ int main(int argc, char **argv) {
             CHECK(vehicle_enter(&vs, &defs, pel, lf, 0));                                           /* the player walks up and takes p-riderlf */
         }
         for (unsigned f = 0; f < 6000 && !win_seen; f += 30) frames(&c, 30);
-        const int rec[] = { 19, 20 }, mode[] = { 0, 0 }, rec2[] = { 22 }, mode2[] = { 0 };
-        check_chain("  extraction_pelican (flag 10)", &before, &ships[ext], rec, mode, 2, 0, 1);
-        check_chain("  extraction_pelican_2 (flag 21)", &before2, &ships[ext2], rec2, mode2, 1, 0, 1);
+        /* 2026-10-30: cutscene_extraction_exit is a baked scene (campaign_maps/b30.py CINEMATIC_SCENES, cinematic_vpaths.bin): the movie flies recordings 20 and 22, the VM only 19 */
+        const int rec[] = { 19 }, mode[] = { 0 };
+        check_chain("  extraction_pelican (flag 10)", &before, &ships[ext], rec, mode, 1, 0, 1);
+        check_chain("  extraction_pelican_2 (flag 21)", &before2, &ships[ext2], NULL, NULL, 0, 0, 1);
         CHECK(win_seen);                                                                            /* game_won */
-        CHECK(ships[ext].rec_riders[before.rec_n + 1] >= 1);                                       /* the player was aboard when the Pelican took off */
-        CHECK(camera_relative >= 2);                                                                /* camera_set_relative @extraction_pelican: 13:19 at once, 13:20 over 240 ticks (jumps, see CAMERA_RELATIVE_JUMP) */
+        /* the player's boarding is the wait's release (instruction_waits_on above); the take-off recording is the scene's now, so there is no later VM recording to count riders on */
         printf("  game_won %d after the cutscene; player seat %d; camera_set_relative events %u\n", win_seen, pel >= 0 ? vehicle_player_seat(&vs.v[pel]) : -9, camera_relative);
     }
 

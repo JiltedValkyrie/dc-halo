@@ -37,7 +37,7 @@ PRED = {n: i for i, n in enumerate(("const", "global", "volume", "bsp", "living"
                                  "not", "and", "or", "=", "!=", "<", "<=", ">", ">=", "+", "-", "*", "max", "strength", "sound_time",
                                  "random_range", "actors_volume", "can_see", "quiet", "action", "grenades", "saving", "cl_status", "shield", "random_int", "conv_status", "look_inverted", "joystick_normal",
                                  "group", "safe_save", "safe_speak", "living_fraction", "game_time",
-                                 "veh_seat_test", "veh_in_volume", "veh_rec_time", "camera_time", "weapon_readied", "night_vision", "veh_going", "reverted", "ai_status", "nonswarm", "/", "hud_timer", "obj_health", "player_health"))}   # nonswarm: CAMP_P_NONSWARM (c40 / d20); /: CAMP_P_DIV; reverted: CAMP_P_REVERTED (work item F); veh_going: CAMP_P_VEH_GOING (work item E); the nine before it: src/campaign.h CAMP_P_GROUP .. CAMP_P_GAME_TIME (P-A4), CAMP_P_VEH_SEAT_TEST, CAMP_P_VEH_IN_VOLUME (P-B5), CAMP_P_VEH_REC_TIME, CAMP_P_CAMERA_TIME (P-C2)
+                                 "veh_seat_test", "veh_in_volume", "veh_rec_time", "camera_time", "weapon_readied", "night_vision", "veh_going", "reverted", "ai_status", "nonswarm", "/", "hud_timer", "obj_health", "player_health", "device_power"))}   # nonswarm: CAMP_P_NONSWARM (c40 / d20); /: CAMP_P_DIV; reverted: CAMP_P_REVERTED (work item F); veh_going: CAMP_P_VEH_GOING (work item E); the nine before it: src/campaign.h CAMP_P_GROUP .. CAMP_P_GAME_TIME (P-A4), CAMP_P_VEH_SEAT_TEST, CAMP_P_VEH_IN_VOLUME (P-B5), CAMP_P_VEH_REC_TIME, CAMP_P_CAMERA_TIME (P-C2)
 WEAPON_KINDS = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifle", "weapons\\plasma pistol\\plasma pistol", "weapons\\plasma rifle\\plasma rifle", "weapons\\sniper rifle\\sniper rifle", "weapons\\shotgun\\shotgun", "weapons\\rocket launcher\\rocket launcher", "weapons\\needler\\needler")   # WPN_* order (src/weapon.h, export_weapons.py ORDER)
 EVENT = {n: i for i, n in enumerate(("movie", "spawn", "erase", "checkpoint", "objective", "equipment",
                                    "teleport", "door", "dialogue", "win", "bsp", "tutorial", "kill", "music",
@@ -154,8 +154,9 @@ AI_OPS = {"ai_magically_see_encounter": 0, "ai_magically_see_players": 1, "ai_tr
           "ai_set_deaf": 26,        # 26: AI_OP_SET_DEAF (ai_script.c:1681 -> encounter_set_deaf)
           "ai_spawn_actor": 27,     # 27: AI_OP_SPAWN_ACTOR (ai_script.c:3013 -> encounters.c:1846 encounter_spawn_actor): one more unit in the squad; the level clones a squad row (c40 / d20)
           "ai_teleport": 28,        # 28: AI_OP_TELEPORT: object_teleport of a named biped (FREE_ACTORS); not an hs function name, emitted only for that case
-          "ai_follow_distance": 29}  # 29: AI_OP_FOLLOW_DISTANCE (ai_script.c:1508): extra = the float bits of the distance in wu (encounter->follow_target_distance)
-AI_REF_ARG2 = {"ai_magically_see_encounter", "ai_try_to_fight", "ai_migrate", "ai_migrate_and_speak"}
+          "ai_follow_distance": 29,
+          "ai_link_activation": 30}  # 30: AI_OP_LINK_ACTIVATION (ai_script.c:3732): extra = the linked encounter's reference  # 29: AI_OP_FOLLOW_DISTANCE (ai_script.c:1508): extra = the float bits of the distance in wu (encounter->follow_target_distance)
+AI_REF_ARG2 = {"ai_magically_see_encounter", "ai_try_to_fight", "ai_migrate", "ai_migrate_and_speak", "ai_link_activation"}
 AI_FLAG_ARG2 = {"ai_braindead", "ai_playfight", "ai_force_active", "ai_maneuver_enable", "ai_automatic_migration_target", "ai_allow_dormant", "ai_set_blind", "ai_set_deaf"}
 THREAD_NAMES = {name for name, _ in THREADS}
 DEVICE_AUX = {"device_set_position": 0, "device_set_power": 1, "device_operates_automatically_set": 2,
@@ -1121,6 +1122,7 @@ class Compiler:
         elif name == "ai_nonswarm_count": self.token("nonswarm", self.nodes[args[0]]["data"])   # ai_script.c:2014: the living units that are not infection forms (CAMP_P_NONSWARM)
         elif name == "ai_strength": self.token("strength", self.nodes[args[0]]["data"])
         elif name == "device_get_position": self.token("device", self.nodes[args[0]]["data"] & 0xffff)
+        elif name == "device_get_power": self.token("device_power", self.nodes[args[0]]["data"] & 0xffff)   # devices.c device_get_power: campaign_t.state.door_power (CAMP_P_DEVICE_POWER)
         elif name == "device_set_position":
             device=self.nodes[args[0]]["data"] & 0xffff
             desired=self.constant(args[1])
@@ -1530,6 +1532,15 @@ class Compiler:
                 flag = self.nodes[args[1]]["data"] & 0xffff
                 if flag >= len(self.inv.get("cutscene flags", [])): raise ValueError(f"{self.owner}: object_teleport to flag {flag} beyond the cutscene flags at {datum}")
                 self.event("ai", CAMP_AI_NAMED | self.named_biped(args[0]), flag, AI_OPS["ai_teleport"])
+                return
+            unit_arg, unit_args, _ = self.parse(args[0])
+            if unit_arg == "list_get" and self.parse(unit_args[0])[0] == "ai_actors" and self.nodes[args[1]]["flags"] & 1:
+                # hs_object_teleport :1037 of `(list_get (ai_actors ref) n)`: that one living unit of the reference to the cutscene flag (AI_OP_TELEPORT, flag | (n + 1) << 16); b30 cutscene_shaftb_goal
+                owner, owner_args, _ = self.parse(unit_args[0])
+                element = int(self.constant(unit_args[1]))
+                flag = self.nodes[args[1]]["data"] & 0xffff
+                if not 0 <= element < 255 or flag >= len(self.inv.get("cutscene flags", [])): raise ValueError(f"{self.owner}: unsupported unit list or flag in object_teleport at {datum}")
+                self.event("ai", self.nodes[self.parse(unit_args[0])[1][0]]["data"], flag | (element + 1) << 16, AI_OPS["ai_teleport"])
                 return
             if self.parse(args[0])[0] == "player1":   # hs_library_external.c hs_object_teleport :1037 does nothing for NONE, and (player1) is NONE in single player (a30's extraction cutscenes)
                 self.note(datum, "Single player: player1 does not exist, hs_object_teleport of NONE does nothing")

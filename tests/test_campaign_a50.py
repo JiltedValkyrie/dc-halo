@@ -141,7 +141,7 @@ class RealA50Tests(unittest.TestCase):
     # (J2b) took the 43 ai_go_to_vehicle with them
     EXPECTED_SKIPS = {
         "custom_animation_list": 25, "object_set_permutation": 16, "custom_animation": 14, "device_one_sided_set": 13, "ai_braindead_by_unit": 7,
-        "object_teleport": 7, "unit_set_seat": 6, "ai_teleport_to_starting_location_if_unsupported": 5, "sound_class_set_gain": 5, "ai_link_activation": 4, "unit_stop_custom_animation": 4,
+        "object_teleport": 7, "unit_set_seat": 6, "ai_teleport_to_starting_location_if_unsupported": 5, "sound_class_set_gain": 5, "unit_stop_custom_animation": 4,
         "units_set_desired_flashlight_state": 4, "ai_allegiance": 3, "camera_set_relative": 3, "object_destroy_containing": 1, "activate_team_nav_point_object": 1,
         "camera_set_dead": 1, "device_group_change_only_once_more_set": 1,   # 2026-10-30: game_win_script's object_destroy_containing compiles (the op no longer needs FREE_ACTORS; mission_area5's still matches a biped); game_lost compiles (a50.py GAME_LOST) and ai_allegiance_broken is a constant 0 (never broken)
         "object_create_anew_containing": 1, "objects_attach": 1, "players_unzoom_all": 1, "recording_kill": 1, "recording_play": 1,
@@ -197,7 +197,7 @@ class RealA50Tests(unittest.TestCase):
         self.assertEqual(self.EXPECTED_SKIPS, folded)
         # 129 = 132 (HEAD) - cutscene_extraction (a baked scene now) - ai_detach of the player (a note now, ai_script.c:1925: the easywins_ai_ops hunk of convert_campaign.py, not in HEAD)
         # - unit_get_health (its one a50 call, game_lost_script's, is a real CAMP_P_OBJ_HEALTH predicate now, not a skip). 134 before MAP_STARTS P7 (the two object_set_facing).
-        self.assertEqual(125, sum(folded.values()))   # 126 before game_win_script's object_destroy_containing compiled (2026-10-30); 129 before the baked rescue (2026-10-30: its skip is gone)
+        self.assertEqual(121, sum(folded.values()))   # 125 before ai_link_activation compiled (2026-10-30); 126 before game_win_script's object_destroy_containing compiled (2026-10-30); 129 before the baked rescue (2026-10-30: its skip is gone)
 
     def track(self, name):
         comp = self.report["compiler"]

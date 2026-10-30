@@ -234,7 +234,7 @@ static chunkvis_t chunk_vis;
 static const uint32_t *chunk_vis_cell;
 /* Only a BSP whose table passed tools vis_validate (independent eyes, every vertex of every culled chunk) on REAL baked data is used; the lead flips this list after each rebake wave (a50_exterior first). The others draw everything. */
 static int chunk_vis_validated(const char *name) {
-    static const char *const ok[] = { "a50_exterior" };
+    static const char *const ok[] = { "a50_exterior", "d20_exterior", "d40g", "a30_b", "b40_b" };   /* c40_c fails: a culled chunk with up to 19 % of its points visible */
     for (unsigned i = 0; i < sizeof(ok) / sizeof(ok[0]); i++) if (!strcmp(name, ok[i])) return 1;
     return 0;
 }

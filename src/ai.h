@@ -114,6 +114,8 @@ typedef struct {
     uint8_t force_active;    /* ai_force_active (ai_script.c:1588 encounter->force_active): its actors never go dormant (PERF_PLAN phase 7) */
     uint32_t dormant_off[2]; /* squads 0..63: squad->disable_dormant (ai_allow_dormant false, ai_script.c:1363) */
     uint32_t auto_flip[2];   /* squads 0..63: the squad's automatic_migration_target differs from its definition bit (ai_automatic_migration_target, ai_script.c:1462) */
+    uint16_t link[3];        /* ai_link_activation (encounters.c:1418 encounter_link_activation): up to 3 linked encounters, encounter + 1, 0 none */
+    int32_t pvs_until;       /* the tick until which the encounter counts as active: an actor of it wanted to be awake (in the players' PVS) at tick - ENCOUNTER_REMAIN_ACTIVE_TIME (150, encounters.c:334) */
     float follow_distance;   /* encounter->follow_target_distance (ai_follow_distance, ai_script.c:1508): the tolerance of the follow migration (encounters.c:3849); 0 unset, 2 wu */
 } ai_encounter_state_t;
 /* J2c: the panic types src/ai.c raises (OpenCE actions.c:264 _actor_panic_*; 4 has no name in the source: J2b's no-cover fallback) and the forced flee
@@ -203,6 +205,7 @@ enum { AI_OP_MAGIC_SEE, AI_OP_MAGIC_SEE_PLAYERS, AI_OP_TRY_FIGHT, AI_OP_TRY_FIGH
                                  * cutscene flag `aux` (ai_teleport); the level calls it, ai_op ignores it */
        AI_OP_FOLLOW_DISTANCE,   /* ai_follow_distance (ai_script.c:1508 -> encounter->follow_target_distance, :1521): extra = the float bits of the distance in wu, stored
                                  * per encounter (a & 0xffff) as ai_encounter_state_t.follow_distance; the follow migration's tolerance (encounters.c:3849) */
+       AI_OP_LINK_ACTIVATION,   /* ai_link_activation (ai_script.c:3732): the encounter of the reference stays active while the encounter in `extra` is (encounters.c:4134-4146) */
        AI_OP_COUNT };   /* tools/assets/convert_campaign.py AI_OPS */
 /* ai_place made unit `spawn` (a campaign spawn row) anew: its scenario squad, platoon and starting command list, and its squad delay. */
 void ai_place_unit(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t spawn);
@@ -218,7 +221,7 @@ void ai_place_clone(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint
 void ai_land(const ai_state_t *s, campaign_t *c, gameplay_t *g, uint32_t ref, uint32_t flag);
 /* AI_OP_TELEPORT: every living unit of the reference is put exactly on cutscene flag `flag` (position and facing): its spawn row (where it starts from now on), its resident actor
  * and its persistent record. A unit that does not exist is not moved (OpenCE: hs_object_teleport of NONE does nothing). The row's BSP is not changed. Writes c->spawns. */
-void ai_teleport(const ai_state_t *s, campaign_t *c, gameplay_t *g, uint32_t ref, uint32_t flag);
+void ai_teleport(const ai_state_t *s, campaign_t *c, gameplay_t *g, uint32_t ref, uint32_t flag_word);   /* flag_word: flag | (n + 1) << 16 for the nth living unit of the reference, flag alone for all */
 void ai_op(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g, int op, uint32_t a, uint32_t b, uint32_t extra);
 /* ai_command_list_status of a reference (ai_script.c:4354): the highest status of its units: 0 none, 1 finished or none, 2 waiting for
  * the advance, 3 running. */

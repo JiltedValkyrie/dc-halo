@@ -1083,7 +1083,11 @@ static void test_a30_predicates_are_validated(void) {
     p[0]=(campaign_predicate_t){CAMP_P_OBJ_HEALTH,0,0};                 /* unit_get_health of a named object (a50 game_lost_script); arg 0 names nothing in this fixture but the bound alone lets it load */
     CHECK(CAMP_P_OBJ_HEALTH==CAMP_P_HUD_TIMER+1 && load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
     p[0]=(campaign_predicate_t){CAMP_P_PLAYER_HEALTH,0,0};              /* unit_get_health of the player */
-    CHECK(CAMP_P_PLAYER_HEALTH==CAMP_P_LAST && load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
+    CHECK(CAMP_P_PLAYER_HEALTH==CAMP_P_OBJ_HEALTH+1 && load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
+    p[0]=(campaign_predicate_t){CAMP_P_DEVICE_POWER,12,0};              /* d40 enc5_1: device_get_power of the manifold controls */
+    CHECK(CAMP_P_DEVICE_POWER==CAMP_P_LAST && load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
+    p[0]=(campaign_predicate_t){CAMP_P_DEVICE_POWER,CAMPAIGN_MAX_OBJECTS,0};   /* an object name beyond the table */
+    CHECK(load_package(&c,one,1,code,3,p,1)==-1);campaign_free(&c);
     p[0]=(campaign_predicate_t){CAMP_P_LAST+1,0,0};                     /* an op past the table */
     CHECK(load_package(&c,one,1,code,3,p,1)==-1);campaign_free(&c);
     p[0]=(campaign_predicate_t){CAMP_P_VEH_GOING,12,0};                /* work item E: ai_going_to_vehicle of object 12 */
@@ -1135,6 +1139,24 @@ static void test_unplaced_biped_health_guard(void) {
     CHECK(campaign_event(&c) && campaign_event(&c)->type==CAMP_LOST);
     campaign_free(&c);
     package_spawns=NULL;package_spawn_count=0;
+}
+
+/* d40 enc5_1 (device_get_power, 2026-10-30): `(sleep_until (= (device_get_power control) 1))` passes when the level writes the control's power back into state.door_power
+ * (level.c, every frame from devices.dev[i].power), and not before; the predicate is campaign.c's CAMP_P_DEVICE_POWER. */
+static void test_device_power_predicate(void) {
+    static campaign_track_t one[1]={{0,3,0,"n"}};
+    static campaign_instruction_t code[3]={ {CAMP_OP_WAIT,0,3,0,-1}, {CAMP_OP_EVENT,CAMP_LOST,0,0,0}, {CAMP_OP_END,0,0,0,0} };
+    static const campaign_predicate_t power_is_one[3]={ {CAMP_P_DEVICE_POWER,12,0}, {CAMP_P_CONST,0,1.0f}, {CAMP_P_EQ,0,0} };
+    campaign_t c={0};
+    CHECK(load_package(&c,one,1,code,3,power_is_one,3)==0);
+    campaign_start(&c,1);
+    c.state.door_power[12]=0.0f;
+    campaign_update(&c,0,(const float[3]){0,0,0});
+    CHECK(!campaign_event(&c));                                              /* the control is unpowered: the wait holds */
+    c.state.door_power[12]=1.0f;
+    campaign_update(&c,0,(const float[3]){0,0,0});
+    CHECK(campaign_event(&c) && campaign_event(&c)->type==CAMP_LOST);       /* powered: it passes */
+    campaign_free(&c);
 }
 
 /* ---- Vehicles spec P-A4: the a30 package in the runtime. A host driver (no collision, no renderer, no AI) walks the first volumes of the mission. ----
@@ -1725,6 +1747,7 @@ int main(int argc,char **argv) {
     test_tutorial_sniper_help();
     test_a30_predicates_are_validated();
     test_unplaced_biped_health_guard();
+    test_device_power_predicate();
     test_vehicle_predicates();
     test_vehicle_events_are_validated();
     test_skip_window_and_damage();

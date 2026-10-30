@@ -87,15 +87,15 @@ class ModuleTests(unittest.TestCase):
     def test_new_ops_are_appended(self):
         """CAMP_P_NONSWARM and CAMP_P_DIV come after every older predicate value; AI_OP_SPAWN_ACTOR after every older AI op (packages of a10 .. b40 do not move)."""
         names = list(cc.PRED)
-        self.assertEqual(["ai_status", "nonswarm", "/", "hud_timer", "obj_health", "player_health"], names[-6:])   # hud_timer: CAMP_P_HUD_TIMER (d40); obj_health / player_health: CAMP_P_OBJ_HEALTH / CAMP_P_PLAYER_HEALTH (unit_get_health, 2026-10-29), after hud_timer so no older value moves
+        self.assertEqual(["nonswarm", "/", "hud_timer", "obj_health", "player_health", "device_power"], names[-6:])   # hud_timer: CAMP_P_HUD_TIMER (d40); obj_health / player_health: CAMP_P_OBJ_HEALTH / CAMP_P_PLAYER_HEALTH (unit_get_health, 2026-10-29), after hud_timer so no older value moves
         self.assertEqual(27, cc.AI_OPS["ai_spawn_actor"])
-        self.assertEqual(29, max(cc.AI_OPS.values()))   # 29: AI_OP_FOLLOW_DISTANCE (ai_follow_distance) after 28, AI_OP_TELEPORT (free actors)
+        self.assertEqual(30, max(cc.AI_OPS.values()))   # 30: AI_OP_LINK_ACTIVATION (ai_link_activation, 2026-10-30) after 29, AI_OP_FOLLOW_DISTANCE (ai_follow_distance) after 28, AI_OP_TELEPORT (free actors)
         h = (ROOT / "src/campaign.h").read_text(encoding="utf-8")
         self.assertIn("#define CAMP_AI_OP_SPAWN_ACTOR 27", h)
         self.assertIn("#define CAMP_P_DIV (CAMP_P_NONSWARM + 1)", h)
         ai_h = (ROOT / "src/ai.h").read_text(encoding="utf-8")
         ops = re.search(r"enum \{ (AI_OP_MAGIC_SEE.*?)AI_OP_COUNT \}", ai_h, re.S).group(1)
-        self.assertEqual(29, len(re.findall(r"\bAI_OP_[A-Z_]+", ops)) - 1)   # AI_OP_SPAWN_ACTOR 27, AI_OP_TELEPORT 28, AI_OP_FOLLOW_DISTANCE 29 (the last values)
+        self.assertEqual(30, len(re.findall(r"\bAI_OP_[A-Z_]+", ops)) - 1)   # AI_OP_SPAWN_ACTOR 27, AI_OP_TELEPORT 28, AI_OP_FOLLOW_DISTANCE 29, AI_OP_LINK_ACTIVATION 30 (the last values)
 
 
 class _MapCase:
@@ -320,7 +320,7 @@ class RealD20Tests(_MapCase, unittest.TestCase):
     STARTS = (0, 2, 3, 4)   # the exterior (1) has no player start and no switch volume leads to it: a script switches there
     UNITS = {'characters\\elite\\elite': 36, 'characters\\elite\\elite special': 20, 'characters\\flood_infection\\flood_infection': 242, 'characters\\floodcarrier\\floodcarrier': 57, 'characters\\floodcombat elite\\floodcombat elite': 80, 'characters\\floodcombat_human\\floodcombat_human': 76, 'characters\\grunt\\grunt': 60, 'characters\\grunt\\grunt specops': 32, 'characters\\hunter\\hunter': 4}
     # the four cutscenes are baked scenes (CINEMATIC_SCENES): their camera, custom animation, attach and effect ops are no longer skipped in the level
-    EXPECTED_SKIPS = {"ai_link_activation": 7, "garbage_collect_now": 5, "object_can_take_damage": 1, "object_cannot_take_damage": 4, "object_create_containing": 2,
+    EXPECTED_SKIPS = {"garbage_collect_now": 5, "object_can_take_damage": 1, "object_cannot_take_damage": 4, "object_create_containing": 2,
                       "object_destroy_containing": 3, "object_set_melee_attack_inhibited": 1, "object_set_permutation": 9, "object_teleport": 2, "recording_play": 1,
                       "recording_play_and_hover": 1, "recording_time": 3, "vehicle_unload": 2}   # 2026-10-30: the outro is baked: its Banshee recordings (4) and gain are the movie's   # d20 simulates its Banshees, Ghost and turret since 2026-10-29: the dropships' ops are what is left
 
@@ -470,9 +470,9 @@ class RealD40Tests(_MapCase, unittest.TestCase):
     BSPS = ('d40a', 'd40b', 'd40c', 'd40d', 'd40e', 'd40f', 'd40g', 'd40h', 'd40_terrain', 'd40_space')
     STARTS = (0, 1, 2, 3, 4, 5, 6, 7)
     UNITS = {'characters\\elite\\elite special': 24, 'characters\\flood_infection\\flood_infection': 614, 'characters\\floodcarrier\\floodcarrier': 26, 'characters\\floodcombat elite\\floodcombat elite': 101, 'characters\\floodcombat_human\\floodcombat_human': 82, 'characters\\grunt\\grunt specops': 57, 'characters\\hunter\\hunter': 8, 'characters\\monitor\\monitor': 1, 'characters\\monitor\\monitor_no_light': 1, 'characters\\sentinel\\sentinel': 77}
-    EXPECTED_SKIPS = {"breakable_surfaces_enable": 1, "breakable_surfaces_reset": 1, "custom_animation": 1, "damage_object": 10, "device_get_power": 8, "effect_new": 15, "object_can_take_damage": 4,
+    EXPECTED_SKIPS = {"breakable_surfaces_enable": 1, "breakable_surfaces_reset": 1, "custom_animation": 1, "damage_object": 10, "effect_new": 15, "object_can_take_damage": 4,
                       "object_cannot_take_damage": 4, "object_destroy_all": 1, "object_set_ranged_attack_inhibited": 1, "object_teleport": 2, "recording_play": 2, "recording_time": 2,
-                      "unit_set_seat": 1, "vehicle_hover": 1, "ai_link_activation": 6}   # 2026-10-30: unit_get_health of the manifold detectors answers 1.0 (d40 UNTRACKED_HEALTH_ALIVE); the trench Banshees' recording_play / recording_time compile (their paths are baked); the other drops are the baked d40 cutscenes (another lane)   # x70_finale is no skip: its call is the movie of the difficulty (CINEMATIC_SCENES)
+                      "unit_set_seat": 1, "vehicle_hover": 1}   # 2026-10-30: unit_get_health of the manifold detectors answers 1.0 (d40 UNTRACKED_HEALTH_ALIVE); the trench Banshees' recording_play / recording_time compile (their paths are baked); the other drops are the baked d40 cutscenes (another lane)   # x70_finale is no skip: its call is the movie of the difficulty (CINEMATIC_SCENES)
 
     def test_the_placed_dead_flood_are_bodies(self):
         """MAP_STARTS P8b. asspain_9 / asspain_10 (mission) and nipple_flood_1a..1i (food_nipple_test) are Flood bodies placed dead (scenario flags 1), no longer "cannot be created": campaign/bodies.bin
