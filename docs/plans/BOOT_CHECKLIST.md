@@ -42,6 +42,11 @@ One page: what to look at per map, and the serial lines to capture. Source: the 
 - Lens flares on lamps (size and brightness), none in cutscenes.
 - Falling from a height hurts like Halo CE (about 4.4 to 6.2 wu/s starts to hurt).
 
+- How the Chief moves: run 2.25, jump 2.1 (higher than before), floaty air, a hard landing freezes the Chief for up to a second; deliberate change from OpenCE tags.
+- Plasma bolts stun (slow walk, turn, jump); marines throw frags at bunched Covenant, grunts throw plasma; Normal/Hard Elites sometimes major; allies take damage from the player's shots and blasts.
+- Motion tracker shows vehicles and your own blip; the c10 x50 scene shows the teal HALT / TERMINATED titles; a swap or pickup in a seat shows no stray crosshair; pause menu has RESTART LEVEL.
+- c10: the opening Pelican ride; watch the heap rows (the Pelican is now a gameplay model).
+
 ## Send back
 
 The serial log of each map, a note per item that looked wrong (map, where, what), and the frame rate on a50 with SHOW HIDDEN WALLS on and off.

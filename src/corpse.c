@@ -209,7 +209,7 @@ int corpse_collect(corpse_pool_t *p, uint32_t frame) {
     for (int i = 0; i < CORPSE_MAX; i++) {
         const corpse_t *c = &p->c[i];
         if (!c->used || c->placed || c->is_player) continue;
-        if (c->visible_stamp && frame - c->visible_stamp <= CORPSE_SEEN_FRAMES) continue;   /* object_visible_to_any_player: rendered recently */
+        if (recently_seen(c, frame)) continue;   /* object_visible_to_any_player: rendered recently (a stamp from the future counts as recent) */
         corpse_remove(p, i);
         n++;
     }

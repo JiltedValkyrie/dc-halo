@@ -105,7 +105,7 @@ static void dmgt_set_damageable(uint32_t name, int on) { (void)name; (void)on; }
 static void sndclass_set_gain(const char *name, float gain, int ticks) { (void)name; (void)gain; (void)ticks; }
 static void sndclass_reset(void) {}
 static int corpse_pool; static uint32_t corpse_frame;   /* level.c: the corpse pool garbage_collect_now sweeps (tests/test_corpse*.py run the real one) */
-#define corpse_collect(p, f) ((void)(p), (void)(f), 0)
+static int corpse_collect(void *p, uint32_t frame) { (void)p; (void)frame; return 0; }
 static void ai_teleport_start_event(uint32_t ref, uint32_t only_unsupported) { (void)ref; (void)only_unsupported; }
 static void blips_load(const char *path) { (void)path; }   /* level.c: the scripted motion sensor blips (another lane) */
 static uint32_t spawn_variant_tag(const campaign_spawn_t *s) { (void)s; return 0xFFFFFFFFu; }   /* level.c: the squad's variant tag (another lane) */

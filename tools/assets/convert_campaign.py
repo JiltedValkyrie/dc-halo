@@ -1585,18 +1585,24 @@ class Compiler:
             # (player1) inside the beam emitter volumes. damage.c :1458-1465: total = ((1 - scale) * damage_minimum + random_range(lower bound, upper bound) * scale) * multiplier with the
             # scale and multiplier 1 (damage_data_new), so the amount is random_range(lower, upper) of the tag; owner team NONE: no difficulty factor (:1493-1499). The player's material
             # modifiers are not applied by the runtime (its raw damage goes straight into the shield and body pools): the tag must hold 1.0 for the cyborg rows, checked here.
-            who = self.parse(args[1])[0]
+            who, who_args, _ = self.parse(args[1])
+            if who == "list_get" and self.parse(who_args[0])[0] == "players":   # (list_get (players) n): the n'th player; single player has the one
+                who = "player0" if int(self.constant(who_args[1])) == 0 else "player1"
             if who == "player1":
                 self.note(datum, "Single player: player1 does not exist (object_cause_damage needs an object)")
                 return
             if who != "player0": raise ValueError(f"{self.owner}: damage_object of a non-player at {datum}")
             info = self.damage_info(self.nodes[args[0]]["data"] & 0xffff)
             if info is None or not info.get("damage", 0) > 0 or info.get("lower") is None: raise ValueError(f"{self.owner}: damage_object of a tag without damage at {datum}")
-            if any(abs(m - 1.0) > 1e-6 for m in info["player_modifiers"]): raise ValueError(f"{self.owner}: damage effect with a player material modifier other than 1 at {datum}")
-            if info["flash_type"] != "lighten" or info["fade"] != "linear" or any(m[2] != "linear" for m in (info["low"], info["high"])):
+            # a blow that kills whatever the shield and body rows do to it (the kill boxes, c40's 500 / 1000 damage): the cyborg's pools are 75 / 75 at most 150 on any difficulty, so the
+            # material rows (shield x0.5) and the screen effect do not change the outcome, and the dead player's screen is the death view
+            lethal = info["lower"] * min(info["player_modifiers"]) >= 300.0
+            if not lethal and any(abs(m - 1.0) > 1e-6 for m in info["player_modifiers"]): raise ValueError(f"{self.owner}: damage effect with a player material modifier other than 1 at {datum}")
+            standard = info["flash_type"] == "lighten" and info["fade"] == "linear" and all(m[2] == "linear" for m in (info["low"], info["high"]))
+            if not lethal and not standard:
                 raise ValueError(f"{self.owner}: damage effect with another flash or fade at {datum}")
             self.event("player", struct.unpack("<I", struct.pack("<f", float(info["lower"])))[0], PLAYER_AUX["damage"], float(info["damage"]))
-            self.player_effect_events(info)
+            if standard: self.player_effect_events(info)
             self.note(datum, "damage.c object_cause_damage on the player: random_range(lower bound, upper bound) of the tag through the shield and body pools (gameplay raw damage), plus the effect's flash, vibration and sound")
         elif name == "object_set_collideable":
             # objects.c object_scripting_set_collideable :763: the _object_no_collisions_bit of the object. Consumers in OpenCE: collisions.c :1794 (object features of a sphere query) and

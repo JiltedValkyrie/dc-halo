@@ -363,7 +363,7 @@ for old, new in (
     assert old in PREFIX, old[:60]
     PREFIX = PREFIX.replace(old, new)
 
-PREFIX += "static void script_camera_set_relative(uint32_t index, uint32_t name) { (void)index; (void)name; }   /* P-C5: level.c camera_set_relative; tests/test_pods.py covers it */\n"
+PREFIX += "static void script_camera_set_relative(uint32_t index, uint32_t name, float ticks) { (void)index; (void)name; (void)ticks; }   /* P-C5: level.c camera_set_relative; tests/test_pods.py covers it */\n"
 PREFIX += "static void script_camera_set_first_person(uint32_t name, uint32_t seat) { (void)name; (void)seat; }   /* CE fidelity A2: tests/test_pods.py covers it */\n"
 PREFIX += "static void script_camera_aim_recording(uint32_t name, uint32_t recording) { (void)name; (void)recording; }\n"
 

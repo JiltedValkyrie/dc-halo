@@ -8,13 +8,14 @@ NAME = "c10"
 PLAYABLE = True
 STRICT = False
 PRUNE_UNUSED_GLOBALS = True
-# 2026-10-29 (lead order: every vehicle): the five covenant gun turrets (turret_1, turret_2 and three unnamed, all placed from the start) are simulated as on a50 (fixed, J2b). The Pelican
-# (insertion_pelican, x50_pelican_1) only flies in the baked cutscenes and stays unsimulated.
+# 2026-10-29 (lead order: every vehicle): the five covenant gun turrets (turret_1, turret_2 and three unnamed, all placed from the start) are simulated as on a50 (fixed, J2b). 2026-10-30:
+# the Pelican is simulated too (the opening ride, below); x50_pelican_1 is of the same type but only flies inside the baked x50 scene, so no VM script names it (tests/test_c10_opening_ride.py).
 VEHICLES = True
 SIMULATED_VEHICLES = ("c gun turret", "pelican")   # 2026-10-30: insertion_pelican carries the players through the opening ride (`insertion`: seats p-riderlf / p-riderrf, recordings 1 and 0)
 SEAT_LABELS = {"c gun turret": ("GT-gunner",),
                "pelican": ("P-driver", "P-riderLF", "P-riderLM", "P-riderLB", "P-riderRF", "P-riderRM", "P-riderRB", "cargo", "P-riderRB01", "P-riderRB02", "P-riderLB02", "P-riderLB01")}
 VEHICLE_PATH_OBJECTS = ("insertion_pelican",)
+NEVER_CREATED_VEHICLES = ("x50_pelican_1",)   # flies only inside the baked x50 scene: no VM script creates it
 # 2026-10-30: ini_crazy_marine creates marine_suicidal and ai_attach's it to int_b_crazy_marine / crazy_marine, a squad with no starting location: the placement is that squad's spawn row (NAMED_BIPEDS)
 NAMED_BIPEDS = {"marine_suicidal": ("int_b_crazy_marine", "crazy_marine")}
 FLAGS = 0

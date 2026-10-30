@@ -33759,6 +33759,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         campaign_dynamic_enable(&campaign);   /* a carrier and an infection form in the rows: spare rows for the forms a carrier bursts into */
         ai_free(&ai_data);   /* no ai.bin: the units do what gameplay.c does (docs/CAMPAIGN_RUNTIME.md, "missing: the actors only do what gameplay.c does") */
         if (campaign_begin_state(1) < 0) { campaign_fail("FIREFIGHT start state failed (actor tables)"); break; }
+        gameplay.friendly_damage = 0;   /* campaign_begin_state is shared: FIREFIGHT / OUTPOST keep their ally rule */
         campaign_valid = 1;
         weapon_init(&weapon);   /* the loadout: the pistol and the assault rifle, both full to the tag's maximum (pistol 12 + 108, rifle 60 + 540), two frag grenades; nothing else (her request 2026-10-27: the BUY TERMINAL sells the rest) */
         const oba_loadout_t kit = obase_loadout(ff_base, ff_armoury_pick);   /* O9 ARMOURY: level 0 is exactly the line above; 1 one frag grenade more; 2 and 3 another second weapon */

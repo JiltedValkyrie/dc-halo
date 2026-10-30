@@ -47,7 +47,7 @@ class LevelGlue(unittest.TestCase):
         self.assertIn("if (!FIREFIGHT_VEHICLES || !vehicle_ready || ff_veh.hog_type < 0) return;", tick)
         self.assertIn("firefight_vehicles_tick(events);", body(self.level, "static void firefight_tick(float dt, int accept, int back) {"))
         lf = self.level[self.level.index("int level_firefight("):]
-        self.assertRegex(lf, r"firefight_gravity\(1\.0f\);\s*(?:fx_set_spark_scale\(1\.0f\);[^\n]*\s*)?(?:gameplay_set_player_damage_scale\(1\.0f\);[^\n]*\s*)?vehicle_defs_free\(\); vehicle_player_clear\(\);")
+        self.assertRegex(lf, r"firefight_gravity\(1\.0f\);\s*(?:fx_set_spark_scale\(1\.0f\);[^\n]*\s*)?(?:gameplay_set_player_damage_scale\(1\.0f\);[^\n]*\s*)?(?:gameplay_set_overshield_decay\(0\);[^\n]*\s*)?vehicle_defs_free\(\); vehicle_player_clear\(\);")
 
     def test_firefight_owns_its_vehicles(self):
         rec = body(self.level, "static void vehicles_reconcile(void) {")

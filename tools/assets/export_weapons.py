@@ -369,6 +369,7 @@ def grenade_decision(a):
         return (float(enum(a, "grenade stimulus")), float(enum(a, "trajectory type")), float(a["minimum enemy count"]), float(a["enemy radius"]),
                 float(a["grenade velocity"]), float(lo), float(hi), float(a["collateral damage radius"]))
     except (KeyError, TypeError, AttributeError):
+        if hasattr(a, "keys") and "grenade stimulus" in a.keys(): raise   # a real actv with the block but a missing or renamed field: never silently turn every AI grenade off
         return (0.0,) * 8
 
 

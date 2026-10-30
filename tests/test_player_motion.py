@@ -25,7 +25,7 @@ class PlayerMotion(unittest.TestCase):
     def test_level_uses_the_tags(self):
         self.assertIn("amove_player_tags(&pm_info, &pm_kind)", LEVEL)
         self.assertIn("pm_velocity_step(walk_vel, desired, grounded ? accel : pm_accel_air(&pm_info), dt);", LEVEL)
-        self.assertIn("fall_speed = pm_tags ? -pm_jump_speed(&pm_kind) : -1.4f;", LEVEL)
+        self.assertIn("fall_speed = pm_tags ? -pm_jump_speed(&pm_kind) * (1.0f - pm_info.stun_turning_penalty * gameplay.player.body_stun) : -1.4f;", LEVEL)
         self.assertIn("pm_can_jump(grounded_ticks, land_freeze > 0.0f)", LEVEL)
         self.assertEqual(2, LEVEL.count("land_freeze=pm_landing_seconds(&pm_kind,impact)"))
         self.assertIn("const float pitch_limit = walk_mode ? 1.4922565f : 1.4f;", LEVEL)

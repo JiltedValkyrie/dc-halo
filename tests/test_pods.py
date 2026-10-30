@@ -76,9 +76,9 @@ class CompilerTests(unittest.TestCase):
         self.assertEqual(cc.VEH_OPS["camera"], 14)
 
     def test_a_transition_or_an_unsimulated_object_is_skipped(self):
-        c = self.compiler(["camera_set_relative", CAMERA, 30, POD])
-        self.assertEqual([k["op"] for k in c.skips], ["camera_set_relative"])
-        self.assertEqual(self.events(c), [])
+        c = self.compiler(["camera_set_relative", CAMERA, 30, POD])                                    # a transition now compiles: the event's value is the ticks
+        self.assertEqual(c.skips, [])
+        self.assertEqual(self.events(c), [(3, 14 | 0 << 8, 30.0)])
         c = self.compiler(["camera_set_relative", CAMERA, 0, POD], mod=module(simulated=("c_dropship",)))
         self.assertEqual([k["op"] for k in c.skips], ["camera_set_relative"])
         c = self.compiler(["camera_set_relative", ("ref", 13, 9), 0, POD])                              # a camera point the scenario does not have
@@ -273,7 +273,7 @@ class LevelWiringRules(unittest.TestCase):
         return re.search(rf"^static [^\n(]*\b{name}\([^\n]*\)\s*\{{[ \t]*\r?\n.*?^\}}", self.LEVEL, re.S | re.M).group()
 
     def test_the_camera_op_reaches_the_relative_camera(self):
-        self.assertIn("if (op == CAMP_VEH_CAMERA) { script_camera_set_relative(e->arg, name); return; }", self.body("vehicle_script_event"))
+        self.assertIn("if (op == CAMP_VEH_CAMERA) { script_camera_set_relative(e->arg, name, e->value); return; }", self.body("vehicle_script_event"))
 
     def test_the_relative_pose_follows_the_vehicle_by_name(self):
         body = self.body("script_camera_set_relative")
@@ -281,7 +281,7 @@ class LevelWiringRules(unittest.TestCase):
         self.assertIn("scam.rel_name=name+1u;", body)
         follow = self.body("script_camera_follow")
         self.assertIn("vehicle_slot_of_name(scam.rel_name-1u)", follow)                               # by object name: a recycled slot does not capture the camera
-        self.assertIn("origin[i]=focus[i]+scam.rel_off[i]-dot*fwd[i];", follow)   # A2: the bounding sphere centre plus the point's part across the view, in world axes (observer_postcheck)
+        self.assertIn("origin[i]=focus[i]+off[i]-dot*fwd[i];", follow)   # A2: the bounding sphere centre plus the point's part across the view, in world axes (observer_postcheck)
         self.assertIn("scam.cur[i]=scam.to[i]=origin[i]-fwd[i]*distance;", follow)          # eye = focus - forward * depth: centre + point when nothing is hit
         self.assertIn("observer_check_penetration(origin,fwd,up,&distance,0.02f);", follow)   # A2: OpenCE observer_check_penetration, safe distance 0.02
         self.assertIn("if(dot>0.0f) dot=0.0f;", follow)
