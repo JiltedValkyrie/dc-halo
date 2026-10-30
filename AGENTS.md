@@ -71,3 +71,9 @@ Always caveman talk. Not use regular talk. We want save token help make code bet
 - Every Halo 2 address, struct layout, tag field offset, constant or behaviour a session finds (retail `default.xbe` virtual addresses, function names, formats) is recorded THE SAME DAY in the user's Halo 2 decomp clone (HALO2_DECOMP in config\config.local), branch `dce-notes`, folder `docs/dce_notes/`: see its `docs/dce_notes/README.md` for the format (one markdown file per topic, CSV rows `va,name,subsystem,what,confidence,source` under `docs/dce_notes/addresses/`).
 - Scratch notes on J: are not a record: copy them into the clone before the scratch is recycled. Never rewrite another topic's file, never push that clone, and never put Halo 2 addresses only in a commit message or a chat message.
 - Anything a Halo 2 reference was used for in this repo (a departure such as the bot driver) cites its addresses and confidence in the source comment and in the clone.
+
+## One living gap tracker (HARD RULE, the user, 2026-10-30)
+
+- [docs/plans/FEATURE_GAPS.md](docs/plans/FEATURE_GAPS.md) is the single tracker of what is done, coded-but-unbooted, open, and what the next image needs (bakes, restages, boot checks). It replaces scattered "open" lists: docs/b10block.md keeps the per-piece history, the tracker keeps the standing.
+- EVERY session updates the matching row in the same change that lands, changes, finds or closes a gap (status, date, where, tests, bake needs, what a boot must confirm). A change with no tracker row is not finished.
+- The lead audits the tracker at every image build (with the version review, docs/VERSIONING.md) and marks rows that went stale. Status words: DONE (booted or purely host-checkable), CODED (needs a boot), PARTLY, OPEN, DEPARTURE (reason), PARKED.
