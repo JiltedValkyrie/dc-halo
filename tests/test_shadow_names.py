@@ -11,7 +11,7 @@ class CreditTests(unittest.TestCase):
         menu_draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
         start = menu_draw.index("case VROW_OBJECT_SHADOWS:")
         row = menu_draw[start:menu_draw.index("break;", menu_draw.index("snprintf(value, cap", start))]
-        notes = [line for line in row.splitlines() if "front-row seats" in line]
+        notes = [line for line in row.splitlines() if "Soft blue-grey hero shadows" in line]
         self.assertEqual(len(notes), 1, "the one WORLD SERIES help text (2026-10-25: (LOW) and (HIGH) removed)")
         for line in notes:
             self.assertIn(CREDIT, line)
@@ -52,9 +52,9 @@ class FairyWiringTests(unittest.TestCase):
         shadow_c = (ROOT / "src/shadow.c").read_text(encoding="utf-8")
         self.assertIn("int shadow_fairy_choice(int mode, unsigned rank, int has_feet)", shadow_c)
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
-        self.assertIn("Soft limb shade in cutscenes; every character up to 61 m gets a cone under each foot; within 30 m up to 3 more lights (lamps, a held energy sword) add a fainter one each: up to 8 cones a character. SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie", draw)   # LOW: the 8 cones as HIGH (her ruling 2026-10-26)
-        self.assertIn("As LOW, and in play the 4 nearest characters, enemies too, get the soft limb shade. SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie", draw)   # HIGH: LOW + the gameplay soft shade, its only difference
-        self.assertIn("Every character up to 61 m gets a cone under each foot", draw)   # FAIRY's own text says something else
+        self.assertIn("Soft limb shade in cutscenes; Fairy's cones in play. SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie", draw)   # LOW: the 8 cones as HIGH (her ruling 2026-10-26)
+        self.assertIn("Fairy's cones and the soft limb shade (4 nearest). SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie", draw)   # HIGH: LOW + the gameplay soft shade, its only difference
+        self.assertIn("Foot cones to 61 m, up to 8 cones a character.", draw)   # FAIRY's own text says something else (the long form is the guide)
         readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         self.assertIn("**Foggy Hill (low)** (Balanced): Fairy's cones under every character in view up to 61 m, extra light cones included (up to 8 cones a character within 30 m, one a foot beyond)", readme)
         self.assertIn("that is the only difference from low. The extra light cones (Fairy and both Foggy Hill values) need lamps", readme)
@@ -100,9 +100,9 @@ class FairyLayerTests(unittest.TestCase):
         for text in ("EXTRA LAYERS", "fairy_layers", "dynlight_reach", "shadow_foot_layer_weight"):
             self.assertIn(text, controls)
         menu_draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
-        self.assertIn("within 30 m, up to 3 more lights (a held energy sword too) add a cone each: up to 8 cones a character.", menu_draw)   # FAIRY
-        self.assertIn("within 30 m up to 3 more lights (lamps, a held energy sword) add a fainter one each: up to 8 cones a character.", menu_draw)   # FOGGY HILL (LOW) since 2026-10-26
-        self.assertEqual(menu_draw.count("up to 8 cones a character"), 2)   # FAIRY and LOW; HIGH says "As LOW"
+        self.assertIn("Foot cones to 61 m, up to 8 cones a character.", menu_draw)   # FAIRY (the 30 m / 3 lights detail is in the guide since the menu-note rule of 2026-10-29)
+        self.assertIn("Fairy's cones in play. SH4DOW-DC", menu_draw)   # FOGGY HILL (LOW)
+        self.assertEqual(menu_draw.count("up to 8 cones a character"), 1)   # FAIRY alone; LOW and HIGH name Fairy's cones
         self.assertNotIn("2 cones a character", menu_draw)
         self.assertIn("video_shadow_layers", controls)
 
@@ -209,8 +209,7 @@ class HeroRangeTests(unittest.TestCase):
 
     def test_notes_and_docs_say_heroes_3_wu_5_wu(self):
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
-        self.assertIn("the heroes within 9 m (Chief, Keyes, Johnson, speaking crew)", draw)
-        self.assertIn("each vehicle within 15 m of its hull", draw)
+        self.assertIn("Heroes near the camera cast dark, hard shadows", draw)   # the 9 m / 15 m ranges are in the guide (checked below)
         readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         for text in ("the heroes within 9 m of the camera", "within 15 m of its hull", "Enemies (Covenant, Flood, sentinels) get no volume"):
             self.assertIn(text, readme)

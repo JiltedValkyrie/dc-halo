@@ -20,6 +20,12 @@
  * through texcap_limit or texture_for_scope, so this limit and the performance cap above stay exactly as they were for every texture and every gameplay frame. */
 #define TEXCAP_MAX_SIDE 256
 
+/* Her quality picks of 2026-10-29 (convert_bitmaps.py HIRES512_BITMAPS: the a10 command display, Keyes' Flood form): a pak entry baked over
+ * TEXCAP_MAX_SIDE carries this flag (bit 3 of pak_texture.flags, unused by the PVR header) and keeps up to TEXCAP_KEEP512_SIDE. The Performance
+ * actor / landscape cap still wins; the load's FIT shrink still drops it under VRAM pressure. Every other texture is unchanged. */
+#define TEXCAP_F_KEEP512 8
+#define TEXCAP_KEEP512_SIDE 512
+
 enum { TEXCAP_SCOPE_NONE = 0, TEXCAP_SCOPE_ACTOR, TEXCAP_SCOPE_LANDSCAPE };
 
 /* The one policy: the cap is on only in the performance preset, and only for actors and landscape. */
@@ -78,6 +84,8 @@ static inline void texcap_prepare(uint32_t *size, uint16_t *side, uint8_t *mips,
 /* texcap_prepare with the limit chosen by texcap_limit: puts back anything an earlier preset dropped, then drops to limit. */
 static inline void texcap_prepare_limit(uint32_t *size, uint16_t *side, uint8_t *mips, uint8_t *dropped, uint8_t flags, uint16_t height,
                                         unsigned limit) {
+    if ((flags & TEXCAP_F_KEEP512) && limit == TEXCAP_MAX_SIDE)
+        limit = TEXCAP_KEEP512_SIDE;
     texcap_restore(size, side, mips, dropped, flags);
     texcap_drop(size, side, mips, dropped, flags, height, limit);
 }

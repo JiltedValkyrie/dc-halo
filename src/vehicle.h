@@ -654,6 +654,7 @@ int vehicle_path_start(const vehicle_defs_t *defs, int row, float out[3]);
 /* recording_play_and_hover / _and_delete: starts the path of this vehicle's scenario object `name_index` and `recording` at tick 0 (it ends the hold; the first tick applies
  * pose(0)).  Returns the recording's length in ticks, 0 when there is no such vehicle or path (nothing starts). */
 int vehicle_record_play(vehicles_t *vs, const vehicle_defs_t *defs, int vi, int recording, int mode);
+void vehicle_record_head_start(vehicles_t *vs, const vehicle_defs_t *defs, int vi, int ticks);   /* the path from `ticks` in (a recording a cinematic's wake started) */
 /* vehicle_hover: flag 1 of the vehicle datum.  A held ship keeps its pose (a path that is playing counts its ticks but does not move it). */
 void vehicle_set_hover(vehicles_t *vs, int vi, int on);
 /* recorded_animation_time: ticks left of the playing recording, 0 when none (or no vehicle). */

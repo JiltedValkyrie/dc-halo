@@ -131,5 +131,5 @@ unsigned map_start_bsp(unsigned map, unsigned index) {
     return 0;
 }
 
-int map_has_dialogue(unsigned map) { return map == MAP_A10 || (map >= 1 && map <= 4); }   /* a10, a30 (F4), a50, b30, b40 (map ids 0 to 4): audio/dialogue_index.bin and the music, dialog and cutscene streams (tools/assets/build_map.py DIALOGUE_MAPS) */
-int map_has_cinematics(unsigned map) { return map == MAP_A10 || map == 1 || map == 5 || map == 7 || map == 8 || map == 9; }   /* campaign/cinematics.bin: a10's movies, a30's cave bridge scene, c10's x50 and extraction, c40's opening, d20's four cutscenes, d40's x70 ending (campaign_maps CINEMATIC_SCENES) */
+int map_has_dialogue(unsigned map) { return map == MAP_A10 || (map >= 1 && map <= 5); }   /* a10, a30 (F4), a50, b30, b40, c10 (map ids 0 to 5): audio/dialogue_index.bin and the music, dialog and cutscene streams (tools/assets/build_map.py DIALOGUE_MAPS) */
+int map_has_cinematics(unsigned map) { return map < MAP_COUNT && map != 3 && map != 6; }   /* campaign/cinematics.bin: a10's movies, a30's cave bridge scene, a50's and b40's endings (2026-10-29: the flag was 0 for both, so neither scene played), c10's x50 and extraction, c40's opening, d20's four cutscenes, d40's x70 ending (campaign_maps CINEMATIC_SCENES); b30 and c20 have none yet */

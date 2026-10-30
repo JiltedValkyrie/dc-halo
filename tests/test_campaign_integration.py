@@ -24,7 +24,7 @@ class CampaignIntegrationTests(unittest.TestCase):
         source = (ROOT / "src/level.c").read_text()
         functions = []
         for name in ("faction_hostile_to_player", "script_allegiance", "map_file", "give_starting_profile", "save_checkpoint", "restore_checkpoint", "autosave_frame", "campaign_step", "scripted_actor_health", "apply_actor_op", "campaign_events", "spawn_tables_reserve",
-                     "campaign_begin_state", "level_campaign"):
+                     "campaign_begin_state", "campaign_bsp_placeholder_reserve", "campaign_bsp_placeholder_free", "campaign_body_placeholder_free", "campaign_body_placeholder_reserve", "level_campaign"):
             match = re.search(r"^(?:static )?[^\n]*\b" + name + r"\([^\n]*\) \{.*?^\}", source, re.M | re.S)
             self.assertIsNotNone(match, name)
             functions.append(match.group())
@@ -36,6 +36,7 @@ class CampaignIntegrationTests(unittest.TestCase):
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#define memalign(align, size) malloc(size)   /* host harness: level.c's memalign is a KOS/newlib extension, not declared on this compiler */
 #include "ai.h"
 #include "autosave.h"
 #include "savegame.h"
@@ -87,6 +88,12 @@ static int level_ping_clip(void *user,int actor,unsigned kind,unsigned side,unsi
 static void amove_reset_all(void) {}   /* level.c: the OpenCE mover keeps per actor state (src/actor_mover.c, tests/test_actor_mover.py) */
 static void carrier_burst_reset(void) {}   /* level.c: the forms a carrier burst queued (tests/test_carrier_burst.py runs the real one) */
 static int ug_latched;   /* level.c: F1 UNDERGROUND cave latch (tests/test_cull_leaks.py runs the real one) */
+static void *campaign_bsp_placeholder;   /* level.c: F the BSP heap-fragmentation placeholder (campaign_bsp_placeholder_reserve/_free are copied below) */
+static void *campaign_body_placeholder;   /* level.c: the Chief's body hole (campaign_body_placeholder_reserve/_free are copied below) */
+#define PLAYER_BODY_HOLE (1024u * 1024u)
+static int player_body = -1;   /* level.c: the Chief's body model (no body in the harness: the hole is held and freed) */
+static void heap_frag_row(const char *where) { (void)where; }   /* level.c: the HEAPFRAG diagnostic row (serial log only); not under test here */
+static long file_size(FILE *f) { long at = ftell(f); fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, at, SEEK_SET); return n; }   /* level.c: the real one (tests/test_level_regressions.py pins its callers) */
 static void energy_history_reset(void) {}   /* level.c: the needle contrail / last-flight-dir per-slot history (tests/energy_glow_test.c runs the real one) */
 static void forget_actor(uint32_t id) { gameplay_forget_actor(&gameplay, id); }   /* level.c also forgets frame-far culling state (tests/frame_far_test.c runs the real combined one); the
                                                                                      gameplay half is the one this harness's CAMP_ERASE/CAMP_SPAWN handoff needs: it frees the actor slot so a

@@ -34,7 +34,7 @@ static const row_cost_t table[] = {
      * the reach linearly: ceil(4 * d / 55), FAR = 4. No GPU figure, no memory. SOURCE: README Object distance row; the linear rule is an estimate. */
     { VROW_OBJECT_DISTANCE, 6, "PERF_NOTES models 2.0-3.2 us per vertex; the linear rule is an estimate",
       { { 1, -1, 0 }, { 2, -1, 0 }, { 2, -1, 0 }, { 3, -1, 0 }, { 4, -1, 0 }, { 4, -1, 0 } } },
-    /* FAR PROPS OFF, ON: ON loads the far trees' cross cards and the hand-cut far rocks (a few cards of a 128x128 atlas, about 1800 vertices a frame at most: XFAR_VERTEX_SHARE,
+    /* FAR PROPS OFF, ON: ON loads the far trees' cross-quads and the hand-cut far rocks (a few cards of a 128x128 atlas, about 1800 vertices a frame at most: XFAR_VERTEX_SHARE,
      * estimate 1.5 ms on the SH-4, PERF_NOTES) and holds their VRAM and RAM for the level. A little of each: 1. */
     { VROW_FAR_PROPS, 2, "level.c XFAR_VERTEX_SHARE 1800 vertices; an estimate", { { 0, 0, 0 }, { 1, 1, 1 } } },
     /* OBJECT DETAIL LOW .. SUPER HIGH: model triangles. Per level the mean of the Chief (653 / 1134 / 1605 / 1767), the Warthog (588 / 924 / 1772 / 2798) and the first
@@ -77,6 +77,22 @@ static const row_cost_t *find(video_row_id_t row) {
     return NULL;
 }
 
+/* The curve (ms into the loop): 0 - 1500 LOW up to MID, 1500 - 3000 hold MID, 3000 - 4300 up to HIGH, 4300 - 4600 hold HIGH, 4600 - 7000 back down to LOW; each ramp a smoothstep (sine-like
+ * ease), so the pips fill and unfill one at a time with no jump. */
+static float vip_smooth(float x) { x = x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x; return x * x * (3.0f - 2.0f * x); }
+int pip_level_dynamic(uint32_t t_ms, int max_pips) {
+    if (max_pips <= 0) return 0;
+    const uint32_t t = t_ms % VIP_DYNAMIC_PERIOD_MS;
+    float f;
+    if (t < 1500u) f = 0.5f * vip_smooth((float)t / 1500.0f);
+    else if (t < 3000u) f = 0.5f;
+    else if (t < 4300u) f = 0.5f + 0.5f * vip_smooth((float)(t - 3000u) / 1300.0f);
+    else if (t < 4600u) f = 1.0f;
+    else f = 1.0f - vip_smooth((float)(t - 4600u) / 2400.0f);
+    int level = (int)(f * (float)max_pips + 0.5f);
+    return level < 0 ? 0 : level > max_pips ? max_pips : level;
+}
+
 int video_cost_values(video_row_id_t row) { const row_cost_t *r = find(row); return r ? r->count : 0; }
 
 int video_cost_value(video_row_id_t row, int value, video_cost_t *cost) {
@@ -111,4 +127,14 @@ int video_cost_of(const video_t *v, video_row_id_t row, video_cost_t *cost) {
         default: return 0;
     }
     return video_cost_value(row, value, cost);
+}
+
+int video_cost_animate(const video_t *v, video_row_id_t row, uint32_t now_ms, video_cost_t *cost) {
+    if (!video_cost_of(v, row, cost)) return 0;
+    const int dynamic = (row == VROW_DRAW_DISTANCE && v->draw_distance == VIDEO_DRAW_DYNAMIC) || (row == VROW_OBJECT_DETAIL && v->object_detail == VIDEO_OBJECT_DYNAMIC);
+    if (dynamic) {   /* the worst case the table holds is the peak of the loop; a resource with no figure (-1) and the VRAM stay as they are */
+        if (cost->cpu > 0) cost->cpu = (int8_t)pip_level_dynamic(now_ms, cost->cpu);
+        if (cost->gpu > 0) cost->gpu = (int8_t)pip_level_dynamic(now_ms, cost->gpu);
+    }
+    return 1;
 }

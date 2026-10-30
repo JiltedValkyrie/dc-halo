@@ -146,6 +146,36 @@ int main(void) {
     run(&d, 60.0f, 60.0f);
     CHECK(!d.detail_on && d.detail == 0.0f, "OFF stays OFF");
 
+    /* PER-MAP CEILING (her approval 2026-10-29): DYNAMIC starts at min(90, ceiling), never rises above it, the floor in force wins, the underground pin may exceed it */
+    dyndist_reset(&d);
+    dyndist_set_ceiling(&d, 80.0f);   /* an example ceiling */
+    CHECK(d.max_pct == 80.0f && d.pct == 80.0f && d.target == 80.0f, "a ceiling of 80 starts at 80");
+    run(&d, 10.0f, 200.0f);
+    CHECK(d.target == 80.0f && d.pct == 80.0f, "never above the map's ceiling, however fast the frames");
+    dyndist_reset(&d);
+    dyndist_set_ceiling(&d, 100.0f);
+    CHECK(d.pct == 90.0f && d.max_pct == 100.0f, "a ceiling of 100 starts at the global 90");
+    run(&d, 10.0f, 200.0f);
+    CHECK(d.target == 100.0f, "and rises to 100");
+    dyndist_reset(&d);
+    dyndist_set_ceiling(&d, 50.0f);
+    run(&d, 60.0f, 60.0f);
+    CHECK(d.target == 30.0f && d.pct == 30.0f, "steps down below the ceiling to the floor");
+    run(&d, 10.0f, 200.0f);
+    CHECK(d.target == 50.0f, "and back up only to the ceiling");
+    dyndist_reset(&d);
+    dyndist_set_ceiling(&d, 10.0f);
+    CHECK(d.max_pct == 30.0f && d.pct == 30.0f, "a ceiling under the foot floor is the floor");
+    d.vehicle = 1;
+    CHECK(dyndist_top(&d) == 50.0f, "a vehicle floor above the ceiling wins");
+    run(&d, 10.0f, 200.0f);
+    CHECK(d.target == 50.0f, "in a vehicle S2 sits at the 50 floor, not at the lower ceiling");
+    dyndist_reset(&d);
+    dyndist_set_ceiling(&d, 50.0f);
+    dyndist_stages(&d, 0, 0, 0, 1);
+    run(&d, 10.0f, 5.0f);
+    CHECK(d.target == DYN_PIN_PCT, "underground: the pin (90) may exceed the ceiling");
+
     printf("dyndist_test: ok\n");
     return 0;
 }

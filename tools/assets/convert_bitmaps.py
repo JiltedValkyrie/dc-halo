@@ -64,6 +64,22 @@ HIRES_BITMAPS = {
     "levels\\a10\\bitmaps\\tech rack plate",
 }
 
+# Her quality picks of 2026-10-29 ("we can afford it": the impostor card reserve is gone, docs/PERF_NOTES.md "Impostors deprecated"; Halo: DCE DEPARTURE
+# on texture size only, OpenCE uploads the source size): VQ with mips up to 512 px. The side is hero512_twin_side (never upscaled: a 512x512 source -> 512,
+# a 512x256 or 256x256 one -> 256). A side over TEXCAP_MAX_SIDE carries F_KEEP512 so src/texcap.h lets it through; the Performance actor cap (128) and the
+# load's FIT shrink under VRAM pressure still apply. Keyes' and Johnson's _multi, eyes, decal and 128 px face maps are not here (no larger source).
+HIRES512_BITMAPS = {
+    "levels\\a10\\devices\\command display\\bitmaps\\command display",   # a10 bridge display, 512x512 source
+    "characters\\captain\\bitmaps\\captain_head",                       # Keyes, 256x256
+    "characters\\captain\\bitmaps\\captain_body",                       # Keyes, 512x256
+    "characters\\flood_captain\\bitmaps\\flood_captain",                # Keyes as the Flood form (d20), 512x512
+    "characters\\marine_armored\\bitmaps\\marine_arms_johnson",         # Johnson, 256x512
+    "characters\\marine\\bitmaps\\marine_body johnson",                 # Johnson, 512x256
+    "characters\\monitor\\bitmaps\\monitor_base",                       # 343 Guilty Spark (c10, c20), 512x512
+}
+HIRES512_SIDE = 512
+F_KEEP512 = 8   # src/texcap.h TEXCAP_F_KEEP512
+
 # Cutscene-only better base maps of every character (user rulings 2026-10-22 and 2026-10-25, src/hero512.h). The gameplay entries above and in
 # custom_models.encode_image stay byte for byte what they were; the better map is a SECOND entry of the same tag at HERO512_DATA_INDEX with its own VQ codebook, which
 # only level.c hero512_pick selects, in a cutscene, Balanced and up, for as long as the scene's pool holds it. Full mip chain. Its square side is hero512_twin_side(w, h)
@@ -904,6 +920,8 @@ def choose(bm, bd, path):
         return "detail", LIMIT["detail"]
     if btype == "sprites":
         return "sprite", LIMIT["sprite"]
+    if path in HIRES512_BITMAPS:
+        return "default", HIRES512_SIDE
     if path in HIRES_BITMAPS:
         return "default", HIRES_TEXTURE_LIMIT
     return "default", LIMIT["default"]
@@ -928,6 +946,8 @@ def target_size(path, w, h, cat, limit):
     wide = WIDE_BITMAP_SIZES.get(path.lower())
     if wide:
         return wide
+    if path.lower() in HIRES512_BITMAPS:
+        return min(hero512_twin_side(w, h), limit), 0   # never upscaled
     if cat == "sky" and w != h:
         return rect_for(w, h, limit)
     return side_for(w, h, limit), 0
@@ -1040,6 +1060,8 @@ def convert_tag(m, tag, cc=None):
             small = [l for l in levels if np.asarray(l).shape[0] == ENV_PROBE_SIDE]
             ENV_PROBES[tag.index] = twiddled_bytes(pack_pixels(np.asarray(small[0]), FMT_565)) if small else None
         flags = F_TWIDDLE | (F_MIPS if len(levels) > 1 else 0)
+        if tag.path.lower() in HIRES512_BITMAPS and side > 256:
+            flags |= F_KEEP512   # texcap.h: past TEXCAP_MAX_SIDE for this map only
         if use_vq:
             blob = vq_encode(px, fmt, grey_px, VEHICLE_KMEANS_ITERS if veh else VQ_KMEANS_ITERS)
             flags |= F_VQ

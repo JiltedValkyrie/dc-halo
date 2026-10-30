@@ -810,6 +810,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->page == PAGE_OP_PROFILE) memset(m->profile_tag_ok, 0, sizeof(m->profile_tag_ok));   /* a fresh visit seeds it again: never a stale tag for another profile */
         if (m->page == PAGE_OP_PROFILE && OUTPOST_RELEASE && !(m->op.flags & OPS_F_INTRO_SEEN)) m->launch_level = 12;   /* the first time out of PROFILE: the OUTPOST opening (main.c) */
         if (m->page == PAGE_OP_PROFILE || m->page == PAGE_OP_INTERESTS) { m->page = m->page == PAGE_OP_PROFILE ? PAGE_OUTPOST : PAGE_OP_PROFILE; return MENU_BACK; }
+        if (m->page == PAGE_CAMPAIGN && !m->campaign_active && m->save_present) { m->page = PAGE_CAMPAIGN_START; m->campaign_row = 0; return MENU_BACK; }   /* LEVEL SELECT back to CONTINUE/LEVEL SELECT; no save, or a game paused (PAUSED, not LEVEL SELECT): PAGE_MAIN below, as before */
         m->page = m->page == PAGE_MAIN ? PAGE_TITLE : (m->page == PAGE_GUIDE || m->page == PAGE_REMAP) ? PAGE_CONTROLS :
                   m->page == PAGE_VMU ? PAGE_SETTINGS : (m->page == PAGE_FF_SCORES || m->page == PAGE_FF_CODEX) ? (m->page == PAGE_FF_CODEX && m->op_codex_hub ? PAGE_OUTPOST : PAGE_FIREFIGHT) :
                   m->page == PAGE_FIREFIGHT && OUTPOST_RELEASE ? PAGE_OUTPOST : PAGE_MAIN;   /* OUTPOST: FIREFIGHT and CODEX go back to the hub */
@@ -847,10 +848,20 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         else m->launch_level=m->pause_row==0?2:m->pause_row==1?3:4;
         return MENU_ACCEPT;
     }
+    if (m->page == PAGE_CAMPAIGN_START) {   /* her 2026-10-29 ruling: CONTINUE or LEVEL SELECT first, only shown when a save exists (menu.c MAIN_CAMPAIGN routing) */
+        if (m->campaign_row < 0 || m->campaign_row > 1) m->campaign_row = 0;
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->campaign_row ^= 1; return MENU_MOVE; }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->campaign_row == 0) { m->launch_level = 5; m->page = PAGE_MAIN; }   /* CONTINUE: load the VMU save, as the old idle page's row 0 */
+        else { m->page = PAGE_CAMPAIGN; m->campaign_row = 0; }   /* LEVEL SELECT: today's level/difficulty/start point list */
+        return MENU_ACCEPT;
+    }
     if (m->page == PAGE_CAMPAIGN) {
         /* idle: START, LEVEL, DIFFICULTY, START POINT; a game in progress: RESUME, RESTART CHECKPOINT, NEW CAMPAIGN, LEVEL,
-         * DIFFICULTY, START POINT, ABANDON. LEVEL picks the map a new campaign loads (map.h, every level unlocked: docs/MAPS.md). */
-        int base=!m->campaign_active && m->save_present;   /* CONTINUE heads the idle page when the VMU holds a save */
+         * DIFFICULTY, START POINT, ABANDON. LEVEL picks the map a new campaign loads (map.h, every level unlocked: docs/MAPS.md).
+         * CONTINUE now lives on PAGE_CAMPAIGN_START (her 2026-10-29 ruling): this page is reached either with no save at all (base
+         * stays 0, as before) or via LEVEL SELECT (never with CONTINUE to show), so base is always 0 here now. */
+        int base=0;
         int rows=m->campaign_active?7:4+base;
         int level_row=m->campaign_active?3:1+base,difficulty_row=m->campaign_active?4:2+base,section_row=m->campaign_active?5:3+base;
         if(m->campaign_row>=rows) m->campaign_row=0;
@@ -887,7 +898,6 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             return MENU_SILENT;
         }
         if(pressed&INPUT_ACCEPT) {
-            if(base && m->campaign_row==0) { m->launch_level=5;m->page=PAGE_MAIN;return MENU_ACCEPT; }
             /* only the action rows get here (LEVEL / DIFFICULTY / START POINT returned above): resume 2, checkpoint 3, new 1, abandon 4 */
             m->launch_level=m->campaign_active?(m->campaign_row==0?2:m->campaign_row==1?3:m->campaign_row==2?1:4):1;
             m->page=PAGE_MAIN;
@@ -1253,7 +1263,11 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             m->launch_level = 7;
             return MENU_ACCEPT;
         }
-        m->page = id == MAIN_CAMPAIGN ? PAGE_CAMPAIGN : id == MAIN_SETTINGS ? PAGE_SETTINGS : id == MAIN_VIDEO ? PAGE_VIDEO : id == MAIN_CONTROLS ? PAGE_CONTROLS : PAGE_MAIN;   /* (CREDITS never gets here: it is hidden over a campaign and launches the real roll from the title) */
+        /* CAMPAIGN (her 2026-10-29 ruling, players got confused by the flat idle list): a save and no game running offers CONTINUE or LEVEL SELECT first;
+         * with no save, straight to LEVEL SELECT as before (one less click, nothing to continue); a game running still goes straight to the pause-style page. */
+        m->page = id == MAIN_CAMPAIGN ? (!m->campaign_active && m->save_present ? PAGE_CAMPAIGN_START : PAGE_CAMPAIGN) :
+                  id == MAIN_SETTINGS ? PAGE_SETTINGS : id == MAIN_VIDEO ? PAGE_VIDEO : id == MAIN_CONTROLS ? PAGE_CONTROLS : PAGE_MAIN;   /* (CREDITS never gets here: it is hidden over a campaign and launches the real roll from the title) */
+        if (m->page == PAGE_CAMPAIGN_START) m->campaign_row = 0;   /* CONTINUE is the default selection (a save exists) */
         return MENU_ACCEPT;
     }
     int accept = (pressed & INPUT_ACCEPT) != 0;
@@ -1392,7 +1406,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: {
                 static const struct { video_row_id_t row; unsigned bit; } bits[] = {
                     { VROW_DEBUG_MEMLOG, MENU_DBG_MEMLOG }, { VROW_DEBUG_LOGSCREEN, MENU_DBG_LOGSCREEN }, { VROW_DEBUG_KEEPNAMES, MENU_DBG_KEEPNAMES },
-                    { VROW_CMP_HIDE, MENU_DBG_HIDE_OFF }, { VROW_CMP_TREES, MENU_DBG_TREES_OFF }, { VROW_CMP_ROCKS, MENU_DBG_ROCKS_OFF },
+                    { VROW_CMP_HIDE, MENU_DBG_HIDE_OFF }, { VROW_CMP_TREES, MENU_DBG_QUADS_OFF }, { VROW_CMP_ROCKS, MENU_DBG_ROCKS_OFF },
                     { VROW_CMP_BALANCED, MENU_DBG_BALANCED_OFF }, { VROW_CMP_SPHERE, MENU_DBG_SPHERE_OFF }, { VROW_TOOL_GOD, MENU_DBG_GOD }, { VROW_TOOL_FREEZE, MENU_DBG_FREEZE } };
                 if (!menu_dev_image) return MENU_SILENT;
                 for (size_t i = 0; i < sizeof(bits) / sizeof(bits[0]); i++) {

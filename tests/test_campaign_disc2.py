@@ -34,10 +34,10 @@ class ModuleTests(unittest.TestCase):
             self.assertEqual(name, m.NAME)
             self.assertTrue(m.PLAYABLE)
             self.assertFalse(m.STRICT)
-            self.assertEqual(name in ("c40", "d40"), bool(m.VEHICLES))   # d40 simulates its Warthog run, c40 its palette (9c P5a); the other palettes: ops skipped and logged, nothing baked
+            self.assertEqual(name in ("c10", "c40", "d20", "d40"), bool(m.VEHICLES))   # d40 simulates its Warthog run, c40 its palette (9c P5a); the other palettes: ops skipped and logged, nothing baked
             self.assertEqual(0, m.FLAGS)
             self.assertTrue(m.PRUNE_UNUSED_GLOBALS)
-            self.assertTrue(m.SILENT_CONVERSATIONS)
+            self.assertEqual(name != "c10", bool(getattr(m, "SILENT_CONVERSATIONS", False)))   # c10 streams its dialogue since 2026-10-29
             self.assertTrue(m.OPENCE_ZERO_COUNT)
             self.assertEqual((), tuple(m.INLINE_DORMANT))
             self.assertIsNone(m.point_bsp("anything"))
@@ -63,8 +63,8 @@ class ModuleTests(unittest.TestCase):
             self.assertIn(name, campaign_maps.AVAILABLE)
             self.assertIn(name, build_map.CAMPAIGN)
             self.assertIn(name, export_map_info.CAMPAIGN)
-            self.assertEqual(name in ("c40", "d40"), build_map.has_vehicles(name))
-            self.assertIn(name, aivox.NO_VOCALS_YET)
+            self.assertEqual(name in ("c10", "c40", "d20", "d40"), build_map.has_vehicles(name))
+            if name != "c10": self.assertIn(name, aivox.NO_VOCALS_YET)   # c10 has its full dialogue audio since 2026-10-30
         text = (ROOT / "src/map.c").read_text(encoding="utf-8")
         self.assertTrue(re.search(r'\{ "c40", "TWO BETRAYALS", 2, 0, 13,', text))
         self.assertTrue(re.search(r'\{ "d20", "KEYES", 2, 0, 5,', text))
@@ -218,7 +218,7 @@ class _MapCase:
         comp = self.report["compiler"]
         wins = [t[3] for t in comp.tracks if any(i[0] == cc.OPS["event"] and i[1] == cc.EVENT["win"] for i in comp.code[t[0]:t[0] + t[1]])]
         self.assertEqual(list(self.WINS), wins)
-        self.assertEqual(self.SILENT, len(self.report["audit"]["silent_sound_tags"]))
+        self.assertEqual(self.SILENT, len(self.report["audit"].get("silent_sound_tags", [])))   # c10 has its dialogue audio built (2026-10-30): the key is absent, no silent tag
 
     def test_built_package_is_the_compile(self):
         p = cc.read_package(self.source / f"{self.NAME}.dccp")
@@ -312,17 +312,16 @@ class RealD20Tests(_MapCase, unittest.TestCase):
     TITLES = [(0, 1, 120), (1, 1, 120), (2, 1, 120)]
     THREAD_WAKES = {"enc1_1_exploration": 1}
     NAME, MAP_INDEX = "d20", 8
-    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 83, 20, 62, 607, 50, 8, 2, 24
+    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 83, 20, 62, 607, 50, 8, 0, 24
     SPAWN_ACTOR, NONSWARM, DIV = 19, 10, 1
     WINS = ("enc7_2",)
     BSPS = ("d20_start", "d20_exterior", "d20_muster", "d20_hangar", "d20_control")
     STARTS = (0, 2, 3, 4)   # the exterior (1) has no player start and no switch volume leads to it: a script switches there
     UNITS = {"characters\\elite\\elite": 36, "characters\\elite\\elite special": 19, "characters\\flood_infection\\flood_infection": 242, "characters\\floodcarrier\\floodcarrier": 55, "characters\\floodcombat elite\\floodcombat elite": 81, "characters\\floodcombat_human\\floodcombat_human": 77, "characters\\grunt\\grunt": 60, "characters\\grunt\\grunt specops": 33, "characters\\hunter\\hunter": 4}
     # the four cutscenes are baked scenes (CINEMATIC_SCENES): their camera, custom animation, attach and effect ops are no longer skipped in the level
-    EXPECTED_SKIPS = {"ai_go_to_vehicle": 1, "ai_link_activation": 7, "ai_vehicle_enterable_distance": 2, "garbage_collect_now": 5,
-                      "object_can_take_damage": 1, "object_cannot_take_damage": 4, "object_create_containing": 2, "object_destroy_containing": 3,
-                      "object_set_melee_attack_inhibited": 1, "object_set_permutation": 9, "object_teleport": 10, "recording_play": 5, "recording_play_and_hover": 3,
-                      "recording_time": 9, "sound_class_set_gain": 1, "vehicle_hover": 1, "vehicle_test_seat_list": 3, "vehicle_unload": 6, "volume_test_objects": 2}
+    EXPECTED_SKIPS = {"ai_link_activation": 7, "garbage_collect_now": 5, "object_can_take_damage": 1, "object_cannot_take_damage": 4, "object_create_containing": 2,
+                      "object_destroy_containing": 3, "object_set_melee_attack_inhibited": 1, "object_set_permutation": 9, "object_teleport": 2, "recording_play": 5,
+                      "recording_play_and_hover": 1, "recording_time": 3, "sound_class_set_gain": 1, "vehicle_unload": 2}   # d20 simulates its Banshees, Ghost and turret since 2026-10-29: the dropships' ops are what is left
 
     def test_the_four_cutscenes_are_baked_scenes(self):
         """cutscene_insertion, _captain, _lift, _fall: one movie event each where the script calls them (no skip window: locked), cinematics.bin has the four scenes."""
@@ -344,7 +343,7 @@ class RealC10Tests(_MapCase, unittest.TestCase):
     TITLES = [(8, 0, 120), (9, 0, 120), (10, 0, 120)]
     DIFFICULTY_PREDS = 7
     NAME, MAP_INDEX = "c10", 5
-    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 96, 15, 80, 1249, 25, 45, 0, 17   # x50 and the extraction are baked scenes: their dormant helpers and lines are the scenes'
+    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 96, 15, 80, 1249, 25, 45, 0, 0   # x50 and the extraction are baked scenes: their dormant helpers and lines are the scenes'
     SPAWN_ACTOR, NONSWARM, DIV = 0, 0, 0
     WINS = ("mission_swamp_b",)
     BSPS = ('c10_exteriora', 'c10_interiora', 'c10_interiorb', 'c10_interiorc', 'c10_interiord', 'c10_exteriorb')
@@ -352,7 +351,7 @@ class RealC10Tests(_MapCase, unittest.TestCase):
     UNITS = {"characters\\flood_infection\\flood_infection": 63, "characters\\flood_infection\\flood_infection nopop": 802, "characters\\floodcombat elite\\floodcombat elite": 217, "characters\\floodcombat_human\\floodcombat_human": 35, "characters\\grunt\\grunt": 60, "characters\\jackal\\jackal": 43, "characters\\jackal\\jackal major": 1, "characters\\marine\\marine": 22, "characters\\monitor\\monitor": 2, "characters\\sentinel\\sentinel": 4}
     # x50 (Jenkins' helmet camera) and cutscene_extraction are baked scenes: their camera, animation, recording and attach ops are no longer skipped in the level
     EXPECTED_SKIPS = {"ai_allegiance": 1, "ai_attach": 1, "ai_disregard": 3, "cinematic_set_title": 2, "device_set_position": 1, "garbage_collect_now": 7, "object_teleport": 1, "recording_play_and_delete": 1,
-                      "recording_play_and_hover": 1, "recording_time": 1, "set": 2, "unit_impervious": 6, "unit_set_current_vitality": 1,
+                      "recording_play_and_hover": 1, "recording_time": 1, "set": 2, "unit_enter_vehicle": 2, "unit_impervious": 6, "unit_set_current_vitality": 1,
                       "unit_set_enterable_by_player": 1, "unit_set_maximum_vitality": 1, "vehicle_hover": 1}
     # unit_get_health is gone (was 1): the call is a real CAMP_P_OBJ_HEALTH / CAMP_P_PLAYER_HEALTH predicate now (2026-10-29).
 
@@ -470,7 +469,7 @@ class RealD40Tests(_MapCase, unittest.TestCase):
     BSPS = ('d40a', 'd40b', 'd40c', 'd40d', 'd40e', 'd40f', 'd40g', 'd40h', 'd40_terrain', 'd40_space')
     STARTS = (0, 1, 2, 3, 4, 5, 6, 7)
     UNITS = {"characters\\elite\\elite special": 23, "characters\\flood_infection\\flood_infection": 617, "characters\\floodcarrier\\floodcarrier": 23, "characters\\floodcombat elite\\floodcombat elite": 100, "characters\\floodcombat_human\\floodcombat_human": 82, "characters\\grunt\\grunt specops": 59, "characters\\hunter\\hunter": 8, "characters\\monitor\\monitor": 1, "characters\\monitor\\monitor_no_light": 1, "characters\\sentinel\\sentinel": 77}
-    EXPECTED_SKIPS = {"ai_detach": 1, "ai_go_to_vehicle": 1, "ai_link_activation": 6, "ai_vehicle_encounter": 2, "breakable_surfaces_enable": 3, "breakable_surfaces_reset": 2, "custom_animation": 24, "damage_object": 10, "device_get_power": 8, "effect_new": 15, "effect_new_on_object_marker": 2, "numeric_countdown_timer_set": 1, "numeric_countdown_timer_stop": 1, "object_can_take_damage": 4, "object_cannot_take_damage": 4, "object_destroy_all": 1, "object_pvs_activate": 6, "object_set_permutation": 4, "object_set_ranged_attack_inhibited": 1, "object_teleport": 12, "objects_attach": 2, "objects_detach": 2, "recording_kill": 2, "recording_play": 6, "recording_time": 4, "scenery_animation_start": 1, "sound_class_set_gain": 2, "unit_custom_animation_at_frame": 2, "unit_get_custom_animation_time": 4, "unit_get_health": 8, "unit_set_emotion": 11, "unit_set_seat": 1, "unit_stop_custom_animation": 6, "unit_suspended": 1, "vehicle_hover": 1}   # x70_finale is no skip: its call is the movie of the difficulty (CINEMATIC_SCENES)
+    EXPECTED_SKIPS = {"ai_detach": 1, "ai_link_activation": 6, "breakable_surfaces_enable": 3, "breakable_surfaces_reset": 2, "custom_animation": 24, "damage_object": 10, "device_get_power": 8, "effect_new": 15, "effect_new_on_object_marker": 2, "numeric_countdown_timer_set": 1, "numeric_countdown_timer_stop": 1, "object_can_take_damage": 4, "object_cannot_take_damage": 4, "object_destroy_all": 1, "object_pvs_activate": 6, "object_set_permutation": 4, "object_set_ranged_attack_inhibited": 1, "object_teleport": 10, "objects_attach": 2, "objects_detach": 2, "recording_kill": 2, "recording_play": 6, "recording_time": 2, "scenery_animation_start": 1, "sound_class_set_gain": 2, "unit_custom_animation_at_frame": 2, "unit_get_custom_animation_time": 4, "unit_get_health": 8, "unit_set_emotion": 11, "unit_set_seat": 1, "unit_stop_custom_animation": 6, "unit_suspended": 1, "vehicle_hover": 1}   # x70_finale is no skip: its call is the movie of the difficulty (CINEMATIC_SCENES)
 
     def test_the_placed_dead_flood_are_bodies(self):
         """MAP_STARTS P8b. asspain_9 / asspain_10 (mission) and nipple_flood_1a..1i (food_nipple_test) are Flood bodies placed dead (scenario flags 1), no longer "cannot be created": campaign/bodies.bin
@@ -485,6 +484,25 @@ class RealD40Tests(_MapCase, unittest.TestCase):
         skipped = {r["op"] for r in self.report["audit"]["skipped"]}
         self.assertNotIn("object_create_containing", skipped)
         self.assertNotIn("object_create_anew_containing", skipped)
+
+    def test_elevator_blocker_starts_placed(self):
+        """Halo: DCE DEPARTURE (her ruling 2026-10-29, after a floor-fall-through boot report): elevator_blocker (object name 167, the door_blast_collision
+        scenery next to d40's elevator) is OpenCE's script-created class (not placed at level load, a script's object_create makes it solid) -- enc5_3's
+        object_create of it, gated on a trigger volume, did not make it solid soon enough on her route. START_PLACED_OBJECTS (campaign_maps/d40.py) writes
+        objects.bin's flags bit clear for this one name only, so campaign_object_alive reads it alive from the first frame (src/campaign.c; the same
+        mechanism every other named object uses, host tested generically at tests/campaign_test.c:258). d40 has no object_destroy of this name anywhere
+        in its compiled scripts (checked the whole expression table): a later scripted removal cannot exist to break."""
+        import struct
+        blob = self.report["files"]["objects.bin"]
+        count = struct.unpack_from("<I", blob, 4)[0]
+        rows = {}
+        for i in range(count):
+            name, kind, model_tag, px, py, pz, flags = struct.unpack_from("<IIIfffI", blob, 8 + 28 * i)
+            rows[name] = (kind, model_tag, flags)
+        self.assertIn(167, rows)
+        self.assertEqual((0, 1966, 0), rows[167])   # scenery, door_blast_collision's model tag, flags bit 0 (not automatic) clear: placed from load
+        still_scripted = sum(1 for name, (kind, model_tag, flags) in rows.items() if name != 167 and flags & 1)
+        self.assertGreater(still_scripted, 0)   # the override is scoped to this one name: every other script-created object is unaffected
 
     def test_the_reactor_explosions_name_their_effect_through_globals(self):
         """d40's run: effect_new takes a global of type effect ($explosion_large_no ...), hs_runtime evaluates it to its initialization expression since no script sets it:
@@ -525,7 +543,7 @@ class D40Warthog(unittest.TestCase):
     scripts compile (units.c:1686 unit_scripting_vehicle_test_seat_list); every other vehicle class is skipped and logged (docs/CAMPAIGN_RUNTIME.md "d40 Warthog")."""
     def test_module_and_build(self):
         m = campaign_maps.load("d40")
-        self.assertEqual(("warthog",), m.SIMULATED_VEHICLES)
+        self.assertEqual(("warthog", "banshee", "c gun turret"), m.SIMULATED_VEHICLES)   # the Banshees and gun turrets since 2026-10-29
         v = json.loads((ROOT / "assets_build/d40/vehicles.json").read_text())["model"]
         labels = {t["path"].replace("\\", "/").split("/")[-1]: [s["label"] for s in v["seats"][t["first_seat"]:t["first_seat"] + t["seat_count"]]] for t in v["types"]}
         self.assertEqual(list(m.SEAT_LABELS["warthog"]), labels["warthog"])
@@ -540,10 +558,9 @@ class D40Warthog(unittest.TestCase):
         comp = report["compiler"]
         self.assertEqual(14, sum(1 for p in comp.pred if p[0] == cc.PRED["veh_seat_test"]))
         logged = [k for k in comp.skips if "does not simulate" in str(k["reason"])]
-        # 9c P3: ai_vehicle_encounter is a real op now; d40's two (trench_banshee1 / 2_thread: the trench Banshees into squad 0 of encounter 54) name a Banshee, which d40 does
-        # not simulate, so they stay skipped, with this reason
-        self.assertEqual({"ai_go_to_vehicle", "ai_vehicle_encounter", "recording_play", "recording_time", "vehicle_hover"}, {k["op"] for k in logged})
-        self.assertEqual(2, sum(1 for k in logged if k["op"] == "ai_vehicle_encounter"))
+        # the trench Banshees and the gun turrets are simulated since 2026-10-29 (ai_vehicle_encounter, ai_go_to_vehicle compile); the dropships stay logged
+        self.assertTrue({k["op"] for k in logged} <= {"recording_play", "recording_time", "vehicle_hover"}, {k["op"] for k in logged})
+        self.assertEqual(0, sum(1 for k in logged if k["op"] == "ai_vehicle_encounter"))
 
 
 class FreeActors(unittest.TestCase):

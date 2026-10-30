@@ -62,6 +62,8 @@ static int last_weapon = -2;
 static hud_sound_t sounds;   /* play_hud_sounds: started flags, each loop's next re-trigger tick and channel */
 static char help_name[40];
 static int swap_item = -1;   /* items string of the weapon the player may swap for (hud_game_swap_prompt), -1 none */
+/* Halo: DCE DEPARTURE: OpenCE prints "<unknown>" (string index NONE) or the tag's "<need a string entry" placeholder where a prompt has no real word; the player gets the generic verb instead. */
+#define PROMPT_FALLBACK "activate"
 static int veh_prompt, veh_arg0 = -1, veh_arg1 = -1;   /* hud_game_vehicle_prompt: 0 none, 1 enter_vehicle, 2 exit_vehicle, 3 custom_device, 4 touch_device, 5 flip_vehicle, and the alternate icon text strings of its arguments */
 static struct { char text[192]; int start, valid, announced; } log_lines[MAX_LOG];
 /* MSGDIAG: what the message layer did, kept for the VERBOSE row and printed to the serial line on a change (never per frame), so a real-hardware boot says whether a
@@ -507,6 +509,10 @@ int hud_game_ready(void) {
         help_text_tag = find_tag("rtsu", name);
         snprintf(name, sizeof(name), "levels\\%s\\custom_object_names", map_info(map_current())->id);
         custom_names_tag = find_tag("rtsu", name);
+        if (custom_names_tag == HUD_NONE) {   /* a50, b40, c10 and c40 name the tag with spaces: levels\<map>\custom object names (her c40 / b40 boot: "Press X to <unknown>") */
+            snprintf(name, sizeof(name), "levels\\%s\\custom object names", map_info(map_current())->id);
+            custom_names_tag = find_tag("rtsu", name);
+        }
     }
     load_tag(&pak, unhi_tag, 0);
     load_tag(&pak, grhi_tag, 0);
@@ -798,7 +804,7 @@ static void draw_messages(int now) {
                     int length;
                     runs[count].icon = -1;
                     if (veh_arg0 >= 0 && names && hud_string_get(names, size, veh_arg0, &text, &length)) to_ascii(text, length, runs[count].text, sizeof(runs[count].text));
-                    else snprintf(runs[count].text, sizeof(runs[count].text), "<unknown>");
+                    else snprintf(runs[count].text, sizeof(runs[count].text), "%s", PROMPT_FALLBACK);
                     count++;
                 }
                 else if ((raw[i].icon == 32 || raw[i].icon == 33) && veh_prompt) {   /* arguments 0 / 1 of a vehicle or touch_device message */
@@ -808,7 +814,8 @@ static void draw_messages(int now) {
                     runs[count].icon = -1;
                     if (veh_prompt == 2 && raw[i].icon == 32) arg = veh_arg0;
                     if (arg >= 0 && alt && hud_string_get(alt, size, arg, &text, &length)) to_ascii(text, length, runs[count].text, sizeof(runs[count].text));
-                    else snprintf(runs[count].text, sizeof(runs[count].text), "<unknown>");   /* hud_messaging.c: string_index NONE */
+                    else snprintf(runs[count].text, sizeof(runs[count].text), "%s", PROMPT_FALLBACK);   /* hud_messaging.c: string_index NONE (OpenCE shows "<unknown>") */
+                    if (runs[count].text[0] == '<') snprintf(runs[count].text, sizeof(runs[count].text), "%s", PROMPT_FALLBACK);   /* hud_icon_messages string 0 is the tag author's "<need a string entry" placeholder (the holo controls use index 0) */
                     count++;
                 }
                 else if (raw[i].icon == 32 && swap_item >= 0) {   /* argument 0: the weapon's name */

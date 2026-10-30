@@ -61,9 +61,9 @@ class StagingTests(unittest.TestCase):
 
     def test_steps_are_per_map_and_alpha_only(self):
         from unittest import mock
-        with mock.patch.object(bm, "CAMPAIGN", bm.CAMPAIGN - {"c10"}):   # every map is compiled since the disc 2 bring-up: c10 stands in for an Alpha map
-            table = bm.steps("c10")
-        self.assertTrue(all("--map" in c and c[c.index("--map") + 1] == "c10" for c in table.values()))
+        with mock.patch.object(bm, "CAMPAIGN", bm.CAMPAIGN - {"c20"}):   # every map is compiled since the disc 2 bring-up: c20 stands in for an Alpha map
+            table = bm.steps("c20")
+        self.assertTrue(all("--map" in c and c[c.index("--map") + 1] == "c20" for c in table.values()))
         self.assertIn("--skip-not-automatic", table["placements"])
         self.assertEqual(table["audio"][-2:], ["--categories", "sfx"])
         self.assertIn("--alpha", table["campaign-runtime"])

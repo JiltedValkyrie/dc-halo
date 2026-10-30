@@ -1477,28 +1477,41 @@ int main(void) {
     tap(&m,INPUT_ACCEPT);assert(m.launch_level==4);
     m.launch_level=0;m.pause_row=0;
     tap(&m,INPUT_ACCEPT);assert(m.launch_level==2);
-    /* a campaign save on the VMU: CONTINUE heads the idle CAMPAIGN page and the rows below it move down by one */
+    /* a campaign save on the VMU (her 2026-10-29 ruling): CAMPAIGN opens on CONTINUE / LEVEL SELECT first, not the flat list */
     menu_init(&m);
     m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED;
     m.save_present=1;m.save_map=0;m.save_difficulty=2;
     tap(&m,INPUT_ACCEPT);tap(&m,INPUT_ACCEPT);
-    assert(m.page==PAGE_CAMPAIGN && m.campaign_row==0 && !m.launch_level);
-    tap(&m,INPUT_DOWN);tap(&m,INPUT_DOWN);
-    assert(m.campaign_row==2);                                /* LEVEL */
+    assert(m.page==PAGE_CAMPAIGN_START && m.campaign_row==0 && !m.launch_level);   /* CONTINUE is the default row */
+    tap(&m,INPUT_DOWN);assert(m.campaign_row==1);                                  /* LEVEL SELECT */
+    tap(&m,INPUT_DOWN);assert(m.campaign_row==0);                                  /* two rows: wraps back to CONTINUE */
+    tap(&m,INPUT_BACK);assert(m.page==PAGE_MAIN);                                  /* B from CONTINUE/LEVEL SELECT: the main menu */
+    tap(&m,INPUT_ACCEPT);assert(m.page==PAGE_CAMPAIGN_START && m.campaign_row==0);
+    tap(&m,INPUT_DOWN);tap(&m,INPUT_ACCEPT);
+    assert(m.page==PAGE_CAMPAIGN && m.campaign_row==0 && !m.launch_level);         /* LEVEL SELECT: today's level/difficulty/start point list */
+    tap(&m,INPUT_BACK);assert(m.page==PAGE_CAMPAIGN_START && m.campaign_row==0);   /* B from the level list: back to CONTINUE/LEVEL SELECT, not the main menu */
+    tap(&m,INPUT_DOWN);tap(&m,INPUT_ACCEPT);assert(m.page==PAGE_CAMPAIGN);
+    tap(&m,INPUT_DOWN);
+    assert(m.campaign_row==1);                                /* LEVEL */
     tap(&m,INPUT_RIGHT);assert(m.level==1);
     tap(&m,INPUT_LEFT);
     tap(&m,INPUT_DOWN);tap(&m,INPUT_DOWN);
-    assert(m.campaign_row==4);                                /* START POINT, the last of five */
+    assert(m.campaign_row==3);                                /* START POINT, the last of four: CONTINUE no longer lives on this page */
     tap(&m,INPUT_DOWN);assert(m.campaign_row==0);
-    tap(&m,INPUT_ACCEPT);assert(m.launch_level==5 && m.page==PAGE_MAIN);
+    tap(&m,INPUT_ACCEPT);assert(m.launch_level==1);           /* START still begins a new campaign (CONTINUE's launch_level 5 is tested on PAGE_CAMPAIGN_START below) */
     m.launch_level=0;
-    m.page=PAGE_CAMPAIGN;m.campaign_row=1;
-    tap(&m,INPUT_ACCEPT);assert(m.launch_level==1);           /* START still begins a new campaign */
+    menu_init(&m);
+    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED;
+    m.save_present=1;m.save_map=0;m.save_difficulty=2;
+    tap(&m,INPUT_ACCEPT);tap(&m,INPUT_ACCEPT);
+    assert(m.page==PAGE_CAMPAIGN_START && m.campaign_row==0);
+    tap(&m,INPUT_ACCEPT);assert(m.launch_level==5 && m.page==PAGE_MAIN);          /* CONTINUE: load the VMU save */
     m.launch_level=0;
     menu_init(&m);
     m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED;
     tap(&m,INPUT_ACCEPT);tap(&m,INPUT_ACCEPT);
-    tap(&m,INPUT_UP);assert(m.campaign_row==3);               /* no save: four rows as before */
+    assert(m.page==PAGE_CAMPAIGN);                            /* no save: straight to the level list, no extra click */
+    tap(&m,INPUT_UP);assert(m.campaign_row==3);               /* four rows as before */
     /* Xtreme can keep 640x480: the high tier applies, but the mismatched resolution correctly reads CUSTOM. Direct 320 -> 640 remains allowed. */
     menu_init(&m); m.page = PAGE_VIDEO;
     tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT);   /* Balanced -> Fidelity -> Xtreme */

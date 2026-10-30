@@ -352,7 +352,7 @@ int main(int argc, char **argv) {
                     const int shown = find_text("CPU") && find_text("GPU") && find_text("VRAM") && find_text(VIDEO_COST_CAPTION);
                     if (video_cost_values(id)) {
                         CHECK(shown);
-                        video_cost_t c; CHECK(video_cost_of(&m.video, id, &c));
+                        video_cost_t c; CHECK(video_cost_animate(&m.video, id, 1000, &c));   /* the draw runs at info.now = 1000 ms */
                         int filled = 0;   /* the filled pips (accent 6x6) in the card */
                         for (int i = 0; i < rect_count; i++) if (rects[i].argb == MW_ACCENT && rects[i].w == 6 && rects[i].h == 6 && rects[i].x >= MD_CARD_X) filled++;
                         CHECK(filled == (c.cpu > 0 ? c.cpu : 0) + (c.gpu > 0 ? c.gpu : 0) + (c.vram > 0 ? c.vram : 0));

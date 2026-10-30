@@ -1,7 +1,7 @@
 """d40 as a campaign map: disc 2 bring-up module of the generic compiler (same method as b40, work item L1).
 
 d40 in OpenCE main.c scenario_paths (:712). Nothing is hand-built: the tracks are the automatic entry points of the scenario scripts.
-Unsupported operations are skipped and logged (spec D1). VEHICLES is True for the Warthog only (the escape; docs/CAMPAIGN_RUNTIME.md "d40 Warthog").
+Unsupported operations are skipped and logged (spec D1). VEHICLES is True for the Warthog (the escape; docs/CAMPAIGN_RUNTIME.md "d40 Warthog"), the Banshee and the covenant gun turret (2026-10-29).
 """
 NAME = "d40"
 PLAYABLE = True
@@ -11,10 +11,19 @@ PRUNE_UNUSED_GLOBALS = True
 # (docs/VEHICLES.md P-B, the same tag as a30 / b30), so it is placed and drivable. The Banshees, banshee_cinematic, pelican_crashing, c_dropship and gun turrets are not
 # simulated here: their script ops are skipped and logged (as b40 / c40 / d20).
 VEHICLES = True
-SIMULATED_VEHICLES = ("warthog",)
-SEAT_LABELS = {"warthog": ("W-driver", "W-passenger", "W-gunner")}   # the a30 tag's seats (tests/test_campaign_disc2.py compares them with assets_build/d40/vehicles.json)
+SIMULATED_VEHICLES = ("warthog", "banshee", "c gun turret")   # 2026-10-29 (lead order: every vehicle): the trench Banshees (v_trench_banshee_1/2) and the Maw's gun turrets (enc7_7_turret_left/right, placed from the start, enc6_5_turret); the dropships, pelican_crashing and banshee_cinematic stay unsimulated
+SEAT_LABELS = {"warthog": ("W-driver", "W-passenger", "W-gunner"), "banshee": ("B-driver",), "c gun turret": ("GT-gunner",)}   # the a30 tag's seats (tests/test_campaign_disc2.py compares them with assets_build/d40/vehicles.json)
 FLAGS = 0
 PLACED_DEAD_OBJECTS = True   # MAP_STARTS P8b: asspain_9 / asspain_10 and the nipple_flood_* are Flood bodies placed dead (scenario flags 1); mission and food_nipple_test create them (campaign/bodies.bin, as c10 / a30)
+# Halo: DCE DEPARTURE (her ruling 2026-10-29, after a floor-fall-through boot report, walking the normal route): elevator_blocker (object name "elevator_blocker", scenery
+# model levels\a10\devices\doors\door_blast_collision reused as a floor seal next to the elevator) is OpenCE's door_blast_collision class (convert_object_collision.py docs:
+# "a10's door_blast_collision seals on containment_1_door_1 etc", a script-created placement no object_create runs for at level load). Its only d40 script reference is
+# enc5_3's object_create, gated on the player entering trigger volume enc5_3 (west of the elevator, same floor height) -- on paper reachable on the normal route, but she still
+# fell through walking it normally, so the seal is not solid soon enough (or at all) in practice. She asked for it solid from load regardless of route: d40 has no
+# object_destroy of this name anywhere (checked the whole compiled script set), so making it start placed cannot break a later scripted removal that does not exist; if one is
+# ever added, campaign_object_alive / apply_scripted_objects still honour it exactly as any other named object (the campaign.c mechanism is unchanged, only this one row's
+# starting flag). Real collision geometry is confirmed baked (objcoll.pak model tag 1966, 1 part, a flat box lo (0,-1.33,-0.05) hi (0,1.33,1.25) wu, X-thin like a door panel).
+START_PLACED_OBJECTS = ("elevator_blocker",)
 # OpenCE encounters.c:2158 encounter_create places min_count actors (Easy, Normal), the average (Hard) or max_count (Impossible): a squad whose counts are both 0 places nothing (as b40).
 OPENCE_ZERO_COUNT = True
 INLINE_DORMANT = ()

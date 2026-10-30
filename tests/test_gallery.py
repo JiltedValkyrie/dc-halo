@@ -567,18 +567,15 @@ class WiringTests(unittest.TestCase):
         notes = notes[:notes.index("};")]
         detail_notes = re.findall(r'"([^"\n]*)"', notes)
         self.assertEqual(len(detail_notes), 5)   # HALOCFG v39: DYNAMIC (MEDIUM's models + FRAME FAR) first, then the four tiers
-        self.assertTrue(detail_notes[0].startswith("MEDIUM;"), detail_notes[0])
+        self.assertTrue(detail_notes[0].startswith("Medium models."), detail_notes[0])
         self.assertNotIn("Cortana glows.", detail_notes[0])
         for tier, note in enumerate(detail_notes[1:]):
             self.assertEqual("Cortana glows." in note, tier >= 2, note)
-            if tier < 2:
-                self.assertIn("Cutscenes use CUTSCENE DETAIL.", note)
         # Cinematic glow follows the separate cutscene tier, including the
         # Medium cutscenes used by Performance and Balanced presets.
         cutscene_note = menu[menu.index("case VROW_CUTSCENE_DETAIL:"):]
         cutscene_note = cutscene_note[:cutscene_note.index("break;")]
-        self.assertIn("LOW: plain Cortana", cutscene_note)
-        self.assertIn("MEDIUM and up: Cortana glow and code rain.", cutscene_note)
+        self.assertIn("MEDIUM+: Cortana glow, code rain.", cutscene_note)
         guide = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         self.assertIn("Cutscenes use CUTSCENE DETAIL for the Chief, Cortana, Johnson, code rain, glow", guide)
 

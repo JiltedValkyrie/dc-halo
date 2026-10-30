@@ -2502,6 +2502,22 @@ int vehicle_record_play(vehicles_t *vs, const vehicle_defs_t *d, int vi, int rec
     return (int)h->ticks;
 }
 
+/* A path that starts `ticks` in (b40's insertion Pelican: OpenCE's pelican_up flew during the cinematic that woke it; the port's VM runs it after the movie). The pose of that
+ * tick at once; the playback goes on from there. Past the end: the last tick, so the end action still fires on the next update. */
+void vehicle_record_head_start(vehicles_t *vs, const vehicle_defs_t *d, int vi, int ticks) {
+    if (vi < 0 || vi >= VEHICLE_MAX || !vs->v[vi].created || ticks <= 0) return;
+    vehicle_t *v = &vs->v[vi];
+    if (v->path_state != VEH_PATH_PLAY || !v->path_index) return;
+    const int row = v->path_index - 1, total = (int)path_header(d, row)->ticks;
+    if (total <= 0) return;
+    const int t = ticks < total ? ticks : total - 1;
+    float pos[3], fwd[3], up[3];
+    path_eval(d, v, row, t, pos, fwd, up);
+    memcpy(v->com, pos, 12); memcpy(v->forward, fwd, 12); memcpy(v->up, up, 12);
+    memset(v->vel, 0, 12);
+    v->path_tick = (uint16_t)t;
+}
+
 void vehicle_set_hover(vehicles_t *vs, int vi, int on) {
     if (vi < 0 || vi >= VEHICLE_MAX || !vs->v[vi].created) return;
     if (on) vs->v[vi].flags |= VEH_F_HOVER; else vs->v[vi].flags &= ~VEH_F_HOVER;

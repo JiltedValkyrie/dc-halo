@@ -1,3 +1,10 @@
+> **DEPRECATED 2026-10-29 (her ruling).** Impostor cards are no longer used anywhere: not in gameplay, FIREFIGHT, OUTPOST, the viewer or the cutscenes (the editor's Card
+> representation rows now resolve to the model mesh). `src/level.c IMPOSTORS_DEPRECATED 1` stops `load_cards` / `load_motion_cards` from opening `impostors.pak` and
+> `campaign/scripted_impostors.pak` (a requested card takes the old missing-pak path, `IMPOSTOR_ATLAS_NO_PAK`, and degrades to its mesh), and `tools/assets/build_map.py
+> IMPOSTORS_DEPRECATED` neither bakes (`impostors`, `scripted-impostors` steps) nor stages either file on any map. Nothing was deleted: the bake scripts, `src/impostor.[ch]`, the draw
+> paths and any file already in `assets_build` stay, switched off. **What replaced them:** the model's own far MESH (ships, characters, weapons) and, for rocks, trees and plants, the XFAR cross-quads
+> and low-poly meshes (`cross_quads.pak`, `models_x.pak`; a separate system that stays). The text below is the history of the deprecated system.
+
 # Object impostor cards
 
 Distant or budget-starved objects are drawn as one camera-facing card (4 vertices) instead of their mesh. Dreamcast

@@ -80,7 +80,7 @@ class FrameFarTests(unittest.TestCase):
         this frame leaves the set (framefar_keep_listed), and every reused row is forgotten before gameplay_forget_actor (forget_actor)."""
         key = body("static int frame_far_key(const placement_t *pl) {")
         self.assertIn("FF_KEY_ACTOR | (gameplay.actors[pl->actor].id & 0x3FFFu)", key)
-        self.assertIn("FF_KEY_BODY | ((c->actor_id & 0x3FFu) << 4) | (unsigned)(pl->corpse - 1)", key)
+        self.assertIn("FF_KEY_BODY | ((c->actor_id & 0x1FFu) << 5) | (unsigned)(pl->corpse - 1)", key)
         self.assertIn("return idx < static_placement_count && idx < FF_KEY_ACTOR ? (int)idx : -1;", key)
         frame = body("static void frame_far_frame(void) {")
         self.assertIn("framefar_keep_listed(&ff_ctl, FF_KEY_ACTOR, live, live_n);", frame)

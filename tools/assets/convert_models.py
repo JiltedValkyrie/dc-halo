@@ -278,7 +278,19 @@ ARENA_FAR_TRIS = 100
 ARENA_PAK = "models_a.pak"
 # Trees are NOT here (her ruling 2026-10-26: she hand cuts the trees in Blender; QEM ate the canopy): they stay whole until her cut OBJs are wired as the tier.
 ARENA_ORGANIC = ("scenery\\shrubs\\", "scenery\\rocks\\", "scenery\\bushes\\", "scenery\\flowers\\", "scenery\\grass\\",
-                 "levels\\c40\\scenery\\c40_snowbush", "levels\\c40\\scenery\\c40_snow")
+                 "levels\\c40\\scenery\\c40_snowbush", "levels\\c40\\scenery\\c40_snow")   # plants are NOT here: their far tier is the 4 triangle cross-quad (xfar.py), never a 40 triangle mesh (her 2026-10-29)
+# PLANT_CUT (her order 2026-10-29, "c10 plants far too many polygons"; Halo: DCE DEPARTURE on looks only, SH4 vertex cost; docs/PERF_NOTES.md "Plant cut"): Halo gives these plants ONE LOD
+# (near == far, 280-616 triangles x 135-421 placements), so models.pak stores a machine cut (UV-preserving quadric, the better of uv_cut / decimate_to by uv_stretch) as the near version and
+# FAR_SHARE of it as the far one. OpenCE draws the whole mesh (models.c:1046-1051). False: Halo's mesh whole as before. The cut keeps the shader and UVs; alpha leaf cards can still thin, so
+# the preview in models.json "plant_cut" (uv_stretch_max) is the check before a boot.
+# 343 Guilty Spark "512 VQ and FULL FIDELITY like in the ONI DATABASE" (her ask 2026-10-29): the viewer's cube-map reflection on his monitor shader in
+# the game too (the pass the viewer and the vehicles get: env_reflect.vehicle_env_source, VEHICLE_ENV_SPEC). In gameplay and cutscenes it follows
+# ARMOUR REFLECTIONS (level.c: a non-vehicle env record), OFF draws none. His mesh is already Halo's one geometry (1126 triangles in every slot, the
+# viewer's 2252 counts both permutations); his base map is convert_bitmaps.py HIRES512_BITMAPS.
+FULL_FIDELITY_MODELS = {"characters\\monitor\\monitor"}
+PLANT_CUT_ON = False   # HELD until she has seen the cuts in Blender (her 2026-10-29: a30 trees are Blender hand cuts); True ships the machine cut
+PLANT_CUT_TRIS = {"levels\\c10\\scenery\\c10_plantclump": 160, "levels\\c10\\scenery\\c10_smallplant": 110, "levels\\c10\\scenery\\c10_bigplant": 140,
+                  "scenery\\plants\\plant_yellowbig": 150, "scenery\\plants\\plant_yellowsmall": 150}   # near triangles per model (path prefix); far = FAR_SHARE of it
 ARENA_BLOB = False   # convert(): True while the models_a.pak blob of a prop is made (main sets and clears it)
 # XFAR, the far-far prop tier (her ruling 2026-10-27; Halo: DCE DEPARTURE on looks only, SH4 vertex cost; docs/PERF_NOTES.md "Far-far props"): a far_scenery prop past OBJECT DISTANCE is drawn out to 50 wu
 # as ONE cheap geometry, written to models_x.pak (a DCMT side pak like models_a.pak; models.pak stays byte for byte). An organic prop (arena_organic) of more than XFAR_MIN_TRIS triangles gets Halo's
@@ -286,6 +298,7 @@ ARENA_BLOB = False   # convert(): True while the models_a.pak blob of a prop is 
 # hand cut get no row (their own mesh is drawn out to 50 wu), hard-surface props and doors none. Trees are cards (xfar.py), not meshes.
 XFAR_FAR_TRIS = 40
 XFAR_MIN_TRIS = 150
+XFAR_MESH_MIN_TRIS = 150   # = XFAR_MIN_TRIS: no 40 triangle meshes for Halo's 124 triangle boulders (her 2026-10-29: far tier is her hand cut or the 4 triangle cross-quad)
 XFAR_PAK = "models_x.pak"
 XFAR_BLOB = False   # convert(): True while the models_x.pak blob of a prop is made (main sets and clears it)
 XFAR_MAX_TRIS = 60        # the QEM cut may grow from XFAR_FAR_TRIS to this when its UVs stretch (uv_cut_to); a prop that still stretches gets no row
@@ -804,7 +817,7 @@ def convert(m, tag, only_low=False):
             continue
         src = er.shader_env_source(s["shader"])
         spec = er.spec_for(s["shader"])
-        if not src and (vehicle or (GALLERY and tag.path not in er.SHEEN_MODELS)):   # the viewer: every cube shader of every model (OpenCE reflects every soso; the game only the Chief, vehicles and enemy sheen), the enemies keep their sheen record
+        if not src and (vehicle or tag.path in FULL_FIDELITY_MODELS or (GALLERY and tag.path not in er.SHEEN_MODELS)):   # the viewer: every cube shader of every model (OpenCE reflects every soso; the game only the Chief, vehicles and enemy sheen), the enemies keep their sheen record
             src, spec = er.vehicle_env_source(s["shader"]), er.VEHICLE_ENV_SPEC
         if not src and not only_low:   # an enemy's cube shader: the base pass sheen only (env_reflect.py SHEEN_ENV_SPEC, level 4)
             src, spec = er.sheen_env_source(s["shader"], tag.path), er.SHEEN_ENV_SPEC
@@ -884,7 +897,10 @@ def convert(m, tag, only_low=False):
 
     prop = tag.index in PROP_MODELS and not vehicle and not only_low
     hand_cut = bool(OVERRIDE) and tag.path in FAR_ONLY   # the lifepod's hand cut (import/3d, blender_decimate_prop.py) is the model: no second machine pass over it
-    budget = None if (halo_lods or DECIMATE or only_low or prop or hand_cut or ("\\fp\\") in tag.path or not BUDGETS) else BUDGETS.get(tag.index, DEFAULT_BUDGET)
+    plant_cut = PLANT_CUT_ON and prop and not OVERRIDE and next((n for k, n in PLANT_CUT_TRIS.items() if tag.path.startswith(k)), 0)   # near triangles, 0: none
+    budget = None if (halo_lods or DECIMATE or only_low or (prop and not plant_cut) or hand_cut or ("\\fp\\") in tag.path or not BUDGETS) else BUDGETS.get(tag.index, DEFAULT_BUDGET)
+    if plant_cut and budget is not None:
+        budget = plant_cut
     if biped and tag.path in CHARACTER_SLOT_LODS:
         budget = None   # Halo's own slots are the model: no machine pass
     if char_slot:
@@ -941,7 +957,7 @@ def convert(m, tag, only_low=False):
         ratio = far_ratio
 
     tier_tris = XFAR_FAR_TRIS if XFAR_BLOB else ARENA_FAR_TRIS
-    arena_cut = (ARENA_BLOB or XFAR_BLOB) and prop and arena_organic(tag.path) and model_total > (XFAR_MIN_TRIS if XFAR_BLOB else ARENA_FAR_TRIS)   # the models_a.pak / models_x.pak blob: one geometry cut to ARENA_FAR_TRIS / XFAR_FAR_TRIS, near == far
+    arena_cut = (ARENA_BLOB or XFAR_BLOB) and prop and arena_organic(tag.path) and model_total > (XFAR_MESH_MIN_TRIS if XFAR_BLOB else ARENA_FAR_TRIS)   # the models_a.pak / models_x.pak blob: one geometry cut to ARENA_FAR_TRIS / XFAR_FAR_TRIS, near == far
 
     def target_for(gi, role):
         total = gtris(gi)
@@ -950,6 +966,7 @@ def convert(m, tag, only_low=False):
         r = ratio if role == "near" else far_ratio
         return total if r >= 1.0 else max(4, int(total * r))
 
+    plant_stretch = []
     alias = {}   # a far version no smaller than its near one is the near one
     for gi, role in sorted(need):
         if role == "far" and not biped and (gi, "near") in need and not has_far_cut(gi) and (target_for(gi, "far") >= 0.9 * target_for(gi, "near") or (vehicle and (tag.index in VEHICLE_UNLOCK or tag.path in VEHICLE_FAR_IS_NEAR))):
@@ -1053,6 +1070,16 @@ def convert(m, tag, only_low=False):
                     if best is None or best[0] > XFAR_UV_STRETCH:
                         raise XfarSkip(f"{tag.path}: UV stretch {best[0] if best else float('nan'):.2f} within {XFAR_MAX_TRIS} triangles")
                     v, tris = best[1], best[2]
+                elif plant_cut and not arena_cut:   # the better of the UV-preserving and the plain quadric cut by texture stretch
+                    best = None
+                    for cut in (lambda: uv_cut(v, tris, share, uscale, vscale), lambda: decimate_to(v, tris, share, False)):
+                        cut_v, cut_t = cut()
+                        stretch = uv_stretch(v, tris, cut_v, cut_t, uscale, vscale)
+                        if len(cut_t) // 3 <= share * 1.15 and (best is None or stretch < best[0]):
+                            best = (stretch, cut_v, cut_t)
+                    if best is not None:
+                        plant_stretch.append(best[0])
+                        v, tris = best[1], best[2]
                 elif vehicle and role == "far":
                     v, tris = decimate_by_bone(v, tris, share, keep_seams, VEHICLE_DEVIATION if tag.index in VEHICLE_UNLOCK else None)
                 else:
@@ -1261,7 +1288,7 @@ def convert(m, tag, only_low=False):
     texanim_sec = ta.model_section(m, tag, shaders, texanim_notes)
     if texanim_sec:
         out = bytearray(ta.extend_dcmd(bytes(out), texanim_sec))
-        if ta.IN_DEVICE in ta.MODEL_HEADER.unpack_from(texanim_sec, 0)[3:7]:   # the CE layers (her approval 2026-10-27, every build): a device-driven model only
+        if ta.IN_DEVICE in ta.MODEL_HEADER.unpack_from(texanim_sec, 0)[3:7] or any(cb.holo_face_index(s["shader"]) is not None for s in shaders):   # the CE layers (her approval 2026-10-27, every build): a device-driven model, and every holo display (her report 2026-10-30: the band and readout never played)
             out = bytearray(ta.extend_layers(bytes(out), ta.layer_rows(shaders)))   # (the a30 / c10 bridge decks: census-device); every other blob is unchanged
     if "soft" in order:   # each soft part's +36: the model-relative offset of its channel packet (after extend_dcmd, which moves every section)
         moved = struct.unpack_from("<I", out, 36 + 6 * 4)[0] - offs[order.index("parts")]
@@ -1289,6 +1316,8 @@ def convert(m, tag, only_low=False):
                                     vertices=sum(struct.unpack_from("<H", c)[0] for c in soft_channels.values() if c))
     if arena_cut or ((ARENA_BLOB or XFAR_BLOB) and prop and OVERRIDE):   # the QEM cut, or the user's hand cut (import/3d <name>_arena.obj, main)
         stats["arena_far"] = True
+    if plant_cut and plant_stretch:
+        stats["plant_cut"] = dict(whole_tris=model_total, near_tris=int(plant_cut), uv_stretch_max=round(max(plant_stretch), 3), cuts=len(plant_stretch))
     if prop:
         far_total = sum(max((gtris(l, True) for _, _, l, _, _ in perms[f:f + c] if l >= 0), default=0) for _, f, c in regions)
         stats["prop_lod"] = {"near_tris": model_total, "far_tris": far_total, "hand_cut": bool(OVERRIDE)}
@@ -1605,7 +1634,7 @@ def main(argv):
                 stats["arena_far"] = dict(arena_far_report(data, a_data), blob_bytes=len(a_blob), models_pak_bytes=len(blob))
         xfar_ov = i3.model_overrides(m, t, names, name, xfar=True) if "--no-import" not in argv and t.index in PROP_MODELS else {}   # her hand-made low-poly rock
         if ("--no-xfar" not in argv and not tiers and t.index in PROP_MODELS and "error" not in stats and "--lod-only-low" not in argv
-                and ((arena_organic(t.path) and stats.get("prop_lod", {}).get("near_tris", 0) > XFAR_MIN_TRIS) or xfar_ov)):
+                and ((arena_organic(t.path) and stats.get("prop_lod", {}).get("near_tris", 0) > XFAR_MESH_MIN_TRIS) or xfar_ov)):
             XFAR_BLOB = True
             saved_override = dict(OVERRIDE)
             saved_far = dict(FAR_OVERRIDE)

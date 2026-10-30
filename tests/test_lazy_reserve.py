@@ -83,10 +83,12 @@ class LazyReserveTest(unittest.TestCase):
 
     def test_level_orders_and_uses_it(self):
         level = read("src/level.c")
-        # tree cards before ship cards, both after the reserve is decided, fit_room keeps the reserve
-        self.assertRegex(level, r"lazy_reserve_decide\(\);[^\n]*\n\s*xfar_load_cards\(\);[^\n]*\n\s*load_cards\(\);")
+        # tree cross-quads before ship cards, both after the reserve is decided, fit_room keeps the reserve
+        self.assertRegex(level, r"lazy_reserve_decide\(\);[^\n]*\n\s*xfar_load_cross_quads\(\);[^\n]*\n\s*load_cards\(\);")
         self.assertIn("fit_room(lazy_reserve)", level)
-        self.assertNotIn("XFAR_VRAM_RESERVE + LAZY_EXTRA", level)   # the tree cards must load: only the object / ship cards pay the reserve
+        self.assertIn("#define XFAR_VRAM_RESERVE (96u * 1024u)", level)   # a cross-quad is 7.4 KB, 16 at most: the reserve must never be what drops them (2026-10-30: 256 KB lost them on b30 b40 c10 c40 d20)
+        self.assertIn("XFAR: cross-quad skipped (tag", level)   # the serial line says why when one is skipped
+        self.assertNotIn("XFAR_VRAM_RESERVE + LAZY_EXTRA", level)   # the tree cross-quads must load: only the object / ship cards pay the reserve
         self.assertIn("CARD_VRAM_RESERVE) + LAZY_EXTRA", level)
 
     def test_campaign_vehicle_sound_first(self):
@@ -106,17 +108,17 @@ class LazyReserveTest(unittest.TestCase):
         self.assertIn("#define FF_XFAR_MESH_WU 0.0f", level)
         self.assertIn("return firefight_mode ? FF_XFAR_MESH_WU : object_reach();", level)
         self.assertIn("far_scenery(pl) && xfar_near_reach() < xfar_reach();", level)
-        self.assertIn("(m->xcard || m->xfar) && xfar_on(m, pl)) { *fades = 1; return FF_XFAR_MESH_WU; }", level)
+        self.assertIn("(m->xquad || m->xfar) && xfar_on(m, pl)) { *fades = 1; return FF_XFAR_MESH_WU; }", level)
         self.assertIn("(!campaign_mode && !firefight_mode) || cinema_mode || gallery_on || !models", level)
         ff = level[level.index("static int load_assets_firefight(const char *name) {"):]
         ff = ff[:ff.index('load_phase("fit room");')]
         self.assertLess(ff.index("load_models(name) < 0) return -1;"), ff.index("xfar_load_meshes();"))
-        self.assertLess(ff.index("xfar_load_cards();"), ff.index("preload_model_textures(0);"))
+        self.assertLess(ff.index("xfar_load_cross_quads();"), ff.index("preload_model_textures(0);"))
         self.assertLess(ff.index("preload_model_textures(0);"), ff.index("lazy_reserve_decide();"))
-        self.assertIn("firefight_mode && !cinema_mode && models[i].xcard) continue;", level)   # no near tree texture in OUTPOST
+        self.assertIn("firefight_mode && !cinema_mode && models[i].xquad) continue;", level)   # no near tree texture in OUTPOST
         self.assertLess(ff.index("lazy_reserve_decide();"), ff.index(CARDS_CALL))
         self.assertIn("VRAM LEDGER: end of load", ff)
-        self.assertIn("XFAR cards %lu/%lu meshes %lu/%lu", level)
+        self.assertIn("XFAR cross-quads %lu/%lu meshes %lu/%lu", level)
 
     def test_xfar_has_its_own_vertex_share(self):
         """a30 b8 follow-up: near meshes spending the 12000-vertex object budget must not drop the far cards; XFAR keeps a bounded allowance per pass."""
@@ -129,7 +131,8 @@ class LazyReserveTest(unittest.TestCase):
 
     def test_host_folders_carry_the_xfar_paks(self):
         bm = read("tools/assets/build_map.py")
-        self.assertIn('"models_x.pak", "xfar_cards.pak", "impostors.pak"', bm)
+        self.assertIn('"models_x.pak", "cross_quads.pak"', bm)
+        self.assertNotIn('"impostors.pak", ', bm)   # DEPRECATED 2026-10-29: the host folders no longer carry the impostor pak
 
 
 if __name__ == "__main__":

@@ -87,5 +87,44 @@ int main(void) {
         }
     }
     puts("video_costs_test: ok");
+    {   /* DYNAMIC rows animate (her ask 2026-10-29): LOW, up to MID, hold, up to HIGH, back to LOW, looping; pip_level_dynamic is pure */
+        const uint32_t P = VIP_DYNAMIC_PERIOD_MS;
+        CHECK(P >= 6000u && P <= 8000u);                                       /* about 6-8 s a loop */
+        CHECK(pip_level_dynamic(0, 4) == 0);                                    /* low at t = 0 */
+        CHECK(pip_level_dynamic(P, 4) == 0 && pip_level_dynamic(P * 3, 4) == 0);   /* the loop returns to low */
+        CHECK(pip_level_dynamic(1000, 0) == 0 && pip_level_dynamic(1000, -3) == 0);
+        int peak = 0, plateau_ms = 0, prev = 0, first_high = -1, last_high = -1;
+        for (uint32_t t = 0; t < P; t++) {
+            for (int mp = 1; mp <= 4; mp++) { const int v = pip_level_dynamic(t, mp); CHECK(v >= 0 && v <= mp); }   /* bounded */
+            const int v = pip_level_dynamic(t, 4);
+            CHECK(v - prev <= 1 && prev - v <= 1);                                 /* the pips fill and unfill one at a time */
+            if (v > peak) peak = v;
+            if (v == 2 && t >= 1500u && t < 3000u) plateau_ms++;
+            if (v == 4) { if (first_high < 0) first_high = (int)t; last_high = (int)t; }
+            prev = v;
+        }
+        CHECK(peak == 4);                                                       /* the peak is HIGH */
+        CHECK(plateau_ms == 1500);                                              /* the MID hold lasts 1.5 s */
+        CHECK(pip_level_dynamic(2250, 4) == 2 && pip_level_dynamic(2250, 2) == 1);   /* mid is half of the row's own maximum */
+        for (uint32_t t = 1; t <= 4300u; t++) CHECK(pip_level_dynamic(t, 4) >= pip_level_dynamic(t - 1, 4));      /* monotone up */
+        for (uint32_t t = 4601; t < P; t++) CHECK(pip_level_dynamic(t, 4) <= pip_level_dynamic(t - 1, 4));         /* monotone down */
+        CHECK(first_high >= 3000 && last_high < 5300);   /* HIGH holds through the peak and its first ease down */
+        /* video_cost_animate: only a DYNAMIC DRAW DISTANCE / OBJECT DETAIL moves, CPU and GPU, VRAM and every other row static */
+        video_t v; menu_t m; menu_init(&m); v = m.video;
+        video_cost_t fixed, anim;
+        v.draw_distance = VIDEO_DRAW_DYNAMIC;
+        CHECK(video_cost_of(&v, VROW_DRAW_DISTANCE, &fixed) && fixed.cpu == 4 && fixed.gpu == 4);   /* the table's worst case = the peak */
+        CHECK(video_cost_animate(&v, VROW_DRAW_DISTANCE, 0, &anim) && anim.cpu == 0 && anim.gpu == 0 && anim.vram == fixed.vram);
+        CHECK(video_cost_animate(&v, VROW_DRAW_DISTANCE, 2250, &anim) && anim.cpu == 2 && anim.gpu == 2);
+        CHECK(video_cost_animate(&v, VROW_DRAW_DISTANCE, 4400, &anim) && anim.cpu == 4 && anim.gpu == 4);
+        v.draw_distance = 3;   /* a fixed value: static at every time */
+        CHECK(video_cost_of(&v, VROW_DRAW_DISTANCE, &fixed));
+        for (uint32_t t = 0; t < P; t += 333) { CHECK(video_cost_animate(&v, VROW_DRAW_DISTANCE, t, &anim) && anim.cpu == fixed.cpu && anim.gpu == fixed.gpu && anim.vram == fixed.vram); }
+        v.object_detail = VIDEO_OBJECT_DYNAMIC;
+        if (video_cost_of(&v, VROW_OBJECT_DETAIL, &fixed) && fixed.cpu > 0) { CHECK(video_cost_animate(&v, VROW_OBJECT_DETAIL, 0, &anim) && anim.cpu == 0); }
+        v.particles = 2;   /* another row: static */
+        CHECK(video_cost_of(&v, VROW_PARTICLES, &fixed));
+        CHECK(video_cost_animate(&v, VROW_PARTICLES, 1234, &anim) && anim.cpu == fixed.cpu && anim.gpu == fixed.gpu);
+    }
     return 0;
 }

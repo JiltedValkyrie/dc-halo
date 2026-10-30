@@ -38,6 +38,13 @@ Always caveman talk. Not use regular talk. We want save token help make code bet
   Do not leave GAME_GUIDE, CONTROLS.md, and `menu.c video_presets` / `video_apply_options` disagreeing.
 - A player needs to know what the setting **does**, in numbers they can match to the menu (seconds, %, metres, on/off); no triangle or vertex counts and no wu in player text.
   Engine-only comments stay in `src/`; do not dump OpenCE traces into the guide or the README.
+- **Menu notes say WHAT the option is, never WHERE it is used** (the user, 2026-10-29, after the notes grew bloated and engine-specific). One short sentence, about 60 characters, 100 at the very most. No model, map, tag, pass or engine names (no "armour", "hands", "cross-quad", "XFAR", "impostor", "tier", "PVR"), no list of what it applies to, no mechanism, no restating the option's name. Keep only what the player can match to the menu: the value, the unit (%, seconds, metres, on/off) and what it does to the game. When a note grows, cut it, do not add. The guide may hold the longer reference; the menu note never does. Review every note you touch against this before you finish.
+
+## Disc profiles: GDemu / emulator is the full-quality way to play
+
+- The user's ruling 2026-10-29: **GDemu and the emulators are the superior way to play and keep full quality.** A CD-R burn (PLAY_MODE `gdrom`, two discs) is the capacity-limited profile. Anything cut only to fit a disc (cutscene voice rate 33 kHz instead of 44.1, fewer or shorter voices, lower music rate, dropped optional audio or assets) applies ONLY when PLAY_MODE is `gdrom`; `emulator` and `gdemu` build the single image at full quality.
+- Implement it as one setting read from PLAY_MODE (launcher and `build-game.ps1` pass it to the bake), stored in the bake record so switching the mode marks the affected outputs stale and rebuilds them (an image never ships the wrong profile silently). Default when unset: full quality. Say in the change description what the burned-disc profile saves in MB, and keep every such cut documented in `docs/BUILD.md`.
+- Cuts that are about memory or speed (RAM, VRAM, frame time) are not disc-profile cuts: they apply to every mode.
 
 ## Versioning
 

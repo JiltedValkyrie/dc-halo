@@ -745,4 +745,10 @@ typedef struct {
 int gameplay_seat_clip_aim(const gameplay_seat_fire_t *s, const float from[3], float aim[3]);
 void gameplay_set_gunner_ops(const gameplay_gunner_ops_t *ops);
 
+/* AIFIRE diagnostic (VERBOSE row, her c40 "infinite fire" boot report): call gameplay_aifire_tick(gameplay.tick) once a tick (it
+ * resets at a second boundary and remembers the previous second's worst shooter); gameplay_aifire_worst returns that slot's
+ * index (-1 none) and its shot count over that second. */
+void gameplay_aifire_tick(uint32_t tick);
+int gameplay_aifire_worst(uint16_t *shots);
+
 #endif

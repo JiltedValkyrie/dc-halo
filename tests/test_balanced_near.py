@@ -66,7 +66,7 @@ class WiringTests(unittest.TestCase):
 
 class PlayerTextTests(unittest.TestCase):
     def test_menu_and_docs_agree(self):
-        phrase = "Only 2 enemies at a time get the sharper model"
+        phrase = "Only 2 enemies at once get sharp models"
         guide = (ROOT / "docs" / "GAME_GUIDE.md").read_text(encoding="utf-8")
         controls = (ROOT / "docs" / "CONTROLS.md").read_text(encoding="utf-8")
         menu = "".join((ROOT / "src" / name).read_text(encoding="utf-8", errors="replace") for name in ("menu.c", "menu_draw.c"))

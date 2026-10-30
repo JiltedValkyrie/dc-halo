@@ -1,16 +1,19 @@
 """d20 (Keyes) as a campaign map: disc 2 bring-up module of the generic compiler (same method as b40, work item L1).
 
 d20 follows c40 in OpenCE main.c scenario_paths (:712); d40 follows it. Nothing is hand-built: the tracks are the automatic entry points of the scenario scripts.
-Unsupported operations are skipped and logged (spec D1). VEHICLES is False: the palette (Banshee, banshee_oldplayback, Ghost, c_dropship, covenant gun turret) is not simulated, so
-every vehicle op is skipped and logged and the vehicles are not baked (docs/CAMPAIGN_RUNTIME.md "c40 and d20 as compiled campaigns").
+Unsupported operations are skipped and logged (spec D1). VEHICLES is True since 2026-10-29 (Banshee, banshee_oldplayback, Ghost, covenant gun turret; the c_dropship is not simulated: docs/VEHICLES.md "d20").
 """
 NAME = "d20"
 PLAYABLE = True
 STRICT = False
 PRUNE_UNUSED_GLOBALS = True
-VEHICLES = False   # AI gate census 2026-10-29: enc7_2 (game_won) and banshee_safety_net wait on vehicle_test_seat_list / volume_test_objects of the two ending_banshee
-                   # objects, which pass AT ONCE (proceed true, 0 deadlock risk) because no banshee is simulated here, so enc7_2 reaches game_won early, without
-                   # boarding required; documented departure, not fixed (docs/CAMPAIGN_RUNTIME.md "d20's ending gates")
+# dc-halo-vehicles 2026-10-29 (lead order: every vehicle on every map): the palette is simulated as on c40 (9c P5a): the Banshee and its recorded-playback variant (the two ending
+# banshees, the enc3_3 / enc3_9 pairs), the Ghost, the covenant gun turret. The c_dropship (enc5_7_dropship, outro_dropship) needs traced recordings (recorded_paths.py chains) and stays
+# unsimulated: its ops are skipped and logged as before. The ending gates (enc7_2 game_won on vehicle_test_seat_list, banshee_safety_net) now wait on a real banshee
+# (docs/CAMPAIGN_RUNTIME.md "d20's ending gates").
+VEHICLES = True
+SIMULATED_VEHICLES = ("banshee", "banshee_oldplayback", "ghost", "c gun turret")
+SEAT_LABELS = {"banshee": ("B-driver",), "banshee_oldplayback": ("B-driver",), "ghost": ("G-driver", "G-driver elite"), "c gun turret": ("GT-gunner",)}   # the d20 tags' seats (checked against vehicles.json)
 FLAGS = 0
 # OpenCE encounters.c:2158 encounter_create places min_count actors (Easy, Normal), the average (Hard) or max_count (Impossible): a squad whose counts are both 0 places nothing (as b40).
 OPENCE_ZERO_COUNT = True
@@ -33,7 +36,7 @@ strict_starts = False
 SCOPE = "Dreamcast gameplay adaptation of d20 through the generic compiler (disc 2 bring-up); unsupported operations are skipped and logged, not complete HSC emulation"
 LIMITATIONS = [
     "Unsupported operations are skipped and listed under `skipped`; a skipped predicate takes the proceed value of its call site (spec D1)",
-    "Disc 2 bring-up: vehicles (Banshee, Ghost, c_dropship, gun turret) and the scripted spawners' ai_spawn_actor are not supported yet; in-level cutscenes compile as far as the port has their ops",
+    "Vehicles: Banshee, Ghost and gun turret are simulated, the c_dropship is not; in-level cutscenes compile as far as the port has their ops",
 ]
 
 

@@ -65,7 +65,7 @@ class FirefightPins(unittest.TestCase):
         self.assertIn("not in the original Halo", read("docs/GAME_GUIDE.md"))
         self.assertIn("DEPARTURE, not in OpenCE", read("docs/CONTROLS.md"))
         self.assertIn("DEPARTURE, not OpenCE", read("docs/MENU_LAYOUT.md"))
-        self.assertIn("Survive wave after wave", read("src/menu_draw.c"))
+        self.assertIn("Survive waves of the Flood", read("src/menu_draw.c"))
 
     def test_menu_wiring(self):
         menu_h = read("src/menu.h")
@@ -417,7 +417,7 @@ class FirefightPins(unittest.TestCase):
         body = level[level.index("int level_firefight("):]
         self.assertLess(body.index("level_set_map_folder((unsigned)host, host_folder);"), body.index("level_set_map(entry_map);"))   # the menu's map and folder come back
         self.assertNotIn("disc 2 only", read("src/menu_draw.c"))
-        self.assertIn("Two Betrayals on both discs.", read("src/menu_draw.c"))
+        self.assertIn("Hosted on both discs.", read("src/menu_draw.c"))
         self.assertIn("int map_select_folder(unsigned map, const char *folder);", read("src/map.h"))
         readme = read("docs/GAME_GUIDE.md")
         self.assertIn("**FLOOD** (both discs", readme)

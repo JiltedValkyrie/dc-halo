@@ -31,7 +31,7 @@ FIXTURE = r'''
 static float model_far = 12.0f, pickup_far_static = 12.0f;   /* level.c: model_far moves with DYNAMIC, pickup_far_static is the menu's */
 #define CARD_FAR 70.0f
 #define FF_PROP_REACH 200.0f
-typedef struct { int distant; void *card_mem; int enemy_ship; int xfar_self; void *xcard, *xfar; } model_t;   /* xfar_self: level.c XFAR, a light prop on its own mesh */
+typedef struct { int distant; void *card_mem; int enemy_ship; int xfar_self; void *xquad, *xfar; } model_t;   /* xfar_self: level.c XFAR, a light prop on its own mesh */
 typedef struct { int kind, cinema_anim, cull, actor, corpse, vehicle, seated, representation, bot, portal_door; } placement_t;
 typedef struct { unsigned faction; } gameplay_actor_t;
 static struct { gameplay_actor_t actors[GP_MAX_ACTORS]; } gameplay;
@@ -47,7 +47,7 @@ static int placement_may_card(const model_t *m, const placement_t *pl) { (void)m
 #define XFAR_WU 50.0f
 static unsigned dbg_bits;   /* level.c DEBUG COMPARE (dev images): off here */
 #define MENU_DBG_ROCKS_OFF 32u
-#define MENU_DBG_TREES_OFF 64u
+#define MENU_DBG_QUADS_OFF 64u
 #define CULL_UNIT 0.1f
 '''
 

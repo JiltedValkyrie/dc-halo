@@ -37,6 +37,37 @@ class BuildTableTests(unittest.TestCase):
             self.assertLess(order.index("dialogue"), order.index("aivox"), name)
             self.assertEqual(table["dialogue"][-2:], ["--audio", f"assets_build/{name}/audio"], name)
 
+    def test_c10_streams_its_full_audio(self):
+        """c10 (2026-10-29): every category like a50 / b30 / b40: dialogue, the scenes' audio with lip sync, music, unit vocals."""
+        import ambient_bank
+        import sfx_areas
+        self.assertIn("c10", bm.DIALOGUE_MAPS)
+        self.assertNotIn("c10", bm.DIALOGUE_CATEGORIES)
+        self.assertNotIn("c10", aivox.NO_VOCALS_YET)
+        table = bm.steps("c10")
+        self.assertEqual(table["audio"][-2:], ["--map", "c10"])
+        order = list(table)
+        self.assertEqual(order[order.index("audio") + 1:order.index("audio") + 3], ["stitch-music", "dialogue"])
+        self.assertIn("c10", sfx_areas.CAMPAIGN_MAPS)
+        self.assertIn("c10", ambient_bank.CAMPAIGN_MAPS)
+
+    def test_sfx_reencode_gets_one_second_pass(self):
+        """sfx_areas.py exit 2 (re-encode at the planned class rates, the c10 bake 2026-10-30): build() runs the audio steps up to sfx once more."""
+        from unittest import mock
+        import subprocess
+        calls = []
+
+        def fake_run(command):
+            calls.append(command)
+            if command[0].endswith("sfx_areas.py") and sum(1 for c in calls if c[0].endswith("sfx_areas.py")) == 1:
+                raise subprocess.CalledProcessError(2, command)
+        with mock.patch.object(bm, "run", fake_run), mock.patch.object(bm, "record_bake", lambda *a: None), mock.patch.object(bm, "check_cs_patch", lambda n: None):
+            bm.build("c10", only={"audio", "sfx"})
+        names = [c[0].rsplit("/", 1)[-1] for c in calls]
+        self.assertEqual(names.count("sfx_areas.py"), 2)
+        self.assertEqual(names.count("convert_audio.py"), 2)
+        self.assertNotIn("convert_campaign.py", names)
+
     def test_vocals_are_enabled(self):
         for name in MAPS:
             self.assertNotIn(name, aivox.NO_VOCALS_YET)
@@ -51,7 +82,7 @@ class BuildTableTests(unittest.TestCase):
     def test_the_runtime_knows_the_dialogue_maps(self):
         text = (ROOT / "src" / "map.c").read_text(encoding="utf-8")
         line = next(l for l in text.splitlines() if l.startswith("int map_has_dialogue"))
-        self.assertIn("map >= 1 && map <= 4", line)                           # map ids a30, a50, b30, b40 (src/map.c order)
+        self.assertIn("map >= 1 && map <= 5", line)                           # map ids a30, a50, b30, b40, c10 (src/map.c order)
         for name, (map_id, *_rest) in MAPS.items():
             self.assertTrue(1 <= map_id <= 4, name)
 

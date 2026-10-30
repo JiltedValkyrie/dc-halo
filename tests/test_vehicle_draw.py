@@ -581,15 +581,15 @@ class WiringSourceRules(unittest.TestCase):
         # the "vehicles are cards by default" rule is gone: no name classifier, no per-model vehicle / card_required flags
         for gone in ("prop_requires_card", "vehicle_card(", "card_required", "m->vehicle", ".vehicle :", "IMPOSTOR_CARD_HIDE"):
             self.assertNotIn(gone, LEVEL, gone)
-        self.assertIn("return pl->representation == 2;", function("placement_may_card"))   # Card is the explicit request only
+        self.assertIn("return pl->representation == 2;", function("placement_may_card"))   # Card is the explicit request only (and only in a cutscene: if (!cinema_mode) return 0 above it, her ruling 2026-10-29)
         load = function("vehicle_models_load")
-        self.assertIn("m->card_tried = !m->enemy_ship || dbg_ship_cards || dbg_all_cards;", load)   # a gameplay vehicle never loads an impostor atlas ...
+        self.assertIn("m->card_tried = 1;", load)   # a gameplay vehicle never loads an impostor atlas, an enemy ship neither (her ruling 2026-10-29) ...
         self.assertIn("m->motion_tried = 1;", load)
         # ... but an enemy ship its far card (user ruling 2026-10-21): only under ENEMY_CARD_PIXELS (or a full list), never the player's own
         models = function("draw_models")
         self.assertIn("const int ship = m->enemy_ship && !cinema_mode && (int)pl->vehicle - 1 != player_vehicle;", models)
         self.assertIn("(pixels < ENEMY_CARD_PIXELS || mode == IMPOSTOR_DRAW_NONE)", models)
-        self.assertIn("int ship = models[i].enemy_ship && !cinema_mode && !dbg_ship_cards;", function("load_cards"))
+        self.assertIn("int ship = 0;", function("load_cards"))   # no enemy ship far card: the far mesh (her ruling 2026-10-29, supersedes 2026-10-21)
         load_models = function("load_models")
         block, call, end = (load_models.index(x) for x in ("if(campaign_mode && !cinema_mode) {", "vehicle_models_load(pakf,table,mcount,loaded_as);",
                                                           "placement_visibility(&placements[i]);"))
@@ -750,13 +750,13 @@ class StagingMarkerTests(unittest.TestCase):
                     os.environ.pop("DC_VEHICLE_PREVIEW")
                     bm.stage_map("a30", disc)
                     self.assertFalse((disc / "a30" / bm.PREVIEW_MARKER).exists())
-                # a map without vehicles never gets it, whatever the environment says (d20; b30 has vehicles since K2, b40 / c40 since 9c P5a)
-                (built / "d20").mkdir()
-                mover_fixture.write_pair(built / "d20" / "bsp", "d20_start")
-                (built / "d20" / "map.bin").write_bytes(b"map")
+                # a map without vehicles never gets it, whatever the environment says (c20; b30 has vehicles since K2, b40 / c40 since 9c P5a, d20 since 2026-10-29)
+                (built / "c20").mkdir()
+                mover_fixture.write_pair(built / "c20" / "bsp", "c20_start")
+                (built / "c20" / "map.bin").write_bytes(b"map")
                 with unittest.mock.patch.dict(os.environ, {"DC_VEHICLE_PREVIEW": "1"}):
-                    bm.stage_map("d20", disc)
-                self.assertFalse((disc / "d20" / bm.PREVIEW_MARKER).exists())
+                    bm.stage_map("c20", disc)
+                self.assertFalse((disc / "c20" / bm.PREVIEW_MARKER).exists())
             finally:
                 bm.B = old
 

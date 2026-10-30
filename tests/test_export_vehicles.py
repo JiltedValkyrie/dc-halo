@@ -175,7 +175,9 @@ class FormatTests(unittest.TestCase):
         self.assertTrue(bm.has_vehicles("d40"))   # disc 2: the Warthog of the escape
         self.assertTrue(bm.has_vehicles("b40"))   # 9c P5a: the whole palette but the Scorpion
         self.assertTrue(bm.has_vehicles("c40"))   # 9c P5a
-        for name in ("a10", "c10", "c20", "d20"):
+        self.assertTrue(bm.has_vehicles("d20"))   # 2026-10-29: the Banshees (ending), Ghost and gun turret
+        self.assertTrue(bm.has_vehicles("c10"))   # 2026-10-29: the five gun turrets
+        for name in ("a10", "c20"):
             self.assertFalse(bm.has_vehicles(name), name)
         steps = bm.steps("a30")
         self.assertIn("--vehicle-lod", steps["models"])
@@ -185,7 +187,7 @@ class FormatTests(unittest.TestCase):
         self.assertIn("--vehicles", steps["anims-ff"])   # the whole-graph copy carries the vehicle rows too
         self.assertLess(order.index("models"), order.index("vehicles"))
         self.assertLess(order.index("bsp"), order.index("vehicles"))
-        for name in ("d20", "c20"):   # b40 has vehicles since 9c P5a
+        for name in ("c20",):   # b40 has vehicles since 9c P5a
             other = bm.steps(name)
             self.assertNotIn("vehicles", other)
             self.assertNotIn("--vehicle-lod", other["models"])

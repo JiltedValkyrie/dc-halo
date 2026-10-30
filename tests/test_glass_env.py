@@ -229,7 +229,7 @@ class WiringTests(unittest.TestCase):
         tint = lst.index("prim_world(&glass_tint_header);")
         self.assertLess(lst.index("glass_row(c->material)"), tint)
         self.assertLess(tint, lst.index("draw_glass_chunk(c, grow);"))
-        self.assertLess(lst.index("draw_chunk(c);"), lst.rindex("draw_glass_chunk(c, grow);"))   # the reflection after the base pass
+        self.assertLess(lst.index("draw_chunk_ranked(c);"), lst.rindex("draw_glass_chunk(c, grow);"))   # the reflection after the base pass
         chunk = body("static void draw_glass_chunk(")
         for needle in ("glass_refl_mode(glass_refl, 2, 1)", "env_header(t, &entries[entry], &header);", "matcap_tex_ready()",
                        "world_env_mode = 3;", "world_env_mode = 4;", "c->vertex_count > glass_left"):

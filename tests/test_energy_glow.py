@@ -97,7 +97,17 @@ class Wiring(unittest.TestCase):
         self.assertIn("energy_history_reset();   /* the projectile serials roll back with the copy */", self.level)
 
     def test_the_bolts_and_the_floor_use_the_one_colour_path(self):
-        self.assertIn("draw_energy_shot(head, tail, size, energy_shot_rgb(0, d->light_rgb565, 1.0f));", self.level)
+        self.assertIn("draw_energy_shot(head, tail, size, energy_shot_rgb(0, PLASMA_BOLT_RGB565, 1.0f));", self.level)   # every bolt blue (her ask 2026-10-29)
+        # plasma bolts: 55 % size (the charged pistol bolt, the guided one, keeps 0.07), 80 % opacity, rolling
+        for piece in ("#define PLASMA_BOLT_SIZE_K 0.55f", "#define PLASMA_BOLT_OPACITY 0.8f", "#define PLASMA_BOLT_SPIN_S 0.3f", "#define PLASMA_BOLT_RGB565 0x3d9fu",
+                      "size = d->guided_rad_per_tick > 0.0f ? 0.07f : (d->vf < d->v0 ? 0.035f : 0.028f) * PLASMA_BOLT_SIZE_K;",
+                      "energy_shot_k = PLASMA_BOLT_OPACITY;", "energy_shot_k = 1.0f; energy_shot_spin = -1.0f;"):
+            self.assertIn(piece, self.level)
+        shot = self.level[self.level.index("static void draw_energy_shot("):]
+        shot = shot[:shot.index(chr(10) + "}" + chr(10))]
+        self.assertIn("energy_scale_rgb(energy_core_rgb(base_rgb), energy_shot_k)", shot)   # the opacity scales the additive colours
+        self.assertIn("if (energy_shot_spin >= 0.0f && energy_halo_wanted(verts_left)) {", shot)   # the roll: two orbiting glows, under the halo's vertex gate
+        self.assertEqual(shot.count("emit_glow_quad(FX_SHEET_FLASH, 1, mx"), 2)
         self.assertIn("plasma_floor[i].colour=0xff000000u | energy_shot_rgb(needle_candidate(lit->render_class,lit->area_cutoff),lit->light_rgb565,lit_scale);", self.level)
         self.assertIn("for(int i=0;i<2 && verts_left>12;i++) {", self.level)   # the floor loop's gate is unchanged
         self.assertIn("if (!d || (!needle && (d->render_class != WPN_RENDER_BOLT || !d->light_rgb565))) continue;", self.level)
@@ -107,7 +117,7 @@ class Wiring(unittest.TestCase):
         top = self.level[start:start + 400]
         self.assertIn("energy_shots_drawn = energy_verts_used = energy_drop_core = energy_drop_halo = energy_drop_tip = energy_drop_trail = 0;", top)
         self.assertLess(top.index("energy_shots_drawn = "), top.index("if (!walk_mode || cinema_mode || !campaign_mode) return;"))   # reset before the early return
-        row = 'snprintf(line,sizeof(line),"ENERGY shots %lu  verts %lu  drops: core %lu halo %lu tip %lu trail %lu"'
+        row = 'snprintf(line,sizeof(line),"ENERGY shots %lu  verts %lu  drops: core %lu halo %lu tip %lu trail %lu  FILL sprites %lu skip %lu  EMIT ran %lu cull: cluster %lu dist %lu"'
         self.assertIn(row, self.level)
         self.assertIn("vb_row(y+308,line);", self.level)
         self.assertIn("#define VB_ROWS 50", self.level)   # the ENERGY row is the last: 48 rows can be built on a campaign screen
