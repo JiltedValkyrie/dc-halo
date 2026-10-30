@@ -97,6 +97,15 @@ for _s, _n in ((HEADER, 40), (HEADER_V1, 36), (HEADER_V3, 48), (TYPE, 20), (FN, 
 NONE16 = -1
 BLOCK_LOOP, BLOCK_ONESHOT = "vehl", "vehs"
 OWN_BLOCK = re.compile(r"^veh[ls]\d+$")
+# Halo: DCE DEPARTURE, no CE source (neither CE nor OpenCE has a horn). The Warthog horn is the Halo 2 lsnd
+# sound\vehicles\warthog\warthog_horn\warthog_horn (shared.map, parsed 2026-10-29: refs horn_loop\in then horn_loop\loop, no out sound):
+# snd! horn_loop\in (44100 Hz mono Xbox ADPCM, 6048 B, 0.24 s) and horn_loop\loop (same format, 50760 B, 2.05 s). Baked as the play block vehh0
+# at AICA ADPCM 11025 Hz: the loop in the block vehh0, the one-shot "in" in vehh1 (sfx_areas refuses a block that mixes loops and one-shots); read by
+# src/vehsound.c vehsound_horn. The blocks are the side file's, so vehsfx.bin is unchanged.
+HORN_LOOP_BLOCK, HORN_IN_BLOCK = "vehh0", "vehh1"
+HORN_SNDS = (r"sound\vehicles\warthog\warthog_horn\horn_loop\in", r"sound\vehicles\warthog\warthog_horn\horn_loop\loop")
+HORN_TAG_BASE = 0x4F570000   # synthetic sfx tags (h2snd.TAG_BASE is 0x4F560000 for the voices)
+HORN_RATE = 11025            # the AICA rate of the other one-shot vehicle clips (bake_oneshot max_rate)
 SOUND_DIR = "vehicle_audio"
 SIDE_FILE = "play_blocks_vehsfx.json"
 BANK = "vehsfx.bin"
@@ -673,6 +682,39 @@ def bake_oneshot(sound, ffmpeg, wav2adpcm, tmp, hm_data, max_rate=11025):
     return None
 
 
+def horn_shared_map():
+    """The Halo 2 shared.map of the user's disc (export/h2/maps via h2map.find_map), or None with one log line: the Warthog has no horn then."""
+    import h2map
+    path = h2map.find_map("shared.map")
+    if path is None:
+        print("vehicle_audio: no Halo 2 shared.map (HALO2_XISO not extracted): the Warthog horn is not baked, the game runs with no horn. " + h2map.extract_command("shared.map"))
+    return path
+
+
+def horn_clips(shared, tmp):
+    """The horn's two clips from the Halo 2 shared.map (Path): [in, loop] dicts of AICA ADPCM data, samples, rate; None when a clip is missing or not the
+    expected format (one log line; the game runs with no horn). Reuses tools/assets/h2map.py and h2snd.py (read_leaf, convert_clip)."""
+    import h2map
+    import h2snd
+    mp = None
+    try:
+        mp = h2map.H2Map(Path(shared))
+        out = []
+        for i, name in enumerate(HORN_SNDS):
+            rate, enc, comp, perms = h2snd.read_leaf(mp, name)
+            if enc != 0 or comp != h2snd.XBOX_ADPCM or rate is None or not perms:
+                raise ValueError(f"{name}: expected mono Xbox ADPCM, got encoding {enc} compression {comp} rate {rate}")
+            data, samples = h2snd.convert_clip(f"horn{i}", perms[0][1], rate, HORN_RATE, tmp)
+            out.append(dict(data=data, samples=samples, rate=HORN_RATE))
+        return out
+    except (h2map.H2Error, ValueError, KeyError, OSError, SystemExit) as e:
+        print(f"vehicle_audio: the Warthog horn is not baked ({e}); the game runs with no horn")
+        return None
+    finally:
+        if mp is not None:
+            mp.close()
+
+
 def build(name, plan_only=False, jobs=None):
     import ambient_bank as ab
     import halotags as ht
@@ -763,6 +805,7 @@ def build(name, plan_only=False, jobs=None):
     hm = HaloMap(XIso(cfg["HALO_XISO"]).read_file(f"maps/{name}.map"))
     sounds = {s["index"]: s for s in hm.sounds() if s["index"] in wanted or s["index"] in shots}
     baked, shot_audio, chosen = {}, {}, {}
+    horn_audio = None
     with tempfile.TemporaryDirectory(prefix="halovehsnd_") as t, ThreadPoolExecutor(jobs or os.cpu_count() or 4) as ex:
         tmp = Path(t)
         tags = sorted(wanted)
@@ -782,6 +825,8 @@ def build(name, plan_only=False, jobs=None):
         for tag, r in zip(shots, ex.map(lambda tag: bake_oneshot(sounds[tag], ffmpeg, str(wav2adpcm), tmp, hm.data) if tag in sounds else None, shots)):
             if r:
                 shot_audio[tag] = r
+        shared = horn_shared_map() if has_vehicles else None
+        horn_audio = horn_clips(shared, tmp) if shared is not None else None
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # play blocks: the loops per set of areas (one read per block), the one-shots for every area
@@ -812,6 +857,17 @@ def build(name, plan_only=False, jobs=None):
                                 samples=b["samples"]))
             loops_bin += b["data"]
         blocks_json.append(dict(name=f"{BLOCK_ONESHOT}0", bsps=None, entries=entries))
+    if horn_audio:   # the play blocks vehh1 (the one-shot "in") and vehh0 (the loop), no area (bsps []): the runtime preloads them by name
+        for i, (bname, b) in enumerate(((HORN_IN_BLOCK, horn_audio[0]), (HORN_LOOP_BLOCK, horn_audio[1]))):
+            while len(loops_bin) % 32:
+                loops_bin.append(0)
+            entry = dict(tag=HORN_TAG_BASE + i, file=f"{SOUND_DIR}/loops.bin", offset=len(loops_bin), size=len(b["data"]), rate=b["rate"], channels=1,
+                         samples=b["samples"], loop=bname == HORN_LOOP_BLOCK)
+            loops_bin += b["data"]
+            blocks_json.append(dict(name=bname, bsps=[], entries=[entry]))
+        report["horn"] = dict(blocks=[HORN_IN_BLOCK, HORN_LOOP_BLOCK], sounds=list(HORN_SNDS), in_bytes=len(horn_audio[0]["data"]), loop_bytes=len(horn_audio[1]["data"]),
+                              in_samples=horn_audio[0]["samples"], loop_samples=horn_audio[1]["samples"], rate=HORN_RATE)
+        print(f"{name}: Warthog horn {len(horn_audio[0]['data'])} + {len(horn_audio[1]['data'])} B (AICA ADPCM {HORN_RATE} Hz)")
     (out_dir / "loops.bin").write_bytes(loops_bin)
     sfx_dir.mkdir(parents=True, exist_ok=True)
     (sfx_dir / SIDE_FILE).write_text(json.dumps({"blocks": blocks_json}, indent=1), encoding="utf-8")

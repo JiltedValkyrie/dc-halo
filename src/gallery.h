@@ -605,6 +605,7 @@ static inline void gallery_video_profile(video_t *out, const video_t *player) {
     v.debug_bits = 0u;
     v.debug_ladder = 0;
     v.age = player ? player->age : VIDEO_AGE_DEFAULT;                         /* OBJECTS: AGE (CHEST MOTION): the player's saved value; level_gallery scales the amplitude to 10 % (jig_set_viewer_scale) */
+    v.flash_sens = VIDEO_FLASH_SENS_DEFAULT;
     v.frame_rate = VIDEO_FPS_CAP30;                                           /* DISPLAY: the viewer is locked to 30 whatever FRAME RATE says (level_gallery) */
     v.reflection_environment = video_wall_order[VIDEO_WALL_COUNT - 1];       /* REFLECTIONS: REAL MAP (the costliest, video_wall_order) */
     v.reflection_distance = VIDEO_REFLECTION_DISTANCE_COUNT - 1;              /* REFLECTIONS: 32 wu */

@@ -153,9 +153,21 @@ class LevelWiringTests(unittest.TestCase):
         self.assertLess(body.index("sky_index = "), body.index("update_fog();"))
         fog = function("update_fog")
         for call in ("atmofog_select(sky_index", "atmofog_update(&fog_state", "pvr_fog_table_custom(table)", "pvr_fog_far_depth(far_depth)",
-                     "atmofog_table_clipped(&fog_state.cur, clip,", "!cinema_mode && draw_scale < 1.0f ? far_gameplay : 0.0f",
-                     "clip != fog_sent_clip"):
+                     "atmofog_table_clipped(&fog_state.cur, clip,", "!cinema_mode && (draw_scale < 1.0f || !own_solid) && (fog_atmo || fog_tinted) && !gallery_on && md->loaded && n ? far_gameplay : 0.0f",
+                     "clip != fog_sent_clip", "fog_on = fog_atmo || clip > 0.0f;"):
             self.assertIn(call, fog)
+        # OpenCE's fog already solid inside the far clip keeps its own table at 100%; a cluster with no OpenCE fog takes the ramp alone only with a
+        # non-black fog colour (a10 sky 0 / 1, c20 sky 0, d40 sky 4 carry (0,0,0): the ramp would fade rooms and models to black)
+        self.assertIn("const int own_solid = fog_atmo && density >= 1.0f && maximum <= far_gameplay;", fog)
+        self.assertIn("fog_atmo = atmofog_resolve(&fog_state.cur, &density, &start, &maximum);", fog)
+        self.assertIn("const int fog_tinted = fog_state.cur.color[0] > 0.0f || fog_state.cur.color[1] > 0.0f || fog_state.cur.color[2] > 0.0f;", fog)
+        # the planar fog's inputs are OpenCE's atmospheric fog only, never the clip ramp (fog_on is also set for the ramp alone)
+        sky = LEVEL[LEVEL.index("pfog_on = has && planarfog_select("):][:400]
+        for needle in ("fog_atmo ? fog_state.cur.start : 0.0f", "fog_atmo ? fog_state.cur.opaque : 0.0f", "fog_atmo ? fog_state.cur.max_density : 0.0f"):
+            self.assertIn(needle, sky)
+        self.assertNotIn("fog_on ?", sky)
+        # an enemy ship keeps VERTEX fog under the ramp alone too (its alpha is the unclipped OpenCE term, 0 there): the table is solid past the clip
+        self.assertIn("ship_vfog = enemy_ship && fog_on;", function("enemy_ship_fog"))
         for start in ("level_pvr_start", "menu_pvr_start"):
             self.assertIn("fog_sent_valid = 0;", function(start))
             self.assertIn("shadow_tex_forget();", function(start))
@@ -198,6 +210,16 @@ class DocsTests(unittest.TestCase):
             self.assertIn(text, readme)
         controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
         self.assertIn("**Object shadows**", controls)
+
+    def test_fog_ramp_docs_match_update_fog(self):
+        # the far clip ramp is on at 100% too (update_fog own_solid); the guide and CONTROLS.md must not say 100% keeps the map's own fog
+        guide = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
+        controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
+        self.assertNotIn("100 % keeps the map's own fog", controls)
+        self.assertNotIn("Below 100% fog thickens", guide)
+        self.assertNotIn("Draw distance under 100% adds the fade", guide)
+        self.assertIn("this is on at 100% too, except where the map's own fog is already solid before the edge", guide)
+        self.assertIn("(`own_solid`: OpenCE's table exactly)", controls)
 
 
 class VideoTabsTests(unittest.TestCase):

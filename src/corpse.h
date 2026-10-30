@@ -55,6 +55,8 @@ typedef struct {
     uint8_t used, done, is_player, seen;    /* done: the clip is over, the body holds its last frame and no longer moves */
     uint8_t placed, variant1;               /* placed: see corpse_spawn_t (always done); variant1: the actor's weapons.bin variant + 1 (its change
                                              * colours, level.c cc_colour_prepare), 0 none (set by the caller after corpse_add) */
+    uint32_t evict_tick;                    /* evicting: the gameplay tick its early fade started (corpse_pressure) */
+    uint8_t evicting, pad[3];               /* evicting: the pool is nearly full and this body fades out now instead of being popped when a kill needs its slot */
 } corpse_t;
 
 typedef struct {
@@ -72,7 +74,7 @@ void corpse_clear(corpse_pool_t *p);
 /* Adds a body and returns its slot, or -1 for bad input (NULL, non-finite position). `frame` is the current render frame number.
  * Policy: the same actor_id already resident is replaced in place; a player body always takes CORPSE_PLAYER_SLOT (replacing an older
  * player body); an actor body takes the lowest free actor slot, else the oldest body not rendered in the last CORPSE_SEEN_FRAMES
- * frames, else (DC departure) the oldest actor body. The player body is never evicted by an actor body.
+ * frames, else (DC departure) the oldest actor body. A body that is already fading out (evicting, corpse_pressure) is taken before all of those. The player body is never evicted by an actor body.
  * A new body counts as rendered on `frame` (it is drawn on the next one). */
 int corpse_add(corpse_pool_t *p, const corpse_spawn_t *s, uint32_t frame);
 
@@ -106,6 +108,19 @@ int corpse_step(corpse_pool_t *p, uint32_t tick, corpse_motion_fn fn, void *user
 /* Drops every body of this model tag (the BSP that owned the model is going away). Returns how many. The player body goes too. */
 int corpse_remove_model(corpse_pool_t *p, uint32_t model_tag);
 void corpse_remove(corpse_pool_t *p, int slot);
+
+/* Eviction fade (the user's ruling 2026-10-29: a body pushed out of a full pool fades, it does not pop). A kill needs a slot at once, so the fade must
+ * start BEFORE the pool is full: when fewer than `free_min` actor slots are free, the oldest actor bodies that are not fading yet and not exempt (a placed
+ * body, the player's, or whatever `exempt` says, level.c: hero models) get evicting = 1 and evict_tick = tick, until `cap` bodies are fading (counting the
+ * evicting ones and those inside their normal fade window [start_tick + clip_frames + hold, + fade_ticks)). corpse_add then takes an evicting body's slot
+ * first (the oldest), the level draws it at the alpha it has reached and removes it at 0. Returns how many bodies it started. NULL exempt: none exempt. */
+typedef int (*corpse_exempt_fn)(void *user, const corpse_t *c);
+int corpse_pressure(corpse_pool_t *p, uint32_t tick, unsigned free_min, unsigned cap, uint32_t hold, uint32_t fade_ticks, corpse_exempt_fn exempt, void *user);
+
+/* Opacity 0..1 of a body at `tick` (level.c draws it at this alpha, removes it at 0). The normal fade: nothing until start_tick + clip_frames + hold,
+ * then linear over fade_ticks. The eviction fade (c->evicting): linear over evict_ticks from evict_tick. The lower of the two wins. A tick before either
+ * start gives 1.0 (no wrap). Does not know hero or placed bodies: the caller decides those first (level.c corpse_never_fades). */
+float corpse_fade_factor(const corpse_t *c, uint32_t tick, uint32_t hold, uint32_t fade_ticks, uint32_t evict_ticks);
 
 int corpse_count(const corpse_pool_t *p);           /* resident bodies */
 int corpse_count_actors(const corpse_pool_t *p);    /* resident actor bodies (not the player's) */

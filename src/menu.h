@@ -44,7 +44,7 @@ typedef struct {
     int bump_distance;    /* index into video_bump_distance[]: native PVR bump range, 0 = off */
     int object_distance;  /* index into video_object_distance[]: how far props, vehicles and allied / neutral bipeds draw (level.c object_reach), last entry = the far clip */
     int far_props;        /* FAR PROPS (user 2026-10-29, Halo: DCE DEPARTURE): 0 OFF, 1 ON. The XFAR far-far trees (2-card crosses) and rocks past OBJECT DISTANCE (level.c xfar_on); OFF loads no xfar paks and
-                           * trees and rocks fade out at the object distance. Campaign only: OUTPOST / FIREFIGHT always run XFAR. HALOCFG v39: byte 319 bit 1 (an older save: OFF). Every preset OFF (video_presets) */
+                           * trees and rocks fade out at the object distance. Campaign only: OUTPOST / FIREFIGHT always run XFAR. HALOCFG v40: byte 319 bit 1 (a v39 or older save: ON). Every preset ON (video_presets) */
     /* reflections per target, VIDEO_REFL_* each: environment = walls, floors, pipes (BASIC / MEDIUM the chrome matcap pass, FULL the real reflection
      * pass); vehicles (BASIC the one you ride, MEDIUM those within the reflection distance, FULL all); armour = the Chief (BASIC the visor,
      * MEDIUM a finer visor, FULL the finest visor and the armour). level.c video_apply_options. */
@@ -55,6 +55,7 @@ typedef struct {
     int anti_aliasing;    /* VIDEO_AA_*: OpenCE port display.anti_aliasing; 2X is the PVR's horizontal supersample (level.c level_pvr_fsaa). QUALITY
                            * sets 2X on every preset (the user's ruling 2026-10-20, Performance included 2026-10-20); applied when a level starts, like the resolution */
     int campaign_fov;     /* Horizontal degrees, 40..90. Campaign gameplay only; HALOCFG byte 324. */
+    int flash_sens;       /* FLASHLIGHT SENSITIVITY (user 2026-10-29, Halo: DCE DEPARTURE for testing): index into video_flash_sens_pct[] (50 / 75 / 100 / 125 / 150 / 200 %), default 125 % (VIDEO_FLASH_SENS_DEFAULT; 100 % = OpenCE's auto-on darkness thresholds 0.12 / 0.22). Scales the threshold the flashlight and the Warthog headlights share. Not a QUALITY knob (no preset sets it). HALOCFG byte 325 (optional; a save without it: the default) */
     int frame_rate;       /* FRAME RATE (VIDEO_FPS_*): 0 = 30 CAP (the default, OpenCE's rate), 1 = UNCAPPED. Not a QUALITY knob (no preset sets it). HALOCFG v34: byte 319 bit 7. level.c video_apply_options -> frame_pace.h */
     int age;              /* AGE 0..99 (0 = OFF; user 2026-10-22, "the DOA2 age slider"): a GENERAL intensity setting, stored in its own byte (HALOCFG v38); today it drives
                            * CHEST MOTION (secondary_motion.h age_to_chest, level.c jig_prepare). Default 30. Not a QUALITY knob: no preset sets it and changing it never reads CUSTOM */
@@ -64,7 +65,7 @@ typedef struct {
     int cutscene_detail;  /* CUTSCENE DETAIL (user 2026-10-28), 0 low .. 3 super high (MODEL_TIER_*): the hero geometry (Chief, Cortana, Johnson, first person hands excluded) and the character pak of a baked cutscene.
                            * Performance and Balanced Medium, Fidelity High, Xtreme Super high. Gameplay characters: Low at Performance and Balanced (level.c play_tier). Byte 323 bits 5-7 (value + 1; 0 = never stored:
                            * settings_unpack takes OBJECT DETAIL's value or the preset). VIDEO_CUT_ANY is the wildcard of the migration (never held by the menu) */
-    int armour_detail;    /* the Chief's detail map (OpenCE soso detail on his armour and first person hands, level.c draw_hero_detail); QUALITY: Performance
+    int armour_detail;    /* the Chief's detail map (OpenCE soso detail on his armour and the first person hands, level.c draw_hero_detail; the hands drop it while the dynamic controller's S1 sheds load); QUALITY: Performance
                            * off, Balanced and up on (the user's ruling 2026-10-21). Inside DETAIL DISTANCE like every detail layer */
     /* DEBUG (dev images only, menu_dev_image; her decision 2026-10-27): settings byte 322 bits 0-2, default OFF, cleared in a release image (menu_sanitize).
      * debug_ship_cards: DISABLE VEHICLE CARDS (no enemy ship far card; a ship too small for its LOD draws its far mesh); debug_all_cards: DISABLE ALL CARDS (no
@@ -145,7 +146,7 @@ typedef enum {
     VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS,              /* WORLD */
     VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE, /* OBJECTS: the CHEST MOTION row (AGE) */
     VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS, /* REFLECTIONS */
-    VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING,                                                  /* EFFECTS */
+    VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_FLASHLIGHT_SENS, VROW_ANTI_ALIASING,                                                  /* EFFECTS */
     VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_UPFAILS,                                                                /* DEBUG (dev images only) */
     VROW_DEBUG_MEMLOG, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_LADDER, VROW_DEBUG_KEEPNAMES,
     VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE,                                               /* COMPARE */
@@ -156,6 +157,10 @@ typedef enum {
 #define VIDEO_FOV_MAX 90
 #define VIDEO_FOV_ANY (-1)
 static inline int video_preset_fov(int preset) { return preset < 2 ? 60 : 70; }
+#define VIDEO_FLASH_SENS_COUNT 6
+#define VIDEO_FLASH_SENS_DEFAULT 3   /* 125 % */
+extern const int video_flash_sens_pct[VIDEO_FLASH_SENS_COUNT];
+float video_flashlight_sens(const video_t *v);   /* the scale: 0.50 .. 2.00 (1.0 = OpenCE); level.c video_apply_options stores it for flash_sensitivity() */
 #define VIDEO_FPS_CAP30 0
 #define VIDEO_FPS_UNCAPPED 1
 #define VIDEO_FPS_COUNT 2
@@ -523,8 +528,8 @@ int menu_map_unlocked(unsigned map);
 #define MENU_UNLOCK_MASK 31u    /* byte 321 bits 0-4: the unlocks and flags above; bits 5-7 hold RUMBLE STRENGTH (settings.c) */
 #define MENU_RUMBLE_SHIFT 5
 #define RUMBLE_STRENGTH_STEPS 7
-#define RUMBLE_STRENGTH_DEFAULT 4   /* 100 %: the tuned subtle level */
-int menu_rumble_percent(int index);                   /* 0 OFF, 25, 50, 75, 100, 125, 150; an index out of range reads 100 */
+#define RUMBLE_STRENGTH_DEFAULT 3   /* 75 % (her ruling 2026-10-29; was 100 %, the tuned level, index 4) */
+int menu_rumble_percent(int index);                   /* 0 OFF, 25, 50, 75, 100, 125, 150; an index out of range reads the default, 75 */
 int menu_settings_rows(const menu_t *m);              /* SETTINGS_ROWS, or SETTINGS_ROWS_MAX when the MASTER CHIEF row is offered */
 int menu_settings_row_id(const menu_t *m, int row);   /* the SROW_* id of a SETTINGS row */
 int menu_help_lines(const char *text);

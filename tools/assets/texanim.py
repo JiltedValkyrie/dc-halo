@@ -94,6 +94,8 @@ def drawn_map(shader):
         index = 1
     if n["first map type"] != "2d map":
         return None   # a reflection: kind 4, drawn by the glass path
+    if cb.holo_face_index(shader) is not None:
+        index = cb.holo_face_index(shader)   # the holo display's still face (convert_bsp.holo_face_index)
     stage = cb.sky_stage(shader)
     if stage:
         index = stage[0]
@@ -260,14 +262,19 @@ def layer_rows(shaders):
     for an additive framebuffer (framebuffer blend function 'add'), each later map with colour function 'add', its own bitmap (not the drawn
     map's) and a moving uv, at most LAYERS_PER_SHADER a shader. The a30 / c10 torpedo bridge deck: maps 1..3, 'bridge energy pulse', v slide
     10 / 6 / -16 s at v scale 5 / 3 / 1 (schi 'levels\\a30\\devices\\torpedo_bridge\\shaders\\torpedo bridge'). Each row: (bitmap tag index,
-    record dict) with the shader's fade source."""
+    record dict) with the shader's fade source.
+    sotr (shader_transparent_generic, the holo readouts: a30 bridge control tag 1948, map 2 'holo readout' v slide): its maps carry no colour
+    function (OpenCE shader_transparent_generic_map, rasterizer_xbox_transparent_geometry.c:406-423), so every later animated map of an additive
+    sotr is a layer. DREAMCAST ADAPTATION: OpenCE combines the maps in the stage combiners (the tag's per stage inputs, a multiply or mask
+    where the tag says so); the layer is ADDED to the framebuffer. The base map is map 0, except for holo_face_index shaders (convert_bsp), where the still face (map 1) is the base and the band + readout are the layers."""
     rows = []
     for i, s in enumerate(shaders):
         sh = s["shader"]
-        if not sh or not getattr(sh, "tag", None) or not hasattr(sh.tag, "node") or sh.cls not in ("schi", "scex"):
+        if not sh or not getattr(sh, "tag", None) or not hasattr(sh.tag, "node") or sh.cls not in ("schi", "scex", "sotr"):
             continue
         n = sh.tag.node
-        if str(n.get("framebuffer blend function") or "") != "add":
+        blend = str(n.get("framebuffer blend function") or "")
+        if blend != "add" and not (blend == "component max" and sh.cls == "sotr"):   # component max: the b30 room display / ring, drawn additive (convert_bsp.base_map)
             continue
         drawn = drawn_map(sh)
         if not drawn:
@@ -279,7 +286,9 @@ def layer_rows(shaders):
         for j, mp in enumerate(maps):
             if j == drawn[0] or not mp["map"] or added >= LAYERS_PER_SHADER:
                 continue
-            if str(mp.get("color function") or "") != "add" or not map_animates(mp):
+            if sh.cls != "sotr" and str(mp.get("color function") or "") != "add":
+                continue
+            if not map_animates(mp):
                 continue
             if base is not None and mp["map"].tag.index == base.tag.index:
                 continue   # the same bitmap as the drawn map: shader_record already animates that copy

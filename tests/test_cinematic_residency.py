@@ -280,6 +280,7 @@ static const pak_texture *alt_chief_owner; static uint32_t alt_chief_size;   /* 
 static const void *flow_row(uint32_t material) { (void)material; return NULL; }   /* level.c flowing water (FLOW_ROW): no world_env rows in this fixture */
 static int menu_debug_clusters, menu_debug_teleport;   /* menu.h DEBUG TELEPORT: unload_bsp clears them */
 static float matcap_cap;   /* the wall matcap budget reach (level.c unload_bsp resets it) */
+static int cam_home_last;   /* F3: the camera's last valid home cluster (level.c unload_bsp resets it); not under test here */
 static int (*material_detail_texture)[2];   /* DCBS v5 detail layers: none in this fixture */
 #define DETAIL_LAYER_BUMP 0x80000000u
 static float bump_far, detail_far;

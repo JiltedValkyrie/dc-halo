@@ -43,9 +43,17 @@
  * need DIFFERENT rungs, else they tie and flicker: the Chief's armour carries all four, in this order. One rung is 3e-4, the margin the reflection pass has run with since the visor (2500 to
  * 5000 float32 ulps of 1/w, and a factor, so it holds at every distance: a rung is 0.0003 wu at 1 wu, 0.0015 wu at 5 wu, 0.003 wu at 10 wu). Not OpenCE (one multitexture pass, ZFUNC EQUAL).
  *   base                   1.0000   the opaque pass
- *   OBJECT_DETAIL_Z_BIAS   1.0003   level.c draw_regions detail branch -> emit (emit_z_scale): boulders, trunks, the Chief's armour and hands
+ *   OBJECT_DETAIL_Z_BIAS   1.0003   level.c draw_regions detail branch -> emit (emit_z_scale): boulders, trunks, the Chief's armour
  *   ENV_Z_BIAS             1.0006   the reflection passes: env_vertices, ring_vertices, matcap_vertices, glass_vertices (xf_scr for unclipped triangles, emit_z_scale in draw_part for clipped ones)
  *   ENV_SHIELD_Z_BIAS      1.0009   the shield flare on the arms and models (shield_vertices, draw_shield_part)
+ *   MODEL_DECAL_Z_BIAS     1.0009   a non-character model's translucent decal parts (level.c draw_regions -> draw_part part_z_scale): a50's small door lock and floor
+ *                                   symbols sit 0.0012 / 0.0046 wu proud of the panel, which the detail rung (3e-4 x distance) overtakes from about 4 wu, so the
+ *                                   detail multiply sorted over the symbols and flickered across them. Dreamcast departure: OpenCE draws the detail inside
+ *                                   the base pass (one multitexture pass), so every overlay sits over it with no rung; the port draws detail and reflection as
+ *                                   separate passes, so the rung is widened to translucent kinds 1, 2 and 5 (alpha, additive, multiply). Only kind 1 with the
+ *                                   soso alpha blended decal flag matches OpenCE: D3DRS_ZBIAS = rasterizer_debug_options.zbias (8) for alpha_blended_decal
+ *                                   (rasterizer_xbox_models.c ~1731-1795). Shares the shield rung (1.0009) only because characters are excluded (no
+ *                                   !m->character model draws a shield flare).
  *   GALLERY_BUMP_Z_BIAS    1.0012   DREAMCAST MAGIC only: the Halo 2 Chief's per triangle bump layer (level.c gallery_bump_pass). It was drawn at the base pass's own depth, a tie
  *                                   (separate triangles against the base pass's strips), and over the armour it would tie with the other layers, so it takes the rung above them all;
  *                                   a multiply over the frame, it then also shades the reflection glints.
@@ -53,6 +61,7 @@
 #define OBJECT_DETAIL_Z_BIAS 1.0003f
 #define ENV_Z_BIAS 1.0006f
 #define ENV_SHIELD_Z_BIAS 1.0009f
+#define MODEL_DECAL_Z_BIAS 1.0009f
 #define GALLERY_BUMP_Z_BIAS 1.0012f
 
 /* object_lights.c:469-482 default_object_lighting.reflection_tint_color { alpha, red, green, blue }. HYPOTHESIS for the port: the real value comes

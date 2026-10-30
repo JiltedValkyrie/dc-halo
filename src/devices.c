@@ -402,6 +402,15 @@ int devices_box_at_rest(const devices_t *d, unsigned box) {
     return id >= DEVICE_NAMES || (d->dev[id].position_velocity == 0.0f && !d->dev[id].absent);
 }
 
+/* level.c door_open_hidden hides the mesh of a door (a model whose tag name says door) at position 1 and not closing, and a graph-less model
+ * is never re-posed (devices_refresh_poses skips it), so its baked collision would stand in an invisible doorway. The same condition removes the box:
+ * a valid type 0 device at position 1 with velocity >= 0. Plain boxes never set open_hidden (the plain-box rule below stays as it was). */
+int devices_box_open_passable(const devices_t *d, unsigned box) {
+    if (box >= d->count || !d->boxes[box].open_hidden || d->boxes[box].id >= DEVICE_NAMES) return 0;
+    const device_t *dev = &d->dev[d->boxes[box].id];
+    return dev->valid && dev->type == 0 && dev->position >= 1.0f && dev->position_velocity >= 0.0f;
+}
+
 static float trace_boxes(const devices_t *d, const float a[3], const float b[3], float radius, float normal[3], int *hit_id, int skip_featured) {
     float best = 1;
     if (hit_id) *hit_id = -1;
@@ -409,6 +418,7 @@ static float trace_boxes(const devices_t *d, const float a[3], const float b[3],
         const device_box_t *box = &d->boxes[i];
         int outside = 0;
         if (box->id < DEVICE_NAMES && d->dev[box->id].absent) continue;
+        if (devices_box_open_passable(d, i)) continue;
         if (skip_featured && box->featured && devices_box_at_rest(d, i)) continue;   /* a mover feature (the level's door features): collision_move_pill met it already */
         for (int k = 0; k < 3; k++) if ((a[k] < box->world_lo[k] - radius && b[k] < box->world_lo[k] - radius) ||
                                        (a[k] > box->world_hi[k] + radius && b[k] > box->world_hi[k] + radius)) { outside = 1; break; }

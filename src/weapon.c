@@ -29,6 +29,15 @@ _Static_assert(offsetof(wpn_ai_fire_t, body_vitality) == 12 && offsetof(wpn_ai_f
 _Static_assert(sizeof(wpn_ai_fire_t) == 192 && sizeof(wpn_defense_t) == 76, "weapons.bin AI fire and v7 defense rows");
 _Static_assert(sizeof(wpn_appear_t) == 16 && sizeof(wpn_tint_t) == 72, "weapons.bin v8 appearance and tint rows");
 _Static_assert(sizeof(wpn_ccpick_t) == 8 && sizeof(wpn_palette_t) == 8, "weapons.bin v9 pick and palette rows");
+_Static_assert(sizeof(wpn_spatter_row_t) == 12, "weapons.bin v11 spatter row");
+/* The blood column of each material response (weapon.h WPN_SPATTER_COLUMNS): the body materials, in the order of export_weapons.py
+ * SPATTER_COLUMN_MATERIALS: 11 0, 12 1, 14 2, 15 3, 16 4, 19 5, 20 6, 21 7, 22 8, 24 9, 25 10, 26 11, 30 12. Pinned equal to the exporter's
+ * table by tests/test_weapons.py. */
+static const uint8_t spatter_columns[WPN_MATERIALS] = {
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+    0, 1, 0xFF, 2, 3, 4, 0xFF, 0xFF, 5, 6, 7, 8, 0xFF, 9, 10, 11, 0xFF, 0xFF, 0xFF, 12, 0xFF, 0xFF,
+};
+_Static_assert(sizeof(spatter_columns) == 33, "one blood column per material response");
 
 #define TICK (1.0f / 30.0f)
 #define MAX_TRIGGERS 48      /* the 9 player triggers plus the triggers of every other weapon an actor carries, plus the vehicle weapons' (v6) */
@@ -40,9 +49,12 @@ _Static_assert(sizeof(wpn_ccpick_t) == 8 && sizeof(wpn_palette_t) == 8, "weapons
 #define MAX_RESPONSES 96     /* distinct material responses per map */
 #define MAX_DAMAGES 48       /* distinct damage effects (jpt!) the projectiles and the melee use per map (the largest, c40: 32) */
 #define MAX_BODIES 16        /* distinct unit collision bodies per map, the player's included (the largest, c10 / c40: 13) */
-#define WEAPONS_BIN_VERSION 10   /* 3: the weapon expansion; 4: difficulty rows, AI fire, damage modifiers, bodies; 5: the player's melee; 6: vehicle weapons, mounts,
+#define WEAPONS_BIN_V10 10       /* still read: no spatter (the accessors return NULL) */
+#define WEAPONS_BIN_VERSION 11   /* 3: the weapon expansion; 4: difficulty rows, AI fire, damage modifiers, bodies; 5: the player's melee; 6: vehicle weapons, mounts,
                                 * charge / super detonation sounds, the damage passthrough penalty; 7: the actors' defense block; 8: the actors' change colours and
-                                * shader tints; 9: the change colour palettes; 10: the weapons' zoom in / out sounds. An older file is refused. */
+                                * shader tints; 9: the change colour palettes; 10: the weapons' zoom in / out sounds; 11: the spatter blocks (blood on characters).
+                                * 10 is still read (no spatter); an older file is refused. */
+#define MAX_SPATTER WPN_MAX_SPATTER   /* distinct spatter rows per map (weapon.h; tools/assets/export_weapons.py MAX_SPATTER) */
 #define MAX_DEFENSES WPN_MAX_DEFENSES
 #define MAX_TINTS WPN_MAX_TINTS
 #define MAX_PALETTE WPN_MAX_PALETTE
@@ -72,8 +84,12 @@ typedef struct {
     /* version 9 */
     uint32_t pick_off, palette_off;                /* wpn_ccpick_t per variant (parallel to the variants), then wpn_palette_t rows */
     uint16_t palette_count, pad5;
+    /* version 11 */
+    uint32_t spatter_link_off, spatter_off;        /* u8[2] per projectile x body column (default, potential), then wpn_spatter_row_t rows */
+    uint16_t spatter_count, pad6;
 } header_t;
-_Static_assert(sizeof(header_t) == 144, "weapons.bin header");
+_Static_assert(sizeof(header_t) == 156, "weapons.bin header");
+_Static_assert(offsetof(header_t, spatter_link_off) == 144, "weapons.bin v10 header is the first 144 bytes");
 
 /* The loaded table (copied: the file buffer is not kept). */
 static struct {
@@ -102,6 +118,9 @@ static struct {
     wpn_ccpick_t picks[MAX_VARIANTS];                /* v9, parallel to variants */
     wpn_palette_t palette[MAX_PALETTE];              /* v9 */
     unsigned palette_count;
+    wpn_spatter_row_t spatter[MAX_SPATTER];          /* v11: 12 B a row */
+    uint8_t spatter_link[MAX_PROJECTILES * WPN_SPATTER_COLUMNS][2];   /* v11: per projectile x body column, default and potential (WPN_NO_SPATTER none) */
+    unsigned spatter_count;
     unsigned vehicle_weapon_count, mount_count;
     unsigned vehicle_collision;                      /* v6: damage index of the run-over jpt!, WPN_NO_BODY none */
     float vehicle_collision_damage[3];
@@ -190,19 +209,26 @@ static int finite_bits(const void *p, unsigned count) {
     return 1;
 }
 
-/* Version 5 (the difficulty rows, AI fire, damage, body and melee blocks) is refused unless every block, index and float is sound, as is a
- * version 3 or 4 file (the way campaign_load refuses an old DCAM): the previous table stays. */
+/* Every block, index and float is checked; a version 3 to 9 file is refused (the way campaign_load refuses an old DCAM): the previous table
+ * stays. Version 10 is read without the spatter blocks (version 11 reads them): the v10 header is the first 144 bytes of the v11 one. */
 int weapon_defs_load(const void *data, uint32_t size) {
     header_t h;
-    if (!data || size < sizeof(h)) return -1;
-    memcpy(&h, data, sizeof(h));
-    if (memcmp(h.magic, "DCWP", 4) || h.version != WEAPONS_BIN_VERSION || h.vehicle_weapon_count > WPN_MAX_VEHICLE_WEAPONS ||
+    const uint32_t v10_size = offsetof(header_t, spatter_link_off);
+    memset(&h, 0, sizeof(h));
+    if (!data || size < v10_size) return -1;
+    memcpy(&h, data, v10_size);
+    if (memcmp(h.magic, "DCWP", 4) || (h.version != WEAPONS_BIN_V10 && h.version != WEAPONS_BIN_VERSION)) return -1;
+    const int spatter = h.version == WEAPONS_BIN_VERSION;
+    const uint32_t hsize = spatter ? sizeof(h) : v10_size;
+    if (size < hsize) return -1;
+    memcpy(&h, data, hsize);
+    if (h.vehicle_weapon_count > WPN_MAX_VEHICLE_WEAPONS ||
         h.weapon_count != WPN_TYPES + h.vehicle_weapon_count || h.mount_count > WPN_MAX_MOUNTS || h.trigger_count > MAX_TRIGGERS ||
         h.grenade_count > MAX_GRENADES || h.variant_count > MAX_VARIANTS || h.item_count > MAX_ITEMS ||
         h.projectile_count > MAX_PROJECTILES || h.response_count > MAX_RESPONSES || h.damage_count > MAX_DAMAGES ||
         h.body_count > MAX_BODIES || h.defense_count > MAX_DEFENSES || h.tint_count > MAX_TINTS || h.palette_count > MAX_PALETTE || (h.player_body != WPN_NO_BODY && h.player_body >= h.body_count) ||
         (h.vehicle_collision != WPN_NO_BODY && h.vehicle_collision >= h.damage_count) || !finite_bits(h.vehicle_collision_damage, 3)) return -1;
-    const struct { uint32_t off, count, size; } blocks[21] = {
+    struct { uint32_t off, count, size; } blocks[23] = {   /* v11: the spatter link and spatter blocks (21, 22) follow the palette */
         { h.weapon_off, h.weapon_count, sizeof(wpn_def_t) }, { h.trigger_off, h.trigger_count, sizeof(wpn_trigger_def_t) },
         { h.grenade_off, h.grenade_count, sizeof(wpn_grenade_def_t) }, { h.variant_off, h.variant_count, sizeof(wpn_variant_t) },
         { h.item_off, h.item_count, sizeof(wpn_item_t) }, { h.projectile_off, h.projectile_count, sizeof(wpn_projectile_def_t) },
@@ -215,13 +241,33 @@ int weapon_defs_load(const void *data, uint32_t size) {
         { h.sound_off, (uint32_t)h.trigger_count + h.projectile_count, 4 }, { h.defense_off, h.defense_count, sizeof(wpn_defense_t) },
         { h.appear_off, h.variant_count, sizeof(wpn_appear_t) }, { h.tint_off, h.tint_count, sizeof(wpn_tint_t) },
         { h.pick_off, h.variant_count, sizeof(wpn_ccpick_t) }, { h.palette_off, h.palette_count, sizeof(wpn_palette_t) } };
-    uint32_t expected = sizeof(h);
-    for (int b = 0; b < 21; b++) {   /* the blocks follow each other exactly */
+    if (spatter) {
+        blocks[21].off = h.spatter_link_off; blocks[21].count = (uint32_t)h.projectile_count * WPN_SPATTER_COLUMNS; blocks[21].size = 2;
+        blocks[22].off = h.spatter_off; blocks[22].count = h.spatter_count; blocks[22].size = sizeof(wpn_spatter_row_t);
+    }
+    const int block_count = spatter ? 23 : 21;
+    uint32_t expected = hsize;
+    for (int b = 0; b < block_count; b++) {   /* the blocks follow each other exactly */
         if (blocks[b].off != expected) return -1;
         expected += blocks[b].count * blocks[b].size;
     }
     if (expected != size) return -1;
     const uint8_t *p = data;
+    if (spatter) {   /* v11: a spatter row's counts are the exporter's caps and its marker a WPN_MARK_*; a link names a row or none */
+        if (h.spatter_count > MAX_SPATTER) return -1;
+        for (unsigned i = 0; i < h.spatter_count; i++) {
+            wpn_spatter_row_t r;
+            memcpy(&r, p + h.spatter_off + i * sizeof(r), sizeof(r));
+            if (r.burst_count > WPN_SPATTER_BURST_MAX || r.trail_count > WPN_SPATTER_TRAIL_MAX ||
+                (r.decal_marker > WPN_MARK_REFLECTION && r.decal_marker != WPN_MARK_NONE)) return -1;
+        }
+        for (unsigned i = 0; i < blocks[21].count; i++) {
+            uint8_t link[2];
+            memcpy(link, p + h.spatter_link_off + 2u * i, sizeof(link));
+            for (unsigned k = 0; k < 2; k++)
+                if (link[k] != WPN_NO_SPATTER && link[k] >= h.spatter_count) return -1;
+        }
+    }
     const wpn_def_t *weapons = (const void *)(p + h.weapon_off);
     for (unsigned k = 0; k < h.weapon_count; k++) {   /* every trigger index stays inside the trigger table (the vehicle weapons too) */
         wpn_def_t d;
@@ -368,6 +414,11 @@ int weapon_defs_load(const void *data, uint32_t size) {
     memcpy(table.picks, p + h.pick_off, sizeof(wpn_ccpick_t) * h.variant_count);
     memcpy(table.palette, p + h.palette_off, sizeof(wpn_palette_t) * h.palette_count);
     table.palette_count = h.palette_count;
+    table.spatter_count = spatter ? h.spatter_count : 0;
+    if (spatter) {
+        memcpy(table.spatter, p + h.spatter_off, sizeof(wpn_spatter_row_t) * h.spatter_count);
+        memcpy(table.spatter_link, p + h.spatter_link_off, sizeof(table.spatter_link[0]) * blocks[21].count);
+    }
     table.vehicle_weapon_count = h.vehicle_weapon_count; table.mount_count = h.mount_count;
     table.vehicle_collision = h.vehicle_collision;
     memcpy(table.vehicle_collision_damage, h.vehicle_collision_damage, sizeof(table.vehicle_collision_damage));
@@ -390,7 +441,7 @@ int weapon_defs_load_file(const char *path) {
                        sizeof(table.projectile_damage) + sizeof(table.bodies) + sizeof(table.melee) + sizeof(table.melee_sounds) +
                        sizeof(table.vfire) + sizeof(table.mounts) + sizeof(table.trigger_sounds) + sizeof(table.super_sounds) +
                        sizeof(table.defenses) + sizeof(table.appear) + sizeof(table.tints) +
-                       sizeof(table.picks) + sizeof(table.palette);
+                       sizeof(table.picks) + sizeof(table.palette) + sizeof(table.spatter) + sizeof(table.spatter_link);
     uint8_t *buffer = malloc(cap);
     if (!buffer) {
         fclose(f);
@@ -605,6 +656,29 @@ const wpn_appear_t *wpn_appear_at(unsigned i) { return table.loaded && i < table
 const wpn_tint_t *wpn_tint_at(unsigned i) { return table.loaded && i < table.tint_count ? &table.tints[i] : NULL; }
 const wpn_ccpick_t *wpn_ccpick_at(unsigned i) { return table.loaded && i < table.variant_count ? &table.picks[i] : NULL; }
 const wpn_palette_t *wpn_palette_at(unsigned i) { return table.loaded && i < table.palette_count ? &table.palette[i] : NULL; }
+unsigned wpn_spatter_column(unsigned material) { return material < WPN_MATERIALS ? spatter_columns[material] : WPN_NO_COLUMN; }
+
+const wpn_spatter_t *wpn_projectile_spatter(const wpn_projectile_def_t *p, unsigned material, int potential) {
+    static wpn_spatter_t view;   /* the decoded record of the last call (weapon.h) */
+    const unsigned column = wpn_spatter_column(material);
+    if (!table.loaded || !table.spatter_count || !p || column == WPN_NO_COLUMN || p < table.projectiles || p >= table.projectiles + table.projectile_count)
+        return NULL;
+    const unsigned row = (unsigned)(p - table.projectiles) * WPN_SPATTER_COLUMNS + column;
+    const uint8_t s = table.spatter_link[row][potential ? 1 : 0];
+    if (s >= table.spatter_count) return NULL;
+    const wpn_spatter_row_t *r = &table.spatter[s];
+    view.tint565 = r->tint565;
+    view.burst_count = r->burst_count;
+    view.trail_count = r->trail_count;
+    view.decal_marker = r->decal_marker;
+    view.burst_radius = r->burst_radius / WPN_SPATTER_RADIUS_STEP;
+    view.trail_radius = r->trail_radius / WPN_SPATTER_RADIUS_STEP;
+    view.decal_radius = r->decal_radius / WPN_SPATTER_RADIUS_STEP;
+    view.trail_speed = r->trail_speed / WPN_SPATTER_SPEED_STEP;
+    view.trail_life = r->trail_life / WPN_SPATTER_TIME_STEP;
+    view.decal_reach = r->decal_reach / WPN_SPATTER_REACH_STEP;
+    return &view;
+}
 
 const wpn_defense_t *wpn_defense_of(const wpn_ai_fire_t *f) {
     return table.loaded && f && f->defense != WPN_NO_DEFENSE && f->defense < table.defense_count ? &table.defenses[f->defense] : NULL;

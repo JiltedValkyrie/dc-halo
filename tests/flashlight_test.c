@@ -60,6 +60,62 @@ static void test_hysteresis(void) {
     CHECK(f.lum_count == 1);
 }
 
+static void frame_s(flashlight_t *f, float dt, unsigned n, float lum, float sens) {
+    for (unsigned i = 0; i < n; i++) flashlight_sample(f, 0.0f, 0.0f, 1.0f, lum);
+    flashlight_update_scaled(f, dt, 1, sens);
+}
+
+static void test_sensitivity(void) {   /* FLASHLIGHT SENSITIVITY (user 2026-10-29): thresholds x sensitivity; 100 % = 0.12 / 0.22, default 125 % = 0.15 / 0.275 */
+    CHECK(FLASHLIGHT_ON_BELOW > 0.1199f && FLASHLIGHT_ON_BELOW < 0.1201f);
+    CHECK(FLASHLIGHT_OFF_ABOVE > 0.2199f && FLASHLIGHT_OFF_ABOVE < 0.2201f);
+    CHECK(FLASHLIGHT_SENS_DEFAULT > 1.2499f && FLASHLIGHT_SENS_DEFAULT < 1.2501f);
+    flashlight_t f; flashlight_reset(&f);
+    for (int i = 0; i < 40; i++) frame_s(&f, 1.0f / 30, 16, 0.14f, 1.0f);   /* 100 %: 0.14 is above 0.12, stays off (the old behaviour) */
+    CHECK(!f.wanted);
+    flashlight_reset(&f);
+    for (int i = 0; i < 40; i++) frame_s(&f, 1.0f / 30, 16, 0.14f, 1.25f);   /* 125 %: on below 0.15 */
+    CHECK(f.wanted);
+    flashlight_reset(&f);
+    for (int i = 0; i < 40; i++) frame_s(&f, 1.0f / 30, 16, 0.16f, 1.25f);   /* just above the scaled threshold: stays off */
+    CHECK(!f.wanted);
+    flashlight_reset(&f);
+    for (int i = 0; i < 30; i++) frame_s(&f, 1.0f / 30, 16, 0.02f, 1.25f);
+    for (int i = 0; i < 40; i++) frame_s(&f, 1.0f / 30, 16, 0.26f, 1.25f);   /* hysteresis scales too: on stays on up to 0.275 */
+    CHECK(f.wanted);
+    for (int i = 0; i < 60; i++) frame_s(&f, 1.0f / 30, 16, 0.29f, 1.25f);
+    CHECK(!f.wanted);
+    flashlight_reset(&f);   /* 200 %: 0.30 is under 0.24? no, over: stays off; 0.20 is under 0.24: on */
+    for (int i = 0; i < 40; i++) frame_s(&f, 1.0f / 30, 16, 0.30f, 2.0f);
+    CHECK(!f.wanted);
+    for (int i = 0; i < 40; i++) frame_s(&f, 1.0f / 30, 16, 0.20f, 2.0f);
+    CHECK(f.wanted);
+    flashlight_reset(&f);   /* 50 %: 0.07 is above 0.06 */
+    for (int i = 0; i < 40; i++) frame_s(&f, 1.0f / 30, 16, 0.07f, 0.5f);
+    CHECK(!f.wanted);
+    /* the band keeps its width ratio: no flicker for a steady value between the scaled thresholds (0.15 / 0.275 at 125 %) */
+    flashlight_reset(&f);
+    for (int i = 0; i < 30; i++) frame_s(&f, 1.0f / 30, 16, 0.10f, 1.25f);   /* preload ON: below 0.15 */
+    CHECK(f.wanted);
+    int flips = 0, prev = f.wanted;
+    for (int i = 0; i < 120; i++) { frame_s(&f, 1.0f / 30, 16, 0.21f, 1.25f); if (f.wanted != prev) { flips++; prev = f.wanted; } }
+    CHECK(f.wanted && flips == 0);
+    flashlight_reset(&f);
+    for (int i = 0; i < 30; i++) frame_s(&f, 1.0f / 30, 16, 0.5f, 1.25f);    /* preload OFF: above 0.275 */
+    CHECK(!f.wanted);
+    flips = 0; prev = f.wanted;
+    for (int i = 0; i < 120; i++) { frame_s(&f, 1.0f / 30, 16, 0.21f, 1.25f); if (f.wanted != prev) { flips++; prev = f.wanted; } }
+    CHECK(!f.wanted && flips == 0);
+    /* a NaN sensitivity reads as 100 % (a NaN compare would keep the state, so these must flip): preload ON, hold 0.5 -> off; preload OFF, hold 0.02 -> on */
+    flashlight_reset(&f);
+    for (int i = 0; i < 30; i++) frame_s(&f, 1.0f / 30, 16, 0.02f, 1.0f);
+    for (int i = 0; i < 40; i++) frame_s(&f, 1.0f / 30, 16, 0.5f, NAN);
+    CHECK(!f.wanted);
+    flashlight_reset(&f);
+    for (int i = 0; i < 30; i++) frame_s(&f, 1.0f / 30, 16, 0.5f, 1.0f);
+    for (int i = 0; i < 40; i++) frame_s(&f, 1.0f / 30, 16, 0.02f, NAN);
+    CHECK(f.wanted);
+}
+
 static void test_smoothing(void) {
     /* a bimodal scene: alternating dark and bright frames must not flip the switch every frame */
     flashlight_t f; flashlight_reset(&f);
@@ -141,6 +197,7 @@ int main(void) {
     test_ramp(1.0f / 60, 12, 48);
     test_ramp(1.0f / 15, 3, 12);
     test_hysteresis();
+    test_sensitivity();
     test_smoothing();
     test_inactive_reset();
     test_term();

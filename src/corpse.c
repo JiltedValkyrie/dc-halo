@@ -20,11 +20,15 @@ void corpse_clear(corpse_pool_t *p) { corpse_init(p); }
 /* The slot an actor body takes. objects.c:4208-4220 walks the garbage list from its end (the oldest) and skips whatever a player can
  * see; with no pressure (a free slot) nothing is collected at all. */
 static int pick_actor_slot(const corpse_pool_t *p, uint32_t frame) {
-    int unseen = -1, any = -1, placed = -1;
+    int unseen = -1, any = -1, placed = -1, fading = -1;
     for (int i = 0; i < CORPSE_ACTOR_SLOTS; i++)
         if (!p->c[i].used) return i;
     for (int i = 0; i < CORPSE_ACTOR_SLOTS; i++) {
         const corpse_t *c = &p->c[i];
+        if (c->evicting && !c->placed) {   /* already on its way out (corpse_pressure): the most faded one (smallest evict_tick) gives its slot, ties the oldest; a body that just started fading is still opaque */
+            if (fading < 0 || c->evict_tick < p->c[fading].evict_tick || (c->evict_tick == p->c[fading].evict_tick && older(c, &p->c[fading]))) fading = i;
+            continue;
+        }
         if (c->placed) {    /* _object_cannot_be_garbage_bit (units.c:4786): evicted only when nothing else is left */
             if (placed < 0 || older(c, &p->c[placed])) placed = i;
             continue;
@@ -32,6 +36,7 @@ static int pick_actor_slot(const corpse_pool_t *p, uint32_t frame) {
         if (any < 0 || older(c, &p->c[any])) any = i;
         if (!recently_seen(c, frame) && (unseen < 0 || older(c, &p->c[unseen]))) unseen = i;
     }
+    if (fading >= 0) return fading;
     if (unseen >= 0) return unseen;
     return any >= 0 ? any : placed;         /* every body in sight: DC departure, OpenCE would not collect */
 }
@@ -139,6 +144,51 @@ int corpse_remove_model(corpse_pool_t *p, uint32_t model_tag) {
     for (int i = 0; i < CORPSE_MAX; i++)
         if (p->c[i].used && p->c[i].model_tag == model_tag) { corpse_remove(p, i); n++; }
     return n;
+}
+
+int corpse_pressure(corpse_pool_t *p, uint32_t tick, unsigned free_min, unsigned cap, uint32_t hold, uint32_t fade_ticks, corpse_exempt_fn exempt, void *user) {
+    if (!p) return 0;
+    unsigned free_slots = 0, fading = 0;
+    for (int i = 0; i < CORPSE_ACTOR_SLOTS; i++) {
+        const corpse_t *c = &p->c[i];
+        if (!c->used) { free_slots++; continue; }
+        if (c->placed) continue;
+        if (!c->evicting && exempt && exempt(user, c)) continue;   /* an exempt body (hero) in its natural window fades on its own, it does not fill the cap */
+        uint32_t start = c->start_tick + c->clip_frames + hold;
+        if (c->evicting || (tick >= start && tick - start < fade_ticks)) fading++;
+    }
+    if (free_slots >= free_min) return 0;
+    int started = 0;
+    while (fading < cap) {
+        int pick = -1;
+        for (int i = 0; i < CORPSE_ACTOR_SLOTS; i++) {
+            const corpse_t *c = &p->c[i];
+            uint32_t start = c->start_tick + c->clip_frames + hold;
+            if (!c->used || c->placed || c->evicting || c->is_player || tick < c->start_tick + c->clip_frames || tick >= start) continue;   /* its death clip has ended; tick >= start: its own fade has begun (counted above) or ended */
+            if (exempt && exempt(user, c)) continue;
+            if (pick < 0 || older(c, &p->c[pick])) pick = i;
+        }
+        if (pick < 0) break;
+        p->c[pick].evicting = 1; p->c[pick].evict_tick = tick;
+        fading++; started++;
+    }
+    return started;
+}
+
+float corpse_fade_factor(const corpse_t *c, uint32_t tick, uint32_t hold, uint32_t fade_ticks, uint32_t evict_ticks) {
+    if (!c) return 1.0f;
+    float alpha = 1.0f;
+    uint32_t start = c->start_tick + c->clip_frames + hold;
+    if (tick > start) {
+        uint32_t t = tick - start;
+        alpha = t >= fade_ticks ? 0.0f : 1.0f - (float)t * (1.0f / (float)fade_ticks);
+    }
+    if (c->evicting && tick > c->evict_tick) {   /* the pool is nearly full: the early fade, whichever fade is further on wins */
+        uint32_t t = tick - c->evict_tick;
+        float early = t >= evict_ticks ? 0.0f : 1.0f - (float)t * (1.0f / (float)evict_ticks);
+        if (early < alpha) alpha = early;
+    }
+    return alpha;
 }
 
 int corpse_count(const corpse_pool_t *p) {

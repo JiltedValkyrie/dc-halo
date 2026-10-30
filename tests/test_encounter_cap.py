@@ -62,7 +62,9 @@ class EncounterCap(unittest.TestCase):
         # + the Jackal AI tables of J2b/J2c, per actor slot (GP_MAX_ACTORS 32): cover_last int32 x 32 = 128 B (3ec6af4) and ai_panic_t panic[32] (12 B each) + dead_seen = 388 B (f32e03a),
         # 512 B in all with the alignment: ai_state_t 3136. The campaign and save snapshots hold no ai_state_t and stay 26496 / 63172 / 22968
         # MAP_STARTS P4 (6c899ba): campaign_t + parkable[CAMPAIGN_MAX_TRACKS / 32], a bit per parkable track (192 / 32 x 4 B = 24 B, computed at load, not saved): 26520
-        self.assertEqual([3136, 26520, 63172, 22968], [int(x) for x in out])
+        # unit_get_health real predicates (2026-10-29): campaign_t + player_health (a float, CAMP_P_PLAYER_HEALTH, set by the level each frame like player_shield beside it); not part
+        # of the snapshot or any save (the level sets it fresh every frame, as player_grenades / player_shield do): 26528
+        self.assertEqual([3520, 26528, 63172, 22968], [int(x) for x in out])   # ai_state_t 3136 -> 3520: AI_OP_FOLLOW_DISTANCE's float per encounter (96 x 4 B, the live and checkpoint copies)
 
     def test_v030_saves_are_byte_identical_and_load(self):
         cc_ = gcc()

@@ -120,6 +120,16 @@ void vehsound_shutdown(void);
 /* A one-shot of a vehicle (vehicle_pop_sound_event): kind VEHICLE_SOUND_SUSPENSION / _CRASH of the type, impulse scale 0..1, at pos (the vehicle's
  * bounding centre: object_impulse_sound_new on the object). No-op without a version 2 table or a sound for the kind. */
 void vehsound_play_shot(unsigned type, int kind, float scale, const float pos[3], const ambient_view_t *view);
+/* Halo: DCE DEPARTURE, the Warthog horn (no CE source; Halo 2 lsnd sound\vehicles\warthog\warthog_horn, docs/AUDIO.md "Vehicle sound: the horn"). Called once per
+ * frame before vehsound_update: want = the horn is held this frame (the driver's ZOOM, level.c), pos = where it sounds. The press plays the "in" clip once; while
+ * held, the loop is a voice candidate after it (it takes a vehicle voice). Nothing when the sfx index has no vehh0 / vehh1 block (no Halo 2 disc at the bake). */
+void vehsound_horn(int want, const float pos[3]);
+/* Halo: DCE DEPARTURE horn gate, the one rule for who may honk (level.c vehicle_seated_input, and the zoom press that the driver's horn takes from the
+ * script zoom latch): the driver of a Warthog (DCVH_VEHICLE_HUMAN_JEEP), seated (not entering or leaving), alive, not in a cutscene. Pure, host tested. */
+static inline int vehicle_horn_gate(int vehicle_type, int seat_phase, int driver, int entered_now, int dead, int cinema) {
+    return vehicle_type == DCVH_VEHICLE_HUMAN_JEEP && seat_phase == VEHICLE_PHASE_SEATED && driver && !entered_now && !dead && !cinema;
+}
+int vehsound_horn_loaded(void);   /* 1 when the horn's clips are resident */
 /* Pause: every voice silent now (the loops keep their phase), back with a short ramp on resume. */
 void vehsound_set_paused(int paused);
 /* Once per frame: dt real seconds, the listener (cam, right, dialogue), the live vehicles and the machines in earshot (count <= VEHSND_MAX_SOURCES; a machine

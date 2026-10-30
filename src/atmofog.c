@@ -74,8 +74,11 @@ float atmofog_density_clipped(const atmofog_params_t *p, float clip, float depth
 
 int atmofog_table_clipped(const atmofog_params_t *p, float clip, float table[ATMOFOG_TABLE], float *far_depth) {
     float density, start, maximum;
-    if (!atmofog_resolve(p, &density, &start, &maximum))
-        return 0;
+    if (!atmofog_resolve(p, &density, &start, &maximum)) {
+        if (clip <= 0.0f)
+            return 0;
+        density = 0.0f; start = 0.0f; maximum = clip;   /* no OpenCE fog here: the clip ramp alone (fog colour from p) hides the cut */
+    }
     float far = clip > maximum ? clip : maximum;
     *far_depth = far;
     for (unsigned i = 0; i < ATMOFOG_TABLE; i++) {

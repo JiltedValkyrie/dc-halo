@@ -142,7 +142,8 @@ static inline uint32_t campaign_label_hash(const char *s) {
  * `name` (returns 0 when it does not exist). */
 enum { CAMP_VQ_SEAT_TEST, CAMP_VQ_POSITION,
        CAMP_VQ_REC_TIME,
-       CAMP_VQ_GOING };      /* ai_going_to_vehicle: the count of units walking to the vehicle (0 when it does not exist) */   /* recording_time (cutscene/recorded_animations.c recorded_animation_time): the ticks the object's recording has left, 0 when none plays */
+       CAMP_VQ_GOING,        /* ai_going_to_vehicle: the count of units walking to the vehicle (0 when it does not exist) */   /* recording_time (cutscene/recorded_animations.c recorded_animation_time): the ticks the object's recording has left, 0 when none plays */
+       CAMP_VQ_HEALTH };   /* unit_get_health of a named vehicle (units/unit_scripting_commands.c:171): -1 when the vehicle does not exist, else its body vitality in thousandths (0 once dead) */
 /* a10's cryotube unit-seat animation, kept render-only because its stationary vehi has no physics runtime here.
  * arg: scenario object name (cryotube_1 / cryotube_2); aux: opening, closing, or player exit. */
 enum { CAMP_CHOREO_HATCH_OPEN, CAMP_CHOREO_HATCH_CLOSE, CAMP_CHOREO_PLAYER_EXIT, CAMP_CHOREO_PLAYER_ENTER };   /* ENTER: unit_enter_vehicle of the player into a cryotube (units.c unit_scripting_enter_vehicle) */
@@ -205,6 +206,9 @@ enum { CAMP_P_CONST, CAMP_P_GLOBAL, CAMP_P_VOLUME, CAMP_P_BSP, CAMP_P_LIVING,
        CAMP_P_NONSWARM };        /* ai_nonswarm_count (ai_script.c:2014, :4656): current_count - current_swarm_count, the living units of an ai reference that are not swarm units; only the
                                   * infection type is a swarm (actor_type_infection.c:164 swarm TRUE, every other actor_type_definition FALSE), so the spawns of kind CAMPAIGN_KIND_INFECTION are left out */
 #define CAMP_P_HUD_TIMER (CAMP_P_NONSWARM + 2)   /* hud_get_timer_ticks (hud_messaging.c:808 scripted_hud_get_timer_ticks): campaign_hud_timer_ticks */
+#define CAMP_P_OBJ_HEALTH (CAMP_P_NONSWARM + 3)      /* unit_get_health of a named biped (its spawn row) or a named vehicle (the level answers, CAMP_VQ_HEALTH): arg the object name; -1 when the object does not exist (unit_scripting_get_health, unit_scripting_commands.c:171) */
+#define CAMP_P_PLAYER_HEALTH (CAMP_P_NONSWARM + 4)   /* unit_get_health of the player: campaign_t.player_health, 0..1, 0 when dead; set by the level each frame */
+#define CAMP_P_LAST CAMP_P_PLAYER_HEALTH
 #define CAMP_P_DIV (CAMP_P_NONSWARM + 1)   /* binary `/` (hs_runtime.c:2286 *result = *result/argument: the float quotient, as written; d20's enc1_5_spawner); appended after the enum so the
                                           * older values never move */
 
@@ -260,7 +264,7 @@ typedef struct {
     float bound_offset[3], bound_radius, activation_radius;
     uint32_t graph_tag;     /* antr tag index or CAMPAIGN_NONE */
 } campaign_door_t;
-/* Door flags: bit0 door collider (path has \doors\), bit1 not machine bit0 (operates automatically); placement flags in high words. */
+/* Door flags: bit0 door collider (convert_campaign.machine_collides: a \doors\ path, a tag name with "door", or a COLLIDING_MACHINES entry), bit1 not machine bit0 (operates automatically); placement flags in high words. */
 typedef struct { char name[32]; float initial; uint32_t flags; } campaign_group_t;   /* flags bit0 can change only once */
 /* CAMP_DOOR aux (campaign_event_t.aux): 0 device_set_position (group change), 1 device_set_power, 2 device_operates_automatically_set,
  * 3 device_set_position_immediate (group snap), 4 device_group_set (arg = group index), 5 device_group_set_immediate. */
@@ -341,6 +345,7 @@ typedef struct {
     int (*ai_status)(void *user, uint32_t ref);   /* src/ai.c ai_status (ai_script.c:2988 ai_scripting_status): 0 none, 1 idle .. 6 shooting; NULL (no AI): 0 */
     float player_grenades;        /* the player's grenades of every type, set by the level each frame */
     float player_shield;          /* the player's shield, 0..1, set by the level each frame */
+    float player_health;          /* the player's body vitality, 0..1 (0 dead), set by the level each frame; unit_get_health */
     int joystick_normal;          /* the control scheme has a look stick or a mouse (Halo's normal joystick set), else the legacy one (the stick turns and walks) */
     int look_inverted;            /* the player's pitch is inverted (the profile setting, or what player0_look_invert_pitch set), set by the level each frame */
     int player_absent;            /* the player has no unit (dead: players.c:815 unit_index NONE, so hs_players lists nobody, hs_library_external.c:184-203): the

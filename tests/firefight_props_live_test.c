@@ -16,7 +16,7 @@ static int failures;
 /* A host kind: its model (the class), the table's weight, heavy flag and whole triangles (the cover rule), the drawn tier's triangles, bind box half extents and height, octagon. */
 typedef struct { const char *name; unsigned weight, heavy, rowtris, drawn; float hx, hy, h, oct[8]; } host_kind_t;
 static const host_kind_t b30[] = {
-    { "scenery\\c_storage\\c_storage", 22, 0, 208, 208, 0.240f, 0.420f, 0.840f, { 0.240f, 0.414f, 0.420f, 0.414f, 0.240f, 0.414f, 0.420f, 0.414f } },
+    { "scenery\\c_storage\\c_storage", 22, 0, 112, 112, 0.240f, 0.420f, 0.840f, { 0.240f, 0.414f, 0.420f, 0.414f, 0.240f, 0.414f, 0.420f, 0.414f } },
     { "scenery\\trees\\tree_leafy_fallentrunk_short", 12, 0, 96, 96, 0.671f, 0.316f, 0.568f, { 0.671f, 0.661f, 0.316f, 0.685f, 0.671f, 0.683f, 0.316f, 0.640f } },
     { "scenery\\trees\\tree_leafy_fallentrunk", 8, 0, 104, 104, 1.356f, 0.325f, 0.599f, { 1.356f, 1.143f, 0.325f, 1.143f, 1.356f, 1.172f, 0.325f, 1.106f } },
     { "scenery\\trees\\tree_leafy_stump", 10, 0, 104, 104, 0.915f, 0.949f, 1.826f, { 0.915f, 0.740f, 0.949f, 0.808f, 0.915f, 0.738f, 0.949f, 0.703f } },
@@ -28,7 +28,7 @@ static const host_kind_t b30[] = {
     { "scenery\\c_field_generator", 3, 1, 1004, 514, 0.359f, 0.141f, 0.817f, { 0.359f, 0.278f, 0.141f, 0.277f, 0.359f, 0.266f, 0.141f, 0.266f } },
 };
 static const host_kind_t c40[] = {   /* tree_pine_snowsmall is 7.8 wu tall: the loader leaves it out */
-    { "scenery\\c_storage\\c_storage", 22, 0, 208, 208, 0.240f, 0.420f, 0.840f, { 0.240f, 0.414f, 0.420f, 0.414f, 0.240f, 0.414f, 0.420f, 0.414f } },
+    { "scenery\\c_storage\\c_storage", 22, 0, 112, 112, 0.240f, 0.420f, 0.840f, { 0.240f, 0.414f, 0.420f, 0.414f, 0.240f, 0.414f, 0.420f, 0.414f } },
     { "levels\\b40\\scenery\\b40_metal_small", 14, 0, 24, 24, 0.027f, 0.215f, 0.797f, { 0.027f, 0.171f, 0.215f, 0.171f, 0.027f, 0.171f, 0.215f, 0.171f } },
     { "levels\\b40\\scenery\\b40_metal_wide", 12, 0, 48, 48, 0.049f, 0.744f, 1.587f, { 0.049f, 0.561f, 0.744f, 0.561f, 0.049f, 0.561f, 0.744f, 0.561f } },
     { "levels\\b40\\scenery\\b40_metal_tall", 10, 0, 44, 44, 0.016f, 0.427f, 1.799f, { 0.016f, 0.313f, 0.427f, 0.313f, 0.016f, 0.313f, 0.427f, 0.313f } },

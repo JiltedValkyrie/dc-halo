@@ -13,7 +13,7 @@ Twelve read-only census agents, one topic each, traced OpenCE and our code. Noth
 | 5 | Blood never drawn | material responses exported as sound only | S (approx. red burst, departure) or M (OpenCE flesh effects via matfx) | Blood |
 | 6 | Trails too short / missing | one 0.9 wu streak per projectile; Banshee wingtip contrails dropped; frag smoke missing | S (uncapped tail) to M (ribbon history) | Trails |
 | 7 | Looping sfx missing (fire, steam, sparks, smoke, shield gens, uplinks) | scenery-palette lsnd has no path | S-M: add to ambient census | Looping sfx |
-| 8 | AI gates pass at once (a50 game_lost_script risk!) | skipped predicates take "true" | S per predicate; trace a50 first | AI |
+| 8 | AI gates pass at once (a50 traitor_bitch; a50 game_lost_script fixed: SKIP_VALUES unit_get_health 1.0, it waits) | skipped predicates take "true" | S per predicate; trace a50 first | AI |
 | 9 | ai_maneuver, ai_berserk, ai_detach, follow distance | not mapped though the port has equivalents | S each | AI |
 | 10 | Idle chatter during scenes; conversations always variant 1 | ai_dialogue_triggers no-op; no variant pick | S-M; M | Dialogue |
 | 11 | Disc 2 maps have no voices | not in DIALOGUE_MAPS; disc fit | M build, L disc fit | Dialogue |
@@ -53,7 +53,7 @@ B (recommended): for additive sotr with >=2 maps where map0 animates and map1 is
 Check: layer bitmaps in models pak (level.c load_model_texanim); extra pass is small fill on a 64-tri model. Gate to holo shaders if the general rule is unwanted (would also touch other sotr add shaders).
 
 Tests: synthetic sotr node copying tag 1948 in tests/test_texanim.py (drawn_map == 1, layer row for readout with v slide source a out, parity); real-disc test gated on HALO_XISO; tests/test_no_local_paths.py.
-Gaps: bitmaps not viewed; per-channel stage math not worked out; b30 holo control room display likely same problem.
+STATUS (dc-halo-hologram): fix A + B coded, tests green, not baked; see docs/b10block.md HOLOGRAPHIC DISPLAYS. Gaps: bitmaps not viewed; per-channel stage math not worked out; b30 holo control room display likely same problem.
 
 ## Sentinel
 
@@ -150,10 +150,10 @@ Fixes: G1 emitters: extend ambient_bank.py census (:359-363) to scenery-palette 
 Sources: assets_build/<map>/campaign/ (runtime_audit.json, scripts.json, ai.bin); tools/assets/convert_campaign.py (AI_OPS :139, no-op set ~1918, STAGING_NOTES ~83); src/ai.c/.h; docs/CAMPAIGN_RUNTIME.md; OpenCE hs/hs.c, ai/ai_script.c, ai/ai.c, ai/encounters.c.
 
 Per map (enc / squads / spawn rows; skipped ai_/unit_/vehicle sites):
-a10 39/144/233, strict, 0 skipped, no-op dialog 7 / berserk 4 / grenades 5. a30 22/179/230, skipped 1/0/0 (ai_allegiance). a50 33/530/498, skipped 21/11/2, 2 gates (biggest gap). b30 32/115/230, 1/3/1. b40 75/985/630, 7/40/6, 1 gate. c10 39/255/1249, 7/10/4, unit_impervious (6) has no source. c20 81/169/854, 9/1/0. c40 67/247/781, 7/3/0, ai_prefer_target 7. d20 62/172/607, 13/0/27, 2 gates. d40 56/192/991, 11/33/13. All ten packages exist.
+a10 39/144/233, strict, 0 skipped, no-op dialog 7 / berserk 4 / grenades 5. a30 22/179/230, skipped 1/0/0 (ai_allegiance). a50 33/530/498, skipped 21/11/2 (pre-J2 census, not recounted), 2 gates (traitor_bitch passes at once; game_lost_script waits, fixed). b30 32/115/230, 1/3/1. b40 75/985/630, 7/40/6, 1 gate. c10 39/255/1249, 7/10/4, unit_impervious (6) has no source. c20 81/169/854, 9/1/0. c40 67/247/781, 7/3/0, ai_prefer_target 7. d20 62/172/607, 13/0/27, 2 gates. d40 56/192/991, 11/33/13. All ten packages exist.
 
 Gaps ranked:
-2.1 GATES (do first): skipped predicates pass at once. a50 traitor_bitch (ai_allegiance_broken), a50 game_lost_script (unit_get_health then game_lost; caller not found in scripts.json, trace callers first; if reachable while player lives a50 is lost at once), b40 dialog_ext_a_c, d20 banshee_safety_net, d20 enc7_2. Fix: implement predicate or per-map SKIP_VALUES. S per predicate.
+2.1 GATES (do first): skipped predicates pass at once. a50 traitor_bitch (ai_allegiance_broken), a50 game_lost_script (done: unit_get_health SKIP_VALUES 1.0, the script waits while the player lives; game_lost stays skipped), b40 dialog_ext_a_c, d20 banshee_safety_net, d20 enc7_2. Fix: implement predicate or per-map SKIP_VALUES. S per predicate.
 2.2 S-M with OpenCE body + port equivalent: ai_maneuver (9 sites c10 2,c20 3,d20 3,d40 1; OpenCE ai_script.c:1148; map to AI_OP_RETREAT ai.c:1248-1261 via AI_OPS convert_campaign.py:139); ai_berserk (a10 4 silent; ai_script.c:1261; gameplay.c:171,1399); ai_detach (a50 1, d40 1; :1925; AI_OP_FREE); ai_follow_distance (c20 1; :1508); ai_attach/ai_attach_free/command_list_by_unit (c10 1, c20 5; convert_campaign.py ~1770-1800); unit_get_health/impervious/vitality (c10, d40 8, c40 2, b40 4, a50 1).
 2.3 Engine state M: ai_allegiance betrayal (:2778; TEAM_FACTION folds teams 1+2; needs user ruling before departure); ai_teleport_to_starting_location (a50 5, b40 1; :4178,:4158,:4104); ai_follow_target_ai (b40 4; :1556); ai_prefer_target (c40 7; :4073); ai_braindead_by_unit (a50 7; :3404); ai_link_activation (17: a50 4, d20 7, d40 6; :3732; M-L).
 2.4 Vehicle AI L (defer): ai_go_to_vehicle, vehicle_encounter, unload, hover, test_seat_list, recordings: d20 27, d40 13, b40 6, c10 4, a50 2.

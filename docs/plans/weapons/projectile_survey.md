@@ -193,7 +193,7 @@ typedef struct {
   - Plasma rifle: blue, 0.025.
   - Take the tint from the exported `ligh` color.
 - **Needle:** small magenta additive streak (0.015). Once attached, keep drawing it at the attach point with a pulsing glow; it is cheap.
-- **Rocket:** projectile model if it is in the pak budget, otherwise a flash sprite. Its "contrail" is 1 `FX_SHEET_SMOKE` particle per tick (life 0.6 s, so about 18 live per rocket) plus a flash sprite for the exhaust glow.
+- **Rocket:** projectile model if it is in the pak budget, otherwise a flash sprite. Its "contrail" is 1 `FX_SHEET_SMOKE` particle every other tick (15 per second, the OpenCE contrail rate; level.c projectile loop, `fx_trail`), its life by PARTICLES cap (`src/fx_trail.h`: 0.5 / 1 / 2 / 2.4 s at 32 / 64 / 128 / 256, so 7.5 to 36 live per rocket, never above a quarter of the pool) plus a flash sprite for the exhaust glow.
 - **Frag / plasma grenade:** their models (add them to the `build_*.py` model budget). The plasma grenade also gets an additive blue glow sprite. Remove the debug rect at `level.c:3728`.
 - **Hitscan tracers** for AR and sniper (both have a `cont`): a single streak quad from muzzle to impact, 2-3 frames, as an `FX_ADDITIVE` particle variant with a stretch flag.
 - **Detonation:** `fx_explosion(pos, cutoff)` sized by the def's cutoff radius instead of 2.5. Plasma detonations use blue-tinted fire.

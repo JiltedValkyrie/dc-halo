@@ -26,12 +26,28 @@ class ModuleTests(unittest.TestCase):
         self.assertFalse(m.STRICT)
         self.assertEqual(0, m.FLAGS)
         self.assertTrue(m.PRUNE_UNUSED_GLOBALS)
-        self.assertEqual({"cutscene_rescue", "cutscene_extraction"}, set(m.SKIPPED_STATICS))
+        self.assertEqual({"cutscene_rescue"}, set(m.SKIPPED_STATICS))   # cutscene_extraction is a baked scene since the ending fix
+        self.assertEqual([("extraction", "cutscene_extraction")], [r[:2] for r in m.CINEMATIC_SCENES])
+        self.assertEqual({"bsp": 2, "skippable": True, "movie_at": "cinematic_start", "vm": ("switch_bsp", "object_teleport")}, m.CINEMATIC_SCENES[0][2])   # the ending's window (OpenCE cinematics.c:163) and the VM ops around the scene
+        self.assertEqual(("cutscene_extraction",), m.SKIPPABLE_BODIES)   # game_win_script: (if (cinematic_skip_start) (cutscene_extraction)); the compiler reads this for the window
+        self.assertFalse(hasattr(m, "SKIP_VALUES"))   # unit_get_health is a real predicate now (captain_keyes's NAMED_BIPEDS spawn row, CAMP_P_OBJ_HEALTH): no SKIP_VALUES is needed in a50
+        self.assertEqual({"captain_keyes"}, m.UNPLACED_ALIVE)   # lead's ruling 2026-10-29: game_lost_script's wait must not pass while he has no spawn row yet (see test_game_lost_script_does_not_fire_while_the_player_lives)
         self.assertEqual(("pelican", "c_dropship", "c gun turret"), tuple(m.SIMULATED_VEHICLES))   # J2b: the gun turret is a fixed vehicle (gunner seat only); the Wraith has no placement and no script op
         self.assertEqual(("insertion_pelican", "c_dropship_a", "hangar_dropship_b"), tuple(m.VEHICLE_PATH_OBJECTS))
         self.assertIsNone(m.point_bsp("anything"))
         for name in ("NAME", "STRICT", "PLAYABLE", "FLAGS", "MOVIES", "SKIPPED_STATICS", "SCOPE", "LIMITATIONS", "bsp_names", "threads", "point_bsp", "strict_starts", "startup_tracks"):
             self.assertTrue(hasattr(m, name), name)
+
+    def test_campaign_steps_run_before_aivox(self):
+        """build_map.steps (no assets read): aivox reads cinematics.bin (aivox.scripted_sound_tags adds the scenes' sound tags only if the file exists) and the campaign audit
+        (runtime_audit.json). build_cinematics reads the campaign package. So the campaign steps and cinematics come before aivox, and the package before the scenes."""
+        import build_map
+        for name in ("a50", "a30"):
+            order = list(build_map.steps(name))
+            for before in ("audio", "campaign", "vehicle-paths", "campaign-runtime", "cinematics"):
+                self.assertLess(order.index(before), order.index("aivox"), (name, before))
+            self.assertLess(order.index("campaign-runtime"), order.index("cinematics"), name)
+            self.assertLess(order.index("aivox"), order.index("sfx"), name)
 
     def test_player_aux_matches_the_header_enum(self):
         """MAP_STARTS P7 / P8: PLAYER_AUX (the converter) and CAMP_PLAYER_* (src/campaign.h) number the player events the same."""
@@ -109,10 +125,11 @@ class RealA50Tests(unittest.TestCase):
         self.assertEqual([], self.report["audit"]["unresolved_spawns"])
 
     def test_switch_bsp_is_a_bsp_event(self):
-        """switch_bsp 1 (mission_area5), switch_bsp 3 (ini_prison_cleanup, ini_post_rescue): the cutscene copies in the two skipped statics are not compiled."""
+        """switch_bsp 1 (mission_area5), switch_bsp 3 (ini_prison_cleanup, ini_post_rescue): the cutscene copies in the two skipped statics are not compiled.
+        switch_bsp 2 is the ending's, the VM op kept around the baked scene (cutscene_extraction, CINEMATIC_SCENES vm)."""
         comp = self.report["compiler"]
         events = [i for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["bsp"]]
-        self.assertEqual([1, 3, 3], sorted(i[2] for i in events))
+        self.assertEqual([1, 2, 3, 3], sorted(i[2] for i in events))
         self.assertEqual(0, sum(1 for s in self.report["audit"]["skipped"] if s["op"] == "switch_bsp"))
 
     def test_console_ops_are_noted_not_skipped(self):
@@ -126,8 +143,10 @@ class RealA50Tests(unittest.TestCase):
         "custom_animation_list": 25, "object_set_permutation": 16, "custom_animation": 14, "device_one_sided_set": 13, "ai_braindead_by_unit": 7,
         "object_teleport": 7, "unit_set_seat": 6, "ai_teleport_to_starting_location_if_unsupported": 5, "sound_class_set_gain": 5, "ai_link_activation": 4, "unit_stop_custom_animation": 4,
         "units_set_desired_flashlight_state": 4, "ai_allegiance": 3, "camera_set_relative": 3, "object_destroy_containing": 2, "activate_team_nav_point_object": 1,
-        "ai_allegiance_broken": 1, "ai_detach": 1, "camera_set_dead": 1, "cutscene_extraction": 1, "cutscene_rescue": 1, "device_group_change_only_once_more_set": 1, "game_lost": 1,
-        "object_create_anew_containing": 1, "objects_attach": 1, "players_unzoom_all": 1, "recording_kill": 1, "recording_play": 1, "unit_get_health": 1,
+        "ai_allegiance_broken": 1, "camera_set_dead": 1, "cutscene_rescue": 1, "device_group_change_only_once_more_set": 1, "game_lost": 1,
+        "object_create_anew_containing": 1, "objects_attach": 1, "players_unzoom_all": 1, "recording_kill": 1, "recording_play": 1,
+        # unit_get_health is gone (was 1): its one call in a50 is game_lost_script's (unit_get_health captain_keyes), now a real CAMP_P_OBJ_HEALTH predicate (src/campaign.c
+        # object_health over his NAMED_BIPEDS spawn row), not a skip.
     }
 
     def test_the_player_is_turned_to_the_insertion_flag(self):
@@ -176,13 +195,64 @@ class RealA50Tests(unittest.TestCase):
         for row in self.report["audit"]["skipped"]:
             folded[row["op"]] = folded.get(row["op"], 0) + row["count"]
         self.assertEqual(self.EXPECTED_SKIPS, folded)
-        self.assertEqual(132, sum(folded.values()))   # 134 before MAP_STARTS P7 (the two object_set_facing)
+        # 129 = 132 (HEAD) - cutscene_extraction (a baked scene now) - ai_detach of the player (a note now, ai_script.c:1925: the easywins_ai_ops hunk of convert_campaign.py, not in HEAD)
+        # - unit_get_health (its one a50 call, game_lost_script's, is a real CAMP_P_OBJ_HEALTH predicate now, not a skip). 134 before MAP_STARTS P7 (the two object_set_facing).
+        self.assertEqual(129, sum(folded.values()))
+
+    def track(self, name):
+        comp = self.report["compiler"]
+        start, length = next((t[0], t[1]) for t in comp.tracks if t[3] == name)
+        return comp.code[start:start + length]
+
+    def test_the_ending_plays_the_extraction_scene_then_wins(self):
+        """The ending (OpenCE a50 game_win_script: the marines' cheer, then `(cutscene_extraction)`, then game_won). The static used to be skipped: no camera shot, no Pelican, only the wall, then the win.
+        It is the baked scene 0 now (CINEMATIC_SCENES) and the win event follows the movie event of the same thread."""
+        comp = self.report["compiler"]
+        code = [i for i in self.track("game_win_script") if i[0] == cc.OPS["event"]]
+        events = [(i[1], i[2]) for i in code]
+        movie = events.index((cc.EVENT["movie"], 0))
+        # after the movie: the BSP switch to 2 and the players' teleport (option vm), then the window closes, then the win (the scene and its VM ops are one thread)
+        self.assertEqual([cc.EVENT["bsp"], cc.EVENT["teleport"], cc.EVENT["camera"], cc.EVENT["win"]], [e for e, _ in events[movie + 1:]])
+        self.assertEqual((cc.EVENT["bsp"], 2), events[movie + 1])
+        self.assertEqual(1, sum(1 for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["movie"]))   # the only scene of a50
+        # the skip window (OpenCE cinematics.c:163 cinematic_skip_start, :171 cinematic_skip_stop): open, the unsafe save, the movie, close, win (c10's pattern)
+        skip = cc.CAMERA_AUX["skip"]
+        opens = [k for k, i in enumerate(code) if (i[1], i[2], i[3]) == (cc.EVENT["camera"], 1, skip)]
+        closes = [k for k, i in enumerate(code) if (i[1], i[2], i[3]) == (cc.EVENT["camera"], 0, skip)]
+        saves = [k for k, i in enumerate(code) if i[1] == cc.EVENT["checkpoint"] and i[3] == cc.SAVE_AUX["game_save_totally_unsafe"]]
+        self.assertEqual((1, 1, 1), (len(opens), len(closes), len(saves)))
+        self.assertLess(opens[0], saves[0])
+        self.assertLess(saves[0], movie)
+        self.assertLess(movie, closes[0])
+        self.assertLess(closes[0], len(code) - 1)
+        self.assertEqual(cc.EVENT["win"], code[-1][1])
+        self.assertNotIn("cutscene_extraction", {s["op"] for s in self.report["audit"]["skipped"]})
+        self.assertIn("cutscene_rescue", {s["op"] for s in self.report["audit"]["skipped"]})   # still skipped, logged
+
+    def test_game_lost_script_does_not_fire_while_the_player_lives(self):
+        """game_lost_script (woken by mission_prison) waits for `(<= (unit_get_health captain_keyes) 0)` -- the argument is captain_keyes (object name index 49, one of the module's
+        NAMED_BIPEDS), not the player: unit_get_health now compiles a real CAMP_P_OBJ_HEALTH predicate over his spawn row's body vitality (src/campaign.c object_health), not a
+        SKIP_VALUES constant. The wait is no longer made only of skipped predicates (confirmed below: it is absent from gated_waits). captain_keyes is in a50.py's UNPLACED_ALIVE
+        (lead's ruling 2026-10-29): the compiler substitutes a guarded expression so a not-yet-placed captain_keyes (object_health -1) reads as alive, not as <= 0 (host-tested
+        end to end in tests/campaign_test.c test_unplaced_biped_health_guard, which runs the real campaign.c evaluate())."""
+        comp = self.report["compiler"]
+        code = self.track("game_lost_script")
+        wait = code[0]
+        self.assertEqual(cc.OPS["wait"], wait[0])
+        tokens = [list(t) for t in comp.pred[wait[1]:wait[1] + 11]]
+        self.assertEqual([
+            [cc.PRED["const"], 0, 1.0], [cc.PRED["obj_health"], 49, 0.0], [cc.PRED["const"], 0, 0.0], [cc.PRED[">="], 0, 0.0],
+            [cc.PRED["-"], 0, 0.0], [cc.PRED["const"], 0, 1000000.0], [cc.PRED["*"], 0, 0.0], [cc.PRED["obj_health"], 49, 0.0], [cc.PRED["+"], 0, 0.0],
+            [cc.PRED["const"], 0, 0.0], [cc.PRED["<="], 0, 0.0],
+        ], tokens)
 
     def test_no_wait_can_deadlock(self):
-        """J1 listed three waits that never ended (ai_status was skipped, so a wait for status 6 never passed): with the ai_status predicate (OpenCE ai_script.c ai_scripting_status) only the two
-        waits made of a skipped ai_allegiance_broken / unit_get_health are left, and both pass at once."""
+        """J1 listed three waits that never ended (ai_status was skipped, so a wait for status 6 never passed): with the ai_status predicate (OpenCE ai_script.c ai_scripting_status)
+        and unit_get_health now real predicates (obj_health / player_health, not SKIP_VALUES constants), only traitor_bitch (ai_allegiance_broken, still skipped) is a wait made only
+        of skipped predicates; game_lost_script now evaluates captain_keyes's real body vitality each tick, so it is no longer in the gated list at all."""
         gated = {g["script"]: g["deadlock_risk"] for g in self.report["audit"]["gated_waits"]}
-        self.assertEqual({"traitor_bitch": False, "game_lost_script": False}, gated)
+        self.assertEqual({"traitor_bitch": False}, gated)
+        self.assertEqual({"traitor_bitch": True}, {g["script"]: g["passes"] for g in self.report["audit"]["gated_waits"]})
 
     def test_ai_status_is_a_predicate(self):
         """The 19 compiled uses of ai_status are CAMP_P_AI_STATUS predicates of the encounter, platoon or squad they name, and none is skipped."""

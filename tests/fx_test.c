@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "fx.h"
+#include "fx_trail.h"
 
 static int failures;
 #define CHECK(cond, ...) do { if (!(cond)) { failures++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -329,6 +330,91 @@ static void emitter_cases(int argc, char **argv) {
         run_real_file(argv[i]);
 }
 
+/* ---- rocket / mortar exhaust puffs (fx_trail.h, DEPARTURE: pool-limit life per PARTICLES tier) ---- */
+static void trail_cases(void) {
+    static const unsigned tiers[4] = { 32, 64, 128, 256 };   /* the four PARTICLES pool sizes (menu.c video_particle_cap) */
+    static const float want_life[4] = { 0.5f, 1.0f, 2.0f, 2.4f };
+    for (unsigned i = 0; i < 4; i++) {
+        const float life = fx_trail_life(tiers[i]), alpha = fx_trail_alpha(life);
+        CHECK(fabsf(life - want_life[i]) < 1e-5f, "trail life %.2f at %u slots", (double)life, tiers[i]);
+        CHECK(FX_TRAIL_PUFFS_PER_SECOND * life <= 0.25f * (float)tiers[i] + 1e-4f, "one rocket within a quarter of %u slots", tiers[i]);
+        CHECK(alpha > 0.0f && alpha <= 1.0f, "trail alpha in (0, 1] at %u slots", tiers[i]);
+        CHECK(alpha * life <= FX_TRAIL_REF_LIFE + 1e-5f, "trail weight (alpha x life) at %u slots no more than the 0.6 s puff", tiers[i]);
+        fx_t fx;
+        fx_init(&fx);
+        fx_set_cap(&fx, tiers[i]);
+        const float pos[3] = { 0, 0, 0 };
+        fx_trail(&fx, pos);
+        const fx_particle_t *s = &fx.p[(fx.next + fx.cap - 1) % fx.cap];   /* the puff just spawned */
+        CHECK(s->live && s->sheet == FX_SHEET_SMOKE, "trail spawns one smoke puff at %u slots", tiers[i]);
+        CHECK(fabsf(s->life - life) < 1e-5f && fabsf(s->alpha - alpha) < 1e-5f, "trail puff takes its tier's life and alpha at %u slots", tiers[i]);
+    }
+    CHECK(fabsf(fx_trail_alpha(2.4f) - 0.25f) < 1e-5f, "256-slot puff starts at 0.25 alpha (OpenCE held 0.1-0.25)");
+    CHECK(fx_trail_alpha(0.5f) == 1.0f && fx_trail_alpha(0.6f) == 1.0f, "a puff at or below the reference life starts at full alpha");
+    /* the former single 0.6 s puff would have been 9 live of 32 slots (28 %), over the quarter, so 32 slots uses 0.5 s */
+    CHECK(FX_TRAIL_PUFFS_PER_SECOND * FX_TRAIL_REF_LIFE > 0.25f * 32.0f, "0.6 s at 32 slots would exceed a quarter");
+}
+
+/* fx_needle_detonate (OpenCE `needle detonate`, projectiles.c:1431-1447): the lowest pool (32 slots) makes 8 particles (a flash, 6 spikes, 1 puff);
+ * the others 7 to 11 (a flash, 5-8 spikes, 2 puffs). The scorch is one decal only when asked. Lifetimes: the flash 0.12 s, debris 0.3-0.5 s, smoke 0.9-1.3 s. */
+static void needle_detonate_cases(void) {
+    static const unsigned tiers[4] = { 32, 64, 128, 256 };
+    const float pos[3] = { 1, 2, 3 }, up[3] = { 0, 0, 1 };
+    for (unsigned i = 0; i < 4; i++) {
+        for (int decal = 0; decal < 2; decal++) {
+            fx_t fx;
+            fx_init(&fx);
+            fx_set_cap(&fx, tiers[i]);
+            const unsigned decals0 = fx_decal_live(&fx);
+            fx_needle_detonate(&fx, pos, up, decal);
+            const unsigned live = fx_live(&fx), scorches = fx_decal_live(&fx) - decals0;
+            CHECK(scorches == (unsigned)decal, "needle detonate at %u slots: %u scorch(es) with decal %d", tiers[i], scorches, decal);
+            if (tiers[i] == 32) CHECK(live == 8, "lowest tier: 8 particles (%u)", live);
+            else CHECK(live >= 7 && live <= 11, "tier %u: 7 to 11 particles (%u)", tiers[i], live);
+            unsigned flash = 0, spikes = 0, puffs = 0;
+            for (unsigned k = 0; k < FX_MAX; k++) {
+                const fx_particle_t *p = &fx.p[k];
+                if (!p->live) continue;
+                if (p->sheet == FX_SHEET_FLASH) { flash++; CHECK(fabsf(p->life - 0.12f) < 1e-5f, "flash lives 0.12 s"); }
+                else if (p->sheet == FX_SHEET_SPARK) {
+                    spikes++;
+                    CHECK(p->life >= 0.3f - 1e-5f && p->life <= 0.5f + 1e-5f, "debris lives 0.3 to 0.5 s (%f)", (double)p->life);
+                    CHECK(p->size0 >= 0.015f - 1e-5f && p->size0 <= 0.035f + 1e-5f, "debris radius 0.015 to 0.035 wu (%f)", (double)p->size0);
+                    CHECK(p->grav > 0.0f && p->flags == 0, "debris falls and is not additive");
+                }
+                else if (p->sheet == FX_SHEET_SMOKE) { puffs++; CHECK(p->life >= 0.9f - 1e-5f && p->life <= 1.3f + 1e-5f, "smoke lives 0.9 to 1.3 s (%f)", (double)p->life); }
+            }
+            CHECK(flash == 1, "one flash at %u slots (%u)", tiers[i], flash);
+            if (tiers[i] == 32) CHECK(spikes == 6 && puffs == 1, "lowest tier: 6 spikes, 1 puff (%u, %u)", spikes, puffs);
+            else CHECK(spikes >= 5 && spikes <= 8 && puffs == 2, "tier %u: 5 to 8 spikes, 2 puffs (%u, %u)", tiers[i], spikes, puffs);
+            CHECK(flash + spikes + puffs == live, "every particle is one of the three (%u)", live);
+        }
+    }
+    /* the scorch lies on the surface the needle stuck to (level.c passes its normal): a needle on a wall gets a wall decal, not a floor one */
+    {
+        fx_t wall;
+        const float wall_n[3] = { 1.0f, 0.0f, 0.0f };
+        fx_init(&wall);
+        fx_set_cap(&wall, 32);
+        fx_needle_detonate(&wall, pos, wall_n, 1);
+        unsigned on_wall = 0;
+        for (unsigned k = 0; k < FX_DECAL_MAX; k++) if (wall.d[k].live && fabsf(wall.d[k].n[0] - 1.0f) < 1e-5f && fabsf(wall.d[k].n[2]) < 1e-5f) on_wall++;
+        CHECK(on_wall == 1, "a needle on a wall: its scorch's normal is the wall's (%u)", on_wall);
+    }
+    /* after 0.6 s the flash and the debris (lives up to 0.5 s) are gone and only the two smoke puffs (0.9 to 1.3 s) are left */
+    fx_t fx;
+    fx_init(&fx);
+    fx_needle_detonate(&fx, up, up, 0);
+    fx_update(&fx, 0.6f);
+    unsigned other = 0, smoke = 0;
+    for (unsigned k = 0; k < FX_MAX; k++) {
+        if (!fx.p[k].live) continue;
+        if (fx.p[k].sheet == FX_SHEET_SMOKE) smoke++;
+        else other++;
+    }
+    CHECK(other == 0 && smoke == 2, "at 0.6 s only the two puffs are left (%u other, %u smoke)", other, smoke);
+}
+
 int main(int argc, char **argv) {
     fx_t fx;
     const float origin[3] = { 1, 2, 3 }, up[3] = { 0, 0, 1 };
@@ -350,6 +436,25 @@ int main(int argc, char **argv) {
         fx_set_gravity_scale(1.0f);
         CHECK(fall[0] < -3.0f && fall[0] > -3.3f, "full gravity: 1 s of fall gives %.3f", fall[0]);
         CHECK(fabsf(fall[1] - fall[0] * 0.5f) < 0.02f, "half gravity: %.3f vs %.3f", fall[1], fall[0] * 0.5f);
+    }
+
+    /* a body hit's blood: alpha-blended smoke sprites in the species colour inside the PARTICLES ring (trails held to cap / 8); its splat shares the scorches' decal ring */
+    {
+        const float dir[3] = { 1, 0, 0 }, purple[3] = { 0.525f, 0.133f, 0.569f };
+        fx_init(&fx);
+        fx_set_cap(&fx, 64);
+        fx_blood_spatter(&fx, origin, dir, purple, 2, 0.1f, 20, 0.02f, 1.5f, 2.0f);
+        CHECK(fx_live(&fx) == 2 + 8, "blood: 2 mists + 8 trails at cap 64 (%u live)", (unsigned)fx_live(&fx));
+        unsigned tinted = 0, additive = 0;
+        for (unsigned i = 0; i < FX_MAX; i++) if (fx.p[i].live) { tinted += fx.p[i].rgb[2] > fx.p[i].rgb[1]; additive += (fx.p[i].flags & FX_ADDITIVE) != 0; }
+        CHECK(tinted == 10 && additive == 0, "blood: every particle purple (%u), none additive (%u)", tinted, additive);
+        fx_set_decal_quality(&fx, 0);
+        const unsigned cap = fx.decal_cap;
+        fx_decal(&fx, origin, up, 0.1f);
+        fx_blood_decal(&fx, origin, up, 0.2f, purple);
+        CHECK(fx_decal_live(&fx) == 2 && !fx.d[0].blood && fx.d[1].blood && fx.d[1].rgb[2] == 145 && fabsf(fx.d[1].radius - 0.2f) < 1e-5f, "blood splat: next slot of the one decal ring, tinted");
+        for (unsigned i = 0; i < cap; i++) fx_blood_decal(&fx, origin, up, 0.2f, purple);
+        CHECK(fx_decal_live(&fx) == cap, "blood splats recycle the oldest at the scorches' cap %u (%u live)", cap, fx_decal_live(&fx));
     }
 
     /* 53 VF2b: a plasma bolt's impact: one additive flash and 5 sparks in the bolt's colour, thrown off the surface */
@@ -483,6 +588,8 @@ int main(int argc, char **argv) {
         }
     }
 
+    trail_cases();
+    needle_detonate_cases();
     emitter_cases(argc, argv);
 
     puts(failures ? "FAILED" : "ok");

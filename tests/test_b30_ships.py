@@ -267,7 +267,10 @@ class BuiltAssetsTests(unittest.TestCase):
         report = json.loads((B30 / "vehicle_audio/vehicle_audio_report.json").read_text())
         self.assertEqual(["b30a"], report["blocks"][0]["bsps"])   # the ships' block
         # 1bc9f9f adds a second block, the machine loops (doors, klaxons, lifts): b30's reach b30a and b30b (they are not the ships' loops)
-        self.assertEqual([["b30a"], ["b30a", "b30b"]], [b["bsps"] for b in report["blocks"]])
+        # the Halo 2 Warthog horn (her ruling 2026-10-29, vehicle_audio.py) adds two blocks with NO area (vehh1, vehh0: the `in` and the `loop`, played on the horn
+        # key from any area, never part of an area's residency), after the two area blocks
+        self.assertEqual([["b30a"], ["b30a", "b30b"], [], []], [b["bsps"] for b in report["blocks"]])
+        self.assertEqual(["vehl0", "vehl1", "vehh1", "vehh0"], [b["name"] for b in report["blocks"]])
         self.assertEqual({("b30a",), ("b30a", "b30b")}, {tuple(areas) for areas in report["wanted_loops"].values()})
         self.assertEqual(1, sum(1 for areas in report["wanted_loops"].values() if areas == ["b30a", "b30b"]))
 

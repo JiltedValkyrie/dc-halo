@@ -5,6 +5,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "held_muzzle.h"
 #include "gameplay.h"
+#include "scorch_probe.h"   /* scorch_dir_pack: the blast's probe direction in GP_EVENT_EXPLOSION */
 
 static float actor_speed_scale[GP_MAX_ACTORS];   /* per actor slot (gameplay_set_speed_scale); 0 reads as 1: a zeroed table is the old behaviour */
 static float actor_aim_scale[GP_MAX_ACTORS][2];  /* per actor slot (gameplay_set_aim_scale): [0] on foot, [1] a vehicle gun; 0 reads as 1 */
@@ -662,6 +663,7 @@ static void classify_ping(gameplay_t *g, gameplay_actor_t *a, const gameplay_hit
     int hard = a->current_body_damage > a->hard_ping;
     if (resists || (a->ping_flags & GP_UNIT_IGNORE_HARD_PINGS)) hard = 0;
     if (shield_depleted || (hit->flags & GP_HITF_FORCE_HARD)) ping = hard = 1;   /* UNIT_DAMAGE_AFTERMATH_ANIMATION_FLAGS_MASK :771 */
+    if (hard && (a->ai_flags & GP_AI_SEATED)) return;   /* OpenCE units/units.c:6710-6721 (read 2026-10-29): the not-killed hard branch returns when parent_object_index != NONE, so a seated unit takes no hard ping; the soft ping still plays (:6676) */
     if (!ping) return;
     if (hard ? a->hard_age <= a->hard_interrupt : a->soft_age <= a->soft_interrupt) return;
     float dir[3];
@@ -745,6 +747,27 @@ static int body_test(const gameplay_t *g, int slot, const gameplay_actor_t *a, c
     float from[3] = { d->point[0] - dir[0] * GP_BODY_RAY_BACK, d->point[1] - dir[1] * GP_BODY_RAY_BACK, d->point[2] - dir[2] * GP_BODY_RAY_BACK };
     float length = GP_BODY_RAY_BACK + 2.0f * a->radius + shot_top_now(a);
     return body_test_fn(world->user, slot, (unsigned)(bt - wpn_body_at(0)), from, dir, length);
+}
+
+/* OpenCE projectile_handle_parent_destroyed (items/projectiles.c:432-446), reached from object_destroy's notify of the children (objects/damage.c:604-618,
+ * :646): a needle stuck to a unit that is DESTROYED is detached. Arming and detonation timer go to 1.0, the attached bit goes, and the needle goes off on the
+ * next tick where it hangs. Detached it has no parent, so no super combine and no attached damage (projectile_detonate :1357, :1449 test the parent). A dead
+ * body keeps its needles: OpenCE's death only sets the dead bit (damage.c:549-562); only object_destroy (damage.c:623) detaches them. The port destroys the
+ * destroyed-after-dying kinds (carrier, infection, sentinel: unit_destroy, units.c:2689, at the kill, :6896, or at the end of the dying clip, :10374): their
+ * kill and suicide call this (DEPARTURE in timing: the port makes the pop at the end of the clip, so the needle goes off at the kill).
+ * Which kinds: that list is a GUESS, not verified. OpenCE also destroys a unit when its body_vitality falls under a threshold (objects/damage.c:1338-1342; the
+ * tag data is not checked here), so other kinds may detach there too. */
+static int destroyed_after_dying_kind(const gameplay_actor_t *a) { return a->kind == GP_CARRIER || a->kind == GP_INFECTION || a->kind == GP_SENTINEL_K; }
+static void detach_destroyed_needles(gameplay_t *g, int unit) {
+    for (int i = 0; i < GP_MAX_PROJECTILES; i++) {
+        gameplay_projectile_t *p = &g->projectiles[i];
+        if (!p->active || !(p->flags & GP_PF_ATTACHED) || p->attached != unit) continue;
+        p->flags = (uint8_t)((p->flags & ~GP_PF_ATTACHED) | GP_PF_COUNTING);   /* COUNTING: update_projectile's timer keeps running */
+        p->attached = GP_TARGET_NONE;
+        memset(p->into, 0, sizeof(p->into));   /* attach_off shares it: no struck surface (the blast scorch probes down) */
+        p->arming = 1.0f;
+        p->timer = 1.0f;
+    }
 }
 
 static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay_hit_t *hit, const float source[3],
@@ -925,6 +948,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
     a->body_decay_timer = 0;   /* damage.c:1294: every damage that reaches the body step restarts the decay clock */
     if (a->health <= 0.0f) {
         a->health = 0.0f; a->shield = 0.0f; a->state = GP_DEAD; a->target = -2;
+        if (destroyed_after_dying_kind(a)) detach_destroyed_needles(g, body);   /* the kill destroys these units (see detach_destroyed_needles) */
         gameplay_hit_t record;
         const gameplay_hit_t *death = hit;
         if (killed_instantly) {
@@ -1896,6 +1920,7 @@ static int gunner_attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gam
     if (t) {
         float rate = t->rof_initial > t->rof_final ? t->rof_initial : t->rof_final;
         in.min_interval = rate > 0.0f ? (uint8_t)(30.0f / rate + 0.5f) : 0;
+        in.charge_ticks = t->charging_ticks > 255u ? 255u : (uint8_t)t->charging_ticks;   /* the Hunter's fuel rod charges 37 ticks and fires once on release (ai_fire.h) */
     }
     fire_line_t line = { g, slot, { muzzle[0], muzzle[1], muzzle[2] } };
     float aim[3];
@@ -2331,6 +2356,7 @@ static void carrier_pop(gameplay_t *g, gameplay_actor_t *a, int slot, const game
  * be shot dead (the ordinary death, its pop at the end of the death clip). */
 static void suicide_end(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
     a->health = a->shield = 0.0f; a->state = GP_DEAD; a->target = -2;
+    detach_destroyed_needles(g, slot);   /* a carrier: destroyed at its swing's end (units.c:10374, see detach_destroyed_needles) */
     melee_end(a);
     record_death(a, NULL, 0);
     emit(g, world, GP_EVENT_ACTOR_DEAD, a->id, a->pos, a->pos);
@@ -2564,6 +2590,30 @@ static void hitscan_sound(gameplay_t *g, const gameplay_world_t *world, const wp
     if (rs->default_sound != WPN_NONE) emit(g, world, GP_EVENT_SOUND, rs->default_sound, hit->point, hit->point);
 }
 
+/* GP_EVENT_BODY_IMPACT: projectiles.c:1578-1613 projectile_effect_new of the struck body material's response effect (default or potential), attached to the body; the
+ * level draws its particles and decal. Every projectile makes it (grenades too: projectiles.c:1731-1763 has no grenade exception). The normal rides in id bits 20-31,
+ * octahedral 6+6 (no SH4ZAM equivalent).
+ * Material: the port's find_hit material, the shield-aware actor material (actor_material: a Jackal or Elite with shield > 0 BEFORE the hit takes its shield material;
+ * the player: MAT_CYBORG_SHIELD when shield > 0 before the hit). OpenCE damage.c:1852-1868 instead picks the shield material when the shield damage is more than the
+ * body damage, so a shot that is mostly body damage on a shielded unit uses the flesh/armour material here. The port does not compute that split at this point. */
+static void emit_body_impact(gameplay_t *g, const gameplay_world_t *world, unsigned def, const hit_t *hit, const float dir[3], int potential) {
+    const wpn_projectile_def_t *d = pdef(def);
+    const unsigned material = hit_surface(hit);
+    if (!d || def >= 8192u || material >= WPN_MATERIALS) return;
+    const float s = fabsf(hit->normal[0]) + fabsf(hit->normal[1]) + fabsf(hit->normal[2]);
+    float u = s > 0.0f ? hit->normal[0] / s : 0.0f, v = s > 0.0f ? hit->normal[1] / s : 0.0f;
+    if (hit->normal[2] < 0.0f) { const float ou = u; u = copysignf(1.0f - fabsf(v), u); v = copysignf(1.0f - fabsf(ou), v); }
+    const uint32_t qu = (uint32_t)((u * 0.5f + 0.5f) * 63.0f + 0.5f), qv = (uint32_t)((v * 0.5f + 0.5f) * 63.0f + 0.5f);
+    emit(g, world, GP_EVENT_BODY_IMPACT, def | (potential ? 1u << 13 : 0u) | material << 14 | qu << 20 | qv << 26, hit->point, dir);
+}
+
+void gameplay_impact_normal(uint32_t id, float normal[3]) {
+    float u = (float)(id >> 20 & 63u) * (2.0f / 63.0f) - 1.0f, v = (float)(id >> 26) * (2.0f / 63.0f) - 1.0f, z = 1.0f - fabsf(u) - fabsf(v);
+    if (z < 0.0f) { const float ou = u; u = copysignf(1.0f - fabsf(v), u); v = copysignf(1.0f - fabsf(ou), v); }
+    const shz_vec3_t n = shz_vec3_normalize_safe(shz_vec3_init(u, v, z));
+    normal[0] = n.x; normal[1] = n.y; normal[2] = n.z;
+}
+
 int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], const float direction[3], int owner,
                          const gameplay_world_t *world, gameplay_shot_t *shot) {
     const wpn_projectile_def_t *d = pdef(def);
@@ -2631,6 +2681,7 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
         if (!got) { first = hit.body; got = 1; }
         shot->bodies++;
         hitscan_sound(g, world, d, &hit);
+        emit_body_impact(g, world, def, &hit, dir, 0);
         memcpy(shot->point, hit.point, sizeof(shot->point)); memcpy(shot->normal, hit.normal, sizeof(shot->normal));
         const wpn_response_t *r = response_for(d, hit.material);
         if (friendly || r->default_action != WPN_RESP_OVERPENETRATE) break;   /* allies block shots; only flesh that lets it through passes */
@@ -2962,6 +3013,13 @@ __attribute__((noinline)) static void detonate(gameplay_t *g, gameplay_projectil
     area_damage(g, p->owner, p->faction, pdef(p->def), at, min, lo, hi, falloff, cutoff, core, flags, super_done ? WPN_DAMAGE_SUPER : WPN_DAMAGE_AREA, world);
     if (cutoff > 0.0f) {
         float info[3] = { cutoff, 0.0f, 0.0f };
+        if (parent == GP_TARGET_NONE) scorch_dir_pack(p->into, info + 1);   /* into the surface it last struck (collide); stuck to a unit or combined: 0 0, down */
+        emit(g, world, GP_EVENT_EXPLOSION, p->def, at, info);
+    } else if (d->render_class == WPN_RENDER_MODEL) {   /* a needle that goes off alone (no area): the level's needle detonate (fx_needle_detonate, projectiles.c:1431-1447).
+        target[0] 0 = free, its direction into the struck surface in target[1..2] as a blast's (0 0 down); target[0] -1 = stuck to a unit (no scorch: CE decals
+        land on structure only, decals.c decal_new) */
+        float info[3] = { parent != GP_TARGET_NONE ? -1.0f : 0.0f, 0.0f, 0.0f };
+        if (parent == GP_TARGET_NONE) scorch_dir_pack(p->into, info + 1);
         emit(g, world, GP_EVENT_EXPLOSION, p->def, at, info);
     }
     {   /* projectiles.c:1410 / :1435: the effect is the super detonation's when the needles combined (weapons.bin v6 sound), else the detonation effect's */
@@ -2997,7 +3055,9 @@ __attribute__((noinline)) static void detonate(gameplay_t *g, gameplay_projectil
 __attribute__((noinline, optimize("O1"))) static void collide(gameplay_t *g, gameplay_projectile_t *p, const wpn_projectile_def_t *d, const hit_t *hit, shz_vec3_t *velocity,
                     const gameplay_world_t *world) {
     shz_vec3_t normal = shz_vec3_init(hit->normal[0], hit->normal[1], hit->normal[2]);
+    for (int k = 0; k < 3; k++) p->into[k] = hit->kind == HIT_BODY ? 0.0f : -hit->normal[k];   /* the blast scorch probe's direction (detonate); a body: none. attach_off (shared) is set below when it sticks to one */
     float speed = vec3_length(*velocity), damage_scale = 1.0f;
+    const float travel_dir[3] = { speed > 1.0e-9f ? velocity->x / speed : 0.0f, speed > 1.0e-9f ? velocity->y / speed : 0.0f, speed > 1.0e-9f ? velocity->z / speed : 0.0f };
     if (d->vf != d->v0) damage_scale = fminf(fmaxf((speed - d->vf) / (d->v0 - d->vf), 0.0f), 1.0f);
     int hit_unit = hit->kind == HIT_BODY;
     if (hit->kind == HIT_VEHICLE && d->impact_hi > 0.0f && vehicle_ops && vehicle_ops->info) {   /* CE fidelity F: projectile_collision :1545 impact damage on a hull */
@@ -3074,7 +3134,8 @@ __attribute__((noinline, optimize("O1"))) static void collide(gameplay_t *g, gam
         }
     }
     float info[3] = { hit->normal[0], hit->normal[1], hit->normal[2] };
-    emit(g, world, GP_EVENT_PROJECTILE_IMPACT, p->def, hit->point, info);
+    emit(g, world, GP_EVENT_PROJECTILE_IMPACT, p->def | (hit_unit ? 1u << 13 : 0u) | (hit->kind == HIT_MEDIA ? 1u << 14 : 0u), hit->point, info);   /* bit 13: a body was hit (level.c projectile_impact_fx: a needle on the world only); bit 14: water (no scorch: decals.c:637 decal_new_from_media_collision is empty) */
+    if (hit_unit && impact_velocity > 1.0f / 120.0f) emit_body_impact(g, world, p->def, hit, travel_dir, potential);   /* :1731 the threshold of the sound below */
     if (impact_velocity > 1.0f / 120.0f && d->render_class != WPN_RENDER_GRENADE) {   /* :1731-1745 projectile_effect_new of the response's default / potential effect: the sound half of every hit (the particles are the level's); a grenade's own branch below */
         const wpn_response_t *rs = response_for(d, hit_surface(hit));
         const uint32_t impact_sound = potential ? rs->potential_sound : rs->default_sound;

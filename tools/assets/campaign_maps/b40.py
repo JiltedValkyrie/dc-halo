@@ -40,7 +40,7 @@ strict_starts = False
 SCOPE = "Dreamcast gameplay adaptation of b40 through the generic compiler (bring-up); unsupported operations are skipped and logged, not complete HSC emulation"
 LIMITATIONS = [
     "Unsupported operations are skipped and listed under `skipped`; a skipped predicate takes the proceed value of its call site (spec D1)",
-    "Bring-up (work item L1): the Scorpion (no tank solver yet, 9c P5b), in-level cutscenes and new actor types are not supported yet",
+    "Bring-up (work item L1): in-level cutscenes and new actor types are not supported yet (the Scorpion's tank solver is in, 9c P5b)",
 ]
 
 

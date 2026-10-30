@@ -286,6 +286,22 @@ static float body_strength(const campaign_t *c, uint32_t datum) {
     return vitality>0.0f ? vitality : 0.0f;
 }
 
+/* unit_get_health of a named object (hs.c:7333 -> units/unit_scripting_commands.c:171 unit_scripting_get_health): -1 when the object does not exist, 0 once it is dead, else its body
+ * vitality. A named biped is its spawn row (placed by object_create, so before that it does not exist; the row's vitality follows the damage, campaign_set_body_vitality); any other
+ * name is a vehicle, answered by the level (CAMP_VQ_HEALTH, thousandths; no callback, no vehicle: -1). */
+static float object_health(const campaign_t *c, uint32_t name) {
+    int row=campaign_named_spawn(c,name);
+    if (row>=0) {
+        if (!bit_get(c->state.spawn_active,(uint32_t)row)) return -1.0f;
+        return bit_get(c->state.spawn_dead,(uint32_t)row) ? 0.0f : c->state.spawn_body_vitality[row];
+    }
+    if (!c->vehicle_query) return -1.0f;
+    {
+        int milli=c->vehicle_query(c->vehicle_user,CAMP_VQ_HEALTH,name,0,NULL);
+        return milli<0 ? -1.0f : (float)milli*0.001f;
+    }
+}
+
 /* volume_test_objects (hs_library_external.c:205) over the living units of an ai reference: any of them inside the volume, or every
  * one (_all). An empty list is FALSE for any and TRUE for all. `index` >= 0 selects the nth living unit (list_get). */
 static float actors_in_volume(const campaign_t *c, uint32_t datum, uint32_t code) {
@@ -347,7 +363,7 @@ static int validate_expression(const campaign_t *c, uint32_t start, uint32_t cou
     if (!count || start > c->predicate_count || count > c->predicate_count-start) return 0;
     for (i=start; i<start+count; ++i) {
         const campaign_predicate_t *p=c->predicates+i;
-        if (p->op > CAMP_P_HUD_TIMER || !finite_float(p->value)) return 0;
+        if (p->op > CAMP_P_LAST || !finite_float(p->value)) return 0;
         if (p->op == CAMP_P_CONV_STATUS && p->arg >= CAMPAIGN_MAX_CONVERSATIONS) return 0;
         if (p->op == CAMP_P_CAN_SEE && (p->arg & 0xff000000u) == CAMP_SEE_FLAG && (p->arg & 0xffffu) >= c->point_count) return 0;
         if (p->op == CAMP_P_ACTORS_VOLUME && (((uint32_t)p->value>>1)&255u) >= c->volume_count) return 0;
@@ -422,6 +438,8 @@ static float evaluate(campaign_t *c, uint32_t start, uint32_t count) {
             case CAMP_P_SAVING: a=(float)(c->saving!=0); break;
             case CAMP_P_REVERTED: a=(float)(c->reverted!=0); break;
             case CAMP_P_SHIELD: a=c->player_shield; break;
+            case CAMP_P_PLAYER_HEALTH: a=c->player_health; break;   /* unit_get_health of the player */
+            case CAMP_P_OBJ_HEALTH: a=object_health(c,p->arg); break;
             case CAMP_P_CONV_STATUS: a=(float)c->state.conv_status[p->arg]; break;
             case CAMP_P_LOOK_INVERTED: a=(float)(c->look_inverted!=0); break;
             case CAMP_P_JOYSTICK_NORMAL: a=(float)(c->joystick_normal!=0); break;

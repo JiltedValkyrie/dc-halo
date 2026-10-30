@@ -53,6 +53,18 @@
 #define KEEP_GAIN 0.002f
 #define REAL_EPSILON 0.0001f          /* math/real_math.h _real_epsilon */
 #define HOVER_STEP 0.05f              /* vehicles.c :1522 interpolate_scalar(&hover, factor * seat_power, 0.05) */
+/* Halo: DCE DEPARTURE, the Warthog horn (no CE source: Halo 2 sound\vehicles\warthog\warthog_horn, tools/assets/vehicle_audio.py HORN_SNDS). The horn is the
+ * play blocks of the sfx index: vehh1 the one-shot "in", vehh0 the loop. HYPOTHESIS, not traced: gain, min and max distance (the lsnd's
+ * distance words are not decoded). The loop is one more candidate of the vehicle voices with the tier HORN_TIER (above a vehicle engine's 3). */
+#define HORN_IN_BLOCK "vehh1"     /* the one-shot "in" clip */
+#define HORN_LOOP_BLOCK "vehh0"   /* the loop clip (a block is loops or one-shots, sfx_areas.py) */
+#define HORN_IN_TAG 0x4F570000u       /* the "in" clip's tag (vehicle_audio.py HORN_TAG_BASE + 0): sfx_play takes its resident permutation, as a gameplay one-shot */
+#define HORN_SERIAL 0x20000001u       /* the candidate's identity: no vehicle, machine (0x80000000 | object) or actor (0x40000000 | id) has it */
+#define HORN_TIER 5
+#define HORN_IN_TICKS 8               /* the "in" clip is 0.24 s (7.2 ticks): the loop starts after it */
+#define HORN_GAIN 0.9f                /* HYPOTHESIS */
+#define HORN_MIN_DIST 5.0f            /* HYPOTHESIS: distance_law minimum, as the vehicle loops' min_dist */
+#define HORN_MAX_DIST 30.0f           /* HYPOTHESIS: past this the horn is silent */
 
 _Static_assert(sizeof(vehsnd_header_t) == 36 && sizeof(vehsnd_type_t) == 20 && sizeof(vehsnd_fn_t) == 24 && sizeof(vehsnd_att_t) == 56 &&
                sizeof(vehsnd_loop_t) == 8 && sizeof(vehsnd_shot_t) == 24 && sizeof(vehsnd_mach_t) == 8, "DCVF row sizes");
@@ -113,6 +125,9 @@ static cand_t vs_cand[MAX_CAND];                /* static: 336 rows are too many
 static voice_t vs_voices[VEHSND_VOICES] = {{-1, 0, -1}, {-1, 0, -1}};
 static float vs_acc, vs_duck, vs_mute, vs_mute_goal;
 static int vs_paused, vs_ready;
+static int vs_horn_in = -1, vs_horn_loop = -1;   /* entry ids of the "in" and the loop clips; -1 = not resident (no horn) */
+static int vs_horn_want, vs_horn_ticks;   /* held this frame (vehsound_horn), ticks since the press */
+static float vs_horn_pos[3];
 
 /* Machines and controls (DCVF version 3, docs/AUDIO.md "Machine and control loops"): the same attachments_new and function chain, the incoming values from
  * devices.c device_export_function_values :273-345; they share the 2 voices with the vehicles, ranked by the class priority first (sound_manager.c :2138-2166).
@@ -416,6 +431,8 @@ void vehsound_shutdown(void) {
     memset(vs_states, 0, sizeof(vs_states));
     vs_ready = 0;
     vs_acc = 0.0f;
+    vs_horn_in = vs_horn_loop = -1;
+    vs_horn_want = vs_horn_ticks = 0;
 }
 
 static int vs_section_ok(size_t size, uint32_t off, uint32_t count, size_t row) {
@@ -475,6 +492,7 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
     vehsound_shutdown();
     for (int i = 0; i < VEHSND_VOICES; i++) { vs_voices[i].chan = -1; vs_voices[i].att = -1; }
     vs_duck = 1.0f; vs_mute = vs_mute_goal = 1.0f; vs_paused = 0; vs_acc = 0.0f;
+    vs_horn_in = vs_horn_loop = -1; vs_horn_want = vs_horn_ticks = 0;
     memset(vs_marker_pos, 0, sizeof(vs_marker_pos));
     if (!path) return -1;
     FILE *f = fopen(path, "rb");
@@ -572,6 +590,18 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
                 const int m = vs_atts[vs_types[i].att_first + a].marker;
                 if (m >= 0) marker_local(user, i, m, vs_marker_pos[i][a]);
             }
+    {   /* Halo: DCE DEPARTURE horn: its two clips by name, both or none (a missing block = no horn, the game runs silent of it) */
+        sfx_block_t hi, hl;
+        /* not with a mask or the actor loops (FIREFIGHT, Halo: DCE DEPARTURE): the horn's 1.3 KB of "in" would take the one clip the AICA budget leaves
+         * for a sentinel hum (vehsound_preload_actors runs after this load); the Warthog's horn is a campaign sound there (docs/AUDIO.md) */
+        /* both blocks are found before either is preloaded: a set with one block missing keeps the other's AICA bytes free. A budget that holds "in" but not
+         * the loop still leaves "in" resident (no unload here); the horn then stays off (vs_horn_loop < 0 below) and the bytes are the known residual. */
+        if (!MASKED && sfx_block_find(HORN_IN_BLOCK, &hi) >= 0 && hi.count == 1 && sfx_block_find(HORN_LOOP_BLOCK, &hl) >= 0 && hl.count == 1 &&
+            sfx_preload_block(hi.first, 1) == 1 && sfx_preload_block(hl.first, 1) == 1) {
+            vs_horn_in = (int)hi.first;
+            vs_horn_loop = (int)hl.first;
+        }
+    }
     vs_loaded_bytes = sfx_resident_bytes() - bytes_before;
     vs_ready = 1;
     return 0;
@@ -579,6 +609,13 @@ fail:
     vs_free_tables();
     return -1;
 }
+
+void vehsound_horn(int want, const float pos[3]) {
+    vs_horn_want = want != 0;
+    if (pos) memcpy(vs_horn_pos, pos, sizeof(vs_horn_pos));
+}
+
+int vehsound_horn_loaded(void) { return vs_ready && vs_horn_in >= 0 && vs_horn_loop >= 0; }
 
 void vehsound_play_shot(unsigned type, int kind, float scale, const float pos[3], const ambient_view_t *view) {
     if (!vs_ready || !vs_shots || type >= vs_type_rows || kind < 0 || kind > 1 || vs_paused) return;
@@ -600,6 +637,10 @@ void vehsound_set_paused(int p) {
     vs_paused = p;
     if (p) {   /* silent now, phase kept */
         vs_mute = vs_mute_goal = 0.0f;
+        /* the horn loop stops (sfx_loop_stop ramps it out, the voice is freed): a mute would leave it keyed on. The "in" one-shot (0.24 s) is not stopped:
+         * its channel is reused by the next one-shot, so it cannot be named safely; it finishes through the pause. On resume a still-held horn restarts the loop. */
+        for (int i = 0; i < VEHSND_VOICES; i++)
+            if (vs_voices[i].chan >= 0 && vs_voices[i].serial == HORN_SERIAL) vs_voice_release(&vs_voices[i]);
         for (int i = 0; i < VEHSND_VOICES; i++)
             if (vs_voices[i].chan >= 0) sfx_loop_set(vs_voices[i].chan, 0, 128);
         /* vehsound_update does not run while paused: run the ramp of the loops already told to stop out now */
@@ -670,6 +711,25 @@ void vehsound_update(float dt, const ambient_view_t *view, const vehsnd_source_t
             c->pan = pan_toward(view->cam, view->right, pos[a], at->min_dist);
             const int q = (int)(as->pitch * shz_invf(at->natural_pitch) * (float)SFX_PITCH_ONE + 0.5f);
             c->pitch256 = q < SFX_PITCH_MIN ? SFX_PITCH_MIN : q > SFX_PITCH_MAX ? SFX_PITCH_MAX : q;
+        }
+    }
+    /* Halo: DCE DEPARTURE horn (vehsound_horn): the press plays "in" once, then the loop is a candidate while held (tier HORN_TIER, serial HORN_SERIAL).
+     * The count runs only while the horn is audible (gh > 0): out of range it holds, so walking back in while held starts the loop again. "in" is played on
+     * the first audible frame of a press (vs_horn_ticks == 0), so a press made out of range sounds when the player comes into range. */
+    if (!vs_horn_want || vs_horn_in < 0 || vs_horn_loop < 0) vs_horn_ticks = 0;
+    else {
+        const float dh = distance3(view->cam, vs_horn_pos);
+        const float gh = dh < HORN_MAX_DIST ? HORN_GAIN * distance_law(dh, HORN_MIN_DIST) : 0.0f;
+        const int ph = pan_toward(view->cam, view->right, vs_horn_pos, HORN_MIN_DIST);
+        if (gh > 0.0f) {
+            if (vs_horn_ticks == 0) sfx_play(HORN_IN_TAG, to_volume(gh * vs_duck * vs_mute), ph);   /* "in": once per press */
+            vs_horn_ticks += steps;
+            if (vs_horn_ticks >= HORN_IN_TICKS && n < MAX_CAND) {
+                cand_t *c = &cand[n++];
+                c->src = -1; c->att = 0; c->serial = HORN_SERIAL; c->entry = vs_horn_loop; c->eff = gh; c->tier = HORN_TIER;
+                memcpy(c->pos, vs_horn_pos, sizeof(c->pos));
+                c->pan = ph; c->pitch256 = SFX_PITCH_ONE;
+            }
         }
     }
     for (int i = 0; i < MAX_STATES; i++)                // a vehicle that is gone (destroyed, erased, a BSP switch) takes its state with it

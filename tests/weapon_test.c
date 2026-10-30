@@ -212,7 +212,16 @@ static void refuses_bad_v3(const char *path) {
     memcpy(&projectile_off, blob + 40, 4);
     memcpy(&trigger_off, blob + 20, 4);
     memcpy(&aifire_off, blob + 52, 4);
-    CHECK(blob[4] == 10 && weapon_defs_load(blob, (uint32_t)n) == 0, "the file is version 10 and loads again");
+    const uint8_t version = blob[4];   /* 10 (assets_build until it is rebuilt) or 11 (the spatter blocks) */
+    CHECK((version == 10 || version == 11) && weapon_defs_load(blob, (uint32_t)n) == 0, "the file is version 10 or 11 and loads again");
+    {   /* v11: the rifle's grunt blood is a record; a v10 file has none (the accessor is NULL) */
+        const wpn_trigger_def_t *rifle = weapon_trigger(WPN_RIFLE, 0);
+        const wpn_projectile_def_t *bullet = rifle ? weapon_projectile(rifle->projectile_def) : NULL;
+        CHECK(bullet && (version == 10 ? wpn_projectile_spatter(bullet, 11, 0) == NULL : wpn_projectile_spatter(bullet, 11, 0) != NULL),
+              "the grunt blood of the rifle bullet: a record in version 11, none in version 10");
+    }
+    blob[4] = version == 10 ? 11 : 10;
+    CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "the other layout's version is refused (the header size and the blocks differ)");
     blob[4] = 9;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 9 is refused (a 200 byte weapon record, no zoom sounds)");
     blob[4] = 8;
@@ -229,9 +238,9 @@ static void refuses_bad_v3(const char *path) {
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 3 is refused (this file's blocks are v6: the old reader would misread them)");
     blob[4] = 2;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 2 is refused");
-    blob[4] = 11;
+    blob[4] = 12;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "a future version is refused");
-    blob[4] = 10;
+    blob[4] = version;
     uint8_t defense = blob[aifire_off + 188];   /* v7: the first AI fire row's defense index */
     blob[aifire_off + 188] = 200;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "an AI fire row naming a defense row past the table is refused");
@@ -270,6 +279,84 @@ static void refuses_bad_v3(const char *path) {
     blob[n] = 0;
     CHECK(weapon_defs_load(blob, (uint32_t)n + 1) < 0, "a file with a trailing byte is refused");
     CHECK(weapon_defs_loaded() && weapon_def(WPN_PLASMA_RIFLE)->tag == 2512, "the table was kept");
+}
+
+/* v11 spatter rows (weapon.c weapon_defs_load): a row with a burst count past WPN_SPATTER_BURST_MAX (2), a trail count past WPN_SPATTER_TRAIL_MAX (12),
+ * or a marker past the reflection (and not none), and a link naming a row past the count, refuse the WHOLE file and the table stays as it was. 0xFF
+ * (none) is accepted for a link and a marker. argv[4] is a v11 file (test_weapons.py passes the fresh export); a v10 file or none is skipped.
+ * Offsets: spatter_link_off u32 at 144, spatter_off u32 at 148, spatter_count u16 at 152; a 12 B row: tint565 u16 at 0, burst, trail, marker u8 at
+ * 2..4, burst / trail / decal radius, trail speed, trail life, decal reach u8 at 5..10, pad at 11; a link is 2 B (default, potential) per projectile
+ * x body column (WPN_SPATTER_COLUMNS, 13). */
+static int refused_with(uint8_t *blob, size_t n, size_t off, const void *val, size_t len) {
+    uint8_t keep[8];
+    memcpy(keep, blob + off, len);
+    memcpy(blob + off, val, len);
+    const int r = weapon_defs_load(blob, (uint32_t)n);
+    memcpy(blob + off, keep, len);
+    return r < 0;
+}
+static void refuses_bad_spatter(const char *path) {
+    static uint8_t blob[65536];
+    FILE *f = path ? fopen(path, "rb") : NULL;
+    size_t n = f ? fread(blob, 1, sizeof(blob), f) : 0;
+    if (f) fclose(f);
+    if (n < 160 || n >= sizeof(blob) || blob[4] != 11) { printf("SKIP spatter corruption tests: no v11 weapons.bin given\n"); return; }
+    uint32_t link_off, rec_off;
+    uint16_t count;
+    memcpy(&link_off, blob + 144, 4);
+    memcpy(&rec_off, blob + 148, 4);
+    memcpy(&count, blob + 152, 2);
+    CHECK(count > 0 && count <= WPN_MAX_SPATTER && weapon_defs_load(blob, (uint32_t)n) == 0, "the v11 file loads (%u spatter rows)", (unsigned)count);
+    const wpn_trigger_def_t *rifle = weapon_trigger(WPN_RIFLE, 0);
+    const wpn_projectile_def_t *bullet = rifle ? weapon_projectile(rifle->projectile_def) : NULL;
+    const wpn_spatter_t *before = bullet ? wpn_projectile_spatter(bullet, 11, 0) : NULL;
+    wpn_spatter_t kept = { 0 };
+    CHECK(before != NULL, "the grunt blood of the rifle bullet is there before the corruption");
+    if (before) memcpy(&kept, before, sizeof(kept));
+    CHECK(wpn_spatter_column(11) == 0 && wpn_spatter_column(12) == 1 && wpn_spatter_column(30) == 12 && wpn_spatter_column(13) == WPN_NO_COLUMN &&
+          wpn_spatter_column(0) == WPN_NO_COLUMN && wpn_spatter_column(WPN_MATERIALS) == WPN_NO_COLUMN,
+          "the blood columns: the body materials only (grunt 0, armour 1, elite shield 12); the hunter skin 13 and dirt 0 have none");
+    CHECK(bullet && wpn_projectile_spatter(bullet, 13, 0) == NULL && wpn_projectile_spatter(bullet, 0, 0) == NULL,
+          "a material with no column has no blood record (the accessor is NULL)");
+    if (bullet) {   /* the decode: the row's u8 sizes over the steps (weapon.h WPN_SPATTER_*_STEP), its counts and marker as they are */
+        const uint8_t row = blob[link_off + 2u * ((uint32_t)rifle->projectile_def * WPN_SPATTER_COLUMNS + 0u)];   /* the grunt column, default */
+        const uint8_t *raw = blob + rec_off + 12u * row;
+        uint16_t raw_tint;   /* the row is 12 B at an odd offset in the file: copy, never a uint16_t read through the pointer */
+        memcpy(&raw_tint, raw, sizeof(raw_tint));
+        CHECK(row < count && kept.tint565 == raw_tint && kept.burst_count == raw[2] && kept.trail_count == raw[3] && kept.decal_marker == raw[4] &&
+              fabsf(kept.burst_radius - raw[5] / WPN_SPATTER_RADIUS_STEP) < 1e-6f && fabsf(kept.decal_radius - raw[7] / WPN_SPATTER_RADIUS_STEP) < 1e-6f &&
+              fabsf(kept.trail_speed - raw[8] / WPN_SPATTER_SPEED_STEP) < 1e-6f && fabsf(kept.trail_life - raw[9] / WPN_SPATTER_TIME_STEP) < 1e-6f &&
+              fabsf(kept.decal_reach - raw[10] / WPN_SPATTER_REACH_STEP) < 1e-6f,
+              "the grunt blood decodes from its row: counts and marker as stored, sizes over the 1/100, 1/20, 1/50 steps");
+        /* the physical values of the rifle bullet's grunt row (a10 export, tests/test_weapons.py FreshWeaponsBinTests): burst 0.08 wu, decal 0.19 wu,
+         * reach 1.5 wu, trail 0.8 wu/s for 2.24 s, gravity marker, the grunt's blue 0x5DFB; each within one quantum of its step */
+        CHECK(kept.tint565 == 0x5DFB && kept.burst_count == 2 && kept.trail_count == 12 && kept.decal_marker == WPN_MARK_GRAVITY &&
+              fabsf(kept.burst_radius - 0.08f) <= 1.0f / WPN_SPATTER_RADIUS_STEP && fabsf(kept.decal_radius - 0.19f) <= 1.0f / WPN_SPATTER_RADIUS_STEP &&
+              fabsf(kept.decal_reach - 1.5f) <= 1.0f / WPN_SPATTER_REACH_STEP && fabsf(kept.trail_speed - 0.8f) <= 1.0f / WPN_SPATTER_SPEED_STEP &&
+              fabsf(kept.trail_life - 2.24f) <= 1.0f / WPN_SPATTER_TIME_STEP,
+              "the rifle bullet's grunt blood: 0.08 wu burst, 0.19 wu decal, 1.5 wu reach (one step each), tint 0x5DFB, gravity marker");
+        /* the pistol's elite row: the purple of its mist, not the white of its trail (export_weapons.py spatter_tint565: the non-white entry wins) */
+        const wpn_trigger_def_t *pistol = weapon_trigger(WPN_PISTOL, 0);
+        const wpn_projectile_def_t *pistol_bullet = pistol ? weapon_projectile(pistol->projectile_def) : NULL;
+        const wpn_spatter_t *elite = pistol_bullet ? wpn_projectile_spatter(pistol_bullet, 14, 0) : NULL;
+        CHECK(elite && elite->tint565 == 0x70ED, "the pistol's elite blood is purple (0x70ED), not white");
+    }
+    const size_t r0 = rec_off;   /* row 0 */
+    const uint8_t burst3 = 3, burst2 = 2, trail13 = 13, trail12 = 12, marker5 = 5, marker4 = 4, none = 0xFF;
+    const uint8_t link_bad = (uint8_t)count;   /* a link naming the row past the table */
+    CHECK(refused_with(blob, n, r0 + 2, &burst3, 1), "a burst count past 2 is refused");
+    CHECK(refused_with(blob, n, r0 + 3, &trail13, 1), "a trail count past 12 is refused");
+    CHECK(refused_with(blob, n, r0 + 4, &marker5, 1), "a decal marker past the reflection (and not none) is refused");
+    CHECK(refused_with(blob, n, link_off, &link_bad, 1), "a default link naming a row past the count is refused");
+    CHECK(refused_with(blob, n, link_off + 1, &link_bad, 1), "a potential link naming a row past the count is refused");
+    CHECK(!refused_with(blob, n, r0 + 2, &burst2, 1) && !refused_with(blob, n, r0 + 3, &trail12, 1), "the caps themselves (burst 2, trail 12) are accepted");
+    CHECK(!refused_with(blob, n, r0 + 4, &marker4, 1) && !refused_with(blob, n, r0 + 4, &none, 1), "the reflection marker and none (0xFF) are accepted");
+    CHECK(!refused_with(blob, n, link_off, &none, 1) && !refused_with(blob, n, link_off + 1, &none, 1), "a link of none (0xFF) is accepted");
+    CHECK(weapon_defs_load(blob, (uint32_t)n) == 0, "the file loads again after the corruptions");
+    {   /* the table was kept: the same record as before the corruptions */
+        const wpn_spatter_t *after = bullet ? wpn_projectile_spatter(bullet, 11, 0) : NULL;
+        CHECK(after && before && memcmp(after, &kept, sizeof(kept)) == 0, "the grunt blood record is unchanged");
+    }
 }
 
 /* ---- weapons.bin v4: the real a10 numbers (matg difficulty, actv, jpt!, coll) ---- */
@@ -1000,6 +1087,7 @@ int main(int argc, char **argv) {
         file_matches_builtin(argv[2]);
         v3_tables();
         refuses_bad_v3(argv[2]);
+        refuses_bad_spatter(argc > 4 ? argv[4] : NULL);
         v4_difficulty();
         v4_ai_fire();
         v4_damage();

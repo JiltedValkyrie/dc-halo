@@ -75,12 +75,19 @@ class DoorCollisionTests(unittest.TestCase):
             self.assertIn("passed", run.stdout)
 
 
+# Shut doors whose own open pose opens no passage along their axis, by map and model tag (the walk test prints "shut no passage model <tag>").
+# Empty: c20 door_mainshaft (model 457, its clip turns a 1.4 wu square plug 90 degrees, so no passage ever opens) is NOT baked since her decision 2026-10-29
+# (campaign_maps/c20.py NOT_COLLIDING_MACHINES, a Dreamcast departure); a door that blocks in both poses would have to be listed here.
+NO_PASSAGE = {}
+
+
 class OpenDoorTests(unittest.TestCase):
     def test_open_doors_are_posed_by_the_real_overlay_and_open_a_passage(self):
         """K2 / K2-C3: level.c no longer has device_step (the second step-up invention, for the lips of door panels). The player's step is clipped by the panels with both spheres of the
         pill (player_clip). tests/door_open_walk_test.c poses EVERY node of every baked model with the real device overlay (models.pak + anims.pak, the `device position` clip at frame
         position * (frames - 1): closed, open, and three part-open values; no lift, no hiding), walks the body 0.3 wu in 8 headings from a 0.1 wu lattice and walks the door's own axis
-        on 0.05 wu lines across the width the panels cover. The a30 bridge (a floor machine: 80% of the sweeps of the first, lifted-pose version of this test) is reported on its own."""
+        on 0.05 wu lines across the width the panels cover. A panel's floor-level end is a convex hull with slanted faces (the coll tag's own planes), so the lines within
+        CORNER_WU of the bounds' ends may pass a closed door; the centre of every closed door must shut (`closed centre passes`). The a30 bridge (a floor machine: 80% of the sweeps of the first, lifted-pose version of this test) is reported on its own."""
         cc = shutil.which(os.environ.get("CC", "gcc"))
         if not cc:
             self.skipTest("host compiler unavailable")
@@ -108,9 +115,12 @@ class OpenDoorTests(unittest.TestCase):
                 posed += models
                 shut += shut_here
                 passage += opened
-                self.assertEqual(opened, shut_here, f"{m}: a door that is shut when closed must open a passage along its axis when posed open")
+                no_passage = {int(v) for v in re.findall(r"^shut no passage model (\d+)$", run.stdout, re.M)}
+                self.assertEqual(no_passage, NO_PASSAGE.get(m, set()), f"{m}: shut doors whose open pose opens no passage (the pinned list, see NO_PASSAGE)")
+                self.assertEqual(opened + len(no_passage), shut_here, f"{m}: a door that is shut when closed must open a passage along its axis when posed open")
                 closed = pose["closed"]
-                self.assertEqual(closed[4], 0, f"{m}: the closed doors must shut the axis lines they cover (the control; an empty model would pass trivially)")
+                centre = int(re.search(r"^closed centre passes (\d+)", run.stdout, re.M).group(1))
+                self.assertEqual(centre, 0, f"{m}: the closed doors must shut the axis lines across the panel, more than CORNER_WU inside its ends (the control; an empty model would pass trivially)")
                 if models:
                     self.assertGreater(closed[1], 100, m)          # the closed doors do block sweeps
                     self.assertGreater(pose["open"][4], 0, m)

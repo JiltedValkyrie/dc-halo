@@ -82,7 +82,11 @@ static void pose(const rig_t *rig, const anim_set_t *set, const uint8_t *model, 
  * panels cover when closed (so every line is shut in the closed pose): `lines` = the free starts, `passes` = the lines that get through, `lip` = the lines that do NOT get through but
  * do when the whole body is raised by LIP_RAISE: a threshold edge lower than that is what the deleted device_step (a COLL_STEP raise) used to climb. */
 #define LIP_RAISE 0.12f
-typedef struct { long tried, blocked, lip, lines, passes; } sweeps_t;
+/* CORNER_WU: the floor-level ends of a panel. The coll tag of a small or mustering door is a convex hull whose end faces slant (its planes are the coll tag's own, convert_collision
+ * DCCB), so a body's feet sphere at the floor clears the lowest corner of the hull; the lines within CORNER_WU of the bounds' ends may pass a closed door, the centre may not.
+ * `centre` counts the closed passes that are at least CORNER_WU inside the bounds. */
+#define CORNER_WU 0.25f
+typedef struct { long tried, blocked, lip, lines, passes, centre; } sweeps_t;
 static void sweep(const float lo[3], const float hi[3], sweeps_t *s) {
     float z = COLL_RADIUS + 0.01f;
     for (float x = lo[0] - 1.0f; x <= hi[0] + 1.0f; x += 0.1f)
@@ -98,7 +102,10 @@ static void sweep(const float lo[3], const float hi[3], sweeps_t *s) {
             float x = dir ? hi[0] + 1.0f : lo[0] - 1.0f, run = (dir ? -1.0f : 1.0f) * (hi[0] - lo[0] + 2.0f);
             if (trace(x, y, z, 0.002f * (run > 0 ? 1.0f : -1.0f), 0.0f) < 1.0f) continue;
             s->lines++;
-            if (trace(x, y, z, run, 0.0f) >= 1.0f) s->passes++;
+            if (trace(x, y, z, run, 0.0f) >= 1.0f) {
+                s->passes++;
+                if (y >= lo[1] + CORNER_WU && y <= hi[1] - CORNER_WU) s->centre++;
+            }
             else if (trace(x, y, z + LIP_RAISE, run, 0.0f) >= 1.0f) s->lip++;
         }
 }
@@ -162,15 +169,20 @@ int main(int argc, char **argv) {
             memset(&s, 0, sizeof s);
             sweep(lo, hi, &s);
             sweeps_t *sum = en->tag == BRIDGE_MODEL ? &bridge[p] : &total[p];
-            sum->tried += s.tried; sum->blocked += s.blocked; sum->lip += s.lip; sum->lines += s.lines; sum->passes += s.passes;
+            sum->tried += s.tried; sum->blocked += s.blocked; sum->lip += s.lip; sum->lines += s.lines; sum->passes += s.passes; sum->centre += s.centre;
             if (p == POSE_CLOSED) closed_passes = s.passes;
-            if (p == POSE_OPEN && en->tag != BRIDGE_MODEL) { shut_models += closed_passes == 0; closed_through_open += closed_passes == 0 && s.passes > 0; }
+            if (p == POSE_OPEN && en->tag != BRIDGE_MODEL) {
+                shut_models += closed_passes == 0;
+                closed_through_open += closed_passes == 0 && s.passes > 0;
+                if (closed_passes == 0 && s.passes == 0) printf("shut no passage model %u\n", en->tag);   /* listed by name: the python test pins them */
+            }
             if (verbose) printf("model %u %s: tried %ld blocked %ld lip %ld, door axis lines %ld pass %ld\n", en->tag, POSE_NAME[p], s.tried, s.blocked, s.lip, s.lines, s.passes);
         }
         if (en->tag == BRIDGE_MODEL) bridge_seen++; else models_posed++;
     }
     for (int p = 0; p < POSES; p++)
         printf("pose %s tried %ld blocked %ld lip %ld door-axis lines %ld pass %ld\n", POSE_NAME[p], total[p].tried, total[p].blocked, total[p].lip, total[p].lines, total[p].passes);
+    printf("closed centre passes %ld (the passes of the closed pose at least %.2f wu inside the panel ends)\n", total[POSE_CLOSED].centre, CORNER_WU);
     printf("doors: %ld models posed, %ld unposed (no device position clip), %ld of %ld closed-shut models open a passage along their axis\n", models_posed, unposed, closed_through_open, shut_models);
     if (bridge_seen)
         printf("bridge (floor machine, not in the headline): closed blocked %ld of %ld, open blocked %ld of %ld, lip %ld\n", bridge[POSE_CLOSED].blocked, bridge[POSE_CLOSED].tried, bridge[POSE_OPEN].blocked, bridge[POSE_OPEN].tried, bridge[POSE_OPEN].lip);

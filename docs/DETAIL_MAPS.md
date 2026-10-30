@@ -317,7 +317,7 @@ Departures (Dreamcast):
 - **Object layer depth nudge (user boot, a30 boulders: "texture shimmer / stripes").** Equal z was not enough: the base pass sends model strips
   (`mstrip`) and the layer separate triangles (`emit`), and the rasteriser's plane setup differs by rounding between the two, so GEQUAL lost
   about half the pixels. `level.c draw_regions` (detail mode) now draws the layer with `emit_z_scale = OBJECT_DETAIL_Z_BIAS` (1.0003: 0.03% nearer in 1/w,
-  0.0006 wu at 2 wu). It is one rung of the model depth ladder in `env_reflect.h` (see below). It covers boulders, trunks and the Chief's armour and hands
+  0.0006 wu at 2 wu). It is one rung of the model depth ladder in `env_reflect.h` (see below). It covers boulders, trunks and the Chief's armour (the first person hands get it too, shed under load: see The Chief)
   (all go through that branch); the BSP's world layers are unchanged (nobody reported stripes there). Not OpenCE: its detail pass is one
   multitexture pass with ZFUNC EQUAL, there is nothing to fight. Not booted: look at a30 boulders from 1 to 12 wu (the layer's range) while moving the camera.
 
@@ -331,7 +331,7 @@ float32 ulps of 1/w, a factor, so it holds at every distance: 0.0003 wu at 1 wu,
 | layer | factor | drawn by |
 | --- | --- | --- |
 | base pass | 1.0000 | the opaque pass (depth GREATER, writes z) |
-| object detail | `OBJECT_DETAIL_Z_BIAS` 1.0003 | `draw_regions` detail branch -> `emit` (`emit_z_scale`): boulders, trunks, armour, hands |
+| object detail | `OBJECT_DETAIL_Z_BIAS` 1.0003 | `draw_regions` detail branch -> `emit` (`emit_z_scale`): boulders, trunks, the Chief's armour |
 | reflection | `ENV_Z_BIAS` 1.0006 | `env_vertices`, `ring_vertices`, `matcap_vertices`, `glass_vertices`; the first person arms too (`viewmodel_env`, same `draw_env_part`) |
 | shield flare | `ENV_SHIELD_Z_BIAS` 1.0009 | `shield_vertices` (`draw_shield_part`, env_mode 6) |
 
@@ -367,29 +367,36 @@ Port:
 2. `level.c load_model_detail` accepts mask <= 2; `draw_part` detail mode scales the fade colour by the vertex RED
    (`detail_fade.h detail_mask_colour`): src = n + mask (1 - f) (tex - n), OpenCE's mix with the fade on top.
 3. `draw_models(0)` queues the Chief posed when ARMOUR DETAIL is on and one of `MODEL_DETAIL_SKIN_SLOTS` (2) is free, copying the
-   opaque pass's skin; `draw_viewmodel(0)` marks the hands drawn whole (`fp_arms_detail`). Fading bodies and pose-culled
+   opaque pass's skin. Fading bodies and pose-culled
    placements are not queued.
-4. `draw_detail` runs `draw_hero_detail` first: the hands from this frame's `fp_skin_arms` at the rig's near plane
-   (`viewmodel_place`, `VM_NEAR`), then the queued Chiefs from their copied skins, in `HERO_DETAIL_VERTEX_BUDGET` (4000) taken
-   before the 8000 vertex scenery + BSP budget. The detail pass is after `draw_models(1)` in the TR list, so it multiplies the
+4. `draw_detail` runs `draw_hero_detail` first: the first person hands again (`fp_arms_detail`, from `viewmodel_place` at `VM_NEAR`,
+   `fp_arms_tier`), unless S1 of the dynamic controller is shedding, then the queued Chiefs from their copied skins, in `HERO_DETAIL_VERTEX_BUDGET`
+   taken before the 8000 vertex scenery + BSP budget. The detail pass is after `draw_models(1)` in the TR list, so it multiplies the
    reflection too, matching the armour's detail-after-reflection flag.
 
 Departures (Dreamcast):
 
+- First person hands (shed first under load: FRAME FAR step 0, framefar.h; back last): OpenCE applies the shader's detail stage to the hands in their single draw
+  (`interface/first_person_weapons.c:583` render_model(hands); render/render_objects.c:344-366). The PVR has no second texture
+  stage, so the hands are transformed a second time on the translucent list (1042 vertices, 990 triangles a frame). The
+  dynamic controller sheds that first: while `dyndist_s1_active(&dd_ctl)` is 1 (OBJECT DETAIL DYNAMIC and S1 shedding, dyndist.h) the
+  pass is skipped, and it returns last, after every character and the arms are back (framefar.h: dwell, hold and back-off, plus
+  `dyndist_s1_may_recover`). That is the hysteresis; `dyndist_s1_active` keeps no state of its own. Shedding is reported by
+  `dyndist_s1_shed`, which level.c calls every frame with framefar.h's `hands_shed` (set on the first slow decision, before any
+  character goes far; cleared after the last step back).
 - Mask per vertex, not per pixel (no second texture on the PVR): the armour's RED bands are as sharp as the mesh lets the
   fit follow them.
 - Not a departure any more: no DETAIL DISTANCE cut and no runtime fade for the Chief. OpenCE draws the layer at every distance
   and the only fade is the tool's grey mips (`bitmap_extract.c:1641-1678`; `detail corroded metal light` has detail fade 0, so
   mip j is j/7 grey, the 1x1 mip fully grey). `convert_bitmaps.detail_fade` bakes the same mips, so the PVR's mip choice gives
   the Xbox fade; the queue and `draw_regions` stop at the converter's far (`model_detail_reach_sq`, per shader `far_sq`), where
-  the mips are grey. ARMOUR DETAIL OFF (Performance) skips it (CPU: a second transform of the hands, 1300-1618 triangles, or of
-  the Chief, 653-2023; TR list: three vertices per triangle).
-- Brightness: the map averages 0.256 (std 0.073), so 2ab doubles it to about 0.51: up close the masked metal and the hands draw
+  the mips are grey. ARMOUR DETAIL OFF (Performance) skips it (CPU: a second transform of the Chief, 653-2023 triangles; TR list: three vertices per triangle).
+- Brightness: the map averages 0.256 (std 0.073), so 2ab doubles it to about 0.51: up close the masked metal draws
   at about half the brightness of the base pass, as on Xbox, and return to it as the mips go grey. The port without the layer
   drew the Chief's metal about twice too bright up close.
 - Enemies, marines and the cryotube's baked Chief (8 x 1105 vertices behind glass) keep no masked detail.
 - Equal z relies on the generic `draw_part` loop matching `part_vertices` for skinned vertices (same SH4ZAM calls in the same
-  order); look for z-fighting on the armour and hands at boot.
+  order); look for z-fighting on the armour at boot.
 
 ## Checking it
 

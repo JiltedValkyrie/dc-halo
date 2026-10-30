@@ -15,8 +15,12 @@
 #define FLASHLIGHT_STRENGTH 0.85f        /* peak added to each channel (a vertex-colour beam, not N.L diffuse) */
 #define FLASHLIGHT_FLOOR 0.10f           /* ambient: the brightest channel of a lit vertex is at least this */
 #define FLASHLIGHT_NEAR 3.0f             /* world units: the baked light measured for the auto switch */
+/* The auto switch at sensitivity 1.0 (100 %): on below 0.12, off above 0.22. flashlight_update_scaled multiplies BOTH by the sensitivity (user 2026-10-29: it came on too late,
+ * a FLASHLIGHT SENSITIVITY row is planned (default 125 % = 25 % earlier = 0.15 / 0.275; TODO until dc-halo-graphics lands it, the default applies to everyone meanwhile), so the band between them, the hysteresis that stops it flickering, keeps its ratio. The Warthog's
+ * headlights (level.c draw_vehicle_lights) read the same `flash` switch, so they get it too. */
 #define FLASHLIGHT_ON_BELOW 0.12f
 #define FLASHLIGHT_OFF_ABOVE 0.22f
+#define FLASHLIGHT_SENS_DEFAULT 1.25f    /* the menu default (125 %) */
 #define FLASHLIGHT_MIN_SAMPLES 8u        /* near vertices needed in a frame before the auto switch looks at them */
 #define FLASHLIGHT_SMOOTH_RATE 3.0f      /* low-pass of the measured luminance, per second (about 0.33 s time constant) */
 
@@ -41,7 +45,8 @@ static inline void flashlight_sample(flashlight_t *f, float x, float y, float z,
 
 /* Once a frame after the world is drawn.  active = campaign walk mode, alive, not a cinematic.  Inactive (or dt 0 while paused)
  * resets the switch; active ramps power like units.c:6238 does per 30 Hz tick (+1/6 while on, -1/24 while off). */
-void flashlight_update(flashlight_t *f, float dt, int active);
+void flashlight_update(flashlight_t *f, float dt, int active);   /* sensitivity 1.0 */
+void flashlight_update_scaled(flashlight_t *f, float dt, int active, float sensitivity);   /* thresholds x sensitivity (clamped to 0.25 .. 4; NaN or infinite reads as 1.0) */
 
 /* Light added to every channel at a view-space point (z forward); 0 when off, behind the eye, past the radius or outside the cone. */
 static inline float flashlight_term(const flashlight_t *f, float x, float y, float z) {

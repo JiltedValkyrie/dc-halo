@@ -20,6 +20,7 @@ HAND_CUT_PROPS = {
     "scenery\\vehicles\\pelican_crashed\\pelican_crashed",
     "levels\\a10\\devices\\h oxy tank\\h oxy tank",              # her hand cut 2026-10-28 (import/3d/devices/h_oxy_tank, collision-fit)
     "levels\\a10\\devices\\doors\\door blast\\door blast",       # her hand cut 2026-10-28 (import/3d/devices/door_blast)
+    "scenery\\c_storage\\c_storage",                      # her hand cut 2026-10-29 (import/3d/<map>/scenery/c_storage, 104 triangles, six maps)
 }
 
 

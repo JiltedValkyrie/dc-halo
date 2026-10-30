@@ -47,5 +47,57 @@ class DockShield(unittest.TestCase):
         self.assertIn("out[key] = [q for q in out[key] if not (x0 <= q[0] <= x1 and y0 <= q[1] <= y1)]", bake)   # nobody spawns shut in
 
 
+class PitShield(unittest.TestCase):
+    """Contract 3 CRASH SITE (her report 2026-10-29): the river pocket west of the landing zone is shut off by a hand-placed shield, so it cannot be walked into."""
+
+    @classmethod
+    def setUpClass(cls):
+        import sys
+        for p in (str(ROOT), str(ROOT / "tools" / "assets")):
+            if p not in sys.path:
+                sys.path.insert(0, p)
+        import arena_bake
+        cls.ab = arena_bake
+
+    def row(self):
+        return next(r for r in self.ab.ARENAS if r["contract"] == 3)
+
+    def test_row_carries_the_shield(self):
+        self.assertEqual(self.row()["docks"], [self.ab.PIT_SHIELD])
+
+    def test_pit_is_behind_the_shield_and_the_bank_is_in_front(self):
+        d = self.ab.PIT_SHIELD
+        nx, ny = d["n"]
+        def side(x, y):
+            return (x - d["c"][0]) * nx + (y - d["c"][1]) * ny
+        def along(x, y):
+            return (x - d["c"][0]) * -ny + (y - d["c"][1]) * nx
+        for x, y in ((9.37, -74.01), (10.0, -74.0), (11.0, -72.0), (12.0, -73.0), (10.0, -77.0)):   # her spot and the pocket's cells (collision floors 55.8 .. 56.8)
+            self.assertLess(side(x, y), 0.0, (x, y))
+            self.assertLessEqual(abs(along(x, y)), d["half"], (x, y))
+        for x, y in ((14.0, -74.0), (13.0, -72.0), (16.0, -76.0)):   # the baked area's west edge
+            self.assertGreater(side(x, y), 0.0, (x, y))
+        self.assertLess(d["z0"], 55.8)
+        self.assertGreater(d["z1"], 58.0 + 2.0)   # over the bank: no jump clears it
+
+    def test_nothing_is_baked_behind_it(self):
+        x0, y0, x1, y1 = self.ab.PIT_SHIELD["keep_out"]
+        self.assertTrue(x0 <= 9.37 <= x1 and y0 <= -74.01 <= y1)
+        self.assertLess(x1, 13.0)   # the area's west cells stay
+
+    def test_staged_file_carries_the_seal(self):
+        import struct
+        d = self.ab.PIT_SHIELD
+        raw = (ROOT / "tools/assets/outpost_arenas/a30.bin").read_bytes()
+        rec = struct.pack("<7f", d["c"][0], d["c"][1], d["n"][0], d["n"][1], d["half"], d["z0"], d["z1"]) + struct.pack("<2h", 32767, -1)
+        self.assertEqual(raw.count(rec), 1, "a30.bin is stale: run tools/assets/arena_bake.py")
+
+    def test_lanes_honour_the_shield(self):
+        level = read("src/level.c")
+        sweep = level[level.index("static int ffsr_sweep("):]
+        sweep = sweep[:sweep.index("\n}\n")]
+        self.assertIn("ff_seal_trace(ff_world.bsp, a, b, FFSR_SWEEP_R, sn) < 1.0f", sweep)
+
+
 if __name__ == "__main__":
     unittest.main()

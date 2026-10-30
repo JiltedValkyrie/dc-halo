@@ -1295,6 +1295,30 @@ int main(int argc, char **argv) {
         CHECK(state.unit[0].squad == 0 && state.unit[2].squad == 0);                    /* the player came back: group 0 is nearest */
     }
 
+    /* ai_follow_distance (ai_script.c:1508 -> encounter->follow_target_distance, :1521): the tolerance of the follow migration (encounters.c:3849). Squad 0 holds the unit
+     * 48 wu from the player, group 1 is 2 wu away: a 50 wu tolerance keeps the unit (2 < 48 - 50 is false); unset (0) is the 2 wu default and the unit moves */
+    {
+        ai_data_t am = d;
+        uint32_t bits;
+        float dist;
+        am.encounters = auto_encounters; am.encounter_count = 1; am.squads = auto_squads; am.squad_count = 3; am.positions = auto_positions; am.position_count = 2;
+        setup();
+        for (unsigned i = 0; i < 5; i++) { spawns[i].encounter = 0; spawns[i].squad = i == 2 ? 1u : (i == 4 ? 2u : 0u); }
+        ai_reset(&state, &campaign, &am);
+        game.player_pos[0] = 58.0f; game.player_pos[1] = 0.0f; game.player_pos[2] = 0.0f;
+        dist = 50.0f; memcpy(&bits, &dist, sizeof(bits));
+        ai_op(&state, &am, &campaign, &game, AI_OP_FOLLOW_DISTANCE, 0x00000000u, 0, bits);
+        CHECK(state.encounter[0].follow_distance == 50.0f);
+        ai_op(&state, &am, &campaign, &game, AI_OP_FOLLOW, 0x00000000u, 0, 1);
+        for (int i = 0; i < 16; i++) ai_update(&state, &am, &campaign, &game, NULL);
+        CHECK(state.unit[0].squad == 0);                                                /* 2 < 48 - 50 is false: the tolerance holds the unit */
+        dist = 0.0f; memcpy(&bits, &dist, sizeof(bits));
+        ai_op(&state, &am, &campaign, &game, AI_OP_FOLLOW_DISTANCE, 0x00000000u, 0, bits);
+        CHECK(state.encounter[0].follow_distance == 0.0f);
+        for (int i = 0; i < 16; i++) ai_update(&state, &am, &campaign, &game, NULL);
+        CHECK(state.unit[0].squad == 1);                                                /* unset: the 2 wu default, and the unit moves to group 1 */
+    }
+
     vehicle_encounter_checks();
     jackal_cover();   /* last: it loads the b30 weapon tables */
     jackal_panic();   /* after jackal_cover: the tables it loaded */

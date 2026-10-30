@@ -6,8 +6,8 @@ b40 floor (the 2026-10-22 RAM estimate counted it twice). Later pieces (not here
 
 Caveman summary: Ghost is OpenCE `alien scout`. Hover = 2 antigrav powered mass points (3 mass points use them) + "magic" force and torque from
 `update_alien_scout_physics`. Look steers, left stick drives AND strafes, jump = brake-lift, fire = ghost gun. **Halo CE Ghost has NO boost.** Do not add one.
-Port already has almost everything (DCVH rows carry antigrav numbers, ghost gun in weapons.bin v6, seat, camera track, damage). Missing: the scout
-solver, `hover` state, two small level.c fixes (strafe sign + unit-length throttle, camera marker fallback). Ghost lives on b40 (16 placed at load),
+Port already has almost everything (DCVH rows carry antigrav numbers, ghost gun in weapons.bin v6, seat, camera track, damage). Missing when written (2026-10-24): the scout
+solver, `hover` state, two small level.c fixes (strafe sign + unit-length throttle, camera marker fallback). Since 2026-10-29 the solver and the `hover` state are in `src/vehicle.c` (`update_alien_scout_physics`, :635-645); the two level.c fixes are not checked here. Ghost lives on b40 (16 placed at load),
 where `VEHICLES = True` is set now (campaign_maps/b40.py:15); the 2026-10-24 estimate for turning it on was about 30 KB (up to 85 KB with ship hulls) of the 176 KB b40_a has left under the 11.0 MiB tripwire.
 
 All OpenCE paths are under `<OpenCE checkout>/source/`. Tag numbers are read with `tools/assets/halotags.py` (b40 map, and the

@@ -60,21 +60,21 @@ class Wiring(unittest.TestCase):
             self.assertNotIn(word, density)
 
     def test_the_row_is_on_effects_and_the_byte_is_free(self):
-        self.assertIn("{ VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING },", self.menu_c)
-        self.assertIn("const int video_tab_row_count[VIDEO_TABS_ALL] = { 7, 5, 6, 4, 4, 6, 5, 5 };", self.menu_c)   # WORLD 5: FAR PROPS row (menu_test pins it too); EFFECTS (index 4) still 4 rows
+        self.assertIn("{ VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_FLASHLIGHT_SENS, VROW_ANTI_ALIASING },", self.menu_c)
+        self.assertIn("const int video_tab_row_count[VIDEO_TABS_ALL] = { 7, 5, 6, 4, 5, 6, 5, 5 };", self.menu_c)   # WORLD 5: FAR PROPS row; EFFECTS (index 4) 5 rows since FLASHLIGHT SENSITIVITY (menu_test pins both)
         settings = source("src/settings.c")
         self.assertIn("bits 3-6: VEHICLE PARTICLES + 1", settings)
         self.assertIn("const int stored = version >= 38 ? data[VIDEO_MORE_AT + 15] >> 3 & 15 : 0;", settings)
-        self.assertIn("SETTINGS_SIZE 325", source("src/settings.h"))   # VEHICLE PARTICLES took no byte; byte 322 is the dev DEBUG rows (2026-10-27), byte 324 the CAMPAIGN FOV (2026-10-28), no new version
+        self.assertIn("SETTINGS_SIZE 326", source("src/settings.h"))   # VEHICLE PARTICLES took no byte; byte 322 is the dev DEBUG rows (2026-10-27), byte 324 the CAMPAIGN FOV (2026-10-28), no new version
         self.assertIn("v.vehicle_particles = VIDEO_VEHICLE_PARTICLE_COUNT - 1;", source("src/gallery.h"))   # the extras viewer: everything on
 
     def test_readme_and_controls_say_the_same_table(self):
         readme, controls = source("docs/GAME_GUIDE.md"), source("docs/CONTROLS.md")
         self.assertIn("| Vehicle particles (the vehicles' own dust, spray, smoke, fire and exhaust, as a share of Halo's count) | 50% | 70% | 80% | 100% |", readme)
-        self.assertIn("| EFFECTS | Particles, Vehicle particles, Flashlight on objects, Anti-aliasing |", readme)
+        self.assertIn("| EFFECTS | Particles, Vehicle particles, Flashlight on objects, Flashlight sensitivity, Anti-aliasing |", readme)
         self.assertIn("| Vehicle particles | 25, 40, 50, 60, 70, 80, 90, 100 % |", readme)
         self.assertIn("  | Vehicle particles | 50% | 70% | 80% | 100% |", controls)
-        self.assertIn("| EFFECTS | Particles, Vehicle particles, Flashlight on objects, Anti-aliasing |", controls)
+        self.assertIn("| EFFECTS | Particles, Vehicle particles, Flashlight on objects, Flashlight sensitivity, Anti-aliasing |", controls)
         self.assertIn("**Vehicle particles** (Halo: DCE DEPARTURE", controls)
         # the in-game hint says what the row does, in the HUD's capitals
         draw = source("src/menu_draw.c")

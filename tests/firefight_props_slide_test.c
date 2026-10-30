@@ -13,7 +13,7 @@
 
 typedef struct { const char *name; unsigned weight, heavy, rowtris, drawn; float hx, hy, h, oct[8]; } host_kind_t;
 static const host_kind_t b30[] = {
-    { "scenery\\c_storage\\c_storage", 22, 0, 208, 208, 0.240f, 0.420f, 0.840f, { 0.240f, 0.414f, 0.420f, 0.414f, 0.240f, 0.414f, 0.420f, 0.414f } },
+    { "scenery\\c_storage\\c_storage", 22, 0, 112, 112, 0.240f, 0.420f, 0.840f, { 0.240f, 0.414f, 0.420f, 0.414f, 0.240f, 0.414f, 0.420f, 0.414f } },
     { "scenery\\trees\\tree_leafy_fallentrunk_short", 12, 0, 96, 96, 0.671f, 0.316f, 0.568f, { 0.671f, 0.661f, 0.316f, 0.685f, 0.671f, 0.683f, 0.316f, 0.640f } },
     { "scenery\\trees\\tree_leafy_fallentrunk", 8, 0, 104, 104, 1.356f, 0.325f, 0.599f, { 1.356f, 1.143f, 0.325f, 1.143f, 1.356f, 1.172f, 0.325f, 1.106f } },
     { "scenery\\trees\\tree_leafy_stump", 10, 0, 104, 104, 0.915f, 0.949f, 1.826f, { 0.915f, 0.740f, 0.949f, 0.808f, 0.915f, 0.738f, 0.949f, 0.703f } },

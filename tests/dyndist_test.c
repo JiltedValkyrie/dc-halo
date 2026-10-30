@@ -59,6 +59,93 @@ int main(void) {
     dyndist_update(&d, 31.0f, 5.0f);
     CHECK(d.slow_s == 0.0f && d.pct == 90.0f, "long dt clamped");
 
+    /* ---- S1 accessor: the FP hand armour detail pass is shed only while S1 runs and has shed ---- */
+    dyndist_reset(&d);
+    CHECK(!dyndist_s1_active(&d), "nothing shed at reset");
+    dyndist_stages(&d, 1, 0, 0, 0); dyndist_s1_shed(&d, 0);
+    CHECK(!dyndist_s1_active(&d), "S1 on, nothing shed: hands whole");
+    dyndist_s1_shed(&d, 1);
+    CHECK(dyndist_s1_active(&d), "S1 shed: hand detail off");
+    dyndist_stages(&d, 0, 0, 0, 0);
+    CHECK(!dyndist_s1_active(&d), "S1 off (fixed OBJECT DETAIL): never dropped");
+    dyndist_stages(&d, 1, 0, 0, 0); dyndist_s1_shed(&d, 0);
+    CHECK(!dyndist_s1_active(&d), "S1 recovered: hand detail back");
+
+    /* ---- the three stages (her requests B/C/D) ---- */
+    static const float table[7] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };   /* menu.c video_detail_distance */
+
+    dyndist_reset(&d);   /* S1 first: S2 does not move while FRAME FAR still has characters to drop */
+    dyndist_stages(&d, 1, 0, 0, 0);
+    run(&d, 40.0f, 5.0f);
+    CHECK(d.target == 90.0f, "S2 waits for S1");
+    dyndist_stages(&d, 1, 1, 0, 0);   /* saturated: S2 steps after half a second of it */
+    float t1 = 0;
+    while (d.target == 90.0f && t1 < 3.0f) { dyndist_update(&d, 40.0f, DT); t1 += DT; }
+    CHECK(d.target == 85.0f && t1 >= 0.45f && t1 < 1.5f, "S2 steps once S1 is saturated");
+    CHECK(!dyndist_s1_may_recover(&d), "S1 may not recover while S2 is down");
+
+    dyndist_reset(&d);   /* S1 off (OBJECT DETAIL not DYNAMIC): S2 steps at once, as before */
+    dyndist_stages(&d, 0, 0, 0, 0);
+    run(&d, 40.0f, 1.0f);
+    CHECK(d.target == 85.0f, "no S1: S2 steps alone");
+
+    dyndist_reset(&d);   /* vehicle floor 50, foot floor 30 */
+    run(&d, 60.0f, 60.0f);
+    CHECK(d.target == 30.0f && d.pct == 30.0f, "foot floor 30");
+    dyndist_stages(&d, 0, 0, 1, 0);
+    dyndist_update(&d, 60.0f, DT);
+    CHECK(d.target == 50.0f && d.pct < 31.0f, "boarding: target 50, lerped, no jump");
+    run(&d, 60.0f, 4.0f);
+    CHECK(d.pct == 50.0f, "walks up to 50 in about 3 s");
+    run(&d, 60.0f, 20.0f);
+    CHECK(d.target == 50.0f && d.pct == 50.0f, "never under 50 in a vehicle");
+    dyndist_stages(&d, 0, 0, 0, 0);
+    dyndist_update(&d, 60.0f, DT);
+    CHECK(d.target == 50.0f && d.pct == 50.0f, "dismount: no instant drop");
+    run(&d, 60.0f, 1.0f);
+    CHECK(d.target == 45.0f, "dismount: the normal half second rule");
+
+    dyndist_reset(&d);   /* underground: pinned 90, S2 skipped both ways */
+    run(&d, 60.0f, 30.0f);
+    dyndist_stages(&d, 0, 0, 0, 1);
+    run(&d, 60.0f, 20.0f);
+    CHECK(d.target == 90.0f && d.pct == 90.0f, "pinned 90 while slow");
+    run(&d, 10.0f, 60.0f);
+    CHECK(d.target == 90.0f && d.pct == 90.0f, "pinned 90 while fast");
+    CHECK(dyndist_s1_may_recover(&d), "pinned S2 counts as its top");
+
+    dyndist_reset(&d);   /* S3: after S2 is at its floor, down the table to 3 wu, never OFF; the live distance slides */
+    dyndist_detail(&d, table, 5);
+    CHECK(d.detail_on && d.detail == 16.0f, "S3 starts at the chosen distance");
+    float last = d.detail;
+    int s2_floor_first = 1;
+    for (float t = 0; t < 120.0f; t += DT) {
+        dyndist_update(&d, 60.0f, DT);
+        if (d.detail_idx < 5 && d.target > DYN_FLOOR_PCT) s2_floor_first = 0;
+        CHECK(d.detail <= last && last - d.detail <= DYN_DETAIL_WU_S * DT + 1e-4f, "S3 lerp monotonic and slow");
+        last = d.detail;
+    }
+    CHECK(s2_floor_first, "S3 moves only with S2 at its floor");
+    CHECK(d.detail_idx == DYN_DETAIL_MIN_IDX && d.detail == 3.0f, "S3 floor 3 wu, never 0");
+    run(&d, 10.0f, 10.0f);   /* recovery: S3 back first, S2 still at the floor */
+    CHECK(d.detail_idx > DYN_DETAIL_MIN_IDX && d.target == DYN_FLOOR_PCT, "S3 recovers before S2");
+    run(&d, 10.0f, 200.0f);
+    CHECK(d.detail_idx == 5 && d.detail == 16.0f && d.target == 100.0f && d.pct == 100.0f, "S3 then S2 back to the top");
+    CHECK(dyndist_s1_may_recover(&d), "S1 may recover at the top");
+
+    dyndist_reset(&d);   /* pinned: S3 steps directly */
+    dyndist_detail(&d, table, 4);
+    dyndist_stages(&d, 0, 0, 0, 1);
+    run(&d, 60.0f, 1.0f);
+    CHECK(d.target == 90.0f && d.detail_idx == 3, "pinned: S3 is the next stage");
+
+    dyndist_reset(&d);   /* a chosen 3 wu or OFF: no S3 */
+    dyndist_detail(&d, table, 1);
+    CHECK(!d.detail_on, "3 wu: nothing to step");
+    dyndist_detail(&d, table, 0);
+    run(&d, 60.0f, 60.0f);
+    CHECK(!d.detail_on && d.detail == 0.0f, "OFF stays OFF");
+
     printf("dyndist_test: ok\n");
     return 0;
 }

@@ -1245,6 +1245,11 @@ void ai_op(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g
             if (extra) s->encounter[enc].maneuver_off &= (uint8_t)~bits; else s->encounter[enc].maneuver_off |= bits;
         }
         return;
+    case AI_OP_FOLLOW_DISTANCE: {   /* ai_scripting_follow_distance (ai_script.c:1508): encounter->follow_target_distance = distance, the float bits in extra (ai_script.c:1521) */
+        const uint32_t e = a & 0xffffu;
+        if (e < d->encounter_count && e < CAMPAIGN_MAX_ENCOUNTERS) memcpy(&s->encounter[e].follow_distance, &extra, sizeof(float));
+        return;
+    }
     case AI_OP_RETREAT:
         platoon_bits(d, a, &bits, &enc);
         if (enc >= d->encounter_count || enc >= CAMPAIGN_MAX_ENCOUNTERS) return;
@@ -1548,7 +1553,7 @@ static void magic_sight(ai_state_t *s, gameplay_t *g) {
  * automatic migration bit ("present") move to the migrating squad (automatic_migration_target set) whose firing positions are nearest the player. The groups a squad is measured by are
  * its platoon's attacking or defending ones (all three of: plain, search, guard); distances are 3D from the firing position to the player's feet (object_get_origin). The migration
  * needs a living unit in a present squad and at least one group, and it happens when no migrating squad has a unit left, or the best squad is nearer than the farthest living
- * migrating one by the tolerance (encounter->follow_target_distance, 2 wu when unset; the port has no ai_follow_distance order). */
+ * migrating one by the tolerance (encounter->follow_target_distance: ai_follow_distance, AI_OP_FOLLOW_DISTANCE; encounters.c:3849, 2 wu when unset). */
 static void follow_tick(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g, uint32_t phase) {
     if (g->player.dead) return;
     for (uint32_t e = phase; e < d->encounter_count && e < CAMPAIGN_MAX_ENCOUNTERS; e += ENCOUNTER_UPDATE_INTERVAL) {
@@ -1594,7 +1599,8 @@ static void follow_tick(ai_state_t *s, const ai_data_t *d, const campaign_t *c, 
             if (current_count[q] && squad_d2 > current) { current = squad_d2; current_squad = (int)q; }
         }
         if (best_squad < 0) continue;
-        if (current_squad >= 0 && !(shz_sqrtf(best) < shz_sqrtf(current) - 2.0f)) continue;
+        const float tolerance = s->encounter[e].follow_distance > 0.0f ? s->encounter[e].follow_distance : 2.0f;   /* encounters.c:3849 */
+        if (current_squad >= 0 && !(shz_sqrtf(best) < shz_sqrtf(current) - tolerance)) continue;
         for (uint32_t i = 0; i < c->spawn_count && i < s->rows; i++) {
             ai_unit_t *u = &s->unit[i];
             if (!campaign_spawn_alive(c, i) || (u->flags & AI_U_HELD) || u->encounter != e || u->squad >= squads || !present[u->squad] || u->squad == (uint32_t)best_squad) continue;

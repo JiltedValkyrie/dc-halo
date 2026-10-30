@@ -64,8 +64,8 @@ H2_SCENE_MAPS = ("05b_deltatowers.map", "07b_forerunnership.map", "08b_deltacont
 RELEASE_NAME = re.compile(r"^halo-dce-v\d+\.\d+\.\d+-b\d+([-.][^\\/]*)?\.cdi$", re.I)   # docs/VERSIONING.md: a numbered image
 # build step -> the generator files whose bytes its output depends on (bake_record.json keeps their hashes; point 5 of the hardening)
 STEP_SOURCES = {
-    "models": ("tools/assets/convert_models.py", "tools/assets/texanim.py", "tools/assets/custom_models.py"),
-    "bitmaps": ("tools/assets/convert_bitmaps.py",),
+    "models": ("tools/assets/convert_models.py", "tools/assets/texanim.py", "tools/assets/custom_models.py", "tools/assets/convert_bsp.py"),
+    "bitmaps": ("tools/assets/convert_bitmaps.py", "tools/assets/convert_bsp.py"),   # convert_bsp.base_map: both steps read the map through it
     "vehicle-collision": ("tools/assets/convert_vehicle_collision.py",),
     "matfx": ("tools/assets/export_matfx.py",),
 }

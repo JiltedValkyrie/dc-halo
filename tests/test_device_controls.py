@@ -132,6 +132,18 @@ class ControlRowTests(unittest.TestCase):
         import campaign_maps
         self.assertEqual(campaign_maps.load("a30").COLLIDING_MACHINES, Module.COLLIDING_MACHINES)
         self.assertFalse(hasattr(campaign_maps.load("a10"), "COLLIDING_MACHINES"))     # a10's package stays as it was
+        bs = chr(92)
+        tag_path = lambda *parts: bs.join(("levels", "x", "devices") + parts)
+        for tag in ("small door", "mustering_door", "prison door", "shuttle bay doors", "b40_outerdoor", "door_small_bashed"):
+            self.assertTrue(cc.machine_collides(None, tag_path(tag, tag)), tag)   # a door by its tag name collides, whatever the folder (before 2026-10-29 only the doors folder did: no a50 door blocked)
+        for tag in ("light", "holo control sphere", "lifepod device"):
+            self.assertFalse(cc.machine_collides(None, tag_path(tag, tag)), tag)
+        c20 = campaign_maps.load("c20")   # her departure 2026-10-29: the rotating-plug shaft door stays walkable, its tag name notwithstanding
+        mainshaft = bs.join(("levels", "c20", "devices", "door_mainshaft", "door_mainshaft"))
+        self.assertTrue(cc.machine_collides(None, mainshaft))
+        self.assertFalse(cc.machine_collides(c20, mainshaft))
+        self.assertFalse(cc.machine_collides(c20, mainshaft.upper()))   # case blind, like the tag index
+        self.assertTrue(cc.machine_collides(campaign_maps.load("d20"), tag_path("small door", "small door")))
 
 
 class OverlayRotationTests(unittest.TestCase):
@@ -323,6 +335,32 @@ class BuiltDataTests(unittest.TestCase):
             self.skipTest("a10 not built")
         self.assertFalse((B / "a10/campaign/controls.bin").exists())
         self.assertFalse([d for d in cc.read_package(package)["doors"] if d[12] == 3])
+
+
+class DoorColliderCountTests(unittest.TestCase):
+    """Count-only check of machine_collides over the built packages: per map, how many door rows (device type 0 = a door, DOOR_ROW field 12) have a model
+    tag machine_collides takes (a `\\doors\\` folder, a tag name with "door", or the map's COLLIDING_MACHINES). The model tag (DOOR_ROW field 1) is a mode tag
+    named like its machine, so its path is the machine's path. It reads the package rows and tags.pak only: it does not read doorcoll.pak, so a stale bake
+    is not caught here (tests/test_door_collision.py bakes and walks it). A map that is not built is skipped; no built map skips the test."""
+    EXPECTED = {"a10": 20, "a30": 0, "a50": 163, "b30": 6, "b40": 65, "c10": 84, "c20": 0, "c40": 63, "d20": 126, "d40": 53}
+
+    def test_collider_rows_per_map(self):
+        import campaign_maps
+        checked = 0
+        for name, want in self.EXPECTED.items():
+            package = B / name / "campaign" / (name + ".dccp")
+            if not package.is_file() or not (B / name / "tags.pak").is_file():
+                continue
+            pack, module = cc.Pack(B / name), campaign_maps.load(name)
+            try:
+                rows = cc.read_package(package)["doors"]
+                got = sum(1 for r in rows if r[12] == 0 and cc.machine_collides(module, pack.tags[r[1]].path))
+            finally:
+                pack.stream.close()
+            self.assertEqual(got, want, name)
+            checked += 1
+        if not checked:
+            self.skipTest("no built map (assets_build/<map>/campaign/<map>.dccp and tags.pak)")
 
 
 if __name__ == "__main__":

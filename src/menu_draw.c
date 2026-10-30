@@ -284,7 +284,7 @@ static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "<
 /* Value names say what the value does (user 2026-10-21); the notes say what an option does, never what it costs: the pips on the card are the cost (user 2026-10-24) */
 static const char *const levels[] = { "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* Halo's own LOD names */
 static const char *const object_levels[VIDEO_OBJECT_DETAIL_LEVELS] = { "< DYNAMIC >", "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* OBJECT DETAIL by menu value (menu.h VIDEO_OBJECT_*) */
-static const char *const level_notes[VIDEO_OBJECT_DETAIL_LEVELS] = { "MEDIUM; under 30 fps the furthest enemies and allies go simpler, your hands last; one back each 0.5 s at 30 fps.",
+static const char *const level_notes[VIDEO_OBJECT_DETAIL_LEVELS] = { "MEDIUM; under 30 fps the hands' armour detail goes first, then far enemies and allies one by one; back in reverse.",
                                            "The simplest models; things past 37 m become flat cards. Cutscenes use CUTSCENE DETAIL. The Chief changes on resume.",
                                            "LOW characters. Only 2 enemies at a time get the sharper model: aimed, then nearest. Cutscenes use CUTSCENE DETAIL.",
                                            "Rounder, sharper models up close. Cortana glows. The Chief changes on resume, other characters on the next load.",
@@ -357,15 +357,15 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_DRAW_DISTANCE:
             *label = "DRAW DISTANCE"; *note = "How far the world is drawn, as a share of full range. Fog hides the edge.";
             if (v->draw_distance == VIDEO_DRAW_DYNAMIC) {
-                static char dyn_note[112];
-                if (menu_dyndist_live_pct > 0) snprintf(dyn_note, sizeof(dyn_note), "Starts at 90%% and moves in 5%% steps to keep each frame under 33 ms. Now %d%%. Fog hides the edge.", menu_dyndist_live_pct);
-                else snprintf(dyn_note, sizeof(dyn_note), "Starts at 90%% and moves in 5%% steps (30 to 100%%) to keep each frame under 33 ms. Fog hides the edge.");
+                static char dyn_note[144];   /* level.c dd_frame, dyndist.h: after OBJECT DETAIL DYNAMIC, this, then the detail maps; 50% floor in a vehicle, 90% fixed in a30's cave */
+                if (menu_dyndist_live_pct > 0) snprintf(dyn_note, sizeof(dyn_note), "Keeps frames under 33 ms: 5%% steps, 30-100%% (50%% in a vehicle, 90%% in caves), then detail maps down to 9 m. Now %d%%.", menu_dyndist_live_pct);
+                else snprintf(dyn_note, sizeof(dyn_note), "Keeps frames under 33 ms: 5%% steps, 30-100%% (50%% in a vehicle, 90%% in caves), then detail maps down to 9 m.");
                 *note = dyn_note;
                 snprintf(value, cap, "< DYNAMIC >"); break;
             }
             snprintf(value, cap, "< %d%% >", video_draw_percent(v->draw_distance)); break;
         case VROW_DETAIL_DISTANCE:
-            *label = "DETAIL DISTANCE"; *note = "Fine grain textures on near walls, up to this many metres.";
+            *label = "DETAIL DISTANCE"; *note = "Fine grain textures on near walls, up to this many metres. DRAW DISTANCE DYNAMIC may pull it in to 9 m.";
             if (video_detail_distance[v->detail_distance] <= 0.0f) { snprintf(value, cap, "< OFF >"); }
             else { snprintf(value, cap, "< %d m >", metres(video_detail_distance[v->detail_distance])); }
             break;
@@ -380,7 +380,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             else { snprintf(value, cap, "< %d m >", metres(video_object_distance[v->object_distance])); }
             break;
         case VROW_FAR_PROPS:   /* level.c xfar_on: the XFAR far-far trees (cross cards) and rocks; campaign only, OUTPOST / FIREFIGHT always show them */
-            *label = "FAR PROPS"; *note = "Trees and rocks past the object distance. ON shows simple far ones out to 152 m; OFF fades them out at the object distance. OUTPOST and FIREFIGHT always show them. Applies at the next load.";
+            *label = "FAR PROPS"; *note = "Trees and rocks past the object distance. ON (default) shows simple far ones out to 152 m; OFF fades them out at the object distance. OUTPOST and FIREFIGHT always show them. Applies at the next load.";
             snprintf(value, cap, "%s", v->far_props ? "ON" : "OFF"); break;
         case VROW_OBJECT_DETAIL:
             *label = "OBJECT DETAIL"; *note = level_notes[v->object_detail];
@@ -413,8 +413,8 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                 snprintf(value, cap, "< %s >", names[s]);
             }
             break;
-        case VROW_ARMOUR_DETAIL:   /* level.c draw_hero_detail: OpenCE's detail map on the Chief's armour and first person hands */
-            *label = "ARMOUR DETAIL"; *note = "Metal grain on the Chief's armour and hands.";
+        case VROW_ARMOUR_DETAIL:   /* level.c draw_hero_detail: OpenCE's detail map on the Chief's armour and the first person hands (the hands' shed under load, S1 of dyndist.h, is FRAME FAR step 0: the hands lose the grain first, OBJECT DETAIL DYNAMIC only) */
+            *label = "ARMOUR DETAIL"; *note = "Metal grain on the Chief's armour and his hands. Under load the hands lose it first (OBJECT DETAIL DYNAMIC).";
             snprintf(value, cap, "%s", v->armour_detail ? "ON" : "OFF"); break;
         case VROW_AGE:   /* level.c jig_prepare: Cortana's chest springs, a few vertices a frame; AGE is a general setting, today it drives Cortana's physics; not a QUALITY knob */
             *label = "AGE";
@@ -435,10 +435,10 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             snprintf(value, cap, "%s", armour_levels[v->reflection_armour]); break;
         case VROW_PARTICLES:
             *label = "PARTICLES";
-            *note = v->particles == VIDEO_PARTICLE_XTREME ? "256 sprites, all emitters, 2 plasma floor lights."
-                  : v->particles == 2 ? "128 sprites, 16 emitters, splashes, 2 plasma floor lights."
-                  : v->particles == 1 ? "64 sprites, 8 nearest emitters at 3/4 rate, 2 plasma floor lights."
-                  : "32 sprites, 4 nearest emitters at half rate, 2 plasma floor lights.";
+            *note = v->particles == VIDEO_PARTICLE_XTREME ? "256 sprites, all emitters, 2 plasma and needle floor lights. Rocket and mortar smoke trail 2.4 s. Plasma and needle shots glow the same at every value; a needle trails 0.6 s."
+                  : v->particles == 2 ? "128 sprites, 16 emitters, splashes, 2 plasma and needle floor lights. Rocket and mortar smoke trail 2 s. Plasma and needle shots glow the same at every value; a needle trails 0.6 s."
+                  : v->particles == 1 ? "64 sprites, 8 nearest emitters at 3/4 rate, 2 plasma and needle floor lights. Rocket and mortar smoke trail 1 s. Plasma and needle shots glow the same at every value; a needle trails 0.6 s."
+                  : "32 sprites, 4 nearest emitters at half rate, 2 plasma and needle floor lights. Rocket and mortar smoke trail 0.5 s. Plasma and needle shots glow the same at every value; a needle trails 0.6 s.";
             if (v->particles == VIDEO_PARTICLE_XTREME) snprintf(value, cap, "< 256, ALL EMITTERS >");
             else snprintf(value, cap, "< %d >", video_particle_cap[v->particles]);
             break;
@@ -449,6 +449,10 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_FLASHLIGHT:
             *label = "FLASHLIGHT ON OBJECTS"; *note = v->flash_objects ? "Flashlight also lights characters and props." : "Flashlight lights walls only.";
             snprintf(value, cap, "%s", v->flash_objects ? "ON" : "OFF"); break;
+        case VROW_FLASHLIGHT_SENS:   /* Halo: DCE DEPARTURE, for testing the auto-on threshold; no QUALITY preset sets it */
+            *label = "FLASHLIGHT SENSITIVITY";
+            *note = "How dark it must be before the flashlight and the Warthog headlights switch on by themselves. 100% is the original level, higher switches on sooner (in brighter places), lower later. Default 125%.";
+            snprintf(value, cap, "< %d%% >", video_flash_sens_pct[v->flash_sens >= 0 && v->flash_sens < VIDEO_FLASH_SENS_COUNT ? v->flash_sens : VIDEO_FLASH_SENS_DEFAULT]); break;
         case VROW_DEBUG_SHIP_CARDS: case VROW_DEBUG_ALL_CARDS: case VROW_DEBUG_UPFAILS: case VROW_DEBUG_MEMLOG: case VROW_DEBUG_LOGSCREEN: case VROW_DEBUG_LADDER:
         case VROW_DEBUG_KEEPNAMES: case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS: case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_TOOL_TELEPORT:
         case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE:
@@ -1489,7 +1493,7 @@ static void page_settings(page_t *p, const menu_t *m) {
         "Menu and level music.", "How loud the music plays, 0 to 100 percent.", "The cursor and button sounds.",
         "SIMPLE: frame rate. VERBOSE: timing rows and what slows the world. ASSETS: a list of the models in view. FOGGY: Foggy Hill shadow times only. KOS: CPU counters.",
         "What each controller's VMU shows during a level.",
-        "How hard the controller rumble kicks. 100% is the standard strength.",
+        "How hard the controller rumble kicks. Default 75%, 100% is the full tuned strength.",
         "Music, sounds, debug info, VMU screens and rumble strength.",
         "Which Master Chief the campaign shows. Applies from the next level load."
     };
@@ -1825,6 +1829,7 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
         case VROW_OBJECT_LIGHTING: chips_from(c, lighting, VIDEO_LIGHTING_COUNT, v->object_lighting); break;
         case VROW_ARMOUR_DETAIL: chips_from(c, off_on, 2, !!v->armour_detail); break;
         case VROW_FLASHLIGHT: chips_from(c, off_on, 2, !!v->flash_objects); break;
+        case VROW_FLASHLIGHT_SENS: { static const char *const sens[VIDEO_FLASH_SENS_COUNT] = { "50%", "75%", "100%", "125%", "150%", "200%" }; chips_from(c, sens, VIDEO_FLASH_SENS_COUNT, v->flash_sens); break; }
         case VROW_OBJECT_SHADOWS: {   /* the seven values of the menu in video_shadow_order; the names never fit the card, the list needs them to choose its layout */
             const char *names[VIDEO_SHADOW_MENU];
             const int kept = video_shadow_kept[v->object_shadows < 0 ? 0 : v->object_shadows >= VIDEO_SHADOW_COUNT ? VIDEO_SHADOW_COUNT - 1 : v->object_shadows];

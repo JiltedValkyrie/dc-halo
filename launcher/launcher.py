@@ -83,9 +83,22 @@ FIX = {
     "emulator": f"run '{L} install flycast' (asks before it downloads anything)",
     "path": f"the saved path does not exist: run '{L} setup' and pick it again",
     "python-package": "python -m pip install {pkg}   (the launcher offers this when a build step needs it)",
+    "mingw-gcc": "in an MSYS2 MINGW64 shell: pacman -S --needed mingw-w64-x86_64-gcc   (the launcher offers this before a build)",
 }
 # The Python packages the asset tools import: the one list the doctor, the build recovery and an update read.
 PY_REQUIREMENTS = (("numpy", "numpy"), ("PIL", "Pillow"))
+# The build Python (tools/setup_build_venv.py): a venv inside the checkout that holds the asset tools' packages, so a fresh clone builds
+# without touching the system Python. build_python() is that venv's python once it exists, else the launcher's own.
+BUILD_VENV_SETUP = ROOT / "tools" / "setup_build_venv.py"
+
+
+def build_venv_python():
+    return ROOT / "tools" / "bin" / "build-venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
+def build_python():
+    venv = build_venv_python()
+    return str(venv) if venv.is_file() else sys.executable
 # Updates (the user, 2026-10-26): opt-in, a plain `git fetch` of main only, a badge, and an Update that never discards anything.
 UPDATE_URL = "https://github.com/JiltedValkyrie/dc-halo.git"
 UPDATE_BRANCH = "main"
@@ -766,7 +779,21 @@ def missing_build_deps(cfg):
         out.append(("ffmpeg", "FFmpeg"))
     if not mkdcdisc_found():
         out.append(("mkdcdisc", "mkdcdisc (disc image builder)"))
+    if os.name == "nt" and not mingw_gcc_found():
+        out.append(("mingw-gcc", "the host gcc (MinGW, used by the asset bake)"))
     return out
+
+
+def mingw_bin(cfg=None):
+    """The MinGW bin folder the bake puts first on PATH: MINGW_BIN from the config, else MSYS2's mingw64/bin."""
+    configured = (cfg or {}).get("MINGW_BIN") or load().get("MINGW_BIN")
+    if configured:
+        return Path(configured)
+    return Path(os.environ.get("MSYS2_ROOT") or "C:/msys64") / "mingw64" / "bin"
+
+
+def mingw_gcc_found(cfg=None):
+    return (mingw_bin(cfg) / "gcc.exe").is_file()
 
 
 def build_dep_fix(name):
@@ -785,6 +812,15 @@ def install_build_dep(name, cfg, ask=input, say=print):
             return False
         say(f"Installing {package} ...\n")
         return subprocess.call([sys.executable, "-m", "pip", "install", package]) == 0
+    if name == "mingw-gcc":
+        if not confirm("The asset bake needs the host gcc (MinGW). Install it with MSYS2's pacman (pacman -S --needed mingw-w64-x86_64-gcc)?", ask):
+            return False
+        try:
+            code = msys_bash("pacman -S --needed --noconfirm mingw-w64-x86_64-gcc", kos_env(cfg))
+        except ValueError as exc:
+            say(f"{exc}\n")
+            return False
+        return code == 0 and mingw_gcc_found(cfg)
     if name == "mkdcdisc":
         if not confirm("A build step needs mkdcdisc. Set it up now (clone and build)?", ask):
             return False
@@ -938,7 +974,39 @@ def new_requirements(before, run=subprocess.run):
 def kos_env(cfg):
     env = dict(os.environ)
     env.update({k: v for k, v in cfg.items() if v})
+    if not cfg.get("PYTHON") and build_venv_python().is_file():
+        env["PYTHON"] = str(build_venv_python())   # build-game.ps1 (Find-WindowsPython) and its child steps use the build Python too
     return env
+
+
+def build_env_ready():
+    """True when the build Python exists and imports every package the asset tools need."""
+    py = build_venv_python()
+    if not py.is_file():
+        return False
+    return all(subprocess.call([str(py), "-c", f"import {module}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0
+               for module, _package in PY_REQUIREMENTS)
+
+
+def prepare_build_env(cfg, ask=input, say=print, run_step=None):
+    """Before any long step, so a fresh checkout does not fail halfway: the build Python (tools/setup_build_venv.py: a venv in the checkout
+    with numpy, Pillow, numba) and the other tools a build needs (host gcc, FFmpeg, mkdcdisc), each one a visible question first.
+    Declining only means that step may fail later; nothing here blocks the build and nothing existing is changed."""
+    if not build_env_ready():
+        if confirm("The build needs Python packages (numpy, Pillow, numba). Set up a private build Python in tools/bin/build-venv for them "
+                   "(downloads with pip, leaves your system Python alone)?", ask):
+            say("Setting up the build Python ...\n")
+            argv = [sys.executable, str(BUILD_VENV_SETUP)]
+            if (run_step(argv) if run_step else subprocess.call(argv)) != 0:   # run_step: the window streams the output into its log
+                say("The build Python could not be set up (see above); the build will use the launcher's Python.\n")
+        else:
+            say("Not set up: the build uses the launcher's Python and may stop on a missing package.\n")
+    use_venv = build_env_ready()
+    for name, why in missing_build_deps(cfg):
+        if name.startswith("pip:") and use_venv:
+            continue   # the build Python has them; the launcher's own Python is not what builds
+        if install_build_dep(name, cfg, ask, say) is False:
+            say(f"Not installed: {why}. Fix by hand: {build_dep_fix(name)}\n")
 
 
 def build_problem(cfg):
@@ -979,7 +1047,7 @@ def build_steps(cfg):
     """[(label, argv)] of one build, in order. Emulator and GDemu write one image; GD-ROM then splits it into two discs.
     The GDemu image is byte for byte the Emulator image (same steps, same arguments, every map on it), so the game's single-image rule
     (src/disc_prompt.c disc_single_image) holds on it and it never asks for a disc."""
-    py = sys.executable
+    py = build_python()
     script = ROOT / "tools" / "build-game.ps1"
     steps = [("Prepare the Halo 2 map for Cortana", [py, str(ROOT / "tools" / "assets" / "h2_cortana.py"), "--prepare-map"]),
              ("Extract menu audio", [py, str(ROOT / "tools" / "extract-menu-audio.py")]),
@@ -1005,6 +1073,8 @@ def cmd_build(_):
     if problem:
         print(f"Cannot build yet. '{L} status' shows what is left; '{L} setup' sets the paths.", file=sys.stderr)
         sys.exit(problem)
+    if sys.stdin.isatty():
+        prepare_build_env(cfg, input, print)
     steps = build_steps(cfg)
     for n, (label, argv) in enumerate(steps, 1):
         print(f"\n== Build step {n} of {len(steps)}: {label} ==", flush=True)
@@ -1384,6 +1454,10 @@ def cmd_gui(_):
         def work():
             code = 1
             try:
+                say = lambda t: lines.put(("text", t))
+                prepare_build_env(c, ask_from_worker, say,
+                                  lambda argv: run_streaming([("Set up the build Python", argv)], kos_env(c), say,
+                                                             on_proc=lambda p: stop.update(proc=p), stopped=lambda: stop["on"]))
                 code = run_streaming(build_steps(c), kos_env(c), lambda t: lines.put(("text", t)),
                                      on_proc=lambda p: stop.update(proc=p), stopped=lambda: stop["on"],
                                      recover=make_recover(c, ask_from_worker, lambda t: lines.put(("text", t))))

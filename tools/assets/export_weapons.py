@@ -176,6 +176,27 @@ Version 9 (docs/ENEMY_BEHAVIOUR.md "Change colours, step 1"): header 144B = the 
   palette 8B (wpn_palette_t), MAX_PALETTE rows: weight u16 (x 65535), lower rgb888, upper rgb888. A change colour the actv sets is one row
       (weight 1, the actv's bounds: actors.c:2415-2437, its random pick between them); else the unit's permutations (objects.c:2977-3031: the
       first whose weight is at least the object's hash, then a random point between its bounds). Rows are shared by equal sequences.
+
+Version 11 (the blood an impact puts on a character, OpenCE items/projectiles.c :1578-1613 material responses, effects/effects.c :1706-1735
+the particle and decal parts): header 156B = the v10 144 bytes (HEADER_V10) + spatter_link_off,
+  spatter_off u32, spatter_count u16, pad u16. A v10 file is still read (src/weapon.c): it has no spatter, every accessor returns NULL.
+  spatter link, at spatter_link_off: one row per projectile record x body column, 2B a row: default_spatter u8, potential_spatter u8 (the
+      spatter record index of that material response's default / potential effe; NO_SPATTER 0xFF: none). Row = projectile index x 13 + column.
+      The 13 columns are the body materials the runtime produces (SPATTER_COLUMN_MATERIALS; src/weapon.c wpn_spatter_column, pinned equal by
+      tests/test_weapons.py): a hit on any other material makes no blood, so it has no column, no link and no record.
+  spatter 12B (wpn_spatter_row_t), deduplicated after quantising, at spatter_off, at most MAX_SPATTER (128) rows: tint565 u16 (the blood colour:
+      the rgb mean of the bounds of the particle entry with the largest max count among the non-white entries (white: all three means at least
+      0.98), ties: larger radius, RGB565; 0xFFFF when every entry is white; 0 when there is no particle entry), burst_count u8 (sum of the max
+      counts of the event particle entries with a max count of 1 or 2, capped at 2),
+      trail_count u8 (the largest max count among the entries above 2, the engineer trails and bits, capped at 12; 0 none),
+      decal_marker u8 (the first deca part's location marker: 0 incident, 1 negative incident, 2 gravity, 3 normal, 4 reflection; 0xFF none;
+      any other name 3), burst_radius, trail_radius, decal_radius u8 (wu in 1/100 steps: round(v x 100), a non-zero value at least 1; a value
+      past 255 = 2.55 wu raises ValueError, never a silent clamp), trail_speed u8 (1/20 wu/s, 255 = 12.75), trail_life, decal_reach u8 (1/50 s, 1/50 wu; 255 = 5.1), pad u8.
+      The sources: burst radius = the mean radius of the burst entries; trail radius, speed and life = the trail entry's mean radius, mean
+      velocity and the particle tag's lifespan mean; decal radius = the first deca tag's radius bounds mean x the part's radius modifier mean
+      (a zero mean counts as 1: effects/decals.c:1744-1747); decal reach = the first deca part's velocity upper bound (OpenCE decals.c:2305-2313).
+      Not kept (exporter data the engine never read, so no v11 file carries them): the deca count, the decal blend, the sound flag.
+      An effect gets a record when it has any particle entry or deca part; a body column whose default / potential effect has none gets NO_SPATTER.
 """
 import json
 import struct
@@ -189,13 +210,14 @@ import actor_kinds  # noqa: E402   (the campaign actor kind of a unit tag path: 
 
 ROOT = Path(__file__).resolve().parents[2]
 NONE = 0xFFFFFFFF
-VERSION = 10   # 2: six dialogue variants; 3: eight weapons, projectile + response tables, 12 first person slots;
+VERSION = 11   # 2: six dialogue variants; 3: eight weapons, projectile + response tables, 12 first person slots;
               # 4: difficulty rows, actor firing parameters, damage material modifiers, collision bodies;
               # 5: the player's melee block; 6: vehicle weapons, mounts, charge / super detonation sounds (this file's docstring);
               # 7: the actors' defense block (Defenses: the actr defensive block of the kinds the runtime models; header + defense_off, count);
               # 8: the actors' change colours and shader tints (Tints, appear rows; header + appear_off, tint_off, tint_count);
               # 9: the change colour palettes (pick rows per variant, palette rows; header + pick_off, palette_off, palette_count)
-              # 10: wpn_def_t + zoom_in_sound, zoom_out_sound (200 -> 208 bytes)
+              # 10: wpn_def_t + zoom_in_sound, zoom_out_sound (200 -> 208 bytes);
+              # 11: the spatter link and spatter blocks (the blood of each impact effect; this file's docstring)
 # WPN_* kind order (src/weapon.h): the four a10 weapons first, then the sniper, shotgun, rocket launcher and needler
 ORDER = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifle",
          "weapons\\plasma pistol\\plasma pistol", "weapons\\plasma rifle\\plasma rifle",
@@ -215,7 +237,7 @@ MAX_TRIGGERS = 48               # src/weapon.c table sizes (v6: + the vehicle we
 MAX_PROJECTILES = 32
 MAX_RESPONSES = 96
 
-HEADER = "<4s6H5I2H2I5I4HI2H3I2H3fI2H2I2H2I2H"   # v9: + pick_off, palette_off u32, palette_count u16, pad u16; v8: + appear_off, tint_off u32, tint_count u16, pad u16; v6: + vehicle_weapon_count, mount_count, vfire_off, mount_off, sound_off, vehicle_collision u16, pad u16, its damage min / lo / hi; v7: + defense_off u32, defense_count u16, pad u16
+HEADER_V10 = "<4s6H5I2H2I5I4HI2H3I2H3fI2H2I2H2I2H"   # v10 (144 B); v9: + pick_off, palette_off u32, palette_count u16, pad u16; v8: + appear_off, tint_off u32, tint_count u16, pad u16; v6: + vehicle_weapon_count, mount_count, vfire_off, mount_off, sound_off, vehicle_collision u16, pad u16, its damage min / lo / hi; v7: + defense_off u32, defense_count u16, pad u16
 WEAPON = "<I4sI4B4hhHHH5f4ff7IhH%dH%dI2I2B2x2fI2I" % (FP_COUNT, FP_COUNT)   # v10: + zoom_in_sound, zoom_out_sound u32; v6: zoom_levels u8, chamber_ticks u8, pad 2; the last u32 is charge_sound
 TRIGGER = "<I4f4h4f3f2H2B3H3fH2xI5fI3fB3x"
 EFFECT = "<7I2H"
@@ -248,6 +270,22 @@ MAX_TINTS = 4                   # src/weapon.h WPN_MAX_TINTS
 CCPICK = "<8B"                  # v9 wpn_ccpick_t
 PALETTE = "<H6B"                # v9 wpn_palette_t
 MAX_PALETTE = 64                # src/weapon.h WPN_MAX_PALETTE
+# v11 (the spatter blocks, after the palette; spatter_link_off, spatter_off u32, spatter_count u16, pad u16)
+HEADER = HEADER_V10 + "2I2H"
+SPATTER = "<H10B"               # wpn_spatter_row_t (12 B): tint565 u16; burst, trail, decal marker, burst / trail / decal radius, trail speed, trail life, decal reach u8 (quantised), pad u8
+SPATTER_LINK = "<2B"            # one per projectile x body column: default_spatter, potential_spatter (NO_SPATTER 0xFF none)
+NO_SPATTER = 0xFF
+MAX_SPATTER = 128               # src/weapon.c MAX_SPATTER: the largest shipped map (c40) has 84 records after the quantise + dedupe (13 body columns)
+# the body materials that get a blood column (gameplay.c actor_material and the player's MAT_CYBORG_*; OpenCE projectiles.c:1578 material responses)
+SPATTER_COLUMN_MATERIALS = (11, 12, 14, 15, 16, 19, 20, 21, 22, 24, 25, 26, 30)
+SPATTER_COLUMNS = len(SPATTER_COLUMN_MATERIALS)   # src/weapon.h WPN_SPATTER_COLUMNS
+NO_COLUMN = 0xFF
+SPATTER_COLUMN = [SPATTER_COLUMN_MATERIALS.index(m) if m in SPATTER_COLUMN_MATERIALS else NO_COLUMN for m in range(RESPONSES)]   # src/weapon.c wpn_spatter_column
+SPATTER_BURST_CAP, SPATTER_TRAIL_CAP = 2, 12   # the caps of the record fields (src/weapon.h WPN_SPATTER_BURST_MAX, WPN_SPATTER_TRAIL_MAX)
+RADIUS_STEP, SPEED_STEP, TIME_STEP, REACH_STEP = 100, 20, 50, 50   # u8 units: radii in 1/100 wu, trail speed in 1/20 wu/s, life in 1/50 s, decal reach in 1/50 wu (src/weapon.h)
+DECAL_MARKERS = ("incident", "negative incident", "gravity", "normal", "reflection")   # OpenCE projectiles.c:330-337 marker names
+DECAL_MARKER_UNKNOWN = 3        # a deca whose marker is not one of those names (also the blank marker)
+DECAL_MARKER_NONE = 0xFF        # no deca part
 CHANGE_COLORS = 4               # objects.h NUMBER_OF_OBJECT_CHANGE_COLORS
 TINT_INPUTS = {"recent shield damage": 1, "shield vitality": 2, "recent body damage": 3, "body vitality": 4}   # src/weapon.h WPN_TINT_IN_* (objects.c:2340-2353)
 TINT_MAPS = ("linear", "early", "very early", "late", "very late", "cosine")   # periodic_functions.c:175-183 transition functions (src/actor_tint.h)
@@ -273,7 +311,7 @@ AIM_STILL = 25                  # units/units.h _unit_weapon_class_animation_aim
 VEHICLE_AI_WEAPON_CANNOT_ROTATE = 1 << 8   # vehi `vehicle flags` (ai/actor_combat.c:178)
 UNIT_FIRES_FROM_CAMERA = 1 << 3            # unit flags (units/unit_definitions.h)
 UNIT_HAS_NO_AIMING = 1 << 10
-SIZES = {HEADER: 144, WEAPON: 208, TRIGGER: 128, EFFECT: 32, GRENADE: 76, VARIANT: 144, ITEM: 16, PROJECTILE: 200, RESPONSE: 60,
+SIZES = {HEADER_V10: 144, HEADER: 156, SPATTER: 12, SPATTER_LINK: 2, WEAPON: 208, TRIGGER: 128, EFFECT: 32, GRENADE: 76, VARIANT: 144, ITEM: 16, PROJECTILE: 200, RESPONSE: 60,
          DIFFICULTY: 320, AIFIRE: 192, DAMAGE: 144, PROJDMG: 4, BODY: 512, MELEE: 40, MELEE_MATERIALS: 132, MOUNT: 228, DEFENSE: 76,
          APPEAR: 16, TINT: 72, CCPICK: 8, PALETTE: 8}
 for fmt, size in SIZES.items():
@@ -360,6 +398,98 @@ def damage_values(dep):
     d = dep.tag.node
     lo, hi = pair(d["damage upper bound"])
     return float(d["damage lower bound"]), float(lo), float(hi)
+
+
+def bounds_mean(value):
+    lo, hi = pair(value)
+    return (float(lo) + float(hi)) / 2.0
+
+
+def particle_count(entry):
+    """The max count of a particle entry (its `count` upper bound)."""
+    return int(pair(entry["count"])[1])
+
+
+def spatter_entry_key(entry):
+    """The particle entry that gives the blood colour and the trail: largest max count, ties the larger radius (first wins a full tie)."""
+    return (particle_count(entry), bounds_mean(entry["radius"]))
+
+
+SPATTER_WHITE = 0.98   # a tint whose three means are all at least this is white (the tags' white is OpenCE's colour NULL, effects.c:1565)
+
+
+def spatter_tint_mean(entry):
+    """The mean rgb (0..1) of a particle entry's tint bounds (alpha dropped)."""
+    return tuple((float(a) + float(b)) / 2.0 for a, b in zip(entry["tint lower bound"][1:4], entry["tint upper bound"][1:4]))
+
+
+def spatter_tint565(entries):
+    """RGB565 of the blood colour: the rgb mean of the tint bounds of the particle entry with the largest max count among the NON-WHITE entries
+    (ties as spatter_entry_key: the first wins), so a white trail does not hide a coloured mist (a plasma pistol's yellow, a Grunt's blue). White
+    (0xFFFF) only when every entry is white; 0 when the effect has no particle entry (the engine then uses its default colour)."""
+    if not entries:
+        return 0
+    rgbs = [spatter_tint_mean(e) for e in entries]
+    coloured = [i for i in range(len(entries)) if min(rgbs[i]) < SPATTER_WHITE]
+    if not coloured:
+        return 0xFFFF
+    r, g, b = rgbs[max(coloured, key=lambda i: spatter_entry_key(entries[i]))]
+    return (round(min(max(r, 0.0), 1.0) * 31) << 11) | (round(min(max(g, 0.0), 1.0) * 63) << 5) | round(min(max(b, 0.0), 1.0) * 31)
+
+
+def spatter_u8(value, step, field="size"):
+    """One u8 of a non-negative size in 1/step units (src/weapon.c decodes it): a non-zero size keeps at least one unit, so it never vanishes.
+    A quantised value past 255 raises ValueError (the field and the value named): a silent clamp would shorten the effect without a sign."""
+    if value <= 0.0:
+        return 0
+    q = max(1, round(value * step))
+    if q > 255:
+        raise ValueError(f"spatter {field} = {value!r} quantises to {q} (step {step}): past the u8 limit of 255")
+    return q
+
+
+def spatter_record(dep):
+    """The wpn_spatter_row_t (SPATTER, 12 B) of a response's default / potential effe: the blood its particle entries and decal parts put on a
+    character (OpenCE effects/effects.c :1706-1735 spawns the parts; decals.c :2305-2313 the decal ray). Quantised here, before the dedupe, so
+    near-identical effects share a row. None when the effect has no particle entry and no decal part (the column then carries NO_SPATTER)."""
+    if not dep or dep.cls != "effe":
+        return None
+    node = dep.tag.node
+    locs = [loc["marker name"] for loc in node["locations"]]
+    entries, decals = [], []
+    for event in node["events"]:
+        entries.extend(event["particles"])
+        for part in event["parts"]:
+            t = part["type"]
+            if not t or t.tag is None:
+                continue
+            if t.cls == "deca":
+                decals.append(part)
+    if not entries and not decals:
+        return None
+    bursts = [e for e in entries if 0 < particle_count(e) <= 2]
+    trails = [e for e in entries if particle_count(e) > 2]
+    burst_count = min(SPATTER_BURST_CAP, sum(particle_count(e) for e in bursts))
+    burst_radius = sum(bounds_mean(e["radius"]) for e in bursts) / len(bursts) if bursts else 0.0
+    trail_count, trail_radius, trail_speed, trail_life = 0, 0.0, 0.0, 0.0
+    if trails:
+        trail = trails[max(range(len(trails)), key=lambda i: spatter_entry_key(trails[i]))]
+        trail_count = min(SPATTER_TRAIL_CAP, particle_count(trail))
+        trail_radius, trail_speed = bounds_mean(trail["radius"]), bounds_mean(trail["velocity"])
+        trail_life = bounds_mean(trail["particle type"].tag.node["lifespan"]) if trail["particle type"] else 0.0
+    marker, decal_radius, decal_reach = DECAL_MARKER_NONE, 0.0, 0.0
+    if decals:
+        first = decals[0]
+        name = locs[first["location"]] if 0 <= first["location"] < len(locs) else ""
+        marker = DECAL_MARKERS.index(name) if name in DECAL_MARKERS else DECAL_MARKER_UNKNOWN
+        tag = first["type"].tag.node
+        modifier = bounds_mean(first["radius modifier bounds"]) or 1.0   # effects/decals.c:1744-1747: a zero radius modifier is 1
+        decal_radius = bounds_mean(tag["radius"]) * modifier
+        decal_reach = float(pair(first["velocity bounds"])[1])
+    return struct.pack(SPATTER, spatter_tint565(entries), burst_count, trail_count, marker,
+                       spatter_u8(burst_radius, RADIUS_STEP, "burst radius"), spatter_u8(trail_radius, RADIUS_STEP, "trail radius"),
+                       spatter_u8(decal_radius, RADIUS_STEP, "decal radius"), spatter_u8(trail_speed, SPEED_STEP, "trail speed"),
+                       spatter_u8(trail_life, TIME_STEP, "trail life"), spatter_u8(decal_reach, REACH_STEP, "decal reach"), 0)
 
 
 def fp_slots(weap):
@@ -498,10 +628,23 @@ class Projectiles:
     def __init__(self):
         self.records, self.infos, self.responses = [], [], []
         self.by_tag, self.by_response = {}, {}
+        self.links, self.spatter, self.spatter_by = [], [], {}   # v11: per projectile x body column (default, potential) spatter index; the spatter records
         self.damage = Damages()
         self.damage_rows = []   # projdmg block: per projectile record, the damage indices of its impact / attached / area / super jpt!
         self.super_sounds = []  # v6 sounds block: per projectile record, the snd! of its `super detonation` effect (projectiles.c:1410)
         self.trigger_sounds = []   # v6 sounds block: per trigger record (in trigger block order), its `charging effect` snd!
+
+    def spatter_index(self, dep):
+        """Index of the effect's wpn_spatter_t record (v11), NO_SPATTER when it has none."""
+        packed = spatter_record(dep)
+        if packed is None:
+            return NO_SPATTER
+        if packed not in self.spatter_by:
+            if len(self.spatter) >= MAX_SPATTER:
+                raise ValueError(f"more than {MAX_SPATTER} spatter records (src/weapon.c MAX_SPATTER)")
+            self.spatter_by[packed] = len(self.spatter)
+            self.spatter.append(packed)
+        return self.spatter_by[packed]
 
     def response(self, r):
         low, high = pair(r["potential between"])
@@ -564,6 +707,13 @@ class Projectiles:
         responses += [self.zero_response()] * (RESPONSES - len(responses))
         if max(responses) > 255:
             raise ValueError("too many distinct material responses")
+        # v11 spatter links, one row per body column (SPATTER_COLUMN_MATERIALS) of this projectile: the default and potential effe of that
+        # material's response (the response records are shared between effects that differ only in their blood, so the link cannot index them)
+        effects = [(r["default effect"], r["potential effect"]) for r in p["projectile material response"]]
+        links = []
+        for m in SPATTER_COLUMN_MATERIALS:
+            d, q = effects[m] if m < len(effects) else (None, None)   # past the block: default_projectile_material_response, no effect
+            links.append((self.spatter_index(d), self.spatter_index(q)))
         record = struct.pack(PROJECTILE, dep.tag.index, int(p["projectile flags"]),
                              v0, vf, float(p["minimum velocity"]), float(p["maximum range"]), gravity, decel, decel_delta, float(whi),
                              float(p["guided angular velocity"]) / TICKS, float(p["collision radius"]),
@@ -574,6 +724,7 @@ class Projectiles:
                              rgb565(light) if light is not None else 0, enum(p, "detonation timer starts"), render, *responses)
         self.by_tag[dep.tag.index] = len(self.records)
         self.records.append(record)
+        self.links.extend(links)
         # area = the detonation effect's first damaging jpt!, super = the same for the super detonation (area_damage / effect_damage)
         slots = (self.damage.add(impact), self.damage.add(attached),
                  self.damage.add(effect_damage(p["effect"])), self.damage.add(effect_damage(p["super detonation"])))
@@ -1546,10 +1697,12 @@ def build(m):
     for what, n, limit in (("variants", len(variants), 64), ("items", len(items), 64), ("grenades", len(grenades), 4)):
         if n > limit:
             raise ValueError(f"{n} {what} (max {limit}, src/weapon.c)")
+    link_rows = [struct.pack(SPATTER_LINK, d, q) for d, q in reg.links]
     blocks = (weapons, triggers, grenades, variants, items, reg.records, reg.responses,
               [difficulty], aifire, reg.damage.records, reg.damage_rows, bodies.records, [*melees, melee_materials(m)],
               vfire, mounts, [struct.pack("<%dI" % len(reg.trigger_sounds), *reg.trigger_sounds),
-                              struct.pack("<%dI" % len(reg.super_sounds), *reg.super_sounds)], defenses.records, appear, tints.records, picks, palette.records)
+                              struct.pack("<%dI" % len(reg.super_sounds), *reg.super_sounds)], defenses.records, appear, tints.records, picks, palette.records,
+              link_rows, reg.spatter)
     off = struct.calcsize(HEADER)
     offs = []
     for block in blocks:
@@ -1557,16 +1710,20 @@ def build(m):
         off += sum(len(b) for b in block)
     assert len(aifire) == len(variants) == len(appear) == len(picks) and len(reg.damage_rows) == len(reg.records)
     assert len(reg.trigger_sounds) == len(triggers) and len(reg.super_sounds) == len(reg.records) and len(melees) == len(ORDER)
+    assert len(link_rows) == len(reg.records) * SPATTER_COLUMNS and len(reg.spatter) <= MAX_SPATTER
     out = struct.pack(HEADER, b"DCWP", VERSION, len(weapons), len(triggers), len(grenades), len(variants), len(items),
                       *offs[:5], len(reg.records), len(reg.responses), offs[5], offs[6],
                       offs[7], offs[8], offs[9], offs[10], offs[11], len(reg.damage.records), len(bodies.records), player_body, 0, offs[12],
                       len(vweapons), len(mounts), offs[13], offs[14], offs[15], vc_index if vc_index != NO_DAMAGE else NO_DEF, 0, *vc_values,
-                      offs[16], len(defenses.records), 0, offs[17], offs[18], len(tints.records), 0, offs[19], offs[20], len(palette.records), 0)
+                      offs[16], len(defenses.records), 0, offs[17], offs[18], len(tints.records), 0, offs[19], offs[20], len(palette.records), 0,
+                      offs[21], offs[22], len(reg.spatter), 0)
     out += b"".join(b"".join(block) for block in blocks)
     return out, dict(weapons=winfo, grenades=ginfo, variants=vinfo, items=iinfo, projectiles=reg.infos, ai_triggers=tinfo,
                      difficulty=dinfo, damage=reg.damage.infos, bodies=bodies.infos, player_body=player_body,
                      vehicle_weapons=vwinfo, mounts=minfo, defenses=defenses.infos, tints=tints.infos,
                      palette=[list(struct.unpack(PALETTE, r)) for r in palette.records],
+                     spatter=[list(struct.unpack(SPATTER, r)) for r in reg.spatter],
+                     spatter_links=[list(l) for l in reg.links],
                      vehicle_collision=dict(tag=idx(vc_dep), path=vc_dep.tag.path if vc_dep else None, damage=vc_index, values=vc_values))
 
 

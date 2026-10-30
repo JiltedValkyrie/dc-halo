@@ -121,7 +121,7 @@ graph and zero velocities. Bipeds: cyborg bounding radius 0.45 offset (-0.02,0,0
 5. DCN2 has rotation and translation only; the d40 bashed door's scale channel is dropped (one melee door).
 6. Node collision is refreshed only on ticks where a device's position changed (OpenCE relinks the same way).
 7. Script events apply at the next 30 Hz device tick (one tick later than OpenCE's hs_update -> objects_update order).
-8. Non-door machines get no collision (`doorcoll.pak` bakes `\doors\` models only); OpenCE collides every machine's coll
+8. Non-door machines get no collision (`doorcoll.pak` bakes the models of `convert_campaign.machine_collides`: a \doors\ folder, a tag name with "door" (since 2026-10-29: a50, d20, b40, c10 doors), the map's COLLIDING_MACHINES); OpenCE collides every machine's coll
    tag. a10's non-door machines are lights, displays, cryotubes, lifepod device (vehicles/scenery own the cryo bay floor).
 
 ## Design
@@ -138,7 +138,7 @@ graph and zero velocities. Bipeds: cyborg bounding radius 0.45 offset (-0.02,0,0
   `machine_flags` = placement machine flags byte (bit0 does_not_operate_automatically, bit1 one_sided, bit2
   never_appears_locked, bit3 opened_by_melee), `device_flags` = placement device flags (bit0 initially_open, bit1
   initially_off, bit2 changes_only_once, bit3 position_reversed, bit4 not_usable), `tag_flags` = `devi` flags (bit0 loops,
-  bit1 not interpolated). The old `flags` word stays (bit0 door collider = path has `\doors\`, bit1 = not machine bit0).
+  bit1 not interpolated). The old `flags` word stays (bit0 door collider = `convert_campaign.machine_collides`, see item 8 of the runtime notes, bit1 = not machine bit0).
   Python row: `DOOR_ROW = "<4I8f6I7fI5fI"` with a field-order comment; `GROUP_ROW = "<32sfI"`.
 - Initial state (fix): `position = groups[position_group].initial` if grouped else (bit0 ? 1.0 : 0.0); `power =
   groups[power_group].initial` if grouped else (bit1 ? 0.0 : 1.0). Delete the two flag overrides in `package()` and
