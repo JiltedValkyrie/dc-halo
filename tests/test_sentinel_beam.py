@@ -86,7 +86,7 @@ class Wiring(unittest.TestCase):
         self.assertEqual(self.level.count("sbm_clear(&sentinel_beams);"), 1)       # cleared with the effect pool of a new run
         call = self.level.index("PROFILE_JOB(FP_FX, FX_TIMED(2, draw_sentinel_beams()));")
         beacons = self.level.index("FX_TIMED(2, draw_loot_beacons()));")
-        self.assertTrue(beacons < call < beacons + 400, "drawn right after the loot beacons")
+        self.assertTrue(beacons - 600 < call < beacons, "drawn just before the loot beacons, ahead of the particle pool (draw_fx)")
 
     def test_tuning_untouched(self):
         sentinel = read("src/firefight_sentinel.h")
