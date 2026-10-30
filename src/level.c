@@ -95,6 +95,7 @@
 #include "seat_fire.h"   /* 9c_hog_passenger_fire: the player's own weapon in a vehicle seat (the seat rule, the aim clip, FIREFIGHT's unlimited ammo) */
 #include "devices.h"
 #include "objcoll.h"
+#include "dmgtarget.h"
 #include "scorch_probe.h"
 static int fx_scorch_on_structure(const float pos[3], const float into[3]);   /* 1: the scorch may land (BSP, not a hull, door panel or scenery: src/scorch_probe.h; below) */
 #include "vehcoll.h"
@@ -419,6 +420,8 @@ static struct { uint32_t tag; int volume; } voice_queue[32];
 static unsigned voice_read,voice_write;
 static int voice_started;
 static int controller_missing;
+typedef struct { int record, mag, mag_max, overheated; float heat; } vehicle_hud_t;
+static int vehicle_gun_hud(int vi, vehicle_hud_t *out);   /* the player's gunner seat: the vehicle weapon's HUD state (defined with the vehicle guns) */
 static int hud_trigger, hud_throw;   /* held fire / grenade controls for the HUD crosshair states (OpenCE unit control flags) */
 /* OpenCE aim (aim.c): zoom, aim assist target, look acceleration and autocenter state. docs/HUD.md */
 static int zoom_level = -1, aim_has;
@@ -426,6 +429,7 @@ static int zoom_prev = -1;   /* the zoom level the zoom sounds last saw (zoom_so
 static aim_target_t aim_cur;
 static aim_tracker_t aim_track;
 static float aim_yaw_accel, aim_pitch_held, aim_yaw_held, aim_autolevel_held;
+static uint64_t pause_lock_until_ms;   /* ui_widgets_disable_pause_game(30) after a revert / reset (main.c:1989, 2008, 2031, 2864; ui_widget.c:8213): START is ignored for 30 ticks */
 static uint32_t last_hit_serial;   /* gameplay.player.hit_serial already shown to the HUD; resynced on level entry */
 static int aim_mouse_last;         /* OpenCE halo_linux_mouse_aiming: the mouse moved after the look stick last did (sticky) */
 #define MOUSE_RADIANS_PER_PIXEL 0.0022f   /* OpenCE port/linux/src/xinput_sdl.c halo_linux_mouse_look, at look speed 5 */
@@ -5490,6 +5494,29 @@ static const uint8_t *anim_entry(uint32_t key, uint32_t *size, uint32_t *offset)
 
 #define GRAPH_KEY 0x80000000u
 #define MELEE_BLOB_MAX 1024u   /* a DCMC row is 40 to 184 B on b30; convert_anims.py bake_melee writes one row per weapon class, so a bigger blob is a bad bake */
+/* Scripted custom animations (hs custom_animation, a50's cell marines, Captain Keyes and the area 5 hunters; units.c unit_start_user_animation): the clips come from level specific antr
+ * tags (cinematicsnimations\...50), baked by convert_anims.py (CUSTOM_CLIP_SOURCES of the map module) as one extra DCN2 per base graph under CUSTOM_KEY | the base antr tag and appended
+ * to that graph in memory when it loads (anim_set_append: the base clips keep their indices). No row, another node count: nothing changes. */
+#define CUSTOM_KEY 0x90000000u
+static void custom_clips_merge(graph_t *g, uint32_t antr_tag) {
+    uint32_t xsize, xoff, bsize = 0, boff;
+    if (!anim_entry(CUSTOM_KEY | antr_tag, &xsize, &xoff) || xsize < 72 || xsize > 256 * 1024 || !anim_entry(GRAPH_KEY | antr_tag, &bsize, &boff)) return;
+    uint8_t *x = malloc(xsize);
+    anim_set_t e;
+    if (!x || !read_at(anim_pak, xoff, x, xsize) || anim_set_init(&e, x, xsize)) { free(x); return; }
+    const size_t total = anim_set_append_size(g->blob, bsize, x, xsize);
+    uint8_t *nb = total ? memalign(32, (total + 31) & ~(size_t)31) : NULL;
+    if (!nb || anim_set_append(g->blob, bsize, x, xsize, nb, total) || anim_set_init(&g->set, nb, total)) {
+        if (nb) { free(nb); anim_set_init(&g->set, g->blob, bsize); }
+        printf("Custom clips: graph %lu does not take its %u extra clips\n", (unsigned long)antr_tag, (unsigned)e.anim_count);
+        free(x);
+        return;
+    }
+    free(g->blob);
+    g->blob = nb;
+    free(x);
+}
+
 static graph_t *load_graph(uint32_t antr_tag) {
     for (int i = 0; i < graph_count; i++)
         if (graphs[i].tag == antr_tag)
@@ -5524,6 +5551,7 @@ static graph_t *load_graph(uint32_t antr_tag) {
         return NULL;
     }
     g->tag = antr_tag;
+    custom_clips_merge(g, antr_tag);
     /* M4: the DCDA row (the graph's unit damage table, tools/assets/convert_anims.py). Absent or malformed (anim_damage_init checks the
      * magic, the sizes and every clip against anim_count): has_damage stays 0 and the biped keeps the old death. The reader points into
      * the blob, so it stays resident (2.7 to 11.4 KB) until unload_models. */
@@ -18572,13 +18600,23 @@ static void draw_weapon_effects(void) {
                  (f.mag_capacity > 0 ? weapon.mag > 0 : weapon.age < 1.0f);
     f.trigger_held = hud_trigger;
     f.throw_held = hud_throw;
-    f.shield = campaign_mode ? (gameplay.player.shield > 100.0f ? 1.0f : gameplay.player.shield / 100.0f) : 1.0f;   /* the HUD bar stops at full: the over shield's extra is not drawn yet */
+    f.shield = campaign_mode ? gameplay.player.shield / 100.0f : 1.0f;   /* hud_unit.c :925-990: the over shield (up to 3.0) draws extra bars, one colour per full turn */
     f.health = campaign_mode ? gameplay.player.health / 100.0f : 1.0f;
     f.dead = campaign_mode && gameplay.player.dead;
     f.light_on = flashlight_meter(&flash);   /* hud_unit.c:879: the aux meter shows once integrated_light_power == 1 */
-    f.shield_charging =campaign_mode && !gameplay.player.dead && gameplay.player.hurt_delay <= 0.0f && gameplay.player.shield < 100.0f;
+    f.shield_charging =campaign_mode && !gameplay.player.dead && ((gameplay.player.hurt_delay <= 0.0f && gameplay.player.shield < 100.0f) || gameplay.player.over_charging);   /* damage.c :2044-2062 sets the charging bit on every over charge tick too */
     f.grenades = campaign_mode ? (gameplay.player.grenade_type ? gameplay.player.plasma_grenades : gameplay.player.grenades) : 0;   /* the selected type's count */
     f.grenade_type = campaign_mode ? gameplay.player.grenade_type : 0;
+    vehicle_hud_t vh;
+    const int gunning = campaign_mode && player_vehicle >= 0 && !player_seat_fire && vehicle_gun_hud(player_vehicle, &vh);
+    if (gunning) {   /* hud_weapon.c :1913-2090: a gunner seat shows the vehicle weapon's HUD (reticle, heat or ammo), a driver or passenger seat none */
+        f.veh_weapon = vh.record + 1; f.mag = vh.mag; f.mag_capacity = vh.mag_max; f.reserve = 0; f.heat = vh.heat; f.overheated = vh.overheated; f.age = 0.0f;
+        f.can_fire = !vh.overheated; f.reloading = 0; f.trigger_held = hud_trigger;
+    }
+    f.seat_no_crosshair = !gunning && campaign_mode && campaign_armed && player_vehicle >= 0 && !player_seat_fire;   /* the Chief carries weapons (campaign_armed): the empty-handed crosshair is only for the cryo tutorial. Not wired: the gunner seat's vehicle weapon HUD (reticle, heat) */
+    f.grenades_total = campaign_mode ? gameplay.player.grenades + gameplay.player.plasma_grenades : 0;
+    f.grenade_hidden = f.weapon_kind < 0 || (player_vehicle >= 0 && !player_seat_fire) || f.reloading ||
+                       (weapon_def((unsigned)f.weapon_kind)->flags & WPN_FLAG_PREVENTS_GRENADES);   /* hud_weapon.c:581 + weapons.c:803: no weapon, the sword, a reload, a driver / gunner seat */
     f.zoom_level = zoom_level;
     f.motion_sensor = campaign_mode;
     memcpy(f.eye, cam, sizeof(f.eye)); memcpy(f.right, right_axis, sizeof(f.right));
@@ -18586,21 +18624,43 @@ static void draw_weapon_effects(void) {
     f.yaw = yaw;
     f.focal = focal;
     if (campaign_mode) {   /* motion sensor units: the actors' body centres, enemies and friends */
-        static float unit_pos[GP_MAX_ACTORS][3];
-        static uint8_t unit_flag[GP_MAX_ACTORS];
+        static float unit_pos[HUD_SENSOR_UNITS][3];
+        static uint8_t unit_flag[HUD_SENSOR_UNITS];
         for (int i = 0; i < GP_MAX_ACTORS; i++) {
             const gameplay_actor_t *a = &gameplay.actors[i];
             unit_flag[i] = 0;
             if (!a->occupied || a->state == GP_DEAD) continue;
             unit_pos[i][0] = a->pos[0]; unit_pos[i][1] = a->pos[1]; unit_pos[i][2] = a->pos[2] + a->height * 0.5f;
-            /* interface/motion_sensor.c:901 (the unit blip type): game_team_is_enemy(unit->object.owner_team_index, the local player's team) picks the enemy blip */
+            /* interface/motion_sensor.c:901 (the unit blip type): game_team_is_enemy(unit->object.owner_team_index, the local player's team) picks the enemy blip.
+             * should_draw_object :1019: the unit counts as active while its primary trigger is down; the AI's trigger is held through a burst (actor_combat.c :2133-2233).
+             * Not modelled: a thrown grenade (grenade_throw_state) makes a unit active in OpenCE too. */
             unit_flag[i] = HUD_UNIT_VALID | (faction_hostile_to_player(a->faction) ? HUD_UNIT_ENEMY : 0) |
-                           (a->state == GP_ATTACK ? HUD_UNIT_FIRING : 0);
+                           (a->fire.state == AIF_BURSTING ? HUD_UNIT_FIRING : 0);
         }
-        f.unit_count = GP_MAX_ACTORS; f.unit_pos = unit_pos; f.unit_flags = unit_flag;
+        int units = GP_MAX_ACTORS;
+        /* motion_sensor.c :387 scans every unit, vehicles included (a vehicle is a unit): blip_type_get :829-897 colours it by the team of its gunner, else its driver,
+         * else yellow (an empty vehicle). Departures: a rider kept by a spawn id with no actor slot (VEHICLE_RESERVED_SLOT) counts as a friend, and an empty "c_dropship"
+         * (red in OpenCE) is yellow; the unit blip size (tag blip_type) is not exported, every blip is medium. */
+        for (int i = 0; i < VEHICLE_MAX; i++, units++) {
+            const vehicle_t *v = &vehicles.v[i];
+            unit_flag[units] = 0;
+            if (!v->created || (v->flags & VEH_F_DEAD)) continue;   /* should_track_object :935: a dead object is not tracked */
+            vehicle_bounding_centre(&vehicle_defs, v, unit_pos[units]);
+            int seat = v->gunner > 0 ? v->gunner : v->driver > 0 ? v->driver : 0;   /* 0 player or empty, else an actor slot + 1 */
+            int hostile = seat > 0 && seat <= GP_MAX_ACTORS && gameplay.actors[seat - 1].occupied && faction_hostile_to_player(gameplay.actors[seat - 1].faction);
+            unit_flag[units] = HUD_UNIT_VALID | (hostile ? HUD_UNIT_ENEMY : 0);
+        }
+        /* The local player's own unit is scanned too (game_engine_draw_object_in_motion_sensor is TRUE in the campaign): blip_type_get :849 gives it the self colour. */
+        unit_flag[units] = 0;
+        if (!gameplay.player.dead) {
+            memcpy(unit_pos[units], cam, sizeof(unit_pos[units]));
+            unit_flag[units] = HUD_UNIT_VALID | HUD_UNIT_SELF | ((hud_trigger || hud_throw) ? HUD_UNIT_FIRING : 0);
+        }
+        units++;
+        f.unit_count = units; f.unit_pos = unit_pos; f.unit_flags = unit_flag;
         if (gameplay.player.hit_serial != last_hit_serial) {   /* player_effects.c:1282: the damage arrows */
             last_hit_serial = gameplay.player.hit_serial;
-            if (!firefight_mode) hud_game_hit(f.ticks, gameplay.player.hit_source, cam, right_axis, fwd_axis, up_axis);   /* OUTPOST FIREFIGHT draws its own (firefight_hits_draw): never two sets */
+            if (!firefight_mode && !gameplay.player.hit_ownerless) hud_game_hit(f.ticks, gameplay.player.hit_source, cam, right_axis, fwd_axis, up_axis);   /* OUTPOST FIREFIGHT draws its own (firefight_hits_draw): never two sets */
         }
         /* hud_update_nav_point_local_player (hud_nav_points.c:975): flag nav points to the cutscene flag position plus the script's z
          * offset; hud_get_nav_point_render_type (:639) is occluded when a line-of-sight test from the head hits anything. The hit test
@@ -20559,7 +20619,7 @@ static void render_world(void) {
             if(frame && !frame->title_serial) scene_title_serial=0;   /* cinematic_start clears the frame: a new scene counts its titles from 0 again */
             if(frame && frame->title_serial!=scene_title_serial) {
                 scene_title_serial=frame->title_serial;
-                if(frame->title_string>=0) hud_game_screen(CAMP_SCREEN_TITLE,(int)frame->title_string,frame->title_value,now);
+                if(frame->title_string>=0) hud_game_title((int)frame->title_string,frame->title_value,frame->title_layout[6]!=0.0f ? frame->title_layout : NULL,now);
             }
             hud_game_scene_title(now);
         }
@@ -21311,6 +21371,7 @@ static void carrier_burst_reset(void);
 static int restore_checkpoint(void) {
     if(!checkpoint_valid || campaign_restore(&campaign,&checkpoint.script)<0) return -1;
     carrier_burst_reset();   /* forms queued by a burst of the lost timeline */
+    dmgt_load(map_file("campaign/targets.bin"));   /* the damage targets (d40's detectors) start whole again: their state is not in the snapshot (src/dmgtarget.h) */
     ug_latched = 0;   /* UNDERGROUND (dd_frame): a revert may put the player outside the cave; inside an ENTER volume the next frame latches again */
     /* main.c:967 main_revert_map / :957 main_reset_map / :976 main_skip_cinematic clear saving_map, and a request from the lost timeline means nothing in the restored one: its script is saved at the
      * point AFTER the game_save call (campaign_ack advances the pc first), so a stale request would fire a second "Checkpoint..." at the revert's first safe moment with nobody asking for it. */
@@ -22341,8 +22402,55 @@ static int actor_seat_animate(int slot, gameplay_actor_t *a, const model_t *m) {
     return 0;
 }
 
+/* hs custom_animation on a unit (units.c unit_start_user_animation / unit_scripting_stop_custom_animation): the clip plays once and holds its last frame until the script stops it
+ * (a50: the jailed marines sit in their cells until the rescue). custom_spawn[id] is kept by SPAWN ROW (a unit the script animates may not be resident yet): low byte the clip name's
+ * index + 1 (campaign/customanim.bin), bit 8 interpolate in. The clip is found by name in the actor's own graph; a graph without it (another model) keeps its normal pose. Death and a stop
+ * end it. Not in a checkpoint: a reverted level plays it again only when the script runs it again. */
+#define CUSTOM_NAMES_MAX 16
+static char custom_names[CUSTOM_NAMES_MAX][32];
+static unsigned custom_name_count;
+static uint16_t custom_spawn[CAMPAIGN_MAX_SPAWNS];
+static struct { uint32_t id; uint16_t idx; uint8_t on; } actor_custom[GP_MAX_ACTORS];
+static void custom_anim_load(const char *path) {
+    custom_name_count = 0;
+    memset(custom_spawn, 0, sizeof(custom_spawn));
+    memset(actor_custom, 0, sizeof(actor_custom));
+    FILE *f = fopen(path, "rb");
+    if (!f) return;
+    uint32_t head[2];
+    if (fread(head, 4, 2, f) == 2 && !memcmp(head, "DCCN", 4) && head[1] <= CUSTOM_NAMES_MAX && fread(custom_names, 32, head[1], f) == head[1]) custom_name_count = head[1];
+    fclose(f);
+    for (unsigned k = 0; k < custom_name_count; k++) custom_names[k][31] = 0;
+}
+static void custom_anim_event(const campaign_event_t *e) {
+    for (uint32_t id = 0; id < campaign.spawn_count && id < CAMPAIGN_MAX_SPAWNS; id++)
+        if (campaign_spawn_matches(&campaign.spawns[id], e->arg))
+            custom_spawn[id] = e->aux ? (uint16_t)((((uint32_t)e->value & 0xffu) + 1u) | ((uint32_t)e->value & 0x100u)) : 0u;
+}
+static int actor_custom_animate(int slot, gameplay_actor_t *a, const model_t *m, unsigned delta) {
+    if (a->id >= CAMPAIGN_MAX_SPAWNS || !custom_spawn[a->id]) { actor_custom[slot].on = 0; return 0; }
+    if (a->state == GP_DEAD) { custom_spawn[a->id] = 0; actor_custom[slot].on = 0; return 0; }
+    gameplay_animator_t *an = &a->anim;
+    const anim_set_t *set = &m->graph->set;
+    const unsigned idx = (custom_spawn[a->id] & 0xffu) - 1u;
+    if (!actor_custom[slot].on || actor_custom[slot].id != a->id || actor_custom[slot].idx != idx) {
+        const int clip = idx < custom_name_count ? anim_find(set, custom_names[idx]) : -1;
+        if (clip < 0) { actor_custom[slot].on = 0; return 0; }
+        animator_start(an, clip, 0, (custom_spawn[a->id] & 0x100u) ? STATE_BLEND_TICKS : 0);
+        actor_custom[slot].on = 1; actor_custom[slot].id = a->id; actor_custom[slot].idx = (uint16_t)idx;
+        return 1;
+    }
+    if (an->blend.count && delta) {
+        const unsigned index = (unsigned)an->blend.index + delta;
+        if (index >= an->blend.count) { an->blend.count = 0; an->blend.index = 0; } else an->blend.index = (uint8_t)index;
+    }
+    animator_advance_base(set, &an->base, delta);
+    return 1;
+}
+
 static void actor_animate(int slot, gameplay_actor_t *a, const model_t *m, unsigned delta) {
     if ((a->ai_flags & GP_AI_SEATED) && actor_seat_animate(slot, a, m)) return;
+    if (actor_custom_animate(slot, a, m, delta)) return;
     int idle, move;
     actor_locomotion(a, m, &idle, &move);
     int locomotion = a->moving > 0 && move >= 0 ? move : idle;   /* WP7: the throttle (gameplay.c a->moving), not a->state: a shot sets GP_ATTACK while the legs keep walking (bipeds.c:3607-3634) */
@@ -26138,11 +26246,26 @@ static void drop_weapon(unsigned kind,int loaded,int reserve,float age,const flo
     gameplay_spawn_weapon_pickup(&gameplay,0x20000000u|(drop_serial++&0xfffffffu),0,kind,(unsigned)(reserve<0?0:reserve),(unsigned)(loaded<0?0:loaded),q>255?255:q,pos);
 }
 
+/* interface/hud.c :610-690 hud_show_action_response, the default case: the weapon in hand is depleted (a magazine weapon with nothing loaded or left, or a spent battery: weapon_state_is_depleted,
+ * :217) and another carried weapon is not -> the state message remind_to_switch_weapons with that weapon (argument 0). Not in a driver / gunner seat; it ranks below every action result. */
+static void update_weapon_remind(void) {
+    if(!campaign_armed || gameplay.player.dead || swap_slot>=0 || player_vehicle>=0 || vehicle_offer.result>=VEH_ACT_ENTER_VEHICLE || control_offer>=0 || (firefight_mode && ff_term.offer)) return;
+    if(!((weapon_mag_capacity(&weapon)>0 && weapon.mag==0 && weapon.reserve==0) || weapon.age>=1.0f)) return;
+    for(unsigned i=1;i<WPN_TYPES;i++) {
+        const unsigned k=(weapon.kind+i)%WPN_TYPES;
+        if(!weapon_has(&weapon,k)) continue;
+        const weapon_slot_t *s=&weapon.slots[k];
+        if((weapon_def(k)->rounds_loaded_maximum>0 && s->mag==0 && s->reserve==0) || s->age>=1.0f) continue;
+        hud_game_remind_prompt(weapon_def(k)->pickup_message);
+        return;
+    }
+}
+
 static void update_weapon_swap(const float feet[3]) {
     hud_game_swap_prompt(-1);
     swap_slot=-1;
     if(vehicle_offer.result>=VEH_ACT_ENTER_VEHICLE || control_offer>=0 || (firefight_mode && ff_term.offer)) { reload_hold=0;return; }   /* (the BUY TERMINAL's offer too) player_set_action_result: enter_vehicle (8), touch_device (10) and flip_vehicle (11, G / V2) outrank swap_for_weapon (6) */
-    if(!campaign_armed || gameplay.player.dead || weapon_count(&weapon)<2) { reload_hold=0;return; }
+    if(!campaign_armed || gameplay.player.dead || weapon_count(&weapon)<1) { reload_hold=0;return; }   /* one weapon is enough for the battery swap (weapon_can_swap) */
     gameplay_collected_t c;
     int slot=gameplay_nearest_weapon(&gameplay,feet,SWAP_REACH,&c,&combat_world);
     if(slot<0) { reload_hold=0;return; }
@@ -26154,7 +26277,7 @@ static void update_weapon_swap(const float feet[3]) {
     swap_latched=1;
     gameplay_remove_pickup(&gameplay,slot);   /* first: the dropped weapon needs a pickup slot */
     unsigned dk;int dl,dr;float da;
-    int r=weapon_drop_current(&weapon,&dk,&dl,&dr,&da);
+    int r=weapon_count(&weapon)<2 ? weapon_drop_last(&weapon,&dk,&dl,&dr,&da) : weapon_drop_current(&weapon,&dk,&dl,&dr,&da);
     if(r==1) drop_weapon(dk,dl,dr,da,feet);
     take_weapon_pickup(&c);
     hud_game_item(weapon_def(kind)->pickup_message,0,(int)(timer_ms_gettime64()*30/1000));
@@ -26880,6 +27003,7 @@ static int vehicle_slot_of_name(uint32_t name) {
 static int vehicle_campaign_query(void *user, uint32_t kind, uint32_t name, uint32_t code, float point[3]) {
     (void)user;
     int vi = vehicle_slot_of_name(name);
+    if (kind == CAMP_VQ_HEALTH && dmgt_has(name)) return dmgt_health_milli(name);   /* d40's damage detectors (src/dmgtarget.h) */
     if (kind == CAMP_VQ_HEALTH) {   /* unit_scripting_get_health (units/unit_scripting_commands.c:171): -1 no object, 0 once dead, else the body vitality (thousandths) */
         if (vi < 0 || !vehicles.v[vi].created) return -1;
         if (vehicles.v[vi].flags & VEH_F_DEAD) return 0;
@@ -27036,13 +27160,26 @@ static void vehicle_pilot_die(int vi) {
 
 /* CE fidelity F (docs/VEHICLES.md "Banshee combat and damage"): the vehicle table in the combat world (gameplay.h gameplay_vehicle_ops_t; vehicle ids = table slots) and the
  * AI pilot's view of the level (vehicle.h vehicle_fighter_ops_t: ai.bin command lists and firing positions, the actors' targets, the sight ray). */
+/* The combat world's vehicle ids VEHICLE_MAX .. are the damage targets (src/dmgtarget.h: d40's invisible damage detectors), after the vehicle table. */
 static int vc_ray(void *user, const float from[3], const float dir[3], float max_dist, float radius, int skip, float *dist, float normal[3]) {
     (void)user;
-    return vehicle_ready ? vehicle_hull_ray(&vehicles, &vehicle_defs, from, dir, max_dist, radius, skip, dist, normal) : -1;
+    const int id = vehicle_ready ? vehicle_hull_ray(&vehicles, &vehicle_defs, from, dir, max_dist, radius, skip, dist, normal) : -1;
+    float td, tn[3];
+    const int ti = dmgt_count() ? dmgt_ray(from, dir, id >= 0 ? *dist : max_dist, radius, &td, tn) : -1;
+    if (ti < 0) return id;
+    *dist = td; memcpy(normal, tn, sizeof(tn));
+    return VEHICLE_MAX + ti;
 }
 static int vc_info(void *user, int vi, gameplay_vehicle_info_t *out) {
     (void)user;
-    if (!vehicle_ready || vi < 0 || vi >= VEHICLE_MAX || !vehicle_hittable(&vehicle_defs, &vehicles.v[vi])) return 0;
+    if (vi >= VEHICLE_MAX) {   /* a damage target: a covenant biped's collision model, 125 body vitality, no shield */
+        const int ti = vi - VEHICLE_MAX;
+        if (ti >= dmgt_count() || !(dmgt_max_body(ti) > 0.0f)) return 0;
+        memset(out, 0, sizeof(*out));
+        out->max_body = dmgt_max_body(ti); out->body_mult = 1.0f; out->material = 0xFFFF; out->faction = GP_COVENANT; out->driver = -1;
+        return 1;
+    }
+    if (!vehicle_ready || vi < 0 || !vehicle_hittable(&vehicle_defs, &vehicles.v[vi])) return 0;
     const vehicle_t *v = &vehicles.v[vi];
     const dcvh_type_t *t = &vehicle_defs.types[v->type];
     const int driver = vehicle_driver_actor(v);
@@ -27081,7 +27218,11 @@ static int fx_scorch_on_structure(const float pos[3], const float into[3]) {
     frame_profile_enter(&frame_profile, job, timer_us_gettime64());
     return scorch_on_structure(w.fraction, device, object);
 }
-static int vc_damage(void *user, int vi, float fraction) { (void)user; return vehicle_ready ? vehicle_damage(&vehicles, &vehicle_defs, vi, fraction) : 0; }
+static int vc_damage(void *user, int vi, float fraction) {
+    (void)user;
+    if (vi >= VEHICLE_MAX) return dmgt_damage(vi - VEHICLE_MAX, fraction);
+    return vehicle_ready ? vehicle_damage(&vehicles, &vehicle_defs, vi, fraction) : 0;
+}
 /* 53 VF1: the death blast of a vehicle whose body was just depleted (objects/damage.c object_deplete_body :549 -> the collision model's body depleted effect -> effects.c :1739
  * the effect's damage part; sfx/vehfx.bin, src/vehfx.h): the Ghost, Wraith and Banshee only (the Warthog and the Scorpion have a maximum body vitality of 0 and no effect). */
 static int vc_death(void *user, int vi, gameplay_vehicle_blast_t *out) {
@@ -27101,8 +27242,12 @@ static int vc_seat_of(void *user, int slot) {   /* slot -1: the player (his shot
     if (slot == -1) return player_vehicle >= 0 && player_vehicle < VEHICLE_MAX ? player_vehicle : -1;
     return slot >= 0 && slot < GP_MAX_ACTORS && actor_vehicle[slot] ? actor_vehicle[slot] - 1 : -1;
 }
-static float vc_distance(void *user, int vi, const float point[3]) { (void)user; return vehicle_ready ? vehicle_hull_distance(&vehicles, &vehicle_defs, vi, point) : -1.0f; }
-static const gameplay_vehicle_ops_t vehicle_combat_ops = { vc_ray, vc_info, vc_damage, vc_seat_of, vc_distance, VEHICLE_MAX, vc_death };
+static float vc_distance(void *user, int vi, const float point[3]) {
+    (void)user;
+    if (vi >= VEHICLE_MAX) return dmgt_distance(vi - VEHICLE_MAX, point);
+    return vehicle_ready ? vehicle_hull_distance(&vehicles, &vehicle_defs, vi, point) : -1.0f;
+}
+static const gameplay_vehicle_ops_t vehicle_combat_ops = { vc_ray, vc_info, vc_damage, vc_seat_of, vc_distance, VEHICLE_MAX + DMGT_MAX, vc_death };
 
 static int vf_atom(void *user, int list, int index, vehicle_fly_atom_t *out) {
     (void)user;
@@ -27273,6 +27418,20 @@ static int vehicle_gun_angles(int vi, const vehicle_pose_t *vp, float *yaw, floa
     memcpy(f.origin, vp->origin, 12);
     memcpy(f.r, vp->r, sizeof(f.r));
     vehweapon_local_angles(&f, vehicle_gun[vi].aim, yaw, pitch);
+    return 1;
+}
+
+/* hud_weapon.c :1913-2090: the HUD of the weapon a player works from a gunner seat (the vehicle's gun: units.c :5570 the vehicle copies its gunner's trigger). 0: not a gunner seat or no gun. */
+static int vehicle_gun_hud(int vi, vehicle_hud_t *out) {
+    if (vi < 0 || vi >= VEHICLE_MAX || !wpn_mount_count()) return 0;
+    const vehicle_t *v = &vehicles.v[vi];
+    const wpn_mount_t *m = vehicle_mount(v);
+    const wpn_def_t *d = m ? weapon_def_any(m->weapon) : NULL;
+    if (!v->created || v->gunner != 0 || !d) return 0;
+    const vehweapon_t *w = &vehicle_gun[vi];
+    const int fresh = w->serial == v->serial && w->kind == m->weapon;   /* a gun nobody used yet: loaded and cold */
+    out->record = m->weapon; out->mag_max = d->rounds_loaded_maximum; out->mag = fresh ? w->rounds : d->rounds_loaded_maximum;
+    out->heat = fresh ? w->heat : 0.0f; out->overheated = fresh ? w->overheated : 0;
     return 1;
 }
 
@@ -28133,6 +28292,8 @@ static int campaign_events(float dt) {
         }
         if(e.type==CAMP_VEHICLE) vehicle_script_event(&e);
         if(e.type==CAMP_ALLEGIANCE) script_allegiance(e.arg,e.aux,e.value!=0.0f);
+        if(e.type==CAMP_ANIM) custom_anim_event(&e);   /* custom_animation / unit_stop_custom_animation */
+        if(e.type==CAMP_TARGET) dmgt_set_damageable(e.arg,e.aux!=0);   /* object_can_take_damage / object_cannot_take_damage of a damage target */
         if(e.type==CAMP_LOST) { map_lost=1;autosave_cancel(&autosave);death_timer_start(&death_clock,gameplay.tick); }   /* a lost map writes no checkpoint in its 92 ticks (a50: the revert would otherwise restore a thread already past game_lost); main_lost_map: lost_map TRUE, the loss timer from now */
         if(e.type==CAMP_OBJECT) {
             apply_scripted_objects();
@@ -28348,7 +28509,7 @@ full_start:
     if (wide_note) { wide_note=0;loading_show("768x480 not used","Does not fit this map: 640x480");thd_sleep(2500); }   /* long enough to read */
 reload_scene:   /* level_resident_revert comes back here: the PVR, the video options, the HUD fonts and sprites and everything the load keeps are as they were */
     fall_speed=campaign_mode?player_fall:0;grounded=campaign_mode?player_grounded:0;
-    controls_state_reset(&cstate);previous_start=1;campaign_ui_previous=CONTROLS_UI_ALL;
+    controls_state_reset(&cstate);previous_start=1;campaign_ui_previous=CONTROLS_UI_ALL;pause_lock_until_ms=timer_ms_gettime64()+1000;
     zoom_level=-1;zoom_prev=-1;aim_has=0;aim_tracker_reset(&aim_track);aim_yaw_accel=aim_pitch_held=aim_yaw_held=aim_autolevel_held=0;aim_mouse_last=0;hud_game_reset();flashlight_reset(&flash);flash_last_ms=flash_aim_next_ms=0;flash_aim.hit=0;last_hit_serial=gameplay.player.hit_serial;
     if (load_assets_chief2(name) < 0) {
         if (resident_reload) { resident_why = "the quick retry could not load the level"; goto resident_fallback; }   /* the full load tries: it is what a death did before */
@@ -28699,7 +28860,7 @@ resident_fallback:
             previous_start = cin.start;
             if (firefight_mode && pause_menu && pause_draw) {   /* FIREFIGHT: START's tap (firefight_chat_input: a hold may be the chat wheel) opens the overlay, never resident_pause (OpenCE's multiplayer pause, player_control.c:606-621) */
                 if (ff_start_tap && walk_mode && code_progress != 10) { if (ff_term_menu.open) fft_close(&ff_term_menu); else firefight_overlay_start(); }   /* START closes the terminal's menu first */
-            } else if (start_edge && walk_mode && code_progress != 10) {
+            } else if (start_edge && walk_mode && code_progress != 10 && timer_ms_gettime64() >= pause_lock_until_ms) {
                 if(pause_menu && pause_draw) {
                     int action=resident_pause();
                     if(action==3) { if(level_resident_ok(video)) goto resident_revert;paused=5;break; }
@@ -28758,7 +28919,7 @@ resident_fallback:
                     if(fp_ready) fp_message(&fp,FP_MSG_MELEE);
                     ff_tp_action_start(FF_TP_ACT_MELEE);   /* TP2: the third person melee clip on the same tick (cosmetic, OpenCE bipeds.c:4373) */
                 }
-                if(((co.pressed>>ACT_GRENADE)&1) && (gameplay.player.grenades || gameplay.player.plasma_grenades) && gthrow_begin(&player_throw,gameplay.tick)) {
+                if(((co.pressed>>ACT_GRENADE)&1) && (gameplay.player.grenades || gameplay.player.plasma_grenades) && !(campaign_armed && (weapon.reload_t>0 || (weapon_def((unsigned)weapon.kind)->flags & WPN_FLAG_PREVENTS_GRENADES))) && gthrow_begin(&player_throw,gameplay.tick)) {   /* units.c :4516 + weapons.c :803 weapon_prevents_grenade_throwing: the sword and a reload refuse the throw */
                     /* units.c:4482-4596 unit_throw_grenade_begin: the throw starts (the first person throw animation, unzoom, the matg throwing effect at the thrower); the grenade leaves at the key frame below */
                     unsigned thrown_type=gameplay.player.grenade_type&1u;
                     if(!(thrown_type ? gameplay.player.plasma_grenades : gameplay.player.grenades)) thrown_type^=1u;   /* the selected type is out: the other one is thrown (gameplay_throw_grenade) */
@@ -29188,6 +29349,7 @@ after_input:
             control_offer_update();          /* ... and a control (touch_device) outranks the seat */
             if(firefight_mode) firefight_terminal_offer(feet);   /* ... and the BUY TERMINAL outranks both (FIREFIGHT has no control) */
             update_weapon_swap(feet);
+            update_weapon_remind();
             /* main.c:2169 main_lost_map_private / main_death_timer_expired: 92 GAME ticks after the death (gameplay.tick, started by player_died
              * on the death tick, never real seconds) the game state reverts: status 5 restores the checkpoint, or resets the map when none
              * was saved (level_campaign), never a no-op. A pause extends it (advance 0; the modal pause never ticks the game anyway). */
@@ -30505,6 +30667,8 @@ begin_map:
         campaign_body_placeholder_reserve();   /* and the Chief's body's, freed right before player_body_load */
         campaign_dynamic_enable(&campaign);   /* a package with a carrier and an infection form: spare rows for the forms a carrier bursts into */
         if(door_collision_load(map_file("campaign/doorcoll.pak"))==0) door_features_load(map_file("campaign/doorfeat.pak"));   /* doorcoll missing: doors fall back to their whole bounds */
+        dmgt_load(map_file("campaign/targets.bin"));   /* missing: no damage targets (every map but d40) */
+        custom_anim_load(map_file("campaign/customanim.bin"));   /* missing: no scripted custom animations */
         if(objcoll_load(map_file("campaign/objcoll.pak"))==0) objcoll_load_features(map_file("campaign/objfeat.pak"));
         /* objcoll.pak missing: scenery is walk-through, as before. objfeat.pak (the parts' OpenCE collision features, the OpenCE mover's props) missing or stale: the mover is declined at the BSP load (the old mover and objcoll_trace keep the props) */
         bipmove_set_objects(objcoll_features_loaded() || door_feat_count ? level_objects_gather : NULL,NULL);   /* after objcoll_load_features (it registers objcoll_gather alone) */

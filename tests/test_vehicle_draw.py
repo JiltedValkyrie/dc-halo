@@ -119,7 +119,10 @@ static float devices_trace(const devices_t *d, const float a[3], const float b[3
 #define MOUSE_RADIANS_PER_PIXEL 0.0022f
 #define VEHICLE_SEAT_EYE 0.30f        /* level.c: the same values, asserted by WiringSourceRules.test_driver_mode_wiring */
 #define VEHICLE_OFFER_RADIUS 10.0f
-typedef struct { uint8_t ok; uint16_t node; int16_t idle, enter, exit; anim_mat_t local; } vehicle_seat_draw_t;
+typedef struct { uint8_t ok; uint16_t node; int16_t idle, enter, exit; uint32_t enter_snd, exit_snd; anim_mat_t local; } vehicle_seat_draw_t;   /* level.c: the seat clips' sound tags (#4) */
+static void world_sound(const float pos[3], uint32_t sound, int volume) { (void)pos; (void)sound; (void)volume; }
+static int dmgt_has(uint32_t name) { (void)name; return 0; }   /* src/dmgtarget.h: d40's damage detectors, none in the harness */
+static int dmgt_health_milli(uint32_t name) { (void)name; return 1000; }
 static vehicle_seat_draw_t vehicle_seat_draw[VEHICLE_TYPES_MAX][VEHICLE_SEATS_DRAWN];
 static int player_vehicle = -1, player_seat = -1, player_body = -1;
 static vehicle_marker_t vehicle_seat_marker[VEHICLE_TYPES_MAX][VEHICLE_MAX_SEATS], vehicle_cam_marker[VEHICLE_TYPES_MAX][VEHICLE_MAX_SEATS];

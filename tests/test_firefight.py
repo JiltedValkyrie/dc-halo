@@ -377,7 +377,7 @@ class FirefightPins(unittest.TestCase):
         level = read("src/level.c")
         victory = level[level.index("    if (events & FF_EV_VICTORY) {"):][:400]
         self.assertIn("firefight_mission_clear();", victory)
-        record = level[level.index("static void firefight_record_run(void) {"):][:1800]
+        record = level[level.index("static void firefight_record_run(void) {"):][:5000]   # the run record grew (armour earned, the mission record): window widened
         self.assertIn("firefight_mission_record();", record)
         for needle in ("ff.mission = -1;",
                        "custom FIREFIGHT has no contract identity",

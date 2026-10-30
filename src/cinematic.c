@@ -401,7 +401,9 @@ static int validate_event(const event_t *e) {
     if (e->op == OP_LOD && (e->arg >= 65536 || e->aux < 1 || e->aux > 2)) return 0;
     if (e->op == OP_HIDE && (e->arg >= 65536 || e->aux != 1)) return 0;
     if (e->op == OP_HERO && (e->arg >= 65536 || e->aux < 1 || e->aux > 2)) return 0;
-    if (e->op == OP_TITLE && (e->arg >= 65536 || e->aux >= 8192)) return 0;
+    if (e->op == OP_TITLE && (e->arg >= 65536 || e->aux >= 8192 ||
+                              (e->value[6] != 0.0f && (e->value[6] != 1.0f || !(e->value[0] >= 0 && e->value[0] <= 640) || !(e->value[1] >= 0 && e->value[1] <= 480) || (e->value[2] != 0.0f && e->value[2] != 1.0f) ||
+                                                       !(e->value[3] >= 0 && e->value[3] <= 600) || !(e->value[4] >= 0 && e->value[4] <= 600) || !(e->value[5] >= 0 && e->value[5] <= 16777215.0f))))) return 0;
     if (e->op == OP_OFFSET && (e->arg >= 65536 || e->aux != 1 || e->value[0] < -100 || e->value[0] > 100 ||
                                e->value[1] < -100 || e->value[1] > 100 || e->value[2] < -100 || e->value[2] > 100 ||
                                e->value[3] < -3.2f || e->value[3] > 3.2f)) return 0;
@@ -695,6 +697,7 @@ static int apply(const event_t *e) {
         break;
     case OP_TITLE:
         frame.title_string = (int32_t)e->arg; frame.title_value = e->aux; frame.title_serial++;
+        memcpy(frame.title_layout, e->value, sizeof(frame.title_layout));
         break;
     case OP_HERO:
         actor = find_actor(e->arg);
@@ -852,7 +855,7 @@ int cinematic_start(unsigned scene) {
     frame.bsp = scenes[scene].bsp & CINEMATIC_SCENE_BSP;
     frame.duration = (float)scenes[scene].ticks / 30.0f;
     frame.title = a10 && scene < 3 ? titles[scene] : "";
-    frame.title_string = -1; frame.title_value = 0;
+    frame.title_string = -1; frame.title_value = 0; memset(frame.title_layout, 0, sizeof(frame.title_layout));
     next_event = scenes[scene].first; end_event = next_event + scenes[scene].count;
     if (a10 && scene == 0) {
         for (uint32_t i = next_event; i < end_event; ++i)

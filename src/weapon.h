@@ -32,6 +32,7 @@ enum { WFP_RELOAD_EMPTY, WFP_RELOAD_FULL, WFP_OVERHEATED, WFP_READY, WFP_PUT_AWA
 enum { WPN_ITEM_HEALTH, WPN_ITEM_SHIELD, WPN_ITEM_GRENADE, WPN_ITEM_WEAPON, WPN_ITEM_AMMO, WPN_ITEM_POWERUP };
 enum { WPN_TRIGGER_IDLE, WPN_TRIGGER_CHARGING, WPN_TRIGGER_CHARGED, WPN_TRIGGER_LOCKED };
 #define WPN_FLAG_PREVENTS_MELEE (1u << 9)                /* weapon flags (weapons.c:821 weapon_prevents_melee_attack) */
+#define WPN_FLAG_PREVENTS_GRENADES (1u << 6)               /* weapons.c:803 weapon_prevents_grenade_throwing (the sword) */
 #define WPN_FLAG_CANNOT_FIRE_AT_MAXIMUM_AGE (1u << 11)
 #define WPN_TRIGGER_RANDOM_EFFECTS (1u << 1)              /* trigger flags (weapon_definitions.h:49) */
 #define WPN_TRIGGER_PARTIAL_AMMUNITION (1u << 2)
@@ -546,6 +547,7 @@ int weapon_take(weapon_t *w, unsigned kind, int loaded, int reserve, float age);
 /* Remove the weapon in hand (units.c:7743 unit_drop_selected_weapon): the other becomes current. 1 = a fireable weapon to drop
  * with these values, 0 = its battery is spent, so it is deleted (units.c:7760), -1 = it is the only weapon: nothing happens. */
 int weapon_drop_current(weapon_t *w, unsigned *kind, int *loaded, int *reserve, float *age);
+int weapon_drop_last(weapon_t *w, unsigned *kind, int *loaded, int *reserve, float *age);   /* the ONLY weapon, for a same-kind fresher-battery swap (players.c :4321-4362) */
 void weapon_refill(weapon_t *w);                                    /* every carried weapon full: god mode, debug */
 unsigned weapon_give(weapon_t *w, unsigned kind, unsigned rounds);
 unsigned weapon_give_raw(weapon_t *w, unsigned kind, unsigned loaded, unsigned reserved);   /* the starting profile only: rounds written raw, no cap (players.c:4547 create_weapon) */

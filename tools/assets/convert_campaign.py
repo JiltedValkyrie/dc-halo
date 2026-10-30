@@ -41,7 +41,7 @@ PRED = {n: i for i, n in enumerate(("const", "global", "volume", "bsp", "living"
 WEAPON_KINDS = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifle", "weapons\\plasma pistol\\plasma pistol", "weapons\\plasma rifle\\plasma rifle", "weapons\\sniper rifle\\sniper rifle", "weapons\\shotgun\\shotgun", "weapons\\rocket launcher\\rocket launcher", "weapons\\needler\\needler")   # WPN_* order (src/weapon.h, export_weapons.py ORDER)
 EVENT = {n: i for i, n in enumerate(("movie", "spawn", "erase", "checkpoint", "objective", "equipment",
                                    "teleport", "door", "dialogue", "win", "bsp", "tutorial", "kill", "music",
-                                   "rumble_set", "rumble_start", "rumble_stop", "nav_on", "nav_off", "effect", "actor", "help", "object", "ai", "conversation", "screen", "shake", "player", "camera", "wake", "choreo", "vehicle", "allegiance", "hud_timer", "lost"))}   # allegiance: CAMP_ALLEGIANCE (lane B, wave 2); hud_timer: CAMP_HUD_TIMER (d40)
+                                   "rumble_set", "rumble_start", "rumble_stop", "nav_on", "nav_off", "effect", "actor", "help", "object", "ai", "conversation", "screen", "shake", "player", "camera", "wake", "choreo", "vehicle", "allegiance", "hud_timer", "lost", "target", "anim"))}   # allegiance: CAMP_ALLEGIANCE (lane B, wave 2); hud_timer: CAMP_HUD_TIMER (d40)
 PLAYER_AUX = {"input": 0, "hud_show": 1, "hud_blink": 2, "max": 3, "current": 4, "invert_pitch": 5, "rumble": 6, "damage": 7, "facing": 8, "suspended": 9}   # src/campaign.h CAMP_PLAYER_*
 HUD_PIECES = {"crosshair": 0, "health": 1, "shield": 2, "motion_sensor": 3}                                         # CAMP_HUD_*
 VEH_OPS = {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 10,                                 # src/campaign.h CAMP_VEH_* (P-B5)
@@ -324,6 +324,20 @@ def device_sound_distances(source, rows):
 
 
 DEVFX_DIST_MAGIC = b"DDST"
+BLIP_SIZES = {"medium": 0, "small": 1, "large": 2}   # hud_blip_type (motion_sensor.c :128-130): index into scale[] {0, -0.75, 1.0}
+
+
+def blips_blob(source):
+    """campaign/blips.bin: 'DCBL' | n u32 | n x {model tag u32, blip size u32}: the `motion sensor blip size` (unit definition blip_type, motion_sensor.c :1139-1170) of every biped and
+    vehicle of the map whose size is not medium, keyed by the unit's model tag (what the actors and vehicle types of the runtime carry). None when every unit is medium."""
+    out = {}
+    for t in source.tags:
+        if t.cls not in ("bipd", "vehi"): continue
+        size = BLIP_SIZES.get(str(t.node["motion sensor blip size"]), 0)
+        model = t.node["model"]
+        if size and model: out[model.tag.index] = max(out.get(model.tag.index, 0), size)
+    if not out: return None
+    return b"DCBL" + struct.pack("<I", len(out)) + b"".join(struct.pack("<II", k, out[k]) for k in sorted(out))
 
 
 def devfx_blob(rows, source=None):
@@ -533,6 +547,21 @@ class Compiler:
         if init == NONE or init not in self.nodes:
             raise MapSkip(f"{self.owner}: effect global {row['name']} has no initial value at {at}")
         return self.nodes[init]["data"] & 0xffff
+
+    def effect_global_values(self, index, at):
+        """The effect tags an effect global can hold: its initial value and the constant of every `(set <global> <value>)` (d40's $current_explosion: set to $explosion_medium_no /
+        $explosion_large_no). A set whose value is not constant is a MapSkip."""
+        values = {int(self.initial_scenario[index]) & 0xffff}
+        for n in self.nodes.values():
+            if n["flags"] & 1 or n.get("child", NONE) == NONE or n["child"] not in self.nodes:
+                continue
+            child = self.nodes[n["child"]]
+            if child.get("text") != "set" or child.get("next", NONE) not in self.nodes: continue
+            target = self.nodes[child["next"]]
+            if target["data"] & 0xffff != index or target.get("next", NONE) not in self.nodes: continue
+            try: values.add(int(self.constant(target["next"])) & 0xffff)
+            except ValueError: raise MapSkip(f"{self.owner}: effect global {index} is set to a non-constant at {at}")
+        return sorted(values)
 
     def set_globals(self):
         """Indices of the globals some script `set`s (cached)."""
@@ -780,6 +809,37 @@ class Compiler:
     def veh_event(self, op, name, arg=0, value=0.0):
         """CAMP_VEHICLE: aux = op | the vehicle's object name << 8 (src/campaign.h)."""
         self.event("vehicle", arg, VEH_OPS[op] | name << 8, value)
+
+    def custom_anim(self, name, args, datum):
+        """hs custom_animation <unit> <graph> "<clip>" <interpolate> / custom_animation_list (ai_actors <ref>) ... / unit_stop_custom_animation <unit> (units.c unit_start_user_animation,
+        unit_scripting_stop_custom_animation) on a named biped of the module (NAMED_BIPEDS, free actors) or the units of an ai reference: CAMP_ANIM, value = the clip's index in the
+        module's CUSTOM_CLIPS (campaign/customanim.bin; convert_anims.py bakes the clips under CUSTOM_CLIP_SOURCES) | 256 when the animation interpolates in. True when compiled."""
+        unit = args[0]
+        node = self.nodes[unit]
+        if name == "custom_animation_list":
+            owner, owner_args, _ = self.parse(unit)
+            if owner != "ai_actors": return False
+            ref = self.nodes[owner_args[0]]["data"]
+        elif self.named_biped(unit) is not None:
+            ref = CAMP_AI_NAMED | self.named_biped(unit)
+        else:
+            return False
+        if name == "unit_stop_custom_animation":
+            self.event("anim", ref, 0, 0.0)
+            return True
+        clips = [c.lower() for c in getattr(self.map, "CUSTOM_CLIPS", ())]
+        text = (self.nodes[args[2]].get("text") or "").lower()
+        if text not in clips: return False
+        self.event("anim", ref, 1, float(clips.index(text) | (256 if self.constant(args[3]) != 0 else 0)))
+        return True
+
+    def damage_target(self, datum):
+        """The object name index of a scenario object leaf the map module lists in DAMAGE_TARGETS (campaign/targets.bin, src/dmgtarget.h), else None."""
+        node = self.nodes[datum]
+        if not node["flags"] & 1 or node["flags"] & 4: return None
+        index = node["data"] & 0xffff
+        rows = self.inv.get("object names", [])
+        return index if index < len(rows) and rows[index].get("name") in getattr(self.map, "DAMAGE_TARGETS", ()) else None
 
     def named_biped(self, datum):
         """The object name index of a scenario object name leaf that is one of the module's named bipeds, else None."""
@@ -1208,12 +1268,10 @@ class Compiler:
                     self.token("obj_health", biped_index)
             elif self.sim_vehicle(args[0]) is not None:
                 self.token("obj_health", self.sim_vehicle(args[0]))
-            elif self.nodes[args[0]]["flags"] & 1 and not self.nodes[args[0]]["flags"] & 4 and self.inv.get("object names", [{}] * 0)[self.nodes[args[0]]["data"] & 0xffff]["name"] in getattr(self.map, "UNTRACKED_HEALTH_ALIVE", ()):
-                # DREAMCAST DEPARTURE (d40 enc5_1 manifold detectors, `invisible damage detector` bipeds): the port keeps no health for a scenario object that is no actor, so the
-                # skipped predicate read constant 0 and `(<= (unit_get_health detector) 0.1)` destroyed all four manifolds the moment enc5_1 began (fire, explosions, destroyed_count 4).
-                # OpenCE unit_scripting_get_health (unit_scripting_commands.c:171) reads the object's vitality: an undamaged object reads 1.0, so 1.0 is what is answered until the
-                # port can damage such an object; the manifolds are then never blown up (they stay as the puzzle starts), instead of all of them at once.
-                self.token("const", value=1.0)
+            elif self.damage_target(args[0]) is not None:
+                # d40 enc5_1: the `invisible damage detector` bipeds are damage targets (campaign/targets.bin, src/dmgtarget.h): the level answers with their body vitality
+                # (CAMP_VQ_HEALTH, -1 none, 0 depleted, thousandths), as it does for a simulated vehicle
+                self.token("obj_health", self.damage_target(args[0]))
             else:
                 raise ValueError(f"{self.owner}: unit_get_health of an object the runtime does not track (not the player, a NAMED_BIPEDS biped or a SIMULATED_VEHICLES vehicle) at {datum}")
         elif name == "unit_get_total_grenade_count":
@@ -1978,6 +2036,9 @@ class Compiler:
         elif name in ACTOR_AUX:
             # damage.c:758, units.c:2268, unit_scripting_commands.c:103 on (ai_actors <ai reference>). Only ai references are used by a10;
             # any other object list would be a silent miss, so it is rejected. Health is absolute, shield must be zero.
+            if name in ("object_cannot_take_damage", "object_can_take_damage") and self.damage_target(args[0]) is not None:
+                self.event("target", self.damage_target(args[0]), int(name == "object_can_take_damage"))   # a d40 damage detector (src/dmgtarget.h)
+                return
             target,target_args,_=self.parse(args[0])
             if target!="ai_actors": raise ValueError(f"{self.owner}: {name} on a non-ai object list at {datum}")
             value=0.0
@@ -2008,12 +2069,35 @@ class Compiler:
         elif name == "effect_new":
             # hs_library_external.c:717 effect_new_unattached_from_markers at a cutscene flag. The effect's own sound and its damaging
             # jpt! cutoff radius (the fireball size) are resolved here; the port draws one explosion and plays the sound.
-            tag=self.effect_tag(args[0], datum); flag=self.nodes[args[1]]["data"] & 0xffff
+            flag=self.nodes[args[1]]["data"] & 0xffff
+            node = self.nodes[args[0]]
+            gindex = node["data"] & 0xffff
+            row = self.inv["globals"][gindex] if node["flags"] & 4 and gindex < len(self.inv.get("globals", [])) else None
+            if row is not None and row["type"] == "effect" and gindex in self.set_globals() and gindex in self.gslot_map:
+                # an effect global a script sets (d40 $current_explosion, enc5_1_explosions): the effect is the global's value at run time, one of the constants it is set to. A branch
+                # per candidate compares the global with the tag index (effect globals hold the tag index as their value) and makes that effect at the flag
+                tags = self.effect_global_values(gindex, datum)
+                jumps = []
+                for k, tag in enumerate(tags):
+                    sound, radius = self.effect_info(tag)
+                    if k < len(tags) - 1:
+                        start = len(self.pred); self.token("global", self.gslot_map[gindex]); self.token("const", value=float(tag)); self.token("=")
+                        branch = self.emit("branch", start, 3)
+                        self.event("effect", flag, sound, radius)
+                        jumps.append(self.emit("jump"))
+                        self.code[branch][3] = len(self.code)
+                    else:
+                        self.event("effect", flag, sound, radius)
+                for jump in jumps: self.code[jump][1] = len(self.code)
+                return
+            tag=self.effect_tag(args[0], datum)
             sound,radius=self.effect_info(tag)
             self.event("effect",flag,sound,radius)
         elif name == "begin_random":
             self.begin_random(datum, args)
         elif name in ("objects_attach", "custom_animation") and self.placed_body_call(name, args, datum):
+            pass
+        elif name in ("custom_animation", "custom_animation_list", "unit_stop_custom_animation") and self.custom_anim(name, args, datum):
             pass
         elif name in getattr(self.map, "UNPORTED_STAGING", {}):
             raise MapSkip(f"{self.owner}: {name}: {self.map.UNPORTED_STAGING[name]} at {datum}")   # A2: a staging op the module explains (not a generic 'unsupported')
@@ -2306,6 +2390,13 @@ def write_devfx(source, blob):
     elif target.exists(): target.unlink()
 
 
+def write_blips(source, blob):
+    """blips.bin beside the package (the unit blip sizes, DCBL); a map whose units are all medium keeps no (stale) file."""
+    target = source / "blips.bin"
+    if blob: target.write_bytes(blob)
+    elif target.exists(): target.unlink()
+
+
 def write_controls(source, blob):
     """controls.bin beside the package; a map without controls keeps no (stale) file."""
     target = source / "controls.bin"
@@ -2364,6 +2455,49 @@ def control_rows(pack, inv, scn, next_object_id, bsp_of, stats):
 def write_bodies(source, blob, owned):
     """bodies.bin beside the package; only a map with PLACED_DEAD_OBJECTS owns one (a10 and the Alpha maps keep no file, and a stale one is removed)."""
     target = source / "bodies.bin"
+    if blob: target.write_bytes(blob)
+    elif target.exists(): target.unlink()
+
+
+def build_targets(pack, scn, inv, module):
+    """campaign/targets.bin bytes (src/dmgtarget.h) for a map module with DAMAGE_TARGETS (object names of scenario bipeds), else None. One row per name: the biped placement's position, the
+    radius of the biped tag's bounding sphere (OpenCE keeps one around the origin offset), the collision model's maximum body vitality (objects/damage.c: the object's body)."""
+    names = getattr(module, "DAMAGE_TARGETS", ())
+    if not names: return None
+    index_of = {row["name"]: i for i, row in enumerate(inv["object names"])}
+    rows = []
+    for name in names:
+        index = index_of[name]
+        placement = next(b for b in inv["bipeds"] if b["name"] == index)
+        entry = scn["biped palette"][placement["type"]]["name"]
+        biped = pack.node(entry.id)
+        collision = pack.node(pack.dep(biped, "collision model"))
+        offset = biped["bounding offset"]
+        pos = [placement["position"][k] + float(offset[k]) for k in range(3)]
+        if index >= MAX_OBJECTS: raise ValueError(f"{module.NAME}: damage target {name} beyond the object table")
+        rows.append(struct.pack("<I3fffII", index, *pos, float(biped["bounding radius"]), float(collision["maximum body vitality"]), 0, 0))
+    if len(rows) > 16: raise ValueError(f"{module.NAME}: {len(rows)} damage targets, the runtime holds 16 (src/dmgtarget.h DMGT_MAX)")
+    return b"DCDT" + struct.pack("<II", 1, len(rows)) + b"".join(rows)
+
+
+def build_custom_names(module):
+    """campaign/customanim.bin ('DCCN' | count | count x 32 clip names, the module's CUSTOM_CLIPS) or None: level.c custom_anim_load; the clips themselves are convert_anims.py's CUSTOM_KEY blocks."""
+    names = getattr(module, "CUSTOM_CLIPS", ())
+    if not names: return None
+    if len(names) > 16 or any(len(n.encode("latin-1")) >= 32 for n in names): raise ValueError(f"{module.NAME}: CUSTOM_CLIPS holds at most 16 names under 32 bytes (level.c CUSTOM_NAMES_MAX)")
+    return b"DCCN" + struct.pack("<I", len(names)) + b"".join(n.encode("latin-1").ljust(32, b"\0") for n in names)
+
+
+def write_custom_names(source, blob):
+    """customanim.bin beside the package; only a map with CUSTOM_CLIPS owns one (a stale one is removed)."""
+    target = source / "customanim.bin"
+    if blob: target.write_bytes(blob)
+    elif target.exists(): target.unlink()
+
+
+def write_targets(source, blob):
+    """targets.bin beside the package; only a map with DAMAGE_TARGETS owns one (a stale one is removed)."""
+    target = source / "targets.bin"
     if blob: target.write_bytes(blob)
     elif target.exists(): target.unlink()
 
@@ -2703,6 +2837,7 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
     if compiler.track_overflow and not dry_run:
         raise ValueError(f"{module.NAME}: {compiler.track_overflow} tracks past the runtime table of {MAX_TRACKS}")
     if not dry_run: target.write_bytes(package)
+    targets = build_targets(pack, scn, inv, module)
     bodies, body_notes = build_bodies(directory, pack, scn, inv, bsp_files, compiler, dry_run) if getattr(module, "PLACED_DEAD_OBJECTS", False) else (None, [])
     audit = {
         "format": 1, "scope": module.SCOPE,
@@ -2734,12 +2869,13 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
     objects, ai_rows, camera_rows = object_table(pack, inv, scn, bool(getattr(module, "PLACED_DEAD_OBJECTS", False)), getattr(module, "START_PLACED_OBJECTS", ())), convert_ai.ai_table(inv, spawn_lists), camera_table(inv)
     controls = control_blob(control_table)
     devfx = devfx_blob(stats["devfx"], ht.load_map(directory.name))
+    blips = blips_blob(ht.load_map(directory.name))
     profiles = profile_blob(inv)
     if report is not None:   # the bytes that a real run writes, for the golden compare of tests/test_campaign_split.py (no file is touched)
         report.update(compiler=compiler, audit=audit, counts=[len(s) for s in parts],
                       files={f"{module.NAME}.dccp": package, "objects.bin": objects, "ai.bin": ai_rows, "cameras.bin": camera_rows,
                              "runtime_audit.json": (json.dumps(audit, indent=2)+"\n").encode("ascii"),
-                             **({"controls.bin": controls} if controls else {}), **({"devfx.bin": devfx} if devfx else {}), **({"bodies.bin": bodies} if bodies else {}), "profiles.bin": profiles})
+                             **({"controls.bin": controls} if controls else {}), **({"devfx.bin": devfx} if devfx else {}), **({"blips.bin": blips} if blips else {}), **({"bodies.bin": bodies} if bodies else {}), "profiles.bin": profiles})
     if not dry_run:
         (source / "runtime_audit.json").write_text(json.dumps(audit, indent=2)+"\n")
         (source / "objects.bin").write_bytes(objects)
@@ -2749,6 +2885,8 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
         write_devfx(source, devfx)
         write_profiles(source, profiles)
         write_bodies(source, bodies, getattr(module, "PLACED_DEAD_OBJECTS", False))
+        write_targets(source, targets)
+        write_custom_names(source, build_custom_names(module))
     pack.stream.close()
     return target, [len(s) for s in parts], len(compiler.audit)
 
@@ -2845,6 +2983,7 @@ def alpha_package(directory, name):
     target.write_bytes(pack_package(parts, groups, 0))
     write_controls(source, control_blob(control_table))
     write_devfx(source, devfx_blob(stats["devfx"], ht.load_map(directory.name)))
+    write_blips(source, blips_blob(ht.load_map(directory.name)))
     pack.stream.close()
     return target, [len(s) for s in parts]
 

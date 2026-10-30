@@ -867,6 +867,22 @@ int weapon_drop_current(weapon_t *w, unsigned *kind, int *loaded, int *reserve, 
     return fireable;
 }
 
+/* players.c :4321-4362 + units.c:1941: a unit with ONE weapon may swap it for the same kind with a fresher battery; the held weapon is dropped whole (the swap then takes the
+ * pickup, weapon_take puts it in hand). Returns what weapon_drop_current returns (1 drop it, 0 a spent battery is deleted), -1 unless exactly one weapon is carried. */
+int weapon_drop_last(weapon_t *w, unsigned *kind, int *loaded, int *reserve, float *age) {
+    if (weapon_count(w) != 1) return -1;
+    store_slot(w);
+    unsigned dropped = w->kind;
+    const weapon_slot_t *s = &w->slots[dropped];
+    if (kind) *kind = dropped;
+    if (loaded) *loaded = s->mag;
+    if (reserve) *reserve = s->reserve;
+    if (age) *age = s->age;
+    int fireable = s->age < 1.0f;
+    w->slots[dropped].owned = 0;
+    return fireable;
+}
+
 void weapon_refill(weapon_t *w) {
     for (unsigned k = 0; k < WPN_TYPES; k++) {
         weapon_slot_t *s = &w->slots[k];

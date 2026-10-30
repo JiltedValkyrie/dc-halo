@@ -300,6 +300,9 @@ static void pickups_and_grenades(void) {
 /* Powerups (OpenCE players.c :4398 player_handle_powerup_equipment, damage.c :531 object_double_charge_shield, :2043-2075, units.c :5621-5670, actor_perception.c :4181) */
 static void powerups(void) {
     gameplay_init(&game, 1, 1);
+    /* player_effects.c :1282: ownerless damage (a fall, a script) shows no damage arrow */
+    { uint32_t serial = game.player.hit_serial; gameplay_damage_player(&game, 1.0f, NULL);
+      CHECK(game.player.hit_serial == serial + 1 && game.player.hit_ownerless, "ownerless damage is flagged"); gameplay_init(&game, 1, 1); }
     gameplay_collected_t got;
     /* the over shield: refused above 100 %, otherwise the over charge climbs to 300 % in 60 ticks and then decays 0.074 % a tick */
     game.player.shield = 100.0f;

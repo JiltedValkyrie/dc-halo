@@ -57,6 +57,15 @@ NAMED_BIPEDS = {
 # 2026-10-30 flow audit: a50 is one of the two retail maps with a game_lost (script game_lost_script: Captain Keyes dies -> the level is lost, hs.c:10273 main_lost_map_evaluate).
 # The wait on his health was already compiled (convert_campaign.py object_health) but the game_lost itself was skipped because only d40 opted in. camera_set_dead stays skipped.
 GAME_LOST = True
+# 2026-10-30 hs custom_animation (units.c unit_start_user_animation): the jailed marines sit in their cells (a50cellsit, the celebrate clips when they are freed) and Captain Keyes sits
+# (a50keyessit). The clips are in level specific antr tags (cinematics, animations, ... a50): convert_anims.py bakes them as one extra DCN2 per base graph (CUSTOM_CLIP_SOURCES, CUSTOM_KEY)
+# and src/level.c appends them to the graph; CUSTOM_CLIPS is the name table of campaign/customanim.bin that the CAMP_ANIM events index. NOT done: the area 5 energy lift (the hunters'
+# a50energylift has no usable data in the retail antr; the lift marines and chief_lift are no actors of the port).
+CUSTOM_CLIPS = ("A50CellSit", "A50CellCelebrate01", "A50CellCelebrate02", "A50KeyesSit")
+CUSTOM_CLIP_SOURCES = {
+    "characters\\marine\\marine": ("cinematics\\animations\\marines\\level_specific\\a50\\a50", ("A50CellSit", "A50CellCelebrate01", "A50CellCelebrate02")),
+    "characters\\captain\\captain": ("cinematics\\animations\\captain\\level_specific\\a50\\a50", ("A50KeyesSit",)),
+}
 FLAGS = 0
 MOVIES = ()
 # The in-level cutscene of a50 that is still skipped (OpenCE plays it with camera_set, custom_animation and recorded unit control, none of which the VM has).

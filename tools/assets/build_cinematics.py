@@ -1442,7 +1442,17 @@ class Compiler:
             # level.c hud_game_screen kind 2): white, right justified in 425..597, fade in 30, up for up_time, fade out 30
             title = self.inventory["cutscene titles"][int(val(0)) & 0xffff]
             up = max(0, min(4095, int(round(title["up time"]))))
-            self.emit(TITLE, int(title["string index"]), up | (4096 if title["shadow color"][3] == 0 else 0))
+            b = title["text bounds"]   # [top, left, bottom, right]; cinematics.c:395-502 draws the title in its own bounds, justification, colour and fades
+            standard = (b[0] == 425 and b[1] == 0 and b[3] == 597 and b[2] > b[0] and title["justification"] == "right" and title["text style"] == "plain"
+                        and title["fade in time"] == 30.0 and title["fade out time"] == 30.0 and list(title["text color"][:3]) == [255, 255, 255])
+            if standard:
+                layout = ()
+            else:
+                if title["justification"] not in ("left", "right") or title["text style"] != "plain":
+                    raise ValueError(f"chapter title {title.get('name')}: justification {title['justification']} / style {title['text style']} are not drawn")
+                r, g, bl = (int(c) for c in title["text color"][:3])
+                layout = (float(b[1]), float(b[0]), float(title["justification"] == "right"), float(title["fade in time"]), float(title["fade out time"]), float(r << 16 | g << 8 | bl), 1.0)
+            self.emit(TITLE, int(title["string index"]), up | (4096 if title["shadow color"][3] == 0 else 0), layout)
         elif name == "cinematic_set_near_clip_distance":
             # rasterizer_cinematics.c:474 rasterizer_set_near_clip_distance; :485-497 a distance <= 0 reads as the default 0.0625
             distance = float(val(0))

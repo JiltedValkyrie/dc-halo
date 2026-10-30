@@ -59,6 +59,7 @@ typedef struct {
      * level starts the HUD title (hud_game_screen kind 2) when it changes. */
     int32_t title_string;
     uint32_t title_value, title_serial;
+    float title_layout[7];   /* OP_TITLE value[0..6]: left, top, right justified, fade in, fade out, 0xrrggbb, 1 = this layout (0: the standard title) */
     const cinematic_actor_t *actors;
     uint32_t actor_count;
     float elapsed, duration;

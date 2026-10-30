@@ -41,6 +41,7 @@ static float squeeze = 1.0f;
 static float next_z;
 static int messages_early;   /* MSGFIRST: this frame's messages were drawn at the head of the translucent list (hud_game_messages_first) */
 
+static uint32_t wphi_veh[WPN_MAX_VEHICLE_WEAPONS];         /* the vehicle guns' hud interfaces (weapon records WPN_TYPES..), HUD_NONE where the map has none */
 static uint32_t wphi_for[WPN_TYPES];                     /* each weapon's hud interface (weapons.bin) */
 static uint32_t wphi_empty = HUD_NONE;                   /* ui\hud\empty: hudg defaults.default_weapon_hud, a unit with no weapon */
 static const char *fail_reason;
@@ -55,12 +56,13 @@ static hud_state_t state;
 static hud_weapon_state_t weapon_state;
 static hud_unit_state_t unit_state;
 static hud_sensor_t sensor;
-static float sensor_prev[32][3];
+static float sensor_prev[HUD_SENSOR_UNITS][3];
 static int sensor_prev_tick = -1;
-static hud_sensor_unit_t sensor_units[32];
+static hud_sensor_unit_t sensor_units[HUD_SENSOR_UNITS];
 static int last_weapon = -2;
 static hud_sound_t sounds;   /* play_hud_sounds: started flags, each loop's next re-trigger tick and channel */
 static char help_name[40];
+static int swap_remind;   /* swap_item names the weapon of remind_to_switch_weapons, not of swap_weapon */
 static int swap_item = -1;   /* items string of the weapon the player may swap for (hud_game_swap_prompt), -1 none */
 /* Halo: DCE DEPARTURE: OpenCE prints "<unknown>" (string index NONE) or the tag's "<need a string entry" placeholder where a prompt has no real word; the player gets the generic verb instead. */
 #define PROMPT_FALLBACK "activate"
@@ -496,6 +498,10 @@ int hud_game_ready(void) {
         uint32_t tag = weapon_def(k)->hud_interface;
         wphi_for[k] = tag == WPN_NONE ? HUD_NONE : tag;
     }
+    for (unsigned i = 0; i < WPN_MAX_VEHICLE_WEAPONS; i++) {
+        const wpn_def_t *d = weapon_def_any(WPN_TYPES + i);
+        wphi_veh[i] = d && d->hud_interface != WPN_NONE ? d->hud_interface : HUD_NONE;
+    }
     if (map_data()->loaded && map_data()->hud_messages != 0xFFFFFFFFu) hmt_level_tag = map_data()->hud_messages;
     else {   /* levels\<map>\hud messages */
         char name[64];
@@ -523,6 +529,7 @@ int hud_game_ready(void) {
     load_tag(&pak, help_text_tag, 0);
     load_tag(&pak, custom_names_tag, 0);
     for (unsigned k = 0; k < WPN_TYPES; k++) load_tag(&pak, wphi_for[k], 1);
+    for (unsigned i = 0; i < WPN_MAX_VEHICLE_WEAPONS; i++) load_tag(&pak, wphi_veh[i], 1);
     wphi_empty = find_tag("ihpw", "ui\\hud\\empty");
     load_tag(&pak, wphi_empty, 1);
     uint32_t size;
@@ -569,7 +576,7 @@ void hud_game_reset(void) {
     hud_sound_reset(&sounds);
     sensor_prev_tick = -1;
     help_name[0] = 0;
-    swap_item = -1;
+    swap_item = -1; swap_remind = 0;
     veh_prompt = 0; veh_arg0 = veh_arg1 = -1;
     memset(log_lines, 0, sizeof(log_lines));
     hud_game_screen_reset();
@@ -784,7 +791,7 @@ static void draw_messages(int now) {
      * alternate icon text); hud_set_state_message_text(..., TRUE) reads the custom name from the scenario's custom_object_names (hud_messaging.c :1629). */
     const char *message = veh_prompt == 1 ? "enter_vehicle" : veh_prompt == 2 ? "exit_vehicle" : veh_prompt == 3 ? "custom_device" : veh_prompt == 4 ? "touch_device" :
                           veh_prompt == 5 ? "flip_vehicle" :   /* CE fidelity G / V2: hud.c :580 _hud_message_flip_vehicle, argument 0 = the vehicle's icon text */
-                          swap_item >= 0 ? "swap_weapon" : help_name;
+                          swap_item >= 0 ? (swap_remind ? "remind_to_switch_weapons" : "swap_weapon") : help_name;
     if (message[0]) {   /* help text: the level's hmt, drawn in the messaging colour (hud_messaging_update :1443) */
         const uint8_t *hmt = tag_blob(NULL, hmt_level_tag, &size);
         hud_run_t raw[12];
@@ -885,7 +892,8 @@ static void draw_messages(int now) {
     }
 }
 
-void hud_game_swap_prompt(int string_index) { swap_item = string_index; }
+void hud_game_swap_prompt(int string_index) { swap_item = string_index; swap_remind = 0; }
+void hud_game_remind_prompt(int string_index) { swap_item = string_index; swap_remind = string_index >= 0; }
 void hud_game_vehicle_prompt(int kind, int arg0, int arg1) { veh_prompt = kind; veh_arg0 = arg0; veh_arg1 = arg1; }
 
 void hud_game_help(const char *name) {
@@ -1031,7 +1039,9 @@ void hud_game_silence(void) { hud_sound_stop_loops(&sounds, &sound_io); }
 
 /* ---- screen effects: the letterbox, the chapter title and the fade ---- */
 static struct { int on, last; float amount; } letterbox;
-static struct { int string, start, up, no_shadow; } title = { -1, 0, 120, 0 };
+/* cinematics.c :263 cinematic_set_title_delayed: four title slots, each with its own layout from the scenario's chapter title (bounds, justification, colours, fade times). */
+#define TITLE_SLOTS 4
+static struct { int string, start, up, no_shadow, fade_in, fade_out, right; float left, top; uint32_t rgb; } titles[TITLE_SLOTS] = { { .string = -1 }, { .string = -1 }, { .string = -1 }, { .string = -1 } };
 static struct { uint32_t rgb; int ticks, start, out, active; } fade;
 static struct { uint32_t rgb; int ticks, start, active; float intensity; } flash;   /* a damage effect's screen flash */
 
@@ -1075,14 +1085,14 @@ static const pvr_poly_hdr_t *additive_header(void) {   /* untextured, source alp
 void hud_game_screen_reset(void) {
     memset(&flash, 0, sizeof(flash));
     memset(&letterbox, 0, sizeof(letterbox));
-    title.string = -1;
+    for (int i = 0; i < TITLE_SLOTS; i++) titles[i].string = -1;
     fade.active = 0;
 }
 
 void hud_game_screen(int kind, int arg, uint32_t rgb, int now) {
     if (kind == CAMP_SCREEN_LETTERBOX) { letterbox.on = arg != 0; letterbox.last = now; }
     else if (kind == CAMP_SCREEN_TITLE) {   /* arg = the string, rgb = the value: up_time ticks | no_shadow << 12 (0: a package from before MAP_STARTS P6, up 120 with a shadow) */
-        title.string = arg; title.no_shadow = (int)((rgb >> 12) & 1u); title.up = (rgb & 4095u) ? (int)(rgb & 4095u) : 120; title.start = now;
+        hud_game_title(arg, rgb, NULL, now);
     }
     else if (kind == CAMP_SCREEN_FLASH) {   /* player_effects.c:530: lighten, intensity = maximum * time left / duration (linear) */
         flash.rgb = rgb & 0xffffff; flash.ticks = arg & 0xffff; flash.start = now; flash.intensity = (float)(arg >> 16) * (1.0f / 255.0f);
@@ -1096,25 +1106,47 @@ void hud_game_screen(int kind, int arg, uint32_t rgb, int now) {
 /* cinematics.c:295 cinematic_render: bars of 12.5% of the screen that grow and shrink by a second; the title of the scenario's chapter
  * titles (every campaign title: top 425, right 597, right justified, plain, white clamped to 0.8, a black shadow unless the title's shadow alpha is 0,
  * fade in 30, full until up_time, fade out 30 ticks: cinematics.c:395-502, checked by the converter); player_effects.c screen_fade. */
-/* The chapter title (cinematics.c:395-502): kept apart so a baked scene can draw it too (hud_game_scene_title). */
+/* The chapter title (cinematics.c:395-502): kept apart so a baked scene can draw it too (hud_game_scene_title). Each slot draws in its own layout: from its bounds' left (left
+ * justified) or to the right edge, the title's own colour (white is clamped to 0.8), a black shadow unless the title's shadow alpha is 0. A fade out time of 0 ends the title at up_time. */
 static void draw_title(int now) {
-    if (title.string < 0) return;
-    float t = (float)(now - title.start), amount = 1.0f;
-    if (t >= (float)title.up + 30.0f) { title.string = -1; return; }   /* cinematics.c:498: gone at up_time + fade_out_time */
-    if (t < 30.0f) amount = t / 30.0f;
-    else if (t > (float)title.up) amount = 1.0f - (t - (float)title.up) / 30.0f;   /* :417 fades out from up_time */
-    amount = amount < 0.0f ? 0.0f : amount > 1.0f ? 1.0f : amount;
     uint32_t size;
-    const uint8_t *ustr = hud_game_ready() < 0 ? NULL : tag_blob(NULL, help_text_tag, &size);
-    const uint16_t *text;
-    int length;
-    if (ustr && hud_string_get(ustr, size, title.string, &text, &length)) {
-        char line[96];
-        to_ascii(text, length, line, sizeof(line));
-        uint32_t a = (uint32_t)(amount * 255.0f + 0.5f);
-        float x = 597.0f - hud_text_width(line, MESSAGE_SCALE);
-        if (!title.no_shadow) hud_text(x + 1.0f, 426.0f, line, MESSAGE_SCALE, 80, a << 24);   /* the shadow */
-        hud_text(x, 425.0f, line, MESSAGE_SCALE, 80, (a << 24) | 0xcccccc);                 /* white, clamped to 0.8 */
+    const uint8_t *ustr = NULL;
+    for (int slot = 0; slot < TITLE_SLOTS; slot++) {
+        if (titles[slot].string < 0) continue;
+        float t = (float)(now - titles[slot].start), amount = 1.0f;
+        const float up = (float)titles[slot].up, fade_in = (float)titles[slot].fade_in, fade_out = (float)titles[slot].fade_out;
+        if (t >= up + fade_out) { titles[slot].string = -1; continue; }   /* cinematics.c:498: gone at up_time + fade_out_time */
+        if (t < fade_in) amount = t / fade_in;
+        else if (t > up) amount = 1.0f - (t - up) / fade_out;   /* :417 fades out from up_time */
+        amount = amount < 0.0f ? 0.0f : amount > 1.0f ? 1.0f : amount;
+        if (!ustr) ustr = hud_game_ready() < 0 ? NULL : tag_blob(NULL, help_text_tag, &size);
+        const uint16_t *text;
+        int length;
+        if (ustr && hud_string_get(ustr, size, titles[slot].string, &text, &length)) {
+            char line[96];
+            to_ascii(text, length, line, sizeof(line));
+            uint32_t a = (uint32_t)(amount * 255.0f + 0.5f);
+            float x = titles[slot].right ? 597.0f - hud_text_width(line, MESSAGE_SCALE) : titles[slot].left;
+            uint32_t rgb = titles[slot].rgb == 0xffffffu ? 0xccccccu : titles[slot].rgb;   /* white, clamped to 0.8 */
+            if (!titles[slot].no_shadow) hud_text(x + 1.0f, titles[slot].top + 1.0f, line, MESSAGE_SCALE, 80, a << 24);   /* the shadow */
+            hud_text(x, titles[slot].top, line, MESSAGE_SCALE, 80, (a << 24) | rgb);
+        }
+    }
+}
+
+/* cinematic_set_title: start a title in a free slot (else the oldest). value: up_time | no_shadow << 12; layout NULL: the standard one (top 425, right 597, right justified, white, fade 30 / 30),
+ * else layout[0..5] = left, top, right justified (0 / 1), fade in, fade out, colour (0xrrggbb) as build_cinematics.py TITLE writes them. */
+void hud_game_title(int string, uint32_t value, const float layout[6], int now) {
+    int slot = 0;
+    for (int i = 0; i < TITLE_SLOTS; i++) {
+        if (titles[i].string < 0) { slot = i; break; }
+        if (titles[i].start < titles[slot].start) slot = i;
+    }
+    titles[slot].string = string; titles[slot].no_shadow = (int)((value >> 12) & 1u); titles[slot].up = (value & 4095u) ? (int)(value & 4095u) : 120; titles[slot].start = now;
+    titles[slot].left = 0.0f; titles[slot].top = 425.0f; titles[slot].right = 1; titles[slot].fade_in = 30; titles[slot].fade_out = 30; titles[slot].rgb = 0xffffffu;
+    if (layout) {
+        titles[slot].left = layout[0]; titles[slot].top = layout[1]; titles[slot].right = layout[2] != 0.0f;
+        titles[slot].fade_in = (int)layout[3]; titles[slot].fade_out = (int)layout[4]; titles[slot].rgb = (uint32_t)layout[5] & 0xffffffu;
     }
 }
 
@@ -1218,14 +1250,16 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
     }
     next_z = HUD_Z;
     int now = f->ticks;
-    if (f->weapon_kind != last_weapon) {   /* hud_update_weapon: a new weapon starts with no flashing state */
-        for (int i = 0; i < HUD_CROSSHAIR_STATES; i++) state.crosshair[i] = -1;
-        state.crosshair[XH_AIM] = state.crosshair[XH_ZOOM] = 0;
-        for (int i = 0; i < HUD_FLASH_REFERENCES; i++) state.weapon_flash[i] = -1;
+    if (f->weapon_kind != last_weapon) {   /* hud_weapon.c:712-720: the crosshair state is cleared only when the unit changes to NO weapon; a swap keeps the latches and flash references */
+        if (f->weapon_kind < 0) {
+            for (int i = 0; i < HUD_CROSSHAIR_STATES; i++) state.crosshair[i] = -1;
+            state.crosshair[XH_AIM] = state.crosshair[XH_ZOOM] = 0;
+            for (int i = 0; i < HUD_FLASH_REFERENCES; i++) state.weapon_flash[i] = -1;
+        }
         last_weapon = f->weapon_kind;
     }
     memset(&weapon_state, 0, sizeof(weapon_state));
-    weapon_state.has_weapon = f->weapon_kind >= 0;
+    weapon_state.has_weapon = f->weapon_kind >= 0 || f->veh_weapon > 0;
     weapon_state.magazine_count = f->mag_capacity > 0;
     weapon_state.heat = f->heat;
     weapon_state.age = f->age;
@@ -1238,7 +1272,7 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
     weapon_state.mag[0].rounds_remaining_max = f->reserve;
     weapon_state.primary_trigger = f->trigger_held;
     weapon_state.throw_grenade = f->throw_held;
-    weapon_state.no_grenades = f->grenades == 0 && !f->throw_pending;
+    weapon_state.no_grenades = f->grenades_total == 0 && !f->throw_pending;
     weapon_state.zoom_level = f->zoom_level;
     weapon_state.autoaim_level = f->autoaim_level;
     weapon_state.target_distance = f->target_distance;
@@ -1256,7 +1290,9 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
     unit_state.blink_shield = (f->blink & HUD_PIECE_SHIELD) != 0;
     unit_state.blink_motion = (f->blink & HUD_PIECE_MOTION) != 0;
 
-    uint32_t wphi = f->weapon_kind >= 0 && f->weapon_kind < WPN_TYPES ? wphi_for[f->weapon_kind] : wphi_empty;
+    uint32_t wphi = f->veh_weapon > 0 && f->veh_weapon - 1 - WPN_TYPES >= 0 && f->veh_weapon - 1 - WPN_TYPES < WPN_MAX_VEHICLE_WEAPONS ? wphi_veh[f->veh_weapon - 1 - WPN_TYPES] :
+                    f->weapon_kind >= 0 && f->weapon_kind < WPN_TYPES ? wphi_for[f->weapon_kind] : wphi_empty;   /* a gunner seat's HUD is the vehicle weapon's (hud_weapon.c :1913-2090) */
+    if (wphi == HUD_NONE && f->veh_weapon > 0) wphi = wphi_empty;
     if (wphi != HUD_NONE) hud_weapon_update(&state, &sink, wphi, &weapon_state, now);
     hud_unit_update(&state, &unit_state, now);
     play_hud_sounds(f);   /* after the update: the flags read the held last_shield (hud.c:1441 vs hud_unit.c:776 order does not change it) */
@@ -1269,16 +1305,18 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
     memset(&in, 0, sizeof(in));
     if (hg && f->motion_sensor) {
         in.range = hg->motion_sensor_range; in.scale = hg->motion_sensor_scale; in.velocity_sensitivity = hg->motion_sensor_velocity_sensitivity;
-        int count = f->unit_count > 32 ? 32 : f->unit_count;
+        int count = f->unit_count > HUD_SENSOR_UNITS ? HUD_SENSOR_UNITS : f->unit_count;
         for (int i = 0; i < count; i++) {
             hud_sensor_unit_t *u = &sensor_units[i];
             u->valid = (f->unit_flags[i] & HUD_UNIT_VALID) != 0;
             memcpy(u->pos, f->unit_pos[i], sizeof(u->pos));
             u->enemy = (f->unit_flags[i] & HUD_UNIT_ENEMY) != 0;
+            u->self = (f->unit_flags[i] & HUD_UNIT_SELF) != 0;
             u->size = 0;
             if (sensor_prev_tick != now) {   /* velocity per tick against the previous tick's position */
                 float dx = u->pos[0] - sensor_prev[i][0], dy = u->pos[1] - sensor_prev[i][1], dz = u->pos[2] - sensor_prev[i][2];
-                u->moving = sensor_prev_tick >= 0 && dx * dx + dy * dy + dz * dz >= in.velocity_sensitivity;
+                const float gap = sensor_prev_tick >= 0 && now > sensor_prev_tick ? (float)(now - sensor_prev_tick) : 1.0f;   /* OpenCE reads the velocity per tick: a slow frame spans several */
+                u->moving = sensor_prev_tick >= 0 && (dx * dx + dy * dy + dz * dz) / (gap * gap) >= in.velocity_sensitivity;
                 memcpy(sensor_prev[i], u->pos, sizeof(u->pos));
             }
             if (f->unit_flags[i] & HUD_UNIT_FIRING) u->moving = 1;
@@ -1296,9 +1334,9 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
         draw_scope(f->weapon_kind == WPN_SNIPER ? HUD_SCOPE_SNIPER : HUD_SCOPE_PISTOL, 320.0f - half / squeeze, 320.0f + half / squeeze, f->weapon_kind == WPN_SNIPER);
     }
     if (wphi != HUD_NONE) {
-        if (!(f->hide & HUD_PIECE_CROSSHAIR)) hud_crosshairs_draw(&state, &sink, wphi, &weapon_state, now);
+        if (!(f->hide & HUD_PIECE_CROSSHAIR) && !f->seat_no_crosshair) hud_crosshairs_draw(&state, &sink, wphi, &weapon_state, now);
         hud_weapon_render(&state, &sink, wphi, &weapon_state, now, digits_tag);
-        if (f->weapon_kind >= 0 || f->grenades > 0) hud_grenade_render(&state, &sink, f->grenade_type == 1 && grhi_plasma_tag != HUD_NONE ? grhi_plasma_tag : grhi_tag, f->grenades, now, digits_tag);
+        if (!f->grenade_hidden) hud_grenade_render(&state, &sink, f->grenade_type == 1 && grhi_plasma_tag != HUD_NONE ? grhi_plasma_tag : grhi_tag, f->grenades, now, digits_tag);
     }
     prof_lap(HUD_PROF_WEAPON);
     hud_unit_render(&state, &sink, unhi_tag, &unit_state, now, f->motion_sensor);

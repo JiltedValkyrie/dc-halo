@@ -267,6 +267,9 @@ static pak_texture *entries;
 static const pak_texture *ff_bodies_owner;   /* level.c FIREFIGHT bot bodies: unload_assets clears the owner (nothing prepared here) */
 static gpu_texture *textures;
 static FILE *pak;
+typedef struct { void *bits; } chunkvis_t;   /* level.c chunk visibility sidecar: the harness holds none */
+static chunkvis_t chunk_vis; static const uint32_t *chunk_vis_cell;
+static void chunkvis_free(chunkvis_t *v) { v->bits = 0; }
 static FILE *h2_pak_file;   /* level.c H2b: a FIREFIGHT Halo 2 arena's texture pak, never open here (unload_assets closes it) */
 static void *bsp,*xf,*xf_out,*xf_argb,*xf_scr,*chunk_order,*pvs,*chunk_owner,*portal_adj_items,*chunk_cone,*chunk_group_first,*group_box;
 static void *portal_door; static uint32_t portal_door_count, portal_door_covered, portal_door_skips;   /* the closed-door gate (portal_door.h), freed with the BSP */

@@ -149,6 +149,7 @@ FIRE_KEY = 0xE0000000
 # DCMC: 001 with bit 28 set (>= 0x20000000, so custom_models keeps it; export_vehicles.py tells DCVS from it by the magic; tests/test_anim_melee.py
 # pins that no antr tag index reaches bit 28).  Written only for MELEE_MAPS / --melee: a10's anims.pak stays byte-identical.
 MELEE_KEY = 0x30000000
+CUSTOM_KEY = 0x90000000   # 'DCN2' of scripted custom animation clips (hs custom_animation), appended to the base graph's clips at load (src/level.c custom_clips_merge)
 # Every map but a10 (whose package and anims.pak are frozen): a30 (elites, jackals), a50 (elites, hunters), b30 (elites, hunters) and b40 (elites, hunters) carry
 # the sword and hunter clips; c10, c20, c40, d20 and d40 the flood forms' (the floodcombat elite's 51 / 37 frame chain, the floodcombat_human, the carrier and
 # the infection form).  An Alpha map's row is a few hundred bytes of index over clips the graph bakes anyway, unused until the map gets a campaign module.
@@ -1449,6 +1450,23 @@ def main(argv):
                                                  "seat_clip_bytes": sum(sizes[c] for c in used), "seat_clips": len(used)}
         print(f"  riders {by_index[at].path:47} {len(seats):2} vehicle seats, {len(used):3} clips = {sum(sizes[c] for c in used) / 1024:6.1f} KB of the "
               f"{len(graph_blobs[at]) / 1024:.0f} KB graph (already resident), new data {len(blob)} B")
+    import campaign_maps   # CUSTOM_CLIP_SOURCES: {base biped antr path: (level specific antr path, (clip names))}; campaign_maps/a50.py
+    for base_path, (custom_path, clip_names) in sorted(getattr(campaign_maps.load(name), "CUSTOM_CLIP_SOURCES", {}).items()):
+        base = next((t.index for t in m.tags if t.cls == "antr" and t.path == base_path), None)
+        custom = next((t.index for t in m.tags if t.cls == "antr" and t.path == custom_path), None)
+        if base is None or base not in graphs or custom is None or custom not in pak:
+            continue   # the map has no such biped graph (or the clips' antr): nothing to play
+        wanted = {c.lower() for c in clip_names}
+        cnodes, canims = al.load_antr(pak[custom][1], decode_compressed=True)   # a level specific cutscene clip is stored compressed
+        found = {i for i, a in enumerate(canims) if a.name.lower() in wanted and a.data is not None and a.frames > 0}
+        if len({canims[i].name.lower() for i in found}) != len(wanted):
+            raise ValueError(f"{custom_path} lacks usable custom clips {sorted(wanted - {canims[i].name.lower() for i in found})}")
+        blob, count, names = bake_values(cnodes, canims, slots_of(pak[custom][1]), keep=found)
+        if names != graphs[base]:
+            raise ValueError(f"custom clips {custom_path} have another node list than {base_path}")
+        add(CUSTOM_KEY | base, blob)
+        report[f"custom {base_path}"] = {"antr_tag": base, "source": custom_path, "clips": sorted(clip_names), "bytes": len(blob)}
+        print(f"  custom {base_path:47} {len(found)} clips from {custom_path}: {len(blob) / 1024:.1f} KB")
     ffbody = root / FFBODY_FILE
     made_ffbody = False
     if name in FIREFIGHT_BODY_MAPS:

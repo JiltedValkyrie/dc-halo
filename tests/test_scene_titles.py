@@ -15,23 +15,42 @@ class SceneTitles(unittest.TestCase):
         self.assertEqual(37, bc.TITLE)
         text = (ROOT / "tools" / "assets" / "build_cinematics.py").read_text(encoding="utf-8")
         self.assertIn('elif name == "cinematic_set_title":', text)
-        self.assertIn('self.emit(TITLE, int(title["string index"]), up | (4096 if title["shadow color"][3] == 0 else 0))', text)
+        self.assertIn('self.emit(TITLE, int(title["string index"]), up | (4096 if title["shadow color"][3] == 0 else 0), layout)', text)
+        self.assertIn("layout = ()", text)   # a standard title (right, 425..597, white, fade 30 / 30) carries no layout: older files read the same
 
     def test_runtime_accepts_and_applies(self):
         c = SRC["cinematic.c"]
         self.assertIn("OP_TITLE = 37,", c)
         self.assertIn("e->op != OP_TITLE)", c)
-        self.assertIn("if (e->op == OP_TITLE && (e->arg >= 65536 || e->aux >= 8192)) return 0;", c)
+        self.assertIn("if (e->op == OP_TITLE && (e->arg >= 65536 || e->aux >= 8192 ||", c)
         self.assertIn("frame.title_string = (int32_t)e->arg; frame.title_value = e->aux; frame.title_serial++;", c)
         self.assertIn("frame.title_string = -1;", c)   # a new scene starts with none
 
     def test_scene_overlay_draws_the_hud_title(self):
-        self.assertIn("hud_game_screen(CAMP_SCREEN_TITLE,(int)frame->title_string,frame->title_value,now);", SRC["level.c"])
+        self.assertIn("hud_game_title((int)frame->title_string,frame->title_value,frame->title_layout[6]!=0.0f ? frame->title_layout : NULL,now);", SRC["level.c"])
         self.assertIn("hud_game_scene_title(now);", SRC["level.c"])
         self.assertIn("if(frame && !frame->title_serial) scene_title_serial=0;", SRC["level.c"])   # review: a new scene's first title is never missed
         self.assertIn("void hud_game_scene_title(int now) {", SRC["hud_game.c"])
         self.assertIn("draw_title(now);", SRC["hud_game.c"])   # gameplay's screen effects use the same drawing
-        self.assertEqual(1, SRC["hud_game.c"].count("if (t >= (float)title.up + 30.0f)"))   # one copy of the title timing
+        self.assertEqual(1, SRC["hud_game.c"].count("if (t >= up + fade_out)"))   # one copy of the title timing
+
+
+class NonStandardTitles(unittest.TestCase):
+    """c10 x50's HALT / INCAPACITATION / TERMINATED (cinematics.c:395-502): left justified from the bounds' left, teal or blue, fade in 30 / 0, up 150 / 90, no shadow."""
+
+    def test_layout_values_are_written_for_a_non_standard_title(self):
+        text = (ROOT / "tools" / "assets" / "build_cinematics.py").read_text(encoding="utf-8")
+        self.assertIn("float(b[1]), float(b[0]), float(title[\"justification\"] == \"right\")", text)
+        self.assertIn("float(r << 16 | g << 8 | bl), 1.0)", text)
+
+    def test_the_hud_draws_four_titles_in_their_own_layout(self):
+        h = SRC["hud_game.c"]
+        self.assertIn("#define TITLE_SLOTS 4", h)
+        self.assertIn("titles[slot].right ? 597.0f - hud_text_width(line, MESSAGE_SCALE) : titles[slot].left", h)
+        self.assertIn("else if (t > up) amount = 1.0f - (t - up) / fade_out;", h)
+
+    def test_the_runtime_range_checks_the_layout(self):
+        self.assertIn("e->value[6] != 1.0f", SRC["cinematic.c"])
 
 
 if __name__ == "__main__":

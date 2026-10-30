@@ -23,7 +23,7 @@ static void scan(hud_sensor_slot_t *slot, const hud_sensor_in_t *in) {   /* moti
         if (!unit->valid || !unit->moving) continue;   /* should_track_object, should_draw_object */
         float d[3] = { unit->pos[0] - in->eye[0], unit->pos[1] - in->eye[1], unit->pos[2] - in->eye[2] };
         if (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] > in->range * in->range) continue;
-        slot->blip[count].type = (int8_t)(unit->enemy ? BLIP_ENEMY : BLIP_FRIEND);
+        slot->blip[count].type = (int8_t)(unit->self ? BLIP_SELF : unit->enemy ? BLIP_ENEMY : BLIP_FRIEND);
         slot->blip[count].size = (int8_t)unit->size;
         slot->blip[count].unit = (int16_t)u;
         count++;

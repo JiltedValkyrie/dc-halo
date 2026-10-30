@@ -428,8 +428,8 @@ class CutsceneHeldWeaponTests(unittest.TestCase):
     # 2026-10-27 her ask (loot clutter): draw_held_cards skips a faded enemy-loot drop (ff_loot_hidden, the last 2 s blink of a 30 s loot item; src/ff_loot.h)
     # 2026-10-27 NO GUN CARDS (her decision): draw_held_cards stops a campaign gun mesh at FF_HELD_MESH_REACH too (the rocket launcher has no low geometry); gameplay only
     # 2026-10-28 her follow-up: held_card_t.lod, the carrier's map editor LOD (capture_held / capture_cine_held), passed to draw_weapon_mesh
-    GAMEPLAY = {"capture_held": "bc95f5a6b403641d", "capture_held_card": "d541028585941c5a", "draw_held_cards": "ea7fb3f760a369a5",
-                "hold_weapon": "e9564e35d7957750", "draw_weapon_mesh": "eb897e1ca5e3ecad"}   # 2026-10-28 her b7 boot: a campaign gun is its lowest geometry at every distance
+    GAMEPLAY = {"capture_held": "bc95f5a6b403641d", "capture_held_card": "d541028585941c5a", "draw_held_cards": "e1b0708bbf6f8383",
+                "hold_weapon": "e9564e35d7957750", "draw_weapon_mesh": "eb897e1ca5e3ecad"}   # 2026-10-28 her b7 boot: a campaign gun is its lowest geometry at every distance; draw_held_cards 2026-10-29 (185ca1b): a dead unit's grenades show their equipment model
 
     def test_the_gameplay_held_weapon_code_is_unchanged(self):
         import hashlib
