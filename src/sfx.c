@@ -5,6 +5,7 @@
 #include <string.h>
 #include "audio_diag.h"
 #include "sfx.h"
+#include "sndclass.h"   /* hs sound_class_set_gain: a class gain scales every sound of the class (entries[].flags >> 8 is OpenCE's sound_class_names index) */
 #include "dialogue.h"
 #include "loading.h"
 #include "ram32.h"
@@ -636,6 +637,7 @@ int sfx_play_entry(uint32_t id, int volume, int pan) {
     if (!class_admit(id, now_ms)) return -1;   /* the class's instance limit: the sound is dropped as OpenCE drops it */
     slots[id].used = ++tick;
     volume = (volume * entry_gain_x1000(id) + 500) / 1000;   /* OpenCE sound_manager.c :2332-2392: the permutation's gain x the snd!'s gain modifier */
+    volume = (int)((float)volume * sndclass_gain(entries[id].flags >> 8) + 0.5f);   /* sound_classes.c: the class gain (1 unless a script set it) */
     {   const unsigned dcls = entries[id].flags >> 8;   /* the dialogue classes (19 unit dialog, 44 / 46 / 47 scripted dialog) are not ducked */
         if (dcls != 19 && dcls != 44 && dcls != 46 && dcls != 47) volume = (int)((float)volume * hw_duck() + 0.5f); }
     if (volume < 0) volume = 0; else if (volume > 255) volume = 255;
@@ -807,7 +809,7 @@ int sfx_loop_update(void) {
             packets++;
             continue;
         }
-        int v = quant_vol(l->tvol), p = quant_pan(l->tpan), f = quant_pitch(l->tpitch);
+        int v = quant_vol((int)((float)l->tvol * sndclass_gain(entries[l->entry].flags >> 8) + 0.5f)), p = quant_pan(l->tpan), f = quant_pitch(l->tpitch);   // the loop's class gain (sound_classes.c)
         if (v != l->vol || p != l->pan) {
             hw_chan_update(l->chan, v, p);
             l->vol = v;

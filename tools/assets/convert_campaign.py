@@ -37,7 +37,7 @@ PRED = {n: i for i, n in enumerate(("const", "global", "volume", "bsp", "living"
                                  "not", "and", "or", "=", "!=", "<", "<=", ">", ">=", "+", "-", "*", "max", "strength", "sound_time",
                                  "random_range", "actors_volume", "can_see", "quiet", "action", "grenades", "saving", "cl_status", "shield", "random_int", "conv_status", "look_inverted", "joystick_normal",
                                  "group", "safe_save", "safe_speak", "living_fraction", "game_time",
-                                 "veh_seat_test", "veh_in_volume", "veh_rec_time", "camera_time", "weapon_readied", "night_vision", "veh_going", "reverted", "ai_status", "nonswarm", "/", "hud_timer", "obj_health", "player_health", "device_power", "allegiance_broken", "conv_variant"))}   # nonswarm: CAMP_P_NONSWARM (c40 / d20); /: CAMP_P_DIV; reverted: CAMP_P_REVERTED (work item F); veh_going: CAMP_P_VEH_GOING (work item E); the nine before it: src/campaign.h CAMP_P_GROUP .. CAMP_P_GAME_TIME (P-A4), CAMP_P_VEH_SEAT_TEST, CAMP_P_VEH_IN_VOLUME (P-B5), CAMP_P_VEH_REC_TIME, CAMP_P_CAMERA_TIME (P-C2)
+                                 "veh_seat_test", "veh_in_volume", "veh_rec_time", "camera_time", "weapon_readied", "night_vision", "veh_going", "reverted", "ai_status", "nonswarm", "/", "hud_timer", "obj_health", "player_health", "device_power", "allegiance_broken", "conv_variant", "conv_hold"))}   # nonswarm: CAMP_P_NONSWARM (c40 / d20); /: CAMP_P_DIV; reverted: CAMP_P_REVERTED (work item F); veh_going: CAMP_P_VEH_GOING (work item E); the nine before it: src/campaign.h CAMP_P_GROUP .. CAMP_P_GAME_TIME (P-A4), CAMP_P_VEH_SEAT_TEST, CAMP_P_VEH_IN_VOLUME (P-B5), CAMP_P_VEH_REC_TIME, CAMP_P_CAMERA_TIME (P-C2)
 WEAPON_KINDS = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifle", "weapons\\plasma pistol\\plasma pistol", "weapons\\plasma rifle\\plasma rifle", "weapons\\sniper rifle\\sniper rifle", "weapons\\shotgun\\shotgun", "weapons\\rocket launcher\\rocket launcher", "weapons\\needler\\needler")   # WPN_* order (src/weapon.h, export_weapons.py ORDER)
 EVENT = {n: i for i, n in enumerate(("movie", "spawn", "erase", "checkpoint", "objective", "equipment",
                                    "teleport", "door", "dialogue", "win", "bsp", "tutorial", "kill", "music",
@@ -58,11 +58,12 @@ ACTOR_TYPE_KINDS = {0: actor_kinds.GP_ELITE, 1: actor_kinds.GP_JACKAL, 2: actor_
                     9: actor_kinds.GP_FLOODCOMBAT, 10: actor_kinds.GP_INFECTION, 11: actor_kinds.GP_CARRIER, 12: actor_kinds.GP_MONITOR, 13: actor_kinds.GP_SENTINEL_K}
 VEH_NO_KIND = 255   # CAMP_VEH_ENTERABLE_TEAM / _TYPE arg: an OpenCE team / actor type the port has no faction / kind for (engineer, assassin, player, none, mounted weapon; default, unused7..9)
 CAMP_AI_NAMED = 0xC0000000   # src/campaign.h: an ai reference of a named biped (kind 3 | the scenario object name)
+SPAWN_LEADER_SHIFT = 18      # src/campaign.h CAMPAIGN_SPAWN_LEADER_SHIFT: the marine squad's unique leader (1 sgt johnson, 2 sgt lehto, 3 random), on the squad's first row
 SPAWN_NAMED_SHIFT = 8        # src/campaign.h CAMPAIGN_SPAWN_NAMED_SHIFT: the object name + 1 of a named biped in the spawn row flags
 BANSHEE_RECORDING_BASE = 900   # P-C4: the "recording" of a Banshee flight = this + the scenario command list index (a30's real recordings are 0..62); the path is baked from the command list, not from a recording
 VEH_ANY = 1023                                                                                                     # CAMP_VEH_ANY: an EXIT of whatever vehicle the unit sits in
 VEH_UNIT_PLAYER, VEH_UNIT_SELF = NONE, NONE - 1                                                                    # CAMP_VEH_UNIT_PLAYER, CAMP_VEH_UNIT_SELF
-CAMERA_AUX = {"cinematic": 0, "control": 1, "set": 2, "skip": 3, "near_clip": 4}                                                              # CAMP_CAMERA_*
+CAMERA_AUX = {"cinematic": 0, "control": 1, "set": 2, "skip": 3, "near_clip": 4, "dead": 5}                                                              # CAMP_CAMERA_*
 SCREEN_FLASH = 5                                                                                                   # CAMP_SCREEN_FLASH
 NAV_OBJECT = 0x80000000   # src/campaign.h CAMP_NAV_OBJECT: a nav event whose reference is a scenario object name, not a cutscene flag
 PLAYER_TEAM = 1           # players.c:1258 player->team_index = 1 (game.h _game_team_player): the team the one player is on
@@ -156,9 +157,9 @@ AI_OPS = {"ai_magically_see_encounter": 0, "ai_magically_see_players": 1, "ai_tr
           "ai_follow_distance": 29,
           "ai_link_activation": 30,  # 30: AI_OP_LINK_ACTIVATION (ai_script.c:3732): extra = the linked encounter's reference
           "ai_teleport_to_starting_location": 31, "ai_teleport_to_starting_location_if_unsupported": 31,
-          "unit_impervious": 32, "ai_prefer_target": 33, "object_set_melee_attack_inhibited": 34}  # 32: AI_OP_IMPERVIOUS (unit_scripting_commands.c:225) on (ai_actors ref)  # 31: AI_OP_TELEPORT_START (ai_script.c:4102): extra 1 = only a unit with no floor under it  # 29: AI_OP_FOLLOW_DISTANCE (ai_script.c:1508): extra = the float bits of the distance in wu (encounter->follow_target_distance)
+          "unit_impervious": 32, "ai_prefer_target": 33, "object_set_melee_attack_inhibited": 34, "ai_berserk": 35}  # 32: AI_OP_IMPERVIOUS (unit_scripting_commands.c:225) on (ai_actors ref)  # 31: AI_OP_TELEPORT_START (ai_script.c:4102): extra 1 = only a unit with no floor under it  # 29: AI_OP_FOLLOW_DISTANCE (ai_script.c:1508): extra = the float bits of the distance in wu (encounter->follow_target_distance)
 AI_REF_ARG2 = {"ai_magically_see_encounter", "ai_try_to_fight", "ai_migrate", "ai_migrate_and_speak", "ai_link_activation"}
-AI_FLAG_ARG2 = {"ai_braindead", "ai_playfight", "ai_force_active", "ai_maneuver_enable", "ai_automatic_migration_target", "ai_allow_dormant", "ai_set_blind", "ai_set_deaf"}
+AI_FLAG_ARG2 = {"ai_berserk", "ai_braindead", "ai_playfight", "ai_force_active", "ai_maneuver_enable", "ai_automatic_migration_target", "ai_allow_dormant", "ai_set_blind", "ai_set_deaf"}
 THREAD_NAMES = {name for name, _ in THREADS}
 DEVICE_AUX = {"device_set_position": 0, "device_set_power": 1, "device_operates_automatically_set": 2,
               "device_set_position_immediate": 3, "device_group_set": 4, "device_group_set_immediate": 5,
@@ -801,7 +802,7 @@ class Compiler:
         labels = getattr(self.map, "SEAT_LABELS", {}).get(found[1]) if found else None
         if not labels: raise ValueError(f"{self.owner}: no seat labels for the vehicle of {datum} in the map module's SEAT_LABELS")
         if len(labels) > 16: raise ValueError(f"{self.owner}: {found[1]} has {len(labels)} seats, the seat mask has 16 bits")
-        needle = (text or "").lower()
+        needle = text or ""   # units.c :4941 / :5291: strstr(lowered label, the script text) -- the TEXT is not lowered, so a capital in it matches nothing (no shipped script has one)
         mask = sum(1 << n for n, label in enumerate(labels) if needle in label.lower())
         if not mask: raise ValueError(f"{self.owner}: seat text {text!r} matches no seat of {found[1]} at {datum}")
         return mask
@@ -1561,8 +1562,20 @@ class Compiler:
             self.event("conversation",conversation_index,0)   # begin: the level says whether its participants exist (status 1 or 5)
             start=len(self.pred);self.token("conv_status",conversation_index);self.token("const",value=5);self.token("!=")
             unable=self.emit("branch",start,3)
+            # ai_communication.c:4155-4172: with `keep trying to play` and a trigger distance the conversation cannot begin while the nearest participant is farther from the player (it
+            # keeps trying: no line is spoken meanwhile). The level holds the conversation (CAMP_P_CONV_HOLD); the wait never hangs (CONVERSATION_BEGIN_TIMEOUT).
+            if int(conversation.get("flags", 0)) & CONVERSATION_KEEP_TRYING and float(conversation.get("trigger distance", 0.0)) > 0.0:
+                start=len(self.pred);self.token("conv_hold",conversation_index);self.token("not")
+                self.emit("wait",start,2,CONVERSATION_WAIT_PERIOD,value=CONVERSATION_BEGIN_TIMEOUT)
             for line in conversation["lines"]:
                 participant=int(line.get("participant", -1))
+                # ai_communication.c:5337-5375: a line flagged wait_until_speaker_nearby (bit 4) / wait_until_everyone_nearby (bit 5) waits while a participant is still running to the player
+                # (action_converse) and not in range; the level reports it through CAMP_P_CONV_HOLD, the wait has a hard timeout (CONVERSATION_LINE_TIMEOUT)
+                gate=2 if int(line.get("flags", 0)) & 32 else 1 if int(line.get("flags", 0)) & 16 else 0
+                if gate and float(conversation.get("run to player dist", 0.0)) > 0.0:
+                    self.emit("event",EVENT["conversation"],conversation_index,2,float(gate+16*max(participant,0)))
+                    start=len(self.pred);self.token("conv_hold",conversation_index+MAX_CONVERSATIONS);self.token("not")   # the line bits are the second half of the hold table
+                    self.emit("wait",start,2,CONVERSATION_WAIT_PERIOD,value=CONVERSATION_LINE_TIMEOUT)
                 for sound, branch in self.line_variants(conversation, conversation_index, line, participant):
                     duration=self.script_sound_ticks(sound, f"{self.owner}: missing source duration for conversation sound {sound}")
                     # the speaker (ai_communication.c ~5360-5445, unit_dialogue.c:1032): the line comes from the head of a unit of its participant's encounter, class scripted_dialog_other
@@ -1688,6 +1701,9 @@ class Compiler:
         elif name == "cinematic_set_near_clip_distance":
             # rasterizer_cinematics.c:474-482 rasterizer_set_near_clip_distance: kept until cinematic_stop (cinematics.c:257) or the next call; 0 = the default
             self.event("camera", 0, CAMERA_AUX["near_clip"], self.constant(args[0]))
+        elif name == "camera_set_dead" and self.named_biped(args[0]) is not None:
+            # camera_scripting.c:150 scripted_camera_set_dead: the scripted camera becomes the dead camera (dead_camera.c) of the unit; the port keeps named bipeds as spawn rows
+            self.event("camera", CAMP_AI_NAMED | self.named_biped(args[0]), CAMERA_AUX["dead"])
         elif name == "camera_set":
             point = self.nodes[args[0]]["data"] & 0xffff
             if point >= len(self.inv["cutscene camera points"]): raise ValueError(f"{self.owner}: camera point {point} does not exist at {datum}")
@@ -2086,7 +2102,7 @@ class Compiler:
             # ai_script.c:1925 ai_scripting_detach_unit: actor_delete of the unit's actor, if it has one. The player's unit has none (units.c:2530 NONE; only
             # actor_create_for_unit, for AI squads, makes one), so OpenCE detaches nothing
             self.note(datum, "ai_detach of the player: the player's unit has no actor, so there is nothing to detach (ai_script.c:1925)")
-        elif name in AI_OPS:
+        elif name in AI_OPS and not (name == "ai_berserk" and self.strict):   # a10 (strict) keeps its four ai_berserk false calls omitted: they clear an emotion the playfight actors never had, the package stays frozen
             # hs ai_script.c: the references are type 17 nodes (campaign.h ai reference encoding)
             if name == "ai_command_list_by_unit":   # (unit (list_get (ai_actors ref) n)) list, or a named biped (the module's NAMED_BIPEDS) list
                 named = self.named_biped(args[0])
@@ -2279,14 +2295,13 @@ class Compiler:
             optional = {
                         "sound_impulse_start", "sound_looping_start", "sound_looping_stop",
                         "objects_predict",
-                        "ai_berserk",
                         "object_pvs_set_object",
                         "object_pvs_clear",
                         "ai_conversation_advance", "cinematic_skip_stop", "print", "vehicle_load_magic",
                         # J1 (a50), console and loading hints with no gameplay effect: hs.c "cls" (terminal_clear_evaluate, clears console text), "inspect" (hs_evaluate_inspect,
                         # prints a value for debugging), "object_type_predict" (object_definition_predict_evaluate, loads the textures of an object about to come on screen)
                         "cls", "inspect", "object_type_predict"}
-            if name in optional:
+            if name in optional or (name == "ai_berserk" and self.strict):
                 self.note(datum, "Omitted staging/presentation; simplified combat AI and preplaced world used")
             elif name in self.statics and name in self.roots:
                 self.inline_static(name, datum)   # any other static script (spec D1): its body runs in the caller's thread
@@ -2355,6 +2370,10 @@ VERSION = 7   # 3: header word 13 = flags (FLAG_A10_STAGES), BSP indices up to 1
               # 6: 192 tracks, spawn faction 5 (GP_UNUSED6), AI_OP_SET_BLIND / AI_OP_SET_DEAF (same row layouts as 5)
               # 7: the spawn row without its 8 x 3 waypoint block (156 -> 60 bytes): first / count into a waypoint table after the groups (reserved[1] = points);
               #    nearly every row has none (c40 758 of 781), so the package and the heap lose ~96 bytes per row
+CONVERSATION_KEEP_TRYING = 64      # _ai_conversation_keep_trying_to_play_bit 6 (ai_communication.c:596)
+CONVERSATION_BEGIN_TIMEOUT = 45.0  # seconds: a begin held by the trigger distance proceeds after this (OpenCE keeps trying for ever; a thread must never hang)
+CONVERSATION_LINE_TIMEOUT = 20.0   # seconds: a line held by a participant still running to the player speaks after this
+CONVERSATION_WAIT_PERIOD = 10      # ticks between the evaluations of those waits
 MAX_OBJECTS = 640    # src/campaign.h CAMPAIGN_MAX_OBJECTS
 MAX_GROUPS = 32      # src/campaign.h CAMPAIGN_MAX_GROUPS
 # src/campaign.h campaign_door_t, 128 bytes. Field order:
@@ -2893,6 +2912,7 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
     for ei, encounter in enumerate(inv["encounters"]):
         bsp = encounter["precomputed bsp index"]
         if bsp >= len(bsp_files): continue
+        placed, leaders = 0, 0   # encounter->original_count / unique_leader_count while encounter_create walks the squads (ai/encounters.c:2233)
         for si, squad in enumerate(encounter["squads"]):
             # encounters.c:1552 encounter_get_actor_starting_location takes the squad's REQUIRED locations first (flag bit 0 of the starting location, squad->required_locations from
             # encounters.c:2455), then the unused ones: the required ones come first here, in the first cycle only (squad_location_row; their order among themselves, like the others, is the tag's: OpenCE picks at random)
@@ -2903,6 +2923,7 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
             # the largest count, row k at location k mod the location count, and SPAWN_SKIP_SHIFT bit d set when row k is not placed on difficulty d (k >= that difficulty's
             # count): src/campaign.c skips it like an editor-disabled row. DEPARTURE: the locations in order, not OpenCE's random pick (no random number parity).
             counts = squad_difficulty_counts(squad)
+            emitted = 0
             for k, location in enumerate([squad_location_row(squad, k) for k in range(max(counts))] if locations else []):
                 actor_type = location["actor type"]
                 if actor_type < 0: actor_type = squad["actor type"]
@@ -2933,6 +2954,21 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
                             waypoints.append(commands["points"][point]["position"])
                     waypoints=waypoints[:8]
                 flags = (SPAWN_FLAG_DISABLED if sid in disabled else 0) | lods.get(sid, 0) << SPAWN_LOD_SHIFT | sum(1 << (SPAWN_SKIP_SHIFT + d) for d in range(4) if k >= counts[d])
+                if k == 0 and counts[1] > 0:   # the first actor placed on Normal: a squad that places none there (normal 0, insane 2) makes no leader and counts none
+                    # ai/encounters.c:2220-2264 encounter_create: a marine squad of unique leader type `normal` makes the first leader when the encounter's actors so far plus this squad's count reach 4 and
+                    # the second at 10; `random` always; sgt johnson / sgt lehto are variant 100 / 101. The variant goes to the first actor placed. The count is the Normal one (a harder difficulty
+                    # can change the decision: DEPARTURE, one row flag).
+                    leader = 0
+                    if kind == actor_kinds.GP_MARINE:
+                        lt = squad.get("unique leader type")
+                        if lt == "normal":
+                            if (leaders == 0 and placed + counts[1] >= 4) or (leaders == 1 and placed + counts[1] >= 10): leader = 3
+                        elif lt == "random": leader = 3
+                        elif lt == "sgt johnson": leader = 1
+                        elif lt == "sgt lehto": leader = 2
+                    flags |= leader << SPAWN_LEADER_SHIFT
+                    leaders += 1 if leader else 0
+                if k < counts[1]: emitted += 1   # an actor OpenCE really places on Normal (a squad with no starting location or an unresolved type places none)
                 original_model = model
                 model = swapped.get(sid, model)
                 spawn_lists.append(command_index)
@@ -2940,9 +2976,10 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
                 spawns.append(struct.pack(SPAWN_ROW, sid, ei, si, squad["platoon"] & NONE, model, variant,
                                           bsp, kind, faction, *location["position"], location["facing"],len(waypoints),
                                           *[x for point in waypoints+[[0,0,0]]*(8-len(waypoints)) for x in point], flags))
-                spawn_manifest.append({"id":sid, "encounter":encounter["name"], "squad":squad["name"],
+                spawn_manifest.append({"id":sid, "encounter":encounter["name"], "squad":squad["name"], "leader":(flags >> SPAWN_LEADER_SHIFT) & 3,
                                        "unit":pack.tags[unit].path, "model":model, "bsp":bsp, "disabled":bool(flags & SPAWN_FLAG_DISABLED),
                                        "model_original":original_model})
+            placed += emitted   # encounter_place_actor (encounters.c:2138): encounter->original_count++ for each actor really placed
     for index, nb in compiler.named_bipeds.items():
         # work item E: a scenario biped the scripts attach to a squad (a30 gunner) is one more spawn row of that squad, after every encounter row (a10 and every other row keep their ids),
         # placed by its object_create only (campaign.h CAMPAIGN_SPAWN_NAMED_SHIFT)

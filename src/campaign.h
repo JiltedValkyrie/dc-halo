@@ -87,7 +87,8 @@ enum { CAMP_HUD_CROSSHAIR, CAMP_HUD_HEALTH, CAMP_HUD_SHIELD, CAMP_HUD_MOTION };
  * (camera_scripting.c:277). */
 enum { CAMP_CAMERA_CINEMATIC, CAMP_CAMERA_CONTROL, CAMP_CAMERA_SET,
        CAMP_CAMERA_SKIP,     /* cinematic_skip_start_internal / _stop_internal (cutscene/cinematics.c:163, :171): arg 1 / 0, the window in which the accept button reverts the game to the save made right after it */
-       CAMP_CAMERA_NEAR_CLIP };   /* cinematic_set_near_clip_distance (rasterizer_cinematics.c:474-482): value the distance, 0 the default; cinematic_stop resets it (cinematics.c:257) */
+       CAMP_CAMERA_NEAR_CLIP,
+       CAMP_CAMERA_DEAD };   /* camera_set_dead (camera_scripting.c scripted_camera_set_dead :150, dead_camera.c): arg = CAMP_AI_NAMED | the named biped (a spawn row), the scripted camera becomes the dead camera of that unit */   /* cinematic_set_near_clip_distance (rasterizer_cinematics.c:474-482): value the distance, 0 the default; cinematic_stop resets it (cinematics.c:257) */
 enum { CAMP_SCREEN_LETTERBOX, CAMP_SCREEN_HUD, CAMP_SCREEN_TITLE, CAMP_SCREEN_FADE_IN, CAMP_SCREEN_FADE_OUT,
        CAMP_SCREEN_FLASH };   /* a damage effect's screen flash (player_effects.c:1282): arg = ticks | alpha8 << 16, value the rgb */
 /* cinematic_show_letterbox (cinematics.c:295), show_hud (hud.c:299), cinematic_set_title (:509; arg = the help text string), fade_in / fade_out
@@ -225,7 +226,10 @@ enum { CAMP_P_CONST, CAMP_P_GLOBAL, CAMP_P_VOLUME, CAMP_P_BSP, CAMP_P_LIVING,
                                                  * random, seed_random_range): arg = conversation | participant << 8 | candidates << 16; value = (the conversation's seed + participant x 3) mod candidates, the seed
                                                  * being bits 3..7 of conv_status, drawn by the level when the conversation begins (stable for every line of it, saved with the state) */
 #define CAMP_CONV_STATUS(s) ((s) & 7u)   /* conv_status low bits: 0 not begun, 1 running, 5 unable, 6 finished; bits 3..7 the variant seed (CAMP_P_CONV_VARIANT) */
-#define CAMP_P_LAST CAMP_P_CONV_VARIANT
+#define CAMP_P_CONV_HOLD (CAMP_P_NONSWARM + 8)   /* arg a conversation k: 1 while the level holds its begin (trigger_distance); arg k + CAMPAIGN_MAX_CONVERSATIONS: while it holds a flagged line (a participant still running to the player: wait_until_speaker / everyone_nearby); 0 otherwise;
+                                                 * campaign_t.conv_hold, set by the level each frame. The compiled conversation waits on `not conv_hold` with a hard timeout, so a hold can never hang a thread */
+#define CAMP_P_LAST CAMP_P_CONV_HOLD
+#define CAMP_CONVERSATION_LINE_GATE 2   /* CAMP_CONVERSATION aux 2: a line with wait_until_speaker_nearby (value 1) / wait_until_everyone_nearby (value 2) comes next; arg the conversation, value = kind + 16 x the speaker's participant */
 #define CAMP_P_DIV (CAMP_P_NONSWARM + 1)   /* binary `/` (hs_runtime.c:2286 *result = *result/argument: the float quotient, as written; d20's enc1_5_spawner); appended after the enum so the
                                           * older values never move */
 
@@ -256,6 +260,16 @@ typedef struct { char name[32]; float pos[3], yaw, pitch; uint32_t bsp; } campai
  * create it; the CAMP_SPAWN of its CAMP_AI_NAMED reference does (the script's object_create). Dreamcast row: OpenCE creates the unit with object_create and makes it an actor with ai_attach. */
 #define CAMPAIGN_SPAWN_NAMED_SHIFT 8u
 #define CAMPAIGN_SPAWN_NAMED_MAX 1023u   /* object names below CAMPAIGN_MAX_OBJECTS (640) fit in the bits above the shift */
+#define CAMPAIGN_SPAWN_NAMED_MASK (CAMPAIGN_SPAWN_NAMED_MAX << CAMPAIGN_SPAWN_NAMED_SHIFT)   /* bits 8..17: the name + 1 */
+/* flags bits 18-19: the unique leader of a marine squad (FEATURE_GAPS F35; ai/encounters.c:2220-2264 encounter_create): 0 none; 1 sergeant johnson (variant number 100); 2 sergeant lehto (101);
+ * 3 a random leader (100 + random(0..2): the port takes 100 + the row id mod 3). Set on the squad's FIRST row only (initial_variant goes to the first actor placed, :2265-2267). The variant
+ * number picks the model region permutations (objects.c:4867-4913 object_select_random_region_permutations_by_variant; level.c region_permutation). */
+#define CAMPAIGN_SPAWN_LEADER_SHIFT 18u
+#define CAMPAIGN_SPAWN_LEADER_MASK (3u << CAMPAIGN_SPAWN_LEADER_SHIFT)
+static inline unsigned campaign_spawn_leader_variant(uint32_t flags, uint32_t id) {
+    const unsigned code = (flags & CAMPAIGN_SPAWN_LEADER_MASK) >> CAMPAIGN_SPAWN_LEADER_SHIFT;
+    return code == 0u ? 0u : code == 1u ? 100u : code == 2u ? 101u : 100u + id % 3u;
+}
 typedef struct {
     uint32_t id, encounter, squad, platoon, model_tag, variant_tag, bsp, kind, faction;
     float pos[3], yaw;
@@ -335,6 +349,7 @@ typedef struct {
 typedef struct {
     void *storage;
     uint32_t volume_count, switch_count, point_count, spawn_count, door_count, group_count;
+    uint32_t conv_hold[CAMPAIGN_MAX_CONVERSATIONS * 2 / 32];   /* CAMP_P_CONV_HOLD: a bit per conversation for its BEGIN (arg k) and one for its flagged LINES (arg k + CAMPAIGN_MAX_CONVERSATIONS) the level holds (not saved: the level recomputes it every frame; campaign_start clears it) */
     uint32_t parkable[CAMPAIGN_MAX_TRACKS / 32];   /* a bit per track some CAMP_WAKE aux 1 (park) names: only those may be saved asleep without being a dormant script (campaign_load computes it, not saved) */
     uint32_t track_count, instruction_count, predicate_count, global_count;
     uint32_t package_id;   /* the save's key: the package's layout id (the trailer, convert_campaign.py layout_trailer), else file_hash; a save never loads into another layout */

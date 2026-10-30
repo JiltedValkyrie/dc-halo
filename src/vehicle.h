@@ -91,7 +91,7 @@ typedef struct {
     float child_damage_fraction;                        /* the unit's `rider damage fraction`: damage.c:1597 pass-through (1 - jpt vehicle_passthrough_penalty) x this */
     uint32_t coll_flags;                                /* coll resistance flags, DCVH_RESIST_* */
     float hull_body_mult;                               /* `body damage multiplier` of the hull material (the indirect damage material, else material 0) */
-    uint16_t hull_material, first_sphere, sphere_count, pad_v2;   /* hull_material: OpenCE material type 0..32, 0xFFFF none */
+    uint16_t hull_material, first_sphere, sphere_count, accel_milli;   /* hull_material: OpenCE material type 0..32, 0xFFFF none; accel_milli: the object's `acceleration scale` x 1000 (damage.c:1040-1111; was a zero pad, an older file reads 0: no knock) */
     float ai_destination_radius, ai_avoidance_distance, ai_strafing_stop_range, ai_charge_repeat_time;   /* vehi ai fields: wu, wu, wu, seconds */
     float ai_fire_range, ai_combat_lo, ai_combat_hi, ai_melee_range;  /* the first weapon's actor firing parameters (actor_combat.c:441): wu; 0 none */
 } dcvh_type_t;                                          /* 244 */
@@ -856,6 +856,10 @@ int vehicle_driver_actor(const vehicle_t *v);
  * (the level kills him: unit_kill); a vehicle with body_destroyed_threshold < 0 below it is destroyed (vehicle_delete). Returns 1 when this call depleted the
  * body, 0 else (no effect on a dead or unhittable vehicle, or a fraction that is not > 0). */
 int vehicle_damage(vehicles_t *vs, const vehicle_defs_t *defs, int vi, float fraction);
+/* units/vehicles.c :447 vehicle_accelerate, called by objects/damage.c :1085-1113 for a damage effect with an `instantaneous acceleration`: the acceleration (wu/tick, already x the
+ * damage's number x the object's `acceleration scale` / 30, direction + 0.45 up) is added to the translational velocity, and the angular velocity gets pi x (up x acceleration), so a blast
+ * shoves a vehicle and tips it. Nothing for a vehicle the port moves on a script (kinematic ships) or fixes in place (a turret); a simulated one wakes. 1 when applied. */
+int vehicle_accelerate(vehicles_t *vs, const vehicle_defs_t *defs, int vi, const float accel[3]);
 
 /* The AI pilot of a fighter (12b). OpenCE: ai/action_obey.c (a command list; at its end the action is none :539-541 and the actor searches / fights), ai/actor_moving.c
  * :2226-2243 (a flying driver with no path moves 3 wu ahead along its facing: it never stops), :3251 (moves in 3D, all turns allowed), ai/actor_firing_position.c

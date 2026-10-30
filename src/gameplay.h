@@ -55,6 +55,7 @@
 #define GP_AI_IMPERVIOUS 2048u   /* unit_impervious (unit_scripting_commands.c:225, _unit_impervious_bit): no ping reaction to a hit (units.c:7096; no knockback in the port either) */
 #define GP_AI_PREFERRED 4096u    /* ai_prefer_target (ai_script.c:4073 _unit_preferred_target_bit): enemies score this unit as a quarter as far (actor_perception.c:2212 preferred_weight) */
 #define GP_AI_NO_MELEE 8192u     /* object_set_melee_attack_inhibited (damage.c:803): the unit never starts a melee charge (action_charge.c:939 _charge_melee_inhibited) */
+#define GP_AI_FORCE_BERSERK 16384u   /* ai_berserk true (ai_script.c:1261 ai_scripting_berserk -> actor_perception.c:2968 actor_berserk): the emotion stays on until the script turns it off, whatever the unit's own berserk rules say */
 #define GP_AI_KEEP_YAW 128u     /* a go-to-and-face command owns the facing at its destination (src/ai.c cl_perform writes the yaw): move_actor leaves the yaw alone */
 /* gameplay_actor_t.melee_state: OpenCE's charge action with the melee goal (ai/action_charge.c) and the unit's melee attack animation state.
  * CHARGE: the actor runs at its target (gameplay.c move_actor) until the strike condition holds; SWING: the animation plays (the actor neither
@@ -461,6 +462,7 @@ typedef struct {
     uint16_t material;              /* the hull material's OpenCE type, 0xFFFF none */
     uint8_t faction;                /* the vehicle's team: its driver's (units.c:5553), GP_NEUTRAL none */
     uint8_t driven;                 /* a driver sits in it */
+    float accel_scale;              /* the object's `acceleration scale` (damage.c:1043): 0 takes no knock */
     int16_t driver;                 /* actor slot of the AI driver, -1 none */
     uint16_t pad;
 } gameplay_vehicle_info_t;
@@ -481,6 +483,8 @@ typedef struct {
     float (*distance)(void *user, int vehicle, const float point[3]);             /* point to the hull (0 inside), -1 not hittable */
     int count;                                                                    /* vehicle ids are 0 .. count - 1 */
     int (*death)(void *user, int vehicle, gameplay_vehicle_blast_t *out);         /* optional (NULL: none): the vehicle's body was just depleted; 1 and the blast when its type has one (called once, the same tick, after damage) */
+    /* optional (NULL: none): damage.c :1085-1113 object_cause_damage -> vehicle_accelerate: the acceleration (wu/tick) a damage effect's `instantaneous acceleration` gives this vehicle; 1 when applied */
+    int (*accelerate)(void *user, int vehicle, const float accel[3]);
 } gameplay_vehicle_ops_t;
 void gameplay_set_vehicle_ops(const gameplay_vehicle_ops_t *ops);
 
@@ -641,6 +645,8 @@ int gameplay_actor_charges(const gameplay_actor_t *actor, int defending);
 /* H2: whether the actor is berserk (emotions.berserk; the Hunter's, docs/ENEMY_BEHAVIOUR.md "H2"). A berserk unit charges (forced_to_charge): src/ai.c
  * closes in to the upper berserk firing range, out of reach (gameplay_actor_berserk_range); gameplay.c melees from the berserk melee range. */
 int gameplay_actor_berserk(const gameplay_actor_t *actor);
+/* actor_berserk(actor, berserk) for a script (ai_berserk): the emotion and unit flag 7 (_unit_ignore_hard_pings_bit) follow each other (actor_perception.c:2974-3009), forced_to_charge with it. */
+void gameplay_actor_script_berserk(gameplay_actor_t *actor, int on);
 float gameplay_actor_berserk_range(const gameplay_actor_t *actor);   /* the berserk firing range upper bound, wu; 0 none */
 /* J2b (src/ai.c cover): the actor's weapons.bin v7 defense row when its actr is a modelled defensive kind (the Jackal's `hide behind shield`), else NULL;
  * whether it saw its target at its latest sense pass (OpenCE visibility, the J2a GP_SIGHT_FRESH rule; a hit refreshes it: currently damaging me);

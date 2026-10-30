@@ -279,8 +279,12 @@ def check_part(m, n, key, info, pos, uv, tris, path):
     return row, problems
 
 
-def weld(obj, use_vt=True, use_vn=True, with_vi=False):
-    """Unique (position, uv, normal) corners -> (positions, uvs|None, normals|None, triangle index array)[, OBJ v index per corner]."""
+def weld(obj, use_vt=True, use_vn=True, with_vi=False, values=False):
+    """Unique (position, uv, normal) corners -> (positions, uvs|None, normals|None, triangle index array)[, OBJ v index per corner].
+    By index: corners naming the same v / vt / vn rows are one vertex.  values=True (model cuts off a10, model_overrides) also welds corners whose
+    VALUES are equal although the file wrote them as separate rows (a writer that puts a vt / vn per face corner gave 3 vertices per triangle): one
+    vertex per equal (position, uv, normal) inside one connected piece (mesh_pieces), so two rigid pieces that only touch at a seam, a UV seam or a
+    hard edge never merge.  The skin rows and the part are the same for such corners (both follow position and piece), so the geometry drawn is the same."""
     table, corners, tris = {}, [], []
     for tri in obj["faces"]:
         row = []
@@ -297,7 +301,29 @@ def weld(obj, use_vt=True, use_vn=True, with_vi=False):
     uv = obj["vt"][c[:, 1]] if obj["vt"] is not None and (c[:, 1] >= 0).all() else None
     nrm = obj["vn"][c[:, 2]] if obj["vn"] is not None and (c[:, 2] >= 0).all() else None
     tris = np.array(tris, np.int64).reshape(-1, 3)
-    return (pos, uv, nrm, tris, c[:, 0]) if with_vi else (pos, uv, nrm, tris)
+    vi = c[:, 0]
+    if values and len(tris):
+        pieces = mesh_pieces(tris, vi)
+        seen, keep, remap = {}, [], np.zeros(len(pos), np.int64)
+        # equal as the game stores them: position to 1e-6 wu, uv to the int16 step (1 / 32767), the normal as its int8 direction (x 127)
+        qp = np.rint(np.asarray(pos, np.float64) * 1e6).astype(np.int64)
+        qu = np.rint(np.asarray(uv, np.float64) * 32767).astype(np.int64) if uv is not None else None
+        if nrm is not None:
+            nl = np.linalg.norm(nrm, axis=1, keepdims=True)
+            qn = np.rint(nrm / np.where(nl > 0, nl, 1) * 127).astype(np.int64)
+        for k in range(len(pos)):
+            key = (qp[k].tobytes(), qu[k].tobytes() if uv is not None else b"", qn[k].tobytes() if nrm is not None else b"", int(pieces[k]))
+            if key not in seen:
+                seen[key] = len(keep)
+                keep.append(k)
+            remap[k] = seen[key]
+        keep = np.array(keep, np.int64)
+        pos, vi = pos[keep], vi[keep]
+        uv = uv[keep] if uv is not None else None
+        nrm = nrm[keep] if nrm is not None else None
+        tris = remap[tris]
+        tris = tris[(tris[:, 0] != tris[:, 1]) & (tris[:, 1] != tris[:, 2]) & (tris[:, 0] != tris[:, 2])]
+    return (pos, uv, nrm, tris, vi) if with_vi else (pos, uv, nrm, tris)
 
 
 def nearest(src, dst):
@@ -373,34 +399,90 @@ def load_skin_blends(f):
     return out
 
 
-def check_skin_rows(pos, rows, nodes, where):
+def mesh_pieces(tris, vi):
+    """Connected pieces of a welded part: -> piece id per welded vertex. Two welded corners are in one piece when a triangle joins them or they
+    share the OBJ `v` (one position the file wrote once). Two pieces that merely touch (each wrote its own `v` at the seam) stay apart."""
+    parent = list(range(len(vi)))
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+
+    def join(a, b):
+        a, b = find(a), find(b)
+        if a != b:
+            parent[b] = a
+    first = {}
+    for k, v in enumerate(np.asarray(vi).tolist()):
+        if v in first:
+            join(first[v], k)
+        else:
+            first[v] = k
+    for a, b, c in np.asarray(tris).reshape(-1, 3).tolist():
+        join(a, b)
+        join(a, c)
+    return np.array([find(k) for k in range(len(vi))], np.int64)
+
+
+def skin_row_of(pos, rows, where, pieces=None):
+    """-> row index per welded vertex (-1: no row).  Every corner within 1e-3 wu of a row's position takes it.  Where two rows with other values
+    reach one vertex (two rigid pieces of one part touching at a seam, each with its own node) and `pieces` is given (mesh_pieces), the vertex
+    takes the row its own piece agrees on: the values of the piece's vertices that one row alone reaches; still ambiguous (no piece, no vote,
+    or a tie inside one piece: a genuine duplicate) raises ValueError as before. Rows already passed the stale-row check."""
+    cand = [[] for _ in range(len(pos))]
+    for i, r in enumerate(rows):
+        for h in np.flatnonzero(np.abs(pos - r[:3]).max(1) <= 1e-3).tolist():
+            if not any(np.array_equal(rows[j][3:], r[3:]) for j in cand[h]):   # a repeated identical row (a loop's closing point) is harmless
+                cand[h].append(i)
+    out = np.full(len(pos), -1, np.int64)
+    for h, c in enumerate(cand):
+        if len(c) == 1:
+            out[h] = c[0]
+    for h, c in enumerate(cand):
+        if len(c) < 2:
+            continue
+        r = rows[c[-1]]
+        at = f"{where} row {c[-1]} at {r[:3].tolist()}"
+        if pieces is None:
+            raise ValueError(f"{at}: row {c[0]} already sits on this vertex with other values; one vertex takes one row")
+        mine = {tuple(rows[out[k]][3:].tolist()) for k in np.flatnonzero((pieces == pieces[h]) & (out >= 0)).tolist()}
+        agree = [j for j in c if tuple(rows[j][3:].tolist()) in mine]
+        if len(agree) != 1:
+            raise ValueError(f"{at}: row {c[0]} already sits on this vertex with other values and its piece of the part does not tell which "
+                             f"(it agrees with {len(agree)} of them); one vertex takes one row")
+        out[h] = agree[0]
+    return out
+
+
+def check_skin_rows(pos, rows, nodes, where, pieces=None):
     """Override time (model_overrides, before any model is converted): every row must sit on a welded vertex of its part (1e-3 wu; every corner
     at that position takes it), name nodes the model has (node0 < nodes; node1 < nodes when weight < 1), and no two rows may claim the same
-    vertex (an identical repeated row is fine). nodes: the tag's node count. Raises ValueError naming the part and the row."""
-    claimed = {}
+    vertex (an identical repeated row is fine) unless the vertex's own piece settles it (skin_row_of with pieces: two rigid pieces of one part
+    meeting at a seam). nodes: the tag's node count. Raises ValueError naming the part and the row."""
     for i, r in enumerate(rows):
         at = f"{where} row {i} at {r[:3].tolist()}"
-        hit = np.flatnonzero(np.abs(pos - r[:3]).max(1) <= 1e-3).tolist()
-        if not hit:
+        if not (np.abs(pos - r[:3]).max(1) <= 1e-3).any():
             raise ValueError(f"{at}: no vertex of this part is there (a stale row, or the cut moved): move the row onto a vertex or remove it")
         if int(r[3]) >= nodes:
             raise ValueError(f"{at}: node0 {int(r[3])} but the model has {nodes} nodes (0..{nodes - 1})")
         if r[5] < 1 and int(r[4]) >= nodes:
             raise ValueError(f"{at}: node1 {int(r[4])} but the model has {nodes} nodes (0..{nodes - 1}) and weight {r[5]} blends it in")
-        for h in hit:
-            if h in claimed and not np.array_equal(rows[claimed[h]], r):   # a repeated identical row (a loop's closing point) is harmless
-                raise ValueError(f"{at}: row {claimed[h]} already sits on this vertex with other values; one vertex takes one row")
-            claimed[h] = i
+    skin_row_of(pos, rows, where, pieces)
 
 
-def skin_blends(out, pos, rows, where):
-    """Build time: write the rows onto the welded vertices at their positions (1e-3 wu; every corner of a position); weight to the 32767 scale.
-    check_skin_rows has already proven that every row finds a vertex, so a miss here is a bug, not a bad sidecar."""
+def skin_blends(out, pos, rows, where, pieces=None):
+    """Build time: write the rows onto the welded vertices at their positions (1e-3 wu; every corner of a position, a seam vertex the row of its
+    own piece: skin_row_of); weight to the 32767 scale. check_skin_rows has already proven that every row finds a vertex, so a miss here is a bug,
+    not a bad sidecar."""
     for r in rows:
-        hit = np.abs(pos - r[:3]).max(1) <= 1e-3
-        if not hit.any():
+        if not (np.abs(pos - r[:3]).max(1) <= 1e-3).any():
             raise ValueError(f"{where}: skin row at {r[:3].tolist()} matches no vertex of the cut")
-        out["n0"][hit], out["n1"][hit], out["w"][hit] = int(r[3]), int(r[4]), int(round(r[5] * 32767))
+    pick = skin_row_of(pos, rows, where, pieces)
+    for h in np.flatnonzero(pick >= 0).tolist():
+        r = rows[pick[h]]
+        out["n0"][h], out["n1"][h], out["w"][h] = int(r[3]), int(r[4]), int(round(r[5] * 32767))
 
 
 def skin_ties(src, src_tris, pos, tris, near):
@@ -562,7 +644,7 @@ def clear_override(map_id, kind, key, delete_file=False):
         set_override(map_id, kind, key, False)
         return
     f = override_file(map_id, kind, key)
-    for g in (f, f.with_suffix(".mtl"), skin_blend_file(f)):   # a sidecar left behind would stop the next build (check_skin_rows: no vertex)
+    for g in (f, f.with_suffix(".mtl"), skin_blend_file(f), cut_rules_file(f)):   # a sidecar left behind would stop the next build (check_skin_rows: no vertex)
         if g.exists():
             g.unlink()
     data = load_manifest(map_id)
@@ -604,12 +686,66 @@ def model_xfar_file(map_id, key):
     return import_root(map_id) / key / f"{key.split('/')[-1]}_xfar.obj"
 
 
+# Hand cuts that exist under a map's import root but must NOT apply there yet: map id -> model keys. Her ruling 2026-10-30: a10's x10 cutscenes stay
+# byte-identical while a perf regression is investigated, so the red point light cut (c10's, also written to the flat a10 root) waits; the c10 copy
+# applies (c10's c_storage_large, approved 2026-10-30 and re-exported with fixed UVs, is released: its tag is on c10 only). A held key reads as
+# "no file" (model_overrides returns {} for every variant), whatever the manifest says. Remove a key to release it.
+HELD_CUTS = {"a10": frozenset({"scenery/red_point_light", "devices/door_small"})}   # door_small: a10's own door small is another model (2 shaders, cryo glass); held all the same
+
+
+# weld(values=True) for every model cut except on these maps: a10's models stay byte-identical (her ruling 2026-10-30, x10 perf regression hunt)
+VALUE_WELD_OFF = frozenset({"a10"})
+
+
+def cut_held(map_id, key):
+    return key in HELD_CUTS.get(map_id, ())
+
+
+def cut_rules_file(f):
+    """The cut rules sidecar of one OBJ: <name>.obj -> <name>.cut.json (likewise _far / _xfar / _arena): {"drop": ["G<n>_P<n>", ...],
+    "two_sided": ["G<n>_P<n>", ...]}.  drop: an original part the cut LEAVES OUT (a part missing from the OBJ otherwise keeps Halo's own part);
+    two_sided: an OBJ part whose shader this model draws without back-face culling (the shader record's two sided bit, this model only)."""
+    return f.with_name(f.stem + ".cut.json")
+
+
+def load_cut_rules(f):
+    """-> {"drop": set of (g, p), "two_sided": set of (g, p)} from the OBJ's cut.json; both empty without one.  ValueError for a format fault."""
+    path = cut_rules_file(f)
+    out = {"drop": set(), "two_sided": set()}
+    if not path.exists():
+        return out
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as e:
+        raise ValueError(f"{path.name}: not valid JSON ({e})") from None
+    if not isinstance(doc, dict) or set(doc) - set(out):
+        raise ValueError(f"{path.name}: must be an object with only the keys {sorted(out)}")
+    for k, rows in doc.items():
+        if not isinstance(rows, list):
+            raise ValueError(f"{path.name} {k}: must be a list of part names (G<n>_P<n>)")
+        for name in rows:
+            mt = MODEL_RE.fullmatch(name) if isinstance(name, str) else None
+            if not mt:
+                raise ValueError(f"{path.name} {k}: {name!r} is not a part name (G<n>_P<n>)")
+            out[k].add((int(mt.group(1)), int(mt.group(2))))
+    return out
+
+
+def drop_part(v, tris):
+    """The override of a part a cut leaves out (cut.json "drop"): convert_models.py parts_of stores nothing for it."""
+    return v[:0], []
+
+
+drop_part.dropped = True
+
+
 def model_overrides(m, tag, names, map_id="a10", far=False, arena=False, xfar=False):
     """Overrides {(geometry, part): callable(v, tris) -> (v, tris)} for one `mode` tag, from import/3d/<dir>/<name>.obj (far: <name>_far.obj,
-    the far version only; the same manifest entry switches both)."""
+    the far version only; the same manifest entry switches both).  A HELD_CUTS key gives {}.  The OBJ's cut.json (cut_rules_file) may drop
+    original parts (drop_part, attribute `dropped`) and make an imported part's shader two sided (the callable's attribute `two_sided`)."""
     d = names[tag.index]
     f = model_xfar_file(map_id, d) if xfar else model_arena_file(map_id, d) if arena else model_far_file(map_id, d) if far else model_file(map_id, d)
-    if not f.exists() or not override_enabled(map_id, "model", d, True):
+    if cut_held(map_id, d) or not f.exists() or not override_enabled(map_id, "model", d, True):
         return {}
     n = tag.node
     us, vs = n["base map u scale"] or 1.0, n["base map v scale"] or 1.0
@@ -618,22 +754,35 @@ def model_overrides(m, tag, names, map_id="a10", far=False, arena=False, xfar=Fa
     resolved = resolve_parts(n, f, groups, xfar)
     parts = original_parts(n)
     blends = load_skin_blends(f)
+    rules = load_cut_rules(f)
+    value_weld = map_id not in VALUE_WELD_OFF   # weld equal corners by value (weld values=True); a10 stays as baked
     parsed, rows, problems = {}, [], []
     for key, grs in resolved.items():
         parsed[key] = dict(v=v, vt=vt, vn=vn, faces=[face for g in grs for face in g["faces"]])
     for (gi, pi) in sorted(set(blends) - set(parsed)):
         problems.append(f"{skin_blend_file(f).name}: G{gi}_P{pi} is not a part of {f.name} (a typo, or that part is not in the OBJ)")
+    for (gi, pi) in sorted(rules["drop"]):
+        if (gi, pi) not in parts:
+            problems.append(f"{cut_rules_file(f).name}: drop G{gi}_P{pi}, which the original model does not have")
+        elif (gi, pi) in parsed:
+            problems.append(f"{cut_rules_file(f).name}: drop G{gi}_P{pi}, but {f.name} has that part (leave it out of the OBJ or out of drop)")
+    for (gi, pi) in sorted(rules["two_sided"] - set(parsed)):
+        problems.append(f"{cut_rules_file(f).name}: two_sided G{gi}_P{pi} is not a part of {f.name}")
     for (gi, pi), obj in sorted(parsed.items()):
-        wpos, wuv, _, wtris = weld(obj)
+        wpos, wuv, _, wtris, wvi = weld(obj, with_vi=True, values=value_weld)
         if (gi, pi) in blends:
             try:
-                check_skin_rows(wpos, blends[(gi, pi)], len(n["nodes"]), f"{skin_blend_file(f).name} G{gi}_P{pi}")
+                check_skin_rows(wpos, blends[(gi, pi)], len(n["nodes"]), f"{skin_blend_file(f).name} G{gi}_P{pi}", mesh_pieces(wtris, wvi))
             except ValueError as e:
                 problems.append(str(e))
         if len(wtris):
             row, bad = check_part(m, n, (gi, pi), parts[(gi, pi)], wpos, wuv, wtris, f)
+            if (gi, pi) in rules["two_sided"]:
+                row["two_sided"] = True
             rows.append(row)
             problems += bad
+    for (gi, pi) in sorted(rules["drop"] & set(parts) - set(parsed)):
+        rows.append(dict(part=f"G{gi}_P{pi}", shader=parts[(gi, pi)][1], bitmap=None, dropped=True, triangles=0, vertices=0))
     if problems:
         raise ImportMaterialError("; ".join(problems))
     REPORTS[(map_id, tag.index, "xfar" if xfar else "arena" if arena else "far" if far else "model")] = rows
@@ -642,7 +791,8 @@ def model_overrides(m, tag, names, map_id="a10", far=False, arena=False, xfar=Fa
         for r in rows:
             print(f"    {r['part']} -> {r['shader'] or '?'} ({r['bitmap'] or 'no base map'}) -> {r['triangles']} triangles, UV {r.get('uv')}" + (" tiled past the original" if r.get("tiled") else ""))
     for (gi, pi), obj in parsed.items():
-        pos, uv, nrm, tris = weld(obj)
+        pos, uv, nrm, tris, vi = weld(obj, with_vi=True, values=value_weld)
+        pieces = mesh_pieces(tris, vi) if (gi, pi) in blends else None
         if not len(tris):
             continue
         if uv is not None:
@@ -650,14 +800,14 @@ def model_overrides(m, tag, names, map_id="a10", far=False, arena=False, xfar=Fa
         if len(pos) > 65535:
             raise ValueError(f"{f}: G{gi}_P{pi} has {len(pos)} vertices (max 65535 per part)")
 
-        def build(v, old_tris, pos=pos, uv=uv, nrm=nrm, tris=tris, gi=gi, pi=pi):   # gi / pi bound per part: a late bound loop variable gave every part the LAST part's sidecar rows
+        def build(v, old_tris, pos=pos, uv=uv, nrm=nrm, tris=tris, gi=gi, pi=pi, pieces=pieces):   # gi / pi bound per part: a late bound loop variable gave every part the LAST part's sidecar rows
             out = np.zeros(len(pos), v.dtype)
             out["p"] = pos
             near = skin_ties(v, old_tris, pos, tris, nearest(v["p"], pos))
             for k in ("n0", "n1", "w"):
                 out[k] = v[k][near]
             if (gi, pi) in blends:
-                skin_blends(out, pos, blends[(gi, pi)], f"{skin_blend_file(f).name} G{gi}_P{pi}")
+                skin_blends(out, pos, blends[(gi, pi)], f"{skin_blend_file(f).name} G{gi}_P{pi}", pieces)
             if nrm is not None:
                 nl = np.linalg.norm(nrm, axis=1, keepdims=True)
                 out["n"] = np.clip(np.rint(nrm / np.where(nl > 0, nl, 1) * 127), -127, 127).astype(np.int8)
@@ -669,7 +819,10 @@ def model_overrides(m, tag, names, map_id="a10", far=False, arena=False, xfar=Fa
                 out["uv"] = v["uv"][near]
             return out, [int(i) for i in tris.reshape(-1)]
         build.skin_blended = (gi, pi) in blends   # convert_models.py blended_exempt: a part with sidecar rows is never decimated again
+        build.two_sided = (gi, pi) in rules["two_sided"]   # convert_models.py: this part's shader is drawn two sided in this model
         res[(gi, pi)] = build
+    for key in sorted(rules["drop"] & set(parts) - set(parsed)):
+        res[key] = drop_part
     if res:
         print(f"  import/3d: {d}: {len(res)} part(s) replaced{' (far version)' if far else ''}")
     return res
@@ -716,7 +869,8 @@ def main(argv):
               for e in scn["structure bsps"]}
     for f in files:
         rel = f.relative_to(root).as_posix()
-        print(("  ok      " if rel in known else "  UNKNOWN ") + rel)
+        held = cut_held(name, rel.rsplit("/", 1)[0])
+        print(("  HELD    " if held else "  ok      " if rel in known else "  UNKNOWN ") + rel + (" (HELD_CUTS: not applied on this map)" if held else ""))
 
 
 if __name__ == "__main__":

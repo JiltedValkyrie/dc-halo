@@ -74,6 +74,7 @@ void loading_show(const char *a, const char *b) { (void)a; (void)b; }
 static int ticks;
 #define SFX_HW_HAS_NOW 1
 static uint64_t hw_now_ms(void) { return (uint64_t)ticks * 33u; }   /* the class limit needs the clock: one frame is 33 ms */
+#include "../src/sndclass.c"   /* sfx.c scales every sound by its class gain (hs sound_class_set_gain) */
 #include "../src/sfx.c"
 #include "../src/ambient.c"
 

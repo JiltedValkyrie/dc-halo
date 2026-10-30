@@ -82,6 +82,7 @@ import decimate as decimate_mod  # noqa: E402  (quadric edge collapse, from halo
 import shadow_proxy as sproxy  # noqa: E402  (the WORLD SERIES / CALIBUR shadow proxy rows, shadow_proxy.pak)
 import texanim as ta  # noqa: E402  (shader texture animation records, DCMD v3: CE fidelity Phase C)
 import body_weights as bw  # noqa: E402  (the Flood soft groups: sparse channel at part +36, body_weights.SOFT_MODELS)
+import lily_quads as lq  # noqa: E402  (the c10 lily pad clusters as one quad over a baked top-down bitmap)
 
 VDT = np.dtype([("p", "<f4", 3), ("n", "<u4"), ("b", "<u4"), ("t", "<u4"), ("u", "<i2"), ("v", "<i2"),
                 ("n0", "u1"), ("n1", "u1"), ("w", "<u2")])
@@ -909,6 +910,8 @@ def convert(m, tag, only_low=False):
         budget = VEHICLE_BUDGET   # the group table's "vehi" 1500 undershoots on articulated models (Warthog shipped 1648 near): vehicles spec D9
     read = {}   # (geometry index, raw, far) -> [(part, vertices, triangles)] as stored; raw: before DECIMATE (the hero tiers' source); far: FAR_OVERRIDE
     blended = set()   # blend_key(part dict, version) of the hand cuts that carry skin sidecar rows: never decimated again (blended_exempt)
+    cut_two_sided = set()   # shader indices a hand cut draws two sided (import_3d cut.json); filled by parts_of before any part is emitted
+    cut_base = {}   # shader index -> base bitmap tag of a baked lily quad (lily_quads.py)
 
     def has_far_cut(gi):
         return not only_low and any(g == gi for g, _ in FAR_OVERRIDE)
@@ -926,8 +929,15 @@ def convert(m, tag, only_low=False):
                         v, tris = FAR_OVERRIDE[(gi, pi)](v, tris)
                         mark_blended(blended, p, FAR_OVERRIDE[(gi, pi)], True)
                     elif (gi, pi) in OVERRIDE:
-                        v, tris = OVERRIDE[(gi, pi)](v, tris)
+                        cut = OVERRIDE[(gi, pi)]
+                        if getattr(cut, "dropped", False):   # import_3d cut.json "drop": the hand cut leaves Halo's part out
+                            continue
+                        v, tris = cut(v, tris)
                         mark_blended(blended, p, OVERRIDE[(gi, pi)], False)
+                        if getattr(cut, "two_sided", False):   # import_3d cut.json "two_sided": this model draws the part's shader without culling
+                            cut_two_sided.add(p["shader index"])
+                        if getattr(cut, "base_bitmap", None) is not None:   # lily_quads.py: the quad's own baked bitmap (a bitmaps.pak entry of its own)
+                            cut_base[p["shader index"]] = cut.base_bitmap
                     elif DECIMATE and not raw:
                         v, tris = decimate_part(v, tris)
                     read[(gi, raw, far)].append((p, v, tris))
@@ -1002,7 +1012,7 @@ def convert(m, tag, only_low=False):
         no two sided vote and no tessellated alternatives."""
         nonlocal vcount, icount
         sh = p["shader index"]
-        tris, weak = orient(v, tris, not (0 <= sh < len(shaders) and shader_two_sided(shaders[sh]["shader"])))
+        tris, weak = orient(v, tris, not (0 <= sh < len(shaders) and (shader_two_sided(shaders[sh]["shader"]) or sh in cut_two_sided)))
         if 0 <= sh < len(shaders) and not tier:   # a hero tier leaves the two sided vote to the base geometries (Performance stays byte-identical)
             w = wind.setdefault(sh, [0, 0])
             w[0] += weak
@@ -1206,14 +1216,14 @@ def convert(m, tag, only_low=False):
                                                                *mk["rotation"], *mk["translation"]) for mk in markers)
     def sides(i, s):
         weak, total = wind.get(i, (0, 0))
-        return int(shader_two_sided(s["shader"]) or weak > 0.25 * max(1, total))
+        return int(shader_two_sided(s["shader"]) or i in cut_two_sided or weak > 0.25 * max(1, total))
     def kind_map(sh):   # (bitmap tag index or None, kind): the BSP converter's, except a meter in the viewer
         if GALLERY and sh is not None and sh.tag is not None and sh.cls == "smet" and sh.tag.node["map"]:
             return sh.tag.node["map"].tag.index, 2
         return cb.base_map(sh)
     is_meter = lambda sh: GALLERY and sh is not None and sh.tag is not None and sh.cls == "smet" and bool(sh.tag.node["map"])  # noqa: E731
     sec["shaders"] = b"".join(struct.pack("<IHHII", s["shader"].tag.index if s["shader"] else 0xFFFFFFFF, max(0, s["permutation"]), kind_map(s["shader"])[1],
-                     0xFFFFFFFF if kind_map(s["shader"])[0] is None else kind_map(s["shader"])[0],
+                     cut_base[i] if i in cut_base else 0xFFFFFFFF if kind_map(s["shader"])[0] is None else kind_map(s["shader"])[0],
                      sides(i, s) | numeric_flags(s["shader"]) | (SHADER_METER if is_meter(s["shader"]) else 0) | ((SHADER_CC | cc_src[i] << 16) if i in cc_src else 0) |
                      ((SHADER_CC_MAP | cc_map[i] << 16) if i in cc_map else 0) | ((SHADER_SH4DER | sh4der_effect(s["shader"]) << 20) if sh4der_effect(s["shader"]) else 0))
                      for i, s in enumerate(shaders))
@@ -1321,6 +1331,10 @@ def convert(m, tag, only_low=False):
     if prop:
         far_total = sum(max((gtris(l, True) for _, _, l, _, _ in perms[f:f + c] if l >= 0), default=0) for _, f, c in regions)
         stats["prop_lod"] = {"near_tris": model_total, "far_tris": far_total, "hand_cut": bool(OVERRIDE)}
+    if cut_two_sided:   # import_3d cut.json two_sided: the shaders this model draws without culling although Halo's shader is one sided
+        stats["cut_two_sided"] = sorted(shaders[i]["shader"].path for i in cut_two_sided if shaders[i]["shader"])
+    if cut_base:   # lily_quads.py: the baked top-down bitmap the quad draws instead of the shader's own base map
+        stats["baked_base"] = {shaders[i]["shader"].path if shaders[i]["shader"] else str(i): b for i, b in sorted(cut_base.items())}
     if biped and tag.path in CHARACTER_SLOT_LODS:
         near_slot, far_slot = CHARACTER_SLOT_LODS[tag.path]
         stats["slot_lods"] = {"near_slot": near_slot, "far_slot": far_slot, "near_tris": model_total,
@@ -1581,6 +1595,9 @@ def main(argv):
         DECIMATE = everything or MODEL_DECIMATE.get(t.path)
         if "--no-import" not in argv:
             OVERRIDE.update(i3.model_overrides(m, t, names, name))
+            if lq.wanted(name, t, names):   # a lily pad cluster with her wired quad cut: the quad made from the tag's own frame + its baked bitmap (lily_quads.py)
+                OVERRIDE.clear()
+                OVERRIDE.update(lq.overrides(m, t))
             for key in [k for k in OVERRIDE if k[0] in rejected_geometries(t)]:
                 del OVERRIDE[key]   # CUT_REJECTS: Halo's own geometry
             if t.path in VEHICLE_FAR_CUTS:

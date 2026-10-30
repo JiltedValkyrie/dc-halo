@@ -56,7 +56,7 @@ class H2Entry(unittest.TestCase):
         # 33 node posed row (hidden, the poses kept), L1-L4, fp arms, fp body, SMG L1-L2 (8 hidden), the ALT BODY row (9c piece B: SETTINGS > MASTER CHIEF), the eight
         # OUTPOST / FIREFIGHT bot bodies (outpost_bodies.py BODIES) and the five female viewer rows (catalog 59-63, HUMANS: three marines, two Spartans)
         views = [r for r in rows if not r[1] & bg.ROW_HIDDEN]
-        self.assertEqual([r[0] for r in views], [self.index, 59, 60, 61, 62, 63])
+        self.assertEqual([r[0] for r in views], [self.index, 63, 64, 65, 66, 67])
         self.assertEqual(views[0][1], bg.ROW_ANIMS | bg.ROW_BUMP)
         self.assertTrue(all(r[1] == bg.ROW_ANIMS for r in views[1:]))
         self.assertEqual(rows[1][0], 0xFFFF)
@@ -97,7 +97,7 @@ class H2Entry(unittest.TestCase):
         import shadow_proxy as sp
         self.assertEqual(self.proxies, self.proxies2)
         rows = sp.read_pak(self.proxies)
-        self.assertEqual([tag for tag, _ in rows], [self.index, 59, 60, 61, 62, 63])   # hidden LODs never shadow; the viewer rows (play bodies on the Halo 1 rig) take the cyborg's shell
+        self.assertEqual([tag for tag, _ in rows], [self.index, 63, 64, 65, 66, 67])   # hidden LODs never shadow; the viewer rows (play bodies on the Halo 1 rig) take the cyborg's shell
         cyborg = dict(sp.read_pak((self.bg.ROOT / "assets_build" / "a10" / sp.PAK_NAME).read_bytes()))
         self.assertTrue(all(r == rows[0][1] for _, r in rows))
         self.assertIn(rows[0][1], cyborg.values())

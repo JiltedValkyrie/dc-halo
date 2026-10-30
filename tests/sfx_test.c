@@ -101,6 +101,7 @@ void loading_show(const char *a, const char *b) { (void)a; (void)b; }
 static uint32_t block_read_max = 128u << 10;   /* sfx.c's own bound, lowered below to split the fixture's small block */
 #define SFX_BLOCK_READ_MAX block_read_max
 
+#include "../src/sndclass.c"   /* sfx.c scales every sound by its class gain (hs sound_class_set_gain) */
 #include "../src/sfx.c"
 
 static void use(const char *dir) {

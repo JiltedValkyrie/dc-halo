@@ -402,15 +402,15 @@ int main(int argc, char **argv) {
             const float want = floor_z - low - ph->ground_depth / (float)(lowest > 0 ? lowest : 1);
             CHECK(fabsf(v->com[2] - want) < 0.001f);                                   /* it rests on its mass points, as physics_update settles it */
             CHECK(v->com[2] < pl->pos[2]);                                             /* and it came down, not up */
-            CHECK(v->at_rest && !v->enterable && v->driver < 0 && v->gunner < 0);
+            CHECK(v->at_rest && v->enterable && v->driver < 0 && v->gunner < 0);   /* units.c :2984 unit_can_enter_seat has no unarmed-turret rule: a free turret seat is the player's (2026-10-30; it used to be refused here) */
             const float where = v->com[2];
             for (int k = 0; k < 90; k++) vehicles_update(&solo, &defs, &floor_world, NULL, NULL);
             CHECK(solo.v[vi].com[2] == where && solo.v[vi].com[0] == pl->pos[0]);      /* fixed: ticks do not move it */
-            /* the player: a seat in reach is never offered, even when a script says unit_set_enterable_by_player true */
+            /* the player: the free turret seat in reach IS offered (unit_find_nearby_seat, units.c :2984 unit_can_enter_seat: nothing refuses an unarmed turret) */
             vehicle_set_enterable(&solo, vi, 1);
             float centre[3] = { v->com[0], v->com[1], v->com[2] }, ent[3], spos[3];
             int seat = -1;
-            CHECK(vehicle_find_seat(&defs, v, markers + A50_TURRET * VEHICLE_MAX_SEATS, centre, &seat, NULL) == VEHICLE_SEAT_NONE && seat == -1);
+            CHECK(vehicle_find_seat(&defs, v, markers + A50_TURRET * VEHICLE_MAX_SEATS, centre, &seat, NULL) != VEHICLE_SEAT_NONE && seat >= 0);
             (void)ent; (void)spos;
             /* ai_go_to_vehicle "gunner" (mask 1): the nearest of three units takes the seat, the others find none; the unit sits in it with the driver and gunner slots held */
             vehicle_board_cand_t cands[3] = { { 7, 9.0f }, { 3, 4.0f }, { 5, 25.0f } };
@@ -513,7 +513,7 @@ int main(int argc, char **argv) {
             CHECK(vi >= 0 && ships[turret_b].created >= 1);
             if (vi >= 0) {
                 const vehicle_t *v = &vs.v[vi];
-                CHECK(!v->enterable);
+                CHECK(v->enterable);   /* free for the player until the squad boards it */
                 printf("area3_turret_b: sent %u, boarded %u, rider kind %d, gunner slot %d\n", turret_sent - sent_before, boarded_total - boarded_before, v->rider[0], (int)v->gunner);
                 CHECK(turret_sent - sent_before == 1 && boarded_total - boarded_before == 1);   /* one seat: one unit */
                 CHECK(v->rider[0] == 2 && v->gunner >= 0 && v->driver >= 0);

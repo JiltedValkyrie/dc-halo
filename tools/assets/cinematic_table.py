@@ -53,17 +53,25 @@ NOT_EMITTED = {
     "cinematic_screen_effect_set_filter": ("MISSING", "screen filters: owned by session b1"),
     "cinematic_screen_effect_set_filter_desaturation_tint": ("MISSING", "screen filters: owned by session b1"),
     "cinematic_screen_effect_set_convolution": ("MISSING", "screen filters (convolution blur): owned by session b1"),
-    "sound_class_set_gain": ("MISSING", "the port has no per-class gain in a scene"),
     "rasterizer_model_ambient_reflection_tint": ("MISSING", "the model ambient / reflection tint is not in the port's scene renderer"),
     "device_set_power": ("MISSING", "devices do not run inside a baked scene"),
-    "unit_set_emotion": ("MISSING", "the face keeps its neutral pose (OpenCE units.c:4051 unit_set_emotion starts the unit's emotion animation overlay on the face nodes; the port has no animation overlay layer): the mouth follows the voice only"),
+    "unit_set_emotion_unused": ("MISSING", "the face keeps its neutral pose (OpenCE units.c:4051 unit_set_emotion starts the unit's emotion animation overlay on the face nodes; the port has no animation overlay layer): the mouth follows the voice only"),
     "unit_set_seat": ("MISSING", "not compiled: the object is not a biped actor of the scene"),
     "cinematic_suppress_bsp_object_creation": ("MISSING", "the port still draws the placed objects of each BSP the scene loads (OpenCE creates none while suppressed): to verify on the boot"),
     "effect_new_on_object_marker": ("MISSING", "not compiled: the object is not an actor of the scene"),
-    "object_set_permutation": ("MISSING", "region permutations are not switched in a scene"),
+    "cinematic_show_letterbox": ("DEPARTURE", "a baked scene always draws its fixed letterbox bars (level.c play_campaign_scene); the argument is ignored"),
+    "show_hud": ("DEPARTURE", "the HUD is never drawn in a baked scene (level.c: hud_game_frame needs walk mode, not cinema_mode); a show_hud true is ignored, a false is what the port does anyway"),
+    "ai_kill": ("DEPARTURE", "no AI or damage in a baked scene: the unit is a posed actor (its death is its clip), nothing to kill"),
+    "ai_kill_silent": ("DEPARTURE", "no AI or damage in a baked scene: the unit is a posed actor"),
+    "ai_erase": ("DEPARTURE", "no AI in a baked scene: the squad's units are posed actors the scene creates and destroys itself"),
+    "ai_erase_all": ("DEPARTURE", "no AI in a baked scene: nothing but the scene's own actors exists"),
+    "ai_attach": ("DEPARTURE", "no AI in a baked scene: the unit is a posed actor (ai_attach_free likewise)"),
+    "ai_set_blind": ("DEPARTURE", "no AI in a baked scene (nothing perceives)"),
+    "ai_set_deaf": ("DEPARTURE", "no AI in a baked scene (nothing perceives)"),
+    "object_cannot_take_damage": ("DEPARTURE", "no damage in a baked scene (nothing shoots)"),
+    "object_can_take_damage": ("DEPARTURE", "no damage in a baked scene (nothing shoots)"),
     "numeric_countdown_timer_set": ("MISSING", "the numeric countdown display is not drawn in a scene"),
     "numeric_countdown_timer_stop": ("MISSING", "the numeric countdown display is not drawn in a scene"),
-    "unit_custom_animation_at_frame": ("MISSING", "not compiled yet (scenery_animation_start_at_frame is)"),
     "object_type_predict": ("DEPARTURE", "a resource prefetch only (objects.c:628 object_definition_predict -> predicted_resources_precache): no visible effect; the port loads the scene's models before the scene starts (preload_scene_models)"),
     "objects_predict": ("DEPARTURE", "a resource prefetch only (hs_library_external.c:684 hs_objects_predict -> objects.c:640 object_predict): no visible effect; the port loads the scene's models before the scene starts"),
     "game_skip_ticks": ("CONFIRMED", "main.c:1639 main_skip -> :2045 main_skip_private: game time runs N ticks ahead of the world, so every later script event is N ticks earlier (build_cinematics apply_game_skips); the tick column is script time"),
@@ -73,9 +81,11 @@ NOT_EMITTED = {
     "ai_detach": ("DEPARTURE", "no AI in a baked scene (ai_script.c ai_scripting_detach_unit): the unit is a posed actor"),
     "time_code_show": ("CONFIRMED", "a debug time code: off in OpenCE release builds"),
     "time_code_start": ("CONFIRMED", "a debug time code: off in OpenCE release builds"),
-    "ai_command_list_by_unit": ("MISSING", "nothing to bake: a look-only list (the unit turns its gaze: look, look object, look player) or a unit neither the walk nor the flight simulator drives"),
+    "ai_command_list_by_unit": ("DEPARTURE", "no AI in a baked scene: a list the walk and flight simulators do not drive (a look-only list: look, look object, look player) is not played. OpenCE evidence for the look-only lists: units.c:11556-11560 lays the looking screen (the head turn) only on a unit that holds a weapon or is a player, and not on a vehicle seat, so the weapon-less monitor shows no head turn there either; whether the list turns its body (facing) is NOT verified"),
 }
 APPROXIMATED = {   # approximation counters of a statement that did emit rows -> (status, reason)
+    "permutation_is_object_variant": ("DEPARTURE", "object_set_permutation becomes the actor's variant number (the permutation's own, objects.c object_permute_region): that variant's permutation in every region, variant 0 shows the region's first ordinary permutation again"),
+    "permutation_not_in_model": ("MISSING", "the model has no permutation of that name"),
     "command_list_walked_without_ai": ("DEPARTURE", "the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured"),
     "command_list_walk_clip_of_another_weapon": ("DEPARTURE", "the unit has no walk clip of its own weapon class: the pistol walk"),
     "command_list_flown_without_ai": ("DEPARTURE", "the command list flown without AI: OpenCE's flying biped physics (bipeds.c:2390 / :3889) at full throttle to each go to, braking to stop on it; the AI's own throttle easing is not reproduced"),
@@ -329,7 +339,7 @@ def main(argv=None):
                 lines.append(f"- [ ] {clock(r['tick'])} BSP switch: `{r['text']}` (the load holds the scene clock)")
             elif r["name"] in ("fade_in", "fade_out"):
                 lines.append(f"- [ ] {clock(r['tick'])} `{r['text']}`")
-            elif r["name"] in ("custom_animation", "scenery_animation_start", "scenery_animation_start_at_frame") and r["ops"]:
+            elif r["name"] in ("custom_animation", "unit_custom_animation_at_frame", "scenery_animation_start", "scenery_animation_start_at_frame") and r["ops"]:
                 lines.append(f"- [ ] {clock(r['tick'])} `{r['text']}`")
         lines.append(f"- [ ] {clock(ticks)} the scene ends")
         path = a.out / f"{a.map}_{scene_name}.md"

@@ -276,6 +276,7 @@ Levels start in walk mode (green box). Fly mode is hidden: enter D-pad up up dow
 The walking numbers are Halo CE's. You will notice: forward run is 2.25 m a second of world units (the old build ran slower, 1.6), backward and sideways 2.0; a diagonal does not run faster than straight ahead; sneaking (crouch) walks at 0.9 forward, 0.65 back, 0.6 sideways and eases in over a fifth of a second.
 Speed builds up and drops off over about a quarter of a second on the ground (full run in 7 steps of 1/30 s). In the air you can barely steer: it takes about two seconds to change direction, so aim your jump before you leave the ground.
 A jump launches at 2.1 world units a second and rises about 0.69 (the old build rose 0.3): you clear low walls and crates. You can jump again only after being on the ground for more than 1/6 s.
+A plasma bolt (pistol, rifle, Banshee, Ghost) stuns you: every hit cuts your speed to a fifth for a moment (0.15 s each, 1.25 s at most after the last hit), so a burst of fire pins you.
 A fall at 5 world units a second or more (any fall that hurts) freezes the Chief for up to a second: no walking and no jump until it ends. The look limit is 85.5 degrees up and down.
 Maps without a movement file keep the old numbers.
 

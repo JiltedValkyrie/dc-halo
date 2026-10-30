@@ -9,7 +9,7 @@ Output: assets_build/<map>/campaign/ai.bin ('DCAI', src/ai.h)
 OpenCE sources: ai/ai_scenario_definitions.h (atom, modifier and squad definitions), ai/action_obey.c (command list executor),
 ai/actor_firing_position.c and ai/encounters.c (firing groups and platoons). Layout (little endian):
 
-  'DCAI' | version u32 = 1 | list_count | atom_count | point_count | encounter_count | squad_count | platoon_count | position_count |
+  'DCAI' | version u32 = 2 (1: no gates table) | list_count | atom_count | point_count | encounter_count | squad_count | platoon_count | position_count |
            spawn_count | conversation_count | participant_count
   lists:      list_count x   { first_atom u32, atom_count u32, first_point u32, point_count u32 }                      16 bytes
   atoms:      atom_count x   { type u8, modifier u8, command i16, point1 i16, point2 i16, parameter1 f32, parameter2 f32 }  16 bytes
@@ -24,6 +24,8 @@ ai/actor_firing_position.c and ai/encounters.c (firing groups and platoons). Lay
   spawn lists: spawn_count x i16  the command list a campaign spawn row (DCAM spawn id) starts with when placed, -1 none  2 bytes
   conversations: conversation_count x { first_participant u32, participant_count u32 }                                8 bytes
   participants:  participant_count x { encounter u32 (0xffffffff: a disembodied voice), flags u8 (bit 0 optional), pad u8[3] }  8 bytes
+  gates (version 2):  conversation_count x { flags u32 (the conversation's scenario flags: bit 6 keep trying to play), trigger_distance f32 (ai_communication.c:4155 begin held
+                      while the nearest participant is farther from the player), run_to_player_dist f32 (action_converse.c: how close the participants run to the player; 0 none) }  12 bytes
 
 A command list is addressed by its scenario index; an encounter, squad and platoon by their scenario indices (the order of
 inventory.json, which is the order of the DCAM spawn rows' `encounter`, `squad` and `platoon` fields).
@@ -96,8 +98,9 @@ def ai_table(inv, spawn_lists):
             participants.append(struct.pack(PARTICIPANT_ROW, 0xffffffff if encounter < 0 or encounter > 0xfffffff0 else encounter, int(p["flags"]) & 1))
     counts = (len(lists), len(atoms), len(points), len(encounters), len(squads), len(platoons), len(positions), len(spawn_lists),
               len(conversations), len(participants))
-    return (struct.pack(HEADER, b"DCAI", 1, *counts) + b"".join(lists + atoms + points + encounters + squads + platoons + positions) +
-            b"".join(struct.pack("<h", n) for n in spawn_lists) + b"".join(conversations + participants))
+    gates = [struct.pack("<I2f", int(c["flags"]) & 0xffffffff, float(c["trigger distance"]), float(c["run to player dist"])) for c in inv["ai conversations"]]
+    return (struct.pack(HEADER, b"DCAI", 2, *counts) + b"".join(lists + atoms + points + encounters + squads + platoons + positions) +
+            b"".join(struct.pack("<h", n) for n in spawn_lists) + b"".join(conversations + participants + gates))
 
 
 def main(argv=None):

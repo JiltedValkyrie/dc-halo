@@ -73,6 +73,12 @@ static script_camera_t scam;
 static float shake_translation[3], shake_rotation[3];
 static void apply_player_event(const campaign_event_t *e) { (void)e; }
 static void script_camera_set(uint32_t index,float ticks) { (void)index;(void)ticks; }
+static int sdead_active,sdead_on;   /* camera_set_dead (level.c script_camera_set_dead) */
+static void script_camera_set_dead(uint32_t ref) { (void)ref; }
+static void conv_gate_begin(unsigned c) { (void)c; }   /* F26 conversation gates (level.c) */
+static void conv_gate_end(unsigned c) { (void)c; }
+static void conv_gate_line(unsigned c,float v) { (void)c;(void)v; }
+static void conv_gate_frame(void) { }
 static void camera_points_load(const char *path) { (void)path; }
 static void controls_load(const char *path) { (void)path; }   /* level.c: campaign/controls.bin (device controls, doors spec F1) */
 static void devfx_load(const char *path) { (void)path; }   /* level.c: campaign/devfx.bin (the sounds of the devices) */

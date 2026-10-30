@@ -46,11 +46,11 @@ class LookoutNudgeTests(unittest.TestCase):
         self.assertAlmostEqual(yaw, -math.pi / 2, places=4)                          # the pod was pinned at -pi/2 when the nudge was measured
 
     def test_compiler_emits_the_nudge_and_its_reset(self):
-        branch = SOURCE[SOURCE.index('elif name == "custom_animation" and self.animations:'):]
+        branch = SOURCE[SOURCE.index('elif name in ("custom_animation", "unit_custom_animation_at_frame") and self.animations:'):]
         branch = branch[:branch.index('elif name in ("unit_open", "unit_close")')]
         self.assertIn("lookout_nudge(self.scene_names[self.scene_index], animation, model)", branch)
         self.assertIn("self.emit(OFFSET, index, 1, (*nudge, 0.0))", branch)
-        self.assertIn("self.emit_at(self.tick + frames, OFFSET, index, 1, (0.0, 0.0, 0.0, 0.0))", branch)
+        self.assertIn("self.emit_at(self.tick + frames - start, OFFSET, index, 1, (0.0, 0.0, 0.0, 0.0))", branch)
         # the nudge is written before the clip's own animation_end bookkeeping is used by anything else, and the reset is after its last frame
         self.assertLess(branch.index("self.emit(ANIMATION"), branch.index("lookout_nudge("))
 

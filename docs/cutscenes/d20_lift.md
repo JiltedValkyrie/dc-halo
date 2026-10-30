@@ -9,10 +9,10 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 | status | statements |
 | --- | ---: |
 | CONFIRMED | 35 |
-| DEPARTURE | 3 |
-| MISSING | 9 |
+| DEPARTURE | 4 |
+| MISSING | 8 |
 
-Missing, by function: `cinematic_screen_effect_set_convolution` x2, `cinematic_screen_effect_set_filter` x2, `cinematic_screen_effect_set_filter_desaturation_tint` x2, `cinematic_screen_effect_start` x1, `cinematic_screen_effect_stop` x1, `cinematic_show_letterbox` x1
+Missing, by function: `cinematic_screen_effect_set_convolution` x2, `cinematic_screen_effect_set_filter` x2, `cinematic_screen_effect_set_filter_desaturation_tint` x2, `cinematic_screen_effect_start` x1, `cinematic_screen_effect_stop` x1
 
 ## Statements
 
@@ -57,7 +57,7 @@ Missing, by function: `cinematic_screen_effect_set_convolution` x2, `cinematic_s
 | 135 | 0:04.5 | cutscene_lift | `(object_destroy rifle)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
 | 135 | 0:04.5 | cutscene_lift | `(cinematic_stop)` | hs/hs.c:10156 cinematic_stop_evaluate | NEAR | CONFIRMED |  |
 | 135 | 0:04.5 | cutscene_lift | `(camera_control false)` | hs/hs.c:9270 director_script_camera_evaluate -> director_script_camera camera/director.c:653 | - | CONFIRMED | the scene's camera is the scripted camera throughout |
-| 135 | 0:04.5 | cutscene_lift | `(cinematic_show_letterbox true)` | hs/hs.c:10193 cinematic_show_letterbox_evaluate | - | MISSING | not compiled by build_cinematics.py |
+| 135 | 0:04.5 | cutscene_lift | `(cinematic_show_letterbox true)` | hs/hs.c:10193 cinematic_show_letterbox_evaluate | - | DEPARTURE | a baked scene always draws its fixed letterbox bars (level.c play_campaign_scene); the argument is ignored |
 | 135 | 0:04.5 | cutscene_lift | `(sleep 60)` | hs/hs.c:5767 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
 | 195 | 0:06.5 | cutscene_lift | `(fade_in 0.800000011920929 0.0 1.0 15)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
 | 195 | 0:06.5 | cutscene_lift | `(cinematic_screen_effect_set_convolution 3 2 10.0 0.0010000000474974513 1.0)` | hs/hs.c:11402 rasterizer_screen_effect_set_convolution_evaluate | - | MISSING | screen filters (convolution blur): owned by session b1 |

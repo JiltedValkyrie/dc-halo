@@ -164,10 +164,12 @@ class CompilerTests(unittest.TestCase):
     def test_ai_go_to_vehicle_is_a_seat_mask_event(self):
         """ai_go_to_vehicle (ai_script.c :2903): the ai reference, the vehicle and the lower case substring of the seat label, compiled to the seat mask of the type (bit n = the n'th seat);
         the override form (:2930) sets bit 16. A text that matches no seat, or a vehicle the runtime does not simulate, is skipped and logged."""
-        c = self.compiler_e(["ai_go_to_vehicle", ENC, JEEP, ("text", "Gunner")], ["ai_go_to_vehicle", ENC, JEEP, ("text", "passenger")], ["ai_go_to_vehicle", ENC, JEEP, ("text", "")],
+        c = self.compiler_e(["ai_go_to_vehicle", ENC, JEEP, ("text", "gunner")], ["ai_go_to_vehicle", ENC, JEEP, ("text", "passenger")], ["ai_go_to_vehicle", ENC, JEEP, ("text", "")],
                             ["ai_go_to_vehicle_override", SQ1, JEEP, ("text", "w-pass")])
         self.assertEqual(self.events(c), [(0, 15, 4.0), (0, 15, 2.0), (0, 15, 7.0), (0x80010000, 15, float(2 | 65536))])
         self.assertEqual(c.skips, [])
+        c = self.compiler_e(["ai_go_to_vehicle", ENC, JEEP, ("text", "Gunner")])   # units.c :5291 strstr(lowered label, the text as written): a capital matches no seat in OpenCE either
+        self.assertEqual((self.events(c), [k["op"] for k in c.skips]), ([], ["ai_go_to_vehicle"]))
         c = self.compiler_e(["ai_go_to_vehicle", ENC, JEEP, ("text", "nonsense")], ["ai_go_to_vehicle", ENC, PELICAN, ("text", "rider")])
         self.assertEqual((self.events(c), [k["op"] for k in c.skips]), ([], ["ai_go_to_vehicle", "ai_go_to_vehicle"]))
         with self.assertRaises(ValueError): self.compiler_e(["ai_go_to_vehicle", ENC, JEEP, ("text", "nonsense")], strict=True)
@@ -367,6 +369,8 @@ PREFIX += "static void script_camera_set_relative(uint32_t index, uint32_t name,
 PREFIX += "static void script_camera_set_first_person(uint32_t name, uint32_t seat) { (void)name; (void)seat; }   /* CE fidelity A2: tests/test_pods.py covers it */\n"
 PREFIX += "static void script_camera_aim_recording(uint32_t name, uint32_t recording) { (void)name; (void)recording; }\n"
 
+PREFIX += "static int conv_gate_dest(uint32_t spawn, float dest[3]) { (void)spawn; (void)dest; return 0; }   /* F26: a conversation walk to the player; none in these scripts */" + chr(10)
+
 SCRIPT_FUNCTIONS = ("vehicle_slot_of_name", "vehicle_campaign_query", "vehicle_moving_near_player", "vehicle_script_actor", "vehicle_seat_exit_spot",
                     "vehicle_actor_place_at_seat", "vehicle_actor_leave", "vehicle_actor_try_exit", "vehicle_riders_tick", "vehicle_player_rule", "vehicle_ride_slot", "vehicle_pilot_die", "vehicle_riders_die", "vehicle_lost_riders", "vehicle_riders_frame",
                     "vehicle_seat_spawn", "vehicle_ai_script", "vehicle_script_event",
@@ -512,6 +516,29 @@ int main(int argc, char **argv) {
     vehicle_op(CAMP_VEH_ENTER, 12, CAMP_VEH_UNIT_PLAYER, hash("w-driver"));
     assert(player_vehicle == -1);
     gameplay.player.dead = 0;
+    /* vehicle_unload walks every unit parented to the vehicle, the player's too (units.c :4912-4947 -> unit_try_and_exit_seat): the seat mask reaches him */
+    vehicle_op(CAMP_VEH_ENTER, 12, CAMP_VEH_UNIT_PLAYER, hash("w-driver"));
+    assert(player_vehicle == slot && player_seat == 0);
+    vehicle_op(CAMP_VEH_UNLOAD, 12, 0, 4.0f);                              /* the gunner seat only (bit 2): he stays */
+    assert(vehicles.v[slot].seat_phase == VEHICLE_PHASE_SEATED);
+    vehicle_op(CAMP_VEH_UNLOAD, 12, 0, 1.0f);                              /* his own seat: the exit starts (the harness has no clips: done at once) */
+    assert(vehicles.v[slot].seat_phase == VEHICLE_PHASE_EXIT_DONE);
+    { float feet[3] = { 30, -8, g_floor_z }; vehicles_frame(1.0f / 30.0f, feet); }
+    assert(player_vehicle == -1);
+    /* unit_can_enter_seat (units.c :2998-3006): a player is refused at every seat while an enemy rides, for a script as well */
+    gameplay.actors[6].occupied = 1; gameplay.actors[6].state = GP_IDLE; gameplay.actors[6].faction = GP_COVENANT; gameplay.actors[6].kind = GP_ELITE;
+    assert(vehicle_enter_actor(&vehicles, &vehicle_defs, slot, 1, 6));      /* an elite in the passenger seat */
+    vehicle_op(CAMP_VEH_ENTER, 12, CAMP_VEH_UNIT_PLAYER, hash("w-driver"));
+    assert(player_vehicle == -1);
+    vehicle_op(CAMP_VEH_LOAD_MAGIC, 12, CAMP_VEH_UNIT_PLAYER, hash("w-driver"));
+    assert(player_vehicle == -1);
+    vehicle_actor_leave(6);
+    gameplay.actors[6].occupied = 0;
+    vehicle_op(CAMP_VEH_ENTER, 12, CAMP_VEH_UNIT_PLAYER, hash("w-driver"));  /* the enemy gone: he boards */
+    assert(player_vehicle == slot);
+    vehicle_op(CAMP_VEH_EXIT, CAMP_VEH_ANY, CAMP_VEH_UNIT_PLAYER, 0);
+    { float feet[3] = { 30, -8, g_floor_z }; vehicles_frame(1.0f / 30.0f, feet); }
+    assert(player_vehicle == -1);
     /* a filled seat is not taken: an actor drives, the player's enter finds no w-driver seat free */
     gameplay.actors[3].occupied = 1; gameplay.actors[3].id = 0; gameplay.actors[3].state = GP_IDLE; gameplay.actors[3].pos[0] = 99.0f;
     campaign.spawn_count = 2;
@@ -522,6 +549,18 @@ int main(int argc, char **argv) {
     campaign.spawns = spawns;
     gameplay.actors[4].occupied = 1; gameplay.actors[4].id = 1; gameplay.actors[4].state = GP_IDLE;
     const uint32_t ref = 1u;   /* the whole encounter 1 (scope 0) */
+    /* a RESERVED squad unit (not resident yet) is a child unit of the vehicle in OpenCE: an enemy one refuses the player at every seat (units.c :2998-3006) */
+    spawns[0].faction = GP_COVENANT;
+    assert(vehicle_ride_reserve(&vehicles, &vehicle_defs, slot, hash("w-passenger"), 0) >= 0);
+    vehicle_op(CAMP_VEH_ENTER, 12, CAMP_VEH_UNIT_PLAYER, hash("w-driver"));
+    assert(player_vehicle == -1);
+    vehicle_op(CAMP_VEH_UNLOAD, 12, 0, 2.0f);                              /* the passenger seat only: the reserved unit leaves */
+    spawns[0].faction = GP_HUMAN;
+    vehicle_op(CAMP_VEH_ENTER, 12, CAMP_VEH_UNIT_PLAYER, hash("w-driver"));
+    assert(player_vehicle == slot);
+    vehicle_op(CAMP_VEH_EXIT, CAMP_VEH_ANY, CAMP_VEH_UNIT_PLAYER, 0);
+    { float feet[3] = { 30, -8, g_floor_z }; vehicles_frame(1.0f / 30.0f, feet); }
+    assert(player_vehicle == -1);
 
     /* 6. actor riders (GP_AI_SEATED): the nth living unit of the reference boards, is held at the seat marker, follows the vehicle, is let go on death */
     vehicle_op(CAMP_VEH_ENTER, 12, ref, (float)(hash("w-driver") | 1u << 16));
@@ -621,7 +660,7 @@ int main(int argc, char **argv) {
         float focus[3] = { vehicles.v[slot].com[0], vehicles.v[slot].com[1], g_floor_z };
         for (int i = 0; i < 120; i++) { gameplay.tick++; vehicles_frame(1.0f / 30.0f, focus); }
     }
-    vehicle_op(CAMP_VEH_LOAD_SQUAD, 12, 1u, 7.0f);                       /* all three seats of the mask, the whole encounter 1: only the passenger seat is available */
+    vehicle_op(CAMP_VEH_LOAD_SQUAD, 12, 1u, 2.0f);                       /* the passenger seat's bit, the whole encounter 1: one seat, one unit (a mask of all three seats now fills the driver and gunner too: vehicle_test.c every) */
     assert(vehicles.v[slot].rider[1] == 2 && vehicles.v[slot].rider_spawn[1] == 1 && vehicles.v[slot].rider_actor[1] == 0);   /* reserved for spawn 0, nobody resident yet */
     assert(vehicles.v[slot].rider[0] == 0 && vehicles.v[slot].rider[2] == 0 && vehicles.v[slot].driver == -1 && vehicles.v[slot].gunner == -1);
     {
@@ -637,7 +676,7 @@ int main(int argc, char **argv) {
         vehicle_model_to_world(&vehicle_defs, &vehicles.v[slot], vehicle_seat_marker[0][1].pos, seat_w);
         assert(fabsf(gameplay.actors[7].pos[0] - seat_w[0]) < 1e-3f && fabsf(gameplay.actors[7].pos[2] - (seat_w[2] - VEHICLE_ACTOR_SEAT_DROP)) < 1e-3f);
     }
-    vehicle_op(CAMP_VEH_LOAD_SQUAD, 12, 1u, 7.0f);                       /* the seat is filled: nobody else boards, the first rider keeps it */
+    vehicle_op(CAMP_VEH_LOAD_SQUAD, 12, 1u, 2.0f);                       /* the seat is filled: nobody else boards, the first rider keeps it */
     assert(vehicles.v[slot].rider_spawn[1] == 1 && vehicle_rider_count(&vehicles.v[slot]) == 1);
     vehicle_op(CAMP_VEH_UNLOAD, 12, 0, 1.0f);                            /* the driver seat's bit: no rider there */
     assert(vehicles.v[slot].rider[1] == 2);

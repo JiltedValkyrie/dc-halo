@@ -53,7 +53,7 @@ class X10UnchangedInCinema(unittest.TestCase):
         self.assertIn("cinema_mode ? ENV_Z_BIAS : BSP_GLASS_Z_BIAS", LEVEL)
 
     def test_holo_glow_and_fill_budget(self):
-        self.assertIn("draw_holo_screen = draw_unlit && !cinema_mode && shader_is_holo(m, shader);", LEVEL)
+        self.assertIn("draw_holo_screen = (draw_unlit && !cinema_mode && shader_is_holo(m, shader)) || viewer_holo;", LEVEL)   # cinema keeps b10 (the viewer is not a cutscene)
         self.assertIn("cinema_mode ? 3.0e38f : FX_FILL_SCREENS", LEVEL)
 
     def test_cinema_bsps_export_no_flare_rows(self):

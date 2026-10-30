@@ -1086,7 +1086,9 @@ static void test_enter_exit_state(void) {
     run(5);
     CHECK(v->seat_phase == VEHICLE_PHASE_SEATED && v->seat_ticks == 0, "seated after the clip");
     CHECK(v->speed > 0.0f, "and the vehicle is moving");
+    CHECK(v->door_state == VEH_DOOR_IDLE, "a door that never opened is not closed by a driver's entry (nothing to close)");
     CHECK(vehicle_exit_request(&vs, vi, 3) && v->seat_phase == VEHICLE_PHASE_EXITING, "exit begins");
+    CHECK(v->door_state == VEH_DOOR_OPENING, "the driver's exit opens the vehicle (units.c :4885 unit_try_and_exit_seat: unit_open)");
     CHECK(!vehicle_exit_request(&vs, vi, 3), "a second request while exiting does nothing");
     tick();
     CHECK(v->throttle_i == 1.0f && v->driver == 0, "the driver keeps the controls during the exit clip");
@@ -1095,6 +1097,9 @@ static void test_enter_exit_state(void) {
     vs.tick = 1234;
     vehicle_exit_finish(&vs, vi);
     CHECK(v->rider[0] == 0 && v->driver == -1 && v->seat_phase == VEHICLE_PHASE_SEATED && !vehicle_occupied(v), "left: seat and driver slot clear");
+    CHECK(vehicle_enter(&vs, &defs, vi, 0, 0) && v->door_state == VEH_DOOR_CLOSING, "the driver's entry closes the open vehicle (units.c :10437 unit_close)");
+    CHECK(vehicle_exit_request(&vs, vi, 0) && v->door_state == VEH_DOOR_OPENING, "and its next exit opens it again");
+    vehicle_exit_finish(&vs, vi);
     CHECK(vs.last_exit_vehicle == vi && vs.last_exit_tick == 1234, "last vehicle and exit time are recorded");
     tick();
     CHECK(v->throttle_i == 0.0f, "no driver, no throttle");
@@ -1339,11 +1344,17 @@ static void test_squad_rides(void) {
     vehicle_t *v = &vs.v[a];
     const int driver = seat_of(0, "w-driver"), gunner = seat_of(0, "w-gunner"), passenger = seat_of(0, "w-passenger");
     CHECK(driver == 0 && passenger == 1 && gunner == 2, "the Warthog's seat order is the order the compiler's masks assume: driver, passenger, gunner");
-    const unsigned all = 7u, pass = 1u << passenger;
+    const unsigned all = 1u << passenger, pass = 1u << passenger, every = 7u;   /* `all`: the passenger seat these blocks are about (a squad load by the label of the passenger seats); `every`: no label, all three seats */
     uint16_t squad[3] = { 10, 11, 12 };
     vehicle_unloaded_t out[VEHICLE_MAX_SEATS];
 
-    /* the mask picks the seats in tag order; a driver or gunner seat is never reserved (no actor slot to put in the driver slot yet) */
+    /* an unlabelled load takes every free seat of a simulated vehicle in tag order, the driver and gunner too (units.c :5329 vehicle_scripting_load_magic: any seat the label matches) */
+    CHECK(vehicle_ride_load(&vs, &defs, a, every, squad, 3) == 3 && v->driver == VEHICLE_RESERVED_SLOT && v->gunner == VEHICLE_RESERVED_SLOT, "every seat: three units board, driver and gunner slots reserved");
+    fresh();
+    a = spawn_p(0, 0.0f, 0.0f, 0.0f); b = spawn_p(1, 30.0f, 0.0f, 0.0f);
+    v = &vs.v[a];
+
+    /* the mask picks the seats in tag order */
     CHECK(vehicle_ride_load(&vs, &defs, a, all, squad, 3) == 1, "one passenger seat: one of three units boards");
     CHECK(v->rider[passenger] == 2 && v->rider_actor[passenger] == 0 && v->rider_spawn[passenger] == 11 && v->rider[driver] == 0 && v->rider[gunner] == 0 && v->driver == -1 && v->gunner == -1,
           "spawn 10 holds the passenger seat, not yet bound");
@@ -1389,11 +1400,11 @@ static void test_squad_rides(void) {
     vehicle_ride_bind(&vs, ride_slot_of, table);
     CHECK(vehicle_enter_actor(&vs, &defs, b, gunner, 9) && vs.v[b].gunner == 10, "a plain actor (not a squad unit) sits in the gunner seat");
     CHECK(vehicle_ride_unload(&vs, b, 1u << driver, out, VEHICLE_MAX_SEATS) == 0 && vs.v[b].rider[passenger] == 2, "no rider in the driver seat: nothing leaves");
-    CHECK(vehicle_ride_unload(&vs, b, all, out, VEHICLE_MAX_SEATS) == 2, "unload with a full mask empties the passenger and the gunner seat");
+    CHECK(vehicle_ride_unload(&vs, b, every, out, VEHICLE_MAX_SEATS) == 2, "unload with a full mask empties the passenger and the gunner seat");
     CHECK(out[0].seat == passenger && out[0].spawn == 10 && out[0].slot == 3, "the squad unit: its spawn and its actor slot");
     CHECK(out[1].seat == gunner && out[1].spawn == -1 && out[1].slot == 9, "the plain actor: no spawn");
     CHECK(vehicle_rider_count(&vs.v[b]) == 0 && vs.v[b].gunner == -1 && vs.v[b].rider_spawn[passenger] == 0 && vs.v[b].rider_spawn[gunner] == 0, "seats, gunner slot and reservations are clear");
-    CHECK(vehicle_ride_unload(&vs, b, all, out, VEHICLE_MAX_SEATS) == 0 && vehicle_ride_unload(&vs, 9, all, out, VEHICLE_MAX_SEATS) == 0 && vehicle_ride_unload(&vs, -1, all, out, 4) == 0, "nothing left, a dead or a bad vehicle");
+    CHECK(vehicle_ride_unload(&vs, b, every, out, VEHICLE_MAX_SEATS) == 0 && vehicle_ride_unload(&vs, 9, every, out, VEHICLE_MAX_SEATS) == 0 && vehicle_ride_unload(&vs, -1, every, out, 4) == 0, "nothing left, a dead or a bad vehicle");
     CHECK(vehicle_ride_load(&vs, &defs, b, pass, squad, 1) == 1 && vehicle_ride_unload(&vs, b, pass, NULL, 0) == 1, "a NULL list still unloads");
 
     /* a vehicle that is destroyed takes its reservations with it */
@@ -1731,8 +1742,13 @@ static void test_ghost_driver_load(void) {
     int table[16];
     for (int i = 0; i < 16; i++) table[i] = -1;
 
-    /* the Warthog (vehicle_type 1): its driver seat is still refused to a script */
-    CHECK(vehicle_ride_load(&vs, &defs, a, mask_driver, one, 1) == 0 && v->rider[driver] == 0 && v->driver == -1, "Warthog: a scripted load does not take the driver seat");
+    /* the Warthog (vehicle_type 1, simulated): its driver and gunner seats take a scripted unit as OpenCE's vehicle_scripting_load_magic does (units.c :4950-5010); the slots are reserved until bind */
+    CHECK(vehicle_ride_load(&vs, &defs, a, mask_driver, one, 1) == 1 && v->rider[driver] == 2 && v->driver == VEHICLE_RESERVED_SLOT && v->driver_seat == driver + 1, "Warthog: a scripted load takes the driver seat");
+    CHECK(vehicle_ride_load(&vs, &defs, a, mask_gunner, two, 1) == 1 && v->rider[gunner] == 2 && v->gunner == VEHICLE_RESERVED_SLOT && v->gunner_seat == gunner + 1, "Warthog: and the gunner seat");
+    CHECK(vehicle_ride_load(&vs, &defs, a, mask_driver, two, 1) == 0, "the driver seat is filled");
+    fresh();
+    a = spawn_p(0, 0.0f, 0.0f, 0.0f);
+    v = &vs.v[a];
 
     /* the Ghost class: the driver seat takes the unit; its driver and gunner slots are reserved until bind (the Ghost's driver seat is its gunner seat too) */
     type_rw[0].vehicle_type = DCVH_VEHICLE_ALIEN_SCOUT;
@@ -1743,7 +1759,6 @@ static void test_ghost_driver_load(void) {
     CHECK(v->gunner == VEHICLE_RESERVED_SLOT && v->gunner_seat == driver + 1, "gunner slot reserved too (the driver seat has the gunner flag)");
     CHECK(vehicle_occupied(v) && vehicle_driver_actor(v) == -1, "occupied, but no actor drives until bind");
     CHECK(vehicle_ride_load(&vs, &defs, a, mask_driver, two, 1) == 0, "the driver seat is filled: a second unit is refused");
-    CHECK(vehicle_ride_load(&vs, &defs, a, mask_gunner, two, 1) == 0, "a gunner-only seat is still refused to a script");
     CHECK(vehicle_ride_load(&vs, &defs, a, mask_pass, two, 1) == 1 && v->rider[passenger] == 2, "the passenger seat still takes a unit beside the driver");
 
     /* bind: resident in slot 3 -> the driver and gunner slots hold slot + 1; the passenger (spawn 8) is not resident and keeps no slot */
@@ -1775,7 +1790,25 @@ static void test_ghost_driver_load(void) {
     fresh();
     a = spawn_p(0, 0.0f, 0.0f, 0.0f);
     v = &vs.v[a];
-    CHECK(vehicle_ride_load(&vs, &defs, a, mask_driver, one, 1) == 0 && v->rider[driver] == 0, "Warthog again: the driver seat is refused after the restore");
+    CHECK(vehicle_ride_load(&vs, &defs, a, mask_driver, one, 1) == 1 && v->rider[driver] == 2, "Warthog again: the driver seat takes the unit after the restore");
+    fresh();
+}
+
+/* damage.c :1085-1113 -> units/vehicles.c :447 vehicle_accelerate: the knock of a damage effect's instantaneous acceleration */
+static void test_accelerate(void) {
+    fresh();
+    int a = spawn_p(0, 0.0f, 0.0f, 0.0f);
+    vehicle_t *v = &vs.v[a];
+    const float push[3] = { 0.03f, -0.02f, 0.01f };
+    const float v0[3] = { v->vel[0], v->vel[1], v->vel[2] }, w0[3] = { v->ang[0], v->ang[1], v->ang[2] };
+    v->at_rest = 1;
+    CHECK(vehicle_accelerate(&vs, &defs, a, push) == 1, "a simulated vehicle takes the acceleration");
+    CHECK(fabsf(v->vel[0] - v0[0] - 0.03f) < 1e-6f && fabsf(v->vel[1] - v0[1] + 0.02f) < 1e-6f && fabsf(v->vel[2] - v0[2] - 0.01f) < 1e-6f, "translational velocity += acceleration");
+    CHECK(fabsf(v->ang[0] - w0[0] - 3.14159265f * 0.02f) < 1e-5f && fabsf(v->ang[1] - w0[1] - 3.14159265f * 0.03f) < 1e-5f && v->ang[2] == w0[2], "angular velocity += pi x (up x acceleration)");
+    CHECK(!v->at_rest, "it wakes");
+    CHECK(vehicle_accelerate(&vs, &defs, -1, push) == 0 && vehicle_accelerate(&vs, &defs, a, NULL) == 0 && vehicle_accelerate(&vs, &defs, 9, push) == 0, "a bad slot or no vector does nothing");
+    v->flags |= VEH_F_DEAD;
+    CHECK(vehicle_accelerate(&vs, &defs, a, push) == 0, "a dead vehicle is not shoved");
     fresh();
 }
 
@@ -1825,6 +1858,7 @@ int main(int argc, char **argv) {
     test_camera();
     test_script_ops();
     test_squad_rides();
+    test_accelerate();
     test_boarding();
     test_moving_near();
     test_ghost_driver_load();

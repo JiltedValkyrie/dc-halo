@@ -10,10 +10,12 @@ static const char *const names[SNDCLASS_COUNT] = {
 static float gain[SNDCLASS_COUNT], desired[SNDCLASS_COUNT];
 static int left[SNDCLASS_COUNT];
 static int ready;
+static float frame_acc;   // sndclass_frame: seconds not yet turned into ticks
 
 void sndclass_reset(void) {
     for (int i = 0; i < SNDCLASS_COUNT; i++) { gain[i] = desired[i] = 1.0f; left[i] = 0; }
     ready = 1;
+    frame_acc = 0.0f;
 }
 
 void sndclass_set_gain(const char *name, float g, int ticks) {
@@ -37,6 +39,26 @@ void sndclass_update(unsigned ticks) {
             left[i] = 0;
         }
     }
+}
+
+void sndclass_frame(float dt) {
+    if (!(dt > 0.0f)) return;
+    frame_acc += dt;
+    unsigned steps = (unsigned)(frame_acc * 30.0f + 0.001f);
+    if (!steps) return;
+    frame_acc -= (float)steps / 30.0f;
+    if (steps > 30u) { steps = 30u; frame_acc = 0.0f; }   // a stall of more than a second: one second of the ramp
+    sndclass_update(steps);
+}
+
+void sndclass_save(float out[SNDCLASS_COUNT]) {
+    if (!ready) sndclass_reset();
+    for (int i = 0; i < SNDCLASS_COUNT; i++) out[i] = desired[i];
+}
+
+void sndclass_restore(const float in[SNDCLASS_COUNT], int ticks) {
+    if (!ready) sndclass_reset();
+    for (int i = 0; i < SNDCLASS_COUNT; i++) { desired[i] = in[i]; left[i] = ticks < 0 ? 0 : ticks; }
 }
 
 float sndclass_gain(unsigned cls) {

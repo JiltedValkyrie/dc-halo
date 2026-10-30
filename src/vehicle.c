@@ -1186,8 +1186,7 @@ int vehicle_create(vehicles_t *vs, const vehicle_defs_t *defs, const vehicle_wor
         const float lift = t->bounding_radius * 0.5f;
         v->com[2] += lift;                               /* vehicle_new */
         if (!drop_to_ground(defs, world, v)) v->com[2] -= lift;   /* no world (a host test) or no floor within VEHICLE_DROP_MAX: it stands where the scenario puts it */
-        v->at_rest = 1;                                  /* CE fidelity G / V1: the player may man an ARMED turret (defs->armed_mask, the weapons.bin v6 mount); an unarmed one stays a squad unit's seat */
-        v->enterable = (uint8_t)((pl->type < 32 && (defs->armed_mask >> pl->type & 1u)) ? 1 : 0);
+        v->at_rest = 1;                                  /* units.c :1486 unit_set_enterable_by_player / :5150 unit_find_nearby_seat: only a dead vehicle or the not-enterable flag keep the player off a seat; a gun turret is enterable armed or not (the armed gate is gone, the campaign's turrets all carry a weapon) */
         return slot;
     }
     if (!vehicle_type_simulated(t)) return slot;         /* kinematic: placed where the scenario says (phase C paths move it) */
@@ -1421,7 +1420,7 @@ int vehicle_find_seat_for(const vehicle_defs_t *defs, const vehicle_t *v, const 
     float best_distance = 1.0e30f, best_raw = 0.0f;
     if (seat) *seat = -1;
     if (distance) *distance = 0.0f;
-    if (!v->created || !v->enterable || !markers || (vehicle_type_fixed(t) && !(v->type < 32 && (defs->armed_mask >> v->type & 1u)))) return VEHICLE_SEAT_NONE;   /* an unarmed gun turret is a squad unit's seat only (work item J2b; G / V1: an armed one is the player's too) */
+    if (!v->created || !v->enterable || !markers) return VEHICLE_SEAT_NONE;  /* units.c :5150: a dead vehicle and the not-enterable flag only */
     vframe_t f = vframe_of(defs, v);
     shz_vec3_t c = vget(centre);
     for (int s = 0; s < (int)t->seat_count && s < VEHICLE_MAX_SEATS; s++) {
@@ -1618,7 +1617,7 @@ int vehicle_enter(vehicles_t *vs, const vehicle_defs_t *defs, int vi, int seat, 
     if ((row->flags & DCVH_SEAT_GUNNER) && v->gunner >= 0) return 0;
     for (int i = 0; i < VEHICLE_MAX; i++) if (vehicle_player_seat(&vs->v[i]) >= 0) return 0;   /* one player body */
     v->rider[seat] = 1;
-    if (row->flags & DCVH_SEAT_DRIVER) v->driver = 0;
+    if (row->flags & DCVH_SEAT_DRIVER) { v->driver = 0; if (v->door_state == VEH_DOOR_OPENING) vehicle_door(vs, vi, 0); }   /* units.c :10437 the driver's entering_seat state closes the vehicle (unit_close) */
     if (row->flags & DCVH_SEAT_GUNNER) v->gunner = 0;
     if (enter_ticks < 0) enter_ticks = 0;
     if (enter_ticks > 255) enter_ticks = 255;
@@ -1636,6 +1635,7 @@ int vehicle_exit_request(vehicles_t *vs, int vi, int exit_ticks) {
     if (exit_ticks > 255) exit_ticks = 255;
     v->seat_phase = exit_ticks > 0 ? VEHICLE_PHASE_EXITING : VEHICLE_PHASE_EXIT_DONE;
     v->seat_ticks = (uint8_t)exit_ticks;
+    if (v->driver == 0) vehicle_door(vs, vi, 1);   /* units.c :4885 unit_try_and_exit_seat: the driver's exit opens the vehicle (unit_open) */
     return 1;
 }
 
@@ -1872,14 +1872,18 @@ int vehicle_ride_load(vehicles_t *vs, const vehicle_defs_t *defs, int vi, unsign
             /* the driver seat of a Ghost (alien scout, vehicle_type 4; the Wraith shares the class) takes a scripted unit as OpenCE does: units.c vehicle_scripting_load_magic has no driver
              * exclusion, unit_enter_seat -> unit_update_driver_and_gunner sets driver_object_index, which powers the ship (seat_power, units.c :6058-6098, vehicles.c update_alien_scout_physics :2105) */
             const int ghost_driver = t->vehicle_type == DCVH_VEHICLE_ALIEN_SCOUT && (row->flags & DCVH_SEAT_DRIVER);
-            if (!(mask >> s & 1u) || row->label[0] == 0 || ((row->flags & (DCVH_SEAT_DRIVER | DCVH_SEAT_GUNNER)) && !pilot_seat && !ghost_driver) || !seat_is_free(v, row, (int)s)) continue;
+            /* the same holds for every SIMULATED vehicle's driver and gunner seats (a Warthog's "warthog_d" / "warthog_g", a Scorpion, a turret): vehicle_scripting_load_magic (units.c :4950-5010)
+             * walks the seat by its label and unit_enter_seat -> unit_update_driver_and_gunner fills the driver / gunner object. A kinematic ship (Pelican, dropship, Banshee on rails) keeps its
+             * driver and gunner seats out: they are its pilots (the P-C4 pilot rule above), not a squad's. */
+            const int sim_seat = !pilot_seat && !ghost_driver && (row->flags & (DCVH_SEAT_DRIVER | DCVH_SEAT_GUNNER)) && !vehicle_type_kinematic(defs, v->type);
+            if (!(mask >> s & 1u) || row->label[0] == 0 || ((row->flags & (DCVH_SEAT_DRIVER | DCVH_SEAT_GUNNER)) && !pilot_seat && !ghost_driver && !sim_seat) || !seat_is_free(v, row, (int)s)) continue;
             for (int i = 0; i < VEHICLE_MAX; i++)                  /* unit_exit_seat_end first: one seat per unit */
                 for (int k = 0; k < VEHICLE_MAX_SEATS; k++)
                     if (vs->v[i].created && vs->v[i].rider[k] == 2 && vs->v[i].rider_spawn[k] == spawns[n] + 1u) vehicle_exit_actor(vs, i, k);
             v->rider[s] = 2; v->rider_actor[s] = 0; v->rider_spawn[s] = (uint16_t)(spawns[n] + 1u);
             if (pilot_seat) { v->pilot = VEH_PILOT_SEATED; v->pilot_seat = (uint8_t)s; }
-            if (ghost_driver) {                                  /* a reserved rider (board_seat_unit): vehicle_ride_bind puts its actor slot in the driver / gunner slot */
-                v->driver = VEHICLE_RESERVED_SLOT; v->driver_seat = (uint8_t)(s + 1);
+            if (ghost_driver || sim_seat) {                      /* a reserved rider (board_seat_unit): vehicle_ride_bind puts its actor slot in the driver / gunner slot */
+                if (row->flags & DCVH_SEAT_DRIVER) { v->driver = VEHICLE_RESERVED_SLOT; v->driver_seat = (uint8_t)(s + 1); }
                 if (row->flags & DCVH_SEAT_GUNNER) { v->gunner = VEHICLE_RESERVED_SLOT; v->gunner_seat = (uint8_t)(s + 1); }   /* the Ghost's driver seat is its gunner seat too (tag flags 0x1c) */
             }
             loaded++;
@@ -2825,6 +2829,17 @@ int vehicle_damage(vehicles_t *vs, const vehicle_defs_t *defs, int vi, float fra
         v->at_rest = 0;
         for (int i = 0; i < 4; i++) if (vs->pilot_kill[i] < 0) { vs->pilot_kill[i] = (int16_t)vi; break; }
     }
+    return 1;
+}
+
+int vehicle_accelerate(vehicles_t *vs, const vehicle_defs_t *defs, int vi, const float accel[3]) {
+    if (vi < 0 || vi >= VEHICLE_MAX || !vs->v[vi].created || !accel) return 0;
+    vehicle_t *v = &vs->v[vi];
+    if (v->type >= defs->type_count || vehicle_type_kinematic(defs, v->type) || vehicle_type_fixed(&defs->types[v->type]) || (v->flags & VEH_F_DEAD)) return 0;
+    for (int i = 0; i < 3; i++) v->vel[i] += accel[i];                               /* :460 translational_velocity += acceleration */
+    v->ang[0] += 3.14159265f * (-accel[1]);                                          /* :463-472 torque = up x acceleration, scaled to pi x its length */
+    v->ang[1] += 3.14159265f * accel[0];
+    v->at_rest = 0;
     return 1;
 }
 

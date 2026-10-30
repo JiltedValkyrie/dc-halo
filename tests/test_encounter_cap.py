@@ -64,7 +64,7 @@ class EncounterCap(unittest.TestCase):
         # MAP_STARTS P4 (6c899ba): campaign_t + parkable[CAMPAIGN_MAX_TRACKS / 32], a bit per parkable track (192 / 32 x 4 B = 24 B, computed at load, not saved): 26520
         # unit_get_health real predicates (2026-10-29): campaign_t + player_health (a float, CAMP_P_PLAYER_HEALTH, set by the level each frame like player_shield beside it); not part
         # of the snapshot or any save (the level sets it fresh every frame, as player_grenades / player_shield do): 26528
-        self.assertEqual([4672, 26528, 63180, 22968], [int(x) for x in out])   # save_t 63172 -> 63180 (the player allegiance records, SAVE_VERSION 8); ai_state_t 3136 -> 3520: AI_OP_FOLLOW_DISTANCE's float per encounter (96 x 4 B); -> 4672: ai_link_activation's link[3] + pvs_until per encounter (96 x 12 B, 6167076)
+        self.assertEqual([4672, 26552, 63180, 22968], [int(x) for x in out])   # campaign_t + conv_hold[] (CAMP_P_CONV_HOLD, the conversation begin / line gates, 24 B, set by the level each frame, not saved): 26528 -> 26552; save_t 63172 -> 63180 (the player allegiance records, SAVE_VERSION 8); ai_state_t 3136 -> 3520: AI_OP_FOLLOW_DISTANCE's float per encounter (96 x 4 B); -> 4672: ai_link_activation's link[3] + pvs_until per encounter (96 x 12 B, 6167076)
 
     def test_v030_saves_are_byte_identical_and_load(self):
         cc_ = gcc()

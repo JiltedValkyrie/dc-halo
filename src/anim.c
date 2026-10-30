@@ -160,6 +160,16 @@ int anim_mouth_find(const void *blob, size_t size, int16_t *mouth) {
     return 0;
 }
 
+int anim_emotion_find(const void *blob, size_t size, int16_t *emotion) {
+    const uint8_t *b = blob;
+    uint16_t word;
+    if (!b || !emotion || size != 8 || memcmp(b, "DCMA", 4)) return -1;
+    memcpy(&word, b + 6, 2);
+    if (!word) return -1;
+    *emotion = (int16_t)(word - 1u);
+    return 0;
+}
+
 int anim_find_related(const anim_set_t *s, int idle, const char *action) {
     if (!s || idle < 0 || idle >= s->anim_count || !action || !*action)
         return -1;

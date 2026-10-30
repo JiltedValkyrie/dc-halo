@@ -352,6 +352,7 @@ def bake_stances(antr, index, airborne=False):
 
 
 MOUTH_SLOT = 10   # OpenCE units.h _unit_seat_animation_mouth_aperture
+EMOTION_SLOT = 11   # units.h _unit_seat_animation_emotions: an overlay clip whose FRAME is the emotion (units.c:11390-11420 unit_preprocess_node_orientations; hs unit_set_emotion)
 
 
 def mouth_source_clip(antr):
@@ -365,10 +366,23 @@ def mouth_source_clip(antr):
     return -1
 
 
-def bake_mouth(antr, index):
-    """OpenCE units.h _unit_seat_animation_mouth_aperture, stand seat -> 'DCMA' | int16 DCN2 clip (-1 none) | 2 spare."""
+def emotion_source_clip(antr):
+    """antr node -> the antr animation index of the `stand` seat's emotion overlay (units.h _unit_seat_animation_emotions), -1 none (only Cortana's and the captain's graphs have one)."""
+    for seat in antr["units"]:
+        if (seat["label"] or "").lower() != "stand":
+            continue
+        slots = [x["animation"] for x in seat["animations"]]
+        old = slots[EMOTION_SLOT] if len(slots) > EMOTION_SLOT and slots[EMOTION_SLOT] is not None else -1
+        return old if old >= 0 else -1
+    return -1
+
+
+def bake_mouth(antr, index, emotion=False):
+    """OpenCE units.h _unit_seat_animation_mouth_aperture, stand seat -> 'DCMA' | int16 DCN2 clip (-1 none) | u16 the emotion overlay's DCN2 clip + 1 (0 none; written only with
+    `emotion`, i.e. for every map but a10, whose anims.pak stays as it was: the spare word is 0 there)."""
     old = mouth_source_clip(antr)
-    return b"DCMA" + struct.pack("<hH", index.get(old, -1) if old >= 0 else -1, 0)
+    emo = emotion_source_clip(antr) if emotion else -1
+    return b"DCMA" + struct.pack("<hH", index.get(old, -1) if old >= 0 else -1, index.get(emo, -1) + 1 if emo >= 0 and index.get(emo, -1) >= 0 else 0)
 
 
 def fire_labels(antr):
@@ -991,6 +1005,9 @@ def body_keep(antr, anims, fields, clip_key_rows, index, melee, seat_labels, loc
     mouth = mouth_source_clip(antr)
     if mouth >= 0:
         keep.add(mouth)
+    emotion = emotion_source_clip(antr) if melee else -1   # every map but a10: the scenes' unit_set_emotion overlay (Cortana, the captain)
+    if emotion >= 0:
+        keep.add(emotion)
     fire_blob, fire_rep = bake_fire(antr, anims, fields, index) if locomotion else (None, {"with_clips": 0})
     if fire_rep["with_clips"]:
         fire = read_fire(fire_blob)
@@ -1078,6 +1095,9 @@ def actor_keep(antr, anims, fields, clip_key_rows, index, melee, seat_labels, la
     mouth = mouth_source_clip(antr)
     if mouth >= 0:
         keep.add(mouth)
+    emotion = emotion_source_clip(antr) if melee else -1   # every map but a10: the scenes' unit_set_emotion overlay (Cortana, the captain)
+    if emotion >= 0:
+        keep.add(emotion)
     fire_blob, fire_rep = bake_fire(antr, anims, fields, index)
     if fire_rep["with_clips"]:
         for label, clips in read_fire(fire_blob)["labels"].items():
@@ -1354,7 +1374,7 @@ def main(argv):
             if mt in pairs and by_index[at].node["units"]:   # a biped graph: its stand seat weapon classes
                 stance, stance_rows = bake_stances(by_index[at].node, index_of(at), airborne=melee)
                 add(STANCE_KEY | at, stance)
-                add(MOUTH_KEY | at, bake_mouth(by_index[at].node, index_of(at)))
+                add(MOUTH_KEY | at, bake_mouth(by_index[at].node, index_of(at), emotion=bool(melee)))
                 if name in FIREFIGHT_BODY_MAPS:
                     aim_blob, aim_rows = bake_aim(by_index[at].node, index_of(at))
                     add(AIM_KEY | at, aim_blob)
@@ -1412,7 +1432,7 @@ def main(argv):
             if node["units"]:
                 stance, stance_rows = bake_stances(node, index_of(at), airborne=melee)
                 add(STANCE_KEY | at, stance)
-                add(MOUTH_KEY | at, bake_mouth(node, index_of(at)))
+                add(MOUTH_KEY | at, bake_mouth(node, index_of(at), emotion=bool(melee)))
                 if name in FIREFIGHT_BODY_MAPS:
                     aim_blob, aim_rows = bake_aim(node, index_of(at))
                     add(AIM_KEY | at, aim_blob)

@@ -50,7 +50,8 @@ CINEMATIC_SCENES = (("x70", "x70_finale", {"difficulty": (0, 1, 2)}), ("x70_lege
                     ("lose", "cutscene_lose", {"vm": D40_SCENE_VM, "movie_at": "cinematic_start"}))
 # the threads x70's scripts wake beside the camera thread, played inline from their wake tick (build_cinematics.py WAKE_INLINE): the hangar fires and tanks, the Flood that chase
 # the Chief (flood_chase), the launch pyrotechnics, the Elite of happy_easter (x80_elite_speech) and the helmet in int_4
-CINEMATIC_WAKE_INLINE = ("sit_pyrotechnics", "flood_chase", "hangar_pyrotechnics_", "flood_army_pyros", "launch_2_pyro", "x80_elite_speech", "helmet")
+CINEMATIC_WAKE_INLINE = ("sit_pyrotechnics", "flood_chase", "hangar_pyrotechnics_", "flood_army_pyros", "launch_2_pyro", "x80_elite_speech", "helmet",
+                         "engine_sentinels_1", "engine_sentinels_2", "sentinels_enter_1", "sentinels_enter_2", "sentinels_fire", "chief_duck", "insertion_dialog")   # 2026-10-30: the woken scripts the census listed as MISSING (the monitor and bridge sentinels, the Chief ducking, the insertion voices)
 SKIPPED_STATICS = {}
 strict_starts = False
 # The escape's time limit is OpenCE's: the HUD timer (hud_set_timer_time, show / pause_hud_timer, hud_get_timer_ticks; interface/hud_messaging.c :696-910) runs, and when it is out

@@ -1,0 +1,3 @@
+newmtl c10_lilypad
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/c10_lilypadclusterb_top_256.png

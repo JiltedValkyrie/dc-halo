@@ -1909,7 +1909,7 @@ Skipped nodes per map (the compiler's skip-and-log mode: an op the runtime does 
 |---|---|---|
 | a10 | 0 | (strict: nothing may be skipped) |
 | a30 | 6 | `custom_animation` 3 (the x30 pilot's cinematic clips), `objects_attach` 2 / `objects_detach` 1 (the flying `pilot_intro` is not drawn) |
-| a50 | 7 | `units_set_desired_flashlight_state` 4 (the turrets' integrated light: no per-actor light), `activate_team_nav_point_object` 1, `camera_set_dead` 1, `players_unzoom_all` 1 |
+| a50 | 7 | `units_set_desired_flashlight_state` 4 (the turrets' integrated light: no per-actor light), `activate_team_nav_point_object` 1, `players_unzoom_all` 1 (camera_set_dead compiled 2026-10-30) |
 | b30 | 5 | `object_pvs_activate` 2, `object_teleport` 1 (the extraction Pelican's flag), `objects_attach` 1, `unit_custom_animation_at_frame` 1 |
 | b40 | 5 | `ai_follow_target_ai` 4, `object_pvs_activate` 1 |
 | c10 | 5 | `cinematic_set_title` 2 (test-flag scripts), `set` 2 (engine globals), `device_set_position` 1 (`real_random_range` position) |

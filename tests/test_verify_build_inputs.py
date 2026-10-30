@@ -260,7 +260,8 @@ class VerifyBuildInputsTests(unittest.TestCase):
         line = next(line for line in bad if line.startswith("b30: models.pak"))
         self.assertIn("python tools/assets/build_map.py --map b30 --only models,ff-terminal", line)
         a10 = next(line for line in bad if line.startswith("a10: models.pak"))
-        self.assertIn("python tools/assets/build_map.py --map a10 --only models,custom-models,preferred-models", a10)
+        # a10's model change rebakes the scenes' card atlases too (her ruling 2026-10-30: cutscene card rows, cutscene_cards.py)
+        self.assertIn("python tools/assets/build_map.py --map a10 --only models,impostors,custom-models,preferred-models,campaign-runtime,placements,cinematics,scripted-impostors,cutscene-cards", a10)
 
     def test_stale_bake_steps_finds_what_the_refusal_names_so_the_build_can_repair_it(self):
         # build_map.py --refresh-stale rebakes these before the compile (build-game.ps1), so make disc never refuses a stale bake

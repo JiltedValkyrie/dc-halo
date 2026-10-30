@@ -70,7 +70,10 @@ static float f_distance(void *user, int v, const float p[3]) {
     const float d = sqrtf((p[0] - hull[0]) * (p[0] - hull[0]) + (p[1] - hull[1]) * (p[1] - hull[1]) + (p[2] - hull[2]) * (p[2] - hull[2])) - hull_r;
     return d > 0.0f ? d : 0.0f;
 }
-static const gameplay_vehicle_ops_t ops = { f_ray, f_info, f_damage, f_seat_of, f_distance, 1, f_death };
+static int accel_calls;
+static float accel_last[3];
+static int f_accelerate(void *user, int v, const float a[3]) { (void)user; (void)v; accel_calls++; memcpy(accel_last, a, sizeof(accel_last)); return 1; }
+static const gameplay_vehicle_ops_t ops = { f_ray, f_info, f_damage, f_seat_of, f_distance, 1, f_death, f_accelerate };
 
 static int hitscan_def = -1, blast_def = -1;
 static void find_defs(void) {
@@ -87,6 +90,7 @@ static void reset(unsigned flags, int driven) {
     memset(&info, 0, sizeof(info));
     info.max_body = 100.0f; info.body_mult = 1.0f; info.child_fraction = 0.0f; info.resist_flags = flags; info.material = 7;   /* the Banshee coll */
     info.faction = GP_COVENANT; info.driven = (uint8_t)driven;
+    accel_calls = 0;
     damage_calls = 0; damage_sum = 0.0f; depleted_result = 0; has_blast = 1; death_calls = 0; blast_flags = 0; dead = 0;
     hull[0] = 5.0f; hull[1] = 0.0f; hull[2] = 0.5f;
     const float seat[3] = { 30.0f, 0.0f, 0.0f };
@@ -154,6 +158,19 @@ static void test_blast(void) {
     const float reach = 5.0f - hull_r - 0.3f;
     if (reach < d->area_cutoff) CHECK(damage_calls >= 1, "the blast reaches the hull (cutoff %.2f, %d calls)", d->area_cutoff, damage_calls);
     CHECK(game.actors[pilot].health == hp && game.actors[pilot].shield == sp, "and never the rider under it (no children-take-area-damage bit)");
+    float jpt_accel = 0.0f;   /* damage.c :1085-1113: the hull is shoved by the damage effect's instantaneous acceleration x the object's scale / 30, direction + 0.45 up */
+    for (unsigned slot = 0; slot < 4; slot++) { const wpn_damage_def_t *dd = wpn_projectile_damage(d, slot); if (dd && dd->instantaneous_acceleration > jpt_accel) jpt_accel = dd->instantaneous_acceleration; }
+    if (jpt_accel > 0.0f && reach < d->area_cutoff) CHECK(accel_calls == 0, "a hull with acceleration scale 0 is not shoved");
+    reset(0x42u, 1);
+    info.accel_scale = 0.3f;
+    hull[0] = 8.0f; hull[1] = 2.5f; hull[2] = 1.5f;   /* out of the projectile's way, well inside the blast */
+    gameplay_fire_projectile(&game, (unsigned)blast_def, at, down, -1, GP_TARGET_NONE);
+    for (int k = 0; k < 30; k++) gameplay_update(&game, GP_STEP, (const float[3]){ 0, 0, 0 }, &world);
+    printf("  blast knock: jpt acceleration %.3f, %d shoves\n", jpt_accel, accel_calls);
+    if (jpt_accel > 0.0f && 2.5f - hull_r - 0.3f < d->area_cutoff) {
+        CHECK(accel_calls >= 1 && accel_last[2] > 0.0f, "the blast shoves the hull (%d calls, up %.5f)", accel_calls, accel_last[2]);
+        CHECK(sqrtf(accel_last[0] * accel_last[0] + accel_last[1] * accel_last[1] + accel_last[2] * accel_last[2]) <= jpt_accel * 0.3f * 0.0333334f * 2.0f + 1e-5f, "no more than the jpt's number x 0.3 / 30 (x2 if it detonates)");
+    }
     reset(0x42u | 0x08u, 1);   /* the bit: the rider takes the blast too */
     hull[0] = 8.0f; hull[1] = 5.0f; hull[2] = 1.5f;
     game.actors[pilot].pos[0] = 8.0f; game.actors[pilot].pos[2] = 0.5f;

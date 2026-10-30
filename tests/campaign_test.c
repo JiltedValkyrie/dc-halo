@@ -1123,7 +1123,13 @@ static void test_a30_predicates_are_validated(void) {
     p[0]=(campaign_predicate_t){CAMP_P_ALLEGIANCE_BROKEN,1,0};          /* ai_allegiance_broken of the player: arg 0 the humans, 1 the sentinels */
     CHECK(CAMP_P_ALLEGIANCE_BROKEN==CAMP_P_DEVICE_POWER+1 && load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
     p[0]=(campaign_predicate_t){CAMP_P_CONV_VARIANT,3u|1u<<8|3u<<16,0};  /* a conversation participant's variant: conversation 3, participant 1, 3 candidates */
-    CHECK(CAMP_P_CONV_VARIANT==CAMP_P_ALLEGIANCE_BROKEN+1 && CAMP_P_CONV_VARIANT==CAMP_P_LAST && load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
+    CHECK(CAMP_P_CONV_VARIANT==CAMP_P_ALLEGIANCE_BROKEN+1 && CAMP_P_CONV_HOLD==CAMP_P_CONV_VARIANT+1 && CAMP_P_CONV_HOLD==CAMP_P_LAST && load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
+    p[0]=(campaign_predicate_t){CAMP_P_CONV_HOLD,3,0};                  /* F26: a conversation the level holds */
+    CHECK(load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
+    p[0]=(campaign_predicate_t){CAMP_P_CONV_HOLD,CAMPAIGN_MAX_CONVERSATIONS+5,0};   /* a line hold of conversation 5 */
+    CHECK(load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
+    p[0]=(campaign_predicate_t){CAMP_P_CONV_HOLD,2*CAMPAIGN_MAX_CONVERSATIONS,0};   /* beyond the hold table */
+    CHECK(load_package(&c,one,1,code,3,p,1)==-1);campaign_free(&c);
     p[0]=(campaign_predicate_t){CAMP_P_CONV_VARIANT,3u|1u<<8|7u<<16,0};  /* more candidates than the six variants */
     CHECK(load_package(&c,one,1,code,3,p,1)==-1);campaign_free(&c);
     p[0]=(campaign_predicate_t){CAMP_P_ALLEGIANCE_BROKEN,2,0};          /* a third pair does not exist */
@@ -1161,6 +1167,10 @@ static void test_unplaced_biped_health_guard(void) {
     campaign_t c={0};
     memset(spawns,0,sizeof(spawns));
     spawns[0].id=0;spawns[0].encounter=0;spawns[0].squad=0;spawns[0].platoon=0;
+    /* F35: the marine leader bits sit above the name (bits 18-19) and are not part of it */
+    CHECK(campaign_spawn_leader_variant(0u,5u)==0u && campaign_spawn_leader_variant(1u<<CAMPAIGN_SPAWN_LEADER_SHIFT,5u)==100u && campaign_spawn_leader_variant(2u<<CAMPAIGN_SPAWN_LEADER_SHIFT,5u)==101u);
+    CHECK(campaign_spawn_leader_variant(3u<<CAMPAIGN_SPAWN_LEADER_SHIFT,3u)==100u && campaign_spawn_leader_variant(3u<<CAMPAIGN_SPAWN_LEADER_SHIFT,4u)==101u && campaign_spawn_leader_variant(3u<<CAMPAIGN_SPAWN_LEADER_SHIFT,5u)==102u);
+    CHECK((CAMPAIGN_SPAWN_NAMED_MASK&CAMPAIGN_SPAWN_LEADER_MASK)==0u && (CAMPAIGN_SPAWN_NAMED_MASK|CAMPAIGN_SPAWN_LEADER_MASK|CAMPAIGN_SPAWN_SKIP_MASK|CAMPAIGN_SPAWN_LOD_MASK|CAMPAIGN_SPAWN_DISABLED)==(CAMPAIGN_SPAWN_NAMED_MASK^CAMPAIGN_SPAWN_LEADER_MASK^CAMPAIGN_SPAWN_SKIP_MASK^CAMPAIGN_SPAWN_LOD_MASK^CAMPAIGN_SPAWN_DISABLED));   /* no two overlap */
     spawns[0].flags=(13u+1u)<<CAMPAIGN_SPAWN_NAMED_SHIFT;   /* object name index 13 (a stand-in for captain_keyes' real index 49: the guard reads the name, not its value) */
     package_spawns=spawns;package_spawn_count=1;
     /* not placed: spawn_active clear (object_create has not run). campaign_named_spawn finds the row (it exists in the table), object_health returns -1 because it is inactive
@@ -1404,7 +1414,8 @@ static void test_skip_window_and_damage(void) {
         { CAMP_CAMERA, 1, CAMP_CAMERA_SKIP, 0.0f, 1 }, { CAMP_CAMERA, 0, CAMP_CAMERA_SKIP, 0.0f, 1 }, { CAMP_CAMERA, 2, CAMP_CAMERA_SKIP, 0.0f, 0 },   /* the window opens or closes */
         { CAMP_CAMERA, 0, CAMP_CAMERA_NEAR_CLIP, 0.0f, 1 }, { CAMP_CAMERA, 0, CAMP_CAMERA_NEAR_CLIP, 0.01f, 1 },                                      /* cinematic_set_near_clip_distance: 0 = default */
         { CAMP_CAMERA, 0, CAMP_CAMERA_NEAR_CLIP, -0.5f, 0 }, { CAMP_CAMERA, 0, CAMP_CAMERA_NEAR_CLIP, 1.0f, 0 },                                     /* a negative or a 1 wu near plane is refused */
-        { CAMP_CAMERA, 0, CAMP_CAMERA_NEAR_CLIP+1, 0.0f, 0 },                                                                                        /* no other camera op */
+        { CAMP_CAMERA, 0x41, CAMP_CAMERA_DEAD, 0.0f, 1 },                                                                                           /* camera_set_dead of a named biped */
+        { CAMP_CAMERA, 0, CAMP_CAMERA_DEAD+1, 0.0f, 0 },                                                                                        /* no other camera op */
         { CAMP_PLAYER, 0x41f00000u, CAMP_PLAYER_DAMAGE, 50.0f, 1 },                                                                                 /* lower bound 30.0 as float bits, upper bound 50 */
         { CAMP_PLAYER, 0, CAMP_PLAYER_DAMAGE+1, 0.0f, 0 }, { CAMP_PLAYER, 0, CAMP_PLAYER_DAMAGE, -1.0f, 0 },
     };

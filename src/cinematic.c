@@ -19,6 +19,8 @@ enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
        OP_OFFSET = 26,  /* dce-map-editor 'Offset': aux 1, value[0..2] world units added to the drawn position, value[3] radians added to
                          * the drawn yaw (level.c cinematic_models, after the floor snap). OpenCE draws the object where the scenario /
                          * recording says; a Dreamcast departure for an actor that sits in a bad spot. CREATE resets it */
+       OP_EMOTION = 39, /* hs unit_set_emotion: arg the actor, aux the emotion index (a frame of the emotions overlay clip, units.c:11413) */
+       OP_SOUND_CLASS = 38, /* hs sound_class_set_gain: arg the index of the class string (scene_sound_class), aux the ticks, value[0] the gain 0..1; handed to level.c as CINEMATIC_SOUND_CLASS */
        OP_TITLE = 37,   /* hs cinematic_set_title: arg the string index, aux up_time | 4096 no shadow (build_cinematics.py TITLE) */
        OP_HERO = 36,    /* dce-map-editor 'Hero shadow': aux 1 force the hero volume on, 2 force it off (shadow.h shadow_actor_t.override, level.c placement_t.shadow_hero); CREATE resets it to the rules */
        OP_EFFECT = 28,  /* hs effect_new at a cutscene flag: arg the effe tag index, value[0..2] the flag position, value[3..4] its facing (yaw, pitch);
@@ -29,7 +31,7 @@ enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
                          * Markers.attachment_models); handed to level.c as CINEMATIC_EFFECT_MARKER, which resolves the marker on the posed actor and starts the effect there */
        OP_FIRST_PERSON = 35, /* hs camera_set_first_person: arg the unit, aux its look track (a DCVP path, UINT32_MAX none), value[0] the camera height, value[1..3] the seat
                          * camera marker in node value[4] of the parent (-1 its origin), value[5] 1 seated (build_cinematics.py FIRST_PERSON, cinematic.h fp_object) */
-       OP_DEVICE = 32,  /* device_set_position (aux 0) / device_set_power (aux 1): arg the machine's scenario object name index, value[0] the target 0..1; handed to level.c as CINEMATIC_DEVICE (volume = aux) */
+       OP_DEVICE = 32,  /* device_set_position (aux 0) / device_set_power (aux 1) / device_set_position_immediate (aux 2): arg the machine's scenario object name index, value[0] the target 0..1; handed to level.c as CINEMATIC_DEVICE (volume = aux) */
        OP_RUMBLE = 31,  /* player_effect_set_max_rumble (aux 0, value[0..1]) / _start (aux 1, value[0] intensity, value[1] attack) / _stop (aux 2, value[0] duration) */
        OP_FOCUS = 27 }; /* hs camera_set_relative, just before its CAMERA at the same tick: arg the object (UINT32_MAX none), value[0..2] the
                          * object tag's bounding offset. The camera point is then an offset from the object's bounding sphere centre every tick
@@ -365,11 +367,13 @@ size_t cinematic_mesh_model_tags(unsigned scene, unsigned bsp, uint32_t *out, si
 static int validate_event(const event_t *e) {
     if ((e->op == OP_ATTACH || e->op == OP_DETACH || e->op == OP_VARIANT) && (e->arg >= 65536 || e->aux >= 65536)) return 0;
 
-    if (e->op < OP_BSP || (e->op > OP_MARKER_EFFECT && e->op != OP_FIRST_PERSON && e->op != OP_HERO && e->op != OP_TITLE) || e->tick > 108000) return 0;
+    if (e->op < OP_BSP || (e->op > OP_MARKER_EFFECT && e->op != OP_FIRST_PERSON && e->op != OP_HERO && e->op != OP_TITLE && e->op != OP_SOUND_CLASS && e->op != OP_EMOTION) || e->tick > 108000) return 0;
+    if (e->op == OP_EMOTION && (e->arg >= 65536 || e->aux >= 4096)) return 0;
+    if (e->op == OP_SOUND_CLASS && (e->arg >= 14 || e->aux > 32767 || !(e->value[0] >= 0.0f && e->value[0] <= 1.0f))) return 0;
     if (e->op == OP_FIRST_PERSON && (e->arg >= 65536 || (e->aux != UINT32_MAX && e->aux >= CINE_VPATH_COUNT) || !(e->value[0] >= 0 && e->value[0] <= 5) ||
                                      e->value[4] < -1 || e->value[4] >= 64 || e->value[4] != (int)e->value[4])) return 0;
     if (e->op == OP_MARKER_EFFECT && (e->arg >= 65536 || e->aux >= 65536 || e->value[7] < 0 || e->value[7] >= 64 || e->value[7] != (int)e->value[7])) return 0;
-    if (e->op == OP_DEVICE && (e->arg >= 65536 || e->aux > 1 || e->value[0] < 0 || e->value[0] > 1)) return 0;
+    if (e->op == OP_DEVICE && (e->arg >= 65536 || e->aux > 2 || e->value[0] < 0 || e->value[0] > 1)) return 0;
     if (e->op == OP_SHAKE && (e->arg || e->aux > 1)) return 0;
     if (e->op == OP_RUMBLE && (e->arg || e->aux > 2)) return 0;
     if (e->op == OP_VELOCITY && (e->arg >= 65536 || e->aux)) return 0;
@@ -665,7 +669,7 @@ static int apply(const event_t *e) {
         actor->representation = 0; actor->lod = 0; actor->hidden = 0; actor->shadow_hero = 0;
         actor->offset[0] = actor->offset[1] = actor->offset[2] = actor->offset[3] = 0;
         actor->path = -1; actor->locomotion_clip = NULL; actor->locomotion_frame = 0;
-        actor->mouth_aperture = 0.0f;
+        actor->mouth_aperture = 0.0f; actor->emotion1 = 0;
         actor->vpath = -1; actor->vpath_start = 0;
         actor->velocity_start = -1.0f;
         actor->detonate[0] = actor->detonate[1] = actor->detonate[2] = 0;
@@ -694,6 +698,14 @@ static int apply(const event_t *e) {
     case OP_LOD:
         actor = find_actor(e->arg);
         if (actor) actor->lod = (uint8_t)e->aux;
+        break;
+    case OP_EMOTION:
+        actor = find_actor(e->arg);
+        if (actor) actor->emotion1 = (uint16_t)(e->aux + 1u);
+        break;
+    case OP_SOUND_CLASS:   /* sound_class_set_gain: queued for level.c (the gain moves with the frame time in sndclass_frame) */
+        if (pending_write - pending_read >= 64) pending_read++;   /* the oldest cue goes, never the scene */
+        pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_SOUND_CLASS, e->arg, UINT32_MAX, (int)e->aux, { e->value[0], 0, 0 }, 0, 0, { 0, 0, 0, 0 }};
         break;
     case OP_TITLE:
         frame.title_string = (int32_t)e->arg; frame.title_value = e->aux; frame.title_serial++;
@@ -836,6 +848,11 @@ static int apply(const event_t *e) {
     }
     return 0;
 }
+
+/* build_cinematics.py SCENE_SOUND_CLASSES: the class strings of hs sound_class_set_gain the scenes use (sndclass.c matches them as substrings of OpenCE's class names) */
+static const char *const scene_sound_classes[] = { "", "ambient", "ambient_nature", "ambient_machinery", "unit_dialog", "unit_footsteps", "weapon_fire", "vehicle_engine", "projectile_impact",
+                                                   "projectile_detonation", "device_door", "device_machinery", "music", "vehicle" };
+const char *cinematic_sound_class_name(unsigned index) { return index < sizeof(scene_sound_classes) / sizeof(scene_sound_classes[0]) ? scene_sound_classes[index] : NULL; }
 
 unsigned cinematic_scene_count(void) { return events ? scene_count : 0; }
 int cinematic_scene_skippable(unsigned scene) { return events && scene < scene_count && !(scenes[scene].bsp & CINEMATIC_SCENE_LOCKED); }

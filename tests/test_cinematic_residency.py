@@ -68,6 +68,7 @@ static int firefight_mode;   /* 2026-10-26 (e570570): preload_model_textures kee
 static uint32_t card_vram, motion_card_ram, max_part_vertices, max_chunk_vertices;
 static void *xf, *xf_out, *xf_argb, *xf_scr;
 static int tag_index_needs_open(void) { return 0; }   /* level.c: the tag names are whole here */
+static __attribute__((unused)) void holo_flip_reset(void) {}   /* level.c: the holo flipbooks' per-load frame choice (HOLO FLIPBOOKS); this harness draws no holo, the load path only calls it */
 static int campaign_gun_model(const model_t *m) { (void)m; (void)firefight_mode; return 0; }   /* level.c NO GUN CARDS: no gun here */
 static int asset_tagindex_open(const char *path) { (void)path; return 0; }
 static const char *map_file(const char *name) { return name; }
@@ -258,6 +259,7 @@ static unsigned map_current(void) { return MAP_A10; }   /* map.h: the a10 space 
 static int gsky_uses(int entry) { (void)entry; return 0; }   /* no other map's sky model resident here */
 static void gsky_free(void) {}
 static void hero512_forget(void) {}   /* level.c: unload_assets clears the cutscene 512 px list, none here */
+static void holo_flip_reset(void) {}   /* level.c: unload_assets clears the holo flipbooks' frame choice (HOLO FLIPBOOKS), none here */
 static int16_t *leaf_clusters;
 static uint32_t leaf_cluster_count;
 static int cinema_mode,loading_bsp;

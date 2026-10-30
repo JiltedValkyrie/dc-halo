@@ -46,6 +46,9 @@ enum { AI_MASK_ATTACKING, AI_MASK_ATTACKING_SEARCH, AI_MASK_ATTACKING_GUARD, AI_
 
 typedef struct { uint32_t first_participant, participant_count; } ai_conversation_t;
 typedef struct { uint32_t encounter; uint8_t optional, pad[3]; } ai_participant_t;   /* encounter 0xffffffff: a disembodied voice */
+/* DCAI version 2: per conversation (convert_ai.py). flags: the scenario's ai_conversation flags (AI_CONV_KEEP_TRYING); trigger_distance, run_to: wu, 0 none. A version 1 file has none. */
+typedef struct { uint32_t flags; float trigger_distance, run_to; } ai_gate_t;
+#define AI_CONV_KEEP_TRYING (1u << 6)   /* _ai_conversation_keep_trying_to_play_bit (ai_communication.c:596) */
 
 typedef struct {
     void *storage;
@@ -61,6 +64,7 @@ typedef struct {
     const int16_t *spawn_lists;   /* per campaign spawn id: the command list it starts with, -1 none */
     const ai_conversation_t *conversations;
     const ai_participant_t *participants;
+    const ai_gate_t *gates;   /* conversation_count rows, NULL for a version 1 file */
 } ai_data_t;
 
 int ai_load(ai_data_t *d, const char *path);          /* 0 ok; a damaged or missing file leaves d empty (the AI then only does what gameplay.c does) */
@@ -83,7 +87,7 @@ typedef struct {
 enum { AI_U_BRAINDEAD = 1, AI_U_FREE = 2, AI_U_HELD = 4, AI_U_PLAYFIGHT = 8, AI_U_WAKE_SIGHT = 16, AI_U_IGNORED = 32,
        AI_U_BOARD = 64, AI_U_IMPERVIOUS = 128 };   /* AI_U_IMPERVIOUS: unit_impervious */   /* AI_U_BOARD (work item E): the unit walks to a vehicle seat (actions.c actor_action_try_to_enter_vehicle -> _actor_action_vehicle): ai_update steers it to the spot
                              * ai_world_t.board_dest answers and runs no command list, firing position or chase for it; the flag clears itself when board_dest has no walk for the unit */
-enum { AI_U2_PREFERRED = 1, AI_U2_NO_MELEE = 2 };   /* ai_prefer_target */
+enum { AI_U2_PREFERRED = 1, AI_U2_NO_MELEE = 2, AI_U2_BERSERK = 4 };   /* ai_prefer_target */
 typedef struct {
     ai_cl_t cl;
     uint16_t encounter;      /* the unit's current encounter, squad and platoon: they start as the spawn row's and migration changes them */
@@ -213,6 +217,7 @@ enum { AI_OP_MAGIC_SEE, AI_OP_MAGIC_SEE_PLAYERS, AI_OP_TRY_FIGHT, AI_OP_TRY_FIGH
        AI_OP_IMPERVIOUS,        /* unit_impervious of (ai_actors ref) (unit_scripting_commands.c:225): extra 0 / 1, the units show no ping reaction to a hit */
        AI_OP_PREFER_TARGET,     /* ai_prefer_target of (ai_actors ref) (ai_script.c:4073): extra 0 / 1, the units are preferred targets of their enemies (_unit_preferred_target_bit) */
        AI_OP_NO_MELEE,          /* object_set_melee_attack_inhibited of (list_get (ai_actors ref) n) (damage.c:803, _object_melee_attack_inhibited_bit): extra bit 0 = inhibited, bits 8.. = n + 1; the level sets it on that unit's row */
+       AI_OP_BERSERK,           /* ai_berserk of an ai reference (ai_script.c:1261, actor_perception.c:2968): extra 0 / 1; the emotion stays on until the script turns it off */
        AI_OP_COUNT };   /* tools/assets/convert_campaign.py AI_OPS */
 /* ai_place made unit `spawn` (a campaign spawn row) anew: its scenario squad, platoon and starting command list, and its squad delay. */
 void ai_place_unit(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t spawn);

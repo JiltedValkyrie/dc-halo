@@ -97,9 +97,9 @@ class Wiring(unittest.TestCase):
         self.assertIn("energy_history_reset();   /* the projectile serials roll back with the copy */", self.level)
 
     def test_the_bolts_and_the_floor_use_the_one_colour_path(self):
-        self.assertIn("draw_energy_shot(head, tail, size, energy_shot_rgb(0, PLASMA_BOLT_RGB565, 1.0f));", self.level)   # every bolt blue (her ask 2026-10-29)
-        # plasma bolts: 55 % size (the charged pistol bolt, the guided one, keeps 0.07), 80 % opacity, rolling
-        for piece in ("#define PLASMA_BOLT_SIZE_K 0.55f", "#define PLASMA_BOLT_OPACITY 0.8f", "#define PLASMA_BOLT_SPIN_S 0.3f", "#define PLASMA_BOLT_RGB565 0x3d9fu",
+        self.assertIn("draw_energy_shot(head, tail, size, energy_shot_rgb(0, bolt_is_handheld_plasma(p->def) ? PLASMA_BOLT_RGB565 : d->light_rgb565, 1.0f));", self.level)   # pistol / rifle blue, turret / Ghost / Banshee their tag colour (her report 2026-10-30)
+        # plasma bolts: 27.5 % size (the charged pistol bolt, the guided one, keeps 0.07), 80 % opacity, rolling
+        for piece in ("#define PLASMA_BOLT_SIZE_K 0.275f", "#define PLASMA_BOLT_OPACITY 0.8f", "#define PLASMA_BOLT_SPIN_S 0.3f", "#define PLASMA_BOLT_RGB565 0x3d9fu",
                       "size = d->guided_rad_per_tick > 0.0f ? 0.07f : (d->vf < d->v0 ? 0.035f : 0.028f) * PLASMA_BOLT_SIZE_K;",
                       "energy_shot_k = PLASMA_BOLT_OPACITY;", "energy_shot_k = 1.0f; energy_shot_spin = -1.0f;"):
             self.assertIn(piece, self.level)

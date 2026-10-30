@@ -221,7 +221,7 @@ def _type_row(t):
             t["first_susp"], t["susp_count"], t["first_seat"], t["seat_count"], t["steering_clip"], t["ground_speed_clip"], t["steer_yaw_bound"],
             t["steer_frames"], t["speed_frames"], t["marker_engine"], t["marker_headlight"], t["marker_taillight"], t.get("icon_text", 0), *fpad(t["lod_cutoff"], 5),
             *(t.get(k, 0.0) for k in V2_BODY_KEYS), t.get("coll_flags", 0), t.get("hull_body_mult", 1.0), t.get("hull_material", 0xFFFF),
-            t.get("first_sphere", 0), t.get("sphere_count", 0), 0, *(t.get(k, 0.0) for k in V2_AI_KEYS))
+            t.get("first_sphere", 0), t.get("sphere_count", 0), t.get("accel_milli", 0), *(t.get(k, 0.0) for k in V2_AI_KEYS))
 
 
 V2_BODY_KEYS = ("body_vitality", "body_destroyed_threshold", "child_damage_fraction")
@@ -321,7 +321,7 @@ def _type_from(r):
      t["speed_frames"], t["marker_engine"], t["marker_headlight"], t["marker_taillight"], t["icon_text"]) = r[33:52]
     t["lod_cutoff"] = tuple(r[52:57])
     t.update(zip(V2_BODY_KEYS, r[57:60]))
-    t["coll_flags"], t["hull_body_mult"], t["hull_material"], t["first_sphere"], t["sphere_count"] = r[60:65]
+    t["coll_flags"], t["hull_body_mult"], t["hull_material"], t["first_sphere"], t["sphere_count"], t["accel_milli"] = r[60:66]
     t.update(zip(V2_AI_KEYS, r[66:74]))
     return t
 
@@ -478,6 +478,7 @@ def damage_and_ai(v, coll, model, spheres):
     import collision_parts as cp
     out = {k: 0.0 for k in V2_BODY_KEYS + V2_AI_KEYS + DRIVER_KEYS}
     out.update(coll_flags=0, hull_body_mult=1.0, hull_material=0xFFFF, first_sphere=len(spheres), sphere_count=0)
+    out["accel_milli"] = max(0, min(65535, round(float(v["acceleration scale"]) * 1000.0)))   # the object's `acceleration scale` (damage.c:1043-1111 vehicle_accelerate), in thousandths; 0 (the ships) takes no knock
     out["child_damage_fraction"] = float(v["rider damage fraction"])
     out["ai_destination_radius"] = float(v["ai destination radius"])
     out["ai_avoidance_distance"] = float(v["ai avoidance distance"])

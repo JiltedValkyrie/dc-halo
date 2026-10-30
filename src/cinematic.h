@@ -31,6 +31,7 @@ typedef struct {
     const char *locomotion_clip;
     float locomotion_frame;
     float mouth_aperture; /* source speech curve after OpenCE's unit smoothing */
+    uint16_t emotion1;    /* hs unit_set_emotion: the emotion (a frame of the stand seat's emotions overlay) + 1, 0 none (OP_EMOTION) */
     /* A vehicle under a recorded unit control (docs/CAMPAIGN_PRESENTATION.md "Recorded vehicle movement"): position and yaw / pitch / roll follow the baked
      * six degree of freedom path (OP_VPATH, tools/assets/cinematic_vehicles.py). vpath is its index, -1 none; the path ends holding its last pose. */
     int16_t vpath;
@@ -102,7 +103,9 @@ typedef enum { CINEMATIC_SOUND = 1, CINEMATIC_MUSIC = 2, CINEMATIC_MUSIC_STOP = 
                CINEMATIC_DEVICE = 8, /* hs device_set_position (volume 0) / device_set_power (volume 1): tag = the machine's scenario object name index, pos[0] = the desired position / power 0..1 */
                /* hs effect_new_on_object_marker: tag = the effe tag index, source_object = the actor, volume = the marker's node index, pos = the marker's position in that node, quat = its rotation
                 * (xyzw); level.c resolves it on the posed actor (objects.c object_get_marker_by_name) and starts the effect there */
-               CINEMATIC_EFFECT_MARKER = 9 } cinematic_event_type_t;
+               CINEMATIC_EFFECT_MARKER = 9,
+               CINEMATIC_SOUND_CLASS = 10 } cinematic_event_type_t;   /* hs sound_class_set_gain: tag = the class string's index (cinematic_sound_class_name), volume = the ticks, pos[0] = the gain */
+const char *cinematic_sound_class_name(unsigned index);   /* the substring of the scene op's class index (build_cinematics.py SCENE_SOUND_CLASSES), NULL out of range */
 enum { CINEMATIC_FX_TRANSLATION, CINEMATIC_FX_ROTATION, CINEMATIC_FX_RUMBLE_SET, CINEMATIC_FX_RUMBLE_START, CINEMATIC_FX_RUMBLE_STOP };
 typedef struct { cinematic_event_type_t type; uint32_t tag, source_object; int volume; float pos[3], yaw, pitch; float quat[4]; } cinematic_event_t;
 

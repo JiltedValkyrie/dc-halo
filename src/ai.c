@@ -62,7 +62,7 @@ int ai_load(ai_data_t *d, const char *path) {
     fclose(f);
     uint32_t h[12];
     if (ok) memcpy(h, buf, sizeof(h));
-    ok = ok && !memcmp(buf, "DCAI", 4) && h[1] == 1;
+    ok = ok && !memcmp(buf, "DCAI", 4) && (h[1] == 1 || h[1] == 2);
     size_t at = sizeof(h);
     static const size_t sizes[10] = { 16, 16, 12, 32, 44, 8, 16, 2, 8, 8 };
     const uint8_t *tables[10] = { 0 };
@@ -71,7 +71,8 @@ int ai_load(ai_data_t *d, const char *path) {
         if (h[2 + k] > 1000000u || at + bytes > (size_t)n) ok = 0;
         else { tables[k] = buf + at; at += bytes; }
     }
-    if (!ok || at != (size_t)n) { free(buf); return -1; }
+    const size_t gate_bytes = ok && h[1] == 2 ? (size_t)h[10] * sizeof(ai_gate_t) : 0;   /* version 2: one gate row a conversation after the participants */
+    if (!ok || at + gate_bytes != (size_t)n) { free(buf); return -1; }
     d->storage = buf;
     d->list_count = h[2]; d->atom_count = h[3]; d->point_count = h[4]; d->encounter_count = h[5]; d->squad_count = h[6];
     d->platoon_count = h[7]; d->position_count = h[8]; d->spawn_list_count = h[9];
@@ -80,10 +81,14 @@ int ai_load(ai_data_t *d, const char *path) {
     d->encounters = (const ai_encounter_t *)tables[3]; d->squads = (const ai_squad_t *)tables[4];
     d->platoons = (const ai_platoon_t *)tables[5]; d->positions = (const ai_position_t *)tables[6]; d->spawn_lists = (const int16_t *)tables[7];
     d->conversations = (const ai_conversation_t *)tables[8]; d->participants = (const ai_participant_t *)tables[9];
+    if (gate_bytes) {   /* copied: the table follows the 2 byte spawn lists, so it may sit on an odd offset (a 32 bit load of it would fault on the SH-4) */
+        ai_gate_t *copy = malloc(gate_bytes);
+        if (copy) { memcpy(copy, buf + at, gate_bytes); d->gates = copy; }
+    }
     return 0;
 }
 
-void ai_free(ai_data_t *d) { free(d->storage); memset(d, 0, sizeof(*d)); }
+void ai_free(ai_data_t *d) { free(d->storage); free((void *)d->gates); memset(d, 0, sizeof(*d)); }
 
 /* ---- helpers ---- */
 static float dist2d(const float a[3], const float b[3]) {
@@ -1182,7 +1187,7 @@ typedef struct { gameplay_t *g; uint32_t b, extra; int op; unsigned seen; } op_c
 
 static void mirror_flags(const ai_unit_t *u, gameplay_actor_t *a) {
     a->ai_flags = (uint16_t)((u->flags & AI_U_BRAINDEAD ? GP_AI_BRAINDEAD : 0) | (u->flags & AI_U_PLAYFIGHT ? GP_AI_PLAYFIGHT : 0) |
-                            (u->flags & AI_U_IGNORED ? GP_AI_IGNORED : 0) | (u->flags & AI_U_IMPERVIOUS ? GP_AI_IMPERVIOUS : 0) | (u->flags2 & AI_U2_PREFERRED ? GP_AI_PREFERRED : 0) | (u->flags2 & AI_U2_NO_MELEE ? GP_AI_NO_MELEE : 0) |
+                            (u->flags & AI_U_IGNORED ? GP_AI_IGNORED : 0) | (u->flags & AI_U_IMPERVIOUS ? GP_AI_IMPERVIOUS : 0) | (u->flags2 & AI_U2_PREFERRED ? GP_AI_PREFERRED : 0) | (u->flags2 & AI_U2_NO_MELEE ? GP_AI_NO_MELEE : 0) | (u->flags2 & AI_U2_BERSERK ? GP_AI_FORCE_BERSERK : 0) |
                             (a->ai_flags & (GP_AI_OBEY | GP_AI_HOLD | GP_AI_SEATED | GP_AI_KEEP_YAW)));
 }
 
@@ -1194,6 +1199,7 @@ static void op_unit(ai_unit_t *u, uint32_t i, op_ctx_t *x) {
     case AI_OP_FREE: u->flags |= AI_U_FREE; break;
     case AI_OP_DISREGARD: if (x->extra) u->flags |= AI_U_IGNORED; else u->flags &= (uint8_t)~AI_U_IGNORED; break;
     case AI_OP_PREFER_TARGET: if (x->extra) u->flags2 |= AI_U2_PREFERRED; else u->flags2 &= (uint8_t)~AI_U2_PREFERRED; break;
+    case AI_OP_BERSERK: if (x->extra) u->flags2 |= AI_U2_BERSERK; else u->flags2 &= (uint8_t)~AI_U2_BERSERK; if (a) gameplay_actor_script_berserk(a, x->extra != 0); break;
     case AI_OP_IMPERVIOUS: if (x->extra) u->flags |= AI_U_IMPERVIOUS; else u->flags &= (uint8_t)~AI_U_IMPERVIOUS; break;
     case AI_OP_TIMER_EXPIRE: if (u->flags & AI_U_HELD) u->release_tick = 0; break;   /* released on the next tick */
     case AI_OP_TRY_FIGHT: if (a) a->prefer = (int16_t)(x->b & 0xffffu); break;

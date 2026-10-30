@@ -1153,6 +1153,16 @@ static int vehicle_cause_damage(gameplay_t *g, int vehicle, const dmg_t *d, cons
         depleted = vehicle_ops->damage(world->user, vehicle, fraction);
         if (depleted) vehicle_death_blast(g, vehicle, &vi, world);   /* damage.c:1366-1368 object_deplete_body: the body depleted effect (the death explosion) */
     }
+    if (vehicle_ops->accelerate && def && def->instantaneous_acceleration > 0.0f && vi.accel_scale > 1.0e-4f) {   /* damage.c :1043-1113: direction + 0.45 up, x the jpt's x the object's scale / 30; a detonating damage doubles it on a vehicle */
+        float dir[3] = { d->dir ? d->dir[0] : 0.0f, d->dir ? d->dir[1] : 0.0f, d->dir ? d->dir[2] + 0.45f : 0.45f };
+        const float len = shz_sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+        if (len > 1.0e-6f) {
+            float k = def->instantaneous_acceleration * vi.accel_scale * 0.033333335f / len;
+            if (def->flags & GP_DMGF_DETONATES_EXPLOSIVES) k *= 2.0f;
+            const float accel[3] = { dir[0] * k, dir[1] * k, dir[2] * k };
+            vehicle_ops->accelerate(world->user, vehicle, accel);
+        }
+    }
     if (!d->area && !d->no_route && vi.driver >= 0 && vi.driver < GP_MAX_ACTORS && vi.child_fraction > 0.0f) {
         const float mult = (1.0f - (def ? def->vehicle_passthrough_penalty : 0.0f)) * vi.child_fraction;
         if (mult > 0.0f) {
@@ -1549,6 +1559,11 @@ static void set_berserk(gameplay_actor_t *a, int on) {
     if (on) a->ping_flags |= (uint8_t)(GP_UNIT_BERSERK | GP_UNIT_IGNORE_HARD_PINGS);
     else a->ping_flags &= (uint8_t)~(GP_UNIT_BERSERK | GP_UNIT_IGNORE_HARD_PINGS);
 }
+void gameplay_actor_script_berserk(gameplay_actor_t *a, int on) {
+    if (!a) return;
+    if (on) a->ai_flags |= GP_AI_FORCE_BERSERK; else a->ai_flags &= (uint16_t)~GP_AI_FORCE_BERSERK;
+    set_berserk(a, on);
+}
 /* actions.c:1281-1303: was damaged, recent body damage over the amount and body vitality under the threshold -> level 3 >= the hunter's 3: berserk
  * (no roll, no shield test). Dreamcast: evaluated as the damage lands (OpenCE: the same tick's decision, with the same post-damage numbers). */
 static void berserk_from_damage(gameplay_actor_t *a) {
@@ -1560,6 +1575,7 @@ static void berserk_from_damage(gameplay_actor_t *a) {
  * (actor_perception.c:3336-3344: the port's unit with no target sighting); the attached projectile trigger rolls every decision (actions.c:1672-1705:
  * combat_status >= 5, the target within the upper berserk firing range, `berserk grenade chance`). */
 static void berserk_update(gameplay_t *g, gameplay_actor_t *a, int slot) {
+    if (a->ai_flags & GP_AI_FORCE_BERSERK) { set_berserk(a, 1); return; }   /* ai_berserk true: the script's emotion, not the unit's own rule (the Hunter's thresholds) */
     const wpn_ai_fire_t *p = berserk_row(a);
     if (!p) { if (is_berserk(a)) set_berserk(a, 0); return; }
     const int engaged = a->target != -2 && a->last_seen > 0.0f;
