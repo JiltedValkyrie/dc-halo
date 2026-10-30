@@ -14,6 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets_build/a10"
 sys.path.insert(0, str(ROOT / "tools/assets"))
+sys.path.insert(0, str(ROOT / "tests"))   # opence_path lives in tests/
 
 
 def compile_run(source, extra_sources=(), args=()):

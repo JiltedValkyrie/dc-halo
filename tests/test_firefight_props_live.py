@@ -2,6 +2,9 @@
 drawn triangle budget with the real b30 / c40 kinds, the body's gap between props, no unstick ping-pong between two props, heights from each prop's floor, the octagon body shape) and the level.c wiring."""
 import unittest
 
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))   # tests/ siblings import each other by module name (python -m unittest tests.X)
 import test_firefight
 from test_firefight import read
 

@@ -2,6 +2,9 @@
 the ARMOURY loadout replaces the fixed one (level 0 = today's), the MED BAY level reaches the bots' skills and the player's revive."""
 import unittest
 
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))   # tests/ siblings import each other by module name (python -m unittest tests.X)
 import test_firefight
 from test_firefight import read
 

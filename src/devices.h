@@ -141,6 +141,9 @@ int device_fx_load(const void *blob, size_t size);
 /* The distances of a device sound (the optional 'DDST' section after the rows: {snd! tag u32, minimum f32, maximum f32}, OpenCE sound_definition_get_minimum_distance / _maximum_distance:
  * the snd!'s own, else its sound class): 1 and the pair when the table has the tag, else 0 (an older devfx.bin: the caller falls back to the device_door class 0.9 / 5 wu). */
 int device_fx_distance(uint32_t tag, float *minimum, float *maximum);
+/* The optional 'DBSP' section after the rows ({object name u32, bsp mask u32}: a bit per scenario BSP index, all ones for a device placed in no known BSP): device_fx_tags_in lists the
+ * sound tags of the machines placed in that BSP only (the level preloads those, tools/assets/sfx_areas.py plans the same set per BSP); bsp >= 32 lists all, as device_fx_tags. */
+unsigned device_fx_tags_in(uint32_t *out, unsigned max, unsigned bsp);
 /* Row i of the table (every placed machine or control whose tag has an effect sound or an lsnd attachment): its object name and tag index. */
 unsigned device_fx_count(void);
 int device_fx_row(unsigned i, uint32_t *object, uint32_t *tag);

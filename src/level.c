@@ -122,6 +122,7 @@ static int fx_scorch_on_structure(const float pos[3], const float into[3]);   /*
 #include "chunkvis.h"
 #include "fall_damage.h"
 #include "player_motion.h"   /* the player's falling damage (OpenCE bipeds.c biped_falling_damage) */
+#include "elevator.h"       /* the lifts carry the bipeds on them (OpenCE bipeds.c elevator_object_index, device_machines.c) */
 #include "spatial.h"   /* spatial_gains: the DirectSound 3D law (device sounds) */
 #include "planarfog.h"
 #include "water.h"
@@ -362,9 +363,9 @@ static campaign_t campaign;
 static gameplay_t gameplay;
 /* game_team_is_enemy(player team, actor team) (game/game_allegiance.c:192) through the allegiance table a mission script edits (ai_allegiance,
  * gameplay_set_allegiance): the one enemy test of the level glue. gameplay.c reads the same table (hostile). Covenant, Flood and sentinel are enemies of
- * the player until a script allies them; the player and the marines are GP_HUMAN; GP_NEUTRAL (monitor, cinematic wounded) is nobody's enemy. */
+ * the player until a script allies them; the player is GP_PLAYER and the marines GP_HUMAN (friends at the start); GP_NEUTRAL (monitor, cinematic wounded) is nobody's enemy. */
 static int faction_hostile_to_player(unsigned faction) {
-    return gameplay_factions_hostile(&gameplay, faction, GP_HUMAN);
+    return gameplay_factions_hostile(&gameplay, faction, GP_PLAYER_FACTION);
 }
 static devices_t devices;
 static int cinema_devices;   /* a baked scene on a map other than a10 draws and runs the campaign's machines (a30 cutscene_bridge: the torpedo bridge slides out in the shots); a10's movies draw them at the bind pose */
@@ -1347,6 +1348,7 @@ static int footstep_preload_or_some(const char *who) {
            (unsigned long)((sfx_resident_bytes() - before) / 1024u));
     return tags;
 }
+#define DEVICE_SOUND_PERMS 2u   /* permutations of a machine's effect sound kept resident (tools/assets/sfx_areas.py DEVICE_SOUND_PERMS) */
 static void preload_sound_n(uint32_t tag, uint32_t permutations);
 static sfx_use_t sfx_use;   /* this map's sfxuse.bin (campaign only); empty = skip nothing */
 static void preload_sound(uint32_t tag) {
@@ -6863,7 +6865,25 @@ static int device_posed(const model_t *m, const placement_t *pl) {
  * load_models or a checkpoint restore). to_node = to_node_bind * inverse(skin of the part's node), D5. Cost: only devices
  * that moved this frame. SH4ZAM has only shz_mat4x4_inverse; skin is rigid, so its inverse is the transpose and -R^T t
  * (the rig_init rule). */
+/* ELEVATORS (src/elevator.h; OpenCE device_machines.c machine_update :304-345, bipeds.c :3003-3030, :4000-4010). The lift machines (tag name lift / elevator, devices with a collision box) move their
+ * platform by the pose; the bodies standing on one are carried by what the platform moved, so a platform that descends faster than gravity pulls never leaves its rider behind (the port had no carry:
+ * the Chief fell behind c10's lift_a, landed on it at 5 to 8 wu/s, bounced and fell through to his death). lift_delta: the displacement of the platform box's centre since the last carry. */
+static uint8_t lift_dev[DEVICE_NAMES];
+static float lift_delta[DEVICE_NAMES][3];
+static elevator_rider_t player_lift={-1,0};
+static int lift_name(const model_t *m) {
+    const char *name=asset_tag_name(m->tag);
+    if(!name) return 0;
+    const char *last=strrchr(name,'\\');
+    last=last ? last+1 : name;
+    for(const char *p=last;*p;p++) {
+        if((p[0]=='l'||p[0]=='L') && (p[1]=='i'||p[1]=='I') && (p[2]=='f'||p[2]=='F') && (p[3]=='t'||p[3]=='T')) return 1;
+        if(!strncasecmp(p,"elevator",8)) return 1;
+    }
+    return 0;
+}
 static void devices_refresh_poses(int all) {
+    if(all) { memset(lift_dev,0,sizeof(lift_dev));memset(lift_delta,0,sizeof(lift_delta)); }
     for(uint32_t i=0;i<placement_count;i++) {
         const placement_t *pl=&placements[i];
         if(pl->kind!=5 || pl->device<0 || pl->device>=DEVICE_NAMES) continue;
@@ -6873,6 +6893,7 @@ static void devices_refresh_poses(int all) {
         anim_mat_t skin[ANIM_MAX_NODES];
         const model_t *dm=&models[pl->model];
         if(!device_posable(dm)) continue;   /* graph-less: its collision stays at the bind pose */
+        if(all) lift_dev[pl->device]=(uint8_t)(dev->type!=2 && lift_name(dm));
         int nodes=(int)dm->nodes;
         pose_device(dm,dev,skin);
         for(unsigned b=0;b<devices.count;b++) {
@@ -6883,10 +6904,53 @@ static void devices_refresh_poses(int all) {
             for(int r=0;r<3;r++) { for(int c=0;c<3;c++) row[r*4+c]=m[c*3+r]; row[r*4+3]=m[9+r]; }
             for(int r=0;r<3;r++) for(int c=0;c<3;c++) inv[r*4+c]=row[c*4+r];
             for(int r=0;r<3;r++) inv[r*4+3]=-(inv[r*4]*row[3]+inv[r*4+1]*row[7]+inv[r*4+2]*row[11]);
+            float before[3];
+            for(int k=0;k<3;k++) before[k]=0.5f*(box->world_lo[k]+box->world_hi[k]);
             devices_box_pose(&devices,b,inv,row);
+            if(lift_dev[pl->device]) {   /* the platform's displacement: the largest box move of the device (a rail or a frame that does not move adds nothing) */
+                float after[3],d2=0.0f,best=0.0f;
+                for(int k=0;k<3;k++) { after[k]=0.5f*(devices.boxes[b].world_lo[k]+devices.boxes[b].world_hi[k])-before[k];d2+=after[k]*after[k]; }
+                for(int k=0;k<3;k++) best+=lift_delta[pl->device][k]*lift_delta[pl->device][k];
+                if(d2>best) memcpy(lift_delta[pl->device],after,12);
+            }
         }
     }
+    if(all) memset(lift_delta,0,sizeof(lift_delta));   /* a load or a restore moves the platform from its bind pose to its state: nobody rides that */
 }
+/* Before the devices move: is the player's body on a lift (OpenCE: his collision touched the machine this tick)? */
+static void lift_contact(const float feet_bottom[3],int touching_allowed) {
+    int touched=-1;
+    if(touching_allowed && devices.count)
+        for(unsigned b=0;b<devices.count && touched<0;b++) {
+            const device_box_t *box=&devices.boxes[b];
+            if(box->id<DEVICE_NAMES && lift_dev[box->id] && devices.dev[box->id].valid && !devices.dev[box->id].absent && elevator_touching(feet_bottom,COLL_RADIUS,box->world_lo,box->world_hi)) touched=box->id;
+        }
+    elevator_update(&player_lift,touched);
+}
+/* After the devices moved: carry what stands on a lift by what the platform moved (the player while he remembers it, an actor by its feet). */
+static void lift_carry(float cam_pos[3]) {
+    for(unsigned id=0;id<DEVICE_NAMES;id++) {
+        const float *d=lift_delta[id];
+        if(!lift_dev[id] || (d[0]==0.0f && d[1]==0.0f && d[2]==0.0f)) continue;
+        if(elevator_carries(&player_lift,(int)id)) { cam_pos[0]+=d[0];cam_pos[1]+=d[1];cam_pos[2]+=d[2]; }
+        for(int s=0;s<GP_MAX_ACTORS;s++) {
+            gameplay_actor_t *a=&gameplay.actors[s];
+            if(!a->occupied || a->state==GP_DEAD || (a->ai_flags&GP_AI_SEATED)) continue;
+            for(unsigned b=0;b<devices.count;b++) {
+                const device_box_t *box=&devices.boxes[b];
+                if(box->id!=id) continue;
+                const float old_lo[3]={box->world_lo[0]-d[0],box->world_lo[1]-d[1],box->world_lo[2]-d[2]},old_hi[3]={box->world_hi[0]-d[0],box->world_hi[1]-d[1],box->world_hi[2]-d[2]};
+                if(elevator_touching(a->pos,0.3f,old_lo,old_hi)) {   /* standing on the platform where it was */
+                    for(int k=0;k<3;k++) a->pos[k]+=d[k];
+                    if(amove_on()) amove_moved((unsigned)s,a->pos);
+                    break;
+                }
+            }
+        }
+    }
+    memset(lift_delta,0,sizeof(lift_delta));
+}
+
 
 /* object_create / object_destroy (hs_library_external.c:446, :474) on named scenario objects. campaign/objects.bin ('DCOB', count, rows of
  * name, .pl kind, model tag, position, flags; tools/assets/convert_campaign.py object_table) tells which .pl row a name is; the campaign
@@ -8789,6 +8853,9 @@ static void texanim_object(const model_t *m, const placement_t *pl, uint32_t abs
 }
 /* The transform of a part's shader this frame, NULL when it does not animate. */
 static int ta_force_uv;          /* the viewer's PULSE FLOW: apply the uv of a fade-only record too */
+/* The HOLO tab's numbers (gallery_ui.h GH_HL_*): the viewer's sliders, in the game the defaults (BASE on, BAND and READOUT off: the added, unmasked band was the stripes on c10's displays). */
+static float holo_knob(int i) { return gallery_on ? gallery_halo[i] : gallery_halo_sliders[i].def; }
+static int ta_layer_holo;   /* the extra layer being drawn belongs to a holo display: 1 the band (u slide), 2 the readout (v slide); 0 any other (the bridge's) */
 static const texanim_rec_t *ta_layer_rec;   /* an extra layer's pass (draw_regions): texanim_part evaluates its record instead of the shader's */
 static int ta_layers_on = 1;   /* draw the extra layers (her approval 2026-10-27: the game too); the viewer's BRIDGE > CE PULSE sets it around its draw, back to 1 after */
 static const float *ta_rgb;      /* the viewer's BRIDGE TINT: per channel x the gain, NULL the game's */
@@ -8799,7 +8866,12 @@ static const texanim_rec_t *texanim_part(const model_t *m, const uint8_t *part, 
     ta_rgb = NULL;
     if (ta_layer_rec && m->ta) {   /* an extra layer: its own slide and the shader's fade, none of the base layer's knobs */
         if (ta_model != m) texanim_object(m, NULL, 0);
-        texanim_eval(ta_layer_rec, ta_values, texanim_t, t);
+        if (ta_layer_holo) {   /* HOLO tab: the layer's slide speed and brightness (holo_knob) */
+            const int band = ta_layer_holo == 1;
+            texanim_eval(ta_layer_rec, ta_values, texanim_t * holo_knob(band ? GH_HL_BAND_SP : GH_HL_READ_SP), t);
+            t->gain *= holo_knob(band ? GH_HL_BAND_LV : GH_HL_READ_LV);
+        } else
+            texanim_eval(ta_layer_rec, ta_values, texanim_t, t);
         return ta_layer_rec;
     }
     if (!m->ta || shader < 0 || shader >= m->shaders || m->ta_of[shader] == TEXANIM_NONE) return NULL;
@@ -10272,7 +10344,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         else if (m->cortana && (draw_kind == 2 || (CORTANA2 && draw_kind == 1))) fr = fg = fb = brightness * cortana_level;   /* CORTANA2: kind 1 stays flat (the post pass colours it) */
         else if (m->holo && draw_kind == 2) fr = fg = fb = brightness * holo_flicker;
         else if (draw_tint) { fr = brightness * draw_tint[0]; fg = brightness * draw_tint[1]; fb = brightness * draw_tint[2]; }   /* P2: unlit, the shader's tint */
-        else if (draw_unlit) fr = fg = fb = brightness * (draw_holo_screen ? HOLO_SCREEN_GLOW : SCREEN_GLOW);   /* an unlit sotr / schi screen (shader_unlit_screen) */
+        else if (draw_unlit) fr = fg = fb = brightness * (draw_holo_screen ? HOLO_SCREEN_GLOW * holo_knob(GH_HL_GLOW) * (holo_knob(GH_HL_BASE) > 0.5f ? 1.0f : 0.0f) : SCREEN_GLOW);   /* an unlit sotr / schi screen (shader_unlit_screen) */
         else if (use_nrm && draw_kind != KIND_MULTIPLY) {   /* multiply stays flat white: the texel alone scales the frame */
             /* Space shots have no local lightmap. Lift the ship's ambient term so its dark Xbox texture remains visible against the sky. */
             const int space = cinema_mode && space_exterior;
@@ -11897,10 +11969,12 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                     const texanim_layer_t *L = &m->ta_layer[li];
                     gpu_texture *lt = L->rec.index == (uint16_t)shader && L->pad[0] >= 0 ? texture_for(L->pad[0]) : NULL;
                     if (!lt) continue;
+                    ta_layer_holo = draw_holo_screen && !texanim_device_driven(&m->ta_hdr) ? (L->rec.func[0] ? 1 : 2) : 0;   /* a u slide is the band, else the readout */
+                    if (ta_layer_holo && holo_knob(ta_layer_holo == 1 ? GH_HL_BAND : GH_HL_READ) <= 0.5f) { ta_layer_holo = 0; continue; }   /* HOLO: BAND / READOUT off (the game's default) */
                     ta_layer_rec = &L->rec;
                     prim_world(&lt->add);
                     draw_part(m, part, use_lighting, m->cull[shader], NULL);
-                    ta_layer_rec = NULL;
+                    ta_layer_rec = NULL; ta_layer_holo = 0;
                 }
             part_z_scale = 1.0f;
             if (CORTANA2 && m->cortana && kind == 1 && translucent && cortana_shade.on && cortana_shade.solid > 0.0f) {   /* the viewer's SHADE SOLID: her see-through bands glow */
@@ -13169,7 +13243,7 @@ static const anim_mat_t *weapon_muzzle_local(model_t *wm) {
  * it, a point HELD_MUZZLE_PAST_HAND along the weapon past the hand. A bind-pose hand (a card, a far body: arms down at the hip) gives nothing, so gameplay fires from
  * the ready-hands point instead. Enemies keep the old rule (her ruling 2026-10-27: their shots start right): the marker on any hand, nothing without it. */
 static void held_muzzle_capture(model_t *wm, const anim_mat_t *weapon_world, int posed, int actor, unsigned weapon_kind) {
-    const int ally = !gameplay_factions_hostile(&gameplay, gameplay.actors[actor].faction, GP_HUMAN);
+    const int ally = !gameplay_factions_hostile(&gameplay, gameplay.actors[actor].faction, GP_PLAYER_FACTION);
     if (ally && !posed) return;
     const anim_mat_t *trigger = weapon_muzzle_local(wm);
     float muzzle[3];
@@ -15887,7 +15961,7 @@ static void draw_projectiles(void) {
         uint32_t argb;
         float size;
         if (d->render_class == WPN_RENDER_BULLET) {   /* FIREFIGHT: an actor's plain bullet, orange-red when it is an enemy's, yellow when a friend's */
-            draw_proj_streak(FX_SHEET_FLASH, 1, head, tail, 0.012f, ffb_color(gameplay_factions_hostile(&gameplay, GP_HUMAN, p->faction)));
+            draw_proj_streak(FX_SHEET_FLASH, 1, head, tail, 0.012f, ffb_color(gameplay_factions_hostile(&gameplay, GP_PLAYER_FACTION, p->faction)));
         } else if (d->render_class == WPN_RENDER_BOLT) {   /* plasma bolts: the exported light colour, the charged bolt larger; the shared energy shot (src/energy_glow.h) */
             size = d->guided_rad_per_tick > 0.0f ? 0.07f : (d->vf < d->v0 ? 0.035f : 0.028f) * PLASMA_BOLT_SIZE_K;   /* a charged pistol bolt (guided) keeps the CE size */
             const uint32_t before = verts_left;
@@ -21488,6 +21562,7 @@ static int restore_checkpoint(void) {
     energy_history_reset();   /* the projectile serials roll back with the copy */
     if(gameplay_copy(&gameplay,&checkpoint.combat)<0 || ai_state_copy(&ai_state,&checkpoint.ai)<0) return -1;   /* same sizes as the live tables: no allocation */
     devices=checkpoint.doors;weapon=checkpoint.weapon;
+    elevator_clear(&player_lift);   /* the 60 tick memory of the lift is not in the snapshot */
     amove_reset_all();   /* the mover's per actor state is not in the snapshot: every actor starts again as biped_new does (the positions come back with it) */
     memcpy(cam,checkpoint.eye,12);yaw=checkpoint.yaw;pitch=checkpoint.pitch;campaign_armed=checkpoint.armed;
     weapon.melee_ticks=0;air_time=0;   /* no swing survives a revert */
@@ -21542,32 +21617,38 @@ static devices_t *save_reference_devices(void) {
  *    map's start has no allegiance. The state lives in gameplay_t.friend_mask: the in-memory checkpoint copies the whole gameplay_t (restore_checkpoint puts it back, so a
  *    revert to a checkpoint made before the script ran un-allies the pair, and the script, restored to the same instant, makes it again), and a saved game keeps it in
  *    save_t.allegiance (savegame.h; allegiance_pack / allegiance_apply).
- * DC adaptations: the player and the marines are one faction (GP_HUMAN), so ai_allegiance player human is the start state and ai_allegiance player flood also allies the Flood
- * with the marines (OpenCE would not); the compiler refuses a pair of one faction (convert_campaign.py allegiance), so the runtime never sees it. NOT MODELLED: the incident
- * counter and betrayal rule (a50's traitor_bitch waits on ai_allegiance_broken), the 8 record limit, and two records that map to one faction pair (c10 allies player+sentinel and
- * human+sentinel: one pair here, so a remove of either would undo both; c10 removes only player+flood). HYPOTHESIS (not traced): the actors re-evaluate their props the next
+ * DC adaptations: the player has a team of its own (GP_PLAYER, since the player-faction refactor 2026-10-30) and the marines are GP_HUMAN; the port STARTS them as friends (every mission
+ * script's first call is ai_allegiance player human; FIREFIGHT / OUTPOST have no script), ai_allegiance_remove of that pair makes them enemies, as in OpenCE. A save of version 6 (one faction) is
+ * expanded on read (savegame.c check_header: the player's pairs are the marines'); the compiler refuses a team allied with itself (convert_campaign.py allegiance), so the runtime never sees one. NOT MODELLED: the incident
+ * counter and betrayal rule (a50's traitor_bitch waits on ai_allegiance_broken) and the 8 record limit; every OpenCE team pair is its own port pair now (c10's player+sentinel and human+sentinel are two). HYPOTHESIS (not traced): the actors re-evaluate their props the next
  * tick, as gameplay.c does for every hostile() test; the max health an actor was given at its variant link (the enemy or friend difficulty row) is not rescaled by a later allegiance. */
 static void script_allegiance(uint32_t team_a,uint32_t team_b,int friendly) {
     if(team_a>=CAMPAIGN_GAME_TEAMS || team_b>=CAMPAIGN_GAME_TEAMS) return;   /* campaign.c refuses these rows at load; ai_script.c does nothing for NONE */
-    gameplay_set_allegiance(&gameplay,(unsigned)gameplay_faction_of_team((int)team_a),(unsigned)gameplay_faction_of_team((int)team_b),friendly);   /* a pair of one faction or GP_NEUTRAL is refused: nothing changes */
+    const unsigned fa=(unsigned)gameplay_faction_of_team((int)team_a),fb=(unsigned)gameplay_faction_of_team((int)team_b);
+    gameplay_set_allegiance(&gameplay,fa,fb,friendly);
+    gameplay_allegiance_record(&gameplay,fa,fb,friendly);   /* the player with the humans / sentinels: the incident counter (create) or no record (remove) */   /* a pair of one faction or GP_NEUTRAL is refused: nothing changes */
 }
 
 /* save_t.allegiance: one bit for each pair of the fighting factions in a fixed order (human+covenant, human+flood, human+sentinel, human+unused6, covenant+flood, covenant+sentinel,
  * covenant+unused6, flood+sentinel, flood+unused6, sentinel+unused6), set when the pair is NOT hostile. gameplay_init's start state is 0. */
-_Static_assert(CAMPAIGN_FACTION_LAST==GP_FACTIONS-1,"campaign.h CAMPAIGN_FACTION_LAST is the last port faction");
-_Static_assert(SAVE_ALLEGIANCE_PAIRS==(GP_FACTIONS-1)*(GP_FACTIONS-2)/2,"one save bit per pair of the fighting factions");
+_Static_assert(CAMPAIGN_FACTION_LAST==GP_UNUSED6 && GP_PLAYER==GP_FACTIONS-1,"campaign.h CAMPAIGN_FACTION_LAST is the last actor faction; the player team is the last one");
+_Static_assert(SAVE_ALLEGIANCE_PAIRS==(GP_FACTIONS-2)*(GP_FACTIONS-3)/2+(GP_FACTIONS-2),"one save bit per pair of the fighting factions, then the player with each");
 static uint16_t allegiance_pack(const gameplay_t *g) {
     unsigned bits=0,pair=0;
-    for(unsigned a=GP_HUMAN;a<GP_FACTIONS;a++)
-        for(unsigned b=a+1;b<GP_FACTIONS;b++,pair++)
+    for(unsigned a=GP_HUMAN;a<GP_PLAYER;a++)
+        for(unsigned b=a+1;b<GP_PLAYER;b++,pair++)
             if(!gameplay_factions_hostile(g,a,b)) bits|=1u<<pair;
+    for(unsigned b=GP_HUMAN;b<GP_PLAYER;b++,pair++)   /* SAVE_VERSION 7: the player with each fighting faction */
+        if(!gameplay_factions_hostile(g,GP_PLAYER,b)) bits|=1u<<pair;
     return (uint16_t)bits;
 }
 static void allegiance_apply(gameplay_t *g,unsigned bits) {
     unsigned pair=0;
-    for(unsigned a=GP_HUMAN;a<GP_FACTIONS;a++)
-        for(unsigned b=a+1;b<GP_FACTIONS;b++,pair++)
+    for(unsigned a=GP_HUMAN;a<GP_PLAYER;a++)
+        for(unsigned b=a+1;b<GP_PLAYER;b++,pair++)
             gameplay_set_allegiance(g,a,b,(int)((bits>>pair)&1u));
+    for(unsigned b=GP_HUMAN;b<GP_PLAYER;b++,pair++)
+        gameplay_set_allegiance(g,GP_PLAYER,b,(int)((bits>>pair)&1u));
 }
 
 /* The checkpoint (or, for a won map, nothing but the header and the script) as a save; NULL when there is nothing to write. */
@@ -21587,6 +21668,10 @@ static save_t *save_build(int won) {
     s->input_off=(uint8_t)checkpoint.player_input_off;s->cinematic_on=(uint8_t)checkpoint.cinematic_on;s->look_invert=(int8_t)checkpoint.look_invert_script;
     s->max_body=checkpoint.player_max_body;s->max_shield=checkpoint.player_max_shield;
     s->allegiance=allegiance_pack(&checkpoint.combat);   /* the pairs ai_allegiance allied before the checkpoint */
+    for(unsigned k=0;k<2;k++) {   /* and the player's incident counters (SAVE_VERSION 8) */
+        const gameplay_allegiance_t *rec=&checkpoint.combat.allegiance[k];
+        s->allegiance_rec[k]=(uint8_t)(rec->active ? 1u|(rec->broken ? 2u : 0u) : 0u);s->allegiance_incidents[k]=rec->incidents;s->allegiance_decay[k]=rec->decay_left;
+    }
     ai_senses_get(&checkpoint.ai,s->blind,s->deaf);     /* the encounters ai_set_blind / ai_set_deaf switched off before the checkpoint */
     s->music=checkpoint.music;s->music_alt=(uint32_t)checkpoint.music_alt;s->music_volume=(uint8_t)checkpoint.music_volume;
     const gameplay_player_t *p=&checkpoint.combat.player;
@@ -21701,6 +21786,7 @@ static int save_apply(const save_t *s) {
     campaign_dynamic_rebuild(&campaign,&checkpoint.script);   /* the carrier's forms the save kept: their rows, before ai_reset reads them */
     gameplay_init(&checkpoint.combat,s->difficulty,7);gameplay_set_ping_clip_query(level_ping_clip,NULL);
     allegiance_apply(&checkpoint.combat,s->allegiance);
+    for(unsigned k=0;k<2;k++) gameplay_allegiance_restore(&checkpoint.combat,k,s->allegiance_rec[k]&1,s->allegiance_rec[k]&2,s->allegiance_incidents[k],s->allegiance_decay[k]);   /* a version 6 / 7 file: no record */
     gameplay_player_t *p=&checkpoint.combat.player;
     p->health=s->health;p->shield=s->shield;p->grenades=s->grenades;p->plasma_grenades=s->plasma_grenades;p->grenade_type=s->grenade_type;p->shield_off=s->shield_off;
     p->god_mode=0;p->invulnerable=0;
@@ -22792,6 +22878,13 @@ static void voice_event(unsigned kind,uint32_t id,const float target[3]) {
         aivox_death_t how={a->last_seen>0.0f,(a->death_flags&GP_HITF_INSTANT)!=0 || a->death_kind==GP_HIT_EXPLOSION,
                            (a->death_flags&GP_HITF_KILLED_INSTANTLY)!=0};   /* damage.c:1229 headshot rule (unit_make_damage_sound's killed_instantly) */
         aivox_die(&aivox,&who,&how);
+        {   /* ai_handle_death (ai.c:940): hostility of the killer to the dead unit, the killer is a player (-1) or an actor slot; no killer (a fall) is hostility none */
+            const int killer=a->death_source;
+            int hostility=AIVOX_HOSTILITY_NONE;
+            if(killer>=0 && killer<GP_MAX_ACTORS && gameplay.actors[killer].occupied) hostility=killer==slot ? AIVOX_HOSTILITY_SELF : gameplay_factions_hostile(&gameplay,a->faction,gameplay.actors[killer].faction) ? AIVOX_HOSTILITY_ENEMY : AIVOX_HOSTILITY_FRIEND;
+            else if(killer==-1) hostility=gameplay_factions_hostile(&gameplay,a->faction,GP_PLAYER) ? AIVOX_HOSTILITY_ENEMY : AIVOX_HOSTILITY_FRIEND;
+            aivox_friend_died(&aivox,&who,killer,hostility);
+        }
     }
 }
 
@@ -22910,6 +23003,8 @@ static void world_sound(const float pos[3],uint32_t sound,int volume) {
  * `pickup_dbl_shield`, active camouflage `pickup_invis`. weapons.bin items carry no sound field, so the tags are found BY NAME while the tag names are still loaded (the campaign sound
  * preload, before TAGNAMES drops them) and preloaded; a map whose sfx bank lacks one plays nothing (the same tags every map's equipment names, a10 .. d40). */
 static uint32_t pickup_snd[3] = { WPN_NONE, WPN_NONE, WPN_NONE };   /* health, over shield, camouflage */
+static uint32_t water_snd[2] = { WPN_NONE, WPN_NONE };               /* matg sounds[0] enter_water, sounds[1] exit_water */
+static int listener_wet = -1;                                        /* the camera was under water last frame (-1: not yet known) */
 static void pickup_sounds_find(void) {
     static const char *const names[3] = { "sound\\sfx\\ui\\pickup_health", "sound\\sfx\\ui\\pickup_dbl_shield", "sound\\sfx\\ui\\pickup_invis" };
     for (int k = 0; k < 3; k++) pickup_snd[k] = WPN_NONE;
@@ -22919,6 +23014,25 @@ static void pickup_sounds_find(void) {
         for (int k = 0; k < 3; k++) if (pickup_snd[k] == WPN_NONE && !strcmp(name, names[k])) pickup_snd[k] = t;
     }
     for (int k = 0; k < 3; k++) if (pickup_snd[k] != WPN_NONE) preload_sound(pickup_snd[k]);
+    for (int k = 0; k < 2; k++) water_snd[k] = WPN_NONE;   /* the matg sounds: the plunge and the surface one-shots (sound_manager.c :3840-3905) */
+    for (uint32_t t = 0, n = asset_tag_count(); t < n; t++) {
+        const char *name = asset_tag_name(t);
+        if (!name) continue;
+        if (water_snd[0] == WPN_NONE && !strcmp(name, "sound\\sfx\\impulse\\coolant\\enter_water")) water_snd[0] = t;
+        if (water_snd[1] == WPN_NONE && !strcmp(name, "sound\\sfx\\impulse\\coolant\\exit_water")) water_snd[1] = t;
+    }
+    for (int k = 0; k < 2; k++) if (water_snd[k] != WPN_NONE) preload_sound(water_snd[k]);
+    listener_wet = -1;
+}
+
+/* sound_manager.c refresh_listener :3840-3905: the listener's underwater flag follows scenario_location_underwater at the camera; on a change the unspatialized matg sound plays: sounds[0]
+ * going under, sounds[1] coming up. The DirectSound muffle and the wet send of the channels are not reproduced (the AICA has no per-channel filter, and OpenCE's own value is a filter, not a
+ * volume dip), so only the one-shots. The first frame of a level only sets the state. */
+static void listener_water_frame(void) {
+    if (!campaign_mode || cinema_mode || !coll_loaded()) return;
+    const int wet = water_at(cam) ? 1 : 0;
+    if (listener_wet >= 0 && wet != listener_wet && water_snd[wet ? 0 : 1] != WPN_NONE) sfx_play(water_snd[wet ? 0 : 1], 255, 128);
+    listener_wet = wet;
 }
 
 /* A machine's or control's effect sound (devices.h devfx): OpenCE plays it as an object impulse sound (devices.c device_effect_new :929-970) with the DirectSound 3D law (gain min / d beyond the
@@ -25481,7 +25595,7 @@ static void vehicle_help_player_tick(void) {
     for(int k=0;k<GP_MAX_ACTORS;k++) {
         const gameplay_actor_t *a=&gameplay.actors[k];
         if(!a->occupied || a->state==GP_DEAD || a->kind!=GP_MARINE || a->id>=campaign.spawn_count || a->id>=CAMPAIGN_MAX_SPAWNS || !campaign_spawn_alive(&campaign,a->id) ||
-           (a->ai_flags&(GP_AI_SEATED|GP_AI_OBEY|GP_AI_BRAINDEAD)) || gameplay_factions_hostile(&gameplay,a->faction,GP_HUMAN) || vehicle_board_find(&vehicles,a->id)>=0) continue;
+           (a->ai_flags&(GP_AI_SEATED|GP_AI_OBEY|GP_AI_BRAINDEAD)) || gameplay_factions_hostile(&gameplay,a->faction,GP_PLAYER_FACTION) || vehicle_board_find(&vehicles,a->id)>=0) continue;
         if(vehicle_ignored(&vehicles,a->id,vi)) continue;   /* :3841 actor_action_allowed_to_enter_vehicle */
         const float d2=shz_vec3_magnitude_sqr(shz_vec3_sub(shz_vec3_deref(v->com),shz_vec3_deref(a->pos)));
         if(d2>=HELP_VEHICLE_START2) continue;
@@ -26299,7 +26413,7 @@ static void sniper_trace_row(const float from[3], const float dir[3], int first,
     int hostile_live = 0, veiled = 0;
     for (int k = 0; k < GP_MAX_ACTORS; k++) {
         const gameplay_actor_t *a = &gameplay.actors[k];
-        if (!a->occupied || a->state == GP_DEAD || !gameplay_factions_hostile(&gameplay, GP_HUMAN, a->faction)) continue;
+        if (!a->occupied || a->state == GP_DEAD || !gameplay_factions_hostile(&gameplay, GP_PLAYER_FACTION, a->faction)) continue;
         hostile_live++;
         if (gameplay.actor_veiled[k]) veiled++;
     }
@@ -26483,7 +26597,7 @@ static void vehicle_body_centre(float centre[3]) {
 }
 
 /* 9c P1: the riders of vehicle vi as the player's seat test sees them (vehicle.h vehicle_entrant_t). evictable: ai/ai.c:876 ai_try_vehicle_eviction(occupant, player, FALSE) = the
- * entrant is a player and not an enemy of the actor's team (the player's team is GP_HUMAN, players.c:1258). enemy_aboard: units.c:2984 unit_can_enter_seat, a child unit of a team
+ * entrant is a player and not an enemy of the actor's team (the player's team is GP_PLAYER, game team 1, players.c:1258). enemy_aboard: units.c:2984 unit_can_enter_seat, a child unit of a team
  * hostile to the player. Only the resident actors are known: a reserved squad seat whose unit is not resident (vehicle_ride_bind) is neither (it is far from the player). */
 static void vehicle_player_rule(int vi, vehicle_entrant_t *rule) {
     memset(rule, 0, sizeof(*rule));
@@ -26492,7 +26606,7 @@ static void vehicle_player_rule(int vi, vehicle_entrant_t *rule) {
         if (v->rider[s] != 2 || !v->rider_actor[s] || v->rider_actor[s] > GP_MAX_ACTORS) continue;
         const gameplay_actor_t *a = &gameplay.actors[v->rider_actor[s] - 1];
         if (!a->occupied || a->state == GP_DEAD) continue;
-        if (gameplay_factions_hostile(&gameplay, a->faction, GP_HUMAN)) rule->enemy_aboard = 1;
+        if (gameplay_factions_hostile(&gameplay, a->faction, GP_PLAYER_FACTION)) rule->enemy_aboard = 1;
         else rule->evictable |= 1u << s;
     }
 }
@@ -27284,7 +27398,7 @@ static void vehicle_riders_tick(void) {
             if(phase) continue;   /* busy: unit_try_and_exit_seat would refuse (the stimulus of this tick is dropped, as :4241 clears it) */
             if((a->ai_flags&GP_AI_BRAINDEAD) || (a->kind!=GP_MARINE && a->kind!=GP_GRUNT && a->kind!=GP_JACKAL && a->kind!=GP_ELITE)) continue;
             const int passenger=!(v->pilot==VEH_PILOT_SEATED && v->pilot_seat==s);
-            const int enemy_player=player_vehicle==vi && vehicle_player_seat(v)>=0 && !gameplay.player.dead && gameplay_factions_hostile(&gameplay,a->faction,GP_HUMAN);
+            const int enemy_player=player_vehicle==vi && vehicle_player_seat(v)>=0 && !gameplay.player.dead && gameplay_factions_hostile(&gameplay,a->faction,GP_PLAYER_FACTION);
             if(!(enemy_player || stimulus || (passenger && gameplay_actor_attached_delayed(&gameplay,slot)))) continue;
             const unsigned id=a->id;
             if(!vehicle_actor_try_exit(slot)) continue;   /* unit_try_and_exit_seat: the exit clip, or unit_exit_seat_end now */
@@ -27346,7 +27460,7 @@ static int vc_info(void *user, int vi, gameplay_vehicle_info_t *out) {
     out->max_body = t->body_vitality; out->body_mult = t->hull_body_mult; out->child_fraction = t->child_damage_fraction; out->resist_flags = t->coll_flags;
     out->material = t->hull_material; out->driven = (uint8_t)vehicle_driven(v);
     out->driver = (int16_t)(driver >= 0 && driver < GP_MAX_ACTORS && gameplay.actors[driver].occupied ? driver : -1);
-    out->faction = out->driver >= 0 ? gameplay.actors[out->driver].faction : (v->driver == 0 ? GP_HUMAN : GP_NEUTRAL);   /* units.c:5553: the driver's team */
+    out->faction = out->driver >= 0 ? gameplay.actors[out->driver].faction : (v->driver == 0 ? GP_PLAYER_FACTION : GP_NEUTRAL);   /* units.c:5553: the driver's team */
     return 1;
 }
 /* OpenCE effects.c:1727 decal_new -> decals.c:2305 collision_test_vector tests the structure and media only, never an object: a bullet or blast on a vehicle leaves
@@ -27660,7 +27774,7 @@ static void vehicle_gun_shots(const vehweapon_shot_t *s, int n, int owner, int t
                 if (shot.hit_world || shot.bodies) memcpy(end, shot.point, 12);
                 else for (int k = 0; k < 3; k++) end[k] = s[i].origin[k] + s[i].dir[k] * range;
                 if (firefight_mode) add_tracer(s[i].origin, end, FFB_TRACER_LIFE, FFB_TRACER_SIZE,
-                                               ffb_color(owner >= 0 && owner < GP_MAX_ACTORS && gameplay_factions_hostile(&gameplay, GP_HUMAN, gameplay.actors[owner].faction)));
+                                               ffb_color(owner >= 0 && owner < GP_MAX_ACTORS && gameplay_factions_hostile(&gameplay, GP_PLAYER_FACTION, gameplay.actors[owner].faction)));
                 else add_tracer(s[i].origin, end, 0.07f, 0.012f, 0xffffe0a0u);
             }
         } else gameplay_fire_projectile_from(&gameplay, s[i].projectile_def, s[i].origin, s[i].dir, owner, target, &combat_world);   /* the shooter's vehicle taken now (projectiles.c:540-541) */
@@ -27709,7 +27823,7 @@ static int vehicle_pilot_allow_special(int pilot) {
     if (ta->ai_flags & GP_AI_SEATED) return 1;   /* a unit in a vehicle: the prop is a vehicle */
     int threats = 0;
     const float r2 = 6.0f * 6.0f;
-    if (gameplay_factions_hostile(&gameplay, pa->faction, GP_HUMAN) && !gameplay.player.dead) {
+    if (gameplay_factions_hostile(&gameplay, pa->faction, GP_PLAYER_FACTION) && !gameplay.player.dead) {
         const float dx = gameplay.player_pos[0] - ta->pos[0], dy = gameplay.player_pos[1] - ta->pos[1], dz = gameplay.player_pos[2] - ta->pos[2];
         if (dx * dx + dy * dy + dz * dz < r2) threats += player_vehicle >= 0 ? 15 : 10;
     }
@@ -27733,7 +27847,7 @@ static int vehicle_pilot_allow(void *user) { return vehicle_pilot_allow_special(
 static int vehicle_pilot_fire(int vi, const vehicle_t *v, int pilot, const wpn_ai_fire_t *p, int in_range, int aligned, int strafe) {
     if (!p) return in_range && aligned ? 1 : 0;
     const gameplay_actor_t *pa = &gameplay.actors[pilot];
-    const int enemy = gameplay_factions_hostile(&gameplay, GP_HUMAN, pa->faction);
+    const int enemy = gameplay_factions_hostile(&gameplay, GP_PLAYER_FACTION, pa->faction);
     pf_in_t in = { p, pa->target != -2 && pa->last_seen > 0.0f, pa->target, in_range, aligned, strafe,
                    shz_vec3_magnitude_sqr(shz_vec3_init(v->vel[0], v->vel[1], v->vel[2])) > 1.0f,   /* wu per tick, squared */
                    wpn_difficulty_team(WPN_DIFF_RATE_OF_FIRE, gameplay.difficulty, enemy), wpn_difficulty_team(WPN_DIFF_BURST_SEPARATION, gameplay.difficulty, enemy),
@@ -28215,6 +28329,7 @@ static void campaign_step(float dt,const float player[3]) {
     memcpy(campaign.view_eye,cam,12); memcpy(campaign.view_dir,fwd_axis,12);
     campaign.player_grenades=(float)(gameplay.player.grenades+gameplay.player.plasma_grenades);
     campaign.player_shield=gameplay.player.shield*0.01f;   /* gameplay.c shield is 0..100 */
+    campaign.allegiance_broken=(uint8_t)(gameplay_allegiance_broken(&gameplay,0) | gameplay_allegiance_broken(&gameplay,1)<<1);   /* ai_allegiance_broken */
     campaign.player_health=gameplay.player.dead ? 0.0f : gameplay.player.health*0.01f;   /* unit_get_health: body vitality, gameplay.c health is 0..100 */
     /* players.c:815 player_died sets unit_index NONE and hs_players (hs_library_external.c:184-203) lists only players with a unit: a dead
      * player is inside no volume and sees nothing, so the frozen death eye (cam) must not trip a switch volume or a script volume test. */
@@ -28250,7 +28365,7 @@ static float scripted_actor_health(const campaign_spawn_t *s,float value) {
     const wpn_body_t *b=wpn_body_at(f->body);
     if(!(body>0.0f) && !(f->shield_vitality>0.0f) && b) body=b->max_body;   /* gameplay_set_actor_variant: the collision model's maximum */
     if(!(body>0.0f)) return 0.0f;
-    int enemy=faction_hostile_to_player(s->faction);   /* game_difficulty_get_team_value (game_globals.c:203): the enemy rows unless the team is not an enemy of the player; gameplay.c hostile(faction, GP_HUMAN) */
+    int enemy=faction_hostile_to_player(s->faction);   /* game_difficulty_get_team_value (game_globals.c:203): the enemy rows unless the team is not an enemy of the player; gameplay.c hostile(faction, GP_PLAYER) */
     return (value<body ? value : body)*wpn_difficulty_team(WPN_DIFF_ENEMY_VITALITY,(int)gameplay.difficulty,enemy);
 }
 
@@ -28947,10 +29062,10 @@ resident_fallback:
         if (campaign_mode) pickup_sounds_find();
         if (campaign_mode) {   /* the machines' and controls' effect sounds (devices.h): sfx_play plays resident clips only */
             uint32_t device_tags[48];
-            unsigned device_tag_count = device_fx_tags(device_tags, 48);
-            for (unsigned i = 0; i < device_tag_count; i++) preload_sound(device_tags[i]);
+            unsigned device_tag_count = device_fx_tags_in(device_tags, 48, campaign.state.bsp);   /* only the machines placed in this BSP (devfx.bin 'DBSP'; sfx_areas.py plans the same set per BSP) */
+            for (unsigned i = 0; i < device_tag_count; i++) preload_sound_n(device_tags[i], DEVICE_SOUND_PERMS);   /* the first permutations only (hardware: the lifts of c10 / c40 have 8 or 9 of 21-31 KB); tools/assets/sfx_areas.py DEVICE_SOUND_PERMS counts the same */
             unsigned device_bad = 0, hud_bad = 0;   /* sfx_preload is idempotent: -1 = the tag has no playable resident permutation (no index row, or the AICA budget is spent) */
-            for (unsigned i = 0; i < device_tag_count; i++) device_bad += sfx_preload(device_tags[i]) < 0;
+            for (unsigned i = 0; i < device_tag_count; i++) device_bad += sfx_preload_n(device_tags[i], DEVICE_SOUND_PERMS) < 0;
             for (unsigned i = 0; i < 5; i++) hud_bad += sfx_preload(hud_game_sound_tags[i]) < 0;
             printf("DEVFX: %u device effect sounds (%u NOT resident), %u of 5 HUD sounds not resident, %lu of %lu B of sound resident\n", device_tag_count, device_bad, hud_bad, (unsigned long)sfx_resident_bytes(), (unsigned long)sfx_budget_bytes());   /* b40 boot check: her report had silent doors and HUD sounds; a non-zero count here is the AICA budget spent before they loaded */
         }
@@ -29569,9 +29684,11 @@ after_input:
                     memcpy(list[listed].centre,a->pos,12);list[listed].radius=DEVICE_BIPED_RADIUS;
                     list[listed].enemy=(uint8_t)faction_hostile_to_player(a->faction);listed++;   /* device_machines.c:259 !game_team_is_enemy(_game_team_player, unit owner team) */
                 }
+                lift_contact((const float[3]){feet[0],feet[1],feet[2]-COLL_RADIUS},campaign_mode && walk_mode && !cinema_mode && !gameplay.player.dead && player_vehicle<0);
                 PHYS_JOB(PS_DEVICES, devices_update(&devices,dt,list,listed));
                 for(device_sound_t machine_sound;devices_pop_sound(&devices,&machine_sound);) device_sound(machine_sound.pos,machine_sound.tag,200,machine_sound.min_dist,machine_sound.max_dist);   /* devices.c device_effect_new: the impulse sound at the device */
                 devices_refresh_poses(0);
+                lift_carry(cam);   /* a rider of a lift moves with it (the feet were above the platform before it moved: cam follows the same displacement) */
                 for(unsigned i=0;i<DEVICE_NAMES;i++) if(devices.dev[i].valid) {
                     campaign.state.door_position[i]=devices.dev[i].position;campaign.state.door_power[i]=devices.dev[i].power;
                 }
@@ -29673,6 +29790,7 @@ after_input:
             if(!cinema_mode) PROFILE_JOB(FP_AUDIO, actor_footsteps());
             if(loading_error) { paused=-1;break; }
             PROFILE_JOB(FP_AUDIO, campaign_voice_poll());
+            listener_water_frame();
             PROFILE_JOB(FP_AUDIO, voice_frame());
         } else PROFILE_JOB(FP_AUDIO, audio_poll());
         PROFILE_JOB(FP_AUDIO, ambient_frame(dt));
@@ -30787,6 +30905,7 @@ static int campaign_begin_state(unsigned difficulty) {
     gameplay.player.god_mode=0;
     gameplay.player.invulnerable=0;   /* GODMODE comes back per frame from god_active (campaign only) */
     checkpoint_valid=0;skip_window=skip_saved=0;
+    elevator_clear(&player_lift);
     objective_banner_index=-1;objective_banner_until=0;scenario_help_pending=-1;   /* the old map's help banner and pending help screen (its hud messages tag, its tick clock) must not show in the next map */
     vehicle_movie_keep_drop();vehicle_switch_clear();vehicles_init(&vehicles);vehicle_accum=0;vehicle_retry_tick=0;vehicle_player_clear();   /* P-B3: a new game or a map reset has no vehicles; they are created from the campaign state */
     actor_death_reset(0);   /* M4: a new game or a map reset has no bodies; gameplay_init zeroed the tick the animators count from */
@@ -32391,6 +32510,7 @@ static void gallery_model_pass(int translucent) {
     if (CORTANA2 && m->cortana) cortana2_prepare(-2, gallery_posed ? gallery_skin : NULL, m->nodes);   /* CORTANA2: her breath in the viewer (its own slot) */
     gallery_ui.has_cortana = CORTANA2 && m->cortana;   /* the HALO, XYZ and INNER tabs */
     gallery_ui.has_bridge = m->ta && texanim_device_driven(&m->ta_hdr);   /* the BRIDGE and PULSE tabs */
+    gallery_ui.has_holo = m->ta && m->ta_layer && m->ta_layer_count && !texanim_device_driven(&m->ta_hdr);   /* the HOLO tab: extra layers that no device drives (a holo display's band and readout; the bridge's are device driven) */
     gallery_ui.has_chip = m->chip;   /* the CHIP and CXYZ tabs (the chip's halo, chip_halo_draw) */
     gallery_ui.has_sword = m->sh4der_mask || (gallery_held >= 0 && models[gallery_held].sh4der_mask);   /* the SWORD, TIP and TINT tabs: a sword held or on show */
     if (CORTANA2 && m->cortana) cortana_inner_set(gallery_halo);   /* INNER: the light inside her (cortana2_part_vertices), around this draw only */
@@ -32890,8 +33010,8 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
     }
     if (gallery_ui.tab >= GUI_TAB_HALO && gallery_ui.tab <= GUI_TAB_CHIP_XYZ) {   /* her screenshots carry every value (the serial line stays too) */
         char readout[128];
-        const int chip = gallery_ui.tab >= GUI_TAB_CHIP, bridge = !chip && gallery_ui.tab >= GUI_TAB_BRIDGE, sword = !chip && !bridge && gallery_ui.tab >= GUI_TAB_SWORD;
-        const int first = chip ? GALLERY_LINE_CHIP : bridge ? GALLERY_LINE_BRIDGE : sword ? GALLERY_LINE_SWORD : 0, count = chip || bridge ? 1 : sword ? 2 : GALLERY_LINE_SWORD;   /* Cortana's five, the sword's two, the bridge's one, the chip's one */
+        const int chip = gallery_ui.tab >= GUI_TAB_CHIP, holo = !chip && (gallery_ui.tab == GUI_TAB_HOLO || gallery_ui.tab == GUI_TAB_READ), bridge = !chip && !holo && gallery_ui.tab >= GUI_TAB_BRIDGE, sword = !chip && !holo && !bridge && gallery_ui.tab >= GUI_TAB_SWORD;
+        const int first = chip ? GALLERY_LINE_CHIP : holo ? GALLERY_LINE_HOLO : bridge ? GALLERY_LINE_BRIDGE : sword ? GALLERY_LINE_SWORD : 0, count = chip || holo || bridge ? 1 : sword ? 2 : GALLERY_LINE_SWORD;   /* Cortana's five, the sword's two, the bridge's one, the chip's one */
         for (int row = 0; row < count; row++) {
             gallery_halo_readout(gallery_halo, first + row, readout, sizeof(readout));
             gallery_text(GR_HINT, x, y0 - 4 - 16 * (float)(count - row), readout);

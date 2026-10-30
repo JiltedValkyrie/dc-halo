@@ -162,7 +162,7 @@ class RealB40Tests(unittest.TestCase):
     # made 165 vehicle ops real, 9c P5b the Scorpion's 8). The vehicle ops left are the recordings of units and of the game_win cutscene; the rest is cutscene, presentation and
     # animation leftovers.
     EXPECTED_SKIPS = {
-        "ai_allegiance": 2, "ai_follow_target_ai": 4,
+        "ai_follow_target_ai": 4,
         # 2026-10-30: device_one_sided_set (4) and device_set_never_appears_locked (4) compile (CAMP_DOOR_ONE_SIDED / NEVER_LOCKED)
         "object_pvs_activate": 1,
         # 2026-10-30: object_create_containing (13) and object_destroy_containing (13) compile: b40 sets PLACED_DEAD_OBJECTS (the 45 loot bodies of the *_dump_* sets) so a biped match
@@ -201,7 +201,7 @@ class RealB40Tests(unittest.TestCase):
         for row in self.report["audit"]["skipped"]:
             folded[row["op"]] = folded.get(row["op"], 0) + row["count"]
         self.assertEqual(self.EXPECTED_SKIPS, folded)
-        self.assertEqual(7, sum(folded.values()))   # 43 before the *_dump_* sets compiled (b40 PLACED_DEAD_OBJECTS, 2026-10-30); 52 before the baked opening (2026-10-30); 125 before the baked ending (2026-10-29); 129 before unit_get_health became a real predicate (2026-10-29); 133 before MAP_STARTS P2 (game_difficulty_get_real is a predicate now: insertion_turrets wakes on Legendary only); cinematic_set_near_clip_distance is real since CE fidelity A5; ai_exit_vehicle since 9c P1; the palette since 9c P5a / P5b
+        self.assertEqual(5, sum(folded.values()))   # 43 before the *_dump_* sets compiled (b40 PLACED_DEAD_OBJECTS, 2026-10-30); 52 before the baked opening (2026-10-30); 125 before the baked ending (2026-10-29); 129 before unit_get_health became a real predicate (2026-10-29); 133 before MAP_STARTS P2 (game_difficulty_get_real is a predicate now: insertion_turrets wakes on Legendary only); cinematic_set_near_clip_distance is real since CE fidelity A5; ai_exit_vehicle since 9c P1; the palette since 9c P5a / P5b
 
     def test_p3_vehicle_ai_ops_are_real_with_the_palette_simulated(self):
         """9c P3 ops on the simulated palette (9c P5a / P5b): 42 ai_vehicle_encounter, 13 radii (Ghosts 10 / 15 / 20 wu, turrets), 3 turret

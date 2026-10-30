@@ -144,6 +144,14 @@ class IndexTests(unittest.TestCase):
         rows = [struct.unpack_from("<IHH", b, len(b) - 16 + 8 * i) for i in range(2)]
         self.assertEqual(rows, [(1, 500, 0), (2, 20, 0)])
 
+    def test_the_class_rides_in_the_flags(self):   # bits 8-15: the snd!'s sound class for the instance limit (sound_classes.c, src/sfx.c class_admit)
+        e = dict(tag=5, offset=0, size=32, rate=11025, channels=1, samples=10, cls=15)
+        self.assertEqual(sa.entry_flags(e) >> 8, 15)
+        self.assertEqual(sa.entry_flags(e) & 0xFF, 0)
+        self.assertEqual(sa.entry_flags(dict(e, loop=True)) & 0xFF, sa.FLAG_LOOP)
+        self.assertEqual(sa.entry_flags(dict(e, channels=2)) & 1, 1)
+        self.assertEqual(sa.entry_flags({k: v for k, v in e.items() if k != "cls"}) >> 8, 0)
+
     def test_each_tag_in_one_group(self):
         e = lambda tag, off: dict(tag=tag, offset=off, size=32, rate=11025, channels=1, samples=10)
         groups = {"common": dict(entries=[e(5, 0)]), "script": dict(entries=[]), "a": dict(entries=[e(5, 0)])}

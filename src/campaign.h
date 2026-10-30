@@ -65,7 +65,7 @@ enum { CAMP_TIMER_SET, CAMP_TIMER_WARNING, CAMP_TIMER_POSITION, CAMP_TIMER_SHOW,
  * game_allegiance_remove). arg and aux are game team indexes (game.h _game_team_*: default 0, player 1, human 2, covenant 3, flood 4, sentinel 5, unused6 6 (the sixth port faction, marine_suicidal), unused7..9; below
  * CAMPAIGN_GAME_TEAMS), value 1 makes the pair friendly (not enemies), 0 makes them enemies again. The level maps the teams to the port's factions with
  * gameplay_faction_of_team and edits gameplay_t.friend_mask (gameplay_set_allegiance), which the checkpoint and the save keep (save_t.allegiance): the campaign state
- * itself holds nothing. The compiler (convert_campaign.py allegiance) emits it only for a pair of two different, real factions; player+human is one faction here. */
+ * itself holds nothing. The compiler (convert_campaign.py allegiance) emits it only for a pair of two different, real factions; player+human is a real pair (GP_PLAYER, GP_HUMAN), friends at the map's start. */
 #define CAMPAIGN_GAME_TEAMS 10   /* NUMBER_OF_GAME_TEAMS (game/game_allegiance.h) */
 /* CAMP_PLAYER aux. INPUT: arg 0 / 1, player_enable_input (players.c:893). HUD_SHOW / HUD_BLINK: arg the CAMP_HUD_* piece, value 0 / 1 (hud_show_*, hud_blink_*,
  * hud.c). MAX: unit_set_maximum_vitality (unit_scripting_commands.c:21), value the body maximum, arg the shield maximum (0 takes the shield away).
@@ -219,7 +219,8 @@ enum { CAMP_P_CONST, CAMP_P_GLOBAL, CAMP_P_VOLUME, CAMP_P_BSP, CAMP_P_LIVING,
 #define CAMP_P_OBJ_HEALTH (CAMP_P_NONSWARM + 3)      /* unit_get_health of a named biped (its spawn row) or a named vehicle (the level answers, CAMP_VQ_HEALTH): arg the object name; -1 when the object does not exist (unit_scripting_get_health, unit_scripting_commands.c:171) */
 #define CAMP_P_PLAYER_HEALTH (CAMP_P_NONSWARM + 4)   /* unit_get_health of the player: campaign_t.player_health, 0..1, 0 when dead; set by the level each frame */
 #define CAMP_P_DEVICE_POWER (CAMP_P_NONSWARM + 5)    /* device_get_power (OpenCE hs device_get_power: the device's power): arg the machine / control's object name; campaign_t.state.door_power, which the level writes back from the device every frame */
-#define CAMP_P_LAST CAMP_P_DEVICE_POWER
+#define CAMP_P_ALLEGIANCE_BROKEN (CAMP_P_NONSWARM + 6)   /* ai_allegiance_broken (ai_script.c:2778) of the player with the humans (arg 0) or the sentinels (arg 1): campaign_t.allegiance_broken bit arg, set by the level each frame; any other pair is never broken (a constant 0) */
+#define CAMP_P_LAST CAMP_P_ALLEGIANCE_BROKEN
 #define CAMP_P_DIV (CAMP_P_NONSWARM + 1)   /* binary `/` (hs_runtime.c:2286 *result = *result/argument: the float quotient, as written; d20's enc1_5_spawner); appended after the enum so the
                                           * older values never move */
 
@@ -359,6 +360,7 @@ typedef struct {
     int (*ai_status)(void *user, uint32_t ref);   /* src/ai.c ai_status (ai_script.c:2988 ai_scripting_status): 0 none, 1 idle .. 6 shooting; NULL (no AI): 0 */
     float player_grenades;        /* the player's grenades of every type, set by the level each frame */
     float player_shield;          /* the player's shield, 0..1, set by the level each frame */
+    uint8_t allegiance_broken;    /* bit 0: the player's allegiance with the humans is broken, bit 1: with the sentinels (gameplay.c incident counter); set by the level each frame */
     float player_health;          /* the player's body vitality, 0..1 (0 dead), set by the level each frame; unit_get_health */
     int joystick_normal;          /* the control scheme has a look stick or a mouse (Halo's normal joystick set), else the legacy one (the stick turns and walks) */
     int look_inverted;            /* the player's pitch is inverted (the profile setting, or what player0_look_invert_pitch set), set by the level each frame */

@@ -10,8 +10,9 @@
 #include "campaign.h"
 #include "weapon.h"
 
-#define SAVE_VERSION 6                           /* 2: dormant-track bits after the conversation statuses (CAMPAIGN_VERSION 5, 160 tracks, 64 conversations); 3: 768 spawn rows (the spawn bit arrays are 24 words); 4: the vehicle table (F11, work item H); 5 (also the player's seat and the boarding walks): the per spawn arrays packed as a bitmap and one control byte each (a50 fits); 6 (CAMPAIGN_VERSION 6): 192 tracks, ten allegiance pairs (a sixth faction, unused6) and the blind / deaf encounter bit arrays after the boarding table */
-#define SAVE_ALLEGIANCE_PAIRS 10                 /* save_t.allegiance: one bit for each unordered pair of the five fighting factions (human, covenant, flood, sentinel, unused6) */
+#define SAVE_VERSION 8                           /* 2: dormant-track bits after the conversation statuses (CAMPAIGN_VERSION 5, 160 tracks, 64 conversations); 3: 768 spawn rows (the spawn bit arrays are 24 words); 4: the vehicle table (F11, work item H); 5 (also the player's seat and the boarding walks): the per spawn arrays packed as a bitmap and one control byte each (a50 fits); 6 (CAMPAIGN_VERSION 6): 192 tracks, ten allegiance pairs (a sixth faction, unused6) and the blind / deaf encounter bit arrays after the boarding table; 7: the player's own team (allegiance word of fifteen pairs, a version 6 file is expanded on read, SAVE_MIN_VERSION); 8: the incident counters of the player's allegiances (ten bytes at the end of the body, a version 6 or 7 file has none) */
+#define SAVE_ALLEGIANCE_PAIRS 15                 /* save_t.allegiance: one bit for each unordered pair of the five fighting factions (human, covenant, flood, sentinel, unused6) then the player with each of them (SAVE_VERSION 7; a version 6 file has the first ten) */
+#define SAVE_MIN_VERSION 6                       /* the oldest file save_unpack reads: version 6 has no player team, its allegiance word is expanded on read */
 #define SAVE_BLOCK 512
 #define SAVE_MAX_BLOCKS 30                       /* the plan: 30 VMU blocks or fewer, the file header and icon included */
 #define SAVE_FILE_OVERHEAD 1152                  /* vmu_pkg header (128) + one 32x32 4 bit icon (512 + palette 32), rounded up with the eyecatcher-free package */
@@ -56,7 +57,12 @@ typedef struct {
     uint32_t package_id;                         /* campaign_t.package_id of the build that wrote it: a save never loads into another package */
     uint16_t allegiance;                         /* the pairs a mission script allied (ai_allegiance, level.c allegiance_pack): bit n set = pair n is not at war (the pair order is
                                                   * human+covenant, human+flood, human+sentinel, human+unused6, covenant+flood, covenant+sentinel, covenant+unused6, flood+sentinel, flood+unused6,
-                                                  * sentinel+unused6; 0 = the map's start state); below 1 << SAVE_ALLEGIANCE_PAIRS */
+                                                  * sentinel+unused6, then player+human, player+covenant, player+flood, player+sentinel, player+unused6; the map's start state is bit 10 only);
+                                                  * below 1 << SAVE_ALLEGIANCE_PAIRS */
+    /* SAVE_VERSION 8: the player's allegiance records with the humans [0] and the sentinels [1] (gameplay.h gameplay_allegiance_t): bit 0 the record exists, bit 1 it is broken;
+     * the incidents counted and the ticks to the next one forgotten. Ten bytes at the end of the body; a version 6 / 7 file has none (every record absent). */
+    uint8_t allegiance_rec[2];
+    int16_t allegiance_incidents[2], allegiance_decay[2];
     /* the script: the checkpoint's campaign state (sounds in flight are not kept) */
     campaign_snapshot_t script;
     uint16_t track_count, spawn_count;

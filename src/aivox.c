@@ -36,16 +36,23 @@ static const float timer_tolerance[COMM_PRIORITIES][2][5] = {   /* communication
 /* The dialogue usages this port raises (global_dialogue_table :1180: sighted_enemy 108 and 109, found_enemy 110). `status` is
  * required_enemy_status: 0 the actor never had a target, 2 it has none visible for 180 ticks or ever. lookup flag clear: the voice
  * must own the slot itself. */
-enum { EV_SIGHTED, EV_FOUND };
-enum { STATUS_NEVER = 0, STATUS_LOST = 2 };
-typedef struct { uint8_t event, comm_priority, voc, status; float weight, repeat; } usage_t;
+enum { EV_SIGHTED, EV_FOUND, EV_DEATH };
+enum { STATUS_NEVER = 0, STATUS_LOST = 2, STATUS_ANY = 255 };
+enum { HOST_ANY = 255, HOST_SELF = 1, HOST_FRIEND = 2, HOST_ENEMY = 3 };   /* _comm_hostility_* (ai_communication.h) */
+/* hostility / cause_player: required_hostility and required_cause_race (race player bit, ai/actor_types.h _race_player) of the row. The two death rows
+ * (:1131-1137) have protagonist_type friend: a WITNESS speaks, found by run_friend_died, 0.8 s later (communication_play_delays[2]). */
+typedef struct { uint8_t event, comm_priority, voc, status, hostility, cause_player; float weight, repeat; } usage_t;
 static const usage_t usages[AIVOX_USAGES] = {
-    { EV_SIGHTED, 5, AIVOX_VOC_NEW_ENEMY, STATUS_NEVER, 10.0f, 10.0f },
-    { EV_SIGHTED, 5, AIVOX_VOC_RECENT_ENEMY, STATUS_LOST, 10.0f, 25.0f },
-    { EV_FOUND, 5, AIVOX_VOC_OLD_ENEMY, STATUS_LOST, 10.0f, 25.0f },
+    { EV_SIGHTED, 5, AIVOX_VOC_NEW_ENEMY, STATUS_NEVER, HOST_ANY, 0, 10.0f, 10.0f },
+    { EV_SIGHTED, 5, AIVOX_VOC_RECENT_ENEMY, STATUS_LOST, HOST_ANY, 0, 10.0f, 25.0f },
+    { EV_FOUND, 5, AIVOX_VOC_OLD_ENEMY, STATUS_LOST, HOST_ANY, 0, 10.0f, 25.0f },
+    { EV_DEATH, 2, AIVOX_VOC_FRIEND_DIED, STATUS_ANY, HOST_ANY, 0, 10.0f, 0.0f },
+    { EV_DEATH, 2, AIVOX_VOC_FRIEND_KILLED_BY_PLAYER, STATUS_ANY, HOST_ENEMY, 1, 10.0f, 0.0f },
 };
+#define FRIEND_RANGE 10.0f        /* ai_communication_event :6425 find_global_actor_to_talk maximum_distance for protagonist friend */
+#define FRIEND_DELAY 24           /* communication_play_delays[friend] 0.8 s */
 
-enum { PEND_HURT, PEND_DIE, PEND_SCREAM, PEND_SIGHTED };
+enum { PEND_HURT, PEND_DIE, PEND_SCREAM, PEND_SIGHTED, PEND_FRIEND_DIED };
 
 static float frand(aivox_t *a) {
     a->rng = a->rng * 1664525u + 1013904223u;
@@ -183,7 +190,7 @@ static void speak(const aivox_t *a, aivox_unit_t *u, int play_type, const aivox_
  * NOT game_team / the allegiance table (a Flood-allied or script-allied actor keeps its race). The port's faction is the race for human and covenant kinds, so this
  * is already the OpenCE mapping and must not read gameplay_faction_of_team. Flood / sentinel kinds (race flood*, sentinel: NONE in OpenCE) share the covenant
  * clocks here: HYPOTHESIS, harmless, they have no dialogue tags. */
-static int team_of(unsigned faction) { return faction == GP_HUMAN || faction == GP_NEUTRAL ? 0 : 1; }
+static int team_of(unsigned faction) { return faction == GP_HUMAN || faction == GP_PLAYER || faction == GP_NEUTRAL ? 0 : 1; }
 
 /* actor_reset_idle_vocalization_timer :2637 */
 static void reset_idle(aivox_t *a, aivox_unit_t *u, int in_combat) {
@@ -434,6 +441,7 @@ static void run_scream(aivox_t *a, aivox_unit_t *u) {
 
 /* ai_communication_event :5770 for sighted_enemy / found_enemy, one speaker. */
 typedef struct { float weight; uint8_t usage; int slot, play, delay; } possibility_t;
+static void choose_line(aivox_t *a, aivox_unit_t *u, const gameplay_actor_t *act, float rating, int event, int never, int lost, int hostility, int cause_player, int extra_delay);
 __attribute__((noinline)) static void run_sighted(aivox_t *a, aivox_unit_t *u, const gameplay_actor_t *act, const aivox_pending_t *p,
                                                    const aivox_listener_t *l, const aivox_world_t *world) {
     if (act->state == GP_DEAD || (act->ai_flags & GP_AI_BRAINDEAD)) return;
@@ -441,8 +449,15 @@ __attribute__((noinline)) static void run_sighted(aivox_t *a, aivox_unit_t *u, c
     head_of(act, head);
     float rating = aivox_player_rating(head, l, world);
     if (rating <= 0.0f) return;
-    int near = rating < LOW_RATING, team = team_of(act->faction), event = p->kind == GP_SIGHT_FIRST ? EV_SIGHTED : EV_FOUND;
-    int never = p->kind == GP_SIGHT_FIRST, lost = p->kind == GP_SIGHT_FIRST || p->unseen >= LOST_TICKS;
+    int event = p->kind == GP_SIGHT_FIRST ? EV_SIGHTED : EV_FOUND;
+    choose_line(a, u, act, rating, event, p->kind == GP_SIGHT_FIRST, p->kind == GP_SIGHT_FIRST || p->unseen >= LOST_TICKS, HOST_ANY, 0, 0);
+}
+
+/* The possibility loop of ai_communication_event :6290 for one speaker `u` (rating = its player rating): every usage of the event whose requirements hold, one picked
+ * by weight, spoken after extra_delay ticks. hostility / cause_player: the event's (death events), HOST_ANY for the sighted ones. */
+__attribute__((noinline)) static void choose_line(aivox_t *a, aivox_unit_t *u, const gameplay_actor_t *act, float rating, int event, int never, int lost,
+                                                   int hostility, int cause_player, int extra_delay) {
+    int near = rating < LOW_RATING, team = team_of(act->faction);
     possibility_t pick[AIVOX_USAGES];
     unsigned count = 0;
     float total = 0.0f;
@@ -451,6 +466,8 @@ __attribute__((noinline)) static void run_sighted(aivox_t *a, aivox_unit_t *u, c
         if (use->event != event) continue;
         if (a->scripted && use->comm_priority < COMM_YELL) continue;                  /* :6269 scripted dialogue wins */
         if ((use->status == STATUS_NEVER && !never) || (use->status == STATUS_LOST && !lost)) continue;
+        if (use->hostility != HOST_ANY && use->hostility != hostility) continue;       /* required_hostility :6283 */
+        if (use->cause_player && !cause_player) continue;                              /* required_cause_race :6320 */
         /* :6130 the team speech clocks: a priority is disabled while a clock reads below its tolerance and the delay is what remains.
          * OpenCE re-enables a disabled priority whose minimum tolerance (slot 4) is positive (the "BUG (original)" comment at :6173:
          * it compares the delay it has not written yet), so shouts and calls are only delayed, never refused. */
@@ -498,8 +515,42 @@ __attribute__((noinline)) static void run_sighted(aivox_t *a, aivox_unit_t *u, c
     }
     const possibility_t *w = &pick[chosen];
     int prio = usages[w->usage].comm_priority;
-    say(a, u, w->play, comm_speech_priority[prio], usages[w->usage].voc, w->slot, w->delay, 24, 1);
+    say(a, u, w->play, comm_speech_priority[prio], usages[w->usage].voc, w->slot, w->delay + extra_delay, 24, 1);
     speech_timers(a, u, comm_speech_priority[prio], w->usage, team);   /* :7192 right after unit_speak */
+}
+
+/* ai_communication_find_global_actor_to_talk :2379 for protagonist friend (mode friend: not an enemy of the dead unit's team; the dead unit itself never; 10 wu of the dead
+ * unit or of its killer; near-player rating 0 refuses, else weight 10 + 5 x rating; the unit must be able to speak the row's line). The witness test OpenCE makes through the
+ * actor's props (it must know the dead unit) is a distance here: the port has no prop memory (HYPOTHESIS, docs/AUDIO.md Vocals). */
+__attribute__((noinline)) static void run_friend_died(aivox_t *a, const gameplay_t *g, const aivox_pending_t *p, const aivox_listener_t *l, const aivox_world_t *world) {
+    const gameplay_actor_t *dead = &g->actors[p->slot];
+    float subject[3], cause[3] = { 0, 0, 0 };
+    head_of(dead, subject);
+    int have_cause = 0, killer_player = p->flags & 1;
+    if (killer_player) { memcpy(cause, l->eye, sizeof cause); have_cause = 1; }
+    else if (p->unseen && p->unseen - 1 < GP_MAX_ACTORS && g->actors[p->unseen - 1].occupied) { head_of(&g->actors[p->unseen - 1], cause); have_cause = 1; }
+    const float range2 = FRIEND_RANGE * FRIEND_RANGE;
+    int best = -1;
+    float best_weight = 0.0f, best_rating = 0.0f;
+    for (unsigned i = 0; i < GP_MAX_ACTORS; i++) {
+        const gameplay_actor_t *c = &g->actors[i];
+        if (i == p->slot || !c->occupied || c->state == GP_DEAD || (c->ai_flags & GP_AI_BRAINDEAD)) continue;
+        if (gameplay_factions_hostile(g, dead->faction, c->faction)) continue;          /* mode friend: !enemy */
+        float head[3];
+        head_of(c, head);
+        if (shz_vec3_distance_sqr(vec(head), vec(subject)) >= range2 && !(have_cause && shz_vec3_distance_sqr(vec(head), vec(cause)) < range2)) continue;
+        aivox_unit_t *cu = bind(a, i, c);
+        if (cu->voice == AIVOX_NO_VOICE) continue;
+        cu->dead = 0;
+        float rating = aivox_player_rating(head, l, world);
+        if (rating <= 0.0f) continue;                                               /* _find_actor_near_to_players_bit */
+        if (aivox_test_speech(a, cu, comm_speech_priority[usages[AIVOX_USAGES - 2].comm_priority], 0, 1, AIVOX_VOC_FRIEND_DIED, 0, NULL) == AIVOX_PLAY_NONE) continue;
+        float weight = rating * 5.0f + 10.0f;
+        if (weight > best_weight) { best = (int)i; best_weight = weight; best_rating = rating; }
+    }
+    if (best < 0) return;
+    int hostility = p->kind == AIVOX_HOSTILITY_SELF ? HOST_SELF : p->kind == AIVOX_HOSTILITY_FRIEND ? HOST_FRIEND : p->kind == AIVOX_HOSTILITY_ENEMY ? HOST_ENEMY : HOST_ANY;
+    choose_line(a, &a->units[best], &g->actors[best], best_rating, EV_DEATH, 0, 0, hostility, killer_player, FRIEND_DELAY);
 }
 
 static void run_pending(aivox_t *a, const gameplay_t *g, const aivox_listener_t *l, const aivox_world_t *world) {
@@ -508,6 +559,7 @@ static void run_pending(aivox_t *a, const gameplay_t *g, const aivox_listener_t 
         if (p->slot >= GP_MAX_ACTORS) continue;
         const gameplay_actor_t *act = &g->actors[p->slot];
         if (!act->occupied || act->id != p->id) continue;
+        if (p->type == PEND_FRIEND_DIED) { run_friend_died(a, g, p, l, world); continue; }   /* the speaker is a witness, the dead unit needs no voice */
         aivox_unit_t *u = bind(a, p->slot, act);
         u->dead = act->state == GP_DEAD;
         if (u->voice == AIVOX_NO_VOICE) continue;
@@ -540,6 +592,9 @@ static void queue(aivox_t *a, unsigned type, const aivox_who_t *who, int kind, f
 void aivox_hurt(aivox_t *a, const aivox_who_t *who, float recent, float body) { queue(a, PEND_HURT, who, 0, recent, body, 0, 0); }
 void aivox_die(aivox_t *a, const aivox_who_t *who, const aivox_death_t *how) {
     queue(a, PEND_DIE, who, 0, 0, 0, 0, (how->flying ? 1u : 0u) | (how->headshot ? 2u : 0u) | (how->aware ? 4u : 0u));
+}
+void aivox_friend_died(aivox_t *a, const aivox_who_t *who, int killer, int hostility) {
+    queue(a, PEND_FRIEND_DIED, who, hostility, 0, 0, killer >= 0 && killer < GP_MAX_ACTORS ? (unsigned)killer + 1u : 0u, killer == -1 ? 1u : 0u);
 }
 void aivox_scream(aivox_t *a, const aivox_who_t *who) { queue(a, PEND_SCREAM, who, 0, 0, 0, 0, 0); }
 void aivox_sighted(aivox_t *a, const aivox_who_t *who, int kind, unsigned unseen) { queue(a, PEND_SIGHTED, who, kind, 0, 0, unseen, 0); }

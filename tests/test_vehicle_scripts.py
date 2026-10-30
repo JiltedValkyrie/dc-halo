@@ -398,7 +398,7 @@ HARNESS = PREFIX.replace("static void vehicle_riders_frame(void) {}   /* P-B5: t
     + "__attribute__((weak)) int ai_unit_group(const ai_state_t *s, uint32_t spawn, unsigned *e, unsigned *q, unsigned *p) { if (spawn >= s->rows) return 0; if (e) *e = s->unit[spawn].encounter; if (q) *q = s->unit[spawn].squad; if (p) *p = s->unit[spawn].platoon; return 1; }\n" \
     + "__attribute__((weak)) int ai_vehicle_should_migrate(const ai_state_t *s, const ai_data_t *d, uint32_t spawn, unsigned e, unsigned q) { (void)d; return s->unit[spawn].encounter != e || s->unit[spawn].squad != q; }\n" \
     + "__attribute__((weak)) void ai_change_encounter(ai_state_t *s, const ai_data_t *d, gameplay_t *g, uint32_t spawn, unsigned e, unsigned q) { (void)d; (void)g; s->unit[spawn].encounter = (uint16_t)e; s->unit[spawn].squad = (uint8_t)q; }\n" \
-    + "__attribute__((weak)) int gameplay_factions_hostile(const gameplay_t *g, unsigned a, unsigned b) { (void)g; return a != b; }   /* gameplay.c is not linked: the default allegiance */\n" \
+    + "__attribute__((weak)) int gameplay_factions_hostile(const gameplay_t *g, unsigned a, unsigned b) { return a && b && a != b && a < GP_FACTIONS && b < GP_FACTIONS && !((g->friend_mask[a] >> b) & 1u); }   /* gameplay.c is not linked: gameplay.c hostile() over the friend mask (reset() sets the default allegiance) */\n" \
     + "static const gameplay_world_t combat_world = { 0 };   /* P-C4: vehicle_pilot_die kills through it; no test in this harness has a pilot flight end */\n" \
     + "__attribute__((weak)) void gameplay_damage_player(gameplay_t *g, float d, const gameplay_world_t *w) { (void)g; (void)d; (void)w; }   /* 53 VF1: vehicle_riders_die kills the player seated in a depleted vehicle; not linked here */\n" \
     + "__attribute__((weak)) void gameplay_damage_actor(gameplay_t *g, int a, float d, const gameplay_world_t *w) { (void)g; (void)a; (void)d; (void)w; }   /* the Pelican harness does not link gameplay.c */\n" \
@@ -412,6 +412,8 @@ static void reset(void) {
     vehicles_init(&vehicles);
     memset(&campaign.state, 0, sizeof(campaign.state));
     memset(&gameplay, 0, sizeof(gameplay));
+    for (unsigned team = 0; team < GP_FACTIONS; team++) gameplay.friend_mask[team] = (uint8_t)(1u << team);   /* what gameplay_init sets: the diagonal, and the player a friend of the marines */
+    gameplay.friend_mask[GP_PLAYER] |= (uint8_t)(1u << GP_HUMAN); gameplay.friend_mask[GP_HUMAN] |= (uint8_t)(1u << GP_PLAYER);
     memset(&ai_state, 0, sizeof(ai_state));
     {   /* the pointer-backed tables (gameplay.h record pool, ai.h unit tables), as campaign_begin_state sizes them; ai.c is not linked here */
         static gameplay_persistent_t pool[GP_DEFAULT_PERSISTENT]; static ai_unit_t unit_rows[CAMPAIGN_MAX_SPAWNS]; static uint8_t service_rows[CAMPAIGN_MAX_SPAWNS];

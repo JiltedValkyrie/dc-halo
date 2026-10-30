@@ -329,21 +329,33 @@ static void test_senses(void) {
     memcpy(copy, buffer, size);
     copy[4] = 5;   /* the version before this one */
     CHECK(save_unpack(b, copy, size) == SAVE_BAD_FORMAT);
-    CHECK(SAVE_VERSION == 6 && CAMPAIGN_DISC1_ENCOUNTERS / 32 == 2 && CAMPAIGN_MAX_ENCOUNTERS / 32 == 3);   /* sample() is a disc 1 map: 64 encounters of bits (tests/test_encounter_cap.py: disc 2 has 96) */
+    CHECK(SAVE_VERSION == 8 && SAVE_MIN_VERSION == 6 && CAMPAIGN_DISC1_ENCOUNTERS / 32 == 2 && CAMPAIGN_MAX_ENCOUNTERS / 32 == 3);   /* sample() is a disc 1 map: 64 encounters of bits (tests/test_encounter_cap.py: disc 2 has 96) */
     free(a); free(b);
+}
+
+/* A file as the version before SAVE_VERSION 8 wrote it: the last ten bytes of the body (the incident counters) cut, the header's size and checksum made again, the version set. */
+static size_t legacy(uint8_t *out, const uint8_t *in, size_t size, unsigned version) {
+    const size_t n = size - 10, body = n - 28;
+    uint32_t crc;
+    memcpy(out, in, n);
+    out[4] = (uint8_t)version;
+    out[20] = (uint8_t)body; out[21] = (uint8_t)(body >> 8); out[22] = (uint8_t)(body >> 16); out[23] = (uint8_t)(body >> 24);
+    crc = save_crc32(out + 28, body);
+    out[24] = (uint8_t)crc; out[25] = (uint8_t)(crc >> 8); out[26] = (uint8_t)(crc >> 16); out[27] = (uint8_t)(crc >> 24);
+    return n;
 }
 
 static void test_allegiance(void) {
     static uint8_t buffer[SAVE_MAX_BYTES + 64], copy[SAVE_MAX_BYTES + 64];
     save_t *a = sample(), *b = calloc(1, sizeof(*b));
     size_t size;
-    for (unsigned bits = 0; bits < (1u << SAVE_ALLEGIANCE_PAIRS); ++bits) {   /* every combination of the ten pairs */
+    for (unsigned bits = 0; bits < (1u << SAVE_ALLEGIANCE_PAIRS); ++bits) {   /* every combination of the fifteen pairs (ten of the fighting factions, then the player with each) */
         a->allegiance = (uint16_t)bits;
         size = save_pack(a, buffer, sizeof(buffer));
         CHECK(size > 0 && save_unpack(b, buffer, size) == SAVE_OK && b->allegiance == bits);
         CHECK(buffer[18] == (bits & 255u) && buffer[19] == (bits >> 8));   /* the header's reserved word: offset 18, little endian */
     }
-    a->allegiance = 1u << SAVE_ALLEGIANCE_PAIRS;   /* an eleventh pair does not exist: refused, never written */
+    a->allegiance = 1u << SAVE_ALLEGIANCE_PAIRS;   /* a sixteenth pair does not exist: refused, never written */
     CHECK(save_pack(a, buffer, sizeof(buffer)) == 0);
     a->allegiance = 0;
     size = save_pack(a, buffer, sizeof(buffer));
@@ -355,6 +367,40 @@ static void test_allegiance(void) {
     CHECK(save_unpack(b, copy, size) == SAVE_CORRUPT);
     memcpy(copy, buffer, size);                     /* no allegiance: a zero word */
     CHECK(copy[4] == SAVE_VERSION && copy[18] == 0 && copy[19] == 0 && save_unpack(b, copy, size) == SAVE_OK && b->allegiance == 0);
+    /* a version 6 file (before the player had a team of its own): its ten bits are the marines' pairs; the player is a friend of the marines and shares every pair of them.
+     * Version 6 and 7 files have no incident counters (ten bytes at the end of the body, SAVE_VERSION 8). */
+    a->allegiance = 0;
+    size = save_pack(a, buffer, sizeof(buffer));
+    size_t old = legacy(copy, buffer, size, 6);
+    CHECK(save_unpack(b, copy, old) == SAVE_OK && b->allegiance == (1u << 10) && b->allegiance_rec[0] == 0 && b->allegiance_rec[1] == 0);   /* the old start state: the player and the marines friends only */
+    copy[18] = 0x05;                                                                          /* human+covenant, human+sentinel */
+    CHECK(save_unpack(b, copy, old) == SAVE_OK && b->allegiance == (0x05u | 1u << 10 | (0x05u << 11)));
+    copy[18] = 0xff; copy[19] = 0x03;                                                         /* a version 6 word has ten bits only */
+    CHECK(save_unpack(b, copy, old) == SAVE_OK && b->allegiance == (0x3ffu | 1u << 10 | (0x0fu << 11)));
+    copy[19] = 0x04;
+    CHECK(save_unpack(b, copy, old) == SAVE_CORRUPT);
+    old = legacy(copy, buffer, size, 7);
+    CHECK(save_unpack(b, copy, old) == SAVE_OK && b->allegiance == 0 && b->allegiance_rec[0] == 0);   /* a version 7 word is the fifteen pairs as they are */
+    memcpy(copy, buffer, size);
+    copy[4] = 9;
+    CHECK(save_unpack(b, copy, size) == SAVE_BAD_FORMAT);                                     /* a file from the future */
+    /* SAVE_VERSION 8: the player's incident counters ride at the end of the body */
+    a->allegiance = 0;
+    a->allegiance_rec[0] = 3; a->allegiance_incidents[0] = 6; a->allegiance_decay[0] = 1234;
+    a->allegiance_rec[1] = 1; a->allegiance_incidents[1] = 2; a->allegiance_decay[1] = 77;
+    size = save_pack(a, buffer, sizeof(buffer));
+    CHECK(size > 0 && save_unpack(b, buffer, size) == SAVE_OK && b->allegiance_rec[0] == 3 && b->allegiance_incidents[0] == 6 && b->allegiance_decay[0] == 1234 &&
+          b->allegiance_rec[1] == 1 && b->allegiance_incidents[1] == 2 && b->allegiance_decay[1] == 77);
+    for (unsigned k = 0; k < 10; k++) {
+        if (k == 4 || k == 8) continue;   /* a damaged counter byte is refused: the checksum already covers it, so patch it and fix the checksum */
+        memcpy(copy, buffer, size);
+        const size_t at = size - 10 + k;
+        copy[at] = (k < 2) ? 4 : (k & 1) ? 0xff : 0x7f;   /* flags past 3; a negative or absurd count */
+        const size_t body = size - 28;
+        uint32_t crc = save_crc32(copy + 28, body);
+        copy[24] = (uint8_t)crc; copy[25] = (uint8_t)(crc >> 8); copy[26] = (uint8_t)(crc >> 16); copy[27] = (uint8_t)(crc >> 24);
+        CHECK(save_unpack(b, copy, size) == SAVE_CORRUPT);
+    }
     free(a); free(b);
 }
 

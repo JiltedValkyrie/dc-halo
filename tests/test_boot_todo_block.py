@@ -34,7 +34,7 @@ class Powerups(unittest.TestCase):
         self.assertIn("if(pickup.kind==GP_PICKUP_SUPPLY || pickup.kind==GP_PICKUP_CAMO) { }", LEVEL)   # never weapon_add_ammo(kind - AMMO)
 
     def test_enemies_do_not_see_a_camouflaged_player(self):
-        self.assertIn("g->player.camo <= 0.5f && hostile(g, a->faction, GP_HUMAN)", GAMEPLAY)
+        self.assertIn("g->player.camo <= 0.5f && hostile(g, a->faction, GP_PLAYER_FACTION)", GAMEPLAY)
 
 
 class DeviceSounds(unittest.TestCase):

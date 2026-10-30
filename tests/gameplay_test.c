@@ -2699,15 +2699,70 @@ static void flood_relations(void) {
     CHECK(gameplay_set_allegiance(&game, GP_HUMAN, GP_SENTINEL, 0) && gameplay_factions_hostile(&game, GP_HUMAN, GP_SENTINEL), "ai_allegiance_remove makes them enemies again");
     CHECK(!gameplay_set_allegiance(&game, GP_NEUTRAL, GP_HUMAN, 1) && !gameplay_set_allegiance(&game, GP_HUMAN, GP_HUMAN, 0) && !gameplay_set_allegiance(&game, GP_HUMAN, GP_FACTIONS, 1) &&
           !gameplay_set_allegiance(NULL, GP_HUMAN, GP_FLOOD, 1), "bad pairs are refused");
-    CHECK(gameplay_faction_of_team(1) == GP_HUMAN && gameplay_faction_of_team(2) == GP_HUMAN && gameplay_faction_of_team(3) == GP_COVENANT &&
+    CHECK(gameplay_faction_of_team(1) == GP_PLAYER && gameplay_faction_of_team(2) == GP_HUMAN && gameplay_faction_of_team(3) == GP_COVENANT &&
           gameplay_faction_of_team(4) == GP_FLOOD && gameplay_faction_of_team(5) == GP_SENTINEL && gameplay_faction_of_team(0) == GP_NEUTRAL && gameplay_faction_of_team(6) == GP_UNUSED6 && gameplay_faction_of_team(7) == GP_NEUTRAL,
-          "OpenCE team indices map to the port's factions (player and human are one)");
+          "OpenCE team indices map to the port's factions (the player has a team of its own, GP_PLAYER)");
     gameplay_set_allegiance(&game, GP_HUMAN, GP_FLOOD, 1);
     static gameplay_t saved;
     gameplay_copy(&saved, &game);
     CHECK(!gameplay_factions_hostile(&saved, GP_HUMAN, GP_FLOOD), "the allegiance is part of the snapshot");
     gameplay_init(&game, 1, 41);
     CHECK(gameplay_factions_hostile(&game, GP_HUMAN, GP_FLOOD), "and a new map starts from the default");
+}
+
+static gameplay_t checkpoint_copy;
+/* The incident counter of the player's allegiance with the humans (game_allegiance.c game_allegiance_incident, ai_communication.c:5909-6012): a kill of an ally the player is seen to make is a
+ * betrayal (+3) unless the victim's encounter saw an enemy lately (an accident, +1); 5 breaks the pair; a decay time (450 ticks at difficulty 1) without one forgets an incident. */
+static void allegiance_incidents(void) {
+    gameplay_init(&game, 1, 90);
+    game.friendly_damage = 1;
+    fixture_t f = {0}; gameplay_world_t w = world(&f);
+    static const float witness[3] = { 5, 3, 0 }, front[3] = { 3, 0, 0 };
+    gameplay_spawn(&game, 1, 1, 1, GP_MARINE, GP_HUMAN, witness, 0);
+    int first = gameplay_spawn(&game, 2, 1, 1, GP_MARINE, GP_HUMAN, front, 0);
+    CHECK(first >= 0 && !game.allegiance[0].active, "no record before the script");
+    gameplay_hitscan(&game, eye, direction, 50, 1000, &w);
+    CHECK(game.actors[first].state == GP_DEAD && game.allegiance[0].incidents == 0 && !gameplay_factions_hostile(&game, GP_PLAYER, GP_HUMAN), "a kill without a record is no incident");
+    gameplay_init(&game, 1, 91);
+    game.friendly_damage = 1;
+    gameplay_allegiance_record(&game, GP_PLAYER, GP_HUMAN, 1);
+    CHECK(game.allegiance[0].active && game.allegiance[0].decay_time == 450 && !gameplay_allegiance_broken(&game, 0), "ai_allegiance player human arms the counter (decay 450 at difficulty 1)");
+    gameplay_allegiance_record(&game, GP_HUMAN, GP_SENTINEL, 1);
+    gameplay_allegiance_record(&game, GP_PLAYER, GP_COVENANT, 1);
+    CHECK(!game.allegiance[1].active, "no other pair has a record");
+    int alone = gameplay_spawn(&game, 2, 1, 1, GP_MARINE, GP_HUMAN, front, 0);
+    gameplay_hitscan(&game, eye, direction, 50, 1000, &w);
+    CHECK(game.actors[alone].state == GP_DEAD && game.allegiance[0].incidents == 0, "a kill nobody saw counts nothing");
+    gameplay_spawn(&game, 1, 1, 1, GP_MARINE, GP_HUMAN, witness, 0);
+    int betrayed = gameplay_spawn(&game, 3, 1, 1, GP_MARINE, GP_HUMAN, front, 0);
+    gameplay_hitscan(&game, eye, direction, 50, 1000, &w);
+    CHECK(game.actors[betrayed].state == GP_DEAD && game.allegiance[0].incidents == 3 && game.allegiance[0].decay_left == 450 && !gameplay_allegiance_broken(&game, 0), "a witnessed kill of a calm marine is a betrayal, +3");
+    game.enemy_seen[1] = game.tick + 1u;   /* the encounter saw an enemy just now */
+    int crossfire = gameplay_spawn(&game, 4, 1, 1, GP_MARINE, GP_HUMAN, front, 0);
+    gameplay_hitscan(&game, eye, direction, 50, 1000, &w);
+    CHECK(game.actors[crossfire].state == GP_DEAD && game.allegiance[0].incidents == 4, "in a fight it is an accident, +1");
+    ticks(449, &w);
+    CHECK(game.allegiance[0].incidents == 4, "nothing is forgotten before the decay time");
+    ticks(1, &w);
+    CHECK(game.allegiance[0].incidents == 3 && game.allegiance[0].decay_left == 450, "a decay time forgets one incident");
+    game.enemy_seen[1] = 0;
+    int last = gameplay_spawn(&game, 5, 1, 1, GP_MARINE, GP_HUMAN, front, 0);
+    gameplay_hitscan(&game, eye, direction, 50, 1000, &w);
+    CHECK(game.actors[last].state == GP_DEAD && game.allegiance[0].incidents == 6 && gameplay_allegiance_broken(&game, 0), "past 5 the pair breaks");
+    CHECK(gameplay_factions_hostile(&game, GP_PLAYER, GP_HUMAN) && gameplay_factions_hostile(&game, GP_HUMAN, GP_PLAYER), "and the marines are the player's enemies (the friendly bits are clear)");
+    gameplay_copy(&checkpoint_copy, &game);
+    CHECK(gameplay_allegiance_broken(&checkpoint_copy, 0) && checkpoint_copy.allegiance[0].incidents == 6, "the break is part of the snapshot");
+    ticks(450u * 6u - 1u, &w);
+    CHECK(gameplay_allegiance_broken(&game, 0) && game.allegiance[0].incidents == 1, "still broken until the last incident is forgotten");
+    ticks(1, &w);
+    CHECK(!gameplay_allegiance_broken(&game, 0) && game.allegiance[0].incidents == 0 && !gameplay_factions_hostile(&game, GP_PLAYER, GP_HUMAN), "the last one mends it");
+    gameplay_allegiance_restore(&game, 0, 1, 1, 7, 100);   /* a loaded save */
+    CHECK(game.allegiance[0].active && game.allegiance[0].broken && game.allegiance[0].incidents == 7 && game.allegiance[0].decay_left == 100 && game.allegiance[0].decay_time == 450, "restore sets the record back");
+    gameplay_allegiance_record(&game, GP_HUMAN, GP_PLAYER, 0);   /* ai_allegiance_remove: the record goes */
+    CHECK(!game.allegiance[0].active && !gameplay_allegiance_broken(&game, 0), "remove drops the record");
+    gameplay_init(&game, 3, 92);
+    gameplay_allegiance_record(&game, GP_SENTINEL, GP_PLAYER, 1);
+    CHECK(game.allegiance[1].active && game.allegiance[1].decay_time == 2700 && !game.allegiance[0].active, "the sentinels have their own record (2700 at difficulty 3)");
 }
 
 static void flood_spawns(void) {
@@ -2793,7 +2848,7 @@ static void flood_no_bin(void) {
           "and never moves (%d moves)", sf.moves);
     CHECK(fabsf(game.actors[sentinel].yaw - atan2f(-2.0f, -6.0f)) < 0.1f, "it turns to face the player (yaw %f)", game.actors[sentinel].yaw);
     gameplay_init(&game, 1, 45);
-    gameplay_set_allegiance(&game, GP_HUMAN, GP_SENTINEL, 1);
+    gameplay_set_allegiance(&game, GP_PLAYER, GP_SENTINEL, 1);
     sentinel = gameplay_spawn(&game, 1, 1, 1, GP_SENTINEL_K, GP_SENTINEL, hover, 0);
     fixture_t af = {0}; gameplay_world_t aw = world(&af);
     ticks(240, &aw);
@@ -3386,7 +3441,7 @@ static void sentinel_pop_test(void) {
     int s = gameplay_spawn(&game, 1, 1, 1, GP_SENTINEL_K, GP_SENTINEL, (const float[3]){ 0.2f, 0, 0.275f }, 0);
     int mate = gameplay_spawn(&game, 2, 1, 1, GP_SENTINEL_K, GP_SENTINEL, (const float[3]){ 0.4f, 0.2f, 0.275f }, 0);
     game.actors[s].ai_flags |= GP_AI_BRAINDEAD; game.actors[mate].ai_flags |= GP_AI_BRAINDEAD;
-    gameplay_set_allegiance(&game, GP_HUMAN, GP_SENTINEL, 1);
+    gameplay_set_allegiance(&game, GP_PLAYER, GP_SENTINEL, 1);
     fixture_t f = {0}; gameplay_world_t w = world(&f);
     gameplay_damage_actor(&game, s, 1.0e6f, &w);
     ticks(40, &w);
@@ -3795,7 +3850,7 @@ static void backstab(void) {
 int main(int argc, char **argv) {
     vitals(); shooting_and_persistence(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); powerups(); weapons_on_ground(); seat_aim_clip();
     death_and_ping_tests(); voice_events(); disregard(); blind(); seated(); melee_fan(); perf_fidelity(); body_impact_normal();
-    flood_relations(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
+    flood_relations(); allegiance_incidents(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
     if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_ai(); backstab(); grenade_given_back(); projectile_water(); grenade_power(); projectiles_a10(); projectiles_bolts(); hitscan_defs(); body_impact_projectile(); impact_sounds(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10(); }
     else puts("SKIP projectile tests: no a10 weapons.bin given");
     if (argc > 2 && weapon_defs_load_file(argv[2]) == 0) { projectiles_c40(); seated_gunner(); voice_scream(); headshots_c40(); flood_c40(); flood_permutation(); flood_pops(); flood_contact_strikes(); ping_vs_swing(); needle_parent_death(); }

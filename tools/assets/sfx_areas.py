@@ -58,6 +58,7 @@ GROUP_CAP = 24                  # src/sfx.h SFX_MAX_GROUPS
 FLAG_UNPLAYABLE, FLAG_LOOP = 1, 2   # src/sfx.h SFX_ENTRY_UNPLAYABLE / SFX_ENTRY_LOOP
 AICA_POOL = 1856 * 1024         # 2048 KB sound RAM - 192 KB KOS driver image (AICA_RAM_START 0x30000)
 MARGIN = 64 * 1024              # allocator safety margin
+DEVICE_SOUND_PERMS = 2            # permutations of a machine's effect sound kept resident (src/level.c DEVICE_SOUND_PERMS); c10 / c40 lifts have 8 or 9 of 21-31 KB
 ESTIMATE_SLACK = 4 * 1024         # sfx quality plan: bytes kept clear of the line for the rounding of the rate-scaled size estimates
 DIALOGUE_STREAMS = 64 * 1024    # dialogue_aica_reserved_bytes(): two KOS streams of 2 x 16 KB, started by campaign maps only
 CAMPAIGN_MAPS = {"a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"}  # the maps with dialogue (docs/MAPS.md, src/map.c map_has_dialogue): they reserve the two KOS streams; every Alpha map reserves nothing
@@ -156,7 +157,7 @@ def node_deps(m, node):
 def entry_flags(e):
     """Index flags: bit0 the engine cannot play it (stereo, or over 65534 samples = the AICA loop counter), bit1 loop entry."""
     flags = FLAG_UNPLAYABLE if (e["channels"] > 1 or e["samples"] > 65534) else 0
-    return flags | (FLAG_LOOP if e.get("loop") else 0)
+    return flags | (FLAG_LOOP if e.get("loop") else 0) | ((int(e.get("cls", 0)) & 255) << 8)   # bits 8-15: the snd!'s sound class (sound_classes.c: the instance limit, src/sfx.c class_admit)
 
 
 def check_unique_tags(rows, order):
@@ -307,7 +308,7 @@ class PlayGroup:
                 self.pak.append(0)
             self.entries.append(dict(tag=e["tag"], sound=e.get("sound"), perm=e.get("perm", 0), offset=len(self.pak),
                                      size=len(e["data"]), rate=e["rate"], channels=e["channels"], samples=e["samples"],
-                                     gain=e.get("gain", 1.0), loop=bool(e.get("loop"))))
+                                     gain=e.get("gain", 1.0), cls=e.get("cls", 0), loop=bool(e.get("loop"))))
             self.metas.append(e.get("meta"))
             self.pak += e["data"]
         block = dict(name=name, first=first, count=len(entries), bsps=None if bsps is None else sorted(set(bsps)), loop=all(loop))
@@ -380,7 +381,7 @@ def load_play_blocks(path, base, by_tag, sfx_bin, play):
                 for r in src_rows[:e.get("max_perms") or len(src_rows)]:
                     out.append(dict(tag=e["tag"], data=sfx_bin[r["offset"]:r["offset"] + r["size"]], rate=r["rate"],
                                     channels=r["channels"], samples=r["samples"], sound=r.get("sound"), perm=r.get("perm", 0),
-                                    gain=r.get("gain", 1.0), loop=e.get("loop", False), meta=r))
+                                    gain=r.get("gain", 1.0), cls=r.get("cls", 0), loop=e.get("loop", False), meta=r))
         out = share_tags(play, b["name"], out, b.get("bsps"))
         if out:
             play.add_block(b["name"], out, b.get("bsps"))
@@ -399,7 +400,7 @@ def split_tags(glob, script, per_bsp, exclude=frozenset()):
     return common, script, {k: v - exclude - common - script for k, v in per_bsp.items()}
 
 
-def runtime_report(groups, areas, play, resident_tags, budget, size_of=None, metas=None):
+def runtime_report(groups, areas, play, resident_tags, budget, size_of=None, metas=None, perm_caps=None, area_tags=None):
     """Per area: bytes the runtime keeps resident = the play blocks of the area + the `resident` tags (common, script and the
     area's own group). {area: {"play", "pinned", "total"}}; the caller fails the build for an area above `budget`.
     size_of(entry, manifest row or None) -> bytes replaces the entry's size (a quality rung's estimate, rung_sizer); metas {(tag, perm): manifest row}."""
@@ -408,8 +409,19 @@ def runtime_report(groups, areas, play, resident_tags, budget, size_of=None, met
     out = {}
     for a in areas:
         in_play = sum(size_of(e, m) for b in play.blocks if b.get("bsps") is None or a in b["bsps"] for e, m in play.block_entries(b))
-        pinned = sum(size_of(e, metas.get((e["tag"], e["perm"]))) for g in ("common", "script", a) for e in groups[g]["entries"]
-                     if e["tag"] in resident_tags and not entry_flags(e) & FLAG_UNPLAYABLE)
+        tagset = resident_tags | (area_tags or {}).get(a, frozenset())   # area_tags {area: set}: the machine sounds of the machines placed in that BSP (device_sound_tags_by_area)
+        seen = {}   # perm_caps {tag: n}: only the first n playable permutations of a capped tag are pinned (src/level.c DEVICE_SOUND_PERMS, preload_sound_n)
+        pinned = 0
+        for g in ("common", "script", a):
+            for e in groups[g]["entries"]:
+                if e["tag"] not in tagset or entry_flags(e) & FLAG_UNPLAYABLE:
+                    continue
+                cap = (perm_caps or {}).get(e["tag"])
+                if cap is not None:
+                    seen[e["tag"]] = seen.get(e["tag"], 0) + 1
+                    if seen[e["tag"]] > cap:
+                        continue
+                pinned += size_of(e, metas.get((e["tag"], e["perm"])))
         out[a] = dict(play=int(round(in_play)), pinned=int(round(pinned)), total=int(round(in_play + pinned)))
     return out
 
@@ -417,12 +429,82 @@ def runtime_report(groups, areas, play, resident_tags, budget, size_of=None, met
 def resident_sound_tags(base, manifest):
     """The tags the engine pins at level load although no exporter says so (src/level.c: every weapon's fire / empty / reload / melee sounds, the AI
     triggers, every projectile's detonation / started / super sounds and material responses, the grenades, the vehicle guns; src/hud_sound.c: the five
-    HUD warning sounds): weapons.json's sound keys (weapon_sound_tags) and the HUD names (export_map_info.HUD_SOUNDS). NOT counted, the margin_kb of
-    tools/audio/sfx_tiers.json covers them: the machines' and controls' effect sounds, the scripted dialogue lines that are sound effects, the
+    HUD warning sounds): weapons.json's sound keys (weapon_sound_tags), the HUD names (export_map_info.HUD_SOUNDS) and the machines' and controls' effect
+    sounds are per BSP (device_sound_tags_by_area). NOT counted, the margin_kb of tools/audio/sfx_tiers.json covers them: the scripted dialogue lines that are sound effects, the
     materials' melee hit sounds."""
     from export_map_info import HUD_SOUNDS
     hud = {e["tag"] for e in manifest["entries"] if e["pak"] == "sfx" and e["sound"] in HUD_SOUNDS}
     return weapon_sound_tags(base / "weapons.json") | hud
+
+
+def scenario_bsp_names(name):
+    """The scenario's structure BSP names in index order (the bit of a devfx.bin 'DBSP' mask); [] when the map cannot be read here."""
+    try:
+        import halotags as ht
+        scn = ht.load_map(name).find("scnr")[0].node
+        return [b["structure bsp"].path.split(chr(92))[-1] for b in scn["structure bsps"]]
+    except Exception:
+        return []
+
+
+def device_sound_tags(path):
+    """The snd! tags of the machines' and controls' effects in campaign/devfx.bin ('DCDX', src/devices.c device_fx_load: rows of u32 id, 10 x u32 tag (0xFFFFFFFF none),
+    u32 machine): level.c preloads every one of them at level load (device_fx_tags), so the planner counts them as pinned instead of leaving them to the margin (b40's doors
+    and HUD sounds were silent when the AICA budget was spent before those preloads, docs/b10block.md)."""
+    import struct
+    try:
+        blob = Path(path).read_bytes()
+    except OSError:
+        return set()
+    if len(blob) < 8 or blob[:4] != b"DCDX":
+        return set()
+    count, = struct.unpack_from("<I", blob, 4)
+    row = 4 * 12
+    tags = set()
+    for i in range(min(count, (len(blob) - 8) // row)):
+        for k in range(10):
+            tag, = struct.unpack_from("<I", blob, 8 + i * row + 4 + 4 * k)
+            if tag != 0xFFFFFFFF:
+                tags.add(tag)
+    return tags
+
+
+def device_sound_tags_by_area(path, areas, bsp_names):
+    """{area: set of device sound tags} for the machines placed in that BSP: devfx.bin's 'DBSP' section (rows {object name, mask}, a bit per scenario BSP index, bsp_names in that
+    order) picks each row's tags; a device with no mask, a file without the section, or a BSP name the areas do not know (a script-created / unplaced machine) counts in every area:
+    level.c preloads device_fx_tags_in(campaign.state.bsp), so the plan and the runtime agree."""
+    import struct
+    try:
+        blob = Path(path).read_bytes()
+    except OSError:
+        return {a: frozenset() for a in areas}
+    if len(blob) < 8 or blob[:4] != b"DCDX":
+        return {a: frozenset() for a in areas}
+    count, = struct.unpack_from("<I", blob, 4)
+    row = 4 * 12
+    at = 8 + count * row
+    masks = {}
+    while at + 8 <= len(blob):
+        tag, n = blob[at:at + 4], struct.unpack_from("<I", blob, at + 4)[0]
+        if tag == b"DDST":
+            at += 8 + n * 12
+        elif tag == b"DBSP":
+            for i in range(n):
+                name, mask = struct.unpack_from("<II", blob, at + 8 + i * 8)
+                masks[name] = mask
+            at += 8 + n * 8
+        else:
+            break
+    out = {a: set() for a in areas}
+    for i in range(count):
+        r = struct.unpack_from("<" + "I" * 12, blob, 8 + i * row)
+        tags = {t for t in r[1:11] if t != 0xFFFFFFFF}
+        mask = masks.get(r[0], 0xFFFFFFFF)
+        for a in areas:
+            idx = bsp_names.index(a) if a in bsp_names else None
+            if idx is None or idx >= 32 or mask >> idx & 1:
+                out[a] |= tags
+    return {a: frozenset(v) for a, v in out.items()}
 
 
 def rates_sizer(tiers, class_rates, base_rate):
@@ -562,7 +644,7 @@ def main(argv):
                 while len(pak) % 32:
                     pak.append(0)
                 rows.append(dict(tag=t, sound=e["sound"], perm=e["perm"], offset=len(pak), size=e["size"], rate=e["rate"],
-                                 channels=e["channels"], samples=e["samples"], gain=e["gain"]))
+                                 channels=e["channels"], samples=e["samples"], gain=e["gain"], cls=e.get("cls", 0)))
                 pak += sfx_bin[e["offset"]:e["offset"] + e["size"]]
         (sfx_dir / fname).write_bytes(pak)
         return rows, len(pak)
@@ -611,7 +693,10 @@ def main(argv):
     metas = {(e["tag"], e["perm"]): e for es in by_tag.values() for e in es}
     resident_tags |= resident_sound_tags(root / name, manifest)
     report["runtime_budget_bytes"] = budget
-    report["runtime"] = runtime_report(groups, areas, play, resident_tags, budget)
+    devfx_path = root / name / "campaign" / "devfx.bin"
+    perm_caps = {t: DEVICE_SOUND_PERMS for t in device_sound_tags(devfx_path)}
+    area_tags = device_sound_tags_by_area(devfx_path, areas, scenario_bsp_names(name))
+    report["runtime"] = runtime_report(groups, areas, play, resident_tags, budget, perm_caps=perm_caps, area_tags=area_tags)
     report["runtime_over_budget"] = [k for k, v in report["runtime"].items() if v["total"] > budget]
     # Sound effect quality (docs/AUDIO.md): the steps of tools/audio/sfx_tiers.json that fit every BSP under the budget minus the margin. The size estimate at
     # the class rates the audio already has is exact, at other rates it is scaled; when audio converted at the planned rates still exceeds the line (the scaling
@@ -624,7 +709,7 @@ def main(argv):
 
     def plan_with(extra):
         return sfxq.plan_quality(tiers, lambda rates: {k: v["total"] for k, v in runtime_report(groups, areas, play, resident_tags, budget,
-                                                                                                rates_sizer(tiers, rates, base_rate), metas).items()},
+                                                                                                rates_sizer(tiers, rates, base_rate), metas, perm_caps, area_tags).items()},
                                  line - extra - ESTIMATE_SLACK)
     plan = plan_with(penalty)
     grown = next_penalty(penalty, encoded, plan["rates"], worst_exact, line)

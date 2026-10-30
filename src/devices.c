@@ -12,7 +12,7 @@
 static float clamp01(float x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
 
 /* ---- device sounds (devices.h) ---- */
-typedef struct { uint32_t id, tag[DEVICE_FX_KINDS], machine; } fx_row_t;
+typedef struct { uint32_t id, tag[DEVICE_FX_KINDS], machine, bsp_mask; } fx_row_t;   /* bsp_mask: the BSPs that place the device, bit per scenario BSP index (the 'DBSP' section), all ones without it */
 /* RAM diet D7: the rows of the loaded devfx.bin on the heap, sized from its count (largest map a50: 214 rows, 10,272 B) instead of a
  * DEVICE_FX_MAX static (30,720 B). Not part of devices_t, so checkpoints and the VMU save do not see it. Freed by the next device_fx_load. */
 static fx_row_t *fx_rows;
@@ -44,11 +44,24 @@ int device_fx_load(const void *blob, size_t size) {
     memcpy(&count, b + 4, 4);
     const size_t rows_end = 8 + (size_t)count * row;
     uint32_t dist_n = 0;
+    size_t dist_at = 0;
+    int dist_seen = 0;
     if (count > DEVICE_FX_MAX || size < rows_end) return -1;
-    if (size > rows_end) {   /* 'DDST' | n | n x {tag, min, max}: exactly, else the whole file is refused */
-        if (size < rows_end + 8 || memcmp(b + rows_end, "DDST", 4)) return -1;
-        memcpy(&dist_n, b + rows_end + 4, 4);
-        if (dist_n > 4096 || size != rows_end + 8 + (size_t)dist_n * 12) return -1;
+    /* optional sections after the rows, each once, any order: 'DDST' | n | n x {tag, min, max}; 'DBSP' | n | n x {object name, bsp mask}: exactly, else the whole file is refused */
+    size_t at = rows_end;
+    uint32_t bsp_n = 0;
+    size_t bsp_at = 0;
+    while (at < size) {
+        uint32_t n;
+        if (size < at + 8) return -1;
+        memcpy(&n, b + at + 4, 4);
+        if (!memcmp(b + at, "DDST", 4) && !dist_seen) {
+            if (n > 4096 || size < at + 8 + (size_t)n * 12) return -1;
+            dist_seen = 1; dist_n = n; dist_at = at + 8; at += 8 + (size_t)n * 12;
+        } else if (!memcmp(b + at, "DBSP", 4) && !bsp_at) {
+            if (n > DEVICE_NAMES || size < at + 8 + (size_t)n * 8) return -1;
+            bsp_n = n; bsp_at = at + 8; at += 8 + (size_t)n * 8;
+        } else return -1;
     }
     if (!count) return 0;
     fx_rows = malloc((size_t)count * sizeof(*fx_rows));
@@ -58,15 +71,22 @@ int device_fx_load(const void *blob, size_t size) {
         memcpy(&fx_rows[i].id, r, 4);
         for (int k = 0; k < DEVICE_FX_KINDS; k++) memcpy(&fx_rows[i].tag[k], r + 4 + 4 * k, 4);
         memcpy(&fx_rows[i].machine, r + 4 + 4 * DEVICE_FX_KINDS, 4);
+        fx_rows[i].bsp_mask = 0xFFFFFFFFu;
         if (fx_rows[i].id >= DEVICE_NAMES) { fx_reset(); return -1; }
         fx_index[fx_rows[i].id] = (uint16_t)(i + 1);
     }
     fx_count = count;
+    for (uint32_t i = 0; i < bsp_n; i++) {   /* the BSPs each device is placed in */
+        uint32_t id, mask;
+        memcpy(&id, b + bsp_at + (size_t)i * 8, 4);
+        memcpy(&mask, b + bsp_at + (size_t)i * 8 + 4, 4);
+        if (id < DEVICE_NAMES && fx_index[id]) fx_rows[fx_index[id] - 1].bsp_mask = mask;
+    }
     if (dist_n) {
         fx_dist = malloc((size_t)dist_n * sizeof(*fx_dist));
         if (fx_dist) {
             for (uint32_t i = 0; i < dist_n; i++) {
-                const uint8_t *r = b + rows_end + 8 + (size_t)i * 12;
+                const uint8_t *r = b + dist_at + (size_t)i * 12;
                 memcpy(&fx_dist[i].tag, r, 4);
                 memcpy(&fx_dist[i].min, r + 4, 4);
                 memcpy(&fx_dist[i].max, r + 8, 4);
@@ -102,6 +122,22 @@ unsigned device_fx_tags(uint32_t *out, unsigned max) {
             while (j < n && out[j] != tag) j++;
             if (j == n && n < max) out[n++] = tag;
         }
+    return n;
+}
+
+/* device_fx_tags for the machines placed in scenario BSP `bsp` only (a device placed nowhere known, or a file without 'DBSP', counts everywhere; bsp >= 32: all). */
+unsigned device_fx_tags_in(uint32_t *out, unsigned max, unsigned bsp) {
+    unsigned n = 0;
+    for (unsigned i = 0; i < fx_count; i++) {
+        if (bsp < 32 && !(fx_rows[i].bsp_mask >> bsp & 1u)) continue;
+        for (int k = 0; k < DEVICE_FX_KINDS; k++) {
+            uint32_t tag = fx_rows[i].tag[k];
+            unsigned j = 0;
+            if (tag == 0xFFFFFFFFu) continue;
+            while (j < n && out[j] != tag) j++;
+            if (j == n && n < max) out[n++] = tag;
+        }
+    }
     return n;
 }
 

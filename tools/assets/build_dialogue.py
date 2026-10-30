@@ -71,8 +71,11 @@ def lsnd_fades(manifest, sound, track):
     `fade in duration` / `fade out duration` (sound/sound_manager.c ~2700-2790)."""
     if "fade_in" in track or "fade_out" in track:
         return float(track.get("fade_in", 0.0)), float(track.get("fade_out", 0.0))
-    import halotags as ht
-    source = lsnd_fades.cache.setdefault(manifest["map"], ht.load_map(manifest["map"]))
+    try:
+        import halotags as ht
+        source = lsnd_fades.cache.get(manifest["map"]) or lsnd_fades.cache.setdefault(manifest["map"], ht.load_map(manifest["map"]))
+    except (ImportError, KeyError):   # a test fixture or a manifest without its source map: no fades; a map that fails to load raises
+        return 0.0, 0.0
     tag = sound["tag"]
     if tag >= len(source.tags) or source.tags[tag].cls != "lsnd":
         return 0.0, 0.0
@@ -245,7 +248,7 @@ def build_index(manifest, pak_sizes, mouths=None, modifiers=None, dialogue=None,
             raise ValueError(f"music loop {sound['tag']} references missing streamed sound")
         fade_in, fade_out = lsnd_fades(manifest, sound, track)
         loops.append((sound["tag"], *refs, gain(track.get("gain", 1)),
-                      (1 if int(sound.get("flags", 0)) & 2 else 0) | fade_bits(fade_in, fade_out), len(sound["tracks"])))
+                      (1 if int(sound.get("flags", 0)) & 2 else 0) | (8 if int(sound.get("flags", 0)) & 4 else 0) | fade_bits(fade_in, fade_out), len(sound["tracks"])))
     loops.sort()
     alternates = {}   # lsnd tag -> (alt_loop, alt_stop): sound_looping_set_alternate (sound/game_sound.c:688, sound_manager.c:2711)
     for sound in manifest["loops"]:

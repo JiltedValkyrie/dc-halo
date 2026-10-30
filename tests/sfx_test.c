@@ -83,6 +83,7 @@ static void hw_chan_update(int chan, int vol, int pan) { note(E_UPDATE, chan, vo
 static void hw_chan_freq(int chan, int hz) { note(E_FREQ, chan, hz, 0); }
 static uint64_t fake_ms;
 static uint64_t hw_now_ms(void) { return fake_ms; }
+static float hw_duck(void) { return 1.0f; }
 
 static int reads;
 static long last_read_offset;
@@ -172,6 +173,7 @@ static void test_blocks_and_mask(const char *dir) {
     uint32_t h100[3], prev = 0;
     for (int p = 0; p < 3; p++) h100[p] = slots[entry_of(100, (uint32_t)p)].handle;
     for (int k = 0; k < 300; k++) {
+        fake_ms += 1000;   /* the class limit: each play finds the earlier ones ended */
         assert(sfx_play(100, 200, 128) == play_chan);
         assert(last_play_handle != prev);
         prev = last_play_handle;
@@ -184,6 +186,7 @@ static void test_blocks_and_mask(const char *dir) {
     uint32_t h101a = slots[entry_of(101, 0)].handle, h101b = slots[entry_of(101, 1)].handle;
     prev = 0;
     for (int k = 0; k < 40; k++) {                    /* two permutations alternate strictly */
+        fake_ms += 1000;
         assert(sfx_play(101, 100, 128) == play_chan);
         assert(last_play_handle == h101a || last_play_handle == h101b);
         assert(last_play_handle != prev);
@@ -405,6 +408,7 @@ static void test_diag(const char *dir) {
     assert(sfx_init() == 0);
     assert(sfx_preload(5) == 3 && sfx_duration_ms(5) > 0 && sfx_duration_ms(5) < 1000);
     fake_ms = 5000;
+    for (uint32_t i = 0; i < entry_count; i++) ((sfx_entry *)entries)[i].flags |= 255u << 8;   /* a class past the table: no instance limit, this test counts voices */
     for (int k = 0; k < 70; k++) sfx_play(5, 100, 128);
     assert(sdiag.plays_total == 70 && sdiag.peak_voices == 65 && sdiag.steals == 6);   /* 64 channels, none held: the 65th play on cuts one off */
     char row[160];

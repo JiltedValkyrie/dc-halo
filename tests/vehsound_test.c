@@ -59,6 +59,7 @@ static int hw_chn_alloc(void) { note(E_CHALLOC, next_chan, 0, 0); return next_ch
 static void hw_chn_free(int chan) { note(E_CHFREE, chan, 0, 0); }
 static uint32_t test_reserved;   /* 9c FFVSND: the AICA bytes the "dialogue streams" hold, so a test can shrink sfx_budget_bytes */
 static uint32_t hw_reserved_bytes(void) { return test_reserved; }
+static float hw_duck(void) { return 1.0f; }
 static int hw_loop_play(int chan, sfxhnd_t h, int vol, int pan, uint32_t rate, uint32_t loopend) {
     (void)loopend;
     assert(hn[h].live);

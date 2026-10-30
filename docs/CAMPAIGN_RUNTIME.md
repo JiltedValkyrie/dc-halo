@@ -1908,11 +1908,11 @@ Skipped nodes per map (the compiler's skip-and-log mode: an op the runtime does 
 | map | nodes | what is left |
 |---|---|---|
 | a10 | 0 | (strict: nothing may be skipped) |
-| a30 | 7 | `custom_animation` 3 (the x30 pilot's cinematic clips), `objects_attach` 2 / `objects_detach` 1 (the flying `pilot_intro` is not drawn), `ai_allegiance` 1 |
-| a50 | 10 | `units_set_desired_flashlight_state` 4 (the turrets' integrated light: no per-actor light), `ai_allegiance` 3, `activate_team_nav_point_object` 1, `camera_set_dead` 1, `players_unzoom_all` 1 |
-| b30 | 6 | `object_pvs_activate` 2, `ai_allegiance` 1, `object_teleport` 1 (the extraction Pelican's flag), `objects_attach` 1, `unit_custom_animation_at_frame` 1 |
-| b40 | 7 | `ai_follow_target_ai` 4, `ai_allegiance` 2, `object_pvs_activate` 1 |
-| c10 | 6 | `cinematic_set_title` 2 (test-flag scripts), `set` 2 (engine globals), `ai_allegiance` 1, `device_set_position` 1 (`real_random_range` position) |
+| a30 | 6 | `custom_animation` 3 (the x30 pilot's cinematic clips), `objects_attach` 2 / `objects_detach` 1 (the flying `pilot_intro` is not drawn) |
+| a50 | 7 | `units_set_desired_flashlight_state` 4 (the turrets' integrated light: no per-actor light), `activate_team_nav_point_object` 1, `camera_set_dead` 1, `players_unzoom_all` 1 |
+| b30 | 5 | `object_pvs_activate` 2, `object_teleport` 1 (the extraction Pelican's flag), `objects_attach` 1, `unit_custom_animation_at_frame` 1 |
+| b40 | 5 | `ai_follow_target_ai` 4, `object_pvs_activate` 1 |
+| c10 | 5 | `cinematic_set_title` 2 (test-flag scripts), `set` 2 (engine globals), `device_set_position` 1 (`real_random_range` position) |
 | c20 | 0 | (`damage_object` of the fall killer and `object_cannot_take_damage (players)` compile) |
 | c40 | 3 | `damage_object` 3 (the player's material modifier is not 1: a non-lethal call the port cannot scale) |
 | d20 | 0 | (placed-dead bodies, the dropships' baked recordings, melee inhibit, vehicle and player damage flags all compile) |

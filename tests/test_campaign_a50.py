@@ -140,7 +140,7 @@ class RealA50Tests(unittest.TestCase):
     # ai_automatic_migration_target, ai_conversation, ai_migrate_by_unit, ai_migrate_and_speak, ai_kill_silent, ai_renew, ai_allow_dormant, sound_impulse_time and the player1 seat ops real (or a note), and the gun turrets
     # (J2b) took the 43 ai_go_to_vehicle with them
     EXPECTED_SKIPS = {
-        "units_set_desired_flashlight_state": 4, "ai_allegiance": 3, "activate_team_nav_point_object": 1, "camera_set_dead": 1, "players_unzoom_all": 1,
+        "units_set_desired_flashlight_state": 4, "activate_team_nav_point_object": 1, "camera_set_dead": 1, "players_unzoom_all": 1,
         # 2026-10-30: the area 5 energy lift is a baked scene (mission_area5 `(if (cinematic_skip_start) (cutscene_energy_lift))`), custom_animation(_list) of the jailed marines, Keyes and
         # the hunters, object_set_permutation, sound_class_set_gain, the device flag ops, ai_teleport_to_starting_location_if_unsupported, ai_braindead_by_unit (a note), unit_set_seat (a note),
         # game_win_script's object_destroy_containing and the rest compile; left: the turret lights (no integrated light on actors), ai_allegiance (the player's team of his own: the
@@ -195,7 +195,7 @@ class RealA50Tests(unittest.TestCase):
         self.assertEqual(self.EXPECTED_SKIPS, folded)
         # 129 = 132 (HEAD) - cutscene_extraction (a baked scene now) - ai_detach of the player (a note now, ai_script.c:1925: the easywins_ai_ops hunk of convert_campaign.py, not in HEAD)
         # - unit_get_health (its one a50 call, game_lost_script's, is a real CAMP_P_OBJ_HEALTH predicate now, not a skip). 134 before MAP_STARTS P7 (the two object_set_facing).
-        self.assertEqual(10, sum(folded.values()))   # 63 before ai_teleport_to_starting_location_if_unsupported compiled (2026-10-30); 69 before unit_set_seat became a note (2026-10-30); 83 before device_one_sided_set / device_group_change_only_once_more_set compiled (2026-10-30); 88 before sound_class_set_gain compiled (2026-10-30); 104 before object_set_permutation compiled (2026-10-30); 111 before ai_braindead_by_unit of the dropships became a note (2026-10-30); 121 before the jailed marines and Keyes custom animations compiled (2026-10-30); 125 before ai_link_activation compiled (2026-10-30); 126 before game_win_script's object_destroy_containing compiled (2026-10-30); 129 before the baked rescue (2026-10-30: its skip is gone)
+        self.assertEqual(7, sum(folded.values()))   # 63 before ai_teleport_to_starting_location_if_unsupported compiled (2026-10-30); 69 before unit_set_seat became a note (2026-10-30); 83 before device_one_sided_set / device_group_change_only_once_more_set compiled (2026-10-30); 88 before sound_class_set_gain compiled (2026-10-30); 104 before object_set_permutation compiled (2026-10-30); 111 before ai_braindead_by_unit of the dropships became a note (2026-10-30); 121 before the jailed marines and Keyes custom animations compiled (2026-10-30); 125 before ai_link_activation compiled (2026-10-30); 126 before game_win_script's object_destroy_containing compiled (2026-10-30); 129 before the baked rescue (2026-10-30: its skip is gone)
 
     def track(self, name):
         comp = self.report["compiler"]

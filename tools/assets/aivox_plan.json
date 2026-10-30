@@ -1,5 +1,6 @@
 {
-  "_comment": "LEAN vocal plan (tools/assets/aivox.py, docs/AUDIO.md Vocals). slots: OpenCE vocalization index -> most versions (clips) of its sound kept; only the slots the port can raise are listed (src/aivox.c). versions_by: shortest = the K smallest permutations. marine_voices_per_bsp: the 4 marine voices share the variant-0 pool, 2 of them are resident per BSP. bank_cap_kb: most vocal bytes any BSP may load; the export fails above it.",
+  "_comment": "LEAN vocal plan (tools/assets/aivox.py, docs/AUDIO.md Vocals). slots: OpenCE vocalization index -> most versions (clips) of its sound kept; only the slots the port can raise are listed (src/aivox.c). versions_by: shortest = the K smallest permutations. marine_voices_per_bsp: the 4 marine voices share the variant-0 pool, 2 of them are resident per BSP. bank_cap_kb: most vocal bytes any BSP may load; the export drops the optional_slots (in that order) from the voices of a BSP above it, and fails only when none are left. maps.<name>.exclude_slots removes slots for one map: 96 and 101 are off on the maps where they cost sound-effect quality steps (docs/AUDIO.md Friend died).",
+  "optional_slots": [96, 101],
   "slots": {
     "0": 1,
     "1": 1,
@@ -13,6 +14,8 @@
     "18": 1,
     "19": 1,
     "39": 1,
+    "96": 1,
+    "101": 1,
     "108": 2,
     "109": 1,
     "110": 2
@@ -21,6 +24,10 @@
   "marine_voices_per_bsp": 2,
   "bank_cap_kb": 416,
   "maps": {
-    "a30": {"bank_cap_kb": 500}
+    "a30": {"bank_cap_kb": 500, "exclude_slots": [96, 101]},
+    "b30": {"exclude_slots": [96, 101]},
+    "b40": {"exclude_slots": [96, 101]},
+    "c10": {"exclude_slots": [96, 101]},
+    "c40": {"exclude_slots": [96, 101]}
   }
 }

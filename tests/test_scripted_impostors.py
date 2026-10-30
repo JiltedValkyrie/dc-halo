@@ -16,6 +16,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/assets"))
+sys.path.insert(0, str(ROOT / "tests"))   # tests/ siblings import each other by module name
 import bake_impostors as bi
 import bake_scripted_impostors as scripted
 from convert_anims import bake_values

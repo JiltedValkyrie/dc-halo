@@ -187,3 +187,31 @@ DEPARTURE, not OpenCE (a viewer test mode and a test image). GLOW and its MAX WH
 
 - Models not in export/3d (all disc 2): counted when G1 builds them.
 - The menu restyle mock (G5) goes to the user first.
+
+## HOLO tab: the holo displays' passes (2026-10-30)
+
+Her c10 screenshots: every holo display / monitor showed a waving band of vertical stripes plus white blobs instead of a clean screen. Trace (OpenCE shader `levels\b30\devices\interior tech objects\holo control\shaders\holo control`, `sotr`, additive, flags 4): map 0 = `static blue band vert` (u slide 10 s, source b out, scale 3.5), map 1 = the face atlas `holo control` (512 px DXT3; RGB glyph outlines, alpha the glyph fills), map 2 = `holo readout` (v slide 0.25 s, source a out, scale 3.5). The two-stage combiner is: stage 0 scratch = readout x face alpha; stage 1 final = scratch x constant colour 0 (animated by function A) + face x band. So OpenCE shows the glyphs filled with the scrolling readout, plus the glyph outlines seen through the sliding stripes. The port drew the band and the readout as extra ADDED layers over the whole quad, without the face as a factor: a stripe field over the screen (the tall sliding rectangles) and a readout fill (the blobs). That is the clear bug; the PVR cannot multiply two textures, so the combiner cannot be reproduced by a layer.
+Fix: in the game the holo displays draw the face only (BASE on, level 1.0 = OpenCE's own level); BAND and READOUT are off. The viewer's HOLO tab (BASE, GLOW, BAND, BAND LV, BAND SPD) and READ tab (READOUT, READ LV, READ SPD) switch each pass and set its level and slide speed live (entries: PROPS > HOLO CONTROL, HOLO DISPLAY SQUARE, TALL, WIDE); the HOLO readout line above the panel carries the numbers (`HL base1 band0 lv1.00 sp1.00 | read0 lv1.00 sp1.00 | glow1.00`). Defaults in the game = the slider defaults (`gallery_ui.h`). Needs the gallery.pak rebake for the new entries.
+
+### Offline merge (tools/assets/holo_merge.py) and the in-game form (2026-10-30, her ask; renders for her to pick, no game change yet)
+
+`holo_merge.py` renders OpenCE's combiner (readout x face alpha + face x band, band u slide 10 s, readout v slide 0.25 s) from the three source bitmaps at any time t; `--renders DIR`
+writes per display type the six-option sheet (A exact t=0, B / C / D other t, E face x band only, F face only = the game now), the 8-step strips over the readout's 0.25 s and the band's 10 s,
+and the brightness 0.6 / 0.8 / 1.0 rows with and without the readout fill (README.txt there lists them). Texture cost of a merged texture per display TYPE (it needs its own uv
+rect, so it is a texture of the display's area of the face atlas, power of two; VQ = 2 bits a pixel + 1/3 mips + a 2 KB codebook, 16 bit = 2 bytes a pixel + mips); the face atlas that
+every display uses now is one 512 x 512:
+
+| display type | area of the atlas | texture | VQ KB per frame | 16 bit KB per frame | at half size: texture / VQ KB |
+|---|---|---|---|---|---|
+| holo control | 304 x 310 px | 512 x 512 | 89 | 683 | 256 x 256 / 23 |
+| display square | 92 x 92 | 128 x 128 | 7.5 | 43 | 64 x 64 / 3.4 |
+| display tall | 340 x 195 | 512 x 256 | 46 | 341 | 256 x 128 / 12.9 |
+| display wide | 346 x 272 | 512 x 256 (v squashed 6 %) | 46 | 341 | 256 x 128 / 12.9 |
+
+Forms: (i) FLIPBOOK of merged frames stepped at 30 Hz (a polygon swaps texture a frame): exact for the readout's 0.25 s cycle in 8 frames (7.5 ticks: the loop runs 6 % slow, or 4 frames at
+15 Hz); the band cannot be exact too (one tile in 10 s = 300 ticks; 8 readout frames x 4 band positions = 32 frames): band frozen, or 8 x 4. VQ KB for all four types at once: 1 frame 188
+(half 43); 8 frames 1506 (half 344); 4 frames 753 (half 172); 32 frames 6000 (half 1380). (ii) MERGED STILL + one scrolling layer is NOT exact: a scrolling layer cannot be masked by the face
+alpha, which is the bug this replaces; the honest still is one merged frame (A at t = 0, or the face x band at a mean band) at 188 KB (half 43) plus an optional pulse of the brightness
+(a vertex colour, free). Recommendation, her pick: still at half size for the three small types and full size for none, readout flipbook of 4 frames at half size for the control and the wide
+(172 KB for the four types), band frozen at the t where she likes the stripes; the game draws one texture per display exactly as now (no extra pass, no extra fill rate). VRAM is shared per
+BSP: only the display types a BSP places cost anything (c10: all four), and the face atlas's 89 KB stays for the viewer / other maps.

@@ -328,7 +328,7 @@ class LevelGlueTests(unittest.TestCase):
         # callers of the old stateless move (the redo path): the fallback inside actor_move, the player (move_body), the corpse fallback; no actor caller bypasses actor_move_slot
         gameplay = (ROOT / "src/gameplay.c").read_text(encoding="utf-8")
         self.assertEqual(gameplay.count("world->move("), 1)                       # world_move's fallback
-        self.assertEqual(gameplay.count("world_move(g, a, world, delta)"), 2)     # walking and the melee advance
+        self.assertEqual(gameplay.count("world_move(g, a, world, delta)"), 3)     # walking, the melee advance and the knock-back (actor_knock)
 
 
 class RamAccountingTests(unittest.TestCase):

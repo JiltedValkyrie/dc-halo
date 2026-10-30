@@ -914,7 +914,7 @@ void hud_game_autosave(int begin, int now) {
     const hud_globals_t *hg = gb && size >= sizeof(hud_globals_t) ? (const hud_globals_t *)gb : NULL;
     hud_game_clear();
     if (!hg) return;
-    if (begin && hg->checkpoint_sound.index != HUD_NONE) sfx_play(hg->checkpoint_sound.index, 120, 128);
+    if (begin && hg->checkpoint_sound.index != HUD_NONE) sfx_play(hg->checkpoint_sound.index, 255, 128);   /* hud.c:879 unspatialized_impulse_sound_new at scale 1.0: the gain is the sound's own (the index's gain table) */
     int index = begin ? hg->checkpoint_begin : hg->checkpoint_end;
     if (index >= 0) hud_game_item(index, 0, now);
 }

@@ -8,11 +8,11 @@
 #define PI_F 3.14159265f
 #define MAX_CANDIDATES 32
 
-/* aim_assist.c:430 game_team_is_enemy(the weapon holder's team, the object's team): the player's team is GP_HUMAN in the port. The allegiance table gameplay.c
+/* aim_assist.c:430 game_team_is_enemy(the weapon holder's team, the object's team): the player's team is GP_PLAYER in the port (GP_PLAYER_FACTION). The allegiance table gameplay.c
  * reads (gameplay_factions_hostile): Covenant, Flood and sentinel are enemies of the player until a script allies them (ai_allegiance), so an allied sentinel
  * draws no aim assist. */
 static int hostile_to_player(const gameplay_t *g, unsigned faction) {
-    return gameplay_factions_hostile(g, faction, GP_HUMAN);
+    return gameplay_factions_hostile(g, faction, GP_PLAYER_FACTION);
 }
 
 static float rd_f(const uint8_t *b, uint32_t off) { float v; memcpy(&v, b + off, 4); return v; }

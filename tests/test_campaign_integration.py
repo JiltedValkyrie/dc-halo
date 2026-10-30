@@ -79,7 +79,7 @@ static void devfx_load(const char *path) { (void)path; }   /* level.c: campaign/
 static void placed_bodies_load(const char *path) { (void)path; }   /* level.c: campaign/bodies.bin (scenario bipeds placed dead) */
 static void hud_game_screen_reset(void) {}
 static unsigned voice_read, voice_write;
-static struct { uint32_t tag; int volume; } voice_queue[32];
+static struct { uint32_t tag; int volume; uint16_t conversation, participant; } voice_queue[32];
 static uint32_t campaign_music;
 static int campaign_music_volume;
 static float cam[3], yaw, pitch, air_time;
@@ -107,7 +107,9 @@ static void sndclass_reset(void) {}
 static int corpse_pool; static uint32_t corpse_frame;   /* level.c: the corpse pool garbage_collect_now sweeps (tests/test_corpse*.py run the real one) */
 static int corpse_collect(void *p, uint32_t frame) { (void)p; (void)frame; return 0; }
 static void ai_teleport_start_event(uint32_t ref, uint32_t only_unsupported) { (void)ref; (void)only_unsupported; }
-static void ai_no_melee_event(uint32_t ref, uint32_t extra) { (void)ref; (void)extra; }   /* level.c: object_set_melee_attack_inhibited of one unit */
+static void ai_no_melee_event(uint32_t ref, uint32_t extra) { (void)ref; (void)extra; }
+#include "elevator.h"
+static elevator_rider_t player_lift = { -1, 0 };   /* level.c: the lift the player rides (tests/test_elevator.py covers it) */   /* level.c: object_set_melee_attack_inhibited of one unit */
 static void blips_load(const char *path) { (void)path; }   /* level.c: the scripted motion sensor blips (another lane) */
 static uint32_t spawn_variant_tag(const campaign_spawn_t *s) { (void)s; return 0xFFFFFFFFu; }   /* level.c: the squad's variant tag (another lane) */
 static void energy_history_reset(void) {}   /* level.c: the needle contrail / last-flight-dir per-slot history (tests/energy_glow_test.c runs the real one) */

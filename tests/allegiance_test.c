@@ -23,34 +23,40 @@ static int hostile(unsigned a, unsigned b) { return gameplay_factions_hostile(&g
 
 static void fresh(void) { gameplay_init(&gameplay, 1, 7); }
 
+/* The pair bits of allegiance_pack: ten pairs of the fighting factions (human+covenant 0 ... sentinel+unused6 9), then the player with human 10, covenant 11, flood 12, sentinel 13, unused6 14. */
+enum { P_HS = 2, P_HF = 1, P_HU = 3, P_CF = 4, P_CS = 5, P_SU = 9, P_PH = 10, P_PC = 11, P_PF = 12, P_PS = 13, P_PU = 14 };
+
 static void test_start_state(void) {
     fresh();
     for (unsigned a = GP_HUMAN; a < GP_FACTIONS; a++)
         for (unsigned b = GP_HUMAN; b < GP_FACTIONS; b++)
-            CHECK(hostile(a, b) == (a != b));   /* game_allegiance_initialize_for_new_map: only the diagonal is friendly */
-    CHECK(allegiance_pack(&gameplay) == 0);
-    CHECK(!hostile(GP_NEUTRAL, GP_HUMAN) && !hostile(GP_HUMAN, GP_NEUTRAL));
+            CHECK(hostile(a, b) == (a != b && !((a == GP_PLAYER && b == GP_HUMAN) || (a == GP_HUMAN && b == GP_PLAYER))));   /* only the diagonal is friendly (game_allegiance_initialize_for_new_map), plus the port's start friendship of the player and the marines */
+    CHECK(allegiance_pack(&gameplay) == (1u << P_PH));
+    CHECK(!hostile(GP_NEUTRAL, GP_HUMAN) && !hostile(GP_HUMAN, GP_NEUTRAL) && !hostile(GP_NEUTRAL, GP_PLAYER));
 }
 
 static void test_script(void) {
     fresh();
     script_allegiance(5, 1, 1);                       /* c20: ai_allegiance sentinel player */
-    CHECK(!hostile(GP_HUMAN, GP_SENTINEL) && !hostile(GP_SENTINEL, GP_HUMAN));
-    CHECK(hostile(GP_COVENANT, GP_SENTINEL) && hostile(GP_FLOOD, GP_SENTINEL) && hostile(GP_HUMAN, GP_COVENANT) && hostile(GP_HUMAN, GP_FLOOD));   /* nothing else moved */
-    CHECK(allegiance_pack(&gameplay) == (1u << 2));   /* pair 2 = human + sentinel */
-    script_allegiance(1, 2, 1); script_allegiance(2, 1, 1); script_allegiance(0, 1, 1); script_allegiance(7, 3, 1); script_allegiance(1, 0, 1);   /* player+human: one faction; default and unused7 teams: neutral */
-    script_allegiance(10, 1, 1); script_allegiance(1, 10, 1); script_allegiance(0xffffffffu, 1, 1);                                                     /* past the teams */
-    CHECK(allegiance_pack(&gameplay) == (1u << 2) && hostile(GP_HUMAN, GP_COVENANT));
-    /* c10: player+sentinel, human+sentinel (one pair here), player+human, player+flood, then the flood pair is removed again */
+    CHECK(!hostile(GP_PLAYER, GP_SENTINEL) && !hostile(GP_SENTINEL, GP_PLAYER));
+    CHECK(hostile(GP_HUMAN, GP_SENTINEL) && hostile(GP_SENTINEL, GP_HUMAN));   /* the marines are a team of their own now: the sentinels stay their enemies */
+    CHECK(hostile(GP_COVENANT, GP_SENTINEL) && hostile(GP_FLOOD, GP_SENTINEL) && hostile(GP_PLAYER, GP_COVENANT) && hostile(GP_PLAYER, GP_FLOOD));   /* nothing else moved */
+    CHECK(allegiance_pack(&gameplay) == ((1u << P_PH) | (1u << P_PS)));
+    script_allegiance(0, 1, 1); script_allegiance(7, 3, 1); script_allegiance(1, 0, 1); script_allegiance(1, 1, 1); script_allegiance(2, 2, 1);   /* default and unused7 teams: neutral; one team: nothing */
+    script_allegiance(10, 1, 1); script_allegiance(1, 10, 1); script_allegiance(0xffffffffu, 1, 1);                                                  /* past the teams */
+    CHECK(allegiance_pack(&gameplay) == ((1u << P_PH) | (1u << P_PS)) && hostile(GP_PLAYER, GP_COVENANT));
+    /* c10: player+sentinel, human+sentinel, player+human, player+flood, then the flood pair is removed again */
     fresh();
     script_allegiance(1, 5, 1); script_allegiance(2, 5, 1); script_allegiance(1, 2, 1); script_allegiance(1, 4, 1);
-    CHECK(!hostile(GP_HUMAN, GP_SENTINEL) && !hostile(GP_HUMAN, GP_FLOOD) && hostile(GP_FLOOD, GP_SENTINEL) && hostile(GP_COVENANT, GP_HUMAN));
-    CHECK(allegiance_pack(&gameplay) == ((1u << 1) | (1u << 2)));   /* human+flood, human+sentinel */
+    CHECK(!hostile(GP_PLAYER, GP_SENTINEL) && !hostile(GP_HUMAN, GP_SENTINEL) && !hostile(GP_PLAYER, GP_FLOOD) && hostile(GP_HUMAN, GP_FLOOD) && hostile(GP_FLOOD, GP_SENTINEL) && hostile(GP_COVENANT, GP_PLAYER));
+    CHECK(allegiance_pack(&gameplay) == ((1u << P_PH) | (1u << P_PS) | (1u << P_HS) | (1u << P_PF)));
     script_allegiance(1, 4, 0);                                     /* ai_allegiance_remove player flood */
-    CHECK(hostile(GP_HUMAN, GP_FLOOD) && hostile(GP_FLOOD, GP_HUMAN) && !hostile(GP_HUMAN, GP_SENTINEL));
-    CHECK(allegiance_pack(&gameplay) == (1u << 2));
+    CHECK(hostile(GP_PLAYER, GP_FLOOD) && hostile(GP_FLOOD, GP_PLAYER) && !hostile(GP_PLAYER, GP_SENTINEL) && !hostile(GP_HUMAN, GP_SENTINEL));
+    CHECK(allegiance_pack(&gameplay) == ((1u << P_PH) | (1u << P_PS) | (1u << P_HS)));
+    script_allegiance(1, 2, 0);                                     /* ai_allegiance_remove player human: the marines are the player's enemies */
+    CHECK(hostile(GP_PLAYER, GP_HUMAN) && hostile(GP_HUMAN, GP_PLAYER) && allegiance_pack(&gameplay) == ((1u << P_PS) | (1u << P_HS)));
     script_allegiance(3, 5, 1);                                     /* covenant + sentinel */
-    CHECK(!hostile(GP_COVENANT, GP_SENTINEL) && allegiance_pack(&gameplay) == ((1u << 2) | (1u << 5)));   /* pair 5 = covenant + sentinel */
+    CHECK(!hostile(GP_COVENANT, GP_SENTINEL) && allegiance_pack(&gameplay) == ((1u << P_PS) | (1u << P_HS) | (1u << P_CS)));
     script_allegiance(3, 5, 0);
     CHECK(hostile(GP_COVENANT, GP_SENTINEL));
 }
@@ -59,14 +65,18 @@ static void test_script(void) {
 static void test_unused6(void) {
     fresh();
     CHECK(gameplay_faction_of_team(6) == GP_UNUSED6 && gameplay_faction_of_team(7) == GP_NEUTRAL && GP_UNUSED6 == CAMPAIGN_FACTION_LAST);
+    CHECK(gameplay_faction_of_team(1) == GP_PLAYER && gameplay_faction_of_team(2) == GP_HUMAN && GP_PLAYER == CAMPAIGN_FACTION_LAST + 1);
     for (unsigned f = GP_HUMAN; f < GP_UNUSED6; f++) CHECK(hostile(GP_UNUSED6, f) && hostile(f, GP_UNUSED6));
+    CHECK(hostile(GP_UNUSED6, GP_PLAYER) && hostile(GP_PLAYER, GP_UNUSED6));
     CHECK(!hostile(GP_UNUSED6, GP_UNUSED6) && !hostile(GP_UNUSED6, GP_NEUTRAL) && !hostile(GP_NEUTRAL, GP_UNUSED6));
-    script_allegiance(6, 1, 1);                                     /* a script could ally it: pair 3 = human + unused6 */
-    CHECK(!hostile(GP_UNUSED6, GP_HUMAN) && allegiance_pack(&gameplay) == (1u << 3) && hostile(GP_UNUSED6, GP_SENTINEL));
-    script_allegiance(6, 5, 1);                                     /* sentinel + unused6 = the last pair, pair 9 */
-    CHECK(allegiance_pack(&gameplay) == ((1u << 3) | (1u << 9)));
-    script_allegiance(6, 1, 0);
-    CHECK(hostile(GP_UNUSED6, GP_HUMAN) && allegiance_pack(&gameplay) == (1u << 9));
+    script_allegiance(6, 2, 1);                                     /* a script could ally it with the marines: pair 3 = human + unused6 */
+    CHECK(!hostile(GP_UNUSED6, GP_HUMAN) && hostile(GP_UNUSED6, GP_PLAYER) && allegiance_pack(&gameplay) == ((1u << P_PH) | (1u << P_HU)) && hostile(GP_UNUSED6, GP_SENTINEL));
+    script_allegiance(6, 5, 1);                                     /* sentinel + unused6 = the last fighting pair, pair 9 */
+    CHECK(allegiance_pack(&gameplay) == ((1u << P_PH) | (1u << P_HU) | (1u << P_SU)));
+    script_allegiance(6, 1, 1);                                     /* player + unused6 = the last pair, 14 */
+    CHECK(!hostile(GP_UNUSED6, GP_PLAYER) && (allegiance_pack(&gameplay) >> P_PU & 1u));
+    script_allegiance(6, 1, 0); script_allegiance(6, 2, 0);
+    CHECK(hostile(GP_UNUSED6, GP_HUMAN) && allegiance_pack(&gameplay) == ((1u << P_PH) | (1u << P_SU)));
 }
 
 static void test_pack_and_apply(void) {
@@ -75,12 +85,14 @@ static void test_pack_and_apply(void) {
         allegiance_apply(&gameplay, bits);
         CHECK(allegiance_pack(&gameplay) == bits);
         unsigned pair = 0;
-        for (unsigned a = GP_HUMAN; a < GP_FACTIONS; a++)
-            for (unsigned b = a + 1; b < GP_FACTIONS; b++, pair++)
+        for (unsigned a = GP_HUMAN; a < GP_PLAYER; a++)
+            for (unsigned b = a + 1; b < GP_PLAYER; b++, pair++)
                 CHECK(hostile(a, b) == !((bits >> pair) & 1u) && hostile(b, a) == hostile(a, b));
+        for (unsigned b = GP_HUMAN; b < GP_PLAYER; b++, pair++)
+            CHECK(hostile(GP_PLAYER, b) == !((bits >> pair) & 1u) && hostile(b, GP_PLAYER) == hostile(GP_PLAYER, b));
     }
     fresh();
-    allegiance_apply(&gameplay, 0xffffu);   /* bits above the ten are ignored: never a faction past the table */
+    allegiance_apply(&gameplay, 0xffffu);   /* bits above the fifteen are ignored: never a faction past the table */
     CHECK(allegiance_pack(&gameplay) == (1u << SAVE_ALLEGIANCE_PAIRS) - 1u);
     allegiance_apply(&gameplay, 0);         /* and apply clears what the state had: a load replaces the allegiance */
     CHECK(allegiance_pack(&gameplay) == 0);
@@ -94,9 +106,9 @@ static void test_checkpoint(void) {
     gameplay_copy(&checkpoint, &gameplay);   /* level.c save_checkpoint */
     script_allegiance(4, 1, 1);
     script_allegiance(5, 1, 0);
-    CHECK(hostile(GP_HUMAN, GP_SENTINEL) && !hostile(GP_HUMAN, GP_FLOOD));
+    CHECK(hostile(GP_PLAYER, GP_SENTINEL) && !hostile(GP_PLAYER, GP_FLOOD));
     gameplay_copy(&gameplay, &checkpoint);   /* a retry: the script returns to its instant too, so it makes the later pairs again */
-    CHECK(!hostile(GP_HUMAN, GP_SENTINEL) && hostile(GP_HUMAN, GP_FLOOD));
+    CHECK(!hostile(GP_PLAYER, GP_SENTINEL) && hostile(GP_PLAYER, GP_FLOOD));
 }
 
 /* A saved game: save_build writes allegiance_pack(&checkpoint.combat), save_apply allegiance_apply()s it into the fresh gameplay_init. */
@@ -106,12 +118,12 @@ static void test_save(void) {
     fresh();
     script_allegiance(5, 1, 1); script_allegiance(4, 1, 1); script_allegiance(3, 4, 1);
     a->package_id = 77; a->allegiance = allegiance_pack(&gameplay);
-    CHECK(a->allegiance == ((1u << 1) | (1u << 2) | (1u << 4)));   /* human+flood, human+sentinel, covenant+flood */
+    CHECK(a->allegiance == ((1u << P_PH) | (1u << P_PS) | (1u << P_PF) | (1u << P_CF)));   /* player+human (the start), player+sentinel, player+flood, covenant+flood */
     size_t size = save_pack(a, buffer, sizeof(buffer));
     CHECK(size > 0 && save_unpack(b, buffer, size) == SAVE_OK && b->allegiance == a->allegiance);
     gameplay_init(&gameplay, 1, 7);          /* what save_apply does: a clean combat state, then the saved pairs */
     allegiance_apply(&gameplay, b->allegiance);
-    CHECK(!hostile(GP_HUMAN, GP_SENTINEL) && !hostile(GP_HUMAN, GP_FLOOD) && !hostile(GP_COVENANT, GP_FLOOD) && hostile(GP_COVENANT, GP_SENTINEL) && hostile(GP_FLOOD, GP_SENTINEL));
+    CHECK(!hostile(GP_PLAYER, GP_SENTINEL) && !hostile(GP_PLAYER, GP_FLOOD) && !hostile(GP_COVENANT, GP_FLOOD) && hostile(GP_COVENANT, GP_SENTINEL) && hostile(GP_FLOOD, GP_SENTINEL) && hostile(GP_HUMAN, GP_FLOOD));
     free(a); free(b);
 }
 
@@ -179,7 +191,7 @@ static void test_event_row(void) {
     CHECK(CAMP_ALLEGIANCE == CAMP_VEHICLE + 1 && CAMPAIGN_GAME_TEAMS == 10);
 }
 
-/* CAMPAIGN_VERSION 6: a spawn row's faction runs GP_NEUTRAL..GP_UNUSED6 (5); a faction past it is refused at load. */
+/* CAMPAIGN_VERSION 6: a spawn row's faction runs GP_NEUTRAL..GP_UNUSED6 (5); a faction past it (the player's team included) is refused at load. */
 static void test_spawn_faction(void) {
     static campaign_track_t one[1] = {{0, 2, 0, "a"}};
     static campaign_instruction_t code[2] = {{CAMP_OP_WAIT, 0, 1, 0, -1}, {CAMP_OP_END, 0, 0, 0, 0}};

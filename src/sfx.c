@@ -55,6 +55,7 @@ static int hw_chn_alloc(void) { return snd_sfx_chn_alloc(); }
 static void hw_chn_free(int chan) { snd_sfx_chn_free(chan); }
 static uint32_t hw_reserved_bytes(void) { return dialogue_aica_reserved_bytes(); }
 static uint64_t hw_now_ms(void) { return timer_ms_gettime64(); }
+static float hw_duck(void) { return dialogue_duck_factor(); }   /* sound_manager.c refresh_sounds :3429-3445: every non-dialogue class is ducked while a dialogue class plays */
 /* Looping voice on an allocated channel. loopend is the exact sample count (AICA loop registers are 16 bit). */
 static int hw_loop_play(int chan, sfxhnd_t h, int vol, int pan, uint32_t rate, uint32_t loopend) {
     sfx_play_data_t d;
@@ -124,7 +125,13 @@ typedef struct { uint32_t tag, first, count; } tag_row;
 typedef struct { char name[16]; uint32_t first, count; } area_row;
 typedef struct { char name[BLOCK_NAME_BYTES]; uint32_t first, count, area_mask, flags; } block_row;
 typedef struct { sfxhnd_t handle; uint32_t used; uint8_t pinned; } slot_t;
-typedef struct { uint32_t mask, last_plus1; } tagstate_t;   /* per-tag no-repeat state: played permutations, last pick + 1 */
+typedef struct {
+    uint32_t mask, last_plus1;   /* per-tag no-repeat state: played permutations, last pick + 1 */
+} tagstate_t;
+/* The live instances of class-limited sounds (the class limit, sound_manager.c :2252-2312): one small pool for all tags, not a ring per tag (12 B each, 1.1 KB in all). */
+#define LIVE_MAX 96
+typedef struct { uint32_t start_ms, end_ms; uint16_t tag; int16_t chan; } live_t;
+static live_t live_pool[LIVE_MAX];
 typedef struct { int chan; uint32_t entry; int vol, pan, tvol, tpan, pitch, tpitch; uint8_t active, stopping; } loop_t;
 
 static uint8_t *blob;
@@ -258,6 +265,7 @@ int sfx_init(void) {
         return -1;
     }
     slots = calloc(entry_count ? entry_count : 1, sizeof(slot_t));
+    memset(live_pool, 0, sizeof live_pool);
     tagstate = calloc(tag_count ? tag_count : 1, sizeof(tagstate_t));
     if (!slots || !tagstate) { sfx_shutdown(); sfx_fail(index_path, "malloc of the slot tables"); return -1; }
     return 0;
@@ -578,15 +586,64 @@ static int entry_gain_x1000(uint32_t id) {
     return 1000;
 }
 
+/* sound_classes.c: per sound class (the index of the class enum, carried in the entry's flags bits 8-15) the most instances of one definition that may play at once, and the milliseconds
+ * an instance must have played before a newer one of the same definition takes its place (preemption_time). A class not listed (or 0) has no limit. */
+static const uint8_t class_max[51] = { 6,4,0,0,4,4,4,4,4,4,4,0,0,4,4,4,0,0,4,4,0,0,4,4,0,0,4,4,4,4,4,0,4,4,4,4,0,0,0,4,0,0,0,0,4,4,4,4,0,0,4 };
+static const uint16_t class_gap_ms[51] = { 100,200,0,0,0,500,500,60,500,500,500,0,0,100,100,1000,0,0,200,100,0,0,400,100,0,0,100,100,100,100,100,0,100,100,100,100,0,0,0,100,0,0,0,0,100,100,100,100,0,0,100 };
+
+/* 1: the entry may start now; the oldest instance old enough is replaced when the definition is at its limit, else 0 (sound_manager.c sound_find_like_channel :2291-2328). */
+static int class_admit(uint32_t id, uint64_t now) {
+    const unsigned cls = entries[id].flags >> 8;
+    if (cls >= 51 || !class_max[cls]) return 1;
+    const tag_row *t = find_tag(entries[id].tag);
+    if (!t) return 1;
+    const uint16_t ti = (uint16_t)(t - tags);
+    unsigned live = 0;
+    int oldest = -1;
+    for (int i = 0; i < LIVE_MAX; i++) {
+        if (live_pool[i].tag != ti || live_pool[i].end_ms <= now) continue;
+        live++;
+        if (oldest < 0 || live_pool[i].start_ms < live_pool[oldest].start_ms) oldest = i;
+    }
+    if (live >= class_max[cls]) {
+        if (now - live_pool[oldest].start_ms < class_gap_ms[cls]) return 0;
+        if (live_pool[oldest].chan >= 0) hw_stop(live_pool[oldest].chan);
+        live_pool[oldest].end_ms = 0;
+    }
+    return 1;
+}
+
+static void class_note(uint32_t id, uint64_t now, int chan) {
+    const unsigned cls = entries[id].flags >> 8;
+    if (cls >= 51 || !class_max[cls]) return;
+    const tag_row *t = find_tag(entries[id].tag);
+    if (!t) return;
+    int slot = 0;
+    for (int i = 0; i < LIVE_MAX; i++) {   /* a free record, else the oldest */
+        if (live_pool[i].end_ms <= now) { slot = i; break; }
+        if (live_pool[i].start_ms < live_pool[slot].start_ms) slot = i;
+    }
+    live_pool[slot].tag = (uint16_t)(t - tags);
+    live_pool[slot].start_ms = (uint32_t)now;
+    live_pool[slot].end_ms = (uint32_t)now + (entries[id].rate ? (uint32_t)((uint64_t)entries[id].samples * 1000u / entries[id].rate) : 0u) + 20u;
+    live_pool[slot].chan = (int16_t)chan;
+}
+
 int sfx_play_entry(uint32_t id, int volume, int pan) {
     if (!slots || id >= entry_count || !slots[id].handle)
         return -1;
+    const uint64_t now_ms = hw_now_ms();
+    if (!class_admit(id, now_ms)) return -1;   /* the class's instance limit: the sound is dropped as OpenCE drops it */
     slots[id].used = ++tick;
     volume = (volume * entry_gain_x1000(id) + 500) / 1000;   /* OpenCE sound_manager.c :2332-2392: the permutation's gain x the snd!'s gain modifier */
+    {   const unsigned dcls = entries[id].flags >> 8;   /* the dialogue classes (19 unit dialog, 44 / 46 / 47 scripted dialog) are not ducked */
+        if (dcls != 19 && dcls != 44 && dcls != 46 && dcls != 47) volume = (int)((float)volume * hw_duck() + 0.5f); }
     if (volume < 0) volume = 0; else if (volume > 255) volume = 255;
     if (pan < 0) pan = 0; else if (pan > 255) pan = 255;
     diag_note_play(id);
-    return hw_play(slots[id].handle, volume, pan);
+    const int chan = hw_play(slots[id].handle, volume, pan);
+    if (chan >= 0) class_note(id, now_ms, chan);
+    return chan;
 }
 
 /* Per-tag no-repeat selection, the walk of OpenCE source/sound/sound_definitions.c sound_definition_next_permutation (:227-348)
@@ -814,6 +871,7 @@ void sfx_silence(void) {
     loop_rr = 0;
     if (slots)
         hw_stop_all();
+    memset(live_pool, 0, sizeof live_pool);   /* every channel is gone: no live instance may count against a class limit */
 }
 
 void sfx_shutdown(void) {

@@ -70,7 +70,15 @@ enum { GP_MOVE_FRONT = 0, GP_MOVE_BACK = 1, GP_MOVE_FACE_LEFT = 2, GP_MOVE_FACE_
 /* GP_UNUSED6: OpenCE team unused6 (game.h _game_team_unused6), the team of characters\marine_suicidal (c10): game_allegiance_initialize_for_new_map (game_allegiance.c:142) leaves it
  * friendly to itself only, so it is hostile to the player, the marines, the covenant, the Flood and the sentinels until a script makes an allegiance (none does). CAMPAIGN_FACTION_LAST
  * (campaign.h) is this value. */
-enum { GP_NEUTRAL, GP_HUMAN, GP_COVENANT, GP_FLOOD, GP_SENTINEL, GP_UNUSED6, GP_FACTIONS };
+/* One ai_allegiance record of the player and the humans (index 0) or the sentinels (index 1). */
+#define GP_ALLEGIANCE_RECORDS 2
+#define GP_ENCOUNTER_SEEN 96   /* campaign.h CAMPAIGN_MAX_ENCOUNTERS */
+#define GP_ALLEGIANCE_THRESHOLD 5          /* ai_script.c:3326 incident_threshold */
+typedef struct { uint8_t active, broken; int16_t incidents, decay_left, decay_time; } gameplay_allegiance_t;   /* decay_left: ticks to the next incident forgotten (0 none); decay_time by difficulty */
+enum { GP_NEUTRAL, GP_HUMAN, GP_COVENANT, GP_FLOOD, GP_SENTINEL, GP_UNUSED6, GP_PLAYER, GP_FACTIONS };   /* GP_PLAYER: OpenCE game team 1 (the player), appended after GP_UNUSED6 so every campaign_t spawn row faction keeps its number; no actor has it */
+/* The faction of the player's unit (game_team_player, game.h team 1). Step 1 of the player-faction refactor (ai_allegiance): still the marines' GP_HUMAN, every site that means
+ * "the player's side" reads this name so the next step can give the player a team of its own. */
+#define GP_PLAYER_FACTION GP_PLAYER
 /* Actor kinds: the spawn row's kind byte (tools/assets/actor_kinds.py, the one rule convert_campaign.py and export_weapons.py share).
  * GP_FLOODCOMBAT: both combat forms (floodcombat_human and floodcombat elite, OpenCE actor type combat_form); GP_INFECTION: infection_form;
  * GP_CARRIER: carrier_form; GP_SENTINEL_K: the sentinel (actor type sentinel); GP_MONITOR: the monitor (343 Guilty Spark, actor type
@@ -514,6 +522,10 @@ typedef struct {
      * gameplay_init sets what OpenCE's game_allegiance_initialize_for_new_map sets (every team friendly to itself only); the mission script's
      * ai_allegiance changes it (gameplay_set_allegiance). Part of the snapshot. */
     uint8_t friend_mask[GP_FACTIONS];
+    /* game_allegiance_globals.allegiances (game/game_allegiance.c): the two records that can break, the player with the humans (0) and with the sentinels (1) -- ai_script.c:3297 gives only a
+     * pair of the player and the human or sentinel team an incident threshold (5) and a decay time by difficulty; every other pair never breaks. Part of the snapshot and of the save. */
+    gameplay_allegiance_t allegiance[GP_ALLEGIANCE_RECORDS];
+    uint32_t enemy_seen[GP_ENCOUNTER_SEEN];   /* per encounter: the tick + 1 an actor of it last saw an enemy (encounter->enemy_visible_timer, 0 = never; the betrayal test of an incident) */
 } gameplay_t;
 
 /* A weapon: amount = reserve rounds, loaded = magazine (GP_LOADED_FULL), age_q = battery age * 255. */
@@ -527,7 +539,8 @@ void gameplay_set_player_aim(gameplay_t *g, const float aim[3]);   /* J2a: the p
 /* Team relations (game/game_allegiance.c game_team_is_enemy :192, game_allegiance_create :477 / game_allegiance_remove :555, the hs ops
  * ai_allegiance / ai_allegiance_remove). CONFIRMED: after game_allegiance_initialize_for_new_map only a team's own diagonal is friendly, so
  * covenant, flood, sentinel and human are enemies of each other until a script makes an allegiance. The port has no player team apart from
- * the humans (the player and the marines are GP_HUMAN); ai_allegiance player human is therefore the default state.
+ * the humans (the player is GP_PLAYER, the marines and every unit placed on the player or human team GP_HUMAN); gameplay_init starts GP_PLAYER and GP_HUMAN as friends (a DC departure: OpenCE
+ * starts them as enemies until the mission script's ai_allegiance player human).
  * gameplay_set_allegiance(a, b, 1): the two factions are not enemies (symmetric); 0: they are (game_allegiance_remove). Not modelled: the
  * allegiance incidents / suspicion (game_allegiance_incident), so a betrayal does not break it by itself (a50 traitor_bitch). A faction
  * past GP_FACTIONS or GP_NEUTRAL is refused (returns 0). The mission scripts' calls (c10: player+sentinel, human+sentinel, player+human,
@@ -535,6 +548,13 @@ void gameplay_set_player_aim(gameplay_t *g, const float aim[3]);   /* J2a: the p
  * gameplay_faction_of_team maps an OpenCE game team index (game.h _game_team_*: default 0, player 1, human 2, covenant 3, flood 4, sentinel
  * 5, unused6 6) to the port faction; any other team (default, unused7..9) is GP_NEUTRAL. */
 int gameplay_set_allegiance(gameplay_t *g, unsigned faction_a, unsigned faction_b, int friendly);
+/* ai_scripting_allegiance / _remove for the player and a human or sentinel team (ai_script.c:3297, game_allegiance.c:477 / :555): create arms the incident counter (threshold 5, decay time
+ * 300 / 450 / 1200 / 2700 ticks by difficulty) and mends a break; remove drops the record. Any other pair: nothing. gameplay_allegiance_broken: the record exists and is broken
+ * (ai_scripting_allegiance_broken: ally and enemy at once), which = 0 the humans, 1 the sentinels. */
+void gameplay_allegiance_record(gameplay_t *g, unsigned faction_a, unsigned faction_b, int create);
+/* A saved record (save_t.allegiance_rec, level.c save_apply): active / broken / incidents / ticks to the next forgotten, after gameplay_init and the pair word. which >= 2: nothing. */
+void gameplay_allegiance_restore(gameplay_t *g, unsigned which, int active, int broken, int incidents, int decay_left);
+int gameplay_allegiance_broken(const gameplay_t *g, unsigned which);
 int gameplay_faction_of_team(int team);
 /* game_team_is_enemy for two port factions (0 when either is GP_NEUTRAL or they are the same faction). For level.c / aim.c, which still read
  * the faction numbers directly (level.c enemy tests, aim.c hostile_to_player): a sentinel is an enemy of the player now unless a script allied them. */

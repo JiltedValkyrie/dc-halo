@@ -122,7 +122,6 @@ class RealA30Tests(unittest.TestCase):
         # campaign/bodies.bin (work item B, placed_bodies.py), so only cutscene_intro's/mission_a30's remain
         ("custom_animation", "action"): 3, ("objects_attach", "action"): 2,
         # skip and log by decision (D3): beam emitters never die, no alliances or attachments, tutorial_sniper help only
-        ("ai_allegiance", "action"): 1,
         # tutorial_sniper's unit_has_weapon_readied and night vision predicates are real (CAMP_P_WEAPON_READIED, CAMP_P_NIGHT_VISION): 112 -> 108
     }
 
@@ -132,7 +131,7 @@ class RealA30Tests(unittest.TestCase):
         for k in comp.skips:
             totals[(k["op"], k["kind"])] = totals.get((k["op"], k["kind"]), 0) + 1
         self.assertEqual(self.EXPECTED_SKIPS, totals)
-        self.assertEqual(7, len(comp.skips))
+        self.assertEqual(6, len(comp.skips))
         # compiled for real since P-A4 (D3 "implement now"): none of these is skipped any more
         for op in ("device_group_get", "game_safe_to_save", "game_safe_to_speak", "ai_living_fraction", "game_time", "ai_maneuver_enable",
                    "ai_free_units", "ai_erase_all", "volume_teleport_players_not_inside", "begin_random", "music_a30_01", "player_count",
@@ -429,7 +428,7 @@ class RealA30Tests(unittest.TestCase):
         rows = report["audit"]["dropship_squads"]
         self.assertEqual([], self.ai_land_events(comp))                               # P-C3: the squad rides the ship, no landing order even with the flag on
         self.assertTrue(all("rides the c_dropship" in r["behaviour"] for r in rows))
-        self.assertEqual(7, len(comp.skips))
+        self.assertEqual(6, len(comp.skips))
         self.assertEqual(self.report["counts"][3], report["counts"][3])               # the spawn table is untouched
         self.assertEqual(self.report["files"]["a30.dccp"], report["files"]["a30.dccp"])   # and so is every byte of the package
         # off again: the default compile is byte-identical to the one this class started from

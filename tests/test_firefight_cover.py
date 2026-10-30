@@ -1,6 +1,9 @@
 """FIREFIGHT cover posts (69, her second playtest item 20: "need more cover points"; Halo: DCE DEPARTURE): tests/firefight_cover_test.c on the plane and the BSP arenas, and the wiring."""
 import unittest
 
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))   # tests/ siblings import each other by module name (python -m unittest tests.X)
 import test_firefight
 from test_firefight import read
 

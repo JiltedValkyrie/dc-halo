@@ -54,9 +54,9 @@ static void put32(uint8_t *p, uint32_t v) { memcpy(p, &v, 4); }
 typedef struct { uint8_t voc, exact; uint16_t ticks; } slotdef_t;
 static void build_table(void) {
     static const slotdef_t grunt[] = { {0, 1, 60}, {1, 1, 60}, {6, 1, 30}, {7, 1, 40}, {8, 0, 30}, {10, 1, 50}, {11, 1, 50}, {14, 0, 50}, {15, 1, 60},
-                                       {18, 0, 50}, {19, 0, 60}, {39, 1, 40}, {108, 1, 60}, {109, 1, 60}, {110, 1, 45} };
+                                       {18, 0, 50}, {19, 0, 60}, {39, 1, 40}, {96, 1, 40}, {101, 1, 40}, {108, 1, 60}, {109, 1, 60}, {110, 1, 45} };
     static const slotdef_t elite[] = { {6, 1, 30}, {7, 0, 30}, {14, 1, 50}, {15, 1, 60}, {108, 1, 60}, {110, 0, 60} };
-    static const slotdef_t marine[] = { {6, 1, 30}, {7, 1, 30}, {14, 1, 50}, {15, 1, 50}, {108, 1, 50} };
+    static const slotdef_t marine[] = { {6, 1, 30}, {7, 1, 30}, {14, 1, 50}, {15, 1, 50}, {96, 1, 40}, {101, 1, 40}, {108, 1, 50} };
     const slotdef_t *defs[4] = { grunt, elite, marine, marine };
     const unsigned counts[4] = { sizeof(grunt) / sizeof(*grunt), sizeof(elite) / sizeof(*elite), sizeof(marine) / sizeof(*marine), sizeof(marine) / sizeof(*marine) };
     const char *names[4] = { "v_grunt", "v_elite", "v_mar_a", "v_mar_b" };
@@ -87,6 +87,9 @@ static void build_table(void) {
     memset(p, 0, 12); put32(p, 7003); p[4] = 0; p[5] = 0; p += 12;   /* a grunt that never chatters: the speech tests are not disturbed by idle remarks */
     blob_size = (size_t)(p - blob);
 }
+
+/* gameplay.c is not linked: humans, the player and the covenant are all enemies of the others (game_team_is_enemy for the factions the test uses) */
+int gameplay_factions_hostile(const gameplay_t *g, unsigned a, unsigned b) { (void)g; return a != b && a != GP_NEUTRAL && b != GP_NEUTRAL && !((a == GP_HUMAN && b == GP_PLAYER) || (a == GP_PLAYER && b == GP_HUMAN)); }
 
 /* ---- the world ---- */
 static gameplay_t game;
@@ -121,7 +124,7 @@ static int played_tag(int i) { return (int)plays[i].tag; }
 /* ---- tests ---- */
 static void test_parse(const char *file) {
     fresh();
-    CHECK(av.voice_count == 4 && av.slot_count == 15 + 6 + 5 + 5 && av.variant_count == 4, "counts %u %u %u", av.voice_count, av.slot_count, av.variant_count);
+    CHECK(av.voice_count == 4 && av.slot_count == 17 + 6 + 7 + 7 && av.variant_count == 4, "counts %u %u %u", av.voice_count, av.slot_count, av.variant_count);
     CHECK(!strcmp(av.voices[0].block, "v_grunt") && av.voices[2].pool == 1, "voice rows");
     CHECK(av.slots[av.voices[1].first + 1].exact == 0 && av.slots[av.voices[1].first + 1].voc == 7, "elite 7 is a fallback");
     uint8_t bad[sizeof(blob)];
@@ -321,6 +324,46 @@ static void test_death_and_scream(void) {
     w = who(0);
     for (int k = 0; k < 40; k++) { aivox_scream(&av, &w); run(1); }
     CHECK(nplays >= 1 && nplays <= 2, "screams while screaming are dropped (%d plays in 40 ticks of a 50 tick line)", nplays);
+}
+
+/* ai_handle_death -> ai_communication_event(death): a friend within 10 wu speaks 96, and 101 when the player killed it (ai_communication.c :1131-1137) */
+static void test_friend_died(void) {
+    fresh();
+    spawn(0, 1, 7003, GP_COVENANT, 8, 0);            /* the dying grunt */
+    spawn(1, 2, 7003, GP_COVENANT, 6, 0);            /* a friend 2 wu away */
+    spawn(2, 3, 7003, GP_COVENANT, 30, 0);           /* a friend far away: never */
+    spawn(3, 4, 7003, GP_HUMAN, 7, 0);               /* an enemy of the dead unit nearby: never */
+    game.actors[0].state = GP_DEAD;
+    aivox_who_t w = who(0);
+    aivox_friend_died(&av, &w, -1, AIVOX_HOSTILITY_ENEMY);   /* the player killed it */
+    run(1);
+    CHECK(nplays == 0, "the witness waits 0.8 s before it speaks");
+    run(40);
+    CHECK(nplays == 1 && (played_tag(0) == TAG_BASE + 96 || played_tag(0) == TAG_BASE + 101), "a friend within range speaks friend died / killed by player (%d plays, tag %d)", nplays, nplays ? played_tag(0) : -1);
+    CHECK(av.units[1].cur.prio == AIVOX_TALK, "a talk priority line");
+    fresh();
+    spawn(0, 1, 7003, GP_COVENANT, 8, 0);
+    spawn(1, 2, 7003, GP_COVENANT, 6, 0);
+    game.actors[0].state = GP_DEAD;
+    w = who(0);
+    int only96 = 1;
+    for (int k = 0; k < 12; k++) {
+        av.units[1].cur.prio = AIVOX_NONE; av.units[1].queued.prio = AIVOX_NONE; av.units[1].sound_timer = 0; av.units[1].post_delay = 0;
+        for (int u = 0; u < 3; u++) { av.usage[u + 2 > 4 ? 4 : u + 2][1].last_spoken = AIVOX_NONE_TIME; av.usage[u + 2 > 4 ? 4 : u + 2][1].disable_until = AIVOX_NONE_TIME; }
+        av.last_talk[1] = av.last_chatter[1] = 0;
+        int before = nplays;
+        aivox_friend_died(&av, &w, GP_TARGET_NONE, AIVOX_HOSTILITY_NONE);   /* a fall: no killer */
+        run(80);
+        if (nplays > before && played_tag(nplays - 1) != TAG_BASE + 96) only96 = 0;
+    }
+    CHECK(nplays > 0 && only96, "without a player killer only the plain friend-died line is a possibility (%d plays)", nplays);
+    fresh();
+    spawn(0, 1, 7003, GP_COVENANT, 8, 0);
+    game.actors[0].state = GP_DEAD;
+    w = who(0);
+    aivox_friend_died(&av, &w, -1, AIVOX_HOSTILITY_ENEMY);
+    run(60);
+    CHECK(nplays == 0, "nobody to witness: silent, and the dead unit does not speak it");
 }
 
 static void test_sighted(void) {
@@ -589,6 +632,7 @@ int main(int argc, char **argv) {
     test_pain_timers();
     test_death_and_scream();
     test_sighted();
+    test_friend_died();
     test_idle();
     test_listener();
     test_live_voices();
