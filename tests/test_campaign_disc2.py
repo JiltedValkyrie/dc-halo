@@ -472,7 +472,7 @@ class RealD40Tests(_MapCase, unittest.TestCase):
     UNITS = {'characters\\elite\\elite special': 24, 'characters\\flood_infection\\flood_infection': 614, 'characters\\floodcarrier\\floodcarrier': 26, 'characters\\floodcombat elite\\floodcombat elite': 101, 'characters\\floodcombat_human\\floodcombat_human': 82, 'characters\\grunt\\grunt specops': 57, 'characters\\hunter\\hunter': 8, 'characters\\monitor\\monitor': 1, 'characters\\monitor\\monitor_no_light': 1, 'characters\\sentinel\\sentinel': 77}
     EXPECTED_SKIPS = {"breakable_surfaces_enable": 1, "breakable_surfaces_reset": 1, "custom_animation": 1, "damage_object": 10, "device_get_power": 8, "effect_new": 15, "object_can_take_damage": 4,
                       "object_cannot_take_damage": 4, "object_destroy_all": 1, "object_set_ranged_attack_inhibited": 1, "object_teleport": 2, "recording_play": 2, "recording_time": 2,
-                      "unit_get_health": 8, "unit_set_seat": 1, "vehicle_hover": 1, "ai_link_activation": 6}   # 2026-10-30: the trench Banshees' recording_play / recording_time compile (their paths are baked); the other drops are the baked d40 cutscenes (another lane)   # x70_finale is no skip: its call is the movie of the difficulty (CINEMATIC_SCENES)
+                      "unit_set_seat": 1, "vehicle_hover": 1, "ai_link_activation": 6}   # 2026-10-30: unit_get_health of the manifold detectors answers 1.0 (d40 UNTRACKED_HEALTH_ALIVE); the trench Banshees' recording_play / recording_time compile (their paths are baked); the other drops are the baked d40 cutscenes (another lane)   # x70_finale is no skip: its call is the movie of the difficulty (CINEMATIC_SCENES)
 
     def test_the_placed_dead_flood_are_bodies(self):
         """MAP_STARTS P8b. asspain_9 / asspain_10 (mission) and nipple_flood_1a..1i (food_nipple_test) are Flood bodies placed dead (scenario flags 1), no longer "cannot be created": campaign/bodies.bin
@@ -570,7 +570,7 @@ class FreeActors(unittest.TestCase):
     """ai_attach_free (ai_script.c:3513: actor_create_for_unit with no encounter) on c10 (Jenkins' infection forms, the cinematic marines, the monitor) and d40 (the engine / bridge
     sentinels, the hangar and launch Flood, the monitor): each biped is a named spawn row in encounter FREE = the scenario's encounter count (no scenario reference matches it), with
     the biped's own unit (actors.c keeps it) and the call's variant; object_create(_anew)(_containing) makes it, object_teleport puts it on its flag (AI_OP_TELEPORT 28),
-    object_destroy_containing deletes it. Only c10 and d40 set FREE_ACTORS (the a10 .. b40 packages do not move)."""
+    object_destroy_containing deletes it (from 2026-10-30 on every map compiles the op, FREE_ACTORS only decides the actors). Only c10 and d40 set FREE_ACTORS (the a10 .. b40 packages do not move)."""
     EXPECT = {"c10": (13, 0), "d40": (35, 0)}   # free rows, compiled teleports (c10's 22 teleports were x50's, d40's 11 its insertion / bridge / lose (baked 2026-10-30): the scenes place their free bipeds now)
 
     def test_only_c10_and_d40(self):
