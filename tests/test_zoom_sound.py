@@ -19,12 +19,12 @@ class ZoomSoundTests(unittest.TestCase):
         ex = read("tools/assets/export_weapons.py")
         self.assertIn('I2I" % (FP_COUNT, FP_COUNT)', ex.replace("2fI2I", "I2I"))
         self.assertIn('idx(w["zoom in sound"]), idx(w["zoom out sound"])', ex)
-        self.assertIn("VERSION = 11", ex)
+        self.assertIn("VERSION = 13", ex)
         self.assertIn("zoom_in_sound, zoom_out_sound u32", ex)
         self.assertIn('"zoom_in_sound", "zoom_out_sound"', read("tools/assets/sfx_areas.py"))
         wc = read("src/weapon.c")
         self.assertIn("sizeof(wpn_def_t) == 208", wc)
-        self.assertIn("#define WEAPONS_BIN_VERSION 11", wc)
+        self.assertIn("#define WEAPONS_BIN_VERSION 13", wc)
         self.assertIn("uint32_t zoom_in_sound, zoom_out_sound;", read("src/weapon.h"))
 
     def test_zoom_sound_follows_the_source(self):

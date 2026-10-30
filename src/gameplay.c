@@ -896,6 +896,14 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
     /* ---- the body step (damage.c:1158) ---- */
     float body_loss = 0.0f, body_fraction = 0.0f;
     int killed_instantly = 0;
+    /* damage.c :1765-1789 + units.c :12421 unit_unsuspecting: a jpt with the side effect `lethal to the unsuspecting` kills outright (shield and difficulty ignored) a biped that looks away from the
+     * epicentre: dot(centre - epicentre, looking vector) > 0. Every weapon's melee jpt carries it (the pistol-butt backstab). Hypothesis: the `never unsuspecting` unit flag is not exported; a
+     * Hunter is the one unit whose armour a blow from behind must not kill, so it is left out. */
+    if (a && def && def->side_effect == WPN_SIDE_EFFECT_LETHAL_TO_THE_UNSUSPECTING && source && valid_pos(source) && a->kind != GP_HUNTER) {
+        shz_sincos_t look = shz_sincosf(a->yaw);
+        const float away = (a->pos[0] - source[0]) * look.cos + (a->pos[1] - source[1]) * look.sin;
+        if (away > 0.0f) killed_instantly = 1;
+    }
     if (!(def && (def->flags & GP_DMGF_ONLY_HURTS_SHIELDS))) {
         float damage_amount = body_mult * total;                                         /* :1173 */
         float actual = damage_amount;
@@ -2588,7 +2596,7 @@ static int grenade_update(gameplay_t *g, gameplay_actor_t *a, int slot, const ga
         const float vl = shz_sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
         if (vl < 1e-6f) return 0;
         const float dir[3] = { v[0] / vl, v[1] / vl, v[2] / vl };
-        const int made = gameplay_fire_projectile(g, def, origin, dir, slot, a->target >= 0 ? a->target : -1);
+        const int made = gameplay_fire_projectile(g, def, origin, dir, slot, a->target >= 0 ? a->target : a->target == -1 ? -1 : GP_TARGET_NONE);
         if (made >= 0) {
             for (int k = 0; k < 3; k++) g->projectiles[made].vel[k] = v[k];
             if (a->grenades) a->grenades--;

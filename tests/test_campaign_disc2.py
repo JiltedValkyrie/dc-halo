@@ -257,7 +257,7 @@ class RealC40Tests(_MapCase, unittest.TestCase):
     # 9c P5a: the palette is simulated, so its 49 vehicle ops are real (ai_go_to_vehicle 2, ai_vehicle_encounter 12, enterable_actor_type 9, enterable_distance 11,
     # unit_set_enterable_by_player 6, vehicle_test_seat_list 9); objects_attach stays (unsupported op)
     EXPECTED_SKIPS = {
-        "ai_prefer_target": 7, "damage_object": 5,
+        "ai_prefer_target": 7, "damage_object": 3,
         # 2026-10-30: custom_animation 3, object_set_scale, object_teleport, objects_attach, rasterizer_model_ambient_reflection_tint 2, unit_stop_custom_animation are the ending's (baked)
         # unit_get_health is gone (was 2): both calls are real CAMP_P_OBJ_HEALTH / CAMP_P_PLAYER_HEALTH predicates now (2026-10-29).
     }
@@ -349,7 +349,7 @@ class RealC10Tests(_MapCase, unittest.TestCase):
     WINS = ("mission_swamp_b",)
     BSPS = ('c10_exteriora', 'c10_interiora', 'c10_interiorb', 'c10_interiorc', 'c10_interiord', 'c10_exteriorb')
     STARTS = (0, 1, 2, 3, 4, 5)
-    UNITS = {'characters\\flood_infection\\flood_infection': 63, 'characters\\flood_infection\\flood_infection nopop': 802, 'characters\\floodcombat elite\\floodcombat elite': 217, 'characters\\floodcombat_human\\floodcombat_human': 35, 'characters\\grunt\\grunt': 59, 'characters\\jackal\\jackal': 44, 'characters\\jackal\\jackal major': 1, 'characters\\marine\\marine': 22, 'characters\\monitor\\monitor': 2, 'characters\\sentinel\\sentinel': 4}
+    UNITS = {'characters\\flood_infection\\flood_infection': 63, 'characters\\flood_infection\\flood_infection nopop': 802, 'characters\\floodcombat elite\\floodcombat elite': 217, 'characters\\floodcombat_human\\floodcombat_human': 35, 'characters\\grunt\\grunt': 59, 'characters\\jackal\\jackal': 44, 'characters\\jackal\\jackal major': 1, 'characters\\marine\\marine': 22, 'characters\\marine_suicidal\\marine_suicidal': 1, 'characters\\monitor\\monitor': 2, 'characters\\sentinel\\sentinel': 4}
     # x50 (Jenkins' helmet camera) and cutscene_extraction are baked scenes: their camera, animation, recording and attach ops are no longer skipped in the level
     EXPECTED_SKIPS = {"ai_allegiance": 1, "cinematic_set_title": 2, "device_set_position": 1, "set": 2}   # 2026-10-30: the opening ride (insertion_pelican, seats, recordings 1 and 0), garbage_collect_now, unit_impervious, ai_disregard (players), the suicidal marine (NAMED_BIPEDS, ai_attach, current vitality) compile; left: the two chapter titles of test-flag scripts (play_flash / ffw_flash: $test_* never true), flicker_bridge's real_random_range position, two sets of an engine global, ai_allegiance
     # unit_get_health is gone (was 1): the call is a real CAMP_P_OBJ_HEALTH / CAMP_P_PLAYER_HEALTH predicate now (2026-10-29).
@@ -404,7 +404,7 @@ class RealC20Tests(_MapCase, unittest.TestCase):
     BSPS = ('c20_1', 'c20_2', 'c20_3', 'c20_4')
     STARTS = (0, 1, 2, 3)
     UNITS = {'characters\\flood_infection\\flood_infection': 396, 'characters\\floodcarrier\\floodcarrier': 178, 'characters\\floodcombat elite\\floodcombat elite': 127, 'characters\\floodcombat_human\\floodcombat_human': 114, 'characters\\monitor\\monitor': 4, 'characters\\sentinel\\sentinel': 35}
-    EXPECTED_SKIPS = {"damage_object": 10, "object_cannot_take_damage": 1}   # 2026-10-30: the opening and the ending are baked scenes: their cinematic ops are the movies'
+    EXPECTED_SKIPS = {"object_cannot_take_damage": 1}   # 2026-10-30: the opening and the ending are baked scenes: their cinematic ops are the movies'
 
     def test_easy_start_is_a_profile_the_equipment_event_names(self):
         """MAP_STARTS P2b. diff_control: (if (= easy (game_difficulty_get_real)) ... (player_add_equipment (player0) easy_start true)): OpenCE players.c:4593 deletes the unit's weapons and
@@ -468,7 +468,7 @@ class RealD40Tests(_MapCase, unittest.TestCase):
     BSPS = ('d40a', 'd40b', 'd40c', 'd40d', 'd40e', 'd40f', 'd40g', 'd40h', 'd40_terrain', 'd40_space')
     STARTS = (0, 1, 2, 3, 4, 5, 6, 7)
     UNITS = {'characters\\elite\\elite special': 24, 'characters\\flood_infection\\flood_infection': 614, 'characters\\floodcarrier\\floodcarrier': 26, 'characters\\floodcombat elite\\floodcombat elite': 101, 'characters\\floodcombat_human\\floodcombat_human': 82, 'characters\\grunt\\grunt specops': 57, 'characters\\hunter\\hunter': 8, 'characters\\monitor\\monitor': 1, 'characters\\monitor\\monitor_no_light': 1, 'characters\\sentinel\\sentinel': 77}
-    EXPECTED_SKIPS = {"breakable_surfaces_enable": 1, "breakable_surfaces_reset": 1, "custom_animation": 1, "damage_object": 10, 
+    EXPECTED_SKIPS = {"breakable_surfaces_enable": 1, "breakable_surfaces_reset": 1, "custom_animation": 1, "damage_object": 4, 
                       "object_destroy_all": 1, "object_set_ranged_attack_inhibited": 1, "object_teleport": 2, "recording_play": 2, "recording_time": 2,
                       "vehicle_hover": 1}   # 2026-10-30: the manifold detectors are damage targets (d40 DAMAGE_TARGETS: unit_get_health, can / cannot take damage) and the explosion effect_new calls compile; the trench Banshees' recording_play / recording_time compile (their paths are baked); the other drops are the baked d40 cutscenes (another lane)   # x70_finale is no skip: its call is the movie of the difficulty (CINEMATIC_SCENES)
 

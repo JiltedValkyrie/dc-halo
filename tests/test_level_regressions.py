@@ -138,7 +138,8 @@ int main(void) {
         source = (ROOT / "src/level.c").read_text(encoding="utf-8")
         body = self._function(source, "static void populate_actors(void) {")
         spawn = body.index("gameplay_spawn(")
-        link = body.index("gameplay_set_actor_variant_tag(&gameplay,slot,s->variant_tag)")
+        self.assertIn("vtag=spawn_variant_tag(s)", body)   # the squad's major upgrade picks the tag
+        link = body.index("gameplay_set_actor_variant_tag(&gameplay,slot,vtag)")
         health = body.index("scripted_actor_health(s,")
         self.assertLess(spawn, link)
         self.assertLess(link, health, "the scripted health is a fraction of the linked maximum")

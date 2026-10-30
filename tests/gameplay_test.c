@@ -3774,11 +3774,29 @@ static void grenade_ai(void) {
     CHECK(!thrown_elite, "an Elite never throws (stimulus never)");
 }
 
+/* damage.c :1765-1789: the melee jpt `lethal to the unsuspecting` kills a biped that looks away (a10's bin): the same blow on one that faces the player does not. */
+static void backstab(void) {
+    const wpn_melee_t *pm = weapon_melee(WPN_PISTOL);
+    if (!pm || pm->damage == WPN_NO_DAMAGE || !wpn_damage_at(pm->damage) || wpn_damage_at(pm->damage)->side_effect != WPN_SIDE_EFFECT_LETHAL_TO_THE_UNSUSPECTING) { puts("SKIP backstab: not a v5+ weapons.bin"); return; }
+    bind_weapon_tables();
+    const float at[3] = { 0.6f, 0, 0 };
+    float result[2];
+    for (int facing = 0; facing < 2; facing++) {   /* the player stands at the origin and strikes along +x: yaw 0 looks along +x (away), pi looks back at him */
+        gameplay_init(&game, 1, 41);
+        int s = gameplay_spawn(&game, 1, 1, 1, GP_ELITE, GP_COVENANT, at, facing ? 3.14159f : 0.0f);
+        const float before = game.actors[s].health + game.actors[s].shield;
+        gameplay_world_t w = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
+        gameplay_melee(&game, eye, direction, pm, 1.0f, &w);
+        result[facing] = game.actors[s].state == GP_DEAD ? before : before - game.actors[s].health - game.actors[s].shield;
+    }
+    CHECK(result[0] > result[1] + 10.0f, "a blow from behind kills outright, one from the front only hurts (%f vs %f)", result[0], result[1]);
+}
+
 int main(int argc, char **argv) {
     vitals(); shooting_and_persistence(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); powerups(); weapons_on_ground(); seat_aim_clip();
     death_and_ping_tests(); voice_events(); disregard(); blind(); seated(); melee_fan(); perf_fidelity(); body_impact_normal();
     flood_relations(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
-    if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_ai(); grenade_given_back(); projectile_water(); grenade_power(); projectiles_a10(); projectiles_bolts(); hitscan_defs(); body_impact_projectile(); impact_sounds(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10(); }
+    if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_ai(); backstab(); grenade_given_back(); projectile_water(); grenade_power(); projectiles_a10(); projectiles_bolts(); hitscan_defs(); body_impact_projectile(); impact_sounds(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10(); }
     else puts("SKIP projectile tests: no a10 weapons.bin given");
     if (argc > 2 && weapon_defs_load_file(argv[2]) == 0) { projectiles_c40(); seated_gunner(); voice_scream(); headshots_c40(); flood_c40(); flood_permutation(); flood_pops(); flood_contact_strikes(); ping_vs_swing(); needle_parent_death(); }
     else puts("SKIP c40 projectile tests: no c40 weapons.bin given");

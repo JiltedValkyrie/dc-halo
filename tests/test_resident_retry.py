@@ -38,7 +38,10 @@ class ResidentRetryTests(unittest.TestCase):
         sites = re.findall(r"[^\n]*paused=5;break;[^\n]*", view)
         ff = [site for site in sites if "if(ff.retry)" in site]   # FIREFIGHT's RETRY is a fresh run (level_resident_ok needs campaign_mode): no revert
         self.assertEqual(len(ff), 1)
-        sites = [site for site in sites if site not in ff]
+        restart = [site for site in sites if "action==14" in site]   # RESTART LEVEL: checkpoint dropped on purpose, the full status 5 map reset (main_reset_map)
+        self.assertEqual(len(restart), 1)
+        self.assertIn("checkpoint_valid=0;", restart[0])
+        sites = [site for site in sites if site not in ff and site not in restart]
         self.assertEqual(len(sites), 3, "skip, pause menu retry and death timer")
         for site in sites:
             self.assertIn("if(level_resident_ok(video)) goto resident_revert;paused=5;break;", site)
