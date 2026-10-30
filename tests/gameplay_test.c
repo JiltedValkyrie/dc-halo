@@ -104,6 +104,10 @@ static void shooting_and_persistence(void) {
     game.friendly_fire = 1;
     gameplay_hitscan(&game, eye, direction, 50, 50, &w);
     CHECK(game.actors[ally].health == 50, "friendly fire configurable");
+    game.friendly_fire = 0; game.friendly_damage = 1; game.actors[ally].health = 100;
+    gameplay_hitscan(&game, eye, direction, 50, 50, &w);
+    CHECK(game.actors[ally].health < 100, "friendly damage (the campaign, game_engine_friendly_damage ALL) hurts the ally");
+    game.friendly_damage = 0;
 }
 
 static void body_vitality(void) {
@@ -313,7 +317,11 @@ static void powerups(void) {
     ticks(40, NULL);
     CHECK(game.player.shield > 299.0f && !game.player.over_charging, "300 %% reached, the over charge ends (%f)", game.player.shield);
     ticks(300, NULL);
-    CHECK(game.player.shield > 270.0f && game.player.shield < 280.0f, "then it decays 0.0741 a tick (%f)", game.player.shield);
+    CHECK(game.player.shield > 299.0f, "the campaign over shield does not decay (damage.c :2056, a game engine only) (%f)", game.player.shield);
+    gameplay_set_overshield_decay(1);
+    ticks(300, NULL);
+    CHECK(game.player.shield > 270.0f && game.player.shield < 280.0f, "FIREFIGHT / OUTPOST keep the decay, 0.0741 a tick (%f)", game.player.shield);
+    gameplay_set_overshield_decay(0);
     gameplay_spawn_pickup(&game, 6, 1, GP_PICKUP_SHIELD, 1, player);
     CHECK(!gameplay_collect(&game, player, 100, &got, NULL), "a second over shield above 100 %% is refused (object_double_charge_shield)");
     gameplay_damage_player(&game, 50.0f, NULL);
@@ -3721,11 +3729,56 @@ static void needle_parent_death(void) {
     CHECK(!p_heard(super), "no super detonation sound: the parent is gone (%u)", (unsigned)super);
 }
 
+/* AI grenades (OpenCE ai/actions.c :3258-3352, actor_combat.c :805-999; the variant numbers come from weapons.bin v13): a marine whose target has 3 enemies about it throws a frag; an Elite never throws. a10's bin. */
+static int grenade_projectiles_of(unsigned def) {
+    int n = 0;
+    for (int i = 0; i < GP_MAX_PROJECTILES; i++) n += game.projectiles[i].active && game.projectiles[i].def == def;
+    return n;
+}
+static void grenade_ai(void) {
+    const uint32_t MARINE = 2408, ELITE = 2412;   /* a10: marine_armored assault rifle, elite minor plasma rifle */
+    int mi = gameplay_variant_index(MARINE), ei = gameplay_variant_index(ELITE);
+    const wpn_ai_fire_t *mf = mi >= 0 ? wpn_ai_fire_at((unsigned)mi) : NULL, *ef = ei >= 0 ? wpn_ai_fire_at((unsigned)ei) : NULL;
+    if (!mf || !ef || mf->grenade_stimulus != 1.0f || mf->grenade_velocity <= 0.0f) { puts("SKIP grenade AI tests: not a10's v13 weapons.bin"); return; }
+    CHECK((fabsf(mf->grenade_min_enemies - 3.0f) < 1e-3f) && (fabsf(mf->grenade_enemy_radius - 3.5f) < 1e-3f) && (fabsf(mf->grenade_range_lo - 3.0f) < 1e-3f) && (fabsf(mf->grenade_range_hi - 14.0f) < 1e-3f) &&
+          (fabsf(mf->grenade_collateral_radius - 5.0f) < 1e-3f) && (fabsf(mf->grenade_velocity - 0.2333333f) < 1e-3f), "the marine's grenade numbers are the actv's");
+    CHECK(ef->grenade_stimulus == 0.0f, "an Elite's stimulus is never");
+    bind_weapon_tables();
+    const unsigned frag = weapon_grenade(0)->projectile_def;
+    int thrown_marine = 0, thrown_elite = 0;
+    for (int variant = 0; variant < 2; variant++) {
+        gameplay_init(&game, 1, 31 + (unsigned)variant);
+        float at[3] = { 0, 0, 0 };
+        int s = gameplay_spawn(&game, 90, 1, 400, variant ? GP_ELITE : GP_MARINE, variant ? GP_COVENANT : GP_HUMAN, at, 0.0f);
+        const uint32_t tag = variant ? ELITE : MARINE;
+        gameplay_set_actor_variant_tag(&game, s, tag);
+        game.actors[s].variant_tag = tag;
+        game.actors[s].grenade_type = 0; game.actors[s].grenades = 2;
+        game.actors[s].cooldown = 1000;
+        float p[3] = { 9.0f, 0, 0 };
+        for (int k = 0; k < 3; k++) {   /* three Covenant grunts bunched at 9 wu: the marine's enemies (or, for the Elite, the player's allies he would not throw at) */
+            float q[3] = { p[0] + 0.6f * (float)k, 0.3f * (float)k, 0 };
+            int e = gameplay_spawn(&game, 91 + (unsigned)k, 1, 400, GP_GRUNT, variant ? GP_HUMAN : GP_COVENANT, q, 3.14159f);
+            if (e >= 0) game.actors[e].cooldown = 1000;
+        }
+        fixture_t f = {0}; gameplay_world_t w = world(&f);
+        int saw = 0;
+        for (int t = 0; t < 900; t++) {
+            ticks(1, &w);
+            if (grenade_projectiles_of(frag)) saw = 1;
+        }
+        if (variant) thrown_elite = saw; else thrown_marine = saw;
+    }
+    printf("grenade AI: marine threw %d, elite threw %d\n", thrown_marine, thrown_elite);
+    CHECK(thrown_marine, "a marine with three enemies bunched at 9 wu throws a frag within 30 s");
+    CHECK(!thrown_elite, "an Elite never throws (stimulus never)");
+}
+
 int main(int argc, char **argv) {
     vitals(); shooting_and_persistence(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); powerups(); weapons_on_ground(); seat_aim_clip();
     death_and_ping_tests(); voice_events(); disregard(); blind(); seated(); melee_fan(); perf_fidelity(); body_impact_normal();
     flood_relations(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
-    if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_given_back(); projectile_water(); grenade_power(); projectiles_a10(); projectiles_bolts(); hitscan_defs(); body_impact_projectile(); impact_sounds(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10(); }
+    if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_ai(); grenade_given_back(); projectile_water(); grenade_power(); projectiles_a10(); projectiles_bolts(); hitscan_defs(); body_impact_projectile(); impact_sounds(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10(); }
     else puts("SKIP projectile tests: no a10 weapons.bin given");
     if (argc > 2 && weapon_defs_load_file(argv[2]) == 0) { projectiles_c40(); seated_gunner(); voice_scream(); headshots_c40(); flood_c40(); flood_permutation(); flood_pops(); flood_contact_strikes(); ping_vs_swing(); needle_parent_death(); }
     else puts("SKIP c40 projectile tests: no c40 weapons.bin given");

@@ -108,6 +108,9 @@ int corpse_step(corpse_pool_t *p, uint32_t tick, corpse_motion_fn fn, void *user
 /* Drops every body of this model tag (the BSP that owned the model is going away). Returns how many. The player body goes too. */
 int corpse_remove_model(corpse_pool_t *p, uint32_t model_tag);
 void corpse_remove(corpse_pool_t *p, int slot);
+/* hs garbage_collect_now (objects.c object_globals->force_garbage_collection): every body that is not placed dead (_object_cannot_be_garbage_bit), not the player's and not rendered within the
+ * last CORPSE_SEEN_FRAMES frames goes at once. -> how many. */
+int corpse_collect(corpse_pool_t *p, uint32_t frame);
 
 /* Eviction fade (the user's ruling 2026-10-29: a body pushed out of a full pool fades, it does not pop). A kill needs a slot at once, so the fade must
  * start BEFORE the pool is full: when fewer than `free_min` actor slots are free, the oldest actor bodies that are not fading yet and not exempt (a placed

@@ -35,7 +35,7 @@ class Pins(unittest.TestCase):
         self.assertIn("fhit_t hits;", level)
         self.assertIn("fhit_add(&ff.hits, gameplay.player.hit_source, gameplay.player_pos)", level)
         self.assertIn("fhit_tick(&ff.hits, dt);", level)
-        self.assertIn("if (!firefight_mode) hud_game_hit(", level)   # never two sets of arrows
+        self.assertIn("if (!firefight_mode && !gameplay.player.hit_ownerless) hud_game_hit(", level)   # never two sets of arrows
         hud = re.search(r"static void firefight_hud\(void\) \{\n(.*?)\n\}\n", level, re.S).group(1)
         self.assertLess(hud.index("if (ff.report_on) {"), hud.index("firefight_hits_draw();"))
         self.assertLess(hud.index("firefight_hits_draw();"), hud.index("firefight_tags_draw();"))

@@ -1405,7 +1405,7 @@ static void test_vehicle_events_are_validated(void) {
         { 0x80010001u, CAMP_VEH_GO_TO|12u<<8, 131072.0f + 6.0f, 0 },                                         /* nothing above the override bit */
         { CAMP_AI_NAMED | 13u, CAMP_VEH_GO_TO|12u<<8, 6.0f, 0 }, { CAMPAIGN_NONE, CAMP_VEH_GO_TO|12u<<8, 6.0f, 0 },   /* a go_to reference is an encounter, platoon or squad */
         { CAMP_AI_NAMED | 13u, CAMP_VEH_ENTER|12u<<8, (float)(campaign_label_hash("w-gunner")|1u<<16), 1 },   /* a named biped (the gunner) boards by name */
-        { 24, CAMP_VEH_CAMERA|12u<<8, 0.0f, 1 }, { 65536, CAMP_VEH_CAMERA|12u<<8, 0.0f, 0 }, { 24, CAMP_VEH_CAMERA|12u<<8, 30.0f, 0 },   /* P-C5 camera_set_relative: a camera point, a jump with no transition */
+        { 24, CAMP_VEH_CAMERA|12u<<8, 0.0f, 1 }, { 65536, CAMP_VEH_CAMERA|12u<<8, 0.0f, 0 }, { 24, CAMP_VEH_CAMERA|12u<<8, 30.0f, 1 }, { 24, CAMP_VEH_CAMERA|12u<<8, -1.0f, 0 }, { 24, CAMP_VEH_CAMERA|12u<<8, 40000.0f, 0 },   /* P-C5 camera_set_relative: a camera point, a jump or a transition of ticks (2026-10-30), a negative or too long one no transition */
         { 0x80010001u, CAMP_VEH_LOAD_SQUAD|12u<<8, 510.0f, 1 }, { 0x80010001u, CAMP_VEH_LOAD_SQUAD|12u<<8, 0.0f, 0 },        /* P-C3: a squad into the seats of a mask (bits 1..8) */
         { 0x80010001u, CAMP_VEH_LOAD_SQUAD|12u<<8, 65536.0f, 0 }, { 0, CAMP_VEH_UNLOAD|12u<<8, 510.0f, 1 },                  /* the mask has 16 bits and at least one */
         { 0, CAMP_VEH_UNLOAD|12u<<8, 0.0f, 0 }, { 1, CAMP_VEH_UNLOAD|12u<<8, 510.0f, 0 },                                    /* unload has no unit argument */

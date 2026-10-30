@@ -59,15 +59,18 @@ NAMED_BIPEDS = {
 GAME_LOST = True
 # 2026-10-30 hs custom_animation (units.c unit_start_user_animation): the jailed marines sit in their cells (a50cellsit, the celebrate clips when they are freed) and Captain Keyes sits
 # (a50keyessit). The clips are in level specific antr tags (cinematics, animations, ... a50): convert_anims.py bakes them as one extra DCN2 per base graph (CUSTOM_CLIP_SOURCES, CUSTOM_KEY)
-# and src/level.c appends them to the graph; CUSTOM_CLIPS is the name table of campaign/customanim.bin that the CAMP_ANIM events index. NOT done: the area 5 energy lift (the hunters'
-# a50energylift has no usable data in the retail antr; the lift marines and chief_lift are no actors of the port).
-CUSTOM_CLIPS = ("A50CellSit", "A50CellCelebrate01", "A50CellCelebrate02", "A50KeyesSit")
+# and src/level.c appends them to the graph; CUSTOM_CLIPS is the name table of campaign/customanim.bin that the CAMP_ANIM events index. The hunters' a50energylift is a compressed clip
+# (convert_anims.py decodes it). NOT done: the lift marines and chief_lift of mission_area5 (no actors in the port).
+CUSTOM_CLIPS = ("A50CellSit", "A50CellCelebrate01", "A50CellCelebrate02", "A50KeyesSit", "A50energylift")
 CUSTOM_CLIP_SOURCES = {
     "characters\\marine\\marine": ("cinematics\\animations\\marines\\level_specific\\a50\\a50", ("A50CellSit", "A50CellCelebrate01", "A50CellCelebrate02")),
     "characters\\captain\\captain": ("cinematics\\animations\\captain\\level_specific\\a50\\a50", ("A50KeyesSit",)),
+    "characters\\hunter\\hunter": ("cinematics\\animations\\hunter\\level_specific\\a50\\a50", ("A50energylift",)),
 }
 # object_set_permutation (objects.c object_permute_region): the prison cell doors switch to the "door_off-100" permutation of their shield region when they power down
 PERMUTATIONS = (("", "door_off-100"),)
+SOUND_CLASS_ARGS = ("vehicle", "vehicle_engine")   # sound_class_set_gain strings the scripts pass (sound/sound_classes.c: every class whose name contains the string)
+UNIT_SEAT_NOTES = {f"lift_marine_{k}": ("alert", "the area 5 lift marines are scenery-like bipeds the port has no actors for (no unit to pose)") for k in range(1, 7)}   # unit_set_seat "alert"
 FLAGS = 0
 MOVIES = ()
 # The in-level cutscene of a50 that is still skipped (OpenCE plays it with camera_set, custom_animation and recorded unit control, none of which the VM has).
@@ -79,12 +82,17 @@ SKIPPED_STATICS = {
 # SKIPPABLE_BODIES compiles the window, the save and the revert test, and START in the scene reverts to that save (level.c CAMP_MOVIE, as main_skip_cinematic; the same window as c10).
 # After a revert the body is not run. The campaign VM runs after the movie the statements the gameplay after the scene keeps (option vm: the BSP switch to 2 and the players' teleports;
 # the scene's cameras, cast and sounds are the movie's).
-SKIPPABLE_BODIES = ("cutscene_extraction", "cutscene_rescue")
+SKIPPABLE_BODIES = ("cutscene_extraction", "cutscene_rescue", "cutscene_energy_lift")
 # The rescue of Keyes (2026-10-30, was a skipped static): mission_prison runs `(if (cinematic_skip_start) (cutscene_rescue))` then ini_post_rescue; the scene switches to BSP 3.
 # A baked skippable scene; the VM keeps the objects the script creates or destroys (Keyes and the marines go on in the gameplay), the BSP switch and the players' teleports.
 CINEMATIC_SCENES = (("extraction", "cutscene_extraction", {"bsp": 2, "skippable": True, "movie_at": "cinematic_start", "vm": ("switch_bsp", "object_teleport")}),
                     ("rescue", "cutscene_rescue", {"bsp": 3, "skippable": True, "movie_at": "cinematic_start",
-                                                   "vm": ("switch_bsp", "object_teleport", "object_create_anew", "object_destroy")}))   # the _containing forms are not compiled on a50
+                                                   "vm": ("switch_bsp", "object_teleport", "object_create_anew", "object_destroy")}),   # the _containing forms are not compiled on a50
+                    # The area 5 energy lift (2026-10-30, was compiled as written with 8 custom animations and 3 relative cameras skipped): mission_area5 runs `(if (cinematic_skip_start)
+                    # (cutscene_energy_lift))` after the gravity pad trigger, then switch_bsp 1 and the players' teleports. The scene is the Chief and six marines riding the lift (their
+                    # a50energylift clips, the camera shots); the VM keeps what the gameplay needs of the body: the allegiances, the erase of every AI, the players' teleports.
+                    ("energy_lift", "cutscene_energy_lift", {"skippable": True, "movie_at": "cinematic_start",
+                                                             "vm": ("ai_allegiance", "ai_erase_all", "volume_teleport_players_not_inside", "object_teleport")}))
 # game_lost_script (woken by mission_prison) is `(sleep_until (<= (unit_get_health captain_keyes) 0))` then the lost sequence (conversation, letterbox, input off, camera): it is
 # CAPTAIN KEYES's health, not the player's (the compiled argument is object name index 49, captain_keyes, one of NAMED_BIPEDS above -- an earlier note here wrongly assumed
 # `(unit (list_get (players) 0))`). OpenCE: hs/hs.c:7333 unit_get_health_definition -> units/unit_scripting_commands.c:171 unit_scripting_get_health (the body vitality fraction
@@ -105,7 +113,7 @@ SCOPE = "Dreamcast gameplay adaptation of a50 through the generic compiler (brin
 LIMITATIONS = [
     "Unsupported operations are skipped and listed under `skipped`; a skipped predicate takes the proceed value of its call site (spec D1)",
     "Bring-up (work item J1): the Pelican and the c_dropship are simulated (kinematic, baked recordings); the gun turrets (43 ai_go_to_vehicle calls) and the Wraith have no runtime support, so their script ops are skipped and logged",
-    "cutscene_rescue and cutscene_extraction are baked scenes (CINEMATIC_SCENES); cutscene_insertion and cutscene_energy_lift compile as written",
+    "cutscene_rescue and cutscene_extraction are baked scenes (CINEMATIC_SCENES); cutscene_insertion compiles as written",
 ]
 
 

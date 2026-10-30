@@ -546,19 +546,19 @@ static int validate(campaign_t *c) {
             if (in->op==CAMP_OP_BRANCH && (in->c<t->start || in->c>=t->start+t->count)) return 0;
             if (in->op==CAMP_OP_JUMP && (in->a<t->start || in->a>=t->start+t->count)) return 0;
             if (in->op==CAMP_OP_EVENT) {
-                if (in->a>CAMP_PERM) return 0;
+                if (in->a>CAMP_GC) return 0;
                 if (in->a==CAMP_HUD_TIMER && (in->c>CAMP_TIMER_PAUSE || ((in->c==CAMP_TIMER_SET || in->c==CAMP_TIMER_WARNING) && in->b+1u>=c->global_count) ||
                                               ((in->c==CAMP_TIMER_SHOW || in->c==CAMP_TIMER_PAUSE) && in->value!=0.0f && in->value!=1.0f))) return 0;
                 if (in->a==CAMP_ALLEGIANCE && (in->b>=CAMPAIGN_GAME_TEAMS || in->c>=CAMPAIGN_GAME_TEAMS || (in->value!=0.0f && in->value!=1.0f))) return 0;   /* two game teams, create or remove */
                 if (in->a==CAMP_WAKE && (in->b>=c->track_count || in->c>1)) return 0;   /* aux 1: park */
                 if (in->a==CAMP_BSP && in->b>=CAMPAIGN_MAX_BSPS) return 0;   /* a script's switch_bsp */
-                if (in->a==CAMP_PLAYER && (in->c>CAMP_PLAYER_SUSPENDED || (in->c==CAMP_PLAYER_SUSPENDED && in->b>1) || (in->c==CAMP_PLAYER_FACING && in->b>=c->point_count) || ((in->c==CAMP_PLAYER_HUD_SHOW || in->c==CAMP_PLAYER_HUD_BLINK) && in->b>CAMP_HUD_MOTION) ||
+                if (in->a==CAMP_PLAYER && (in->c>CAMP_PLAYER_GRENADES || ((in->c==CAMP_PLAYER_SUSPENDED || in->c==CAMP_PLAYER_IGNORED || in->c==CAMP_PLAYER_GRENADES) && in->b>1) || (in->c==CAMP_PLAYER_FACING && in->b>=c->point_count) || ((in->c==CAMP_PLAYER_HUD_SHOW || in->c==CAMP_PLAYER_HUD_BLINK) && in->b>CAMP_HUD_MOTION) ||
                                            !(in->value>=0.0f) || in->value>65535.0f)) return 0;
                 if (in->a==CAMP_CAMERA && (in->c>CAMP_CAMERA_NEAR_CLIP || (in->c==CAMP_CAMERA_SKIP && in->b>1) || (in->c==CAMP_CAMERA_NEAR_CLIP && !(in->value>=0.0f && in->value<1.0f)))) return 0;
                 if (in->a==CAMP_SHAKE && (in->c>1 || in->b+2u>=c->global_count)) return 0;
                 if (in->a==CAMP_SCREEN && (in->c>CAMP_SCREEN_FLASH || (in->c!=CAMP_SCREEN_FLASH && in->b>65535u) || (in->c==CAMP_SCREEN_TITLE && in->value>=8192.0f) || in->value<0.0f || in->value>16777215.0f)) return 0;
                 if (in->a==CAMP_CONVERSATION && (in->b>=CAMPAIGN_MAX_CONVERSATIONS || in->c>1)) return 0;
-                if (in->a==CAMP_AI && (!(in->value>=0.0f) || in->value>=32.0f)) return 0;
+                if (in->a==CAMP_AI && (!(in->value>=0.0f) || in->value>=33.0f)) return 0;
                 if (in->a==CAMP_AI && (in->value==(float)CAMP_AI_OP_LAND || in->value==(float)CAMP_AI_OP_TELEPORT) && (in->value==(float)CAMP_AI_OP_TELEPORT ? (in->c&0xffffu) : in->c)>=c->point_count) return 0;   /* the landing / teleport flag must exist (a teleport's high 16 bits are the unit index + 1, ai_teleport) */
                 if (in->a==CAMP_OBJECT && (in->b>=CAMPAIGN_MAX_OBJECTS || in->c>CAMP_OBJECT_DESTROY)) return 0;
                 if (in->a==CAMP_CHOREO && (in->b>=CAMPAIGN_MAX_OBJECTS || in->c>CAMP_CHOREO_PLAYER_ENTER)) return 0;
@@ -585,7 +585,7 @@ static int validate(campaign_t *c) {
                     if (op==CAMP_VEH_LOAD_MAGIC && (in->b!=CAMP_VEH_UNIT_PLAYER || in->value>=65536.0f)) return 0;   /* only the player is loaded by this op (the squads: LOAD_SQUAD) */
                     if ((op==CAMP_VEH_LOAD_SQUAD || op==CAMP_VEH_UNLOAD) && (in->value<1.0f || in->value>=65536.0f)) return 0;   /* a seat mask: 16 seats, at least one */
                     if (op==CAMP_VEH_UNLOAD && in->b!=0) return 0;
-                    if (op==CAMP_VEH_CAMERA && (in->b>=65536u || in->value!=0.0f)) return 0;   /* P-C5: a camera point of the cameras file, a jump (no transition) */
+                    if (op==CAMP_VEH_CAMERA && (in->b>=65536u || !(in->value>=0.0f) || in->value>32767.0f)) return 0;   /* a camera point of the cameras file; value = the transition's ticks (0: a jump) */
                 }
                 if (in->a==CAMP_CHECKPOINT && in->c>3) return 0;
                 if (in->a==CAMP_EQUIPMENT && (in->c>1 || in->b>=8u)) return 0;   /* P2b: aux 1 = reset_equipment, arg a starting profile index (START_PROFILES_MAX 8 in level.c) */
@@ -595,8 +595,8 @@ static int validate(campaign_t *c) {
                 if ((((in->a==CAMP_NAV_ON || in->a==CAMP_NAV_OFF) && !(in->b&CAMP_NAV_OBJECT)) || in->a==CAMP_EFFECT) && in->b>=c->point_count) return 0;
                 if (in->a==CAMP_TELEPORT && in->b>=c->point_count) return 0;
                 if (in->a==CAMP_MOVIE && in->b>=8) return 0;   /* the scene index of the map's cinematics.bin: below cinematic.h CINEMATIC_MAX_SCENES */
-                if (in->a==CAMP_DOOR && (in->b>=CAMPAIGN_MAX_OBJECTS || in->c>CAMP_DOOR_GROUP_IMMEDIATE || in->value<0 || in->value>1)) return 0;
-                if (in->a==CAMP_DOOR && (in->c==CAMP_DOOR_GROUP || in->c==CAMP_DOOR_GROUP_IMMEDIATE) && in->b>=c->group_count) return 0;
+                if (in->a==CAMP_DOOR && (in->b>=CAMPAIGN_MAX_OBJECTS || in->c>CAMP_DOOR_ONCE_MORE || in->value<0 || in->value>1)) return 0;
+                if (in->a==CAMP_DOOR && (in->c==CAMP_DOOR_GROUP || in->c==CAMP_DOOR_GROUP_IMMEDIATE || in->c==CAMP_DOOR_ONCE_MORE) && in->b>=c->group_count) return 0;
             }
         }
         if (c->instructions[t->start+t->count-1].op!=CAMP_OP_END) return 0;

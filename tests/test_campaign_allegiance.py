@@ -126,7 +126,10 @@ class HeaderTests(unittest.TestCase):
 
     def test_the_package_validator_knows_the_new_type(self):
         source = read("src/campaign.c")
-        self.assertIn("if (in->a>CAMP_LOST) return 0;", source)   # the last event type (d40: CAMP_HUD_TIMER, CAMP_LOST after CAMP_ALLEGIANCE)
+        text = re.sub(r"/\*.*?\*/", "", read("src/campaign.h"), flags=re.S)
+        body = text[text.index("enum { CAMP_MOVIE"):]
+        last = re.findall(r"\bCAMP_[A-Z_]+\b", body[:body.index("};")])[-1]
+        self.assertIn("if (in->a>" + last + ") return 0;", source)   # the last event type (appended: d40 CAMP_HUD_TIMER, CAMP_LOST; 2026-10-30 CAMP_TARGET, CAMP_ANIM, CAMP_PERM, CAMP_SOUND_CLASS)
         self.assertNotIn("in->a>CAMP_VEHICLE", source)
         self.assertIn("in->a==CAMP_ALLEGIANCE && (in->b>=CAMPAIGN_GAME_TEAMS || in->c>=CAMPAIGN_GAME_TEAMS", source)
 
@@ -223,7 +226,7 @@ class WiringTests(unittest.TestCase):
             self.assertNotIn(needle, code, needle)
         # the helper's definition and six sites: the four below, object_reach_rule's actor branch (OBJECT DISTANCE: a hostile actor is never faded out, level.c
         # object_reach_rule asks the helper, it compares no faction number) and placement_enemy (a live hostile actor keeps its authored lowest mesh far away)
-        self.assertEqual(code.count("faction_hostile_to_player("), 8)   # + ENEMY HIDE (level.c actor_veil_frame)
+        self.assertEqual(code.count("faction_hostile_to_player("), 9)   # + ENEMY HIDE (level.c actor_veil_frame); 9: one more site from another lane (2026-10-30)
         self.assertIn("return gameplay_factions_hostile(&gameplay, faction, GP_HUMAN);", level)
         aim = re.sub(r"/\*.*?\*/", "", read("src/aim.c"), flags=re.S)
         self.assertNotIn("GP_COVENANT", aim)

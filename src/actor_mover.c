@@ -20,9 +20,9 @@
  *     offset within two radii and a floor can be thicker), before its first step. Without it gravity never ends. The player's placement repair is biped_fix_position's whole fudge vector
  *     loop (pill_repair, K2-C4).
  *   - The stateless probe (steering) stops at an airborne step that does not land within AMOVE_PROBE_DROP and is bounded to AMOVE_PROBE_MAX_STEPS steps (CPU).
- *   - The PLAYER (amove_player_step, K2) keeps the port's velocity model instead of bipeds.c:3775-3864's speeds and accelerations (the user has not ruled on 2.25 wu/s and
- *     0.32 / 30): instant velocity on the ground and in the air, gravity 3.2, a jump of 1.4 wu/s, its own crouch blend; one mover call per rendered frame of `dt` seconds (the
- *     displacement is velocity * dt and the gravity g * dt^2: the per-call gravity of bipmove.c is corrected by pre-adding the difference). Everything physical is OpenCE's:
+ *   - The PLAYER (amove_player_step, K2): since 2026-10-30 level.c feeds the mover OpenCE's velocity model from the tags (src/player_motion.h: bipeds.c:3775-3864 speeds, acceleration, the sneak
+ *     blend, the jump velocity, the landing freeze). One mover call per rendered frame of `dt` seconds (the displacement is velocity * dt and the gravity g * dt^2: the per-call gravity of
+ *     bipmove.c is corrected by pre-adding the difference). Not modelled: the stun penalty (body_stun), movement_penalty. Everything physical is OpenCE's:
  *     the pill (:664), collision_move_pill (:2633), the support rule (:2842), the uphill / downhill speed scales. docs/PERF_NOTES.md "K2" lists every remaining difference.
  */
 #include <math.h>
@@ -399,6 +399,12 @@ int amove_probe(const amove_body_t *who, float pos[3], const float delta[3]) { r
 
 /* ---- the player ---- */
 
+/* matg player_information and the player biped's kind row (jump velocity, crouch transition) of the loaded .dcm: 1 when the mover is on, else 0 and `out` / `kind` untouched. */
+int amove_player_tags(bipmove_player_info_t *out, bipmove_kind_t *kind) {
+    if (!M.on || !M.bsp || bipmove_player_info(M.bsp, out)) return 0;
+    *kind = M.player;
+    return 1;
+}
 float amove_player_radius(void) { return M.on ? M.player.collision_radius : 0.2f; }
 float amove_player_height(float crouch) {
     const bipmove_kind_t *k = &M.player;

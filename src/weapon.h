@@ -3,7 +3,7 @@
  * weapons.bin version 4 also carries the data the difficulty, AI fire and damage model reads (wpn_difficulty, wpn_ai_fire_t,
  * wpn_damage_def_t material modifiers, wpn_body_t collision bodies): the readers are at the end of this file; all of it is the
  * tags' numbers, resolved at export time. Version 6 adds the vehicle weapons, their mounts and the charge / super detonation sounds.
- * Version 11 (the current one) adds the spatter blocks (wpn_spatter_t, the blood of each impact effect, wpn_projectile_spatter). A version 10
+ * Version 12 (the current one) adds the damage record's stun, camo and acceleration floats (164 B); version 11 adds the spatter blocks (wpn_spatter_t, the blood of each impact effect, wpn_projectile_spatter). A version 10
  * file still loads, without spatter; any other version is refused (weapon_defs_load).
  * OpenCE: items/weapons.c weapon_update :3016, weapon_trigger_begin_firing :2864, weapon_trigger_fire :2591,
  * weapon_trigger_can_fire_again :1935, weapon_magazine_start_reload :1713. */
@@ -283,6 +283,8 @@ typedef struct {
     float melee_range, melee_abort_range, berserk_melee_range, berserk_melee_abort_range;
     float melee_attack_delay;            /* the actor definition's `melee attack delay` (actions.c:2297) */
     float grenade_chance, grenade_check_time, encounter_grenade_timeout;
+    float grenade_stimulus, grenade_trajectory, grenade_min_enemies, grenade_enemy_radius;   /* v13: the variant's own grenade decision (actions.c :2062-3380): stimulus 0 never / 1 visible target / 2 seek cover */
+    float grenade_velocity, grenade_range_lo, grenade_range_hi, grenade_collateral_radius;   /* velocity in wu a tick (actv `grenade velocity`), the throw range, the radius that must hold no non-enemy and no squad mate */
     uint8_t defense;                     /* v7: the actr's wpn_defense_t row (wpn_defense_of), WPN_NO_DEFENSE none; was a reserved u32 */
     uint8_t berserk_amount_pm;           /* H2: actr `berserk damage amount` (berserk.damage_berserk_amount, actions.c:1291) in thousandths */
     uint8_t berserk_range_lo_dwu, berserk_range_hi_dwu;   /* H2: the firing actv's `berserk firing ranges` (action_charge.c:473-476) in tenths of a world unit */
@@ -355,6 +357,7 @@ typedef struct {
     uint32_t flags;                          /* damage flags (WPN_DAMAGE_CAN_CAUSE_HEADSHOTS ...) */
     float material_modifier[WPN_MAT_COUNT];
     float vehicle_passthrough_penalty;       /* v6: jpt! `damage vehicle passthrough penalty` (damage.c:1597: a rider takes (1 - penalty) x the vehicle's rider damage fraction) */
+    float camo_damage, stun, maximum_stun, stun_time, instantaneous_acceleration;   /* v12: jpt! `active camouflage damage` (units.c :7052), `damage stun` / `maximum stun` / `stun time` seconds (units.c :7231-7290), `instantaneous acceleration` (damage.c :1040-1110) */
 } wpn_damage_def_t;
 
 /* The player's melee of one weapon (weapons.bin v5, tools/assets/export_weapons.py): the `player melee damage` / `player melee response`

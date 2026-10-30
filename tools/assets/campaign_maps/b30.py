@@ -48,6 +48,8 @@ SEAT_LABELS = {"warthog": ("W-driver", "W-passenger", "W-gunner"),
                "pelican": ("P-driver", "P-riderLF", "P-riderLM", "P-riderLB", "P-riderRF", "P-riderRM", "P-riderRB", "cargo", "P-riderRB01", "P-riderRB02", "P-riderLB02", "P-riderLB01"),
                "c_dropship": ("c_dropship driver", "CD-passengerL01", "CD-passengerL02", "CD-passengerL03", "CD-passengerL04", "CD-passengerR01", "CD-passengerR02", "CD-passengerR03",
                               "CD-passengerR04", "gunseat", "cargo_ghost01", "cargo_ghost02", "cargo_ghost03", "cargo_wraith")}
+SOUND_CLASS_ARGS = ("vehicle",)   # sound_class_set_gain strings the scripts pass (sound/sound_classes.c: every class whose name contains the string)
+UNIT_SEAT_NOTES = {"chief": ("alert", "a cutscene biped of cutscene_extraction_exit (a baked scene): its seat is the movie's, not an actor's")}   # unit_set_seat "alert"
 FLAGS = 0
 MOVIES = ()
 # b30 has no dialogue stream built (as a50, work item J2a): its ai_conversation lines are timed from the snd! source length (convert_campaign.py silent_conversation_durations),

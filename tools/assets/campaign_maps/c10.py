@@ -11,8 +11,12 @@ PRUNE_UNUSED_GLOBALS = True
 # 2026-10-29 (lead order: every vehicle): the five covenant gun turrets (turret_1, turret_2 and three unnamed, all placed from the start) are simulated as on a50 (fixed, J2b). The Pelican
 # (insertion_pelican, x50_pelican_1) only flies in the baked cutscenes and stays unsimulated.
 VEHICLES = True
-SIMULATED_VEHICLES = ("c gun turret",)
-SEAT_LABELS = {"c gun turret": ("GT-gunner",)}
+SIMULATED_VEHICLES = ("c gun turret", "pelican")   # 2026-10-30: insertion_pelican carries the players through the opening ride (`insertion`: seats p-riderlf / p-riderrf, recordings 1 and 0)
+SEAT_LABELS = {"c gun turret": ("GT-gunner",),
+               "pelican": ("P-driver", "P-riderLF", "P-riderLM", "P-riderLB", "P-riderRF", "P-riderRM", "P-riderRB", "cargo", "P-riderRB01", "P-riderRB02", "P-riderLB02", "P-riderLB01")}
+VEHICLE_PATH_OBJECTS = ("insertion_pelican",)
+# 2026-10-30: ini_crazy_marine creates marine_suicidal and ai_attach's it to int_b_crazy_marine / crazy_marine, a squad with no starting location: the placement is that squad's spawn row (NAMED_BIPEDS)
+NAMED_BIPEDS = {"marine_suicidal": ("int_b_crazy_marine", "crazy_marine")}
 FLAGS = 0
 PLACED_DEAD_OBJECTS = True   # MAP_STARTS P5a: the 69 scenario bipeds placed dead (25 in swamp A) are bodies (campaign/bodies.bin, src/level.c placed_bodies_*), as a30
 # OpenCE encounters.c:2158 encounter_create places min_count actors (Easy, Normal), the average (Hard) or max_count (Impossible): a squad whose counts are both 0 places nothing (as b40).

@@ -96,6 +96,7 @@
 #include "devices.h"
 #include "objcoll.h"
 #include "dmgtarget.h"
+#include "sndclass.h"
 #include "scorch_probe.h"
 static int fx_scorch_on_structure(const float pos[3], const float into[3]);   /* 1: the scorch may land (BSP, not a hull, door panel or scenery: src/scorch_probe.h; below) */
 #include "vehcoll.h"
@@ -119,7 +120,8 @@ static int fx_scorch_on_structure(const float pos[3], const float into[3]);   /*
 #include "objlight.h"
 #include "dynlight.h"
 #include "chunkvis.h"
-#include "fall_damage.h"   /* the player's falling damage (OpenCE bipeds.c biped_falling_damage) */
+#include "fall_damage.h"
+#include "player_motion.h"   /* the player's falling damage (OpenCE bipeds.c biped_falling_damage) */
 #include "spatial.h"   /* spatial_gains: the DirectSound 3D law (device sounds) */
 #include "planarfog.h"
 #include "water.h"
@@ -451,6 +453,9 @@ static int zoom_prev = -1;   /* the zoom level the zoom sounds last saw (zoom_so
 static aim_target_t aim_cur;
 static aim_tracker_t aim_track;
 static float aim_yaw_accel, aim_pitch_held, aim_yaw_held, aim_autolevel_held;
+static int start_section;   /* (defined with its comment below) level select's start point: RESTART LEVEL goes back to the level's beginning */
+/* The player's walking velocity from the tags (src/player_motion.h; bipeds.c :3775-3864): the world xy velocity in wu/s, the seconds a hard landing still freezes him, the grounded ticks since the last landing or jump (the jump needs more than 5), and last frame's speed in wu a tick (pitch autolevel). */
+static float walk_vel[2], land_freeze, grounded_ticks, walk_speed_ticks;
 static uint64_t pause_lock_until_ms;   /* ui_widgets_disable_pause_game(30) after a revert / reset (main.c:1989, 2008, 2031, 2864; ui_widget.c:8213): START is ignored for 30 ticks */
 static uint32_t last_hit_serial;   /* gameplay.player.hit_serial already shown to the HUD; resynced on level entry */
 static int aim_mouse_last;         /* OpenCE halo_linux_mouse_aiming: the mouse moved after the look stick last did (sticky) */
@@ -470,6 +475,7 @@ typedef struct {
     float timer, total;              /* seconds left of the transition, its length */
     uint32_t rel_name;               /* P-C5 camera_set_relative: the scenario object name + 1 of the vehicle the pose is an offset from, 0 = an absolute pose */
     float rel_off[3];                /* the camera point's position, added to the vehicle's centre each frame */
+    float rel_from_off[3], rel_from_ang[3], rel_left, rel_total;   /* camera_set_relative with a transition: the offset and angles it starts from, seconds left / in all */
     /* A2 camera_set_first_person (camera_scripting.c scripted_camera_set_first_person, first_person_camera.c first_person_camera_fake) of a unit that exists only as the
      * camera: it sits in seat fp_seat of the vehicle named fp_name - 1 (0 = off), its aim is the baked recording path row fp_row (-1 none) from gameplay tick fp_start */
     uint32_t fp_name, fp_start;
@@ -4407,6 +4413,7 @@ static void script_camera_set(uint32_t index, float ticks) {
 /* camera_set's motion: OpenCE's observer (src/cam_observer.h) re-plans its quintic every update from the camera's position, speed and acceleration,
  * so a camera_set that arrives while one is still moving carries the motion on (the old restart from rest stalled at every keyframe: a30 intro). */
 static void script_camera_update(float dt) {
+    if(scam.rel_name && scam.rel_left>0.0f) { scam.rel_left-=dt;if(scam.rel_left<0.0f) scam.rel_left=0.0f; }   /* camera_set_relative's transition */
     if(!scam_obs_on) {   /* the pre-observer ease: smootherstep from the pose at the camera_set, the short way round for yaw and roll */
         if(scam.timer<=0.0f || scam.rel_name || scam.fp_name) return;   /* a relative / first person camera writes scam.cur itself */
         scam.timer-=dt;
@@ -4483,6 +4490,8 @@ static void apply_player_event(const campaign_event_t *e) {
         break;
     case CAMP_PLAYER_INVERT_PITCH: look_invert_script=e->arg!=0;break;
     case CAMP_PLAYER_DAMAGE: player_script_damage(e->arg,e->value);break;
+    case CAMP_PLAYER_IGNORED: gameplay.player_ignored=(uint8_t)(e->arg!=0);break;   /* ai_disregard (players) */
+    case CAMP_PLAYER_GRENADES: gameplay.grenades_enabled_off=(uint8_t)(e->arg==0);break;   /* ai_grenades (ai.c:1905): off stops every actor's throw */
     case CAMP_PLAYER_SUSPENDED: player_suspended=e->arg!=0;break;   /* a saved game (the VMU) does not keep it: the intro that sets it also clears it */
     case CAMP_PLAYER_FACING:   /* hs_library_external.c hs_object_orient (:948) with set_facing only: player_control_set_facing to the flag's facing, the position is not moved */
         if(e->arg<campaign.point_count) { yaw=campaign.points[e->arg].yaw;pitch=campaign.points[e->arg].pitch; }
@@ -8712,13 +8721,13 @@ static float ta_values[4];
  * locked rule, the delay. Shared by the dynamic lights (dyn_frame_update) and the texture animation (texanim_object). */
 static void device_function_inputs(const device_t *dev, objfunc_device_t *din) {
     /* _device_function_locked (devices.c:306-332): unpowered, or a machine that does not operate automatically / is one sided / whose
-     * change-once group changed, reads locked, unless it is fully open. (_machine_never_appears_locked_bit is not in the port's flags.) */
+     * change-once group changed, reads locked, unless it is fully open. (_machine_never_appears_locked_bit is mflags bit 2.) */
     float locked = dev->power == 0.0f ? 1.0f : 0.0f;
     if (dev->position_group >= 0 && (unsigned)dev->position_group < devices.group_count) {
         const device_group_t *g = &devices.groups[dev->position_group];
         if (dev->mflags & 3u) locked = 1.0f;
         if ((g->flags & DEVICE_GROUP_ONCE) && (g->flags & DEVICE_GROUP_CHANGED)) locked = 1.0f;
-        if (dev->position == 1.0f) locked = 0.0f;
+        if (dev->position == 1.0f || (dev->mflags & 4u)) locked = 0.0f;   /* _machine_never_appears_locked_bit (devices.c:326-330; device_set_never_appears_locked) */
     }
     *din = (objfunc_device_t){ dev->power, dev->power_velocity, dev->position, dev->position_velocity, dev->v_pow, dev->v_pos,
                                (float)dev->delay_ticks, dev->delay_max, locked };
@@ -11983,6 +11992,7 @@ static int ws_capture(const model_t *m, const placement_t *pl, uint32_t placemen
     while (!ok) {   /* the finest cell whose mesh fits the caps; the first frame of a big model walks it a few times, every later frame once (the level is kept) */
         sm_begin_cell(&w->mesh, sm_cell_size(level, unit));
         ws_cur = &w->mesh;
+        shield_swap.m = NULL;   /* no build_ctx here: the swap left by the last draw is not this model's */
         draw_regions(m, 1, 0, pl->variant);
         ws_cur = NULL;
         ok = sm_light(&w->mesh, w->dir) != 0;
@@ -12449,11 +12459,13 @@ static void shield_swap_prepare(const model_t *m, const placement_t *pl) {
     if (pl->actor >= 0 && pl->actor < GP_MAX_ACTORS && gameplay.actors[pl->actor].occupied) spawn = (int)gameplay.actors[pl->actor].id;
     uint8_t region[BODY_MESH_MAX_REGIONS], perm[BODY_MESH_MAX_REGIONS];
     unsigned n = 0;
+    for (unsigned pass = 0; pass < 2; pass++)   /* a named region outranks an all-regions row of the same object, whatever the script's order (shield_swap_permutation takes the first match) */
     for (unsigned k = 0; k < script_perm_count && n < BODY_MESH_MAX_REGIONS; k++) {
         const int by_actor = script_perm[k].spawn;
         if (by_actor ? (spawn < 0 || script_perm[k].key != (uint32_t)spawn) : (spawn >= 0 || pl->script_name < 0 || script_perm[k].key != (uint32_t)pl->script_name)) continue;
         const char *entry = custom_names[script_perm[k].name];
         const int rl = script_perm_region_len(entry);
+        if ((rl > 0) != (pass == 0)) continue;
         const char *want = entry + rl + 1;
         for (unsigned r = 0; r < m->regions && n < BODY_MESH_MAX_REGIONS; r++) {
             const uint8_t *row = m->data + m->off[1] + r * 40;
@@ -16035,7 +16047,7 @@ static float att_incoming(const placement_t *pl, const fx_inst_def_t *d, int k) 
         const device_group_t *g = &devices.groups[dev->position_group];
         if (dev->mflags & 3u) locked = 1.0f;
         if ((g->flags & DEVICE_GROUP_ONCE) && (g->flags & DEVICE_GROUP_CHANGED)) locked = 1.0f;
-        if (dev->position == 1.0f) locked = 0.0f;
+        if (dev->position == 1.0f || (dev->mflags & 4u)) locked = 0.0f;   /* _machine_never_appears_locked_bit (devices.c:326-330; device_set_never_appears_locked) */
     }
     objfunc_device_t din = { dev->power, dev->power_velocity, dev->position, dev->position_velocity, dev->v_pow, dev->v_pos,
                              (float)dev->delay_ticks, dev->delay_max, locked };
@@ -20892,13 +20904,23 @@ static void script_camera_follow(void) {
     const vehicle_t *v=&vehicles.v[vi];
     float focus[3];
     vehicle_bounding_centre(&vehicle_defs,v,focus);   /* camera_scripting.c :407: the object's bounding_sphere_center */
-    shz_sincos_t ys=shz_sincosf(scam.cur[3]),ps=shz_sincosf(scam.cur[4]),rs=shz_sincosf(scam.cur[5]);
+    float off[3]={scam.rel_off[0],scam.rel_off[1],scam.rel_off[2]},ang[3]={scam.to[3],scam.to[4],scam.to[5]};
+    if(scam.rel_left>0.0f && scam.rel_total>0.0f) {   /* camera_set_relative over ticks: smootherstep from the start offset and angles (the short way round for yaw and roll) */
+        const float t=1.0f-scam.rel_left/scam.rel_total,k=t*t*t*(t*(t*6.0f-15.0f)+10.0f);
+        for(int i=0;i<3;i++) {
+            off[i]=scam.rel_from_off[i]+(scam.rel_off[i]-scam.rel_from_off[i])*k;
+            float d=ang[i]-scam.rel_from_ang[i];
+            if(i!=1) d-=6.2831853f*roundf(d*(1.0f/6.2831853f));
+            ang[i]=scam.rel_from_ang[i]+d*k;
+        }
+    }
+    shz_sincos_t ys=shz_sincosf(ang[0]),ps=shz_sincosf(ang[1]),rs=shz_sincosf(ang[2]);
     const float fwd[3]={ps.cos*ys.cos,ps.cos*ys.sin,ps.sin};   /* set_camera's forward; up = cos roll * up0 - sin roll * right0 */
     const float up[3]={-rs.cos*ps.sin*ys.cos-rs.sin*ys.sin,-rs.cos*ps.sin*ys.sin+rs.sin*ys.cos,rs.cos*ps.cos};
-    float dot=scam.rel_off[0]*fwd[0]+scam.rel_off[1]*fwd[1]+scam.rel_off[2]*fwd[2];
+    float dot=off[0]*fwd[0]+off[1]*fwd[1]+off[2]*fwd[2];
     if(dot>0.0f) dot=0.0f;
     float distance=-dot,origin[3];
-    for(int i=0;i<3;i++) origin[i]=focus[i]+scam.rel_off[i]-dot*fwd[i];
+    for(int i=0;i<3;i++) origin[i]=focus[i]+off[i]-dot*fwd[i];
     if(coll_loaded()) {
         /* DREAMCAST GUARD (only the leg OpenCE does not test): the focus -> origin step, the point's part across the view (0.44 wu for a30's intro_pod_follow).
          * The pod's pose is a PC bake, not OpenCE's simulation, and skims the canyon floor; a ray along this leg that meets the floor stops 0.15 wu in front of it. */
@@ -20907,7 +20929,7 @@ static void script_camera_follow(void) {
             for(int i=0;i<3;i++) origin[i]=focus[i]+(origin[i]-focus[i])*t.fraction+t.normal[i]*0.15f;
         if(distance!=0.0f) observer_check_penetration(origin,fwd,up,&distance,0.02f);
     }
-    for(int i=0;i<3;i++) scam.cur[i]=scam.to[i]=origin[i]-fwd[i]*distance;
+    for(int i=0;i<3;i++) { scam.cur[i]=scam.to[i]=origin[i]-fwd[i]*distance;scam.cur[3+i]=ang[i]; }
 }
 
 /* camera_set_first_person (CAMP_VEH_FIRST_PERSON): the unit in seat `seat` of vehicle `name` becomes the camera (scripted_camera_set_first_person :225). */
@@ -20926,11 +20948,26 @@ static void script_camera_aim_recording(uint32_t name, uint32_t recording) {
 }
 
 /* camera_set_relative: the pose of camera point `index` as an offset from the vehicle of scenario object `name`, followed every frame (CAMP_VEH_CAMERA). */
-static void script_camera_set_relative(uint32_t index, uint32_t name) {
+/* ticks > 0 (camera_scripting.c scripted_camera_set with a relative object: the camera goes from its pose to the point over the ticks, the point staying an offset of the object): the
+ * start is the offset the camera had from the object (the previous relative offset, else the previous world pose minus the object's centre) and its angles; script_camera_follow
+ * blends offset and angles with the smootherstep of the absolute transition. A new camera call ends it. */
+static void script_camera_set_relative(uint32_t index, uint32_t name, float ticks) {
     if(index>=camera_point_count || name>=CAMPAIGN_MAX_OBJECTS) return;
+    float old[7];
+    memcpy(old,scam.cur,sizeof(old));   /* the pose the camera has NOW (a transition under way included): the start of the new one */
+    const int had=scam.have;
     script_camera_set(index,0.0f);
     scam.rel_name=name+1u;
     memcpy(scam.rel_off,camera_points[index].pos,sizeof(scam.rel_off));
+    scam.rel_left=scam.rel_total=0.0f;
+    const int vi=ticks>0.0f && had && vehicle_ready ? vehicle_slot_of_name(name) : -1;
+    if(vi>=0) {
+        float focus[3];
+        vehicle_bounding_centre(&vehicle_defs,&vehicles.v[vi],focus);
+        for(int i=0;i<3;i++) scam.rel_from_off[i]=old[i]-focus[i];
+        memcpy(scam.rel_from_ang,old+3,sizeof(scam.rel_from_ang));
+        scam.rel_left=scam.rel_total=ticks*(1.0f/30.0f);
+    }
     script_camera_follow();
 }
 
@@ -22479,6 +22516,8 @@ static uint16_t custom_spawn[CAMPAIGN_MAX_SPAWNS];
 static struct { uint32_t id; uint16_t idx; uint8_t on; } actor_custom[GP_MAX_ACTORS];
 static void custom_anim_load(const char *path) {
     custom_name_count = 0;
+    script_perm_count = 0;   /* the rows' keys are this map's object names and spawn ids */
+    sndclass_reset();
     memset(custom_spawn, 0, sizeof(custom_spawn));
     memset(actor_custom, 0, sizeof(actor_custom));
     FILE *f = fopen(path, "rb");
@@ -22495,6 +22534,7 @@ static void custom_anim_reset(void) {
     memset(custom_spawn, 0, sizeof(custom_spawn));
     memset(actor_custom, 0, sizeof(actor_custom));
     script_perm_count = 0;
+    sndclass_reset();   /* the class gains are the script's: a revert and a new map start them whole */
 }
 static void custom_perm_event(const campaign_event_t *e) {
     const unsigned idx = (uint32_t)e->value & 0xffu, nth = ((uint32_t)e->value >> 8) & 0xffu;
@@ -25726,6 +25766,30 @@ static float scripted_actor_health(const campaign_spawn_t *s,float value);   /* 
 static chunk_key_t *populate_candidates;
 static uint8_t *populate_riding;
 static uint32_t populate_rows;
+/* The variant an actor of this spawn row is placed with. ai/encounters.c :3216-3228: a squad whose actor variant names a major upgrade (`major variant`) rolls it by the squad's `major upgrade`
+ * (ai/ai.c :586-624: none never, all always, few / many / normal the matg difficulty rows major upgrade 1 / 2 / the plain one; Easy .25 .15 .05 ... Legendary 1.0 .75 .50). OpenCE
+ * rolls its random stream and spreads the error over the squad (ai_consider_major_upgrade :1846); the port rolls once per spawn row from the row id and the difficulty, so a revisit,
+ * a reload and a checkpoint give the same actor the same variant (departure: no error diffusion, the same expected fraction). */
+static uint32_t spawn_variant_tag(const campaign_spawn_t *s) {
+    const wpn_variant_t *v = weapon_variant(s->variant_tag);
+    if(!v || v->major_tag==WPN_NONE || !ai_data.storage || s->encounter>=ai_data.encounter_count) return s->variant_tag;
+    const ai_encounter_t *e=&ai_data.encounters[s->encounter];
+    if(s->squad>=e->squad_count) return s->variant_tag;
+    const unsigned mode=ai_data.squads[e->first_squad+s->squad].major_upgrade;   /* the enum + 1 */
+    if(!mode) return s->variant_tag;
+    const int difficulty=campaign.state.difficulty;
+    switch(mode-1) {
+        case 3: return s->variant_tag;
+        case 4: return v->major_tag;
+        default: {
+            const float chance=wpn_difficulty(mode-1==1 ? WPN_DIFF_MAJOR_UPGRADE_1 : mode-1==2 ? WPN_DIFF_MAJOR_UPGRADE_2 : WPN_DIFF_MAJOR_UPGRADE, difficulty);
+            uint32_t h=(s->id+1u)*2654435761u ^ ((uint32_t)difficulty+1u)*0x9E3779B1u;
+            h^=h>>15;h*=2246822519u;h^=h>>13;
+            return (float)(h>>8)*(1.0f/16777216.0f)<chance ? v->major_tag : s->variant_tag;
+        }
+    }
+}
+
 static void populate_actors(void) {
     chunk_key_t *candidates=populate_candidates;unsigned count=0;
     uint8_t *riding=populate_riding;uint16_t riders[VEHICLE_MAX*VEHICLE_MAX_SEATS];
@@ -25755,6 +25819,7 @@ static void populate_actors(void) {
         int had_record=0;
         for(unsigned k=0;k<gameplay.persistent_count;k++) if(gameplay.persistent[k].id==s->id) { had_record=1;break; }
         float at[3];campaign_spawn_start_pos(&campaign,s->id,at);
+        const uint32_t vtag=spawn_variant_tag(s);   /* ai.c ai_get_major_upgrade_chance + encounters.c :3216: the squad's major upgrade */
         int slot=gameplay_spawn(&gameplay,s->id,(uint16_t)s->encounter,s->model_tag,(uint8_t)s->kind,(uint8_t)s->faction,at,s->yaw);
         if(slot>=0) {
             ai_apply_actor(&ai_state,s->id,&gameplay.actors[slot]);
@@ -25763,16 +25828,16 @@ static void populate_actors(void) {
             /* actors.c:2400 actor_customize_unit: the variant's vitality, collision body and fire block. EVERY spawn, a respawn after a
              * suspend included (gameplay_spawn clears the link); an unlinked actor fights on the legacy numbers. The setter leaves
              * a->variant_tag alone (the first-time marker below). Before the scripted health, which is a fraction of the linked maximum. */
-            if(gameplay.actors[slot].vlink==GP_VLINK_UNSET) gameplay_set_actor_variant_tag(&gameplay,slot,s->variant_tag);
+            if(gameplay.actors[slot].vlink==GP_VLINK_UNSET) gameplay_set_actor_variant_tag(&gameplay,slot,vtag);
             if(!had_record && (sf&CAMPAIGN_SPAWN_F_HEALTH)) { gameplay.actors[slot].health=scripted_actor_health(s,campaign.state.spawn_health[s->id]); gameplay.actors[slot].shield=0; }
         }
         if(slot>=0 && gameplay.actors[slot].variant_tag==GP_INVALID_ID) {
             gameplay_actor_t *a=&gameplay.actors[slot];
             if(!ai_data.storage) gameplay_set_waypoints(&gameplay,slot,s->waypoint_count?campaign.waypoints+s->waypoint_first:NULL,s->waypoint_count);   /* with ai.bin the command list walks them */
-            a->variant_tag=s->variant_tag;
+            a->variant_tag=vtag;
             /* actors.c:2440 actor_customize_unit: the variant's weapon and grenades. The grenade count is OpenCE's random range,
              * drawn from the spawn id so a revisit gives the same actor the same count. */
-            const wpn_variant_t *v=weapon_variant(s->variant_tag);
+            const wpn_variant_t *v=weapon_variant(vtag);
             if(v) {
                 int k=weapon_kind_for_tag(v->weapon_tag);
                 a->weapon=v->weapon_tag==WPN_NONE ? GP_NO_WEAPON : k>=0 ? (uint8_t)k : GP_WEAPON_UNKNOWN;
@@ -27267,7 +27332,7 @@ static int vc_info(void *user, int vi, gameplay_vehicle_info_t *out) {
         const int ti = vi - VEHICLE_MAX;
         if (ti >= dmgt_count() || !(dmgt_max_body(ti) > 0.0f)) return 0;
         memset(out, 0, sizeof(*out));
-        out->max_body = dmgt_max_body(ti); out->body_mult = 1.0f; out->material = 0xFFFF; out->faction = GP_COVENANT; out->driver = -1;
+        out->max_body = dmgt_max_body(ti); out->body_mult = 1.0f; out->material = 0xFFFF; out->faction = (uint8_t)gameplay_faction_of_team(3); out->driver = -1;   /* game team 3: the covenant biped of the detector tag */
         return 1;
     }
     if (!vehicle_ready || vi < 0 || !vehicle_hittable(&vehicle_defs, &vehicles.v[vi])) return 0;
@@ -27925,7 +27990,7 @@ static void vehicle_script_event(const campaign_event_t *e) {
     int vi = name == CAMP_VEH_ANY ? -1 : vehicle_slot_of_name(name);
     if (op >= CAMP_VEH_AI_ENCOUNTER && op <= CAMP_VEH_ENTERABLE_DISABLE) { vehicle_ai_script(op, vi, e); return; }   /* 9c P3 */
     if (op == CAMP_VEH_ENTERABLE) { vehicle_set_enterable(&vehicles, vi, e->arg != 0); return; }
-    if (op == CAMP_VEH_CAMERA) { script_camera_set_relative(e->arg, name); return; }   /* camera_set_relative (P-C5) */
+    if (op == CAMP_VEH_CAMERA) { script_camera_set_relative(e->arg, name, e->value); return; }   /* camera_set_relative (P-C5; value = the transition's ticks) */
     if (op == CAMP_VEH_FIRST_PERSON) { script_camera_set_first_person(name, e->arg); return; }   /* camera_set_first_person of a unit seated in an invisible seat (A2) */
     if (op == CAMP_VEH_AIM) { script_camera_aim_recording(name, e->arg); return; }               /* recording_play of that unit: its aim (A2) */
     if (op == CAMP_VEH_DOOR) { vehicle_door(&vehicles, vi, e->arg != 0); return; }   /* unit_open / unit_close (work item F): the door clip of the ship starts */
@@ -28131,7 +28196,7 @@ static void campaign_step(float dt,const float player[3]) {
  * maximum (variant x enemy/friend row, damage.c:449), so the result is min(value, unscaled) x row. An actor whose variant the bin
  * does not list keeps the plain value. */
 static float scripted_actor_health(const campaign_spawn_t *s,float value) {
-    int index=weapon_defs_loaded() ? gameplay_variant_index(s->variant_tag) : -1;
+    int index=weapon_defs_loaded() ? gameplay_variant_index(spawn_variant_tag(s)) : -1;
     const wpn_ai_fire_t *f=index>=0 ? wpn_ai_fire_at((unsigned)index) : NULL;
     if(!f) return value;
     float body=f->body_vitality;
@@ -28144,6 +28209,25 @@ static float scripted_actor_health(const campaign_spawn_t *s,float value) {
 
 /* CAMP_ACTOR on the actors that exist now (live slots and persistent records); a unit not created yet picks the flags and health up
  * in populate_actors. units_set_current_vitality sets the body health to the absolute value and the shield to zero. */
+/* ai_script.c:4102 ai_scripting_teleport_starting_location_private: every unit of the reference goes to a starting location of its squad (the port: the position and facing of its own spawn
+ * row, which a flag teleport of ai_teleport may have replaced) and halts; only_unsupported: only a unit that is not in a vehicle and has no surface under it (biped_approximate_surface_index
+ * NONE; the port: it has been in the air for ACTOR_AIR_TICKS, actor_in_air). A unit that is not resident goes with its persistent record (unconditional form only). */
+static void ai_teleport_start_event(uint32_t ref, uint32_t only_unsupported) {
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        gameplay_actor_t *a = &gameplay.actors[i];
+        if (!a->occupied || a->state == GP_DEAD || a->id >= campaign.spawn_count || !campaign_spawn_matches(&campaign.spawns[a->id], ref)) continue;
+        if (only_unsupported && ((a->ai_flags & GP_AI_SEATED) || !actor_in_air(i, a))) continue;
+        const campaign_spawn_t *sp = &campaign.spawns[a->id];
+        memcpy(a->pos, sp->pos, sizeof(a->pos)); a->yaw = sp->yaw; memset(a->vel, 0, sizeof(a->vel));
+    }
+    if (only_unsupported) return;
+    for (unsigned k = 0; k < gameplay.persistent_count; k++) {
+        gameplay_persistent_t *p = &gameplay.persistent[k];
+        if (p->id >= campaign.spawn_count || p->dead || !campaign_spawn_matches(&campaign.spawns[p->id], ref)) continue;
+        memcpy(p->pos, campaign.spawns[p->id].pos, sizeof(p->pos)); p->yaw = campaign.spawns[p->id].yaw;
+    }
+}
+
 static void apply_actor_op(const campaign_event_t *e) {
     for(int i=0;i<GP_MAX_ACTORS;i++) {
         gameplay_actor_t *a=&gameplay.actors[i];
@@ -28256,6 +28340,9 @@ static int campaign_events(float dt) {
             else if(e.aux==CAMP_DOOR_POSITION_IMMEDIATE) devices_set_actual_position(&devices,e.arg,e.value);
             else if(e.aux==CAMP_DOOR_GROUP) devices_group_set(&devices,e.arg,e.value);
             else if(e.aux==CAMP_DOOR_GROUP_IMMEDIATE) devices_group_set_immediate(&devices,e.arg,e.value);
+            else if(e.aux==CAMP_DOOR_ONE_SIDED) devices_set_machine_flag(&devices,e.arg,1,e.value!=0.0f);
+            else if(e.aux==CAMP_DOOR_NEVER_LOCKED) devices_set_machine_flag(&devices,e.arg,2,e.value!=0.0f);
+            else if(e.aux==CAMP_DOOR_ONCE_MORE) devices_group_once_more(&devices,e.arg,e.value!=0.0f);
             else devices_set_desired_position(&devices,e.arg,e.value);
         } else if(e.type==CAMP_EQUIPMENT) {
             const int was_armed=campaign_armed;
@@ -28379,10 +28466,13 @@ static int campaign_events(float dt) {
             if((int)e.value==AI_OP_LAND) ai_land(&ai_state,&campaign,&gameplay,e.arg,e.aux);   /* the dropship interim (P-A5) */
             else if((int)e.value==AI_OP_SPAWN_ACTOR) script_spawn_actor(e.arg);
             else if((int)e.value==AI_OP_TELEPORT) ai_teleport(&ai_state,&campaign,&gameplay,e.arg,e.aux);   /* object_teleport of a named biped (free actors) */
+            else if((int)e.value==AI_OP_TELEPORT_START) ai_teleport_start_event(e.arg,e.aux);   /* ai_teleport_to_starting_location(_if_unsupported) */
             else ai_op(&ai_state,&ai_data,&campaign,&gameplay,(int)e.value,e.arg,e.aux,e.aux);
         }
         if(e.type==CAMP_VEHICLE) vehicle_script_event(&e);
         if(e.type==CAMP_ALLEGIANCE) script_allegiance(e.arg,e.aux,e.value!=0.0f);
+        if(e.type==CAMP_GC) corpse_collect(&corpse_pool,corpse_frame);   /* garbage_collect_now */
+        if(e.type==CAMP_SOUND_CLASS && e.arg<custom_name_count) sndclass_set_gain(custom_names[e.arg],e.value,(int)e.aux);   /* sound_class_set_gain */
         if(e.type==CAMP_PERM) custom_perm_event(&e);   /* object_set_permutation */
         if(e.type==CAMP_ANIM) custom_anim_event(&e);   /* custom_animation / unit_stop_custom_animation */
         if(e.type==CAMP_TARGET) dmgt_set_damageable(e.arg,e.aux!=0);   /* object_can_take_damage / object_cannot_take_damage of a damage target */
@@ -28601,7 +28691,7 @@ full_start:
     if (wide_note) { wide_note=0;loading_show("768x480 not used","Does not fit this map: 640x480");thd_sleep(2500); }   /* long enough to read */
 reload_scene:   /* level_resident_revert comes back here: the PVR, the video options, the HUD fonts and sprites and everything the load keeps are as they were */
     fall_speed=campaign_mode?player_fall:0;grounded=campaign_mode?player_grounded:0;
-    controls_state_reset(&cstate);previous_start=1;campaign_ui_previous=CONTROLS_UI_ALL;pause_lock_until_ms=timer_ms_gettime64()+1000;
+    controls_state_reset(&cstate);previous_start=1;campaign_ui_previous=CONTROLS_UI_ALL;pause_lock_until_ms=timer_ms_gettime64()+1000;walk_vel[0]=walk_vel[1]=0.0f;land_freeze=0.0f;grounded_ticks=0.0f;walk_speed_ticks=0.0f;
     zoom_level=-1;zoom_prev=-1;aim_has=0;aim_tracker_reset(&aim_track);aim_yaw_accel=aim_pitch_held=aim_yaw_held=aim_autolevel_held=0;aim_mouse_last=0;hud_game_reset();flashlight_reset(&flash);flash_last_ms=flash_aim_next_ms=0;flash_aim.hit=0;last_hit_serial=gameplay.player.hit_serial;
     if (load_assets_chief2(name) < 0) {
         if (resident_reload) { resident_why = "the quick retry could not load the level"; goto resident_fallback; }   /* the full load tries: it is what a death did before */
@@ -28957,7 +29047,7 @@ resident_fallback:
                     int action=resident_pause();
                     if(action==3) { if(level_resident_ok(video)) goto resident_revert;paused=5;break; }
                     if(action==4) { paused=6;break; }
-                    if(action==14) { checkpoint_valid=0;paused=5;break; }   /* RESTART LEVEL (main.c main_reset_map): no checkpoint to return to, the full status 5 reset of the map */
+                    if(action==14) { checkpoint_valid=0;start_section=0;paused=5;break; }   /* RESTART LEVEL (main.c main_reset_map): no checkpoint to return to, the full status 5 reset of the map */
                     look_scale=0.4f+0.12f*ctl->look_sens;
                     last=timer_ms_gettime64();previous=~0u;previous_start=1;
                     controls_state_reset(&cstate);aim_pitch_held=aim_yaw_held=0;
@@ -28980,7 +29070,7 @@ resident_fallback:
                 const float power=gthrow_interrupt(&player_throw,gameplay.tick);
                 if(power>=0.0f && !gameplay.player.dead) { set_camera(); gameplay_throw_grenade_power(&gameplay,cam,fwd_axis,power); }
             }
-            if(campaign_mode && gameplay.player.dead) { zoom_level=-1;aim_has=0;weapon.melee_ticks=0;crouch_latched=0;previous=st->buttons;goto after_input; }
+            if(campaign_mode && gameplay.player.dead) { zoom_level=-1;aim_has=0;weapon.melee_ticks=0;crouch_latched=0;walk_vel[0]=walk_vel[1]=0.0f;land_freeze=0.0f;grounded_ticks=0.0f;previous=st->buttons;goto after_input; }
             if(campaign_mode && player_vehicle<0) {
                 /* shared crouch/swap button (controls.c): tap crouches (toggle), hold swaps. Dedicated crouch also toggles. */
                 if(((co.pressed>>ACT_SWITCH_WEAPON)&1) && campaign_armed && !gthrow_busy(&player_throw) && weapon_switch(&weapon)) { viewmodel_init();zoom_level=-1; }   /* not during a throw (units.c:5742-5743) */
@@ -29071,6 +29161,7 @@ resident_fallback:
             if(campaign_mode && player_vehicle>=0) {   /* seated (vehicles spec D8, D10): no walking; the look turns the facing, the sticks drive; a seat that can use the weapon fires it (after_input) */
                 if(player_seat_fire && ((co.pressed>>ACT_SWITCH_WEAPON)&1) && player_seat_switch()) zoom_level=-1;   /* 9c_hog_passenger_fire: the next weapon, a usable one only (units.c:7829) */
                 vehicle_seated_input(&co,dt,look_scale,pitch_sign,entered_now);
+                walk_vel[0]=walk_vel[1]=0.0f;land_freeze=0.0f;grounded_ticks=0.0f;   /* the walk starts again from rest after the seat */
                 previous=st->buttons;
                 goto after_input;
             }
@@ -29131,10 +29222,17 @@ resident_fallback:
                     aim_magnetism(ac, &aim_track, aim_has ? &aim_cur : NULL, cam, moved, dt);
                     if (aim_has && !aim_mouse_last && (yin != 0 || pin != 0 || move_f != 0 || move_s != 0)) { look[0] = moved[0]; look[1] = moved[1]; }
                 }
+                {   /* player_control.c :1246: the look delta x (1 - stun_turning_penalty * body_stun) */
+                    bipmove_player_info_t sp; bipmove_kind_t sk;
+                    if (campaign_mode && gameplay.player.body_stun > 0.0f && amove_player_tags(&sp, &sk)) {
+                        const float k = 1.0f - sp.stun_turning_penalty * gameplay.player.body_stun;
+                        look[0] *= k; look[1] *= k; mouse[0] *= k; mouse[1] *= k;
+                    }
+                }
                 yaw += look[0] * dt * 30.0f + mouse[0];
                 pitch += look[1] * dt * 30.0f + mouse[1];
                 pitch = aim_autolevel(ac, &aim_autolevel_held, pitch, move_f, pin != 0 || mouse[1] != 0, aim_has && !aim_mouse_last ? aim_cur.magnetism : 0.0f,   /* player_control.c:1289: mouse aim zeroes magnetism_level */
-                                      1.6f / 30.0f * fabsf(move_f), dt);
+                                      walk_speed_ticks > 0.0f ? walk_speed_ticks : 1.6f / 30.0f * fabsf(move_f), dt);   /* player_control.c :2086: the unit's translational speed a tick */
             } else if (walk_mode) {   /* no aim tags: plain rates */
                 yaw -= (co.value[ACT_LOOK_RIGHT] - co.value[ACT_LOOK_LEFT]) * 1.8f * look_scale * dt + co.mouse_look[0] * MOUSE_RADIANS_PER_PIXEL * look_scale;
                 pitch += ((co.value[ACT_LOOK_UP] - co.value[ACT_LOOK_DOWN]) * 1.2f * look_scale * dt - co.mouse_look[1] * MOUSE_RADIANS_PER_PIXEL * look_scale) * pitch_sign;
@@ -29153,14 +29251,47 @@ resident_fallback:
                     if (st->buttons & CONT_DPAD_DOWN) pitch -= 1.2f * look_scale * pitch_sign * dt;
                 }
             }
-            if (pitch > 1.4f) pitch = 1.4f;
-            if (pitch < -1.4f) pitch = -1.4f;
+            {   /* player_control.c :1047, :1962: the pitch limit is +-85.5 degrees */
+                const float pitch_limit = walk_mode ? 1.4922565f : 1.4f;
+                if (pitch > pitch_limit) pitch = pitch_limit;
+                if (pitch < -pitch_limit) pitch = -pitch_limit;
+            }
+            bipmove_player_info_t pm_info;
+            bipmove_kind_t pm_kind;
+            const int pm_tags = walk_mode && amove_on() && amove_player_tags(&pm_info, &pm_kind);   /* the mover's .dcm carries matg player_information and the cyborg row */
+            if (land_freeze > 0.0f) land_freeze -= dt;
+            if (pm_tags && (gameplay.player.knock[0] != 0.0f || gameplay.player.knock[1] != 0.0f || gameplay.player.knock[2] != 0.0f)) {   /* damage.c :1040-1110 biped_accelerate: a blast or a blow throws the Chief */
+                walk_vel[0] += gameplay.player.knock[0]; walk_vel[1] += gameplay.player.knock[1];
+                if (gameplay.player.knock[2] > 0.0f) { fall_speed -= gameplay.player.knock[2]; grounded = 0; }
+                gameplay.player.knock[0] = gameplay.player.knock[1] = gameplay.player.knock[2] = 0.0f;
+            }
             float fwd = walk_mode ? move_f * speed : -deadzone(st->joyy) * speed;   /* fly mode keeps the raw stick */
             float strafe = walk_mode ? move_s * speed : (ctl->scheme == SCHEME_DUAL_STICK ? deadzone(st->joyx) * speed : 0);
-            if (strafe > speed) strafe = speed;
-            if (strafe < -speed) strafe = -speed;
-            throttle_forward = walk_mode ? move_f : 0.0f;   /* the fp weapon sways with the walk: forward / left in -1..1 */
-            throttle_left = walk_mode && speed > 0 ? -strafe / speed : 0.0f;
+            if (pm_tags) {   /* OpenCE's velocity model: the tag speeds per direction, the crouch blend, acceleration on the ground and in the air, the diagonal throttle scaled back to 1 */
+                pm_normalise_throttle(&move_f, &move_s);
+                const float head_now = campaign_mode ? player_head : COLL_HEAD;
+                const float crouch_now = shz_clampf((COLL_HEAD - head_now) * shz_invf(COLL_HEAD - COLL_CROUCH_HEAD), 0.0f, 1.0f);
+                float des_f, des_s, accel;
+                pm_desired(&pm_info, move_f, move_s, crouch_now, &des_f, &des_s, &accel);
+                gameplay_set_stun_limits(pm_info.minimum_stun_time, pm_info.maximum_stun_time);
+                const float stun_move = 1.0f - pm_info.stun_movement_penalty * gameplay.player.body_stun;   /* bipeds.c :3814 */
+                des_f *= stun_move; des_s *= stun_move;
+                const float hx = cosf(yaw), hy = sinf(yaw), rx = sinf(yaw), ry = -cosf(yaw);   /* the facing and its right (set_camera's axes) */
+                if (land_freeze > 0.0f) des_f = des_s = 0.0f;   /* bipeds.c :3583-3589 a hard landing */
+                const float desired[2] = { hx * des_f + rx * des_s, hy * des_f + ry * des_s };
+                pm_velocity_step(walk_vel, desired, grounded ? accel : pm_accel_air(&pm_info), dt);
+                fwd = (walk_vel[0] * hx + walk_vel[1] * hy) * dt;
+                strafe = (walk_vel[0] * rx + walk_vel[1] * ry) * dt;
+                walk_speed_ticks = sqrtf(walk_vel[0] * walk_vel[0] + walk_vel[1] * walk_vel[1] + fall_speed * fall_speed) * (1.0f / PM_TICKS);
+                if (grounded && land_freeze <= 0.0f) grounded_ticks += dt * PM_TICKS;
+                throttle_forward = move_f;
+                throttle_left = -move_s;
+            } else {
+                if (strafe > speed) strafe = speed;
+                if (strafe < -speed) strafe = -speed;
+                throttle_forward = walk_mode ? move_f : 0.0f;   /* the fp weapon sways with the walk: forward / left in -1..1 */
+                throttle_left = walk_mode && speed > 0 ? -strafe / speed : 0.0f;
+            }
             float lift = debug ? 0 : ((st->buttons & CONT_A) ? 1 : 0) - ((st->buttons & CONT_B) ? 1 : 0);
             set_camera();
             if (walk_mode && campaign_mode && player_suspended) {   /* units.c:2299 unit_suspended: bipeds.c:4013 holds the biped where it is (no fall, no walk); the look above still turns */
@@ -29182,9 +29313,9 @@ resident_fallback:
                     if (firefight_mode) stuck_watch_player(before, feet, move, dt, 0.0f);   /* b2: the flat arenas' fallback mover had no STUCK line (VERBOSE 2+); move is this frame's step, as player_walk_bip's */
                 }
                 int was_grounded = grounded;   /* footsteps: a landing is the frame that turns this on again */
-                if (((co.pressed >> ACT_JUMP) & 1u) && grounded) {   /* jump: ~0.3 wu (0.9 m) high */
-                    fall_speed = -1.4f;
-                    grounded = 0;
+                if (((co.pressed >> ACT_JUMP) & 1u) && grounded && (!pm_tags || pm_can_jump(grounded_ticks, land_freeze > 0.0f))) {   /* bipeds.c :1879-1907, :2225-2250: the tag's jump velocity (0.07 a tick = 2.1 wu/s, about 0.69 wu high), more than 5 grounded ticks, no hard landing */
+                    fall_speed = pm_tags ? -pm_jump_speed(&pm_kind) * (1.0f - pm_info.stun_turning_penalty * gameplay.player.body_stun) : -1.4f;   /* bipeds.c :1889 reads the TURNING penalty for the jump */
+                    grounded = 0; grounded_ticks = 0.0f;
                     if (!cinema_mode) {   /* bipeds.c biped_jump: the jump event on both feet, at the floor under them */
                         float floor_feet[3] = { feet[0], feet[1], feet[2] - COLL_RADIUS };
                         footstep_player_jump(floor_feet);
@@ -29202,10 +29333,10 @@ resident_fallback:
                     if (!was_grounded && grounded && !cinema_mode) {
                         float floor_feet[3] = { feet[0], feet[1], feet[2] - COLL_RADIUS };
                         footstep_player_land(impact, floor_feet);
-                        player_fall_damage(impact);
+                        player_fall_damage(impact); if(pm_tags) { land_freeze=pm_landing_seconds(&pm_kind,impact); grounded_ticks=0.0f; }   /* bipeds.c :893-940: a hard landing freezes him */
                     }
                 } else {
-                fall_speed += 3.2f * bipmove_gravity_scale() * dt;
+                fall_speed += AMOVE_PLAYER_GRAVITY * bipmove_gravity_scale() * dt;
                 float end[3] = { feet[0], feet[1], feet[2] - (fall_speed * dt + (grounded ? COLL_STEP : 0.0f)) };
                 coll_trace_t t;
                 PERF_ADD(trace_player);PHYS_JOB(PS_PLAYER, coll_trace_body_height(feet, end,head, &t));
@@ -29218,7 +29349,7 @@ resident_fallback:
                 if (!was_grounded && grounded && !cinema_mode) {
                     float floor_feet[3] = { feet[0], feet[1], feet[2] - COLL_RADIUS };
                     footstep_player_land(impact, floor_feet);
-                    player_fall_damage(impact);
+                    player_fall_damage(impact); if(pm_tags) { land_freeze=pm_landing_seconds(&pm_kind,impact); grounded_ticks=0.0f; }   /* bipeds.c :893-940: a hard landing freezes him */
                 }
                 }
                 cam[0] = feet[0]; cam[1] = feet[1]; cam[2] = feet[2] + eye;
@@ -30590,6 +30721,7 @@ static int campaign_begin_state(unsigned difficulty) {
     amove_reset_all();
     if(!map_info(map_current())->alpha && gameplay_reserve(&gameplay,(campaign.spawn_count+31u)&~31u)<0) return -1;   /* the campaign's record pool, before gameplay_init (which keeps it): no default pool made and freed on the way */
     energy_history_reset();gameplay_init(&gameplay,difficulty,7);gameplay_set_ping_clip_query(level_ping_clip,NULL);devices_init(&devices);devices_load_scenario(&devices,campaign.doors,campaign.door_count,campaign.groups,campaign.group_count);weapon_init(&weapon);
+    gameplay.friendly_damage=1;   /* game_engine_friendly_damage (game_engine.c:7676): no game engine, the campaign hurts allies too; FIREFIGHT / OUTPOST do not start here and keep their ally rule */
     gameplay.player.god_mode=0;
     gameplay.player.invulnerable=0;   /* GODMODE comes back per frame from god_active (campaign only) */
     checkpoint_valid=0;skip_window=skip_saved=0;
@@ -33659,6 +33791,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         memset(&ff_term, 0, sizeof(ff_term)); memset(&ff_term_menu, 0, sizeof(ff_term_menu));   /* ... and the BUY TERMINAL closed, nothing bought (load_models places it again) */
         ff_mix_reset();   /* the wave composer builds its entries again once the run's models are resident */
         gameplay_set_player_damage_scale(ff_wave_damage_scale(1));   /* the 30 s before wave 1 as wave 1 */
+        gameplay_set_overshield_decay(1);
         ff_tp_reset();   /* ... and the third person camera, legs and pending throw from rest */
         ff_input_reset();   /* ... and the chat's and the director's held-button edges */
         memset(&ff_allies, 0, sizeof(ff_allies)); ff_allies_ready = 0; ff_invuln_left = 0.0f; ff_revive_sound_tick = 0;   /* the allies start with the run's first tick */
@@ -33715,6 +33848,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     firefight_gravity(1.0f);
     fx_set_spark_scale(1.0f);
     gameplay_set_player_damage_scale(1.0f);   /* the campaign takes full damage */
+    gameplay_set_overshield_decay(0);
     vehicle_defs_free(); vehicle_player_clear();   /* FFVEH: the host's vehicles go with the run (a campaign start loads its map's own) */
     vehicle_ai_view = &vehicle_fighter_glue;       /* FFVEH2: the campaign's driver view (vehicle_combat_register sets it again at every load) */
     vehsound_set_types(0);                         /* FFVEH4: the campaign's area rule */

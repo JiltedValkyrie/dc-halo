@@ -39,9 +39,11 @@ HARNESS = r'''
 #include <stdlib.h>
 #include <string.h>
 #include "anim.h"
+#include "campaign.h"
 #include "corpse.h"
 #include "gameplay.h"
 #include "weapon.h"
+#include "sndclass.h"
 
 %(graph_typedef)s
 typedef struct { uint32_t tag; graph_t *graph; void *rig; int idle, move; int16_t stance_idle[WPN_TYPES + 1], stance_move[WPN_TYPES + 1], stance_air[WPN_TYPES + 1], stance_crouch[WPN_TYPES + 1]; int16_t move_dir_clip[3], stance_dir[WPN_TYPES + 1][3]; } model_t;
@@ -73,6 +75,8 @@ static inline int outpost_player_active(void) { return 0; }
 static float outpost_pl_scale = 1.0f;
 %(corpse_state)s
 %(blend_block)s
+static campaign_t campaign;   /* level.c: the scripted custom animations and permutations of the M4 block read the campaign's spawn rows */
+%(custom_shared)s
 %(m4_block)s
 
 static int fails;
@@ -1123,6 +1127,7 @@ class ActorDeathHarness(unittest.TestCase):
             "rider_decls": sliced(source, "#define VEHICLE_RIDER_ROWS 64", "static vehicle_rider_row_t vehicle_rider_rows[") + RIDER_STUBS,
             "corpse_state": sliced(source, "static corpse_pool_t corpse_pool;", "static uint32_t corpse_frame;") + "static uint32_t corpse_frame;" + CORPSE_FADE_STUBS,
             "blend_block": sliced(source, "#define DEATH_BLEND_TICKS", "static void pose_corpse("),
+            "custom_shared": sliced(source, "/* Scripted custom animations and permutations (hs custom_animation", "/* The tinted additive shaders of the actor build_ctx draws next"),
             "m4_block": sliced(source, "#define PING_BLEND_TICKS", "/* gameplay.c voice events to src/aivox.c"),
         }
         with tempfile.TemporaryDirectory() as tmp:
@@ -1131,7 +1136,7 @@ class ActorDeathHarness(unittest.TestCase):
             src.write_text(harness, encoding="utf8")
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Wno-unused-function", "-Werror", "-Dmemalign(a,n)=malloc(n)",
                             "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(src),
-                            *[str(ROOT / "src" / name) for name in ("anim.c", "corpse.c", "gameplay.c", "weapon.c", "collision.c")],
+                            *[str(ROOT / "src" / name) for name in ("anim.c", "campaign.c", "corpse.c", "gameplay.c", "sndclass.c", "weapon.c", "collision.c")],
                             str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"),
                             "-lm", "-o", str(exe)], check=True)
             args = [str(exe), str(PAK)]

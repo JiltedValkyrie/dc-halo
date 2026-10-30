@@ -17,6 +17,7 @@ SEAT_LABELS = {"warthog": ("W-driver", "W-passenger", "W-gunner"), "banshee": ("
 # recordings are baked into vehpaths.bin (recorded_paths.py D40_BANSHEE_RECORDINGS) and the plain recording_play of a ship ends in a hold at its last pose.
 VEHICLE_PATH_OBJECTS = ("v_trench_banshee_1", "v_trench_banshee_2")
 RECORDING_PLAY_ENDS_IN_HOVER = True
+UNIT_SEAT_NOTES = {"nipple_grunt": ("noncombat", "the grunt antr has no \"noncombat\" seat (stand, alert, crouch only): OpenCE finds no seat of that name and keeps the unit's, so the call changes nothing")}
 FLAGS = 0
 PLACED_DEAD_OBJECTS = True   # MAP_STARTS P8b: asspain_9 / asspain_10 and the nipple_flood_* are Flood bodies placed dead (scenario flags 1); mission and food_nipple_test create them (campaign/bodies.bin, as c10 / a30)
 # Halo: DCE DEPARTURE (her ruling 2026-10-29, after a floor-fall-through boot report, walking the normal route): elevator_blocker (object name "elevator_blocker", scenery

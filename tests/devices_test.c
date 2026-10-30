@@ -454,6 +454,28 @@ int main(void) {
         dd.boxes[0].open_hidden = 0;
         assert(!devices_box_open_passable(&dd, 0) && devices_trace(&dd, a, b, 0.2f, n) < 1);     /* posed boxes (open_hidden 0) follow their panel instead */
     }
+    {   /* hs device_one_sided_set / device_set_never_appears_locked / device_group_change_only_once_more_set (devices.c:803, :568, :834) at run time */
+        campaign_group_t g[1] = {{"pos", 0.0f, 0}};
+        campaign_door_t r[1] = {row(5, 0, CAMPAIGN_NONE, 0)};
+        devices_t *d = make(r, 1, g, 1);
+        assert(!(d->dev[5].mflags & 6u));
+        devices_set_machine_flag(d, 5, 1, 1);
+        assert((d->dev[5].mflags & 2u) && !(d->dev[5].mflags & 4u));                    /* one sided */
+        devices_set_machine_flag(d, 5, 2, 1);
+        assert((d->dev[5].mflags & 6u) == 6u);                                          /* and never appears locked */
+        devices_set_machine_flag(d, 5, 1, 0);
+        assert((d->dev[5].mflags & 6u) == 4u);                                          /* one sided cleared, the other bit kept */
+        devices_set_machine_flag(d, 99999, 1, 1);                                        /* an unknown device: nothing */
+        devices_set_machine_flag(d, 4, 1, 1);                                            /* a device that is not bound / valid: nothing */
+        assert(!d->dev[4].mflags);
+        d->groups[0].flags = DEVICE_GROUP_CHANGED;
+        devices_group_once_more(d, 0, 1);
+        assert((d->groups[0].flags & DEVICE_GROUP_ONCE) && !(d->groups[0].flags & DEVICE_GROUP_CHANGED));   /* can change once more: not spent */
+        d->groups[0].flags |= DEVICE_GROUP_CHANGED;
+        devices_group_once_more(d, 0, 0);
+        assert(!(d->groups[0].flags & (DEVICE_GROUP_ONCE | DEVICE_GROUP_CHANGED)));      /* change as often as it likes */
+        devices_group_once_more(d, 7, 1);                                                /* no such group: nothing */
+    }
     puts("devices test passed");
     return 0;
 }

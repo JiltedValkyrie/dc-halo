@@ -77,7 +77,7 @@ class Bin:
         self.header = h
         (magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io, npj, nr, po, ro, dfo, afo, dmo, pdo, bdo, ndm, nbd, player, _, mo,
          nvw, nmt, vfo, mto, so, vc, _pad, vc0, vc1, vc2, dfn_off, ndef, _pad3, appear_off, tint_off, ntint, _pad4, pick_off, palette_off, npal, _pad5) = h[:47]
-        assert version in (10, 11)
+        assert version in (10, 11, 12, 13)
         self.vehicle_collision, self.vehicle_collision_damage = vc, (vc0, vc1, vc2)
         self.player_body = player
         d = self.data
@@ -91,16 +91,16 @@ class Bin:
         self.projectiles = [struct.unpack_from(ex.PROJECTILE, d, po + 200 * i) for i in range(npj)]
         self.responses = [struct.unpack_from(ex.RESPONSE, d, ro + 60 * i) for i in range(nr)]
         self.difficulty = struct.unpack_from(ex.DIFFICULTY, d, dfo)
-        self.aifire = [struct.unpack_from(ex.AIFIRE, d, afo + 192 * i) for i in range(nv)]
-        self.damages = [struct.unpack_from(ex.DAMAGE, d, dmo + 144 * i) for i in range(ndm)]
+        self.aifire = [struct.unpack_from(ex.AIFIRE, d, afo + struct.calcsize(ex.AIFIRE) * i) for i in range(nv)]
+        self.damages = [struct.unpack_from(ex.DAMAGE, d, dmo + struct.calcsize(ex.DAMAGE) * i) for i in range(ndm)]
         self.projdmg = [struct.unpack_from(ex.PROJDMG, d, pdo + 4 * i) for i in range(npj)]
         self.bodies = [struct.unpack_from(ex.BODY, d, bdo + 512 * i) for i in range(nbd)]
         self.melee = [struct.unpack_from(ex.MELEE, d, mo + 40 * i) for i in range(8)]   # the eight kinds only
         self.melee_sounds = struct.unpack_from(ex.MELEE_MATERIALS, d, mo + 40 * 8)
         self.melee_off = mo
         assert mo == bdo + 512 * nbd   # the melee block follows the bodies
-        assert vfo == mo + 40 * 8 + 132 and mto == vfo + 192 * nvw and so == mto + 228 * nmt   # v6 blocks
-        self.vfire = [struct.unpack_from(ex.AIFIRE, d, vfo + 192 * i) for i in range(nvw)]
+        assert vfo == mo + 40 * 8 + 132 and mto == vfo + struct.calcsize(ex.AIFIRE) * nvw and so == mto + 228 * nmt   # v6 blocks
+        self.vfire = [struct.unpack_from(ex.AIFIRE, d, vfo + struct.calcsize(ex.AIFIRE) * i) for i in range(nvw)]
         self.mounts = [struct.unpack_from(ex.MOUNT, d, mto + 228 * i) for i in range(nmt)]
         self.trigger_sounds = struct.unpack_from("<%dI" % nt, d, so)
         self.super_sounds = struct.unpack_from("<%dI" % npj, d, so + 4 * nt)
@@ -157,15 +157,17 @@ class Bin:
     def fire(self, variant_tag):
         """Named AI fire fields of an actor variant (the aifire block, ex.AIFIRE)."""
         f = self.aifire[self.variant_tags.index(variant_tag)]
-        floats = f[7:51]
+        floats = f[7:59]
         names = ("body_vitality", "shield_vitality", "maximum_firing_range", "rate_of_fire", "projectile_error", "first_burst_delay_lo",
                  "first_burst_delay_hi", "new_target_pattern_time", "target_track_fraction", "target_lead_fraction",
                  "weapon_damage_modifier", "damage_per_second", "special_damage_modifier", "special_projectile_error",
                  "burst_origin_radius", "burst_origin_angle", "burst_return_lo", "burst_return_hi", "burst_return_angle",
                  "burst_duration_lo", "burst_duration_hi", "burst_separation_lo", "burst_separation_hi", "burst_max_angular_velocity",
                  "new_target", "moving", "berserk", "melee_range", "melee_abort_range", "berserk_melee_range", "berserk_melee_abort_range",
-                 "melee_attack_delay", "grenade_chance", "grenade_check_time", "encounter_grenade_timeout")
-        out = dict(firing_tag=f[0], body=f[1], combat_range_cwu=f[2], gp_kind=f[3], special_fire_mode=f[4], defense=f[51])
+                 "melee_attack_delay", "grenade_chance", "grenade_check_time", "encounter_grenade_timeout",
+                 "grenade_stimulus", "grenade_trajectory", "grenade_min_enemies", "grenade_enemy_radius", "grenade_velocity", "grenade_range_lo", "grenade_range_hi",
+                 "grenade_collateral_radius")
+        out = dict(firing_tag=f[0], body=f[1], combat_range_cwu=f[2], gp_kind=f[3], special_fire_mode=f[4], defense=f[59])
         i = 0
         for name in names:
             if name in ("new_target", "moving", "berserk"):
@@ -174,7 +176,7 @@ class Bin:
             else:
                 out[name] = floats[i]
                 i += 1
-        assert i == 44
+        assert i == 52
         return out
 
     def body(self, index):
@@ -210,7 +212,7 @@ class WeaponsBinTests(unittest.TestCase):
 
     def test_layout(self):
         magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io, npj, nr, po, ro = self.header[:16]
-        self.assertIn(version, (10, 11))                                         # v11 (the spatter blocks) once assets_build is rebuilt; v10 until then
+        self.assertIn(version, (10, 11, 12, 13))                                       # v11 (the spatter blocks) once assets_build is rebuilt; v10 until then
         self.assertEqual((magic, nw, ng), (b"DCWP", 10, 2))                       # v10: zoom sounds; v6: + the hog gun and the scorpion cannon of the cinematic vehicles; v7: defenses; v8: tints; v9: palettes
         self.assertEqual(len(self.data), self.bin.end)                           # the blocks follow each other exactly
         self.assertEqual(wo, struct.calcsize(ex.HEADER if version >= 11 else ex.HEADER_V10))
@@ -382,10 +384,10 @@ class WeaponsBinV4Tests(unittest.TestCase):
         b = self.bin
         self.assertEqual((struct.calcsize(ex.HEADER_V10), struct.calcsize(ex.HEADER)), (144, 156))   # v11: + spatter_link_off, spatter_off, spatter_count, pad
         self.assertEqual(struct.calcsize(ex.SPATTER), 12)   # v11: the 12 B packed row (was 32 B)
-        self.assertEqual([struct.calcsize(f) for f in (ex.DIFFICULTY, ex.AIFIRE, ex.DAMAGE, ex.PROJDMG, ex.BODY)], [320, 192, 144, 4, 512])
+        self.assertEqual([struct.calcsize(f) for f in (ex.DIFFICULTY, ex.AIFIRE, ex.DAMAGE, ex.PROJDMG, ex.BODY)], [320, 224, 164, 4, 512])
         self.assertEqual((len(b.aifire), len(b.variants), len(b.projdmg), len(b.projectiles)), (14, 14, 10, 10))
         self.assertEqual((len(b.damages), len(b.bodies), b.player_body), (20, 6, 5))   # 8 of the projectiles, 8 more: the melee jpt!s, 3 the vehicle projectiles and the run-over (v6)
-        self.assertEqual(ex.VERSION, 11)
+        self.assertEqual(ex.VERSION, 13)
         self.assertEqual([struct.calcsize(f) for f in (ex.MELEE, ex.MELEE_MATERIALS)], [40, 132])
 
     def test_difficulty_rows(self):
@@ -657,8 +659,8 @@ class FreshWeaponsBinTests(unittest.TestCase):
 
     def test_v11_layout(self):
         b = self.bin
-        self.assertEqual((b.version, struct.calcsize(ex.HEADER)), (11, 156))
-        self.assertEqual(b.header[0:2], (b"DCWP", 11))
+        self.assertEqual((b.version, struct.calcsize(ex.HEADER)), (13, 156))
+        self.assertEqual(b.header[0:2], (b"DCWP", 13))
         self.assertEqual(len(b.data), b.end)
         self.assertEqual((struct.calcsize(ex.SPATTER), struct.calcsize(ex.SPATTER_LINK), ex.SPATTER_COLUMNS), (12, 2, 13))
         self.assertEqual((len(b.spatter_links), b.spatter_count), (len(b.projectiles) * ex.SPATTER_COLUMNS, len(b.spatter)))
@@ -914,7 +916,7 @@ class FreshSpatterEveryMapTests(unittest.TestCase):
             self.skipTest("HALO_XISO not configured")
         for name, count in SPATTER_MAPS.items():
             b = bin_of_bytes(fresh_weapons(name))
-            self.assertEqual(b.version, 11, name)
+            self.assertEqual(b.version, 13, name)
             self.assertEqual(len(b.spatter), count, name)
             self.assertLessEqual(len(b.spatter), ex.MAX_SPATTER, name)
             for r in b.spatter:   # no size reached the clamp: no radius, speed, life or reach byte is 255 (the clamp would shorten it)
@@ -1007,7 +1009,7 @@ class AllMapsTests(unittest.TestCase):
     def test_hunter_berserk_bytes(self):
         """H2: the AI fire row's spare bytes carry the Hunter's berserk numbers (threshold %, grenade %, then after the defense byte amount per mille, berserk
         firing range lo / hi in 0.1 wu), zeros for every other kind; the quantisation is exact or the export fails."""
-        self.assertEqual(struct.calcsize(ex.AIFIRE), 192)
+        self.assertEqual(struct.calcsize(ex.AIFIRE), 224)
         self.assertEqual(ex.berserk_bytes(None, None, 4), (0, 0, 0, 0, 0))
         with self.assertRaises(ValueError):
             ex.quantise(0.3, 1000, "too big for a byte")
@@ -1017,7 +1019,7 @@ class AllMapsTests(unittest.TestCase):
         hunters = 0
         for path in paths:
             for f in Bin(path).aifire:
-                spare = (f[5], f[6], f[52], f[53], f[54])
+                spare = (f[5], f[6], f[60], f[61], f[62])
                 if f[3] == 5:   # GP_HUNTER
                     hunters += 1
                     self.assertIn(spare, ((25, 70, 1, 40, 20), (0, 0, 0, 0, 0)), path.parent.name)   # (0...): a file exported before H2
@@ -1102,7 +1104,7 @@ class AllMapsTests(unittest.TestCase):
         for path in paths:
             b = Bin(path)
             name = path.parent.name
-            self.assertIn(b.header[1], (10, 11), name)
+            self.assertIn(b.header[1], (10, 11, 12, 13), name)
             self.assertLessEqual(len(b.spatter), ex.MAX_SPATTER, name)
             for link in b.spatter_links:   # v11: a link names a record or none (v10: no links are read, the lists are empty)
                 self.assertTrue(all(x == ex.NO_SPATTER or x < len(b.spatter) for x in link), name)

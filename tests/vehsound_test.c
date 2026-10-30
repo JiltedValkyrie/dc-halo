@@ -78,6 +78,7 @@ int loading_read(FILE *file, long offset, void *data, size_t bytes) {
 void loading_show(const char *a, const char *b) { (void)a; (void)b; }
 
 #include "../src/sfx.c"
+#include "../src/sndclass.c"
 #include "../src/vehsound.c"
 
 static char dir[64], bank[96];

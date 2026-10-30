@@ -34,6 +34,7 @@ NEVER_CREATED_VEHICLES = ("ext_c_turret_a", "insertion_banshee_a", "c_dropship_a
 # are bodies (campaign/bodies.bin, as c10 / d40), so mission_*'s object_create_containing "<set>_dump" / object_destroy_containing compile: the set's ammo and weapons and its bodies
 # appear and vanish with the mission step. Before, the biped match made the whole call a skip and no dump ever appeared (OpenCE objects.c hs_object_iterate_names_containing :549).
 PLACED_DEAD_OBJECTS = True
+SOUND_CLASS_ARGS = ("vehicle",)   # sound_class_set_gain strings the scripts pass (sound/sound_classes.c: every class whose name contains the string)
 FLAGS = 0
 # OpenCE encounters.c:2158 encounter_create places min_count actors (Easy, Normal), the average (Hard) or max_count (Impossible): a squad whose counts are both 0 places nothing. b40 has 86
 # starting locations in such squads (a2_top_cov/a_bridge_cleanup 17, ext_b_area_a_cov/squad_y 32, a_bridge/a1_cleanup 14, ...); the fallback of convert_campaign.py would place them all (as a30 did).

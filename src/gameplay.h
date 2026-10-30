@@ -36,6 +36,8 @@
 #define GP_PLAYER_RADIUS 0.20f
 #define GP_INVALID_ID UINT32_MAX
 #define GP_WEAPON_KINDS 8         /* == WPN_TYPES (weapon.h), checked in level.c */
+#define GP_GRENADE_ENCOUNTERS 256
+#define GP_PLAYER_ACCELERATION_SCALE 0.7f   /* the cyborg biped's `acceleration scale` (damage.c :1050); a tag field the port does not export for the player yet */
 #define GP_GRENADE_TYPES 2         /* matg grenades: 0 human fragmentation, 1 covenant plasma */
 #define GP_GRENADE_MAX 4           /* matg grenades[].maximum count (a10: 4 of each) */
 #define GP_ACTOR_INVULNERABLE 1u   /* _object_cannot_take_damage_bit (damage.c:758): damage does nothing; scripted kills still work */
@@ -50,6 +52,7 @@
 #define GP_AI_BLIND 256u         /* ai_set_blind (ai_script.c:1707 encounter_set_blind, encounter->blind): the actor's encounter cannot see; sense() acquires nothing by sight (actor_perception.c:3795, :4007, :4140, :4173). Mirrored from ai.c each tick */
 #define GP_AI_DEAF 512u          /* ai_set_deaf (ai_script.c:1681 encounter_set_deaf, encounter->deaf): the actor's encounter hears nothing (actors.c:3473, actor_perception.c:4238). The port has no hearing model yet, so nothing reads it */
 #define GP_AI_ADVANCE 1024u      /* FIREFIGHT / OUTPOST (Halo: DCE DEPARTURE, level.c firefight_hunt_tick): the unit presses on toward its target instead of camping: the Jackal's defensive crouch halt and GP_AI_HOLD yield to the chase. Never set in the campaign */
+#define GP_AI_IMPERVIOUS 2048u   /* unit_impervious (unit_scripting_commands.c:225, _unit_impervious_bit): no ping reaction to a hit (units.c:7096; no knockback in the port either) */
 #define GP_AI_KEEP_YAW 128u     /* a go-to-and-face command owns the facing at its destination (src/ai.c cl_perform writes the yaw): move_actor leaves the yaw alone */
 /* gameplay_actor_t.melee_state: OpenCE's charge action with the melee goal (ai/action_charge.c) and the unit's melee attack animation state.
  * CHARGE: the actor runs at its target (gameplay.c move_actor) until the strike condition holds; SWING: the animation plays (the actor neither
@@ -89,7 +92,7 @@ enum { GP_PICKUP_HEALTH, GP_PICKUP_SHIELD, GP_PICKUP_GRENADE,
  * GP_PICKUP_SHIELD is the over shield: taken only at a shield of 100 % or less, it starts the over charge (shield +1/30 of its maximum a tick up to 300 %, all damage then goes to the shield),
  * above 100 % it decays 0.00074074 of the maximum a tick (damage.c :2043-2075). GP_PICKUP_CAMO sets the camo timer (every active camouflage tag: 45 s, the port does not export the tag's
  * `powerup time`); the unit's camo value climbs 1/120 a tick while it runs and falls 1/120 after, above 0.5 the hostile actors do not see the player (actor_perception.c :4181-4184,
- * the player is an enemy prop to them). Not done: the camo falling by a damage's `active camouflage damage` (units.c :7052), the screen and HUD effects, the pickup sounds. */
+ * the player is an enemy prop to them). Not done: the screen and HUD effects, the pickup sounds. */
 #define GP_OVERSHIELD_MAX 300.0f
 #define GP_CAMO_TICKS (45 * 30)
 /* GP_EVENT_EXPLOSION: a projectile detonated: id = its definition index, pos, target[0] = the damage cutoff radius (0: none). With a cutoff (an area blast)
@@ -354,6 +357,9 @@ typedef struct {
     /* last damage: where it came from (the HUD's damage arrows, OpenCE player_effects.c:1282) and a counter that changes with each hit */
     float hit_source[3];
     uint32_t hit_serial;
+    float knock[3];               /* damage.c :1040-1110: the velocity (wu/s) a hit's `instantaneous acceleration` adds to the player; level.c takes it into the walk each frame and clears it */
+    float body_stun;              /* unit.body_stun 0..1 (units.c :7231-7290: a plasma or ship bolt's `damage stun`), reset when stun_ticks runs out (:5692) */
+    uint16_t stun_ticks;          /* unit.body_stun_ticks, 30 Hz */
     float camo;                   /* unit.active_camouflage 0..1 */
     uint16_t camo_ticks;          /* the powerup's ticks left */
     uint8_t over_charging, hit_ownerless;   /* hit_ownerless: the last hit had no attacker (a fall, a script): player_effects.c :1282 shows no arrow */   /* object.damage_flags over charging bit */
@@ -490,9 +496,14 @@ typedef struct {
      * fighting the player): the player's rays pass through it (hitscan, projectiles, melee fan, aim assist: gameplay_ray_actors, aim.c). Set each frame by level.c. */
     uint8_t actor_veiled[GP_MAX_ACTORS];
     uint32_t rng, tick, events, dropped_ticks, projectile_serial;
+    struct { uint8_t trying, wind; uint32_t check; float aim[3]; } gren[GP_MAX_ACTORS];   /* per actor slot (gameplay_actor_t keeps its size): grenade_trying_to_throw (actions.c :3302), the wind-up ticks left of a throw (0 none), the tick + 1 of the last check (:3352), the planned throw velocity in wu a tick */
+    uint32_t grenade_throw_tick[GP_GRENADE_ENCOUNTERS];   /* encounter->last_grenade_throw_time + 1 (actions.c :2066 test_grenade), indexed by the actor's encounter id mod the table */
+    uint8_t grenades_enabled_off;   /* ai_grenades false (ai.c:1905: enabled by default) */
     uint16_t persistent_count, pickup_save_count, persistent_cap;
     float pickup_pack_range;   /* FIREFIGHT (Halo: DCE DEPARTURE): health and shield packs stay resident this far from the player (0: the same range as every pickup), so the bots can see them (level.c) */
     uint8_t difficulty, friendly_fire, sense_cursor;
+    uint8_t player_ignored;    /* ai_disregard (players): the actors' perception skips the player (ai_script.c:4044) */
+    uint8_t friendly_damage;   /* the damage of a shot, a blast or a blow reaches allies too (the campaign: OpenCE has no game engine, friendly damage ALL); the AI's target choice is not changed */
     /* game_allegiance_globals.friendly_bitvector (game/game_allegiance.c): friend_mask[a] bit b = faction b is not an enemy of faction a.
      * gameplay_init sets what OpenCE's game_allegiance_initialize_for_new_map sets (every team friendly to itself only); the mission script's
      * ai_allegiance changes it (gameplay_set_allegiance). Part of the snapshot. */
@@ -724,6 +735,8 @@ void gameplay_set_spartan_actors(int (*fn)(const gameplay_actor_t *a));
 int gameplay_set_player_max(gameplay_t *g, float body, float shield);
 /* FIREFIGHT (Halo: DCE DEPARTURE): the player takes this share (0.05..1) of the damage an enemy deals; 1, the default, everywhere else (level_firefight puts it back). */
 void gameplay_set_player_damage_scale(float scale);
+void gameplay_set_stun_limits(float minimum_seconds, float maximum_seconds);   /* matg player_information minimum / maximum stun time (the .dcm player block); 0 and 1.25 until set */
+void gameplay_set_overshield_decay(int on);   /* 1 in FIREFIGHT / OUTPOST, 0 (default) in the campaign: OpenCE decays the over shield only under a game engine (damage.c :2056) */
 /* The scaled maxima the player's damage divides by now (for the HUD, tests): friend rows applied. */
 void gameplay_player_pools(const gameplay_t *g, float *body, float *shield);
 

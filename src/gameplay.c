@@ -301,6 +301,7 @@ int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
     gameplay_actor_t *a = &g->actors[slot];
     memset(a, 0, sizeof(*a));
     actor_speed_scale[slot] = 0.0f;   /* a fresh unit walks at its kind's speed */
+    memset(&g->gren[slot], 0, sizeof(g->gren[slot]));   /* no grenade in the air of an earlier unit of this slot */
     actor_aim_scale[slot][0] = actor_aim_scale[slot][1] = 0.0f;   /* ... and aims with its own error */
     a->occupied = 1; a->id = id; a->encounter = encounter; a->model_tag = model_tag;
     a->variant_tag = GP_INVALID_ID; a->kind = kind; a->faction = faction;
@@ -657,7 +658,7 @@ void gameplay_set_ping_clip_query(gameplay_ping_clip_fn query, void *user) { pin
  * on. DECIDED HERE, in the tick of the damage, not by the level's animator a frame later: the animator ran once per frame, so a swing that a hard ping without a clip
  * had flagged was ended by the next tick or not depending on how many ticks the frame held. */
 static void classify_ping(gameplay_t *g, gameplay_actor_t *a, const gameplay_hit_t *hit, int shield_depleted, const gameplay_world_t *world) {
-    if (!a->ping_enabled || (hit->flags & (GP_HITF_NO_PING | GP_HITF_SILENT))) return;   /* :7090, :7099 */
+    if ((a->ai_flags & GP_AI_IMPERVIOUS) || !a->ping_enabled || (hit->flags & (GP_HITF_NO_PING | GP_HITF_SILENT))) return;   /* :7090, :7099 */
     int resists = (a->ping_flags & GP_UNIT_RESISTS_PINGS) && !(hit->flags & GP_HITF_PINGS_RESISTANT);   /* :7126 */
     int ping = a->current_body_damage > a->soft_ping || a->current_shield_damage > a->soft_ping;
     int hard = a->current_body_damage > a->hard_ping;
@@ -729,6 +730,12 @@ static void aim_scale_rows(ai_fire_rows_t *r, int slot, int turret) {   /* OUTPO
 static float gravity_scale = 1.0f;
 void gameplay_set_gravity_scale(float scale) { gravity_scale = scale > 0.0f && scale < 16.0f ? scale : 1.0f; }
 static float player_damage_scale = 1.0f;   /* FIREFIGHT's early waves (gameplay_set_player_damage_scale); 1 elsewhere */
+/* game_engine_friendly_damage (game/game_engine.c:7676): with no game engine (the campaign) friendly damage is ON for everyone: the player's bullets, grenades and blasts hurt marines, a Covenant bolt hurts the next Covenant; the unit's own friendly_damage_resistance is the only reduction (damage.c:1199-1211). friendly_fire (the old test switch) and friendly_damage (the campaign) both only decide whether a hit on an ally does damage: who an actor wants to shoot is chosen elsewhere. */
+static inline int friendly_damage_on(const gameplay_t *g) { return g->friendly_fire || g->friendly_damage; }
+static float stun_min_seconds = 0.0f, stun_max_seconds = 1.25f;
+void gameplay_set_stun_limits(float lo, float hi) { if (lo >= 0.0f && hi >= lo && hi < 10.0f) { stun_min_seconds = lo; stun_max_seconds = hi; } }
+static int overshield_decays;   /* damage.c :2056-2063: the extra decays only under a multiplayer game engine; FIREFIGHT / OUTPOST (a mode of the port) keep it, the campaign does not */
+void gameplay_set_overshield_decay(int on) { overshield_decays = on != 0; }
 void gameplay_set_player_damage_scale(float scale) { player_damage_scale = scale > 0.05f && scale <= 1.0f ? scale : 1.0f; }
 void gameplay_body_test_stats(unsigned *tested, unsigned *capped) { *tested = body_tests_last; *capped = body_capped_last; }
 #define GP_BODY_RAY_BACK 0.25f
@@ -908,6 +915,30 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         memcpy(pl->hit_source, source ? source : g->player_pos, sizeof(pl->hit_source));
         pl->hit_ownerless = source == NULL;
         pl->hit_serial++;
+        if (def && def->instantaneous_acceleration > 0.0f && source && valid_pos(source)) {
+            /* damage.c :1040-1070: direction = normalize(damage direction + (0, 0, 0.45)); acceleration = the jpt's x the object's `acceleration scale` / 30 a tick. The cyborg's scale is 0.7
+             * (characters\cyborg\cyborg); the damage direction runs from the epicentre to the object. */
+            float dir[3] = { g->player_pos[0] - source[0], g->player_pos[1] - source[1], g->player_pos[2] - source[2] };
+            const float l2 = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2];
+            if (l2 > 1e-8f) { const float inv = shz_inv_sqrtf(l2); dir[0] *= inv; dir[1] *= inv; dir[2] *= inv; } else { dir[0] = dir[1] = 0.0f; dir[2] = 0.0f; }
+            dir[2] += 0.45f;
+            const float k = shz_inv_sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]) * def->instantaneous_acceleration * GP_PLAYER_ACCELERATION_SCALE;
+            for (int i = 0; i < 3; i++) pl->knock[i] += dir[i] * k;
+        }
+        if (def) {
+            if (pl->camo > 0.0f && def->camo_damage > 0.0f) { pl->camo -= def->camo_damage; if (pl->camo < 0.0f) pl->camo = 0.0f; }   /* units.c :7050 the active camouflage falls by the damage's `active camouflage damage` */
+            if (def->stun > 0.0f) {   /* units.c :7231-7290 the player's body stun (default stun_enable TRUE) */
+                const float scale = d->scale > 0.0f ? d->scale : 1.0f;
+                float increment = def->stun * scale, maximum = def->maximum_stun * scale;
+                if (increment < 0.0f) increment = 0.0f;
+                maximum = maximum < 0.0f ? 0.0f : maximum > 1.0f ? 1.0f : maximum;
+                if (pl->body_stun < maximum) { pl->body_stun += increment; if (pl->body_stun > maximum) pl->body_stun = maximum; }
+                const int lo = (int)(stun_min_seconds * 30.0f), hi = (int)(stun_max_seconds * 30.0f);
+                int ticks = pl->stun_ticks < lo ? lo : pl->stun_ticks;
+                ticks += (int)(def->stun_time * 30.0f);
+                pl->stun_ticks = (uint16_t)(ticks > hi ? hi : ticks);
+            }
+        }
         if (max_shield > 0.0f) pl->shield = shield_new * 100.0f / max_shield;
         if (shield_hit || shield_depleted) {   /* the actor rule below (damage.c:988): the hit that depleted the shield does not set the damage */
             pl->shield_damage_timer = 0;
@@ -1197,7 +1228,7 @@ int gameplay_hitscan_kind(gameplay_t *g, const float origin[3], const float dire
     }
     if (hit >= 0) {
         gameplay_actor_t *a = &g->actors[hit];
-        if (hostile(g, GP_HUMAN, a->faction) || g->friendly_fire) {
+        if (hostile(g, GP_HUMAN, a->faction) || friendly_damage_on(g)) {
             float point[3] = { origin[0] + dir[0] * nearest, origin[1] + dir[1] * nearest, origin[2] + dir[2] * nearest };
             gameplay_hit_t ctx;
             fill_hit(&ctx, kind <= GP_HIT_SCRIPTED ? kind : GP_HIT_BULLET, dir, point, body_part(point[2], a->pos, gameplay_actor_pill_height(a)), -1);
@@ -1240,11 +1271,12 @@ static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *wo
     float best = 18.0f * 18.0f;
     int target = -2;
     if (a->target >= 0 && a->target < GP_MAX_ACTORS && (g->actors[a->target].ai_flags & GP_AI_IGNORED)) { a->target = -2; a->last_seen = 0.0f; }   /* disregarded since it was seen */
+    if (a->target == -1 && g->player_ignored) { a->target = -2; a->last_seen = 0.0f; }   /* the player disregarded since he was seen */
     if (a->ai_flags & GP_AI_BLIND) {   /* ai_set_blind: actor_perception.c:4007 / :4173 give every prop visibility none for a blind encounter, so nothing is acquired by sight; what it already perceives runs down (last_seen) */
         if (a->last_seen <= 0.0f) a->target = -2;
         return;
     }
-    if (!g->player.dead && g->player.camo <= 0.5f && hostile(g, a->faction, GP_HUMAN)) {   /* actor_perception.c :4181: active camouflage above 0.5 makes the player invisible to its enemies */
+    if (!g->player.dead && !g->player_ignored && g->player.camo <= 0.5f && hostile(g, a->faction, GP_HUMAN)) {   /* ai_disregard (players): ai_script.c:4044; actor_perception.c :4181: active camouflage above 0.5 makes the player invisible to its enemies */
         float d2 = distance2(a->pos, g->player_pos);
         if (a->prefer == GP_PREFER_PLAYER) d2 *= PREFERRED_TARGET_SCALE;
         if (d2 < best) { best = d2; target = -1; }
@@ -1804,9 +1836,9 @@ static void flat_shot(gameplay_t *g, gameplay_actor_t *a, int slot, const float 
     float point[3] = { from[0] + dir[0] * nearest, from[1] + dir[1] * nearest, from[2] + dir[2] * nearest };
     dmg_t d = { .amount = damage, .attacker = slot, .attacker_faction = a->faction, .slot = WPN_DAMAGE_IMPACT, .weapon = 1,
                 .has_z = 1, .point_z = point[2], .dir = dir, .point = point };
-    if (hit == -1 && (hostile(g, a->faction, GP_HUMAN) || g->friendly_fire)) {
+    if (hit == -1 && (hostile(g, a->faction, GP_HUMAN) || friendly_damage_on(g))) {
         cause_damage(g, -1, &d, NULL, a->pos, a->variant_tag, world);
-    } else if (hit >= 0 && (hostile(g, a->faction, g->actors[hit].faction) || g->friendly_fire)) {
+    } else if (hit >= 0 && (hostile(g, a->faction, g->actors[hit].faction) || friendly_damage_on(g))) {
         gameplay_hit_t ctx;
         fill_hit(&ctx, GP_HIT_BULLET, dir, point, body_part(point[2], g->actors[hit].pos, gameplay_actor_pill_height(&g->actors[hit])), slot);
         cause_damage(g, hit, &d, &ctx, a->pos, a->variant_tag, world);
@@ -2176,7 +2208,7 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
     if (out.actor >= 0) {
         out.device = -1;
         gameplay_actor_t *a = &g->actors[out.actor];
-        if (hostile(g, GP_HUMAN, a->faction) || g->friendly_fire) {   /* :9260 only a biped takes the blow */
+        if (hostile(g, GP_HUMAN, a->faction) || friendly_damage_on(g)) {   /* :9260 only a biped takes the blow */
             gameplay_hit_t ctx;
             fill_hit(&ctx, GP_HIT_MELEE, best_dir, best_point, body_part(best_point[2], a->pos, gameplay_actor_pill_height(a)), -1);
             dmg_t blow = { .amount = damage_amount(g, melee->damage_min, melee->damage_lo, melee->damage_hi, scale), .attacker = -1,
@@ -2332,7 +2364,7 @@ static void melee_blow(gameplay_t *g, gameplay_actor_t *a, int slot, const melee
     shz_sincos_t sc = shz_sincosf(a->yaw);
     float centre[3] = { a->pos[0] + sc.cos * GP_MELEE_MARKER_REACH, a->pos[1] + sc.sin * GP_MELEE_MARKER_REACH, a->pos[2] + a->height * 0.5f };
     float epicentre[3] = { a->pos[0], a->pos[1], a->pos[2] + a->height * 0.5f };
-    int player_ok = !g->player.dead && (hostile(g, a->faction, GP_HUMAN) || g->friendly_fire);
+    int player_ok = !g->player.dead && (hostile(g, a->faction, GP_HUMAN) || friendly_damage_on(g));
     for (int i = -1; i < GP_MAX_ACTORS; i++) {
         float pos[3], radius, height;
         volume_t volume = { { 0.0f, 0.0f, 0.0f }, 0.0f, 0.0f };
@@ -2342,7 +2374,7 @@ static void melee_blow(gameplay_t *g, gameplay_actor_t *a, int slot, const melee
             memcpy(pos, g->player_pos, sizeof(pos)); radius = GP_PLAYER_RADIUS; height = player_eye_height(g) + GP_PLAYER_RADIUS;
         } else {
             const gameplay_actor_t *o = &g->actors[i];
-            if (i == slot || !o->occupied || o->state == GP_DEAD || !(hostile(g, a->faction, o->faction) || g->friendly_fire)) continue;
+            if (i == slot || !o->occupied || o->state == GP_DEAD || !(hostile(g, a->faction, o->faction) || friendly_damage_on(g))) continue;
             memcpy(pos, o->pos, sizeof(pos)); radius = o->radius; height = gameplay_actor_pill_height(o);
             volume = body_volume(o); has_volume = 1;
         }
@@ -2454,6 +2486,126 @@ static int melee_try_strike(gameplay_t *g, gameplay_actor_t *a, const melee_def_
 }
 
 /* Called every tick for a living, awake actor before it moves and shoots. */
+
+/* ---- AI grenades (OpenCE ai/actions.c :2066 actor_action_test_grenade, :3258 handle_grenade_throwing, :3302 try_to_throw, :3352 consider_grenade; ai/actor_combat.c :805 find_grenade_target,
+ * :855 check_collateral_damage, :999 plan_grenade_trajectory, :1521 aim_grenade, :1723 the throw order; units/units.c :4482 unit_throw_grenade_begin, :11837 release).
+ * The decision numbers are the variant's own actv fields (wpn_ai_fire_t grenade_*, weapons.bin v13). Marines, captains and wounded marines throw frags at a visible target when
+ * 3 enemies stand within 3.5 wu of it (collateral radius 5 wu, chance .25 .. .7 every .5 .. 1 s, then 3 .. 20 s between throws of one encounter); grunts and engineers throw
+ * plasma while they seek cover, the Elites and Jackals never (stimulus never).
+ * Departures: no throw clip is played (the key frame is the wind-up length: 37 ticks for a marine, 29 for a grunt: the a10 "stand rifle / pistol throw-grenade" clips), the hand is
+ * a point at 0.75 of the height, the trajectory is the ballistic low arc without OpenCE's arc sweep (a throw into a wall is refused by the line of sight to the target), no "grenade
+ * throwing" dialogue, the grunt's flee / evasion call sites are the defensive crouch SEEK / PANIC states. As OpenCE (actor_combat.c :1723) an actor whose count ran out still
+ * throws: the throw order adds one grenade when it finds none. */
+#define GP_GRENADE_COS_MIN 0.8660254f   /* ACTOR_GRENADE_THROW_MINIMUM_COSINE (actions.c:318) */
+#define GP_GRENADE_WIND_DEFAULT 37u
+#define GP_GRENADE_WIND_GRUNT 29u
+
+/* projectiles.c :1878 projectile_aim, the low arc: the launch velocity (wu a tick) to go from `from` to `to` at the speed `v` under `grav` (wu / tick^2). 0 when the speed does not reach. */
+static int grenade_arc(const float from[3], const float to[3], float v, float grav, float out[3]) {
+    const float dx = to[0] - from[0], dy = to[1] - from[1], h = to[2] - from[2];
+    const float d2 = dx * dx + dy * dy;
+    if (d2 < 1e-6f || !(v > 0.0f) || !(grav > 0.0f)) return 0;
+    const float d = shz_sqrtf(d2), v2 = v * v;
+    const float disc = v2 * v2 - grav * (grav * d2 + 2.0f * h * v2);
+    if (disc < 0.0f) return 0;
+    const float tan_theta = (v2 - shz_sqrtf(disc)) / (grav * d);
+    const float cos_theta = shz_inv_sqrtf(1.0f + tan_theta * tan_theta);
+    const float horizontal = v * cos_theta, inv_d = 1.0f / d;
+    out[0] = dx * inv_d * horizontal; out[1] = dy * inv_d * horizontal; out[2] = v * cos_theta * tan_theta;
+    return 1;
+}
+
+/* actions.c :3352 + :2066 + actor_combat.c :805-999 for one actor: 1 when a throw starts this tick. */
+static int grenade_consider(gameplay_t *g, gameplay_actor_t *a, int slot, const wpn_ai_fire_t *p, const gameplay_world_t *world) {
+    float to[3];
+    if (a->target == -2 || !target_position(g, a, to)) return 0;
+    const unsigned def = a->grenade_type < GP_GRENADE_TYPES ? grenade_defs[a->grenade_type] : WPN_NO_PROJECTILE;
+    const wpn_projectile_def_t *pd = def != WPN_NO_PROJECTILE ? pdef(def) : NULL;
+    if (!pd) return 0;
+    const int enemy_team = hostile(g, a->faction, GP_HUMAN) ? 1 : 0;
+    const uint32_t now = g->tick + 1u;
+    if (!g->gren[slot].trying) {   /* :3352 the rate gate, then the chance, then the test */
+        if (g->gren[slot].check && now < g->gren[slot].check + (uint32_t)(p->grenade_check_time * 30.0f)) return 0;
+        g->gren[slot].check = now;
+        const float chance = p->grenade_chance * wpn_difficulty_team(WPN_DIFF_GRENADE_CHANCE, g->difficulty, enemy_team);
+        if (aif_unit(&g->rng) >= chance) return 0;
+    }
+    /* actions.c :2066 test_grenade: the encounter's own timeout */
+    uint32_t *last = &g->grenade_throw_tick[a->encounter % GP_GRENADE_ENCOUNTERS];
+    const float delay = wpn_difficulty_team(WPN_DIFF_GRENADE_TIMER, g->difficulty, enemy_team) * p->encounter_grenade_timeout * ((a->ai_flags & GP_AI_PLAYFIGHT) ? 2.0f : 1.0f);
+    if (*last && *last + (uint32_t)(delay * 30.0f) > now) { g->gren[slot].trying = 0; return 0; }
+    /* :805 find_grenade_target: a seen enemy in the throw range, aimed at its body + 0.2 */
+    to[2] = (a->target == -1 ? g->player_pos[2] : g->actors[a->target].pos[2]) + 0.2f;
+    const float from[3] = { a->pos[0], a->pos[1], a->pos[2] + actor_height_now(a) * 0.75f };
+    const float range2 = distance2(a->pos, to);
+    if (range2 <= p->grenade_range_lo * p->grenade_range_lo || range2 >= p->grenade_range_hi * p->grenade_range_hi) { g->gren[slot].trying = 1; return 0; }
+    if (!sight_clear(world, slot, a->target, from, to)) { g->gren[slot].trying = 1; return 0; }
+    /* :855 check_collateral_damage: threats around the target, no ally or squad mate in the blast */
+    int threats = 0, spoiled = 0;
+    const float er2 = p->grenade_enemy_radius * p->grenade_enemy_radius, cr2 = p->grenade_collateral_radius * p->grenade_collateral_radius;
+    if (!g->player.dead) {
+        const float d2 = distance2(g->player_pos, to);
+        if (hostile(g, a->faction, GP_HUMAN)) { if (d2 <= er2) threats += 10; }
+        else if (d2 <= cr2) spoiled = 1;
+    }
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        const gameplay_actor_t *o = &g->actors[i];
+        if (i == slot || !o->occupied || o->state == GP_DEAD) continue;
+        const float d2 = distance2(o->pos, to);
+        if (hostile(g, a->faction, o->faction)) { if (d2 <= er2) threats += 1; }
+        else if (d2 <= cr2) spoiled = 1;
+    }
+    if (spoiled || threats < (int)p->grenade_min_enemies) { g->gren[slot].trying = 1; return 0; }
+    /* :999 plan_grenade_trajectory */
+    float aim[3];
+    if (!grenade_arc(from, to, p->grenade_velocity, pd->grav_per_tick2 * gravity_scale, aim)) { g->gren[slot].trying = 1; return 0; }
+    /* :3302 try_to_throw: facing within 30 degrees of the throw, no hurt body, not busy */
+    shz_sincos_t sc = shz_sincosf(a->yaw);
+    const float flat = shz_inv_sqrtf(aim[0] * aim[0] + aim[1] * aim[1] + 1e-12f);
+    if ((sc.cos * aim[0] + sc.sin * aim[1]) * flat < GP_GRENADE_COS_MIN) a->yaw = shz_atan2f(aim[1], aim[0]);   /* the port's actors turn at once (no alignment gate, ai_fire.h) */
+    if (a->current_body_damage > 0.0f || a->melee_state == GP_MELEE_SWING) { g->gren[slot].trying = 1; return 0; }
+    g->gren[slot].trying = 0;
+    *last = now;
+    memcpy(g->gren[slot].aim, aim, sizeof(g->gren[slot].aim));
+    g->gren[slot].wind = (uint8_t)(a->kind == GP_GRUNT ? GP_GRENADE_WIND_GRUNT : GP_GRENADE_WIND_DEFAULT);
+    ai_fire_reset(&a->fire); a->vis = 0;
+    return 1;
+}
+
+/* One actor's grenade state per tick. 1: the actor is throwing (wound up or releasing) and does nothing else this tick. */
+static int grenade_update(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
+    if (g->gren[slot].wind) {
+        ai_fire_reset(&a->fire); a->vis = 0;
+        if (--g->gren[slot].wind) return 1;
+        /* units.c :11837 release: re-aim from the hand at the (moved) target; keep the old vector when the new one does not reach */
+        const unsigned def = a->grenade_type < GP_GRENADE_TYPES ? grenade_defs[a->grenade_type] : WPN_NO_PROJECTILE;
+        const wpn_projectile_def_t *pd = def != WPN_NO_PROJECTILE ? pdef(def) : NULL;
+        if (!pd) return 0;
+        float origin[3] = { a->pos[0], a->pos[1], a->pos[2] + actor_height_now(a) * 0.75f }, to[3], aim[3];
+        const wpn_ai_fire_t *p = fire_profile(a);
+        float v[3] = { g->gren[slot].aim[0], g->gren[slot].aim[1], g->gren[slot].aim[2] };
+        if (target_position(g, a, to) && grenade_arc(origin, to, p->grenade_velocity, pd->grav_per_tick2 * gravity_scale, aim)) memcpy(v, aim, sizeof(v));
+        const float vl = shz_sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+        if (vl < 1e-6f) return 0;
+        const float dir[3] = { v[0] / vl, v[1] / vl, v[2] / vl };
+        const int made = gameplay_fire_projectile(g, def, origin, dir, slot, a->target >= 0 ? a->target : -1);
+        if (made >= 0) {
+            for (int k = 0; k < 3; k++) g->projectiles[made].vel[k] = v[k];
+            if (a->grenades) a->grenades--;
+        }
+        g->gren[slot].check = g->tick + 1u;
+        return 0;
+    }
+    if (g->grenades_enabled_off || a->grenade_type >= GP_GRENADE_TYPES || (a->ai_flags & (GP_AI_SEATED | GP_AI_BRAINDEAD)) || a->state == GP_DEAD) { g->gren[slot].trying = 0; return 0; }
+    if (!(a->last_seen > 0.0f) || (a->dcrouch & GP_DCROUCH_COWER)) { g->gren[slot].trying = 0; return 0; }
+    const wpn_ai_fire_t *p = a->vlink == GP_VLINK_LINKED && tables_on() ? wpn_ai_fire_at(a->variant) : NULL;
+    if (!p || p->grenade_stimulus < 0.5f || p->grenade_velocity <= 0.0f) return 0;   /* stimulus never */
+    const unsigned flee = a->dcrouch & (GP_DCROUCH_SEEK | GP_DCROUCH_PANIC);
+    if (p->grenade_stimulus > 1.5f && !flee) { g->gren[slot].trying = 0; return 0; }            /* seek cover: only while the actor seeks cover or flees */
+    if (p->grenade_stimulus < 1.5f && flee == (GP_DCROUCH_SEEK | GP_DCROUCH_PANIC)) { g->gren[slot].trying = 0; return 0; }   /* a panicked flee: the visible-target actors do not throw */
+    return grenade_consider(g, a, slot, p, world);
+}
+
 static void melee_update(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
     if (a->melee_state == GP_MELEE_NONE && a->kind != GP_ELITE && a->kind != GP_HUNTER && !melee_kind(a->kind)) return;   /* nobody else has a melee jpt! */
     const melee_def_t *def = melee_def_of(a);
@@ -2670,7 +2822,7 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
         }
         if (hit.kind == HIT_VEHICLE) {   /* CE fidelity F: a hull stops the shot (metal: no overpenetration), its impact damage goes to the vehicle */
             gameplay_vehicle_info_t vi;
-            const int friendly = vehicle_ops->info(world->user, hit.body, &vi) && vi.faction != GP_NEUTRAL && !hostile(g, faction, vi.faction) && !g->friendly_fire;
+            const int friendly = vehicle_ops->info(world->user, hit.body, &vi) && vi.faction != GP_NEUTRAL && !hostile(g, faction, vi.faction) && !friendly_damage_on(g);
             if (!friendly && d->impact_hi > 0.0f) {
                 float scale = 1.0f;
                 if (d->v0 != d->vf && d->dmg_dist_hi > d->dmg_dist_lo) scale = 1.0f - fminf(fmaxf((at - d->dmg_dist_lo) / (d->dmg_dist_hi - d->dmg_dist_lo), 0.0f), 1.0f);
@@ -2688,7 +2840,7 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
         /* a body: projectile_collision :1545 impact damage, scaled for distance (damage range, projectiles.c:1110) */
         float scale = 1.0f;
         if (d->v0 != d->vf && d->dmg_dist_hi > d->dmg_dist_lo) scale = 1.0f - fminf(fmaxf((at - d->dmg_dist_lo) / (d->dmg_dist_hi - d->dmg_dist_lo), 0.0f), 1.0f);
-        int friendly = !hostile(g, faction, body_faction(g, hit.body)) && !g->friendly_fire;
+        int friendly = !hostile(g, faction, body_faction(g, hit.body)) && !friendly_damage_on(g);
         if (!friendly && d->impact_hi > 0.0f) {
             gameplay_hit_t ctx;
             fill_hit(&ctx, GP_HIT_BULLET, dir, hit.point, hit.part, owner);
@@ -2852,7 +3004,7 @@ __attribute__((noinline)) static void area_damage(gameplay_t *g, int owner, unsi
         int friendly = !hostile(g, faction, body_faction(g, body));
         if (flags & 8u && friendly) continue;                                          /* does not hurt friends (bit 3) */
         /* Allies take explosions only with friendly fire on; the player's own blast always hurts the player (as the grenades did). */
-        if (friendly && !g->friendly_fire && !(body < 0 && owner == -1) && body != owner && !(flags & GP_AD_JPT_ONLY)) continue;
+        if (friendly && !friendly_damage_on(g) && !(body < 0 && owner == -1) && body != owner && !(flags & GP_AD_JPT_ONLY)) continue;
         float d2 = distance2(centre, at);
         if (d2 >= limit2) continue;
         float d = shz_sqrtf(d2);
@@ -2892,7 +3044,7 @@ __attribute__((noinline)) static void area_damage(gameplay_t *g, int owner, unsi
             if (!vehicle_ops->info || !vehicle_ops->info(world->user, vid, &vi)) continue;
             const int friendly = vi.faction != GP_NEUTRAL && !hostile(g, faction, vi.faction);
             if (flags & 8u && friendly) continue;
-            if (friendly && !g->friendly_fire && !(flags & GP_AD_JPT_ONLY)) continue;
+            if (friendly && !friendly_damage_on(g) && !(flags & GP_AD_JPT_ONLY)) continue;
             float scale = delta > 0.0f ? 1.0f - (dist - falloff) / delta : 1.0f;
             scale = fminf(fmaxf(scale, 0.0f), 1.0f);
             if (scale <= 0.0f) continue;
@@ -3086,7 +3238,7 @@ __attribute__((noinline, optimize("O1"))) static void collide(gameplay_t *g, gam
     int hit_unit = hit->kind == HIT_BODY;
     if (hit->kind == HIT_VEHICLE && d->impact_hi > 0.0f && vehicle_ops && vehicle_ops->info) {   /* CE fidelity F: projectile_collision :1545 impact damage on a hull */
         gameplay_vehicle_info_t vi;
-        const int friendly = vehicle_ops->info(world->user, hit->body, &vi) && vi.faction != GP_NEUTRAL && !hostile(g, p->faction, vi.faction) && !g->friendly_fire;
+        const int friendly = vehicle_ops->info(world->user, hit->body, &vi) && vi.faction != GP_NEUTRAL && !hostile(g, p->faction, vi.faction) && !friendly_damage_on(g);
         if (!friendly) {
             gameplay_hit_t ctx;
             float travel[3] = { velocity->x, velocity->y, velocity->z };
@@ -3097,7 +3249,7 @@ __attribute__((noinline, optimize("O1"))) static void collide(gameplay_t *g, gam
         }
     }
     if (hit_unit && d->impact_hi > 0.0f) {
-        int friendly = !hostile(g, p->faction, body_faction(g, hit->body)) && !g->friendly_fire;
+        int friendly = !hostile(g, p->faction, body_faction(g, hit->body)) && !friendly_damage_on(g);
         if (!friendly) {
             /* projectiles.c:1563: damage.direction = the velocity into the surface (travel), before the response changes it */
             gameplay_hit_t ctx;
@@ -3547,13 +3699,15 @@ static void tick_player_shield(gameplay_t *g) {
     player_pools(g, 0, &body, &shield);
     /* units.c :5621-5670: the camo value climbs 1/120 a tick while the powerup runs and falls 1/120 after; players.c :2336 counts the powerup down */
     if (p->dead) { p->camo_ticks = 0; p->over_charging = 0; }
+    if (p->stun_ticks) { p->stun_ticks--; if (!p->stun_ticks) p->body_stun = 0.0f; }   /* units.c :5692 */
+    if (p->dead) { p->stun_ticks = 0; p->body_stun = 0.0f; }
     if (p->camo_ticks) { p->camo_ticks--; p->camo += 1.0f / 120.0f; if (p->camo > 1.0f) p->camo = 1.0f; }
     else if (p->camo > 0.0f) { p->camo -= 1.0f / 120.0f; if (p->camo < 0.0f) p->camo = 0.0f; }
     if (p->dead && p->shield > 100.0f) p->shield = 100.0f;
     if (!p->dead && shield > 0.0f && p->over_charging) {   /* damage.c :2043-2058 +1/30 a tick up to 3.0 */
         p->shield += 100.0f / 30.0f;
         if (p->shield >= GP_OVERSHIELD_MAX) { p->shield = GP_OVERSHIELD_MAX; p->over_charging = 0; }
-    } else if (!p->dead && p->shield > 100.0f) {   /* :2063-2075 the extra decays 0.00074074 of the maximum a tick */
+    } else if (!p->dead && p->shield > 100.0f && overshield_decays) {   /* :2063-2075 the extra decays 0.00074074 of the maximum a tick (only with a game engine) */
         p->shield -= 100.0f * 0.00074074074f;
         if (p->shield < 100.0f) p->shield = 100.0f;
     } else if (!p->dead && shield > 0.0f && p->shield < 100.0f) {
@@ -3656,6 +3810,7 @@ void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gamepla
             melee_update(g, a, i, world);
             if (a->state == GP_DEAD) continue;                /* the carrier's blow killed it */
             if (a->melee_state == GP_MELEE_SWING) continue;   /* the swing animation owns the body: no movement under its own control, no shot */
+            if (grenade_update(g, a, i, world)) continue;     /* a throw in its wind-up: no step, no shot (units.c unit_throw_grenade_begin stops the weapon) */
             if ((unsigned)i % GP_MOVE_GROUPS == g->tick % GP_MOVE_GROUPS) move_actor(g, a, world);
             attack(g, a, i, world);
         }
