@@ -361,6 +361,18 @@ def census(m, name, index, by_tag, boxes):
         if p["not placed"] & 1 or not 0 <= k < len(ssce_palette):   # not automatic: only a script creates it
             continue
         placements.append((tuple(float(v) for v in p["position"]), ssce_palette[k]))
+    # FEATURE_GAPS "Looping sfx" G1 (2026-10-30): scenery objects whose tag carries an lsnd ATTACHMENT (burning_flame, steam jets, sparks, heavysmoke, c_field_generator, c_uplink ...) are
+    # sound emitters exactly like a sound scenery: OpenCE attachments_new makes the looping sound with the object (the attachment's function scales it; the ones with a changing
+    # function are treated as always on, the ssce rule). Automatic placements only (a not-automatic one is made by a script).
+    scenery_palette = []
+    for e in scn["scenery palette"]:
+        t = e["name"].tag if e["name"] else None
+        scenery_palette.append([lsnd(i) for i in attached(t)])
+    for p in scn["scenery"]:
+        k = p["type"]
+        if p["not placed"] & 1 or not 0 <= k < len(scenery_palette) or not scenery_palette[k]:
+            continue
+        placements.append((tuple(float(v) for v in p["position"]), scenery_palette[k]))
 
     bsps = {}
     for entry in scn["structure bsps"]:

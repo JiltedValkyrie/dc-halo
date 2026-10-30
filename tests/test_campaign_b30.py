@@ -89,10 +89,10 @@ class RealB30Tests(unittest.TestCase):
 
     # the census of the package (work item K1, then K2: the ships): op -> skipped nodes. K1 skipped 102 nodes in 21 ops; K2 made the Pelicans, c_dropships and the beach Warthog real
     # (vehicle_hover, recording_*, vehicle_test_seat_list, unit_set_enterable_by_player, ai_go_to_vehicle, vehicle_unload, camera_set_relative and the teleports of ships), so what is left
-    # is no ship op: the 27 teleports are the 7 falling boxes (never created), 16 dust emitters and 4 bipeds; recording_play is the ledge cutscene's biped.
-    EXPECTED_SKIPS = {
-        "ai_allegiance": 1, "custom_animation": 1, "object_pvs_activate": 4, "object_teleport": 27, "objects_attach": 2, "recording_play": 1,
-        "scenery_animation_start": 1, "sound_class_set_gain": 5, "unit_custom_animation_at_frame": 1, "unit_set_seat": 2,
+    # is no ship op: the 27 teleports are the 7 falling boxes (never created), 16 dust emitters and 4 bipeds; the ledge cutscene's biped recording is a baked scene since 2026-10-30.
+    EXPECTED_SKIPS = {   # 2026-10-30: the ledge cutscene is a baked scene (campaign_maps/b30.py CINEMATIC_SCENES): its custom_animation, recording_play, scenery_animation_start, one objects_attach, one unit_set_seat and two teleports are gone
+        "ai_allegiance": 1, "object_pvs_activate": 4, "object_teleport": 25, "objects_attach": 1,
+        "sound_class_set_gain": 5, "unit_custom_animation_at_frame": 1, "unit_set_seat": 1,
     }
 
     def test_the_skip_census(self):
@@ -100,7 +100,7 @@ class RealB30Tests(unittest.TestCase):
         for row in self.report["audit"]["skipped"]:
             folded[row["op"]] = folded.get(row["op"], 0) + row["count"]
         self.assertEqual(self.EXPECTED_SKIPS, folded)
-        self.assertEqual(45, sum(folded.values()))   # 47 until ai_set_blind (2, obj_shafta_goal) became AI_OP_SET_BLIND
+        self.assertEqual(38, sum(folded.values()))   # 47 until ai_set_blind (2, obj_shafta_goal) became AI_OP_SET_BLIND; 45 until the ledge cutscene was baked (7 nodes)
 
     def test_conversations_and_containing_creates_are_real(self):
         skipped = {s["op"] for s in self.report["audit"]["skipped"]}

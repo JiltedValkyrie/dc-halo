@@ -83,7 +83,15 @@ enum { GP_PICKUP_HEALTH, GP_PICKUP_SHIELD, GP_PICKUP_GRENADE,
        GP_PICKUP_WEAPON = GP_PICKUP_GRENADE + GP_GRENADE_TYPES,
        GP_PICKUP_AMMO = GP_PICKUP_WEAPON + GP_WEAPON_KINDS,
        GP_PICKUP_SUPPLY = GP_PICKUP_AMMO + GP_WEAPON_KINDS,
-       GP_PICKUP_KINDS = GP_PICKUP_SUPPLY + 1 };
+       GP_PICKUP_CAMO = GP_PICKUP_SUPPLY + 1,   /* the active camouflage powerup (equipment powerup type 3): `amount` carries its hud item message, one pickup */
+       GP_PICKUP_KINDS = GP_PICKUP_CAMO + 1 };
+/* Powerups (OpenCE game/players.c player_handle_powerup_equipment :4398-4471, objects/damage.c object_double_charge_shield :531, units/units.c :5621-5670, ai/actor_perception.c :4181):
+ * GP_PICKUP_SHIELD is the over shield: taken only at a shield of 100 % or less, it starts the over charge (shield +1/30 of its maximum a tick up to 300 %, all damage then goes to the shield),
+ * above 100 % it decays 0.00074074 of the maximum a tick (damage.c :2043-2075). GP_PICKUP_CAMO sets the camo timer (every active camouflage tag: 45 s, the port does not export the tag's
+ * `powerup time`); the unit's camo value climbs 1/120 a tick while it runs and falls 1/120 after, above 0.5 the hostile actors do not see the player (actor_perception.c :4181-4184,
+ * the player is an enemy prop to them). Not done: the camo falling by a damage's `active camouflage damage` (units.c :7052), the screen and HUD effects, the pickup sounds. */
+#define GP_OVERSHIELD_MAX 300.0f
+#define GP_CAMO_TICKS (45 * 30)
 /* GP_EVENT_EXPLOSION: a projectile detonated: id = its definition index, pos, target[0] = the damage cutoff radius (0: none). With a cutoff (an area blast)
  *   target[1..2] = the direction into the surface it last struck, packed by scorch_dir_pack (src/scorch_probe.h; 0 0: none = straight down), for the scorch
  *   probe. A needle that went off alone (no cutoff) packs its direction the same way; target[0] -1 when it is stuck to a unit (no scorch).
@@ -346,6 +354,9 @@ typedef struct {
     /* last damage: where it came from (the HUD's damage arrows, OpenCE player_effects.c:1282) and a counter that changes with each hit */
     float hit_source[3];
     uint32_t hit_serial;
+    float camo;                   /* unit.active_camouflage 0..1 */
+    uint16_t camo_ticks;          /* the powerup's ticks left */
+    uint8_t over_charging, pad_power;   /* object.damage_flags over charging bit */
 } gameplay_player_t;
 
 typedef struct {

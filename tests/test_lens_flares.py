@@ -31,7 +31,7 @@ class LensFlareDraw(unittest.TestCase):
     def test_called_in_the_translucent_pass_after_the_halos(self):
         i = LEVEL.index("FX_TIMED(2, draw_lift_halos())")
         self.assertLess(i, LEVEL.index("FX_TIMED(2, draw_lens_flares())"))
-        self.assertLess(LEVEL.index("FX_TIMED(2, draw_lens_flares())"), LEVEL.index("FX_TIMED(2, draw_sentinel_beams())"))
+        self.assertLess(LEVEL.index("FX_TIMED(2, draw_lens_flares())"), LEVEL.index("FX_TIMED(2, draw_plasma_floor())"))   # before the plasma floor (the sentinel beams moved before the particle pool)
 
     def test_opence_law_is_used(self):
         fn = body("static void draw_lens_flares(void) {")

@@ -110,6 +110,9 @@ Output: assets_build/<map>/anims.pak   'DCAP' | count | count x {key u32, offset
          (units.c:8151 unit_set_or_test_seat_and_weapon_label walks every class and, with change_flag, the last match sets the animation); its
          animations[0] (idle) and [25] (_unit_weapon_class_animation_aiming_still: units.c:10051 the idle state's aiming screen) and its aiming screen
          bounds (units.c:11539-11549: x0 = -(negative yaw frames * delta) = -(right frame count * right yaw per frame), x1 = left, y0 = -down, y1 = up).
+         #4: ext word bit 15 (0x8000) set: then count x 16 sound rows {enter_snd u32, exit_snd u32 (the `snd!` tag index, 0xFFFFFFFF none), enter_frame s16,
+         exit_frame s16, 4 pad}: the antr animation's `sound` reference and `sound frame index` of the seat's enter / exit clip (units.c
+         unit_animation_update plays it with object_impulse_sound_new at that frame).
          types = the lower case weapon type labels of every armed class of the seat (the weapon tag `label` a unit can use there: unit_can_use_weapon,
          units.c:2390; a seat with only the unarmed '' type has none, so a unit seated there puts its weapon away).
 Compressed animations (the cinematic graphs) are skipped.
@@ -184,6 +187,8 @@ RIDER_HEAD = struct.Struct("<4sHHHH")          # 12 bytes (DCVS kind 1)
 RIDER_ROW = struct.Struct("<32s7hH")           # 48 bytes
 RIDER_EXT = struct.Struct("<hhHBB4f48s")       # 72 bytes (9c P2): armed idle, aim, flags, type count, pad, aiming screen x0 x1 y0 y1, 12 weapon type labels of 4 (the cyborg W-passenger has 11)
 RIDER_TYPES_MAX, RIDER_TYPE_LEN = 12, 4
+RIDER_SOUND = struct.Struct("<IIhh4x")         # 16 bytes (#4 Pelican troop sounds): enter sound tag u32, exit sound tag u32, enter frame s16, exit frame s16, pad
+RIDER_SOUND_FLAG, RIDER_NO_SOUND = 0x8000, 0xFFFFFFFF   # the ext word's bit 15: a count x 16 sound trailer follows the ext rows
 SEAT_CLASS_IDLE, SEAT_CLASS_AIMING_STILL = 0, 25   # units/units.h _unit_weapon_class_animation_idle / _aiming_still
 DCVS_VERSION = 1
 VEHICLE_ANIMATION_STEERING, VEHICLE_ANIMATION_GROUND_SPEED = 0, 5   # models/model_animation_definitions.c vehicle_animation_list_entries
@@ -805,6 +810,21 @@ def seat_weapons(seat, index):
     return out
 
 
+def seat_sound(antr, seat, slot):
+    """#4: (sound tag index or RIDER_NO_SOUND, sound frame) of the antr animation a seat's slot (SEAT_ENTER / SEAT_EXIT) plays: animations[n]['sound'] indexes
+    the antr's sound references (units.c unit_animation_update :10137-10158 plays it at `sound frame index`)"""
+    slots = [x["animation"] for x in seat["animations"]]
+    a = slots[slot] if slot < len(slots) and slots[slot] is not None and slots[slot] >= 0 else -1
+    if a < 0 or a >= len(antr["animations"]):
+        return RIDER_NO_SOUND, 0
+    anim = antr["animations"][a]
+    n = anim["sound"]
+    refs = antr["sound references"]
+    if n is None or n < 0 or n >= len(refs) or not refs[n]["sound"]:
+        return RIDER_NO_SOUND, 0
+    return refs[n]["sound"].tag.index, max(int(anim["sound frame index"]), 0)
+
+
 def bake_riders(antr, index, labels):
     """'DCVS' kind 1 for a biped graph: one row per antr seat whose label (case-insensitive) is in `labels` (the palette vehicles' seat labels), then the 9c P2
     extension rows (seat_weapons). -> (blob or None when no seat matches, rows[dict])"""
@@ -818,16 +838,20 @@ def bake_riders(antr, index, labels):
         clips, _ = seat_clips(seat, index)
         if all(v < 0 for v in clips.values()):
             continue   # a seat the graph has a label for but no clip at all (the x30 cinematic graph): nothing to play
-        rows.append(dict(clips, label=label, **seat_weapons(seat, index)))
+        es, ef = seat_sound(antr, seat, SEAT_ENTER)
+        xs, xf = seat_sound(antr, seat, SEAT_EXIT)
+        rows.append(dict(clips, label=label, enter_snd=es, enter_frame=ef, exit_snd=xs, exit_frame=xf, **seat_weapons(seat, index)))
     if not rows:
         return None, rows
-    blob = RIDER_HEAD.pack(b"DCVS", DCVS_VERSION, 1, len(rows), RIDER_EXT.size)
+    blob = RIDER_HEAD.pack(b"DCVS", DCVS_VERSION, 1, len(rows), RIDER_EXT.size | RIDER_SOUND_FLAG)
     for r in rows:
         blob += RIDER_ROW.pack(r["label"].encode("latin-1"), r["enter"], r["exit"], r["idle"], r["acc_fb"], r["acc_lr"], r["acc_ud"], r["look"],
                                1 if r["enter"] >= 0 else 0)
     for r in rows:
         types = b"".join(t.encode("latin-1").ljust(RIDER_TYPE_LEN, b"\0") for t in r["types"]).ljust(RIDER_TYPES_MAX * RIDER_TYPE_LEN, b"\0")
         blob += RIDER_EXT.pack(r["armed_idle"], r["aim"], r["armed"], len(r["types"]), 0, *r["bounds"], types)
+    for r in rows:
+        blob += RIDER_SOUND.pack(r["enter_snd"], r["exit_snd"], r["enter_frame"], r["exit_frame"])
     return blob, rows
 
 
@@ -835,6 +859,8 @@ def read_riders(blob):
     """'DCVS' kind 1 -> {label.lower(): dict(label, enter, exit, idle, acc_fb, acc_lr, acc_ud, look, flags)}"""
     magic, version, kind, count, ext = RIDER_HEAD.unpack_from(blob, 0)
     assert magic == b"DCVS" and version == DCVS_VERSION and kind == 1, (magic, version, kind)
+    sound = bool(ext & RIDER_SOUND_FLAG)
+    ext &= ~RIDER_SOUND_FLAG
     assert ext in (0, RIDER_EXT.size), ext
     out = {}
     for i in range(count):
@@ -846,6 +872,9 @@ def read_riders(blob):
             armed_idle, aim, armed, n, _, x0, x1, y0, y1, types = RIDER_EXT.unpack_from(blob, RIDER_HEAD.size + RIDER_ROW.size * count + RIDER_EXT.size * i)
             out[label.lower()].update({"armed_idle": armed_idle, "aim": aim, "armed": armed, "bounds": (x0, x1, y0, y1),
                                        "types": [types[k * RIDER_TYPE_LEN:(k + 1) * RIDER_TYPE_LEN].rstrip(b"\0").decode("latin-1") for k in range(n)]})
+        if sound:   # #4: the enter / exit clip sounds
+            es, xs, ef, xf = RIDER_SOUND.unpack_from(blob, RIDER_HEAD.size + (RIDER_ROW.size + ext) * count + RIDER_SOUND.size * i)
+            out[label.lower()].update({"enter_snd": es, "exit_snd": xs, "enter_frame": ef, "exit_frame": xf})
     return out
 
 

@@ -145,8 +145,8 @@ class BuiltAssetsTests(unittest.TestCase):
             self.assertNotIn(op, ops, op)
         # object_teleport left: the falling boxes (7), the dust emitters (16) and four bipeds; recording_play left: the ledge cutscene's biped
         skipped = {(row["script"], row["op"]): row["count"] for row in report["audit"]["skipped"]}
-        self.assertEqual(1, skipped[("flavor_cutscene_ledge", "recording_play")])
-        self.assertEqual(27, sum(row["count"] for row in report["audit"]["skipped"] if row["op"] == "object_teleport"))
+        self.assertNotIn(("flavor_cutscene_ledge", "recording_play"), skipped)   # the ledge cutscene is a baked scene (2026-10-30)
+        self.assertEqual(25, sum(row["count"] for row in report["audit"]["skipped"] if row["op"] == "object_teleport"))
         self.assertEqual([], report["audit"]["gated_waits"])
 
     # ---- the BSP a ship flies in (campaign_maps/b30.py "No SHIP_EXTRA_BSPS"): b30a, never b30b ----

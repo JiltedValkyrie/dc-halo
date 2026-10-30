@@ -333,5 +333,17 @@ class CensusTests(unittest.TestCase):
         self.assertEqual(len(bank["bsps"][0]["palette"]), 14)
 
 
+
+class ScenerySoundEmitters(unittest.TestCase):
+    """FEATURE_GAPS "Looping sfx" G1 (dc-halo-vehicles, 2026-10-30): scenery with an lsnd ATTACHMENT (fire, steam, sparks, heavysmoke, the covenant shield generators and uplinks) is a sound
+    emitter like a sound scenery. Source rules for the census; the planned effect on the built maps (`ambient_bank.py --plan`): ssce placements a50 16 -> 18, b30 22 -> 29, b40 21 -> 37,
+    c10 47 -> 86, c20 250 -> 320, c40 19 -> 54, d20 51 -> 252, d40 74 -> 202, a30 unchanged. Bake: the ambient step of every map; watch the sfx budget gate."""
+
+    def test_the_census_reads_the_scenery_palette(self):
+        src = (Path(__file__).resolve().parents[1] / "tools" / "assets" / "ambient_bank.py").read_text(encoding="utf-8").replace(chr(13) + chr(10), chr(10))
+        self.assertIn('for e in scn["scenery palette"]:', src)
+        self.assertIn('for p in scn["scenery"]:', src)
+        self.assertIn('if p["not placed"] & 1 or not 0 <= k < len(scenery_palette) or not scenery_palette[k]:', src)
+
 if __name__ == "__main__":
     unittest.main()

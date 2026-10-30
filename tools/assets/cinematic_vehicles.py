@@ -256,6 +256,14 @@ class Baker:
             origin = [origin_pose(p, com) for p in poses]
             blob, stride = encode_origin_path(origin, rp.PATH_FLAG_HOLD if mode == "hover" else 0)
             return blob, origin, {"stride": stride, "kind": "plane", "pos": state.pos.copy(), "fwd": state.fwd.copy(), "up": state.up.copy()}
+        if vtype == 5:   # alien fighter: the Banshee (d20 cinematic_outro, outro_banshee1 / 2). The same first order flight as the AI-flown Banshees (recorded_paths.py fly_controls):
+            # the recorded forward throttle and desired facing through the tag's speed seek and turn rate; no ground (a cutscene Banshee flies free).
+            m = rp.FighterModel(self.model["types"][t])
+            state = rp.flight_state(tuple(pos), tuple(fwd), tuple(up))
+            poses, state = rp.fly_controls(m, state, controls)
+            origin = [origin_pose(p, com) for p in poses]
+            blob, stride = encode_origin_path(origin, rp.PATH_FLAG_HOLD if mode == "hover" else 0)
+            return blob, origin, {"stride": stride, "kind": "fighter", "pos": state.pos.copy(), "fwd": state.fwd.copy(), "up": state.up.copy()}
         if vtype not in GROUND_TYPES:
             raise ValueError(f"{kind}: a {ev.VEHICLE_TYPES[vtype]} has no recorded-path solver")
         probe = self.probe(bsp)

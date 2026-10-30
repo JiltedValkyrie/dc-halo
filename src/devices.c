@@ -18,12 +18,18 @@ typedef struct { uint32_t id, tag[DEVICE_FX_KINDS], machine; } fx_row_t;
 static fx_row_t *fx_rows;
 static float bind_frame[DEVICE_NAMES][12];        /* devices_bind's origin and rotation (a placement frame); not in devices_t: a checkpoint copies that */
 static unsigned fx_count;
+typedef struct { uint32_t tag; float min, max; } fx_dist_t;
+static fx_dist_t *fx_dist;                        /* the optional 'DDST' section: one row per snd! the rows name */
+static unsigned fx_dist_count;
 static uint16_t fx_index[DEVICE_NAMES];           /* object name -> row + 1, 0 none (zero at start: no table, no sounds) */
 static struct { uint16_t id; uint8_t kind; } fx_queue[DEVICE_FX_QUEUE];
 static unsigned fx_head, fx_used;
 
 static void fx_reset(void) {
     fx_count = fx_head = fx_used = 0;
+    fx_dist_count = 0;
+    free(fx_dist);
+    fx_dist = NULL;
     memset(fx_index, 0, sizeof(fx_index));
     free(fx_rows);
     fx_rows = NULL;
@@ -36,7 +42,14 @@ int device_fx_load(const void *blob, size_t size) {
     fx_reset();
     if (!b || size < 8 || memcmp(b, "DCDX", 4)) return -1;
     memcpy(&count, b + 4, 4);
-    if (count > DEVICE_FX_MAX || size != 8 + (size_t)count * row) return -1;
+    const size_t rows_end = 8 + (size_t)count * row;
+    uint32_t dist_n = 0;
+    if (count > DEVICE_FX_MAX || size < rows_end) return -1;
+    if (size > rows_end) {   /* 'DDST' | n | n x {tag, min, max}: exactly, else the whole file is refused */
+        if (size < rows_end + 8 || memcmp(b + rows_end, "DDST", 4)) return -1;
+        memcpy(&dist_n, b + rows_end + 4, 4);
+        if (dist_n > 4096 || size != rows_end + 8 + (size_t)dist_n * 12) return -1;
+    }
     if (!count) return 0;
     fx_rows = malloc((size_t)count * sizeof(*fx_rows));
     if (!fx_rows) { printf("DEVFX: no RAM for %lu rows, the machines are silent\n", (unsigned long)count); return -1; }
@@ -49,6 +62,24 @@ int device_fx_load(const void *blob, size_t size) {
         fx_index[fx_rows[i].id] = (uint16_t)(i + 1);
     }
     fx_count = count;
+    if (dist_n) {
+        fx_dist = malloc((size_t)dist_n * sizeof(*fx_dist));
+        if (fx_dist) {
+            for (uint32_t i = 0; i < dist_n; i++) {
+                const uint8_t *r = b + rows_end + 8 + (size_t)i * 12;
+                memcpy(&fx_dist[i].tag, r, 4);
+                memcpy(&fx_dist[i].min, r + 4, 4);
+                memcpy(&fx_dist[i].max, r + 8, 4);
+            }
+            fx_dist_count = dist_n;
+        }   /* no RAM: the device_door fallback */
+    }
+    return 0;
+}
+
+int device_fx_distance(uint32_t tag, float *minimum, float *maximum) {
+    for (unsigned i = 0; i < fx_dist_count; i++)
+        if (fx_dist[i].tag == tag) { *minimum = fx_dist[i].min; *maximum = fx_dist[i].max; return 1; }
     return 0;
 }
 
@@ -584,6 +615,8 @@ int devices_pop_sound(const devices_t *d, device_sound_t *out) {
         out->tag = fx_rows[fx_index[id] - 1].tag[kind];
         out->kind = (uint8_t)kind;
         memcpy(out->pos, d->dev[id].centre, sizeof(out->pos));
+        out->min_dist = out->max_dist = 0.0f;
+        device_fx_distance(out->tag, &out->min_dist, &out->max_dist);
         return 1;
     }
     return 0;

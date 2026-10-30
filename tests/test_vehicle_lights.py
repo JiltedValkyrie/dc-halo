@@ -209,3 +209,20 @@ int main(void) {
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WarthogHeadlightSpot(unittest.TestCase):
+    """The ligh `vehicles\warthog\headlights light` (radius 12 wu, cone cos 0.5 -> 0, flags dynamic) as a frame light: OBJECT LIGHTING LIGHTS and up, campaign only, never a cutscene."""
+
+    def test_wiring(self):
+        text = (Path(__file__).resolve().parents[1] / "src" / "level.c").read_text(encoding="utf-8", errors="replace")
+        i = text.index("static int vehicle_headlights_frame(dynlight_frame_light_t *out, int max) {")
+        body = text[i:text.index("\n}\n", i)]
+        self.assertIn("cinema_mode || !campaign_mode", body)
+        self.assertIn('"headlights_light"', body)
+        self.assertIn("l->radius = 12.0f;", body)
+        self.assertIn("l->fscale = 1.0f / (0.5f - 0.0f);", body)   # the cone: 1 / (cos falloff - cos cutoff)
+        self.assertIn("seat * flash.power", body)                   # the same on / off rule as the glows
+        self.assertIn("VHEAD_LIGHTS_MAX", text)
+        j = text.index("static void dyn_frame_finish(void) {")
+        self.assertIn("vehicle_headlights_frame(vh, VHEAD_LIGHTS_MAX)", text[j:j + 700])

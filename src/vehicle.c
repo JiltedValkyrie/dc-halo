@@ -1060,6 +1060,7 @@ static void seat_tick(vehicle_t *v);
 static void kinematic_pass(vehicles_t *vs, const vehicle_defs_t *defs, const vehicle_world_t *world);
 static int fighter_ai_flown(const vehicle_defs_t *d, const vehicle_t *v);                                  /* CE fidelity F, at the end of the file */
 static void fighter_pass(vehicles_t *vs, const vehicle_defs_t *d, const vehicle_world_t *world);
+static void player_fighter_pass(vehicles_t *vs, const vehicle_defs_t *d, const vehicle_control_t ctl[VEHICLE_MAX], const vehicle_world_t *world);   /* the player's Banshee, at the end of the file */
 
 /* The vehicle the budget never holds: a driver, or the player in any seat (the occupied vehicle keeps the gameplay of D13 intact). */
 static int budget_exempt(const vehicle_t *v) {
@@ -1075,6 +1076,7 @@ int vehicles_update_budget(vehicles_t *vs, const vehicle_defs_t *defs, const veh
     vehicle_exit_expire(vs);                             /* the run-over grace rows whose 90 ticks ended (units.c:3233-3234 / physics.c:1136-1139) */
     if (focus) { memcpy(vs->focus, focus, 12); vs->has_focus = 1; }
     kinematic_pass(vs, defs, world);                     /* P-C2: the ships' baked paths first, then the cargo on their seats */
+    player_fighter_pass(vs, defs, ctl, world);           /* a Banshee whose driver seat the player holds flies on his throttle and look (c40 / d20 / d40 / b40), a vacated one falls */
     uint64_t awake = select_awake(vs, defs);
     for (int pass = 0; pass < 2; pass++) {               /* pass 0: the player's vehicle, which is charged first; pass 1: the rest, which the budget can hold */
         for (int i = 0; i < VEHICLE_MAX; i++) {
@@ -3101,6 +3103,41 @@ static void fighter_tick(vehicles_t *vs, const vehicle_defs_t *d, int vi, const 
     }
     fly_step(v, t, goal, 1.0f, w);
     (void)traces;
+}
+
+/* THE PLAYER FLIES THE BANSHEE (FEATURE_GAPS "Vehicles" 5; c40's platform Banshees, d20's ending ones). OpenCE: the driver's unit copies its throttle and desired facing into the vehicle (units.c
+ * :5546-5596 unit_update; the port's level.c vehicle_seated_input fills vehicle_control_t for every type), vehicle_update seeks vehicle.speed to the throttle, and
+ * update_alien_fighter_physics_new (units/vehicles.c :936) turns the ship toward desired_facing_vector and pushes it to forward * speed. That is the law the AI pilots already fly
+ * (fly_step: speed seek, the turn at the tag's rate, the velocity lag by the tag's acceleration), with the goal along the player's look instead of a point. DEPARTURES: the first order turn
+ * of fly_step (no angular inertia), the pitch a non-AI pilot adds to the facing (definition +0x364, :1004) is not applied, the hull is the point ray of fly_step (no 22 mass points);
+ * strafe (throttle_j) moves nothing, as in OpenCE (a fighter reads only speed and facing). A fighter whose player left (seat_power 0 in OpenCE: no antigravity) falls like a pilotless one
+ * (fall_tick through pilot = VEH_PILOT_LOST), keeping the velocity it had. An AI pilot, a baked path or a cargo link wins over the player. */
+static void player_fighter_pass(vehicles_t *vs, const vehicle_defs_t *d, const vehicle_control_t ctl[VEHICLE_MAX], const vehicle_world_t *world) {
+    for (int i = 0; i < VEHICLE_MAX; i++) {
+        vehicle_t *v = &vs->v[i];
+        if (!v->created || v->parent || v->type >= d->type_count) continue;
+        const dcvh_type_t *t = &d->types[v->type];
+        if (t->vehicle_type != 5 || (t->type_flags & DCVH_TYPE_PHYS_OLD)) continue;                      /* the alien fighter on the new law (the Banshee), not the lifepods */
+        if (v->flags & VEH_F_DEAD) {                                                                       /* depleted while he flew it (he is killed with it, then leaves): it falls */
+            if ((v->flags & VEH_F_PLAYER_FLOWN) && v->pilot != VEH_PILOT_SEATED) { v->pilot = VEH_PILOT_LOST; v->at_rest = 0; }
+            v->flags &= ~VEH_F_PLAYER_FLOWN;
+            continue;
+        }
+        if (v->driver == 0 && v->pilot != VEH_PILOT_SEATED && v->path_state != VEH_PATH_PLAY) {
+            if (v->pilot == VEH_PILOT_LOST) v->pilot = VEH_PILOT_NONE;                                     /* a Banshee that fell (its pilot died, or he left it) is flyable again: OpenCE gives an unoccupied one seat power as soon as a driver sits in it */
+            v->flags |= VEH_F_PLAYER_FLOWN;
+            float goal[3], throttle = 0.0f;
+            const float *facing = ctl ? ctl[i].facing : NULL;
+            const float f2 = facing ? facing[0] * facing[0] + facing[1] * facing[1] + facing[2] * facing[2] : 0.0f;
+            if (ctl) throttle = ctl[i].throttle_i;
+            const int goal_ok = f2 > 1.0e-6f;
+            if (goal_ok) { const float k = 64.0f * shz_inv_sqrtf(f2); for (int a = 0; a < 3; a++) goal[a] = v->com[a] + facing[a] * k; }
+            fly_step(v, t, goal_ok ? goal : NULL, throttle, world);
+        } else if (v->flags & VEH_F_PLAYER_FLOWN) {                                                        /* he got out (or died): no seat power, no antigravity */
+            v->flags &= ~VEH_F_PLAYER_FLOWN;
+            if (v->driver != 0 && v->pilot != VEH_PILOT_SEATED) { v->pilot = VEH_PILOT_LOST; v->at_rest = 0; }
+        }
+    }
 }
 
 static void fighter_pass(vehicles_t *vs, const vehicle_defs_t *d, const vehicle_world_t *world) {

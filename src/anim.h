@@ -85,7 +85,10 @@ typedef struct {
     uint8_t has_ext, armed, type_count;
     char types[ANIM_RIDER_TYPES][4];
     float bounds[4];
+    uint32_t enter_snd, exit_snd;   /* #4: the enter / exit clip's sound tag index (ANIM_RIDER_NO_SOUND none) and the frame it plays on */
+    int16_t enter_snd_frame, exit_snd_frame;
 } anim_rider_t;
+#define ANIM_RIDER_NO_SOUND 0xFFFFFFFFu
 /* 0 found, -1 absent or malformed. A v1 blob (ext 0) gives has_ext 0, armed 0, no types, armed_idle / aim -1. */
 int anim_rider_find(const void *blob, size_t size, const char *seat_label, anim_rider_t *out);
 /* unit_can_use_weapon in that seat: the weapon tag label (the weapons.bin 4 byte label, maybe unterminated) is one of the seat's types (case-insensitive, whole). */

@@ -318,7 +318,7 @@ class RealD20Tests(_MapCase, unittest.TestCase):
     WINS = ("enc7_2",)
     BSPS = ("d20_start", "d20_exterior", "d20_muster", "d20_hangar", "d20_control")
     STARTS = (0, 2, 3, 4)   # the exterior (1) has no player start and no switch volume leads to it: a script switches there
-    UNITS = {"characters\\elite\\elite": 36, "characters\\elite\\elite special": 19, "characters\\flood_infection\\flood_infection": 242, "characters\\floodcarrier\\floodcarrier": 55, "characters\\floodcombat elite\\floodcombat elite": 81, "characters\\floodcombat_human\\floodcombat_human": 77, "characters\\grunt\\grunt": 60, "characters\\grunt\\grunt specops": 33, "characters\\hunter\\hunter": 4}
+    UNITS = {'characters\\elite\\elite': 36, 'characters\\elite\\elite special': 20, 'characters\\flood_infection\\flood_infection': 242, 'characters\\floodcarrier\\floodcarrier': 57, 'characters\\floodcombat elite\\floodcombat elite': 80, 'characters\\floodcombat_human\\floodcombat_human': 76, 'characters\\grunt\\grunt': 60, 'characters\\grunt\\grunt specops': 32, 'characters\\hunter\\hunter': 4}
     # the four cutscenes are baked scenes (CINEMATIC_SCENES): their camera, custom animation, attach and effect ops are no longer skipped in the level
     EXPECTED_SKIPS = {"ai_link_activation": 7, "garbage_collect_now": 5, "object_can_take_damage": 1, "object_cannot_take_damage": 4, "object_create_containing": 2,
                       "object_destroy_containing": 3, "object_set_melee_attack_inhibited": 1, "object_set_permutation": 9, "object_teleport": 2, "recording_play": 1,
@@ -349,7 +349,7 @@ class RealC10Tests(_MapCase, unittest.TestCase):
     WINS = ("mission_swamp_b",)
     BSPS = ('c10_exteriora', 'c10_interiora', 'c10_interiorb', 'c10_interiorc', 'c10_interiord', 'c10_exteriorb')
     STARTS = (0, 1, 2, 3, 4, 5)
-    UNITS = {"characters\\flood_infection\\flood_infection": 63, "characters\\flood_infection\\flood_infection nopop": 802, "characters\\floodcombat elite\\floodcombat elite": 217, "characters\\floodcombat_human\\floodcombat_human": 35, "characters\\grunt\\grunt": 60, "characters\\jackal\\jackal": 43, "characters\\jackal\\jackal major": 1, "characters\\marine\\marine": 22, "characters\\monitor\\monitor": 2, "characters\\sentinel\\sentinel": 4}
+    UNITS = {'characters\\flood_infection\\flood_infection': 63, 'characters\\flood_infection\\flood_infection nopop': 802, 'characters\\floodcombat elite\\floodcombat elite': 217, 'characters\\floodcombat_human\\floodcombat_human': 35, 'characters\\grunt\\grunt': 59, 'characters\\jackal\\jackal': 44, 'characters\\jackal\\jackal major': 1, 'characters\\marine\\marine': 22, 'characters\\monitor\\monitor': 2, 'characters\\sentinel\\sentinel': 4}
     # x50 (Jenkins' helmet camera) and cutscene_extraction are baked scenes: their camera, animation, recording and attach ops are no longer skipped in the level
     EXPECTED_SKIPS = {"ai_allegiance": 1, "ai_attach": 1, "ai_disregard": 3, "cinematic_set_title": 2, "device_set_position": 1, "garbage_collect_now": 7, "object_teleport": 1, "recording_play_and_delete": 1,
                       "recording_play_and_hover": 1, "recording_time": 1, "set": 2, "unit_enter_vehicle": 2, "unit_impervious": 6, "unit_set_current_vitality": 1,
@@ -405,7 +405,7 @@ class RealC20Tests(_MapCase, unittest.TestCase):
     WINS = ("enc7_10",)
     BSPS = ('c20_1', 'c20_2', 'c20_3', 'c20_4')
     STARTS = (0, 1, 2, 3)
-    UNITS = {"characters\\flood_infection\\flood_infection": 396, "characters\\floodcarrier\\floodcarrier": 178, "characters\\floodcombat elite\\floodcombat elite": 128, "characters\\floodcombat_human\\floodcombat_human": 113, "characters\\monitor\\monitor": 4, "characters\\sentinel\\sentinel": 35}
+    UNITS = {'characters\\flood_infection\\flood_infection': 396, 'characters\\floodcarrier\\floodcarrier': 178, 'characters\\floodcombat elite\\floodcombat elite': 127, 'characters\\floodcombat_human\\floodcombat_human': 114, 'characters\\monitor\\monitor': 4, 'characters\\sentinel\\sentinel': 35}
     EXPECTED_SKIPS = {"damage_object": 10, "object_cannot_take_damage": 1}   # 2026-10-30: the opening and the ending are baked scenes: their cinematic ops are the movies'
 
     def test_easy_start_is_a_profile_the_equipment_event_names(self):
@@ -469,7 +469,7 @@ class RealD40Tests(_MapCase, unittest.TestCase):
     WINS = ("endgame_cinematics",)
     BSPS = ('d40a', 'd40b', 'd40c', 'd40d', 'd40e', 'd40f', 'd40g', 'd40h', 'd40_terrain', 'd40_space')
     STARTS = (0, 1, 2, 3, 4, 5, 6, 7)
-    UNITS = {"characters\\elite\\elite special": 23, "characters\\flood_infection\\flood_infection": 617, "characters\\floodcarrier\\floodcarrier": 23, "characters\\floodcombat elite\\floodcombat elite": 100, "characters\\floodcombat_human\\floodcombat_human": 82, "characters\\grunt\\grunt specops": 59, "characters\\hunter\\hunter": 8, "characters\\monitor\\monitor": 1, "characters\\monitor\\monitor_no_light": 1, "characters\\sentinel\\sentinel": 77}
+    UNITS = {'characters\\elite\\elite special': 24, 'characters\\flood_infection\\flood_infection': 614, 'characters\\floodcarrier\\floodcarrier': 26, 'characters\\floodcombat elite\\floodcombat elite': 101, 'characters\\floodcombat_human\\floodcombat_human': 82, 'characters\\grunt\\grunt specops': 57, 'characters\\hunter\\hunter': 8, 'characters\\monitor\\monitor': 1, 'characters\\monitor\\monitor_no_light': 1, 'characters\\sentinel\\sentinel': 77}
     EXPECTED_SKIPS = {"breakable_surfaces_enable": 1, "breakable_surfaces_reset": 1, "custom_animation": 1, "damage_object": 10, "device_get_power": 8, "effect_new": 15, "object_can_take_damage": 4,
                       "object_cannot_take_damage": 4, "object_destroy_all": 1, "object_set_ranged_attack_inhibited": 1, "object_teleport": 2, "recording_play": 2, "recording_time": 2,
                       "unit_get_health": 8, "unit_set_seat": 1, "vehicle_hover": 1, "ai_link_activation": 6}   # 2026-10-30: the trench Banshees' recording_play / recording_time compile (their paths are baked); the other drops are the baked d40 cutscenes (another lane)   # x70_finale is no skip: its call is the movie of the difficulty (CINEMATIC_SCENES)

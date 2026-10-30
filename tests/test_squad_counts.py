@@ -77,5 +77,22 @@ class SquadCounts(unittest.TestCase):
                     self.assertEqual(PINS[name], (got[1], got[2], got[3]), name)
 
 
+class RequiredFirst(unittest.TestCase):
+    def test_required_locations_come_first_and_the_rest_keep_their_order(self):
+        squad = {"starting locations": [{"flags": 0, "n": 0}, {"flags": 1, "n": 1}, {"flags": 0, "n": 2}, {"flags": 1, "n": 3}]}
+        self.assertEqual([1, 3, 0, 2], [x["n"] for x in cc.squad_locations(squad)])
+        self.assertEqual([], cc.squad_locations({"starting locations": []}))
+
+    def test_later_cycles_run_in_the_tags_order(self):
+        """Review 2026-10-30: when every location was used OpenCE refills the set without preferring the required ones again (encounters.c:1592 clears the bit as each is picked)."""
+        squad = {"starting locations": [{"flags": 0, "n": 0}, {"flags": 1, "n": 1}, {"flags": 0, "n": 2}]}
+        self.assertEqual([1, 0, 2, 0, 1, 2, 0], [cc.squad_location_row(squad, k)["n"] for k in range(7)])
+
+    def test_the_package_and_the_voice_census_use_the_same_rows(self):
+        for name in ("tools/assets/convert_campaign.py", "tools/assets/aivox.py"):
+            src = (ROOT / name).read_text(encoding="utf-8")
+            self.assertIn("squad_location_row(", src, name)
+
+
 if __name__ == "__main__":
     unittest.main()

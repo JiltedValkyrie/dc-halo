@@ -307,10 +307,34 @@ def device_fx_row(pack, node, name_index, keys, tag=NONE):
     return struct.pack(DEVFX_ROW, name_index, *sounds, tag)
 
 
-def devfx_blob(rows):
-    """campaign/devfx.bin: 'DCDX' | count u32 | count x DEVFX_ROW; None when no device of the map plays a sound."""
+def device_sound_distances(source, rows):
+    """{snd! tag: (minimum, maximum)} for every sound the DCDX rows name: the snd!'s own distances, else its sound class (OpenCE sound_definitions.c :59-81 sound_definition_get_minimum_distance
+    / _maximum_distance; sound_classes.c via ambient_bank.CLASS_DISTANCES). The runtime's device sounds use them (level.c device_sound). `source` is the user's map (halotags.load_map):
+    tags.pak omits the snd! tags, as scripted_sound_durations notes. A tag that is no snd! of the source gets no row (the runtime falls back to the device_door class)."""
+    import ambient_bank
+    out = {}
+    for row in rows:
+        for t in struct.unpack(DEVFX_ROW, row)[1:11]:
+            if t == NONE or t in out: continue
+            if t >= len(source.tags) or source.tags[t].cls != "snd!": continue
+            n = source.tags[t].node
+            out[t] = ambient_bank.snd_distances(float(n["minimum distance"]), float(n["maximum distance"]), str(n["sound class"]))
+    return out
+
+
+DEVFX_DIST_MAGIC = b"DDST"
+
+
+def devfx_blob(rows, source=None):
+    """campaign/devfx.bin: 'DCDX' | count u32 | count x DEVFX_ROW, then (with a pack) 'DDST' | n u32 | n x {snd! tag u32, minimum f32, maximum f32}: the distances of the sounds the rows name
+    (src/devices.h device_fx_distance; a file without the section falls back to the device_door class). None when no device of the map plays a sound."""
     rows = [r for r in rows if r]
-    return b"DCDX" + struct.pack("<I", len(rows)) + b"".join(rows) if rows else None
+    if not rows: return None
+    blob = b"DCDX" + struct.pack("<I", len(rows)) + b"".join(rows)
+    if source is not None:
+        dist = device_sound_distances(source, rows)
+        blob += DEVFX_DIST_MAGIC + struct.pack("<I", len(dist)) + b"".join(struct.pack("<Iff", t, *dist[t]) for t in sorted(dist))
+    return blob
 
 
 def damage_info(pack, tag):
@@ -333,6 +357,21 @@ def sfx_loops(manifest):
     for entry in manifest.get("entries", []): pak[entry["tag"]] = entry["pak"]
     return {sound["tag"] for sound in manifest.get("loops", []) if sound["tracks"] and
             pak.get(sound["tracks"][0].get("loop")) == "sfx"}
+
+
+def squad_location_row(squad, k):
+    """The starting location of the squad's actor number k: the first cycle takes the REQUIRED locations first (encounters.c:1552, squad->required_locations cleared as each is picked,
+    :1592), then the others; when every location was used the set is refilled WITHOUT preferring the required ones again (:1612), so later cycles run in the tag's order.
+    OpenCE picks at random inside each step (not matched). Stable: the tag's order inside each group."""
+    locations = squad["starting locations"]
+    n = len(locations)
+    return squad_locations(squad)[k] if k < n else locations[(k - n) % n]
+
+
+def squad_locations(squad):
+    """The squad's starting locations in the order its actors take them: the REQUIRED ones (flag bit 0, squad->required_locations, encounters.c:2455) first, then the others
+    (encounters.c:1552 encounter_get_actor_starting_location). Stable inside each group (OpenCE picks at random there; the port keeps the tag's order)."""
+    return sorted(squad["starting locations"], key=lambda location: not location["flags"] & 1)
 
 
 def squad_difficulty_counts(squad):
@@ -1028,6 +1067,14 @@ class Compiler:
             volume = self.nodes[args[0]]["data"] & 0xffff
             if volume >= 8388608: raise ValueError(f"{self.owner}: volume index {volume} does not fit a vehicle volume test")
             self.token("veh_in_volume", self.sim_vehicle(args[1]), volume * 2 + (name == "volume_test_objects_all"))
+        elif name == "ai_allegiance_broken":
+            # ai_script.c:2778 ai_scripting_allegiance_broken: the two teams are allies (game_team_is_ally, permanent) AND enemies (game_team_is_enemy, the allegiance currently broken by
+            # game_allegiance_incident: `incident_threshold` 5 incidents inside the decay time, game_allegiance.c). The port has no incident counter (the betrayal rule is not ported:
+            # docs/CAMPAIGN_RUNTIME.md), so a player who never betrays his marines (the usual game, the case OpenCE's own flow is written for) is what it models: never broken, the constant 0.
+            # Before this the predicate was skipped and the D1 gate rule made a50 traitor_bitch's `sleep_until` pass AT ONCE, advancing its command list at the map start.
+            # DEPARTURE: a player who does betray them is not punished.
+            self.token("const", value=0.0)
+            self.note(datum, "ai_allegiance_broken: never broken (the port has no allegiance incident counter)")
         elif name == "recording_time" and self.sim_vehicle(args[0]) is not None:
             # cutscene/recorded_animations.c recorded_animation_time (P-C2): the ticks the object's recording has left, 0 when none plays; the level answers (CAMP_VQ_REC_TIME)
             self.token("veh_rec_time", self.sim_vehicle(args[0]))
@@ -2482,6 +2529,8 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
         bsp = encounter["precomputed bsp index"]
         if bsp >= len(bsp_files): continue
         for si, squad in enumerate(encounter["squads"]):
+            # encounters.c:1552 encounter_get_actor_starting_location takes the squad's REQUIRED locations first (flag bit 0 of the starting location, squad->required_locations from
+            # encounters.c:2455), then the unused ones: the required ones come first here, in the first cycle only (squad_location_row; their order among themselves, like the others, is the tag's: OpenCE picks at random)
             locations = squad["starting locations"]
             # OpenCE ai/encounters.c:2205 encounter_create: the squad places min_count actors on easy and normal ("normal diff count"), (min_count + max_count) / 2 on hard
             # and max_count on impossible ("insane diff count"), one encounter_place_actor each, so a 0/0 squad places nothing (a30 wave_2_grunt). Each actor takes a starting
@@ -2489,7 +2538,7 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
             # the largest count, row k at location k mod the location count, and SPAWN_SKIP_SHIFT bit d set when row k is not placed on difficulty d (k >= that difficulty's
             # count): src/campaign.c skips it like an editor-disabled row. DEPARTURE: the locations in order, not OpenCE's random pick (no random number parity).
             counts = squad_difficulty_counts(squad)
-            for k, location in enumerate([locations[k % len(locations)] for k in range(max(counts))] if locations else []):
+            for k, location in enumerate([squad_location_row(squad, k) for k in range(max(counts))] if locations else []):
                 actor_type = location["actor type"]
                 if actor_type < 0: actor_type = squad["actor type"]
                 if not 0 <= actor_type < len(palette):
@@ -2667,7 +2716,7 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
             audit["initial_encounters"] = module.initial_encounters(inv)   # the encounters the module's startup track places on the first tick (OpenCE encounters_create_for_new_map)
     objects, ai_rows, camera_rows = object_table(pack, inv, scn, bool(getattr(module, "PLACED_DEAD_OBJECTS", False)), getattr(module, "START_PLACED_OBJECTS", ())), convert_ai.ai_table(inv, spawn_lists), camera_table(inv)
     controls = control_blob(control_table)
-    devfx = devfx_blob(stats["devfx"])
+    devfx = devfx_blob(stats["devfx"], ht.load_map(directory.name))
     profiles = profile_blob(inv)
     if report is not None:   # the bytes that a real run writes, for the golden compare of tests/test_campaign_split.py (no file is touched)
         report.update(compiler=compiler, audit=audit, counts=[len(s) for s in parts],
@@ -2778,7 +2827,7 @@ def alpha_package(directory, name):
     target = source / f"{name}.dccp"
     target.write_bytes(pack_package(parts, groups, 0))
     write_controls(source, control_blob(control_table))
-    write_devfx(source, devfx_blob(stats["devfx"]))
+    write_devfx(source, devfx_blob(stats["devfx"], ht.load_map(directory.name)))
     pack.stream.close()
     return target, [len(s) for s in parts]
 

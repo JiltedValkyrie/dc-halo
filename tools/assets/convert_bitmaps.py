@@ -681,6 +681,21 @@ def pack_pixels(rgba, fmt):
     return ((a >> 4) << 12) | ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4)
 
 
+def pack_pixels_rounded(rgba, fmt):
+    """pack_pixels with round-to-nearest instead of truncation. Truncation (c >> 4 for ARGB4444, c >> 3 for 565) has no mean bias on a ramp but a worst error of 15/255 in 4444 and a dead
+    zone: every value up to 15/255 becomes 0, so a dim, thin transparent layer loses its alpha and colour. Rounding halves both (worst error 8/255, dead zone 8/255). Used for the sky cloud
+    composites (transparent layers whose low alpha and dark colours are the whole picture: b30, d40); the other bitmaps keep truncation until the rest of the game is rebaked
+    (docs/b10block.md, bitmap pack audit)."""
+    a = rgba[..., 3].astype(np.uint16); r = rgba[..., 0].astype(np.uint16)
+    g = rgba[..., 1].astype(np.uint16); b = rgba[..., 2].astype(np.uint16)
+    q = lambda c, top: (c * top + 127) // 255   # noqa: E731
+    if fmt == FMT_565:
+        return (q(r, 31) << 11) | (q(g, 63) << 5) | q(b, 31)
+    if fmt == FMT_1555:
+        return ((a >> 7) << 15) | (q(r, 31) << 10) | (q(g, 31) << 5) | q(b, 31)
+    return (q(a, 15) << 12) | (q(r, 15) << 8) | (q(g, 15) << 4) | q(b, 15)
+
+
 def unpack_vec(px, fmt):
     """16-bit pixels -> float channels (for VQ distance)."""
     px = px.astype(np.int32)
@@ -1121,7 +1136,7 @@ def sky_composite_entry(m, picture, mask, scale):
     if img is None:
         return None
     levels = mip_chain(img, sc.SIDE)
-    blob = vq_encode([pack_pixels(np.asarray(lv), FMT_4444) for lv in levels], FMT_4444, None, VQ_KMEANS_ITERS)
+    blob = vq_encode([pack_pixels_rounded(np.asarray(lv), FMT_4444) for lv in levels], FMT_4444, None, VQ_KMEANS_ITERS)   # rounded: a dim, thin cloud keeps its alpha and colour
     return img.width, img.height, sc.SIDE, 0, FMT_4444, F_TWIDDLE | F_MIPS | F_VQ, len(levels), blob
 
 
