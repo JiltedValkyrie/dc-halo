@@ -96,3 +96,4 @@ When a session finishes a piece of work and before it reports "done":
 - Check `ListAgents` for the session's age and state before every send. A session that is gone or renamed is not to be chased.
 
 - 2026-10-30 (the user): the 3 hour limit is now 16 hours, for at most 3 sessions (youngest to oldest); each session may use one haiku review agent per finished piece. She is away for stretches: the lead keeps every session and every bake, build and test moving, fixes a stalled or failed step itself, and does not stop to wait for her. When all items are done the order is every OpenCE cutscene, dialogue, camera and the rest of the campaign.
+- 2026-10-30 (the user): at EVERY image build the lead re-evaluates the version from campaign progress (docs/VERSIONING.md 'Every build is a version review'): keep or raise, never lower, state the estimate in the commit message.
