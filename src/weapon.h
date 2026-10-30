@@ -564,6 +564,12 @@ int weapon_hitscan(const weapon_t *w);                   /* the last fired trigg
 uint32_t weapon_fire_sound(const weapon_t *w);           /* of the last shot (trigger and firing effect) */
 uint32_t weapon_empty_sound(const weapon_t *w);
 uint32_t weapon_reload_sound(const weapon_t *w);
+/* The first person animation sound of a state the animation graph attaches one to (first_person_weapons.c :1880-1889 plays the animation's `sound` reference at its `sound frame
+ * index`, 0 in every plasma / needler / pistol tag, so on entering the state): the WFP_* slot of an FP_STATE_* (fp_weapon.h), -1 for a state with none here (the reloads play theirs
+ * on WPN_EV_RELOAD: weapon_reload_sound), and the sound of that slot (WPN_NONE none). The plasma rifle's overheat hiss (`plasrifle_overheat`), the pistol's overheated exit and every
+ * weapon's ready sounds. */
+int weapon_fp_sound_slot(int fp_state);
+uint32_t weapon_fp_state_sound(unsigned kind, int fp_state);
 float weapon_heat(const weapon_t *w);
 float weapon_battery(const weapon_t *w);                 /* 1 - age */
 

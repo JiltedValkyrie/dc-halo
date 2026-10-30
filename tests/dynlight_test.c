@@ -8,6 +8,9 @@
  *   S px py pz nx ny nz                       dynlight_shade with every frame light (world, gain 1) -> "r g b"
  *   G gel x y z                               dynlight_gel_sample -> "r g b"
  *   L tag                                     dynlight_shader_lit -> 0 / 1
+ *   C                                         the flare count
+ *   E i                                       dynlight_flare_eval -> "1 x y z fx fy fz r g b alpha scale" or "0"
+ *   W i depth scale cosine                    dynlight_flare_brightness(dynlight_flare_cone(cosine)) -> value
  *   X tag seconds                             dynlight_self_illum + dynlight_si_colour -> "r g b scale" (-1 none) */
 #include <stdio.h>
 #include <stdlib.h>
@@ -73,6 +76,16 @@ int main(int argc, char **argv) {
             dynlight_frame_light_t l;
             if (dynlight_full(&s, a, &l)) printf("1 %.6g %.6g %.6g %.6g\n", l.colour[0], l.colour[1], l.colour[2], l.radius);
             else printf("0\n");
+        } else if (line[0] == 'C') {
+            printf("%u\n", (unsigned)s.flare_count);
+        } else if (sscanf(line, "E %u", &a) == 1) {
+            dynlight_flare_frame_t fr;
+            if (dynlight_flare_eval(&s, a, &fr))
+                printf("1 %.6g %.6g %.6g %.6g %.6g %.6g %.6g %.6g %.6g %.6g %.6g\n", fr.pos[0], fr.pos[1], fr.pos[2], fr.fwd[0], fr.fwd[1], fr.fwd[2], fr.rgb[0], fr.rgb[1],
+                       fr.rgb[2], fr.alpha, fr.scale);
+            else printf("0\n");
+        } else if (sscanf(line, "W %u %f %f %f", &a, &v[0], &v[1], &v[2]) == 4) {
+            printf("%.6g\n", dynlight_flare_brightness(&s.flares[a], v[0], v[1], dynlight_flare_cone(&s.flares[a], v[2])));
         } else if (sscanf(line, "L %u", &a) == 1) {
             printf("%d\n", dynlight_shader_lit(&s, a));
         } else printf("?\n");

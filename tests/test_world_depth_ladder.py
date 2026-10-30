@@ -54,8 +54,8 @@ class WorldLadder(unittest.TestCase):
         self.assertIn("draw_chunk(c);", wrapper)
         self.assertNotIn("draw_chunk(c);", LEVEL.replace(wrapper, ""))   # every pass goes through the ranked wrapper
         self.assertIn("strip_z_scale = sz; emit_z_scale = ez;", wrapper)
-        self.assertIn("strip_z_scale = emit_z_scale = BSP_REFLECT_Z_BIAS;", LEVEL)
-        self.assertIn("strip_z_scale = emit_z_scale = BSP_GLASS_Z_BIAS;", LEVEL)
+        self.assertIn("strip_z_scale = emit_z_scale = cinema_mode ? ENV_Z_BIAS : BSP_REFLECT_Z_BIAS;", LEVEL)
+        self.assertIn("strip_z_scale = emit_z_scale = cinema_mode ? ENV_Z_BIAS : BSP_GLASS_Z_BIAS;", LEVEL)
         self.assertNotIn("strip_z_scale = emit_z_scale = ENV_Z_BIAS;", LEVEL)   # the models keep ENV_Z_BIAS; the world has its own small rungs
         self.assertIn("free(mat_zs); mat_zs = NULL;", LEVEL)
 

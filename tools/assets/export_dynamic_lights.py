@@ -55,6 +55,7 @@ HEADER = struct.Struct("<4sI7HH8x")   # the last H: the lens flare count (0 in a
 FLARE = struct.Struct("<HBBB1x10f3f6x")
 # lens tag enums (rasterizer_lights.c :135-139 corona rotation, :158-162 reflection scale function; the tag names of the same order)
 LENS_ROTATION = ["none", "rotation a", "rotation b", "rotation-translation", "translation"]
+NO_FLARE_BSPS = {"x10hangar", "a10_space"}
 LENS_SCALE = ["none", "rotation", "rotation and strafing", "distance from center"]
 SELF_ILLUM = struct.Struct("<IIfI3f3fb3xff12x")
 SELF_ILLUM_DATA_INDEX = 0xA0   # convert_bitmaps.py SELF_ILLUM_DATA_INDEX: the derived grey RED mask of a senv self-illumination map
@@ -235,6 +236,8 @@ def export(m, records, shorts):
                         lens_atts.append(a)
                     else:
                         report["skipped"].append({"placement": r["id"], "ligh": a["type"].path, "why": "not dynamic and no lens flare"})
+            if short in NO_FLARE_BSPS:
+                lens_atts = []   # a baked cutscene BSP (a10's x10 scenes): never drawn there, so no rows (her order 2026-10-30: x10 unchanged)
             if not dyn and not lens_atts:
                 continue
             mode = obj["model"].tag if obj["model"] else None

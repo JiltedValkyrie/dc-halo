@@ -54,6 +54,9 @@ NAMED_BIPEDS = {
 # snd! longest permutation length): the compiler takes that length from the audio manifest's `source_sound_duration_ms` instead, so the scripts wait as they do in OpenCE,
 # ai_conversation_status runs 1 then 6, and only the voice is missing (docs/CAMPAIGN_RUNTIME.md "a50 conversations").
 # SILENT_CONVERSATIONS is gone: the dialogue stream is built (docs/AUDIO.md "Dialogue, music and unit vocals on a50, b30, b40"), conversation lines take the clip lengths of the index
+# 2026-10-30 flow audit: a50 is one of the two retail maps with a game_lost (script game_lost_script: Captain Keyes dies -> the level is lost, hs.c:10273 main_lost_map_evaluate).
+# The wait on his health was already compiled (convert_campaign.py object_health) but the game_lost itself was skipped because only d40 opted in. camera_set_dead stays skipped.
+GAME_LOST = True
 FLAGS = 0
 MOVIES = ()
 # The in-level cutscene of a50 that is still skipped (OpenCE plays it with camera_set, custom_animation and recorded unit control, none of which the VM has).

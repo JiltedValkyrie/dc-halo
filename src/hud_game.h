@@ -101,6 +101,7 @@ void hud_game_autosave(int begin, int now);
 /* Screen effects drawn over everything the HUD draws, shown even when the HUD is hidden: the cinematic letterbox (kind CAMP_SCREEN_LETTERBOX, arg on / off),
  * a chapter title (CAMP_SCREEN_TITLE, arg the help text string index) and the screen fade (CAMP_SCREEN_FADE_IN / _OUT, arg ticks, rgb the colour). */
 void hud_game_screen(int kind, int arg, uint32_t rgb, int now);
+void hud_game_scene_title(int now);   /* a baked scene's chapter title (started by hud_game_screen kind 2), drawn by the scene overlay */
 void hud_game_screen_reset(void);
 /* MSGFIRST (real-hardware report 2026-10-23: no tutorial / checkpoint / objective text on a console). The message layer is the last thing the translucent list gets, so it is the
  * first thing a full TA vertex buffer or a full tile bin drops on the real PVR (an emulator does not run out). HUD_MESSAGES_FIRST 1: level.c calls hud_game_messages_first() at

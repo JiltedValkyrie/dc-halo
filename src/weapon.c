@@ -6,6 +6,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "collision.h"
 #include "weapon.h"
+#include "fp_weapon.h"   /* FP_STATE_* for weapon_fp_sound_slot */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
 _Static_assert(sizeof(wpn_def_t) == 208, "weapons.bin weapon record");
@@ -726,6 +727,26 @@ uint32_t weapon_empty_sound(const weapon_t *w) {
     return t ? t->effects[0].empty_sound : WPN_NONE;
 }
 
+int weapon_fp_sound_slot(int fp_state) {
+    switch (fp_state) {
+        case FP_STATE_READY: return WFP_READY;
+        case FP_STATE_OVERHEATING: return WFP_OVERHEATING;
+        case FP_STATE_OVERHEATING_AGAIN: return WFP_OVERHEATING_AGAIN;
+        case FP_STATE_OVERHEATED: return WFP_OVERHEATED;
+        case FP_STATE_OVERHEATED_EXIT: return WFP_OVERHEATED_EXIT;
+        case FP_STATE_SHOTGUN_ENTER: return WFP_SHOTGUN_ENTER;
+        case FP_STATE_SHOTGUN_EXIT_EMPTY: return WFP_SHOTGUN_EXIT_EMPTY;
+        case FP_STATE_SHOTGUN_EXIT_FULL: return WFP_SHOTGUN_EXIT_FULL;
+        default: return -1;
+    }
+}
+
+uint32_t weapon_fp_state_sound(unsigned kind, int fp_state) {
+    const int slot = weapon_fp_sound_slot(fp_state);
+    const wpn_def_t *d = slot < 0 ? NULL : weapon_def_any(kind);
+    return d ? d->fp_sound[slot] : WPN_NONE;
+}
+
 uint32_t weapon_reload_sound(const weapon_t *w) {
     const wpn_def_t *d = weapon_def(w->kind);
     return d->fp_sound[w->mag == 0 ? WFP_RELOAD_EMPTY : WFP_RELOAD_FULL];
@@ -1000,7 +1021,10 @@ static int fire(weapon_t *w, unsigned trigger, const float eye[3], const float d
     const wpn_trigger_def_t *t = weapon_trigger(w->kind, trigger);
     if (!t) return 0;
     int ev = 0, magazine = t->magazine >= 0 && d->rounds_loaded_maximum > 0;
-    if ((d->flags & WPN_FLAG_CANNOT_FIRE_AT_MAXIMUM_AGE) && w->age >= 1.0f) return 0;
+    if ((d->flags & WPN_FLAG_CANNOT_FIRE_AT_MAXIMUM_AGE) && w->age >= 1.0f) {   /* weapons.c:2620-2622 the age gate leaves fired FALSE: the empty effect (the plasma weapons' overheat sound) and the trigger locks (:2843) */
+        w->trigger_state = WPN_TRIGGER_LOCKED;
+        return WPN_EV_DRY;
+    }
     if (magazine && w->mag < (t->rounds_per_shot > 0 ? t->rounds_per_shot : 1) && !(t->flags & WPN_TRIGGER_PARTIAL_AMMUNITION)) {
         w->trigger_state = WPN_TRIGGER_LOCKED;   /* :2727 the empty effect, :2843 locked until the trigger is let go */
         return WPN_EV_DRY;

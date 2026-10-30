@@ -4265,7 +4265,7 @@ static void draw_chunk(const bsp_chunk *c) {
 /* The world depth ladder (env_reflect.h): every pass drawn through here takes its material's rung on top of the pass's own scale (the reflection passes set strip_z_scale / emit_z_scale
  * to their small rungs before the call), strips and clipped triangles alike. */
 static void draw_chunk_ranked(const bsp_chunk *c) {
-    const float sz = strip_z_scale, ez = emit_z_scale, ms = mat_zs && c->material < counts[0] ? mat_zs[c->material] : 1.0f;
+    const float sz = strip_z_scale, ez = emit_z_scale, ms = mat_zs && !cinema_mode && c->material < counts[0] ? mat_zs[c->material] : 1.0f;   /* a baked scene keeps b10's flat world ladder (her order 2026-10-30: x10 unchanged) */
     strip_z_scale = sz * ms; emit_z_scale = ez * ms;
     draw_chunk(c);
     strip_z_scale = sz; emit_z_scale = ez;
@@ -11773,7 +11773,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 }
             }
             draw_unlit = use_lighting && kind != 0 && kind != 4 && kind != KIND_MULTIPLY && shader_unlit_screen(m, shader);   /* B3: an unlit screen */
-            draw_holo_screen = draw_unlit && shader_is_holo(m, shader);
+            draw_holo_screen = draw_unlit && !cinema_mode && shader_is_holo(m, shader);   /* gameplay only: a baked scene keeps b10's screen look (x10 unchanged) */
             draw_tint = kind == 2 ? (shader < 32 && (m->meter_mask >> shader & 1u) ? meter_tint : actor_tint_of(m, (unsigned)shader)) : NULL;   /* P2: the actor's tinted additive shader; a viewer gauge breathes */
             draw_cc = (kind == 0 || kind == 3) && m->cc[shader] && !(m->cc[shader] & MODEL_CC_MAP) && cc_colour.m == m ? cc_colour.rgb[(m->cc[shader] & 15u) - 1] : NULL;   /* step 1 */
             if (sh4) {   /* this instance's tubes, blocker and pulse (a few FSCA), its phase from draw_weapon_mesh */
@@ -14648,6 +14648,7 @@ static void viewmodel_update(float dt, int ev, int mag_before, int drew) {
     }
     const wpn_def_t *wd = weapon_def(weapon.kind);
     int shotgun = wd->type == 1;   /* weapon type shotgun (weapon_definitions.h) */
+    const int fp_state_before = fp.state;
     fp_set_overheated(&fp, weapon.overheated);
     if (drew) fp_message(&fp, FP_MSG_READY);
     if (ev & WPN_EV_FIRE) fp_message(&fp, FP_MSG_FIRE);
@@ -14662,6 +14663,10 @@ static void viewmodel_update(float dt, int ev, int mag_before, int drew) {
         fp_message(&fp, fp_shotgun_empty ? FP_MSG_SHOTGUN_EXIT_EMPTY : FP_MSG_SHOTGUN_EXIT_FULL);
     fp_prev_reload = weapon.reload_t;
     fp_update(&fp, dt, throttle_forward, throttle_left, airborne, yaw, pitch);
+    if (fp.state != fp_state_before || (drew && fp.state == FP_STATE_READY)) {   /* first_person_weapons.c :1880: the entered state's animation sound (ready, overheating, overheated exit ...), first person only */
+        const uint32_t fp_snd = weapon_fp_state_sound(weapon.kind, fp.state);
+        if (fp_snd != WPN_NONE) sfx_play(fp_snd, 200, 128);
+    }
     anim_mat_t root;
     anim_mat_identity(&root);
     fp_build(&fp, weapon.mag, &root, fp_world);
@@ -15524,6 +15529,74 @@ static void draw_lift_halos(void) {
     }
 }
 
+/* Lens flares of placed non-dynamic lights (the alert light's `alert_light flare`, a door's `locklight`, the light lens flare scenery ...). OpenCE rasterizer_lights.c (read 2026-10-30):
+ * :532-644 submit (far_fade cut, light colour alpha > 0, the frustum), :984-1045 reflection 0's brightness = clamp((depth - far) / (near - far)) x the occlusion fraction x the light colour
+ * alpha x (bright lo + (hi - lo) x light scale) x the scale function (:1007-1025: none, light direction, light to camera, camera direction, each saturate(cos x k + offset)),
+ * :1148-1155 the radius (lo + (hi - lo) x light scale, x depth when "not scaled by distance"), :1183 widget_draw_sprite3d at the corona, colour = the light's colour (the tint when set).
+ * Halo: DCE DEPARTURES: (1) one round additive glow (the flash sprite, 4 vertices) instead of the lens flare bitmap and the corona rotation; reflection 0 only; (2) no occlusion query: the PVR
+ * depth test hides what a wall covers, with no smoothing over frames; (3) the nearest LENS_FLARE_FRAME_MAX a frame, within the lens far fade (or LENS_FLARE_REACH when it has none); (4) campaign
+ * gameplay only, never in a cutscene (her order 2026-10-30: x10 stays as it was), and not with PARTICLES off (matfx_tier 0). Costs 4 vertices a flare. */
+#define LENS_FLARE_FRAME_MAX 8
+#define LENS_FLARE_REACH 60.0f
+#define LENS_FLARE_LIFT 0.03f      /* PORT: wu toward the camera, so the glow is not buried in the lamp's own housing */
+#define LENS_FLARE_MIN_PX 2.0f     /* PORT: the smallest half size in output pixels (the alert light's 0.2 wu is 1 px at 30 wu) */
+static void draw_lens_flares(void) {
+    if (!dyn_set.flare_count || !campaign_mode || !walk_mode || cinema_mode || matfx_tier() <= 0 || verts_left <= 24 || !fx_sheet_ready(FX_SHEET_FLASH)) return;
+    uint16_t pick[LENS_FLARE_FRAME_MAX];
+    float pick_d[LENS_FLARE_FRAME_MAX];
+    int n = 0;
+    for (uint32_t i = 0; i < dyn_set.flare_count; i++) {
+        const dynlight_flare_def_t *f = &dyn_set.flares[i];
+        if (!dyn_set.placed[f->light]) continue;
+        const float *p = dyn_set.pose[f->light];
+        const float reach = f->far_fade > 0.0f ? f->far_fade : LENS_FLARE_REACH;
+        const float dx = p[0] - cam[0], dy = p[1] - cam[1], dz = p[2] - cam[2], dd = dx * dx + dy * dy + dz * dz;
+        if (dd >= reach * reach) continue;
+        if (dyn_set.cluster[f->light] >= 0 && !dyn_cluster_visible(dyn_set.cluster[f->light], NULL)) continue;
+        int at = n;
+        if (n == LENS_FLARE_FRAME_MAX) {   /* full: replace the farthest when this one is nearer */
+            int far = 0;
+            for (int k = 1; k < n; k++)
+                if (pick_d[k] > pick_d[far]) far = k;
+            if (pick_d[far] <= dd) continue;
+            at = far;
+        } else n++;
+        pick[at] = (uint16_t)i;
+        pick_d[at] = dd;
+    }
+    for (int k = 0; k < n; k++) {
+        const dynlight_flare_def_t *f = &dyn_set.flares[pick[k]];
+        dynlight_flare_frame_t fr;
+        if (!dynlight_flare_eval(&dyn_set, pick[k], &fr)) continue;
+        float to[3] = { fr.pos[0] - cam[0], fr.pos[1] - cam[1], fr.pos[2] - cam[2] };
+        const float len = shz_sqrtf(to[0] * to[0] + to[1] * to[1] + to[2] * to[2]);
+        if (len < 1e-4f) continue;
+        const float inv_len = 1.0f / len;
+        float eye[3] = { to[0] * inv_len, to[1] * inv_len, to[2] * inv_len };   /* eye to corona, unit */
+        float cos_in = 1.0f;
+        if (f->scale_fn == 1) cos_in = -(fwd_axis[0] * fr.fwd[0] + fwd_axis[1] * fr.fwd[1] + fwd_axis[2] * fr.fwd[2]);
+        else if (f->scale_fn == 2) cos_in = -(fr.fwd[0] * eye[0] + fr.fwd[1] * eye[1] + fr.fwd[2] * eye[2]);
+        else if (f->scale_fn == 3) cos_in = fwd_axis[0] * eye[0] + fwd_axis[1] * eye[1] + fwd_axis[2] * eye[2];
+        const float depth = len * (fwd_axis[0] * eye[0] + fwd_axis[1] * eye[1] + fwd_axis[2] * eye[2]);
+        if (depth <= near_z) continue;
+        const float b = dynlight_flare_brightness(f, depth, fr.scale, dynlight_flare_cone(f, cos_in)) * fr.alpha;
+        if (!(b > 0.0f)) continue;   /* also a NaN */
+        float w[3] = { fr.pos[0] - eye[0] * LENS_FLARE_LIFT, fr.pos[1] - eye[1] * LENS_FLARE_LIFT, fr.pos[2] - eye[2] * LENS_FLARE_LIFT }, c[3];
+        to_camera(w, c);
+        if (c[2] <= near_z || c[2] >= FAR_Z) continue;
+        float radius = f->radius_lo + (f->radius_hi - f->radius_lo) * fr.scale;
+        if (f->refl_flags & 2u) radius *= depth;   /* _lens_flare_reflection_radius_not_scaled_by_distance_bit */
+        const float inv = shz_invf_fsrra(c[2]);
+        const float r = shz_fmaxf(radius * focal * inv * rscale, LENS_FLARE_MIN_PX);
+        const float sx = 320.0f * rscale + scr_off + c[0] * inv * focal * xsq * rscale, sy = 240.0f * rscale - c[1] * inv * focal * rscale;
+        if (sx + r < 0.0f || sx - r > 640.0f * rscale || sy + r < 0.0f || sy - r > 480.0f * rscale) continue;
+        const float bs = b > 1.0f ? 1.0f : b;
+        const uint32_t argb = 0xff000000u | (uint32_t)(shz_clampf(fr.rgb[0] * bs, 0.0f, 1.0f) * 255.0f) << 16 | (uint32_t)(shz_clampf(fr.rgb[1] * bs, 0.0f, 1.0f) * 255.0f) << 8 | (uint32_t)(shz_clampf(fr.rgb[2] * bs, 0.0f, 1.0f) * 255.0f);
+        emit_glow_quad(FX_SHEET_FLASH, 1, sx, sy, inv, r, argb);
+        if (verts_left <= 8) break;
+    }
+}
+
 /* FIREFIGHT only (Halo: DCE DEPARTURE, src/ff_beacon.h): a light shaft, a pulsing glow at its base and a spark rising along it on every pickup within FFL_REACH, coloured by kind, so
  * the wave's drops and the wave-end loot are found across the arena (as before, until the pickup is taken: her ruling 2026-10-25, "leave the spires up"). Additive streaks through draw_streak (3 quads a pickup);
  * at most FFL_MAX, only while the frame has vertices to spare. NEW, her boot feedback: ONE flat coloured glow on the floor under every pickup (draw_floor_glow, FFL_FLOOR_MAX of them, 4 vertices each). */
@@ -16064,7 +16137,7 @@ static void draw_fx(void) {
     if (!walk_mode && !cinema_mode)   /* cutscenes draw them too (2026-10-21: x30's effects; OpenCE renders particles in cinematics) */
         return;
     const float fill_w = 640.0f * rscale, fill_h = 480.0f * rscale;
-    float fill_left = FX_FILL_SCREENS * fill_w * fill_h;   /* px of tagged sprite area this frame */
+    float fill_left = cinema_mode ? 3.0e38f : FX_FILL_SCREENS * fill_w * fill_h;   /* cinema: no budget, as b10 (x10 unchanged) */   /* px of tagged sprite area this frame */
     for (int i = 0; i < FX_MAX && verts_left > 12; i++) {
         const fx_particle_t *p = &fx_pool.p[i];
         if (!p->live || (!p->tag && !fx_sheet_ready(p->sheet)))
@@ -17046,7 +17119,7 @@ static void draw_world_reflections(void) {
     uint32_t held = verts_left - avail;
     verts_left = avail;
     world_env_mode = matcap ? 2 : 1;
-    strip_z_scale = emit_z_scale = BSP_REFLECT_Z_BIAS;   /* its rung over its own material (strips and clipped triangles alike), under the next material's rank step (env_reflect.h world ladder) */
+    strip_z_scale = emit_z_scale = cinema_mode ? ENV_Z_BIAS : BSP_REFLECT_Z_BIAS;   /* cinema: b10's rung */   /* its rung over its own material (strips and clipped triangles alike), under the next material's rank step (env_reflect.h world ladder) */
     draw_alpha = 255;
     draw_kind = 0;
     const float reach = matcap && matcap_cap < reflection_reach ? matcap_cap : reflection_reach;
@@ -17147,7 +17220,7 @@ static void draw_glass_chunk(const bsp_chunk *c, const bsp_world_env *row) {
     }
     matcap_fog = fog_on && fog_sent_valid;
     glass_left -= c->vertex_count;
-    strip_z_scale = emit_z_scale = BSP_GLASS_Z_BIAS;   /* the glass reflection over its own tint and base passes: a rung nearer (strip_z_scale), under the next rank step */
+    strip_z_scale = emit_z_scale = cinema_mode ? ENV_Z_BIAS : BSP_GLASS_Z_BIAS;   /* cinema: b10's rung */   /* the glass reflection over its own tint and base passes: a rung nearer (strip_z_scale), under the next rank step */
     draw_chunk_ranked(c);
     strip_z_scale = emit_z_scale = 1.0f;
     world_env_mode = 0;
@@ -17313,6 +17386,7 @@ static void draw_list(int translucent) {
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_loot_beacons()));   /* FIREFIGHT: the loot's light shafts */
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_vehicle_lights()));   /* the vehicles' headlights and taillights */
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_lift_halos()));   /* a50's gravity lift: a few big soft halos instead of ~150 sprites */
+        PROFILE_JOB(FP_FX, FX_TIMED(2, draw_lens_flares()));   /* the placed lamps' lens flares (alert lights, door lights ...), gameplay only */
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_sentinel_beams()));   /* the sentinels' beams (the campaign's too) */
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_plasma_floor()));
 #if DETAIL_PASS
@@ -20370,6 +20444,16 @@ static void render_world(void) {
         if(frame && frame->fade_argb>>24) rect(0,0,640,480,frame->fade_argb);
         rect(0,0,640,44,0xff000000);rect(0,436,640,44,0xff000000);
         hud_text(30,450,frame?frame->title:"",.7f,55,0xffc0d8f0);
+        {   /* the scene's chapter titles (OP_TITLE, hs cinematic_set_title): the campaign's HUD title (cinematics.c:395-502), started when the scene sets one */
+            static uint32_t scene_title_serial;
+            const int now=(int)(timer_ms_gettime64()*30/1000);
+            if(frame && !frame->title_serial) scene_title_serial=0;   /* cinematic_start clears the frame: a new scene counts its titles from 0 again */
+            if(frame && frame->title_serial!=scene_title_serial) {
+                scene_title_serial=frame->title_serial;
+                if(frame->title_string>=0) hud_game_screen(CAMP_SCREEN_TITLE,(int)frame->title_string,frame->title_value,now);
+            }
+            hud_game_scene_title(now);
+        }
         hud_text(500,15,"START SKIP",.6f,12,0xffd0d0d0);
     }
     upfails_draw();   /* DEBUG UPFAILS: nothing unless the row is on and something failed */
@@ -20866,16 +20950,19 @@ static __attribute__((noinline)) int thruster_cast(const vehicle_pose_t *vp, con
     matfx_vehicle(foot, 0, 0, point, refl, scale, ridden);
     return 2;
 }
-/* The budget (docs/b10block.md piece 7): every THRUSTER_PERIOD-th frame at most THRUSTER_TRACES_MAX rays and THRUSTER_STARTS_MAX effect starts in all, however many thrusters stand
- * near the ground, so the dust adds at most one start (2 to 3 smoke sprites of 1.5 s) per 2 frames = about 40 sprites a second, ~56 alive. The vehicle where the last budget ran out
+/* The budget (docs/b10block.md piece 7): every THRUSTER_INTERVAL seconds (15 passes a second at any frame rate) at most THRUSTER_TRACES_MAX rays and THRUSTER_STARTS_MAX effect starts in all, however many thrusters stand
+ * near the ground, so the dust adds at most 15 starts a second (2 to 3 smoke sprites of 1.5 s) = about 40 sprites a second, ~56 alive. The vehicle after the one where the budget ran out
  * goes first next time (thruster_cursor), and a thruster takes its turn at random (a 50 % gate before the ray). OpenCE casts every thruster every tick. */
-#define THRUSTER_PERIOD 2
+#define THRUSTER_INTERVAL (1.0f / 15.0f)   /* seconds between two passes: a time, not a frame count, so FRAME RATE 60 does not double the dust */
 #define THRUSTER_TRACES_MAX 3
 #define THRUSTER_STARTS_MAX 1
-static unsigned thruster_frame, thruster_cursor;
-static void vehicle_thruster_dust(void) {
+static float thruster_clock;
+static unsigned thruster_cursor;
+static void vehicle_thruster_dust(float dt) {
     if (!vehicle_ready || !coll_loaded() || !matfx_loaded() || matfx_tier() <= 0) return;   /* tier 0 (VIDEO PARTICLES off): matfx_vehicle would drop every request, so no ray either */
-    if (++thruster_frame % THRUSTER_PERIOD) return;
+    thruster_clock += dt;
+    if (thruster_clock < THRUSTER_INTERVAL) return;
+    thruster_clock = 0.0f;
     unsigned traces = 0, starts = 0;
     for (unsigned n = 0; n < VEHICLE_MAX; n++) {
         const int slot = (int)((thruster_cursor + n) % VEHICLE_MAX);
@@ -20899,7 +20986,7 @@ static void vehicle_thruster_dust(void) {
             const int r = thruster_cast(&vp, m, i, foot, power, slot == player_vehicle);
             traces += r != 0;
             starts += r == 2;
-            if (traces >= THRUSTER_TRACES_MAX || starts >= THRUSTER_STARTS_MAX) { thruster_cursor = (unsigned)slot; return; }
+            if (traces >= THRUSTER_TRACES_MAX || starts >= THRUSTER_STARTS_MAX) { thruster_cursor = (unsigned)slot + 1u; return; }   /* the next vehicle goes first next time; a thruster that sat out has its 50 % turn again */
         }
     }
 }
@@ -20931,7 +21018,7 @@ static void matfx_frame_update(float dt) {
             footstep_vehicle(ev.event, ev.material, ev.scale, ev.pos);   /* the row's sound (material_effects.c :131), docs/AUDIO.md "Vehicle foot sounds" */
         }
     }
-    vehicle_thruster_dust();   /* create_ghost_effect: the Wraith's and Banshee's hover dust */
+    vehicle_thruster_dust(dt);   /* create_ghost_effect: the Wraith's and Banshee's hover dust */
     matfx_update(&fx_pool, dt);
     vehicle_damage_smoke(dt);
 }
@@ -27880,7 +27967,7 @@ static int campaign_events(float dt) {
         }
         if(e.type==CAMP_VEHICLE) vehicle_script_event(&e);
         if(e.type==CAMP_ALLEGIANCE) script_allegiance(e.arg,e.aux,e.value!=0.0f);
-        if(e.type==CAMP_LOST) { map_lost=1;death_timer_start(&death_clock,gameplay.tick); }   /* main_lost_map: lost_map TRUE, the loss timer from now */
+        if(e.type==CAMP_LOST) { map_lost=1;autosave_cancel(&autosave);death_timer_start(&death_clock,gameplay.tick); }   /* a lost map writes no checkpoint in its 92 ticks (a50: the revert would otherwise restore a thread already past game_lost); main_lost_map: lost_map TRUE, the loss timer from now */
         if(e.type==CAMP_OBJECT) {
             apply_scripted_objects();
             if(e.aux==CAMP_OBJECT_DESTROY && e.arg<CAMPAIGN_MAX_OBJECTS) {
@@ -28214,7 +28301,7 @@ resident_fallback:
                 if (x->fire_sound!=WPN_NONE) preload_sound(x->fire_sound);
                 if (x->empty_sound!=WPN_NONE) preload_sound(x->empty_sound);
             }
-            for (unsigned s=WFP_RELOAD_EMPTY;s<=WFP_RELOAD_FULL;s++) if (d->fp_sound[s]!=WPN_NONE) preload_sound(d->fp_sound[s]);
+            for (unsigned s=0;s<WFP_COUNT;s++) if (d->fp_sound[s]!=WPN_NONE) preload_sound(d->fp_sound[s]);   /* the reloads and the other first person animation sounds (ready, overheating, ...: weapon_fp_state_sound) */
             if (campaign_mode && d->tag!=WPN_NONE && k<WPN_TYPES) {   /* the player's melee: the swing's sound and the damage effect's (units.c:8821) */
                 const wpn_melee_t *mel=weapon_melee(k);
                 if (mel->fp_ticks) {
@@ -28950,7 +29037,7 @@ after_input:
                 if(ff.retry) { paused=5;break; }   /* RETRY on the all-dead screen: level_firefight's status 5 is a fresh run (same side, arena, PLAYERS) */
             }
             int transition;PROFILE_JOB(FP_SCRIPT, transition=campaign_events(dt));
-            if(!gameplay.player.dead) autosave_frame(dt);
+            if(!gameplay.player.dead && !map_lost) autosave_frame(dt);
             fall_speed=player_fall;grounded=player_grounded;
             if(transition) { paused=transition;break; }
             if(campaign.state.status==CAMP_FAILED) { if(!campaign.error[0]) campaign_fail("Campaign script failed");paused=-1;break; }

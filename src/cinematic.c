@@ -19,6 +19,7 @@ enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
        OP_OFFSET = 26,  /* dce-map-editor 'Offset': aux 1, value[0..2] world units added to the drawn position, value[3] radians added to
                          * the drawn yaw (level.c cinematic_models, after the floor snap). OpenCE draws the object where the scenario /
                          * recording says; a Dreamcast departure for an actor that sits in a bad spot. CREATE resets it */
+       OP_TITLE = 37,   /* hs cinematic_set_title: arg the string index, aux up_time | 4096 no shadow (build_cinematics.py TITLE) */
        OP_HERO = 36,    /* dce-map-editor 'Hero shadow': aux 1 force the hero volume on, 2 force it off (shadow.h shadow_actor_t.override, level.c placement_t.shadow_hero); CREATE resets it to the rules */
        OP_EFFECT = 28,  /* hs effect_new at a cutscene flag: arg the effe tag index, value[0..2] the flag position, value[3..4] its facing (yaw, pitch);
                          * handed to level.c as CINEMATIC_EFFECT (its scripted effect instance, src/fx.h owner_kind 2) */
@@ -364,7 +365,7 @@ size_t cinematic_mesh_model_tags(unsigned scene, unsigned bsp, uint32_t *out, si
 static int validate_event(const event_t *e) {
     if ((e->op == OP_ATTACH || e->op == OP_DETACH || e->op == OP_VARIANT) && (e->arg >= 65536 || e->aux >= 65536)) return 0;
 
-    if (e->op < OP_BSP || (e->op > OP_MARKER_EFFECT && e->op != OP_FIRST_PERSON && e->op != OP_HERO) || e->tick > 108000) return 0;
+    if (e->op < OP_BSP || (e->op > OP_MARKER_EFFECT && e->op != OP_FIRST_PERSON && e->op != OP_HERO && e->op != OP_TITLE) || e->tick > 108000) return 0;
     if (e->op == OP_FIRST_PERSON && (e->arg >= 65536 || (e->aux != UINT32_MAX && e->aux >= CINE_VPATH_COUNT) || !(e->value[0] >= 0 && e->value[0] <= 5) ||
                                      e->value[4] < -1 || e->value[4] >= 64 || e->value[4] != (int)e->value[4])) return 0;
     if (e->op == OP_MARKER_EFFECT && (e->arg >= 65536 || e->aux >= 65536 || e->value[7] < 0 || e->value[7] >= 64 || e->value[7] != (int)e->value[7])) return 0;
@@ -400,6 +401,7 @@ static int validate_event(const event_t *e) {
     if (e->op == OP_LOD && (e->arg >= 65536 || e->aux < 1 || e->aux > 2)) return 0;
     if (e->op == OP_HIDE && (e->arg >= 65536 || e->aux != 1)) return 0;
     if (e->op == OP_HERO && (e->arg >= 65536 || e->aux < 1 || e->aux > 2)) return 0;
+    if (e->op == OP_TITLE && (e->arg >= 65536 || e->aux >= 8192)) return 0;
     if (e->op == OP_OFFSET && (e->arg >= 65536 || e->aux != 1 || e->value[0] < -100 || e->value[0] > 100 ||
                                e->value[1] < -100 || e->value[1] > 100 || e->value[2] < -100 || e->value[2] > 100 ||
                                e->value[3] < -3.2f || e->value[3] > 3.2f)) return 0;
@@ -691,6 +693,9 @@ static int apply(const event_t *e) {
         actor = find_actor(e->arg);
         if (actor) actor->lod = (uint8_t)e->aux;
         break;
+    case OP_TITLE:
+        frame.title_string = (int32_t)e->arg; frame.title_value = e->aux; frame.title_serial++;
+        break;
     case OP_HERO:
         actor = find_actor(e->arg);
         if (actor) actor->shadow_hero = (uint8_t)e->aux;
@@ -847,6 +852,7 @@ int cinematic_start(unsigned scene) {
     frame.bsp = scenes[scene].bsp & CINEMATIC_SCENE_BSP;
     frame.duration = (float)scenes[scene].ticks / 30.0f;
     frame.title = a10 && scene < 3 ? titles[scene] : "";
+    frame.title_string = -1; frame.title_value = 0;
     next_event = scenes[scene].first; end_event = next_event + scenes[scene].count;
     if (a10 && scene == 0) {
         for (uint32_t i = next_event; i < end_event; ++i)

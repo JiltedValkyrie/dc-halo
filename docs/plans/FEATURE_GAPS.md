@@ -6,7 +6,7 @@ Twelve read-only census agents, one topic each, traced OpenCE and our code. Noth
 
 | # | Gap | Cause (short) | Fix size | Section |
 |---|---|---|---|---|
-| 1 | Warthog passenger/gunner play standing take-damage anim | no seated check on hard ping (OpenCE units.c returns early) | S: one early return + host test | Seat damage |
+| 1 | **DONE 2026-10-29** (gameplay.c classify_ping returns on GP_AI_SEATED) Warthog passenger/gunner play standing take-damage anim | no seated check on hard ping (OpenCE units.c returns early) | S: one early return + host test | Seat damage |
 | 2 | Holo displays wrong (a30 bridge control, b30/c10/a50/d20 same shader) | sotr shader: we draw only map0 (blue band), face + readout never exported | S-M: generator only (texanim.py, convert_bsp.py) | Holo |
 | 3 | Sentinel beam not visible | likely drawn last and starved of vertices; or flash sheet never retried after a failed upload | S: draw order + retry; VERBOSE row to confirm | Sentinel |
 | 4 | Pelican drop: no troop sounds | animation sound events never exported/played; scripted unload skips the exit clip | M: export sound per clip + play at clip start; unload plays clip | Pelican |
@@ -14,9 +14,9 @@ Twelve read-only census agents, one topic each, traced OpenCE and our code. Noth
 | 6 | Trails too short / missing | one 0.9 wu streak per projectile; Banshee wingtip contrails dropped; frag smoke missing | S (uncapped tail) to M (ribbon history) | Trails |
 | 7 | Looping sfx missing (fire, steam, sparks, smoke, shield gens, uplinks) | scenery-palette lsnd has no path | S-M: add to ambient census | Looping sfx |
 | 8 | AI gates pass at once (a50 traitor_bitch; a50 game_lost_script fixed: SKIP_VALUES unit_get_health 1.0, it waits) | skipped predicates take "true" | S per predicate; trace a50 first | AI |
-| 9 | ai_maneuver, ai_berserk, ai_detach, follow distance | not mapped though the port has equivalents | S each | AI |
+| 9 | **ai_maneuver DONE** (AI_OPS ai_maneuver -> 12, AI_OP_RETREAT); the rest open: ai_maneuver, ai_berserk, ai_detach, follow distance | not mapped though the port has equivalents | S each | AI |
 | 10 | Idle chatter during scenes; conversations always variant 1 | ai_dialogue_triggers no-op; no variant pick | S-M; M | Dialogue |
-| 11 | Disc 2 maps have no voices | not in DIALOGUE_MAPS; disc fit | M build, L disc fit | Dialogue |
+| 11 | **DONE 2026-10-30** (every map in DIALOGUE_MAPS, docs/b10block.md) Disc 2 maps have no voices | not in DIALOGUE_MAPS; disc fit | M build, L disc fit | Dialogue |
 | 12 | Ghost: scripts cannot seat a unit in the driver seat | vehicle_ride_load only for fighters | S-M | Vehicles |
 | 13 | Player cannot fly the Banshee | fighter moves only from AI commands | L | Vehicles |
 | 14 | Campaign simulator: existing test loads a10 data for every map | harness ignores the path | M: new playthrough driver | Simulator |
