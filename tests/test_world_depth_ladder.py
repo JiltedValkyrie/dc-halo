@@ -66,5 +66,25 @@ class WorldLadder(unittest.TestCase):
         self.assertIn("materials[i].kind == 3 ? 1u : materials[i].kind == 1 ? 2u : materials[i].kind == 2 ? 3u : materials[i].kind == KIND_MULTIPLY ? 4u : 0u", block)
 
 
+class LadderCost(unittest.TestCase):
+    """Per frame cost pin (b11 cutscenes ran worse than b10; the ladder was checked and is not the cause): the ranking is built ONCE at load, the per chunk work is two multiplies."""
+
+    def test_rank_table_is_built_at_load_only(self):
+        i = LEVEL.index("mat_zs = malloc(")
+        self.assertIn("static int load_assets(", LEVEL[:i][LEVEL[:i].rindex("static int load_assets("):])   # inside load_assets
+        for fn in ("static void draw_chunk_ranked(", "static void draw_list(", "static void draw_models("):
+            j = LEVEL.index(fn)
+            body = LEVEL[j:LEVEL.index(chr(10) + "}" + chr(10), j)]
+            self.assertNotIn("rank +=", body)
+            self.assertNotIn("mat_zs = malloc", body)
+
+    def test_ranked_wrapper_is_two_multiplies(self):
+        j = LEVEL.index("static void draw_chunk_ranked(")
+        body = LEVEL[j:LEVEL.index(chr(10) + "}" + chr(10), j)]
+        self.assertNotIn("for (", body)
+        self.assertNotIn("while (", body)
+        self.assertEqual(body.count("draw_chunk(c);"), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1276,10 +1276,14 @@ def fly_list(m, s, atoms, points, mode):
     return poses, s
 
 
-def _flight_tick(m, s, target, throttle):
+def _flight_tick(m, s, target, throttle, want=None):
     """vehicle_update's speed seek, then the facing turn and the velocity lag (the tag's acceleration / deceleration bound the change of the velocity vector)."""
     s.speed = speed_seek(s.speed, m, throttle, np.float64)
-    if target is not None:
+    if want is not None:   # a recording's desired facing vector (unit control, update_alien_fighter_physics_new :965 desired_facing_vector)
+        n = float(np.sqrt(want @ want))
+        if n > REAL_EPSILON: s.fwd = _turn_toward(s.fwd, want / n, m.turn)
+        s.up = flight_up(s.fwd)
+    elif target is not None:
         want = target - s.pos
         n = float(np.sqrt(want @ want))
         if n > REAL_EPSILON: s.fwd = _turn_toward(s.fwd, want / n, m.turn)
@@ -1291,6 +1295,52 @@ def _flight_tick(m, s, target, throttle):
     s.vel = desired if mag <= limit else s.vel + dv * (limit / mag)
     if s.speed == 0.0 and float(np.linalg.norm(s.vel)) < 1e-7: s.vel = np.zeros(3)
     s.pos = s.pos + s.vel
+
+
+# d40 (2026-10-30): the two trench Banshees fly a RECORDING (object_teleport to a cutscene flag, recording_play, no end action: scripts trench_attack_banshee_1 / _2), then
+# an AI pilot takes the ship over (ai_place, vehicle_load_magic, ai_vehicle_encounter) 450 ticks before the recording ends. {object: (cutscene flag index, recorded animation index)},
+# read from the compiled scripts (hsc_census.py --map d40 --dump trench_attack_banshee_1). The unit control of the recording (throttle, desired facing) drives the same first order
+# fighter model as the command lists. DEPARTURES: first order flight, as fly_list; the path is baked for the whole recording and holds its last pose, so the AI pilot's own flight
+# starts when the recording ends (OpenCE lets it take over 450 ticks earlier); a recorded (not AI) pilot also pitches the facing by the tag's +0x364 angle (:1004), not modelled.
+D40_BANSHEE_RECORDINGS = {"v_trench_banshee_1": (332, 10), "v_trench_banshee_2": (333, 9)}
+
+
+def fly_controls(m, s, controls):
+    """One Banshee recording from state `s`: the recorded unit control per tick (forward throttle, desired facing) -> ([(position, quaternion)] per tick, end state)."""
+    s = s.copy()
+    poses = [pose_of_flight(s)]
+    for c in controls:
+        _flight_tick(m, s, None, float(np.clip(c.throttle[0], -1.0, 1.0)), np.array(c.facing, dtype=np.float64))
+        poses.append(pose_of_flight(s))
+    return poses, s
+
+
+def bake_banshee_recordings(root, stride=PATH_STRIDE, only=None):
+    """-> {(object name, recording): (blob, poses)} for the map's D40_BANSHEE_RECORDINGS (hover at the end)."""
+    root = Path(root)
+    chains = {"d40": D40_BANSHEE_RECORDINGS}.get(root.name, {})
+    if not chains: return {}
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import halotags as ht
+    from inspect_campaign import load_scenario
+    vj = json.loads((root / "vehicles.json").read_text())["model"]
+    scenario, _, _ = load_scenario(root)
+    rows = scenario["recorded animations"]
+    flags = ht.load_map(root.name).find("scnr")[0].node["cutscene flags"]
+    index = next(i for i, t in enumerate(vj["types"]) if t["path"].replace("\\", "/").split("/")[-1] == "banshee")
+    m = fighter_model(vj, index)
+    out = {}
+    for name, (flag, recording) in chains.items():
+        if only is not None and name not in only: continue
+        r = rows[recording]
+        controls, _ = decode(r["recorded animation event stream"].bytes(), r["unit control data version"], r["length of animation"])
+        fl = flags[flag]
+        poses, _ = fly_controls(m, flight_state(tuple(fl["position"]), euler_vector(*fl["facing"])), controls)
+        blob = encode_path(poses, stride, PATH_FLAG_HOLD)
+        pe, oe, _ = compare(poses, decode_path(blob))
+        if pe > 0.25 or oe > 3.0: raise ValueError(f"DCVP stride {stride} loses {pe:.3f} wu / {oe:.2f} deg on the recording of {name}")
+        out[(name, recording)] = (blob, poses)
+    return out
 
 
 def pose_of_flight(s):
@@ -1420,6 +1470,7 @@ def bake_vehicle_paths(root, objects, stride=PATH_STRIDE, ground=True, work=None
     index = {row["name"]: i for i, row in enumerate(inventory["object names"])}
     baked = bake_a30_planes(root, stride, ground, np.float64, work, only=set(objects))
     baked.update(bake_a30_pods(root, stride, ground, np.float64, work, only=set(objects)))   # P-C5
+    baked.update(bake_banshee_recordings(root, stride, only=set(objects)))   # d40: the trench Banshees' recordings
     missing = set(objects) - {name for name, _ in baked}
     if missing: raise ValueError(f"no plane or pod chain for {sorted(missing)}")
     rows = [(index[name], recording, blob) for (name, recording), (blob, _) in baked.items()]

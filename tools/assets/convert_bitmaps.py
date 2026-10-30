@@ -69,12 +69,7 @@ HIRES_BITMAPS = {
 # a 512x256 or 256x256 one -> 256). A side over TEXCAP_MAX_SIDE carries F_KEEP512 so src/texcap.h lets it through; the Performance actor cap (128) and the
 # load's FIT shrink under VRAM pressure still apply. Keyes' and Johnson's _multi, eyes, decal and 128 px face maps are not here (no larger source).
 HIRES512_BITMAPS = {
-    "characters\\captain\\bitmaps\\captain_head",                       # Keyes, 256x256
-    "characters\\captain\\bitmaps\\captain_body",                       # Keyes, 512x256
-    "characters\\flood_captain\\bitmaps\\flood_captain",                # Keyes as the Flood form (d20), 512x512
-    "characters\\marine_armored\\bitmaps\\marine_arms_johnson",         # Johnson, 256x512
-    "characters\\marine\\bitmaps\\marine_body johnson",                 # Johnson, 512x256
-    # NOT here since 2026-10-30 (her ruling: the 512 VQ look blocky): the a10 command display and 343 Guilty Spark's monitor_base are back at the default size, as in b10
+    "characters\\monitor\\bitmaps\\monitor_base",   # 343 Guilty Spark (c10, c20), 512x512: stays 512 (her ruling 2026-10-30); Keyes, Johnson, the flood captain and the a10 command display went back to the default size (the 512 VQ looked blocky, frame drops)
 }
 HIRES512_SIDE = 512
 F_KEEP512 = 8   # src/texcap.h TEXCAP_F_KEEP512

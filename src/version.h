@@ -6,8 +6,8 @@
 #define VERSION_H
 
 #define HALO_VERSION_MAJOR 0
-#define HALO_VERSION_MINOR 3
-#define HALO_VERSION_PATCH 8
+#define HALO_VERSION_MINOR 4
+#define HALO_VERSION_PATCH 5
 
 void halo_version_set_dev(int dev);   /* a dev image: halo_version_string says "Debug Mode" after the build number */
 const char *halo_version_string(void);   /* "v0.3.8 Build 12 (d68b288)" */

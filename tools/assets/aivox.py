@@ -451,9 +451,7 @@ def split_dialog(audio, class19, scripted):
 # A compiled campaign map whose unit vocals are not exported yet: it spawns actors (its audit has `spawns`), but the AICA budget of its BSPs with
 # voices is unmeasured. The units are silent. Empty since a30's vocals were built (F4, docs/AUDIO.md "Dialogue and music on a30"); a50 .. d40 are bring-up campaigns.
 # c10 has its vocals since 2026-10-29 (her order: full audio for c10, the AICA budget checked by sfx_areas.py per BSP).
-NO_VOCALS_YET = {"c40": "unit vocals are follow-up F4 of the vehicles spec (AICA budget unmeasured, c40 disc 2 bring-up); the units are silent",
-                 "d20": "unit vocals are follow-up F4 of the vehicles spec (AICA budget unmeasured, d20 disc 2 bring-up); the units are silent",
-                 "d40": "unit vocals are follow-up F4 of the vehicles spec (AICA budget unmeasured, d40 disc 2 bring-up); the units are silent"}
+NO_VOCALS_YET = {}   # every campaign map has its unit vocals since 2026-10-30 (c10 .. d40 built with their dialogue)
 
 
 # ---- driver ----------------------------------------------------------------------------------------------------------------

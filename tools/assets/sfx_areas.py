@@ -60,7 +60,7 @@ AICA_POOL = 1856 * 1024         # 2048 KB sound RAM - 192 KB KOS driver image (A
 MARGIN = 64 * 1024              # allocator safety margin
 ESTIMATE_SLACK = 4 * 1024         # sfx quality plan: bytes kept clear of the line for the rounding of the rate-scaled size estimates
 DIALOGUE_STREAMS = 64 * 1024    # dialogue_aica_reserved_bytes(): two KOS streams of 2 x 16 KB, started by campaign maps only
-CAMPAIGN_MAPS = {"a10", "a30", "a50", "b30", "b40", "c10", "c20"}  # the maps with dialogue (docs/MAPS.md, src/map.c map_has_dialogue): they reserve the two KOS streams; every Alpha map reserves nothing
+CAMPAIGN_MAPS = {"a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"}  # the maps with dialogue (docs/MAPS.md, src/map.c map_has_dialogue): they reserve the two KOS streams; every Alpha map reserves nothing
 ALL_AREAS = 0xFFFFFFFF
 BLOCK_NAME = re.compile(r"^[a-z0-9_]{1,15}$")
 
@@ -631,6 +631,12 @@ def main(argv):
         print(f"  + {row['class']:24} {row['tier']} {row['rate']:5} Hz  +{row['cost_bytes'] / 1024:6.1f} KB -> worst BSP {row['worst_bytes'] / 1024:6.0f} KB")
     for row in plan["skipped"]:
         print(f"  - {row['class']:24} {row['tier']} {row['rate']:5} Hz  +{row['cost_bytes'] / 1024:6.1f} KB would make the worst BSP {row['worst_bytes'] / 1024:.0f} KB: skipped")
+    if report["runtime_over_budget"] and status == "re-encode":
+        # the audio was converted at rates of an older plan (c40 2026-10-30: built before its dialogue streams took 64 KB of the pool): the plan at the new class rates
+        # fits, so ask for the re-encode first (build_map.py runs the audio steps again on exit 2); the over-budget test runs on the second pass
+        print(f"sfx runtime residency exceeds {budget // 1024} KB at the converted rates in: {', '.join(report['runtime_over_budget'])}; the planned rates fit "
+              f"(worst BSP {plan['worst'] / 1024:.0f} KB): re-encode", file=sys.stderr)
+        sys.exit(2)
     if report["runtime_over_budget"]:
         sys.exit(f"sfx runtime residency exceeds {budget // 1024} KB in: {', '.join(report['runtime_over_budget'])}")
     if status == "over":

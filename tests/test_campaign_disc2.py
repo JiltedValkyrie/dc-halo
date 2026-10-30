@@ -37,7 +37,7 @@ class ModuleTests(unittest.TestCase):
             self.assertEqual(name in ("c10", "c40", "d20", "d40"), bool(m.VEHICLES))   # d40 simulates its Warthog run, c40 its palette (9c P5a); the other palettes: ops skipped and logged, nothing baked
             self.assertEqual(0, m.FLAGS)
             self.assertTrue(m.PRUNE_UNUSED_GLOBALS)
-            self.assertEqual(name not in ("c10", "c20"), bool(getattr(m, "SILENT_CONVERSATIONS", False)))   # c10 (2026-10-29) and c20 (2026-10-30) stream their dialogue
+            self.assertEqual(False, bool(getattr(m, "SILENT_CONVERSATIONS", False)))   # c10 (2026-10-29), c20 and c40 (2026-10-30) stream their dialogue
             self.assertTrue(m.OPENCE_ZERO_COUNT)
             self.assertEqual((), tuple(m.INLINE_DORMANT))
             self.assertIsNone(m.point_bsp("anything"))
@@ -65,7 +65,7 @@ class ModuleTests(unittest.TestCase):
             self.assertIn(name, build_map.CAMPAIGN)
             self.assertIn(name, export_map_info.CAMPAIGN)
             self.assertEqual(name in ("c10", "c40", "d20", "d40"), build_map.has_vehicles(name))
-            if name not in ("c10", "c20"): self.assertIn(name, aivox.NO_VOCALS_YET)   # c10 and c20 have their full dialogue audio since 2026-10-30
+            self.assertNotIn(name, aivox.NO_VOCALS_YET)   # c10 and c20 have their full dialogue audio since 2026-10-30
         text = (ROOT / "src/map.c").read_text(encoding="utf-8")
         self.assertTrue(re.search(r'\{ "c40", "TWO BETRAYALS", 2, 0, 13,', text))
         self.assertTrue(re.search(r'\{ "d20", "KEYES", 2, 0, 5,', text))
@@ -247,7 +247,7 @@ class _MapCase:
 class RealC40Tests(_MapCase, unittest.TestCase):
     TITLES = [(0, 1, 120), (1, 1, 120), (2, 1, 120), (3, 1, 120)]
     NAME, MAP_INDEX = "c40", 7
-    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 92, 5, 86, 781, 33, 8, 0, 17   # 2026-10-30: the ending is a baked scene (extraction_music inline: one dormant track and 9 lines are the movie's); 9c P5a: the 5 gated waits were on vehicle predicates, real now
+    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 92, 5, 86, 781, 33, 8, 0, 0   # 2026-10-30: the dialogue stream is built (no silent line; 17 before); the ending is a baked scene (extraction_music inline: one dormant track and 9 lines are the movie's); 9c P5a: the 5 gated waits were on vehicle predicates, real now
     SPAWN_ACTOR, NONSWARM, DIV = 2, 5, 0
     WINS = ("end",)
     BSPS = ("c40_a", "c40_b", "c40_c", "c40_a1", "c40_a2", "c40_a3", "c40_b1", "c40_b2", "c40_b3", "c40_b4", "c40_b5", "c40_c1", "c40_c2")
@@ -313,7 +313,7 @@ class RealD20Tests(_MapCase, unittest.TestCase):
     TITLES = [(0, 1, 120), (1, 1, 120), (2, 1, 120)]
     THREAD_WAKES = {"enc1_1_exploration": 1}
     NAME, MAP_INDEX = "d20", 8
-    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 83, 20, 62, 607, 50, 8, 0, 24
+    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 83, 20, 62, 607, 50, 8, 0, 0   # 2026-10-30: the dialogue stream is built, no silent line (24 before)
     SPAWN_ACTOR, NONSWARM, DIV = 19, 10, 1
     WINS = ("enc7_2",)
     BSPS = ("d20_start", "d20_exterior", "d20_muster", "d20_hangar", "d20_control")
@@ -464,15 +464,15 @@ class RealD40Tests(_MapCase, unittest.TestCase):
     DIFFICULTY_PREDS = 14
     NAME, MAP_INDEX = "d40", 9
     UNRESOLVED = [("enc2_2_cov", "squad2")]   # actor type -1 (OpenCE encounter_place_actor :3235 places nothing)
-    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 129, 16, 113, 991, 57, 8, 0, 34   # 2026-10-30: 136 / 120 / 56 before the three baked scenes
+    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 129, 16, 113, 991, 57, 8, 0, 0   # 2026-10-30: the dialogue stream is built (34 silent before); 136 / 120 / 56 before the three baked scenes
     SPAWN_ACTOR, NONSWARM, DIV = 12, 0, 0
     WINS = ("endgame_cinematics",)
     BSPS = ('d40a', 'd40b', 'd40c', 'd40d', 'd40e', 'd40f', 'd40g', 'd40h', 'd40_terrain', 'd40_space')
     STARTS = (0, 1, 2, 3, 4, 5, 6, 7)
     UNITS = {"characters\\elite\\elite special": 23, "characters\\flood_infection\\flood_infection": 617, "characters\\floodcarrier\\floodcarrier": 23, "characters\\floodcombat elite\\floodcombat elite": 100, "characters\\floodcombat_human\\floodcombat_human": 82, "characters\\grunt\\grunt specops": 59, "characters\\hunter\\hunter": 8, "characters\\monitor\\monitor": 1, "characters\\monitor\\monitor_no_light": 1, "characters\\sentinel\\sentinel": 77}
-    EXPECTED_SKIPS = {"ai_link_activation": 6, "breakable_surfaces_enable": 1, "breakable_surfaces_reset": 1, "custom_animation": 1, "damage_object": 10, "device_get_power": 8,
-                      "effect_new": 15, "object_can_take_damage": 4, "object_cannot_take_damage": 4, "object_destroy_all": 1, "object_set_ranged_attack_inhibited": 1,
-                      "object_teleport": 2, "recording_play": 4, "recording_time": 2, "unit_get_health": 8, "unit_set_seat": 1, "vehicle_hover": 1}   # x70_finale is no skip: its call is the movie of the difficulty (CINEMATIC_SCENES)
+    EXPECTED_SKIPS = {"breakable_surfaces_enable": 1, "breakable_surfaces_reset": 1, "custom_animation": 1, "damage_object": 10, "device_get_power": 8, "effect_new": 15, "object_can_take_damage": 4,
+                      "object_cannot_take_damage": 4, "object_destroy_all": 1, "object_set_ranged_attack_inhibited": 1, "object_teleport": 2, "recording_play": 2, "recording_time": 2,
+                      "unit_get_health": 8, "unit_set_seat": 1, "vehicle_hover": 1, "ai_link_activation": 6}   # 2026-10-30: the trench Banshees' recording_play / recording_time compile (their paths are baked); the other drops are the baked d40 cutscenes (another lane)   # x70_finale is no skip: its call is the movie of the difficulty (CINEMATIC_SCENES)
 
     def test_the_placed_dead_flood_are_bodies(self):
         """MAP_STARTS P8b. asspain_9 / asspain_10 (mission) and nipple_flood_1a..1i (food_nipple_test) are Flood bodies placed dead (scenario flags 1), no longer "cannot be created": campaign/bodies.bin

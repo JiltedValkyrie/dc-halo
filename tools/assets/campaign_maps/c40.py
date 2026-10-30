@@ -20,8 +20,7 @@ FLAGS = 0
 OPENCE_ZERO_COUNT = True
 INLINE_DORMANT = ()
 MOVIES = ()
-# No dialogue stream is built for c40 (as a50, b30, b40): ai_conversation lines are timed from the snd! source length, only the voice is missing.
-SILENT_CONVERSATIONS = True
+# SILENT_CONVERSATIONS is gone (2026-10-30): c40 streams its dialogue, the scenes' audio with lip sync, music and unit vocals (build_map.py DIALOGUE_MAPS).
 # The opening cinematic: mission_c40 runs `(if (cinematic_skip_start) (cutscene_insertion))` then `(cinematic_skip_stop)`. cutscene_insertion is the frame (switch_bsp 2, the
 # players to flag 33, cinematic_start, the four scenes return / handoff / chill_woman / revelation, cinematic_stop, the players to flags 35 / 36, sleep 15, fade_in) around 88
 # camera shots, the Chief's, Cortana's and Keyes' custom animations and the monitor (an ai_attach_free actor) flying its command lists. It is baked as one scene

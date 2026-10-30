@@ -52,6 +52,8 @@
 #define DYNLIGHT_GEL_SIDE 16
 #define DYNLIGHT_GEL_BYTES (6 * DYNLIGHT_GEL_SIDE * DYNLIGHT_GEL_SIDE * 3)
 #define DYNLIGHT_SI_BYTES 64
+#define DYNLIGHT_FLARE_BYTES 64   /* one lens flare record (after the self-illumination rows) */
+#define DYNLIGHT_MAX_FLARES 512
 #define DYNLIGHT_SI_DATA_INDEX 0xA0   /* bitmaps.pak derived entry: the RED mask of a senv self-illumination map (convert_bitmaps.py self_illum_entry) */
 #define DYNLIGHT_FRAME_MAX 16
 #define DYNLIGHT_PER_OBJECT 2        /* MAXIMUM_RENDERED_POINT_LIGHTS (render.h:22) */
@@ -95,6 +97,25 @@ typedef struct {
     char marker[32];
 } dynlight_light_def_t;
 
+/* A lens flare (rasterizer_lights.c :532-644 submit, :923-1190 draw): the corona (reflection 0) of a NON dynamic ligh that has a lens flare tag (the alert light's
+ * `alert_light flare`, a door's `locklight`, the light lens flare scenery ...). `light` is the row of the lights array that holds the pose, object, intensity function,
+ * change colour and colour bounds (flags without DYNLIGHT_F_DYNAMIC, so no lighting loop touches it). */
+typedef struct {
+    uint16_t light;
+    uint8_t scale_fn;                 /* reflection 0 brightness scale function: 0 none, 1 light direction, 2 light to camera, 3 camera direction */
+    uint8_t rot_fn;                   /* corona rotation function (parsed, not drawn: the port's glow is round) */
+    uint8_t refl_flags;               /* lens_flare_reflection flags (bit 1: radius not scaled by distance) */
+    float near_fade, far_fade, radius_lo, radius_hi, bright_lo, bright_hi, rot_scale, rot_offset, cos_falloff, cos_cutoff;
+    float tint[3];                    /* reflection tint rgb; all 0 = the light's colour */
+} dynlight_flare_def_t;
+
+/* One flare this frame. */
+typedef struct {
+    float pos[3], fwd[3], rgb[3];
+    float alpha;                      /* the light colour's alpha x intensity-free brightness scale (compressed_light_color alpha) */
+    float scale;                      /* light_scale: the light's intensity 0..1 */
+} dynlight_flare_frame_t;
+
 /* A senv self-illumination row (rasterizer_xbox_environment.c :725-900): the map (its RED = the primary mask), its scale on the base uv, the
  * primary colour = off x (1 - v) + on x v, v = periodic(function, (time + phase) / period). */
 typedef struct {
@@ -106,7 +127,8 @@ typedef struct {
 /* The runtime state of one BSP's lights. */
 typedef struct {
     uint8_t *owned;
-    uint32_t object_count, light_count, fn_count, gel_count, lit_shader_count, cc_count, si_count;
+    uint32_t object_count, light_count, fn_count, gel_count, lit_shader_count, cc_count, si_count, flare_count;
+    dynlight_flare_def_t *flares;
     dynlight_si_t *si;
     dynlight_object_def_t *objects;
     objfunc_def_t *fns;
@@ -123,6 +145,15 @@ typedef struct {
     uint8_t *placed;               /* per light: 1 when its pose is set */
     int16_t *cluster;              /* per light: the owner's cluster, -1 unknown (always a candidate) */
 } dynlight_set_t;
+
+/* Flare i of the set at its light's current intensity: position, forward, colour, the alpha and the light scale. 0 when the light is not placed / present or submits nothing
+ * (a black colour or alpha 0: rasterizer_lights.c :954-956). */
+int dynlight_flare_eval(const dynlight_set_t *s, uint32_t i, dynlight_flare_frame_t *out);
+/* rasterizer_lights.c :984-1045 for reflection 0 at the camera depth `depth`, `cosv` = the scale function's input (cosine to the cone, already computed by the caller): the
+ * distance fade x the brightness bounds at `light_scale` x the scale function. Pure. `scale_in` is the saturated cone term for scale_fn 1..3 (ignored for 0). */
+float dynlight_flare_brightness(const dynlight_flare_def_t *f, float depth, float light_scale, float scale_in);
+/* The cone term of the scale functions (:1007-1025): saturate(cos x k + offset), k = 1 / (cos falloff - cos cutoff), offset = -cos cutoff x k. */
+float dynlight_flare_cone(const dynlight_flare_def_t *f, float cosine);
 
 /* One light this frame (lights_preprocess_scene's result). */
 typedef struct {
