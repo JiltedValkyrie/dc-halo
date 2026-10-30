@@ -43,8 +43,9 @@ class CustomAnim(unittest.TestCase):
         self.assertGreaterEqual(len(stops), 3)                                              # enc_spawn_marines stops the jailed marines
         blob = cc.build_custom_names(module)
         self.assertEqual(b"DCCN", blob[:4])
-        self.assertEqual(len(module.CUSTOM_CLIPS), struct.unpack_from("<I", blob, 4)[0])
-        self.assertEqual(8 + 32 * len(module.CUSTOM_CLIPS), len(blob))
+        entries = len(module.CUSTOM_CLIPS) + len(getattr(module, "PERMUTATIONS", ())) + len(getattr(module, "SOUND_CLASS_ARGS", ()))   # clip names, region|permutation pairs, sound class strings
+        self.assertEqual(entries, struct.unpack_from("<I", blob, 4)[0])
+        self.assertEqual(8 + 32 * entries, len(blob))
         self.assertTrue((A50 / "campaign/customanim.bin").exists())
         self.assertEqual(blob, (A50 / "campaign/customanim.bin").read_bytes())
 

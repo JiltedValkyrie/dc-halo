@@ -92,7 +92,7 @@ class RealB30Tests(unittest.TestCase):
     # is no ship op: the 27 teleports are the 7 falling boxes (never created), 16 dust emitters and 4 bipeds; the ledge cutscene's biped recording is a baked scene since 2026-10-30.
     EXPECTED_SKIPS = {   # 2026-10-30: the ledge cutscene is a baked scene (campaign_maps/b30.py CINEMATIC_SCENES): its custom_animation, recording_play, scenery_animation_start, one objects_attach, one unit_set_seat and two teleports are gone
         "ai_allegiance": 1, "object_pvs_activate": 2, "object_teleport": 1, "objects_attach": 1,
-        "sound_class_set_gain": 3, "unit_custom_animation_at_frame": 1, "unit_set_seat": 1,
+        "unit_custom_animation_at_frame": 1,
     }
 
     def test_the_skip_census(self):
@@ -100,7 +100,7 @@ class RealB30Tests(unittest.TestCase):
         for row in self.report["audit"]["skipped"]:
             folded[row["op"]] = folded.get(row["op"], 0) + row["count"]
         self.assertEqual(self.EXPECTED_SKIPS, folded)
-        self.assertEqual(10, sum(folded.values()))   # 38 until cutscene_extraction_exit (24 teleports, 2 pvs, 2 gain) and cutscene_shaftb_goal's actor teleport became real (2026-10-30)
+        self.assertEqual(6, sum(folded.values()))   # 38 until cutscene_extraction_exit (24 teleports, 2 pvs, 2 gain) and cutscene_shaftb_goal's actor teleport became real (2026-10-30)
         #   # 47 until ai_set_blind (2, obj_shafta_goal) became AI_OP_SET_BLIND; 45 until the ledge cutscene was baked (7 nodes)
 
     def test_conversations_and_containing_creates_are_real(self):

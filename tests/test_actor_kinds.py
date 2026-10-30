@@ -158,7 +158,7 @@ class EveryMapTests(unittest.TestCase):
             info = json.loads((ROOT / "assets_build" / name / "weapons.json").read_text(encoding="utf-8"))
             for i in range(nv):
                 tag = struct.unpack_from("<I", data, vo + 144 * i)[0]
-                gp_kind = struct.unpack_from(ex.AIFIRE, data, afo + 192 * i)[3]
+                gp_kind = struct.unpack_from(ex.AIFIRE, data, afo + struct.calcsize(ex.AIFIRE) * i)[3]
                 variant = next(v for v in info["variants"] if v["tag"] == tag)
                 low = variant["path"].lower()
                 for token, kind in (("floodcombat", ak.GP_FLOODCOMBAT), ("flood_infection", ak.GP_INFECTION), ("floodcarrier", ak.GP_CARRIER),

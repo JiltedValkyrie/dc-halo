@@ -138,6 +138,12 @@ MACHINE_KINDS = (("machines", "machine palette"), ("controls", "control palette"
 SUPPORTED_ACTOR_MODES = (("none", "alive"), ("none", "aiming change"), ("none", "flying velocity"))   # object, unit, biped
 ACTOR_UNITS = "\\sentinel\\"   # the unit tags with a hum: characters\sentinel\sentinel (the monitor's loops read periodic functions the runtime does not evaluate)
 # sound/sound_classes.c sound_classes[] priority (sound_manager.c sound_preempts_sound :2138-2166 ranks by it first), by the snd! `sound class` name.
+# OpenCE sound/sound_classes.c sound_class_names[] (the class index, stored + 1 in a version 3 attachment row's pad byte: src/sndclass.h, hs sound_class_set_gain)
+SOUND_CLASS_NAMES = ("projectile_impact", "projectile_detonation", "", "", "weapon_fire", "weapon_ready", "weapon_reload", "weapon_empty", "weapon_charge", "weapon_overheat",
+                     "weapon_idle", "", "", "object_impacts", "particle_impacts", "slow_particle_impacts", "", "", "unit_footsteps", "unit_dialog", "", "", "vehicle_collision",
+                     "vehicle_engine", "", "", "device_door", "device_force_field", "device_machinery", "device_nature", "device_computers", "", "music", "ambient_nature",
+                     "ambient_machinery", "ambient_computers", "", "", "", "first_person_damage", "", "", "", "", "scripted_dialog_player", "scripted_effect",
+                     "scripted_dialog_other", "scripted_dialog_force_unspatialized", "", "", "game_event")
 SOUND_CLASS_PRIORITY = {"projectile impact": 4, "projectile detonation": 5, "weapon fire": 4, "weapon ready": 4, "weapon reload": 4, "weapon empty": 4,
                         "weapon charge": 4, "weapon overheat": 4, "weapon idle": 4, "object impacts": 3, "particle impacts": 3, "slow particle impacts": 3,
                         "unit footsteps": 3, "unit dialog": 3, "vehicle collision": 3, "vehicle engine": 3, "device door": 2, "device force field": 2,
@@ -177,7 +183,7 @@ def pack(model):
 
     table(types, TYPE, lambda s, t: s.pack(*[x for m in t["modes"] for x in m], t["att_first"], t["att_count"], t["fn_count"], t["fn_first"],
                                             t["vehicle_type"], 0))
-    table(atts, ATT, lambda s, a: s.pack(a["lsnd"], a["loop"], a["marker"], a["function"], a["track_flags"], a.get("tier", TIER_DEFAULT) if version == 3 else 0, 0,
+    table(atts, ATT, lambda s, a: s.pack(a["lsnd"], a["loop"], a["marker"], a["function"], a["track_flags"], a.get("tier", TIER_DEFAULT) if version == 3 else 0, a.get("sclass", 0) if version == 3 else 0,
                                          a["gain"], a["zero_gain"], a["one_gain"],
                                          a["natural_pitch"], a["zero_pitch"], a["one_pitch"], a["min_dist"], a["max_dist"], a["fade_in"],
                                          a["fade_out"], a["max_bend"]))
@@ -232,7 +238,9 @@ def unpack(data):
             "min_dist", "max_dist", "fade_in", "fade_out", "max_bend")
     for i in range(na):
         row = dict(zip(keys, ATT.unpack_from(data, offs[1] + ATT.size * i)))
-        del row["pad"]
+        sclass = row.pop("pad")
+        if version == 3 and sclass:
+            row["sclass"] = sclass          # the OpenCE sound class index + 1 (hs sound_class_set_gain); absent: a vehicle engine
         if version < 3:
             del row["tier"]                 # none in the file: the runtime reads every attachment as a vehicle engine
         atts.append(row)
@@ -335,7 +343,9 @@ def snd_numbers(node, cls_options):
     gm = node["random gain modifier"]
     gm = gm[0] if isinstance(gm, tuple) else gm
     priority = SOUND_CLASS_PRIORITY.get(str(cls).replace("_", " "), TIER_DEFAULT)
-    return dict(priority=priority, min_dist=float(mn), max_dist=float(mx), base_gain=float(gm), zero_gain=float(node["zero gain modifier"]),
+    name = str(cls).replace(" ", "_")
+    sclass = SOUND_CLASS_NAMES.index(name) + 1 if name and name in SOUND_CLASS_NAMES else 0   # 0: unknown, read as a vehicle engine
+    return dict(priority=priority, sclass=sclass, min_dist=float(mn), max_dist=float(mx), base_gain=float(gm), zero_gain=float(node["zero gain modifier"]),
                 one_gain=float(node["one gain modifier"]), zero_pitch=float(node["zero pitch modifier"]),
                 one_pitch=float(node["one pitch modifier"]), max_bend=float(node["maximum bend per second"]),
                 ranges=[float(r["natural pitch"]) for r in node["pitch ranges"]])
@@ -411,7 +421,7 @@ def census(m, name, index, boxes, report):
                                         gain=float(track["gain"]), fade_in=float(track["fade in duration"]), fade_out=float(track["fade out duration"]))
                     att["skipped_tracks"] = sum(1 for t in lsnd["tracks"] if t["loop"]) - 1
                     snds[att["track"]["snd"]] = snd_numbers(track["loop"].tag.node, cls_options)
-                    att["priority"] = snds[att["track"]["snd"]]["priority"]
+                    att["priority"] = snds[att["track"]["snd"]]["priority"]; att["sclass"] = snds[att["track"]["snd"]]["sclass"]
                 atts_all.append(att)
             row["att_count"] = len(sounds)
         types.append(row)
@@ -534,7 +544,7 @@ def machine_census(m, name, index, boxes):
                                     gain=float(track["gain"]), fade_in=float(track["fade in duration"]), fade_out=float(track["fade out duration"]))
                 att["skipped_tracks"] = sum(1 for t in lsnd["tracks"] if t["loop"]) - 1
                 snds[att["track"]["snd"]] = snd_numbers(track["loop"].tag.node, cls_options)
-                att["priority"] = snds[att["track"]["snd"]]["priority"]
+                att["priority"] = snds[att["track"]["snd"]]["priority"]; att["sclass"] = snds[att["track"]["snd"]]["sclass"]
             atts_all.append(att)
         machines.append(dict(tag=tag_index, type=k))
     return dict(types=types, fns=fns_all, atts=atts_all, snds=snds, machines=machines)
@@ -634,7 +644,7 @@ def actor_census(m, name, index, boxes):
                                     gain=float(track["gain"]), fade_in=float(track["fade in duration"]), fade_out=float(track["fade out duration"]))
                 att["skipped_tracks"] = sum(1 for t in lsnd["tracks"] if t["loop"]) - 1
                 snds[att["track"]["snd"]] = snd_numbers(track["loop"].tag.node, cls_options)
-                att["priority"] = snds[att["track"]["snd"]]["priority"]
+                att["priority"] = snds[att["track"]["snd"]]["priority"]; att["sclass"] = snds[att["track"]["snd"]]["sclass"]
             atts_all.append(att)
         machines.append(dict(tag=model_tag, type=k))
     return dict(types=types, fns=fns_all, atts=atts_all, snds=snds, machines=machines)
@@ -876,7 +886,7 @@ def build(name, plan_only=False, jobs=None):
     atts = []
     for a in c["atts"]:
         t = a["track"]
-        row = dict(lsnd=a["lsnd"], loop=-1, marker=a["marker"], function=a["function"], track_flags=0, tier=a.get("priority", TIER_DEFAULT), gain=0.0, zero_gain=1.0, one_gain=1.0,
+        row = dict(lsnd=a["lsnd"], loop=-1, marker=a["marker"], function=a["function"], track_flags=0, tier=a.get("priority", TIER_DEFAULT), sclass=a.get("sclass", 0), gain=0.0, zero_gain=1.0, one_gain=1.0,
                    natural_pitch=1.0, zero_pitch=1.0, one_pitch=1.0, min_dist=1.0, max_dist=1.0, fade_in=0.0, fade_out=0.0, max_bend=0.0)
         if t is not None and t["snd"] in loop_of:
             n = c["snds"][t["snd"]]

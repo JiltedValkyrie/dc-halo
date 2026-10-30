@@ -229,6 +229,9 @@ typedef struct {
     float downhill_k0, downhill_k1, downhill_velocity_scale;
     float uphill_k0, uphill_k1, uphill_velocity_scale;
     float jump_velocity, crouch_transition_velocity;
+    float crouch_transition_time, max_soft_landing_time, max_hard_landing_time;   /* the biped tag's landing block (bipeds.c :893-940), seconds */
+    float min_soft_landing_velocity, min_hard_landing_velocity, max_hard_landing_velocity;   /* wu/s */
+    float standing_camera_height, crouching_camera_height;
 } bipmove_kind_t;
 /* matg player_information (game_globals.h) as exported. */
 typedef struct {

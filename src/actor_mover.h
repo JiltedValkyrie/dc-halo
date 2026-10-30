@@ -35,7 +35,7 @@
 #define AMOVE_SLOTS (AMOVE_BODIES + 1)
 #define AMOVE_WALL_BUDGET 0.04f     /* wu: an airborne step may rise this far above the lowest point of its airborne stretch before the wall redo strips its push (a prop edge, a curb: a crease's slow slide is not a climb) */
 #define AMOVE_WALL_REDOS 2          /* redos of one airborne player step against the steep faces it hit (a face, then a second one in a crease) */
-#define AMOVE_PLAYER_GRAVITY 3.2f   /* wu/s^2: the port's own player gravity (level.c always used 3.2), NOT OpenCE's global_gravity 3.2087 (BIPMOVE_GRAVITY): the player's model is kept as it was */
+#define AMOVE_PLAYER_GRAVITY 3.2087f   /* wu/s^2: OpenCE's global_gravity (physics.c:287, 0.0035651792 wu/tick^2 = 3.2087 wu/s^2); the player's own model used 3.2 until 2026-10-30 */
 #define AMOVE_WALKER_RADIUS 0.1f   /* wu: a GP-kind fallback row (an actor with no variant row) is the first row of the kind at least this wide; a point-sized pilot or hologram is no body to walk */
 #define AMOVE_PROBE_STEP 0.2f   /* wu: the stateless probe walks a long delta in steps of this size (one pill radius) */
 #define AMOVE_PROBE_MAX_STEPS 24   /* a probe is at most this many mover steps: a longer delta widens the chunk (CPU: the steering probes have no length limit) */
@@ -122,8 +122,8 @@ int amove_airborne(unsigned body);    /* the body's state says it is in the air 
 int amove_falling(unsigned body);     /* airborne and not a flying biped (level.c: the airborne unit state of an actor, bipeds.c:888) */
 
 /* ---- the player on the same mover (bipeds.c biped_update_moving :3775-3864 is the player branch OpenCE runs through the same biped_update_physics) ----
- * The port's own player VELOCITY MODEL is kept: the caller decides the desired velocity (speed * dt along the facing and the strafe: 1.6 wu/s, crouch x0.55, instant, no
- * acceleration), the jump (an upward 1.4 wu/s), the crouch blend and the gravity (AMOVE_PLAYER_GRAVITY). The mover turns that into a position: the pill (the row's radius,
+ * The caller (level.c, src/player_motion.h) decides the desired velocity from the matg tags since 2026-10-30 (run 2.25 / 2.0 / 2.0 wu/s, the sneak blend, acceleration 0.32 and airborne 0.035 a tick); it was (speed * dt along the facing and the strafe: 1.6 wu/s, crouch x0.55, instant, no
+ * acceleration), the jump (an upward 2.1 wu/s from the biped tag; it was 1.4), the crouch blend and the gravity (AMOVE_PLAYER_GRAVITY). The mover turns that into a position: the pill (the row's radius,
  * the height from the crouch blend), the features of the level, the support rule and the airborne flag. `dt` is the frame's duration: one mover call stands for it (displacement
  * = velocity * dt, gravity g * dt^2), so the frame rate does not change the feel. */
 typedef struct {
@@ -145,6 +145,7 @@ typedef struct {
 /* `feet` = the centre of the lower sphere (level.c: origin + the row's radius), moved in place. Returns 0, or -1 when the mover is off (the caller runs its old path).
  * While airborne the part of delta that pushes into a face steeper than the walkable limit (n.z > 0) is dropped (the step is redone, AMOVE_WALL_REDOS at most): with the instant air control the
  * face's clip would otherwise carry the body UP it (docs/PERF_NOTES.md "K2-C1"). */
+int amove_player_tags(bipmove_player_info_t *out, bipmove_kind_t *kind);   /* the tag numbers of the player's movement (level.c player_motion) */
 int amove_player_step(const amove_player_in_t *in, float feet[3], amove_player_out_t *out);
 /* As amove_player_step, with OpenCE's full unit_get_aiming_vector. The old entry remains yaw-only for host movers that have no camera pitch. */
 int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], float feet[3], amove_player_out_t *out);

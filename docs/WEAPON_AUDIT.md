@@ -887,3 +887,15 @@ Caveman summary: vehicle guns shoot now. weapons.bin **v6**. Warthog chaingun, g
 **Tests.** `tests/vehweapon_test.c` (b40 bin: hog aim speed / bounds / cadence 8..15, Banshee 2 bolts + a rod every 4 s, tank shell every 4 s and machine gun 15/s, ghost reload, turret 3 markers, mortar), `tests/test_weapons.py VehicleWeaponTests` (records, fire rows, mounts, charge / super sounds on every map), `tests/weapon_test.c` (v6 synthetic blob and its breaks, `WPN_EV_CHARGING`), `tests/gameplay_test.c seated_gunner` (c40 turret gun: pulls, aims at the player, a passenger never fires) and the super detonation sound.
 
 **Boot checks.** a30 / b30: sit in the Warthog gunner seat (W-gunner): the chaingun fires, spins up, hits; a marine in the gunner seat shoots enemies. a50: man a gun turret (now possible) and fire; covenant turret gunners shoot at you (3 bolts per shot). a30 mid Banshees (phase F flight): bolts from both wing guns, fuel rods on strafing runs. b30 needler: the super-combine boom. Plasma pistol: the charge start sound.
+
+## Numbers parity pass 2026-10-30 (code + tests, nothing booted)
+
+Audited against OpenCE with four read-only traces (weapons, damage model, player movement, enemy AI); the matches are listed in the session reports, the changes are:
+- **Player movement** from the tags (`src/player_motion.h`, bipeds.c :3775-3864, :893-940, :2225-2250, :1879-1907; docs/CONTROLS.md "How the Chief moves").
+- **Weapons.bin v12/v13**: the damage record carries camo damage, stun, maximum stun, stun time and instantaneous acceleration (164 B); the AI fire record carries the actv grenade decision (224 B). v10 to v12 files still load.
+- **Player stun** (units.c :7231-7290): speed, turning and jump x(1 - 0.8 stun), clamped by the matg stun times. **Camo** falls by a damage's `active camouflage damage` (:7050). **Knock-back**: a hit's instantaneous acceleration x the cyborg's acceleration scale 0.7 throws the player (damage.c :1040-1110; actors and vehicles are NOT pushed yet).
+- **Friendly damage** is on in the campaign (`gameplay_t.friendly_damage`, game_engine.c:7676); FIREFIGHT / OUTPOST keep their ally rule.
+- **Major upgrades** (ai.c :586-624, encounters.c :3216): ai.bin carries each squad's `major upgrade`; level.c rolls it per spawn row from the id and difficulty (no error diffusion).
+- **AI grenades** (actions.c :2066-3352, actor_combat.c :805-999): the decision chain in `gameplay.c` (`grenade_update`), the wind-up is the clip's key frame (37 ticks, grunt 29), no clip is played; `ai_grenades` is a script switch (CAMP_PLAYER_GRENADES).
+- **Fall damage** is the capped `globals\falling` damage (155), not a kill; the **over shield** does not decay in the campaign (damage.c :2056).
+Not done: perception from the actor tags (the flat 18 wu sense radius stays), the melee backstab kill (`lethal to the unsuspecting`), knock-back of actors and vehicles, the per-tick rate-of-fire re-evaluation (weapons.c :1935; it moves the plasma rifle's shots to overheat from 25 to 24, left as pinned), the rocket launcher's first person offset, the thrown grenade's origin and speed from the tags.

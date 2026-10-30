@@ -202,3 +202,16 @@ int corpse_count_actors(const corpse_pool_t *p) {
     if (p) for (int i = 0; i < CORPSE_ACTOR_SLOTS; i++) n += p->c[i].used;
     return n;
 }
+
+int corpse_collect(corpse_pool_t *p, uint32_t frame) {
+    int n = 0;
+    if (!p) return 0;
+    for (int i = 0; i < CORPSE_MAX; i++) {
+        const corpse_t *c = &p->c[i];
+        if (!c->used || c->placed || c->is_player) continue;
+        if (c->visible_stamp && frame - c->visible_stamp <= CORPSE_SEEN_FRAMES) continue;   /* object_visible_to_any_player: rendered recently */
+        corpse_remove(p, i);
+        n++;
+    }
+    return n;
+}

@@ -81,9 +81,14 @@ class TutorialOpTests(unittest.TestCase):
         self.assertEqual(len(c.audit),2)
 
     def test_staging_ops_without_a_counterpart_are_noted(self):
-        c=self.compile(['unit_enter_vehicle',['player0'],('ref',39,1),('ref',9,1)],['cinematic_screen_effect_start',True],['game_skip_ticks',7],['ai_grenades',False])
-        self.assertEqual(len(c.audit),4)
+        c=self.compile(['unit_enter_vehicle',['player0'],('ref',39,1),('ref',9,1)],['cinematic_screen_effect_start',True],['game_skip_ticks',7])
+        self.assertEqual(len(c.audit),3)
         self.assertEqual(c.code,[])
+
+    def test_ai_grenades_is_a_player_event(self):   # ai.c:1905 grenades_enabled: CAMP_PLAYER_GRENADES (aux 11), arg 1 on / 0 off
+        c=self.compile(['ai_grenades',False])
+        self.assertEqual(self.events(c,'player'),[(0,11,0.0)])
+        self.assertEqual(len(c.audit),0)
 
     def test_look_predicates(self):
         nodes,data=hs_nodes(['player0_look_pitch_is_inverted'],['player_action_test_accept'])
@@ -381,7 +386,8 @@ class DeviceRowTests(unittest.TestCase):
 
     def test_device_events_compile(self):
         names = {"device_set_position": 0, "device_set_power": 1, "device_operates_automatically_set": 2,
-                 "device_set_position_immediate": 3, "device_group_set": 4, "device_group_set_immediate": 5}
+                 "device_set_position_immediate": 3, "device_group_set": 4, "device_group_set_immediate": 5,
+                 "device_one_sided_set": 6, "device_set_never_appears_locked": 7, "device_group_change_only_once_more_set": 8}   # 6..8 (2026-10-30): CAMP_DOOR_ONE_SIDED / NEVER_LOCKED / ONCE_MORE
         self.assertEqual(cc.DEVICE_AUX, names)
         for name, aux in names.items():
             scripts = {"nodes": [{"datum": 1, "flags": 0, "child": 2, "index_union": 0},

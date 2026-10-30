@@ -27,9 +27,9 @@ class ModuleTests(unittest.TestCase):
         self.assertEqual(0, m.FLAGS)
         self.assertTrue(m.PRUNE_UNUSED_GLOBALS)
         self.assertEqual(set(), set(m.SKIPPED_STATICS))   # cutscene_extraction (the ending fix) and cutscene_rescue (2026-10-30) are baked scenes
-        self.assertEqual([("extraction", "cutscene_extraction"), ("rescue", "cutscene_rescue")], [r[:2] for r in m.CINEMATIC_SCENES])
+        self.assertEqual([("extraction", "cutscene_extraction"), ("rescue", "cutscene_rescue"), ("energy_lift", "cutscene_energy_lift")], [r[:2] for r in m.CINEMATIC_SCENES])
         self.assertEqual({"bsp": 2, "skippable": True, "movie_at": "cinematic_start", "vm": ("switch_bsp", "object_teleport")}, m.CINEMATIC_SCENES[0][2])   # the ending's window (OpenCE cinematics.c:163) and the VM ops around the scene
-        self.assertEqual(("cutscene_extraction", "cutscene_rescue"), m.SKIPPABLE_BODIES)   # game_win_script: (if (cinematic_skip_start) (cutscene_extraction)); the compiler reads this for the window
+        self.assertEqual(("cutscene_extraction", "cutscene_rescue", "cutscene_energy_lift"), m.SKIPPABLE_BODIES)   # game_win_script: (if (cinematic_skip_start) (cutscene_extraction)); the compiler reads this for the window
         self.assertFalse(hasattr(m, "SKIP_VALUES"))   # unit_get_health is a real predicate now (captain_keyes's NAMED_BIPEDS spawn row, CAMP_P_OBJ_HEALTH): no SKIP_VALUES is needed in a50
         self.assertEqual({"captain_keyes"}, m.UNPLACED_ALIVE)   # lead's ruling 2026-10-29: game_lost_script's wait must not pass while he has no spawn row yet (see test_game_lost_script_does_not_fire_while_the_player_lives)
         self.assertEqual(("pelican", "c_dropship", "c gun turret"), tuple(m.SIMULATED_VEHICLES))   # J2b: the gun turret is a fixed vehicle (gunner seat only); the Wraith has no placement and no script op
@@ -140,13 +140,11 @@ class RealA50Tests(unittest.TestCase):
     # ai_automatic_migration_target, ai_conversation, ai_migrate_by_unit, ai_migrate_and_speak, ai_kill_silent, ai_renew, ai_allow_dormant, sound_impulse_time and the player1 seat ops real (or a note), and the gun turrets
     # (J2b) took the 43 ai_go_to_vehicle with them
     EXPECTED_SKIPS = {
-        "custom_animation_list": 25, "object_set_permutation": 16, "custom_animation": 7, "device_one_sided_set": 13,
-        "object_teleport": 7, "unit_set_seat": 6, "ai_teleport_to_starting_location_if_unsupported": 5, "sound_class_set_gain": 5, "unit_stop_custom_animation": 1,
-        "units_set_desired_flashlight_state": 4, "ai_allegiance": 3, "camera_set_relative": 3, "object_destroy_containing": 1, "activate_team_nav_point_object": 1,
-        "camera_set_dead": 1, "device_group_change_only_once_more_set": 1,   # 2026-10-30: game_win_script's object_destroy_containing compiles (the op no longer needs FREE_ACTORS; mission_area5's still matches a biped); game_lost compiles (a50.py GAME_LOST) and ai_allegiance_broken is a constant 0 (never broken)
-        "object_create_anew_containing": 1, "objects_attach": 1, "players_unzoom_all": 1, "recording_kill": 1, "recording_play": 1,
-        # unit_get_health is gone (was 1): its one call in a50 is game_lost_script's (unit_get_health captain_keyes), now a real CAMP_P_OBJ_HEALTH predicate (src/campaign.c
-        # object_health over his NAMED_BIPEDS spawn row), not a skip.
+        "units_set_desired_flashlight_state": 4, "ai_allegiance": 3, "activate_team_nav_point_object": 1, "camera_set_dead": 1, "players_unzoom_all": 1,
+        # 2026-10-30: the area 5 energy lift is a baked scene (mission_area5 `(if (cinematic_skip_start) (cutscene_energy_lift))`), custom_animation(_list) of the jailed marines, Keyes and
+        # the hunters, object_set_permutation, sound_class_set_gain, the device flag ops, ai_teleport_to_starting_location_if_unsupported, ai_braindead_by_unit (a note), unit_set_seat (a note),
+        # game_win_script's object_destroy_containing and the rest compile; left: the turret lights (no integrated light on actors), ai_allegiance (the player's team of his own: the
+        # betrayal rule), the nav point of an object, camera_set_dead and players_unzoom_all. unit_get_health is a real predicate (captain_keyes' NAMED_BIPEDS spawn row).
     }
 
     def test_the_player_is_turned_to_the_insertion_flag(self):
@@ -188,7 +186,7 @@ class RealA50Tests(unittest.TestCase):
     def test_chapter_titles_are_screen_events(self):
         comp = self.report["compiler"]
         rows = [(i[2], (int(i[4]) >> 12) & 1, int(i[4]) & 4095) for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["screen"] and i[3] == 2]
-        self.assertEqual([(0, 0, 120), (1, 0, 120)], rows)   # MAP_STARTS P6: shadow alpha 255 (a50 titles keep the shadow)
+        self.assertEqual([(0, 0, 120)], rows)   # MAP_STARTS P6: shadow alpha 255 (a50 titles keep the shadow); the second chapter title is inside the baked energy lift scene (2026-10-30)
 
     def test_the_skip_census(self):
         folded = {}
@@ -197,7 +195,7 @@ class RealA50Tests(unittest.TestCase):
         self.assertEqual(self.EXPECTED_SKIPS, folded)
         # 129 = 132 (HEAD) - cutscene_extraction (a baked scene now) - ai_detach of the player (a note now, ai_script.c:1925: the easywins_ai_ops hunk of convert_campaign.py, not in HEAD)
         # - unit_get_health (its one a50 call, game_lost_script's, is a real CAMP_P_OBJ_HEALTH predicate now, not a skip). 134 before MAP_STARTS P7 (the two object_set_facing).
-        self.assertEqual(104, sum(folded.values()))   # 111 before ai_braindead_by_unit of the dropships became a note (2026-10-30); 121 before the jailed marines and Keyes custom animations compiled (2026-10-30); 125 before ai_link_activation compiled (2026-10-30); 126 before game_win_script's object_destroy_containing compiled (2026-10-30); 129 before the baked rescue (2026-10-30: its skip is gone)
+        self.assertEqual(10, sum(folded.values()))   # 63 before ai_teleport_to_starting_location_if_unsupported compiled (2026-10-30); 69 before unit_set_seat became a note (2026-10-30); 83 before device_one_sided_set / device_group_change_only_once_more_set compiled (2026-10-30); 88 before sound_class_set_gain compiled (2026-10-30); 104 before object_set_permutation compiled (2026-10-30); 111 before ai_braindead_by_unit of the dropships became a note (2026-10-30); 121 before the jailed marines and Keyes custom animations compiled (2026-10-30); 125 before ai_link_activation compiled (2026-10-30); 126 before game_win_script's object_destroy_containing compiled (2026-10-30); 129 before the baked rescue (2026-10-30: its skip is gone)
 
     def track(self, name):
         comp = self.report["compiler"]
@@ -214,7 +212,7 @@ class RealA50Tests(unittest.TestCase):
         # after the movie: the BSP switch to 2 and the players' teleport (option vm), then the window closes, then the win (the scene and its VM ops are one thread)
         self.assertEqual([cc.EVENT["bsp"], cc.EVENT["teleport"], cc.EVENT["camera"], cc.EVENT["win"]], [e for e, _ in events[movie + 1:]])
         self.assertEqual((cc.EVENT["bsp"], 2), events[movie + 1])
-        self.assertEqual(2, sum(1 for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["movie"]))   # the ending and (2026-10-30) the rescue
+        self.assertEqual(3, sum(1 for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["movie"]))   # the ending and (2026-10-30) the rescue and the energy lift
         # the skip window (OpenCE cinematics.c:163 cinematic_skip_start, :171 cinematic_skip_stop): open, the unsafe save, the movie, close, win (c10's pattern)
         skip = cc.CAMERA_AUX["skip"]
         opens = [k for k, i in enumerate(code) if (i[1], i[2], i[3]) == (cc.EVENT["camera"], 1, skip)]

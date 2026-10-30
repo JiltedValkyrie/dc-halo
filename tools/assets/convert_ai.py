@@ -51,6 +51,8 @@ LIST_ROW, ATOM_ROW, POINT_ROW, ENCOUNTER_ROW, SQUAD_ROW, PLATOON_ROW, POSITION_R
 CONVERSATION_ROW, PARTICIPANT_ROW = "<2I", "<IB3x"
 
 
+MAJOR_UPGRADES = {"normal": 0, "few": 1, "many": 2, "none": 3, "all": 4}   # ai/ai_scenario_definitions.h actor_major_upgrade; the squad pad stores it + 1
+
 def group_index(letter):
     """A firing position's group letter a..z -> 0..25 (the bit of a squad mask)."""
     if isinstance(letter, int):
@@ -80,7 +82,7 @@ def ai_table(inv, spawn_lists):
                                         RULES.get(p["maneuver when"], 0), 0))
         for s in e["squads"]:
             squads.append(struct.pack(SQUAD_ROW, s["platoon"], s["maneuver to squad"], int(s["flags"]), float(s["squad delay time"]),
-                                      STATES.get(s["initial state"], 0), STATES.get(s["return state"], 0), 0,
+                                      STATES.get(s["initial state"], 0), STATES.get(s["return state"], 0), MAJOR_UPGRADES.get(str(s["major upgrade"]), -1) + 1,
                                       *[int(s[m]) & 0xffffffff for m in SQUAD_MASKS]))
         for fp in e["firing positions"]:
             positions.append(struct.pack(POSITION_ROW, *fp["position"], group_index(fp["group index"]), 0, fp["cluster index"]))

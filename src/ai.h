@@ -38,7 +38,7 @@ typedef struct { uint32_t first_atom, atom_count, first_point, point_count; } ai
 typedef struct { uint8_t type, modifier; int16_t command, point1, point2; float p1, p2; } ai_atom_t;
 typedef struct { float pos[3]; } ai_point_t;
 typedef struct { uint32_t first_squad, squad_count, first_platoon, platoon_count, first_position, position_count, flags, pad; } ai_encounter_t;
-typedef struct { int16_t platoon, maneuver_to; uint32_t flags; float delay; uint8_t initial, ret; uint16_t pad; uint32_t mask[7]; } ai_squad_t;
+typedef struct { int16_t platoon, maneuver_to; uint32_t flags; float delay; uint8_t initial, ret; uint16_t major_upgrade; uint32_t mask[7]; } ai_squad_t;   /* major_upgrade: the squad's `major upgrade` (ai_scenario_definitions.h: 0 normal, 1 few, 2 many, 3 none, 4 all) + 1; 0 in an older file: no upgrade */
 typedef struct { uint32_t flags; uint8_t defend_rule, maneuver_rule; uint16_t pad; } ai_platoon_t;
 typedef struct { float pos[3]; uint8_t group, pad; int16_t cluster; } ai_position_t;
 enum { AI_MASK_ATTACKING, AI_MASK_ATTACKING_SEARCH, AI_MASK_ATTACKING_GUARD, AI_MASK_DEFENDING, AI_MASK_DEFENDING_SEARCH, AI_MASK_DEFENDING_GUARD,
@@ -81,7 +81,7 @@ typedef struct {
 } ai_cl_t;
 
 enum { AI_U_BRAINDEAD = 1, AI_U_FREE = 2, AI_U_HELD = 4, AI_U_PLAYFIGHT = 8, AI_U_WAKE_SIGHT = 16, AI_U_IGNORED = 32,
-       AI_U_BOARD = 64 };   /* AI_U_BOARD (work item E): the unit walks to a vehicle seat (actions.c actor_action_try_to_enter_vehicle -> _actor_action_vehicle): ai_update steers it to the spot
+       AI_U_BOARD = 64, AI_U_IMPERVIOUS = 128 };   /* AI_U_IMPERVIOUS: unit_impervious */   /* AI_U_BOARD (work item E): the unit walks to a vehicle seat (actions.c actor_action_try_to_enter_vehicle -> _actor_action_vehicle): ai_update steers it to the spot
                              * ai_world_t.board_dest answers and runs no command list, firing position or chase for it; the flag clears itself when board_dest has no walk for the unit */
 typedef struct {
     ai_cl_t cl;
@@ -206,6 +206,9 @@ enum { AI_OP_MAGIC_SEE, AI_OP_MAGIC_SEE_PLAYERS, AI_OP_TRY_FIGHT, AI_OP_TRY_FIGH
        AI_OP_FOLLOW_DISTANCE,   /* ai_follow_distance (ai_script.c:1508 -> encounter->follow_target_distance, :1521): extra = the float bits of the distance in wu, stored
                                  * per encounter (a & 0xffff) as ai_encounter_state_t.follow_distance; the follow migration's tolerance (encounters.c:3849) */
        AI_OP_LINK_ACTIVATION,   /* ai_link_activation (ai_script.c:3732): the encounter of the reference stays active while the encounter in `extra` is (encounters.c:4134-4146) */
+       AI_OP_TELEPORT_START,    /* ai_teleport_to_starting_location (extra 0) / _if_unsupported (extra 1) (ai_script.c:4102): every unit of the reference goes to its squad's starting location (the spawn row's position and
+                                 * facing), the unsupported variant only a unit with no floor under it; the level calls it, ai_op ignores it */
+       AI_OP_IMPERVIOUS,        /* unit_impervious of (ai_actors ref) (unit_scripting_commands.c:225): extra 0 / 1, the units show no ping reaction to a hit */
        AI_OP_COUNT };   /* tools/assets/convert_campaign.py AI_OPS */
 /* ai_place made unit `spawn` (a campaign spawn row) anew: its scenario squad, platoon and starting command list, and its squad delay. */
 void ai_place_unit(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t spawn);

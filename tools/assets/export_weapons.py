@@ -210,7 +210,7 @@ import actor_kinds  # noqa: E402   (the campaign actor kind of a unit tag path: 
 
 ROOT = Path(__file__).resolve().parents[2]
 NONE = 0xFFFFFFFF
-VERSION = 11   # 2: six dialogue variants; 3: eight weapons, projectile + response tables, 12 first person slots;
+VERSION = 13   # 2: six dialogue variants; 3: eight weapons, projectile + response tables, 12 first person slots;
               # 4: difficulty rows, actor firing parameters, damage material modifiers, collision bodies;
               # 5: the player's melee block; 6: vehicle weapons, mounts, charge / super detonation sounds (this file's docstring);
               # 7: the actors' defense block (Defenses: the actr defensive block of the kinds the runtime models; header + defense_off, count);
@@ -252,8 +252,8 @@ BODY_BANDS = 8
 MAX_DAMAGES = 48                # src/weapon.c MAX_DAMAGES / MAX_BODIES
 MAX_BODIES = 16
 DIFFICULTY = "<%df" % (4 * 20)  # 20 rows (DIFF_ROWS) x [easy, normal, hard, impossible]
-AIFIRE = "<I2H4B44f4B"
-DAMAGE = "<2B2xI33ff"           # v6: + vehicle passthrough penalty
+AIFIRE = "<I2H4B52f4B"   # v13: + 8 grenade floats (stimulus, trajectory, minimum enemy count, enemy radius, velocity wu/tick, range lo, hi, collateral radius)
+DAMAGE = "<2B2xI33ff5f"        # v6: + vehicle passthrough penalty; v12: + camo damage, stun, maximum stun, stun time, instantaneous acceleration
 PROJDMG = "<4B"
 BODY_VIEWS = 4                  # front, left, right, back
 MELEE = "<2I6f2B3H"
@@ -312,7 +312,7 @@ VEHICLE_AI_WEAPON_CANNOT_ROTATE = 1 << 8   # vehi `vehicle flags` (ai/actor_comb
 UNIT_FIRES_FROM_CAMERA = 1 << 3            # unit flags (units/unit_definitions.h)
 UNIT_HAS_NO_AIMING = 1 << 10
 SIZES = {HEADER_V10: 144, HEADER: 156, SPATTER: 12, SPATTER_LINK: 2, WEAPON: 208, TRIGGER: 128, EFFECT: 32, GRENADE: 76, VARIANT: 144, ITEM: 16, PROJECTILE: 200, RESPONSE: 60,
-         DIFFICULTY: 320, AIFIRE: 192, DAMAGE: 144, PROJDMG: 4, BODY: 512, MELEE: 40, MELEE_MATERIALS: 132, MOUNT: 228, DEFENSE: 76,
+         DIFFICULTY: 320, AIFIRE: 224, DAMAGE: 164, PROJDMG: 4, BODY: 512, MELEE: 40, MELEE_MATERIALS: 132, MOUNT: 228, DEFENSE: 76,
          APPEAR: 16, TINT: 72, CCPICK: 8, PALETTE: 8}
 for fmt, size in SIZES.items():
     assert struct.calcsize(fmt) == size, (fmt, struct.calcsize(fmt), size)
@@ -360,6 +360,16 @@ def enum(node, field):
         return value
     _, _, f = node.f[field]
     return ht.schema().defs[f["type"]]["options"].index(value)
+
+
+def grenade_decision(a):
+    """v13: (stimulus, trajectory, minimum enemy count, enemy radius, velocity, range lo, range hi, collateral radius) of an actor variant; zeros for a stand-in without the fields (tests)."""
+    try:
+        lo, hi = pair(a["grenade ranges"])
+        return (float(enum(a, "grenade stimulus")), float(enum(a, "trajectory type")), float(a["minimum enemy count"]), float(a["enemy radius"]),
+                float(a["grenade velocity"]), float(lo), float(hi), float(a["collateral damage radius"]))
+    except (KeyError, TypeError, AttributeError):
+        return (0.0,) * 8
 
 
 def pair(value):
@@ -615,7 +625,8 @@ class Damages:
         side, category, flags = enum(d, "damage side effect"), enum(d, "damage category"), int(d["damage flags"])
         self.by_tag[dep.tag.index] = len(self.records)
         passthrough = float(d["damage vehicle passthrough penalty"])   # v6: damage.c:1597 (1 - penalty) x the vehicle's rider damage fraction
-        self.records.append(struct.pack(DAMAGE, side, category, flags, *mods, passthrough))
+        extra = [float(d[n]) for n in ("damage active camouflage damage", "damage stun", "damage maximum stun", "damage stun time")] + [float(d["damage instantaneous acceleration"][0])]   # v12; the tag reads the acceleration as (acceleration, zero scale factor, unused): damage_effect_definitions.h:57
+        self.records.append(struct.pack(DAMAGE, side, category, flags, *mods, passthrough, *extra))
         self.infos.append(dict(tag=dep.tag.index, path=dep.tag.path, side_effect=side, category=category, flags=flags,
                                can_cause_headshots=bool(flags & 2), vehicle_passthrough_penalty=passthrough,
                                modifiers={n: v for n, v in zip(MATERIAL_NAMES, mods) if v != 1.0}))
@@ -991,7 +1002,7 @@ def vehicle_weapon_records(m, triggers, reg):
         if afp:
             row, finfo = ai_fire_record(afp.tag, afp.tag, "", None)
         else:
-            row, finfo = struct.pack(AIFIRE, NONE, NO_DEF, 0, 0, 0, 0, 0, *([0.0] * 44), 0xFF), None
+            row, finfo = struct.pack(AIFIRE, NONE, NO_DEF, 0, 0, 0, 0, 0, *([0.0] * 52), 0xFF), None
         vfire.append(row)
         info["index"] = len(ORDER) + k
         info["firing"] = finfo
@@ -1345,8 +1356,10 @@ def ai_fire_record(variant, firing, unit_path, body):
               *new_target, *moving, *berserk,
               float(a["melee range"]), float(a["melee abort range"]), float(a["berserk melee range"]),
               float(a["berserk melee abort range"]), melee_delay,
-              float(a["grenade chance"]), float(a["grenade check time"]), float(a["encounter grenade timeout"]))
-    assert len(floats) == 44
+              float(a["grenade chance"]), float(a["grenade check time"]), float(a["encounter grenade timeout"]),
+              # v13: the actor variant's own grenade decision numbers (ai/actions.c :2062-3380, actor_combat.c :805-999): when it throws, how many enemies a throw must reach, what it may hit
+              *grenade_decision(a))
+    assert len(floats) == 52
     body_index = body["index"] if body is not None else NO_DEF
     try:   # v7: action_fight.c:182 the firing actv's combat range upper bound (a test's stand-in actv may not have the field)
         combat_cwu = min(65535, max(0, int(round(float(pair(f["desired combat range"])[1]) * 100.0))))

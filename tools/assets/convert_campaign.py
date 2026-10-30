@@ -41,8 +41,8 @@ PRED = {n: i for i, n in enumerate(("const", "global", "volume", "bsp", "living"
 WEAPON_KINDS = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifle", "weapons\\plasma pistol\\plasma pistol", "weapons\\plasma rifle\\plasma rifle", "weapons\\sniper rifle\\sniper rifle", "weapons\\shotgun\\shotgun", "weapons\\rocket launcher\\rocket launcher", "weapons\\needler\\needler")   # WPN_* order (src/weapon.h, export_weapons.py ORDER)
 EVENT = {n: i for i, n in enumerate(("movie", "spawn", "erase", "checkpoint", "objective", "equipment",
                                    "teleport", "door", "dialogue", "win", "bsp", "tutorial", "kill", "music",
-                                   "rumble_set", "rumble_start", "rumble_stop", "nav_on", "nav_off", "effect", "actor", "help", "object", "ai", "conversation", "screen", "shake", "player", "camera", "wake", "choreo", "vehicle", "allegiance", "hud_timer", "lost", "target", "anim", "perm"))}   # allegiance: CAMP_ALLEGIANCE (lane B, wave 2); hud_timer: CAMP_HUD_TIMER (d40)
-PLAYER_AUX = {"input": 0, "hud_show": 1, "hud_blink": 2, "max": 3, "current": 4, "invert_pitch": 5, "rumble": 6, "damage": 7, "facing": 8, "suspended": 9}   # src/campaign.h CAMP_PLAYER_*
+                                   "rumble_set", "rumble_start", "rumble_stop", "nav_on", "nav_off", "effect", "actor", "help", "object", "ai", "conversation", "screen", "shake", "player", "camera", "wake", "choreo", "vehicle", "allegiance", "hud_timer", "lost", "target", "anim", "perm", "sound_class", "gc"))}   # allegiance: CAMP_ALLEGIANCE (lane B, wave 2); hud_timer: CAMP_HUD_TIMER (d40)
+PLAYER_AUX = {"grenades": 11, "input": 0, "hud_show": 1, "hud_blink": 2, "max": 3, "current": 4, "invert_pitch": 5, "rumble": 6, "damage": 7, "facing": 8, "suspended": 9, "ignored": 10}   # src/campaign.h CAMP_PLAYER_*
 HUD_PIECES = {"crosshair": 0, "health": 1, "shield": 2, "motion_sensor": 3}                                         # CAMP_HUD_*
 VEH_OPS = {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 10,                                 # src/campaign.h CAMP_VEH_* (P-B5)
            "load_magic": 7, "hover": 8, "recording": 9, "cargo": 11,                                                  # P-C2
@@ -80,7 +80,6 @@ STAGING_NOTES = {
     "unit_close": "The cryotube graph has no closing clip; its source closing state returns to the bind pose",
     "object_beautify": "The visible Chief body is rendered by the cryotube exit choreography; object_beautify itself has no separate render state",
     "player_camera_control": "Only gates the zoom rotation (player_control.c:743), which input control already disables",
-    "ai_grenades": "Actors do not throw grenades, so there is nothing to switch",
     "game_skip_ticks": "main.c:1639 skips up to 15 ticks at once to hide the stutter of a cinematic start: nothing to hide here",
     "cinematic_screen_effect_start": "The screen filters (desaturation tint, convolution) need a post effect pass the console cannot afford",
     "cinematic_screen_effect_stop": "The screen filters (desaturation tint, convolution) need a post effect pass the console cannot afford",
@@ -155,12 +154,15 @@ AI_OPS = {"ai_magically_see_encounter": 0, "ai_magically_see_players": 1, "ai_tr
           "ai_spawn_actor": 27,     # 27: AI_OP_SPAWN_ACTOR (ai_script.c:3013 -> encounters.c:1846 encounter_spawn_actor): one more unit in the squad; the level clones a squad row (c40 / d20)
           "ai_teleport": 28,        # 28: AI_OP_TELEPORT: object_teleport of a named biped (FREE_ACTORS); not an hs function name, emitted only for that case
           "ai_follow_distance": 29,
-          "ai_link_activation": 30}  # 30: AI_OP_LINK_ACTIVATION (ai_script.c:3732): extra = the linked encounter's reference  # 29: AI_OP_FOLLOW_DISTANCE (ai_script.c:1508): extra = the float bits of the distance in wu (encounter->follow_target_distance)
+          "ai_link_activation": 30,  # 30: AI_OP_LINK_ACTIVATION (ai_script.c:3732): extra = the linked encounter's reference
+          "ai_teleport_to_starting_location": 31, "ai_teleport_to_starting_location_if_unsupported": 31,
+          "unit_impervious": 32}  # 32: AI_OP_IMPERVIOUS (unit_scripting_commands.c:225) on (ai_actors ref)  # 31: AI_OP_TELEPORT_START (ai_script.c:4102): extra 1 = only a unit with no floor under it  # 29: AI_OP_FOLLOW_DISTANCE (ai_script.c:1508): extra = the float bits of the distance in wu (encounter->follow_target_distance)
 AI_REF_ARG2 = {"ai_magically_see_encounter", "ai_try_to_fight", "ai_migrate", "ai_migrate_and_speak", "ai_link_activation"}
 AI_FLAG_ARG2 = {"ai_braindead", "ai_playfight", "ai_force_active", "ai_maneuver_enable", "ai_automatic_migration_target", "ai_allow_dormant", "ai_set_blind", "ai_set_deaf"}
 THREAD_NAMES = {name for name, _ in THREADS}
 DEVICE_AUX = {"device_set_position": 0, "device_set_power": 1, "device_operates_automatically_set": 2,
-              "device_set_position_immediate": 3, "device_group_set": 4, "device_group_set_immediate": 5}
+              "device_set_position_immediate": 3, "device_group_set": 4, "device_group_set_immediate": 5,
+              "device_one_sided_set": 6, "device_set_never_appears_locked": 7, "device_group_change_only_once_more_set": 8}   # 6..8: CAMP_DOOR_ONE_SIDED / NEVER_LOCKED / ONCE_MORE
 CHEAT_BSP = A10.CHEAT_BSP
 
 
@@ -832,6 +834,30 @@ class Compiler:
         text = (self.nodes[args[2]].get("text") or "").lower()
         if text not in clips: return False
         self.event("anim", ref, 1, float(clips.index(text) | (256 if self.constant(args[3]) != 0 else 0)))
+        return True
+
+    def seat_note(self, args, datum):
+        """hs unit_set_seat <unit> "<seat>" (units.c unit_scripting_set_seat: the unit's animation seat, a label of its antr `units`: stand, crouch, alert ...). It compiles to nothing where the
+        module's UNIT_SEAT_NOTES ({object name: (seat label, why)}) says it changes nothing in the port: the unit is no actor (a50's lift marines, b30's cutscene chief) or its antr has no seat of that
+        name (OpenCE's call then finds no seat and keeps the unit's: d40's grunt has no "noncombat"). True when noted."""
+        node = self.nodes[args[0]]
+        if not node["flags"] & 1 or node["flags"] & 4: return False
+        rows = self.inv.get("object names", [])
+        name = node["data"] & 0xffff
+        entry = getattr(self.map, "UNIT_SEAT_NOTES", {}).get(rows[name]["name"]) if name < len(rows) else None
+        if not entry or (self.nodes[args[1]].get("text") or "").lower() != entry[0]: return False   # only the seat label the note was written for
+        why = entry[1]
+        self.note(datum, f"unit_set_seat {rows[name]['name']} {entry[0]!r}: {why}")
+        return True
+
+    def sound_class_gain(self, args, datum):
+        """hs sound_class_set_gain "<class substring>" <gain> <ticks> (sound/sound_classes.c sound_class_set_gain: every class whose name contains the string): CAMP_SOUND_CLASS, arg the
+        string's entry in campaign/customanim.bin (the module's SOUND_CLASS_ARGS, after the clips and permutations), aux the ticks, value the gain. True when compiled."""
+        text = (self.nodes[args[0]].get("text") or "")
+        wanted = list(getattr(self.map, "SOUND_CLASS_ARGS", ()))
+        if text not in wanted: return False
+        index = len(getattr(self.map, "CUSTOM_CLIPS", ())) + len(getattr(self.map, "PERMUTATIONS", ())) + wanted.index(text)
+        self.event("sound_class", index, max(0, int(self.constant(args[2]))), float(self.constant(args[1])))
         return True
 
     def set_permutation(self, args, datum):
@@ -1537,7 +1563,7 @@ class Compiler:
             self.event("player", HUD_PIECES[name[9:]], PLAYER_AUX["hud_show"], float(self.constant(args[0]) != 0))
         elif name.startswith("hud_blink_") and name[10:] in HUD_PIECES:
             self.event("player", HUD_PIECES[name[10:]], PLAYER_AUX["hud_blink"], float(self.constant(args[0]) != 0))
-        elif name in ("unit_set_maximum_vitality", "unit_set_current_vitality"):
+        elif name in ("unit_set_maximum_vitality", "unit_set_current_vitality") and self.named_biped(args[0]) is None:
             # unit_scripting_commands.c:21 / :46 on the player: body and shield absolute (maximum: object_initialize_vitality, damage.c:414)
             if self.parse(args[0])[0] not in ("player0", "players"): raise ValueError(f"{self.owner}: {name} on a non-player at {datum}")
             body, shield = self.constant(args[1]), self.constant(args[2])
@@ -1628,6 +1654,21 @@ class Compiler:
                 return
             if self.parse(args[0])[0] not in ("player0", "players"): raise ValueError(f"{self.owner}: teleport of a non-player at {datum}")
             self.event("teleport", self.nodes[args[1]]["data"] & 0xffff)
+        elif name in ("unit_set_current_vitality", "unit_set_maximum_vitality") and self.named_biped(args[0]) is not None:
+            # unit_scripting_commands.c:93 / :123 on a named biped (its spawn row): the current vitality is the absolute body health over the UNSCALED maximum (CAMP_ACTOR_HEALTH, as
+            # units_set_current_vitality); the shield must be zero. The maximum vitality only caps what the unit regains: the port's actors do not regenerate body health, so setting it changes
+            # nothing a player can see beyond the current value the same script sets next (noted)
+            if self.constant(args[2]) != 0.0: raise ValueError(f"{self.owner}: nonzero shield vitality at {datum}")
+            if name == "unit_set_current_vitality":
+                self.event("actor", CAMP_AI_NAMED | self.named_biped(args[0]), ACTOR_AUX["units_set_current_vitality"], self.constant(args[1]))
+            else:
+                self.note(datum, f"unit_set_maximum_vitality of the named biped {self.named_bipeds[self.named_biped(args[0])]['object']}: no body regeneration in the port, the current vitality set next is what shows")
+        elif name == "unit_impervious" and self.parse(args[0])[0] == "ai_actors":
+            # unit_scripting_commands.c:225: _unit_impervious_bit on the units of an ai reference (AI_OP_IMPERVIOUS: no ping reaction to a hit, units.c:7096)
+            self.event("ai", self.nodes[self.parse(args[0])[1][0]]["data"], int(self.constant(args[1]) != 0), AI_OPS["unit_impervious"])
+        elif name == "garbage_collect_now":
+            # objects.c:476 garbage_collect_now: force_garbage_collection, the next pass deletes every garbage object not seen by a player (a body that is not placed dead)
+            self.event("gc")
         elif name == "unit_suspended" and self.parse(args[0])[0] in ("player0", "player1", "players"):
             # units.c:2299 unit_scripting_suspended: SET_FLAG(_unit_suspended_bit), the velocity zeroed; bipeds.c:4013 then holds the biped at its position (no fall, no walk). (player1) is NONE in single player.
             if self.parse(args[0])[0] == "player1":
@@ -1745,13 +1786,11 @@ class Compiler:
             if vname is None: raise MapSkip(f"{self.owner}: camera_set_relative to an object the runtime does not simulate at {datum}")
             point = self.nodes[args[0]]["data"] & 0xffff
             if point >= len(self.inv["cutscene camera points"]): raise ValueError(f"{self.owner}: camera point {point} does not exist at {datum}")
-            if self.constant(args[1]) != 0:
-                # K2 (b30): a map module with CAMERA_RELATIVE_JUMP takes the transition as a jump. OpenCE camera_scripting.c scripted_camera_set interpolates the camera from its current pose to
-                # the point over `ticks`, the point staying an offset of the object (b30's cutscene_extraction_exit: 13:19 at once, then 13:20 over 240 ticks, both on the extraction Pelican).
-                # The runtime's CAMP_VEH_CAMERA is a jump (campaign.c refuses a value other than 0, level.c script_camera_set_relative): departure, the camera is at the end point from the start.
-                if not getattr(self.map, "CAMERA_RELATIVE_JUMP", False): raise ValueError(f"{self.owner}: camera_set_relative with a transition of {self.constant(args[1])} ticks has no a30 use at {datum}")
-                self.note(datum, f"camera_set_relative with a transition of {self.constant(args[1])} ticks: the port jumps to the point (no relative camera transition in level.c script_camera_set_relative)")
-            self.veh_event("camera", vname, point, 0.0)
+            # camera_scripting.c scripted_camera_set interpolates the camera from its current pose to the point over `ticks`, the point staying an offset of the object (b30's
+            # cutscene_extraction_exit: 13:19 at once, then 13:20 over 240 ticks, both on the extraction Pelican): the event's value is the ticks (level.c script_camera_set_relative)
+            ticks = self.constant(args[1])
+            if not 0 <= ticks <= 32767: raise ValueError(f"{self.owner}: camera_set_relative transition of {ticks} ticks at {datum}")
+            self.veh_event("camera", vname, point, float(ticks))
         elif name == "ai_attach_free" and self.named_biped(args[0]) is not None and self.named_bipeds[self.named_biped(args[0])].get("free"):
             self.note(datum, f"ai_attach_free of {self.named_bipeds[self.named_biped(args[0])]['object']}: its named spawn row (no encounter) is the actor")
         elif name == "ai_attach" and self.named_biped(args[0]) is not None:
@@ -1865,8 +1904,10 @@ class Compiler:
                 self.note(datum, "Dreamcast adaptation (P-A5 interim, HYPOTHESIS, not OpenCE): the loaded squad is put on a ring around the dropship's landing flag at its first unload; no dropship, no seat doors")
         elif name == "unit_enter_vehicle" and self.cryo_enter(args):
             pass
+        elif name == "ai_grenades":   # ai_script.c ai_scripting_grenades -> ai.c:1905 ai_globals->grenades_enabled (CAMP_PLAYER_GRENADES)
+            self.event("player", int(self.constant(args[0]) != 0), PLAYER_AUX["grenades"])
         elif name in ("unit_enter_vehicle", "object_beautify", "player_camera_control",
-                      "ai_grenades", "game_skip_ticks", "cinematic_screen_effect_start", "cinematic_screen_effect_stop", "cinematic_screen_effect_set_filter",
+                      "game_skip_ticks", "cinematic_screen_effect_start", "cinematic_screen_effect_stop", "cinematic_screen_effect_set_filter",
                       "cinematic_screen_effect_set_filter_desaturation_tint", "cinematic_screen_effect_set_convolution"):
             self.note(datum, STAGING_NOTES[name])
         elif name == "player_effect_set_max_rumble":
@@ -1940,6 +1981,9 @@ class Compiler:
                 self.veh_event("free_riders", vname)
             elif target == "ai_actors":
                 self.event("ai", self.nodes[target_args[0]]["data"], 0 if name == "ai_free_units" else int(self.constant(args[1]) != 0), AI_OPS["ai_free" if name == "ai_free_units" else name])
+            elif name == "ai_disregard" and target == "players":
+                # ai_script.c:4044 ai_scripting_ignore over the players: _unit_ignored_by_actors_bit on every player unit; the port has the one player (CAMP_PLAYER_IGNORED, gameplay_t.player_ignored)
+                self.event("player", int(self.constant(args[1]) != 0), PLAYER_AUX["ignored"])
             elif name == "ai_disregard" and target is None and self.owner in getattr(self.map, "PLACED_DEAD_SCRIPTS", ()) and (self.nodes[args[0]]["data"] & 0xffff) in self.dead_names:
                 # setup_dead: _unit_ignored_by_actors_bit (ai_script.c:4044) on a body that unit_place made dead. The port's bodies are corpse-pool
                 # entries, not perceivable props, so no actor ever notices one: nothing to ignore
@@ -1988,6 +2032,7 @@ class Compiler:
                 elif name in AI_FLAG_ARG2: extra = int(self.constant(args[1]) != 0)
                 elif name == "ai_command_list": extra = self.nodes[args[1]]["data"] & 0xffff
                 elif name == "ai_follow_target_players": extra = 1
+                elif name == "ai_teleport_to_starting_location_if_unsupported": extra = 1
                 elif name == "ai_follow_distance": extra = struct.unpack("<I", struct.pack("<f", float(self.constant(args[1]))))[0]   # ai_script.c:1521 follow_target_distance: the float bits in aux (the same encoding as the player damage event above)
                 else: extra = 0
                 self.event("ai", ref, extra, AI_OPS[name])
@@ -2123,6 +2168,10 @@ class Compiler:
         elif name in ("custom_animation", "custom_animation_list", "unit_stop_custom_animation") and self.custom_anim(name, args, datum):
             pass
         elif name == "object_set_permutation" and self.set_permutation(args, datum):
+            pass
+        elif name == "sound_class_set_gain" and self.sound_class_gain(args, datum):
+            pass
+        elif name == "unit_set_seat" and self.seat_note(args, datum):
             pass
         elif name == "ai_braindead_by_unit" and (self.vehicle_arg(args[0]) or (0, ""))[1] == "c_dropship":
             # ai_script.c:3404 ai_scripting_braindead_by_unit: actor_braindead of the unit's own actor and of every unit attached to it (the dropship's pilot and the troops it carries) while the
@@ -2512,7 +2561,7 @@ def build_targets(pack, scn, inv, module):
 
 def build_custom_names(module):
     """campaign/customanim.bin ('DCCN' | count | count x 32 clip names, the module's CUSTOM_CLIPS) or None: level.c custom_anim_load; the clips themselves are convert_anims.py's CUSTOM_KEY blocks."""
-    names = tuple(getattr(module, "CUSTOM_CLIPS", ())) + tuple(f"{r}|{p}" for r, p in getattr(module, "PERMUTATIONS", ()))   # clips first, then the region|permutation pairs of object_set_permutation
+    names = tuple(getattr(module, "CUSTOM_CLIPS", ())) + tuple(f"{r}|{p}" for r, p in getattr(module, "PERMUTATIONS", ())) + tuple(getattr(module, "SOUND_CLASS_ARGS", ()))   # clips, the region|permutation pairs of object_set_permutation, the sound class strings of sound_class_set_gain
     if not names: return None
     if len(names) > 16 or any(len(n.encode("latin-1")) >= 32 for n in names): raise ValueError(f"{module.NAME}: CUSTOM_CLIPS holds at most 16 names under 32 bytes (level.c CUSTOM_NAMES_MAX)")
     return b"DCCN" + struct.pack("<I", len(names)) + b"".join(n.encode("latin-1").ljust(32, b"\0") for n in names)

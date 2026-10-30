@@ -1375,6 +1375,9 @@ int bipmove_kind_row(const bipmove_bsp_t *b, int row, bipmove_kind_t *out) {
     out->downhill_k0 = f[9]; out->downhill_k1 = f[10]; out->downhill_velocity_scale = f[11];
     out->uphill_k0 = f[12]; out->uphill_k1 = f[13]; out->uphill_velocity_scale = f[14];
     out->jump_velocity = f[15]; out->crouch_transition_velocity = f[16];
+    out->crouch_transition_time = f[17]; out->max_soft_landing_time = f[18]; out->max_hard_landing_time = f[19];
+    out->min_soft_landing_velocity = f[20]; out->min_hard_landing_velocity = f[21]; out->max_hard_landing_velocity = f[22];
+    out->standing_camera_height = f[30]; out->crouching_camera_height = f[31];
     return 0;
 }
 

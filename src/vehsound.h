@@ -34,7 +34,7 @@ typedef struct {
     int16_t loop, marker;
     int8_t function;
     uint8_t track_flags;
-    uint8_t tier, pad2;          /* tier: the sound class priority (sound_classes.c: vehicle_engine 3, device_door 2, device_machinery / computers 1); a version 1 or 2 file has none: 3 */
+    uint8_t tier, sclass;        /* sclass: the sound class index + 1 (src/sndclass.h; 0: a vehicle engine; version 3 only). tier: the sound class priority (sound_classes.c: vehicle_engine 3, device_door 2, device_machinery / computers 1); a version 1 or 2 file has none: 3 */
     float gain, zero_gain, one_gain, natural_pitch, zero_pitch, one_pitch, min_dist, max_dist, fade_in, fade_out, max_bend;
 } vehsnd_att_t;                                                                                                                                                                   /* 56 */
 typedef struct { uint16_t block, entry, rate, pad; } vehsnd_loop_t;

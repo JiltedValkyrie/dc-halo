@@ -196,7 +196,7 @@ class FirefightPins(unittest.TestCase):
     def test_gravity_wiring(self):
         for path, needle in (("src/bipmove.c", "p->new_velocity[2] = p->velocity[2] - BIPMOVE_G;"), ("src/actor_mover.c", "BIPMOVE_G - AMOVE_PLAYER_GRAVITY * bipmove_gravity_scale()"),
                              ("src/gameplay.c", "d->grav_per_tick2 * gravity_scale * t;"), ("src/fx.c", "p->grav * gravity_scale * dt"), ("src/vehicle.c", "-ph->mass * ph->gravity_scale * VEHICLE_G)"),
-                             ("src/level.c", "fall_speed += 3.2f * bipmove_gravity_scale() * dt;"), ("src/level.c", "firefight_gravity(bsp_arena ? 1.0f : ff_arenas[arena].gravity_scale);"),
+                             ("src/level.c", "fall_speed += AMOVE_PLAYER_GRAVITY * bipmove_gravity_scale() * dt;"), ("src/level.c", "firefight_gravity(bsp_arena ? 1.0f : ff_arenas[arena].gravity_scale);"),
                              ("src/level.c", "    firefight_gravity(1.0f);")):
             self.assertIn(needle, read(path), (path, needle))
         for path, needle in (("src/bipmove.c", "static float gravity_scale = 1.0f;"), ("src/gameplay.c", "static float gravity_scale = 1.0f;"), ("src/fx.c", "static float gravity_scale = 1.0f;"), ("src/vehicle.c", "static float gravity_scale = 1.0f;")):

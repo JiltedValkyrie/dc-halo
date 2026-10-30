@@ -466,7 +466,7 @@ int main(int argc, char **argv) {
                 for (int row = 0; row < 12; row++) {
                     menu_init(&m);
                     m.page = (menu_page_t)page;
-                    m.main_row = row % 6; m.settings_row = row % SETTINGS_ROWS; m.controls_row = row % CONTROLS_ROWS; m.campaign_row = row % 3; m.pause_row = row % 5; m.vmu_row = row % (VMU_SLOTS + 1); m.remap_row = row % REMAP_ROWS;   /* each page's own range */
+                    m.main_row = row % 6; m.settings_row = row % SETTINGS_ROWS; m.controls_row = row % CONTROLS_ROWS; m.campaign_row = row % 3; m.pause_row = row % PAUSE_ROWS; m.vmu_row = row % (VMU_SLOTS + 1); m.remap_row = row % REMAP_ROWS;   /* each page's own range */
                     if (page == PAGE_VIDEO) { m.video_tab = row % VIDEO_TABS_ALL; m.video_row = row / VIDEO_TABS_ALL; if (m.video_row >= video_tab_row_count[m.video_tab]) continue; }
                     if (wide) m.video.res_index = VIDEO_RES_WIDE;
                     snprintf(g_what, sizeof(g_what), "card page %d row %d wide %d", page, row, wide);

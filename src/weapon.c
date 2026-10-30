@@ -18,16 +18,18 @@ _Static_assert(sizeof(wpn_item_t) == 16, "weapons.bin item record");
 _Static_assert(sizeof(wpn_projectile_def_t) == 200, "weapons.bin projectile record");
 _Static_assert(sizeof(wpn_response_t) == 60, "weapons.bin material response record");
 _Static_assert(sizeof(wpn_difficulty_t) == 320, "weapons.bin difficulty record");
-_Static_assert(sizeof(wpn_ai_fire_t) == 192, "weapons.bin AI fire record");
-_Static_assert(sizeof(wpn_damage_def_t) == 144, "weapons.bin damage record");
+_Static_assert(sizeof(wpn_ai_fire_t) == 224, "weapons.bin AI fire record (v13; 192 bytes before: the grenade floats sit before the four byte tail)");
+#define WPN_AI_RECORD_V12 192
+_Static_assert(sizeof(wpn_damage_def_t) == 164, "weapons.bin damage record (v12; 144 bytes before: the first 144 are the same)");
+#define WPN_DAMAGE_RECORD_V11 144
 _Static_assert(sizeof(wpn_mount_t) == 228, "weapons.bin v6 mount record");
 _Static_assert(sizeof(wpn_melee_t) == 40, "weapons.bin melee record");
 _Static_assert(sizeof(wpn_projectile_damage_t) == 4, "weapons.bin projectile damage record");
 _Static_assert(sizeof(wpn_body_material_t) == 24, "weapons.bin body material");
 _Static_assert(sizeof(wpn_body_band_t) == 8, "weapons.bin body band");
 _Static_assert(sizeof(wpn_body_t) == 512, "weapons.bin body record");
-_Static_assert(offsetof(wpn_ai_fire_t, body_vitality) == 12 && offsetof(wpn_ai_fire_t, defense) == 188, "AI fire floats run from body_vitality to the last grenade field");
-_Static_assert(sizeof(wpn_ai_fire_t) == 192 && sizeof(wpn_defense_t) == 76, "weapons.bin AI fire and v7 defense rows");
+_Static_assert(offsetof(wpn_ai_fire_t, body_vitality) == 12 && offsetof(wpn_ai_fire_t, defense) == 220, "AI fire floats run from body_vitality to the last grenade field");
+_Static_assert(sizeof(wpn_ai_fire_t) == 224 && sizeof(wpn_defense_t) == 76, "weapons.bin AI fire and v7 defense rows");
 _Static_assert(sizeof(wpn_appear_t) == 16 && sizeof(wpn_tint_t) == 72, "weapons.bin v8 appearance and tint rows");
 _Static_assert(sizeof(wpn_ccpick_t) == 8 && sizeof(wpn_palette_t) == 8, "weapons.bin v9 pick and palette rows");
 _Static_assert(sizeof(wpn_spatter_row_t) == 12, "weapons.bin v11 spatter row");
@@ -51,7 +53,9 @@ _Static_assert(sizeof(spatter_columns) == 33, "one blood column per material res
 #define MAX_DAMAGES 48       /* distinct damage effects (jpt!) the projectiles and the melee use per map (the largest, c40: 32) */
 #define MAX_BODIES 16        /* distinct unit collision bodies per map, the player's included (the largest, c10 / c40: 13) */
 #define WEAPONS_BIN_V10 10       /* still read: no spatter (the accessors return NULL) */
-#define WEAPONS_BIN_VERSION 11   /* 3: the weapon expansion; 4: difficulty rows, AI fire, damage modifiers, bodies; 5: the player's melee; 6: vehicle weapons, mounts,
+#define WEAPONS_BIN_V12 12       /* still read: the AI fire record without the grenade floats */
+#define WEAPONS_BIN_V11 11       /* still read: the damage record without the stun / camo / acceleration floats */
+#define WEAPONS_BIN_VERSION 13   /* 3: the weapon expansion; 4: difficulty rows, AI fire, damage modifiers, bodies; 5: the player's melee; 6: vehicle weapons, mounts,
                                 * charge / super detonation sounds, the damage passthrough penalty; 7: the actors' defense block; 8: the actors' change colours and
                                 * shader tints; 9: the change colour palettes; 10: the weapons' zoom in / out sounds; 11: the spatter blocks (blood on characters).
                                 * 10 is still read (no spatter); an older file is refused. */
@@ -59,7 +63,7 @@ _Static_assert(sizeof(spatter_columns) == 33, "one blood column per material res
 #define MAX_DEFENSES WPN_MAX_DEFENSES
 #define MAX_TINTS WPN_MAX_TINTS
 #define MAX_PALETTE WPN_MAX_PALETTE
-#define AI_FLOATS 44         /* wpn_ai_fire_t: body_vitality .. encounter_grenade_timeout */
+#define AI_FLOATS 52         /* wpn_ai_fire_t: body_vitality .. encounter_grenade_timeout */
 
 typedef struct {
     char magic[4];
@@ -201,6 +205,13 @@ static void builtin_init(void) {
 }
 
 /* A float that is neither NaN nor an infinity, tested on the bits (a -ffinite-math-only build folds isfinite away). */
+/* One AI fire record of a file of `stride` bytes: a v12 record (192) lacks the eight grenade floats, which sit before the four byte tail (defense .. berserk_range_hi): the head and the tail are copied, the grenade floats stay 0. */
+static void ai_fire_read(wpn_ai_fire_t *out, const uint8_t *src, uint32_t stride) {
+    memset(out, 0, sizeof(*out));
+    if (stride >= sizeof(*out)) { memcpy(out, src, sizeof(*out)); return; }
+    memcpy(out, src, stride - 4u);
+    memcpy(&out->defense, src + stride - 4u, 4u);
+}
 static int finite_bits(const void *p, unsigned count) {
     for (unsigned i = 0; i < count; i++) {
         uint32_t bits;
@@ -218,8 +229,10 @@ int weapon_defs_load(const void *data, uint32_t size) {
     memset(&h, 0, sizeof(h));
     if (!data || size < v10_size) return -1;
     memcpy(&h, data, v10_size);
-    if (memcmp(h.magic, "DCWP", 4) || (h.version != WEAPONS_BIN_V10 && h.version != WEAPONS_BIN_VERSION)) return -1;
-    const int spatter = h.version == WEAPONS_BIN_VERSION;
+    if (memcmp(h.magic, "DCWP", 4) || (h.version != WEAPONS_BIN_V10 && h.version != WEAPONS_BIN_V11 && h.version != WEAPONS_BIN_V12 && h.version != WEAPONS_BIN_VERSION)) return -1;
+    const int spatter = h.version >= WEAPONS_BIN_V11;
+    const uint32_t damage_stride = h.version >= WEAPONS_BIN_V12 ? (uint32_t)sizeof(wpn_damage_def_t) : WPN_DAMAGE_RECORD_V11;
+    const uint32_t ai_stride = h.version >= WEAPONS_BIN_VERSION ? (uint32_t)sizeof(wpn_ai_fire_t) : WPN_AI_RECORD_V12;
     const uint32_t hsize = spatter ? sizeof(h) : v10_size;
     if (size < hsize) return -1;
     memcpy(&h, data, hsize);
@@ -234,11 +247,11 @@ int weapon_defs_load(const void *data, uint32_t size) {
         { h.grenade_off, h.grenade_count, sizeof(wpn_grenade_def_t) }, { h.variant_off, h.variant_count, sizeof(wpn_variant_t) },
         { h.item_off, h.item_count, sizeof(wpn_item_t) }, { h.projectile_off, h.projectile_count, sizeof(wpn_projectile_def_t) },
         { h.response_off, h.response_count, sizeof(wpn_response_t) },
-        { h.difficulty_off, 1, sizeof(wpn_difficulty_t) }, { h.aifire_off, h.variant_count, sizeof(wpn_ai_fire_t) },
-        { h.damage_off, h.damage_count, sizeof(wpn_damage_def_t) }, { h.projdmg_off, h.projectile_count, sizeof(wpn_projectile_damage_t) },
+        { h.difficulty_off, 1, sizeof(wpn_difficulty_t) }, { h.aifire_off, h.variant_count, ai_stride },
+        { h.damage_off, h.damage_count, damage_stride }, { h.projdmg_off, h.projectile_count, sizeof(wpn_projectile_damage_t) },
         { h.body_off, h.body_count, sizeof(wpn_body_t) },
         { h.melee_off, 1, sizeof(wpn_melee_t) * WPN_TYPES + sizeof(table.melee_sounds) },
-        { h.vfire_off, h.vehicle_weapon_count, sizeof(wpn_ai_fire_t) }, { h.mount_off, h.mount_count, sizeof(wpn_mount_t) },
+        { h.vfire_off, h.vehicle_weapon_count, ai_stride }, { h.mount_off, h.mount_count, sizeof(wpn_mount_t) },
         { h.sound_off, (uint32_t)h.trigger_count + h.projectile_count, 4 }, { h.defense_off, h.defense_count, sizeof(wpn_defense_t) },
         { h.appear_off, h.variant_count, sizeof(wpn_appear_t) }, { h.tint_off, h.tint_count, sizeof(wpn_tint_t) },
         { h.pick_off, h.variant_count, sizeof(wpn_ccpick_t) }, { h.palette_off, h.palette_count, sizeof(wpn_palette_t) } };
@@ -311,7 +324,7 @@ int weapon_defs_load(const void *data, uint32_t size) {
     if (!finite_bits(p + h.difficulty_off, WPN_DIFF_ROWS * WPN_DIFFICULTIES)) return -1;
     for (unsigned i = 0; i < h.variant_count; i++) {   /* the AI fire rows: a body that exists, finite numbers */
         wpn_ai_fire_t a;
-        memcpy(&a, p + h.aifire_off + i * sizeof(a), sizeof(a));
+        ai_fire_read(&a, p + h.aifire_off + i * ai_stride, ai_stride);
         if ((a.body != WPN_NO_BODY && a.body >= h.body_count) || (a.defense != WPN_NO_DEFENSE && a.defense >= h.defense_count) ||
             !finite_bits((const uint8_t *)&a + offsetof(wpn_ai_fire_t, body_vitality), AI_FLOATS)) return -1;
     }
@@ -344,8 +357,9 @@ int weapon_defs_load(const void *data, uint32_t size) {
     }
     for (unsigned i = 0; i < h.damage_count; i++) {
         wpn_damage_def_t d;
-        memcpy(&d, p + h.damage_off + i * sizeof(d), sizeof(d));
-        if (d.side_effect > WPN_SIDE_EFFECT_EMP || !finite_bits(d.material_modifier, WPN_MAT_COUNT)) return -1;
+        memset(&d, 0, sizeof(d));
+        memcpy(&d, p + h.damage_off + i * damage_stride, damage_stride);
+        if (d.side_effect > WPN_SIDE_EFFECT_EMP || !finite_bits(d.material_modifier, WPN_MAT_COUNT) || !finite_bits(&d.camo_damage, 5)) return -1;
     }
     for (unsigned i = 0; i < h.projectile_count; i++) {   /* a damage slot names a damage effect or none */
         wpn_projectile_damage_t pd;
@@ -375,7 +389,7 @@ int weapon_defs_load(const void *data, uint32_t size) {
     }
     for (unsigned i = 0; i < h.vehicle_weapon_count; i++) {   /* v6: the gunners' fire rows, finite numbers */
         wpn_ai_fire_t a;
-        memcpy(&a, p + h.vfire_off + i * sizeof(a), sizeof(a));
+        ai_fire_read(&a, p + h.vfire_off + i * ai_stride, ai_stride);
         if (a.body != WPN_NO_BODY || !finite_bits((const uint8_t *)&a + offsetof(wpn_ai_fire_t, body_vitality), AI_FLOATS)) return -1;
     }
     for (unsigned i = 0; i < h.mount_count; i++) {   /* v6: a mount names a vehicle weapon, its markers fit, numbers are finite, sorted by vehi tag */
@@ -397,13 +411,16 @@ int weapon_defs_load(const void *data, uint32_t size) {
     memcpy(table.projectiles, p + h.projectile_off, sizeof(wpn_projectile_def_t) * h.projectile_count);
     memcpy(table.responses, p + h.response_off, sizeof(wpn_response_t) * h.response_count);
     memcpy(&table.difficulty, p + h.difficulty_off, sizeof(wpn_difficulty_t));
-    memcpy(table.ai_fire, p + h.aifire_off, sizeof(wpn_ai_fire_t) * h.variant_count);
-    memcpy(table.damages, p + h.damage_off, sizeof(wpn_damage_def_t) * h.damage_count);
+    for (unsigned i = 0; i < h.variant_count; i++) ai_fire_read(&table.ai_fire[i], p + h.aifire_off + i * ai_stride, ai_stride);
+    for (unsigned i = 0; i < h.damage_count; i++) {   /* a v11 record is the first 144 bytes of the v12 one; the rest stays zero */
+        memset(&table.damages[i], 0, sizeof(table.damages[i]));
+        memcpy(&table.damages[i], p + h.damage_off + i * damage_stride, damage_stride);
+    }
     memcpy(table.projectile_damage, p + h.projdmg_off, sizeof(wpn_projectile_damage_t) * h.projectile_count);
     memcpy(table.bodies, p + h.body_off, sizeof(wpn_body_t) * h.body_count);
     memcpy(table.melee, p + h.melee_off, sizeof(table.melee));
     memcpy(table.melee_sounds, p + h.melee_off + sizeof(table.melee), sizeof(table.melee_sounds));
-    memcpy(table.vfire, p + h.vfire_off, sizeof(wpn_ai_fire_t) * h.vehicle_weapon_count);
+    for (unsigned i = 0; i < h.vehicle_weapon_count; i++) ai_fire_read(&table.vfire[i], p + h.vfire_off + i * ai_stride, ai_stride);
     memcpy(table.mounts, p + h.mount_off, sizeof(wpn_mount_t) * h.mount_count);
     memcpy(table.trigger_sounds, p + h.sound_off, 4u * h.trigger_count);
     memcpy(table.super_sounds, p + h.sound_off + 4u * h.trigger_count, 4u * h.projectile_count);
@@ -1099,9 +1116,8 @@ int weapon_update(weapon_t *w, float dt, int fire_held, int reload_pressed, cons
     if (w->overheated && w->heat < d->heat_recovery) w->overheated = 0;
     if (t0) {   /* weapons.c:3425 the trigger's rate of fire and error ramp while it is held */
         ramp(&w->rate_of_fire, fire_held ? t0->rof_accel : -t0->rof_decel, dt);
-        ramp(&w->error, fire_held ? t0->error_accel : -t0->error_decel, dt);
+        ramp(&w->error, fire_held || w->cooldown > 0 ? t0->error_accel : -t0->error_decel, dt);   /* :3455-3470: the error also climbs while the trigger recovers from a shot */
     }
-
     if (w->reload_t > 0) {
         w->reload_t -= dt;
         if (w->reload_t <= 0.000001f) {

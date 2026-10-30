@@ -1182,7 +1182,7 @@ typedef struct { gameplay_t *g; uint32_t b, extra; int op; unsigned seen; } op_c
 
 static void mirror_flags(const ai_unit_t *u, gameplay_actor_t *a) {
     a->ai_flags = (uint16_t)((u->flags & AI_U_BRAINDEAD ? GP_AI_BRAINDEAD : 0) | (u->flags & AI_U_PLAYFIGHT ? GP_AI_PLAYFIGHT : 0) |
-                            (u->flags & AI_U_IGNORED ? GP_AI_IGNORED : 0) |
+                            (u->flags & AI_U_IGNORED ? GP_AI_IGNORED : 0) | (u->flags & AI_U_IMPERVIOUS ? GP_AI_IMPERVIOUS : 0) |
                             (a->ai_flags & (GP_AI_OBEY | GP_AI_HOLD | GP_AI_SEATED | GP_AI_KEEP_YAW)));
 }
 
@@ -1193,6 +1193,7 @@ static void op_unit(ai_unit_t *u, uint32_t i, op_ctx_t *x) {
     case AI_OP_PLAYFIGHT: if (x->extra) u->flags |= AI_U_PLAYFIGHT; else u->flags &= (uint8_t)~AI_U_PLAYFIGHT; break;
     case AI_OP_FREE: u->flags |= AI_U_FREE; break;
     case AI_OP_DISREGARD: if (x->extra) u->flags |= AI_U_IGNORED; else u->flags &= (uint8_t)~AI_U_IGNORED; break;
+    case AI_OP_IMPERVIOUS: if (x->extra) u->flags |= AI_U_IMPERVIOUS; else u->flags &= (uint8_t)~AI_U_IMPERVIOUS; break;
     case AI_OP_TIMER_EXPIRE: if (u->flags & AI_U_HELD) u->release_tick = 0; break;   /* released on the next tick */
     case AI_OP_TRY_FIGHT: if (a) a->prefer = (int16_t)(x->b & 0xffffu); break;
     case AI_OP_TRY_FIGHT_PLAYER: if (a) a->prefer = GP_PREFER_PLAYER; break;

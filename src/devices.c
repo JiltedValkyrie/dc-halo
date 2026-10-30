@@ -328,6 +328,13 @@ void devices_group_set_immediate(devices_t *d, unsigned g, float v) { if (g < d-
 void devices_set_automatic(devices_t *d, unsigned id, int on) {
     if (id < DEVICE_NAMES) d->dev[id].mflags = (uint8_t)(on ? d->dev[id].mflags & ~1u : d->dev[id].mflags | 1u);
 }
+void devices_set_machine_flag(devices_t *d, unsigned id, unsigned bit, int on) {
+    if (id < DEVICE_NAMES && d->dev[id].valid && bit < 8) d->dev[id].mflags = (uint8_t)(on ? d->dev[id].mflags | (1u << bit) : d->dev[id].mflags & ~(1u << bit));
+}
+void devices_group_once_more(devices_t *d, unsigned g, int on) {
+    if (g >= d->group_count) return;
+    d->groups[g].flags = (uint8_t)((on ? d->groups[g].flags | DEVICE_GROUP_ONCE : d->groups[g].flags & ~DEVICE_GROUP_ONCE) & ~DEVICE_GROUP_CHANGED);
+}
 float devices_group_get(const devices_t *d, unsigned g) { return g < d->group_count ? d->groups[g].value : 0; }
 
 /* ---- per tick ---- */

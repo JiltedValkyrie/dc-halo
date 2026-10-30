@@ -54,7 +54,9 @@ enum { CAMP_MOVIE, CAMP_SPAWN, CAMP_ERASE, CAMP_CHECKPOINT, CAMP_OBJECTIVE,
        CAMP_LOST,
        CAMP_TARGET,
        CAMP_ANIM,
-       CAMP_PERM };                   /* object_set_permutation (hs_library_external.c:633 -> objects.c object_permute_region): aux 0: arg the scenario object name; aux 1: arg an ai reference and value bits 8.. the unit's index in it + 1 (list_get n); value low byte: the region|permutation entry of campaign/customanim.bin */                   /* custom_animation / custom_animation_list (aux 1) / unit_stop_custom_animation (aux 0) on an ai reference: arg the ai ref, value = clip name index (campaign/customanim.bin) | 256 when the animation interpolates in */                 /* object_can_take_damage (aux 1) / object_cannot_take_damage (aux 0) of a damage target (src/dmgtarget.h, d40's invisible damage detectors): arg the object name */                   /* game_lost (hs.c:10273 main_lost_map): the level reverts to the checkpoint 92 game ticks later, as after the player's death (main.c:2169) */
+       CAMP_PERM,
+       CAMP_SOUND_CLASS,
+       CAMP_GC };                     /* garbage_collect_now (objects.c:476 object_globals->force_garbage_collection): the unseen, not placed bodies go (level.c, corpse_collect) */            /* sound_class_set_gain (sound/sound_classes.c): arg the class name's entry in campaign/customanim.bin, aux the ticks to get there, value the gain */                   /* object_set_permutation (hs_library_external.c:633 -> objects.c object_permute_region): aux 0: arg the scenario object name; aux 1: arg an ai reference and value bits 8.. the unit's index in it + 1 (list_get n); value low byte: the region|permutation entry of campaign/customanim.bin */                   /* custom_animation / custom_animation_list (aux 1) / unit_stop_custom_animation (aux 0) on an ai reference: arg the ai ref, value = clip name index (campaign/customanim.bin) | 256 when the animation interpolates in */                 /* object_can_take_damage (aux 1) / object_cannot_take_damage (aux 0) of a damage target (src/dmgtarget.h, d40's invisible damage detectors): arg the object name */                   /* game_lost (hs.c:10273 main_lost_map): the level reverts to the checkpoint 92 game ticks later, as after the player's death (main.c:2169) */
 /* CAMP_HUD_TIMER aux. SET hud_set_timer_time (:696): arg the first of two consecutive globals, minutes then seconds (d40 passes difficulty globals); ticks = 30 * (60 * minutes +
  * seconds) as a short; restarts the timer, unpaused and shown. WARNING hud_set_timer_warning_time (:715): the same two globals give the flash cutoff. POSITION hud_set_timer_position (:723): arg = x | y << 16 (shorts), value the corner (pinned 0..4). SHOW show_hud_timer (:736): value 0 / 1.
  * PAUSE pause_hud_timer (:784): value 0 / 1. */
@@ -73,7 +75,9 @@ enum { CAMP_TIMER_SET, CAMP_TIMER_WARNING, CAMP_TIMER_POSITION, CAMP_TIMER_SHOW,
  * random_range(damage_lower_bound, damage_upper_bound) (damage.c:1458); the runtime draws the amount and puts it through the shield and body pools. */
 enum { CAMP_PLAYER_INPUT, CAMP_PLAYER_HUD_SHOW, CAMP_PLAYER_HUD_BLINK, CAMP_PLAYER_MAX, CAMP_PLAYER_CURRENT, CAMP_PLAYER_INVERT_PITCH, CAMP_PLAYER_RUMBLE, CAMP_PLAYER_DAMAGE,
        CAMP_PLAYER_FACING, /* object_set_facing (player0) flag: arg = the cutscene flag (a point), the player's look turns to its yaw and pitch (hs_library_external.c hs_object_orient :948) */
-       CAMP_PLAYER_SUSPENDED /* unit_suspended (player0) on / off: arg 0 / 1, units.c:2299 unit_scripting_suspended: the unit's physics holds its position (bipeds.c:4013), no fall, no walk */ };
+       CAMP_PLAYER_SUSPENDED, /* unit_suspended (player0) on / off: arg 0 / 1, units.c:2299 unit_scripting_suspended: the unit's physics holds its position (bipeds.c:4013), no fall, no walk */
+       CAMP_PLAYER_IGNORED, /* ai_disregard (players) on / off: arg 0 / 1, ai_script.c:4044 ai_scripting_ignore: the actors' perception skips the players (_unit_ignored_by_actors_bit) */
+       CAMP_PLAYER_GRENADES /* ai_grenades on / off: arg 1 / 0, ai.c:1905 ai_globals->grenades_enabled (the AI throws no grenade while off; the default is on) */ };
 enum { CAMP_HUD_CROSSHAIR, CAMP_HUD_HEALTH, CAMP_HUD_SHIELD, CAMP_HUD_MOTION };
 /* CAMP_CAMERA aux. CINEMATIC: arg 0 / 1, cinematic_start / _stop (cinematics.c:188, :242). CONTROL: arg 0 / 1, camera_control (the scripted camera
  * replaces the player's view). SET: camera_set, arg the cutscene camera point (campaign/cameras.bin), value the transition in ticks
@@ -272,7 +276,10 @@ typedef struct {
 typedef struct { char name[32]; float initial; uint32_t flags; } campaign_group_t;   /* flags bit0 can change only once */
 /* CAMP_DOOR aux (campaign_event_t.aux): 0 device_set_position (group change), 1 device_set_power, 2 device_operates_automatically_set,
  * 3 device_set_position_immediate (group snap), 4 device_group_set (arg = group index), 5 device_group_set_immediate. */
-enum { CAMP_DOOR_POSITION, CAMP_DOOR_POWER, CAMP_DOOR_AUTOMATIC, CAMP_DOOR_POSITION_IMMEDIATE, CAMP_DOOR_GROUP, CAMP_DOOR_GROUP_IMMEDIATE };
+enum { CAMP_DOOR_POSITION, CAMP_DOOR_POWER, CAMP_DOOR_AUTOMATIC, CAMP_DOOR_POSITION_IMMEDIATE, CAMP_DOOR_GROUP, CAMP_DOOR_GROUP_IMMEDIATE,
+       CAMP_DOOR_ONE_SIDED,     /* device_one_sided_set (devices.c:803): machine flag bit 1, value 0 / 1 */
+       CAMP_DOOR_NEVER_LOCKED,  /* device_set_never_appears_locked (devices.c:568): machine flag bit 2, value 0 / 1 */
+       CAMP_DOOR_ONCE_MORE };   /* device_group_change_only_once_more_set (devices.c:834): arg the group, value 0 / 1: can change only once, and the spent bit cleared */
 typedef struct { uint32_t start, count, gate; char name[32]; } campaign_track_t;
 /* CAMP_OP_WAIT: a, b the predicate range, value the timeout in seconds (< 0 none), c the sleep_until period in ticks (0: every frame, the port's own
  * waits; tools/assets/convert_campaign.py emits OpenCE's default 30 when the script gives none). */

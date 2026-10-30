@@ -73,6 +73,10 @@ int devices_group_set(devices_t *d, unsigned group, float value);
 void devices_group_set_immediate(devices_t *d, unsigned group, float value);
 void devices_set_automatic(devices_t *d, unsigned id, int on);
 float devices_group_get(const devices_t *d, unsigned group);
+/* device_one_sided_set (bit 1) / device_set_never_appears_locked (bit 2) on a machine (devices.c:803, :568): the placement machine flags, set or cleared. */
+void devices_set_machine_flag(devices_t *d, unsigned id, unsigned bit, int on);
+/* device_group_change_only_once_more_set (devices.c:834): the group can change only once (on) or freely (off), and is no longer spent. */
+void devices_group_once_more(devices_t *d, unsigned g, int on);
 /* Fixed 30 Hz ticks (at most DEVICE_MAX_TICKS per call): device_update then machine_update for every device. */
 void devices_update(devices_t *d, float dt, const device_biped_t *bipeds, unsigned n);
 /* Re-poses one box. skin / inv_skin: the node's current skin matrix and its rigid inverse, 3x4 row major. */

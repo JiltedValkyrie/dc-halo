@@ -125,15 +125,15 @@ static void check(int action) {
 }
 int main(void) {
     begin();tap(CONT_B);check(2);
-    begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);
+    begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);   /* DEBUG INFO is row 4 since RESTART LEVEL */
     tap(CONT_A);input(CONT_A);tap(CONT_B);check(2);assert(show_stats && menu.debug_info);
     begin();tap(CONT_DPAD_DOWN);tap(CONT_A);check(3);
     begin();tap(CONT_DPAD_UP);tap(CONT_A);check(4);
-    begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);
+    begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);
     tap(CONT_A); /* Regular menu campaign entry returns to pause, no reload. */
     tap(CONT_B);check(2);
     /* a VIDEO tab from the resident menu: an option change applies on resume without a PVR restart (a new resolution waits for the next level) */
-    begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);   /* SETTINGS / MAIN MENU */
+    begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);   /* SETTINGS / MAIN MENU */
     for (int row = 0; row < 2; row++) tap(CONT_DPAD_DOWN);   /* a campaign running hides FIREFIGHT / DREAMCAST MAGIC / DISCOGRAPHY / CREDITS (menu.c main_hidden): CAMPAIGN, SETTINGS, VIDEO */
     tap(CONT_A);                                                    /* VIDEO (the main menu order is menu_main_order, menu.h) */
     tap(CONT_LTRIG);                                                /* L wraps from DISPLAY to EFFECTS */
@@ -145,7 +145,7 @@ int main(void) {
     assert(draws==length && !pause_active);
     /* XTREME at 320x240 in a running game: a failed save keeps the game, the options go back and the page says why; a saved one quits (4) */
     menu.video.res_index=1;
-    begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);   /* SETTINGS / MAIN MENU */
+    begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);   /* SETTINGS / MAIN MENU */
     for (int row = 0; row < 2; row++) tap(CONT_DPAD_DOWN);   /* a campaign running hides FIREFIGHT / DREAMCAST MAGIC / DISCOGRAPHY / CREDITS (menu.c main_hidden): CAMPAIGN, SETTINGS, VIDEO */
     tap(CONT_A);   /* VIDEO */
     video_apply_preset(&menu.video,VIDEO_PRESET_FIDELITY);menu.video.res_index=1;

@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "assets_build"
 ASSETS = BUILD / "a10"
 sys.path.insert(0, str(ROOT / "tools/assets"))
+sys.path.insert(0, str(ROOT / "tests"))   # opence_path, whatever the working directory
 import convert_anims as ca  # noqa: E402
 from opence_path import UNAVAILABLE, opence_file  # noqa: E402
 

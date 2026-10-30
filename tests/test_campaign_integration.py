@@ -94,6 +94,21 @@ static void *campaign_body_placeholder;   /* level.c: the Chief's body hole (cam
 static int player_body = -1;   /* level.c: the Chief's body model (no body in the harness: the hole is held and freed) */
 static void heap_frag_row(const char *where) { (void)where; }   /* level.c: the HEAPFRAG diagnostic row (serial log only); not under test here */
 static long file_size(FILE *f) { long at = ftell(f); fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, at, SEEK_SET); return n; }   /* level.c: the real one (tests/test_level_regressions.py pins its callers) */
+static unsigned custom_name_count;   /* level.c 2026-10-30: the scripted custom animations / permutations / sound classes / damage targets / starting location teleports (tests/test_custom_anim.py, test_script_permutation.py, test_sndclass.py, test_dmgtarget.py, test_teleport_start.py run them) */
+static char custom_names[16][32];
+static void custom_anim_event(const campaign_event_t *e) { (void)e; }
+static void custom_perm_event(const campaign_event_t *e) { (void)e; }
+static void custom_anim_reset(void) {}
+static void custom_anim_load(const char *path) { (void)path; }
+static int dmgt_load(const char *path) { (void)path; return -1; }
+static void dmgt_set_damageable(uint32_t name, int on) { (void)name; (void)on; }
+static void sndclass_set_gain(const char *name, float gain, int ticks) { (void)name; (void)gain; (void)ticks; }
+static void sndclass_reset(void) {}
+static int corpse_pool; static uint32_t corpse_frame;   /* level.c: the corpse pool garbage_collect_now sweeps (tests/test_corpse*.py run the real one) */
+#define corpse_collect(p, f) ((void)(p), (void)(f), 0)
+static void ai_teleport_start_event(uint32_t ref, uint32_t only_unsupported) { (void)ref; (void)only_unsupported; }
+static void blips_load(const char *path) { (void)path; }   /* level.c: the scripted motion sensor blips (another lane) */
+static uint32_t spawn_variant_tag(const campaign_spawn_t *s) { (void)s; return 0xFFFFFFFFu; }   /* level.c: the squad's variant tag (another lane) */
 static void energy_history_reset(void) {}   /* level.c: the needle contrail / last-flight-dir per-slot history (tests/energy_glow_test.c runs the real one) */
 static void forget_actor(uint32_t id) { gameplay_forget_actor(&gameplay, id); }   /* level.c also forgets frame-far culling state (tests/frame_far_test.c runs the real combined one); the
                                                                                      gameplay half is the one this harness's CAMP_ERASE/CAMP_SPAWN handoff needs: it frees the actor slot so a

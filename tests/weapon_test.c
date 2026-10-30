@@ -203,7 +203,7 @@ static void v3_tables(void) {
  * projectile that is not there. Offsets: header 144 B (projectile_off at 40, trigger_off at 20, aifire_off at 52, tint_off at 124, pick_off at 132), projectile record 200 B with
  * response_index at +164, trigger record 192 B with projectile_def at +80. */
 static void refuses_bad_v3(const char *path) {
-    static uint8_t blob[65536];
+    static uint8_t blob[131072];
     FILE *f = fopen(path, "rb");
     size_t n = f ? fread(blob, 1, sizeof(blob), f) : 0;
     if (f) fclose(f);
@@ -214,7 +214,7 @@ static void refuses_bad_v3(const char *path) {
     memcpy(&trigger_off, blob + 20, 4);
     memcpy(&aifire_off, blob + 52, 4);
     const uint8_t version = blob[4];   /* 10 (assets_build until it is rebuilt) or 11 (the spatter blocks) */
-    CHECK((version == 10 || version == 11) && weapon_defs_load(blob, (uint32_t)n) == 0, "the file is version 10 or 11 and loads again");
+    CHECK((version >= 10 && version <= 13) && weapon_defs_load(blob, (uint32_t)n) == 0, "the file is version 10, 11 or 12 and loads again");
     {   /* v11: the rifle's grunt blood is a record; a v10 file has none (the accessor is NULL) */
         const wpn_trigger_def_t *rifle = weapon_trigger(WPN_RIFLE, 0);
         const wpn_projectile_def_t *bullet = rifle ? weapon_projectile(rifle->projectile_def) : NULL;
@@ -239,13 +239,14 @@ static void refuses_bad_v3(const char *path) {
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 3 is refused (this file's blocks are v6: the old reader would misread them)");
     blob[4] = 2;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 2 is refused");
-    blob[4] = 12;
+    blob[4] = 14;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "a future version is refused");
     blob[4] = version;
-    uint8_t defense = blob[aifire_off + 188];   /* v7: the first AI fire row's defense index */
-    blob[aifire_off + 188] = 200;
+    const uint32_t defense_at = aifire_off + (version >= 13 ? 220u : 188u);   /* v7: the first AI fire row's defense index (after the v13 grenade floats) */
+    uint8_t defense = blob[defense_at];
+    blob[defense_at] = 200;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "an AI fire row naming a defense row past the table is refused");
-    blob[aifire_off + 188] = defense;
+    blob[defense_at] = defense;
     uint32_t appear_off, tint_off;   /* v8 */
     uint16_t tint_count;
     memcpy(&appear_off, blob + 120, 4);
@@ -297,7 +298,7 @@ static int refused_with(uint8_t *blob, size_t n, size_t off, const void *val, si
     return r < 0;
 }
 static void refuses_bad_spatter(const char *path) {
-    static uint8_t blob[65536];
+    static uint8_t blob[131072];
     FILE *f = path ? fopen(path, "rb") : NULL;
     size_t n = f ? fread(blob, 1, sizeof(blob), f) : 0;
     if (f) fclose(f);
@@ -605,15 +606,17 @@ static uint32_t syn_off[21];
 
 static void put16(uint32_t at, uint16_t v) { memcpy(syn + at, &v, 2); }
 static void put32(uint32_t at, uint32_t v) { memcpy(syn + at, &v, 4); }
+/* the synthetic blob is version 10: a 192 byte AI fire row (the head up to encounter_grenade_timeout, then the four byte tail) */
+static void put_ai_v10(uint32_t at, const wpn_ai_fire_t *a) { memcpy(syn + at, a, 188u); memcpy(syn + at + 188u, &a->defense, 4u); }
 
 static uint32_t build_synthetic(void) {
     memset(syn, 0, sizeof(syn));
     const uint32_t sizes[21] = { 9 * sizeof(wpn_def_t), SYN_TRIGGERS * sizeof(wpn_trigger_def_t), 0, SYN_VARIANTS * sizeof(wpn_variant_t), 0,
                                  SYN_PROJECTILES * sizeof(wpn_projectile_def_t),
-                                 sizeof(wpn_response_t), sizeof(wpn_difficulty_t), SYN_VARIANTS * sizeof(wpn_ai_fire_t), SYN_DAMAGES * sizeof(wpn_damage_def_t),
+                                 sizeof(wpn_response_t), sizeof(wpn_difficulty_t), SYN_VARIANTS * 192u, SYN_DAMAGES * 144u,   /* the synthetic blob is version 10: the 144 byte damage record */
                                  SYN_PROJECTILES * sizeof(wpn_projectile_damage_t), SYN_BODIES * sizeof(wpn_body_t),
                                  8 * sizeof(wpn_melee_t) + WPN_MAT_COUNT * 4,
-                                 sizeof(wpn_ai_fire_t), sizeof(wpn_mount_t), 4u * (SYN_TRIGGERS + SYN_PROJECTILES), 0,   /* v6: vfire, mounts, sounds; v7: no defense rows */
+                                 192u, sizeof(wpn_mount_t), 4u * (SYN_TRIGGERS + SYN_PROJECTILES), 0,   /* v6: vfire, mounts, sounds; v7: no defense rows */
                                  SYN_VARIANTS * sizeof(wpn_appear_t), sizeof(wpn_tint_t),   /* v8: the appearance rows, one tint */
                                  SYN_VARIANTS * sizeof(wpn_ccpick_t), 3 * sizeof(wpn_palette_t) };   /* v9: the picks, three palette rows */
     uint32_t at = 144;
@@ -658,7 +661,7 @@ static uint32_t build_synthetic(void) {
         wpn_trigger_def_t t; memset(&t, 0, sizeof(t)); t.projectile_def = 1; t.rof_initial = t.rof_final = 4.0f; t.rounds_per_shot = 1; t.projectiles_per_shot = 1;
         memcpy(syn + syn_off[1], &t, sizeof(t));
         wpn_ai_fire_t a; memset(&a, 0, sizeof(a)); a.firing_tag = 901; a.body = WPN_NO_BODY; a.maximum_firing_range = 40.0f; a.rate_of_fire = 2.0f; a.defense = WPN_NO_DEFENSE;
-        memcpy(syn + syn_off[13], &a, sizeof(a));
+        put_ai_v10(syn_off[13], &a);
         wpn_mount_t mt; memset(&mt, 0, sizeof(mt)); mt.vehi_tag = 800; mt.weapon = 8; mt.marker_count[0] = 3; mt.flags = WPN_MOUNT_AIM_SCREEN;
         mt.yaw_lo = -3.0f; mt.yaw_hi = 3.0f; mt.pitch_lo = -0.4f; mt.pitch_hi = 0.8f; mt.aim_velocity = 0.1f; mt.aim_accel = 0.01f;
         for (int k = 0; k < 3; k++) { mt.marker[0][k][0] = 0.85f; mt.marker[0][k][1] = 0.1f * (float)(k - 1); mt.marker[0][k][2] = 0.8f; mt.marker[0][k][3] = 1.0f; }
@@ -689,7 +692,7 @@ static uint32_t build_synthetic(void) {
         a.new_target = (wpn_ai_pattern_t){ 1.0f, 2.0f, 3.0f, 4.0f }; a.moving.error = 5.0f; a.berserk.rate_of_fire = 6.0f;
         a.melee_attack_delay = 4.5f; a.encounter_grenade_timeout = 7.0f;
         a.defense = WPN_NO_DEFENSE;   /* v7 */
-        memcpy(syn + syn_off[8] + k * sizeof(a), &a, sizeof(a));
+        put_ai_v10(syn_off[8] + k * 192u, &a);
     }
     for (int k = 0; k < SYN_PROJECTILES; k++) {
         wpn_projectile_def_t p; memset(&p, 0, sizeof(p)); p.tag = 100u + (unsigned)k;
@@ -709,7 +712,7 @@ static uint32_t build_synthetic(void) {
         d.flags = k == 0 ? WPN_DAMAGE_CAN_CAUSE_HEADSHOTS : 0; d.side_effect = (uint8_t)(k == 1 ? WPN_SIDE_EFFECT_EMP : 0);
         for (int t = 0; t < WPN_MAT_COUNT; t++) d.material_modifier[t] = k == 0 ? 1.0f + 0.01f * (float)t : k == 1 ? 0.5f : 2.0f;
         d.vehicle_passthrough_penalty = k == 0 ? 0.25f : 0.0f;
-        memcpy(syn + syn_off[9] + k * sizeof(d), &d, sizeof(d));
+        memcpy(syn + syn_off[9] + k * 144u, &d, 144u);   /* a v10 record is the first 144 bytes */
     }
     for (int k = 0; k < SYN_BODIES; k++) {
         wpn_body_t b; memset(&b, 0, sizeof(b));
@@ -797,7 +800,7 @@ static void synthetic(void) {
         { "mount NaN marker", syn_off[14] + offsetof(wpn_mount_t, marker) + 4 * 47, 0x7FC00000u, 4 },
         { "mount yaw bounds inverted", syn_off[14] + offsetof(wpn_mount_t, yaw_lo), 0x40800000u, 4 },
         { "vehicle weapon trigger past the table", syn_off[0] + 8 * sizeof(wpn_def_t) + offsetof(wpn_def_t, first_trigger), 1, 1 },
-        { "AI fire row names a defense row past the (empty) table", syn_off[8] + offsetof(wpn_ai_fire_t, defense), 0, 1 },
+        { "AI fire row names a defense row past the (empty) table", syn_off[8] + 188u, 0, 1 }   /* the v10 record's tail starts at 188 */,
         { "gunner fire row with a body", syn_off[13] + offsetof(wpn_ai_fire_t, body), 0, 2 },
         { "gunner fire row NaN", syn_off[13] + offsetof(wpn_ai_fire_t, rate_of_fire), 0x7FC00000u, 4 },
         { "run-over damage effect past the table", 96, 3, 2 }, { "run-over damage NaN", 104, 0x7FC00000u, 4 },
