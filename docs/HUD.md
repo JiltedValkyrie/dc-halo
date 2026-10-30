@@ -156,7 +156,7 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
    shows no stale arrow.
 6. **Controls.** The pad has four face buttons and two triggers, OpenCE binds more. By default L is the zoom control (OpenCE
    `_button_scope_zoom`, toggle), melee button + L throws a grenade, melee button + R is the grenade type switch (the port counts plasma
-   grenades on pickup but throws only frags, so it does nothing yet), a melee tap fires on release so a chord does not strike, and R is ignored while the chord's
+   grenades on pickup, and the switch skips a type with none left, `gameplay_switch_grenade`), a melee tap fires on release so a chord does not strike, and R is ignored while the chord's
    modifier is held. Four schemes and a remap page change all of it: docs/CONTROLS.md, `controls.c`.
    **Requested but not done:** zoom on "every gun". OpenCE gives zoom only to weapons whose tag has zoom levels (pistol 2x;
    the assault rifle has none). Extending it to the rifle is a departure; it is one `aim_weapon_t.zoom_levels` value away if wanted.
@@ -209,8 +209,8 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
 
 ## Port additions OpenCE does not have
 
-* The objective line (`campaign_objective`) stays as before, drawn at the messaging position. The a10 `hudg` objective colour has
-  zero up and fade ticks, so OpenCE would show no objective text. Say if it should go.
+* The objective line is a 120 tick help banner (`level.c`): the a10 `hudg` objective colour has zero up and fade ticks, so OpenCE would show
+  no objective text; the pause screen carries the OBJECTIVE card (`ui_widget_game_data_input_functions.c:2060`).
 * The tutorial prompts are the level's hmt messages the scripts name (`hud_set_help_text`), the normal or the legacy variant by
   `player0_joystick_set_is_normal` (true for the dual stick and keyboard schemes).
 * Control prompts (2026-10-19, doors spec F1): a control the player looks at within reach shows `interface/hud.c hud_show_action_response` `_player_action_result_touch_device`: the hud message
@@ -426,6 +426,36 @@ when the shooter is seated.
 wall; the Ghost and Banshee bolts (45 deg cone) follow the reticle when the nose points away; a player Banshee's bolts no longer burst at its nose;
 a Warthog passenger's rifle on the reticle; FIREFIGHT third person while turning fast and with a wall behind; the boarding second (the drawn camera eases,
 the ray is already the settled one).
+
+## Parity pass 2026-10-30 (campaign HUD vs OpenCE, code + tests, nothing booted)
+
+Fixed (tests/test_hud_parity.py, tests/gameplay_test.c `powerups`): the over shield draws its extra bars (`hud_unit.c` :925-990, the HUD no
+longer clamps at 100 %) and sets the shield-charging sound flag on every over charge tick (`damage.c` :2044-2062); ownerless damage (a fall,
+a crush, a script, the swing's own response) shows no damage arrow (`player_effects.c` :1282, `gameplay_player_t.hit_ownerless`); the
+motion sensor's moving test divides the displacement by the ticks since the last call (`motion_sensor.c` :1033 reads per tick); the grenade
+HUD hides with no weapon, the sword (weapon flag bit 6), a reload and a driver or gunner seat (`hud_weapon.c` :581, `weapons.c` :803); the
+"no grenade" crosshair flash counts every grenade type; a weapon swap keeps the crosshair latches and flash references (`hud_weapon.c`
+:712-720, only a change to NO weapon clears them); START is ignored for 1 s after a revert or restart (`main.c` :1989, `ui_widget.c` :8213);
+LEVEL SELECT preselects the saved game's difficulty on the saved game's map (`ui_widget_event_handler_functions.c` :3219).
+
+Checked and matching: the 19 crosshair states and their latches, the scope pictures, the shield/health memory, flashes and the five sound flags, the damage
+arrow geometry, blip ring/scan/fade/colour tables, the checkpoint message and sound, the lost map (92 ticks then a revert, no screen), the objective,
+the pause rows (resume / restart checkpoint / quit saves first), the credits timeline. OpenCE has NO closed captions (the only dialogue text is the
+chapter title, `cinematics.c` :263).
+
+Batch 2 (same day): the motion sensor scans vehicles (a yellow blip, red when a hostile gunner or driver is aboard; dead ones are not tracked) and the player's own unit (orange, moving
+or firing: `motion_sensor.c` :387, :829-897); an actor counts as firing while its AI burst is on (the trigger is held through it, `actor_combat.c` :2133-2233), not in the attack state;
+a seat without a weapon in hand draws no default crosshair (`hud_weapon.c` :2010-2090); chapter titles run in four slots, each in its own layout (`cinematics.c` :263, :395-502), so c10's
+x50 HALT / INCAPACITATION / TERMINATED draw left justified in their own colours (`hud_game_title`, build_cinematics TITLE layout values, DISC2_GAPS row 8 closed); the "remind
+to switch weapons" prompt for a depleted weapon (`hud.c` :610-690); one held weapon swaps for the same kind with a fresher battery (`players.c` :4321-4362,
+`weapon_drop_last`); a reload and the sword refuse a grenade throw (`units.c` :4516, `weapons.c` :803). Unit HUD sounds on media (`hud_unit.c` :430) only apply to units whose
+`on_media` flag is set (vehicle and object physics, `physics.c` :1654, :2217), never a biped, so there is nothing to do for the Chief on foot.
+
+Open, not done: the blip size from the unit tag (`blip_type`, not exported; every blip is medium); a thrown grenade does not make an actor "active" on the sensor, and an empty
+`c_dropship` is yellow, not red; the gunner seat's vehicle weapon HUD (reticle, heat meter: `hud_weapon.c` :1913-2090, the vehicle gun's wphi is not fed); the weapon put-away
+phase on a swap (`units.c` :7645-7682: the port swaps at once); no auto pickup while the trigger is held (`players.c` :4309, the `must be readied` flag is not exported);
+a warning when the chosen difficulty differs from the saved one (`ui_widget_game_data_input_functions.c` :3011) and RESTART LEVEL as a pause row (OpenCE has it, the port reaches it
+through NEW CAMPAIGN); the pelican / play_flash / ffw_flash c10 titles (no compiled script reaches them).
 
 ## Checking
 

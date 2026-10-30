@@ -21,6 +21,7 @@ typedef struct {
     int moving;         /* velocity above motion_sensor_velocity_sensitivity, or firing */
     int enemy;
     int size;           /* unit definition blip type: 0 medium, 1 small, 2 large */
+    int self;           /* the local player's own unit: BLIP_SELF (orange) */
 } hud_sensor_unit_t;
 
 typedef struct {

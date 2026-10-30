@@ -356,7 +356,7 @@ typedef struct {
     uint32_t hit_serial;
     float camo;                   /* unit.active_camouflage 0..1 */
     uint16_t camo_ticks;          /* the powerup's ticks left */
-    uint8_t over_charging, pad_power;   /* object.damage_flags over charging bit */
+    uint8_t over_charging, hit_ownerless;   /* hit_ownerless: the last hit had no attacker (a fall, a script): player_effects.c :1282 shows no arrow */   /* object.damage_flags over charging bit */
 } gameplay_player_t;
 
 typedef struct {

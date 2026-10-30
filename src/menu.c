@@ -879,6 +879,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                     if(menu_map_unlocked((unsigned)m->level)) break;
                 }
                 m->start_section=0;   /* the start points are the new map's */
+                if(m->save_present && m->level==m->save_map && m->save_difficulty>=0 && m->save_difficulty<4) m->difficulty=m->save_difficulty;   /* ui_widget_event_handler_functions.c:3219 difficulty_menu_initialize: the saved game's difficulty is preselected for its own map */
                 return MENU_MOVE;
             }
             return MENU_SILENT;

@@ -365,9 +365,9 @@ static void test_sensor(void) {
     hud_sink_t sink = make_sink(&l);
     hud_sensor_unit_t units[3];
     memset(units, 0, sizeof(units));
-    units[0] = (hud_sensor_unit_t){ 1, { 10, 0, 0 }, 1, 1, 0 };     /* ahead (yaw 0 faces +x) */
-    units[1] = (hud_sensor_unit_t){ 1, { 0, -10, 0 }, 1, 1, 0 };    /* to the right: right_axis = (sin yaw, -cos yaw) */
-    units[2] = (hud_sensor_unit_t){ 1, { 30, 0, 0 }, 1, 1, 0 };     /* out of the 20 wu range */
+    units[0] = (hud_sensor_unit_t){ 1, { 10, 0, 0 }, 1, 1, 0, 0 };     /* ahead (yaw 0 faces +x) */
+    units[1] = (hud_sensor_unit_t){ 1, { 0, -10, 0 }, 1, 1, 0, 0 };    /* to the right: right_axis = (sin yaw, -cos yaw) */
+    units[2] = (hud_sensor_unit_t){ 1, { 30, 0, 0 }, 1, 1, 0, 0 };     /* out of the 20 wu range */
     hud_sensor_in_t in = { { 0, 0, 0 }, 0.0f, 20.0f, 32.0f, 0.0002f, units, 3 };
     hud_sensor_reset(&sensor);
     hud_sensor_tick(&sensor, 15, &in);   /* a scan tick */
@@ -379,6 +379,14 @@ static void test_sensor(void) {
     /* distance 10 of range 20: 20 * 0.5^0.7 = 12.3 -> 12.3 * (32/20) px = 19.7 px, then 42/32 */
     CHECK(ahead->py == 439 - (int)(19.7f * 42.0f / 32.0f));
     CHECK(ahead->diameter >= 4.0f && ahead->corner == HUD_ANCHOR_CENTER && ahead->has_point);
+    CHECK((ahead->argb & 0xffffff) == 0xff0000);               /* an enemy blip is red; a friend yellow (1,1,0), the player's own unit orange (1,0.5,0) */
+    {   hud_sensor_t own; hud_sensor_unit_t u = { 1, { 3, 0, 0 }, 1, 0, 0, 1 };
+        hud_sensor_in_t oin = { { 0, 0, 0 }, 0.0f, 20.0f, 32.0f, 0.0002f, &u, 1 };
+        l.n = 0; hud_sensor_reset(&own); hud_sensor_tick(&own, 15, &oin); hud_sensor_draw(&own, &oin, &sink, 3100, 41, 439, 15);
+        CHECK(l.n == 1 && (l.d[0].argb & 0xffffff) == 0xff7f00);
+        u.self = 0; l.n = 0; hud_sensor_reset(&own); hud_sensor_tick(&own, 15, &oin); hud_sensor_draw(&own, &oin, &sink, 3100, 41, 439, 15);
+        CHECK(l.n == 1 && (l.d[0].argb & 0xffffff) == 0xffff00);   /* a friend */
+        l.n = 2; }
     /* a tick later (no scan until tick 30) the blips ripple: older slots draw at growing size, fading */
     l.n = 0;
     hud_sensor_tick(&sensor, 16, &in);

@@ -55,9 +55,10 @@ strict_starts = False
 # The escape's time limit is OpenCE's: the HUD timer (hud_set_timer_time, show / pause_hud_timer, hud_get_timer_ticks; interface/hud_messaging.c :696-910) runs, and when it is out
 # endgame_cinematics plays the lost ending (cinematic_time_up -> cutscene_lose) whose game_lost reverts to the last checkpoint 92 game ticks later (main.c:2169), as a death does.
 GAME_LOST = True
-# enc5_1's manifold detectors are bipeds the port keeps no health for: unit_get_health of them answers 1.0 (undamaged) instead of the constant 0 of a skipped predicate
-# (convert_campaign.py unit_get_health, docs/CAMPAIGN_RUNTIME.md "d40 manifolds"); device_get_power is the CAMP_P_DEVICE_POWER predicate (campaign.c, state.door_power, the level writes the device's power back each frame), so the controls can open the manifolds.
-UNTRACKED_HEALTH_ALIVE = tuple(f"enc5_1_detector_{k}" for k in ("n1", "n3", "s1", "s3", "n1b", "n3b", "s1b", "s3b"))
+# enc5_1's manifold detectors are `invisible damage detector` bipeds (collision model: 125 body vitality, no shield): weapons and blasts damage them, unit_get_health reads them and
+# object_can_take_damage / object_cannot_take_damage switch them (the oven pistons). The port keeps them as damage targets, spheres of the biped's bounding sphere in the combat
+# world (campaign/targets.bin, src/dmgtarget.h; convert_campaign.py build_targets).
+DAMAGE_TARGETS = tuple(f"enc5_1_detector_{k}" for k in ("n1", "n3", "s1", "s3", "n1b", "n3b", "s1b", "s3b"))
 # The bipeds the scripts make actors with ai_attach_free (ai_script.c:3513: no encounter): the engine / bridge sentinels (engine_sentinels_*, sentinels_enter_*), the hangar Flood that pursue the player (flood_pursuit), launch_1, food_nipple_test. Each is a named spawn row in no scenario encounter, made by its
 # object_create(_anew)(_containing), put on its flag by object_teleport and driven by ai_command_list_by_unit (convert_campaign.py FREE_ACTORS, docs/CAMPAIGN_RUNTIME.md "Free actors").
 FREE_ACTORS = True

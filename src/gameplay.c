@@ -906,6 +906,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
     if (!a) {
         pl->damage_flash = 0.5f;
         memcpy(pl->hit_source, source ? source : g->player_pos, sizeof(pl->hit_source));
+        pl->hit_ownerless = source == NULL;
         pl->hit_serial++;
         if (max_shield > 0.0f) pl->shield = shield_new * 100.0f / max_shield;
         if (shield_hit || shield_depleted) {   /* the actor rule below (damage.c:988): the hit that depleted the shield does not set the damage */

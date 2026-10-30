@@ -1012,6 +1012,9 @@ static void inventory(void) {
           w.kind == WPN_RIFLE && w.mag == 30 && w.reserve == 100 && weapon_count(&w) == 1 && !weapon_has(&w, WPN_PISTOL),
           "drop the pistol: the rifle is in hand with its rounds");
     CHECK(weapon_drop_current(&w, &kind, &loaded, &reserve, &age) == -1 && weapon_count(&w) == 1, "the only weapon cannot be dropped");
+    CHECK(weapon_drop_last(&w, &kind, &loaded, &reserve, &age) == 1 && kind == WPN_RIFLE && loaded == 30 && reserve == 100 && weapon_count(&w) == 0 && weapon_drop_last(&w, &kind, &loaded, &reserve, &age) == -1,
+          "a battery swap drops the only weapon whole (players.c :4321)");
+    CHECK(weapon_take(&w, WPN_RIFLE, 30, 100, 0.0f) && w.kind == WPN_RIFLE && weapon_count(&w) == 1, "and the pickup is taken into the empty hand");
     weapon_switch(&b);   /* plasma pistol back in hand */
     b.age = 1.0f;
     CHECK(weapon_drop_current(&b, &kind, &loaded, &reserve, &age) == 0 && kind == WPN_PLASMA_PISTOL && b.kind == WPN_PISTOL,

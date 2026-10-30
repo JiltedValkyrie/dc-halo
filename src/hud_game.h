@@ -9,7 +9,8 @@
 
 #define HUD_MAX_NAV 4   /* MAXIMUM_NUMBER_OF_NAV_POINTS */
 
-enum { HUD_UNIT_VALID = 1, HUD_UNIT_ENEMY = 2, HUD_UNIT_FIRING = 4 };
+enum { HUD_UNIT_VALID = 1, HUD_UNIT_ENEMY = 2, HUD_UNIT_FIRING = 4, HUD_UNIT_SELF = 8 };   /* SELF: the player's own unit (motion_sensor.c blip_type_get, the orange blip) */
+#define HUD_SENSOR_UNITS 80   /* actors (32) + vehicles (36) + the player: motion_sensor.c :387 scans every unit */
 
 /* Script flags (OpenCE hud_scripted_globals->show_hud, scripted_hud_show_crosshair/health/shield/motion_sensor and the blink flags). */
 enum { HUD_PIECE_CROSSHAIR = 1, HUD_PIECE_HEALTH = 2, HUD_PIECE_SHIELD = 4, HUD_PIECE_MOTION = 8, HUD_PIECE_ALL = 16 };
@@ -31,7 +32,10 @@ typedef struct {
     float shield, health;        /* vitality 0..1 */
     int dead;
     int shield_charging;         /* the shield is recharging (hurt delay over, below full): hud_unit.c's shield_recharging sound flag */
-    int grenades;
+    int grenades, grenades_total;   /* the selected type's count; the count of every type (hud_weapon.c threw_with_no_grenade tests all of them) */
+    int veh_weapon;   /* the weapon record + 1 of the vehicle gun the player works from a gunner seat (hud_weapon.c :1913-2090: the HUD is the vehicle weapon's), 0 none; mag / heat / overheated describe it */
+    int seat_no_crosshair;   /* hud_weapon.c :2010-2090 hud_render_weapon_interface: seated with no weapon in hand, a unit that carries weapons gets no default crosshair (seat_disallows_hud) */
+    int grenade_hidden;   /* hud_weapon.c:581 render_grenade_hud: weapon_prevents_grenade_throwing (no weapon, flag bit 6, reloading) or a vehicle seat */
     int grenade_type;   /* the selected grenade type (matg grenades index): its hud interface shows the count */
     int light_on;                /* flashlight power reached 1 (hud_unit.c:879; level.c flashlight_meter) */
     /* aiming */
@@ -102,6 +106,8 @@ void hud_game_autosave(int begin, int now);
  * a chapter title (CAMP_SCREEN_TITLE, arg the help text string index) and the screen fade (CAMP_SCREEN_FADE_IN / _OUT, arg ticks, rgb the colour). */
 void hud_game_screen(int kind, int arg, uint32_t rgb, int now);
 void hud_game_scene_title(int now);   /* a baked scene's chapter title (started by hud_game_screen kind 2), drawn by the scene overlay */
+void hud_game_remind_prompt(int string_index);   /* hud.c :610-690 remind_to_switch_weapons: the held weapon is depleted, this items string names the one to switch to (-1 none) */
+void hud_game_title(int string, uint32_t value, const float layout[6], int now);   /* start a chapter title in its own layout (NULL: the standard one): left, top, right justified, fade in, fade out, 0xrrggbb */
 void hud_game_screen_reset(void);
 /* MSGFIRST (real-hardware report 2026-10-23: no tutorial / checkpoint / objective text on a console). The message layer is the last thing the translucent list gets, so it is the
  * first thing a full TA vertex buffer or a full tile bin drops on the real PVR (an emulator does not run out). HUD_MESSAGES_FIRST 1: level.c calls hud_game_messages_first() at
