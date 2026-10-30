@@ -1206,6 +1206,12 @@ class Compiler:
                     self.token("obj_health", biped_index)
             elif self.sim_vehicle(args[0]) is not None:
                 self.token("obj_health", self.sim_vehicle(args[0]))
+            elif self.nodes[args[0]]["flags"] & 1 and not self.nodes[args[0]]["flags"] & 4 and self.inv.get("object names", [{}] * 0)[self.nodes[args[0]]["data"] & 0xffff]["name"] in getattr(self.map, "UNTRACKED_HEALTH_ALIVE", ()):
+                # DREAMCAST DEPARTURE (d40 enc5_1 manifold detectors, `invisible damage detector` bipeds): the port keeps no health for a scenario object that is no actor, so the
+                # skipped predicate read constant 0 and `(<= (unit_get_health detector) 0.1)` destroyed all four manifolds the moment enc5_1 began (fire, explosions, destroyed_count 4).
+                # OpenCE unit_scripting_get_health (unit_scripting_commands.c:171) reads the object's vitality: an undamaged object reads 1.0, so 1.0 is what is answered until the
+                # port can damage such an object; the manifolds are then never blown up (they stay as the puzzle starts), instead of all of them at once.
+                self.token("const", value=1.0)
             else:
                 raise ValueError(f"{self.owner}: unit_get_health of an object the runtime does not track (not the player, a NAMED_BIPEDS biped or a SIMULATED_VEHICLES vehicle) at {datum}")
         elif name == "unit_get_total_grenade_count":
@@ -1894,9 +1900,9 @@ class Compiler:
                 else: extra = 0
                 self.event("ai", ref, extra, AI_OPS[name])
                 if name == "ai_command_list": self.banshee_command(ref, extra, datum)
-        elif name == "object_destroy_containing" and getattr(self.map, "FREE_ACTORS", False):
+        elif name == "object_destroy_containing":
             # hs_library_external.c hs_object_destroy_containing: hs_object_iterate_names_containing (:549) then hs_object_destroy (:474) of every match. On a FREE_ACTORS map
-            # (c10, d40) a named biped match is the ACTOR_DESTROY of its row (object_delete: no death, no body), any other match the CAMP_OBJECT destroy of object_destroy
+            # (c10, d40) a named biped match; every map compiles the op now (b40's dump sets: equipment, weapons, placed-dead bodies); a named biped match is the ACTOR_DESTROY of its row (object_delete: no death, no body), any other match the CAMP_OBJECT destroy of object_destroy
             text = self.nodes[args[0]].get("text")
             if not text: raise ValueError(f"{self.owner}: {name} without a name string at {datum}")
             names = self.inv.get("object names", [])
