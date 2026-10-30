@@ -324,7 +324,7 @@ class ShaderTests(unittest.TestCase):
         self.assertEqual(models.numeric_flags(self.shader("schi", **node)), 0x3c02)
         self.assertEqual(models.numeric_flags(self.shader("schi", **dict(node, **{"shader transparent chicago flags": 0}))), 0)
         self.assertEqual(models.numeric_flags(self.shader("schi", **dict(node, maps=[]))), 0)
-        self.assertEqual(models.numeric_flags(self.shader("schi", **dict(node, **{"extra flags": 2}))), 0)   # the countdown timer
+        self.assertEqual(models.numeric_flags(self.shader("schi", **dict(node, **{"extra flags": 2}))), 2 | (models.COUNTDOWN_LIMIT << 8))   # the countdown timer (own flag, limit in bits 8..)
         self.assertEqual(models.numeric_flags(self.shader("sotr", **node)), 0)
         self.assertEqual(models.numeric_flags(None), 0)
         self.assertEqual(models.numeric_flags(self.shader("schi", **dict(node, **{"numeric counter limit": 8}))), 0x0802)   # the compass

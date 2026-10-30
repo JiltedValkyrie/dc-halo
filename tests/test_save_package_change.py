@@ -25,7 +25,8 @@ class SavePackageChange(unittest.TestCase):
         start = source.index("        if(loaded && save_apply(loaded)<0) {")
         block = source[start:source.index("        if(loaded) {", start)]
         self.assertIn("free(loaded);loaded=NULL;", block)   # the level starts anew, no goto done
-        self.assertNotIn("goto done", block)
+        self.assertEqual(block.count("goto done"), 1)   # only the clean-start failure (actor tables), never the stale save itself
+        self.assertIn("campaign_begin_state(difficulty)<0) { campaign_fail(", block)
         self.assertIn('"SAVE FROM ANOTHER BUILD: STARTING THE LEVEL FROM THE BEGINNING"', source)
 
     def test_v030_fixtures_are_not_todays_packages(self):
