@@ -122,7 +122,7 @@ static void event_hook_fn(campaign_t *c, const campaign_event_t *e) {
         }
     } else if (op == CAMP_VEH_HOVER) vehicle_set_hover(&vs, vi, e->arg != 0);
     else if (op == CAMP_VEH_RECORDING) {
-        int ticks = vi >= 0 ? vehicle_record_play(&vs, &defs, vi, (int)e->arg, (int)e->value) : 0;
+        int ticks = vi >= 0 ? vehicle_record_play(&vs, &defs, vi, (int)e->arg, (int)((uint32_t)e->value & 3u))   /* value = mode + 4 x head start (campaign.c) */ : 0;
         CHECK(vi < 0 || ticks > 0);
         if (vi >= 0 && vs.v[vi].type == POD_TYPE && name < CAMPAIGN_MAX_OBJECTS) {
             pod_t *p = &pod[name];

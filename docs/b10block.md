@@ -100,3 +100,10 @@ Review follow-up (haiku): `shader_is_holo` narrowed to "holo control" / "holo pa
 - Baked here (b40 only, campaign, vehicle-paths, campaign-runtime, cinematics, aivox): insertion 19.0 s, 44 events, 7 camera keys, 1 vehicle path; extraction 121.4 s, 181 events, 46 camera keys; cinematics.bin 10,856 B. Not staged.
 - Tests run: tests/test_cinematics_flag.py (B40Opening: scene + inline wake, head start = the script's sleeps after the wake, runtime wiring), test_campaign_b40 (skip census 52 -> 43), every test_vehicle* / test_campaign_* (only test_campaign_disc2 RealC10 fails, waiting for the c10 bake), kos-cc -fsyntax-only level.c, vehicle.c, campaign.c: clean.
 - Unverified: no boot. Check: the opening plays (insertion, gah, sleepers shots), then the ride from the Pelican's position at the scene's end, drop-off, cinematic_stop; no 'Vehicle: no baked path for recording 19'.
+
+## 2026-10-30 dc-halo-static: c40 ending baked; route harnesses decode the head start
+
+- Changed: `tools/assets/campaign_maps/c40.py`: `cutscene_extraction` is a skippable baked scene (bsp 5, movie_at cinematic_start, vm switch_bsp / player teleports; `extraction_music` inline). OpenCE checked from c40's scripts: `end` runs `(if (cinematic_skip_start) (cutscene_extraction))`, then game_won; the script wakes extraction_music, switches to BSP 5, then cameras and lines. Baked here (c40: campaign, campaign-runtime, cinematics; not staged): extraction 39.5 s, 52 events, 13 camera keys; cinematics.bin 21,512 B with the opening.
+- Review fix (head start): tests/{a50_ship,b30_ship,banshee,dropship,pelican,pod}_route_test.c decode CAMP_VEH_RECORDING's mode as value & 3, as level.c.
+- Tests run: test_campaign_disc2 (c40 pins: 92 tracks, 17 silent lines, 2 scenes, skip census), test_a50_ships, test_b30_ships, test_banshee, test_dropship, test_pelican_glue, test_pods, test_cinematics_flag: OK.
+- Unverified: no boot. Check: c40's end plays the extraction scene with its lines, START skips it, then the chain continues.

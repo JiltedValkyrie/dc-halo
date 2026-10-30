@@ -44,8 +44,8 @@ class ModuleTests(unittest.TestCase):
             for attr in ("NAME", "STRICT", "PLAYABLE", "FLAGS", "MOVIES", "SKIPPED_STATICS", "SCOPE", "LIMITATIONS", "bsp_names", "threads", "point_bsp", "strict_starts", "startup_tracks"):
                 self.assertTrue(hasattr(m, attr), (name, attr))
         # c40: the opening cinematic is a baked scene in a real skip window (CINEMATIC_SCENES, SKIPPABLE_BODIES); no map skips a static any more
-        self.assertEqual(("cutscene_insertion",), campaign_maps.load("c40").SKIPPABLE_BODIES)
-        self.assertEqual(["insertion"], [row[0] for row in campaign_maps.cinematic_scenes(campaign_maps.load("c40"))])
+        self.assertEqual(("cutscene_insertion", "cutscene_extraction"), campaign_maps.load("c40").SKIPPABLE_BODIES)   # the ending too since 2026-10-30
+        self.assertEqual(["insertion", "extraction"], [row[0] for row in campaign_maps.cinematic_scenes(campaign_maps.load("c40"))])
         for name in ("c10", "c20", "c40", "d20"):
             self.assertEqual({}, dict(campaign_maps.load(name).SKIPPED_STATICS), name)
         self.assertEqual({}, dict(campaign_maps.load("d40").SKIPPED_STATICS))   # the ending is baked: x70 and its Legendary branch (CINEMATIC_SCENES)
@@ -246,7 +246,7 @@ class _MapCase:
 class RealC40Tests(_MapCase, unittest.TestCase):
     TITLES = [(0, 1, 120), (1, 1, 120), (2, 1, 120), (3, 1, 120)]
     NAME, MAP_INDEX = "c40", 7
-    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 93, 5, 87, 781, 33, 8, 0, 26   # 9c P5a: the 5 gated waits were on vehicle predicates, real now
+    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 92, 5, 86, 781, 33, 8, 0, 17   # 2026-10-30: the ending is a baked scene (extraction_music inline: one dormant track and 9 lines are the movie's); 9c P5a: the 5 gated waits were on vehicle predicates, real now
     SPAWN_ACTOR, NONSWARM, DIV = 2, 5, 0
     WINS = ("end",)
     BSPS = ("c40_a", "c40_b", "c40_c", "c40_a1", "c40_a2", "c40_a3", "c40_b1", "c40_b2", "c40_b3", "c40_b4", "c40_b5", "c40_c1", "c40_c2")
@@ -256,8 +256,8 @@ class RealC40Tests(_MapCase, unittest.TestCase):
     # 9c P5a: the palette is simulated, so its 49 vehicle ops are real (ai_go_to_vehicle 2, ai_vehicle_encounter 12, enterable_actor_type 9, enterable_distance 11,
     # unit_set_enterable_by_player 6, vehicle_test_seat_list 9); objects_attach stays (unsupported op)
     EXPECTED_SKIPS = {
-        "ai_prefer_target": 7, "custom_animation": 3, "damage_object": 5, "device_set_never_appears_locked": 4, "object_set_scale": 1, "object_teleport": 1, "objects_attach": 1,
-        "rasterizer_model_ambient_reflection_tint": 2, "unit_stop_custom_animation": 1,
+        "ai_prefer_target": 7, "damage_object": 5, "device_set_never_appears_locked": 4,
+        # 2026-10-30: custom_animation 3, object_set_scale, object_teleport, objects_attach, rasterizer_model_ambient_reflection_tint 2, unit_stop_custom_animation are the ending's (baked)
         # unit_get_health is gone (was 2): both calls are real CAMP_P_OBJ_HEALTH / CAMP_P_PLAYER_HEALTH predicates now (2026-10-29).
     }
 
@@ -295,7 +295,7 @@ class RealC40Tests(_MapCase, unittest.TestCase):
         if blob is None:
             self.skipTest("c40 cinematics not built")
         magic, version, scenes, events, size, _ = struct.unpack_from("<4s5I", blob)
-        self.assertEqual((magic, version, scenes, size), (b"DCCI", 1, 1, 48))
+        self.assertEqual((magic, version, scenes, size), (b"DCCI", 1, 2, 48))   # the opening and (2026-10-30) the ending
         first, count, ticks, bsp = struct.unpack_from("<4I", blob, 24)
         self.assertEqual(2, bsp)                     # skippable: no 0x100
         self.assertGreater(ticks, 6500)              # 228.7 s; the monitor's command list waits end with its baked flights
