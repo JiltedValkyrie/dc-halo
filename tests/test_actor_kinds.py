@@ -80,7 +80,7 @@ class RuleTests(unittest.TestCase):
                                  "GP_SENTINEL_K", "GP_MONITOR"])
         for i, n in enumerate(names):
             self.assertEqual(getattr(ak, n), i, n)
-        self.assertEqual(re.search(r"enum \{ GP_NEUTRAL, (.*?), GP_FACTIONS \}", header).group(1).split(", "), ["GP_HUMAN", "GP_COVENANT", "GP_FLOOD", "GP_SENTINEL", "GP_UNUSED6"])
+        self.assertEqual(re.search(r"enum \{ GP_NEUTRAL, (.*?), GP_FACTIONS \}", header).group(1).split(", "), ["GP_HUMAN", "GP_COVENANT", "GP_FLOOD", "GP_SENTINEL", "GP_UNUSED6", "GP_PLAYER"])
         self.assertEqual((ak.GP_NEUTRAL, ak.GP_HUMAN, ak.GP_COVENANT, ak.GP_FLOOD, ak.GP_SENTINEL, ak.GP_UNUSED6), (0, 1, 2, 3, 4, 5))
         # src/campaign.c validates the spawn rows against the same two limits
         campaign = (ROOT / "src/campaign.c").read_text(encoding="utf-8")

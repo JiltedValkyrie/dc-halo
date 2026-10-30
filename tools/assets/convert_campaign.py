@@ -37,7 +37,7 @@ PRED = {n: i for i, n in enumerate(("const", "global", "volume", "bsp", "living"
                                  "not", "and", "or", "=", "!=", "<", "<=", ">", ">=", "+", "-", "*", "max", "strength", "sound_time",
                                  "random_range", "actors_volume", "can_see", "quiet", "action", "grenades", "saving", "cl_status", "shield", "random_int", "conv_status", "look_inverted", "joystick_normal",
                                  "group", "safe_save", "safe_speak", "living_fraction", "game_time",
-                                 "veh_seat_test", "veh_in_volume", "veh_rec_time", "camera_time", "weapon_readied", "night_vision", "veh_going", "reverted", "ai_status", "nonswarm", "/", "hud_timer", "obj_health", "player_health", "device_power"))}   # nonswarm: CAMP_P_NONSWARM (c40 / d20); /: CAMP_P_DIV; reverted: CAMP_P_REVERTED (work item F); veh_going: CAMP_P_VEH_GOING (work item E); the nine before it: src/campaign.h CAMP_P_GROUP .. CAMP_P_GAME_TIME (P-A4), CAMP_P_VEH_SEAT_TEST, CAMP_P_VEH_IN_VOLUME (P-B5), CAMP_P_VEH_REC_TIME, CAMP_P_CAMERA_TIME (P-C2)
+                                 "veh_seat_test", "veh_in_volume", "veh_rec_time", "camera_time", "weapon_readied", "night_vision", "veh_going", "reverted", "ai_status", "nonswarm", "/", "hud_timer", "obj_health", "player_health", "device_power", "allegiance_broken"))}   # nonswarm: CAMP_P_NONSWARM (c40 / d20); /: CAMP_P_DIV; reverted: CAMP_P_REVERTED (work item F); veh_going: CAMP_P_VEH_GOING (work item E); the nine before it: src/campaign.h CAMP_P_GROUP .. CAMP_P_GAME_TIME (P-A4), CAMP_P_VEH_SEAT_TEST, CAMP_P_VEH_IN_VOLUME (P-B5), CAMP_P_VEH_REC_TIME, CAMP_P_CAMERA_TIME (P-C2)
 WEAPON_KINDS = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifle", "weapons\\plasma pistol\\plasma pistol", "weapons\\plasma rifle\\plasma rifle", "weapons\\sniper rifle\\sniper rifle", "weapons\\shotgun\\shotgun", "weapons\\rocket launcher\\rocket launcher", "weapons\\needler\\needler")   # WPN_* order (src/weapon.h, export_weapons.py ORDER)
 EVENT = {n: i for i, n in enumerate(("movie", "spawn", "erase", "checkpoint", "objective", "equipment",
                                    "teleport", "door", "dialogue", "win", "bsp", "tutorial", "kill", "music",
@@ -66,10 +66,10 @@ CAMERA_AUX = {"cinematic": 0, "control": 1, "set": 2, "skip": 3, "near_clip": 4}
 SCREEN_FLASH = 5                                                                                                   # CAMP_SCREEN_FLASH
 NAV_OBJECT = 0x80000000   # src/campaign.h CAMP_NAV_OBJECT: a nav event whose reference is a scenario object name, not a cutscene flag
 PLAYER_TEAM = 1           # players.c:1258 player->team_index = 1 (game.h _game_team_player): the team the one player is on
-# game.h _game_team_* -> the port's faction (src/gameplay.h GP_*, gameplay.c gameplay_faction_of_team; tests/test_campaign_allegiance.py pins the two together): player and human are one
-# faction (GP_HUMAN, the marines share the player's team), covenant 2, flood 3, sentinel 4, unused6 5 (GP_UNUSED6: marine_suicidal, hostile to every team); default (0) and unused7..9 are
-# GP_NEUTRAL (0), nobody's enemy and nobody's friend
-TEAM_FACTION = {1: 1, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5}
+# game.h _game_team_* -> the port's faction (src/gameplay.h GP_*, gameplay.c gameplay_faction_of_team; tests/test_campaign_allegiance.py pins the two together): the player is GP_PLAYER (6, appended
+# after GP_UNUSED6 so spawn rows keep their numbers), human GP_HUMAN (1, the marines), covenant 2, flood 3, sentinel 4, unused6 5 (GP_UNUSED6: marine_suicidal, hostile to every team);
+# default (0) and unused7..9 are GP_NEUTRAL (0), nobody's enemy and nobody's friend
+TEAM_FACTION = {1: 6, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5}   # 6: GP_PLAYER (own team since the player-faction refactor, 2026-10-30)
 GAME_TEAMS = 10           # NUMBER_OF_GAME_TEAMS (game/game_allegiance.h), src/campaign.h CAMPAIGN_GAME_TEAMS
 GAME_TEAM_NONE = 0xFFFF   # a team datum of NONE: ai_scripting_allegiance / _remove do nothing for it
 INLINE_STATIC = ("test_looking_tech",)   # static scripts whose body runs in the caller's thread
@@ -282,6 +282,16 @@ def effect_info(pack, tag):
 
 DEVFX_KEYS = ("open", "close", "opened", "closed", "depowered", "repowered", "delay effect")   # devi positive_start, negative_start, positive_stop, negative_stop, depowered, repowered, delay (device_definitions.h :63-71)
 CONTROL_FX_KEYS = ("on", "off", "deny")                                                         # ctrl on / off / denied effect (device_controls.c :205-216)
+def bsp_mask(containing):
+    """The devfx.bin 'DBSP' mask of a placement: a bit per scenario BSP index whose bounds hold it, all ones when none does (or past index 31)."""
+    mask = 0
+    for b in containing:
+        if not 0 <= b < 32:
+            return 0xFFFFFFFF
+        mask |= 1 << b
+    return mask or 0xFFFFFFFF
+
+
 DEVFX_ROW = "<12I"   # campaign/devfx.bin 'DCDX' rows, 48 bytes (src/devices.h device_fx_*): object name, the 7 device effects, on / off / denied (NONE for a machine), the machine or control tag index
 
 
@@ -326,6 +336,7 @@ def device_sound_distances(source, rows):
 
 
 DEVFX_DIST_MAGIC = b"DDST"
+DEVFX_BSP_MAGIC = b"DBSP"
 BLIP_SIZES = {"medium": 0, "small": 1, "large": 2}   # hud_blip_type (motion_sensor.c :128-130): index into scale[] {0, -0.75, 1.0}
 
 
@@ -343,7 +354,7 @@ def blips_blob(source):
     return b"DCBL" + struct.pack("<I", len(out)) + b"".join(struct.pack("<II", k, out[k]) for k in sorted(out))
 
 
-def devfx_blob(rows, source=None):
+def devfx_blob(rows, source=None, bsps=None):
     """campaign/devfx.bin: 'DCDX' | count u32 | count x DEVFX_ROW, then (with a pack) 'DDST' | n u32 | n x {snd! tag u32, minimum f32, maximum f32}: the distances of the sounds the rows name
     (src/devices.h device_fx_distance; a file without the section falls back to the device_door class). None when no device of the map plays a sound."""
     rows = [r for r in rows if r]
@@ -352,6 +363,11 @@ def devfx_blob(rows, source=None):
     if source is not None:
         dist = device_sound_distances(source, rows)
         blob += DEVFX_DIST_MAGIC + struct.pack("<I", len(dist)) + b"".join(struct.pack("<Iff", t, *dist[t]) for t in sorted(dist))
+    if bsps:   # 'DBSP' | n | n x {object name, mask}: the scenario BSPs each device is placed in (a bit per index of every BSP whose bounds hold it; one in no BSP: all ones). Planner and runtime preload per BSP
+        masks = {}
+        for name_index, mask in bsps:
+            masks[name_index] = masks.get(name_index, 0) | mask
+        blob += DEVFX_BSP_MAGIC + struct.pack("<I", len(masks)) + b"".join(struct.pack("<II", k, masks[k]) for k in sorted(masks))
     return blob
 
 
@@ -708,8 +724,8 @@ class Compiler:
         which sets the pair's ally and friendly bits (game_allegiance_broken(.., FALSE, FALSE)) so game_team_is_enemy (:192) turns false both ways; the remove form calls
         game_allegiance_remove (:555), which clears both bits for good. The create form of the player and a human or sentinel team also arms an incident counter
         (suspicious, threshold 5, a decay time by difficulty): a betrayal breaks the friendship. NOT MODELLED by the port (docs/CAMPAIGN_RUNTIME.md).
-        The runtime keeps one friendly bit per faction pair (gameplay_t.friend_mask), so only a pair of two DIFFERENT real factions can change anything; player and human are one
-        faction, so their pair (every a10, a30, a50, b30 and b40 use) stays a skipped, logged op: the two teams are friends from the start and the betrayal rule is not ported."""
+        The runtime keeps one friendly bit per faction pair (gameplay_t.friend_mask). The player has a team of its own (GP_PLAYER) since the player-faction refactor, so the player and
+        human pair is a real pair: the port starts them as friends (every mission script's first call, FIREFIGHT / OUTPOST have none) and the remove form makes them enemies, as in OpenCE."""
         teams = []
         for arg in args[:2]:
             node = self.nodes[arg]
@@ -723,8 +739,7 @@ class Compiler:
         if not first or not second:
             raise ValueError(f"{self.owner}: {name} {teams[0]} {teams[1]} joins a team without a faction in the port (default or unused: nobody's enemy already) at {datum}")
         if first == second:
-            raise ValueError(f"{self.owner}: {name} {teams[0]} {teams[1]} joins teams that are one faction in the port (the player and the marines are friends from the start; "
-                             f"{'OpenCE would make them enemies, the port keeps them friends' if name.endswith('remove') else 'the incident counter and betrayal rule of ai_script.c:3297 are not ported'}) at {datum}")
+            raise ValueError(f"{self.owner}: {name} {teams[0]} {teams[1]} joins a team with itself: one faction in the port, nothing to ally (ai_allegiance of one team) at {datum}")
         self.event("allegiance", teams[0], teams[1], 0.0 if name.endswith("remove") else 1.0)
         self.note(datum, f"OpenCE game_allegiance_{'remove' if name.endswith('remove') else 'create'} of teams {teams[0]} and {teams[1]}: factions {first} and {second} are "
                          f"{'enemies again' if name.endswith('remove') else 'not enemies'} (gameplay_set_allegiance); the incident counter and betrayal rule are not ported")
@@ -1181,12 +1196,14 @@ class Compiler:
             self.token("veh_in_volume", self.sim_vehicle(args[1]), volume * 2 + (name == "volume_test_objects_all"))
         elif name == "ai_allegiance_broken":
             # ai_script.c:2778 ai_scripting_allegiance_broken: the two teams are allies (game_team_is_ally, permanent) AND enemies (game_team_is_enemy, the allegiance currently broken by
-            # game_allegiance_incident: `incident_threshold` 5 incidents inside the decay time, game_allegiance.c). The port has no incident counter (the betrayal rule is not ported:
-            # docs/CAMPAIGN_RUNTIME.md), so a player who never betrays his marines (the usual game, the case OpenCE's own flow is written for) is what it models: never broken, the constant 0.
-            # Before this the predicate was skipped and the D1 gate rule made a50 traitor_bitch's `sleep_until` pass AT ONCE, advancing its command list at the map start.
-            # DEPARTURE: a player who does betray them is not punished.
-            self.token("const", value=0.0)
-            self.note(datum, "ai_allegiance_broken: never broken (the port has no allegiance incident counter)")
+            # game_allegiance_incident, game_allegiance.c). Only the player's pairs with the human and sentinel teams carry an incident counter (ai_script.c:3326); the runtime keeps it
+            # (gameplay.c allegiance_incident, CAMP_P_ALLEGIANCE_BROKEN, arg 0 the humans, 1 the sentinels). Any other pair never breaks: the constant 0.
+            teams = sorted(self.nodes[arg]["data"] & 0xffff for arg in args[:2] if self.nodes[arg]["flags"] & 1 and not self.nodes[arg]["flags"] & 4)
+            if teams == [PLAYER_TEAM, 2]: self.token("allegiance_broken", 0)
+            elif teams == [PLAYER_TEAM, 5]: self.token("allegiance_broken", 1)
+            else:
+                self.token("const", value=0.0)
+                self.note(datum, "ai_allegiance_broken: a pair without an incident counter never breaks")
         elif name == "recording_time" and self.sim_vehicle(args[0]) is not None:
             # cutscene/recorded_animations.c recorded_animation_time (P-C2): the ticks the object's recording has left, 0 when none plays; the level answers (CAMP_VQ_REC_TIME)
             self.token("veh_rec_time", self.sim_vehicle(args[0]))
@@ -1838,7 +1855,7 @@ class Compiler:
                 team = actor_kinds.team_name(int(self.constant(args[1])))   # hs `team`: game.h _game_team_* order
                 faction = actor_kinds.FACTION_OF_TEAM.get(team)
                 self.veh_event("enterable_team", vname, VEH_NO_KIND if faction is None else faction)
-                if team == "player": self.note(datum, "ai_vehicle_enterable_team player: the port has no player team apart from the marines' (GP_HUMAN), so the bit admits the human faction")
+                if team == "player": self.note(datum, "ai_vehicle_enterable_team player: units placed on the player team are GP_HUMAN actors in the port (actor_kinds FACTION_OF_TEAM), so the bit admits the human faction; the player himself is not an actor")
             elif name == "ai_vehicle_enterable_actor_type":
                 self.veh_event("enterable_type", vname, ACTOR_TYPE_KINDS.get(int(self.constant(args[1])), VEH_NO_KIND))
             else:
@@ -2440,7 +2457,9 @@ def machine_row(pack, inv, scn, placement, obj, name_index, bsp, is_door, stats)
     off = node["bounding offset"]
     flags = int(is_door) | (0 if mflags & 1 else 2) | dflags << 8 | mflags << 16
     stats["types"][kind] = stats["types"].get(kind, 0) + 1
-    stats["devfx"].append(device_fx_row(pack, node, name_index, DEVFX_KEYS, obj))
+    row = device_fx_row(pack, node, name_index, DEVFX_KEYS, obj)
+    stats["devfx"].append(row)
+    if row: stats.setdefault("devfx_bsp", []).append((name_index, 0xFFFFFFFF if bsp == NONE or not 0 <= bsp < 32 else 1 << bsp))
     if graph == NONE:
         stats["no_graph"] += 1
     if bsp == NONE:
@@ -2541,8 +2560,10 @@ def control_rows(pack, inv, scn, next_object_id, bsp_of, stats):
         if not radius > 0:
             raise ValueError(f"{pack.tags[obj].path}: bounding radius {radius}")
         stats["types"]["control"] = stats["types"].get("control", 0) + 1
-        stats["devfx"].append(device_fx_row(pack, node, name_index, DEVFX_KEYS + CONTROL_FX_KEYS, obj))
         bsp = bsp_of(placement["position"])
+        row = device_fx_row(pack, node, name_index, DEVFX_KEYS + CONTROL_FX_KEYS, obj)
+        stats["devfx"].append(row)
+        if row: stats.setdefault("devfx_bsp", []).append((name_index, getattr(bsp_of, "mask", lambda p: 0xFFFFFFFF if bsp == NONE or not 0 <= bsp < 32 else 1 << bsp)(placement["position"])))
         doors.append(struct.pack(DOOR_ROW, name_index, model, bsp, 2 | dflags << 8, *placement["position"], placement["rotation"][0],
                                  0.6, 1.8, position, power,
                                  CONTROL_TYPE, 0, dflags, int(node["device flags"]) & 0xff, pg, ng,
@@ -2723,7 +2744,7 @@ def camera_table(inv):
 
 
 def new_stats():
-    return {"types": {}, "no_graph": 0, "no_bsp": 0, "devfx": []}
+    return {"types": {}, "no_graph": 0, "no_bsp": 0, "devfx": [], "devfx_bsp": []}
 
 
 def stats_line(stats, rows):
@@ -2887,9 +2908,11 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
         containing=[bsp for bsp,bounds in enumerate(boxes) if any(all(box[j]-.5<=placement["position"][j]<=box[j+3]+.5 for j in range(3)) for box in bounds)]
         bsp=containing[0] if len(containing)==1 else NONE
         doors.append(machine_row(pack, inv, scn, placement, obj, name_index, bsp, is_door, stats))
+        if stats["devfx_bsp"] and stats["devfx_bsp"][-1][0]==name_index: stats["devfx_bsp"][-1]=(name_index, bsp_mask(containing))   # every BSP whose bounds hold it, all ones when none
     def containing_bsp(position):
         hit=[bsp for bsp,bounds in enumerate(boxes) if any(all(box[j]-.5<=position[j]<=box[j+3]+.5 for j in range(3)) for box in bounds)]
         return hit[0] if len(hit)==1 else NONE
+    containing_bsp.mask=lambda position: bsp_mask([bsp for bsp,bounds in enumerate(boxes) if any(all(box[j]-.5<=position[j]<=box[j+3]+.5 for j in range(3)) for box in bounds)])
     control_doors, control_table, next_object_id = control_rows(pack, inv, scn, next_object_id, containing_bsp, stats)
     doors += control_doors
     groups = group_rows(inv)
@@ -2974,7 +2997,7 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
             audit["initial_encounters"] = module.initial_encounters(inv)   # the encounters the module's startup track places on the first tick (OpenCE encounters_create_for_new_map)
     objects, ai_rows, camera_rows = object_table(pack, inv, scn, bool(getattr(module, "PLACED_DEAD_OBJECTS", False)), getattr(module, "START_PLACED_OBJECTS", ())), convert_ai.ai_table(inv, spawn_lists), camera_table(inv)
     controls = control_blob(control_table)
-    devfx = devfx_blob(stats["devfx"], ht.load_map(directory.name))
+    devfx = devfx_blob(stats["devfx"], ht.load_map(directory.name), stats.get("devfx_bsp"))
     blips = blips_blob(ht.load_map(directory.name))
     profiles = profile_blob(inv)
     if report is not None:   # the bytes that a real run writes, for the golden compare of tests/test_campaign_split.py (no file is touched)
@@ -3055,8 +3078,13 @@ def alpha_package(directory, name):
         containing = bsp_of(placement["position"])
         bsp = containing[0] if len(containing) == 1 else NONE
         doors.append(machine_row(pack, inv, scn, placement, obj, name_index, bsp, is_door, stats))
-    control_doors, control_table, next_object_id = control_rows(pack, inv, scn, next_object_id,
-                                                                lambda pos: (lambda hit: hit[0] if len(hit) == 1 else NONE)(bsp_of(pos)), stats)
+        if stats["devfx_bsp"] and stats["devfx_bsp"][-1][0] == name_index:
+            stats["devfx_bsp"][-1] = (name_index, bsp_mask(containing))
+    def single_bsp(pos):
+        hit = bsp_of(pos)
+        return hit[0] if len(hit) == 1 else NONE
+    single_bsp.mask = lambda pos: bsp_mask(bsp_of(pos))
+    control_doors, control_table, next_object_id = control_rows(pack, inv, scn, next_object_id, single_bsp, stats)
     doors += control_doors
     groups = group_rows(inv)
     print(f"{name}: {stats_line(stats, len(doors))}")
@@ -3089,7 +3117,7 @@ def alpha_package(directory, name):
     target = source / f"{name}.dccp"
     target.write_bytes(pack_package(parts, groups, 0))
     write_controls(source, control_blob(control_table))
-    write_devfx(source, devfx_blob(stats["devfx"], ht.load_map(directory.name)))
+    write_devfx(source, devfx_blob(stats["devfx"], ht.load_map(directory.name), stats.get("devfx_bsp")))
     write_blips(source, blips_blob(ht.load_map(directory.name)))
     pack.stream.close()
     return target, [len(s) for s in parts]

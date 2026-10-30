@@ -374,6 +374,7 @@ static int validate_expression(const campaign_t *c, uint32_t start, uint32_t cou
         if (p->op == CAMP_P_VEH_IN_VOLUME && ((uint32_t)p->value>>1) >= c->volume_count) return 0;
         if (p->op == CAMP_P_VEH_SEAT_TEST && ((uint32_t)p->value >> 16) > 0) return 0;   /* the only unit list is the players */
         if ((p->op == CAMP_P_DEVICE || p->op == CAMP_P_DEVICE_POWER) && p->arg >= CAMPAIGN_MAX_OBJECTS) return 0;
+        if (p->op == CAMP_P_ALLEGIANCE_BROKEN && p->arg > 1) return 0;
         if (p->op == CAMP_P_NOT) { if (depth<1) return 0; }
         else if ((p->op >= CAMP_P_AND && p->op <= CAMP_P_MAX) || p->op == CAMP_P_RANDOM_RANGE || p->op == CAMP_P_RANDOM_INT || p->op == CAMP_P_DIV) {
             if (depth<2) return 0;
@@ -438,6 +439,7 @@ static float evaluate(campaign_t *c, uint32_t start, uint32_t count) {
             case CAMP_P_SAVING: a=(float)(c->saving!=0); break;
             case CAMP_P_REVERTED: a=(float)(c->reverted!=0); break;
             case CAMP_P_SHIELD: a=c->player_shield; break;
+            case CAMP_P_ALLEGIANCE_BROKEN: a=(float)(c->allegiance_broken>>(p->arg&1u)&1u); break;
             case CAMP_P_PLAYER_HEALTH: a=c->player_health; break;   /* unit_get_health of the player */
             case CAMP_P_OBJ_HEALTH: a=object_health(c,p->arg); break;
             case CAMP_P_CONV_STATUS: a=(float)c->state.conv_status[p->arg]; break;

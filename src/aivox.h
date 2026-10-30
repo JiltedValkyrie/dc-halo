@@ -30,7 +30,7 @@
 #define AIVOX_NO_VOICE 255
 #define AIVOX_NO_SLOT (-1)
 #define AIVOX_TEAMS 2              /* ai_communication.c: human, covenant (flood and sentinels count as covenant) */
-#define AIVOX_USAGES 3             /* the dialogue usages this port raises: 108, 109 (sighted_enemy), 110 (found_enemy) */
+#define AIVOX_USAGES 5             /* the dialogue usages this port raises: 108, 109 (sighted_enemy), 110 (found_enemy), 96, 101 (death: a friend died) */
 #define AIVOX_NONE_TIME INT32_MIN
 
 /* units.h unit_speech_priority */
@@ -42,6 +42,7 @@ enum { AIVOX_PLAY_NONE, AIVOX_PLAY_QUEUE, AIVOX_PLAY_IMMEDIATE, AIVOX_PLAY_IMMED
 enum { AIVOX_VOC_IDLE = 0, AIVOX_VOC_IDLE_COMBAT = 1, AIVOX_VOC_PAIN_MINOR = 6, AIVOX_VOC_PAIN_MAJOR = 7, AIVOX_VOC_PAIN_SHIELD = 8,
        AIVOX_VOC_SCREAM_FEAR = 10, AIVOX_VOC_SCREAM_PAIN = 11, AIVOX_VOC_DEATH_QUIET = 14, AIVOX_VOC_DEATH_VIOLENT = 15,
        AIVOX_VOC_DEATH_INSTANT = 18, AIVOX_VOC_DEATH_FLYING = 19, AIVOX_VOC_HURT_GRENADE = 39,
+       AIVOX_VOC_FRIEND_DIED = 96, AIVOX_VOC_FRIEND_KILLED_BY_PLAYER = 101,
        AIVOX_VOC_NEW_ENEMY = 108, AIVOX_VOC_RECENT_ENEMY = 109, AIVOX_VOC_OLD_ENEMY = 110 };
 
 /* ---- the DCAV table (tools/assets/aivox.py), as read ---- */
@@ -110,6 +111,11 @@ void aivox_die(aivox_t *a, const aivox_who_t *who, const aivox_death_t *how);
 void aivox_scream(aivox_t *a, const aivox_who_t *who);
 /* actor_stimulus_prop_sighted: kind GP_SIGHT_FIRST / GP_SIGHT_AGAIN, unseen = ticks since the actor last saw an enemy. */
 void aivox_sighted(aivox_t *a, const aivox_who_t *who, int kind, unsigned unseen);
+
+/* ai_handle_death :940 -> ai_communication_event(death): a friend of the dead unit within 10 wu speaks (vocalizations 96, and 101 when the player killed it).
+ * killer: -1 the player, an actor slot, GP_TARGET_NONE nobody (gameplay_actor_t.death_source); hostility: AIVOX_HOSTILITY_*. */
+enum { AIVOX_HOSTILITY_NONE = 0, AIVOX_HOSTILITY_SELF, AIVOX_HOSTILITY_FRIEND, AIVOX_HOSTILITY_ENEMY };
+void aivox_friend_died(aivox_t *a, const aivox_who_t *who, int killer, int hostility);
 
 /* A scripted line plays (ai_communication.c:6269: communication below the yell priority is dropped meanwhile). */
 void aivox_set_scripted(aivox_t *a, int playing);

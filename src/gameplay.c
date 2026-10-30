@@ -115,7 +115,8 @@ int gameplay_factions_hostile(const gameplay_t *g, unsigned faction_a, unsigned 
 
 int gameplay_faction_of_team(int team) {
     switch (team) {
-    case 1: case 2: return GP_HUMAN;   /* player, human */
+    case 1: return GP_PLAYER;
+    case 2: return GP_HUMAN;
     case 3: return GP_COVENANT;
     case 4: return GP_FLOOD;
     case 5: return GP_SENTINEL;
@@ -129,6 +130,89 @@ int gameplay_set_allegiance(gameplay_t *g, unsigned a, unsigned b, int friendly)
     if (friendly) { g->friend_mask[a] |= (uint8_t)(1u << b); g->friend_mask[b] |= (uint8_t)(1u << a); }
     else { g->friend_mask[a] &= (uint8_t)~(1u << b); g->friend_mask[b] &= (uint8_t)~(1u << a); }
     return 1;
+}
+
+/* ---- the incident counter (game/game_allegiance.c game_allegiance_incident / _provoke / _update / _broken; ai/ai_communication.c:5909-6012) ----
+ * OpenCE: the allegiance of the player with the human or sentinel team is `suspicious` (ai_script.c:3326). A death of one of their units caused by the player is an incident: a betrayal
+ * (+3) when the victim's encounter had seen no enemy for 270 ticks or ever (enemy_visible_timer NONE / >= 270) or the pair is already broken, else an accident (+1), counted only when a
+ * friend of the victim's team within 18 wu saw it (find_global_actor_to_talk same team; the victim's own team only here). At 5 the pair breaks (friendly bit cleared, ally kept: the
+ * mission script's ai_allegiance_broken is true); every incident and every provocation (damage by the player, ai.c:1355 game_allegiance_provoke) restarts the decay clock, and each decay
+ * time without one forgets an incident, the last one mending the pair. DIFFERENCES: the damage category nuances (ai_communication.c:5950-5964: types 3, 4 and 9) are not modelled (the port keeps
+ * no damage category), the witness is any living unit of the victim's faction within 18 wu (not the talk-ability test), the broken status reaches the actors through hostile() at once (OpenCE
+ * also waits for the witness to communicate it for the human team: requires_communication). */
+static int allegiance_index(unsigned a, unsigned b) {
+    const unsigned other = a == GP_PLAYER ? b : b == GP_PLAYER ? a : 0;
+    return other == GP_HUMAN ? 0 : other == GP_SENTINEL ? 1 : -1;
+}
+static unsigned allegiance_faction(int index) { return index == 0 ? GP_HUMAN : GP_SENTINEL; }
+
+void gameplay_allegiance_record(gameplay_t *g, unsigned a, unsigned b, int create) {
+    const int i = g ? allegiance_index(a, b) : -1;
+    if (i < 0) return;
+    gameplay_allegiance_t *r = &g->allegiance[i];
+    if (!create) { memset(r, 0, sizeof(*r)); return; }
+    static const int16_t decay[4] = { 300, 450, 1200, 2700 };
+    memset(r, 0, sizeof(*r));
+    r->active = 1;
+    r->decay_time = decay[g->difficulty & 3u];
+}
+
+void gameplay_allegiance_restore(gameplay_t *g, unsigned which, int active, int broken, int incidents, int decay_left) {
+    if (!g || which >= GP_ALLEGIANCE_RECORDS) return;
+    gameplay_allegiance_record(g, GP_PLAYER, which == 0 ? GP_HUMAN : GP_SENTINEL, active != 0);
+    gameplay_allegiance_t *r = &g->allegiance[which];
+    if (!r->active) return;
+    r->incidents = (int16_t)incidents; r->decay_left = (int16_t)decay_left; r->broken = (uint8_t)(broken != 0);
+}
+
+int gameplay_allegiance_broken(const gameplay_t *g, unsigned which) {
+    return g && which < GP_ALLEGIANCE_RECORDS && g->allegiance[which].active && g->allegiance[which].broken;
+}
+
+static void allegiance_set_broken(gameplay_t *g, int i, int broken) {
+    g->allegiance[i].broken = (uint8_t)(broken != 0);
+    gameplay_set_allegiance(g, GP_PLAYER, allegiance_faction(i), !broken);   /* game_allegiance_broken: the friendly bits of both orders */
+}
+
+/* The player damaged a unit of team `faction` (ai.c:1355 game_allegiance_provoke). */
+static void allegiance_provoke(gameplay_t *g, unsigned faction) {
+    const int i = allegiance_index(GP_PLAYER, faction);
+    if (i < 0 || !g->allegiance[i].active) return;
+    gameplay_allegiance_t *r = &g->allegiance[i];
+    if (r->incidents > 0 && r->decay_time) r->decay_left = r->decay_time;
+}
+
+/* The player killed actor `victim` (already dead). */
+static void allegiance_incident(gameplay_t *g, const gameplay_actor_t *victim) {
+    const int i = allegiance_index(GP_PLAYER, victim->faction);
+    if (i < 0 || !g->allegiance[i].active) return;
+    gameplay_allegiance_t *r = &g->allegiance[i];
+    int betrayal = r->broken, observed = r->broken;
+    if (!r->broken) {
+        const uint32_t seen = victim->encounter < GP_ENCOUNTER_SEEN ? g->enemy_seen[victim->encounter] : 0;
+        betrayal = !seen || g->tick - (seen - 1u) >= 270u;
+        for (int k = 0; k < GP_MAX_ACTORS && !observed; k++) {
+            const gameplay_actor_t *w = &g->actors[k];
+            if (w != victim && w->occupied && w->state != GP_DEAD && w->faction == victim->faction && distance2(w->pos, victim->pos) <= 18.0f * 18.0f) observed = 1;
+        }
+    }
+    if (!observed) return;
+    r->incidents = (int16_t)(r->incidents + (betrayal ? 3 : 1));
+    if (r->decay_time) r->decay_left = r->decay_time;
+    if (r->incidents >= GP_ALLEGIANCE_THRESHOLD && !r->broken) allegiance_set_broken(g, i, 1);
+}
+
+/* game_allegiance_update: once a tick. */
+static void allegiance_tick(gameplay_t *g) {
+    for (int i = 0; i < GP_ALLEGIANCE_RECORDS; i++) {
+        gameplay_allegiance_t *r = &g->allegiance[i];
+        if (!r->active || r->decay_left <= 0) continue;
+        if (--r->decay_left == 0) {
+            if (r->incidents > 0) r->incidents--;
+            if (r->incidents == 0) { if (r->broken) allegiance_set_broken(g, i, 0); }
+            else r->decay_left = r->decay_time;
+        }
+    }
 }
 
 static float player_eye_height(const gameplay_t *g) {
@@ -250,6 +334,7 @@ void gameplay_init(gameplay_t *g, unsigned difficulty, uint32_t seed) {
     memset(g, 0, sizeof(*g));
     g->persistent = pool; g->persistent_cap = cap;
     for (unsigned f = 0; f < GP_FACTIONS; f++) g->friend_mask[f] = (uint8_t)(1u << f);   /* game_allegiance_initialize_for_new_map: only the diagonal is friendly */
+    gameplay_set_allegiance(g, GP_PLAYER, GP_HUMAN, 1);   /* DC departure: the player and the marines start as friends (every mission script's first call is ai_allegiance player human; FIREFIGHT / OUTPOST have no script) */
     g->player.health = g->player.shield = 100.0f;
     g->player.shield_damage_timer = -1;
     g->difficulty = difficulty > 3 ? 3 : (uint8_t)difficulty;
@@ -285,7 +370,7 @@ int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
                    uint32_t model_tag, uint8_t kind, uint8_t faction,
                    const float pos[3], float yaw) {
     if (id == GP_INVALID_ID || !valid_pos(pos) || !finite_float(yaw) ||
-        kind > GP_KIND_LAST || faction >= GP_FACTIONS) return GP_SPAWN_INVALID;
+        kind > GP_KIND_LAST || faction >= GP_PLAYER) return GP_SPAWN_INVALID;   /* no actor is on the player's team */
     int slot = -1, record = -1, free_record = -1;
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         gameplay_actor_t *a = &g->actors[i];
@@ -368,7 +453,7 @@ int gameplay_enemies_endanger_player(const gameplay_t *g) {
     if (g->player.dead) return 0;
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         const gameplay_actor_t *a = &g->actors[i];
-        if (!a->occupied || a->state == GP_DEAD || !hostile(g, a->faction, GP_HUMAN)) continue;
+        if (!a->occupied || a->state == GP_DEAD || !hostile(g, a->faction, GP_PLAYER_FACTION)) continue;
         if ((a->target == -1 && a->last_seen > 0.0f) || distance2(a->pos, g->player_pos) < 16.0f) return 1;
     }
     return 0;
@@ -501,9 +586,9 @@ static float team_row(const gameplay_t *g, unsigned row, int enemy) {
     return tables_on() ? wpn_difficulty_team(row, g->difficulty, enemy) : 1.0f;
 }
 
-/* The player's team in the port is GP_HUMAN (the marines share it). A faction reads the enemy rows of the difficulty tables when game_team_is_enemy says
+/* The player's team is GP_PLAYER (game team 1; the marines are GP_HUMAN, team 2, friends of the player at the start). A faction reads the enemy rows of the difficulty tables when game_team_is_enemy says
  * so (damage.c:1511 game_team_is_enemy(owner team, _game_team_player)): the sentinels, once no script has allied them with the player, do. */
-static int enemy_of_player(const gameplay_t *g, unsigned faction) { return hostile(g, faction, GP_HUMAN); }
+static int enemy_of_player(const gameplay_t *g, unsigned faction) { return hostile(g, faction, GP_PLAYER_FACTION); }
 
 /* The collision body (materials, head, bands, shield stun and recharge) of a linked actor. */
 /* FIREFIGHT / OUTPOST (Halo: DCE DEPARTURE): an actor the level names (its bots) takes the PLAYER's body for its resistance (gameplay_set_spartan_actors). The bots stand in for
@@ -820,8 +905,10 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
     /* Phase 7: damage wakes a dormant actor this tick. Dreamcast stand-in: OpenCE wakes it through the stimulus of the player's shooting
      * (actors.c:3501-3507, actors_handle_unit_effect: a player prop heard shooting) and through the damage's own stimuli; the port has neither. */
     if (a) gameplay_actor_wake(a);
+    const int by_player = a && d->attacker == -1 && d->attacker_faction == GP_PLAYER;
+    if (by_player) allegiance_provoke(g, a->faction);
 
-    unsigned victim_faction = a ? a->faction : GP_HUMAN;
+    unsigned victim_faction = a ? a->faction : GP_PLAYER_FACTION;
     int friendly = d->attacker_faction != GP_NEUTRAL && !hostile(g, d->attacker_faction, victim_faction);   /* damage.c:1723: owner team not an enemy of the victim */
     const wpn_damage_def_t *def = d->def ? d->def : d->proj && tables_on() ? wpn_projectile_damage(d->proj, d->slot) : NULL;
     const wpn_body_t *bt = NULL;   /* the victim's resistance: shield stun, failure, friendly resistance; its materials only when the damage is not raw */
@@ -1000,6 +1087,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
     a->body_decay_timer = 0;   /* damage.c:1294: every damage that reaches the body step restarts the decay clock */
     if (a->health <= 0.0f) {
         a->health = 0.0f; a->shield = 0.0f; a->state = GP_DEAD; a->target = -2;
+        if (by_player) allegiance_incident(g, a);
         if (destroyed_after_dying_kind(a)) detach_destroyed_needles(g, body);   /* the kill destroys these units (see detach_destroyed_needles) */
         gameplay_hit_t record;
         const gameplay_hit_t *death = hit;
@@ -1247,14 +1335,14 @@ int gameplay_hitscan_kind(gameplay_t *g, const float origin[3], const float dire
     }
     if (hit >= 0) {
         gameplay_actor_t *a = &g->actors[hit];
-        if (hostile(g, GP_HUMAN, a->faction) || friendly_damage_on(g)) {
+        if (hostile(g, GP_PLAYER_FACTION, a->faction) || friendly_damage_on(g)) {
             float point[3] = { origin[0] + dir[0] * nearest, origin[1] + dir[1] * nearest, origin[2] + dir[2] * nearest };
             gameplay_hit_t ctx;
             fill_hit(&ctx, kind <= GP_HIT_SCRIPTED ? kind : GP_HIT_BULLET, dir, point, body_part(point[2], a->pos, gameplay_actor_pill_height(a)), -1);
-            dmg_t shot = { .amount = damage, .attacker = -1, .attacker_faction = GP_HUMAN, .slot = WPN_DAMAGE_IMPACT, .weapon = 1,
+            dmg_t shot = { .amount = damage, .attacker = -1, .attacker_faction = GP_PLAYER_FACTION, .slot = WPN_DAMAGE_IMPACT, .weapon = 1,
                            .has_z = 1, .point_z = point[2], .dir = dir, .point = point };
             cause_damage(g, hit, &shot, &ctx, g->player_pos, GP_INVALID_ID, world);
-            if (a->state != GP_DEAD && hostile(g, GP_HUMAN, a->faction)) {
+            if (a->state != GP_DEAD && hostile(g, GP_PLAYER_FACTION, a->faction)) {
                 a->target = -1; a->last_seen = 2.0f;
                 memcpy(a->last_target, g->player_pos, sizeof(a->last_target));
             }
@@ -1295,7 +1383,7 @@ static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *wo
         if (a->last_seen <= 0.0f) a->target = -2;
         return;
     }
-    if (!g->player.dead && !g->player_ignored && g->player.camo <= 0.5f && hostile(g, a->faction, GP_HUMAN)) {   /* ai_disregard (players): ai_script.c:4044; actor_perception.c :4181: active camouflage above 0.5 makes the player invisible to its enemies */
+    if (!g->player.dead && !g->player_ignored && g->player.camo <= 0.5f && hostile(g, a->faction, GP_PLAYER_FACTION)) {   /* ai_disregard (players): ai_script.c:4044; actor_perception.c :4181: active camouflage above 0.5 makes the player invisible to its enemies */
         float d2 = distance2(a->pos, g->player_pos);
         if (a->prefer == GP_PREFER_PLAYER || g->player_preferred) d2 *= PREFERRED_TARGET_SCALE;
         if (d2 < best) { best = d2; target = -1; }
@@ -1313,6 +1401,7 @@ static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *wo
     float to[3], from[3] = { a->pos[0], a->pos[1], a->pos[2] + actor_height_now(a) * 0.7f };
     if (target_position(g, a, to) && sight_clear(world, (int)(a - g->actors), target, from, to)) {   /* PVS gate, then the sheet-free sight ray */
         a->last_seen = 2.0f;
+        if (a->encounter < GP_ENCOUNTER_SEEN) g->enemy_seen[a->encounter] = g->tick + 1u;   /* encounter->enemy_visible_timer = 0 (encounters.c:3248) */
         memcpy(a->last_target, to, sizeof(to));
         /* WP7: sense() no longer writes the facing. It snapped the body to the target here, and move_actor snapped it back to the goal on the
          * actor's next move slot: the yaw flip-flop. The facing has one owner now, move_actor (turn rate limited, below). */
@@ -1825,7 +1914,7 @@ static int fire_line_clear(void *user, const float to[3]) {
         float r = v.radius + 0.15f;
         if (segment_distance2(origin, vector, shz_vec3_init(v.feet[0], v.feet[1], v.feet[2] + v.radius), up) <= r * r) return 0;
     }
-    if (!g->player.dead && !hostile(g, self->faction, GP_HUMAN)) {   /* the player: a real pill (standing / crouching collision height) */
+    if (!g->player.dead && !hostile(g, self->faction, GP_PLAYER_FACTION)) {   /* the player: a real pill (standing / crouching collision height) */
         float height = (g->player.crouched ? 2.0f * COLL_RADIUS + COLL_CROUCH_HEAD : 2.0f * COLL_RADIUS + COLL_HEAD) - 2.0f * GP_PLAYER_RADIUS;
         float r = GP_PLAYER_RADIUS + 0.15f;
         shz_vec3_t base = shz_vec3_init(g->player_pos[0], g->player_pos[1], g->player_pos[2] + GP_PLAYER_RADIUS);
@@ -1855,7 +1944,7 @@ static void flat_shot(gameplay_t *g, gameplay_actor_t *a, int slot, const float 
     float point[3] = { from[0] + dir[0] * nearest, from[1] + dir[1] * nearest, from[2] + dir[2] * nearest };
     dmg_t d = { .amount = damage, .attacker = slot, .attacker_faction = a->faction, .slot = WPN_DAMAGE_IMPACT, .weapon = 1,
                 .has_z = 1, .point_z = point[2], .dir = dir, .point = point };
-    if (hit == -1 && (hostile(g, a->faction, GP_HUMAN) || friendly_damage_on(g))) {
+    if (hit == -1 && (hostile(g, a->faction, GP_PLAYER_FACTION) || friendly_damage_on(g))) {
         cause_damage(g, -1, &d, NULL, a->pos, a->variant_tag, world);
     } else if (hit >= 0 && (hostile(g, a->faction, g->actors[hit].faction) || friendly_damage_on(g))) {
         gameplay_hit_t ctx;
@@ -2227,14 +2316,14 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
     if (out.actor >= 0) {
         out.device = -1;
         gameplay_actor_t *a = &g->actors[out.actor];
-        if (hostile(g, GP_HUMAN, a->faction) || friendly_damage_on(g)) {   /* :9260 only a biped takes the blow */
+        if (hostile(g, GP_PLAYER_FACTION, a->faction) || friendly_damage_on(g)) {   /* :9260 only a biped takes the blow */
             gameplay_hit_t ctx;
             fill_hit(&ctx, GP_HIT_MELEE, best_dir, best_point, body_part(best_point[2], a->pos, gameplay_actor_pill_height(a)), -1);
             dmg_t blow = { .amount = damage_amount(g, melee->damage_min, melee->damage_lo, melee->damage_hi, scale), .attacker = -1,
-                           .attacker_faction = GP_HUMAN, .slot = WPN_DAMAGE_IMPACT, .def = tables_on() ? wpn_damage_at(melee->damage) : NULL,
+                           .attacker_faction = GP_PLAYER_FACTION, .slot = WPN_DAMAGE_IMPACT, .def = tables_on() ? wpn_damage_at(melee->damage) : NULL,
                            .has_z = 1, .point_z = best_point[2], .dir = best_dir, .point = best_point };
             cause_damage(g, out.actor, &blow, &ctx, g->player_pos, GP_INVALID_ID, world);
-            if (a->state != GP_DEAD && hostile(g, GP_HUMAN, a->faction)) {
+            if (a->state != GP_DEAD && hostile(g, GP_PLAYER_FACTION, a->faction)) {
                 a->target = -1; a->last_seen = 2.0f;
                 memcpy(a->last_target, g->player_pos, sizeof(a->last_target));
             }
@@ -2383,7 +2472,7 @@ static void melee_blow(gameplay_t *g, gameplay_actor_t *a, int slot, const melee
     shz_sincos_t sc = shz_sincosf(a->yaw);
     float centre[3] = { a->pos[0] + sc.cos * GP_MELEE_MARKER_REACH, a->pos[1] + sc.sin * GP_MELEE_MARKER_REACH, a->pos[2] + a->height * 0.5f };
     float epicentre[3] = { a->pos[0], a->pos[1], a->pos[2] + a->height * 0.5f };
-    int player_ok = !g->player.dead && (hostile(g, a->faction, GP_HUMAN) || friendly_damage_on(g));
+    int player_ok = !g->player.dead && (hostile(g, a->faction, GP_PLAYER_FACTION) || friendly_damage_on(g));
     for (int i = -1; i < GP_MAX_ACTORS; i++) {
         float pos[3], radius, height;
         volume_t volume = { { 0.0f, 0.0f, 0.0f }, 0.0f, 0.0f };
@@ -2541,7 +2630,7 @@ static int grenade_consider(gameplay_t *g, gameplay_actor_t *a, int slot, const 
     const unsigned def = a->grenade_type < GP_GRENADE_TYPES ? grenade_defs[a->grenade_type] : WPN_NO_PROJECTILE;
     const wpn_projectile_def_t *pd = def != WPN_NO_PROJECTILE ? pdef(def) : NULL;
     if (!pd) return 0;
-    const int enemy_team = hostile(g, a->faction, GP_HUMAN) ? 1 : 0;
+    const int enemy_team = hostile(g, a->faction, GP_PLAYER_FACTION) ? 1 : 0;
     const uint32_t now = g->tick + 1u;
     if (!g->gren[slot].trying) {   /* :3352 the rate gate, then the chance, then the test */
         if (g->gren[slot].check && now < g->gren[slot].check + (uint32_t)(p->grenade_check_time * 30.0f)) return 0;
@@ -2564,7 +2653,7 @@ static int grenade_consider(gameplay_t *g, gameplay_actor_t *a, int slot, const 
     const float er2 = p->grenade_enemy_radius * p->grenade_enemy_radius, cr2 = p->grenade_collateral_radius * p->grenade_collateral_radius;
     if (!g->player.dead) {
         const float d2 = distance2(g->player_pos, to);
-        if (hostile(g, a->faction, GP_HUMAN)) { if (d2 <= er2) threats += 10; }
+        if (hostile(g, a->faction, GP_PLAYER_FACTION)) { if (d2 <= er2) threats += 10; }
         else if (d2 <= cr2) spoiled = 1;
     }
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
@@ -2779,7 +2868,7 @@ void gameplay_player_aim_point(gameplay_t *g, const float start[3], const float 
     if (hit.dist > 0.0f || hit.kind != HIT_NONE) memcpy(out, hit.point, sizeof(hit.point));
 }
 
-static int body_faction(const gameplay_t *g, int body) { return body < 0 ? GP_HUMAN : g->actors[body].faction; }
+static int body_faction(const gameplay_t *g, int body) { return body < 0 ? GP_PLAYER_FACTION : g->actors[body].faction; }
 
 /* player_effects.c:1301-1319: the damage arrows point at object_get_origin(damage->owner_object_index), the attacker, not at the
  * projectile or the epicenter. owner: the player (-1) or an actor slot; `fallback` when the owner is gone or invalid. */
@@ -2835,7 +2924,7 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
     float dir[3] = { direction[0] * inv, direction[1] * inv, direction[2] * inv };
     float range = d->max_range > 0.0f ? d->max_range : WPN_NO_RANGE;
     if (owner >= GP_MAX_ACTORS) return -1;
-    unsigned faction = owner < 0 ? GP_HUMAN : g->actors[owner].faction;
+    unsigned faction = owner < 0 ? GP_PLAYER_FACTION : g->actors[owner].faction;
     float from[3] = { origin[0], origin[1], origin[2] };
     float travelled = 0.0f;
     int first = -1, got = 0, ignore = owner;
@@ -2880,7 +2969,7 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
                          .attacker_faction = (uint8_t)faction, .slot = WPN_DAMAGE_IMPACT, .weapon = 1, .has_z = 1, .proj = d,
                          .point_z = hit.point[2], .dir = dir, .point = hit.point };
             cause_damage(g, hit.body, &dm, &ctx, owner_origin(g, owner, hit.point), GP_INVALID_ID, world);
-            if (hit.body >= 0 && g->actors[hit.body].state != GP_DEAD && owner < 0 && hostile(g, GP_HUMAN, g->actors[hit.body].faction)) {
+            if (hit.body >= 0 && g->actors[hit.body].state != GP_DEAD && owner < 0 && hostile(g, GP_PLAYER_FACTION, g->actors[hit.body].faction)) {
                 gameplay_actor_t *a = &g->actors[hit.body];
                 a->target = -1; a->last_seen = 2.0f;
                 memcpy(a->last_target, g->player_pos, sizeof(a->last_target));
@@ -2933,7 +3022,7 @@ int gameplay_fire_projectile(gameplay_t *g, unsigned def, const float origin[3],
     p->ignore = p->owner;   /* projectile_new :541: the shooter's own body is ignored */
     p->target = (int16_t)(target < -1 ? GP_TARGET_NONE : target);
     p->attached = GP_TARGET_NONE;
-    p->faction = (uint8_t)(owner == -1 ? GP_HUMAN : owner >= 0 ? g->actors[owner].faction : GP_NEUTRAL);
+    p->faction = (uint8_t)(owner == -1 ? GP_PLAYER_FACTION : owner >= 0 ? g->actors[owner].faction : GP_NEUTRAL);
     p->serial = ++g->projectile_serial;
     /* projectile_new :544-562: the detonation timer lasts the lower bound with "max time if attached", else a random time between the
      * bounds; the export holds 1 / ticks for each (0: no timer) */
@@ -3291,7 +3380,7 @@ __attribute__((noinline, optimize("O1"))) static void collide(gameplay_t *g, gam
                          .attacker_faction = p->faction, .slot = WPN_DAMAGE_IMPACT, .weapon = 1, .has_z = 1, .proj = d,
                          .point_z = hit->point[2], .dir = ctx.dir, .point = hit->point };   /* projectiles.c:1556: from weapon */
             cause_damage(g, hit->body, &dm, &ctx, owner_origin(g, p->owner, p->pos), GP_INVALID_ID, world);
-            if (hit->body >= 0 && g->actors[hit->body].state != GP_DEAD && p->owner == -1 && hostile(g, GP_HUMAN, g->actors[hit->body].faction)) {
+            if (hit->body >= 0 && g->actors[hit->body].state != GP_DEAD && p->owner == -1 && hostile(g, GP_PLAYER_FACTION, g->actors[hit->body].faction)) {
                 gameplay_actor_t *a = &g->actors[hit->body];
                 a->target = -1; a->last_seen = 2.0f;
                 memcpy(a->last_target, g->player_pos, sizeof(a->last_target));
@@ -3819,6 +3908,7 @@ void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gamepla
         gameplay_player_t *p = &g->player;
         if (p->damage_flash > 0.0f) p->damage_flash -= GP_STEP;
         tick_player_shield(g);
+        allegiance_tick(g);
         for (int i = 0; i < GP_MAX_ACTORS; i++) {
             gameplay_actor_t *a = &g->actors[i];
             if (!a->occupied) continue;

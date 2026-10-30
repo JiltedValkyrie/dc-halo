@@ -43,8 +43,8 @@ def clip_entries(tag, sizes, pak="aivox", channels=1, samples=None):
 
 def source():
     """grunt (idle chatter), four marines sharing a pool, three BSPs."""
-    grunt_slots = {0: 100, 1: 101, 6: 106, 10: 110, 11: 111, 15: 115, 39: 139, 108: 208, 110: 210}
-    marine_slots = {6: 306, 14: 314, 15: 315, 108: 308}
+    grunt_slots = {0: 100, 1: 101, 6: 106, 10: 110, 11: 111, 15: 115, 39: 139, 96: 196, 101: 201, 108: 208, 110: 210}
+    marine_slots = {6: 306, 14: 314, 15: 315, 96: 396, 101: 391, 108: 308}
     voices = {GRUNT: dict(path="sound\\dialog\\grunt\\grunt", slots=grunt_slots)}
     for i, m in enumerate(MARINES):
         voices[m] = dict(path=f"sound\\dialog\\marines\\m{i}\\m{i}", slots={v: t + 1000 * (i + 1) for v, t in marine_slots.items()})
@@ -98,7 +98,7 @@ class Build(unittest.TestCase):
 
     def test_default_plan_only_names_hooked_slots(self):
         self.assertTrue(set(self.plan["slots"]) <= set(av.SLOT_NAMES))
-        for gone in (115, 178, 179, 182, 96, 101, 111):
+        for gone in (115, 178, 179, 182, 111):
             self.assertNotIn(gone, self.plan["slots"], "slots the port cannot raise are not exported")
 
     def test_voices_residency_and_marine_rotation(self):
@@ -186,6 +186,26 @@ class Build(unittest.TestCase):
         self.entries = {t: clip_entries(t, [60000, 50000], samples=30000) for t in self.entries}
         with self.assertRaises(av.ExportError):
             self.build(plan=big)
+
+    def test_optional_slots_are_dropped_before_the_export_fails(self):
+        # 96 (friend died) and 101 (friend killed by player) only add variety: a BSP over the AICA bank cap loses them (largest-first order of the plan), not the export
+        full = self.build()
+        self.assertIn(96, {s["voc"] for v in full["voices"] for s in v["slots"]})
+        self.assertEqual(full["dropped"], [])
+        cap = max(full["bsp_bytes"].values())
+        lean = self.build(plan=dict(self.plan, slots={k: v for k, v in self.plan["slots"].items() if k not in (96, 101)}))
+        self.assertLess(max(lean["bsp_bytes"].values()), cap, "the optional lines cost bytes")
+        limit_kb = (max(lean["bsp_bytes"].values()) + 1023) // 1024
+        plan = dict(self.plan, bank_cap_kb=limit_kb)
+        try:
+            m = self.build(plan=plan)
+        except av.ExportError:
+            self.fail("a plan that fits without the optional slots must export")
+        self.assertTrue(m["dropped"], "something was dropped to fit")
+        self.assertTrue(all(voc in (96, 101) for _, voc in m["dropped"]))
+        self.assertTrue(all(n <= limit_kb * 1024 for n in m["bsp_bytes"].values()))
+        with self.assertRaises(av.ExportError):
+            self.build(plan=dict(plan, bank_cap_kb=1))
 
     def test_bsp_filter(self):
         m = self.build(bsp_filter={"a"})

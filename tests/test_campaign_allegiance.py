@@ -32,7 +32,7 @@ TEAM = lambda n: ("ref", 33, n)                       # a literal team datum (hs
 INVENTORY = {"globals": [], "trigger volumes": [], "scripts": []}
 MODULE = types.SimpleNamespace(threads=lambda inventory, scripts: (), SKIPPED_STATICS={}, MOVIES=(), SIMULATED_VEHICLES=(), DROPSHIP_INTERIM=False, SEAT_LABELS={})
 # game.h _game_team_*: default 0, player 1, human 2, covenant 3, flood 4, sentinel 5, unused 6..9; the port's GP_* factions (src/gameplay.h)
-GP_HUMAN, GP_COVENANT, GP_FLOOD, GP_SENTINEL, GP_UNUSED6 = 1, 2, 3, 4, 5
+GP_HUMAN, GP_COVENANT, GP_FLOOD, GP_SENTINEL, GP_UNUSED6, GP_PLAYER = 1, 2, 3, 4, 5, 6
 
 
 def read(path):
@@ -54,7 +54,7 @@ class CompilerTests(unittest.TestCase):
     def test_the_event_type_is_the_next_one_after_vehicle(self):
         self.assertEqual(cc.EVENT["allegiance"], 32)
         self.assertEqual(list(cc.EVENT)[31:33], ["vehicle", "allegiance"])   # d40 appended hud_timer and lost after it
-        self.assertEqual(cc.TEAM_FACTION, {1: GP_HUMAN, 2: GP_HUMAN, 3: GP_COVENANT, 4: GP_FLOOD, 5: GP_SENTINEL, 6: GP_UNUSED6})
+        self.assertEqual(cc.TEAM_FACTION, {1: GP_PLAYER, 2: GP_HUMAN, 3: GP_COVENANT, 4: GP_FLOOD, 5: GP_SENTINEL, 6: GP_UNUSED6})
 
     def test_a_pair_of_two_real_factions_is_an_event(self):
         c = self.compiler(["ai_allegiance", TEAM(1), TEAM(5)], ["ai_allegiance", TEAM(5), TEAM(1)], ["ai_allegiance", TEAM(2), TEAM(4)], ["ai_allegiance", TEAM(3), TEAM(4)])
@@ -73,18 +73,18 @@ class CompilerTests(unittest.TestCase):
         c = self.compiler(["ai_allegiance", TEAM(1), TEAM(5)], strict=True)
         self.assertEqual(self.events(c), [(1, 5, 1.0)])
 
-    def test_the_player_and_human_pair_is_one_faction_here(self):
-        for statement in (["ai_allegiance", TEAM(1), TEAM(2)], ["ai_allegiance", TEAM(2), TEAM(1)], ["ai_allegiance_remove", TEAM(1), TEAM(2)]):
+    def test_the_player_and_human_pair_is_a_real_pair_now(self):
+        """The player has a team of its own (GP_PLAYER): ai_allegiance player human is an event, the remove form too (OpenCE would make them enemies)."""
+        c = self.compiler(["ai_allegiance", TEAM(1), TEAM(2)], ["ai_allegiance", TEAM(2), TEAM(1)], ["ai_allegiance_remove", TEAM(1), TEAM(2)], strict=True)
+        self.assertEqual(c.skips, [])
+        self.assertEqual(self.events(c), [(1, 2, 1.0), (2, 1, 1.0), (1, 2, 0.0)])
+
+    def test_one_team_with_itself_is_still_refused(self):
+        for statement in (["ai_allegiance", TEAM(1), TEAM(1)], ["ai_allegiance", TEAM(2), TEAM(2)], ["ai_allegiance_remove", TEAM(3), TEAM(3)]):
             c = self.compiler(statement)
             self.assertEqual(self.events(c), [], statement)
             self.assertEqual([(k["op"], k["kind"]) for k in c.skips], [(statement[0], "action")], statement)
             self.assertIn("one faction", c.skips[0]["reason"])
-        rows = self.compiler(["ai_allegiance", TEAM(1), TEAM(2)]).skipped_rows()
-        self.assertEqual(rows[0]["count"], 1)
-        self.assertNotIn("incident counter", self.compiler(["ai_allegiance_remove", TEAM(1), TEAM(2)]).skips[0]["reason"])   # the remove form has its own words
-        self.assertIn("incident counter", self.compiler(["ai_allegiance", TEAM(1), TEAM(2)]).skips[0]["reason"])
-        with self.assertRaises(ValueError):                                                                                  # strict mode (a10) still refuses it
-            self.compiler(["ai_allegiance", TEAM(1), TEAM(2)], strict=True)
 
     def test_default_unused_and_far_teams_are_skipped(self):
         for a, b in ((0, 1), (1, 0), (7, 3), (9, 5), (12, 1), (1, 200)):
@@ -168,10 +168,10 @@ class RealScriptsTests(unittest.TestCase):
     @unittest.skipUnless((ROOT / "assets_build/c10/campaign/scripts.json").exists(), "c10 campaign data not built")
     def test_c10_makes_the_pairs_the_runtime_was_built_for(self):
         c, rows = self.events_of("c10")
-        # mission_c10: player+sentinel, human+sentinel, player+human (one faction: skipped), player+flood, then ai_allegiance_remove player flood
-        self.assertEqual(rows, [("ai_allegiance", [(1, 5, 1.0)]), ("ai_allegiance", [(2, 5, 1.0)]), ("ai_allegiance", []), ("ai_allegiance", [(1, 4, 1.0)]),
+        # mission_c10: player+sentinel, human+sentinel, player+human, player+flood, then ai_allegiance_remove player flood: every call is an event (the player has a team of its own)
+        self.assertEqual(rows, [("ai_allegiance", [(1, 5, 1.0)]), ("ai_allegiance", [(2, 5, 1.0)]), ("ai_allegiance", [(1, 2, 1.0)]), ("ai_allegiance", [(1, 4, 1.0)]),
                                 ("ai_allegiance_remove", [(1, 4, 0.0)])])
-        self.assertEqual([k["op"] for k in c.skips], ["ai_allegiance"])
+        self.assertEqual([k["op"] for k in c.skips], [])
 
     @unittest.skipUnless((ROOT / "assets_build/c20/campaign/scripts.json").exists(), "c20 campaign data not built")
     def test_c20_allies_the_sentinels_with_the_player(self):
@@ -179,8 +179,8 @@ class RealScriptsTests(unittest.TestCase):
         self.assertEqual(rows, [("ai_allegiance", [(5, 1, 1.0)])])
         self.assertEqual(c.skips, [])
 
-    def test_the_three_playable_maps_keep_skipping_the_player_human_pair(self):
-        expected = {"a30": 1, "a50": 3, "b30": 1}
+    def test_the_playable_maps_compile_every_allegiance_call(self):
+        expected = {"a30": 1, "a50": 3, "b30": 1, "b40": 2, "c10": 5}   # calls of ai_allegiance / ai_allegiance_remove in the map's scripts: none is skipped any more
         for name, count in expected.items():
             root = ROOT / "assets_build" / name
             if not (root / "campaign/inventory.json").exists():
@@ -189,10 +189,9 @@ class RealScriptsTests(unittest.TestCase):
                 report = {}
                 cc.package(root, None, campaign_maps.load(name), dry_run=True, report=report)
                 comp = report["compiler"]
-                mine = [k for k in comp.skips if k["op"] == "ai_allegiance"]
-                self.assertEqual(len(mine), count)
-                self.assertTrue(all("one faction" in k["reason"] for k in mine))
-                self.assertEqual([r for r in comp.code if r[0] == cc.OPS["event"] and r[1] == cc.EVENT["allegiance"]], [])   # no new instruction: the package is the same
+                self.assertEqual([k for k in comp.skips if k["op"] in ("ai_allegiance", "ai_allegiance_remove")], [])
+                events = [r for r in comp.code if r[0] == cc.OPS["event"] and r[1] == cc.EVENT["allegiance"]]
+                self.assertGreaterEqual(len(events), count if name != "c10" else 5)
 
 
 @unittest.skipUnless(CC, "host gcc not installed")
@@ -227,11 +226,11 @@ class WiringTests(unittest.TestCase):
         # the helper's definition and six sites: the four below, object_reach_rule's actor branch (OBJECT DISTANCE: a hostile actor is never faded out, level.c
         # object_reach_rule asks the helper, it compares no faction number) and placement_enemy (a live hostile actor keeps its authored lowest mesh far away)
         self.assertEqual(code.count("faction_hostile_to_player("), 9)   # + ENEMY HIDE (level.c actor_veil_frame); 9: one more site from another lane (2026-10-30)
-        self.assertIn("return gameplay_factions_hostile(&gameplay, faction, GP_HUMAN);", level)
+        self.assertIn("return gameplay_factions_hostile(&gameplay, faction, GP_PLAYER_FACTION);", level)
         aim = re.sub(r"/\*.*?\*/", "", read("src/aim.c"), flags=re.S)
         self.assertNotIn("GP_COVENANT", aim)
         self.assertNotIn("GP_FLOOD", aim)
-        self.assertIn("gameplay_factions_hostile(g, faction, GP_HUMAN)", aim)
+        self.assertIn("gameplay_factions_hostile(g, faction, GP_PLAYER_FACTION)", aim)
         self.assertIn("!hostile_to_player(g, a->faction)", aim)
 
     def test_the_four_level_sites(self):
@@ -258,8 +257,9 @@ class WiringTests(unittest.TestCase):
 
     def test_the_save_word_is_the_old_header_pad(self):
         header, source = read("src/savegame.h"), read("src/savegame.c")
-        self.assertIn("#define SAVE_VERSION 6 ", header)                                  # bumped with the sixth faction (ten pairs): the user has no saves, an older file is refused
-        self.assertIn("#define SAVE_ALLEGIANCE_PAIRS 10", header)
+        self.assertIn("#define SAVE_VERSION 8 ", header)                                  # bumped with the player team (fifteen pairs); a version 6 file is read and expanded (SAVE_MIN_VERSION)
+        self.assertIn("#define SAVE_MIN_VERSION 6", header)
+        self.assertIn("#define SAVE_ALLEGIANCE_PAIRS 15", header)
         self.assertIn("put16(&head, s->spawn_count); put16(&head, s->allegiance);", source)
 
     def test_the_dcmc_blob_that_cannot_be_kept_is_logged(self):

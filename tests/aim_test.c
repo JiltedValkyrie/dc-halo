@@ -128,13 +128,13 @@ static void test_target(void) {
     spawn_elite(10.0f, 0.0f, 0.5f - 0.72f * 0.5f);
     g.actors[0].faction = GP_SENTINEL;
     CHECK(aim_find(&g, &p, eye, dir, NULL, &t) && t.actor == 0);
-    gameplay_set_allegiance(&g, GP_HUMAN, GP_SENTINEL, 1);
+    gameplay_set_allegiance(&g, GP_PLAYER, GP_SENTINEL, 1);
     CHECK(!aim_find(&g, &p, eye, dir, NULL, &t));
-    gameplay_set_allegiance(&g, GP_HUMAN, GP_SENTINEL, 0);
+    gameplay_set_allegiance(&g, GP_PLAYER, GP_SENTINEL, 0);
     CHECK(aim_find(&g, &p, eye, dir, NULL, &t));
     g.actors[0].faction = GP_FLOOD;
     CHECK(aim_find(&g, &p, eye, dir, NULL, &t));
-    gameplay_set_allegiance(&g, GP_HUMAN, GP_FLOOD, 1);   /* c10's temporary player+flood */
+    gameplay_set_allegiance(&g, GP_PLAYER, GP_FLOOD, 1);   /* c10's temporary player+flood */
     CHECK(!aim_find(&g, &p, eye, dir, NULL, &t));
     g.actors[0].faction = GP_NEUTRAL;
     CHECK(!aim_find(&g, &p, eye, dir, NULL, &t));

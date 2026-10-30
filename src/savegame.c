@@ -177,6 +177,8 @@ static void put_body(writer_t *w, const save_t *s, unsigned actors) {
         put32(w, (uint32_t)t->timer_reference); put16(w, (uint16_t)t->timer_ticks); put16(w, (uint16_t)t->timer_flash_cutoff);
         put16(w, (uint16_t)t->timer_x); put16(w, (uint16_t)t->timer_y); put16(w, (uint16_t)t->timer_corner); put8(w, t->timer_paused); put8(w, t->timer_enabled);
     }
+    for (i = 0; i < 2; ++i) put8(w, s->allegiance_rec[i]);   /* SAVE_VERSION 8: the player's allegiance records */
+    for (i = 0; i < 2; ++i) { put16(w, (uint16_t)s->allegiance_incidents[i]); put16(w, (uint16_t)s->allegiance_decay[i]); }
 }
 
 /* Removes the last vehicle row that may go: ridden 0 = nobody rides it and nothing rides on it as cargo, 1 = any row the player does not ride. The
@@ -233,8 +235,12 @@ static int check_header(const uint8_t *data, size_t size, save_info_t *info, uin
     unsigned spawn_count = get16(&r);
     unsigned pairs = get16(&r);
     uint32_t body = get32(&r), crc = get32(&r);
-    if (version != SAVE_VERSION || body != size - HEADER_BYTES || size > SAVE_MAX_BYTES) return SAVE_BAD_FORMAT;
+    if (version < SAVE_MIN_VERSION || version > SAVE_VERSION || body != size - HEADER_BYTES || size > SAVE_MAX_BYTES) return SAVE_BAD_FORMAT;
     if (save_crc32(data + HEADER_BYTES, body) != crc) return SAVE_BAD_CRC;
+    if (version < 7) {   /* a version 6 file: the player shared the marines' team, so the player's pairs are the marines' (and the two are friends, the old single faction) */
+        if (pairs >> 10) return SAVE_CORRUPT;
+        pairs |= 1u << 10 | (pairs & 15u) << 11;
+    }
     if (difficulty > 3 || bsp >= CAMPAIGN_MAX_BSPS || track_count > CAMPAIGN_MAX_TRACKS || spawn_count > save_spawn_rows(map) || pairs >> SAVE_ALLEGIANCE_PAIRS) return SAVE_CORRUPT;
     if (info) { info->map = (uint8_t)map; info->difficulty = (uint8_t)difficulty; info->won = flags & 1u; info->bsp = (uint16_t)bsp; info->package_id = package; }
     if (tracks) *tracks = (uint16_t)track_count;
@@ -360,6 +366,13 @@ int save_unpack(save_t *s, const uint8_t *data, size_t size) {
         t->timer_x = (int16_t)get16(&r); t->timer_y = (int16_t)get16(&r); t->timer_corner = (int16_t)get16(&r);
         t->timer_paused = (uint8_t)get8(&r); t->timer_enabled = (uint8_t)get8(&r);
         if (t->timer_corner < 0 || t->timer_corner > 4 || t->timer_paused > 1 || t->timer_enabled > 1) r.bad = 1;
+    }
+    if (data[4] >= 8) {   /* SAVE_VERSION 8: the player's allegiance records */
+        for (i = 0; i < 2; ++i) { s->allegiance_rec[i] = (uint8_t)get8(&r); if (s->allegiance_rec[i] > 3) r.bad = 1; }
+        for (i = 0; i < 2; ++i) {
+            s->allegiance_incidents[i] = (int16_t)get16(&r); s->allegiance_decay[i] = (int16_t)get16(&r);
+            if (s->allegiance_incidents[i] < 0 || s->allegiance_incidents[i] > 64 || s->allegiance_decay[i] < 0 || s->allegiance_decay[i] > 2700) r.bad = 1;
+        }
     }
     if (r.bad || r.at != size || s->weapon_kind >= WPN_TYPES) return SAVE_CORRUPT;
     return SAVE_OK;

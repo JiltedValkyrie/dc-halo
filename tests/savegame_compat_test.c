@@ -54,8 +54,11 @@ int main(int argc, char **argv) {
         if (f) fclose(f);
         fill(a, (unsigned)atoi(argv[3]));
         size_t size = save_pack(a, buffer, sizeof(buffer));
-        CHECK(n > 0 && size == n && !memcmp(buffer, file, n));                       /* byte identical to the v0.3.0 file */
-        CHECK(save_unpack(b, file, n) == SAVE_OK);                                     /* and the v0.3.0 file loads */
+        CHECK(n > 0 && file[4] == 6 && buffer[4] == SAVE_VERSION);                  /* the v0.3.0 file is version 6, today's is 8 (the player team's pairs, the incident counters) */
+        CHECK(size == n + 10);                                                         /* ten bytes longer: the player's allegiance records at the end of the body */
+        CHECK(!memcmp(buffer, file, 4) && !memcmp(buffer + 5, file + 5, 15) && !memcmp(buffer + 28, file + 28, n - 28));   /* identical to the v0.3.0 file but for the version, the body size, the checksum and the tail */
+        CHECK(!memcmp(buffer + size - 10, "\0\0\0\0\0\0\0\0\0\0", 10));                                     /* fill() arms no record */
+        CHECK(save_unpack(b, file, n) == SAVE_OK);                                     /* and the v0.3.0 file loads (SAVE_MIN_VERSION) */
         CHECK(b->map == a->map && b->actor_count == a->actor_count && b->device_count == a->device_count && b->track_count == a->track_count);
         CHECK(!memcmp(b->blind, a->blind, sizeof(a->blind)) && !memcmp(b->deaf, a->deaf, sizeof(a->deaf)));
         CHECK(!memcmp(b->script.pc, a->script.pc, sizeof(a->script.pc)) && !memcmp(b->script.spawn_active, a->script.spawn_active, sizeof(a->script.spawn_active)));

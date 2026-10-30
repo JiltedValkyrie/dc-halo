@@ -81,7 +81,7 @@ assert len(LOOKUP) == VOCALIZATIONS
 # The vocalizations src/aivox.c can raise (docs/AUDIO.md, Vocals): name per index, only these are ever exported.
 SLOT_NAMES = {0: "idle noncombat", 1: "idle combat", 6: "pain body minor", 7: "pain body major", 8: "pain shield",
               10: "scream fear", 11: "scream pain", 14: "death quiet", 15: "death violent", 18: "death instant",
-              19: "death flying", 39: "hurt enemy grenade", 108: "new combat alone", 109: "new enemy recent combat",
+              19: "death flying", 39: "hurt enemy grenade", 96: "friend died", 101: "friend killed by player", 108: "new combat alone", 109: "new enemy recent combat",
               110: "old enemy sighted"}
 IDLE_NONCOMBAT, IDLE_COMBAT = 0, 1
 
@@ -210,6 +210,8 @@ def load_plan(path=None, name=None):
     plan = json.loads(Path(path or DEFAULT_PLAN).read_text(encoding="utf-8"))
     plan.update(plan.get("maps", {}).get(name, {}))
     plan["slots"] = {int(k): int(v) for k, v in plan["slots"].items()}
+    for k in plan.get("exclude_slots", []):   # per-map: vocalizations that cost sound-effect quality steps on this map (docs/AUDIO.md, Friend died)
+        plan["slots"].pop(int(k), None)
     for k in plan["slots"]:
         if k not in SLOT_NAMES:
             raise ExportError(f"plan slot {k} is not a vocalization src/aivox.c raises")
@@ -223,6 +225,30 @@ def pick_versions(entries, cap):
 
 
 def build(src, sounds, entries_by_tag, plan, bsp_filter=None):
+    """_build under the bank cap: the plan's `optional_slots` (the vocalizations that only add variety: friend died 96, friend killed by player 101) are dropped, in that
+    order, from the largest voice of a BSP that would go over the cap, one voice at a time, until the BSP fits (a voice is one block for every BSP that loads it, so a drop also holds in its other BSPs) (AICA RAM is a hardware limit, so this holds in every PLAY_MODE).
+    A BSP still over the cap with none left raises ExportError. The dropped (voice, vocalization) pairs are in the model as `dropped`."""
+    drop = set()
+    optional = [int(v) for v in plan.get("optional_slots", [])]
+    while True:
+        model = _build(src, sounds, entries_by_tag, plan, bsp_filter, drop)
+        cap = int(plan.get("bank_cap_kb", 416)) * 1024
+        over = sorted(b for b, n in model["bsp_bytes"].items() if n > cap)
+        if not over:
+            model["dropped"] = sorted(drop)
+            return model
+        before = len(drop)
+        for b in over:
+            for voc in optional:
+                members = [v for v in model["voices"] if b in v["bsps"] and any(x["voc"] == voc for x in v["slots"]) and (v["udlg"], voc) not in drop]
+                if members:   # the largest voice first, one per step; a voice's clips are one block shared by every BSP that loads it, so the drop holds in all of them
+                    drop.add((max(members, key=lambda v: v["bytes"])["udlg"], voc))
+                    break
+        if len(drop) == before:
+            raise ExportError("vocal clips over the bank cap (%d KB) in: %s" % (cap // 1024, ", ".join(f"{b} {model['bsp_bytes'][b] // 1024} KB" for b in over)))
+
+
+def _build(src, sounds, entries_by_tag, plan, bsp_filter, drop):
     """The whole decision, from plain data. entries_by_tag: {snd tag: manifest entries (dicts with perm, size, offset, rate,
     channels, samples, pak)}. Returns a dict:
       voices  [{name, udlg, path, pool, slots: [{voc, tag, ticks, exact}], tags: {snd tag: [entries]}, bsps: [...]}]
@@ -274,7 +300,7 @@ def build(src, sounds, entries_by_tag, plan, bsp_filter=None):
     # the voices
     for udlg in sorted(voice_bsps, key=lambda u: src["voices"][u]["path"]):
         v = src["voices"][udlg]
-        wanted = {s: cap for s, cap in plan["slots"].items() if s not in (IDLE_NONCOMBAT, IDLE_COMBAT)}
+        wanted = {s: cap for s, cap in plan["slots"].items() if s not in (IDLE_NONCOMBAT, IDLE_COMBAT) and (udlg, s) not in drop}
         if idle_need[udlg][0]:
             wanted[IDLE_NONCOMBAT] = plan["slots"].get(IDLE_NONCOMBAT, 1)
         if idle_need[udlg][1]:
@@ -317,10 +343,6 @@ def build(src, sounds, entries_by_tag, plan, bsp_filter=None):
     for v in voices:
         for b in v["bsps"]:
             bsp_bytes[b] += v["bytes"]
-    cap = int(plan.get("bank_cap_kb", 416)) * 1024
-    over = {b: n for b, n in bsp_bytes.items() if n > cap}
-    if over:
-        raise ExportError("vocal clips over the bank cap (%d KB) in: %s" % (cap // 1024, ", ".join(f"{b} {n // 1024} KB" for b, n in sorted(over.items()))))
     return dict(voices=voices, variants=out_variants, bsp_bytes=dict(bsp_bytes), pools=len(pools))
 
 

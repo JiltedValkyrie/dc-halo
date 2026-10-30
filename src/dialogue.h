@@ -57,6 +57,7 @@ float dialogue_mouth_aperture(void);
  * bit 7) and back at 0.007. The loop and impulse streams of every other class are scaled by it here; callers of other sound paths (sfx_play) may multiply it too. */
 float dialogue_duck_gain(void);
 int dialogue_last_error(void); /* callback/transition failure; reset by next play */
+float dialogue_duck_factor(void);           /* the ducking every non-dialogue class is scaled by while a dialogue class plays (sound_manager.c refresh_sounds :3429-3445), 1.0 when none does */
 uint32_t dialogue_aica_reserved_bytes(void); /* 64 KB budgeted; the four pooled mono KOS streams of 16 KB use all of it */
 
 #endif

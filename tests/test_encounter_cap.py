@@ -4,7 +4,7 @@ Pinned here:
   * the RAM it costs, as host (x86-64) sizeof: ai_state_t 57,896 -> 58,664 B (+768: 32 more ai_encounter_state_t of 24 B; live and checkpoint copies: +1,536 B), campaign_t 19,552 -> 19,680
     (+128: living[]), save_t 57,388 -> 57,396 (+8: one more blind and deaf word), campaign_snapshot_t unchanged at 17,192 (it holds no per-encounter array): about 1.7 KB on every map;
   * the save files of a10 .. b40 (map index < CAMPAIGN_DISC2_MAP) keep the 64 encounter wide blind / deaf arrays: tests/fixtures/save_v6_map0.bin and save_v6_map4.bin were written by
-    the v0.3.0 savegame.c (`tests/savegame_compat_test.c write`) and today's code packs the same save to the same bytes and loads them (SAVE_VERSION 6 unchanged); a disc 2 save (c40)
+    the v0.3.0 savegame.c (`tests/savegame_compat_test.c write`) and today's code packs the same save to the same bytes and loads them (SAVE_VERSION 7 differs from the v0.3.0 file in the version byte only, and a version 6 file still loads); a disc 2 save (c40)
     keeps the bits of encounters 64..95 and is 8 bytes longer;
   * the compiler: a spawn row of an encounter >= 96 fails the conversion, and a disc 1 map may not ai_set_blind / ai_set_deaf an encounter >= 64 (its save would lose the bit).
 """
@@ -64,7 +64,7 @@ class EncounterCap(unittest.TestCase):
         # MAP_STARTS P4 (6c899ba): campaign_t + parkable[CAMPAIGN_MAX_TRACKS / 32], a bit per parkable track (192 / 32 x 4 B = 24 B, computed at load, not saved): 26520
         # unit_get_health real predicates (2026-10-29): campaign_t + player_health (a float, CAMP_P_PLAYER_HEALTH, set by the level each frame like player_shield beside it); not part
         # of the snapshot or any save (the level sets it fresh every frame, as player_grenades / player_shield do): 26528
-        self.assertEqual([4672, 26528, 63172, 22968], [int(x) for x in out])   # ai_state_t 3136 -> 3520: AI_OP_FOLLOW_DISTANCE's float per encounter (96 x 4 B); -> 4672: ai_link_activation's link[3] + pvs_until per encounter (96 x 12 B, 6167076)
+        self.assertEqual([4672, 26528, 63180, 22968], [int(x) for x in out])   # save_t 63172 -> 63180 (the player allegiance records, SAVE_VERSION 8); ai_state_t 3136 -> 3520: AI_OP_FOLLOW_DISTANCE's float per encounter (96 x 4 B); -> 4672: ai_link_activation's link[3] + pvs_until per encounter (96 x 12 B, 6167076)
 
     def test_v030_saves_are_byte_identical_and_load(self):
         cc_ = gcc()

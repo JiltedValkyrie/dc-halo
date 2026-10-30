@@ -114,9 +114,11 @@ static uint32_t music_tag[STREAMS] = { 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0x
 #define LOOP_PLAYLIST 4u
 /* bits 4-9 the lsnd's fade out duration, bits 10-15 its fade in duration, both in half seconds (tools/assets/build_dialogue.py; OpenCE sound_manager.c ~2700-2790: a start fades in over the first, a stop fades out over the second). */
 #define LOOP_FADE_MASK 0xFFF0u
-#define LOOP_BITS (LOOP_ONCE | LOOP_GAPLESS | LOOP_PLAYLIST | LOOP_FADE_MASK)
+#define LOOP_STOPS_MUSIC 8u         /* the lsnd flag _looping_sound_stops_music_bit (game_sound.c:758-794 scripted_looping_sound_start): starting it stops every other scripted looping sound */
+#define LOOP_BITS (LOOP_ONCE | LOOP_GAPLESS | LOOP_PLAYLIST | LOOP_STOPS_MUSIC | LOOP_FADE_MASK)
 static float loop_fade_out(const loop_t *l) { return (float)((l->reserved >> 4) & 63u) * 0.5f; }
 static float loop_fade_in(const loop_t *l) { return (float)((l->reserved >> 10) & 63u) * 0.5f; }
+static void music_stop_slot(unsigned k);   /* defined with the stop path below */
 static uint32_t music_finished = 0xFFFFFFFFu;   /* the lsnd that played out its single loop since dialogue_music_take_finished */
 static int last_voice = -1;      /* the channel the newest voice sound started on */
 static uint64_t last_voice_born;
@@ -666,6 +668,9 @@ int dialogue_music_start(uint32_t tag, int volume) {
         k = channel_for(prio_of(first, CH_LOOP), 1);
         if (k < 0) return last_error = DIALOGUE_BUSY;
     }
+    if (selected && (selected->reserved & LOOP_STOPS_MUSIC))   /* scripted_music_stop_all: the other music ends (with its fade out and tail) before this one starts */
+        for (unsigned o = 0; o < STREAMS; ++o)
+            if ((int)o != k && music_loop[o] && channels[o].kind == CH_LOOP) music_stop_slot(o);
     clear_loop((unsigned)k);
     music_loop[k] = selected;   /* before the start: the prefill of a LOOP_GAPLESS row already joins its next pass (chain_next) */
     int result = start_channel((unsigned)k, sound, volume, selected ? selected->gain : 256, CH_LOOP, 1);
@@ -702,8 +707,11 @@ void dialogue_music_set_alternate(uint32_t tag, int on) {
         channel_t *c = &channels[k];
         if (c->active) {   /* OpenCE crossfades; one stream per sound here, so the swap is a cut at once */
             int volume = c->volume;
+            const float sfade = c->fade, sto = c->mfade_to, srate = c->mfade_rate;   /* a swap mid fade keeps the fade */
+            const int sstop = c->mstopping;
             stop_channel(c);
             if (start_channel(k, current_loop_sound(k), volume, music_loop[k]->gain, CH_LOOP, 0) < 0) { music_loop[k] = NULL; music_tag[k] = NO_TAG; }
+            else { c->fade = sfade; c->mfade_to = sto; c->mfade_rate = srate; c->mstopping = sstop; }
         }
         return;
     }
@@ -858,6 +866,8 @@ void dialogue_poll(void) {
 }
 
 int dialogue_last_error(void) { return last_error; }
+float dialogue_duck_factor(void) { return initialized ? duck : 1.0f; }
+
 uint32_t dialogue_aica_reserved_bytes(void) {
     /* four mono streams use STREAMS x CHANNEL_BYTES = 64 KB, exactly the reservation the sfx build budgets (tools/assets/sfx_areas.py
      * DIALOGUE_STREAMS, sfx_budget_bytes), so every map's preload lists stay valid */

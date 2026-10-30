@@ -392,6 +392,20 @@ int main(void) {
             assert(device_fx_load(big, sizeof(big)) == -1);   /* trailing bytes that are no 'DDST' section */
             assert(device_fx_load(blob, sizeof(blob)) == 0 && !device_fx_distance(100, &mn, &mx));   /* back to a file without it */
         }
+        {   /* the optional 'DBSP' section: {object name, bsp mask}; device_fx_tags_in lists the sound tags of the machines placed in that BSP (after or before 'DDST') */
+            uint8_t more[8 + 3 * 48 + 8 + 2 * 8];
+            uint32_t some[32], all = 0xFFFFFFFFu;
+            memcpy(more, blob, sizeof(blob));
+            memcpy(more + sizeof(blob), "DBSP", 4);
+            memcpy(more + sizeof(blob) + 4, (uint32_t[]){2}, 4);
+            memcpy(more + sizeof(blob) + 8, (uint32_t[]){ 5, 1u << 2, 6, 1u << 3 }, 16);   /* the door in BSP 2, the control in BSP 3; the loop-only machine (7) has no row: everywhere */
+            assert(device_fx_load(more, sizeof(more)) == 0);
+            assert(device_fx_tags(some, 32) == 11 && device_fx_tags_in(some, 32, 40) == 11);   /* all, and bsp >= 32 is all */
+            assert(device_fx_tags_in(some, 32, 2) == 7 && device_fx_tags_in(some, 32, 3) == 4 && device_fx_tags_in(some, 32, 0) == 0);   /* the door's 7 sounds; the control's 4; machine 7 has none */
+            assert(device_fx_load(more, sizeof(more) - 1) == -1);
+            assert(device_fx_load(blob, sizeof(blob)) == 0);   /* the plain file again for the tests below */
+            (void)all;
+        }
 
         campaign_group_t g[2] = {{"power", 1.0f, 0}, {"pos", 0.0f, 0}};
         campaign_door_t r[2] = {row(5, 1, 0, 1), row(6, 3, CAMPAIGN_NONE, CAMPAIGN_NONE)};   /* a platform: no auto open or close */

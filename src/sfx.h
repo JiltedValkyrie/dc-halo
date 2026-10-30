@@ -17,6 +17,7 @@
 /* Index entry flags. */
 #define SFX_ENTRY_UNPLAYABLE 1u          /* stereo, or over 65534 samples (the AICA loop counter): never loaded */
 #define SFX_ENTRY_LOOP 2u                /* a looping clip: sfx_loop_start only */
+/* flags bits 8-15: the snd! sound class (sound_classes.c index): the per-definition instance limit and preemption time of src/sfx.c class_admit (0: none) */
 
 #define SFX_MAX_LOOPS 9                  /* ambient 6, vehicles 2, held weapon charge 1 */
 #ifndef SFX_LOOP_PACKETS_PER_TICK

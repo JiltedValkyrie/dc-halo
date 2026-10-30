@@ -53,6 +53,7 @@ static void hw_stop_all(void) { note(E_STOPALL, 0, 0, 0); }
 static int hw_chn_alloc(void) { note(E_CHALLOC, next_chan, 0, 0); return next_chan++; }
 static void hw_chn_free(int chan) { note(E_CHFREE, chan, 0, 0); }
 static uint32_t hw_reserved_bytes(void) { return 0; }
+static float hw_duck(void) { return 1.0f; }
 static int hw_loop_play(int chan, sfxhnd_t h, int vol, int pan, uint32_t rate, uint32_t loopend) {
     (void)rate; (void)loopend;
     assert(hn[h].live);
@@ -70,6 +71,9 @@ int loading_read(FILE *file, long offset, void *data, size_t bytes) {
 }
 void loading_show(const char *a, const char *b) { (void)a; (void)b; }
 
+static int ticks;
+#define SFX_HW_HAS_NOW 1
+static uint64_t hw_now_ms(void) { return (uint64_t)ticks * 33u; }   /* the class limit needs the clock: one frame is 33 ms */
 #include "../src/sfx.c"
 #include "../src/ambient.c"
 
@@ -86,7 +90,6 @@ static int fixture_cluster(const float p[3]) {
 }
 
 static ambient_view_t view = {{0, 0, 0}, {1, 0, 0}, 0, 0, 0, 0};
-static int ticks;
 static void run(int n) {
     for (int i = 0; i < n; i++) { ambient_update(1.0f / 30.0f, &view); ticks++; }
 }

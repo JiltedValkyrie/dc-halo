@@ -1085,7 +1085,11 @@ static void test_a30_predicates_are_validated(void) {
     p[0]=(campaign_predicate_t){CAMP_P_PLAYER_HEALTH,0,0};              /* unit_get_health of the player */
     CHECK(CAMP_P_PLAYER_HEALTH==CAMP_P_OBJ_HEALTH+1 && load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
     p[0]=(campaign_predicate_t){CAMP_P_DEVICE_POWER,12,0};              /* d40 enc5_1: device_get_power of the manifold controls */
-    CHECK(CAMP_P_DEVICE_POWER==CAMP_P_LAST && load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
+    CHECK(CAMP_P_DEVICE_POWER==CAMP_P_NONSWARM+5 && load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
+    p[0]=(campaign_predicate_t){CAMP_P_ALLEGIANCE_BROKEN,1,0};          /* ai_allegiance_broken of the player: arg 0 the humans, 1 the sentinels */
+    CHECK(CAMP_P_ALLEGIANCE_BROKEN==CAMP_P_DEVICE_POWER+1 && CAMP_P_ALLEGIANCE_BROKEN==CAMP_P_LAST && load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
+    p[0]=(campaign_predicate_t){CAMP_P_ALLEGIANCE_BROKEN,2,0};          /* a third pair does not exist */
+    CHECK(load_package(&c,one,1,code,3,p,1)==-1);campaign_free(&c);
     p[0]=(campaign_predicate_t){CAMP_P_DEVICE_POWER,CAMPAIGN_MAX_OBJECTS,0};   /* an object name beyond the table */
     CHECK(load_package(&c,one,1,code,3,p,1)==-1);campaign_free(&c);
     p[0]=(campaign_predicate_t){CAMP_P_LAST+1,0,0};                     /* an op past the table */

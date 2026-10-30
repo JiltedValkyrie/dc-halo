@@ -27,14 +27,14 @@ enum {
     GUI_ROW_STEP, GUI_ROW_SPEED, GUI_ROW_STICKS, GUI_ROW_BACKDROP, GUI_ROW_LIGHTS, GUI_ROW_KEY, GUI_ROW_FLOOR, GUI_ROW_BUMP, GUI_ROW_DETAIL, GUI_ROW_COLOUR,
     GUI_ROW_MUSIC, GUI_ROW_CAMERA, GUI_ROW_HELP,
     GUI_ROW_MODELS, GUI_ROW_GLOW,
-    GUI_ROW_HALO_FIRST, GUI_ROW_HALO_LAST = GUI_ROW_HALO_FIRST + 98, GUI_ROWS   /* the glow sliders (Cortana's, the sword's, the chip's), one row each (gallery_halo_sliders) */
+    GUI_ROW_HALO_FIRST, GUI_ROW_HALO_LAST = GUI_ROW_HALO_FIRST + 106, GUI_ROWS   /* the glow sliders (Cortana's, the sword's, the chip's), one row each (gallery_halo_sliders) */
 };
 enum { GUI_TAB_PLAY, GUI_TAB_VIEW, GUI_TAB_LIGHT, GUI_TAB_HALO, GUI_TAB_HALO_XYZ, GUI_TAB_INNER, GUI_TAB_HEAD, GUI_TAB_HEAD_XYZ, GUI_TAB_HIPS, GUI_TAB_HIPS_XYZ,
-       GUI_TAB_HAND, GUI_TAB_HAND_XYZ, GUI_TAB_SHADE, GUI_TAB_BONE1, GUI_TAB_BONE2, GUI_TAB_BONE3, GUI_TAB_FACE, GUI_TAB_SWORD, GUI_TAB_TIP, GUI_TAB_TINT, GUI_TAB_ROT, GUI_TAB_TPOS, GUI_TAB_OSC, GUI_TAB_BRIDGE, GUI_TAB_PULSE,
+       GUI_TAB_HAND, GUI_TAB_HAND_XYZ, GUI_TAB_SHADE, GUI_TAB_BONE1, GUI_TAB_BONE2, GUI_TAB_BONE3, GUI_TAB_FACE, GUI_TAB_SWORD, GUI_TAB_TIP, GUI_TAB_TINT, GUI_TAB_ROT, GUI_TAB_TPOS, GUI_TAB_OSC, GUI_TAB_BRIDGE, GUI_TAB_PULSE, GUI_TAB_HOLO, GUI_TAB_READ,
        GUI_TAB_CHIP, GUI_TAB_CHIP_XYZ, GUI_TAB_MODEL,
        GUI_TAB_MORE, GUI_TABS };
 static const char *const gallery_ui_tab_names[GUI_TABS] = { "PLAY", "VIEW", "LIGHT", "HALO", "XYZ", "INNER", "HEAD", "HXYZ", "HIPS", "PXYZ", "HAND", "HAXYZ",
-                                                            "SHADE", "BONE1", "BONE2", "BONE3", "FACE", "SWORD", "TIP", "TINT", "ROT", "TPOS", "OSC", "BRIDGE", "PULSE", "CHIP", "CXYZ", "MODEL", "MORE" };   /* short; a strip wider than the panel scrolls (level.c gallery_hud_draw) */
+                                                            "SHADE", "BONE1", "BONE2", "BONE3", "FACE", "SWORD", "TIP", "TINT", "ROT", "TPOS", "OSC", "BRIDGE", "PULSE", "HOLO", "READ", "CHIP", "CXYZ", "MODEL", "MORE" };   /* short; a strip wider than the panel scrolls (level.c gallery_hud_draw) */
 #define GUI_DROPDOWN_ROWS 6   /* list rows shown at once; beyond them the list scrolls under a fade ramp */
 
 /* ---- LIGHTS (user 2026-10-22: "a couple lights so the models with bump maps receive the light when turning them, not the camera") ----
@@ -115,13 +115,14 @@ enum { GH_BRIGHT, GH_SIZE, GH_FEATHER, GH_DEPTH, GH_HUE, GH_X, GH_Y, GH_Z, GH_TO
        GH_FACE = GH_SH_END, GH_S_SIZE, GH_S_BRIGHT, GH_S_WIDTH, GH_S_LENGTH, GH_S_FEATHER, GH_T_SIZE, GH_T_BRIGHT, GH_T_FLARE, GH_C_FADE, GH_C_HUE, GH_C_TINT,
        GH_R_ROLL, GH_R_YAW, GH_R_PITCH, GH_P_X, GH_P_Y, GH_P_Z, GH_O_SPEED, GH_O_AMOUNT, GH_O_PULSES, GH_O_DETAIL, GH_O_DEPTH,
        GH_B_DECK, GH_B_ENERGY, GH_B_HUE, GH_B_TINT, GH_B_CE, GH_B_SPEED, GH_B_AMOUNT, GH_B_FLOW, GH_B_PHASE,
+       GH_HL_BASE, GH_HL_GLOW, GH_HL_BAND, GH_HL_BAND_LV, GH_HL_BAND_SP, GH_HL_READ, GH_HL_READ_LV, GH_HL_READ_SP,   /* HOLO: the holo displays' passes (level.c holo_knob) */
        GH_CHIP, GH_CHIP_X = GH_CHIP + GH_X, GH_CHIP_END = GH_CHIP + GALLERY_HALO_BLOCK,   /* the chip's halo block (GH_BRIGHT .. GH_TOP, as the chest's) */
        GALLERY_HALO_SLIDERS = GH_CHIP_END };
 /* HALO, XYZ, INNER, HEAD, HXYZ, HIPS, PXYZ, HAND, HAXYZ, SHADE, BONE1, BONE2, BONE3, FACE, SWORD, TIP, TINT, ROT, TPOS, OSC, BRIDGE, PULSE, CHIP, CXYZ: their
  * first slider (each runs to the next) */
-static const uint8_t gallery_halo_tab_first[25] = { GH_BRIGHT, GH_X, GH_LX, GH_HEAD, GH_H_X, GH_HIPS, GH_HIPS_X, GH_HAND, GH_HAND_X, GH_SH_INT, GH_SH_B0,
+static const uint8_t gallery_halo_tab_first[27] = { GH_BRIGHT, GH_X, GH_LX, GH_HEAD, GH_H_X, GH_HIPS, GH_HIPS_X, GH_HAND, GH_HAND_X, GH_SH_INT, GH_SH_B0,
                                                     GH_SH_B0 + 4, GH_SH_B0 + 8, GH_FACE, GH_S_SIZE, GH_T_SIZE, GH_C_FADE, GH_R_ROLL, GH_P_X, GH_O_SPEED, GH_B_DECK,
-                                                    GH_B_SPEED, GH_CHIP, GH_CHIP_X, GALLERY_HALO_SLIDERS };
+                                                    GH_B_SPEED, GH_HL_BASE, GH_HL_READ, GH_CHIP, GH_CHIP_X, GALLERY_HALO_SLIDERS };
 /* SHADE's bone groups, in slider order (level.c cortana_shade_group maps her 41 nodes onto them) */
 /* SHADE's distance fade (her ask 2026-10-27: 'only shows up when she's up close', and it costs nothing beyond): full within NEAR of the camera, 0 from
  * FAR on (smoothstep between, camera to her chest core); at 0 the per-vertex work and the SOLID pass are skipped. wu. */
@@ -223,6 +224,17 @@ static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
     { "AMOUNT", 0.35f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* its depth (0: no pulse, as CE) */
     { "FLOW", 0.0f, 0.05f, -2.0f, 2.0f, GS_NUMBER },   /* the texture's scroll, widths a second (0: none) */
     { "PHASE", 0.35f, 0.05f, 0.0f, 1.0f, GS_WRAPS },   /* the pulse's offset, in cycles */
+    /* HOLO (her ask 2026-10-30, c10's displays showed a waving band of vertical stripes): the passes of a holo display's shader (shader_transparent_generic, additive: readout x face alpha
+     * + face x band, level.c shader_is_holo). OpenCE multiplies the band and the readout into the face in the stage combiners; the PVR cannot, so the port draws the face (BASE) and may ADD the
+     * band and the readout as layers of their own, unmasked: BAND and READOUT default OFF, the game's too (the added band was the stripes). LEVEL x the layer's brightness, SPEED x its slide. */
+    { "BASE", 1.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },   /* the face (map 1, the glyphs) */
+    { "GLOW", 1.0f, 0.05f, 0.0f, 2.0f, GS_NUMBER },   /* the face's own level (HOLO_SCREEN_GLOW, 1.0: OpenCE's) */
+    { "BAND", 0.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },   /* the sliding stripes layer (u slide, 10 s) */
+    { "BAND LV", 1.0f, 0.1f, 0.0f, 2.0f, GS_NUMBER },
+    { "BAND SPD", 1.0f, 0.1f, -4.0f, 4.0f, GS_NUMBER },   /* x the u slide (0 holds it) */
+    { "READOUT", 0.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },   /* the scrolling readout layer (v slide, 0.25 s) */
+    { "READ LV", 1.0f, 0.1f, 0.0f, 2.0f, GS_NUMBER },
+    { "READ SPD", 1.0f, 0.1f, -4.0f, 4.0f, GS_NUMBER },   /* x the v slide */
     /* CHIP (her ask 2026-10-28): the Cortana data chip (scenery\cortana_chip\cortana_chip) gets the same disc as her chest halo, centred on the chip's own
      * bounds (chip_halo_draw, level.c). Viewer defaults are a starting guess for her to tune; the GAME draws it only when CHIP_HALO_IN_GAME is set (off). */
     { "BRIGHT", 0.40f, 0.05f, 0.0f, 2.0f, GS_NUMBER },   /* the disc's centre level */
@@ -264,7 +276,8 @@ static inline float gallery_halo_step(int id, float v, int dir) {
  *   "R r0 y0 p0 | TP 0.000 0.000 0.000 | O sp0.80 a0.90 pu6 d16 dp1.00"
  *   "B deck1.00 e2.30 h150 t1.00 ce1 | P sp1.20 a0.35 fl0.00 ph0.35"
  *   "CP b0.40 s0.040 f0.60 d0.000 h230 top0 | XYZ 0.000 0.000 0.000"   (the chip's, line 9)   -> the length snprintf reports. */
-#define GALLERY_HALO_LINES 10
+#define GALLERY_HALO_LINES 11
+#define GALLERY_LINE_HOLO 10    /* the holo displays' */
 #define GALLERY_LINE_SWORD 6    /* the sword's first line (Cortana's are 0..5) */
 #define GALLERY_LINE_BRIDGE 8   /* the bridge's */
 #define GALLERY_LINE_CHIP 9     /* the Cortana chip's halo */
@@ -291,6 +304,9 @@ static inline int gallery_halo_readout(const float v[GALLERY_HALO_SLIDERS], int 
     if (line == 8)
         return snprintf(out, cap, "B deck%.2f e%.2f h%.0f t%.2f ce%d | P sp%.2f a%.2f fl%.2f ph%.2f", (double)v[GH_B_DECK], (double)v[GH_B_ENERGY], (double)v[GH_B_HUE],
                         (double)v[GH_B_TINT], v[GH_B_CE] > 0.5f, (double)v[GH_B_SPEED], (double)v[GH_B_AMOUNT], (double)v[GH_B_FLOW], (double)v[GH_B_PHASE]);
+    if (line == GALLERY_LINE_HOLO)
+        return snprintf(out, cap, "HL base%d band%d lv%.2f sp%.2f | read%d lv%.2f sp%.2f | glow%.2f", v[GH_HL_BASE] > 0.5f, v[GH_HL_BAND] > 0.5f, (double)v[GH_HL_BAND_LV], (double)v[GH_HL_BAND_SP],
+                        v[GH_HL_READ] > 0.5f, (double)v[GH_HL_READ_LV], (double)v[GH_HL_READ_SP], (double)v[GH_HL_GLOW]);
     if (line == GALLERY_LINE_CHIP) {   /* the chip's halo: the chest's fields, its XYZ from the chip's bounds centre */
         const float *h = v + GH_CHIP;
         return snprintf(out, cap, "CP b%.2f s%.3f f%.2f d%.3f h%.0f top%d | XYZ %.3f %.3f %.3f", (double)h[GH_BRIGHT], (double)h[GH_SIZE], (double)h[GH_FEATHER],
@@ -423,6 +439,7 @@ typedef struct {
     int has_bridge;                 /* the entry's texture animation reads a device input (the a30 torpedo bridge's energy deck): the BRIDGE tab shows */
     int dev;                        /* the tuning UI (LIGHT, the glow / sword / bridge tabs and their readouts): only the gallery-only image (make gallery) sets it; gallery_ui_reset leaves it on for the host tests, level_gallery sets it from level_gallery_dev */
     int has_sword;                  /* an energy sword is on show (held or the entry itself): the SWORD, TIP and TINT tabs show */
+    int has_holo;                   /* a holo display is on show (its shader names a holo control / panel): the HOLO tab shows */
     int has_chip;                   /* the Cortana data chip is on show (scenery\cortana_chip\cortana_chip): the CHIP and CXYZ tabs show */
 } gallery_ui_t;
 
@@ -449,7 +466,7 @@ static inline int gallery_ui_rows(const gallery_ui_t *u, int tracks, int out[GUI
         case GUI_TAB_LIGHT: out[n++] = GUI_ROW_LIGHTS; out[n++] = GUI_ROW_KEY; out[n++] = GUI_ROW_GLOW; break;
         case GUI_TAB_HALO: case GUI_TAB_HALO_XYZ: case GUI_TAB_INNER: case GUI_TAB_HEAD: case GUI_TAB_HEAD_XYZ: case GUI_TAB_HIPS: case GUI_TAB_HIPS_XYZ:
         case GUI_TAB_HAND: case GUI_TAB_HAND_XYZ: case GUI_TAB_SHADE: case GUI_TAB_BONE1: case GUI_TAB_BONE2: case GUI_TAB_BONE3: case GUI_TAB_FACE: case GUI_TAB_SWORD: case GUI_TAB_TIP:
-        case GUI_TAB_TINT: case GUI_TAB_ROT: case GUI_TAB_TPOS: case GUI_TAB_OSC: case GUI_TAB_BRIDGE: case GUI_TAB_PULSE: case GUI_TAB_CHIP: case GUI_TAB_CHIP_XYZ: {
+        case GUI_TAB_TINT: case GUI_TAB_ROT: case GUI_TAB_TPOS: case GUI_TAB_OSC: case GUI_TAB_BRIDGE: case GUI_TAB_PULSE: case GUI_TAB_HOLO: case GUI_TAB_READ: case GUI_TAB_CHIP: case GUI_TAB_CHIP_XYZ: {
             const int k = u->tab - GUI_TAB_HALO, end = gallery_halo_tab_first[k + 1];
             for (int i = gallery_halo_tab_first[k]; i < end; i++) out[n++] = GUI_ROW_HALO_FIRST + i;
             break;
@@ -474,6 +491,7 @@ static inline int gallery_ui_tabs(const gallery_ui_t *u, int out[GUI_TABS]) {
     for (int t = 0; t < GUI_TABS; t++) {
         if (t == GUI_TAB_MODEL && !u->has_bump && !u->has_detail && u->variants <= 1) continue;
         if (!u->dev && (t == GUI_TAB_LIGHT || (t >= GUI_TAB_HALO && t <= GUI_TAB_CHIP_XYZ))) continue;   /* her ask 2026-10-27: the tuning tabs only in the gallery-only image */
+        if ((t == GUI_TAB_HOLO || t == GUI_TAB_READ) && !u->has_holo) continue;   /* a holo display's passes */
         if ((t == GUI_TAB_CHIP || t == GUI_TAB_CHIP_XYZ) && !u->has_chip) continue;   /* the chip's halo only while the chip is on show */
         if (t >= GUI_TAB_HALO && t <= GUI_TAB_FACE && !u->has_cortana) continue;   /* Cortana's sliders only while she is on show */
         if (t >= GUI_TAB_SWORD && t <= GUI_TAB_OSC && !u->has_sword) continue;   /* the sword's only while one is on show (held or as the entry) */

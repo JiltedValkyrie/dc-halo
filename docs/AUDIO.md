@@ -625,13 +625,12 @@ Not in an image, not booted, not heard.
    sound cannot ship silently. The scenario's own `references` block (every tag the scenario names, the units among them) reaches 711
    class 19 tags through the unit's dialogue variants: that is the actor-variant to unit to `udlg` link, not a use.
 3. **What is exported** (`aivox_plan.json`, a LEAN plan; only vocalizations the port can raise): idle 0/1, pain 6/7/8, scream 10/11 and
-   hurt-by-grenade 39, death 14/15/18/19, new enemy 108, recent-combat enemy 109, old enemy 110. Versions per sound: the shortest 1 or
+   hurt-by-grenade 39, death 14/15/18/19, friend died 96 and friend killed by player 101 (optional, see "Friend died" below), new enemy 108, recent-combat enemy 109, old enemy 110. Versions per sound: the shortest 1 or
    2 (pain minor, death violent, 108, 110: 2). `resolve_slot()` bakes `dialogue_vocalization_lookup`
    (`units/dialogue_definitions.c:830`, embedded as `LOOKUP`, a test compares it with the OpenCE file) so the runtime never walks the
    table; a voice that lacks pain major plays pain minor, and the self references (93, 94, 95, 108, 109) end the walk instead of
    looping as the OpenCE `do/while` would. Not exported, because nothing can raise them yet: 111 unexpected enemy (needs the surprise
-   distance, shooting and flank state of an actor's panic block), 115 grenade throw, 178 berserk, 179 melee, 182 leap, 96/101 friend
-   died, 9/16/17 (falling, burning), flee, search, post combat. The marines' sargeant (100) and `sarge2` (101) are scripted variants
+   distance, shooting and flank state of an actor's panic block), 115 grenade throw, 178 berserk, 179 melee, 182 leap, 9/16/17 (falling, burning), flee, search, post combat. The marines' sargeant (100) and `sarge2` (101) are scripted variants
    (`unit_dialogue_determine_variant` :402 skips variants of 100 and up).
 4. **Voices.** actor variant (`actv` in the scenario's actor palette) to `bipd` to its `dialogue_variants` to `udlg`
    (`unit_find_dialogue_variant` :1120). a10: grunt, elite, crewman and four marine voices (aussie, bisenti, fitzgerald, mendoza; the
@@ -729,7 +728,7 @@ sound from repeating.
 * **Attached projectile scream**: OpenCE screams while the actor flees from it (`action_flee.c:707`), the port has no flee, so it
   screams every tick it is attached; the speech rules drop the repeats.
 * **Not ported**: `ai_handle_unit_effect` (the death scream that alerts neighbours), replies and conversations between units
-  (`ai_communication_notify`), friend-died and killed-by-player lines (96, 101), `ai_dialogue_triggers` (the script op is not
+  (`ai_communication_notify`), the other 24 death rows (killed by sentinel / flood / covenant ..., vocalizations 49-75, 97-105), `ai_dialogue_triggers` (the script op is not
   compiled), the sargeant and `sarge2` voices, permutation gain (`sfx_play` takes none; the a10 vocal permutations are 1.0), and every
   usage other than the three sighted ones. Idle chatter runs for every non-braindead actor in the 32 nearest the player, as
   `actor_communication_update` does for every active actor.
@@ -1312,5 +1311,43 @@ OpenCE source of the inputs: `objects/objects.c` :2362 `object_export_function_v
 ## Squad lines at their speaker; per-permutation gain (2026-10-30, coded, baked, not booted)
 
 - **Conversation lines** (`ai_conversation`, OpenCE `ai/ai_communication.c` ~5360-5445, `units/unit_dialogue.c:1032`): the compiled `dialogue` event now carries `aux = 0x10000 | conversation << 8 | participant`. `level.c campaign_voice_poll` resolves the participant (an encounter of `ai.bin`) to the nearest living unit of it, plays the line with `dialogue_play_at` from that unit's head with the class `scripted_dialog_other` distances (3 wu to 20 wu, `sound_classes.c`), feeds the camera to `dialogue_spatial_update` every frame, and cuts the line when the unit dies or is gone ("unit died, aborting", :5150). A line with no participant, a disembodied voice or no resident unit plays as before (centred). Not done: the wait for nearby listeners (`wait_until_everyone_nearby`), `trigger_distance`, the run to the player, and pain/death speech pre-empting the line.
-- **Permutation gain** (`sound_manager.c :2332-2392`): `sfx_index.bin` is DCSX version 3: after the block table a gain table `{entry u32, gain x1000 u16, pad u16}` for the entries whose manifest gain is not 1 (a10: 22 of 1346). `sfx_play_entry` multiplies the volume by it. The class live-count / gap table (4 per definition, preemption time) is NOT done: it needs the snd! class byte per entry in the index.
+- **Permutation gain** (`sound_manager.c :2332-2392`): `sfx_index.bin` is DCSX version 3: after the block table a gain table `{entry u32, gain x1000 u16, pad u16}` for the entries whose manifest gain is not 1 (a10 after the gain-modifier fix: 452 of 1346). `sfx_play_entry` multiplies the volume by it. The class live-count / gap table is done (class byte in the entry flags bits 8-15, see "Audio parity pass 2").
 - **Music fades** (lsnd `fade in duration` / `fade out duration`; a10's gameplay music has fade outs of 8 s) are NOT done. Design: pack the fades into `loop_t.reserved` bits 4 to 15 in half seconds (the loader's mask must accept them), read from the lsnd tracks (offsets 8 and 12 of the track block) by `build_dialogue.py`, ramp `channel.fade` in `dialogue_poll` and delay the stop until the ramp ends. It needs the audio manifest to carry the fades, so the audio steps run again.
+
+## Audio parity pass 2 (2026-10-30, coded, baked, not booted)
+
+- **The gain discrepancy (525 vs 22) is fixed.** The converter kept only the permutation `gain` (23 of 6139 manifest rows are not 1) and dropped the snd!'s `gain modifier` (halotags `random gain modifier`, sound_definitions.h `gain_modifier`: 0.85 on 995 of a10's 1468 sounds, 0.5 on 104). OpenCE plays a permutation at `permutation gain x gain modifier` (sound_manager.c :2332-2392); `tools/assets/sfx_areas.py` now multiplies both into the sfx gain table (a10: 452 of 1346 entries; dialogue already applied the modifier in `build_dialogue.py`). Loop entries are not in the table.
+- **Class limits** (sound_classes.c): the entry flags bits 8 to 15 carry the snd! sound class; `sfx.c class_admit` holds at most `maximum per definition` (4 for most classes, 6 projectile impacts) live instances of one definition and lets a newer one take the oldest only after the class's `preemption_time` (60 ms to 1 s). `sfx_play_entry` also ducks every non-dialogue class by `dialogue_duck_factor` while a dialogue class plays (sound_manager.c :3429-3445). The live instances sit in one static pool of 96 records (12 B each, 1.1 KB, no heap; a per-tag ring would have cost 40 B x 691 tags = 27.6 KB heap on c40). Not done: `maximum per object`.
+- **Music fades**: the lsnd's `fade in duration` and `fade out duration` are packed into `loop_t.reserved` (half seconds, bits 10-15 and 4-9), read from the source lsnd tags by `build_dialogue.py` (and written to the manifest by `convert_audio.py` on its next run); a start fades in, a stop fades out and then plays its tail. a10_01 and a10_06 fade out over 8 s. The alternate swap is still a cut.
+- **`stops_music`** (lsnd flag bit 2, game_sound.c:758): `reserved` bit 3; starting such a loop (a50 1, b40 2, c40 1, d20 3, d40 5) stops the other scripted music first (with its fade). `sound_looping_set_scale` is used by no script.
+- **Underwater**: the camera entering or leaving water plays the matg `enter_water` / `exit_water` one-shot (sound_manager.c :3840-3905). The muffle is a DirectSound filter, not a volume, so nothing else is done.
+- **Checkpoint sound** plays at full volume; its level is the sound's own gain.
+
+### Friend died (vocalizations 96 and 101), 2026-10-30, coded, baked, not booted
+
+OpenCE: `ai_handle_death` (ai/ai.c :940) raises `ai_communication_event(_ai_communication_death, unit, killer, hostility, damage)`. Two rows of `global_dialogue_table` (ai_communication.c :1131-1137) have the protagonist type FRIEND, so a witness speaks, not the dead unit: 96 (any hostility) and 101 (hostility enemy and cause race player, i.e. the player killed it). The witness is `ai_communication_find_global_actor_to_talk` (:2379, maximum distance 10 wu, mode friend = not an enemy of the dead unit's team, near-player rating 0 refuses, weight 10 + 5 x rating, the unit must be able to speak the line, the dead unit itself never), then the same possibility loop as the sighted lines (team clocks, repeat, scripted-dialogue gate, weight x rating) with the 0.8 s `communication_play_delays` for the friend protagonist. Port: `src/aivox.c run_friend_died` + `choose_line`, queued from `level.c voice_event` with the killer (`death_source`) and hostility.
+
+Departures: (1) OpenCE requires the witness to know the dead unit through its props; the port has no prop memory, so it is a distance test (10 wu from the dead unit or its killer). (2) Only the hostilities none, self, friend, enemy exist (the allegiance-betrayal rewrite to "traitor" is not ported, `ai_communication_event` :5900-6010). (3) The usage `groups` (close friends / area friends) are not tracked. (4) The witness is picked once for the first row that passes, by the 96 line (OpenCE finds the friend once per event, :6420), so a friend without 101 can win and row 101 is then silent for that death. (5) The other 24 death rows (49-75: the dying unit's own remarks by killer race and damage; 97-105) and `ai_handle_unit_effect` (the death scream that alerts neighbours: AI perception, with docs/plans/PERCEPTION.md) are not ported.
+
+**AICA budget (hardware limit, every PLAY_MODE) and the rule "existing sounds must not get worse".** 96 and 101 are `optional_slots` in `aivox_plan.json`: one shortest clip each. (1) Under the vocal bank cap (`bank_cap_kb` 416, a30 500) the export drops 96 first, then 101, from the largest voice of an over-cap BSP, one voice per step (a voice is one block shared by every BSP that loads it); a BSP still over with none left fails the export. (2) The sfx step fits the sound-effect quality ladder (22 steps of `tools/audio/sfx_tiers.json`) into 1728 KB per BSP minus margin after the vocals, so the lines can cost effect quality. Measured per map by baking the vocals without 96/101 and with them and comparing the steps that fit (`sfx_areas.py`, read as a plan; the greedy fit is not monotonic, so the sets are compared, not only the count):
+
+| map | steps fit without the lines | steps fit with them | what the lines changed | decision |
+|---|---|---|---|---|
+| a10 | 22 | 22 | nothing | lines on |
+| a50 | 22 | 22 | nothing | lines on |
+| c20 | 22 | 22 | nothing | lines on |
+| d20 | 22 | 22 | nothing | lines on |
+| d40 | 21 | 21 | nothing | lines on |
+| a30 | 12 | 14 | loses weapon fire (class A rate) for three smaller steps | lines OFF |
+| b30 | 21 | 20 | loses first person damage (S) | lines OFF |
+| b40 | 13 | 14 | loses weapon ready (A) for two smaller steps | lines OFF |
+| c10 | 19 | 16 | loses projectile impact, slow particle impacts (A), projectile detonation (S) | lines OFF |
+| c40 | 15 | 12 | loses first person damage, weapon charge, weapon idle (A), projectile detonation (S) for weapon ready (A) | lines OFF |
+
+"OFF" is `maps.<name>.exclude_slots` in `aivox_plan.json`; those maps were re-baked (aivox, then the sfx step) and fit exactly the steps of the "without" column. Where the lines stay on, the resident vocal clips per BSP grow by the figures in this table (KB, worst BSP before to after): a10 a10d 311 to 365; a50 a50_hangar 366 to 414 (cap 416); c20 c20_1 26 to 32; d20 d20_exterior 185 to 209; d40 d40e 187 to 217. Giving the budget to the lines on another map later means removing its `exclude_slots` and checking the same two columns.
+
+### Machine effect sounds are pinned in the quality plan (2026-10-30)
+
+The machines' and controls' effect sounds (`campaign/devfx.bin`) and the five HUD warning sounds are loaded at every campaign level load (`level.c`: `device_fx_tags` / `hud_game_sound_tags`, `sfx_play` plays resident clips only), but the sound-effect quality plan used to leave the device sounds to the 96 KB margin. b40's doors were silent when the AICA budget was spent before those loads. `sfx_areas.py resident_sound_tags` now counts the device tags (`device_sound_tags`) and the HUD tags as pinned; the margin is kept. A device tag keeps its first `DEVICE_SOUND_PERMS` (2) permutations resident (`level.c` `preload_sound_n`, the planner counts the same): the lifts of c10 and c40 have 8 or 9 permutations of 21-31 KB, 645 KB for c40 all in, which could not fit at any step. Departure (hardware: AICA RAM): a lift plays one of 2 sounds instead of one of 8 or 9.
+
+Steps that fit, before (the lines-off table above) and after the pinning: a10 22 / 22, c20 22 / 22, a50 22 / 21, d20 22 / 21, b30 21 / 19, d40 21 / 18, c10 19 / 11, a30 12 / 9, b40 13 / 9, c40 15 / 9 (of 22). The planner now counts what the engine really loads, so the lost steps were never free: the old plan was over budget at run time by the device sounds (5 KB a30, 105 a50, 42 b30, 52 b40, 95 c10, 229 c40, 94 d20, 81 d40 at 2 permutations).
