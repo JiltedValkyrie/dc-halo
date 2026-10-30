@@ -179,6 +179,37 @@ static void test_blast(void) {
     CHECK(game.actors[pilot].health < hp || game.actors[pilot].shield < sp, "with children-take-area-damage the rider takes it");
 }
 
+/* damage.c :1588-1630: a hull with no body vitality (Warthog, Scorpion, turret) still stops the shot and passes its rider damage fraction to a player aboard (his shield not bypassed) */
+static int shooter(void) { return gameplay_spawn(&game, 10, 1, 400, GP_ELITE, GP_COVENANT, (const float[3]){ -1.0f, 0.0f, 0.0f }, 0.0f); }   /* a covenant shot from behind the eye: not the player, whose own shots skip his vehicle */
+static void test_hull_passthrough(void) {
+    gameplay_shot_t shot;
+    const float eye[3] = { 0.0f, 0.0f, 0.5f }, ahead[3] = { 1.0f, 0.0f, 0.0f };
+    reset(0x28u, 1);
+    pilot = -1; game.player_pos[0] = 100.0f; game.player_pos[1] = 100.0f; game.player_pos[2] = 0.0f;   /* the player is aboard (a flag), not at the muzzle */                                              /* nobody AI drives it */
+    info.faction = GP_PLAYER_FACTION; info.max_body = 0.0f; info.child_fraction = 0.18f; info.player_aboard = 1; info.driver = -1;
+    const float shield0 = game.player.shield, health0 = game.player.health;
+    gameplay_hitscan_def(&game, (unsigned)hitscan_def, eye, ahead, shooter(), &world, &shot);
+    CHECK(shot.hit_world && fabsf(shot.point[0] - 4.0f) < 0.05f, "the hull of a vehicle with no body vitality stops the shot (x %.2f)", shot.point[0]);
+    CHECK(damage_calls == 0, "and takes no body damage (maximum 0)");
+    CHECK(game.player.shield < shield0 || game.player.health < health0, "the player aboard takes the rider fraction (shield %.2f -> %.2f)", shield0, game.player.shield);
+    { const wpn_projectile_def_t *pd = weapon_projectile((unsigned)hitscan_def); for (unsigned sl = 0; sl < 4; sl++) { const wpn_damage_def_t *dd = wpn_projectile_damage(pd, sl); if (dd) printf("  hitscan slot %u: passthrough penalty %.2f\n", sl, dd->vehicle_passthrough_penalty); } }
+    const float taken = (shield0 - game.player.shield) + (health0 - game.player.health);
+    const wpn_projectile_def_t *d = weapon_projectile((unsigned)hitscan_def);
+    CHECK(taken > 0.0f && taken <= d->impact_hi * 0.18f * 3.0f, "about 0.18 of the shot, not all of it (%.3f percent)", taken);
+    reset(0x28u, 1);
+    pilot = -1; game.player_pos[0] = 100.0f; game.player_pos[1] = 100.0f; game.player_pos[2] = 0.0f;   /* the player is aboard (a flag), not at the muzzle */
+    info.faction = GP_PLAYER_FACTION; info.max_body = 0.0f; info.child_fraction = 0.18f; info.player_aboard = 0;
+    const float s1 = game.player.shield;
+    gameplay_hitscan_def(&game, (unsigned)hitscan_def, eye, ahead, shooter(), &world, &shot);
+    CHECK(shot.hit_world && game.player.shield == s1, "nobody aboard: the hull absorbs it and nobody is hurt");
+    reset(0x28u, 1);
+    pilot = -1; game.player_pos[0] = 100.0f; game.player_pos[1] = 100.0f; game.player_pos[2] = 0.0f;   /* the player is aboard (a flag), not at the muzzle */
+    info.faction = GP_PLAYER_FACTION; info.max_body = 0.0f; info.child_fraction = 0.0f; info.player_aboard = 1;
+    const float s2 = game.player.shield;
+    gameplay_hitscan_def(&game, (unsigned)hitscan_def, eye, ahead, shooter(), &world, &shot);
+    CHECK(game.player.shield == s2, "a rider fraction of 0 passes nothing");
+}
+
 /* 53 VF1: the events of the death test */
 static int death_events;
 static float death_pos[3], death_to[3];
@@ -267,6 +298,7 @@ int main(int argc, char **argv) {
     gameplay_set_vehicle_ops(&ops);
     test_shots();
     test_blast();
+    test_hull_passthrough();
     test_death_blast();
     gameplay_set_vehicle_ops(NULL);
     printf("%d checks, %d failures\n", checks, failures);

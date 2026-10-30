@@ -21,20 +21,22 @@
 #include <sh4zam/shz_sh4zam.h>
 
 #include "menu.h"   /* INPUT_* */
+#include "jet_glow.h"   /* JET_GLOW_KNOBS: the JET GLOW rows below (GH_JG_ON .. GH_JG_SIZE) are read in this order */
 
 enum {
     GUI_ROW_ANIM, GUI_ROW_PLAY, GUI_ROW_RESET,
     GUI_ROW_STEP, GUI_ROW_SPEED, GUI_ROW_STICKS, GUI_ROW_BACKDROP, GUI_ROW_LIGHTS, GUI_ROW_KEY, GUI_ROW_FLOOR, GUI_ROW_BUMP, GUI_ROW_DETAIL, GUI_ROW_COLOUR,
     GUI_ROW_MUSIC, GUI_ROW_CAMERA, GUI_ROW_HELP,
     GUI_ROW_MODELS, GUI_ROW_GLOW,
-    GUI_ROW_HALO_FIRST, GUI_ROW_HALO_LAST = GUI_ROW_HALO_FIRST + 136, GUI_ROWS   /* the glow sliders (Cortana's, the sword's, the chip's), one row each (gallery_halo_sliders) */
+    GUI_ROW_HALO_FIRST, GUI_ROW_HALO_LAST = GUI_ROW_HALO_FIRST + 152, GUI_ROWS   /* the glow sliders (Cortana's, the sword's, the chip's), one row each (gallery_halo_sliders) */
 };
 enum { GUI_TAB_PLAY, GUI_TAB_VIEW, GUI_TAB_LIGHT, GUI_TAB_HALO, GUI_TAB_HALO_XYZ, GUI_TAB_INNER, GUI_TAB_HEAD, GUI_TAB_HEAD_XYZ, GUI_TAB_HIPS, GUI_TAB_HIPS_XYZ,
-       GUI_TAB_HAND, GUI_TAB_HAND_XYZ, GUI_TAB_SHADE, GUI_TAB_BONE1, GUI_TAB_BONE2, GUI_TAB_BONE3, GUI_TAB_FACE, GUI_TAB_SWORD, GUI_TAB_TIP, GUI_TAB_TINT, GUI_TAB_ROT, GUI_TAB_TPOS, GUI_TAB_OSC, GUI_TAB_BRIDGE, GUI_TAB_PULSE, GUI_TAB_HOLO, GUI_TAB_READ, GUI_TAB_LAMPS, GUI_TAB_CARHD, GUI_TAB_CARHD2, GUI_TAB_CARHD3, GUI_TAB_CARTL, GUI_TAB_CARTL2, GUI_TAB_CARTL3,
+       GUI_TAB_HAND, GUI_TAB_HAND_XYZ, GUI_TAB_SHADE, GUI_TAB_BONE1, GUI_TAB_BONE2, GUI_TAB_BONE3, GUI_TAB_FACE, GUI_TAB_SWORD, GUI_TAB_TIP, GUI_TAB_TINT, GUI_TAB_ROT, GUI_TAB_TPOS, GUI_TAB_OSC, GUI_TAB_BRIDGE, GUI_TAB_PULSE, GUI_TAB_HOLO, GUI_TAB_READ, GUI_TAB_LAMPS, GUI_TAB_CARHD, GUI_TAB_CARHD2, GUI_TAB_CARHD3, GUI_TAB_CARTL, GUI_TAB_CARTL2, GUI_TAB_CARTL3, GUI_TAB_JETS,
+       GUI_TAB_JG_GLOW, GUI_TAB_JG_SHAPE, GUI_TAB_JG_LOOK,   /* the JET GLOW knobs in three tabs (each 4 to 5 sliders) */
        GUI_TAB_CHIP, GUI_TAB_CHIP_XYZ, GUI_TAB_MODEL,
        GUI_TAB_MORE, GUI_TABS };
 static const char *const gallery_ui_tab_names[GUI_TABS] = { "PLAY", "VIEW", "LIGHT", "HALO", "XYZ", "INNER", "HEAD", "HXYZ", "HIPS", "PXYZ", "HAND", "HAXYZ",
-                                                            "SHADE", "BONE1", "BONE2", "BONE3", "FACE", "SWORD", "TIP", "TINT", "ROT", "TPOS", "OSC", "BRIDGE", "PULSE", "HOLO", "READ", "LAMPS", "HEADLT", "HDCOL", "HDFADE", "TAILLT", "TLCOL", "TLSHP", "CHIP", "CXYZ", "MODEL", "MORE" };   /* short; a strip wider than the panel scrolls (level.c gallery_hud_draw) */
+                                                            "SHADE", "BONE1", "BONE2", "BONE3", "FACE", "SWORD", "TIP", "TINT", "ROT", "TPOS", "OSC", "BRIDGE", "PULSE", "HOLO", "READ", "LAMPS", "HEADLT", "HDCOL", "HDFADE", "TAILLT", "TLCOL", "TLSHP", "JETS", "JGLOW", "JGSHAP", "JGLOOK", "CHIP", "CXYZ", "MODEL", "MORE" };   /* short; a strip wider than the panel scrolls (level.c gallery_hud_draw) */
 #define GUI_DROPDOWN_ROWS 6   /* list rows shown at once; beyond them the list scrolls under a fade ramp */
 
 /* ---- LIGHTS (user 2026-10-22: "a couple lights so the models with bump maps receive the light when turning them, not the camera") ----
@@ -119,14 +121,20 @@ enum { GH_BRIGHT, GH_SIZE, GH_FEATHER, GH_DEPTH, GH_HUE, GH_X, GH_Y, GH_Z, GH_TO
        GH_LP_FLARE_SIZE, GH_LP_FLARE_LV, GH_LP_CAR_SIZE, GH_LP_CAR_LV, GH_LP_HALO_LV,
        /* HEADLT / TAILLT (her ask 2026-10-30: the Warthog halos): the head and tail light halos each on their own (level.c vlight_*; CAR SIZE / CAR LV stay the master multipliers) */
        GH_VH_ON, GH_VH_MODE, GH_VH_SIZE, GH_VH_LV, GH_VH_ALPHA, GH_VH_FEATHER, GH_VH_R, GH_VH_G, GH_VH_B, GH_VH_NEAR, GH_VH_FAR, GH_VH_RIM, GH_VH_SPOT, GH_VH_SPOT_LV,
-       GH_VT_ON, GH_VT_SIZE, GH_VT_LV, GH_VT_ALPHA, GH_VT_FEATHER, GH_VT_R, GH_VT_G, GH_VT_B, GH_VT_NEAR, GH_VT_FAR, GH_VT_RIM,   /* LAMPS: x the game's lens flares, vehicle light halos, placement halos (level.c lamp_knob) */   /* HOLO: the holo displays' passes (level.c holo_knob) */
-       GH_CHIP, GH_CHIP_X = GH_CHIP + GH_X, GH_CHIP_END = GH_CHIP + GALLERY_HALO_BLOCK,   /* the chip's halo block (GH_BRIGHT .. GH_TOP, as the chest's) */
+       GH_VT_ON, GH_VT_SIZE, GH_VT_LV, GH_VT_ALPHA, GH_VT_FEATHER, GH_VT_R, GH_VT_G, GH_VT_B, GH_VT_NEAR, GH_VT_FAR, GH_VT_RIM,
+       GH_PJ_SOFT, GH_PJ_ALPHA, GH_PJ_VOL,   /* JETS (her ask 2026-10-30, the Pelican jets): the facing fade strength and the colour scale of the additive parts that fade when parallel (level.c facing_fade_vertices) */   /* LAMPS: x the game's lens flares, vehicle light halos, placement halos (level.c lamp_knob) */   /* HOLO: the holo displays' passes (level.c holo_knob) */
+       /* JET GLOW (docs/plans/JET_GLOW.md; src/jet_glow.h, the order jet_glow_from_knobs reads): the procedural plume (the new look; VOLUMES above is the old one) */
+       GH_JG_ON, GH_JG_OPAC, GH_JG_CORE, GH_JG_SIZE, GH_JG_LEN,   /* JG GLOW tab */
+       GH_JG_SOFTNESS, GH_JG_TR, GH_JG_TG, GH_JG_TB,   /* JG SHAPE tab */
+       GH_JG_KEYG, GH_JG_KEYGAMMA, GH_JG_STREAK, GH_JG_SPEED,   /* JG LOOK tab (the 13 knobs: GH_JG_ON + JET_GLOW_KNOBS is the next slot) */
+       GH_CHIP,GH_CHIP_X = GH_CHIP + GH_X, GH_CHIP_END = GH_CHIP + GALLERY_HALO_BLOCK,   /* the chip's halo block (GH_BRIGHT .. GH_TOP, as the chest's) */
        GALLERY_HALO_SLIDERS = GH_CHIP_END };
 /* HALO, XYZ, INNER, HEAD, HXYZ, HIPS, PXYZ, HAND, HAXYZ, SHADE, BONE1, BONE2, BONE3, FACE, SWORD, TIP, TINT, ROT, TPOS, OSC, BRIDGE, PULSE, CHIP, CXYZ: their
  * first slider (each runs to the next) */
-static const uint8_t gallery_halo_tab_first[34] = { GH_BRIGHT, GH_X, GH_LX, GH_HEAD, GH_H_X, GH_HIPS, GH_HIPS_X, GH_HAND, GH_HAND_X, GH_SH_INT, GH_SH_B0,
+static const uint8_t gallery_halo_tab_first[38] = { GH_BRIGHT, GH_X, GH_LX, GH_HEAD, GH_H_X, GH_HIPS, GH_HIPS_X, GH_HAND, GH_HAND_X, GH_SH_INT, GH_SH_B0,
                                                     GH_SH_B0 + 4, GH_SH_B0 + 8, GH_FACE, GH_S_SIZE, GH_T_SIZE, GH_C_FADE, GH_R_ROLL, GH_P_X, GH_O_SPEED, GH_B_DECK,
-                                                    GH_B_SPEED, GH_HL_BASE, GH_HL_READ, GH_LP_FLARE_SIZE, GH_VH_ON, GH_VH_FEATHER, GH_VH_FAR, GH_VT_ON, GH_VT_R, GH_VT_RIM, GH_CHIP, GH_CHIP_X, GALLERY_HALO_SLIDERS };
+                                                    GH_B_SPEED, GH_HL_BASE, GH_HL_READ, GH_LP_FLARE_SIZE, GH_VH_ON, GH_VH_FEATHER, GH_VH_FAR, GH_VT_ON, GH_VT_R, GH_VT_RIM, GH_PJ_SOFT,
+                                                    GH_JG_ON, GH_JG_SOFTNESS, GH_JG_KEYG, GH_CHIP, GH_CHIP_X, GALLERY_HALO_SLIDERS };
 /* SHADE's bone groups, in slider order (level.c cortana_shade_group maps her 41 nodes onto them) */
 /* SHADE's distance fade (her ask 2026-10-27: 'only shows up when she's up close', and it costs nothing beyond): full within NEAR of the camera, 0 from
  * FAR on (smoothstep between, camera to her chest core); at 0 the per-vertex work and the SOLID pass are skipped. wu. */
@@ -272,6 +280,27 @@ static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
     { "FADE NEAR", 4.5f, 0.5f, 0.0f, 100.0f, GS_NUMBER },
     { "FADE FAR", 50.0f, 1.0f, 0.5f, 120.0f, GS_NUMBER },
     { "SHAPE", 6.0f, 1.0f, 3.0f, 12.0f, GS_NUMBER },
+    /* JETS (her ask 2026-10-30): SOFT 1 = OpenCE's fade when parallel (|N.V|), 0 off (the old solid planks), 2 a tighter core; ALPHA x the colour */
+    { "SOFT", 1.0f, 0.1f, 0.0f, 3.0f, GS_NUMBER },
+    { "ALPHA", 1.0f, 0.05f, 0.0f, 3.0f, GS_NUMBER },
+    { "VOLUMES", 0.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },   /* FADE MODE: 0 JETS ONLY (the Pelican / fighterbomber jets), 1 ALL VOLUMES (+ the light cones, teleport rings, beams, holo volumes, spotlights); her "show me first" 2026-10-30 */
+    /* JET GLOW (her go 2026-10-30; the look is parity's signed-off Xbox reading, docs/plans/JET_GLOW.md): the defaults are jet_glow_defaults (src/jet_glow.c). Written in the order jet_glow_from_knobs reads. */
+    /* JG GLOW tab: the glow on or off, its level, core and size */
+    { "GLOW", 1.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },   /* ON / OFF: the procedural plume (the old VOLUMES look is the fade path above) */
+    { "OPACITY", 0.85f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* the glow's alpha, 0 to 1 */
+    { "CORE", 0.6f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* how far the centre goes white (0 = the edge colour only) */
+    { "SIZE", 1.0f, 0.05f, 0.25f, 4.0f, GS_NUMBER },   /* the plume's radius, x */
+    { "LENGTH", 1.0f, 0.05f, 0.25f, 4.0f, GS_NUMBER },   /* the plume's length, x */
+    /* JG SHAPE tab: the falloff and the tint */
+    { "SOFTNESS", 1.6f, 0.1f, 0.5f, 4.0f, GS_NUMBER },   /* the falloff along the plume (higher = softer far end) */
+    { "TINT R", 1.0f, 0.05f, 0.0f, 2.0f, GS_NUMBER },   /* colour multiplier, red */
+    { "TINT G", 1.0f, 0.05f, 0.0f, 2.0f, GS_NUMBER },   /* colour multiplier, green */
+    { "TINT B", 1.0f, 0.05f, 0.0f, 2.0f, GS_NUMBER },   /* colour multiplier, blue */
+    /* JG LOOK tab: the key colour, the streak and the shimmer */
+    { "KEY GAIN", 1.0f, 0.05f, 0.25f, 4.0f, GS_NUMBER },   /* pushes the key level up (above 1) or crushes it down (below 1) */
+    { "KEY GAMMA", 1.0f, 0.05f, 0.5f, 3.0f, GS_NUMBER },   /* above 1 crushes the mids dark, below 1 lifts them */
+    { "STREAK", 0.0f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* faint vertical streak across the plume (0 = off) */
+    { "SHIMMER", 1.0f, 0.1f, 0.0f, 4.0f, GS_NUMBER },   /* the shimmer clock, x (0 holds still) */
     /* CHIP (her ask 2026-10-28): the Cortana data chip (scenery\cortana_chip\cortana_chip) gets the same disc as her chest halo, centred on the chip's own
      * bounds (chip_halo_draw, level.c). Viewer defaults are a starting guess for her to tune; the GAME draws it only when CHIP_HALO_IN_GAME is set (off). */
     { "BRIGHT", 0.40f, 0.05f, 0.0f, 2.0f, GS_NUMBER },   /* the disc's centre level */
@@ -285,6 +314,7 @@ static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
     { "DRAW", 0.0f, 1.0f, 0.0f, 1.0f, GS_ON_OFF },   /* 0 DEPTH TEST (the default), 1 ON TOP */
 };
 _Static_assert(GUI_ROW_HALO_LAST - GUI_ROW_HALO_FIRST + 1 == GALLERY_HALO_SLIDERS, "one row a slider");
+_Static_assert(GH_CHIP - GH_JG_ON == JET_GLOW_KNOBS, "the JET GLOW rows are the knobs jet_glow_from_knobs reads");
 static inline void gallery_halo_defaults(float v[GALLERY_HALO_SLIDERS]) {
     for (int i = 0; i < GALLERY_HALO_SLIDERS; i++) v[i] = gallery_halo_sliders[i].def;
 }
@@ -313,7 +343,11 @@ static inline float gallery_halo_step(int id, float v, int dir) {
  *   "R r0 y0 p0 | TP 0.000 0.000 0.000 | O sp0.80 a0.90 pu6 d16 dp1.00"
  *   "B deck1.00 e2.30 h150 t1.00 ce1 | P sp1.20 a0.35 fl0.00 ph0.35"
  *   "CP b0.40 s0.040 f0.60 d0.000 h230 top0 | XYZ 0.000 0.000 0.000"   (the chip's, line 9)   -> the length snprintf reports. */
-#define GALLERY_HALO_LINES 14
+#define GALLERY_HALO_LINES 18
+#define GALLERY_LINE_JETS 14   /* the jets facing fade */
+#define GALLERY_LINE_JG_GLOW 15   /* JET GLOW's GLOW tab: on, opacity, core, size, length */
+#define GALLERY_LINE_JG_SHAPE 16  /* its SHAPE tab: softness, tint */
+#define GALLERY_LINE_JG_LOOK 17   /* its LOOK tab: key gain, gamma, streak, shimmer */
 #define GALLERY_LINE_CAR_HEAD 12   /* the headlight halos */
 #define GALLERY_LINE_CAR_TAIL 13   /* the tail light halos */
 #define GALLERY_LINE_LAMPS 11   /* the lamps' multipliers */
@@ -347,6 +381,15 @@ static inline int gallery_halo_readout(const float v[GALLERY_HALO_SLIDERS], int 
     if (line == GALLERY_LINE_LAMPS)
         return snprintf(out, cap, "LP flare s%.2f l%.2f | car s%.2f l%.2f | halo l%.2f", (double)v[GH_LP_FLARE_SIZE], (double)v[GH_LP_FLARE_LV], (double)v[GH_LP_CAR_SIZE],
                         (double)v[GH_LP_CAR_LV], (double)v[GH_LP_HALO_LV]);
+    if (line == GALLERY_LINE_JETS)
+        return snprintf(out, cap, "JT soft%.2f a%.2f | fade mode %s", (double)v[GH_PJ_SOFT], (double)v[GH_PJ_ALPHA], v[GH_PJ_VOL] > 0.5f ? "ALL VOLUMES" : "JETS ONLY");
+    if (line == GALLERY_LINE_JG_GLOW)
+        return snprintf(out, cap, "JG glow %s o%.2f c%.2f s%.2f L%.2f", v[GH_JG_ON] > 0.5f ? "on" : "off", (double)v[GH_JG_OPAC], (double)v[GH_JG_CORE],
+                        (double)v[GH_JG_SIZE], (double)v[GH_JG_LEN]);
+    if (line == GALLERY_LINE_JG_SHAPE)
+        return snprintf(out, cap, "JG shape soft%.2f tint %.2f,%.2f,%.2f", (double)v[GH_JG_SOFTNESS], (double)v[GH_JG_TR], (double)v[GH_JG_TG], (double)v[GH_JG_TB]);
+    if (line == GALLERY_LINE_JG_LOOK)
+        return snprintf(out, cap, "JG look k%.2f g%.2f st%.2f sp%.2f", (double)v[GH_JG_KEYG], (double)v[GH_JG_KEYGAMMA], (double)v[GH_JG_STREAK], (double)v[GH_JG_SPEED]);
     if (line == GALLERY_LINE_CAR_HEAD)
         return snprintf(out, cap, "HD on%d v%.0f s%.2f l%.2f a%.2f f%.2f rgb%.2f,%.2f,%.2f fd%.1f-%.1f sh%.0f | spot%d l%.2f", v[GH_VH_ON] > 0.5f, (double)v[GH_VH_MODE],
                         (double)v[GH_VH_SIZE], (double)v[GH_VH_LV], (double)v[GH_VH_ALPHA], (double)v[GH_VH_FEATHER], (double)v[GH_VH_R], (double)v[GH_VH_G], (double)v[GH_VH_B],
@@ -489,6 +532,7 @@ typedef struct {
     int has_bridge;                 /* the entry's texture animation reads a device input (the a30 torpedo bridge's energy deck): the BRIDGE tab shows */
     int dev;                        /* the tuning UI (LIGHT, the glow / sword / bridge tabs and their readouts): only the gallery-only image (make gallery) sets it; gallery_ui_reset leaves it on for the host tests, level_gallery sets it from level_gallery_dev */
     int has_sword;                  /* an energy sword is on show (held or the entry itself): the SWORD, TIP and TINT tabs show */
+    int has_jets;                   /* a model with fade-when-parallel parts (the Pelican / fighterbomber jets) is on show: the JETS tab shows */
     int has_car_lights;             /* a vehicle with head / tail light markers is on show: the HEADLT and TAILLT tabs show */
     int has_lamps;                  /* the LAMPS tab (the game's lamp glow multipliers): level.c sets it with the tuning UI */
     int has_holo;                   /* a holo display is on show (its shader names a holo control / panel): the HOLO tab shows */
@@ -518,7 +562,7 @@ static inline int gallery_ui_rows(const gallery_ui_t *u, int tracks, int out[GUI
         case GUI_TAB_LIGHT: out[n++] = GUI_ROW_LIGHTS; out[n++] = GUI_ROW_KEY; out[n++] = GUI_ROW_GLOW; break;
         case GUI_TAB_HALO: case GUI_TAB_HALO_XYZ: case GUI_TAB_INNER: case GUI_TAB_HEAD: case GUI_TAB_HEAD_XYZ: case GUI_TAB_HIPS: case GUI_TAB_HIPS_XYZ:
         case GUI_TAB_HAND: case GUI_TAB_HAND_XYZ: case GUI_TAB_SHADE: case GUI_TAB_BONE1: case GUI_TAB_BONE2: case GUI_TAB_BONE3: case GUI_TAB_FACE: case GUI_TAB_SWORD: case GUI_TAB_TIP:
-        case GUI_TAB_TINT: case GUI_TAB_ROT: case GUI_TAB_TPOS: case GUI_TAB_OSC: case GUI_TAB_BRIDGE: case GUI_TAB_PULSE: case GUI_TAB_HOLO: case GUI_TAB_READ: case GUI_TAB_LAMPS: case GUI_TAB_CARHD: case GUI_TAB_CARHD2: case GUI_TAB_CARHD3: case GUI_TAB_CARTL: case GUI_TAB_CARTL2: case GUI_TAB_CARTL3: case GUI_TAB_CHIP: case GUI_TAB_CHIP_XYZ: {
+        case GUI_TAB_TINT: case GUI_TAB_ROT: case GUI_TAB_TPOS: case GUI_TAB_OSC: case GUI_TAB_BRIDGE: case GUI_TAB_PULSE: case GUI_TAB_HOLO: case GUI_TAB_READ: case GUI_TAB_LAMPS: case GUI_TAB_CARHD: case GUI_TAB_CARHD2: case GUI_TAB_CARHD3: case GUI_TAB_CARTL: case GUI_TAB_CARTL2: case GUI_TAB_CARTL3: case GUI_TAB_JETS: case GUI_TAB_JG_GLOW: case GUI_TAB_JG_SHAPE: case GUI_TAB_JG_LOOK: case GUI_TAB_CHIP: case GUI_TAB_CHIP_XYZ: {
             const int k = u->tab - GUI_TAB_HALO, end = gallery_halo_tab_first[k + 1];
             for (int i = gallery_halo_tab_first[k]; i < end; i++) out[n++] = GUI_ROW_HALO_FIRST + i;
             break;
@@ -545,7 +589,8 @@ static inline int gallery_ui_tabs(const gallery_ui_t *u, int out[GUI_TABS]) {
         if (!u->dev && (t == GUI_TAB_LIGHT || (t >= GUI_TAB_HALO && t <= GUI_TAB_CHIP_XYZ))) continue;   /* her ask 2026-10-27: the tuning tabs only in the gallery-only image; 2026-10-30: and in the game while DEBUG INFO is on (level.c) */
         if ((t == GUI_TAB_HOLO || t == GUI_TAB_READ) && !u->has_holo) continue;
         if (t == GUI_TAB_LAMPS && !u->has_lamps) continue;
-        if (t >= GUI_TAB_CARHD && t <= GUI_TAB_CARTL3 && !u->has_car_lights) continue;   /* a holo display's passes */
+        if (t >= GUI_TAB_CARHD && t <= GUI_TAB_CARTL3 && !u->has_car_lights) continue;
+        if ((t == GUI_TAB_JETS || t == GUI_TAB_JG_GLOW || t == GUI_TAB_JG_SHAPE || t == GUI_TAB_JG_LOOK) && !u->has_jets) continue;   /* a holo display's passes; the JET GLOW tabs go with them */
         if ((t == GUI_TAB_CHIP || t == GUI_TAB_CHIP_XYZ) && !u->has_chip) continue;   /* the chip's halo only while the chip is on show */
         if (t >= GUI_TAB_HALO && t <= GUI_TAB_FACE && !u->has_cortana) continue;   /* Cortana's sliders only while she is on show */
         if (t >= GUI_TAB_SWORD && t <= GUI_TAB_OSC && !u->has_sword) continue;   /* the sword's only while one is on show (held or as the entry) */

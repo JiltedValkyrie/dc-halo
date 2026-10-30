@@ -7,12 +7,13 @@
  *   - the run ends at CAMP_WIN, CAMP_LOST or MAX_TICKS.
  * It can not cover what only the level does (BSP geometry, actors, rendering, audio, the scenes' look): see docs/plans/FEATURE_GAPS.md "Simulator". Predicates the level answers (can_see,
  * conversation holds, look inversion) keep their zero default, so waits that need them end by their timeouts. One JSON line per map on stdout, exit 1 on any violation.
- *   gcc -std=c99 -O2 -Isrc -Ithird_party/sh4zam/include tests/campaign_playthrough_test.c src/campaign.c -lm
+ *   gcc -std=c99 -O2 -Isrc -Ithird_party/sh4zam/include tests/campaign_playthrough_test.c src/campaign.c src/autosave.c -lm
  *   campaign_playthrough_test <assets_build dir> <map> [<map> ...] */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "campaign.h"
+#include "autosave.h"
 
 #define MAX_TICKS (30 * 60 * 45)   /* 45 game minutes a map */
 #define DIRECTOR_STALL 150
@@ -51,6 +52,35 @@ int main(int argc, char **argv) {
         const unsigned scenes = scene_count(argv[1], map);
         if (campaign_load(&c, path) != 0) { printf("{\"map\":\"%s\",\"error\":\"load: %s\"}\n", map, c.error); failed++; continue; }
         campaign_start(&c, 1);
+        {   /* the level's rule (level.c campaign_begin_state, F61): an opening that is a scene starts at the BSP of its first switch */
+            int headless = 0;
+            const uint32_t opening = getenv("PLAYTHROUGH_NO_OPENING") ? CAMPAIGN_NONE : campaign_opening_bsp(&c, &headless);   /* PLAYTHROUGH_NO_OPENING=1: the raw script, to pin what the rule removes */
+            if (getenv("PLAYTHROUGH_TRACE")) printf("  opening %s bsp %d headless %d\n", map, opening == CAMPAIGN_NONE ? -1 : (int)opening, headless);
+            if (opening != CAMPAIGN_NONE) c.state.bsp = opening;
+            if (headless && getenv("PLAYTHROUGH_PUMP")) {   /* mirrors level.c campaign_headless_opening: the same events, the same autosave machine, no level */
+                autosave_t as;
+                autosave_init(&as);
+                int movie_tick = -1, write_tick = -1, skip_window = 0, acked = 0, stray = 0;
+                float p0[3] = { 0, 0, 0 };
+                for (unsigned t = 0; t < CAMPAIGN_OPENING_TICKS && movie_tick < 0 && !stray; t++) {
+                    campaign_update(&c, 1.0f / 30.0f, p0);
+                    for (const campaign_event_t *e; movie_tick < 0 && !stray && (e = campaign_event(&c)) != NULL;) {
+                        if (e->type == CAMP_MOVIE) { movie_tick = (int)t; break; }
+                        if (e->type == CAMP_CHECKPOINT) { if (e->aux == 3) autosave_cancel(&as); else autosave_request(&as, (int)e->aux); }
+                        else if (e->type == CAMP_CAMERA && e->aux == CAMP_CAMERA_SKIP) skip_window = (int)e->arg;
+                        else if (e->type == CAMP_CAMERA && e->aux != CAMP_CAMERA_CINEMATIC && e->aux != CAMP_CAMERA_CONTROL) { stray = 1; break; }   /* level.c pump: any other camera op ends it */
+                        else if (e->type == CAMP_SCREEN && e->aux == CAMP_SCREEN_TITLE) { stray = 1; break; }
+                        else if (e->type == CAMP_TELEPORT && (e->arg >= c.point_count || (c.points[e->arg].bsp != CAMPAIGN_NONE && c.points[e->arg].bsp != c.state.bsp))) { stray = 1; break; }   /* level.c pump: a point in another BSP is the level's */
+                        else if (e->type != CAMP_SPAWN && e->type != CAMP_WAKE && e->type != CAMP_SCREEN && e->type != CAMP_CAMERA && e->type != CAMP_TELEPORT && e->type != CAMP_CHECKPOINT) { stray = 1; break; }
+                        if (campaign_ack(&c, e->id) < 0) { stray = 1; break; }
+                        acked++;
+                    }
+                    if (movie_tick >= 0 || stray) break;
+                    if (autosave_tick(&as, 1) == AUTOSAVE_WRITE && write_tick < 0) write_tick = (int)t;
+                }
+                printf("  pump %s movie_tick %d checkpoint_write_tick %d skip_window %d acked %d stray %d bsp %u" "\n", map, movie_tick, write_tick, skip_window, acked, stray, (unsigned)c.state.bsp);
+            }
+        }
         const campaign_point_t *start = campaign_start_point(&c, 0);
         float player[3] = { 0, 0, 0 };
         if (start) memcpy(player, start->pos, sizeof player);
@@ -65,6 +95,7 @@ int main(int argc, char **argv) {
             int moved = 0;
             for (const campaign_event_t *e; (e = campaign_event(&c)) != NULL;) {
                 moved = 1;
+                if (getenv("PLAYTHROUGH_TRACE") && tick < (uint32_t)atoi(getenv("PLAYTHROUGH_TRACE"))) printf("  trace %s tick %u event type %u arg %u aux %u\n", map, tick, (unsigned)e->type, (unsigned)e->arg, (unsigned)e->aux);   /* PLAYTHROUGH_TRACE=<ticks>: the events of the first ticks, in order */
                 if (e->type == CAMP_MOVIE) {
                     if (e->arg >= scenes) { violations++; snprintf(first_violation, sizeof first_violation, "CAMP_MOVIE %u but the package has %u scene(s)", e->arg, scenes); }
                     else if (e->arg < 16) movie_seen[e->arg] = 1;

@@ -58,7 +58,7 @@ int main(void) {
     {   /* a file from before (byte 14 a zero pad) and a bad value both read NORMAL; nothing else moves (no version step, used stays 272) */
         uint8_t old[OPS_FILE_BYTES];
         ops_set_mission_difficulty(&o, FF_DIFF_EASY);
-        CHECK(ops_pack(&o, old) == OPS_FILE_BYTES && ops_get16(old + 6) == OPS_USED_BYTES && OPS_BODY_BYTES == 272 && OPS_USED_BYTES == 539 && old[4] == OPS_VERSION);
+        CHECK(ops_pack(&o, old) == OPS_FILE_BYTES && ops_get16(old + 6) == OPS_USED_BYTES && OPS_BODY_BYTES == 272 && OPS_USED_BYTES == 548 && old[4] == OPS_VERSION);
         for (int v = 0; v < 2; v++) {
             old[OPS_HEADER_BYTES + 14] = v ? 9 : 0;
             ops_put32(old + 8, ops_crc(old + OPS_HEADER_BYTES, OPS_USED_BYTES));
@@ -84,7 +84,7 @@ int main(void) {
     CHECK(ops_unpack(&r, bad, OPS_FILE_BYTES) == -1);                                      /* a later version */
     CHECK(ops_unpack(&r, file, OPS_HEADER_BYTES + OPS_BODY_BYTES - 1) == -1 && ops_unpack(&r, file, 0) == -1);   /* short */
     CHECK(ops_unpack(&r, file, OPS_HEADER_BYTES + OPS_USED_BYTES) == 0);                   /* the used part alone is enough */
-    CHECK(ops_unpack(&r, file, OPS_HEADER_BYTES + OPS_USED_BYTES - 1) == -1);              /* a file that says it uses 539 and is shorter is bad */
+    CHECK(ops_unpack(&r, file, OPS_HEADER_BYTES + OPS_USED_BYTES - 1) == -1);              /* a file that says it uses 548 and is shorter is bad */
 
     /* a hostile struct is clamped when it is packed and again when it is read */
     ops_t h;
@@ -119,7 +119,7 @@ int main(void) {
         ops_t g;
         CHECK(ops_pack(&c, f2) == OPS_FILE_BYTES && ops_unpack(&g, f2, OPS_FILE_BYTES) == 0);
         CHECK(g.chain == c.chain && g.chain_best[0] == 5000 && g.chain_step[0] == 5 && g.chain_best[26] == 77 && g.chain_step[26] == 0 && g.chain_best[13] == OPS_CHAIN_SCORE_MAX);
-        CHECK(ops_get16(f2 + 6) == 539 && f2[OPS_HEADER_BYTES + OPS_CHAIN_OFF] == (uint8_t)c.chain);
+        CHECK(ops_get16(f2 + 6) == OPS_USED_BYTES && f2[OPS_HEADER_BYTES + OPS_CHAIN_OFF] == (uint8_t)c.chain);
         for (int used = OPS_BODY_BYTES; used <= OPS_CHAIN_OFF; used += OPS_CHAIN_OFF - OPS_BODY_BYTES) {   /* a 272 byte file (before the chain) and a 400 byte one (the share code's block, no chain) */
             uint8_t old[OPS_FILE_BYTES];
             memcpy(old, f2, sizeof(old));
@@ -139,6 +139,17 @@ int main(void) {
         hc.chain = 0xFFFFFFFFu; for (int i = 0; i < OPS_CHAIN; i++) { hc.chain_best[i] = 0xFFFFFFFFu; hc.chain_step[i] = 200; }
         CHECK(ops_pack(&hc, f2) == OPS_FILE_BYTES && ops_unpack(&g, f2, OPS_FILE_BYTES) == 0 && g.chain == (1u << OPS_CHAIN) - 1u && g.chain_best[5] == OPS_CHAIN_SCORE_MAX && g.chain_step[5] == 3);
         { ops_t d0; ops_default(&d0); CHECK(d0.chain == 0 && d0.chain_best[3] == 0 && d0.chain_step[3] == 0); }
+        {   /* the FIELD OPS training store (540..547) round trips; a file that stops at 539 (the chain's end, before the store) reads with none */
+            ops_t t; uint8_t ft[OPS_FILE_BYTES];
+            ops_default(&t);
+            t.train.level[0] = 7; t.train.level[4] = 3; t.train.xp = 1234; t.train.day = 4321; t.train.counter = 200; t.train.merged = 1;
+            CHECK(ops_pack(&t, ft) == OPS_FILE_BYTES && ops_unpack(&g, ft, OPS_FILE_BYTES) == 0);
+            CHECK(g.train.level[0] == 7 && g.train.level[1] == 0 && g.train.level[4] == 3 && g.train.xp == 1234 && g.train.day == 4321 && g.train.counter == 200 && g.train.merged == 1);
+            memset(ft + OPS_HEADER_BYTES + OPS_CHAIN_END, 0, OPS_FILE_BYTES - OPS_HEADER_BYTES - OPS_CHAIN_END);
+            ops_put16(ft + 6, OPS_CHAIN_END);
+            ops_put32(ft + 8, ops_crc(ft + OPS_HEADER_BYTES, OPS_CHAIN_END));
+            CHECK(ops_unpack(&g, ft, OPS_FILE_BYTES) == 0 && g.train.merged == 0 && g.train.xp == 0 && g.train.level[0] == 0 && g.chain == t.chain);
+        }
     }
 
     /* the 8 import slots (the share code's FRIEND ID kept as a recruit) */
@@ -167,8 +178,8 @@ int main(void) {
             CHECK(ops_get16(m + 9) == a.import[i].interests && m[11] == a.import[i].affinity && ops_get16(m + 12) == a.import[i].runs && ops_get16(m + 14) == a.import[i].topics);
         }
         CHECK(fi[OPS_HEADER_BYTES + 272 + 1] == 'X' && fi[OPS_HEADER_BYTES + 272 + 16 + 4] == 'Q' && fi[OPS_HEADER_BYTES + 272 + 16 * 2 + 4] == 0);   /* the tag cells are bytes 1..4 */
-        /* (h) the version and the used size do not move; the tail after 539 is zero */
-        CHECK(fi[4] == 1 && OPS_VERSION == 1 && ops_get16(fi + 6) == 539 && OPS_USED_BYTES == 539);
+        /* (h) the version and the used size do not move; the tail after 548 is zero */
+        CHECK(fi[4] == 1 && OPS_VERSION == 1 && ops_get16(fi + 6) == 548 && OPS_USED_BYTES == 548);
         for (int i = OPS_HEADER_BYTES + OPS_USED_BYTES; i < OPS_FILE_BYTES; i++) if (fi[i]) { CHECK(0); break; }
         /* the 9 names built from tag + counter: counter 0 none, 1..10 '0'..'9', 11..36 'A'..'Z' */
         {

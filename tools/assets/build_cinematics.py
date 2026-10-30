@@ -73,6 +73,9 @@ REPRESENTATION = 18  # editor override: Dreamcast card for a model that would ot
 LOD = 21  # editor override: the actor's character LOD, aux 1 high / 2 low (src/level.c placement_t.lod)
 PATH = 19  # a biped under a recorded unit control: the root motion of its clips along the recording (recorded_paths.py)
 VPATH = 22  # a vehicle under a recorded unit control: the 6-DoF pose along the baked DCVP path (cinematic_vehicles.py), campaign/cinematic_vpaths.bin
+COUNTDOWN = 42   # hs numeric_countdown_timer_set (aux 0, value[0] ms, value[1] auto start) / _stop (aux 1) / _restart (aux 2): src/cinematic.c OP_COUNTDOWN -> cinematic_frame_t.countdown_ms
+FIRE = 41   # an actor's weapon fired at a point (command list shoot atom): arg the actor, aux the ticks, value[0..2] the target point, value[3] the muzzle node, value[4..6] the `primary trigger` marker in it (src/cinematic.c OP_FIRE -> CINEMATIC_FIRE)
+MODEL_TINT = 40   # hs rasterizer_model_ambient_reflection_tint alpha red green blue: value[0..3] (src/cinematic.c OP_MODEL_TINT -> cinematic_frame_t.model_tint); cinematic_stop zeroes it (cinematics.c:250)
 NEAR = 23   # hs cinematic_set_near_clip_distance: value[0] the distance (0 = the default); cinematic_stop resets it (OpenCE cinematics.c:257)
 FADE = 24   # hs fade_in (arg 0) / fade_out (arg 1): aux ticks, value[0..2] the colour (OpenCE player_effects.c:432-460)
 HIDE = 25   # editor override 'Hide in cutscene': aux 1, the actor is never drawn (src/cinematic.c actor->hidden)
@@ -702,6 +705,63 @@ class Compiler:
         end[0], end[1], end[2], end[3] = pos[0], pos[1], pos[2], yaw
         return len(self.vpaths) - 1, len(poses)
 
+    def command_list_look_ticks(self, number):
+        """The ticks a list of look atoms takes to reach `ai_command_list_status` 2 (a look-only list the baked scene does not simulate), or None for a list this does not describe.
+        OpenCE ai/action_obey.c:1759-1901: a look / look object / look player / look random atom with a valid target and a duration > 0 sets simple_control->pause_timer = duration
+        seconds x 30 and the list stays on that atom until it runs out; crouch / set radius and the like take no time; ai_script.c:4354 ai_scripting_command_list_status_internal
+        answers 2 while the list waits at a `loop until told to advance` atom (or any atom waiting for the advance notification) and 1 once it has run out of atoms. Atoms that
+        move the unit (go to ...) are not described (None): their time comes from the flight or walk simulator or stays 0 as before."""
+        lists = self.inventory.get("command lists") or []
+        if not 0 <= number < len(lists):
+            return None
+        points, total = lists[number].get("points", []), 0
+        for atom in lists[number].get("commands", []):
+            kind, modifier = atom.get("atom type"), atom.get("atom modifier")
+            if kind in ("look", "look object", "look player", "look random"):
+                duration = float(atom.get("parameter1", 0.0))
+                if kind == "look" and not 0 <= atom.get("point 1", -1) < len(points):
+                    duration = 0.0
+                if kind == "look object" and atom.get("object name", -1) not in self.exists:
+                    duration = 0.0
+                if kind in ("look player", "look random"):
+                    return None
+                total += round(duration * 30) if duration > 0 else 0
+            elif kind == "loop":
+                return total if modifier == 1 else None   # until told to advance: status 2 from here on; any other loop never reaches 2
+            elif kind in ("crouch", "set radius", "wait") and (kind != "wait" or modifier != 2):
+                continue
+            elif kind == "wait" and modifier == 2:
+                return total   # waits for the advance notification
+            else:
+                return None
+        return total
+
+    def command_list_fire(self, index, number):
+        """hs ai_command_list_by_unit on a unit of the scene whose list is only `shoot` and `wait` atoms (d40 sentinels_fire) -> [(tick offset, ticks, point)], or None.
+        OpenCE ai/action_obey.c:2139-2152: the shoot atom sets shoot_at_target, shoot_target = the list point's position and shoot_burst_length = parameter1 (seconds);
+        the wait atom (parameter1 seconds) holds the list. The unit's weapon fires at its own rate (the sentinel weapon tag: 30 / s) from the
+        weapon's `primary trigger` marker; the baked scene has no AI, so each shoot becomes one OP_FIRE for its burst length, then waits as the list does."""
+        lists = self.inventory.get("command lists") or []
+        if not 0 <= number < len(lists) or index not in self.templates:
+            return None
+        commands, points = lists[number].get("commands", []), lists[number].get("points", [])
+        if not commands or any(c.get("atom type") not in ("shoot", "wait") for c in commands) or not any(c.get("atom type") == "shoot" for c in commands):
+            return None
+        out, offset = [], 0
+        for atom in commands:
+            if atom.get("atom type") == "shoot":
+                p = atom.get("point 1", -1)
+                if not 0 <= p < len(points):
+                    return None
+                out.append((offset, max(1, round(float(atom.get("parameter1", 0.0)) * 30)), tuple(float(v) for v in points[p]["position"])))
+            else:
+                offset += max(0, round(float(atom.get("parameter1", 0.0)) * 30))
+        # action_obey.c:2139-2152: a later shoot atom overwrites shoot_target and shoot_burst_length, so a burst ends where the next shoot starts (a shoot with nothing between is replaced)
+        out = [(o, min(t, out[i + 1][0] - o) if i + 1 < len(out) else t, p) for i, (o, t, p) in enumerate(out)]
+        out = [r for r in out if r[1] > 0]
+        self.fire_length = max([o + t for o, t, _ in out] + [offset])
+        return out
+
     def command_list_walk(self, index, number):
         """hs ai_command_list_by_unit on a biped of the scene (an ai_attach_free actor: d40 x70's marching and running Flood) -> [(tick offset, path number, start pose)]
         (a long walk is cut into consecutive paths: a DCRP path holds at most MAX_PATH_TICKS ticks within 32 wu of its start), or None.
@@ -1290,6 +1350,12 @@ class Compiler:
             index, emotion = val(0), int(val(1))
             if index in self.templates and 0 <= emotion < 4096:
                 self.emit(EMOTION, index, emotion)
+        elif name in ("numeric_countdown_timer_set", "numeric_countdown_timer_stop", "numeric_countdown_timer_restart") and MAP == "d40":   # (the d40 countdown display only; a10 frozen)
+            # shaders.c:735-840: set stores the milliseconds and the running flag, stop / restart change the flag, update (game.c:972) subtracts the game time while it runs
+            if name == "numeric_countdown_timer_set":
+                self.emit(COUNTDOWN, 0, 0, (float(val(0)), 1.0 if val(1) else 0.0))
+            else:
+                self.emit(COUNTDOWN, 0, 1 if name.endswith("stop") else 2, (0.0, 0.0))
         elif name == "object_beautify":
             index, beautiful = val(0), bool(val(1))
             if index != -1:
@@ -1433,7 +1499,22 @@ class Compiler:
             index, number = val(0), val(1)
             fly = self.command_list_fly(index, number) if index != -1 else None
             walk = self.command_list_walk(index, number) if index != -1 and fly is None else None
-            if fly:
+            fire = self.command_list_fire(index, number) if index != -1 and fly is None and not walk and MAP != "a10" else None   # (a10 frozen)
+            if fire:
+                if self.markers is None:
+                    from cinematic_markers import Markers
+                    self.markers = Markers(self.inventory, MAP)
+                model = self.markers.object_tag(index).node["model"].tag
+                try:
+                    marker = self.markers.attachment_models(model, "primary trigger", model, "")   # (local xyz, quaternion xyzw, node)
+                except ValueError:   # no `primary trigger` marker: the beam would start at the unit's root
+                    marker, fire = None, []
+                    self.approximations["command_list_fire_no_muzzle_marker"] += 1
+                for offset, ticks, point in fire:
+                    self.emit_at(self.tick + offset, FIRE, index, ticks, (*point, float(marker[7]), float(marker[0]), float(marker[1]), float(marker[2])))
+                self.command_list_end[index] = self.tick + self.fire_length
+                self.approximations["command_list_fired_without_ai"] += 1
+            elif fly:
                 self.emit(VPATH, index, fly[0])
                 self.command_list_end[index] = self.tick + fly[1]
                 self.approximations["command_list_flown_without_ai"] += 1
@@ -1443,7 +1524,10 @@ class Compiler:
                 self.command_list_end[index] = self.tick + sum(len(self.paths[path][1]) for _, path, _ in walk)
                 self.approximations["command_list_walked_without_ai"] += 1
             else:
-                self.command_list_end[index] = self.tick
+                look = self.command_list_look_ticks(number) if index != -1 and MAP != "a10" else None   # (a10 frozen)
+                self.command_list_end[index] = self.tick + (look or 0)
+                if look:
+                    self.approximations["command_list_look_time_without_ai"] += 1
                 self.approximations[name] += 1
         elif name == "recording_kill":
             index = val(0)
@@ -1513,6 +1597,9 @@ class Compiler:
             # rasterizer_cinematics.c:474 rasterizer_set_near_clip_distance; :485-497 a distance <= 0 reads as the default 0.0625
             distance = float(val(0))
             self.emit(NEAR, values=(min(1.0, distance) if distance > 0 else 0.0,))
+        elif name == "rasterizer_model_ambient_reflection_tint" and MAP != "a10":   # a10 frozen
+            # rasterizer_xbox_models.c:543-557 stores alpha, red, green, blue; :2155-2175 the model pass uses them while any is > 0
+            self.emit(MODEL_TINT, values=tuple(min(8.0, max(0.0, float(val(i)))) for i in range(4)))
         elif name in ("fade_in", "fade_out"):
             # player_effect_screen_fade_in / _out (player_effects.c:432-460): colour, short ticks, from now
             rgb = [min(1.0, max(0.0, float(val(i)))) for i in range(3)]
@@ -1530,6 +1617,8 @@ class Compiler:
         elif name == "cinematic_stop":
             # cinematics.c:257: cinematic_stop resets the near clip distance; its letterbox / input / screen effect resets are not compiled
             self.emit(NEAR, values=(0.0,))
+            if MAP != "a10":
+                self.emit(MODEL_TINT, values=(0.0, 0.0, 0.0, 0.0))   # cinematics.c:250 zeroes the global tint
             self.approximations[name] += 1
         else:
             self.approximations[name] += 1

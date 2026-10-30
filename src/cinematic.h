@@ -68,6 +68,11 @@ typedef struct {
     /* OP_NEAR: hs cinematic_set_near_clip_distance (rasterizer_cinematics.c:474-497); 0 = the rasterizer default (rasterizer.c:568
      * near 0.0625). Reset to 0 by cinematic_start and by the compiled cinematic_stop (cinematics.c:257). level.c clamps it. */
     float near_clip;
+    /* OP_MODEL_TINT: hs rasterizer_model_ambient_reflection_tint (rasterizer_xbox_models.c:543): alpha, red, green, blue. Any component > 0 makes the model pass use it as the
+     * reflection tint and drops the specular (rasterizer_xbox_models.c:2155-2175); all 0 (the default, restored by cinematic_start and by the scene's end, cinematics.c:250) = the per-object lightmap tint. */
+    float model_tint[4];
+    /* OP_COUNTDOWN: hs numeric_countdown_timer_* (OpenCE shaders.c:735-840): the timer's milliseconds this frame (0 when never set); level.c draws it on the shaders flagged as the countdown display */
+    int32_t countdown_ms;
     /* OP_FADE: player_effects.c screen_fade (fade_in / fade_out, :432-460, drawn :755-771) at this frame: 0 none, else ARGB with
      * alpha = the cosine transition of the fade. A fade_out holds its colour until the next fade; a fade_in ends at its tick count. */
     uint32_t fade_argb;
@@ -104,7 +109,10 @@ typedef enum { CINEMATIC_SOUND = 1, CINEMATIC_MUSIC = 2, CINEMATIC_MUSIC_STOP = 
                /* hs effect_new_on_object_marker: tag = the effe tag index, source_object = the actor, volume = the marker's node index, pos = the marker's position in that node, quat = its rotation
                 * (xyzw); level.c resolves it on the posed actor (objects.c object_get_marker_by_name) and starts the effect there */
                CINEMATIC_EFFECT_MARKER = 9,
-               CINEMATIC_SOUND_CLASS = 10 } cinematic_event_type_t;   /* hs sound_class_set_gain: tag = the class string's index (cinematic_sound_class_name), volume = the ticks, pos[0] = the gain */
+               CINEMATIC_SOUND_CLASS = 10,
+               /* an actor's weapon fired at a point for a burst (hs ai_command_list_by_unit, a command list shoot atom; OpenCE ai/action_obey.c:2139-2152): tag = the burst's ticks, source_object = the actor,
+                * volume = the muzzle's node, pos = the target point (world), quat[0..2] = the `primary trigger` marker's position in that node; level.c draws the sentinel beam from it every tick */
+               CINEMATIC_FIRE = 11 } cinematic_event_type_t;   /* hs sound_class_set_gain: tag = the class string's index (cinematic_sound_class_name), volume = the ticks, pos[0] = the gain */
 const char *cinematic_sound_class_name(unsigned index);   /* the substring of the scene op's class index (build_cinematics.py SCENE_SOUND_CLASSES), NULL out of range */
 enum { CINEMATIC_FX_TRANSLATION, CINEMATIC_FX_ROTATION, CINEMATIC_FX_RUMBLE_SET, CINEMATIC_FX_RUMBLE_START, CINEMATIC_FX_RUMBLE_STOP };
 typedef struct { cinematic_event_type_t type; uint32_t tag, source_object; int volume; float pos[3], yaw, pitch; float quat[4]; } cinematic_event_t;

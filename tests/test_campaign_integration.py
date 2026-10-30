@@ -94,6 +94,9 @@ static int level_ping_clip(void *user,int actor,unsigned kind,unsigned side,unsi
 static void amove_reset_all(void) {}   /* level.c: the OpenCE mover keeps per actor state (src/actor_mover.c, tests/test_actor_mover.py) */
 static void carrier_burst_reset(void) {}   /* level.c: the forms a carrier burst queued (tests/test_carrier_burst.py runs the real one) */
 static int ug_latched;   /* level.c: F1 UNDERGROUND cave latch (tests/test_cull_leaks.py runs the real one) */
+static void heap_leak_row(const char *where) { (void)where; }   /* level.c HEAPLEAK diagnostic */
+static void campaign_bsp_hold_early(unsigned map) { (void)map; }   /* level.c: the early BSP hold (tests/test_bsp_hold.py); the host heap has no holes to hold */
+static void campaign_bsp_hold_named(const char *bsp_name) { (void)bsp_name; }
 static void *campaign_bsp_placeholder;   /* level.c: F the BSP heap-fragmentation placeholder (campaign_bsp_placeholder_reserve/_free are copied below) */
 static void *campaign_body_placeholder;   /* level.c: the Chief's body hole (campaign_body_placeholder_reserve/_free are copied below) */
 #define PLAYER_BODY_HOLE (1024u * 1024u)
@@ -146,6 +149,8 @@ static int objective_banner_index = -1, objective_banner_until;
 static int scenario_help_pending = -1;
 static autosave_t autosave;
 static uint8_t skip_window, skip_saved;   /* level.c: the cinematic skip (work item F; skip_accept_prev is the frame loop's) */
+static uint8_t opening_headless;   /* level.c F61: set by campaign_begin_state; the pump is not under test here (tests/test_opening_load_chain.py mirrors it) */
+static void campaign_headless_opening(void) {}
 static int quit_saved;   /* level.c: level_save_for_quit wrote the save (the harness copy of level_view uses it) */
 static float autosave_acc;
 static ai_data_t ai_data;

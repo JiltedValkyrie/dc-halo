@@ -31,7 +31,7 @@ Missing, by function: `list_count` x1, `unit` x1, `vehicle_load_magic` x1, `vehi
 | 45 | 0:01.5 | outro_banshees | `(list_count (players))` | hs/hs.c:6152 object_list_count_evaluate | - | MISSING | not compiled by build_cinematics.py |
 | 45 | 0:01.5 | outro_banshees | `(vehicle_test_seat_list ending_banshee1 "b-driver" (players))` | hs/hs.c:7091 unit_scripting_vehicle_test_seat_list_evaluate -> unit_scripting_vehicle_test_seat_list units/units.c:1686 | - | MISSING | not compiled by build_cinematics.py |
 | 45 | 0:01.5 | outro_banshee1 | `(object_teleport ending_banshee1 outro_banshee1)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
-| 45 | 0:01.5 | outro_banshee1 | `(recording_play (unit ending_banshee1) basis night)` | hs/hs.c:6450 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | RECORDING, VPATH | HYPOTHESIS | the recorded controls run through the vehicle physics offline |
+| 45 | 0:01.5 | outro_banshee1 | `(recording_play (unit outro_banshee1 [recording 5])` | hs/hs.c:6450 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | RECORDING, VPATH | HYPOTHESIS | the recorded controls run through the vehicle physics offline |
 | 45 | 0:01.5 | outro_banshee1 | `(unit ending_banshee1)` | hs/hs.c:5393 | - | MISSING | not compiled by build_cinematics.py |
 | 45 | 0:01.5 | outro_banshees | `(object_destroy ending_banshee2)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
 | 45 | 0:01.5 | cinematic_outro | `(sleep 100)` | hs/hs.c:5767 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |

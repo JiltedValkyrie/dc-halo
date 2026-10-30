@@ -46,7 +46,8 @@ class BuildTableTests(unittest.TestCase):
         self.assertEqual(aivox.load_plan(None, "a30")["bank_cap_kb"], 500)
         self.assertEqual(aivox.load_plan()["bank_cap_kb"], 416)            # a10 and the default are untouched
         self.assertEqual(aivox.load_plan(None, "a10")["bank_cap_kb"], 416)
-        self.assertEqual(aivox.load_plan(None, "a30")["slots"], aivox.load_plan()["slots"])
+        want = {k: v for k, v in aivox.load_plan()["slots"].items() if k not in (96, 101)}   # a30 leaves the friend-died rows out (aivox_plan.json exclude_slots: its budget, docs/AUDIO.md)
+        self.assertEqual(aivox.load_plan(None, "a30")["slots"], want)
 
 
 @unittest.skipUnless(BUILT, "a30 audio not built (build_map.py --map a30 --only audio,stitch-music,dialogue)")

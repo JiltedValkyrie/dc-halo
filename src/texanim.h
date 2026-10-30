@@ -33,6 +33,7 @@
 #define TEXANIM_MODEL_HEADER_BYTES 32    /* tools/assets/texanim.py MODEL_HEADER: the object's function sources before the DCMD records */
 #define TEXANIM_UV 1u                    /* record flags: the uv moves */
 #define TEXANIM_GAIN 2u                  /* the colour follows the object's framebuffer fade function (fade_src) */
+#define TEXANIM_FADE_PARALLEL 4u         /* the shader's framebuffer fade mode is fade when parallel (no fade source): level.c facing_fade_vertices */
 #define TEXANIM_NONE 0xFFu               /* per shader / material lookup: no record */
 enum { TEXANIM_IN_REST = 0, TEXANIM_IN_VEHICLE = 1, TEXANIM_IN_MOUTH = 2,   /* model header: where an incoming value a..d comes from */
        TEXANIM_IN_TREAD_LEFT = 3, TEXANIM_IN_TREAD_RIGHT = 4,   /* 9c TREADS: units/vehicles.c:716-722 `left / right tread position` = tread / wheel circumference (an older

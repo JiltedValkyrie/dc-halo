@@ -2722,7 +2722,7 @@ void vehicle_cargo_unload(vehicles_t *vs, int cargo) {
 int vehicle_hittable(const vehicle_defs_t *defs, const vehicle_t *v) {
     if (!v->created || (v->flags & VEH_F_DEAD) || v->type >= defs->type_count || !defs->spheres) return 0;
     const dcvh_type_t *t = &defs->types[v->type];
-    return t->body_vitality > 0.0f && t->sphere_count > 0;
+    return (t->body_vitality > 0.0f || t->child_damage_fraction > 0.0f) && t->sphere_count > 0;   /* OpenCE: every vehicle with a collision model has a hull that stops shots; one with no body vitality (Warthog, Scorpion, turret) still passes its rider damage fraction to the driver and the player (damage.c :1588-1630) */
 }
 
 /* |a - b| through the squared form: shz_sqrtf keeps 0 at 0 (the fsrra of shz_vec3_distance is NaN for 0, tests/test_vehicle_draw.py) */
@@ -2810,6 +2810,7 @@ int vehicle_damage(vehicles_t *vs, const vehicle_defs_t *defs, int vi, float fra
     if (vi < 0 || vi >= VEHICLE_MAX || !vehicle_hittable(defs, &vs->v[vi]) || !(fraction > 0.0f)) return 0;
     vehicle_t *v = &vs->v[vi];
     const dcvh_type_t *t = &defs->types[v->type];
+    if (!(t->body_vitality > 0.0f)) return 0;            /* damage.c:1193-1197: a maximum of 0 is an inverse of 0, no body damage (a hull that only passes its rider fraction) */
     if (!(v->flags & VEH_F_DAMAGED)) v->body = 1.0f;     /* a row that was not made by vehicle_create (a host table) starts whole */
     v->body -= fraction;                                 /* damage.c:1253 body_vitality -= actual_damage */
     v->flags |= VEH_F_DAMAGED;

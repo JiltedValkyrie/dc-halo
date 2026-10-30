@@ -1173,6 +1173,16 @@ static int vehicle_cause_damage(gameplay_t *g, int vehicle, const dmg_t *d, cons
             cause_damage(g, vi.driver, &pd, hit, NULL, GP_INVALID_ID, world);
         }
     }
+    if (!d->area && !d->no_route && vi.player_aboard && vi.child_fraction > 0.0f) {   /* damage.c :1599-1620: a player aboard takes the same share, his shield not bypassed */
+        const float mult = (1.0f - (def ? def->vehicle_passthrough_penalty : 0.0f)) * vi.child_fraction;
+        if (mult > 0.0f) {
+            dmg_t pd = *d;
+            pd.amount = d->amount * mult;
+            pd.bypass = 0;
+            pd.no_route = 1;
+            cause_damage(g, -1, &pd, hit, NULL, GP_INVALID_ID, world);
+        }
+    }
     return depleted;
 }
 

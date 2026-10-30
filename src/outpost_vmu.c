@@ -1,6 +1,7 @@
 /* OUTPOST's save on the VMU (outpost_save.h): the file HALOPOST, a vmu_pkg of OPS_FILE_BYTES (896: with the 128 byte package header two blocks, always the same size), written like HALOFIRE (firefight_vmu.c) and apart from it, from
  * HALOCFG and from the campaign save: a bad or missing file never touches them. No card: the session keeps the RAM copy `outpost` and outpost_store() reports -1. DEPARTURE, not OpenCE: OpenCE has no Firefight. */
 #include "outpost_save.h"
+#include "outpost_train.h"   /* FIELD OPS (VMU): the auto-check reads FIELDCHR from every card (outpost_train_scan) */
 
 ops_t outpost;
 
@@ -48,3 +49,37 @@ int outpost_store(void) {
 int outpost_load(void) { ops_default(&outpost); return -1; }
 int outpost_store(void) { return -1; }
 #endif
+
+/* FIELD OPS (VMU, docs/plans/VMU_MINIGAME.md section 3): the FIELDCHR data file of every memory card (8 at most), each read as a vmu_pkg holding one 16 byte record.
+ * A card without a readable record counts as ok 0 and changes nothing. The rules (identity, replay, caps, pay) are outpost_train.h's ot_check. */
+#define OT_CARDS_MAX 8
+#define OT_TRAIN_FILE "FIELDCHR"
+
+#ifdef _arch_dreamcast
+static int train_read(maple_device_t *dev, vchr_t *out) {
+    void *buf = NULL;
+    int size = 0;
+    if (vmufs_read(dev, OT_TRAIN_FILE, &buf, &size) < 0) return -1;
+    int result = -1;
+    vmu_pkg_t pkg;
+    if (vmu_pkg_parse(buf, (size_t)size, &pkg) == 0 && pkg.data_len >= VCHR_FILE_BYTES && vchr_unpack(pkg.data, out) == VCHR_OK) result = 0;
+    free(buf);
+    return result;
+}
+#endif
+
+unsigned outpost_train_scan(ot_report_t *r) {
+    vchr_card_t cards[OT_CARDS_MAX];
+    unsigned n = 0;
+#ifdef _arch_dreamcast
+    memset(cards, 0, sizeof(cards));
+    for (size_t k = 0; n < OT_CARDS_MAX; k++) {
+        maple_device_t *dev = maple_enum_type(k, MAPLE_FUNC_MEMCARD);
+        if (!dev) break;
+        cards[n].ok = (uint8_t)(train_read(dev, &cards[n].rec) == 0);
+        n++;
+    }
+#endif
+    ot_check(&outpost, cards, n, r);
+    return n;
+}

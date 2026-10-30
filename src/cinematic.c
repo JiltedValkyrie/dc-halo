@@ -19,6 +19,9 @@ enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
        OP_OFFSET = 26,  /* dce-map-editor 'Offset': aux 1, value[0..2] world units added to the drawn position, value[3] radians added to
                          * the drawn yaw (level.c cinematic_models, after the floor snap). OpenCE draws the object where the scenario /
                          * recording says; a Dreamcast departure for an actor that sits in a bad spot. CREATE resets it */
+       OP_COUNTDOWN = 42, /* hs numeric_countdown_timer_set (aux 0: value[0] the milliseconds, value[1] 1 = start now), _stop (aux 1), _restart (aux 2); cinematic_frame_t.countdown_ms (shaders.c:735-840) */
+       OP_FIRE = 41, /* a command list shoot atom: arg the actor, aux the burst's ticks, value[0..2] the target point, value[3] the muzzle node, value[4..6] the marker in it (CINEMATIC_FIRE) */
+       OP_MODEL_TINT = 40, /* hs rasterizer_model_ambient_reflection_tint alpha red green blue: value[0..3], arg = aux = 0; cinematic_frame_t.model_tint (rasterizer_xbox_models.c:543; all 0 = off) */
        OP_EMOTION = 39, /* hs unit_set_emotion: arg the actor, aux the emotion index (a frame of the emotions overlay clip, units.c:11413) */
        OP_SOUND_CLASS = 38, /* hs sound_class_set_gain: arg the index of the class string (scene_sound_class), aux the ticks, value[0] the gain 0..1; handed to level.c as CINEMATIC_SOUND_CLASS */
        OP_TITLE = 37,   /* hs cinematic_set_title: arg the string index, aux up_time | 4096 no shadow (build_cinematics.py TITLE) */
@@ -66,6 +69,8 @@ static event_t *events;
 static uint32_t event_count, next_event, end_event;
 static cinematic_actor_t actors[CINEMATIC_MAX_ACTORS];
 static cinematic_frame_t frame;
+static int32_t cd_ms, cd_on;   /* OP_COUNTDOWN: the timer's milliseconds at cd_since (a scene tick), and whether it runs (shaders.c numeric_countdown_timer_milliseconds / .on) */
+static uint32_t cd_since;
 static int (*held_card_test)(uint32_t child_model, uint32_t parent_model);
 void cinematic_set_held_card_test(int (*test)(uint32_t child_model, uint32_t parent_model)) { held_card_test = test; }
 static cinematic_event_t pending[64];
@@ -91,6 +96,7 @@ void cinematic_stop(void) {
     pending_read = pending_write = 0;
     memset(actors, 0, sizeof(actors));
     memset(&frame, 0, sizeof(frame));
+    cd_ms = cd_on = 0; cd_since = 0;
     frame.actors = actors;
     frame.fov = 1.22173048f;
     elapsed_ticks = motion_start_ticks = camera_start = camera_end = camera_inverse = 0;
@@ -367,7 +373,13 @@ size_t cinematic_mesh_model_tags(unsigned scene, unsigned bsp, uint32_t *out, si
 static int validate_event(const event_t *e) {
     if ((e->op == OP_ATTACH || e->op == OP_DETACH || e->op == OP_VARIANT) && (e->arg >= 65536 || e->aux >= 65536)) return 0;
 
-    if (e->op < OP_BSP || (e->op > OP_MARKER_EFFECT && e->op != OP_FIRST_PERSON && e->op != OP_HERO && e->op != OP_TITLE && e->op != OP_SOUND_CLASS && e->op != OP_EMOTION) || e->tick > 108000) return 0;
+    if (e->op < OP_BSP || (e->op > OP_MARKER_EFFECT && e->op != OP_FIRST_PERSON && e->op != OP_HERO && e->op != OP_TITLE && e->op != OP_SOUND_CLASS && e->op != OP_EMOTION && e->op != OP_MODEL_TINT && e->op != OP_FIRE && e->op != OP_COUNTDOWN) || e->tick > 108000) return 0;
+    if (e->op == OP_COUNTDOWN && (e->arg || e->aux > 2 || !(e->value[0] >= 0.0f && e->value[0] <= 16000000.0f) || !(e->value[1] >= 0.0f && e->value[1] <= 1.0f))) return 0;
+    if (e->op == OP_FIRE && (e->arg >= 65536 || e->aux < 1 || e->aux > 3600 || !(e->value[3] >= 0.0f && e->value[3] < 256.0f) || !(e->value[0] > -100000.0f && e->value[0] < 100000.0f) ||
+                             !(e->value[1] > -100000.0f && e->value[1] < 100000.0f) || !(e->value[2] > -100000.0f && e->value[2] < 100000.0f) || !(e->value[4] > -100.0f && e->value[4] < 100.0f) ||
+                             !(e->value[5] > -100.0f && e->value[5] < 100.0f) || !(e->value[6] > -100.0f && e->value[6] < 100.0f))) return 0;
+    if (e->op == OP_MODEL_TINT && (e->arg || e->aux || !(e->value[0] >= 0.0f && e->value[0] <= 8.0f) || !(e->value[1] >= 0.0f && e->value[1] <= 8.0f) ||
+                                   !(e->value[2] >= 0.0f && e->value[2] <= 8.0f) || !(e->value[3] >= 0.0f && e->value[3] <= 8.0f))) return 0;
     if (e->op == OP_EMOTION && (e->arg >= 65536 || e->aux >= 4096)) return 0;
     if (e->op == OP_SOUND_CLASS && (e->arg >= 14 || e->aux > 32767 || !(e->value[0] >= 0.0f && e->value[0] <= 1.0f))) return 0;
     if (e->op == OP_FIRST_PERSON && (e->arg >= 65536 || (e->aux != UINT32_MAX && e->aux >= CINE_VPATH_COUNT) || !(e->value[0] >= 0 && e->value[0] <= 5) ||
@@ -839,6 +851,18 @@ static int apply(const event_t *e) {
                                                            e->op == OP_SHAKE ? (e->aux ? CINEMATIC_FX_ROTATION : CINEMATIC_FX_TRANSLATION) : CINEMATIC_FX_RUMBLE_SET + e->aux,
                                                            UINT32_MAX, 0, { e->value[0], e->value[1], e->value[2] }, 0, 0, { 0, 0, 0, 0 }};
         break;
+    /* Departure (counted in the tracker): OpenCE's update (shaders.c:803-820) subtracts from previous_game_time, refreshed only while the timer runs, so a stop and a later restart charge the stopped span; here stop / restart hold the value and charge nothing. d40's bridge scenes only set and stop it. */
+    case OP_COUNTDOWN: {   /* shaders.c:735-840: set stores the milliseconds and the running flag; stop and restart only change the flag; update subtracts the game time while it runs */
+        const int32_t now = cd_on ? cd_ms - (int32_t)((e->tick - cd_since) * 1000u / 30u) : cd_ms;
+        if (e->aux == 0) { cd_ms = (int32_t)e->value[0]; cd_on = e->value[1] != 0.0f; cd_since = e->tick; }
+        else { cd_ms = now < 0 ? 0 : now; cd_on = e->aux == 2; cd_since = e->tick; }
+        break;
+    }
+    case OP_FIRE:   /* a shoot atom: handed to level.c, which draws the actor's beam from its muzzle marker to the point for the burst */
+        if (pending_write - pending_read >= 64) pending_read++;
+        pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_FIRE, e->aux, e->arg, (int)e->value[3], { e->value[0], e->value[1], e->value[2] }, 0, 0, { e->value[4], e->value[5], e->value[6], 0.0f }};
+        break;
+    case OP_MODEL_TINT: memcpy(frame.model_tint, e->value, sizeof(frame.model_tint)); break;   /* rasterizer_model_ambient_reflection_tint: alpha red green blue */
     case OP_NEAR: frame.near_clip = e->value[0]; break;   /* rasterizer_set_near_clip_distance; 0 restores the default */
     case OP_FADE:   /* player_effect_screen_fade_in / _out: colour, ticks, direction, start = now */
         memcpy(fade.rgb, e->value, sizeof(fade.rgb));
@@ -1041,6 +1065,10 @@ int cinematic_update(float dt) {
             for (int k = 0; k < 3; k++) actors[i].position[k] = actors[i].velocity_origin[k] + actors[i].velocity[k] * s;
         }
     update_fade(elapsed_ticks);
+    {   /* numeric_countdown_timer_update (shaders.c:803): the milliseconds drop with the game time while the timer runs, never below 0 */
+        const int32_t left = cd_on ? cd_ms - (int32_t)((elapsed_ticks - (float)cd_since) * (1000.0f / 30.0f)) : cd_ms;
+        frame.countdown_ms = left < 0 ? 0 : left;
+    }
     frame.elapsed = elapsed_ticks / 30.0f;
     frame.motion_elapsed = elapsed_ticks > motion_start_ticks ?
         (elapsed_ticks - motion_start_ticks) / 30.0f : 0;

@@ -589,14 +589,19 @@ def shader_two_sided(shader):
     return cb.two_sided(shader)
 
 
+COUNTDOWN_LIMIT = 255   # numeric limit byte of a countdown display shader (src/level.c NUM_LIMIT_COUNTDOWN): no weapon counter has a limit that high
+
+
 def numeric_flags(sh):
     """Chicago shader with the numeric bit (rasterizer_xbox_transparent_geometry.c:2453, a weapon's ammo and compass digits):
     flags bit 1 and the numeric counter limit in bits 8..15; the digit position is the shader permutation. 0 for any other shader."""
     if not sh or not getattr(sh, "tag", None) or getattr(sh, "cls", None) != "schi":
         return 0
     n = sh.tag.node
-    if not (n["shader transparent chicago flags"] & 128) or not n["maps"] or (n["extra flags"] & 2):   # not the countdown timer
+    if not (n["shader transparent chicago flags"] & 128) or not n["maps"]:
         return 0
+    if n["extra flags"] & 2:   # the numeric countdown timer bit (rasterizer_xbox_transparent_geometry.c:2467): the digit comes from the timer, not an animation value (src/level.c numeric_entry)
+        return 2 | (COUNTDOWN_LIMIT << 8)
     return 2 | ((int(n["numeric counter limit"]) & 255) << 8)
 
 
@@ -826,7 +831,8 @@ def convert(m, tag, only_low=False):
             if REFLECT is not None and not only_low:
                 REFLECT.note_model(tag.path, s["shader"].path)
             if REFLECT is None or only_low or REFLECT.model_on(tag.path, s["shader"].path):   # opt-out: no record, no mask, no tessellated alternatives
-                env_src[i] = (*src, spec)
+                mp = src[0]["multipurpose map"] if spec is er.ENV_SPECS[er.ARMOR] and src[0] else None
+                env_src[i] = (*src, spec, mp.tag.index) if mp and mp.tag else (*src, spec)   # the Chief armour record names its multipurpose RED as a grey mask entry (convert_bitmaps CHIEF_MASK_SIDE): the cutscene mask pass
     # Masked detail (MASKED_DETAIL_MODELS): the shaders whose vertices carry the multipurpose RED in the pad byte for the detail layer, near and far
     # meshes alike (the detail distance reaches past the far switch), whatever the reflection opt-out says. RED is the reflection pass's mask too.
     mask_src = {i for i, s in enumerate(shaders)
@@ -1542,6 +1548,7 @@ def replace_model_blobs(archive, replacements):
 
 def main(argv):
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
+    ta.FADE_PARALLEL_ON = name != "a10"   # the volume lights' fade-when-parallel bit: every map but the frozen a10 (her ruling 2026-10-30)
     global DECIMATE, ARENA_BLOB, XFAR_BLOB
     everything = None
     if "--decimate" in argv:

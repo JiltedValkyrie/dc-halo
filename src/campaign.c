@@ -1106,6 +1106,54 @@ static const campaign_point_t *start_point_named(const campaign_t *c, const char
     return NULL;
 }
 
+uint32_t campaign_opening_bsp(campaign_t *c, int *headless) {
+    static campaign_snapshot_t probe;   /* big: static, not on the SH-4 stack */
+    int plain = 1;
+    if (headless) *headless = 0;
+    if (!c->storage) return CAMPAIGN_NONE;
+    const campaign_point_t *start = campaign_start_point(c, 0);
+    float player[3] = { 0.0f, 0.0f, 0.0f };
+    if (start) memcpy(player, start->pos, sizeof(player));
+    campaign_save(c, &probe);
+    const uint32_t first = c->state.bsp, difficulty = c->state.difficulty;
+    uint32_t target = CAMPAIGN_NONE, result = CAMPAIGN_NONE, pre_spawn[8], pre_spawns = 0;
+    int done = 0;
+    for (unsigned tick = 0; tick < CAMPAIGN_OPENING_TICKS && !done; tick++) {
+        campaign_update(c, 1.0f / 30.0f, player);
+        int raised = 0;
+        for (const campaign_event_t *e; !done && (e = campaign_event(c)) != NULL;) {
+            const uint32_t id = e->id;
+            raised = 1;
+            switch (e->type) {
+            case CAMP_BSP:
+                if (target != CAMPAIGN_NONE) { done = 1; break; }   /* a second switch: not an opening this rule knows */
+                target = e->arg;
+                for (uint32_t k = 0; k < pre_spawns && !done; k++)   /* the rows placed before the switch must belong to the BSP it goes to: they are placed while it is the one loaded */
+                    for (uint32_t i = 0; i < c->spawn_count; ++i)
+                        if (campaign_spawn_matches(c->spawns + i, pre_spawn[k]) && c->spawns[i].bsp != target) { done = 1; break; }
+                break;
+            case CAMP_MOVIE: if (target != CAMPAIGN_NONE && target != first) result = target; done = 1; break;
+            case CAMP_TELEPORT:   /* the player or an actor placed in a BSP: only inside the one the opening switches to (or no BSP named) */
+                if (e->arg >= c->point_count || (c->points[e->arg].bsp != CAMPAIGN_NONE && (target == CAMPAIGN_NONE || c->points[e->arg].bsp != target))) done = 1;   /* the headless pump (level.c) also refuses a point naming another BSP than the one the level starts in */
+                break;
+            case CAMP_SPAWN:
+                if (target == CAMPAIGN_NONE) { if (pre_spawns >= 8) done = 1; else pre_spawn[pre_spawns++] = e->arg; }
+                break;
+            case CAMP_MUSIC: case CAMP_PLAYER: plain = 0; break;   /* level-independent for the BSP choice, but the headless pump does not apply them */
+            case CAMP_SCREEN: if (e->aux == CAMP_SCREEN_TITLE) plain = 0; break;
+            case CAMP_CAMERA: if (e->aux != CAMP_CAMERA_CINEMATIC && e->aux != CAMP_CAMERA_CONTROL && e->aux != CAMP_CAMERA_SKIP) plain = 0; break;
+            case CAMP_CHECKPOINT: case CAMP_WAKE: break;
+            default: done = 1; break;   /* anything else (a wait on the level, a door, an actor order...): not a plain opening */
+            }
+            if (campaign_ack(c, id) < 0) done = 1;
+        }
+        if (!raised && target == CAMPAIGN_NONE) done = 1;   /* a quiet tick before the switch: a wait on something the level answers; the real run would stand in the start BSP meanwhile */
+    }
+    if (campaign_restore(c, &probe) < 0) { campaign_start(c, difficulty); return CAMPAIGN_NONE; }   /* never leave the probe's state behind */
+    if (headless) *headless = result != CAMPAIGN_NONE && plain;
+    return result;
+}
+
 const campaign_point_t *campaign_start_point(const campaign_t *c, unsigned bsp) { return start_point_named(c,"__start_%u",bsp); }
 
 const campaign_point_t *campaign_start_alt(const campaign_t *c, unsigned bsp) { return start_point_named(c,"__startalt_%u",bsp); }

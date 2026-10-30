@@ -8,7 +8,7 @@
 #define DCE_CONTRAIL_TAIL_H
 
 #define CT_FLOOR_WU 0.9f        /* never shorter than the old streak */
-#define CT_BOLT_TICKS 10.0f     /* a third of the plasma bolt's 36 tick ribbon */
+#define CT_BOLT_TICKS 10.0f     /* UNUSED since 2026-10-30: her ruling, a plasma bolt has no tail (level.c head_only); kept so the host test still pins the arithmetic */
 #define CT_BOLT_MAX_WU 8.0f
 #define CT_SHELL_TICKS 15.0f    /* half of the Scorpion shell's 30 tick ribbon */
 #define CT_SHELL_MAX_WU 30.0f

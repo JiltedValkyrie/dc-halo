@@ -12,6 +12,7 @@
  *     264 global flags u64
  *     272 the 8 import slots (docs/plans/OUTPOST_SHARE_CODE.md, a friend's FRIEND ID kept as a recruit), 16 bytes each at 272 + 16 * i, ends at 399: flags u8 (bit 0 = in use) | tag[4] (the friend's callsign, a 0 ends it, not NUL terminated) | counter u8 (0 none, 1..36 = the name's suffix '0'..'9','A'..'Z') | gender u8 | swatch u8 | tier u8 | interests u16 | affinity u8 | runs u16 | topics u16; an empty slot is all zero. A file that uses only 272 bytes (an older build) reads with no imports
  *     400 the MISSIONS chain (M3, docs/plans/OUTPOST_MISSIONS.md 4): cleared mask u32 (27 bits, contract n = bit n - 1) | best score u32 x 27 | best step u8 x 27 (the wave table's step the best was made at)
+ *     540 the FIELD OPS training store (8, docs/plans/VMU_MINIGAME.md): levels u16 (five 3 bit) | xp u16 | day u16 | counter u8 | merged u8; used = 548 from this build on (539 before)
  * A bad magic, version, size or crc reads as an empty file (ops_default). Every field is clamped on load (ops_sanitize), so a hand edited file cannot break the game.
  * The API for the other OUTPOST pieces is the "ops_" functions at the bottom: one global `outpost` lives in outpost_vmu.c. */
 #ifndef DCE_OUTPOST_SAVE_H
@@ -24,6 +25,7 @@
 #include "firefight_difficulty.h"   /* FF_DIFF_*: the STORY briefing's DIFFICULTY */
 #include "outpost_affinity.h"       /* OAF_WALKIN_MAX: the cap of a walk-in and of an import (standalone, stdint only) */
 #include "outpost_callsigns.h"      /* oc_allowed: a banned or reserved callsign is never kept as an import (standalone) */
+#include "vmu_char.h"               /* vchr_store_t: the FIELD OPS training store (standalone, stdint only; Halo: DCE DEPARTURE) */
 
 #define OPS_FILE_NAME "HALOPOST"
 #define OPS_MAGIC "HPST"
@@ -32,7 +34,10 @@
 #define OPS_BODY_BYTES 272        /* the first version's body: the least a file must use to be read (an older file that stops here has no import slots and no chain) */
 #define OPS_CHAIN_OFF 400         /* the MISSIONS chain block (M3); 272..399 are the 8 import slots (OPS_IMPORT_OFF), a 400 byte file has slots but no chain */
 #define OPS_CHAIN 27              /* outpost_chain.h OPC_CONTRACTS */
-#define OPS_USED_BYTES (OPS_CHAIN_OFF + 4 + 5 * OPS_CHAIN)   /* 539: what this build writes and the crc covers; an older file (272 or 400 used) reads with an empty chain */
+#define OPS_CHAIN_END (OPS_CHAIN_OFF + 4 + 5 * OPS_CHAIN)   /* 539: the chain block's end; a file that stops before it (272 or 400 used) reads with an empty chain */
+#define OPS_TRAIN_OFF 540         /* the FIELD OPS training store (vmu_char.h vchr_store_t), field by field: levels u16 (five 3 bit levels) | xp u16 | day u16 | counter u8 | merged u8 (docs/plans/VMU_MINIGAME.md) */
+#define OPS_TRAIN_BYTES 8
+#define OPS_USED_BYTES (OPS_TRAIN_OFF + OPS_TRAIN_BYTES)   /* 548: what this build writes and the crc covers; a file that stops before 540 reads with no training */
 #define OPS_CHAIN_STEPS 7         /* firefight_difficulty.h: steps 0..6 */
 #define OPS_CHAIN_SCORE_MAX 99999999u
 #define OPS_FILE_BYTES 896        /* 128 + 896 = 1024 = two VMU blocks; the unused tail is zero */
@@ -119,6 +124,7 @@ typedef struct {
     uint32_t chain;
     uint32_t chain_best[OPS_CHAIN];
     uint8_t chain_step[OPS_CHAIN];
+    vchr_store_t train;   /* FIELD OPS (VMU): this character's training as merged from its VMU card (outpost_train.h); body 540..547 */
 } ops_t;
 
 static inline uint32_t ops_crc(const uint8_t *d, unsigned n) {
@@ -341,6 +347,12 @@ static inline unsigned ops_pack(const ops_t *src, uint8_t *out) {
     }
     ops_put32(b + OPS_CHAIN_OFF, o.chain);
     for (int i = 0; i < OPS_CHAIN; i++) { ops_put32(b + OPS_CHAIN_OFF + 4 + 4 * i, o.chain_best[i]); b[OPS_CHAIN_OFF + 4 + 4 * OPS_CHAIN + i] = o.chain_step[i]; }
+    {
+        uint16_t levels = 0;
+        for (int i = 0; i < VCHR_SKILLS; i++) levels |= (uint16_t)((o.train.level[i] & VCHR_LEVEL_MAX) << (3 * i));
+        ops_put16(b + OPS_TRAIN_OFF, levels); ops_put16(b + OPS_TRAIN_OFF + 2, o.train.xp); ops_put16(b + OPS_TRAIN_OFF + 4, o.train.day);
+        b[OPS_TRAIN_OFF + 6] = o.train.counter; b[OPS_TRAIN_OFF + 7] = o.train.merged ? 1 : 0;
+    }
     memcpy(out, OPS_MAGIC, 4);
     out[4] = OPS_VERSION;
     ops_put16(out + 6, OPS_USED_BYTES);
@@ -387,9 +399,15 @@ static inline int ops_unpack(ops_t *o, const uint8_t *d, unsigned size) {
             o->import[i].interests = ops_get16(m + 9); o->import[i].affinity = m[11]; o->import[i].runs = ops_get16(m + 12); o->import[i].topics = ops_get16(m + 14);
         }
     }
-    if (used >= OPS_USED_BYTES) {   /* the MISSIONS chain; a file written before it (272 or 400 used) has nothing cleared on the chain */
+    if (used >= OPS_CHAIN_END) {   /* the MISSIONS chain; a file written before it (272 or 400 used) has nothing cleared on the chain */
         o->chain = ops_get32(b + OPS_CHAIN_OFF);
         for (int i = 0; i < OPS_CHAIN; i++) { o->chain_best[i] = ops_get32(b + OPS_CHAIN_OFF + 4 + 4 * i); o->chain_step[i] = b[OPS_CHAIN_OFF + 4 + 4 * OPS_CHAIN + i]; }
+    }
+    if (used >= OPS_USED_BYTES) {   /* the FIELD OPS training store; a file written before it has none (ops_default: all zero) */
+        const uint16_t levels = ops_get16(b + OPS_TRAIN_OFF);
+        for (int i = 0; i < VCHR_SKILLS; i++) o->train.level[i] = (uint8_t)((levels >> (3 * i)) & VCHR_LEVEL_MAX);
+        o->train.xp = ops_get16(b + OPS_TRAIN_OFF + 2); o->train.day = ops_get16(b + OPS_TRAIN_OFF + 4);
+        o->train.counter = b[OPS_TRAIN_OFF + 6]; o->train.merged = b[OPS_TRAIN_OFF + 7] ? 1 : 0;
     }
     ops_sanitize(o);
     return 0;

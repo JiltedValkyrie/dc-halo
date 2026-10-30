@@ -9,10 +9,7 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 | status | statements |
 | --- | ---: |
 | CONFIRMED | 73 |
-| DEPARTURE | 5 |
-| MISSING | 1 |
-
-Missing, by function: `ai_command_list_by_unit` x1
+| DEPARTURE | 6 |
 
 ## Statements
 
@@ -45,7 +42,7 @@ Missing, by function: `ai_command_list_by_unit` x1
 | 30 | 0:01.0 | cutscene_extraction | `(object_teleport chief_extraction chief_teleport_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
 | 30 | 0:01.0 | cutscene_extraction | `(object_set_scale chief 1.0 15)` | hs/hs.c:6588 objects_scripting_set_scale_evaluate | SCALE | CONFIRMED |  |
 | 30 | 0:01.0 | cutscene_extraction | `(ai_attach_free monitor_cine monitor)` | hs/hs.c:7916 ai_scripting_attach_free_evaluate | - | DEPARTURE | no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks |
-| 30 | 0:01.0 | cutscene_extraction | `(ai_command_list_by_unit monitor_cine look_at_chief)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | - | MISSING | nothing to bake: a look-only list (the unit turns its gaze: look, look object, look player) or a unit neither the walk nor the flight simulator drives |
+| 30 | 0:01.0 | cutscene_extraction | `(ai_command_list_by_unit monitor_cine look_at_chief)` | hs/hs.c:8591 ai_scripting_command_list_by_unit_evaluate | - | DEPARTURE | no AI in a baked scene: a list the walk and flight simulators do not drive (a look-only list: look, look object, look player) is not played. OpenCE evidence for the look-only lists: units.c:11556-11560 lays the looking screen (the head turn) only on a unit that holds a weapon or is a player, and not on a vehicle seat, so the weapon-less monitor shows no head turn there either; whether the list turns its body (facing) is NOT verified |
 | 30 | 0:01.0 | cutscene_extraction | `(custom_animation chief_extraction c10 "c10seemonitor" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
 | 30 | 0:01.0 | cutscene_extraction | `(sleep 90)` | hs/hs.c:5767 | - | CONFIRMED | waits 90 ticks (hs_runtime.c sleep: the scene clock) |
 | 120 | 0:04.0 | cutscene_extraction | `(camera_set monitor_close_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |

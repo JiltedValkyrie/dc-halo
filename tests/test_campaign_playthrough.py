@@ -30,7 +30,7 @@ class Playthrough(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         exe = Path(cls.tmp.name) / "playthrough.exe"
         subprocess.run([CC, "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-Dmemalign(a,n)=malloc(n)",
-                        str(ROOT / "tests/campaign_playthrough_test.c"), str(ROOT / "src/campaign.c"), "-lm", "-o", str(exe)], check=True, capture_output=True)
+                        str(ROOT / "tests/campaign_playthrough_test.c"), str(ROOT / "src/campaign.c"), str(ROOT / "src/autosave.c"), "-lm", "-o", str(exe)], check=True, capture_output=True)
         built = [m for m in MAPS if (BUILD / m / "campaign" / f"{m}.dccp").exists()]
         cls.rows = {}
         if built:

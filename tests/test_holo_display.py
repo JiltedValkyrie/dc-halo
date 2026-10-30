@@ -23,7 +23,7 @@ class HoloDisplay(unittest.TestCase):
 
     def test_set_before_the_part_and_cleared_after(self):
         self.assertIn("draw_holo_screen = (draw_unlit && !cinema_mode && shader_is_holo(m, shader)) || viewer_holo;", LEVEL)   # gameplay only; the viewer's holo entry too
-        self.assertIn("draw_unlit = 0; draw_holo_screen = 0;", LEVEL)
+        self.assertIn("draw_unlit = 0; draw_holo_screen = 0; draw_sd_screen = 0;", LEVEL)
         self.assertLess(LEVEL.index("draw_holo_screen = (draw_unlit && !cinema_mode && shader_is_holo("), LEVEL.index("draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL);"))
 
     def test_layers_play_without_a_device(self):

@@ -31,7 +31,9 @@ class Emotion(unittest.TestCase):
         self.assertIn("e->aux >= 4096", c)
         self.assertIn("actor->emotion1 = (uint16_t)(e->aux + 1u);", c)
         lv = read("src/level.c")
-        self.assertIn("emotion1 - 1 < anim_frame_count(", lv)   # only a frame the clip has (units.c:11413-11421)
+        self.assertIn("emotion1 - 1 < anim_frame_count(", lv)
+        pose = lv[lv.index("static void pose_placement_e(const model_t *m, const animator_t *a, int cinema_anim, float mouth_aperture, int emotion1, anim_mat_t skin[]) {"):]
+        self.assertLess(pose.index("m->emotion_anim"), pose.index("m->mouth_anim"))   # units.c:11390-11450: the emotion, then the mouth   # only a frame the clip has (units.c:11413-11421)
 
     def test_census_has_no_missing_emotion_row(self):
         for f in sorted((ROOT / "docs/cutscenes").glob("*.md")):
