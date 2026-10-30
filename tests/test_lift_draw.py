@@ -36,7 +36,7 @@ class HostTests(unittest.TestCase):
     def test_bounds_follow_the_boxes(self):
         level = read("src/level.c")
         start = level.index("static int device_posed_bounds(")
-        end = level.index("static void draw_models(int translucent) {")
+        end = level.index("\n}\n", start) + 3   # just this helper: level.c puts other draw helpers (cine_watched, jet glow) between it and draw_models
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "lift_draw_block.h").write_text(level[start:end], encoding="utf8")
             exe = Path(tmp) / "lift_draw_test.exe"

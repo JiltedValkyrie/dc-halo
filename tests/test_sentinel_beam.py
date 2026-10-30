@@ -77,11 +77,12 @@ class Wiring(unittest.TestCase):
 
     def test_draw(self):
         fn = self.level[self.level.index("static void draw_sentinel_beams(void) {"):self.level.index("static void draw_loot_beacons(void) {")]
-        self.assertIn("verts_left <= SBM_VERTS || !walk_mode || cinema_mode", fn)   # a budget guard; the campaign draws it too, cutscenes use their own fx
+        self.assertIn("verts_left <= SBM_VERTS || (!walk_mode && !cinema_mode)", fn)   # a budget guard; the campaign draws it too, cutscenes use their own fx
         self.assertEqual(fn.count("draw_streak(FX_SHEET_FLASH, 1,"), 2)               # additive body + core: 8 vertices a beam
         self.assertIn("streak_min_px = SBM_MIN_PX", fn)
         self.assertIn("streak_min_px = old_min;", fn)
-        self.assertIn("sbm_age(&sentinel_beams, i, gameplay.tick)", fn)
+        self.assertIn("sbm_age(pool, i, now)", fn)
+        self.assertIn("cinema_mode ? &scene_beams : &sentinel_beams", fn)   # a baked scene has its own pool
         self.assertEqual(self.level.count("draw_sentinel_beams()"), 1)             # one call
         self.assertEqual(self.level.count("sbm_clear(&sentinel_beams);"), 1)       # cleared with the effect pool of a new run
         call = self.level.index("PROFILE_JOB(FP_FX, FX_TIMED(2, draw_sentinel_beams()));")
