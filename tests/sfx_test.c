@@ -125,7 +125,7 @@ static void test_budget(void) {
 static void test_blocks_and_mask(const char *dir) {
     use(dir);
     assert(sfx_init() == 0);
-    assert(index_version == 2 && group_count == 5 && block_count == 3);
+    assert(index_version == 3 && group_count == 5 && block_count == 3);
     sfx_block_t steps, amb, voice;
     assert(sfx_block_find("steps", &steps) == 0 && sfx_block_find("amb", &amb) == 1 && sfx_block_find("voice", &voice) == 2);
     assert(sfx_block_find("nope", NULL) == -1);

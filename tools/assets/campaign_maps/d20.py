@@ -15,11 +15,16 @@ VEHICLES = True
 # 2026-10-30 census (tests/test_vehicle_routes.py): the four enc3_3 / enc3_9 Banshees are made only by the static scripts enc3_3_banshees (called by no script) and enc3_9_banshees (called only by
 # the dormant enc3_9_banshee_hook, which no script wakes): dead code in the retail scenario, so OpenCE never creates them (object_new_from_scenario, not automatic).
 NEVER_CREATED_VEHICLES = ("enc3_3_banshee1", "enc3_3_banshee2", "enc3_9_banshee1", "enc3_9_banshee2")
-SIMULATED_VEHICLES = ("banshee", "banshee_oldplayback", "ghost", "c gun turret")
-SEAT_LABELS = {"banshee": ("B-driver",), "banshee_oldplayback": ("B-driver",), "ghost": ("G-driver", "G-driver elite"), "c gun turret": ("GT-gunner",)}   # the d20 tags' seats (checked against vehicles.json)
+SIMULATED_VEHICLES = ("banshee", "banshee_oldplayback", "ghost", "c gun turret", "c_dropship")
+SEAT_LABELS = {"banshee": ("B-driver",), "banshee_oldplayback": ("B-driver",), "ghost": ("G-driver", "G-driver elite"), "c gun turret": ("GT-gunner",),
+               "c_dropship": ("c_dropship driver", "CD-passengerL01", "CD-passengerL02", "CD-passengerL03", "CD-passengerL04", "CD-passengerR01", "CD-passengerR02", "CD-passengerR03",
+                              "CD-passengerR04", "gunseat", "cargo_ghost01", "cargo_ghost02", "cargo_ghost03", "cargo_wraith")}   # the d20 tags' seats (checked against vehicles.json)
 # object_set_permutation: the skin divers (and the enc1_2 unit) show the "~damaged" permutation of their head / left arm / every region (hs_library_external.c:633, objects.c object_permute_region)
 PERMUTATIONS = (("head", "~damaged"), ("left arm", "~damaged"), ("right arm", "~damaged"), ("", "~damaged"))
 FLAGS = 0
+VEHICLE_PATH_OBJECTS = ("enc5_7_dropship", "outro_dropship")   # the two dropships of enc5_7_dropship_delivery and outro_dropship fly baked recordings (recorded_paths.py D20_PLANE_CHAINS)
+RECORDING_PLAY_ENDS_IN_HOVER = True   # enc5_7_dropship_delivery: recording_play (no end action) of the dropship, destroyed after its recording_time (OpenCE leaves the ship to its physics at the end; the port holds the last pose)
+PLACED_DEAD_OBJECTS = True   # the scenario bipeds 0_*, 1_*, 2_*, 2x_* (flags 1, not placed) are placed-dead bodies: section1 / enc4_8 / enc3_8 destroy and create them by name (campaign/bodies.bin, as c10 / d40)
 # OpenCE encounters.c:2158 encounter_create places min_count actors (Easy, Normal), the average (Hard) or max_count (Impossible): a squad whose counts are both 0 places nothing (as b40).
 OPENCE_ZERO_COUNT = True
 INLINE_DORMANT = ()

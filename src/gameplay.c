@@ -301,7 +301,8 @@ int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
     gameplay_actor_t *a = &g->actors[slot];
     memset(a, 0, sizeof(*a));
     actor_speed_scale[slot] = 0.0f;   /* a fresh unit walks at its kind's speed */
-    memset(&g->gren[slot], 0, sizeof(g->gren[slot]));   /* no grenade in the air of an earlier unit of this slot */
+    memset(&g->gren[slot], 0, sizeof(g->gren[slot]));
+    memset(g->knock_actor[slot], 0, sizeof(g->knock_actor[slot]));
     actor_aim_scale[slot][0] = actor_aim_scale[slot][1] = 0.0f;   /* ... and aims with its own error */
     a->occupied = 1; a->id = id; a->encounter = encounter; a->model_tag = model_tag;
     a->variant_tag = GP_INVALID_ID; a->kind = kind; a->faction = faction;
@@ -782,7 +783,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
     gameplay_player_t *pl = &g->player;
     gameplay_actor_t *a = NULL;
     if (body < 0) {
-        if (pl->god_mode || pl->dead || pl->invulnerable) return;   /* local debug cheat: damage does nothing */
+        if (pl->god_mode || pl->dead || pl->invulnerable || g->player_no_damage) return;   /* local debug cheat: damage does nothing */
     } else {
         if (body >= GP_MAX_ACTORS) return;
         a = &g->actors[body];
@@ -967,6 +968,16 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         return;
     }
 
+    if (def && def->instantaneous_acceleration > 0.0f && source && valid_pos(source) && !(a->flags & GP_ACTOR_INVULNERABLE)) {   /* damage.c :1040-1110 biped_accelerate */
+        /* direction = normalize(centre - epicentre) + (0, 0, 0.45), normalised; acceleration = the jpt's x the biped's `acceleration scale` / 30 a tick. The scale is a tag field the port does not export per actor: 0.6 for the Elite (characters\elite\elite), 1.0 for the rest of a10's bipeds except the cyborg's 0.7. The vertical part is not applied (the mover has no impulse input): the push is along the ground. */
+        float dir[3] = { a->pos[0] - source[0], a->pos[1] - source[1], 0.0f };
+        const float l2 = dir[0] * dir[0] + dir[1] * dir[1];
+        if (l2 > 1e-8f) {
+            const float scale = a->kind == GP_ELITE ? 0.6f : 1.0f;
+            const float inv = shz_inv_sqrtf(l2), k = def->instantaneous_acceleration * scale * (1.0f / 30.0f);
+            g->knock_actor[body][0] += dir[0] * inv * k; g->knock_actor[body][1] += dir[1] * inv * k;
+        }
+    }
     a->hurt = 0.2f;
     a->dcrouch |= GP_DCROUCH_DAMAGED;   /* J2c: stimuli.was_damaged (actor_stimulus.c:653), for src/ai.c's panic */
     a->shield = shield_new;
@@ -1286,14 +1297,14 @@ static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *wo
     }
     if (!g->player.dead && !g->player_ignored && g->player.camo <= 0.5f && hostile(g, a->faction, GP_HUMAN)) {   /* ai_disregard (players): ai_script.c:4044; actor_perception.c :4181: active camouflage above 0.5 makes the player invisible to its enemies */
         float d2 = distance2(a->pos, g->player_pos);
-        if (a->prefer == GP_PREFER_PLAYER) d2 *= PREFERRED_TARGET_SCALE;
+        if (a->prefer == GP_PREFER_PLAYER || g->player_preferred) d2 *= PREFERRED_TARGET_SCALE;
         if (d2 < best) { best = d2; target = -1; }
     }
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         const gameplay_actor_t *b = &g->actors[i];
         if (!b->occupied || b->state == GP_DEAD || (b->ai_flags & GP_AI_IGNORED) || !hostile(g, a->faction, b->faction)) continue;   /* ai_disregard */
         float d2 = distance2(a->pos, b->pos);
-        if (a->prefer >= 0 && b->encounter == (uint16_t)a->prefer) d2 *= PREFERRED_TARGET_SCALE;
+        if ((a->prefer >= 0 && b->encounter == (uint16_t)a->prefer) || (b->ai_flags & GP_AI_PREFERRED)) d2 *= PREFERRED_TARGET_SCALE;
         if (d2 < best) { best = d2; target = i; }
     }
     if (target == -2) { if (a->last_seen <= 0.0f) a->target = -2; return; }
@@ -2093,7 +2104,7 @@ static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_
  * One pool carries every player shot, actor shot and grenade. Velocities are world units per 30 Hz tick, so one update is OpenCE's
  * time_remaining = 1 loop. The definitions are weapons.bin records (weapon.h), set by the caller. */
 #define GP_GRENADE_SPEED (10.0f / 30.0f)   /* units.c:11870: aim * unit grenade velocity / 30; the cyborg's is 10 world units per second */
-#define GP_GRENADE_RISE 0.05f              /* matg grenade_origin (0, 0.05, 0) along up, applied to world up */
+#define GP_GRENADE_RISE 0.05f              /* matg grenade_origin (0, 0.05, 0): units.c :11876 applies it along (forward, X, Y) where Y is cross(global_up, forward) = the camera's LEFT, not world up */
 #define GP_COMBINE_MAX 6                   /* projectiles.c:250 MAXIMUM_COMBINING_PROJECTILES */
 #define GP_MAT_STONE 2                     /* the world's surface: the BSP carries no material yet (docs/WEAPON_AUDIT.md) */
 
@@ -2580,6 +2591,19 @@ static int grenade_consider(gameplay_t *g, gameplay_actor_t *a, int slot, const 
     return 1;
 }
 
+/* damage.c :1040-1110 biped_accelerate: a blast or a blow pushes the actor; the velocity wears off by the run acceleration (matg 0.32 / 30 a tick a tick, bipeds.c :3820). */
+static void actor_knock(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
+    float *v = g->knock_actor[slot];
+    const float speed2 = v[0] * v[0] + v[1] * v[1];
+    if (speed2 < 1e-8f) { v[0] = v[1] = v[2] = 0.0f; return; }
+    float delta[3] = { v[0], v[1], 0.0f };
+    if (world && world->move) world_move(g, a, world, delta);
+    else { a->pos[0] += delta[0]; a->pos[1] += delta[1]; }
+    const float speed = shz_sqrtf(speed2), keep = speed - 0.32f / 30.0f;
+    if (keep <= 0.0f) { v[0] = v[1] = 0.0f; return; }
+    v[0] *= keep / speed; v[1] *= keep / speed;
+}
+
 /* One actor's grenade state per tick. 1: the actor is throwing (wound up or releasing) and does nothing else this tick. */
 static int grenade_update(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
     if (g->gren[slot].wind) {
@@ -2636,7 +2660,7 @@ static void melee_update(gameplay_t *g, gameplay_actor_t *a, int slot, const gam
         if (def->charge_ticks && a->melee_age >= def->charge_ticks) melee_end(a);                        /* :744 melee_attack_charge_timer */
         return;
     }
-    if (!def || busy || a->last_seen <= 0.0f || a->target == -2 || a->fire.state == AIF_BURSTING) return;
+    if (!def || busy || a->last_seen <= 0.0f || a->target == -2 || a->fire.state == AIF_BURSTING || (a->ai_flags & GP_AI_NO_MELEE)) return;
     const wpn_ai_fire_t *p = wpn_ai_fire_at(a->variant);
     float reach = (a->weapon == GP_NO_WEAPON || is_berserk(a)) ? p ? p->berserk_melee_range : 0.0f : p ? p->melee_range : 0.0f;   /* :2283-2304 use_berserk_range when berserk or weaponless */
     if (!p || !(reach > 0.0f)) return;
@@ -3634,7 +3658,10 @@ int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float 
         count = type == 0 ? &g->player.grenades : &g->player.plasma_grenades;
         if (!*count) return 0;
     }
-    float origin[3] = { eye[0], eye[1], eye[2] + GP_GRENADE_RISE };
+    float origin[3] = { eye[0], eye[1], eye[2] };
+    {   const float flat = direction[0] * direction[0] + direction[1] * direction[1];
+        if (flat > 1e-8f) { const float inv = shz_inv_sqrtf(flat) * GP_GRENADE_RISE; origin[0] -= direction[1] * inv; origin[1] += direction[0] * inv; }   /* cross((0, 0, 1), forward) is (-fy, fx, 0) */
+    }
     const wpn_projectile_def_t *d = pdef(grenade_defs[type]);
     int slot = free_projectile_slot(g);
     if (slot < 0 || !d) return 0;
@@ -3818,6 +3845,7 @@ void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gamepla
             melee_update(g, a, i, world);
             if (a->state == GP_DEAD) continue;                /* the carrier's blow killed it */
             if (a->melee_state == GP_MELEE_SWING) continue;   /* the swing animation owns the body: no movement under its own control, no shot */
+            actor_knock(g, a, i, world);
             if (grenade_update(g, a, i, world)) continue;     /* a throw in its wind-up: no step, no shot (units.c unit_throw_grenade_begin stops the weapon) */
             if ((unsigned)i % GP_MOVE_GROUPS == g->tick % GP_MOVE_GROUPS) move_actor(g, a, world);
             attack(g, a, i, world);

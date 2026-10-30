@@ -1912,10 +1912,10 @@ Skipped nodes per map (the compiler's skip-and-log mode: an op the runtime does 
 | a50 | 10 | `units_set_desired_flashlight_state` 4 (the turrets' integrated light: no per-actor light), `ai_allegiance` 3, `activate_team_nav_point_object` 1, `camera_set_dead` 1, `players_unzoom_all` 1 |
 | b30 | 6 | `object_pvs_activate` 2, `ai_allegiance` 1, `object_teleport` 1 (the extraction Pelican's flag), `objects_attach` 1, `unit_custom_animation_at_frame` 1 |
 | b40 | 7 | `ai_follow_target_ai` 4, `ai_allegiance` 2, `object_pvs_activate` 1 |
-| c10 | 33 | `garbage_collect_now` 7, `unit_impervious` 6, `ai_disregard` 3, `cinematic_set_title` 2, `set` 2, `unit_enter_vehicle` 2, and ten single nodes |
-| c20 | 11 | `damage_object` 10 (the fall killer's damage to non-players), `object_cannot_take_damage` 1 |
-| c40 | 12 | `ai_prefer_target` 7, `damage_object` 5 |
-| d20 | 25 | `garbage_collect_now` 5, `object_cannot_take_damage` 4, `object_destroy_containing` 3, `recording_time` 3, `object_create_containing` 2, `object_teleport` 2, `vehicle_unload` 2, five single nodes |
-| d40 | 22 | `damage_object` 10, `object_teleport` 2, `recording_play` 2, `recording_time` 2, `breakable_surfaces_*` 2, and four single nodes |
+| c10 | 6 | `cinematic_set_title` 2 (test-flag scripts), `set` 2 (engine globals), `ai_allegiance` 1, `device_set_position` 1 (`real_random_range` position) |
+| c20 | 0 | (`damage_object` of the fall killer and `object_cannot_take_damage (players)` compile) |
+| c40 | 3 | `damage_object` 3 (the player's material modifier is not 1: a non-lethal call the port cannot scale) |
+| d20 | 0 | (placed-dead bodies, the dropships' baked recordings, melee inhibit, vehicle and player damage flags all compile) |
+| d40 | 16 | `damage_object` 4 (oven, material modifier not 1), `object_teleport` 2, `recording_play` 2, `recording_time` 2, `breakable_surfaces_*` 2, and four single nodes |
 
 What the pass did (pieces 17 to 31 of `docs/b10block.md`): Pelican troop sounds, the d40 manifold damage detectors, `device_get_power`, b30's extraction scene, `ai_link_activation`, `custom_animation` and the a50 energy lift scene, `object_set_permutation`, `sound_class_set_gain`, the three device flag ops, `ai_teleport_to_starting_location*`, `camera_set_relative` transitions, `unit_set_seat` / `ai_braindead_by_unit` as documented no-ops. Not done and why: `ai_allegiance` / `ai_allegiance_broken` (the betrayal rule needs the player as a team of his own, now one faction with the marines), `units_set_desired_flashlight_state` (no light on actors), and the rest of the table above, which the lead's order did not name.

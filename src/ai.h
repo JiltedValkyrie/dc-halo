@@ -83,11 +83,13 @@ typedef struct {
 enum { AI_U_BRAINDEAD = 1, AI_U_FREE = 2, AI_U_HELD = 4, AI_U_PLAYFIGHT = 8, AI_U_WAKE_SIGHT = 16, AI_U_IGNORED = 32,
        AI_U_BOARD = 64, AI_U_IMPERVIOUS = 128 };   /* AI_U_IMPERVIOUS: unit_impervious */   /* AI_U_BOARD (work item E): the unit walks to a vehicle seat (actions.c actor_action_try_to_enter_vehicle -> _actor_action_vehicle): ai_update steers it to the spot
                              * ai_world_t.board_dest answers and runs no command list, firing position or chase for it; the flag clears itself when board_dest has no walk for the unit */
+enum { AI_U2_PREFERRED = 1, AI_U2_NO_MELEE = 2 };   /* ai_prefer_target */
 typedef struct {
     ai_cl_t cl;
     uint16_t encounter;      /* the unit's current encounter, squad and platoon: they start as the spawn row's and migration changes them */
     uint8_t squad, platoon;
     uint8_t flags;           /* AI_U_* */
+    uint8_t flags2;          /* AI_U2_* */
     uint8_t state;           /* AI_STATE_* */
     int16_t position;        /* chosen firing position (index in the encounter's list), -1 none */
     uint16_t reselect;       /* ticks until the firing position is chosen again */
@@ -209,6 +211,8 @@ enum { AI_OP_MAGIC_SEE, AI_OP_MAGIC_SEE_PLAYERS, AI_OP_TRY_FIGHT, AI_OP_TRY_FIGH
        AI_OP_TELEPORT_START,    /* ai_teleport_to_starting_location (extra 0) / _if_unsupported (extra 1) (ai_script.c:4102): every unit of the reference goes to its squad's starting location (the spawn row's position and
                                  * facing), the unsupported variant only a unit with no floor under it; the level calls it, ai_op ignores it */
        AI_OP_IMPERVIOUS,        /* unit_impervious of (ai_actors ref) (unit_scripting_commands.c:225): extra 0 / 1, the units show no ping reaction to a hit */
+       AI_OP_PREFER_TARGET,     /* ai_prefer_target of (ai_actors ref) (ai_script.c:4073): extra 0 / 1, the units are preferred targets of their enemies (_unit_preferred_target_bit) */
+       AI_OP_NO_MELEE,          /* object_set_melee_attack_inhibited of (list_get (ai_actors ref) n) (damage.c:803, _object_melee_attack_inhibited_bit): extra bit 0 = inhibited, bits 8.. = n + 1; the level sets it on that unit's row */
        AI_OP_COUNT };   /* tools/assets/convert_campaign.py AI_OPS */
 /* ai_place made unit `spawn` (a campaign spawn row) anew: its scenario squad, platoon and starting command list, and its squad delay. */
 void ai_place_unit(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t spawn);

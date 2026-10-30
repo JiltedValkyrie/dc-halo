@@ -96,7 +96,8 @@ class Wiring(unittest.TestCase):
         self.assertIn("!g->player_ignored", gp)
         ai = (ROOT / "src/ai.c").read_text(encoding="utf-8")
         self.assertIn("case AI_OP_IMPERVIOUS:", ai)
-        self.assertIn("in->value>=33.0f", (ROOT / "src/campaign.c").read_text(encoding="utf-8"))
+        self.assertIn("case AI_OP_PREFER_TARGET:", ai)   # ai_prefer_target (c40)
+        self.assertIn("in->value>=35.0f", (ROOT / "src/campaign.c").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

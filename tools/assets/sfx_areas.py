@@ -53,7 +53,7 @@ import halotags as ht  # noqa: E402
 import sfx_quality as sfxq  # noqa: E402  (the per-class rates and the step plan, docs/AUDIO.md "Sound effect quality")
 
 PRELOAD_SHARE = 0.6   # of the AICA budget kept resident per area; the rest is the on-demand cache
-INDEX_VERSION = 2
+INDEX_VERSION = 3   # 3: + u32 gain_count, then gain_count x {entry u32, gain x1000 u16, pad u16} ascending by entry (an entry not listed plays at 1.0)
 GROUP_CAP = 24                  # src/sfx.h SFX_MAX_GROUPS
 FLAG_UNPLAYABLE, FLAG_LOOP = 1, 2   # src/sfx.h SFX_ENTRY_UNPLAYABLE / SFX_ENTRY_LOOP
 AICA_POOL = 1856 * 1024         # 2048 KB sound RAM - 192 KB KOS driver image (AICA_RAM_START 0x30000)
@@ -207,10 +207,12 @@ def write_index(path, groups, preload, areas, blocks=()):
     order = ["common", "script"] + list(areas) + (["play"] if "play" in groups else [])
     if len(order) > GROUP_CAP:
         raise ValueError(f"{len(order)} sfx groups, the engine takes {GROUP_CAP}")
-    base, entries = {}, []
+    base, entries, gains = {}, [], []
     for gi, g in enumerate(order):
         base[g] = len(entries)
         for perm_idx, e in enumerate(groups[g]["entries"]):
+            q = int(round(float(e.get("gain", 1.0)) * 1000.0))   # OpenCE sound_manager.c :2332-2392: the permutation's gain x the snd!'s gain modifier
+            if q != 1000 and not e.get("loop"): gains.append((len(entries), max(0, min(65535, q))))
             entries.append((e["tag"], e["offset"], e["size"], e["samples"], e["rate"], e["channels"], gi, perm_idx, entry_flags(e)))
     # perm number within its sound
     seen, rows = {}, []
@@ -253,6 +255,9 @@ def write_index(path, groups, preload, areas, blocks=()):
     out += struct.pack("<I", len(block_rows))
     for name, first, count, mask, flags in block_rows:
         out += name.encode().ljust(16, b"\0") + struct.pack("<IIII", first, count, mask, flags)
+    out += struct.pack("<I", len(gains))
+    for entry, q in gains:
+        out += struct.pack("<IHH", entry, q, 0)
     path.write_bytes(bytes(out))
 
 
@@ -462,9 +467,17 @@ def main(argv):
     sfx_bin = (audio / "sfx.bin").read_bytes()
     index = json.loads((root / name / "bsp" / "bsp_index.json").read_text())
     by_tag = {}
+    source = ht.load_map(name)   # the snd! tags: OpenCE sound_manager.c :2332-2392 plays a permutation at permutation gain x the definition's gain modifier
+    def gain_modifier(tag):
+        if tag >= len(source.tags) or source.tags[tag].cls != "snd!":
+            return 1.0
+        value = source.tags[tag].node["random gain modifier"]   # halotags' name of sound_definition.gain_modifier
+        return float(value[0] if isinstance(value, (tuple, list)) else value)
     for e in manifest["entries"]:
         if e["pak"] == "sfx":
-            by_tag.setdefault(e["tag"], []).append(e)
+            row = dict(e)
+            row["gain"] = float(e.get("gain", 1.0)) * gain_modifier(e["tag"])
+            by_tag.setdefault(e["tag"], []).append(row)
 
     m = ht.load_map(name)
     reach = Reach(m)

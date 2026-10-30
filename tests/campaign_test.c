@@ -1389,7 +1389,7 @@ static void test_vehicle_events_are_validated(void) {
         { 0, CAMP_VEH_FREE_RIDERS|12u<<8, 0.0f, 1 },
         { 0, CAMP_VEH_ENTER|CAMPAIGN_MAX_OBJECTS<<8, 0.0f, 0 },                                               /* an object name beyond the table */
         { 0, CAMP_VEH_ENTER|CAMP_VEH_ANY<<8, 0.0f, 0 },                                                       /* ANY is for EXIT only */
-        { 0, 6u|12u<<8, 0.0f, 0 }, { 0, 27u|12u<<8, 0.0f, 0 },                                                /* 6 and 27 are unknown (18 / 19: A2 FIRST_PERSON / AIM; 20 9c P1 AI_EXIT; 21-26: 9c P3) */
+        { 0, 6u|12u<<8, 0.0f, 0 }, { 0, 28u|12u<<8, 0.0f, 0 }, { 1, CAMP_VEH_NO_DAMAGE|12u<<8, 0.0f, 1 }, { 0, CAMP_VEH_NO_DAMAGE|12u<<8, 0.0f, 1 }, { 2, CAMP_VEH_NO_DAMAGE|12u<<8, 0.0f, 0 },                                                /* 6 and 28 are unknown; 27 is object_cannot_take_damage of a vehicle (18 / 19: A2 FIRST_PERSON / AIM; 20 9c P1 AI_EXIT; 21-26: 9c P3) */
         { 0x80010001u, CAMP_VEH_AI_EXIT|CAMP_VEH_ANY<<8, 0.0f, 1 }, { 0x80010001u, CAMP_VEH_AI_EXIT|12u<<8, 0.0f, 0 },   /* 9c P1 ai_exit_vehicle names no vehicle */
         { 0x80010001u, CAMP_VEH_AI_ENCOUNTER|12u<<8, 0.0f, 1 }, { CAMPAIGN_NONE, CAMP_VEH_AI_ENCOUNTER|12u<<8, 0.0f, 1 },   /* 9c P3 ai_vehicle_encounter: a squad, or NONE (cleared) */
         { CAMP_AI_NAMED | 13u, CAMP_VEH_AI_ENCOUNTER|12u<<8, 0.0f, 0 }, { 1u, CAMP_VEH_AI_ENCOUNTER|12u<<8, 1.0f, 0 },      /* not a named biped; no value */

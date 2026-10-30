@@ -110,7 +110,7 @@ class CompilerTests(unittest.TestCase):
         self.assertEqual(cc.VEH_OPS, {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 10, "load_magic": 7, "hover": 8, "recording": 9, "cargo": 11,
                                       "load_squad": 12, "unload": 13, "camera": 14, "go_to": 15, "door": 16, "collideable": 17,
                                       "first_person": 18, "aim": 19, "ai_exit": 20, "ai_encounter": 21, "enterable_distance": 22,
-                                      "enterable_team": 23, "enterable_type": 24, "enterable_actors": 25, "enterable_disable": 26})   # P-C2 added the first four of the second row, P-C3 the squads, P-C5 the relative camera, work item E go_to, work item F door and collideable, CE fidelity A2 the Chief's first person camera and aim, 9c P1 ai_exit_vehicle, 9c P3 the AI's own vehicle ops
+                                      "enterable_team": 23, "enterable_type": 24, "enterable_actors": 25, "enterable_disable": 26, "no_damage": 27})   # P-C2 added the first four of the second row, P-C3 the squads, P-C5 the relative camera, work item E go_to, work item F door and collideable, CE fidelity A2 the Chief's first person camera and aim, 9c P1 ai_exit_vehicle, 9c P3 the AI's own vehicle ops
         self.assertIn("CAMP_VEH_AI_EXIT = 20", header)
         for name, value in (("AI_ENCOUNTER", 21), ("ENTERABLE_DISTANCE", 22), ("ENTERABLE_TEAM", 23), ("ENTERABLE_TYPE", 24), ("ENTERABLE_ACTORS", 25), ("ENTERABLE_DISABLE", 26)):
             self.assertIn(f"CAMP_VEH_{name} = {value}", header)   # 9c P3

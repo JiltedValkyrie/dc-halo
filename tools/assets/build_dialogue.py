@@ -66,6 +66,29 @@ def source_gain_modifiers(manifest):
     return out
 
 
+def lsnd_fades(manifest, sound, track):
+    """(fade in, fade out) seconds of the looping sound's first track: the manifest's (convert_audio.py writes them since 2026-10-30), else the source lsnd tag's
+    `fade in duration` / `fade out duration` (sound/sound_manager.c ~2700-2790)."""
+    if "fade_in" in track or "fade_out" in track:
+        return float(track.get("fade_in", 0.0)), float(track.get("fade_out", 0.0))
+    import halotags as ht
+    source = lsnd_fades.cache.setdefault(manifest["map"], ht.load_map(manifest["map"]))
+    tag = sound["tag"]
+    if tag >= len(source.tags) or source.tags[tag].cls != "lsnd":
+        return 0.0, 0.0
+    tracks = source.tags[tag].node["tracks"]
+    first = tracks[0] if len(tracks) else None
+    return (float(first["fade in duration"]), float(first["fade out duration"])) if first is not None else (0.0, 0.0)
+
+
+lsnd_fades.cache = {}
+
+
+def fade_bits(fade_in, fade_out):
+    """loop_t.reserved bits 4-9 the fade out and 10-15 the fade in, in half seconds (src/dialogue.c LOOP_FADE_MASK); at most 31.5 s each."""
+    return (min(63, max(0, int(round(fade_out * 2.0)))) << 4) | (min(63, max(0, int(round(fade_in * 2.0)))) << 10)
+
+
 DIALOGUE_CLASSES = ("scripted dialog player", "scripted dialog other", "scripted dialog force unspatialized")   # sound_classes.h 44, 46, 47
 PAK_DIALOGUE = 0x80
 PAK_PRIO_SHIFT = 4
@@ -220,7 +243,9 @@ def build_index(manifest, pak_sizes, mouths=None, modifiers=None, dialogue=None,
             continue
         if refs[1] == NONE or any(ref != NONE and ref not in tags for ref in refs):
             raise ValueError(f"music loop {sound['tag']} references missing streamed sound")
-        loops.append((sound["tag"], *refs, gain(track.get("gain", 1)), 1 if int(sound.get("flags", 0)) & 2 else 0, len(sound["tracks"])))
+        fade_in, fade_out = lsnd_fades(manifest, sound, track)
+        loops.append((sound["tag"], *refs, gain(track.get("gain", 1)),
+                      (1 if int(sound.get("flags", 0)) & 2 else 0) | fade_bits(fade_in, fade_out), len(sound["tracks"])))
     loops.sort()
     alternates = {}   # lsnd tag -> (alt_loop, alt_stop): sound_looping_set_alternate (sound/game_sound.c:688, sound_manager.c:2711)
     for sound in manifest["loops"]:

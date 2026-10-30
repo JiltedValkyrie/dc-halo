@@ -60,6 +60,8 @@ typedef struct {
     uint8_t spatial, muted;
     uint32_t source;            /* the source object's index in the scene */
     float min_distance, max_distance, fade;
+    float mfade_to, mfade_rate;   /* a looping sound's fade (lsnd fade in / out duration, sound_manager.c ~2700-2790): fade moves to mfade_to by mfade_rate a second; 0 rate: none */
+    uint8_t mstopping;            /* the fade out of a sound_looping_stop is running: the channel stops (and plays its tail) when it ends */
     int pan, sent_volume;       /* the AICA pan (128 centre) and volume last sent, -1 none */
     uint64_t born;              /* when the sound (not each loop restart) started: the oldest of equal priority is the one a newcomer replaces */
     adiag_stream_t dg;          /* the wall-clock model of this stream's AICA ring (audio_diag.h) */
@@ -110,7 +112,11 @@ static uint32_t music_tag[STREAMS] = { 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0x
  * 0.1 s of it), where the decoder is at the state a fresh clip starts from. */
 #define LOOP_GAPLESS 2u
 #define LOOP_PLAYLIST 4u
-#define LOOP_BITS (LOOP_ONCE | LOOP_GAPLESS | LOOP_PLAYLIST)
+/* bits 4-9 the lsnd's fade out duration, bits 10-15 its fade in duration, both in half seconds (tools/assets/build_dialogue.py; OpenCE sound_manager.c ~2700-2790: a start fades in over the first, a stop fades out over the second). */
+#define LOOP_FADE_MASK 0xFFF0u
+#define LOOP_BITS (LOOP_ONCE | LOOP_GAPLESS | LOOP_PLAYLIST | LOOP_FADE_MASK)
+static float loop_fade_out(const loop_t *l) { return (float)((l->reserved >> 4) & 63u) * 0.5f; }
+static float loop_fade_in(const loop_t *l) { return (float)((l->reserved >> 10) & 63u) * 0.5f; }
 static uint32_t music_finished = 0xFFFFFFFFu;   /* the lsnd that played out its single loop since dialogue_music_take_finished */
 static int last_voice = -1;      /* the channel the newest voice sound started on */
 static uint64_t last_voice_born;
@@ -382,6 +388,7 @@ static int start_channel(unsigned channel, uint32_t tag, int volume, int track_g
     c->prio = prio_of(entry, kind);
     c->spatial = c->muted = 0;
     c->fade = 1.0f;
+    if (fresh) { c->mfade_rate = 0.0f; c->mstopping = 0; }
     c->pan = 128;               /* snd_stream_start sets the centre */
     c->sent_volume = -1;
     c->active = 1;
@@ -662,8 +669,13 @@ int dialogue_music_start(uint32_t tag, int volume) {
     clear_loop((unsigned)k);
     music_loop[k] = selected;   /* before the start: the prefill of a LOOP_GAPLESS row already joins its next pass (chain_next) */
     int result = start_channel((unsigned)k, sound, volume, selected ? selected->gain : 256, CH_LOOP, 1);
-    if (result == DIALOGUE_OK) music_tag[k] = tag;   /* music_alternate: 0 from clear_loop, or where a LOOP_PLAYLIST prefill left it */
-    else clear_loop((unsigned)k);
+    if (result == DIALOGUE_OK) {
+        music_tag[k] = tag;   /* music_alternate: 0 from clear_loop, or where a LOOP_PLAYLIST prefill left it */
+        if (selected && loop_fade_in(selected) > 0.0f) {   /* the lsnd's fade in duration: the loop comes up from silence */
+            channels[k].fade = 0.0f; channels[k].mfade_to = 1.0f; channels[k].mfade_rate = 1.0f / loop_fade_in(selected);
+            apply_volume((unsigned)k);
+        }
+    } else clear_loop((unsigned)k);
     return result;
 }
 
@@ -704,7 +716,7 @@ uint32_t dialogue_music_take_finished(void) {
 }
 
 /* sound_looping_stop of channel k: its tail (the stop track) plays in the channel, then it is free */
-static void music_stop_slot(unsigned k) {
+static void music_stop_slot_now(unsigned k) {
     const loop_t *old = music_loop[k];
     uint32_t stop = old ? current_stop_sound(k, old) : NO_TAG;
     music_loop[k] = NULL;
@@ -713,6 +725,21 @@ static void music_stop_slot(unsigned k) {
     stop_channel(&channels[k]);
     music_alternate[k] = 0;
     if (old && stop != NO_TAG) start_channel(k, stop, volume, old->gain, CH_LOOP, 0);
+}
+
+/* sound_looping_stop with the lsnd's fade out duration (sound_manager.c ~2700-2790): the loop fades out over it, then the channel stops and its tail plays; no fade: at once. */
+static void music_stop_slot(unsigned k) {
+    const loop_t *old = music_loop[k];
+    if (old && channels[k].active && channels[k].kind == CH_LOOP && loop_fade_out(old) > 0.0f) {
+        if (!channels[k].mstopping) {
+            channels[k].mstopping = 1;
+            channels[k].mfade_to = 0.0f;
+            channels[k].mfade_rate = channels[k].fade / loop_fade_out(old);   /* from where it is: a full level takes the whole duration */
+            if (!(channels[k].mfade_rate > 0.0f)) music_stop_slot_now(k);
+        }
+        return;
+    }
+    music_stop_slot_now(k);
 }
 
 void dialogue_music_stop(void) {
@@ -766,10 +793,12 @@ static int poll_stream(channel_t *c) {
 /* The VERBOSE rows of the streams, row 0 and 1 (level.c verbose_build). */
 size_t dialogue_diag_line(int row, char *out, size_t size) { return adiag_format(&diag, initialized ? live_streams() : 0, row, out, size); }
 
+static uint64_t fade_clock;   /* the poll before this one (the music fades move by the time between polls) */
 void dialogue_poll(void) {
     if (!initialized) return;
     uint64_t now = timer_ms_gettime64();
-    const uint64_t frame_start = now;
+    const uint64_t frame_start = now, prev_clock = fade_clock;
+    fade_clock = now;
     update_duck(now);
     for (unsigned i = 0; i < STREAMS; ++i) {
         channel_t *c = &channels[i];
@@ -778,12 +807,25 @@ void dialogue_poll(void) {
             if (!music_loop[k]) music_tag[k] = NO_TAG;   /* a plain sound or a tail played out: the channel is free */
             continue;
         }
+        if (c->kind == CH_LOOP && c->mfade_rate > 0.0f) {   /* the lsnd's fade: a start fades in, a stop fades out and then stops (and plays its tail) */
+            float step = c->mfade_rate * (float)(now - prev_clock) * 0.001f;
+            if (prev_clock == 0 || step > 0.5f) step = c->mfade_rate * 0.033f;
+            if (c->fade < c->mfade_to) { c->fade += step; if (c->fade >= c->mfade_to) c->fade = c->mfade_to; }
+            else { c->fade -= step; if (c->fade <= c->mfade_to) c->fade = c->mfade_to; }
+            apply_volume(i);
+            if (c->fade == c->mfade_to) {
+                c->mfade_rate = 0.0f;
+                if (c->mstopping) { music_stop_slot_now(k); continue; }
+            }
+        }
         if (now >= c->end) {
             int volume = c->volume;
             const entry_t *ended = c->entry;
             const unsigned kind = c->kind;
+            const int mstopping_was = c->mstopping;   /* a loop whose fade out is running ends here: no restart */
             stop_channel(c);
-            if (kind == CH_LOOP && music_loop[k]) {
+            if (kind == CH_LOOP && music_loop[k] && mstopping_was) { music_stop_slot_now(k); }
+            else if (kind == CH_LOOP && music_loop[k]) {
                 uint32_t next = current_loop_sound(k);
                 /* sound_manager.c:3037: a "not a loop" looping sound ends when its loop sound has played (its start sound first, if it has
                  * one); every other one restarts the loop. Without this the cryo exit foley, the combat stinger and the cutscene music

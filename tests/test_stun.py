@@ -42,5 +42,11 @@ class Knockback(unittest.TestCase):
         self.assertIn("fall_speed -= gameplay.player.knock[2]; grounded = 0;", LEVEL)
 
 
+    def test_actors_are_pushed_too(self):   # damage.c :1040-1110, bipeds
+        self.assertIn("g->knock_actor[body][0] += dir[0] * inv * k;", GAMEPLAY)
+        self.assertIn("static void actor_knock(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {", GAMEPLAY)
+        self.assertIn("actor_knock(g, a, i, world);", GAMEPLAY)
+
+
 if __name__ == "__main__":
     unittest.main()
