@@ -1,4 +1,4 @@
-/* Host test for VEHICLES B piece 1 (docs/VEHICLES.md "Ship collision"): the ships' coll models as feature sources of the biped mover (src/vehcoll.c vehcoll_gather
+/* Host test for VEHICLES B piece 1 (docs/archive/feature/VEHICLES.md "Ship collision"): the ships' coll models as feature sources of the biped mover (src/vehcoll.c vehcoll_gather
  * through bipmove.c's object pass), on the real files of one map: vehicles.bin, vehcoll.pak + vehfeat.pak, a structure .dcc / .dcm (only so the mover has a structure:
  * every ship is posed far above it, where no structure feature is near), the seat markers (one line per seat, written by tests/test_vehcoll.py from models.pak) and,
  * optionally, objcoll.pak + objfeat.pak (the part count of a query with the placed scenery).

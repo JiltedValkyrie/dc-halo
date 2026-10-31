@@ -1,4 +1,4 @@
-"""Footsteps (docs/AUDIO.md, "Footsteps"): DCCB v4 plane/sheet materials, the DCN2 foot frame bytes, the footsteps.bin exporter, the
+"""Footsteps (docs/archive/audio/AUDIO.md, "Footsteps"): DCCB v4 plane/sheet materials, the DCN2 foot frame bytes, the footsteps.bin exporter, the
 sfx play block and the C runtime (tests/footstep_test.c over src/footstep.c, collision_test.c --material over src/collision.c).
 Synthetic fixtures only; the real-map checks skip when the maps are not built. Run: python -m unittest tests.test_footsteps"""
 import json

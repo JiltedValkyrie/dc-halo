@@ -5,7 +5,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "ai.h"
 #include "perf_counters.h"
-#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
+#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 #define TICKS 30
 #define MAX_PATH 8
@@ -707,7 +707,7 @@ static void charge(const ai_world_t *w, ai_unit_t *u, gameplay_actor_t *a, int s
     if (steer_follow(w, a, slot, a->last_target)) { a->goal_valid = 0; a->ai_flags |= GP_AI_HOLD; }
 }
 
-/* ---- J2b: active cover seeking and the cower (docs/ENEMY_BEHAVIOUR.md "J2b"), for the actr kinds weapons.bin v7 carries a defense row for (the Jackal).
+/* ---- J2b: active cover seeking and the cower (docs/archive/feature/ENEMY_BEHAVIOUR.md "J2b"), for the actr kinds weapons.bin v7 carries a defense row for (the Jackal).
  * OpenCE jackal_decide_action (actor_type_jackal.c:55-163): actor_action_handle_active_cover_seeking (actions.c:1777-1859) takes the fighting unit, on its timeslice,
  * into the flee action with panic_type none (actor_action_try_to_seek_cover, actions.c:4408-4431: a hidden firing position, action_flee.c:149-260), and the flee
  * ends in a cowering guard (action_guard_setup_from_fleeing, action_guard.c:271-350). gameplay_actor_t.dcrouch carries the phase (GP_DCROUCH_SEEK, _COWER):
@@ -756,7 +756,7 @@ static int pick_cover(const ai_state_t *s, const ai_data_t *d, const ai_world_t 
     return -1;
 }
 
-/* ---- J2c: the panic (docs/ENEMY_BEHAVIOUR.md "J2c"). jackal_decide_action (actor_type_jackal.c:55-75) raises stimuli.panic_type from the damage, the
+/* ---- J2c: the panic (docs/archive/feature/ENEMY_BEHAVIOUR.md "J2c"). jackal_decide_action (actor_type_jackal.c:55-75) raises stimuli.panic_type from the damage, the
  * stuck grenade and the killed friend / leader stimuli, and actor_action_handle_panic_transition (actions.c:1707-1775) turns it into actor_action_try_to_panic
  * (actions.c:3688-3711): the flee in panic mode (action_flee.c), no shot, then a panicked cower (action_guard.c:271-350) of `cowering time`. J2b's cover
  * seeking panics the same way (type 4, forced) when it finds no cover. JACKAL_PANIC 0 turns it off without a data rebuild (the lead's kill switch). ---- */
@@ -1435,7 +1435,7 @@ int ai_command_list_status(const ai_state_t *s, const ai_data_t *d, const campai
     return result;
 }
 
-/* ai_scripting_assess_status (ai_script.c:4578) of one actor, from the port's actor model (the reading of each OpenCE test is in docs/CAMPAIGN_RUNTIME.md "ai_status"):
+/* ai_scripting_assess_status (ai_script.c:4578) of one actor, from the port's actor model (the reading of each OpenCE test is in docs/archive/campaign/CAMPAIGN_RUNTIME.md "ai_status"):
  * 0 inactive, 1 mode below combat, 2 combat mode without combat status, 3 no target above an orphan, 4 a target that is not visible, 5 a visible enemy, 6 and it shoots. */
 static int actor_status(const gameplay_actor_t *a) {
     if (a->state == GP_DEAD) return 0;                 /* meta.active is FALSE for a dead actor: the iterator skips it, status 0 */

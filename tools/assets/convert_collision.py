@@ -5,7 +5,7 @@
 
 Reads assets_build/a10/tags.pak + tagindex.bin (already relocated blobs) and writes assets_build/a10/bsp/<name>.dcc, the
 .dcv potentially visible sets and (unless --no-features) <name>.dcm, the OpenCE collision_move_pill feature file (DCMF,
-tools/assets/collision_features.py, docs/ASSETS.md "Collision features").
+tools/assets/collision_features.py, docs/archive/reference/ASSETS.md "Collision features").
 
 The solid-leaf tree handles solid volumes. Empty leaves can also contain thin,
 two-sided surfaces: preserve those as bounded triangles alongside the hull.
@@ -19,7 +19,7 @@ DCCB file (little endian):  'DCCB' | version u32 (4 for a level BSP, 3 for a col
   float (`pad`) holds its material as a u32 bit pattern instead of 0.0.
 Runtime also reads legacy v2 hull-only files and v3 files (no material: every footstep probe reads NONE).
 
-Surface material (footsteps, docs/AUDIO.md "Footsteps"): OpenCE collisions.c collision_structure_material_type reads
+Surface material (footsteps, docs/archive/audio/AUDIO.md "Footsteps"): OpenCE collisions.c collision_structure_material_type reads
 structure_bsp->collision_materials[surface.material_index].runtime_physics_material_type (physics/physics.c:475 the same);
 material_effects.c material_effect_new_from_point indexes the foot tag with it. plane_material is one byte per BSP plane, the
 type of the surface material that covers most of the plane's area, counting only upward facing surfaces (normal z > 0.5 after

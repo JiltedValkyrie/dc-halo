@@ -21,7 +21,7 @@ HAND_CUT_PROPS = {
     "levels\\a10\\devices\\h oxy tank\\h oxy tank",              # her hand cut 2026-10-28 (import/3d/devices/h_oxy_tank, collision-fit)
     "levels\\a10\\devices\\doors\\door blast\\door blast",       # her hand cut 2026-10-28 (import/3d/devices/door_blast)
     "scenery\\c_storage\\c_storage",                      # her hand cut 2026-10-29 (import/3d/<map>/scenery/c_storage, 104 triangles, six maps)
-    # her approved cuts of 2026-10-30 (docs/PROP_REDUCTIONS.md "Hand cuts of 2026-10-30"; never on a10: import_3d.HELD_CUTS)
+    # her approved cuts of 2026-10-30 (docs/archive/graphics/PROP_REDUCTIONS.md "Hand cuts of 2026-10-30"; never on a10: import_3d.HELD_CUTS)
     "levels\\c10\\scenery\\red point light\\red point light",
     "levels\\c10\\scenery\\cyan point light\\cyan point light",
     "levels\\a50\\devices\\light_ground\\light_ground",
@@ -66,8 +66,8 @@ class PropPolicyTests(unittest.TestCase):
         self.assertEqual(keys, {"scenery/lifepod_crashed", "vehicles/lifepod", "devices/holo_control_room_display", "scenery/pelican_crashed"})
 
     def test_the_reduction_list_names_every_cut(self):
-        """docs/PROP_REDUCTIONS.md is the human twin of the CUTS table: one row per key, with the Halo triangle count and the cap"""
-        text = (ROOT / "docs/PROP_REDUCTIONS.md").read_text(encoding="utf-8")
+        """docs/archive/graphics/PROP_REDUCTIONS.md is the human twin of the CUTS table: one row per key, with the Halo triangle count and the cap"""
+        text = (ROOT / "docs/archive/graphics/PROP_REDUCTIONS.md").read_text(encoding="utf-8")
         for key, halo, cap in (("vehicles/lifepod", 7486, 4590), ("scenery/lifepod_crashed", 6954, 3974),
                                ("devices/holo_control_room_display", 2720, 852), ("scenery/pelican_crashed", 4277, 2744)):
             row = next((line for line in text.splitlines() if f"(key `{key}`)" in line or f"(`{key}`)" in line), None)
@@ -77,7 +77,7 @@ class PropPolicyTests(unittest.TestCase):
 
     def test_the_lifepods_are_sealed_cuts(self):
         """the user, 2026-10-21: the chart by chart cut left the lifepod interior "full of holes"; both pods are sealed, hole checked cuts whose
-        OBJ holds only the cut parts (docs/PROP_REDUCTIONS.md). The built numbers skip a map whose import/3d lacks the cut."""
+        OBJ holds only the cut parts (docs/archive/graphics/PROP_REDUCTIONS.md). The built numbers skip a map whose import/3d lacks the cut."""
         text = (ROOT / "tools/assets/blender_decimate_prop.py").read_text(encoding="utf-8")
         self.assertIn('HOLES = {"step": 0.08, "rays": 1000, "clear": 0.04, "margin": 0.3, "radius": 0.03, "rounds": 10}', text)
         for key in ("vehicles/lifepod", "scenery/lifepod_crashed"):
@@ -115,7 +115,7 @@ import export_vehicles as ev  # noqa: E402
 
 DROPSHIP, WRAITH = "vehicles\\c_dropship\\c_dropship", "vehicles\\wraith\\wraith"
 SCORPION, PELICAN = "vehicles\\scorpion\\scorpion", "vehicles\\pelican\\pelican"
-# (KEY, LOD) -> (CE triangles, CE vertices, game triangles, game vertices) as docs/PROP_REDUCTIONS.md "Vehicle hand cuts" lists them (the Scorpion
+# (KEY, LOD) -> (CE triangles, CE vertices, game triangles, game vertices) as docs/archive/graphics/PROP_REDUCTIONS.md "Vehicle hand cuts" lists them (the Scorpion
 # and the Pelican: their Halo low slot, every region as drawn; the Scorpion's treads ride along whole)
 VEHICLE_ROWS = {("vehicles/c_dropship", "near"): (2956, 3056, 1504, 1737), ("vehicles/c_dropship", "far"): (2956, 3056, 537, 786),
                 ("vehicles/wraith", "far"): (1086, 1200, 415, 581), ("vehicles/scorpion", "near"): (575, 1023, 423, 735),
@@ -128,7 +128,7 @@ class VehicleCutTests(unittest.TestCase):
 
     def test_the_cut_table_and_the_list_agree(self):
         self.assertEqual(set(bcv.VEHICLE_CUTS), set(VEHICLE_ROWS))
-        text = (ROOT / "docs/PROP_REDUCTIONS.md").read_text(encoding="utf-8")
+        text = (ROOT / "docs/archive/graphics/PROP_REDUCTIONS.md").read_text(encoding="utf-8")
         for (key, lod), (ce_t, ce_v, t, v) in VEHICLE_ROWS.items():
             row = next((line for line in text.splitlines() if f"(key `{key}`, {lod})" in line), None)
             self.assertIsNotNone(row, (key, lod))

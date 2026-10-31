@@ -1,4 +1,4 @@
-"""Her b10 boot TODO (docs/plans/TODO_BOOT_2026_10_29.md items 1, 2, 6, 7, 8), 2026-10-30: the source wiring of each fix.
+"""Her b10 boot TODO (docs/archive/bug/TODO_BOOT_2026_10_29.md items 1, 2, 6, 7, 8), 2026-10-30: the source wiring of each fix.
 The logic is tested where it lives: tests/gameplay_test.c powerups() (over shield, camo), tests/test_fall_damage.py, tests/test_weapons.py."""
 import unittest
 from pathlib import Path
@@ -47,7 +47,7 @@ class DeviceSounds(unittest.TestCase):
         fn = body(LEVEL, "static void device_sound(const float pos[3],uint32_t sound,int volume,float min_dist,float max_dist) {")
         self.assertIn("spatial_gains(cam,fwd_axis,right_axis,pos,min_dist,&fade,&pan)", fn)
         self.assertIn("if(d>max_dist) return;", fn)
-        self.assertIn("#define DEVICE_SOUND_MIN 0.9f", LEVEL)    # sound class device_door (docs/AUDIO.md)
+        self.assertIn("#define DEVICE_SOUND_MIN 0.9f", LEVEL)    # sound class device_door (docs/archive/audio/AUDIO.md)
         self.assertIn("#define DEVICE_SOUND_MAX 5.0f", LEVEL)
         self.assertEqual(LEVEL.count("device_sound(machine_sound.pos,machine_sound.tag,200,machine_sound.min_dist,machine_sound.max_dist);"), 2)
         self.assertNotIn("world_sound(machine_sound.pos", LEVEL)

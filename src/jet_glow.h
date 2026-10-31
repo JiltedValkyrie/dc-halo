@@ -1,4 +1,4 @@
-/* JET GLOW: the Pelican / dropship / fighterbomber engine plumes and the light glows drawn as a procedural additive strip (docs/plans/JET_GLOW.md).
+/* JET GLOW: the Pelican / dropship / fighterbomber engine plumes and the light glows drawn as a procedural additive strip (docs/archive/graphics/JET_GLOW.md).
  * No texture, no extra pass: the caller submits the built vertices as one triangle strip under sh4der_header (additive, depth tested, no depth write), in
  * the translucent FX group after draw_vehicle_lights. The maths is SH4DER-CORE's (third_party/sh4der-core: sh4der_core.h helpers, the ramp as in
  * sh4der_blade_argb_ramp), so the same file builds for the host tests (tests/jet_glow_test.c).
@@ -13,7 +13,7 @@
 #define JET_GLOW_SIDES 12           /* the ring's vertices round the plume (a streak needs more than 8; streak is coarse at this count) */
 #define JET_GLOW_RINGS 2            /* the nozzle ring and the far ring */
 #define JET_GLOW_VERTS (JET_GLOW_SIDES * JET_GLOW_RINGS)   /* 24 vertices per glow */
-#define JET_GLOW_MAX_VERTS 60       /* the cap a caller may charge against verts_left (graphics' budget, JET_GLOW.md section 5) */
+#define JET_GLOW_MAX_VERTS 60       /* the cap a caller may charge against verts_left (graphics' budget, docs/archive/graphics/JET_GLOW.md section 5) */
 
 /* The tuners (the GALLERY JETS / LIGHTS tabs; the game's DEBUG INFO tuners read the same knobs). Every value is clamped by jet_glow_clamp. */
 typedef struct jet_glow_tune {

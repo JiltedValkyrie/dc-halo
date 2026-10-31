@@ -2,7 +2,7 @@
  *   motion_sensor_update :292 (history ring, a full scan every 15 ticks), update_motion_sensor :507 (positions), render_motion_sensor :637,
  *   render_blip :1050, should_draw_object :1011, blip_colors :242. The blip routine itself is OpenCE's rasterizer_hud_motion_sensor_blip_*
  *   (halo-64 source/rasterizer/xbox/rasterizer_xbox_motion_sensor.c), drawn the way halo-64's N64 port does (port/n64/game/n64_hud_game.c:197):
- *   straight quads, no offscreen target, no sweep mask. Units are gameplay actors. docs/HUD.md. */
+ *   straight quads, no offscreen target, no sweep mask. Units are gameplay actors. docs/archive/feature/HUD.md. */
 #ifndef HALO_HUD_SENSOR_H
 #define HALO_HUD_SENSOR_H
 

@@ -56,7 +56,7 @@ int main(void) {
     uint8_t old[12 + 28];
     memset(old, 0, sizeof(old)); memcpy(old, "FFR1", 4); old[4] = 1;
     CHECK(ffr_unpack(&u, old, sizeof(old)) == -1 && u.count == 0);
-    /* DIFFICULTY (docs/plans/OUTPOST_MISSIONS.md section 4, no version step) */
+    /* DIFFICULTY (docs/archive/outpost/OUTPOST_MISSIONS.md section 4, no version step) */
     {
         /* an old row (byte 6 won 0 / 1, byte 7 endless 0 / 1) reads exactly as before: step 3, NORMAL, free play */
         ffr_table_t o2;

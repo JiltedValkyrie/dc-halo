@@ -1,4 +1,4 @@
-/* The world state of a campaign save that is neither the script nor the player (docs/SAVEGAME.md): the devices and device groups that differ from the scenario's start, and the
+/* The world state of a campaign save that is neither the script nor the player (docs/archive/feature/SAVEGAME.md): the devices and device groups that differ from the scenario's start, and the
  * vehicle table (vehicles spec F11, work item H). Pure and host tested (tests/save_world_test.c, tests/checkpoint_route_test.c); src/level.c save_build / save_apply call these and
  * hold the data. savegame.c knows only the plain rows (save_device_t, save_group_t, save_vehicle_t).
  *

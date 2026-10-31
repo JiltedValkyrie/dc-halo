@@ -1,4 +1,4 @@
-"""Closed-door portal gate (src/portal_door.h, docs/CULLING.md "Closed doors"): the host unit test, the wiring in level.c, and the real a10a
+"""Closed-door portal gate (src/portal_door.h, docs/archive/graphics/CULLING.md "Closed doors"): the host unit test, the wiring in level.c, and the real a10a
 data. The data tests build the real header into a shared library (tests/portal_door_test.c, -DPORTAL_DOOR_LIB), find the door that covers each
 portal of the converted BSPs, replay the visibility flood (tests/bsp_replay.py) with those portals closed and ray trace the image the chunk sets draw
 (BSP triangles with back face culling and the door models at their placements), so the gate and its leak rule are judged in pixels. They skip without assets_build."""
@@ -437,7 +437,7 @@ class RealA10(unittest.TestCase):
         closed_plain = chunks(cryo)
         closed = r.chunk_order(bsp, camera, r.visibility(bsp, camera, blocked=cryo), leak)
         self.assertLess(len(closed_plain), len(closed), "the leak rule keeps chunks the flood dropped")
-        self.assertEqual((len(open_all), len(closed)), (241, 163), "the VERBOSE numbers of CULLING.md: 241 chunks, 163 with the four cryo doors shut and the leak rule (10-29 converter changes; was 244/165)")
+        self.assertEqual((len(open_all), len(closed)), (241, 163), "the VERBOSE numbers of docs/archive/graphics/CULLING.md: 241 chunks, 163 with the four cryo doors shut and the leak rule (10-29 converter changes; was 244/165)")
         self.assertLess(len(closed), 0.8 * len(open_all))
         self.assertGreaterEqual(len(closed), 100)
         self.assertGreater(len(chunks(cryo - {13})), len(closed_plain) + 10, "door 13 open: its room floods again")

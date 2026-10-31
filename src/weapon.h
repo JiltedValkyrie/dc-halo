@@ -290,7 +290,7 @@ typedef struct {
     uint8_t berserk_range_lo_dwu, berserk_range_hi_dwu;   /* H2: the firing actv's `berserk firing ranges` (action_charge.c:473-476) in tenths of a world unit */
 } wpn_ai_fire_t;
 
-/* ---- weapons.bin v7: the actors' defense block (docs/ENEMY_BEHAVIOUR.md J2a) ----
+/* ---- weapons.bin v7: the actors' defense block (docs/archive/feature/ENEMY_BEHAVIOUR.md J2a) ----
  * The actr `defensive` block (OpenCE ai/actor_definitions.h:165-205) and its crouch flags (:28-59), for the actr kinds the runtime models
  * (tools/assets/export_weapons.py DEFENSE_TYPES: the Jackal's `hide behind shield`). Times in seconds, angles in radians. */
 #define WPN_NO_DEFENSE 0xFFu
@@ -314,7 +314,7 @@ typedef struct {
 } wpn_defense_t;
 const wpn_defense_t *wpn_defense_of(const wpn_ai_fire_t *fire);   /* the AI fire row's defense row, NULL none */
 
-/* ---- weapons.bin v8: the actors' change colours and shader tints (docs/ENEMY_BEHAVIOUR.md "Jackal shield colour, P2") ----
+/* ---- weapons.bin v8: the actors' change colours and shader tints (docs/archive/feature/ENEMY_BEHAVIOUR.md "Jackal shield colour, P2") ----
  * OpenCE: objects.c:2977-3031 object_choose_random_change_colors (the unit's change colour permutations) and actors.c:2415-2437 (the actv's change
  * colours replace them); rasterizer_xbox_transparent_geometry.c:2328-2378 (a sotr stage's constant colour 0 = lerp(lower, upper, f) x the object's
  * change colour [source - 1], f = A out when the stage flag "A out controls color0 animation" is set) and shader_transparent_generic_preprocessor.c:560
@@ -339,7 +339,7 @@ typedef struct {
 } wpn_tint_t;
 const wpn_appear_t *wpn_appear_at(unsigned variant_index);   /* parallel to the variants; NULL when absent */
 
-/* ---- weapons.bin v9: the change colour palettes (docs/ENEMY_BEHAVIOUR.md "Change colours, step 1") ----
+/* ---- weapons.bin v9: the change colour palettes (docs/archive/feature/ENEMY_BEHAVIOUR.md "Change colours, step 1") ----
  * Per variant and change colour, the palette rows OpenCE picks one object's colour from: the actv's bounds when it sets that colour
  * (actors.c:2415-2437), else the unit's weighted permutations (objects.c:2977-3031). src/actor_tint.h actor_change_colour does the pick. */
 #define WPN_NO_PALETTE 0xFFu
@@ -407,7 +407,7 @@ typedef struct {
     wpn_body_band_t bands[WPN_VIEWS][WPN_BODY_BANDS];
 } wpn_body_t;
 
-/* ---- weapons.bin v6: the vehicle weapons (CE fidelity G / V1, docs/WEAPON_AUDIT.md "Vehicle weapons") ---- */
+/* ---- weapons.bin v6: the vehicle weapons (CE fidelity G / V1, docs/archive/feature/WEAPON_AUDIT.md "Vehicle weapons") ---- */
 #define WPN_MAX_VEHICLE_WEAPONS 8   /* weap tags the vehicle palette names (b40: hog gun, banshee gun, scorpion cannon, turret gun, ghost gun, wraith mortar) */
 #define WPN_MAX_MOUNTS 12           /* == level.c VEHICLE_TYPES_MAX: one mount per vehicle palette type with a weapon */
 #define WPN_MOUNT_MARKERS 4         /* `primary trigger` / `secondary trigger` marker instances kept per trigger (the c gun turret has 3) */

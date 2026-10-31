@@ -1,4 +1,4 @@
-"""Change colours, step 1 (docs/ENEMY_BEHAVIOUR.md "Change colours, step 1"): the vertex-masked change colour of the Jackal skin, the Flood forms,
+"""Change colours, step 1 (docs/archive/feature/ENEMY_BEHAVIOUR.md "Change colours, step 1"): the vertex-masked change colour of the Jackal skin, the Flood forms,
 the marines' faces and the crewmen (convert_models.py CC_VERTEX_MODELS, SHADER_CC, PART_PAD_PACKED; src/level.c cc_part_vertices).
 
 Tag checks need the cache maps (skipped without them); pak checks need a models.pak built with this converter (skipped when it predates it)."""
@@ -112,7 +112,7 @@ class BuiltPaks(unittest.TestCase):
 
 
 class Step2Copies(unittest.TestCase):
-    """Change colours, step 2 (docs/ENEMY_BEHAVIOUR.md "Change colours, step 2"): convert_bitmaps.py cc_copy_table / apply_cc_copy and level.c's VRAM
+    """Change colours, step 2 (docs/archive/feature/ENEMY_BEHAVIOUR.md "Change colours, step 2"): convert_bitmaps.py cc_copy_table / apply_cc_copy and level.c's VRAM
     guard (cc_copies_decide, cc_copy_texture) compiled on the host."""
 
     def test_bake(self):

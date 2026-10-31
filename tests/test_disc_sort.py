@@ -1,4 +1,4 @@
-"""The load-order sort file of the disc build (tools/disc_sort.py, Makefile DISC_SORT; docs/plans/DISC_LOAD_PLAN.md D2)."""
+"""The load-order sort file of the disc build (tools/disc_sort.py, Makefile DISC_SORT; docs/archive/campaign/DISC_LOAD_PLAN.md D2)."""
 import re
 import sys
 import tempfile

@@ -11,7 +11,7 @@ OUTPOST_MUSIC_DIR names (config/config.local or the environment), else import/mu
      dce_outpost_covenant.dcm  HOLD THE DOOR         (DISCOGRAPHY only: disc 2)
      dce_outpost_flood.dcm     THE WELD GIVES WAY    (DISCOGRAPHY only: disc 2)
      dce_outpost_endtheme.dcm  THE LONG WATCH        (the ending, document 29; BOTH discs)
-   22050 Hz is what fits: 32000 Hz stereo PCM16 is 93.1 MB for the four and disc 2 has room for about 72 MB after Svet Sinteze and AnniH8tion go (docs/AUDIO.md
+   22050 Hz is what fits: 32000 Hz stereo PCM16 is 93.1 MB for the four and disc 2 has room for about 72 MB after Svet Sinteze and AnniH8tion go (docs/archive/audio/AUDIO.md
    "OUTPOST songs and FIREFIGHT's fight music"). The DCM reader takes PCM16 only (22050 / 32000 / 44100 Hz), so a lower rate is the only smaller form without a new stream codec.
 2. FIREFIGHT's fight music: <output>/ffmusic/dialogue_index.bin + music.bin, a DCDL v4 index (src/dialogue.c, build_dialogue.py) of its own that every FIREFIGHT run and
    OUTPOST contract opens first (level.c FF_MUSIC_DIR, ONE copy per disc instead of one per host map). Mono AICA ADPCM at FIGHT_RATE, encoded from the WAV (not from the 22050 Hz

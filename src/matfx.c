@@ -5,7 +5,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "matfx.h"
 #include "vehicle_fx_density.h"   /* VEHICLE PARTICLES: the vehicles' effects at the option's share of OpenCE's counts */
-#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
+#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 /* matfx.bin ('DCMX', tools/assets/export_matfx.py) */
 #define HEADER_BYTES 32u

@@ -136,7 +136,7 @@ class RealA50Tests(unittest.TestCase):
         skipped = {s["op"] for s in self.report["audit"]["skipped"]}
         self.assertFalse({"cls", "inspect", "object_type_predict"} & skipped)
 
-    # the census of the package (work items J1 and J2a, docs/CAMPAIGN_RUNTIME.md "a50"): op -> skipped nodes. J1 skipped 405 nodes; J2a made ai_status, ai_attach, ai_command_list_by_unit,
+    # the census of the package (work items J1 and J2a, docs/archive/campaign/CAMPAIGN_RUNTIME.md "a50"): op -> skipped nodes. J1 skipped 405 nodes; J2a made ai_status, ai_attach, ai_command_list_by_unit,
     # ai_automatic_migration_target, ai_conversation, ai_migrate_by_unit, ai_migrate_and_speak, ai_kill_silent, ai_renew, ai_allow_dormant, sound_impulse_time and the player1 seat ops real (or a note), and the gun turrets
     # (J2b) took the 43 ai_go_to_vehicle with them
     EXPECTED_SKIPS = {
@@ -286,7 +286,7 @@ class RealA50Tests(unittest.TestCase):
         self.assertEqual(22, cc.AI_OPS["ai_automatic_migration_target"])
 
     def test_conversations_run_on_the_clip_durations(self):
-        """a50 has its dialogue stream (docs/AUDIO.md "Dialogue, music and unit vocals on a50, b30, b40"): the ai_conversation calls take their line times from the clips of the index
+        """a50 has its dialogue stream (docs/archive/audio/AUDIO.md "Dialogue, music and unit vocals on a50, b30, b40"): the ai_conversation calls take their line times from the clips of the index
         (the source snd! longest permutation: the manifest's source_sound_duration_ms equals them), and no sound is silent any more."""
         audit = self.report["audit"]
         self.assertNotIn("silent_sound_tags", audit)

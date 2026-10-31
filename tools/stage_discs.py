@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Split a staged single-disc folder into the two release discs' folders (docs/MAPS.md "Two discs", docs/plans/DISC_LOAD_PLAN.md "CD-R fit").
+"""Split a staged single-disc folder into the two release discs' folders (docs/archive/campaign/MAPS.md "Two discs", docs/archive/campaign/DISC_LOAD_PLAN.md "CD-R fit").
 
   python tools/stage_discs.py [SRC] [DEST]       SRC default assets_build/disc (build_map.py --map a10 + build_map.py --stage), DEST default assets_build/discs
   python tools/stage_discs.py --sizes [SRC]      copies nothing: each disc's size as mkdcdisc counts it (sectors, MiB) against the 800 MB CD-R
@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
 import build_map  # noqa: E402
 
-# Root files that only ONE disc carries (fnmatch pattern -> disc); every other root file goes to both. The numbers force it (docs/plans/DISC_LOAD_PLAN.md
+# Root files that only ONE disc carries (fnmatch pattern -> disc); every other root file goes to both. The numbers force it (docs/archive/campaign/DISC_LOAD_PLAN.md
 # "CD-R fit"): with every root file on both, disc 1 is 450,000 sectors and disc 2 364,000. Only songs are split, and every reader of them probes the file:
 #   audio.c tracks[] (track_present: MORE > MUSIC and the viewer list fewer songs), main.c dg_present (DISCOGRAPHY lists fewer tracks, an album with none is hidden),
 #   outpost_music.h (a page whose song is missing plays the title theme), outpost_intro.h (the OUTPOST opening plays on without the Halo 2 theme),
@@ -62,7 +62,7 @@ BOOT_BYTES = 2 << 20                        # 1ST_READ.BIN when no ELF is given 
 
 def iso_meta_sectors(paths):
     """The ISO 9660 + Rock Ridge (+ Joliet) structures over the files: system area, descriptors, path tables, directory records. A rounded-up model,
-    checked against halo-dce-v0.3.8-b2.cdi (docs/plans/DISC_LOAD_PLAN.md "CD-R fit": within a few hundred sectors, above the real count)."""
+    checked against halo-dce-v0.3.8-b2.cdi (docs/archive/campaign/DISC_LOAD_PLAN.md "CD-R fit": within a few hundred sectors, above the real count)."""
     dirs = {"/"}
     for p in paths:
         parts = p.strip("/").split("/")[:-1]
@@ -217,7 +217,7 @@ def main(argv):
         print(f"  disc {disc}: {sectors} sectors ({sectors * SECTOR / 1048576:.1f} MiB), {100 * (1 - sectors / CDR_SECTORS):.1f} % of a CD-R free")
         if sectors > DISC_LIMIT:
             print(f"stage_discs: disc {disc} is past {DISC_LIMIT} sectors (an 800 MB CD-R less 3 %): move a song in ROOT_ONE_DISC "
-                  f"(docs/plans/DISC_LOAD_PLAN.md \"CD-R fit\")", file=sys.stderr)
+                  f"(docs/archive/campaign/DISC_LOAD_PLAN.md \"CD-R fit\")", file=sys.stderr)
         worst = max(worst, sectors)
     return 1 if worst > CDR_SECTORS else 0  # past the margin: a warning; past the CD-R: the disc cannot burn, the build stops
 

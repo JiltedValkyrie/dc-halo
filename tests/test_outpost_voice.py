@@ -1,4 +1,4 @@
-"""OUTPOST voices (docs/plans/OUTPOST.md section 2, O5a / O5b / O5c): tools/assets/h2snd.py (the Halo 2 banks as AICA clips, the DCOV table), src/outpost_voice.c (the budget guard and
+"""OUTPOST voices (docs/archive/outpost/OUTPOST.md section 2, O5a / O5b / O5c): tools/assets/h2snd.py (the Halo 2 banks as AICA clips, the DCOV table), src/outpost_voice.c (the budget guard and
 the speech rules, tests/outpost_voice_test.c) and the level.c wiring pinned as source text. The real-disc checks skip when the Halo 2 maps, FFmpeg or KOS_BASE are missing.
 Run: python -m unittest tests.test_outpost_voice"""
 import json
@@ -55,7 +55,7 @@ class Table(unittest.TestCase):
 
     def test_trimmed_form_is_the_four_groups_of_least_loss(self):
         trimmed = [e[0] for e in h2snd.EVENTS if e[3]]
-        self.assertEqual(trimmed, ["hurt", "death", "surprise", "sighted"])   # pain, death, yelp, alert: docs/plans/OUTPOST.md 2.3 order of loss
+        self.assertEqual(trimmed, ["hurt", "death", "surprise", "sighted"])   # pain, death, yelp, alert: docs/archive/outpost/OUTPOST.md 2.3 order of loss
         self.assertTrue(all(e[3] <= e[2] for e in h2snd.EVENTS))
 
     def test_block_names_and_tags(self):

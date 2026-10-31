@@ -1,4 +1,4 @@
-"""Vehicles spec P-C5: the lifepod_entry placements and the in-level cutscene path (docs/VEHICLES.md "Lifepods and the a30 opening").
+"""Vehicles spec P-C5: the lifepod_entry placements and the in-level cutscene path (docs/archive/feature/VEHICLES.md "Lifepods and the a30 opening").
 
 * The compiler: recording_play / _and_delete of a lifepod_entry compile to CAMP_VEH_RECORDING (mode 0 hold / 1 delete), camera_set_relative to CAMP_VEH_CAMERA (arg the
   camera point, the vehicle named in the aux), a transition other than 0 and a non-simulated object are skipped and logged; recording_play of a ship stays refused.

@@ -1,4 +1,4 @@
-/* FIREFIGHT's bot characters and what they say (docs/plans/FIREFIGHT_BOTS.md is the bible). DEPARTURE, not OpenCE: OpenCE has no Firefight, no bots and no chat; the characters, the names and every
+/* FIREFIGHT's bot characters and what they say (docs/archive/firefight/FIREFIGHT_BOTS.md is the bible). DEPARTURE, not OpenCE: OpenCE has no Firefight, no bots and no chat; the characters, the names and every
  * line are original. Data only (strings in rodata); src/firefight_chat.h picks and shows them, host tested by tests/firefight_chat_test.c.
  * Bot 1..3 = players 2..4: REEF (Blue), KILN (Red), QUILL (White). A line is at most FFB_LINE_MAX characters of printable ASCII (the test measures every one against the panel). Event situations have
  * 8 variants per bot, reply situations 6; unused slots are NULL. To add a line, put it in the bot's row; to add a situation, add it to the enum and a row for each bot. */
@@ -23,7 +23,7 @@ typedef enum {
     FFC_S_COUNT
 } ffc_situation_t;
 
-/* the driving trait (docs/plans/FIREFIGHT_BOTS.md): who takes the wheel */
+/* the driving trait (docs/archive/firefight/FIREFIGHT_BOTS.md): who takes the wheel */
 enum { FFB_PREF_LOVES, FFB_PREF_IF_NOBODY, FFB_PREF_REFUSES };   /* loves to drive / drives if nobody else does / refuses and rides the gun */
 
 typedef struct {
@@ -34,7 +34,7 @@ typedef struct {
     uint8_t talk;            /* how often this bot speaks up: 1 (rarely) .. 4 (always first) */
     uint8_t drive_pref;      /* FFB_DRIVE_*: read by the bot AI when a vehicle is near */
     uint8_t age;
-    /* the codex card (docs/plans/FIREFIGHT_BOTS.md is the same text): short fields, then the backstory, then the namesake. Gender is not a field: it shows in the backstory and the lines. */
+    /* the codex card (docs/archive/firefight/FIREFIGHT_BOTS.md is the same text): short fields, then the backstory, then the namesake. Gender is not a field: it shows in the backstory and the lines. */
     const char *rank_role;
     const char *hometown;
     const char *relationship;

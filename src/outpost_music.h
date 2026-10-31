@@ -1,4 +1,4 @@
-/* OUTPOST menu music: which of the tracks the disc already has plays behind each OUTPOST page (docs/plans/OUTPOST.md section 9, her "use whatever music you need to").
+/* OUTPOST menu music: which of the tracks the disc already has plays behind each OUTPOST page (docs/archive/outpost/OUTPOST.md section 9, her "use whatever music you need to").
  *
  * Halo: DCE DEPARTURE, not OpenCE (OpenCE has no OUTPOST menu). Nothing is composed, imported or invented: the five tracks are the ones on the title music's stream today
  * (src/audio.c tracks[]: the title theme and the viewer's songs), no new disc file, no new RAM (the menu stream is the same one). The mission's own songs are the arena
@@ -10,7 +10,7 @@
 #ifndef OUTPOST_MUSIC_H
 #define OUTPOST_MUSIC_H
 
-/* the pages of the OUTPOST layer (d2's screens; docs/plans/OUTPOST.md 5), OM_NONE = outside OUTPOST */
+/* the pages of the OUTPOST layer (d2's screens; docs/archive/outpost/OUTPOST.md 5), OM_NONE = outside OUTPOST */
 enum { OM_NONE, OM_HUB, OM_MISSIONS, OM_CONTRACT, OM_DEBRIEF, OM_ROSTER, OM_CARD, OM_PROFILE, OM_TALK, OM_CODEX, OM_BASE, OM_ARMOUR_UP, OM_REWARD, OM_PAGES };
 
 /* the track indices of src/audio.c tracks[] (audio.h AUDIO_TRACK_*); duplicated here so this header stays free of the menu and KOS headers, and pinned by the test */

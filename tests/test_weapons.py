@@ -414,7 +414,7 @@ class WeaponsBinV4Tests(unittest.TestCase):
         self.assertEqual(len(ex.DIFF_ROWS), 20)
 
     def test_every_a10_variant(self):
-        """The numbers of the a10 actv tags (docs/CAMPAIGN_RUNTIME.md aim research), field for field."""
+        """The numbers of the a10 actv tags (docs/archive/campaign/CAMPAIGN_RUNTIME.md aim research), field for field."""
         b = self.bin
         deg = math.radians
         grunt_minor = b.fire(2648)
@@ -461,7 +461,7 @@ class WeaponsBinV4Tests(unittest.TestCase):
             self.assertEqual(f["defense"], 0xFF)               # v7: a10 has no Jackal: no defense row
 
     def test_variant_vitality_is_not_zero(self):
-        """docs/WEAPON_AUDIT.md claimed `variant vitality overrides are 0 in every a10 entry`; the actv tags hold real numbers."""
+        """docs/archive/feature/WEAPON_AUDIT.md claimed `variant vitality overrides are 0 in every a10 entry`; the actv tags hold real numbers."""
         got = {tag: (v[13], v[14]) for tag, v in self.bin.variants.items()}
         self.assertEqual(got[2408], (60.0, 45.0))
         self.assertEqual(got[2410], (75.0, 45.0))
@@ -1039,7 +1039,7 @@ class AllMapsTests(unittest.TestCase):
                 self.assertIn(row[2], (0, 4 + 1), path.parent.name)
 
     def test_jackal_shield_tint(self):
-        """P2 (docs/ENEMY_BEHAVIOUR.md "Jackal shield colour, P2"): every map with Jackals has one tint row, the `jackal shield` sotr stage 3 of
+        """P2 (docs/archive/feature/ENEMY_BEHAVIOUR.md "Jackal shield colour, P2"): every map with Jackals has one tint row, the `jackal shield` sotr stage 3 of
         the Jackal model (change colour C, A out = recent shield damage, very early, clip and normalize 0.5..1, flashing to color1 red), shared by
         the minor (blue) and the major (gold); no other variant has a tint (rasterizer_xbox_transparent_geometry.c:2328-2378)."""
         self.assertEqual([struct.calcsize(f) for f in (ex.APPEAR, ex.TINT)], [16, 72])
@@ -1067,7 +1067,7 @@ class AllMapsTests(unittest.TestCase):
             self.assertEqual(colours, [(33, 54, 255), (255, 173, 26)], name)   # change colour C: minor blue, major gold
 
     def test_change_colour_palettes(self):
-        """Change colours, step 1 (docs/ENEMY_BEHAVIOUR.md): every variant's change colour rows lie in the palette; a unit's permutations keep
+        """Change colours, step 1 (docs/archive/feature/ENEMY_BEHAVIOUR.md): every variant's change colour rows lie in the palette; a unit's permutations keep
         their rising weights ending at 1 (objects.c:2977-3031); a colour the actv sets is one row of weight 1 (actors.c:2415-2437). a30: the
         crewman's uniform A has 8 rows, the armored marine's skin B 2, the Jackal minor's skin A one (the actv's)."""
         self.assertEqual([struct.calcsize(f) for f in (ex.CCPICK, ex.PALETTE)], [8, 8])
@@ -1219,7 +1219,7 @@ B40 = ROOT / "assets_build/b40/weapons.bin"
 @unittest.skipUnless(B40.exists(), "b40 weapons.bin not built")
 class VehicleWeaponTests(unittest.TestCase):
     """weapons.bin v6: the vehicle weapons, their mounts, the gunners' fire rows and the charge / super detonation sounds (CE fidelity G / V1,
-    docs/WEAPON_AUDIT.md "Vehicle weapons"), and the runtime (tests/vehweapon_test.c over b40)."""
+    docs/archive/feature/WEAPON_AUDIT.md "Vehicle weapons"), and the runtime (tests/vehweapon_test.c over b40)."""
 
     @classmethod
     def setUpClass(cls):

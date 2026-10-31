@@ -23,8 +23,8 @@ static const row_cost_t table[] = {
     { VROW_DRAW_DISTANCE, 16, "PERF_NOTES BSP per vertex cost; area rule is an estimate; DYNAMIC (starts at 90%, up to 100%) is shown as the dearest step",
       { { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 2, 2, 0 }, { 2, 2, 0 }, { 2, 2, 0 }, { 2, 2, 0 }, { 3, 3, 0 }, { 3, 3, 0 }, { 3, 3, 0 }, { 4, 4, 0 }, { 4, 4, 0 }, { 4, 4, 0 }, { 4, 4, 0 } } },
     /* DETAIL DISTANCE off, 3, 6, 9, 12, 16, 24 wu: each wall in range gets one more pass (README): area rule, ceil(4 * (d / 24)^2). VRAM: about 8 KB per VQ detail map
-     * (docs/DETAIL_MAPS.md), a few maps: 1 for any distance above off. */
-    { VROW_DETAIL_DISTANCE, 7, "README Detail distance row; docs/DETAIL_MAPS.md 8 KB per map; area rule is an estimate",
+     * (docs/archive/graphics/DETAIL_MAPS.md), a few maps: 1 for any distance above off. */
+    { VROW_DETAIL_DISTANCE, 7, "README Detail distance row; docs/archive/graphics/DETAIL_MAPS.md 8 KB per map; area rule is an estimate",
       { { 0, 0, 0 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 2, 2, 1 }, { 4, 4, 1 } } },
     /* BUMP MAP off, 3, 6, 9, 12, 16, 24 wu: one more pass over each wall in range, plus the small maps in VRAM (README Bump map row: native maps up to 64x64, OFF
      * releases their VRAM): same rule as DETAIL DISTANCE. */
@@ -43,10 +43,10 @@ static const row_cost_t table[] = {
      * DYNAMIC (menu value 0, HALOCFG v39): MEDIUM's models, lighter only while frames are slow (level.c FRAME FAR): shown as MEDIUM, its dearest case. */
     { VROW_OBJECT_DETAIL, 5, "README presets table: triangle counts; DYNAMIC shown as MEDIUM (its dearest case)", { { 2, 2, -1 }, { 2, 2, -1 }, { 2, 2, -1 }, { 3, 3, -1 }, { 4, 4, -1 } } },
     /* OBJECT LIGHTING FIXED SUN, ROOM LIGHT, ROOM + LAMPS, ROOM + ALL LAMPS. The sun is the baseline (0). ROOM LIGHT is one lightmap lookup a model ("little CPU"). ROOM + LAMPS
-     * lights at most DYN_WORLD_BUDGET = 1500 wall vertices a frame (docs/CAMPAIGN_PRESENTATION.md) at the BSP's 1.2-2.1 us a vertex (PERF_NOTES): a few ms. ALL LAMPS has
+     * lights at most DYN_WORLD_BUDGET = 1500 wall vertices a frame (docs/archive/campaign/CAMPAIGN_PRESENTATION.md) at the BSP's 1.2-2.1 us a vertex (PERF_NOTES): a few ms. ALL LAMPS has
      * no cap. GPU and VRAM: none (vertex colours; the lamps' glow is baked). */
     { VROW_CUTSCENE_DETAIL, 4, "as OBJECT DETAIL's LOW .. SUPER HIGH (cutscenes only)", { { 2, 2, -1 }, { 2, 2, -1 }, { 3, 3, -1 }, { 4, 4, -1 } } },
-    { VROW_OBJECT_LIGHTING, 4, "docs/CAMPAIGN_PRESENTATION.md DYN_WORLD_BUDGET 1500; PERF_NOTES BSP per vertex",
+    { VROW_OBJECT_LIGHTING, 4, "docs/archive/campaign/CAMPAIGN_PRESENTATION.md DYN_WORLD_BUDGET 1500; PERF_NOTES BSP per vertex",
       { { 0, 0, 0 }, { 1, 0, 0 }, { 3, 0, 0 }, { 4, 0, 0 } } },
     /* OBJECT SHADOWS by stored value (2026-10-25: the menu offers seven, OFF, ITALIAN, FAIRY, FOGGY HILL (LOW) (10) / (HIGH) (9), CALIBUR (13, the former CALIBUR (HIGH)), WORLD SERIES (12, the former COLOUR); the older names below describe the rows of the deprecated values, which load as those two). (1, 2, 5, 6, 7, 8, 11, 14 are never shown.) The hint text of each value gives the figure: ITALIAN 1 floor ray + one small quad each
      * (16 casters); FAIRY 6 characters, two quads each; CALIBUR (stored 7; 5 and 6, the old HEDGEHOG LOW / MED, load as it) "CPU: medium", 70-262 KB VRAM (cutscenes only, characters within 3 wu: the mesh walk of the one to three bodies in range, FAIRY's cones beyond); FOGGY HILL "CPU: medium", GPU 1: FAIRY's foot cones for the 6 nearest characters plus the blobs, up to 22 small quads a frame against 16 (2 KB, always uploaded); WORLD SERIES

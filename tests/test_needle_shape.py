@@ -1,4 +1,4 @@
-"""The needler's needle as the CE shape (Halo: DCE; src/needle_shape.h, level.c draw_projectiles / draw_energy_shot / draw_plasma_floor; docs/WEAPON_AUDIT.md W7).
+"""The needler's needle as the CE shape (Halo: DCE; src/needle_shape.h, level.c draw_projectiles / draw_energy_shot / draw_plasma_floor; docs/archive/feature/WEAPON_AUDIT.md W7).
 The numbers and the pure decisions are host tested in C (tests/needle_shape_test.c); the shared shot is tests/energy_glow_test.c (tests/test_energy_glow.py); level.c cannot be built on the host, so its glue is pinned as source text.
 Run: python -m unittest tests.test_needle_shape tests.test_energy_glow"""
 import shutil

@@ -1,7 +1,7 @@
 #ifndef OUTPOST_PERSONA_H
 #define OUTPOST_PERSONA_H
 /* OUTPOST people: the 16 interests, the five backstory choices, the voices and one row of facts per roster id (Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight, no
- * roster, no chat; docs/plans/OUTPOST.md 3.3, 3.5 and section 8). Data only, portable C, host tested by tests/outpost_codex_test.c.
+ * roster, no chat; docs/archive/outpost/OUTPOST.md 3.3, 3.5 and section 8). Data only, portable C, host tested by tests/outpost_codex_test.c.
  *
  * Roster ids: 0 REEF, 1 KILN, 2 QUILL (the main companions, firefight_bots.h ffb_people[]), 3 FLINT ... 19 CINDER (the 17 other named bots, the order of the plan's
  * table in section 8), 20 the reserved reward entry CHIEF (SIM). The plan's table is the truth for skill, weapon, driving and the unlock; this copy is pinned to it by
@@ -14,7 +14,7 @@
 #define OPX_BOTS 21
 #define OPX_SIM 20
 
-/* the 16 interests (a bit each in the profile's u16 and in a bot's mask), OUTPOST.md 3.3 */
+/* the 16 interests (a bit each in the profile's u16 and in a bot's mask), docs/archive/outpost/OUTPOST.md 3.3 */
 enum { OPX_I_VEHICLES, OPX_I_SNIPING, OPX_I_SHOTGUNS, OPX_I_ROCKETS, OPX_I_RUNNING, OPX_I_TURRETS, OPX_I_MUSIC, OPX_I_COOKING,
        OPX_I_MECHANICS, OPX_I_SEA, OPX_I_STARS, OPX_I_BOOKS, OPX_I_BOARD_GAMES, OPX_I_DOGS, OPX_I_OLD_WAR_STORIES, OPX_I_QUIET, OPX_INTERESTS };
 static const char *const opx_interest_name[OPX_INTERESTS] = {
@@ -23,7 +23,7 @@ static const char *const opx_interest_name[OPX_INTERESTS] = {
 #define OPX_I(n) ((uint16_t)(1u << (n)))
 #define OPX_INTERESTS_MAX 3   /* the profile picks up to three */
 
-/* the five backstory choices of the profile (OUTPOST.md 3.3, the story bible): one byte each in HALOPOST; six short options each, none a named colony. They fill the chat's
+/* the five backstory choices of the profile (docs/archive/outpost/OUTPOST.md 3.3, the story bible): one byte each in HALOPOST; six short options each, none a named colony. They fill the chat's
  * {HOME} {JOB} {LOSS} words, so each option reads inside "from %s" / "worked as %s" / "lost %s" (see the lines). */
 enum { OPX_B_HOME, OPX_B_JOB, OPX_B_SERVICE, OPX_B_WHY, OPX_B_LOSS, OPX_BACKSTORY };
 #define OPX_B_OPTIONS 6
@@ -39,13 +39,13 @@ static const char *const opx_backstory_option[OPX_BACKSTORY][OPX_B_OPTIONS] = {
 /* the six voices */
 enum { OPX_V_STEADY, OPX_V_LOUD, OPX_V_QUIET, OPX_V_GENTLE, OPX_V_CHEERY, OPX_V_WIRED, OPX_VOICES };
 static const char *const opx_voice_name[OPX_VOICES] = { "STEADY", "LOUD", "QUIET", "GENTLE", "CHEERY", "WIRED" };
-/* a walk-in's archetype (seed % 6, OUTPOST.md 8.2) -> its voice */
+/* a walk-in's archetype (seed % 6, docs/archive/outpost/OUTPOST.md 8.2) -> its voice */
 enum { OPX_A_RIFLEMAN, OPX_A_GUNNER, OPX_A_SNIPER, OPX_A_MEDIC, OPX_A_DRIVER, OPX_A_RUNNER, OPX_ARCHETYPES };
 static const uint8_t opx_archetype_voice[OPX_ARCHETYPES] = { OPX_V_STEADY, OPX_V_LOUD, OPX_V_QUIET, OPX_V_GENTLE, OPX_V_CHEERY, OPX_V_WIRED };
 
 enum { OPX_K_SPARTAN, OPX_K_MARINE, OPX_K_ARMOURED, OPX_K_SIM, OPX_KINDS };
 enum { OPX_MALE, OPX_FEMALE };
-/* where the first clear that unlocks the bot is: the arena (1..8, OUTPOST.md 3.4) and the side */
+/* where the first clear that unlocks the bot is: the arena (1..8, docs/archive/outpost/OUTPOST.md 3.4) and the side */
 enum { OPX_SIDE_FLOOD, OPX_SIDE_COVENANT, OPX_SIDE_FORERUNNER, OPX_SIDE_START, OPX_SIDE_ANY };
 #define OPX_INTERESTED_M 1u      /* the bot's interested_in mask: bit 0 men, bit 1 women */
 #define OPX_INTERESTED_F 2u
@@ -53,7 +53,7 @@ enum { OPX_SIDE_FLOOD, OPX_SIDE_COVENANT, OPX_SIDE_FORERUNNER, OPX_SIDE_START, O
 typedef struct {
     const char *callsign;
     uint8_t kind, gender, voice, talk;          /* talk: 1 (rarely) .. 4 (always first), the main companions keep ffb_people[].talk */
-    uint8_t flirt, interested_in;               /* flirt lines from tier CLOSE when the profile's romance switch is on (OUTPOST.md 3.2) */
+    uint8_t flirt, interested_in;               /* flirt lines from tier CLOSE when the profile's romance switch is on (docs/archive/outpost/OUTPOST.md 3.2) */
     uint16_t interests;                         /* 3 or 4 bits */
     const char *skill;                          /* the skill word of the plan's table (69's O3 owns the numbers) */
     uint8_t unlock_arena, unlock_side;

@@ -1,4 +1,4 @@
-"""Music streaming for the model viewer (docs/AUDIO.md "Music streaming for the model viewer"): the DCM2 file, the read-ahead ring and its margin accounting
+"""Music streaming for the model viewer (docs/archive/audio/AUDIO.md "Music streaming for the model viewer"): the DCM2 file, the read-ahead ring and its margin accounting
 (src/musicstream.c, tests/musicstream_test.c), the chunked tagindex read (src/assets.c, tests/assets_tagindex_test.c), the credits rate option, the extractors.
 The AICA stream, the CD and the ear are not tested here: only a boot shows whether the ring holds (the VERBOSE music row and the serial "music underrun" lines).
 Run: python -m unittest tests.test_musicstream

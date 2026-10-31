@@ -1,6 +1,6 @@
 #ifndef RUMBLE_FIRE_H
 #define RUMBLE_FIRE_H
-/* Gunfire rumble (Halo: DCE DEPARTURE, campaign and FIREFIGHT, user-approved 2026-10-25; docs/RUMBLE.md). Portable C (host tested, tests/rumble_fire_test.c): no KOS, no floats beyond the curves.
+/* Gunfire rumble (Halo: DCE DEPARTURE, campaign and FIREFIGHT, user-approved 2026-10-25; docs/archive/feature/RUMBLE.md). Portable C (host tested, tests/rumble_fire_test.c): no KOS, no floats beyond the curves.
  *
  * OpenCE (the authority) rumbles on a shot already: items/weapons.c :2790-2805 (weapon_trigger_fire) makes a damage_data of the trigger's firing damage effect
  * on the shooter, object_cause_damage -> damage.c :1656 player_effect_start -> effects/player_effects.c :1273 rumble_player_impulse(&definition->vibrate): a

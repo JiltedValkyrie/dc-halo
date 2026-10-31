@@ -224,7 +224,7 @@ class RealA30(unittest.TestCase):
         self.assertGreater(loose["worst_case_peak"], self.routes["worst_case_peak"])
         self.assertEqual({"jeep", "jeep2", "jeep3", "mid_banshee_1", "mid_banshee_2", "pass_banshee_1", "pass_banshee_2"},
                          set(self.routes["routes"]["mission_a30"]["survivors"]))
-        spec = (ROOT / "docs/plans/vehicles/SPEC.md").read_text(encoding="utf-8")
+        spec = (ROOT / "docs/archive/feature/VEHICLES_SPEC.md").read_text(encoding="utf-8")
         self.assertIn(f"#define VEHICLE_MAX {self.routes['worst_case_peak'] + 2} ", spec)   # measured peak + 2, as the spec says
 
     def test_gated_wait_list(self):

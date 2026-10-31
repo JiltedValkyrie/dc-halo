@@ -33,7 +33,7 @@ static void test_table(void) {
     int seen[2][FF_ARENAS] = { { 0 } }, contract_seen[28] = { 0 };
     unsigned free_play = 0, contract_only = 0, rooms = 0, with_nogo = 0;
     CHECK(FF_BSP_ARENA_COUNT == 12);   /* OUTPOST M2: only the free-play rows are resident (the CE four and H2b's war games on c40 and b30); the contract pieces are read from the arenas files (firefight_arena_file.h) */
-    CHECK(ffas_loaded == 19 && ffas_n == 31);   /* the 8 free-play rows + the 19 Halo CE contract pieces of OUTPOST_MISSIONS.md section 12 */
+    CHECK(ffas_loaded == 19 && ffas_n == 31);   /* the 8 free-play rows + the 19 Halo CE contract pieces of docs/archive/outpost/OUTPOST_MISSIONS.md section 12 */
     for (unsigned i = 0; i < ffas_n; i++) {
         const ff_bsp_arena_t *a = ffas_list[i];
         CHECK(a->arena < FF_ARENAS);

@@ -1,4 +1,4 @@
-"""Shadow volumes (src/shadow_volume.c, docs/CAMPAIGN_PRESENTATION.md "Shadow volumes"): the portable prisms and near clip on the host, and the
+"""Shadow volumes (src/shadow_volume.c, docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Shadow volumes"): the portable prisms and near clip on the host, and the
 level.c wiring: the opaque modifier list opened only for OBJECT SHADOWS 16 CAST / 16 VOLUME, the cheap-shadow bit on the opaque BSP, the global
 factor once a frame, the modifier triangles charged to the translucent list's vertex budget."""
 import unittest

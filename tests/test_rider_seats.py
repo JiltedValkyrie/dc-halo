@@ -1,4 +1,4 @@
-"""9c P2: the AI riders' seat clips and seat weapons (docs/VEHICLES.md "Riders' seats and weapons").
+"""9c P2: the AI riders' seat clips and seat weapons (docs/archive/feature/VEHICLES.md "Riders' seats and weapons").
 
 * The bake (tools/assets/convert_anims.py bake_riders, the DCVS kind 1 extension rows) over the a30 marine and grunt graphs, against the OpenCE rules: units.c:8151
   unit_set_or_test_seat_and_weapon_label (a weapon class of the seat with the weapon's type label), :10051 the idle state's aiming screen (weapon class slot 25,

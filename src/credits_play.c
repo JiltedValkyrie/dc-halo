@@ -20,7 +20,7 @@
 #define CREDITS_BUFFER (64 * 1024)
 #define CREDITS_PCM_BYTES (CREDITS_BUFFER * sizeof(int16_t))   /* 131,072 B, the size the static array had; the stream asks for at most CREDITS_BUFFER bytes */
 /* The music's fill buffer: taken in music_start when the roll begins, freed in music_stop when it ends (a level and the menu never carry it: it was a static in .bss,
- * docs/plans/RAM_DEGRADE_LADDER.md F2). */
+ * docs/archive/campaign/RAM_DEGRADE_LADDER.md F2). */
 static mb_slot_t pcm_slot;
 static void *alloc32(size_t bytes) { return memalign(32, bytes); }
 static FILE *music;

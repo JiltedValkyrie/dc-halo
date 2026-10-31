@@ -1,4 +1,4 @@
-"""Runs tests/jet_glow_test.c on the host: the procedural jet / light glow (src/jet_glow.c, docs/plans/JET_GLOW.md).
+"""Runs tests/jet_glow_test.c on the host: the procedural jet / light glow (src/jet_glow.c, docs/archive/graphics/JET_GLOW.md).
 
 The plain C path (-DSH4DER_CORE_NO_SH4ZAM) with SH4DOW-DC's include directory, as tests/test_sh4der_core.py does (SH4DOW-DC is required).
 Skipped when no host gcc is found (a skipped run proves nothing about the C harness, see LEADAGENT.md section 5).

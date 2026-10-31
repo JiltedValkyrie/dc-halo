@@ -244,7 +244,7 @@ typedef struct { uint32_t volume, source, destination; } campaign_switch_t;
 typedef struct { char name[32]; float pos[3], yaw, pitch; uint32_t bsp; } campaign_point_t;
 /* flags bit 0 CAMPAIGN_SPAWN_DISABLED: the dce-map-editor profile left this spawn out of the Dreamcast build. It is never
  * activated by a CAMP_SPAWN event, so living/strength predicates count it as never placed (scripts waiting for the squad to
- * die proceed as if it were). OpenCE has no such switch; this is the user's departure (docs/DCE_MAP_EDITOR.md). */
+ * die proceed as if it were). OpenCE has no such switch; this is the user's departure (docs/archive/build/DCE_MAP_EDITOR.md). */
 #define CAMPAIGN_SPAWN_DISABLED 1u
 /* flags bits 1-2: the dce-map-editor per-spawn character LOD (profile spawn 'lod'): 0 auto, 1 high, 2 low (level.c
  * placement_t.lod; 3 is invalid, the package is rejected). A Dreamcast departure (docs/PERF_NOTES.md), drawing only. */

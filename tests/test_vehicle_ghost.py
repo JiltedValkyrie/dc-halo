@@ -3,7 +3,7 @@
 tests/vehicle_ghost_test.c drives the Ghost row of the already built assets_build/b30/vehicles.bin (palette type 6) on a synthetic flat / ramp / wall world:
 rest on the hull, seat power ramp, hover height and force balance, top speeds (plain, jump held, strafe, diagonal, reverse), the yaw seek, the hull-contact
 acceleration cut, upside down, air levelling, the driver leaving, a dead Ghost, the trace count and a random-input soak. The Warthog stays covered by
-tests/test_vehicle.py, unchanged. docs/plans/vehicles/GHOST_DESIGN.md is the design; docs/VEHICLES.md "Ghost (V4)" the record.
+tests/test_vehicle.py, unchanged. docs/archive/feature/GHOST_DESIGN.md is the design; docs/archive/feature/VEHICLES.md "Ghost (V4)" the record.
 """
 import os
 from pathlib import Path

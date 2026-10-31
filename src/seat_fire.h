@@ -1,4 +1,4 @@
-/* The PLAYER's own weapon in a vehicle seat (9c_hog_passenger_fire, her playtest 2 item 5; docs/VEHICLES.md "The player's weapon in a seat"). Portable, host tested by
+/* The PLAYER's own weapon in a vehicle seat (9c_hog_passenger_fire, her playtest 2 item 5; docs/archive/feature/VEHICLES.md "The player's weapon in a seat"). Portable, host tested by
  * tests/seat_fire_test.c (tests/test_seat_fire.py). The seat row is level.c's vehicle_rider_row_t (9c P2): bit k of its weapon mask = weapon kind k (weapon.h WPN_*) has a type label
  * in one of the seat's weapon classes of the rider's graph.
  * OpenCE:

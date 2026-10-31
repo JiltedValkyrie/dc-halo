@@ -1,4 +1,4 @@
-"""FIREFIGHT's bigger, easier to see bullets (Halo: DCE DEPARTURE; src/ff_bullets.h, level.c draw_projectiles / draw_proj_streak / the tracers; docs/plans/FIREFIGHT.md "Bullets").
+"""FIREFIGHT's bigger, easier to see bullets (Halo: DCE DEPARTURE; src/ff_bullets.h, level.c draw_projectiles / draw_proj_streak / the tracers; docs/archive/firefight/FIREFIGHT.md "Bullets").
 The numbers are host tested in C (tests/ff_bullets_test.c); level.c cannot be built on the host, so its glue is pinned as source text: the campaign's own calls stay as they were.
 Run: python -m unittest tests.test_ff_bullets"""
 import shutil

@@ -1,4 +1,4 @@
-"""The ASSETS debug tier (DEBUG INFO: OFF / SIMPLE / VERBOSE / ASSETS; src/asset_stats.h, level.c, docs/PROFILING.md "ASSETS").
+"""The ASSETS debug tier (DEBUG INFO: OFF / SIMPLE / VERBOSE / ASSETS; src/asset_stats.h, level.c, docs/archive/build/PROFILING.md "ASSETS").
 
 tests/asset_stats_test.c compiles the real header (codenames, the per model table, sorting, overflow, the fixed width cells). The wiring tests read level.c,
 menu.c and main.c: the tier cycles through four values, the table is only filled while the tier is on, draw_part adds a part, draw_models counts the
@@ -71,7 +71,7 @@ class WiringTests(unittest.TestCase):
 
 class DocsTests(unittest.TestCase):
     def test_profiling_doc_describes_the_tier(self):
-        text = (ROOT / "docs/PROFILING.md").read_text(encoding="utf-8", errors="replace")
+        text = (ROOT / "docs/archive/build/PROFILING.md").read_text(encoding="utf-8", errors="replace")
         self.assertIn("ASSETS", text)
         self.assertIn("asset_stats.h", text)
 

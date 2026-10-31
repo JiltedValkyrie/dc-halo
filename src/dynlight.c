@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
+#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 /* ---- the file ---------------------------------------------------------------------------------------------------------------------------
  * 'DCDL' | version u32 | objects u16 | lights u16 | functions u16 | gels u16 | lit shaders u16 | change colours u16 | self-illum u16 | 10 reserved

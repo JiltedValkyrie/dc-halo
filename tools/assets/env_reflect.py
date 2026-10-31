@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Chief visor reflection: the OpenCE shader_model cube map reflection, baked for the PowerVR (docs/CAMPAIGN_PRESENTATION.md "Chief visor reflection").
+"""Chief visor reflection: the OpenCE shader_model cube map reflection, baked for the PowerVR (docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Chief visor reflection").
 
   python tools/assets/env_reflect.py report [--map a10] [--side 128]     face convention evidence + oracle error numbers (read only)
   python tools/assets/env_reflect.py upgrade [--map a10] [--quick]       tessellation / pole / map size / minification / armor numbers (read only, minutes)
@@ -880,7 +880,7 @@ def world_env_source(shader):
     return n, cube
 
 
-# ---- glass (CE fidelity plan Phase D1, docs/CAMPAIGN_PRESENTATION.md "Glass", src/env_reflect.h glass_colour) ----
+# ---- glass (CE fidelity plan Phase D1, docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Glass", src/env_reflect.h glass_colour) ----
 # OpenCE rasterizer_xbox_transparent_geometry.c:2840-3159 draws a shader_transparent_glass in up to three passes: the TINT (:2868-2944: frame x
 # background tint colour x tint map, SRCBLEND ZERO / DESTBLEND SRCCOLOR, gated on a tint map or a non-black colour), the REFLECTION (:2958-3156:
 # additive, the cube times lerp(parallel, perpendicular, max(N . -forward, 0)^2), gated on either brightness > 0 and a reflection map) and the
@@ -1059,7 +1059,7 @@ def report(m, side):
 
 
 def visor_study(m, quick=False):
-    """Upgrade 2026-10-19 numbers (printed by `upgrade`, quoted in docs/CAMPAIGN_PRESENTATION.md): the whole pass oracle over a camera sweep (3 distances x 5 elevations
+    """Upgrade 2026-10-19 numbers (printed by `upgrade`, quoted in docs/archive/campaign/CAMPAIGN_PRESENTATION.md): the whole pass oracle over a camera sweep (3 distances x 5 elevations
     x 6 azimuths around the visor, the elevations up to 80 degrees = the pole sweep) for the base mesh and the two tessellations, the pole treatments, the sphere map
     size, and how many texels of the map fall on one screen pixel."""
     model, (soso, cube_tag), v, tris = _load_visor(m)

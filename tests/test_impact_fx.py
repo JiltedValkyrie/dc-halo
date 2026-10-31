@@ -1,4 +1,4 @@
-"""Projectile and hitscan impact sounds and particles (53 VF2b, docs/VEHICLES.md "Impact sounds and particles"). The behaviour is tested in C (tests/gameplay_test.c impact_sounds against the
+"""Projectile and hitscan impact sounds and particles (53 VF2b, docs/archive/feature/VEHICLES.md "Impact sounds and particles"). The behaviour is tested in C (tests/gameplay_test.c impact_sounds against the
 real weapons.bin tables, tests/fx_test.c fx_plasma_impact); level.c cannot be built on the host, so its glue is pinned here as source text.
 Run: python -m unittest tests.test_impact_fx"""
 import unittest

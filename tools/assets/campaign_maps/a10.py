@@ -9,10 +9,10 @@ STRICT = True   # an unsupported REQUIRED operation fails the conversion (it mus
 FLAGS = 1       # src/campaign.h CAMPAIGN_FLAG_A10_STAGES: the cryo and bridge stages hold BSP switches
 # the three movies (build_cinematics.py): scene 0 x10 starts in a10_space (BSP 7), 1 x20 on the bridge (a10b, 1), 2 x30 in a10g (6); OpenCE wraps
 # each in cinematic_skip_start. These rows are OpenCE's; the Dreamcast stitch of x20 (the handover below baked onto the end of x20's timeline, "merge",
-# no second scene load, DEPARTURE: docs/CAMPAIGN_PRESENTATION.md "Keyes handover merged into x20") is a10's cutscene patch, tools/assets/cs_patch/a10.json,
+# no second scene load, DEPARTURE: docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Keyes handover merged into x20") is a10's cutscene patch, tools/assets/cs_patch/a10.json,
 # laid over them by campaign_maps.cinematic_scenes; the separate handover scene stays for the START-skipped x20, which OpenCE follows with it
 CINEMATIC_SCENES = (("x10", "x10", {"bsp": 7, "skippable": True}), ("x20", "x20", {"bsp": 1, "skippable": True}), ("x30", "x30", {"bsp": 6, "skippable": True}),
-                    # the in-level handover after x20 (docs/CUTSCENE_CENSUS.md C2): outside the skip window, the unit's camera at chief_basea10
+                    # the in-level handover after x20 (docs/archive/campaign/CUTSCENE_CENSUS.md C2): outside the skip window, the unit's camera at chief_basea10
                     ("x20_handover", "cinematic_x20", {"bsp": 1, "tail": "cinematic_skip_stop", "player_camera": "chief_basea10"}))
 SKIPPED_STATICS = {}
 strict_starts = True
@@ -36,7 +36,7 @@ THREADS = (
 )
 # Level select (src/campaign.c sections): the volume that the section's mission thread waits on first, the scenario cheat flag whose facing the
 # section keeps, and the BSP that has floor inside the volume (probed against bsp/*.dcc: the tunnel's trigger is in a10e, its cheat flag in a10f).
-# The start sits in that volume, so the segment's first trigger fires on load (docs/CAMPAIGN_RUNTIME.md). Not the cheat flag itself:
+# The start sits in that volume, so the segment's first trigger fires on load (docs/archive/campaign/CAMPAIGN_RUNTIME.md). Not the cheat flag itself:
 # those developer teleports lie 4 to 23 wu past the trigger. A switch volume (bsp1,2, bsp5,6) is entered in its destination BSP, where it does not switch.
 SECTION_TRIGGERS = {1: ("bridge_trigger_1", "cheat_bridge_flag", 1), 2: ("bsp1,2", "cheat_airlock_1_flag", 2), 3: ("lifepod_1_trigger_1", "cheat_lifepod_1_flag", 4),
                     4: ("tunnel_trigger_close", "cheat_tunnel_flag_1", 4), 5: ("bsp5,6", "cheat_final_flag", 6)}
@@ -44,11 +44,11 @@ CHEAT_BSP = {"cheat_bridge_flag": 1, "cheat_airlock_1_flag": 2, "cheat_lifepod_1
 LIMITATIONS = [
     "The tutorial and fast_setup run as scripted. Cryotube unit_open renders the source stand opening clip and unit_exit_vehicle renders the Chief's CT-driver exit clip at the tube driver marker; the tube stays render-only because a10 has no vehicle simulation here. OpenCE's cryotube graph has no closing clip, so unit_close returns to bind pose",
     "NPC arrival volume tests are approximated complete (real only under or / not)",
-    "AI: simplified navigation (cluster and portal A*), no vehicles, Flood or Sentinels, no cover or flee behaviour (docs/CAMPAIGN_RUNTIME.md)",
+    "AI: simplified navigation (cluster and portal A*), no vehicles, Flood or Sentinels, no cover or flee behaviour (docs/archive/campaign/CAMPAIGN_RUNTIME.md)",
     "Squads use deterministic starting locations and maximum listed difficulty count",
     "Generic door extent; collision/render integration must use actual model where available",
     "Conversation variant 1 chosen deterministically; actors do not run to the player and their speech does not interrupt",
-    "Recorded unit-control animations of the cutscenes: bipeds walk the simulated root motion, vehicles hold a pose (docs/CAMPAIGN_PRESENTATION.md)",
+    "Recorded unit-control animations of the cutscenes: bipeds walk the simulated root motion, vehicles hold a pose (docs/archive/campaign/CAMPAIGN_PRESENTATION.md)",
     "Bridge cinematic uses original entry gates and post-scene teleport; captain staging delegated",
     "Final battle retains original volume groups, enemy waits/timeouts and end trigger timeout",
 ]
@@ -171,7 +171,7 @@ def startup_tracks(c, k, start_point):
         c.event("movie", 1)
         points = c.inv["cutscene flags"]
         c.event("teleport", next(i for i,p in enumerate(points) if p["name"]=="chief_basea10"))
-        c.event("movie", [row[0] for row in CINEMATIC_SCENES].index("x20_handover"))   # cinematic_x20 after the skip window: Keyes hands the Chief the pistol (docs/CUTSCENE_CENSUS.md C2), not skippable
+        c.event("movie", [row[0] for row in CINEMATIC_SCENES].index("x20_handover"))   # cinematic_x20 after the skip window: Keyes hands the Chief the pistol (docs/archive/campaign/CUTSCENE_CENSUS.md C2), not skippable
         c.set_constant(c.globals["mark_bridge_cutscene"], 1)
         c.set_constant(c.globals["play_music_a10_03"], 1)
         c.set_constant(k.STAGE_GLOBAL, 2)

@@ -58,7 +58,7 @@ class C40VehicleTests(unittest.TestCase):
                 self.assertGreater(n, 0, f"{path}: no hull parts (walk-through)")
 
     def test_small_parts_of_the_added_hulls_are_not_baked(self):
-        """Dreamcast RAM departure (docs/VEHICLES.md "Cheaper hulls"): parts of the Ghost, Wraith, Scorpion and gun turret whose longest side is under 0.5 wu are dropped; the Warthog and Banshee stay exact; the Pelican and dropship have no hull."""
+        """Dreamcast RAM departure (docs/archive/feature/VEHICLES.md "Cheaper hulls"): parts of the Ghost, Wraith, Scorpion and gun turret whose longest side is under 0.5 wu are dropped; the Warthog and Banshee stay exact; the Pelican and dropship have no hull."""
         pak = (C40 / "vehcoll.pak").read_bytes()
         counts = {t["path"].split("\\")[-1]: int.from_bytes(pak[16 + 8 * i + 4:16 + 8 * i + 8], "little") for i, t in enumerate(self.vj["report"]["types"])}
         self.assertEqual(counts, {"banshee": 4, "c gun turret": 2, "c_dropship": 0, "ghost": 2, "wraith": 5, "warthog": 16})

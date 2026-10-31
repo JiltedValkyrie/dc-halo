@@ -1,4 +1,4 @@
-"""tools/assets/convert_bsp.py flowing materials (river / waterfall / coolant, docs/MAPS.md "Water"): one pass per sheet. The material's
+"""tools/assets/convert_bsp.py flowing materials (river / waterfall / coolant, docs/archive/campaign/MAPS.md "Water"): one pass per sheet. The material's
 texture is the picture; flow_vertices carries the shape's alpha (vertex alpha byte) and 2 x the shape's mean colour (vertex rgb) and scales
 the picture uv; nudge_coincident_sheets lifts the upper of two coincident water / flow sheets. Also the strip decoder they rely on."""
 from pathlib import Path

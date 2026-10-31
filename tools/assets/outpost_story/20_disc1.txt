@@ -1,5 +1,5 @@
 # OUTPOST M4 story: Disc 1 contracts 1 to 14: briefings, debriefs, reports and diary pages.
-# Source: docs/plans/OUTPOST_STORY_M4.md (the lore-checked draft). Format: tools/assets/outpost_story.py.
+# Source: docs/archive/outpost/OUTPOST_STORY_M4.md (the lore-checked draft). Format: tools/assets/outpost_story.py.
 
 @brief 1
 L SCAVENGERS BOARDED THE AUTUMN'S BOW.

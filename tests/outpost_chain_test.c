@@ -56,7 +56,7 @@ int main(void) {
         CHECK(opc_get(n)->side == want, "contract %u side", n);
     }
     CHECK(opc_get(27)->flags == (OPC_F_MAYHEM | OPC_F_REWARD) && opc_get(27)->stars == 4, "the last run");
-    /* the story's table (docs/plans/OUTPOST_STORY_M4.md section 2): who each contract unlocks */
+    /* the story's table (docs/archive/outpost/OUTPOST_STORY_M4.md section 2): who each contract unlocks */
     {
         static const char *const who[OPC_CONTRACTS + 1] = { NULL, "KILN", "QUILL", "TALLOW", "MOTHBALL", "#BASE", NULL, "SPUD", "HOLLER", "FLINT", "SLOE", "PAPER", "TORQUE", "NAILS", "#SLOT", "HASP", "BISCUIT", "LANTERN", "SALVE", NULL, "JUNEBUG", "CINDER", "BRIGAND", "GANTRY", NULL, NULL, NULL, "CHIEF" };
         for (unsigned n = 1; n <= OPC_CONTRACTS; n++) {

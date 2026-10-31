@@ -31,7 +31,7 @@ the hash is `nogit`; if `docs/BUILDS.md` cannot be read the build is `0`.
 
 - **Who:** dc-halo-lead decides (the user's ruling 2026-10-28: the version is no longer the user's call). Only progress on the ported OpenCE campaign counts; anything that deviates from OpenCE Campaign (FIREFIGHT, OUTPOST, menus, editor, extras, tools) adds nothing. A bump is its own commit (`Version 0.3.8`) made before the image build, with a
   one-line progress estimate in the message. It never goes backwards.
-- **How progress is measured:** against `docs/ROADMAP.md` and the blocks of `docs/plans/FULL_GAME_PLAN.md`, by what is finished and what is left, not by the plan's
+- **How progress is measured:** against `docs/ROADMAP.md` and the blocks of `docs/archive/campaign/FULL_GAME_PLAN.md`, by what is finished and what is left, not by the plan's
   week estimates (far too slow: the user, 2026-10-26, the project started 2026-10-14 and her date for the whole campaign is 2026-12-24 at the latest). Work counts in full
   when it is coded and the user has booted it, and at half when it is only coded.
 - **Assessment 2026-10-26 (rough, lead):** about 30 % coded and booted, plus about 15 % coded and not yet booted at half weight, so about 38 %: `v0.3.8`.

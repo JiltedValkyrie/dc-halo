@@ -1,4 +1,4 @@
-"""The INSERT DISC N state machine (src/disc_swap.c, docs/MAPS.md "Two discs"), the map table's disc numbers, and the wiring of the prompt."""
+"""The INSERT DISC N state machine (src/disc_swap.c, docs/archive/campaign/MAPS.md "Two discs"), the map table's disc numbers, and the wiring of the prompt."""
 import os
 import re
 import shutil

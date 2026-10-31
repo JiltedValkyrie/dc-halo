@@ -1,4 +1,4 @@
-/* OUTPOST's TALK page engine (docs/plans/OUTPOST.md 3.5; Halo: DCE DEPARTURE, not OpenCE). The page is menu.c / menu_draw.c (PAGE_OP_TALK); the answers are 83's outpost_chat.h, which needs SH4ZAM and a lines image, so they live
+/* OUTPOST's TALK page engine (docs/archive/outpost/OUTPOST.md 3.5; Halo: DCE DEPARTURE, not OpenCE). The page is menu.c / menu_draw.c (PAGE_OP_TALK); the answers are 83's outpost_chat.h, which needs SH4ZAM and a lines image, so they live
  * here, in outpost_talk.c, and menu.c reaches them through these WEAK functions: a build that does not link outpost_talk.c (the menu host tests) sees them as NULL and the page just has no lines.
  * State is menu_t's (talk_*); the picker's memory is the file's. */
 #ifndef DCE_OUTPOST_TALK_H

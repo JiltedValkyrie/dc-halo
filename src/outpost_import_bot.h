@@ -1,4 +1,4 @@
-/* OUTPOST imported bots in the field (the Friend ID, docs/plans/OUTPOST_SHARE_CODE.md M3a / M3b / M3c safe part). Halo: DCE DEPARTURE, NOT OpenCE: OpenCE has no Firefight, no bots and no sharing.
+/* OUTPOST imported bots in the field (the Friend ID, docs/archive/outpost/OUTPOST_SHARE_CODE.md M3a / M3b / M3c safe part). Halo: DCE DEPARTURE, NOT OpenCE: OpenCE has no Firefight, no bots and no sharing.
  * Portable integer code (no KOS, no float; there is no vector math here, so SH4ZAM does not apply), host tested by tests/outpost_import_team_test.c.
  *
  * What an imported bot (ops_import_t, outpost_save.h) is when a match seats it (ids 21..28, firefight_slots.h FFA_ID_IMPORT0), everything the code decides from the slot's own fields and never from a roster row:

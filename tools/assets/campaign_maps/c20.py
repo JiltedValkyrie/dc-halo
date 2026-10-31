@@ -2,7 +2,7 @@
 
 c20 in OpenCE main.c scenario_paths (:712). Nothing is hand-built: the tracks are the automatic entry points of the scenario scripts.
 Unsupported operations are skipped and logged (spec D1). VEHICLES is False (none placed by a script): every vehicle op is skipped and logged
-(docs/CAMPAIGN_RUNTIME.md "c10, c20 and d40 as compiled campaigns").
+(docs/archive/campaign/CAMPAIGN_RUNTIME.md "c10, c20 and d40 as compiled campaigns").
 """
 NAME = "c20"
 PLAYABLE = True

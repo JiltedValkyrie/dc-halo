@@ -1,4 +1,4 @@
-"""#4 Pelican troop sounds: the seat enter / exit clips' sounds (docs/VEHICLES.md "Riders' seats and weapons").
+"""#4 Pelican troop sounds: the seat enter / exit clips' sounds (docs/archive/feature/VEHICLES.md "Riders' seats and weapons").
 
 OpenCE: units/units.c unit_animation_update :10137-10158 plays an animation's sound (animations[n].sound -> the antr's sound references, at `sound frame index`) with
 object_impulse_sound_new; unit_enter_seat plays the seat's enter clip (animations[7]), unit_try_and_exit_seat its exit clip (animations[8]).

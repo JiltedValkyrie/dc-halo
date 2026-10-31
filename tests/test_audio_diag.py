@@ -1,5 +1,5 @@
 """Real hardware audio diagnostics (src/audio_diag.h): the wall-clock model of a stream ring, the underrun verdicts, the rows. Host test
-tests/audio_diag_test.c; dialogue.c / sfx.c / level.c wiring pins. docs/AUDIO.md "Real hardware: stream margins"."""
+tests/audio_diag_test.c; dialogue.c / sfx.c / level.c wiring pins. docs/archive/audio/AUDIO.md "Real hardware: stream margins"."""
 import os
 import shutil
 import subprocess

@@ -10,7 +10,7 @@ int main(void) {
     adiag_stream_t s;
     adiag_reset(&d);
     assert(d.margin_min_ms == INT32_MAX);
-    /* a 16 KB ADPCM ring at 22050 Hz: 32768 samples = 1486 ms, half 743 ms (docs/AUDIO.md) */
+    /* a 16 KB ADPCM ring at 22050 Hz: 32768 samples = 1486 ms, half 743 ms (docs/archive/audio/AUDIO.md) */
     adiag_stream_begin(&s, 22050, 32768);
     assert(adiag_ring_ms(&s) == 1486);
     adiag_stream_fed(&s, 8192);

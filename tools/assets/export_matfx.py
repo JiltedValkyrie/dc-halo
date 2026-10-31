@@ -6,7 +6,7 @@ spray, grass and sparks of vehicle tyres.
 
 Run after bitmaps (bitmaps.json: the sprite rectangles) and footsteps (footsteps.json: the foot order of footsteps.bin).
 Output: assets_build/<map>/sfx/matfx.bin (staged with the other sfx/*.bin) and assets_build/<map>/matfx.json (PC only report).
-docs/CAMPAIGN_PRESENTATION.md "Material effects" has the OpenCE trace and every departure.
+docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Material effects" has the OpenCE trace and every departure.
 
 OpenCE evidence (CONFIRMED, source/):
   effects/material_effects.c material_effect_new :114-129 the material row's effect -> effect_new_unattached_from_markers at the hit

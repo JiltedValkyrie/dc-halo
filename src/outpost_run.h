@@ -1,4 +1,4 @@
-/* OUTPOST, the end of a run (docs/plans/OUTPOST.md 3.4, 3.6, 3.7): what a finished FIREFIGHT run earns, and what a first clear unlocks. Pure C, host tested by tests/outpost_run_test.c. Halo: DCE DEPARTURE, not OpenCE.
+/* OUTPOST, the end of a run (docs/archive/outpost/OUTPOST.md 3.4, 3.6, 3.7): what a finished FIREFIGHT run earns, and what a first clear unlocks. Pure C, host tested by tests/outpost_run_test.c. Halo: DCE DEPARTURE, not OpenCE.
  * SUPPLY per run = score / 100, +10 for a wave 10 clear, +2 per medal, +25 the first time a contract is cleared (plan 3.7; placeholders until a boot shows real HALOFIRE scores). EARNED (the lifetime total; the
  * armour tiers follow the story chain instead, outpost_armour.h) grows by the same amount; BALANCE (ops_t.supply) is spent on the base. A first clear unlocks what outpost_roster_data.h opr_contract_unlock says: a bot (roster id,
  * row + 1), the BASE (opened by the KESTREL YARD clear itself, outpost_save.h ops_base_open) or a facility slot. level.c firefight_outpost_award calls orun_award once per run, 77's firefight_mission_clear

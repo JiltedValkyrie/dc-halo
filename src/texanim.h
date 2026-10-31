@@ -1,6 +1,6 @@
 /* Shader texture animation (CE fidelity plan Phase C, item 4): the per frame uv transform of an animated shader, as OpenCE evaluates it, for the
  * one texture the Dreamcast draws per shader. Portable (no KOS, no PVR), host tested by tests/texanim_test.c (tests/test_texanim.py). Data:
- * tools/assets/texanim.py (DCMD v3 texanim section, DCBS v7 texanim table); docs/CAMPAIGN_PRESENTATION.md "Texture animation".
+ * tools/assets/texanim.py (DCMD v3 texanim section, DCBS v7 texanim table); docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Texture animation".
  *
  * CONFIRMED (OpenCE source, <OpenCE checkout>/source):
  *   shaders/shaders.c:563-697 shader_texture_animation_evaluate: per axis u, v, r: input = 1 without a render animation, else 1 for source 0,

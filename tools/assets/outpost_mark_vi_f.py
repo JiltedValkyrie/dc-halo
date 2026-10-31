@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""OUTPOST female Mark VI body (Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight and no Halo 2 armour; docs/plans/OUTPOST.md 3.7, Question F).
+"""OUTPOST female Mark VI body (Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight and no Halo 2 armour; docs/archive/outpost/OUTPOST.md 3.7, Question F).
 
 The Halo 2 armour's performance play tier (h2_chief.play_tiers: 819 triangles, bound to the cyborg's 19 node rig by h2_chief.to_cyborg) reshaped like the
 female Spartan v4 (outpost_bodies.SPARTAN_V4: narrower waist, slimmer limbs and shoulders, a flat chest plate a little forward), the strength tuned by eye

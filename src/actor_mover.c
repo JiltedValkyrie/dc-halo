@@ -39,7 +39,7 @@
 #include "actor_mover.h"
 #include "bipmove.h"
 #include "collision.h"
-#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
+#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 #define MAX_KINDS 40            /* the .dcm holds 8-19 bipd rows per map */
 #define MAX_VARIANTS 64         /* 14-36 actv -> bipd pairs per map */

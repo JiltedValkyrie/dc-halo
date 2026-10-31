@@ -1,6 +1,6 @@
 """c40 vehicle sections end to end on the host (tests/c40_route_test.c): the compiled c40 package, its dormant script woken, the player in the trigger volume, the real vehicle table.
 
-For the two platform Banshee sections (docs/VEHICLES.md "c40 boot fixes"): e7_c makes ban_plat1_a, e53_a ban_plat2_a (ban_mid_a / e51_a is not run here). The script is woken and its stage gate reached by hand, so this proves "if woken". Each runs in the BSP the player stands in (the
+For the two platform Banshee sections (docs/archive/feature/VEHICLES.md "c40 boot fixes"): e7_c makes ban_plat1_a, e53_a ban_plat2_a (ban_mid_a / e51_a is not run here). The script is woken and its stage gate reached by hand, so this proves "if woken". Each runs in the BSP the player stands in (the
 platform BSPs c40_c2 = 12 and c40_b1 = 6 included: the VEHICLE_BSP_MARGIN fix), the vehicle must be made there and the player must be able to enter and leave its driver seat; in a BSP
 the placement's mask does not hold nothing is made (the control). Run from PowerShell (the host gcc and its DLLs, LEADAGENT section 5)."""
 import json

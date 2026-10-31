@@ -1,4 +1,4 @@
-/* OUTPOST O3, the bots' skills (docs/plans/OUTPOST.md 3.1 and 8). Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight, no bots, no roster and no skills.
+/* OUTPOST O3, the bots' skills (docs/archive/outpost/OUTPOST.md 3.1 and 8). Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight, no bots, no roster and no skills.
  * A skill is a handful of numbers the bot AI already has (src/firefight_allies.h tactics, firefight_hog.h seats, the revive circle, gameplay.c's speed and aim scales):
  * nothing new is simulated. Portable (no KOS), host tested by tests/firefight_skills_test.c.
  *

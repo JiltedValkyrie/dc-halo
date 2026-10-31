@@ -231,7 +231,7 @@ class CullWalkRuntime(unittest.TestCase):
             subprocess.run([str(exe)], check=True)
 
     def test_a1_route_after_overrun_widens_the_narrow_cluster(self):
-        # OpenCE has no depth cap (docs/CULLING.md "Cull leaks"); this port's depth 3 here forces the overrun. Six clusters, the
+        # OpenCE has no depth cap (docs/archive/graphics/CULLING.md "Cull leaks"); this port's depth 3 here forces the overrun. Six clusters, the
         # PVS = all six. Cluster 0 (camera) has four portals; cluster 2 is first reached through portal 0 (a narrow hole), then
         # the wide route 0-3 -> 3-2 (portal 3, a second 0-2 route) is refused after the overrun. Its rectangle must be whole.
         self._run(3, r'''

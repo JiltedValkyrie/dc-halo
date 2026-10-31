@@ -1,6 +1,6 @@
 """The player's shot goes where the reticle is (src/aim_line.h; OpenCE game/aim_assist.c player_aim_projectile :542-638, items/weapons.c trigger_create_projectiles
 :2405-2481, units/units.c unit_adjust_projectile_ray :4974-5012, camera/director.c director_camera_deterministic :1071, camera/following_camera.c
-following_camera_deterministic :152-189; docs/HUD.md "Where the shot goes").
+following_camera_deterministic :152-189; docs/archive/feature/HUD.md "Where the shot goes").
 
 * tests/aim_line_test.c on the host: the reticle is the camera's forward in every video mode (640x480, 320x240, AA 2X, WIDE 16:10 / 16:9, the 16:9 squeeze), and from a known
   camera the trace point and the shot direction meet at every range for first person, FIREFIGHT third person, a Warthog passenger and the Warthog gunner (the real b40 mount
