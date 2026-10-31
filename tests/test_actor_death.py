@@ -116,7 +116,7 @@ static model_t model_of(graph_t *g, uint32_t tag) {
     m.move = anim_find_related(&g->set, m.idle, "move-front");
     for (int k = 0; k <= WPN_TYPES; k++) { m.stance_idle[k] = m.stance_move[k] = m.stance_air[k] = m.stance_crouch[k] = -1; for (int d = 0; d < 3; d++) m.stance_dir[k][d] = -1; }
     for (int d = 0; d < 3; d++) m.move_dir_clip[d] = anim_find_related(&g->set, m.idle, d == 0 ? "move-back" : d == 1 ? "move-left" : "move-right");
-    assert(m.idle >= 0 && m.move >= 0);
+    assert(m.idle >= 0 && (m.move >= 0 || tag == 1386));   /* the Chief's body graph is baked lean on every map (a10 too since F116): its idle is the fallback idle clip, no move-front sibling */
     return m;
 }
 
@@ -317,10 +317,10 @@ static void fire_tests(model_t *marine, graph_t *g, model_t *elite) {
     a->state = GP_IDLE;
     animator_tick = gameplay.tick = 10;
     int16_t clips[ANIM_FIRE_CLIPS];
-    CHECK(anim_fire_find(g->fire_blob, g->fire_size, "ar", 2, clips) == 0 && clips[0] == 139);
+    CHECK(anim_fire_find(g->fire_blob, g->fire_size, "ar", 2, clips) == 0 && clips[0] == anim_find(&g->set, "stand rifle ar fire-1"));   /* by name: the trimmed a10 graph renumbers (F116: 139 -> 117) */
     actor_fire_start(slot, a);
     actor_fire_t *f = &actor_fire[slot];
-    CHECK(f->active && f->id == a->id && f->clip == 139 && f->head == 139 && f->frame == 0 && f->last == 10 && f->action == ANIM_OVERLAY_PRIMARY_RECOIL);
+    CHECK(f->active && f->id == a->id && f->clip == anim_find(&g->set, "stand rifle ar fire-1") && f->head == f->clip && f->frame == 0 && f->last == 10 && f->action == ANIM_OVERLAY_PRIMARY_RECOIL);
     /* one frame per tick; the 4 frame clip is gone when the counter reaches frame_count - 1 = 3 (it shows frames 0 .. 2) */
     gameplay.tick = 11;
     actor_animate(slot, a, marine, 1);
