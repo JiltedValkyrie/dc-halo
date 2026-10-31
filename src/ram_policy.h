@@ -4,7 +4,7 @@
  * seated Chief from it and vehicle_seats_setup reads the seat clips from its graph. Without it no Chief is drawn in the Warthog (a30, 2026-10-24, 06db5b1's guard
  * declined it when free RAM < body + render buffers + 256 KB). So: a map with vehicles asks only for the render buffers beyond the body (the one allocation that
  * must still succeed after it); the cushion stays for a map without vehicles, where the body is cosmetic. The RAM a vehicle map needs comes from the ladder steps
- * (docs/plans/RAM_DEGRADE_LADDER.md, tools/assets/ram_ladder.json) that are optional BY DATA, never from this reserve. */
+ * (docs/archive/campaign/RAM_DEGRADE_LADDER.md, tools/assets/ram_ladder.json) that are optional BY DATA, never from this reserve. */
 #ifndef RAM_POLICY_H
 #define RAM_POLICY_H
 

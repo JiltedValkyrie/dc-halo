@@ -1,10 +1,10 @@
-/* FIREFIGHT, the record (piece C; docs/plans/FIREFIGHT.md). Portable (no KOS), host tested by tests/firefight_record_test.c.
+/* FIREFIGHT, the record (piece C; docs/archive/firefight/FIREFIGHT.md). Portable (no KOS), host tested by tests/firefight_record_test.c.
  * DEPARTURE, not OpenCE: OpenCE has no Firefight. The best sixteen runs by score, kept in the VMU file HALOFIRE (firefight_vmu.c); the rest are dropped, so the file never grows. HALOCFG and the campaign save are untouched.
  * File: "FFR2" | count u8 | flags u8 | pad 2 | crc32 u32 of the entries | count x 30 byte entries, little endian field by field (never a struct dump). 12 + 16 x 30 = 492 bytes at most.
  * FFR2 (2026-10-25): sixteen runs instead of ten, and an entry also keeps the match's humans and bots (bytes 28 and 29). A FFR1 file fails the magic and reads as an empty table (nothing had shipped). 
  * flags (byte 5, a pad byte before 2026-10-25: old files read 0, the byte is kept in FFR2): FFR_FLAG_FPS30, the FIREFIGHT page's FRAME RATE row set to 30; bits 1-3 PLAYERS (firefight_players.h); bits 4-6 DIFFICULTY
  * as level + 1 (firefight_difficulty.h ffd_level_from_flags: 0 reads NORMAL).
- * DIFFICULTY in an entry (docs/plans/OUTPOST_MISSIONS.md section 4, no version step: an old row reads exactly as before, step 3 free play at NORMAL): byte 6 bit 0 is won, bits 1-7 the contract (0 free play, else
+ * DIFFICULTY in an entry (docs/archive/outpost/OUTPOST_MISSIONS.md section 4, no version step: an old row reads exactly as before, step 3 free play at NORMAL): byte 6 bit 0 is won, bits 1-7 the contract (0 free play, else
  * the chain's number 1..127); byte 7 bit 0 is endless, bits 1-3 step + 1 and bits 4-6 level + 1 (0 in both: an old row, step 3 and NORMAL). The level is kept beside the step so the row's word needs no contract table
  * (a contract's step depends on its stars). Byte 5 stays side | ARENA pick << 4 (level.c firefight_record_run). */
 #ifndef DCE_FIREFIGHT_RECORD_H

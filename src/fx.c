@@ -436,7 +436,7 @@ float fx_size(const fx_particle_t *p) {
  *   effects/particles.c          particle_new :810-1002, particle_get_radius :366-375, sequences and frames :467-629, particles_update :1004-1063
  *   render/render_particles.c    fade :344-355, lod cutoff :321-341
  *   physics/point_physics.c      gravity and drag :106-176
- * DREAMCAST ADAPTATIONS (docs/CAMPAIGN_PRESENTATION.md "Attachment emitters"): one random fraction per particle for every pctl state, type
+ * DREAMCAST ADAPTATIONS (docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Attachment emitters"): one random fraction per particle for every pctl state, type
  * state multipliers taken at birth, a pctl transition switches sprite and blend at its middle (OpenCE cross-fades two sprites), rotational
  * sprites draw the face-on sequence only, no point physics collision, no wind, no underwater test (air only emits, water only never),
  * effect parts (decals, damage, sounds, lights, objects, particle systems) are not made here, every sprite is screen facing, `can animate

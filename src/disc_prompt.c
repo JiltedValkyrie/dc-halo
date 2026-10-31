@@ -1,4 +1,4 @@
-/* INSERT DISC N: the Dreamcast side of the disc swap (src/disc_swap.h; docs/MAPS.md "Two discs"). OpenCE has no disc swap (the Xbox game is one DVD): a
+/* INSERT DISC N: the Dreamcast side of the disc swap (src/disc_swap.h; docs/archive/campaign/MAPS.md "Two discs"). OpenCE has no disc swap (the Xbox game is one DVD): a
  * Dreamcast adaptation, the user's requirement: all ten maps are selectable on both discs, and starting a map that is on the other disc asks for it.
  *
  * The prompt is the loading screen (loading_show: the same art and font as every other wait, see loading.c) with the stage line "INSERT DISC N", the map's

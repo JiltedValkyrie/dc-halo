@@ -1,4 +1,4 @@
-/* Read-only access to the a10 asset paks on the disc (/cd/a10/...). Formats: docs/ASSETS.md. */
+/* Read-only access to the a10 asset paks on the disc (/cd/a10/...). Formats: docs/archive/reference/ASSETS.md. */
 #ifndef HALO_ASSETS_H
 #define HALO_ASSETS_H
 

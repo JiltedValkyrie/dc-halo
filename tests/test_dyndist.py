@@ -121,7 +121,7 @@ int main(void) {
 
     def test_a30_rows_match_the_data(self):
         """The a30 ENTER volumes lie wholly under the cave roof (no sample point in a sky cluster); the EXIT volumes are the open mouths: every sample point in a
-        sky cluster except 4 of cave_entrance_fat's (its edge reaches under the roof), as level.c ug_rows and docs/CULLING.md say (built a30 data, 216 points a
+        sky cluster except 4 of cave_entrance_fat's (its edge reaches under the roof), as level.c ug_rows and docs/archive/graphics/CULLING.md say (built a30 data, 216 points a
         volume, each tested in a30_a and a30_b)."""
         inv_path = ROOT / "assets_build" / "a30" / "campaign" / "inventory.json"
         bsp_root = ROOT / "assets_build" / "a30" / "bsp"

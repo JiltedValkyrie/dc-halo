@@ -1,5 +1,5 @@
 /* HUD warning sounds: the unit HUD's flag word and the per-flag player (OpenCE hud_unit.c:399 hud_play_unit_sounds, hud_sounds.c:55
- * hud_play_sound). Portable (no KOS): hud_game.c wires the callbacks to sfx.c. Behaviour and departures: docs/HUD.md. */
+ * hud_play_sound). Portable (no KOS): hud_game.c wires the callbacks to sfx.c. Behaviour and departures: docs/archive/feature/HUD.md. */
 #ifndef HALO_HUD_SOUND_H
 #define HALO_HUD_SOUND_H
 
@@ -13,7 +13,7 @@ extern const uint32_t hud_sound_default_tags[HUD_SOUND_COUNT];   /* a10's */
 extern uint32_t hud_sound_tags[HUD_SOUND_COUNT];   /* a10's by default; set per map from map.bin (hud_sound_set_tags) */
 void hud_sound_set_tags(const uint32_t tags[HUD_SOUND_COUNT]);
 
-/* Dreamcast mix volumes (0..255): NOT tag data, see docs/HUD.md. */
+/* Dreamcast mix volumes (0..255): NOT tag data, see docs/archive/feature/HUD.md. */
 #define HUD_SND_VOL_HIT 200
 #define HUD_SND_VOL_LOOP 180
 #define HUD_SND_VOL_HEART 220

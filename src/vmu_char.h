@@ -1,4 +1,4 @@
-/* FIELD OPS character record on the VMU (docs/plans/VMU_MINIGAME.md sections 1 and 5): the 16 byte HALOCHR v1 record, its CRC-16, and the rules that merge a VMU's
+/* FIELD OPS character record on the VMU (docs/archive/feature/VMU_MINIGAME.md sections 1 and 5): the 16 byte HALOCHR v1 record, its CRC-16, and the rules that merge a VMU's
  * training into the console's OUTPOST profile. Pure code: no VMU, no ops_t, so the host test (tests/vmu_char_test.c) runs it on the PC.
  * Halo: DCE DEPARTURE, port-only extra, not OpenCE (OpenCE has no VMU training, no character sharing). */
 #ifndef VMU_CHAR_H
@@ -94,7 +94,7 @@ static inline int vchr_unpack(const uint8_t in[VCHR_FILE_BYTES], vchr_t *c) {
     return VCHR_OK;
 }
 
-/* Merges a checked record into the console's store (docs/plans/VMU_MINIGAME.md section 5). Store and identity:
+/* Merges a checked record into the console's store (docs/archive/feature/VMU_MINIGAME.md section 5). Store and identity:
  * the record must be this character (ident == own_ident), a session not yet merged (counter differs from the last merged one), and a day not in the future (day <= today).
  * Levels keep the higher of own and VMU, and rise by at most VCHR_MERGE_LEVEL_STEP per merge. XP keeps the higher total, and adds at most VCHR_MERGE_XP_MAX per merge.
  * A refused merge changes nothing. Returns VCHR_M_MERGED or a VCHR_M_* refusal. */

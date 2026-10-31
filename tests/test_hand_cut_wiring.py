@@ -1,4 +1,4 @@
-"""Her approved hand cuts of 2026-10-30 wired into the bake (docs/PROP_REDUCTIONS.md "Hand cuts of 2026-10-30"):
+"""Her approved hand cuts of 2026-10-30 wired into the bake (docs/archive/graphics/PROP_REDUCTIONS.md "Hand cuts of 2026-10-30"):
 the a10 hold (import_3d.HELD_CUTS), the cut rules sidecar (<name>.cut.json: drop a part, draw a part's shader two sided) and what the
 built maps carry.  The rules run in temp import roots (i3.IMPORT patched); the built numbers skip when a map is not built."""
 import json

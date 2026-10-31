@@ -1,4 +1,4 @@
-/* The disc swap state machine (docs/MAPS.md "Two discs"): a map whose folder is not on the inserted disc asks for the right one and waits.
+/* The disc swap state machine (docs/archive/campaign/MAPS.md "Two discs"): a map whose folder is not on the inserted disc asks for the right one and waits.
  * Portable (no KOS), host tested by tests/disc_swap_test.c (tests/test_disc_swap.py); src/disc_prompt.c wires it to the GD-ROM, the loading screen
  * and the pad.
  *

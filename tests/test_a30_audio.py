@@ -1,4 +1,4 @@
-"""a30 dialogue, music and unit vocals (vehicles spec follow-up F4, docs/AUDIO.md "Dialogue and music on a30").
+"""a30 dialogue, music and unit vocals (vehicles spec follow-up F4, docs/archive/audio/AUDIO.md "Dialogue and music on a30").
 The build-table tests run anywhere; the data tests read the user's built a30 (assets_build/a30) and skip without it.
 Run: python -m unittest tests.test_a30_audio"""
 import json
@@ -18,8 +18,8 @@ import build_map as bm  # noqa: E402
 A30 = ROOT / "assets_build" / "a30"
 AUDIO = A30 / "audio"
 BUILT = (AUDIO / "dialogue_index.bin").exists() and (A30 / "campaign" / "runtime_audit.json").exists()
-DISC_MB = 700            # one release disc (docs/MAPS.md)
-A30_AUDIO_LIMIT_MB = 40  # dialog + music + cutscene of a30 at the disc budget (measured 23.5 MB, docs/AUDIO.md)
+DISC_MB = 700            # one release disc (docs/archive/campaign/MAPS.md)
+A30_AUDIO_LIMIT_MB = 40  # dialog + music + cutscene of a30 at the disc budget (measured 23.5 MB, docs/archive/audio/AUDIO.md)
 
 
 class BuildTableTests(unittest.TestCase):
@@ -46,7 +46,7 @@ class BuildTableTests(unittest.TestCase):
         self.assertEqual(aivox.load_plan(None, "a30")["bank_cap_kb"], 500)
         self.assertEqual(aivox.load_plan()["bank_cap_kb"], 416)            # a10 and the default are untouched
         self.assertEqual(aivox.load_plan(None, "a10")["bank_cap_kb"], 416)
-        want = {k: v for k, v in aivox.load_plan()["slots"].items() if k not in (96, 101)}   # a30 leaves the friend-died rows out (aivox_plan.json exclude_slots: its budget, docs/AUDIO.md)
+        want = {k: v for k, v in aivox.load_plan()["slots"].items() if k not in (96, 101)}   # a30 leaves the friend-died rows out (aivox_plan.json exclude_slots: its budget, docs/archive/audio/AUDIO.md)
         self.assertEqual(aivox.load_plan(None, "a30")["slots"], want)
 
 
@@ -129,7 +129,7 @@ class A30DataTests(unittest.TestCase):
         self.assertEqual(report["runtime_budget_bytes"], 1728 * 1024)       # a30 reserves the two dialogue streams (sfx_areas.CAMPAIGN_MAPS)
         self.assertFalse(report["runtime_over_budget"])
         self.assertTrue(all(row["play"] < 1200 * 1024 for row in report["runtime"].values()))   # footsteps, ambience, vehicles, machine loops and vocals: 1.16 MB (a30_a: 1159 KB, of which the machines 95 KB)
-        # with the weapons + HUD pinned (sfx_areas.resident_sound_tags) and the sfx quality steps (docs/AUDIO.md "Sound effect quality"): under the budget minus the 96 KB margin
+        # with the weapons + HUD pinned (sfx_areas.resident_sound_tags) and the sfx quality steps (docs/archive/audio/AUDIO.md "Sound effect quality"): under the budget minus the 96 KB margin
         self.assertTrue(all(row["total"] <= report["sfx_quality"]["line_bytes"] for row in report["runtime"].values()))
 
 

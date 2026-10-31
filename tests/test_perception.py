@@ -1,4 +1,4 @@
-"""Enemy perception from the actor tags, stage 1 (FEATURE_GAPS F21, docs/plans/PERCEPTION.md, src/perception.h): the vision rules against OpenCE actor_perception.c, sense() behind the runtime
+"""Enemy perception from the actor tags, stage 1 (FEATURE_GAPS F21, docs/archive/feature/PERCEPTION.md, src/perception.h): the vision rules against OpenCE actor_perception.c, sense() behind the runtime
 flag (default OFF: the flat 18 wu, byte for byte), and the weapons.bin v14 perception row reader (a v13 file reads without rows). The weapons.bin v14 EXPORT (tools/assets/export_weapons.py,
 parked until the bake window) is not part of this piece's tests."""
 import os

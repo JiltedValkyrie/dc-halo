@@ -1,4 +1,4 @@
-"""DEBUG TOOLS HIDE GRAV LIFT (her request 2026-10-30, debug only): the a50 grav lift is OpenCE decoration (no carry test, docs/CAMPAIGN_RUNTIME.md), drawn here as the BSP's
+"""DEBUG TOOLS HIDE GRAV LIFT (her request 2026-10-30, debug only): the a50 grav lift is OpenCE decoration (no carry test, docs/archive/campaign/CAMPAIGN_RUNTIME.md), drawn here as the BSP's
 purple `grav lift energy` material plus draw_lift_halos. The tool skips both; a session-only bit in the dev image's TOOLS tab, never saved, no preset touches it."""
 import re
 import unittest

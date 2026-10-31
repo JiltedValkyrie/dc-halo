@@ -1,4 +1,4 @@
-"""detail_store retry guard (docs/plans/RAM_DEGRADE_LADDER.md): host test of src/alloc_guard.h and source pins on its use in level.c. Run from tests/."""
+"""detail_store retry guard (docs/archive/campaign/RAM_DEGRADE_LADDER.md): host test of src/alloc_guard.h and source pins on its use in level.c. Run from tests/."""
 import re
 import shutil
 import subprocess

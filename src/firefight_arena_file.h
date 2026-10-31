@@ -1,9 +1,9 @@
 /* OUTPOST M2: the contract pieces of the arena table as a file, not as resident rows (Halo: DCE port memory management; the pieces themselves are a Halo: DCE DEPARTURE with no OpenCE
  * counterpart, see firefight.h "BSP arenas").
  *
- * The 4 free-play pieces are rows of src/firefight_arenas.h (the ARENA row needs them without a disc read). The 19 Halo CE contract pieces of docs/plans/OUTPOST_MISSIONS.md were that
+ * The 4 free-play pieces are rows of src/firefight_arenas.h (the ARENA row needs them without a disc read). The 19 Halo CE contract pieces of docs/archive/outpost/OUTPOST_MISSIONS.md were that
  * table's other rows: about 1.2 KB each plus the kill volume's cells, in the image's .rodata, which the SH-4 keeps in main RAM for the whole session. RAM is tight on the maps that host
- * them (docs/plans/RAM_DEGRADE_LADDER.md), so tools/assets/arena_bake.py writes them to tools/assets/outpost_arenas/<map>.bin, build_map.py stages that as <map>/arenas.bin, and a run
+ * them (docs/archive/campaign/RAM_DEGRADE_LADDER.md), so tools/assets/arena_bake.py writes them to tools/assets/outpost_arenas/<map>.bin, build_map.py stages that as <map>/arenas.bin, and a run
  * reads ONE piece into a heap block (ffaf_piece_t, level.c) on entry and frees it on exit. Nothing of a piece is resident between runs.
  *
  * Image (little endian), pure C, no KOS: tests/firefight_arena_file_test.c runs it on the host.
@@ -27,7 +27,7 @@
 #define FFAF_VERSION 1
 #define FFAF_MAX_PIECES 32
 #define FFAF_NOGO_BYTES 2048        /* the largest no-go grid: 16384 cells (128 x 128 wu) */
-#define FFAF_CONTRACTS 27           /* docs/plans/OUTPOST_MISSIONS.md 2.1 */
+#define FFAF_CONTRACTS 27           /* docs/archive/outpost/OUTPOST_MISSIONS.md 2.1 */
 #define FFAF_REC_MAX 8192           /* a record is at most this long: 88 B of fields, 4 x 4 + 20 x 3 + 24 x 3 + 6 x 4 + 12 x 3 floats (1.0 KB), the 56 B nogo head and two 2 KB grids, 24 x 32 B of sealers */
 enum { FFAF_OK = 0, FFAF_E_OPEN = -1, FFAF_E_HEADER = -2, FFAF_E_NOT_FOUND = -3, FFAF_E_RECORD = -4, FFAF_E_MEM = -5 };
 

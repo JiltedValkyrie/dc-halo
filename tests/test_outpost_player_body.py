@@ -1,4 +1,4 @@
-"""OUTPOST earned armour, the player's third person body (Halo: DCE DEPARTURE, not OpenCE; docs/plans/OUTPOST.md 3.7): src/level.c level_set_outpost_player, ff_bodies_prepare / ff_bodies_load
+"""OUTPOST earned armour, the player's third person body (Halo: DCE DEPARTURE, not OpenCE; docs/archive/outpost/OUTPOST.md 3.7): src/level.c level_set_outpost_player, ff_bodies_prepare / ff_bodies_load
 slot 0, firefight_player_body, cc_colour_prepare (the swatch row), alt_chief_prepare (the campaign MASTER CHIEF setting is not read in OUTPOST). Wiring pins; the tier logic is
 tests/outpost_armour_test.c."""
 import unittest
@@ -66,7 +66,7 @@ class Wiring(unittest.TestCase):
 
 
 class Grunt(unittest.TestCase):
-    """A refused callsign (banned or reserved, LOSR included) is the pink Covenant grunt at its real size (Halo: DCE DEPARTURE; docs/plans/OUTPOST.md "GRUNT"): the decision is
+    """A refused callsign (banned or reserved, LOSR included) is the pink Covenant grunt at its real size (Halo: DCE DEPARTURE; docs/archive/outpost/OUTPOST.md "GRUNT"): the decision is
     oa_body's (tests/outpost_armour_test.c); here the scale reaches every placement of the player body, and nothing writes the tag."""
 
     def test_scale_is_set_from_the_body(self):

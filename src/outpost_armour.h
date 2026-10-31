@@ -1,6 +1,6 @@
 #ifndef OUTPOST_ARMOUR_H
 #define OUTPOST_ARMOUR_H
-/* OUTPOST earned armour (Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight, no tiers; docs/plans/OUTPOST.md 3.7). Portable C (host tested, tests/outpost_armour_test.c).
+/* OUTPOST earned armour (Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight, no tiers; docs/archive/outpost/OUTPOST.md 3.7). Portable C (host tested, tests/outpost_armour_test.c).
  * Nobody starts as a Spartan in armour: STORY PROGRESS unlocks the tier (her rule 2026-10-27: MARK V at C05, MARK VI at C15), it is never bought. The tier is derived from the MISSIONS chain mask
  * (outpost_save.h ops_t.chain, contract n = bit n - 1), so it cannot get out of sync; EARNED (SUPPLY earned, never goes down) no longer gates armour.
  *   0 VOLUNTEER (start)               a LOW marine body, male or female (outpost_bodies.h class MARINE_M / MARINE_F; head by the TAG's HEAD ID)

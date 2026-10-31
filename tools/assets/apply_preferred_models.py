@@ -54,7 +54,7 @@ PREFER_ALSO = {"characters\\cortana\\cortana": ("characters\\cortana\\halo_enhan
 # sha1 of the DCMD node table + marker table of the retail model a package is made for (a10 / d40 cortana == b40 / c40 halo_enhanced, checked 2026-10-22)
 RIG_SHA1 = {"characters\\cortana\\cortana": "4a3a4d42ebc9a1b81b96bcb7254506efa12d5cd4"}
 PREFER = ROOT / "import" / "prefer"
-# HARD RULE (her rulings 2026-10-26, docs/plans/SH4DER_CORTANA.md): she always has the cortana2 look from now on, and its package (an
+# HARD RULE (her rulings 2026-10-26, docs/archive/graphics/SH4DER_CORTANA.md): she always has the cortana2 look from now on, and its package (an
 # "alpha" material or a "glint" extra) and the engine code ship in the same image, never one without the other. src/level.c spots
 # the old look by "Cortana and additive": without its CORTANA2 code an alpha Cortana loses her code rain and her own glow and is shaded
 # like any solid character. So apply() refuses a cortana2 package while level.c lacks the CORTANA2 switch, and, once it has it, refuses
@@ -79,7 +79,7 @@ def require_cortana2_engine(package: Path, pkg: dict, target: str, level_c: Path
     if is_cortana2_package(pkg) and not engine:
         raise cm.CustomModelError(
             f"{package}: the cortana2 look (alpha material / glint) needs the engine switch '#define CORTANA2 1' in {path}. "
-            "The package and the level.c CORTANA2 change ship in the same image (docs/plans/SH4DER_CORTANA.md): land level.c first.")
+            "The package and the level.c CORTANA2 change ship in the same image (docs/archive/graphics/SH4DER_CORTANA.md): land level.c first.")
     if target in CORTANA_TARGETS and engine and not is_cortana2_package(pkg):
         raise cm.CustomModelError(
             f"{package}: level.c draws the cortana2 look, but this Cortana package has the old additive one. She always has the "

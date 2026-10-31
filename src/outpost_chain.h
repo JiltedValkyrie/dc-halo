@@ -1,4 +1,4 @@
-/* OUTPOST MISSIONS, the chain (M3; docs/plans/OUTPOST_MISSIONS.md 2.1, 6 and 12). Portable (no KOS), host tested by tests/outpost_chain_test.c. Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight
+/* OUTPOST MISSIONS, the chain (M3; docs/archive/outpost/OUTPOST_MISSIONS.md 2.1, 6 and 12). Portable (no KOS), host tested by tests/outpost_chain_test.c. Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight
  * and no story after the campaign, so there is no OpenCE behaviour to keep for the list; what a contract spawns and how it fights stays the campaign's own code, as in FIREFIGHT today.
  * 27 contracts in one linear chain, in the Halo CE campaign order, split by disc (1 to 14 on disc 1, 15 to 27 on disc 2) with a Halo 2 simulation (WAR GAMES) inside each disc. A contract is a place
  * (a piece of a level: the arena_bake.py row that carries the same contract number, a resident ARENA row for the four free-play pieces, a disc file for the others, src/firefight_arena_file.h),
@@ -28,7 +28,7 @@ static inline int opc_ff_side(unsigned side) { return side == OPC_COVENANT ? OPC
 
 enum { OPC_F_SIM = 1, OPC_F_MAYHEM = 2, OPC_F_REWARD = 4 };   /* SIM: a Halo 2 map; MAYHEM: the last wave runs MAYHEM; REWARD: the first clear brings the reward (CHIEF (SIM), contract 27 THE LAST RUN) */
 
-/* GUESTS (her rules 2026-10-27, docs/plans/OUTPOST_MISSIONS.md 11.1; Halo: DCE DEPARTURE): a named Covenant elite put into the contract's waves from a given wave on, on top of the normal mix (it replaces
+/* GUESTS (her rules 2026-10-27, docs/archive/outpost/OUTPOST_MISSIONS.md 11.1; Halo: DCE DEPARTURE): a named Covenant elite put into the contract's waves from a given wave on, on top of the normal mix (it replaces
  * one normal elite: firefight_mix.h ffm_add_guests). One a wave; a COMMANDER guest as many as FF_SWORD_GUESTS_BY_DIFFICULTY (firefight_mix.h). A guest the host map lacks is skipped with a log line (level.c),
  * except the commander, which falls back to the Spec Ops plasma rifle elite where the host has that. The names are the actor variants' last part (firefight_waves.h ff_roster_covenant). Besides this column,
  * every QUARANTINE run (contract or free play) and every free-play COVENANT run has the sword commander from wave 8 (firefight_mix.h FFM_SWORD_GUEST_WAVE). */
@@ -51,7 +51,7 @@ typedef struct {
     opc_guest_t guest[OPC_GUEST_SLOTS];   /* GUESTS: the contract's named elites (none: zeros) */
 } opc_contract_t;
 
-/* Index n - 1 is contract n. The SIM contracts are the story's (docs/plans/OUTPOST_STORY_M4.md): WAR GAMES 1 is MIDSHIP (pick 14), 2 ZANZIBAR (13), 3 LOCKOUT (12), 4 IVORY TOWER (15); the host test pins that each is a
+/* Index n - 1 is contract n. The SIM contracts are the story's (docs/archive/outpost/OUTPOST_STORY_M4.md): WAR GAMES 1 is MIDSHIP (pick 14), 2 ZANZIBAR (13), 3 LOCKOUT (12), 4 IVORY TOWER (15); the host test pins that each is a
  * Halo 2 pick used once. The unlocks are the story's table (one a contract, each granted once): 19 people, the BASE at 5, the facility slot at 14, CHIEF (SIM) at 27; a SIM contract and 24 to 26 unlock nothing. */
 static const opc_contract_t opc_contracts[OPC_CONTRACTS] = {
     { "THE PILLAR OF AUTUMN", "MESS HALL", "a10", "a10b", OPC_COVENANT, 1, 1, 0, OPC_PICK_FILE, 2, { 0, 0, 0 }, { { 0, OPC_G_NONE } } },

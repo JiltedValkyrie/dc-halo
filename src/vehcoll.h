@@ -1,4 +1,4 @@
-/* Vehicle hulls as feature sources of the biped mover (VEHICLES B piece 1, docs/VEHICLES.md "Ship collision").
+/* Vehicle hulls as feature sources of the biped mover (VEHICLES B piece 1, docs/archive/feature/VEHICLES.md "Ship collision").
  * OpenCE: a biped's move (units/bipeds.c:2593-2644 collision_move_pill) collides with _collision_test_for_bipeds_living_flags, which include vehicles
  * (physics/collisions.h); object_get_features_in_sphere (physics/collisions.c:1847-1881) takes a vehicle's features from its coll model, skipping an object
  * with _object_no_collisions_bit (:1794, object_set_collideable false). An attached object has no cluster (objects/objects.c:1843-1850) and is never in the

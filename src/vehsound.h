@@ -1,10 +1,10 @@
 /* Vehicle sound: the looping sounds OpenCE attaches to vehicles (engines, the dropship, the Pelican's wind and jets, the Banshee, the lifepod) and,
- * since DCVF version 3, to machines, controls and light fixtures (doors, klaxons, holo displays: docs/AUDIO.md "Machine and control loops"), which
+ * since DCVF version 3, to machines, controls and light fixtures (doors, klaxons, holo displays: docs/archive/audio/AUDIO.md "Machine and control loops"), which
  * share the same voices.
  * Data: sfx/vehsfx.bin 'DCVF' (tools/assets/vehicle_audio.py), clips: the sfx index's "play" blocks vehl<n> (loops) and vehs0 (one-shots).
  * OpenCE: objects/objects.c attachments_new :3272-3370 + object_compute_function_values :5144-5290 + object_get_function_value :1548-1580,
  * sound/game_sound.c game_looping_sound_new :357-395 + update_potentially_audible_looping_sound :1183-1300, sound/sound_manager.c
- * update_channel_for_looping_sound :2882-3080 + limit_pitch :1648; docs/AUDIO.md "Vehicle sound".
+ * update_channel_for_looping_sound :2882-3080 + limit_pitch :1648; docs/archive/audio/AUDIO.md "Vehicle sound".
  *
  * Portable: no KOS, no PVR. The level samples each vehicle (vehsound_sample) and hands the poses to vehsound_update once per frame.
  * Dreamcast adaptation: the AICA has SFX_MAX_LOOPS (9) loop voices, ambient.c keeps 6 and the held weapon charge 1, so vehicles and machines share VEHSND_VOICES (2): the
@@ -23,7 +23,7 @@
 #define VEHSND_MAX_MACHINE_SRC 48   /* machines handed to vehsound_update in one frame (the a50 holo room has 34 within earshot) */
 #define VEHSND_MAX_SOURCES (VEHICLE_MAX + VEHSND_MAX_MACHINE_SRC)
 #define VEHSND_VT_MACHINE 0xFF   /* vehsnd_type_t.vehicle_type of a machine type: modes[i][2] is the device mode of incoming value i (VEHSND_DEV_*) */
-#define VEHSND_VT_ACTOR 0xFE     /* ... of an actor type (the sentinel's biped): modes[i] = [object, unit, biped] enum indices of incoming value i (VEHSND_OBJ_ / _UNIT_ / _BIPED_), docs/AUDIO.md "Sentinel hum" */
+#define VEHSND_VT_ACTOR 0xFE     /* ... of an actor type (the sentinel's biped): modes[i] = [object, unit, biped] enum indices of incoming value i (VEHSND_OBJ_ / _UNIT_ / _BIPED_), docs/archive/audio/AUDIO.md "Sentinel hum" */
 
 /* ---- vehsfx.bin rows (little endian; sizes asserted in vehsound.c and tests/test_vehicle_audio.py) ---- */
 typedef struct { char magic[4]; uint16_t version, type_count, att_count, fn_count, loop_count, block_count; uint32_t off_types, off_atts, off_fns, off_loops, off_blocks; } vehsnd_header_t;   /* 36 */
@@ -120,7 +120,7 @@ void vehsound_shutdown(void);
 /* A one-shot of a vehicle (vehicle_pop_sound_event): kind VEHICLE_SOUND_SUSPENSION / _CRASH of the type, impulse scale 0..1, at pos (the vehicle's
  * bounding centre: object_impulse_sound_new on the object). No-op without a version 2 table or a sound for the kind. */
 void vehsound_play_shot(unsigned type, int kind, float scale, const float pos[3], const ambient_view_t *view);
-/* Halo: DCE DEPARTURE, the Warthog horn (no CE source; Halo 2 lsnd sound\vehicles\warthog\warthog_horn, docs/AUDIO.md "Vehicle sound: the horn"). Called once per
+/* Halo: DCE DEPARTURE, the Warthog horn (no CE source; Halo 2 lsnd sound\vehicles\warthog\warthog_horn, docs/archive/audio/AUDIO.md "Vehicle sound: the horn"). Called once per
  * frame before vehsound_update: want = the horn is held this frame (the driver's ZOOM, level.c), pos = where it sounds. The press plays the "in" clip once; while
  * held, the loop is a voice candidate after it (it takes a vehicle voice). Nothing when the sfx index has no vehh0 / vehh1 block (no Halo 2 disc at the bake). */
 void vehsound_horn(int want, const float pos[3]);

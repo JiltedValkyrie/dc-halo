@@ -4,7 +4,7 @@
 #include "credits_art.h"
 #include "menu_widgets.h"
 
-/* The credits roll over its picture carousel, in the menu style (docs/MENU_LAYOUT.md): the pictures of credits_art.pak cover the whole 640 x 480 screen, each a
+/* The credits roll over its picture carousel, in the menu style (docs/archive/ui/MENU_LAYOUT.md): the pictures of credits_art.pak cover the whole 640 x 480 screen, each a
  * slow pan or zoom (a window of its texture moving between two windows, eased at both ends), crossfading into the next; a left column (scrim, a CREDITS header,
  * the credits text: names SMALL, headings LARGE) and the help strip with START / B: SKIP. Pure layout through a sink (src/menu_widgets.h plus callbacks for a
  * picture and a gradient), so credits_play.c draws it with PVR polygons and tests/credits_draw_render.c on the host. The text's timeline is credits.c's, unchanged. */

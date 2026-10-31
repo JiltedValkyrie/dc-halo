@@ -1,6 +1,6 @@
 /* Dynamic lights: the ligh attachments of placed objects (OpenCE object_lights.c), per vertex on models and on the BSP near them.
  * Portable C (no KOS / PVR), host tested by tests/dynlight_test.c (tests/test_dynlight.py); the vector maths is SH4ZAM.
- * File: bsp/<name>.dyl, tools/assets/export_dynamic_lights.py. Docs: docs/CAMPAIGN_PRESENTATION.md "Dynamic lights".
+ * File: bsp/<name>.dyl, tools/assets/export_dynamic_lights.py. Docs: docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Dynamic lights".
  *
  * CONFIRMED (OpenCE source, <OpenCE checkout>/source):
  *   objects.c attachments_new :3300-3340          a ligh attachment -> light_new(definition, object, attachment, primary scale fn - 1, change colour - 1)

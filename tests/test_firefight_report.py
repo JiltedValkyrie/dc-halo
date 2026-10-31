@@ -1,4 +1,4 @@
-"""FIREFIGHT's CARNAGE REPORT (src/firefight_report.h, the hooks in level.c / gameplay.c / main.c, docs/plans/FIREFIGHT.md). A Halo: DCE DEPARTURE, not OpenCE: OpenCE's
+"""FIREFIGHT's CARNAGE REPORT (src/firefight_report.h, the hooks in level.c / gameplay.c / main.c, docs/archive/firefight/FIREFIGHT.md). A Halo: DCE DEPARTURE, not OpenCE: OpenCE's
 counterpart is the multiplayer postgame carnage report (source/game/game_engine.c:2671). The screen is flat quads and text: no bitmap. Run: python tests/test_firefight_report.py"""
 import os
 import re
@@ -36,7 +36,7 @@ class Pins(unittest.TestCase):
         self.assertIn("mw_sink_t", header)
 
     def test_docs_say_it(self):
-        readme, controls, layout = read("docs/GAME_GUIDE.md"), read("docs/CONTROLS.md"), read("docs/MENU_LAYOUT.md")
+        readme, controls, layout = read("docs/GAME_GUIDE.md"), read("docs/CONTROLS.md"), read("docs/archive/ui/MENU_LAYOUT.md")
         for text in (readme, controls, layout):
             self.assertIn("CARNAGE REPORT", text)
         for word in ("RUN SUMMARY", "HEADSHOTS", "MULTIKILLS", "BEST CHAIN", "ACCURACY", "DAMAGE TAKEN", "FAVOURITE"):

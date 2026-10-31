@@ -1,4 +1,4 @@
-"""OUTPOST Friend ID (docs/plans/OUTPOST_SHARE_CODE.md): the host test of the codec src/outpost_share.h and of the icon src/outpost_import_icon.h, and the source and doc pins of the PROFILE row, the IMPORT page and the ROSTER rows
+"""OUTPOST Friend ID (docs/archive/outpost/OUTPOST_SHARE_CODE.md): the host test of the codec src/outpost_share.h and of the icon src/outpost_import_icon.h, and the source and doc pins of the PROFILE row, the IMPORT page and the ROSTER rows
 (the menu behaviour itself is walked by tests/menu_test.c via tests.test_hud, drawn by tests/menu_draw_test.c via tests.test_fonts and tests/menu_overlap_test.c)."""
 import os
 import re
@@ -63,7 +63,7 @@ class OutpostShareCodec(unittest.TestCase):
 
     def test_no_local_paths(self):
         from tests.test_no_local_paths import PATTERNS
-        for path in ("src/outpost_share.h", "src/outpost_import_icon.h", "tests/outpost_share_test.c", "tests/outpost_import_icon_test.c", "tests/test_outpost_share.py", "docs/plans/OUTPOST_SHARE_CODE.md"):
+        for path in ("src/outpost_share.h", "src/outpost_import_icon.h", "tests/outpost_share_test.c", "tests/outpost_import_icon_test.c", "tests/test_outpost_share.py", "docs/archive/outpost/OUTPOST_SHARE_CODE.md"):
             for lineno, line in enumerate(read(path).splitlines(), 1):
                 for name, pattern in PATTERNS:
                     self.assertIsNone(pattern.search(line), f"{path}:{lineno} {name}")
@@ -71,7 +71,7 @@ class OutpostShareCodec(unittest.TestCase):
 
 def plan_icon_art():
     """the 10 x 10 ASCII block of section 5 of the plan: the first ten cells of each of its ten lines"""
-    text = read("docs/plans/OUTPOST_SHARE_CODE.md")
+    text = read("docs/archive/outpost/OUTPOST_SHARE_CODE.md")
     start = text.index("## 5. The imported icon")
     block = re.search(r"```\n((?:[.#>]{10}[^\n]*\n){10})```", text[start:])
     assert block, "the icon art block is not in the plan"
@@ -150,7 +150,7 @@ class OutpostSharePages(unittest.TestCase):
     def test_banned_refusal_is_in_the_code_and_the_plan(self):
         self.assertIn("oc_allowed", read("src/outpost_share.h"))
         self.assertIn("oc_allowed", read("src/outpost_save.h"))
-        plan = read("docs/plans/OUTPOST_SHARE_CODE.md")
+        plan = read("docs/archive/outpost/OUTPOST_SHARE_CODE.md")
         self.assertNotIn("No TAG is banned", plan)
         self.assertNotIn("1,679,616", plan)
         self.assertNotIn("SHARE CODE row", plan)
@@ -199,7 +199,7 @@ class OutpostSharePages(unittest.TestCase):
         self.assertIn("obase_can_recruit(m->op.base, ops_recruited(&m->op))", menu_c)
 
     def test_docs_say_it_in_player_words(self):
-        guide, controls, layout = read("docs/GAME_GUIDE.md"), read("docs/CONTROLS.md"), read("docs/MENU_LAYOUT.md")
+        guide, controls, layout = read("docs/GAME_GUIDE.md"), read("docs/CONTROLS.md"), read("docs/archive/ui/MENU_LAYOUT.md")
         self.assertIn("**FRIEND ID**", guide)
         self.assertIn("ROSTER, IMPORT", guide)
         self.assertIn("**ROSTER** lists 21 people", guide)

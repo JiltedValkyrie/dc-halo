@@ -1,4 +1,4 @@
-/* OUTPOST, the missions (O6; docs/plans/OUTPOST.md 3.4). Portable (no KOS), host tested by tests/outpost_missions_test.c. Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight and no story after the campaign.
+/* OUTPOST, the missions (O6; docs/archive/outpost/OUTPOST.md 3.4). Portable (no KOS), host tested by tests/outpost_missions_test.c. Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight and no story after the campaign.
  * A mission is a CONTRACT: one of the 8 arenas below against one of the 3 sides (firefight_waves.h FF_SIDE_*). It is cleared by the wave 10 victory (level.c firefight_mission_clear); ENDLESS is score, not a clear.
  * The 24 contracts are bits arena * 3 + side of HALOPOST's mask (outpost_save.h ops_contract_bit; the arena order is plan 3.4's, the same as outpost_roster_data.h opr_arena_names).
  * The open graph: LANDFALL is open from the start; clearing arena n on any side opens arena n + 1; TERMINUS opens when arenas 1 to 7 have each been cleared on at least one side. Every contract of an open arena is open.

@@ -1,7 +1,7 @@
 #ifndef OUTPOST_BODIES_H
 #define OUTPOST_BODIES_H
 /* OUTPOST / FIREFIGHT bot bodies and the stable seed (Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight, no bots, no recruits;
- * docs/plans/OUTPOST.md 3.8 and 8.1). Portable C (host tested, tests/outpost_bodies_test.c): no Dreamcast headers.
+ * docs/archive/outpost/OUTPOST.md 3.8 and 8.1). Portable C (host tested, tests/outpost_bodies_test.c): no Dreamcast headers.
  *
  * Bodies: meshes on the Chief's 19 node rig (tools/assets/outpost_bodies.py), hidden gallery.pak rows whose catalog is OB_ROW_CATALOG | row;
  * the male Spartan is the Chief's own low body (the player body model: no row). Her picks by eye, 2026-10-25.
@@ -18,7 +18,7 @@
 
 enum { OB_MARINE_M_MARCUS, OB_MARINE_M_CHARLES, OB_MARINE_M_CAP, OB_MARINE_F_LAURA, OB_MARINE_F_LORRAINE, OB_MARINE_F_MICHELLE, OB_SPARTAN_F, OB_SPARTAN_M,
        OB_SPARTAN_F_MARK_VI,   /* the female player's Mark VI (O12, 03): never drawn by a seed or a squad slot, only by oa_body */
-       OB_GRUNT,               /* the player body of a refused callsign (Halo: DCE DEPARTURE, docs/plans/OUTPOST.md "GRUNT"): never drawn by a seed or a squad slot, only by oa_body */
+       OB_GRUNT,               /* the player body of a refused callsign (Halo: DCE DEPARTURE, docs/archive/outpost/OUTPOST.md "GRUNT"): never drawn by a seed or a squad slot, only by oa_body */
        OB_BODIES };
 enum { OB_CLASS_SPARTAN_M, OB_CLASS_SPARTAN_F, OB_CLASS_MARINE_M, OB_CLASS_MARINE_F, OB_CLASSES };
 #define OB_ROW_CATALOG 0xFE00u   /* gallery.pak row catalog = OB_ROW_CATALOG | row (build_gallery ROW_BODY rows) */

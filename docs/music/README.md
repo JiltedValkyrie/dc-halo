@@ -26,4 +26,4 @@ After editing a `.score` file, rebuild the other two with:
 python tools/music/score2xml.py docs/music/sheets/a_room_with_a_door.score docs/music/sheets/hold_the_door.score docs/music/sheets/the_weld_gives_way.score docs/music/sheets/the_long_watch.score --out-dir docs/music/sheets
 ```
 
-How the songs were designed, the Halo references they borrow from, and the music-generation prompts are in [docs/plans/OUTPOST_MUSIC.md](../plans/OUTPOST_MUSIC.md).
+How the songs were designed, the Halo references they borrow from, and the music-generation prompts are in [docs/archive/outpost/OUTPOST_MUSIC.md](../archive/outpost/OUTPOST_MUSIC.md).

@@ -11,7 +11,7 @@ Reads the user's own disc image. Output (private, git-ignored) goes to --out:
 Paths come from config/config.local (or env): HALO_XISO, KOS_BASE. ffmpeg must be on PATH (or FFMPEG).
 Usage: python tools/audio/convert_audio.py [--map a10] [--max-rate 22050] [--dialog-rate 22050] [--cutscene-rate 44100] [--cutscene-stereo] [--sfx-rate 11025] [--jobs N] [--out DIR]
 
-Rates (docs/AUDIO.md "Audio quality"): dialog 22050 Hz (the retail rate of sound\\dialog\\, mono), cutscene 44100 Hz MONO (the retail sinomatixx sounds are 44100 Hz stereo, but
+Rates (docs/archive/audio/AUDIO.md "Audio quality"): dialog 22050 Hz (the retail rate of sound\\dialog\\, mono), cutscene 44100 Hz MONO (the retail sinomatixx sounds are 44100 Hz stereo, but
 dialogue.c plays only the left nibbles of a stereo stream: the pak keeps one channel, a L+R downmix, at the same bytes as 22050 Hz stereo), music 22050 Hz (untouched), sfx and unit
 vocalizations (aivox, AICA RAM) 11025 Hz. The settings go into audio_manifest.json ("encoding") so tools/audio/stitch_music.py re-encodes the stitched cutscene streams alike.
 """
@@ -33,7 +33,7 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 from halomap import HaloMap  # noqa: E402
 from xiso import XIso  # noqa: E402
-import sfx_quality as sfxq  # noqa: E402  (per-class sfx rates, docs/AUDIO.md "Sound effect quality")
+import sfx_quality as sfxq  # noqa: E402  (per-class sfx rates, docs/archive/audio/AUDIO.md "Sound effect quality")
 
 
 def audio_dir(name):
@@ -130,7 +130,7 @@ def main():
     ap.add_argument("--max-rate", type=int, default=22050)
     ap.add_argument("--sfx-rate", type=int, default=11025, help="max rate for sound effects (half of 22050 by default)")
     ap.add_argument("--dialog-rate", type=int, default=DEFAULT_ENCODING["dialog_rate"],
-                    help="max rate for dialogue: 22050 by default, the retail rate (it was 11025 until 2026-10-22), docs/AUDIO.md \"Audio quality\"")
+                    help="max rate for dialogue: 22050 by default, the retail rate (it was 11025 until 2026-10-22), docs/archive/audio/AUDIO.md \"Audio quality\"")
     ap.add_argument("--cutscene-rate", type=int, default=DEFAULT_ENCODING["cutscene_rate"],
                     help="max rate for the cutscene pak (sinomatixx foley and music): 44100 by default, the retail rate (22050 until 2026-10-22)")
     ap.add_argument("--cutscene-stereo", action="store_true",
@@ -138,7 +138,7 @@ def main():
     ap.add_argument("--categories", default="sfx,music,dialog,cutscene,aivox",
                     help="comma-separated paks to convert (an Alpha map without scripts needs only sfx)")
     ap.add_argument("--aivox-rate", type=int, default=DEFAULT_ENCODING["aivox_rate"],
-                    help="max rate for unit vocalizations (11025: AICA RAM, docs/AUDIO.md Vocals; they follow --dialog-rate only when 0)")
+                    help="max rate for unit vocalizations (11025: AICA RAM, docs/archive/audio/AUDIO.md Vocals; they follow --dialog-rate only when 0)")
     ap.add_argument("--sfx-quality", choices=sfxq.MODES, default="record",
                     help="per-class sfx rates (tools/audio/sfx_tiers.json): record = the map's assets_build/<map>/sfx/sfx_quality.json (written by tools/assets/sfx_areas.py, "
                          "every step when there is none), max = every step, off = every sfx at --sfx-rate")

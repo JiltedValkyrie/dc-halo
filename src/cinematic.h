@@ -24,7 +24,7 @@ typedef struct {
     uint8_t shadow_hero;    /* dce-map-editor 'Hero shadow' (OP_HERO): 0 the rules, 1 force the hero volume, 2 force none; level.c placement_t.shadow_hero */
     uint8_t hidden;         /* dce-map-editor 'Hide in cutscene' (OP_HIDE): lives, moves and carries children but is never drawn */
     float offset[4];        /* dce-map-editor 'Offset' (OP_OFFSET): x y z wu and yaw radians added to the drawn pose (level.c cinematic_models); position is left alone, PATH copies it */
-    /* A biped under a recorded unit control (docs/CAMPAIGN_PRESENTATION.md, tools/assets/recorded_paths.py): position and yaw follow the
+    /* A biped under a recorded unit control (docs/archive/campaign/CAMPAIGN_PRESENTATION.md, tools/assets/recorded_paths.py): position and yaw follow the
      * baked root motion; locomotion_clip names the clip of its own graph to show at locomotion_frame (NULL: the model's idle). */
     int16_t path;            /* index of the baked path, -1 none */
     float path_start, path_origin[3];
@@ -32,14 +32,14 @@ typedef struct {
     float locomotion_frame;
     float mouth_aperture; /* source speech curve after OpenCE's unit smoothing */
     uint16_t emotion1;    /* hs unit_set_emotion: the emotion (a frame of the stand seat's emotions overlay) + 1, 0 none (OP_EMOTION) */
-    /* A vehicle under a recorded unit control (docs/CAMPAIGN_PRESENTATION.md "Recorded vehicle movement"): position and yaw / pitch / roll follow the baked
+    /* A vehicle under a recorded unit control (docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Recorded vehicle movement"): position and yaw / pitch / roll follow the baked
      * six degree of freedom path (OP_VPATH, tools/assets/cinematic_vehicles.py). vpath is its index, -1 none; the path ends holding its last pose. */
     int16_t vpath;
     float vpath_start;
     /* The scene tick of the custom animation's last frame (ANIMATION value[0] = its frame count: start + frames - 1). A user animation does not loop
      * (units.c:8038 unit_animation_state_loops); on the update its frame reaches frame_count - 1 (model_animations.c:539 result 2) units.c:10445
      * applies the desired state (:10491 unit_animation_set_state), so a unit under a recording walks on in its move clip. Only an actor with a path
-     * (path >= 0) leaves its clip there (cinematic.c end_custom_animations); the others hold the last frame (docs/CAMPAIGN_PRESENTATION.md). */
+     * (path >= 0) leaves its clip there (cinematic.c end_custom_animations); the others hold the last frame (docs/archive/campaign/CAMPAIGN_PRESENTATION.md). */
     float animation_end;
     /* ANIMATION value[2] = 1: the clip loops (a unit's idle in its magic seat, units.c:10269 with :8038 unit_animation_state_loops: the idle state loops). animation_end is then
      * never reached and level.c wraps the frame; 0: a user animation, played once and held. */
@@ -169,7 +169,7 @@ size_t cinematic_movie_star_models(unsigned scene, uint32_t *out, size_t capacit
 /* Per model of one BSP: some actor is an explicit card (CINEMATIC_USE_CARD) and/or some actor keeps its mesh
  * (CINEMATIC_USE_MESH). Both flags: a mixed model (a card crowd member beside its mesh twins), valid; the loader keeps the
  * atlas and the mesh textures. cinematic_card_model_tags / cinematic_mesh_model_tags list the models with one flag. */
-/* A weapon an actor holds is its card for every character but the heroes (user ruling 2026-10-22, "this is already true for gameplay": docs/IMPOSTORS.md held weapons). The
+/* A weapon an actor holds is its card for every character but the heroes (user ruling 2026-10-22, "this is already true for gameplay": docs/archive/graphics/IMPOSTORS.md held weapons). The
  * test says whether a (child model tag, parent model tag) attachment is one: level.c supplies it (a weapon model of weapons.bin on a parent that is neither Cortana nor the
  * captain). NULL (the default, and the host tests): none is. The uses below then count such a child as a card, and level.c cinematic_models marks its placement
  * (placement_t.cine_held) so that draw_models hands it to draw_held_cards, the gameplay path. */

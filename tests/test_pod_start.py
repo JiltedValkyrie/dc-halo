@@ -19,7 +19,7 @@ A30 = ROOT / "assets_build" / "a30"
 START = (31.646699905395508, -103.45600128173828, 58.71149826049805)   # inventory.json "player starting locations"[0]
 FACING = 1.6545493602752686
 POD = 29   # scenery\vehicles\lifepod_crashed\lifepod_crashed
-HULL_LO, HULL_HI = (-1.37, -0.82, -0.15), (2.09, 0.82, 1.14)   # node 0 coll bsp, model space (bind pose), see docs/VEHICLES.md
+HULL_LO, HULL_HI = (-1.37, -0.82, -0.15), (2.09, 0.82, 1.14)   # node 0 coll bsp, model space (bind pose), see docs/archive/feature/VEHICLES.md
 
 
 def reach(mode, tmp):
@@ -82,7 +82,7 @@ class PodStart(unittest.TestCase):
 
 class PodInterior(unittest.TestCase):
     """The interior of the pod is invisible when the low LOD draws: only the near geometry of lifepod_crashed carries the interior shaders
-    (docs/VEHICLES.md "a30 start inside pod_of_death"), so level.c keeps the near mesh while the camera is inside the model's box."""
+    (docs/archive/feature/VEHICLES.md "a30 start inside pod_of_death"), so level.c keeps the near mesh while the camera is inside the model's box."""
 
     def test_only_the_near_geometry_has_the_interior(self):
         import struct

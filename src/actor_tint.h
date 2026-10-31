@@ -1,4 +1,4 @@
-/* The colour of a tinted additive shader on an actor (weapons.bin v8 wpn_tint_t; docs/ENEMY_BEHAVIOUR.md "Jackal shield colour, P2"). Portable,
+/* The colour of a tinted additive shader on an actor (weapons.bin v8 wpn_tint_t; docs/archive/feature/ENEMY_BEHAVIOUR.md "Jackal shield colour, P2"). Portable,
  * host tested by tests/actor_tint_test.c (tests/test_actor_tint.py).
  *
  * OpenCE, CONFIRMED:
@@ -58,7 +58,7 @@ static inline void actor_tint_colour(const wpn_tint_t *t, const uint8_t change_c
     }
 }
 
-/* ---- Change colours (weapons.bin v9 palettes; docs/ENEMY_BEHAVIOUR.md "Change colours, step 1") ----
+/* ---- Change colours (weapons.bin v9 palettes; docs/archive/feature/ENEMY_BEHAVIOUR.md "Change colours, step 1") ----
  * OpenCE, CONFIRMED: objects.c:2977-3031 object_choose_random_change_colors walks the unit's permutations and takes the first whose weight is at
  * least the object's weight value, then interpolates between its bounds (rgb_colors_interpolate with the HSV bit, bitmap_utilities.c:2683-2741 over
  * :2456-2600's conversions); actors.c:2415-2437 replaces a colour the actv sets with an HSV point between the actv's bounds. Dreamcast: both random

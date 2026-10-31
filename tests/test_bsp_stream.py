@@ -349,7 +349,7 @@ class BspStreamTests(unittest.TestCase):
         except Exception:
             self.skipTest("no git commit %s (shallow clone?)" % PRE_MERGE_REV)
         t0 = time.time()
-        os.environ["BSP_STREAM_NO_WATER"] = "1"   # XF_WATER changed by intent after the pin (docs/MAPS.md Water, 2026-10-22): the merge proof draws no water rows
+        os.environ["BSP_STREAM_NO_WATER"] = "1"   # XF_WATER changed by intent after the pin (docs/archive/campaign/MAPS.md Water, 2026-10-22): the merge proof draws no water rows
         try:
             ok, lines = run_maps(old, read_level("src/level.c"), DEFAULT_MAPS, 100, 5, vertex_only=True)
         finally:

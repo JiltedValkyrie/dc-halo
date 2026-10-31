@@ -1,0 +1,12 @@
+# Ui index
+
+Menus, pause, button labels, pregame theme, player guide and controls. One row per item. Detail files are agent-only and live under docs/archive/ui/ (linked in the last column).
+
+| ID | Name | Short description | Status | Date | Detail |
+|---|---|---|---|---|---|
+| UI-01 | Title controls | Controls and video/menu player text (AGENTS guide rule) | LIVING | 2026-10-31 | [CONTROLS.md](../CONTROLS.md) |
+| UI-02 | Game guide | Player guide: menus, extras, video settings (AGENTS rule) | LIVING | 2026-10-31 | [GAME_GUIDE.md](../GAME_GUIDE.md) |
+| UI-03 | Button label audit (2026-10-24) | Button naming audit 2026-10-24; archive after her decisions | ARCHIVE AFTER DECISION | 2026-10-24 | [BUTTON_LABEL_AUDIT.md](../archive/ui/BUTTON_LABEL_AUDIT.md) |
+| UI-04 | Menu layout, list + card (2026-10-22; first layout 2026-10-19) | Menu list and card layout, page map | LIVING | 2026-10-31 | [MENU_LAYOUT.md](../archive/ui/MENU_LAYOUT.md) |
+| UI-05 | Resident pause lifecycle | Pause lifecycle, OpenCE evidence | LIVING | 2026-10-26 | [PAUSE.md](../archive/ui/PAUSE.md) |
+| UI-06 | Pre-game menu theme and MESSENGER plan | Pre-game menu theme and MESSENGER plan (pending) | LIVING | 2026-10-28 | [PREGAME_MENU_THEME.md](../archive/ui/PREGAME_MENU_THEME.md) |

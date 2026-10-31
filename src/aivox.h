@@ -8,7 +8,7 @@
  *                           actor_communication_update :3033 and actor_reset_idle_vocalization_timer :2637 (idle chatter)
  *   ai/actor_stimulus.c     actor_stimulus_prop_sighted :1040 (where gameplay.c raises GP_EVENT_ACTOR_SIGHTED)
  * Data: sfx/aivox.bin (DCAV, tools/assets/aivox.py) and the voice blocks of the sfx play group. Without aivox.bin, or without the
- * voices of a BSP in the index, everything here is silent (an Alpha map has neither). docs/AUDIO.md, "Vocals", lists the departures.
+ * voices of a BSP in the index, everything here is silent (an Alpha map has neither). docs/archive/audio/AUDIO.md, "Vocals", lists the departures.
  *
  * Use: aivox_load once per level load, aivox_prepare after sfx_enter_area (the one place that reads the CD), aivox_hurt / _die /
  * _scream / _sighted from the gameplay event callback, aivox_update once per frame (it runs the 30 Hz ticks gameplay did). */

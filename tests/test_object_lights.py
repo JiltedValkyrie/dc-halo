@@ -577,7 +577,7 @@ class RealTagTests(unittest.TestCase):
             self.assertLess(worst, 0.03, f"{name}: stored layer against the brute force OpenCE ray (8 bit lightmap, diffuse, 8 bit octahedral directions)")
 
     def test_object_lighting_error_against_the_five_point_reference(self):
-        # the accuracy numbers of docs/CAMPAIGN_PRESENTATION.md: mean |alpha * rgb| error of the grid against OpenCE's own five point average, and the
+        # the accuracy numbers of docs/archive/campaign/CAMPAIGN_PRESENTATION.md: mean |alpha * rgb| error of the grid against OpenCE's own five point average, and the
         # error of the constant default 0.5 the port used before
         limit = {"a10a": 0.09, "a10b": 0.09, "x10hangar": 0.07}
         for name in self.NAMES:

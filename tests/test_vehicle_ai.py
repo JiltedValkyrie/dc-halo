@@ -4,7 +4,7 @@ tests/vehicle_ai_test.c runs the driver kinds (ai/actors.c :1588-1636), actor_mo
 (ai/actor_moving.c :2387, :2931, :1110), the Warthog's driver that never drives, and a Ghost driven to a point and sidestepping. The blob is
 assets_build/b30/vehicles.bin repacked as DCVH v3 with the Ghost's driver row from its vehi tag (b40 / b30, read with tools/assets/halotags.py on
 2026-10-24: ai sideslip distance 6, ai steering maximum 0, ai throttle maximum 0, ai oversteering bounds 0 / 0, ai pathfinding radius 0.8), so the
-test needs no re-export. docs/VEHICLES.md "AI ground drivers" is the record.
+test needs no re-export. docs/archive/feature/VEHICLES.md "AI ground drivers" is the record.
 """
 import os
 from pathlib import Path

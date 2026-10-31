@@ -1,4 +1,4 @@
-"""Vehicle death data (docs/VEHICLES.md "Vehicle death effects"): the vehfx.bin exporter (tools/assets/export_vehfx.py) and the death effect recipes
+"""Vehicle death data (docs/archive/feature/VEHICLES.md "Vehicle death effects"): the vehfx.bin exporter (tools/assets/export_vehfx.py) and the death effect recipes
 export_matfx.py adds (a foot table per `body depleted / destroyed effect`, keyed by the effect's tag index). Synthetic round trip; the real-map checks
 skip when the maps are not built.
 Run: python -m unittest tests.test_vehfx"""

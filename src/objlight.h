@@ -1,5 +1,5 @@
 /* Object lighting from the lightmap under the object: OpenCE's lights_prepare_for_object_static, answered from the BSP's precomputed object light grid
- * (bsp/<name>.dcl, tools/assets/export_object_lights.py, docs/CAMPAIGN_PRESENTATION.md "Object lighting grid").  Portable C (no KOS / PVR), host
+ * (bsp/<name>.dcl, tools/assets/export_object_lights.py, docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Object lighting grid").  Portable C (no KOS / PVR), host
  * tested by tests/objlight_test.c against the numpy oracle in tools/assets/export_object_lights.py; the vector maths is SH4ZAM (shz_vec3_*),
  * scalar lines only where SH4ZAM has no equivalent (the per channel colour arithmetic).
  *
@@ -46,7 +46,7 @@ typedef struct {
 /* The model vertex colour OpenCE's vertex program forms from the lighting (rasterizer_set_model_lighting, rasterizer_xbox.c:2896): ambient plus each
  * distant light's colour by max(0, n . -direction). The directions are the way the light travels (light 0 = -radiosity normal, which points up off a
  * lit floor in every a10 and a30 grid; light 1 = the floor's normal, the bounce from below), hence the minus.  The vertex program itself is NV2A
- * microcode, not readable source: the formula is the standard Xbox fixed light model the constants feed (HYPOTHESIS, docs/CAMPAIGN_PRESENTATION.md).
+ * microcode, not readable source: the formula is the standard Xbox fixed light model the constants feed (HYPOTHESIS, docs/archive/campaign/CAMPAIGN_PRESENTATION.md).
  * n: unit normal in the space of the directions. */
 void objlight_vertex_colour(const objlight_lighting_t *l, const float n[3], float rgb[3]);
 

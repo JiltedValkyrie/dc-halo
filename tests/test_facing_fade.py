@@ -43,7 +43,7 @@ class ViewerSelfCheck(unittest.TestCase):
 
 
 class JetGlowCallSite(unittest.TestCase):
-    """dc-halo-extrawork's jet_glow.[ch] drawn from level.c (docs/plans/JET_GLOW.md): the call site and its gates."""
+    """dc-halo-extrawork's jet_glow.[ch] drawn from level.c (docs/archive/graphics/JET_GLOW.md): the call site and its gates."""
 
     def test_call_site_and_gates(self):
         self.assertIn("if (translucent && m->ta) jet_glow_draw_placement(m, pl);", LEVEL)

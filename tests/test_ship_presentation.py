@@ -252,7 +252,7 @@ class RealA30Tests(unittest.TestCase):
     def test_the_opening_and_the_extractions_are_real_skip_windows(self):
         camera = self.events("camera")
         skips = [e for e in camera if e[1] == 3]
-        self.assertEqual(4, len([e for e in skips if e[0] == 1]))                      # four windows: mission_a30's cutscene_intro and the three extraction bodies (docs/CUTSCENE_CENSUS.md C1)
+        self.assertEqual(4, len([e for e in skips if e[0] == 1]))                      # four windows: mission_a30's cutscene_intro and the three extraction bodies (docs/archive/campaign/CUTSCENE_CENSUS.md C1)
         self.assertEqual(4, len([e for e in skips if e[0] == 0]))                      # and the four cinematic_skip_stop that close them
         mission = next(t for t in self.comp.tracks if t[3] == "mission_a30")
         start, length = mission[0], mission[1]

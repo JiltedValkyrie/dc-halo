@@ -1,4 +1,4 @@
-/* OUTPOST voices: the player's and the bots' combat lines, from Halo 2's marine and sergeant dialogue banks (docs/plans/OUTPOST.md section 2).
+/* OUTPOST voices: the player's and the bots' combat lines, from Halo 2's marine and sergeant dialogue banks (docs/archive/outpost/OUTPOST.md section 2).
  *
  * Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Halo 2 and no OUTPOST. The clips are imported at build time from the user's own Halo 2 disc
  * (tools/assets/h2snd.py), 8 banks: male marine_perez / aussie / timid / cross and the sergeants sgt_gruff / sgt_cautious, female marine_tough / sassy.
@@ -26,7 +26,7 @@ enum { OV_MALE_FIRST = 0, OV_MALE_COUNT = 6, OV_FEMALE_FIRST = 6, OV_FEMALE_COUN
 #define OV_NONE 255
 #define OV_CAST 4                    /* the characters of a run: 0 the player, 1..3 the bots (match slots) */
 #define OV_FORMS 2                   /* 0 full, 1 trimmed */
-#define OV_GUARD_MARGIN (16u * 1024u)   /* a block loads only when its size plus this still fits the free AICA budget (docs/plans/OUTPOST.md section 2.3) */
+#define OV_GUARD_MARGIN (16u * 1024u)   /* a block loads only when its size plus this still fits the free AICA budget (docs/archive/outpost/OUTPOST.md section 2.3) */
 #define OV_TICKS_PER_SECOND 30u
 
 typedef struct {

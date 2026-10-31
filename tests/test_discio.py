@@ -1,4 +1,4 @@
-"""Disc reads (docs/plans/DISC_LOAD_PLAN.md D0 + D1): src/discio.c returns exactly fread's bytes for every offset / size / destination
+"""Disc reads (docs/archive/campaign/DISC_LOAD_PLAN.md D0 + D1): src/discio.c returns exactly fread's bytes for every offset / size / destination
 misalignment, with the switch on and off; the loaders route fopen / fread through it, the streams do not; the LOADTIME rows count the reads.
 The speed gain is NOT proven here: only a boot's LOADTIME rows (a10a -> a10b, a death) can show it."""
 import os

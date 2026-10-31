@@ -1,4 +1,4 @@
-"""Vehicle lights (src/level.c draw_vehicle_lights, vlight_glow, vlight_glow_row, docs/VEHICLES.md "Vehicle lights"): the Warthog's tail lights burn on
+"""Vehicle lights (src/level.c draw_vehicle_lights, vlight_glow, vlight_glow_row, docs/archive/feature/VEHICLES.md "Vehicle lights"): the Warthog's tail lights burn on
 the brake flag, its headlights on the driver's seat power through the Chief flashlight's automatic switch; the flare strength is OpenCE's
 rasterizer_lights.c :984-994 rule. Source pins, plus host runs of the flare strength (vlight_strength) and of the B1 instance loop (vlight_glow
 over a fake marker table). The vehicle tag data itself is NOT read here (the marker indices come from tools/assets/export_vehicles.py and are not checked)."""

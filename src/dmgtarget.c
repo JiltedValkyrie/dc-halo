@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "dmgtarget.h"
-#include "discio_route.h"   /* last: this file's fopen reads the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
+#include "discio_route.h"   /* last: this file's fopen reads the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 typedef struct { uint32_t name; float pos[3], radius, max_body, vitality; uint8_t damageable; } target_t;
 static target_t targets[DMGT_MAX];

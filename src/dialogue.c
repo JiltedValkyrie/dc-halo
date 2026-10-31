@@ -87,7 +87,7 @@ _Static_assert(sizeof(loop_t) == 24, "DCDL loop layout");
  * (x10_music01 + x10_foley1 from tick 2176, x30_music + x30_foley2) and lines overlap (x20 bigboom under keyes03, cor04, flightofficer01, cor05). When all
  * four are busy a newcomer replaces the lowest priority sound it outranks (sound_manager.c sound_find_best_channel :2169-2214, sound_preempts_sound
  * :2139-2165, priorities from sound_classes.c) or is not played. Before 2026-10-22: a voice stream and two loop slots (x10 cut 3 lines and evicted 3
- * loops, x20 cut 5 lines, docs/AUDIO.md "Cutscene audio"). */
+ * loops, x20 cut 5 lines, docs/archive/audio/AUDIO.md "Cutscene audio"). */
 #define STREAMS 4
 #define KEYON_GRACE_MS 250u   /* F93: a -1 poll this soon after the start is the stale AICA position, not a dead stream */
 static channel_t channels[STREAMS];

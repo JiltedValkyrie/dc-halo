@@ -517,7 +517,7 @@ int main(int argc, char **argv) {
                 }
             } else if(action==13 && !contract_disc_ready(&menu)) {   /* B on INSERT DISC: back to the briefing */
                 menu.page=PAGE_OP_BRIEFING;
-            } else if(action==13) {   /* OUTPOST CONTRACT (outpost_chain.h, docs/plans/OUTPOST_CHAIN_API.md): a chain contract on its own level, its clear written to the chain; back to the contract list */
+            } else if(action==13) {   /* OUTPOST CONTRACT (outpost_chain.h, docs/archive/outpost/OUTPOST_CHAIN_API.md): a chain contract on its own level, its clear written to the chain; back to the contract list */
                 const unsigned tier_before = oa_tier_for(menu.op.chain, menu.op.tier);   /* the contract clear that crosses C05 / C15 raises it (ARMOUR UP) */
                 const int sim_before = menu.op.bot[OPS_ROSTER_REWARD].state != OPS_BOT_LOCKED;
                 ffr_table_t before=menu.ff_table;

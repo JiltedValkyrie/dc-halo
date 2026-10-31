@@ -1,4 +1,4 @@
-/* OpenCE HUD walker. See hud_layout.h and docs/HUD.md for the source trace of every function here. */
+/* OpenCE HUD walker. See hud_layout.h and docs/archive/feature/HUD.md for the source trace of every function here. */
 #include <math.h>
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
@@ -899,7 +899,7 @@ void hud_nav_place(const hud_nav_view_t *view, const hud_nav_point_t *p, float h
 }
 
 /* hud_render_nav_points :900 and the draw half of custom_render_nav_point :800-891. The hudg waypoint offsets shrink the clamp ellipse;
- * the port's HUD margin (docs/HUD.md) shrinks it further so a television's overscan cannot hide an off-screen arrow. */
+ * the port's HUD margin (docs/archive/feature/HUD.md) shrinks it further so a television's overscan cannot hide an off-screen arrow. */
 void hud_nav_render(const hud_sink_t *sink, uint32_t hudg, uint32_t digits_tag, const hud_nav_view_t *view, const hud_nav_point_t *points,
                     int count) {
     uint32_t size;

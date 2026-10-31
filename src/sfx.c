@@ -152,7 +152,7 @@ static uint32_t loop_rr;
 static int current_area = -1;
 static uint32_t resident, tick, rng = 12345;
 
-/* Real hardware diagnostics (audio_diag.h, docs/AUDIO.md "Real hardware: stream margins"). KOS plays a one-shot on the next channel of a round robin over the 64 AICA
+/* Real hardware diagnostics (audio_diag.h, docs/archive/audio/AUDIO.md "Real hardware: stream margins"). KOS plays a one-shot on the next channel of a round robin over the 64 AICA
  * channels that snd_sfx_chn_alloc has not taken (the four dialogue streams, every loop) without asking whether that channel is still sounding: the one it takes
  * is cut off. voices = sounds whose clip has not ended (the clip's own duration from its start); free = the channels left to the round robin; steals = plays
  * that found no more voices than free. A cut sound is a click, and it is the music and dialogue the listener has left. */
@@ -173,7 +173,7 @@ static uint32_t next_random(void) {
 
 /* Runtime budget: what the AICA RAM pool leaves after the driver (0x30000 = 192 KB of 2 MB), the dialogue streams that
  * dialogue_init reserved (0 on Alpha maps, which never start it) and a safety margin. Replaces the fixed 1800 KB, which was
- * above what the pool holds once the streams are in (docs/AUDIO.md, Sound core). */
+ * above what the pool holds once the streams are in (docs/archive/audio/AUDIO.md, Sound core). */
 uint32_t sfx_budget_bytes(void) {
     uint32_t reserved = hw_reserved_bytes() + SFX_MARGIN_BYTES;
     return reserved >= SFX_AICA_POOL_BYTES ? 0 : SFX_AICA_POOL_BYTES - reserved;

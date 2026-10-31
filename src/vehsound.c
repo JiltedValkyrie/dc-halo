@@ -8,7 +8,7 @@
 #include "sndmath.h"
 #include "loading.h"
 
-/* Vehicle sound. What OpenCE does and what is kept (docs/AUDIO.md, "Vehicle sound"):
+/* Vehicle sound. What OpenCE does and what is kept (docs/archive/audio/AUDIO.md, "Vehicle sound"):
  *  - objects.c attachments_new :3272-3370: every lsnd attachment of a vehicle tag is a game_looping_sound with the attachment's marker and its
  *    primary scale function (function reference - 1, NONE = always audible at scale 1: object_get_function_value :1556-1560). An empty marker
  *    name is the object's node 0 origin (object_get_marker_by_name :1979-1996).
@@ -130,7 +130,7 @@ static int vs_horn_in = -1, vs_horn_loop = -1;   /* entry ids of the "in" and th
 static int vs_horn_want, vs_horn_ticks;   /* held this frame (vehsound_horn), ticks since the press */
 static float vs_horn_pos[3];
 
-/* Machines and controls (DCVF version 3, docs/AUDIO.md "Machine and control loops"): the same attachments_new and function chain, the incoming values from
+/* Machines and controls (DCVF version 3, docs/archive/audio/AUDIO.md "Machine and control loops"): the same attachments_new and function chain, the incoming values from
  * devices.c device_export_function_values :273-345; they share the 2 voices with the vehicles, ranked by the class priority first (sound_manager.c :2138-2166).
  * The marker offset of a machine's attachment is not applied (the loop sits at the placement origin). */
 
@@ -594,7 +594,7 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
     {   /* Halo: DCE DEPARTURE horn: its two clips by name, both or none (a missing block = no horn, the game runs silent of it) */
         sfx_block_t hi, hl;
         /* not with a mask or the actor loops (FIREFIGHT, Halo: DCE DEPARTURE): the horn's 1.3 KB of "in" would take the one clip the AICA budget leaves
-         * for a sentinel hum (vehsound_preload_actors runs after this load); the Warthog's horn is a campaign sound there (docs/AUDIO.md) */
+         * for a sentinel hum (vehsound_preload_actors runs after this load); the Warthog's horn is a campaign sound there (docs/archive/audio/AUDIO.md) */
         /* both blocks are found before either is preloaded: a set with one block missing keeps the other's AICA bytes free. A budget that holds "in" but not
          * the loop still leaves "in" resident (no unload here); the horn then stays off (vs_horn_loop < 0 below) and the bytes are the known residual. */
         if (!MASKED && sfx_block_find(HORN_IN_BLOCK, &hi) >= 0 && hi.count == 1 && sfx_block_find(HORN_LOOP_BLOCK, &hl) >= 0 && hl.count == 1 &&

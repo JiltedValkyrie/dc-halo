@@ -1,5 +1,5 @@
 /* OUTPOST Friend ID codec. Halo: DCE DEPARTURE, NOT OpenCE: sharing is a port-only feature.
- * Wire specification: docs/plans/OUTPOST_SHARE_CODE.md. Host tests: tests/outpost_share_test.c.
+ * Wire specification: docs/archive/outpost/OUTPOST_SHARE_CODE.md. Host tests: tests/outpost_share_test.c.
  * Portable integer code; no KOS, allocation, shared state or SH4ZAM math needed.
  *
  * Eight case-sensitive base64 symbols (A-Z a-z 0-9 + /), no padding or grouping.

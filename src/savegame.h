@@ -1,4 +1,4 @@
-/* The campaign save (ROADMAP M6, docs/SAVEGAME.md): the last checkpoint written to a VMU file when the player quits to the title or wins a map
+/* The campaign save (ROADMAP M6, docs/archive/feature/SAVEGAME.md): the last checkpoint written to a VMU file when the player quits to the title or wins a map
  * (OpenCE game_state_save_to_persistent_storage, game_state.c:375), read back by the title's CONTINUE (game_state_try_and_load_from_persistent_storage,
  * game_state.c:989). The format is versioned and written field by field, never a struct dump; zero valued array entries are not stored. The
  * (de)serialiser is pure and host-tested (tests/savegame_test.c); the VMU file calls follow under _arch_dreamcast. */
@@ -32,7 +32,7 @@ typedef struct { uint32_t id; float pos[3], yaw, health, shield; uint8_t dead, w
 typedef struct { uint16_t name; float position, power; uint8_t mflags; } save_device_t;   /* a device whose state differs from the scenario's */
 typedef struct { uint16_t index; float value; uint8_t flags; } save_group_t;
 typedef struct { uint8_t owned, overheated; uint16_t mag, reserve; float heat, age; } save_slot_t;
-/* One created vehicle of the table (vehicles spec F11, docs/SAVEGAME.md "Vehicles"): where it is and what it is doing, by field. The player rides as kind 1 (ref 1; he sits again after Continue,
+/* One created vehicle of the table (vehicles spec F11, docs/archive/feature/SAVEGAME.md "Vehicles"): where it is and what it is doing, by field. The player rides as kind 1 (ref 1; he sits again after Continue,
  * as game_state_revert puts him back), a unit rides by its spawn id (kind 2) and a cargo vehicle by the table slot + 1 of its carrier's seat (kind 3). For kind 1 the driver_seat / gunner_seat
  * fields say that his seat is the driver / gunner seat. The velocity is kept for a falling wreck; a driven truck restarts at rest. */
 typedef struct { uint8_t seat, kind; uint16_t ref; } save_rider_t;

@@ -2,7 +2,7 @@
 #define TEXCAP_H
 #include <stdint.h>
 
-/* PERFORMANCE preset texture cap (Dreamcast departure, docs/ASSETS.md "Performance texture cap"). VRAM and fill-rate limit: the user
+/* PERFORMANCE preset texture cap (Dreamcast departure, docs/archive/reference/ASSETS.md "Performance texture cap"). VRAM and fill-rate limit: the user
  * ordered that the performance preset never uploads a 256 px texture for an actor or for the landscape. Skies, sky objects, space
  * backdrops, vehicles, weapons, scenery, effects and the HUD keep their baked size.
  * Method: drop the top mip before upload. convert_bitmaps.py stores a chain smallest first, so the top level is the LAST bytes:

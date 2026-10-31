@@ -1,4 +1,4 @@
-"""Vehicles spec P-C3: the c_dropship and its riders (docs/VEHICLES.md "Dropships and riders").
+"""Vehicles spec P-C3: the c_dropship and its riders (docs/archive/feature/VEHICLES.md "Dropships and riders").
 
 * The compiler: vehicle_load_magic of an `ai_actors` list into a c_dropship compiles to CAMP_VEH_LOAD_SQUAD (arg the ai reference, value the SEAT MASK of the script's
   substring over the type's labels), vehicle_unload to CAMP_VEH_UNLOAD (value the mask of one seat); the substring rule of units.c (a lower case `strstr`, the empty text

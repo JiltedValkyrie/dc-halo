@@ -788,7 +788,7 @@ GAME = ROOT / "config" / "config.local"
 
 
 class RealDataTests(unittest.TestCase):
-    """Read only use of the real a10 tags: the evidence numbers quoted in docs/CAMPAIGN_PRESENTATION.md."""
+    """Read only use of the real a10 tags: the evidence numbers quoted in docs/archive/campaign/CAMPAIGN_PRESENTATION.md."""
 
     @classmethod
     def setUpClass(cls):

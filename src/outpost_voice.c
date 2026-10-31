@@ -2,7 +2,7 @@
 #include <string.h>
 #include "outpost_voice.h"
 #include "sfx.h"
-#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
+#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 /* sfx/outpost_voice.bin ('DCOV', tools/assets/h2snd.py): 'DCOV' | version 1 | voices | rate | pad, then voices x
  * { name char[16], gender u8, pad[3], forms[2] x { block char[16], bytes u32, tags[OV_EVENTS] u32 } } */

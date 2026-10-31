@@ -1,4 +1,4 @@
-"""Cutscene patches (tools/assets/cs_patch/<map>.json, docs/ASSETS.md "Cutscene patches") and the one builder for all ten maps (build_map.py --map a10,
+"""Cutscene patches (tools/assets/cs_patch/<map>.json, docs/archive/reference/ASSETS.md "Cutscene patches") and the one builder for all ten maps (build_map.py --map a10,
 2026-10-27; tools/assets/build_a10.py forwards to it for one release). No retail assets needed."""
 import json
 import sys

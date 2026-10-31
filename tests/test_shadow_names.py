@@ -383,5 +383,5 @@ class HeroOverrideWiringTests(unittest.TestCase):
         self.assertEqual(36, int(next(line for line in builder.splitlines() if line.startswith("HERO = ")).split("=")[1].split()[0]))
 
     def test_docs(self):
-        for name in ("docs/CUTSCENE_EDITOR.md", "docs/DCE_MAP_EDITOR.md", "docs/PERF_NOTES.md", "docs/CONTROLS.md"):
+        for name in ("docs/archive/build/CUTSCENE_EDITOR.md", "docs/archive/build/DCE_MAP_EDITOR.md", "docs/PERF_NOTES.md", "docs/CONTROLS.md"):
             self.assertIn("Hero shadow", (ROOT / name).read_text(encoding="utf-8"), name)

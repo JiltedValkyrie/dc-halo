@@ -1,4 +1,4 @@
-"""OUTPOST grunt (Halo: DCE DEPARTURE, not OpenCE; docs/plans/OUTPOST.md "GRUNT"): a byte edited save with a banned or reserved callsign loads unchanged and gets the grunt
+"""OUTPOST grunt (Halo: DCE DEPARTURE, not OpenCE; docs/archive/outpost/OUTPOST.md "GRUNT"): a byte edited save with a banned or reserved callsign loads unchanged and gets the grunt
 body (src/outpost_armour.h oa_body) while the others read LOSR; tests/outpost_grunt_test.c is the host side."""
 import os
 import shutil

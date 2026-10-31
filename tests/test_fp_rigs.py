@@ -1,4 +1,4 @@
-"""First-person weapon rigs in models.pak / anims.pak (docs/plans/weapons/SPEC.md phase 6). Skipped when the assets are not built."""
+"""First-person weapon rigs in models.pak / anims.pak (docs/archive/feature/WEAPONS_SPEC.md phase 6). Skipped when the assets are not built."""
 import json
 import struct
 import sys

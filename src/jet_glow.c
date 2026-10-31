@@ -1,5 +1,5 @@
 /* JET GLOW: the maths of src/jet_glow.h. SH4ZAM first (sh4der_core.h's helpers: sh4der_sincos_, sh4der_norm3_, sh4der_cross_, sh4der_sat_, sh4der_lerp_),
- * one pow per glow (never per vertex). The look numbers are parity's (docs/plans/JET_GLOW.md section 3). */
+ * one pow per glow (never per vertex). The look numbers are parity's (docs/archive/graphics/JET_GLOW.md section 3). */
 #include "jet_glow.h"
 
 #include <math.h>

@@ -1,4 +1,4 @@
-"""Glass (CE fidelity plan Phase D1, docs/CAMPAIGN_PRESENTATION.md "Glass"): tools/assets/env_reflect.py glass_env_source / glass_env_entry,
+"""Glass (CE fidelity plan Phase D1, docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Glass"): tools/assets/env_reflect.py glass_env_source / glass_env_entry,
 convert_bsp.py glass_env_row, src/env_reflect.h glass_colour / glass_sphere_uv, src/matcap.h matcap_glass_uv, src/env_levels.h glass_refl_mode,
 level.c load_model_env glass records and the draw wiring.
 

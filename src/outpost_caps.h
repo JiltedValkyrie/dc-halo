@@ -1,6 +1,6 @@
 #ifndef OUTPOST_CAPS_H
 #define OUTPOST_CAPS_H
-/* OUTPOST stat bonuses and their caps (Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight, no recruits, no armour tiers; docs/plans/OUTPOST.md 3.7).
+/* OUTPOST stat bonuses and their caps (Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight, no recruits, no armour tiers; docs/archive/outpost/OUTPOST.md 3.7).
  * Portable C (host tested, tests/outpost_caps_test.c): integers only (permille), no Dreamcast headers, no float, so there is no SH4ZAM call to make.
  *
  * The rule (her answer, rev 3): armour, base facilities, a bot's affinity and its skill give SMALL bonuses, and no stat may move more than its cap

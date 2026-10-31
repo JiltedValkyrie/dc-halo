@@ -1,4 +1,4 @@
-"""FIELD OPS VMU character record (src/vmu_char.h, docs/plans/VMU_MINIGAME.md sections 1 and 5): the host test tests/vmu_char_test.c (pack, CRC-16, refusals, merge caps) and the source pins for the departure label and the record constants."""
+"""FIELD OPS VMU character record (src/vmu_char.h, docs/archive/feature/VMU_MINIGAME.md sections 1 and 5): the host test tests/vmu_char_test.c (pack, CRC-16, refusals, merge caps) and the source pins for the departure label and the record constants."""
 import os
 import shutil
 import subprocess

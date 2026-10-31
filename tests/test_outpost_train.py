@@ -1,4 +1,4 @@
-"""FIELD OPS (VMU) auto-check and SUPPLY award (src/outpost_train.h, docs/plans/VMU_MINIGAME.md section 5): the host test tests/outpost_train_test.c, the save layout pin (body 540..547, used 548), and the source pins for the hub row, its menu note and the report page."""
+"""FIELD OPS (VMU) auto-check and SUPPLY award (src/outpost_train.h, docs/archive/feature/VMU_MINIGAME.md section 5): the host test tests/outpost_train_test.c, the save layout pin (body 540..547, used 548), and the source pins for the hub row, its menu note and the report page."""
 import os
 import re
 import shutil

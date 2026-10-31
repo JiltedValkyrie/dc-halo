@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Halo 2 multiplayer structure BSP -> Dreamcast render chunks ('DCBS'), OUTPOST WAR GAMES (docs/plans/OUTPOST_MISSIONS.md section 5, H2b P2).
+"""Halo 2 multiplayer structure BSP -> Dreamcast render chunks ('DCBS'), OUTPOST WAR GAMES (docs/archive/outpost/OUTPOST_MISSIONS.md section 5, H2b P2).
 
   python tools/assets/convert_h2bsp.py lockout.map --out <dir> [--bsp 0] [--obj]
 
