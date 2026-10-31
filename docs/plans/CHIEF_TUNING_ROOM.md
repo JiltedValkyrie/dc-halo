@@ -40,3 +40,21 @@ The CHIEF tab in the existing viewer table plus `chief_knob()` reads in the Chie
 - Minimum content (the existing gallery-only recipe, tools/stage_gallery.py, HALO_GALLERY_ONLY): fonts.pak, a gallery.pak reduced to the Chief entries (the Chief's tiers with their bitmaps: the 512 hero map, the cube, the multipurpose mask, the detail / wear map; the first-person hands and pistol entry if wanted), a10's map.bin / tagindex.bin / bitmaps.pak / models.pak (the viewer opens one map's four files for its backdrops), no music beyond silence (music.dat is required by the recipe: keep the smallest track or patch the requirement), no campaign scripts, no other maps.
 - Size estimate: fonts + reduced gallery.pak (Chief only, about 2 to 4 MB of the full 28 MB) + a10's four files (about 11.3 MB: bitmaps.pak 7.8, models.pak 3.4) = about 15 MB. With the real room drawn instead (a single-map campaign start into the scene: a10b's BSP files about 4.7 MB + the map's paks + the scene data) about 20 MB and new boot code: not the cheap route.
 - Build: tools/stage_gallery.py with a reduced gallery.pak list (a catalog filter) and the CHIEF tab; graphics or a fresh session implements, the lead builds.
+
+## Implementation 2026-10-30 (graphics; CODED, host-tested, nothing booted)
+
+The CHIEF tabs are four viewer tabs (the panel keeps 1 to 5 rows a tab), shown only while the Chief is on show and only in the tuning UI (the gallery-only image, or the game's ONI DATABASE with DEBUG INFO on):
+
+| tab | rows (default) | read in |
+|---|---|---|
+| CHLIT | ROOM (0 = the viewer's own), OBJ LIGHT GAIN (1.6), AMBIENT X (1), LIGHT 1 X (1) | `build_ctx`: the lit colours (ambient, light 0, light 1) of every Chief draw; `dyn_object_prepare`: the same gain on his point lights |
+| CHL0 | LIGHT 0 R, G, B (1) | `build_ctx`, light 0's colour |
+| CHARM | TINT R, G, B (1), VISOR X (1) | `chief_part_set` / `draw_part`: the vertex colour of the armour parts (the soso with the FULL reflection record) and of the visor part (the VISOR record), the base pass only; a part, not a region |
+| CHFX | REFLECTION X (1), WEAR (ON) | REFLECTION X: `chief_refl_scale` on the lighting reflection tint's alpha (the per pixel pass in a scene, the vertex pass in the viewer; the 0.5 baked into the colour map stays); WEAR: the ARMOUR DETAIL layer's queue gate |
+
+- Release is unchanged: `chief_knob` reads `gallery_halo_sliders[i].def` unless `tuners_live()` (the viewer, or `show_stats > 0` after an ONI DATABASE visit), and every default is today's value (OBJ LIGHT GAIN 1.6 is `OBJ_LIGHT_GAIN`, pinned by tests/test_chief_tuning_room.py).
+- ROOM is the viewer's only (the gallery-only image has no BSP and no light grid): 1 x20 bridge, 2 a30 bridge, 3 a10 cryo, 4 x30 lifepod; the object light sample at the scene's Chief position, printed by `tools/assets/chief_room_lights.py` from the shipped grids (a30 bridge has no floor under him, so it is the BSP's default lighting; see FEATURE_GAPS F70). The game ignores ROOM: there the Chief takes the room he is in. The test pins the table against the tool when an `assets_build` exists.
+- In the game: set the knobs in the ONI DATABASE viewer, leave it, play the scene with DEBUG INFO on; the sliders reset on every visit to the viewer. A scene's capture with the page open carries the numbers (the CHIEF tabs' readout line).
+- Without a light grid the Chief is lit by the fixed mono sun (PV_SHADE): CHARM's tint then takes the mean of R, G, B.
+- CHIEF LIGHT rows (serial log, DEBUG INFO on, every 2 s while the Chief is drawn): the grid sample or the BSP's default lighting, gain, OBJECT LIGHTING mode, and every dynamic point light that reached him (view position, colour after the gain, radius, cone). At the default OBJECT LIGHTING (ROOM LIGHT, mode 1) the placed lights are not run as point lights (only folded into the ambient by `lamp_glow_object`), OpenCE always runs `lights_prepare_for_object_dynamic` (object_lights.c:2283-2320): test the cryo, x30 and a30 scenes with OBJECT LIGHTING = LIGHTS (mode 2) as well.
+- Small image: the existing `make gallery` image (tools/stage_gallery.py) already holds gallery.pak with the Chief and enables the tuning UI; nothing to stage.
