@@ -65,7 +65,9 @@ def row_id_base(ordinal):
 MAPS = ["a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"]
 HERO512_DATA_INDEX = 0xB0
 FACE_ORIGINAL_DATA_INDEX = 0xB1  # a package's actor.json "gallery" "face_original" texture (h2_cortana.GALLERY_ORIGINAL) under its material's base map id
-MASK_LEVELS = (rs.ENV_LEVEL_RING, rs.ENV_LEVEL_SKY_RING)   # the env records whose ext bits 8..31 name a mask bitmap (src/env_levels.h)
+ENV_LEVEL_FULL = 3   # src/env_levels.h: the Chief armour record (min level FULL) may name the multipurpose RED as its cutscene mask (convert_models env record ext, level.c env table); every other FULL record has no mask (ext >> 8 is 0)
+MASK_LEVELS = (rs.ENV_LEVEL_RING, rs.ENV_LEVEL_SKY_RING, ENV_LEVEL_FULL)   # the env records whose ext bits 8..31 name a mask bitmap (src/env_levels.h)
+MASK_DATA_INDEX = 0xF0   # the grey mask entry of a bitmap (convert_bitmaps SHEEN_MASKS, level.c ENV_MASK_DATA_INDEX)
 GRAPH_KEY = 0x80000000
 RAW_BUDGET_DEFAULT = 0           # KB of one entry's maps resident in VRAM at most when its base maps are 16 bit. 0 = every gallery map is VQ (her ruling 2026-10-25: the 1100 KB raw rule was a mistake, Keyes' 972 KB raw maps failed to upload and the viewer crawled)
 ROW = struct.Struct("<HHIIIIIIIIBB4B22x")   # 64 B: ... anim_count, var_off, map, var_count, primary r g b + 1 (primary_colour; 0 0 0 0 none)
@@ -89,11 +91,12 @@ OWN_GRAPH = {"characters\\pilot\\pilot": ("a10", "cinematics\\animations\\pilot\
 BODY_VIEWS = {"outpost\\bodies\\marine_f_3": 3, "outpost\\bodies\\marine_f_4": 4, "outpost\\bodies\\marine_f_5": 5,
               "outpost\\bodies\\spartan_f_6": 6, "outpost\\bodies\\mark_vi_f_7": 7}   # catalog tag -> outpost_bodies body id (the female marines, then the female Spartans)
 ROW_BODY = 64  # a hidden OUTPOST / FIREFIGHT bot body (outpost_bodies.py; catalog 0xFE00 | body id): level.c loads it in FIREFIGHT only, beside the Chief
+ROW_BAKED = 128   # the real campaign Chief (PACKAGES "MASTER CHIEF"): the viewer draws him as a baked scene, no per-vertex armour pass, the per pixel mask pass (level.c GALLERY_ROW_BAKED)
 ROW_ALT = 32   # a hidden row the campaign may load in place of a map's model row (level.c ALT BODY); the viewer never lists it   # pak row flags (level.c GALLERY_ROW_*); ROW_BUMP: the model has a bump map (66's H2 Chief), else HELP says none exists on the Xbox; ROW_DETAIL: its DCMD tier table holds a MEDIUM and a HIGH geometry (MORE > DETAIL)
 CC_COPY_DATA_INDEX = cbm.CC_COPY_DATA_INDEX
 TEX = struct.Struct("<IIIHHHBBBBH8x")   # pak_texture, 32 B (level.c)
 # catalog entries built from a package already in assets_build (the Halo 2 Cortana is not on the ISO): label -> (map, model tag path)
-PACKAGES = {"CORTANA": ("a10", "characters\\cortana\\cortana")}
+PACKAGES = {"CORTANA": ("a10", "characters\\cortana\\cortana"), "MASTER CHIEF": ("a10", "characters\\cyborg\\cyborg")}   # MASTER CHIEF (her word 2026-10-30, "the gallery uses the real cutscene Chief"): the map's built blob (the hand cut tiers), its baked colour map, the 512 twin and the mask entry
 ISO_BUDGET_MB = 40               # the 58 catalog entries (the ISO ones) may take this much of each disc (lead's ruling 2026-10-22) ...
 TOTAL_CAP_MB = 42                # ... and the whole pak, with the Halo 2 Chief group (about 1.5 MB, 66's) added on top, stays within this
 # who keeps the 16 bit maps when the pak is over budget: the tabs lose them in this order (props first); HEROES never
@@ -466,6 +469,22 @@ def read_pak_rows(path):
     return d, rows
 
 
+def package_mask_rows(blob, rows, bd, maps):
+    """[(mask tag, MASK_DATA_INDEX, map entry)]: the grey mask entry (data index 0xF0) of every bitmap an env record names as its mask, under the mask's own id (level.c finds it with find_entry(tag, ENV_MASK_DATA_INDEX))."""
+    sh, n, do, dn, eo, en = sections(blob)
+    out = []
+    for i in range(en):
+        ext = struct.unpack_from("<I", blob, eo + i * er.ENV_ENTRY.size + 52)[0]
+        tag = ext >> 8
+        if not tag or (ext & 255) not in MASK_LEVELS or tag not in maps or any(o[0] == tag for o in out):
+            continue
+        cands = [r for r in rows if r[0] == tag and r[9] == MASK_DATA_INDEX]   # (tag, off, size, w, h, side, fmt, flags, mips, di, height)
+        if cands:
+            r = cands[0]
+            out.append((tag, MASK_DATA_INDEX, (tag, r[3], r[4], r[5], r[10], r[6], r[7], r[8], bd[r[1]:r[1] + r[2]], None)))
+    return out
+
+
 def build_package_entry(entry, assets):
     mapname, path = PACKAGES[entry["label"]]
     base = assets / mapname
@@ -491,6 +510,10 @@ def build_package_entry(entry, assets):
         r = max(cands, key=lambda r: (r[5] * (r[10] or r[5]), r[8]))   # the largest picture of the tag, the longer chain on a tie
         maps[t] = (t, r[3], r[4], r[5], r[10], r[6], r[7], r[8], bd[r[1]:r[1] + r[2]], None)
     stats = {"name": path, "package": True}
+    if path == CYBORG:   # the Chief: his gameplay graph as the ISO entry has it (a10's own rig points at the cutscene graph, which has no clip), the baked-scene flag, and the mask entries
+        stats["anims"] = chief_anims(assets)
+        stats["row_flags"] = ROW_ANIMS | ROW_BAKED
+        stats["extra_rows"] = package_mask_rows(blob, rows, bd, maps)
     if path == h2ca.H1_MODEL:   # her viewer graph: her gameplay graph + her x20 clips + her Halo 2 clips (h2_cortana_anims.py, her ask 2026-10-27)
         anims = h2ca.gallery_anims(assets, get_map)
         if anims:
@@ -682,7 +705,7 @@ def package_gallery_rows(assets, mapname, path, maps):
 def build_item(entry, assets, raw_budget, variants=None):
     if entry["label"] in PACKAGES:
         item = build_package_entry(entry, assets)
-        item[3]["extra_rows"] = package_gallery_rows(assets, item[0], PACKAGES[entry["label"]][1], item[4])   # FACE_ORIGINAL_DATA_INDEX
+        item[3]["extra_rows"] = list(item[3].get("extra_rows", ())) + package_gallery_rows(assets, item[0], PACKAGES[entry["label"]][1], item[4])   # the Chief's mask rows, then FACE_ORIGINAL_DATA_INDEX
         return (entry,) + item
     return (entry,) + build_iso_entry(entry, assets, raw_budget, (variants or {}).get(entry["label"]))
 

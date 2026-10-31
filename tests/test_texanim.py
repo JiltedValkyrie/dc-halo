@@ -270,6 +270,35 @@ class LayerTests(unittest.TestCase):
         self.assertEqual(cb.base_map(sh), (102, 2))
         self.assertEqual([t for t, _ in ta.layer_rows([{"shader": sh}])], [101])
 
+    def test_command_display_band_is_multiplied_in_not_added(self):
+        """F78 (her a10b bridge shots: white cloudy screens, a scrolling extra pass on the round display): the a10 command display's shaders are ONE stage, map color 0 x map color 1
+        (face x `static blue-v`, the band sliding with `b out`). OpenCE has no additive term for the band, so it is no layer; the same shape elsewhere and every other combiner keep today's rule."""
+        def command_shader(path, stages, blend="add"):
+            node = {"maps": [fmap(201), fmap(202, **{"u animation source": "b out", "u animation function": "slide", "u animation period": 3.0})],
+                    "stages": stages, "first map type": "2d map", "shader transparent generic flags": 4, "framebuffer fade source": "none", "framebuffer blend function": blend}
+            return fake_shader("sotr", path, node)
+        product = [{"input a": "map color 0", "input b": "map color 1", "input c": "zero", "input d": "zero", "output ab function": "multiply"}]
+        path = "levels\\a10\\devices\\command display\\shaders\\indicators"
+        self.assertEqual(ta.layer_rows([{"shader": command_shader(path, product)}]), [])                       # the multiply only: no layer
+        self.assertEqual(ta.layer_rows([{"shader": command_shader(path, product, "component max")}]), [])      # the round display's `poa peremeter grid`
+        self.assertTrue(ta.multiplied_only(command_shader(path, product), 0, 1))
+        elsewhere = command_shader("levels\\a30\\devices\\x\\shaders\\y", product)                              # same combiner, another family: not changed (beams: left until she sees them)
+        self.assertEqual([t for t, _ in ta.layer_rows([{"shader": elsewhere}])], [202])
+        for stages in ([product[0], product[0]],                                                                # two stages
+                       [dict(product[0], **{"input c": "map color 0"})],                                        # a sum term
+                       [dict(product[0], **{"output ab function": "dot product"})],
+                       [dict(product[0], **{"input b": "map color 2"})],                                        # not this map
+                       [{}], []):                                                                               # the tag states nothing: today's rule
+            self.assertEqual([t for t, _ in ta.layer_rows([{"shader": command_shader(path, stages)}])], [202], stages)
+
+    def test_the_loader_drops_the_old_command_display_layers(self):
+        """Paks baked 2026-10-29 / 30 carry the seven rows: level.c drops that model's table at load (both name hooks) until a10's models are rebaked."""
+        level = (Path(__file__).resolve().parents[1] / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn('"levels\\\\a10\\\\devices\\\\command display\\\\command display"', level)
+        self.assertEqual(level.count("ta_layers_multiplied_drop("), 3)   # the definition and the two loaders' hooks (load_slot, the BSP model loop)
+        self.assertIn("free(m->ta_layer); m->ta_layer = NULL; m->ta_layer_count = 0;", level)
+        self.assertEqual(ta.MULTIPLIED_ONLY_PATHS, ("levels\\a10\\devices\\command display\\shaders\\",))
+
     def test_extend_layers(self):
         blob, _, _ = dcmd_v2()
         self.assertEqual(ta.extend_layers(blob, []), blob)   # no rows: byte identical

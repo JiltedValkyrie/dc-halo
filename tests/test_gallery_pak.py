@@ -182,12 +182,16 @@ class RealBuildTests(unittest.TestCase):
     def test_both_discs_hold_the_same_pak(self):
         self.assertEqual(Path(self.tmp.name, "disc2", "gallery.pak").read_bytes(), self.disc1)
 
-    def test_chief_is_halos_super_high_whole(self):
+    def test_chief_is_the_real_campaign_chief(self):
+        # her word 2026-10-30 (FEATURE_GAPS F77): MASTER CHIEF is a PACKAGE entry, a10's built blob with its tiers (the hand cut super high at Xtreme), no longer Halo's own super high built from the tags (2256 vertices)
         chief = next(r for r in self.report if r["label"] == "MASTER CHIEF")
-        self.assertGreater(chief["triangles"], 1767)   # not the hand cut the game ships
-        self.assertEqual(chief["vertices"], 2256)       # Halo's super high vertex count (the census)
+        self.assertIsNone(chief["triangles"])            # a package entry: the blob as built, no geometry census
+        self.assertEqual(chief["map"], "a10")
         sides = sorted(m["side"] for m in chief["maps"])
-        self.assertIn(512, sides)                        # his authored 512 px base map
+        self.assertIn(512, sides)                        # the 512 px twin is the base map's picture
+        self.assertTrue(any(m.get("data_index") == bg.MASK_DATA_INDEX for m in chief["maps"]))   # the grey mask entry of the cutscene mask pass
+        baked = [r for r in self.rows() if r["flags"] & bg.ROW_BAKED]
+        self.assertEqual(len(baked), 1)                  # one row is the baked Chief: level.c draws him as a baked scene
         base = max(chief["maps"], key=lambda m: m["side"])
         self.assertTrue(base["vq"])                      # every gallery map is VQ (RAW_BUDGET_DEFAULT 0, her ruling 2026-10-25); only the 128 px sphere maps and bump maps stay raw
         self.assertLessEqual(chief["map_bytes"], 1100 * 1024)

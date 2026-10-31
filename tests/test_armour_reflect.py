@@ -91,12 +91,12 @@ class VisorKeepsItsTexels(unittest.TestCase):
 class Runtime(unittest.TestCase):
     def test_gameplay_drops_the_armour_pass_only(self):
         self.assertIn("#define ARMOUR_REFLECTION_BAKED 1", LEVEL)
-        self.assertIn("return ARMOUR_REFLECTION_BAKED && ev->min_level >= ENV_LEVEL_FULL && ev->min_level <= ENV_LEVELS && ev->mask >= 0 && !gallery_on;", LEVEL)   # the visor (min level 1) stays
+        self.assertIn("return ARMOUR_REFLECTION_BAKED && ev->min_level >= ENV_LEVEL_FULL && ev->min_level <= ENV_LEVELS && ev->mask >= 0 && (!gallery_on || gallery_baked_entry);", LEVEL)   # the visor (min level 1) stays; the viewer only for a baked Chief row (F77)
         self.assertIn("env_level_draws(level, ev->min_level) && !env_texture_baked_away(ev)", LEVEL)
 
     def test_only_mask_records_are_baked_away(self):   # review 2026-10-30: vehicles, monitor, Mark VI, H2 Chief are min level FULL too
-        self.assertIn("ev->mask >= 0 && !gallery_on", LEVEL)
-        self.assertIn("return cinema_mode && draw_env_on && m->env &&", LEVEL)   # every baked scene, with the scene's tint or the object's own (F73): no env_light_from_tint gate
+        self.assertIn("ev->mask >= 0 && (!gallery_on || gallery_baked_entry)", LEVEL)
+        self.assertIn("return (cinema_mode || (gallery_on && gallery_baked_entry)) && draw_env_on && m->env &&", LEVEL)   # every baked scene, with the scene's tint or the object's own (F73): no env_light_from_tint gate
 
     def test_cutscene_mask_pass_and_wear_bake(self):
         self.assertIn("static int cine_armour_mask_on(", LEVEL)

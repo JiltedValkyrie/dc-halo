@@ -129,6 +129,17 @@ static inline void gallery_montages_generic(gallery_montages_t *ms, const uint16
     ms->count = m->count ? 1 : 0;
 }
 
+/* An IDLE montage with no clips in front of the table (her ask 2026-10-30: every character but Cortana opens on IDLE, not FULL SUITE; the player already keeps the idle going when the montage it was
+ * given has no clip). FULL SUITE (choice 0) skips it (gallery_montage_next passes empty montages), the table's own montages follow it one place later. 0 and nothing done on an empty or full table. */
+static inline int gallery_montages_add_idle(gallery_montages_t *ms) {
+    if (ms->count <= 0 || ms->count >= GALLERY_MONTAGE_MAX) return 0;
+    memmove(&ms->m[1], &ms->m[0], (size_t)ms->count * sizeof(ms->m[0]));
+    memset(&ms->m[0], 0, sizeof(ms->m[0]));
+    strcpy(ms->m[0].name, "IDLE");
+    ms->count++;
+    return 1;
+}
+
 /* A baked table (the montage index + 1 and the order of each listed clip, 0: in no montage; names[k] the k-th montage's name; build_gallery.py writes them
  * into the entry's row, format pending): the montages in index order, each clip by its order. Returns ms->count; 0 when the table names no clip (then
  * the caller takes gallery_montages_generic). */

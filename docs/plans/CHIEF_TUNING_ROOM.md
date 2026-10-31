@@ -58,3 +58,8 @@ The CHIEF tabs are four viewer tabs (the panel keeps 1 to 5 rows a tab), shown o
 - Without a light grid the Chief is lit by the fixed mono sun (PV_SHADE): CHARM's tint then takes the mean of R, G, B.
 - CHIEF LIGHT rows (serial log, DEBUG INFO on, every 2 s while the Chief is drawn): the grid sample or the BSP's default lighting, gain, OBJECT LIGHTING mode, and every dynamic point light that reached him (view position, colour after the gain, radius, cone). At the default OBJECT LIGHTING (ROOM LIGHT, mode 1) the placed lights are not run as point lights (only folded into the ambient by `lamp_glow_object`), OpenCE always runs `lights_prepare_for_object_dynamic` (object_lights.c:2283-2320): test the cryo, x30 and a30 scenes with OBJECT LIGHTING = LIGHTS (mode 2) as well.
 - Small image: the existing `make gallery` image (tools/stage_gallery.py) already holds gallery.pak with the Chief and enables the tuning UI; nothing to stage.
+
+## Correction and the real Chief in the viewer (2026-10-30, FEATURE_GAPS F77)
+
+- ROOM did nothing in the first implementation: the viewer lights its model in gallery_model_pass, not through placement_lighting. It now builds the Chief's light from the ROOM table when one is picked and hands it to env_light_update (the mask pass strength is the room's tint alpha).
+- The viewer's Chief is the real campaign Chief once gallery.pak is rebuilt (build_gallery.py PACKAGES 'MASTER CHIEF', row flag ROW_BAKED): the map's blob with its hand cut tiers at the Xtreme setting, the baked colour map, the 512 twin and the mask entry, drawn as a baked scene. A pak without the flag keeps the old Halo-own super high look.
