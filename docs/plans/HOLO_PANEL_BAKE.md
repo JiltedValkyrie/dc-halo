@@ -72,3 +72,20 @@ Nothing booted. The frame counts are from the bitmap's stripe period, not from a
 - Tiers chosen once per load from the headroom, never failing, one serial row per type: T1 20 x 128 (150 KB), T2 10 x 128 (75 KB), T3 10 x 64 (33 KB), T4 5 x 64 (17 KB), T5 still face. budget = pvr_mem_available() - lazy_reserve - 64 KB slack; types walked most-placements first, small boxes first. 20 x 256 only in baked scenes with 2x headroom after the scene's own preload; no 256 in gameplay.
 - b40 halo control: frames at 256 x 256 (u squeezed 2:1, undone by the uv map). Family B and ring / solar single frames are the T5 case.
 - a10 untouched. Graphics touches level.c only after her sign-off.
+
+## 9. DECISION (parity, delegated by her via the lead, 2026-10-30)
+
+**Frame set (family A panels): frame COUNT before frame SIZE.** Evidence (frame_budget renders, c40 panel, stripe period 25 px on a 512 px panel): 20 frames step 7.3 px = 0.29 of a stripe (a smooth slide); 10 frames step 14.6 px = 0.58 (visible stepping); 6 frames 24 px = 0.97 (strobe, near frozen); 5 frames 29 px (aliasing); 64 px frames blur the trace lines but keep the motion. So the ladder keeps 20 frames as long as possible and gives up resolution first:
+
+| tier | where | frames x side | KB per type (VQ + mips) |
+|---|---|---|---:|
+| cutscene | baked scenes outside a10's x10, only with 2x headroom after the scene's preload (graphics' rule) | 20 x 256 | 467 |
+| T1 | gameplay ceiling | 20 x 128 | 147 |
+| T2 | | 20 x 64 | 67 |
+| T3 | | 10 x 64 | 33 |
+| T4 | | still frame 0 (the face with the band at t = 0, readout phase 0) | one frame |
+
+Small boxes take their own side and never upscale: holo display square (104 px box) 64, holo panel (93 x 149) 128 max. Hold = 0.5 s per frame (10 s band period / 20), readout phase stepped per frame (her accepted 2 fps departure). This replaces graphics' T2 10 x 128 with 20 x 64 (smaller, smoother); graphics' VRAM rule and serial row stay.
+
+**Ring and solar system (family D): OpenCE-exact, NO new visible effect.** The menu's extra tricks (rim glow, grid, scan bar, glitch, ghost, heat haze) are not in OpenCE and are NOT adopted (nothing for her to ok). Instead the band terms are reproduced exactly in form at vertex rate: the band bitmap varies along one axis only (v variation 0.011 vs 0.15 along u), and the meshes are dense along that axis: the inner / outer ring have 145 distinct u columns for 14 stripes (about 10 vertices per stripe), the solar system 167 u / 140 v columns for 7 stripes per tile (about 20 per stripe). So each frame the CPU writes the band gain (and the inner ring's cosine flicker constant) into the vertex colours (290 + 870 + 614 vertices, one table lookup each), and the texture keeps the static terms (ring map, mask, solar map x 0.26): no frames, no VRAM, no extra pass. Departure stated: the band is sampled per vertex, not per pixel (the stripes are soft, 0.58 .. 1.0 gain, so the loss is small); the exact stage algebra of the inner ring (mask and glow stages) is checked term by term at implementation.
+a50 / d20 (family B): the at-rest still (her pick). a10's x10 panels: untouched.
