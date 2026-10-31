@@ -156,7 +156,7 @@ class RealB30Tests(unittest.TestCase):
         """The built b30.dccp is a full compile (not the Alpha package): 230 spawns, 68 tracks, 56 dormant + 1 conversation track."""
         p = cc.read_package(SOURCE / "b30.dccp")
         self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"])), (cc.VERSION, 0, 230, 68))   # 68 after the F103b rebake (jeep_load's own track)
-        self.assertEqual(sum(1 for t in p["tracks"] if t[2] & cc.TRACK_DORMANT), 56)
+        self.assertEqual(sum(1 for t in p["tracks"] if t[2] & cc.TRACK_DORMANT), 57)   # 56 woken scripts + jeep_load's conversation track (F103b: dormant until the ai_conversation call wakes it)
         names = [r[0].split(b"\0")[0] for r in p["points"]]
         self.assertEqual([n for n in names if n.startswith(b"__start_")], [b"__start_0", b"__start_1"])
 
