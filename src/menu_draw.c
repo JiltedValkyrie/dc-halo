@@ -309,10 +309,10 @@ static const char *const vehicle_notes[] = { "No shine on vehicle bodies.",
 /* CHARACTER SHINE (menu.h reflection_armour, stored and named as before: HALOCFG byte VIDEO_MORE_AT + 8 is unchanged, F85). It no longer names the Master Chief's armour: his armour glint is always on. What it still sets:
  * the visor, the monitor and the enemies' reflections (off / on, the mesh level), docs/GAME_GUIDE.md Video settings. */
 static const char *const shine_levels[] = { "< OFF >", "< LIGHT >", "< FINE, FOES TOO >", "< FINEST, FOES TOO >" };
-static const char *const shine_notes[] = { "No visor or enemy shine.",
-                                           "Visor shine; enemies stay matte.",
-                                           "Finer shine (4x); enemies shine too.",
-                                           "Finest shine (16x); enemies shine too." };
+static const char *const shine_notes[] = { "No shine.",
+                                           "Light shine, coarse.",
+                                           "Finer shine (4x), foes too.",
+                                           "Finest shine (16x), foes too." };
 static const char *const lighting[] = { "< FIXED SUN >", "< ROOM LIGHT >", "< ROOM + LAMPS >", "< ROOM + ALL LAMPS >" };
 static const char *const lighting_notes[] = { "One grey sun in every room.",
                                               "Characters and props take the light and colour of the floor under them.",

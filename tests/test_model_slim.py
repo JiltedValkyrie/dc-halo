@@ -83,13 +83,22 @@ class Wiring(unittest.TestCase):
     def test_load_model_reads_the_slice_and_falls_back_to_the_whole_blob(self):
         load = body(LEVEL, "static int load_model(model_t *m, const model_row_t *row) {")
         self.assertIn("int slimmed = slim_plan_row(row, &slim, &head_n) == 0;", load)
-        self.assertIn("model_slim_build(&slim, slim_head, head_n, slim_read, (void *)row, m->data) == 0", load)
+        self.assertIn("model_slim_build(&slim, slim_head, head_n, slim_read, row, m->data) == 0", load)
         self.assertIn("else { free(m->data); m->data = NULL; }", load)   # a failed slice: the whole blob, as before
         self.assertIn("m->slimmed = (uint8_t)slimmed;", load)
         self.assertIn("m->model_crc = slimmed ? 0 :", load)
         plan = body(LEVEL, "static int slim_plan_row(")
         self.assertIn("if (!row->slim || row->tier != MODEL_TIER_PAK_NONE) return -1;", plan)
         self.assertIn("model_slim_plan(slim_head, n, row->size, plan, 0)", plan)   # no tessellated visor alternatives: the gameplay Chief draws the plain visor
+
+    def test_the_plan_is_read_once_for_the_body_size_and_its_load(self):
+        """model_row_bytes then load_model plan the same row: the head is read once (one kept plan), a failed read is not kept, and load_model drops the kept plan after use."""
+        plan = body(LEVEL, "static int slim_plan_row(")
+        self.assertIn("if (slim_last.valid && slim_last.file == row->file && slim_last.offset == row->offset && slim_last.size == row->size) {", plan)
+        self.assertIn("slim_last.valid = 0;   /* a failed read is not kept: the next ask reads again */", plan)
+        load = body(LEVEL, "static int load_model(model_t *m, const model_row_t *row) {")
+        self.assertIn("slim_last.valid = 0;   /* the kept plan serves one load", load)
+        self.assertLess(load.index("slim_plan_row(row, &slim, &head_n)"), load.index("slim_last.valid = 0;"))
 
     def test_the_player_bodys_need_is_the_slices(self):
         self.assertIn("const size_t mesh_bytes = own ? 0 : model_row_bytes(&body_row);", LEVEL)
@@ -105,7 +114,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("fp_arms_tier = MODEL_TIER_PERFORMANCE; }", view)
         self.assertNotIn("frame_far_arms_low ? MODEL_TIER_PERFORMANCE : hero_tier", LEVEL)
         frame = body(LEVEL, "static void frame_far_frame(void) {")
-        self.assertIn("ff_ctl.arms_cost_us = 0u;", frame)
+        self.assertNotIn("arms_cost_us", frame)
         self.assertNotIn("frame_far_cost(armsmodel", LEVEL)
 
     def test_baked_cutscenes_load_their_own_full_tiers(self):

@@ -74,7 +74,7 @@ class InLevelCinematic(unittest.TestCase):
         level = read("src/level.c")
         gate = level[level.index("static int cine_armour_mask_on("):]
         gate = gate[:gate.index("\n}\n")]
-        self.assertIn("(m->chief || cinema_mode || (gallery_on && gallery_baked_entry)) && !draw_env_base_missing && m->env", gate)
+        self.assertIn("if (!takes_glint || draw_env_base_missing || !m->env", gate)
         self.assertNotIn("draw_env_on", gate)
         self.assertNotIn("armour_refl", gate)
         self.assertNotIn("cinematic_on", gate)

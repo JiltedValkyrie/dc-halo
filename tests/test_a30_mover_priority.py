@@ -75,7 +75,7 @@ class Wiring(unittest.TestCase):
         fn = MOVER_C[MOVER_C.index("int amove_load(const char *dcm_path) {"):]
         fn = fn[:fn.index("\n}\n")]
         self.assertIn("rc = AMOVE_LOAD_NO_RAM;\n            goto fail;", fn)                    # the RAM gate
-        self.assertIn("if (!M.blob || !M.bsp) { rc = AMOVE_LOAD_NO_RAM; goto fail; }", fn)   # an allocation failure
+        self.assertIn("if ((n > 64 && !M.blob) || !M.bsp) { rc = AMOVE_LOAD_NO_RAM; goto fail; }", fn)   # an allocation failure (a tiny .dcm allocates no blob: not a RAM failure)
         self.assertIn("if (!M.enabled) return -1;", fn)                                       # disabled: -1, no yield
         self.assertEqual(fn.count("rc = AMOVE_LOAD_NO_RAM"), 2)                               # no other failure claims to be a RAM one
         self.assertIn("    return rc;", fn)

@@ -10,7 +10,8 @@
  *
  * Only version 2 blobs (no texanim section; the hands, the Chief) whose sections follow the documented order are sliced; anything else returns -1 and loads whole, as before.
  * The tail (detail, env and tier sections) is copied byte for byte and its three header offsets move with it. The blob crc of the whole file is NOT preserved (the slice is a
- * different file): the caller sets the model's crc to 0 so a motion card baked from the whole blob is rejected, never trusted. Layout reference: tools/assets/convert_models.py. */
+ * different file): the caller sets the model's crc to 0 so a motion card baked from the whole blob is rejected, never trusted. Layout reference: tools/assets/convert_models.py
+ * (the DCMD header and its section table); the offsets below are the bytes the loader reads. */
 #ifndef MODEL_SLIM_H
 #define MODEL_SLIM_H
 
@@ -21,41 +22,66 @@
 #define MODEL_SLIM_HEAD 8192u            /* the leading bytes the loader reads to plan (header + tables are about 2-3 KB) */
 #define MODEL_SLIM_MAX_PARTS 64u
 #define MODEL_SLIM_MAX_GEOMS 32u
+#define MODEL_SLIM_MAX_PERMS 256u
 #define MODEL_SLIM_MAX_TAIL (64u * 1024u)
+#define MODEL_SLIM_ALIGN 32u             /* section alignment of the DCMD vertex, index and tail blocks */
+
+/* DCMD header bytes (convert_models.py): magic, then 8 u16 (permutations at [3], geometries [5], parts [6], version [7]), the vertex count, nine section offsets, the tail offsets. */
+#define MODEL_SLIM_H_COUNTS 4            /* 8 x u16 */
+#define MODEL_SLIM_H_VERTEX_COUNT 20     /* u32 */
+#define MODEL_SLIM_H_SECTIONS 36         /* 9 x u32: [2] permutation table, [5] geometry table, [6] part table, [7] vertices, [8] indices (the first part of the tail starts after them) */
+#define MODEL_SLIM_H_DETAIL_OFF 72       /* u32: the detail table offset = where the copied tail starts */
+#define MODEL_SLIM_H_ENV_OFF 80          /* u32, with the count at +4 */
+#define MODEL_SLIM_H_TIER_OFF 88         /* u32, with the count word at +4 */
+#define MODEL_SLIM_H_SIZE 96u            /* header bytes this reader needs */
+#define MODEL_SLIM_SECTIONS 9
+/* Records: permutation 48 B (its lod0 / lod1 geometry s16 pair at +32), geometry 8 B (first part u16, part count u16), part 40 B (first vertex +4, vertex count +8, first index +12, index
+ * count +16, the visor's two tessellated alternatives u16 at +32, index + 1), vertex 24 B, index u16. */
+#define MODEL_SLIM_PERM_BYTES 48u
+#define MODEL_SLIM_PERM_LODS 32u
+#define MODEL_SLIM_GEOM_BYTES 8u
+#define MODEL_SLIM_PART_BYTES 40u
+#define MODEL_SLIM_PART_ALTS 32u
+#define MODEL_SLIM_VERTEX_BYTES 24u
 
 typedef struct {
     uint32_t full_size, new_size;
-    uint32_t vcount, kept_vertices, kept_indices;   /* vertices (24 B) and u16 indices of the kept parts */
+    uint32_t vcount, kept_vertices, kept_indices;   /* vertices and u16 indices of the kept parts */
     uint32_t index_off, tail_off;                   /* where the sliced blob's index block and tail start */
-    uint32_t old_tail_off;                          /* the whole blob's detail table offset (header @72): the tail starts there */
+    uint32_t old_tail_off;                          /* the whole blob's detail table offset: the tail starts there */
+    uint32_t env_off, tier_off, tier_count;         /* the tail sections' header words as the whole blob has them (the build moves the offsets with the tail) */
     uint32_t parts, geoms;
     uint32_t first_vertex[MODEL_SLIM_MAX_PARTS], first_index[MODEL_SLIM_MAX_PARTS];   /* the kept parts' new ranges */
     uint8_t keep[MODEL_SLIM_MAX_PARTS], geom_keep[MODEL_SLIM_MAX_GEOMS];
 } model_slim_t;
 
 static inline uint32_t model_slim_u32(const uint8_t *d, uint32_t at) { uint32_t v; memcpy(&v, d + at, 4); return v; }
-static inline uint32_t model_slim_align(uint32_t n) { return (n + 31u) & ~31u; }
+static inline uint32_t model_slim_align(uint32_t n) { return (n + MODEL_SLIM_ALIGN - 1u) & ~(MODEL_SLIM_ALIGN - 1u); }
 
 /* The plan for a blob of `full_size` bytes whose first `head_size` bytes are `d`. 0 ok, -1 load it whole. keep_alts: keep the visor's tessellated alternatives of the kept parts too (a gameplay
  * Chief draws the plain visor mesh only, F83: the loader passes 0). */
 static inline int model_slim_plan(const uint8_t *d, uint32_t head_size, uint32_t full_size, model_slim_t *p, int keep_alts) {
     memset(p, 0, sizeof(*p));
-    if (head_size < 96 || full_size < 96 || memcmp(d, "DCMD", 4)) return -1;
+    if (head_size < MODEL_SLIM_H_SIZE || full_size < MODEL_SLIM_H_SIZE || memcmp(d, "DCMD", 4)) return -1;
     uint16_t h[8];
-    memcpy(h, d + 4, sizeof(h));
+    memcpy(h, d + MODEL_SLIM_H_COUNTS, sizeof(h));
     const uint32_t perms = h[3], geoms = h[5], parts = h[6];
-    if (h[7] != 2 || !perms || perms > 256 || !geoms || geoms > MODEL_SLIM_MAX_GEOMS || !parts || parts > MODEL_SLIM_MAX_PARTS) return -1;
-    uint32_t off[9];
-    memcpy(off, d + 36, sizeof(off));
-    const uint32_t vcount = model_slim_u32(d, 20), detail = model_slim_u32(d, 72), env_off = model_slim_u32(d, 80), env_count = model_slim_u32(d, 84);
-    if (off[2] + perms * 48u > head_size || off[5] + geoms * 8u > head_size || off[6] + parts * 40u > head_size || off[7] > head_size) return -1;
-    if (off[6] + parts * 40u > off[7] || off[7] > off[8] || off[8] > detail || detail > full_size || (off[7] & 31u) || (detail & 31u)) return -1;
-    if (vcount > (off[8] - off[7]) / 24u) return -1;
+    if (h[7] != 2 || !perms || perms > MODEL_SLIM_MAX_PERMS || !geoms || geoms > MODEL_SLIM_MAX_GEOMS || !parts || parts > MODEL_SLIM_MAX_PARTS) return -1;
+    uint32_t off[MODEL_SLIM_SECTIONS];
+    memcpy(off, d + MODEL_SLIM_H_SECTIONS, sizeof(off));
+    const uint32_t vcount = model_slim_u32(d, MODEL_SLIM_H_VERTEX_COUNT), detail = model_slim_u32(d, MODEL_SLIM_H_DETAIL_OFF);
+    const uint32_t env_off = model_slim_u32(d, MODEL_SLIM_H_ENV_OFF), env_count = model_slim_u32(d, MODEL_SLIM_H_ENV_OFF + 4);
+    const uint32_t tier_off = model_slim_u32(d, MODEL_SLIM_H_TIER_OFF), tier_count = model_slim_u32(d, MODEL_SLIM_H_TIER_OFF + 4);
+    if (off[2] + perms * MODEL_SLIM_PERM_BYTES > head_size || off[5] + geoms * MODEL_SLIM_GEOM_BYTES > head_size ||
+        off[6] + parts * MODEL_SLIM_PART_BYTES > head_size || off[7] > head_size) return -1;
+    if (off[6] + parts * MODEL_SLIM_PART_BYTES > off[7] || off[7] > off[8] || off[8] > detail || detail > full_size || (off[7] & (MODEL_SLIM_ALIGN - 1u)) || (detail & (MODEL_SLIM_ALIGN - 1u))) return -1;
+    if ((env_off && env_off < detail) || (tier_off && tier_off < detail)) return -1;   /* the build rebases both as `off - detail + tail`: below the tail that would wrap (F85 review) */
+    if (vcount > (off[8] - off[7]) / MODEL_SLIM_VERTEX_BYTES) return -1;
     const uint32_t index_units = (detail - off[8]) / 2u;
     if (full_size - detail > MODEL_SLIM_MAX_TAIL) return -1;
     for (uint32_t q = 0; q < perms; q++) {   /* the geometries a gameplay draw can pick: each permutation's lod0 and lod1 */
         int16_t g[2];
-        memcpy(g, d + off[2] + q * 48u + 32u, sizeof(g));
+        memcpy(g, d + off[2] + q * MODEL_SLIM_PERM_BYTES + MODEL_SLIM_PERM_LODS, sizeof(g));
         for (int i = 0; i < 2; i++) {
             if (g[i] >= (int)geoms) return -1;
             if (g[i] >= 0) p->geom_keep[g[i]] = 1;
@@ -64,8 +90,8 @@ static inline int model_slim_plan(const uint8_t *d, uint32_t head_size, uint32_t
     for (uint32_t g = 0; g < geoms; g++) {
         if (!p->geom_keep[g]) continue;
         uint16_t first, count;
-        memcpy(&first, d + off[5] + g * 8u, 2);
-        memcpy(&count, d + off[5] + g * 8u + 2, 2);
+        memcpy(&first, d + off[5] + g * MODEL_SLIM_GEOM_BYTES, 2);
+        memcpy(&count, d + off[5] + g * MODEL_SLIM_GEOM_BYTES + 2, 2);
         if ((uint32_t)first + count > parts) return -1;
         for (uint32_t k = first; k < (uint32_t)first + count; k++) p->keep[k] = 1;
     }
@@ -75,7 +101,7 @@ static inline int model_slim_plan(const uint8_t *d, uint32_t head_size, uint32_t
         for (uint32_t k = 0; k < parts; k++) {
             if (!base_keep[k]) continue;
             uint16_t alt[2];
-            memcpy(alt, d + off[6] + k * 40u + 32u, sizeof(alt));
+            memcpy(alt, d + off[6] + k * MODEL_SLIM_PART_BYTES + MODEL_SLIM_PART_ALTS, sizeof(alt));
             for (int i = 0; i < 2; i++) {
                 if (alt[i] > parts) return -1;
                 if (alt[i]) p->keep[alt[i] - 1u] = 1;
@@ -85,7 +111,7 @@ static inline int model_slim_plan(const uint8_t *d, uint32_t head_size, uint32_t
     uint32_t nv = 0, ni = 0;
     for (uint32_t k = 0; k < parts; k++) {
         if (!p->keep[k]) continue;
-        const uint8_t *r = d + off[6] + k * 40u;
+        const uint8_t *r = d + off[6] + k * MODEL_SLIM_PART_BYTES;
         const uint32_t fv = model_slim_u32(r, 4), vc = model_slim_u32(r, 8), fi = model_slim_u32(r, 12), ic = model_slim_u32(r, 16);
         if (fv > vcount || vc > vcount - fv || fi > index_units || ic > index_units - fi) return -1;
         p->first_vertex[k] = nv;
@@ -95,24 +121,25 @@ static inline int model_slim_plan(const uint8_t *d, uint32_t head_size, uint32_t
     }
     if (!nv || !ni) return -1;
     p->full_size = full_size; p->vcount = vcount; p->kept_vertices = nv; p->kept_indices = ni; p->old_tail_off = detail; p->parts = parts; p->geoms = geoms;
-    p->index_off = model_slim_align(off[7] + nv * 24u);
+    p->env_off = env_off; p->tier_off = tier_off; p->tier_count = tier_count;
+    p->index_off = model_slim_align(off[7] + nv * MODEL_SLIM_VERTEX_BYTES);
     p->tail_off = model_slim_align(p->index_off + ni * 2u);
     p->new_size = p->tail_off + (full_size - detail);
     return p->new_size < full_size ? 0 : -1;   /* nothing to drop: whole */
 }
 
 /* Reads `n` bytes of the whole blob at byte `offset` into `dst`; 1 ok. */
-typedef int (*model_slim_read_fn)(void *ctx, uint32_t offset, void *dst, uint32_t n);
+typedef int (*model_slim_read_fn)(const void *ctx, uint32_t offset, void *dst, uint32_t n);
 
 /* One range per run of consecutive kept parts (the Chief and the hands are one run each of vertices and indices). */
-static inline int model_slim_ranges(const model_slim_t *p, const uint8_t *d, model_slim_read_fn rd, void *ctx, uint8_t *dst, int indices) {
-    uint32_t off[9];
-    memcpy(off, d + 36, sizeof(off));
-    const uint32_t unit = indices ? 2u : 24u, src0 = indices ? off[8] : off[7], dst0 = indices ? p->index_off : off[7];
+static inline int model_slim_ranges(const model_slim_t *p, const uint8_t *d, model_slim_read_fn rd, const void *ctx, uint8_t *dst, int indices) {
+    uint32_t off[MODEL_SLIM_SECTIONS];
+    memcpy(off, d + MODEL_SLIM_H_SECTIONS, sizeof(off));
+    const uint32_t unit = indices ? 2u : MODEL_SLIM_VERTEX_BYTES, src0 = indices ? off[8] : off[7], dst0 = indices ? p->index_off : off[7];
     uint32_t run_from = 0, run_to = 0, run_len = 0;
     for (uint32_t k = 0; k < p->parts; k++) {
         if (!p->keep[k]) continue;
-        const uint8_t *r = d + off[6] + k * 40u;
+        const uint8_t *r = d + off[6] + k * MODEL_SLIM_PART_BYTES;
         const uint32_t from = model_slim_u32(r, indices ? 12 : 4), len = model_slim_u32(r, indices ? 16 : 8), to = indices ? p->first_index[k] : p->first_vertex[k];
         if (!len) continue;
         if (run_len && from == run_from + run_len && to == run_to + run_len) { run_len += len; continue; }
@@ -124,21 +151,20 @@ static inline int model_slim_ranges(const model_slim_t *p, const uint8_t *d, mod
 
 /* Lays the sliced blob out in `dst` (plan->new_size bytes, the caller's allocation): the header and tables with the dropped parts emptied, the kept vertices and indices, the tail.
  * `d` is the whole blob's leading head_size bytes. 0 ok, -1 a read failed (the caller frees and loads whole). */
-static inline int model_slim_build(const model_slim_t *p, const uint8_t *d, uint32_t head_size, model_slim_read_fn rd, void *ctx, uint8_t *dst) {
-    uint32_t off[9];
-    memcpy(off, d + 36, sizeof(off));
+static inline int model_slim_build(const model_slim_t *p, const uint8_t *d, uint32_t head_size, model_slim_read_fn rd, const void *ctx, uint8_t *dst) {
+    uint32_t off[MODEL_SLIM_SECTIONS];
+    memcpy(off, d + MODEL_SLIM_H_SECTIONS, sizeof(off));
     if (off[7] > head_size) return -1;
     memset(dst, 0, p->new_size);
     memcpy(dst, d, off[7]);
-    memcpy(dst + 20, &p->kept_vertices, 4);
-    const uint32_t env_off = model_slim_u32(d, 80), tier_off = model_slim_u32(d, 88), tier_count = model_slim_u32(d, 92);
+    memcpy(dst + MODEL_SLIM_H_VERTEX_COUNT, &p->kept_vertices, 4);
     const uint32_t detail = p->old_tail_off;
-    uint32_t moved = p->tail_off + (model_slim_u32(d, 72) - detail);
-    memcpy(dst + 72, &moved, 4);
-    if (env_off) { moved = env_off - detail + p->tail_off; memcpy(dst + 80, &moved, 4); }
-    if (tier_off) { moved = tier_off - detail + p->tail_off; memcpy(dst + 88, &moved, 4); }
+    uint32_t moved = p->tail_off;   /* the detail table is the first thing of the tail */
+    memcpy(dst + MODEL_SLIM_H_DETAIL_OFF, &moved, 4);
+    if (p->env_off) { moved = p->env_off - detail + p->tail_off; memcpy(dst + MODEL_SLIM_H_ENV_OFF, &moved, 4); }
+    if (p->tier_off) { moved = p->tier_off - detail + p->tail_off; memcpy(dst + MODEL_SLIM_H_TIER_OFF, &moved, 4); }
     for (uint32_t k = 0; k < p->parts; k++) {   /* the part table: kept parts get their new ranges, the rest are emptied */
-        uint8_t *r = dst + off[6] + k * 40u;
+        uint8_t *r = dst + off[6] + k * MODEL_SLIM_PART_BYTES;
         if (p->keep[k]) {
             memcpy(r + 4, &p->first_vertex[k], 4);
             memcpy(r + 12, &p->first_index[k], 4);
@@ -146,13 +172,13 @@ static inline int model_slim_build(const model_slim_t *p, const uint8_t *d, uint
             memset(r + 4, 0, 16);   /* first_vertex, vertex_count, first_index, index_count */
     }
     for (uint32_t g = 0; g < p->geoms; g++)
-        if (!p->geom_keep[g]) memset(dst + off[5] + g * 8u, 0, 4);   /* first_part, part_count */
+        if (!p->geom_keep[g]) memset(dst + off[5] + g * MODEL_SLIM_GEOM_BYTES, 0, 4);   /* first_part, part_count */
     if (!model_slim_ranges(p, d, rd, ctx, dst, 0) || !model_slim_ranges(p, d, rd, ctx, dst, 1)) return -1;
     if (p->full_size > detail && !rd(ctx, detail, dst + p->tail_off, p->full_size - detail)) return -1;
-    if (tier_off && (tier_count & 0xFFFFu)) {   /* every tier row answers "none": model_tier_geom falls back to the base geometry (lod0) */
-        const uint32_t rows = tier_count & 0xFFFFu, flags = tier_count >> 16, words = (flags & 0xFFu) ? (flags & 0xFFu) : MODEL_TIER_LEGACY_WORDS;
+    if (p->tier_off && (p->tier_count & 0xFFFFu)) {   /* every tier row answers "none": model_tier_geom falls back to the base geometry (lod0) */
+        const uint32_t rows = p->tier_count & 0xFFFFu, flags = p->tier_count >> 16, words = (flags & 0xFFu) ? (flags & 0xFFu) : MODEL_TIER_LEGACY_WORDS;
         const uint32_t head = (flags & 0xFFu) ? ((flags & MODEL_TIER_LADDER) ? 20u : 8u) : 0u;
-        const uint32_t at = tier_off - detail + p->tail_off + head, bytes = rows * words * 2u;
+        const uint32_t at = p->tier_off - detail + p->tail_off + head, bytes = rows * words * 2u;
         if (at + bytes <= p->new_size) memset(dst + at, 0xFF, bytes);   /* s16 -1 */
     }
     return 0;

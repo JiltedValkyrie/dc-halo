@@ -6146,18 +6146,31 @@ static void model_row(FILE *pakf, const uint32_t *table, uint32_t slot, int base
 
 static uint8_t slim_head[MODEL_SLIM_HEAD];   /* the leading bytes of the blob being planned (one load at a time) */
 static int slim_read(const void *ctx, uint32_t offset, void *dst, uint32_t n) { const model_row_t *r = ctx; return loading_read(r->file, r->offset + offset, dst, n); }
-/* The slice's plan for `row` (model_slim.h), 0 when the row loads whole. slim_head holds the blob's first head_n bytes after a success. */
+/* The slice's plan for `row` (model_slim.h), 0 when the row loads whole. slim_head holds the blob's first head_n bytes after a success. The last plan is kept: model_row_bytes asks for the
+ * player body's size and load_model plans the same row next, which would read the 8 KB head from the pak twice (slim_head is written only here, so the kept plan stays true to it). */
+static struct { int valid; FILE *file; uint32_t offset, size, head_n; int result; model_slim_t plan; } slim_last;
 static int slim_plan_row(const model_row_t *row, model_slim_t *plan, uint32_t *head_n) {
     if (!row->slim || row->tier != MODEL_TIER_PAK_NONE) return -1;
+    if (slim_last.valid && slim_last.file == row->file && slim_last.offset == row->offset && slim_last.size == row->size) {
+        if (slim_last.result == 0) { *plan = slim_last.plan; *head_n = slim_last.head_n; }
+        return slim_last.result;
+    }
     const uint32_t n = row->size < sizeof(slim_head) ? row->size : (uint32_t)sizeof(slim_head);
-    if (!loading_read(row->file, row->offset, slim_head, n) || model_slim_plan(slim_head, n, row->size, plan, 0) != 0) return -1;
+    slim_last.valid = 0;   /* a failed read is not kept: the next ask reads again */
+    if (!loading_read(row->file, row->offset, slim_head, n)) return -1;
+    slim_last.file = row->file; slim_last.offset = row->offset; slim_last.size = row->size;
+    slim_last.result = model_slim_plan(slim_head, n, row->size, plan, 0) == 0 ? 0 : -1;
+    slim_last.valid = 1;
+    if (slim_last.result != 0) return -1;
     *head_n = n;
+    slim_last.plan = *plan; slim_last.head_n = n;
     return 0;
 }
 static int load_model(model_t *m, const model_row_t *row) {
     uint32_t size = row->size, head_n = 0;
     model_slim_t slim;
     int slimmed = slim_plan_row(row, &slim, &head_n) == 0;
+    slim_last.valid = 0;   /* the kept plan serves one load (model_row_bytes, then this): a later pak may reuse the same offset, size and FILE */
     if (slimmed) {   /* F85: only the geometry a gameplay draw can pick (tables, lod0 + lod1, the tail), the other tiers never reach RAM */
         m->data = memalign(32, (slim.new_size + 31) & ~31u);
         slimmed = m->data && model_slim_build(&slim, slim_head, head_n, slim_read, row, m->data) == 0;
@@ -11986,8 +11999,11 @@ static void draw_env_part(const model_t *m, const uint8_t *part, unsigned shader
 static int cine_armour_mask_on(const model_t *m, int shader) {
     /* F85 (her ruling 2026-10-31): the Chief's glint is free, so no CHARACTER SHINE value, QUALITY preset, OBJECT DETAIL tier or DYNDIST step gates it: every Chief (gameplay, in-level scenes, the corpse, the cutscenes) takes it where
      * the data is (the mask entry) and his lighting reflects (alpha x REFLECTION X above the 0.5 baked into the colour map); only a placement whose base pass is missing (draw_env_base_missing) skips it. */
-    return (m->chief || cinema_mode || (gallery_on && gallery_baked_entry)) && !draw_env_base_missing && m->env && shader >= 0 && shader < (int)m->shaders && m->env[shader].min_level == ENV_LEVEL_FULL && m->env[shader].mask >= 0 &&
-           m->env[shader].tex >= 0 && m->kind[shader] == 0 && draw_env_light[0] * chief_glint_gain(m) > ARMOUR_BAKED_REFLECTION;
+    const int takes_glint = m->chief || cinema_mode || (gallery_on && gallery_baked_entry);   /* the viewer still needs the baked flag */
+    if (!takes_glint || draw_env_base_missing || !m->env || shader < 0 || shader >= (int)m->shaders) return 0;
+    const model_env_t *ev = &m->env[shader];
+    const int has_mask_data = ev->min_level == ENV_LEVEL_FULL && ev->mask >= 0 && ev->tex >= 0 && m->kind[shader] == 0;
+    return has_mask_data && draw_env_light[0] * chief_glint_gain(m) > ARMOUR_BAKED_REFLECTION;
 }
 static void draw_ring_part(const model_t *m, const uint8_t *part, unsigned shader, float alpha_sub) {
     const model_env_t *ev = &m->env[shader];
@@ -14109,10 +14125,11 @@ static int frame_far_on;   /* OBJECT DETAIL DYNAMIC (video_apply_options) */
 static uint32_t frame_far_row_tick;
 /* The first person arms are the LAST thing FRAME FAR drops (user 2026-10-28): once every character in view is far and frames are still slow, the hands take
  * Halo's low geometry (lod0, the halved hands, model_tier.h HERO_TIERS; no new cut) instead of OBJECT DETAIL Balanced's 0.8 source. They come back FIRST,
- * before any character, under the same headroom rule (their cost: the hands' near minus low vertices). fp_arms_drawn: draw_viewmodel's opaque pass drew them
- * this frame (not in a cutscene, zoomed, seated, dead or in FIREFIGHT's third person), so a hidden pair never counts as dropped. fp_arms_tier: the tier latched
+ * before any character, under the same headroom rule (their cost: the hands' near minus low vertices). F85 (her ruling 2026-10-31): the hands are Halo's low at every OBJECT DETAIL, so
+ * there is nothing left to drop: FRAME_FAR_ARMS_DROPPABLE is 0 (the controller's arms step stays in framefar.h, tested there) and arms_cost_us stays 0. fp_arms_tier: the tier latched
  * per frame so the opaque, translucent and detail passes lay the same geometry. */
-static int frame_far_arms_low, fp_arms_drawn;
+#define FRAME_FAR_ARMS_DROPPABLE 0   /* framefar_step's arms_drawn argument: no arms drop to take */
+static int frame_far_arms_low;
 /* Step 0 of FRAME FAR (her ruling 2026-10-29, framefar.h hands_shed): the first person hands' armour detail pass (draw_hero_detail, about FF_HANDS_TRIS triangles a
  * frame) is the FIRST thing S1 sheds and the LAST it gives back. dd_frame hands it to dd_ctl (dyndist_s1_shed); the draw reads dyndist_s1_active(&dd_ctl). */
 static int frame_far_hands_shed;
@@ -14128,8 +14145,6 @@ static inline int frame_far_hands_live(void) {   /* the shed reaches the draw on
  * (dyndist_s1_may_recover; always when DRAW DISTANCE is not DYNAMIC, as before). */
 static int frame_far_sat;
 static unsigned fp_arms_tier = MODEL_TIER_XTREME;
-static const model_t *ff_arms_model;   /* the model and tier ff_ctl.arms_cost_us was taken for (frame_far_frame); cleared with the controller */
-static unsigned ff_arms_tier = ~0u;
 /* FRAME FAR's character keys (framefar.h: the far set is sticky by key). A placement index alone is not stable: sync_actor_models rebuilds the actor and body placements
  * every frame from static_placement_count, so one death shifts every later index onto another character. Static placements keep their index (< FF_KEY_ACTOR); a live
  * actor is FF_KEY_ACTOR | its persistent id; a body is FF_KEY_BODY | its source actor's id (low 9 bits) << 5 | its corpse slot (5 bits: CORPSE_MAX 20); anything else has no key (never far). */
@@ -14147,7 +14162,6 @@ static int frame_far_key(const placement_t *pl) {   /* -1: no stable key */
 static void frame_far_level_reset(void) {   /* a level load, a BSP switch or OBJECT DETAIL off: nothing far, the timers primed, the arms' cost taken again */
     framefar_reset(&ff_ctl);
     frame_far_seen = 0; frame_far_arms_low = frame_far_sat = frame_far_hands_shed = 0;
-    ff_arms_model = NULL; ff_arms_tier = ~0u;
 }
 /* An actor's persistent row is about to name another unit (campaign_dynamic_spawn*, a scripted erase): its key leaves the far set at once. */
 static void frame_far_forget_actor(uint32_t id) { framefar_forget(&ff_ctl, FF_KEY_ACTOR | (id & 0x3FFFu)); }
@@ -14159,11 +14173,6 @@ static inline int frame_far_eligible(const model_t *m, const placement_t *pl) {
 static void frame_far_frame(void) {   /* once a frame (render_world, before dd_frame): last frame's notes and work -> at most one step */
     if (!frame_far_on) { if (ff_ctl.ready) frame_far_level_reset(); return; }   /* not DYNAMIC: nothing noted, nothing far */
     if (gallery_on || pause_active || cinema_mode || cinematic_on || !frame_profile.last_total) { ff_ctl.seen_n = 0; return; }   /* held, as dd_frame */
-    if (armsmodel != ff_arms_model || hero_tier != ff_arms_tier) {   /* the arms' restore cost: OBJECT DETAIL's hands minus Halo's low ones (fp_arms_tier) */
-        ff_arms_model = armsmodel;
-        ff_arms_tier = hero_tier;
-        ff_ctl.arms_cost_us = 0u;   /* F85: the arms are Halo's low at every OBJECT DETAIL, so FRAME FAR has no restore cost for them */
-    }
     const uint64_t idle = frame_profile.last_us[FP_VBLANK] + frame_profile.last_us[FP_OVERLAY], total = frame_profile.last_total;   /* work, never wall time (as dd_frame) */
     if (ff_ctl.n) {   /* an actor or body with no placement this frame (dead, suspended, faded) leaves the set: its key may come back as another character */
         uint16_t live[GP_MAX_ACTORS + CORPSE_MAX];
@@ -14175,7 +14184,7 @@ static void frame_far_frame(void) {   /* once a frame (render_world, before dd_f
         framefar_keep_listed(&ff_ctl, FF_KEY_ACTOR, live, live_n);
     }
     frame_far_seen = ff_ctl.seen_n;
-    framefar_step(&ff_ctl, (float)(total > idle ? total - idle : 0) * 0.001f, (float)total * 1e-6f, 0 /* F85: the arms are low already, no last drop (fp_arms_drawn) */, fp_arms_detail_pass && frame_far_hands_live(), !dd_on || dyndist_s1_may_recover(&dd_ctl));
+    framefar_step(&ff_ctl, (float)(total > idle ? total - idle : 0) * 0.001f, (float)total * 1e-6f, FRAME_FAR_ARMS_DROPPABLE, fp_arms_detail_pass && frame_far_hands_live(), !dd_on || dyndist_s1_may_recover(&dd_ctl));
     frame_far_arms_low = ff_ctl.arms_low;
     frame_far_hands_shed = ff_ctl.hands_shed;
     frame_far_sat = ff_ctl.sat;
@@ -15727,7 +15736,7 @@ static void draw_shield_arms(const model_t *arms) {
 #define VIEWMODEL_CAMO_MIN 0.15f
 static float camo_viewmodel_alpha(void) { return gameplay_camo_view_alpha(gameplay.player.camo_ticks, VIEWMODEL_CAMO_MIN); }   /* gameplay.c: the arithmetic, host tested */
 static void draw_viewmodel(int translucent) {
-    if (!translucent) { fp_arms_detail = 0; fp_arms_drawn = 0; fp_arms_detail_pass = 0; fp_arms_tier = MODEL_TIER_PERFORMANCE; }   /* F85 (her ruling 2026-10-31: 'you can't even really see his arms'): Halo's low hands at every preset; FRAME FAR's last drop is already taken */
+    if (!translucent) { fp_arms_detail = 0; fp_arms_detail_pass = 0; fp_arms_tier = MODEL_TIER_PERFORMANCE; }   /* F85 (her ruling 2026-10-31: 'you can't even really see his arms'): Halo's low hands at every preset; FRAME FAR's last drop is already taken */
     /* dead: the first person weapon is gone the tick the unit dies (first_person_weapons.c:654 render_update shows it only when the
      * director's perspective is first person, and the dead camera is neutral, camera/director.c:300-326) */
     if (!viewmodel || !walk_mode || cinema_mode || (campaign_mode && (!campaign_armed || gameplay.player.dead)) || (scam.on && scam.have) || player_vehicle >= 0 || chasecam_busy(&chase_cam) || (firefight_mode && chase_view_on) || zoom_level >= 0)   /* FIREFIGHT's third person view shows the Chief, not his hands */
@@ -15743,7 +15752,6 @@ static void draw_viewmodel(int translucent) {
         printf("VERBOSE FP draw: fp_ready %d, arms model %s, arms rig %s, camo alpha %.2f\n",fp_ready,armsmodel?"yes":"no",armsmodel&&armsmodel->rig?"yes":"no",(double)camo_alpha);
     if (camo_alpha < 1.0f) {
         if (!translucent) {
-            if (armsmodel && armsmodel->rig) fp_arms_drawn = 1;   /* the hands are drawn in the translucent pass: hero detail must not lay them again */
             near_z = world_near_z; flash_models = flash_objects;
             return;
         }
@@ -15781,7 +15789,6 @@ static void draw_viewmodel(int translucent) {
             build_ctx(armsmodel, &pl, fp_skin_arms, light);
             draw_tier = fp_arms_tier;
             draw_regions(armsmodel, 0, translucent, 0);
-            if (!translucent) fp_arms_drawn = 1;
             if (translucent && gameplay.player.shield_damage > 0.0f) draw_shield_arms(armsmodel);   /* zero cost while the shield was not hit (one compare) */
             if (!translucent) fp_arms_detail_pass = DETAIL_PASS && armsmodel->detail && armour_detail && verts_left > 6;   /* FRAME FAR step 0's input: the pass but for S1 */
             if (!translucent) fp_arms_detail = armsmodel->detail && armour_detail && verts_left > 6 && !dyndist_s1_active(&dd_ctl);   /* drawn whole: draw_hero_detail lays them again; shed while S1 sheds load (dyndist.h; FRAME FAR step 0 sheds the hands' detail first) */
