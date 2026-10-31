@@ -989,6 +989,263 @@ def vq_encode(levels_px, fmt, fixed_px=None, iters=10):
     return bytes(out)
 
 
+# DITHER BAKE (docs/plans/PALETTE_TEXTURES.md; her word 2026-10-30 "approved across the board" with the condition "as long as it doesn't affect transparency culling").
+# Banding: RGB565 keeps 5 / 6 bits a channel, `pack_pixels` truncates, and the VQ codebook lives in the same grid, so a smooth gradient steps. For a texture that is OPAQUE (fmt RGB565,
+# no alpha plane at all), in a smooth gradient class (>= DITHER_SMOOTH_FRACTION of its texels change by less than DITHER_SMOOTH_GRADIENT grey levels a texel), and a plain colour category,
+# the baker encodes three candidates with the SAME VQ (same codebook size and iterations, the same blob size): today's truncated pack, round-to-nearest, and an ordered (Bayer 8 x 8)
+# dither of one LSB before rounding (every mip level), decodes each, and keeps the one with the lowest `banding_score` (smooth_rms + 0.25 RMSE). The three outputs have the same size, so
+# the pak layout and the VRAM / disc cost do not change.
+# HARD RULE: alpha is never touched. Only fmt RGB565 textures whose source alpha is opaque take part (a 4444 / 1555 texture, a cut-out, a glass or decal bitmap, a blended glow: never), and
+# the baker does not change the fmt decision, so the per-bitmap "has transparency" information the loader and the opaque / translucent list split read is unchanged. Sky / planet bitmaps with
+# a gradient alpha are SKIPPED by this rule (docs/plans/PALETTE_TEXTURES.md lists them).
+DITHER_BAKE = True
+DITHER_CATS = ("default", "sky", "sprite")   # not interface (crisp art), detail / bump / cube / env / lightmap (derived or noise: the dither buys nothing)
+DITHER_SMOOTH_GRADIENT = 1.5
+DITHER_SMOOTH_FRACTION = 0.35
+BAYER8 = (np.array([[0, 32, 8, 40, 2, 34, 10, 42], [48, 16, 56, 24, 50, 18, 58, 26], [12, 44, 4, 36, 14, 46, 6, 38], [60, 28, 52, 20, 62, 30, 54, 22],
+                    [3, 35, 11, 43, 1, 33, 9, 41], [51, 19, 59, 27, 49, 17, 57, 25], [15, 47, 7, 39, 13, 45, 5, 37], [63, 31, 55, 23, 61, 29, 53, 21]], np.float32) + 0.5) / 64.0 - 0.5
+
+
+def dither_pack565(rgba):
+    """RGBA uint8 -> RGB565 pixels: round to nearest after an ordered dither of one LSB, a different phase per channel. Colour only (RGB565 has no alpha)."""
+    h, w = rgba.shape[:2]
+    thr = np.tile(BAYER8, (h // 8 + 1, w // 8 + 1))[:h, :w]
+    f = rgba.astype(np.float32) / 255.0
+
+    def q(c, top, shift):
+        return np.clip(np.floor(c * top + 0.5 + np.roll(thr, shift, axis=1)), 0, top).astype(np.uint16)
+    return (q(f[..., 0], 31, 0) << 11) | (q(f[..., 1], 63, 3) << 5) | q(f[..., 2], 31, 5)
+
+
+def _box(a, r=3):
+    k = 2 * r + 1
+    p = np.pad(a.astype(np.float32), ((r, r), (r, r), (0, 0)), mode="edge")
+    c = np.pad(np.cumsum(np.cumsum(p, 0), 1), ((1, 0), (1, 0), (0, 0)))
+    return (c[k:, k:] - c[:-k, k:] - c[k:, :-k] + c[:-k, :-k]) / (k * k)
+
+
+def smooth_mask(src):
+    """Texels whose luminance gradient (on the 3 x 3 blurred image) is below DITHER_SMOOTH_GRADIENT grey levels a texel."""
+    lum = src[..., :3].astype(np.float32) @ np.array([0.3, 0.59, 0.11], np.float32)
+    gy, gx = np.gradient(_box(lum[..., None], 1)[..., 0])
+    return np.hypot(gx, gy) < DITHER_SMOOTH_GRADIENT
+
+
+def banding_score(src, dec, mask):
+    """smooth_rms + 0.25 x RMSE: smooth_rms is the RMS difference of the 7 x 7 blurred decoded and source image over the smooth texels (a staircase keeps its half step error after the
+    blur, a dither averages out), RMSE the plain error. Lower is better."""
+    d = dec[..., :3].astype(np.float32) - src[..., :3].astype(np.float32)
+    rmse = float(np.sqrt((d * d).mean()))
+    bd, bs = _box(dec[..., :3]), _box(src[..., :3])
+    return float(np.sqrt(((bd - bs)[mask] ** 2).mean())) + 0.25 * rmse
+
+
+def decode_vq_level0(blob, side, fmt):
+    """Level 0 of a square VQ blob (codebook, then the smallest mip first: level 0 is the last side/2 x side/2 indices) -> RGBA uint8 (side x side x 4)."""
+    book = np.frombuffer(blob, "<u2", 1024).reshape(256, 4)
+    bw = side // 2
+    index = np.frombuffer(blob, np.uint8, bw * bw, len(blob) - bw * bw)
+    t, lin = twiddle_order(bw, bw)
+    plain = np.empty(bw * bw, np.uint8)
+    plain[lin] = index[t]
+    b = book[plain].reshape(bw, bw, 4)
+    px = np.empty((side, side), np.uint16)
+    px[0::2, 0::2], px[1::2, 0::2], px[0::2, 1::2], px[1::2, 1::2] = b[..., 0], b[..., 1], b[..., 2], b[..., 3]
+    if fmt == FMT_4444:
+        return np.stack([((px >> 8) & 15) * 17, ((px >> 4) & 15) * 17, (px & 15) * 17, ((px >> 12) & 15) * 17], -1).astype(np.uint8)
+    r, g, b_ = ((px >> 11) & 31) * 255 // 31, ((px >> 5) & 63) * 255 // 63, (px & 31) * 255 // 31
+    return np.stack([r, g, b_, np.full_like(r, 255)], -1).astype(np.uint8)
+
+
+def decode_vq565_level0(blob, side):
+    """Level 0 of a square RGB565 VQ blob -> RGB uint8 (side x side x 3)."""
+    return decode_vq_level0(blob, side, FMT_565)[..., :3]
+
+
+def dither_vq_choice(levels, px_today, fmt, grey_px, iters):
+    """-> (blob, name): the VQ blob of the best of today's pack / round / dither, name "current" / "round" / "dither"; (None, reason) when the texture does not take part (not square, not
+    smooth). Same codebook size and iteration count for all three, so the blob size is identical. See the DITHER BAKE note: RGB565 opaque textures only."""
+    imgs = [np.asarray(l).astype(np.uint8) for l in levels]
+    side = imgs[0].shape[0]
+    if imgs[0].shape[1] != side or fmt != FMT_565 or len(imgs[0].shape) != 3:
+        return None, "not square / not 565"
+    src = imgs[0]
+    mask = smooth_mask(src)
+    if mask.sum() < 64 or mask.mean() < DITHER_SMOOTH_FRACTION:
+        return None, "not smooth"
+    cands = {"current": px_today, "round": [pack_pixels_rounded(a, fmt) for a in imgs], "dither": [dither_pack565(a) for a in imgs]}
+    best = None
+    for name in ("current", "round", "dither"):   # ties keep the earlier (today's) one
+        blob = vq_encode(cands[name], fmt, grey_px, iters)
+        score = banding_score(src, decode_vq565_level0(blob, side), mask)
+        if best is None or score < best[0] - 1e-9:
+            best = (score, blob, name)
+    return best[1], best[2]
+
+
+# WARTHOG WINDSHIELD SHEEN A (docs/plans/FEATURE_GAPS.md F65, her word 2026-10-30: bake the reflection in, no runtime pass). The sgla `warthog windshield` draws this bitmap
+# (`warthog reflection mask`: black rgb, a hand drawn alpha mask) as an alpha blended base: a black smudge. OpenCE's glass reflects `cubemap dark gray` with a fresnel of 0.5 looking straight
+# through and 1.0 at the edges: rgb = the cube's mean colour, alpha = the mask x (0.5 at the middle of the pane .. 1.0 at its edges). The windshield is mirrored in u: its texels run from
+# u = 0.678 (the middle) to u = 0.878 (both edges) of this bitmap (measured from the model's vertices: raw uv x the model's base map scale, wrapped).
+WINDSHIELD_MASK = "vehicles\\warthog\\bitmaps\\warthog reflection mask"
+WINDSHIELD_CUBE = "characters\\elite\\bitmaps\\cubemap dark gray"
+WINDSHIELD_U = (0.678, 0.878)
+WINDSHIELD_CENTRE, WINDSHIELD_EDGE = 0.5, 1.0
+
+
+def apply_windshield_sheen(m, img):
+    """img (the mask, RGBA) -> RGBA: rgb = the dark gray cube's mean colour, alpha = mask alpha x the centre .. edge fresnel ramp across the windshield's u window."""
+    cube = [t for t in m.find("bitm") if t.path.lower() == WINDSHIELD_CUBE][0]
+    faces = np.asarray(er.read_cube(m, cube.node["bitmap data"][0]), np.float64).reshape(-1, 3)
+    mean = faces.mean(0)
+    mean = mean / 255.0 if mean.max() > 1.5 else mean
+    a = np.asarray(img.convert("RGBA")).astype(np.float64)
+    h, w = a.shape[:2]
+    t = np.clip(((np.arange(w) + 0.5) / w - WINDSHIELD_U[0]) / (WINDSHIELD_U[1] - WINDSHIELD_U[0]), 0.0, 1.0)
+    ramp = WINDSHIELD_CENTRE + (WINDSHIELD_EDGE - WINDSHIELD_CENTRE) * t
+    out = np.empty_like(a)
+    out[..., :3] = mean * 255.0
+    out[..., 3] = np.clip(a[..., 3] * ramp[None, :], 0, 255)
+    return Image.fromarray(np.rint(out).clip(0, 255).astype(np.uint8), "RGBA")
+
+
+def _vq_blocks(levels_px):
+    """The 2 x 2 blocks of every mip level, largest first, in vq_encode's texel order."""
+    out = []
+    for lv in levels_px:
+        if lv.shape[0] == 1:   # a 1 x 1 level is stored as a replicated 2 x 2 block
+            lv = np.repeat(np.repeat(lv, 2, 0), 2, 1)
+        out.append(np.stack([lv[0::2, 0::2], lv[1::2, 0::2], lv[0::2, 1::2], lv[1::2, 1::2]], -1))
+    return out
+
+
+def _codebook(centers, fmt):
+    """vq_encode's requantisation of cluster means back to 16 bit codebook entries."""
+    cb = np.zeros((len(centers), 4), np.uint16)
+    for i, c in enumerate(centers):
+        c = np.clip(np.rint(c.reshape(4, 4)), 0, None)
+        if fmt == FMT_565:
+            cb[i] = (c[:, 0].astype(np.uint16) << 11) | (np.clip(c[:, 1] * 2, 0, 63).astype(np.uint16) << 5) | c[:, 2].astype(np.uint16)
+        elif fmt == FMT_1555:
+            cb[i] = (((c[:, 3] > 15).astype(np.uint16)) << 15) | (c[:, 0].astype(np.uint16) << 10) | (c[:, 1].astype(np.uint16) << 5) | c[:, 2].astype(np.uint16)
+        else:
+            cb[i] = (np.clip(c[:, 3] / 2, 0, 15).astype(np.uint16) << 12) | (np.clip(c[:, 0] / 2, 0, 15).astype(np.uint16) << 8) | \
+                    (np.clip(c[:, 1] / 2, 0, 15).astype(np.uint16) << 4) | np.clip(c[:, 2] / 2, 0, 15).astype(np.uint16)
+    return cb
+
+
+def _vq_blob(cb, assign, blocks_per_level):
+    """vq_encode's blob: the 256 entry codebook, then the twiddled indices of every level, smallest first."""
+    out = bytearray(cb.astype("<u2").tobytes())
+    pos, pieces = 0, []
+    for b in blocks_per_level:
+        n = b.shape[0] * b.shape[1]
+        idx = assign[pos:pos + n].reshape(b.shape[0], b.shape[1]).astype(np.uint8)
+        pos += n
+        t, lin = twiddle_order(idx.shape[1], idx.shape[0])
+        tw = np.empty(idx.size, np.uint8)
+        tw[t] = idx.reshape(-1)[lin]
+        pieces.append(tw.tobytes())
+    for p in pieces[::-1]:
+        out += p
+    return bytes(out)
+
+
+def vq_encode_alpha_locked(px_today, px_new, fmt, iters=10):
+    """ARGB4444 VQ whose ALPHA PLANE IS BYTE IDENTICAL to today's encode of `px_today` (the VQ every blended texture gets), with the COLOUR re-clustered from `px_new`.
+    Today's clustering gives every 2 x 2 block an entry and so an alpha pattern (4 nibbles). The blocks are grouped by that pattern; a group whose pattern is fully non transparent
+    (every nibble > 0) is re-clustered on its own, with as many entries as today's group used, on the new colours with the alpha forced to the pattern: every block keeps its pattern, so
+    the decoded alpha of every texel (and so every 0 <-> > 0 and 255 <-> < 255 decision, every filtered edge) is today's. A group with any fully transparent texel (the edge / clear blocks)
+    keeps today's entries and colours untouched. -> (blob, info); the blob has today's size."""
+    assert fmt == FMT_4444
+    blocks_t = _vq_blocks(px_today)
+    all_t = np.concatenate([b.reshape(-1, 4) for b in blocks_t])
+    centers_t, assign_t = kmeans(unpack_vec(all_t, fmt).reshape(len(all_t), 16), iters=iters)
+    cb_t = _codebook(centers_t, fmt)
+    pat_entry = ((cb_t >> 12) & 15).astype(np.int64)            # (256, 4) alpha nibbles of every entry
+    pat_block = pat_entry[assign_t]                              # (N, 4) the alpha pattern every block keeps
+    weights = np.array([1, 16, 256, 4096], np.int64)
+    key_entry, key_block = pat_entry @ weights, pat_block @ weights
+    blocks_n = _vq_blocks(px_new)
+    all_n = np.concatenate([b.reshape(-1, 4) for b in blocks_n]).astype(np.uint16)
+    all_n = (all_n & 0x0FFF) | (pat_block.astype(np.uint16) << 12)   # the new colours under today's alpha
+    vecs_n = unpack_vec(all_n, fmt).reshape(len(all_n), 16)
+    cb_new, assign_new = cb_t.copy(), assign_t.copy()
+    used = np.bincount(assign_t, minlength=256) > 0
+    groups = changed = 0
+    for key in np.unique(key_block):
+        sel = key_block == key
+        ents = [j for j in range(256) if used[j] and key_entry[j] == key]
+        pat = pat_entry[ents[0]]
+        if (pat == 0).any():
+            continue   # edge / clear blocks: today's entries, colours and bleed untouched
+        centers, a = kmeans(vecs_n[sel], k=len(ents), iters=iters)
+        live = np.unique(a)
+        cbg = _codebook(centers[live], fmt)
+        cbg = (cbg & 0x0FFF) | (pat[None, :].astype(np.uint16) << 12)   # alpha exactly the pattern
+        remap = np.full(len(centers), -1, np.int64)
+        for rank, t in enumerate(live):
+            cb_new[ents[rank]] = cbg[rank]
+            remap[t] = ents[rank]
+        assign_new[sel] = remap[a]
+        groups += 1
+        changed += int(sel.sum())
+    assert ((cb_new[assign_new] >> 12) & 15 == pat_block).all()   # the alpha pattern of every block is today's: the alpha plane cannot differ
+    return _vq_blob(cb_new, assign_new, blocks_t), dict(groups=groups, blocks=len(all_t), blocks_recoloured=changed)
+
+
+def dither_pack4444(rgba):
+    """RGBA uint8 -> ARGB4444 pixels: colour rounded after an ordered dither, alpha TRUNCATED exactly as pack_pixels does (it is replaced by today's pattern anyway)."""
+    h, w = rgba.shape[:2]
+    thr = np.tile(BAYER8, (h // 8 + 1, w // 8 + 1))[:h, :w]
+    f = rgba.astype(np.float32) / 255.0
+
+    def q(c, shift):
+        return np.clip(np.floor(c * 15 + 0.5 + np.roll(thr, shift, axis=1)), 0, 15).astype(np.uint16)
+    return ((rgba[..., 3].astype(np.uint16) >> 4) << 12) | (q(f[..., 0], 0) << 8) | (q(f[..., 1], 3) << 4) | q(f[..., 2], 5)
+
+
+DITHER_MASK_WORDS = ("multipurpose", "multi", "mask")   # parity's cluster review 2026-10-30: a bitmap whose LAST path part holds one of these is DATA (a multipurpose / change colour / reflection mask), not colour; the dither noise moves mask values: it keeps today's bytes
+
+
+def dither_excluded(path):
+    last = path.lower().split("\\")[-1]
+    return any(w in last for w in DITHER_MASK_WORDS)
+
+
+DITHER_BLENDED = False   # window 1 (b5): blended ARGB4444 textures stay at today's bytes (the lead's decision: they go to PAL8 per alpha level in window 2). The alpha locked path below is kept, tested and measured: set True to use it.
+DITHER_BLEND_FRACTION = 0.2   # a BLENDED gradient: at least this share of the texels has an alpha strictly between clear and opaque (a cutout is > 98 % extremes and is ARGB1555)
+
+
+def blended_class(src_rgba):
+    a = src_rgba[..., 3]
+    return float(((a >= 8) & (a <= 247)).mean()) >= DITHER_BLEND_FRACTION
+
+
+def dither_vq_blended_choice(levels, px_today, fmt, iters):
+    """ARGB4444 blended gradient: today's blob, or an alpha locked re-encode of the colour (round / dither), the one with the lowest banding_score on the texels that show
+    (alpha >= 16). -> (blob, name, info) or (None, reason, None). The alpha plane of every candidate is today's by construction (vq_encode_alpha_locked) and is asserted again here."""
+    imgs = [np.asarray(l).astype(np.uint8) for l in levels]
+    side = imgs[0].shape[0]
+    if imgs[0].shape[1] != side or fmt != FMT_4444 or not blended_class(imgs[0]):
+        return None, "not a square blended 4444", None
+    src = imgs[0]
+    mask = smooth_mask(src) & (src[..., 3] >= 16)
+    if mask.sum() < 64 or mask.mean() < DITHER_SMOOTH_FRACTION:
+        return None, "not smooth", None
+    today = vq_encode(px_today, fmt, None, iters)
+    dec_today = decode_vq_level0(today, side, fmt)
+    best = (banding_score(src, dec_today, mask), today, "current", None)
+    for name, px in (("round", [pack_pixels_rounded(a, fmt) for a in imgs]), ("dither", [dither_pack4444(a) for a in imgs])):
+        blob, info = vq_encode_alpha_locked(px_today, px, fmt, iters)
+        dec = decode_vq_level0(blob, side, fmt)
+        assert len(blob) == len(today) and np.array_equal(dec[..., 3], dec_today[..., 3]), "the alpha plane must be today's"
+        score = banding_score(src, dec, mask)
+        if score < best[0] - 1e-9:
+            best = (score, blob, name, info)
+    return best[1], best[2], best[3]
+
+
 def raw_encode(levels_px):
     """Twiddled uncompressed mip chain, smallest first, with the PVR 6-byte pad ahead of the 1x1 texel."""
     out = bytearray(b"\0\0\0\0\0\0")
@@ -1132,6 +1389,8 @@ def convert_tag(m, tag, cc=None):
                     img = apply_wear(m, img, WEAR[tag.index])
             if bi == 0 and cc is not None:
                 img = apply_cc_copy(m, img.convert("RGBA"), cc[0], cc[1])
+        if bi == 0 and tag.path.lower() == WINDSHIELD_MASK:
+            img = apply_windshield_sheen(m, img)   # her windshield sheen A: the reflection baked into the pane's own texture
         if bi == 0 and tag.index in ALPHA_FROM_BUMP:
             img = apply_bump_alpha(m, img, ALPHA_FROM_BUMP[tag.index])
         if bi == 0 and tag.path.lower() in CORTANA_SCALED:
@@ -1173,7 +1432,21 @@ def convert_tag(m, tag, cc=None):
         if tag.path.lower() in HIRES512_BITMAPS and side > 256:
             flags |= F_KEEP512   # texcap.h: past TEXCAP_MAX_SIDE for this map only
         if use_vq:
-            blob = vq_encode(px, fmt, grey_px, VEHICLE_KMEANS_ITERS if veh else VQ_KMEANS_ITERS)
+            iters_ = VEHICLE_KMEANS_ITERS if veh else VQ_KMEANS_ITERS
+            blob = None
+            if DITHER_BAKE and not dither_excluded(tag.path) and cat in DITHER_CATS and fmt == FMT_565 and a.min() >= 250 and not veh and grey_px is None and (height in (0, None) or height == side) and bi == 0 and not cc and tag.index not in REFLECT and tag.index not in WEAR and tag.index not in TINT:
+                blob, dither_name = dither_vq_choice(levels, px, fmt, grey_px, iters_)   # opaque smooth RGB565 only: alpha is not touched (see DITHER BAKE)
+                if blob is not None:
+                    sub["dither"] = dither_name
+            if blob is None and DITHER_BAKE and DITHER_BLENDED and not dither_excluded(tag.path) and cat in DITHER_CATS and fmt == FMT_4444 and not veh and grey_px is None and (height in (0, None) or height == side) and bi == 0 and not cc \
+                    and tag.index not in REFLECT and tag.index not in WEAR and tag.index not in TINT:
+                blob, dither_name, dither_info = dither_vq_blended_choice(levels, px, fmt, iters_)   # a blended 4444 gradient: the ALPHA PLANE stays today's (alpha locked VQ)
+                if blob is not None:
+                    sub["dither"] = dither_name
+                    if dither_info:
+                        sub["dither_info"] = dither_info
+            if blob is None:
+                blob = vq_encode(px, fmt, grey_px, iters_)
             flags |= F_VQ
         else:
             blob = raw_encode(px) if len(levels) > 1 else twiddled_bytes(px[0])
