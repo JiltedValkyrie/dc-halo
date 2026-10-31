@@ -6429,7 +6429,7 @@ static void xfar_load_meshes(void) {
                 if (!r[2]) { m->xfar_self = 1; selfs++; continue; }   /* a light prop: its own mesh reaches XFAR_WU, nothing to load */
                 if (sys_free_ram() < (size_t)r[2] + XFAR_RAM_MARGIN) { upfail_note("xfar mesh", "RAM under XFAR_RAM_MARGIN", m->tag, -1, r[2]); printf("XFAR: RAM short (%lu KB free): no more far-far meshes\n", (unsigned long)(sys_free_ram() / 1024)); break; }
                 model_t *x = calloc(1, sizeof(model_t));
-                const model_row_t row = { f, r[1], r[2], r[3], MODEL_TIER_PAK_ARENA };
+                const model_row_t row = { .file = f, .offset = r[1], .size = r[2], .crc = r[3], .tier = MODEL_TIER_PAK_ARENA };
                 if (!x || load_model(x, &row) < 0) { if (x) { free_model(x); free(x); } continue; }
                 x->tag = m->tag;
                 m->xfar = x;
@@ -33005,7 +33005,7 @@ static void ff_bodies_load(FILE *pakf, const uint32_t *table, uint32_t mcount) {
             if (model_count >= model_capacity) { printf("FIREFIGHT body: no model slot for %s\n", ob_bodies[body].name); continue; }
             model_t *m = &models[model_count];
             memset(m, 0, sizeof(*m));
-            const model_row_t row = { gallery_pak_file, ff_body_off[body], ff_body_size[body], 0, MODEL_TIER_PAK_NONE };
+            const model_row_t row = { .file = gallery_pak_file, .offset = ff_body_off[body], .size = ff_body_size[body], .crc = 0, .tier = MODEL_TIER_PAK_NONE };
             if (load_model(m, &row) < 0) { free_model(m); memset(m, 0, sizeof(*m)); printf("FIREFIGHT body: %s did not load\n", ob_bodies[body].name); continue; }
             m->tag = 0xFE000000u | ob_bodies[body].row;   /* no actor, prop or card names it */
             m->character = 1;

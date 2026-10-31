@@ -38,3 +38,9 @@ Written for: the lead and the user, reading in the morning. Truth lives in [FEAT
 - Python strings written through a shell heredoc turn `\n` into a real newline: a C string literal broke `level.c` once (caught in review). Edit with the Edit tool or check with `cat -A`, and always compile.
 - Local SH-4 syntax check: run `sh-elf-gcc` from the msys toolchain through PowerShell; git bash cannot see it.
 - The wounded marine's tag has a degree value in its central vision angle: the reader does not check angle order on purpose.
+
+## Late additions (b11)
+
+- F80 detail-slot fix: a bitmap a shader uses as a detail map (a30 `detail ground`, d20 `detail_crackedmud`, b40/c40 `tech dense circuits`) stays 128 px; window 5 rebaked a30, b40, c10, c40, d20, d40 and the pak numbers were checked (7,510 B each). Boot check: ground detail grain on a30/d20 unchanged from b9.
+- All `model_row_t` literals in `level.c` use designated initializers (no `-Wmissing-field-initializers`).
+- Test pins moved to v14 (weapons.bin), scene flags 775 on the d40 x70 scenes, and the a30 texture size policy (levels base maps up to 256 px, detail 128 px).
