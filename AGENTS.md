@@ -77,3 +77,9 @@ Always caveman talk. Not use regular talk. We want save token help make code bet
 - [docs/plans/FEATURE_GAPS.md](docs/plans/FEATURE_GAPS.md) is the single tracker of what is done, coded-but-unbooted, open, and what the next image needs (bakes, restages, boot checks). It replaces scattered "open" lists: docs/b10block.md keeps the per-piece history, the tracker keeps the standing.
 - EVERY session updates the matching row in the same change that lands, changes, finds or closes a gap (status, date, where, tests, bake needs, what a boot must confirm). A change with no tracker row is not finished.
 - The lead audits the tracker at every image build (with the version review, docs/VERSIONING.md) and marks rows that went stale. Status words: DONE (booted or purely host-checkable), CODED (needs a boot), PARTLY, OPEN, DEPARTURE (reason), PARKED.
+
+## Branches: main is stable (HARD RULE, the user, 2026-10-31)
+
+- `main` is open to other people and must stay stable: it holds only what the user has booted and approved (the last numbered image that she accepted). No session commits to `main`; only dc-halo-lead merges, after her go.
+- ALL new work goes on a feature branch named `feature/<topic>` (for example `feature/world-look-textures`), created from `main` by dc-halo-lead. The shared working tree is on one branch at a time: sessions do not switch branches or create their own; they tell the lead which branch a change belongs to. Numbered images are built from the feature branch tip (clean, committed); the BUILDS row names the branch.
+- A feature branch is merged to `main` only after she boots its image and approves, with the build rows and tracker intact; the lead pushes. No force pushes, no history rewrites on `main`.
