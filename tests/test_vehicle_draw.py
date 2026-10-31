@@ -111,6 +111,7 @@ static vehicles_t vehicles;
 static float vehicle_accum;
 static int16_t vehicle_model[VEHICLE_TYPES_MAX];
 static uint32_t vehicle_traces_frame, vehicle_retry_tick;
+static uint64_t vehicle_row_warned, vehicle_drawn_rows;   /* R2 / R6 serial rows (level.c) */
 static int campaign_mode = 1;   /* level.c: vehicle_trace adds the machines' collision in campaign mode (doors spec F1; the a30 bridge) */
 typedef struct { int unused; } devices_t;
 static devices_t devices;       /* the harness has no machines: a miss, so the BSP stand-in decides as before */

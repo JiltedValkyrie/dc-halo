@@ -2727,6 +2727,7 @@ static int load_assets(const char *name) {
             }
         }
     }
+    loading_hold_text_sheet();   /* F121: the loading screens keep their stage line while the textures fill the pool (32 KB, released before the fit pass) */
     loading_textures = 1;
     hud_keep_upload();   /* the HUD first: whatever VRAM is short comes out of the world, not the crosshair and counters */
     for (uint32_t i = 0; i < counts[0]; i++) {
@@ -2805,6 +2806,7 @@ static int load_assets(const char *name) {
     } else lazy_reserve = FIT_SLACK;
     load_phase("model tex/cards");
     ram_step_row(RAM_STEP_CARDS);
+    loading_release_text_sheet();   /* F121: before the fit pass, which then counts the real free VRAM */
     fit_short = !cinema_mode && !fit_room(lazy_reserve);   /* weapons and effects picked up or fired later upload lazily, mid-game, and nothing may free then */
     if (!cinema_mode) printf("VRAM LEDGER: end of load: %lu KB free (reserve %lu KB), cards %lu KB, fit levels %lu saved %lu KB\n", (unsigned long)(pvr_mem_available() / 1024),
                              (unsigned long)(lazy_reserve / 1024), (unsigned long)(card_vram / 1024), (unsigned long)fit_levels, (unsigned long)(fit_saved / 1024));
@@ -2927,6 +2929,7 @@ static int load_assets_firefight(const char *name) {
     }
     space_engine_shader = UINT32_MAX;
     space_engine_ready = 0;
+    loading_hold_text_sheet();   /* F121: the loading screens keep their stage line while the textures fill the pool (32 KB, released before the fit pass) */
     loading_textures = 1;
     hud_keep_upload();
     load_phase("world textures");
@@ -2971,6 +2974,7 @@ static int load_assets_firefight(const char *name) {
     load_cards();
     resolve_card_requests();
     load_phase("model tex/cards");
+    loading_release_text_sheet();   /* F121 */
     fit_short = !fit_room(lazy_reserve);
     printf("VRAM LEDGER: end of load: %lu KB free (reserve %lu KB), cards %lu KB, fit levels %lu saved %lu KB\n", (unsigned long)(pvr_mem_available() / 1024),
            (unsigned long)(lazy_reserve / 1024), (unsigned long)(card_vram / 1024), (unsigned long)fit_levels, (unsigned long)(fit_saved / 1024));
@@ -7641,6 +7645,7 @@ static int vehicle_bsp = -1;
 static int vehicle_preview;       /* vehicle_preview.flag next to vehicles.bin on the disc: a dev image only, see vehicles_reconcile */
 static int vehicle_preview_placed;
 static uint32_t vehicle_traces_frame, vehicle_tris_frame, vehicle_retry_tick;
+static uint64_t vehicle_row_warned, vehicle_drawn_rows;   /* R2 / R6 serial rows (a30 b14 ships): placement rows already reported, vehicle slots whose first draw mode was reported */
 /* driver mode (P-B4): the player's seat. cam is the seated body's eye; render() swaps in the chase camera (vehicle_view_position). */
 static int player_seat_fire, player_seat_placement = -1;   /* 9c_hog_passenger_fire: the seated player may use his own weapon this frame (player_seat_fire_update); his seated Chief's placement (sync_vehicle_placements) */
 static int player_seat_armed_idle(void);                     /* ... the seat's armed class idle of the Chief's graph, -1 none */
@@ -8067,21 +8072,20 @@ static void vehicle_models_load(FILE *pakf, const uint32_t *table, uint32_t mcou
 /* The seats a Chief can sit in: per type and seat the marker node, bind[node] * marker and the seat idle clip of the Chief's graph. The clips are
  * indexed by anims.pak DCVS kind 1 (key 0x20000000 | antr, rows of label[32], enter, exit, idle ... s16); the graph is the player body's, which
  * already holds every antr clip (tools/assets/player_body.py), so the seated driver adds this index and nothing else to the RAM. After
- * player_body_load. */
+ * player_body_load. F120 (b14 a30: no Chief in the Warthog): the blob is read on the heap at its own size, as vehicle_rider_rows_setup does; the old 1 KB stack copy refused a30's
+ * 1100 B Chief blob (8 rows x (48 + 72 ext) + the 16 B sound trailer) without a word, so no seat was ever drawable. */
 static void vehicle_seats_setup(void) {
     if (!vehicle_ready || player_body < 0 || !models[player_body].graph) return;
     const model_t *body = &models[player_body];
     uint32_t size, offset;
-    uint8_t rows[1024];
-    if (!anim_entry(ANIM_DEVICE_KEY | body->graph->tag, &size, &offset) || size < 12 || size > sizeof(rows) || !read_at(anim_pak, offset, rows, size) ||
-        memcmp(rows, "DCVS", 4)) return;
-    uint16_t kind, count;
-    memcpy(&kind, rows + 6, 2);
-    memcpy(&count, rows + 8, 2);
-    if (kind != 1 || 12 + (size_t)count * 48 > size) return;
-    uint16_t ext_word;
-    memcpy(&ext_word, rows + 10, 2);
-    const size_t snd_off = (ext_word & 0x8000u) ? 12 + (size_t)count * (48 + (ext_word & 0x7fffu)) : 0;   /* #4: the sound trailer (convert_anims.py RIDER_SOUND) */
+    uint8_t *rows = NULL;
+    if (!anim_entry(ANIM_DEVICE_KEY | body->graph->tag, &size, &offset) || size < 12 || size > 16384 || !(rows = malloc(size)) || !read_at(anim_pak, offset, rows, size) ||
+        memcmp(rows, "DCVS", 4)) {
+        free(rows);
+        printf("VEHICLE SEATS: no seat rows for the Chief's graph %lu: the seated Chief is not drawn\n", (unsigned long)body->graph->tag);
+        return;
+    }
+    unsigned seats_ok = 0;
     for (unsigned t = 0; t < vehicle_defs.type_count && t < VEHICLE_TYPES_MAX; t++) {
         if (vehicle_model[t] < 0) continue;
         const model_t *m = &models[vehicle_model[t]];
@@ -8089,14 +8093,10 @@ static void vehicle_seats_setup(void) {
         for (unsigned s = 0; s < ty->seat_count && s < VEHICLE_SEATS_DRAWN; s++) {
             const dcvh_seat_t *seat = &vehicle_defs.seats[ty->first_seat + s];
             if (seat->flags & DCVH_SEAT_NOT_ENTERABLE) continue;
-            int16_t idle = -1, enter = -1, exit_clip = -1;
-            uint32_t enter_snd = 0xFFFFFFFFu, exit_snd = 0xFFFFFFFFu;
-            for (unsigned k = 0; k < count; k++)
-                if (!strncasecmp((const char *)rows + 12 + k * 48, seat->label, 32)) {
-                    memcpy(&enter, rows + 12 + k * 48 + 32, 2); memcpy(&exit_clip, rows + 12 + k * 48 + 34, 2); memcpy(&idle, rows + 12 + k * 48 + 36, 2);
-                    if (snd_off && snd_off + (size_t)(k + 1) * 16 <= size) { memcpy(&enter_snd, rows + snd_off + k * 16, 4); memcpy(&exit_snd, rows + snd_off + k * 16 + 4, 4); }   /* #4: the seat clips' sounds */
-                    break;
-                }
+            anim_rider_t r;
+            if (!seat->label[0] || anim_rider_find(rows, size, seat->label, &r) < 0) continue;
+            const int16_t idle = r.idle, enter = r.enter, exit_clip = r.exit;
+            const uint32_t enter_snd = r.enter_snd, exit_snd = r.exit_snd;   /* #4: the seat clips' sounds */
             unsigned node;
             anim_mat_t marker, bind;
             if (idle < 0 || idle >= body->graph->set.anim_count || !vehicle_marker(m, seat->marker_index, &node, &marker)) continue;
@@ -8107,8 +8107,11 @@ static void vehicle_seats_setup(void) {
             d->enter = enter >= 0 && enter < body->graph->set.anim_count ? enter : (int16_t)-1;   /* units.c unit_enter_seat plays clip 7, unit_try_and_exit_seat clip 8 */
             d->exit = exit_clip >= 0 && exit_clip < body->graph->set.anim_count ? exit_clip : (int16_t)-1;
             d->enter_snd = enter_snd; d->exit_snd = exit_snd;
+            seats_ok++;
         }
     }
+    free(rows);
+    printf("VEHICLE SEATS: %u drawable Chief seats (%lu B of seat rows)\n", seats_ok, (unsigned long)size);
 }
 
 /* A model that can be posed by the vehicle overlays: a graph over exactly its nodes (convert_anims.py --vehicles bakes it that way). */
@@ -8243,7 +8246,13 @@ static void vehicles_reconcile(void) {
     if (firefight_mode) { vehicle_lost_riders(); return; }   /* FFVEH: FIREFIGHT makes and removes its vehicles itself (firefight_vehicles_tick); no placement is in a BSP */
     for (unsigned pi = 0; pi < vehicle_defs.placement_count; pi++) {
         const dcvh_placement_t *pl = &vehicle_defs.placements[pi];
-        if (pl->type >= VEHICLE_TYPES_MAX || vehicle_model[pl->type] < 0) continue;
+        if (pl->type >= VEHICLE_TYPES_MAX || vehicle_model[pl->type] < 0) {
+            if (pi < 64 && !(vehicle_row_warned >> pi & 1u) && vehicle_placement_alive(pi)) {   /* R2: a script made it, but its type has no model here: never created */
+                vehicle_row_warned |= 1ull << pi;
+                printf("VEH NOMODEL n%d ty%u\n", (int)pl->name_index, (unsigned)pl->type);
+            }
+            continue;
+        }
         int in_bsp = pl->bsp_mask != 0xFFFF && vehicle_bsp >= 0 && vehicle_bsp < 16 && (pl->bsp_mask >> vehicle_bsp & 1);
         int live = vehicle_find_placement(&vehicles, (int)pi);
         int carried = live >= 0 && vehicle_carried[live];   /* a BSP switch carried this row here (vehicle_switch_rows): it is alive, its placement is not in this BSP */
@@ -8258,6 +8267,9 @@ static void vehicles_reconcile(void) {
         float pos[3], rot[3];
         int moved = vehicle_preview && !vehicle_preview_placed && vehicle_preview_pose(pos, rot);
         int vi = vehicle_create(&vehicles, &vehicle_defs, &(vehicle_world_t){ vehicle_trace, NULL }, (int)pi, moved ? pos : NULL, moved ? rot : NULL, 0);
+        if (vi >= 0 || (pi < 64 && !(vehicle_row_warned >> pi & 1u))) printf("VEH NEW n%d ty%u vi%d\n", (int)pl->name_index, (unsigned)pl->type, vi);   /* R2; a full table (-1) once */
+        if (vi < 0 && pi < 64) vehicle_row_warned |= 1ull << pi;
+        if (vi >= 0 && vi < 64) vehicle_drawn_rows &= ~(1ull << vi);   /* R6: its first draw mode is reported again */
         if (vi >= 0 && moved) vehicle_preview_placed = 1;   /* P-B4: nobody is seated in it; the player walks up and takes the seat */
         else if (vi == -1) vehicle_retry_tick = gameplay.tick + 30;   /* table full: the audit counters say so, retry in a second */
     }
@@ -14804,6 +14816,11 @@ static void draw_models(int translucent) {
                 mode = IMPOSTOR_DRAW_CARD;
             else if (ship && mode == IMPOSTOR_DRAW_NONE && !m->card_mem && verts_left > floor + 60)
                 mode = IMPOSTOR_DRAW_FAR;   /* no ship card in gameplay (her ruling 2026-10-29): the far mesh to the fog (it never vanishes while the list has room) */
+            const unsigned vslot = pl->vehicle - 1u;
+            if (!translucent && vslot < 64 && !(vehicle_drawn_rows >> vslot & 1u) && vv->placement < vehicle_defs.placement_count) {   /* R6: made, then near / far / card / none */
+                vehicle_drawn_rows |= 1ull << vslot;
+                printf("VEH DRAW n%d mode%d\n", (int)vehicle_defs.placements[vv->placement].name_index, mode);
+            }
         } else mode = impostor_choose(&choice);
         if (m->tier.far_pixels > 0.0f && !pl->vehicle && !choice.list_full && (mode == IMPOSTOR_DRAW_NEAR || mode == IMPOSTOR_DRAW_FAR))
             mode = lod_far ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NEAR;   /* OpenCE's switch alone, not the port's pixel and budget rules */
@@ -20001,6 +20018,7 @@ static void video_setup_target(const video_t *video) {
 /* Level PVR set-up and tear-down: the video mode first (pvr_shutdown before vid_set_mode), then the PVR. */
 static void level_pvr_start(const video_t *video) {
     pvr_shutdown();
+    loading_forget_text_sheet();   /* F121: the pool is gone with the PVR */
     screen_low = video_low(video);
     screen_wide = video_wide(video);
     screen_fsaa = video && video->anti_aliasing == VIDEO_AA_2X && !screen_wide;
@@ -20038,6 +20056,7 @@ static void level_pvr_start(const video_t *video) {
 
 static void menu_pvr_start(void) {
     pvr_shutdown();
+    loading_forget_text_sheet();
     screen_low = screen_fsaa = screen_wide = 0;
     rscale = hud_scale = rscale_x = hud_scale_x = fsaa_x = 1.0f;
     scr_off = hud_off = 0.0f; scr_mid = view_half_w = 320.0f;
@@ -28231,7 +28250,7 @@ static void vehicle_checkpoint_save(void) {
 static void vehicle_checkpoint_restore(void) {
     vehicle_movie_keep_drop();   /* the revert's table is the checkpoint's */
     vehicle_switch_clear();      /* and no BSP switch's kept seat or carried rows come with it */
-    vehicles_init(&vehicles);vehicle_accum=0;vehicle_retry_tick=0;
+    vehicles_init(&vehicles);vehicle_accum=0;vehicle_retry_tick=0;vehicle_row_warned=vehicle_drawn_rows=0;
     vehicle_pilot_reset_all();   /* the statics are not in gameplay_copy: no burst of the state reverted from */
     vehicle_player_clear();
     vehicle_checkpoint_pending = checkpoint.vehicles_valid;
@@ -29347,10 +29366,11 @@ static void vehicle_player_request_exit(void) {
 
 /* CAMP_VEHICLE (src/campaign.h): aux = op | name << 8 */
 static void vehicle_script_event(const campaign_event_t *e) {
-    if (!vehicle_ready) return;
     const unsigned op = e->aux & 255u, name = e->aux >> 8;
+    if (!vehicle_ready) { printf("VEH EVT op%u n%u not ready\n", op, name); return; }   /* R3 (a30 b14 ships): the returns below were silent */
     vehicles_reconcile();   /* an object_create acked a moment ago in the same budget: the vehicle exists now, not at the next frame */
     int vi = name == CAMP_VEH_ANY ? -1 : vehicle_slot_of_name(name);
+    if (vi < 0 && name != CAMP_VEH_ANY) printf("VEH EVT op%u n%u no vehicle\n", op, name);
     if (op >= CAMP_VEH_AI_ENCOUNTER && op <= CAMP_VEH_ENTERABLE_DISABLE) { vehicle_ai_script(op, vi, e); return; }   /* 9c P3 */
     if (op == CAMP_VEH_NO_DAMAGE) { if (vi >= 0 && vi < 64) { if (e->arg) gameplay.vehicle_no_damage |= 1ull << vi; else gameplay.vehicle_no_damage &= ~(1ull << vi); } return; }   /* object_cannot_take_damage of a vehicle */
     if (op == CAMP_VEH_ENTERABLE) { vehicle_set_enterable(&vehicles, vi, e->arg != 0); return; }
@@ -29412,6 +29432,7 @@ static void vehicle_script_event(const campaign_event_t *e) {
                 forget_actor(left[k]);
                 ai_set_boarding(&ai_state, left[k], 0);
             }
+            printf("VEH LOAD n%u units%d over%d\n", name, n, left_count);   /* R5 */
         }
         return;
     }
@@ -29420,20 +29441,25 @@ static void vehicle_script_event(const campaign_event_t *e) {
         if (player_vehicle == vi && player_seat >= 0 && player_seat < 32 && ((unsigned)e->value >> player_seat & 1u))   /* units.c :4912-4947 walks every unit parented to the vehicle, the player's biped too: unit_try_and_exit_seat (the exit clip starts; nothing while he is entering or leaving) */
             vehicle_player_request_exit();
         vehicle_unloaded_t out[VEHICLE_MAX_SEATS];
-        int n = vehicle_ride_unload(&vehicles, vi, (unsigned)e->value, out, VEHICLE_MAX_SEATS);
+        int n = vehicle_ride_unload(&vehicles, vi, (unsigned)e->value, out, VEHICLE_MAX_SEATS), placed = 0;
         for (int k = 0; k < n && k < VEHICLE_MAX_SEATS; k++) {
             int slot = out[k].slot;
             if (slot < 0 && out[k].spawn >= 0) slot = vehicle_ride_slot(NULL, (unsigned)out[k].spawn);   /* not bound yet: the unit is resident if populate_actors ran */
             if (slot < 0 || !gameplay.actors[slot].occupied) continue;   /* a unit that is not resident simply stands at its start */
             vehicle_actor_place_at_seat(vi, out[k].seat, &gameplay.actors[slot], 1);
             gameplay.actors[slot].ai_flags &= (uint16_t)~GP_AI_SEATED;
+            placed++;
         }
+        printf("VEH OUT n%u left%d placed%d\n", name, n, placed);   /* R5 */
         return;
     }
     if (op == CAMP_VEH_RECORDING) {   /* recording_play_and_hover / _and_delete: the baked path of (this object, recording) starts now */
         const int mode = (int)((uint32_t)e->value & 3u), head = (int)((uint32_t)e->value >> 2);   /* campaign.c: mode + 4 x the head start */
         if (vi >= 0 && !vehicle_record_play(&vehicles, &vehicle_defs, vi, (int)e->arg, mode)) printf("Vehicle: no baked path for recording %u of object %u\n", (unsigned)e->arg, (unsigned)name);
-        else if (vi >= 0 && head) vehicle_record_head_start(&vehicles, &vehicle_defs, vi, head);
+        else if (vi >= 0) {
+            printf("VEH REC n%u r%u m%d\n", name, (unsigned)e->arg, mode);   /* R4 */
+            if (head) vehicle_record_head_start(&vehicles, &vehicle_defs, vi, head);
+        }
         return;
     }
     if (op == CAMP_VEH_CARGO) {   /* unit_scripting_enter_vehicle of a VEHICLE: aux names the carrier, arg the cargo */
@@ -32250,7 +32276,9 @@ static void campaign_headless_opening(void) {
             if(e.type==CAMP_MOVIE) return;
             switch(e.type) {
             case CAMP_SPAWN: break;   /* placed below, after the ack marked the rows */
-            case CAMP_WAKE: break;
+            case CAMP_WAKE:   /* R1 (a30 b14: no dropship, no Banshees, no script rows): which dormant script a wake starts */
+                if(e.aux==0 && e.arg<campaign.track_count) printf("WAKE %.24s t%lu\n",campaign.tracks[e.arg].name,(unsigned long)gameplay.tick);
+                break;
             case CAMP_CHECKPOINT: if(e.aux==3) autosave_cancel(&autosave); else autosave_request(&autosave,(int)e.aux); break;
             case CAMP_SCREEN:
                 if(e.aux==CAMP_SCREEN_TITLE) return;
@@ -32311,7 +32339,7 @@ static int campaign_begin_state(unsigned difficulty) {
     checkpoint_valid=0;skip_window=skip_saved=0;
     elevator_clear(&player_lift);
     objective_banner_index=-1;objective_banner_until=0;scenario_help_pending=-1;   /* the old map's help banner and pending help screen (its hud messages tag, its tick clock) must not show in the next map */
-    vehicle_movie_keep_drop();vehicle_switch_clear();vehicles_init(&vehicles);vehicle_accum=0;vehicle_retry_tick=0;vehicle_player_clear();   /* P-B3: a new game or a map reset has no vehicles; they are created from the campaign state */
+    vehicle_movie_keep_drop();vehicle_switch_clear();vehicles_init(&vehicles);vehicle_accum=0;vehicle_retry_tick=0;vehicle_row_warned=vehicle_drawn_rows=0;vehicle_player_clear();   /* P-B3: a new game or a map reset has no vehicles; they are created from the campaign state */
     actor_death_reset(0);   /* M4: a new game or a map reset has no bodies; gameplay_init zeroed the tick the animators count from */
     campaign_armed=0;weapon.melee_ticks=0;air_time=0;
     player_death_reset();   /* M4: a new game or a map reset: no revert clock, no dead camera */
