@@ -28,15 +28,16 @@ enum {
     GUI_ROW_STEP, GUI_ROW_SPEED, GUI_ROW_STICKS, GUI_ROW_BACKDROP, GUI_ROW_LIGHTS, GUI_ROW_KEY, GUI_ROW_FLOOR, GUI_ROW_BUMP, GUI_ROW_DETAIL, GUI_ROW_COLOUR,
     GUI_ROW_MUSIC, GUI_ROW_CAMERA, GUI_ROW_HELP,
     GUI_ROW_MODELS, GUI_ROW_GLOW,
-    GUI_ROW_HALO_FIRST, GUI_ROW_HALO_LAST = GUI_ROW_HALO_FIRST + 152, GUI_ROWS   /* the glow sliders (Cortana's, the sword's, the chip's), one row each (gallery_halo_sliders) */
+    GUI_ROW_HALO_FIRST, GUI_ROW_HALO_LAST = GUI_ROW_HALO_FIRST + 165, GUI_ROWS   /* the glow sliders (Cortana's, the sword's, the chip's), one row each (gallery_halo_sliders) */
 };
 enum { GUI_TAB_PLAY, GUI_TAB_VIEW, GUI_TAB_LIGHT, GUI_TAB_HALO, GUI_TAB_HALO_XYZ, GUI_TAB_INNER, GUI_TAB_HEAD, GUI_TAB_HEAD_XYZ, GUI_TAB_HIPS, GUI_TAB_HIPS_XYZ,
        GUI_TAB_HAND, GUI_TAB_HAND_XYZ, GUI_TAB_SHADE, GUI_TAB_BONE1, GUI_TAB_BONE2, GUI_TAB_BONE3, GUI_TAB_FACE, GUI_TAB_SWORD, GUI_TAB_TIP, GUI_TAB_TINT, GUI_TAB_ROT, GUI_TAB_TPOS, GUI_TAB_OSC, GUI_TAB_BRIDGE, GUI_TAB_PULSE, GUI_TAB_HOLO, GUI_TAB_READ, GUI_TAB_LAMPS, GUI_TAB_CARHD, GUI_TAB_CARHD2, GUI_TAB_CARHD3, GUI_TAB_CARTL, GUI_TAB_CARTL2, GUI_TAB_CARTL3, GUI_TAB_JETS,
        GUI_TAB_JG_GLOW, GUI_TAB_JG_SHAPE, GUI_TAB_JG_LOOK,   /* the JET GLOW knobs in three tabs (each 4 to 5 sliders) */
+       GUI_TAB_CH_LIGHT, GUI_TAB_CH_L0, GUI_TAB_CH_ARM, GUI_TAB_CH_FX,   /* the CHIEF tuning room (docs/plans/CHIEF_TUNING_ROOM.md): the Chief's light, light 0's colour, armour and visor, reflection and wear */
        GUI_TAB_CHIP, GUI_TAB_CHIP_XYZ, GUI_TAB_MODEL,
        GUI_TAB_MORE, GUI_TABS };
 static const char *const gallery_ui_tab_names[GUI_TABS] = { "PLAY", "VIEW", "LIGHT", "HALO", "XYZ", "INNER", "HEAD", "HXYZ", "HIPS", "PXYZ", "HAND", "HAXYZ",
-                                                            "SHADE", "BONE1", "BONE2", "BONE3", "FACE", "SWORD", "TIP", "TINT", "ROT", "TPOS", "OSC", "BRIDGE", "PULSE", "HOLO", "READ", "LAMPS", "HEADLT", "HDCOL", "HDFADE", "TAILLT", "TLCOL", "TLSHP", "JETS", "JGLOW", "JGSHAP", "JGLOOK", "CHIP", "CXYZ", "MODEL", "MORE" };   /* short; a strip wider than the panel scrolls (level.c gallery_hud_draw) */
+                                                            "SHADE", "BONE1", "BONE2", "BONE3", "FACE", "SWORD", "TIP", "TINT", "ROT", "TPOS", "OSC", "BRIDGE", "PULSE", "HOLO", "READ", "LAMPS", "HEADLT", "HDCOL", "HDFADE", "TAILLT", "TLCOL", "TLSHP", "JETS", "JGLOW", "JGSHAP", "JGLOOK", "CHLIT", "CHL0", "CHARM", "CHFX", "CHIP", "CXYZ", "MODEL", "MORE" };   /* short; a strip wider than the panel scrolls (level.c gallery_hud_draw) */
 #define GUI_DROPDOWN_ROWS 6   /* list rows shown at once; beyond them the list scrolls under a fade ramp */
 
 /* ---- LIGHTS (user 2026-10-22: "a couple lights so the models with bump maps receive the light when turning them, not the camera") ----
@@ -127,14 +128,19 @@ enum { GH_BRIGHT, GH_SIZE, GH_FEATHER, GH_DEPTH, GH_HUE, GH_X, GH_Y, GH_Z, GH_TO
        GH_JG_ON, GH_JG_OPAC, GH_JG_CORE, GH_JG_SIZE, GH_JG_LEN,   /* JG GLOW tab */
        GH_JG_SOFTNESS, GH_JG_TR, GH_JG_TG, GH_JG_TB,   /* JG SHAPE tab */
        GH_JG_KEYG, GH_JG_KEYGAMMA, GH_JG_STREAK, GH_JG_SPEED,   /* JG LOOK tab (the 13 knobs: GH_JG_ON + JET_GLOW_KNOBS is the next slot) */
+       /* CHIEF tuning room (CHIEF_TUNING_ROOM.md; level.c chief_knob): the Chief's object light and colour, read in the game while the tuners are live (DEBUG INFO) and in the viewer. The defaults are today's values. */
+       GH_CH_ROOM, GH_CH_GAIN, GH_CH_AMB, GH_CH_L1,   /* CHLIT tab: a room's light sample (viewer only), OBJ LIGHT GAIN, ambient x, light 1 x */
+       GH_CH_L0R, GH_CH_L0G, GH_CH_L0B,   /* CHL0 tab: light 0's colour x */
+       GH_CH_TR, GH_CH_TG, GH_CH_TB, GH_CH_VISOR,   /* CHARM tab: the armour parts' vertex colour x, the visor's x */
+       GH_CH_REFL, GH_CH_WEAR,   /* CHFX tab: the armour reflection pass x, the ARMOUR DETAIL layer on / off */
        GH_CHIP,GH_CHIP_X = GH_CHIP + GH_X, GH_CHIP_END = GH_CHIP + GALLERY_HALO_BLOCK,   /* the chip's halo block (GH_BRIGHT .. GH_TOP, as the chest's) */
        GALLERY_HALO_SLIDERS = GH_CHIP_END };
 /* HALO, XYZ, INNER, HEAD, HXYZ, HIPS, PXYZ, HAND, HAXYZ, SHADE, BONE1, BONE2, BONE3, FACE, SWORD, TIP, TINT, ROT, TPOS, OSC, BRIDGE, PULSE, CHIP, CXYZ: their
  * first slider (each runs to the next) */
-static const uint8_t gallery_halo_tab_first[38] = { GH_BRIGHT, GH_X, GH_LX, GH_HEAD, GH_H_X, GH_HIPS, GH_HIPS_X, GH_HAND, GH_HAND_X, GH_SH_INT, GH_SH_B0,
+static const uint8_t gallery_halo_tab_first[42] = { GH_BRIGHT, GH_X, GH_LX, GH_HEAD, GH_H_X, GH_HIPS, GH_HIPS_X, GH_HAND, GH_HAND_X, GH_SH_INT, GH_SH_B0,
                                                     GH_SH_B0 + 4, GH_SH_B0 + 8, GH_FACE, GH_S_SIZE, GH_T_SIZE, GH_C_FADE, GH_R_ROLL, GH_P_X, GH_O_SPEED, GH_B_DECK,
                                                     GH_B_SPEED, GH_HL_BASE, GH_HL_READ, GH_LP_FLARE_SIZE, GH_VH_ON, GH_VH_FEATHER, GH_VH_FAR, GH_VT_ON, GH_VT_R, GH_VT_RIM, GH_PJ_SOFT,
-                                                    GH_JG_ON, GH_JG_SOFTNESS, GH_JG_KEYG, GH_CHIP, GH_CHIP_X, GALLERY_HALO_SLIDERS };
+                                                    GH_JG_ON, GH_JG_SOFTNESS, GH_JG_KEYG, GH_CH_ROOM, GH_CH_L0R, GH_CH_TR, GH_CH_REFL, GH_CHIP, GH_CHIP_X, GALLERY_HALO_SLIDERS };
 /* SHADE's bone groups, in slider order (level.c cortana_shade_group maps her 41 nodes onto them) */
 /* SHADE's distance fade (her ask 2026-10-27: 'only shows up when she's up close', and it costs nothing beyond): full within NEAR of the camera, 0 from
  * FAR on (smoothstep between, camera to her chest core); at 0 the per-vertex work and the SOLID pass are skipped. wu. */
@@ -301,6 +307,20 @@ static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
     { "KEY GAMMA", 1.0f, 0.05f, 0.5f, 3.0f, GS_NUMBER },   /* above 1 crushes the mids dark, below 1 lifts them */
     { "STREAK", 0.0f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* faint vertical streak across the plume (0 = off) */
     { "SHIMMER", 1.0f, 0.1f, 0.0f, 4.0f, GS_NUMBER },   /* the shimmer clock, x (0 holds still) */
+    /* CHIEF (CHIEF_TUNING_ROOM.md): every default is today's value, so the tab changes nothing until a knob moves. */
+    { "ROOM", 0.0f, 1.0f, 0.0f, 4.0f, GS_NUMBER },   /* the light the viewer's Chief takes: 0 the viewer's own, 1 x20 bridge, 2 a30 bridge, 3 a10 cryo, 4 x30 lifepod (the grid sample there; the game uses the room it is in) */
+    { "OBJ LIGHT GAIN", 1.6f, 0.05f, 1.0f, 2.5f, GS_NUMBER },   /* level.c OBJ_LIGHT_GAIN, the Chief only */
+    { "AMBIENT X", 1.0f, 0.05f, 0.5f, 2.0f, GS_NUMBER },   /* the ambient term, x */
+    { "LIGHT 1 X", 1.0f, 0.05f, 0.5f, 2.0f, GS_NUMBER },   /* distant light 1, x */
+    { "LIGHT 0 R", 1.0f, 0.05f, 0.5f, 1.5f, GS_NUMBER },   /* distant light 0's colour, red x */
+    { "LIGHT 0 G", 1.0f, 0.05f, 0.5f, 1.5f, GS_NUMBER },
+    { "LIGHT 0 B", 1.0f, 0.05f, 0.5f, 1.5f, GS_NUMBER },
+    { "TINT R", 1.0f, 0.02f, 0.7f, 1.3f, GS_NUMBER },   /* the armour parts' colour, red x (a part, not a region: the plates and the undersuit share one map) */
+    { "TINT G", 1.0f, 0.02f, 0.7f, 1.3f, GS_NUMBER },
+    { "TINT B", 1.0f, 0.02f, 0.7f, 1.3f, GS_NUMBER },
+    { "VISOR X", 1.0f, 0.05f, 0.5f, 1.5f, GS_NUMBER },   /* the visor part's colour, x */
+    { "REFLECTION X", 1.0f, 0.05f, 0.0f, 1.5f, GS_NUMBER },   /* the armour reflection's strength, x (the part baked into the colour map stays) */
+    { "WEAR", 1.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },   /* the ARMOUR DETAIL layer: ON / OFF */
     /* CHIP (her ask 2026-10-28): the Cortana data chip (scenery\cortana_chip\cortana_chip) gets the same disc as her chest halo, centred on the chip's own
      * bounds (chip_halo_draw, level.c). Viewer defaults are a starting guess for her to tune; the GAME draws it only when CHIP_HALO_IN_GAME is set (off). */
     { "BRIGHT", 0.40f, 0.05f, 0.0f, 2.0f, GS_NUMBER },   /* the disc's centre level */
@@ -314,7 +334,7 @@ static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
     { "DRAW", 0.0f, 1.0f, 0.0f, 1.0f, GS_ON_OFF },   /* 0 DEPTH TEST (the default), 1 ON TOP */
 };
 _Static_assert(GUI_ROW_HALO_LAST - GUI_ROW_HALO_FIRST + 1 == GALLERY_HALO_SLIDERS, "one row a slider");
-_Static_assert(GH_CHIP - GH_JG_ON == JET_GLOW_KNOBS, "the JET GLOW rows are the knobs jet_glow_from_knobs reads");
+_Static_assert(GH_CH_ROOM - GH_JG_ON == JET_GLOW_KNOBS, "the JET GLOW rows are the knobs jet_glow_from_knobs reads");
 static inline void gallery_halo_defaults(float v[GALLERY_HALO_SLIDERS]) {
     for (int i = 0; i < GALLERY_HALO_SLIDERS; i++) v[i] = gallery_halo_sliders[i].def;
 }
@@ -343,7 +363,8 @@ static inline float gallery_halo_step(int id, float v, int dir) {
  *   "R r0 y0 p0 | TP 0.000 0.000 0.000 | O sp0.80 a0.90 pu6 d16 dp1.00"
  *   "B deck1.00 e2.30 h150 t1.00 ce1 | P sp1.20 a0.35 fl0.00 ph0.35"
  *   "CP b0.40 s0.040 f0.60 d0.000 h230 top0 | XYZ 0.000 0.000 0.000"   (the chip's, line 9)   -> the length snprintf reports. */
-#define GALLERY_HALO_LINES 18
+#define GALLERY_HALO_LINES 19
+#define GALLERY_LINE_CHIEF 18   /* the CHIEF tabs' line: every knob */
 #define GALLERY_LINE_JETS 14   /* the jets facing fade */
 #define GALLERY_LINE_JG_GLOW 15   /* JET GLOW's GLOW tab: on, opacity, core, size, length */
 #define GALLERY_LINE_JG_SHAPE 16  /* its SHAPE tab: softness, tint */
@@ -400,6 +421,9 @@ static inline int gallery_halo_readout(const float v[GALLERY_HALO_SLIDERS], int 
     if (line == GALLERY_LINE_HOLO)
         return snprintf(out, cap, "HL base%d band%d lv%.2f sp%.2f | read%d lv%.2f sp%.2f | glow%.2f", v[GH_HL_BASE] > 0.5f, v[GH_HL_BAND] > 0.5f, (double)v[GH_HL_BAND_LV], (double)v[GH_HL_BAND_SP],
                         v[GH_HL_READ] > 0.5f, (double)v[GH_HL_READ_LV], (double)v[GH_HL_READ_SP], (double)v[GH_HL_GLOW]);
+    if (line == GALLERY_LINE_CHIEF)
+        return snprintf(out, cap, "CH room%.0f g%.2f a%.2f l1 %.2f | l0 %.2f,%.2f,%.2f | tint %.2f,%.2f,%.2f vis%.2f | refl%.2f wear%d", (double)v[GH_CH_ROOM], (double)v[GH_CH_GAIN], (double)v[GH_CH_AMB], (double)v[GH_CH_L1],
+                        (double)v[GH_CH_L0R], (double)v[GH_CH_L0G], (double)v[GH_CH_L0B], (double)v[GH_CH_TR], (double)v[GH_CH_TG], (double)v[GH_CH_TB], (double)v[GH_CH_VISOR], (double)v[GH_CH_REFL], v[GH_CH_WEAR] > 0.5f);
     if (line == GALLERY_LINE_CHIP) {   /* the chip's halo: the chest's fields, its XYZ from the chip's bounds centre */
         const float *h = v + GH_CHIP;
         return snprintf(out, cap, "CP b%.2f s%.3f f%.2f d%.3f h%.0f top%d | XYZ %.3f %.3f %.3f", (double)h[GH_BRIGHT], (double)h[GH_SIZE], (double)h[GH_FEATHER],
@@ -537,6 +561,7 @@ typedef struct {
     int has_lamps;                  /* the LAMPS tab (the game's lamp glow multipliers): level.c sets it with the tuning UI */
     int has_holo;                   /* a holo display is on show (its shader names a holo control / panel): the HOLO tab shows */
     int has_chip;                   /* the Cortana data chip is on show (scenery\cortana_chip\cortana_chip): the CHIP and CXYZ tabs show */
+    int has_chief;                  /* the Chief is on show (the campaign Chief or his gallery entry): the CHLIT, CHL0, CHARM and CHFX tabs show */
 } gallery_ui_t;
 
 typedef enum { GUI_NONE, GUI_PICK_ANIM, GUI_TOGGLE_PLAY, GUI_RESET, GUI_STEP, GUI_SPEED, GUI_STICKS, GUI_BACKDROP, GUI_LIGHTS, GUI_KEY, GUI_KEY_ELEV, GUI_KEY_GRAB, GUI_FLOOR, GUI_BUMP, GUI_DETAIL, GUI_COLOUR, GUI_MUSIC, GUI_CAMERA, GUI_MODELS, GUI_GLOW, GUI_HALO } gallery_ui_act_t;
@@ -562,7 +587,7 @@ static inline int gallery_ui_rows(const gallery_ui_t *u, int tracks, int out[GUI
         case GUI_TAB_LIGHT: out[n++] = GUI_ROW_LIGHTS; out[n++] = GUI_ROW_KEY; out[n++] = GUI_ROW_GLOW; break;
         case GUI_TAB_HALO: case GUI_TAB_HALO_XYZ: case GUI_TAB_INNER: case GUI_TAB_HEAD: case GUI_TAB_HEAD_XYZ: case GUI_TAB_HIPS: case GUI_TAB_HIPS_XYZ:
         case GUI_TAB_HAND: case GUI_TAB_HAND_XYZ: case GUI_TAB_SHADE: case GUI_TAB_BONE1: case GUI_TAB_BONE2: case GUI_TAB_BONE3: case GUI_TAB_FACE: case GUI_TAB_SWORD: case GUI_TAB_TIP:
-        case GUI_TAB_TINT: case GUI_TAB_ROT: case GUI_TAB_TPOS: case GUI_TAB_OSC: case GUI_TAB_BRIDGE: case GUI_TAB_PULSE: case GUI_TAB_HOLO: case GUI_TAB_READ: case GUI_TAB_LAMPS: case GUI_TAB_CARHD: case GUI_TAB_CARHD2: case GUI_TAB_CARHD3: case GUI_TAB_CARTL: case GUI_TAB_CARTL2: case GUI_TAB_CARTL3: case GUI_TAB_JETS: case GUI_TAB_JG_GLOW: case GUI_TAB_JG_SHAPE: case GUI_TAB_JG_LOOK: case GUI_TAB_CHIP: case GUI_TAB_CHIP_XYZ: {
+        case GUI_TAB_TINT: case GUI_TAB_ROT: case GUI_TAB_TPOS: case GUI_TAB_OSC: case GUI_TAB_BRIDGE: case GUI_TAB_PULSE: case GUI_TAB_HOLO: case GUI_TAB_READ: case GUI_TAB_LAMPS: case GUI_TAB_CARHD: case GUI_TAB_CARHD2: case GUI_TAB_CARHD3: case GUI_TAB_CARTL: case GUI_TAB_CARTL2: case GUI_TAB_CARTL3: case GUI_TAB_JETS: case GUI_TAB_JG_GLOW: case GUI_TAB_JG_SHAPE: case GUI_TAB_JG_LOOK: case GUI_TAB_CH_LIGHT: case GUI_TAB_CH_L0: case GUI_TAB_CH_ARM: case GUI_TAB_CH_FX: case GUI_TAB_CHIP: case GUI_TAB_CHIP_XYZ: {
             const int k = u->tab - GUI_TAB_HALO, end = gallery_halo_tab_first[k + 1];
             for (int i = gallery_halo_tab_first[k]; i < end; i++) out[n++] = GUI_ROW_HALO_FIRST + i;
             break;
@@ -591,6 +616,7 @@ static inline int gallery_ui_tabs(const gallery_ui_t *u, int out[GUI_TABS]) {
         if (t == GUI_TAB_LAMPS && !u->has_lamps) continue;
         if (t >= GUI_TAB_CARHD && t <= GUI_TAB_CARTL3 && !u->has_car_lights) continue;
         if ((t == GUI_TAB_JETS || t == GUI_TAB_JG_GLOW || t == GUI_TAB_JG_SHAPE || t == GUI_TAB_JG_LOOK) && !u->has_jets) continue;   /* a holo display's passes; the JET GLOW tabs go with them */
+        if (t >= GUI_TAB_CH_LIGHT && t <= GUI_TAB_CH_FX && !u->has_chief) continue;   /* the CHIEF tuning room: only while the Chief is on show */
         if ((t == GUI_TAB_CHIP || t == GUI_TAB_CHIP_XYZ) && !u->has_chip) continue;   /* the chip's halo only while the chip is on show */
         if (t >= GUI_TAB_HALO && t <= GUI_TAB_FACE && !u->has_cortana) continue;   /* Cortana's sliders only while she is on show */
         if (t >= GUI_TAB_SWORD && t <= GUI_TAB_OSC && !u->has_sword) continue;   /* the sword's only while one is on show (held or as the entry) */

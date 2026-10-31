@@ -119,7 +119,7 @@ class ObjectDetailRuntimeTests(unittest.TestCase):
         self.assertIn("model_detail_count = 0;", models)
         self.assertRegex(models, r"!translucent && m->detail && verts_left > 6 && !pose_skip && fade >= 1\.0f")
         # posed: only the Chief (ARMOUR DETAIL on), with a copy of the opaque pass's skin
-        self.assertIn("(m->chief ? armour_detail : detail_far > 0.0f) && (!posed || (m->chief && model_detail_skin_used < MODEL_DETAIL_SKIN_SLOTS))", models)
+        self.assertIn("(m->chief ? armour_detail && chief_knob(GH_CH_WEAR) > 0.5f : detail_far > 0.0f) && (!posed || (m->chief && model_detail_skin_used < MODEL_DETAIL_SKIN_SLOTS))", models)
         # the Chief reaches his layers' grey-mip distance (OpenCE has no distance cut), the rest DETAIL DISTANCE
         self.assertIn("if (m->chief ? d <= 0.0f || d * d < model_detail_reach_sq(m) : d < detail_far) {", models)
         self.assertIn("memcpy(model_detail_skin[model_detail_skin_used], skin,", models)

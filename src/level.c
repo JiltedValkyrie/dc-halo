@@ -9029,6 +9029,42 @@ static int gallery_halo_set;   /* the viewer set gallery_halo's defaults once (O
 static int tuners_live(void) { return gallery_on || (show_stats > 0 && gallery_halo_set); }
 static float holo_knob(int i) { return tuners_live() ? gallery_halo[i] : gallery_halo_sliders[i].def; }
 static float lamp_knob(int i) { return tuners_live() ? gallery_halo[i] : gallery_halo_sliders[i].def; }   /* LAMPS: x the lens flares, vehicle light halos, placement halos */
+/* CHIEF tuning room (docs/plans/CHIEF_TUNING_ROOM.md, her-only test image; FEATURE_GAPS F70). The CHLIT / CHL0 / CHARM / CHFX tabs (gallery_ui.h GH_CH_*) read for the Chief only, through tuners_live: the viewer, or the game with
+ * DEBUG INFO on after a visit to the ONI DATABASE; a release (DEBUG INFO off) reads the slider defaults, which are today's values (OBJ LIGHT GAIN 1.6 = OBJ_LIGHT_GAIN, the rest 1), so it is unchanged. */
+static float chief_knob(int i) { return tuners_live() ? gallery_halo[i] : gallery_halo_sliders[i].def; }
+static float chief_refl_scale(const model_t *m) { return m->chief && tuners_live() ? chief_knob(GH_CH_REFL) : 1.0f; }   /* CHFX: REFLECTION X, the armour reflection's strength (the 0.5 baked into the colour map stays) */
+/* ROOM (the viewer's Chief): the light a scene's Chief takes, from the shipped grids (tools/assets/chief_room_lights.py prints these rows: grid_object at the scene's cutscene flag, five points of a 0.5 wu sphere
+ * 0.55 wu over his feet; a30 bridge has no floor under him, so it is the BSP's default lighting). The game ignores it: there the Chief takes the room he is in (placement_lighting). */
+#define CHIEF_ROOMS 4
+static const objlight_lighting_t chief_rooms[CHIEF_ROOMS] = {
+    /* x20 BRIDGE: the x20 handover, the Chief at the bridge (flag at 0.3 -0.1 0.0) */
+    { { 0.320f, 0.337f, 0.241f }, { 0.725f, 0.768f, 0.527f }, { 0.584f, -0.126f, -0.802f }, { 0.297f, 0.297f, 0.296f }, { 0.000f, 0.000f, 1.000f }, { 0.951f, 0.968f, 0.977f, 0.956f }, { 0.584f, -0.126f, -0.802f }, { 0.0f, 0.0f, 0.0f } },
+    /* a30 BRIDGE: cutscene_bridge: object_teleport chief chief_push_base (the grid has no floor there: the BSP's default lighting) (flag at -178.1 20.3 34.5) */
+    { { 0.200f, 0.200f, 0.200f }, { 1.000f, 1.000f, 1.000f }, { -0.577f, -0.577f, -0.577f }, { 0.400f, 0.400f, 0.500f }, { 0.000f, 0.000f, 1.000f }, { 0.500f, 1.000f, 1.000f, 1.000f }, { -0.577f, -0.577f, -0.577f }, { 0.0f, 0.0f, 0.0f } },
+    /* a10 CRYO: the x10 cryo bay, the player's base (flag at -47.7 -3.5 1.5) */
+    { { 0.162f, 0.177f, 0.183f }, { 0.330f, 0.367f, 0.382f }, { 0.106f, -0.354f, -0.929f }, { 0.147f, 0.147f, 0.147f }, { -0.035f, 0.111f, 0.993f }, { 0.786f, 0.908f, 0.957f, 0.963f }, { 0.106f, -0.354f, -0.929f }, { 0.0f, 0.0f, 0.0f } },
+    /* x30 LIFEPOD: the x30 lifepod dock (flag at -42.3 -51.7 2.0) */
+    { { 0.360f, 0.380f, 0.366f }, { 0.824f, 0.876f, 0.841f }, { 0.084f, -0.176f, -0.981f }, { 0.372f, 0.377f, 0.371f }, { 0.000f, 0.000f, 1.000f }, { 0.991f, 0.994f, 0.995f, 0.994f }, { 0.084f, -0.176f, -0.981f }, { 0.0f, 0.0f, 0.0f } },
+};
+static const char *const chief_room_labels[CHIEF_ROOMS + 1] = { "< VIEWER >", "< x20 BRIDGE >", "< a30 BRIDGE >", "< a10 CRYO >", "< x30 LIFEPOD >" };
+static const objlight_lighting_t *chief_room_lighting(const model_t *m) {
+    if (!gallery_on || !m->chief) return NULL;
+    const int r = (int)(chief_knob(GH_CH_ROOM) + 0.5f);
+    return r >= 1 && r <= CHIEF_ROOMS ? &chief_rooms[r - 1] : NULL;
+}
+/* CHARM: the colour gain of the Chief's opaque part being drawn (draw_regions sets it, draw_part applies it to the lit colour): the armour parts (the soso with the FULL reflection record) take TINT R / G / B, the visor
+ * part VISOR X. A part, not a region: the plates and the undersuit share one map and one part. */
+static float chief_part_gain[3];
+static int chief_part_on;
+static void chief_part_set(const model_t *m, unsigned shader, int translucent) {
+    chief_part_on = 0;
+    if (!m->chief || translucent || !m->env || !tuners_live()) return;
+    const unsigned lv = m->env[shader].min_level;
+    if (lv == ENV_LEVEL_FULL) { chief_part_gain[0] = chief_knob(GH_CH_TR); chief_part_gain[1] = chief_knob(GH_CH_TG); chief_part_gain[2] = chief_knob(GH_CH_TB); }
+    else if (lv == ENV_LEVEL_VISOR) chief_part_gain[0] = chief_part_gain[1] = chief_part_gain[2] = chief_knob(GH_CH_VISOR);
+    else return;
+    chief_part_on = chief_part_gain[0] != 1.0f || chief_part_gain[1] != 1.0f || chief_part_gain[2] != 1.0f;
+}
 /* HOLO FLIPBOOKS (her pick 2026-10-30 from tools/assets/holo_merge.py comparison_chart.png). OpenCE draws a holo display through a two stage combiner (readout x face alpha + face x band,
  * the shader `holo control`); the PVR cannot multiply two textures, so convert_bitmaps.py bakes the combiner (holo_merge.flip_frames: the band frozen at t = 0, the readout's 0.25 s cycle
  * in 8 frames, half size, square, VQ with mips) under the face atlas tag, data index HOLO_FLIP_DATA_INDEX + type x 8 + frame, and the game draws the display with the frame of the moment
@@ -9324,14 +9360,17 @@ static void build_ctx(const model_t *m, const placement_t *pl, const anim_mat_t 
         draw_ctx.flash_near = dx * dx + dy * dy + dz * dz <= reach * reach;
     }
     if (L) {
-        const float tx = -L->light1_dir[0], ty = -L->light1_dir[1], tz = -L->light1_dir[2], k = OBJ_LIGHT_GAIN * brightness;
+        const int tuned = m->chief && tuners_live();   /* the CHIEF tuning room's CHLIT / CHL0 knobs (defaults: today's values) */
+        const float tx = -L->light1_dir[0], ty = -L->light1_dir[1], tz = -L->light1_dir[2], k = (tuned ? chief_knob(GH_CH_GAIN) : OBJ_LIGHT_GAIN) * brightness;
+        const float ax = tuned ? chief_knob(GH_CH_AMB) : 1.0f, l1x = tuned ? chief_knob(GH_CH_L1) : 1.0f;
+        const float l0x[3] = { tuned ? chief_knob(GH_CH_L0R) : 1.0f, tuned ? chief_knob(GH_CH_L0G) : 1.0f, tuned ? chief_knob(GH_CH_L0B) : 1.0f };
         lm1 = shz_vec3_init(pl->r[0] * tx + pl->r[3] * ty + pl->r[6] * tz,
                             pl->r[1] * tx + pl->r[4] * ty + pl->r[7] * tz,
                             pl->r[2] * tx + pl->r[5] * ty + pl->r[8] * tz);
         for (int i = 0; i < 3; i++) {
-            draw_ctx.amb[i] = L->ambient[i] * k;
-            draw_ctx.c0[i] = L->light0_color[i] * k;
-            draw_ctx.c1[i] = L->light1_color[i] * k;
+            draw_ctx.amb[i] = L->ambient[i] * k * ax;
+            draw_ctx.c0[i] = L->light0_color[i] * k * l0x[i];
+            draw_ctx.c1[i] = L->light1_color[i] * k * l1x;
         }
     }
     const float k127 = 1.0f / 127.0f;
@@ -10637,6 +10676,16 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
             const int flashed = flash_models && flash.power > 0.0f && draw_kind != 2 && c->flash_near;
             mode = c->lit ? (flashed ? PV_LIT_FLASH : PV_LIT) : flashed ? PV_FLASH : PV_SHADE;
         }
+        float keep_amb[3], keep_c0[3], keep_c1[3];
+        if (chief_part_on) {   /* CHARM: this part's colour gain on the lit colours (the lit loop reads draw_ctx once on entry); the mono fixed sun takes the mean */
+            const float *g = chief_part_gain, mean = (g[0] + g[1] + g[2]) * (1.0f / 3.0f);
+            for (int i = 0; i < 3; i++) {
+                keep_amb[i] = draw_ctx.amb[i]; keep_c0[i] = draw_ctx.c0[i]; keep_c1[i] = draw_ctx.c1[i];
+                draw_ctx.amb[i] *= g[i]; draw_ctx.c0[i] *= g[i]; draw_ctx.c1[i] *= g[i];
+            }
+            fr *= g[0]; fg *= g[1]; fb *= g[2];
+            sh_base *= mean; sh_mul *= mean;
+        }
         if (c->skinned) {
             if (mode == PV_FLAT) {
                 if (c->jig_on) part_vertices(m, src, vertex_count, 1, PV_FLAT, fr, fg, fb, 0, 0, 1);   /* CHEST MOTION: the one variant that moves vertices */
@@ -10656,6 +10705,8 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
             else if (mode == PV_LIT) part_vertices(m, src, vertex_count, 0, PV_LIT, 0, 0, 0, 0, 0, 0);
             else part_vertices(m, src, vertex_count, 0, PV_LIT_FLASH, 0, 0, 0, 0, 0, 0);
         }
+        if (chief_part_on)
+            for (int i = 0; i < 3; i++) { draw_ctx.amb[i] = keep_amb[i]; draw_ctx.c0[i] = keep_c0[i]; draw_ctx.c1[i] = keep_c1[i]; }
         body_part_vertices(m, part, src, vertex_count);
         if (dyn_obj.count && mode != PV_FLAT) dyn_part_vertices(m, src, vertex_count);   /* OBJECT LIGHTING value 2: the object's dynamic lights */
         if (draw_cc && mode != PV_FLAT) cc_part_vertices(src, vertex_count, draw_cc);   /* step 1: the change colour over the lit colour */
@@ -11219,11 +11270,13 @@ static float object_sphere(const model_t *m, const placement_t *pl, float c[3]) 
 static void env_light_update_own(const model_t *m, const placement_t *pl, const objlight_lighting_t *L) {
     if (L) {   /* the placement's tracked lighting (placement_lighting): the same sample, smoothed as OpenCE smooths it */
         memcpy(draw_env_light, L->reflection_tint, sizeof(draw_env_light));
+        draw_env_light[0] *= chief_refl_scale(m);
         return;
     }
     float c[3];
     float r = object_sphere(m, pl, c);
     objlight_reflection_tint(&light_grid, c, r, draw_env_light);
+    draw_env_light[0] *= chief_refl_scale(m);
 }
 static void env_light_update(const model_t *m, const placement_t *pl, const objlight_lighting_t *L) {
     env_light_update_own(m, pl, L);
@@ -11231,7 +11284,7 @@ static void env_light_update(const model_t *m, const placement_t *pl, const objl
     const cinematic_frame_t *fr = cinematic_frame();
     const float *t = fr ? fr->model_tint : NULL;
     env_light_from_tint = 0;
-    if (t && (t[0] > 0.0f || t[1] > 0.0f || t[2] > 0.0f || t[3] > 0.0f)) { memcpy(draw_env_light, t, sizeof(draw_env_light)); env_light_from_tint = 1; }   /* alpha, red, green, blue as draw_env_light */
+    if (t && (t[0] > 0.0f || t[1] > 0.0f || t[2] > 0.0f || t[3] > 0.0f)) { memcpy(draw_env_light, t, sizeof(draw_env_light)); env_light_from_tint = 1; draw_env_light[0] *= chief_refl_scale(m); }   /* alpha, red, green, blue as draw_env_light */
 }
 
 /* The object's lighting this frame (render_objects.c object_render_state_refresh, OpenCE trace in objlight.h): the five point sample at its
@@ -11261,6 +11314,7 @@ static unsigned model_light_flags(const model_t *m) {
     return 0;
 }
 static const objlight_lighting_t *placement_lighting(uint32_t index, const model_t *m, const placement_t *pl) {
+    { const objlight_lighting_t *room = chief_room_lighting(m); if (room) return room; }   /* the CHIEF tuning room's ROOM (the viewer only) */
     if (!light_grid.layer_count || !placement_light || index >= placement_capacity)
         return NULL;
     placement_light_t *L = &placement_light[index];
@@ -11607,13 +11661,41 @@ static void dyn_object_prepare(const model_t *m, const placement_t *pl, uint32_t
     const float *ve = view_mat.elem;   /* column major: element 3 k + j is world axis k's j-th view coordinate, translation at 9..11 */
     for (int k = 0; k < n; k++) {
         dynlight_draw_light_t *d = &dyn_obj.l[dyn_obj.count++];
-        dynlight_draw_world(&dyn_set, &dyn_frame.l[idx[k]], OBJ_LIGHT_GAIN * brightness, d);
+        dynlight_draw_world(&dyn_set, &dyn_frame.l[idx[k]], (m->chief && tuners_live() ? chief_knob(GH_CH_GAIN) : OBJ_LIGHT_GAIN) * brightness, d);
         const float p[3] = { d->pos[0], d->pos[1], d->pos[2] }, f[3] = { d->fwd[0], d->fwd[1], d->fwd[2] };
         for (int j = 0; j < 3; j++) {
             d->pos[j] = ve[j] * p[0] + ve[3 + j] * p[1] + ve[6 + j] * p[2] + ve[9 + j];
             d->fwd[j] = ve[j] * f[0] + ve[3 + j] * f[1] + ve[6 + j] * f[2];
         }
         d->gel = NULL;   /* the model lights have no gel (rasterizer_xbox.c :1092-1150) */
+    }
+}
+
+/* CHIEF LIGHT (the tuning room's readout; also for the F70 trace of the cryo / x30 / a30 scenes): once every 2 seconds with DEBUG INFO on, the Chief's lighting this frame: the grid sample (or the BSP's default
+ * lighting when the down ray found no floor, or the fixed sun), the gain, the OBJECT LIGHTING mode, and every dynamic point light that reached him (view space position, the colour after the gain, radius, cone). In
+ * mode 1 (the default ROOM LIGHT) the placed lights are not run as point lights, only folded into the ambient (lamp_glow_object): the row says so. */
+static void chief_light_log(const model_t *m, const placement_t *pl, const objlight_lighting_t *L) {
+    static uint64_t last_ms;
+    const uint64_t now = timer_ms_gettime64();
+    if (now - last_ms < 2000) return;
+    last_ms = now;
+    float c[3];
+    const float r = object_sphere(m, pl, c);
+    objlight_lighting_t def;
+    objlight_default(&light_grid, &def);
+    const int flat = L && fabsf(L->ambient[0] - def.ambient[0]) < 1e-3f && fabsf(L->light0_color[0] - def.light0_color[0]) < 1e-3f && fabsf(L->light1_color[0] - def.light1_color[0]) < 1e-3f;
+    printf("CHIEF LIGHT: at %.2f %.2f %.2f r %.2f | %s | gain %.2f | mode %d (%s) frame lights %d lamps %u | tuners %d\n", (double)c[0], (double)c[1], (double)c[2], (double)r,
+           !L ? "no light (the fixed sun)" : flat ? "DEFAULT lighting (no floor under him, or no grid)" : "grid sample", (double)(m->chief && tuners_live() ? chief_knob(GH_CH_GAIN) : OBJ_LIGHT_GAIN), object_lighting_mode,
+           object_lighting_mode >= VIDEO_LIGHTING_LIGHTS ? "point lights live" : "point lights OFF: lamps folded into the ambient", dyn_frame.count, (unsigned)lamp_bake.light_count, tuners_live());
+    if (L)
+        printf("CHIEF LIGHT: amb %.2f %.2f %.2f | l0 %.2f %.2f %.2f dir %.2f %.2f %.2f | l1 %.2f %.2f %.2f dir %.2f %.2f %.2f | tint %.2f %.2f %.2f %.2f\n", (double)L->ambient[0], (double)L->ambient[1], (double)L->ambient[2],
+               (double)L->light0_color[0], (double)L->light0_color[1], (double)L->light0_color[2], (double)L->light0_dir[0], (double)L->light0_dir[1], (double)L->light0_dir[2],
+               (double)L->light1_color[0], (double)L->light1_color[1], (double)L->light1_color[2], (double)L->light1_dir[0], (double)L->light1_dir[1], (double)L->light1_dir[2],
+               (double)L->reflection_tint[0], (double)L->reflection_tint[1], (double)L->reflection_tint[2], (double)L->reflection_tint[3]);
+    for (int i = 0; i < dyn_obj.count; i++) {
+        const dynlight_draw_light_t *d = &dyn_obj.l[i];
+        printf("CHIEF LIGHT: point %d view %.2f %.2f %.2f rgb %.2f %.2f %.2f radius %.2f cone %.2f %.2f\n", i, (double)d->pos[0], (double)d->pos[1], (double)d->pos[2], (double)d->colour[0], (double)d->colour[1],
+               (double)d->colour[2], (double)shz_sqrtf(d->r2), (double)d->fscale, (double)d->foffset);
     }
 }
 
@@ -12323,7 +12405,9 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
              * OpenCE's ZBIAS. Device-driven extra layers (the texanim loop below) keep the rung; reset after them. */
             part_z_scale = translucent && draw_fade <= 0.0f && !glass && !sh4 && !m->character && !m->cortana && (m->detail || m->has_env || screen) &&
                            (kind == 1 || kind == 2 || kind == KIND_MULTIPLY) ? MODEL_DECAL_Z_BIAS : 1.0f;
+            chief_part_set(m, (unsigned)shader, translucent);   /* CHARM */
             draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL);
+            chief_part_on = 0;
             if (ta_layers_on && m->ta_layer && translucent && (texanim_device_driven(&m->ta_hdr) || draw_holo_screen))   /* CE PULSE: a device-driven model's extra layers (the bridge decks), each its own added pass */
                 for (unsigned li = 0; li < m->ta_layer_count; li++) {
                     if (holo_flip_active) break;   /* HOLO FLIPBOOKS: the frame is the whole display, no added layer */
@@ -14646,6 +14730,7 @@ static void draw_models(int translucent) {
         build_ctx(m, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);
         if (cortana_fx) cortana_shade_prepare(m, sh4der_knobs(), 0);   /* after build_ctx: it reads her node rows; zero cost beyond 1.0 wu (the distance fade turns it off) */
         dyn_object_prepare(m, pl, placement_order[k].i);   /* its dynamic lights (OBJECT LIGHTING value 2), count 0 otherwise */
+        if (m->chief && show_stats > 0 && !translucent && !pl->seated) chief_light_log(m, pl, lightmap_lit ? light : NULL);   /* CHIEF LIGHT row (DEBUG INFO) */
         if (!translucent && shadow_fairy && fairy_count < FAIRY_CAPTURES && m->character && !pl->corpse && !pl->vehicle && shadow_caster(m, pl) && !pl->seated &&
             !(pl->actor >= 0 && pl->actor < GP_MAX_ACTORS && actor_vehicle[pl->actor]))
             fairy_capture(m, pl, placement_order[k].i, dist2);   /* FAIRY: the nearest characters' feet, the opaque pass order (nearest first) */
@@ -14761,7 +14846,7 @@ static void draw_models(int translucent) {
          * or the Chief posed with a free pose slot (the copy rebuilds the same draw_ctx). The Chief (ARMOUR DETAIL; OFF: none) reaches as
          * far as his layers' grey mips (OpenCE has no distance cut), everything else DETAIL DISTANCE. */
         if (!translucent && m->detail && verts_left > 6 && !pose_skip && fade >= 1.0f && model_detail_count < MODEL_DETAIL_MAX &&
-            (m->chief ? armour_detail : detail_far > 0.0f) && (!posed || (m->chief && model_detail_skin_used < MODEL_DETAIL_SKIN_SLOTS))) {
+            (m->chief ? armour_detail && chief_knob(GH_CH_WEAR) > 0.5f : detail_far > 0.0f) && (!posed || (m->chief && model_detail_skin_used < MODEL_DETAIL_SKIN_SLOTS))) {
             float rad = m->radius * pl->scale, d = shz_sqrtf(dist2) - rad;
             if (m->chief ? d <= 0.0f || d * d < model_detail_reach_sq(m) : d < detail_far) {
                 model_detail_queue_t *q = &model_detail_queue[model_detail_count++];
@@ -33674,6 +33759,7 @@ static void gallery_model_pass(int translucent) {
     for (unsigned i = 0; i < m->markers && !gallery_ui.has_car_lights; i++)
         gallery_ui.has_car_lights = !strncasecmp((const char *)(m->data + m->off[3] + i * 68), "headlights", 32) || !strncasecmp((const char *)(m->data + m->off[3] + i * 68), "taillights", 32);
     gallery_ui.has_chip = m->chip;   /* the CHIP and CXYZ tabs (the chip's halo, chip_halo_draw) */
+    gallery_ui.has_chief = m->chief;   /* the CHLIT, CHL0, CHARM and CHFX tabs (the CHIEF tuning room) */
     gallery_ui.has_sword = m->sh4der_mask || (gallery_held >= 0 && models[gallery_held].sh4der_mask);   /* the SWORD, TIP and TINT tabs: a sword held or on show */
     if (CORTANA2 && m->cortana) cortana_inner_set(gallery_halo);   /* INNER: the light inside her (cortana2_part_vertices), around this draw only */
     if (CORTANA2 && m->cortana && gallery_glow == GALLERY_GLOW_MAX_WHITE) {   /* GLOW MAX WHITE (gallery_ui.h): her body raised, her core saturated at 1.0; the breath no longer shows */
@@ -34152,6 +34238,7 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
                     if (gallery_halo_sliders[id].kind == GS_ON_OFF) val = gallery_halo[id] > 0.5f ? "< ON TOP >" : "< TEST >";   /* DRAW: depth tested or over everything */
                     else if (gallery_halo_sliders[id].kind == GS_TOGGLE) val = gallery_halo[id] > 0.5f ? "< ON >" : "< OFF >";   /* SHADE's bone groups */
                     else if (gallery_halo_sliders[id].kind == GS_FACE) val = gallery_halo[id] > 0.5f ? "< ORIGINAL >" : "< FEATHER >";   /* Cortana's FACE */
+                    else if (id == GH_CH_ROOM) val = chief_room_labels[(int)(gallery_halo[id] + 0.5f) > CHIEF_ROOMS ? CHIEF_ROOMS : (int)(gallery_halo[id] + 0.5f)];   /* the CHIEF tuning room's ROOM */
                     else snprintf(value, sizeof(value), gallery_halo_sliders[id].hi >= 90.0f ? "< %.0f >" : "< %.3f >", (double)gallery_halo[id]);   /* degrees whole */
                 }
                 break;
@@ -34175,9 +34262,9 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
         char readout[128];
         const int chip = gallery_ui.tab >= GUI_TAB_CHIP, lamps = !chip && gallery_ui.tab == GUI_TAB_LAMPS, holo = !chip && !lamps && (gallery_ui.tab == GUI_TAB_HOLO || gallery_ui.tab == GUI_TAB_READ), bridge = !chip && !holo && !lamps && gallery_ui.tab >= GUI_TAB_BRIDGE, sword = !chip && !holo && !bridge && gallery_ui.tab >= GUI_TAB_SWORD;
         const int car = gallery_ui.tab >= GUI_TAB_CARHD && gallery_ui.tab <= GUI_TAB_CARTL3;   /* HEADLT / TAILLT: both lights' lines */
-        const int jets = gallery_ui.tab == GUI_TAB_JETS;
+        const int jets = gallery_ui.tab == GUI_TAB_JETS, chief = gallery_ui.tab >= GUI_TAB_CH_LIGHT && gallery_ui.tab <= GUI_TAB_CH_FX;   /* CHLIT .. CHFX: one line of every knob */
         const int jg = gallery_ui.tab >= GUI_TAB_JG_GLOW && gallery_ui.tab <= GUI_TAB_JG_LOOK;   /* JET GLOW: one readout line per tab (gallery_ui.h) */
-        const int first = jets ? GALLERY_LINE_JETS : jg ? GALLERY_LINE_JG_GLOW + (gallery_ui.tab - GUI_TAB_JG_GLOW) : car ? GALLERY_LINE_CAR_HEAD : chip ? GALLERY_LINE_CHIP : lamps ? GALLERY_LINE_LAMPS : holo ? GALLERY_LINE_HOLO : bridge ? GALLERY_LINE_BRIDGE : sword ? GALLERY_LINE_SWORD : 0, count = jets || jg ? 1 : car ? 2 : chip || lamps || holo || bridge ? 1 : sword ? 2 : GALLERY_LINE_SWORD;   /* Cortana's five, the sword's two, the bridge's one, the chip's one */
+        const int first = chief ? GALLERY_LINE_CHIEF : jets ? GALLERY_LINE_JETS : jg ? GALLERY_LINE_JG_GLOW + (gallery_ui.tab - GUI_TAB_JG_GLOW) : car ? GALLERY_LINE_CAR_HEAD : chip ? GALLERY_LINE_CHIP : lamps ? GALLERY_LINE_LAMPS : holo ? GALLERY_LINE_HOLO : bridge ? GALLERY_LINE_BRIDGE : sword ? GALLERY_LINE_SWORD : 0, count = chief || jets || jg ? 1 : car ? 2 : chip || lamps || holo || bridge ? 1 : sword ? 2 : GALLERY_LINE_SWORD;   /* Cortana's five, the sword's two, the bridge's one, the chip's one */
         char chk[128];
         snprintf(chk, sizeof(chk), "CHK bridge %u | holo %u | jets %u | vol %u | lights %u | glow %u", chk_bridge, chk_holo, chk_jets, chk_vol, chk_lights, chk_glow);   /* the knobs that reached a draw last frame */
         gallery_text(GR_HINT, x, y0 - 6, chk);
