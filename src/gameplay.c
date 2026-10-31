@@ -1,10 +1,14 @@
 #include <stddef.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #define AI_FIRE_IMPLEMENTATION   /* src/ai_fire.h: the burst state machine is compiled into this file */
 #include <sh4zam/shz_sh4zam.h>
 #include "held_muzzle.h"
 #include "gameplay.h"
+
+/* placed here, not beside its users: gameplay_test is layout-sensitive (see the tracker F64 row) */
+int gameplay_pickup_trace;   /* DEBUG INFO >= 2: the pickup contact / refusal lines (gameplay_collect_inventory) */
 #include "scorch_probe.h"   /* scorch_dir_pack: the blast's probe direction in GP_EVENT_EXPLOSION */
 
 static float actor_speed_scale[GP_MAX_ACTORS];   /* per actor slot (gameplay_set_speed_scale); 0 reads as 1: a zeroed table is the old behaviour */
@@ -3913,6 +3917,21 @@ static float awake_range;
 void gameplay_set_awake_range(float wu) { awake_range = finite_float(wu) && wu > 0.0f ? wu : 0.0f; }
 static int freeze_ai;   /* DEBUG TOOLS > FREEZE AI (level.c, dev images): every actor dormant, whatever wakes it */
 void gameplay_set_freeze_ai(int on) { freeze_ai = on != 0; }
+/* The same state changes as the pickups (GP_PICKUP_CAMO: camo_ticks = GP_CAMO_TICKS; GP_PICKUP_SHIELD: over_charging, a shield of at least 1, no stun), with the
+ * pickups' gates left out: the debug give works at any shield level. */
+float gameplay_camo_view_alpha(unsigned camo_ticks, float minimum) {
+    if (!camo_ticks) return 1.0f;
+    const float left = camo_ticks >= GP_CAMO_TICKS ? 1.0f : (float)camo_ticks / (float)GP_CAMO_TICKS;   /* 1 at the pickup, 0 as it runs out */
+    return 1.0f - left * (1.0f - minimum);
+}
+void gameplay_debug_give(gameplay_t *g, int shield, int camo) {
+    if (camo) g->player.camo_ticks = GP_CAMO_TICKS;
+    if (shield) {
+        g->player.over_charging = 1;
+        if (g->player.shield <= 0.0f) g->player.shield = 1.0f;
+        g->player.shield_stun = 0;
+    }
+}
 static void tick_dormancy(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
     if (freeze_ai && !(a->ai_flags & GP_AI_FORCE_ACTIVE)) { a->dormant = 1; a->state = GP_IDLE; return; }   /* a script's force active actor keeps running */
     if (!world || !world->coarse_vis) { a->dormant_desire = 0; gameplay_actor_wake(a); return; }   /* no PVS gate: never dormant */
@@ -4128,6 +4147,7 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
             float centre[3] = { pos[0], pos[1], pos[2] + COLL_RADIUS + 0.5f * (g->player.crouched ? COLL_CROUCH_HEAD : COLL_HEAD) };
             float reach = 0.45f + (p->kind == GP_PICKUP_HEALTH ? 0.17f : 0.10f);
             if (distance2(centre, p->pos) > reach * reach) continue;
+            if (gameplay_pickup_trace) printf("PICKUP contact: kind %u in the reach\n", p->kind);   /* DEBUG INFO >= 2 (level.c populate_pickups sets the flag) */
         } else {
             if (distance2(pos, p->pos) > 0.55f * 0.55f) continue;
             float from[3] = { pos[0], pos[1], pos[2] + player_eye_height(g) };
@@ -4165,7 +4185,10 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
         if (p->kind == GP_PICKUP_CAMO) {   /* players.c :4455 player_handle_powerup: the camo timer; the pickup is used up whole */
             g->player.camo_ticks = GP_CAMO_TICKS;
         } else if (p->kind == GP_PICKUP_SHIELD) {   /* players.c :4422 -> damage.c :531: only at a shield vitality of 1 or less */
-            if (g->player.shield > 100.0f || g->player.shield_off) continue;
+            if (g->player.shield > 100.0f || g->player.shield_off) {
+                if (gameplay_pickup_trace) printf("PICKUP refused: over shield gate (shield %.1f, shield_off %d)\n", (double)g->player.shield, (int)g->player.shield_off);
+                continue;
+            }
             g->player.over_charging = 1;
             if (g->player.shield <= 0.0f) g->player.shield = 1.0f;   /* 0.01 of the maximum */
             g->player.shield_stun = 0;
@@ -4180,7 +4203,10 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
             if (take > room_left) take = room_left;
             *count += (uint8_t)take;
         } else if (p->kind == GP_PICKUP_HEALTH) {
-            if (g->player.health >= 100.0f) continue;
+            if (g->player.health >= 100.0f) {
+                if (gameplay_pickup_trace) printf("PICKUP refused: health gate (health %.1f, full)\n", (double)g->player.health);
+                continue;
+            }
             g->player.health += take;
             if (g->player.health > 100.0f) g->player.health = 100.0f;
         }

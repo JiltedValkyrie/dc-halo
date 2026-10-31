@@ -83,6 +83,11 @@ enum { MENU_DBG_MEMLOG = 1u, MENU_DBG_LOGSCREEN = 2u, MENU_DBG_KEEPNAMES = 4u, M
 /* TOOLS > TELEPORT TO CLUSTER (dev images): level.c gives the BSP's cluster count (menu_debug_clusters, 0 outside a level); the row's LEFT / RIGHT picks
  * menu_debug_pick, A asks for it (menu_debug_teleport, level.c moves the player there on the next gameplay frame and sets it back to -1). Not saved. */
 extern int menu_debug_clusters, menu_debug_pick, menu_debug_teleport;
+/* DEBUG TOOLS > GIVE OVER SHIELD / GIVE CAMO (dev images): A sets a bit here, level.c gives the item to the player on the next gameplay frame and clears it.
+ * Session only, never saved, 0 on every BSP load. */
+#define MENU_GIVE_SHIELD 1u
+#define MENU_GIVE_CAMO 2u
+extern unsigned menu_debug_give;
 extern int (*menu_debug_cluster_valid)(int cluster);   /* level.c: 0 for a cluster with no chunk or the world-spanning one (shown EMPTY, NEXT CLUSTER skips it); NULL: every one */
 /* 1 on a dev image (main.c reads /cd/devmode.bin at boot: 'DEVM' = dev; 6f's build writes it, promote_image.py patches it to 'RELS'): the VIDEO menu's DEBUG tab and
  * '-dev' in the version text. 0 (a release image, a missing file, host tests): no DEBUG tab and every debug row reads OFF. */
@@ -151,9 +156,9 @@ typedef enum {
     VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_UPFAILS,                                                                /* DEBUG (dev images only) */
     VROW_DEBUG_MEMLOG, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_LADDER, VROW_DEBUG_KEEPNAMES,
     VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE,                                               /* COMPARE */
-    VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT                                                                          /* TOOLS (then UPFAILS) */
+    VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO                                                                          /* TOOLS (then UPFAILS) */
 } video_row_id_t;
-#define VIDEO_TAB_MAX_ROWS 7
+#define VIDEO_TAB_MAX_ROWS 9
 #define VIDEO_FOV_MIN 40
 #define VIDEO_FOV_MAX 90
 #define VIDEO_FOV_ANY (-1)

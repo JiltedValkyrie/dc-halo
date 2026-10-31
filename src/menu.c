@@ -106,6 +106,7 @@ const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0
 const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT] = { 12.0f, 16.0f, 24.0f, 36.0f, 55.0f, 0.0f };
 int menu_dev_image;
 int menu_debug_clusters, menu_debug_pick, menu_debug_teleport = -1;
+unsigned menu_debug_give;
 int (*menu_debug_cluster_valid)(int cluster);
 int video_tab_count(void) { return menu_dev_image ? VIDEO_TABS_ALL : VIDEO_TABS; }
 const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
@@ -116,9 +117,9 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_FLASHLIGHT_SENS, VROW_ANTI_ALIASING },
     { VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_MEMLOG, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_LADDER, VROW_DEBUG_KEEPNAMES },   /* DEBUG: dev images only */
     { VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE },                                           /* COMPARE */
-    { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_DEBUG_UPFAILS },                                                      /* TOOLS: UPFAILS the last row */
+    { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_DEBUG_UPFAILS },                                                      /* TOOLS: UPFAILS the last row */
 };
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 7, 5, 6, 4, 5, 6, 5, 7 };   /* EFFECTS 5 since FLASHLIGHT SENSITIVITY (2026-10-29): was 4, left stale when the row was inserted */
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 7, 5, 6, 4, 5, 6, 5, 9 };   /* TOOLS 9 since GIVE OVER SHIELD / GIVE CAMO (2026-10-30). EFFECTS 5 since FLASHLIGHT SENSITIVITY (2026-10-29): was 4, left stale when the row was inserted */
 const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f, 9.0f, 12.0f, 16.0f, 24.0f, 32.0f };
 
 /* Performance: 640x480 and the cheapest scene settings (24 scorches, fixed sun, 16 + SOFT LIMBS shadows (CPU only), no anti-aliasing). No wall or vehicle reflections (glass keeps its chrome, level.c draw_glass_chunk); the
@@ -1426,6 +1427,14 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 }
                 break;
             }
+            case VROW_TOOL_GIVE_SHIELD:   /* one shot: A asks, level.c gives it on the next gameplay frame (menu_debug_give) */
+                if (!menu_dev_image || !accept) return MENU_SILENT;
+                menu_debug_give |= MENU_GIVE_SHIELD;
+                break;
+            case VROW_TOOL_GIVE_CAMO:
+                if (!menu_dev_image || !accept) return MENU_SILENT;
+                menu_debug_give |= MENU_GIVE_CAMO;
+                break;
             case VROW_DEBUG_LADDER:
                 if (!menu_dev_image || !step_option(&m->video.debug_ladder, MENU_DBG_LADDER_STEPS, movement, accept)) return MENU_SILENT;
                 break;

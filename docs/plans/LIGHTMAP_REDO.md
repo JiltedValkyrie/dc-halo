@@ -169,3 +169,30 @@ Readings:
 2. LM_GAIN 1.6 itself adds 1 to 1.5 delta E mean and doubles the over-10 share (clipping at 1 in bright areas): the gain / clip is as big an error source as the sampling.
 3. The least squares fit (option A) helps where the split depth is equal (a10a: 4.97 -> 4.12 mean, 14.3 % -> 10.5 %; c10: 3.71 -> 3.21) at the same or fewer vertices; on a30_a the split depth matters more than the fit (fit0 without split is worse, fit1 at depth 1 equals today at depth 2 with 5 % fewer vertices).
 4. Consequence for D2: a per-pixel layer would buy back the 2 to 9 % edge texels (and remove the clip); A + B buy back part of it at zero VRAM. Her "ultra low res" look is therefore only partly the lightmap sampling; the rest is the form (bump / radiosity shading, Gouraud vs per-pixel at large triangles, the gain). A camera-space sheet of the three rooms (screen weighted) is still needed for her to judge; this table is the texel-space part.
+
+Second round (graphics' `_b` prototypes, same measure):
+
+| BSP | variant | vertices | delta E mean | p95 | texels over 10 |
+|---|---|---:|---:|---:|---:|
+| a10a | today g1.25 | 70188 | 4.53 | 15.9 | 12.0 % |
+| | fit1 / fit2 g1.25 | 70188 / 71330 | 3.75 / 3.51 | 13.2 / 12.2 | 8.6 % / 7.4 % |
+| a30_a | today g1.0 / g1.25 / g1.6 | 45119 | 3.72 / 4.37 / 4.60 | 13.2 / 17.2 / 18.8 | 8.1 / 11.7 / 13.7 % |
+| | fit2 g1.0 / g1.25 / g1.6 (same triangles as today) | 45119 | 3.45 / 3.94 / 4.29 | 12.1 / 15.4 / 17.2 | 6.9 / 9.7 / 11.7 % |
+
+Readings: the least squares fit at today's split depth (fit2) beats today's point sample at every gain, at the same triangle count on a30_a (+1.6 % vertices on a10a): a10a over-10 share 12.0 % -> 7.4 % (-38 %), a30_a 11.7 % -> 9.7 % at gain 1.25. That is option A's whole gain, free at runtime. The texel-space error grows with the gain (the clip), but this measure cannot say which gain is RIGHT: that is the brightness match against her Xbox frames. Recommendation from parity: option A = fit2 at today's depth, on every map, after the gain is fixed by the matched brightness check.
+
+### Camera-space sheet (graphics' renders, one renderer, parity's metrics; scratch: the parity folder `lightmap_sheet.png`, `lightmap_sheet_metrics.json`)
+
+Screen-weighted CIE76 over lit world pixels, each candidate against the per-pixel retail reference at the same gain:
+
+| view | today g1.6 (shipping) | today g1.25 | fit2 g1.25 |
+|---|---|---|---|
+| a10a A (corridor wall, hard shadow wedge) | 3.64 mean / 7.7 % over 10 | 3.22 / 5.1 % | 2.12 / 0.7 % |
+| a10a B | 1.08 / 0.2 % | 1.24 / 0.0 % | 0.92 / 0.0 % |
+| a30_a A (cliffs) | 1.55 / 0.7 % | 1.58 / 0.4 % | 1.50 / 0.3 % |
+| a30_a B (shadow under the cliff) | 1.36 / 2.9 % | 1.92 / 3.0 % | 2.16 / 2.5 % |
+| c10_exteriora A / B (night swamp, near black) | 0.31 / 0.49 | 0.23 / 0.37 | 0.22 / 0.31 |
+
+Readings: on screen the per-vertex bake is within 1 to 4 delta E of the per-pixel retail lightmap in every view (c10's views are too dark to judge: pick a lit c10 view for the next round). The visible differences are HARD SHADOW EDGES: the a10a wall wedge (lost today, mostly recovered by fit2: 5.1 % -> 0.7 % over 10) and the soft dark pool under the a30 cliff (blurred by all three: only a finer split or a per-pixel near layer brings it back). So the lightmap SAMPLING is a small part of "ultra low res": what these renders leave out (detail maps, bump / radiosity shading, base texture size / VQ, the 1.6 clip) is where the rest of the gap must be. Parity's recommendation: option A (fit2) on every map now (free, measurable win), the a30-type shadow pools judged by her on this sheet before any per-pixel layer, and a next audit of the base texture sizes / detail maps vs the Xbox.
+
+Third round (parity metrics on graphics' extra frames): a30_a B (cliff pool) at g1.25: today 1.92 mean / 3.0 % over 10, fit2 2.16 / 2.5 %, fit3 (depth 3, 46,499 v / 40,800 t, +3 % vertices over today) 1.98 / 2.1 %: the deeper split helps the pool only a little. c10_exteriora LIT views (the BSP is dark: reference mean value only 0.10 to 0.13): C_lit1 (lit wall + hard shadow edge) today g1.25 4.33 / 15.6 % -> fit2 3.38 / 2.7 %; C_lit2 (lit tower face) today 3.67 / 0.5 % -> fit2 2.04 / 0.0 %; shipping today g1.6: 4.65 / 14.4 % and 4.78 / 15.8 %. So the refit is the clear win wherever a lit face or a hard shadow is in view (a10a wedge, c10 lit wall); depth 3 adds little. Lead's decision (her word): option A on every map at gain 1.6, no per-pixel layer, a10 included; parity agrees with A everywhere.
