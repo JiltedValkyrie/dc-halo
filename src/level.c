@@ -11235,6 +11235,18 @@ static void env_light_update(const model_t *m, const placement_t *pl, const objl
  * placement slot reused by another body, a teleport) takes the new sample whole, as OpenCE's rebuild does. NULL without a grid. */
 #define LIGHT_REQUERY 0.05f
 #define LIGHT_JUMP 2.0f
+/* OpenCE `artificially bright` (object flags bit 2, object_definitions.h _object_artificially_bright_bit; object_lights.c:2594-2596 sets
+ * _distant_lighting_brighten_bit from it, :2376-2381 brighten_real_rgb_color :1676-1698: ambient +0.2, light 0 +0.3, light 1 +0.2, reflection tint +0.5). Every weapon tag
+ * carries it (census of the ten maps, FEATURE_GAPS F60); bipeds, vehicles and scenery do not (a10 chair pod and c10 blood_pool do, equipment powerups and grenades do: NOT
+ * applied here, her word first). The flag is read from weapons.bin (no model blob flag, no rebake): the weapon palette's weapon items and the model tag of each WPN_* kind
+ * (what an actor holds and the viewmodel draws). 0 until a weapons.bin loads. */
+static unsigned model_light_flags(const model_t *m) {
+    const wpn_item_t *it = weapon_item(m->tag);
+    if (it && it->kind == WPN_ITEM_WEAPON) return OBJLIGHT_BRIGHTEN;
+    for (unsigned k = 0; k < WPN_TYPES; k++)
+        if (weapon_def(k)->model_tag == m->tag && m->tag != WPN_NONE) return OBJLIGHT_BRIGHTEN;
+    return 0;
+}
 static const objlight_lighting_t *placement_lighting(uint32_t index, const model_t *m, const placement_t *pl) {
     if (!light_grid.layer_count || !placement_light || index >= placement_capacity)
         return NULL;
@@ -11247,14 +11259,14 @@ static const objlight_lighting_t *placement_lighting(uint32_t index, const model
     float moved2 = shz_vec3_dot(moved, moved);
     const int sword = sword_reaches(c, r);   /* a moving sword's light: the query follows it, not only the object's own movement */
     if (!L->st.primed || moved2 > LIGHT_JUMP * LIGHT_JUMP) {
-        objlight_object(&light_grid, c, r, 0, &L->desired);
+        objlight_object(&light_grid, c, r, model_light_flags(m), &L->desired);
         lamp_glow_object(c, r, &L->desired);   /* ROOM LIGHT: the baked lamps (lamp_bake) */
         L->st.primed = 0;
         objlight_state_update(&L->st, &L->desired, 1);
         memcpy(L->centre, c, sizeof(c));
     } else {
         if (moved2 > LIGHT_REQUERY * LIGHT_REQUERY || sword || L->sword) {   /* L->sword: once more after the sword left, so its tint goes */
-            objlight_object(&light_grid, c, r, 0, &L->desired);
+            objlight_object(&light_grid, c, r, model_light_flags(m), &L->desired);
             lamp_glow_object(c, r, &L->desired);
             memcpy(L->centre, c, sizeof(c));
         }
@@ -15482,7 +15494,7 @@ static void draw_viewmodel(int translucent) {
         if (fp_light_frame != light_frame) {
             uint32_t ticks = gameplay.tick - fp_light_tick;
             if (fp_light_frame + 1 != light_frame) fp_light.primed = 0;   /* not drawn last frame (a cutscene, a seat): take the sample whole */
-            objlight_track(&fp_light, &light_grid, cam, 0.25f, 0, ticks < 1 ? 1 : ticks > 30 ? 30 : ticks);
+            objlight_track(&fp_light, &light_grid, cam, 0.25f, OBJLIGHT_BRIGHTEN, ticks < 1 ? 1 : ticks > 30 ? 30 : ticks);   /* the viewmodel is a weapon: OpenCE's artificially bright flag (model_light_flags) */
             fp_light_frame = light_frame;
             fp_light_tick = gameplay.tick;
         }
