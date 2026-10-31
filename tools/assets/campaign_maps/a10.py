@@ -43,7 +43,7 @@ SECTION_TRIGGERS = {1: ("bridge_trigger_1", "cheat_bridge_flag", 1), 2: ("bsp1,2
 CHEAT_BSP = {"cheat_bridge_flag": 1, "cheat_airlock_1_flag": 2, "cheat_lifepod_1_flag": 4, "cheat_tunnel_flag_1": 5, "cheat_final_flag": 6}
 LIMITATIONS = [
     "The tutorial and fast_setup run as scripted. Cryotube unit_open renders the source stand opening clip and unit_exit_vehicle renders the Chief's CT-driver exit clip at the tube driver marker; the tube stays render-only because a10 has no vehicle simulation here. OpenCE's cryotube graph has no closing clip, so unit_close returns to bind pose",
-    "NPC arrival volume tests are approximated complete (real only under or / not)",
+    "NPC arrival volume tests are real (F98, 2026-10-31: live actor body centres)",
     "AI: simplified navigation (cluster and portal A*), no vehicles, Flood or Sentinels, no cover or flee behaviour (docs/CAMPAIGN_RUNTIME.md)",
     "Squads use deterministic starting locations and maximum listed difficulty count",
     "Generic door extent; collision/render integration must use actual model where available",

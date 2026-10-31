@@ -29,6 +29,7 @@
 /* DCMD header bytes (convert_models.py): magic, then 8 u16 (permutations at [3], geometries [5], parts [6], version [7]), the vertex count, nine section offsets, the tail offsets. */
 #define MODEL_SLIM_H_COUNTS 4            /* 8 x u16 */
 #define MODEL_SLIM_H_VERTEX_COUNT 20     /* u32 */
+#define MODEL_SLIM_H_INDEX_COUNT 24      /* u32, u16 indices */
 #define MODEL_SLIM_H_SECTIONS 36         /* 9 x u32: [2] permutation table, [5] geometry table, [6] part table, [7] vertices, [8] indices (the first part of the tail starts after them) */
 #define MODEL_SLIM_H_DETAIL_OFF 72       /* u32: the detail table offset = where the copied tail starts */
 #define MODEL_SLIM_H_ENV_OFF 80          /* u32, with the count at +4 */
@@ -158,6 +159,8 @@ static inline int model_slim_build(const model_slim_t *p, const uint8_t *d, uint
     memset(dst, 0, p->new_size);
     memcpy(dst, d, off[7]);
     memcpy(dst + MODEL_SLIM_H_VERTEX_COUNT, &p->kept_vertices, 4);
+    memcpy(dst + MODEL_SLIM_H_INDEX_COUNT, &p->kept_indices, 4);
+    memcpy(dst + MODEL_SLIM_H_SECTIONS + 8u * 4u, &p->index_off, 4);   /* section [8], the index block: it moved up with the dropped vertices (F89 / F91: left stale, draw_part read indices past the slice) */
     const uint32_t detail = p->old_tail_off;
     uint32_t moved = p->tail_off;   /* the detail table is the first thing of the tail */
     memcpy(dst + MODEL_SLIM_H_DETAIL_OFF, &moved, 4);

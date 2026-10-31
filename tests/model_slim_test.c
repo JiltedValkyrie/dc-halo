@@ -71,7 +71,7 @@ static int geometry_ok(const uint8_t *src, const uint8_t *dst, const model_slim_
     const uint32_t dfv = model_slim_u32(dr, 4), dvc = model_slim_u32(dr, 8), dfi = model_slim_u32(dr, 12), dic = model_slim_u32(dr, 16);
     if (svc != dvc || sic != dic) return 0;
     if (dfv + dvc > p->kept_vertices || dfi + dic > p->kept_indices) return 0;
-    return !memcmp(src + so[7] + sfv * 24, dst + dof[7] + dfv * 24, svc * 24) && !memcmp(src + so[8] + sfi * 2, dst + p->index_off + dfi * 2, sic * 2);
+    return !memcmp(src + so[7] + sfv * 24, dst + dof[7] + dfv * 24, svc * 24) && !memcmp(src + so[8] + sfi * 2, dst + dof[8] + dfi * 2, sic * 2) && dof[8] == p->index_off;   /* through the header, as level.c draw_part reads it (m->off[8]) */
 }
 
 static int synthetic(void) {
@@ -90,6 +90,7 @@ static int synthetic(void) {
     CHECK(model_slim_build(&p, blob, size < MODEL_SLIM_HEAD ? size : MODEL_SLIM_HEAD, rd, NULL, out) == 0);
     CHECK(g_reads <= 5);   /* the kept parts 0, 1 are one run; 4, 5 follow part 3 in the file (a gap), so two vertex runs, two index runs, one tail */
     CHECK(model_slim_u32(out, 20) == p.kept_vertices);
+    CHECK(model_slim_u32(out, 24) == p.kept_indices);
     for (int k = 0; k < 6; k++) {
         if (p.keep[k]) CHECK(geometry_ok(blob, out, &p, k));
         else { uint32_t so[9]; memcpy(so, out + 36, sizeof(so)); const uint8_t *r = out + so[6] + k * 40; CHECK(!model_slim_u32(r, 8) && !model_slim_u32(r, 16)); }
