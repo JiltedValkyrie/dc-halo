@@ -1360,6 +1360,7 @@ static long file_size(FILE *f) {
  * AICA budget on c40 and 417 KB over on d40, the responses alone 668 KB. The same sounds, fewer variations (sfx_play picks among the resident ones); the campaign loads every one. */
 #define FF_RESPONSE_PERMS 2u
 #define FF_FOOT_PERMS 2u   /* FIREFIGHT's footsteps (footstep_preload_surfaces): 2 permutations of the stone (and water) sounds */
+#define AICA_LAZY_HEADROOM (128u * 1024u)   /* P0: AICA bytes the gameplay ambience leaves free (it loads last, an ambient block that does not fit is simply not loaded) */
 #define GAMEPLAY_FOOT_PERMS 1u   /* the campaign's gameplay footsteps (P0 AICA budget): one permutation of every footstep sound */
 #define CAMP_FOOT_PERMS 2u   /* footstep_preload_or_some's fallback: 2 permutations of every footstep sound, each one loaded on its own (Dreamcast sound RAM) */
 /* The footsteps block in one read; when it does not fit the sound budget (footstep_preload -1: the block is all or nothing), every footstep sound of every
@@ -2362,6 +2363,12 @@ static void h2_arena_textures_prepare(const char *name) {
 /* The tag index must be (re)read: none open, or a campaign load gave its names back (tag_names_drop): every loader reads names. */
 static int tag_index_needs_open(void) { return !asset_tag_count() || asset_tag_names_dropped(); }
 static void xfar_load_meshes(void);
+/* XFAR quad VRAM: pvr_mem_malloc, and while the pool is too fragmented to give the block, one more shrink of the largest world map (F112 ladder), up to 16 times. */
+static pvr_ptr_t xfar_vram_alloc(size_t bytes) {
+    pvr_ptr_t p = pvr_mem_malloc(bytes);
+    for (int guard = 0; !p && guard < 16 && fit_shrink_one(); guard++) p = pvr_mem_malloc(bytes);
+    return p;
+}
 static void xfar_load_cross_quads(void);
 /* The OpenCE mover (1:1 gameplay: our additions degrade, the mover is never dropped for RAM): one attempt, and when it failed for RAM alone (AMOVE_LOAD_NO_RAM: not disabled, not a stale .dcm)
  * the player body's hole goes back and it tries once more. */
@@ -6474,8 +6481,11 @@ static void xfar_load_cross_quads(void) {
                 memcpy(h16, blob + 4, 16); memcpy(fl, blob + 20, 20); memcpy(&tex_offset, blob + 44, 4); memcpy(&tex_bytes, blob + 48, 4);
                 const uint32_t bytes = (tex_bytes + 31) & ~31u;
                 xfar_quad_t *c = NULL;
+                /* P0 (b12, her rule: XFAR is never the thing that loses): the world maps ate the VRAM first (15+ 'cross-quad skipped ... 48 KB free, 7 KB asked + 96 KB reserve' in one map).
+                 * The quad and its reserve are made room for by shrinking the largest world map a level at a time (fit_shrink_one, the F112 ladder) before the skip is decided. */
+                for (int guard = 0; guard < 32 && h16[0] == 1 && pvr_mem_available() < bytes + XFAR_VRAM_RESERVE && fit_shrink_one(); guard++) {}
                 if (h16[0] != 1 || tex_offset < 64 || tex_offset > size || tex_bytes > size - tex_offset || pvr_mem_available() < bytes + XFAR_VRAM_RESERVE ||
-                    !(c = calloc(1, sizeof(*c))) || !(c->mem = pvr_mem_malloc(bytes))) {
+                    !(c = calloc(1, sizeof(*c))) || !(c->mem = xfar_vram_alloc(bytes))) {
                     upfail_note("xfar cross-quad", pvr_mem_available() < bytes + XFAR_VRAM_RESERVE ?"VRAM under XFAR_VRAM_RESERVE" : "bad blob or allocation", m->tag, -1, bytes);
                     printf("XFAR: cross-quad skipped (tag %lu): %lu KB VRAM free, %lu KB asked + %lu KB reserve\n", (unsigned long)m->tag, (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(bytes / 1024), (unsigned long)(XFAR_VRAM_RESERVE / 1024));
                     free(c); free(blob); continue;
@@ -30360,7 +30370,9 @@ resident_fallback:
          * overfills the sound budget loses ambience before gunfire and footsteps. No bank = silence. */
         weapon_audio_load();   /* reserve the held gun loop before ambience */
         loading_show("Loading ambient sound","ambient.bin");
+        sfx_set_preload_headroom(AICA_LAZY_HEADROOM);   /* gameplay only: the ambience leaves room for the lazy combat feedback clips (shield hits, melee, device and HUD sounds) */
         ambient_init(name, map_file("sfx/ambient.bin"), cluster_at);
+        sfx_set_preload_headroom(0);
         /* vehicle sound (docs/archive/audio/AUDIO.md "Vehicle sound"): the lsnd attachments of the gameplay vehicles; the loop clips of this BSP's vehicles in one read
          * each. After ambient: a map that overfills the sound budget loses vehicle sound before gunfire, footsteps and ambience. No table = silent ships. */
         if (firefight_mode && (vehicle_ready || FF_HUM)) {   /* 9c FFVSND: the loops are in (above); the Warthog's and the Ghost's suspension / crash one-shots, then the sentinels' hum, best effort */

@@ -309,8 +309,11 @@ static uint32_t pinned_bytes(void) {
 }
 
 /* Evict unpinned clips, least recently used first, until `bytes` more fit the runtime budget. 0 when they cannot. */
-static int make_room(uint32_t bytes) {
+static uint32_t preload_headroom;   /* AICA_LAZY_HEADROOM while the ambience preloads (sfx_set_preload_headroom): the preloads leave this much for the lazy gameplay clips */
+void sfx_set_preload_headroom(uint32_t bytes) { preload_headroom = bytes; }
+static int make_room(uint32_t bytes, uint32_t headroom) {
     uint32_t budget = sfx_budget_bytes();
+    budget = budget > headroom ? budget - headroom : 0;
     while (resident + bytes > budget) {
         uint32_t victim = entry_count, oldest = ~0u;
         for (uint32_t i = 0; i < entry_count; i++)
@@ -336,7 +339,7 @@ static sfxhnd_t ensure_loaded(uint32_t id) {
         return s->handle;
     char what[48];
     snprintf(what, sizeof(what), "sfx clip %u (tag %u)", (unsigned)id, (unsigned)e->tag);
-    if (!make_room(e->size)) {
+    if (!make_room(e->size, 0)) {
         sfx_fail(what, "no AICA room");
         return SFXHND_INVALID;
     }
@@ -472,7 +475,7 @@ int sfx_preload_block(uint32_t first, uint32_t count) {
         if (slots[first + i].handle)
             slots[first + i].pinned = 1;   /* protect clips already resident before making room for the rest */
     if (need) {
-        if (!make_room(need)) {
+        if (!make_room(need, preload_headroom)) {
             SFX_LOG("SFX block %s (%u clips) NOT loaded: no AICA room for %u KB (resident %u KB, budget %u KB, pinned %u KB)\n", block_label(first), (unsigned)count, (unsigned)(need >> 10),
                     (unsigned)(resident >> 10), (unsigned)(sfx_budget_bytes() >> 10), (unsigned)(pinned_bytes() >> 10));
             return -1;

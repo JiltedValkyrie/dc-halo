@@ -87,9 +87,10 @@ class A10TrimSurvival(unittest.TestCase):
             for k in r:
                 if k & 0xF0000000 == GRAPH_KEY and r[k][1] > 64:
                     names = clip_names(b, *r[k])
-                    if "ct-driver" in " ".join(names).lower() or any(n.startswith("stand pistol move-front") for n in names):
+                    if {"stand landing-dead", "stand airborne-dead", "s-kill front gut"} <= set(names) and "alert unarmed idle%1" in names:   # the Chief graph of that map
                         if len(names) < 195 and set(names) <= set(self.ref[body[0]]):
-                            common = set(names) if common is None else common & set(names)
+                            core = {n for n in names if n.split(" ")[0] in ("stand", "alert", "crouch", "s-ping", "s-kill", "h-ping", "h-kill")}   # not the vehicle seats: a10 has no Banshee (B-driver)
+                            common = core if common is None else common & core
         self.assertTrue(common, "no other map's lean Chief graph found")
         self.assertEqual([], sorted(common - set(self.trim[body[0]])))
 
