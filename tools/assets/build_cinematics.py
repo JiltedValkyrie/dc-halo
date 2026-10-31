@@ -134,6 +134,7 @@ HANDOVER_NOT_COMPILED = ("wake", "ai_place", "ai_erase", "vehicle_load_magic", "
 PART_OBJECT_BASE = 0x7000
 SCENE_NAMES = ("x10", "x20", "x30", "x20_handover")   # a10's (campaign_maps/a10.py CINEMATIC_SCENES); a Compiler reads its map's table
 SCENE_LOCKED = 0x100   # src/cinematic.h CINEMATIC_SCENE_LOCKED: the scene's bsp word, a scene START does not skip
+SCENE_NO_BSP_OBJECTS = 0x200   # src/cinematic.h CINEMATIC_SCENE_NO_BSP_OBJECTS: the scene's `cinematic_suppress_bsp_object_creation true` (option "suppress_bsp_objects")
 # DEPARTURE (user ruling 2026-10-28, OpenCE data clips; docs/CUTSCENE_CENSUS.md "x30 look-out nudge"). x30's look_out_hatch (custom animation of
 # the Chief, graph 1911, model 1386) plays at chief_autumn_look_base: the Chief faces the pod's rear (teleport facing +pi/2, pod yaw -pi/2). The
 # clip carries root motion (pelvis +0.24 wu toward the rear) and the head and hands then pass the rear interior panel (x -1.02) and the rear glass
@@ -1847,6 +1848,15 @@ class Compiler:
         return events, round(self.tick), first_camera[3], report
 
 
+
+def scene_word(bsp, options, report):
+    """The scene row's bsp word (src/cinematic.h): the first BSP, CINEMATIC_SCENE_LOCKED when OpenCE has no skip window around it, CINEMATIC_SCENE_NO_BSP_OBJECTS (bit 9) for the option
+    suppress_bsp_objects (the scene's `cinematic_suppress_bsp_object_creation true`), bits 12..15 the index + 1 of the scene baked onto this one (option merge), bits 16..31 the tick
+    from which START does nothing."""
+    merged = 0 if report["merged_scene"] is None else report["merged_scene"] + 1
+    return bsp | (0 if options.get("skippable") else SCENE_LOCKED) | (SCENE_NO_BSP_OBJECTS if options.get("suppress_bsp_objects") else 0) | merged << 12 | report["lock_tick"] << 16
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--map", default="a10", help="the campaign map whose CINEMATIC_SCENES are compiled")
@@ -1920,8 +1930,7 @@ def main(argv=None):
         rows, duration, bsp, report = compiler.compile_scene(name)
         # src/cinematic.h: the scene's first BSP, CINEMATIC_SCENE_LOCKED when OpenCE has no skip window around it
         # bits 12..15: the index + 1 of the scene baked onto this one (options "merge"), bits 16..31: the tick from which START does nothing
-        merged = 0 if report["merged_scene"] is None else report["merged_scene"] + 1
-        scenes.append((len(events), len(rows), duration, bsp | (0 if options.get("skippable") else SCENE_LOCKED) | merged << 12 | report["lock_tick"] << 16))
+        scenes.append((len(events), len(rows), duration, scene_word(bsp, options, report)))
         events.extend(rows); reports.append(report)
     blob = struct.pack("<4s5I", b"DCCI", 1, len(scenes), len(events), EVENT.size, 0)
     blob += b"".join(struct.pack("<4I", *scene) for scene in scenes)

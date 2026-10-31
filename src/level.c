@@ -192,6 +192,7 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #include "head_ss_cache.h"   /* head_ss_*'s pack cache and vertex runs (tests/head_ss_cache_test.c) */
 #include "sh4der_bloom.h"   /* third_party/sh4der-core/include: SH4DER-CORE's blade effect (the tube / blocker glow of a material group: the energy sword's blades, sh4der_blade_*) and its bloom (sh4der_bloom_*) */
 #include "sh4der_holo.h"   /* CORTANA2: SH4DER-CORE's holo effect: Cortana's chest core constants (SH4DER_HOLO_*) and the shared breath span (SH4DER_BREATH_SPAN) */
+#include "ram_priority.h"   /* RAM PRIORITY (F68 / F84): the load steps in order, essential or addition; ram_step_row prints the heap at each */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
 /* DEBUG MEMORY LOG / LOG ON SCREEN (dev images): this file's printf lines go to the serial log as before and, while one of the rows is on, into a ring the
@@ -1610,6 +1611,7 @@ static uint32_t cperf_v[CV_COUNT], cperf_v_mark;
 static uint8_t cperf_child[512];
 static uint8_t cperf_plhide[512];   /* bit per placement index: a .pl row with byte 29 bit 4 (hidden in cutscenes) */   /* bit per placement index: a scene actor carried by another (a weapon in a hand), set by the scene's placement build */
 static uint32_t static_placement_count;
+static int cine_suppress_bsp_objects;   /* the running baked scene suppressed its BSPs' placed objects (CINEMATIC_SCENE_NO_BSP_OBJECTS): draw only its own cast, the rows past static_placement_count */
 static inline int cperf_is_child(uint32_t k) { return X10PERF && k >= static_placement_count && k < 4096u && (cperf_child[k >> 3] >> (k & 7) & 1u); }   /* scene actors only: they follow the .pl rows */
 static inline void cperf_vmark(int cat) {   /* adds the vertices submitted since the last mark to `cat` */
     if (!X10PERF) return;
@@ -2028,6 +2030,17 @@ static void heap_frag_row(const char *where) {
     heap_frag_text(frag,sizeof(frag));
     printf("HEAPFRAG %s: free %lu KB, %s\n",where,(unsigned long)(sys_free_ram()/1024),frag);
 }
+/* RAM STEP <name> (essential | addition): the free heap, the largest hole and whether the player body's hole is held, after one load step of ram_priority.h (DEBUG INFO VERBOSE and up). One
+ * boot reads the free-heap arithmetic of every map from these rows, in the order the table (and tests/test_ram_priority.py) pins. CAVEAT: the largest hole is found by malloc + free
+ * (heap_probe_largest), which can coalesce or trim the top chunk: a row may perturb the fragmentation a RAM-edge boot is diagnosing, so confirm that the failing map also fails without VERBOSE. */
+static void ram_step_row_note(ram_step_t step, const char *note) {
+    if (show_stats < 2) return;   /* DEBUG INFO VERBOSE and up */
+    char frag[112];
+    heap_frag_text(frag, sizeof(frag));
+    printf("RAM STEP %s (%s)%s%s: free %lu KB, %s, body hole %s\n", ram_steps[step].name, ram_steps[step].essential ? "essential" : "addition", note ? " " : "", note ? note : "",
+           (unsigned long)(sys_free_ram() / 1024), frag, campaign_body_placeholder_held() ? "held" : "not held");
+}
+static void ram_step_row(ram_step_t step) { ram_step_row_note(step, NULL); }
 /* HEAPLEAK <where>: the malloc'd bytes in use (mallinfo.uordblks) against the first reading of the session (the title, before any level), and the largest hole now. Her steps of
  * 2026-10-30 (a30b, a30a, a30 scene, then a10) left the heap unable to give a10b its 3.67 MB again, and the reload failed the same way: what a level allocates and does not give back at
  * its exit shows here as a growing "+N KB", and the hole as a shrinking "largest". One row at every level start and exit (level_campaign), cheap (mallinfo + the probe). */
@@ -2437,6 +2450,7 @@ static int load_assets(const char *name) {
     }
     bsp_texanim_load((uint32_t)n);   /* v7 texture animation table (texanim.h) */
     load_phase("bsp dcb");
+    ram_step_row(RAM_STEP_BSP);
 
     if (!pak) {
         loading_show("Loading texture index","bitmaps.pak");
@@ -2601,6 +2615,7 @@ static int load_assets(const char *name) {
         }
     }
     load_phase("pak/pvs/cones");
+    ram_step_row(RAM_STEP_PAK_PVS);
     LOAD_FILE("lightmap uv dlu", lm_layer_load(name));   /* bsp/<name>.dlu: the per-pixel lightmap layer's uv (a10_space), optional */
     snprintf(path, sizeof(path), "%s/bsp/%s.dcc", map_root(), name);
     loading_show("Loading collision",path);
@@ -2619,6 +2634,7 @@ static int load_assets(const char *name) {
         }
         load_phase("mover");
     }
+    ram_step_row_note(RAM_STEP_MOVER, !coll_loaded() ? "no collision" : cinema_mode ? "skipped: baked scene" : amove_on() ? "OpenCE mover on" : "old mover");   /* one row on every map */
     gameplay_set_body_test(body_test_slot);   /* the struck material of a hit on an actor from its posed collision mesh (J0 / J1 / H1, docs/ENEMY_BEHAVIOUR.md) */
     gameplay_set_move_actor(actor_move_slot);ai_set_body_trace_actor(ai_body_trace_actor);   /* the walking actors on OpenCE's mover when this BSP has one (actor_move_slot falls back to actor_move) */
     vehicle_combat_register();   /* CE fidelity F: hull hits, vehicle damage, the AI pilots of the fighters */
@@ -2659,15 +2675,18 @@ static int load_assets(const char *name) {
     }
     if (!body_meshes_data && weapon_defs_loaded()) body_mesh_load_map();   /* bodymesh.bin rides with weapons.bin: per map, its body order */
     load_phase("coll/lights/tables");
+    ram_step_row(RAM_STEP_TABLES);
     bind_projectile_tables();
     if (firefight_mode) firefight_bsp_arena_before_models();   /* 69 ARENA: the barrier's headers, the vehicles, the scenery collision of a BSP arena */
     if (load_models(name) < 0)
         return -1;
     xfar_load_meshes();   /* XFAR: the far-far props' meshes (gameplay only, optional; the cards after every texture, below) */
+    ram_step_row(RAM_STEP_XFAR_MESHES);
     if (firefight_mode) firefight_bsp_arena_after_models();   /* ... its props as objcoll instances and the arena's hook over the level's collision */
     load_phase("models");
     dyn_bind();   /* the dynamic lights' placements and creation poses (the static placements exist now) */
     if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS) LOAD_FILE("lamp bake (cpu)", lamp_bake_apply());   /* FIXED SUN / ROOM LIGHT: the lamps' glow baked into the walls */
+    ram_step_row(RAM_STEP_LAMP_BAKE);
     att_bind();   /* the attachment emitters' owner placements (the static placements exist now) */
     if (cinema_mode && preload_scene_model_data(stats_scene, (unsigned)loading_bsp) < 0) return -1;
     sky_available = 0;
@@ -2766,10 +2785,12 @@ static int load_assets(const char *name) {
         preload_model_textures(0);   /* before the cards take VRAM: these would otherwise upload when first seen */
         lazy_reserve_decide();       /* a30 b8 UPFAILs: the effect / weapon bitmaps that upload later keep their bytes free */
         xfar_load_cross_quads();   /* XFAR: the tree cross-quads take only the VRAM the HUD, the world and the models left (XFAR_VRAM_RESERVE kept); before the ship cards (bug report V2: far cards first) */
+        ram_step_row(RAM_STEP_CROSS_QUADS);
         load_cards();
         resolve_card_requests();
     } else lazy_reserve = FIT_SLACK;
     load_phase("model tex/cards");
+    ram_step_row(RAM_STEP_CARDS);
     fit_short = !cinema_mode && !fit_room(lazy_reserve);   /* weapons and effects picked up or fired later upload lazily, mid-game, and nothing may free then */
     if (!cinema_mode) printf("VRAM LEDGER: end of load: %lu KB free (reserve %lu KB), cards %lu KB, fit levels %lu saved %lu KB\n", (unsigned long)(pvr_mem_available() / 1024),
                              (unsigned long)(lazy_reserve / 1024), (unsigned long)(card_vram / 1024), (unsigned long)fit_levels, (unsigned long)(fit_saved / 1024));
@@ -2782,6 +2803,7 @@ static int load_assets(const char *name) {
     render_buffers_alloc(max_chunk_vertices);   /* held since the BSP: grown only when a model part needs more */
     /* (the OpenCE mover loaded right after the collision tables above: it is no longer the last load that a short heap declines) */
     shadow_proxy_attach_all();   /* the characters' shadow proxies: after the mover took its share, each only if the reserve stays free (shadow_proxy_attach) */
+    ram_step_row(RAM_STEP_SHADOW_PROXIES);
     if(xf && xf_out && xf_argb && xf_scr && chunk_order && campaign_mode) sample_resource_peaks();
     if (!(xf && xf_out && xf_argb && xf_scr && chunk_order)) {   /* name it: the failure screen shows the last stage and asset */
         char need[40];
@@ -8932,12 +8954,15 @@ static int load_models(const char *name) {
     for (uint32_t i = 0; i < placement_count; i++)   /* objects are drawn with the clusters their bounding sphere reaches (placement_visibility) */
         placement_visibility(&placements[i]);
     portal_doors_build();   /* the machines are bound (devices_bind) and every placement has its reach */
+    ram_step_row(RAM_STEP_PLACEMENT_MODELS);
     /* A cinematic has no first-person weapon or hands.  In particular these
      * redundant disc reads sit at the end of every BSP transition, delaying
      * the next shot while the music is already playing. */
     campaign_body_placeholder_free();   /* the body's hole goes back BEFORE the first person rigs load (F68: our own 1 MiB hole was still held when load_viewmodel ran and starved the rigs; the body, an addition, degrades first) */
     if (!cinema_mode && !(resident_reload && gun_models[0])) load_viewmodel(pakf, table, mcount);   /* a resident reload keeps the first person guns and hands (load_viewmodel always loads new copies) */
+    ram_step_row(RAM_STEP_FP_RIGS);
     if (campaign_mode && !cinema_mode && player_body < 0) player_body_load(pakf, table, mcount);   /* M4: after the first person rigs, which need their slots first */
+    ram_step_row(RAM_STEP_PLAYER_BODY);
     if (firefight_mode && player_body >= 0) ff_bodies_load(pakf, table, mcount);   /* the bots' bodies take the body's rig and graph */
     if (campaign_mode && !cinema_mode) vehicle_seats_setup();   /* P-B3: the Chief's seat clips and the vehicle seat markers, once the body exists */
     if (campaign_mode && !cinema_mode) vehicle_rider_rows_setup();   /* 9c P2: the AI riders' seat clips, seat weapons, hands and exit ends */
@@ -14498,6 +14523,7 @@ static void draw_models(int translucent) {
     for (uint32_t k = 0; k < placement_count; k++) {
         const placement_t *pl = &placements[k];
         cine_watch_row(&models[pl->model], k, 0, pl->hidden ? "HIDDEN (editor hide)" : pl->absent ? "ABSENT" : "present");
+        if(cinema_mode && cine_suppress_bsp_objects && k < static_placement_count) continue;   /* the BSP's own placed rows are not created while the scene suppresses them */
         if((pl->hidden && !(X10PERF && cinema_mode && CPERF_OFF(CP_PLHIDE) && k < 4096u && (cperf_plhide[k >> 3] >> (k & 7) & 1u))) || pl->absent) continue;   /* CINEMA PERF row 16: draw the editor-hidden .pl rows (their textures may not be loaded) */
         if (X10PERF && cinema_mode && (CPERF_OFF(translucent ? CP_TRANS_MODELS : CP_OPAQUE_MODELS) || (pl->card_far && CPERF_OFF(CP_CARD_ROWS)) || (CPERF_OFF(CP_HELD) && cperf_is_child(k))))
             continue;   /* CINEMA PERF */
@@ -31725,6 +31751,7 @@ static float cine_class_before[SNDCLASS_COUNT];   /* the class gains in force be
 static uint8_t cine_class_saved;
 static int play_campaign_scene(unsigned scene,const video_t *video) {
     if(cinematic_start(scene)<0) { char text[96];snprintf(text,sizeof(text),"Cutscene %u start failed",scene);campaign_fail(text);return -1; }
+    cine_suppress_bsp_objects=cinematic_scene_suppresses_bsp_objects(scene);   /* OpenCE cinematic_suppress_bsp_object_creation (hs.c:10239): set again by every scene; read only while cinema_mode */
     const int skippable=cinematic_scene_skippable(scene);   /* a scene without cinematic_skip_start in OpenCE (d40's x70) plays to its end */
     const float lock_at=cinematic_scene_lock_seconds(scene);   /* a10's x20 carries the Keyes handover on its end: outside OpenCE's skip window, START does nothing from there */
     open_scene_animations(scene);

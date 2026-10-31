@@ -44,7 +44,8 @@ MOVIES = ()
 # -> x70_bridge (switch_bsp 1, 4, 1), endgame_cinematics' cinematic_time_up -> cutscene_lose (switch_bsp 8; no skip window: locked).
 D40_SCENE_VM = ("switch_bsp", "object_teleport", "wake", "object_create", "object_create_anew", "object_destroy", "set", "game_won", "game_lost")
 SKIPPABLE_BODIES = ("cinematic_intro", "cinematic_bridge")
-CINEMATIC_SCENES = (("x70", "x70_finale", {"difficulty": (0, 1, 2)}), ("x70_legendary", "x70_finale", {"difficulty": (3,)}),
+# "suppress_bsp_objects": x70_finale starts with `(cinematic_suppress_bsp_object_creation true)` (OpenCE hs.c:10239): the BSPs it loads place none of their scenario objects
+CINEMATIC_SCENES = (("x70", "x70_finale", {"difficulty": (0, 1, 2), "suppress_bsp_objects": True}), ("x70_legendary", "x70_finale", {"difficulty": (3,), "suppress_bsp_objects": True}),
                     ("insertion", "cutscene_insertion", {"skippable": True, "vm": D40_SCENE_VM, "movie_at": "cinematic_start"}),
                     ("bridge", "x70_bridge", {"skippable": True, "vm": D40_SCENE_VM, "movie_at": "cinematic_start"}),
                     ("lose", "cutscene_lose", {"vm": D40_SCENE_VM, "movie_at": "cinematic_start"}))

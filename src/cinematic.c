@@ -880,6 +880,7 @@ const char *cinematic_sound_class_name(unsigned index) { return index < sizeof(s
 
 unsigned cinematic_scene_count(void) { return events ? scene_count : 0; }
 int cinematic_scene_skippable(unsigned scene) { return events && scene < scene_count && !(scenes[scene].bsp & CINEMATIC_SCENE_LOCKED); }
+int cinematic_scene_suppresses_bsp_objects(unsigned scene) { return events && scene < scene_count && (scenes[scene].bsp & CINEMATIC_SCENE_NO_BSP_OBJECTS) != 0; }
 int cinematic_scene_merged(unsigned scene) {
     if (!events || scene >= scene_count) return -1;
     return (int)((scenes[scene].bsp & CINEMATIC_SCENE_MERGED_MASK) >> CINEMATIC_SCENE_MERGED_SHIFT) - 1;
