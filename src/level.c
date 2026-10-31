@@ -1988,6 +1988,15 @@ static size_t sys_free_ram(void) {
     size_t heap_top=_arch_mem_top-THD_KERNEL_STACK_SIZE;
     return mi.fordblks+(heap_end<heap_top?heap_top-heap_end:0);
 }
+/* GAMEPLAY FIRST (a30a, the 99.9 % heap map: 'OpenCE mover off', then her 'movement completely reverted': the old jump and speeds, no stun scaling): the Chief's body hole (campaign_body_placeholder_reserve, 1 MiB held from the package load on) is an
+ * ADDITION's reservation. It must never stand between the game and something it cannot run without: an essential allocation that fails (the BSP, the OpenCE mover, the first person rigs) hands it back and tries once more; the body
+ * then loads where it fits or declines (player_body_fits), as before the hole existed. 1: something was handed back. */
+static int campaign_additions_yield(const char *for_what) {
+    if (!campaign_body_placeholder_held()) return 0;
+    campaign_body_placeholder_free();
+    printf("RAM PRIORITY: the player body's hole goes back for %s (%lu KB free)\n", for_what, (unsigned long)(sys_free_ram() / 1024));
+    return 1;
+}
 /* RAM diet D0: fragmentation next to the free total. mallinfo (newlib malloc over KOS mm_sbrk) is right about totals (fordblks free in the arena, ordblks free chunks,
  * keepcost the top chunk, arena the bytes taken from sbrk) but cannot name the biggest hole, so heap_probe_largest asks malloc itself (malloc + free at once, load time only;
  * free coalesces, a grown top is trimmed back). A failed try ends in mm_sbrk, which writes "Out of memory. Requested sbrk_base" to dbgio: not a real failure, so dbgio is
@@ -2591,7 +2600,12 @@ static int load_assets(const char *name) {
         amove_set_heap_probe(NULL);
         snprintf(path, sizeof(path), "%s/bsp/%s.dcm", map_root(), name);
         if(objcoll_part_count() && !objcoll_features_loaded()) printf("OpenCE mover off: %s has scenery collision but no usable objfeat.pak (rebuild with tools/assets/convert_object_collision.py) - old mover\n", name);
-        else LOAD_FILE("mover dcm", amove_load(path));
+        else {
+            printf("MOVER: %s: free RAM %lu KB, largest hole %lu KB, the body's hole %s\n", path, (unsigned long)(sys_free_ram() / 1024),
+                   (unsigned long)(heap_probe_largest(4096, sys_free_ram(), heap_probe_fits, NULL) / 1024), campaign_body_placeholder_held() ? "held" : "not held");   /* the numbers a boot reads when it is off */
+            LOAD_FILE("mover dcm", amove_load(path));
+            if (!amove_on() && campaign_additions_yield("the OpenCE mover")) LOAD_FILE("mover dcm", amove_load(path));   /* never the mover for an addition: the body's hole goes back, the mover tries again */
+        }
         load_phase("mover");
     }
     gameplay_set_body_test(body_test_slot);   /* the struck material of a hit on an actor from its posed collision mesh (J0 / J1 / H1, docs/ENEMY_BEHAVIOUR.md) */

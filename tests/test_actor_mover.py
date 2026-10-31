@@ -416,7 +416,7 @@ class LoadOrderTests(unittest.TestCase):
     def test_the_mover_loads_right_after_the_collision_tables(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8").replace(chr(13) + chr(10), chr(10))
         load = level.index('LOAD_FILE("mover dcm", amove_load(path));')
-        self.assertEqual(level.count('amove_load(path)'), 1)
+        self.assertEqual(level.count('amove_load(path)'), 2)   # the one attempt and, when it fails with the body's hole held, the one retry (campaign_additions_yield, tests/test_a30_mover_priority.py)
         self.assertGreater(load, level.index('LOAD_FILE("collision dcc", coll_load(path));'))
         for later in ("if (load_models(name) < 0)", "load_cards();", "shadow_proxy_attach_all();", "cc_copies_decide();"):
             self.assertLess(load, level.index(later), later)
