@@ -47,11 +47,14 @@ class Runtime(unittest.TestCase):
 
     def test_only_mask_records_are_baked_away(self):   # review 2026-10-30: vehicles, monitor, Mark VI, H2 Chief are min level FULL too
         self.assertIn("ev->mask >= 0 && !gallery_on", LEVEL)
-        self.assertIn("cinema_mode && draw_env_on && env_light_from_tint", LEVEL)
+        self.assertIn("return cinema_mode && draw_env_on && m->env &&", LEVEL)   # every baked scene, with the scene's tint or the object's own (F73): no env_light_from_tint gate
 
     def test_cutscene_mask_pass_and_wear_bake(self):
         self.assertIn("static int cine_armour_mask_on(", LEVEL)
-        self.assertIn("cinema_mode && draw_env_on && env_light_from_tint", LEVEL)
+        gate = LEVEL[LEVEL.index("static int cine_armour_mask_on("):]
+        gate = gate[:gate.index("\n}\n")]
+        self.assertNotIn("env_light_from_tint", gate)                       # her b6 boot: the a10 / a30 scenes set no scene tint and had no moving glint
+        self.assertIn("draw_env_light[0] > ARMOUR_BAKED_REFLECTION", gate)  # the part beyond the baked 0.5 (a30 bridge's default 0.5 draws nothing)
         self.assertIn("draw_ring_part(m, part, (unsigned)shader, ARMOUR_BAKED_REFLECTION)", LEVEL)
         self.assertIn("(ext & 255u) == ENV_LEVEL_FULL && env_record_mask_tag(ext)", LEVEL)
         bm = (ROOT / "tools" / "assets" / "convert_bitmaps.py").read_text(encoding="utf-8")
