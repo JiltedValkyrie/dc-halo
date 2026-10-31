@@ -19,7 +19,7 @@ collision_move_pill exactly as physics/collisions.c collision_get_features_in_sp
   header (16 B)        'DCOF' | version u32 (1) | part_count u32 (= the parts of objcoll.pak, same order) | 0
   part_count x (8 B)   offset u32, size u32 (from the file start; blobs 4 byte aligned)
   DCMF v2 blobs        collision_features.py encode(build_model(bsp, objects=True)): the part's surfaces / rings / leaf lists over the DCCB blob's own bsp3d nodes and
-                       planes (a DCMF has no copy of them), no biped rows, no climb or neighbour rows. docs/archive/reference/ASSETS.md "Object collision features".
+                       planes (a DCMF has no copy of them), no biped rows, no climb or neighbour rows. docs/ASSETS.md "Object collision features".
 
 Which objects (OpenCE): palette kinds 0 scenery, 6 control, 7 light fixture (convert_placements.py kind ids) whose object
 definition has a `collision model`. Bipeds collide with structure, scenery, vehicles and machines

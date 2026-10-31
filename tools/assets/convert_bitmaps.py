@@ -59,7 +59,7 @@ HIRES_BITMAPS = {
     "weapons\\assault rifle\\fp\\bitmaps\\display_fp",
     "weapons\\pistol\\fp\\bitmaps\\pistol",
     "weapons\\plasma rifle\\fp\\bitmaps\\plasma rifle_fp",
-    # High-coverage Pillar of Autumn BSP materials (a10a-a10g; see docs/archive/reference/ASSETS.md).
+    # High-coverage Pillar of Autumn BSP materials (a10a-a10g; see docs/ASSETS.md).
     "levels\\a10\\bitmaps\\panel scuff",
     "levels\\a10\\bitmaps\\panel strip",
     "levels\\a10\\bitmaps\\panel generic",
@@ -132,10 +132,10 @@ TINT = {}
 # The cube map of a model shader that gets the reflection pass (env_reflect.ENV_SHADERS, the Chief's visor) is baked into ONE sphere map of the
 # world direction (the PVR has no cube maps; src/env_reflect.h samples it): cube bitmap tag index -> tag.  Every other cube map keeps converting
 # as before (its first face).  RGB565, 128 x 128, twiddled, no VQ, WITH the box filtered mip chain (43 KB): the convex visor minifies the map heavily (measured
-# 1.6 texels per pixel at 0.4 world units, 11 at 3: docs/archive/campaign/CAMPAIGN_PRESENTATION.md), so without mips it shimmered; a 256 px map measured no better (docs).
+# 1.6 texels per pixel at 0.4 world units, 11 at 3: docs/CAMPAIGN_PRESENTATION.md), so without mips it shimmered; a 256 px map measured no better (docs).
 ENV_CUBES = {}
 RIPPLES = set()   # bitmap tag indices of the `ripple maps` of the map's swat water shaders: a derived grey shading entry at data index RIPPLE_DATA_INDEX
-SKY_COMPOSITES = {}   # picture tag index -> {data index: (mask tag, scale)}: sky_clouds.scan, an extra entry per data index (docs/archive/campaign/MAPS.md departure 5)
+SKY_COMPOSITES = {}   # picture tag index -> {data index: (mask tag, scale)}: sky_clouds.scan, an extra entry per data index (docs/MAPS.md departure 5)
 SHEEN_MASKS = {}   # bitmap tag index -> (side, make): ring_sheen.mask_sources, an extra entry at data index rs.MASK_DATA_INDEX
 SELF_ILLUM = set()   # bitmap tag indices of the senv self-illumination maps: a derived grey entry (the RED = primary mask) at SELF_ILLUM_DATA_INDEX
 DETAIL_SLOT = set()   # bitmap tag indices a shader uses as a primary / secondary / micro DETAIL map even when the tag's usage says `default` (a30 `detail ground`, d20 `detail_crackedmud`): they keep the 128 px default, not the WORLD limit
@@ -157,7 +157,7 @@ def apply_cortana_scale(img):
     return Image.fromarray(rgba, "RGBA")
 
 
-# Gameplay vehicles (--vehicle-lod, only the maps whose campaign module declares VEHICLES: a30; docs/archive/feature/VEHICLES.md "Textures").
+# Gameplay vehicles (--vehicle-lod, only the maps whose campaign module declares VEHICLES: a30; docs/VEHICLES.md "Textures").
 # OpenCE shades a vehicle's shader_model (rasterizer_xbox_models.c, set_environment_shader_pixel_shader + the model pass) as
 #   colour = base(t0) x detail(t1, masked by the multipurpose RED channel) x vertex light(v0)  +  self illumination colour x GREEN
 #            +  reflection cube(t3) x (perpendicular / parallel tint x brightness, fresnel v1) x RED
@@ -165,7 +165,7 @@ def apply_cortana_scale(img):
 # 0x0000FF00 (green = self illumination mask).  The Dreamcast draws one texture times the vertex light, so the constant part of
 # that sum is baked into the base map: reflection (view averaged: the mean of the two fresnel ends, the cube map's mean colour)
 # and self illumination.  The masked detail map is not baked (its mean 0.26 would darken the hull; the detail pass skips masked
-# layers, docs/archive/graphics/DETAIL_MAPS.md).  The Xbox sources average luma 0.16 (Warthog hull), the Dreamcast lights a model with
+# layers, docs/DETAIL_MAPS.md).  The Xbox sources average luma 0.16 (Warthog hull), the Dreamcast lights a model with
 # (0.45 + 0.55 n.l) x brightness and cannot overbright, so a base still darker than VEHICLE_LUMA_FLOOR after the bake is
 # lifted by at most VEHICLE_GAIN_MAX (same departure and reason as TINT_GAIN above).  HYPOTHESIS: the floor is a tuning value,
 # not an OpenCE number; the user's boot decides it.
@@ -174,11 +174,11 @@ VEHICLE_TEXTURE_FLOOR = 64            # the budget loop never goes below this
 VQ_KMEANS_ITERS = 24                  # offline VQ codebook refinement; no runtime CPU work (was 10)
 # HUD sheets kept resident in VRAM (level.c hud_keep_upload) whose art is big and soft enough for VQ: ~550 KB of ARGB4444 -> ~90 KB.
 # Thin lines, digits and outlines (counters, ammo alphas / outlines / icons) stay raw; the meters and crosshairs are flat pips.
-# Dreamcast VRAM adaptation (docs/archive/feature/HUD.md "VRAM"): 2x2 blocks soften the edges of these sheets slightly.
+# Dreamcast VRAM adaptation (docs/HUD.md "VRAM"): 2x2 blocks soften the edges of these sheets slightly.
 VQ_INTERFACE = ("pistol_scope_mask", "pistol_scope_mask split", "hud_damage_arrows", "hud_unit_backgrounds",
                 "hud_weapon_backgrounds", "hud_waypoints")
 # Map kinds (--kind): UI art the campaign never draws stays out of its bitmaps.pak (128 KB each, ten maps, 15 of 16 MiB of raw UI art on the disc
-# is HUD / shell sheets; docs/archive/feature/HUD.md "Disc"). The converter still exports them for another kind ("mp", a future multiplayer map, which has far
+# is HUD / shell sheets; docs/HUD.md "Disc"). The converter still exports them for another kind ("mp", a future multiplayer map, which has far
 # less to load) and for tools that ask. Names are the leaf of the bitmap tag path, lower case.
 #   loading, xdemos_wait, postgame_carnage_report: shell screens; the Dreamcast loading screen is a drawn gradient (loading.c), there is no demo
 #       wait and no carnage report in the campaign.
@@ -358,7 +358,7 @@ def tint_table(m):
     return out
 
 
-# Change colours, step 2 (docs/archive/feature/ENEMY_BEHAVIOUR.md "Change colours, step 2"): the Elite / Grunt armour (convert_models.py CC_BITMAP_MODELS). OpenCE
+# Change colours, step 2 (docs/ENEMY_BEHAVIOUR.md "Change colours, step 2"): the Elite / Grunt armour (convert_models.py CC_BITMAP_MODELS). OpenCE
 # rasterizer_xbox_models.c:1994-2016 multiplies a soso's base map by the object's change colour where the multipurpose map masks it (BLUE, the
 # channel the Chief's bake reads). Per palette row of the map's variants (export_weapons.py Palette: the same rows, the same order, so row r here is
 # weapons.bin v9 palette row r) the base map is baked once more, tinted by the row's colour (the HSV midpoint of its bounds), as a SECOND entry of the
@@ -366,14 +366,14 @@ def tint_table(m):
 CC_COPY_DATA_INDEX = 0xC0   # src/level.c CC_COPY_DATA_INDEX (0x80+ sky composites, 0x90 ripple, 0xA0 self-illum, 0xB0 hero 512, 0xF0 sheen)
 CC_COPY_ROWS = 0x30          # rows 0..47: data indices 0xC0..0xEF
 CC_COPIES = {}               # base bitmap tag index -> [(palette row, rgb 0..1, multipurpose tag[, True])]
-# FIREFIGHT's Chief bots (docs/archive/firefight/FIREFIGHT.md "Allies"; Halo: DCE DEPARTURE, not OpenCE): the Chief's armour base map, UNTINTED, tinted once more per bot colour with the same
+# FIREFIGHT's Chief bots (docs/plans/FIREFIGHT.md "Allies"; Halo: DCE DEPARTURE, not OpenCE): the Chief's armour base map, UNTINTED, tinted once more per bot colour with the same
 # gain and saturation as the player's own olive bake (apply_tint), as copies at the high rows of the copy range (level.c FF_BOT_CC_ROW0 = 45: REEF Blue, KILN Red, QUILL White; the
 # weapons.bin palette rows stay below). Only the maps FIREFIGHT hosts carry them (c40, b30, d40 and ffmaw, which is a copy of d40's files, d20 for the all-weapons build): ~7.5 KB of VRAM each,
 # read only when a bot is drawn and the VRAM guard allows copies at all.
 CHIEF_BOT_ROW0 = 45
 CHIEF_BOT_COLOURS = ((0.30, 0.45, 0.90), (0.75, 0.18, 0.15), (0.90, 0.90, 0.90))   # Blue, Red, White (src/firefight_allies.h ffa_argb)
 CHIEF_BOT_MAPS = ("b30", "c40", "d40", "d20")
-# OUTPOST recruits (docs/archive/outpost/OUTPOST.md 8.1; Halo: DCE DEPARTURE): a seeded Spartan's armour colour, src/outpost_bodies.h ob_recruit_palette (ARGB, the same
+# OUTPOST recruits (docs/plans/OUTPOST.md 8.1; Halo: DCE DEPARTURE): a seeded Spartan's armour colour, src/outpost_bodies.h ob_recruit_palette (ARGB, the same
 # order), copies at rows RECRUIT_ROW0.. (OB_RECRUIT_ROW0 = 30 .. 44) of the same maps. The runtime counts only the rows the match's bots wear (level.c ff_cc_rows).
 RECRUIT_ROW0 = 30
 RECRUIT_ARGB = (0xff2a2a2a, 0xff8a8a8a, 0xffd8c040, 0xff3c8c3c, 0xffe08cb0, 0xff7a4aa8, 0xff40c8d0, 0xff2848a0, 0xffe08030, 0xff2c8c84, 0xff9aa880,
@@ -472,7 +472,7 @@ def apply_tint(m, img, tint):
     return Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
 
 
-# CHIEF ARMOUR REFLECTION, BAKED (her pick OPTION 1, 2026-10-30; docs/archive/graphics/CHIEF_ARMOUR_GRAPHICS.md and docs/archive/graphics/CHIEF_ARMOUR_PARITY.md): OpenCE adds, per pixel, cube(R) x tint x the multipurpose RED
+# CHIEF ARMOUR REFLECTION, BAKED (her pick OPTION 1, 2026-10-30; docs/plans/CHIEF_ARMOUR_GRAPHICS.md and CHIEF_ARMOUR_PARITY.md): OpenCE adds, per pixel, cube(R) x tint x the multipurpose RED
 # (rasterizer_xbox_models.c:2020-2330). The port's per VERTEX mask bled across triangles (vertical streaks, reflective black spots). The per-texel version is baked into the Chief's
 # colour map AFTER the change-colour tint: colour += REFLECT_K x (the cube bitmap's mean colour) x RED. REFLECT_K 0.5 = the default object lighting reflection tint alpha (object_lights.c:469-482)
 # the gameplay lightmap tint gives; the view dependence of the (soft, low contrast) cube is not kept. Maps and shaders: the armour soso under TINT_SHADERS only (not the visor). level.c env_texture
@@ -551,7 +551,7 @@ def apply_reflection(m, img, refl):
     return Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
 
 
-# CHIEF WEAR, PLAN A (her pick 2026-10-30; docs/archive/graphics/CHIEF_ARMOUR_GRAPHICS.md, renders in the graphics scratch folder): the LOW-FREQUENCY relief of the armour's detail map baked into the Chief colour map
+# CHIEF WEAR, PLAN A (her pick 2026-10-30; docs/plans/CHIEF_ARMOUR_GRAPHICS.md, renders in the graphics scratch folder): the LOW-FREQUENCY relief of the armour's detail map baked into the Chief colour map
 # with her approved bump formula (key light L (0.55, -0.45, 0.70), strength 1.0: I = 1 + 1.25 min(D, 0) + 0.5 max(D, 0), D = n_bump . L - n_geom . L): the detail repeats 10x over the uv (1280 px across a
 # 512 map), is area-averaged to the map size and blurred 4 texels; the fine crinkle does not survive at 512 and stays the runtime ARMOUR DETAIL layer's. Applied AFTER the baked reflection. The slope scale has no
 # bake source: the 99th percentile slope is set to WEAR_SLOPE_P99 (the sheet's 0.3; relief gain stays within about +-10 %). WEAR_BAKE_ON 0 turns it off (the reflection bake stays).
@@ -1032,7 +1032,7 @@ def vq_encode(levels_px, fmt, fixed_px=None, iters=10):
     return bytes(out)
 
 
-# DITHER BAKE (docs/archive/graphics/PALETTE_TEXTURES.md; her word 2026-10-30 "approved across the board" with the condition "as long as it doesn't affect transparency culling").
+# DITHER BAKE (docs/plans/PALETTE_TEXTURES.md; her word 2026-10-30 "approved across the board" with the condition "as long as it doesn't affect transparency culling").
 # Banding: RGB565 keeps 5 / 6 bits a channel, `pack_pixels` truncates, and the VQ codebook lives in the same grid, so a smooth gradient steps. For a texture that is OPAQUE (fmt RGB565,
 # no alpha plane at all), in a smooth gradient class (>= DITHER_SMOOTH_FRACTION of its texels change by less than DITHER_SMOOTH_GRADIENT grey levels a texel), and a plain colour category,
 # the baker encodes three candidates with the SAME VQ (same codebook size and iterations, the same blob size): today's truncated pack, round-to-nearest, and an ordered (Bayer 8 x 8)
@@ -1040,7 +1040,7 @@ def vq_encode(levels_px, fmt, fixed_px=None, iters=10):
 # the pak layout and the VRAM / disc cost do not change.
 # HARD RULE: alpha is never touched. Only fmt RGB565 textures whose source alpha is opaque take part (a 4444 / 1555 texture, a cut-out, a glass or decal bitmap, a blended glow: never), and
 # the baker does not change the fmt decision, so the per-bitmap "has transparency" information the loader and the opaque / translucent list split read is unchanged. Sky / planet bitmaps with
-# a gradient alpha are SKIPPED by this rule (docs/archive/graphics/PALETTE_TEXTURES.md lists them).
+# a gradient alpha are SKIPPED by this rule (docs/plans/PALETTE_TEXTURES.md lists them).
 DITHER_BAKE = True
 DITHER_CATS = ("default", "sky", "sprite")   # not interface (crisp art), detail / bump / cube / env / lightmap (derived or noise: the dither buys nothing)
 DITHER_SMOOTH_GRADIENT = 1.5
@@ -1256,7 +1256,7 @@ def dither_excluded(path):
     return any(w in last for w in DITHER_MASK_WORDS)
 
 
-DITHER_BLENDED = True   # parity PASS 2026-10-31 (docs/archive/graphics/PALETTE_TEXTURES.md section 7, tracker F67): the blended ARGB4444 textures take the alpha locked path under the gate below. The decoded alpha of every texel of every mip is today's.
+DITHER_BLENDED = True   # parity PASS 2026-10-31 (docs/plans/PALETTE_TEXTURES.md section 7, tracker F67): the blended ARGB4444 textures take the alpha locked path under the gate below. The decoded alpha of every texel of every mip is today's.
 DITHER_BLEND_FRACTION = 0.2   # a BLENDED gradient: at least this share of the texels has an alpha strictly between clear and opaque (a cutout is > 98 % extremes and is ARGB1555)
 DITHER_SKY_SMOOTH = 0.15      # a `sky\` bitmap (planets, rings, fog bands) is only 3-7 % between clear and opaque: it takes the path when this share of its VISIBLE texels is smooth instead
 DITHER_RMSE_RISE = 0.5        # any other blended bitmap: a candidate may not raise the visible-texel colour RMSE (vs the source) by more than this (sky is exempt: her approved dither trade, parity 2026-10-31)
@@ -1379,7 +1379,7 @@ def choose(bm, bd, path, detail_slot=False):
         return "default", HIRES512_SIDE
     if path in HIRES_BITMAPS:
         return "default", HIRES_TEXTURE_LIMIT
-    if path.startswith("levels\\") and not detail_slot:   # a WORLD base map (BSP materials, the level's own device / scenery maps): 256 px, the Xbox's own pixels at 4x today's texels (docs/archive/graphics/WORLD_LOOK.md item 1, her go 2026-10-31); detail, env, ui, sky, sprite, lightmap are decided above
+    if path.startswith("levels\\") and not detail_slot:   # a WORLD base map (BSP materials, the level's own device / scenery maps): 256 px, the Xbox's own pixels at 4x today's texels (docs/plans/WORLD_LOOK.md item 1, her go 2026-10-31); detail, env, ui, sky, sprite, lightmap are decided above
         return "default", WORLD_TEXTURE_LIMIT
     return "default", LIMIT["default"]
 

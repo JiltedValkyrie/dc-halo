@@ -4,7 +4,7 @@ DCSP index keys: scene << 24 | clip << 16 | model. DCIA blobs contain a 32-byte
 header (<4s4H5I), source-rate root quaternions/translations (7f), pose records
 (source frame, half size, centre xyz: 5f), then a normal DCIM atlas. Atlas cells
 are pose-major, view-minor. Root motion is removed before rasterizing limbs.
-See docs/archive/graphics/IMPOSTORS.md for OpenCE evidence and Dreamcast sampling compromises.
+See docs/IMPOSTORS.md for OpenCE evidence and Dreamcast sampling compromises.
 
   python tools/assets/bake_scripted_impostors.py [--map a10] [--assets DIR] [--preview] [--only-model TAG[,TAG]]
       [--scene x10,x30] [--include-heroes] [--prune-cache] [--json-progress]

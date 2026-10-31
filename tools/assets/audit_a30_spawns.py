@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Does everything the a30 scenario places or creates reach the Dreamcast build? (work item B, docs/archive/campaign/CAMPAIGN_RUNTIME.md "Spawn audit").
+"""Does everything the a30 scenario places or creates reach the Dreamcast build? (work item B, docs/CAMPAIGN_RUNTIME.md "Spawn audit").
 
   python tools/assets/audit_a30_spawns.py [--map a30] [--json] [--strict]
 

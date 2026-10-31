@@ -132,7 +132,7 @@ Version 5 block (the player's melee, OpenCE units/units.c unit_cause_player_mele
   material table: u32[33], snd! tag index of each material's `melee hit sound` (matg materials, units.c:8810), NONE for none.
   The melee block has the eight player kinds only (WPN_TYPES rows), also in version 6.
 
-Version 6 (CE fidelity G / V1, the vehicle weapons; docs/archive/feature/WEAPON_AUDIT.md "Vehicle weapons"):
+Version 6 (CE fidelity G / V1, the vehicle weapons; docs/WEAPON_AUDIT.md "Vehicle weapons"):
   header 112B: the v5 80 bytes, then vehicle_weapon_count u16, mount_count u16, vfire_off, mount_off, sound_off u32, vehicle_collision u16 (the
       damage block index of matg `falling damage` `vehicle collision damage`, physics.c:1150 the run-over; 0xFFFF none), pad u16, and that jpt!'s
       damage lower bound, lo, hi f32 (a30: 1000 / 1000 / 1000, category vehicle). v7 (header 120B): + defense_off u32, defense_count u16, pad u16:
@@ -158,7 +158,7 @@ Version 6 (CE fidelity G / V1, the vehicle weapons; docs/archive/feature/WEAPON_
   sounds, at sound_off: trigger_count x u32 (the trigger's `charging effect` snd!, NONE) then projectile_count x u32 (the projectile's
       `super detonation` effect snd!, projectiles.c:1410; NONE).
 
-Version 8 (docs/archive/feature/ENEMY_BEHAVIOUR.md "Jackal shield colour, P2"): header 132B = the v7 120 bytes + appear_off, tint_off u32, tint_count u16, pad u16;
+Version 8 (docs/ENEMY_BEHAVIOUR.md "Jackal shield colour, P2"): header 132B = the v7 120 bytes + appear_off, tint_off u32, tint_count u16, pad u16;
   after the defense block:
   appear 16B (wpn_appear_t), one per variant, same index: change colours 4 x rgb888 (objects.c:2977-3031: the unit's first permutation,
       (lower + upper) / 2, else white; actors.c:2415-2437: the actv's change colours replace them, (lower + upper) / 2), tint_first u8 (0xFF none),
@@ -170,7 +170,7 @@ Version 8 (docs/archive/feature/ENEMY_BEHAVIOUR.md "Jackal shield colour, P2"): 
       "A out controls color0 animation" is set (rasterizer_xbox_transparent_geometry.c:2328-2378, objects.c:5154-5289). A stage, function or
       change colour the runtime cannot evaluate (src/actor_tint.h) gives no row and is printed.
 
-Version 9 (docs/archive/feature/ENEMY_BEHAVIOUR.md "Change colours, step 1"): header 144B = the v8 132 bytes + pick_off, palette_off u32, palette_count u16,
+Version 9 (docs/ENEMY_BEHAVIOUR.md "Change colours, step 1"): header 144B = the v8 132 bytes + pick_off, palette_off u32, palette_count u16,
   pad u16; after the tint block (every v8 block byte-identical):
   pick 8B (wpn_ccpick_t), one per variant, same index: per change colour 0-3 the first palette row u8 (0xFF none: white) and its row count u8.
   palette 8B (wpn_palette_t), MAX_PALETTE rows: weight u16 (x 65535), lower rgb888, upper rgb888. A change colour the actv sets is one row
@@ -261,7 +261,7 @@ MELEE_MATERIALS = "<33I"
 # v7 defense row (src/weapon.h wpn_defense_t, 76 B): the actr `defensive` block and the crouch flags (OpenCE ai/actor_definitions.h:28-59, :165-205).
 # u8 crouch type (actor_definitions.h _defensive_crouch_*), u8 flags (DEFENSE_FLAG_*), u8 leader kind + 1 (J2c: the actr `leader type` as a
 # src/gameplay.h GP_* kind, 0 none; a v7 file from before J2c has 0 there), pad 1, then 18 f32 in DEFENSE_FIELDS order (times in seconds,
-# angles in radians). Only the actr kinds the runtime models get a row (DEFENSE_TYPES: the Jackal's `hide behind shield`, docs/archive/feature/ENEMY_BEHAVIOUR.md J2a).
+# angles in radians). Only the actr kinds the runtime models get a row (DEFENSE_TYPES: the Jackal's `hide behind shield`, docs/ENEMY_BEHAVIOUR.md J2a).
 DEFENSE = "<3Bx18f"
 MAX_DEFENSES = 4                # src/weapon.c MAX_DEFENSES
 # v14 perception row (src/weapon.h wpn_percep_t, 52 B), parallel to the variants: the actv's actr `perception` fields (OpenCE ai/actor_definitions.h, read by
@@ -1320,7 +1320,7 @@ def quantise(value, scale, what):
 
 
 def berserk_bytes(actr, firing, gp_kind):
-    """H2 (docs/archive/feature/ENEMY_BEHAVIOUR.md "H2"): the Hunter's berserk numbers, in the AI fire row's spare bytes; zeros for every other kind (the runtime
+    """H2 (docs/ENEMY_BEHAVIOUR.md "H2"): the Hunter's berserk numbers, in the AI fire row's spare bytes; zeros for every other kind (the runtime
     models the Hunter's berserk only). actr berserk block (OpenCE ai/actor_definitions.h:220-236, actions.c:1281-1303, :1672-1705); the firing
     actv's `berserk firing ranges` (action_charge.c:473-476)."""
     if gp_kind != actor_kinds.GP_HUNTER or actr is None:
@@ -1768,7 +1768,7 @@ def main(argv):
     base.mkdir(parents=True, exist_ok=True)
     (base / "weapons.bin").write_bytes(data)
     (base / "weapons.json").write_text(json.dumps(info, indent=1), encoding="utf-8")
-    import body_mesh   # the actors' collision meshes, in weapons.bin body order (docs/archive/feature/ENEMY_BEHAVIOUR.md J0 / J1 / H1)
+    import body_mesh   # the actors' collision meshes, in weapons.bin body order (docs/ENEMY_BEHAVIOUR.md J0 / J1 / H1)
     body_mesh.write(name, m)
     present = sum(1 for w in info["weapons"] if not w.get("missing"))
     print(f"weapons.bin: {len(info['weapons'])} weapons ({present} present), {len(info['grenades'])} grenades, "

@@ -1,6 +1,6 @@
 """ViewportWidget: the map editor's 3D view (QOpenGLWidget, OpenGL 3.3 core) with Unreal Engine 5 navigation.
 
-Navigation (camera maths lives in camera.py; this file only turns Qt events into calls, see docs/archive/build/DCE_MAP_EDITOR.md):
+Navigation (camera maths lives in camera.py; this file only turns Qt events into calls, see docs/DCE_MAP_EDITOR.md):
   RMB held   fly: cursor hidden and wrapped, mouse looks, W/S/A/D move, E/Space up, Q/C down, Shift x4, wheel = speed 1..8, Esc cancels
   RMB click  (pressed and released without moving the mouse, a key or the wheel, as UE5): the camera goes back to where it was,
              the thing under the cursor is selected (unless it already is) and contextMenuRequested asks the window for a menu

@@ -27,7 +27,7 @@ constants in gameplay.c against the same functions, so a number that drifts from
                             object_destroy -> effects.c:1741): pop_facts(); src/gameplay.c carrier_pop / infection_pop
   infection toughness:      matg difficulty `<level> infection forms` (objects/damage.c:2530): infection_toughness(); src/gameplay.c infection_toughness[]
   hover volume:             the biped flags (flying, pill centered at origin, spherical) and the collision model's z extent about the biped origin (bind
-                            pose): collision_z(); docs/archive/campaign/CAMPAIGN_RUNTIME.md "Lane C 2026-10-20" item 4
+                            pose): collision_z(); docs/CAMPAIGN_RUNTIME.md "Lane C 2026-10-20" item 4
 """
 import re
 import struct

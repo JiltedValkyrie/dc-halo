@@ -17,9 +17,9 @@ Two halves in one file:
             open edges before / after (a new hole adds some) and the source surface's distance to the cut (deviation_wu).
 
 Why (the user, 2026-10-21): "LOD0 dropship still probably 2x too many polygon. It tank framerate when in screen" (3056 skinned vertices, about
-6-9 ms of SH4 vertex work). Halo CE's own LODs are the rule for vehicles (convert_models HALO_VEHICLE_LODS, docs/archive/feature/VEHICLES.md item 1) and the user
+6-9 ms of SH4 vertex work). Halo CE's own LODs are the rule for vehicles (convert_models HALO_VEHICLE_LODS, docs/VEHICLES.md item 1) and the user
 banned machine decimation of vehicles (the halo-64 QEM put holes through the a30 dropship hull). These are hand cuts like the props'
-(blender_decimate_prop.py, docs/archive/graphics/PROP_REDUCTIONS.md): each one signed off against the source in Blender renders; the near cut is the MOST the port
+(blender_decimate_prop.py, docs/PROP_REDUCTIONS.md): each one signed off against the source in Blender renders; the near cut is the MOST the port
 ever draws (no full-poly tier). convert_models.py reads <name>.obj as the model (every slot and tier) and <name>_far.obj as the far geometry only.
 
 The cut is the sealed quadric collapse of blender_sealed_qem.decimate (no cracks: all parts welded by position, open edges and part borders never

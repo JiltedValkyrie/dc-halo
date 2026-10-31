@@ -33,7 +33,7 @@ play_blocks_aivox.json), all of them are read, in name order, next to the plain 
 Residency at run time is NOT "what is in the pak": the engine loads an explicit list (sfx_preload, sfx_preload_block). The
 per-BSP runtime report counts the play blocks of the BSP plus the `resident` tags and fails the build above the budget.
 The `resident` tags also include what level.c pins without an exporter saying so: every sound weapons.json names and the HUD warning sounds
-(resident_sound_tags). Sound effect quality (docs/archive/audio/AUDIO.md): the steps of tools/audio/sfx_tiers.json (class -> A 16538 / S 22050 Hz) that keep every BSP
+(resident_sound_tags). Sound effect quality (docs/AUDIO.md): the steps of tools/audio/sfx_tiers.json (class -> A 16538 / S 22050 Hz) that keep every BSP
 under budget - margin_kb are chosen here (tools/audio/sfx_quality.py plan_quality) and written to sfx/sfx_quality.json; when the audio was converted with
 other class rates the build stops with exit code 2: run tools/audio/convert_audio.py again (it reads that record), then the steps after it.
 The legacy `preload` lists in sfx_areas.json (smallest sounds first, 60% of the budget) are kept for the index but are
@@ -50,7 +50,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "audio"))
 import convert_bsp as cb  # noqa: E402
 import halotags as ht  # noqa: E402
-import sfx_quality as sfxq  # noqa: E402  (the per-class rates and the step plan, docs/archive/audio/AUDIO.md "Sound effect quality")
+import sfx_quality as sfxq  # noqa: E402  (the per-class rates and the step plan, docs/AUDIO.md "Sound effect quality")
 
 PRELOAD_SHARE = 0.6   # of the AICA budget kept resident per area; the rest is the on-demand cache
 INDEX_VERSION = 3   # 3: + u32 gain_count, then gain_count x {entry u32, gain x1000 u16, pad u16} ascending by entry (an entry not listed plays at 1.0)
@@ -61,7 +61,7 @@ MARGIN = 64 * 1024              # allocator safety margin
 DEVICE_SOUND_PERMS = 2            # permutations of a machine's effect sound kept resident (src/level.c DEVICE_SOUND_PERMS); c10 / c40 lifts have 8 or 9 of 21-31 KB
 ESTIMATE_SLACK = 4 * 1024         # sfx quality plan: bytes kept clear of the line for the rounding of the rate-scaled size estimates
 DIALOGUE_STREAMS = 64 * 1024    # dialogue_aica_reserved_bytes(): two KOS streams of 2 x 16 KB, started by campaign maps only
-CAMPAIGN_MAPS = {"a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"}  # the maps with dialogue (docs/archive/campaign/MAPS.md, src/map.c map_has_dialogue): they reserve the two KOS streams; every Alpha map reserves nothing
+CAMPAIGN_MAPS = {"a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"}  # the maps with dialogue (docs/MAPS.md, src/map.c map_has_dialogue): they reserve the two KOS streams; every Alpha map reserves nothing
 ALL_AREAS = 0xFFFFFFFF
 BLOCK_NAME = re.compile(r"^[a-z0-9_]{1,15}$")
 
@@ -724,7 +724,7 @@ def main(argv):
     area_tags = device_sound_tags_by_area(devfx_path, areas, scenario_bsp_names(name))
     report["runtime"] = runtime_report(groups, areas, play, resident_tags, budget, perm_caps=perm_caps, area_tags=area_tags)
     report["runtime_over_budget"] = [k for k, v in report["runtime"].items() if v["total"] > budget]
-    # Sound effect quality (docs/archive/audio/AUDIO.md): the steps of tools/audio/sfx_tiers.json that fit every BSP under the budget minus the margin. The size estimate at
+    # Sound effect quality (docs/AUDIO.md): the steps of tools/audio/sfx_tiers.json that fit every BSP under the budget minus the margin. The size estimate at
     # the class rates the audio already has is exact, at other rates it is scaled; when audio converted at the planned rates still exceeds the line (the scaling
     # missed) the overflow is recorded as a penalty and the next plan keeps that much further away (next_penalty).
     line = budget - tiers["margin_kb"] * 1024

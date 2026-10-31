@@ -20,7 +20,7 @@ OpenCE source this follows (<OpenCE checkout>/source/):
   units/unit_dialogue.c       unit_find_dialogue_variant :1120, unit_dialogue_setup :1190  unit -> udlg
   units/dialogue_definitions.c dialogue_vocalization_lookup :830  fallback chain, resolved here so the runtime never loops
   ai/actors.c / actor.json     actor definition 'noncombat/combat idle speech time' -> idle chatter bounds
-docs/archive/audio/AUDIO.md, "Vocals", lists every departure.
+docs/AUDIO.md, "Vocals", lists every departure.
 
 DCAV (little endian):
   header   'DCAV' | version=1 | voices | slots | variants                                  5 x u32
@@ -78,7 +78,7 @@ LOOKUP = (
 VOCALIZATIONS = 209
 assert len(LOOKUP) == VOCALIZATIONS
 
-# The vocalizations src/aivox.c can raise (docs/archive/audio/AUDIO.md, Vocals): name per index, only these are ever exported.
+# The vocalizations src/aivox.c can raise (docs/AUDIO.md, Vocals): name per index, only these are ever exported.
 SLOT_NAMES = {0: "idle noncombat", 1: "idle combat", 6: "pain body minor", 7: "pain body major", 8: "pain shield",
               10: "scream fear", 11: "scream pain", 14: "death quiet", 15: "death violent", 18: "death instant",
               19: "death flying", 39: "hurt enemy grenade", 96: "friend died", 101: "friend killed by player", 108: "new combat alone", 109: "new enemy recent combat",
@@ -206,11 +206,11 @@ class ExportError(ValueError):
 
 
 def load_plan(path=None, name=None):
-    """The plan; `maps.<name>` overrides its top level keys for that map (a30: a larger per-BSP bank cap, the tested budget in docs/archive/audio/AUDIO.md Dialogue and music on a30)."""
+    """The plan; `maps.<name>` overrides its top level keys for that map (a30: a larger per-BSP bank cap, the tested budget in docs/AUDIO.md Dialogue and music on a30)."""
     plan = json.loads(Path(path or DEFAULT_PLAN).read_text(encoding="utf-8"))
     plan.update(plan.get("maps", {}).get(name, {}))
     plan["slots"] = {int(k): int(v) for k, v in plan["slots"].items()}
-    for k in plan.get("exclude_slots", []):   # per-map: vocalizations that cost sound-effect quality steps on this map (docs/archive/audio/AUDIO.md, Friend died)
+    for k in plan.get("exclude_slots", []):   # per-map: vocalizations that cost sound-effect quality steps on this map (docs/AUDIO.md, Friend died)
         plan["slots"].pop(int(k), None)
     for k in plan["slots"]:
         if k not in SLOT_NAMES:
@@ -472,7 +472,7 @@ def split_dialog(audio, class19, scripted):
 
 
 # A compiled campaign map whose unit vocals are not exported yet: it spawns actors (its audit has `spawns`), but the AICA budget of its BSPs with
-# voices is unmeasured. The units are silent. Empty since a30's vocals were built (F4, docs/archive/audio/AUDIO.md "Dialogue and music on a30"); a50 .. d40 are bring-up campaigns.
+# voices is unmeasured. The units are silent. Empty since a30's vocals were built (F4, docs/AUDIO.md "Dialogue and music on a30"); a50 .. d40 are bring-up campaigns.
 # c10 has its vocals since 2026-10-29 (her order: full audio for c10, the AICA budget checked by sfx_areas.py per BSP).
 NO_VOCALS_YET = {}   # every campaign map has its unit vocals since 2026-10-30 (c10 .. d40 built with their dialogue)
 

@@ -124,7 +124,7 @@ MARKER_EFFECT = 33
 # track (a DCVP path in cinematic_vpaths.bin whose quaternion is the aiming vector, origin zero) or NONE (the unit's facing), value[0] the camera height, value[1..3]
 # the camera marker in its node and value[4] the node (-1: the parent's origin), value[5] 1 when seated. A later CAMERA ends it (scripted_camera_set sets the mode).
 FIRST_PERSON = 35
-# a10's in-level handover after x20 (docs/archive/campaign/CUTSCENE_CENSUS.md C2) is its own scene (campaign_maps/a10.py row "x20_handover", option tail), so that the skip window of x20
+# a10's in-level handover after x20 (docs/CUTSCENE_CENSUS.md C2) is its own scene (campaign_maps/a10.py row "x20_handover", option tail), so that the skip window of x20
 # ends before it; its shot is the unit's camera at the row's player_camera flag
 HANDOVER_EYE_HEIGHT = 0.62   # characters\cyborg\cyborg 'standing camera height'
 HANDOVER_FOV = 1.2217304706573486   # the same tag's 'camera field of view' (70 degrees)
@@ -135,7 +135,7 @@ PART_OBJECT_BASE = 0x7000
 SCENE_NAMES = ("x10", "x20", "x30", "x20_handover")   # a10's (campaign_maps/a10.py CINEMATIC_SCENES); a Compiler reads its map's table
 SCENE_LOCKED = 0x100   # src/cinematic.h CINEMATIC_SCENE_LOCKED: the scene's bsp word, a scene START does not skip
 SCENE_NO_BSP_OBJECTS = 0x200   # src/cinematic.h CINEMATIC_SCENE_NO_BSP_OBJECTS: the scene's `cinematic_suppress_bsp_object_creation true` (option "suppress_bsp_objects")
-# DEPARTURE (user ruling 2026-10-28, OpenCE data clips; docs/archive/campaign/CUTSCENE_CENSUS.md "x30 look-out nudge"). x30's look_out_hatch (custom animation of
+# DEPARTURE (user ruling 2026-10-28, OpenCE data clips; docs/CUTSCENE_CENSUS.md "x30 look-out nudge"). x30's look_out_hatch (custom animation of
 # the Chief, graph 1911, model 1386) plays at chief_autumn_look_base: the Chief faces the pod's rear (teleport facing +pi/2, pod yaw -pi/2). The
 # clip carries root motion (pelvis +0.24 wu toward the rear) and the head and hands then pass the rear interior panel (x -1.02) and the rear glass
 # (x -1.004) by 0.04 to 0.09 wu. OpenCE keeps the same root translation (objects.c object_compute_node_matrices: node 0 from the animation unless

@@ -73,7 +73,7 @@ def floors(name, anims_path=None, root=None):
     vehbin = sum((src / f).stat().st_size for f in ("vehicles.bin", "vehpaths.bin") if (src / f).exists())   # 9c P5: the vehicle table file and the baked ship paths, resident per map (level.c)
     proxies = proxy_rows(src)   # src/level.c shadow_proxy_attach: one resident row (2.4 KB) per character model the BSP loads
     out = {}
-    ladder = ram_ladder.load()   # tools/assets/ram_ladder.json: the steps a tight BSP takes by data (docs/archive/campaign/RAM_DEGRADE_LADDER.md)
+    ladder = ram_ladder.load()   # tools/assets/ram_ladder.json: the steps a tight BSP takes by data (docs/plans/RAM_DEGRADE_LADDER.md)
     with apath.open("rb") as stream:
         for bsp_index, bsp in enumerate(json.loads((src / "bsp" / "bsp_index.json").read_text(encoding="utf-8"))):
             area = src / "bsp" / bsp

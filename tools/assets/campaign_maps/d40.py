@@ -1,14 +1,14 @@
 """d40 as a campaign map: disc 2 bring-up module of the generic compiler (same method as b40, work item L1).
 
 d40 in OpenCE main.c scenario_paths (:712). Nothing is hand-built: the tracks are the automatic entry points of the scenario scripts.
-Unsupported operations are skipped and logged (spec D1). VEHICLES is True for the Warthog (the escape; docs/archive/campaign/CAMPAIGN_RUNTIME.md "d40 Warthog"), the Banshee and the covenant gun turret (2026-10-29).
+Unsupported operations are skipped and logged (spec D1). VEHICLES is True for the Warthog (the escape; docs/CAMPAIGN_RUNTIME.md "d40 Warthog"), the Banshee and the covenant gun turret (2026-10-29).
 """
 NAME = "d40"
 PLAYABLE = True
 STRICT = False
 PRUNE_UNUSED_GLOBALS = True
 # The escape: the scenario places 8 Warthogs (trench_jeep1..4, asspain_1..3 and one unnamed); OpenCE's finale is a drive through the trench. The runtime simulates the Warthog
-# (docs/archive/feature/VEHICLES.md P-B, the same tag as a30 / b30), so it is placed and drivable. The Banshees, banshee_cinematic, pelican_crashing, c_dropship and gun turrets are not
+# (docs/VEHICLES.md P-B, the same tag as a30 / b30), so it is placed and drivable. The Banshees, banshee_cinematic, pelican_crashing, c_dropship and gun turrets are not
 # simulated here: their script ops are skipped and logged (as b40 / c40 / d20).
 VEHICLES = True
 SIMULATED_VEHICLES = ("warthog", "banshee", "c gun turret")   # 2026-10-29 (lead order: every vehicle): the trench Banshees (v_trench_banshee_1/2) and the Maw's gun turrets (enc7_7_turret_left/right, placed from the start, enc6_5_turret); the dropships, pelican_crashing and banshee_cinematic stay unsimulated
@@ -63,7 +63,7 @@ GAME_LOST = True
 # world (campaign/targets.bin, src/dmgtarget.h; convert_campaign.py build_targets).
 DAMAGE_TARGETS = tuple(f"enc5_1_detector_{k}" for k in ("n1", "n3", "s1", "s3", "n1b", "n3b", "s1b", "s3b"))
 # The bipeds the scripts make actors with ai_attach_free (ai_script.c:3513: no encounter): the engine / bridge sentinels (engine_sentinels_*, sentinels_enter_*), the hangar Flood that pursue the player (flood_pursuit), launch_1, food_nipple_test. Each is a named spawn row in no scenario encounter, made by its
-# object_create(_anew)(_containing), put on its flag by object_teleport and driven by ai_command_list_by_unit (convert_campaign.py FREE_ACTORS, docs/archive/campaign/CAMPAIGN_RUNTIME.md "Free actors").
+# object_create(_anew)(_containing), put on its flag by object_teleport and driven by ai_command_list_by_unit (convert_campaign.py FREE_ACTORS, docs/CAMPAIGN_RUNTIME.md "Free actors").
 FREE_ACTORS = True
 # d40_space (scenario BSP 9) has no surfaces: the set of x70's space shots, a DCBS of its one sky cluster (convert_bsp.py convert_set). It owns no device and has no start point.
 EMPTY_BSPS = ("d40_space",)

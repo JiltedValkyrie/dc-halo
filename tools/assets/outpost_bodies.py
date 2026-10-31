@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """OUTPOST / FIREFIGHT bot bodies (Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight, no bots, no recruits): the bodies her squad wears, each a
-mesh bound to the Halo 1 cyborg's 19 node skeleton so every Chief clip plays on it (docs/archive/outpost/OUTPOST.md 3.8, 8.1). Hidden gallery.pak rows
+mesh bound to the Halo 1 cyborg's 19 node skeleton so every Chief clip plays on it (docs/plans/OUTPOST.md 3.8, 8.1). Hidden gallery.pak rows
 (build_gallery.py, flag ROW_BODY), loaded only in FIREFIGHT and only for the bodies a match uses (src/level.c ff_bodies_*); the campaign never
 reads them. The male Spartan is the Chief's own low body (the player body model, no row).
 
@@ -48,7 +48,7 @@ CYB_NAMES = ["bip01 pelvis", "bip01 l thigh", "bip01 r thigh", "bip01 spine", "b
              "bip01 l foot", "bip01 neck", "bip01 r clavicle", "bip01 r foot", "bip01 head", "bip01 l upperarm", "bip01 r upperarm", "bip01 l forearm",
              "bip01 r forearm", "bip01 l hand", "bip01 r hand"]
 CYB_PARENTS = [-1, 0, 0, 0, 1, 2, 3, 6, 4, 6, 6, 5, 9, 7, 10, 13, 14, 15, 16]   # the cyborg's node parents (Sources checks them against the a10 blob)
-# The bone table (docs/archive/outpost/OUTPOST.md 3.8, O2b's first step): Halo 2's marine_female has 53 nodes; these are its 33 body and hand bones in the
+# The bone table (docs/plans/OUTPOST.md 3.8, O2b's first step): Halo 2's marine_female has 53 nodes; these are its 33 body and hand bones in the
 # render model's order, each as (H2 name, H2 parent name, the cyborg node 0..18 its vertices end on). A bone of the same name ("l_upperarm" =
 # "bip01 l upperarm") is fitted onto that node; a toe rides its foot and a finger its hand (the cyborg has no toe or finger node). The other 20 nodes
 # (physics_control, the eyes, jaw and the 16 f_* face bones) are dropped: physics_control rides the pelvis and the face the head (female_levels).

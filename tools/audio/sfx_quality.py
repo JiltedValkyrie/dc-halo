@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sound effect quality: the per-class sample rate of the sfx pak (docs/archive/audio/AUDIO.md "Sound effect quality").
+"""Sound effect quality: the per-class sample rate of the sfx pak (docs/AUDIO.md "Sound effect quality").
 
 The sfx pak used to be one rate (11025 Hz, half the retail 22050). AICA sound RAM (1728 KB per campaign BSP) holds what the engine pins at level
 load, so a flat +50% does not fit every map: tools/audio/sfx_tiers.json lists upgrade steps (a sound class, a tier: A 16538 Hz, S 22050 Hz) in order

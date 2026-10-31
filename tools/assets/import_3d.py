@@ -109,7 +109,7 @@ def parse_obj(path, key_re, default=None):
 
 class ImportMaterialError(ValueError):
     """An imported model part that cannot be matched to a shader of the original model, has no UVs, or has UVs far outside the original part's
-    (docs/archive/reference/ASSETS.md "How an imported mesh gets its texture"): the model step stops, nothing is built from a guess."""
+    (docs/ASSETS.md "How an imported mesh gets its texture"): the model step stops, nothing is built from a guess."""
 
 
 REPORTS = {}   # (map id, model tag index, "model" | "far" | "arena" | "xfar") -> the part table rows of that model_overrides call (convert_models.py puts them in models.json "import_3d")

@@ -14,7 +14,7 @@ What the file holds, and what OpenCE's raw structure holds that it does NOT (eve
     all ten maps holds only surfaces whose plane designator (index AND flip bit) equals the reference's, so the reference's plane
     designator is the surface's own and the bsp2d nodes can be flattened: each leaf stores the surfaces of its references in the order
     the faithful depth first walk reaches them (first occurrence only; add_feature dedupes the rest).  The walk's distance cuts only skip
-    surfaces collision_surface_test_sphere would reject anyway (it tests the exact polygon), see docs/archive/reference/ASSETS.md "Collision features".
+    surfaces collision_surface_test_sphere would reject anyway (it tests the exact polygon), see docs/ASSETS.md "Collision features".
     The runtime keeps the plane stack of the bsp3d descent (a surface is tested only when its designator is on it) exactly as OpenCE.
   * surfaces renumbered in the order of first appearance in the leaf lists (locality for the delta codes); vertices in first use order.
     Surface and vertex numbers of this file are NOT the sbsp's.  The sbsp's are not exported (nothing needs them).
@@ -29,7 +29,7 @@ What the file holds, and what OpenCE's raw structure holds that it does NOT (eve
   * the bsp3d nodes / planes stay in the paired .dcc (same plane and leaf indices); this file only repeats their counts to cross check.
 
 DCMF version 2 file (little endian, every section starts on a 4 byte boundary, streams are byte streams: read them bytewise):
-  see docs/archive/reference/ASSETS.md "Collision features (.dcm)" for the full specification; the constants below are the single definition in code.
+  see docs/ASSETS.md "Collision features (.dcm)" for the full specification; the constants below are the single definition in code.
 """
 import math
 import struct

@@ -98,7 +98,7 @@ APPROXIMATED = {   # approximation counters of a statement that did emit rows ->
     "recorded_vehicle_path_replayed": ("HYPOTHESIS", "the recorded controls run through the vehicle physics offline"),
     "recorded_ground_vehicle_idle_not_baked": ("DEPARTURE", "a recording of zero controls: the vehicle stands where it was teleported (OpenCE lets the vehicle physics settle its suspension on the floor; the port draws the placed pose)"),
     "recorded_unit_controls_not_replayed": ("MISSING", "the recording is not replayed: the unit holds its pose"),
-    "held_weapon": ("DEPARTURE", "the unit's initial weapon is an attached object at the hand marker in OpenCE (units.c:7639 unit_ready_desired_weapon, objects.c:3969); the port draws the weapon's impostor card there, as for a gameplay actor (user ruling 2026-10-22: no 3D weapons for non-hero characters, level.c capture_cine_held -> draw_held_cards, docs/archive/graphics/IMPOSTORS.md held weapons)"),
+    "held_weapon": ("DEPARTURE", "the unit's initial weapon is an attached object at the hand marker in OpenCE (units.c:7639 unit_ready_desired_weapon, objects.c:3969); the port draws the weapon's impostor card there, as for a gameplay actor (user ruling 2026-10-22: no 3D weapons for non-hero characters, level.c capture_cine_held -> draw_held_cards, docs/IMPOSTORS.md held weapons)"),
     "weapon_in_non_hero_hand_is_a_card": ("DEPARTURE", "a weapon model attached to a character other than Cortana and the captain is drawn as its impostor card at the hand marker, not as the 3D object (user ruling 2026-10-22, the gameplay held weapon path: level.c capture_cine_held -> draw_held_cards)"),
     "first_person_camera": ("HYPOTHESIS", "the camera at the unit's camera position (units.c:7377: standing, the origin up the standing camera height; seated, the seat's camera marker), looking along its aiming vector baked from the recording's aim controls with units.c:5869 angular_accelerate_to_position (OpenCE turns a unit with an aiming screen by unit_euler_aiming_update, :5848, same limits), up from forward, 70 degrees; the unit and what it carries are not drawn (render_objects.c:488)"),
     "recorded_seated_unit_aim_only": ("DEPARTURE", "a seated unit: the recording turns its aim (the first person look track) and the body keeps its seat idle; OpenCE also plays the seat's aim pose"),
@@ -294,7 +294,7 @@ def main(argv=None):
                  f"{ticks} ticks ({clock(ticks)}), {report['events']} cinematics.bin rows, {report['cameras']} camera keys, first BSP {first_bsp} "
                  f"({inventory['structure bsps'][first_bsp]['structure bsp']['path'].split(chr(92))[-1]}), "
                  f"{'skippable (START)' if options.get('skippable') else 'not skippable (CINEMATIC_SCENE_LOCKED: OpenCE has no cinematic_skip_start around it)'}. "
-                 "Times are scene time from its first frame; the scene clock holds while a BSP loads (docs/archive/campaign/CAMPAIGN_PRESENTATION.md), so on the console a "
+                 "Times are scene time from its first frame; the scene clock holds while a BSP loads (docs/CAMPAIGN_PRESENTATION.md), so on the console a "
                  "BSP switch adds its load time to the wall clock but not to these times.",
                  "",
                  "Timing departures outside the table: the campaign thread waits 12 ticks (movie_settle, convert_campaign.py) before the movie starts so the music "
@@ -304,7 +304,7 @@ def main(argv=None):
         if held:
             lines += [f"Weapon departure outside the table: the {held} initial weapons of the scene's units (OpenCE `units.c:7639` unit_ready_desired_weapon attaches the weapon object at the hand "
                       "marker, `objects.c:3969`) are drawn as the weapon's impostor card there, as for a gameplay actor (user ruling 2026-10-22: no 3D weapons for non-hero characters; "
-                      "`level.c` capture_cine_held -> draw_held_cards, docs/archive/graphics/IMPOSTORS.md held weapons). A weapon whose card is not resident is drawn as its mesh.", ""]
+                      "`level.c` capture_cine_held -> draw_held_cards, docs/IMPOSTORS.md held weapons). A weapon whose card is not resident is drawn as its mesh.", ""]
         counts = Counter(status(r, vm)[0] for r in rows)
         lines += ["## Summary", "", "| status | statements |", "| --- | ---: |"] + [f"| {k} | {v} |" for k, v in sorted(counts.items())] + [""]
         missing = Counter(r["name"] for r in rows if status(r, vm)[0] == "MISSING")
