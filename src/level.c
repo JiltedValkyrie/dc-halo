@@ -251,6 +251,7 @@ static uint32_t prof_vis_culled, vis_culled_f;
 static dynlight_frame_t dyn_frame;
 static dynlight_draw_t dyn_obj;          /* the object being drawn: its lights in view space (dyn_object_prepare); count 0 for every other draw */
 static int dyn_lights_on;                /* OBJECT LIGHTING value 2 / 3 and the BSP has lights this frame */
+static int dyn_obj_lights;               /* the frame list has lights for the OBJECTS: dyn_lights_on's cases, and a baked cutscene's characters at ROOM LIGHT (cine_point_lights) */
 static uint32_t dyn_world_left;          /* BSP vertices the dynamic lights may still touch this frame */
 /* Dreamcast adaptation: BSP vertices lit per frame at ROOM + LAMPS (chunks past it keep the lightmap alone; the user's ruling 2026-10-21:
  * 1500, was 3000). ROOM + ALL LAMPS (the Xtreme preset) has no cap, as OpenCE (every wall in a lamp's radius). */
@@ -261,7 +262,7 @@ static void dyn_bind(void);
 static void lamp_bake_apply(void);
 static void lamp_bake_revert(void);
 static void lamp_bake_drop(void);
-static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L);
+static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L, int live_lights);
 static void holo_flip_reset(void);   /* HOLO FLIPBOOKS (below, with holo_flip_texture) */
 static uint8_t holo_flip_type_of(const char *name);
 static int sword_reaches(const float c[3], float r);
@@ -9077,6 +9078,12 @@ static float chief_knob(int i) { return tuners_live() ? gallery_halo[i] : galler
 /* CHFX: REFLECTION X multiplies the Chief's lighting reflection tint ALPHA (draw_env_light[0]): the cutscene mask pass then draws (alpha x X - 0.5) beyond the 0.5 baked into the colour map (x20 0.95 -> 0.78, x30 0.99 -> 0.84,
  * a10 cryo 0.79 -> 0.57, a30 bridge 0.5 -> 0.175 instead of 0.45 / 0.49 / 0.29 / none at X 1), and the visor's reflection pass takes the same alpha. Her approved look from the tuning image (2026-10-31): X 1.35. It is the
  * DEFAULT in every baked scene and cinematic and in the viewer (the slider default); gameplay keeps 1.0 unless the tuners are live (DEBUG INFO). */
+/* WORLD_LOOK #4 (docs/plans/WORLD_LOOK.md; FEATURE_GAPS F80): OpenCE runs lights_prepare_for_object_dynamic on every object (the two brightest placed point lights, object_lights.c:2283-2320); ROOM LIGHT (the Balanced
+ * default) does not, it folds the two brightest lamps into the ambient (lamp_glow_object). CHLIT POINT LIGHTS (default OFF, so a release is unchanged; live with the tuners) runs the placed lights as point lights on the
+ * CHARACTERS of a baked cutscene or in-level cinematic at ROOM LIGHT: dyn_frame_update builds the frame list, dyn_object_prepare picks for a character only, the lamp fold is skipped for that character, the world's chunks
+ * and the swords' / headlights' folds are untouched (dyn_lights_on stays 0). Cost: per vertex of a lit part only while a light reaches him (none: no pass at all). */
+static int cine_point_lights(void) { return object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP && (cinema_mode || cinematic_on) && chief_knob(GH_CH_PTL) > 0.5f; }
+static int cine_point_lights_on(const model_t *m) { return (m->character || m->chief) && cine_point_lights(); }
 static float chief_refl_scale(const model_t *m) { return m->chief && (tuners_live() || cinema_mode || cinematic_on) ? chief_knob(GH_CH_REFL) : 1.0f; }
 /* ROOM (the viewer's Chief): the light a scene's Chief takes, from the shipped grids (tools/assets/chief_room_lights.py prints these rows: grid_object at the scene's cutscene flag, five points of a 0.5 wu sphere
  * 0.55 wu over his feet; a30 bridge has no floor under him, so it is the BSP's default lighting). The game ignores it: there the Chief takes the room he is in (placement_lighting). */
@@ -11372,14 +11379,14 @@ static const objlight_lighting_t *placement_lighting(uint32_t index, const model
     const int sword = sword_reaches(c, r);   /* a moving sword's light: the query follows it, not only the object's own movement */
     if (!L->st.primed || moved2 > LIGHT_JUMP * LIGHT_JUMP) {
         objlight_object(&light_grid, c, r, model_light_flags(m), &L->desired);
-        lamp_glow_object(c, r, &L->desired);   /* ROOM LIGHT: the baked lamps (lamp_bake) */
+        lamp_glow_object(c, r, &L->desired, cine_point_lights_on(m));   /* ROOM LIGHT: the baked lamps (lamp_bake); not on a character that takes the live point lights */
         L->st.primed = 0;
         objlight_state_update(&L->st, &L->desired, 1);
         memcpy(L->centre, c, sizeof(c));
     } else {
         if (moved2 > LIGHT_REQUERY * LIGHT_REQUERY || sword || L->sword) {   /* L->sword: once more after the sword left, so its tint goes */
             objlight_object(&light_grid, c, r, model_light_flags(m), &L->desired);
-            lamp_glow_object(c, r, &L->desired);
+            lamp_glow_object(c, r, &L->desired, cine_point_lights_on(m));
             memcpy(L->centre, c, sizeof(c));
         }
         uint32_t ticks = gameplay.tick - L->tick;
@@ -11514,11 +11521,15 @@ static void sword_lights_update(void) {
 static int vehicle_headlights_frame(dynlight_frame_light_t *out, int max);   /* below, with the vehicle lights */
 /* The frame's end: the swords' lights and the Warthog's headlight spots after the placed ones (OBJECT LIGHTING LIGHTS and up), then the frame's gates. */
 static void dyn_frame_finish(void) {
-    for (int k = 0; k < sword_light_count; k++) dynlight_frame_push(&dyn_frame, &sword_lights[k], cam);
-    dynlight_frame_light_t vh[VHEAD_LIGHTS_MAX];
-    const int nvh = vehicle_headlights_frame(vh, VHEAD_LIGHTS_MAX);
-    for (int k = 0; k < nvh; k++) dynlight_frame_push(&dyn_frame, &vh[k], cam);
-    dyn_lights_on = dyn_frame.count > 0;
+    const int live = object_lighting_mode >= VIDEO_LIGHTING_LIGHTS;   /* below it: a baked cutscene's character point lights only (cine_point_lights): the swords' and headlights' folds stay as they are */
+    if (live) {
+        for (int k = 0; k < sword_light_count; k++) dynlight_frame_push(&dyn_frame, &sword_lights[k], cam);
+        dynlight_frame_light_t vh[VHEAD_LIGHTS_MAX];
+        const int nvh = vehicle_headlights_frame(vh, VHEAD_LIGHTS_MAX);
+        for (int k = 0; k < nvh; k++) dynlight_frame_push(&dyn_frame, &vh[k], cam);
+    }
+    dyn_lights_on = live && dyn_frame.count > 0;   /* the world's chunks and everything below keep their rule: ROOM LIGHT bakes the lamps into the walls */
+    dyn_obj_lights = dyn_frame.count > 0;
     dyn_world_left = object_lighting_mode >= VIDEO_LIGHTING_LIGHTS_FULL ? UINT32_MAX : DYN_WORLD_BUDGET;
 }
 
@@ -11526,11 +11537,12 @@ static void dyn_frame_finish(void) {
  * object functions at this game time, then this frame's lights (lights_preprocess_scene). Nothing unless OBJECT LIGHTING is value 2. */
 static void dyn_frame_update(void) {
     dyn_lights_on = 0;
+    dyn_obj_lights = 0;
     dyn_frame.count = 0;
     dyn_obj.count = 0;
     sword_lights_update();
     if (CPERF_OFF(CP_DYNLIGHT)) return;   /* CINEMA PERF */
-    if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS) return;
+    if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS && !cine_point_lights()) return;   /* ROOM LIGHT: no point lights, but a baked cutscene's characters when CHLIT POINT LIGHTS is on */
     if (!dyn_set.light_count) { dyn_frame_finish(); return; }   /* a BSP without placed lights: the swords' alone */
     const int live = device_functions_live();   /* the same rule as the texture animation: a30 cutscene_bridge's light attachments follow the sliding deck */
     const uint32_t ticks = live && !cinema_mode ? gameplay.tick : (uint32_t)(timer_ms_gettime64() * 30 / 1000);
@@ -11664,9 +11676,9 @@ static void sword_glow_object(const float c[3], float r, objlight_lighting_t *L)
     }
 }
 
-static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L) {
+static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L, int live_lights) {
     if (object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP) sword_glow_object(c, r, L);   /* the swords: also on a BSP without lamps */
-    if (object_lighting_mode != VIDEO_LIGHTING_LIGHTMAP || !lamp_bake.light_count) return;
+    if (live_lights || object_lighting_mode != VIDEO_LIGHTING_LIGHTMAP || !lamp_bake.light_count) return;   /* live_lights: the placed lights run as point lights on this object, the fold would count them twice */
     float rank[DYNLIGHT_PER_OBJECT] = { 0.0f, 0.0f }, att[DYNLIGHT_PER_OBJECT] = { 0.0f, 0.0f };
     int pick[DYNLIGHT_PER_OBJECT] = { -1, -1 };
     for (uint32_t k = 0; k < lamp_bake.light_count; k++) {
@@ -11696,7 +11708,8 @@ static void dyn_object_prepare(const model_t *m, const placement_t *pl, uint32_t
     dyn_obj.count = 0;
     dyn_obj_main = -1;
     dyn_obj_shadow = -1;
-    if (!dyn_lights_on) return;
+    if (!dyn_obj_lights) return;
+    if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS && !m->character && !m->chief) return;   /* the cutscene point lights are the characters' only */
     float c[3];
     const float r = object_sphere(m, pl, c);
     int idx[DYNLIGHT_PER_OBJECT];
@@ -11731,7 +11744,7 @@ static void chief_light_log(const model_t *m, const placement_t *pl, const objli
     const int flat = L && fabsf(L->ambient[0] - def.ambient[0]) < 1e-3f && fabsf(L->light0_color[0] - def.light0_color[0]) < 1e-3f && fabsf(L->light1_color[0] - def.light1_color[0]) < 1e-3f;
     printf("CHIEF LIGHT: at %.2f %.2f %.2f r %.2f | %s | gain %.2f | mode %d (%s) frame lights %d lamps %u | tuners %d\n", (double)c[0], (double)c[1], (double)c[2], (double)r,
            !L ? "no light (the fixed sun)" : flat ? "DEFAULT lighting (no floor under him, or no grid)" : "grid sample", (double)(m->chief && tuners_live() ? chief_knob(GH_CH_GAIN) : OBJ_LIGHT_GAIN), object_lighting_mode,
-           object_lighting_mode >= VIDEO_LIGHTING_LIGHTS ? "point lights live" : "point lights OFF: lamps folded into the ambient", dyn_frame.count, (unsigned)lamp_bake.light_count, tuners_live());
+           object_lighting_mode >= VIDEO_LIGHTING_LIGHTS ? "point lights live" : cine_point_lights() ? "cutscene point lights live (CHLIT POINT LIGHTS)" : "point lights OFF: lamps folded into the ambient", dyn_frame.count, (unsigned)lamp_bake.light_count, tuners_live());
     if (L)
         printf("CHIEF LIGHT: amb %.2f %.2f %.2f | l0 %.2f %.2f %.2f dir %.2f %.2f %.2f | l1 %.2f %.2f %.2f dir %.2f %.2f %.2f | tint %.2f %.2f %.2f %.2f\n", (double)L->ambient[0], (double)L->ambient[1], (double)L->ambient[2],
                (double)L->light0_color[0], (double)L->light0_color[1], (double)L->light0_color[2], (double)L->light0_dir[0], (double)L->light0_dir[1], (double)L->light0_dir[2],
@@ -15661,7 +15674,7 @@ static void draw_viewmodel(int translucent) {
         }
         static objlight_lighting_t fp_lit;   /* the tracked lighting plus the baked lamps at the eye (ROOM LIGHT, lamp_glow_object) */
         fp_lit = fp_light.lighting;
-        lamp_glow_object(cam, 0.25f, &fp_lit);
+        lamp_glow_object(cam, 0.25f, &fp_lit, 0);
         light = &fp_lit;
     }
     if (fp_ready) {
