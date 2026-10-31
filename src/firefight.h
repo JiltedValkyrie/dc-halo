@@ -1,4 +1,4 @@
-/* FIREFIGHT, the arena side (docs/plans/FIREFIGHT.md; piece A). Portable (no KOS), host tested by tests/firefight_test.c; level.c level_firefight hosts it.
+/* FIREFIGHT, the arena side (docs/archive/firefight/FIREFIGHT.md; piece A). Portable (no KOS), host tested by tests/firefight_test.c; level.c level_firefight hosts it.
  *
  * DEPARTURE, not OpenCE: OpenCE has no Firefight (a Halo 3: ODST idea). The user asked for it (2026-10-24); the lead approved it as an extras mode of the
  * main menu, like DREAMCAST MAGIC. It never touches a campaign save. What it reuses is the real game (actors, weapons, pickups, HUD); what it adds is only
@@ -32,7 +32,7 @@
 /* The arenas (user 2026-10-25): one table, the FIREFIGHT page's ARENA row. PURGATORY is the first arena (white floor, R 18); TERMINUS the second (a smaller, darker ruin). Everything an arena changes is here:
  * the barrier radius, the weapon ring and spawn circle radii, the prop mix (the cumulative thresholds out of 255 of crate, pillar, wall, the rest slab) and colours, the floor, rim and barrier tints, the gravity scale
  * (piece T2: 1.0 is the Halo constant) and whether wave 10 is MAYHEM (piece T3). DEPARTURE, not OpenCE. */
-/* OUTPOST O6 (Halo: DCE DEPARTURE, docs/plans/OUTPOST.md 3.4): six more flat arenas for the missions, rows 2..7, knobs only (no new asset); their props and cover are 70's (the host's kinds, as every
+/* OUTPOST O6 (Halo: DCE DEPARTURE, docs/archive/outpost/OUTPOST.md 3.4): six more flat arenas for the missions, rows 2..7, knobs only (no new asset); their props and cover are 70's (the host's kinds, as every
  * flat arena), DEAD LIGHT's night look too. The ARENA row reaches them as picks FF_PICK_FLAT2.. (after the real-level picks, so a saved HIGH SCORES pick keeps its meaning). */
 enum { FF_ARENA_PURGATORY, FF_ARENA_TERMINUS, FF_ARENA_LANDFALL, FF_ARENA_SALT_PAN, FF_ARENA_KESTREL_YARD, FF_ARENA_VARGA_RING, FF_ARENA_LOW_CAIRN, FF_ARENA_DEAD_LIGHT, FF_ARENAS };
 typedef struct {
@@ -140,7 +140,7 @@ static inline int ff_bsp_near_spot(const ff_bsp_arena_t *a, float x, float y, fl
 /* The ARENA row (menu.h MENU_FF_ARENAS, her 2nd playtest addendum 3 A): the two flat arenas, then the real-level ones; a host offers the flat two and its own BSP arenas. The rules
  * (barrier, ring, spawn circle, MAYHEM, music) of a BSP arena are its base arena's (ff_bsp_arena_t.arena), its gravity Halo's own (level.c). */
 #define FF_PICK_FLAT2 6   /* O6: the picks of flat rows 2..7 (LANDFALL .. DEAD LIGHT) */
-#define FF_PICK_H2 12     /* H2b (Halo: DCE DEPARTURE, docs/plans/H2B_WAR_GAMES.md): the Halo 2 war game arenas follow the flat picks; LOCKOUT is the first (a BSP of the host's folder, tools/assets/stage_h2_arena.py) */
+#define FF_PICK_H2 12     /* H2b (Halo: DCE DEPARTURE, docs/archive/multiplayer/H2B_WAR_GAMES.md): the Halo 2 war game arenas follow the flat picks; LOCKOUT is the first (a BSP of the host's folder, tools/assets/stage_h2_arena.py) */
 #define FF_PICKS 16
 /* A row of the ARENA row (free play), not a contract-only piece (OUTPOST M2). */
 static inline int ff_bsp_arena_free_play(const ff_bsp_arena_t *a) { return a->pick < FF_PICKS && a->pick != FF_PICK_CONTRACT; }

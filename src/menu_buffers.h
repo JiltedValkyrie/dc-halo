@@ -1,4 +1,4 @@
-/* Buffers the menu and the credits own only while their screen is up (docs/plans/RAM_DEGRADE_LADDER.md "F1-F4"). They used to be static arrays in the image .bss
+/* Buffers the menu and the credits own only while their screen is up (docs/archive/campaign/RAM_DEGRADE_LADDER.md "F1-F4"). They used to be static arrays in the image .bss
  * (scene.c upload 1,048,576 B, credits_play.c pcm 131,072 B, audio.c samples 65,536 B, credits_art_load.c chunk 65,536 B: 1,310,720 B in all), so every campaign BSP, every
  * FIREFIGHT host and every cutscene started with a heap that much smaller. Now each is a mb_slot_t: taken on screen entry, freed on screen exit, NULL in between.
  *

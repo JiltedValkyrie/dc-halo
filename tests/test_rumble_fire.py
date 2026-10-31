@@ -1,4 +1,4 @@
-"""Gunfire rumble (Halo: DCE DEPARTURE, campaign and FIREFIGHT; docs/RUMBLE.md): src/rumble_fire.h, src/rumble.c, the call sites in src/level.c. Halo 2 and OpenCE both play a short envelope per
+"""Gunfire rumble (Halo: DCE DEPARTURE, campaign and FIREFIGHT; docs/archive/feature/RUMBLE.md): src/rumble_fire.h, src/rumble.c, the call sites in src/level.c. Halo 2 and OpenCE both play a short envelope per
 trigger pull (no oscillation anywhere: this test also checks that in her disc's maps when they are there); OpenCE's own call chain (items/weapons.c -> damage.c -> player_effect_start ->
 rumble_player_impulse) was missing from the port."""
 import os
@@ -89,7 +89,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("rumble_set_strength(menu_rumble_percent(pause_menu ? pause_menu->rumble_strength : RUMBLE_STRENGTH_DEFAULT));", level)
         self.assertEqual(level.count("rumble_update("), 1)   # only rumble_tick calls it
         self.assertEqual(level.count("rumble_tick("), 3)
-        d = read("docs/RUMBLE.md")
+        d = read("docs/archive/feature/RUMBLE.md")
         for needle in ("RUMBLE STRENGTH", "byte 321", "OFF, 25"):
             self.assertIn(needle, d)
         for path in ("docs/CONTROLS.md",):   # README has no SETTINGS section (Video settings only)
@@ -105,7 +105,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("enum { WPN_PISTOL, WPN_RIFLE, WPN_PLASMA_PISTOL, WPN_PLASMA_RIFLE, WPN_SNIPER, WPN_SHOTGUN, WPN_ROCKET, WPN_NEEDLER, WPN_TYPES };", w)
 
     def test_the_doc(self):
-        d = read("docs/RUMBLE.md")
+        d = read("docs/archive/feature/RUMBLE.md")
         for needle in ("0x222cb0", "0x222e90", "0x13b390", "items/weapons.c", "player_rumble.c", "No oscillation", "RF_SCALE", "RF_MIN_SECONDS"):
             self.assertIn(needle, d)
 

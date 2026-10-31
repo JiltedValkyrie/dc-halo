@@ -1,4 +1,4 @@
-"""Vehicles spec P-B3: placement and drawing of the gameplay vehicles (docs/VEHICLES.md "Placement and drawing").
+"""Vehicles spec P-B3: placement and drawing of the gameplay vehicles (docs/archive/feature/VEHICLES.md "Placement and drawing").
 
 * The create / destroy / preview logic of src/level.c (vehicles_reconcile, vehicle_placement_alive, vehicle_placement_grounded, vehicle_preview_pose,
   vehicles_frame, vehicle_trace) and the driver mode glue of P-B4 (vehicle_offer_update, vehicle_player_enter, vehicle_seated_input, vehicle_player_frame,

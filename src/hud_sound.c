@@ -1,4 +1,4 @@
-/* HUD warning sounds, portable part. See hud_sound.h and docs/HUD.md (HUD warning sounds). */
+/* HUD warning sounds, portable part. See hud_sound.h and docs/archive/feature/HUD.md (HUD warning sounds). */
 #include <string.h>
 #include "hud_sound.h"
 

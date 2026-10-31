@@ -59,7 +59,7 @@ class ModuleTests(unittest.TestCase):
         self.assertTrue(build_map.has_vehicles("b40"))
         self.assertTrue(build_map.has_vehicle_paths("b40"))
         self.assertTrue(re.search(r'\{ "b40", "ASSAULT ON THE CONTROL ROOM", 1, 0, 13,', (ROOT / "src/map.c").read_text(encoding="utf-8")))   # alpha 0
-        self.assertNotIn("b40", aivox.NO_VOCALS_YET)   # unit vocals built (docs/AUDIO.md "Dialogue, music and unit vocals on a50, b30, b40")
+        self.assertNotIn("b40", aivox.NO_VOCALS_YET)   # unit vocals built (docs/archive/audio/AUDIO.md "Dialogue, music and unit vocals on a50, b30, b40")
 
     def test_runtime_names_the_thirteen_bsps(self):
         text = (ROOT / "src/campaign.c").read_text(encoding="utf-8")

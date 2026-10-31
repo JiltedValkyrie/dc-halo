@@ -94,7 +94,7 @@ class Pins(unittest.TestCase):
             self.assertNotIn(word, text, word)
         for needle in ("The Master Chief is listed", "Rumour says the Office holds", "Palmer was of its first class", "Welcome aboard, {SIR}", "{TAG}"):
             self.assertIn(needle, text, needle)
-        for doc in ("README.md", "docs/CONTROLS.md", "docs/MENU_LAYOUT.md"):
+        for doc in ("README.md", "docs/CONTROLS.md", "docs/archive/ui/MENU_LAYOUT.md"):
             self.assertNotIn("gallery_h2theme", read(doc))
 
 

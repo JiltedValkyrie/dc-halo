@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Collision meshes of the units' bodies, for the per-shot material test (docs/ENEMY_BEHAVIOUR.md "J0 / J1 / H1").
+"""Collision meshes of the units' bodies, for the per-shot material test (docs/archive/feature/ENEMY_BEHAVIOUR.md "J0 / J1 / H1").
 
 OpenCE resolves which collision material a shot strikes by testing the ray against the posed collision model
 (physics/collision_models.c collision_model_test_vector: per node, the bsp of the region's current permutation, :106), then

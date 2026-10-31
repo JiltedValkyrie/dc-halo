@@ -7,7 +7,7 @@
 #include "sndmath.h"
 #include "loading.h"
 
-/* Ambient sound. What OpenCE does and what is kept (docs/AUDIO.md, "Ambient"):
+/* Ambient sound. What OpenCE does and what is kept (docs/archive/audio/AUDIO.md, "Ambient"):
  *  - game_sound.c game_sound_update :820-870: the camera's cluster names a background sound palette entry (scenario.c
  *    scenario_get_sound_environment :1273-1337: only while the cluster also has a sound environment); the entry's looping sound is
  *    compared by definition, not by palette index: none stops the old one, a different one stops the old and starts the new one with

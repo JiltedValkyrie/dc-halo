@@ -1,5 +1,5 @@
 /* Host test of src/firefight_bots.h (the bot characters and their lines): prints one "bot|name|full|age|colour" row per bot for
- * tests/test_firefight_bots.py to compare with docs/plans/FIREFIGHT_BOTS.md. gcc -std=c11 -Wall -Wextra -Werror -I src tests/firefight_bots_test.c -o t && ./t */
+ * tests/test_firefight_bots.py to compare with docs/archive/firefight/FIREFIGHT_BOTS.md. gcc -std=c11 -Wall -Wextra -Werror -I src tests/firefight_bots_test.c -o t && ./t */
 #include <stdio.h>
 #include <string.h>
 #include "firefight_bots.h"

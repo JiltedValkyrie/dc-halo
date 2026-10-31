@@ -1,4 +1,4 @@
-"""tools/assets/cutscene_audio_audit.py (docs/AUDIO.md "Cutscene audio", docs/CUTSCENE_AUDIO.md).
+"""tools/assets/cutscene_audio_audit.py (docs/archive/audio/AUDIO.md "Cutscene audio", docs/CUTSCENE_AUDIO.md).
 
 The audit runs the compiler of build_cinematics.py with hooks; its rows must be the rows campaign/cinematics.bin holds (that is what makes the tables evidence of what the
 port plays). The data tests read the user's built a10 (assets_build/a10 and the retail map through halotags) and skip without them.

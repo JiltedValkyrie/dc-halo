@@ -385,7 +385,7 @@ menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
     return sound;
 }
 
-/* IMPORT (OUTPOST Friend ID, a Halo: DCE DEPARTURE, docs/plans/OUTPOST_SHARE_CODE.md): a friend's code typed on a pad grid of the 64 case-sensitive symbols. D-pad moves the cursor (wrapping), A types the symbol, the eighth one decodes at once,
+/* IMPORT (OUTPOST Friend ID, a Halo: DCE DEPARTURE, docs/archive/outpost/OUTPOST_SHARE_CODE.md): a friend's code typed on a pad grid of the 64 case-sensitive symbols. D-pad moves the cursor (wrapping), A types the symbol, the eighth one decodes at once,
  * B deletes the last symbol (and leaves when none is typed), R clears the entry. A decoded friend is shown on a card: A keeps it, B goes back to the grid with the code kept. With all 8 slots used A on the card asks which friend goes
  * home (UP / DOWN, A), then asks again naming both, and only that second A changes anything. A refusal is one line under the code and goes at the next key. The page handles all of its own input (before the general B). */
 static void import_open(menu_t *m, int stage, int slot, int pending) {
@@ -860,7 +860,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     }
     if (m->page == PAGE_CAMPAIGN) {
         /* idle: START, LEVEL, DIFFICULTY, START POINT; a game in progress: RESUME, RESTART CHECKPOINT, NEW CAMPAIGN, LEVEL,
-         * DIFFICULTY, START POINT, ABANDON. LEVEL picks the map a new campaign loads (map.h, every level unlocked: docs/MAPS.md).
+         * DIFFICULTY, START POINT, ABANDON. LEVEL picks the map a new campaign loads (map.h, every level unlocked: docs/archive/campaign/MAPS.md).
          * CONTINUE now lives on PAGE_CAMPAIGN_START (her 2026-10-29 ruling): this page is reached either with no save at all (base
          * stays 0, as before) or via LEVEL SELECT (never with CONTINUE to show), so base is always 0 here now. */
         int base=0;
@@ -932,7 +932,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->ff_codex_scroll = clamp(m->ff_codex_scroll + step, 0, menu_codex_max_scroll);   /* menu_draw.c measures the profile and sets the limit each frame */
         return m->ff_codex_scroll != was ? MENU_MOVE : MENU_SILENT;
     }
-    if (m->page == PAGE_OUTPOST) {   /* the OUTPOST hub (docs/plans/OUTPOST.md O1): UP / DOWN pick a screen, A opens it, B goes back to the main menu (above) */
+    if (m->page == PAGE_OUTPOST) {   /* the OUTPOST hub (docs/archive/outpost/OUTPOST.md O1): UP / DOWN pick a screen, A opens it, B goes back to the main menu (above) */
         m->op_row = clamp(m->op_row, 0, OP_ROWS - 1);
         if (movement & (INPUT_UP|INPUT_DOWN)) { m->op_row = (m->op_row + ((movement & INPUT_DOWN) ? 1 : OP_ROWS - 1)) % OP_ROWS; return MENU_MOVE; }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
@@ -945,7 +945,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->op_row == OP_ROW_FIELDOPS) { m->page = PAGE_OP_FIELDOPS; return MENU_ACCEPT; }
         return MENU_SILENT;
     }
-    /* STORY (OUTPOST, a Halo: DCE DEPARTURE; docs/plans/OUTPOST_CHAIN_API.md): the 27 contracts in one linear chain. CONTINUE opens the briefing of the next contract that is not cleared
+    /* STORY (OUTPOST, a Halo: DCE DEPARTURE; docs/archive/outpost/OUTPOST_CHAIN_API.md): the 27 contracts in one linear chain. CONTINUE opens the briefing of the next contract that is not cleared
      * (nothing starts by itself); CONTRACTS lists all 27 (A opens the briefing of one that can start); the briefing has DIFFICULTY and START, and START is launch 13 (main.c). */
     if (m->page == PAGE_OP_STORY) {
         m->story_menu_row = clamp(m->story_menu_row, 0, 1);
@@ -1028,7 +1028,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (!(pressed & INPUT_ACCEPT) || rows <= 0 || !outpost_talk_pick) return MENU_SILENT;
         return outpost_talk_pick(m) ? MENU_ACCEPT : MENU_SILENT;
     }
-    if (m->page == PAGE_OP_BASE) {   /* BASE (docs/plans/OUTPOST_BASE.md O9): UP / DOWN pick a facility; A buys its next level with SUPPLY; LEFT / RIGHT pick the ARMOURY's second weapon; PRACTICE starts the SHOOTING RANGE; B goes back (above) */
+    if (m->page == PAGE_OP_BASE) {   /* BASE (docs/archive/outpost/OUTPOST_BASE.md O9): UP / DOWN pick a facility; A buys its next level with SUPPLY; LEFT / RIGHT pick the ARMOURY's second weapon; PRACTICE starts the SHOOTING RANGE; B goes back (above) */
         m->base_row = clamp(m->base_row, 0, BASE_ROWS - 1);
         if (movement & (INPUT_UP|INPUT_DOWN)) { m->base_row = (m->base_row + ((movement & INPUT_DOWN) ? 1 : BASE_ROWS - 1)) % BASE_ROWS; m->base_msg = BASE_MSG_NONE; return MENU_MOVE; }
         const int accept = (pressed & INPUT_ACCEPT) != 0, horizontal = (movement & (INPUT_LEFT|INPUT_RIGHT)) != 0;
@@ -1062,7 +1062,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->au_next = 0;
         return MENU_ACCEPT;
     }
-    if (m->page == PAGE_OP_ROSTER) {   /* ROSTER (docs/plans/OUTPOST.md O2): UP / DOWN pick a person; A recruits an unlocked one, then walks a recruited one through team slot 1, 2, 3 and out; B goes back (above) */
+    if (m->page == PAGE_OP_ROSTER) {   /* ROSTER (docs/archive/outpost/OUTPOST.md O2): UP / DOWN pick a person; A recruits an unlocked one, then walks a recruited one through team slot 1, 2, 3 and out; B goes back (above) */
         const int rost_rows = (int)menu_op_roster_rows(m);   /* the 21 people, the imported friends, IMPORT (Halo: DCE DEPARTURE, outpost_share.h) */
         m->rost_row = clamp(m->rost_row, 0, rost_rows - 1);
         const int imp = menu_op_roster_import(m, m->rost_row);
@@ -1089,7 +1089,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->op_dirty = 1;
         return MENU_ACCEPT;
     }
-    if (m->page == PAGE_OP_PROFILE) {   /* your Spartan (docs/plans/OUTPOST.md O4): UP / DOWN pick a row, LEFT / RIGHT change it, A edits the TAG / opens INTERESTS / finishes, B goes back (above) */
+    if (m->page == PAGE_OP_PROFILE) {   /* your Spartan (docs/archive/outpost/OUTPOST.md O4): UP / DOWN pick a row, LEFT / RIGHT change it, A edits the TAG / opens INTERESTS / finishes, B goes back (above) */
         m->profile_row = clamp(m->profile_row, 0, PROFILE_ROWS - 1);
         if (!menu_profile_row_shown(m, m->profile_row)) m->profile_row = PROFILE_TAG;   /* FRIEND ID does not exist until the profile is made */
         if (!m->profile_tag_ok[0] && opp_callsign_ok(&m->op)) memcpy(m->profile_tag_ok, m->op.tag, OPS_TAG_LEN + 1);   /* the callsign the page opened with: the one to go back to */
@@ -1194,7 +1194,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             }
             return MENU_SILENT;
         }
-        if (!OUTPOST_RELEASE && m->ff_row == MENU_FF_ROW_CODEX) {   /* CODEX: the three bots, their profiles (docs/plans/FIREFIGHT_BOTS.md) */
+        if (!OUTPOST_RELEASE && m->ff_row == MENU_FF_ROW_CODEX) {   /* CODEX: the three bots, their profiles (docs/archive/firefight/FIREFIGHT_BOTS.md) */
             if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
             m->page = PAGE_FF_CODEX;
             m->op_codex_hub = 0;

@@ -5,7 +5,7 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "vehcoll.h"
-#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
+#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 #define VEHCOLL_SURF_SLOTS 16   /* the parts of a few ships: half the scenery cache (BIPMOVE_OBJECT_SURF_SLOTS) */
 #define VEHCOLL_LEAF_SLOTS 8

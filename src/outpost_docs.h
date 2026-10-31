@@ -1,4 +1,4 @@
-/* OUTPOST's documents as the menu sees them (docs/plans/OUTPOST_STORY_M4.md; Halo: DCE DEPARTURE, not OpenCE): which of the 31 story documents are open, which the player has read, and their titles for the STORY list.
+/* OUTPOST's documents as the menu sees them (docs/archive/outpost/OUTPOST_STORY_M4.md; Halo: DCE DEPARTURE, not OpenCE): which of the 31 story documents are open, which the player has read, and their titles for the STORY list.
  * The documents themselves are outpost_story.bin (outpost_story.h): id 0 the OPENING, 1 to 27 the report of contract n (open once the chain's bit n - 1 is cleared, outpost_chain.h), 28 THE CONTRACTS (the tie-in, open
  * with the opening), 29 THE LONG WATCH (the ending, open once contract 27 is cleared), 30 THE DEEPER DEBRIS (the disc 2 bridge, open once contract 14 is cleared). The reader is outpost_reader.h (level_outpost_reader_doc).
  * Read = one bit of HALOPOST global_hi (0..31, outpost_reader.h's read mask); the low 16 bits of the global word are the chat's facts. Pure C, no SH4ZAM; host tested by tests/outpost_run_test.c. */

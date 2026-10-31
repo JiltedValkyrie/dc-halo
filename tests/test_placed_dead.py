@@ -626,7 +626,7 @@ class A30KillScripts(unittest.TestCase):
         self.assertNotIn(("object_destroy"), {k["op"] for k in comp.skips})
 
     def test_no_a30_event_changed_apart_from_the_new_ones(self):
-        # the unresolved wolf squad is reported, not placed (docs/CAMPAIGN_RUNTIME.md "the_last_stand / wolf")
+        # the unresolved wolf squad is reported, not placed (docs/archive/campaign/CAMPAIGN_RUNTIME.md "the_last_stand / wolf")
         audit = json.loads((A30 / "campaign/runtime_audit.json").read_text())
         self.assertEqual([{"encounter": "the_last_stand", "squad": "wolf", "actor_type": -1}], audit["unresolved_spawns"])
 

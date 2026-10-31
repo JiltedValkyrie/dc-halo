@@ -1,4 +1,4 @@
-"""Sound effect quality (docs/AUDIO.md "Sound effect quality"): the per-class rates of tools/audio/sfx_tiers.json, the AICA counter rule, the greedy plan that
+"""Sound effect quality (docs/archive/audio/AUDIO.md "Sound effect quality"): the per-class rates of tools/audio/sfx_tiers.json, the AICA counter rule, the greedy plan that
 keeps the steps which fit the per-BSP resident budget, and the gate of tools/assets/sfx_areas.py. No ffmpeg, no map; the data tests skip without a built map.
 Run: python -m unittest tests.test_sfx_quality"""
 import json

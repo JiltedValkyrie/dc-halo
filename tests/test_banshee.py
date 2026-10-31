@@ -1,4 +1,4 @@
-"""Vehicles spec P-C4: the AI flown Banshee (docs/VEHICLES.md "Banshees").
+"""Vehicles spec P-C4: the AI flown Banshee (docs/archive/feature/VEHICLES.md "Banshees").
 
 * The compiler (tools/assets/convert_campaign.py): vehicle_load_magic of an `ai_actors` squad into a Banshee compiles to CAMP_VEH_LOAD_SQUAD with mask 1 (the one seat), an
   ai_command_list to a reference whose pilot drives a Banshee compiles to CAMP_VEH_RECORDING (recording 900 + the list, mode 0 hover / 2 `die` at the end) and a flight row
@@ -311,7 +311,7 @@ class SourceRules(unittest.TestCase):
 
 @unittest.skipUnless(CC and (A30 / "vehicles.bin").exists() and (A30 / "vehpaths.bin").exists(), "a30 vehicles.bin / vehpaths.bin not built or no host compiler")
 class CombatTests(unittest.TestCase):
-    """CE fidelity F (item 12, docs/VEHICLES.md "Banshee combat and damage"): tests/banshee_combat_test.c (hull hit volume, body, depletion -> pilot kill -> fall, the AI pilot:
+    """CE fidelity F (item 12, docs/archive/feature/VEHICLES.md "Banshee combat and damage"): tests/banshee_combat_test.c (hull hit volume, body, depletion -> pilot kill -> fall, the AI pilot:
     live command lists, free flight over firing positions, strafing, the fire hook, the real lz_banshee lists) and tests/vehicle_damage_test.c (gameplay.c's vehicle damage chain)."""
 
     def lists_file(self, folder):

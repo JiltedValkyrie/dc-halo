@@ -1,4 +1,4 @@
-"""The actors' collision meshes (tools/assets/body_mesh.py, src/body_mesh.c): the per-shot material test of docs/ENEMY_BEHAVIOUR.md J0 / J1 / H1.
+"""The actors' collision meshes (tools/assets/body_mesh.py, src/body_mesh.c): the per-shot material test of docs/archive/feature/ENEMY_BEHAVIOUR.md J0 / J1 / H1.
 
 The C harness (tests/body_mesh_test.c) runs body_mesh_ray over the real b30 Jackal and Hunter meshes posed at the bind pose; a numpy oracle
 casts the same rays at the same triangles (OpenCE collision_model_test_vector: the first surface of the region's current permutation)."""

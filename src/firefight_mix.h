@@ -134,11 +134,11 @@ static inline unsigned ffm_compose_at(ffm_plan_t *p, const ffm_entry_t *e, unsig
     p->count = count;
     return count;
 }
-/* DIFFICULTY (docs/plans/OUTPOST_MISSIONS.md 3.1; Halo: DCE DEPARTURE): the same composer with the kinds, weapons and early-wave rule of wave `tier` (firefight_waves.h ff_kind_wave_at: the step's reach shift)
+/* DIFFICULTY (docs/archive/outpost/OUTPOST_MISSIONS.md 3.1; Halo: DCE DEPARTURE): the same composer with the kinds, weapons and early-wave rule of wave `tier` (firefight_waves.h ff_kind_wave_at: the step's reach shift)
  * and the threat budget budget_base (ff_budget_at: ffm_budget(wave) x the step's units, so a harder step brings more of the stronger kinds, not only more grunts). The hash and p->wave stay the real wave.
  * ffm_compose is today's: tier = wave, budget ffm_budget(wave), number for number. */
 static inline unsigned ffm_compose(ffm_plan_t *p, const ffm_entry_t *e, unsigned n, int wave, unsigned count, uint32_t seed) { return ffm_compose_at(p, e, n, wave, wave, count, seed, ffm_budget(wave)); }
-/* ---- QUARANTINE (docs/plans/OUTPOST_MISSIONS.md section 11; Halo: DCE DEPARTURE) ----
+/* ---- QUARANTINE (docs/archive/outpost/OUTPOST_MISSIONS.md section 11; Halo: DCE DEPARTURE) ----
  * A wave of Covenant, Flood and a few sentinels. Its make-up is three shares in percent (FFM_G_*): a contract's fixed row (outpost_chain.h opc_contract_t.mix), or in free play drawn per wave from the run's
  * seed (ffm_quar_share: stable for a seed, different wave to wave). The wave's count is split by the shares (ffm_quar_split), each group is composed by ffm_compose_at on its own entries with its share of
  * the budget (so each group keeps the kind and weapon reach of its own side: the Covenant's Spec Ops, stealth and commander elites come in the same waves as in a COVENANT run), and the units are
@@ -223,7 +223,7 @@ static inline unsigned ffm_add_guests(ffm_plan_t *p, const ffm_entry_t *e, unsig
     }
     return placed;
 }
-/* SPECIALS (her rule 2026-10-27, docs/plans/OUTPOST_MISSIONS.md 11.1): the sword commanders and the sentinels share ONE limit, the number of them alive at once, by DIFFICULTY (firefight_difficulty.h
+/* SPECIALS (her rule 2026-10-27, docs/archive/outpost/OUTPOST_MISSIONS.md 11.1): the sword commanders and the sentinels share ONE limit, the number of them alive at once, by DIFFICULTY (firefight_difficulty.h
  * FF_DIFF_*: EASY 1, NORMAL 1, HEROIC (her "hardcore") 2, LEGENDARY 3). It holds in every run (a COVENANT wave 10's own commander counts too). A kill frees a slot. */
 static const unsigned char FF_SPECIAL_CAP_BY_DIFFICULTY[FF_DIFFS] = { 1, 1, 2, 3 };   /* EASY, NORMAL, HEROIC, LEGENDARY */
 static inline unsigned ffm_special_cap(unsigned level) { return FF_SPECIAL_CAP_BY_DIFFICULTY[level < FF_DIFFS ? level : (unsigned)FF_DIFF_LEGENDARY]; }

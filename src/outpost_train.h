@@ -1,4 +1,4 @@
-/* FIELD OPS (VMU): the auto-check of OUTPOST's character against the VMU cards, and the SUPPLY it earns (docs/plans/VMU_MINIGAME.md section 5). Portable, host tested by tests/outpost_train_test.c.
+/* FIELD OPS (VMU): the auto-check of OUTPOST's character against the VMU cards, and the SUPPLY it earns (docs/archive/feature/VMU_MINIGAME.md section 5). Portable, host tested by tests/outpost_train_test.c.
  * outpost_vmu.c reads the cards; this file decides what they are worth. Halo: DCE DEPARTURE, port-only extra, not OpenCE (OpenCE has no VMU training).
  * The numbers are conservative defaults, not tuned: change them here and in the tracker row (F57) together. */
 #ifndef DCE_OUTPOST_TRAIN_H
@@ -38,7 +38,7 @@ static inline uint64_t ot_ident(const ops_t *o) {
 
 /* Merges every readable card of a scan into the character (slot order), pays SUPPLY and EARNED, and fills r.
  * Pay: a merge whose record has a day stamp other than the last merged one (or is the first merge) pays OT_SUPPLY_PER_DAY plus OT_SUPPLY_PER_LEVEL per level gained, at most OT_SUPPLY_PER_CHECK per check.
- * A VMU pays once per day stamp however often it is checked. A refused card changes nothing and pays nothing. A hand-edited day can pay once more: capped per check, and the record is still only as trusted as the FRIEND ID (VMU_MINIGAME.md section 5). */
+ * A VMU pays once per day stamp however often it is checked. A refused card changes nothing and pays nothing. A hand-edited day can pay once more: capped per check, and the record is still only as trusted as the FRIEND ID (docs/archive/feature/VMU_MINIGAME.md section 5). */
 static inline void ot_check(ops_t *o, const vchr_card_t *cards, unsigned n, ot_report_t *r) {
     const uint64_t ident = ot_ident(o);
     unsigned foreign = 0;
@@ -47,7 +47,7 @@ static inline void ot_check(ops_t *o, const vchr_card_t *cards, unsigned n, ot_r
         if (!cards[i].ok) continue;
         r->cards++;
         const vchr_store_t before = o->train;
-        const int res = vchr_merge(&o->train, ident, &cards[i].rec, 0xFFFFu);   /* the console has no VMU clock yet: no future-day check (VMU_MINIGAME.md section 5, a gap) */
+        const int res = vchr_merge(&o->train, ident, &cards[i].rec, 0xFFFFu);   /* the console has no VMU clock yet: no future-day check (docs/archive/feature/VMU_MINIGAME.md section 5, a gap) */
         if (res == VCHR_M_IDENT) { foreign++; continue; }
         if (res != VCHR_M_MERGED) continue;
         unsigned gained = 0;

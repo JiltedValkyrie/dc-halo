@@ -1,6 +1,6 @@
 #ifndef BSP_SPIKE_H
 #define BSP_SPIKE_H
-/* The VERBOSE BSP view (docs/PROFILING.md "VERBOSE: the BSP view"): what a slow frame spent, so a slow a30_a / d20 frame points at one cause.
+/* The VERBOSE BSP view (docs/archive/build/PROFILING.md "VERBOSE: the BSP view"): what a slow frame spent, so a slow a30_a / d20 frame points at one cause.
  * The World draw (BSP) phase (FP_BSP: draw_list's chunk loop, both lists) is cut in four: transform + light (draw_chunk's vertex work), submit (its strips and
  * triangles to the TA), detail store (detail_store: the copy into the detail pool and its malloc), and the rest (headers, texture lookups, glass). Every other
  * phase comes whole from frame_profile (src/perf_layout.h pl_phases). Per frame level.c fills a bs_frame_t; bs_feed keeps the window average, the window's

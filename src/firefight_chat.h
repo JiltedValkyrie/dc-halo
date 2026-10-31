@@ -1,6 +1,6 @@
 /* FIREFIGHT's BOT CHAT: the bots (REEF, KILN, QUILL = players 2 to 4) talk to the player, understand typed text and the pad's command wheel, and obey with orders for the bot AI
  * (src/firefight_allies.h reads ffb_orders_t). DEPARTURE, not OpenCE: OpenCE has no Firefight, no bots and no chat. No audio, no art: flat quads and the menu font. No LLM, no network:
- * a keyword table (src/firefight_chat_data.h) and canned lines (src/firefight_bots.h, docs/plans/FIREFIGHT_BOTS.md). Portable (no KOS), host tested by tests/firefight_chat_test.c.
+ * a keyword table (src/firefight_chat_data.h) and canned lines (src/firefight_bots.h, docs/archive/firefight/FIREFIGHT_BOTS.md). Portable (no KOS), host tested by tests/firefight_chat_test.c.
  *
  * Use (level.c, a few lines): ffc_init at the run start; ffc_event(&c, FFC_S_*, bot) where something happens; ffc_note_activity when the player moves or fires; ffc_tick(&c, dt) once a frame;
  * ffc_type_update(&c, keys, allow, dt) and ffc_wheel_update(...) with the frame's input, zeroing the game's input while they return captured; ffc_draw(sink, &c, ...) in the HUD.

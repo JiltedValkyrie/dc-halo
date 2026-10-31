@@ -1,4 +1,4 @@
-"""Cutscene card rows (her ruling 2026-10-30, docs/IMPOSTORS.md "Cutscene card rows"): impostors stay deprecated in gameplay, FIREFIGHT and OUTPOST,
+"""Cutscene card rows (her ruling 2026-10-30, docs/archive/graphics/IMPOSTORS.md "Cutscene card rows"): impostors stay deprecated in gameplay, FIREFIGHT and OUTPOST,
 but a baked scene's card rows draw their cards again as in b10. tools/assets/cutscene_cards.py keeps impostors.pak's atlases of exactly the models
 those rows ask for (cinematics.bin REPRESENTATION = 2 actors, .pl card rows), byte for byte; level.c opens it and the clip cards in a cutscene only."""
 import importlib.util

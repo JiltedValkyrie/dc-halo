@@ -1,4 +1,4 @@
-/* Host test for src/portal_door.h: the closed-door portal gate's decision logic (docs/CULLING.md "Closed doors").
+/* Host test for src/portal_door.h: the closed-door portal gate's decision logic (docs/archive/graphics/CULLING.md "Closed doors").
  * Builds small DCMD model blobs (tools/assets/convert_models.py layout) and checks which ones count as covering a portal.
  * With -DPORTAL_DOOR_LIB the file is a shared library for tests/test_portal_door.py instead (the real a10 doors through ctypes). */
 #include <stdio.h>

@@ -1,4 +1,4 @@
-"""9c_hog_passenger_fire: the PLAYER's own weapon in a vehicle seat (her playtest 2, item 5; docs/VEHICLES.md "The player's weapon in a seat").
+"""9c_hog_passenger_fire: the PLAYER's own weapon in a vehicle seat (her playtest 2, item 5; docs/archive/feature/VEHICLES.md "The player's weapon in a seat").
 
 * src/seat_fire.h on the host (tests/seat_fire_test.c, with gameplay.c's gameplay_seat_clip_aim copied in): the seat rule picks fire / no fire per seat and weapon class
   (units.c:2390 / :8151 / :3105-3127), the aim clip (units.c:7543) and FIREFIGHT's unlimited ammo with the campaign's spending unchanged (weapons.c:1546, :2636, :2793).

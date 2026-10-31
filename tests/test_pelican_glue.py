@@ -350,7 +350,7 @@ class PelicanRouteTests(unittest.TestCase):
             self.assertIn("pelican route: passed", run.stdout)
             self.assertIn("airlift:", run.stdout)
             self.assertIn("extraction:", run.stdout)
-            self.assertIn("extraction skip: window opened, saved with the player in the seat, reverted, game_won", run.stdout)   # docs/CUTSCENE_CENSUS.md C1
+            self.assertIn("extraction skip: window opened, saved with the player in the seat, reverted, game_won", run.stdout)   # docs/archive/campaign/CUTSCENE_CENSUS.md C1
 
 
 if __name__ == "__main__":

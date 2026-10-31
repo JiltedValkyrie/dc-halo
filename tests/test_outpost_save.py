@@ -1,4 +1,4 @@
-"""OUTPOST O1 (docs/plans/OUTPOST.md): the HALOPOST save and the roster table, host tests, and the source pins that keep the departure label and the wiring."""
+"""OUTPOST O1 (docs/archive/outpost/OUTPOST.md): the HALOPOST save and the roster table, host tests, and the source pins that keep the departure label and the wiring."""
 import os
 import shutil
 import subprocess
@@ -45,11 +45,11 @@ class OutpostSave(unittest.TestCase):
         self.assertIn("static void page_op_profile(", draw)
         self.assertIn("static void page_op_interests(", draw)
         self.assertIn("outpost = menu.op;", read("src/main.c"))
-        self.assertIn("PROFILE (O4", read("docs/MENU_LAYOUT.md"))
+        self.assertIn("PROFILE (O4", read("docs/archive/ui/MENU_LAYOUT.md"))
         self.assertIn("static void page_outpost(", draw)
         self.assertIn('"QUARANTINE"', draw)
         self.assertIn("a Halo: DCE DEPARTURE", draw)
-        self.assertIn("OUTPOST hub (O1", read("docs/MENU_LAYOUT.md"))
+        self.assertIn("OUTPOST hub (O1", read("docs/archive/ui/MENU_LAYOUT.md"))
 
     def test_run_team_host(self):
         """O2: what a run earns, the first clear's unlock, the team's seats into the match's slots (host)."""
@@ -84,7 +84,7 @@ class OutpostSave(unittest.TestCase):
         self.assertNotIn("oa_armour_up(earned_before", main)
         allies = read("src/firefight_allies.h")
         self.assertIn("ffa_slot_callsign[slot - 1]", allies)
-        self.assertIn("ROSTER (O2", read("docs/MENU_LAYOUT.md"))
+        self.assertIn("ROSTER (O2", read("docs/archive/ui/MENU_LAYOUT.md"))
         self.assertIn("**ROSTER** lists 21 people", read("docs/GAME_GUIDE.md"))
 
     def test_run_setup_wiring(self):
@@ -110,7 +110,7 @@ class OutpostSave(unittest.TestCase):
         self.assertIn("else if(action==10)", main)
         self.assertIn("level_outpost_range(&menu.controls,&menu.video", main)
         self.assertIn("case PAGE_OP_BASE: return OM_BASE;", main)
-        self.assertIn("BASE (O9", read("docs/MENU_LAYOUT.md"))
+        self.assertIn("BASE (O9", read("docs/archive/ui/MENU_LAYOUT.md"))
         self.assertIn("**BASE** (the hub", read("docs/GAME_GUIDE.md"))
 
     def test_chat_follows_the_seats(self):

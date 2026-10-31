@@ -1,4 +1,4 @@
-/* OUTPOST story pictures (Halo: DCE DEPARTURE, not OpenCE: OpenCE has no OUTPOST layer; her request, docs/plans/OUTPOST_STORY_ART.md): the story scrolls get
+/* OUTPOST story pictures (Halo: DCE DEPARTURE, not OpenCE: OpenCE has no OUTPOST layer; her request, docs/archive/outpost/OUTPOST_STORY_ART.md): the story scrolls get
  * pictures the way the credits roll does, a picture fills the screen and slowly pans or zooms while the story text scrolls over it.
  *   OPEN-1 .. OPEN-8  the opening (document 0): the timed opening scene and the opening read again from the CODEX, one picture per story section;
  *   C01 .. C27        contract n: its report (document n) in the reader, and its BRIEFING page in the menu;

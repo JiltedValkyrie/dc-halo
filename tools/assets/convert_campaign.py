@@ -147,7 +147,7 @@ AI_OPS = {"ai_magically_see_encounter": 0, "ai_magically_see_players": 1, "ai_tr
           "ai_active": 21,  # 21: AI_OP_ACTIVE, hs `ai` (ai_globals_ai_active, ai.c:556), work item F
           "ai_automatic_migration_target": 22,  # 22: AI_OP_AUTO_MIGRATION (ai_script.c:1462), work item J2a: extra 0 / 1
           # ai_script.c:2702 ai_scripting_migrate_and_speak = ai_scripting_migrate_internal(source, target, generate_stimulus TRUE, advancing): the migration of ai_migrate, plus the
-          # stimulus that makes the units say "advance" or "retreat" (speech: units have no such line yet, so only the migration is kept, docs/CAMPAIGN_RUNTIME.md a50 J2a)
+          # stimulus that makes the units say "advance" or "retreat" (speech: units have no such line yet, so only the migration is kept, docs/archive/campaign/CAMPAIGN_RUNTIME.md a50 J2a)
           "ai_migrate_and_speak": 9,
           "ai_renew": 23,           # 23: AI_OP_RENEW (ai_script.c:3353): full vitality for the living actors of the reference
           "ai_allow_dormant": 24,
@@ -735,7 +735,7 @@ class Compiler:
         CONFIRMED (OpenCE): both do nothing for a NONE team (`team_index0 != NONE && team_index1 != NONE`); the create form calls game_allegiance_create (game/game_allegiance.c:477),
         which sets the pair's ally and friendly bits (game_allegiance_broken(.., FALSE, FALSE)) so game_team_is_enemy (:192) turns false both ways; the remove form calls
         game_allegiance_remove (:555), which clears both bits for good. The create form of the player and a human or sentinel team also arms an incident counter
-        (suspicious, threshold 5, a decay time by difficulty): a betrayal breaks the friendship. NOT MODELLED by the port (docs/CAMPAIGN_RUNTIME.md).
+        (suspicious, threshold 5, a decay time by difficulty): a betrayal breaks the friendship. NOT MODELLED by the port (docs/archive/campaign/CAMPAIGN_RUNTIME.md).
         The runtime keeps one friendly bit per faction pair (gameplay_t.friend_mask). The player has a team of its own (GP_PLAYER) since the player-faction refactor, so the player and
         human pair is a real pair: the port starts them as friends (every mission script's first call, FIREFIGHT / OUTPOST have none) and the remove form makes them enemies, as in OpenCE."""
         teams = []
@@ -1357,7 +1357,7 @@ class Compiler:
                     # places captain_keyes via object_create, the first statement of its body with nothing blocking it) is woken at statement 3 of 34 in
                     # mission_prison, with several sleep/sleep_until statements between that and statement 34's wake of game_lost_script -- many ticks pass
                     # before game_lost_script's wait first runs, so captain_keyes is always placed well before it (tools/assets trace, 2026-10-29; see
-                    # docs/CAMPAIGN_RUNTIME.md "a50's ending gates"). This guard is added anyway because that is inference from compiled order, not a boot-proven
+                    # docs/archive/campaign/CAMPAIGN_RUNTIME.md "a50's ending gates"). This guard is added anyway because that is inference from compiled order, not a boot-proven
                     # guarantee (a skipped prison section, an interrupted tick or a checkpoint revert mid-wait are not ruled out). RPN (stack grows left to
                     # right, binary ops consume the top two, first pushed `op` second pushed): 1; health; 0; >=; -  gives (1 - (health>=0)): 0 while placed
                     # (health is -1, 0 or in (0,1]), 1 while unplaced. ; 1000000.0; *  scales that to 0 or a value no real health reaches. ; health; +  adds
@@ -1429,7 +1429,7 @@ class Compiler:
             if group >= len(self.inv["device groups"]): raise ValueError(f"{self.owner}: device group {group} does not exist at {datum}")
             self.token("group", group)
         elif name == "game_safe_to_save":
-            self.token("safe_save")   # game.c:533, published by the level from the conditions the port has data for (docs/CAMPAIGN_RUNTIME.md)
+            self.token("safe_save")   # game.c:533, published by the level from the conditions the port has data for (docs/archive/campaign/CAMPAIGN_RUNTIME.md)
         elif name == "game_safe_to_speak":
             self.token("safe_speak")   # game.c:590
         elif name == "ai_living_fraction":
@@ -1677,7 +1677,7 @@ class Compiler:
         elif name == "object_set_collideable":
             # objects.c object_scripting_set_collideable :763: the _object_no_collisions_bit of the object. Consumers in OpenCE: collisions.c :1794 (object features of a sphere query) and
             # vehicles.c :2677 (the plane / fighter floor and ceiling push, both 0 on the a30 BSPs). The runtime keeps the bit on the vehicle (checkpointed); the port's ships have no
-            # collision geometry for the player, the AI or the Warthog at all, so nothing reads it yet (docs/VEHICLES.md "Ship presentation").
+            # collision geometry for the player, the AI or the Warthog at all, so nothing reads it yet (docs/archive/feature/VEHICLES.md "Ship presentation").
             vname = self.sim_vehicle(args[0])
             if vname is None: raise ValueError(f"{self.owner}: unsupported REQUIRED action {name} at {datum}")
             self.veh_event("collideable", vname, int(self.constant(args[1]) != 0))
@@ -2637,7 +2637,7 @@ def machine_collides(module, path):
     whose tag name contains "lift" or "elevator" (her boot report 2026-10-29: she fell through every lift/elevator platform on every map she rode one on, because a lift is
     not a door and had no collider at all: b40/c40's b40_lift1600 / b40_lift4800, c10's lift / falling lift, d40's elevator), plus the ones a map module lists in
     COLLIDING_MACHINES (a30's torpedo_bridge). OpenCE collides every machine; the rest of a10's (lights, displays, the lifepod device) stay without collision on purpose
-    (docs/CAMPAIGN_RUNTIME.md Devices item 8), which keeps a10's package unchanged."""
+    (docs/archive/campaign/CAMPAIGN_RUNTIME.md Devices item 8), which keeps a10's package unchanged."""
     path = path.lower()
     if path in tuple(p.lower() for p in getattr(module, "NOT_COLLIDING_MACHINES", ())): return False   # a map module's Dreamcast departure (c20's door_mainshaft)
     last = path.rsplit("\\", 1)[-1]   # a50, d20, b40, c10 ... keep their doors outside a \\doors\\ folder (small door, prison door, b40_outerdoor, door_small_bashed): a door by its tag name collides too
@@ -2650,7 +2650,7 @@ def machine_tag_collides(pack, module, machine_tag):
     tag are posed by the device animation, so a door, a lift, the c10 energy bridge (its deck slabs slide together as the position goes to 1: the walkway) and c20's platforms are all the
     same thing. The name rules of machine_collides stay (a10, whose module is STRICT, and the Alpha maps, `module` None, keep exactly them: their packages are frozen); for every other map a machine whose tag has a
     model and a collision model gets a collider unless the map module lists it in NOT_COLLIDING_MACHINES (a Dreamcast departure, c20's door_mainshaft) or it is a cinematic effect
-    (cinematics\\effects: a light or a flash, not an object). The tag audit of 2026-10-30: docs/CAMPAIGN_RUNTIME.md "Machine collision audit"."""
+    (cinematics\\effects: a light or a flash, not an object). The tag audit of 2026-10-30: docs/archive/campaign/CAMPAIGN_RUNTIME.md "Machine collision audit"."""
     path = pack.tags[machine_tag].path
     if machine_collides(module, path):
         return True
@@ -3239,7 +3239,7 @@ def bsp_names(pack, scn):
 
 
 def alpha_package(directory, name):
-    """A scriptless map's package (docs/MAPS.md, Alpha maps): its trigger and BSP switch volumes (players.c:5072 switches BSP on
+    """A scriptless map's package (docs/archive/campaign/MAPS.md, Alpha maps): its trigger and BSP switch volumes (players.c:5072 switches BSP on
     its own), its doors from the scenario device groups, one start point per BSP and a single track that ends at once. No
     spawns, no scripts. Flags 0: BSP switches are not held by a10's stages."""
     source = directory / "campaign"

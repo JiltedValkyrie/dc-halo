@@ -7,7 +7,7 @@ onto her Halo 1 rig, appended to her gameplay graph in her gallery.pak row (buil
 The user's ask (2026-10-27): "put in all of those 12 Halo 2 anims and I will approve them 1-by-1 in the viewer plus the 8 Halo 1 clips. Ignore the
 talk, emote, phonemes for now." The catalogue: docs/dce_notes h2_cortana_animations.md in the HALO2_DECOMP clone.
 
-DEPARTURE, not OpenCE (the gallery is one, docs/plans/DREAMCAST_MAGIC.md): OpenCE plays her x20 clips only in the a10 cutscene and has no Halo 2
+DEPARTURE, not OpenCE (the gallery is one, docs/archive/feature/DREAMCAST_MAGIC.md): OpenCE plays her x20 clips only in the a10 cutscene and has no Halo 2
 anything. Nothing here reaches the campaign: the clips live in her gallery.pak row only, and her a10 anims.pak (the game's graph) is not touched.
 
 Her viewer graph = her a10 gameplay graph (anims.pak, byte for byte, so `stand unarmed idle` keeps its index and stays her start clip) with these

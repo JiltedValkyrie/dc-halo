@@ -589,7 +589,7 @@ A50 = ROOT / "assets_build" / "a50"
 @unittest.skipUnless((A10 / "sfx" / "vehsfx.bin").exists() and (A50 / "sfx" / "vehsfx.bin").exists() and (A10 / "vehicle_audio" / "vehicle_audio_report.json").exists(),
                      "machine loops not built (python tools/assets/vehicle_audio.py --map a10 / a50)")
 class MachineBakeTests(unittest.TestCase):
-    """docs/AUDIO.md "Machine and control loops": the lsnd attachments of the machines and controls the scenario places."""
+    """docs/archive/audio/AUDIO.md "Machine and control loops": the lsnd attachments of the machines and controls the scenario places."""
     def machine_types(self, name):
         bank = va.unpack((ROOT / "assets_build" / name / "sfx" / "vehsfx.bin").read_bytes())
         return bank, [t for t in bank["types"] if t["vehicle_type"] == va.MACHINE]

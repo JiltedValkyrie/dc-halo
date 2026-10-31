@@ -4,7 +4,7 @@
 #include "menu.h"
 #include "menu_widgets.h"
 
-/* The menu pages in the list + card layout (docs/MENU_LAYOUT.md): a left list (232 px), a card with the selected row's name, current value,
+/* The menu pages in the list + card layout (docs/archive/ui/MENU_LAYOUT.md): a left list (232 px), a card with the selected row's name, current value,
  * its options, a note and the cost; headers INTERSTATE at 150 %, a full-width help strip. Drawn through a menu_widgets sink, so main.c's title
  * menu (CPU frame), the resident pause menu (HUD quads) and the host screenshot renderer (tests/menu_draw_render.c) run the same code.
  * Behaviour (focus, back, sounds) is menu.c's; this file only draws menu_t. */

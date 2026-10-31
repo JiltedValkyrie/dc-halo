@@ -45,7 +45,7 @@ class ScopeTests(unittest.TestCase):
             for leaf in ("sniper_scope_mask2", "pistol_scope_mask"):
                 tag = next(t for t in m.find("bitm") if t.path.lower().endswith(leaf))
                 masks[leaf] = np.asarray(cb.convert_tag(m, tag)[1][0][9].convert("RGBA"))[..., :3].astype(int)
-        except BaseException as e:   # no ISO / config: the numbers were read once from the real tags (docs/HUD.md)
+        except BaseException as e:   # no ISO / config: the numbers were read once from the real tags (docs/archive/feature/HUD.md)
             self.skipTest(f"map not readable here: {type(e).__name__}")
         defs = (ROOT / "src/hud_scope.c").read_text(encoding="utf-8")
         for leaf, expect_bbox, expect_size, row in (("sniper_scope_mask2", (63, 8, 449, 248), (512, 256), "125.0f, 118.0f, 515.0f, 362.0f, 16.0f, 2.0f"),

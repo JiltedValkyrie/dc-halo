@@ -1,4 +1,4 @@
-"""b30 scripted ships, work item K2 (docs/CAMPAIGN_RUNTIME.md "b30 ships").
+"""b30 scripted ships, work item K2 (docs/archive/campaign/CAMPAIGN_RUNTIME.md "b30 ships").
 
 * The module and the build: VEHICLES, the simulated types, the seat labels equal assets_build/b30/vehicles.json, the vehicle path objects equal what the compiled scripts play, and
   every plane chain of recorded_paths.B30_PLANE_CHAINS has its baked path in vehpaths.bin.

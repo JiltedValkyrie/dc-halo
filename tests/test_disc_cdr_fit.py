@@ -1,4 +1,4 @@
-"""The two release discs fit an 80-minute CD-R with 3 % free (tools/stage_discs.py, docs/plans/DISC_LOAD_PLAN.md "CD-R fit").
+"""The two release discs fit an 80-minute CD-R with 3 % free (tools/stage_discs.py, docs/archive/campaign/DISC_LOAD_PLAN.md "CD-R fit").
 
 Pins: mkdcdisc's sector count model, which root file goes to which disc, that the dry run (plan) matches what stage() copies, that every reader of a
 one-disc file is one that probes it, and, when a staged disc folder exists, both discs under DISC_LIMIT sectors (skipped otherwise)."""

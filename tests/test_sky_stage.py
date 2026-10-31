@@ -1,4 +1,4 @@
-"""tools/assets/convert_bsp.py sky_stage / sky_composite / base_map: a multi-map sky shader draws its LAST stage (docs/MAPS.md departure 5);
+"""tools/assets/convert_bsp.py sky_stage / sky_composite / base_map: a multi-map sky shader draws its LAST stage (docs/archive/campaign/MAPS.md departure 5);
 a cover mask x picture cloud shader draws the baked composite (tools/assets/sky_clouds.py)."""
 from pathlib import Path
 import sys

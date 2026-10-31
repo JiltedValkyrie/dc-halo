@@ -1,7 +1,7 @@
 """d20 (Keyes) as a campaign map: disc 2 bring-up module of the generic compiler (same method as b40, work item L1).
 
 d20 follows c40 in OpenCE main.c scenario_paths (:712); d40 follows it. Nothing is hand-built: the tracks are the automatic entry points of the scenario scripts.
-Unsupported operations are skipped and logged (spec D1). VEHICLES is True since 2026-10-29 (Banshee, banshee_oldplayback, Ghost, covenant gun turret; the c_dropship is not simulated: docs/VEHICLES.md "d20").
+Unsupported operations are skipped and logged (spec D1). VEHICLES is True since 2026-10-29 (Banshee, banshee_oldplayback, Ghost, covenant gun turret; the c_dropship is not simulated: docs/archive/feature/VEHICLES.md "d20").
 """
 NAME = "d20"
 PLAYABLE = True
@@ -10,7 +10,7 @@ PRUNE_UNUSED_GLOBALS = True
 # dc-halo-vehicles 2026-10-29 (lead order: every vehicle on every map): the palette is simulated as on c40 (9c P5a): the Banshee and its recorded-playback variant (the two ending
 # banshees, the enc3_3 / enc3_9 pairs), the Ghost, the covenant gun turret. The c_dropship (enc5_7_dropship, outro_dropship) needs traced recordings (recorded_paths.py chains) and stays
 # unsimulated: its ops are skipped and logged as before. The ending gates (enc7_2 game_won on vehicle_test_seat_list, banshee_safety_net) now wait on a real banshee
-# (docs/CAMPAIGN_RUNTIME.md "d20's ending gates").
+# (docs/archive/campaign/CAMPAIGN_RUNTIME.md "d20's ending gates").
 VEHICLES = True
 # 2026-10-30 census (tests/test_vehicle_routes.py): the four enc3_3 / enc3_9 Banshees are made only by the static scripts enc3_3_banshees (called by no script) and enc3_9_banshees (called only by
 # the dormant enc3_9_banshee_hook, which no script wakes): dead code in the retail scenario, so OpenCE never creates them (object_new_from_scenario, not automatic).

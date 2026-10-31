@@ -1,4 +1,4 @@
-"""The CHIEF tuning room (docs/plans/CHIEF_TUNING_ROOM.md, FEATURE_GAPS F71): CHLIT / CHL0 / CHARM / CHFX tabs of knobs (gallery_ui.h GH_CH_*) read for the Chief only through level.c chief_knob.
+"""The CHIEF tuning room (docs/archive/graphics/CHIEF_TUNING_ROOM.md, FEATURE_GAPS F71): CHLIT / CHL0 / CHARM / CHFX tabs of knobs (gallery_ui.h GH_CH_*) read for the Chief only through level.c chief_knob.
 Release must be unchanged: every default is today's value and chief_knob reads the defaults unless tuners_live() (the viewer, or DEBUG INFO after an ONI DATABASE visit)."""
 import re
 import sys

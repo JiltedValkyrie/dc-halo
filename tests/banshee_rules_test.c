@@ -1,4 +1,4 @@
-/* VEHICLES B piece 2: the AI Banshee's combat flight (src/vehicle.c fighter_tick / fighter_pick) checked tick by tick against the OpenCE rules of docs/VEHICLES.md
+/* VEHICLES B piece 2: the AI Banshee's combat flight (src/vehicle.c fighter_tick / fighter_pick) checked tick by tick against the OpenCE rules of docs/archive/feature/VEHICLES.md
  * "Banshee combat and damage" (OpenCE traced there, file:line). tests/banshee_combat_test.c measures the flight in aggregate (distance, counts); this harness checks
  * every transition against the rule that allows it, with its own bookkeeping (it never reads fly_charge):
  *   S1 a strafing charge starts only when engaged, more than `ai charge repeat timeout` (9 s = 270 ticks) after the last tick of the previous charge, the target farther
@@ -310,7 +310,7 @@ int main(int argc, char **argv) {
            "Banshee to the floor point (path_3d to the position) or above it is not traced; fly_step has no ground clearance beyond the 0.6 wu stop short\n");
     printf("UNPROVEN obstacle avoidance: OpenCE actor_move_vector_avoidance is not ported (one 8 wu ray every 4 ticks instead); flight among real BSP walls, scenery and other ships is "
            "only covered by banshee_route_test.c on a30_a\n");
-    printf("UNPROVEN evaluator details: a driver's `flying` evaluation context (straight 3D distances) and a searching driver on the guard evaluator are HYPOTHESES (VEHICLES.md "
+    printf("UNPROVEN evaluator details: a driver's `flying` evaluation context (straight 3D distances) and a searching driver on the guard evaluator are HYPOTHESES (docs/archive/feature/VEHICLES.md "
            "adaptation 5); the 64-candidate and 6-ray caps; the weights match the port's reading of the evaluators, not a recorded OpenCE run\n");
     printf("UNPROVEN timing: the 90 / 240 tick reselect is the port's squad rule (ai.c), not traced to an OpenCE firing position timer for drivers\n");
     printf("UNPROVEN shots: the Banshee bolt / fuel rod (phase G) and whether the pilot fires only in the strafing situation (action_charge.c:111) are outside this harness\n");

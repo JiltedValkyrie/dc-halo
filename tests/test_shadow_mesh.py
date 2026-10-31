@@ -1,4 +1,4 @@
-"""Mesh shadow volumes (src/shadow_mesh.c, OBJECT SHADOWS WORLD SERIES; docs/CAMPAIGN_PRESENTATION.md "World Series shadows"): the portable weld, lit
+"""Mesh shadow volumes (src/shadow_mesh.c, OBJECT SHADOWS WORLD SERIES; docs/archive/campaign/CAMPAIGN_PRESENTATION.md "World Series shadows"): the portable weld, lit
 triangles, walls and extrusion on the host, and the level.c wiring."""
 import unittest
 import os

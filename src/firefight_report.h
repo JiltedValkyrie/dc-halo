@@ -1,6 +1,6 @@
 /* FIREFIGHT's CARNAGE REPORT: the end-of-run screen (after GAME OVER or VICTORY, before the FIREFIGHT page). Portable (no KOS), host tested by tests/firefight_report_test.c.
  * DEPARTURE, not OpenCE. OpenCE's counterpart is the multiplayer postgame carnage report (source/game/game_engine.c:2671 game_engine_post_rasterize_post_game): a bitmap panel
- * (the hud globals' carnage_report_bitmap) and, per player, place, name, score, kills, assists, deaths, the best of a column in the hilite colour (docs/plans/FIREFIGHT.md "Carnage
+ * (the hud globals' carnage_report_bitmap) and, per player, place, name, score, kills, assists, deaths, the best of a column in the hilite colour (docs/archive/firefight/FIREFIGHT.md "Carnage
  * report"). Here it is flat quads, lines and the menus' own text only: no bitmap, no texture, no bytes on disc, no VRAM. The rows are Firefight's (a run has one life and no
  * assists): result, style and aim counters, the top weapons, the favourite one. ffrep_t is both the counters the run adds to and what the screen reads. */
 #ifndef DCE_FIREFIGHT_REPORT_H

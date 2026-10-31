@@ -1,4 +1,4 @@
-"""OUTPOST story pictures (docs/plans/OUTPOST_STORY_ART.md; tools/assets/story_art.py -> story_art.pak; src/outpost_story_art.h / .c / _dc.c). Halo: DCE DEPARTURE, not OpenCE.
+"""OUTPOST story pictures (docs/archive/outpost/OUTPOST_STORY_ART.md; tools/assets/story_art.py -> story_art.pak; src/outpost_story_art.h / .c / _dc.c). Halo: DCE DEPARTURE, not OpenCE.
 
 The converter with synthetic pictures (always) and with her real ones in docs/images/outpost (when they are there: they are not committed), the host test of the
 C side (the pack's head, the picture each scroll position shows, the window), the motion table against the doc's "Pan:" lines, the disc budget, and text pins for
@@ -22,7 +22,7 @@ import build_credits_art as cba  # noqa: E402
 import outpost_story  # noqa: E402
 
 CC = shutil.which(os.environ.get("CC", "gcc")) or shutil.which("cc")
-DOC = ROOT / "docs" / "plans" / "OUTPOST_STORY_ART.md"
+DOC = ROOT / "docs" / "archive" / "outpost" / "OUTPOST_STORY_ART.md"
 
 
 def read(path):
@@ -112,7 +112,7 @@ class Converter(unittest.TestCase):
 
 
 class DocMotion(unittest.TestCase):
-    @unittest.skipUnless(DOC.exists(), "docs/plans/OUTPOST_STORY_ART.md is not here")
+    @unittest.skipUnless(DOC.exists(), "docs/archive/outpost/OUTPOST_STORY_ART.md is not here")
     def test_motion_matches_the_doc(self):
         text = DOC.read_text(encoding="utf-8")
         seen = 0

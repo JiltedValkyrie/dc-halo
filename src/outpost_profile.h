@@ -1,4 +1,4 @@
-/* OUTPOST, your Spartan (O4, docs/plans/OUTPOST.md section 3.3): the profile's picklists and the colour. Data and tiny pure functions (portable, host tested by tests/outpost_save_test.c).
+/* OUTPOST, your Spartan (O4, docs/archive/outpost/OUTPOST.md section 3.3): the profile's picklists and the colour. Data and tiny pure functions (portable, host tested by tests/outpost_save_test.c).
  * Halo: DCE DEPARTURE, not OpenCE. The choices are original text for the 2554 story (strict canon: no named canon colony, Reach appears only as a survivor); the five backstory bytes feed the bots' chat tokens
  * {HOME} {JOB} {LOSS} (83, O8). The TAG replaces "Chief" in the chat and the CARNAGE REPORT in OUTPOST. Never the Master Chief: nothing here selects his model or name. */
 #ifndef DCE_OUTPOST_PROFILE_H

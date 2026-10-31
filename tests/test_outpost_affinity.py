@@ -1,4 +1,4 @@
-"""OUTPOST affinity (Halo: DCE DEPARTURE, not OpenCE): the rules of src/outpost_affinity.h (docs/plans/OUTPOST.md 3.2) run on the host by tests/outpost_affinity_test.c, and the
+"""OUTPOST affinity (Halo: DCE DEPARTURE, not OpenCE): the rules of src/outpost_affinity.h (docs/archive/outpost/OUTPOST.md 3.2) run on the host by tests/outpost_affinity_test.c, and the
 plan's numbers pinned to the header. Run: python tests/test_outpost_affinity.py"""
 import os
 import re
@@ -29,7 +29,7 @@ class Host(unittest.TestCase):
 
 class Pins(unittest.TestCase):
     def test_the_plan_and_the_header_agree(self):
-        plan, h = read("docs/plans/OUTPOST.md"), read("src/outpost_affinity.h")
+        plan, h = read("docs/archive/outpost/OUTPOST.md"), read("src/outpost_affinity.h")
         m = re.search(r"\*\*0 STRANGER, 1 ACQUAINTED \((\d+)\), 2 TRUSTED \((\d+)\), 3 CLOSE \((\d+)\), 4 BONDED \((\d+)\)\*\*", plan)
         self.assertTrue(m)
         self.assertIn("static const uint8_t oaf_tier_min[OAF_TIERS] = { 0, %s, %s, %s, %s };" % m.groups(), h)

@@ -107,7 +107,7 @@ typedef struct {
     uint8_t regroup[FFA_BOTS];       /* 1: a FOLLOW order is fresh (the chat's FFC_REGROUP_S; the level sets it each tick): no tactics, the bot walks to the player */
 } ffa_t;
 
-/* OUTPOST (Halo: DCE DEPARTURE, docs/plans/OUTPOST.md 3.1): match slot k (bot k + 1) holds a roster bot of the player's team. outpost_team.h ot_apply fills these before a run; NULL / 0 / -1 is today's three companions.
+/* OUTPOST (Halo: DCE DEPARTURE, docs/archive/outpost/OUTPOST.md 3.1): match slot k (bot k + 1) holds a roster bot of the player's team. outpost_team.h ot_apply fills these before a run; NULL / 0 / -1 is today's three companions.
  * Weak, so the header-only users (level.c, the host tests) share one copy and need no definition. ffa_slot_id is the roster row (outpost_save.h numbering, REEF 0), ffa_team_cap the bots the team has (-1: PLAYERS decides). */
 #include "firefight_slots.h"
 static inline const char *ffa_name(int slot) { static const char *const n[4] = { "YOU", "REEF", "KILN", "QUILL" }; if (slot >= 1 && slot <= 3 && ffa_slot_callsign[slot - 1]) return ffa_slot_callsign[slot - 1]; return slot >= 0 && slot <= 3 ? n[slot] : "?"; }

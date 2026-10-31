@@ -431,7 +431,7 @@ class RainTile(unittest.TestCase):
 
 
 class Cortana2Bake(unittest.TestCase):
-    """cortana2 (docs/plans/SH4DER_CORTANA.md): the texture bake and the glint tile, and their numbers against the storyboard and the library."""
+    """cortana2 (docs/archive/graphics/SH4DER_CORTANA.md): the texture bake and the glint tile, and their numbers against the storyboard and the library."""
 
     def test_constants_are_the_storyboards_and_the_librarys(self):
         import importlib.util

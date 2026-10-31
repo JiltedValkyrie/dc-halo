@@ -36,7 +36,7 @@ class ModuleTests(unittest.TestCase):
         self.assertTrue(m.PLAYABLE)     # P-A4: main() writes the full package
         self.assertEqual(0, m.FLAGS)    # no stage gates on BSP switches
         self.assertEqual((), tuple(m.MOVIES))
-        self.assertEqual(set(), set(m.SKIPPED_STATICS))   # docs/CUTSCENE_CENSUS.md C3: cutscene_bridge is a baked scene now
+        self.assertEqual(set(), set(m.SKIPPED_STATICS))   # docs/archive/campaign/CUTSCENE_CENSUS.md C3: cutscene_bridge is a baked scene now
         scenes = campaign_maps.cinematic_scenes(m)
         self.assertEqual([("bridge", "cutscene_bridge")], [(n, s) for n, s, _ in scenes])
         self.assertEqual(0, scenes[0][2]["bsp"])                        # the cave: a30_a

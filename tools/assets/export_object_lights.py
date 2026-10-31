@@ -3,7 +3,7 @@
 
   python tools/assets/export_object_lights.py [--map a10] [--bsp a10a] [--cell 0.5] [--budget-kb 256] [--out DIR]
 
-Why (docs/CAMPAIGN_PRESENTATION.md "Object lighting grid"): OpenCE lights every object from the lightmap UNDER it, not from a constant.
+Why (docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Object lighting grid"): OpenCE lights every object from the lightmap UNDER it, not from a constant.
   objects/object_lights.c lights_prepare_for_object_static (:2574-2693) calls lights_distant_lighting_at_point (:2388-2572) for the object's bounding
   sphere centre and for 4 more points (centre +- 0.7071 radius on x and y, same z), and averages the five results (:2660-2691).
   lights_distant_lighting_at_point casts the ray (0, 0, -10) world units (lightmap_sample_raycast_down, :486) onto the structure

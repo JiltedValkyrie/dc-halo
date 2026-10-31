@@ -440,7 +440,7 @@ class CompiledOpenCETests(unittest.TestCase):
             for (da, ra), (db, rb) in zip(a, b):
                 total += 1
                 if da > 1e-4 or db > 1e-4:
-                    pen += 1                 # a start inside a feature: t = 0 ties are decided by discovery order (docs/ASSETS.md)
+                    pen += 1                 # a start inside a feature: t = 0 ties are decided by discovery order (docs/archive/reference/ASSETS.md)
                     continue
                 clean += 1
                 real_a, real_b = [h for h in ra[3] if h["surface"] >= 0], [h for h in rb[3] if h["surface"] >= 0]
@@ -993,7 +993,7 @@ class CompiledOpenCETests(unittest.TestCase):
             for (da, ra), (db, rb) in zip(a, b):
                 total += 1
                 if da > 1e-4 or db > 1e-4:
-                    continue                      # starts inside a feature: t = 0 ties (docs/ASSETS.md)
+                    continue                      # starts inside a feature: t = 0 ties (docs/archive/reference/ASSETS.md)
                 clean += 1
                 dp, dv = float(np.linalg.norm(ra[1] - rb[1])), float(np.linalg.norm(ra[2] - rb[2]))
                 bad += not (ra[0] == rb[0] and dp < 2e-4 and dv < 2e-4)

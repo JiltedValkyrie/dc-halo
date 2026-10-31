@@ -1,4 +1,4 @@
-"""VEHICLES B piece 1: ship hulls are solid to the player and the actors (docs/VEHICLES.md "Ship collision").
+"""VEHICLES B piece 1: ship hulls are solid to the player and the actors (docs/archive/feature/VEHICLES.md "Ship collision").
 
 * The bake (tools/assets/convert_vehicle_collision.py): vehcoll.pak / vehfeat.pak on disk match a fresh bake, one row per DCVH type, parts only for the SOLID families
   (Banshee, Warthogs, Ghost, Wraith, Scorpion, gun turret; NOT the Pelican and c_dropship since 2026-10-29), nothing for the lifepod and prop rows.
@@ -137,7 +137,7 @@ class RuntimeTests(unittest.TestCase):
 
 @unittest.skipUnless(CC, "no host C compiler")
 class GroundProbeTests(unittest.TestCase):
-    """tests/ship_ground_probe.c: every baked path of a solid ship measured against the real collision BSPs (a report, docs/VEHICLES.md "Ship collision")."""
+    """tests/ship_ground_probe.c: every baked path of a solid ship measured against the real collision BSPs (a report, docs/archive/feature/VEHICLES.md "Ship collision")."""
 
     @classmethod
     def setUpClass(cls):

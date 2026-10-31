@@ -31,9 +31,9 @@ SH4DOW_DC = third_party/sh4dow-dc
 SH4DOW_COLUMNS = 16
 MATHFLAGS += -I$(SH4DOW_DC)/include -DSH4DOW_COLUMN_MAX=$(SH4DOW_COLUMNS)
 OBJS    += build/sh4dow_dc.o
-# SH4DER-CORE (third_party/sh4der-core/, docs/plans/SH4DER_CORE.md): one effect library on SH4DOW-DC (required: its include path above), the same
-# client arrangement: the shared parts (sh4der_core.o: breath, glint), the blade effect (the energy sword, SH4DER_DC.md) and the holo effect (Cortana's
-# chest core, CORTANA2, SH4DER_CORTANA.md); no size macro shared with level.c
+# SH4DER-CORE (third_party/sh4der-core/, docs/archive/graphics/SH4DER_CORE.md): one effect library on SH4DOW-DC (required: its include path above), the same
+# client arrangement: the shared parts (sh4der_core.o: breath, glint), the blade effect (the energy sword, docs/archive/graphics/SH4DER_DC.md) and the holo effect (Cortana's
+# chest core, CORTANA2, docs/archive/graphics/SH4DER_CORTANA.md); no size macro shared with level.c
 SH4DER_CORE = third_party/sh4der-core
 MATHFLAGS += -I$(SH4DER_CORE)/include
 OBJS    += build/sh4der_core.o build/sh4der_blade.o build/sh4der_holo.o build/sh4der_bloom.o
@@ -42,7 +42,7 @@ MENU_ASSETS ?= assets_build/menu
 # python tools/assets/build_map.py --map a10 stages menu files + a10/ (+ every built Alpha map) here; the disc uses it when present
 DISC_ASSETS ?= $(if $(wildcard assets_build/disc/a10/map.bin),assets_build/disc,$(MENU_ASSETS))
 
-# Load-order sort file for mkdcdisc -S (tools/disc_sort.py, docs/plans/DISC_LOAD_PLAN.md D2): a map's files in the order the port reads them.
+# Load-order sort file for mkdcdisc -S (tools/disc_sort.py, docs/archive/campaign/DISC_LOAD_PLAN.md D2): a map's files in the order the port reads them.
 # DISC_SORT=0 (environment or make argument) builds the disc in mkdcdisc's own order (alphabetical inside a map), as before D2.
 DISC_SORT ?= 1
 DISC_SORT_ON = $(filter-out 0,$(DISC_SORT))

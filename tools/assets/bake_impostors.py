@@ -4,7 +4,7 @@
   python tools/assets/bake_impostors.py [--map a10] [--only-model TAG[,TAG]] [--preview] [--assets DIR] [--json-progress]
 
 Dreamcast adaptation, not Halo behaviour: OpenCE draws every visible object as a mesh (render_objects.c
-object_get_level_of_detail_pixels, models.c render_model). See docs/IMPOSTORS.md for the evidence and the runtime rules.
+object_get_level_of_detail_pixels, models.c render_model). See docs/archive/graphics/IMPOSTORS.md for the evidence and the runtime rules.
 
 Method after oot-sat (saturn-homebrew/oot-sat/game/tools/build_npc_sprites.py): the converted model itself (models.pak, the
 geometry the Dreamcast draws: near LOD, first permutation of every region) rendered offline, orthographic and z-buffered,
@@ -443,7 +443,7 @@ def read_pak(data):
 
 def held_weapon_models(out):
     """Third person models of the weapons actors hold (weapons.json, export_weapons.py). M2 draws them as a card at an actor's
-    hand marker (docs/IMPOSTORS.md, held weapons), close to the camera, so they get the 512 atlas (64 px cells) that larger
+    hand marker (docs/archive/graphics/IMPOSTORS.md, held weapons), close to the camera, so they get the 512 atlas (64 px cells) that larger
     props get instead of the 256 one their small reach would give."""
     path = out / "weapons.json"
     if not path.exists():

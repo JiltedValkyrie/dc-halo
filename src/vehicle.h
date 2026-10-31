@@ -1,4 +1,4 @@
-/* Gameplay vehicles: the Warthog core of vehicles spec P-B2 (docs/VEHICLES.md, docs/plans/vehicles/SPEC.md D6 and D7).
+/* Gameplay vehicles: the Warthog core of vehicles spec P-B2 (docs/archive/feature/VEHICLES.md, docs/archive/feature/VEHICLES_SPEC.md D6 and D7).
  *
  * Portable and pointer-free in its state: no KOS, no PVR, the world comes in through a callback.  The data is vehicles.bin `DCVH` v1
  * (tools/assets/export_vehicles.py); vehicles_load only validates it and points the row tables into the caller's buffer.
@@ -14,7 +14,7 @@
 #include <stdint.h>
 #include "chasecam.h"
 
-#define VEHICLE_MAX 36                 /* CE fidelity G0 (docs/VEHICLES.md "Caps"): the most vehicle placements one structure BSP holds, b40_a 35 (14 turrets, 10 ghosts, 3 wraiths, 2 hogs, 2 banshees,
+#define VEHICLE_MAX 36                 /* CE fidelity G0 (docs/archive/feature/VEHICLES.md "Caps"): the most vehicle placements one structure BSP holds, b40_a 35 (14 turrets, 10 ghosts, 3 wraiths, 2 hogs, 2 banshees,
                                         * 2 dropships, scorpion, pelican), plus 1; OpenCE keeps every created object alive, so no shipped BSP evicts. Was 10 (P-A1: a30 peak 8 + 2) */
 #define VEHICLES_T_MAX_BYTES 13312     /* vehicles_t is copied whole into every checkpoint (SPEC D11): RAM, two copies (live + checkpoint); was 4 KB at VEHICLE_MAX 10, 12 KB until 9c P3
                                         * (vehicle_ai_t, 996 B: 11,980 -> 12,976 B with 9c P1's ignore rows and the Ghost's hover_level already in; 9c TREADS + 8 B a vehicle: 13,264 B) */
@@ -85,7 +85,7 @@ typedef struct {
     uint16_t steer_frames, speed_frames;
     int16_t marker_engine, marker_headlight, marker_taillight, icon_text;   /* icon_text: the object's `hud text message index`, a string of the globals' alternate icon text (the vehicle's name in the enter prompt), -1 none */
     float lod_cutoff[5];
-    /* v2 (CE fidelity F, docs/VEHICLES.md "Banshee combat and damage"; tools/assets/export_vehicles.py damage_and_ai): the body (coll resistance, unit) and the AI pilot's numbers */
+    /* v2 (CE fidelity F, docs/archive/feature/VEHICLES.md "Banshee combat and damage"; tools/assets/export_vehicles.py damage_and_ai): the body (coll resistance, unit) and the AI pilot's numbers */
     float body_vitality;                                /* coll `maximum body vitality`; 0: no body damage at all (damage.c:1193-1211 inverse maximum 0: the campaign Warthog) */
     float body_destroyed_threshold;                     /* coll; < 0: object_destroy once the body falls below it (damage.c:1338) */
     float child_damage_fraction;                        /* the unit's `rider damage fraction`: damage.c:1597 pass-through (1 - jpt vehicle_passthrough_penalty) x this */
@@ -195,7 +195,7 @@ enum { VEHICLE_LOAD_OK = 0, VEHICLE_LOAD_NULL = -1, VEHICLE_LOAD_ALIGN = -2, VEH
  * out of range, or a simulated type without mass or ground depth is refused, like weapon.c weapon_defs_load. */
 int vehicles_load(vehicle_defs_t *defs, const void *blob, size_t size);
 /* 1 when the runtime simulates this type on the new mass point solver (radius <= 0): the human jeep (the Warthog) and, since CE fidelity G / V4 piece G1,
- * the alien scout (the Ghost: units/vehicles.c update_alien_scout_physics, docs/plans/vehicles/GHOST_DESIGN.md). The plane / fighter / tank / boat solvers and
+ * the alien scout (the Ghost: units/vehicles.c update_alien_scout_physics, docs/archive/feature/GHOST_DESIGN.md). The plane / fighter / tank / boat solvers and
  * the radius > 0 physics stay kinematic. */
 #define DCVH_VEHICLE_HUMAN_TANK 0                       /* 9c P5b: units/vehicles.c _vehicle_type_human_tank (the Scorpion) */
 #define DCVH_VEHICLE_HUMAN_JEEP 1
@@ -208,7 +208,7 @@ int vehicle_type_simulated(const dcvh_type_t *t);
 int vehicle_runs_over(const dcvh_type_t *t);
 /* work item J2b (a50): the covenant gun turret, vehicle_type 6 (units/vehicles.c :179 _vehicle_type_turret, update_turret_physics :1811 is physics_update over its four mass points and
  * nothing else). The port has no turret physics: the turret is a FIXED vehicle, created at its placement, dropped on the floor under it once (vehicle_create) and never moved, with one
- * gunner seat a squad unit takes (ai_go_to_vehicle) and the player does not (no turret weapon or projectile in weapons.bin, docs/VEHICLES.md "Gun turrets"). */
+ * gunner seat a squad unit takes (ai_go_to_vehicle) and the player does not (no turret weapon or projectile in weapons.bin, docs/archive/feature/VEHICLES.md "Gun turrets"). */
 #define DCVH_VEHICLE_TURRET 6
 int vehicle_type_fixed(const dcvh_type_t *t);
 /* Dreamcast adaptation (not OpenCE, which keeps every object alive): a50 places 14 turrets in its one exterior BSP beside the ships, and the table had VEHICLE_MAX 10 slots when this rule was made
@@ -256,7 +256,7 @@ typedef struct {
     uint16_t door_tick, door_prev_tick;                 /* ticks the current state has run (its frame), and how long the previous one had run when it was left */
     uint8_t driver_seat, gunner_seat;                   /* work item E: seat index + 1 of the driver / gunner seat a NON-player unit holds (0 none); `driver` / `gunner` is then its actor slot + 1, or
                                                          * VEHICLE_RESERVED_SLOT while a boarded squad unit is not resident (vehicle_ride_bind keeps it true) */
-    /* CE fidelity F (docs/VEHICLES.md "Banshee combat and damage"): the body, and the AI pilot of a fighter (vehicle_fighter_*) */
+    /* CE fidelity F (docs/archive/feature/VEHICLES.md "Banshee combat and damage"): the body, and the AI pilot of a fighter (vehicle_fighter_*) */
     float body;                                         /* object.body_vitality: 1 full, depleted below 0 (damage.c:1253 / :1346); VEH_F_DAMAGED while it is not 1 */
     float fly_goal[3];                                  /* where the AI pilot flies now: a go to point, a firing position, the target (strafing), or 3 wu ahead (actor_moving.c:2226) */
     float fly_radius;                                   /* the live command list's `set radius` (action_obey.c), 0 none */
@@ -283,7 +283,7 @@ enum { VEH_DOOR_IDLE = 0, VEH_DOOR_OPENING = 1, VEH_DOOR_CLOSING = 2 };
 #define VEHICLE_DOOR_BLEND_TICKS 6                      /* units.c:10027-10050 unit_animation_compute_interpolation_frame_count: every state change but idle <-> turn blends over 6 ticks */
 #define VEHICLE_RESERVED_SLOT 99                        /* v->driver / v->gunner of a seat held by a reserved (spawn id) rider that has no actor slot right now: any value >= 0 but 0 (the player) */
 
-/* ---- marines walking to a seat (work item E, ai_go_to_vehicle, docs/VEHICLES.md "Marines boarding") ---- */
+/* ---- marines walking to a seat (work item E, ai_go_to_vehicle, docs/archive/feature/VEHICLES.md "Marines boarding") ---- */
 #define VEHICLE_BOARD_MAX 16                            /* the Pelican has 12 rider seats, the Warthog 3 */
 #define VEHICLE_LOST_MAX 16                             /* riders of a destroyed vehicle waiting for the level to delete their units */
 typedef struct {
@@ -300,7 +300,7 @@ typedef struct {
 #define VEHICLE_ATTEMPT_UNLIMITED 0xFFFFu
 
 /* ---- 9c P3: the AI's own vehicle state (OpenCE ai/ai_globals.h struct ai_globals.enterable_vehicles, units/unit_definitions.h unit.fake_encounter_index / fake_squad_index,
- * ai/actors.h actor.meta.prevehicle_encounter_index / _squad_index / stored_prevehicle_encounter; docs/VEHICLES.md "AI boarding vehicles on their own (9c P3)").
+ * ai/actors.h actor.meta.prevehicle_encounter_index / _squad_index / stored_prevehicle_encounter; docs/archive/feature/VEHICLES.md "AI boarding vehicles on their own (9c P3)").
  * Keyed by the PLACEMENT (dcvh_placement_t index), not the table slot: OpenCE's object keeps its fake encounter and its enterable slot while it exists, and the port destroys and
  * recreates a vehicle with its BSP; an entry outlives its vehicle as OpenCE's does (vehicle_try_and_get then fails and the slot is skipped). */
 #define VEHICLE_ENTERABLE_MAX 16       /* DREAMCAST ADAPTATION (RAM, two copies): OpenCE MAXIMUM_AI_ENTERABLE_VEHICLES is 32 (ai_globals.h :69); the shipped scripts hold at most 13 at once
@@ -419,7 +419,7 @@ int vehicles_update_budget(vehicles_t *vs, const vehicle_defs_t *defs, const veh
 int vehicles_advance(vehicles_t *vs, const vehicle_defs_t *defs, const vehicle_world_t *world, const vehicle_control_t ctl[VEHICLE_MAX], const float focus[3],
                      float dt, float *accum, int *traces);
 
-/* ---- pose and level of detail (P-B3, docs/VEHICLES.md "Placement and drawing") ----
+/* ---- pose and level of detail (P-B3, docs/archive/feature/VEHICLES.md "Placement and drawing") ----
  * OpenCE: objects/objects.c object_compute_node_matrices (the node chain starts at translation(object.position) * rotation(forward, up) *
  * translation(-physics.center_of_mass) * translation(origin_offset); origin_offset is zero for every a30 palette vehicle, so it is not baked),
  * units/vehicles.c vehicle_preprocess_node_orientations (the overlays) and models/model_animations.c aiming_screen_apply (the steering grid). */
@@ -470,7 +470,7 @@ int vehicle_probe(const vehicle_defs_t *defs, const vehicle_t *v, const vehicle_
 void vehicle_point_world(const vehicle_defs_t *defs, const vehicle_t *v, int point, float out[3]);
 
 
-/* ---- driver mode (P-B4, docs/VEHICLES.md "Driver mode") ----
+/* ---- driver mode (P-B4, docs/archive/feature/VEHICLES.md "Driver mode") ----
  * OpenCE: game/players.c player_examine_nearby_vehicle, player_set_action_result, player_handle_action; units/units.c unit_find_nearby_seat,
  * unit_get_seat_entrance_point, unit_can_enter_seat, unit_enter_seat, unit_try_and_exit_seat, unit_exit_seat_end, unit_get_camera_position;
  * camera/following_camera.c following_camera_update, camera_track_splut; camera/observer.c observer_postcheck; math/real_math.h
@@ -596,7 +596,7 @@ typedef struct { float focus[3], distance, forward[3], position[3]; } vehicle_ca
 /* following_camera_update + observer_postcheck for a vehicle seat: yaw / pitch are the player's facing, `cam_marker` the seat's camera marker (NULL or
  * !ok: the vehicle's centre of mass, units.c unit_get_camera_position). The camera sits at the track offset turned by the facing's heading, looking along
  * the facing. world (may be NULL) pulls the distance in along one trace of radius VEHICLE_CAMERA_RADIUS (observer_check_penetration, reduced: see
- * VEHICLES.md). */
+ * docs/archive/feature/VEHICLES.md). */
 #define VEHICLE_CAMERA_RADIUS 0.1f
 #define VEHICLE_CAMERA_SAFE 0.02f          /* observer_check_penetration's safe_distance */
 void vehicle_camera(const vehicle_defs_t *defs, const vehicle_t *v, int seat, const vehicle_marker_t *cam_marker, float yaw, float pitch,
@@ -608,13 +608,13 @@ void vehicle_camera(const vehicle_defs_t *defs, const vehicle_t *v, int seat, co
 void vehicle_camera_command(const vehicle_defs_t *defs, const vehicle_t *v, int seat, const vehicle_marker_t *cam_marker, float pitch, chasecam_cmd_t *out);
 void vehicle_camera_place(const float focus[3], const float offset[3], float distance, float yaw, float pitch, const vehicle_world_t *world, vehicle_cam_t *out);
 
-/* ---- scripted ships and cargo (P-C2, docs/VEHICLES.md "Pelican") ----
+/* ---- scripted ships and cargo (P-C2, docs/archive/feature/VEHICLES.md "Pelican") ----
  * OpenCE: cutscene/recorded_animations.c recorded_animation_play_internal, recorded_animations_update (the end of a thread: hs_object_destroy or vehicle_hover(TRUE)),
  * recorded_animation_time; hs/hs_library_external.c vehicle_hover; units/vehicles.c update_human_plane_physics (flag 1 hover), vehicle_update (:2465, a parented
  * vehicle skips its physics); units/units.c unit_scripting_enter_vehicle, unit_enter_seat (object_attach_to_marker), unit_exit_seat_end. */
 enum { VEH_PATH_NONE = 0, VEH_PATH_PLAY = 1 };           /* a ship that holds its pose after the end of a path is VEH_F_HOVER with no path (OpenCE: vehicle flag 1) */
 enum { VEH_REC_HOVER = 0, VEH_REC_DELETE = 1, VEH_REC_PILOT_DIES = 2 };   /* 2 (P-C4): a Banshee flight of a command list that ends with `die`: the path ends, the pilot dies, the ship falls */
-/* P-C4 (docs/VEHICLES.md "Banshees"): the pilot of an AI flown fighter. vehicle_ride_load seats him in the driver seat (the only seat; driver and gunner flags in the tag) of a
+/* P-C4 (docs/archive/feature/VEHICLES.md "Banshees"): the pilot of an AI flown fighter. vehicle_ride_load seats him in the driver seat (the only seat; driver and gunner flags in the tag) of a
  * fighter type; when he leaves the seat (dead, erased, unloaded) the ship has no power: its path stops and kinematic_pass drops it ballistically (global_gravity, the velocity it had,
  * one sphere sweep per tick until it touches the world, then it rests). OpenCE: a vehicle with no driver has seat_power 0, so update_alien_fighter_physics_new gives it no antigrav
  * force; the port has no mass points for it (no tumble, no bounce, no crash damage). */
@@ -668,7 +668,7 @@ int vehicle_cargo_load(vehicles_t *vs, const vehicle_defs_t *defs, int carrier, 
 /* unit_exit_seat_end of a cargo vehicle: parent cleared, the seat freed, the vehicle woken where it hangs. */
 void vehicle_cargo_unload(vehicles_t *vs, int cargo);
 
-/* ---- script ops and gameplay flow (P-B5, docs/VEHICLES.md "Scripts") ----
+/* ---- script ops and gameplay flow (P-B5, docs/archive/feature/VEHICLES.md "Scripts") ----
  * OpenCE: units/units.c unit_scripting_vehicle_test_seat_list, unit_scripting_enter_vehicle, unit_scripting_exit_vehicle, unit_scripting_unit_riders,
  * unit_set_enterable_by_player, unit_seat_filled, unit_enter_seat, unit_exit_seat_end; hs/hs_library_external.c hs_object_teleport / hs_object_orient,
  * hs_trigger_volume_test_objects; units/vehicles.c vehicle_moving_near_any_player; game/game.c game_safe_to_save. */
@@ -690,7 +690,7 @@ void vehicle_exit_actor(vehicles_t *vs, int vi, int seat);
 /* units seated in the vehicle (unit_scripting_unit_riders lists the children that have a seat) */
 int vehicle_rider_count(const vehicle_t *v);
 
-/* ---- squads in a dropship (P-C3, docs/VEHICLES.md "Dropships and riders") ----
+/* ---- squads in a dropship (P-C3, docs/archive/feature/VEHICLES.md "Dropships and riders") ----
  * OpenCE: units/units.c vehicle_scripting_find_available_seats, vehicle_scripting_load_magic (the units of the object list, in list order, take the first free seat of the
  * substring match), vehicle_scripting_unload (every unit parented to the vehicle whose seat label contains the substring: unit_try_and_exit_seat), unit_enter_seat,
  * unit_exit_seat_end.  A seat mask (bit n = the n'th seat of the type) is the compiled form of the substring (the compiler knows the labels).  The squads are encounter
@@ -699,7 +699,7 @@ typedef struct { int8_t seat; int16_t spawn; int16_t slot; } vehicle_unloaded_t;
 /* vehicle_scripting_load_magic: the spawns, in order, take the free seats of the mask in tag order (a seat that is filled, or a driver / gunner seat, is not available: the port
  * binds only passengers).  A spawn that already rides leaves its seat first (unit_exit_seat_end).  Returns the number seated; the rest stay where they are. */
 int vehicle_ride_load(vehicles_t *vs, const vehicle_defs_t *defs, int vi, unsigned mask, const uint16_t *spawns, int count);
-/* Dreamcast adaptation (docs/VEHICLES.md "Squads larger than the seats"): the units of a vehicle_ride_load list that hold NO seat of any vehicle, when the carrier is a kinematic ship that
+/* Dreamcast adaptation (docs/archive/feature/VEHICLES.md "Squads larger than the seats"): the units of a vehicle_ride_load list that hold NO seat of any vehicle, when the carrier is a kinematic ship that
  * flies squads (a dropship or a Pelican, not a fighter's pilot seat). OpenCE leaves such a unit where ai_place put it and units.c / physics let it fall to the ground and fight; the port
  * has no gravity for actors (level.c actor_move snaps 0.4 wu), so one that starts in the air of the ship's start would stay there alive and out of reach for ever. The level erases
  * these (campaign_erase_spawn). Writes up to `max` spawn ids to `out`, returns the count. */
@@ -712,11 +712,11 @@ int vehicle_ride_unload(vehicles_t *vs, int vi, unsigned mask, vehicle_unloaded_
 /* The spawn ids that hold a reserved seat (the level keeps those units resident). Returns the count written. */
 int vehicle_ride_spawns(const vehicles_t *vs, uint16_t *out, int max);
 
-/* ---- marines boarding (work item E, docs/VEHICLES.md "Marines boarding") ----
+/* ---- marines boarding (work item E, docs/archive/feature/VEHICLES.md "Marines boarding") ----
  * OpenCE: ai/ai_script.c ai_scripting_go_to_vehicle(_internal :4500, _override) and ai_scripting_going_to_vehicle :2078, ai/actions.c actor_action_try_to_enter_vehicle :3713,
  * ai/action_vehicle.c (action_vehicle_setup_specific :707, action_vehicle_perform :775, action_vehicle_evaluate_seat :261, action_vehicle_desirable :211),
  * units/units.c vehicle_scripting_find_available_seats :5252, unit_enter_seat.  A unit that is ordered walks (src/ai.c steer, AI_U_BOARD) to the floor under its seat, and
- * takes the seat when it is within VEHICLE_BOARD_RANGE of the seat marker.  DC departures (docs/VEHICLES.md): no facing test and no enter clip (the marines' seat clips are not
+ * takes the seat when it is within VEHICLE_BOARD_RANGE of the seat marker.  DC departures (docs/archive/feature/VEHICLES.md): no facing test and no enter clip (the marines' seat clips are not
  * baked): the unit appears in the seat; the walk ends after VEHICLE_BOARD_MAX_TICKS at the latest. */
 #define VEHICLE_BOARD_RANGE 0.7f                        /* action_vehicle_evaluate_seat: within_range = distance_to_seat < 0.7 (2D, to the seat marker here) */
 #define VEHICLE_BOARD_STUCK_WINDOW 150                  /* action_vehicle_perform: the stuck check runs every 150 ticks ... */
@@ -760,7 +760,7 @@ int vehicle_delete(vehicles_t *vs, int vi);
 /* The next unit that rode a deleted vehicle (out->spawn / out->slot hold id + 1, 0 none), 0 when the queue is empty. */
 int vehicle_pop_lost(vehicles_t *vs, vehicle_lost_t *out);
 
-/* ---- 9c P3: ai_vehicle_enterable_*, ai_vehicle_encounter and the impromptu entry (docs/VEHICLES.md "AI boarding vehicles on their own (9c P3)") ----
+/* ---- 9c P3: ai_vehicle_enterable_*, ai_vehicle_encounter and the impromptu entry (docs/archive/feature/VEHICLES.md "AI boarding vehicles on their own (9c P3)") ----
  * OpenCE: ai/ai_script.c ai_scripting_find_vehicle_enterable :1733 (a new slot: radius 8, no masks), _vehicle_enterable_distance :1774 (radius =), _team :1797 (team bit |=),
  * _actor_type :1821 (type bit |=), _actors :1845 (one more ai index, 6 at most), _disable :1889 (the slot goes, the last one takes its place); "the default state for newly placed
  * vehicles" is no slot at all. A placement < 0 or past the table is ignored (hs NONE). */
@@ -831,7 +831,7 @@ void vehicle_bounding_centre(const vehicle_defs_t *defs, const vehicle_t *v, flo
 #define VEHICLE_MOVING_SPEED2 (1.0f / 900.0f)
 int vehicle_moving_near(const vehicles_t *vs, const vehicle_defs_t *defs, const float centre[3]);
 
-/* ---- CE fidelity F (item 12): Banshee combat and damage (docs/VEHICLES.md "Banshee combat and damage") ----
+/* ---- CE fidelity F (item 12): Banshee combat and damage (docs/archive/feature/VEHICLES.md "Banshee combat and damage") ----
  * OpenCE: objects/damage.c object_cause_damage :1430 (the damaged list of the object and its parents :1517-1543, children never in it), object_damage_body
  * :1158-1253 (only_hurt_while_occupied :1179, the inverse maximum :1193-1211, the material modifier :1222), :1338-1368 (destroyed threshold, object_deplete_body),
  * object_deplete_body :550-600 (dead bit, unit_kill of every seated biped), :1588-1630 (pass-through to the driver and player riders, not for area damage);

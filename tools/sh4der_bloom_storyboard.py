@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SH4DER-CORE bloom + blade colour storyboard (docs/plans/SH4DER_BLOOM.md).
+"""SH4DER-CORE bloom + blade colour storyboard (docs/archive/graphics/SH4DER_BLOOM.md).
 
   python tools/sh4der_bloom_storyboard.py [--pak assets_build/a50/models.pak] [--out docs/images/sh4der_bloom_storyboard.png]
 

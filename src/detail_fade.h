@@ -1,4 +1,4 @@
-/* Detail layer fade at the end of the VIDEO MORE detail distance (docs/DETAIL_MAPS.md). Portable (no KOS / PVR), host tested by
+/* Detail layer fade at the end of the VIDEO MORE detail distance (docs/archive/graphics/DETAIL_MAPS.md). Portable (no KOS / PVR), host tested by
  * tests/detail_fade_test.c; level.c draw_detail / draw_chunk / emit / strip_put use it.
  *
  * Dreamcast departure: OpenCE has no detail distance and no runtime fade (rasterizer_xbox_environment.c draws the detail layers

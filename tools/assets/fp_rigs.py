@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """First-person weapon rigs of one built map: which kinds are present, what they cost, and the per-map budget
-(docs/plans/weapons/SPEC.md phase 6 and decision D5).
+(docs/archive/feature/WEAPONS_SPEC.md phase 6 and decision D5).
 
   python tools/assets/fp_rigs.py [a10 c40 ...]      print the report of each built map (default: every map with the paks)
 
@@ -93,7 +93,7 @@ def check(name, assets=None):
         raise ValueError(f"{name}: first-person rigs incomplete: " + "; ".join(r["problems"]))
     if r["total_bytes"] > FP_LIMIT:
         raise ValueError(f"{name}: first-person rigs take {r['total_bytes']} B (guns {r['gun_bytes']}, graphs {r['graph_bytes']}, "
-                         f"hands {r['hands_bytes']}), over the {FP_LIMIT} B limit of docs/plans/weapons/SPEC.md phase 6")
+                         f"hands {r['hands_bytes']}), over the {FP_LIMIT} B limit of docs/archive/feature/WEAPONS_SPEC.md phase 6")
     return r
 
 

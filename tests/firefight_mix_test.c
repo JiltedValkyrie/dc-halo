@@ -132,7 +132,7 @@ int main(void) {
         const ffm_unit_t *a = ffm_next(&p), *b = ffm_next(&p), *c = ffm_next(&p);
         CHECK(a && b && c == a, "round robin");
     }
-    {   /* QUARANTINE (OUTPOST_MISSIONS.md 11): b30's Covenant + d40's Flood + the sentinels, one roster in group order */
+    {   /* QUARANTINE (docs/archive/outpost/OUTPOST_MISSIONS.md 11): b30's Covenant + d40's Flood + the sentinels, one roster in group order */
         ffm_entry_t e[FFM_ENTRIES];
         unsigned n = build(b30_cov, 9, e);
         n += build(d40_flood, 17, e + n);

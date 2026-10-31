@@ -476,7 +476,7 @@ int main(int argc, char **argv) {
         }
     }
     if (cinematic_scene_count() > 3) {
-        /* docs/CUTSCENE_CENSUS.md C2: a10's scene 3 is the in-level handover after x20 (tools/assets/campaign_maps/a10.py "x20_handover"), outside the skip window; the three movies are skippable */
+        /* docs/archive/campaign/CUTSCENE_CENSUS.md C2: a10's scene 3 is the in-level handover after x20 (tools/assets/campaign_maps/a10.py "x20_handover"), outside the skip window; the three movies are skippable */
         assert(cinematic_scene_count() == 4);
         assert(cinematic_scene_skippable(0) && cinematic_scene_skippable(1) && cinematic_scene_skippable(2) && !cinematic_scene_skippable(3));
         /* x20 carries the handover baked onto its end (campaign_maps "merge"): START does nothing from the handover's first tick, and the campaign skips scene 3's own movie */

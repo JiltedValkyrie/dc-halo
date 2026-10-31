@@ -4,7 +4,7 @@
  * original Xbox struct bytes, tag_block {count, offset-from-blob-start, 0}, tag_reference {class, 0, 0, tag index}) and walks
  * them exactly as OpenCE does, handing every bitmap draw to a sink. hud.c is the PVR sink.
  *
- * Source of truth, <OpenCE checkout>/source/interface/ (see docs/HUD.md):
+ * Source of truth, <OpenCE checkout>/source/interface/ (see docs/archive/feature/HUD.md):
  *   hud_draw.c   hud_calculate_point :1004, get_flash_color :1124, hud_draw_static_element :1427, hud_draw_bitmap_internal :1548,
  *                hud_calculate_bitmap_bounds :1740, hud_draw_meter :1863, hud_draw_numbers :1985, hud_draw_weapon_overlays :1227
  *   hud_weapon.c hud_update_weapon_local_player :690, crosshairs_draw :960, render_weapon_hud :1356, render_grenade_hud :553
@@ -231,7 +231,7 @@ uint32_t hud_meter_pip_argb_prepared(const hud_pip_colors_t *pc, int alpha, int 
 const void *hud_block_at(const uint8_t *blob, const hud_block_t *b, unsigned element_size, int index);
 /* hud_calculate_point without bitmap data: top left / right corners at the window edge, offsets in 640x480 pixels */
 void hud_calculate_point(int corner, int ox, int oy, int *x, int *y);
-/* Port addition (docs/HUD.md): corner anchored elements keep this many pixels off the screen edges. OpenCE's HUD sits at the tag
+/* Port addition (docs/archive/feature/HUD.md): corner anchored elements keep this many pixels off the screen edges. OpenCE's HUD sits at the tag
  * offsets from the window edge, which a television overscans; 0 is OpenCE's own placement. */
 void hud_layout_set_inset(int x, int y);
 /* hud_calculate_bitmap_bounds */
@@ -243,7 +243,7 @@ uint32_t hud_color_pick(const hud_color_t *c, int draw_flags, int32_t reference,
 /* hud_draw_bitmap_internal :1548: screen corners (top left, top right, bottom left, bottom right) of a bitmap region of w x h
  * pixels placed by `d`; sprite sizes are (right-left)*bitmap width etc. */
 void hud_quad(const hud_draw_t *d, float w, float h, float x[4], float y[4]);
-/* tag colours carry alpha 0 when the author meant "opaque" (0x002896ff pistol reticle); see docs/HUD.md */
+/* tag colours carry alpha 0 when the author meant "opaque" (0x002896ff pistol reticle); see docs/archive/feature/HUD.md */
 uint32_t hud_color_alpha(uint32_t argb);
 
 void hud_state_init(hud_state_t *s);

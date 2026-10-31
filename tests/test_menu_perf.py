@@ -1,4 +1,4 @@
-"""The title menu's speed (docs/MENU_LAYOUT.md "Speed"): tests/menu_perf_test.c (division free blends, exact rect blend, the glow outside the CPU frame, the page cache, a redraw
+"""The title menu's speed (docs/archive/ui/MENU_LAYOUT.md "Speed"): tests/menu_perf_test.c (division free blends, exact rect blend, the glow outside the CPU frame, the page cache, a redraw
 budget) and the source pins that keep it that way (main.c draws only when the cache says so, scene.c holds an unchanged frame and draws the logo over it)."""
 import os
 import shutil
