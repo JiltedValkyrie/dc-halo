@@ -1268,179 +1268,6 @@ class LightSplitter:
         return np.array(verts, np.float32), np.array(out, np.int64).reshape(-1, 3), np.array(norms, np.float32)
 
 
-# LIGHTMAP REFIT (docs/plans/LIGHTMAP_REDO.md, her word 2026-10-30: option A on every map, gain stays LM_GAIN, no per pixel layer).
-# A vertex colour sampled once from the page (the halo-64 way) interpolates badly across a triangle. The refit solves for the vertex colours that minimise the Gouraud
-# interpolation error against the page (x LM_GAIN, clipped) at LM_FIT_POINTS random points of every triangle (matrix free conjugate gradient, three channels at once,
-# padding texels excluded, a small pull toward the point sample keeps unseen vertices sane). Measured (phase 0): RMS error -18 .. -35 % at the same triangles, and the split
-# depth can then drop. The depth is chosen per BSP from the measured error: the smallest of 0 .. today's depth whose RMS is within LM_FIT_TOLERANCE of the best, so the
-# triangle and vertex counts are never higher than today's. The fit runs once per material over the WHOLE material mesh (split like the cluster loop splits it: the edge
-# decisions and the midpoints are the same) and is looked up per vertex by position + lightmap uv, so neighbouring clusters share one colour (no seams).
-# --no-fit builds the old point sampled bake. LIGHTMAP_LAYER and halo-64 BSPs keep the old path.
-LM_FIT = True
-LM_FIT_POINTS = 6
-LM_FIT_ITERS = 60
-LM_FIT_LAMBDA = 0.02
-LM_FIT_TOLERANCE = 0.05
-LM_FIT_EVAL_POINTS = 3
-LM_FIT_SEED = 20261030
-LM_FIT_FIXED_DEPTH = None   # main: --split-depth N forces the fit depth
-
-
-def lm_key_rows(rows):
-    """Lookup keys of vertex rows (x y z u v lu lv r g b): the position to 1e-4 and the lightmap uv as the stored int16 (exact)."""
-    pos = np.round(rows[:, :3].astype(np.float64), 4)
-    lu = np.rint(rows[:, 5].astype(np.float64) * 32767.0).astype(np.int64)
-    lv = np.rint(rows[:, 6].astype(np.float64) * 32767.0).astype(np.int64)
-    return [(float(a), float(b), float(c), int(d), int(e)) for (a, b, c), d, e in zip(pos, lu, lv)]
-
-
-def fit_vertex_colours(a, tris, page, gain, rng):
-    """(N,3) least squares vertex colours of the mesh (a: vertex rows, tris: (T,3)) against `page`."""
-    img = page.img
-    nv = len(a)
-    if not len(tris):
-        return np.clip(sample(img, a[:, 5], a[:, 6]) * gain, 0, 1)
-    b = rng.dirichlet([1, 1, 1], size=(len(tris), LM_FIT_POINTS)).reshape(-1, 3)
-    T = np.repeat(tris, LM_FIT_POINTS, axis=0)
-    uu = a[T[:, 0], 5] * b[:, 0] + a[T[:, 1], 5] * b[:, 1] + a[T[:, 2], 5] * b[:, 2]
-    vv = a[T[:, 0], 6] * b[:, 0] + a[T[:, 1], 6] * b[:, 1] + a[T[:, 2], 6] * b[:, 2]
-    px = np.minimum((uu * page.width).astype(int), page.width - 1)
-    py = np.minimum((vv * page.height).astype(int), page.height - 1)
-    ok = (~page.fill[py, px]).astype(np.float64)
-    y = np.clip(sample(img, uu, vv) * gain, 0, 1)
-    x0 = np.clip(sample(img, a[:, 5], a[:, 6]) * gain, 0, 1)
-
-    def apply(c):   # (nv,3) -> (points,3): the interpolated colour at every sample point
-        return (c[T[:, 0]] * b[:, :1] + c[T[:, 1]] * b[:, 1:2] + c[T[:, 2]] * b[:, 2:3]) * ok[:, None]
-
-    def apply_t(r):   # (points,3) -> (nv,3)
-        out = np.zeros((nv, 3))
-        for k in range(3):
-            for ch in range(3):
-                out[:, ch] += np.bincount(T[:, k], weights=r[:, ch] * b[:, k] * ok, minlength=nv)
-        return out
-
-    def hess(c):
-        return apply_t(apply(c)) + LM_FIT_LAMBDA * c
-    rhs = apply_t(y * ok[:, None]) + LM_FIT_LAMBDA * x0
-    c = x0.copy()
-    r = rhs - hess(c)
-    d = r.copy()
-    rs = float((r * r).sum())
-    for _ in range(LM_FIT_ITERS):
-        hd = hess(d)
-        alpha = rs / max(float((d * hd).sum()), 1e-12)
-        c += alpha * d
-        r -= alpha * hd
-        rs2 = float((r * r).sum())
-        if rs2 < 1e-10:
-            break
-        d = r + (rs2 / rs) * d
-        rs = rs2
-    return np.clip(c, 0, 1)
-
-
-def lm_interp_error(a, tris, page, gain, rng):
-    """RMS of (Gouraud colour - page x gain clipped) at LM_FIT_EVAL_POINTS random points of every triangle (padding skipped), 0..1 scale."""
-    if not len(tris):
-        return 0.0, 0
-    b = rng.dirichlet([1, 1, 1], size=(len(tris), LM_FIT_EVAL_POINTS)).reshape(-1, 3)
-    T = np.repeat(tris, LM_FIT_EVAL_POINTS, axis=0)
-    uu = a[T[:, 0], 5] * b[:, 0] + a[T[:, 1], 5] * b[:, 1] + a[T[:, 2], 5] * b[:, 2]
-    vv = a[T[:, 0], 6] * b[:, 0] + a[T[:, 1], 6] * b[:, 1] + a[T[:, 2], 6] * b[:, 2]
-    px = np.minimum((uu * page.width).astype(int), page.width - 1)
-    py = np.minimum((vv * page.height).astype(int), page.height - 1)
-    ok = ~page.fill[py, px]
-    cur = a[T[:, 0], 7:10] * b[:, :1] + a[T[:, 1], 7:10] * b[:, 1:2] + a[T[:, 2], 7:10] * b[:, 2:3]
-    d = (cur - np.clip(sample(page.img, uu, vv) * gain, 0, 1))[ok]
-    return float((d * d).sum()), int(d.size)
-
-
-def lm_fit_plan(inputs, pages, today_depth, gain, fixed_depth=None):
-    """inputs: [(material index, lightmap page index, vertex rows, triangles, normals)] of the lit materials, pages: {page index: LightPage}.
-    -> dict(depth, rms_today, rms_fit, rms_by_depth, tris_today, tris_fit, verts_today, verts_fit, lookup {material index: {key: (r, g, b)}}).
-    Deterministic: every random draw comes from rngs seeded with LM_FIT_SEED and the material index."""
-    depths = [fixed_depth] if fixed_depth is not None else list(range(today_depth + 1))
-    by_depth = {}
-    for d in sorted(set(depths) | {today_depth}):
-        sq = cnt = 0.0
-        tris = verts = 0
-        fits = {}
-        sq_pt = cnt_pt = 0.0
-        for mi, lm_i, arr, mtri, nrm in inputs:
-            page = pages[lm_i]
-            a = arr.copy()
-            a[:, 7:10] = np.clip(sample(page.img, a[:, 5], a[:, 6]) * gain, 0, 1)
-            t = mtri
-            if d > 0:
-                a, t, _ = LightSplitter(page, d).split(a, mtri, nrm)
-            tris += len(t)
-            verts += len(a)
-            if d == today_depth:   # today's bake (point sampled) at today's depth: the reference error
-                e, c = lm_interp_error(a, t, page, gain, np.random.default_rng([LM_FIT_SEED, mi, 1]))
-                sq_pt += e
-                cnt_pt += c
-            if d in depths:
-                a = a.copy()
-                a[:, 7:10] = fit_vertex_colours(a, t, page, gain, np.random.default_rng([LM_FIT_SEED, mi, 2]))
-                e, c = lm_interp_error(a, t, page, gain, np.random.default_rng([LM_FIT_SEED, mi, 1]))
-                sq += e
-                cnt += c
-                fits[mi] = a
-        by_depth[d] = dict(rms=float(np.sqrt(sq / max(cnt, 1))), tris=tris, verts=verts, fits=fits, rms_point=float(np.sqrt(sq_pt / max(cnt_pt, 1))))
-    best = min(by_depth[d]["rms"] for d in depths)
-    chosen = min(d for d in depths if by_depth[d]["rms"] <= best * (1.0 + LM_FIT_TOLERANCE))
-    pick, today = by_depth[chosen], by_depth[today_depth]
-    lookup = {}
-    for mi, a in pick["fits"].items():
-        keys = lm_key_rows(a)
-        acc = {}
-        for k, rgb in zip(keys, a[:, 7:10]):
-            acc.setdefault(k, []).append(rgb)
-        lookup[mi] = {k: np.mean(v, axis=0).astype(np.float32) for k, v in acc.items()}
-    return dict(depth=chosen, rms_today=today["rms_point"], rms_fit=pick["rms"], rms_by_depth={d: round(by_depth[d]["rms"], 4) for d in depths},
-                tris_today=today["tris"], tris_fit=pick["tris"], verts_today=today["verts"], verts_fit=pick["verts"], lookup=lookup)
-
-
-def lit_material_inputs(n, tri, lm_imgs):
-    """The refit's inputs read from a BSP node the way convert() reads them: [(material number, lightmap page index, vertex rows, triangles, normals)] of every lit material
-    (the numbering of the materials that have a lightmap and triangles; convert() numbers ALL materials, this list is for tests and tools)."""
-    out = []
-    for lm_i, lm in enumerate(n["lightmaps"]):
-        if lm_i >= len(lm_imgs) or lm_imgs[lm_i] is None:
-            continue
-        for mat in lm["materials"]:
-            cnt = mat["rendered vertices count"]
-            raw = mat["compressed vertices"].bytes()
-            if not cnt or len(raw) < cnt * 40:
-                continue
-            rv = np.frombuffer(raw, dtype=np.dtype([("p", "<f4", 3), ("n", "<u4"), ("b", "<u4"), ("t", "<u4"), ("uv", "<f4", 2)]), count=cnt)
-            lv = np.frombuffer(raw, dtype=np.dtype([("n", "<u4"), ("u", "<i2"), ("v", "<i2")]), count=cnt, offset=cnt * 32)
-            arr = np.ones((cnt, 10), np.float32)
-            arr[:, 0:3] = rv["p"]
-            arr[:, 3:5] = rv["uv"]
-            arr[:, 5] = lv["u"] / 32767.0
-            arr[:, 6] = lv["v"] / 32767.0
-            first, count = mat["surfaces"], mat["surface count"]
-            mt = tri[first:first + count].astype(np.int64)
-            mt = mt[(mt < cnt).all(1)]
-            if len(mt):
-                out.append((len(out), lm_i, arr, mt, unpack_normal(rv["n"]).astype(np.float32)))
-    return out
-
-
-def apply_lm_fit(v, lookup):
-    """v: the vertex rows of one chunk mesh -> a copy whose lit colour is the refit one where the lookup knows the vertex (position + lightmap uv). -> (rows, hits)."""
-    out = v.copy()
-    hits = 0
-    for i, k in enumerate(lm_key_rows(v)):
-        rgb = lookup.get(k)
-        if rgb is not None:
-            out[i, 7:10] = rgb
-            hits += 1
-    return out, hits
-
-
 _SCRATCH = []
 
 
@@ -1716,7 +1543,6 @@ def convert(m, entry, tag_by_id, with_obj=False):
     verts = []  # per material: (N,10) float32  x y z u v lu lv r g b (baked lightmap colour)
     norms = []  # per material: (N,3) vertex normals (winding, orient())
     splitters = []  # per material: LightSplitter, or None (no lightmap / splitting off)
-    lit_mats = []   # (material index, lightmap page, vertex rows, triangles, normals) of every lit material: the refit's inputs
     pages = {}
     lm_imgs = lightmap_images(m, n["lightmaps bitmap"])
     for lm_i, lm in enumerate(n["lightmaps"]):
@@ -1755,20 +1581,10 @@ def convert(m, entry, tag_by_id, with_obj=False):
             verts.append(arr)
             norms.append(nrm)
             lit = has_lm and cnt and lm_i < len(lm_imgs) and lm_imgs[lm_i] is not None
-            splitters.append(None)   # created below, once the refit has chosen the depth
-            if lit:
-                lit_mats.append((len(mats) - 1, lm_i, arr, mtri, nrm))
-    fit_plan = None
-    eff_depth = SPLIT_DEPTH
-    fit_hits = [0, 0]   # vertices found in the refit lookup / vertices of the lit meshes that went through it
-    if LM_FIT and lit_mats and not USE_HALO64 and not LM_LAYER:
-        for mi_, lm_i_, *_ in lit_mats:
-            pages.setdefault(lm_i_, LightPage(lm_imgs[lm_i_]))
-        fit_plan = lm_fit_plan([(mi_, lm_i_, a_, t_, nr_) for mi_, lm_i_, a_, t_, nr_ in lit_mats if len(t_)], pages, SPLIT_DEPTH, LM_GAIN, LM_FIT_FIXED_DEPTH)
-        eff_depth = fit_plan["depth"]
-    if eff_depth > 0:
-        for mi_, lm_i_, *_ in lit_mats:
-            splitters[mi_] = LightSplitter(pages.setdefault(lm_i_, LightPage(lm_imgs[lm_i_])), eff_depth)
+            if lit and SPLIT_DEPTH > 0:
+                splitters.append(LightSplitter(pages.setdefault(lm_i, LightPage(lm_imgs[lm_i])), SPLIT_DEPTH))
+            else:
+                splitters.append(None)
     # cluster -> surfaces via subclusters
     cluster_surfaces = []
     owner = np.full(len(surf), -1, np.int32)
@@ -1820,11 +1636,6 @@ def convert(m, entry, tag_by_id, with_obj=False):
             if CAPTURE:
                 CAPTURE(ci, mi, mat, v, idx)
             if (ci, mi) in OVERRIDE:
-                if fit_plan is not None and mi in fit_plan["lookup"] and len(v):   # a hand cut takes its colours from the source vertices: the refit ones
-                    v, hits = apply_lm_fit(v, fit_plan["lookup"][mi])
-                    fit_hits[0] += hits
-                    fit_hits[1] += len(v)
-                    v_in = v
                 v, idx = OVERRIDE[(ci, mi)](v, idx)
             else:
                 limit = FLOW_MAX_EDGE if is_flow(mat) else WATER_MAX_EDGE if is_water(mat) else 0.0
@@ -1834,11 +1645,6 @@ def convert(m, entry, tag_by_id, with_obj=False):
                 if splitters[mi] and not USE_HALO64:   # a halo-64 BSP splits after its collapse (below)
                     v, idx, vn = splitters[mi].split(v, idx, vn)
                     v_in, vn_in = v, vn
-                if fit_plan is not None and mi in fit_plan["lookup"] and len(v):   # the refit colours (lightmap redo, option A)
-                    v, hits = apply_lm_fit(v, fit_plan["lookup"][mi])
-                    fit_hits[0] += hits
-                    fit_hits[1] += len(v)
-                    v_in = v
                 if not USE_HALO64:
                     v, idx = decimate(v, idx, RATIO)
             prepared[mi] = (ss, v, idx, v_in, vn_in)
@@ -1979,10 +1785,6 @@ def convert(m, entry, tag_by_id, with_obj=False):
                  start=[float(x) for x in start], shaders=sorted({mt["shader_path"] for mt in mats if mt["shader_path"]}))
     if texanim_notes:
         stats["texanim"] = texanim_notes
-    if fit_plan is not None:
-        stats["lightmap_fit"] = dict(depth=fit_plan["depth"], today_depth=SPLIT_DEPTH, gain=LM_GAIN, rms_today=round(fit_plan["rms_today"], 4), rms_fit=round(fit_plan["rms_fit"], 4),
-                                     rms_by_depth=fit_plan["rms_by_depth"], tris_today=fit_plan["tris_today"], tris_fit=fit_plan["tris_fit"], verts_today=fit_plan["verts_today"],
-                                     verts_fit=fit_plan["verts_fit"], lookup_hits=fit_hits[0], lookup_vertices=fit_hits[1])
     obj = None
     if with_obj:
         # indices are chunk-local, emit with per-chunk offsets
@@ -2014,13 +1816,11 @@ def pack_owners(owners):
 
 
 def main(argv):
-    global RATIO, LM_GAIN, PRESERVE_BOUNDARY, SPLIT_DEPTH, USE_HALO64, LOCK_OPEN, REFLECT, REFLECT_SHORT, LM_LAYER, LM_FIT, LM_FIT_FIXED_DEPTH
+    global RATIO, LM_GAIN, PRESERVE_BOUNDARY, SPLIT_DEPTH, USE_HALO64, LOCK_OPEN, REFLECT, REFLECT_SHORT, LM_LAYER
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
     RATIO = float(argv[argv.index("--ratio") + 1]) if "--ratio" in argv else RATIO
     LM_GAIN = float(argv[argv.index("--lm-gain") + 1]) if "--lm-gain" in argv else LM_GAIN
     cli_depth = int(argv[argv.index("--split-depth") + 1]) if "--split-depth" in argv else None
-    LM_FIT = "--no-fit" not in argv   # --no-fit: the old point sampled bake (one sample per vertex)
-    LM_FIT_FIXED_DEPTH = cli_depth   # --split-depth N: the fit runs at N too
     want_obj = "--obj" in argv
     out = ht.ROOT / "assets_build" / name / "bsp"
     out.mkdir(parents=True, exist_ok=True)
