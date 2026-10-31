@@ -157,7 +157,7 @@ int amove_load(const char *dcm_path) {
     why = "out of memory";
     M.blob = n > 64 ? AM_ALLOC32((size_t)n) : NULL;
     M.bsp = AM_ALLOC32(sizeof *M.bsp);
-    if (!M.blob || !M.bsp) { rc = AMOVE_LOAD_NO_RAM; goto fail; }
+    if ((n > 64 && !M.blob) || !M.bsp) { rc = AMOVE_LOAD_NO_RAM; goto fail; }   /* a tiny .dcm has no blob to allocate: that is not a RAM failure */
     why = "read failed";
     if (fread(M.blob, 1, (size_t)n, f) != (size_t)n) goto fail;
     fclose(f); f = NULL;

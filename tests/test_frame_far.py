@@ -108,7 +108,7 @@ class FrameFarTests(unittest.TestCase):
         self.assertTrue(body("static inline int frame_far_eligible(").lstrip().split("return", 1)[1].lstrip().startswith("frame_far_on &&"))
         self.assertIn("if (!frame_far_on) { if (ff_ctl.ready) frame_far_level_reset(); return; }", body("static void frame_far_frame(void) {"))
         reset = body("static void frame_far_level_reset(void) {")
-        for term in ("framefar_reset(&ff_ctl);", "frame_far_seen = 0; frame_far_arms_low = frame_far_sat = frame_far_hands_shed = 0;", "ff_arms_model = NULL; ff_arms_tier = ~0u;"):
+        for term in ("framefar_reset(&ff_ctl);", "frame_far_seen = 0; frame_far_arms_low = frame_far_sat = frame_far_hands_shed = 0;"):
             self.assertIn(term, reset)
         apply = body("static void video_apply_options(const video_t *video) {")
         self.assertIn("frame_far_on = video && video->object_detail == VIDEO_OBJECT_DYNAMIC;", apply)
@@ -133,13 +133,13 @@ class FrameFarTests(unittest.TestCase):
         self.assertLess(step.index("if (f->arms_low) f->arms_low = 0;"), step.index("else if (up >= 0) framefar_remove(f, (unsigned)framefar_find(f, f->seen[up].id));"))   # arms first
         self.assertIn("if (!arms_drawn) f->arms_low = 0;", step)
         frame = body("static void frame_far_frame(void) {")
-        self.assertIn("framefar_step(&ff_ctl, (float)(total > idle ? total - idle : 0) * 0.001f, (float)total * 1e-6f, 0 /* F85: the arms are low already, no last drop (fp_arms_drawn) */, fp_arms_detail_pass && frame_far_hands_live(), !dd_on || dyndist_s1_may_recover(&dd_ctl));", frame)
-        self.assertIn("ff_ctl.arms_cost_us = 0u;", frame)   # F85: the arms are Halo's low at every preset, so there is no restore cost (the controller can never take a last drop that is already taken)
+        self.assertIn("framefar_step(&ff_ctl, (float)(total > idle ? total - idle : 0) * 0.001f, (float)total * 1e-6f, FRAME_FAR_ARMS_DROPPABLE, fp_arms_detail_pass && frame_far_hands_live(), !dd_on || dyndist_s1_may_recover(&dd_ctl));", frame)
+        self.assertNotIn("arms_cost_us", frame)   # F85: the arms are Halo's low at every preset: no restore cost is ever set (the controller can never take a last drop that is already taken)
+        self.assertIn("#define FRAME_FAR_ARMS_DROPPABLE 0", LEVEL)
         view = body("static void draw_viewmodel(int translucent) {")
         self.assertIn("fp_arms_tier = MODEL_TIER_PERFORMANCE; }", view)   # F85 (her ruling 2026-10-31): Halo's low hands at every preset, latched on the opaque pass; the last FRAME FAR drop has nothing left to take
         self.assertIn("draw_tier = fp_arms_tier;", view)
-        self.assertIn("if (!translucent) fp_arms_drawn = 1;", view)
-        self.assertLess(view.index("return;   /* seated"), view.index("fp_arms_drawn = 1"))   # past every early return
+        self.assertNotIn("fp_arms_drawn", LEVEL)   # set only, never read once the arms became low at every preset
         self.assertIn("draw_tier = fp_arms_tier;", body("static void draw_hero_detail(void) {"))   # the hands' detail pass draws the geometry the opaque pass drew (restored, S1-gated)
         # nothing about the arms in the character rule: the Chief body, Cortana and vehicles stay excluded
         self.assertNotIn("armsmodel", body("static inline int frame_far_eligible("))
@@ -190,7 +190,7 @@ class FrameFarTests(unittest.TestCase):
         self.assertIn("if (!hands_drawn) f->hands_shed = f->n > 0 || f->arms_low;", step)
         self.assertLess(step.index("if (!hands_drawn) f->hands_shed"), step.index("f->sat = "))
         view = body("static void draw_viewmodel(int translucent) {")
-        self.assertIn("fp_arms_drawn = 0; fp_arms_detail_pass = 0;", view)   # cleared every opaque pass: hidden arms = no pass
+        self.assertIn("fp_arms_detail = 0; fp_arms_detail_pass = 0;", view)   # cleared every opaque pass: hidden arms = no pass
         self.assertIn("if (!translucent) fp_arms_detail_pass = DETAIL_PASS && armsmodel->detail && armour_detail && verts_left > 6;", view)
         self.assertNotIn("dyndist_s1_active", next(l for l in view.splitlines() if "fp_arms_detail_pass = DETAIL_PASS" in l))   # the pass but for S1
         self.assertLess(view.index("return;   /* seated"), view.index("fp_arms_detail_pass = DETAIL_PASS"))

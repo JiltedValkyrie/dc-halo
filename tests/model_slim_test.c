@@ -11,7 +11,7 @@
 static const uint8_t *g_blob;
 static uint32_t g_size;
 static int g_reads;
-static int rd(void *ctx, uint32_t off, void *dst, uint32_t n) {
+static int rd(const void *ctx, uint32_t off, void *dst, uint32_t n) {
     (void)ctx;
     g_reads++;
     if (off > g_size || n > g_size - off) return 0;
@@ -126,6 +126,15 @@ static int synthetic(void) {
     CHECK(model_slim_plan(v3, MODEL_SLIM_HEAD < size ? MODEL_SLIM_HEAD : size, size, &p, 1) == -1);
     free(v3);
     CHECK(model_slim_plan(blob, 90, size, &p, 1) == -1);
+    /* F85 review: the build rebases the env and tier offsets as `off - detail + tail`; one below the detail table would wrap into a garbage offset, so the plan refuses it */
+    for (unsigned field = 80; field <= 88; field += 8) {   /* header @80 env_off, @88 tier_off */
+        uint8_t *odd = malloc(size);
+        memcpy(odd, blob, size);
+        uint32_t below = 32;
+        memcpy(odd + field, &below, 4);
+        CHECK(model_slim_plan(odd, size < MODEL_SLIM_HEAD ? size : MODEL_SLIM_HEAD, size, &p, 1) == -1);
+        free(odd);
+    }
     free(out);
     free(blob);
     return 0;

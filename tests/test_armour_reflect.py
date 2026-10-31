@@ -96,7 +96,7 @@ class Runtime(unittest.TestCase):
 
     def test_only_mask_records_are_baked_away(self):   # review 2026-10-30: vehicles, monitor, Mark VI, H2 Chief are min level FULL too
         self.assertIn("ev->mask >= 0 && (!gallery_on || gallery_baked_entry)", LEVEL)
-        self.assertIn("return (m->chief || cinema_mode || (gallery_on && gallery_baked_entry)) && !draw_env_base_missing && m->env &&", LEVEL)   # F85: the Chief in every scene and in play (no CHARACTER SHINE value gates the glint), with the scene's tint or the object's own (F73): no env_light_from_tint gate
+        self.assertIn("const int takes_glint = m->chief || cinema_mode || (gallery_on && gallery_baked_entry);", LEVEL)   # F85: the Chief in every scene and in play (no CHARACTER SHINE value gates the glint), with the scene's tint or the object's own (F73): no env_light_from_tint gate
 
     def test_cutscene_mask_pass_and_wear_bake(self):
         self.assertIn("static int cine_armour_mask_on(", LEVEL)
