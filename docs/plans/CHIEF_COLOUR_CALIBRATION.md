@@ -58,3 +58,21 @@ Procedure: (a) build the Xbox pixel model in Python for the Chief's regions from
 - Whether the c40 cutscene Chief's change colour is the biped's default (the scene's object may override: read the scenario's cutscene object colour before any gain).
 - The matched pairs do not exist yet apart from images 36 / 37 (different camera and tick).
 - Nothing booted; nothing measured on a DC capture yet.
+
+## 8. First look: her six-row collage (direction only, 2026-10-30; not lossless, different poses)
+
+Regions measured in the collage (lit pixels, armour box per row; indicative; the originals named in docs/plans/CAPTURE_PLAN.md are still needed before any number goes to a bake):
+
+| row | Xbox: value / saturation / share over 0.7 / p95 | DC: the same | reading | cause class |
+| --- | --- | --- | --- | --- |
+| a30 bridge | 0.31 / 0.17 / 1.0 % / 0.63 | 0.24 / 0.31 / 0.09 % / 0.34 | DC darker (-23 %), more saturated, no highlights | LIGHTING (object light too low here) + REFLECTION (no sheen; this scene does not set the reflection tint op, so Option 1's cutscene pass will not apply: only the baked 0.5) |
+| a10 cryo | 0.32 / 0.11 / 2.0 % / 0.63 | 0.21 / 0.08 / 0.0 % / 0.33 | DC much darker (-34 %), same grey saturation, no highlights | LIGHTING mostly (value); a10 is frozen (x10 stays b10): a lighting change here needs her word |
+| x20 bridge | 0.35 / (warm bg) / 2.8 % / 0.69 | 0.32 / 0.10 / 0.9 % / 0.58 | value close (-9 %); DC greener, darker plates, Xbox plates silver-grey with bright worn edges | ARMOUR: reflection add + wear (pale edges); lighting nearly right |
+| x30 lifepod | hue 26 (orange), saturation 0.49 / value 0.23 | hue 59, saturation 0.23 / value 0.21 | same brightness, WRONG LIGHT COLOUR: Xbox Chief is lit orange-brown by the lifepod light, DC is cool grey-green | LIGHTING COLOUR (coloured scene lights / lightmap hue), not the armour |
+| b30 first person | pistol near white (p95 0.90), gloves with a blue sheen, green sleeve visible | pistol grey (p95 0.78), gloves flat black | DC weapon and hands darker | LIGHTING: found: the weapon tags carry the object flag `artificially bright` (pistol, assault rifle, plasma rifle, plasma pistol: flags 4 = bit 2), OpenCE brightens their lighting (object_lights.c:2376-2381: ambient +0.2, light 0 +0.3, light 1 +0.2, reflection tint +0.5, brighten_real_rgb_color :1676) and the first person hands belong to that weapon; the port passes flags 0 to objlight_object (level.c:11250, 11257), so OBJLIGHT_BRIGHTEN is never set |
+| a50 night | blue-cyan ground, dark | purple cast | not the Chief: scene colour (fog / ambient hue) | outside this audit: flag for the fog / lightmap colour check |
+
+The a30 bridge panel (rainbow slab vs thin blue readout) is the family A holo panel: the unmasked layered path (readout noise tile added over the whole quad), already F60 row 8 / HOLO_PANEL_BAKE.md.
+
+Per-row verdict on the lead's eye read: (1) confirmed for a10 cryo and a30 bridge (darker, no sheen), mostly lighting for value and reflection for the sheen; x30 is a light COLOUR difference, not darkness. (2) confirmed: x20 DC is greener and flatter: armour wear and reflection, not lighting. (3) confirmed: DC first person reads black; the cause found is the missing artificially-bright flag (lighting), plus the reflection sheen of the hands shader. (4) confirmed, known.
+Fix for the brighten flag (one place each, for graphics): export the object definition flag bit 2 per model (models.json / the model header), and pass `OBJLIGHT_BRIGHTEN` from placement_lighting / the first person light (level.c:11250 / 11257 and the first-person light at ~15477) when the model has it. Lighting-level, applies to every held weapon and the hands; weapons only, the cyborg biped has flags 0 (not brightened). Needs a models bake or a load-time table (the flag is in the tag).
