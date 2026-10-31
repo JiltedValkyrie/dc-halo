@@ -119,3 +119,22 @@ Open before any bake: her pick on the sheet; the ordered dither pattern vs an er
   exactly), threshold space at 512 only if the a10 opening scene's VRAM row has the room, otherwise 256; basis space 256; try one shared palette for the two. Open: the palette entry format (the hardware has ONE
   global format: ARGB4444 entries cap colour at 4 bits, ARGB8888 keeps 8 bit colour at the filtered-fill cost), the paletted mip layout (one hardware / Flycast check), the bank allocator and the DCBM fmt 4 / 5
   palette block (section 3).
+
+## 7. Window 3: the blended gate (2026-10-31, parity PASS, powervr)
+
+Window 1 baked the opaque RGB565 gradients only; the blended ARGB4444 textures (planets, rings, glows, soft panels, props) waited for the alpha locked VQ (section 6) to be proven on the real
+entries. Evidence (scratch bake of a10, a30, a50 against the shipped paks, tools/assets/convert_bitmaps.py as patched): 256 VQ ARGB4444 entries visited, 71 excluded, 44 take the path (6 sky, 38 others);
+the decoded alpha of every texel of every mip level is today's on all 44 (0 texels changed, 0 flips of 0 <-> > 0 or 15 <-> < 15), every blob has today's size, banding is down on all 44.
+
+The gate (`dither_vq_blended_choice`, `blended_excluded`, `alpha_tested_bitmaps`, `flow_bitmaps`):
+
+* a bitmap under `sky\` (planets, rings, fog bands: only 3-7 % of their texels sit between clear and opaque, so the old 20 % gate never let them in) takes the path when at least 15 % of its visible
+  texels (alpha >= 16) are smooth (`DITHER_SKY_SMOOTH`); the colour RMSE may rise (the dither trade she approved by eye: +0.5 to +1.1 on the planets);
+* every other 4444 bitmap keeps the section 6 gate (>= 20 % between, >= 35 % of the texels smooth) and a candidate may not raise the visible-texel colour RMSE by more than 0.5 (`DITHER_RMSE_RISE`);
+  the choice among today / round / dither is still the lowest banding score, today's blob when nothing beats it;
+* never: the mask words (`dither_excluded`), decals (path part `decal`, `\decals`, `bullet holes`), the base map of an alpha tested shader environment (flag bit 0), a flowing or sliding map (both maps
+  of every river / waterfall / coolant chicago, `convert_bsp.river_flow`, and every map a chicago / generic shader animates, `texanim.map_animates`), and a scrolled copy (`offset` in the name: the
+  c_dropship `shield offset`, `energy tendril offset`). A fixed Bayer grid shimmers under a slide; they wait for PAL8.
+
+Excluded by the gate and listed for PAL8 (window 2 of section 6): a30 `river_*` (6 bitmaps), the waterfall and d20 coolant pictures, the decals. Still stepped after the dither: a50 `threshold night`'s
+dark side (a flat patch; only PAL8 per alpha level removes it: parity measured dE 1.5 with exact alpha). The dither is the interim, PAL8 replaces it where it lands.

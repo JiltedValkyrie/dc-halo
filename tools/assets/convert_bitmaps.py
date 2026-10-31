@@ -1254,8 +1254,13 @@ def dither_excluded(path):
     return any(w in last for w in DITHER_MASK_WORDS)
 
 
-DITHER_BLENDED = False   # window 1 (b5): blended ARGB4444 textures stay at today's bytes (the lead's decision: they go to PAL8 per alpha level in window 2). The alpha locked path below is kept, tested and measured: set True to use it.
+DITHER_BLENDED = True   # parity PASS 2026-10-31 (docs/plans/PALETTE_TEXTURES.md section 7, tracker F67): the blended ARGB4444 textures take the alpha locked path under the gate below. The decoded alpha of every texel of every mip is today's.
 DITHER_BLEND_FRACTION = 0.2   # a BLENDED gradient: at least this share of the texels has an alpha strictly between clear and opaque (a cutout is > 98 % extremes and is ARGB1555)
+DITHER_SKY_SMOOTH = 0.15      # a `sky\` bitmap (planets, rings, fog bands) is only 3-7 % between clear and opaque: it takes the path when this share of its VISIBLE texels is smooth instead
+DITHER_RMSE_RISE = 0.5        # any other blended bitmap: a candidate may not raise the visible-texel colour RMSE (vs the source) by more than this (sky is exempt: her approved dither trade, parity 2026-10-31)
+DITHER_SCROLL_WORDS = ("offset",)   # a scrolled copy of a map (c_dropship `shield offset`, `energy tendril offset`): a fixed Bayer grid shimmers under a slide
+FLOW_BITMAPS = set()      # bitmap tag indices a flowing river / waterfall / coolant material draws (convert_bsp.river_flow: shape + picture) or a chicago / generic shader slides (texanim.map_animates): never dithered
+ALPHA_TESTED = set()      # bitmap tag indices an alpha tested shader environment (flag bit 0) draws as its base map: the cull test keeps today's bytes (the alpha plane is identical anyway)
 
 
 def blended_class(src_rgba):
@@ -1263,24 +1268,72 @@ def blended_class(src_rgba):
     return float(((a >= 8) & (a <= 247)).mean()) >= DITHER_BLEND_FRACTION
 
 
-def dither_vq_blended_choice(levels, px_today, fmt, iters):
+def blended_excluded(tag_index, path):
+    """A blended 4444 bitmap that keeps today's bytes whatever its gradient: a decal (bullet holes, wall decals: crisp stamps, parity 2026-10-30), a flowing / sliding map, a scrolled copy,
+    or the base map of an alpha tested senv. (The mask words are dither_excluded, tested by the same hook.)"""
+    p = path.lower()
+    last = p.split("\\")[-1]
+    return ("decal" in last or "\\decals" in p or "bullet holes" in p or tag_index in FLOW_BITMAPS or tag_index in ALPHA_TESTED or any(w in last for w in DITHER_SCROLL_WORDS))
+
+
+def alpha_tested_bitmaps(m):
+    """Base map tag indices of every shader environment with the alpha tested flag (OpenCE shader_environment_flags bit 0)."""
+    out = set()
+    for t in m.tags:
+        if t.cls == "senv" and int(str(t.node["shader environment flags"])) & 1:
+            bmap = t.node["base map"]
+            if bmap and getattr(bmap, "tag", None):
+                out.add(bmap.tag.index)
+    return out
+
+
+def flow_bitmaps(m):
+    """Bitmaps a slide moves: both maps of every flowing river / waterfall / coolant chicago (convert_bsp.river_flow) and every map a chicago / generic shader animates (texanim.map_animates)."""
+    import convert_bsp as cbsp   # lazy, as the vehicle path (convert_bsp imports this module)
+    import texanim as ta
+    from types import SimpleNamespace
+    out = set()
+    for t in m.tags:
+        if t.cls not in ("schi", "scex", "sotr"):
+            continue
+        n = t.node
+        maps = list((n["maps 4 stage"] or n["maps 2 stage"]) if t.cls == "scex" else n["maps"] or [])
+        for mp in maps:
+            if mp["map"] and getattr(mp["map"], "tag", None) and ta.map_animates(mp):
+                out.add(mp["map"].tag.index)
+        if t.cls == "schi" and cbsp.river_flow(SimpleNamespace(tag=t, cls=t.cls, path=t.path)):
+            out.update(mp["map"].tag.index for mp in maps[:2] if mp["map"])
+    return out
+
+
+def dither_vq_blended_choice(levels, px_today, fmt, iters, sky=False):
     """ARGB4444 blended gradient: today's blob, or an alpha locked re-encode of the colour (round / dither), the one with the lowest banding_score on the texels that show
-    (alpha >= 16). -> (blob, name, info) or (None, reason, None). The alpha plane of every candidate is today's by construction (vq_encode_alpha_locked) and is asserted again here."""
+    (alpha >= 16). -> (blob, name, info) or (None, reason, None). The alpha plane of every candidate is today's by construction (vq_encode_alpha_locked) and is asserted again here.
+    The gate: a `sky` bitmap needs DITHER_SKY_SMOOTH of its visible texels smooth; any other needs blended_class and DITHER_SMOOTH_FRACTION of all texels smooth AND a candidate whose
+    visible colour RMSE stays within DITHER_RMSE_RISE of today's (the choice keeps today's blob otherwise)."""
     imgs = [np.asarray(l).astype(np.uint8) for l in levels]
     side = imgs[0].shape[0]
-    if imgs[0].shape[1] != side or fmt != FMT_4444 or not blended_class(imgs[0]):
+    if imgs[0].shape[1] != side or fmt != FMT_4444 or not (sky or blended_class(imgs[0])):
         return None, "not a square blended 4444", None
     src = imgs[0]
-    mask = smooth_mask(src) & (src[..., 3] >= 16)
-    if mask.sum() < 64 or mask.mean() < DITHER_SMOOTH_FRACTION:
+    vis = src[..., 3] >= 16
+    mask = smooth_mask(src) & vis
+    if mask.sum() < 64 or (mask.sum() < DITHER_SKY_SMOOTH * max(int(vis.sum()), 1) if sky else mask.mean() < DITHER_SMOOTH_FRACTION):
         return None, "not smooth", None
     today = vq_encode(px_today, fmt, None, iters)
     dec_today = decode_vq_level0(today, side, fmt)
+
+    def rmse(dec):
+        d = dec[..., :3].astype(np.float32) - src[..., :3].astype(np.float32)
+        return float(np.sqrt((d[vis] ** 2).mean())) if vis.any() else 0.0
+    base_rmse = rmse(dec_today)
     best = (banding_score(src, dec_today, mask), today, "current", None)
     for name, px in (("round", [pack_pixels_rounded(a, fmt) for a in imgs]), ("dither", [dither_pack4444(a) for a in imgs])):
         blob, info = vq_encode_alpha_locked(px_today, px, fmt, iters)
         dec = decode_vq_level0(blob, side, fmt)
         assert len(blob) == len(today) and np.array_equal(dec[..., 3], dec_today[..., 3]), "the alpha plane must be today's"
+        if not sky and rmse(dec) > base_rmse + DITHER_RMSE_RISE:
+            continue
         score = banding_score(src, dec, mask)
         if score < best[0] - 1e-9:
             best = (score, blob, name, info)
@@ -1479,9 +1532,9 @@ def convert_tag(m, tag, cc=None):
                 blob, dither_name = dither_vq_choice(levels, px, fmt, grey_px, iters_)   # opaque smooth RGB565 only: alpha is not touched (see DITHER BAKE)
                 if blob is not None:
                     sub["dither"] = dither_name
-            if blob is None and DITHER_BAKE and DITHER_BLENDED and not dither_excluded(tag.path) and cat in DITHER_CATS and fmt == FMT_4444 and not veh and grey_px is None and (height in (0, None) or height == side) and bi == 0 and not cc \
-                    and tag.index not in REFLECT and tag.index not in WEAR and tag.index not in TINT:
-                blob, dither_name, dither_info = dither_vq_blended_choice(levels, px, fmt, iters_)   # a blended 4444 gradient: the ALPHA PLANE stays today's (alpha locked VQ)
+            if blob is None and DITHER_BAKE and DITHER_BLENDED and not dither_excluded(tag.path) and not blended_excluded(tag.index, tag.path) and cat in DITHER_CATS and fmt == FMT_4444 and not veh and grey_px is None \
+                    and (height in (0, None) or height == side) and bi == 0 and not cc and tag.index not in REFLECT and tag.index not in WEAR and tag.index not in TINT:
+                blob, dither_name, dither_info = dither_vq_blended_choice(levels, px, fmt, iters_, cat == "sky")   # a blended 4444 gradient: the ALPHA PLANE stays today's (alpha locked VQ)
                 if blob is not None:
                     sub["dither"] = dither_name
                     if dither_info:
@@ -1749,6 +1802,11 @@ def main(argv):
     ALPHA_FROM_BUMP.clear()
     ALPHA_FROM_BUMP.update(bump_alpha_table(m))
     print(f"  {len(ALPHA_FROM_BUMP)} bitmaps take alpha from an alpha-tested bump map")
+    ALPHA_TESTED.clear()
+    ALPHA_TESTED.update(alpha_tested_bitmaps(m))
+    FLOW_BITMAPS.clear()
+    FLOW_BITMAPS.update(flow_bitmaps(m))
+    print(f"  {len(ALPHA_TESTED)} alpha tested and {len(FLOW_BITMAPS)} flowing / sliding bitmaps keep today's bytes (blended dither)")
     VEHICLE.clear()
     VEHICLE_BASES.clear()
     if "--vehicle-lod" in argv:   # a map whose campaign module declares VEHICLES (build_map.py); every other map converts as before
