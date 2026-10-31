@@ -31,7 +31,7 @@ class Level(unittest.TestCase):
         # both gates need the flag in the viewer; with it unset they are exactly what they were (!gallery_on / cinema_mode)
         self.assertIn("ev->mask >= 0 && (!gallery_on || gallery_baked_entry); }", LEVEL)
         gate = body(LEVEL, "static int cine_armour_mask_on(")
-        self.assertIn("(cinema_mode || (gallery_on && gallery_baked_entry)) && draw_env_on && m->env &&", gate)
+        self.assertIn("(m->chief || cinema_mode || (gallery_on && gallery_baked_entry)) && !draw_env_base_missing && m->env &&", gate)   # F85: the Chief in play too; the viewer still needs the flag
 
     def test_the_viewers_draw_takes_the_rooms_light(self):
         draw = LEVEL[LEVEL.index("const objlight_lighting_t *room = chief_room_lighting(m);"):]

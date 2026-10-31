@@ -58,8 +58,9 @@ class InLevelCinematic(unittest.TestCase):
 
     def test_the_tier_pick_is_the_baked_cutscenes_only(self):
         level = read("src/level.c")
-        self.assertIn("cinema_mode && m->chief   /* F83:", level)
-        self.assertIn("            : m->chief && !cinema_mode && !gallery_on && !m->alt_campaign ? MODEL_TIER_PERFORMANCE", level)   # F85: gameplay, in-level scenes, body and corpse: the low at every OBJECT DETAIL
+        self.assertIn("MODEL_TIER_FIDELITY : cinema_mode && m->chief", level)   # the baked cutscenes only (F83); the rule is explained in the comment above the statement
+        self.assertIn("            : chief_low_only(m) ? MODEL_TIER_PERFORMANCE", level)
+        self.assertIn("static int chief_low_only(const model_t *m) { return m->chief && !cinema_mode && !gallery_on && !m->alt_campaign; }", level)   # F85: gameplay, in-level scenes, body and corpse: the low at every OBJECT DETAIL
         self.assertIn(": (cinema_mode || cinematic_on) && m->character && !m->chief ? cine_tier : m->character ? play_tier : hero_tier;", level)   # every other character as before
 
     def test_the_env_level_is_the_plain_visor_outside_a_baked_cutscene(self):

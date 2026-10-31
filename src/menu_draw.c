@@ -307,10 +307,10 @@ static const char *const vehicle_notes[] = { "No shine on vehicle bodies.",
                                              "Real reflections on your vehicle and nearby ones in cutscenes. In play: chrome on yours.",
                                              "Real reflections on every vehicle in cutscenes. In play: chrome on yours." };
 /* CHARACTER SHINE (menu.h reflection_armour, stored and named as before: HALOCFG byte VIDEO_MORE_AT + 8 is unchanged, F85). It no longer names the Master Chief's armour: his armour glint is always on. What it still sets:
- * the visor, 343 Guilty Spark and the enemies' reflections (off / on, the mesh level), docs/GAME_GUIDE.md Video settings. */
+ * the visor, the monitor and the enemies' reflections (off / on, the mesh level), docs/GAME_GUIDE.md Video settings. */
 static const char *const shine_levels[] = { "< OFF >", "< LIGHT >", "< FINE, FOES TOO >", "< FINEST, FOES TOO >" };
 static const char *const shine_notes[] = { "No visor or enemy shine.",
-                                           "Visor and Guilty Spark shine; enemies matte.",
+                                           "Visor shine; enemies stay matte.",
                                            "Finer shine (4x); enemies shine too.",
                                            "Finest shine (16x); enemies shine too." };
 static const char *const lighting[] = { "< FIXED SUN >", "< ROOM LIGHT >", "< ROOM + LAMPS >", "< ROOM + ALL LAMPS >" };
