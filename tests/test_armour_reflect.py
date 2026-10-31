@@ -39,6 +39,55 @@ class Bake(unittest.TestCase):
         self.assertIn("REFLECT.update(reflect_table(m))", src)
 
 
+class VisorKeepsItsTexels(unittest.TestCase):
+    """The visor shader shares the armour's base map: the baked reflection must skip its texels (her b6 x20 shot, FEATURE_GAPS F75: the visor turned pale lemon instead of the Xbox amber)."""
+
+    def test_the_cover_is_the_uv_triangles_plus_a_texel(self):
+        poly = np.array([[[0.25, 0.25], [0.75, 0.25], [0.25, 0.75]]])
+        cover = cb.visor_cover([poly], (8, 8))
+        self.assertTrue(cover[2, 2] and cover[3, 2] and cover[2, 3])           # inside
+        self.assertFalse(cover[7, 7] and cover[0, 0])                           # far outside
+        self.assertTrue(cover.sum() > 6)                                        # dilated, not a few texels
+        self.assertEqual(cb.visor_cover(None, (4, 4)).sum(), 0)                 # no visor: nothing kept out
+
+    def test_the_visor_texels_are_left_out_of_the_reflection(self):
+        red = Image.fromarray(np.full((8, 8, 4), 255, np.uint8), "RGBA")
+        img = Image.fromarray(np.full((8, 8, 4), (10, 10, 10, 255), np.uint8), "RGBA")
+        poly = np.array([[[0.0, 0.0], [0.5, 0.0], [0.0, 0.5]]])
+        orig = cb.decode
+        cb.decode = lambda m, bd: red
+        try:
+            out = np.asarray(cb.apply_reflection(None, img, (SimpleNamespace(node={"bitmap data": [None]}), [100.0, 100.0, 100.0], [poly])))
+            plain = np.asarray(cb.apply_reflection(None, img, (SimpleNamespace(node={"bitmap data": [None]}), [100.0, 100.0, 100.0])))   # the old two element row still works
+        finally:
+            cb.decode = orig
+        self.assertEqual(tuple(out[0, 0, :3]), (10, 10, 10))                    # the visor's corner: its own colour
+        self.assertEqual(tuple(out[7, 7, :3]), (60, 60, 60))                    # the armour: + 0.5 x 100
+        self.assertEqual(tuple(plain[0, 0, :3]), (60, 60, 60))
+
+    def test_wiring(self):
+        src = (ROOT / "tools" / "assets" / "convert_bitmaps.py").read_text(encoding="utf-8")
+        self.assertIn("visor_polys(m, n[\"base map\"].tag.index)", src)
+        self.assertIn("red = np.where(visor_cover(refl[2], img.size), 0.0, red)", src)
+        self.assertIn("shader.path != er.VISOR", src)
+
+    def test_real_a10_chief_visor_region(self):
+        try:
+            import halotags as ht
+            m = ht.load_map("a10")
+        except Exception as exc:   # no disc image on this machine
+            self.skipTest(str(exc))
+        refl = cb.reflect_table(m)
+        self.assertTrue(refl)
+        rows = [r for r in refl.values() if len(r) == 3 and r[2]]
+        self.assertTrue(rows, "the Chief's base map has visor triangles")
+        cover = cb.visor_cover(rows[0][2], (512, 512))
+        n = int(cover.sum())
+        self.assertTrue(1500 < n < 6000, n)                                     # the visor is a small patch of the map (about 1,900 texels plus the dilation at 512)
+        ys, xs = np.nonzero(cover)
+        self.assertTrue(0.55 < xs.mean() / 512 < 0.72 and 0.15 < ys.mean() / 512 < 0.32)   # u .58-.69, v .21-.29 of the Chief colour map
+
+
 class Runtime(unittest.TestCase):
     def test_gameplay_drops_the_armour_pass_only(self):
         self.assertIn("#define ARMOUR_REFLECTION_BAKED 1", LEVEL)

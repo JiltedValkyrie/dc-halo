@@ -56,3 +56,7 @@ D. REMOVE the armour reflection entirely (keep the visor): the Xbox armour is mo
 ## Option C in every baked scene (2026-10-30, her b6 boot; FEATURE_GAPS F73)
 
 The per pixel mask pass (option C) was gated on the scene setting the hs model tint op, so the a10 x10 / x20 / x30 and a30 bridge scenes (no tint op) had only the baked, camera-independent reflection and no glint that moves with the camera. It now runs in every baked scene at (the reflection tint alpha - 0.5): the scene's tint when it sets one, else the object's own lighting sample (a10 x20 0.95, x10 cryo 0.79, x30 0.99; a30 bridge 0.5 = nothing beyond the bake). Gameplay is unchanged (baked only).
+
+## The visor shares the armour's map (2026-10-30, her b6 x20 shot; FEATURE_GAPS F75)
+
+The visor shader uses the same base map and multipurpose map as the armour, so the baked reflection (cube mean x 0.5 x RED) also lifted the visor's own dark texels (about 10 to 45) and the visor turned pale lemon instead of amber. convert_bitmaps.apply_reflection now leaves the visor parts' uv triangles (plus one texel) out of the bake; the armour bake is unchanged. Needs a bitmaps rebake of the maps that carry the Chief.
