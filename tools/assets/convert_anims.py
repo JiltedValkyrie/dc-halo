@@ -921,6 +921,7 @@ def bake_map(antr_tag, graph_names, model_nodes, identity=False):
 
 BODY_TRIM_MAPS = MELEE_MAPS | {"a10"}   # the maps whose player body graph is baked lean (a10 since 2026-11-01, F116: -423 KB; --no-a10-trim = the old whole graph, the golden of tests/test_a10_pak_unchanged.py)
 A10_KEEP_CLIPS = frozenset({"pilot_fidget01", "pilot_fidget02", "pilot_fidget03"})   # F116
+CRYO_MAP = True   # main: the map has a cryotube machine (only a10: level.c campaign_cryo_model), so the Chief keeps the CT-driver seat clips; every other map drops them (-41 KB each, F117)
 A10_TRIM = False   # --a10-trim (main): bake a10's actor and body graphs lean too, as the other maps (the P0 RAM piece; the default pak stays byte-identical until it is accepted); keeps the emotion clip
 ACTOR_TRIM_MAPS = MELEE_MAPS | {"a10"}   # the maps whose AI actors' graphs are baked lean (actor_keep); a10 since 2026-11-01 (F116; scholar signed the allowlist)
 CRYO_SEAT = "ct-driver"   # the cryo tube (level.c: the seated and exiting Chief of a campaign_cryo_model machine); no vehicle palette names it
@@ -971,7 +972,7 @@ def body_keep(antr, anims, fields, clip_key_rows, index, melee, seat_labels, loc
     names = [a.name for a in anims]
     keep = set()
     for seat in antr["units"]:
-        if (seat["label"] or "").lower() not in seat_labels and (seat["label"] or "").lower() != CRYO_SEAT:
+        if (seat["label"] or "").lower() not in seat_labels and (seat["label"] or "").lower() != (CRYO_SEAT if CRYO_MAP else None):
             continue
         for x in seat["animations"]:
             keep.add(x["animation"])
@@ -1228,8 +1229,9 @@ def placed_biped_graphs(scn):
 
 def main(argv):
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
-    global A10_TRIM
+    global A10_TRIM, CRYO_MAP
     A10_TRIM = name == "a10" and "--no-a10-trim" not in argv   # 2026-11-01 (F116, scholar PASS): a10 is trimmed like every other map; --no-a10-trim bakes the old whole graphs (the golden of tests/test_a10_pak_unchanged.py)
+    CRYO_MAP = any(t.path.lower().endswith("devices\\cryotube\\cryotube") for t in ht.load_map(name).tags)
     melee = name in MELEE_MAPS or "--melee" in argv
     actor_trim = name in ACTOR_TRIM_MAPS and (A10_TRIM or name != "a10") and "--no-actor-trim" not in argv and (name not in FIREFIGHT_BODY_MAPS or "--actor-trim-ff" in argv or A10_TRIM)   # the AI actors' graphs lean (actor_keep)
     trim = name in BODY_TRIM_MAPS and (A10_TRIM or name != "a10") and "--no-body-trim" not in argv   # the player's body graph lean (body_keep); --no-body-trim: the whole graph as before   # the AI melee clips (DCMC): a map that ports them; every other map's pak stays as it was
