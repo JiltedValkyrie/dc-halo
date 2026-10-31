@@ -524,7 +524,7 @@ class RealD40Tests(_MapCase, unittest.TestCase):
         magic, version, scenes, events, size, _ = struct.unpack_from("<4s5I", blob)
         self.assertEqual((magic, version, scenes, size), (b"DCCI", 1, 5, 48))
         rows = [struct.unpack_from("<4I", blob, 24 + 16 * i) for i in range(2)]
-        self.assertEqual([r[3] for r in rows], [7 | 0x100, 7 | 0x100])   # CINEMATIC_SCENE_LOCKED
+        self.assertEqual([r[3] for r in rows], [7 | 0x100 | 0x200, 7 | 0x100 | 0x200])   # first BSP 7, CINEMATIC_SCENE_LOCKED (0x100), CINEMATIC_SCENE_NO_BSP_OBJECTS (0x200, F87)
         for first, count, ticks, _ in rows:
             bsps = {struct.unpack_from("<4I", blob, 24 + 16 * scenes + 48 * n)[2] for n in range(first, first + count) if struct.unpack_from("<4I", blob, 24 + 16 * scenes + 48 * n)[1] == 1}
             self.assertIn(9, bsps)

@@ -6144,13 +6144,13 @@ static int model_slim_tag(uint32_t tag) {
 static void model_row(FILE *pakf, const uint32_t *table, uint32_t slot, int base, model_row_t *row) {   /* base 1: the models.pak row even when a tier pak has one */
     const uint32_t tag = table[slot * 3];
     if (alt_chief_size && tag == alt_chief_tag && gallery_pak_file && alt_chief_owner == entries) {   /* SETTINGS > MASTER CHIEF = HALO 2 */
-        *row = (model_row_t){ gallery_pak_file, alt_chief_off, alt_chief_size, 0, MODEL_TIER_PAK_NONE };
+        *row = (model_row_t){ .file = gallery_pak_file, .offset = alt_chief_off, .size = alt_chief_size, .crc = 0, .tier = MODEL_TIER_PAK_NONE };
         return;
     }
     const int ka = arena_pak && !base ? model_tier_pak_find(arena_index, arena_count, tag) : -1;   /* an organic prop of an OUTPOST / FIREFIGHT arena: its near mesh and the <= 100 triangle far mesh */
     if (ka >= 0) {
         const uint32_t *r = arena_index + (uint32_t)ka * MODEL_TIER_PAK_WORDS;
-        *row = (model_row_t){ arena_pak, r[1], r[2], r[3], MODEL_TIER_PAK_ARENA };
+        *row = (model_row_t){ .file = arena_pak, .offset = r[1], .size = r[2], .crc = r[3], .tier = MODEL_TIER_PAK_ARENA };
         return;
     }
     /* OUTPOST / FIREFIGHT (her ruling 2026-10-27: "All enemies should be lowest tier on Outpost"; Halo: DCE DEPARTURE, SH4 vertex cost): a wave unit's character model
@@ -6162,7 +6162,7 @@ static void model_row(FILE *pakf, const uint32_t *table, uint32_t slot, int base
     const int k = tier_pak && !base && !enemy_low ? model_tier_pak_find(tier_index, tier_index_count, tag) : -1;
     if (k >= 0) {
         const uint32_t *r = tier_index + (uint32_t)k * MODEL_TIER_PAK_WORDS;
-        *row = (model_row_t){ tier_pak, r[1], r[2], r[3], tier_pak_tier };
+        *row = (model_row_t){ .file = tier_pak, .offset = r[1], .size = r[2], .crc = r[3], .tier = tier_pak_tier };
     } else {
         *row = (model_row_t){ pakf, table[slot * 3 + 1], table[slot * 3 + 2], 0, MODEL_TIER_PAK_NONE, (unsigned)model_slim_wanted(cinema_mode, gallery_on, model_slim_tag(tag)), tag };
     }

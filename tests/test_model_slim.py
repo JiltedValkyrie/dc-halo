@@ -78,7 +78,7 @@ class Wiring(unittest.TestCase):
     def test_the_halo_2_chief_row_is_never_sliced(self):
         row = body(LEVEL, "static void model_row(")
         alt = row[:row.index("const int ka = ")]
-        self.assertIn("*row = (model_row_t){ gallery_pak_file, alt_chief_off, alt_chief_size, 0, MODEL_TIER_PAK_NONE };", alt)   # slim field left 0
+        self.assertIn("*row = (model_row_t){ .file = gallery_pak_file, .offset = alt_chief_off, .size = alt_chief_size, .crc = 0, .tier = MODEL_TIER_PAK_NONE };", alt)   # slim field left 0
 
     def test_load_model_reads_the_slice_and_falls_back_to_the_whole_blob(self):
         load = body(LEVEL, "static int load_model(model_t *m, const model_row_t *row) {")

@@ -18,6 +18,12 @@ class WorldLimit(unittest.TestCase):
         self.assertEqual(cbm.choose(BM, BD, r"levels\a30\bitmaps\river_a"), ("default", 256))
         self.assertEqual(cbm.choose(BM, BD, r"levels\b30\devices\interior tech objects\bitmaps\panel"), ("default", 256))
 
+    def test_a_detail_slot_map_with_default_usage_stays_128(self):
+        """a30 `detail ground` (micro detail of 6 senv) and d20 `detail_crackedmud` (primary detail) have usage `default` in their tags: still detail maps, 128 px (docs/DETAIL_MAPS.md)."""
+        self.assertEqual(cbm.choose(BM, BD, r"levels\a30\bitmaps\detail ground", detail_slot=True), ("default", 128))
+        self.assertEqual(cbm.choose(BM, BD, r"levels\a30\bitmaps\detail ground"), ("default", 256))   # the same path as a base map would be 256
+        self.assertIn("tag.index in DETAIL_SLOT", Path(cbm.__file__).read_text(encoding="utf-8"))
+
     def test_everything_else_keeps_its_limit(self):
         self.assertEqual(cbm.choose(BM, BD, r"characters\marine\bitmaps\marine"), ("default", 128))
         self.assertEqual(cbm.choose(BM, BD, r"scenery\rocks\bitmaps\rock"), ("default", 128))
