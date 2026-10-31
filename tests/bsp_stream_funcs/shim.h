@@ -106,6 +106,9 @@ static uint64_t timer_us_gettime64(void) { return 0; }   /* KOS timer: bsd_on is
 #define VIDEO_REFL_FULL 3
 #endif
 
+#ifndef MENU_DBG_LIFT_OFF
+#define MENU_DBG_LIFT_OFF 2048u
+#endif
 #ifndef MENU_DBG_VIS_OFF
 #define MENU_DBG_VIS_OFF 1024u   /* menu.h: the VIDEO TOOLS vis-off debug bit level.c tests when it picks the chunk visibility cell */
 #endif

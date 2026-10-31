@@ -23,8 +23,13 @@ class ZoomHidePins(unittest.TestCase):
         self.assertIn("if (zoom_level >= 0 && (int)placement_order[k].i == player_foot_placement && ff_tp_active()) continue;", self.level)
 
     def test_no_fade_or_alpha_for_the_held_weapon(self):
-        for needle in ("zoom_fade", "weapon_alpha", "viewmodel_alpha", "zoom_alpha"):
+        for needle in ("zoom_fade", "weapon_alpha", "zoom_alpha"):
             self.assertNotIn(needle, self.level, needle)
+        # the OpenCE camo fade (camo_viewmodel_alpha) is a separate feature: the only viewmodel_alpha is the camo one, and it never reads the zoom
+        self.assertEqual(self.level.count("viewmodel_alpha"), self.level.count("camo_viewmodel_alpha"))
+        line = next(l for l in self.level.splitlines() if l.startswith("static float camo_viewmodel_alpha("))
+        self.assertIn("camo_ticks", line)
+        self.assertNotIn("zoom", line)
 
     def test_the_trace_row_names_the_struck_actor(self):
         self.assertIn("first %d kind %d variant %u faction %u world %d", self.level)
