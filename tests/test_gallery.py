@@ -322,7 +322,7 @@ class AnimationTests(unittest.TestCase):
         self.assertIn("gallery_orient_anchored(", function("gallery_pose"))   # always in place in slice 1d
         self.assertIn("rig_skin(m->rig, world, gallery_skin);", function("gallery_pose"))
         pas = function("gallery_model_pass")
-        self.assertIn("build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, GALLERY_LIGHTS_USE_KEY(gallery_lights) ? &key_fill : NULL);", pas)
+        self.assertIn("build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, gallery_light);", pas)
         self.assertIn("jig_prepare(m, pl, 0, gallery_posed ? gallery_skin : NULL, dist2);", pas)
         self.assertIn("IN PLACE", function("gallery_help_draw"))   # said on the HELP page, not on the screen
         self.assertIn("gallery_turn += lx * GALLERY_TURN_RATE * dt;", g)
@@ -681,6 +681,11 @@ class WiringTests(unittest.TestCase):
         self.assertIn("case GUI_PICK_ANIM: gallery_anim.pos = ev.value; gallery_mplayer_start(&gallery_mplay, &gallery_montages, ev.value); break;", g)
         self.assertIn("gallery_mplayer_advance(&gallery_mplay, &gallery_montages, gallery_anim.paused ? 0.0f : gallery_dt * gallery_speed_values[gallery_anim.speed]", LEVEL)
         self.assertIn("gallery_montages_generic(&gallery_montages, gallery_clips, gallery_clips ? clips : 0, gallery_idle_clip);", function("gallery_load_entry"))
+        load = function("gallery_load_entry")   # her ask 2026-10-30: every character but Cortana opens on IDLE (an empty montage in front of the table), FULL SUITE one pick away
+        self.assertIn("const int idle_first = m->character && !m->cortana && gallery_idle_clip >= 0 && gallery_montages_add_idle(&gallery_montages);", load)
+        self.assertIn("gallery_anim_reset(&gallery_anim, gallery_montages.count, idle_first ? 1 : 0);", load)
+        self.assertIn("gallery_mplayer_start(&gallery_mplay, &gallery_montages, idle_first ? 1 : 0);", load)
+        self.assertLess(load.index("gallery_montages_from_dcmt("), load.index("gallery_montages_add_idle("))   # after Cortana's baked table is read: hers is never touched
         lg = function("gallery_load_entry")
         self.assertIn("anim_entry(GALLERY_MONTAGE_KEY | m->graph->tag, &msize, &moff)", lg)   # her DCMT row
         self.assertIn("gallery_montages_from_dcmt(&baked, mb, msize, gallery_clips, clips) > 0", lg)
@@ -768,7 +773,7 @@ class WiringTests(unittest.TestCase):
 
     def test_same_render_path(self):
         p = function("gallery_model_pass")
-        for text in ("build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, GALLERY_LIGHTS_USE_KEY(gallery_lights) ? &key_fill : NULL);", "draw_regions(m, 0, translucent, pl->variant);", "env_light_update(m, pl, NULL);", "model_detail_queue[", "draw_matcap = m->has_sheen;", "m->has_env || m->has_sheen"):
+        for text in ("build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, gallery_light);", "draw_regions(m, 0, translucent, pl->variant);", "env_light_update(m, pl, room);", "model_detail_queue[", "draw_matcap = m->has_sheen;", "m->has_env || m->has_sheen"):
             self.assertIn(text, p)
         self.assertIn("load_slot(model_pak, model_index, slot,", function("gallery_load_entry"))
         self.assertIn("tier_pak_open();", function("gallery_load_entry"))

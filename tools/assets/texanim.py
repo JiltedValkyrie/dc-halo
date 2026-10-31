@@ -275,6 +275,25 @@ def extend_dcmd(blob, section):
     return bytes(out)
 
 
+MULTIPLIED_ONLY_PATHS = ("levels\\a10\\devices\\command display\\shaders\\",)   # the family her shots show (F78). The same combiner is on a30 `beam emitter beam` and c20 `platform beam` (a scrolling map x the picture): left alone until she sees them
+
+
+def multiplied_only(shader, drawn, j):
+    """True when the shader's whole combiner is the product of the drawn map and map j: ONE stage whose inputs a and b are those two `map color` slots, output ab a multiply, c and
+    d zero (OpenCE rasterizer_xbox_transparent_geometry.c:1976-1996 binds the maps, :2164-2275 programs the stages from the tag's own inputs). The a10 command display's seven
+    indicator / trajectory / grid shaders are exactly this: face x `static blue-v` (a near white static band that slides with the device's `b out`). A map that is only multiplied
+    in has no additive term; the layer pass ADDS it to the framebuffer, a white wash (her a10b bridge shots). Anything the tag does not state this plainly keeps today's rule."""
+    try:
+        stages = list(shader.tag.node["stages"])
+        if len(stages) != 1:
+            return False
+        s = stages[0]
+        return ({str(s["input a"]), str(s["input b"])} == {f"map color {drawn}", f"map color {j}"} and str(s["output ab function"]) == "multiply"
+                and str(s["input c"]) == "zero" and str(s["input d"]) == "zero")
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return False
+
+
 def layer_rows(shaders):
     """The extra layers of a model's chicago shaders (the viewer's CE layers; DREAMCAST ADAPTATION: the game draws one texture per shader):
     for an additive framebuffer (framebuffer blend function 'add'), each later map with colour function 'add', its own bitmap (not the drawn
@@ -310,6 +329,8 @@ def layer_rows(shaders):
                 continue
             if base is not None and mp["map"].tag.index == base.tag.index:
                 continue   # the same bitmap as the drawn map: shader_record already animates that copy
+            if sh.cls == "sotr" and sh.path.lower().startswith(MULTIPLIED_ONLY_PATHS) and multiplied_only(sh, drawn[0], j):
+                continue   # OpenCE multiplies it into the drawn map (one stage, A x B): it has no additive term of its own, adding it washed the a10 command display white (F78)
             rows.append((mp["map"].tag.index, _record(i, mp, fade_src, (_f(mp, "map u scale", 1.0) or 1.0, _f(mp, "map v scale", 1.0) or 1.0))))
             added += 1
     return rows

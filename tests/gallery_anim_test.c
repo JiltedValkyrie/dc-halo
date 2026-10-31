@@ -234,6 +234,22 @@ static void montages(void) {
     gallery_montages_t ms;
     gallery_montages_generic(&ms, list, 5, 9);
     CHECK(ms.count == 1 && ms.m[0].count == 4 && ms.m[0].clip[0] == 7 && ms.m[0].clip[2] == 4 && !strcmp(ms.m[0].name, "ALL"), "ALL: every clip but the idle, in order");
+    {   /* her ask 2026-10-30: IDLE first (no clips), the idle alone; FULL SUITE still plays the rest */
+        gallery_montages_t im = ms;
+        CHECK(gallery_montages_add_idle(&im) == 1 && im.count == 2 && !strcmp(im.m[0].name, "IDLE") && im.m[0].count == 0 && !strcmp(im.m[1].name, "ALL") && im.m[1].count == 4, "IDLE montage in front, ALL after it");
+        gallery_montages_t none;
+        memset(&none, 0, sizeof(none));
+        CHECK(gallery_montages_add_idle(&none) == 0 && none.count == 0, "no montage, no IDLE row (the row already says IDLE)");
+        gallery_mplayer_t ip;
+        gallery_mplayer_start(&ip, &im, 1);
+        int played = 0;
+        for (int step = 0; step < 4000; step++) { gallery_mplayer_advance(&ip, &im, 0.05f, frames10, NULL); if (gallery_mplayer_clip(&ip, &im) >= 0) played++; }
+        CHECK(played == 0, "IDLE: 200 s and no clip played (%d)", played);
+        gallery_mplayer_start(&ip, &im, 0);
+        int all = 0;
+        for (int step = 0; step < 4000; step++) { gallery_mplayer_advance(&ip, &im, 0.05f, frames10, NULL); if (gallery_mplayer_clip(&ip, &im) >= 0) all++; }
+        CHECK(all > 0, "FULL SUITE with an IDLE montage in front still plays ALL");
+    }
     static const uint8_t mont[5] = { 2, 1, 0, 1, 2 }, ord[5] = { 1, 0, 0, 1, 0 };
     static const char *const names[2] = { "IDLE", "TALK" };
     CHECK(gallery_montages_from_table(&ms, list, 5, mont, ord, names, 2) == 2, "two baked montages");

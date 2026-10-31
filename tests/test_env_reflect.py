@@ -525,6 +525,7 @@ class LevelTests(unittest.TestCase):
              # entries 5: the plain baked sphere map; 6: with the chain; 7 an old pak's 64 px cube face; 8 VQ; 9 VQ and mipped; 10 ARGB1555; 11 a rectangle; 12 a 256 with the chain; 13 a 512
              "static pak_texture entries[16] = { [5] = {128, 0, 1, 1}, [6] = {128, 0, 1, 5}, [7] = {64, 0, 1, 1}, [8] = {128, 0, 1, 3}, [9] = {128, 0, 1, 7}, [10] = {128, 0, 0, 1}, "
              "[11] = {128, 64, 1, 1}, [12] = {256, 0, 1, 5}, [13] = {512, 0, 1, 5} };",
+             "static int gallery_baked_entry = 0;   /* the viewer's entry is the baked Chief (F77): 0 here, as the old pak */",
              "static int gallery_on = 0;   /* a baked scene: the armour sphere record is dropped in every mode (baked into the colour map); cutscenes redraw it as the mask pass, tests/test_armour_reflect.py */",
              "static int find_entry(uint32_t tag, int data_index) { return data_index == ENV_MASK_DATA_INDEX ? (tag == 2001 ? 14 : -1) : data_index == 0 && tag >= 1000 ? (int)(tag - 1000) : -1; }"]
         c += parts

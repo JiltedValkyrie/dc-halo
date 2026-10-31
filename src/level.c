@@ -895,6 +895,10 @@ static float matcap_cap = 1e30f;   /* the wall matcap pass's reach the vertex bu
  * the texture side limit (texture_for_scope); gallery_bias, when not 0, is the mip D-adjust (TSP bits 11:8, KOS pvr.h PVR_TA_PM2_MIPBIAS) every
  * header through here takes for this frame. */
 static int gallery_on;
+/* The viewer's entry is the real campaign Chief (gallery.pak row flag GALLERY_ROW_BAKED, build_gallery.py PACKAGES 'MASTER CHIEF': the map's built blob with its tiers and its baked colour map, the 512 twin and the
+ * mask entry): the viewer then treats it as a baked scene, as the cutscene Chief is (no per-vertex armour pass, the per pixel mask pass at the lighting's reflection alpha). An older pak has no flag and keeps the old
+ * look. Set by gallery_load_entry, 0 again when the viewer closes. */
+static int gallery_baked_entry;
 /* FIREFIGHT (firefight.h, DEPARTURE not OpenCE; level_firefight): set only while the mode runs. The level it hosts has no BSP: load_assets builds one empty
  * cluster that carries the host map's sky (load_assets_firefight), load_models takes its placements (the weapon ring) from firefight_ring_rows, and the world
  * the player and the actors touch is ff_world through collision.c's extra hook (firefight_extra_trace). */
@@ -4793,7 +4797,7 @@ typedef struct { int tex, mask; float perp_tint[3], perp_brightness, para_tint[3
  * (tools/assets/convert_bitmaps.py REFLECT, 0.5 x cube mean x multipurpose RED), so the per VERTEX armour pass (vertical streaks, reflective black spots) and its sphere map are not drawn in
  * gameplay or cutscenes. A baked scene draws the per PIXEL mask pass (cine_armour_mask_on, draw_ring_part) for the strength beyond the baked 0.5 (the scene's model tint op when it sets one, else the object's own lighting reflection tint: her b6 boot, 'no moving glint in the a10 scenes'); the viewer keeps the old pass (its bitmaps are not baked). ONLY records that name a mask entry (ev->mask, the Chief armour's multipurpose RED) are baked away: vehicles, the monitor, the Mark VI and the Halo 2 Chief records are also min level FULL and keep their pass (review finding 2026-10-30). The visor (min level VISOR) is unchanged. */
 #define ARMOUR_REFLECTION_BAKED 1
-static inline int env_texture_baked_away(const model_env_t *ev) { return ARMOUR_REFLECTION_BAKED && ev->min_level >= ENV_LEVEL_FULL && ev->min_level <= ENV_LEVELS && ev->mask >= 0 && !gallery_on; }
+static inline int env_texture_baked_away(const model_env_t *ev) { return ARMOUR_REFLECTION_BAKED && ev->min_level >= ENV_LEVEL_FULL && ev->min_level <= ENV_LEVELS && ev->mask >= 0 && (!gallery_on || gallery_baked_entry); }
 static inline int env_texture(const model_env_t *ev, unsigned level) { return env_level_draws(level, ev->min_level) && !env_texture_baked_away(ev) ? ev->tex : -1; }
 
 typedef struct {
@@ -5964,6 +5968,17 @@ static void load_model_texanim(model_t *m, const uint8_t *d, uint32_t size, uint
         if (hdr.in_kind[i] == TEXANIM_IN_DEVICE) { printf("TEXANIM DEV: model %d reads device inputs a=%u b=%u c=%u d=%u\n", (int)(m - models), hdr.in_kind[0] == TEXANIM_IN_DEVICE ? hdr.in_mode[0] : 0u, hdr.in_kind[1] == TEXANIM_IN_DEVICE ? hdr.in_mode[1] : 0u, hdr.in_kind[2] == TEXANIM_IN_DEVICE ? hdr.in_mode[2] : 0u, hdr.in_kind[3] == TEXANIM_IN_DEVICE ? hdr.in_mode[3] : 0u); break; }
 }
 
+/* F78 (her a10b bridge shots: white cloudy screens, a scrolling extra pass on the round display): the a10 command display's seven shaders (indicators, poa peremeter grid, trajectory a..e)
+ * are ONE combiner stage, map color 0 x map color 1 (the face x `static blue-v`, a near white static band that slides with the device's `b out`; OpenCE
+ * rasterizer_xbox_transparent_geometry.c:1976-1996 binds the maps, :2164-2275 programs the stage from the tag). The band is only multiplied in, it has no additive term; the layer
+ * table of the a10 models.pak baked from 2026-10-29 (texanim.py layer_rows, before texanim.multiplied_only) ADDS it over every panel. Until a10's models are rebaked (the tool no longer
+ * emits those seven rows; 17,264 B blob, no table) the loader drops the table of this model: the draw is the face alone, the look before the rebake. The match is the model's tag name. */
+static const char *const TA_LAYERS_MULTIPLIED[] = { "levels\\a10\\devices\\command display\\command display" };
+static void ta_layers_multiplied_drop(model_t *m, const char *name) {
+    for (unsigned i = 0; name && m->ta_layer && i < sizeof(TA_LAYERS_MULTIPLIED) / sizeof(TA_LAYERS_MULTIPLIED[0]); i++)
+        if (!strcmp(name, TA_LAYERS_MULTIPLIED[i])) { free(m->ta_layer); m->ta_layer = NULL; m->ta_layer_count = 0; }
+}
+
 /* The HAIR section (tools/assets/custom_models.py hair_section; named by the part-less MODEL_SHADER_HAIR record, at permutation x 32): 'HAIR',
  * version u16 1, node count u16 (1..4), key count u16, period ms u16, cap cos u16 (x 32767), pad u16; per node 16 B: DCMD node u16, pad u16,
  * pivot f32 x 3 (bind model space); then each node's keys, int16 x y z w (/32767, anim_mat_from's convention). A section that does not fit, names
@@ -6506,6 +6521,7 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
     m->cortana = is_cortana_model_name(name);
     soft_model_flags(m);
     m->holo_flip = holo_flip_type_of(name);
+    ta_layers_multiplied_drop(m, name);   /* F78 */
     m->holo = name && (!strcmp(name, "scenery\\cortana_chip\\cortana_chip") || !strcmp(name, "cinematics\\effects\\cortana effects\\cortana effects"));
     m->chip = name && !strcmp(name, "scenery\\cortana_chip\\cortana_chip");
     /* The OUTPOST bodies' viewer rows (gallery.h "outpost\\bodies\\...": the female marines and Spartans) are characters too, as ff_bodies_load makes them in the game:
@@ -8666,6 +8682,7 @@ static int load_models(const char *name) {
             models[model_count].chief = tn && !strcmp(tn, CHIEF_MODEL_NAME);
             models[model_count].cortana = is_cortana_model_name(tn);
             models[model_count].holo_flip = holo_flip_type_of(tn);
+            ta_layers_multiplied_drop(&models[model_count], tn);   /* F78 */
             models[model_count].holo = tn && (!strcmp(tn, "scenery\\cortana_chip\\cortana_chip") || !strcmp(tn, "cinematics\\effects\\cortana effects\\cortana effects"));
             models[model_count].chip = tn && !strcmp(tn, "scenery\\cortana_chip\\cortana_chip");
             models[model_count].character = tn && !strncmp(tn, "characters\\", 11);
@@ -11854,7 +11871,7 @@ static void draw_env_part(const model_t *m, const uint8_t *part, unsigned shader
  * drawn in a baked scene: the per pixel mask pass at (the reflection tint alpha - 0.5), the rest being baked. The alpha is the scene's model tint (hs rasterizer_model_ambient_reflection_tint, F56) when the scene sets one (b40, c40, d20, d40: 1.0), else the object's own lighting sample (object_lights.c:2347-2353; a10 x20 0.95, x10 cryo 0.79, x30 0.99, a30 bridge the default 0.5 = nothing beyond the bake): OpenCE draws the reflection in every scene at the object's tint, and the baked half is the same from every camera, so without this pass the a10 / a30 scenes had no glint that moves with the camera (her b6 boot, FEATURE_GAPS F73). Costs 0.8-1.6 ms at the
  * Fidelity tier (measured on the High mesh, docs/plans/CHIEF_ARMOUR_GRAPHICS.md); nothing without the data. */
 static int cine_armour_mask_on(const model_t *m, int shader) {
-    return cinema_mode && draw_env_on && m->env && shader >= 0 && shader < (int)m->shaders && m->env[shader].min_level == ENV_LEVEL_FULL && m->env[shader].mask >= 0 &&
+    return (cinema_mode || (gallery_on && gallery_baked_entry)) && draw_env_on && m->env && shader >= 0 && shader < (int)m->shaders && m->env[shader].min_level == ENV_LEVEL_FULL && m->env[shader].mask >= 0 &&
            m->env[shader].tex >= 0 && m->kind[shader] == 0 && draw_env_light[0] > ARMOUR_BAKED_REFLECTION;
 }
 static void draw_ring_part(const model_t *m, const uint8_t *part, unsigned shader, float alpha_sub) {
@@ -32572,6 +32589,7 @@ _Static_assert(sizeof(gallery_var_t) == 48, "gallery.pak colour variant");
 #define GALLERY_ROW_DETAIL 16u      /* the model holds a MEDIUM and a HIGH geometry (DCMD tier table): the DETAIL row (the Halo 2 Chief) */
 #define GALLERY_ROW_ALT 32u         /* hidden: the campaign Chief's alternate model (SETTINGS > MASTER CHIEF, alt_chief_prepare) */
 #define GALLERY_ROW_BODY 64u        /* hidden: a FIREFIGHT bot body (tools/assets/outpost_bodies.py; ff_bodies_prepare) */
+#define GALLERY_ROW_BAKED 128u      /* the real campaign Chief, built from the map's own blob and baked maps (build_gallery.py ROW_BAKED): the viewer draws him as a baked scene (gallery_baked_entry) */
 static int gallery_has_bump;
 static int gallery_has_detail;
 static int gallery_detail = GALLERY_DETAIL_DEFAULT;   /* MODEL > DETAIL: GALLERY_DETAIL_MEDIUM (default) or HIGH; the default again on every load */
@@ -33175,6 +33193,7 @@ static int gallery_load_entry(unsigned index) {
     gallery_ui.variants = 0;
     gallery_has_bump = row ? (row->flags & GALLERY_ROW_BUMP) != 0 : 0;
     gallery_has_detail = row ? (row->flags & GALLERY_ROW_DETAIL) != 0 : 0;
+    gallery_baked_entry = row ? (row->flags & GALLERY_ROW_BAKED) != 0 : 0;
     gallery_detail = GALLERY_DETAIL_DEFAULT;
     gallery_bump_on = 1;
     gallery_ui.has_bump = gallery_has_bump;
@@ -33311,8 +33330,9 @@ static int gallery_load_entry(unsigned index) {
             }
             free(mb);
         }
-        gallery_anim_reset(&gallery_anim, gallery_montages.count, 0);
-        gallery_mplayer_start(&gallery_mplay, &gallery_montages, 0);
+        const int idle_first = m->character && !m->cortana && gallery_idle_clip >= 0 && gallery_montages_add_idle(&gallery_montages);   /* her ask 2026-10-30: every character but Cortana opens on IDLE (the idle looping, no clip), FULL SUITE one pick away */
+        gallery_anim_reset(&gallery_anim, gallery_montages.count, idle_first ? 1 : 0);
+        gallery_mplayer_start(&gallery_mplay, &gallery_montages, idle_first ? 1 : 0);
     }
     if (m->has_sheen && !matcap_tex_ready()) snprintf(gallery_note, sizeof(gallery_note), "%s: no VRAM for the chrome picture", e->label);   /* the shared chrome, uploaded now, behind the loading screen */
     trim_scene_textures();   /* keeps this model's maps and the backdrop's, frees the last model's */
@@ -33782,7 +33802,9 @@ static void gallery_model_pass(int translucent) {
     }
     objlight_lighting_t key_fill;
     if (GALLERY_LIGHTS_USE_KEY(gallery_lights)) gallery_key_fill(&key_fill);   /* two fixed world lights + ambient (gallery_ui.h LIGHTS): the model's placement turns under them */
-    build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, GALLERY_LIGHTS_USE_KEY(gallery_lights) ? &key_fill : NULL);
+    const objlight_lighting_t *room = chief_room_lighting(m);   /* the CHIEF tuning room's ROOM: a scene's light sample on the Chief (the viewer draws through this path, not placement_lighting) */
+    const objlight_lighting_t *gallery_light = room ? room : GALLERY_LIGHTS_USE_KEY(gallery_lights) ? &key_fill : NULL;
+    build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, gallery_light);
     if (CORTANA2 && m->cortana && translucent) cortana_shade_prepare(m, gallery_halo, 1);   /* SHADE: after build_ctx (it reads the node rows); SOLID too (the viewer only) */
     gallery_face_apply((model_t *)m);   /* FACE: FEATHER or ORIGINAL body map */
     ta_layers_on = gallery_halo[GH_B_CE] > 0.5f;   /* BRIDGE > CE PULSE: the shader's real extra layers (gallery.pak blobs carry them) */
@@ -33799,7 +33821,7 @@ static void gallery_model_pass(int translucent) {
         draw_env_vehicle = gallery_vehicle;
         draw_env_on = 1;
         draw_env_level = ENV_LEVEL_FULL;
-        env_light_update(m, pl, NULL);
+        env_light_update(m, pl, room);   /* ROOM: its reflection tint (the mask pass strength); else the default 0.5 */
     }
     if (!translucent && !pose_skip) gallery_shadow_capture(m, pl, dist2);
     draw_tier = gallery_tier();
@@ -34886,6 +34908,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
     vmu_text_restore();
     loading_set_tick(NULL);
     gallery_on = 0;
+    gallery_baked_entry = 0;
     env_caps_apply();   /* SPHERE MAP CAP: back to the gameplay cap */
     gallery_glow = GALLERY_GLOW_NORMAL;   /* the GLOW test mode never outlives the viewer */
     sh4der_white = 0;
