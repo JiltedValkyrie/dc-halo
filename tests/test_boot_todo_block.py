@@ -24,7 +24,10 @@ class Powerups(unittest.TestCase):
     def test_collect_follows_opence(self):
         fn = body(GAMEPLAY, "int gameplay_collect_inventory(")
         self.assertIn("g->player.camo_ticks = GP_CAMO_TICKS;", fn)
-        self.assertIn("if (g->player.shield > 100.0f || g->player.shield_off) continue;", fn)   # object_double_charge_shield: only at a vitality of 1 or less
+        # object_double_charge_shield: only at a vitality of 1 or less (the refusal is a braced block with a trace row, then continue)
+        self.assertIn("if (g->player.shield > 100.0f || g->player.shield_off) {", fn)
+        refuse = fn.index("if (g->player.shield > 100.0f || g->player.shield_off) {")
+        self.assertIn("continue;", fn[refuse:fn.index("g->player.over_charging = 1;")])
         self.assertIn("g->player.over_charging = 1;", fn)
         # CAMO is tested before the kind ranges (it sits above GP_PICKUP_AMMO)
         self.assertLess(fn.index("p->kind == GP_PICKUP_CAMO) {   /* players.c :4455"), fn.index("p->kind >= GP_PICKUP_AMMO"))
