@@ -136,10 +136,10 @@ New gaps found and closed this wave: movement from the OpenCE tags (run, jump, a
 | F100 | a30 opening pilot not drawn | PARKED 10-31 | - | senior | - |
 | F101 | begin_random runs in fixed order | PARKED 10-31 | - | junior | - |
 | F102 | a50 unzoom in area 5 + nav marker | PARKED 10-31 (0 RAM, designed) | docs/plans/F102_F103_notes.md | junior | - |
-| F103 | b30/b40: (a) object_pvs_activate skipped, extraction marines may go dormant (24 B design); (b) conversation not its own state, boarding waits for whole talk (8 B/conv) | OPEN 10-31 | docs/plans/F102_F103_notes.md | senior | rebake b30; boot: boarding at line 2 |
+| F103 | b30/b40: (a) object_pvs_activate skipped, extraction marines may go dormant (24 B design); (b) conversation not its own state, boarding waits for whole talk (8 B/conv) | (a) CODED 10-31 (+8 B snapshots); (b) CODED 10-31 (polled talk in own track, line in a scratch global, 0 B) | convert_campaign.py, campaign.c/h, level.c, gameplay.c/h, tests; docs/plans/F102_F103_notes.md | senior | rebake b30 b40; boot: Pelican-area actors stay awake; boarding at line 2 |
 | F104 | d40 engine alarm loop | PARKED 10-31 | - | junior | - |
 | F105 | b40 ai_follow_target_ai x4 | CODED 10-31, inert until converter + b40 rebake (384 B) | ai.c, ai.h | junior | rebake b40; boot: top squads follow |
-| F106 | c10 flicker_bridge skips the random position: bridge_c may stay at 0 (possible stall) | OPEN 10-31, TOP | flicker_bridge script | senior | boot: cross c10 bridge |
+| F106 | c10 flicker_bridge skipped its random position: bridge_c stayed at 0 | CODED 10-31 (8 equal steps of 0.5-1.0) | convert_campaign.py, tests/test_campaign_disc2.py | senior | rebake c10; boot: bridge flickers, crossable |
 | F107 | d40 dropship / trench Pelican flights | PARKED 10-31 | - | senior | - |
 | F108 | Breakable glass | PARKED 10-31 | - | junior | - |
 | F109 | Player volume test uses camera eye, OpenCE uses body centre; persistent rows use feet | OPEN 10-31 | level.c | senior | boot: thin triggers |

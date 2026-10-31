@@ -48,3 +48,10 @@ Cost: RAM about 24 B of level statics, 0 assets, 0 VRAM, 0 AICA. CPU: one extra 
 ## Order proposal
 
 F102a (cheapest, safe) then F103b, F102b; F103a parked with its cost.
+
+## F103a gameplay.c / gameplay.h hunk (parked until senior's go)
+
+- `src/gameplay.c` tick_dormancy (~l.4009): `world->coarse_vis(world->user, -1, slot)` becomes `world->coarse_vis(world->user, -2, slot)`; nothing else in that function changes. Sight (gameplay.c:100) keeps `-1`.
+- `src/gameplay.h` ~l.398 coarse_vis comment: add "body -2: the players' combined PVS for dormancy (the player's cluster OR the script-activated object's cluster, OpenCE players.c:1789-1839 players_compute_combined_pvs); -1 stays the player for sight".
+- Contract for level.c `world_coarse_vis`: `a == -2` behaves as `a == -1` plus the activating-cluster row bit; `b` unchanged.
+- Test: the gameplay C test with a fake coarse_vis that returns 0 for -1 and 1 for -2 must show the actor awake.
