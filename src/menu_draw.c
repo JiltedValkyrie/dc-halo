@@ -461,7 +461,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             snprintf(value, cap, "< %d%% >", video_flash_sens_pct[v->flash_sens >= 0 && v->flash_sens < VIDEO_FLASH_SENS_COUNT ? v->flash_sens : VIDEO_FLASH_SENS_DEFAULT]); break;
         case VROW_DEBUG_SHIP_CARDS: case VROW_DEBUG_ALL_CARDS: case VROW_DEBUG_UPFAILS: case VROW_DEBUG_MEMLOG: case VROW_DEBUG_LOGSCREEN: case VROW_DEBUG_LADDER:
         case VROW_DEBUG_KEEPNAMES: case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS: case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_TOOL_TELEPORT:
-        case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS:
+        case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT:
             debug_row_text(v, id, label, value, cap, note); break;
         case VROW_ANTI_ALIASING:   /* the PVR's horizontal supersample (level.c level_pvr_fsaa); the PVR is set up when a level starts */
             *label = "ANTI-ALIASING"; *note = v->res_index == VIDEO_RES_WIDE ? "Off at 768x480." : v->anti_aliasing == VIDEO_AA_2X ? "Smooths upright edges, HUD included. Applies on the next load." : "No edge smoothing.";
@@ -547,6 +547,10 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
             *label = "SHOW HIDDEN WALLS";
             *note = "Draws the ground and walls that hills and buildings hide. For comparing. At once.";
             snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_VIS_OFF ? "ON" : "OFF"); break;
+        case VROW_TOOL_LIFT:
+            *label = "HIDE GRAV LIFT";
+            *note = "Hides the lift beam. At once.";
+            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_LIFT_OFF ? "ON" : "OFF"); break;
         case VROW_DEBUG_UPFAILS:
             *label = "UPFAILS";
             *note = "Lists every texture, picture, model and file that failed to load, on screen and in the log.";

@@ -3396,7 +3396,8 @@ __attribute__((noinline, optimize("O1"))) static void collide(gameplay_t *g, gam
             float travel[3] = { velocity->x, velocity->y, velocity->z };
             fill_hit(&ctx, GP_HIT_PROJECTILE, travel, hit->point, GP_PART_UNKNOWN, p->owner);
             dmg_t dm = { .amount = damage_amount(g, d->impact_min, d->impact_lo, d->impact_hi, damage_scale), .attacker = p->owner,
-                         .attacker_faction = p->faction, .slot = WPN_DAMAGE_IMPACT, .weapon = 1, .proj = d, .point_z = hit->point[2], .dir = ctx.dir };
+                         .attacker_faction = p->faction, .slot = WPN_DAMAGE_IMPACT, .weapon = 1, .proj = d, .point_z = hit->point[2], .dir = ctx.dir,
+                         .scale = damage_scale > 0.0f ? damage_scale : 1.0e-6f };   /* projectiles.c:1536-1557 damage.scale; the stun block reads 0 as 1 */
             vehicle_cause_damage(g, hit->body, &dm, &ctx, world);
         }
     }
@@ -3409,7 +3410,8 @@ __attribute__((noinline, optimize("O1"))) static void collide(gameplay_t *g, gam
             fill_hit(&ctx, GP_HIT_PROJECTILE, travel, hit->point, hit->part, p->owner);
             dmg_t dm = { .amount = damage_amount(g, d->impact_min, d->impact_lo, d->impact_hi, damage_scale), .attacker = p->owner,
                          .attacker_faction = p->faction, .slot = WPN_DAMAGE_IMPACT, .weapon = 1, .has_z = 1, .proj = d,
-                         .point_z = hit->point[2], .dir = ctx.dir, .point = hit->point };   /* projectiles.c:1556: from weapon */
+                         .point_z = hit->point[2], .dir = ctx.dir, .point = hit->point,
+                         .scale = damage_scale > 0.0f ? damage_scale : 1.0e-6f };   /* projectiles.c:1556: from weapon; :1536-1557 damage.scale scales the stun increment and maximum (the amount is already scaled by damage_amount: no double scaling) */
             cause_damage(g, hit->body, &dm, &ctx, owner_origin(g, p->owner, p->pos), GP_INVALID_ID, world);
             if (hit->body >= 0 && g->actors[hit->body].state != GP_DEAD && p->owner == -1 && hostile(g, GP_PLAYER_FACTION, g->actors[hit->body].faction)) {
                 gameplay_actor_t *a = &g->actors[hit->body];
