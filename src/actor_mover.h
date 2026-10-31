@@ -80,7 +80,8 @@ void amove_set_enabled(int on);       /* the runtime switch (default AMOVE_DEFAU
 int amove_enabled(void);
 /* Load the .dcm of the BSP whose .dcc coll_load has just loaded (the nodes and planes are shared with collision.c). Returns 0 and turns the mover on, else
  * leaves it off, frees what it allocated and prints one line saying why (disabled by the switch is silent). */
-int amove_load(const char *dcm_path);
+int amove_load(const char *dcm_path);   /* 0 on, AMOVE_LOAD_NO_RAM when the RAM gate or an allocation failed, else -1 */
+#define AMOVE_LOAD_NO_RAM (-2)   /* the one failure that freed RAM can fix (level.c load_mover hands the player body's hole back for it): disabled, no collision BSP, cannot open, a stale .dcm are -1 */
 void amove_unload(void);              /* before coll_free (the nodes it borrows) */
 int amove_on(void);                   /* the per BSP decision: 1 = OpenCE mover */
 const char *amove_mode(void);         /* "bip" or "old" for the VERBOSE row */

@@ -133,6 +133,7 @@ int amove_load(const char *dcm_path) {
     if (!M.enabled) return -1;
     const uint32_t *nodes; const float *planes; uint32_t node_count, plane_count;
     const char *why = "no collision bsp";
+    int rc = -1;   /* AMOVE_LOAD_NO_RAM only for the two RAM failures below */
     char why_buf[96];
     FILE *f = NULL;
     if (coll_tables(&nodes, &node_count, &planes, &plane_count)) goto fail;
@@ -149,13 +150,14 @@ int amove_load(const char *dcm_path) {
         if (have < need) {
             snprintf(why_buf, sizeof why_buf, "RAM short: %lu KB free, needs %lu KB incl. a %lu KB reserve", (unsigned long)(have >> 10), (unsigned long)(need >> 10), (unsigned long)(AMOVE_RAM_RESERVE >> 10));
             why = why_buf;
+            rc = AMOVE_LOAD_NO_RAM;
             goto fail;
         }
     }
     why = "out of memory";
     M.blob = n > 64 ? AM_ALLOC32((size_t)n) : NULL;
     M.bsp = AM_ALLOC32(sizeof *M.bsp);
-    if (!M.blob || !M.bsp) goto fail;
+    if (!M.blob || !M.bsp) { rc = AMOVE_LOAD_NO_RAM; goto fail; }
     why = "read failed";
     if (fread(M.blob, 1, (size_t)n, f) != (size_t)n) goto fail;
     fclose(f); f = NULL;
@@ -173,7 +175,7 @@ fail:
     free(M.bsp); free(M.blob);
     M.bsp = NULL; M.blob = NULL; M.on = 0;
     printf("OpenCE mover off (%s): %s - old mover\n", dcm_path, why);
-    return -1;
+    return rc;
 }
 
 /* The biped row of an actor: its variant's unit tag (actors.c actor_customize_unit takes the variant's unit), else the first row of its GP kind, else a plain sphere.

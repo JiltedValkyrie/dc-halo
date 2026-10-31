@@ -251,8 +251,8 @@ static int chunk_vis_validated(const char *name) {
 static uint32_t prof_vis_culled, vis_culled_f;
 static dynlight_frame_t dyn_frame;
 static dynlight_draw_t dyn_obj;          /* the object being drawn: its lights in view space (dyn_object_prepare); count 0 for every other draw */
-static int dyn_lights_on;                /* OBJECT LIGHTING value 2 / 3 and the BSP has lights this frame */
-static int dyn_obj_lights;               /* the frame list has lights for the OBJECTS: dyn_lights_on's cases, and a baked cutscene's characters at ROOM LIGHT (cine_point_lights) */
+static int dyn_lights_on;                /* OBJECT LIGHTING value 2 / 3 and the BSP has lights this frame: the WORLD's chunks (dyn_chunk) and everything below take them (dyn_obj_lights is for objects only) */
+static int dyn_obj_lights;               /* the frame list has lights for the OBJECTS only (not the world's chunks): dyn_lights_on's cases, and a baked cutscene's characters at ROOM LIGHT (cine_point_lights) */
 static uint32_t dyn_world_left;          /* BSP vertices the dynamic lights may still touch this frame */
 /* Dreamcast adaptation: BSP vertices lit per frame at ROOM + LAMPS (chunks past it keep the lightmap alone; the user's ruling 2026-10-21:
  * 1500, was 3000). ROOM + ALL LAMPS (the Xtreme preset) has no cap, as OpenCE (every wall in a lamp's radius). */
@@ -1990,9 +1990,9 @@ static size_t sys_free_ram(void) {
     size_t heap_top=_arch_mem_top-THD_KERNEL_STACK_SIZE;
     return mi.fordblks+(heap_end<heap_top?heap_top-heap_end:0);
 }
-/* GAMEPLAY FIRST (a30a, the 99.9 % heap map: 'OpenCE mover off', then her 'movement completely reverted': the old jump and speeds, no stun scaling): the Chief's body hole (campaign_body_placeholder_reserve, 1 MiB held from the package load on) is an
- * ADDITION's reservation. It must never stand between the game and something it cannot run without: an essential allocation that fails (the BSP, the OpenCE mover, the first person rigs) hands it back and tries once more; the body
- * then loads where it fits or declines (player_body_fits), as before the hole existed. 1: something was handed back. */
+/* GAMEPLAY FIRST (F84): the Chief's body hole (campaign_body_placeholder_reserve, 1 MiB held from the package load on) is an ADDITION's reservation; it must never stand between the game and
+ * something it cannot run without. An essential allocation that fails for RAM (the BSP, the OpenCE mover, the first person rigs) hands it back and tries once more; the body then loads where it
+ * fits or declines (player_body_fits). 1: something was handed back. */
 static int campaign_additions_yield(const char *for_what) {
     if (!campaign_body_placeholder_held()) return 0;
     campaign_body_placeholder_free();
@@ -2344,6 +2344,15 @@ static void h2_arena_textures_prepare(const char *name) {
 static int tag_index_needs_open(void) { return !asset_tag_count() || asset_tag_names_dropped(); }
 static void xfar_load_meshes(void);
 static void xfar_load_cross_quads(void);
+/* The OpenCE mover (1:1 gameplay: our additions degrade, the mover is never dropped for RAM): one attempt, and when it failed for RAM alone (AMOVE_LOAD_NO_RAM: not disabled, not a stale .dcm)
+ * the player body's hole goes back and it tries once more. */
+static void load_mover(const char *path) {
+    for (int attempt = 0; attempt < 2; attempt++) {
+        int rc = 0;
+        LOAD_FILE("mover dcm", rc = amove_load(path));
+        if (rc != AMOVE_LOAD_NO_RAM || !campaign_additions_yield("the OpenCE mover")) break;
+    }
+}
 static int load_assets(const char *name) {
     char path[96];
     env_caps_apply();   /* SPHERE MAP CAP: a baked cutscene keeps the full set, gameplay the capped one (the uploads below read it) */
@@ -2603,10 +2612,10 @@ static int load_assets(const char *name) {
         snprintf(path, sizeof(path), "%s/bsp/%s.dcm", map_root(), name);
         if(objcoll_part_count() && !objcoll_features_loaded()) printf("OpenCE mover off: %s has scenery collision but no usable objfeat.pak (rebuild with tools/assets/convert_object_collision.py) - old mover\n", name);
         else {
-            printf("MOVER: %s: free RAM %lu KB, largest hole %lu KB, the body's hole %s\n", path, (unsigned long)(sys_free_ram() / 1024),
-                   (unsigned long)(heap_probe_largest(4096, sys_free_ram(), heap_probe_fits, NULL) / 1024), campaign_body_placeholder_held() ? "held" : "not held");   /* the numbers a boot reads when it is off */
-            LOAD_FILE("mover dcm", amove_load(path));
-            if (!amove_on() && campaign_additions_yield("the OpenCE mover")) LOAD_FILE("mover dcm", amove_load(path));   /* never the mover for an addition: the body's hole goes back, the mover tries again */
+            const size_t free_ram = sys_free_ram();
+            printf("MOVER: %s: free RAM %lu KB, largest hole %lu KB, the body's hole %s\n", path, (unsigned long)(free_ram / 1024),
+                   (unsigned long)(heap_probe_largest(4096, free_ram, heap_probe_fits, NULL) / 1024), campaign_body_placeholder_held() ? "held" : "not held");   /* the numbers a boot reads when it is off */
+            load_mover(path);
         }
         load_phase("mover");
     }
@@ -3285,7 +3294,7 @@ static int chunk_in_view(const bsp_chunk *c, uint32_t index, int leak) {
  * (0.5 for 2ab, 1.0 for ab) and 0 otherwise; emit and strip_put then write oargb = n (1 - colour). detail_fade_p maps eye
  * distance to the fade, set from detail_far each frame. */
 static float detail_offset_n;
-/* BSP self-illumination, multiplicative form (draw_self_illum, F81): the constant offset colour of its 2ab pass (0x808080: src = 0.5 + 0.5 mask x colour, 2 src dst = dst (1 + mask x colour)); 0 outside it. */
+/* BSP self-illumination (draw_self_illum, F82): the constant offset colour of its 2ab pass (SI_OFFSET_ARGB); 0 outside it. */
 static uint32_t si_oargb;
 static detail_fade_t detail_fade_p;
 static uint32_t bump_parameters;   /* zero outside native bump draws; constant even across near-plane clipping */
@@ -4151,11 +4160,12 @@ static inline uint32_t chunk_oargb(uint32_t i, const float *v) {   /* the bump p
 static int si_mode;
 static float si_rgb[3];
 #define SI_VERTEX_BUDGET 1500u   /* Dreamcast adaptation: the glow pass's vertices a frame, nearest chunks first */
-/* F81 (her a10 bridge shots 56 / 57: a pale baby blue sheen over the NAV wall screens, dark navy on the Xbox): OpenCE adds the glow into the LIGHT, the texture multiplies it
- * (frame = base x (lightmap + glow)), so a dark screen texture stays dark. The old additive pass put the mask colour straight onto the framebuffer: `monitors glow`'s RED is 1.0 over
- * every screen, white (primary on colour) added to a navy base. SI_MULTIPLY 1: the 2ab detail blend (frame = 2 src frame, src = 0.5 + 0.5 mask x colour = frame x (1 + mask x colour));
- * 0: the old additive pass. */
-#define SI_MULTIPLY 1
+/* F82 (her a10 bridge shots 56 / 57: a pale baby blue sheen over the NAV wall screens, dark navy on the Xbox): OpenCE adds the glow into the LIGHT and the texture multiplies it
+ * (rasterizer_xbox_environment.c:725-900, frame = base x (lightmap + glow)), so a dark screen texture stays dark; `monitors glow`'s RED is 1.0 over every screen, and adding that white
+ * to a navy base was the sheen. The pass is the 2ab detail blend (frame' = 2 src frame) with src = SI_NEUTRAL + SI_NEUTRAL x mask x colour = frame x (1 + mask x colour): the colour
+ * is scaled by SI_NEUTRAL and the constant offset colour is SI_NEUTRAL grey. */
+#define SI_NEUTRAL 0.5f                  /* 2ab: src 0.5 leaves the frame as it is (DETAIL_NEUTRAL_MUL2) */
+#define SI_OFFSET_ARGB 0x00808080u       /* SI_NEUTRAL as the PVR offset colour (0.5 x 255, rounded) */
 /* draw_planar_fog: per vertex the planar fog's density (into u, which the untextured header ignores) and its colour (planarfog.h); o[2] is the
  * view depth (OpenCE's F . (P - C)). */
 static void pfog_fill(const bsp_chunk *c, const bsp_vertex *src) {
@@ -6135,7 +6145,7 @@ static void model_row(FILE *pakf, const uint32_t *table, uint32_t slot, int base
 }
 
 static uint8_t slim_head[MODEL_SLIM_HEAD];   /* the leading bytes of the blob being planned (one load at a time) */
-static int slim_read(void *ctx, uint32_t offset, void *dst, uint32_t n) { const model_row_t *r = ctx; return loading_read(r->file, r->offset + offset, dst, n); }
+static int slim_read(const void *ctx, uint32_t offset, void *dst, uint32_t n) { const model_row_t *r = ctx; return loading_read(r->file, r->offset + offset, dst, n); }
 /* The slice's plan for `row` (model_slim.h), 0 when the row loads whole. slim_head holds the blob's first head_n bytes after a success. */
 static int slim_plan_row(const model_row_t *row, model_slim_t *plan, uint32_t *head_n) {
     if (!row->slim || row->tier != MODEL_TIER_PAK_NONE) return -1;
@@ -6150,7 +6160,7 @@ static int load_model(model_t *m, const model_row_t *row) {
     int slimmed = slim_plan_row(row, &slim, &head_n) == 0;
     if (slimmed) {   /* F85: only the geometry a gameplay draw can pick (tables, lod0 + lod1, the tail), the other tiers never reach RAM */
         m->data = memalign(32, (slim.new_size + 31) & ~31u);
-        slimmed = m->data && model_slim_build(&slim, slim_head, head_n, slim_read, (void *)row, m->data) == 0;
+        slimmed = m->data && model_slim_build(&slim, slim_head, head_n, slim_read, row, m->data) == 0;
         if (slimmed) {
             size = slim.new_size;
             const char *slim_name = asset_tag_name(row->tag);
@@ -9139,18 +9149,20 @@ static float lamp_knob(int i) { return tuners_live() ? gallery_halo[i] : gallery
 /* CHIEF tuning room (docs/plans/CHIEF_TUNING_ROOM.md, her-only test image; FEATURE_GAPS F70). The CHLIT / CHL0 / CHARM / CHFX tabs (gallery_ui.h GH_CH_*) read for the Chief only, through tuners_live: the viewer, or the game with
  * DEBUG INFO on after a visit to the ONI DATABASE; a release (DEBUG INFO off) reads the slider defaults, which are today's values (OBJ LIGHT GAIN 1.6 = OBJ_LIGHT_GAIN, the rest 1), so it is unchanged. */
 static float chief_knob(int i) { return tuners_live() ? gallery_halo[i] : gallery_halo_sliders[i].def; }
-/* CHFX: REFLECTION X multiplies the Chief's lighting reflection tint ALPHA (draw_env_light[0]): the cutscene mask pass then draws (alpha x X - 0.5) beyond the 0.5 baked into the colour map (x20 0.95 -> 0.78, x30 0.99 -> 0.84,
- * a10 cryo 0.79 -> 0.57, a30 bridge 0.5 -> 0.175 instead of 0.45 / 0.49 / 0.29 / none at X 1), and the visor's reflection pass takes the same alpha. Her approved look from the tuning image (2026-10-31): X 1.35. It is the
- * DEFAULT in every baked cutscene and in the viewer (the slider default); gameplay and the in-level cinematics (x30: F83) keep 1.0 unless the tuners are live (DEBUG INFO). */
 /* WORLD_LOOK #4 (docs/plans/WORLD_LOOK.md; FEATURE_GAPS F80): OpenCE runs lights_prepare_for_object_dynamic on every object (the two brightest placed point lights, object_lights.c:2283-2320); ROOM LIGHT (the Balanced
  * default) does not, it folds the two brightest lamps into the ambient (lamp_glow_object). CHLIT POINT LIGHTS (default OFF, so a release is unchanged; live with the tuners) runs the placed lights as point lights on the
  * CHARACTERS of a baked cutscene or in-level cinematic at ROOM LIGHT: dyn_frame_update builds the frame list, dyn_object_prepare picks for a character only, the lamp fold is skipped for that character, the world's chunks
  * and the swords' / headlights' folds are untouched (dyn_lights_on stays 0). Cost: per vertex of a lit part only while a light reaches him (none: no pass at all). */
 static int cine_point_lights(void) { return object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP && (cinema_mode || cinematic_on) && chief_knob(GH_CH_PTL) > 0.5f; }
 static int cine_point_lights_on(const model_t *m) { return (m->character || m->chief) && cine_point_lights(); }
+/* CHFX: REFLECTION X multiplies the Chief's lighting reflection tint ALPHA (draw_env_light[0]): the cutscene mask pass then draws (alpha x X - 0.5) beyond the 0.5 baked into the colour map (x20 0.95 -> 0.78, x30 0.99 -> 0.84,
+ * a10 cryo 0.79 -> 0.57, a30 bridge 0.5 -> 0.175 instead of 0.45 / 0.49 / 0.29 / none at X 1), and the visor's reflection pass takes the same alpha. Her approved look from the tuning image (2026-10-31): X 1.35. It is the
+ * DEFAULT in every baked cutscene and in the viewer (the slider default); gameplay and the in-level cinematics (x30: F83) keep 1.0 unless the tuners are live (DEBUG INFO). */
 static float chief_refl_scale(const model_t *m) { return m->chief && (tuners_live() || cinema_mode) ? chief_knob(GH_CH_REFL) : 1.0f; }
 /* F85 (her ruling 2026-10-31: the Chief's glint is free and always on): the glint takes REFLECTION X in gameplay and in-level scenes too, where draw_env_light[0] stays unscaled (the visor keeps 1.0, F83): the gain the
  * glint multiplies it by. 1 where chief_refl_scale already scaled the alpha (a baked cutscene, live tuners). */
+/* F85 (her ruling 2026-10-31): the Chief draws Halo's low outside a baked cutscene and the viewer, at every OBJECT DETAIL (his sliced blob has no other tier either: model_slim.h). The H2 Chief keeps his own rule. */
+static int chief_low_only(const model_t *m) { return m->chief && !cinema_mode && !gallery_on && !m->alt_campaign; }
 static float chief_glint_gain(const model_t *m) { return m->chief && !(tuners_live() || cinema_mode) ? chief_knob(GH_CH_REFL) : 1.0f; }
 /* ROOM (the viewer's Chief): the light a scene's Chief takes, from the shipped grids (tools/assets/chief_room_lights.py prints these rows: grid_object at the scene's cutscene flag, five points of a 0.5 wu sphere
  * 0.55 wu over his feet; a30 bridge has no floor under him, so it is the BSP's default lighting). The game ignores it: there the Chief takes the room he is in (placement_lighting). */
@@ -14916,11 +14928,14 @@ static void draw_models(int translucent) {
         /* User report 2026-10-21: "in Balanced he still shows Balanced in cutscenes": the in-level scripted cutscenes (cinematic_start: cinematic_on, e.g.
          * the a10 cryo opening, the a30 crash) never took this pick. There the Chief is the scene's subject: he counts as its movie star (Dreamcast
          * choice; the baked cutscenes keep OpenCE's object_beautify flag). */
-        const unsigned tier = johnson_high && m->tier.rows ? MODEL_TIER_FIDELITY : cinema_mode && m->chief   /* F83: only a baked cutscene picks the cutscene Chief's tier; an in-level cinematic (x30) takes the gameplay tier below, as the player's own Chief */
+        /* Tier pick, in order. Johnson: his hand-cut high row. The Chief in a baked cutscene (cinema_mode): the cutscene pick above (F83: an in-level cinematic such as x30 takes the gameplay tier below, as the
+         * player's own Chief). The Chief in gameplay, in-level scenes, the player's body and the corpse: Halo's low at every OBJECT DETAIL (F85, her ruling 2026-10-31). Any other character in a scene: cine_tier,
+         * else play_tier; anything that is not a character: hero_tier. */
+        const unsigned tier = johnson_high && m->tier.rows ? MODEL_TIER_FIDELITY : cinema_mode && m->chief
             ? chief_balanced_pick(m->tier.rows ? (int)placement_order[k].i + 1 : 0, dist2, model_tier_cinematic(&m->tier, cine_tier, focal, pl->scale,
                                    shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]),
                                                 shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2])), pl->movie_star))
-            : m->chief && !cinema_mode && !gallery_on && !m->alt_campaign ? MODEL_TIER_PERFORMANCE   /* F85 (her ruling 2026-10-31): gameplay, in-level scenes, the player's body and the corpse draw Halo's low, at every OBJECT DETAIL */
+            : chief_low_only(m) ? MODEL_TIER_PERFORMANCE
             : (cinema_mode || cinematic_on) && m->character && !m->chief ? cine_tier : m->character ? play_tier : hero_tier;
         /* the Chief seated in a gameplay vehicle or the player's death body: Halo's low (model_tier_rider, user ruling 2026-10-24); cutscenes keep the pick above. FIREFIGHT's Chief bots
          * (placement_t.bot) are always Halo's low, whatever OBJECT DETAIL says (her rule 2026-10-25: all bots use low models only; the player's own body keeps its tier) */
@@ -15748,7 +15763,7 @@ static void draw_viewmodel(int translucent) {
         }
         static objlight_lighting_t fp_lit;   /* the tracked lighting plus the baked lamps at the eye (ROOM LIGHT, lamp_glow_object) */
         fp_lit = fp_light.lighting;
-        lamp_glow_object(cam, 0.25f, &fp_lit, 0);
+        lamp_glow_object(cam, 0.25f, &fp_lit, 0);   /* live_lights 0: the first person gun takes the lamp fold, never the live point lights */
         light = &fp_lit;
     }
     if (fp_ready) {
@@ -18175,8 +18190,8 @@ static void draw_detail(void) {
 /* BSP self-illumination (CE fidelity plan B3, docs/CAMPAIGN_PRESENTATION.md "Dynamic lights" / "Screens"): OpenCE's environment lightmap pass adds
  * the senv self-illumination map into the light (RED x primary + GREEN x secondary + plasma, rasterizer_xbox_environment.c :725-900) before the
  * texture multiply. Dreamcast adaptation: one additive pass over the textured chunk, the RED mask (convert_bitmaps.py self_illum_entry) at the
- * base uv x map scale, tinted by the animated primary colour; the secondary and plasma channels are not drawn. SI_MULTIPLY 1 (F81): the pass multiplies the frame by
- * (1 + mask x colour) (2ab with a constant 0.5 offset), as the light does in OpenCE; 0 adds it over the texture. Nearest chunks first within SI_VERTEX_BUDGET. Every quality (not an option). */
+ * base uv x map scale, tinted by the animated primary colour; the secondary and plasma channels are not drawn. The pass multiplies the frame by (1 + mask x colour)
+ * (SI_NEUTRAL), as the light does in OpenCE (F82). Nearest chunks first within SI_VERTEX_BUDGET. Every quality (not an option). */
 static void draw_self_illum(void) {
     if (CPERF_OFF(CP_SELFILLUM)) return;   /* CINEMA PERF */
     if (!material_si || !material_si_tex || verts_left <= 6) return;
@@ -18186,7 +18201,7 @@ static void draw_self_illum(void) {
     const float seconds = (float)(campaign_mode && !cinema_mode ? gameplay.tick : (uint32_t)(timer_ms_gettime64() * 30 / 1000)) * (1.0f / 30.0f);
     detail_mode = 1;
     si_mode = 1;
-    si_oargb = SI_MULTIPLY ? 0x00808080u : 0u;
+    si_oargb = SI_OFFSET_ARGB;
     draw_alpha = 255;
     draw_kind = 0;
     detail_scroll_u = detail_scroll_v = 0.0f;
@@ -18199,12 +18214,12 @@ static void draw_self_illum(void) {
         dynlight_si_colour(&dyn_set.si[row], seconds, si_rgb);
         si_rgb[0] *= brightness; si_rgb[1] *= brightness; si_rgb[2] *= brightness;
         if (si_rgb[0] + si_rgb[1] + si_rgb[2] < 0.004f) continue;   /* off: adds nothing */
-        if (SI_MULTIPLY) { si_rgb[0] *= 0.5f; si_rgb[1] *= 0.5f; si_rgb[2] *= 0.5f; }   /* 2ab: src = 0.5 + colour x mask / 2 */
+        si_rgb[0] *= SI_NEUTRAL; si_rgb[1] *= SI_NEUTRAL; si_rgb[2] *= SI_NEUTRAL;
         gpu_texture *t = texture_for(material_si_tex[c->material]);
         if (!t) continue;
         detail_su = detail_sv = dyn_set.si[row].scale;
         detail_xf_chunk = NULL;   /* the colour is this pass's: no reuse of another layer's xf */
-        prim_world(SI_MULTIPLY ? &t->detail_mul2 : &t->add);
+        prim_world(&t->detail_mul2);
         draw_chunk_ranked(c);
     }
     si_mode = 0;
