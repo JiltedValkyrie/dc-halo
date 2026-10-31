@@ -279,7 +279,7 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     /* byte 322 bits 3-4 FORCE RAM LADDER, bits 5-7 MEMORY LOG, LOG ON SCREEN, KEEP TAG NAMES; byte 323 the COMPARE and TOOLS toggles (MENU_DBG_HIDE_OFF >> 3 ...) */
     out[SETTINGS_SIZE_V39] = (uint8_t)((m->video.debug_ship_cards != 0) | (m->video.debug_all_cards != 0) << 1 | (m->video.debug_upfails != 0) << 2 |
                                        (m->video.debug_ladder & 3) << 3 | (m->video.debug_bits & 7u) << 5);
-    out[SETTINGS_SIZE_V39 + 1] = (uint8_t)((m->video.debug_bits & MENU_DBG_ALL & ~(MENU_DBG_GOD | MENU_DBG_FREEZE | MENU_DBG_VIS_OFF)) >> 3) |
+    out[SETTINGS_SIZE_V39 + 1] = (uint8_t)((m->video.debug_bits & MENU_DBG_ALL & ~(MENU_DBG_GOD | MENU_DBG_FREEZE | MENU_DBG_VIS_OFF | MENU_DBG_LIFT_OFF)) >> 3) |
         (uint8_t)((m->video.cutscene_detail >= 0 && m->video.cutscene_detail < VIDEO_DETAIL_LEVELS ? m->video.cutscene_detail + 1 : 0) << 5);   /* GODMODE and FREEZE AI: this session only; bits 5-7 CUTSCENE DETAIL + 1 (2026-10-28, no version step; 0 = never stored) */
 }
 
@@ -295,7 +295,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         const uint8_t d = size > SETTINGS_SIZE_V39 ? data[SETTINGS_SIZE_V39] : 0, e = size >= 324 ? data[SETTINGS_SIZE_V39 + 1] : 0;
         m->video.debug_ship_cards = d & 1; m->video.debug_all_cards = (d >> 1) & 1; m->video.debug_upfails = (d >> 2) & 1;
         m->video.debug_ladder = (d >> 3) & 3;
-        m->video.debug_bits = (((unsigned)(d >> 5) & 7u) | (unsigned)(e & 31) << 3) & ~(MENU_DBG_GOD | MENU_DBG_FREEZE | MENU_DBG_VIS_OFF);
+        m->video.debug_bits = (((unsigned)(d >> 5) & 7u) | (unsigned)(e & 31) << 3) & ~(MENU_DBG_GOD | MENU_DBG_FREEZE | MENU_DBG_VIS_OFF | MENU_DBG_LIFT_OFF);
     }
     {   /* RUMBLE STRENGTH (2026-10-25, no version step): byte 321 bits 5-7 hold index + 1; a save without them (0, or a shorter blob) is the default 75 % (her ruling 2026-10-29, was 100 %);
          * a stored value is the player's and is kept, a stored 100 % too: no version step, an untouched old default cannot be told from a chosen 100 % */

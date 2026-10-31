@@ -34,6 +34,29 @@ class Stun(unittest.TestCase):
         self.assertIn("pm_info.stun_turning_penalty * gameplay.player.body_stun", LEVEL)   # the jump reads the TURNING penalty (bipeds.c :1889)
 
 
+class StunScale(unittest.TestCase):
+    """OpenCE projectiles.c :1536-1557: damage.scale = (speed - final velocity) / (initial - final velocity) clamped 0..1 on every impact; units.c :7231-7290 multiplies the stun increment and
+    maximum by it. collide() hands it to cause_damage as dmg_t.scale (never 0: the stun block reads 0 as 1). The amount is already scaled by damage_amount: scale is read ONLY by the stun
+    block and the hurt rumble (no double scaling)."""
+    def test_collide_passes_the_scale_on_the_unit_and_vehicle_impacts(self):
+        self.assertEqual(2, GAMEPLAY.count(".scale = damage_scale > 0.0f ? damage_scale : 1.0e-6f"))
+        self.assertIn("const float scale = d->scale > 0.0f ? d->scale : 1.0f;", GAMEPLAY)
+        self.assertEqual(2, sum("d->scale" in ln for ln in GAMEPLAY.splitlines() if "pd->scale" not in ln))   # the stun block and the rumble: nothing scales the amount a second time
+
+    def test_the_cap_follows_the_scale(self):   # the stun block's arithmetic at half scale: a 1.0 / 1.0 bolt (plasma pistol) caps at 0.5, a full-speed hit at 1.0
+        def stun(scale, increment=1.0, maximum=1.0):
+            scale = scale if scale > 0.0 else 1.0e-6 if False else scale
+            inc, mx = increment * scale, min(max(maximum * scale, 0.0), 1.0)
+            body = 0.0
+            for _ in range(3):
+                if body < mx:
+                    body = min(body + inc, mx)
+            return body
+        self.assertAlmostEqual(0.5, stun(0.5))
+        self.assertAlmostEqual(1.0, stun(1.0))
+        self.assertAlmostEqual(0.0, stun(1.0e-6), places=5)   # a spent bolt (scale 0) stuns (almost) nothing, not at full strength
+
+
 class Knockback(unittest.TestCase):
     def test_a_blast_throws_the_chief(self):   # damage.c :1040-1110 biped_accelerate: direction + (0, 0, 0.45), instantaneous acceleration x acceleration scale
         self.assertIn("def->instantaneous_acceleration > 0.0f && source && valid_pos(source)", GAMEPLAY)

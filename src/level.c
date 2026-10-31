@@ -673,6 +673,7 @@ static int space_threshold = -1, space_basis = -1;
 static uint8_t sky_mesh_ready[2];   /* sky model geometry per scenario sky (load_sky_mesh) */
 static pvr_poly_hdr_t space_stars_header, space_galaxy_header;
 static uint32_t space_engine_shader = UINT32_MAX;
+static uint32_t lift_beam_shader = UINT32_MAX;   /* the BSP material of a50's grav lift energy column (grav lift energy shader), resolved at load through the tag names; DEBUG TOOLS HIDE GRAV LIFT skips it */
 static pvr_poly_hdr_t space_engine_header;
 static int space_engine_ready;
 static pvr_poly_hdr_t glass_header;
@@ -2632,6 +2633,11 @@ static int load_assets(const char *name) {
     prof_upload_fails = upload_fail_logged = 0;   /* UPFAIL counts this load */
     fit_levels = fit_saved = 0;
     trim_scene_textures();
+    lift_beam_shader = UINT32_MAX;
+    for (uint32_t i = 0; i < counts[0]; i++) {   /* DEBUG TOOLS HIDE GRAV LIFT: the purple energy column's material (a50, d20) */
+        const char *shader = asset_tag_name(materials[i].shader);
+        if (shader && !strcmp(shader, "levels\\a50\\shaders\\grav lift energy")) { lift_beam_shader = materials[i].shader; break; }
+    }
     space_engine_shader = UINT32_MAX;
     space_engine_ready = 0;
     if (!strcmp(name, "a10_space")) {
@@ -2832,6 +2838,11 @@ static int load_assets_firefight(const char *name) {
     prof_upload_fails = upload_fail_logged = 0;
     fit_levels = fit_saved = 0;
     trim_scene_textures();
+    lift_beam_shader = UINT32_MAX;
+    for (uint32_t i = 0; i < counts[0]; i++) {   /* DEBUG TOOLS HIDE GRAV LIFT: the purple energy column's material (a50, d20) */
+        const char *shader = asset_tag_name(materials[i].shader);
+        if (shader && !strcmp(shader, "levels\\a50\\shaders\\grav lift energy")) { lift_beam_shader = materials[i].shader; break; }
+    }
     space_engine_shader = UINT32_MAX;
     space_engine_ready = 0;
     loading_textures = 1;
@@ -16306,7 +16317,7 @@ static int lift_model_find(void) {   /* the model index of the lift scenery, -1 
     return cached;
 }
 static void draw_lift_halos(void) {
-    if (CPERF_OFF(CP_LIGHTS)) return;   /* CINEMA PERF */
+    if (CPERF_OFF(CP_LIGHTS) || (dbg_bits & MENU_DBG_LIFT_OFF)) return;   /* CINEMA PERF; DEBUG TOOLS HIDE GRAV LIFT */
     const int lm = lift_model_find();
     if (lm < 0 || !(walk_mode || cinema_mode) || verts_left <= 24 + 54 * LIFT_HALOS) return;
     static const float rgb[3] = { 0.55f, 0.78f, 1.0f };
@@ -19808,6 +19819,7 @@ static void build_chunk_order(void) {
         }
         if (!wanted && !leak)
             continue;
+        if ((dbg_bits & MENU_DBG_LIFT_OFF) && materials[c->material].shader == lift_beam_shader) continue;   /* DEBUG TOOLS HIDE GRAV LIFT: the energy column is not drawn (OpenCE has no carry test to skip) */
         if (chunk_vis_cell && !leak && !chunkvis_drawn(chunk_vis_cell, i)) { prof_vis_culled++; continue; }   /* baked: no sampled eye of this cell sees it past the terrain */
         if (chunk_cone && bsp_wound && chunk_cone[i][3] >= 0.0f) {   /* every triangle faces away from the eye: (e - p) . n <= 0 for all */
             const float *k = chunk_cone[i];
