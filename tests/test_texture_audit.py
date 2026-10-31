@@ -38,7 +38,7 @@ class Audit(unittest.TestCase):
         self.assertTrue(np.array_equal(dec[..., :3] >> 3, src[..., :3] >> 3) or (np.abs(dec[..., :3].astype(int) - src[..., :3]) <= 8).all())
 
     def test_mip_bytes_match_the_known_blobs(self):
-        self.assertEqual(ta.mip_bytes(128, 0, 8, 2.0), 43690)   # the raw 565 figure of PALETTE_TEXTURES.md
+        self.assertEqual(ta.mip_bytes(128, 0, 8, 2.0), 43690)   # the raw 565 figure of docs/archive/graphics/PALETTE_TEXTURES.md
         self.assertEqual(ta.mip_bytes(256, 0, 9, 1.0) + 1024, 88405)   # PAL8 256 px with the 1 KB palette
 
     def test_read_only_refuses_assets_build(self):

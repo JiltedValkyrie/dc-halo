@@ -1,4 +1,4 @@
-"""Audio quality (2026-10-22, docs/AUDIO.md "Audio quality"): tools/audio/convert_audio.py encodes dialogue at 22050 Hz and the cutscene pak at 44100 Hz mono (a L+R downmix);
+"""Audio quality (2026-10-22, docs/archive/audio/AUDIO.md "Audio quality"): tools/audio/convert_audio.py encodes dialogue at 22050 Hz and the cutscene pak at 44100 Hz mono (a L+R downmix);
 the unit vocals keep 11025 Hz. convert_one is run here with ffmpeg and the encoder replaced, so only the command lines and the sample count are checked.
 Run: python -m unittest tests.test_audio_quality"""
 import struct

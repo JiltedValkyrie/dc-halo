@@ -1,5 +1,5 @@
 /* In-game HUD: OpenCE HUD tags (hud_layout.c) drawn as PVR quads from the bitmaps.pak HUD sheets.
- * Behaviour source and every departure: docs/HUD.md. */
+ * Behaviour source and every departure: docs/archive/feature/HUD.md. */
 #ifndef HALO_HUD_GAME_H
 #define HALO_HUD_GAME_H
 

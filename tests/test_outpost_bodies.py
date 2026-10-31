@@ -221,7 +221,7 @@ class Wiring(unittest.TestCase):
 
 
 class Bones(unittest.TestCase):
-    """O2b's bone table (docs/plans/OUTPOST.md 3.8): Halo 2's 33 body and hand bones -> the cyborg's 19 nodes, name by name."""
+    """O2b's bone table (docs/archive/outpost/OUTPOST.md 3.8): Halo 2's 33 body and hand bones -> the cyborg's 19 nodes, name by name."""
 
     def test_table(self):
         import outpost_bodies as ob
@@ -263,7 +263,7 @@ class Bones(unittest.TestCase):
 
 
 class Grunt(unittest.TestCase):
-    """The grunt row (a refused callsign's player body; Halo: DCE DEPARTURE, docs/plans/OUTPOST.md "GRUNT"): the grunt's super low (far) mesh only, on the cyborg's rig, soles at
+    """The grunt row (a refused callsign's player body; Halo: DCE DEPARTURE, docs/archive/outpost/OUTPOST.md "GRUNT"): the grunt's super low (far) mesh only, on the cyborg's rig, soles at
     z = 0, the one fixed neon pink, drawn at its real size by a placement scale the tool measures and the header carries."""
 
     def test_header_and_tool_agree(self):
@@ -361,7 +361,7 @@ class Grunt(unittest.TestCase):
 
 
 class Budget(unittest.TestCase):
-    """docs/plans/OUTPOST.md 3.8: each body at its approved triangle count, the worst squad of four (four female marines) 3,384."""
+    """docs/archive/outpost/OUTPOST.md 3.8: each body at its approved triangle count, the worst squad of four (four female marines) 3,384."""
 
     def test_counts(self):
         import re

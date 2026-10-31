@@ -1,6 +1,6 @@
 #ifndef OUTPOST_CHAT_H
 #define OUTPOST_CHAT_H
-/* OUTPOST's bio chat: the TALK page's engine and the shared lines' picker (Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight, no bots and no chat; docs/plans/OUTPOST.md 3.5).
+/* OUTPOST's bio chat: the TALK page's engine and the shared lines' picker (Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight, no bots and no chat; docs/archive/outpost/OUTPOST.md 3.5).
  * Rules and intents, no LLM, no network. Portable C (no KOS), host tested by tests/outpost_chat_test.c; the lines are the text files under tools/assets/outpost_lines/ packed by
  * tools/assets/outpost_lines.py into outpost_lines.bin, which the caller loads (the disc) and hands to oct_img_open: nothing here is resident but the picker's small state.
  *

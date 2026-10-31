@@ -1,4 +1,4 @@
-/* FIELD OPS hardware probe (docs/plans/VMU_MINIGAME.md section 7, P0): a TEST image for the user's own Dreamcast and two VMUs, not a release
+/* FIELD OPS hardware probe (docs/archive/feature/VMU_MINIGAME.md section 7, P0): a TEST image for the user's own Dreamcast and two VMUs, not a release
  * and never numbered. Halo: DCE DEPARTURE, port-only probe, not OpenCE (OpenCE has no VMU training).
  * Controls (controller in port A): A writes FIELDCHR (data file, copyable), X writes FIELDOPS (game-flagged, 0xCC), START lists every VMU's files,
  * B reads FIELDCHR from every VMU and checks its CRC. The text is on the TV (KOS framebuffer console). Build: tools/fieldops_probe/build_fieldops_probe.sh */

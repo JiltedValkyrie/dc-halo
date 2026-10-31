@@ -1,4 +1,4 @@
-/* src/outpost_import_icon.h (Halo: DCE DEPARTURE, docs/plans/OUTPOST_SHARE_CODE.md section 5): a counting sink sees exactly 11 rects per icon, the 16 x 16 size at scale 1, the colours and the alpha,
+/* src/outpost_import_icon.h (Halo: DCE DEPARTURE, docs/archive/outpost/OUTPOST_SHARE_CODE.md section 5): a counting sink sees exactly 11 rects per icon, the 16 x 16 size at scale 1, the colours and the alpha,
  * and the 9 shape rects rasterise to the plan's 10 x 10 ASCII art (this program prints the raster as "ROW <cells>" lines, tests/test_outpost_share.py compares them with the plan's block). */
 #include <stdio.h>
 #include <string.h>

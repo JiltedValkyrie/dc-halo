@@ -1,4 +1,4 @@
-"""Vehicle textures (docs/VEHICLES.md "Textures"): the --vehicle-lod path of convert_bitmaps.py.
+"""Vehicle textures (docs/archive/feature/VEHICLES.md "Textures"): the --vehicle-lod path of convert_bitmaps.py.
 
 Synthetic tests need nothing built.  The a30 tests read the built assets_build/a30/bitmaps.pak and bitmaps.json (skipped when absent; rebuild
 with `python tools/assets/build_map.py --map a30 --only bitmaps,vehicles`).  The a10 regeneration test runs only with

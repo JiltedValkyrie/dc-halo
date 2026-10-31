@@ -6,7 +6,7 @@
 #include <string.h>
 
 #include <sh4zam/shz_sh4zam.h>
-#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
+#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 #define FILE_MAX_BYTES (8u * 1024u * 1024u)
 #define Z_UNIT (1.0f / 64.0f)

@@ -1,5 +1,5 @@
 {
- "_comment": "OUTPOST random recruits (docs/plans/OUTPOST.md section 8.2). Original names, no canon person, none of the 20 roster callsigns. A recruit's body is chosen by seed = zlib.crc32(callsign.encode('ascii')) (uppercase ASCII), AFTER the name is chosen: head = (seed >> 16) % heads, colour = palette[(seed >> 8) % len(palette)] without the three main-companion colours. gender M/F picks the voice class (docs/plans/OUTPOST.md section 2.3), kind SP = Spartan class body, MAR = marine class body.",
+ "_comment": "OUTPOST random recruits (docs/archive/outpost/OUTPOST.md section 8.2). Original names, no canon person, none of the 20 roster callsigns. A recruit's body is chosen by seed = zlib.crc32(callsign.encode('ascii')) (uppercase ASCII), AFTER the name is chosen: head = (seed >> 16) % heads, colour = palette[(seed >> 8) % len(palette)] without the three main-companion colours. gender M/F picks the voice class (docs/archive/outpost/OUTPOST.md section 2.3), kind SP = Spartan class body, MAR = marine class body.",
  "version": 1,
  "seed": "zlib.crc32(callsign upper ascii)",
  "gender_roll": "the pick seed (crc32 of the contract id + the save seed byte) % 10 == 0 -> F (10 percent), else M (90 percent); then a name from that gender list with the same seed",

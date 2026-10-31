@@ -50,7 +50,7 @@ int outpost_load(void) { ops_default(&outpost); return -1; }
 int outpost_store(void) { return -1; }
 #endif
 
-/* FIELD OPS (VMU, docs/plans/VMU_MINIGAME.md section 3): the FIELDCHR data file of every memory card (8 at most), each read as a vmu_pkg holding one 16 byte record.
+/* FIELD OPS (VMU, docs/archive/feature/VMU_MINIGAME.md section 3): the FIELDCHR data file of every memory card (8 at most), each read as a vmu_pkg holding one 16 byte record.
  * A card without a readable record counts as ok 0 and changes nothing. The rules (identity, replay, caps, pay) are outpost_train.h's ot_check. */
 #define OT_CARDS_MAX 8
 #define OT_TRAIN_FILE "FIELDCHR"

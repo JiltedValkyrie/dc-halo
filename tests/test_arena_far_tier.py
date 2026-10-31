@@ -1,4 +1,4 @@
-"""OUTPOST / FIREFIGHT arena tier (docs/PROP_REDUCTIONS.md "Arena far tier"): organic props only, models_a.pak, never the campaign's models.pak.
+"""OUTPOST / FIREFIGHT arena tier (docs/archive/graphics/PROP_REDUCTIONS.md "Arena far tier"): organic props only, models_a.pak, never the campaign's models.pak.
 Tested on the converter's constants and text and on level.c's wiring; the numbers come from a conversion (convert_models.py --map X)."""
 import sys
 import unittest

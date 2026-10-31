@@ -1,6 +1,6 @@
-"""SH4DER-CORE (third_party/sh4der-core/, docs/plans/SH4DER_CORE.md): one effect library on SH4DOW-DC. The shared parts (the feather is
-SH4DOW-DC's), the blade effect (the energy sword: tools/sh4der_storyboard.py sh4der_ref, docs/plans/SH4DER_DC.md), the holo effect (Cortana's chest
-core: tools/sh4der_cortana_storyboard.py, docs/plans/SH4DER_CORTANA.md), the README, the converter's material groups and the game as the client."""
+"""SH4DER-CORE (third_party/sh4der-core/, docs/archive/graphics/SH4DER_CORE.md): one effect library on SH4DOW-DC. The shared parts (the feather is
+SH4DOW-DC's), the blade effect (the energy sword: tools/sh4der_storyboard.py sh4der_ref, docs/archive/graphics/SH4DER_DC.md), the holo effect (Cortana's chest
+core: tools/sh4der_cortana_storyboard.py, docs/archive/graphics/SH4DER_CORTANA.md), the README, the converter's material groups and the game as the client."""
 import hashlib
 import importlib.util
 import os
@@ -354,7 +354,7 @@ int main(void) {
 
 
 class ClientTests(unittest.TestCase):
-    """The game as the library's client (docs/plans/SH4DER_DC.md (e)): the build, the material group, the draw, the sword's light."""
+    """The game as the library's client (docs/archive/graphics/SH4DER_DC.md (e)): the build, the material group, the draw, the sword's light."""
 
     @classmethod
     def setUpClass(cls):
@@ -414,7 +414,7 @@ class ClientTests(unittest.TestCase):
         self.assertIn("view_to_world(dyn_obj.l[dyn_obj_shadow].pos, f->light);", self.level)
 
     def test_bloom_and_ramp_hooks(self):
-        """docs/plans/SH4DER_BLOOM.md lane A: the blade on the CE-matched ramp, MAX WHITE on the white-hot params and the white ramp (never a flat
+        """docs/archive/graphics/SH4DER_BLOOM.md lane A: the blade on the CE-matched ramp, MAX WHITE on the white-hot params and the white ramp (never a flat
         fill), the bloom once per model draw through the part's own matrix and clip_emit, its object in the Makefile."""
         self.assertIn('#include "sh4der_bloom.h"', self.level)
         self.assertIn("OBJS    += build/sh4der_core.o build/sh4der_blade.o build/sh4der_holo.o build/sh4der_bloom.o", self.make)
@@ -495,7 +495,7 @@ int main(void) {
 
 
 class BloomTests(unittest.TestCase):
-    """The bloom effect (the energy sword's halo, docs/plans/SH4DER_BLOOM.md): its C test on both paths, the storyboard's reference maths."""
+    """The bloom effect (the energy sword's halo, docs/archive/graphics/SH4DER_BLOOM.md): its C test on both paths, the storyboard's reference maths."""
 
     def test_bloom_test(self):
         self.assertIn("bloom_test: ok", build_and_run(["test/bloom_test.c", *SRC]))

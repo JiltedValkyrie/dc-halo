@@ -8,7 +8,7 @@
 #include "collision.h"
 #include "sfx.h"
 #include "spatial.h"
-#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
+#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 /* footsteps.bin ('DCFS', tools/assets/export_footsteps.py): 112 byte header, feet (u16 snd[6][32]), bipeds, sounds. */
 #define HEADER_BYTES 112u

@@ -1,4 +1,4 @@
-"""The "Collision + physics" phase split by caller (src/phys_split.h, the PHYSDIAG serial line, docs/PROFILING.md) and the one-shot material answer world_trace_n
+"""The "Collision + physics" phase split by caller (src/phys_split.h, the PHYSDIAG serial line, docs/archive/build/PROFILING.md) and the one-shot material answer world_trace_n
 keeps for world_trace_m (level.c trace_nm: OpenCE collision_test_vector returns the plane and the material from one test). tests/phys_split_test.c does the
 C part with the host gcc; the rest checks the wiring in level.c."""
 import os
@@ -63,13 +63,13 @@ class Wiring(unittest.TestCase):
         self.assertIn("physdiag_frame(since_start == 1);", body(self.level, "static int camdiag_frame(uint64_t frame_us) {"))
 
     def test_docs_name_the_real_function_and_count(self):
-        """Review fix (2026-10-29): the header names the function that prints the line, and PROFILING.md says what n counts (the resume into a caller after a
+        """Review fix (2026-10-29): the header names the function that prints the line, and docs/archive/build/PROFILING.md says what n counts (the resume into a caller after a
         nested part is an entry too; tests/phys_split_test.c pins walk == 2 for one walk step with one trace inside)."""
         header = text("src/phys_split.h")
         self.assertNotIn("physdiag_print", header)
         self.assertIn("level.c physdiag_frame", header)
         self.assertIn("the return into a caller after a nested part included", header)
-        profiling = text("docs/PROFILING.md")
+        profiling = text("docs/archive/build/PROFILING.md")
         self.assertIn("the return into a caller after a nested part is an entry too", profiling)
         self.assertIn("counts 3 walk and 2 trace entries", profiling)
 

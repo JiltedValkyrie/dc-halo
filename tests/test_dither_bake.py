@@ -1,4 +1,4 @@
-"""DITHER BAKE + WINDSHIELD SHEEN (convert_bitmaps.py; docs/plans/PALETTE_TEXTURES.md, FEATURE_GAPS F65 / F67). Her condition: the dither must not affect transparency culling, so ALPHA IS NEVER TOUCHED.
+"""DITHER BAKE + WINDSHIELD SHEEN (convert_bitmaps.py; docs/archive/graphics/PALETTE_TEXTURES.md, FEATURE_GAPS F65 / F67). Her condition: the dither must not affect transparency culling, so ALPHA IS NEVER TOUCHED.
 
 Synthetic checks, no retail data: only opaque RGB565 smooth textures take part, the blob size equals today's, the chosen candidate is never worse than today's, the choice is deterministic, a texture
 with any alpha, a rectangle or a detail texture is left to the old path; the windshield bake keeps the mask's alpha SHAPE (alpha <= the mask's, zero where the mask is zero) and fills the colour."""

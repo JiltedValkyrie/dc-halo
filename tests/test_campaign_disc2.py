@@ -3,7 +3,7 @@ through the generic compiler.
 
 The data tests need `assets_build/<map>`; they skip (never pass) without it. Nothing here writes a file: every compile is an in-memory dry run.
 The skip tables are the EXPECTED sets of the packages: a new skipped op, or one that stops being skipped, is a decision and edits them.
-c10, c20 and d40 (1196, 847, 947 spawn rows) compile since the spawn tables are sized at load (CAMPAIGN_MAX_SPAWNS 1216, docs/CAMPAIGN_RUNTIME.md): every map is a compiled campaign.
+c10, c20 and d40 (1196, 847, 947 spawn rows) compile since the spawn tables are sized at load (CAMPAIGN_MAX_SPAWNS 1216, docs/archive/campaign/CAMPAIGN_RUNTIME.md): every map is a compiled campaign.
 """
 import json
 import os
@@ -394,7 +394,7 @@ class RealC20Tests(_MapCase, unittest.TestCase):
     DIFFICULTY_PREDS = 5   # diff_control: game_difficulty_get_real is read as the real setting (easy is easy)
     NAME, MAP_INDEX = "c20", 6
     # c20 has 357 machines: a save with every one changed AND every track asleep AND every spawn placed does not fit 14,208 B even with no unit (save_pack refuses it, the save
-    # is not written, as b40's absolute worst); 250 changed devices fit with 56 units kept. An open risk for a very late c20 save (docs/CAMPAIGN_RUNTIME.md).
+    # is not written, as b40's absolute worst); 250 changed devices fit with 56 units kept. An open risk for a very late c20 save (docs/archive/campaign/CAMPAIGN_RUNTIME.md).
     SAVE_DEVICES = 250
     TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 150, 29, 120, 854, 47, 3, 0, 0   # 2026-10-30: the dialogue stream is built, no line is silent (28 before; 29 before the two baked scenes)
     SPAWN_ACTOR, NONSWARM, DIV = 49, 4, 0
@@ -538,7 +538,7 @@ if __name__ == "__main__":
 @needs("d40")
 class D40Warthog(unittest.TestCase):
     """d40's escape: the Warthog is simulated (VEHICLES, SIMULATED_VEHICLES ("warthog",)), its 8 placements are in vehicles.bin and the 14 vehicle_test_seat_list tests of the
-    scripts compile (units.c:1686 unit_scripting_vehicle_test_seat_list); every other vehicle class is skipped and logged (docs/CAMPAIGN_RUNTIME.md "d40 Warthog")."""
+    scripts compile (units.c:1686 unit_scripting_vehicle_test_seat_list); every other vehicle class is skipped and logged (docs/archive/campaign/CAMPAIGN_RUNTIME.md "d40 Warthog")."""
     def test_module_and_build(self):
         m = campaign_maps.load("d40")
         self.assertEqual(("warthog", "banshee", "c gun turret"), m.SIMULATED_VEHICLES)   # the Banshees and gun turrets since 2026-10-29

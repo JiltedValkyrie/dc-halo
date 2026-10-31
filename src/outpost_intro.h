@@ -1,4 +1,4 @@
-/* The OUTPOST opening (Halo: DCE DEPARTURE, not OpenCE: OpenCE has no OUTPOST layer and no story after the campaign; docs/plans/OUTPOST.md, the story bible and its canon check in
+/* The OUTPOST opening (Halo: DCE DEPARTURE, not OpenCE: OpenCE has no OUTPOST layer and no story after the campaign; docs/archive/outpost/OUTPOST.md, the story bible and its canon check in
  * <patches>/83_story_opening_draft.md). It plays right after the player creates their Spartan: scrolling text in the credits' own layout (the menu style column, the same fonts and
  * the same fade at the top and bottom, src/credits_draw.h constants) over a backdrop of flat quads, with her A ROOM WITH A DOOR as the music since 2026-10-27 (the DISCOGRAPHY's
  * /cd/dce_outpost_opening.dcm, no second copy; the Halo 2 theme, /cd/gallery_h2theme.dcm, where that file is missing). No disc file of its own; the story pictures (OPEN-1 .. OPEN-8, the reports' Cnn, END-1 .. END-8) come from
@@ -19,7 +19,7 @@ typedef struct { uint8_t kind; const char *text; } oi_line_t;
 extern const oi_line_t outpost_intro_lines[];
 extern const unsigned outpost_intro_line_count;
 
-/* A document the scroll shows: the opening, and the diaries and mission reports OUTPOST adds (docs/plans/OUTPOST.md; one per mission, unlocked by clearing it). The same layout draws them all;
+/* A document the scroll shows: the opening, and the diaries and mission reports OUTPOST adds (docs/archive/outpost/OUTPOST.md; one per mission, unlocked by clearing it). The same layout draws them all;
  * the opening runs on its own timeline (below), the others in outpost_reader.h's free reader. unlock_bit: the bit of the 27 bit chain mask (contract n = bit n - 1) that opens it, OI_ALWAYS none. */
 #define OI_ALWAYS 0xFFu
 typedef struct oi_doc { const char *title; const oi_line_t *lines; unsigned count; uint8_t unlock_bit; } oi_doc_t;   /* tagged so level.h can name it without this header */

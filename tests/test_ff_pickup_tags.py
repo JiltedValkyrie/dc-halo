@@ -1,4 +1,4 @@
-"""FIREFIGHT's readable pickups (Halo: DCE DEPARTURE; src/ff_pickup_tags.h, level.c firefight_pickup_tags_draw, the pause overlay's ITEMS tab, fx.c fx_set_spark_scale; docs/plans/FIREFIGHT.md "Readable pickups").
+"""FIREFIGHT's readable pickups (Halo: DCE DEPARTURE; src/ff_pickup_tags.h, level.c firefight_pickup_tags_draw, the pause overlay's ITEMS tab, fx.c fx_set_spark_scale; docs/archive/firefight/FIREFIGHT.md "Readable pickups").
 The icons, names, choice and legend are host tested in C (tests/ff_pickup_tags_test.c); level.c cannot be built on the host, so its glue is pinned as source text.
 Run: python -m unittest tests.test_ff_pickup_tags"""
 import re

@@ -1,4 +1,4 @@
-"""Covenant storage crate (scenery\\c_storage\\c_storage): a sealed cut of Halo's own mesh, fins whole (2026-10-29, her approval; docs/PROP_REDUCTIONS.md "Covenant storage crate").
+"""Covenant storage crate (scenery\\c_storage\\c_storage): a sealed cut of Halo's own mesh, fins whole (2026-10-29, her approval; docs/archive/graphics/PROP_REDUCTIONS.md "Covenant storage crate").
 
 Data pins on import/3d/<map>/scenery/c_storage/c_storage.obj (a50 b30 b40 c10 c40 d20): one object G0_P0 with one material, at most 112 triangles, no degenerate
 triangle in 3D or in UV, watertight (no open edge: the fins are welded to the body), every UV inside the box Halo's own mesh uses, the bounding box Halo's

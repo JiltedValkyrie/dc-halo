@@ -1,6 +1,6 @@
 /* Music files streamed from the CD (title music, the DREAMCAST MAGIC tracks, the credits): the file format, a read-ahead ring in main RAM and the margin
  * accounting. Portable (stdio only, no KOS): src/audio.c feeds the AICA stream from it, tests/musicstream_test.c tests it on the host.
- * docs/AUDIO.md "Music streaming for the model viewer (2026-10-22)".
+ * docs/archive/audio/AUDIO.md "Music streaming for the model viewer (2026-10-22)".
  *
  * DCM1 = 'DCM1' | rate | loop byte | payload bytes, then stereo signed 16-bit little endian PCM (16 byte header, what the title music and the credits were).
  * DCM2 = 'DCM2' | rate | loop byte | payload bytes | data offset (a multiple of 2048, 2048 for every file the tools write), the payload starts on a disc

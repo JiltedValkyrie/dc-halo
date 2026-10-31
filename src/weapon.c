@@ -7,7 +7,7 @@
 #include "collision.h"
 #include "weapon.h"
 #include "fp_weapon.h"   /* FP_STATE_* for weapon_fp_sound_slot */
-#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
+#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 _Static_assert(sizeof(wpn_def_t) == 208, "weapons.bin weapon record");
 _Static_assert(sizeof(wpn_trigger_def_t) == 192, "weapons.bin trigger record");

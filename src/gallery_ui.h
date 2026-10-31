@@ -33,7 +33,7 @@ enum {
 enum { GUI_TAB_PLAY, GUI_TAB_VIEW, GUI_TAB_LIGHT, GUI_TAB_HALO, GUI_TAB_HALO_XYZ, GUI_TAB_INNER, GUI_TAB_HEAD, GUI_TAB_HEAD_XYZ, GUI_TAB_HIPS, GUI_TAB_HIPS_XYZ,
        GUI_TAB_HAND, GUI_TAB_HAND_XYZ, GUI_TAB_SHADE, GUI_TAB_BONE1, GUI_TAB_BONE2, GUI_TAB_BONE3, GUI_TAB_FACE, GUI_TAB_SWORD, GUI_TAB_TIP, GUI_TAB_TINT, GUI_TAB_ROT, GUI_TAB_TPOS, GUI_TAB_OSC, GUI_TAB_BRIDGE, GUI_TAB_PULSE, GUI_TAB_HOLO, GUI_TAB_READ, GUI_TAB_LAMPS, GUI_TAB_CARHD, GUI_TAB_CARHD2, GUI_TAB_CARHD3, GUI_TAB_CARTL, GUI_TAB_CARTL2, GUI_TAB_CARTL3, GUI_TAB_JETS,
        GUI_TAB_JG_GLOW, GUI_TAB_JG_SHAPE, GUI_TAB_JG_LOOK,   /* the JET GLOW knobs in three tabs (each 4 to 5 sliders) */
-       GUI_TAB_CH_LIGHT, GUI_TAB_CH_L0, GUI_TAB_CH_ARM, GUI_TAB_CH_FX,   /* the CHIEF tuning room (docs/plans/CHIEF_TUNING_ROOM.md): the Chief's light, light 0's colour, armour and visor, reflection and wear */
+       GUI_TAB_CH_LIGHT, GUI_TAB_CH_L0, GUI_TAB_CH_ARM, GUI_TAB_CH_FX,   /* the CHIEF tuning room (docs/archive/graphics/CHIEF_TUNING_ROOM.md): the Chief's light, light 0's colour, armour and visor, reflection and wear */
        GUI_TAB_CHIP, GUI_TAB_CHIP_XYZ, GUI_TAB_MODEL,
        GUI_TAB_MORE, GUI_TABS };
 static const char *const gallery_ui_tab_names[GUI_TABS] = { "PLAY", "VIEW", "LIGHT", "HALO", "XYZ", "INNER", "HEAD", "HXYZ", "HIPS", "PXYZ", "HAND", "HAXYZ",
@@ -56,7 +56,7 @@ static inline int gallery_lights_step(int mode, int dir) { return (mode + (dir <
 /* ---- GLOW (her ask 2026-10-26: "MAX BRIGHT WHITE, make it glow", to see the SH4DER effects clearly): LIGHT > GLOW, a viewer-only TEST toggle, never saved, NORMAL on
  * every visit. NORMAL is what the game draws. MAX WHITE: the energy sword's blades (SH4DER-CORE, level.c sh4der_part_vertices) white-hot with their structure kept:
  * the same tubes, blocker and pulse on the white-hot params (sh4der_blade_params_white: base lifted, the blocker's knot the brightest) and the white ramp, plus
- * the big bloom (sh4der_bloom_params_max: a huge tip disc; docs/plans/SH4DER_BLOOM.md), never a flat silhouette; the sword's point light on the holder white (1, 1, 1),
+ * the big bloom (sh4der_bloom_params_max: a huge tip disc; docs/archive/graphics/SH4DER_BLOOM.md), never a flat silhouette; the sword's point light on the holder white (1, 1, 1),
  * steady (no pulse), radius GALLERY_GLOW_SWORD_RADIUS (twice the light tag's 0.875 wu) at the game's gain; Cortana (CORTANA2) body level GALLERY_GLOW_CORTANA_BODY
  * (the game: 0.56 to 0.62 with her breath) and core GALLERY_GLOW_CORTANA_CORE (the game: 0.24 to 0.40), so her chest saturates at 1.0 and the texture (trim, flesh)
  * still shapes the rest. Departure for testing only: DREAMCAST MAGIC is not OpenCE, and nothing of it reaches a game (level.c resets it on entry and on exit). */
@@ -124,11 +124,11 @@ enum { GH_BRIGHT, GH_SIZE, GH_FEATHER, GH_DEPTH, GH_HUE, GH_X, GH_Y, GH_Z, GH_TO
        GH_VH_ON, GH_VH_MODE, GH_VH_SIZE, GH_VH_LV, GH_VH_ALPHA, GH_VH_FEATHER, GH_VH_R, GH_VH_G, GH_VH_B, GH_VH_NEAR, GH_VH_FAR, GH_VH_RIM, GH_VH_SPOT, GH_VH_SPOT_LV,
        GH_VT_ON, GH_VT_SIZE, GH_VT_LV, GH_VT_ALPHA, GH_VT_FEATHER, GH_VT_R, GH_VT_G, GH_VT_B, GH_VT_NEAR, GH_VT_FAR, GH_VT_RIM,
        GH_PJ_SOFT, GH_PJ_ALPHA, GH_PJ_VOL,   /* JETS (her ask 2026-10-30, the Pelican jets): the facing fade strength and the colour scale of the additive parts that fade when parallel (level.c facing_fade_vertices) */   /* LAMPS: x the game's lens flares, vehicle light halos, placement halos (level.c lamp_knob) */   /* HOLO: the holo displays' passes (level.c holo_knob) */
-       /* JET GLOW (docs/plans/JET_GLOW.md; src/jet_glow.h, the order jet_glow_from_knobs reads): the procedural plume (the new look; VOLUMES above is the old one) */
+       /* JET GLOW (docs/archive/graphics/JET_GLOW.md; src/jet_glow.h, the order jet_glow_from_knobs reads): the procedural plume (the new look; VOLUMES above is the old one) */
        GH_JG_ON, GH_JG_OPAC, GH_JG_CORE, GH_JG_SIZE, GH_JG_LEN,   /* JG GLOW tab */
        GH_JG_SOFTNESS, GH_JG_TR, GH_JG_TG, GH_JG_TB,   /* JG SHAPE tab */
        GH_JG_KEYG, GH_JG_KEYGAMMA, GH_JG_STREAK, GH_JG_SPEED,   /* JG LOOK tab (the 13 knobs: GH_JG_ON + JET_GLOW_KNOBS is the next slot) */
-       /* CHIEF tuning room (CHIEF_TUNING_ROOM.md; level.c chief_knob): the Chief's object light and colour, read in the game while the tuners are live (DEBUG INFO) and in the viewer. The defaults are today's values. */
+       /* CHIEF tuning room (docs/archive/graphics/CHIEF_TUNING_ROOM.md; level.c chief_knob): the Chief's object light and colour, read in the game while the tuners are live (DEBUG INFO) and in the viewer. The defaults are today's values. */
        GH_CH_ROOM, GH_CH_GAIN, GH_CH_AMB, GH_CH_L1,   /* CHLIT tab: a room's light sample (viewer only), OBJ LIGHT GAIN, ambient x, light 1 x */
        GH_CH_L0R, GH_CH_L0G, GH_CH_L0B,   /* CHL0 tab: light 0's colour x */
        GH_CH_TR, GH_CH_TG, GH_CH_TB, GH_CH_VISOR,   /* CHARM tab: the armour parts' vertex colour x, the visor's x */
@@ -290,7 +290,7 @@ static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
     { "SOFT", 1.0f, 0.1f, 0.0f, 3.0f, GS_NUMBER },
     { "ALPHA", 1.0f, 0.05f, 0.0f, 3.0f, GS_NUMBER },
     { "VOLUMES", 0.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },   /* FADE MODE: 0 JETS ONLY (the Pelican / fighterbomber jets), 1 ALL VOLUMES (+ the light cones, teleport rings, beams, holo volumes, spotlights); her "show me first" 2026-10-30 */
-    /* JET GLOW (her go 2026-10-30; the look is parity's signed-off Xbox reading, docs/plans/JET_GLOW.md): the defaults are jet_glow_defaults (src/jet_glow.c). Written in the order jet_glow_from_knobs reads. */
+    /* JET GLOW (her go 2026-10-30; the look is parity's signed-off Xbox reading, docs/archive/graphics/JET_GLOW.md): the defaults are jet_glow_defaults (src/jet_glow.c). Written in the order jet_glow_from_knobs reads. */
     /* JG GLOW tab: the glow on or off, its level, core and size */
     { "GLOW", 1.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },   /* ON / OFF: the procedural plume (the old VOLUMES look is the fade path above) */
     { "OPACITY", 0.85f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* the glow's alpha, 0 to 1 */
@@ -307,7 +307,7 @@ static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
     { "KEY GAMMA", 1.0f, 0.05f, 0.5f, 3.0f, GS_NUMBER },   /* above 1 crushes the mids dark, below 1 lifts them */
     { "STREAK", 0.0f, 0.05f, 0.0f, 1.0f, GS_NUMBER },   /* faint vertical streak across the plume (0 = off) */
     { "SHIMMER", 1.0f, 0.1f, 0.0f, 4.0f, GS_NUMBER },   /* the shimmer clock, x (0 holds still) */
-    /* CHIEF (CHIEF_TUNING_ROOM.md): every default is today's value, so the tab changes nothing until a knob moves. */
+    /* CHIEF (docs/archive/graphics/CHIEF_TUNING_ROOM.md): every default is today's value, so the tab changes nothing until a knob moves. */
     { "ROOM", 0.0f, 1.0f, 0.0f, 4.0f, GS_NUMBER },   /* the light the viewer's Chief takes: 0 the viewer's own, 1 x20 bridge, 2 a30 bridge, 3 a10 cryo, 4 x30 lifepod (the grid sample there; the game uses the room it is in) */
     { "OBJ LIGHT GAIN", 1.6f, 0.05f, 1.0f, 2.5f, GS_NUMBER },   /* level.c OBJ_LIGHT_GAIN, the Chief only */
     { "AMBIENT X", 1.0f, 0.05f, 0.5f, 2.0f, GS_NUMBER },   /* the ambient term, x */
@@ -447,7 +447,7 @@ static inline void gallery_hue_rgb(float hue, float out[3]) { gallery_hsv_rgb(hu
 #include <math.h>
 /* The shadow vector: the key's travel direction, leant at most 45 degrees from straight down (OpenCE's own limit, object_lights.c:2354-2368). to_light: the
  * direction TOWARD the key (any length). With the key lower than 45 degrees above the floor the shadow stays at that lean while the lighting and the bump
- * pass go on following the key (docs/plans/DREAMCAST_MAGIC.md KEY LIGHT). */
+ * pass go on following the key (docs/archive/feature/DREAMCAST_MAGIC.md KEY LIGHT). */
 static inline void gallery_shadow_dir_of(const float to_light[3], float out[3]) {
     const shz_vec3_t k = shz_vec3_normalize(shz_vec3_init(to_light[0], to_light[1], to_light[2]));
     float x = -k.x, y = -k.y, z = -k.z;

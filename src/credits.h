@@ -4,7 +4,7 @@
  * over a drawn background (letterbox, the left rule, the ring emblem, the streak), the starfield with the blue star, a white flash and the Bungie logo, timed
  * as the movie (measured from its frames: text 2.55 s .. 151 s, stars 157 s, flash 165 s, logo 167 s, end 175 s). Its music is the movie's own audio track
  * (<map>/audio/credits.dcm, DCM1 PCM like the title music), silent when the file is missing. With /cd/credits_art.pak (credits_art.h) the background is the picture
- * carousel and the text a menu style column (credits_draw.h); without it the drawn background above. docs/CAMPAIGN_RUNTIME.md "Credits". */
+ * carousel and the text a menu style column (credits_draw.h); without it the drawn background above. docs/archive/campaign/CAMPAIGN_RUNTIME.md "Credits". */
 #ifndef DCE_CREDITS_H
 #define DCE_CREDITS_H
 #include <stdint.h>

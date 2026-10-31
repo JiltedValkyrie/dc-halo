@@ -1,4 +1,4 @@
-"""CHIEF ARMOUR REFLECTION, BAKED (her pick Option 1, 2026-10-30; docs/plans/CHIEF_ARMOUR_GRAPHICS.md): convert_bitmaps.apply_reflection adds REFLECT_K x cube mean x the multipurpose RED per texel
+"""CHIEF ARMOUR REFLECTION, BAKED (her pick Option 1, 2026-10-30; docs/archive/graphics/CHIEF_ARMOUR_GRAPHICS.md): convert_bitmaps.apply_reflection adds REFLECT_K x cube mean x the multipurpose RED per texel
 after the change-colour tint; level.c stops the per-vertex armour pass in gameplay (ARMOUR_REFLECTION_BAKED), cutscenes and the viewer keep it."""
 import sys
 import unittest

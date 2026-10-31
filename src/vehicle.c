@@ -574,7 +574,7 @@ static int suspension_sound(float maximum_shift) {
 
 /* create_crashing_effects :1744-1806: the velocity change over the tick above 0.02 wu/tick with a mass point in contact plays the crash sound at
  * PIN((|dv| - 0.02) x 45.45). The contact test is mass point flag bit 1; the port reads it as `ground` (HYPOTHESIS: the bit's name is not recovered).
- * The vehicle_hit_environment damage of the same function is not applied: the port has no vehicle damage yet (docs/plans/CE_FIDELITY_PLAN.md G V2). */
+ * The vehicle_hit_environment damage of the same function is not applied: the port has no vehicle damage yet (docs/archive/graphics/CE_FIDELITY_PLAN.md G V2). */
 static void crash_sound(const float prev_vel[3], const float vel[3], const mp_t *mp, unsigned points) {
     float d[3] = { vel[0] - prev_vel[0], vel[1] - prev_vel[1], vel[2] - prev_vel[2] };
     float speed = shz_sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
@@ -614,7 +614,7 @@ int vehicle_rest_test(int rest_points, int points, int ground_points, float lin_
 }
 
 /* ---------------------------------------------------------------------------------------------------------------------------------------------
- * the alien scout (the Ghost, CE fidelity G / V4 piece G1, docs/plans/vehicles/GHOST_DESIGN.md): units/vehicles.c update_alien_scout_physics :2105-2393.
+ * the alien scout (the Ghost, CE fidelity G / V4 piece G1, docs/archive/feature/GHOST_DESIGN.md): units/vehicles.c update_alien_scout_physics :2105-2393.
  * The mass points, ground contact, friction and gravity are the jeep's (physics_compute_new); the antigrav is antigrav_force; what is the scout's own
  * is the magic force and torque (scout_magic, added to the solver's totals as physics.c physics_update :2301-2320 does) and the hover state (scout_hover).
  * DEPARTURE D2 (adaptation 5, the port has no water depth or forces): the `water_depth < 0.5` test of :2142 always passes. */
@@ -1704,7 +1704,7 @@ int vehicle_exit_position(const vehicle_defs_t *defs, const vehicle_t *v, int se
 /* ---- the camera track and the following camera ---- */
 
 /* shz_vec3_cubic_hermite on the SH4 reserves fr0..fr11; on its own it stays out of the register allocator's way (the gcc 14 ICE of the quaternion
- * transform, VEHICLES.md "Driver mode"), so it lives in a function of its own. */
+ * transform, docs/archive/feature/VEHICLES.md "Driver mode"), so it lives in a function of its own. */
 static __attribute__((noinline)) shz_vec3_t hermite(shz_vec3_t p0, shz_vec3_t t0, shz_vec3_t p1, shz_vec3_t t1, float amount) {
     return shz_vec3_cubic_hermite(p0, t0, p1, t1, amount);
 }
@@ -2586,7 +2586,7 @@ int vehicle_pop_pilot_kill(vehicles_t *vs) {
 }
 
 /* A fighter with no pilot (P-C4): ballistic fall under VEHICLE_GRAVITY with the velocity it had (units/vehicles.c update_alien_fighter_physics_new gives a ship with seat_power 0 no antigrav).
- * One sphere sweep of the tick's step; a hit puts the centre where the sphere touched and the wreck rests for good.  No tumble, no bounce, no damage: DEPARTURE (VEHICLES.md "Banshees"). */
+ * One sphere sweep of the tick's step; a hit puts the centre where the sphere touched and the wreck rests for good.  No tumble, no bounce, no damage: DEPARTURE (docs/archive/feature/VEHICLES.md "Banshees"). */
 static void fall_tick(vehicle_t *v, const vehicle_world_t *w) {
     if (v->at_rest) return;
     v->vel[2] -= VEHICLE_G;
@@ -2715,7 +2715,7 @@ void vehicle_cargo_unload(vehicles_t *vs, int cargo) {
 }
 
 /* =============================================================================================================================================
- * CE fidelity F (item 12, docs/VEHICLES.md "Banshee combat and damage"): the hull hit volume, the body, and the AI pilot of a fighter.
+ * CE fidelity F (item 12, docs/archive/feature/VEHICLES.md "Banshee combat and damage"): the hull hit volume, the body, and the AI pilot of a fighter.
  * Math: SH4ZAM (vectors, sqrt, acos, the quaternion turn). Hand written: the ray / sphere root and the firing position scores (the scalar rules of
  * ai/actor_firing_position.c, no SH4ZAM equivalent). */
 

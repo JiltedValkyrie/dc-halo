@@ -11,7 +11,7 @@ static menu_sound_t tap(menu_t *m, unsigned key) {
     menu_update(m, 0, now += 20);
     return menu_update(m, key, now += 20);
 }
-/* IMPORT page helpers (Halo: DCE DEPARTURE, docs/plans/OUTPOST_SHARE_CODE.md): a valid code text with a chosen TAG, and a typist that picks each symbol's grid cell and presses A */
+/* IMPORT page helpers (Halo: DCE DEPARTURE, docs/archive/outpost/OUTPOST_SHARE_CODE.md): a valid code text with a chosen TAG, and a typist that picks each symbol's grid cell and presses A */
 static void share_code(const char *tag, unsigned gender, unsigned swatch, unsigned tier, unsigned interests, char out[OPSH_TEXT_LEN]) {
     ops_share_t s; memset(&s, 0, sizeof(s));
     strncpy(s.tag, tag, OPS_TAG_LEN); s.gender = (uint8_t)gender; s.swatch = (uint8_t)swatch; s.tier = (uint8_t)tier; s.interests = (uint16_t)interests;
@@ -312,7 +312,7 @@ int main(void) {
                 m.profile_row = PROFILE_ID; tap(&m, INPUT_ACCEPT);
                 assert(m.op.char_id == id);
             }
-            {   /* FRIEND ID (docs/plans/OUTPOST_SHARE_CODE.md): under TAG, only once made, read only; the cursor steps over it while creating */
+            {   /* FRIEND ID (docs/archive/outpost/OUTPOST_SHARE_CODE.md): under TAG, only once made, read only; the cursor steps over it while creating */
                 m.page = PAGE_OP_PROFILE; m.profile_edit = 0; m.profile_row = PROFILE_TAG;
                 assert(m.op.flags & OPS_F_CREATED);
                 tap(&m, INPUT_DOWN);
@@ -376,7 +376,7 @@ int main(void) {
                 assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.op.bot[7].state == OPS_BOT_RECRUITED);
                 tap(&m, INPUT_UP);
                 m.rost_row = 0; tap(&m, INPUT_UP); assert(m.rost_row == (int)menu_op_roster_rows(&m) - 1 && m.rost_row == OPS_ROSTER);   /* wraps, to the IMPORT row after the 21 people */
-                {   /* imported friends (docs/plans/OUTPOST_SHARE_CODE.md): a row each, then IMPORT; A on a friend is silent for now; A on IMPORT opens the grid */
+                {   /* imported friends (docs/archive/outpost/OUTPOST_SHARE_CODE.md): a row each, then IMPORT; A on a friend is silent for now; A on IMPORT opens the grid */
                     const ops_t keep = m.op;
                     char code[OPSH_TEXT_LEN], again[OPSH_TEXT_LEN];
                     ops_share_t s;
@@ -591,7 +591,7 @@ int main(void) {
             tap(&m, INPUT_DOWN);
             assert(m.op_row == OP_ROW_STORY);   /* wraps to main progression */
             assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_STORY);
-            {   /* STORY (docs/plans/OUTPOST_CHAIN_API.md): CONTINUE -> the briefing of the next contract; CONTRACTS -> the list; START is launch 13 */
+            {   /* STORY (docs/archive/outpost/OUTPOST_CHAIN_API.md): CONTINUE -> the briefing of the next contract; CONTRACTS -> the list; START is launch 13 */
                 const uint32_t chain0 = m.op.chain;
                 m.con_present = OPC_ALL;
                 assert(m.story_menu_row == 0 && m.launch_level == 0 && opc_next(m.op.chain) == 1);

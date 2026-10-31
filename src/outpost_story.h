@@ -1,6 +1,6 @@
 #ifndef OUTPOST_STORY_H
 #define OUTPOST_STORY_H
-/* OUTPOST's story texts as a packed file with a loader (Halo: DCE DEPARTURE, not OpenCE: OpenCE has no OUTPOST layer; docs/plans/OUTPOST.md 3.4, the bible in
+/* OUTPOST's story texts as a packed file with a loader (Halo: DCE DEPARTURE, not OpenCE: OpenCE has no OUTPOST layer; docs/archive/outpost/OUTPOST.md 3.4, the bible in
  * <patches>/83_story_opening_draft.md). Portable C (no KOS), host tested by tests/outpost_story_test.c. The text is the text files under tools/assets/outpost_story, packed by
  * tools/assets/outpost_story.py into outpost_story.bin (staged beside the FIREFIGHT hosts like outpost_roster.bin and outpost_lines.bin); nothing here is resident but the document the
  * reader shows (ost_doc_t, about 1.3 KB, the line pointers point into the loaded file).

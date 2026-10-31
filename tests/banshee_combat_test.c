@@ -1,4 +1,4 @@
-/* Host test for CE fidelity F (item 12, docs/VEHICLES.md "Banshee combat and damage") in src/vehicle.c: the hull hit volume, the body and its depletion (the existing
+/* Host test for CE fidelity F (item 12, docs/archive/feature/VEHICLES.md "Banshee combat and damage") in src/vehicle.c: the hull hit volume, the body and its depletion (the existing
  * pilot-kill -> fall path), and the AI pilot of a fighter (a live command list, the free flight over firing positions, the strafing charge, the fire hook).
  * Real files (assets_build/a30 vehicles.bin v2 + vehpaths.bin), synthetic world (a floor at z = 0, open sky above).
  *   banshee_combat_test <vehicles.bin> <vehpaths.bin>

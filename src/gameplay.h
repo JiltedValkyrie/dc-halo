@@ -17,7 +17,7 @@
 #define GP_DEFAULT_PERSISTENT 768   /* the pool gameplay_init makes when the state has none (an Alpha map, the host tests): today's size */
 #define GP_MAX_PICKUP_SAVE 768  /* placed and dropped pickups the state remembers: not tied to the spawn rows */
 #define GP_MAX_WAYPOINTS 8
-#define GP_MAX_PROJECTILES 64      /* one pool: player shots, actor shots and grenades (docs/plans/weapons/SPEC.md D3) */
+#define GP_MAX_PROJECTILES 64      /* one pool: player shots, actor shots and grenades (docs/archive/feature/WEAPONS_SPEC.md D3) */
 #define GP_PROJ_TRACE_BUDGET 16    /* world traces per 30 Hz tick; a projectile over budget waits and moves later in one segment */
 #define GP_PROJ_MAX_SUBSTEPS 3     /* collisions per projectile per tick (OpenCE MAXIMUM_PROJECTILE_COLLISIONS_PER_UPDATE 10) */
 #define GP_AI_PROJECTILES 1        /* actors fire the projectile weapons (plasma, needles, fuel rods) into the pool; 0: the flat hitscan fallback ray for all (the burst model still aims it) */
@@ -177,7 +177,7 @@ enum { GP_SCREAM_GRENADE_ATTACHED = 1 };
 #define GP_DAMAGE_SOURCE_FRAG_GRENADE (UINT32_MAX - 1u)
 enum { GP_SPAWN_FULL = -1, GP_SPAWN_DEAD = -2, GP_SPAWN_INVALID = -3 };
 
-/* ---- hit context, death and ping record, persistent animator (docs/WEAPON_AUDIT.md M4) ---- */
+/* ---- hit context, death and ping record, persistent animator (docs/archive/feature/WEAPON_AUDIT.md M4) ---- */
 #define GP_DEATH_DURATION_DEFAULT 1.0f   /* seconds a dead actor keeps its slot, until level.c sets the death clip's length */
 /* OpenCE damage parts (units.c build_damage_animation_index part index): the DC has no per-region collision, so the part is a height
  * band of the hit point on the body (gameplay.c GP_PART_*_FRAC, a labelled Dreamcast adaptation). GP_PART_UNKNOWN: unknown, the death
@@ -236,7 +236,7 @@ typedef struct {
     uint8_t flags;         /* GP_ACTOR_*: scripted object flags, mirrored from the campaign by level.c */
     uint16_t ai_flags;     /* GP_AI_* (16 bits since CAMPAIGN_VERSION 6 / SAVE_VERSION 6: the bits 8 and 9 are the encounter's blind and deaf) */
     uint8_t goal_valid;    /* goal_valid: `goal` is where src/ai.c sends the unit (before chasing and its own waypoints) */
-    uint8_t dcrouch;       /* J2a: GP_DCROUCH_* the defensive crouch (docs/ENEMY_BEHAVIOUR.md); this byte and dcrouch_timer / dcrouch_yaw fill old padding */
+    uint8_t dcrouch;       /* J2a: GP_DCROUCH_* the defensive crouch (docs/archive/feature/ENEMY_BEHAVIOUR.md); this byte and dcrouch_timer / dcrouch_yaw fill old padding */
     int16_t prefer;        /* encounter whose units this one prefers to shoot (ai_try_to_fight), GP_PREFER_PLAYER, GP_PREFER_NONE */
     float goal[3];
     uint16_t ai_trigger;   /* weapons.bin trigger the actor shoots (weapon_trigger_at), WPN_NO_TRIGGER: the flat hitscan fallback ray (8, elite 12, hunter 45 damage), aimed by the same burst model */
@@ -409,18 +409,18 @@ void gameplay_set_media(int (*media)(void *user, const float from[3], const floa
  * velocity and an airborne flag per actor, so it must know WHICH actor, which gameplay_world_t.move does not say. Same contract as move (pos is the feet, returns 1 when the move
  * was blocked). Registered like the projectile tables (below): a callback does not belong in the snapshot and a new gameplay_world_t member would break every positional
  * initialiser. Used instead of world->move (with the same world->user) whenever the world has a move at all; NULL (the default): world->move. */
-/* J2a, the defensive crouch (docs/ENEMY_BEHAVIOUR.md "J2a"): gameplay_actor_t.dcrouch bits. WANT = emotions.defensive_crouch (actor_perception.c:3581-3680);
+/* J2a, the defensive crouch (docs/archive/feature/ENEMY_BEHAVIOUR.md "J2a"): gameplay_actor_t.dcrouch bits. WANT = emotions.defensive_crouch (actor_perception.c:3581-3680);
  * DOWN = control.crouching, the body is crouched (actor_moving.c:3173-3182, :3431-3451): level.c plays the crouch idle and the hit capsule is the crouching
  * height; FIXED = control.fixed_stationary_facing (actor_looking.c:1868-1919), the yaw in dcrouch_yaw. */
 #define GP_DCROUCH_WANT 1u
 #define GP_DCROUCH_DOWN 2u
 #define GP_DCROUCH_FIXED 4u
-/* J2b, cover and cower (docs/ENEMY_BEHAVIOUR.md "J2b"), set by src/ai.c: SEEK = the cover flee (action_flee with panic_type none, actions.c:4408-4431
+/* J2b, cover and cower (docs/archive/feature/ENEMY_BEHAVIOUR.md "J2b"), set by src/ai.c: SEEK = the cover flee (action_flee with panic_type none, actions.c:4408-4431
  * actor_action_try_to_seek_cover): it walks to a hidden firing position and still shoots what it sees (action_flee.c:450-513); COWER = the guard that follows
  * (action_guard.c:271-350 action_guard_setup_from_fleeing, cower TRUE): it holds the spot crouched and never shoots (action_guard.c:893-899). */
 #define GP_DCROUCH_SEEK 8u
 #define GP_DCROUCH_COWER 16u
-/* J2c, the panic (docs/ENEMY_BEHAVIOUR.md "J2c"): PANIC with SEEK = the flee with a panic type (actions.c:3688-3711 actor_action_try_to_panic): no shot, the
+/* J2c, the panic (docs/archive/feature/ENEMY_BEHAVIOUR.md "J2c"): PANIC with SEEK = the flee with a panic type (actions.c:3688-3711 actor_action_try_to_panic): no shot, the
  * look on the movement (action_flee.c:456-461); PANIC with COWER = the panicked cower (action_guard.c:271-350 cower_panicked). DAMAGED = stimuli.was_damaged
  * (actor_stimulus.c:653): gameplay.c sets it on every hit, src/ai.c reads and clears it each decision (actors.c:1962-1963 actor_stimulus_clear). */
 #define GP_DCROUCH_PANIC 32u
@@ -435,7 +435,7 @@ void gameplay_set_move_actor(gameplay_move_actor_fn fn);
 /* The struck collision material of a hit on the actor in `slot` (weapons.bin body `body`): the ray origin + t * dir, 0 < t < length (dir unit),
  * through the actor's posed collision mesh (level.c body_test_slot, src/body_mesh.h; OpenCE collision_model_test_vector). Returns the collision
  * material index, -1 for no answer (no mesh, not posable, missed): the height bands decide. Registered like gameplay_set_move_actor (user =
- * world->user); NULL (the default): the bands. At most GP_BODY_TESTS_PER_TICK hits a tick are tested (CPU cap, docs/ENEMY_BEHAVIOUR.md). */
+ * world->user); NULL (the default): the bands. At most GP_BODY_TESTS_PER_TICK hits a tick are tested (CPU cap, docs/archive/feature/ENEMY_BEHAVIOUR.md). */
 #define GP_BODY_TESTS_PER_TICK 4
 typedef int (*gameplay_body_test_fn)(void *user, int slot, unsigned body, const float origin[3], const float dir[3], float length);
 void gameplay_set_body_test(gameplay_body_test_fn fn);
@@ -447,7 +447,7 @@ void gameplay_set_speed_scale(int slot, float scale);
 void gameplay_set_aim_scale(int slot, float foot, float turret);
 void gameplay_body_test_stats(unsigned *tested, unsigned *capped);   /* the last completed tick's tested and capped hits */
 
-/* CE fidelity F (docs/VEHICLES.md "Banshee combat and damage"): the vehicles in the combat world, registered like gameplay_set_move_actor (user = world->user).
+/* CE fidelity F (docs/archive/feature/VEHICLES.md "Banshee combat and damage"): the vehicles in the combat world, registered like gameplay_set_move_actor (user = world->user).
  * OpenCE objects/damage.c: a direct hit damages the struck object and its parents (object_cause_damage :1517-1543, outermost first :1678); a vehicle that `takes body
  * damage for children` takes the body damage of a hit on its rider and stops the walk there (:1815-1848, unless the rider's coll says `parent never takes body damage
  * for us` :1569); the vehicle's own body step is object_damage_body (:1158: only_hurt_while_occupied :1179, the inverse of the difficulty scaled maximum :1193-1211,
@@ -495,7 +495,7 @@ typedef struct {
     gameplay_pickup_t pickups[GP_MAX_PICKUPS];
     gameplay_projectile_t projectiles[GP_MAX_PROJECTILES];
     /* The actor records are a heap pool of persistent_cap entries (one per spawn row at most: a record is looked up by its id first), sized by gameplay_reserve to the
-     * campaign's rows (DREAMCAST ADAPTATION, RAM: docs/CAMPAIGN_RUNTIME.md "Spawn tables sized at load"). The struct holds a pointer: never copy it with `=`;
+     * campaign's rows (DREAMCAST ADAPTATION, RAM: docs/archive/campaign/CAMPAIGN_RUNTIME.md "Spawn tables sized at load"). The struct holds a pointer: never copy it with `=`;
      * gameplay_copy is the one deep copy (the checkpoint), gameplay_release frees the pool. */
     gameplay_persistent_t *persistent;
     gameplay_pickup_save_t pickup_save[GP_MAX_PICKUP_SAVE];
@@ -550,7 +550,7 @@ void gameplay_set_player_aim(gameplay_t *g, const float aim[3]);   /* J2a: the p
  * gameplay_set_allegiance(a, b, 1): the two factions are not enemies (symmetric); 0: they are (game_allegiance_remove). Not modelled: the
  * allegiance incidents / suspicion (game_allegiance_incident), so a betrayal does not break it by itself (a50 traitor_bitch). A faction
  * past GP_FACTIONS or GP_NEUTRAL is refused (returns 0). The mission scripts' calls (c10: player+sentinel, human+sentinel, player+human,
- * player+flood then removed; c20: sentinel+player) are compiled by tools/assets/convert_campaign.py (CAMP_ALLEGIANCE) and applied by level.c script_allegiance (lane B, wave 2, docs/CAMPAIGN_RUNTIME.md "Allegiance and faction tests").
+ * player+flood then removed; c20: sentinel+player) are compiled by tools/assets/convert_campaign.py (CAMP_ALLEGIANCE) and applied by level.c script_allegiance (lane B, wave 2, docs/archive/campaign/CAMPAIGN_RUNTIME.md "Allegiance and faction tests").
  * gameplay_faction_of_team maps an OpenCE game team index (game.h _game_team_*: default 0, player 1, human 2, covenant 3, flood 4, sentinel
  * 5, unused6 6) to the port faction; any other team (default, unused7..9) is GP_NEUTRAL. */
 int gameplay_set_allegiance(gameplay_t *g, unsigned faction_a, unsigned faction_b, int friendly);
@@ -646,7 +646,7 @@ int gameplay_actor_crouch_halts(const gameplay_t *g, const gameplay_actor_t *a);
  * always_charge, and charge_in_attacking_mode while the platoon is not defending. By tag flag: infection form and carrier always_charge; both combat forms
  * charge_in_attacking_mode; everything else fights. `defending`: the unit's platoon is in the defending state (src/ai.c). */
 int gameplay_actor_charges(const gameplay_actor_t *actor, int defending);
-/* H2: whether the actor is berserk (emotions.berserk; the Hunter's, docs/ENEMY_BEHAVIOUR.md "H2"). A berserk unit charges (forced_to_charge): src/ai.c
+/* H2: whether the actor is berserk (emotions.berserk; the Hunter's, docs/archive/feature/ENEMY_BEHAVIOUR.md "H2"). A berserk unit charges (forced_to_charge): src/ai.c
  * closes in to the upper berserk firing range, out of reach (gameplay_actor_berserk_range); gameplay.c melees from the berserk melee range. */
 int gameplay_actor_berserk(const gameplay_actor_t *actor);
 /* actor_berserk(actor, berserk) for a script (ai_berserk): the emotion and unit flag 7 (_unit_ignore_hard_pings_bit) follow each other (actor_perception.c:2974-3009), forced_to_charge with it. */
@@ -731,7 +731,7 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
                                 gameplay_collected_t *out, const gameplay_world_t *world);
 /* A wall health/shield kit (above the walk-over band). take 0: report the nearest in reach. take 1: apply it
  * (OpenCE player_handle_action / _button_action_reload). 0 if none. */
-/* ---- projectiles (docs/plans/weapons/SPEC.md W4; items/projectiles.c) ----
+/* ---- projectiles (docs/archive/feature/WEAPONS_SPEC.md W4; items/projectiles.c) ----
  * The tables come from weapons.bin (weapon.h) and are not copied: set them when a map loads (the pointers must outlive the game). */
 void gameplay_set_projectile_defs(const wpn_projectile_def_t *defs, unsigned def_count, const wpn_response_t *responses, unsigned response_count);
 /* The projectile definitions of the matg grenade types (weapon_grenade(type)->projectile_def). */
@@ -785,7 +785,7 @@ int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float 
 /* Cycles the selected grenade type to the next one the player has (ACT_SWITCH_GRENADE). */
 int gameplay_switch_grenade(gameplay_t *g);
 
-/* CE fidelity G / V1 (docs/WEAPON_AUDIT.md "Vehicle weapons"): seated gunners, registered like gameplay_set_vehicle_ops (user = world->user).
+/* CE fidelity G / V1 (docs/archive/feature/WEAPON_AUDIT.md "Vehicle weapons"): seated gunners, registered like gameplay_set_vehicle_ops (user = world->user).
  * weapon_of: the vehicle weapon actor `slot` guns (OpenCE units.c unit_update_driver_and_gunner: the seat with the gunner flag; a driver seat that has
  * it too guns when no other unit holds a gunner seat), as its weapons.bin record kind (WPN_TYPES..) and the muzzle (world); 0 when the slot guns
  * nothing (a passenger, the vehicle has no weapon). fire: the gunner's decision of this 30 Hz tick: pull 1 = the trigger is pulled, aim = the world

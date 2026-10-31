@@ -1,4 +1,4 @@
-"""Map kinds of the bitmap converter: the campaign leaves out UI art it never draws, a multiplayer kind keeps it (docs/HUD.md "Disc")."""
+"""Map kinds of the bitmap converter: the campaign leaves out UI art it never draws, a multiplayer kind keeps it (docs/archive/feature/HUD.md "Disc")."""
 import json
 import struct
 import sys

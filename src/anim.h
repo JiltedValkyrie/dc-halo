@@ -239,7 +239,7 @@ int anim_fire_clip(const int16_t clips[ANIM_FIRE_CLIPS], int overlay_action);
  * data ends at weight 1).  -1 for a negative head or a malformed blob. */
 int anim_fire_pick(const void *blob, size_t size, int head, float r);
 
-/* ---- AI melee: the swing clip (campaign maps that port the AI melee; docs/CAMPAIGN_RUNTIME.md "AI melee animation") ----
+/* ---- AI melee: the swing clip (campaign maps that port the AI melee; docs/archive/campaign/CAMPAIGN_RUNTIME.md "AI melee animation") ----
  * 'DCMC' (convert_anims.py, anims.pak key ANIM_MELEE_KEY | antr tag, written only for a map in MELEE_MAPS): per weapon type label of the biped graph's `stand`
  * seat, the melee attack clip of the weapon CLASS that label selects, as a DCN2 index (-1 none), the head of a permutation chain.  OpenCE chain (all
  * CONFIRMED, units/units.c): actions.c / action_charge.c -> unit_melee_attack_begin (4334) -> unit_animation_set_state(_unit_state_melee_attack)

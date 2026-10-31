@@ -127,7 +127,7 @@ def sky_stage(shader):
     OpenCE shader_transparent_chicago_preprocessor.c :162-198: map N's colour and alpha function feed stage N + 1, and the last map is the stage the
     result is read from. A sky's first maps are masks and noise that only modulate it: b30's `clouds puffy light` is `cloud mask` (multiply) then the
     cloud picture, `sky clear blue` is `detail star twinkle` (multiply), `stars` (add), then the blue sky. A single pass draws the last map, with
-    its map scale; the earlier maps (the mask's soft edge, the stars, the scroll) are not reproduced (docs/MAPS.md departure 5)."""
+    its map scale; the earlier maps (the mask's soft edge, the stars, the scroll) are not reproduced (docs/archive/campaign/MAPS.md departure 5)."""
     path = getattr(shader, "path", None) or ""
     if not shader or not getattr(shader, "tag", None) or getattr(shader, "cls", None) not in ("schi", "scex") or \
             not path.startswith("sky\\") or path.startswith(SKY_A10):   # not a sotr: its second map is a detail (a50 `desert_night` + `detail ground`), not a stage
@@ -1268,7 +1268,7 @@ class LightSplitter:
         return np.array(verts, np.float32), np.array(out, np.int64).reshape(-1, 3), np.array(norms, np.float32)
 
 
-# LIGHTMAP REFIT (docs/plans/LIGHTMAP_REDO.md, her word 2026-10-30: option A on every map, gain stays LM_GAIN, no per pixel layer).
+# LIGHTMAP REFIT (docs/archive/graphics/LIGHTMAP_REDO.md, her word 2026-10-30: option A on every map, gain stays LM_GAIN, no per pixel layer).
 # A vertex colour sampled once from the page (the halo-64 way) interpolates badly across a triangle. The refit solves for the vertex colours that minimise the Gouraud
 # interpolation error against the page (x LM_GAIN, clipped) at LM_FIT_POINTS random points of every triangle (matrix free conjugate gradient, three channels at once,
 # padding texels excluded, a small pull toward the point sample keeps unseen vertices sane). Measured (phase 0): RMS error -18 .. -35 % at the same triangles, and the split

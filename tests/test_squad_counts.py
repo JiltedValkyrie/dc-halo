@@ -3,7 +3,7 @@ max_count on impossible. The package holds one row per actor of the largest coun
 CAMPAIGN_SPAWN_SKIP_SHIFT + d the rows difficulty d does not place (src/campaign.c skips them like an editor-disabled row).
 
 For every built map the rows each difficulty places equal OpenCE's count over the squads the port places at all (a squad whose actor type is unresolved, or with
-no starting location, places nothing in OpenCE either: encounter_place_actor :3235), and the totals are pinned (docs/CAMPAIGN_RUNTIME.md "Squads per difficulty").
+no starting location, places nothing in OpenCE either: encounter_place_actor :3235), and the totals are pinned (docs/archive/campaign/CAMPAIGN_RUNTIME.md "Squads per difficulty").
 Run: python -m unittest tests.test_squad_counts
 """
 import json

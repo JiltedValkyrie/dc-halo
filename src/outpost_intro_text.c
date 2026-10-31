@@ -1,4 +1,4 @@
-/* The OUTPOST opening's text (src/outpost_intro.h). Original text; docs/plans/OUTPOST.md and <patches>/83_story_opening_draft.md (the story bible with its canon check). ASCII only
+/* The OUTPOST opening's text (src/outpost_intro.h). Original text; docs/archive/outpost/OUTPOST.md and <patches>/83_story_opening_draft.md (the story bible with its canon check). ASCII only
  * (the HUD font), every text line at most 34 characters after the placeholders are filled ({TAG} 4 characters, {SIR} sir / ma'am). Public text: it names no armour model, no
  * person but the sergeant and the two names the story links to, and no named claim about anyone held. */
 #include "outpost_intro.h"
@@ -160,7 +160,7 @@ const oi_line_t outpost_intro_lines[] = {
 };
 const unsigned outpost_intro_line_count = (unsigned)(sizeof(outpost_intro_lines) / sizeof(outpost_intro_lines[0]));
 
-/* The documents the scroll shows. 0 is the opening; the diaries and the mission reports (one per mission, text written with each arena: docs/plans/OUTPOST.md) are added here and nowhere else. */
+/* The documents the scroll shows. 0 is the opening; the diaries and the mission reports (one per mission, text written with each arena: docs/archive/outpost/OUTPOST.md) are added here and nowhere else. */
 const oi_doc_t outpost_docs[] = {
     { "OUTPOST", outpost_intro_lines, (unsigned)(sizeof(outpost_intro_lines) / sizeof(outpost_intro_lines[0])), OI_ALWAYS },
 };

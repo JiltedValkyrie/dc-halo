@@ -4,7 +4,7 @@ cutscene where OpenCE picks super high, Balanced included).
 The user, 2026-10-22: the cutscene Chief (OpenCE's movie star, super high: 2016 triangles / 2256 vertices) costs the SH4 too much; "create a chief
 in Blender that looks nearly identical but has fewer faces ... lower faces around the head, armour, all the little greebles", keep "the vents on
 the back 3D", and then "Don't need super high anymore. This will be the new benchmark." Halo's high lacks the back vents, so the cut starts from
-super high; it replaces it (import/3d <name>.obj, convert_models OVERRIDE), docs/PROP_REDUCTIONS.md "The Chief's super high".
+super high; it replaces it (import/3d <name>.obj, convert_models OVERRIDE), docs/archive/graphics/PROP_REDUCTIONS.md "The Chief's super high".
 
 Two halves in one file:
   host:     python tools/assets/blender_cut_chief.py

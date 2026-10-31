@@ -68,8 +68,8 @@ support grows as Halo DCE development progresses.
 `python -m pip install PySide6-Essentials PyOpenGL numpy pillow`, build the map assets, then run `dce-map-editor.bat` (or
 `python -m tools.mapeditor`). **Save** (Ctrl+S) stores your changes as a version and makes it the one the next game build
 uses. **Build game** (Ctrl+B) saves if needed and builds the game image `out/halo-dce-v<M.m.p>-b<N>.cdi`. Outside the editor, `tools/build-game.ps1` or `python tools/assets/build_map.py --map a10` bakes the same saved
-version (a bare `make disc` needs a Windows Python with numpy and Pillow). See [dce-map-editor](docs/DCE_MAP_EDITOR.md) and
-[version settings](docs/CUTSCENE_EDITOR.md).
+version (a bare `make disc` needs a Windows Python with numpy and Pillow). See [dce-map-editor](docs/archive/build/DCE_MAP_EDITOR.md) and
+[version settings](docs/archive/build/CUTSCENE_EDITOR.md).
 
 ## Legal
 No Halo game files here. You must own Xbox Halo CE and Halo 2 and supply your own disc images. Halo is Microsoft IP. This project distributes only original code and tools, plus the
@@ -86,4 +86,4 @@ third-party code below, which keeps its own licence and notices.
 
 ## Approach
 A DC-native KallistiOS engine (`src/`) plus asset converters (`tools/assets/`) that read YOUR disc. The OpenCE Xbox decomp is the authoritative reference for game behaviour; the engine
-follows it and records each Dreamcast departure (see [AGENTS.md](AGENTS.md), [docs/DESIGN.md](docs/DESIGN.md)).
+follows it and records each Dreamcast departure (see [AGENTS.md](AGENTS.md), [docs/archive/reference/DESIGN.md](docs/archive/reference/DESIGN.md)).

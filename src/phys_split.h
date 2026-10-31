@@ -1,4 +1,4 @@
-/* The "Collision + physics" phase (frame_profile.h FP_PHYSICS) split by caller, for the PHYSDIAG serial line (level.c physdiag_frame, docs/PROFILING.md).
+/* The "Collision + physics" phase (frame_profile.h FP_PHYSICS) split by caller, for the PHYSDIAG serial line (level.c physdiag_frame, docs/archive/build/PROFILING.md).
  * Diagnostics only: nothing here feeds gameplay. Portable (no KOS includes) so tests/phys_split_test.c links it with the host gcc.
  * Exclusive parts like frame_profile.h: entering a part charges the time since the last switch to the part that was running, so a trace made from
  * inside a mover step (or a vehicle's trace inside vehicles_frame) is counted once, under the innermost part. PS_OUT is everything outside the phase. */

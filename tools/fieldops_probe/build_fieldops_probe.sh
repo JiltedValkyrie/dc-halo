@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FIELD OPS hardware probe (docs/plans/VMU_MINIGAME.md section 7, P0): builds ONE test image, unnumbered, for the user's own Dreamcast.
+# FIELD OPS hardware probe (docs/archive/feature/VMU_MINIGAME.md section 7, P0): builds ONE test image, unnumbered, for the user's own Dreamcast.
 # Usage: build_fieldops_probe.sh <out dir> <name>   -> <out dir>/<name>.elf and <name>.cdi. An existing file is never overwritten.
 # Needs KOS_BASE (KallistiOS checkout) and mkdcdisc; build_fieldops_probe.ps1 sets them from config\config.local.
 set -e

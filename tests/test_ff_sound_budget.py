@@ -1,5 +1,5 @@
 """FIREFIGHT's sound budget: the material responses keep 2 permutations of each sound (Halo: DCE DEPARTURE; src/sfx.c sfx_preload_n, level.c FF_RESPONSE_PERMS;
-docs/plans/FIREFIGHT.md "Sound budget"). The campaign loads every permutation as before. level.c cannot be built on the host: its glue is pinned as source text.
+docs/archive/firefight/FIREFIGHT.md "Sound budget"). The campaign loads every permutation as before. level.c cannot be built on the host: its glue is pinned as source text.
 Run: python -m unittest tests.test_ff_sound_budget"""
 import unittest
 from pathlib import Path

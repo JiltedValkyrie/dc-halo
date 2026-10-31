@@ -128,7 +128,7 @@ float fx_size(const fx_particle_t *p);
 fx_particle_t *fx_spawn_sprite(fx_t *fx, uint32_t tag, unsigned bitmap, const float uv[4], unsigned flags, const float pos[3], float life,
                                float size0, float size1);
 
-/* ---- Attachment emitters (CE fidelity plan Phase B1, docs/CAMPAIGN_PRESENTATION.md "Attachment emitters") ----
+/* ---- Attachment emitters (CE fidelity plan Phase B1, docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Attachment emitters") ----
  * OpenCE objects.c attachments_new :3272-3370 makes, for every placed object, one particle system per `pctl` attachment
  * (particle_systems.c particle_system_new_attached :441-517) and one looping effect per `effe` attachment (effects.c effect_new_looping
  * :951-1016). tools/assets/export_attachments.py flattens both into the DCAT file bsp/<name>.att (layout below, little endian, every table

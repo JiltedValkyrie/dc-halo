@@ -560,7 +560,7 @@ static void test_sprite_pak(void) {
         const hud_spr_meter_t *m = &spr.meters[i];
         CHECK(m->count > 0 && m->sprite < spr.sprite_count);
         for (uint32_t k = 1; k < m->count; k++) CHECK(spr.pips[m->first + k - 1].alpha <= spr.pips[m->first + k].alpha);
-        CHECK(m->count <= 1200);   /* the TA budget (docs/HUD.md): one strip per pip, the densest a10 meter has 1122 */
+        CHECK(m->count <= 1200);   /* the TA budget (docs/archive/feature/HUD.md): one strip per pip, the densest a10 meter has 1122 */
     }
 
     /* half health lights about half of the health meter's pips, and full health all of them that a threshold can reach */
@@ -587,7 +587,7 @@ static void test_sprite_pak(void) {
     CHECK(flash_area == 0.0f);
     uint32_t shalf = lit_count(sm, &half.shield, counts);
     CHECK(shalf > 0 && shalf < sfull);
-    /* (the a10 shield sprite's texel alphas only span 126..192, so its fill is not linear in area: docs/HUD.md item 2) */
+    /* (the a10 shield sprite's texel alphas only span 126..192, so its fill is not linear in area: docs/archive/feature/HUD.md item 2) */
     float shield_full = lit_area(sm, &full.shield, NULL), shield_half = lit_area(sm, &half.shield, NULL);
     CHECK(shield_half > 0.0f && shield_half < shield_full);
     /* the shield-hit ghost: pips between the new and the remembered value are in the flash band, none are drawn twice */

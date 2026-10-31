@@ -1,4 +1,4 @@
-"""tools/assets/ring_sheen.py: the x10 ring's masked reflection record and the invented sky ring sheen (docs/SPACE_RENDERING.md "Ring water sheen").
+"""tools/assets/ring_sheen.py: the x10 ring's masked reflection record and the invented sky ring sheen (docs/archive/graphics/SPACE_RENDERING.md "Ring water sheen").
 The map checks are optional: they run against the locally extracted maps."""
 from pathlib import Path
 import re

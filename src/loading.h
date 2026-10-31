@@ -7,7 +7,7 @@ void loading_show(const char *stage, const char *asset);
 /* The last loading_show stage and asset (a failure report names the step it stopped in). */
 const char *loading_last_stage(void);
 const char *loading_last_asset(void);
-/* A line under the status on every loading screen until cleared (NULL): the Alpha map warning (docs/MAPS.md). */
+/* A line under the status on every loading screen until cleared (NULL): the Alpha map warning (docs/archive/campaign/MAPS.md). */
 void loading_set_banner(const char *text);
 /* Keep streaming audio fed while a shot boundary loads assets. */
 void loading_set_tick(void (*tick)(void));

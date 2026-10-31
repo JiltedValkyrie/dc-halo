@@ -1,5 +1,5 @@
 /* PVR sink for the OpenCE HUD walker (hud_layout.c). Tags come from <map>/tags.pak, sprite rectangles and meter pip tables from
- * <map>/hud_sprites.pak (tools/assets/export_hud_sprites.py), textures from bitmaps.pak through level_hud_texture. docs/HUD.md */
+ * <map>/hud_sprites.pak (tools/assets/export_hud_sprites.py), textures from bitmaps.pak through level_hud_texture. docs/archive/feature/HUD.md */
 #include <kos.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,7 +18,7 @@
 #include "level.h"
 #include "sfx.h"
 #include "weapon.h"
-#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
+#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 #define MAX_BLOBS 64   /* the globals, the unit / grenade huds and eight weapon hud chains (weapons.bin lists all WPN_TYPES) */
 #define HUD_Z 1100.0f
@@ -312,7 +312,7 @@ static void draw_pips(const meter_t *mt, int above, int up_to, const float x[4],
     prof_us[HUD_PROF_PIPS] += (uint32_t)(timer_us_gettime64() - pip_t0);   /* inside the render sections too: a share of them, not extra */
 }
 
-/* The sniper's zoomed bars and its TARGET labels without their bitmaps (her decision 2026-10-27: 122 KB of VRAM on a30 / a50 / b40 / c40 / d20; docs/HUD.md
+/* The sniper's zoomed bars and its TARGET labels without their bitmaps (her decision 2026-10-27: 122 KB of VRAM on a30 / a50 / b40 / c40 / d20; docs/archive/feature/HUD.md
  * "Sniper scope bars and labels"). OpenCE draws them as wphi crosshair items (interface/hud_weapon.c crosshairs_draw :960, item loop :1013-1322): the bars are crosshair
  * [2], AIM, NOT_A_SPRITE (:1065, the bitmap is the item's sequence index, :1232-1234), NOT_ON_DEFAULT_ZOOM (:1048-1052), tint 0x78000000; the labels crosshair [5], a
  * sprite with FLASHES (:1080-1094: the flash colour only at an autoaim lock). The port keeps those gates and placements (hud_layout.c) and replaces the texels: the
@@ -380,7 +380,7 @@ static void sniper_caption_draw(const hud_draw_t *d) {
     hud_small_text(x[0], y[0] + 13.0f, "TARGET ELEVATION:", c);
 }
 
-/* hud_draw_bitmap_internal :1548 on the PVR. Colour alpha 0 in a tag means "unused" (docs/HUD.md). */
+/* hud_draw_bitmap_internal :1548 on the PVR. Colour alpha 0 in a tag means "unused" (docs/archive/feature/HUD.md). */
 static void sink_draw(void *user, const hud_draw_t *d) {
     (void)user;
     if (d->bitmap == sniper_bars_tag && d->sequence < 0) { sniper_bars_draw(d, (unsigned)(d->frame < 0 ? 0 : d->frame)); return; }
@@ -397,7 +397,7 @@ static void sink_draw(void *user, const hud_draw_t *d) {
         data_index = (unsigned)(d->frame < 0 ? 0 : d->frame);
     }
     /* a meter is flat pips: only its bitmap's pixel size is needed, not an uploaded texture (a failed upload must not drop the meter).
-     * So is a traced sprite (the crosshairs, docs/HUD.md "Crosshairs as shapes"): its bands, never its texture. */
+     * So is a traced sprite (the crosshairs, docs/archive/feature/HUD.md "Crosshairs as shapes"): its bands, never its texture. */
     const meter_t *shape = !d->meter && sp >= 0 ? meter_for(sp) : NULL;
     const pvr_poly_hdr_t *hdr = NULL;
     if (d->meter || shape) {
@@ -593,7 +593,7 @@ static void to_ascii(const uint16_t *s, int n, char *out, int cap) {
     out[k] = 0;
 }
 
-/* The pad is not the Xbox's: an icon the message names becomes this port's control (docs/HUD.md): a stick or D-pad, the
+/* The pad is not the Xbox's: an icon the message names becomes this port's control (docs/archive/feature/HUD.md): a stick or D-pad, the
  * face buttons by their letters, a chord for the grenade. */
 static void put_icon(dc_run_t *r, int icon) { r->icon = icon; r->text[0] = 0; }
 /* A messaging icon number (hud_messaging.c:203: 0 A, 1 B, 2 X, 3 Y, 6 left trigger, 7 right trigger, 12 start) as the text a prompt
@@ -756,7 +756,7 @@ static float draw_runs(const dc_run_t *runs, int count, float x0, float y, uint3
         } else {
             /* OpenCE draws the Xbox glyph from messaging_icons (render_state_bitmap :522). The Dreamcast pad has no such buttons and the
              * glyph sheets cost 192 KB of VRAM, so the button is its letter in brackets in the message's own font and colour
-             * (_hud_icon_use_color_bit kept). docs/HUD.md "Icons in messages". */
+             * (_hud_icon_use_color_bit kept). docs/archive/feature/HUD.md "Icons in messages". */
             const char *label = button_label(runs[i].icon);
             if (!label) continue;
             const hud_icon_t *icon = runs[i].icon < (int)g->messaging.button_icons.count ?
@@ -1281,7 +1281,7 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
     unit_state.body = f->health;
     unit_state.dead = f->dead;
     unit_state.shield_depleted = f->shield <= 0.0f;
-    unit_state.light_on = f->light_on;   /* the flashlight has no battery here (docs/CAMPAIGN_RUNTIME.md): its meter stays full */
+    unit_state.light_on = f->light_on;   /* the flashlight has no battery here (docs/archive/campaign/CAMPAIGN_RUNTIME.md): its meter stays full */
     unit_state.light_battery = 1.0f;
     unit_state.hide_health = (f->hide & HUD_PIECE_HEALTH) != 0;
     unit_state.hide_shield = (f->hide & HUD_PIECE_SHIELD) != 0;

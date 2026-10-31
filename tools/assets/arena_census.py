@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""FIREFIGHT arena census (docs/plans/FIREFIGHT.md, 69 ARENA A0; Halo: DCE DEPARTURE, no OpenCE counterpart).
+"""FIREFIGHT arena census (docs/archive/firefight/FIREFIGHT.md, 69 ARENA A0; Halo: DCE DEPARTURE, no OpenCE counterpart).
 
 Reads a host map's converted BSPs (assets_build/disc/<map>/bsp/*.dcb, the render mesh the game draws) and, per BSP:
   - rasterises every triangle top down at CELL wu a pixel: the walkable floor heights (|nz| >= cos 45 deg, facing up), how many

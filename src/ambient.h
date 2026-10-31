@@ -1,6 +1,6 @@
 /* Ambient sound: the background sound of the camera's cluster, sound scenery loops and their detail sounds.
  * Data: sfx/ambient.bin 'DCAB' (tools/assets/ambient_bank.py), clips: the sfx index's "play" blocks (loops ambl<n>, details ambd<n>).
- * OpenCE: game_sound.c game_sound_update :820-927, sound_manager.c :2601-3262; docs/AUDIO.md, "Ambient". */
+ * OpenCE: game_sound.c game_sound_update :820-927, sound_manager.c :2601-3262; docs/archive/audio/AUDIO.md, "Ambient". */
 #ifndef HALO_AMBIENT_H
 #define HALO_AMBIENT_H
 

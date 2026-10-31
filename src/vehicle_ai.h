@@ -1,4 +1,4 @@
-/* The AI ground driver of a vehicle (VEHICLES P4, docs/VEHICLES.md "AI ground drivers"): an actor in the driver seat of a Ghost or a Wraith drives it.
+/* The AI ground driver of a vehicle (VEHICLES P4, docs/archive/feature/VEHICLES.md "AI ground drivers"): an actor in the driver seat of a Ghost or a Wraith drives it.
  *
  * OpenCE (<OpenCE checkout>/source) is authoritative:
  *   ai/actors.c :1588-1636 actor_input_update: the driver type from the vehi flags (bit 11 ai driver enable, 12 flying, 13 nondirectional, 14 hovering;

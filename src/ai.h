@@ -4,7 +4,7 @@
  * perform :2502, end :1325, individual_perform :2802), ai_script.c (the hs functions: ai_migrate :2558, ai_defend :1204, ai_command_list
  * :3923, ai_magically_see_encounter :3689, ai_command_list_status :4354), encounters.c (squad migration, platoon rules and maneuvers,
  * follow), actor_firing_position.c (firing groups). The port keeps the shape of these and drops what it has no use for (vehicles, swarms,
- * vocalisation, animations); every difference is listed in docs/CAMPAIGN_RUNTIME.md ("AI").
+ * vocalisation, animations); every difference is listed in docs/archive/campaign/CAMPAIGN_RUNTIME.md ("AI").
  *
  * Data comes from campaign/ai.bin (tools/assets/convert_ai.py). The state is value only and is saved with the checkpoint. A unit is a
  * campaign spawn; only the units that have an actor (gameplay.c, the 32 nearest the player) are run. */
@@ -138,7 +138,7 @@ typedef struct {
     uint8_t pad[2];
 } ai_panic_t;
 /* The per-spawn tables (unit[], service[]) are one heap block of `rows` entries, sized by ai_reset to the campaign's spawn rows rounded up to 32 (package rows plus the runtime
- * rows), not to CAMPAIGN_MAX_SPAWNS: a10 / a30 / b30 hold 256 rows, a50 736, c10 1280 (DREAMCAST ADAPTATION, RAM: docs/CAMPAIGN_RUNTIME.md "Spawn tables sized at load").
+ * rows), not to CAMPAIGN_MAX_SPAWNS: a10 / a30 / b30 hold 256 rows, a50 736, c10 1280 (DREAMCAST ADAPTATION, RAM: docs/archive/campaign/CAMPAIGN_RUNTIME.md "Spawn tables sized at load").
  * The struct holds pointers: never copy it with `=`; ai_state_copy is the one deep copy (the checkpoint), ai_state_release frees the block. */
 typedef struct {
     ai_unit_t *unit;         /* rows units, by spawn id */

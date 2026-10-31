@@ -1,4 +1,4 @@
-"""P-B1: vehicles.bin 'DCVH' and the vehicle side blobs of anims.pak (docs/plans/vehicles/SPEC.md D5).
+"""P-B1: vehicles.bin 'DCVH' and the vehicle side blobs of anims.pak (docs/archive/feature/VEHICLES_SPEC.md D5).
 
 The format tests (struct sizes, pack / unpack, the reader's refusals, the keys) need nothing built.  The a30 tests read the built
 assets_build/a30 files and skip when they are absent; rebuild with `python tools/assets/build_map.py --map a30 --only models,anims,vehicles`."""

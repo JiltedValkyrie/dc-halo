@@ -39,7 +39,7 @@ class CortanaTests(unittest.TestCase):
         self.assertNotIn("no screen on two VMUs", menu_c.lower())
         self.assertNotIn("_Static_assert(VMU_SCREEN_COUNT > VMU_SLOTS", menu_c)
         self.assertIn("Any screen on any VMU", read("src/menu_draw.c"))
-        self.assertNotIn("No screen shows on two VMUs", read("src/menu_draw.c") + read("docs/PROFILING.md") + menu_h)
+        self.assertNotIn("No screen shows on two VMUs", read("src/menu_draw.c") + read("docs/archive/build/PROFILING.md") + menu_h)
         self.assertIn("#define VERSION 40", read("src/settings.c"))   # no byte changed: an older save keeps its picks
 
     def test_wiring(self):
@@ -48,7 +48,7 @@ class CortanaTests(unittest.TestCase):
         self.assertIn("vmu_screens_animate(", level)
         self.assertRegex(level, r"vmu_anim_ms = now_ms \+ VMU_ANIM_MS")
         self.assertIn("CORTANA", read("docs/CONTROLS.md"))
-        self.assertIn("CORTANA", read("docs/PROFILING.md"))
+        self.assertIn("CORTANA", read("docs/archive/build/PROFILING.md"))
 
 
 if __name__ == "__main__":

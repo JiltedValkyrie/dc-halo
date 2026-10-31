@@ -6,7 +6,7 @@
  *                       player_aim_projectile :542, local_player_aim_assist :640
  *   game/player_control.c  evaluate_piecewise_linear_function :567, look code :1131-1361, zoom :747
  *   items/weapons.c     weapon_rotate_zoom_level :1200, weapon_get_zoom_magnification :1218, weapon_get_field_of_view :1241
- * Departures (docs/HUD.md): actors are capsules (gameplay.h) with the biped tag's autoaim width, not pelvis/head nodes; the line of sight
+ * Departures (docs/archive/feature/HUD.md): actors are capsules (gameplay.h) with the biped tag's autoaim width, not pelvis/head nodes; the line of sight
  * tests the world only;
  * the DC pad has no analog pitch, aim_pitch_input() synthesizes the analog value OpenCE's look function expects.
  */

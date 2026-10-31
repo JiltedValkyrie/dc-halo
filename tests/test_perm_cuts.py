@@ -1,4 +1,4 @@
-"""The rarely heard permutation cut (her ruling 2026-10-30, docs/AUDIO.md, docs/AUDIO_PERM_CUTS.md): tools/assets/sfx_areas.py cut_permutations keeps the first
+"""The rarely heard permutation cut (her ruling 2026-10-30, docs/archive/audio/AUDIO.md, docs/AUDIO_PERM_CUTS.md): tools/assets/sfx_areas.py cut_permutations keeps the first
 PERM_CUT_MAPS[map] permutations of the impact / detonation / weapon fire sounds on the tight maps and never drops a whole sound or another class."""
 import importlib.util
 import unittest

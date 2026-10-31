@@ -1,4 +1,4 @@
-/* Chief visor reflection: the per vertex maths of OpenCE's shader_model cube map reflection, for the PowerVR (docs/CAMPAIGN_PRESENTATION.md
+/* Chief visor reflection: the per vertex maths of OpenCE's shader_model cube map reflection, for the PowerVR (docs/archive/campaign/CAMPAIGN_PRESENTATION.md
  * "Chief visor reflection"). Portable (no KOS / PVR), host tested by tests/env_reflect_test.c against tools/assets/env_reflect.py (the numpy oracle);
  * level.c draw_part (env mode) uses it. The vector maths is SH4ZAM (shz_vec3_*, shz_inv_sqrtf); there is no SH4ZAM function for the sphere map
  * coordinates or the lerp of the two tints, so those few scalar lines are written out here.
@@ -172,7 +172,7 @@ static inline void env_vertex_colour(shz_vec3_t n, shz_vec3_t e, const env_shade
         rgb[k] = shz_saturatef(s->para[k] + cosine * s->delta[k]) * weight;
 }
 
-/* ---- Glass (docs/CAMPAIGN_PRESENTATION.md "Glass") ----
+/* ---- Glass (docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Glass") ----
  * OpenCE rasterizer_xbox_transparent_geometry.c:2958-3156, the reflection pass of a shader_transparent_glass (flat cube map; the decode below uses
  * port/linux/src/nv2a_psh.c's combiner reading):
  *   stage 0: R0 = dot(expand(T2), expand(C0)), C0 = 0.5 - camera forward / 2 (:3108-3118), so R0 = N . -forward;  R1 = cube x cube

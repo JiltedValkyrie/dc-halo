@@ -744,7 +744,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
     footer(p, hints_adjust, 2, NULL, 0);
 }
 
-/* The OUTPOST hub (docs/plans/OUTPOST.md O1, a Halo: DCE DEPARTURE): one row per screen. The values read the save (HALOPOST, outpost_save.h). */
+/* The OUTPOST hub (docs/archive/outpost/OUTPOST.md O1, a Halo: DCE DEPARTURE): one row per screen. The values read the save (HALOPOST, outpost_save.h). */
 static void page_outpost(page_t *p, const menu_t *m) {
     static const char *const names[OP_ROWS] = { "STORY", "ROSTER", "BASE", "FIREFIGHT", "CODEX", "PROFILE", "FIELD OPS (VMU)" };
     static const char *const notes[OP_ROWS] = {
@@ -772,7 +772,7 @@ static void page_outpost(page_t *p, const menu_t *m) {
     footer(p, hints_select, 2, NULL, 0);
 }
 
-/* STORY (OUTPOST, a Halo: DCE DEPARTURE; docs/plans/OUTPOST_CHAIN_API.md): CONTINUE and CONTRACTS, the 27-contract list and the briefing. A contract's place, enemy, objective and stars are fixed by the story;
+/* STORY (OUTPOST, a Halo: DCE DEPARTURE; docs/archive/outpost/OUTPOST_CHAIN_API.md): CONTINUE and CONTRACTS, the 27-contract list and the briefing. A contract's place, enemy, objective and stars are fixed by the story;
  * only DIFFICULTY is the player's. Player text: metres, no counts of triangles. */
 /* a contract's fixed rating (1..4 stars) as the card's difficulty badge: Halo CE's EASY .. LEGENDARY icon (menu_icons.h), never the player's DIFFICULTY */
 static int contract_badge(unsigned stars) { return (int)menu_icon_of_stars(stars) + 1; }
@@ -990,7 +990,7 @@ static unsigned import_bio_note(const char *name, unsigned tier, uint16_t intere
     return used;
 }
 
-/* ROSTER (OUTPOST O2, a Halo: DCE DEPARTURE; docs/plans/OUTPOST.md 3.1): the 21 people. A locked one is a silhouette with the clear that brings it; an unlocked one is recruited with A (free, BARRACKS caps how
+/* ROSTER (OUTPOST O2, a Halo: DCE DEPARTURE; docs/archive/outpost/OUTPOST.md 3.1): the 21 people. A locked one is a silhouette with the clear that brings it; an unlocked one is recruited with A (free, BARRACKS caps how
  * many are kept); a recruited one walks through team seats 1, 2, 3 and out with A. The card: rank and role, skill, weapon, driving, how close you are. The seats are what flies with you (outpost_team.h). */
 static void page_op_roster(page_t *p, const menu_t *m) {
     const ops_t *o = &m->op;
@@ -1055,7 +1055,7 @@ static void page_op_roster(page_t *p, const menu_t *m) {
     footer(p, imp >= 0 ? hints_friend : import_row ? hints_import : hints, imp >= 0 ? 3 : 2, NULL, 0);
 }
 
-/* IMPORT (OUTPOST Friend ID, a Halo: DCE DEPARTURE; docs/plans/OUTPOST_SHARE_CODE.md): the code line, the grid of the 64 case-sensitive symbols, one refusal line; the card of the decoded friend; the questions of a full squad. */
+/* IMPORT (OUTPOST Friend ID, a Halo: DCE DEPARTURE; docs/archive/outpost/OUTPOST_SHARE_CODE.md): the code line, the grid of the 64 case-sensitive symbols, one refusal line; the card of the decoded friend; the questions of a full squad. */
 static const char *import_error_text(const menu_t *m, char *buf, size_t cap) {
     switch (m->imp_err) {
         case OPSH_E_INCOMPLETE: return "CODE NOT COMPLETE";
@@ -1180,7 +1180,7 @@ static void codex_tabs(page_t *p, int tab) {
     mw_draw_tabs(p->s, names, 2, tab, LIST_X, LIST_X + LIST_W, 152, NULL, NULL);
 }
 
-/* The CODEX's ARCHIVE section (OUTPOST, a Halo: DCE DEPARTURE; docs/plans/OUTPOST.md 3.4): the 26 documents of 83's story file: the opening (listed once it has played), a report for each contract (once cleared), the ending (once TERMINUS is held);
+/* The CODEX's ARCHIVE section (OUTPOST, a Halo: DCE DEPARTURE; docs/archive/outpost/OUTPOST.md 3.4): the 26 documents of 83's story file: the opening (listed once it has played), a report for each contract (once cleared), the ending (once TERMINUS is held);
  * a locked one reads ???. A reads an open one in the reader (main.c launch 11); reading it to the end the first time earns EARNED, reading it again never does. */
 static void page_op_codex_story(page_t *p, const menu_t *m) {
     const ops_t *o = &m->op;
@@ -1281,7 +1281,7 @@ static void page_op_codex(page_t *p, const menu_t *m) {
     footer(p, hints, 5, NULL, 0);
 }
 
-/* TALK (OUTPOST O8, a Halo: DCE DEPARTURE; docs/plans/OUTPOST.md 3.5): the list is what the person can answer now (the topic wheel, new topics first), or the choices of a topic about someone, something or somewhere; the card is the log
+/* TALK (OUTPOST O8, a Halo: DCE DEPARTURE; docs/archive/outpost/OUTPOST.md 3.5): the list is what the person can answer now (the topic wheel, new topics first), or the choices of a topic about someone, something or somewhere; the card is the log
  * of the talk, newest at the bottom. Words are 83's lines (outpost_chat.h), picked by outpost_talk.c. */
 static void page_op_talk(page_t *p, const menu_t *m) {
     const mw_sink_t *s = p->s;
@@ -1346,7 +1346,7 @@ static void page_op_reward(page_t *p, const menu_t *m) {
     footer(p, hints, 1, NULL, 0);
 }
 
-/* FIELD OPS (VMU, docs/plans/VMU_MINIGAME.md; Halo: DCE DEPARTURE, not OpenCE): the report of the start-up check of the VMU cards (outpost_train.h ot_check): what it found, the SUPPLY it paid and the skill levels the character keeps.
+/* FIELD OPS (VMU, docs/archive/feature/VMU_MINIGAME.md; Halo: DCE DEPARTURE, not OpenCE): the report of the start-up check of the VMU cards (outpost_train.h ot_check): what it found, the SUPPLY it paid and the skill levels the character keeps.
  * The levels are shown; their effect on the game is not wired yet (outpost_caps.h). */
 static void page_op_fieldops(page_t *p, const menu_t *m) {
     const ot_report_t *r = &m->train_report;
@@ -1384,7 +1384,7 @@ static void page_op_fieldops(page_t *p, const menu_t *m) {
     footer(p, hints, 1, NULL, 0);
 }
 
-/* BASE (OUTPOST O9, a Halo: DCE DEPARTURE; docs/plans/OUTPOST_BASE.md): six facilities at levels 0 to 3 bought with SUPPLY, and PRACTICE (the SHOOTING RANGE run). The card: the level, the price of the next one, what the level does and what
+/* BASE (OUTPOST O9, a Halo: DCE DEPARTURE; docs/archive/outpost/OUTPOST_BASE.md): six facilities at levels 0 to 3 bought with SUPPLY, and PRACTICE (the SHOOTING RANGE run). The card: the level, the price of the next one, what the level does and what
  * the next adds (outpost_base.h obase_rows), the ARMOURY's second weapon as chips from level 2, and the last answer. Closed until contract 5, THE RUBBLE, is cleared. */
 static void page_op_base(page_t *p, const menu_t *m) {
     const ops_t *o = &m->op;
@@ -1432,7 +1432,7 @@ static void page_op_base(page_t *p, const menu_t *m) {
     footer(p, hints, 2, NULL, 0);
 }
 
-/* ARMOUR UP (OUTPOST O12, a Halo: DCE DEPARTURE; docs/plans/OUTPOST.md 3.7): shown after the debrief when a contract clear raised the tier (C05 MARK V, C15 MARK VI). Flat quads and text: the old and the new name, the SERVICE bar, the colour chip and
+/* ARMOUR UP (OUTPOST O12, a Halo: DCE DEPARTURE; docs/archive/outpost/OUTPOST.md 3.7): shown after the debrief when a contract clear raised the tier (C05 MARK V, C15 MARK VI). Flat quads and text: the old and the new name, the SERVICE bar, the colour chip and
  * the bonuses of the new tier (outpost_caps.h, which replace the last tier's, they do not add). A continues. The new body is seen in the next mission's third person view; the first person arms stay the same. */
 static void page_op_armour_up(page_t *p, const menu_t *m) {
     static const char *const stats[3] = { "SHIELD RECHARGE DELAY", "MOVEMENT SPEED", "MELEE DAMAGE" };   /* oc_stat_t OC_SHIELD_DELAY, OC_MOVE_SPEED, OC_MELEE_DAMAGE */
@@ -1477,7 +1477,7 @@ static void page_op_interests(page_t *p, const menu_t *m) {
 }
 
 /* FIREFIGHT HIGH SCORES (a Halo: DCE extra): the sixteen best runs by score; the card shows the highlighted one: wave, side, difficulty, time survived, kills and the weapon fired most.
- * DIFFICULTY (docs/plans/OUTPOST_MISSIONS.md 3.1): a row ends with the first letter of its word (E, N, H, L: the full words do not fit the row beside the players and the wave) and C and the contract's number for
+ * DIFFICULTY (docs/archive/outpost/OUTPOST_MISSIONS.md 3.1): a row ends with the first letter of its word (E, N, H, L: the full words do not fit the row beside the players and the wave) and C and the contract's number for
  * a contract run; the card spells the word out. A row from before reads NORMAL, free play. */
 static void page_ff_scores(page_t *p, const menu_t *m) {
     static const char *const sides[MENU_FF_SIDES] = { "FLOOD", "COVENANT", "QUARANTINE" };
@@ -2128,7 +2128,7 @@ static void page_discog(page_t *p, const menu_t *m) {
     footer(p, hints_select, 2, NULL, 0);
 }
 
-/* FIREFIGHT's CODEX (a Halo: DCE extra): the three bots of src/firefight_bots.h (the text is the data table, docs/plans/FIREFIGHT_BOTS.md is the same). The list names each bot with its armour colour chip;
+/* FIREFIGHT's CODEX (a Halo: DCE extra): the three bots of src/firefight_bots.h (the text is the data table, docs/archive/firefight/FIREFIGHT_BOTS.md is the same). The list names each bot with its armour colour chip;
  * the card shows the highlighted bot: name, full name, age, then the fields and the backstory, wrapped, scrolled by LEFT / RIGHT (L / R a page) with a scrollbar. Flat quads and the menu font only.
  * The wrap is measured here (the font's widths), so the limit of the scroll is set for menu.c (menu_codex_max_scroll) each frame. */
 

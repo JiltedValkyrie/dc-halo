@@ -1,4 +1,4 @@
-"""The FIREFIGHT bots' data (src/firefight_bots.h) against the bible (docs/plans/FIREFIGHT_BOTS.md) and the pages that show it. Run: python tests/test_firefight_bots.py"""
+"""The FIREFIGHT bots' data (src/firefight_bots.h) against the bible (docs/archive/firefight/FIREFIGHT_BOTS.md) and the pages that show it. Run: python tests/test_firefight_bots.py"""
 import os
 import re
 import shutil
@@ -29,7 +29,7 @@ class Data(unittest.TestCase):
         self.assertIn("firefight_bots_test: ok", self.out.stdout)
 
     def test_the_bible_says_what_the_header_says(self):
-        bible = read("docs/plans/FIREFIGHT_BOTS.md")
+        bible = read("docs/archive/firefight/FIREFIGHT_BOTS.md")
         rows = [l.split("|") for l in self.out.stdout.splitlines() if re.match(r"^\d\|", l)]
         self.assertEqual(len(rows), 3)
         for _, name, full, age, colour in rows:
@@ -53,13 +53,13 @@ class Pages(unittest.TestCase):
         self.assertIn("MENU_FF_ROW_CODEX", read("src/menu.h"))
 
     def test_docs_mention_the_codex(self):
-        for doc in ("docs/GAME_GUIDE.md", "docs/CONTROLS.md", "docs/MENU_LAYOUT.md"):
+        for doc in ("docs/GAME_GUIDE.md", "docs/CONTROLS.md", "docs/archive/ui/MENU_LAYOUT.md"):
             self.assertIn("CODEX", read(doc), doc)
         for secret in ("Itagaki", "jiggle", "Halo 2 Chief"):
             self.assertNotIn(secret, read("docs/GAME_GUIDE.md"))
 
     def test_sources_are_cited(self):
-        bible = read("docs/plans/FIREFIGHT_BOTS.md")
+        bible = read("docs/archive/firefight/FIREFIGHT_BOTS.md")
         self.assertGreaterEqual(len(re.findall(r"\]\(https://", bible)), 6)   # 1-2 sources per namesake
         for word in ("**REEF.**", "**KILN.**", "**QUILL.**", "Source quality"):
             self.assertIn(word, bible)

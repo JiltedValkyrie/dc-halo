@@ -116,7 +116,7 @@ class ArenaWiring(unittest.TestCase):
 
 
 class ArenaModelM2(unittest.TestCase):
-    """OUTPOST M2 (her answers 2026-10-25, OUTPOST_MISSIONS.md section 12): the barrier per piece, the spawn minimum and floor trace per piece in level.c, the contract-only pieces kept out of
+    """OUTPOST M2 (her answers 2026-10-25, docs/archive/outpost/OUTPOST_MISSIONS.md section 12): the barrier per piece, the spawn minimum and floor trace per piece in level.c, the contract-only pieces kept out of
     the ARENA row, INDEX VAULT's kill volume (the player's fall is a death as the level's script makes it; no wall) and the bots' no-go cells."""
     def test_level_wiring(self):
         level = read("src/level.c")

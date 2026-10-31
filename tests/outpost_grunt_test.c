@@ -1,4 +1,4 @@
-/* Host test: a byte edited HALOPOST save that carries a banned or reserved callsign (Halo: DCE DEPARTURE, not OpenCE; docs/plans/OUTPOST.md "GRUNT").
+/* Host test: a byte edited HALOPOST save that carries a banned or reserved callsign (Halo: DCE DEPARTURE, not OpenCE; docs/archive/outpost/OUTPOST.md "GRUNT").
  * ops_sanitize keeps such a tag as it is (it never asks the callsign rules), main.c hands it to level_set_outpost_player unchanged, and oa_body then
  * gives the Covenant grunt while oc_label gives the others LOSR: the saved callsign is never rewritten.
  * gcc -std=c11 -Wall -Wextra -Werror -I src tests/outpost_grunt_test.c src/outpost_vmu.c */

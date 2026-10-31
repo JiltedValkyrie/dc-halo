@@ -31,7 +31,7 @@ int main(void) {
     CHECK(s.cur == PS_SIGHT && s.us[PS_WALK] == 0 && s.calls[PS_TRACE] == 0 && s.frames == 0);
     phys_split_enter(&s, PS_OUT, 2030);
     CHECK(s.us[PS_SIGHT] == 20);
-    /* n counts entries, a resume after a nested part included (docs/PROFILING.md): one walk step with two traces inside = 3 walk, 2 trace */
+    /* n counts entries, a resume after a nested part included (docs/archive/build/PROFILING.md): one walk step with two traces inside = 3 walk, 2 trace */
     {
         phys_split_t e;
         memset(&e, 0, sizeof(e));

@@ -1,6 +1,6 @@
 /* Sound effects: selected clips loaded at area boundaries into AICA RAM.
  * Index and paks come from tools/assets/sfx_areas.py (/cd/<map>/sfx/). Sounds are named by their tag index.
- * docs/AUDIO.md, "Sound core". */
+ * docs/archive/audio/AUDIO.md, "Sound core". */
 #ifndef HALO_SFX_H
 #define HALO_SFX_H
 

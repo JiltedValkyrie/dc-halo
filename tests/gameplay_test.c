@@ -910,7 +910,7 @@ static void projectiles_c40(void) {
     CHECK(game.projectiles[s].active && game.projectiles[s].vel[1] > 0.005f, "it turned toward the target (vy %f)", game.projectiles[s].vel[1]);
 }
 
-/* ---- M4: the hit context, death and ping record, dying duration, animator state (docs/WEAPON_AUDIT.md M4) ---- */
+/* ---- M4: the hit context, death and ping record, dying duration, animator state (docs/archive/feature/WEAPON_AUDIT.md M4) ---- */
 typedef struct { int dead, pings, slot; unsigned kind_at_death, kind_at_ping; float ping_to[3]; } dfixture_t;
 
 static void d_event(void *user, unsigned kind, uint32_t id, const float pos[3], const float to[3]) {
@@ -1305,7 +1305,7 @@ static void death_and_ping_tests(void) {
     death_context(); damage_sides_and_drop_delay(); null_wrapper_and_scripted_kill(); damage_decay(); ping_classification(); ping_gate(); dying_duration(); animator_state();
 }
 
-/* ---- the voice events src/aivox.c feeds on: GP_EVENT_ACTOR_HURT / SIGHTED / SCREAM (docs/AUDIO.md, Vocals) ---- */
+/* ---- the voice events src/aivox.c feeds on: GP_EVENT_ACTOR_HURT / SIGHTED / SCREAM (docs/archive/audio/AUDIO.md, Vocals) ---- */
 typedef struct { int blocked, hurt, dead, first, again, scream, shots; float recent, body, unseen; uint32_t id; } vfixture_t;
 static float v_trace(void *user, const float from[3], const float to[3], float radius) {
     vfixture_t *f = user;
@@ -2339,7 +2339,7 @@ static void blind(void) {
     CHECK(game.actors[grunt].target == -2 && game.actors[grunt].last_seen <= 0.0f, "the target it had is forgotten once blind: %d", game.actors[grunt].target);
 }
 
-/* vehicles spec P-B5: a unit in a vehicle seat (GP_AI_SEATED) is held where the seat is: it neither walks nor fires (docs/plans/vehicles/SPEC.md D8), but it can be hit */
+/* vehicles spec P-B5: a unit in a vehicle seat (GP_AI_SEATED) is held where the seat is: it neither walks nor fires (docs/archive/feature/VEHICLES_SPEC.md D8), but it can be hit */
 static void seated(void) {
     float start[3] = {3, 0, 0}, after[3];
     fixture_t free_run = {0}, held_run = {0};
@@ -3463,7 +3463,7 @@ static void sentinel_pop_test(void) {
     CHECK(game.actors[s].pop_done && raw_loss() > 0.0f && game.actors[mate].health < game.actors[mate].max_body, "an allied player and the other sentinel are hurt (%f)", raw_loss());
 }
 
-/* ---- the per-shot mesh test hook (gameplay_set_body_test; docs/ENEMY_BEHAVIOUR.md J0 / J1 / H1): GP_BODY_TESTS_PER_TICK hits a tick reach it,
+/* ---- the per-shot mesh test hook (gameplay_set_body_test; docs/archive/feature/ENEMY_BEHAVIOUR.md J0 / J1 / H1): GP_BODY_TESTS_PER_TICK hits a tick reach it,
  * the rest take the height bands, the stats roll over per tick, and the material the hook returns decides the damage ---- */
 static unsigned body_calls;
 static int body_answer;
@@ -3501,7 +3501,7 @@ static void body_test_cap(void) {
     gameplay_set_body_test(NULL);
 }
 
-/* ---- J2a, the Jackal's defensive crouch (docs/ENEMY_BEHAVIOUR.md "J2a"; actor_perception.c:3581-3680, :1625-1690, :3956-3988, action_fight.c:107-193,
+/* ---- J2a, the Jackal's defensive crouch (docs/archive/feature/ENEMY_BEHAVIOUR.md "J2a"; actor_perception.c:3581-3680, :1625-1690, :3956-3988, action_fight.c:107-193,
  * actor_moving.c:3173-3182, :3431-3451, actor_looking.c:1868-1919, actor_stimulus.c:1099-1124), against the b30 weapons.bin v7 defense rows ---- */
 #ifndef JACKAL_CROUCH
 #define JACKAL_CROUCH 1
@@ -3642,7 +3642,7 @@ static void jackal_cower(void) {
     CHECK(!(a->dcrouch & GP_DCROUCH_DOWN) && f.shots > 0, "out of the cower it stands and fights (%u, %d shots)", a->dcrouch, f.shots);
 }
 
-/* ---- H2: the Hunter's berserk (docs/ENEMY_BEHAVIOUR.md "H2"; actor_type_hunter.c:53-115, actions.c:1281-1303, :1672-1705, :3158-3176, :2283-2304,
+/* ---- H2: the Hunter's berserk (docs/archive/feature/ENEMY_BEHAVIOUR.md "H2"; actor_type_hunter.c:53-115, actions.c:1281-1303, :1672-1705, :3158-3176, :2283-2304,
  * actor_perception.c:2968-3010, :3336-3344, :3365-3380, action_charge.c:373-378), against the b30 weapons.bin hunter row ---- */
 #ifndef HUNTER_BERSERK
 #define HUNTER_BERSERK 1

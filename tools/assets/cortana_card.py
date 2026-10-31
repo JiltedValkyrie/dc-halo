@@ -12,8 +12,8 @@ of every card and `characters\\cortana\\` was excluded). Her card is therefore i
     (4 x 4 cells), root motion stored per source frame exactly as bake_scripted_impostors.py does. Her longest clip is 296 frames, so it is
     sampled at about 1.6 Hz (the rest of the cards sample at 6 Hz); that is the price of 256 px per pose in 350 KB of VRAM.
 
-Not OpenCE: OpenCE draws her mesh with the cortana_body / cortana_hair shaders (docs/CAMPAIGN_PRESENTATION.md). A card is a Dreamcast
-adaptation for vertex and fill cost, the same departure as every card (docs/IMPOSTORS.md); the mesh remains the fallback when the card
+Not OpenCE: OpenCE draws her mesh with the cortana_body / cortana_hair shaders (docs/archive/campaign/CAMPAIGN_PRESENTATION.md). A card is a Dreamcast
+adaptation for vertex and fill cost, the same departure as every card (docs/archive/graphics/IMPOSTORS.md); the mesh remains the fallback when the card
 cannot be had.
 """
 from __future__ import annotations

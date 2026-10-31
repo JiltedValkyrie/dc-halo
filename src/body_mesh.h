@@ -1,5 +1,5 @@
 /* The actors' collision meshes (bodymesh.bin, tools/assets/body_mesh.py): which collision material a shot strikes, from the posed nodes.
- * Portable (no KOS / PVR), host tested by tests/body_mesh_test.c (tests/test_body_mesh.py). docs/ENEMY_BEHAVIOUR.md "J0 / J1 / H1".
+ * Portable (no KOS / PVR), host tested by tests/body_mesh_test.c (tests/test_body_mesh.py). docs/archive/feature/ENEMY_BEHAVIOUR.md "J0 / J1 / H1".
  *
  * OpenCE physics/collision_models.c collision_model_test_vector tests the ray against every collision node's bsp of its region's current
  * permutation (:106) and returns the first surface; objects/damage.c then applies that surface's material (shield leak, body multiplier, the

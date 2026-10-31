@@ -4,7 +4,7 @@
  * the way effects/effects.c does (events with delay, duration and skip fraction: effect_update :2182; particle rows spread over the
  * event by their distribution function: effect_generate_particles :1900) and spawns its particles into the fx pool (fx.h
  * fx_spawn_sprite) with the part tag's sprite, life, fade, radius animation and point physics.
- * Data: sfx/matfx.bin (tools/assets/export_matfx.py). docs/CAMPAIGN_PRESENTATION.md "Material effects": the trace, every departure.
+ * Data: sfx/matfx.bin (tools/assets/export_matfx.py). docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Material effects": the trace, every departure.
  * Cosmetic: no state of this module is ever checkpointed. Pointer-free state; the loaded tables are one buffer, read by offset.
  *
  * Who makes them (VIDEO PARTICLES, DREAMCAST ADAPTATION: the Dreamcast pool is 32..128 sprites, OpenCE draws hundreds):

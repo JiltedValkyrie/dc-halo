@@ -1,4 +1,4 @@
-"""Lily quads (tools/assets/lily_quads.py, her approval 2026-10-30; Halo: DCE DEPARTURE on looks only, docs/PROP_REDUCTIONS.md "Lily pad quads"):
+"""Lily quads (tools/assets/lily_quads.py, her approval 2026-10-30; Halo: DCE DEPARTURE on looks only, docs/archive/graphics/PROP_REDUCTIONS.md "Lily pad quads"):
 the c10 lily pad clusters drawn as one quad over a texture baked top-down from their own mesh.  Synthetic meshes for the bake; the built
 c10 files when they exist (skips otherwise)."""
 import json

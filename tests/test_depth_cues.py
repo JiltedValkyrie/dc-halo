@@ -1,4 +1,4 @@
-"""Depth cues the port did not draw (docs/CAMPAIGN_PRESENTATION.md "Depth: object lighting, fog, shadows"): OpenCE atmospheric fog on the PVR
+"""Depth cues the port did not draw (docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Depth: object lighting, fog, shadows"): OpenCE atmospheric fog on the PVR
 fog table (src/atmofog.c), object shadows (src/shadow.c), object lighting from the light grid in the model vertex loop (src/level.c), the two
 VIDEO MORE rows, and map.bin version 3's sky fog."""
 import os
@@ -227,7 +227,7 @@ class VideoTabsTests(unittest.TestCase):
 
     def test_draw_and_input_wiring(self):
         main = (ROOT / "src/main.c").read_text(encoding="utf-8")
-        draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")   # the pages moved out of main.c (docs/MENU_LAYOUT.md): main.c only builds the sink and calls menu_draw_page
+        draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")   # the pages moved out of main.c (docs/archive/ui/MENU_LAYOUT.md): main.c only builds the sink and calls menu_draw_page
         self.assertIn("menu_draw_page(&sink, m, &info);", main)
         self.assertIn("video_tab_rows[tab][r]", draw)                      # drawn from the same table menu.c handles
         self.assertIn("rows = video_tab_row_count[tab]", draw)

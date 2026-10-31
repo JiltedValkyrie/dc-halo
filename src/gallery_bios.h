@@ -1,4 +1,4 @@
-/* DREAMCAST MAGIC: the VMU bios, one per catalog label (docs/plans/DREAMCAST_MAGIC_BIOS.txt through tools/assets/gen_gallery_bios.py into gallery_bios.inc). */
+/* DREAMCAST MAGIC: the VMU bios, one per catalog label (docs/archive/feature/DREAMCAST_MAGIC_BIOS.txt through tools/assets/gen_gallery_bios.py into gallery_bios.inc). */
 #ifndef DCE_GALLERY_BIOS_H
 #define DCE_GALLERY_BIOS_H
 

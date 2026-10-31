@@ -1,4 +1,4 @@
-"""Placement and portal cull leaks (src/level.c, docs/CULLING.md "Cull leaks"). These are SOURCE PINS: the wiring is read from src/level.c.
+"""Placement and portal cull leaks (src/level.c, docs/archive/graphics/CULLING.md "Cull leaks"). These are SOURCE PINS: the wiring is read from src/level.c.
 The walks themselves are run on the host in tests/test_visibility.py (CullWalkRuntime: A1, A3; the F3 case in the overlapping-rooms harness).
 
 F1: a portal walk budget overrun keeps the rectangles of the finished walks; the PVS clusters the walk did not finish (or refused, A1) get the

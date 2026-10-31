@@ -1,4 +1,4 @@
-"""OUTPOST female Mark VI (Halo: DCE DEPARTURE, not OpenCE; docs/plans/OUTPOST.md 3.7, Question F): tools/assets/outpost_mark_vi_f.py. feminize reshapes the Halo 2 armour's low tier on the
+"""OUTPOST female Mark VI (Halo: DCE DEPARTURE, not OpenCE; docs/archive/outpost/OUTPOST.md 3.7, Question F): tools/assets/outpost_mark_vi_f.py. feminize reshapes the Halo 2 armour's low tier on the
 Chief's rig (waist in, hips and rear out, limbs slimmer, head and hands left alone); the row builder keeps the male's visor as its own part with the baked 4x / 16x alternatives
 (needs her Halo 2 disc maps and the staged assets: skipped without them)."""
 import os

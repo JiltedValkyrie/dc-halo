@@ -18,7 +18,7 @@ static credits_art_t art;
 static FILE *file;
 static slot_t slot[2];
 /* The 64 KB staging chunk a picture is read through on its way to video memory (a PVR store-queue copy needs main RAM as the source): taken in credits_art_open, freed in
- * credits_art_close, NULL outside the roll. It was a static array in .bss (docs/plans/RAM_DEGRADE_LADDER.md F3). */
+ * credits_art_close, NULL outside the roll. It was a static array in .bss (docs/archive/campaign/RAM_DEGRADE_LADDER.md F3). */
 static mb_slot_t chunk_slot;
 static void *alloc32(size_t bytes) { return memalign(32, bytes); }
 static uint64_t last_chunk_ms;

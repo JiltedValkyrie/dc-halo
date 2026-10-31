@@ -8,7 +8,7 @@
  * driver (vehicle_ai_go_to to its own position). The player takes any seat he likes: one a bot holds is freed by 9c P1 (vehicle_evict_request), and
  * the plan answers EXIT for that bot.
  *
- * Rules (docs/plans/FIREFIGHT_BOTS.md, the drive trait; 83's chat orders FFB_DRIVE_*):
+ * Rules (docs/archive/firefight/FIREFIGHT_BOTS.md, the drive trait; 83's chat orders FFB_DRIVE_*):
  *   - bots board only while the player rides (any seat), or when an order sends one to the wheel (DRIVE, PICK_UP);
  *   - the driver seat, if the player does not hold it: an ordered DRIVE / PICK_UP bot first, then LOVES, then IF_NOBODY; REFUSES never takes it unordered;
  *   - the gunner seat, if the player does not hold it: an ordered GUNNER bot first, then REFUSES (rides the gun and is happy), then IF_NOBODY, then LOVES;

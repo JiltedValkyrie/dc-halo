@@ -3,7 +3,7 @@
 
   python tools/assets/export_dynamic_lights.py [--map a10] [--assets DIR]
 
-What OpenCE does (docs/CAMPAIGN_PRESENTATION.md "Dynamic lights", the full trace in src/dynlight.h):
+What OpenCE does (docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Dynamic lights", the full trace in src/dynlight.h):
   objects.c attachments_new :3300-3340 makes a light for every ligh attachment of an object (light_new, object_lights.c:851-918); only a ligh with the
   dynamic flag (bit 0) lights anything (the others exist for their lens flare). The light sits at its attachment marker as the object was made
   (light_reconnect_to_map :1927; scenery and devices never reconnect), its colour and radius follow the attachment's primary scale function

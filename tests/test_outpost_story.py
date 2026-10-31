@@ -169,7 +169,7 @@ class Host(unittest.TestCase):
 
 class Glue(unittest.TestCase):
     def test_every_name_in_the_glue_spec_exists(self):
-        doc = read("docs/plans/OUTPOST_GLUE.md")
+        doc = read("docs/archive/outpost/OUTPOST_GLUE.md")
         src = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in sorted((ROOT / "src").glob("*.[ch]")))
         names = set(re.findall(r"\b((?:oct|ost|oaf|opx|ocx|opr)_[a-z_]+|outpost_(?:file_load|reader_play_doc|reader_reward|doc_unlocked)|level_outpost_reader_doc|ffc_(?:subst|player_text|set_player))\b", doc))
         self.assertGreater(len(names), 25)

@@ -1,4 +1,4 @@
-/* OUTPOST (Halo: DCE DEPARTURE, docs/plans/OUTPOST.md 3.1): who sits in the match's bot slots. Slot k (k = 0..2, bot k + 1) holds a roster bot of the player's team; outpost_team.h ot_apply fills these before a run
+/* OUTPOST (Halo: DCE DEPARTURE, docs/archive/outpost/OUTPOST.md 3.1): who sits in the match's bot slots. Slot k (k = 0..2, bot k + 1) holds a roster bot of the player's team; outpost_team.h ot_apply fills these before a run
  * and ot_clear empties them (NULL callsign = today's companion of that slot: REEF, KILN, QUILL). Weak, so the header-only users (level.c, firefight_allies.h, firefight_chat.h, the host tests) share one copy and no
  * file needs a definition. ffa_slot_id is the roster row (outpost_save.h numbering, REEF 0) and only means something while ffa_slot_callsign[k] is set; ffa_team_cap the bots the team has (-1: PLAYERS decides).
  * ffc_line_hook: the chat's line for a roster bot beyond the three companions (level.c sets it while the lines image is open); NULL = silent for them. */

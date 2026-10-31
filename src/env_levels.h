@@ -1,5 +1,5 @@
 /* Chief reflection mesh levels (VIDEO MORE OBJECT DETAIL): the pure policy shared by impostor.c (which preset gets which level), level.c (the env
- * pass) and the host tests. No SH4ZAM, no KOS. docs/CAMPAIGN_PRESENTATION.md "Chief visor reflection", "Preset mapping".
+ * pass) and the host tests. No SH4ZAM, no KOS. docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Chief visor reflection", "Preset mapping".
  *
  * A DEPARTURE FROM OPENCE (AGENTS.md): OpenCE draws every soso with its reflection at full quality (rasterizer_xbox_models.c set_environment_shader_pixel_shader,
  * per pixel mask and cube lookup). The Dreamcast has per vertex uv and mask, so the visor mesh is tessellated offline to follow them and the armor reflection
@@ -19,14 +19,14 @@
 /* An env record with this minimum level never gets the reflection pass (env_level_draws is false at every level): it is an enemy's soso cube
  * reflection, drawn only as the chrome matcap pass on the near mesh (tools/assets/env_reflect.py SHEEN_ENV_SPEC, level.c draw_matcap_part). */
 #define ENV_LEVEL_SHEEN 4
-/* Ring water sheen (tools/assets/ring_sheen.py, docs/SPACE_RENDERING.md "Ring water sheen"): records with their own pass, drawn whatever the quality
+/* Ring water sheen (tools/assets/ring_sheen.py, docs/archive/graphics/SPACE_RENDERING.md "Ring water sheen"): records with their own pass, drawn whatever the quality
  * levels (env_level_draws is false for both). ENV_LEVEL_RING: the x10 ring's reflection through its per pixel mask (level.c draw_ring_part);
  * ENV_LEVEL_SKY_RING: a sky ring's invented sheen (level.c gsky_load). ext bits 8..31 name the mask bitmap, at bitmaps.pak data index
  * ENV_MASK_DATA_INDEX of that tag. */
 #define ENV_LEVEL_RING 5
 #define ENV_LEVEL_SKY_RING 6
 #define ENV_MASK_DATA_INDEX 0xF0
-/* Glass (tools/assets/env_reflect.py glass_env_source, docs/CAMPAIGN_PRESENTATION.md "Glass"): a shader_transparent_glass, or a transparent generic
+/* Glass (tools/assets/env_reflect.py glass_env_source, docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Glass"): a shader_transparent_glass, or a transparent generic
  * whose first map is a reflection cube, on a model (any shader kind). Its own passes, whatever the levels (env_level_draws is false): the tint
  * multiply (flags ENV_FLAG_GLASS_TINT, rgb888 in ext bits 8..31) and the reflection (glass_refl_mode). The vertex pad byte is not a mask here. */
 #define ENV_LEVEL_GLASS 7

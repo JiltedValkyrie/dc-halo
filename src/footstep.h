@@ -3,7 +3,7 @@
  * surface material, looks the sound up in the foot tag's table for (event, material) and plays it at the hit point.
  * Data: sfx/footsteps.bin (tools/assets/export_footsteps.py), the "footsteps" sound block of the sfx index, DCCB v4 plane
  * materials (collision.h) and the DCN2 foot frames of the actor graphs (anim.h anim_foot_frames).
- * docs/AUDIO.md, "Footsteps": the OpenCE trace, every departure.
+ * docs/archive/audio/AUDIO.md, "Footsteps": the OpenCE trace, every departure.
  *
  * Time. Everything runs on OpenCE's 30 Hz clock: the player has a hidden foot clock (the first-person port has no third person
  * biped to animate), actors use the gameplay tick the same way sync_actor_models picks their clip frame. A render frame that spans
