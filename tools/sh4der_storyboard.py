@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SH4DER-DC energy sword storyboard (docs/plans/SH4DER_DC.md (b)).
+"""SH4DER-DC energy sword storyboard (docs/archive/graphics/SH4DER_DC.md (b)).
 
   python tools/sh4der_storyboard.py [--pak assets_build/a50/models.pak] [--out docs/images/sh4der_sword_storyboard.png]
 

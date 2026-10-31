@@ -1,4 +1,4 @@
-"""OUTPOST stat bonuses (Halo: DCE DEPARTURE, not OpenCE): src/outpost_caps.h, docs/plans/OUTPOST.md 3.7. The host test sums every source at its maximum and fails when a stat
+"""OUTPOST stat bonuses (Halo: DCE DEPARTURE, not OpenCE): src/outpost_caps.h, docs/archive/outpost/OUTPOST.md 3.7. The host test sums every source at its maximum and fails when a stat
 is over its cap, pins REVIVE TIME as the one 40 % exception, armour tiers replacing each other, and OUTPOST off changing nothing."""
 import os
 import shutil

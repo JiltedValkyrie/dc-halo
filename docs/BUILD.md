@@ -51,10 +51,10 @@ Halo 2 original Xbox disc images, and Flycast or Demul (or real DC).
    **Updates:** `config/config.local` keys `UPDATE_CHECK` (`yes`/`no`, absent until the first-run question is answered; no network call before a yes) and `UPDATE_LAST` (time of the last check). A check is a `git fetch` of `main` from https://github.com/JiltedValkyrie/dc-halo.git only, at launcher start and once a day; any failure is silent. **Update now** (works without the opt-in) does `git merge --ff-only` of that fetch and refuses a modified tracked file, another branch or a history that is not a fast-forward, changing nothing. After an update the launcher runs `launcher.py requirements` of the new code (JSON of the failing `doctor` checks), lists what is new compared with before, and offers a restart.
 7. Campaign maps: `python tools/assets/build_map.py --all` converts the nine Alpha maps into `assets_build/<map>`
    (`--map a30` for one, `--skip-audio` to keep converted audio), then `python tools/assets/build_map.py --map a10` converts a10 and
-   stages every built map into `assets_build/disc` (`--stage-only` restages without converting). See [MAPS.md](MAPS.md).
+   stages every built map into `assets_build/disc` (`--stage-only` restages without converting). See [docs/archive/campaign/MAPS.md](archive/campaign/MAPS.md).
    One builder for all ten maps (2026-10-27): `tools/assets/build_a10.py` is a shim that forwards its arguments to `build_map.py --map a10`
    for one release (old commands keep working), then it goes. A map's Dreamcast cutscene rules (the x20 + Keyes handover stitch, a START
-   lock, a trim) live in its cutscene patch `tools/assets/cs_patch/<map>.json` ([ASSETS.md](ASSETS.md) "Cutscene patches"); a patch that names
+   lock, a trim) live in its cutscene patch `tools/assets/cs_patch/<map>.json` ([docs/archive/reference/ASSETS.md](archive/reference/ASSETS.md) "Cutscene patches"); a patch that names
    a scene or option the map does not have stops the build before its first step.
    Then `.\tools\build-game.ps1` (PowerShell) bakes the pinned dce-map-editor version and builds the game image.
 
@@ -76,7 +76,7 @@ Editable Dreamcast text is composed into a transparent 640x480 overlay.
 Menu audio extraction (`tools/extract-menu-audio.py`) does XISO lookup, Xbox map
 decompression, sound-tag lookup, permutation-chain assembly and Xbox ADPCM decoding.
 It selects only title music and UI sounds; map audio is converted by
-`tools/audio/convert_audio.py` (see [AUDIO.md](AUDIO.md)).
+`tools/audio/convert_audio.py` (see [docs/archive/audio/AUDIO.md](archive/audio/AUDIO.md)).
 `python tools/extract-menu-audio.py --source path/to/ui.map` also accepts a map
 directly. FFmpeg converts the chant and Halo theme to 22050 Hz stereo PCM16.
 The chant plays once (33.3s), then the theme loops (108.3s). Music streams from CD;
@@ -98,16 +98,16 @@ and never reach the disc.
 
 The two release discs: `python tools/stage_discs.py` copies the staged folder into `assets_build/discs/disc1` (menu root + a10 a30 a50 b30 b40) and `disc2`
 (menu root + c10 c20 c40 d20 d40), never overwriting; then `make disc DISC_ASSETS=assets_build/discs/disc1 CDI_OUT=<out>/halo-dce-disc1.cdi` (and disc2).
-Each carries the same ELF and the menu root; the game asks for the other disc by the map folder (docs/MAPS.md "Two release discs").
+Each carries the same ELF and the menu root; the game asks for the other disc by the map folder (docs/archive/campaign/MAPS.md "Two release discs").
 Each disc must burn to an 800 MB (90-minute, 405,000 sectors) CD-R (mkdcdisc still warns past 360,000 sectors), with 3 % free (392,850 sectors): the songs of MORE > MUSIC, DISCOGRAPHY and the credits go
 to one disc only (`stage_discs.ROOT_ONE_DISC`; the game lists only the songs the disc has). `python tools/stage_discs.py --sizes` prints both discs'
 sectors without copying; the split prints them too and fails when a disc cannot burn. The single image (Emulator, GDemu) keeps every file.
-Details and numbers: [plans/DISC_LOAD_PLAN.md](plans/DISC_LOAD_PLAN.md) "CD-R fit".
+Details and numbers: [plans/DISC_LOAD_PLAN.md](archive/campaign/DISC_LOAD_PLAN.md) "CD-R fit".
 World base maps at 256 px (`convert_bitmaps.py WORLD_TEXTURE_LIMIT`, F80) add 0.36 to 0.77 MB to each map's `bitmaps.pak`; disc 2 is already 1,983 sectors over a CD-R, so the growth only matters in the `gdrom` profile (Emulator and GDemu keep the single image at full quality).
 
 The disc build also writes a load-order sort file next to the image (`<image>.sort.txt`, `tools/disc_sort.py`, passed to mkdcdisc as `-S`):
 every staged file once, each map's files in the order the game reads them. `DISC_SORT=0` (environment or `make ... DISC_SORT=0`) builds in mkdcdisc's own
-order. Docs: [plans/DISC_LOAD_PLAN.md](plans/DISC_LOAD_PLAN.md) D2.
+order. Docs: [plans/DISC_LOAD_PLAN.md](archive/campaign/DISC_LOAD_PLAN.md) D2.
 
 Every image carries the fixed disc serial `HALODCE001` (mkdcdisc `-s`). mkdcdisc's default serial is `IND-` plus a hash of the boot binary, and
 Flycast's per-game VMU is keyed on the serial: without the fixed one every build (and each disc) got a new, empty VMU, so settings and the campaign save

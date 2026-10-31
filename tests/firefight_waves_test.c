@@ -322,7 +322,7 @@ int main(void) {
         d.state = FF_DIR_BREAK;
         CHECK(!ff_dir_aggro(&d, 2));
     }
-    /* DIFFICULTY (docs/plans/OUTPOST_MISSIONS.md 3.1): step 3 is today's tuning number for number, the steps ramp one way, the clamps hold */
+    /* DIFFICULTY (docs/archive/outpost/OUTPOST_MISSIONS.md 3.1): step 3 is today's tuning number for number, the steps ramp one way, the clamps hold */
     {
         for (int w = -2; w <= 30; w++) {   /* waves 0..30 (endless past 10), and a stray negative */
             const float iv = ff_wave_interval(w), iv3 = ff_wave_interval_at(w, FF_STEP_TODAY), dm = ff_wave_damage_scale(w), dm3 = ff_wave_damage_scale_at(w, FF_STEP_TODAY);

@@ -58,7 +58,7 @@ unsigned osa_doc_codes(unsigned doc, char codes[OSA_PICS][OSA_CODE]) {
     return 0;
 }
 
-/* The section heading of each picture, from each picture's "(section: ...)" in docs/plans/OUTPOST_STORY_ART.md: the opening's (src/outpost_intro_text.c) and the
+/* The section heading of each picture, from each picture's "(section: ...)" in docs/archive/outpost/OUTPOST_STORY_ART.md: the opening's (src/outpost_intro_text.c) and the
  * ending's (tools/assets/outpost_story/40_ending.txt). A section named twice holds two pictures. */
 static const char *const open_sections[OSA_PICS] = { "BASIS, 2554", "BASIS, 2554", "THE PEACE IS NOT QUIET", "THE PEACE IS NOT QUIET", "WHO CAN GO", "THE LEGEND",
                                                      "FORWARD OUTPOST", "THE NEW RECRUIT" };

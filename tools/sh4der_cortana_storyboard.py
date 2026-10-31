@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SH4DER-CORE Cortana (cortana2) storyboard (docs/plans/SH4DER_CORTANA.md (b)).
+"""SH4DER-CORE Cortana (cortana2) storyboard (docs/archive/graphics/SH4DER_CORTANA.md (b)).
 
   python tools/sh4der_cortana_storyboard.py [--actor import/prefer/characters/cortana/cortana.dcactor] [--map b40]
                                             [--out docs/images/sh4der_cortana_storyboard.png]

@@ -1,7 +1,7 @@
 """P-C6: ships and units under the ground, ships that vanish (user boot report on the dev image).
 
 Real data: assets_build/a30/vehicles.json (seat markers) and a30 vehpaths via the collision probe is too heavy for a unit test; the geometry
-numbers are in docs/VEHICLES.md "Ground and vanishing ships".  Source rules cover src/level.c (it cannot be built on the host).
+numbers are in docs/archive/feature/VEHICLES.md "Ground and vanishing ships".  Source rules cover src/level.c (it cannot be built on the host).
 """
 import json
 from pathlib import Path

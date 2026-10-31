@@ -1,4 +1,4 @@
-"""FIREFIGHT's loot beacons (Halo: DCE DEPARTURE; src/ff_beacon.h, level.c draw_loot_beacons; docs/plans/FIREFIGHT.md "Loot beacons").
+"""FIREFIGHT's loot beacons (Halo: DCE DEPARTURE; src/ff_beacon.h, level.c draw_loot_beacons; docs/archive/firefight/FIREFIGHT.md "Loot beacons").
 Numbers are host tested in C (tests/ff_beacon_test.c); level.c's glue is pinned as source text. Run: python -m unittest tests.test_ff_beacon"""
 import shutil
 import subprocess

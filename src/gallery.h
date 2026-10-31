@@ -1,4 +1,4 @@
-/* DREAMCAST MAGIC: the extras model viewer (docs/plans/DREAMCAST_MAGIC.md). Portable (no KOS; SH4ZAM for the math), host tested by tests/gallery_test.c;
+/* DREAMCAST MAGIC: the extras model viewer (docs/archive/feature/DREAMCAST_MAGIC.md). Portable (no KOS; SH4ZAM for the math), host tested by tests/gallery_test.c;
  * level.c level_gallery draws it.
  *
  * DEPARTURE, not OpenCE: OpenCE has no model viewer. The user asked for one (2026-10-22); the lead approved it as an EXTRAS mode reached from the
@@ -99,7 +99,7 @@ static const gallery_entry_t gallery_catalog[] = {
     { GALLERY_TAB_PROPS, 0, "TELEPORT RING", "cinematics\\effects\\teleportation\\teleportation", NULL, 0x1e0u, 0x000u },   /* a fade-when-parallel volume (VOLUMES on the JETS tab) */
     { GALLERY_TAB_PROPS, 0, "FOGLIGHT", "levels\\b40\\devices\\b40_foglight\\b40_foglight", NULL, 0x0b0u, 0x000u },   /* ... and a light volume */
     { GALLERY_TAB_PROPS, 0, "CORTANA CHIP", "scenery\\cortana_chip\\cortana_chip", NULL, 0x291u, 0x000u },
-    /* The user's easter egg (docs/plans/DREAMCAST_MAGIC.md "The Halo 2 Master Chief"): the LAST row of the HEROES list with a BLANK label until the first A on it, built
+    /* The user's easter egg (docs/archive/feature/DREAMCAST_MAGIC.md "The Halo 2 Master Chief"): the LAST row of the HEROES list with a BLANK label until the first A on it, built
      * from her Halo 2 disc by build_gallery.py (no map of the Halo CE disc holds him: maps 0, loaded from gallery.pak by his catalog index). */
     { GALLERY_TAB_HEROES, 0, "MASTER CHIEF (HALO 2)", "characters\\masterchief_h2\\masterchief_h2", NULL, 0x000u, 0x000u },
     /* The OUTPOST female marines (her ask 2026-10-25: "add our female marines ... put them under Humans"): the bot bodies of tools/assets/outpost_bodies.py
@@ -179,7 +179,7 @@ static inline int gallery_entry_clip_kept(unsigned index, const char *label) {
 }
 /* The held weapon of an entry (her ask 2026-10-26: "Master Chief gets an assault rifle", "the Elite gets his energy sword"; no other entry holds one): the weapon's
  * tag, and the hand marker it sits at on the model (the class hand of objects.c:3969: the Chief's "right hand"; the Elite's sword "right hand elite", node 21,
- * docs/IMPOSTORS.md). NULL: none. The viewer loads the weapon (its gallery.pak row, else the map's models.pak) and draws it at that marker (level.c gallery_held_pass).
+ * docs/archive/graphics/IMPOSTORS.md). NULL: none. The viewer loads the weapon (its gallery.pak row, else the map's models.pak) and draws it at that marker (level.c gallery_held_pass).
  * EVERY Elite entry holds the sword (her gallery boot 2026-10-26: "the energy sword never appears in the Elite Spec Ops hand": the table named the plain Elite's tag
  * only). Both Elite models carry "right hand elite" on node 21 (gallery.pak rows of catalog 12 and 13, read 2026-10-26); Minor / Major / Ultra are the plain Elite's
  * COLOUR variants, not entries. The flood COMBAT FORM, ELITE is no Elite unit (no sword in Halo) and holds nothing. */

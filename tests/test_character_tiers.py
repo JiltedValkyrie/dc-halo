@@ -1,7 +1,7 @@
 """Character tiers (user rulings 2026-10-22: no super high on the Dreamcast; Balanced the medium, Fidelity and Xtreme the high, each cut by hand).
 convert_models.py CHARACTER_TIERS stores a character whose low, medium and high are all cut in import/3d as three whole blobs: models.pak the
 Performance one, models_b.pak / models_f.pak (DCMT side paks) Balanced and Fidelity; level.c model_row loads the one of the level's tier.
-docs/PROP_REDUCTIONS.md "Character cuts"."""
+docs/archive/graphics/PROP_REDUCTIONS.md "Character cuts"."""
 import re
 import struct
 import sys
@@ -177,7 +177,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn("change **at each load**", readme)
         self.assertIn("reaches them at the next load (the next area of the map, the next map or a new game)", (ROOT / "docs" / "CONTROLS.md").read_text(encoding="utf-8"))
         self.assertEqual((ROOT / "src" / "menu_draw.c").read_text(encoding="utf-8").split("static const char *const level_notes[", 1)[1].split("static const char *const wall_levels[", 1)[0].count("next load."), 3)   # level_notes is sized by VIDEO_OBJECT_DETAIL_LEVELS since the DYNAMIC slot; the DYNAMIC and MEDIUM notes carry no load wording, LOW, HIGH and SUPER HIGH say "Applies on the next load."
-        doc = (ROOT / "docs" / "PROP_REDUCTIONS.md").read_text(encoding="utf-8")
+        doc = (ROOT / "docs" / "archive" / "graphics" / "PROP_REDUCTIONS.md").read_text(encoding="utf-8")
         self.assertIn("## Character cuts", doc)
         self.assertIn("models.c` `render_model` :1046-1050", doc)
 

@@ -1,4 +1,4 @@
-/* Host test for src/asset_stats.h, the ASSETS debug tier's table (docs/PROFILING.md "ASSETS"). */
+/* Host test for src/asset_stats.h, the ASSETS debug tier's table (docs/archive/build/PROFILING.md "ASSETS"). */
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>

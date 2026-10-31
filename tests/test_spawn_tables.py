@@ -1,4 +1,4 @@
-"""The spawn tables sized at load (lead decision A', 2026-10-22; docs/CAMPAIGN_RUNTIME.md "Spawn tables sized at load").
+"""The spawn tables sized at load (lead decision A', 2026-10-22; docs/archive/campaign/CAMPAIGN_RUNTIME.md "Spawn tables sized at load").
 
 CAMPAIGN_MAX_SPAWNS is 1216 (c10 has 1196 rows). campaign_snapshot_t keeps its arrays by value at that size (+5,040 B per copy), so every snapshot copy stays a plain struct copy;
 the heavy per-spawn tables are heap blocks sized to the campaign's rows (package rows + runtime rows, rounded up to 32): ai_state_t.unit / service (73 B a row), gameplay_t's

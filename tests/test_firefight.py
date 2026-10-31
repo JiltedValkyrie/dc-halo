@@ -1,4 +1,4 @@
-"""FIREFIGHT piece A (docs/plans/FIREFIGHT.md): the host tests of the arena and the in-memory campaign, and the source pins that keep the departure label, the
+"""FIREFIGHT piece A (docs/archive/firefight/FIREFIGHT.md): the host tests of the arena and the in-memory campaign, and the source pins that keep the departure label, the
 hosted wiring and the agreement of the menu, README and CONTROLS. The arena itself runs in level.c and is booted by the user."""
 import os
 import re
@@ -60,11 +60,11 @@ class FirefightHost(unittest.TestCase):
 
 class FirefightPins(unittest.TestCase):
     def test_departure_label(self):
-        for path in ("src/firefight.h", "docs/plans/FIREFIGHT.md"):
+        for path in ("src/firefight.h", "docs/archive/firefight/FIREFIGHT.md"):
             self.assertIn("DEPARTURE, not OpenCE", read(path), path)
         self.assertIn("not in the original Halo", read("docs/GAME_GUIDE.md"))
         self.assertIn("DEPARTURE, not in OpenCE", read("docs/CONTROLS.md"))
-        self.assertIn("DEPARTURE, not OpenCE", read("docs/MENU_LAYOUT.md"))
+        self.assertIn("DEPARTURE, not OpenCE", read("docs/archive/ui/MENU_LAYOUT.md"))
         self.assertIn("Survive waves of the Flood", read("src/menu_draw.c"))
 
     def test_menu_wiring(self):
@@ -315,7 +315,7 @@ class FirefightPins(unittest.TestCase):
         self.assertIn("- **PAUSE**: START does **not** stop the game", readme)
         self.assertIn("START does NOT pause OUTPOST FIREFIGHT", controls)
         self.assertNotIn("Pause (START) works as in the campaign", readme)
-        self.assertIn("## OUTPOST FIREFIGHT START overlay", read("docs/MENU_LAYOUT.md"))
+        self.assertIn("## OUTPOST FIREFIGHT START overlay", read("docs/archive/ui/MENU_LAYOUT.md"))
 
     def test_bot_poses(self):
         """The Chief-body bots: the stance clips of the weapon they carry, the directional walk, the crouch of a revive, and a downed or dead bot lying where it fell (a hard kill clip held at its last frame)."""
@@ -452,12 +452,12 @@ class FirefightPins(unittest.TestCase):
             self.assertIn("FRAME RATE", text)
             self.assertIn("PERFORMANCE", text)
         self.assertIn("FIGHT, ARENA, DIFFICULTY, FRAME RATE, PLAYERS, START and HIGH SCORES", controls)
-        self.assertIn("FIGHT, ARENA, DIFFICULTY, FRAME RATE, PLAYERS, START, HIGH SCORES", read("docs/MENU_LAYOUT.md"))
+        self.assertIn("FIGHT, ARENA, DIFFICULTY, FRAME RATE, PLAYERS, START, HIGH SCORES", read("docs/archive/ui/MENU_LAYOUT.md"))
         for word in ("RAM", "VRAM", "memory", "CPU", "GPU"):   # the lead's rule for menu notes: what the option does, not what it costs
             self.assertNotIn(word, draw[draw.index("static const char *const rate_notes"):draw.index("const int rate =")])
 
     def test_difficulty_row_and_docs(self):
-        """DIFFICULTY (docs/plans/OUTPOST_MISSIONS.md 3.1, M1): the row after ARENA, the HALOFIRE flag bits, the step into the run, the score once, the words on the HIGH SCORES list, the docs.
+        """DIFFICULTY (docs/archive/outpost/OUTPOST_MISSIONS.md 3.1, M1): the row after ARENA, the HALOFIRE flag bits, the step into the run, the score once, the words on the HIGH SCORES list, the docs.
         The numbers are host tested by tests/firefight_waves_test.c (step 3 = today), firefight_record_test.c (the bits) and menu_test.c (the row)."""
         menu_h, menu_c, draw, level = read("src/menu.h"), read("src/menu.c"), read("src/menu_draw.c"), read("src/level.c")
         self.assertIn("#define MENU_FF_ROW_DIFF 2", menu_h)
@@ -482,7 +482,7 @@ class FirefightPins(unittest.TestCase):
         for words in ("**EASY**", "**HEROIC**", "**LEGENDARY**", "points x 0.80", "points x 1.15", "points x 1.30", "**14 alive**"):
             self.assertIn(words, readme)
         self.assertIn("on DIFFICULTY EASY, NORMAL, HEROIC or LEGENDARY", controls)
-        self.assertIn("bits 4-6", read("docs/plans/OUTPOST_MISSIONS.md"))
+        self.assertIn("bits 4-6", read("docs/archive/outpost/OUTPOST_MISSIONS.md"))
 
 
 class OutpostRouteReviewPins(unittest.TestCase):

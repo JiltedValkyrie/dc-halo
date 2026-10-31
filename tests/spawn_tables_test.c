@@ -1,5 +1,5 @@
 /* Host: built by tests/test_spawn_tables.py (with ai.c, gameplay.c and their sources).
- * The spawn tables sized at load (docs/CAMPAIGN_RUNTIME.md "Spawn tables sized at load"): gameplay_t's record pool and ai_state_t's unit tables are heap blocks, copied only by
+ * The spawn tables sized at load (docs/archive/campaign/CAMPAIGN_RUNTIME.md "Spawn tables sized at load"): gameplay_t's record pool and ai_state_t's unit tables are heap blocks, copied only by
  * gameplay_copy / ai_state_copy. Per type: save (copy), mutate the live state, prove the copy did not move (no aliasing), restore, byte-compare; the sizing rules; the failure paths. */
 #include <stdio.h>
 #include <stdlib.h>

@@ -1,4 +1,4 @@
-"""The Jackal shield's colour (src/actor_tint.h, weapons.bin v8 tint rows; docs/ENEMY_BEHAVIOUR.md "Jackal shield colour, P2").
+"""The Jackal shield's colour (src/actor_tint.h, weapons.bin v8 tint rows; docs/archive/feature/ENEMY_BEHAVIOUR.md "Jackal shield colour, P2").
 
 The C harness (tests/actor_tint_test.c) evaluates the b30 Jackal tint row: change colour C at rest (minor blue, major gold), color1 red right
 after a shield hit, the very early / clip and normalize curve of the unit's A out, and the function's other modes."""

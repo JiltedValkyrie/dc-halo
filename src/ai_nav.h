@@ -3,7 +3,7 @@
  * OpenCE (ai/path.c, ai/path_structure_bsp.c) searches a pathfinding structure of up to 131072 surfaces baked into the sbsp. The
  * Dreamcast has neither the memory nor the CPU time for it, and the port does not export it: this finds the chain of clusters between
  * two points (A*) and returns the portal centres as waypoints. The caller steers between them with its own collision movement.
- * Dreamcast adaptation, documented in docs/CAMPAIGN_RUNTIME.md ("AI"). */
+ * Dreamcast adaptation, documented in docs/archive/campaign/CAMPAIGN_RUNTIME.md ("AI"). */
 #ifndef AI_NAV_H
 #define AI_NAV_H
 

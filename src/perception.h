@@ -1,4 +1,4 @@
-/* Enemy perception from the actor tags, stage 1 (docs/plans/PERCEPTION.md, FEATURE_GAPS F21): vision distance by the angle off the look direction, the knowledge factor and the pitch gate.
+/* Enemy perception from the actor tags, stage 1 (docs/archive/feature/PERCEPTION.md, FEATURE_GAPS F21): vision distance by the angle off the look direction, the knowledge factor and the pitch gate.
  * Pure rules for the weapons.bin v14 perception rows (weapon.h wpn_percep_t); no KOS, no PVR. gameplay.c sense() uses them only behind its runtime flag (default OFF).
  *
  * OpenCE ai/actor_perception.c:

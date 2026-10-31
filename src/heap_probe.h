@@ -2,7 +2,7 @@
 #define HALO_HEAP_PROBE_H
 #include <stddef.h>
 
-/* RAM diet D0 (docs/plans/RAM_DEGRADE_LADDER.md): the largest block one malloc can take now. newlib's mallinfo (KOS links newlib malloc over
+/* RAM diet D0 (docs/archive/campaign/RAM_DEGRADE_LADDER.md): the largest block one malloc can take now. newlib's mallinfo (KOS links newlib malloc over
  * mm_sbrk) gives the total free bytes (fordblks), the free chunk count (ordblks) and the top chunk (keepcost), never the biggest hole, and the
  * sfx block reads, the .dcm mover and the render buffers each need ONE contiguous block. So the level asks fits(n * step) for a bounded binary
  * search between step and hi: at most about log2(hi / step) + 1 tries (12.5 MB / 4 KB: 12). fits must leave the heap as it found it

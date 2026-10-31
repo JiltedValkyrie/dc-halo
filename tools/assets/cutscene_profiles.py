@@ -17,7 +17,7 @@ Profile schema 3 (schema 1 and 2 files load transparently, a missing list means 
   original actor kind). Key 'gp:spawn:<id>'.
 Representation vocabulary: "Default" = no representation key / no row (port policy decides), "Model" = 'mesh', "Card" = 'card'.
 Legacy 'source' rows are read as Default.
-Schema 3 placement fields (Dreamcast departures the user asks for; OpenCE has neither, docs/DCE_MAP_EDITOR.md):
+Schema 3 placement fields (Dreamcast departures the user asks for; OpenCE has neither, docs/archive/build/DCE_MAP_EDITOR.md):
   cull_distance  world units (0.1 wu steps, at most CULL_MAX); the runtime stops drawing the placement beyond it instead of
                  its MODEL_FAR / CARD_FAR default (src/level.c placement_reach). Written to .pl bytes 30-31 as u16 x10.
   disabled       true: the row is left out of every .pl (the object does not exist on the Dreamcast).
@@ -130,7 +130,7 @@ EXCLUDE_PREFIXES = ("sky\\", "\\fp\\", "scenery\\halo\\halo", "scenery\\planets\
                     "single_marker", "point light", "emitters\\", "blast bolt", "\\custom\\", "characters\\cortana\\")
 HERO_PREFIXES = ("characters\\captain\\", "characters\\cyborg\\")
 VEHICLE_PREFIXES = ("vehicles\\", "scenery\\vehicles\\")   # vehicle models: a model by default, like everything else (Card allowed)
-# Atlas sizes (docs/IMPOSTORS.md): DCIM 512 side / 256 side blobs; scripted DCIA clips ~92 KB.
+# Atlas sizes (docs/archive/graphics/IMPOSTORS.md): DCIM 512 side / 256 side blobs; scripted DCIA clips ~92 KB.
 STATIC_ATLAS_BYTES = 91574
 SMALL_ATLAS_BYTES = 26038
 CLIP_ATLAS_BYTES = 92150
@@ -183,7 +183,7 @@ def normalize_representation(value) -> str | None:
     raise ValueError(f"unknown representation {value!r}")
 
 
-# Per-instance character LOD (docs/DCE_MAP_EDITOR.md): None = Auto (src/level.c character LOD rule), 'high' = never lowered,
+# Per-instance character LOD (docs/archive/build/DCE_MAP_EDITOR.md): None = Auto (src/level.c character LOD rule), 'high' = never lowered,
 # 'low' = always the low version. The binary code is src/level.c PLACEMENT_LOD_AUTO / _HIGH / _LOW.
 LOD_CODE = {None: 0, "high": 1, "low": 2}
 

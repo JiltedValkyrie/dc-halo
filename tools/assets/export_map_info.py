@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export the per-map facts the runtime needs at load as map.bin (docs/MAPS.md).
+"""Export the per-map facts the runtime needs at load as map.bin (docs/archive/campaign/MAPS.md).
 
   python tools/assets/export_map_info.py [--map a30]
 
@@ -20,7 +20,7 @@ Layout (little endian, NONE = 0xFFFFFFFF), 484 bytes:
   distance f32, indoor fog opaque distance f32} (52 bytes): the scenario `skies` (the cluster sky index of the BSP). OpenCE
   render_sky.c draws the sky model at the camera; the port clears to the fog colour behind it. The fog is OpenCE's atmospheric
   fog (scenario.c scenario_get_atmospheric_fog, src/atmofog.h): a cluster with a sky uses its outdoor fog, one without the
-  indoor fog of sky 0. The far clip of every map but a10 is its skies' largest fog opaque distance, within [90, 400] world units (docs/MAPS.md).
+  indoor fog of sky 0. The far clip of every map but a10 is its skies' largest fog opaque distance, within [90, 400] world units (docs/archive/campaign/MAPS.md).
 """
 import json
 import struct
@@ -38,7 +38,7 @@ SKY = "<I12f"   # model, outdoor rgb, opaque, density, start, indoor rgb, densit
 FORMAT = "<4sHHIhhIhhBBHff6If"
 assert struct.calcsize(FORMAT) == 64 and struct.calcsize(SKY) == 52
 SIZE = 64 + 4 + MAX_SKIES * 52
-CAMPAIGN = {"a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"}   # compiled campaigns (campaign_maps/): scripts, AI and checkpoints; the others are Alpha maps (docs/MAPS.md)
+CAMPAIGN = {"a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"}   # compiled campaigns (campaign_maps/): scripts, AI and checkpoints; the others are Alpha maps (docs/archive/campaign/MAPS.md)
 HUD_SOUNDS = ("sound\\sfx\\ui\\shield_charge", "sound\\sfx\\ui\\shield_hit", "sound\\sfx\\ui\\shield_low",
               "sound\\sfx\\ui\\shield_depleted", "sound\\sfx\\ui\\health_low_heart")
 

@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
-#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
+#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 /* Header followed by nine tightly packed tables and the group table (reserved[0] rows); all disk scalars little endian. */
 typedef struct { char magic[4]; uint32_t version, bytes, hash, count[9], flags, reserved[2]; } disk_header_t;

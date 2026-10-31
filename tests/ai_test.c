@@ -164,7 +164,7 @@ static float yaw_between(float a, float b) {
     return fabsf(d);
 }
 
-/* ---- J2b: the Jackal's active cover seeking and its cower (docs/ENEMY_BEHAVIOUR.md "J2b"; actions.c:1777-1859, :2170-2218, :4408-4431, action_flee.c:149-260,
+/* ---- J2b: the Jackal's active cover seeking and its cower (docs/archive/feature/ENEMY_BEHAVIOUR.md "J2b"; actions.c:1777-1859, :2170-2218, :4408-4431, action_flee.c:149-260,
  * :450-764, action_guard.c:271-350, actor_type_jackal.c:93-129), against the b30 weapons.bin v7 defense rows. Runs last: it loads the weapon tables. ---- */
 #ifndef JACKAL_COVER
 #define JACKAL_COVER 1
@@ -309,7 +309,7 @@ static void jackal_cover(void) {
     puts("jackal cover: checked");
 }
 
-/* ---- J2c: the Jackal's panic (docs/ENEMY_BEHAVIOUR.md "J2c"; actions.c:1104-1256 the panic stimuli, :1707-1775 the transition, :3688-3711 try_to_panic,
+/* ---- J2c: the Jackal's panic (docs/archive/feature/ENEMY_BEHAVIOUR.md "J2c"; actions.c:1104-1256 the panic stimuli, :1707-1775 the transition, :3688-3711 try_to_panic,
  * actor_stimulus.c:698-771 the killed friend / leader, :1068-1097 the maneuver, action_flee.c panic mode, actor_firing_position.c:1405-1496 pre_evaluator_panic,
  * action_guard.c:271-350, :598-656 the panicked cower), on the J2b fixture (cover_setup: spot 2, 7 wu off and hidden, is the best panic spot) ---- */
 #ifndef JACKAL_PANIC

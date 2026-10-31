@@ -6,7 +6,7 @@
 #include <sh4zam/shz_sh4zam.h>
 
 /* Port of OpenCE source/devices/devices.c (device_update, groups) and device_machines.c (machine_update). Dreamcast
- * departures are listed in docs/CAMPAIGN_RUNTIME.md: biped spheres are the player and resident actors only, every device
+ * departures are listed in docs/archive/campaign/CAMPAIGN_RUNTIME.md: biped spheres are the player and resident actors only, every device
  * ticks at 30 Hz regardless of PVS, and only machines bound into the loaded BSP can auto-open. */
 
 static float clamp01(float x) { return x < 0 ? 0 : x > 1 ? 1 : x; }

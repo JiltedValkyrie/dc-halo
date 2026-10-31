@@ -1,4 +1,4 @@
-/* ai_allegiance / ai_allegiance_remove (docs/CAMPAIGN_RUNTIME.md "Lane B, wave 2"): the CAMP_ALLEGIANCE event row, the level glue that applies it, and the save word that keeps it.
+/* ai_allegiance / ai_allegiance_remove (docs/archive/campaign/CAMPAIGN_RUNTIME.md "Lane B, wave 2"): the CAMP_ALLEGIANCE event row, the level glue that applies it, and the save word that keeps it.
  *
  * The level glue (script_allegiance, allegiance_pack, allegiance_apply) is src/level.c's own text: tests/test_campaign_allegiance.py slices it out of the file into
  * level_allegiance_block.h in a temporary directory and builds this file with that directory on the include path.

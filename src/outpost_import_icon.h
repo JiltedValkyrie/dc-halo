@@ -1,5 +1,5 @@
 /* Imported-friend badge. Halo: DCE DEPARTURE, NOT OpenCE; only shared recruits show it.
- * The 10 x 10 silhouette and plus match docs/plans/OUTPOST_SHARE_CODE.md section 5.
+ * The 10 x 10 silhouette and plus match docs/archive/outpost/OUTPOST_SHARE_CODE.md section 5.
  * Eleven untextured menu rects (border, plate, nine shapes) use no texture or VRAM.
  * Keep independent of gameplay.h and the pickup icon's different grid and colours.
  * tests/test_outpost_share.py checks the rect table against the approved art. */

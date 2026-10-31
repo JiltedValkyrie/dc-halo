@@ -16,7 +16,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
  * main.c's launch); tests/test_menu_buffers.py pins the list. Returns the bytes freed. */
 size_t release_menu_buffers(void);
 /* action: 1 new campaign, 2 resume, 3 restart checkpoint, 4 abandon, 5 continue the VMU save (the map and difficulty are the save's).
- * Quitting to the title, abandoning and winning write the last checkpoint to the VMU (docs/SAVEGAME.md).
+ * Quitting to the title, abandoning and winning write the last checkpoint to the VMU (docs/archive/feature/SAVEGAME.md).
  * Returns 1 paused, 0 complete/quit, -1 required asset/runtime failure. */
 int level_campaign(int action, unsigned difficulty, const controls_t *controls, const video_t *video, int music_volume);
 /* DREAMCAST MAGIC (src/gallery.h): the extras model viewer, from the main menu only (never with a campaign in progress). Leaves the menu's PVR
@@ -25,7 +25,7 @@ void ff_tp_swap_shoulder(void);   /* FIREFIGHT third person: the camera to the o
 int level_firefight(const controls_t *controls, const video_t *video, int music_volume, int side, int arena, ffr_table_t *record);   /* FIREFIGHT (firefight.h, firefight_waves.h): side = FF_SIDE_FLOOD / FF_SIDE_COVENANT; 0 the run ended, -1 it did not start */
 const ff_bsp_arena_t *level_firefight_contract_arena(int contract);   /* OUTPOST M2: a contract's arena piece (a resident free-play row, else read from <map>/arenas.bin into a heap block), NULL none; level_firefight frees the block at its exit */
 void level_firefight_contract_free(void);
-int level_firefight_contract(const controls_t *controls, const video_t *video, int music_volume, unsigned contract, unsigned level, ffr_table_t *record);   /* OUTPOST M3: play chain contract 1..27 at MISSION DIFFICULTY level (FF_DIFF_*); docs/plans/OUTPOST_CHAIN_API.md */
+int level_firefight_contract(const controls_t *controls, const video_t *video, int music_volume, unsigned contract, unsigned level, ffr_table_t *record);   /* OUTPOST M3: play chain contract 1..27 at MISSION DIFFICULTY level (FF_DIFF_*); docs/archive/outpost/OUTPOST_CHAIN_API.md */
 unsigned level_firefight_sides(void);
 unsigned level_firefight_arenas(int side);   /* the ARENA row's picks a side's host offers, one bit each (firefight.h FF_PICKS) */   /* the sides this disc can host, one bit each (FF_SIDE_*): the FIREFIGHT page's FIGHT row */
 extern int level_gallery_dev;   /* 1 only in the gallery-only image (make gallery, main.c): ONI DATABASE then keeps its tuning tabs and readouts; 0 in the game */

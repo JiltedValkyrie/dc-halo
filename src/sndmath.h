@@ -1,6 +1,6 @@
 /* Positioned-sound maths shared by the loop modules (ambient.c, vehsound.c). One copy of the OpenCE laws, SH4ZAM for the vector work.
  * Static so each module keeps its own out-of-line copies (the noinline keeps the SH4 compiler from building one long vector expression
- * chain). docs/AUDIO.md, "Ambient" and "Vehicle sound". */
+ * chain). docs/archive/audio/AUDIO.md, "Ambient" and "Vehicle sound". */
 #ifndef HALO_SNDMATH_H
 #define HALO_SNDMATH_H
 

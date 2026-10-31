@@ -240,7 +240,7 @@ static void test_a30_worst_case(void) {
     free(a); free(b);
 }
 
-/* Work item H review: the a50 worst case against the 14208 byte cap (docs/SAVEGAME.md said it was not measured). a50 compiles to 139 tracks, 689 spawns, 216 devices and 26 scenario groups.
+/* Work item H review: the a50 worst case against the 14208 byte cap (docs/archive/feature/SAVEGAME.md said it was not measured). a50 compiles to 139 tracks, 689 spawns, 216 devices and 26 scenario groups.
  * "Late game": every spawn has been placed once (a generation count each), 300 are alive (vitality), every device is busy (door_power is written for EVERY valid device by level.c, so a
  * power of 1.0 costs 6 bytes each), all 139 tracks wait with a sleep target, 216 devices and 100 groups differ from the scenario, 8 vehicles with 40 riders. The script and the
  * devices must stay whole and units must still be kept; only the units give way. The absolute worst (every sparse spawn array full) is over the cap: the file is refused, never cut. */
@@ -314,7 +314,7 @@ static void test_spawn_packing(void) {
     free(a); free(b);
 }
 
-/* ai_allegiance (docs/CAMPAIGN_RUNTIME.md "Lane B, wave 2"): the allied pairs ride in the header word (SAVE_VERSION 6: ten pairs of the five fighting factions, the sixth faction unused6 added four). The word is
+/* ai_allegiance (docs/archive/campaign/CAMPAIGN_RUNTIME.md "Lane B, wave 2"): the allied pairs ride in the header word (SAVE_VERSION 6: ten pairs of the five fighting factions, the sixth faction unused6 added four). The word is
  * outside the body checksum like the rest of the header: only the range is checked. */
 /* SAVE_VERSION 6: ai_set_blind / ai_set_deaf ride as two bit arrays of the encounters at the end of the body (16 bytes); a version 5 file is refused. */
 static void test_senses(void) {

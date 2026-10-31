@@ -1,4 +1,4 @@
-"""9c GC (GHOST_DESIGN.md piece G2): the player's Ghost controls, the strafe sign, the unit-length throttle and the scout's camera marker fallback.
+"""9c GC (docs/archive/feature/GHOST_DESIGN.md piece G2): the player's Ghost controls, the strafe sign, the unit-length throttle and the scout's camera marker fallback.
 
 OpenCE: input/input_abstraction.c :643-651 (strafe is +left: D-pad left = +1, -left_stick.x), game/player_control.c :1131-1132 (throttle.i = forward,
 throttle.j = strafe), :1593-1598 (a throttle longer than 1 is scaled to unit length), units/units.c :7406-7419 + objects/objects.c :1979-1993 (a named

@@ -1,4 +1,4 @@
-"""docs/CUTSCENE_CENSUS.md C2: the in-level handover after a10's x20 movie, compiled as a scene of its own from the statements of `cinematic_x20` after `(cinematic_skip_stop)`.
+"""docs/archive/campaign/CUTSCENE_CENSUS.md C2: the in-level handover after a10's x20 movie, compiled as a scene of its own from the statements of `cinematic_x20` after `(cinematic_skip_stop)`.
 
 OpenCE (the a10 scenario's script): fade out white, 5 ticks, the players are teleported to `chief_basea10` with input and camera control off, Keyes (`keyesa10`) and the pistol
 (`pistola10`) are made, Keyes goes to `keyes_pistol_basea10`, the pistol attaches to his right hand, 30 ticks, the white fades in over 30, 30 ticks, Keyes's line starts with his
@@ -122,7 +122,7 @@ class HandoverTests(unittest.TestCase):
 
 @needs_a10
 class SceneStatementTests(unittest.TestCase):
-    """docs/CUTSCENE_CENSUS.md fidelity queue: statements of the a10 movies that were MISSING in docs/cutscenes/a10_*.md and now play."""
+    """docs/archive/campaign/CUTSCENE_CENSUS.md fidelity queue: statements of the a10 movies that were MISSING in docs/cutscenes/a10_*.md and now play."""
 
     @classmethod
     def setUpClass(cls):

@@ -2,7 +2,7 @@
 #define ASSET_STATS_H
 /* The ASSETS debug tier (DEBUG INFO: OFF / SIMPLE / VERBOSE / ASSETS): what each model in view costs this frame, one compact row per asset.
  *
- * Port diagnostics only (docs/PROFILING.md "ASSETS"): nothing here feeds gameplay, drawing or any budget. level.c draw_part adds the vertices and triangles
+ * Port diagnostics only (docs/archive/build/PROFILING.md "ASSETS"): nothing here feeds gameplay, drawing or any budget. level.c draw_part adds the vertices and triangles
  * of every part it draws to the row of the part's model (verts = vertices transformed for it, every pass included: the base pass, a reflection or detail pass
  * transforms them again, which is the real SH4 cost; tris = the triangles the part's loop looked at, PARTS row's count), draw_models counts the placements that
  * drew a part and how many were the far mesh. A model with no placement (the first person weapon) shows no count.

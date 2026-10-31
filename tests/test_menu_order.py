@@ -39,7 +39,7 @@ class Order(unittest.TestCase):
 
     def test_docs_agree(self):
         self.assertIn("select Campaign, Outpost Firefight, ONI DATABASE, DISCOGRAPHY, Settings, Video, Controls, Credits", read("docs/CONTROLS.md"))
-        layout = read("docs/MENU_LAYOUT.md")
+        layout = read("docs/archive/ui/MENU_LAYOUT.md")
         self.assertIn("## MAIN MENU order (2026-10-24)", layout)
         self.assertIn("CAMPAIGN, OUTPOST FIREFIGHT** (the play modes)", layout)
         self.assertIn("a running campaign hides OUTPOST FIREFIGHT, ONI DATABASE and DISCOGRAPHY", layout)

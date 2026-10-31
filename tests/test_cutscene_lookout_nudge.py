@@ -1,4 +1,4 @@
-"""x30 look-out nudge (DEPARTURE, user ruling 2026-10-28; docs/CUTSCENE_CENSUS.md "x30 look-out nudge").
+"""x30 look-out nudge (DEPARTURE, user ruling 2026-10-28; docs/archive/campaign/CUTSCENE_CENSUS.md "x30 look-out nudge").
 
 The Chief's look_out_hatch clip (x30, tick 1456, chief_autumn_look_base facing the pod's rear) carries root motion that puts his head and
 hands 0.04 to 0.09 wu behind the closed rear panel and the rear glass. OpenCE keeps the same root translation, so the clip is an OpenCE data

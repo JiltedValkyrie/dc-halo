@@ -1,4 +1,4 @@
-/* Host test for the CE fidelity F half of src/gameplay.c (docs/VEHICLES.md "Banshee combat and damage"): the vehicles in the combat world through
+/* Host test for the CE fidelity F half of src/gameplay.c (docs/archive/feature/VEHICLES.md "Banshee combat and damage"): the vehicles in the combat world through
  * gameplay_set_vehicle_ops. A fake vehicle (one hull sphere) stands for vehicle.c; the damage numbers are OpenCE objects/damage.c:
  *   - a shot that meets the hull damages the vehicle (object_damage_body: x body multiplier, / the scaled maximum, x the material modifier), not what is behind it;
  *   - a shot on a seated rider of a vehicle that takes body damage for its children goes to the vehicle, the rider is not hurt (:1517-1543, :1815-1848);

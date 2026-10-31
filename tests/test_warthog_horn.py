@@ -1,4 +1,4 @@
-r"""The Warthog horn (Halo: DCE DEPARTURE, no CE source; Halo 2 lsnd sound\vehicles\warthog\warthog_horn, docs/AUDIO.md "Vehicle sound: the horn").
+r"""The Warthog horn (Halo: DCE DEPARTURE, no CE source; Halo 2 lsnd sound\vehicles\warthog\warthog_horn, docs/archive/audio/AUDIO.md "Vehicle sound: the horn").
 
 Source pins for the glue that the host tests cannot reach: the driver's seat gate in src/level.c (vehicle_seated_input, after the passenger and gunner
 return), the frame hook (vehicle_sound_frame calls vehsound_horn before vehsound_update), the ZOOM / FIRE mapping (src/controls.c controls_vehicle_map),
@@ -162,8 +162,8 @@ class DocTests(unittest.TestCase):
         self.assertNotIn("zoom, swap weapon", c)
 
     def test_vehicles_and_audio_name_the_horn(self):
-        self.assertIn("* **Horn (Halo: DCE DEPARTURE, no CE source).**", read("docs/VEHICLES.md"))
-        audio = read("docs/AUDIO.md")
+        self.assertIn("* **Horn (Halo: DCE DEPARTURE, no CE source).**", read("docs/archive/feature/VEHICLES.md"))
+        audio = read("docs/archive/audio/AUDIO.md")
         self.assertIn("### Vehicle sound: the horn (Halo: DCE DEPARTURE, no CE source)", audio)
         self.assertIn("horn_loop", audio)
 

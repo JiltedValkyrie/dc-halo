@@ -261,7 +261,7 @@ class SpriteTableTests(unittest.TestCase):
     @unittest.skipUnless(SPRITES.exists(), "hud_sprites.pak not exported")
     def test_crosshairs_are_traced_shapes(self):
         """The reticle sheets (1221 hud_reticles, 1215 hud_reticle_warnings) are flat bands, one class, never a texture to upload:
-        hud_game_each_texture skips a sprite with a pip table (docs/HUD.md "Crosshairs as shapes")."""
+        hud_game_each_texture skips a sprite with a pip table (docs/archive/feature/HUD.md "Crosshairs as shapes")."""
         data = SPRITES.read_bytes()
         tags, seqs, sprites = struct.unpack_from("<III", data, 4)
         sheets = {struct.unpack_from("<III", data, 16 + i * 12)[0]: struct.unpack_from("<III", data, 16 + i * 12)[1:] for i in range(tags)}

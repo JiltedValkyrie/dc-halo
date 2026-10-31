@@ -1,4 +1,4 @@
-"""a50 scripted ships and gun turrets, work item J2b (docs/VEHICLES.md "a50 ships and gun turrets").
+"""a50 scripted ships and gun turrets, work item J2b (docs/archive/feature/VEHICLES.md "a50 ships and gun turrets").
 
 * The compiler: the gun turret is a simulated type of the a50 module (its 43 ai_go_to_vehicle calls compile, "gunner" is seat mask 1 of the one-seat type), the seat labels
   equal assets_build/a50/vehicles.json, the Wraith has no placement and no script op.

@@ -427,7 +427,7 @@ static void run_die(aivox_t *a, aivox_unit_t *u, uint8_t how) {
               (how & 2) ? AIVOX_VOC_DEATH_INSTANT : AIVOX_VOC_DEATH_VIOLENT, slot;
     int play = aivox_test_speech(a, u, AIVOX_DEATH, 1, 0, voc, u->dead, &slot);
     if (play != AIVOX_PLAY_NONE) say(a, u, play, AIVOX_DEATH, voc, slot, 0, 7, 0);
-    /* ai_handle_unit_effect(death scream) for the neighbours: not ported (docs/AUDIO.md, Vocals) */
+    /* ai_handle_unit_effect(death scream) for the neighbours: not ported (docs/archive/audio/AUDIO.md, Vocals) */
 }
 
 /* unit_scream :895 for a grenade attached to us */
@@ -521,7 +521,7 @@ __attribute__((noinline)) static void choose_line(aivox_t *a, aivox_unit_t *u, c
 
 /* ai_communication_find_global_actor_to_talk :2379 for protagonist friend (mode friend: not an enemy of the dead unit's team; the dead unit itself never; 10 wu of the dead
  * unit or of its killer; near-player rating 0 refuses, else weight 10 + 5 x rating; the unit must be able to speak the row's line). The witness test OpenCE makes through the
- * actor's props (it must know the dead unit) is a distance here: the port has no prop memory (HYPOTHESIS, docs/AUDIO.md Vocals). */
+ * actor's props (it must know the dead unit) is a distance here: the port has no prop memory (HYPOTHESIS, docs/archive/audio/AUDIO.md Vocals). */
 __attribute__((noinline)) static void run_friend_died(aivox_t *a, const gameplay_t *g, const aivox_pending_t *p, const aivox_listener_t *l, const aivox_world_t *world) {
     const gameplay_actor_t *dead = &g->actors[p->slot];
     float subject[3], cause[3] = { 0, 0, 0 };

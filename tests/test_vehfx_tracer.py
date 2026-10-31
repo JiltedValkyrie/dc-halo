@@ -1,4 +1,4 @@
-"""Visible Scorpion shell and Wraith mortar (53 VF2, docs/VEHICLES.md "Vehicle death effects" / "Shell and mortar tracers"): export_weapons.py gives an explosive projectile that has no
+"""Visible Scorpion shell and Wraith mortar (53 VF2, docs/archive/feature/VEHICLES.md "Vehicle death effects" / "Shell and mortar tracers"): export_weapons.py gives an explosive projectile that has no
 model and no light but draws itself through attachments (a contrail, an effect, a light volume) render class 4, WPN_RENDER_TRACER; level.c draws a glowing streak for it.
 Run: python -m unittest tests.test_vehfx_tracer"""
 import struct

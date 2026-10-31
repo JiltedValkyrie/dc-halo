@@ -1,4 +1,4 @@
-/* FIREFIGHT, the wave side (docs/plans/FIREFIGHT.md; piece B). Portable (no KOS), host tested by tests/firefight_waves_test.c; level.c level_firefight runs it.
+/* FIREFIGHT, the wave side (docs/archive/firefight/FIREFIGHT.md; piece B). Portable (no KOS), host tested by tests/firefight_waves_test.c; level.c level_firefight runs it.
  *
  * DEPARTURE, not OpenCE: OpenCE has no Firefight. Nothing here has an OpenCE counterpart; what the waves SPAWN is the real game's units (the actors the campaigns place,
  * by their own character and variant tags), and how they fight, die and drop their weapons is the campaign's own code.
@@ -11,7 +11,7 @@
  * Timing (user 2026-10-24, changed after her first playtest 2026-10-25): 30 s before wave 1, then wave w makes 2 + 2 w units, a burst every max(1.0, 4.25 - 0.3 w) s (two units a burst from wave 6), never
  * more than 12 alive at once. A wave ends when its units are all made and all dead; FF_BREAK_S of rest (the ring resupplied) follow; FF_WAVE_MAX_S is a safety only. The player takes ff_wave_damage_scale of the enemies'
  * damage (0.4 in wave 1 to 1.0 from wave 9). Wave 10 cleared is VICTORY; in free play the player may then go on (ENDLESS: wave 11 and up, the same rules); a contract ends there (level.c firefight_tick).
- * DIFFICULTY (2026-10-25, docs/plans/OUTPOST_MISSIONS.md 3.1) moves these numbers by a step (the _at functions below, firefight_difficulty.h's table); NORMAL in free play is step 3, these numbers exactly. */
+ * DIFFICULTY (2026-10-25, docs/archive/outpost/OUTPOST_MISSIONS.md 3.1) moves these numbers by a step (the _at functions below, firefight_difficulty.h's table); NORMAL in free play is step 3, these numbers exactly. */
 #ifndef DCE_FIREFIGHT_WAVES_H
 #define DCE_FIREFIGHT_WAVES_H
 
@@ -56,7 +56,7 @@
 #define FF_ROSTER_MAX 36       /* QUARANTINE resolves the Covenant, the Flood and the sentinels together: 13 + 17 + 5 at most (firefight_mix.h FFM_ENTRIES is the same number) */
 #define FF_HEAVY_LIVE_MAX 2     /* a Hunter is heavy: two at a time */
 
-/* QUARANTINE (her name and her mix, docs/plans/OUTPOST_MISSIONS.md section 11, 2026-10-25; Halo: DCE DEPARTURE for the mode): Covenant, Flood and a few sentinels in the same wave, the sentinels flying
+/* QUARANTINE (her name and her mix, docs/archive/outpost/OUTPOST_MISSIONS.md section 11, 2026-10-25; Halo: DCE DEPARTURE for the mode): Covenant, Flood and a few sentinels in the same wave, the sentinels flying
  * (firefight_sentinel.h). It took the slot of the old sentinel-only third side (value 2), so HALOFIRE rows, menu indices and the chain's side code keep their numbers. Offered only with OUTPOST_RELEASE
  * (level.c level_firefight_sides). Its rosters are the three groups below (ff_side_groups); the make-up of a wave is firefight_mix.h's (ffm_quar_share: per wave from the seed in free play; a contract's
  * fixed row, outpost_chain.h opc_contract_t.mix). */

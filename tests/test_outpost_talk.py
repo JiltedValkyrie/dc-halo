@@ -1,4 +1,4 @@
-"""OUTPOST TALK page engine (Halo: DCE DEPARTURE; docs/plans/OUTPOST.md 3.5): src/outpost_talk.c with the real lines image (tools/assets/outpost_lines.py), on the host, and the wiring pins."""
+"""OUTPOST TALK page engine (Halo: DCE DEPARTURE; docs/archive/outpost/OUTPOST.md 3.5): src/outpost_talk.c with the real lines image (tools/assets/outpost_lines.py), on the host, and the wiring pins."""
 import importlib.util
 import os
 import shutil
@@ -55,7 +55,7 @@ class OutpostTalk(unittest.TestCase):
         self.assertIn("outpost_talk_new_run", main)
         talk = read("src/outpost_talk.h")
         self.assertEqual(talk.count("__attribute__((weak))"), 4)   # the menu host tests link menu.c without outpost_talk.c
-        self.assertIn("TALK (O8", read("docs/MENU_LAYOUT.md"))
+        self.assertIn("TALK (O8", read("docs/archive/ui/MENU_LAYOUT.md"))
         self.assertIn("PAGE_OP_TALK, PAGE_OP_REWARD", header)
         self.assertIn("PAGE_OP_STORY", header)   # playable story entry, separate from CODEX archive
         self.assertIn("m->launch_level = 11;", menu)

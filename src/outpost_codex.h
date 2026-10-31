@@ -1,7 +1,7 @@
 #ifndef OUTPOST_CODEX_H
 #define OUTPOST_CODEX_H
 /* OUTPOST's codex cards: the 20 recruitable bots and the reward entry (Halo: DCE DEPARTURE, not OpenCE: OpenCE has no roster and no characters like these; every name, place and line
- * is original, set in 2554 under docs/plans/OUTPOST.md and the story bible; no canon person is a character). Data only, portable C, host tested by tests/outpost_codex_test.c.
+ * is original, set in 2554 under docs/archive/outpost/OUTPOST.md and the story bible; no canon person is a character). Data only, portable C, host tested by tests/outpost_codex_test.c.
  *
  * One card per roster id (src/outpost_persona.h): ids 0 to 2 are the three main companions and read their card from firefight_bots.h (ffb_people[]), the other 18 are the rows
  * here. The fields are the same eight as ffb_person_t, in the same order, so the CODEX page shows one shape for all of them. ocx_card() hands out one card whatever the id.
@@ -178,7 +178,7 @@ static inline int ocx_card(int id, ocx_card_t *out) {
     return 1;
 }
 
-/* The reward entry's public text (OUTPOST_STORY_M4.md section 2, unlock 27): said once when contract 27, THE LAST RUN, is cleared for the first time, and on the roster entry while it is locked. Nothing about the
+/* The reward entry's public text (docs/archive/outpost/OUTPOST_STORY_M4.md section 2, unlock 27): said once when contract 27, THE LAST RUN, is cleared for the first time, and on the roster entry while it is locked. Nothing about the
  * man or his gear beyond what the story says: a combat simulation built from recorded engagements. 34 characters at most a line (the reader's column). */
 static const char *const ocx_sim_unlock[] = {
     "THE LAST RUN HELD.",

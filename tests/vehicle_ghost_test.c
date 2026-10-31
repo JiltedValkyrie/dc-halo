@@ -1,4 +1,4 @@
-/* Host test for the Ghost (OpenCE alien scout, vehicle type 4) in src/vehicle.c: CE fidelity G / V4 piece G1, docs/plans/vehicles/GHOST_DESIGN.md.
+/* Host test for the Ghost (OpenCE alien scout, vehicle type 4) in src/vehicle.c: CE fidelity G / V4 piece G1, docs/archive/feature/GHOST_DESIGN.md.
  *   vehicle_ghost_test <vehicles.bin with a Ghost row, e.g. assets_build/b30/vehicles.bin> [label]
  * vehicle.c is included, not linked, so scout_magic / scout_hover can be checked directly. The world is the synthetic one of tests/vehicle_test.c:
  * a union of solid half-spaces (floor z = 0, an optional ramp and wall). Numbers it prints are the measured ones the docs quote. */

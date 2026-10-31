@@ -1,4 +1,4 @@
-"""Material effects (docs/CAMPAIGN_PRESENTATION.md, "Material effects"): the matfx.bin exporter (tools/assets/export_matfx.py) and the C
+"""Material effects (docs/archive/campaign/CAMPAIGN_PRESENTATION.md, "Material effects"): the matfx.bin exporter (tools/assets/export_matfx.py) and the C
 runtime (tests/matfx_test.c over src/matfx.c + src/fx.c). Synthetic fixtures; the real-map checks skip when the maps are not built.
 Run: python -m unittest tests.test_matfx"""
 import json

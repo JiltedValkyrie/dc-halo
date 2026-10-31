@@ -46,7 +46,7 @@ static struct {
     int rec51_ticks, rec52_ticks, rec53_ticks;
 } tl;
 static unsigned long rec6_tick;
-/* docs/CUTSCENE_CENSUS.md C1, test_extraction_skip: the skip window of an extraction. level.c answers the checkpoint request a few ticks later and clears game_reverted when the window opens or closes */
+/* docs/archive/campaign/CUTSCENE_CENSUS.md C1, test_extraction_skip: the skip window of an extraction. level.c answers the checkpoint request a few ticks later and clears game_reverted when the window opens or closes */
 static int skip_phase, skip_after_revert, skip_have;
 static int skip_saving_ticks;
 static campaign_snapshot_t skip_saved;
@@ -338,7 +338,7 @@ static void test_extraction_revert(campaign_t *c) {
     printf("extraction death: %u marines and the player were aboard after %d frames; the revert brought back the table of the checkpoint\n", marines, frames);
 }
 
-/* docs/CUTSCENE_CENSUS.md C1: the player presses accept while the extraction's skip window is open. The script has loaded the player into the Pelican, opened the window (CAMP_CAMERA_SKIP)
+/* docs/archive/campaign/CUTSCENE_CENSUS.md C1: the player presses accept while the extraction's skip window is open. The script has loaded the player into the Pelican, opened the window (CAMP_CAMERA_SKIP)
  * and asked for the totally unsafe save; the level writes it and, on accept, restores it and sets game_reverted. OpenCE (cinematics.c:163, player_control.c:1804, main.c:2013): the script
  * resumes after the save with game_reverted true, so the takeoff cutscene (camera shots, recording 6) is not run, cinematic_skip_stop closes the window and game_won ends the map. */
 static void test_extraction_skip(campaign_t *c) {

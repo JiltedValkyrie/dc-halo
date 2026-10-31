@@ -29,7 +29,7 @@ SEAT_LABELS = {"warthog": ("W-driver", "W-passenger", "W-gunner"),   # work item
 # never draws him there: only his camera (first_person_camera.c) and his aim (the recording) are visible. The compiler takes the seat only when it is one of CAMERA_SEATS.
 CAMERA_UNITS = ("chief",)
 CAMERA_SEATS = (("lifepod_entry", "stand"),)
-# A2: the cutscene_intro staging that stays skipped, with the reason the audit shows (OpenCE traced, not ported; docs/VEHICLES.md "Lifepods and the a30 opening").
+# A2: the cutscene_intro staging that stays skipped, with the reason the audit shows (OpenCE traced, not ported; docs/archive/feature/VEHICLES.md "Lifepods and the a30 opening").
 # objects_attach / objects_detach: pilot_intro on the pod's "driver" marker (objects.c object_attach_to_marker); custom_animation: the pilot's "idle" / "heads_up" of the x30 cinematic
 # graph (antr 1305) and the pod's "vehicle airbrakes-off" (antr 1699, units.c unit_start_user_animation).
 UNPORTED_STAGING = {
@@ -63,12 +63,12 @@ FLAGS = 0
 MOVIES = ()
 # Work item F. The in-level cutscene bodies the player may skip: `(if (cinematic_skip_start) (body))` of mission_a30 and of the three extractions. OpenCE skips by reverting the game to the save that
 # cinematic_skip_start makes (player_control.c:1804 -> main.c:2013 main_skip_cinematic -> game_state_revert; game_reverted then makes the `if` false), and the script goes on to
-# cinematic_skip_stop and, in an extraction, game_won. docs/CUTSCENE_CENSUS.md piece C1: the three extraction bodies (mission_extraction_*_skip, which end the map) are skippable too. The revert puts back
+# cinematic_skip_stop and, in an extraction, game_won. docs/archive/campaign/CUTSCENE_CENSUS.md piece C1: the three extraction bodies (mission_extraction_*_skip, which end the map) are skippable too. The revert puts back
 # the state of the save, the Pelican in flight with the player seated (vehicle_load_magic runs before the window opens): it is restored the way a death in the extraction is
 # (tests/pelican_route_test.c test_extraction_revert) and the script ends the map at once, so nothing of that world is ever shown.
 SKIPPABLE_BODIES = ("cutscene_intro", "mission_extraction_cliff_skip", "mission_extraction_rubble_skip", "mission_extraction_river_skip")
 SKIPPED_STATICS = {}
-# docs/CUTSCENE_CENSUS.md C3: mission_cave's `(cutscene_bridge)` (the holo showcase of the torpedo bridge) is a baked scene of the cave BSP a30_a (index 0). OpenCE has no
+# docs/archive/campaign/CUTSCENE_CENSUS.md C3: mission_cave's `(cutscene_bridge)` (the holo showcase of the torpedo bridge) is a baked scene of the cave BSP a30_a (index 0). OpenCE has no
 # cinematic_skip_start there, so it is not skippable. The campaign keeps what is not picture and sound: the AI and the player's input are switched off, the players are teleported
 # to player0_bridge_base before and to player0_bridge_done after, save_cave_bridge is woken (game_save_totally_unsafe), the input and the AI come back.
 CINEMATIC_SCENES = (("bridge", "cutscene_bridge", {"bsp": 0, "vm": ("ai", "player_enable_input", "object_teleport", "wake"), "movie_at": "cinematic_start"}),)

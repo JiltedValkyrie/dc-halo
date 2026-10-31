@@ -1,4 +1,4 @@
-"""F1-F4 (docs/plans/RAM_DEGRADE_LADDER.md): the menu and credits buffers that were static image .bss (scene.c upload 1,048,576 B, credits_play.c pcm 131,072 B,
+"""F1-F4 (docs/archive/campaign/RAM_DEGRADE_LADDER.md): the menu and credits buffers that were static image .bss (scene.c upload 1,048,576 B, credits_play.c pcm 131,072 B,
 audio.c samples 65,536 B, credits_art_load.c chunk 65,536 B) are taken on screen entry and freed on exit; release_menu_buffers() (level.c) frees what is left at the start
 of every load path. The slot logic runs on the host (tests/menu_buffers_test.c); the rest is source pins on the Dreamcast-only files.
 Run: python -m unittest test_menu_buffers (from tests/)"""
@@ -171,7 +171,7 @@ class MenuBuffersTest(unittest.TestCase):
         self.assertEqual(len(re.findall(r"credits_roll\(", level)), 2)
 
     def test_load_time_estimate_is_documented(self):
-        doc = read("docs/plans/RAM_DEGRADE_LADDER.md")
+        doc = read("docs/archive/campaign/RAM_DEGRADE_LADDER.md")
         for needle in ("F1", "F2", "F3", "F4", "1,310,720", "HEAP menu buffers", "GD-ROM"):
             self.assertIn(needle, doc)
 

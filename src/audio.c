@@ -1,6 +1,6 @@
 /* Title music stays on CD. AICA and SH4 buffers stay bounded.
  * The music is a DCM file (src/musicstream.h) read through a 256 KB read-ahead in main RAM, so a CD that is busy with something else for a while (the model viewer
- * loading a pak) does not starve the AICA buffer; tracks (the title theme, the viewer's songs) play on the one stream. docs/AUDIO.md "Music streaming for the model viewer". */
+ * loading a pak) does not starve the AICA buffer; tracks (the title theme, the viewer's songs) play on the one stream. docs/archive/audio/AUDIO.md "Music streaming for the model viewer". */
 #include <kos.h>
 #include <dc/sound/stream.h>
 #include <dc/sound/sfxmgr.h>
@@ -13,7 +13,7 @@
 
 #define BUFFER_BYTES (MUSIC_BUFFER_KB * 1024)   /* per channel; KOS asks for at most this many bytes in one fill (both channels) */
 /* The AICA fill buffer (65,536 B): taken in audio_init, freed with the stream (audio_shutdown, drop_music, audio_release_buffers), NULL in a level. It was a static array in
- * the image .bss, so every level carried it (docs/plans/RAM_DEGRADE_LADDER.md F4). The keep-audio launches (the viewer, the OUTPOST opening) keep the stream and so the buffer. */
+ * the image .bss, so every level carried it (docs/archive/campaign/RAM_DEGRADE_LADDER.md F4). The keep-audio launches (the viewer, the OUTPOST opening) keep the stream and so the buffer. */
 static mb_slot_t samples_slot;
 static void *alloc32(size_t bytes) { return memalign(32, bytes); }
 static snd_stream_hnd_t stream = SND_STREAM_INVALID;

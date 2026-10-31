@@ -6,7 +6,7 @@
 #include "outpost.h"        /* OUTPOST_RELEASE */
 #include "outpost_save.h"   /* the hub shows the save (HALOPOST) */
 #include "outpost_train.h"  /* the FIELD OPS (VMU) report of the auto-check (ot_report_t) */
-#include "outpost_share.h"  /* the FRIEND ID row and the IMPORT page (docs/plans/OUTPOST_SHARE_CODE.md; Halo: DCE DEPARTURE) */
+#include "outpost_share.h"  /* the FRIEND ID row and the IMPORT page (docs/archive/outpost/OUTPOST_SHARE_CODE.md; Halo: DCE DEPARTURE) */
 #include "outpost_story.h"  /* ost_img_t: the briefing texts */
 #include <stdint.h>
 
@@ -14,7 +14,7 @@
 typedef enum { PAGE_TITLE, PAGE_MAIN, PAGE_CAMPAIGN, PAGE_CAMPAIGN_START, PAGE_SETTINGS,
                PAGE_CONTROLS, PAGE_GUIDE, PAGE_VIDEO, PAGE_PAUSE, PAGE_REMAP,
                PAGE_HELP, PAGE_VIDEO_CONFIRM, PAGE_VMU, PAGE_WIDE_TEST,
-               PAGE_SCHEME_ASK, PAGE_SCHEME_WARN, PAGE_FIREFIGHT, PAGE_FF_SCORES, PAGE_DISCOG, PAGE_FF_CODEX, PAGE_OUTPOST, PAGE_OP_PROFILE, PAGE_OP_INTERESTS, PAGE_OP_ROSTER, PAGE_OP_ARMOUR_UP, PAGE_OP_BASE, PAGE_OP_CODEX, PAGE_OP_TALK, PAGE_OP_REWARD, PAGE_OP_STORY, PAGE_OP_CONTRACTS, PAGE_OP_BRIEFING, PAGE_OP_IMPORT, PAGE_OP_FIELDOPS } menu_page_t;   /* PAGE_OP_FIELDOPS (docs/plans/VMU_MINIGAME.md): the FIELD OPS (VMU) report of the auto-check; B and A go back to the hub */   /* PAGE_OUTPOST (OUTPOST_RELEASE): the hub opened by the main OUTPOST row: STORY, ROSTER, BASE, FIREFIGHT, CODEX, PROFILE */   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
+               PAGE_SCHEME_ASK, PAGE_SCHEME_WARN, PAGE_FIREFIGHT, PAGE_FF_SCORES, PAGE_DISCOG, PAGE_FF_CODEX, PAGE_OUTPOST, PAGE_OP_PROFILE, PAGE_OP_INTERESTS, PAGE_OP_ROSTER, PAGE_OP_ARMOUR_UP, PAGE_OP_BASE, PAGE_OP_CODEX, PAGE_OP_TALK, PAGE_OP_REWARD, PAGE_OP_STORY, PAGE_OP_CONTRACTS, PAGE_OP_BRIEFING, PAGE_OP_IMPORT, PAGE_OP_FIELDOPS } menu_page_t;   /* PAGE_OP_FIELDOPS (docs/archive/feature/VMU_MINIGAME.md): the FIELD OPS (VMU) report of the auto-check; B and A go back to the hub */   /* PAGE_OUTPOST (OUTPOST_RELEASE): the hub opened by the main OUTPOST row: STORY, ROSTER, BASE, FIREFIGHT, CODEX, PROFILE */   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
 enum { INPUT_UP=1, INPUT_DOWN=2, INPUT_LEFT=4, INPUT_RIGHT=8,
        INPUT_ACCEPT=16, INPUT_BACK=32,
        INPUT_TAB_PREV=64, INPUT_TAB_NEXT=128 };   /* the L and R triggers (PAGE_VIDEO's tabs) */
@@ -99,7 +99,7 @@ extern int menu_dev_image;
 #define MENU_FF_ARENAS 16   /* firefight.h FF_PICKS (level.c asserts it): PURGATORY, TERMINUS, the real-level LANDFALL, HIGH GROUND (b30), ICEFALL, WHITEOUT (c40), then OUTPOST's six flat missions LANDFALL, SALT PAN, KESTREL YARD, VARGA RING, LOW CAIRN, DEAD LIGHT, then the Halo 2 war games LOCKOUT, ZANZIBAR, MIDSHIP, IVORY TOWER */
 #define MENU_FF_SIDES 3   /* FLOOD, COVENANT, QUARANTINE (OUTPOST section 11: the side is offered only with OUTPOST_RELEASE and only when level_firefight_sides has its bit); level.c asserts the order */
 #define MENU_FF_ROWS (OUTPOST_RELEASE ? 7 : 8)    /* FIGHT, ARENA, DIFFICULTY, FRAME RATE, PLAYERS, START, HIGH SCORES; non-release only: CODEX */
-#define MENU_FF_ROW_DIFF 2   /* EASY / NORMAL / HEROIC / LEGENDARY (src/firefight_difficulty.h, docs/plans/OUTPOST_MISSIONS.md 3.1), default NORMAL = today's waves, kept in HALOFIRE (ffd_level_from_flags) */
+#define MENU_FF_ROW_DIFF 2   /* EASY / NORMAL / HEROIC / LEGENDARY (src/firefight_difficulty.h, docs/archive/outpost/OUTPOST_MISSIONS.md 3.1), default NORMAL = today's waves, kept in HALOFIRE (ffd_level_from_flags) */
 #define MENU_FF_ROW_FPS 3
 #define MENU_FF_ROW_PLAYERS 4   /* 1 to 4: you and up to three Chief bots (src/firefight_allies.h), kept in HALOFIRE (ffa_players_from_flags) */
 #define MENU_FF_ROW_START 5
@@ -108,17 +108,17 @@ extern int menu_dev_image;
 /* PAGE_OUTPOST (the hub): one row per OUTPOST screen, in this order; a piece that adds a screen adds its row here and in menu.c / menu_draw.c (op_*) */
 enum { BRIEF_ROW_DIFFICULTY, BRIEF_ROW_START, BRIEF_ROWS };   /* PAGE_OP_BRIEFING: only DIFFICULTY is the player's (her ruling 2026-10-26), then START */
 enum { OP_ROW_STORY, OP_ROW_ROSTER, OP_ROW_BASE, OP_ROW_FIREFIGHT, OP_ROW_CODEX, OP_ROW_PROFILE, OP_ROW_FIELDOPS, OP_ROWS };   /* OP_ROW_FIELDOPS: FIELD OPS (VMU), the report of the VMU auto-check (outpost_train.h) */
-/* PAGE_OP_BASE (docs/plans/OUTPOST_BASE.md): the six facilities (outpost_base.h OBA_*, the order of HALOPOST base[]), then PRACTICE (the SHOOTING RANGE run, launch 10) */
+/* PAGE_OP_BASE (docs/archive/outpost/OUTPOST_BASE.md): the six facilities (outpost_base.h OBA_*, the order of HALOPOST base[]), then PRACTICE (the SHOOTING RANGE run, launch 10) */
 #define BASE_ROW_PRACTICE OPS_FACILITIES
 #define BASE_ROWS (OPS_FACILITIES + 1)
-/* PAGE_OP_CODEX (the hub's CODEX: the 21 people's cards, A talks) and PAGE_OP_TALK (docs/plans/OUTPOST.md 3.5: the topic list of one bot, the log of the talk; outpost_talk.h answers) */
+/* PAGE_OP_CODEX (the hub's CODEX: the 21 people's cards, A talks) and PAGE_OP_TALK (docs/archive/outpost/OUTPOST.md 3.5: the topic list of one bot, the log of the talk; outpost_talk.h answers) */
 #define MENU_TALK_LOG 6
 #define MENU_TALK_LINE 96
 #define MENU_TALK_MAX 24
 enum { BASE_MSG_NONE, BASE_MSG_BOUGHT, BASE_MSG_SHORT, BASE_MSG_MAX, BASE_MSG_CLOSED, BASE_MSG_NOT_YET };   /* the card's status line after A */
 /* PAGE_OP_PROFILE (your Spartan, O4): TAG, COLOUR, GENDER, INTERESTS (PAGE_OP_INTERESTS), the five backstory picks, ROMANCE FLAVOUR, RANDOMISE (a new profile only), CHARACTER ID (shown once made), DONE.
  * Once the profile is made (OPS_F_CREATED) only TAG and DONE can change; the other rows are shown dimmed.
- * FRIEND ID (Halo: DCE DEPARTURE, docs/plans/OUTPOST_SHARE_CODE.md) sits under TAG and exists only once the profile is made: while creating it is neither drawn nor reachable, and the cursor steps over it. */
+ * FRIEND ID (Halo: DCE DEPARTURE, docs/archive/outpost/OUTPOST_SHARE_CODE.md) sits under TAG and exists only once the profile is made: while creating it is neither drawn nor reachable, and the cursor steps over it. */
 enum { PROFILE_TAG, PROFILE_FRIEND, PROFILE_COLOUR, PROFILE_GENDER, PROFILE_INTERESTS, PROFILE_FIELD0, PROFILE_ROMANCE = PROFILE_FIELD0 + OPS_BACKSTORY, PROFILE_RANDOM, PROFILE_ID, PROFILE_DONE, PROFILE_ROWS };
 /* DISCOGRAPHY (src/discography.h, discog_player.h; main.c discog_host): the music player of the main menu, after FIREFIGHT. A Halo: DCE DEPARTURE, not OpenCE. Kill switch: 0 hides the row. */
 #define DISCOGRAPHY_MODE 1
@@ -306,7 +306,7 @@ extern const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT];
  * characters past the sixth cast none, vehicles keep their box. 2 (FOGGY HILL): the same cones for the nearest six, and the round blob for everything else
  * (shadow.h shadow_fairy_choice), on top of its soft limb shade (video_shadow_soft 3). */
 extern const uint8_t video_shadow_fairy[VIDEO_SHADOW_COUNT];
-/* PVR modifier volumes (src/shadow_volume.h, the user's ruling 2 of docs/plans/CE_FIDELITY_PLAN.md): 0 none; 1 (4 / 8 VOLUME) the hero limb volumes of
+/* PVR modifier volumes (src/shadow_volume.h, the user's ruling 2 of docs/archive/graphics/CE_FIDELITY_PLAN.md): 0 none; 1 (4 / 8 VOLUME) the hero limb volumes of
  * the Chief, Keyes, Johnson; 2 (16 VOLUME) also every speaking cutscene character. Only heroes get volumes (user ruling 2026-10-21: the caster prism
  * read as a square); everyone else keeps the round shadow. Any value above 0 opens the opaque modifier list when a level starts (VRAM: level.c
  * level_pvr_start). */

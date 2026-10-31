@@ -1,4 +1,4 @@
-/* tests/outpost_affinity_test: src/outpost_affinity.h (OUTPOST affinity, docs/plans/OUTPOST.md 3.2): the tiers, every gain and its x1.5, the +8 a run cap, the TAG point window,
+/* tests/outpost_affinity_test: src/outpost_affinity.h (OUTPOST affinity, docs/archive/outpost/OUTPOST.md 3.2): the tiers, every gain and its x1.5, the +8 a run cap, the TAG point window,
  * the commit (walk-in cap, the reward entry), the benefits per tier against the 10 % cap, the last stand once a run, the romance gate. */
 #include <stdio.h>
 #include <string.h>

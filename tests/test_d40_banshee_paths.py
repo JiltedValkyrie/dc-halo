@@ -1,4 +1,4 @@
-"""d40 trench Banshees fly their recordings (trench_attack_banshee_1 / _2: object_teleport to a flag, recording_play with no end action; docs/VEHICLES.md "d40 and c10").
+"""d40 trench Banshees fly their recordings (trench_attack_banshee_1 / _2: object_teleport to a flag, recording_play with no end action; docs/archive/feature/VEHICLES.md "d40 and c10").
 
 * recorded_paths.fly_controls: the recorded unit control (throttle, desired facing) through the fighter model: a straight throttle-1 recording reaches the tag's maximum forward speed
   and keeps the heading; a facing change turns the ship at the tag's rate; the path has one pose per control plus the start.

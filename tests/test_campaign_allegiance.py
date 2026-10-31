@@ -1,4 +1,4 @@
-"""Lane B, wave 2: ai_allegiance / ai_allegiance_remove, the faction tests of the level glue and the DCMC blob log (docs/CAMPAIGN_RUNTIME.md "Lane B, wave 2").
+"""Lane B, wave 2: ai_allegiance / ai_allegiance_remove, the faction tests of the level glue and the DCMC blob log (docs/archive/campaign/CAMPAIGN_RUNTIME.md "Lane B, wave 2").
 
 * The compiler (tools/assets/convert_campaign.py `allegiance`): a pair of two different real factions is CAMP_ALLEGIANCE (arg and aux the OpenCE game teams, value 1 create / 0
   remove, ai/ai_script.c:3297 and :2758); player+human is one faction in the port, so that pair (every a10, a30, a50, b30 and b40 use) stays a skipped, logged op; a NONE team does

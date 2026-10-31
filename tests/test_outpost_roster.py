@@ -1,5 +1,5 @@
 """OUTPOST roster data (Halo: DCE DEPARTURE, not OpenCE): tools/assets/outpost_roster.py (the 21 rows, outpost_roster.bin, src/outpost_roster_data.h), the plan's tables read back out of
-docs/plans/OUTPOST.md (3.4 unlocks, section 8 bots), the host C test (tests/outpost_roster_test.c) and the staging beside the FIREFIGHT hosts (build_map.py)."""
+docs/archive/outpost/OUTPOST.md (3.4 unlocks, section 8 bots), the host C test (tests/outpost_roster_test.c) and the staging beside the FIREFIGHT hosts (build_map.py)."""
 import os
 import re
 import shutil
@@ -20,7 +20,7 @@ def read(path):
     return (ROOT / path).read_text(encoding="utf-8")
 
 
-PLAN = read("docs/plans/OUTPOST.md")
+PLAN = read("docs/archive/outpost/OUTPOST.md")
 ARENA_WORDS = {"LANDFALL": "LANDFALL", "SALT PAN": "SALT_PAN", "KESTREL YARD": "KESTREL_YARD", "VARGA RING": "VARGA_RING", "LOW CAIRN": "LOW_CAIRN", "DEAD LIGHT": "DEAD_LIGHT",
                "PURGATORY": "PURGATORY", "TERMINUS": "TERMINUS"}
 WEAPON_WORDS = {"AR": "RIFLE", "shotgun": "SHOTGUN", "SMG-class": "PLASMA_RIFLE", "sniper": "SNIPER", "pistol": "PISTOL", "rocket": "ROCKET"}
@@ -114,7 +114,7 @@ class Rows(unittest.TestCase):
 
 
 class PlanTables(unittest.TestCase):
-    """The data is the plan's: parse both tables out of docs/plans/OUTPOST.md."""
+    """The data is the plan's: parse both tables out of docs/archive/outpost/OUTPOST.md."""
 
     def test_section_8_table(self):
         plan = plan_bots()

@@ -1,4 +1,4 @@
-"""Per-pixel lightmap layer of the Pillar of Autumn hull (CE fidelity plan Phase E; docs/SPACE_RENDERING.md "Autumn hull lighting").
+"""Per-pixel lightmap layer of the Pillar of Autumn hull (CE fidelity plan Phase E; docs/archive/graphics/SPACE_RENDERING.md "Autumn hull lighting").
 
 Converter: convert_bsp.lightmap_layers / pack_lmuv (bsp/<name>.dlu), convert_bitmaps.dilate_lightmap. Runtime: src/lmlayer.h (compiled and
 run, tests/lmlayer_test.c) and its level.c wiring (text checks). The real a10 assets are checked when they are built."""

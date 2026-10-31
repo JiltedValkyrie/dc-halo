@@ -1,4 +1,4 @@
-/* Disc reads (docs/plans/DISC_LOAD_PLAN.md D1). KallistiOS's iso9660 reports st_blksize 512 (fs_iso9660.c iso_stat), so a plain fopen stream
+/* Disc reads (docs/archive/campaign/DISC_LOAD_PLAN.md D1). KallistiOS's iso9660 reports st_blksize 512 (fs_iso9660.c iso_stat), so a plain fopen stream
  * reads through a 512 B stdio buffer and every 2 KB sector becomes its own single-sector GD-ROM command (iso_read -> bdread). Only a read
  * straight into a 32 B aligned buffer from a sector boundary takes KOS's multi-sector DMA / CD stream path. disc_fopen opens a read stream
  * unbuffered; disc_fread reads the head of a range up to the next sector boundary through KOS's sector cache, the rest straight into the

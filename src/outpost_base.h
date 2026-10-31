@@ -1,4 +1,4 @@
-/* OUTPOST O9, the base: six facilities, levels 0..3, paid in SUPPLY, and what each level does (docs/plans/OUTPOST.md 3.6, MEDIUM without staffing, her pick).
+/* OUTPOST O9, the base: six facilities, levels 0..3, paid in SUPPLY, and what each level does (docs/archive/outpost/OUTPOST.md 3.6, MEDIUM without staffing, her pick).
  * Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight and no base. Portable C (host tested, tests/outpost_base_test.c): no Dreamcast headers, no float.
  *
  * Pure API for d2's BASE page and the run's start:

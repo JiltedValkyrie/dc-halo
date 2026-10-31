@@ -10,7 +10,7 @@ vehicles.bin as "no gameplay vehicles".
 Inputs (all of the SAME map): the cache map through halotags (vehi, phys, trak, matg, scnr), assets_build/<map>/tags.pak (antr blobs),
 models.pak (the DCMD marker table the seat marker indices point into, the triangle counts), anims.pak and bitmaps.json (the report), bsp/*.dcb
 (the placement-in-BSP test).  Run it after the models, bitmaps, bsp and anims steps (build_map.py "vehicles").  The OpenCE source behind each
-field is cited next to it and in docs/plans/vehicles/SPEC.md "OpenCE evidence"; nothing here is read from raw OpenCE structs, the field names
+field is cited next to it and in docs/archive/feature/VEHICLES_SPEC.md "OpenCE evidence"; nothing here is read from raw OpenCE structs, the field names
 are Invader's (halotags).
 
 Output: assets_build/<map>/vehicles.bin (staged to the disc) and vehicles.json (PC only: every table decoded, the budget report).
@@ -31,7 +31,7 @@ vehicles.bin (little endian, NONE = 0xFFFFFFFF, every table 4-byte aligned, offs
               speed_frames u16; marker_engine, marker_headlight, marker_taillight s16 (DCMD marker table index, -1 none), icon_text s16 (the object's
               `hud text message index`: a string of the globals' alternate icon text, the vehicle's name in the enter prompt; P-B4, was a pad);
               lod_cutoff[5] f32 (the model's detail_cutoff_pixels by INDEX, k = 0 super low .. 4 super high; halotags names them reversed);
-              v2 (CE fidelity F, type row 244, docs/VEHICLES.md "Banshee combat and damage"): body_vitality f32 (coll `maximum body vitality`, 0 = never
+              v2 (CE fidelity F, type row 244, docs/archive/feature/VEHICLES.md "Banshee combat and damage"): body_vitality f32 (coll `maximum body vitality`, 0 = never
               hurt: damage.c:1193-1211 inverse maximum 0), body_destroyed_threshold f32 (coll; < 0: object_destroy below it, damage.c:1338),
               child_damage_fraction f32 (the unit's `rider damage fraction`, damage.c:1597 pass-through), coll_flags u32 (the coll resistance flags,
               damage.c:234), hull_body_mult f32 (`body damage multiplier` of the hull material: the indirect damage material, else material 0, else 1),
@@ -131,7 +131,7 @@ PLAYER_BIPED = "characters\\cyborg\\cyborg"
 # objects_disconnect_from_structure_bsp); the smallest adaptation is a per-map margin around each BSP's clusters (campaign_maps VEHICLE_BSP_MARGIN, c40 6.5 wu instead of 0.5): a vehicle parked at the edge of a BSP also exists in its neighbour.
 VEHICLE_BSP_MARGIN = 0.5   # the default; a map module may set a larger VEHICLE_BSP_MARGIN (c40: 6.5)
 REQUIRED_ENTERABLE = {"vehicles\\warthog\\warthog": ("w-driver", "w-passenger", "w-gunner")}
-# Dreamcast departure (the user, 2026-10-21; docs/PROP_REDUCTIONS.md "Vehicle hand cuts"): OpenCE models.c:1046-1051 render_model never leaves the
+# Dreamcast departure (the user, 2026-10-21; docs/archive/graphics/PROP_REDUCTIONS.md "Vehicle hand cuts"): OpenCE models.c:1046-1051 render_model never leaves the
 # near slot of these models, their detail_cutoff_pixels are all 0 and Halo ships ONE geometry in every slot. The port draws a hand cut far mesh
 # (tools/assets/blender_cut_vehicle.py, <name>_far.obj in import/3d) below this projected diameter, written as lod_cutoff[VEHICLE_NEAR_SLOT]
 # (vehicle.c vehicle_lod, pixels of a 640 wide frame, focal 457). Picked per model radius so the far cut's worst surface error stays near 3 px

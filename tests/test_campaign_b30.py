@@ -43,7 +43,7 @@ class ModuleTests(unittest.TestCase):
         self.assertIn("b30", export_map_info.CAMPAIGN)
         self.assertIn("b40", build_map.CAMPAIGN)          # work item L1: compiled too; c10 is the first Alpha map
         self.assertTrue(re.search(r'\{ "b30", "THE SILENT CARTOGRAPHER", 1, 0, 2,', (ROOT / "src/map.c").read_text(encoding="utf-8")))   # alpha 0
-        self.assertNotIn("b30", aivox.NO_VOCALS_YET)   # unit vocals built (docs/AUDIO.md "Dialogue, music and unit vocals on a50, b30, b40")
+        self.assertNotIn("b30", aivox.NO_VOCALS_YET)   # unit vocals built (docs/archive/audio/AUDIO.md "Dialogue, music and unit vocals on a50, b30, b40")
 
     def test_runtime_names_the_two_bsps(self):
         text = (ROOT / "src/campaign.c").read_text(encoding="utf-8")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Halo 2 Xbox (cache version 8) multiplayer structure BSP reader for OUTPOST's WAR GAMES maps (docs/plans/OUTPOST_MISSIONS.md section 5, H2b).
+"""Halo 2 Xbox (cache version 8) multiplayer structure BSP reader for OUTPOST's WAR GAMES maps (docs/archive/outpost/OUTPOST_MISSIONS.md section 5, H2b).
 
   python tools/assets/h2bsp.py <map.map> [...]        (prints one summary per BSP; DCE_H2_MAPS / export/h2/maps as h2map.find_map)
 

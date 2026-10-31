@@ -3,7 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* The picture carousel behind the credits roll: /cd/credits_art.pak, built by tools/assets/build_credits_art.py from the user's own disc (docs/CAMPAIGN_RUNTIME.md
+/* The picture carousel behind the credits roll: /cd/credits_art.pak, built by tools/assets/build_credits_art.py from the user's own disc (docs/archive/campaign/CAMPAIGN_RUNTIME.md
  * "Credits"). Every picture covers the 640 x 480 screen: a window with the screen's 4:3 shape moves over a crop of the source (a slow pan or zoom), so the pack
  * stores the crop as one PowerVR texture (512 x 512, 1024 x 512 or 1024 x 256: the crop stretched to it) and the two windows the picture moves between, as
  * fractions of the texture (32768 = 1.0). A header and a table of rows, then each texture, 32 byte aligned: VQ (2048 byte codebook + one index byte per 2 x 2

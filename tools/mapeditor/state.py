@@ -10,10 +10,10 @@
                       source-specific controls (model swap, variant); model swap and variant also hide unless every
                       selected actor shares one model
   card requirements   which selected models need a bake (Catalog/ProfileContext card_status), bake plans (bake.py)
-  versions            save as / load / defaults / pin with the semantics of docs/CUTSCENE_EDITOR.md; dirty = working
+  versions            save as / load / defaults / pin with the semantics of docs/archive/build/CUTSCENE_EDITOR.md; dirty = working
                       differs from the pinned build version; modified = working differs from its loaded version
 
-Representation vocabulary (docs/DCE_MAP_EDITOR.md): Default (profile row absent, port policy decides), Model (profile 'mesh'),
+Representation vocabulary (docs/archive/build/DCE_MAP_EDITOR.md): Default (profile row absent, port policy decides), Model (profile 'mesh'),
 Card (profile 'card'). Never a 4th state. The window shows them in plain words (REP_PLAIN: Automatic / 3D model / Flat picture).
 Detail (set_lod): Auto (no 'lod' key), High ('high'), Low ('low') on cutscene actors, AI spawns and placements of every model
 kind that has two detail levels; hero models and cutscene movie stars always draw their high version (src/level.c draw_models).
