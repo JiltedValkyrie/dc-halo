@@ -2674,6 +2674,7 @@ static int load_assets(const char *name) {
         }
     }
     if (!body_meshes_data && weapon_defs_loaded()) body_mesh_load_map();   /* bodymesh.bin rides with weapons.bin: per map, its body order */
+    printf("PERCEPTION: %s, rows %u (weapons.bin v%u)\n", (dbg_bits & MENU_DBG_PERCEPTION) ? "on" : "off", wpn_percep_rows(), wpn_defs_version());   /* F21: the serial line of the tag perception flag (COMPARE, session only) */
     load_phase("coll/lights/tables");
     ram_step_row(RAM_STEP_TABLES);
     bind_projectile_tables();
@@ -2888,6 +2889,7 @@ static int load_assets_firefight(const char *name) {
         return -1;
     }
     if (!body_meshes_data && weapon_defs_loaded()) body_mesh_load_map();
+    printf("PERCEPTION: %s, rows %u (weapons.bin v%u)\n", (dbg_bits & MENU_DBG_PERCEPTION) ? "on" : "off", wpn_percep_rows(), wpn_defs_version());   /* F21: the serial line of the tag perception flag (COMPARE, session only) */
     bind_projectile_tables();
     firefight_vehicles_load();   /* FFVEH: vehicles.bin before load_models (it loads the Warthog's model) */
     objcoll_free();
@@ -13466,6 +13468,7 @@ static void actor_veil_frame(float dt) {
     const int hide_off = (dbg_bits & MENU_DBG_HIDE_OFF) != 0;   /* DEBUG COMPARE: ENEMY HIDE/SLEEP OFF */
     veil_on = campaign_mode && !cinema_mode && !firefight_mode && reach < far_gameplay && !hide_off;
     gameplay_set_awake_range(campaign_mode && !firefight_mode && !cinema_mode && !cinematic_on && !hide_off ? AI_AWAKE_RANGE : 0.0f);
+    gameplay_set_perception((dbg_bits & MENU_DBG_PERCEPTION) != 0);   /* DEBUG COMPARE: ENEMY EYES FROM TAGS (session only, default off) */
     gameplay_set_freeze_ai((dbg_bits & MENU_DBG_FREEZE) && !cinematic_on && !cinema_mode);   /* DEBUG TOOLS: FREEZE AI (never in a scripted scene: its actors run the script) */
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         gameplay_actor_t *a = &gameplay.actors[i];

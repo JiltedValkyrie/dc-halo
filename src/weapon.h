@@ -349,6 +349,8 @@ typedef struct {
     float max_vision, central_angle, max_angle, peripheral_angle, peripheral_distance, hearing_distance;
     float notice_projectile, notice_vehicle, time_combat, time_guard, time_non_combat, modified_vision;
 } wpn_percep_t;
+unsigned wpn_percep_rows(void);   /* the loaded file's perception row count (0 for a v13 file or none loaded) */
+unsigned wpn_defs_version(void);   /* the loaded weapons.bin version, 0 when none */
 const wpn_percep_t *wpn_percep_at(unsigned variant_index);   /* parallel to the variants; NULL when absent (a v13 file) or the variant has no actr (max_vision 0) */
 
 /* ---- weapons.bin v9: the change colour palettes (docs/ENEMY_BEHAVIOUR.md "Change colours, step 1") ----

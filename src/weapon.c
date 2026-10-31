@@ -56,7 +56,7 @@ _Static_assert(sizeof(spatter_columns) == 33, "one blood column per material res
 #define WEAPONS_BIN_V12 12       /* still read: the AI fire record without the grenade floats */
 #define WEAPONS_BIN_V11 11       /* still read: the damage record without the stun / camo / acceleration floats */
 #define WEAPONS_BIN_V13 13       /* still read: no perception rows (wpn_percep_at answers NULL) */
-#define WEAPONS_BIN_VERSION 14   /* 14: the perception rows (parallel to the variants); */ 3: the weapon expansion; 4: difficulty rows, AI fire, damage modifiers, bodies; 5: the player's melee; 6: vehicle weapons, mounts,
+#define WEAPONS_BIN_VERSION 14   /* 14: the perception rows (parallel to the variants); 3: the weapon expansion; 4: difficulty rows, AI fire, damage modifiers, bodies; 5: the player's melee; 6: vehicle weapons, mounts,
                                 * charge / super detonation sounds, the damage passthrough penalty; 7: the actors' defense block; 8: the actors' change colours and
                                 * shader tints; 9: the change colour palettes; 10: the weapons' zoom in / out sounds; 11: the spatter blocks (blood on characters).
                                 * 10 is still read (no spatter); an older file is refused. */
@@ -131,6 +131,7 @@ static struct {
     unsigned palette_count;
     wpn_percep_t percep[MAX_VARIANTS];               /* v14, parallel to variants */
     unsigned percep_count;                           /* 0 for a v13 file */
+    unsigned version;                                /* the loaded file's version (the PERCEPTION serial row) */
     wpn_spatter_row_t spatter[MAX_SPATTER];          /* v11: 12 B a row */
     uint8_t spatter_link[MAX_PROJECTILES * WPN_SPATTER_COLUMNS][2];   /* v11: per projectile x body column, default and potential (WPN_NO_SPATTER none) */
     unsigned spatter_count;
@@ -213,6 +214,14 @@ static void builtin_init(void) {
 }
 
 /* A float that is neither NaN nor an infinity, tested on the bits (a -ffinite-math-only build folds isfinite away). */
+/* A perception row (weapons.bin v14) the sensing may use: every float finite and not negative (tested on the bits: a -ffinite-math-only build folds isfinite away). The angle ORDER (central <= max <=
+ * peripheral) is not checked: perception_vision_distances guards an empty or inverted span, and the wounded marine's tag has a degree value in its central angle (kept as the tag has it). */
+static int percep_float_ok(float v) { uint32_t b; memcpy(&b, &v, 4); return (b & 0x7f800000u) != 0x7f800000u && v >= 0.0f; }
+static int percep_row_valid(const wpn_percep_t *p) {
+    return percep_float_ok(p->max_vision) && percep_float_ok(p->central_angle) && percep_float_ok(p->max_angle) && percep_float_ok(p->peripheral_angle) && percep_float_ok(p->peripheral_distance) &&
+           percep_float_ok(p->hearing_distance) && percep_float_ok(p->notice_projectile) && percep_float_ok(p->notice_vehicle) && percep_float_ok(p->time_combat) && percep_float_ok(p->time_guard) &&
+           percep_float_ok(p->time_non_combat) && percep_float_ok(p->modified_vision);
+}
 /* One AI fire record of a file of `stride` bytes: a v12 record (192) lacks the eight grenade floats, which sit before the four byte tail (defense .. berserk_range_hi): the head and the tail are copied, the grenade floats stay 0. */
 static void ai_fire_read(wpn_ai_fire_t *out, const uint8_t *src, uint32_t stride) {
     memset(out, 0, sizeof(*out));
@@ -444,7 +453,11 @@ int weapon_defs_load(const void *data, uint32_t size) {
     table.palette_count = h.palette_count;
     table.spatter_count = spatter ? h.spatter_count : 0;
     table.percep_count = percep ? h.variant_count : 0;
-    if (percep) memcpy(table.percep, p + h.percep_off, sizeof(wpn_percep_t) * h.variant_count);
+    table.version = h.version;
+    if (percep) {
+        memcpy(table.percep, p + h.percep_off, sizeof(wpn_percep_t) * h.variant_count);
+        for (unsigned i = 0; i < h.variant_count; i++) if (!percep_row_valid(&table.percep[i])) memset(&table.percep[i], 0, sizeof(table.percep[i]));   /* a corrupt row is no row: the flat sensing */
+    }
     if (spatter) {
         memcpy(table.spatter, p + h.spatter_off, sizeof(wpn_spatter_row_t) * h.spatter_count);
         memcpy(table.spatter_link, p + h.spatter_link_off, sizeof(table.spatter_link[0]) * blocks[21].count);
@@ -683,6 +696,8 @@ int wpn_can_cause_headshots(const wpn_projectile_def_t *p) {
 unsigned wpn_body_count(void) { return table.loaded ? table.body_count : 0; }
 const wpn_body_t *wpn_body_at(unsigned i) { return table.loaded && i < table.body_count ? &table.bodies[i] : NULL; }
 const wpn_appear_t *wpn_appear_at(unsigned i) { return table.loaded && i < table.variant_count ? &table.appear[i] : NULL; }
+unsigned wpn_percep_rows(void) { return table.loaded ? table.percep_count : 0; }
+unsigned wpn_defs_version(void) { return table.loaded ? table.version : 0; }
 const wpn_percep_t *wpn_percep_at(unsigned i) { return table.loaded && i < table.percep_count && table.percep[i].max_vision > 0.0f ? &table.percep[i] : NULL; }
 const wpn_tint_t *wpn_tint_at(unsigned i) { return table.loaded && i < table.tint_count ? &table.tints[i] : NULL; }
 const wpn_ccpick_t *wpn_ccpick_at(unsigned i) { return table.loaded && i < table.variant_count ? &table.picks[i] : NULL; }

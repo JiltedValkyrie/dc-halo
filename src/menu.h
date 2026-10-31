@@ -78,7 +78,7 @@ typedef struct {
     int debug_ladder;
 } video_t;
 enum { MENU_DBG_MEMLOG = 1u, MENU_DBG_LOGSCREEN = 2u, MENU_DBG_KEEPNAMES = 4u, MENU_DBG_HIDE_OFF = 8u, MENU_DBG_QUADS_OFF = 16u, MENU_DBG_ROCKS_OFF = 32u,
-       MENU_DBG_BALANCED_OFF = 64u, MENU_DBG_SPHERE_OFF = 128u, MENU_DBG_GOD = 256u, MENU_DBG_FREEZE = 512u, MENU_DBG_VIS_OFF = 1024u, MENU_DBG_LIFT_OFF = 2048u, MENU_DBG_ALL = 4095u };   /* GOD, FREEZE and VIS_OFF are this session only (settings.c) */
+       MENU_DBG_BALANCED_OFF = 64u, MENU_DBG_SPHERE_OFF = 128u, MENU_DBG_GOD = 256u, MENU_DBG_FREEZE = 512u, MENU_DBG_VIS_OFF = 1024u, MENU_DBG_LIFT_OFF = 2048u, MENU_DBG_PERCEPTION = 4096u, MENU_DBG_ALL = 8191u };   /* GOD, FREEZE, VIS_OFF, LIFT_OFF and PERCEPTION are this session only (settings.c) */
 #define MENU_DBG_LADDER_STEPS 4
 /* TOOLS > TELEPORT TO CLUSTER (dev images): level.c gives the BSP's cluster count (menu_debug_clusters, 0 outside a level); the row's LEFT / RIGHT picks
  * menu_debug_pick, A asks for it (menu_debug_teleport, level.c moves the player there on the next gameplay frame and sets it back to -1). Not saved. */
@@ -155,7 +155,7 @@ typedef enum {
     VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_FLASHLIGHT_SENS, VROW_ANTI_ALIASING,                                                  /* EFFECTS */
     VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_UPFAILS,                                                                /* DEBUG (dev images only) */
     VROW_DEBUG_MEMLOG, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_LADDER, VROW_DEBUG_KEEPNAMES,
-    VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE,                                               /* COMPARE */
+    VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE, VROW_CMP_PERCEPTION,                                           /* COMPARE */
     VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO                                                                          /* TOOLS (then UPFAILS) */
 } video_row_id_t;
 #define VIDEO_TAB_MAX_ROWS 9
