@@ -24,7 +24,7 @@ class ZoomSoundTests(unittest.TestCase):
         self.assertIn('"zoom_in_sound", "zoom_out_sound"', read("tools/assets/sfx_areas.py"))
         wc = read("src/weapon.c")
         self.assertIn("sizeof(wpn_def_t) == 208", wc)
-        self.assertIn("#define WEAPONS_BIN_VERSION 13", wc)
+        self.assertIn("#define WEAPONS_BIN_VERSION 14", wc)
         self.assertIn("uint32_t zoom_in_sound, zoom_out_sound;", read("src/weapon.h"))
 
     def test_zoom_sound_follows_the_source(self):

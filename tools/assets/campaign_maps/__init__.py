@@ -39,7 +39,7 @@ import re
 from pathlib import Path
 
 AVAILABLE = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
-SCENE_OPTIONS = ("bsp", "skippable", "difficulty", "tail", "player_camera", "vm", "movie_at", "merge", "precreated")
+SCENE_OPTIONS = ("bsp", "skippable", "difficulty", "tail", "player_camera", "vm", "movie_at", "merge", "precreated", "suppress_bsp_objects")
 PATCH_DIR = Path(__file__).resolve().parent.parent / "cs_patch"   # tools/assets/cs_patch/<map>.json: the cutscene patches
 
 

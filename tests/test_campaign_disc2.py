@@ -49,7 +49,7 @@ class ModuleTests(unittest.TestCase):
         for name in ("c10", "c20", "c40", "d20"):
             self.assertEqual({}, dict(campaign_maps.load(name).SKIPPED_STATICS), name)
         self.assertEqual({}, dict(campaign_maps.load("d40").SKIPPED_STATICS))   # the ending is baked: x70 and its Legendary branch (CINEMATIC_SCENES)
-        self.assertEqual([("x70", "x70_finale", {"difficulty": (0, 1, 2)}), ("x70_legendary", "x70_finale", {"difficulty": (3,)})],
+        self.assertEqual([("x70", "x70_finale", {"difficulty": (0, 1, 2), "suppress_bsp_objects": True}), ("x70_legendary", "x70_finale", {"difficulty": (3,), "suppress_bsp_objects": True})],
                          list(campaign_maps.cinematic_scenes(campaign_maps.load("d40")))[:2])
         self.assertEqual(["insertion", "bridge", "lose"], [r[0] for r in campaign_maps.cinematic_scenes(campaign_maps.load("d40"))][2:])   # 2026-10-30
         self.assertEqual(("d40_space",), campaign_maps.load("d40").EMPTY_BSPS)
