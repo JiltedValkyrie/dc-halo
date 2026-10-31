@@ -301,6 +301,13 @@ static FILE *group_stream(unsigned group) {
     return group_file[group];
 }
 
+/* P0 (b12 a30a: v_grunt 111 KB refused with about 195 KB under the budget): the bytes nothing can evict, named on the refusal row so the next boot shows whether pins or the budget refuse. */
+static uint32_t pinned_bytes(void) {
+    uint32_t sum = 0;
+    for (uint32_t i = 0; i < entry_count; i++) if (slots[i].handle && slots[i].pinned) sum += entries[i].size;
+    return sum;
+}
+
 /* Evict unpinned clips, least recently used first, until `bytes` more fit the runtime budget. 0 when they cannot. */
 static int make_room(uint32_t bytes) {
     uint32_t budget = sfx_budget_bytes();
@@ -466,7 +473,8 @@ int sfx_preload_block(uint32_t first, uint32_t count) {
             slots[first + i].pinned = 1;   /* protect clips already resident before making room for the rest */
     if (need) {
         if (!make_room(need)) {
-            SFX_LOG("SFX block %s (%u clips) NOT loaded: no AICA room for %u KB\n", block_label(first), (unsigned)count, (unsigned)(need >> 10));
+            SFX_LOG("SFX block %s (%u clips) NOT loaded: no AICA room for %u KB (resident %u KB, budget %u KB, pinned %u KB)\n", block_label(first), (unsigned)count, (unsigned)(need >> 10),
+                    (unsigned)(resident >> 10), (unsigned)(sfx_budget_bytes() >> 10), (unsigned)(pinned_bytes() >> 10));
             return -1;
         }
         FILE *f = group_stream(group);

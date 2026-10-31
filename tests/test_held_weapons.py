@@ -145,9 +145,9 @@ int main(void) {
                     for i in range(n)}
 
         marine = rows(239)
-        self.assertEqual((marine["ar"], marine["hp"], marine[""]), ((151, 155), (126, 130), (55, 130)))
-        self.assertEqual(rows(2438)["pr"], (92, 97))
-        self.assertEqual(rows(2664)["pp"], (72, 76))
+        self.assertEqual((marine["ar"], marine["hp"], marine[""]), ((125, 127), (107, 111), (47, 111)))   # the trimmed a10 graph renumbers (F116, regenerated on purpose): stand rifle idle / move-front, stand pistol idle / move-front, alert pistol idle
+        self.assertEqual(rows(2438)["pr"], (49, 51))   # regenerated on purpose with the trimmed a10 graph (F116)
+        self.assertEqual(rows(2664)["pp"], (42, 44))
 
         def names(antr):   # DCN2 clip names, to check the indices point at the class clips
             off, _ = entries[0x80000000 | antr]
@@ -155,8 +155,8 @@ int main(void) {
             table = off + 64 + ((nn * 2 + 3) & ~3)
             return [data[table + 48 * i: table + 48 * i + 32].split(b"\0")[0].decode() for i in range(na)]
         n239 = names(239)
-        self.assertEqual((n239[151], n239[155], n239[126]), ("stand rifle idle", "stand rifle move-front", "stand pistol idle"))
-        self.assertTrue("idle" in names(2438)[92] and "move-front" in names(2664)[76])   # "stand pistol idle%0": a permutation
+        self.assertEqual((n239[125], n239[127], n239[107]), ("stand rifle idle", "stand rifle move-front", "stand pistol idle"))
+        self.assertTrue("idle" in names(2438)[49] and "move-front" in names(2664)[44])   # "stand pistol idle%0": a permutation
 
     def test_custom_models_keeps_the_stance_key(self):
         """custom_models.apply drops anims.pak rows of imported model tags (< 0x40000000): the stance key is above that range."""
