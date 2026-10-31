@@ -88,6 +88,7 @@ STAGING_NOTES = {
     "cinematic_screen_effect_set_filter_desaturation_tint": "The screen filters (desaturation tint, convolution) need a post effect pass the console cannot afford",
     "cinematic_screen_effect_set_convolution": "The screen filters (desaturation tint, convolution) need a post effect pass the console cannot afford",
 }
+CONV_LINE_TEMP = 112   # F103b: four scratch globals, the ai_conversation_line of a conversation another statement polls (its lines run in their own dormant track)
 SHAKE_TEMP = 116   # six scratch globals: max translation (3) then max rotation (3) of a player effect
 TIMER_TEMP = 122   # two scratch globals: the minutes and seconds of hud_set_timer_time / hud_set_timer_warning_time (CAMP_HUD_TIMER reads them at the event)
 TIMER_OPS = {"hud_set_timer_time": 0, "hud_set_timer_warning_time": 1, "hud_set_timer_position": 2, "show_hud_timer": 3, "pause_hud_timer": 4}   # src/campaign.h CAMP_TIMER_*
@@ -161,6 +162,8 @@ AI_OPS = {"ai_magically_see_encounter": 0, "ai_magically_see_players": 1, "ai_tr
 AI_REF_ARG2 = {"ai_magically_see_encounter", "ai_try_to_fight", "ai_migrate", "ai_migrate_and_speak", "ai_link_activation", "ai_follow_target_ai"}
 AI_FLAG_ARG2 = {"ai_berserk", "ai_braindead", "ai_playfight", "ai_force_active", "ai_maneuver_enable", "ai_automatic_migration_target", "ai_allow_dormant", "ai_set_blind", "ai_set_deaf"}
 THREAD_NAMES = {name for name, _ in THREADS}
+OBJECT_PVS_SET, OBJECT_PVS_CLEAR = 2, 3   # src/campaign.h CAMP_OBJECT_PVS_SET / _CLEAR (F103a)
+RANDOM_DEVICE_STEPS = 8   # F106: a (real_random_range lo hi) device position as this many equally likely steps
 DEVICE_AUX = {"device_set_position": 0, "device_set_power": 1, "device_operates_automatically_set": 2,
               "device_set_position_immediate": 3, "device_group_set": 4, "device_group_set_immediate": 5,
               "device_one_sided_set": 6, "device_set_never_appears_locked": 7, "device_group_change_only_once_more_set": 8}   # 6..8: CAMP_DOOR_ONE_SIDED / NEVER_LOCKED / ONCE_MORE
@@ -506,6 +509,8 @@ class Compiler:
         self.npc_real = 0   # depth inside `or` / `not` (F98: unit volume tests are real everywhere now; kept for the save / restore bookkeeping)
         self.dormant_names = []   # dormant scripts a `wake` starts: each becomes a dormant track (CAMP_WAKE, spec D2), in the order they were first woken
         self.park_patches = []    # [code index, script]: a (sleep -1 <script>) of a thread, patched to the script's track in build() (PARK_THREADS maps)
+        self._polled = None       # F103b: polled_conversations
+        self.conv_lines = {}      # F103b: conversation index -> its line scratch global
         self.wake_patches = []    # [code index, script]: the track index of a CAMP_WAKE's script is only known once every track exists
         self.volumes = {v["name"]: i for i, v in enumerate(inventory["trigger volumes"])}
         self.dropship_rows = []      # P-A5: one row per vehicle_load_magic of an ai squad into a c_dropship {script, vehicle, ref, label, flag, unloads, landed}
@@ -1414,8 +1419,10 @@ class Compiler:
             # ai_script.c:1128 ai_scripting_conversation_line -> ai_communication.c:2691 ai_conversation_line: the line_index of the conversation_datum of that
             # scenario conversation, 999 when it has none (not begun, unable to begin, or finished and deleted). The port's ai_conversation runs its lines inline in the
             # calling thread (it blocks until the last line and its delay), so a later read in that thread finds the conversation finished: 999, as OpenCE after the end.
-            self.note(datum, "ai_conversation_line is 999 (no conversation datum): the port's conversation blocks its calling thread to the last line; another thread would see the lines in OpenCE")
-            self.token("const", value=999)
+            # F103b: a polled conversation runs in its own track (conversation_track) and keeps its line in a scratch global: -1 queued (ai_communication.c:5216), the line index while it
+            # plays (+1 a line, :5681), 999 once it has none (:2691: not begun, unable, finished)
+            slot = self.conv_line_slot(self.nodes[args[0]]["data"] & 0xffff)
+            self.token("global", slot)
         elif name == "device_group_get":
             # devices.c:824 device_group_get_value: the group's actual value (the level publishes it, campaign_t.group_value)
             group = self.nodes[args[0]]["data"] & 0xffff
@@ -1550,57 +1557,44 @@ class Compiler:
         elif name in DEVICE_AUX:
             # aux: 0 set_position (group change), 1 set_power, 2 operates_automatically_set, 3 set_position_immediate (group snap),
             # 4 device_group_set (arg = group index), 5 device_group_set_immediate. hs.c:7594-7648.
-            self.event("door", self.nodes[args[0]]["data"] & 0xffff, DEVICE_AUX[name], self.constant(args[1]))
+            device = self.nodes[args[0]]["data"] & 0xffff
+            target, target_args, _ = self.parse(args[1])
+            if target == "real_random_range" and name in ("device_set_position", "device_set_position_immediate"):
+                # F106 (c10 flicker_bridge: (device_set_position bridge_c (real_random_range 0.5 1.0)); skipped, bridge_c stayed at 0): the event carries a constant, so the
+                # range is cut into RANDOM_DEVICE_STEPS equal steps and one is picked by chained re-rolls (step k of the r left: random_range 0 1 < 1 / r), each step equally likely.
+                lo, hi = self.constant(target_args[0]), self.constant(target_args[1])
+                jumps = []
+                for k in range(RANDOM_DEVICE_STEPS):
+                    left = RANDOM_DEVICE_STEPS - k
+                    branch = None
+                    if left > 1:
+                        start = len(self.pred)
+                        self.token("const", value=0.0); self.token("const", value=1.0); self.token("random_range"); self.token("const", value=1.0 / left); self.token("<")
+                        branch = self.emit("branch", start, len(self.pred) - start)
+                    self.event("door", device, DEVICE_AUX[name], lo + (k + 0.5) * (hi - lo) / RANDOM_DEVICE_STEPS)
+                    if branch is not None:
+                        jumps.append(self.emit("jump"))
+                        self.code[branch][3] = len(self.code)
+                for j in jumps: self.code[j][1] = len(self.code)
+                self.note(datum, f"random device position: {RANDOM_DEVICE_STEPS} equal steps of the range")
+            else:
+                self.event("door", device, DEVICE_AUX[name], self.constant(args[1]))
         elif name == "player_add_equipment":
             if self.parse(args[0])[0] == "player0":
                 # players.c:4593 player_add_equipment (unit, profile, reset_equipment): aux 1 = reset_equipment (the unit's weapons and grenades are deleted first)
                 profile = self.nodes[args[1]]["data"] & 0xffff
                 if profile >= MAX_PROFILES: raise ValueError(f"{self.owner}: player_add_equipment profile {profile} past the {MAX_PROFILES} the runtime keeps at {datum}")
                 self.event("equipment", profile, int(len(args) > 2 and self.constant(args[2]) != 0))
+        elif name == "ai_conversation" and (self.nodes[args[0]]["data"] & 0xffff) in self.polled_conversations():
+            # F103b: hs.c:9209 / ai_script.c:2794 ai_conversation does not block its thread; the conversation runs on its own (OpenCE ai_communication). Only a conversation whose
+            # line some statement polls (ai_conversation_line) gets its own dormant track: the others keep running inline (their status waits read the same either way).
+            k = self.nodes[args[0]]["data"] & 0xffff
+            self.set_constant(self.conv_line_slot(k), -1.0)
+            self.wake_script(f"conversation:{k}")
+            self.note(datum, "polled conversation runs in its own track (non-blocking, as OpenCE); ai_conversation_line reads its scratch global")
         elif name == "ai_conversation":
             conversation_index=self.nodes[args[0]]["data"] & 0xffff
-            conversation=self.inv["ai conversations"][conversation_index]
-            if conversation_index >= MAX_CONVERSATIONS: raise ValueError(f"{self.owner}: conversation {conversation_index} beyond the status table")
-            self.event("conversation",conversation_index,0)   # begin: the level says whether its participants exist (status 1 or 5)
-            start=len(self.pred);self.token("conv_status",conversation_index);self.token("const",value=5);self.token("!=")
-            unable=self.emit("branch",start,3)
-            # ai_communication.c:4155-4172: with `keep trying to play` and a trigger distance the conversation cannot begin while the nearest participant is farther from the player (it
-            # keeps trying: no line is spoken meanwhile). The level holds the conversation (CAMP_P_CONV_HOLD); the wait never hangs (CONVERSATION_BEGIN_TIMEOUT).
-            if int(conversation.get("flags", 0)) & CONVERSATION_KEEP_TRYING and float(conversation.get("trigger distance", 0.0)) > 0.0:
-                start=len(self.pred);self.token("conv_hold",conversation_index);self.token("not")
-                self.emit("wait",start,2,CONVERSATION_WAIT_PERIOD,value=CONVERSATION_BEGIN_TIMEOUT)
-            for line in conversation["lines"]:
-                participant=int(line.get("participant", -1))
-                # ai_communication.c:5337-5375: a line flagged wait_until_speaker_nearby (bit 4) / wait_until_everyone_nearby (bit 5) waits while a participant is still running to the player
-                # (action_converse) and not in range; the level reports it through CAMP_P_CONV_HOLD, the wait has a hard timeout (CONVERSATION_LINE_TIMEOUT)
-                gate=2 if int(line.get("flags", 0)) & 32 else 1 if int(line.get("flags", 0)) & 16 else 0
-                if gate and float(conversation.get("run to player dist", 0.0)) > 0.0:
-                    self.emit("event",EVENT["conversation"],conversation_index,2,float(gate+16*max(participant,0)))
-                    start=len(self.pred);self.token("conv_hold",conversation_index+MAX_CONVERSATIONS);self.token("not")   # the line bits are the second half of the hold table
-                    self.emit("wait",start,2,CONVERSATION_WAIT_PERIOD,value=CONVERSATION_LINE_TIMEOUT)
-                for sound, branch in self.line_variants(conversation, conversation_index, line, participant):
-                    duration=self.script_sound_ticks(sound, f"{self.owner}: missing source duration for conversation sound {sound}")
-                    # the speaker (ai_communication.c ~5360-5445, unit_dialogue.c:1032): the line comes from the head of a unit of its participant's encounter, class scripted_dialog_other
-                    # (3 .. 20 wu); aux 0x10000 | conversation << 8 | participant tells the level (a line with no participant stays unspatialized)
-                    speaker=(0x10000 | conversation_index << 8 | participant) if 0 <= participant < 256 and conversation_index < 256 else 0
-                    self.event("dialogue",sound,speaker,1.0)
-                    # OpenCE advances after the sound finishes, then counts the
-                    # line delay. The port has no actor speech state, so use the
-                    # snd! longest-permutation script timer already tracked by
-                    # campaign_ack for this tag.
-                    start=len(self.pred)
-                    self.token("sound_time",sound,duration)
-                    self.token("not")
-                    self.emit("wait",start,2,value=-1)
-                    if branch is not None:
-                        self.code[branch][3]=len(self.code)   # the other variants skip this one
-                delay=line["line delay time"]
-                if delay>0:
-                    start=len(self.pred);self.token("const",value=delay*30)
-                    self.emit("delay",start,1)
-            self.code[unable][3]=len(self.code)
-            self.event("conversation",conversation_index,1)
-            self.note(datum,"Conversation lines pick the participant's variant (line_variants) and use source sound timers and post-line delay; it is unable to begin without its required participants; actor speech interrupts and the run to the player are omitted")
+            self.conversation_body(conversation_index, self.inv["ai conversations"][conversation_index], datum)
         elif name == "sound_impulse_start": self.event("dialogue",self.sound_tag(args[0]),1,self.scale_constant(args[2]))
         elif name in ("sound_looping_start", "sound_looping_stop") and self.sound_tag(args[0], True) in self.sfx_loops:
             # an sfx looping sound (the shield charger's plasma charging hum): the console's looping voices belong to the ambience bank
@@ -2287,6 +2281,13 @@ class Compiler:
         elif name == "game_won": self.event("win")
         elif name == "cinematic_skip_stop" and getattr(self.map, "SKIPPABLE_BODIES", ()):
             self.event("camera", 0, CAMERA_AUX["skip"])   # cinematic_skip_stop_internal (cinematics.c:171): the window closes
+        elif name in ("object_pvs_set_object", "object_pvs_activate", "object_pvs_clear"):
+            # F103a: objects.c:512 object_pvs_set_object / :575 object_pvs_clear keep ONE activating object; players.c:1789-1839 ORs its cluster's PVS into the combined PVS that
+            # gates AI dormancy (encounters.c:4010-4113). hs.c:4649 object_pvs_activate is the same set. A NONE object (data 0xFFFFFFFF, b40) clears. Nothing extra is drawn.
+            data = self.nodes[args[0]]["data"] if name != "object_pvs_clear" and args else 0xFFFFFFFF
+            index = data & 0xffff
+            if name == "object_pvs_clear" or data == 0xFFFFFFFF or index >= MAX_OBJECTS: self.event("object", 0, OBJECT_PVS_CLEAR)
+            else: self.event("object", index, OBJECT_PVS_SET)
         elif name == "switch_bsp":
             # hs.c:14974 scenario_switch_structure_bsp_evaluate -> scenario.c:1053 scenario_switch_structure_bsp(index): loads the structure BSP `index`, and does nothing for the
             # BSP that is loaded (:1060 `index != global_structure_bsp_index`). The runtime acks a CAMP_BSP of the loaded BSP at once (campaign.c CAMP_OP_EVENT). a50 only
@@ -2297,8 +2298,6 @@ class Compiler:
             optional = {
                         "sound_impulse_start", "sound_looping_start", "sound_looping_stop",
                         "objects_predict",
-                        "object_pvs_set_object",
-                        "object_pvs_clear",
                         "ai_conversation_advance", "cinematic_skip_stop", "print", "vehicle_load_magic",
                         # J1 (a50), console and loading hints with no gameplay effect: hs.c "cls" (terminal_clear_evaluate, clears console text), "inspect" (hs_evaluate_inspect,
                         # prints a value for debugging), "object_type_predict" (object_definition_predict_evaluate, loads the textures of an object about to come on screen)
@@ -2309,6 +2308,71 @@ class Compiler:
                 self.inline_static(name, datum)   # any other static script (spec D1): its body runs in the caller's thread
             else:
                 raise ValueError(f"{self.owner}: unsupported REQUIRED action {name} at {datum}")
+
+    def conversation_body(self, conversation_index, conversation, datum):
+        """ai_conversation's lines (ai_communication.c), inline at the call site or (F103b, datum None) as a polled conversation's own track."""
+        if conversation_index >= MAX_CONVERSATIONS: raise ValueError(f"{self.owner}: conversation {conversation_index} beyond the status table")
+        self.event("conversation",conversation_index,0)   # begin: the level says whether its participants exist (status 1 or 5)
+        start=len(self.pred);self.token("conv_status",conversation_index);self.token("const",value=5);self.token("!=")
+        unable=self.emit("branch",start,3)
+        # ai_communication.c:4155-4172: with `keep trying to play` and a trigger distance the conversation cannot begin while the nearest participant is farther from the player (it
+        # keeps trying: no line is spoken meanwhile). The level holds the conversation (CAMP_P_CONV_HOLD); the wait never hangs (CONVERSATION_BEGIN_TIMEOUT).
+        if int(conversation.get("flags", 0)) & CONVERSATION_KEEP_TRYING and float(conversation.get("trigger distance", 0.0)) > 0.0:
+            start=len(self.pred);self.token("conv_hold",conversation_index);self.token("not")
+            self.emit("wait",start,2,CONVERSATION_WAIT_PERIOD,value=CONVERSATION_BEGIN_TIMEOUT)
+        line_slot = self.conv_lines.get(conversation_index)
+        for line_number, line in enumerate(conversation["lines"]):
+            if line_slot is not None: self.set_constant(line_slot, float(line_number))
+            participant=int(line.get("participant", -1))
+            # ai_communication.c:5337-5375: a line flagged wait_until_speaker_nearby (bit 4) / wait_until_everyone_nearby (bit 5) waits while a participant is still running to the player
+            # (action_converse) and not in range; the level reports it through CAMP_P_CONV_HOLD, the wait has a hard timeout (CONVERSATION_LINE_TIMEOUT)
+            gate=2 if int(line.get("flags", 0)) & 32 else 1 if int(line.get("flags", 0)) & 16 else 0
+            if gate and float(conversation.get("run to player dist", 0.0)) > 0.0:
+                self.emit("event",EVENT["conversation"],conversation_index,2,float(gate+16*max(participant,0)))
+                start=len(self.pred);self.token("conv_hold",conversation_index+MAX_CONVERSATIONS);self.token("not")   # the line bits are the second half of the hold table
+                self.emit("wait",start,2,CONVERSATION_WAIT_PERIOD,value=CONVERSATION_LINE_TIMEOUT)
+            for sound, branch in self.line_variants(conversation, conversation_index, line, participant):
+                duration=self.script_sound_ticks(sound, f"{self.owner}: missing source duration for conversation sound {sound}")
+                # the speaker (ai_communication.c ~5360-5445, unit_dialogue.c:1032): the line comes from the head of a unit of its participant's encounter, class scripted_dialog_other
+                # (3 .. 20 wu); aux 0x10000 | conversation << 8 | participant tells the level (a line with no participant stays unspatialized)
+                speaker=(0x10000 | conversation_index << 8 | participant) if 0 <= participant < 256 and conversation_index < 256 else 0
+                self.event("dialogue",sound,speaker,1.0)
+                # OpenCE advances after the sound finishes, then counts the
+                # line delay. The port has no actor speech state, so use the
+                # snd! longest-permutation script timer already tracked by
+                # campaign_ack for this tag.
+                start=len(self.pred)
+                self.token("sound_time",sound,duration)
+                self.token("not")
+                self.emit("wait",start,2,value=-1)
+                if branch is not None:
+                    self.code[branch][3]=len(self.code)   # the other variants skip this one
+            delay=line["line delay time"]
+            if delay>0:
+                start=len(self.pred);self.token("const",value=delay*30)
+                self.emit("delay",start,1)
+        self.code[unable][3]=len(self.code)
+        if line_slot is not None: self.set_constant(line_slot, 999.0)
+        self.event("conversation",conversation_index,1)
+        if datum is not None: self.note(datum,"Conversation lines pick the participant's variant (line_variants) and use source sound timers and post-line delay; it is unable to begin without its required participants; actor speech interrupts and the run to the player are omitted")
+
+    def polled_conversations(self):
+        """F103b: the conversations some statement reads with ai_conversation_line (their lines run in their own track, non-blocking)."""
+        if self._polled is None:
+            self._polled = set()
+            for node in self.nodes.values():   # the function name node; its next is the conversation argument
+                if node.get("text") == "ai_conversation_line" and node.get("next") in self.nodes: self._polled.add(self.nodes[node["next"]]["data"] & 0xffff)
+        return self._polled
+
+    def conv_line_slot(self, k):
+        if k not in self.conv_lines:
+            if len(self.conv_lines) >= 4 or self.global_count > CONV_LINE_TEMP: raise ValueError(f"{self.owner}: no scratch global left for the line of conversation {k}")
+            self.conv_lines[k] = CONV_LINE_TEMP + len(self.conv_lines)
+        return self.conv_lines[k]
+
+    def conversation_track(self, k):
+        """F103b: the body of a polled conversation, compiled as the ai_conversation statement always was, in its own dormant track."""
+        self.conversation_body(k, self.inv["ai conversations"][k], None)
 
     def track(self, name, gate, body, loop=None):
         self.owner = name
@@ -2347,7 +2411,10 @@ class Compiler:
         while done < len(self.dormant_names):   # woken scripts may wake more
             name = self.dormant_names[done]
             done += 1
-            self.track(name, TRACK_DORMANT, lambda name=name: self.statement(self.roots[name]["root"]), loop=False)
+            if name.startswith("conversation:"):   # F103b: a polled conversation's own track (conversation_track)
+                self.track(name, TRACK_DORMANT, lambda name=name: self.conversation_track(int(name.split(":")[1])), loop=False)
+            else:
+                self.track(name, TRACK_DORMANT, lambda name=name: self.statement(self.roots[name]["root"]), loop=False)
         index = {track[3]: i for i, track in enumerate(self.tracks)}
         for at, script in self.wake_patches:
             self.code[at][2] = index[script]

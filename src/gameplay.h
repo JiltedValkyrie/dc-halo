@@ -396,7 +396,8 @@ typedef struct {
      * trace_sight: an AI line of sight (ai.c:2286 ai_test_line_of_sight with test_line_of_fire FALSE: two-sided surfaces ignored, :2335; structure,
      *   scenery and machines block, collisions.h:60). Returns the clear fraction like trace. NULL: trace with radius 0.
      * coarse_vis: the PVS gate before any sight ray (ai.c:2314 scenario_test_pvs of the two bodies' clusters). Bodies: -1 the player, else an actor
-     *   slot. 0: the PVS says `a` cannot see `b` (no ray is cast, and an actor the player's PVS does not hold may go dormant, phase 7); 1: possible
+     *   slot; -2 (dormancy only) is the players' combined PVS: the player's cluster OR the script-activated object's (OpenCE players.c:1789-1839), -1 stays the player for sight.
+     *   0: the PVS says `a` cannot see `b` (no ray is cast, and an actor the player's PVS does not hold may go dormant, phase 7); 1: possible
      *   or unknown. NULL: always possible, never dormant. */
     float (*trace_sight)(void *user, const float from[3], const float to[3]);
     int (*coarse_vis)(void *user, int a, int b);

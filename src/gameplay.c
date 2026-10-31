@@ -4006,7 +4006,7 @@ static void tick_dormancy(gameplay_t *g, gameplay_actor_t *a, int slot, const ga
     if (freeze_ai && !(a->ai_flags & GP_AI_FORCE_ACTIVE)) { a->dormant = 1; a->state = GP_IDLE; return; }   /* a script's force active actor keeps running */
     if (!world || !world->coarse_vis) { a->dormant_desire = 0; gameplay_actor_wake(a); return; }   /* no PVS gate: never dormant */
     if (g->tick % GP_DORMANT_REFRESH == 0)
-        a->dormant_desire = !world->coarse_vis(world->user, -1, slot) ||
+        a->dormant_desire = !world->coarse_vis(world->user, -2, slot) ||
                             (awake_range > 0.0f && enemy_of_player(g, a->faction) && a->target == -2 && !a->goal_valid && !(a->ai_flags & GP_AI_SEATED) &&
                              distance2(a->pos, g->player_pos) > awake_range * awake_range);
     if (!a->dormant_desire || (a->ai_flags & (GP_AI_FORCE_ACTIVE | GP_AI_BRAINDEAD))) { gameplay_actor_wake(a); return; }   /* braindead: actors.c:3456 */

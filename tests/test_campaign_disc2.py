@@ -339,6 +339,15 @@ class RealD20Tests(_MapCase, unittest.TestCase):
 
 @needs("c10")
 class RealC10Tests(_MapCase, unittest.TestCase):
+    def test_flicker_bridge_sets_a_random_position(self):
+        """F106: (device_set_position bridge_c (real_random_range 0.5 1.0)) is RANDOM_DEVICE_STEPS equally likely door events over the range, never left at 0."""
+        comp = self.report["compiler"]
+        track = next(t for t in comp.tracks if t[3] == "flicker_bridge")
+        code = comp.code[track[0]:track[0] + track[1]] if len(track) > 1 and isinstance(track[1], int) and track[1] < 400 else comp.code
+        values = sorted({i[4] for i in code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["door"] and i[4] > 0.0})
+        steps = cc.RANDOM_DEVICE_STEPS
+        self.assertEqual([0.5 + (k + 0.5) * 0.5 / steps for k in range(steps)], values)
+
     TITLES = [(8, 0, 120), (9, 0, 120), (10, 0, 120)]
     DIFFICULTY_PREDS = 7
     NAME, MAP_INDEX = "c10", 5
@@ -349,7 +358,7 @@ class RealC10Tests(_MapCase, unittest.TestCase):
     STARTS = (0, 1, 2, 3, 4, 5)
     UNITS = {'characters\\flood_infection\\flood_infection': 63, 'characters\\flood_infection\\flood_infection nopop': 802, 'characters\\floodcombat elite\\floodcombat elite': 217, 'characters\\floodcombat_human\\floodcombat_human': 35, 'characters\\grunt\\grunt': 59, 'characters\\jackal\\jackal': 44, 'characters\\jackal\\jackal major': 1, 'characters\\marine\\marine': 22, 'characters\\marine_suicidal\\marine_suicidal': 1, 'characters\\monitor\\monitor': 2, 'characters\\sentinel\\sentinel': 4}
     # x50 (Jenkins' helmet camera) and cutscene_extraction are baked scenes: their camera, animation, recording and attach ops are no longer skipped in the level
-    EXPECTED_SKIPS = {"cinematic_set_title": 2, "device_set_position": 1, "set": 2}   # 2026-10-30: the opening ride (insertion_pelican, seats, recordings 1 and 0), garbage_collect_now, unit_impervious, ai_disregard (players), the suicidal marine (NAMED_BIPEDS, ai_attach, current vitality) compile; left: the two chapter titles of test-flag scripts (play_flash / ffw_flash: $test_* never true), flicker_bridge's real_random_range position, two sets of an engine global, ai_allegiance
+    EXPECTED_SKIPS = {"cinematic_set_title": 2, "set": 2}   # 2026-10-31 F106: flicker_bridge's real_random_range position compiles (RANDOM_DEVICE_STEPS); 2026-10-30: the opening ride (insertion_pelican, seats, recordings 1 and 0), garbage_collect_now, unit_impervious, ai_disregard (players), the suicidal marine (NAMED_BIPEDS, ai_attach, current vitality) compile; left: the two chapter titles of test-flag scripts (play_flash / ffw_flash: $test_* never true), flicker_bridge's real_random_range position, two sets of an engine global, ai_allegiance
     # unit_get_health is gone (was 1): the call is a real CAMP_P_OBJ_HEALTH / CAMP_P_PLAYER_HEALTH predicate now (2026-10-29).
 
     def test_the_placed_dead_bipeds_are_bodies(self):

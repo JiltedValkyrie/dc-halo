@@ -22855,10 +22855,30 @@ static int body_cluster(int body) {
     }
     return vis_cluster[k];
 }
+/* F103a: the activating object's cluster (objects.c:582-626 objects_get_activating_cluster_index: the object's own cluster each time, so it follows a flying Pelican), -1 none or
+ * unknown; looked up again only once the object moved 0.25 wu or the PVS changed (the body_cluster pattern). */
+static int16_t pvs_act_cluster=-1;
+static float pvs_act_at[3];
+static uint32_t pvs_act_name,pvs_act_epoch;
+static int activating_cluster(void) {
+    const uint32_t name=campaign_valid ? campaign.state.pvs_object : 0u;
+    float at[3];
+    if(!name || !nav_object_position(name-1u,at)) return -1;
+    float dx=at[0]-pvs_act_at[0],dy=at[1]-pvs_act_at[1],dz=at[2]-pvs_act_at[2];
+    if(pvs_act_name!=name || pvs_act_epoch!=vis_epoch || dx*dx+dy*dy+dz*dz>0.25f*0.25f) {
+        pvs_act_cluster=(int16_t)cluster_at(at);memcpy(pvs_act_at,at,12);pvs_act_name=name;pvs_act_epoch=vis_epoch;
+    }
+    return pvs_act_cluster;
+}
 static int world_coarse_vis(void *user,int a,int b) {
     (void)user;
-    if(!pvs || a<-1 || b<-1 || a>=GP_MAX_ACTORS || b>=GP_MAX_ACTORS) return 1;
+    if(!pvs || a<-2 || b<-1 || a>=GP_MAX_ACTORS || b>=GP_MAX_ACTORS) return 1;
     if(vis_cluster_pvs!=pvs) { vis_cluster_pvs=pvs;vis_epoch++; }
+    if(a==-2) {   /* F103a: the players' combined PVS (players.c:1789-1839): the player's row OR the activating object's row; dormancy only, never a sight ray (a == -1) */
+        if(world_coarse_vis(user,-1,b)) return 1;
+        const int act=activating_cluster(),cb=body_cluster(b);
+        return act>=0 && cb>=0 && (uint32_t)act<pvs_count && (uint32_t)cb<pvs_count && (pvs[(uint32_t)act*pvs_words+((uint32_t)cb>>5)]>>((uint32_t)cb&31u)&1u);
+    }
     int ca=body_cluster(a),cb=body_cluster(b);
     if(ca<0 || cb<0 || (uint32_t)ca>=pvs_count || (uint32_t)cb>=pvs_count) return 1;
     return (int)(pvs[(uint32_t)ca*pvs_words+((uint32_t)cb>>5)]>>((uint32_t)cb&31u)&1u);
