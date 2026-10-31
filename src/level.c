@@ -11237,14 +11237,22 @@ static void env_light_update(const model_t *m, const placement_t *pl, const objl
 #define LIGHT_JUMP 2.0f
 /* OpenCE `artificially bright` (object flags bit 2, object_definitions.h _object_artificially_bright_bit; object_lights.c:2594-2596 sets
  * _distant_lighting_brighten_bit from it, :2376-2381 brighten_real_rgb_color :1676-1698: ambient +0.2, light 0 +0.3, light 1 +0.2, reflection tint +0.5). Every weapon tag
- * carries it (census of the ten maps, FEATURE_GAPS F60); bipeds, vehicles and scenery do not (a10 chair pod and c10 blood_pool do, equipment powerups and grenades do: NOT
- * applied here, her word first). The flag is read from weapons.bin (no model blob flag, no rebake): the weapon palette's weapon items and the model tag of each WPN_* kind
- * (what an actor holds and the viewmodel draws). 0 until a weapons.bin loads. */
+ * carries it (census of the ten maps, FEATURE_GAPS F60), and so do the equipment pickups (health pack, over shield, active camouflage, frag and plasma grenades), c10's blood_pool
+ * and a10's chair pod (her word 2026-10-30); bipeds, vehicles and other scenery do not. The weapons are read from weapons.bin (no model blob flag, no rebake): the weapon palette's
+ * weapon items and the model tag of each WPN_* kind (what an actor holds and the viewmodel draws); the others by the model's tag name. 0 until a weapons.bin loads. */
 static unsigned model_light_flags(const model_t *m) {
     const wpn_item_t *it = weapon_item(m->tag);
     if (it && it->kind == WPN_ITEM_WEAPON) return OBJLIGHT_BRIGHTEN;
     for (unsigned k = 0; k < WPN_TYPES; k++)
         if (weapon_def(k)->model_tag == m->tag && m->tag != WPN_NONE) return OBJLIGHT_BRIGHTEN;
+    static const char *const bright_models[] = {   /* the other object tags with flag bit 2 (her word 2026-10-30, census of the ten maps): the equipment pickups, by the model they draw */
+        "powerups\\healthpack\\healthpack", "powerups\\active camoflage\\active camoflage", "powerups\\over shield\\over shield",
+        "weapons\\frag grenade\\frag grenade", "weapons\\plasma grenade\\plasma grenade", "scenery\\blood_pool\\blood_pool" };   /* c10's blood pool */
+    const char *name = asset_tag_name(m->tag);
+    if (!name) return 0;
+    for (unsigned k = 0; k < sizeof(bright_models) / sizeof(bright_models[0]); k++)
+        if (!strcmp(name, bright_models[k])) return OBJLIGHT_BRIGHTEN;
+    if (!strcmp(name, "levels\\a10\\devices\\chairs\\chair pod\\chair pod")) return OBJLIGHT_BRIGHTEN;   /* A10 CHAIR POD: the frozen a10 map's one carrier, a separate line (revert = delete it) */
     return 0;
 }
 static const objlight_lighting_t *placement_lighting(uint32_t index, const model_t *m, const placement_t *pl) {
