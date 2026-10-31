@@ -97,7 +97,7 @@ class Wiring(unittest.TestCase):
         ai = (ROOT / "src/ai.c").read_text(encoding="utf-8")
         self.assertIn("case AI_OP_IMPERVIOUS:", ai)
         self.assertIn("case AI_OP_PREFER_TARGET:", ai)   # ai_prefer_target (c40)
-        self.assertIn("in->value>=36.0f", (ROOT / "src/campaign.c").read_text(encoding="utf-8"))
+        self.assertIn("in->value>=37.0f", (ROOT / "src/campaign.c").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
