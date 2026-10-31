@@ -52,5 +52,27 @@ class ChiefTier(unittest.TestCase):
         self.assertIn("chief_tier: ok", run.stdout)
 
 
+class InLevelCinematic(unittest.TestCase):
+    """FEATURE_GAPS F83 (her directive 2026-10-31): x30's in-level cinematic (cinematic_on without cinema_mode) draws the Chief as gameplay does; only the baked cutscenes (cinema_mode) keep the full Chief."""
+
+    def test_the_tier_pick_is_the_baked_cutscenes_only(self):
+        level = read("src/level.c")
+        self.assertIn("cinema_mode && m->chief   /* F83:", level)
+        self.assertIn("(cinema_mode || cinematic_on) && m->character && !m->chief ? cine_tier : m->character ? play_tier : hero_tier;", level)   # the Chief of an in-level cinematic: play_tier, the player's own
+
+    def test_the_env_level_is_the_plain_visor_outside_a_baked_cutscene(self):
+        level = read("src/level.c")
+        self.assertIn("if (m->chief && !cinema_mode && !draw_env_vehicle) draw_env_level = ENV_LEVEL_VISOR;", level)
+        i = level.index("draw_env_level = draw_env_vehicle ? ENV_LEVEL_FULL : env_level_for(env_level, cinema_mode, pl->seated);")
+        self.assertLess(i, level.index("if (m->chief && !cinema_mode && !draw_env_vehicle) draw_env_level = ENV_LEVEL_VISOR;"))   # a vehicle keeps its own level
+
+    def test_the_mask_pass_and_reflection_x_stay_the_baked_cutscenes(self):
+        level = read("src/level.c")
+        gate = level[level.index("static int cine_armour_mask_on("):]
+        gate = gate[:gate.index("\n}\n")]
+        self.assertIn("(cinema_mode || (gallery_on && gallery_baked_entry))", gate)   # no cinematic_on: the in-level scene draws no mask pass
+        self.assertNotIn("cinematic_on", gate)
+
+
 if __name__ == "__main__":
     unittest.main()

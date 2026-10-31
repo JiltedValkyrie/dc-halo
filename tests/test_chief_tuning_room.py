@@ -31,7 +31,7 @@ class Defaults(unittest.TestCase):
         self.assertIn('{ "REFLECTION X", 1.35f,', UI)
         scale = LEVEL[LEVEL.index("static float chief_refl_scale("):]
         scale = scale[:scale.index("\n")]
-        self.assertIn("m->chief && (tuners_live() || cinema_mode || cinematic_on) ? chief_knob(GH_CH_REFL) : 1.0f", scale)
+        self.assertIn("m->chief && (tuners_live() || cinema_mode) ? chief_knob(GH_CH_REFL) : 1.0f", scale)   # F83: not in the in-level cinematics
 
     def test_the_knob_reads_defaults_unless_tuners_live(self):
         self.assertIn("static float chief_knob(int i) { return tuners_live() ? gallery_halo[i] : gallery_halo_sliders[i].def; }", LEVEL)
