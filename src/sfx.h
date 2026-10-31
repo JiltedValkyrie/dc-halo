@@ -65,6 +65,8 @@ int sfx_block_in_area(uint32_t index);                     /* 1 when the area ch
  * RAM and pinned until the next sfx_enter_area. Fails whole (nothing loaded, -1) when the block exceeds sfx_budget_bytes() after
  * evicting unpinned clips. Returns the number of resident playable clips of the block. Never call during gameplay. */
 int sfx_preload_block(uint32_t first, uint32_t count);
+/* P0 (b12: shield hits, melee hits, device and HUD sounds failed lazily, AICA 1769047 of 1769472 B): while non zero, sfx_preload_block fills the budget only up to budget - bytes. Gameplay ambience sets AICA_LAZY_HEADROOM around ambient_init. */
+void sfx_set_preload_headroom(uint32_t bytes);
 
 /* Looping voices. The entry must be resident and carry SFX_ENTRY_LOOP (mono, at most 65534 samples). A loop takes an AICA
  * channel with snd_sfx_chn_alloc: it is outside the one-shot round robin and survives snd_sfx_stop_all, so every loop must be

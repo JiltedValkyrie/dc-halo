@@ -65,13 +65,15 @@ class Bake:
         fields, keys = ca.clip_fields(pak[at][1]), ca.clip_keys(pak[at][1])
         labels = {(seat["label"] or "").lower() for e in scn["vehicle palette"] for seat in e["name"].tag.node["seats"] if seat["label"]} - {"stand", "crouch"}
         melee = name in ca.MELEE_MAPS
+        BS = chr(92)
+        ca.CRYO_MAP = any(t.path.lower().endswith("devices" + BS + "cryotube" + BS + "cryotube") for t in m.tags)   # as convert_anims.main: F117, only a map with a cryotube machine keeps the CT-driver clips
         keep = ca.body_keep(node, anims, fields, keys, index, melee, labels)
         safe = ca.body_keep(node, anims, fields, keys, index, melee, labels, locomotion=True)
         mouth = {ca.mouth_source_clip(node)}
         full, _, _ = ca.bake_graph(pak[at][1], tag_flag_clips=mouth)
         lean, _, _ = ca.bake_graph(pak[at][1], tag_flag_clips=mouth, keep=keep)
         out = cls.cache[name] = dict(ca=ca, m=m, scn=scn, by_index=by_index, pak=pak, at=at, node=node, anims=anims, index=index, fields=fields, keys=keys,
-                                     labels=labels, melee=melee, keep=keep, safe=safe, full=full, lean=lean, full_rows=clip_table(full), lean_rows=clip_table(lean),
+                                     labels=labels, cryo=ca.CRYO_MAP, melee=melee, keep=keep, safe=safe, full=full, lean=lean, full_rows=clip_table(full), lean_rows=clip_table(lean),
                                      lean_index=ca.usable_index(anims, keep), mouth=mouth)
         return out
 
@@ -186,8 +188,10 @@ class BodyGraphTrim(unittest.TestCase):
             lean_names = {r[0] for r in b["lean_rows"]}
             full_names = [r[0] for r in b["full_rows"]]
             for wanted in ("CT-driver exit", "CT-driver unarmed idle"):
-                if wanted in full_names:
+                if wanted in full_names and b["cryo"]:   # F117: only a map with a cryotube machine (a10)
                     self.assertIn(wanted, lean_names, f"{name}: the cryo tube's Chief (level.c anim_find)")
+                elif wanted in full_names:
+                    self.assertNotIn(wanted, lean_names, f"{name}: no cryotube machine, the clips are dropped")
             _, rows = ca.bake_stances(b["node"], b["index"], airborne=b["melee"])
             for label, clips in rows.items():
                 if clips[0] >= 0:
@@ -286,7 +290,7 @@ class EveryTrimmedMapKeepsWhatTheChiefRides(unittest.TestCase):
             b = Bake.of(name)
             lean = {r[0] for r in b["lean_rows"]}
             have = self.seats(b)
-            if "ct-driver" not in have:
+            if "ct-driver" not in have or not b["cryo"]:   # F117: the clips are kept only where a cryotube machine exists
                 continue
             clips = seat_clip_names(have["ct-driver"], b["anims"])
             self.assertLessEqual(clips - lean, set(), f"{name}: the cryo tube's Chief")

@@ -16,5 +16,19 @@ class VramRetry(unittest.TestCase):
         self.assertLess(body.index(loop), body.index("prof_upload_fails++;"))   # before the failure is counted
 
 
+class XfarShrinks(unittest.TestCase):
+    """her rule (2026-11-01): XFAR cross-quads are never the thing that loses; the world maps shrink until the quad and its reserve fit"""
+
+    def test_the_cross_quad_makes_room_before_it_is_skipped(self):
+        at = LEVEL.index("static void xfar_load_cross_quads(void) {")
+        body = LEVEL[at:LEVEL.index("\n}\n", at)]
+        loop = "for (int guard = 0; guard < 32 && h16[0] == 1 && pvr_mem_available() < bytes + XFAR_VRAM_RESERVE && fit_shrink_one(); guard++) {}"
+        self.assertIn(loop, body)
+        self.assertLess(body.index(loop), body.index("VRAM under XFAR_VRAM_RESERVE"))
+        self.assertIn("!(c->mem = xfar_vram_alloc(bytes))", body)
+        helper = LEVEL[LEVEL.index("static pvr_ptr_t xfar_vram_alloc(size_t bytes) {"):]
+        self.assertIn("fit_shrink_one(); guard++) p = pvr_mem_malloc(bytes);", helper[:300])
+
+
 if __name__ == "__main__":
     unittest.main()
