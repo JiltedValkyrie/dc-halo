@@ -51,6 +51,7 @@ KEEP_ORIGINAL = {"characters\\cyborg\\fp\\bitmaps\\cyborg hands"}
 # Source-resolution picks for constantly visible or frequently seen surfaces. Keep the list exact:
 # the 128 px default and the Performance actor / landscape cap stay in force for every other bitmap.
 HIRES_TEXTURE_LIMIT = 256
+WORLD_TEXTURE_LIMIT = 256   # `levels\` default-category bitmaps; the Performance preset's landscape cap (texcap.h TEXCAP_SIDE 128) and the load's FIT shrink (level.c fit_shrink_one) still apply at run time
 HIRES_BITMAPS = {
     "characters\\cyborg\\bitmaps\\cyborg",
     # Keyes and Johnson were 256 px here (2026-10-23) and are back at 128 px for now (her order 2026-10-24).
@@ -1377,6 +1378,8 @@ def choose(bm, bd, path):
         return "default", HIRES512_SIDE
     if path in HIRES_BITMAPS:
         return "default", HIRES_TEXTURE_LIMIT
+    if path.startswith("levels\\"):   # a WORLD base map (BSP materials, the level's own device / scenery maps): 256 px, the Xbox's own pixels at 4x today's texels (docs/plans/WORLD_LOOK.md item 1, her go 2026-10-31); detail, env, ui, sky, sprite, lightmap are decided above
+        return "default", WORLD_TEXTURE_LIMIT
     return "default", LIMIT["default"]
 
 
