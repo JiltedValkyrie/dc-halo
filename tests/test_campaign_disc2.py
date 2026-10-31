@@ -413,6 +413,18 @@ class RealC20Tests(_MapCase, unittest.TestCase):
     UNITS = {'characters\\flood_infection\\flood_infection': 396, 'characters\\floodcarrier\\floodcarrier': 178, 'characters\\floodcombat elite\\floodcombat elite': 127, 'characters\\floodcombat_human\\floodcombat_human': 114, 'characters\\monitor\\monitor': 4, 'characters\\sentinel\\sentinel': 35}
     EXPECTED_SKIPS = {}   # 2026-10-30: object_cannot_take_damage (players) is CAMP_PLAYER_NO_DAMAGE; the opening and the ending are baked scenes: their cinematic ops are the movies'
 
+    def test_fall_killerz_tests_the_real_player_not_constant_true(self):
+        """F110: (volume_test_object v (list_get (players) n)): n 0 is the player's volume test, n >= 1 names no object (FALSE). It compiled as constant TRUE: damage_object on the player every tick."""
+        comp = self.report["compiler"]
+        names = [t[3] for t in comp.tracks]
+        start, length = comp.tracks[names.index("fall_killerz")][:2]
+        tests = [comp.pred[i[1]:i[1] + i[2]] for i in comp.code[start:start + length] if i[0] in (cc.OPS["branch"], cc.OPS["wait"])]
+        volume = [t for t in tests if len(t) == 1 and t[0][0] == cc.PRED["volume"]]
+        false = [t for t in tests if len(t) == 1 and t[0][0] == cc.PRED["const"] and t[0][2] == 0.0]
+        self.assertEqual(5, len(volume))
+        self.assertEqual(5, len(false))
+        self.assertFalse([t for t in tests if len(t) == 1 and t[0][0] == cc.PRED["const"] and t[0][2] == 1.0])
+
     def test_easy_start_is_a_profile_the_equipment_event_names(self):
         """MAP_STARTS P2b. diff_control: (if (= easy (game_difficulty_get_real)) ... (player_add_equipment (player0) easy_start true)): OpenCE players.c:4593 deletes the unit's weapons and
         grenades (reset_equipment) and gives profile 2: shotgun 12/48, pistol 12/60, 4 frags. campaign/profiles.bin carries the three scenario profiles; the event names index 2, aux 1 = reset."""

@@ -1271,6 +1271,13 @@ class Compiler:
                 if target == "list_get":
                     index = int(self.constant(target_args[1]))
                     target, target_args, _ = self.parse(target_args[0])
+                if target in ("players", "player0", "player1"):
+                    # F110 (c20 fall_killerz, d40 enc5_*): (list_get (players) n) is the nth player, not an ai reference. One local player: n 0 is the real player test (the body centre,
+                    # F109), n >= 1 names no object: nothing is inside (FALSE: scenario.c:898), except volume_test_objects_all, whose result starts TRUE over a list with no entries
+                    # (hs_library_external.c:205; the NONE-to-empty-list step is medium confidence). It compiled as a constant TRUE for all before and hit the player every tick.
+                    if index >= 1: self.token("const", value=1 if name == "volume_test_objects_all" else 0)
+                    else: self.token("volume", self.nodes[args[0]]["data"] & 0xffff)
+                    return
                 if target != "ai_actors" and not self.npc_real:
                     # an object list the runtime has no live positions for (c20, d40: named objects, not an ai reference): the old arrival approximation, noted
                     self.note(datum, "volume test over a non-ai object list approximated complete")
