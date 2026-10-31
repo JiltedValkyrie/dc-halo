@@ -20,6 +20,11 @@ Rules that apply to all four: no commits except by the Lead; no branch switching
 - The user reads tables, not documents. Each category folder under docs/ (feature, bug, campaign, multiplayer, outpost, firefight, graphics, audio, ui, build, reference) has ONE human-facing `INDEX.md`: one row per item = ID | Name | Short description (one line) | Status | Date. docs/ROADMAP.md is the one hub. All other detail is agent-only: it lives in docs/archive/<category>/, linked from its INDEX row, and is written for sessions, not for the user.
 - A new note is only written when a session needs it later; finished or superseded notes are archived (never deleted) in the same change that closes the item, and the INDEX row is updated. The Lead cleans up regularly: at every image build, sweep docs, archive what is finished, keep the count of live docs low. Fixed-path files (FEATURE_GAPS.md, BUILDS.md, GAME_GUIDE.md, CONTROLS.md, VERSIONING.md, PERF_PLAN.md, PERF_NOTES.md) stay where they are.
 
+## Reviews gate on RAM and VRAM (HARD RULE, the user, 2026-10-31)
+
+- Every code review (Scholar, Senior, Junior, any reviewer) states the RAM, VRAM and audio-chip cost of the change in numbers (KB, per map where it differs) and sends the change BACK if it adds resident memory without an offset, if any gameplay map ends a load with under 2 MB free RAM, any texture upload fails (UPFAIL above 0), or VRAM free falls under the reserve. A review with no memory line is not a PASS.
+- The check uses the newest serial log (rows: LOADRAM, HEAP after load, VRAM LEDGER, Texture upload failed, SFX block ... NOT loaded). Gameplay is the gate; cutscenes keep their budget.
+
 ## OpenCE is the holy bible
 
 - OpenCE is authoritative for Halo behavior. Source: the OpenCE checkout named by OPENCE_SOURCE in config\config.local. Use OpenCE, not halo-re, memory, guesses, or invented substitutes.
