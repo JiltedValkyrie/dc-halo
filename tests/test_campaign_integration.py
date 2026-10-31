@@ -217,6 +217,7 @@ static void rumble_scripted_values(float low,float high) { (void)low;(void)high;
 static void rumble_scripted_start(float maximum,float attack) { (void)maximum;(void)attack; }
 static void rumble_scripted_stop(float duration) { (void)duration; }
 float coll_eye_offset(float head) { return head+.12f; }
+float coll_eye_over_body_centre(float head) { (void)head; return .226f; }   /* F109: stands in for collision.c (standing value), campaign_step's body centre */
 int coll_trace(const float a[3],const float b[3],float radius,coll_trace_t *trace) {
     (void)a;(void)b;(void)radius;trace->fraction=1;return 0; /* no firing in these lifecycle tests */
 }

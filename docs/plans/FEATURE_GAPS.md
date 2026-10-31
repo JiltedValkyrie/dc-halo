@@ -142,7 +142,7 @@ New gaps found and closed this wave: movement from the OpenCE tags (run, jump, a
 | F106 | c10 flicker_bridge skipped its random position: bridge_c stayed at 0 | CODED 10-31 (8 equal steps of 0.5-1.0) | convert_campaign.py, tests/test_campaign_disc2.py | senior | rebake c10; boot: bridge flickers, crossable |
 | F107 | d40 dropship / trench Pelican flights | PARKED 10-31 | - | senior | - |
 | F108 | Breakable glass | PARKED 10-31 | - | junior | - |
-| F109 | Player volume test uses camera eye, OpenCE uses body centre; persistent rows use feet | OPEN 10-31 | level.c | senior | boot: thin triggers |
+| F109 | Player volume test used the camera eye; OpenCE tests the body centre | (a) CODED 11-01 (centre = pelvis, eye - 0.226 standing, crouched 0.10 UNVERIFIED, on foot; switch volumes too; persistent rows keep feet: the record has no height; can_see head not done) | level.c, collision.c/h, tests/collision_test.c, tests/test_npc_volume_real.py | senior | boot: thin triggers, crouch under a low volume |
 ### Needs for the next image (bakes, restages, rebuilds)
 - (vehicles) vehicles.bin rebaked 2026-10-30 for a30 a50 b30 b40 c10 c40 d20 d40 (F55); restage them.
 
