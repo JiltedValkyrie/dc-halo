@@ -25,6 +25,11 @@ Rules that apply to all four: no commits except by the Lead; no branch switching
 - Every code review (Scholar, Senior, Junior, any reviewer) states the RAM, VRAM and audio-chip cost of the change in numbers (KB, per map where it differs) and sends the change BACK if it adds resident memory without an offset, if any gameplay map ends a load with under 2 MB free RAM, any texture upload fails (UPFAIL above 0), or VRAM free falls under the reserve. A review with no memory line is not a PASS.
 - The check uses the newest serial log (rows: LOADRAM, HEAP after load, VRAM LEDGER, Texture upload failed, SFX block ... NOT loaded). Gameplay is the gate; cutscenes keep their budget.
 
+## F78 and F82 are FROZEN (HARD RULE, the user, 2026-10-31)
+
+- F78 (a10 command display layers, texanim multiplied_only) and F82 (a10 nav wall screens: self-illumination multiplies) are COMPLETE. Never touch, change, retune or remove them, in any form.
+- Shared code they use (self-illumination multiply in level.c, texanim.py, device texture rows) may only change when a test or byte-compare proves the a10 output is IDENTICAL before and after. A fix for another map (for example the a30 underground energy bridge panel) must live on its own path, never by editing the F78/F82 behaviour. Add the a10 golden check first.
+
 ## OpenCE is the holy bible
 
 - OpenCE is authoritative for Halo behavior. Source: the OpenCE checkout named by OPENCE_SOURCE in config\config.local. Use OpenCE, not halo-re, memory, guesses, or invented substitutes.
