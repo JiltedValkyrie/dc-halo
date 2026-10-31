@@ -53,6 +53,7 @@ typedef struct {
     const entry_t *entry;
     uint32_t position;
     uint64_t start, end;
+    int polled;                 /* this frame's snd_stream_poll answer (dialogue_poll) */
     int active, failed, volume, track_gain;
     uint8_t kind;               /* CH_VOICE: a plain sound the scripts or the voice queue started; CH_LOOP: a looping sound (or its tail); CH_FREE when idle */
     int prio;                   /* the sound class priority of what plays (sound_preempts_sound) */
@@ -88,6 +89,7 @@ _Static_assert(sizeof(loop_t) == 24, "DCDL loop layout");
  * :2139-2165, priorities from sound_classes.c) or is not played. Before 2026-10-22: a voice stream and two loop slots (x10 cut 3 lines and evicted 3
  * loops, x20 cut 5 lines, docs/AUDIO.md "Cutscene audio"). */
 #define STREAMS 4
+#define KEYON_GRACE_MS 250u   /* F93: a -1 poll this soon after the start is the stale AICA position, not a dead stream */
 static channel_t channels[STREAMS];
 static adiag_t diag;          /* real hardware diagnostics, shown on the VERBOSE rows (dialogue_diag_line) */
 static unsigned underrun_lines;
@@ -801,6 +803,7 @@ static int poll_stream(channel_t *c) {
 /* The VERBOSE rows of the streams, row 0 and 1 (level.c verbose_build). */
 size_t dialogue_diag_line(int row, char *out, size_t size) { return adiag_format(&diag, initialized ? live_streams() : 0, row, out, size); }
 
+static unsigned keyon_retry_lines;   /* F93 rows, capped */
 static uint64_t fade_clock;   /* the poll before this one (the music fades move by the time between polls) */
 void dialogue_poll(void) {
     if (!initialized) return;
@@ -848,7 +851,14 @@ void dialogue_poll(void) {
                     music_tag[k] = NO_TAG;
                 }
             }
-        } else if (poll_stream(c) < 0 || c->failed) {
+        } else if (!c->failed && (c->polled = poll_stream(c)) < 0 && now - c->start < KEYON_GRACE_MS) {
+            /* F93: the AICA's position register still holds the channel's last stream until the ARM keys the new one on (snd_stream_queue_go is a command, not a
+             * write): KOS snd_stream_poll reads it as past the ring and answers -1 in the first poll. Not a stop OpenCE makes (game_sound.c: an impulse ends only by
+             * sound_impulse_stop, a restart of the tag or channel priority): poll again next frame. */
+            if (keyon_retry_lines++ < 24)
+                printf("Dialogue: %s stream tag %lu poll -1 at %lu ms after key-on: retried\n", c->kind == CH_LOOP ? "music" : "voice",
+                       (unsigned long)(c->entry ? c->entry->tag : 0), (unsigned long)(now - c->start));
+        } else if (c->failed || c->polled < 0) {
             /* Diagnosis only (x10 cutscene music dropout): why a stream died, and how far into its clip. */
             printf("Dialogue: %s stream stopped early (failed %d) tag %lu at %lu of %lu ms\n", c->kind == CH_LOOP ? "music" : "voice", c->failed,
                    (unsigned long)(c->entry ? c->entry->tag : 0), (unsigned long)(now - c->start), (unsigned long)(c->end - c->start));

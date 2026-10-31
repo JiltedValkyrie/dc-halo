@@ -89,13 +89,13 @@ class ModuleTests(unittest.TestCase):
         names = list(cc.PRED)
         self.assertEqual(["nonswarm", "/", "hud_timer", "obj_health", "player_health", "device_power", "allegiance_broken"], names[names.index("nonswarm"):][:7])   # appended values are never reused: later ones follow   # hud_timer: CAMP_P_HUD_TIMER (d40); obj_health / player_health: CAMP_P_OBJ_HEALTH / CAMP_P_PLAYER_HEALTH (unit_get_health, 2026-10-29), after hud_timer so no older value moves
         self.assertEqual(27, cc.AI_OPS["ai_spawn_actor"])
-        self.assertEqual(35, max(cc.AI_OPS.values()))   # 35: AI_OP_BERSERK (ai_berserk), 34: AI_OP_NO_MELEE (object_set_melee_attack_inhibited of one unit), 33: AI_OP_PREFER_TARGET (ai_prefer_target, 2026-10-30) after 32, AI_OP_IMPERVIOUS (unit_impervious) after 31, AI_OP_TELEPORT_START (ai_teleport_to_starting_location*, 2026-10-30) after 30, AI_OP_LINK_ACTIVATION (ai_link_activation, 2026-10-30) after 29, AI_OP_FOLLOW_DISTANCE (ai_follow_distance) after 28, AI_OP_TELEPORT (free actors)
+        self.assertEqual(36, max(cc.AI_OPS.values()))   # 36: AI_OP_FOLLOW_AI (ai_follow_target_ai, F105), 35: AI_OP_BERSERK (ai_berserk), 34: AI_OP_NO_MELEE (object_set_melee_attack_inhibited of one unit), 33: AI_OP_PREFER_TARGET (ai_prefer_target, 2026-10-30) after 32, AI_OP_IMPERVIOUS (unit_impervious) after 31, AI_OP_TELEPORT_START (ai_teleport_to_starting_location*, 2026-10-30) after 30, AI_OP_LINK_ACTIVATION (ai_link_activation, 2026-10-30) after 29, AI_OP_FOLLOW_DISTANCE (ai_follow_distance) after 28, AI_OP_TELEPORT (free actors)
         h = (ROOT / "src/campaign.h").read_text(encoding="utf-8")
         self.assertIn("#define CAMP_AI_OP_SPAWN_ACTOR 27", h)
         self.assertIn("#define CAMP_P_DIV (CAMP_P_NONSWARM + 1)", h)
         ai_h = (ROOT / "src/ai.h").read_text(encoding="utf-8")
         ops = re.search(r"enum \{ (AI_OP_MAGIC_SEE.*?)AI_OP_COUNT \}", ai_h, re.S).group(1)
-        self.assertEqual(35, len(re.findall(r"\bAI_OP_[A-Z_]+", ops)) - 1)   # AI_OP_SPAWN_ACTOR 27, AI_OP_TELEPORT 28, AI_OP_FOLLOW_DISTANCE 29, AI_OP_LINK_ACTIVATION 30, AI_OP_TELEPORT_START 31, AI_OP_IMPERVIOUS 32, AI_OP_PREFER_TARGET 33, AI_OP_NO_MELEE 34 (the last values)
+        self.assertEqual(36, len(re.findall(r"\bAI_OP_[A-Z_]+", ops)) - 1)   # AI_OP_SPAWN_ACTOR 27, AI_OP_TELEPORT 28, AI_OP_FOLLOW_DISTANCE 29, AI_OP_LINK_ACTIVATION 30, AI_OP_TELEPORT_START 31, AI_OP_IMPERVIOUS 32, AI_OP_PREFER_TARGET 33, AI_OP_NO_MELEE 34 (the last values)
 
 
 class _MapCase:

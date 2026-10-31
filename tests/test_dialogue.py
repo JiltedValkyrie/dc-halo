@@ -31,6 +31,15 @@ def fixture():
 
 
 class DialogueTests(unittest.TestCase):
+    def test_a_minus_one_poll_right_after_key_on_is_retried_not_a_stop(self):
+        """F93 (b11: voices 1808 / 1816 / 1837 'stopped early at 0-1 ms'): the AICA position is stale until the ARM keys the stream on; one poll a frame, a -1 inside the grace retries, after it the stream stops as before."""
+        src = (ROOT / "src" / "dialogue.c").read_text(encoding="utf-8")
+        self.assertIn("#define KEYON_GRACE_MS 250u", src)
+        grace = src.index("(c->polled = poll_stream(c)) < 0 && now - c->start < KEYON_GRACE_MS")
+        stop = src.index("} else if (c->failed || c->polled < 0) {")
+        self.assertLess(grace, stop)
+        self.assertEqual(src[src.index("void dialogue_poll(void)"):].count("poll_stream(c)"), 1)   # one poll a frame
+
     def test_index_carries_source_skip_fraction(self):
         data = fixture()
         data["entries"][0]["skip"] = 0.5

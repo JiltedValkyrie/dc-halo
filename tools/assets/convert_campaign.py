@@ -157,8 +157,8 @@ AI_OPS = {"ai_magically_see_encounter": 0, "ai_magically_see_players": 1, "ai_tr
           "ai_follow_distance": 29,
           "ai_link_activation": 30,  # 30: AI_OP_LINK_ACTIVATION (ai_script.c:3732): extra = the linked encounter's reference
           "ai_teleport_to_starting_location": 31, "ai_teleport_to_starting_location_if_unsupported": 31,
-          "unit_impervious": 32, "ai_prefer_target": 33, "object_set_melee_attack_inhibited": 34, "ai_berserk": 35}  # 32: AI_OP_IMPERVIOUS (unit_scripting_commands.c:225) on (ai_actors ref)  # 31: AI_OP_TELEPORT_START (ai_script.c:4102): extra 1 = only a unit with no floor under it  # 29: AI_OP_FOLLOW_DISTANCE (ai_script.c:1508): extra = the float bits of the distance in wu (encounter->follow_target_distance)
-AI_REF_ARG2 = {"ai_magically_see_encounter", "ai_try_to_fight", "ai_migrate", "ai_migrate_and_speak", "ai_link_activation"}
+          "unit_impervious": 32, "ai_prefer_target": 33, "object_set_melee_attack_inhibited": 34, "ai_berserk": 35, "ai_follow_target_ai": 36}  # 36: AI_OP_FOLLOW_AI (ai_script.c:1556): extra = the target ai reference (CAMPAIGN_NONE disables)  # 32: AI_OP_IMPERVIOUS (unit_scripting_commands.c:225) on (ai_actors ref)  # 31: AI_OP_TELEPORT_START (ai_script.c:4102): extra 1 = only a unit with no floor under it  # 29: AI_OP_FOLLOW_DISTANCE (ai_script.c:1508): extra = the float bits of the distance in wu (encounter->follow_target_distance)
+AI_REF_ARG2 = {"ai_magically_see_encounter", "ai_try_to_fight", "ai_migrate", "ai_migrate_and_speak", "ai_link_activation", "ai_follow_target_ai"}
 AI_FLAG_ARG2 = {"ai_berserk", "ai_braindead", "ai_playfight", "ai_force_active", "ai_maneuver_enable", "ai_automatic_migration_target", "ai_allow_dormant", "ai_set_blind", "ai_set_deaf"}
 THREAD_NAMES = {name for name, _ in THREADS}
 DEVICE_AUX = {"device_set_position": 0, "device_set_power": 1, "device_operates_automatically_set": 2,
@@ -503,7 +503,7 @@ class Compiler:
         self.silent_sounds = set()   # the tags that were timed that way: no audio exists for them, so they are not in the audit's sound_tags
         self.tag_classes = tag_classes
         self.tag_paths = tag_paths   # tag index -> path (the build has the tag index; the census has none, so weapon_readied stays skipped there)
-        self.npc_real = 0   # inside an `or` / `not`: a volume test over units is evaluated for real, else it is an arrival wait
+        self.npc_real = 0   # depth inside `or` / `not` (F98: unit volume tests are real everywhere now; kept for the save / restore bookkeeping)
         self.dormant_names = []   # dormant scripts a `wake` starts: each becomes a dormant track (CAMP_WAKE, spec D2), in the order they were first woken
         self.park_patches = []    # [code index, script]: a (sleep -1 <script>) of a thread, patched to the script's track in build() (PARK_THREADS maps)
         self.wake_patches = []    # [code index, script]: the track index of a CAMP_WAKE's script is only known once every track exists
@@ -1257,18 +1257,20 @@ class Compiler:
             label = self.nodes[args[1]].get("text") or ""
             self.token("veh_seat_test", vname, label_hash(label))
         elif name in ("volume_test_objects", "volume_test_objects_all", "volume_test_object"):
-            if self.parse(args[1])[0] not in ("players", "player0", "player1") and not self.npc_real:
-                # A unit arriving in a volume is the end of a command list or a migration, neither of which moves a unit yet (the
-                # waits would never end): approximated complete. Under `or` / `not` the test is real (below).
-                self.note(datum, "NPC arrival volume approximated complete; player volumes remain exact")
-                self.token("const", value=1)
-            elif self.parse(args[1])[0] not in ("players", "player0", "player1"):
+            if self.parse(args[1])[0] not in ("players", "player0", "player1"):
+                # F98: always the real test (OpenCE sleeps until the units are inside). It used to be approximated complete outside `or` / `not` while command lists
+                # and migrations moved no unit; both walk now (gameplay.c a->goal) and level.c feeds the live positions (campaign_spawn_pos), so a wait ends on arrival.
                 # hs_library_external.c:205 over the living units of an ai reference; `list_get n` picks the nth of them
                 target, target_args, _ = self.parse(args[1])
                 index = -1
                 if target == "list_get":
                     index = int(self.constant(target_args[1]))
                     target, target_args, _ = self.parse(target_args[0])
+                if target != "ai_actors" and not self.npc_real:
+                    # an object list the runtime has no live positions for (c20, d40: named objects, not an ai reference): the old arrival approximation, noted
+                    self.note(datum, "volume test over a non-ai object list approximated complete")
+                    self.token("const", value=1)
+                    return
                 if target != "ai_actors" or not 0 <= index + 1 < 256:
                     raise ValueError(f"{self.owner}: unsupported object list in volume test at {datum}")
                 volume = self.nodes[args[0]]["data"] & 0xffff

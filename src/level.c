@@ -29540,7 +29540,10 @@ static void campaign_step(float dt,const float player[3]) {
     for(unsigned k=0;k<gameplay.persistent_count;k++)
         if(gameplay.persistent[k].id<rows) memcpy(campaign_spawn_pos[gameplay.persistent[k].id],gameplay.persistent[k].pos,12);
     for(int k=0;k<GP_MAX_ACTORS;k++)
-        if(gameplay.actors[k].occupied && gameplay.actors[k].id<rows) memcpy(campaign_spawn_pos[gameplay.actors[k].id],gameplay.actors[k].pos,12);
+        if(gameplay.actors[k].occupied && gameplay.actors[k].id<rows) {
+            memcpy(campaign_spawn_pos[gameplay.actors[k].id],gameplay.actors[k].pos,12);
+            campaign_spawn_pos[gameplay.actors[k].id][2]+=gameplay.actors[k].height*0.5f;   /* F98: the body centre, not the feet (scenario.c:898 tests the unit's bounding sphere centre) */
+        }
     campaign.spawn_pos=rows ? (const float (*)[3])campaign_spawn_pos : NULL;
     memcpy(campaign.view_eye,cam,12); memcpy(campaign.view_dir,fwd_axis,12);
     campaign.player_grenades=(float)(gameplay.player.grenades+gameplay.player.plasma_grenades);
@@ -29701,6 +29704,7 @@ static void script_spawn_actor(uint32_t ref) {
     if(ai_data.storage) ai_place_clone(&ai_state,&ai_data,&campaign,(uint32_t)row,campaign_dynamic_parent(&campaign,(uint32_t)row));
 }
 
+static int scene_merged_done;   /* defined with level_campaign's scene state below */
 static int campaign_events(float dt) {
     for(int budget=0;budget<24;budget++) {
         const campaign_event_t *event=campaign_event(&campaign);
@@ -29710,6 +29714,13 @@ static int campaign_events(float dt) {
          * switch, cutscene or mission end that the corpse tripped. These stay pending (unacked) until the revert replaces the state
          * (a script's own switch_bsp/cutscene/win can stall its track for those <= 92 ticks: the only departure). */
         if(gameplay.player.dead && (e.type==CAMP_MOVIE || e.type==CAMP_BSP || e.type==CAMP_WIN || e.type==CAMP_TELEPORT)) return 0;
+        if(e.type==CAMP_MOVIE && (int)e.arg==scene_merged_done) {   /* F92 (b11: a10b loaded twice): the scene the last one carried to its end (x20 -> the handover) has been shown; its event comes at tick 0 of
+             * the level loaded after it. Leaving level_view for it (status 3) made level_campaign ack it and load the same BSP again (~40 s). OpenCE plays it inside the one a10 map load: no load, the track goes on. */
+            scene_merged_done=-1;
+            printf("LEVEL: scene %lu already shown (merged), acknowledged in place\n",(unsigned long)e.arg);
+            if(campaign_ack(&campaign,e.id)<0) return -1;
+            continue;
+        }
         if(e.type==CAMP_MOVIE) return 3;
         if(e.type==CAMP_BSP) { vehicle_switch_save(); return 2; }   /* the vehicles stay (vehicle_switch_rows); taken before the old BSP unloads */
         if(e.type==CAMP_WIN) { campaign_ack(&campaign,e.id);return 4; }
@@ -32557,8 +32568,10 @@ begin_map:
     }
     dialogue_set_volumes(255,music_volume);
     voice_started=0;
+    scene_merged_done=-1;   /* F92: a new run or a loaded save never inherits the last run's merged scene */
     if(campaign_music!=CAMPAIGN_NONE) { dialogue_music_start(campaign_music,campaign_music_volume);if(campaign_music_alt) dialogue_music_set_alternate(campaign_music,1); }
     for(;;) {
+        const char *name=NULL;   /* the BSP level_view loads; a skipped scene's `goto revert` jumps past its lookup (status 5 forced, no load) */
         if(opening_headless) { opening_headless=0;campaign_headless_opening(); }   /* F61: the opening's level-independent events run before any level load, up to the scene */
         campaign_step(0,cam);
         const campaign_event_t *event=campaign_event(&campaign);
@@ -32594,12 +32607,13 @@ begin_map:
         if(event && event->type==CAMP_BSP) loading_bsp=(int)event->arg;
         if(event && event->type==CAMP_TELEPORT && event->arg<campaign.point_count && campaign.points[event->arg].bsp!=CAMPAIGN_NONE)
             loading_bsp=(int)campaign.points[event->arg].bsp;
-        const char *name=map_bsp_name((unsigned)loading_bsp);
+        name=map_bsp_name((unsigned)loading_bsp);
         if(!name) { char text[96];snprintf(text,sizeof(text),"Level BSP %d unknown",loading_bsp);campaign_fail(text);goto done; }
         int status;
         revert:
         if(!forced_status) campaign_bsp_hold_named(name);   /* this BSP's hole, held before level_view's own small loads (dialogue index, tuners, ...) */
         status=forced_status ? forced_status : level_view(name,controls,video,1);
+        printf("LEVEL EXIT: %s status %d (%s)\n",name?name:"(no load)",status,forced_status?"forced":status==2?"bsp switch":status==3?"scene":status==4?"mission won":status==5?"revert":status==6?"quit to menu":status==1?"viewer exit":status<0?"error":"other");   /* F92: why the level was left */
         campaign_bsp_level_end();   /* load_assets freed it; a level_view that returned before its load (an early failure) must not keep the hole through the next scene (an arena stays: BSP ARENA) */
         forced_status=0;
         if(status==6) { if(!quit_saved) save_write(0);quit_saved=0;campaign_free(&campaign);campaign_valid=checkpoint_valid=0;result=0;break; }
