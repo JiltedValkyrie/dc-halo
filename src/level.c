@@ -9085,14 +9085,14 @@ static float lamp_knob(int i) { return tuners_live() ? gallery_halo[i] : gallery
 static float chief_knob(int i) { return tuners_live() ? gallery_halo[i] : gallery_halo_sliders[i].def; }
 /* CHFX: REFLECTION X multiplies the Chief's lighting reflection tint ALPHA (draw_env_light[0]): the cutscene mask pass then draws (alpha x X - 0.5) beyond the 0.5 baked into the colour map (x20 0.95 -> 0.78, x30 0.99 -> 0.84,
  * a10 cryo 0.79 -> 0.57, a30 bridge 0.5 -> 0.175 instead of 0.45 / 0.49 / 0.29 / none at X 1), and the visor's reflection pass takes the same alpha. Her approved look from the tuning image (2026-10-31): X 1.35. It is the
- * DEFAULT in every baked scene and cinematic and in the viewer (the slider default); gameplay keeps 1.0 unless the tuners are live (DEBUG INFO). */
+ * DEFAULT in every baked cutscene and in the viewer (the slider default); gameplay and the in-level cinematics (x30: F83) keep 1.0 unless the tuners are live (DEBUG INFO). */
 /* WORLD_LOOK #4 (docs/plans/WORLD_LOOK.md; FEATURE_GAPS F80): OpenCE runs lights_prepare_for_object_dynamic on every object (the two brightest placed point lights, object_lights.c:2283-2320); ROOM LIGHT (the Balanced
  * default) does not, it folds the two brightest lamps into the ambient (lamp_glow_object). CHLIT POINT LIGHTS (default OFF, so a release is unchanged; live with the tuners) runs the placed lights as point lights on the
  * CHARACTERS of a baked cutscene or in-level cinematic at ROOM LIGHT: dyn_frame_update builds the frame list, dyn_object_prepare picks for a character only, the lamp fold is skipped for that character, the world's chunks
  * and the swords' / headlights' folds are untouched (dyn_lights_on stays 0). Cost: per vertex of a lit part only while a light reaches him (none: no pass at all). */
 static int cine_point_lights(void) { return object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP && (cinema_mode || cinematic_on) && chief_knob(GH_CH_PTL) > 0.5f; }
 static int cine_point_lights_on(const model_t *m) { return (m->character || m->chief) && cine_point_lights(); }
-static float chief_refl_scale(const model_t *m) { return m->chief && (tuners_live() || cinema_mode || cinematic_on) ? chief_knob(GH_CH_REFL) : 1.0f; }
+static float chief_refl_scale(const model_t *m) { return m->chief && (tuners_live() || cinema_mode) ? chief_knob(GH_CH_REFL) : 1.0f; }
 /* ROOM (the viewer's Chief): the light a scene's Chief takes, from the shipped grids (tools/assets/chief_room_lights.py prints these rows: grid_object at the scene's cutscene flag, five points of a 0.5 wu sphere
  * 0.55 wu over his feet; a30 bridge has no floor under him, so it is the BSP's default lighting). The game ignores it: there the Chief takes the room he is in (placement_lighting). */
 #define CHIEF_ROOMS 4
@@ -14842,6 +14842,7 @@ static void draw_models(int translucent) {
             if (translucent && placement_drew && fade >= 1.0f && !drew)
                 draw_env_on = 0;   /* the opaque pass drew no mesh of it (the list was full): no base pass for GEQUAL to land on */
             draw_env_level = draw_env_vehicle ? ENV_LEVEL_FULL : env_level_for(env_level, cinema_mode, pl->seated);
+            if (m->chief && !cinema_mode && !draw_env_vehicle) draw_env_level = ENV_LEVEL_VISOR;   /* FEATURE_GAPS F83 (her directive 2026-10-31, x30's in-level scene still 'very shiny'): the Chief outside a baked cutscene keeps the baked colour map's reflection and the plain visor mesh, no 4x / 16x tessellated reflection; the baked cutscenes (cinema_mode) and the viewer keep the full level */
             env_light_update(m, pl, light);
         }
         draw_part_missing = 0;
@@ -14851,11 +14852,11 @@ static void draw_models(int translucent) {
         /* User report 2026-10-21: "in Balanced he still shows Balanced in cutscenes": the in-level scripted cutscenes (cinematic_start: cinematic_on, e.g.
          * the a10 cryo opening, the a30 crash) never took this pick. There the Chief is the scene's subject: he counts as its movie star (Dreamcast
          * choice; the baked cutscenes keep OpenCE's object_beautify flag). */
-        const unsigned tier = johnson_high && m->tier.rows ? MODEL_TIER_FIDELITY : (cinema_mode || cinematic_on) && m->chief
+        const unsigned tier = johnson_high && m->tier.rows ? MODEL_TIER_FIDELITY : cinema_mode && m->chief   /* F83: only a baked cutscene picks the cutscene Chief's tier; an in-level cinematic (x30) takes the gameplay tier below, as the player's own Chief */
             ? chief_balanced_pick(m->tier.rows ? (int)placement_order[k].i + 1 : 0, dist2, model_tier_cinematic(&m->tier, cine_tier, focal, pl->scale,
                                    shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]),
-                                                shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2])), pl->movie_star || (cinematic_on && !cinema_mode)))
-            : (cinema_mode || cinematic_on) && m->character ? cine_tier : m->character ? play_tier : hero_tier;
+                                                shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2])), pl->movie_star))
+            : (cinema_mode || cinematic_on) && m->character && !m->chief ? cine_tier : m->character ? play_tier : hero_tier;
         /* the Chief seated in a gameplay vehicle or the player's death body: Halo's low (model_tier_rider, user ruling 2026-10-24); cutscenes keep the pick above. FIREFIGHT's Chief bots
          * (placement_t.bot) are always Halo's low, whatever OBJECT DETAIL says (her rule 2026-10-25: all bots use low models only; the player's own body keeps its tier) */
         const unsigned rider_tier = model_tier_rider(tier, m->chief && (pl->seated || pl->corpse || pl->bot), cinema_mode || cinematic_on);
