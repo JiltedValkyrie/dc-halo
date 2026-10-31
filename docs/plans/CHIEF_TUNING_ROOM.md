@@ -63,3 +63,7 @@ The CHIEF tabs are four viewer tabs (the panel keeps 1 to 5 rows a tab), shown o
 
 - ROOM did nothing in the first implementation: the viewer lights its model in gallery_model_pass, not through placement_lighting. It now builds the Chief's light from the ROOM table when one is picked and hands it to env_light_update (the mask pass strength is the room's tint alpha).
 - The viewer's Chief is the real campaign Chief once gallery.pak is rebuilt (build_gallery.py PACKAGES 'MASTER CHIEF', row flag ROW_BAKED): the map's blob with its hand cut tiers at the Xtreme setting, the baked colour map, the 512 twin and the mask entry, drawn as a baked scene. A pak without the flag keeps the old Halo-own super high look.
+
+## Her approved values (2026-10-31)
+
+- REFLECTION X 1.350 and WEAR ON (tuning image screenshot 52): the default of the viewer slider and of the Chief in every baked scene / cinematic (level.c chief_refl_scale; gameplay stays 1.0 unless the tuners are live). It multiplies the lighting reflection tint alpha, so the per pixel pass draws (alpha x 1.35 - 0.5) beyond the 0.5 baked into the colour map, and the visor's reflection pass takes the same alpha.

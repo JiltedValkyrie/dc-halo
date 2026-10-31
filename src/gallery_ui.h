@@ -319,7 +319,7 @@ static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
     { "TINT G", 1.0f, 0.02f, 0.7f, 1.3f, GS_NUMBER },
     { "TINT B", 1.0f, 0.02f, 0.7f, 1.3f, GS_NUMBER },
     { "VISOR X", 1.0f, 0.05f, 0.5f, 1.5f, GS_NUMBER },   /* the visor part's colour, x */
-    { "REFLECTION X", 1.0f, 0.05f, 0.0f, 1.5f, GS_NUMBER },   /* the armour reflection's strength, x (the part baked into the colour map stays) */
+    { "REFLECTION X", 1.35f, 0.05f, 0.0f, 1.5f, GS_NUMBER },   /* the Chief's reflection tint alpha, x (the 0.5 baked into the colour map stays; the per pixel pass is alpha x this - 0.5). Her approved look 2026-10-31: 1.35, the default of the viewer AND of every baked scene */
     { "WEAR", 1.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },   /* the ARMOUR DETAIL layer: ON / OFF */
     /* CHIP (her ask 2026-10-28): the Cortana data chip (scenery\cortana_chip\cortana_chip) gets the same disc as her chest halo, centred on the chip's own
      * bounds (chip_halo_draw, level.c). Viewer defaults are a starting guess for her to tune; the GAME draws it only when CHIP_HALO_IN_GAME is set (off). */
