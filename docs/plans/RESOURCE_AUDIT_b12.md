@@ -32,3 +32,6 @@ Resident 1532 KB before ambience: vehicle sounds 333 KB, footsteps 174 KB (77 so
 | 8 | Shadows to blob / none (ladder 6) | VRAM small, CPU | look | small | no |
 
 Target check (guess): a30_a RAM is 1.8-1.9 MB and needs about +150 KB (cuts 5 + 6); a10b needs about +920 KB (cuts 6 + 5 + 3). UPFAIL 0 needs cuts 1 and 2 on every map; they cost no player-visible quality.
+
+## CORRECTION 2026-10-31 (junior, after senior's check): the LOADRAM step table sent to the lead is SPANS, not per-item costs
+LOADRAM prints the free heap BEFORE a step and a model-only load logs no row of its own, so a "step" in my a30_a table is the span up to the NEXT logged row (it holds every silent load in between). Example: "holo control 786 KB" is really 3 KB; the models.pak / bitmaps.pak "index" figures are spans too. Do NOT cut on that table; the RAM lever list waits for RAM STEP rows from a VERBOSE boot.

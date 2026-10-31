@@ -125,3 +125,18 @@ class A10TrimSurvival(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CryoSeatOnlyWhereThereIsACryoTube(unittest.TestCase):
+    """F117: the Chief keeps the CT-driver clips (41 KB) only on a map with a cryotube machine (level.c campaign_cryo_model: a10 only); the nine others drop them."""
+
+    def test_source_gate(self):
+        src = (ROOT / "tools/assets/convert_anims.py").read_text(encoding="utf-8")
+        self.assertIn("(CRYO_SEAT if CRYO_MAP else None)", src)
+        self.assertIn('t.path.lower().endswith("devices\\\\cryotube\\\\cryotube")', src)   # the converter's source text has two backslashes per separator
+
+    def test_only_a10_has_the_cryotube_model(self):
+        for m in ("a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"):
+            p = ROOT / "assets_build" / m / "models.json"
+            if p.is_file():
+                self.assertFalse([r for r in json.loads(p.read_text(encoding="utf-8")) if r["name"].lower().endswith("devices\\cryotube\\cryotube")], m)
