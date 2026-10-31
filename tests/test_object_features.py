@@ -156,7 +156,7 @@ class GlueTests(unittest.TestCase):
     def test_the_mover_is_declined_without_the_scenery_features(self):
         self.assertIn("objcoll_part_count() && !objcoll_features_loaded()", LEVEL)
         decline = LEVEL.index("objcoll_part_count() && !objcoll_features_loaded()")
-        self.assertLess(decline, LEVEL.index('else LOAD_FILE("mover dcm", amove_load(path));'))
+        self.assertLess(decline, LEVEL.index("load_mover(path);", decline))
         campaign = LEVEL[LEVEL.index('objcoll_load(map_file("campaign/objcoll.pak"))') - 40:][:400]
         self.assertIn('objcoll_load_features(map_file("campaign/objfeat.pak"))', campaign)
 

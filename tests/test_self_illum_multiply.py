@@ -1,7 +1,5 @@
-"""F81 (her a10 bridge shots 56 / 57): the BSP self-illumination pass multiplies the frame (OpenCE: the glow joins the LIGHT, the texture multiplies it) instead of adding the mask
+"""F82 (her a10 bridge shots 56 / 57): the BSP self-illumination pass multiplies the frame (OpenCE: the glow joins the LIGHT, the texture multiplies it) instead of adding the mask
 colour over a dark screen texture. Source pins on level.c plus the numbers of the real a10 `monitors` bitmaps (skipped without the extracted pak)."""
-import re
-import struct
 import sys
 import unittest
 from pathlib import Path
@@ -17,11 +15,14 @@ def body(name):
 
 class SelfIllumMultiply(unittest.TestCase):
     def test_the_pass_is_the_2ab_blend_with_a_constant_half_offset(self):
-        self.assertIn("#define SI_MULTIPLY 1", LEVEL)
+        self.assertIn("#define SI_NEUTRAL 0.5f", LEVEL)
+        self.assertIn("#define SI_OFFSET_ARGB 0x00808080u", LEVEL)
+        self.assertNotIn("SI_MULTIPLY", LEVEL)                             # one form only: the additive pass is gone
         b = body("draw_self_illum")
-        self.assertIn("si_oargb = SI_MULTIPLY ? 0x00808080u : 0u;", b)
-        self.assertIn("prim_world(SI_MULTIPLY ? &t->detail_mul2 : &t->add);", b)
-        self.assertIn("if (SI_MULTIPLY) { si_rgb[0] *= 0.5f; si_rgb[1] *= 0.5f; si_rgb[2] *= 0.5f; }", b)
+        self.assertIn("si_oargb = SI_OFFSET_ARGB;", b)
+        self.assertIn("prim_world(&t->detail_mul2);", b)
+        self.assertNotIn("&t->add", b)
+        self.assertIn("si_rgb[0] *= SI_NEUTRAL; si_rgb[1] *= SI_NEUTRAL; si_rgb[2] *= SI_NEUTRAL;", b)
         self.assertIn("si_oargb = 0;", b)                                   # reset after the pass: no other layer inherits the offset
 
     def test_both_vertex_writers_honour_the_constant_offset(self):
