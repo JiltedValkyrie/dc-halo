@@ -29589,7 +29589,11 @@ static void campaign_step(float dt,const float player[3]) {
     campaign.camera_ticks=scam.timer>0.0f ? scam.timer*30.0f : 0.0f;   /* camera_time: the scripted camera transition's ticks left (script_camera_set / script_camera_update) */
     for(uint32_t k=0;k<campaign.group_count && k<CAMPAIGN_MAX_GROUPS && k<devices.group_count;k++) campaign.group_value[k]=devices_group_get(&devices,k);   /* device_group_get */
     placed_bodies_tick();   /* MAP_STARTS P5a: the ordered try pass of the placed bodies once a script object events are quiet */
-    campaign_update(&campaign,dt,player);
+    /* F109: the player's volume tests (CAMP_P_VOLUME, the switch volumes, players.c:5085) use the unit's bounding sphere centre (scenario.c:898; the bip01 pelvis, objects.c:2941), not the eye: down by the crouch aware eye height over
+     * it (0.226 standing, crouched UNVERIFIED). Seated in a vehicle the eye is the vehicle's seat view: unchanged (its own predicates read the vehicle). */
+    float centre[3]={player[0],player[1],player[2]};
+    if(player_vehicle<0) centre[2]-=coll_eye_over_body_centre(player_head);
+    campaign_update(&campaign,dt,centre);
 }
 
 /* units_set_current_vitality on an actor (unit_scripting_commands.c:93): the absolute value over the UNSCALED maximum (the variant's

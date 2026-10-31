@@ -21,6 +21,14 @@ class NpcVolumeReal(unittest.TestCase):
         body = body[:body.index("\n}\n")]
         self.assertIn("[2]+=gameplay.actors[k].height*0.5f;", body)
 
+    def test_the_player_predicate_uses_the_body_centre_on_foot(self):
+        """F109 (scenario.c:898): the player's volume tests read the unit's bounding sphere centre, the crouch aware eye height lower; seated, the seat view stays."""
+        src = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
+        body = src[src.index("static void campaign_step(float dt,const float player[3]) {"):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("if(player_vehicle<0) centre[2]-=coll_eye_over_body_centre(player_head);", body)
+        self.assertIn("campaign_update(&campaign,dt,centre);", body)
+
     def test_any_and_all_keep_opences_empty_list_answers(self):
         src = (ROOT / "src" / "campaign.c").read_text(encoding="utf-8")
         self.assertIn("return all ? (float)(inside==total) : (float)(inside>0);", src)   # hs_library_external.c:885-913: all of none is TRUE, any of none FALSE
