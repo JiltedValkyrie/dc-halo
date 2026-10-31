@@ -26,7 +26,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import halotags as ht  # noqa: E402
@@ -492,17 +492,58 @@ def reflect_table(m):
         if not faces:
             continue
         mean = np.mean([f.reshape(-1, 3).mean(axis=0) for f in faces], axis=0)
-        out[n["base map"].tag.index] = (n["multipurpose map"].tag, [float(x) for x in mean])
+        out[n["base map"].tag.index] = (n["multipurpose map"].tag, [float(x) for x in mean], visor_polys(m, n["base map"].tag.index))
     return out
 
 
+# The Chief's VISOR shader shares the armour's base map and multipurpose map (characters\cyborg\shaders\visor: base 'cyborg', multipurpose 'cyborg multipurpose'), so the baked reflection below used to land
+# on the visor's texels too: the visor's near black region (mean 10, 12, 8) came out 44, 47, 38 (a pale grey green patch) and the visor, whose colour is its own gold reflection pass over a dark base,
+# turned pale lemon yellow (her b6 x20 shot against the Xbox amber, 2026-10-30; FEATURE_GAPS F75). The visor parts' uv triangles (every geometry of every model that uses the visor shader on this base
+# map) are kept out of the reflection bake, dilated one texel for the filtered edge.
+def visor_polys(m, base_index):
+    """The uv triangles (3 x 2 floats each, uv in 0..1 of the base map) of every part that draws the visor shader with base map `base_index`."""
+    import convert_models as cm
+    out = []
+    for model in m.find("mode"):
+        n = model.node
+        uscale, vscale = n["base map u scale"] or 1.0, n["base map v scale"] or 1.0
+        for si, sh in enumerate(n["shaders"]):
+            shader = sh["shader"]
+            if not shader or shader.path != er.VISOR:
+                continue
+            soso = shader.tag.node
+            if not soso["base map"] or soso["base map"].tag.index != base_index:
+                continue
+            for g in n["geometries"]:
+                for part in g["parts"]:
+                    if part["shader index"] != si:
+                        continue
+                    v, tris = cm.read_part(m, part)
+                    uv = v["uv"].astype(np.float64) / 32767.0 * np.array([uscale * (soso["map u scale"] or 1.0), vscale * (soso["map v scale"] or 1.0)])
+                    out.append(uv[np.asarray(tris, np.int64).reshape(-1, 3)])
+    return out
+
+
+def visor_cover(polys, size):
+    """Boolean (h, w): the texels of the visor's uv triangles plus one texel round them."""
+    w, h = size
+    img = Image.new("L", (w, h), 0)
+    dr = ImageDraw.Draw(img)
+    for tris in polys or ():
+        for tri in tris:
+            dr.polygon([(float(u) * w, float(v) * h) for u, v in tri], fill=255)
+    return np.asarray(img.filter(ImageFilter.MaxFilter(3))) > 0
+
+
 def apply_reflection(m, img, refl):
-    """The tinted Chief colour map + REFLECT_K x cube mean x the multipurpose RED (per texel)."""
-    mask_tag, mean = refl
+    """The tinted Chief colour map + REFLECT_K x cube mean x the multipurpose RED (per texel), except the visor's texels (refl[2], visor_polys)."""
+    mask_tag, mean = refl[0], refl[1]
     img0 = decode(m, mask_tag.node["bitmap data"][0])
     if img0.size != img.size:
         img0 = img0.resize(img.size, Image.BILINEAR)
     red = np.asarray(img0)[..., 0].astype(np.float32) / 255.0
+    if len(refl) > 2 and refl[2]:
+        red = np.where(visor_cover(refl[2], img.size), 0.0, red).astype(np.float32)   # the visor's texels keep their own colour (its reflection is the runtime pass)
     a = np.asarray(img).astype(np.float32)
     a[..., :3] = np.clip(a[..., :3] + REFLECT_K * np.asarray(mean, np.float32) * red[..., None], 0, 255)
     return Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
