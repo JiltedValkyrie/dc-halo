@@ -3690,8 +3690,15 @@ static unsigned play_tier = MODEL_TIER_XTREME, cine_tier = MODEL_TIER_XTREME;
 #define CHIEF_HIGH_FAR 5.5f
 static int chief_cine_near;
 static struct { int key; uint8_t high; } chief_high_state[4];
+/* Her word 2026-10-30 after the b6 x20 shot (the Chief was Medium there): High at EVERY distance in a Balanced cutscene; the 5 wu rule above was a cost help only. CHIEF_HIGH_ALWAYS 0 restores it (the cost of
+ * the always rule: the High mesh is +471 triangles over Medium, FEATURE_GAPS F57 / F74). */
+#define CHIEF_HIGH_ALWAYS 1
 static unsigned chief_balanced_pick(int key, float dist2, unsigned base) {
     if (!key || !chief_cine_near || base != MODEL_TIER_BALANCED) return base;   /* key 0: a Chief blob without tiers */
+#if CHIEF_HIGH_ALWAYS
+    (void)dist2;
+    return MODEL_TIER_FIDELITY;
+#endif
     int slot = -1;
     for (int i = 0; i < 4; i++) if (chief_high_state[i].key == key) { slot = i; break; }
     if (slot < 0) { slot = key & 3; chief_high_state[slot].key = key; chief_high_state[slot].high = 0; }
@@ -4784,7 +4791,7 @@ typedef struct { int tex, mask; float perp_tint[3], perp_brightness, para_tint[3
 /* The sphere map pak entry of a shader's reflection, or -1 when `level` does not draw it (the armor's needs ENV_LEVEL_FULL, env_levels.h). */
 /* ARMOUR_REFLECTION_BAKED (her Option 1, 2026-10-30; docs/plans/CHIEF_ARMOUR_GRAPHICS.md): the Chief's armour reflection (the record with min level FULL) is baked into his colour map per texel
  * (tools/assets/convert_bitmaps.py REFLECT, 0.5 x cube mean x multipurpose RED), so the per VERTEX armour pass (vertical streaks, reflective black spots) and its sphere map are not drawn in
- * gameplay or cutscenes. A baked scene whose model tint op is set draws the per PIXEL mask pass (cine_armour_mask_on, draw_ring_part) for the strength beyond the baked 0.5; the viewer keeps the old pass (its bitmaps are not baked). ONLY records that name a mask entry (ev->mask, the Chief armour's multipurpose RED) are baked away: vehicles, the monitor, the Mark VI and the Halo 2 Chief records are also min level FULL and keep their pass (review finding 2026-10-30). The visor (min level VISOR) is unchanged. */
+ * gameplay or cutscenes. A baked scene draws the per PIXEL mask pass (cine_armour_mask_on, draw_ring_part) for the strength beyond the baked 0.5 (the scene's model tint op when it sets one, else the object's own lighting reflection tint: her b6 boot, 'no moving glint in the a10 scenes'); the viewer keeps the old pass (its bitmaps are not baked). ONLY records that name a mask entry (ev->mask, the Chief armour's multipurpose RED) are baked away: vehicles, the monitor, the Mark VI and the Halo 2 Chief records are also min level FULL and keep their pass (review finding 2026-10-30). The visor (min level VISOR) is unchanged. */
 #define ARMOUR_REFLECTION_BAKED 1
 static inline int env_texture_baked_away(const model_env_t *ev) { return ARMOUR_REFLECTION_BAKED && ev->min_level >= ENV_LEVEL_FULL && ev->min_level <= ENV_LEVELS && ev->mask >= 0 && !gallery_on; }
 static inline int env_texture(const model_env_t *ev, unsigned level) { return env_level_draws(level, ev->min_level) && !env_texture_baked_away(ev) ? ev->tex : -1; }
@@ -11844,10 +11851,10 @@ static void draw_env_part(const model_t *m, const uint8_t *part, unsigned shader
  * between vertices; the coastlines are the mask's. Always drawn: no quality setting (the user's ruling 2026-10-20). */
 #define ARMOUR_BAKED_REFLECTION 0.5f   /* convert_bitmaps.py REFLECT_K: the strength of the reflection baked into the Chief colour map (= the lightmap default tint alpha) */
 /* The Chief armour mask pass: the armour shader's env record (min level FULL) names a grey mask entry (the multipurpose RED, bitmaps.pak data index 0xF0: convert_bitmaps SHEEN_MASKS), the model is
- * drawn in a baked scene and the scene's model tint (hs rasterizer_model_ambient_reflection_tint, F56) is nonzero: the per pixel mask pass at (tint - 0.5), the rest being baked. Costs 0.8-1.6 ms at the
+ * drawn in a baked scene: the per pixel mask pass at (the reflection tint alpha - 0.5), the rest being baked. The alpha is the scene's model tint (hs rasterizer_model_ambient_reflection_tint, F56) when the scene sets one (b40, c40, d20, d40: 1.0), else the object's own lighting sample (object_lights.c:2347-2353; a10 x20 0.95, x10 cryo 0.79, x30 0.99, a30 bridge the default 0.5 = nothing beyond the bake): OpenCE draws the reflection in every scene at the object's tint, and the baked half is the same from every camera, so without this pass the a10 / a30 scenes had no glint that moves with the camera (her b6 boot, FEATURE_GAPS F73). Costs 0.8-1.6 ms at the
  * Fidelity tier (measured on the High mesh, docs/plans/CHIEF_ARMOUR_GRAPHICS.md); nothing without the data. */
 static int cine_armour_mask_on(const model_t *m, int shader) {
-    return cinema_mode && draw_env_on && env_light_from_tint && m->env && shader >= 0 && shader < (int)m->shaders && m->env[shader].min_level == ENV_LEVEL_FULL && m->env[shader].mask >= 0 &&
+    return cinema_mode && draw_env_on && m->env && shader >= 0 && shader < (int)m->shaders && m->env[shader].min_level == ENV_LEVEL_FULL && m->env[shader].mask >= 0 &&
            m->env[shader].tex >= 0 && m->kind[shader] == 0 && draw_env_light[0] > ARMOUR_BAKED_REFLECTION;
 }
 static void draw_ring_part(const model_t *m, const uint8_t *part, unsigned shader, float alpha_sub) {
@@ -12284,7 +12291,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 draw_ring_part(m, part, (unsigned)shader, 0.0f);
                 continue;
             }
-            if (translucent && cine_armour_mask_on(m, shader) && !detail_mode && draw_fade <= 0.0f && !lod) {   /* CHIEF ARMOUR MASK PASS (her Option 1): a baked scene whose model tint is set */
+            if (translucent && cine_armour_mask_on(m, shader) && !detail_mode && draw_fade <= 0.0f && !lod) {   /* CHIEF ARMOUR MASK PASS (her Option 1): every baked scene (the scene's tint, else the object's own) */
                 draw_ring_part(m, part, (unsigned)shader, ARMOUR_BAKED_REFLECTION);
                 continue;
             }
