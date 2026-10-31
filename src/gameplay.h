@@ -439,6 +439,10 @@ void gameplay_set_move_actor(gameplay_move_actor_fn fn);
 #define GP_BODY_TESTS_PER_TICK 4
 typedef int (*gameplay_body_test_fn)(void *user, int slot, unsigned body, const float origin[3], const float dir[3], float length);
 void gameplay_set_body_test(gameplay_body_test_fn fn);
+/* Enemy perception from the actor tags, stage 1 (src/perception.h, docs/plans/PERCEPTION.md, F21): 1 = sense() looks as far and as wide as the actor's weapons.bin v14 perception row says,
+ * 0 (the default) = the flat 18 wu all round, byte for byte as before. An actor whose variant has no row (a v13 file, no actr) keeps the flat sensing either way. */
+void gameplay_set_perception(int on);
+void gameplay_set_perception_rows(const wpn_percep_t *rows, unsigned count);   /* tests and tuners: rows indexed by gameplay_actor_t.variant, instead of the weapons.bin table (NULL: the table) */
 /* The arena's gravity scale for projectiles and grenades (FIREFIGHT TERMINUS; DEPARTURE: OpenCE's global_gravity, physics.c:287, is a constant). 1.0 everywhere else. */
 void gameplay_set_gravity_scale(float scale);
 /* A walking speed multiplier for one actor slot (FIREFIGHT's MAYHEM giants; DEPARTURE, not OpenCE), 1.0 for every fresh spawn; kept outside gameplay_actor_t so its size and the saves do not change. */

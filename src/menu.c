@@ -116,10 +116,10 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
     { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_FLASHLIGHT_SENS, VROW_ANTI_ALIASING },
     { VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_MEMLOG, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_LADDER, VROW_DEBUG_KEEPNAMES },   /* DEBUG: dev images only */
-    { VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE },                                           /* COMPARE */
+    { VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE, VROW_CMP_PERCEPTION },                                       /* COMPARE */
     { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_DEBUG_UPFAILS },                                                      /* TOOLS: UPFAILS the last row */
 };
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 7, 5, 6, 4, 5, 6, 5, 9 };   /* TOOLS 9 since GIVE OVER SHIELD / GIVE CAMO (2026-10-30). EFFECTS 5 since FLASHLIGHT SENSITIVITY (2026-10-29): was 4, left stale when the row was inserted */
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 7, 5, 6, 4, 5, 6, 6, 9 };   /* TOOLS 9 since GIVE OVER SHIELD / GIVE CAMO (2026-10-30). EFFECTS 5 since FLASHLIGHT SENSITIVITY (2026-10-29): was 4, left stale when the row was inserted */
 const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f, 9.0f, 12.0f, 16.0f, 24.0f, 32.0f };
 
 /* Performance: 640x480 and the cheapest scene settings (24 scorches, fixed sun, 16 + SOFT LIMBS shadows (CPU only), no anti-aliasing). No wall or vehicle reflections (glass keeps its chrome, level.c draw_glass_chunk); the
@@ -1413,12 +1413,12 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             case VROW_DEBUG_ALL_CARDS: if (!menu_dev_image) return MENU_SILENT; m->video.debug_all_cards ^= 1; break;
             case VROW_DEBUG_UPFAILS: if (!menu_dev_image) return MENU_SILENT; m->video.debug_upfails ^= 1; break;
             case VROW_DEBUG_MEMLOG: case VROW_DEBUG_LOGSCREEN: case VROW_DEBUG_KEEPNAMES: case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS:
-            case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT: {
+            case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT: case VROW_CMP_PERCEPTION: {
                 static const struct { video_row_id_t row; unsigned bit; } bits[] = {
                     { VROW_DEBUG_MEMLOG, MENU_DBG_MEMLOG }, { VROW_DEBUG_LOGSCREEN, MENU_DBG_LOGSCREEN }, { VROW_DEBUG_KEEPNAMES, MENU_DBG_KEEPNAMES },
                     { VROW_CMP_HIDE, MENU_DBG_HIDE_OFF }, { VROW_CMP_TREES, MENU_DBG_QUADS_OFF }, { VROW_CMP_ROCKS, MENU_DBG_ROCKS_OFF },
                     { VROW_CMP_BALANCED, MENU_DBG_BALANCED_OFF }, { VROW_CMP_SPHERE, MENU_DBG_SPHERE_OFF }, { VROW_TOOL_GOD, MENU_DBG_GOD }, { VROW_TOOL_FREEZE, MENU_DBG_FREEZE },
-                    { VROW_TOOL_VIS, MENU_DBG_VIS_OFF }, { VROW_TOOL_LIFT, MENU_DBG_LIFT_OFF } };
+                    { VROW_TOOL_VIS, MENU_DBG_VIS_OFF }, { VROW_TOOL_LIFT, MENU_DBG_LIFT_OFF }, { VROW_CMP_PERCEPTION, MENU_DBG_PERCEPTION } };
                 if (!menu_dev_image) return MENU_SILENT;
                 for (size_t i = 0; i < sizeof(bits) / sizeof(bits[0]); i++) {
                     if (bits[i].row != (video_row_id_t)video_tab_rows[m->video_tab][*row]) continue;

@@ -424,6 +424,7 @@ There are no dev builds. Three more tabs at the end of VIDEO, DEBUG, COMPARE and
 | COMPARE: ENEMY HIDE/SLEEP OFF | Far enemies are drawn and can be shot again, and far idle ones keep thinking. At once. |
 | COMPARE: CROSS-QUADS OFF / FAR ROCKS OFF | Far trees (crossed pictures) / far rocks and small props past the object distance are not drawn. At once. |
 | COMPARE: BALANCED NEAR/FAR OFF | At Balanced every enemy gets the sharper model again. At once. |
+| COMPARE: ENEMY EYES FROM TAGS | Off: every enemy notices you within one fixed range, all round. On: each kind sees as far and as wide as its own sight range and angle say, farther when it is already alert, and a far sighting takes its perception time (a few seconds when idle) to be noticed. This session only. At once. |
 | COMPARE: SPHERE CAP OFF | Real reflection maps in play on walls, glass and vehicles, as the setting says. On resume. |
 | TOOLS: TELEPORT TO CLUSTER | LEFT / RIGHT picks a room of the map you are in, A moves you to its middle when you resume. |
 | TOOLS: NEXT CLUSTER | A moves you to the middle of the next room of the map, in order, when you resume. |
