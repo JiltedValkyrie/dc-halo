@@ -150,11 +150,117 @@ class FreshStartLeak(unittest.TestCase):
         i = LEVEL.index("static void campaign_bsp_placeholder_reserve(unsigned map) {")
         body = LEVEL[i:LEVEL.index("\n}\n", i)]
         self.assertTrue(body.split("\n")[1].strip().startswith("if (campaign_bsp_placeholder) return;"))   # the first statement: a hold in hand is never replaced
-        self.assertEqual(LEVEL.count("campaign_bsp_placeholder = memalign("), 2)                           # the reserve and campaign_bsp_hold_size, both guarded
+        self.assertEqual(LEVEL.count("campaign_bsp_placeholder = memalign("), 3)                           # the reserve, and campaign_bsp_hold_size (its exact-size try and its page-rounded one), all guarded
         j = LEVEL.index("static void campaign_bsp_hold_size(size_t want) {")
         self.assertIn("if (campaign_bsp_placeholder || !want) return;", LEVEL[j:j + 200])
         fresh = LEVEL[LEVEL.index("resource_peak_ram=resource_peak_vram=0;resource_peak_audio=0;"):]
         self.assertLess(fresh.index("campaign_bsp_hold_early(map_current());"), fresh.index("campaign_bsp_placeholder_reserve(map_current());"))
+
+
+# ---- her b6 boot (2026-10-30): x20 end -> level a10b, "Campaign failure: Level a10b failed: Loading level geometry" ----
+# HEAPWALK hole 0 at 8c97dd58 ran to the 204,944 B DCTI block at 8ccfd918: 3,668,928 B = exactly the freed scene BSP block (a10b.dcb 3,668,920 B + the 8 B header). heap_probe_largest steps in 4 KB, so it read 895 steps
+# = 3,665,920, the hold took that ("BSP hold: 3665920 of the wanted 3668920 bytes"), the 3,000 B remainder was carved by the small loads that followed, and the freed hold could no longer give memalign(3,668,920).
+HOLE_EXACT = 0x8ccfd918 - 0x8c97dd58
+TINY = [96, 480, 1500]   # small requests that follow the hold (a tag row, a name, a table): dlmalloc serves them from the last remainder, the 3,000 B beside the hold
+
+
+def chunk(n):
+    return (n + 4 + 7) & ~7   # dlmalloc 2.7: request + 4 B overhead rounded to 8 (a 3,668,920 B request is exactly the 3,668,928 B chunk)
+
+
+def probe_largest(free_chunk, step=4096):
+    """heap_probe_largest over a heap whose largest free chunk is free_chunk: the largest multiple of step that malloc takes."""
+    fits = lambda n: chunk(n) <= free_chunk
+    lo, top = 0, free_chunk // step
+    while lo < top:
+        mid = lo + (top - lo + 1) // 2
+        if fits(mid * step):
+            lo = mid
+        else:
+            top = mid - 1
+    return lo * step
+
+
+class Region:
+    """The hole's address range: lowest-address first fit, free intervals coalesce (what decides whether the freed hold is one block again)."""
+
+    def __init__(self, size):
+        self.free_list, self.used = [(0, size)], {}
+
+    def alloc(self, name, size):
+        c = chunk(size)
+        for i, (start, length) in enumerate(self.free_list):
+            if length >= c:
+                self.used[name] = (start, c)
+                self.free_list[i:i + 1] = [(start + c, length - c)] if length > c else []
+                return True
+        return False   # it lands in another hole of the heap
+
+    def release(self, name):
+        start, c = self.used.pop(name)
+        self.free_list = sorted(self.free_list + [(start, c)])
+        merged = []
+        for a, n in self.free_list:
+            if merged and merged[-1][0] + merged[-1][1] == a:
+                merged[-1] = (merged[-1][0], merged[-1][1] + n)
+            else:
+                merged.append((a, n))
+        self.free_list = merged
+
+    def largest(self):
+        return max((n for _, n in self.free_list), default=0)
+
+
+def hold_old(want, probe):
+    return min(want, probe & ~4095)
+
+
+def hold_new(want, probe):   # level.c campaign_bsp_hold_size
+    size = min(want, probe & ~4095)
+    return want if size < want and want - size < 4096 else size
+
+
+class ProbeGranularity(unittest.TestCase):
+    def replay(self, hold):
+        r = Region(HOLE_EXACT)
+        probe = probe_largest(HOLE_EXACT)
+        size = hold(A10B, probe)
+        self.assertTrue(r.alloc("hold", size))
+        for i, n in enumerate(TINY):
+            r.alloc(f"tiny{i}", n)    # the small loads after the hold
+        r.release("hold")             # load_assets: campaign_bsp_placeholder_free
+        return r.alloc("bsp", A10B)
+
+    def test_the_hole_is_exactly_the_bsps_block(self):
+        self.assertEqual(HOLE_EXACT, A10B + 8)
+        self.assertEqual(chunk(A10B), HOLE_EXACT)
+        self.assertEqual(HOLE_EXACT // 1024, 3582)   # the HEAPWALK row
+
+    def test_the_probe_reads_one_page_step_short(self):
+        self.assertEqual(probe_largest(HOLE_EXACT), 3665920)   # the serial's "BSP hold: 3665920 of the wanted 3668920"
+        self.assertEqual(A10B - 3665920, 3000)
+
+    def test_the_old_hold_lost_the_bsp(self):
+        self.assertFalse(self.replay(hold_old))
+
+    def test_the_exact_try_keeps_it(self):
+        self.assertEqual(hold_new(A10B, probe_largest(HOLE_EXACT)), A10B)
+        self.assertTrue(self.replay(hold_new))
+
+    def test_a_hole_more_than_a_step_short_is_still_a_partial_hold(self):
+        probe = probe_largest(chunk(A10B) - 8192)
+        self.assertEqual(hold_new(A10B, probe), probe & ~4095)   # the exact try is only for the last step
+
+    def test_a_roomy_hole_is_unchanged(self):
+        self.assertEqual(hold_new(A10B, probe_largest(HOLE_EXACT + 100 * 1024)), A10B)
+
+    def test_wiring(self):
+        i = LEVEL.index("static void campaign_bsp_hold_size(size_t want) {")
+        body = LEVEL[i:LEVEL.index("\n}\n", i)]
+        self.assertIn("if (size < want && want - size < 4096u) {", body)
+        self.assertLess(body.index("memalign(32, want)"), body.index("if (!size) return;"))   # the exact try comes before the page-rounded hold
+        self.assertLess(body.index("memalign(32, want)"), body.index("memalign(32, size)"))
+        self.assertIn("if (campaign_bsp_placeholder) return;", body[body.index("memalign(32, want)"):])   # a successful exact hold is the hold: nothing is allocated twice
 
 
 if __name__ == "__main__":
