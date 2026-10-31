@@ -105,5 +105,57 @@ class Hold(unittest.TestCase):
         self.assertTrue(rows or not (ROOT / "assets_build").exists())
 
 
+class Holder:
+    """The lifecycle of level.c's one `campaign_bsp_placeholder` pointer, with the two writers a fresh campaign start runs (campaign_bsp_hold_early at the top, campaign_bsp_placeholder_reserve
+    after campaign_load). a10 x10 OOM at a10b (her b4 serial, 2026-10-30): HEAPWALK showed a 3,987,888 B block (= the biggest BSP a10g, 3,987,880 B, + header) in use beside the holes and HEAPLEAK
+    +4443 KB at the level exit: the reserve overwrote the pointer without freeing, so the first hold was lost for the whole session."""
+
+    def __init__(self, guarded):
+        self.ptr, self.live, self.n, self.guarded = None, set(), 0, guarded
+
+    def alloc(self):
+        self.n += 1
+        self.live.add(self.n)
+        return self.n
+
+    def hold_early(self):          # campaign_bsp_hold_size: only when no hold is in hand
+        if self.ptr is None:
+            self.ptr = self.alloc()
+
+    def reserve(self):             # campaign_bsp_placeholder_reserve
+        if self.guarded and self.ptr is not None:
+            return
+        self.ptr = self.alloc()    # the old code: a second memalign into the same pointer
+
+    def free(self):                # campaign_bsp_placeholder_free (load_assets, right before the BSP memalign)
+        self.live.discard(self.ptr)
+        self.ptr = None
+
+
+class FreshStartLeak(unittest.TestCase):
+    def start(self, guarded):
+        h = Holder(guarded)
+        h.hold_early()    # level_campaign: before the package
+        h.reserve()       # level_campaign: after campaign_load
+        h.free()          # the first load_assets
+        return h
+
+    def test_the_old_order_leaked_the_first_hold(self):
+        self.assertEqual(len(self.start(False).live), 1)   # 3.99 MB gone for the session: the block HEAPWALK showed beside the holes
+
+    def test_the_guarded_reserve_leaks_nothing(self):
+        self.assertEqual(len(self.start(True).live), 0)
+
+    def test_wiring_one_writer_per_hold_and_the_guard_comes_first(self):
+        i = LEVEL.index("static void campaign_bsp_placeholder_reserve(unsigned map) {")
+        body = LEVEL[i:LEVEL.index("\n}\n", i)]
+        self.assertTrue(body.split("\n")[1].strip().startswith("if (campaign_bsp_placeholder) return;"))   # the first statement: a hold in hand is never replaced
+        self.assertEqual(LEVEL.count("campaign_bsp_placeholder = memalign("), 2)                           # the reserve and campaign_bsp_hold_size, both guarded
+        j = LEVEL.index("static void campaign_bsp_hold_size(size_t want) {")
+        self.assertIn("if (campaign_bsp_placeholder || !want) return;", LEVEL[j:j + 200])
+        fresh = LEVEL[LEVEL.index("resource_peak_ram=resource_peak_vram=0;resource_peak_audio=0;"):]
+        self.assertLess(fresh.index("campaign_bsp_hold_early(map_current());"), fresh.index("campaign_bsp_placeholder_reserve(map_current());"))
+
+
 if __name__ == "__main__":
     unittest.main()

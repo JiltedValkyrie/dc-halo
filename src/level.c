@@ -6554,6 +6554,11 @@ static void load_viewmodel(FILE *pakf, const uint32_t *table, uint32_t mcount) {
         }
     }
     viewmodel=gun_models[0];armsmodel=hand_models[0];
+    if(show_stats>=2) {   /* VERBOSE: the first person load (the arms never spawn on a50, 2026-10-30): the hands row, the guns with a rig, the hand sets */
+        unsigned guns=0,sets=0;
+        for(unsigned w=0;w<FP_KINDS;w++) { guns+=gun_models[w] && gun_models[w]->rig; sets+=hand_models[w]!=NULL; }
+        printf("VERBOSE FP load: hands row %s, guns with a rig %u of %u, hand sets %u\n",hands==mcount?"MISSING":"found",guns,(unsigned)FP_KINDS,sets);
+    }
 }
 
 /* ---- M4 player death: the Chief's body (tools/assets/player_body.py states the contract and the cost) ----
@@ -8800,8 +8805,8 @@ static int load_models(const char *name) {
     /* A cinematic has no first-person weapon or hands.  In particular these
      * redundant disc reads sit at the end of every BSP transition, delaying
      * the next shot while the music is already playing. */
+    campaign_body_placeholder_free();   /* the body's hole goes back BEFORE the first person rigs load (F68: our own 1 MiB hole was still held when load_viewmodel ran and starved the rigs; the body, an addition, degrades first) */
     if (!cinema_mode && !(resident_reload && gun_models[0])) load_viewmodel(pakf, table, mcount);   /* a resident reload keeps the first person guns and hands (load_viewmodel always loads new copies) */
-    campaign_body_placeholder_free();   /* the hole held for the body since the package load: the body's allocations take it (her rule: gameplay never degrades) */
     if (campaign_mode && !cinema_mode && player_body < 0) player_body_load(pakf, table, mcount);   /* M4: after the first person rigs, which need their slots first */
     if (firefight_mode && player_body >= 0) ff_bodies_load(pakf, table, mcount);   /* the bots' bodies take the body's rig and graph */
     if (campaign_mode && !cinema_mode) vehicle_seats_setup();   /* P-B3: the Chief's seat clips and the vehicle seat markers, once the body exists */
@@ -15502,6 +15507,8 @@ static void draw_viewmodel(int translucent) {
     /* ACTIVE CAMO (F64): the gun and hands fade with the camo timer. Off (alpha 1) this is the draw it always was. On, the translucent pass draws every part at
      * the camo alpha (draw_fade, as the far rocks do) and the opaque pass leaves them out. */
     const float camo_alpha = camo_viewmodel_alpha();
+    if(show_stats>=2 && translucent && !(gameplay.tick&255u))   /* VERBOSE: the arms gate once every 256 ticks */
+        printf("VERBOSE FP draw: fp_ready %d, arms model %s, arms rig %s, camo alpha %.2f\n",fp_ready,armsmodel?"yes":"no",armsmodel&&armsmodel->rig?"yes":"no",(double)camo_alpha);
     if (camo_alpha < 1.0f) {
         if (!translucent) {
             if (armsmodel && armsmodel->rig) fp_arms_drawn = 1;   /* the hands are drawn in the translucent pass: hero detail must not lay them again */
@@ -32047,7 +32054,12 @@ static int campaign_begin_state(unsigned difficulty) {
  * reserve space for player_body_load's body+render buffers (their size depends on state load_assets itself builds, like max_part_vertices, not known this
  * early); player_body_fits is instead made to probe the true largest hole (below) so its decision is honest, even though a hole is not guaranteed for it. */
 static void *campaign_bsp_placeholder;
+/* A hold already in hand is never replaced (a10 x10 OOM at a10b, her b4 serial: HEAPWALK showed a 3,987,888 B block still in use beside the holes, = the biggest BSP (a10g 3,987,880 B) + header,
+ * HEAPLEAK +4443 KB at the level exit). level_campaign's fresh start takes the hold EARLY (campaign_bsp_hold_early, before the package) and this older reserve ran after campaign_load and
+ * assigned campaign_bsp_placeholder again without a free: the first block was lost for the whole session (the pointer is the only handle) and a second one held in its place. Now both go through
+ * the same rule, and the pointer has ONE writer: campaign_bsp_hold_size or this function, each only when it is NULL. */
 static void campaign_bsp_placeholder_reserve(unsigned map) {
+    if (campaign_bsp_placeholder) return;   /* campaign_bsp_hold_early already holds the hole: overwriting the pointer would leak that block (3.99 MB on a10) */
     const map_info_t *mi = map_info(map);
     size_t largest = 0;
     if (!mi) return;
