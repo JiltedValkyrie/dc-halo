@@ -15,6 +15,12 @@ class NpcVolumeReal(unittest.TestCase):
         self.assertIn('self.token("actors_volume"', branch)
         self.assertIn('target != "ai_actors" and not self.npc_real', branch)   # the non-ai object list fallback (c20, d40)
 
+    def test_a_list_get_of_players_is_the_player_not_an_ai_reference(self):
+        src = (ROOT / "tools" / "assets" / "convert_campaign.py").read_text(encoding="utf-8")
+        at = src.index("# F110 (c20 fall_killerz")
+        self.assertLess(at, src.index('if target != "ai_actors" and not self.npc_real:'))
+        self.assertIn('if index >= 1: self.token("const", value=1 if name == "volume_test_objects_all" else 0)', src[at:at + 1400])   # any / single: FALSE, all over no entries: TRUE
+
     def test_live_actors_feed_their_body_centre(self):
         src = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
         body = src[src.index("static void campaign_step(float dt,const float player[3]) {"):]
