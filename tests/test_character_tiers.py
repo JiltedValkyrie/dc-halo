@@ -170,7 +170,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertLess(loads.index('fopen(map_file("models.pak"), "rb")'), loads.index("tier_pak_open();"))
         self.assertNotIn("tier_pak_open", body("static void video_apply_options("))   # a resume never reloads the characters
         self.assertIn("tier_pak_close();", body("static void unload_models(void) {"))
-        self.assertIn("m->model_crc = row->tier ? row->crc : impostor_crc32(d, size);", body("static int load_model(model_t *m, const model_row_t *row) {"))
+        self.assertIn("m->model_crc = slimmed ? 0 : row->tier ? row->crc : impostor_crc32(d, size);", body("static int load_model(model_t *m, const model_row_t *row) {"))   # F85: the gameplay slice is another file, the card crc is the whole blob's
 
     def test_docs(self):
         readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")

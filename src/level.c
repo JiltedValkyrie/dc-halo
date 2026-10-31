@@ -116,6 +116,7 @@ static int fx_scorch_on_structure(const float pos[3], const float into[3]);   /*
 #include "impostor.h"
 #include "placement_lod.h"
 #include "model_tier.h"
+#include "model_slim.h"
 #include "balanced_near.h"
 #include "flashlight.h"
 #include "detail_fade.h"
@@ -3699,7 +3700,9 @@ static const env_probe_t *ring_probe;   /* env_mode 2: the sphere map's RAM copy
 static env_shade_t env_shade;
 static float draw_env_distance;
 static int draw_env_vehicle;
-static int draw_env_on;   /* the placement being drawn gets its reflection pass (VEHICLE / ARMOUR REFLECTIONS, draw_models) */
+static int draw_env_on;   /* the placement being drawn gets its reflection pass (VEHICLE REFLECTIONS / CHARACTER SHINE, draw_models) */
+static int draw_env_base_missing;   /* the opaque pass drew no mesh of the placement (the list was full): no base pass for a GEQUAL reflection or the Chief's glint to land on */
+static float draw_ring_gain = 1.0f;   /* draw_ring_part: the Chief glint's REFLECTION X when draw_env_light[0] does not carry it already (chief_glint_gain) */
 /* Reflection quality (src/env_levels.h): BASIC is the base visor, FULL unlocks selected high-cost passes. draw_env_level is the
  * placement level (env_level_for: every cutscene keeps its mesh level, but the player option still gates whether a pass exists). */
 static unsigned env_level = ENV_LEVELS, draw_env_level = ENV_LEVELS;
@@ -4895,6 +4898,7 @@ typedef struct {
     uint8_t shadow_crew, shadow_johnson, shadow_hostile, shadow_lifepod;   /* shadow_model_flags: SHADOW_CREW_*, cinematics\johnson, an enemy model, the lifepod (shadow.h shadow_actor_t) */
     uint8_t shadow_hero;        /* shadow_hero_kind: 1 Keyes (the captain), 2 marine_armored (Johnson with placement variant 100); the Chief is m->chief */
     uint8_t card_tried;         /* impostors.pak looked up (load_cards) */
+    uint8_t slimmed;            /* loaded as the gameplay slice (model_slim.h, F85): lod0 / lod1 geometry only, every tier row none */
     uint8_t card_only;          /* has a cutscene atlas row; failed upload cannot fall back to a mesh */
     uint8_t far_card;           /* gameplay far scenery of this model: its card stands in past the mesh reach (far_scenery) */
     uint8_t cinematic_card_requested; /* explicit actor card override from the editor */
@@ -6082,6 +6086,13 @@ static void tier_pak_open(void) {
 
 /* Where the blob of models.pak row `slot` loads from: its side pak row at the level's tier, else the models.pak row. Every model blob read
  * goes through here (tests/test_character_tiers.py checks no other reader of the index remains). */
+/* F85 (her ruling 2026-10-31: the Chief takes no tier but the low in gameplay, in-level scenes, the player body and the corpse; the first person hands the low at every preset): the two
+ * blobs that hold every detail tier inside one file. A baked cutscene (cinema_mode: its scene actor keeps High / Super high) and the viewer keep the whole blob. */
+#define HANDS_MODEL_NAME "characters\\cyborg\\fp\\fp"
+static int model_slim_tag(uint32_t tag) {
+    const char *n = asset_tag_name(tag);
+    return n && (!strcmp(n, CHIEF_MODEL_NAME) || !strcmp(n, HANDS_MODEL_NAME));
+}
 static void model_row(FILE *pakf, const uint32_t *table, uint32_t slot, int base, model_row_t *row) {   /* base 1: the models.pak row even when a tier pak has one */
     const uint32_t tag = table[slot * 3];
     if (alt_chief_size && tag == alt_chief_tag && gallery_pak_file && alt_chief_owner == entries) {   /* SETTINGS > MASTER CHIEF = HALO 2 */
@@ -6105,19 +6116,43 @@ static void model_row(FILE *pakf, const uint32_t *table, uint32_t slot, int base
         const uint32_t *r = tier_index + (uint32_t)k * MODEL_TIER_PAK_WORDS;
         *row = (model_row_t){ tier_pak, r[1], r[2], r[3], tier_pak_tier };
     } else {
-        *row = (model_row_t){ pakf, table[slot * 3 + 1], table[slot * 3 + 2], 0, MODEL_TIER_PAK_NONE };
+        *row = (model_row_t){ pakf, table[slot * 3 + 1], table[slot * 3 + 2], 0, MODEL_TIER_PAK_NONE, (unsigned)model_slim_wanted(cinema_mode, gallery_on, model_slim_tag(tag)), tag };
     }
 }
 
+static uint8_t slim_head[MODEL_SLIM_HEAD];   /* the leading bytes of the blob being planned (one load at a time) */
+static int slim_read(void *ctx, uint32_t offset, void *dst, uint32_t n) { const model_row_t *r = ctx; return loading_read(r->file, r->offset + offset, dst, n); }
+/* The slice's plan for `row` (model_slim.h), 0 when the row loads whole. slim_head holds the blob's first head_n bytes after a success. */
+static int slim_plan_row(const model_row_t *row, model_slim_t *plan, uint32_t *head_n) {
+    if (!row->slim || row->tier != MODEL_TIER_PAK_NONE) return -1;
+    const uint32_t n = row->size < sizeof(slim_head) ? row->size : (uint32_t)sizeof(slim_head);
+    if (!loading_read(row->file, row->offset, slim_head, n) || model_slim_plan(slim_head, n, row->size, plan, 0) != 0) return -1;
+    *head_n = n;
+    return 0;
+}
 static int load_model(model_t *m, const model_row_t *row) {
-    const uint32_t size = row->size;
+    uint32_t size = row->size, head_n = 0;
+    model_slim_t slim;
+    int slimmed = slim_plan_row(row, &slim, &head_n) == 0;
+    if (slimmed) {   /* F85: only the geometry a gameplay draw can pick (tables, lod0 + lod1, the tail), the other tiers never reach RAM */
+        m->data = memalign(32, (slim.new_size + 31) & ~31u);
+        slimmed = m->data && model_slim_build(&slim, slim_head, head_n, slim_read, (void *)row, m->data) == 0;
+        if (slimmed) {
+            size = slim.new_size;
+            const char *slim_name = asset_tag_name(row->tag);
+            printf("MODEL SLIM: %s %lu -> %lu bytes (%lu KB freed, low tier only)\n", slim_name ? slim_name : "model", (unsigned long)row->size, (unsigned long)size, (unsigned long)((row->size - size) / 1024));
+        } else { free(m->data); m->data = NULL; }   /* a read failed or no room for the slice: the whole blob, as before */
+    }
     m->data_bytes = size;
-    m->data = memalign(32, (size + 31) & ~31u);
-    if (!m->data || !loading_read(row->file, row->offset, m->data, size) || memcmp(m->data, "DCMD", 4))
-        return -1;
+    if (!slimmed) {
+        m->data = memalign(32, (size + 31) & ~31u);
+        if (!m->data || !loading_read(row->file, row->offset, m->data, size)) return -1;
+    }
+    if (memcmp(m->data, "DCMD", 4)) return -1;
+    m->slimmed = (uint8_t)slimmed;
     const uint8_t *d = m->data;
     /* a side pak blob carries its models.pak blob's crc: the cards are baked from models.pak and stay valid at every tier */
-    m->model_crc = row->tier ? row->crc : impostor_crc32(d, size);
+    m->model_crc = slimmed ? 0 : row->tier ? row->crc : impostor_crc32(d, size);   /* the slice is another file: a motion card baked from the whole blob is rejected (cards only come from the editor for a cutscene) */
     uint16_t h[8];
     memcpy(h, d + 4, sizeof(h));
     m->nodes = h[0]; m->markers = h[1]; m->regions = h[2]; m->perms = h[3]; m->shaders = h[4]; m->geoms = h[5]; m->parts = h[6];
@@ -6676,6 +6711,13 @@ static void ff_body_merge(uint32_t gtag) {
     free(x);
 }
 
+/* The bytes load_model keeps for `row`: the slice's size when the row loads sliced (F85), else the whole blob. */
+static size_t model_row_bytes(const model_row_t *row) {
+    model_slim_t plan;
+    uint32_t head_n;
+    return (size_t)(((slim_plan_row(row, &plan, &head_n) == 0 ? plan.new_size : row->size) + 31u) & ~31u);
+}
+
 static void player_body_load(FILE *pakf, const uint32_t *table, uint32_t mcount) {
     player_body = -1;
     player_body_bipd = UINT32_MAX;
@@ -6691,7 +6733,7 @@ static void player_body_load(FILE *pakf, const uint32_t *table, uint32_t mcount)
         if (models[j].tag == mtag && !models[j].shared_mesh && models[j].data) { own = &models[j]; break; }
     model_row_t body_row;
     model_row(pakf, table, slot, 1, &body_row);
-    const size_t mesh_bytes = own ? 0 : (size_t)((body_row.size + 31u) & ~31u);
+    const size_t mesh_bytes = own ? 0 : model_row_bytes(&body_row);
     const size_t body_bytes = mesh_bytes + graph_size + damage_size;
     const int vehicle_map = vehicle_ready;
     const size_t body_reserve = player_body_reserve(vehicle_map, render_buffer_missing(), PLAYER_BODY_RAM_RESERVE);   /* the buffers held since the BSP are no longer free RAM to keep */
@@ -9093,6 +9135,9 @@ static float chief_knob(int i) { return tuners_live() ? gallery_halo[i] : galler
 static int cine_point_lights(void) { return object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP && (cinema_mode || cinematic_on) && chief_knob(GH_CH_PTL) > 0.5f; }
 static int cine_point_lights_on(const model_t *m) { return (m->character || m->chief) && cine_point_lights(); }
 static float chief_refl_scale(const model_t *m) { return m->chief && (tuners_live() || cinema_mode) ? chief_knob(GH_CH_REFL) : 1.0f; }
+/* F85 (her ruling 2026-10-31: the Chief's glint is free and always on): the glint takes REFLECTION X in gameplay and in-level scenes too, where draw_env_light[0] stays unscaled (the visor keeps 1.0, F83): the gain the
+ * glint multiplies it by. 1 where chief_refl_scale already scaled the alpha (a baked cutscene, live tuners). */
+static float chief_glint_gain(const model_t *m) { return m->chief && !(tuners_live() || cinema_mode) ? chief_knob(GH_CH_REFL) : 1.0f; }
 /* ROOM (the viewer's Chief): the light a scene's Chief takes, from the shipped grids (tools/assets/chief_room_lights.py prints these rows: grid_object at the scene's cutscene flag, five points of a 0.5 wu sphere
  * 0.55 wu over his feet; a30 bridge has no floor under him, so it is the BSP's default lighting). The game ignores it: there the Chief takes the room he is in (placement_lighting). */
 #define CHIEF_ROOMS 4
@@ -11913,8 +11958,10 @@ static void draw_env_part(const model_t *m, const uint8_t *part, unsigned shader
  * drawn in a baked scene: the per pixel mask pass at (the reflection tint alpha - 0.5), the rest being baked. The alpha is the scene's model tint (hs rasterizer_model_ambient_reflection_tint, F56) when the scene sets one (b40, c40, d20, d40: 1.0), else the object's own lighting sample (object_lights.c:2347-2353; a10 x20 0.95, x10 cryo 0.79, x30 0.99, a30 bridge the default 0.5 = nothing beyond the bake): OpenCE draws the reflection in every scene at the object's tint, and the baked half is the same from every camera, so without this pass the a10 / a30 scenes had no glint that moves with the camera (her b6 boot, FEATURE_GAPS F73). Costs 0.8-1.6 ms at the
  * Fidelity tier (measured on the High mesh, docs/plans/CHIEF_ARMOUR_GRAPHICS.md); nothing without the data. */
 static int cine_armour_mask_on(const model_t *m, int shader) {
-    return (cinema_mode || (gallery_on && gallery_baked_entry)) && draw_env_on && m->env && shader >= 0 && shader < (int)m->shaders && m->env[shader].min_level == ENV_LEVEL_FULL && m->env[shader].mask >= 0 &&
-           m->env[shader].tex >= 0 && m->kind[shader] == 0 && draw_env_light[0] > ARMOUR_BAKED_REFLECTION;
+    /* F85 (her ruling 2026-10-31): the Chief's glint is free, so no CHARACTER SHINE value, QUALITY preset, OBJECT DETAIL tier or DYNDIST step gates it: every Chief (gameplay, in-level scenes, the corpse, the cutscenes) takes it where
+     * the data is (the mask entry) and his lighting reflects (alpha x REFLECTION X above the 0.5 baked into the colour map); only a placement whose base pass is missing (draw_env_base_missing) skips it. */
+    return (m->chief || cinema_mode || (gallery_on && gallery_baked_entry)) && !draw_env_base_missing && m->env && shader >= 0 && shader < (int)m->shaders && m->env[shader].min_level == ENV_LEVEL_FULL && m->env[shader].mask >= 0 &&
+           m->env[shader].tex >= 0 && m->kind[shader] == 0 && draw_env_light[0] * chief_glint_gain(m) > ARMOUR_BAKED_REFLECTION;
 }
 static void draw_ring_part(const model_t *m, const uint8_t *part, unsigned shader, float alpha_sub) {
     const model_env_t *ev = &m->env[shader];
@@ -11927,7 +11974,7 @@ static void draw_ring_part(const model_t *m, const uint8_t *part, unsigned shade
     float perp[3], para[3];
     for (int k = 0; k < 3; k++) { perp[k] = ev->perp_tint[k] * draw_env_light[1 + k]; para[k] = ev->para_tint[k] * draw_env_light[1 + k]; }
     env_shade_init(&env_shade, perp, ev->perp_brightness, para, ev->para_brightness,
-                   env_reflection_fraction(draw_env_distance, ev->falloff, ev->cutoff), draw_env_light[0] > alpha_sub ? draw_env_light[0] - alpha_sub : 0.0f, 1.0f, ev->mask_scale);   /* alpha_sub: the strength already baked into the texture (the Chief armour, 0.5) */
+                   env_reflection_fraction(draw_env_distance, ev->falloff, ev->cutoff), draw_env_light[0] * draw_ring_gain > alpha_sub ? draw_env_light[0] * draw_ring_gain - alpha_sub : 0.0f, 1.0f, ev->mask_scale);   /* alpha_sub: the strength already baked into the texture (the Chief armour, 0.5) */
     env_shade.pole_start = 2.0f;   /* no -Z cap fade: it hides sphere uv interpolation, and this pass samples the map at each vertex */
     pvr_poly_hdr_t header;
     env_header(t, &entries[ev->mask], &header);
@@ -11938,7 +11985,7 @@ static void draw_ring_part(const model_t *m, const uint8_t *part, unsigned shade
     env_mode = 0;
 }
 
-/* The model matcap pass (matcap.h): an enemy's sheen record (ARMOUR REFLECTIONS MEDIUM or FULL, env_reflect.py SHEEN_ENV_SPEC) or the ridden vehicle's
+/* The model matcap pass (matcap.h): an enemy's sheen record (CHARACTER SHINE FINE or FINEST, env_reflect.py SHEEN_ENV_SPEC) or the ridden vehicle's
  * reflection shaders (VEHICLE REFLECTIONS BASIC), one additive GEQUAL pass of the part over its own base pass, on the near mesh only (draw_regions lod 0;
  * the mask is baked on it). OpenCE's data says how much: the record's tints and brightness times the lighting's reflection tint, the shader's falloff /
  * cutoff fraction (none when it is 0: rasterizer_xbox_models.c:2046), the multipurpose RED mask per vertex. The picture is the shared chrome, tinted by the
@@ -12351,11 +12398,13 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 continue;
             }
             if (translucent && cine_armour_mask_on(m, shader) && !detail_mode && draw_fade <= 0.0f && !lod) {   /* CHIEF ARMOUR MASK PASS (her Option 1): every baked scene (the scene's tint, else the object's own) */
+                draw_ring_gain = chief_glint_gain(m);
                 draw_ring_part(m, part, (unsigned)shader, ARMOUR_BAKED_REFLECTION);
+                draw_ring_gain = 1.0f;
                 continue;
             }
             if (translucent && m->env && !lod && !detail_mode && draw_fade <= 0.0f && shader >= 0 && shader < m->shaders) {
-                if (draw_env_on &&   /* VEHICLE / ARMOUR REFLECTIONS (draw_models); the level picks visor or armour below */
+                if (draw_env_on &&   /* VEHICLE REFLECTIONS / CHARACTER SHINE (draw_models); the level picks visor or armour below */
                     env_texture(&m->env[shader], draw_env_level) >= 0 && m->kind[shader] == 0 &&
                     (cinema_mode || !(part_flags & PART_CINEMATIC_ONLY))) {
                     draw_env_part(m, part, (unsigned)shader, draw_env_level);   /* the reflection pass over the opaque pass's part (an opaque shader is not drawn in this one); the far mesh has none */
@@ -14087,7 +14136,7 @@ static void frame_far_frame(void) {   /* once a frame (render_world, before dd_f
     if (armsmodel != ff_arms_model || hero_tier != ff_arms_tier) {   /* the arms' restore cost: OBJECT DETAIL's hands minus Halo's low ones (fp_arms_tier) */
         ff_arms_model = armsmodel;
         ff_arms_tier = hero_tier;
-        ff_ctl.arms_cost_us = armsmodel ? frame_far_cost(armsmodel, hero_tier, MODEL_TIER_PERFORMANCE, 0) : 0u;
+        ff_ctl.arms_cost_us = 0u;   /* F85: the arms are Halo's low at every OBJECT DETAIL, so FRAME FAR has no restore cost for them */
     }
     const uint64_t idle = frame_profile.last_us[FP_VBLANK] + frame_profile.last_us[FP_OVERLAY], total = frame_profile.last_total;   /* work, never wall time (as dd_frame) */
     if (ff_ctl.n) {   /* an actor or body with no placement this frame (dead, suspended, faded) leaves the set: its key may come back as another character */
@@ -14100,7 +14149,7 @@ static void frame_far_frame(void) {   /* once a frame (render_world, before dd_f
         framefar_keep_listed(&ff_ctl, FF_KEY_ACTOR, live, live_n);
     }
     frame_far_seen = ff_ctl.seen_n;
-    framefar_step(&ff_ctl, (float)(total > idle ? total - idle : 0) * 0.001f, (float)total * 1e-6f, fp_arms_drawn, fp_arms_detail_pass && frame_far_hands_live(), !dd_on || dyndist_s1_may_recover(&dd_ctl));
+    framefar_step(&ff_ctl, (float)(total > idle ? total - idle : 0) * 0.001f, (float)total * 1e-6f, 0 /* F85: the arms are low already, no last drop (fp_arms_drawn) */, fp_arms_detail_pass && frame_far_hands_live(), !dd_on || dyndist_s1_may_recover(&dd_ctl));
     frame_far_arms_low = ff_ctl.arms_low;
     frame_far_hands_shed = ff_ctl.hands_shed;
     frame_far_sat = ff_ctl.sat;
@@ -14785,7 +14834,7 @@ static void draw_models(int translucent) {
         /* VEHICLE REFLECTIONS BASIC: the ridden vehicle gets the matcap pass (draw_matcap_part, the shared chrome); MEDIUM / FULL keep the real pass.
          * Dreamcast departure (CPU, VRAM): matcap.h. */
         draw_veh_matcap = pl->vehicle && m->has_env && vehicle_refl == VIDEO_REFL_BASIC && (int)pl->vehicle - 1 == player_vehicle;
-        draw_matcap = (m->has_sheen && armour_refl >= VIDEO_REFL_MEDIUM && (!translucent || mc_mark)) || draw_veh_matcap;   /* the enemy matcap: Balanced and up (ARMOUR REFLECTIONS MEDIUM / FULL), drawn only over a near mesh the opaque pass marked */
+        draw_matcap = (m->has_sheen && armour_refl >= VIDEO_REFL_MEDIUM && (!translucent || mc_mark)) || draw_veh_matcap;   /* the enemy matcap: Balanced and up (CHARACTER SHINE FINE / FINEST), drawn only over a near mesh the opaque pass marked */
         jig_prepare(m, pl, placement_order[k].i, posed ? skin : NULL, dist2);   /* CHEST MOTION: Cortana's spring, read by the build_ctx below */
         if (CORTANA2 && m->cortana) cortana2_prepare((int)placement_order[k].i, posed ? skin : NULL, m->nodes);   /* CORTANA2: her breath, this placement */
         /* Her halos, inner light and SHADE in the game (her ask 2026-10-27, after the b5 a10b screenshot: "ship them to the game, only at Balanced and above"):
@@ -14834,12 +14883,13 @@ static void draw_models(int translucent) {
                                              shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
             draw_env_vehicle = pl->vehicle != 0;
             /* VEHICLE REFLECTIONS: BASIC the vehicle the player rides, MEDIUM also those within REFLECTION DISTANCE, FULL every one (a vehicle has no
-             * tessellated mesh: the full level). ARMOUR REFLECTIONS: the visor / armour mesh level (env_levels.h), OFF none. */
+             * tessellated mesh: the full level). CHARACTER SHINE: the visor mesh level (env_levels.h), OFF none. */
             draw_env_on = draw_env_vehicle
                 ? !draw_veh_matcap && (vehicle_refl == VIDEO_REFL_FULL || (vehicle_refl != VIDEO_REFL_OFF && (int)pl->vehicle - 1 == player_vehicle) ||
                   (vehicle_refl == VIDEO_REFL_MEDIUM && dist2 <= reflection_reach * reflection_reach))
                 : armour_refl != VIDEO_REFL_OFF;
-            if (translucent && placement_drew && fade >= 1.0f && !drew)
+            draw_env_base_missing = translucent && placement_drew && fade >= 1.0f && !drew;
+            if (draw_env_base_missing)
                 draw_env_on = 0;   /* the opaque pass drew no mesh of it (the list was full): no base pass for GEQUAL to land on */
             draw_env_level = draw_env_vehicle ? ENV_LEVEL_FULL : env_level_for(env_level, cinema_mode, pl->seated);
             if (m->chief && !cinema_mode && !draw_env_vehicle) draw_env_level = ENV_LEVEL_VISOR;   /* FEATURE_GAPS F83 (her directive 2026-10-31, x30's in-level scene still 'very shiny'): the Chief outside a baked cutscene keeps the baked colour map's reflection and the plain visor mesh, no 4x / 16x tessellated reflection; the baked cutscenes (cinema_mode) and the viewer keep the full level */
@@ -14856,6 +14906,7 @@ static void draw_models(int translucent) {
             ? chief_balanced_pick(m->tier.rows ? (int)placement_order[k].i + 1 : 0, dist2, model_tier_cinematic(&m->tier, cine_tier, focal, pl->scale,
                                    shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]),
                                                 shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2])), pl->movie_star))
+            : m->chief && !cinema_mode && !gallery_on && !m->alt_campaign ? MODEL_TIER_PERFORMANCE   /* F85 (her ruling 2026-10-31): gameplay, in-level scenes, the player's body and the corpse draw Halo's low, at every OBJECT DETAIL */
             : (cinema_mode || cinematic_on) && m->character && !m->chief ? cine_tier : m->character ? play_tier : hero_tier;
         /* the Chief seated in a gameplay vehicle or the player's death body: Halo's low (model_tier_rider, user ruling 2026-10-24); cutscenes keep the pick above. FIREFIGHT's Chief bots
          * (placement_t.bot) are always Halo's low, whatever OBJECT DETAIL says (her rule 2026-10-25: all bots use low models only; the player's own body keeps its tier) */
@@ -15618,7 +15669,7 @@ static void viewmodel_place(placement_t *pl) {
     }
 }
 /* The rig's reflection pass state (draw_env_part reads it; draw_models sets it per placement). Without this the hands took the last world object's: its
- * on / off, mesh level and lightmap tint changed with the draw order, the hands' flicker under ARMOUR REFLECTIONS FULL. camera_distance (OpenCE
+ * on / off, mesh level and lightmap tint changed with the draw order, the hands' flicker under CHARACTER SHINE FINEST. camera_distance (OpenCE
  * rasterizer_xbox_models.c:1736, the centroid along the camera forward): the rig box's middle along rig x, which is the forward (viewmodel_place). */
 static void viewmodel_env(const model_t *m, const placement_t *pl, const objlight_lighting_t *light) {
     draw_env_vehicle = 0;
@@ -15647,7 +15698,7 @@ static void draw_shield_arms(const model_t *arms) {
 #define VIEWMODEL_CAMO_MIN 0.15f
 static float camo_viewmodel_alpha(void) { return gameplay_camo_view_alpha(gameplay.player.camo_ticks, VIEWMODEL_CAMO_MIN); }   /* gameplay.c: the arithmetic, host tested */
 static void draw_viewmodel(int translucent) {
-    if (!translucent) { fp_arms_detail = 0; fp_arms_drawn = 0; fp_arms_detail_pass = 0; fp_arms_tier = frame_far_arms_low ? MODEL_TIER_PERFORMANCE : hero_tier; }   /* FRAME FAR's last drop, see frame_far_arms_low */
+    if (!translucent) { fp_arms_detail = 0; fp_arms_drawn = 0; fp_arms_detail_pass = 0; fp_arms_tier = MODEL_TIER_PERFORMANCE; }   /* F85 (her ruling 2026-10-31: 'you can't even really see his arms'): Halo's low hands at every preset; FRAME FAR's last drop is already taken */
     /* dead: the first person weapon is gone the tick the unit dies (first_person_weapons.c:654 render_update shows it only when the
      * director's perspective is first person, and the dead camera is neutral, camera/director.c:300-326) */
     if (!viewmodel || !walk_mode || cinema_mode || (campaign_mode && (!campaign_armed || gameplay.player.dead)) || (scam.on && scam.have) || player_vehicle >= 0 || chasecam_busy(&chase_cam) || (firefight_mode && chase_view_on) || zoom_level >= 0)   /* FIREFIGHT's third person view shows the Chief, not his hands */
@@ -19792,7 +19843,7 @@ static void video_apply_options(const video_t *video) {
     env_caps_apply();   /* again: COMPARE > SPHERE CAP OFF reads dbg_bits */
     dbg_capture_setup();   /* MEMORY LOG / LOG ON SCREEN rings */
     armour_refl = video_option(video ? video->reflection_armour : -1, VIDEO_REFL_LEVELS, VIDEO_REFL_MEDIUM);
-    /* ARMOUR REFLECTIONS is the Chief's reflection mesh level (env_levels.h): BASIC = ENV_LEVEL_VISOR (base visor), MEDIUM = ENV_LEVEL_TESS (4x),
+    /* CHARACTER SHINE (reflection_armour) is the Chief's visor mesh level (env_levels.h): BASIC = ENV_LEVEL_VISOR (base visor), MEDIUM = ENV_LEVEL_TESS (4x),
      * FULL = ENV_LEVEL_FULL (16x and the armour); the presets keep the old OBJECT DETAIL mapping (Performance base, Balanced 4x, Fidelity full). */
     env_level = armour_refl == VIDEO_REFL_OFF ? ENV_LEVEL_VISOR : (unsigned)armour_refl;
     particle_cap = (unsigned)video_particle_cap[video_option(video ? video->particles : -1, VIDEO_PARTICLE_COUNT,
@@ -33843,7 +33894,7 @@ static void gallery_model_pass(int translucent) {
     if (translucent ? !(m->has_translucent || m->has_env || m->has_sheen || m->has_glass || gallery_ui.has_car_lights) : !m->has_opaque) return;   /* has_car_lights: the HEADLT / TAILLT halos */   /* has_sheen: the enemies' chrome is a translucent pass */
     const float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], dz = pl->pos[2] - cam[2];
     const float dist2 = shz_vec3_dot(shz_vec3_init(dx, dy, dz), shz_vec3_init(dx, dy, dz));
-    draw_matcap = m->has_sheen;   /* an enemy's sheen records take the matcap pass as the game draws them (ARMOUR REFLECTIONS at the viewer's max; OpenCE's own pixel shader reflects every soso, the game only the enemies') */
+    draw_matcap = m->has_sheen;   /* an enemy's sheen records take the matcap pass as the game draws them (CHARACTER SHINE at the viewer's max; OpenCE's own pixel shader reflects every soso, the game only the enemies') */
     draw_veh_matcap = 0;
     cc_colour.m = NULL;
     if (gallery_var_count && m->has_cc) {   /* the COLOUR row's variant: the change colours (step 1) and the copy row (step 2, the variant's index) */

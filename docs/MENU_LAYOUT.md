@@ -56,7 +56,7 @@ to 854x480 as a TV does). The card's CPU / GPU / VRAM pips are `video_costs.c` (
 
 VIDEO: the five tabs are `mw_draw_tabs` (the LT / RT chips are in the help strip); the rows keep their value words and notes (`menu_draw.c video_row_text`,
 moved from main.c), and the card adds every choice of the rows that have a few as chips (`video_chips`: quality, screen shape, resolution, HUD margin,
-the three distances, object detail, lighting, armour detail, wall shine in its LEFT / RIGHT order, vehicle and armour shine, particles,
+the three distances, object detail, lighting, armour detail, wall shine in its LEFT / RIGHT order, vehicle and character shine, particles,
 flashlight, anti-aliasing); DRAW DISTANCE, OBJECT SHADOWS and REFLECTION DISTANCE have too many values for chips. REMAP: nine action rows in a window
 (`mw_window_first`) with the progress bar, the card holds slot 1 and slot 2 (the active one lit, chevrons), the capture prompt and the strip's
 WAITING FOR AN INPUT.

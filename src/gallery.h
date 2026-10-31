@@ -616,7 +616,7 @@ static inline void gallery_video_profile(video_t *out, const video_t *player) {
     v.reflection_environment = video_wall_order[VIDEO_WALL_COUNT - 1];       /* REFLECTIONS: REAL MAP (the costliest, video_wall_order) */
     v.reflection_distance = VIDEO_REFLECTION_DISTANCE_COUNT - 1;              /* REFLECTIONS: 32 wu */
     v.reflection_vehicles = VIDEO_REFL_LEVELS - 1;                            /* REFLECTIONS: REAL, ALL */
-    v.reflection_armour = VIDEO_REFL_LEVELS - 1;                              /* REFLECTIONS: FULL ARMOUR */
+    v.reflection_armour = VIDEO_REFL_LEVELS - 1;                              /* REFLECTIONS: CHARACTER SHINE FINEST */
     v.particles = VIDEO_PARTICLE_COUNT - 1;                                   /* EFFECTS: 256, ALL EMITTERS */
     v.vehicle_particles = VIDEO_VEHICLE_PARTICLE_COUNT - 1;                   /* EFFECTS: VEHICLE PARTICLES 100 % */
     v.flash_objects = 1;                                                      /* EFFECTS: ON */
