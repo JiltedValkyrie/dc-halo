@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """OUTPOST's story texts: the opening, the tie-in, the 27 contracts' reports (a debrief and a diary page each), the ending, the bridge, and the 27 briefings and 27 short debriefs
-(docs/archive/outpost/OUTPOST_MISSIONS.md 2.1 and 12.3, docs/archive/outpost/OUTPOST_STORY_M4.md; the bible and its canon check in <patches>/83_story_opening_draft.md). Halo: DCE DEPARTURE, not OpenCE: OpenCE has
+(docs/plans/OUTPOST_MISSIONS.md 2.1 and 12.3, docs/plans/OUTPOST_STORY_M4.md; the bible and its canon check in <patches>/83_story_opening_draft.md). Halo: DCE DEPARTURE, not OpenCE: OpenCE has
 no OUTPOST layer. Original text, 2554, strict canon, no canon person on stage. The sources are tools/assets/outpost_story/*.txt; this tool checks them and packs outpost_story.bin, which
 src/outpost_story.h reads.
 

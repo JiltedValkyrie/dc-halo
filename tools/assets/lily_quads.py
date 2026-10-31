@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Lily quads: a flat c10 lily pad cluster drawn as ONE horizontal quad over its own baked top-down texture (Halo: DCE DEPARTURE on looks only, her approval
-2026-10-30, docs/archive/graphics/PROP_REDUCTIONS.md "Lily pad quads").  Same family as xfar.py (cross-quads), but one quad, because the pads are flat.
+2026-10-30, docs/PROP_REDUCTIONS.md "Lily pad quads").  Same family as xfar.py (cross-quads), but one quad, because the pads are flat.
 
   python tools/assets/lily_quads.py --map c10 [--preview DIR]     # dry run: footprint, quad height, texture size per lily model (PNG previews with --preview)
 

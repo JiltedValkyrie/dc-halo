@@ -2,7 +2,7 @@
 
 c10 in OpenCE main.c scenario_paths (:712). Nothing is hand-built: the tracks are the automatic entry points of the scenario scripts.
 Unsupported operations are skipped and logged (spec D1). VEHICLES is False (Pelican, c_dropship, the cinematic vehicles): every vehicle op is skipped and logged
-(docs/archive/campaign/CAMPAIGN_RUNTIME.md "c10, c20 and d40 as compiled campaigns").
+(docs/CAMPAIGN_RUNTIME.md "c10, c20 and d40 as compiled campaigns").
 """
 NAME = "c10"
 PLAYABLE = True
@@ -39,7 +39,7 @@ CINEMATIC_SCENES = (("x50", "x50", {"bsp": 2, "skippable": True, "movie_at": "ci
                                                            "vm": ("wake", "switch_bsp", "object_teleport", "device_set_position")}))
 strict_starts = False
 # The bipeds the scripts make actors with ai_attach_free (ai_script.c:3513: no encounter): the_horror: Jenkins' infection forms (9), the extraction cutscene's marines (skipped scenes keep theirs uncreated). Each is a named spawn row in no scenario encounter, made by its
-# object_create(_anew)(_containing), put on its flag by object_teleport and driven by ai_command_list_by_unit (convert_campaign.py FREE_ACTORS, docs/archive/campaign/CAMPAIGN_RUNTIME.md "Free actors").
+# object_create(_anew)(_containing), put on its flag by object_teleport and driven by ai_command_list_by_unit (convert_campaign.py FREE_ACTORS, docs/CAMPAIGN_RUNTIME.md "Free actors").
 FREE_ACTORS = True
 SCOPE = "Dreamcast gameplay adaptation of c10 through the generic compiler (disc 2 bring-up); unsupported operations are skipped and logged, not complete HSC emulation"
 LIMITATIONS = [

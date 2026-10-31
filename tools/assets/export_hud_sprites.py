@@ -29,13 +29,13 @@ straight-edged bands. A pip is a quad (xl0, xr0) at y0 and (xl1, xr1) at y1, all
 alpha = intensity + 1 (so "alpha <= lit" is OpenCE's strict "intensity < lit", and intensity 0 stays a pip) and the mean
 coverage of its texels. Texels under COVERAGE_MIN are antialiasing fringe and left out of the shape.
 
-Crosshairs as shapes (SHAPE_TAGS, docs/archive/feature/HUD.md): the reticle sheets are traced the same way, one class (alpha 1) with the texel
+Crosshairs as shapes (SHAPE_TAGS, docs/HUD.md): the reticle sheets are traced the same way, one class (alpha 1) with the texel
 alpha as coverage, so the runtime draws them as flat bands in the crosshair's tint and never uploads their 152 KB of ARGB4444
 (Dreamcast VRAM adaptation: OpenCE draws the bitmaps, hud_draw.c hud_draw_bitmap_internal). Hard edges, same silhouette.
 
 Cost: a pip is four vertices on the TA every frame. An over-MAX_QUADS sprite is refitted with a looser edge tolerance (x1.5 per try,
 at most HARD_TOLERANCE px), never by merging thresholds. On a10 this does not lower the counts (the pieces of one alpha are
-disconnected stripe profiles, not noisy edges); tests/test_hud.py bounds the tables. docs/archive/feature/HUD.md, Dreamcast adaptation 2.
+disconnected stripe profiles, not noisy edges); tests/test_hud.py bounds the tables. docs/HUD.md, Dreamcast adaptation 2.
 """
 import json
 import struct
@@ -52,7 +52,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CLASS_REACH = 1         # texel alphas this close to a pip's commonest alpha belong to it (DXT / resampling noise)
 EDGE_TOLERANCE = 1.2    # pixels a row edge may stray from the band's straight edge
 MAX_QUADS = 500         # per sprite; over it the edge tolerance is loosened, step by step up to HARD_TOLERANCE
-HARD_TOLERANCE = 4.0    # pixels: never coarser, whatever the count (docs/archive/feature/HUD.md, TA bandwidth adaptation)
+HARD_TOLERANCE = 4.0    # pixels: never coarser, whatever the count (docs/HUD.md, TA bandwidth adaptation)
 COVERAGE_MIN = 64       # texel alpha (coverage) below this is antialiasing fringe, not part of a pip's flat shape
 SHAPE_TAGS = ("hud_reticles", "hud_reticle_warnings")   # bitmap names traced into shapes (crosshairs), never uploaded
 SHAPE_TOLERANCE = 0.25  # pixels: crosshair rings are 1-2 px wide, a looser edge turns them into polygons (1501 bands on a10, max 181)

@@ -10,7 +10,7 @@ OpenCE shader `levels\\b30\\devices\\interior tech objects\\holo control\\shader
            final colour = a x b + c x d
 So the screen is the glyph fills filled with the scrolling readout, plus the glyph outlines seen through the sliding stripes, added to what is behind.
 The PVR draws one texture per polygon and cannot multiply two, so the game draws the face only (level.c, her c10 report: the added band was the stripes). This script
-renders the combiner for any time t so the look can be judged before it is baked in (docs/archive/feature/DREAMCAST_MAGIC.md, "HOLO tab").
+renders the combiner for any time t so the look can be judged before it is baked in (docs/plans/DREAMCAST_MAGIC.md, "HOLO tab").
 
   python tools/assets/holo_merge.py --renders OUT_DIR      the contact sheets, strips and brightness rows for her to approve (README.txt lists the files)
   holo_merge.render(layers, t, ...) -> float RGB array in the face atlas space (512 x 512), for the game's bake later.
@@ -144,7 +144,7 @@ def sheet(panels, cols, gap=6, bg=(24, 24, 24)):
 
 README = """Holo display renders (holo_merge.py, PC side). Each image is the display's own area of the face atlas, the combiner of OpenCE's `holo control` shader added to black.
 OpenCE: final = readout x face alpha (glyph fills, the readout scrolls in v every 0.25 s) + face x band (outlines through stripes, the band slides in u every 10 s).
-The game now draws the FACE ONLY (option F). Pick the look and the form (see the numbers in the lead's message / docs/archive/feature/DREAMCAST_MAGIC.md "HOLO tab").
+The game now draws the FACE ONLY (option F). Pick the look and the form (see the numbers in the lead's message / docs/plans/DREAMCAST_MAGIC.md "HOLO tab").
 
 <name>_options.png   six options, labelled: A exact combiner t=0, B t=2.5 s, C t=5 s, D t=7.5 s (band offsets; the readout phase also differs), E face x band only (no fills), F face only (what the game draws now)
 <name>_strip_readout.png   the exact combiner at 8 steps across the readout's 0.25 s cycle (band fixed at t=0)

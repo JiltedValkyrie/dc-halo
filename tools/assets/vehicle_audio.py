@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Bake the object-attached looping sounds of the gameplay vehicles of one map (vehicles spec F7, docs/archive/audio/AUDIO.md "Vehicle sound") and, since DCVF
-version 3, of its placed machines and controls (docs/archive/audio/AUDIO.md "Machine and control loops").
+"""Bake the object-attached looping sounds of the gameplay vehicles of one map (vehicles spec F7, docs/AUDIO.md "Vehicle sound") and, since DCVF
+version 3, of its placed machines and controls (docs/AUDIO.md "Machine and control loops").
 
   python tools/assets/vehicle_audio.py --map a30 [--plan]
       --plan   census only: no audio is converted, nothing is written
@@ -57,7 +57,7 @@ DCVF (little endian, rows 4 byte aligned):
   version 3 header 48: version 2's plus the machine table (offset, count).  Its type rows after the vehicle palette rows are the machine types
               (vehicle_type 0xFF, modes[i][2] = the DeviceIn enum index of incoming value i; the shot rows are NONE); mach 8: machine or control TAG
               index u32 (the key campaign/devfx.bin rows carry), type row u16, pad u16.
-  actor types (the sentinel's hum, docs/archive/audio/AUDIO.md "Sentinel hum"): type rows of vehicle_type 0xFE after the machine types, modes[i] = [object, unit, biped] enum indices of incoming
+  actor types (the sentinel's hum, docs/AUDIO.md "Sentinel hum"): type rows of vehicle_type 0xFE after the machine types, modes[i] = [object, unit, biped] enum indices of incoming
               value i (alive, aiming change, flying velocity: objects.c :2362, units.c :1154, bipeds.c :982); the machine table's `tag` of such a row is the unit's MODEL tag (the
               spawn rows' model_tag). A bipd tag with an lsnd attachment that an encounter's squad or a free biped places, the BSPs of those placements (the encounter's bsp index).
 """
@@ -115,7 +115,7 @@ MAX_ATT = 4        # src/vehsound.h VEHSND_MAX_ATT: the Pelican has three
 MAX_FN = 4         # NUMBER_OF_OUTGOING_OBJECT_FUNCTIONS
 MAX_TYPES = 32     # src/vehsound.h VEHSND_MAX_TYPES: the vehicle palette (12) then the machine types
 MACHINE = 0xFF     # src/vehsound.h VEHSND_VT_MACHINE
-ACTOR = 0xFE       # src/vehsound.h VEHSND_VT_ACTOR: the sentinel's biped (docs/archive/audio/AUDIO.md "Sentinel hum")
+ACTOR = 0xFE       # src/vehsound.h VEHSND_VT_ACTOR: the sentinel's biped (docs/AUDIO.md "Sentinel hum")
 OBJ_ALIVE, UNIT_AIMING_CHANGE, BIPED_FLYING_VELOCITY = 18, 3, 1   # src/vehsound.h VEHSND_OBJ_ALIVE, VEHSND_UNIT_AIMING_CHANGE, VEHSND_BIPED_FLYING_VELOCITY (tests/test_sentinel_hum.py reads them from the schema)
 TIER_DEFAULT = 3   # an attachment whose sound class is unknown: a vehicle engine
 
@@ -486,7 +486,7 @@ def area_names(boxes, areas, index, pos):
 
 
 def machine_census(m, name, index, boxes):
-    """The machines and controls the scenario places whose tag has an lsnd attachment (docs/archive/audio/AUDIO.md "Machine and control loops"): dict(types, fns, atts,
+    """The machines and controls the scenario places whose tag has an lsnd attachment (docs/AUDIO.md "Machine and control loops"): dict(types, fns, atts,
     snds, machines), indices local (type 0 is the first machine type; the caller offsets them)."""
     import export_vehicles as ev
     import halotags as ht
@@ -574,7 +574,7 @@ def check_actor_modes(path, refs, start, names):
 
 
 def actor_census(m, name, index, boxes):
-    """The sentinels the scenario places (an encounter's squad, or a free biped) whose biped tag has an lsnd attachment (docs/archive/audio/AUDIO.md "Sentinel hum"): dict(types, fns, atts, snds,
+    """The sentinels the scenario places (an encounter's squad, or a free biped) whose biped tag has an lsnd attachment (docs/AUDIO.md "Sentinel hum"): dict(types, fns, atts, snds,
     machines) like machine_census; the machine row's tag is the biped's MODEL tag (the spawn rows' model_tag), the areas are the BSPs of the placements."""
     import export_vehicles as ev
     import halotags as ht

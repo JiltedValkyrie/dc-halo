@@ -11,7 +11,7 @@ Output (next to vehicles.bin, a map with VEHICLES only):
 Types are in scenario `vehicle palette` order = the DCVH type rows of vehicles.bin (export_vehicles.collect). to_node takes the vehicle MODEL frame
 (the frame of vehicle.c vehicle_model_to_world, the frame of the DCVH hull spheres) at the bind pose into the coll node's space.
 
-OpenCE (traced, docs/archive/feature/VEHICLES.md "Ship collision"): a biped's move collision_move_pill (units/bipeds.c:2593-2644) uses
+OpenCE (traced, docs/VEHICLES.md "Ship collision"): a biped's move collision_move_pill (units/bipeds.c:2593-2644) uses
 _collision_test_for_bipeds_living_flags (physics/collisions.h: structure, objects, bipeds, vehicles, scenery, machines), and
 object_get_features_in_sphere (physics/collisions.c:1847-1881) takes a vehicle's features from its coll model (collision_models.c, per coll node
 with a valid region, one bsp in that node's space; collision_parts.py). So every vehicle hull is a feature source of the biped mover, like the
@@ -40,7 +40,7 @@ SOLID = ("vehicles\\banshee\\",
 # tag path prefixes of the types that get hull parts (piece 2: the Warthogs, the bug of bipeds running through them; c40 boot 2026-10-29: the Ghost, Wraith, Scorpion and
 # gun turret too, she walked through them and OpenCE makes every vehicle with a coll tag solid)
 
-# Dreamcast RAM departure (the user, via the lead, 2026-10-29; docs/archive/feature/VEHICLES.md "Cheaper hulls"): of the hulls added after piece 2 (Ghost, Wraith, Scorpion, gun turret) a part whose
+# Dreamcast RAM departure (the user, via the lead, 2026-10-29; docs/VEHICLES.md "Cheaper hulls"): of the hulls added after piece 2 (Ghost, Wraith, Scorpion, gun turret) a part whose
 # longest model-space extent is under SMALL_PART_WU (the turret's feet and nubs, the Ghost's nose, the Wraith's two end blocks) is not baked: each costs 8 to 1,100 B of file and 288 B of
 # mover for something the pill (radius ~0.2 wu) can hardly meet. The Warthog and Banshee hulls stay exact.
 # The Pelican and the c_dropship are NOT solid any more (her play report and the lead, 2026-10-29: nothing can be shot or boarded on them and the hull never mattered; vehicles.json: the

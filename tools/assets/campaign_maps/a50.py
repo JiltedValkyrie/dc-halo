@@ -5,7 +5,7 @@ the scenario scripts (1 startup, 18 continuous in the 2026-10-19 inventory): `mi
 script is woken by them. Flags 0: a50 has no stage gates on BSP switches (3 bsp switch volumes: 1->2, 2->3, 3->2). Its in-level cutscene cutscene_rescue is skipped and
 logged (spec D3b); the ending cutscene_extraction is a baked scene (CINEMATIC_SCENES).
 
-This is a BRING-UP module (J1): the package compiles and the encounters, scripts and checkpoints run; a50 is not complete (see docs/archive/campaign/CAMPAIGN_RUNTIME.md "a50").
+This is a BRING-UP module (J1): the package compiles and the encounters, scripts and checkpoints run; a50 is not complete (see docs/CAMPAIGN_RUNTIME.md "a50").
 """
 NAME = "a50"
 PLAYABLE = True
@@ -16,7 +16,7 @@ PRUNE_UNUSED_GLOBALS = True
 # The vehicle palette: c_dropship (3 placements), c gun turret (14), pelican (1), wraith (palette only, no placement, no script op). vehicles.bin carries all of them (export_vehicles.py).
 # The runtime simulates a plane kinematically from baked recordings (vehicles spec phases P-C2 / P-C3): the Pelican and the c_dropship. Work item J2b: the gun turret (vehicle_type 6,
 # a fixed gun that a marine or elite boards, 43 ai_go_to_vehicle calls) is a FIXED vehicle (src/vehicle.c vehicle_type_fixed): created at its placement, a squad unit walks to its
-# "GT-gunner" seat and sits in it; it does not fire and the player cannot man it (docs/archive/feature/VEHICLES.md "Gun turrets"). The Wraith has no placement and no script op in a50 (palette
+# "GT-gunner" seat and sits in it; it does not fire and the player cannot man it (docs/VEHICLES.md "Gun turrets"). The Wraith has no placement and no script op in a50 (palette
 # only; the c_dropship's cargo_wraith seat is never loaded), so it needs no runtime support here.
 VEHICLES = True
 SIMULATED_VEHICLES = ("pelican", "c_dropship", "c gun turret")
@@ -52,8 +52,8 @@ NAMED_BIPEDS = {
 # Work item J2a: a50 has no dialogue stream (audio/ was converted with the sound effects only, `map_has_dialogue(a50)` is 0), so its 39 ai_conversation calls had no clip duration and were
 # skipped. OpenCE times a conversation line by its sound (ai_communication.c: the line ends when the sound has played, then its line delay; game_sound.c scripted_sound_new takes the
 # snd! longest permutation length): the compiler takes that length from the audio manifest's `source_sound_duration_ms` instead, so the scripts wait as they do in OpenCE,
-# ai_conversation_status runs 1 then 6, and only the voice is missing (docs/archive/campaign/CAMPAIGN_RUNTIME.md "a50 conversations").
-# SILENT_CONVERSATIONS is gone: the dialogue stream is built (docs/archive/audio/AUDIO.md "Dialogue, music and unit vocals on a50, b30, b40"), conversation lines take the clip lengths of the index
+# ai_conversation_status runs 1 then 6, and only the voice is missing (docs/CAMPAIGN_RUNTIME.md "a50 conversations").
+# SILENT_CONVERSATIONS is gone: the dialogue stream is built (docs/AUDIO.md "Dialogue, music and unit vocals on a50, b30, b40"), conversation lines take the clip lengths of the index
 # 2026-10-30 flow audit: a50 is one of the two retail maps with a game_lost (script game_lost_script: Captain Keyes dies -> the level is lost, hs.c:10273 main_lost_map_evaluate).
 # The wait on his health was already compiled (convert_campaign.py object_health) but the game_lost itself was skipped because only d40 opted in. camera_set_dead is compiled (CAMP_CAMERA_DEAD, 2026-10-30).
 GAME_LOST = True
