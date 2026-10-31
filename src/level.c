@@ -32185,6 +32185,13 @@ static void campaign_bsp_hold_size(size_t want) {
     const size_t total = sys_free_ram();
     const size_t hole = heap_probe_largest(4096, total, heap_probe_fits, NULL);
     const size_t size = want < hole ? want : hole & ~(size_t)4095u;
+    /* heap_probe_largest steps in 4 KB, so a hole that is EXACTLY the wanted bytes reads up to 4095 B short (her b6 serial, x20 -> level a10b: hole 0 = the freed scene BSP block, 3,668,928 B, payload 3,668,920 =
+     * the wanted size; the probe said 3,665,920, the hold took that, the 3,000 B remainder went to the small loads that followed, and the freed hold + nothing no longer gave memalign(3,668,920)). When the probe is
+     * within one step of the wanted size the exact size is tried first; a miss falls back to the page-rounded hole as before. */
+    if (size < want && want - size < 4096u) {
+        campaign_bsp_placeholder = memalign(32, want);
+        if (campaign_bsp_placeholder) return;
+    }
     if (!size) return;
     campaign_bsp_placeholder = memalign(32, size);
     if (!campaign_bsp_placeholder) heap_frag_row("BSP hold");
