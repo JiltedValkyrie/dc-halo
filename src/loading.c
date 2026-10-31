@@ -118,6 +118,23 @@ static uint64_t screen_us;
 uint64_t loading_screen_us(void) { return screen_us; }
 
 static void progress_draw(size_t done,size_t total,int known);
+
+/* F121 (b14 a30: the later loading screens had no text: 'text sheet 128/64/32 rows did not fit (VRAM free 125/57/26 KB)' once the world textures filled the pool): the 32 row sheet
+ * (the stage line, 32 KB of VRAM) is held from before the level's texture fill until just before its fit pass, so the screen keeps its text; nothing is held after the load. */
+#define LOADING_HELD_ROWS 32
+static pvr_ptr_t held_sheet;
+void loading_hold_text_sheet(void) {
+    if(!held_sheet) held_sheet=pvr_mem_malloc(512*LOADING_HELD_ROWS*2);
+    if(!held_sheet) printf("LOADING: no VRAM to hold the text sheet (%lu KB free)\n",(unsigned long)(pvr_mem_available()/1024));
+}
+void loading_release_text_sheet(void) {
+    if(!held_sheet) return;
+    pvr_wait_ready();
+    pvr_wait_render_done();   /* the last loading screen may still sample it (progress_draw waits the same way before its own free) */
+    pvr_mem_free(held_sheet);
+    held_sheet=NULL;
+}
+void loading_forget_text_sheet(void) { held_sheet=NULL; }
 static void progress(size_t done,size_t total,int known) {
     const uint64_t t0=timer_us_gettime64();
     progress_draw(done,total,known);
@@ -141,11 +158,12 @@ static void progress_draw(size_t done,size_t total,int known) {
      * log. A failure of either now steps the choice down 128 -> 64 -> 32 (the stage line only) -> 0 rows for the rest of the session and says so. */
     while(text_rows) {
         const size_t sheet=512*(unsigned)text_rows*2;
-        texture=pvr_mem_malloc(sheet);
+        texture=text_rows==LOADING_HELD_ROWS && held_sheet ? held_sheet : pvr_mem_malloc(sheet);   /* F121: the stage line always has its sheet while the level's textures fill the pool */
         if(texture) {
             pixels=memalign(32,sheet);
             if(pixels) break;
-            pvr_mem_free(texture);texture=NULL;
+            if(texture!=held_sheet) pvr_mem_free(texture);
+            texture=NULL;
             printf("LOADING: text staging %d rows did not fit (RAM free %lu KB)\n",text_rows,(unsigned long)(mallinfo().fordblks/1024));
         } else
             printf("LOADING: text sheet %d rows did not fit (VRAM free %lu KB)\n",text_rows,free_kb);
@@ -222,7 +240,7 @@ static void progress_draw(size_t done,size_t total,int known) {
      * next second of disc time could be a half-drawn one. Wait for the render itself (level.c render_drain does the same before any VRAM free). */
     pvr_wait_ready();
     pvr_wait_render_done();
-    if(texture) pvr_mem_free(texture);
+    if(texture && texture!=held_sheet) pvr_mem_free(texture);
     const unsigned ms=(unsigned)(timer_ms_gettime64()-t0);
     session_draws++;
     if(ms>session_worst_ms) session_worst_ms=ms;
