@@ -64,7 +64,7 @@ class Dither(unittest.TestCase):
         self.assertEqual(SRC.count("fmt = FMT_4444"), SRC.count("fmt = FMT_4444"))
         self.assertNotIn("dither_pack(", SRC.replace("dither_pack565(", ""))      # no colour+alpha dither function exists: alpha has no dither path
         self.assertEqual(cbm.DITHER_CATS, ("default", "sky", "sprite"))
-        self.assertFalse(cbm.DITHER_BLENDED)                           # window 1: the blended 4444 textures keep today's bytes (PAL8 per alpha level in window 2)
+        self.assertTrue(cbm.DITHER_BLENDED)                            # parity PASS 2026-10-31: the blended 4444 textures take the alpha locked path under the gate (class BlendedGate)
         self.assertNotIn("interface", cbm.DITHER_CATS)
 
 
@@ -148,6 +148,109 @@ class AlphaLocked(unittest.TestCase):
         cut[..., 3] = np.where(cut[..., 3] > 100, 255, 0)                 # a cut out: >98 % extremes (it would be ARGB1555 in the baker)
         self.assertFalse(cbm.blended_class(cut))
         self.assertIsNone(cbm.dither_vq_blended_choice(chain(Image.fromarray(cut, "RGBA")), px, cbm.FMT_4444, 6)[0])
+
+
+def planet(n=128):
+    r"""A planet like `sky\planets\threshold space`: a lit sphere (smooth colour, a dark side), opaque inside, clear outside, a thin soft rim: only ~7 % of the texels are between clear and opaque."""
+    y, x = np.mgrid[0:n, 0:n].astype(np.float32)
+    r = np.hypot(x - n / 2, y - n / 2) / (n / 2)
+    a = np.clip((0.98 - r) * 40.0, 0, 1) * 255
+    lit = np.clip(0.5 + 0.5 * ((x - n / 2) / (n / 2)) * 0.9 - 0.3 * r, 0.02, 1.0)
+    rgba = np.stack([30 + 160 * lit, 25 + 130 * lit, 22 + 110 * lit, a], -1)
+    return Image.fromarray(np.clip(rgba, 0, 255).astype(np.uint8), "RGBA")
+
+
+class BlendedGate(unittest.TestCase):
+    """Parity PASS 2026-10-31: sky bitmaps by their smooth share of the visible texels, the other blended bitmaps by today's gate plus the RMSE rule, and the exclusions."""
+
+    def prep(self, img):
+        levels = chain(img)
+        return levels, [cbm.pack_pixels(np.asarray(l), cbm.FMT_4444) for l in levels]
+
+    def test_a_planet_is_not_blended_class_but_takes_the_sky_gate_with_its_alpha_untouched(self):
+        img = planet()
+        a = np.asarray(img)[..., 3]
+        self.assertFalse(cbm.blended_class(np.asarray(img)))                  # about 7 % between clear and opaque: the old gate never let a planet in
+        self.assertLess(float(((a >= 8) & (a <= 247)).mean()), 0.2)
+        levels, px = self.prep(img)
+        self.assertIsNone(cbm.dither_vq_blended_choice(levels, px, cbm.FMT_4444, 6)[0])          # not a sky bitmap: today's gate
+        blob, name, info = cbm.dither_vq_blended_choice(levels, px, cbm.FMT_4444, 6, True)
+        self.assertIsNotNone(blob)
+        today = cbm.vq_encode(px, cbm.FMT_4444, None, 6)
+        self.assertEqual(len(blob), len(today))
+        self.assertTrue(np.array_equal(cbm.decode_vq_level0(today, 128, cbm.FMT_4444)[..., 3], cbm.decode_vq_level0(blob, 128, cbm.FMT_4444)[..., 3]))   # alpha: every texel is today's
+        self.assertIn(name, ("current", "round", "dither"))
+
+    def test_the_sky_gate_wants_a_smooth_visible_share(self):
+        rng = np.random.default_rng(5)
+        noisy = np.concatenate([rng.integers(0, 256, (64, 64, 3), dtype=np.uint8), np.full((64, 64, 1), 255, np.uint8)], -1)
+        levels, px = self.prep(Image.fromarray(noisy, "RGBA"))
+        self.assertIsNone(cbm.dither_vq_blended_choice(levels, px, cbm.FMT_4444, 6, True)[0])   # noise: no smooth share at all
+
+    def test_the_rmse_rule_keeps_todays_blob_for_a_non_sky_bitmap(self):
+        levels, px = self.prep(disc())
+        today = cbm.vq_encode(px, cbm.FMT_4444, None, 6)
+        saved = cbm.DITHER_RMSE_RISE
+        try:
+            cbm.DITHER_RMSE_RISE = -1000.0                                   # nothing can meet it
+            blob, name, info = cbm.dither_vq_blended_choice(levels, px, cbm.FMT_4444, 6)
+            self.assertEqual((blob, name), (today, "current"))
+        finally:
+            cbm.DITHER_RMSE_RISE = saved
+
+    def test_exclusions(self):
+        saved = (set(cbm.FLOW_BITMAPS), set(cbm.ALPHA_TESTED))
+        try:
+            cbm.FLOW_BITMAPS.clear()
+            cbm.ALPHA_TESTED.clear()
+            for path in (r"effects\decals\bullet holes\bitmaps\metal", r"levels\a10\decals-environment\bitmaps\decal lg 1", r"weapons\frag grenade\bitmaps\frag grenade decal",
+                         r"vehicles\c_dropship\bitmaps\shield offset", r"devices\index platform\bitmaps\energy tendril offset"):
+                self.assertTrue(cbm.blended_excluded(1, path), path)
+            for path in (r"sky\planets\threshold space", r"levels\a10\bitmaps\monitors glow", r"characters\marine\bitmaps\face_charles", r"powerups\needler ammo\bitmaps\needler ammo glow"):
+                self.assertFalse(cbm.blended_excluded(1, path), path)
+            cbm.FLOW_BITMAPS.add(77)
+            cbm.ALPHA_TESTED.add(88)
+            self.assertTrue(cbm.blended_excluded(77, r"levels\a30\bitmaps\river_a"))                  # a flowing material's bitmap
+            self.assertTrue(cbm.blended_excluded(88, r"levels\a10\bitmaps\alpha test"))               # an alpha tested senv's base map
+            self.assertFalse(cbm.blended_excluded(78, r"levels\a30\bitmaps\river_a"))                 # the table decides, not the name
+        finally:
+            cbm.FLOW_BITMAPS.clear()
+            cbm.FLOW_BITMAPS.update(saved[0])
+            cbm.ALPHA_TESTED.clear()
+            cbm.ALPHA_TESTED.update(saved[1])
+
+    def test_the_tables_come_from_the_shader_tags(self):
+        from types import SimpleNamespace
+
+        def ref(i):
+            return SimpleNamespace(tag=SimpleNamespace(index=i))
+
+        def tag(cls, node):
+            return SimpleNamespace(cls=cls, node=node, path="x", index=0)
+        senv_on = tag("senv", {"shader environment flags": 1, "base map": ref(5)})
+        senv_off = tag("senv", {"shader environment flags": 0, "base map": ref(6)})
+        senv_tested_and_other = tag("senv", {"shader environment flags": 5, "base map": ref(7)})
+        m = SimpleNamespace(tags=[senv_on, senv_off, senv_tested_and_other, tag("soso", {})])
+        self.assertEqual(cbm.alpha_tested_bitmaps(m), {5, 7})
+
+        def fmap(i, slide=False):
+            d = {"map": ref(i), "map u scale": 1.0, "map v scale": 1.0}
+            for a in ("u animation", "v animation", "rotation animation"):
+                d.update({f"{a} source": "none", f"{a} function": "one", f"{a} period": 1.0, f"{a} phase": 0.0, f"{a} scale": 1.0})
+            if slide:
+                d.update({"v animation function": "slide", "v animation period": 2.0})
+            return d
+        slides = tag("sotr", {"maps": [fmap(10), fmap(11, True)], "maps 4 stage": None, "maps 2 stage": None})
+        still = tag("sotr", {"maps": [fmap(20), fmap(21)], "maps 4 stage": None, "maps 2 stage": None})
+        self.assertEqual(cbm.flow_bitmaps(SimpleNamespace(tags=[slides, still])), {11})
+
+    def test_the_hook_and_main_use_the_gate(self):
+        self.assertIn("and not blended_excluded(tag.index, tag.path) and cat in DITHER_CATS and fmt == FMT_4444", SRC)
+        self.assertIn('dither_vq_blended_choice(levels, px, fmt, iters_, cat == "sky")', SRC)
+        self.assertEqual(SRC.count("not dither_excluded(tag.path)"), 2)      # the mask words still gate both hooks
+        self.assertIn("ALPHA_TESTED.update(alpha_tested_bitmaps(m))", SRC)
+        self.assertIn("FLOW_BITMAPS.update(flow_bitmaps(m))", SRC)
+        self.assertEqual((cbm.DITHER_SKY_SMOOTH, cbm.DITHER_RMSE_RISE, cbm.DITHER_SCROLL_WORDS), (0.15, 0.5, ("offset",)))
 
 
 class Windshield(unittest.TestCase):
