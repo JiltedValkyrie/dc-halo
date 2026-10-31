@@ -65,10 +65,8 @@ def bsp_facts(dcb, dyl):
 
 
 def mask_facts():
-    data, rows = pak_rows(A10 / "bitmaps.pak")
+    data = (A10 / "bitmaps.pak").read_bytes()
     out = {}
-    for tag, off, size in rows:     # the pak index key is the tag id; the data index lives in the entry itself (texture_audit.pak_entries)
-        pass
     sys.path.insert(0, str(ROOT / "tools" / "assets"))
     import texture_audit as ta
     for (tag, idx), e in sorted(ta.pak_entries(data).items()):
@@ -86,7 +84,7 @@ def facts():
     return dict(command_display=command_display(), bsp=bsp, masks=mask_facts())
 
 
-GOLDEN = None   # filled below
+from a10_frozen_golden_data import GOLDEN, SRC  # noqa: E402
 
 
 def body(name):
