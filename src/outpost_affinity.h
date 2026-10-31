@@ -1,7 +1,7 @@
 #ifndef OUTPOST_AFFINITY_H
 #define OUTPOST_AFFINITY_H
 /* OUTPOST affinity: how well a bot knows the player (Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight, no bots, no roster, no affinity;
- * docs/plans/OUTPOST.md 3.2). Portable C (no KOS, no float), host tested by tests/outpost_affinity_test.c.
+ * docs/archive/outpost/OUTPOST.md 3.2). Portable C (no KOS, no float), host tested by tests/outpost_affinity_test.c.
  *
  * One byte per bot lives in HALOPOST (d2's outpost_save.h): 0 to 100. This header holds the rules and no state of its own beyond the per run tracker:
  *   tiers      0 STRANGER, 1 ACQUAINTED (20), 2 TRUSTED (45), 3 CLOSE (70), 4 BONDED (90).
@@ -10,11 +10,11 @@
  *              Every gain is x1.5 when the player's interests overlap the bot's by one or more. Counted in HALF points so x1.5 stays exact.
  *              A run adds at most +8 to one bot (OAF_RUN_CAP_HALF 16 half points): it cannot be ground in one sitting. The byte only moves at oaf_commit.
  *   benefits   see oaf_perks(): each is small and every affinity perk is at most 10 % of its stat (OAF_PERK_CAP_PM); the plan's T4 "revive -20 %" is
- *              10 % here because OUTPOST.md 3.7 (later, her rule: no stat gains more than 10 % from OUTPOST sources) wins; outpost_caps.h (03) sums
+ *              10 % here because docs/archive/outpost/OUTPOST.md 3.7 (later, her rule: no stat gains more than 10 % from OUTPOST sources) wins; outpost_caps.h (03) sums
  *              these with the armour and the base and clamps again.
  *   romance    a profile switch (default ON). A flirt line needs the switch, tier CLOSE or more, the bot's flirt flag and the player's gender in the
  *              bot's interested_in mask. Text only: nothing here changes a stat or the story.
- *   walk-ins   field recruits (OUTPOST.md 8.2) stop at TRUSTED (69): no deep topics, no flirt.
+ *   walk-ins   field recruits (docs/archive/outpost/OUTPOST.md 8.2) stop at TRUSTED (69): no deep topics, no flirt.
  *   CHIEF (SIM) the reward entry starts at TRUSTED (OAF_SIM_START) and has no chat of his own.
  * Call sites (level.c, once the slot -> roster id indirection of d2 exists; the bot is the roster id): oaf_run_begin at the run's start; oaf_wave_won(run, mask of
  * the bots in the match) when a wave is cleared; oaf_revived where firefight_revive.h finishes a revive; oaf_player_hit / oaf_bot_kill from the damage path (the
@@ -47,7 +47,7 @@ static inline unsigned oaf_to_next(unsigned affinity) {
     return t + 1 < OAF_TIERS ? oaf_tier_min[t + 1] - affinity : 0u;
 }
 
-/* The interests (a 16 bit mask, OUTPOST.md 3.3): do the player's and the bot's share one? */
+/* The interests (a 16 bit mask, docs/archive/outpost/OUTPOST.md 3.3): do the player's and the bot's share one? */
 static inline int oaf_overlap(uint16_t player_interests, uint16_t bot_interests) { return (player_interests & bot_interests) != 0; }
 
 /* ---- the benefits ---- */

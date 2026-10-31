@@ -2,7 +2,7 @@
 #define DCE_MENU_WIDGETS_H
 #include <stdint.h>
 
-/* Menu widgets of the list + card layout (docs/MENU_LAYOUT.md): chevrons, the windowed tab strip, a scrollbar that is only a progress
+/* Menu widgets of the list + card layout (docs/archive/ui/MENU_LAYOUT.md): chevrons, the windowed tab strip, a scrollbar that is only a progress
  * indicator, controller button chips, the full-width help strip, word wrap, the selected-row bar and the card. They draw through a small
  * sink (rect, text, width), so the title menu (CPU frame), the resident pause menu and the gallery (HUD quads) share one set and the host
  * tests run them without a screen. No dependency on menu state. All coordinates are 640x480 menu pixels; text y is a BASELINE.

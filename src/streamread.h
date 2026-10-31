@@ -1,9 +1,9 @@
-/* Sector-staged reads of a pak entry for the campaign audio streams (docs/AUDIO.md "Real hardware: stream margins", 07_audio_readahead). Portable (stdio only), host
+/* Sector-staged reads of a pak entry for the campaign audio streams (docs/archive/audio/AUDIO.md "Real hardware: stream margins", 07_audio_readahead). Portable (stdio only), host
  * tested by tests/streamread_test.c.
  *
  * A KOS iso9660 file opened with fopen reads through a 512 byte stdio buffer, so every 2 KB sector of a refill is its own single-sector GD-ROM command (and each one
  * that misses the sector cache aborts the disc's CD stream: fs_iso9660.c bread_cache). Only a read straight into a 32 byte aligned buffer from a sector boundary takes
- * KOS's multi-sector path (iso_read, `read_loop`; docs/plans/DISC_LOAD_PLAN.md, src/discio.h). This reader keeps one such buffer per stream, the STAGE: whole sectors from
+ * KOS's multi-sector path (iso_read, `read_loop`; docs/archive/campaign/DISC_LOAD_PLAN.md, src/discio.h). This reader keeps one such buffer per stream, the STAGE: whole sectors from
  * a sector boundary into the aligned stage with one fread of an unbuffered file, and hands out views into it. An 8 KB refill that took 4 commands (8 for a stereo
  * source) is now half of one command, 16 KB at a time, and the next refill needs no disc at all.
  *

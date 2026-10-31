@@ -1,6 +1,6 @@
 """marine_armored far body (2026-10-29, her review of the Warthog seat poses): Halo's own super-low arms (option B) and Halo's own 20 triangle faces
 replace the shipped hand cut's 56 / 40 triangle arms and folded 6 triangle faces, in the six per-map copies of
-import/3d/[<map>/]characters/marine_armored/marine_armored.obj (docs/PROP_REDUCTIONS.md "Far arms of the Warthog crew").
+import/3d/[<map>/]characters/marine_armored/marine_armored.obj (docs/archive/graphics/PROP_REDUCTIONS.md "Far arms of the Warthog crew").
 
 Data pins on the files: the eight replaced objects, the far body count of the base permutation (arms + head + face + legs + torso = 314, was 256),
 the face UV range (u 0.339 .. 1.016, the shipped cut's folded 0.305 .. 0.702 is gone), every other object byte-for-geometry the committed one (the

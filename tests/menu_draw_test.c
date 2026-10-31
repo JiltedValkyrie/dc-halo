@@ -194,7 +194,7 @@ int main(int argc, char **argv) {
                 CHECK(draw(&m, 1) == 0);
             }
 
-    /* OUTPOST Friend ID (a Halo: DCE DEPARTURE, docs/plans/OUTPOST_SHARE_CODE.md): PROFILE with and without the FRIEND ID row */
+    /* OUTPOST Friend ID (a Halo: DCE DEPARTURE, docs/archive/outpost/OUTPOST_SHARE_CODE.md): PROFILE with and without the FRIEND ID row */
     static const char *const tags[] = { "A0Z9", "WWWW", "ANAL", "A--9", "Q", "R-Z" };
     for (int made = 0; made < 2; made++)
         for (unsigned t = 0; t < sizeof(tags) / sizeof(tags[0]); t++)

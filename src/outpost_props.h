@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include <string.h>
 
-/* OUTPOST arena prop profiles (70, docs/plans/OUTPOST.md 3.4; Halo: DCE DEPARTURE, FIREFIGHT only, not OpenCE: OpenCE has no Firefight).
+/* OUTPOST arena prop profiles (70, docs/archive/outpost/OUTPOST.md 3.4; Halo: DCE DEPARTURE, FIREFIGHT only, not OpenCE: OpenCE has no Firefight).
  * The six new arenas use the existing prop path (firefight.h ff_props_place: the host's scenery kinds, the cover posts, the cell scatter); a profile only changes the MIX of one arena:
  * how many cells hold a scatter prop, how many cover posts, and how often each CLASS of kind is picked. No new asset, no new model, no RAM: a class is read from the model's name at load.
  * A profile is found by the arena's name (ff_arena_t.name), so the order of the ff_arenas rows (77) does not matter; a name with no profile (PURGATORY, TERMINUS, the BSP names) is NULL = unchanged. */

@@ -1,4 +1,4 @@
-"""tools/assets/campaign_cutscene_audio.py (docs/cutscenes/<map>_in_level_audio.md, docs/AUDIO.md "In-level cutscenes").
+"""tools/assets/campaign_cutscene_audio.py (docs/cutscenes/<map>_in_level_audio.md, docs/archive/audio/AUDIO.md "In-level cutscenes").
 
 The rules on hand rows (no assets), and the a30 audit over the user's built a30 (assets_build/a30 and the retail map through halotags): skipped without them.
 Run: python -m unittest tests.test_campaign_cutscene_audio"""

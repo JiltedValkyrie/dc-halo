@@ -1,4 +1,4 @@
-/* FIREFIGHT and OUTPOST DIFFICULTY (docs/plans/OUTPOST_MISSIONS.md section 3.1, her answers 2026-10-25). Portable, no dependencies (menu.c / menu_draw.c compile on the host without SH4ZAM); host tested by tests/firefight_waves_test.c.
+/* FIREFIGHT and OUTPOST DIFFICULTY (docs/archive/outpost/OUTPOST_MISSIONS.md section 3.1, her answers 2026-10-25). Portable, no dependencies (menu.c / menu_draw.c compile on the host without SH4ZAM); host tested by tests/firefight_waves_test.c.
  * DEPARTURE, not OpenCE: OpenCE has no Firefight. The four words are the campaign's (EASY / NORMAL / HEROIC / LEGENDARY), but they do not touch the campaign's difficulty code: they pick a step of
  * firefight_waves.h's one ramp of FF_STEPS steps, and STEP 3 IS EXACTLY TODAY'S TUNING (her answer: "NORMAL is exactly today's tuning"). Free play: step = 3 + offset. A contract: step = stars + offset
  * (the plan's prose: a 3 star contract at NORMAL plays like free play, 1 star two steps easier; its formula line said "stars - 1", which contradicts both and never reaches step 6, so the prose wins and the plan is fixed).

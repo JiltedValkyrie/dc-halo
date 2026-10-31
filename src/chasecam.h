@@ -2,7 +2,7 @@
 #define CHASECAM_H
 #include <stdint.h>
 
-/* Observer smoothing between the first person view and the chase view (P-B4 open item 1, VEHICLES.md "Driver mode").
+/* Observer smoothing between the first person view and the chase view (P-B4 open item 1, docs/archive/feature/VEHICLES.md "Driver mode").
  *
  * OpenCE (CONFIRMED by reading the source):
  *  - camera/director.c director_choose_game_perspective :621-651: when the player's perspective changes (a unit in a driver seat that asks for a

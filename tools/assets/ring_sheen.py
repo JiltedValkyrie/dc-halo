@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Halo ring water sheen (docs/SPACE_RENDERING.md "Ring water sheen", docs/MAPS.md "Sky ring sheen").
+"""Halo ring water sheen (docs/archive/graphics/SPACE_RENDERING.md "Ring water sheen", docs/archive/campaign/MAPS.md "Sky ring sheen").
 
 x10 ring (scenery\\halo\\halo, the cutscene object): OpenCE draws `halo inner ring` (soso) with its cube reflection `cubemap halo`, perpendicular
 brightness 1, parallel 1, cutoff 0 (rasterizer_xbox_models.c:1748-1761: reflection_fraction 1), masked PER PIXEL by the multipurpose map RED

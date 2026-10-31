@@ -195,7 +195,7 @@ int main(int argc, char **argv) {
             }
         mw_set_keyboard_keys(0);
     }
-    /* OUTPOST Friend ID (a Halo: DCE DEPARTURE, docs/plans/OUTPOST_SHARE_CODE.md): the PROFILE page with and without the FRIEND ID row, the ROSTER with imported friends, every stage of the IMPORT page */
+    /* OUTPOST Friend ID (a Halo: DCE DEPARTURE, docs/archive/outpost/OUTPOST_SHARE_CODE.md): the PROFILE page with and without the FRIEND ID row, the ROSTER with imported friends, every stage of the IMPORT page */
     for (int wide = 0; wide < 2; wide++) {
         static const char *const tags[] = { "A0Z9", "WWWW", "ANAL", "A--9", "R-Z" };
         for (int made = 0; made < 2; made++)

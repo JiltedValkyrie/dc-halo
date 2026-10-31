@@ -1,4 +1,4 @@
-/* Real-hardware audio diagnostics (docs/AUDIO.md "Real hardware: stream margins"). Portable (no KOS, no AICA), host tested by tests/audio_diag_test.c.
+/* Real-hardware audio diagnostics (docs/archive/audio/AUDIO.md "Real hardware: stream margins"). Portable (no KOS, no AICA), host tested by tests/audio_diag_test.c.
  *
  * The campaign's music and dialogue are KOS snd_stream ADPCM rings in AICA RAM that dialogue_poll refills once per frame from the render loop. When a
  * ring runs dry the AICA keeps looping stale data (and, in ADPCM long-stream mode, decodes it with the wrong predictor: a burst of noise or a jump in

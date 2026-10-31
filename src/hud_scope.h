@@ -4,7 +4,7 @@
  * :462, which blurs and tints through it. The masks are two channels: ALPHA the blur strength, RGB the picture of the window, 1 texel = 1 pixel at
  * 640x480, centred. sniper_scope_mask2 (512x256): black rounded rectangle texels 63,8 .. 449,248, corner radius 14, 2 px white ring outside it, grey
  * outside. pistol_scope_mask (256x256): black disc of radius 119, 2 px white ring outside it. The PVR has no blur pass, so the picture is drawn
- * instead: the outside dimmed, the white ring, and for the sniper the night vision green inside. No texture, no VRAM. docs/HUD.md "Scope pictures". */
+ * instead: the outside dimmed, the white ring, and for the sniper the night vision green inside. No texture, no VRAM. docs/archive/feature/HUD.md "Scope pictures". */
 #ifndef HALO_HUD_SCOPE_H
 #define HALO_HUD_SCOPE_H
 

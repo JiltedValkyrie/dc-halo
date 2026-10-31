@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The per-BSP RAM degrade ladder (docs/plans/RAM_DEGRADE_LADDER.md): a tight BSP sheds OUR additions by data, never gameplay.
+"""The per-BSP RAM degrade ladder (docs/archive/campaign/RAM_DEGRADE_LADDER.md): a tight BSP sheds OUR additions by data, never gameplay.
 
   python tools/assets/ram_ladder.py [map ...]      print each BSP's steps and the main RAM they free (needs the built map)
 

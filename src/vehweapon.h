@@ -1,4 +1,4 @@
-/* Vehicle weapons (CE fidelity G / V1, docs/WEAPON_AUDIT.md "Vehicle weapons", docs/VEHICLES.md "Vehicle weapons").
+/* Vehicle weapons (CE fidelity G / V1, docs/archive/feature/WEAPON_AUDIT.md "Vehicle weapons", docs/archive/feature/VEHICLES.md "Vehicle weapons").
  *
  * Portable: no KOS, no PVR, no level state. The data is weapons.bin v6 (weapon.h: the vehicle weapon records WPN_TYPES.., wpn_mount_t).
  * OpenCE (<OpenCE checkout>/source) is authoritative:
@@ -18,7 +18,7 @@
  *     (projectiles.c:2061 projectile_aim: ballistic, :1878, for a projectile with the `AI must use ballistic aiming` flag and gravity, else linear, :2022, from the shot's
  *     origin to the burst target), pulled back to within 30 degrees (GRENADE_AIMING_ANGLE, :233) of the weapon vector (:402 actor_get_weapon_vector: the vehicle's
  *     clipped aiming vector, or its forward when `ai weapon cannot rotate`).
- * Dreamcast adaptations and what is not there (docs/WEAPON_AUDIT.md "Vehicle weapons"): without a posed barrel (no aiming screen clip, the model not posable, or no
+ * Dreamcast adaptations and what is not there (docs/archive/feature/WEAPON_AUDIT.md "Vehicle weapons"): without a posed barrel (no aiming screen clip, the model not posable, or no
  * trigger held so the level did not pose it) a player shot goes along the clipped aiming vector (screen) or the marker's bind pose forward (Banshee); the origin is
  * the marker on the node the aiming screen posed (9c AIM: vehweapon_frame_t.posed, filled by the level while a trigger is held) and the BIND POSE position otherwise;
  * the AI's ballistic aim never lobs (the actv `super ballistic range` is not exported: the Wraith lobs past 30 wu in OpenCE, :1882; its mortar reaches 31 wu at most,

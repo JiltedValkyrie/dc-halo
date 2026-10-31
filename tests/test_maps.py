@@ -1,4 +1,4 @@
-"""M7: every campaign map (docs/MAPS.md). The runtime map table, map.bin, the Alpha package, build_map staging."""
+"""M7: every campaign map (docs/archive/campaign/MAPS.md). The runtime map table, map.bin, the Alpha package, build_map staging."""
 import os
 import shutil
 import struct

@@ -78,7 +78,7 @@ class RuleTests(unittest.TestCase):
 
 class ChiefCutTests(unittest.TestCase):
     """The user, 2026-10-22: Halo's super high Chief is replaced by a hand cut ("This will be the new benchmark"), the 3D back vents kept, mirror
-    symmetric (tools/assets/blender_cut_chief.py, docs/PROP_REDUCTIONS.md "The Chief's super high")."""
+    symmetric (tools/assets/blender_cut_chief.py, docs/archive/graphics/PROP_REDUCTIONS.md "The Chief's super high")."""
 
     def test_the_cut_settings(self):
         text = (ROOT / "tools" / "assets" / "blender_cut_chief.py").read_text(encoding="utf-8")

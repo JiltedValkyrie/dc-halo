@@ -1,4 +1,4 @@
-/* Per-pixel lightmap layer of a BSP (CE fidelity plan Phase E, user ruling 4 of 2026-10-21; docs/SPACE_RENDERING.md "Autumn hull lighting").
+/* Per-pixel lightmap layer of a BSP (CE fidelity plan Phase E, user ruling 4 of 2026-10-21; docs/archive/graphics/SPACE_RENDERING.md "Autumn hull lighting").
  *
  * CONFIRMED (OpenCE source/rasterizer/xbox/rasterizer_xbox_environment.c _rasterizer_environment_lightmap_draw): the environment's
  * lightmap is a texture stage of the environment pass, sampled per pixel with the surface's own lightmap uv (the second vertex stream,

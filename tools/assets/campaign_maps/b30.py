@@ -1,7 +1,7 @@
 """b30 (The Silent Cartographer) as a campaign map: bring-up module of the generic compiler (work item K1, vehicles spec D1).
 
 b30 follows a50 in OpenCE main.c scenario_paths. Nothing is hand-built. The tracks are the automatic entry points of the scenario scripts.
-Unsupported operations are skipped and logged (spec D1); cutscene scripts are skipped (spec D3b). Bring-up: not complete (docs/CAMPAIGN_RUNTIME.md "b30").
+Unsupported operations are skipped and logged (spec D1); cutscene scripts are skipped (spec D3b). Bring-up: not complete (docs/archive/campaign/CAMPAIGN_RUNTIME.md "b30").
 """
 NAME = "b30"
 PLAYABLE = True
@@ -10,7 +10,7 @@ PRUNE_UNUSED_GLOBALS = True
 # Work item K2 (b30 ships). The vehicle palette: warthog (3 placements: jeep, downed_hog and one unnamed that exists from the start), banshee (3, no script op), lifepod (palette
 # only), pelican (6: insertion_pelican_1/_2, temp_pelican, hog_pelican, extraction_pelican, extraction_pelican_2), c_dropship (4: lid_cship, shafta_cship, shafta_inv_cship, ghost_cship),
 # b30_falling_box (7, only object_teleported by the extraction cutscene, never created) and ghost (4, no script op). vehicles.bin carries all seven types (export_vehicles.py).
-# The runtime simulates what the scripts use: the Warthog (the beach jeep the hog_pelican delivers; docs/VEHICLES.md P-B), the Pelican and the c_dropship (kinematic, baked recordings,
+# The runtime simulates what the scripts use: the Warthog (the beach jeep the hog_pelican delivers; docs/archive/feature/VEHICLES.md P-B), the Pelican and the c_dropship (kinematic, baked recordings,
 # P-C2 / P-C3). The Banshees and Ghosts are never created by a script (their objects are `not placed`, no object_create names them) and the falling boxes only teleport, so none of
 # them needs runtime support.
 VEHICLES = True
@@ -30,7 +30,7 @@ CAMERA_RELATIVE_JUMP = True  # cutscene_extraction_exit: camera_set_relative 13:
 #  * obj_shafta_goal waits without a timeout for the player in vol:shaftA_entrance (corner 12.9 -25.7 7.2, size 2.8 x 10 x 5), then wakes flavor_shafta_inv_cship, waits 210 ticks and creates the
 #    extraction Pelican; the player boards it from the pickup platform (floor z 9.0, x 19.6 .. 35). A ray probe of bsp/b30b.dcc finds no floor above z 5 east of x 16 (the platform), bsp/b30a.dcc has it at z 9.0.
 #  * 0 of the 12081 tick poses of the 13 baked b30 recordings lie inside b30b's bounding box (bsp_index.json lo / hi: x -42.4 .. 29.2, y -37.9 .. -7.3, z -108.7 .. 18.9). Rec 19 ends at (33.07 -18.11 11.26) in the built vehpaths.bin (baked over b30a, floor 9.05; the
-#    first bake, over b30b, ended at (36.8 -20.5 10.6): docs/CAMPAIGN_RUNTIME.md "b30 ship BSP correction").
+#    first bake, over b30b, ended at (36.8 -20.5 10.6): docs/archive/campaign/CAMPAIGN_RUNTIME.md "b30 ship BSP correction").
 # A mask that names b30b would only load the Pelican and c_dropship models and their loops (vehl1, 95 KB) into b30b for nothing (export_vehicles.py ship_extra_masks and vehicle_audio.py read
 # SHIP_EXTRA_BSPS; a50 still uses it for its hangar). A ship exists exactly where its placement is: b30a.
 # Placements no script ever creates: the seven b30_falling_box objects are only object_teleport'ed by cutscene_extraction_exit (hs_library_external.c hs_object_teleport :1037 does nothing for an
@@ -54,7 +54,7 @@ FLAGS = 0
 MOVIES = ()
 # b30 has no dialogue stream built (as a50, work item J2a): its ai_conversation lines are timed from the snd! source length (convert_campaign.py silent_conversation_durations),
 # so the scripts wait as in OpenCE (ai_communication.c: a line ends when its sound has played, then its line delay) and only the voice is missing.
-# SILENT_CONVERSATIONS is gone: the dialogue stream is built (docs/AUDIO.md "Dialogue, music and unit vocals on a50, b30, b40")
+# SILENT_CONVERSATIONS is gone: the dialogue stream is built (docs/archive/audio/AUDIO.md "Dialogue, music and unit vocals on a50, b30, b40")
 SKIPPED_STATICS = {}
 strict_starts = False
 SCOPE = "Dreamcast gameplay adaptation of b30 through the generic compiler (bring-up); unsupported operations are skipped and logged, not complete HSC emulation"

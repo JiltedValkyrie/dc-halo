@@ -1,4 +1,4 @@
-"""LIGHTMAP REFIT (docs/plans/LIGHTMAP_REDO.md, option A): least squares vertex colours in tools/assets/convert_bsp.py.
+"""LIGHTMAP REFIT (docs/archive/graphics/LIGHTMAP_REDO.md, option A): least squares vertex colours in tools/assets/convert_bsp.py.
 
 Synthetic checks always run (determinism, the fit is no worse than the point sample, the lookup is seam free); the four measured BSPs (a10a, a30_a, b30a, c10_exteriora) run when the
 retail maps are available: the refit's error is not worse than today's, its triangle and vertex counts are not higher, and two runs agree."""

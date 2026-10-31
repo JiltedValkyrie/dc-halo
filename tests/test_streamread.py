@@ -1,5 +1,5 @@
 """The sector-staged reader of the campaign audio streams (src/streamread.h, 07_audio_readahead): host test tests/streamread_test.c; dialogue.c wiring pins.
-docs/AUDIO.md "Real hardware: stream margins"."""
+docs/archive/audio/AUDIO.md "Real hardware: stream margins"."""
 import os
 import shutil
 import subprocess

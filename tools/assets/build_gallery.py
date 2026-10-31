@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build gallery.pak, the DREAMCAST MAGIC model viewer's own pak (docs/plans/DREAMCAST_MAGIC.md, src/gallery.h, level.c level_gallery).
+"""Build gallery.pak, the DREAMCAST MAGIC model viewer's own pak (docs/archive/feature/DREAMCAST_MAGIC.md, src/gallery.h, level.c level_gallery).
 
   python tools/assets/build_gallery.py [--only LABEL[,LABEL...] | --all] [--out DIR] [--assets DIR] [--raw-budget KB] [--list]
 

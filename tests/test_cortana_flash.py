@@ -7,7 +7,7 @@ Port: tools/assets/build_cinematics.py OP_EFFECT -> cinematic.c -> level.c att_e
 Host: tests/cortana_flash_test.c (the real a10b.att emitter: first particle, count, end). Pins: the sprite textures are preloaded
 for the scene (level.c att_effect_prefetch from preload_scene_models, cinematic_scene_effect_tags) and a failed upload is retried
 (level.c fx_tag_header / fx_tag_compile; before, the first miss was final for the BSP). Data (skipped unless built): the x10 and x20
-scenes fire the effect at the ticks docs/CUTSCENE_CENSUS.md lists."""
+scenes fire the effect at the ticks docs/archive/campaign/CUTSCENE_CENSUS.md lists."""
 import shutil
 import struct
 import subprocess

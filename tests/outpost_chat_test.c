@@ -1,4 +1,4 @@
-/* tests/outpost_chat_test <fonts.pak> <fixture.bin> <lines.bin>: src/outpost_chat.h (OUTPOST's bio chat engine, docs/plans/OUTPOST.md 3.5).
+/* tests/outpost_chat_test <fonts.pak> <fixture.bin> <lines.bin>: src/outpost_chat.h (OUTPOST's bio chat engine, docs/archive/outpost/OUTPOST.md 3.5).
  * fixture.bin: a small hand-written image (tests/test_outpost_chat.py packs it) that exercises the picker: tiers, facts, gender, the romance gate, relations, targets, voices, rotation.
  * lines.bin: the real authored lines (the text files under tools/assets/outpost_lines): every record sane, every token filled at its worst case and the line inside the panel with the real font.
  * Also the parser (28 topics, slots, orders), the relation list, the memory facts, the wheel and the fill. */

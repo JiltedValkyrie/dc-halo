@@ -1,4 +1,4 @@
-"""World base maps at 256 px (docs/plans/WORLD_LOOK.md item 1, her go 2026-10-31): convert_bitmaps.choose gives a `levels\\` default bitmap WORLD_TEXTURE_LIMIT; every other
+"""World base maps at 256 px (docs/archive/graphics/WORLD_LOOK.md item 1, her go 2026-10-31): convert_bitmaps.choose gives a `levels\\` default bitmap WORLD_TEXTURE_LIMIT; every other
 category and every existing special rule keeps its limit."""
 import sys
 import unittest
@@ -19,7 +19,7 @@ class WorldLimit(unittest.TestCase):
         self.assertEqual(cbm.choose(BM, BD, r"levels\b30\devices\interior tech objects\bitmaps\panel"), ("default", 256))
 
     def test_a_detail_slot_map_with_default_usage_stays_128(self):
-        """a30 `detail ground` (micro detail of 6 senv) and d20 `detail_crackedmud` (primary detail) have usage `default` in their tags: still detail maps, 128 px (docs/DETAIL_MAPS.md)."""
+        """a30 `detail ground` (micro detail of 6 senv) and d20 `detail_crackedmud` (primary detail) have usage `default` in their tags: still detail maps, 128 px (docs/archive/graphics/DETAIL_MAPS.md)."""
         self.assertEqual(cbm.choose(BM, BD, r"levels\a30\bitmaps\detail ground", detail_slot=True), ("default", 128))
         self.assertEqual(cbm.choose(BM, BD, r"levels\a30\bitmaps\detail ground"), ("default", 256))   # the same path as a base map would be 256
         self.assertIn("tag.index in DETAIL_SLOT", Path(cbm.__file__).read_text(encoding="utf-8"))

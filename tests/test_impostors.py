@@ -102,7 +102,7 @@ ENEMY_SHIPS = ("vehicles\\banshee\\banshee", "vehicles\\ghost\\ghost", "vehicles
 
 
 class EnemyShipCards(unittest.TestCase):
-    """Far cards of the enemy ships (user ruling 2026-10-21, docs/IMPOSTORS.md "Enemy ship far cards"): the bake keeps them, with
+    """Far cards of the enemy ships (user ruling 2026-10-21, docs/archive/graphics/IMPOSTORS.md "Enemy ship far cards"): the bake keeps them, with
     the full 58 view sphere (a Banshee or dropship that pitches and banks is seen from above and below), on every built map."""
 
     def test_ships_are_not_excluded(self):

@@ -33,7 +33,7 @@
 static float gravity_scale = 1.0f;   /* see bipmove.h */
 void bipmove_set_gravity_scale(float scale) { gravity_scale = scale > 0.0f && scale < 16.0f ? scale : 1.0f; }
 float bipmove_gravity_scale(void) { return gravity_scale; }
-#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
+#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 #define NONE32 0xFFFFFFFFu
 #define LEAF_BIT 0x80000000u

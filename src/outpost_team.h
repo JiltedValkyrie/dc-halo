@@ -1,4 +1,4 @@
-/* OUTPOST, the team (docs/plans/OUTPOST.md 3.1): the ROSTER page's seats become the match's bots. Halo: DCE DEPARTURE, not OpenCE. Pure C, host tested by tests/outpost_team_test.c.
+/* OUTPOST, the team (docs/archive/outpost/OUTPOST.md 3.1): the ROSTER page's seats become the match's bots. Halo: DCE DEPARTURE, not OpenCE. Pure C, host tested by tests/outpost_team_test.c.
  * ot_apply fills firefight_allies.h's slot tables (ffa_name, ffa_argb and everything keyed by the callsign: the skills, the bodies, the tags) from HALOPOST's seats: the recruited bots in seats 1 to 3, in order,
  * packed to the front (no gaps: a bot needs the slot before it), and caps the match's bots at that count. ot_clear puts today's three companions back (campaign-style FIREFIGHT, the codex). */
 #ifndef DCE_OUTPOST_TEAM_H

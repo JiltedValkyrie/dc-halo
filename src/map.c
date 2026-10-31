@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "map.h"
-#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
+#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 #define A10_SECTIONS 6   /* campaign.h CAMPAIGN_SECTIONS: BEGINNING .. FINAL; a30 offers its beginning only (campaign_section_count) */
 

@@ -1,4 +1,4 @@
-"""Vehicles spec P-B5: script ops and gameplay flow of the Warthog (docs/VEHICLES.md "Scripts").
+"""Vehicles spec P-B5: script ops and gameplay flow of the Warthog (docs/archive/feature/VEHICLES.md "Scripts").
 
 * The compiler: the ops of a30 that name a Warthog compile to CAMP_VEHICLE events and CAMP_P_VEH_* predicates (a synthetic script for every op, the real a30 for
   the counts); a vehicle the runtime does not simulate keeps being skipped and logged; the seat label hash is collision free over every label of vehicles.bin.

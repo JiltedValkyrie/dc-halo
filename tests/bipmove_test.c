@@ -196,7 +196,7 @@ static int mode_diff(const char *oceb, int moves) {
         total++;
         if (n) hit_moves++;
         /* a start inside a feature makes many t = 0 contacts that tie, and the winner is the first feature in discovery order, which the flat
-         * leaf lists may order differently from OpenCE's pruned bsp2d walk (documented in docs/ASSETS.md): those moves are counted apart */
+         * leaf lists may order differently from OpenCE's pruned bsp2d walk (documented in docs/archive/reference/ASSETS.md): those moves are counted apart */
         bipmove_hit_t inside;
         int penetrating = bipmove_test_point(&g_bsp, pos, height, radius, 0.1f, &inside) && inside.t > 1e-4f;
         int moved_bad = 0;

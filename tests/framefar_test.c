@@ -327,7 +327,7 @@ int main(void) {
         CHECK(flips_new * 10u < flips_old, "at least 10x fewer flips");
         CHECK(flips_new <= 60u, "at most about one change a second");
         CHECK(miss_new < 1800u / 10u, "under 10% missed vblanks");
-        CHECK(miss_new <= 1800u / 50u, "the trade-off stays about 1-2% of frames (framefar.h, CULLING.md)");
+        CHECK(miss_new <= 1800u / 50u, "the trade-off stays about 1-2% of frames (framefar.h, docs/archive/graphics/CULLING.md)");
     }
 
     printf("framefar_test: ok\n");

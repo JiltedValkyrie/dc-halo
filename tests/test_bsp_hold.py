@@ -16,7 +16,7 @@ LEVEL = (ROOT / "src" / "level.c").read_text(encoding="utf-8", errors="replace")
 
 A10B = 3668920
 HOLES = [3582 * 1024, 2384 * 1024, 421 * 1024, 416 * 1024]   # HEAPWALK, sizes in bytes (the first is 3,667,968)
-SMALL = [140400, 4096, 89176, 18592, 37152]                    # a10.dccp, a small table, cinematics.bin, the bipmove caches (docs/plans/BSP_SWITCH_FRAGMENTATION.md)
+SMALL = [140400, 4096, 89176, 18592, 37152]                    # a10.dccp, a small table, cinematics.bin, the bipmove caches (docs/archive/bug/BSP_SWITCH_FRAGMENTATION.md)
 ALIGN = 32
 
 

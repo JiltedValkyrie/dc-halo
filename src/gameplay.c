@@ -820,7 +820,7 @@ static void emit_hurt(gameplay_t *g, const gameplay_actor_t *a, float body_fract
  * stands for the unit's standing collision height, so z / height is the tag fraction; the cyborg is looked at from the front, the port
  * does not know its facing); an area blast and an attached needle have no struck node: the body's indirect damage material. Only the
  * linear shield failure function is evaluated (the shipped marines use it). */
-/* The per-shot material test (body_mesh.h; docs/ENEMY_BEHAVIOUR.md "J0 / J1 / H1"): OpenCE's collision_model_test_vector on the posed collision
+/* The per-shot material test (body_mesh.h; docs/archive/feature/ENEMY_BEHAVIOUR.md "J0 / J1 / H1"): OpenCE's collision_model_test_vector on the posed collision
  * model decides the struck material of every hit on a unit. The port picks the actor with its capsule, then asks level.c (gameplay_set_body_test)
  * for the material of the ray through that actor's posed mesh. Dreamcast departures (CPU, docs): at most GP_BODY_TESTS_PER_TICK actor hits a tick
  * are tested, the rest take the height bands; a ray that misses the mesh after hitting the capsule takes the bands too (OpenCE would miss the
@@ -1332,7 +1332,7 @@ static float body_hit(const float origin[3], const float dir[3], const float fee
 /* The volume a shot or a blow tests an actor against: its feet, height and radius as body_hit takes them. For every kind it is the actor's own pill. The sentinel
  * is the exception: its `pos` is the CENTRE of its model (bipd flags flying + pill_centered_at_origin + spherical, bipeds.c:664-693 puts the physics sphere at the origin, :952
  * does not lift a flying biped), the collision model spans z -0.200 .. +0.233 about it (x -0.34 .. 0.45, y +-0.26: probe_actor_kinds.py), while `height` 0.233 and `radius`
- * 0.38 stand on `pos` like a biped's: body_hit's spheres then sat at 0.38, 0.117, -0.147 above pos, a column from -0.53 to +0.76 (docs/CAMPAIGN_RUNTIME.md, lane C item 4: three
+ * 0.38 stand on `pos` like a biped's: body_hit's spheres then sat at 0.38, 0.117, -0.147 above pos, a column from -0.53 to +0.76 (docs/archive/campaign/CAMPAIGN_RUNTIME.md, lane C item 4: three
  * times the model's height, 0.38 wide for a body 0.52 wide), so a shot a hand above or below a sentinel hit it. Dreamcast adaptation of OpenCE's per-region collision model
  * test (the port tests capsules everywhere): one sphere of the model's half-width R = 0.26 at the middle of the model's z extent (0.0165 above pos). Difference: the
  * sphere is as wide as the model's narrow axis, so a shot at the ends of its 0.79 length (x past +-0.26) misses; it reaches 0.04 above and below the model.
@@ -1512,7 +1512,7 @@ static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *wo
  * toward the desired facing; actor_move_throttle (actor_moving.c:2411-2682) opens the throttle only when the facing is within
  * begin_movement_angle of the desired movement direction (facing_allows_movement = facing_dot > minimum_facing_dot, default cos 30 deg :2416,
  * the tag's begin_movement_angle cosine beyond 0.8 wu :2482; 0.95 when a wall lies within 0.4 wu ahead :2613-2636).
- * Dreamcast values: the tags' own are not exported to the port. 300 deg/s is the a10 cyborg's moving_turning_speed (docs/CAMPAIGN_PRESENTATION.md
+ * Dreamcast values: the tags' own are not exported to the port. 300 deg/s is the a10 cyborg's moving_turning_speed (docs/archive/campaign/CAMPAIGN_PRESENTATION.md
  * recorded-biped table), the default here; WP7b turn_step_of gives the elite and grunt their own. 30 deg is OpenCE's fallback value
  * (HYPOTHESIS: the a10 actor tags keep it). The wall test is the previous tick's blocked move (a->blocked) instead of OpenCE's 0.4 wu BSP line
  * test, which would add a world trace per moving actor per tick. */
@@ -1560,7 +1560,7 @@ static void face_target(gameplay_actor_t *a) {
     turn_toward(&a->yaw, want, turn_step_of(a->kind));
 }
 
-/* ---- J2a: the defensive crouch (docs/ENEMY_BEHAVIOUR.md "J2a"), OpenCE's for the actr kinds weapons.bin v7 carries a defense row for (the Jackal's
+/* ---- J2a: the defensive crouch (docs/archive/feature/ENEMY_BEHAVIOUR.md "J2a"), OpenCE's for the actr kinds weapons.bin v7 carries a defense row for (the Jackal's
  * `hide behind shield`). JACKAL_CROUCH 0 turns it off without a data rebuild (the lead's kill switch): the actors stand as before. ---- */
 #ifndef JACKAL_CROUCH
 #define JACKAL_CROUCH 1
@@ -1620,7 +1620,7 @@ static int threat_facing_me(const gameplay_t *g, const gameplay_actor_t *a) {
 }
 int gameplay_actor_sees_target(const gameplay_actor_t *a) { return a && a->target != -2 && a->last_seen > GP_SIGHT_FRESH; }
 
-/* ---- H2: the Hunter's berserk (docs/ENEMY_BEHAVIOUR.md "H2"). hunter_decide_action (actor_type_hunter.c:53-115) raises berserk_type from damage (level 3,
+/* ---- H2: the Hunter's berserk (docs/archive/feature/ENEMY_BEHAVIOUR.md "H2"). hunter_decide_action (actor_type_hunter.c:53-115) raises berserk_type from damage (level 3,
  * actions.c:1281-1303) and from an attached delayed projectile (level 4, :1672-1705); actor_action_handle_berserk_transition(actor, 3) (actions.c:3158-3176)
  * makes the unit berserk (actor_berserk, actor_perception.c:2968-3010): forced_to_charge, hard pings ignored. HUNTER_BERSERK 0 turns it off without a
  * data rebuild (the lead's kill switch). The numbers are the variant row's (weapons.bin AI fire bytes, 0 unless a Hunter: nothing else is berserk). ---- */
@@ -1784,7 +1784,7 @@ static int pick_move_facing(shz_vec2_t m, shz_vec2_t aim, shz_vec2_t face, shz_v
  * (bipeds.c:664-693, collision_move_pill :2633), unless the biped tag sets passes_through_bipeds (bipeds.c:3988). The port's actors do not collide with the player
  * (level.c actor_move is a body sweep against the world), so the touch distance is applied here: a->radius + the target's radius, the sum the pills would keep.
  * Difference: the infection form's tag sets passes_through_bipeds (probe_actor_kinds.py, c10 / c40: flood_infection) and in OpenCE it leaps onto the player and
- * attaches (actor_type_infection.c infection_swarm_control; docs/CAMPAIGN_RUNTIME.md "AI melee"): the port has no attach, so the form bites from the pill's edge
+ * attaches (actor_type_infection.c infection_swarm_control; docs/archive/campaign/CAMPAIGN_RUNTIME.md "AI melee"): the port has no attach, so the form bites from the pill's edge
  * instead of from inside the camera. Returns NULL when the pills already touch (the unit stands, turns to the target and strikes). out gets the point. */
 static const float *contact_goal(const gameplay_t *g, const gameplay_actor_t *a, float out[3]) {
     shz_vec2_t to = shz_vec2_init(a->last_target[0] - a->pos[0], a->last_target[1] - a->pos[1]);
@@ -2294,13 +2294,13 @@ static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_
     }
 }
 
-/* ---- projectiles (OpenCE items/projectiles.c; docs/plans/weapons/SPEC.md W4, docs/WEAPON_AUDIT.md W4) ----
+/* ---- projectiles (OpenCE items/projectiles.c; docs/archive/feature/WEAPONS_SPEC.md W4, docs/archive/feature/WEAPON_AUDIT.md W4) ----
  * One pool carries every player shot, actor shot and grenade. Velocities are world units per 30 Hz tick, so one update is OpenCE's
  * time_remaining = 1 loop. The definitions are weapons.bin records (weapon.h), set by the caller. */
 #define GP_GRENADE_SPEED (10.0f / 30.0f)   /* units.c:11870: aim * unit grenade velocity / 30; the cyborg's is 10 world units per second */
 #define GP_GRENADE_RISE 0.05f              /* matg grenade_origin (0, 0.05, 0): units.c :11876 applies it along (forward, X, Y) where Y is cross(global_up, forward) = the camera's LEFT, not world up */
 #define GP_COMBINE_MAX 6                   /* projectiles.c:250 MAXIMUM_COMBINING_PROJECTILES */
-#define GP_MAT_STONE 2                     /* the world's surface: the BSP carries no material yet (docs/WEAPON_AUDIT.md) */
+#define GP_MAT_STONE 2                     /* the world's surface: the BSP carries no material yet (docs/archive/feature/WEAPON_AUDIT.md) */
 
 /* materials of the projectile response table (damage_effect order: dirt, sand, stone, snow, wood, metal hollow / thin / thick,
  * rubber, glass, force field, grunt, hunter armor, hunter skin, elite, jackal, jackal energy shield, engineer skin, engineer force
@@ -2458,7 +2458,7 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
  *     `melee damage` jpt! (the weapon's own only with _weapon_non_players_use_melee_damage_bit: no hunter or elite weapon sets it) at the "melee" marker,
  *     objects_in_sphere of the jpt's radius, damage scale 1 inside the radius (damage.c area_of_effect_cause_damage_to_object: radius delta 0), the roll
  *     (1 - s) * lower + random(lo, hi) * s (damage.c:1471), then the ordinary damage chain (enemy damage row, shield, materials).
- * Dreamcast adaptations (docs/CAMPAIGN_RUNTIME.md "AI melee"):
+ * Dreamcast adaptations (docs/archive/campaign/CAMPAIGN_RUNTIME.md "AI melee"):
  *   - the numbers below are read from the b30 tags (halotags: actr, unit `melee damage` jpt!, antr melee attack animation of the stand seat's weapon
  *     class) and compiled in: weapons.bin carries only the actv's melee ranges and delay (wpn_ai_fire_t), and exporting the rest would change a10's
  *     weapons.bin.
@@ -3890,7 +3890,7 @@ int gameplay_switch_grenade(gameplay_t *g) {
  * (sense() and being shot refresh it to 2 s). The tick that starts perceiving after not doing so raises GP_EVENT_ACTOR_SIGHTED
  * (actor_stimulus.c:1040 actor_stimulus_prop_sighted): sighted_enemy for the first enemy the actor ever saw, found_enemy for one seen again
  * once out of sight GP_SIGHT_LOST_TICKS (ai_communication.c:6054 enemy_status_enabled[2]); a short loss raises nothing. The Dreamcast port has
- * no prop memory, so every enemy counts as the same prop (docs/AUDIO.md, Vocals). */
+ * no prop memory, so every enemy counts as the same prop (docs/archive/audio/AUDIO.md, Vocals). */
 __attribute__((noinline)) static void track_sight(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *world) {
     if (a->last_seen > 0.0f) {
         if (!a->sighted) {

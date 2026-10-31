@@ -1,4 +1,4 @@
-"""The RAM degrade ladder (docs/plans/RAM_DEGRADE_LADDER.md): a map with vehicles never skips the Chief's body for a cushion, a tight BSP sheds our additions by data,
+"""The RAM degrade ladder (docs/archive/campaign/RAM_DEGRADE_LADDER.md): a map with vehicles never skips the Chief's body for a cushion, a tight BSP sheds our additions by data,
 and one boot prints the free RAM of every load stage (LOADRAM rows)."""
 import json
 import os

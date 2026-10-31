@@ -1,4 +1,4 @@
-"""OUTPOST arena prop profiles (70, docs/plans/OUTPOST.md 3.4): the host test of the mix, and the pins that keep the profile out of every arena that has none."""
+"""OUTPOST arena prop profiles (70, docs/archive/outpost/OUTPOST.md 3.4): the host test of the mix, and the pins that keep the profile out of every arena that has none."""
 import os
 import shutil
 import subprocess

@@ -2,7 +2,7 @@ r"""Hand cuts of the non-hero characters' Halo LOD slots (marines, crew, covenan
 super high on Dreamcast. High with your performance adjustments will be the cap for Fidelity+ ... Balanced gets Medium with your adjustments. Try
 to keep shoulder pads etc and defining features ... The super lows are too ugly"). Per character: Halo's high (OBJECT DETAIL Fidelity, Xtreme),
 medium (Balanced) and low (Performance and the far mesh, in place of super low) geometries, each cut a little, every permutation (heads,
-helmets, armour) on its own; convert_models takes them from import/3d (OVERRIDE by G<geometry>_P<part>). docs/PROP_REDUCTIONS.md
+helmets, armour) on its own; convert_models takes them from import/3d (OVERRIDE by G<geometry>_P<part>). docs/archive/graphics/PROP_REDUCTIONS.md
 "Character cuts" lists every cut.
 
 Two halves in one file, as blender_cut_chief.py:

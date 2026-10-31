@@ -1,5 +1,5 @@
 # OUTPOST M4 story: The ending (document 29).
-# Source: docs/plans/OUTPOST_STORY_M4.md (the lore-checked draft). Format: tools/assets/outpost_story.py.
+# Source: docs/archive/outpost/OUTPOST_STORY_M4.md (the lore-checked draft). Format: tools/assets/outpost_story.py.
 
 @doc 29 THE LONG WATCH
 @unlock 26

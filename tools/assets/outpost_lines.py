@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """OUTPOST's authored lines: the text sources (tools/assets/outpost_lines/*.txt), their checks and the binary image outpost_lines.bin that src/outpost_chat.h reads
-(docs/plans/OUTPOST.md 3.5 and section 4). Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight, no bots and no chat. Original text, 2554.
+(docs/archive/outpost/OUTPOST.md 3.5 and section 4). Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight, no bots and no chat. Original text, 2554.
 
 A source file is a list of lines. `#` starts a comment, a blank line is ignored, `@owner NAME` says who the next lines belong to: a callsign (REEF .. CINDER) or a VOICE
 (`voice:STEADY`, the six registers shared by bots without lines of their own and by walk-in recruits). Every other line is

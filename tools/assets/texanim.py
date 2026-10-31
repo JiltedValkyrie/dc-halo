@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Shader texture animation records (CE fidelity plan Phase C, item 4) for the converters: DCMD v3 (convert_models.py) and DCBS v7
-(convert_bsp.py). Runtime: src/texanim.h (the record, the OpenCE evaluator); docs/CAMPAIGN_PRESENTATION.md "Texture animation".
+(convert_bsp.py). Runtime: src/texanim.h (the record, the OpenCE evaluator); docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Texture animation".
 
   python tools/assets/texanim.py census [--map a10 ...]     every animated shader of the maps and what the port draws of it
   python tools/assets/texanim.py census-device a30 ...      the models whose animation reads a live device input (machines, controls)

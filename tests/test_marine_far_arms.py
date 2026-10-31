@@ -1,4 +1,4 @@
-"""The plain marine's far arm cut (2026-10-29, docs/PROP_REDUCTIONS.md "Far arms of the Warthog crew"): import/3d/<map>/characters/marine/marine.obj + marine.skin.json.
+"""The plain marine's far arm cut (2026-10-29, docs/archive/graphics/PROP_REDUCTIONS.md "Far arms of the Warthog crew"): import/3d/<map>/characters/marine/marine.obj + marine.skin.json.
 
 Data pins on the files themselves (a build needs them to stay consistent): the sidecar parses and every row finds a vertex of its part with node indices
 inside the model, the elbow ring is mirrored left / right, the triangle counts stay inside her +40 over Halo's own super low, and the blended parts are not

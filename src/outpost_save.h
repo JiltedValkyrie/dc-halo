@@ -1,4 +1,4 @@
-/* OUTPOST, the save: the VMU file HALOPOST (docs/plans/OUTPOST.md section 4). Portable (no KOS), host tested by tests/outpost_save_test.c. Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight, no roster and no base.
+/* OUTPOST, the save: the VMU file HALOPOST (docs/archive/outpost/OUTPOST.md section 4). Portable (no KOS), host tested by tests/outpost_save_test.c. Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight, no roster and no base.
  * It never reads or writes the campaign save (HALOSAV), the settings (HALOCFG) or the FIREFIGHT record (HALOFIRE).
  * File = 16 byte header + body, always OPS_FILE_BYTES (896) long so it is two VMU blocks with the 128 byte package header and never has to grow; the body now uses OPS_BODY_BYTES, the rest is zero and reserved.
  *   header: "HPST" | version u8 | pad u8 | used u16 (the body bytes the crc covers) | crc32 u32 of the body[used] | pad u32
@@ -10,9 +10,9 @@
  *     64 roster (21 x 8): state u8 | affinity u8 | runs u16 | flags u16 (the bot's 16 topic flags) | last_arena u8 | last_result u8
  *     232 walk-ins (8 x 4): name u8 | archetype u8 | affinity u8 | flags u8
  *     264 global flags u64
- *     272 the 8 import slots (docs/plans/OUTPOST_SHARE_CODE.md, a friend's FRIEND ID kept as a recruit), 16 bytes each at 272 + 16 * i, ends at 399: flags u8 (bit 0 = in use) | tag[4] (the friend's callsign, a 0 ends it, not NUL terminated) | counter u8 (0 none, 1..36 = the name's suffix '0'..'9','A'..'Z') | gender u8 | swatch u8 | tier u8 | interests u16 | affinity u8 | runs u16 | topics u16; an empty slot is all zero. A file that uses only 272 bytes (an older build) reads with no imports
- *     400 the MISSIONS chain (M3, docs/plans/OUTPOST_MISSIONS.md 4): cleared mask u32 (27 bits, contract n = bit n - 1) | best score u32 x 27 | best step u8 x 27 (the wave table's step the best was made at)
- *     540 the FIELD OPS training store (8, docs/plans/VMU_MINIGAME.md): levels u16 (five 3 bit) | xp u16 | day u16 | counter u8 | merged u8; used = 548 from this build on (539 before)
+ *     272 the 8 import slots (docs/archive/outpost/OUTPOST_SHARE_CODE.md, a friend's FRIEND ID kept as a recruit), 16 bytes each at 272 + 16 * i, ends at 399: flags u8 (bit 0 = in use) | tag[4] (the friend's callsign, a 0 ends it, not NUL terminated) | counter u8 (0 none, 1..36 = the name's suffix '0'..'9','A'..'Z') | gender u8 | swatch u8 | tier u8 | interests u16 | affinity u8 | runs u16 | topics u16; an empty slot is all zero. A file that uses only 272 bytes (an older build) reads with no imports
+ *     400 the MISSIONS chain (M3, docs/archive/outpost/OUTPOST_MISSIONS.md 4): cleared mask u32 (27 bits, contract n = bit n - 1) | best score u32 x 27 | best step u8 x 27 (the wave table's step the best was made at)
+ *     540 the FIELD OPS training store (8, docs/archive/feature/VMU_MINIGAME.md): levels u16 (five 3 bit) | xp u16 | day u16 | counter u8 | merged u8; used = 548 from this build on (539 before)
  * A bad magic, version, size or crc reads as an empty file (ops_default). Every field is clamped on load (ops_sanitize), so a hand edited file cannot break the game.
  * The API for the other OUTPOST pieces is the "ops_" functions at the bottom: one global `outpost` lives in outpost_vmu.c. */
 #ifndef DCE_OUTPOST_SAVE_H
@@ -35,7 +35,7 @@
 #define OPS_CHAIN_OFF 400         /* the MISSIONS chain block (M3); 272..399 are the 8 import slots (OPS_IMPORT_OFF), a 400 byte file has slots but no chain */
 #define OPS_CHAIN 27              /* outpost_chain.h OPC_CONTRACTS */
 #define OPS_CHAIN_END (OPS_CHAIN_OFF + 4 + 5 * OPS_CHAIN)   /* 539: the chain block's end; a file that stops before it (272 or 400 used) reads with an empty chain */
-#define OPS_TRAIN_OFF 540         /* the FIELD OPS training store (vmu_char.h vchr_store_t), field by field: levels u16 (five 3 bit levels) | xp u16 | day u16 | counter u8 | merged u8 (docs/plans/VMU_MINIGAME.md) */
+#define OPS_TRAIN_OFF 540         /* the FIELD OPS training store (vmu_char.h vchr_store_t), field by field: levels u16 (five 3 bit levels) | xp u16 | day u16 | counter u8 | merged u8 (docs/archive/feature/VMU_MINIGAME.md) */
 #define OPS_TRAIN_BYTES 8
 #define OPS_USED_BYTES (OPS_TRAIN_OFF + OPS_TRAIN_BYTES)   /* 548: what this build writes and the crc covers; a file that stops before 540 reads with no training */
 #define OPS_CHAIN_STEPS 7         /* firefight_difficulty.h: steps 0..6 */
@@ -103,7 +103,7 @@ typedef struct {
     uint8_t backstory[OPS_BACKSTORY];
     uint8_t armoury_pick;      /* the BASE page's ARMOURY choice: an index into outpost_base.h obase_armoury_picks (0..3); 0 in a file from before it */
     uint16_t char_id;          /* the CHARACTER ID (body bytes 59..60): set when the profile is created (DONE), 0 before; kept when the callsign changes */
-    uint8_t mission_difficulty;   /* the player's MISSION DIFFICULTY (docs/plans/OUTPOST_MISSIONS.md 3.1 and 4): FF_DIFF_* 0..3; body byte 14 (a pad byte before) keeps level + 1, so 0 (an older file) reads NORMAL */
+    uint8_t mission_difficulty;   /* the player's MISSION DIFFICULTY (docs/archive/outpost/OUTPOST_MISSIONS.md 3.1 and 4): FF_DIFF_* 0..3; body byte 14 (a pad byte before) keeps level + 1, so 0 (an older file) reads NORMAL */
     /* progress */
     uint32_t contracts;        /* bit arena * 3 + side: cleared at wave 10 */
     uint8_t best_wave[OPS_ARENAS];

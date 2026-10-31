@@ -423,7 +423,7 @@ class CutsceneHeldWeaponTests(unittest.TestCase):
     # held weapons pieces a + b: capture_held counts the armed bodies (the HELD console row) and also hands the weapon's `primary trigger` muzzle to gameplay (tests/test_held_muzzle.py); the card, its matrix and the cutscene path are unchanged
     # held weapons that are no kind (the energy sword, 2026-10-26): hold_weapon loads the variant's held_model, capture_held takes it through
     # actor_held_model, draw_held_cards draws a held_mesh model (an additive blade) as its mesh; the kinds' path and the cutscene path are unchanged
-    # 2026-10-26 SH4DER-DC (docs/plans/SH4DER_DC.md (e)): capture_held records the holder (held_card_t.actor), draw_held_cards hands its phase to the sword's glow
+    # 2026-10-26 SH4DER-DC (docs/archive/graphics/SH4DER_DC.md (e)): capture_held records the holder (held_card_t.actor), draw_held_cards hands its phase to the sword's glow
     # 2026-10-27 her boot (FIREFIGHT / OUTPOST hands still a placeholder): draw_held_cards draws held_cards[0 .. held_mesh_upto) as the mesh; held_mesh_upto is 0 outside FIREFIGHT
     # 2026-10-27 her ruling ("don't fall back to the hip"): capture_held hands the muzzle through held_muzzle_capture (a posed hand only; no marker: past the hand along the weapon)
     # 2026-10-27 her ask (loot clutter): draw_held_cards skips a faded enemy-loot drop (ff_loot_hidden, the last 2 s blink of a 30 s loot item; src/ff_loot.h)

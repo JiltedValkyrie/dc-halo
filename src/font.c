@@ -3,7 +3,7 @@
 #include <string.h>
 #include "font.h"
 #include "div255.h"
-#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
+#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 #define HEAD 16u
 #define MAP_BYTES 512u

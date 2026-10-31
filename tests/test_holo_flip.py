@@ -1,4 +1,4 @@
-"""Holo display flipbooks (her pick 2026-10-30, docs/plans/DREAMCAST_MAGIC.md "HOLO tab", tools/assets/holo_merge.py): the bake's entries and the level's use of them.
+"""Holo display flipbooks (her pick 2026-10-30, docs/archive/feature/DREAMCAST_MAGIC.md "HOLO tab", tools/assets/holo_merge.py): the bake's entries and the level's use of them.
 
 OpenCE draws a holo display through the `holo control` shader's two stage combiner (readout x face alpha + face x band); the PVR cannot, so convert_bitmaps.py bakes the
 combiner into 8 frames a display type (holo_merge.flip_frames) under the face atlas tag, and src/level.c draws the frame of the moment instead of the face alone, 4 or 8 frames

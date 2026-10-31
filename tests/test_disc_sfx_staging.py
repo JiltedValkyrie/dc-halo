@@ -1,4 +1,4 @@
-"""Dead sfx files stay off the disc (docs/plans/DISC_LOAD_PLAN.md D6): build_map.disc_sfx_files drops weapon_audio.py's charge loop (copied
+"""Dead sfx files stay off the disc (docs/archive/campaign/DISC_LOAD_PLAN.md D6): build_map.disc_sfx_files drops weapon_audio.py's charge loop (copied
 into sfx_play.bin, never opened on the Dreamcast) and empty group paks (no index entry, src/sfx.c group_stream never opens them), and refuses
 an empty pak that still has an index entry."""
 import re

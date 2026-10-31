@@ -1,5 +1,5 @@
 """OUTPOST's people and codex cards (Halo: DCE DEPARTURE, not OpenCE): the host test of src/outpost_persona.h and src/outpost_codex.h (tests/outpost_codex_test.c, real fonts), the cast
-pinned to the plan's table (docs/plans/OUTPOST.md section 8: kind, gender, skill, unlock) so the roster file, the skills and the chat cannot drift apart, KILN on the ring in the bots
+pinned to the plan's table (docs/archive/outpost/OUTPOST.md section 8: kind, gender, skill, unlock) so the roster file, the skills and the chat cannot drift apart, KILN on the ring in the bots
 file and the bible alike, and the words a public text must not carry. Run: python tests/test_outpost_codex.py"""
 import os
 import re
@@ -33,7 +33,7 @@ class Host(unittest.TestCase):
 
 class Pins(unittest.TestCase):
     def test_the_cast_is_the_plans(self):
-        plan, h = read("docs/plans/OUTPOST.md"), read("src/outpost_persona.h")
+        plan, h = read("docs/archive/outpost/OUTPOST.md"), read("src/outpost_persona.h")
         rows = re.findall(r"^\| (\d+) \| ([A-Z]+) \| ([^|]+?) \| ([MF]) \|[^|]*\| ([A-Z]+) \| ([^|]+?) \| ([LNR]) \|[^|]*\| ([A-Z ]+?|start) ?(?:/ ?(\w+))? \|$", plan, re.M)
         self.assertEqual(len(rows), 20, rows)
         person = re.findall(r'\{ "([A-Z]+)",\s+OPX_K_(\w+),\s+OPX_(MALE|FEMALE),\s+OPX_V_\w+,\s+\d, \d, [^,]+,\s+[^"]*"([A-Z]+)",\s+(\d), OPX_SIDE_(\w+) \}', h)
@@ -50,7 +50,7 @@ class Pins(unittest.TestCase):
                 self.assertEqual(side.upper(), p[5].upper(), call)
 
     def test_kiln_was_on_the_ring(self):
-        bots, bible = read("src/firefight_bots.h"), read("docs/plans/FIREFIGHT_BOTS.md")
+        bots, bible = read("src/firefight_bots.h"), read("docs/archive/firefight/FIREFIGHT_BOTS.md")
         for doc in (bots, bible):
             self.assertIn("Eighteen years a Marine gunnery sergeant, on the ring when it fell, then the Spartan program took him", doc)
 

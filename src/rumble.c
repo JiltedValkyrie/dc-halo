@@ -11,10 +11,10 @@
 #include "weapon.h"   /* WPN_ kinds: the gunfire kick classes */
 #define RF_SQRTF(x) shz_sqrtf(x)
 #define RF_COSF(a) (shz_sincosf((a) + 1.5707964f).sin)   /* cos a = sin(a + pi / 2) */
-#include "rumble_fire.h"   /* the gunfire kicks (Halo: DCE DEPARTURE, campaign and FIREFIGHT; docs/RUMBLE.md) */
+#include "rumble_fire.h"   /* the gunfire kicks (Halo: DCE DEPARTURE, campaign and FIREFIGHT; docs/archive/feature/RUMBLE.md) */
 
 #define RUMBLE_IMPULSES 8
-/* Gunfire kick profile (docs/RUMBLE.md): Halo 2's short envelopes (rf_h2) in FIREFIGHT and the campaign. Halo: DCE DEPARTURE (user-approved 2026-10-25); OpenCE's own trigger effects
+/* Gunfire kick profile (docs/archive/feature/RUMBLE.md): Halo 2's short envelopes (rf_h2) in FIREFIGHT and the campaign. Halo: DCE DEPARTURE (user-approved 2026-10-25); OpenCE's own trigger effects
  * (rf_ce, items/weapons.c :2790-2805) stay tabled in rumble_fire.h as the original. */
 #define RUMBLE_CACHE 32
 

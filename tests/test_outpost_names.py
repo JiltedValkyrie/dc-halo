@@ -1,4 +1,4 @@
-"""OUTPOST walk-in names (Halo: DCE DEPARTURE, not OpenCE; docs/plans/OUTPOST.md 8.2, 8.3): tools/assets/outpost_names.json, its generated C table
+"""OUTPOST walk-in names (Halo: DCE DEPARTURE, not OpenCE; docs/archive/outpost/OUTPOST.md 8.2, 8.3): tools/assets/outpost_names.json, its generated C table
 src/outpost_names.h, and the pick rule (tests/outpost_names_test.c) against a Python reading of the same rule."""
 import json
 import os
@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
 
-# the 20 roster callsigns (docs/plans/OUTPOST.md section 8): no walk-in may take one
+# the 20 roster callsigns (docs/archive/outpost/OUTPOST.md section 8): no walk-in may take one
 ROSTER = ("REEF", "KILN", "QUILL", "FLINT", "SALVE", "TORQUE", "SLOE", "HASP", "LANTERN", "BRIGAND", "TALLOW", "GANTRY", "BISCUIT", "HOLLER", "SPUD",
           "MOTHBALL", "NAILS", "PAPER", "JUNEBUG", "CINDER")
 

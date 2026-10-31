@@ -56,7 +56,7 @@ class EnemyFarMeshTests(unittest.TestCase):
                         actual = sum(struct.unpack_from("<I", blob, offsets[6]+part*40+16)[0]//3 for part in range(first,first+count))
                         stored_vertices = sum(struct.unpack_from("<I", blob, offsets[6]+part*40+8)[0] for part in range(first,first+count))
                         if tag in cut:   # not Halo's source geometry any more: the cut is Halo's super low reshaped by hand; never above the authored lowest PLUS her allowance
-                            # (her ruling 2026-10-29, docs/PROP_REDUCTIONS.md "Far arms of the Warthog crew"): the seated crew's far arms may gain up to 40 triangles (the plain marine's
+                            # (her ruling 2026-10-29, docs/archive/graphics/PROP_REDUCTIONS.md "Far arms of the Warthog crew"): the seated crew's far arms may gain up to 40 triangles (the plain marine's
                             # elbow loop and girth, +32 / +36 per arm part, a30 / a50 / c10); other cuts only ever shrink, so their allowance is the same bound and stays unused.
                             extra_tris, extra_verts = 40, 40
                             self.assertTrue(0 < stored_vertices <= vertices + extra_verts and 0 < actual <= expected + extra_tris, (name,source.path,region["name"],perm["name"],stored_vertices,vertices,actual,expected))

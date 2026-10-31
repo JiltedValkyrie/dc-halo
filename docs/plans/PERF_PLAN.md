@@ -8,8 +8,8 @@ build to `out/halo-dce-dev.cdi`, the user boots Demul (never the agent), promote
 
 ## Baseline and goal
 
-- PERF-01 ([CAMPAIGN_VALIDATION.md](../CAMPAIGN_VALIDATION.md)): gameplay 16 fps, worst frame 66 ms, GPU 9-14%, CPU~ 100% — CPU-bound, GPU mostly idle.
-- M8 gate ([FULL_GAME_PLAN.md](FULL_GAME_PLAN.md) M8): stable 30 fps or a documented measured floor, worst a10 encounters first.
+- PERF-01 ([docs/archive/campaign/CAMPAIGN_VALIDATION.md](../archive/campaign/CAMPAIGN_VALIDATION.md)): gameplay 16 fps, worst frame 66 ms, GPU 9-14%, CPU~ 100% — CPU-bound, GPU mostly idle.
+- M8 gate ([docs/archive/campaign/FULL_GAME_PLAN.md](../archive/campaign/FULL_GAME_PLAN.md) M8): stable 30 fps or a documented measured floor, worst a10 encounters first.
 - Three audits (render path, sim/AI, SH4ZAM — the last verified against `build/*.o` disassembly) agree: SH4ZAM is already used
   correctly and heavily (606 refs; no libm trig/sqrt; XMTRX loaded per chunk). The remaining CPU cost is **out-of-line calls in
   per-vertex/per-plane loops, libc memcpy in hot paths, per-vertex `pvr_prim`, no prefetching, cache-thrashing collision sheet
@@ -53,7 +53,7 @@ Goal: one boot that ranks everything later phases attack; stop the profiler poll
 5. Gate `sample_resource_peaks()` (level.c:4901 — mallinfo free-list walk every campaign frame regardless of setting) behind
    `show_stats != 0`; keep the BSP-load samples so VERBOSE PEAK still catches load highs. The snprintf overlay is already
    VERBOSE-only (verified) — document, no change.
-6. Update [PROFILING.md](../PROFILING.md) (new rows, PEAK semantics); create [PERF_NOTES.md](../PERF_NOTES.md) decision log.
+6. Update [docs/archive/build/PROFILING.md](../archive/build/PROFILING.md) (new rows, PEAK semantics); create [PERF_NOTES.md](../PERF_NOTES.md) decision log.
 
 Host tests: new `tests/test_perf_counters.py`; extend `tests/test_collision.py` for stats read/reset.
 Expected: no fps change (±1); new rows populated; overlay OFF vs SIMPLE fps delta = the mallinfo gating.
@@ -138,7 +138,7 @@ Expected: FP_PHYSICS −25-40%; FP_AI partially (same core); COLL boxT ~10× dow
 
 ## Phase 4 — a10 vertex diet: per-BSP split-depth [N, assets only] (S)
 
-The global lightmap split inflated interior triangle counts 40-70% ([N64_PORT_NOTES.md](../N64_PORT_NOTES.md)).
+The global lightmap split inflated interior triangle counts 40-70% ([docs/archive/reference/N64_PORT_NOTES.md](../archive/reference/N64_PORT_NOTES.md)).
 `tools/assets/convert_bsp.py`: SPLIT_DEPTH global (~:869) → per-BSP table (default 2; a10a..a10g → 1); rebuild the a10 BSP
 paks; record the converter "split a→b" deltas. No runtime code.
 
@@ -168,7 +168,7 @@ a10 now.
    passes the parent rect through whole), then chunk boxes (:836-841/:1007 — a near-crossing box currently returns "drawn" and
    bypasses the rect test). Separate commits: the failure mode is missing geometry.
 5. Cutscene objects skipping culling: deferred to the Phase 9 optional item (not the M8 gameplay gate).
-6. Update [CULLING.md](../CULLING.md); wire `.dco` regeneration for all maps into the build scripts.
+6. Update [docs/archive/graphics/CULLING.md](../archive/graphics/CULLING.md); wire `.dco` regeneration for all maps into the build scripts.
 
 Host tests: converter DCO2 pack unit test (synthetic 70-cluster set, owners >64 preserved); adjacency builder as a pure
 function (list walk reaches the same set as the brute scan).
@@ -304,7 +304,7 @@ plan — last and gated.
 ## Deliberately NOT doing (and why)
 
 - **Punch-through list migration** — GPU is 9-14% busy; autosort cost is GPU-side, not the bottleneck.
-- **RTT reduced-res world** — tried 2026-10-16, measured slower on hardware, removed ([PROFILING.md](../PROFILING.md)); stays dead.
+- **RTT reduced-res world** — tried 2026-10-16, measured slower on hardware, removed ([docs/archive/build/PROFILING.md](../archive/build/PROFILING.md)); stays dead.
 - **KOS LTO** — dr_target removes the cross-TU pvr_prim hot path; whole-OS LTO is miscompile risk for scraps.
 - **Vertex DMA** — KOS-side rework; direct SQ writes already remove the staging copy; GPU idle.
   (Double-buffered vertex buffers were listed here as "needs VRAM"; wrong: KOS allocates both banks anyway, `pvr_buffers.c:249-310`.
@@ -324,7 +324,7 @@ plan — last and gated.
   `make CDI_OUT=out/halo-dce-dev.cdi`. Never touch `out/halo-dce.cdi`. The user boots Demul per checklist; never promote
   without the user's word (AGENTS.md).
 - [F]/[D] commits carry the re-verified OpenCE trace or the platform-constraint note (AGENTS.md).
-- Docs per phase: [PROFILING.md](../PROFILING.md) (P0), [CULLING.md](../CULLING.md) (P5), [N64_PORT_NOTES.md](../N64_PORT_NOTES.md) (P4), and the running
+- Docs per phase: [docs/archive/build/PROFILING.md](../archive/build/PROFILING.md) (P0), [docs/archive/graphics/CULLING.md](../archive/graphics/CULLING.md) (P5), [docs/archive/reference/N64_PORT_NOTES.md](../archive/reference/N64_PORT_NOTES.md) (P4), and the running
   [PERF_NOTES.md](../PERF_NOTES.md) decision log (the user's reported numbers, what moved, what did not).
 - Small commits inside a phase so a bad boot bisects without a second boot where possible.
 - Success criterion per boot is stated in each phase ("Expected"); regression criterion for [N] phases: DRAW submitted and

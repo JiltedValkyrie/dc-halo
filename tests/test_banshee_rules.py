@@ -1,4 +1,4 @@
-"""VEHICLES B piece 2: the AI Banshee's combat flight checked tick by tick against the OpenCE rules (tests/banshee_rules_test.c; docs/VEHICLES.md
+"""VEHICLES B piece 2: the AI Banshee's combat flight checked tick by tick against the OpenCE rules (tests/banshee_rules_test.c; docs/archive/feature/VEHICLES.md
 "Banshee combat and damage" and "Banshee combat rules harness"). Built twice (strict and fast math, as tests/test_banshee.py), run on the real a30 vehicles.bin.
 Nothing here touches a user directory: the harness lives in a temporary directory; assets_build is only read.
 """

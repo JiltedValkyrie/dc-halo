@@ -1,6 +1,6 @@
 /* Mesh shadow volumes (OBJECT SHADOWS "WORLD SERIES"): a hero's own posed low-detail mesh turned into PVR cheap-shadow volumes, so the shadow has the
  * silhouette of the body and falls on the body itself. Portable C (no KOS), host tested by tests/shadow_mesh_test.c. level.c collects the mesh
- * (ws_capture) and sends the volumes (ws_send); docs/CAMPAIGN_PRESENTATION.md "World Series shadows" has the trace and the boot checks.
+ * (ws_capture) and sends the volumes (ws_send); docs/archive/campaign/CAMPAIGN_PRESENTATION.md "World Series shadows" has the trace and the boot checks.
  *
  * Idea credit: John Brooks (X@JBrooksBSI), the World Series Baseball 2K2 character shadows: the posed mesh itself as the shadow, a body-shaped one.
  * Used with permission by John Brooks (third_party/JBrooksBSI/NOTICE.md). The first version of this file followed his Render.c literally (Ren_ShadowStrips: every triangle
@@ -12,7 +12,7 @@
  *
  * OpenCE (source/), CONFIRMED:
  *   render/render_objects.c:642-655   the shadow pass draws the model at 0.3 x its level-of-detail pixels: a LOWER LOD, so the volumes come from the far mesh
- *                                     (the Chief's is 153 triangles, docs/CAMPAIGN_PRESENTATION.md), never the near tier.
+ *                                     (the Chief's is 153 triangles, docs/archive/campaign/CAMPAIGN_PRESENTATION.md), never the near tier.
  *   render/render_objects.c:819-892   the shadow is applied along the shadow vector down to a receiver; only the BSP receives. Volumes follow that vector
  *                                     (objlight L->shadow_dir) and stop past the floor plane the caster's shadow ray hit.
  * Dreamcast adaptation (the user's ruling: WORLD SERIES, 2026-10-22; the object self-shadow is the port's labelled departure, shadow_volume.h):

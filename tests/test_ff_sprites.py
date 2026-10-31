@@ -1,4 +1,4 @@
-"""FIREFIGHT's loot and held weapons as flat sprites (Halo: DCE DEPARTURE; src/ff_sprites.h, level.c ff_loot_collect / ff_draw_loot_sprites / ff_draw_far_held_sprites; docs/plans/FIREFIGHT.md "Loot and weapons as sprites").
+"""FIREFIGHT's loot and held weapons as flat sprites (Halo: DCE DEPARTURE; src/ff_sprites.h, level.c ff_loot_collect / ff_draw_loot_sprites / ff_draw_far_held_sprites; docs/archive/firefight/FIREFIGHT.md "Loot and weapons as sprites").
 The numbers are host tested in C (tests/ff_sprites_test.c); level.c cannot be built on the host, so its glue is pinned as source text: the campaign's draw is untouched.
 Run: python -m unittest tests.test_ff_sprites"""
 import shutil

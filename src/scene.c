@@ -11,7 +11,7 @@
 #include "menu_widgets.h"
 #include "sky_depth.h"
 #include "outpost_story_art.h"   /* the BRIEFING page's story picture, under the frame */
-#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
+#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 typedef struct { float x,y,z,u,v; } vertex_t;
 typedef struct { pvr_ptr_t data; uint32_t w,h; } texture_t;
@@ -35,7 +35,7 @@ static uint64_t step_started;
 static unsigned step_index;
 static int loaded, timing_started;
 static pvr_ptr_t ui_texture;
-/* The CPU staging copy of the menu texture (1024 x 512 ARGB4444, 1,048,576 B; docs/plans/RAM_DEGRADE_LADDER.md F1): memalign'd in scene_init, freed in scene_shutdown, so no level carries it
+/* The CPU staging copy of the menu texture (1024 x 512 ARGB4444, 1,048,576 B; docs/archive/campaign/RAM_DEGRADE_LADDER.md F1): memalign'd in scene_init, freed in scene_shutdown, so no level carries it
  * (it was a static in the image .bss). Zeroed once: the margin the 640 x 480 frame never covers must reach the texture as transparent black. NULL when the heap said no. */
 #define UPLOAD_BYTES (1024*512*2)
 static uint16_t *upload;

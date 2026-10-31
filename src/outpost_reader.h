@@ -18,7 +18,7 @@
  * 436, the band ends at CREDITS_TEXT_BOTTOM 396): the page showed the title and the stars only, for 3.3 s at OI_READ_SPEED (her boot report: an empty body). The timed opening and the
  * credits start the same way on purpose (the text rolls in from below with the song); a page she reads at her own pace does not. y never goes above OI_READ_START. */
 #define OI_READ_START (OI_BAND_BOTTOM + 16.0f - (float)(CREDITS_TEXT_TOP + 24))
-#define OI_READ_POINTS 25u     /* EARNED points for reading a document to the end the first time (a placeholder of the design, docs/plans/OUTPOST.md) */
+#define OI_READ_POINTS 25u     /* EARNED points for reading a document to the end the first time (a placeholder of the design, docs/archive/outpost/OUTPOST.md) */
 
 typedef struct {
     float y;            /* how far the text has moved up (px): OI_READ_START the first line at the top of the band (where the reader begins), travel the last line gone off the top */

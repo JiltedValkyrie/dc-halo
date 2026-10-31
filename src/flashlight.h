@@ -1,6 +1,6 @@
 /* The Chief's flashlight: power ramp, automatic switch, beam term and ambient floor.  Portable (no KOS / PVR), host tested by
  * tests/flashlight_test.c.  level.c owns the one instance and adds flashlight_term() to vertex colours.
- * See docs/CAMPAIGN_RUNTIME.md "Flashlight" for the OpenCE trace and the Dreamcast departures. */
+ * See docs/archive/campaign/CAMPAIGN_RUNTIME.md "Flashlight" for the OpenCE trace and the Dreamcast departures. */
 #ifndef FLASHLIGHT_H
 #define FLASHLIGHT_H
 #include <sh4zam/shz_sh4zam.h>

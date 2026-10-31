@@ -1,4 +1,4 @@
-"""tools/assets/convert_bsp.py water (swat): the ripple detail layer and the world_env water row (docs/MAPS.md "Water")."""
+"""tools/assets/convert_bsp.py water (swat): the ripple detail layer and the world_env water row (docs/archive/campaign/MAPS.md "Water")."""
 import math
 from pathlib import Path
 import sys

@@ -1,4 +1,4 @@
-"""Dialogue, music and unit vocals of the compiled campaign maps after a30 (docs/AUDIO.md "Dialogue and music on a50, b30, b40").
+"""Dialogue, music and unit vocals of the compiled campaign maps after a30 (docs/archive/audio/AUDIO.md "Dialogue and music on a50, b30, b40").
 The build-table tests run anywhere; the data tests read the user's built map (assets_build/<map>) and skip without it.
 Run: python -m unittest tests.test_campaign_audio"""
 import json
@@ -18,7 +18,7 @@ import build_map as bm  # noqa: E402
 
 # map -> (map id of src/map.c, music loops of the index, voices, audio MB limit of the staged streams)
 MAPS = {"a50": (2, 24, 9, 45), "b30": (3, 14, 6, 40), "b40": (4, 17, 7, 40)}
-DISC_MB = 700            # one release disc (docs/MAPS.md)
+DISC_MB = 700            # one release disc (docs/archive/campaign/MAPS.md)
 
 
 def built(name):

@@ -1,4 +1,4 @@
-/* Closed-door portal gate (docs/CULLING.md "Closed doors"): the pure decision logic, portable (host tested by tests/portal_door_test.c,
+/* Closed-door portal gate (docs/archive/graphics/CULLING.md "Closed doors"): the pure decision logic, portable (host tested by tests/portal_door_test.c,
  * tests/test_portal_door.py). No KOS, PVR or level.c state in here.
  *
  * Dreamcast DEPARTURE from OpenCE. structure_visibility_traverse_cluster (structure_visibility.c:1745-1820) floods through every
@@ -11,7 +11,7 @@
  * reach, was drawn whole by the last opaque pass (every part textured, list room), and the eye is not at the portal. Any doubt floods as OpenCE does.
  * What the camera sees directly next to a gated door (frame, sill, the wall around the doorway: owned by the rooms behind it) is kept by the leak rule below.
  * Remaining difference: the 0.02 wu next to the door's edge and 0.5% of the doorway are not required to be covered, views the leak radius does not reach,
- * and a door the object budget drops or that lacks a texture shows the sky colour in its opening for the frame it happens in (docs/CULLING.md). */
+ * and a door the object budget drops or that lacks a texture shows the sky colour in its opening for the frame it happens in (docs/archive/graphics/CULLING.md). */
 #ifndef PORTAL_DOOR_H
 #define PORTAL_DOOR_H
 #include <stdint.h>

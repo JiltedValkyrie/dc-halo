@@ -8,7 +8,7 @@
  *                              collision_move_pill :1553
  *     physics/collision_features.c   features from vertex / edge / surface, *_test_vector, *_test_point
  *     physics/collision_bsp.c  collision_bsp_test_sphere :1184 (bsp3d_test_sphere_recursive :1990, collision_surface_test_sphere :1378)
- *   Data: bsp/<name>.dcm (DCMF v1, tools/assets/collision_features.py, docs/ASSETS.md "Collision features") read in place, and the
+ *   Data: bsp/<name>.dcm (DCMF v1, tools/assets/collision_features.py, docs/archive/reference/ASSETS.md "Collision features") read in place, and the
  *   bsp3d nodes and planes of the paired bsp/<name>.dcc (the tables collision.c holds; the caller passes pointers or the blob).
  *
  * The .dcm numbers surfaces and vertices its own way (first use order); every surface id this module returns is a .dcm id. -1 is none.

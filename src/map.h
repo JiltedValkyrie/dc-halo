@@ -1,5 +1,5 @@
 /* The campaign maps (OpenCE main/main.c:712 scenario_paths, interface/ui_widget.c:1520 order) and the one being played: its title,
- * disc, BSP names and the /cd/<map> folder its assets live in. Pure tables, host tested (tests/map_test.c). docs/MAPS.md. */
+ * disc, BSP names and the /cd/<map> folder its assets live in. Pure tables, host tested (tests/map_test.c). docs/archive/campaign/MAPS.md. */
 #ifndef DCE_MAP_H
 #define DCE_MAP_H
 
