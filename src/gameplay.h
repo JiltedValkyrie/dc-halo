@@ -632,6 +632,9 @@ static inline void gameplay_actor_wake(gameplay_actor_t *a) { if (a->dormant) { 
  * same timer, the same exceptions: fighting the player, force active, damage wakes it). 0: off (OpenCE's PVS rule alone; FIREFIGHT, cutscenes). */
 void gameplay_set_awake_range(float wu);
 void gameplay_set_freeze_ai(int on);   /* DEBUG (dev images): every actor dormant while on */
+extern int gameplay_pickup_trace;   /* DEBUG INFO >= 2: pickup contact / refusal lines (gameplay_collect_inventory) */
+float gameplay_camo_view_alpha(unsigned camo_ticks, float minimum);   /* the first person gun's alpha under active camo: 1 with no camo, minimum right after the pickup */
+void gameplay_debug_give(gameplay_t *g, int shield, int camo);   /* DEBUG TOOLS > GIVE OVER SHIELD / CAMO (dev images): the pickups' own state changes, without their gates */
 /* A weaponless Flood form (combat form, infection form, carrier): it fights by melee alone, so it never holds at a firing position and closes in on its
  * target (gameplay.c move_actor, "AI melee"). src/ai.c chases with such a unit (and with any other charging unit, gameplay_actor_charges) instead of sending it to a firing position. */
 int gameplay_actor_melee_only(const gameplay_actor_t *actor);

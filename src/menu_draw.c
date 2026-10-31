@@ -551,6 +551,14 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
             *label = "HIDE GRAV LIFT";
             *note = "Hides the lift beam. At once.";
             snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_LIFT_OFF ? "ON" : "OFF"); break;
+        case VROW_TOOL_GIVE_SHIELD:
+            *label = "GIVE OVER SHIELD";
+            *note = "Gives the over shield on the next frame. Session only.";
+            snprintf(value, cap, "%s", "< A >"); break;
+        case VROW_TOOL_GIVE_CAMO:
+            *label = "GIVE CAMO";
+            *note = "Gives active camouflage on the next frame. Session only.";
+            snprintf(value, cap, "%s", "< A >"); break;
         case VROW_DEBUG_UPFAILS:
             *label = "UPFAILS";
             *note = "Lists every texture, picture, model and file that failed to load, on screen and in the log.";

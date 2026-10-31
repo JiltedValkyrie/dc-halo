@@ -2321,7 +2321,7 @@ static void xfar_load_cross_quads(void);
 static int load_assets(const char *name) {
     char path[96];
     env_caps_apply();   /* SPHERE MAP CAP: a baked cutscene keeps the full set, gameplay the capped one (the uploads below read it) */
-    menu_debug_clusters = 0; menu_debug_teleport = -1;   /* DEBUG TELEPORT: a request from the last map never jumps the first frame of this one */
+    menu_debug_clusters = 0; menu_debug_teleport = -1; menu_debug_give = 0;   /* DEBUG TELEPORT: a request from the last map never jumps the first frame of this one */
     if (ram32_active((uint32_t)HW_MEMSIZE))   /* one row a load, only on a 32 MB mod console (ram32.h): what it lifts */
         printf("RAM MODE: 32 MB console detected: motion card cap %lu KB, sound block %lu KB\n",
                (unsigned long)(ram32_motion_card_ram_max((uint32_t)HW_MEMSIZE) / 1024), (unsigned long)(ram32_sfx_block_read_max((uint32_t)HW_MEMSIZE) / 1024));
@@ -15484,6 +15484,11 @@ static void draw_shield_arms(const model_t *arms) {
     draw_kind = kind;
 }
 
+/* ACTIVE CAMO on the first person gun and hands (F64): OpenCE refracts the frame behind the unit (rasterizer_xbox_active_camouflage.c, its distortion
+ * texture and the cached primary target); the PVR cannot, so the viewmodel only fades. The alpha is 1 with no camo (the draw is unchanged). Right after the
+ * pickup it is VIEWMODEL_CAMO_MIN, and it rises back to 1 as camo_ticks run out. The minimum is a look value to tune on the test image. */
+#define VIEWMODEL_CAMO_MIN 0.15f
+static float camo_viewmodel_alpha(void) { return gameplay_camo_view_alpha(gameplay.player.camo_ticks, VIEWMODEL_CAMO_MIN); }   /* gameplay.c: the arithmetic, host tested */
 static void draw_viewmodel(int translucent) {
     if (!translucent) { fp_arms_detail = 0; fp_arms_drawn = 0; fp_arms_detail_pass = 0; fp_arms_tier = frame_far_arms_low ? MODEL_TIER_PERFORMANCE : hero_tier; }   /* FRAME FAR's last drop, see frame_far_arms_low */
     /* dead: the first person weapon is gone the tick the unit dies (first_person_weapons.c:654 render_update shows it only when the
@@ -15494,6 +15499,17 @@ static void draw_viewmodel(int translucent) {
     viewmodel_place(&pl);
     near_z = VM_NEAR;
     flash_models = 0;   /* Dreamcast choice: OpenCE lights the gun and arms too (ligh flags 25 lack dont_light_own_object), see docs */
+    /* ACTIVE CAMO (F64): the gun and hands fade with the camo timer. Off (alpha 1) this is the draw it always was. On, the translucent pass draws every part at
+     * the camo alpha (draw_fade, as the far rocks do) and the opaque pass leaves them out. */
+    const float camo_alpha = camo_viewmodel_alpha();
+    if (camo_alpha < 1.0f) {
+        if (!translucent) {
+            if (armsmodel && armsmodel->rig) fp_arms_drawn = 1;   /* the hands are drawn in the translucent pass: hero detail must not lay them again */
+            near_z = world_near_z; flash_models = flash_objects;
+            return;
+        }
+        draw_fade = camo_alpha;
+    }
     /* The first person gun and arms take the light at the camera (the light grid under the player's eye), tracked once per frame. */
     static objlight_state_t fp_light;
     static uint32_t fp_light_frame, fp_light_tick;
@@ -15540,6 +15556,7 @@ static void draw_viewmodel(int translucent) {
         build_ctx(viewmodel, &pl, NULL, light);
         draw_regions(viewmodel, 0, translucent, 0);
     }
+    draw_fade = 0.0f;   /* the camo fade (above) is this draw's only */
     near_z = world_near_z;
     flash_models = flash_objects;
 }
@@ -27241,13 +27258,21 @@ static unsigned firefight_pickup_amount(unsigned kind, unsigned amount) {
 static void populate_pickups(void) {
     float feet[3]={cam[0],cam[1],cam[2]-coll_eye_offset(player_head)-COLL_RADIUS};
     gameplay_update_pickup_residency(&gameplay,feet,4.0f);
+    /* DEBUG INFO >= 2 (show_stats): one trace line per placement in the 3 wu reach, once every 64 ticks (this runs every 8). gameplay_pickup_trace turns on the contact lines in gameplay.c */
+    const int trace=show_stats>=2 && (gameplay.tick&63u)<8u;
+    gameplay_pickup_trace=trace;
     for(unsigned i=0;i<static_placement_count;i++) {
         placement_t *p=&placements[i];
         if(p->kind!=3 && p->kind!=4) continue;
+        const float tdx=p->pos[0]-cam[0],tdy=p->pos[1]-cam[1];
+        const int near=trace && tdx*tdx+tdy*tdy<=9.0f;
         /* weapons.bin items: the scenario weapon / equipment palette by model tag. Over shield and other powerups are not in
          * the port yet (the old name match never recognised the over shield either). */
         const wpn_item_t *item=weapon_item(models[p->model].tag);
-        if(!item) continue;
+        if(!item) {
+            if(near) printf("PICKUP placement %u: no weapon item for tag %lu (model index %u)\n",i,(unsigned long)models[p->model].tag,(unsigned)p->model);
+            continue;
+        }
         unsigned kind,amount=item->amount;
         if(item->kind==WPN_ITEM_HEALTH) kind=GP_PICKUP_HEALTH;
         else if(item->kind==WPN_ITEM_GRENADE && item->grenade_type<GP_GRENADE_TYPES) kind=GP_PICKUP_GRENADE+item->grenade_type;
@@ -27262,10 +27287,13 @@ static void populate_pickups(void) {
         for(unsigned k=0;k<gameplay.pickup_save_count;k++) if(gameplay.pickup_save[k].id==id && !gameplay.pickup_save[k].remaining) p->hidden=1;
         float dx=p->pos[0]-cam[0],dy=p->pos[1]-cam[1];
         const float reach=firefight_mode && kind==GP_PICKUP_HEALTH ? gameplay.pickup_pack_range : 3.0f;   /* FIREFIGHT: a health pack is on the floor for the bots from further away (ffa_bot_pickup) */
+        if(near && (p->hidden || p->absent || dx*dx+dy*dy>reach*reach))
+            printf("PICKUP placement %u kind %u: skipped, %s\n",i,kind,p->hidden?"hidden (taken, saved)":p->absent?"absent (scripted, not created)":"beyond the reach");
         if(p->hidden || p->absent || dx*dx+dy*dy>reach*reach) continue;   /* absent: a scripted object not created yet (object_create) */
         if(firefight_mode) amount=firefight_pickup_amount(kind,amount);   /* FIREFIGHT's generous ammo */
         int slot=gameplay_spawn_pickup(&gameplay,id,models[p->model].tag,kind,amount,p->pos);
         if(slot==GP_SPAWN_DEAD) p->hidden=1;
+        if(near) printf("PICKUP placement %u kind %u tag %lu: spawn slot %d%s\n",i,kind,(unsigned long)models[p->model].tag,slot,slot==GP_SPAWN_DEAD?" (dead: taken earlier)":slot<0?" (refused)":"");
     }
 }
 
@@ -30613,6 +30641,9 @@ after_input:
                 }
                 stuck_watch_doors();   /* VERBOSE: a door near the x10 dressing starts to open */
             debug_teleport_frame();   /* DEBUG TOOLS: TELEPORT TO CLUSTER */
+            if (menu_debug_give && menu_dev_image && !cinematic_on && !cinema_mode && !gameplay.player.dead)   /* DEBUG TOOLS: GIVE OVER SHIELD / CAMO (one shot) */
+                gameplay_debug_give(&gameplay, menu_debug_give & MENU_GIVE_SHIELD, menu_debug_give & MENU_GIVE_CAMO);
+            menu_debug_give = 0;
             }
             const int god_now = god_active();   /* DEBUG TOOLS: GODMODE, the campaign only (god_active) */
             gameplay.player.invulnerable=god_now || !campaign_armed || ff_invuln_left>0.0f;   /* FIREFIGHT: 2 s after a revive */
