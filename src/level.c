@@ -9056,7 +9056,10 @@ static float lamp_knob(int i) { return tuners_live() ? gallery_halo[i] : gallery
 /* CHIEF tuning room (docs/plans/CHIEF_TUNING_ROOM.md, her-only test image; FEATURE_GAPS F70). The CHLIT / CHL0 / CHARM / CHFX tabs (gallery_ui.h GH_CH_*) read for the Chief only, through tuners_live: the viewer, or the game with
  * DEBUG INFO on after a visit to the ONI DATABASE; a release (DEBUG INFO off) reads the slider defaults, which are today's values (OBJ LIGHT GAIN 1.6 = OBJ_LIGHT_GAIN, the rest 1), so it is unchanged. */
 static float chief_knob(int i) { return tuners_live() ? gallery_halo[i] : gallery_halo_sliders[i].def; }
-static float chief_refl_scale(const model_t *m) { return m->chief && tuners_live() ? chief_knob(GH_CH_REFL) : 1.0f; }   /* CHFX: REFLECTION X, the armour reflection's strength (the 0.5 baked into the colour map stays) */
+/* CHFX: REFLECTION X multiplies the Chief's lighting reflection tint ALPHA (draw_env_light[0]): the cutscene mask pass then draws (alpha x X - 0.5) beyond the 0.5 baked into the colour map (x20 0.95 -> 0.78, x30 0.99 -> 0.84,
+ * a10 cryo 0.79 -> 0.57, a30 bridge 0.5 -> 0.175 instead of 0.45 / 0.49 / 0.29 / none at X 1), and the visor's reflection pass takes the same alpha. Her approved look from the tuning image (2026-10-31): X 1.35. It is the
+ * DEFAULT in every baked scene and cinematic and in the viewer (the slider default); gameplay keeps 1.0 unless the tuners are live (DEBUG INFO). */
+static float chief_refl_scale(const model_t *m) { return m->chief && (tuners_live() || cinema_mode || cinematic_on) ? chief_knob(GH_CH_REFL) : 1.0f; }
 /* ROOM (the viewer's Chief): the light a scene's Chief takes, from the shipped grids (tools/assets/chief_room_lights.py prints these rows: grid_object at the scene's cutscene flag, five points of a 0.5 wu sphere
  * 0.55 wu over his feet; a30 bridge has no floor under him, so it is the BSP's default lighting). The game ignores it: there the Chief takes the room he is in (placement_lighting). */
 #define CHIEF_ROOMS 4

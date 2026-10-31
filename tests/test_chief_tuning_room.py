@@ -23,8 +23,15 @@ class Defaults(unittest.TestCase):
 
     def test_every_other_default_is_one_and_room_is_off(self):
         rows = UI[UI.index('{ "ROOM", 0.0f'):UI.index("/* CHIP (her ask 2026-10-28)")]
-        for label in ("AMBIENT X", "LIGHT 1 X", "LIGHT 0 R", "LIGHT 0 G", "LIGHT 0 B", "TINT R", "TINT G", "TINT B", "VISOR X", "REFLECTION X", "WEAR"):
+        for label in ("AMBIENT X", "LIGHT 1 X", "LIGHT 0 R", "LIGHT 0 G", "LIGHT 0 B", "TINT R", "TINT G", "TINT B", "VISOR X", "WEAR"):
             self.assertRegex(rows, r'\{ "%s", 1\.0f,' % label)
+
+    def test_reflection_x_default_is_her_approved_1_35(self):
+        # her tuning image screenshot 52, 2026-10-31: REFLECTION X 1.350 (WEAR on) is the look; the default of the viewer and of every baked scene / cinematic, gameplay stays 1.0
+        self.assertIn('{ "REFLECTION X", 1.35f,', UI)
+        scale = LEVEL[LEVEL.index("static float chief_refl_scale("):]
+        scale = scale[:scale.index("\n")]
+        self.assertIn("m->chief && (tuners_live() || cinema_mode || cinematic_on) ? chief_knob(GH_CH_REFL) : 1.0f", scale)
 
     def test_the_knob_reads_defaults_unless_tuners_live(self):
         self.assertIn("static float chief_knob(int i) { return tuners_live() ? gallery_halo[i] : gallery_halo_sliders[i].def; }", LEVEL)
