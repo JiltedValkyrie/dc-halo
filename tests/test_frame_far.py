@@ -133,10 +133,10 @@ class FrameFarTests(unittest.TestCase):
         self.assertLess(step.index("if (f->arms_low) f->arms_low = 0;"), step.index("else if (up >= 0) framefar_remove(f, (unsigned)framefar_find(f, f->seen[up].id));"))   # arms first
         self.assertIn("if (!arms_drawn) f->arms_low = 0;", step)
         frame = body("static void frame_far_frame(void) {")
-        self.assertIn("framefar_step(&ff_ctl, (float)(total > idle ? total - idle : 0) * 0.001f, (float)total * 1e-6f, fp_arms_drawn, fp_arms_detail_pass && frame_far_hands_live(), !dd_on || dyndist_s1_may_recover(&dd_ctl));", frame)
-        self.assertIn("frame_far_cost(armsmodel, hero_tier, MODEL_TIER_PERFORMANCE, 0)", frame)   # the arms' restore cost
+        self.assertIn("framefar_step(&ff_ctl, (float)(total > idle ? total - idle : 0) * 0.001f, (float)total * 1e-6f, 0 /* F85: the arms are low already, no last drop (fp_arms_drawn) */, fp_arms_detail_pass && frame_far_hands_live(), !dd_on || dyndist_s1_may_recover(&dd_ctl));", frame)
+        self.assertIn("ff_ctl.arms_cost_us = 0u;", frame)   # F85: the arms are Halo's low at every preset, so there is no restore cost (the controller can never take a last drop that is already taken)
         view = body("static void draw_viewmodel(int translucent) {")
-        self.assertIn("fp_arms_tier = frame_far_arms_low ? MODEL_TIER_PERFORMANCE : hero_tier;", view)   # latched on the opaque pass
+        self.assertIn("fp_arms_tier = MODEL_TIER_PERFORMANCE; }", view)   # F85 (her ruling 2026-10-31): Halo's low hands at every preset, latched on the opaque pass; the last FRAME FAR drop has nothing left to take
         self.assertIn("draw_tier = fp_arms_tier;", view)
         self.assertIn("if (!translucent) fp_arms_drawn = 1;", view)
         self.assertLess(view.index("return;   /* seated"), view.index("fp_arms_drawn = 1"))   # past every early return

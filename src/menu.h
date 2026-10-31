@@ -47,8 +47,8 @@ typedef struct {
     int far_props;        /* FAR PROPS (user 2026-10-29, Halo: DCE DEPARTURE): 0 OFF, 1 ON. The XFAR far-far trees (2-card crosses) and rocks past OBJECT DISTANCE (level.c xfar_on); OFF loads no xfar paks and
                            * trees and rocks fade out at the object distance. Campaign only: OUTPOST / FIREFIGHT always run XFAR. HALOCFG v40: byte 319 bit 1 (a v39 or older save: ON). Every preset ON (video_presets) */
     /* reflections per target, VIDEO_REFL_* each: environment = walls, floors, pipes (BASIC / MEDIUM the chrome matcap pass, FULL the real reflection
-     * pass); vehicles (BASIC the one you ride, MEDIUM those within the reflection distance, FULL all); armour = the Chief (BASIC the visor,
-     * MEDIUM a finer visor, FULL the finest visor and the armour). level.c video_apply_options. */
+     * pass); vehicles (BASIC the one you ride, MEDIUM those within the reflection distance, FULL all); armour = CHARACTER SHINE (BASIC the Chief's visor and 343 Guilty Spark, MEDIUM a finer
+     * visor and the enemies' chrome, FULL the finest visor; the Chief's armour glint is always on, F85). The name 'armour' is the stored setting's, level.c video_apply_options. */
     int reflection_environment, reflection_vehicles, reflection_armour;
     int object_lighting;  /* VIDEO_LIGHTING_*: models lit from the lightmap under them (OpenCE) or by the old fixed sun */
     int object_shadows;   /* index into video_shadow_cap[]: how many objects cast a shadow, 0 = off */

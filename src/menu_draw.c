@@ -306,11 +306,13 @@ static const char *const vehicle_notes[] = { "No shine on vehicle bodies.",
                                              "Chrome on the vehicle you ride.",
                                              "Real reflections on your vehicle and nearby ones in cutscenes. In play: chrome on yours.",
                                              "Real reflections on every vehicle in cutscenes. In play: chrome on yours." };
-static const char *const armour_levels[] = { "< OFF >", "< VISOR >", "< FINE VISOR, FOES >", "< FULL ARMOUR >" };
-static const char *const armour_notes[] = { "No armour shine.",
-                                            "Light shine, coarse.",
-                                            "Finer shine (4x), near armour too.",
-                                            "Finest shine (16x), all armour." };
+/* CHARACTER SHINE (menu.h reflection_armour, stored and named as before: HALOCFG byte VIDEO_MORE_AT + 8 is unchanged, F85). It no longer names the Master Chief's armour: his armour glint is always on. What it still sets:
+ * the visor, 343 Guilty Spark and the enemies' reflections (off / on, the mesh level), docs/GAME_GUIDE.md Video settings. */
+static const char *const shine_levels[] = { "< OFF >", "< LIGHT >", "< FINE, FOES TOO >", "< FINEST, FOES TOO >" };
+static const char *const shine_notes[] = { "No visor or enemy shine.",
+                                           "Visor and Guilty Spark shine; enemies matte.",
+                                           "Finer shine (4x); enemies shine too.",
+                                           "Finest shine (16x); enemies shine too." };
 static const char *const lighting[] = { "< FIXED SUN >", "< ROOM LIGHT >", "< ROOM + LAMPS >", "< ROOM + ALL LAMPS >" };
 static const char *const lighting_notes[] = { "One grey sun in every room.",
                                               "Characters and props take the light and colour of the floor under them.",
@@ -437,8 +439,8 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "VEHICLE SHINE"; *note = vehicle_notes[v->reflection_vehicles];   /* vehicle glass follows WALL + GLASS SHINE */
             snprintf(value, cap, "%s", vehicle_levels[v->reflection_vehicles]); break;
         case VROW_ARMOUR_REFLECTIONS:
-            *label = "ARMOUR SHINE"; *note = armour_notes[v->reflection_armour];
-            snprintf(value, cap, "%s", armour_levels[v->reflection_armour]); break;
+            *label = "CHARACTER SHINE"; *note = shine_notes[v->reflection_armour];
+            snprintf(value, cap, "%s", shine_levels[v->reflection_armour]); break;
         case VROW_PARTICLES:
             *label = "PARTICLES";
             *note = v->particles == VIDEO_PARTICLE_XTREME ? "Most sparks, smoke and scorch marks; every steam and fire in view. Rocket smoke trails 2.4 s."
@@ -1934,7 +1936,7 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
             for (int i = 0; i < VIDEO_WALL_COUNT; i++) if (video_wall_order[i] == v->reflection_environment) c->current = i;
             break;
         case VROW_VEHICLE_REFLECTIONS: chips_from(c, vehicle_levels, 4, v->reflection_vehicles); break;
-        case VROW_ARMOUR_REFLECTIONS: chips_from(c, armour_levels, 4, v->reflection_armour); break;
+        case VROW_ARMOUR_REFLECTIONS: chips_from(c, shine_levels, 4, v->reflection_armour); break;
         case VROW_PARTICLES: chips_from(c, particles, VIDEO_PARTICLE_COUNT, v->particles); break;
         case VROW_VEHICLE_PARTICLES: {
             static const char *const veh[VIDEO_VEHICLE_PARTICLE_COUNT] = { "25", "40", "50", "60", "70", "80", "90", "100" };
