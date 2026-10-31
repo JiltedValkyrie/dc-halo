@@ -15,6 +15,11 @@ Reporting (the user, 2026-10-31): Senior, Scholar and Junior report ONLY to dc-h
 
 Rules that apply to all four: no commits except by the Lead; no branch switching (the Lead names the branch); the Lead's budget veto on RAM, VRAM, CPU is final; reviews are Scholar's (OpenCE) and Senior's (code); no new visible looks without the user's say-so. The Lead estimates at EVERY build whether it is a build increment (same version) or a version bump (campaign percent moved) and states it in the BUILDS row and in chat.
 
+## Docs stay lean (HARD RULE, the user, 2026-10-31)
+
+- The user reads tables, not documents. Each category folder under docs/ (feature, bug, campaign, multiplayer, outpost, firefight, graphics, audio, ui, build, reference) has ONE human-facing `INDEX.md`: one row per item = ID | Name | Short description (one line) | Status | Date. docs/ROADMAP.md is the one hub. All other detail is agent-only: it lives in docs/archive/<category>/, linked from its INDEX row, and is written for sessions, not for the user.
+- A new note is only written when a session needs it later; finished or superseded notes are archived (never deleted) in the same change that closes the item, and the INDEX row is updated. The Lead cleans up regularly: at every image build, sweep docs, archive what is finished, keep the count of live docs low. Fixed-path files (FEATURE_GAPS.md, BUILDS.md, GAME_GUIDE.md, CONTROLS.md, VERSIONING.md, PERF_PLAN.md, PERF_NOTES.md) stay where they are.
+
 ## OpenCE is the holy bible
 
 - OpenCE is authoritative for Halo behavior. Source: the OpenCE checkout named by OPENCE_SOURCE in config\config.local. Use OpenCE, not halo-re, memory, guesses, or invented substitutes.
