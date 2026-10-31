@@ -97,7 +97,8 @@ class Wiring(unittest.TestCase):
 
     def test_the_chief_draws_the_low_tier_outside_baked_cutscenes_and_the_viewer(self):
         draw = body(LEVEL, "static void draw_models(int translucent) {")
-        self.assertIn(": m->chief && !cinema_mode && !gallery_on && !m->alt_campaign ? MODEL_TIER_PERFORMANCE", draw)
+        self.assertIn(": chief_low_only(m) ? MODEL_TIER_PERFORMANCE", draw)
+        self.assertIn("static int chief_low_only(const model_t *m) { return m->chief && !cinema_mode && !gallery_on && !m->alt_campaign; }", LEVEL)
 
     def test_the_first_person_hands_are_low_at_every_preset(self):
         view = body(LEVEL, "static void draw_viewmodel(int translucent) {")
