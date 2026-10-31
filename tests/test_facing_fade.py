@@ -45,6 +45,13 @@ class ViewerSelfCheck(unittest.TestCase):
 class JetGlowCallSite(unittest.TestCase):
     """dc-halo-extrawork's jet_glow.[ch] drawn from level.c (docs/archive/graphics/JET_GLOW.md): the call site and its gates."""
 
+    def test_the_jet_glow_is_switched_off_for_the_resource_emergency(self):
+        """P0 (2026-11-01): JET_GLOW_ENABLED 0 gates both the glow and the plume replacement, so the Pelican keeps its textured plume."""
+        src = LEVEL
+        self.assertIn("#define JET_GLOW_ENABLED 0", src)
+        self.assertIn("return JET_GLOW_ENABLED && jet_glow_new_look &&", src)
+        self.assertIn("jet_glow_new_look = JET_GLOW_ENABLED && jet_knob(GH_JG_ON) > 0.5f;", src)
+
     def test_call_site_and_gates(self):
         self.assertIn("if (translucent && m->ta) jet_glow_draw_placement(m, pl);", LEVEL)
         i = LEVEL.index("static void jet_glow_draw_placement(")

@@ -1360,6 +1360,7 @@ static long file_size(FILE *f) {
  * AICA budget on c40 and 417 KB over on d40, the responses alone 668 KB. The same sounds, fewer variations (sfx_play picks among the resident ones); the campaign loads every one. */
 #define FF_RESPONSE_PERMS 2u
 #define FF_FOOT_PERMS 2u   /* FIREFIGHT's footsteps (footstep_preload_surfaces): 2 permutations of the stone (and water) sounds */
+#define GAMEPLAY_FOOT_PERMS 1u   /* the campaign's gameplay footsteps (P0 AICA budget): one permutation of every footstep sound */
 #define CAMP_FOOT_PERMS 2u   /* footstep_preload_or_some's fallback: 2 permutations of every footstep sound, each one loaded on its own (Dreamcast sound RAM) */
 /* The footsteps block in one read; when it does not fit the sound budget (footstep_preload -1: the block is all or nothing), every footstep sound of every
  * material one by one, CAMP_FOOT_PERMS permutations each, as many as fit: fewer variations instead of silent feet. Both outcomes on the serial log. */
@@ -1774,6 +1775,11 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
         PROFILE_JOB(FP_UPLOAD, t->mem = upload_texture(&entries[entry]));
         if (!t->mem && loading_textures && entries[entry].fmt != TEX_FMT_BUMP && fit_room((entries[entry].size + 31) & ~31u))
             t->mem = upload_texture(&entries[entry]);   /* shrunk the biggest maps to make room (fit_shrink_one) */
+        /* P0 (b12 a30a / b30a: the Chief's hands, his body map, the Pelican, dropship and Warthog maps failed with 27-48 KB "free" for 23 KB asked): fit_room answers from the pool's TOTAL
+         * free bytes, so a fragmented pool passes it and the upload still fails. At the load every failed upload now shrinks the largest world map one more level (fit_shrink_one, the
+         * existing ladder: detail slots and biggest first) and retries, up to 16 levels, so the must-have gameplay textures win the VRAM over the world maps. */
+        for (int guard = 0; !t->mem && loading_textures && entries[entry].fmt != TEX_FMT_BUMP && guard < 16 && fit_shrink_one(); guard++)
+            t->mem = upload_texture(&entries[entry]);
         frame_upload_us += (uint32_t)(timer_us_gettime64() - t0);
         prof_uploads++;
         if (t->mem)
@@ -9302,7 +9308,9 @@ static const texanim_rec_t *ta_layer_rec;   /* an extra layer's pass (draw_regio
 /* VIEWER SELF-CHECK (her gallery-17 report: "nothing works"): per frame, how many parts each tuner reached the draw of; the readout line CHK prints them, so a screenshot proves the knobs act. */
 static unsigned chk_bridge, chk_holo, chk_jets, chk_vol, chk_lights, chk_sd;
 static int jet_plume_replaced(const model_t *m, int shader);   /* below, with the JET GLOW call site */
-static int jet_glow_new_look = 1;   /* JET GLOW (extrawork): 1 the procedural glow replaces the textured jet plume, 0 the old look (facing fade); the tuners' toggle is extrawork's knob */
+/* P0 resource emergency (her ruling 2026-11-01: the procedural jet glow is not OpenCE's look and costs draw time and list room): off everywhere, the Pelican's textured plume draws again. 1 brings it back. */
+#define JET_GLOW_ENABLED 0
+static int jet_glow_new_look = JET_GLOW_ENABLED;   /* JET GLOW (extrawork): 1 the procedural glow replaces the textured jet plume, 0 the old look (facing fade); the tuners' toggle is extrawork's knob */
 static int ta_layers_on = 1;   /* draw the extra layers (her approval 2026-10-27: the game too); the viewer's BRIDGE > CE PULSE sets it around its draw, back to 1 after */
 static const float *ta_rgb;      /* the viewer's BRIDGE TINT: per channel x the gain, NULL the game's */
 static const texanim_rec_t *texanim_part(const model_t *m, const uint8_t *part, texanim_xf_t *t) {
@@ -14421,11 +14429,11 @@ static unsigned chk_glow;
 /* The textured jet plume part gives way to the procedural glow: an additive part with a fade source on a model with nozzles, while the new look is on (never in the viewer, never a10 cinema). */
 static int jet_plume_replaced(const model_t *m, int shader) {
     /* the same gates as jet_glow_draw_placement, or the plume is hidden with nothing drawn in its place: walk / cinema only, CPERF lights on, budget left for one glow */
-    return jet_glow_new_look && (walk_mode || cinema_mode) && !CPERF_OFF(CP_LIGHTS) && verts_left >= 12 + 4 * JET_GLOW_SIDES && !gallery_on && !(cinema_mode && map_current() == MAP_A10) && m->ta && shader < (int)m->shaders && m->ta_of[shader] != TEXANIM_NONE &&
+    return JET_GLOW_ENABLED && jet_glow_new_look && (walk_mode || cinema_mode) && !CPERF_OFF(CP_LIGHTS) && verts_left >= 12 + 4 * JET_GLOW_SIDES && !gallery_on && !(cinema_mode && map_current() == MAP_A10) && m->ta && shader < (int)m->shaders && m->ta_of[shader] != TEXANIM_NONE &&
            m->ta[m->ta_of[shader]].fade_src && jet_nozzles_of(m)->count;
 }
 static void jet_glow_draw_placement(const model_t *m, const placement_t *pl) {
-    jet_glow_new_look = jet_knob(GH_JG_ON) > 0.5f;   /* the JET GLOW ON knob: the viewer's / the DEBUG tuners', else the default (1) */
+    jet_glow_new_look = JET_GLOW_ENABLED && jet_knob(GH_JG_ON) > 0.5f;   /* the JET GLOW ON knob: the viewer's / the DEBUG tuners', else the default (1); JET_GLOW_ENABLED 0: never */
     if (!jet_glow_new_look || !(walk_mode || cinema_mode) || (cinema_mode && map_current() == MAP_A10) || CPERF_OFF(CP_LIGHTS)) return;
     const jet_nozzles_t *jn = jet_nozzles_of(m);
     if (!jn->count) return;
@@ -30288,7 +30296,12 @@ resident_fallback:
                     const uint32_t before = sfx_resident_bytes(), mask = 1u << 2 | (water_set.region_count ? 1u << 28 : 0u);
                     const int tags = footstep_preload_surfaces(mask, FF_FOOT_PERMS);
                     printf("FIREFIGHT footsteps: %d sounds, %lu B (stone%s, %u permutations)\n", tags, (unsigned long)(sfx_resident_bytes() - before), water_set.region_count ? " + water" : "", (unsigned)FF_FOOT_PERMS);
-                } else footstep_preload_or_some("campaign");
+                } else {   /* P0 b12 (AICA 1569 of 1769 KB before the voices; v_grunt 111 KB and v_jackal 57 KB refused): gameplay keeps ONE permutation of every footstep sound (the whole block was 174 KB), so the weapons'
+                    * enemy voices load before the ambience. Halo: DCE DEPARTURE (sound RAM): fewer variations of the same sounds. */
+                    const uint32_t before = sfx_resident_bytes();
+                    const int tags = footstep_preload_surfaces(0xFFFFFFFFu, GAMEPLAY_FOOT_PERMS);
+                    printf("SFX block footsteps (campaign): %d sounds, %u permutation, %lu KB\n", tags, (unsigned)GAMEPLAY_FOOT_PERMS, (unsigned long)((sfx_resident_bytes() - before) / 1024u));
+                }
             }
             /* the material responses' sounds: FIREFIGHT keeps FF_RESPONSE_PERMS permutations of each (the campaign every one, as room allows: after the footsteps) */
             #define PRELOAD_RESPONSE(t_) do { uint32_t t__=(t_); if (t__!=WPN_NONE && !sfx_use_skips_response(&sfx_use,t__)) { unsigned k__=0; while (k__<nseen && seen[k__]!=t__) k__++; \
