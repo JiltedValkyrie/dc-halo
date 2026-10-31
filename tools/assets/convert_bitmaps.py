@@ -138,6 +138,7 @@ RIPPLES = set()   # bitmap tag indices of the `ripple maps` of the map's swat wa
 SKY_COMPOSITES = {}   # picture tag index -> {data index: (mask tag, scale)}: sky_clouds.scan, an extra entry per data index (docs/MAPS.md departure 5)
 SHEEN_MASKS = {}   # bitmap tag index -> (side, make): ring_sheen.mask_sources, an extra entry at data index rs.MASK_DATA_INDEX
 SELF_ILLUM = set()   # bitmap tag indices of the senv self-illumination maps: a derived grey entry (the RED = primary mask) at SELF_ILLUM_DATA_INDEX
+DETAIL_SLOT = set()   # bitmap tag indices a shader uses as a primary / secondary / micro DETAIL map even when the tag's usage says `default` (a30 `detail ground`, d20 `detail_crackedmud`): they keep the 128 px default, not the WORLD limit
 SELF_ILLUM_DATA_INDEX = 0xA0   # export_dynamic_lights.py SELF_ILLUM_DATA_INDEX, src/level.c draw_self_illum
 
 # The original Cortana transparent-generic hair/body shaders use additive
@@ -1349,7 +1350,7 @@ def raw_encode(levels_px):
     return bytes(out)
 
 
-def choose(bm, bd, path):
+def choose(bm, bd, path, detail_slot=False):
     """(category, limit) for a bitmap tag; None category -> skip."""
     usage, btype, fmt = bm["usage"], bm["type"], bd["format"]
     if path in KEEP_ORIGINAL:
@@ -1378,7 +1379,7 @@ def choose(bm, bd, path):
         return "default", HIRES512_SIDE
     if path in HIRES_BITMAPS:
         return "default", HIRES_TEXTURE_LIMIT
-    if path.startswith("levels\\"):   # a WORLD base map (BSP materials, the level's own device / scenery maps): 256 px, the Xbox's own pixels at 4x today's texels (docs/plans/WORLD_LOOK.md item 1, her go 2026-10-31); detail, env, ui, sky, sprite, lightmap are decided above
+    if path.startswith("levels\\") and not detail_slot:   # a WORLD base map (BSP materials, the level's own device / scenery maps): 256 px, the Xbox's own pixels at 4x today's texels (docs/plans/WORLD_LOOK.md item 1, her go 2026-10-31); detail, env, ui, sky, sprite, lightmap are decided above
         return "default", WORLD_TEXTURE_LIMIT
     return "default", LIMIT["default"]
 
@@ -1438,7 +1439,7 @@ def convert_tag(m, tag, cc=None):
     bds = node["bitmap data"]
     for bi, bd in enumerate(bds):
         sub = {"w": bd["width"], "h": bd["height"], "format": bd["format"]}
-        cat, limit = choose(node, bd, tag.path)
+        cat, limit = choose(node, bd, tag.path, tag.index in DETAIL_SLOT)
         if tag.index in ENV_CUBES and bi == 0 and bd["type"] == "cube map":
             cat, limit = "env", er.SPHERE_SIDE
         veh = VEHICLE.get(tag.index) if cat == "default" else None
@@ -1792,6 +1793,14 @@ def main(argv):
     RIPPLES.clear()
     RIPPLES.update(t.node['ripple maps'].tag.index for t in m.find('swat') if t.node['ripple maps'] and t.node['ripple maps'].tag)
     print(f"  {len(RIPPLES)} water ripple maps")
+    DETAIL_SLOT.clear()
+    for cls in ("senv", "soso"):
+        for t in m.find(cls):
+            for field in ("primary detail map", "secondary detail map", "micro detail map"):
+                ref = t.node[field] if field in t.node else None
+                if ref and ref.tag:
+                    DETAIL_SLOT.add(ref.tag.index)
+    print(f"  {len(DETAIL_SLOT)} shader detail maps")
     SELF_ILLUM.clear()
     SELF_ILLUM.update(t.node["map"].tag.index for t in m.find("senv") if t.node["map"] and t.node["map"].tag)
     print(f"  {len(SELF_ILLUM)} self-illumination masks")

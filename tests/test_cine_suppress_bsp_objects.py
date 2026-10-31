@@ -48,7 +48,7 @@ class SuppressBspObjects(unittest.TestCase):
 
     def test_the_census_row_is_no_longer_missing(self):
         table = (ROOT / "tools" / "assets" / "cinematic_table.py").read_text(encoding="utf-8")
-        self.assertIn('"cinematic_suppress_bsp_object_creation": ("HYPOTHESIS", "CODED, needs the d40 cinematics rebake + a boot', table)
+        self.assertIn('"cinematic_suppress_bsp_object_creation": ("HYPOTHESIS", "CODED, baked in window 4 (d40 cinematics.bin), boot pending', table)
 
 
 if __name__ == "__main__":

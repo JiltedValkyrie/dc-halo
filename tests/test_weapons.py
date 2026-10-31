@@ -1121,7 +1121,7 @@ class AllMapsTests(unittest.TestCase):
         for path in paths:
             b = Bin(path)
             name = path.parent.name
-            self.assertIn(b.header[1], (10, 11, 12, 13), name)
+            self.assertIn(b.header[1], (10, 11, 12, 13, 14), name)
             self.assertLessEqual(len(b.spatter), ex.MAX_SPATTER, name)
             for link in b.spatter_links:   # v11: a link names a record or none (v10: no links are read, the lists are empty)
                 self.assertTrue(all(x == ex.NO_SPATTER or x < len(b.spatter) for x in link), name)
