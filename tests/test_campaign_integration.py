@@ -24,7 +24,7 @@ class CampaignIntegrationTests(unittest.TestCase):
         source = (ROOT / "src/level.c").read_text()
         functions = []
         for name in ("faction_hostile_to_player", "script_allegiance", "map_file", "give_starting_profile", "save_checkpoint", "restore_checkpoint", "autosave_frame", "campaign_step", "scripted_actor_health", "apply_actor_op", "campaign_events", "spawn_tables_reserve",
-                     "campaign_begin_state", "campaign_bsp_placeholder_reserve", "campaign_bsp_placeholder_free", "campaign_body_placeholder_free", "campaign_body_placeholder_reserve", "level_campaign"):
+                     "campaign_begin_state", "campaign_bsp_placeholder_reserve", "campaign_bsp_placeholder_free", "campaign_bsp_level_end", "campaign_body_placeholder_free", "campaign_body_placeholder_reserve", "level_campaign"):
             match = re.search(r"^(?:static )?[^\n]*\b" + name + r"\([^\n]*\) \{.*?^\}", source, re.M | re.S)
             self.assertIsNotNone(match, name)
             functions.append(match.group())
@@ -98,6 +98,8 @@ static void heap_leak_row(const char *where) { (void)where; }   /* level.c HEAPL
 static void campaign_bsp_hold_early(unsigned map) { (void)map; }   /* level.c: the early BSP hold (tests/test_bsp_hold.py); the host heap has no holes to hold */
 static void campaign_bsp_hold_named(const char *bsp_name) { (void)bsp_name; }
 static void *campaign_bsp_placeholder;   /* level.c: F the BSP heap-fragmentation placeholder (campaign_bsp_placeholder_reserve/_free are copied below) */
+static size_t campaign_bsp_placeholder_size;   /* level.c: its bytes (BSP ARENA) */
+#define BSP_ARENA_MAP(m) 0   /* level.c: the arena maps; none in the host harness */
 static void *campaign_body_placeholder;   /* level.c: the Chief's body hole (campaign_body_placeholder_reserve/_free are copied below) */
 #define PLAYER_BODY_HOLE (1024u * 1024u)
 static int player_body = -1;   /* level.c: the Chief's body model (no body in the harness: the hole is held and freed) */

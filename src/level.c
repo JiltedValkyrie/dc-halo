@@ -587,6 +587,15 @@ static float bump_far = BUMP_FAR;
 typedef struct { uint32_t tag; float su, sv, far_sq; uint32_t func; } bsp_detail_layer;
 
 static uint8_t *bsp;
+/* BSP ARENA (FEATURE_GAPS F79; her b7 / b8 boot, a10d -> a10e: 'BSP hold: 3502080 of the wanted 3663552 bytes', 161 KB short, 11.2 MB free but the biggest hole 3,420 KB, the holes separated by 24 B / 456 B / 464 B / 27 KB / 41 KB
+ * blocks that were allocated during the level and survive its unload). The luck is gone for the maps in BSP_ARENA_MAPS: the biggest hole is taken ONCE, when the heap is clean (the campaign start), sized for the map's biggest BSP, and the
+ * BSP loader reads every BSP of the map into that same block: unload_bsp does not free it, the campaign frees it at the map's end (campaign_bsp_placeholder_free). A BSP more than BSP_ARENA_WASTE_MAX under the arena (a10's
+ * space and hangar scenes) takes the ordinary memalign and gives the arena back first (its RAM matters more there than the guarantee). Cost: map max - the BSP in use stays reserved (a10: 0.14 to 1.42 MB on the gameplay BSPs). */
+#define BSP_ARENA 1
+#define BSP_ARENA_MAPS (1u << MAP_A10)
+#define BSP_ARENA_WASTE_MAX (1536u * 1024u)
+#define BSP_ARENA_MAP(m) (BSP_ARENA && (((BSP_ARENA_MAPS) >> (m)) & 1u))
+static int bsp_in_arena;   /* bsp points into the campaign's arena (campaign_bsp_placeholder): unload_bsp leaves it */
 static int bsp_wound;   /* version 3: triangles wound front = (b-a)x(c-a) along the normal, back faces are culled (back_facing) */
 static int bsp_strips;  /* version 4: chunk indices are strips (convert_bsp.py strip_indices, after halo-64), drawn as PVR strips */
 static uint32_t counts[7], offsets[7];
@@ -1944,6 +1953,8 @@ static void campaign_body_placeholder_free(void);   /* the Chief's body hole, fr
 static int campaign_body_placeholder_held(void);
 static void campaign_bsp_hold_early(unsigned map);   /* BSP_SWITCH_FRAGMENTATION.md: hold the BSP's hole BEFORE the package, the dialogue index, cinematics.bin and the other small loads can carve it */
 static void campaign_bsp_hold_named(const char *bsp_name);
+static void *campaign_bsp_arena_take(size_t n);   /* BSP ARENA: the held block when this BSP may live in it, else NULL (and the hold handed back) */
+static void campaign_bsp_level_end(void);          /* after a level / scene: the plain hold goes back, an arena stays */
 static void campaign_bsp_placeholder_free(void);   /* F: level_campaign's heap-fragmentation placeholder (defined with level_campaign); freed here, right before the BSP memalign */
 static uint8_t *body_meshes_data;   /* bodymesh.bin of this map (body_mesh_load_map), NULL none */
 static void body_mesh_load_map(void);
@@ -2341,8 +2352,13 @@ static int load_assets(const char *name) {
     fseek(f, 0, SEEK_END);
     long n = ftell(f);
     fseek(f, 0, SEEK_SET);
-    campaign_bsp_placeholder_free();   /* F: give the hole back at the LAST possible point, right before the real memalign takes it (her review 2026-10-29: freeing any earlier lets the dialogue index, cutscenes or any other load between here and there carve the one hole the BSP needs) */
-    bsp = memalign(32, (size_t)n);
+    void *arena = campaign_bsp_arena_take((size_t)n);   /* BSP ARENA: the block held since the campaign start, never returned between BSP loads */
+    if (arena) { bsp = arena; bsp_in_arena = 1; }
+    else {
+        campaign_bsp_placeholder_free();   /* F: give the hole back at the LAST possible point, right before the real memalign takes it (her review 2026-10-29: freeing any earlier lets the dialogue index, cutscenes or any other load between here and there carve the one hole the BSP needs) */
+        bsp = memalign(32, (size_t)n);
+        bsp_in_arena = 0;
+    }
     if (!bsp && campaign_body_placeholder_held()) {   /* the BSP comes first: the body's hole goes back to the heap (the body then loads where it fits, as before the hole) */
         campaign_body_placeholder_free();
         bsp = memalign(32, (size_t)n);
@@ -2946,7 +2962,9 @@ static void unload_bsp(void) {
     coll_set_extra(NULL);   /* scenery instances belong to this BSP's placements (load_models builds them) */
     objcoll_clear();
     bsp_texanim_free();
-    free(bsp); free(material_texture); free(xf); free(xf_out); free(xf_argb); free(xf_scr); free(chunk_order);
+    if (!bsp_in_arena) free(bsp);   /* the arena's block stays (BSP ARENA) */
+    bsp_in_arena = 0;
+    free(material_texture); free(xf); free(xf_out); free(xf_argb); free(xf_scr); free(chunk_order);
     free(pvs); free(chunk_owner); free(chunk_cone); free(material_detail_texture); free(material_env_texture); free(portal_adj_items);
     free(material_si); free(material_si_tex); material_si = NULL; material_si_tex = NULL;
     matcap_cap = 1e30f;   /* the matcap pass's budget reach belongs to this BSP's chunks */
@@ -32166,6 +32184,7 @@ static int campaign_begin_state(unsigned difficulty) {
  * reserve space for player_body_load's body+render buffers (their size depends on state load_assets itself builds, like max_part_vertices, not known this
  * early); player_body_fits is instead made to probe the true largest hole (below) so its decision is honest, even though a hole is not guaranteed for it. */
 static void *campaign_bsp_placeholder;
+static size_t campaign_bsp_placeholder_size;   /* its bytes: the capacity the BSP arena offers */
 /* A hold already in hand is never replaced (a10 x10 OOM at a10b, her b4 serial: HEAPWALK showed a 3,987,888 B block still in use beside the holes, = the biggest BSP (a10g 3,987,880 B) + header,
  * HEAPLEAK +4443 KB at the level exit). level_campaign's fresh start takes the hold EARLY (campaign_bsp_hold_early, before the package) and this older reserve ran after campaign_load and
  * assigned campaign_bsp_placeholder again without a free: the first block was lost for the whole session (the pointer is the only handle) and a second one held in its place. Now both go through
@@ -32186,11 +32205,13 @@ static void campaign_bsp_placeholder_reserve(unsigned map) {
     }
     if (!largest) return;
     campaign_bsp_placeholder = memalign(32, largest);
+    campaign_bsp_placeholder_size = campaign_bsp_placeholder ? largest : 0;
     if (!campaign_bsp_placeholder) heap_frag_row("BSP placeholder");   /* no hole that big even before the small tables: do not block, load_assets will fail honestly with the real reason */
 }
 static void campaign_bsp_placeholder_free(void) {
     free(campaign_bsp_placeholder);
     campaign_bsp_placeholder = NULL;
+    campaign_bsp_placeholder_size = 0;
 }
 /* Her boot of v0.5.0 b2 (a10b: "Cutscene 1 (a10b) failed: Loading level geometry", then the reload failed the same way): the serial showed the hold FAILED -- the placeholder asked for the
  * biggest BSP of the map (a10g, 3,987,880 B) and no hole that big existed ("Out of memory ... diff 3989504"), so NOTHING was held, and campaign a10.dccp (140 KB), dialogue_index.bin and
@@ -32208,7 +32229,11 @@ static size_t campaign_bsp_file_size(const char *bsp_name) {
     return n > 0 ? (size_t)n : 0;
 }
 static void campaign_bsp_hold_size(size_t want) {
-    if (campaign_bsp_placeholder || !want) return;
+    if (!want) return;
+    if (campaign_bsp_placeholder) {   /* a hold in hand is never replaced ... */
+        if (!BSP_ARENA_MAP(map_current()) || campaign_bsp_placeholder_size >= want) return;
+        campaign_bsp_placeholder_free();   /* ... except an arena too small for this BSP (a partial hold at the campaign start): it goes back and the hold is taken again */
+    }
     const size_t total = sys_free_ram();
     const size_t hole = heap_probe_largest(4096, total, heap_probe_fits, NULL);
     const size_t size = want < hole ? want : hole & ~(size_t)4095u;
@@ -32217,10 +32242,11 @@ static void campaign_bsp_hold_size(size_t want) {
      * within one step of the wanted size the exact size is tried first; a miss falls back to the page-rounded hole as before. */
     if (size < want && want - size < 4096u) {
         campaign_bsp_placeholder = memalign(32, want);
-        if (campaign_bsp_placeholder) return;
+        if (campaign_bsp_placeholder) { campaign_bsp_placeholder_size = want; return; }
     }
     if (!size) return;
     campaign_bsp_placeholder = memalign(32, size);
+    campaign_bsp_placeholder_size = campaign_bsp_placeholder ? size : 0;
     if (!campaign_bsp_placeholder) heap_frag_row("BSP hold");
     else if (size < want) printf("BSP hold: %lu of the wanted %lu bytes (the largest hole)\n", (unsigned long)size, (unsigned long)want);
 }
@@ -32234,7 +32260,25 @@ static void campaign_bsp_hold_early(unsigned map) {
     }
     campaign_bsp_hold_size(largest);
 }
-static void campaign_bsp_hold_named(const char *bsp_name) { if (bsp_name) campaign_bsp_hold_size(campaign_bsp_file_size(bsp_name)); }
+static void campaign_bsp_hold_named(const char *bsp_name) {
+    if (!bsp_name) return;
+    if (BSP_ARENA_MAP(map_current())) { campaign_bsp_hold_early(map_current()); return; }   /* an arena map holds its biggest BSP's worth every time (a no-op while the arena stands) */
+    campaign_bsp_hold_size(campaign_bsp_file_size(bsp_name));
+}
+/* BSP ARENA: load_assets asks for the block. Usable when the map has an arena, it holds the BSP, and the BSP is not so much smaller that the waste would starve a scene (BSP_ARENA_WASTE_MAX); otherwise the
+ * hold is handed back (the BSP then takes the ordinary memalign, the old behaviour) and the next hold (campaign_bsp_hold_named) takes the arena again. */
+static void *campaign_bsp_arena_take(size_t n) {
+    if (!campaign_bsp_placeholder) return NULL;
+    if (BSP_ARENA_MAP(map_current()) && campaign_bsp_placeholder_size >= n && campaign_bsp_placeholder_size - n <= BSP_ARENA_WASTE_MAX) {
+        printf("BSP ARENA: %lu of %lu bytes used, %lu KB reserved beyond this BSP\n", (unsigned long)n, (unsigned long)campaign_bsp_placeholder_size, (unsigned long)((campaign_bsp_placeholder_size - n) / 1024));
+        return campaign_bsp_placeholder;
+    }
+    campaign_bsp_placeholder_free();
+    return NULL;
+}
+static void campaign_bsp_level_end(void) {
+    if (!BSP_ARENA_MAP(map_current())) campaign_bsp_placeholder_free();
+}
 /* The Chief's body (her b10 boot, 2026-10-29: the Chief missing on b30 / b40, invisible in the vehicles): player_body_load runs AFTER load_assets, and by then the BSP,
  * the models, the textures and the many small tables have split the heap, so its honest largest-block probe declined although the total was free. Same cure as the
  * BSP: hold a hole of the body's build budget (tools/assets/player_body.py PLAYER_BODY_LIMIT, 1 MiB: model + graph + damage rows) from the package load on, beside
@@ -32393,7 +32437,7 @@ begin_map:
             scene_skipped=0;
             vehicle_movie_keep_save();   /* the scene's BSP loads empty the vehicle table: OpenCE keeps the vehicles */
             const int scene_result=play_campaign_scene(scene,video);
-            campaign_bsp_placeholder_free();   /* a scene that never reached its BSP load hands the hole back */
+            campaign_bsp_level_end();   /* a scene that never reached its BSP load hands the hole back (an arena stays: BSP ARENA) */
             if(scene_result<0) goto done;
             scene_merged_done=scene_skipped ? -1 : cinematic_scene_merged(scene);   /* a skipped x20 is followed by the handover as a scene of its own, as OpenCE */
             if(map_current()!=MAP_A10) cinematic_unload();
@@ -32414,7 +32458,7 @@ begin_map:
         revert:
         if(!forced_status) campaign_bsp_hold_named(name);   /* this BSP's hole, held before level_view's own small loads (dialogue index, tuners, ...) */
         status=forced_status ? forced_status : level_view(name,controls,video,1);
-        campaign_bsp_placeholder_free();   /* load_assets freed it; a level_view that returned before its load (an early failure) must not keep the hole through the next scene */
+        campaign_bsp_level_end();   /* load_assets freed it; a level_view that returned before its load (an early failure) must not keep the hole through the next scene (an arena stays: BSP ARENA) */
         forced_status=0;
         if(status==6) { if(!quit_saved) save_write(0);quit_saved=0;campaign_free(&campaign);campaign_valid=checkpoint_valid=0;result=0;break; }
         if(status==1) { result=1;break; }
@@ -32447,6 +32491,7 @@ begin_map:
             dialogue_stop();dialogue_music_kill();
             campaign_free(&campaign);campaign_valid=checkpoint_valid=0;
             loading_set_tick(NULL);cinematic_unload();dialogue_shutdown();
+            campaign_bsp_placeholder_free();   /* BSP ARENA: the next map's BSPs have their own sizes; the arena goes back before it is chosen */
             level_set_map(map_current()+1u);start_section=0;
             action=1;goto begin_map;
         }

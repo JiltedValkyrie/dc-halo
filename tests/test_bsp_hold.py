@@ -91,7 +91,7 @@ class Hold(unittest.TestCase):
         self.assertLess(scene.index("campaign_bsp_hold_early(map_current());"), scene.index("cinematic_load(NULL)"))
         self.assertIn("if(!forced_status) campaign_bsp_hold_named(name);", LEVEL)
         self.assertIn("unload_assets();campaign_bsp_hold_named(bsp_name);", LEVEL)
-        self.assertRegex(LEVEL, r"campaign_bsp_placeholder_free\(\);[^\n]*a scene that never reached its BSP load")
+        self.assertRegex(LEVEL, r"campaign_bsp_level_end\(\);[^\n]*a scene that never reached its BSP load")   # an arena stays, a plain hold goes back
 
     def test_margin_report_of_every_map(self):
         rows = []
@@ -152,7 +152,7 @@ class FreshStartLeak(unittest.TestCase):
         self.assertTrue(body.split("\n")[1].strip().startswith("if (campaign_bsp_placeholder) return;"))   # the first statement: a hold in hand is never replaced
         self.assertEqual(LEVEL.count("campaign_bsp_placeholder = memalign("), 3)                           # the reserve, and campaign_bsp_hold_size (its exact-size try and its page-rounded one), all guarded
         j = LEVEL.index("static void campaign_bsp_hold_size(size_t want) {")
-        self.assertIn("if (campaign_bsp_placeholder || !want) return;", LEVEL[j:j + 200])
+        self.assertIn("if (!want) return;\n    if (campaign_bsp_placeholder) {", LEVEL[j:j + 300])   # a hold in hand is never replaced (but an arena too small for the BSP: BSP ARENA)
         fresh = LEVEL[LEVEL.index("resource_peak_ram=resource_peak_vram=0;resource_peak_audio=0;"):]
         self.assertLess(fresh.index("campaign_bsp_hold_early(map_current());"), fresh.index("campaign_bsp_placeholder_reserve(map_current());"))
 
@@ -260,7 +260,81 @@ class ProbeGranularity(unittest.TestCase):
         self.assertIn("if (size < want && want - size < 4096u) {", body)
         self.assertLess(body.index("memalign(32, want)"), body.index("if (!size) return;"))   # the exact try comes before the page-rounded hold
         self.assertLess(body.index("memalign(32, want)"), body.index("memalign(32, size)"))
-        self.assertIn("if (campaign_bsp_placeholder) return;", body[body.index("memalign(32, want)"):])   # a successful exact hold is the hold: nothing is allocated twice
+        self.assertIn("if (campaign_bsp_placeholder) { campaign_bsp_placeholder_size = want; return; }", body[body.index("memalign(32, want)"):])   # a successful exact hold is the hold: nothing is allocated twice
+
+
+# ---- BSP ARENA (her b7 / b8 boot, a10d -> a10e: "BSP hold: 3502080 of the wanted 3663552 bytes (the largest hole)", 161 KB short; free RAM 11,249 KB; holes 3420 / 1887 / 1356 / 1337 KB separated by 24 B, 456 B,
+# 464 B, 27,152 B (8c82acd8), 10,792 B (DCBK 8c5d5d20) and 41,160 B (DCTI 8c488368) blocks that live on after the level they were made in; HEAPLEAK +416 / +709 / +601 KB a level) ----
+KB = 1024
+A10 = {"a10a": 2781992, "a10b": 3668920, "a10c": 2772224, "a10d": 2502496, "a10e": 3663552, "a10f": 3840096, "a10g": 3987880, "x10hangar": 1405104, "a10_space": 570000}
+ARENA_WASTE_MAX = 1536 * KB
+
+
+def arena_takes(cap, n):   # level.c campaign_bsp_arena_take
+    return cap >= n and cap - n <= ARENA_WASTE_MAX
+
+
+class BspArena(unittest.TestCase):
+    def test_the_hole_that_failed(self):
+        holes = [3420 * KB, 1887 * KB, 1356 * KB, 1337 * KB]
+        self.assertGreater(A10["a10e"], holes[0])                       # no hole holds a10e: 161 KB short, the serial's row
+        self.assertEqual(A10["a10e"] - holes[0], 3663552 - 3502080)
+        self.assertGreater(sum(holes), 2 * A10["a10e"])                 # 8 MB free, none of it in one piece
+        self.assertFalse(Heap(holes).alloc("bsp", A10["a10e"]))         # the old path: hold, free, memalign over this hole list
+        clean = Heap([11700 * KB])                                       # the campaign start: HEAPFRAG says the largest hole is 11.7 MB
+        self.assertTrue(clean.alloc("arena", 3987880))                  # the arena is taken there, once; no later BSP load asks the heap for anything
+
+    def test_the_arena_carries_every_gameplay_bsp_of_a10(self):
+        cap = max(A10[k] for k in A10 if k.startswith("a10") and k != "a10_space")   # the biggest BSP of the map (a10g, 3,987,880 B): the hold at the campaign start
+        self.assertEqual(cap, 3987880)
+        for name in ("a10a", "a10b", "a10c", "a10d", "a10e", "a10f", "a10g"):
+            self.assertTrue(arena_takes(cap, A10[name]), name)           # no memalign, no hole to find: the failing a10d -> a10e step included
+        self.assertTrue(arena_takes(cap, A10["a10e"]) and cap - A10["a10e"] < 400 * KB)
+
+    def test_the_small_scene_bsps_do_not_pay_the_waste(self):
+        cap = 3987880
+        self.assertFalse(arena_takes(cap, A10["x10hangar"]))             # 2.5 MB of waste in a scene that loads dozens of actors: the old memalign path
+        self.assertFalse(arena_takes(cap, A10["a10_space"]))
+
+    def test_a_bigger_bsp_than_the_arena_goes_the_old_way(self):
+        self.assertFalse(arena_takes(3 * 1024 * KB, A10["a10e"]))        # a partial hold at the campaign start: hold_size takes it back and holds again, load_assets falls back
+
+    def test_worst_waste_per_a10_gameplay_level(self):
+        waste = {k: 3987880 - A10[k] for k in ("a10a", "a10b", "a10c", "a10d", "a10e", "a10f", "a10g")}
+        self.assertEqual(max(waste, key=waste.get), "a10d")
+        self.assertLess(waste["a10d"], ARENA_WASTE_MAX)                   # a10d: 1.42 MB reserved beyond its own BSP
+        self.assertLess(sum(1 for w in waste.values() if w > 1024 * KB), 4)
+
+    def test_wiring(self):
+        self.assertIn("#define BSP_ARENA 1", LEVEL)
+        self.assertIn("#define BSP_ARENA_MAPS (1u << MAP_A10)", LEVEL)   # a10 only: a50's RAM (F68, the arms) is not touched
+        self.assertIn("#define BSP_ARENA_WASTE_MAX (1536u * 1024u)", LEVEL)
+        load = LEVEL[LEVEL.index("    void *arena = campaign_bsp_arena_take((size_t)n);"):]
+        load = load[:load.index("if (!bsp && campaign_body_placeholder_held())")]
+        self.assertIn("if (arena) { bsp = arena; bsp_in_arena = 1; }", load)
+        self.assertLess(load.index("campaign_bsp_arena_take"), load.index("campaign_bsp_placeholder_free();"))   # the old path only when no arena
+        unload = LEVEL[LEVEL.index("static void unload_bsp(void) {"):]
+        unload = unload[:unload.index("\n}\n")]
+        self.assertIn("if (!bsp_in_arena) free(bsp);", unload)             # the arena survives the unload
+        self.assertIn("bsp_in_arena = 0;", unload)
+        take = LEVEL[LEVEL.index("static void *campaign_bsp_arena_take(size_t n) {"):]
+        take = take[:take.index("\n}\n")]
+        self.assertIn("campaign_bsp_placeholder_size >= n && campaign_bsp_placeholder_size - n <= BSP_ARENA_WASTE_MAX", take)
+        self.assertIn("campaign_bsp_placeholder_free();\n    return NULL;", take)   # a BSP that may not use it hands the hold back: the old behaviour
+        named = LEVEL[LEVEL.index("static void campaign_bsp_hold_named(const char *bsp_name) {"):]
+        named = named[:named.index("\n}\n")]
+        self.assertIn("if (BSP_ARENA_MAP(map_current())) { campaign_bsp_hold_early(map_current()); return; }", named)   # an arena map holds its biggest BSP every time
+        self.assertIn("static void campaign_bsp_level_end(void) {\n    if (!BSP_ARENA_MAP(map_current())) campaign_bsp_placeholder_free();\n}", LEVEL)
+
+    def test_the_arena_goes_back_at_the_maps_end_and_the_map_change(self):
+        done = LEVEL[LEVEL.index("done:\n    free(loaded);"):]
+        done = done[:done.index("campaign_body_placeholder_free();")]
+        self.assertIn("campaign_bsp_placeholder_free();", done)             # every exit of the campaign
+        change = LEVEL[LEVEL.index("campaign_bsp_placeholder_free();   /* BSP ARENA: the next map's BSPs"):]
+        self.assertLess(change.index("campaign_bsp_placeholder_free();"), change.index("level_set_map(map_current()+1u)"))
+
+    def test_the_size_is_recorded_at_every_hold(self):
+        self.assertEqual(LEVEL.count("campaign_bsp_placeholder_size = "), 4)   # the reserve, the exact hold, the page-rounded hold and the free: all keep it in step
 
 
 if __name__ == "__main__":

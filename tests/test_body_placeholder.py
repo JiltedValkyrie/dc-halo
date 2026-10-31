@@ -40,7 +40,7 @@ class BodyPlaceholder(unittest.TestCase):
         self.assertLess(body.index("campaign_body_placeholder_free();"), body.index("memalign"))   # a stale hole is freed first
 
     def test_the_bsp_wins_over_the_hole(self):
-        self.assertRegex(LEVEL, r"bsp = memalign\(32, \(size_t\)n\);\n\s*if \(!bsp && campaign_body_placeholder_held\(\)\) \{[^\n]*\n\s*campaign_body_placeholder_free\(\);\n\s*bsp = memalign\(32, \(size_t\)n\);")
+        self.assertRegex(LEVEL, r"bsp = memalign\(32, \(size_t\)n\);\n\s*bsp_in_arena = 0;\n\s*\}\n\s*if \(!bsp && campaign_body_placeholder_held\(\)\) \{[^\n]*\n\s*campaign_body_placeholder_free\(\);\n\s*bsp = memalign\(32, \(size_t\)n\);")   # the arena path first (BSP ARENA), then the plain memalign, then the body's hole back
 
 
 if __name__ == "__main__":
