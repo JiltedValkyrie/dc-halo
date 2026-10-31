@@ -3270,6 +3270,8 @@ static int chunk_in_view(const bsp_chunk *c, uint32_t index, int leak) {
  * (0.5 for 2ab, 1.0 for ab) and 0 otherwise; emit and strip_put then write oargb = n (1 - colour). detail_fade_p maps eye
  * distance to the fade, set from detail_far each frame. */
 static float detail_offset_n;
+/* BSP self-illumination, multiplicative form (draw_self_illum, F81): the constant offset colour of its 2ab pass (0x808080: src = 0.5 + 0.5 mask x colour, 2 src dst = dst (1 + mask x colour)); 0 outside it. */
+static uint32_t si_oargb;
 static detail_fade_t detail_fade_p;
 static uint32_t bump_parameters;   /* zero outside native bump draws; constant even across near-plane clipping */
 
@@ -3321,7 +3323,7 @@ static void emit(const float *a, const float *b, const float *c) {
         pvr_vertex_t *out = pvr_dr_target();
         out->flags = i == 2 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
         out->argb = pack_color(v[i]);
-        out->oargb = bump_parameters ? bump_parameters : detail_offset_n > 0.0f ? detail_fade_offset(v[i][5], detail_offset_n) : ship_fog_oargb;
+        out->oargb = bump_parameters ? bump_parameters : si_oargb ? si_oargb : detail_offset_n > 0.0f ? detail_fade_offset(v[i][5], detail_offset_n) : ship_fog_oargb;
         out->x = scr_cx + v[i][0] * inv * scr_sx;
         out->y = scr_cy - v[i][1] * inv * scr_sy;
         out->z = inv * emit_z_scale;
@@ -4118,6 +4120,7 @@ static inline uint32_t chunk_argb(uint32_t i) { return detail_mode ? pack_color(
 static inline uint32_t chunk_oargb(uint32_t i, const float *v) {   /* the bump parameters or the detail fade, else 0 */
     (void)i;
     if (bump_parameters) return bump_parameters;
+    if (si_oargb) return si_oargb;
     return detail_offset_n > 0.0f ? detail_fade_offset(v[5], detail_offset_n) : 0;
 }
 
@@ -4131,6 +4134,11 @@ static inline uint32_t chunk_oargb(uint32_t i, const float *v) {   /* the bump p
 static int si_mode;
 static float si_rgb[3];
 #define SI_VERTEX_BUDGET 1500u   /* Dreamcast adaptation: the glow pass's vertices a frame, nearest chunks first */
+/* F81 (her a10 bridge shots 56 / 57: a pale baby blue sheen over the NAV wall screens, dark navy on the Xbox): OpenCE adds the glow into the LIGHT, the texture multiplies it
+ * (frame = base x (lightmap + glow)), so a dark screen texture stays dark. The old additive pass put the mask colour straight onto the framebuffer: `monitors glow`'s RED is 1.0 over
+ * every screen, white (primary on colour) added to a navy base. SI_MULTIPLY 1: the 2ab detail blend (frame = 2 src frame, src = 0.5 + 0.5 mask x colour = frame x (1 + mask x colour));
+ * 0: the old additive pass. */
+#define SI_MULTIPLY 1
 /* draw_planar_fog: per vertex the planar fog's density (into u, which the untextured header ignores) and its colour (planarfog.h); o[2] is the
  * view depth (OpenCE's F . (P - C)). */
 static void pfog_fill(const bsp_chunk *c, const bsp_vertex *src) {
@@ -18101,8 +18109,8 @@ static void draw_detail(void) {
 /* BSP self-illumination (CE fidelity plan B3, docs/CAMPAIGN_PRESENTATION.md "Dynamic lights" / "Screens"): OpenCE's environment lightmap pass adds
  * the senv self-illumination map into the light (RED x primary + GREEN x secondary + plasma, rasterizer_xbox_environment.c :725-900) before the
  * texture multiply. Dreamcast adaptation: one additive pass over the textured chunk, the RED mask (convert_bitmaps.py self_illum_entry) at the
- * base uv x map scale, tinted by the animated primary colour; the secondary and plasma channels are not drawn, and the glow adds over the texture
- * instead of being multiplied by it. Nearest chunks first within SI_VERTEX_BUDGET. Every quality (not an option). */
+ * base uv x map scale, tinted by the animated primary colour; the secondary and plasma channels are not drawn. SI_MULTIPLY 1 (F81): the pass multiplies the frame by
+ * (1 + mask x colour) (2ab with a constant 0.5 offset), as the light does in OpenCE; 0 adds it over the texture. Nearest chunks first within SI_VERTEX_BUDGET. Every quality (not an option). */
 static void draw_self_illum(void) {
     if (CPERF_OFF(CP_SELFILLUM)) return;   /* CINEMA PERF */
     if (!material_si || !material_si_tex || verts_left <= 6) return;
@@ -18112,6 +18120,7 @@ static void draw_self_illum(void) {
     const float seconds = (float)(campaign_mode && !cinema_mode ? gameplay.tick : (uint32_t)(timer_ms_gettime64() * 30 / 1000)) * (1.0f / 30.0f);
     detail_mode = 1;
     si_mode = 1;
+    si_oargb = SI_MULTIPLY ? 0x00808080u : 0u;
     draw_alpha = 255;
     draw_kind = 0;
     detail_scroll_u = detail_scroll_v = 0.0f;
@@ -18124,14 +18133,16 @@ static void draw_self_illum(void) {
         dynlight_si_colour(&dyn_set.si[row], seconds, si_rgb);
         si_rgb[0] *= brightness; si_rgb[1] *= brightness; si_rgb[2] *= brightness;
         if (si_rgb[0] + si_rgb[1] + si_rgb[2] < 0.004f) continue;   /* off: adds nothing */
+        if (SI_MULTIPLY) { si_rgb[0] *= 0.5f; si_rgb[1] *= 0.5f; si_rgb[2] *= 0.5f; }   /* 2ab: src = 0.5 + colour x mask / 2 */
         gpu_texture *t = texture_for(material_si_tex[c->material]);
         if (!t) continue;
         detail_su = detail_sv = dyn_set.si[row].scale;
         detail_xf_chunk = NULL;   /* the colour is this pass's: no reuse of another layer's xf */
-        prim_world(&t->add);
+        prim_world(SI_MULTIPLY ? &t->detail_mul2 : &t->add);
         draw_chunk_ranked(c);
     }
     si_mode = 0;
+    si_oargb = 0;
     detail_mode = 0;
     detail_xf_chunk = NULL;
     verts_left += held;

@@ -241,3 +241,7 @@ Order of work suggested: 5 (mip bias, free), 1 (bake, no runtime cost), 2 (water
 ## Her worst-looking places
 
 (To be added when she names them.)
+
+## Result of #4 (graphics, 2026-10-31, FEATURE_GAPS F81)
+
+Host probe of the shipped `.dyl` lights at the scene positions: the placed point lights do NOT explain the dark a10 cryo Chief or the x30 orange (no dynamic light reaches him there; the x30 pod's lights are not in the BSP data), they DO explain a30's cyan (2 cone lights of the holo object, +0.54 G / +0.46 B before the cone) and add a little blue at x20. The code (CHLIT POINT LIGHTS, default off) runs them on the characters of a baked cutscene at ROOM LIGHT; enable by default after she sees a30 / x20. The cryo and x30 brightness / colour must come from elsewhere: the lightmap sample's gain (F70), and for x30 a cutscene-created light source the .dyl cannot hold.

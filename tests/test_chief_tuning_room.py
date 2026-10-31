@@ -109,6 +109,38 @@ class Log(unittest.TestCase):
         self.assertIn("point lights OFF: lamps folded into the ambient", LEVEL)
 
 
+class CutscenePointLights(unittest.TestCase):
+    """WORLD_LOOK #4 (FEATURE_GAPS F80): the placed point lights on the characters of a baked cutscene at ROOM LIGHT, behind CHLIT POINT LIGHTS (default OFF)."""
+
+    def test_the_knob_is_off_by_default_and_in_the_chlit_tab(self):
+        self.assertIn('{ "POINT LIGHTS", 0.0f,', UI)
+        self.assertIn("GH_CH_ROOM, GH_CH_GAIN, GH_CH_AMB, GH_CH_L1, GH_CH_PTL,", UI)   # the fifth CHLIT row
+
+    def test_the_switch_needs_room_light_a_cutscene_and_the_knob(self):
+        sw = LEVEL[LEVEL.index("static int cine_point_lights(void) {"):]
+        sw = sw[:sw.index("\n")]
+        self.assertIn("object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP && (cinema_mode || cinematic_on) && chief_knob(GH_CH_PTL) > 0.5f", sw)
+        self.assertIn("static int cine_point_lights_on(const model_t *m) { return (m->character || m->chief) && cine_point_lights(); }", LEVEL)
+
+    def test_the_frame_is_built_for_objects_only_and_the_world_keeps_its_rule(self):
+        update = body(LEVEL, "static void dyn_frame_update(void) {")
+        self.assertIn("if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS && !cine_point_lights()) return;", update)
+        finish = body(LEVEL, "static void dyn_frame_finish(void) {")
+        self.assertIn("const int live = object_lighting_mode >= VIDEO_LIGHTING_LIGHTS;", finish)
+        self.assertIn("dyn_lights_on = live && dyn_frame.count > 0;", finish)      # the walls' lazy exact path and dyn_chunk: unchanged at ROOM LIGHT
+        self.assertIn("dyn_obj_lights = dyn_frame.count > 0;", finish)
+        self.assertLess(finish.index("if (live) {"), finish.index("dynlight_frame_push(&dyn_frame, &sword_lights[k], cam);"))   # the swords' and headlights' lights only when live: their fold stays
+
+    def test_the_pick_is_the_characters_and_the_fold_is_skipped_for_them(self):
+        prep = body(LEVEL, "static void dyn_object_prepare(")
+        self.assertIn("if (!dyn_obj_lights) return;", prep)
+        self.assertIn("if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS && !m->character && !m->chief) return;", prep)
+        self.assertEqual(LEVEL.count("cine_point_lights_on(m)"), 2)                 # both placement_lighting queries
+        fold = body(LEVEL, "static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L, int live_lights) {")
+        self.assertIn("if (live_lights || object_lighting_mode != VIDEO_LIGHTING_LIGHTMAP || !lamp_bake.light_count) return;", fold)
+        self.assertLess(fold.index("sword_glow_object(c, r, L);"), fold.index("if (live_lights"))   # the swords' fold stays whatever
+
+
 class Viewer(unittest.TestCase):
     def test_tabs_only_while_the_chief_is_on_show(self):
         self.assertIn("int has_chief;", UI)

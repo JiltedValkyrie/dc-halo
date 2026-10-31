@@ -423,7 +423,7 @@ static inline int gallery_halo_readout(const float v[GALLERY_HALO_SLIDERS], int 
         return snprintf(out, cap, "HL base%d band%d lv%.2f sp%.2f | read%d lv%.2f sp%.2f | glow%.2f", v[GH_HL_BASE] > 0.5f, v[GH_HL_BAND] > 0.5f, (double)v[GH_HL_BAND_LV], (double)v[GH_HL_BAND_SP],
                         v[GH_HL_READ] > 0.5f, (double)v[GH_HL_READ_LV], (double)v[GH_HL_READ_SP], (double)v[GH_HL_GLOW]);
     if (line == GALLERY_LINE_CHIEF)
-        return snprintf(out, cap, "CH room%.0f g%.2f a%.2f l1 %.2f ptl%d | l0 %.2f,%.2f,%.2f | tint %.2f,%.2f,%.2f vis%.2f | refl%.2f wear%d", (double)v[GH_CH_ROOM], (double)v[GH_CH_GAIN], (double)v[GH_CH_AMB], (double)v[GH_CH_L1], v[GH_CH_PTL] > 0.5f,
+        return snprintf(out, cap, "CH room%.0f g%.2f a%.2f l1 %.2f pl%d | l0 %.2f,%.2f,%.2f | tint %.2f,%.2f,%.2f vis%.2f | refl%.2f wear%d", (double)v[GH_CH_ROOM], (double)v[GH_CH_GAIN], (double)v[GH_CH_AMB], (double)v[GH_CH_L1], v[GH_CH_PTL] > 0.5f,
                         (double)v[GH_CH_L0R], (double)v[GH_CH_L0G], (double)v[GH_CH_L0B], (double)v[GH_CH_TR], (double)v[GH_CH_TG], (double)v[GH_CH_TB], (double)v[GH_CH_VISOR], (double)v[GH_CH_REFL], v[GH_CH_WEAR] > 0.5f);
     if (line == GALLERY_LINE_CHIP) {   /* the chip's halo: the chest's fields, its XYZ from the chip's bounds centre */
         const float *h = v + GH_CHIP;
