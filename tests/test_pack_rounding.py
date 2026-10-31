@@ -47,7 +47,10 @@ class RoundedPack(unittest.TestCase):
         src = (Path(__file__).resolve().parents[1] / "tools" / "assets" / "convert_bitmaps.py").read_text(encoding="utf-8")
         i = src.index("def sky_composite_entry(")
         self.assertIn("pack_pixels_rounded(", src[i:i + 900])
-        self.assertEqual(src.count("pack_pixels_rounded("), 2)   # its definition and the one use
+        # its definition, the sky composite's use, and the two "round" candidates of the DITHER BAKE (dither_vq_choice, dither_vq_blended_choice: the baker keeps the best of
+        # today's truncating pack / round / dither for opaque 565 and (behind DITHER_BLENDED) blended 4444 gradients); every other bitmap still truncates
+        self.assertEqual(src.count("pack_pixels_rounded("), 4)
+        self.assertIn('"round": [pack_pixels_rounded(a, fmt) for a in imgs]', src)
 
 
 if __name__ == "__main__":
