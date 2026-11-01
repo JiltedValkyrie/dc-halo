@@ -34,6 +34,7 @@ typedef struct {
 
 static tables_t T;
 static footstep_stats_t stats;
+static unsigned stats_frames;   /* F123: the FOOT row once per map, after 64 foot events or 900 frames (30 s) of play, whichever first */
 static float eye[3], forward_axis[3], right_axis[3];
 static uint32_t now_ms;
 static float ms_fraction;
@@ -77,6 +78,31 @@ static uint16_t foot_snd(unsigned foot, unsigned event, unsigned material) {
     uint16_t v;
     memcpy(&v, T.feet + foot * FOOT_BYTES + (event * FOOT_MATERIALS + material) * 2u, 2);
     return v;
+}
+
+/* Halo: DCE DEPARTURE (F123, her b14 report: no footsteps on glass, metal, grass, snow): export_footsteps.py drops the sounds of floor materials under 1% of a map's floor area
+ * (sound RAM), so those floors walked silent. OpenCE plays nothing for a NONE sound (material_effects.c material_effect_new :99-139); here the first listed material with a sound
+ * of this foot and event plays instead (scholar's table: 9 glass and 31 ice are one marble tag, 5 / 6 one grating, 7 / 2 the hard steps, 0 / 1 / 3 / 29 the soft family). Rubber (8),
+ * force field (10), plastic (27) and the body materials stay silent, as in OpenCE. */
+#define FOOT_FB_END 0xFFu
+static const uint8_t FOOT_FALLBACK[FOOT_MATERIALS][4] = {
+    [0] = { 1, 29, 3, 2 }, [1] = { 0, 2, 7, FOOT_FB_END }, [2] = { 7, 1, 0, FOOT_FB_END }, [3] = { 0, 1, 2, FOOT_FB_END }, [4] = { 5, 6, 7, FOOT_FB_END },
+    [5] = { 6, 7, FOOT_FB_END, FOOT_FB_END }, [6] = { 5, 7, FOOT_FB_END, FOOT_FB_END }, [7] = { 2, 9, FOOT_FB_END, FOOT_FB_END }, [8] = { FOOT_FB_END, FOOT_FB_END, FOOT_FB_END, FOOT_FB_END },
+    [9] = { 31, 7, 2, FOOT_FB_END }, [10] = { FOOT_FB_END, FOOT_FB_END, FOOT_FB_END, FOOT_FB_END },
+    [11] = { FOOT_FB_END, FOOT_FB_END, FOOT_FB_END, FOOT_FB_END }, [12] = { FOOT_FB_END, FOOT_FB_END, FOOT_FB_END, FOOT_FB_END }, [13] = { FOOT_FB_END, FOOT_FB_END, FOOT_FB_END, FOOT_FB_END },
+    [14] = { FOOT_FB_END, FOOT_FB_END, FOOT_FB_END, FOOT_FB_END }, [15] = { FOOT_FB_END, FOOT_FB_END, FOOT_FB_END, FOOT_FB_END }, [16] = { FOOT_FB_END, FOOT_FB_END, FOOT_FB_END, FOOT_FB_END },
+    [17] = { FOOT_FB_END, FOOT_FB_END, FOOT_FB_END, FOOT_FB_END }, [18] = { FOOT_FB_END, FOOT_FB_END, FOOT_FB_END, FOOT_FB_END }, [19] = { FOOT_FB_END, FOOT_FB_END, FOOT_FB_END, FOOT_FB_END },
+    [20] = { FOOT_FB_END, FOOT_FB_END, FOOT_FB_END, FOOT_FB_END }, [21] = { FOOT_FB_END, FOOT_FB_END, FOOT_FB_END, FOOT_FB_END }, [22] = { FOOT_FB_END, FOOT_FB_END, FOOT_FB_END, FOOT_FB_END },
+    [23] = { FOOT_FB_END, FOOT_FB_END, FOOT_FB_END, FOOT_FB_END }, [24] = { FOOT_FB_END, FOOT_FB_END, FOOT_FB_END, FOOT_FB_END }, [25] = { FOOT_FB_END, FOOT_FB_END, FOOT_FB_END, FOOT_FB_END },
+    [26] = { FOOT_FB_END, FOOT_FB_END, FOOT_FB_END, FOOT_FB_END }, [27] = { FOOT_FB_END, FOOT_FB_END, FOOT_FB_END, FOOT_FB_END },
+    [28] = { 0, 1, FOOT_FB_END, FOOT_FB_END }, [29] = { 0, 1, FOOT_FB_END, FOOT_FB_END }, [30] = { FOOT_FB_END, FOOT_FB_END, FOOT_FB_END, FOOT_FB_END }, [31] = { 9, 7, 2, FOOT_FB_END },
+};
+
+/* The foot's sound for the event on that material, else the first fallback material's (FOOT_FALLBACK); FOOT_NO_SND when none has one. */
+static uint16_t foot_snd_or_fallback(unsigned foot, unsigned event, unsigned material) {
+    uint16_t snd = foot_snd(foot, event, material);
+    for (unsigned k = 0; snd == FOOT_NO_SND && k < 4 && FOOT_FALLBACK[material][k] != FOOT_FB_END; k++) snd = foot_snd(foot, event, FOOT_FALLBACK[material][k]);
+    return snd;
 }
 
 int footstep_load(const char *path) {
@@ -183,6 +209,7 @@ int footstep_foot_for_model(uint32_t model_tag) {
 void footstep_reset(void) {
     live_count = 0;
     memset(&stats, 0, sizeof(stats));
+    stats_frames = 0;
     memset(actors, 0, sizeof(actors));
     memset(&player, 0, sizeof(player));
     player.clip = -1;
@@ -258,7 +285,7 @@ static void emit(int foot, int event, const float pos[3], int player) {
     float at[3] = { a[0] + (b[0] - a[0]) * t.fraction + t.normal[0] * 0.01f, a[1] + (b[1] - a[1]) * t.fraction + t.normal[1] * 0.01f,
                     a[2] + (b[2] - a[2]) * t.fraction + t.normal[2] * 0.01f };   /* effect and sound sit at the hit point + 0.01 * normal */
     matfx_foot(foot, event, material, at, t.normal, player);
-    uint16_t snd = foot_snd((unsigned)foot, (unsigned)event, material);
+    uint16_t snd = foot_snd_or_fallback((unsigned)foot, (unsigned)event, material);   /* F123: a floor whose sound the export cut takes its fallback's */
     if (snd == FOOT_NO_SND) { stats.silent++; return; }
     uint32_t tag;
     memcpy(&tag, T.snds + snd * SND_BYTES, 4);
@@ -367,6 +394,11 @@ static void player_tick(void) {
 
 void footstep_player_update(float dt, const footstep_player_t *in) {
     player.in = *in;
+    if (stats_frames < 900u && (++stats_frames == 900u || stats.events >= 64u)) {
+        stats_frames = 900u;
+        printf("FOOT: table %d player foot %d, events %lu played %lu silent %lu no floor %lu culled %lu dropped %lu\n", T.buf != NULL, T.player_foot, (unsigned long)stats.events,
+               (unsigned long)stats.played, (unsigned long)stats.silent, (unsigned long)stats.no_floor, (unsigned long)stats.culled, (unsigned long)stats.dropped);
+    }
     if (!T.buf || T.player_foot < 0) return;
     player.seconds += dt > 0 ? dt : 0;
     int ticks = 0;

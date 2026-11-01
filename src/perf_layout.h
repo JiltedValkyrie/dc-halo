@@ -7,7 +7,7 @@
 #include "frame_profile.h"
 
 #define PL_PHASES 19          /* rows of the Frame table */
-#define PL_VIEWS 5            /* tab slots: VERBOSE uses five (Frame, BSP, Pie, Memory, Report), KOS three (Pie, Memory, KOS) */
+#define PL_VIEWS 7            /* tab slots: VERBOSE uses seven (Frame, Collision, Models, BSP, Pie, Memory, Report), KOS three (Pie, Memory, KOS) */
 #define PL_ROW_H 13.0f        /* the small font's ink is about 13 px tall */
 
 #define PL_PANEL_X 16.0f
@@ -49,6 +49,42 @@
 #define PL_BSP_LINE_H 16.0f
 #define PL_BSP_LINES 22
 
+#define PL_TAB_STEP 84.0f     /* seven tabs between the panel's edges: the longest name (Collision) is about 62 px at the small font */
+#define PL_TAB_W 80.0f
+
+/* The Collision page (src/coll_prof.h, level.c perf_draw_collision): text rows from the body's top, PL_CP_ROW_H apart. Row 0 the window line, 1 the instrumentation cost, 2 the
+ * table heads, 3.. the two tables side by side (who asked, left; what ran, right), then the biggest (who + what) cells and the top entities. Columns are right edges from the body's left. */
+#define PL_CP_ROW_H 13.0f
+#define PL_CP_WHO_ROWS 12
+#define PL_CP_CELL_ROWS 6
+#define PL_CP_ENT_ROWS 5
+#define PL_CP_ROW_HEAD 2
+#define PL_CP_ROW_WHO 3
+#define PL_CP_ROW_CELL_HEAD (PL_CP_ROW_WHO + PL_CP_WHO_ROWS)
+#define PL_CP_ROW_CELL (PL_CP_ROW_CELL_HEAD + 1)
+#define PL_CP_ROW_ENT_HEAD (PL_CP_ROW_CELL + PL_CP_CELL_ROWS)
+#define PL_CP_ROW_ENT (PL_CP_ROW_ENT_HEAD + 1)
+#define PL_CP_ROWS (PL_CP_ROW_ENT + PL_CP_ENT_ROWS)
+#define PL_CP_L_NAME 4.0f
+#define PL_CP_L_AVG 184.0f
+#define PL_CP_L_MAX 238.0f
+#define PL_CP_L_N 276.0f
+#define PL_CP_R_NAME 300.0f
+#define PL_CP_R_AVG 484.0f
+#define PL_CP_R_MAX 538.0f
+#define PL_CP_R_N 580.0f
+#define PL_CP_E_AVG 330.0f      /* the cell and entity rows: name from PL_CP_L_NAME, then avg, worst frame, entries a frame */
+#define PL_CP_E_MAX 392.0f
+#define PL_CP_E_N 462.0f
+#define PL_CP_E_TRI 530.0f      /* the Models page's triangles a frame */
+/* The Models page: row 0 window, 1 cost, 2 head, 3.. the top models, then PL_MP_SPLIT_HEAD and the pass split. */
+#define PL_MP_TOP_ROWS 5
+#define PL_MP_ROW_TOP 3
+#define PL_MP_ROW_SPLIT_HEAD (PL_MP_ROW_TOP + PL_MP_TOP_ROWS + 1)
+#define PL_MP_ROW_SPLIT (PL_MP_ROW_SPLIT_HEAD + 1)
+#define PL_MP_SPLIT_ROWS 4
+#define PL_MP_ROWS (PL_MP_ROW_SPLIT + PL_MP_SPLIT_ROWS)
+
 typedef struct { float x, y, w, h; } pl_rect_t;
 
 /* DEBUG INFO SIMPLE (and the Report rows): the stats line draw_stats() puts under the objective, hud_small_text at PL_SIMPLE_X, PL_SIMPLE_Y (gameplay; inside the top letterbox in a cutscene).
@@ -73,7 +109,7 @@ static inline pl_rect_t pl_region(int id) {
     if (id == PL_FRAME) return (pl_rect_t){ x, 80.0f + PL_ROW_H * (float)PL_PHASES + 2.0f, w, PL_ROW_H };
     if (id == PL_GRAPH) return (pl_rect_t){ 20.0f, PL_GRAPH_Y, PL_GRAPH_X + PL_GRAPH_W - 20.0f, PL_GRAPH_H };
     if (id == PL_CAPTION) return (pl_rect_t){ x, PL_GRAPH_Y + PL_GRAPH_H + 3.0f, w, PL_ROW_H };
-    if (id >= PL_TAB0 && id < PL_FOOTER) return (pl_rect_t){ x + 104.0f * (float)(id - PL_TAB0), 438.0f, 96.0f, 15.0f };
+    if (id >= PL_TAB0 && id < PL_FOOTER) return (pl_rect_t){ x + PL_TAB_STEP * (float)(id - PL_TAB0), 438.0f, PL_TAB_W, 15.0f };
     if (id == PL_FOOTER) return (pl_rect_t){ x, 456.0f, w, PL_ROW_H };
     return (pl_rect_t){ 0, 0, 0, 0 };
 }

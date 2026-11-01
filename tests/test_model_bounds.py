@@ -139,7 +139,7 @@ class LevelWiring(unittest.TestCase):
         self.assertLess(ring.index("pose_part_culled(m, part)"), ring.index("pvr_prim(&header"))
         matcap = function("draw_matcap_part")
         self.assertLess(matcap.index("pose_part_culled(m, part)"), matcap.index("pvr_prim(&matcap_hdr"))
-        self.assertEqual(len(re.findall(r"\bpose_part_culled\(", SOURCE)), 7)   # definition + draw_regions + env + ring + matcap + the shield flare part + the viewer's bump pass part (DREAMCAST MAGIC, 0206f4a) + the viewer's Cortana RIM pass (2026-10-26, 3123c81)
+        self.assertEqual(len(re.findall(r"\bpose_part_culled\(", SOURCE)), 8)   # BRIDGE DECK serial row (df206a2, F122: it reports the test's answer, culls nothing) + definition + draw_regions + env + ring + matcap + the shield flare part + the viewer's bump pass part (DREAMCAST MAGIC, 0206f4a) + the viewer's Cortana RIM pass (2026-10-26, 3123c81)
 
     def test_draw_part_is_untouched(self):
         part = function("draw_part")

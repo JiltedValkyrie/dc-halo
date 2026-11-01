@@ -93,6 +93,9 @@
 #include "fp_weapon.h"
 #include "campaign.h"
 #include "gameplay.h"
+#include "item_phys.h"   /* F124: dropped pickups fall (OpenCE items.c item_update) */
+#define PICKUP_DROP_HEIGHT 0.5f   /* a drop leaves the unit's hand this high over its feet (port: the hand marker is not read) */
+#define PICKUP_DROP_SPEED 0.0333f  /* units.c unit_drop_item: real_random_range(0.0267, 0.040) wu a tick, the middle */
 #include "seat_fire.h"   /* 9c_hog_passenger_fire: the player's own weapon in a vehicle seat (the seat rule, the aim clip, FIREFIGHT's unlimited ammo) */
 #include "conv_gate.h"   /* F26: the conversation gates' decisions (run to the player, begin and line holds) */
 #include "seat_view.h"   /* the seat's camera (first person unless the seat asks for the follow camera), its yaw arc and the exit gate (c10 opening ride) */
@@ -148,6 +151,8 @@ static int fx_scorch_on_structure(const float pos[3], const float into[3]);   /*
 #include "rumble.h"
 #include "perf_counters.h"
 #include "phys_split.h"
+#include "coll_prof.h"   /* the perf overlay's Collision and Models pages */
+#include <stddef.h>
 #include "portal_adj.h"
 #include "portal_door.h"
 #include "model_bounds.h"
@@ -1330,15 +1335,31 @@ static void sample_resource_peaks(void);
 /* FP_PHYSICS split by caller for the PHYSDIAG serial line (src/phys_split.h): diagnostics only. PHYS_ENTER / PHYS_LEAVE wrap a site that already
  * switches frame_profile itself; PHYS_JOB is PROFILE_JOB(FP_PHYSICS, ...) with the part. */
 static phys_split_t phys_split;
-#define PHYS_ENTER(part, now) unsigned saved_part = phys_split_enter(&phys_split, (part), (now))
-#define PHYS_LEAVE(now) phys_split_enter(&phys_split, saved_part, (now))
+/* The Collision and Models pages (src/coll_prof.h, level.c "the Collision and Models pages"): the accounts while the tab is up and counting, else NULL, so every hook below is one test.
+ * cp_phys_enter is phys_split_enter plus the charge to who asked (cp_ctx, set by gameplay.c and the sites below); mt_charge is the placement loop of draw_models. */
+static cp_t *coll_prof;
+static cp_ents_t *model_prof;
+static uint32_t mt_loop_us;   /* this frame's microseconds the placement loop charged */
+#define MT_CULLED 0xFFFFFFFFu
+static inline void mt_charge(uint32_t key, uint32_t us, uint32_t tris) { cp_ents_add(model_prof, key, us, 1, tris); mt_loop_us += us; }
+static inline void cp_job_ctx(unsigned part) {   /* the whole-subsystem jobs: who is the subsystem (the actors set their own context) */
+    if (part == PS_PLAYER) CP_SET(CW_PLAYER, CP_ENT_PLAYER);
+    else if (part == PS_DEVICES) CP_SET(CW_DEVICE, CP_ENT_DEVICES);
+    else if (part == PS_VEHICLES) CP_SET(CW_VEHICLE, CP_ENT_VEHICLES);
+    else if (part == PS_SETTLE) CP_SET(CW_SETTLE, CP_ENT_NONE);
+}
+#define PHYS_ENTER(part, now) unsigned saved_part = cp_phys_enter(coll_prof, &phys_split, (part), (now))
+#define PHYS_LEAVE(now) cp_phys_enter(coll_prof, &phys_split, saved_part, (now))
 #define PHYS_JOB(part, statement) do { \
+    const cp_ctx_t cp_job = cp_ctx; \
+    cp_job_ctx(part); \
     uint64_t phys_t = timer_us_gettime64(); \
-    unsigned saved_job = frame_profile_enter(&frame_profile, FP_PHYSICS, phys_t), saved_part = phys_split_enter(&phys_split, (part), phys_t); \
+    unsigned saved_job = frame_profile_enter(&frame_profile, FP_PHYSICS, phys_t), saved_part = cp_phys_enter(coll_prof, &phys_split, (part), phys_t); \
     statement; \
     phys_t = timer_us_gettime64(); \
-    phys_split_enter(&phys_split, saved_part, phys_t); \
+    cp_phys_enter(coll_prof, &phys_split, saved_part, phys_t); \
     frame_profile_enter(&frame_profile, saved_job, phys_t); \
+    cp_ctx = cp_job; \
 } while (0)
 
 static int use_lighting = 1;   /* baked vertex colours (X toggles) */
@@ -5118,7 +5139,7 @@ static void shadow_model_flags(model_t *m, const char *name) {
 typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; uint8_t *damage_blob; anim_damage_t damage; int has_damage; uint8_t *fire_blob; uint32_t fire_size; uint8_t *melee_blob; uint32_t melee_size; uint8_t *aim_blob; uint32_t aim_size; } graph_t;   /* aim_blob: the DCAI row (the aiming screen bounds per class, anim_aim_find); NULL: no row */
 static void aim_cache_reset(void);
 #define MAX_GRAPHS 48   /* a10 + machine graphs + one first person graph per weapon kind: the largest anims.pak (d40) holds 28 + 5 graphs in all */
-typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual, cine_held, blob_only, shadow_hero, bot; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; uint8_t aim_on, aim_moving; uint16_t emotion1; int16_t aim_idle; float aim[3], aim_yaw; uint8_t outpost_pl, ff_terminal, portal_door, card_far; } placement_t;   /* portal_door: this machine covers a doorway portal (portal_doors_build): it keeps MODEL_FAR, not OBJECT DISTANCE */   /* ff_terminal: FIREFIGHT's buy terminal (ff_term): never solid, drawn at FFT_ALPHA */   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object (one per .pl row, assign_script_names), script_manual: that object is 'not automatic'; bot: FIREFIGHT's Chief bot slot 1..3 (0 none; firefight_bot_bodies), whose change colour is its armour copy row (ff_slot[bot - 1].row), shadow_hero: the editor's Hero shadow (cinematic OP_HERO, 0 rules / 1 force on / 2 force off), blob_only: the first person Chief's shadow stand-in (player_shadow_enqueue: hidden, never drawn, a round blob and no FAIRY cone), cine_held: a cutscene weapon in a non-hero's hand, drawn as the gameplay held-weapon card (cine_held_card_test, draw_models); an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
+typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual, cine_held, blob_only, shadow_hero, bot, at_rest; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; uint8_t aim_on, aim_moving; uint16_t emotion1; int16_t aim_idle; float aim[3], aim_yaw; uint8_t outpost_pl, ff_terminal, portal_door, card_far; } placement_t;   /* portal_door: this machine covers a doorway portal (portal_doors_build): it keeps MODEL_FAR, not OBJECT DISTANCE */   /* ff_terminal: FIREFIGHT's buy terminal (ff_term): never solid, drawn at FFT_ALPHA */   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object (one per .pl row, assign_script_names), script_manual: that object is 'not automatic'; bot: FIREFIGHT's Chief bot slot 1..3 (0 none; firefight_bot_bodies), whose change colour is its armour copy row (ff_slot[bot - 1].row), shadow_hero: the editor's Hero shadow (cinematic OP_HERO, 0 rules / 1 force on / 2 force off), blob_only: the first person Chief's shadow stand-in (player_shadow_enqueue: hidden, never drawn, a round blob and no FAIRY cone), cine_held: a cutscene weapon in a non-hero's hand, drawn as the gameplay held-weapon card (cine_held_card_test, draw_models); an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
 /* placement_t.lod: the dce-map-editor per-instance LOD choice (0 auto: the character LOD rule; 1 high: never lowered by it; 2 low). */
 enum { PLACEMENT_LOD_AUTO, PLACEMENT_LOD_HIGH, PLACEMENT_LOD_LOW };
 static inline int placement_lod(const placement_t *pl) { return pl->lod <= PLACEMENT_LOD_LOW ? pl->lod : PLACEMENT_LOD_AUTO; }
@@ -5670,6 +5691,8 @@ static uint8_t placement_representation(uint8_t byte) { byte &= 3u; return byte 
 static uint8_t placement_lod_byte(uint8_t byte) { byte = (uint8_t)((byte >> 2) & 3u); return byte <= PLACEMENT_LOD_LOW ? byte : PLACEMENT_LOD_AUTO; }
 /* DCPL byte 29 bit 4 (profile cutscene_hidden, tools/assets/cutscene_profiles.py PL_CUTSCENE_HIDDEN): a cutscene does not draw the row. */
 #define PL_CINEMA_HIDDEN 0x10u
+/* DCPL byte 29 bit 5 (tools/assets/cutscene_profiles.py PL_AT_REST): a scenario item created at rest (weapon flags / equipment misc flags bit 0), placement_t.at_rest. */
+#define PL_AT_REST 0x20u
 
 static void rotation(float yaw, float pitch, float roll, float *r) {
     shz_sincos_t a = shz_sincosf(yaw), b = shz_sincosf(pitch), c = shz_sincosf(roll);
@@ -8715,6 +8738,52 @@ static const model_t *door_far_model(const model_t *m, const placement_t *pl, fl
     }
     return far ? &models[m->door_far_p1 - 1] : m;
 }
+
+/* F124: the line test of a falling item (item_phys.h), the structure's collision. */
+static int pickup_trace(void *ctx, const float a[3], const float b[3], float *fraction, float normal[3]) {
+    (void)ctx;
+    coll_trace_t t;
+    if (!coll_trace(a, b, 0.0f, &t) || t.fraction >= 1.0f) return 0;
+    *fraction = t.fraction;
+    memcpy(normal, t.normal, 12);
+    return 1;
+}
+/* F124 (lead's go 2026-10-31): a scenario pickup (kinds 3 / 4) drops onto its floor at the load. OpenCE weapons.c weapon_place :648-653 / equipment.c equipment_place :42-53: a
+ * placement with bit 0 of its flags (_weapon_created_at_rest_bit / _scenario_equipment_levitate_bit, .pl PL_AT_REST) is created at rest and never falls; any other is lifted 0.05 wu
+ * and item_update drops it. It falls from rest, so it moves sideways only after a bounce off a slope (a30_b's crates: 0.2 to 0.5 wu). It runs after add_object_collision, so a
+ * pickup on a crate or a table lands on it. Its persistent id is an FNV hash of the scenario position
+ * (pickups_spawn), so the side table keeps the original position: ids and old saves are unchanged. */
+#define PICKUP_SETTLE_MAX 64
+#define PICKUP_SETTLE_DROP 2.0f   /* the longest load-time drop taken; more is an origin at or under its floor falling through it */
+#define PICKUP_SETTLE_SLIDE 1.0f   /* the longest sideways slide taken */
+#define PICKUP_PLACE_LIFT 0.05f   /* weapon_place / equipment_place: position.z += 0.05 */
+static struct { uint16_t placement; float pos[3]; } pickup_settled[PICKUP_SETTLE_MAX];   /* 16 B x 64 = 1 KB */
+static unsigned pickup_settled_count;
+static const float *pickup_original_pos(unsigned placement, const float pos[3]) {
+    for (unsigned k = 0; k < pickup_settled_count; k++) if (pickup_settled[k].placement == placement) return pickup_settled[k].pos;
+    return pos;
+}
+static void pickups_settle_placed(void) {
+    pickup_settled_count = 0;
+    if (!coll_loaded()) return;
+    for (uint32_t i = 0; i < placement_count && pickup_settled_count < PICKUP_SETTLE_MAX && i <= 0xFFFFu; i++) {
+        placement_t *p = &placements[i];
+        if ((p->kind != 3 && p->kind != 4) || p->at_rest) continue;
+        item_phys_t s;
+        float pos[3] = { p->pos[0], p->pos[1], p->pos[2] + PICKUP_PLACE_LIFT };
+        item_phys_start(&s, NULL);
+        while (!s.at_rest) item_phys_tick(&s, pos, pickup_trace, NULL);
+        const float drop = p->pos[2] + PICKUP_PLACE_LIFT - pos[2], dx = pos[0] - p->pos[0], dy = pos[1] - p->pos[1];
+        if (drop <= 0.0f || drop > PICKUP_SETTLE_DROP || dx * dx + dy * dy > PICKUP_SETTLE_SLIDE * PICKUP_SETTLE_SLIDE || s.ticks > ITEM_MAX_FALL_TICKS)
+            continue;   /* safety guards: no fall, a long fall (an origin at or under its floor falls through it), a long slide, nothing under it: kept where the scenario put it */
+        pickup_settled[pickup_settled_count].placement = (uint16_t)i;
+        memcpy(pickup_settled[pickup_settled_count++].pos, p->pos, 12);
+        memcpy(p->pos, pos, 12);
+        placement_visibility(p);
+    }
+    printf("PICKUP SETTLE %u placed pickups on their floors\n", pickup_settled_count);
+}
+
 static int load_models(const char *name) {
     ram_l2_char_base = 0;
     if (campaign_mode && !firefight_mode && !cinema_mode && hero_tier == MODEL_TIER_BALANCED && map_info(map_current()))   /* the viewer: model_row's own guard */
@@ -8864,6 +8933,7 @@ static int load_models(const char *name) {
          * so a card is the Dreamcast adaptation the profile asks for. Default is the mesh, vehicles included. */
         p->representation = placement_representation(r[29]);
         p->lod = placement_lod_byte(r[29]);
+        p->at_rest = (uint8_t)((p->kind == 3 || p->kind == 4) && (r[29] & PL_AT_REST));   /* F124 */
         if (p->kind == 5) { p->representation = machine_card(&models[p->model]) ? 2 : 1; models[p->model].machine = 1; }   /* machines (doors, gates ...) are meshes whatever the .pl asks, but machine_card */
         /* 'Hide in cutscene' (byte 29 bit 4): a cutscene never draws the row, so it asks for no mesh or card. OpenCE draws every
          * object (render_objects.c render_object_list); this is the user's Dreamcast VRAM / fill departure. Gameplay ignores it. */
@@ -8936,6 +9006,7 @@ static int load_models(const char *name) {
             }
         devices_refresh_poses(1);   /* boxes start at the restored/initial positions, not the bind pose */
         add_object_collision();
+        pickups_settle_placed();   /* F124: the scenario's pickups drop onto their floors, crates and tables (item_update of a placed item) */
         for(uint32_t i=0;i<campaign.spawn_count;i++) {
             const campaign_spawn_t *s=&campaign.spawns[i];
             if(s->bsp!=(unsigned)loading_bsp) continue;
@@ -14708,7 +14779,10 @@ static void draw_models(int translucent) {
     }
     uint32_t start = verts_left, floor = verts_left > OBJECT_VERTEX_BUDGET ? verts_left - OBJECT_VERTEX_BUDGET : 0;
     xfar_share_left = XFAR_VERTEX_SHARE;   /* XFAR's own allowance for this pass (xfar_draw) */
+    uint64_t mt_prev = model_prof ? timer_us_gettime64() : 0;   /* the Models page: each iteration is charged to the model it drew, at the top of the next */
+    uint32_t mt_key = MT_CULLED, mt_tris = 0;
     for (uint32_t k = 0; k < n; k++) {
+        if (model_prof && k) { const uint64_t mt_now = timer_us_gettime64(); mt_charge(mt_key, (uint32_t)(mt_now - mt_prev), mt_tris); mt_prev = mt_now; mt_key = MT_CULLED; mt_tris = 0; }
         const placement_t *pl = &placements[placement_order[k].i];
         const model_t *m = &models[pl->model];
         float dist2 = placement_order[k].d;
@@ -14976,6 +15050,7 @@ static void draw_models(int translucent) {
             fairy_capture(m, pl, placement_order[k].i, dist2);   /* FAIRY: the nearest characters' feet, the opaque pass order (nearest first) */
         if (m->ta) texanim_object(m, pl, placement_order[k].i);   /* texanim.h: this object's function values for its animated shaders */
         uint32_t tris_before = frame_triangles;
+        mt_key = m->tag;
         const uint32_t verts_before = frame_vertices;
         const uint32_t parts_before = prof_parts;   /* ASSETS tier: did this placement draw a part */
         draw_fade = fade < 1.0f ? fade : 0.0f;
@@ -15073,6 +15148,7 @@ static void draw_models(int translucent) {
         draw_matcap = draw_veh_matcap = 0;
         if (pl->vehicle || pl->seated) vehicle_tris_frame += frame_triangles - tris_before;   /* the stats box: what the vehicles and their riders cost */
         if (counted_char) char_verts += frame_vertices - verts_before;   /* VERBOSE CHARS */
+        mt_tris = frame_triangles - tris_before;
         if (!translucent && show_stats == STATS_ASSETS && prof_parts != parts_before) asset_stats_instance(&asset_stats, m->tag, mode == IMPOSTOR_DRAW_FAR);
         if (!translucent) {
             uint32_t tris = frame_triangles - tris_before;
@@ -15127,6 +15203,7 @@ static void draw_models(int translucent) {
         }
 #endif
     }
+    if (model_prof && n) mt_charge(mt_key, (uint32_t)(timer_us_gettime64() - mt_prev), mt_tris);
     /* Placement halos (dce-map-editor profile `halo`): a separate pass over the frame's already visible set (placement_order,
      * built above by the shared frustum/cluster/reach culling), so a halo draws whether its placement is a mesh, a card, or
      * drawn as neither this frame for its own reasons (IMPOSTOR_DRAW_CARD and IMPOSTOR_DRAW_NONE both `continue` out of the
@@ -19073,11 +19150,11 @@ static void ff_tri(const float x[3], const float y[3], uint32_t argb);   /* the 
  * timer (the game's clocks read TMU2, src/kos_perf.c), so kp_hw_stop gives it back the moment the view is left. The BSP view's timers run only on its tab.
  * Text is built twice a second; formatting a millisecond value goes through integers (newlib's float printing cost ~3.9 ms for the 45 numbers of the old rows). */
 #define STATS_KOS DEBUG_INFO_KOS
-enum { PERF_VIEW_FRAME, PERF_VIEW_BSP, PERF_VIEW_PIE, PERF_VIEW_MEMORY, PERF_VIEW_REPORT, PERF_VIEW_KOS };
-static const uint8_t perf_tier_views[2][PL_VIEWS] = { { PERF_VIEW_FRAME, PERF_VIEW_BSP, PERF_VIEW_PIE, PERF_VIEW_MEMORY, PERF_VIEW_REPORT },
+enum { PERF_VIEW_FRAME, PERF_VIEW_BSP, PERF_VIEW_PIE, PERF_VIEW_MEMORY, PERF_VIEW_REPORT, PERF_VIEW_KOS, PERF_VIEW_COLL, PERF_VIEW_MODELS };
+static const uint8_t perf_tier_views[2][PL_VIEWS] = { { PERF_VIEW_FRAME, PERF_VIEW_COLL, PERF_VIEW_MODELS, PERF_VIEW_BSP, PERF_VIEW_PIE, PERF_VIEW_MEMORY, PERF_VIEW_REPORT },
                                                       { PERF_VIEW_PIE, PERF_VIEW_MEMORY, PERF_VIEW_KOS } };
-static const uint8_t perf_tier_count[2] = { 5, 3 };
-static const char *const perf_view_names[] = { "Frame", "BSP", "Pie", "Memory", "Report", "KOS" };
+static const uint8_t perf_tier_count[2] = { 7, 3 };
+static const char *const perf_view_names[] = { "Frame", "BSP", "Pie", "Memory", "Report", "KOS", "Collision", "Models" };
 static int perf_tab[2];               /* the tab each tier shows, not saved: VERBOSE opens on Frame and KOS on Pie after a boot */
 static int perf_view;                 /* PERF_VIEW_*: perf_tier_views[tier][perf_tab[tier]], set by perf_sync_view */
 static int perf_frozen;               /* Y: the windows stop taking frames and the text stops being rebuilt */
@@ -19111,8 +19188,12 @@ static struct {
     unsigned bsp_n;
 } perf_ui;
 
+static void coll_page_sync(int want);
+static void model_page_sync(int want);
 static void perf_feed(void) {
     perf_sync_view();
+    coll_page_sync(perf_tier() == 0 && perf_view == PERF_VIEW_COLL);     /* the Collision and Models pages count only while their tab is up */
+    model_page_sync(perf_tier() == 0 && perf_view == PERF_VIEW_MODELS);
     /* The counters: on only on the KOS tier's KOS view, not frozen, not paused. Anything else hands PRFC0 back to the KOS timer (kp_end does nothing when they are off). */
     const int kos = perf_tier() == 1 && perf_view == PERF_VIEW_KOS && !pause_active && !perf_frozen;
     if (!kos) kp_end(&perf_kp);
@@ -19166,6 +19247,8 @@ static void bsd_feed(int crossed) {
  * The tabs stay (the ones she picked); the counters start again from kp_resume on the next level's first KOS frame. The BSP view's frames go with the level. */
 static void perf_close(void) {
     kp_end(&perf_kp);
+    coll_page_sync(0);
+    model_page_sync(0);
     bs_reset(&bsd);
     perf_frozen = 0;
     perf_fed_prev = 0;
@@ -19281,6 +19364,226 @@ static void perf_fill_row(perf_row_t *r, pw_stat_t s, float avg_long, float fram
 }
 
 static void pf_u(char *out, uint32_t v) { *pf_put(out, v, 1) = 0; }
+
+/* ---- the Collision and Models pages (src/coll_prof.h; VERBOSE tabs 2 and 3) ----
+ * WHAT costs the time, no guessing: the Collision page splits "Collision + physics" by who asked (the player, each actor class, projectiles, grenades, shots, melee,
+ * devices, vehicles, corpses, gravity), by operation (the phys_split parts), by the biggest (who + operation) cells and by the top five entities (an actor slot with its
+ * class and tag, the player, a projectile type ...). The Models page splits "Model draw" by model (top five by wall time with draws and triangles) and by pass.
+ * Both are malloc'd when their tab opens and freed when it closes (7.9 KB and 3.4 KB of heap while their tab is up, nothing resident with the overlay off but 4 bytes of context and four words), count only while shown, not frozen
+ * and not paused, and change nothing the game does. The cost of one counted event is measured when the page opens and the page says what it adds a frame.
+ * Windows of 120 frames; every 120 frames at DEBUG INFO VERBOSE the same numbers go to the serial log (COLLPROF / MODELPROF rows). */
+#define CPG_NAME 30
+#define CPG_WHO 12
+#define CPG_OPS 10
+#define CPG_CELLS 6
+typedef struct { char name[CPG_NAME]; char v[4][8]; float share; } cpg_row_t;   /* v: avg ms, max ms, per frame, (models) triangles per frame */
+typedef struct {
+    cp_t cp;
+    cpg_row_t who[CPG_WHO], op[CPG_OPS], cell[CPG_CELLS], ent[CP_TOP];
+    unsigned who_n, op_n, cell_n, ent_n;
+    char head[100], sub[100];
+    float cost_us;   /* one counted charge or entry, measured at open */
+} coll_page_t;
+#define MPG_SPLIT 3
+typedef struct {
+    cp_ents_t ents;
+    cpg_row_t top[CP_TOP], split[MPG_SPLIT + 1];   /* split: first person, opaque, translucent, then the placement loop */
+    unsigned top_n;
+    uint32_t sum[MPG_SPLIT + 1], max[MPG_SPLIT + 1], frame_loop;   /* the window's microsecond sums and worst frames; the loop's frame so far is mt_loop_us */
+    uint32_t pub_frames, pub_dropped;
+    char head[100], sub[100];
+    float cost_us;
+    uint8_t valid;
+} model_page_t;
+static coll_page_t *coll_page;
+static model_page_t *model_page;
+
+static const char *tag_tail(uint32_t tag) {   /* the last path part of a tag's name, NULL when the name list does not hold it */
+    const char *n = asset_tag_name(tag);
+    if (!n) return NULL;
+    const char *a = strrchr(n, '\\'), *b = strrchr(n, '/');
+    if (b > a) a = b;
+    return a ? a + 1 : n;
+}
+static void cpg_set(cpg_row_t *r, const char *name, uint32_t avg_us, uint32_t max_us, uint32_t per_x10, uint32_t aux_x10, float share) {
+    snprintf(r->name, CPG_NAME, "%s", name);
+    pf_ms(r->v[0], (float)avg_us * 0.001f); pf_ms(r->v[1], (float)max_us * 0.001f);
+    pf_ms1(r->v[2], (float)per_x10 * 0.1f); pf_ms1(r->v[3], (float)aux_x10 * 0.1f);
+    r->share = share;
+}
+/* One counted event's cost: the same enters with and without the page, on a scratch split. */
+static float cp_measure_cost(cp_t *cp) {
+    enum { N = 200 };
+    phys_split_t s;
+    const cp_ctx_t saved = cp_ctx;
+    CP_SET(CW_ACTOR0 + GP_MARINE, 3);
+    memset(&s, 0, sizeof(s));
+    uint64_t t0 = timer_us_gettime64();
+    for (unsigned i = 0; i < N; i++) { phys_split_enter(&s, PS_WALK, t0 + 2u * i); phys_split_enter(&s, PS_OUT, t0 + 2u * i + 1u); }
+    const uint64_t base = timer_us_gettime64() - t0;
+    memset(&s, 0, sizeof(s));
+    t0 = timer_us_gettime64();
+    for (unsigned i = 0; i < N; i++) { cp_phys_enter(cp, &s, PS_WALK, t0 + 2u * i); cp_phys_enter(cp, &s, PS_OUT, t0 + 2u * i + 1u); }
+    const uint64_t with = timer_us_gettime64() - t0;
+    cp_ctx = saved;
+    memset(cp, 0, sizeof(*cp));
+    return with > base ? (float)(with - base) / (float)(2u * N) : 0.0f;   /* two enters = one charge and one entry counted per pair */
+}
+static void coll_ent_name(uint32_t key, char *out, size_t size) {
+    if (key < GP_MAX_ACTORS) {
+        const gameplay_actor_t *a = &gameplay.actors[key];
+        const char *t = tag_tail(a->variant_tag != GP_INVALID_ID ? a->variant_tag : a->model_tag);
+        snprintf(out, size, "%s #%u %.12s", a->kind < GP_KINDS ? cp_who_name(CW_ACTOR0 + a->kind) : "actor", (unsigned)key, t ? t : "");
+    } else if (key == CP_ENT_PLAYER) snprintf(out, size, "player body");
+    else if (key == CP_ENT_VEHICLES) snprintf(out, size, "vehicles (all)");
+    else if (key == CP_ENT_DEVICES) snprintf(out, size, "devices (all)");
+    else if (key == CP_ENT_PICKUPS) snprintf(out, size, "pickups (all)");
+    else if ((key & ~0xFFu) == CP_ENT_PROJ0 || (key & ~0xFFu) == CP_ENT_GRENADE0) {
+        const wpn_projectile_def_t *defs; const wpn_response_t *responses; unsigned def_count, response_count;
+        weapon_projectile_tables(&defs, &def_count, &responses, &response_count);
+        const unsigned def = key & 0xFFu;
+        const char *t = def < def_count ? tag_tail(defs[def].tag) : NULL;
+        snprintf(out, size, "%s %.20s", (key & ~0xFFu) == CP_ENT_GRENADE0 ? "grenade" : "round", t ? t : "?");
+    } else snprintf(out, size, "entity %u", (unsigned)key);
+}
+static void coll_page_build(void) {
+    coll_page_t *p = coll_page;
+    if (!p || !p->cp.valid) return;
+    const cp_out_t *o = &p->cp.out;
+    char a[8], b[8], c[8];
+    const float total = (float)(o->total_avg_us ? o->total_avg_us : 1u);
+    pf_ms(a, (float)o->total_avg_us * 0.001f); pf_ms(b, (float)o->total_max_us * 0.001f);
+    snprintf(p->head, sizeof(p->head), "Collision + physics  avg %s ms  worst frame %s ms  (window %u frames)", a, b, (unsigned)o->frames);
+    pf_ms(c, p->cost_us * (float)o->ops_per_frame * 0.001f);
+    pf_ms1(a, (float)o->ops_per_frame);
+    snprintf(p->sub, sizeof(p->sub), "counting adds about %s ms a frame (%s events x %u ns)", c, a, (unsigned)(p->cost_us * 1000.0f + 0.5f));
+    uint8_t order[CW_WHO];   /* who, by average time */
+    unsigned n = 0;
+    for (unsigned w = 0; w < CW_WHO; w++) if (p->cp.out.avg_us[w] || p->cp.out.calls_x10[w]) order[n++] = (uint8_t)w;
+    for (unsigned i = 1; i < n; i++) { const uint8_t v = order[i]; unsigned j = i; for (; j && o->avg_us[order[j - 1]] < o->avg_us[v]; j--) order[j] = order[j - 1]; order[j] = v; }
+    p->who_n = n < CPG_WHO ? n : CPG_WHO;
+    for (unsigned i = 0; i < p->who_n; i++) { const unsigned w = order[i]; cpg_set(&p->who[i], cp_who_name(w), o->avg_us[w], o->max_us[w], o->calls_x10[w], 0, (float)o->avg_us[w] / total); }
+    uint8_t pord[PS_PARTS];
+    n = 0;
+    for (unsigned q = PS_PLAYER; q < PS_PARTS; q++) pord[n++] = (uint8_t)q;
+    for (unsigned i = 1; i < n; i++) { const uint8_t v = pord[i]; unsigned j = i; for (; j && o->part_avg_us[pord[j - 1]] < o->part_avg_us[v]; j--) pord[j] = pord[j - 1]; pord[j] = v; }
+    p->op_n = n < CPG_OPS ? n : CPG_OPS;
+    for (unsigned i = 0; i < p->op_n; i++) { const unsigned q = pord[i]; cpg_set(&p->op[i], cp_part_name(q), o->part_avg_us[q], o->part_max_us[q], o->part_calls_x10[q], 0, (float)o->part_avg_us[q] / total); }
+    p->cell_n = o->cell_n < CPG_CELLS ? o->cell_n : CPG_CELLS;
+    for (unsigned i = 0; i < p->cell_n; i++) {
+        char name[CPG_NAME];
+        snprintf(name, sizeof(name), "%s + %s", cp_who_name(o->cell[i].who), cp_part_name(o->cell[i].part));
+        cpg_set(&p->cell[i], name, o->cell[i].avg_us, 0, o->cell[i].calls_x10, 0, (float)o->cell[i].avg_us / total);
+    }
+    p->ent_n = p->cp.ents.top_n;
+    for (unsigned i = 0; i < p->ent_n; i++) {
+        const cp_top_t *t = &p->cp.ents.top[i];
+        char name[CPG_NAME];
+        coll_ent_name(t->key, name, sizeof(name));
+        cpg_set(&p->ent[i], name, t->avg_us, t->max_us, t->calls_x10, 0, (float)t->avg_us / total);
+    }
+}
+/* The serial rows, once a window: the same numbers as the page. */
+static void coll_prof_log(void) {
+    const cp_out_t *o = &coll_page->cp.out;
+    char line[240];
+    int n = snprintf(line, sizeof(line), "COLLPROF map %d frames %u avg %.2f max %.2f ms ops %u/frame ~%.2f ms | who:", (int)map_current(), (unsigned)o->frames, (double)o->total_avg_us * 0.001, (double)o->total_max_us * 0.001,
+                     (unsigned)o->ops_per_frame, (double)(coll_page->cost_us * (float)o->ops_per_frame) * 0.001);
+    for (unsigned w = 0; w < CW_WHO && n > 0 && n < (int)sizeof(line); w++)
+        if (o->avg_us[w] >= 50u) n += snprintf(line + n, sizeof(line) - (size_t)n, " %s %.2f/%.2f/%.1f", cp_who_name(w), (double)o->avg_us[w] * 0.001, (double)o->max_us[w] * 0.001, (double)o->calls_x10[w] * 0.1);
+    printf("%s\n", line);
+    n = snprintf(line, sizeof(line), "COLLPROF cells:");
+    for (unsigned i = 0; i < o->cell_n && n > 0 && n < (int)sizeof(line); i++)
+        n += snprintf(line + n, sizeof(line) - (size_t)n, " %s+%s %.2f/%.1f", cp_who_name(o->cell[i].who), cp_part_name(o->cell[i].part), (double)o->cell[i].avg_us * 0.001, (double)o->cell[i].calls_x10 * 0.1);
+    printf("%s\n", line);
+    n = snprintf(line, sizeof(line), "COLLPROF top:");
+    for (unsigned i = 0; i < coll_page->cp.ents.top_n && n > 0 && n < (int)sizeof(line); i++) {
+        char name[CPG_NAME];
+        coll_ent_name(coll_page->cp.ents.top[i].key, name, sizeof(name));
+        n += snprintf(line + n, sizeof(line) - (size_t)n, " [%s %.2f/%.2f/%.1f]", name, (double)coll_page->cp.ents.top[i].avg_us * 0.001, (double)coll_page->cp.ents.top[i].max_us * 0.001, (double)coll_page->cp.ents.top[i].calls_x10 * 0.1);
+    }
+    printf("%s\n", line);
+}
+static void coll_page_sync(int want) {   /* the tab is up (want): allocate; not frozen and not paused: count */
+    if (want && !coll_page) {
+        coll_page = calloc(1, sizeof(*coll_page));
+        if (coll_page) coll_page->cost_us = cp_measure_cost(&coll_page->cp);
+    }
+    if (!want && coll_page) { coll_prof = NULL; free(coll_page); coll_page = NULL; }
+    coll_prof = coll_page && !perf_frozen && !pause_active ? &coll_page->cp : NULL;
+}
+/* Once per rendered frame, from physdiag_frame (the frame's physics is done; `fresh`: a level or a scene began, the window starts again). */
+static void coll_page_frame(int fresh) {
+    if (!coll_prof) return;
+    if (fresh) { memset(&coll_page->cp, 0, sizeof(coll_page->cp)); return; }
+    cp_frame_end(coll_prof);
+    if (!coll_prof->ents.frames) { coll_page_build(); if (show_stats >= 2) coll_prof_log(); }   /* the window just published */
+}
+
+/* Models: the placement loop of draw_models charges each iteration to the model it drew (or to MT_CULLED when it skipped the placement: mt_charge). */
+static void model_page_build(void) {
+    model_page_t *p = model_page;
+    if (!p || !p->valid) return;
+    char a[8], b[8], c[8];
+    const uint32_t frames = p->pub_frames ? p->pub_frames : 1u;
+    pf_ms(a, (float)p->sum[MPG_SPLIT] / (float)frames * 0.001f); pf_ms(b, (float)p->max[MPG_SPLIT] * 0.001f);
+    snprintf(p->head, sizeof(p->head), "Model draw  placement loop avg %s ms  worst frame %s ms  (window %u frames)", a, b, (unsigned)frames);
+    pf_ms(c, p->cost_us);   /* microseconds a placement = milliseconds per 1000 */
+    snprintf(p->sub, sizeof(p->sub), "one timer read per placement, about %s ms per 1000 placements", c);
+    const float total = (float)(p->sum[MPG_SPLIT] / frames ? p->sum[MPG_SPLIT] / frames : 1u);
+    p->top_n = p->ents.top_n;
+    for (unsigned i = 0; i < p->top_n; i++) {
+        const cp_top_t *t = &p->ents.top[i];
+        char name[CPG_NAME];
+        if (t->key == MT_CULLED) snprintf(name, sizeof(name), "(culled / not drawn)");
+        else { const char *tn = tag_tail(t->key); if (tn) snprintf(name, sizeof(name), "%.29s", tn); else snprintf(name, sizeof(name), "tag %u", (unsigned)t->key); }
+        cpg_set(&p->top[i], name, t->avg_us, t->max_us, t->calls_x10, 0, (float)t->avg_us / total);
+        pf_u(p->top[i].v[3], t->aux / 10u);   /* triangles a frame */
+    }
+    static const char *const split_name[MPG_SPLIT + 1] = { "first person rig", "opaque pass", "translucent pass", "placement loop (both passes)" };
+    for (unsigned i = 0; i <= MPG_SPLIT; i++) cpg_set(&p->split[i], split_name[i], p->sum[i] / frames, p->max[i], 0, 0, 0.0f);
+}
+static void model_prof_log(void) {
+    char line[240];
+    int n = snprintf(line, sizeof(line), "MODELPROF map %d frames %u loop avg %.2f max %.2f ms | rig %.2f op %.2f tr %.2f | top:", (int)map_current(), (unsigned)model_page->pub_frames,
+                     (double)model_page->sum[MPG_SPLIT] / model_page->pub_frames * 0.001, (double)model_page->max[MPG_SPLIT] * 0.001,
+                     (double)model_page->sum[0] / model_page->pub_frames * 0.001, (double)model_page->sum[1] / model_page->pub_frames * 0.001, (double)model_page->sum[2] / model_page->pub_frames * 0.001);
+    for (unsigned i = 0; i < model_page->ents.top_n && n > 0 && n < (int)sizeof(line); i++) {
+        const cp_top_t *t = &model_page->ents.top[i];
+        const char *tn = t->key == MT_CULLED ? "culled" : tag_tail(t->key);
+        n += snprintf(line + n, sizeof(line) - (size_t)n, " [%.28s %.2f/%.2f x%.1f %.0f tris]", tn ? tn : "?", (double)t->avg_us * 0.001, (double)t->max_us * 0.001, (double)t->calls_x10 * 0.1, (double)t->aux * 0.1);
+    }
+    printf("%s\n", line);
+}
+static void model_page_sync(int want) {
+    if (want && !model_page) {
+        model_page = calloc(1, sizeof(*model_page));
+        if (model_page) {   /* the cost of one counted placement: a timer read and a table add */
+            const uint64_t t0 = timer_us_gettime64();
+            for (unsigned i = 0; i < 200; i++) { (void)timer_us_gettime64(); cp_ents_add(&model_page->ents, i & 15u, 3u, 1, 10); }
+            model_page->cost_us = (float)(timer_us_gettime64() - t0) / 200.0f;
+            memset(&model_page->ents, 0, sizeof(model_page->ents));
+        }
+    }
+    if (!want && model_page) { model_prof = NULL; free(model_page); model_page = NULL; }
+    model_prof = model_page && !perf_frozen && !pause_active ? &model_page->ents : NULL;
+}
+static void model_page_frame(int fresh) {
+    if (!model_prof) return;
+    model_page_t *p = model_page;
+    if (fresh) { memset(p, 0, offsetof(model_page_t, cost_us)); p->valid = 0; mt_loop_us = 0; return; }
+    const uint32_t v[MPG_SPLIT + 1] = { prof_mod_us[0], prof_mod_us[1], prof_mod_us[2], mt_loop_us };
+    for (unsigned i = 0; i <= MPG_SPLIT; i++) { p->sum[i] += v[i]; if (v[i] > p->max[i]) p->max[i] = v[i]; }
+    mt_loop_us = 0;
+    cp_ents_frame_end(&p->ents);
+    if (!p->ents.frames) {   /* the entities just published: so do the splits */
+        p->pub_frames = p->ents.pub_frames; p->pub_dropped = p->ents.pub_dropped; p->valid = 1;
+        model_page_build();
+        if (show_stats >= 2) model_prof_log();
+        memset(p->sum, 0, sizeof(p->sum)); memset(p->max, 0, sizeof(p->max));
+    }
+}
+
 
 static void perf_build_kos(void) {   /* a row a counter event: events a frame, or ms a frame and its share of the wall time for the stall (cycle) events */
     unsigned valid = 0, dead = 0;
@@ -19536,6 +19839,74 @@ static void perf_draw_kos(void) {
     if (perf_ui.kos_dead) perf_text(body.x, ny + 48, "Every counter read 0: this machine or emulator does not count them.", 0xffff9440);
 }
 
+/* The Collision page: the window line and the cost of counting, then who asked / what ran side by side, the biggest cells, the top five entities (pl_* in perf_layout.h). */
+static void cpg_draw(const cpg_row_t *r, float y, float name_x, float r_avg, float r_max, float r_n) {
+    const uint32_t col = r->share >= 0.25f ? 0xffffffff : PERF_TEXT;
+    perf_text(name_x, y, r->name, col);
+    perf_text_r(r_avg, y, r->v[0], col);
+    if (r_max > 0.0f) perf_text_r(r_max, y, r->v[1], PERF_TEXT);
+    if (r_n > 0.0f) perf_text_r(r_n, y, r->v[2], PERF_DIM);
+}
+static void cpg_waiting(const pl_rect_t *body, unsigned have, const char *what) {
+    char t[100], n1[12], n2[12];   /* no printf here: this runs every frame (the Frame table's rule) */
+    pf_u(n1, have); pf_u(n2, CP_WINDOW);
+    t[0] = 0;
+    strcat(t, "collecting "); strcat(t, what); strcat(t, ": "); strcat(t, n1); strcat(t, " of "); strcat(t, n2); strcat(t, " frames");
+    perf_text(body->x, body->y + 4.0f, t, PERF_TEXT);
+    perf_text(body->x, body->y + 4.0f + PL_CP_ROW_H, perf_frozen ? "frozen" : pause_active ? "paused: the numbers count while the game runs" : "numbers appear after one full window (about 2 seconds at 60 fps)", PERF_DIM);
+}
+static void perf_draw_collision(void) {
+    perf_chrome("Performance - Collision", "pad: hold LT+RT, X next view, Y freeze / resume (counted on this tab only)");
+    const pl_rect_t body = pl_body();
+    pl_rect_t r = pl_region(PL_FPS);
+    perf_text(r.x, r.y, perf_ui.fps, perf_class_argb(perf_ui.frame_class));
+    perf_text_r(r.x + r.w, r.y, perf_ui.fps_r, PERF_TEXT);
+    const coll_page_t *p = coll_page;
+    if (!p || !p->cp.valid) { cpg_waiting(&body, p ? p->cp.ents.frames : 0u, "collision"); return; }
+    const float y0 = body.y + 2.0f, x0 = body.x;
+#define CPG_Y(i) (y0 + PL_CP_ROW_H * (float)(i))
+    perf_text(x0, CPG_Y(0), p->head, PERF_TEXT);
+    perf_text(x0, CPG_Y(1), p->sub, PERF_DIM);
+    const float hy = CPG_Y(PL_CP_ROW_HEAD);
+    perf_text(x0 + PL_CP_L_NAME, hy, "Who asked", PERF_HEAD);
+    perf_text_r(x0 + PL_CP_L_AVG, hy, "avg ms", PERF_HEAD); perf_text_r(x0 + PL_CP_L_MAX, hy, "worst", PERF_HEAD); perf_text_r(x0 + PL_CP_L_N, hy, "n/fr", PERF_HEAD);
+    perf_text(x0 + PL_CP_R_NAME, hy, "What ran", PERF_HEAD);
+    perf_text_r(x0 + PL_CP_R_AVG, hy, "avg ms", PERF_HEAD); perf_text_r(x0 + PL_CP_R_MAX, hy, "worst", PERF_HEAD); perf_text_r(x0 + PL_CP_R_N, hy, "n/fr", PERF_HEAD);
+    rect(x0, hy + PL_CP_ROW_H - 1.0f, body.w, 1, 0xff4a7894);
+    for (unsigned i = 0; i < p->who_n; i++) cpg_draw(&p->who[i], CPG_Y(PL_CP_ROW_WHO + (int)i), x0 + PL_CP_L_NAME, x0 + PL_CP_L_AVG, x0 + PL_CP_L_MAX, x0 + PL_CP_L_N);
+    for (unsigned i = 0; i < p->op_n; i++) cpg_draw(&p->op[i], CPG_Y(PL_CP_ROW_WHO + (int)i), x0 + PL_CP_R_NAME, x0 + PL_CP_R_AVG, x0 + PL_CP_R_MAX, x0 + PL_CP_R_N);
+    perf_text(x0 + PL_CP_L_NAME, CPG_Y(PL_CP_ROW_CELL_HEAD), "Biggest: who + what", PERF_HEAD);
+    perf_text_r(x0 + PL_CP_E_AVG, CPG_Y(PL_CP_ROW_CELL_HEAD), "avg ms", PERF_HEAD); perf_text_r(x0 + PL_CP_E_N, CPG_Y(PL_CP_ROW_CELL_HEAD), "n/fr", PERF_HEAD);
+    for (unsigned i = 0; i < p->cell_n; i++) cpg_draw(&p->cell[i], CPG_Y(PL_CP_ROW_CELL + (int)i), x0 + PL_CP_L_NAME, x0 + PL_CP_E_AVG, 0.0f, x0 + PL_CP_E_N);
+    perf_text(x0 + PL_CP_L_NAME, CPG_Y(PL_CP_ROW_ENT_HEAD), "Top entities", PERF_HEAD);
+    perf_text_r(x0 + PL_CP_E_AVG, CPG_Y(PL_CP_ROW_ENT_HEAD), "avg ms", PERF_HEAD); perf_text_r(x0 + PL_CP_E_MAX, CPG_Y(PL_CP_ROW_ENT_HEAD), "worst", PERF_HEAD); perf_text_r(x0 + PL_CP_E_N, CPG_Y(PL_CP_ROW_ENT_HEAD), "n/fr", PERF_HEAD);
+    for (unsigned i = 0; i < p->ent_n; i++) cpg_draw(&p->ent[i], CPG_Y(PL_CP_ROW_ENT + (int)i), x0 + PL_CP_L_NAME, x0 + PL_CP_E_AVG, x0 + PL_CP_E_MAX, x0 + PL_CP_E_N);
+}
+static void perf_draw_models(void) {
+    perf_chrome("Performance - Models", "pad: hold LT+RT, X next view, Y freeze / resume (timed on this tab only)");
+    const pl_rect_t body = pl_body();
+    pl_rect_t r = pl_region(PL_FPS);
+    perf_text(r.x, r.y, perf_ui.fps, perf_class_argb(perf_ui.frame_class));
+    perf_text_r(r.x + r.w, r.y, perf_ui.fps_r, PERF_TEXT);
+    const model_page_t *p = model_page;
+    if (!p || !p->valid) { cpg_waiting(&body, p ? p->ents.frames : 0u, "models"); return; }
+    const float y0 = body.y + 2.0f, x0 = body.x;
+    perf_text(x0, CPG_Y(0), p->head, PERF_TEXT);
+    perf_text(x0, CPG_Y(1), p->sub, PERF_DIM);
+    const float hy = CPG_Y(PL_CP_ROW_HEAD);
+    perf_text(x0 + PL_CP_L_NAME, hy, "Top models (wall time)", PERF_HEAD);
+    perf_text_r(x0 + PL_CP_E_AVG, hy, "avg ms", PERF_HEAD); perf_text_r(x0 + PL_CP_E_MAX, hy, "worst", PERF_HEAD); perf_text_r(x0 + PL_CP_E_N, hy, "draws/fr", PERF_HEAD); perf_text_r(x0 + PL_CP_E_TRI, hy, "tris/fr", PERF_HEAD);
+    rect(x0, hy + PL_CP_ROW_H - 1.0f, body.w, 1, 0xff4a7894);
+    for (unsigned i = 0; i < p->top_n; i++) {
+        cpg_draw(&p->top[i], CPG_Y(PL_MP_ROW_TOP + (int)i), x0 + PL_CP_L_NAME, x0 + PL_CP_E_AVG, x0 + PL_CP_E_MAX, x0 + PL_CP_E_N);
+        perf_text_r(x0 + PL_CP_E_TRI, CPG_Y(PL_MP_ROW_TOP + (int)i), p->top[i].v[3], PERF_DIM);
+    }
+    perf_text(x0 + PL_CP_L_NAME, CPG_Y(PL_MP_ROW_SPLIT_HEAD), "Where the Model draw phase goes", PERF_HEAD);
+    perf_text_r(x0 + PL_CP_E_AVG, CPG_Y(PL_MP_ROW_SPLIT_HEAD), "avg ms", PERF_HEAD); perf_text_r(x0 + PL_CP_E_MAX, CPG_Y(PL_MP_ROW_SPLIT_HEAD), "worst", PERF_HEAD);
+    for (unsigned i = 0; i < PL_MP_SPLIT_ROWS; i++) cpg_draw(&p->split[i], CPG_Y(PL_MP_ROW_SPLIT + (int)i), x0 + PL_CP_L_NAME, x0 + PL_CP_E_AVG, x0 + PL_CP_E_MAX, 0.0f);
+#undef CPG_Y
+}
+
 /* The panel views: called by draw_stats for the VERBOSE tier (Frame, BSP, Pie, Memory; Report is the old rows, draw_verbose) and the KOS tier (Pie, Memory, KOS). */
 static void draw_perf_overlay(void) {
     perf_sync_view();
@@ -19544,6 +19915,8 @@ static void draw_perf_overlay(void) {
     else if (perf_view == PERF_VIEW_MEMORY) perf_draw_memory();
     else if (perf_view == PERF_VIEW_KOS) perf_draw_kos();
     else if (perf_view == PERF_VIEW_BSP) perf_draw_bsp();
+    else if (perf_view == PERF_VIEW_COLL) perf_draw_collision();
+    else if (perf_view == PERF_VIEW_MODELS) perf_draw_models();
     else perf_draw_frame();
 }
 
@@ -21544,6 +21917,8 @@ static void camdiag_print(const char *why, uint64_t frame_us) {
  * trace .. sight ..", ms per frame and entries per frame. The window starts again with each level or cutscene (fresh: camdiag_frame's own reset). */
 static void physdiag_frame(int fresh) {
     const uint64_t now = timer_us_gettime64();
+    coll_page_frame(fresh);
+    model_page_frame(fresh);
     if (fresh) { phys_split_reset(&phys_split, now); return; }
     if (++phys_split.frames < 120) return;
     if (CAMDIAG || show_stats >= 2) {
@@ -23189,12 +23564,12 @@ static int actor_move_slot(void *user,int slot,float pos[3],const float delta[3]
     }
     if(!amove_on() || slot<0 || slot>=GP_MAX_ACTORS) return actor_move(user,pos,delta);
     uint64_t t0=timer_us_gettime64();
-    unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,t0);PHYS_ENTER(PS_WALK,t0);
+    const cp_ctx_t cp_before=cp_ctx;CP_SET(CW_ACTOR0+gameplay.actors[slot].kind,slot);unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,t0);PHYS_ENTER(PS_WALK,t0);
     PERF_ADD(trace_move);
     amove_body_t who=actor_who(&gameplay.actors[slot]);
     int blocked=bip_step((unsigned)slot,&who,pos,delta);
     uint64_t t1=timer_us_gettime64();
-    PHYS_LEAVE(t1);frame_profile_enter(&frame_profile,job,t1);
+    PHYS_LEAVE(t1);frame_profile_enter(&frame_profile,job,t1);cp_ctx=cp_before;
     amove_add_us((uint32_t)(t1-t0));
     return blocked;
 }
@@ -23847,13 +24222,13 @@ static int corpse_motion(void *user, uint32_t tag, int clip, int frame, float ou
 static void corpse_move(int slot,corpse_t *c,const float delta[3]) {
     if(!amove_on()) { actor_move(NULL,c->pos,delta);return; }
     uint64_t t0=timer_us_gettime64();
-    unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,t0);PHYS_ENTER(PS_CORPSE,t0);
+    const cp_ctx_t cp_before=cp_ctx;CP_SET(CW_CORPSE,CP_ENT_NONE);unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,t0);PHYS_ENTER(PS_CORPSE,t0);
     PERF_ADD(trace_move);
     amove_body_t who={c->actor_id,GP_INVALID_ID,GP_MARINE,1,c->yaw};
     for(int k=0;k<GP_MAX_ACTORS;k++) if(gameplay.actors[k].occupied && gameplay.actors[k].id==c->actor_id) { who.variant_tag=gameplay.actors[k].variant_tag;who.kind=gameplay.actors[k].kind;break; }
     bip_step((unsigned)(GP_MAX_ACTORS+slot),&who,c->pos,delta);
     uint64_t t1=timer_us_gettime64();
-    PHYS_LEAVE(t1);frame_profile_enter(&frame_profile,job,t1);
+    PHYS_LEAVE(t1);frame_profile_enter(&frame_profile,job,t1);cp_ctx=cp_before;
     amove_add_us((uint32_t)(t1-t0));
 }
 static void corpse_tick(uint32_t now) {
@@ -23878,6 +24253,7 @@ static void drop_weapon_now(const weapon_drop_t *w) {
     int slot = corpse_find_by_actor(&corpse_pool, w->id);
     const corpse_t *c = slot >= 0 ? corpse_get(&corpse_pool, slot) : NULL;
     if (c) memcpy(pos, c->pos, 12);
+    pos[2] += PICKUP_DROP_HEIGHT;   /* F124: from the hand, it falls to the floor (pickups_physics_frame) */
     gameplay_spawn_weapon_pickup(&gameplay, 0x10000u + w->id, 0, w->kind, w->reserve, w->loaded, w->age_q, pos);
 }
 
@@ -26597,13 +26973,13 @@ static float ai_body_trace_for(void *user,const gameplay_actor_t *actor,const fl
     if(actor && amove_on()) {   /* OpenCE mover: the stateless probe of THIS actor's biped row, nothing of its state is touched. The mover keeps its speed along a slope, so the answer is the
                                  * share of the walk it covered (amove_probe_reach), not the xy it made; a drop it would fall off counts as blocked there */
         uint64_t t0=timer_us_gettime64();
-        unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,t0);PHYS_ENTER(PS_PROBE,t0);
+        const cp_ctx_t cp_before=cp_ctx;if(actor>=gameplay.actors && actor<gameplay.actors+GP_MAX_ACTORS) CP_SET(CW_ACTOR0+actor->kind,(int)(actor-gameplay.actors));unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,t0);PHYS_ENTER(PS_PROBE,t0);
         PERF_ADD(trace_move);
         amove_body_t who=actor_who(actor);
         float reach=1.0f;
         bip_probe(&who,pos,delta,&reach);
         uint64_t t1=timer_us_gettime64();
-        PHYS_LEAVE(t1);frame_profile_enter(&frame_profile,job,t1);
+        PHYS_LEAVE(t1);frame_profile_enter(&frame_profile,job,t1);cp_ctx=cp_before;
         amove_add_us((uint32_t)(t1-t0));
         return reach>=0.999f ? 1.0f : reach;
     } else actor_move(user,pos,delta);
@@ -27642,7 +28018,7 @@ static void populate_pickups(void) {
         else if(item->kind==WPN_ITEM_SHIELD) { kind=GP_PICKUP_SHIELD; amount=1; }   /* the over shield (equipment powerup type 2) */
         else if(item->kind==WPN_ITEM_POWERUP && item->powerup==3) { kind=GP_PICKUP_CAMO; amount=item->message ? item->message : 1; }   /* active camouflage (type 3); its hud message index; double speed (b30) and full spectrum vision are not done */
         else continue;
-        uint32_t id=2166136261u;const uint8_t *bytes=(const uint8_t *)p->pos;
+        uint32_t id=2166136261u;const uint8_t *bytes=(const uint8_t *)pickup_original_pos(i,p->pos);   /* F124: the id hashes the scenario position, not the settled one (old saves keep their ids) */
         for(unsigned k=0;k<12;k++) id=(id^bytes[k])*16777619u;
         id^=models[p->model].tag;
         for(unsigned k=0;k<gameplay.pickup_save_count;k++) if(gameplay.pickup_save[k].id==id && !gameplay.pickup_save[k].remaining) p->hidden=1;
@@ -27777,11 +28153,42 @@ static void take_weapon_pickup(const gameplay_collected_t *c) {
 
 /* A dropped weapon lies 0.3 world units ahead of the player, on the ground; its id is persistent (pickup_save), model_tag 0 marks
  * a procedural drop (gameplay_update_pickup_residency restores it). */
+/* F124 item physics (src/item_phys.h, OpenCE items.c item_update): a dropped pickup (model_tag 0: the player's, an actor's weapon, grenades, FIREFIGHT loot) falls from where it
+ * left the unit until it rests on a floor, one tick of the 30 Hz game clock at a time. The drawn pickup is its gameplay position (draw_held_cards' dropped-weapon loop), the persistent
+ * row (pickup_save) follows it, so a respawned drop lies where it came to rest. The pickups placed in the scenario keep their placement (their drawn model is the placement row). */
+static item_phys_t pickup_phys[GP_MAX_PICKUPS];
+static uint32_t pickup_phys_id[GP_MAX_PICKUPS], pickup_phys_tick;
+static struct { uint32_t id; float vel[3]; } pickup_launch;   /* the velocity of the drop spawned next (unit_drop_item), id 0 none */
+static void pickups_physics_frame(void) {
+    uint32_t steps = gameplay.tick - pickup_phys_tick;
+    pickup_phys_tick = gameplay.tick;
+    if (steps > 4u) steps = 4u;   /* a long hitch replays at most 4 ticks (as vehicles_advance) */
+    if (!coll_loaded()) return;
+    for (int i = 0; i < GP_MAX_PICKUPS; i++) {
+        gameplay_pickup_t *p = &gameplay.pickups[i];
+        if (!p->occupied || p->model_tag) continue;
+        if (pickup_phys_id[i] != p->id) {   /* a new drop in this slot: launched with the velocity its drop gave it, else from rest */
+            pickup_phys_id[i] = p->id;
+            item_phys_start(&pickup_phys[i], pickup_launch.id == p->id ? pickup_launch.vel : NULL);
+            if (pickup_launch.id == p->id) pickup_launch.id = 0;
+        }
+        int moved = 0;
+        for (uint32_t s = 0; s < steps && !pickup_phys[i].at_rest; s++) moved |= item_phys_tick(&pickup_phys[i], p->pos, pickup_trace, NULL);
+        if (moved)
+            for (unsigned k = 0; k < gameplay.pickup_save_count; k++)
+                if (gameplay.pickup_save[k].id == p->id) { memcpy(gameplay.pickup_save[k].pos, p->pos, 12); break; }
+    }
+}
+
 static void drop_weapon(unsigned kind,int loaded,int reserve,float age,const float feet[3]) {
     float pos[3]={feet[0]+fwd_axis[0]*0.3f,feet[1]+fwd_axis[1]*0.3f,feet[2]};
     pos[2]+=COLL_RADIUS;coll_ground(pos,.4f);pos[2]-=COLL_RADIUS;
+    pos[2]+=PICKUP_DROP_HEIGHT;   /* F124: it leaves the hand (units.c unit_drop_item: the left hand marker) and falls (item_phys.h) */
     unsigned q=(unsigned)(age*255.0f+0.5f);
-    gameplay_spawn_weapon_pickup(&gameplay,0x20000000u|(drop_serial++&0xfffffffu),0,kind,(unsigned)(reserve<0?0:reserve),(unsigned)(loaded<0?0:loaded),q>255?255:q,pos);
+    const uint32_t id=0x20000000u|(drop_serial++&0xfffffffu);
+    pickup_launch.id=id;   /* unit_drop_item: 0.027-0.040 wu a tick inside 22.5 degrees of the aim; the port takes the middle speed along the aim (no random cone) */
+    for(int k=0;k<3;k++) pickup_launch.vel[k]=fwd_axis[k]*PICKUP_DROP_SPEED;
+    gameplay_spawn_weapon_pickup(&gameplay,id,0,kind,(unsigned)(reserve<0?0:reserve),(unsigned)(loaded<0?0:loaded),q>255?255:q,pos);
 }
 
 /* interface/hud.c :610-690 hud_show_action_response, the default case: the weapon in hand is depleted (a magazine weapon with nothing loaded or left, or a spent battery: weapon_state_is_depleted,
@@ -30866,6 +31273,21 @@ resident_fallback:
                     player_fall_damage(impact); if(pm_tags) { land_freeze=pm_landing_seconds(&pm_kind,impact); grounded_ticks=0.0f; }   /* bipeds.c :893-940: a hard landing freezes him */
                 }
                 }
+                {   /* JUMP row (her b14 report 'super high on a tap'): one line a jump, take-off to landing. OpenCE bipeds.c :1879-1907: 0.07 wu a tick, apex about 0.69 wu, about 39 ticks */
+                    static float jump_z0, jump_apex, jump_s;
+                    static unsigned jump_frames;
+                    static int jump_on;
+                    if (((co.pressed >> ACT_JUMP) & 1u) && !grounded && was_grounded && fall_speed < 0.0f) { jump_on = 1; jump_z0 = jump_apex = feet[2]; jump_s = 0.0f; jump_frames = 0; }
+                    else if (jump_on) {
+                        jump_s += dt; jump_frames++;
+                        if (feet[2] > jump_apex) jump_apex = feet[2];
+                        if (grounded || jump_s > 5.0f) {
+                            printf("JUMP z0 %.2f apex %.2f ticks %u fps %u g %.3f bip %d\n", (double)jump_z0, (double)(jump_apex - jump_z0), (unsigned)(jump_s * 30.0f + 0.5f),
+                                   jump_s > 0.0f ? (unsigned)((float)jump_frames / jump_s + 0.5f) : 0u, (double)(AMOVE_PLAYER_GRAVITY * bipmove_gravity_scale()), bip);
+                            jump_on = 0;
+                        }
+                    }
+                }
                 cam[0] = feet[0]; cam[1] = feet[1]; cam[2] = feet[2] + eye;
             } else if (walk_mode) {
                 /* no collision file: eye 0.55 wu (~1.7 m) above the highest floor under the camera */
@@ -31042,6 +31464,7 @@ after_input:
             PROFILE_JOB(FP_AI, ai_frame(dt));
             gameplay_set_player_aim(&gameplay,fwd_axis);   /* J2a: the player's aiming vector (the enemies' `visible facing me` threat) */
             PROFILE_JOB(FP_AI, gameplay_update(&gameplay,dt,feet,&combat_world));
+            pickups_physics_frame();   /* F124: the dropped pickups fall to the floor, one trace a falling pickup a tick */
             aifire_watch_frame();   /* AIFIRE diagnostic: VERBOSE row + a serial alert over 12 shots/s (her c40 "infinite fire" report) */
             PROFILE_JOB(FP_AI, carrier_burst_flush());   /* the infection forms of the carriers that burst in this update */
             PHYS_JOB(PS_SETTLE, actor_settle());   /* the actors in the air that did not walk: gravity (OpenCE steps every biped's physics every tick) */

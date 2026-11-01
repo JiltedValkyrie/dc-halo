@@ -178,6 +178,7 @@ static void scripted_objects_load(const char *path) { (void)path; }
 static vehicles_t vehicles;   /* level.c P-B3: the gameplay vehicles; the lifecycle helpers only reset them and ask for vehicles.bin */
 static float vehicle_accum;
 static uint32_t vehicle_retry_tick;
+static uint64_t vehicle_row_warned, vehicle_drawn_rows;   /* level.c R2 / R6 serial rows: cleared with the vehicles */
 static void vehicle_defs_load(const char *path, const char *preview, const char *paths) { (void)path; (void)preview; (void)paths; }
 static void vehicle_coll_load(const char *pak, const char *feat) { (void)pak; (void)feat; }   /* VEHICLES B: tests/test_vehcoll.py */
 static void vehicle_defs_free(void) {}
