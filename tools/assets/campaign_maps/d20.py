@@ -49,7 +49,7 @@ strict_starts = False
 SCOPE = "Dreamcast gameplay adaptation of d20 through the generic compiler (disc 2 bring-up); unsupported operations are skipped and logged, not complete HSC emulation"
 LIMITATIONS = [
     "Unsupported operations are skipped and listed under `skipped`; a skipped predicate takes the proceed value of its call site (spec D1)",
-    "Vehicles: Banshee, Ghost and gun turret are simulated, the c_dropship is not; in-level cutscenes compile as far as the port has their ops",
+    "In-level cutscenes compile as far as the port has their ops; what is left is listed under `skipped`",
 ]
 
 
