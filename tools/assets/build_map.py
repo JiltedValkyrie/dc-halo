@@ -50,6 +50,7 @@ import outpost_story
 OUTPOST_REPO_FILES = {outpost_roster.BIN_NAME: outpost_roster.roster_bytes, outpost_lines.BIN_NAME: outpost_lines.lines_bytes, outpost_story.BIN_NAME: outpost_story.story_bytes}
 ROOT = Path(__file__).resolve().parents[2]
 B = ROOT / "assets_build"
+LEAN_BODY_HOSTS = ("b30",)   # heap diet: this host's campaign pak leaves the walk clips to anims_ff.pak, as a contract map does (level.c open_anims reads it first in firefight mode)
 FIREFIGHT_HOSTS = ("c40", "d40", "b30")   # the maps that host FIREFIGHT (src/level.c firefight_host)
 # The OUTPOST contract maps that are no FIREFIGHT host (src/outpost_chain.h): a contract runs in firefight_mode on its own level, and open_anims reads <map>/anims_ff.pak (the whole AI graphs) first.
 # Without it a contract fell back to the campaign anims.pak, trimmed to the clips that map's campaign actors play (bug report b8, a30 Contract 3 animations failed; lead ruling 2026-10-28).
@@ -147,7 +148,7 @@ def steps(name):
         # Only a host's campaign pak takes --body-trim-safe. A contract map (ANIMS_FF_MAPS, no host) reads anims_ff.pak in firefight mode (level.c open_anims), which
         # already has the walk clips, so its campaign pak stays lean (tests/test_body_graph_trim.py). Contract maps keep the actor trim (--actor-trim-ff; a30 -597 KB)
         "anims": [T + "convert_anims.py", *m] + (["--vehicles"] if vehicles else [])
-                 + (["--body-trim-safe", "--actor-trim-ff"] if name in FIREFIGHT_HOSTS else ["--actor-trim-ff"] if name in ANIMS_FF_MAPS else []),   # the campaign pak of a FIREFIGHT host is trimmed too; the whole copy is the anims-ff step
+                 + (["--body-trim-safe", "--actor-trim-ff"] if name in FIREFIGHT_HOSTS and name not in LEAN_BODY_HOSTS else ["--actor-trim-ff"] if name in ANIMS_FF_MAPS else []),   # the campaign pak of a FIREFIGHT host is trimmed too; the whole copy is the anims-ff step
         "preferred-models": [T + "apply_preferred_models.py", *m],  # opt-in import/prefer/<retail tag path>.dcactor geometry swaps
         "impostors": [T + "bake_impostors.py", *m],
         "cutscene-cards": [T + "cutscene_cards.py", *m],   # cutscene_cards.pak: the atlases of the baked scenes' card rows only (her ruling 2026-10-30); after placements, campaign and impostors

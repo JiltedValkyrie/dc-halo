@@ -6,10 +6,11 @@
 Writes assets_build/menu/fonts.pak (disc root, /cd/fonts.pak):
   'DCFT' | count | count x {font_id u32, offset u32, length u32}, then font blobs.
 Font blob (little endian):
-  u16 ascent, u16 descent, u16 line_height, u16 glyph_count, u16 atlas_w, u16 atlas_h, u16 space_advance, u16 pad
+  u16 ascent, u16 descent, u16 line_height, u16 glyph_count, u16 atlas_w, u16 atlas_h, u16 space_advance, u16 packed (1: the atlas is 4 bits a pixel, low nibble first, ATLAS_LEVELS)
   u16 map[256]                    Latin-1 code -> glyph index, 0xFFFF when the font has no glyph
   glyph[glyph_count] 10 bytes     u16 x, u16 y (atlas), u8 w, u8 h, i8 origin_x, i8 origin_y, u8 advance, u8 pad
-  u8 atlas[atlas_w * atlas_h]     8-bit coverage (255 = ink)
+  u8 atlas[atlas_w * atlas_h]     8-bit coverage (255 = ink); packed: u8 atlas[(atlas_w + 1) / 2 * atlas_h], indices of ATLAS_LEVELS (src/font.c font_levels)
+The system font (id 3) has no reader in the port: an empty row, so FONT_COUNT stands (heap diet, -32 KB on every map).
 Pen model: draw the glyph at (pen_x - origin_x, baseline_y - origin_y), then pen_x += advance.
 """
 import argparse
@@ -24,8 +25,10 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "assets_build" / "menu" / "fonts.pak"
 ATLAS_W = 256
 # font id (runtime enum order) -> tag path
+SYSTEM_FONT = 3
 FONTS = [r"ui\interstate", r"ui\large_ui", r"ui\small_ui", r"old tags\internal system plain"]
 NONE = 0xFFFF
+ATLAS_LEVELS = (0, 104, 124, 140, 154, 167, 178, 189, 199, 208, 217, 225, 233, 240, 248, 255)   # every coverage value of the three UI fonts: the packed atlas is lossless (raises on any other)
 
 
 def pack(glyphs):
@@ -69,8 +72,19 @@ def build_font(tag):
         table += struct.pack("<HHBBbbBB", gx, gy, w, h, c["bitmap origin x"], c["bitmap origin y"], c["character width"], 0)
     asc, desc = node["ascending height"], node["descending height"]
     space = glyphs[mapping[32]][2]["character width"] if mapping[32] != NONE else asc // 3
-    head = struct.pack("<8H", asc, desc, asc + desc + max(node["leading height"], 0), len(glyphs), ATLAS_W, height, space, 0)
-    return head + struct.pack("<256H", *mapping) + bytes(table) + bytes(atlas), (glyphs, atlas, height)
+    head = struct.pack("<8H", asc, desc, asc + desc + max(node["leading height"], 0), len(glyphs), ATLAS_W, height, space, 1)
+    return head + struct.pack("<256H", *mapping) + bytes(table) + pack_atlas(atlas), (glyphs, atlas, height)
+
+
+def pack_atlas(atlas):
+    """8-bit coverage -> 4 bits a pixel, low nibble first."""
+    level = {v: i for i, v in enumerate(ATLAS_LEVELS)}
+    return bytes(level[atlas[i]] | (level[atlas[i + 1]] << 4) for i in range(0, len(atlas), 2))
+
+
+def empty_font():
+    """The row of a font with no reader: no glyphs, no atlas."""
+    return struct.pack("<8H", 0, 0, 0, 0, ATLAS_W, 0, 0, 1) + struct.pack("<256H", *([NONE] * 256))
 
 
 def preview(font_id, name, info):
@@ -90,6 +104,9 @@ def main():
     for i, name in enumerate(FONTS):
         if name not in tags:
             raise ValueError(f"font tag missing: {name}")
+        if i == SYSTEM_FONT:
+            blobs.append(empty_font())
+            continue
         blob, info = build_font(tags[name])
         blobs.append(blob)
         print(f"font {i} {name}: {len(info[0])} glyphs, atlas {ATLAS_W}x{info[2]}, {len(blob)} bytes")

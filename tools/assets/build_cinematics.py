@@ -1942,6 +1942,13 @@ def main(argv=None):
         paths += b"".join(n.encode().ljust(PATH_NAME, bytes(1)) for n in names)
         paths += b"".join(PATH_SAMPLE.pack(*r) for r in rows)
     (campaign / "cinematic_paths.bin").write_bytes(paths)
+    import convert_anims as ca   # heap diet: on DIET_MAPS a path's clip must be in the lean pak and in READER_NAMES, or the Chief stands still in the scene
+    if args.map in ca.DIET_MAPS and compiler.paths:
+        named = {n for graph in ca.READER_NAMES[args.map].values() for n in graph}
+        baked = ca.pak_clip_names(ROOT / "assets_build" / args.map / "anims.pak")
+        missing = sorted(n for names, _ in compiler.paths for n in names if n not in named or n not in baked)
+        if missing:
+            raise ValueError(f"{args.map}: recorded path clips {missing} are not in convert_anims.READER_NAMES or anims.pak: add them there and bake anims again")
     vpath_file = campaign / "cinematic_vpaths.bin"
     if compiler.vpaths:
         import cinematic_vehicles as cv
