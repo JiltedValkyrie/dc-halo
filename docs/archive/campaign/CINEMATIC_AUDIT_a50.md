@@ -27,7 +27,7 @@ Port sources: docs/cutscenes/a50_energy_lift.md, a50_rescue.md, a50_extraction.m
 | 6 | Echo 419 reinforcement Pelican when marines <1 (area5, hangar) | ini_area5_pelican, ini_hangar_pelican_a, pelican_hangar_a compiled, dialog_area5_guns | OK (boot) | Parity |
 | 7 | Covenant descend lift, Hunters pair at lift + music cue | ini_gravity_wave, enc_area5_hunters, music_a50_04 | OK | - |
 | 8 | Gravity room: stealth Elite, Hunters-vs-Jackals branch, marines revive, purple tint | enc_grav_stealth_ini, enc_grav_hunters, gravity_marines_revive; mission_gravity_room screen_effect = DC departure (GAMEPLAY_CUTSCENES gap 6) | OK, tint departure | - |
-| 9 | Hangar: Spirits hovering in bay (lore "suspended dropships"), one takes off | ini_hover_hangar_dropships events show ONLY `(sleep 1)`; object_create + vehicle_hover not in skipped list nor approximations (only ai_braindead). hangar_dropship_a/_b recordings exist | VERIFY: hover Spirits may be silently dropped. Not in audit | Parity trace |
+| 9 | Hangar: Spirits hovering in bay (lore "suspended dropships"), one takes off | ini_hover_hangar_dropships events show ONLY `(sleep 1)`; object_create + vehicle_hover not in skipped list nor approximations (only ai_braindead). hangar_dropship_a/_b recordings exist | OK at compile (Parity 11-01: a50.dccp track = object_create hangar_dropship_a, vehicle_hover, sleep, end; events.json is raw candidate list, never compiled output). Boot check: Spirit hangs in hangar | Parity boot |
 | 10 | Cortana hacks door, Hunters attack hangar | enc_hangar_hunters, ini_hangar_hall_open, dialog | OK | - |
 | 11 | Bridge: Zealot, Parker squad holds; on return stealth Elites killed them | enc_control_in_room, enc_control_return(_reins) | OK | - |
 | 12 | Brig: cells, traitor if marines/Keyes shot under shields | traitor_bitch gate DONE F8, F19 | OK | - |
@@ -36,10 +36,9 @@ Port sources: docs/cutscenes/a50_energy_lift.md, a50_rescue.md, a50_extraction.m
 | 15 | Flood blood decal corridor, dead marine corpses | cosmetic scenery; not checked | skip | - |
 
 ## Ranked MISSING by player impact
-1. #9 hangar hovering Spirits (if dropped: empty hangar, big look change) VERIFY first.
-2. #13 marine chatter silent (every level).
-3. #2 marine flashlights off at night.
-4. #1 Shade Grunt NAV marker.
-5. #3 unzoom area 5.
+1. #13 marine chatter silent (every level).
+2. #2 marine flashlights off at night.
+3. #1 Shade Grunt NAV marker.
+4. #3 unzoom area 5.
 
-Confirmed = compiled from OpenCE scenario (cinematic tables). Hypothesis = #9, lift voices. Adaptation = impostor weapon cards, no AI in baked scene, tint skipped.
+Confirmed = compiled from OpenCE scenario (cinematic tables). Hypothesis = lift voices. Adaptation = impostor weapon cards, no AI in baked scene, tint skipped.
