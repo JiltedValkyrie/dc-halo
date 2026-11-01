@@ -1,32 +1,32 @@
 # M8 performance plan (approved 2026-10-18)
 
-**Read this before touching perf, render, AI, collision, anim or culling code.** This is the approved plan for the M8 perf gate;
-implementation is queued for a separate run (Sonnet Ultracode). It is self-contained: audit evidence with file:line refs is in the
-appendix, OpenCE citations are inline, and the user's pre-authorized decisions are recorded below. Rules from [../../AGENTS.md](../../AGENTS.md)
-apply throughout: OpenCE (`<OpenCE checkout>`) is authoritative for behavior, SH4ZAM first for math,
-build to `out/halo-dce-dev.cdi`, the user boots Demul (never the agent), promote only on the user's word.
+**Read this before touching perf, render, AI, collision, anim or culling code.** Approved plan for M8 perf gate;
+implementation queued for separate run (Sonnet Ultracode). Self-contained: audit evidence with file:line refs in the
+appendix, OpenCE citations inline, user's pre-authorized decisions recorded below. Rules from [../../AGENTS.md](../../AGENTS.md)
+apply throughout: OpenCE (`<OpenCE checkout>`) authoritative for behavior, SH4ZAM first for math,
+build to `out/halo-dce-dev.cdi`, user boots Demul (never agent), promote only on user's word.
 
 ## Baseline and goal
 
 - PERF-01 ([docs/archive/campaign/CAMPAIGN_VALIDATION.md](../archive/campaign/CAMPAIGN_VALIDATION.md)): gameplay 16 fps, worst frame 66 ms, GPU 9-14%, CPU~ 100% — CPU-bound, GPU mostly idle.
 - M8 gate ([docs/archive/campaign/FULL_GAME_PLAN.md](../archive/campaign/FULL_GAME_PLAN.md) M8): stable 30 fps or a documented measured floor, worst a10 encounters first.
-- Three audits (render path, sim/AI, SH4ZAM — the last verified against `build/*.o` disassembly) agree: SH4ZAM is already used
-  correctly and heavily (606 refs; no libm trig/sqrt; XMTRX loaded per chunk). The remaining CPU cost is **out-of-line calls in
+- Three audits (render path, sim/AI, SH4ZAM — the last verified against `build/*.o` disassembly) agree: SH4ZAM already used
+  correctly and heavily (606 refs; no libm trig/sqrt; XMTRX loaded per chunk). Remaining CPU cost is **out-of-line calls in
   per-vertex/per-plane loops, libc memcpy in hot paths, per-vertex `pvr_prim`, no prefetching, cache-thrashing collision sheet
   scans, AI traces OpenCE never performs, no actor dormancy, and culling that is computed then bypassed**.
 
 ## User decisions (2026-10-18, pre-authorized)
 
 1. **KOS rebuild with `-DNDEBUG -DDBGLOG_DISABLED`** (uncomment `KallistiOS/environ.sh:132`). KOS-internal asserts and dbglog go
-   quiet; the game's own printf/hitch lines compile in the game tree and keep printing. Rebuild KOS, then full game rebuild. This
-   touches the user's whole KOS install and was explicitly approved.
-2. **Boot A combines the pending W+M4 boot test with the Phase 0 baseline** (one dev image, one boot session).
-3. **Phases 1-5 batch into one boot** (Boot B). Fidelity phases keep separate boots so AI feel bisects.
+   quiet; game's own printf/hitch lines compile in game tree and keep printing. Rebuild KOS, then full game rebuild. Touches
+   user's whole KOS install; explicitly approved.
+2. **Boot A combines pending W+M4 boot test with Phase 0 baseline** (one dev image, one boot session).
+3. **Phases 1-5 batch into one boot** (Boot B). Fidelity phases keep separate boots, so AI feel bisects.
 
 **Boot ladder:** A (W+M4+P0 baseline) → B (P1-P5) → C (P6) → D (P7+P8) → E (P9) → P10 only if gated in.
 
-**Re-rank rule:** Boot A produces the first real bucket numbers. If AI+Physics+Script+Actors ≫ BSP+Models+Anim+Vis, land P6-P8
-before P1-P5 (independent trees; swapping order is safe). Re-check after every boot and record the numbers in
+**Re-rank rule:** Boot A gives first real bucket numbers. If AI+Physics+Script+Actors ≫ BSP+Models+Anim+Vis, land P6-P8
+before P1-P5 (independent trees; swap order safe). Re-check after every boot, record numbers in
 [PERF_NOTES.md](../PERF_NOTES.md) (create it at Phase 0).
 
 **Phase classes:** **[N]** behavior-neutral (host tests byte-identical) · **[F]** OpenCE-fidelity (moves the port toward OpenCE;
@@ -36,7 +36,7 @@ commit carries the re-verified OCE trace) · **[D]** departure (documented platf
 
 ## Phase 0 — measurement hardening [N] (S) → Boot A
 
-Goal: one boot that ranks everything later phases attack; stop the profiler polluting its own numbers.
+Goal: one boot ranks everything later phases attack; profiler stops polluting own numbers.
 
 1. New `src/perf_counters.h` (portable, no KOS includes): `perf_counters_t { uint32_t trace_sight, trace_fire, trace_steer,
    trace_pick, trace_move, trace_proj, trace_player, script_preds; }` + `PERF_ADD(f)` (one u32 add, always compiled). Definition
@@ -56,13 +56,13 @@ Goal: one boot that ranks everything later phases attack; stop the profiler poll
 6. Update [docs/archive/build/PROFILING.md](../archive/build/PROFILING.md) (new rows, PEAK semantics); create [PERF_NOTES.md](../PERF_NOTES.md) decision log.
 
 Host tests: new `tests/test_perf_counters.py`; extend `tests/test_collision.py` for stats read/reset.
-Expected: no fps change (±1); new rows populated; overlay OFF vs SIMPLE fps delta = the mallinfo gating.
+Expected: no fps change (±1); new rows filled; overlay OFF vs SIMPLE fps delta = mallinfo gating.
 Boot A checklist (plus the pending W/M4 items): a10a spawn → long corridor → biggest room → one real firefight; VERBOSE
 screenshot each; report FRAME ms, DRAW row, the four new rows, worst ms, hitch lines. This is the baseline for the re-rank rule.
 
 ## Phase 1 — render/submit mechanical + KOS flags [N] (M)
 
-Per-vertex BSP path; zero pixel changes. All in src/level.c unless noted.
+Per-vertex BSP path; zero pixel change. All in src/level.c unless noted.
 
 1. `outcode()` :1126 force-inline; hoist kx/ky/near_z/far into draw_chunk locals; replace the per-vertex `FAR_Z` macro re-eval
    (:59) with a per-frame `frame_far_z` set in `render()`.
@@ -88,7 +88,7 @@ Per-vertex BSP path; zero pixel changes. All in src/level.c unless noted.
 
 Expected: FP_BSP −30-50%; FP_OTHER down (sky); DRAW transformed/submitted UNCHANGED (the regression check); FP_WAIT may appear
 as the CPU stops hiding GPU waits — success, not regression.
-Risks: `pvr_dr_target` misuse corrupts the TA stream (garbage frame) — convert the strip path first, commit per path.
+Risks: `pvr_dr_target` misuse corrupts TA stream (garbage frame) — convert strip path first, commit per path.
 
 ## Phase 2 — model/anim/FX/HUD mechanical [N] (M)
 
@@ -148,7 +148,7 @@ the lightmap look in Boot B** — any BSP that looks worse goes back to depth 2 
 
 ## Phase 5 — culling repairs [N, render-only] (M) → Boot B closes P1-P5
 
-Make computed culling respected on every map. a10 is ≤58 clusters, so the mask fix is the enabler for the 11 later BSPs
+Make computed culling respected on every map. a10 ≤58 clusters, so mask fix enables the 11 later BSPs
 (a50_hangar, a50_muster, c10_exterior a-d, c20_2/3, d20_hangar, d20_muster, d40e); the budget/near-plane/adjacency items pay on
 a10 now.
 
@@ -182,8 +182,8 @@ every bucket vs Boot A; DRAW transformed should drop only from P4's diet; visual
 
 ## Phase 6 — OpenCE fidelity A: stop paying for traces OpenCE never does [F; one D] (M) → Boot C
 
-One commit per item; re-trace each OCE citation in `<OpenCE checkout>` before coding and record the
-trace in the change description (AGENTS.md).
+One commit per item; re-trace each OCE citation in `<OpenCE checkout>` before coding, record
+trace in change description (AGENTS.md).
 
 1. **PVS gate before sight traces** [F — OCE `ai/ai.c:2314` rejects AI sight by cluster PVS before any raycast]:
    gameplay_world_t gains a `coarse_vis` callback (NULL = always visible, so host tests are unchanged); level.c implements it
@@ -194,14 +194,14 @@ trace in the change description (AGENTS.md).
    seeing through glass/foliage IS OpenCE behavior.
 3. **Line of fire = friendly capsules, not a world trace** [F — OCE `ai_test_line_of_fire`, `ai/ai.c:2209-2262`, never traces
    the world]: gameplay.c `fire_line_clear()` ~:953 → capsule tests against same-faction actors between muzzle and target; drop
-   the world trace. The 4-tick vis sample (now PVS-gated and sheet-free) keeps doors honest. Note: ai_fire.h:202-205 currently
+   the world trace. 4-tick vis sample (now PVS-gated and sheet-free) keeps doors honest. Note: ai_fire.h:202-205 currently
    world-traces every bursting tick, even before the trigger-delay check — dies with this item.
 4. **Steer without per-tick traces** [F — OCE `actor_moving.c:2116-2140` steers with 2D math only]: ai.c `steer()` :326-330
    drops the per-tick corner-cut world trace; waypoints advance on arrive radius; the path cache stays.
    **WP7 note (2026-10-19, docs/PERF_NOTES.md "AI movement (WP7)")**: the zero radius corner-cut ray is gone as planned, and the skip is tested once per new waypoint (phase 6 item 4),
    but with the real body move (`level.c ai_body_trace`), not a ray: a ray that cuts a corner the body then rubs was the user's "runs into walls". Waypoint reach is OpenCE's 0.15.
 5. **Encounter tick phasing** [F — OCE `encounters.c:2305-2321` phases encounter processing]: ai.c :701-703 `platoon_tick`
-   per-encounter phase `(tick + e) % 15` (same for follow 45 / magic sight). Same cadence per encounter; the spikes spread.
+   per-encounter phase `(tick + e) % 15` (same for follow 45 / magic sight). Same cadence per encounter; spikes spread.
 6. **Script WAIT period** [F — OCE `hs/hs_runtime.c:2518,2559`: sleep_until evaluates on a 30-tick default period]:
    `tools/assets/convert_campaign.py` (~:486-502, currently drops the arg) emits the period into the WAIT instruction's spare
    `c` field (campaign.h:129 `{op,a,b,c;value}` — verified free; confirm OCE arg order first); campaign.c :457-458 evaluates
@@ -215,7 +215,7 @@ Host tests: LOF ally-capsule-blocks / world-wall-does-not; `coarse_vis` NULL = o
 steer waypoint sequence without trace calls; phasing determinism; campaign period emitted + eval cadence + timeout unchanged;
 0.2 s dt yields 2 steps + dropped ticks.
 Expected: the TRACE row collapses (sight/fire/steer/pick each −80%+); PRED −95%; FP_AI + FP_PHYSICS down hard; worst-ms down.
-Boot C: a full a10 encounter — cover, bursts, reactions when seen; sight through glass is EXPECTED (OpenCE); report TRACE/PRED
+Boot C: full a10 encounter — cover, bursts, reactions when seen; sight through glass EXPECTED (OpenCE); report TRACE/PRED
 rows vs baseline.
 
 ## Phase 7 — actor dormancy outside the PVS [F] (M)
@@ -255,7 +255,7 @@ median 48) and the whole encounter re-picks on the same tick (ai.c:346-398) — 
 Host tests: deterministic pick order with a stubbed trace; one actor per encounter per tick; early-exit trace-count assert.
 Expected: TRACE pick ≈0 steady-state, bounded on reselect ticks; hitch lines stop naming AI.
 Boot D (with P7): approach encounters cold — enemies in sensible positions when first seen, engage normally (no statues, no
-teleport catch-up); in the firefight enemies still spread, flank, fall back (selection QUALITY is the check); clear a room,
+teleport catch-up); in firefight enemies still spread, flank, fall back (selection QUALITY is the check); clear room,
 leave, return — state sane.
 
 ## Phase 9 — pose/skin once; the TR pass reuses the OP pass [N] (M) → Boot E
@@ -283,8 +283,8 @@ Amended 2026-10-21 (CE fidelity plan Phase C): DCMD **version 3** is taken by th
 extend_dcmd: a 128 B header, `@96` texanim offset / `@100` count, only for models with an animated shader; every other blob stays v2). This
 phase's strip format becomes **version 4**, read on top of the v3 header (128 B, texanim section kept); "v3" below means that v4.
 
-Run only if FP_MODELS is still a top-3 bucket after Boot E. Models submit triangle lists today (3 verts/tri,
-level.c:2677-2686) with source-order matrix churn; the BSP already proves the strip path.
+Run only if FP_MODELS still top-3 bucket after Boot E. Models submit triangle lists today (3 verts/tri,
+level.c:2677-2686) with source-order matrix churn; BSP already proves strip path.
 
 1. `tools/assets/convert_models.py`: stripify per part (reuse the convert_bsp stripper); partition vertices into (n0,n1) runs
    (single-bone runs keep one XMTRX load; 2-bone verts cluster by node pair); per-run node-pair headers; DCMD version 2 → 3
@@ -303,31 +303,31 @@ plan — last and gated.
 
 ## Deliberately NOT doing (and why)
 
-- **Punch-through list migration** — GPU is 9-14% busy; autosort cost is GPU-side, not the bottleneck.
+- **Punch-through list migration** — GPU 9-14% busy; autosort cost GPU-side, not bottleneck.
 - **RTT reduced-res world** — tried 2026-10-16, measured slower on hardware, removed ([docs/archive/build/PROFILING.md](../archive/build/PROFILING.md)); stays dead.
 - **KOS LTO** — dr_target removes the cross-TU pvr_prim hot path; whole-OS LTO is miscompile risk for scraps.
-- **Vertex DMA** — KOS-side rework; direct SQ writes already remove the staging copy; GPU idle.
+- **Vertex DMA** — KOS-side rework; direct SQ writes already remove staging copy; GPU idle.
   (Double-buffered vertex buffers were listed here as "needs VRAM"; wrong: KOS allocates both banks anyway, `pvr_buffers.c:249-310`.
   Enabled 2026-10-19 at no VRAM cost, see PERF_NOTES.md Boot B wait row.)
-- **Moving the CPU backface cull to the PVR** — the PVR culls only after the vertex spends TA budget; the CPU cull stays.
+- **Moving the CPU backface cull to the PVR** — PVR culls only after vertex spends TA budget; CPU cull stays.
 - **15 Hz sim or halo-64-style far-actor update skip** — OpenCE 30 Hz fidelity; dormancy (Phase 7) is the OpenCE-correct version.
   (WP7, 2026-10-19: actors also move at the full 30 Hz now, `GP_MOVE_GROUPS` 4 -> 1; the 7.5 Hz hops were the "jerky running". Cost in PERF_NOTES.)
 - **shz_powf for zoom/FOV/radar** — bit-trick approximation, 5-10% error.
-- **Sprite world→view via XMTRX** (level.c:3236/3725/3841) — would make sprites inherit camera shake (possibly closer to
-  OpenCE but visible); parked pending an OpenCE render trace; not a perf need.
-- **A*/nav rework, particle pool, projectile trace budget, object XY grid, spawn-id-indexed records** — the audits rate these
-  fine as-is (revisit the last only if FP_ACTORS matters in Boot A).
+- **Sprite world→view via XMTRX** (level.c:3236/3725/3841) — would make sprites inherit camera shake (maybe closer to
+  OpenCE but visible); parked pending OpenCE render trace; not perf need.
+- **A*/nav rework, particle pool, projectile trace budget, object XY grid, spawn-id-indexed records** — audits rate these
+  fine as-is (revisit last only if FP_ACTORS matters in Boot A).
 
 ## Workflow and verification
 
 - Every phase: host tests green (`python -m unittest discover tests` plus the phase's named additions) before
-  `make CDI_OUT=out/halo-dce-dev.cdi`. Never touch `out/halo-dce.cdi`. The user boots Demul per checklist; never promote
-  without the user's word (AGENTS.md).
+  `make CDI_OUT=out/halo-dce-dev.cdi`. Never touch `out/halo-dce.cdi`. User boots Demul per checklist; never promote
+  without user's word (AGENTS.md).
 - [F]/[D] commits carry the re-verified OpenCE trace or the platform-constraint note (AGENTS.md).
 - Docs per phase: [docs/archive/build/PROFILING.md](../archive/build/PROFILING.md) (P0), [docs/archive/graphics/CULLING.md](../archive/graphics/CULLING.md) (P5), [docs/archive/reference/N64_PORT_NOTES.md](../archive/reference/N64_PORT_NOTES.md) (P4), and the running
   [PERF_NOTES.md](../PERF_NOTES.md) decision log (the user's reported numbers, what moved, what did not).
-- Small commits inside a phase so a bad boot bisects without a second boot where possible.
-- Success criterion per boot is stated in each phase ("Expected"); regression criterion for [N] phases: DRAW submitted and
+- Small commits inside phase, so bad boot bisects without second boot where possible.
+- Success criterion per boot stated in each phase ("Expected"); regression criterion for [N] phases: DRAW submitted and
   visuals identical.
 
 ## Critical files
@@ -413,7 +413,7 @@ ambient/aivox/footstep (event-driven or budgeted), object collision (XY grid bro
 ## SH4ZAM audit (verified against build/*.o disassembly)
 
 SH4ZAM already in heavy use (606 refs, 27 files); no libm trig/sqrt calls remain; `-O2 -ffast-math -ffp-contract=fast -mfsrra
--mfsca` active; XMTRX stays loaded per BSP chunk. The remaining costs are call overhead and memory behavior, not missing libm
+-mfsca` active; XMTRX stays loaded per BSP chunk. Remaining costs are call overhead and memory behavior, not missing libm
 swaps:
 
 - Tier 1 (per vertex / per BSP node): `dist()` not inlined (collision.c:97, a 44-byte function called per plane test);

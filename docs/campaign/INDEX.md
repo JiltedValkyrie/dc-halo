@@ -1,6 +1,6 @@
 # Campaign index
 
-Compiled campaign runtime, maps, cutscene census, gaps and plans. One row per item. Detail files are agent-only and live under docs/archive/campaign/ (linked in the last column).
+Compiled campaign runtime, maps, cutscene census, gaps and plans. One row per item. Detail files agent-only, in docs/archive/campaign/ (link in last column).
 
 | ID | Name | Short description | Status | Date | Detail |
 |---|---|---|---|---|---|

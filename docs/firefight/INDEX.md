@@ -1,6 +1,6 @@
 # Firefight index
 
-FIREFIGHT mode and bot bible. One row per item. Detail files are agent-only and live under docs/archive/firefight/ (linked in the last column).
+FIREFIGHT mode and bot bible. One row per item. Detail files agent-only, in docs/archive/firefight/ (link in last column).
 
 | ID | Name | Short description | Status | Date | Detail |
 |---|---|---|---|---|---|

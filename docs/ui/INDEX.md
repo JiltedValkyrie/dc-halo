@@ -1,6 +1,6 @@
 # Ui index
 
-Menus, pause, button labels, pregame theme, player guide and controls. One row per item. Detail files are agent-only and live under docs/archive/ui/ (linked in the last column).
+Menus, pause, button labels, pregame theme, player guide and controls. One row per item. Detail files agent-only, in docs/archive/ui/ (link in last column).
 
 | ID | Name | Short description | Status | Date | Detail |
 |---|---|---|---|---|---|

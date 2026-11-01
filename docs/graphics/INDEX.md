@@ -1,6 +1,6 @@
 # Graphics index
 
-Visuals: culling, detail maps, sh4der glow, props, lighting, Chief look. One row per item. Detail files are agent-only and live under docs/archive/graphics/ (linked in the last column).
+Visuals: culling, detail maps, sh4der glow, props, lighting, Chief look. One row per item. Detail files agent-only, in docs/archive/graphics/ (link in last column).
 
 | ID | Name | Short description | Status | Date | Detail |
 |---|---|---|---|---|---|

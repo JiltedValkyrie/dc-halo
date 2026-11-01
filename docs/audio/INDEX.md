@@ -1,6 +1,6 @@
 # Audio index
 
-Audio conversion, census, generated audio reports, music notes. One row per item. Detail files are agent-only and live under docs/archive/audio/ (linked in the last column).
+Audio conversion, census, generated audio reports, music notes. One row per item. Detail files agent-only, in docs/archive/audio/ (link in last column).
 
 | ID | Name | Short description | Status | Date | Detail |
 |---|---|---|---|---|---|
