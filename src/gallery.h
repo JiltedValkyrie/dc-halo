@@ -607,7 +607,7 @@ static inline void gallery_video_profile(video_t *out, const video_t *player) {
     v.object_lighting = VIDEO_LIGHTING_COUNT - 1;                             /* OBJECTS: ROOM + ALL LAMPS */
     v.object_shadows = VIDEO_SHADOW_FOGGY_HILL_HIGH;                        /* OBJECTS: FOGGY HILL (HIGH), the viewer's fixed shadow (GALLERY_SHADOW_DEFAULT) */
     v.armour_detail = 1;                                                      /* OBJECTS: ON */
-    v.debug_ship_cards = v.debug_all_cards = v.debug_upfails = 0;           /* DEBUG (dev images): never in the ONI DATABASE */
+    v.debug_ship_cards = v.debug_all_cards = v.debug_upfails = v.debug_serial = 0;           /* DEBUG (dev images): never in the ONI DATABASE */
     v.debug_bits = 0u;
     v.debug_ladder = 0;
     v.age = player ? player->age : VIDEO_AGE_DEFAULT;                         /* OBJECTS: AGE (CHEST MOTION): the player's saved value; level_gallery scales the amplitude to 10 % (jig_set_viewer_scale) */
