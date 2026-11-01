@@ -1442,10 +1442,17 @@ int ai_command_list_status(const ai_state_t *s, const ai_data_t *d, const campai
 }
 
 /* ai_scripting_assess_status (ai_script.c:4578) of one actor, from the port's actor model (the reading of each OpenCE test is in docs/archive/campaign/CAMPAIGN_RUNTIME.md "ai_status"):
- * 0 inactive, 1 mode below combat, 2 combat mode without combat status, 3 no target above an orphan, 4 a target that is not visible, 5 a visible enemy, 6 and it shoots. */
+ * 0 inactive, 1 mode below combat, 2 combat mode without combat status, 3 no target above an orphan, 4 a target that is not visible, 5 a visible enemy, 6 and it shoots.
+ * Stand down: no enemy seen for ENCOUNTER_ENEMY_MEMORY_TICKS 450 + post_combat_delay_timer 120 ticks (encounters.c:337, :1030-1067, :3119) -> encounter_stand_down :2027 -> alert action
+ * (actions.c:2595-2602, :2035-2038) -> mode below combat, status 1, before any target test (ai_script.c:4586). DIFFERENCE: per unit, not per encounter (a member that sees keeps its
+ * whole encounter active there); the maximum over a reference comes to the same once all are unseen. Dormant: its encounter out of the players' PVS is deactivated (encounters.c:4101-4135,
+ * :2707-2722), meta.active FALSE, status 0. DIFFERENCE: the port's dormancy is per unit (its body's cluster), so it can read 0 a little earlier: never a soft lock. */
+#define GP_STAND_DOWN_TICKS 570u
 static int actor_status(const gameplay_actor_t *a) {
     if (a->state == GP_DEAD) return 0;                 /* meta.active is FALSE for a dead actor: the iterator skips it, status 0 */
+    if (a->dormant) return 0;
     if (actor_engaged(a)) return a->fire.state != AIF_NONE ? 6 : 5;   /* actor_perception: a visible enemy; shoot_at_target while the fire state runs (a burst, a pause, a hold) */
+    if (a->seen_ever && a->unseen >= GP_STAND_DOWN_TICKS) return 1;
     if (a->target != GP_TARGET_NONE) return 4;         /* it keeps a target it does not see now (acknowledged enemy): below _actor_target_visible_enemy */
     if (a->seen_ever) return 3;                        /* combat mode, combat_status set, the target gone: below _actor_target_definite_orphan */
     return 1;                                          /* never met an enemy: idle or alert, mode < _actor_mode_combat */
