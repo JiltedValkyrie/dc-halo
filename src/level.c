@@ -2106,14 +2106,16 @@ static void ram_step_row(ram_step_t step) { ram_step_row_note(step, NULL); }
 /* HEAPLEAK <where>: the malloc'd bytes in use (mallinfo.uordblks) against the first reading of the session (the title, before any level), and the largest hole now. Her steps of
  * 2026-10-30 (a30b, a30a, a30 scene, then a10) left the heap unable to give a10b its 3.67 MB again, and the reload failed the same way: what a level allocates and does not give back at
  * its exit shows here as a growing "+N KB", and the hole as a shrinking "largest". One row at every level start and exit (level_campaign), cheap (mallinfo + the probe). */
-static long heap_used_baseline = -1;
+static long heap_used_baseline = -1, heap_used_loaded = -1;
 static void heap_leak_row(const char *where) {
     const struct mallinfo mi = mallinfo();
     const long used = (long)mi.uordblks;
     if (heap_used_baseline < 0) heap_used_baseline = used;
+    if (!strcmp(where, "level loaded")) heap_used_loaded = used;   /* F128: second baseline, after the map's resident tables: a level exit is judged against it */
     char frag[112];
     heap_frag_text(frag, sizeof(frag));
-    printf("HEAPLEAK %s: in use %ld KB (%+ld KB since the first reading), %s\n", where, used / 1024, (used - heap_used_baseline) / 1024, frag);
+    printf("HEAPLEAK %s: in use %ld KB (%+ld KB since the first reading, %+ld KB since level loaded), %s\n", where, used / 1024, (used - heap_used_baseline) / 1024,
+           heap_used_loaded < 0 ? 0L : (used - heap_used_loaded) / 1024, frag);
 }
 /* HEAPWALK (G1, a load that found no contiguous block): KOS malloc (dlmalloc 2.7, kernel/libc/koslib/malloc.c) keeps one contiguous arena from
  * KOS mm_sbrk's first block (end, 4-aligned) to mm_sbrk(0); a chunk is {prev_size, size | PREV_INUSE}, its own in-use bit sits in the NEXT chunk's
@@ -33386,6 +33388,9 @@ static void level_set_map_folder(unsigned map, const char *folder) {
     placed_bodies_free();
     controls_load(NULL);
     vehicle_defs_free();
+    door_collision_free();   /* F128: the old map's doorcoll.pak + bipmove cache stood pinned in the heap until the next map's load replaced it */
+    camera_points_free();
+    devices_clear_area(&devices);   /* its boxes point into door_coll_models: none left dangling for the next path's traces */
     ai_free(&ai_data);
     hud_game_release();
     hud_sound_set_tags(hud_sound_default_tags);   /* the old map's shield / heart sound tags would be silent in the next map */
@@ -33785,6 +33790,8 @@ begin_map:
         ai_load(&ai_data,map_file("campaign/ai.bin"));   /* missing: the actors only do what gameplay.c does */
         if(campaign_begin_state(difficulty)<0) { campaign_fail("Campaign start state failed (actor tables)");goto done; }
         campaign_valid=1;
+        heap_leak_row("level loaded");   /* F128: after the per-map loads above */
+        heap_census_row("level loaded");
         if(loaded) opening_headless=0;   /* a saved game replaces the beginning: no opening to pump */
         if(loaded && save_apply(loaded)<0) {
             /* written by another build of this map's package (its package_id: the header's hash of the .dccp, which every rebuild changes, e.g. the per-difficulty
