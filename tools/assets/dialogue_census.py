@@ -26,7 +26,7 @@ import convert_audio as ca  # noqa: E402
 
 MAPS = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
 DISC = {"a10": 1, "a30": 1, "a50": 1, "b30": 1, "b40": 1, "c10": 2, "c20": 2, "c40": 2, "d20": 2, "d40": 2}
-DIALOGUE_STREAM_MAPS = ("a10", "a30", "a50", "b30", "b40")   # src/map.c map_has_dialogue: the maps with audio/dialogue_index.bin and the dialog, music and cutscene streams
+DIALOGUE_STREAM_MAPS = MAPS   # src/map.c map_has_dialogue: the maps with audio/dialogue_index.bin and the dialog, music and cutscene streams
 SCRIPTED_CLASSES = {44: "scripted dialog player", 46: "scripted dialog other", 47: "scripted dialog force unspatialized"}
 PAKS = ("dialog", "cutscene", "music", "aivox", "sfx")
 # tools/audio/convert_audio.py DEFAULT_ENCODING (dialog 22050 Hz, cutscene 44100 Hz mono, music 22050 Hz, sfx and aivox 11025 Hz) and LEGACY_ENCODING (what a30 was built with until 2026-10-22:

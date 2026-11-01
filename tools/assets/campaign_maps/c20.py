@@ -35,7 +35,7 @@ strict_starts = False
 SCOPE = "Dreamcast gameplay adaptation of c20 through the generic compiler (disc 2 bring-up); unsupported operations are skipped and logged, not complete HSC emulation"
 LIMITATIONS = [
     "Unsupported operations are skipped and listed under `skipped`; a skipped predicate takes the proceed value of its call site (spec D1)",
-    "Disc 2 bring-up: vehicles (Banshee, Ghost, c_dropship, gun turret) and the scripted spawners' ai_spawn_actor are not supported yet; in-level cutscenes compile as far as the port has their ops",
+    "In-level cutscenes compile as far as the port has their ops; what is left is listed under `skipped`",
 ]
 
 
