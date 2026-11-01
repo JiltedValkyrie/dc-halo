@@ -3,8 +3,7 @@
 All ten Halo campaign maps load from the level select. a10 (The Pillar of Autumn) is the full campaign; a30 (Halo) has been a
 compiled campaign since vehicles spec phase P-A4 (its scenario scripts, AI, encounters and checkpoints run; no vehicles, dropships,
 dialogue, music or cutscenes yet: [plans/vehicles/SPEC.md](../feature/VEHICLES_SPEC.md), [docs/archive/campaign/CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md)); a50 (The Truth and
-Reconciliation) is a **bring-up** compiled campaign since work item J1 (2026-10-19: its package compiles and its encounters, scripts and checkpoints exist; it is not
-complete, see [docs/archive/campaign/CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md) "a50 as a compiled campaign"), and so is b30 (The Silent Cartographer) since work item K1 (2026-10-20, "b30 as a compiled campaign"), and so is b40 (Assault on the Control Room) since work item L1 (2026-10-20, "b40 as a compiled campaign"); the other five (c10, c20, c40, d20, d40) are compiled campaigns too: `src/map.h` says all ten are, since the disc 2 bring-up (2026-10-22, ROADMAP M17+); host tested, not booted. An Alpha map (the alpha flag in `src/map.h`) loads and is walkable, with no AI, scripts, vehicles or cutscenes; the Alpha rules below still apply to any map that carries the flag.
+Reconciliation) is a compiled campaign since work item J1 (2026-10-19; cutscene + sequence audit 2026-11-01 docs/archive/campaign/CINEMATIC_AUDIT_a50.md, see [docs/archive/campaign/CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md) "a50 as a compiled campaign"), and so is b30 (The Silent Cartographer) since work item K1 (2026-10-20, "b30 as a compiled campaign"), and so is b40 (Assault on the Control Room) since work item L1 (2026-10-20, "b40 as a compiled campaign"); the other five (c10, c20, c40, d20, d40) are compiled campaigns too: `src/map.h` says all ten are, since the disc 2 bring-up (2026-10-22, ROADMAP M17+); host tested, not booted. An Alpha map (the alpha flag in `src/map.h`) loads and is walkable, with no AI, scripts, vehicles or cutscenes; the Alpha rules below still apply to any map that carries the flag.
 
 **Mission chain.** Winning a compiled map (`alpha == 0`) begins the next map in this order at the same difficulty and writes a "won" save (a10 -> a30 -> a50 -> b30 -> b40;
 OpenCE `main.c` `main_won_map_private`: level+1, `ui_set_next_level`). The last compiled map (b40 until c10 is compiled) shows the THANK YOU screen instead, because
@@ -15,9 +14,9 @@ the next compiled map, or the last compiled map again; it never drops the player
 | --- | --- | --- | --- |
 | a10 | The Pillar of Autumn | 1 | 9 (7 played: a10_space and x10hangar are cutscene sets) |
 | a30 | Halo (compiled campaign since P-A4, `map.bin` alpha 0, level select offers each BSP with a start point) | 1 | 2 |
-| a50 | The Truth and Reconciliation (compiled campaign bring-up since J1, `map.bin` alpha 0, level select offers each BSP with a start point; NOT complete) | 1 | 4 |
-| b30 | The Silent Cartographer (compiled campaign bring-up since K1, `map.bin` alpha 0, level select offers each BSP with a start point; NOT complete) | 1 | 2 |
-| b40 | Assault on the Control Room (compiled campaign bring-up since L1, `map.bin` alpha 0, level select offers each BSP with a start point; NOT complete) | 1 | 13 |
+| a50 | The Truth and Reconciliation (compiled campaign since J1; all scripts, AI, vehicles, dialogue, music, cutscenes compiled; `map.bin` alpha 0; level select offers each BSP with a start point; boot checks open in FEATURE_GAPS) | 1 | 4 |
+| b30 | The Silent Cartographer (compiled campaign since K1; all scripts, AI, vehicles, dialogue, music, cutscenes compiled; `map.bin` alpha 0; level select offers each BSP with a start point; boot checks open in FEATURE_GAPS) | 1 | 2 |
+| b40 | Assault on the Control Room (compiled campaign since L1; all scripts, AI, vehicles, dialogue, music, cutscenes compiled; `map.bin` alpha 0; level select offers each BSP with a start point; boot checks open in FEATURE_GAPS) | 1 | 13 |
 | c10 | 343 Guilty Spark | 2 | 6 |
 | c20 | The Library | 2 | 4 |
 | c40 | Two Betrayals | 2 | 13 |

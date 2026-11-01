@@ -10,8 +10,8 @@ Read only, no boot. Lore: [Halopedia Keyes](https://www.halopedia.org/Keyes_(lev
 | cutscene_captain | Proto-Gravemind with Keyes face, "no human life signs", implants, "I have the code" | 60 rows, 12 cams, 4 voice staged | OK |
 | cinematic_outro (Banshee escape) | Chief takes Banshee, Shade fire, fade | 14 rows, 2 cams; 4 MISSING = banshee seat VM ops (campaign VM side: ending_banshee1 load) | OK (boot: player in Banshee) |
 
-Triggered: Keyes COM in pain + Cortana nav (enc4_x_dialogue threads) SILENT. Spirit deliveries (enc5_7_dropship_delivery, 2 squads) simulated per F34 (audit limitation text "c_dropship not simulated" STALE). Escort Banshees (banshee_safety_net gate F8 DONE), Shade turret, spawners ai_spawn_actor 19 compiled. Wraith/Ghost aboard static (lore: not drivable) OK.
+Triggered: Keyes COM in pain + Cortana nav (enc4_x_dialogue threads) STAGED (corrected 11-01). Spirit deliveries (enc5_7_dropship_delivery, 2 squads) simulated per F34 (audit limitation text "c_dropship not simulated" STALE). Escort Banshees (banshee_safety_net gate F8 DONE), Shade turret, spawners ai_spawn_actor 19 compiled. Wraith/Ghost aboard static (lore: not drivable) OK.
 
 ## MISSING ranked
-1. 36 in-level lines silent (Keyes "pull out", Cortana). Disc 2 voice gap.
+1. (corrected) 36 lines staged; boot HEAR check.
 2. Lift cutscene screen filters (b1).

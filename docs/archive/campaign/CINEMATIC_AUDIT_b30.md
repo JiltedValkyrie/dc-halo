@@ -17,7 +17,7 @@ Port: docs/cutscenes/b30_{ledge,map,extraction_exit}.md, assets_build/b30/campai
 
 | # | Beat | Port | Verdict | Who |
 | --- | --- | --- | --- | --- |
-| 1 | Banshees over island (scenario beach_banshee, ai_go_to_vehicle x2) and Ghost pilots (beach_ghost) | audit K2: "Banshees and Ghosts never created by a script"; encounters in spawns but no vehicle AI on b30 | MISSING, data-true (scenario has them). Lore med (Halopedia: no SCRIPTED Banshee encounter = cut flyby; AI Banshee patrol is encounter). Senior cost: Banshee AI exists? (F13 player only) | Senior + Lead |
+| 1 | Banshees / Ghosts on island (scenario encounters beach_banshee, beach_ghost) | CORRECTED 11-01: both encounters have 6 squads with normal diff count 0 and insane diff count 0, no script ai_place / ai_vehicle_encounter names them (scripts.json grep 0 hits), vehicle placements "not placed"; Halopedia walkthrough + halostory transcript list no Ghost or Banshee. OpenCE spawns NONE: scenario leftovers (cut Banshee flyby, Halopedia trivia) | NOT MISSING. Retract ask #5. Lore + data agree | - |
 | 2 | Warthog delivery "Somebody order a Warthog?" (jeep_delivery) | baked Pelican chain + conv | OK (boot) | Parity |
 | 3 | Locker Elite slams door, Keyes radio "by any means" | mission_shafta_lock compiled, locker_elite command list, conv | OK | - |
 | 4 | Bravo 022 mayday + crash wreck + dead marines + smolder | mission_crash: ai_place downed, downed_smolder x23 objects, conv | OK | - |
@@ -29,4 +29,4 @@ Port: docs/cutscenes/b30_{ledge,map,extraction_exit}.md, assets_build/b30/campai
 | 10 | hud help text (12 rows), objectives nav flags | compiled | OK | - |
 
 ## Ranked MISSING
-1. #9 b30 voices lost (parked). 2. #1 Banshee + Ghost AI absent. 3. #8 chatter silent.
+1. #9 b30 voices lost (parked). 2. #8 chatter silent. (#1 Banshee/Ghost retracted: OpenCE never spawns them.)
