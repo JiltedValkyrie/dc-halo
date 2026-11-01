@@ -90,6 +90,9 @@ static void needed_threads(void) {
     }
     if (front != CAMPAIGN_NONE) needed[front] = 1;
     else if (dispatcher != CAMPAIGN_NONE) needed[dispatcher] = 1;
+    for (uint32_t t = 0; t < c.track_count; t++)   /* the thread that ends the game (game_won) is part of the route once the story is done */
+        for (uint32_t pc = c.tracks[t].start; front == CAMPAIGN_NONE && dispatcher == CAMPAIGN_NONE && pc < c.tracks[t].start + c.tracks[t].count; pc++)
+            if (c.instructions[pc].op == CAMP_OP_EVENT && c.instructions[pc].a == CAMP_WIN) { needed[t] = 1; break; }
     for (int changed = 1, pass = 0; changed && pass < 12; pass++) {
         changed = 0;
         for (uint32_t t = 0; t < c.track_count; t++) {
@@ -146,15 +149,31 @@ static void device_value(float *slot, const campaign_instruction_t *wait) {
     for (unsigned k = 0; k < 3; k++) { *slot = TRY[k]; if (evaluate(&c, wait->a, wait->b)) return; }
 }
 
-/* route: a door that operates automatically, has no group and no script event of its own opens when the player walks up to it (machine flag bit 0 clear, campaign.h campaign_door_t) */
+/* route: a door that operates automatically (machine flag bit 0 clear, campaign.h campaign_door_t) and has power opens when the player is at it (OpenCE devices/device_machines.c:221-286 machine_update: every 4 ticks, any biped in the activation radius; a scenario group does not stop it; a script is a second opener). Modelled as the player reaching the door: logic only, the walk does not prove the geometry gets the player there */
 static int auto_door(uint32_t object) {
     for (uint32_t d = 0; d < c.door_count; d++) {
         if (c.doors[d].object_name != object) continue;
-        if ((c.doors[d].machine_flags & 1u) || c.doors[d].position_group != CAMPAIGN_NONE) return 0;
-        for (uint32_t pc = 0; pc < c.instruction_count; pc++) if (c.instructions[pc].op == CAMP_OP_EVENT && c.instructions[pc].a == CAMP_DOOR && c.instructions[pc].b == object) return 0;
+        if ((c.doors[d].machine_flags & 1u)  || c.state.door_power[object] <= 0.0f) return 0;   /* not automatic (bit 0 set: script or control only), or without power */
         return 1;
     }
     return 0;
+}
+
+/* route: a control placement (campaign_door_t type 3) that drives the group and exists now (scripted object_create, or never destroyed): the player presses it and the group goes to the value it is asked for */
+static int control_drives(uint32_t group) {
+    for (uint32_t d = 0; d < c.door_count; d++)
+        if (c.doors[d].type == 3 && (c.doors[d].position_group == group || c.doors[d].power_group == group) && campaign_object_alive(&c, c.doors[d].object_name, 1)) return 1;
+    return 0;
+}
+
+/* a control press: the group goes to the first of 1, 0, 0.5 that makes the wait true, and its machines follow */
+static void press_group(uint32_t group, const campaign_instruction_t *wait) {
+    static const float TRY[3] = { 1.0f, 0.0f, 0.5f };
+    for (unsigned k = 0; k < 3; k++) {
+        c.group_value[group] = TRY[k];
+        for (uint32_t d = 0; d < c.door_count; d++) if (c.doors[d].position_group == group && c.doors[d].object_name < CAMPAIGN_MAX_OBJECTS) c.state.door_position[c.doors[d].object_name] = TRY[k];
+        if (evaluate(&c, wait->a, wait->b)) return;
+    }
 }
 
 static void satisfy(const campaign_predicate_t *p, const campaign_instruction_t *wait, float player[3]) {
@@ -165,9 +184,17 @@ static void satisfy(const campaign_predicate_t *p, const campaign_instruction_t 
             if (campaign_spawn_matches(c.spawns + i, p->arg) && campaign_spawn_alive(&c, i)) campaign_set_dead(&c, i);
         break;
     case CAMP_P_CAN_SEE: if (route) look_at(p); break;
-    case CAMP_P_GROUP: if (route) break; device_value(c.group_value + p->arg, wait); break;
+    case CAMP_P_GROUP:
+        if (route && !control_drives(p->arg)) break;   /* a group moves by a control the player presses (it must exist) or by its script event */
+        if (route) press_group(p->arg, wait);
+        else device_value(c.group_value + p->arg, wait);
+        break;
     case CAMP_P_DEVICE:
-        if (route && !auto_door(p->arg)) break;   /* a door a control or a script moves opens by their event only (route) */
+        if (route && !auto_door(p->arg)) {   /* not automatic: its group goes when the player presses an existing control that drives it, else only a script event moves it */
+            for (uint32_t d = 0; d < c.door_count; d++)
+                if (c.doors[d].object_name == p->arg && c.doors[d].position_group != CAMPAIGN_NONE && control_drives(c.doors[d].position_group)) press_group(c.doors[d].position_group, wait);
+            break;
+        }
         device_value(c.state.door_position + p->arg, wait);
         break;
     case CAMP_P_DEVICE_POWER: if (route) break; device_value(c.state.door_power + p->arg, wait); break;
