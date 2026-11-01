@@ -1295,7 +1295,8 @@ static int walk_mode = 1, show_stats = 0;   /* walk is the normal game; fly is a
  * render the baked colours unchanged. */
 static inline int flash_active(void) { return campaign_mode && walk_mode && !cinema_mode && !space_exterior; }
 static int loading_textures;
-void level_set_debug_info(int level) { show_stats=level<0?0:level>=DEBUG_INFO_TIERS?DEBUG_INFO_TIERS-1:level; }   /* 0 off, 1 simple, 2 verbose, 3 assets, 4 Foggy Hill, 5 KOS */
+static void decal_dist_row(const float pos[3], const float normal[3], int blood);   /* VERBOSE: how far a new decal sits from the nearest surface (F-DECAL-SURFACE) */
+void level_set_debug_info(int level) { show_stats=level<0?0:level>=DEBUG_INFO_TIERS?DEBUG_INFO_TIERS-1:level; fx_decal_hook=show_stats>=2 ? decal_dist_row : NULL; }   /* 0 off, 1 simple, 2 verbose, 3 assets, 4 Foggy Hill, 5 KOS */
 #define STATS_ASSETS 3
 #define STATS_FOGGY DEBUG_INFO_FOGGY
 static asset_stats_t asset_stats;   /* ASSETS tier: the models drawn this frame, cleared by frame_counters_reset, filled only while show_stats == STATS_ASSETS */
@@ -29722,6 +29723,26 @@ static int fx_scorch_probe(const float pos[3], const float into[3], float ahead,
         *hit = 1;
     }
     return lands;
+}
+/* DECALDIST rows (VERBOSE overlay only, the first 30 decals of a run): the decal's point against the world surface along its own normal, one coll_trace_vision from
+ * 0.25 wu in front of the point to 0.25 behind it. hover = how far the point stands off the surface (0: on it; positive: in front of it, in the air; negative: inside);
+ * "none" when no surface is within 0.25 wu either way (a decal hanging in the air). The bullet holes' number, before any change to the bullet path. */
+static void decal_dist_row(const float pos[3], const float normal[3], int blood) {
+    static unsigned rows;
+    if (rows >= 30) return;
+    rows++;
+    const shz_vec3_t p = shz_vec3_init(pos[0], pos[1], pos[2]), n = shz_vec3_normalize_or(shz_vec3_init(normal[0], normal[1], normal[2]), shz_vec3_init(0.0f, 0.0f, 1.0f));
+    const shz_vec3_t va = shz_vec3_add(p, shz_vec3_scale(n, 0.25f)), vb = shz_vec3_sub(p, shz_vec3_scale(n, 0.25f));
+    const float a[3] = { va.x, va.y, va.z }, b[3] = { vb.x, vb.y, vb.z };
+    coll_trace_t t;
+    if (coll_trace_vision(a, b, &t) && t.fraction < 1.0f)
+        printf("DECALDIST %u: hover %.3f wu (%s at %.2f %.2f %.2f normal %.2f %.2f %.2f)
+", rows, (double)(t.fraction * 0.5f - 0.25f), blood ? "blood" : "scorch",
+               (double)pos[0], (double)pos[1], (double)pos[2], (double)n.x, (double)n.y, (double)n.z);
+    else
+        printf("DECALDIST %u: none within 0.25 wu (%s at %.2f %.2f %.2f normal %.2f %.2f %.2f)
+", rows, blood ? "blood" : "scorch",
+               (double)pos[0], (double)pos[1], (double)pos[2], (double)n.x, (double)n.y, (double)n.z);
 }
 static int fx_scorch_on_structure(const float pos[3], const float into[3]) {
     return fx_scorch_probe(pos, into, SCORCH_PROBE_AHEAD_WU, NULL, NULL, NULL);

@@ -160,7 +160,10 @@ void fx_enemy_flash(fx_t *fx, const float pos[3], int plasma) {
     tint(core, 1.0f, 1.0f, 1.0f);
 }
 
+void (*fx_decal_hook)(const float pos[3], const float normal[3], int blood);
+
 void fx_decal(fx_t *fx, const float pos[3], const float normal[3], float radius) {
+    if (fx_decal_hook) fx_decal_hook(pos, normal, 0);
     unsigned cap = fx->decal_cap ? fx->decal_cap : 1;
     if (cap > FX_DECAL_MAX)
         cap = FX_DECAL_MAX;
