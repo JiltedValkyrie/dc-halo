@@ -94,7 +94,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("matfx_effect(e.tag,pos,up);", level)
         self.assertIn("for (int k; (k = vehicle_pop_rider_kill(&vehicles)) >= 0;) vehicle_riders_die(k);", level)
         self.assertIn('vehfx_load(map_file("sfx/vehfx.bin"))', level)
-        self.assertEqual(level.count("vehfx_free();"), 3)   # before a load, and at both ends of a level
+        self.assertEqual(level.count("vehfx_free();"), 4)   # before a load, at both ends of a level, and the kept BSP switch's teardown (F142 level_bsp_switch)
         gp = (ROOT / "src/gameplay.c").read_text(encoding="utf8")
         self.assertIn("if (depleted) vehicle_death_blast(g, vehicle, &vi, world);", gp)
         self.assertIn("(b.flags & 9u) | GP_AD_JPT_ONLY", gp)   # the jpt's own owner / friends bits decide, not the port's friendly fire gate

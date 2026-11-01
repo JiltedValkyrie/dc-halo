@@ -1,6 +1,6 @@
 # Bug index
 
-Tester reports and open bug analyses. One row per item. Detail files are agent-only and live under docs/archive/bug/ (linked in the last column).
+Tester reports and open bug analyses. One row per item. Detail files agent-only, in docs/archive/bug/ (link in last column).
 
 | ID | Name | Short description | Status | Date | Detail |
 |---|---|---|---|---|---|

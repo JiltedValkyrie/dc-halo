@@ -537,7 +537,7 @@ def rain_texture(mp) -> "Image.Image":
     return Image.fromarray((np.clip(code, 0, 1) * 255 + 0.5).astype(np.uint8), "RGB").convert("RGBA")
 
 
-# cortana2 (docs/archive/graphics/SH4DER_CORTANA.md, her approval 2026-10-26): one alpha-blended pass instead of one additive pass. She always has
+# cortana2 (docs/plans/SH4DER_CORTANA.md, her approval 2026-10-26): one alpha-blended pass instead of one additive pass. She always has
 # this look from now on (her ruling). The package and src/level.c's CORTANA2 code ship in the same image: apply_preferred_models
 # refuses either one without the other (require_cortana2_engine, the HARD RULE).
 CORTANA2 = True
@@ -745,7 +745,7 @@ def package(tiers: dict, h1: dict, tex, rain, out: Path = OUTPUT, glint=None, ha
 
 
 # --------------------------------------------------------------------------------------------------------------- hair overlay
-# Halo 2 moves her hair only by skeleton keyframes (docs/archive/graphics/SH4DER_CORTANA.md "Hair"; no physics, no cloth): 12 hair bones animated in
+# Halo 2 moves her hair only by skeleton keyframes (docs/plans/SH4DER_CORTANA.md "Hair"; no physics, no cloth): 12 hair bones animated in
 # every one of her clips. The package folds those 12 bones onto the 4 Halo 1 hair nodes (BONE_MAP), and her Halo 1 clips hold those nodes
 # still against the head. So her Halo 2 idle's own hair motion is baked as a short loop per Halo 1 hair node, which the runtime (src/level.c
 # cortana_hair_apply) multiplies onto whatever clip plays. Departure: Halo 1 has no Halo 2 Cortana; the user asked for her Halo 2 hair

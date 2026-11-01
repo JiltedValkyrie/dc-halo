@@ -13,6 +13,7 @@
 #include "map.h"
 #include "spatial.h"
 #include "streamread.h"
+#include "io_prof.h"   /* the IO tab: the clip open is timed (the stage reads are in streamread.h) */
 
 #define CHANNEL_BYTES (16 * 1024)
 #define OUT_BYTES (CHANNEL_BYTES / 2)   /* the largest request KOS makes of the callback: half the ring */
@@ -53,6 +54,7 @@ typedef struct {
     const entry_t *entry;
     uint32_t position;
     uint64_t start, end;
+    int polled;                 /* this frame's snd_stream_poll answer (dialogue_poll) */
     int active, failed, volume, track_gain;
     uint8_t kind;               /* CH_VOICE: a plain sound the scripts or the voice queue started; CH_LOOP: a looping sound (or its tail); CH_FREE when idle */
     int prio;                   /* the sound class priority of what plays (sound_preempts_sound) */
@@ -88,6 +90,7 @@ _Static_assert(sizeof(loop_t) == 24, "DCDL loop layout");
  * :2139-2165, priorities from sound_classes.c) or is not played. Before 2026-10-22: a voice stream and two loop slots (x10 cut 3 lines and evicted 3
  * loops, x20 cut 5 lines, docs/archive/audio/AUDIO.md "Cutscene audio"). */
 #define STREAMS 4
+#define KEYON_GRACE_MS 250u   /* F93: a -1 poll this soon after the start is the stale AICA position, not a dead stream */
 static channel_t channels[STREAMS];
 static adiag_t diag;          /* real hardware diagnostics, shown on the VERBOSE rows (dialogue_diag_line) */
 static unsigned underrun_lines;
@@ -357,7 +360,9 @@ static int start_channel(unsigned channel, uint32_t tag, int volume, int track_g
     const uint64_t started_at = timer_ms_gettime64();   /* the whole start is a stall of the frame it happens in: fopen walks the iso9660 directories (sectors the cache may have lost), the prefill reads both ring halves */
     char path[192];
     snprintf(path, sizeof(path), "%s/%s.bin", directory, pak_names[entry->pak & PAK_MASK]);
+    const uint64_t io_t = IO_T0();
     FILE *file = fopen(path, "rb");
+    io_open_done(IOS_DIALOGUE, io_t);
     if (!file) return last_error = DIALOGUE_MISSING;
 #if DIALOGUE_READAHEAD
     setvbuf(file, NULL, _IONBF, 0);   /* before any read: each stage read goes to iso_read with the aligned stage, not through a 512 byte stdio buffer (discio.h) */
@@ -654,6 +659,7 @@ float dialogue_mouth_aperture(void) {
 /* sound_looping_start (game_sound.c scripted_looping_sound_start :758-794): starting the looping sound that already plays restarts it in its channel;
  * a new one takes a free channel, else the lowest priority sound it outranks, else it is not played (music class priority 2: a dialogue line outranks it). */
 int dialogue_music_start(uint32_t tag, int volume) {
+    printf("MUSIC start tag %lu vol %d%s (caller %p)\n", (unsigned long)tag, volume, initialized ? "" : ": dialogue not up", __builtin_return_address(0));   /* her a30 report: almost no music */
     if (!initialized) return last_error = DIALOGUE_MISSING;
     const loop_t *selected = NULL;
     for (uint32_t i = 0; i < loop_count; ++i)
@@ -726,6 +732,7 @@ uint32_t dialogue_music_take_finished(void) {
 /* sound_looping_stop of channel k: its tail (the stop track) plays in the channel, then it is free */
 static void music_stop_slot_now(unsigned k) {
     const loop_t *old = music_loop[k];
+    if (old) printf("MUSIC stop slot %u tag %lu\n", k, (unsigned long)old->tag);
     uint32_t stop = old ? current_stop_sound(k, old) : NO_TAG;
     music_loop[k] = NULL;
     music_tag[k] = NO_TAG;
@@ -801,6 +808,7 @@ static int poll_stream(channel_t *c) {
 /* The VERBOSE rows of the streams, row 0 and 1 (level.c verbose_build). */
 size_t dialogue_diag_line(int row, char *out, size_t size) { return adiag_format(&diag, initialized ? live_streams() : 0, row, out, size); }
 
+static unsigned keyon_retry_lines;   /* F93 rows, capped */
 static uint64_t fade_clock;   /* the poll before this one (the music fades move by the time between polls) */
 void dialogue_poll(void) {
     if (!initialized) return;
@@ -848,7 +856,14 @@ void dialogue_poll(void) {
                     music_tag[k] = NO_TAG;
                 }
             }
-        } else if (poll_stream(c) < 0 || c->failed) {
+        } else if (!c->failed && (c->polled = poll_stream(c)) < 0 && now - c->start < KEYON_GRACE_MS) {
+            /* F93: the AICA's position register still holds the channel's last stream until the ARM keys the new one on (snd_stream_queue_go is a command, not a
+             * write): KOS snd_stream_poll reads it as past the ring and answers -1 in the first poll. Not a stop OpenCE makes (game_sound.c: an impulse ends only by
+             * sound_impulse_stop, a restart of the tag or channel priority): poll again next frame. */
+            if (keyon_retry_lines++ < 24)
+                printf("Dialogue: %s stream tag %lu poll -1 at %lu ms after key-on: retried\n", c->kind == CH_LOOP ? "music" : "voice",
+                       (unsigned long)(c->entry ? c->entry->tag : 0), (unsigned long)(now - c->start));
+        } else if (c->failed || c->polled < 0) {
             /* Diagnosis only (x10 cutscene music dropout): why a stream died, and how far into its clip. */
             printf("Dialogue: %s stream stopped early (failed %d) tag %lu at %lu of %lu ms\n", c->kind == CH_LOOP ? "music" : "voice", c->failed,
                    (unsigned long)(c->entry ? c->entry->tag : 0), (unsigned long)(now - c->start), (unsigned long)(c->end - c->start));

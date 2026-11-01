@@ -14,7 +14,7 @@ typedef char check_spawn_size[sizeof(campaign_spawn_t) == 60 ? 1 : -1];   /* ver
 typedef char check_door_size[sizeof(campaign_door_t) == 128 ? 1 : -1];   /* version 4 */
 typedef char check_group_size[sizeof(campaign_group_t) == 40 ? 1 : -1];
 typedef char check_track_size[sizeof(campaign_track_t) == 44 ? 1 : -1];
-typedef char check_snapshot_size[sizeof(campaign_snapshot_t) == 22968 ? 1 : -1];   /* 1280 spawns (the per-difficulty squads): 22968; + the HUD timer: 22248; 1216 spawns (disc 2): 22232; 768 spawns: 17192 (the save of a disc 1 map still writes 768 rows, savegame.c); version 6: 192 tracks (16804 with 160), version 5: 160 tracks, 64 conversations, dormant bits, 768 spawns (CAMPAIGN_MAX_SPAWNS was 512: 13924; host and SH4 agree: 4 byte members only) */
+typedef char check_snapshot_size[sizeof(campaign_snapshot_t) == 22972 ? 1 : -1];   /* + the activating object (F103a, 4 B with alignment): 22972; 1280 spawns (the per-difficulty squads): 22968; + the HUD timer: 22248; 1216 spawns (disc 2): 22232; 768 spawns: 17192 (the save of a disc 1 map still writes 768 rows, savegame.c); version 6: 192 tracks (16804 with 160), version 5: 160 tracks, 64 conversations, dormant bits, 768 spawns (CAMPAIGN_MAX_SPAWNS was 512: 13924; host and SH4 agree: 4 byte members only) */
 
 static int finite_float(float value) {
     union { float f; uint32_t u; } bits;
@@ -568,9 +568,9 @@ static int validate(campaign_t *c) {
                 if (in->a==CAMP_SHAKE && (in->c>1 || in->b+2u>=c->global_count)) return 0;
                 if (in->a==CAMP_SCREEN && (in->c>CAMP_SCREEN_FLASH || (in->c!=CAMP_SCREEN_FLASH && in->b>65535u) || (in->c==CAMP_SCREEN_TITLE && in->value>=8192.0f) || in->value<0.0f || in->value>16777215.0f)) return 0;
                 if (in->a==CAMP_CONVERSATION && (in->b>=CAMPAIGN_MAX_CONVERSATIONS || in->c>CAMP_CONVERSATION_LINE_GATE)) return 0;
-                if (in->a==CAMP_AI && (!(in->value>=0.0f) || in->value>=36.0f)) return 0;
+                if (in->a==CAMP_AI && (!(in->value>=0.0f) || in->value>=37.0f)) return 0;
                 if (in->a==CAMP_AI && (in->value==(float)CAMP_AI_OP_LAND || in->value==(float)CAMP_AI_OP_TELEPORT) && (in->value==(float)CAMP_AI_OP_TELEPORT ? (in->c&0xffffu) : in->c)>=c->point_count) return 0;   /* the landing / teleport flag must exist (a teleport's high 16 bits are the unit index + 1, ai_teleport) */
-                if (in->a==CAMP_OBJECT && (in->b>=CAMPAIGN_MAX_OBJECTS || in->c>CAMP_OBJECT_DESTROY)) return 0;
+                if (in->a==CAMP_OBJECT && (in->b>=CAMPAIGN_MAX_OBJECTS || in->c>CAMP_OBJECT_PVS_CLEAR)) return 0;
                 if (in->a==CAMP_CHOREO && (in->b>=CAMPAIGN_MAX_OBJECTS || in->c>CAMP_CHOREO_PLAYER_ENTER)) return 0;
                 if (in->a==CAMP_VEHICLE) {   /* aux = op | name << 8; value = hash | (n + 1) << 16 (an integer below 2^24) */
                     uint32_t op=in->c&255u;
@@ -986,6 +986,10 @@ int campaign_ack(campaign_t *c, uint32_t id) {
         break;
     }
     case CAMP_OBJECT:
+        if (event->aux==CAMP_OBJECT_PVS_SET || event->aux==CAMP_OBJECT_PVS_CLEAR) {   /* F103a: one activating object, a set replaces it (objects.c:512, :575) */
+            c->state.pvs_object=(uint16_t)(event->aux==CAMP_OBJECT_PVS_SET && event->arg<CAMPAIGN_MAX_OBJECTS ? event->arg+1u : 0u);
+            break;
+        }
         if (event->arg<CAMPAIGN_MAX_OBJECTS) {
             bit_set(c->state.object_touched,event->arg,1);
             bit_set(c->state.object_alive,event->arg,event->aux==CAMP_OBJECT_CREATE);

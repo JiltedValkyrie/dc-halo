@@ -239,7 +239,7 @@ class RuntimeWiring(unittest.TestCase):
         # a10 / d40 cortana and b40 / c40 halo_enhanced: m->cortana (the flag jig_prepare reads) comes from is_cortana_model_name at both model loads
         self.assertEqual(LEVEL.count("is_cortana_model_name("), 4)   # the definition, load_slot, the BSP model load, cine_held_card_test
         self.assertIn("m->cortana = is_cortana_model_name(name);", LEVEL)
-        self.assertIn("models[model_count].cortana = is_cortana_model_name(tn);", LEVEL)
+        self.assertIn("nm->cortana = is_cortana_model_name(tn);", LEVEL)   # the BSP model load (F142: nm is the slot, a hole or the end)
 
 
 HARNESS = r"""

@@ -132,7 +132,7 @@ Version 5 block (the player's melee, OpenCE units/units.c unit_cause_player_mele
   material table: u32[33], snd! tag index of each material's `melee hit sound` (matg materials, units.c:8810), NONE for none.
   The melee block has the eight player kinds only (WPN_TYPES rows), also in version 6.
 
-Version 6 (CE fidelity G / V1, the vehicle weapons; docs/archive/feature/WEAPON_AUDIT.md "Vehicle weapons"):
+Version 6 (CE fidelity G / V1, the vehicle weapons; docs/WEAPON_AUDIT.md "Vehicle weapons"):
   header 112B: the v5 80 bytes, then vehicle_weapon_count u16, mount_count u16, vfire_off, mount_off, sound_off u32, vehicle_collision u16 (the
       damage block index of matg `falling damage` `vehicle collision damage`, physics.c:1150 the run-over; 0xFFFF none), pad u16, and that jpt!'s
       damage lower bound, lo, hi f32 (a30: 1000 / 1000 / 1000, category vehicle). v7 (header 120B): + defense_off u32, defense_count u16, pad u16:
@@ -158,7 +158,7 @@ Version 6 (CE fidelity G / V1, the vehicle weapons; docs/archive/feature/WEAPON_
   sounds, at sound_off: trigger_count x u32 (the trigger's `charging effect` snd!, NONE) then projectile_count x u32 (the projectile's
       `super detonation` effect snd!, projectiles.c:1410; NONE).
 
-Version 8 (docs/archive/feature/ENEMY_BEHAVIOUR.md "Jackal shield colour, P2"): header 132B = the v7 120 bytes + appear_off, tint_off u32, tint_count u16, pad u16;
+Version 8 (docs/ENEMY_BEHAVIOUR.md "Jackal shield colour, P2"): header 132B = the v7 120 bytes + appear_off, tint_off u32, tint_count u16, pad u16;
   after the defense block:
   appear 16B (wpn_appear_t), one per variant, same index: change colours 4 x rgb888 (objects.c:2977-3031: the unit's first permutation,
       (lower + upper) / 2, else white; actors.c:2415-2437: the actv's change colours replace them, (lower + upper) / 2), tint_first u8 (0xFF none),
@@ -170,7 +170,7 @@ Version 8 (docs/archive/feature/ENEMY_BEHAVIOUR.md "Jackal shield colour, P2"): 
       "A out controls color0 animation" is set (rasterizer_xbox_transparent_geometry.c:2328-2378, objects.c:5154-5289). A stage, function or
       change colour the runtime cannot evaluate (src/actor_tint.h) gives no row and is printed.
 
-Version 9 (docs/archive/feature/ENEMY_BEHAVIOUR.md "Change colours, step 1"): header 144B = the v8 132 bytes + pick_off, palette_off u32, palette_count u16,
+Version 9 (docs/ENEMY_BEHAVIOUR.md "Change colours, step 1"): header 144B = the v8 132 bytes + pick_off, palette_off u32, palette_count u16,
   pad u16; after the tint block (every v8 block byte-identical):
   pick 8B (wpn_ccpick_t), one per variant, same index: per change colour 0-3 the first palette row u8 (0xFF none: white) and its row count u8.
   palette 8B (wpn_palette_t), MAX_PALETTE rows: weight u16 (x 65535), lower rgb888, upper rgb888. A change colour the actv sets is one row
@@ -210,7 +210,7 @@ import actor_kinds  # noqa: E402   (the campaign actor kind of a unit tag path: 
 
 ROOT = Path(__file__).resolve().parents[2]
 NONE = 0xFFFFFFFF
-VERSION = 13   # 2: six dialogue variants; 3: eight weapons, projectile + response tables, 12 first person slots;
+VERSION = 14   # 2: six dialogue variants; 3: eight weapons, projectile + response tables, 12 first person slots;
               # 4: difficulty rows, actor firing parameters, damage material modifiers, collision bodies;
               # 5: the player's melee block; 6: vehicle weapons, mounts, charge / super detonation sounds (this file's docstring);
               # 7: the actors' defense block (Defenses: the actr defensive block of the kinds the runtime models; header + defense_off, count);
@@ -261,9 +261,16 @@ MELEE_MATERIALS = "<33I"
 # v7 defense row (src/weapon.h wpn_defense_t, 76 B): the actr `defensive` block and the crouch flags (OpenCE ai/actor_definitions.h:28-59, :165-205).
 # u8 crouch type (actor_definitions.h _defensive_crouch_*), u8 flags (DEFENSE_FLAG_*), u8 leader kind + 1 (J2c: the actr `leader type` as a
 # src/gameplay.h GP_* kind, 0 none; a v7 file from before J2c has 0 there), pad 1, then 18 f32 in DEFENSE_FIELDS order (times in seconds,
-# angles in radians). Only the actr kinds the runtime models get a row (DEFENSE_TYPES: the Jackal's `hide behind shield`, docs/archive/feature/ENEMY_BEHAVIOUR.md J2a).
+# angles in radians). Only the actr kinds the runtime models get a row (DEFENSE_TYPES: the Jackal's `hide behind shield`, docs/ENEMY_BEHAVIOUR.md J2a).
 DEFENSE = "<3Bx18f"
 MAX_DEFENSES = 4                # src/weapon.c MAX_DEFENSES
+# v14 perception row (src/weapon.h wpn_percep_t, 52 B), parallel to the variants: the actv's actr `perception` fields (OpenCE ai/actor_definitions.h, read by
+# ai/actor_perception.c actor_get_vision_distances :1348, actor_visibility_at_point :2398, actor_audibility_at_point :2582) and the actv's `modified vision range`
+# (a value above 0 replaces the maximum vision distance, actor_perception.c:2411-2415). u32 actr flags, then 12 f32 in PERCEP_FIELDS order (distances in wu, angles in radians,
+# times in seconds). A variant without an actr gets an all zero row (max vision distance 0: the port keeps its flat sensing for it).
+PERCEP = "<I12f"
+PERCEP_FIELDS = ("max vision distance", "central vision angle", "max vision angle", "peripheral vision angle", "peripheral distance", "hearing distance",
+                 "notice projectile chance", "notice vehicle chance", "combat perception time", "guard perception time", "non combat perception time")
 APPEAR = "<12B2B2x"             # v8 wpn_appear_t
 TINT = "<I5B3x15f"              # v8 wpn_tint_t
 MAX_TINTS = 4                   # src/weapon.h WPN_MAX_TINTS
@@ -271,7 +278,8 @@ CCPICK = "<8B"                  # v9 wpn_ccpick_t
 PALETTE = "<H6B"                # v9 wpn_palette_t
 MAX_PALETTE = 64                # src/weapon.h WPN_MAX_PALETTE
 # v11 (the spatter blocks, after the palette; spatter_link_off, spatter_off u32, spatter_count u16, pad u16)
-HEADER = HEADER_V10 + "2I2H"
+HEADER_V13 = HEADER_V10 + "2I2H"   # v11..v13 (156 B)
+HEADER = HEADER_V13 + "I2H"         # v14 (164 B): + percep_off u32, pad u16 x 2
 SPATTER = "<H10B"               # wpn_spatter_row_t (12 B): tint565 u16; burst, trail, decal marker, burst / trail / decal radius, trail speed, trail life, decal reach u8 (quantised), pad u8
 SPATTER_LINK = "<2B"            # one per projectile x body column: default_spatter, potential_spatter (NO_SPATTER 0xFF none)
 NO_SPATTER = 0xFF
@@ -311,7 +319,7 @@ AIM_STILL = 25                  # units/units.h _unit_weapon_class_animation_aim
 VEHICLE_AI_WEAPON_CANNOT_ROTATE = 1 << 8   # vehi `vehicle flags` (ai/actor_combat.c:178)
 UNIT_FIRES_FROM_CAMERA = 1 << 3            # unit flags (units/unit_definitions.h)
 UNIT_HAS_NO_AIMING = 1 << 10
-SIZES = {HEADER_V10: 144, HEADER: 156, SPATTER: 12, SPATTER_LINK: 2, WEAPON: 208, TRIGGER: 128, EFFECT: 32, GRENADE: 76, VARIANT: 144, ITEM: 16, PROJECTILE: 200, RESPONSE: 60,
+SIZES = {HEADER_V10: 144, HEADER_V13: 156, HEADER: 164, SPATTER: 12, SPATTER_LINK: 2, WEAPON: 208, TRIGGER: 128, EFFECT: 32, GRENADE: 76, VARIANT: 144, ITEM: 16, PROJECTILE: 200, RESPONSE: 60,
          DIFFICULTY: 320, AIFIRE: 224, DAMAGE: 164, PROJDMG: 4, BODY: 512, MELEE: 40, MELEE_MATERIALS: 132, MOUNT: 228, DEFENSE: 76,
          APPEAR: 16, TINT: 72, CCPICK: 8, PALETTE: 8}
 for fmt, size in SIZES.items():
@@ -1312,7 +1320,7 @@ def quantise(value, scale, what):
 
 
 def berserk_bytes(actr, firing, gp_kind):
-    """H2 (docs/archive/feature/ENEMY_BEHAVIOUR.md "H2"): the Hunter's berserk numbers, in the AI fire row's spare bytes; zeros for every other kind (the runtime
+    """H2 (docs/ENEMY_BEHAVIOUR.md "H2"): the Hunter's berserk numbers, in the AI fire row's spare bytes; zeros for every other kind (the runtime
     models the Hunter's berserk only). actr berserk block (OpenCE ai/actor_definitions.h:220-236, actions.c:1281-1303, :1672-1705); the firing
     actv's `berserk firing ranges` (action_charge.c:473-476)."""
     if gp_kind != actor_kinds.GP_HUNTER or actr is None:
@@ -1557,7 +1565,16 @@ def held_model_of(weap, hand):
     return model
 
 
-def variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodies, defenses=None, tints=None, appear=None, palette=None, picks=None):
+def percep_record(actv_node):
+    """The v14 perception row of an actv: its actr's perception block + the actv's modified vision range (zeros without an actr)."""
+    actr = actv_node["actor definition"]
+    if not actr or not actr.tag:
+        return struct.pack(PERCEP, 0, *([0.0] * 12))
+    n = actr.tag.node
+    return struct.pack(PERCEP, int(n["flags"]) & 0xFFFFFFFF, *(float(n[f]) for f in PERCEP_FIELDS), float(actv_node["modified vision range"]))
+
+
+def variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodies, defenses=None, tints=None, appear=None, palette=None, picks=None, percep=None):
     ai_first = {}
     scn = m.by_id[m.scenario_id].node
     tags = []
@@ -1605,6 +1622,8 @@ def variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodi
         if isinstance(ai_info, dict):
             ai_info["defense"] = defense
         ai_rows.append(ai_row)
+        if percep is not None:
+            percep.append(percep_record(a))   # v14
         colours = change_colors(a, unit)
         first, count = tints.rows_of(a["unit"]) if tints is not None else (0xFF, 0)
         if appear is not None:   # v8: the change colours and the unit model's tint rows
@@ -1687,8 +1706,8 @@ def build(m):
     tinfo = []
     bodies = Bodies()
     defenses = Defenses()
-    tints, appear, palette, picks = Tints(), [], Palette(), []
-    variants, vinfo, aifire = variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodies, defenses, tints, appear, palette, picks)
+    tints, appear, palette, picks, percep = Tints(), [], Palette(), [], []
+    variants, vinfo, aifire = variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodies, defenses, tints, appear, palette, picks, percep)
     # the player: matg `player information` unit (the cyborg), a victim like any other (damage.c object_damage_* read its collision model)
     players = m.find("matg")[0].node["player information"]
     player_body = bodies.add(players[0]["unit"]) if len(players) else NO_DEF
@@ -1716,13 +1735,13 @@ def build(m):
               [difficulty], aifire, reg.damage.records, reg.damage_rows, bodies.records, [*melees, melee_materials(m)],
               vfire, mounts, [struct.pack("<%dI" % len(reg.trigger_sounds), *reg.trigger_sounds),
                               struct.pack("<%dI" % len(reg.super_sounds), *reg.super_sounds)], defenses.records, appear, tints.records, picks, palette.records,
-              link_rows, reg.spatter)
+              link_rows, reg.spatter, percep)
     off = struct.calcsize(HEADER)
     offs = []
     for block in blocks:
         offs.append(off)
         off += sum(len(b) for b in block)
-    assert len(aifire) == len(variants) == len(appear) == len(picks) and len(reg.damage_rows) == len(reg.records)
+    assert len(aifire) == len(variants) == len(appear) == len(picks) == len(percep) and len(reg.damage_rows) == len(reg.records)
     assert len(reg.trigger_sounds) == len(triggers) and len(reg.super_sounds) == len(reg.records) and len(melees) == len(ORDER)
     assert len(link_rows) == len(reg.records) * SPATTER_COLUMNS and len(reg.spatter) <= MAX_SPATTER
     out = struct.pack(HEADER, b"DCWP", VERSION, len(weapons), len(triggers), len(grenades), len(variants), len(items),
@@ -1730,7 +1749,7 @@ def build(m):
                       offs[7], offs[8], offs[9], offs[10], offs[11], len(reg.damage.records), len(bodies.records), player_body, 0, offs[12],
                       len(vweapons), len(mounts), offs[13], offs[14], offs[15], vc_index if vc_index != NO_DAMAGE else NO_DEF, 0, *vc_values,
                       offs[16], len(defenses.records), 0, offs[17], offs[18], len(tints.records), 0, offs[19], offs[20], len(palette.records), 0,
-                      offs[21], offs[22], len(reg.spatter), 0)
+                      offs[21], offs[22], len(reg.spatter), 0, offs[23], 0, 0)
     out += b"".join(b"".join(block) for block in blocks)
     return out, dict(weapons=winfo, grenades=ginfo, variants=vinfo, items=iinfo, projectiles=reg.infos, ai_triggers=tinfo,
                      difficulty=dinfo, damage=reg.damage.infos, bodies=bodies.infos, player_body=player_body,
@@ -1749,7 +1768,7 @@ def main(argv):
     base.mkdir(parents=True, exist_ok=True)
     (base / "weapons.bin").write_bytes(data)
     (base / "weapons.json").write_text(json.dumps(info, indent=1), encoding="utf-8")
-    import body_mesh   # the actors' collision meshes, in weapons.bin body order (docs/archive/feature/ENEMY_BEHAVIOUR.md J0 / J1 / H1)
+    import body_mesh   # the actors' collision meshes, in weapons.bin body order (docs/ENEMY_BEHAVIOUR.md J0 / J1 / H1)
     body_mesh.write(name, m)
     present = sum(1 for w in info["weapons"] if not w.get("missing"))
     print(f"weapons.bin: {len(info['weapons'])} weapons ({present} present), {len(info['grenades'])} grenades, "

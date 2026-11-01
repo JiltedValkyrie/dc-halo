@@ -127,7 +127,7 @@ static void test_budget(void) {
 static void test_blocks_and_mask(const char *dir) {
     use(dir);
     assert(sfx_init() == 0);
-    assert(index_version == 3 && group_count == 5 && block_count == 3);
+    assert(index_version == 4 && group_count == 5 && block_count == 3);
     sfx_block_t steps, amb, voice;
     assert(sfx_block_find("steps", &steps) == 0 && sfx_block_find("amb", &amb) == 1 && sfx_block_find("voice", &voice) == 2);
     assert(sfx_block_find("nope", NULL) == -1);
@@ -403,6 +403,39 @@ static void test_pitch(const char *dir) {
     sfx_shutdown();
 }
 
+/* Version 4 pitch rows (OpenCE sound_scale_random_value; the one-permutation departure): a one-shot gets one frequency packet right behind its
+ * start, inside the row's range; the departure row only while one permutation of the sound is resident; a tag with no row plays as baked. */
+static void test_play_pitch(const char *dir) {
+    use(dir);
+    assert(sfx_init() == 0 && pitch_count == 2);
+    for (uint32_t i = 0; i < entry_count; i++) ((sfx_entry *)entries)[i].flags |= 255u << 8;   /* no instance limit: this test counts packets */
+    const uint32_t rate5 = entries[entry_of(5, 0)].rate, rate11 = entries[entry_of(11, 0)].rate;
+    assert(sfx_preload_n(5, 1) >= 0 && sfx_preload(11) >= 0);
+    int lo5 = 1 << 30, hi5 = 0, lo11 = 1 << 30, hi11 = 0;
+    for (int k = 0; k < 200; k++) {
+        fake_ms += 5000;
+        nev = 0;
+        int c = sfx_play(5, 100, 128);
+        assert(c >= 0 && count_ev(E_FREQ) <= 1);                       /* none when the draw is exactly 1000 */
+        int hz = count_ev(E_FREQ) ? ev[find_ev(E_FREQ, c)].b : (int)rate5;
+        if (hz < lo5) lo5 = hz;
+        if (hz > hi5) hi5 = hz;
+        nev = 0;
+        c = sfx_play(11, 100, 128);
+        assert(c >= 0 && count_ev(E_FREQ) <= 1);
+        hz = count_ev(E_FREQ) ? ev[find_ev(E_FREQ, c)].b : (int)rate11;
+        if (hz < lo11) lo11 = hz;
+        if (hz > hi11) hi11 = hz;
+    }
+    assert(lo5 >= (int)(rate5 * 960u / 1000u) && hi5 <= (int)(rate5 * 1040u / 1000u) && hi5 > lo5);
+    assert(lo11 >= (int)(rate11 * 800u / 1000u) && hi11 <= (int)(rate11 * 1200u / 1000u) && hi11 - lo11 > (int)(rate11 / 4));
+    assert(sfx_preload(5) == 3);                                       /* every permutation resident: the departure is off */
+    nev = 0;
+    for (int k = 0; k < 20; k++) { fake_ms += 5000; sfx_play(5, 100, 128); }
+    assert(count_ev(E_FREQ) == 0);
+    sfx_shutdown();
+}
+
 /* The voice demand diagnostics (audio_diag.h): one-shots on KOS's round robin over the channels no stream or loop holds; a play past that cuts a sound off. */
 static void test_diag(const char *dir) {
     use(dir);
@@ -482,6 +515,7 @@ int main(int argc, char **argv) {
     test_blocks_and_mask(argv[1]);
     test_loops(argv[1]);
     test_pitch(argv[1]);
+    test_play_pitch(argv[1]);
     test_diag(argv[1]);
     test_block_runs(argv[1]);
     test_versions(argv[2], argv[3], argv[4], argv[5], argv[6]);

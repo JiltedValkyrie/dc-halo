@@ -15,8 +15,13 @@ static float actor_speed_scale[GP_MAX_ACTORS];   /* per actor slot (gameplay_set
 static float actor_aim_scale[GP_MAX_ACTORS][2];  /* per actor slot (gameplay_set_aim_scale): [0] on foot, [1] a vehicle gun; 0 reads as 1 */
 #include "collision.h"
 #include "perf_counters.h"
+#include "coll_prof.h"   /* cp_ctx: who the world traces below are for (the perf overlay's Collision page); two byte stores, no timer */
+#include "perception.h"   /* stage 1 enemy perception from the actor tags, behind gameplay_set_perception (default off) */
 
+_Static_assert(GP_KINDS == CP_ACTOR_KINDS, "coll_prof.h names the actor kinds");
+cp_ctx_t cp_ctx = { CW_OTHER, CP_ENT_NONE };   /* who the traces and moves in progress are for (coll_prof.h) */
 #define GP_SENSE_BUDGET 4
+_Static_assert(GP_MAX_ACTORS % GP_SENSE_BUDGET == 0, "a sense() visit period is GP_MAX_ACTORS / GP_SENSE_BUDGET ticks exactly (GP_SIGHT_FRESH, the perception clock)");
 /* WP7: every actor moves every 30 Hz tick, as OpenCE does (ai/actors.c:4200-4243 actors_update runs actor_update, and so actor_move_update ->
  * actor_unit_control, for every actor each tick; only path replanning is timesliced, :1381-1419). The old setting 4 moved a quarter of the
  * actors per tick (7.5 Hz hops of a 4-tick step: the jerk the user saw at 14 fps). Dreamcast departure available as a fallback only: set it back
@@ -330,7 +335,19 @@ int gameplay_same(const gameplay_t *a, const gameplay_t *b) {
 
 void gameplay_release(gameplay_t *g) { free(g->persistent); g->persistent = NULL; g->persistent_cap = 0; g->persistent_count = 0; }
 
+/* Stage 1 acquisition delay (src/perception.h): per actor slot, the target a PARTIAL sighting has been running on and for how long. Runtime only, never saved: a load or revert starts the
+ * count again (a departure of at most the actor's perception time, a couple of seconds). */
+#define PERCEPTION_NO_TARGET (-3)
+static int16_t percep_target[GP_MAX_ACTORS];
+static float percep_time[GP_MAX_ACTORS];
+static void perception_reset(void) { for (int i = 0; i < GP_MAX_ACTORS; i++) { percep_target[i] = PERCEPTION_NO_TARGET; percep_time[i] = 0.0f; } }
+/* A slot changes owner (spawn, suspend, despawn): its own clock goes, and so does every other actor's clock that was running on it as the target. */
+static void perception_forget(int slot) {
+    percep_target[slot] = PERCEPTION_NO_TARGET; percep_time[slot] = 0.0f;
+    for (int i = 0; i < GP_MAX_ACTORS; i++) if (percep_target[i] == slot) { percep_target[i] = PERCEPTION_NO_TARGET; percep_time[i] = 0.0f; }
+}
 void gameplay_init(gameplay_t *g, unsigned difficulty, uint32_t seed) {
+    perception_reset();
     gameplay_persistent_t *pool = g->persistent;
     uint16_t cap = g->persistent_cap;
     if (!pool) { pool = calloc(GP_DEFAULT_PERSISTENT, sizeof(*pool)); cap = pool ? GP_DEFAULT_PERSISTENT : 0; }   /* no pool: an Alpha map or a host test */
@@ -363,6 +380,7 @@ void gameplay_suspend_actor(gameplay_t *g, int slot) {
     if (slot < 0 || slot >= GP_MAX_ACTORS || !g->actors[slot].occupied) return;
     remember(g, &g->actors[slot]);
     g->actors[slot].occupied = 0;
+    perception_forget(slot);
     for (int i = 0; i < GP_MAX_ACTORS; i++)
         if (g->actors[i].target == slot) { g->actors[i].target = -2; g->actors[i].last_seen = 0; }
 }
@@ -394,6 +412,7 @@ int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
     if (slot < 0 || (record < 0 && free_record < 0 && g->persistent_count >= g->persistent_cap)) return GP_SPAWN_FULL;
     gameplay_actor_t *a = &g->actors[slot];
     memset(a, 0, sizeof(*a));
+    perception_forget(slot);
     actor_speed_scale[slot] = 0.0f;   /* a fresh unit walks at its kind's speed */
     memset(&g->gren[slot], 0, sizeof(g->gren[slot]));
     memset(g->knock_actor[slot], 0, sizeof(g->knock_actor[slot]));
@@ -529,6 +548,7 @@ void gameplay_remove_encounter(gameplay_t *g, uint16_t encounter, int killed) {
         if (!a->occupied || a->encounter != encounter) continue;
         if (killed) { a->health = a->shield = 0.0f; a->state = GP_DEAD; record_death(a, NULL, 0); }
         remember(g, a); a->occupied = 0;
+        perception_forget((int)(a - g->actors));
     }
 }
 
@@ -812,6 +832,11 @@ static gameplay_body_test_fn body_test_fn;
 static uint32_t body_test_tick;
 static unsigned body_tests_now, body_capped_now, body_tests_last, body_capped_last;
 void gameplay_set_body_test(gameplay_body_test_fn fn) { body_test_fn = fn; }
+static int perception_on;   /* default off: sense() is the flat 18 wu */
+static const wpn_percep_t *perception_rows_override;
+static unsigned perception_rows_override_count;
+void gameplay_set_perception(int on) { perception_on = on != 0; }
+void gameplay_set_perception_rows(const wpn_percep_t *rows, unsigned count) { perception_rows_override = rows; perception_rows_override_count = rows ? count : 0; }
 void gameplay_set_speed_scale(int slot, float scale) { if (slot >= 0 && slot < GP_MAX_ACTORS) actor_speed_scale[slot] = scale > 0.05f && scale < 8.0f ? scale : 0.0f; }
 void gameplay_set_aim_scale(int slot, float foot, float turret) {
     if (slot < 0 || slot >= GP_MAX_ACTORS) return;
@@ -1402,9 +1427,50 @@ static int target_position(const gameplay_t *g, const gameplay_actor_t *a, float
  * quarter as far, so it is picked over a nearer one, but only inside the sensing range. */
 #define PREFERRED_TARGET_SCALE 0.0625f   /* squared distance */
 
+/* The perception row sense() uses for this actor (src/perception.h): NULL with the flag off, or when the variant has no usable row (max_vision 0). */
+static const wpn_percep_t *perception_row(const gameplay_actor_t *a) {
+    if (!perception_on) return NULL;
+    const wpn_percep_t *row = perception_rows_override ? (a->variant < perception_rows_override_count ? &perception_rows_override[a->variant] : NULL) : wpn_percep_at(a->variant);
+    return row && row->max_vision > 0.0f ? row : NULL;
+}
+/* actor_get_perception_knowledge (actor_perception.c:1298) mapped to the port's state: definite = it perceives a target now (last_seen), searching = it has had one (seen_ever), guard = its
+ * encounter has seen an enemy, noncombat = idle. (OpenCE: definite = an acknowledged prop, searching = combat status >= investigate, guard = mode >= combat.) */
+static int perception_knowledge(const gameplay_t *g, const gameplay_actor_t *a) {
+    if (a->last_seen > 0.0f) return PERCEPTION_DEFINITE;
+    if (a->seen_ever) return PERCEPTION_SEARCHING;
+    if (a->encounter < GP_ENCOUNTER_SEEN && g->enemy_seen[a->encounter]) return PERCEPTION_GUARD;
+    return PERCEPTION_NONCOMBAT;
+}
+typedef struct { const wpn_percep_t *row; int knowledge, slot; const float *eye; int16_t partial_id; float partial_d2; int16_t accepted_id; } perception_scan_t;
+/* One candidate (id -1 the player, else an actor slot) at `at`, d2 its squared distance: 1 when the actor acknowledges it now. A full sighting does at once; a partial one only after the actor
+ * has kept it in the partial band for its perception time (percep_time); the nearest partial candidate is noted for perception_accrue. */
+static int perception_accepts(perception_scan_t *s, const gameplay_actor_t *a, int id, const float at[3], float d2) {
+    const int sight = perception_sight(s->row, s->knowledge, a->yaw, s->eye, at);
+    if (sight == PERCEPTION_FULL) return 1;
+    if (sight != PERCEPTION_PARTIAL) return 0;
+    if (perception_time(s->row, s->knowledge) <= 0.0f) return 1;
+    if (percep_target[s->slot] == id && percep_time[s->slot] >= perception_time(s->row, s->knowledge)) { s->accepted_id = (int16_t)id; return 1; }
+    if (s->partial_id == PERCEPTION_NO_TARGET || d2 < s->partial_d2) { s->partial_id = (int16_t)id; s->partial_d2 = d2; }
+    return 0;
+}
+/* After the scan: the visit stands for GP_MAX_ACTORS / GP_SENSE_BUDGET ticks (sense() runs for each actor that often; exact, see the _Static_assert), so the partial sighting's clock moves by that. */
+static void perception_accrue(const perception_scan_t *s) {
+    if (s->partial_id == PERCEPTION_NO_TARGET) {
+        if (s->accepted_id != PERCEPTION_NO_TARGET && s->accepted_id == percep_target[s->slot]) return;   /* an accepted target keeps its clock */
+        percep_target[s->slot] = PERCEPTION_NO_TARGET; percep_time[s->slot] = 0.0f;
+        return;
+    }
+    if (percep_target[s->slot] != s->partial_id) { percep_target[s->slot] = s->partial_id; percep_time[s->slot] = 0.0f; }
+    percep_time[s->slot] += GP_STEP * (float)(GP_MAX_ACTORS / GP_SENSE_BUDGET);
+}
 static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *world) {
     if ((a->weapon == GP_NO_WEAPON && !melee_kind(a->kind)) || a->faction == GP_NEUTRAL || (a->ai_flags & GP_AI_BRAINDEAD)) return;   /* an unarmed actor never fights (a Flood form does, by melee) */
-    float best = 18.0f * 18.0f;
+    const wpn_percep_t *pp = perception_row(a);   /* stage 1: the actor tag's distances and cone; NULL = the flat 18 wu */
+    const int knowledge = pp ? perception_knowledge(g, a) : 0;
+    const float reach = pp ? perception_max_distance(pp, knowledge) : 18.0f;
+    const float eye[3] = { a->pos[0], a->pos[1], pp ? a->pos[2] + actor_height_now(a) * 0.7f : 0.0f };   /* only the perception path reads it */
+    perception_scan_t scan = { pp, knowledge, (int)(a - g->actors), eye, PERCEPTION_NO_TARGET, 0.0f, PERCEPTION_NO_TARGET };
+    float best = reach * reach;
     int target = -2;
     if (a->target >= 0 && a->target < GP_MAX_ACTORS && (g->actors[a->target].ai_flags & GP_AI_IGNORED)) { a->target = -2; a->last_seen = 0.0f; }   /* disregarded since it was seen */
     if (a->target == -1 && g->player_ignored) { a->target = -2; a->last_seen = 0.0f; }   /* the player disregarded since he was seen */
@@ -1415,15 +1481,22 @@ static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *wo
     if (!g->player.dead && !g->player_ignored && g->player.camo <= 0.5f && hostile(g, a->faction, GP_PLAYER_FACTION)) {   /* ai_disregard (players): ai_script.c:4044; actor_perception.c :4181: active camouflage above 0.5 makes the player invisible to its enemies */
         float d2 = distance2(a->pos, g->player_pos);
         if (a->prefer == GP_PREFER_PLAYER || g->player_preferred) d2 *= PREFERRED_TARGET_SCALE;
-        if (d2 < best) { best = d2; target = -1; }
+        if (d2 < best) {
+            const float seen_at[3] = { g->player_pos[0], g->player_pos[1], g->player_pos[2] + GP_PLAYER_HEIGHT * 0.5f };
+            if (!pp || perception_accepts(&scan, a, -1, seen_at, d2)) { best = d2; target = -1; }
+        }
     }
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         const gameplay_actor_t *b = &g->actors[i];
         if (!b->occupied || b->state == GP_DEAD || (b->ai_flags & GP_AI_IGNORED) || !hostile(g, a->faction, b->faction)) continue;   /* ai_disregard */
         float d2 = distance2(a->pos, b->pos);
         if ((a->prefer >= 0 && b->encounter == (uint16_t)a->prefer) || (b->ai_flags & GP_AI_PREFERRED)) d2 *= PREFERRED_TARGET_SCALE;
-        if (d2 < best) { best = d2; target = i; }
+        if (d2 < best) {
+            const float seen_at[3] = { b->pos[0], b->pos[1], b->pos[2] + b->height * 0.5f };
+            if (!pp || perception_accepts(&scan, a, i, seen_at, d2)) { best = d2; target = i; }
+        }
     }
+    if (pp) perception_accrue(&scan);
     if (target == -2) { if (a->last_seen <= 0.0f) a->target = -2; return; }
     int16_t previous = a->target;
     a->target = (int16_t)target;
@@ -2899,7 +2972,10 @@ void gameplay_player_aim_point(gameplay_t *g, const float start[3], const float 
     if (world) { w = *world; w.trace_m = NULL; }   /* the struck surface's material is an impact's, not the aim's: no second trace */
     hit_t hit;
     /* the player's shot: the player, his vehicle and its riders are skipped (counted in TRACE proj) */
+    const cp_ctx_t cp_before = cp_ctx;
+    CP_SET(CW_SHOT, CP_ENT_PLAYER);
     find_hit(g, -1, GP_TARGET_NONE, shooter_vehicle(world ? &w : NULL, -1), start, end, 0.0f, world ? &w : NULL, 1, 1, &hit);
+    cp_ctx = cp_before;
     if (hit.dist > 0.0f || hit.kind != HIT_NONE) memcpy(out, hit.point, sizeof(hit.point));
 }
 
@@ -2967,7 +3043,10 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
     for (int pass = 0; pass < 3; pass++) {   /* at most three bodies per shot */
         float to[3] = { from[0] + dir[0] * (range - travelled), from[1] + dir[1] * (range - travelled), from[2] + dir[2] * (range - travelled) };
         hit_t hit;
+        const cp_ctx_t cp_before = cp_ctx;
+        CP_SET(CW_SHOT, owner < 0 ? CP_ENT_PLAYER : owner);
         find_hit(g, owner, ignore, skip_vehicle, from, to, 0.0f, world, 1, 0, &hit);
+        cp_ctx = cp_before;
         if (hit.kind == HIT_NONE) break;
         float at = travelled + hit.dist;
         if (hit.kind == HIT_WORLD) {
@@ -3769,7 +3848,11 @@ __attribute__((noinline)) static void update_projectiles(gameplay_t *g, const ga
     for (int pass = 0; pass < 2; pass++)
         for (int i = 0; i < GP_MAX_PROJECTILES; i++) {
             gameplay_projectile_t *p = &g->projectiles[i];
-            if (p->active && ((late >> i & 1ull) != 0) == (pass == 0)) update_projectile(g, p, world, &budget, &detonations);
+            if (p->active && ((late >> i & 1ull) != 0) == (pass == 0)) {
+                const int grenade = p->def == grenade_defs[0] || p->def == grenade_defs[1];   /* the perf overlay's Collision page: a grenade or a round, by definition */
+                CP_SET(grenade ? CW_GRENADE : CW_PROJ, (grenade ? CP_ENT_GRENADE0 : CP_ENT_PROJ0) + p->def);
+                update_projectile(g, p, world, &budget, &detonations);
+            }
         }
 }
 
@@ -3936,7 +4019,7 @@ static void tick_dormancy(gameplay_t *g, gameplay_actor_t *a, int slot, const ga
     if (freeze_ai && !(a->ai_flags & GP_AI_FORCE_ACTIVE)) { a->dormant = 1; a->state = GP_IDLE; return; }   /* a script's force active actor keeps running */
     if (!world || !world->coarse_vis) { a->dormant_desire = 0; gameplay_actor_wake(a); return; }   /* no PVS gate: never dormant */
     if (g->tick % GP_DORMANT_REFRESH == 0)
-        a->dormant_desire = !world->coarse_vis(world->user, -1, slot) ||
+        a->dormant_desire = !world->coarse_vis(world->user, -2, slot) ||
                             (awake_range > 0.0f && enemy_of_player(g, a->faction) && a->target == -2 && !a->goal_valid && !(a->ai_flags & GP_AI_SEATED) &&
                              distance2(a->pos, g->player_pos) > awake_range * awake_range);
     if (!a->dormant_desire || (a->ai_flags & (GP_AI_FORCE_ACTIVE | GP_AI_BRAINDEAD))) { gameplay_actor_wake(a); return; }   /* braindead: actors.c:3456 */
@@ -3948,6 +4031,7 @@ static void tick_dormancy(gameplay_t *g, gameplay_actor_t *a, int slot, const ga
 void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gameplay_world_t *world) {
     if (!valid_pos(feet) || !finite_float(dt) || dt <= 0.0f) return;
     float previous[3] = { g->player_pos[0], g->player_pos[1], g->player_pos[2] };
+    CP_PUSH(CW_OTHER, CP_ENT_NONE);
     memcpy(g->player_pos, feet, sizeof(g->player_pos));
     if (dt > GP_STEP * GP_MAX_STEPS) { g->dropped_ticks++; dt = GP_STEP * GP_MAX_STEPS; }
     if (g->tick) track_player_velocity(g, previous, dt);
@@ -3964,6 +4048,7 @@ void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gamepla
         for (int i = 0; i < GP_MAX_ACTORS; i++) {
             gameplay_actor_t *a = &g->actors[i];
             if (!a->occupied) continue;
+            CP_SET(CW_ACTOR0 + a->kind, i);
             if (a->state == GP_DEAD) { a->death_age += GP_STEP; destroyed_after_dying(g, a, i, world); continue; }
             tick_dormancy(g, a, i, world);
             if (!a->dormant) {
@@ -3979,21 +4064,27 @@ void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gamepla
         for (int n = 0; n < GP_SENSE_BUDGET; n++) {
             gameplay_actor_t *a = &g->actors[g->sense_cursor];
             g->sense_cursor = (g->sense_cursor + 1) % GP_MAX_ACTORS;
-            if (a->occupied && a->state != GP_DEAD && !a->dormant) sense(g, a, world);
+            if (a->occupied && a->state != GP_DEAD && !a->dormant) { CP_SET(CW_ACTOR0 + a->kind, (int)(a - g->actors)); sense(g, a, world); }
         }
         for (int i = 0; i < GP_MAX_ACTORS; i++) {
             gameplay_actor_t *a = &g->actors[i];
             if (!a->occupied || a->state == GP_DEAD || a->dormant) continue;   /* actors.c:4217: no movement or combat while dormant */
+            CP_SET(CW_MELEE, i);
             melee_update(g, a, i, world);
             if (a->state == GP_DEAD) continue;                /* the carrier's blow killed it */
             if (a->melee_state == GP_MELEE_SWING) continue;   /* the swing animation owns the body: no movement under its own control, no shot */
+            CP_SET(CW_ACTOR0 + a->kind, i);
             actor_knock(g, a, i, world);
+            CP_SET(CW_GRENADE, i);
             if (grenade_update(g, a, i, world)) continue;     /* a throw in its wind-up: no step, no shot (units.c unit_throw_grenade_begin stops the weapon) */
+            CP_SET(CW_ACTOR0 + a->kind, i);
             if ((unsigned)i % GP_MOVE_GROUPS == g->tick % GP_MOVE_GROUPS) move_actor(g, a, world);
             attack(g, a, i, world);
         }
+        CP_SET(CW_OTHER, CP_ENT_NONE);
         update_projectiles(g, world);
     }
+    CP_POP();
 }
 
 static int is_weapon_pickup(unsigned kind) { return kind >= GP_PICKUP_WEAPON && kind < GP_PICKUP_AMMO; }

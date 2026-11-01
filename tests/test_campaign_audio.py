@@ -155,7 +155,7 @@ class DataTests(unittest.TestCase):
                     for bsp in block["bsps"] or []:
                         per_bsp[bsp] = per_bsp.get(bsp, 0) + block["bytes"]
             self.assertTrue(per_bsp and max(per_bsp.values()) <= aivox.load_plan(None, name)["bank_cap_kb"] * 1024, (name, per_bsp))
-            self.assertEqual(report["runtime_budget_bytes"], 1728 * 1024, name)
+            self.assertIn(report["runtime_budget_bytes"], (1728 * 1024, 1728 * 1024 + 0x30000 - 0x21100), name)   # + R2's reclaimed 60 KB once rebaked
             self.assertFalse(report["runtime_over_budget"], name)
 
 

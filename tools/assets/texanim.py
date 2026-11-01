@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Shader texture animation records (CE fidelity plan Phase C, item 4) for the converters: DCMD v3 (convert_models.py) and DCBS v7
-(convert_bsp.py). Runtime: src/texanim.h (the record, the OpenCE evaluator); docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Texture animation".
+(convert_bsp.py). Runtime: src/texanim.h (the record, the OpenCE evaluator); docs/CAMPAIGN_PRESENTATION.md "Texture animation".
 
   python tools/assets/texanim.py census [--map a10 ...]     every animated shader of the maps and what the port draws of it
   python tools/assets/texanim.py census-device a30 ...      the models whose animation reads a live device input (machines, controls)
@@ -100,6 +100,8 @@ def drawn_map(shader):
         return None   # a reflection: kind 4, drawn by the glass path
     if cb.holo_face_index(shader) is not None:
         index = cb.holo_face_index(shader)   # the holo display's still face (convert_bsp.holo_face_index)
+    if cb.colour_stage_index(shader) is not None:
+        index = cb.colour_stage_index(shader)   # the colour stage (convert_bsp.COLOUR_STAGE_PICKS)
     stage = cb.sky_stage(shader)
     if stage:
         index = stage[0]
@@ -316,6 +318,9 @@ def layer_rows(shaders):
         drawn = drawn_map(sh)
         if not drawn:
             continue
+        import convert_bsp as cb
+        if cb.colour_stage_index(sh) is not None:
+            continue   # a colour-stage pick: the other maps are a modulator / scratch alpha in OpenCE, never an added layer
         maps = _maps(sh)
         base = maps[drawn[0]]["map"]
         fade_src = _enum(n.get("framebuffer fade source"), SOURCES)

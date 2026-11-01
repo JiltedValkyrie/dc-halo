@@ -76,3 +76,20 @@ The a30 bridge panel (rainbow slab vs thin blue readout) is the family A holo pa
 
 Per-row verdict on the lead's eye read: (1) confirmed for a10 cryo and a30 bridge (darker, no sheen), mostly lighting for value and reflection for the sheen; x30 is a light COLOUR difference, not darkness. (2) confirmed: x20 DC is greener and flatter: armour wear and reflection, not lighting. (3) confirmed: DC first person reads black; the cause found is the missing artificially-bright flag (lighting), plus the reflection sheen of the hands shader. (4) confirmed, known.
 Fix for the brighten flag (one place each, for graphics): export the object definition flag bit 2 per model (models.json / the model header), and pass `OBJLIGHT_BRIGHTEN` from placement_lighting / the first person light (level.c:11250 / 11257 and the first-person light at ~15477) when the model has it. Lighting-level, applies to every held weapon and the hands; weapons only, the cyborg biped has flags 0 (not brightened). Needs a models bake or a load-time table (the flag is in the tag).
+
+## 9. Provenance of the reference crops (2026-10-31, after her PC vs Xbox post, images 54 / 55)
+
+Measured on her known pair (tweet: left PC, right original Xbox) and on every reference crop used above (armour plates, lit pixels):
+
+| crop | plates value / saturation | over 0.7 | sharpness (mean abs neighbour diff) | verdict |
+|---|---|---|---|---|
+| known PC (tweet left) | 0.39 / 0.23 | 2.8 % | 0.026 | PC |
+| known Xbox (tweet right) | 0.37 / 0.24 | 1.4 % | 0.018 | Xbox |
+| collage "XBOX" x20 bridge | 0.38 / 0.25 | 2.5 % | 0.027 | **PC** (same framing and pose as the tweet's PC image, PC sharpness) |
+| collage "XBOX" a30 bridge | 0.36 / 0.16 | 2.0 % | 0.015 | probably Xbox (soft video capture) |
+| collage "XBOX" a10 cryo | 0.37 / 0.18 | 3.9 % | 0.014 | probably Xbox |
+| collage "XBOX" x30 lifepod | 0.19 / 0.30 | 0.0 % | 0.005 | probably Xbox (dark, soft) |
+| collage "XBOX" b30 first person | 0.36 / 0.11 | 7.5 % | 0.007 | probably Xbox |
+| image 36 (c40 opening "Xbox") | 0.32 / 0.17 | 0.6 % | 0.013 | probably Xbox |
+
+Consequences: every x20 target (plates silver-grey with chrome highlights, value 0.35, dE rows) rests on a PC capture and is WITHDRAWN as an Xbox target. The a10 / a30 value gaps (-34 % / -23 %) and the x30 light colour rest on probable Xbox captures: PROVISIONAL until a known-Xbox capture of the same scene. The chrome / reflection reasoning itself does not rest on the crops: it comes from the OpenCE source (the cutscene reflection tint op, rasterizer_xbox_models.c:2155-2175) and stays; the known Xbox image shows less chrome than the PC one, so its STRENGTH must be judged on Xbox captures only. OpenCE (the Xbox build) remains the authority. She likes the current (b8 / b9) Chief: no change requested.

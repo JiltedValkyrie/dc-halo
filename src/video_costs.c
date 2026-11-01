@@ -65,7 +65,7 @@ static const row_cost_t table[] = {
     /* VEHICLE SHINE OFF, CHROME YOURS, REAL NEAR, REAL ALL. Hints: chrome "little CPU, no VRAM" (shares the 4000 vertex chrome allowance), real near "more CPU + VRAM", real
      * all "most CPU + VRAM". GPU follows the CPU (an estimate). */
     { VROW_VEHICLE_REFLECTIONS, 4, "the value hints (little / more / most CPU, VRAM)", { { 0, 0, 0 }, { 1, 1, 0 }, { 3, 3, 3 }, { 4, 4, 4 } } },
-    /* ARMOUR SHINE OFF, VISOR, FINE VISOR + FOES, FULL ARMOUR. Hints: little CPU / more CPU / most CPU. The meshes are finer (4x, 16x): CPU only; GPU and VRAM have no figure. */
+    /* CHARACTER SHINE OFF, LIGHT, FINE + FOES, FINEST + FOES. Hints: little CPU / more CPU / most CPU. The meshes are finer (4x, 16x): CPU only; GPU and VRAM have no figure. */
     { VROW_ARMOUR_REFLECTIONS, 4, "the value hints (little / more / most CPU)", { { 0, -1, -1 }, { 1, -1, -1 }, { 3, -1, -1 }, { 4, -1, -1 } } },
     /* PARTICLES 32, 64, 128, 256 + all emitters: live sprites. CPU and GPU by the sprite count against 256, round(4 * share), at least 1. No memory.
      * SOURCE: README presets table (32 / 64 / 128 / 256); the emitters and scorches are not weighed. */

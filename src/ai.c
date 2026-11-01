@@ -1319,7 +1319,13 @@ void ai_op(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g
     case AI_OP_LAND: return;   /* ai_land does it: it needs a writable campaign */
     case AI_OP_ACTIVE: s->inactive = (uint8_t)(extra == 0); return;   /* ai_globals_ai_active */
     case AI_OP_FOLLOW:
-        if ((a & 0xffffu) < CAMPAIGN_MAX_ENCOUNTERS) s->encounter[a & 0xffffu].follow = (uint8_t)(extra != 0);
+        if (a != CAMPAIGN_NONE && (a & 0xffffu) < CAMPAIGN_MAX_ENCOUNTERS) s->encounter[a & 0xffffu].follow = (uint8_t)(extra != 0);   /* 1 players, 0 none (ai_script.c:1457, :1503) */
+        return;
+    case AI_OP_FOLLOW_AI:   /* ai_script.c:1570-1583: ai_reference != NONE; the target NONE -> _follow_target_none, else _follow_target_ai with the reference */
+        if (a != CAMPAIGN_NONE && (a & 0xffffu) < CAMPAIGN_MAX_ENCOUNTERS) {
+            s->encounter[a & 0xffffu].follow = extra == CAMPAIGN_NONE ? 0u : 2u;
+            s->encounter[a & 0xffffu].follow_ref = extra;
+        }
         return;
     case AI_OP_SET_BLIND: case AI_OP_SET_DEAF: {   /* ai_script.c:1707 / :1681: ai_reference != NONE -> encounter_set_blind / _deaf(ai_reference & 0xffff) (encounters.c:1097, :1107; only once the AI is initialised for the map) */
         const uint32_t e = a & 0xffffu;
@@ -1579,9 +1585,8 @@ static void magic_sight(ai_state_t *s, gameplay_t *g) {
  * needs a living unit in a present squad and at least one group, and it happens when no migrating squad has a unit left, or the best squad is nearer than the farthest living
  * migrating one by the tolerance (encounter->follow_target_distance: ai_follow_distance, AI_OP_FOLLOW_DISTANCE; encounters.c:3849, 2 wu when unset). */
 static void follow_tick(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g, uint32_t phase) {
-    if (g->player.dead) return;
     for (uint32_t e = phase; e < d->encounter_count && e < CAMPAIGN_MAX_ENCOUNTERS; e += ENCOUNTER_UPDATE_INTERVAL) {
-        if (!s->encounter[e].follow) continue;
+        if (!s->encounter[e].follow || (s->encounter[e].follow == 1 && g->player.dead)) continue;
         const ai_encounter_t *enc = &d->encounters[e];
         const uint32_t squads = enc->squad_count < 64u ? enc->squad_count : 64u;
         uint32_t current_count[64], squad_groups[64], all_groups = 0;
@@ -1606,7 +1611,17 @@ static void follow_tick(ai_state_t *s, const ai_data_t *d, const campaign_t *c, 
         if (!living || !all_groups) continue;
         float group_d2[32];
         for (int k = 0; k < 32; k++) group_d2[k] = 1.0e30f;
-        const shz_vec3_t follow = shz_vec3_init(g->player_pos[0], g->player_pos[1], g->player_pos[2]);
+        shz_vec3_t follow = shz_vec3_init(g->player_pos[0], g->player_pos[1], g->player_pos[2]);
+        if (s->encounter[e].follow == 2) {   /* _follow_target_ai (encounters.c:3635-3648, :3736-3774): every living actor of the reference is a target, and with several the last one found (a present squad exists, so every distance is finite) wins */
+            int found = 0;
+            for (uint32_t i = 0; i < c->spawn_count && i < s->rows; i++) {
+                const gameplay_actor_t *ta;
+                if (!member_of(s, c, i, s->encounter[e].follow_ref) || !campaign_spawn_alive(c, i) || !(ta = actor_of(g, i)) || ta->state == GP_DEAD) continue;
+                follow = shz_vec3_init(ta->pos[0], ta->pos[1], ta->pos[2]);
+                found = 1;
+            }
+            if (!found) continue;
+        }
         for (uint32_t p = 0; p < enc->position_count; p++) {
             const ai_position_t *pos = &d->positions[enc->first_position + p];
             if (pos->group >= 32 || !((all_groups >> pos->group) & 1u)) continue;

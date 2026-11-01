@@ -241,11 +241,11 @@ class HardBlockPlaceTests(unittest.TestCase):
 class LevelGlueTests(unittest.TestCase):
     def test_load_and_unload_order(self):
         load = LEVEL.index("coll_load(path));")
-        self.assertLess(load, LEVEL.index("amove_load(path));"))
+        self.assertLess(load, LEVEL.index("load_mover(path);"))
         # 03_mover_wedge: the .dcm is the FIRST of the loads that can be left out (right after the collision tables, before the models, the cards and the shadow proxies): the mover is never
         # declined for RAM (no heap probe), our additions degrade instead (1:1 gameplay); only a failed allocation declines it
-        self.assertLess(LEVEL.index("amove_load(path));"), LEVEL.index("if (load_models(name) < 0)"))
-        self.assertLess(LEVEL.index("render_buffers_alloc(max_chunk_vertices > max_part_vertices ? max_chunk_vertices : max_part_vertices)"), LEVEL.index("amove_load(path));"))   # 2026-10-27: the render buffers right after the BSP, before the mover and every optional load
+        self.assertLess(LEVEL.index("load_mover(path);"), LEVEL.index("if (load_models(name) < 0)"))
+        self.assertLess(LEVEL.index("render_buffers_alloc(max_chunk_vertices > max_part_vertices ? max_chunk_vertices : max_part_vertices)"), LEVEL.index("load_mover(path);"))   # 2026-10-27: the render buffers right after the BSP, before the mover and every optional load
         self.assertIn("amove_set_heap_probe(NULL);", LEVEL)
         self.assertIn("size_t free_ram=sys_free_ram();", LEVEL)
         unload = LEVEL.index("amove_unload();   /* borrows the collision tables: before coll_free */")
@@ -254,7 +254,7 @@ class LevelGlueTests(unittest.TestCase):
         # to load only where a campaign BSP had a walking spawn row), and a short heap or a missing .dcm leaves the old mover
         block = LEVEL[LEVEL.index("if(coll_loaded() && !cinema_mode) {"):LEVEL.index("load_phase(\"mover\");")]
         self.assertNotIn("walkers", block)
-        self.assertIn("amove_load(path));", block)
+        self.assertIn("load_mover(path);", block)
 
     def test_the_old_mover_is_the_fallback_and_unchanged(self):
         start = LEVEL.index("static int actor_move(void *user,float pos[3],const float delta[3]) {")
@@ -303,7 +303,7 @@ class LevelGlueTests(unittest.TestCase):
         self.assertIn("CORPSE_MAX 20", (ROOT / "src/corpse.h").read_text(encoding="utf-8"))
 
     def test_the_gravity_pass_runs_after_the_combat_update_and_the_burst_flush(self):
-        self.assertRegex(LEVEL, r"gameplay_update\(&gameplay,dt,feet,&combat_world\)\);\n(?:\s+[^\n]*\n)?\s+PROFILE_JOB\(FP_AI, carrier_burst_flush\(\)\);[^\n]*\n\s+PHYS_JOB\(PS_SETTLE, actor_settle\(\)\);")   # PHYS_JOB: PROFILE_JOB(FP_PHYSICS, ...) with the PHYSDIAG part (src/phys_split.h)
+        self.assertRegex(LEVEL, r"gameplay_update\(&gameplay,dt,feet,&combat_world\)\);\n(?:[ \t]+[^\n]*\n)*?[ \t]+PROFILE_JOB\(FP_AI, carrier_burst_flush\(\)\);[^\n]*\n[ \t]+PHYS_JOB\(PS_SETTLE, actor_settle\(\)\);")   # PHYS_JOB: PROFILE_JOB(FP_PHYSICS, ...) with the PHYSDIAG part (src/phys_split.h)
 
     def test_actors_that_pass_the_maximum_falling_velocity_are_killed_after_the_update(self):
         # bipeds.c:837-850 biped_falling_damage's maximum_distance_damage branch; run from actor_settle (after gameplay_update), never inside the actor loop
@@ -415,8 +415,8 @@ class LoadOrderTests(unittest.TestCase):
 
     def test_the_mover_loads_right_after_the_collision_tables(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8").replace(chr(13) + chr(10), chr(10))
-        load = level.index('LOAD_FILE("mover dcm", amove_load(path));')
-        self.assertEqual(level.count('amove_load(path)'), 1)
+        load = level.index('load_mover(path);')
+        self.assertEqual(level.count('amove_load(path)'), 1)   # load_mover: the one attempt and, when it fails for RAM with the body's hole held, the one retry (campaign_additions_yield, tests/test_a30_mover_priority.py)
         self.assertGreater(load, level.index('LOAD_FILE("collision dcc", coll_load(path));'))
         for later in ("if (load_models(name) < 0)", "load_cards();", "shadow_proxy_attach_all();", "cc_copies_decide();"):
             self.assertLess(load, level.index(later), later)
@@ -550,8 +550,8 @@ class HeapReserveTests(unittest.TestCase):
         text = (ROOT / "src/actor_mover.c").read_text(encoding="utf-8").replace("\r\n", "\n")
         self.assertIn('"RAM short: %lu KB free, needs %lu KB incl. a %lu KB reserve"', text)
         self.assertIn('printf("OpenCE mover off (%s): %s - old mover\\n", dcm_path, why);', text)
-        self.assertIn("amove_load(path));", LEVEL)
-        self.assertLess(LEVEL.index("amove_set_heap_probe(NULL);"), LEVEL.index("amove_load(path));"))   # 03_mover_wedge: no probe, only a failed allocation declines it (the probe API stays for the tests)
+        self.assertIn("load_mover(path);", LEVEL)
+        self.assertLess(LEVEL.index("amove_set_heap_probe(NULL);"), LEVEL.index("load_mover(path);"))   # 03_mover_wedge: no probe, only a failed allocation declines it (the probe API stays for the tests)
 
 
 class StandUpTests(unittest.TestCase):

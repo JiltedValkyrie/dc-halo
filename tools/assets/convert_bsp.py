@@ -127,7 +127,7 @@ def sky_stage(shader):
     OpenCE shader_transparent_chicago_preprocessor.c :162-198: map N's colour and alpha function feed stage N + 1, and the last map is the stage the
     result is read from. A sky's first maps are masks and noise that only modulate it: b30's `clouds puffy light` is `cloud mask` (multiply) then the
     cloud picture, `sky clear blue` is `detail star twinkle` (multiply), `stars` (add), then the blue sky. A single pass draws the last map, with
-    its map scale; the earlier maps (the mask's soft edge, the stars, the scroll) are not reproduced (docs/archive/campaign/MAPS.md departure 5)."""
+    its map scale; the earlier maps (the mask's soft edge, the stars, the scroll) are not reproduced (docs/MAPS.md departure 5)."""
     path = getattr(shader, "path", None) or ""
     if not shader or not getattr(shader, "tag", None) or getattr(shader, "cls", None) not in ("schi", "scex") or \
             not path.startswith("sky\\") or path.startswith(SKY_A10):   # not a sotr: its second map is a detail (a50 `desert_night` + `detail ground`), not a stage
@@ -260,18 +260,21 @@ def surf_vertices(m, V, chunks, mats):
     return alpha
 
 
+CHICAGO_MAP_ALPHA_REPLICATE = 2   # shader transparent chicago map flags: 1 unfiltered, 2 alpha replicate (a30 waterfalla_mask / waterfallc_mask), ...
 FLOW_MAX_EDGE = 8.0   # wu: longest edge of a flowing triangle after subdivide_long_edges (0 = Halo's own triangles). The shape's alpha is sampled per vertex: 8 wu adds ~2% tris on a30 (4 wu: ~9%, a finer silhouette)
 COINCIDENT_NUDGE = 0.05   # wu: how far a coincident water / flow sheet is lifted along its normal (nudge_coincident_sheets)
 
 
 def flow_base(shader):
-    """(shape bitmap tag, picture u scale, picture v scale) of a flowing river / waterfall / coolant material (river_flow), else None.
-    The shape is map 0 (OpenCE chicago: the shape's alpha is the framebuffer alpha); the picture is map 1, the material's texture."""
+    """(shape bitmap tag, picture u scale, picture v scale, alpha replicate) of a flowing river / waterfall / coolant material (river_flow), else None.
+    The shape is map 0 (OpenCE chicago: the shape's alpha is the framebuffer alpha); the picture is map 1, the material's texture. alpha replicate: the shape map's
+    chicago map flag bit 1 (a30's waterfall masks): OpenCE then reads the map's ALPHA into every colour channel (shader_transparent_chicago_preprocessor.c)."""
     flow = river_flow(shader)
     if not flow:
         return None
     (_, su, sv, _, _), _ = flow
-    return shader.tag.node["maps"][0]["map"].tag, su, sv
+    first = shader.tag.node["maps"][0]
+    return first["map"].tag, su, sv, bool(int(first.get("flags") or 0) & CHICAGO_MAP_ALPHA_REPLICATE)
 
 
 def is_flow(mat):
@@ -284,8 +287,8 @@ def flow_vertices(m, V, chunks, mats, alpha):
     of the two into the framebuffer with the shape's alpha. The PVR draws one texture a pass, so the material's texture is the PICTURE
     (base map = map 1) and the shape is carried per vertex (surf_vertices' way):
       alpha byte (into `alpha`): the shape's alpha at the vertex uv, bilinear with wrap (the base pass's own uv): the framebuffer alpha;
-      rgb: 2 x the shape's alpha-weighted mean colour, clamped (the double multiply's base colour; one colour per material, the shape's
-        texels are not carried);
+      rgb: 2 x the shape at the vertex uv, clamped (the double multiply's base colour), per vertex: a river's shape RGB, or, for a shape map with
+        the alpha replicate flag (a waterfall mask), its ALPHA in all three channels (OpenCE reads the mask's alpha as its colour);
       uv: multiplied by the picture's map scale (OpenCE map_scale), the slide is added at run time (level.c surf_slide).
     level.c draws it through the surf path (XF_SURF: colour = rgb, alpha = the vertex alpha), with the picture's own alpha ignored."""
     cache = {}
@@ -293,21 +296,18 @@ def flow_vertices(m, V, chunks, mats, alpha):
         fl = mats[c["material"]].get("flow")
         if not fl:
             continue
-        base, su, sv = fl
+        base, su, sv = fl[:3]
+        replicate = len(fl) > 3 and fl[3]
         if base.index not in cache:
             bds = base.node["bitmap data"]
             dec = cbm.decode(m, bds[0]) if bds else None
             if dec is None:
                 cache[base.index] = None
             else:
-                img = np.asarray(dec).astype(np.float32) / 255.0
-                rgb, a = img[..., :3], img[..., 3]
-                wsum = float(a.sum())
-                mean = (rgb * a[..., None]).reshape(-1, 3).sum(0) / wsum if wsum > 0 else rgb.reshape(-1, 3).mean(0)
-                cache[base.index] = (img, np.clip(2.0 * mean, 0.0, 1.0))
-        if cache[base.index] is None:
+                cache[base.index] = np.asarray(dec).astype(np.float32) / 255.0
+        img = cache[base.index]
+        if img is None:
             continue
-        img, colour = cache[base.index]
         s = slice(c["first_vertex"], c["first_vertex"] + c["vertex_count"])
         h, w = img.shape[:2]
         x = (V[s, 3] % 1.0) * w - 0.5
@@ -315,10 +315,10 @@ def flow_vertices(m, V, chunks, mats, alpha):
         x0, y0 = np.floor(x).astype(int), np.floor(y).astype(int)
         fx, fy = (x - x0), (y - y0)
         x0, y0, x1, y1 = x0 % w, y0 % h, (x0 + 1) % w, (y0 + 1) % h
-        a = img[..., 3]
-        t = a[y0, x0] * (1 - fx) * (1 - fy) + a[y0, x1] * fx * (1 - fy) + a[y1, x0] * (1 - fx) * fy + a[y1, x1] * fx * fy
-        alpha[s] = np.clip(np.rint(t * 255.0), 0, 255).astype(np.uint8)
-        V[s, 7:10] = colour
+        fx, fy = fx[:, None], fy[:, None]
+        t = img[y0, x0] * (1 - fx) * (1 - fy) + img[y0, x1] * fx * (1 - fy) + img[y1, x0] * (1 - fx) * fy + img[y1, x1] * fx * fy
+        alpha[s] = np.clip(np.rint(t[:, 3] * 255.0), 0, 255).astype(np.uint8)
+        V[s, 7:10] = np.clip(2.0 * (t[:, 3:4] if replicate else t[:, :3]), 0.0, 1.0)
         V[s, 3] *= su
         V[s, 4] *= sv
     return alpha
@@ -415,6 +415,32 @@ def nudge_coincident_sheets(V, idx, chunks, mats):
     return len(lifted)
 
 
+# OpenCE shader_transparent_chicago_preprocessor.c :162-198: map N's colour / alpha function combines map N+1 into the running result, the last map's function is unused.
+# These shaders' only COLOUR source is one map; the others are a moving greyscale modulator (the foglamps and light cones: `volumetric dust` x the picture) or feed only a
+# scratch alpha (the shuttle bay doors: stages 0-4 build alpha from the plasma maps, stages 5-6 multiply `shuttle bay doors` by the constants). path (lower case) -> map index
+# the stage picks. DEPARTURE: the dust shimmer / plasma alpha shimmer is lost (the PVR draws one texture). Scholar's audit 2026-10-31, lead approved; a10 and every panel /
+# bridge shader stay out (F78 / F82 frozen).
+COLOUR_STAGE_PICKS = {
+    "levels\\b40\\shaders\\b40_foglamp": 1,
+    "levels\\b40\\shaders\\b40_foglamp_fake": 1,
+    "levels\\a50\\devices\\light_ceiling\\shaders\\volumetric light cone small": 1,
+    "levels\\a50\\devices\\light_ground\\shaders\\volumetric light cone ground": 1,
+    "levels\\a50\\devices\\shuttle bay doors\\shaders\\shuttle bay doors": 3,
+}
+
+
+def colour_stage_index(shader):
+    """The map index of an approved colour-stage pick (COLOUR_STAGE_PICKS), else None (also when the tag no longer has that map or is not an additive 2d chicago / generic)."""
+    if not shader or not getattr(shader, "tag", None) or getattr(shader, "cls", None) not in ("schi", "sotr"):
+        return None
+    index = COLOUR_STAGE_PICKS.get((getattr(shader, "path", None) or "").lower())
+    n = shader.tag.node
+    maps = n["maps"] if index is not None else ()
+    if index is None or n["first map type"] != "2d map" or str(n["framebuffer blend function"]) != "add" or index >= len(maps) or not maps[index]["map"]:
+        return None
+    return index
+
+
 def holo_face_index(shader):
     """Map index of a holo display's static face, else None. An additive (or component max, drawn additive: base_map) sotr (shader_transparent_generic: OpenCE
     rasterizer_xbox_transparent_geometry.c:1975-1995 binds every map) whose map 0 moves (the scrolling band) and map 1 is a still picture
@@ -475,6 +501,8 @@ def base_map(shader):
             index = 1
         if holo_face_index(shader) is not None:
             index = holo_face_index(shader)
+        if colour_stage_index(shader) is not None:
+            index = colour_stage_index(shader)   # the stage that holds the colour (COLOUR_STAGE_PICKS)
         stage = sky_stage(shader)
         if stage and not reflection:
             index = stage[0]
@@ -1268,7 +1296,7 @@ class LightSplitter:
         return np.array(verts, np.float32), np.array(out, np.int64).reshape(-1, 3), np.array(norms, np.float32)
 
 
-# LIGHTMAP REFIT (docs/archive/graphics/LIGHTMAP_REDO.md, her word 2026-10-30: option A on every map, gain stays LM_GAIN, no per pixel layer).
+# LIGHTMAP REFIT (docs/plans/LIGHTMAP_REDO.md, her word 2026-10-30: option A on every map, gain stays LM_GAIN, no per pixel layer).
 # A vertex colour sampled once from the page (the halo-64 way) interpolates badly across a triangle. The refit solves for the vertex colours that minimise the Gouraud
 # interpolation error against the page (x LM_GAIN, clipped) at LM_FIT_POINTS random points of every triangle (matrix free conjugate gradient, three channels at once,
 # padding texels excluded, a small pull toward the point sample keeps unseen vertices sane). Measured (phase 0): RMS error -18 .. -35 % at the same triangles, and the split

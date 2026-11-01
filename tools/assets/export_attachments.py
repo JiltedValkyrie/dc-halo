@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Object attachments of the placed objects of one map (CE fidelity plan Phase B1, docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Attachment emitters").
+"""Object attachments of the placed objects of one map (CE fidelity plan Phase B1, docs/CAMPAIGN_PRESENTATION.md "Attachment emitters").
 
   python tools/assets/export_attachments.py --map a10
 

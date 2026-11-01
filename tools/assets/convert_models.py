@@ -208,7 +208,7 @@ HERO_MODELS = {"characters\\cortana\\cortana", "characters\\cortana\\halo_enhanc
 # movie star gets REAL_MAX, super high); here OBJECT DETAIL fixes the near slot, for the SH4's vertex cost. Super high is OpenCE Xtreme.
 # Dreamcast exception (the user, 2026-10-22: the cutscene super high is too many vertices; "Don't need super high anymore. This will be the new
 # benchmark."): the super high armour is a hand cut from import/3d (tools/assets/blender_cut_chief.py, OVERRIDE; the 3D back vents kept, mirror
-# symmetric), docs/archive/graphics/PROP_REDUCTIONS.md "The Chief's super high". The other slots stay Halo's.
+# symmetric), docs/PROP_REDUCTIONS.md "The Chief's super high". The other slots stay Halo's.
 # Vehicles too (user ruling 2026-10-21: "replace all vehicle decimation LODs with Halo CE's LOD versions"; the decimated a30 dropship had holes
 # through its hull, the far Warthog flat wheel shards). The same slots; OpenCE's near / far switch for a gameplay vehicle is vehicle.c vehicle_lod
 # (VEHICLE_NEAR_SLOT 1 = low). Several vehicles have ONE geometry in every slot (dropship, its gun, turret, wraith, longsword): Halo never drew
@@ -218,7 +218,7 @@ HALO_LODS = {"characters\\cyborg\\cyborg": ("low", "super low", ("medium", "high
 HALO_VEHICLE_LODS = ("low", "super low", ("medium", "high", "super high"))
 HALO_LODS_EXCLUDED = {"vehicles\\lifepod\\lifepod"}
 # Dreamcast exception to "Halo's own LODs, never decimated" (the user, 2026-10-21: the dropship "tank framerate when in screen"): hand cuts made
-# and signed off in Blender (tools/assets/blender_cut_vehicle.py; docs/archive/graphics/PROP_REDUCTIONS.md "Vehicle hand cuts"), never the machine QEM that holed the
+# and signed off in Blender (tools/assets/blender_cut_vehicle.py; docs/PROP_REDUCTIONS.md "Vehicle hand cuts"), never the machine QEM that holed the
 # a30 dropship. The dropship's near cut (import/3d c_dropship.obj, 2956 -> 1498 triangles) is the most the port ever draws (every slot and tier);
 # both get a far cut (<name>_far.obj: dropship 510, Wraith 412 of 1086) that export_vehicles.INVENTED_FAR_PIXELS switches to.
 # The Scorpion and the Pelican (the user, 2026-10-21: "Tank needs a far LOD", "need Far model for Pelican"): Halo's super low slot is their low
@@ -267,11 +267,11 @@ BIPED_MODELS = set()   # non-hero model tag indices of the map's biped tags (mai
 # tier: models.pak the Performance one (near = the low cut), models_b.pak Balanced (the medium cut), models_f.pak Fidelity and Xtreme (the high
 # cut; never super high). The far mesh is the same in all three: Halo's lowest geometry, with its own hand cut when import/3d has one (OVERRIDE).
 # No tier table: the runtime (level.c model_row) loads the one blob of the level's tier, so only one is in RAM. A character without the cuts
-# keeps today's bytes. Dreamcast departure from OpenCE models.c:1046-1050 (every slot by detail_cutoff_pixels, every frame): docs/archive/graphics/PROP_REDUCTIONS.md
+# keeps today's bytes. Dreamcast departure from OpenCE models.c:1046-1050 (every slot by detail_cutoff_pixels, every frame): docs/PROP_REDUCTIONS.md
 # "Character cuts".
 CHARACTER_TIERS = (("performance", "low"), ("balanced", "medium"), ("fidelity", "high"))
 CHARACTER_TIER_PAKS = {"balanced": "models_b.pak", "fidelity": "models_f.pak"}
-# OUTPOST / FIREFIGHT arena far tier (her ask 2026-10-26: no prop pop-in, a ~100 triangle LOD; Halo: DCE DEPARTURE, docs/archive/graphics/PROP_REDUCTIONS.md "Arena far tier"):
+# OUTPOST / FIREFIGHT arena far tier (her ask 2026-10-26: no prop pop-in, a ~100 triangle LOD; Halo: DCE DEPARTURE, docs/PROP_REDUCTIONS.md "Arena far tier"):
 # an ORGANIC prop (shrub, rock, bush, ground cover; trees are the user's hand cuts; never a hard-surface machine or a hero) whose geometry passes ARENA_FAR_TRIS gets a SECOND blob (one geometry, near == far),
 # written to models_a.pak (a DCMT side pak like the character tiers'): Halo's mesh cut (quadric) to at most ARENA_FAR_TRIS triangles per geometry. Only an OUTPOST / FIREFIGHT run opens models_a.pak (level.c arena_pak_open); models.pak, so the campaign, is byte
 # for byte what it was. Collision is the coll tag (objcoll): the cut only changes what is drawn.
@@ -389,7 +389,7 @@ def vehicle_slots(permutation, geoms):
 PART_CINEMATIC_ONLY = 0x8000   # Halo's part flags use the low bits
 PART_PAD_PACKED = 0x4000       # change colours, step 1: the pad byte holds RED in its high nibble and the change colour mask in its low one
 SHADER_CC = 8                  # shader flags bit 3 (src/level.c MODEL_SHADER_CC): the vertex pad carries the change colour mask; source in bits 16..17
-# Change colours, step 1 (docs/archive/feature/ENEMY_BEHAVIOUR.md "Change colours, step 1"): the character models whose soso change colour (OpenCE
+# Change colours, step 1 (docs/ENEMY_BEHAVIOUR.md "Change colours, step 1"): the character models whose soso change colour (OpenCE
 # rasterizer_xbox_models.c:1994-2016 diffuse_change_color = the object's change colour [source - 1], masked by the multipurpose map) is drawn
 # from a per vertex mask (the BLUE channel fitted to the vertices, env_reflect.fit_vertex_mask) times the lit vertex colour. The Elite / Grunt
 # armour is step 2 (tinted bitmaps); the Chief keeps its baked tint (convert_bitmaps.py TINT_BIPED).
@@ -403,7 +403,7 @@ SHADER_CC_MAP = 16
 # Warthog's gauges) is a masked meter driven by a weapon value that OpenCE draws EMPTY at rest. The viewer shows it charging: the gauge's bitmap as an additive part
 # (kind 2) flagged SHADER_METER, whose brightness the runtime breathes between 0.25 and 1.0 (level.c meter_tint).
 SHADER_METER = 32
-# SH4DER-CORE's blade effect (third_party/sh4der-core sh4der_blade.h, docs/archive/graphics/SH4DER_DC.md): material groups that the runtime draws with the library's tube / blocker glow
+# SH4DER-CORE's blade effect (third_party/sh4der-core sh4der_blade.h, docs/plans/SH4DER_DC.md): material groups that the runtime draws with the library's tube / blocker glow
 # (untextured additive, coloured by their base map's average) instead of their texture. Matched by shader tag name: tag indices differ per map.
 # Dreamcast stand-in for the energy sword's two glw! widgets (OpenCE objects/widgets/glow.c), which the port does not render.
 SHADER_SH4DER = 64
@@ -658,7 +658,7 @@ def detail_mask_of(shader):
 def detail_entry(shader, kind, ratio, vertex_mask=False):
     """-> (DETAIL_ENTRY tuple, reason). reason None when eligible; else why the runtime draws no detail layer.
     Eligible only for a soso shader with a detail bitmap, drawn opaque (kind 0), func 2ab or ab, mask none, or a VERTEX_MASKS mask when
-    vertex_mask (the model's vertices carry it, MASKED_DETAIL_MODELS). Dreamcast departures (see docs/archive/graphics/DETAIL_MAPS.md): other masks need
+    vertex_mask (the model's vertices carry it, MASKED_DETAIL_MODELS). Dreamcast departures (see docs/DETAIL_MAPS.md): other masks need
     the multipurpose map per pixel, which the port does not load (vehicles, grunts); kinds 1-4
     draw in the TR list without z write, where a detail layer would multiply the background; a+2b-1 has no PVR blend.
     far_sq: convert_bsp.detail_far (the Xbox tool's grey mip fade) at ratio = world units per runtime base uv unit."""

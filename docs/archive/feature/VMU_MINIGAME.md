@@ -34,7 +34,7 @@ Proposed portable record **HALOCHR v1 (16 bytes)**:
 | 13 | 1 | session counter (wraps at 256) | new |
 | 14 | 2 | CRC-16 over bytes 0..13 | new |
 
-Sizes: 16 bytes of record, 22 bytes per link frame (section 6). On the card, a `vmu_pkg` file is a 128-byte header plus data. Without an icon the file is 144 bytes (one 512-byte block). With a 32x32 icon it is about 690 bytes (two blocks), using the overhead figures in [docs/archive/feature/SAVEGAME.md](../../plans/SAVEGAME.md). A friend store of 8 received records (HALOSHR) is about 820 bytes, two blocks.
+Sizes: 16 bytes of record, 22 bytes per link frame (section 6). On the card, a `vmu_pkg` file is a 128-byte header plus data. Without an icon the file is 144 bytes (one 512-byte block). With a 32x32 icon it is about 690 bytes (two blocks), using the overhead figures in [docs/archive/feature/SAVEGAME.md](SAVEGAME.md). A friend store of 8 received records (HALOSHR) is about 820 bytes, two blocks.
 
 Console-side addition for training (HALOPOST): the spare body bytes **540..547** (8 bytes): levels (2), XP (2), last applied session counter (1), last applied day (2), pad (1). `used` grows from 539 to 547; older builds read `used >= 272` and ignore the tail, as the share plan already does for chains. Import slots (16 bytes each) need **no change**: friends do not carry training (section 5).
 
@@ -230,7 +230,7 @@ If P0 fails on the toolchain (no LC86 build that runs on a real VMU), **do not b
 ## Sources
 
 - KOS headers in the repo: `third_party/KallistiOS/kernel/arch/dreamcast/include/dc/vmufs.h` (VMU_FILE_GAME, VMU_FILE_DATA, VMU_FILE_PROTECTED, VMUFS_VMUGAME, VMU_BLOCK_SIZE, vmufs_write) and `third_party/KallistiOS/kernel/arch/dreamcast/include/dc/maple/vmu.h` (LCD 48 x 32, buttons, vmu_beep_waveform, vmu_beep_raw, vmu_toggle_241_blocks).
-- Repo, read 2026-10-30: `src/outpost_save.h`, `src/outpost_share.h`, `src/outpost_profile.h`, `src/outpost_caps.h`, `src/outpost_vmu.c`, `src/savegame.c`, `src/vmu.c`, [docs/archive/outpost/OUTPOST.md](../outpost/OUTPOST.md), [docs/archive/outpost/OUTPOST_SHARE_CODE.md](../outpost/OUTPOST_SHARE_CODE.md), [docs/archive/feature/SAVEGAME.md](../../plans/SAVEGAME.md), [BUILD.md](../../BUILD.md).
+- Repo, read 2026-10-30: `src/outpost_save.h`, `src/outpost_share.h`, `src/outpost_profile.h`, `src/outpost_caps.h`, `src/outpost_vmu.c`, `src/savegame.c`, `src/vmu.c`, [docs/archive/outpost/OUTPOST.md](../outpost/OUTPOST.md), [docs/archive/outpost/OUTPOST_SHARE_CODE.md](../outpost/OUTPOST_SHARE_CODE.md), [docs/archive/feature/SAVEGAME.md](SAVEGAME.md), [BUILD.md](../../BUILD.md).
 - [Wikipedia: VMU](https://en.wikipedia.org/wiki/VMU) (CPU, flash, buttons, batteries, link, minigames).
 - [vmu-snake README](https://github.com/sega-dreamcast/vmu-snake/blob/master/README.md) (CPU family, 256 blocks, 200 user blocks).
 - [dreamcast.wiki: VMU serial communication](https://dreamcast.wiki/VMU_serial_communication) (pinout, synchronous 8-bit, BIOS-driven transfer, one-byte echo).

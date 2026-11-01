@@ -51,6 +51,7 @@ int coll_model_trace(const coll_model_t *m, const float a[3], const float b[3], 
 #define COLL_EYE_STAND 0.62f
 #define COLL_EYE_CROUCH 0.35f
 #define COLL_CROUCH_TIME 0.2f
+float coll_eye_over_body_centre(float head);   /* F109: how far the eye is above the body's bounding sphere centre (half the pill: COLL_RADIUS + head / 2 over the floor), crouch aware */
 float coll_eye_offset(float head);   /* eye height above the feet sphere centre for a head sphere height (crouch = how far head is below COLL_HEAD) */
 int coll_trace_body(const float a[3], const float b[3], coll_trace_t *t);
 /* head is the upper sphere's height above the feet-sphere centre. */

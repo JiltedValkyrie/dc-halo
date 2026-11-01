@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only HSC census of a campaign map (vehicles spec phase P-A1, docs/archive/feature/VEHICLES_SPEC.md).
+"""Read-only HSC census of a campaign map (vehicles spec phase P-A1, docs/plans/vehicles/SPEC.md).
 
 Runs the REAL `convert_campaign.Compiler` in its skip-and-log mode (`strict=False`, vehicles spec phase P-A2) over every script of
 `assets_build/<map>/campaign` and prints:
@@ -48,7 +48,7 @@ COMPARE_ARITH = ("=", "!=", "<", "<=", ">", ">=", "+", "-", "*", "max")
 VEHICLE_OBJECT_TYPE = "vehicle"
 OBJECT_NAME_TYPES = (23,) + tuple(range(36, 44))   # hs value types whose datum is a scenario object name index (checked against the name table)
 
-# The D3 classes of docs/archive/feature/VEHICLES_SPEC.md plus the D12 vehicle ops, by op name. Not a decision, a label for the table; an op
+# The D3 classes of docs/plans/vehicles/SPEC.md plus the D12 vehicle ops, by op name. Not a decision, a label for the table; an op
 # that is not here is printed as "unclassified" so a new a30 op can never hide.
 CLASS = {}
 for _op in ("switch_bsp", "ai_free_units", "ai_erase_all", "game_safe_to_save", "game_safe_to_speak", "device_group_get",

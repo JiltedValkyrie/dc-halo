@@ -8,6 +8,7 @@
 #include "sndclass.h"   /* hs sound_class_set_gain: a class gain scales every sound of the class (entries[].flags >> 8 is OpenCE's sound_class_names index) */
 #include "dialogue.h"
 #include "loading.h"
+#include "io_prof.h"   /* the IO tab: sfx opens and loads are timed */
 #include "ram32.h"
 /* DEBUG MEMORY LOG / LOG ON SCREEN (level.c, dev images): the SFX block lines also go to sfx_log_hook while it is set. */
 void (*sfx_log_hook)(const char *line);
@@ -139,6 +140,12 @@ static uint8_t *blob;
 static uint32_t group_count, entry_count, area_count, tag_count, preload_count, block_count, index_version;
 static const uint8_t *gain_rows;   /* version 3: gain_count x {entry u32, gain x1000 u16, pad u16}, ascending by entry (tools/assets/sfx_areas.py write_index) */
 static uint32_t gain_count;
+/* version 4: pitch_count x {tag u32, lo x1000 u16, hi x1000 u16, flags u16, pad u16}, ascending by tag. OpenCE sound_manager.c :2512-2517
+ * sound_scale_random_value: every impulse plays at random(random_pitch_bounds) x the zero pitch modifier (scale 0). flags bit 0
+ * (SFX_PITCH_ONE_PERM): a DEPARTURE row (her ruling 2026-10-31, docs/archive/audio/AUDIO_TIERS.md): a material response or impact that keeps
+ * fewer permutations than OpenCE (AICA RAM) varies by pitch instead, only while a single permutation of it is resident. */
+static const uint8_t *pitch_rows;
+static uint32_t pitch_count;
 static const char (*group_names)[24];
 static const sfx_entry *entries;
 static const tag_row *tags;
@@ -146,6 +153,13 @@ static const area_row *areas;
 static const block_row *blocks;
 static slot_t *slots;
 static tagstate_t *tagstate;
+/* loading_read under the sfx context: the IO tab charges the disc reads inside it to SFX, not to the loaders. */
+static int sfx_loading_read(FILE *file, long offset, void *data, size_t bytes) {
+    const unsigned old = io_ctx_set(IOS_SFX);
+    const int ok = loading_read(file, offset, data, bytes);
+    io_ctx_set(old);
+    return ok;
+}
 static FILE *group_file[SFX_MAX_GROUPS];
 static loop_t loops[SFX_MAX_LOOPS];
 static uint32_t loop_rr;
@@ -174,10 +188,27 @@ static uint32_t next_random(void) {
 /* Runtime budget: what the AICA RAM pool leaves after the driver (0x30000 = 192 KB of 2 MB), the dialogue streams that
  * dialogue_init reserved (0 on Alpha maps, which never start it) and a safety margin. Replaces the fixed 1800 KB, which was
  * above what the pool holds once the streams are in (docs/archive/audio/AUDIO.md, Sound core). */
+static uint32_t aica_pool = SFX_AICA_POOL_BYTES;   /* R2: SFX_AICA_POOL_RECLAIMED_BYTES once sfx_aica_reclaim moved the KOS pool base */
 uint32_t sfx_budget_bytes(void) {
     uint32_t reserved = hw_reserved_bytes() + SFX_MARGIN_BYTES;
-    return reserved >= SFX_AICA_POOL_BYTES ? 0 : SFX_AICA_POOL_BYTES - reserved;
+    return reserved >= aica_pool ? 0 : aica_pool - reserved;
 }
+#ifndef SFX_HW_EXTERNAL
+/* R2: snd_init loads the ARM driver and builds the pool at AICA_RAM_START (snd_iface.c); snd_mem_init(base) rebuilds it lower
+ * (snd_mem.c: shutdown, one free block from base). Only legal before the first snd_mem_malloc: a block allocated before would be
+ * dropped from the pool, so the reclaim refuses when the pool is not whole. Later snd_init calls (snd_stream_init_ex) are no-ops. */
+uint32_t sfx_aica_reclaim(void) {
+    snd_init();
+    const uint32_t whole = snd_mem_available(), gain = SFX_AICA_KOS_BASE - SFX_AICA_RECLAIM_BASE;
+    if (whole >= 2048u * 1024u - SFX_AICA_KOS_BASE && snd_mem_init(SFX_AICA_RECLAIM_BASE) == 0 && snd_mem_available() == whole + gain)
+        aica_pool = SFX_AICA_POOL_RECLAIMED_BYTES;   /* a dev box (8 MB) keeps the retail figure */
+    else if (snd_mem_available() < whole)
+        snd_mem_init(SFX_AICA_KOS_BASE);   /* a failed rebuild gets KOS' own pool back */
+    printf("AICA pool %lu KB (base 0x%lx%s)\n",(unsigned long)(aica_pool / 1024), (unsigned long)(aica_pool == SFX_AICA_POOL_RECLAIMED_BYTES ? SFX_AICA_RECLAIM_BASE : SFX_AICA_KOS_BASE),
+           aica_pool == SFX_AICA_POOL_RECLAIMED_BYTES ? ", reserve reclaimed" : ", KOS default: reclaim refused");
+    return aica_pool;
+}
+#endif
 static uint32_t sfx_budget_free(void) { uint32_t b = sfx_budget_bytes(); return b > resident ? b - resident : 0; }
 
 int sfx_init(void) {
@@ -186,7 +217,9 @@ int sfx_init(void) {
     char index_path[64];
     snprintf(index_path, sizeof(index_path), "%s/sfx/sfx_index.bin", map_root());
     sfx_fail_lines = sfx_fail_quiet = 0;
+    const uint64_t io_t = IO_T0();
     FILE *f = fopen(index_path, "rb");
+    io_open_done(IOS_SFX, io_t);
     if (!f) {
         sfx_fail(index_path, "file open");
         return -1;
@@ -201,7 +234,7 @@ int sfx_init(void) {
     }
     blob = malloc((size_t)n);
     uint32_t h[7];
-    if (!blob || !loading_read(f, 0, blob, (size_t)n)) {
+    if (!blob || !sfx_loading_read(f, 0, blob, (size_t)n)) {
         fclose(f);
         sfx_shutdown();
         sfx_fail(index_path, blob ? "read" : "malloc");
@@ -211,9 +244,9 @@ int sfx_init(void) {
     memcpy(h, blob, sizeof(h));
     /* Version 1: groups, entries, tags, areas, preload. Version 2 appends u32 block_count and the block rows
      * (tools/assets/sfx_areas.py write_index). Both load. */
-    if (memcmp(blob, "DCSX", 4) || (h[1] != 1 && h[1] != 2 && h[1] != 3) || h[2] > SFX_MAX_GROUPS) {
+    if (memcmp(blob, "DCSX", 4) || h[1] < 1 || h[1] > 4 || h[2] > SFX_MAX_GROUPS) {
         sfx_shutdown();
-        sfx_fail(index_path, "not DCSX v1/v2/v3 or too many groups (version mismatch)");
+        sfx_fail(index_path, "not DCSX v1..v4 or too many groups (version mismatch)");
         return -1;
     }
     /* The row counts are file data: add the tables up in 64 bits so a corrupt count cannot wrap size_t (32 bit on the SH4) and pass the
@@ -234,6 +267,7 @@ int sfx_init(void) {
     areas = (const area_row *)(blob + off);           off += area_count * sizeof(area_row);
     off += preload_count * 4;
     gain_rows = NULL; gain_count = 0;
+    pitch_rows = NULL; pitch_count = 0;
     if (index_version >= 2) {
         uint32_t nb;
         if (off + 4 > (size_t)n) { sfx_shutdown(); sfx_fail(index_path, "no block count"); return -1; }
@@ -250,7 +284,7 @@ int sfx_init(void) {
                 return -1;
             }
     }
-    if (index_version == 3) {   /* the gain table: u32 count, then count x 8 bytes */
+    if (index_version >= 3) {   /* the gain table: u32 count, then count x 8 bytes */
         uint32_t ng;
         if (off + 4 > (size_t)n) { sfx_shutdown(); sfx_fail(index_path, "no gain count"); return -1; }
         memcpy(&ng, blob + off, 4);
@@ -259,6 +293,16 @@ int sfx_init(void) {
         gain_rows = blob + off;
         gain_count = ng;
         off += (size_t)ng * 8;
+    }
+    if (index_version >= 4) {   /* the pitch table: u32 count, then count x 12 bytes */
+        uint32_t np;
+        if (off + 4 > (size_t)n) { sfx_shutdown(); sfx_fail(index_path, "no pitch count"); return -1; }
+        memcpy(&np, blob + off, 4);
+        off += 4;
+        if (np > ((size_t)n - off) / 12) { sfx_shutdown(); sfx_fail(index_path, "pitch rows run past the file"); return -1; }
+        pitch_rows = blob + off;
+        pitch_count = np;
+        off += (size_t)np * 12;
     }
     if (off != (size_t)n) {
         sfx_shutdown();
@@ -296,14 +340,26 @@ static FILE *group_stream(unsigned group) {
     if (!group_file[group]) {
         char path[64];
         snprintf(path, sizeof(path), "%s/sfx/sfx_%s.bin", map_root(), group_names[group]);
+        const uint64_t io_t = IO_T0();
         group_file[group] = fopen(path, "rb");
+        io_open_done(IOS_SFX, io_t);
     }
     return group_file[group];
 }
 
+/* P0 (b12 a30a: v_grunt 111 KB refused with about 195 KB under the budget): the bytes nothing can evict, named on the refusal row so the next boot shows whether pins or the budget refuse. */
+static uint32_t pinned_bytes(void) {
+    uint32_t sum = 0;
+    for (uint32_t i = 0; i < entry_count; i++) if (slots[i].handle && slots[i].pinned) sum += entries[i].size;
+    return sum;
+}
+
 /* Evict unpinned clips, least recently used first, until `bytes` more fit the runtime budget. 0 when they cannot. */
-static int make_room(uint32_t bytes) {
+static uint32_t preload_headroom;   /* AICA_LAZY_HEADROOM while the ambience preloads (sfx_set_preload_headroom): the preloads leave this much for the lazy gameplay clips */
+void sfx_set_preload_headroom(uint32_t bytes) { preload_headroom = bytes; }
+static int make_room(uint32_t bytes, uint32_t headroom) {
     uint32_t budget = sfx_budget_bytes();
+    budget = budget > headroom ? budget - headroom : 0;
     while (resident + bytes > budget) {
         uint32_t victim = entry_count, oldest = ~0u;
         for (uint32_t i = 0; i < entry_count; i++)
@@ -329,7 +385,7 @@ static sfxhnd_t ensure_loaded(uint32_t id) {
         return s->handle;
     char what[48];
     snprintf(what, sizeof(what), "sfx clip %u (tag %u)", (unsigned)id, (unsigned)e->tag);
-    if (!make_room(e->size)) {
+    if (!make_room(e->size, preload_headroom)) {   /* AICA tiers: a preload of a later tier leaves the headroom too (it was blocks only) */
         sfx_fail(what, "no AICA room");
         return SFXHND_INVALID;
     }
@@ -342,7 +398,7 @@ static sfxhnd_t ensure_loaded(uint32_t id) {
     }
     memset(buf, 0, padded);
     sfxhnd_t h = SFXHND_INVALID;
-    if (loading_read(f, (long)e->offset, buf, e->size))
+    if (sfx_loading_read(f, (long)e->offset, buf, e->size))
         h = hw_load(buf, padded, e->rate);
     free(buf);
     if (h == SFXHND_INVALID) {
@@ -465,8 +521,9 @@ int sfx_preload_block(uint32_t first, uint32_t count) {
         if (slots[first + i].handle)
             slots[first + i].pinned = 1;   /* protect clips already resident before making room for the rest */
     if (need) {
-        if (!make_room(need)) {
-            SFX_LOG("SFX block %s (%u clips) NOT loaded: no AICA room for %u KB\n", block_label(first), (unsigned)count, (unsigned)(need >> 10));
+        if (!make_room(need, preload_headroom)) {
+            SFX_LOG("SFX block %s (%u clips) NOT loaded: no AICA room for %u KB (resident %u KB, budget %u KB, pinned %u KB)\n", block_label(first), (unsigned)count, (unsigned)(need >> 10),
+                    (unsigned)(resident >> 10), (unsigned)(sfx_budget_bytes() >> 10), (unsigned)(pinned_bytes() >> 10));
             return -1;
         }
         FILE *f = group_stream(group);
@@ -502,7 +559,7 @@ int sfx_preload_block(uint32_t first, uint32_t count) {
         at = 0;
         while (block_run(first, count, cap, &at, &run_start, &run_end)) {
             memset(buf, 0, padded_largest);
-            if (!loading_read(f, (long)run_start, buf, run_end - run_start)) {
+            if (!sfx_loading_read(f, (long)run_start, buf, run_end - run_start)) {
                 free(buf);
                 SFX_LOG("SFX block %s NOT loaded: read failed at %u\n", block_label(first), (unsigned)run_start);
                 return -1;
@@ -630,6 +687,30 @@ static void class_note(uint32_t id, uint64_t now, int chan) {
     live_pool[slot].chan = (int16_t)chan;
 }
 
+/* The play's pitch x 1000 (1000: as baked): a binary search of the version 4 rows by tag, then a random point of [lo, hi]. */
+static int perm_ready(const tag_row *t, uint32_t tag_index, uint32_t i);
+static int entry_pitch_x1000(uint32_t id) {
+    const uint32_t tag = entries[id].tag;
+    uint32_t lo = 0, hi = pitch_count;
+    while (lo < hi) {
+        uint32_t mid = (lo + hi) / 2, row;
+        memcpy(&row, pitch_rows + (size_t)mid * 12, 4);
+        if (row < tag) lo = mid + 1; else hi = mid;
+    }
+    uint32_t row = ~0u;
+    if (lo < pitch_count) memcpy(&row, pitch_rows + (size_t)lo * 12, 4);
+    if (row != tag) return 1000;
+    uint16_t p[3];
+    memcpy(p, pitch_rows + (size_t)lo * 12 + 4, 6);
+    if (p[2] & SFX_PITCH_ONE_PERM) {   /* the departure: only while one permutation of the sound is resident */
+        const tag_row *t = find_tag(tag);
+        unsigned ready = 0;
+        for (uint32_t i = 0; t && i < t->count && ready < 2; i++) ready += perm_ready(t, tag, i) != 0;
+        if (ready != 1) return 1000;
+    }
+    return p[1] > p[0] ? (int)p[0] + (int)(next_random() % (uint32_t)(p[1] - p[0] + 1)) : (int)p[0];
+}
+
 int sfx_play_entry(uint32_t id, int volume, int pan) {
     if (!slots || id >= entry_count || !slots[id].handle)
         return -1;
@@ -644,7 +725,11 @@ int sfx_play_entry(uint32_t id, int volume, int pan) {
     if (pan < 0) pan = 0; else if (pan > 255) pan = 255;
     diag_note_play(id);
     const int chan = hw_play(slots[id].handle, volume, pan);
-    if (chan >= 0) class_note(id, now_ms, chan);
+    if (chan >= 0) {
+        const int q = (entries[id].flags & SFX_ENTRY_LOOP) ? 1000 : entry_pitch_x1000(id);   /* loops take their pitch from sfx_loop_set_pitch */
+        if (q != 1000) hw_chan_freq(chan, (int)((uint64_t)entries[id].rate * (uint32_t)q / 1000u));   /* one AICA update right behind the start */
+        class_note(id, now_ms, chan);
+    }
     return chan;
 }
 
@@ -868,6 +953,7 @@ uint32_t sfx_resident_bytes(void) { return resident; }
 
 /* A resident retry (level.c level_resident_revert): every voice stops, the clips stay in sample RAM with their pins. */
 void sfx_silence(void) {
+    printf("SFX silence (caller %p)\n", __builtin_return_address(0));   /* her a30 report (almost no music): who stops every voice */
     for (unsigned i = 0; i < SFX_MAX_LOOPS; i++)
         loop_release(&loops[i]);
     loop_rr = 0;
@@ -897,6 +983,7 @@ void sfx_shutdown(void) {
     group_names = NULL; entries = NULL; tags = NULL; areas = NULL; blocks = NULL;
     group_count = entry_count = area_count = tag_count = preload_count = block_count = index_version = 0;
     gain_rows = NULL; gain_count = 0;
+    pitch_rows = NULL; pitch_count = 0;
     current_area = -1;
     resident = tick = 0;
 }

@@ -8,7 +8,7 @@ Output: assets_build/<map>/sfx/footsteps.bin (staged on the disc with the other 
 only report) and the block "footsteps" in assets_build/<map>/sfx/play_blocks.json (merged with the blocks other exporters wrote
 there; sfx_areas.py packs it into the "play" group).
 
-OpenCE evidence (docs/archive/audio/AUDIO.md, "Footsteps"):
+OpenCE evidence (docs/AUDIO.md, "Footsteps"):
   units/bipeds.c biped_try_to_make_footsteps (:2021) fires an animation event when the clip's frame equals its left / right foot
   frame index; biped_make_footstep (:1984) looks up the biped tag's `footsteps` (material_effects, class `foot`) tag;
   effects/material_effects.c material_effect_new_from_point (:153) probes the floor under the foot, reads the surface material and
@@ -32,7 +32,7 @@ Layout of footsteps.bin ('DCFS', little endian, src/footstep.c reads it):
   exporter keeps (VEHICLE_MATERIALS). Its sounds live in the block "vehfoot", loaded only in the BSPs whose floors use those materials.
 Backward compatible: nothing else reads the file; a map without it simply has silent feet.
 
-Departures (all listed in docs/archive/audio/AUDIO.md): the tables hold only the events the port can raise (player: walk, run, shuffle, jump,
+Departures (all listed in docs/AUDIO.md): the tables hold only the events the port can raise (player: walk, run, shuffle, jump,
 land; AI actors: run, because the port keeps every actor in the stand seat), only the materials the map's floors use (at least 1% of
 a BSP's walkable area, or sharing a sound with one that is kept), and at most 3 permutations per sound (AICA RAM)."""
 import argparse
@@ -60,7 +60,7 @@ SEATS, CLASSES, DIRECTIONS = ("stand", "crouch"), ("unarmed", "rifle"), ("front"
 ARMED_CLASSES = ("pistol", "rifle", "missile")   # the cyborg's weapon classes: one table row for all, the foot frames are equal
 MIN_SHARE = 0.01        # a material is kept when it is at least this share of some BSP's walkable (non NONE) area ...
 MIN_AREA = 4.0          # ... and covers at least this many square world units
-SPLIT_BLOCKS = False    # one footsteps block per distinct sound set of the BSPs (lossless, the loader reads footsteps_2 ..): measured 2026-10-30, it frees AICA in BSPs that are not the binding one and recovers no quality step on any map (docs/archive/audio/AUDIO.md), so off
+SPLIT_BLOCKS = False    # one footsteps block per distinct sound set of the BSPs (lossless, the loader reads footsteps_2 ..): measured 2026-10-30, it frees AICA in BSPs that are not the binding one and recovers no quality step on any map (docs/AUDIO.md), so off
 MAX_PERMS = 3           # permutations kept per footstep sound: AICA RAM (1856 KB pool, c40 would need 690 KB with all of them)
 BLOCK = "footsteps"
 VEHICLE_FOOT = "vehicles\\vehicle"   # the Warthog, Ghost ... `material effects` foot tag (units/vehicles.c create_slipping_effects)
@@ -69,7 +69,7 @@ VEHICLE_BLOCK = "vehfoot"
 VEHICLE_DIRT_BLOCK = "vehdirt"             # dirt_skid: its own block, loaded only in the BSPs with dirt or sand floors
 VEHICLE_DIRT = frozenset({0, 1})
 VEHICLE_DIRT_MAPS = frozenset({"c10"})     # the lead's yes: dirt_skid on c10 only (its exterior a / b), no other map's dirt floors
-VEHICLE_MATERIALS = frozenset({28}) | VEHICLE_DIRT   # water (water_tires 28), dirt and sand (dirt_skid 0, 1: the lead's yes on the per-BSP AICA slack, docs/archive/audio/AUDIO.md);
+VEHICLE_MATERIALS = frozenset({28}) | VEHICLE_DIRT   # water (water_tires 28), dirt and sand (dirt_skid 0, 1: the lead's yes on the per-BSP AICA slack, docs/AUDIO.md);
 #                                          water_driving is the snow (3) and ice (31) row: no water map has such a floor, so it is never loaded
 AI_MAPS = {"a10", "a30", "b30"}   # maps with AI actors whose feet are wired (a30 / b30: CE fidelity plan D2, their water splashes): only they need the AI feet
 GAIN_ONE = 255
@@ -360,7 +360,7 @@ def export(name, ai):
             merge_blocks(play_json, {"name": BLOCK, "bsps": None, "entries": block_entries})
     else:
         drop_block(play_json, BLOCK)
-    # the vehicle foot's sounds: every permutation, in the BSPs whose own floors use a material that has one (docs/archive/audio/AUDIO.md "Vehicle foot sounds")
+    # the vehicle foot's sounds: every permutation, in the BSPs whose own floors use a material that has one (docs/AUDIO.md "Vehicle foot sounds")
     # two blocks (water_tires, dirt_skid), each loaded only in the BSPs whose floors use its own materials; footstep.c plays a row only when its block is resident
     vehicle_tags = [t for t in sound_tags if t in vehicle_snd_tags]
     vehicle_bsps, vehicle_bytes = [], 0

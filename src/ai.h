@@ -112,7 +112,7 @@ enum { AI_SENSE_BLIND = 1, AI_SENSE_DEAF = 2 };
 typedef struct {
     uint8_t defending;       /* platoon bits for the first 8 platoons of an encounter (the a10 maximum is 5) */
     uint8_t maneuvering;     /* platoon bits: ai_retreat / the maneuver rule fired */
-    uint8_t follow;          /* ai_follow_target_players */
+    uint8_t follow;          /* encounter->follow_target_type: 0 none, 1 ai_follow_target_players, 2 ai_follow_target_ai (follow_ref) */
     uint8_t playfight;
     uint8_t rule_done;       /* platoon bits whose defend rule already fired */
     uint8_t maneuver_off;    /* platoon bits ai_maneuver_enable switched off (platoon->maneuver_disable) */
@@ -122,6 +122,7 @@ typedef struct {
     uint32_t auto_flip[2];   /* squads 0..63: the squad's automatic_migration_target differs from its definition bit (ai_automatic_migration_target, ai_script.c:1462) */
     uint16_t link[3];        /* ai_link_activation (encounters.c:1418 encounter_link_activation): up to 3 linked encounters, encounter + 1, 0 none */
     int32_t pvs_until;       /* the tick until which the encounter counts as active: an actor of it wanted to be awake (in the players' PVS) at tick - ENCOUNTER_REMAIN_ACTIVE_TIME (150, encounters.c:334) */
+    uint32_t follow_ref;     /* encounter->follow_target_ai_index (ai_follow_target_ai, ai_script.c:1581): the ai reference whose living actors the squads follow, when follow == 2 */
     float follow_distance;   /* encounter->follow_target_distance (ai_follow_distance, ai_script.c:1508): the tolerance of the follow migration (encounters.c:3849); 0 unset, 2 wu */
 } ai_encounter_state_t;
 /* J2c: the panic types src/ai.c raises (OpenCE actions.c:264 _actor_panic_*; 4 has no name in the source: J2b's no-cover fallback) and the forced flee
@@ -218,6 +219,8 @@ enum { AI_OP_MAGIC_SEE, AI_OP_MAGIC_SEE_PLAYERS, AI_OP_TRY_FIGHT, AI_OP_TRY_FIGH
        AI_OP_PREFER_TARGET,     /* ai_prefer_target of (ai_actors ref) (ai_script.c:4073): extra 0 / 1, the units are preferred targets of their enemies (_unit_preferred_target_bit) */
        AI_OP_NO_MELEE,          /* object_set_melee_attack_inhibited of (list_get (ai_actors ref) n) (damage.c:803, _object_melee_attack_inhibited_bit): extra bit 0 = inhibited, bits 8.. = n + 1; the level sets it on that unit's row */
        AI_OP_BERSERK,           /* ai_berserk of an ai reference (ai_script.c:1261, actor_perception.c:2968): extra 0 / 1; the emotion stays on until the script turns it off */
+       AI_OP_FOLLOW_AI,         /* ai_follow_target_ai (ai_script.c:1556): the reference's encounter (a & 0xffff) follows the living actors of the ai reference in `extra` (encounters.c:3635
+                                 * _follow_target_ai); extra CAMPAIGN_NONE = no follow target (_follow_target_none, :1576) */
        AI_OP_COUNT };   /* tools/assets/convert_campaign.py AI_OPS */
 /* ai_place made unit `spawn` (a campaign spawn row) anew: its scenario squad, platoon and starting command list, and its squad delay. */
 void ai_place_unit(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t spawn);

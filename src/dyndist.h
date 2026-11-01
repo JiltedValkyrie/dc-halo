@@ -20,8 +20,8 @@
  *     reports `saturated` (every character in view far, and the arms low or not drawn). It may give characters back only while S2 and S3 are at their top
  *     (dyndist_s1_may_recover), so the three never pull against each other.
  *  S2 draw distance (DRAW DISTANCE DYNAMIC): steps down only after S1 has been saturated for DYN_DOWN_S (or S1 is off). Floor DYN_FLOOR_PCT on foot,
- *     DYN_VEHICLE_FLOOR_PCT in any seat of a vehicle (a target under it walks up, no instant jump). Underground (level.c's per-map cave latch) the percent is
- *     pinned at DYN_PIN_PCT and S2 is skipped both ways.
+ *     DYN_VEHICLE_FLOOR_PCT in any seat of a vehicle (a target under it walks up, no instant jump). Underground (level.c's per-map cave latch) the top is
+ *     capped at DYN_PIN_PCT and S2 steps below it from the frame time as anywhere else (her release ask 2026-11-01; it was a fixed pin).
  *  S3 detail-map distance (rides on DRAW DISTANCE DYNAMIC, no menu value of its own): steps only when S2 is at its floor or pinned; walks down the DETAIL
  *     DISTANCE table from the chosen value to index DYN_DETAIL_MIN_IDX (3 wu), never to 0 (OFF: detail textures are uploaded at load only when the
  *     distance is above 0, so 0 would leave nothing to bring back). Its live distance walks DYN_DETAIL_WU_S wu a second, so the fade edge slides.
@@ -51,7 +51,7 @@
 #define DYN_LERP_S 0.75f        /* one 5% step takes this long to show */
 #define DYN_MAX_DT 0.1f         /* a long frame (load, pause) counts as this much */
 #define DYN_VEHICLE_FLOOR_PCT 50.0f   /* in a vehicle the world comes at you fast: never under half (her request C) */
-#define DYN_PIN_PCT 90.0f       /* underground (her request D): fixed, S2 skipped */
+#define DYN_PIN_PCT 90.0f       /* underground (her request D): the cap; since her release ask (2026-11-01) S2 steps below it from the frame time */
 #define DYN_DETAIL_MIN_IDX 1    /* S3's lowest DETAIL DISTANCE index: 3 wu, never 0 (OFF) */
 #define DYN_DETAIL_WU_S 4.0f    /* S3's live distance walks 1 wu per 0.25 s */
 
@@ -83,7 +83,7 @@ static inline void dyndist_reset(dyndist_t *d) {
 
 /* PER-MAP CEILING (her approval 2026-10-29; Halo: DCE DEPARTURE, OpenCE has no cap): a heavy open map (a50's exterior) starts and tops out below the global 90 % / 100 %, from
  * the replayed submitted-vertex counts (level.c dd_map_ceiling, docs/PERF_NOTES.md). Applies only while DYNAMIC drives; a fixed slider value is untouched. A ceiling under the
- * floor in force (30 % on foot, 50 % in a vehicle) is raised to that floor: the floor wins. The underground pin (DYN_PIN_PCT) may exceed the ceiling. Call after dyndist_reset. */
+ * floor in force (30 % on foot, 50 % in a vehicle) is raised to that floor: the floor wins. Underground the top is the lower of this and DYN_PIN_PCT. Call after dyndist_reset. */
 static inline void dyndist_set_ceiling(dyndist_t *d, float pct) {
     if (pct > DYN_MAX_PCT) pct = DYN_MAX_PCT;
     if (pct < DYN_FLOOR_PCT) pct = DYN_FLOOR_PCT;
@@ -94,7 +94,8 @@ static inline void dyndist_set_ceiling(dyndist_t *d, float pct) {
 /* The top of S2 this frame: the ceiling, or the floor in force when that is higher. */
 static inline float dyndist_top(const dyndist_t *d) {
     const float f = d->vehicle ? DYN_VEHICLE_FLOOR_PCT : DYN_FLOOR_PCT;
-    return d->max_pct > f ? d->max_pct : f;
+    const float top = d->max_pct > f ? d->max_pct : f;
+    return d->pinned && top > DYN_PIN_PCT ? DYN_PIN_PCT : top;   /* underground: capped at DYN_PIN_PCT, S2 still walks below it (her release ask: DYNAMIC acts in the a30 basement) */
 }
 
 /* S3 setup: table = the DETAIL DISTANCE values (index 0 = OFF), menu = the chosen index. A choice at or under DYN_DETAIL_MIN_IDX leaves S3 out. */
@@ -120,7 +121,7 @@ static inline float dyndist_floor(const dyndist_t *d) { return d->vehicle ? DYN_
 
 /* 1: S1 may give a character (or the arms) back: S2 at its top (or pinned) and S3 at the chosen distance (or absent). */
 static inline int dyndist_s1_may_recover(const dyndist_t *d) {
-    const int s2_top = d->pinned || (d->target >= dyndist_top(d) && d->pct >= dyndist_top(d));
+    const int s2_top = (d->target >= dyndist_top(d) && d->pct >= dyndist_top(d));
     const int s3_top = !d->detail_on || (d->detail_idx == d->detail_menu && d->detail == d->detail_table[d->detail_menu]);
     return s2_top && s3_top;
 }
@@ -132,8 +133,8 @@ static inline void dyndist_update(dyndist_t *d, float work_ms, float dt) {
     if (!d->primed) { d->ema_ms = work_ms; d->primed = 1; }
     else { const float a = dt / DYN_EMA_S; d->ema_ms += (work_ms - d->ema_ms) * (a > 1.0f ? 1.0f : a); }
     const float floor_pct = dyndist_floor(d);
-    if (d->pinned) d->target = DYN_PIN_PCT;                   /* underground: S2 fixed */
-    else if (d->target < floor_pct) d->target = floor_pct;   /* boarded under the vehicle floor: walk up to it */
+    if (d->target > dyndist_top(d)) d->target = dyndist_top(d);   /* underground: down to the cap at once */
+    if (d->target < floor_pct) d->target = floor_pct;   /* boarded under the vehicle floor: walk up to it */
     /* the lerp: linear toward the target, never past it */
     const float rate = DYN_STEP_PCT / DYN_LERP_S * dt;
     if (d->pct < d->target) { d->pct += rate; if (d->pct > d->target) d->pct = d->target; }
@@ -156,7 +157,7 @@ static inline void dyndist_update(dyndist_t *d, float work_ms, float dt) {
         d->slow_s = 0.0f;
         int stepped = 0;
         if (!d->s1_on || d->s1_sat_s >= DYN_DOWN_S) {   /* S1 first: S2 / S3 wait until it has had half a second saturated */
-            if (!d->pinned && d->target > floor_pct) { d->target -= DYN_STEP_PCT; stepped = 1; }           /* S2 */
+            if (d->target > floor_pct) { d->target -= DYN_STEP_PCT; stepped = 1; }           /* S2 */
             else if (d->detail_on && d->detail_idx > DYN_DETAIL_MIN_IDX) { d->detail_idx--; stepped = 1; }  /* S3: S2 at its floor or pinned */
         }
         if (stepped) {
@@ -166,7 +167,7 @@ static inline void dyndist_update(dyndist_t *d, float work_ms, float dt) {
     } else if (d->fast_s >= d->up_need_s) {
         d->fast_s = 0.0f;
         if (d->detail_on && d->detail_idx < d->detail_menu) d->detail_idx++;   /* S3 back first */
-        else if (!d->pinned && d->target < dyndist_top(d)) d->target += DYN_STEP_PCT;   /* then S2; at the top S1 recovers (dyndist_s1_may_recover) */
+        else if (d->target < dyndist_top(d)) d->target += DYN_STEP_PCT;   /* then S2; at the top S1 recovers (dyndist_s1_may_recover) */
     }
 }
 #endif

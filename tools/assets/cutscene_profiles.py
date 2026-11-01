@@ -17,7 +17,7 @@ Profile schema 3 (schema 1 and 2 files load transparently, a missing list means 
   original actor kind). Key 'gp:spawn:<id>'.
 Representation vocabulary: "Default" = no representation key / no row (port policy decides), "Model" = 'mesh', "Card" = 'card'.
 Legacy 'source' rows are read as Default.
-Schema 3 placement fields (Dreamcast departures the user asks for; OpenCE has neither, docs/archive/build/DCE_MAP_EDITOR.md):
+Schema 3 placement fields (Dreamcast departures the user asks for; OpenCE has neither, docs/DCE_MAP_EDITOR.md):
   cull_distance  world units (0.1 wu steps, at most CULL_MAX); the runtime stops drawing the placement beyond it instead of
                  its MODEL_FAR / CARD_FAR default (src/level.c placement_reach). Written to .pl bytes 30-31 as u16 x10.
   disabled       true: the row is left out of every .pl (the object does not exist on the Dreamcast).
@@ -130,7 +130,7 @@ EXCLUDE_PREFIXES = ("sky\\", "\\fp\\", "scenery\\halo\\halo", "scenery\\planets\
                     "single_marker", "point light", "emitters\\", "blast bolt", "\\custom\\", "characters\\cortana\\")
 HERO_PREFIXES = ("characters\\captain\\", "characters\\cyborg\\")
 VEHICLE_PREFIXES = ("vehicles\\", "scenery\\vehicles\\")   # vehicle models: a model by default, like everything else (Card allowed)
-# Atlas sizes (docs/archive/graphics/IMPOSTORS.md): DCIM 512 side / 256 side blobs; scripted DCIA clips ~92 KB.
+# Atlas sizes (docs/IMPOSTORS.md): DCIM 512 side / 256 side blobs; scripted DCIA clips ~92 KB.
 STATIC_ATLAS_BYTES = 91574
 SMALL_ATLAS_BYTES = 26038
 CLIP_ATLAS_BYTES = 92150
@@ -183,7 +183,7 @@ def normalize_representation(value) -> str | None:
     raise ValueError(f"unknown representation {value!r}")
 
 
-# Per-instance character LOD (docs/archive/build/DCE_MAP_EDITOR.md): None = Auto (src/level.c character LOD rule), 'high' = never lowered,
+# Per-instance character LOD (docs/DCE_MAP_EDITOR.md): None = Auto (src/level.c character LOD rule), 'high' = never lowered,
 # 'low' = always the low version. The binary code is src/level.c PLACEMENT_LOD_AUTO / _HIGH / _LOW.
 LOD_CODE = {None: 0, "high": 1, "low": 2}
 
@@ -665,13 +665,14 @@ def set_spawn_override(profile: dict, spawn_id: int, encounter: str, squad: str,
 REPRESENTATION_BYTE = {None: 0, "mesh": 1, "card": 2}   # .pl byte 29 bits 0-1 (src/cinematic.h placement representation)
 PL_LOD_SHIFT = 2   # .pl byte 29 bits 2-3: the LOD code (LOD_CODE; src/level.c placement_t.lod)
 PL_CUTSCENE_HIDDEN = 0x10   # .pl byte 29 bit 4: 'Hide in cutscene' (src/level.c PL_CINEMA_HIDDEN)
+PL_AT_REST = 0x20   # .pl byte 29 bit 5: a scenario item created at rest (weapon flags / equipment misc flags bit 0; src/level.c PL_AT_REST)
 
 
-def pl_flags_byte(representation_byte: int, lod: int, cutscene_hidden: bool = False) -> int:
-    """.pl byte 29: representation in bits 0-1, LOD code in bits 2-3, hidden in cutscenes bit 4 (bits 5-7 zero)."""
+def pl_flags_byte(representation_byte: int, lod: int, cutscene_hidden: bool = False, at_rest: bool = False) -> int:
+    """.pl byte 29: representation in bits 0-1, LOD code in bits 2-3, hidden in cutscenes bit 4, item at rest bit 5 (bits 6-7 zero)."""
     if not 0 <= int(representation_byte) <= 2 or not 0 <= int(lod) <= 2:
         raise ValueError(f".pl representation {representation_byte} / lod {lod} out of range")
-    return int(representation_byte) | int(lod) << PL_LOD_SHIFT | (PL_CUTSCENE_HIDDEN if cutscene_hidden else 0)
+    return int(representation_byte) | int(lod) << PL_LOD_SHIFT | (PL_CUTSCENE_HIDDEN if cutscene_hidden else 0) | (PL_AT_REST if at_rest else 0)
 
 
 def placement_representation_byte(profile: dict | None, kind: str, block_index: int) -> int:

@@ -23,7 +23,7 @@ reusing one (a removed actor leaves a gap row), always below 65536: cutscene, sc
 tag into 16 bits. Names: `<donor family>\\custom\\<name>`: the donor's family keeps swap lists and runtime name rules (character,
 vehicle) right; the `\\custom\\` part keeps the card baker away (no retail tag behind it).
 
-OpenCE has no such thing: this is a Dreamcast / modding departure the user asks for (docs/archive/build/DCE_MAP_EDITOR.md).
+OpenCE has no such thing: this is a Dreamcast / modding departure the user asks for (docs/DCE_MAP_EDITOR.md).
 """
 from __future__ import annotations
 
@@ -497,7 +497,7 @@ def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict
             mat = materials.get(name, {})
             if jiggle:
                 weights = jw.chest_weights(pos, out["n0"])
-                if weights.any() and mat.get("kind") not in ("additive", "alpha"):   # alpha: the cortana2 hologram (docs/archive/graphics/SH4DER_CORTANA.md)
+                if weights.any() and mat.get("kind") not in ("additive", "alpha"):   # alpha: the cortana2 hologram (docs/plans/SH4DER_CORTANA.md)
                     raise CustomModelError(f"material {name!r} has chest weights but is not additive or alpha: its vertex pad byte would be read as a mask")
                 out["pad"] = weights
                 jig_here += int((weights > 0).sum())

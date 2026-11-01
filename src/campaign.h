@@ -94,7 +94,7 @@ enum { CAMP_SCREEN_LETTERBOX, CAMP_SCREEN_HUD, CAMP_SCREEN_TITLE, CAMP_SCREEN_FA
 /* cinematic_show_letterbox (cinematics.c:295), show_hud (hud.c:299), cinematic_set_title (:509; arg = the help text string), fade_in / fade_out
  * (player_effects.c:432, :448; arg = ticks, value = r << 16 | g << 8 | b) */
 #define CAMPAIGN_MAX_CONVERSATIONS 64   /* a10 has 20, a30 59 (indices up to 58) */
-enum { CAMP_OBJECT_CREATE, CAMP_OBJECT_DESTROY };
+enum { CAMP_OBJECT_CREATE, CAMP_OBJECT_DESTROY, CAMP_OBJECT_PVS_SET, CAMP_OBJECT_PVS_CLEAR };   /* F103a: object_pvs_set_object / object_pvs_clear (objects.c:512, :575) */
 /* CAMP_VEHICLE (vehicles spec P-B5, D4 and D12). aux = op | (the vehicle's scenario object name << 8). The create / destroy of a vehicle are CAMP_OBJECT (P-B3).
  * TELEPORT (hs_object_teleport): arg the cutscene flag. ENTER (unit_scripting_enter_vehicle): arg the unit (CAMP_VEH_UNIT_PLAYER, or an ai reference whose
  * (value >> 16) - 1'th living unit is meant, 0 the first), value & 0xffff the seat label hash (campaign_label_hash: the label is compared whole and without
@@ -344,6 +344,7 @@ typedef struct {
     int32_t timer_reference;
     int16_t timer_ticks, timer_flash_cutoff, timer_x, timer_y, timer_corner;
     uint8_t timer_paused, timer_enabled;
+    uint16_t pvs_object;   /* F103a (in the tail padding: the snapshot stays 22968 B): the activating object (objects.c:512 object_pvs_set_object), object name + 1, 0 none; in the revert snapshot, not in a disc save */
 } campaign_snapshot_t;
 
 typedef struct {

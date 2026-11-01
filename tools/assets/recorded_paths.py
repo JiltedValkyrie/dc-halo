@@ -273,7 +273,7 @@ def simulate_biped(controls, x, y, yaw, clips, label, turn_speed, cosine_thresho
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------
-# VEHICLE RECORDINGS (vehicles spec phase P-C1, docs/archive/feature/VEHICLES_SPEC.md "P-C1 appendix").
+# VEHICLE RECORDINGS (vehicles spec phase P-C1, docs/plans/vehicles/SPEC.md "P-C1 appendix").
 #
 # A recording on a vehicle is the same control stream: recorded_animations_update -> unit_control(vehicle) sets throttle, desired facing and
 # control flags, and the VEHICLE'S OWN PHYSICS makes the pose (units/vehicles.c vehicle_update). A recording holds no position at all.
@@ -1179,7 +1179,7 @@ def bake_a30_pods(root, stride=PATH_STRIDE, ground=True, dtype=np.float64, work=
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------
-# P-C4: the AI-flown Banshee (vehicles spec P-C4, docs/archive/feature/VEHICLES.md "Banshees"). No a30 script plays a recording on a Banshee: its two pilots'
+# P-C4: the AI-flown Banshee (vehicles spec P-C4, docs/VEHICLES.md "Banshees"). No a30 script plays a recording on a Banshee: its two pilots'
 # command lists (`lz_banshee_1..3`: set radius, go to, die) drive it. OpenCE evidence, read for this phase:
 #   * ai/actor_moving.c :3057 / :3251 (_actor_vehicle_driver_directional_flying): the pilot moves in 3D (move_in_3d), desired facing = toward its
 #     movement target; :3184 the vehicle's ai_steering_* limits; :2226 with no path it flies straight ahead.

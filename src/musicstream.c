@@ -1,5 +1,6 @@
 /* Music files streamed from the CD: format, read-ahead ring, margin accounting (src/musicstream.h). Portable, host tested by tests/musicstream_test.c. */
 #include "musicstream.h"
+#include "io_prof.h"   /* the IO tab: each ring refill is timed (no-ops off the console) */
 
 #include <string.h>
 
@@ -137,7 +138,9 @@ static size_t read_run(music_t *m, uint8_t *dst, size_t want, int to_sector) {
         m->stats->reads++;
         if (abs % DCM_SECTOR) m->stats->unaligned_reads++;
     }
+    const uint64_t io_t = IO_T0();   /* the IO tab: a refill is a disc read on the game thread */
     const size_t got = fread(dst, 1, (size_t)len, m->file);
+    io_read_done(IOS_MUSIC, io_t, (uint32_t)got);
     m->file_at += (long)got;
     m->src += (uint32_t)got;
     if (got != len) { m->failed = 1; m->file_at = -1; return got; }

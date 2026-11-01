@@ -180,13 +180,21 @@ class A30Textures(unittest.TestCase):
         self.assertEqual(budget["failed"], [])
 
     def test_only_the_vehicle_hull_maps_changed_side(self):
-        """Every other a30 bitmap keeps the default policy: no 'default' texture above 128 px except the vehicles' , the Chief's first-person hands (KEEP_ORIGINAL) and the exact HIRES_BITMAPS list."""
+        """The a30 size policy: a 'default' texture above 128 px is a vehicle's, the Chief's first-person hands (KEEP_ORIGINAL), the exact HIRES lists, or a levels WORLD base map (up to
+        WORLD_TEXTURE_LIMIT, 256: WORLD_LOOK item 1). Nothing else, and nothing above its limit; detail maps (by tag usage or by use in a shader's detail slot) stay 128."""
         big = [n for n, i in self.by_name.items() if i["data"][0].get("cat") == "default" and i["data"][0].get("side", 0) > 128]
         self.assertTrue(big)
         for n in big:
-            self.assertTrue(n.startswith("vehicles\\") or n in cbm.KEEP_ORIGINAL or n in cbm.HIRES_BITMAPS or n.lower() in cbm.HIRES512_BITMAPS, n)
+            side = self.by_name[n]["data"][0]["side"]
+            special = n.startswith("vehicles\\") or n in cbm.KEEP_ORIGINAL or n in cbm.HIRES_BITMAPS or n.lower() in cbm.HIRES512_BITMAPS
+            world = n.lower().startswith("levels\\") and side <= cbm.WORLD_TEXTURE_LIMIT
+            self.assertTrue(special or world, n)
             if n in cbm.HIRES_BITMAPS:
-                self.assertLessEqual(self.by_name[n]["data"][0]["side"], cbm.HIRES_TEXTURE_LIMIT, n)
+                self.assertLessEqual(side, cbm.HIRES_TEXTURE_LIMIT, n)
+        for n, i in self.by_name.items():
+            if i["data"][0].get("cat") == "detail":
+                self.assertLessEqual(i["data"][0]["side"], 128, n)
+        self.assertEqual(self.by_name[chr(92).join(("levels", "a30", "bitmaps", "detail ground"))]["data"][0]["side"], 128)   # usage default, used as a micro detail map (convert_bitmaps.DETAIL_SLOT)
 
 
 @unittest.skipUnless(os.environ.get("A10_BITMAPS_GOLDEN"), "A10_BITMAPS_GOLDEN is not set")

@@ -19,13 +19,15 @@ collision_move_pill exactly as physics/collisions.c collision_get_features_in_sp
   header (16 B)        'DCOF' | version u32 (1) | part_count u32 (= the parts of objcoll.pak, same order) | 0
   part_count x (8 B)   offset u32, size u32 (from the file start; blobs 4 byte aligned)
   DCMF v2 blobs        collision_features.py encode(build_model(bsp, objects=True)): the part's surfaces / rings / leaf lists over the DCCB blob's own bsp3d nodes and
-                       planes (a DCMF has no copy of them), no biped rows, no climb or neighbour rows. docs/archive/reference/ASSETS.md "Object collision features".
+                       planes (a DCMF has no copy of them), no biped rows, no climb or neighbour rows. docs/ASSETS.md "Object collision features".
 
 Which objects (OpenCE): palette kinds 0 scenery, 6 control, 7 light fixture (convert_placements.py kind ids) whose object
 definition has a `collision model`. Bipeds collide with structure, scenery, vehicles and machines
 (physics/collisions.h flags 0x20C3A0); line of sight and projectiles include scenery. Machines (doors) stay in doorcoll.pak.
 Parts follow collision_models.c collision_model_test_vector: one bsp per coll node with a valid region, in that node's space,
 the first min(coll nodes, model nodes) nodes (collision_parts.py).
+Dreamcast departure (named per model in tools/assets/simple_collision.json, box_collision.py): a few models get a handful of boxes instead of their full hull BSP, where the
+hull costs milliseconds per move on the SH-4 (the a30 crashed lifepod, 865 nodes).
 Dreamcast departure: the bsp is always permutation 0 (bsps[0]), as rendered; OpenCE picks a random one per region.
 No collision is invented: an object without a coll tag (shrubs, saplings, tree_leafy_medium) stays walk-through as in Halo.
 Placements are at rest (bind pose, no animation), as the renderer draws them.
@@ -212,12 +214,16 @@ def bake(directory, quiet=False):
     pack = cc.Pack(directory)
     scenario = next(pack.node(i) for i, t in pack.tags.items() if t.cls == "scnr")
     models, census = collect(pack, scenario, cparts.model_blobs(directory), cc.NONE, features=True)
+    import box_collision   # Dreamcast departure: the models tools/assets/simple_collision.json names for this map get a few boxes instead of the full hull
+    models, simplified = box_collision.apply_overrides(models, directory.name)
     scripted = scripted_placements(pack, scenario, cc.NONE)
     pack.stream.close()
     if not quiet:
         print_census(census)
     data = build_pak(models, scripted)
     if not quiet:
+        for note in simplified:
+            print(f"  simplified collision (boxes): {note}")
         print(f"  {len(read_scripted(data))} 'not automatic' placements with collision: script-created, left non-solid")
     target = directory / "campaign" / "objcoll.pak"
     target.parent.mkdir(parents=True, exist_ok=True)

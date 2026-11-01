@@ -3,7 +3,7 @@
 One class drives both the interactive ViewportWidget and the headless snapshot tool, so a PNG shows exactly what the editor
 shows. Needs a current OpenGL 3.3 core context for everything except the pure-CPU setters.
 
-What is drawn (all of it matches what the Dreamcast does, see docs/archive/build/DCE_MAP_EDITOR.md):
+What is drawn (all of it matches what the Dreamcast does, see docs/DCE_MAP_EDITOR.md):
   - models  the catalog's models.pak mesh, first permutation per region, idle pose; shade = 0.45 + 0.55 n.sun (level.c draw_part),
             (0.65 + 0.35 n.sun) * 1.3 in a cutscene on the a10_space BSP (level.c:1853)
   - cards   the baked cel nearest to the eye, camera-facing quad pulled toward the eye (level.c draw_cards, render/cards.py).

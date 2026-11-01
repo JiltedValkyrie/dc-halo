@@ -2,7 +2,7 @@
 
 b40 follows b30 in OpenCE main.c scenario_paths (next is c10, an Alpha map). Nothing is hand-built: the tracks are the automatic entry points of the scenario scripts.
 Unsupported operations are skipped and logged (spec D1); cutscene scripts are skipped (spec D3b). VEHICLES is True since 9c P5a: the whole palette
-but the Scorpion is simulated (docs/archive/feature/VEHICLES.md "Vehicles on b40 and c40 (9c P5)").
+but the Scorpion is simulated (docs/VEHICLES.md "Vehicles on b40 and c40 (9c P5)").
 """
 NAME = "b40"
 PLAYABLE = True
@@ -24,7 +24,7 @@ SEAT_LABELS = {"warthog": ("W-driver", "W-passenger", "W-gunner"), "ghost": ("G-
 # cinematic_ext_a_pelican, ext_b_a_dropship_a, ext_b_b_dropship_a, ext_b_b_dropship_b)
 VEHICLE_PATH_OBJECTS = ("insertion_pelican", "pelican_a", "c_dropship_b")
 RECORDING_PLAY_ENDS_IN_HOVER = True   # insertion_pelican rec 19 and pelican_a rec 0 are plain recording_play, each followed by recording_time waits then the next play (OpenCE recorded_animations.c :361-366)
-# 2026-10-30 (as c40, docs/archive/feature/VEHICLES.md "c40 boot fixes"): the bridge turrets, a Ghost and a Banshee stand 2-7 wu outside the small BSPs b40_a1 / a2 / a3 / b3 / c1 next to them; a vehicle exists only in the BSPs of its mask
+# 2026-10-30 (as c40, docs/VEHICLES.md "c40 boot fixes"): the bridge turrets, a Ghost and a Banshee stand 2-7 wu outside the small BSPs b40_a1 / a2 / a3 / b3 / c1 next to them; a vehicle exists only in the BSPs of its mask
 VEHICLE_BSP_MARGIN = 6.5
 # 2026-10-30 census (tests/test_vehicle_routes.py): `not automatic` placements no script creates (object_create / _anew / _containing, OpenCE objects.c object_new_from_scenario; a BSP switch
 # re-places scenery and light fixtures only, object_types.c :1046). ext_c_turret_a and the two ext_b_a ghosts are only ai_go_to_vehicle / ai_vehicle_enterable_disable targets (OpenCE does
@@ -45,7 +45,7 @@ OPENCE_ZERO_COUNT = True
 INLINE_DORMANT = ()
 MOVIES = ()
 # No dialogue stream is built for b40 (as a50 and b30): ai_conversation lines are timed from the snd! source length, only the voice is missing.
-# SILENT_CONVERSATIONS is gone: the dialogue stream is built (docs/archive/audio/AUDIO.md "Dialogue, music and unit vocals on a50, b30, b40")
+# SILENT_CONVERSATIONS is gone: the dialogue stream is built (docs/AUDIO.md "Dialogue, music and unit vocals on a50, b30, b40")
 SKIPPED_STATICS = {}
 # The ending (her b10 boot 2026-10-29: the control room scene after the holo panel was silent, no dialogue, no lip sync): game_win_script runs
 # `(if (cinematic_skip_start) (cutscene_extraction))`, then game_won. cutscene_extraction (switch_bsp 2 = b40_c; the Chief plugs Cortana into the

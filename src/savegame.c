@@ -383,6 +383,7 @@ int save_unpack(save_t *s, const uint8_t *data, size_t size) {
 #include <dc/vmu_pkg.h>
 #include <dc/vmufs.h>
 #include "vmu_icon.h"
+#include "io_prof.h"   /* the IO tab: VMU reads and writes are timed */
 
 /* 32x32, 4 bits per pixel, two colours: the LCD icon (48x32, 1 bit) squeezed to 32 columns. */
 static void file_icon(uint8_t icon[512], uint16_t palette[16]) {
@@ -426,11 +427,19 @@ int save_vmu_write(const uint8_t *data, size_t size) {
     vmu_dir_t existing;
     void *old = NULL;
     int old_size = 0;
-    if (vmufs_read(dev, SAVE_FILE_NAME, &old, &old_size) == 0) { free(old); free_blocks += (old_size + 511) / 512; }   /* overwriting frees its own blocks */
+    const uint64_t io_t0 = IO_T0();
+    const int old_rc = vmufs_read(dev, SAVE_FILE_NAME, &old, &old_size);
+    io_read_done(IOS_SAVE, io_t0, old_rc == 0 ? (uint32_t)old_size : 0u);
+    if (old_rc == 0) { free(old); free_blocks += (old_size + 511) / 512; }   /* overwriting frees its own blocks */
     (void)existing;
     int result;
     if (free_blocks < blocks) result = SAVE_VMU_FULL;
-    else result = vmufs_write(dev, SAVE_FILE_NAME, out, out_size, VMUFS_OVERWRITE) < 0 ? SAVE_VMU_ERROR : SAVE_VMU_OK;
+    else {
+        const uint64_t io_t1 = IO_T0();
+        const int wrc = vmufs_write(dev, SAVE_FILE_NAME, out, out_size, VMUFS_OVERWRITE);
+        io_read_done(IOS_SAVE, io_t1, wrc < 0 ? 0u : (uint32_t)out_size);
+        result = wrc < 0 ? SAVE_VMU_ERROR : SAVE_VMU_OK;
+    }
     free(out);
     return result;
 }
@@ -439,7 +448,11 @@ uint8_t *save_vmu_read(size_t *size) {
     maple_device_t *dev = card();
     void *buf = NULL;
     int length = 0;
-    if (!dev || vmufs_read(dev, SAVE_FILE_NAME, &buf, &length) < 0) return NULL;
+    if (!dev) return NULL;
+    const uint64_t io_t = IO_T0();
+    const int rc = vmufs_read(dev, SAVE_FILE_NAME, &buf, &length);
+    io_read_done(IOS_SAVE, io_t, rc < 0 ? 0u : (uint32_t)length);
+    if (rc < 0) return NULL;
     vmu_pkg_t pkg;
     if (vmu_pkg_parse(buf, (size_t)length, &pkg) != 0 || pkg.data_len <= 0 || (size_t)pkg.data_len > SAVE_MAX_BYTES) { free(buf); return NULL; }
     uint8_t *copy = malloc((size_t)pkg.data_len);

@@ -135,6 +135,9 @@ void cinematic_unload(void);
 #define CINEMATIC_MAX_SCENES 8
 #define CINEMATIC_SCENE_BSP 0xffu
 #define CINEMATIC_SCENE_LOCKED 0x100u
+/* The scene calls `cinematic_suppress_bsp_object_creation true` (OpenCE hs.c:10239, cinematics.c:228): while it runs object_types_reconnect_to_structure_bsp places no scenario object of the BSP
+ * it loads (objects/object_types.c:1170), so a baked scene draws none of that BSP's placed rows, only its own cast (d40's x70 finale, both variants). */
+#define CINEMATIC_SCENE_NO_BSP_OBJECTS 0x200u
 /* A scene whose timeline carries another scene baked onto its end (campaign_maps option "merge": a10's x20 and the Keyes handover, DEPARTURE for the
  * second scene's BSP and actor load): bits 12..15 the merged scene's index + 1, bits 16..31 the tick from which START does nothing (the merged part is
  * outside OpenCE's cinematic_skip_start). */
@@ -143,6 +146,7 @@ void cinematic_unload(void);
 #define CINEMATIC_SCENE_LOCK_SHIFT 16
 unsigned cinematic_scene_count(void);
 int cinematic_scene_skippable(unsigned scene);
+int cinematic_scene_suppresses_bsp_objects(unsigned scene); /* CINEMATIC_SCENE_NO_BSP_OBJECTS */
 int cinematic_scene_merged(unsigned scene); /* the index of the scene baked onto this one's end, -1 none */
 float cinematic_scene_lock_seconds(unsigned scene); /* scene time from which START is ignored, -1 never */
 int cinematic_start(unsigned scene); /* the scene index; -1 missing/invalid */

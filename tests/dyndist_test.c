@@ -105,14 +105,15 @@ int main(void) {
     run(&d, 60.0f, 1.0f);
     CHECK(d.target == 45.0f, "dismount: the normal half second rule");
 
-    dyndist_reset(&d);   /* underground: pinned 90, S2 skipped both ways */
-    run(&d, 60.0f, 30.0f);
+    dyndist_reset(&d);   /* underground (her release ask 2026-11-01): capped at 90, S2 still walks down when slow and back up to the cap when fast */
     dyndist_stages(&d, 0, 0, 0, 1);
-    run(&d, 60.0f, 20.0f);
-    CHECK(d.target == 90.0f && d.pct == 90.0f, "pinned 90 while slow");
     run(&d, 10.0f, 60.0f);
-    CHECK(d.target == 90.0f && d.pct == 90.0f, "pinned 90 while fast");
-    CHECK(dyndist_s1_may_recover(&d), "pinned S2 counts as its top");
+    CHECK(d.target == 90.0f && d.pct == 90.0f, "underground: capped at 90 while fast");
+    CHECK(dyndist_s1_may_recover(&d), "the cap counts as S2's top");
+    run(&d, 60.0f, 30.0f);
+    CHECK(d.target < 90.0f && d.target >= DYN_FLOOR_PCT, "underground: DYNAMIC steps down while slow");
+    run(&d, 10.0f, 120.0f);
+    CHECK(d.target == 90.0f && d.pct == 90.0f, "underground: back to the cap, never past it");
 
     dyndist_reset(&d);   /* S3: after S2 is at its floor, down the table to 3 wu, never OFF; the live distance slides */
     dyndist_detail(&d, table, 5);
@@ -133,11 +134,11 @@ int main(void) {
     CHECK(d.detail_idx == 5 && d.detail == 16.0f && d.target == 100.0f && d.pct == 100.0f, "S3 then S2 back to the top");
     CHECK(dyndist_s1_may_recover(&d), "S1 may recover at the top");
 
-    dyndist_reset(&d);   /* pinned: S3 steps directly */
+    dyndist_reset(&d);   /* underground: S2 steps first from the cap, S3 keeps its distance until S2 is at its floor */
     dyndist_detail(&d, table, 4);
     dyndist_stages(&d, 0, 0, 0, 1);
     run(&d, 60.0f, 1.0f);
-    CHECK(d.target == 90.0f && d.detail_idx == 3, "pinned: S3 is the next stage");
+    CHECK(d.target < 90.0f && d.detail_idx == 4, "underground: S2 is the next stage, as outdoors");
 
     dyndist_reset(&d);   /* a chosen 3 wu or OFF: no S3 */
     dyndist_detail(&d, table, 1);
@@ -174,7 +175,7 @@ int main(void) {
     dyndist_set_ceiling(&d, 50.0f);
     dyndist_stages(&d, 0, 0, 0, 1);
     run(&d, 10.0f, 5.0f);
-    CHECK(d.target == DYN_PIN_PCT, "underground: the pin (90) may exceed the ceiling");
+    CHECK(d.target == 50.0f, "underground: the 90 cap never lifts a lower ceiling (only a30 has caves, ceiling 95)");
 
     printf("dyndist_test: ok\n");
     return 0;

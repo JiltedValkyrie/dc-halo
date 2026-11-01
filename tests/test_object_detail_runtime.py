@@ -152,7 +152,7 @@ class ObjectDetailRuntimeTests(unittest.TestCase):
         text = self.level()
         self.assertIn("static int fp_arms_detail;", text)
         view = self.body(text, "static void draw_viewmodel(int translucent) {")
-        self.assertIn("if (!translucent) { fp_arms_detail = 0; fp_arms_drawn = 0;", view)
+        self.assertIn("if (!translucent) { fp_arms_detail = 0; fp_arms_detail_pass = 0;", view)
         self.assertIn("if (!translucent) fp_arms_detail = armsmodel->detail && armour_detail && verts_left > 6 && !dyndist_s1_active(&dd_ctl);", view)
         self.assertLess(view.index("draw_shield_arms(armsmodel);"), view.index("fp_arms_detail = armsmodel->detail"))   # after the shield hit, drawn-whole check
         self.assertEqual(text.count("draw_regions(armsmodel, 0, translucent, 0);"), 1)   # the opaque/translucent pass, unchanged

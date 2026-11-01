@@ -1,13 +1,13 @@
 # Build
 
-Needs: Python 3, MSYS2 (make, git), KallistiOS + sh-elf toolchain built,
-mkdcdisc 0.0.4, FFmpeg with Xbox ADPCM decoding, Pillow 12.3+, your Halo CE and
-Halo 2 original Xbox disc images, and Flycast or Demul (or real DC).
+Need: Python 3, MSYS2 (make, git), KallistiOS + sh-elf toolchain built,
+mkdcdisc 0.0.4, FFmpeg with Xbox ADPCM decoding, Pillow 12.3+, own Halo CE and
+Halo 2 original Xbox disc images, Flycast or Demul (or real DC).
 
-1. Fetch public source/reference repos: double-click `setup-repos.bat` or run `python launcher/launcher.py repos`. It clones KallistiOS, SH4ZAM, Invader (build-time schema reference), OpenCE, and mkdcdisc into ignored `third_party/` folders. It never downloads a BIOS, Halo image, game data, or build output. Existing folders are left untouched.
+1. Fetch public source/reference repos: double-click `setup-repos.bat` or run `python launcher/launcher.py repos`. It clones KallistiOS, SH4ZAM, Invader (build-time schema reference), OpenCE, and mkdcdisc into ignored `third_party/` folders. No download of BIOS, Halo image, game data, build output. Existing folders left untouched.
 2. Build toolchain: KallistiOS `utils/dc-chain` (see KOS README), then build KOS (`make` in KOS root
    after sourcing `environ.sh`).
-3. `python launcher/launcher.py status` shows the steps in order (discs, build tools, how to play, emulator, build, play) and the one command to run next; the launcher window's **Start here** tab is the same checklist with a button per step. `setup` asks only for the two discs and for anything it cannot detect (emulator, BIOS, OpenCE and output folder sit behind one "change more settings?" question); it writes `config/config.local` and never copies an environment variable into it. `doctor` prints every check and, under each failure, what to do about it. Set `HALO_XISO` and `HALO2_XISO` to your own original Xbox Halo CE and Halo 2 discs (XISOs or extracted disc folders). Both discs are required; you supply both. No game files are included, downloaded, or linked for download. MCC installed assets are not build input. The launcher has official Halo CE/Halo 2 information links to the [Master Chief Collection page](https://www.halowaypoint.com/halo-the-master-chief-collection), never ISO-download links.
+3. `python launcher/launcher.py status` shows the steps in order (discs, build tools, how to play, emulator, build, play) and the one command to run next; the launcher window's **Start here** tab is the same checklist with a button per step. `setup` asks only for the two discs and for anything it cannot detect (emulator, BIOS, OpenCE and output folder sit behind one "change more settings?" question); it writes `config/config.local` and never copies an environment variable into it. `doctor` prints every check and, under each failure, what to do about it. Set `HALO_XISO` and `HALO2_XISO` to your own original Xbox Halo CE and Halo 2 discs (XISOs or extracted disc folders). Both discs required; you supply both. No game files included, downloaded, linked for download. MCC installed assets are not build input. The launcher has official Halo CE/Halo 2 information links to the [Master Chief Collection page](https://www.halowaypoint.com/halo-the-master-chief-collection), never ISO-download links.
 4. Build/install [mkdcdisc](https://gitlab.com/simulant/mkdcdisc) following its
    BUILDING.md. The bootstrap puts its source at `third_party/mkdcdisc`; put its native Windows executable at `third_party/mkdcdisc/build/mkdcdisc.exe`, or
    put `mkdcdisc` on MSYS2 PATH. `MKDCDISC` can override the executable path.
@@ -103,6 +103,7 @@ Each disc must burn to an 800 MB (90-minute, 405,000 sectors) CD-R (mkdcdisc sti
 to one disc only (`stage_discs.ROOT_ONE_DISC`; the game lists only the songs the disc has). `python tools/stage_discs.py --sizes` prints both discs'
 sectors without copying; the split prints them too and fails when a disc cannot burn. The single image (Emulator, GDemu) keeps every file.
 Details and numbers: [plans/DISC_LOAD_PLAN.md](archive/campaign/DISC_LOAD_PLAN.md) "CD-R fit".
+World base maps at 256 px (`convert_bitmaps.py WORLD_TEXTURE_LIMIT`, F80) add 0.36 to 0.77 MB to each map's `bitmaps.pak`; disc 2 is already 1,983 sectors over a CD-R, so the growth only matters in the `gdrom` profile (Emulator and GDemu keep the single image at full quality).
 
 The disc build also writes a load-order sort file next to the image (`<image>.sort.txt`, `tools/disc_sort.py`, passed to mkdcdisc as `-S`):
 every staged file once, each map's files in the order the game reads them. `DISC_SORT=0` (environment or `make ... DISC_SORT=0`) builds in mkdcdisc's own

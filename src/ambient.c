@@ -85,6 +85,8 @@ static const uint16_t *amb_bsp_blocks;   /* this BSP's block ids */
 static const uint8_t *amb_pas;
 static uint32_t amb_loop_rows, amb_block_rows;
 static uint32_t amb_block_first[MAX_BLOCKS];   /* first sfx entry of a bank block, ~0u not resident */
+static const char *amb_block_names;      /* 16 B per bank block (ambl<n> beds, ambd<n> details) */
+static int amb_defer_details;            /* ambient_defer_details: ambient_init loads the beds only, ambient_preload_details the rest */
 static int *amb_row_cluster;
 static uint8_t *amb_cluster_audible;
 static int amb_cam_cluster;
@@ -430,9 +432,34 @@ static void release_tables(void) {
     amb_blob = NULL; amb_row_cluster = NULL; amb_cluster_audible = NULL; amb_row_detail_next = NULL;
     amb_row_detail_first = NULL; amb_row_armed = NULL;
     amb_loops = NULL; amb_lsnds = NULL; amb_tracks = NULL; amb_details = NULL; amb_bspr = NULL;
-    amb_palette = NULL; amb_ssce = NULL; amb_bsp_blocks = NULL; amb_pas = NULL;
+    amb_palette = NULL; amb_ssce = NULL; amb_bsp_blocks = NULL; amb_pas = NULL; amb_block_names = NULL;
     amb_loop_rows = amb_block_rows = 0;
 }
+
+/* The BSP's play blocks of one kind: beds (ambl, beds != 0) or the rest (ambd details). One sequential read each, pinned until the next
+ * sfx_enter_area. Beds first (her ruling 2026-10-31, docs/archive/audio/AUDIO_TIERS.md: every map keeps its bed; b17 a30_a lost ambl0 to the
+ * details and the headroom). Returns the blocks loaded. */
+static unsigned preload_blocks(int beds) {
+    unsigned loaded = 0;
+    if (!amb_bspr || !amb_block_names) return 0;
+    for (uint32_t k = 0; k < amb_bspr->block_count; k++) {
+        uint16_t id = amb_bsp_blocks[k];
+        char name[17];
+        memcpy(name, amb_block_names + 16 * (size_t)id, 16);
+        name[16] = 0;
+        if ((strncmp(name, "ambl", 4) == 0) != (beds != 0) || amb_block_first[id] != ~0u) continue;
+        sfx_block_t blk;
+        int bi = sfx_block_find(name, &blk);
+        if (bi >= 0 && sfx_block_in_area((uint32_t)bi) && sfx_preload_block(blk.first, blk.count) > 0) {
+            amb_block_first[id] = blk.first;
+            loaded++;
+        }
+    }
+    return loaded;
+}
+
+void ambient_defer_details(int on) { amb_defer_details = on; }
+unsigned ambient_preload_details(void) { return amb_ready ? preload_blocks(0) : 0; }
 
 void ambient_shutdown(void) {
     for (int i = 0; i < AMBIENT_BED_VOICES; i++) {
@@ -514,20 +541,13 @@ int ambient_init(const char *bsp_name, const char *bank_path, ambient_cluster_fn
     for (uint32_t i = 0; i < cnt[0]; i++)
         if (amb_loops[i].block >= cnt[7]) goto fail;
 
-    /* the BSP's play blocks: the sfx index names them (ambl<n>, ambd<n>); one sequential read each, pinned until the next sfx_enter_area */
-    const char *names = (const char *)(amb_blob + off[7]);
+    /* the BSP's play blocks: the sfx index names them (ambl<n>, ambd<n>): the beds, then the details (unless deferred: ambient_preload_details) */
+    amb_block_names = (const char *)(amb_blob + off[7]);
     for (uint32_t i = 0; i < cnt[7]; i++) amb_block_first[i] = ~0u;
-    for (uint32_t k = 0; k < b->block_count; k++) {
-        uint16_t id = amb_bsp_blocks[k];
-        if (id >= cnt[7]) goto fail;
-        char name[17];
-        memcpy(name, names + 16 * (size_t)id, 16);
-        name[16] = 0;
-        sfx_block_t blk;
-        int bi = sfx_block_find(name, &blk);
-        if (bi >= 0 && sfx_block_in_area((uint32_t)bi) && sfx_preload_block(blk.first, blk.count) > 0)
-            amb_block_first[id] = blk.first;
-    }
+    for (uint32_t k = 0; k < b->block_count; k++)
+        if (amb_bsp_blocks[k] >= cnt[7]) goto fail;
+    preload_blocks(1);
+    if (!amb_defer_details) preload_blocks(0);
 
     amb_row_cluster = malloc((b->ssce_count + 1) * sizeof(int));
     amb_cluster_audible = calloc((size_t)b->cluster_count + 1, 1);

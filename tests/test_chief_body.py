@@ -294,9 +294,10 @@ class BuiltMaps(unittest.TestCase):
         self.assertEqual((r["model_tag"], r["graph_tag"], r["bipd_tag"]), (1386, 1393, 3103))
         self.assertEqual(r["dcar_graph_tag"], 1911)             # the cinematic graph: why the loader takes the graph by name, not from the DCAR
         self.assertNotEqual(r["dcar_graph_tag"], r["graph_tag"])
-        self.assertEqual((r["kill_clip"], r["landing_dead"], r["airborne_dead"]), (102, 119, 118))   # s-kill front gut, stand landing-dead / airborne-dead
+        self.assertEqual((r["kill_clip"], r["landing_dead"], r["airborne_dead"]), (44, 61, 60))   # s-kill front gut, stand landing-dead / airborne-dead (the lean a10 body graph renumbers, F116: were 102, 119, 118; the same clips by name)
         self.assertTrue(r["damage_row_for_player"])
-        self.assertLess(r["lean_bytes"], r["graph_bytes"] // 4)   # the follow-up the docstring names would shed more than 3/4 of the graph
+        self.assertLess(r["graph_bytes"], 400_000)   # F116 (2026-11-01): the follow-up is done, a10's body graph is baked lean like the other maps (was 778,168 B)
+        self.assertLessEqual(r["lean_bytes"], r["graph_bytes"])
 
     def test_a10_floor_counts_the_body_in_every_area(self):
         staged = ROOT / "assets_build/disc/a10"

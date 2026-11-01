@@ -2,8 +2,10 @@
 #define LOADING_H
 #include <stdint.h>
 #include <stdio.h>
-/* Call between scenes, with PVR initialized, before blocking asset I/O. */
+/* Call between scenes, with PVR initialized, before blocking asset I/O. The screen is redrawn at most every 200 ms (the stream tick runs on every call). */
 void loading_show(const char *stage, const char *asset);
+/* The same, drawn at once: a message nothing follows (a prompt waiting for the player, a note read during a sleep). */
+void loading_show_now(const char *stage, const char *asset);
 /* The last loading_show stage and asset (a failure report names the step it stopped in). */
 const char *loading_last_stage(void);
 const char *loading_last_asset(void);
@@ -13,8 +15,15 @@ void loading_set_banner(const char *text);
 void loading_set_tick(void (*tick)(void));
 /* Called by loading_show when the STAGE text changes (not for every asset of one stage): the level prints the free RAM of that moment (LOADRAM rows). NULL clears. */
 void loading_set_stage_hook(void (*hook)(const char *stage, const char *asset));
+/* F121: hold the 32 row text sheet's VRAM (32 KB) across the level's texture fill and release it before the fit pass; forget it (no free) when the PVR is shut down. */
+void loading_hold_text_sheet(void);
+void loading_release_text_sheet(void);
+void loading_forget_text_sheet(void);
 /* Microseconds spent drawing loading screens since boot (LOADTIME rows separate it from disc time). */
 uint64_t loading_screen_us(void);
+/* Its split since boot (LOADTIME screen row): stream tick, vsync waits, the rest of the drawn screens, screens drawn and skipped. */
+typedef struct { uint64_t tick_us, wait_us, draw_us; unsigned drawn, skipped; } loading_split_t;
+void loading_screen_split(loading_split_t *s);
 /* Reads one asset/range, reporting actual bytes. Never call inside a scene. */
 int loading_read(FILE *file, long offset, void *data, size_t bytes);
 #endif
