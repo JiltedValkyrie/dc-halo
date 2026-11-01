@@ -38,6 +38,95 @@ static unsigned scene_count(const char *dir, const char *map) {
     return n == 3 && !memcmp(head, "DCCI", 4) ? head[2] : 0;
 }
 
+static int route;   /* WALK_ROUTE=1: only the mission_* threads are driven; no direct device writes; the player looks at what a can_see wait names; ai_status answers from the living units */
+static int ai_status_stub(void *user, uint32_t ref) {   /* the highest status of the living placed units of an ai reference: 6 (shooting) when there is one near, else 0 */
+    (void)user;
+    for (uint32_t i = 0; i < c.spawn_count; i++)
+        if (campaign_spawn_matches(c.spawns + i, ref) && campaign_spawn_alive(&c, i)) return 6;
+    return 0;
+}
+
+static void look_at(const campaign_predicate_t *p) {   /* can_see (campaign.c): put the target dead ahead of the eye */
+    float point[3];
+    if (p->arg >= CAMP_SEE_DOOR) {
+        if ((p->arg & 0xff000000u) == CAMP_SEE_FLAG) memcpy(point, c.points[p->arg & 0xffffu].pos, sizeof point);
+        else {
+            for (uint32_t i = 0; i < c.door_count; i++) if (c.doors[i].object_name == (p->arg & 0xffffu)) { memcpy(point, c.doors[i].pos, sizeof point); point[2] += c.doors[i].height * 0.5f; return; }
+            return;
+        }
+    } else {
+        const uint32_t n = (uint32_t)p->value >> 10;
+        const int nth = campaign_nth_living_spawn(&c, p->arg, n ? n - 1u : 0u);
+        if (nth < 0) return;
+        memcpy(point, c.spawn_pos ? c.spawn_pos[nth] : c.spawns[nth].pos, sizeof point);
+        point[2] += 0.5f;
+    }
+    c.view_eye[0] = point[0] - 1.0f; c.view_eye[1] = point[1]; c.view_eye[2] = point[2];
+    c.view_dir[0] = 1.0f; c.view_dir[1] = 0.0f; c.view_dir[2] = 0.0f;
+}
+
+/* a script's door event, followed the way the level's devices would end up: a group goes to its value and takes its machines along, a single device goes to the position / power asked for */
+static void door_event(const campaign_event_t *e) {
+    if (e->aux == CAMP_DOOR_GROUP || e->aux == CAMP_DOOR_GROUP_IMMEDIATE) {
+        if (e->arg >= CAMPAIGN_MAX_GROUPS) return;
+        c.group_value[e->arg] = e->value;
+        for (uint32_t i = 0; i < c.door_count; i++)
+            if (c.doors[i].position_group == e->arg && c.doors[i].object_name < CAMPAIGN_MAX_OBJECTS) c.state.door_position[c.doors[i].object_name] = e->value;
+    } else if ((e->aux == CAMP_DOOR_POSITION || e->aux == CAMP_DOOR_POSITION_IMMEDIATE) && e->arg < CAMPAIGN_MAX_OBJECTS) c.state.door_position[e->arg] = e->value;
+    else if (e->aux == CAMP_DOOR_POWER && e->arg < CAMPAIGN_MAX_OBJECTS) c.state.door_power[e->arg] = e->value;
+}
+
+/* route mode: the threads worth driving. The mission_* threads, and every thread that sets a global a driven thread waits on (to a fixed point): the story's helpers, not the whole map */
+static uint8_t needed[CAMPAIGN_MAX_TRACKS];
+static void needed_threads(void) {
+    memset(needed, 0, sizeof needed);
+    /* one story front at a time (the story is a line: a section script of mission_* erases and re-places the encounters of the one before): the first mission_* thread that runs and has not ended,
+     * the dispatcher (the first mission_* thread, the one that wakes the others) only when none of them is open */
+    uint32_t front = CAMPAIGN_NONE, dispatcher = CAMPAIGN_NONE;
+    for (uint32_t t = 0; t < c.track_count; t++) {
+        if (strncmp(c.tracks[t].name, "mission_", 8) || !track_runs(&c, t) || c.state.pc[t] == c.tracks[t].start + c.tracks[t].count - 1) continue;
+        if (dispatcher == CAMPAIGN_NONE) dispatcher = t;
+        else if (front == CAMPAIGN_NONE) front = t;
+    }
+    if (front != CAMPAIGN_NONE) needed[front] = 1;
+    else if (dispatcher != CAMPAIGN_NONE) needed[dispatcher] = 1;
+    for (int changed = 1, pass = 0; changed && pass < 12; pass++) {
+        changed = 0;
+        for (uint32_t t = 0; t < c.track_count; t++) {
+            if (needed[t] && !track_runs(&c, t)) {   /* asleep: whoever wakes it is needed too */
+                for (uint32_t u = 0; u < c.track_count; u++) {
+                    if (needed[u]) continue;
+                    for (uint32_t pc = c.tracks[u].start; pc < c.tracks[u].start + c.tracks[u].count; pc++)
+                        if (c.instructions[pc].op == CAMP_OP_EVENT && c.instructions[pc].a == CAMP_WAKE && c.instructions[pc].b == t) { needed[u] = 1; changed = 1; break; }
+                }
+                continue;
+            }
+            if (!needed[t]) continue;
+            const campaign_instruction_t *in = c.instructions + c.state.pc[t];
+            if (in->op != CAMP_OP_WAIT) continue;
+            for (uint32_t i = in->a; i < in->a + in->b; i++) {
+                const campaign_predicate_t *p = c.predicates + i;
+                uint32_t group = CAMPAIGN_NONE;
+                if (p->op == CAMP_P_DEVICE || p->op == CAMP_P_DEVICE_POWER)
+                    for (uint32_t d = 0; d < c.door_count; d++) if (c.doors[d].object_name == p->arg) group = p->op == CAMP_P_DEVICE ? c.doors[d].position_group : c.doors[d].power_group;
+                for (uint32_t u = 0; u < c.track_count; u++) {
+                    if (needed[u]) continue;
+                    for (uint32_t pc = c.tracks[u].start; pc < c.tracks[u].start + c.tracks[u].count; pc++) {
+                        const campaign_instruction_t *w = c.instructions + pc;
+                        int hit = 0;
+                        if (p->op == CAMP_P_GLOBAL) hit = w->op == CAMP_OP_SET && w->a == p->arg;   /* who sets the global */
+                        else if (p->op == CAMP_P_LIVING || p->op == CAMP_P_AI_STATUS || p->op == CAMP_P_STRENGTH || p->op == CAMP_P_NONSWARM || p->op == CAMP_P_LIVING_FRACTION)
+                            hit = w->op == CAMP_OP_EVENT && w->a == CAMP_SPAWN && p->arg < CAMP_SEE_DOOR && (w->b & 65535u) == (p->arg & 65535u);   /* who places the encounter */
+                        else if (p->op == CAMP_P_DEVICE || p->op == CAMP_P_DEVICE_POWER)
+                            hit = w->op == CAMP_OP_EVENT && w->a == CAMP_DOOR && (w->b == p->arg || (group != CAMPAIGN_NONE && w->b == group && (w->c == CAMP_DOOR_GROUP || w->c == CAMP_DOOR_GROUP_IMMEDIATE)));   /* who moves the device */
+                        if (hit) { needed[u] = 1; changed = 1; break; }
+                    }
+                }
+            }
+        }
+    }
+}
+
 static unsigned seated;   /* the player sits in a vehicle seat on odd rounds: the seat tests of the scripts answer yes, then no */
 static int vehicle_query(void *user, uint32_t kind, uint32_t name, uint32_t code, float point[3]) {
     (void)user; (void)name; (void)point;
@@ -51,16 +140,37 @@ static void place_in(float p[3], const campaign_volume_t *v) {
     if (!campaign_contains(v, p)) memcpy(p, v->origin, 12);
 }
 
-static void satisfy(const campaign_predicate_t *p, float player[3], unsigned round) {
+/* a device value: the first of 1, 0, 0.5 that makes the whole wait true (a toggle by round would alias with the 30 tick poll); stays at the last tried if none does */
+static void device_value(float *slot, const campaign_instruction_t *wait) {
+    static const float TRY[3] = { 1.0f, 0.0f, 0.5f };
+    for (unsigned k = 0; k < 3; k++) { *slot = TRY[k]; if (evaluate(&c, wait->a, wait->b)) return; }
+}
+
+/* route: a door that operates automatically, has no group and no script event of its own opens when the player walks up to it (machine flag bit 0 clear, campaign.h campaign_door_t) */
+static int auto_door(uint32_t object) {
+    for (uint32_t d = 0; d < c.door_count; d++) {
+        if (c.doors[d].object_name != object) continue;
+        if ((c.doors[d].machine_flags & 1u) || c.doors[d].position_group != CAMPAIGN_NONE) return 0;
+        for (uint32_t pc = 0; pc < c.instruction_count; pc++) if (c.instructions[pc].op == CAMP_OP_EVENT && c.instructions[pc].a == CAMP_DOOR && c.instructions[pc].b == object) return 0;
+        return 1;
+    }
+    return 0;
+}
+
+static void satisfy(const campaign_predicate_t *p, const campaign_instruction_t *wait, float player[3]) {
     switch (p->op) {
     case CAMP_P_VOLUME: place_in(player, c.volumes + p->arg); break;
     case CAMP_P_LIVING: case CAMP_P_NONSWARM: case CAMP_P_STRENGTH: case CAMP_P_LIVING_FRACTION:
         for (uint32_t i = 0; i < c.spawn_count; i++)
             if (campaign_spawn_matches(c.spawns + i, p->arg) && campaign_spawn_alive(&c, i)) campaign_set_dead(&c, i);
         break;
-    case CAMP_P_GROUP: c.group_value[p->arg] = (round & 1) ? 0.0f : 1.0f; break;
-    case CAMP_P_DEVICE: c.state.door_position[p->arg] = (round & 1) ? 0.0f : 1.0f; break;
-    case CAMP_P_DEVICE_POWER: c.state.door_power[p->arg] = (round & 1) ? 0.0f : 1.0f; break;
+    case CAMP_P_CAN_SEE: if (route) look_at(p); break;
+    case CAMP_P_GROUP: if (route) break; device_value(c.group_value + p->arg, wait); break;
+    case CAMP_P_DEVICE:
+        if (route && !auto_door(p->arg)) break;   /* a door a control or a script moves opens by their event only (route) */
+        device_value(c.state.door_position + p->arg, wait);
+        break;
+    case CAMP_P_DEVICE_POWER: if (route) break; device_value(c.state.door_power + p->arg, wait); break;
     case CAMP_P_CONV_STATUS: c.state.conv_status[p->arg] = 6; break;
     case CAMP_P_ACTION: c.state.action_flags |= p->arg; break;
     default: break;
@@ -80,6 +190,9 @@ int main(int argc, char **argv) {
         memset(&c, 0, sizeof c);
         if (campaign_load(&c, path) != 0) { printf("{\"map\":\"%s\",\"error\":\"load: %s\"}\n", map, c.error); failed++; continue; }
         c.vehicle_query = vehicle_query;
+        route = getenv("WALK_ROUTE") != NULL;
+        if (route) c.ai_status = ai_status_stub;
+        memset(c.view_dir, 0, sizeof c.view_dir);
         seated = 0;
         campaign_start(&c, 1);
         int headless = 0;
@@ -108,7 +221,9 @@ int main(int argc, char **argv) {
     } else if (e->type == CAMP_WIN) { wins++; win_tick = tick; snprintf(b, sizeof b, "win"); } \
     else if (e->type == CAMP_LOST) { losts++; snprintf(b, sizeof b, "lost by %.30s", c.pending_track < c.track_count ? c.tracks[c.pending_track].name : "-"); } \
     else if (e->type == CAMP_CONVERSATION) c.state.conv_status[e->arg] = 6; \
-    else if (e->type == CAMP_DOOR && (e->aux == CAMP_DOOR_GROUP || e->aux == CAMP_DOOR_GROUP_IMMEDIATE)) c.group_value[e->arg] = e->value; \
+    else if (e->type == CAMP_DOOR) door_event(e); \
+    if (e->type == CAMP_WAKE && getenv("WALK_WAKE") && e->arg < c.track_count) printf("wake %s by %s tick %u\n", c.tracks[e->arg].name, c.pending_track < c.track_count ? c.tracks[c.pending_track].name : "-", tick); \
+    if (e->type == CAMP_HUD_TIMER && getenv("WALK_WAKE")) printf("timer aux %u by %s tick %u\n", e->aux, c.pending_track < c.track_count ? c.tracks[c.pending_track].name : "-", tick); \
     if (b[0] && beat_count < MAX_BEATS) memcpy(beats[beat_count++], b, sizeof b); \
     if (campaign_ack(&c, e->id) < 0) { violations++; snprintf(first, sizeof first, "ack refused for event type %u", e->type); break; } \
     } \
@@ -124,17 +239,20 @@ int main(int argc, char **argv) {
             /* a volume wait polls every 30 ticks and there is one player: tour the volumes the blocked waits name, a dwell of one period each */
             uint32_t tour[64];
             unsigned tours = 0;
+            if (getenv("WALK_DEBUG") && round % 4 == 0 && round < 120) { unsigned al = 0, pl = 0; for (uint32_t i = 0; i < c.spawn_count; i++) if (c.spawns[i].encounter == (unsigned)atoi(getenv("WALK_DEBUG"))) { pl += campaign_spawn_placed(&c, i); al += campaign_spawn_alive(&c, i); } printf("round %u enc placed %u alive %u\n", round, pl, al); }
+            if (route) needed_threads();
             for (uint32_t t = 0; t < c.track_count; t++) {
                 if (!track_runs(&c, t)) continue;
                 const campaign_instruction_t *in = c.instructions + c.state.pc[t];
                 if (in->op != CAMP_OP_WAIT || evaluate(&c, in->a, in->b)) continue;
+                if (route && !needed[t]) continue;
                 for (uint32_t i = in->a; i < in->a + in->b; i++) {
                     const campaign_predicate_t *p = c.predicates + i;
                     uint32_t volume = p->op == CAMP_P_VOLUME ? p->arg : CAMPAIGN_NONE;
                     if (p->op == CAMP_P_BSP && i + 2 < in->a + in->b && c.predicates[i + 1].op == CAMP_P_CONST && c.predicates[i + 2].op == CAMP_P_EQ)   /* bsp == n: walk into the switch volume that leads there */
                         for (uint32_t s = 0; s < c.switch_count; s++)
                             if (c.switches[s].destination == (uint32_t)c.predicates[i + 1].value && c.switches[s].source == c.state.bsp) volume = c.switches[s].volume;
-                    if (volume == CAMPAIGN_NONE) { satisfy(p, player, round); continue; }
+                    if (volume == CAMPAIGN_NONE) { satisfy(p, in, player); continue; }
                     unsigned k = 0;
                     while (k < tours && tour[k] != volume) k++;
                     if (k == tours && tours < 64) tour[tours++] = volume;
@@ -149,6 +267,23 @@ int main(int argc, char **argv) {
         }
         printf("{\"map\":\"%s\",\"ticks\":%u,\"won\":%u,\"lost\":%u,\"win_tick\":%u,\"scenes\":%u,\"violations\":%u,\"beats\":[", map, tick, wins, losts, win_tick, scenes, violations);
         for (unsigned i = 0; i < beat_count; i++) printf("%s\"%s\"", i ? "," : "", beats[i]);
+        printf("],\"mode\":\"%s\",\"mission_open\":[", route ? "route" : "solver");
+        for (uint32_t t = 0, n = 0; t < c.track_count; t++) {
+            const campaign_instruction_t *in = c.instructions + c.state.pc[t];
+            if (strncmp(c.tracks[t].name, "mission_", 8) || c.state.pc[t] == c.tracks[t].start + c.tracks[t].count - 1) continue;
+            printf("%s{\"track\":\"%s\",\"dormant\":%d,\"op\":%u,\"leaves\":[", n++ ? "," : "", c.tracks[t].name, !track_runs(&c, t), in->op);
+            if (in->op == CAMP_OP_WAIT) for (uint32_t i = in->a; i < in->a + in->b; i++) printf("%s\"%s\"", i > in->a ? "," : "", c.predicates[i].op < sizeof OPS / sizeof *OPS ? OPS[c.predicates[i].op] : "?");
+            printf("]}");
+        }
+        printf("],\"route_open\":[");
+        if (route) needed_threads();
+        for (uint32_t t = 0, n = 0; route && t < c.track_count; t++) {
+            const campaign_instruction_t *in = c.instructions + c.state.pc[t];
+            if (!needed[t] || c.state.pc[t] == c.tracks[t].start + c.tracks[t].count - 1) continue;
+            printf("%s{\"track\":\"%s\",\"dormant\":%d,\"pc\":%u,\"op\":%u,\"leaves\":[", n++ ? "," : "", c.tracks[t].name, !track_runs(&c, t), c.state.pc[t] - c.tracks[t].start, in->op);
+            if (in->op == CAMP_OP_WAIT) for (uint32_t i = in->a; i < in->a + in->b; i++) printf("%s\"%s\"", i > in->a ? "," : "", c.predicates[i].op < sizeof OPS / sizeof *OPS ? OPS[c.predicates[i].op] : "?");
+            printf("]}");
+        }
         printf("],\"hard\":[");
         unsigned hard = 0;
         for (uint32_t t = 0; t < c.track_count; t++) {

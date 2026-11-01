@@ -31,4 +31,5 @@ Compiled campaign runtime, maps, cutscene census, gaps and plans. One row per it
 | CMP-25 | Campaign feature gaps: census of 2026-10-29 (standing updated 2026-10-30) | Living gap tracker (HARD RULE, fixed path) | LIVING | 2026-10-31 | [FEATURE_GAPS.md](../plans/FEATURE_GAPS.md) |
 | CMP-27 | a50 cinematic + sequence audit | Lore vs OpenCE compile, a50; MISSING ranked | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_a50.md](../archive/campaign/CINEMATIC_AUDIT_a50.md) |
 | CMP-29 | b30 cinematic + sequence audit | Lore vs OpenCE compile, b30; MISSING ranked | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_b30.md](../archive/campaign/CINEMATIC_AUDIT_b30.md) |
+| CMP-30 | b40 cinematic + sequence audit | Lore vs OpenCE compile, b40; clean | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_b40.md](../archive/campaign/CINEMATIC_AUDIT_b40.md) |
 | CMP-26 | docs/cutscenes/ | Generated scene tables per map, plus the credits roll text | GENERATED | 2026-10-30 | [cutscenes/](../cutscenes/) |

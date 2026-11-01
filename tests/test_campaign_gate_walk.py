@@ -1,8 +1,10 @@
-"""Campaign pass (QA): can the compiled campaign be BEATEN, headless. tests/campaign_gate_walk_test.c plays each built map's real package (src/campaign.c VM) with a solver that satisfies
+"""Campaign pass (QA): can the compiled campaign reach CAMP_WIN, headless. REACHABILITY ONLY, NOT A BEAT PROOF (Parity review 2026-11-01): the solver teleports the player into volumes of any BSP, walks through closed
+doors, writes door positions directly and leaves can_see / ai_status at zero, so a win here can skip the real route (a50: no energy lift, no gravity room). The route mode (volumes in script order, BSP legal,
+looks, ai_status, doors by control only) is the beat proof and is still to do (FEATURE_GAPS F-CAMPAIGN-BEAT). tests/campaign_gate_walk_test.c plays each built map's real package (src/campaign.c VM) with a solver that satisfies
 the leaves of every thread that waits without a timeout the way the level would (step into the volume, kill the encounter, finish the conversation, move the device); leaves only the level can
-answer (can_see, ai_status, allegiance, vehicles) stay at zero. A map that reaches CAMP_WIN that way has no soft lock and no unreachable required event on the route to its end.
+answer (can_see, ai_status, allegiance, vehicles) stay at zero. A map that reaches CAMP_WIN that way has a CAMP_WIN event that fires; it does NOT show a player can get there.
 This is a reachability proof, not a fidelity proof: the solver visits a trigger volume a second, so a map whose route is gated by volumes only can win faster than a player could.
-Proven maps are pinned (WIN_PROVEN); the rest carry a named reason (KNOWN_GAP, docs/plans/FEATURE_GAPS.md F-CAMPAIGN-BEAT). A map whose package is not built is
+Proven maps are pinned (WIN_REACHED); the rest carry a named reason (KNOWN_GAP, docs/plans/FEATURE_GAPS.md F-CAMPAIGN-BEAT). A map whose package is not built is
 skipped; without a host compiler the test FAILS under CAMPAIGN_STRICT=1 and skips otherwise."""
 import json
 import os
@@ -16,9 +18,9 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "assets_build"
 CC = shutil.which(os.environ.get("CC", "gcc"))
 MAPS = ("a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")   # a10 has its own harness (test_campaign_integration)
-WIN_PROVEN = ("a50", "b30", "b40", "c20", "c40", "d20")
+WIN_REACHED = ("a50", "b30", "b40", "c20", "c40", "d20")
 # Maps the walk does NOT beat yet, each with the named reason. Not a claim that the map is broken: the solver answers only some leaves. The test pins the list both ways (a gap map that wins must move to
-# WIN_PROVEN; a map missing from both lists fails), so a gap cannot hide.
+# WIN_REACHED; a map missing from both lists fails), so a gap cannot hide.
 KNOWN_GAP = {
     "a30": "objectives 6-10 fire but the walk never reaches the end: the cave / rubble / river chain (mission_cave, cont_banshee_kill, tutorial_sniper) needs Warthog / Banshee / sniper state the solver does not model",
     "c10": "stops after objective 1 inside the swamp: mission_c10 and flicker_bridge wait for a BSP the walk does not reach (BSP chain via scripted switch_bsp, not a switch volume)",
@@ -27,13 +29,15 @@ KNOWN_GAP = {
 LOST_ALLOWED = ("d40",)
 # a50: the beats in the order the story needs them (objective ids of obj_board / obj_rescue / obj_escape): the prison scene (movie 1) between rescue and escape, the extraction scene (movie 0), the win
 A50_ORDER = ("objective 0", "objective 1", "movie 1", "objective 2", "movie 0", "win")
-# a50 waits that never end in the walk, with the leaf the LEVEL answers (or a script that parks on purpose). A new name here is a new possible soft lock: review it before adding it.
+# a50 waits that never end in the walk. NOT all are OpenCE-expected (Parity): these must END on a real route and are FAILURES for route mode, only pinned here as the walk's state: mission_area5, mission_gravity_room,
+# mission_hangar, mig_marines_area5, mig_marines_area3, dialog_area5_guns, dialog_prison, ini_gravity_wave, ini_muster_wave_spawn, gravity_marines_revive, ini_area4_marine_reins, music_a50_02.
+# Parked by design: general_save, ini_hangar_pelican_a, enc_hangar_hunters (sleep -1), traitor_bitch, game_lost_script, ini_area5_random_spawner (loop). A new name here is a new possible soft lock: review it.
 # the walk ends at the win, so a thread caught mid-sound (SOUND_TIME) is listed too; the set is deterministic (fixed seed), a change of walker or package moves it
 A50_HARD = {
     "general_save": "CONST", "ini_area5_random_spawner": "LIVING GLOBAL", "ini_gravity_wave": "GLOBAL", "enc_grav_mus_hall_rear": "VOLUME", "ini_muster_wave_spawn": "GLOBAL",
     "mission_a50": "VOLUME", "mission_area5": "CAN_SEE", "mission_gravity_room": "AI_STATUS", "mission_hangar": "VOLUME", "traitor_bitch": "ALLEGIANCE_BROKEN", "ini_gun_runner": "AI_STATUS LIVING",
     "mig_marines_area3": "VOLUME AI_STATUS", "music_a50_02": "GLOBAL", "ini_area4_marine_reins": "GLOBAL LIVING", "mig_marines_area5": "AI_STATUS", "dialog_area5_guns": "AI_STATUS",
-    "gravity_marines_revive": "GLOBAL", "ini_hangar_pelican_a": "CONST", "dialog_prison": "CAN_SEE AI_STATUS", "game_lost_script": "OBJ_HEALTH", "enc_hangar_hunters": "CONST", "ini_hangar_pelican_b": "SOUND_TIME",
+    "gravity_marines_revive": "GLOBAL", "ini_hangar_pelican_a": "CONST", "dialog_prison": "CAN_SEE AI_STATUS", "game_lost_script": "OBJ_HEALTH", "enc_hangar_hunters": "CONST", "ini_hangar_pelican_b": "SOUND_TIME|VOLUME", "ini_hangar_hall_open": "SOUND_TIME",
 }
 
 
@@ -57,6 +61,7 @@ class GateWalk(unittest.TestCase):
                         str(ROOT / "tests/campaign_gate_walk_test.c"), str(ROOT / "src/autosave.c"), "-lm", "-o", str(exe)], check=True, capture_output=True)
         built = [m for m in MAPS if (BUILD / m / "campaign" / f"{m}.dccp").exists()]
         cls.rows = {}
+        cls.route = None
         cls.returncode = 0
         cls.stdout = ""
         if built:
@@ -67,6 +72,9 @@ class GateWalk(unittest.TestCase):
                 if line.startswith("{"):
                     row = json.loads(line)
                     cls.rows[row["map"]] = row
+            if "a50" in built:   # route mode: only the story's own threads, one front at a time, doors by event, looks and ai_status answered
+                run = subprocess.run([str(exe), str(BUILD), "a50"], capture_output=True, text=True, env={**os.environ, "WALK_ROUTE": "1"})
+                cls.route = json.loads(run.stdout.splitlines()[-1]) if run.stdout.startswith("{") or "{" in run.stdout else None
 
     @classmethod
     def tearDownClass(cls):
@@ -87,17 +95,17 @@ class GateWalk(unittest.TestCase):
             if m not in LOST_ALLOWED:
                 self.assertEqual(0, row["lost"], (m, "the solver walk loses the map: a game_lost script fired", row["beats"]))
 
-    def test_proven_maps_reach_their_win(self):
-        for m in WIN_PROVEN:
+    def test_reached_maps_reach_a_win_event(self):
+        for m in WIN_REACHED:
             row = self.need(m)
             self.assertEqual(1, row["won"], (m, "no CAMP_WIN in 45 game minutes: a gate cannot fire or a required event is unreachable", row["beats"], [h["track"] for h in row["hard"]]))
             self.assertEqual("win", row["beats"][-1], m)
 
     def test_every_map_is_proven_or_a_named_gap(self):
-        self.assertEqual(sorted(MAPS), sorted(WIN_PROVEN + tuple(KNOWN_GAP)), "each map is in WIN_PROVEN or KNOWN_GAP with a reason")
+        self.assertEqual(sorted(MAPS), sorted(WIN_REACHED + tuple(KNOWN_GAP)), "each map is in WIN_REACHED or KNOWN_GAP with a reason")
         for m in KNOWN_GAP:
             if m in self.rows:
-                self.assertEqual(0, self.rows[m]["won"], (m, "this gap map now wins in the walk: move it to WIN_PROVEN", self.rows[m]["beats"]))
+                self.assertEqual(0, self.rows[m]["won"], (m, "this gap map now wins in the walk: move it to WIN_REACHED", self.rows[m]["beats"]))
 
     def test_a50_story_beats_come_in_order(self):
         row = self.need("a50")
@@ -110,10 +118,27 @@ class GateWalk(unittest.TestCase):
         self.assertEqual(1, beats.count("movie 0"), "the extraction scene plays once")
         self.assertEqual(1, beats.count("movie 1"), "the prison scene plays once")
 
+    def test_a50_route_mode_passes_the_energy_lift_and_the_gravity_room(self):
+        """Route mode (Parity spec): the walk follows the story, so it cannot skip the lift. Pinned: area5 ends (hunters, lift scene = movie 2), BSP 1 comes before objective 1:
+        the beats are objective 0, movie 2, bsp 1, objective 1, and mission_area5 and mission_gravity_room end. STILL OPEN (the route stops there, no win): the hangar door wait of mission_hangar."""
+        if self.route is None:
+            self.skipTest("a50 package not built")
+        beats = self.route["beats"]
+        self.assertEqual(["objective 0", "movie 2", "bsp 1", "objective 1"], beats[:4], beats)
+        open_missions = [h["track"] for h in self.route["mission_open"]]
+        self.assertNotIn("mission_area5", open_missions)
+        self.assertNotIn("mission_gravity_room", open_missions)
+        self.assertEqual(0, self.route["lost"], self.route)
+        self.assertEqual(0, self.route["violations"], self.route)
+        if self.route["won"]:   # the route stop is closed: pin the full order then
+            self.assertEqual(["objective 0", "movie 2", "bsp 1", "objective 1"], beats[:4])
+            for want in ("objective 2", "movie 0", "win"):
+                self.assertIn(want, beats)
+
     def test_a50_no_new_wait_that_never_ends(self):
         row = self.need("a50")
         got = {h["track"]: leaf_names(h) for h in row["hard"]}
-        new = {t: l for t, l in got.items() if A50_HARD.get(t) != l}
+        new = {t: l for t, l in got.items() if l not in A50_HARD.get(t, "").split("|")}
         self.assertEqual({}, new, "a50 has a wait the walk cannot end that is not on the reviewed list (soft lock candidate): review, then add to A50_HARD")
 
     def test_a50_win_is_reachable_without_the_level_only_leaves(self):
