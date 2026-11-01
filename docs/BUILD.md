@@ -103,7 +103,7 @@ Each disc must burn to an 800 MB (90-minute, 405,000 sectors) CD-R (mkdcdisc sti
 to one disc only (`stage_discs.ROOT_ONE_DISC`; the game lists only the songs the disc has). `python tools/stage_discs.py --sizes` prints both discs'
 sectors without copying; the split prints them too and fails when a disc cannot burn. The single image (Emulator, GDemu) keeps every file.
 Details and numbers: [plans/DISC_LOAD_PLAN.md](archive/campaign/DISC_LOAD_PLAN.md) "CD-R fit".
-World base maps at 256 px (`convert_bitmaps.py WORLD_TEXTURE_LIMIT`, F80) add 0.36 to 0.77 MB to each map's `bitmaps.pak`; disc 2 is already 1,983 sectors over a CD-R, so the growth only matters in the `gdrom` profile (Emulator and GDemu keep the single image at full quality).
+World base maps at 256 px (`convert_bitmaps.py WORLD_TEXTURE_LIMIT`, F80) add 0.36 to 0.77 MB to each map's `bitmaps.pak`; disc 2 is 18,025 sectors (36.9 MB) over a CD-R and 30,175 sectors (61.8 MB) over the 3 % release limit (stage_discs --sizes, 2026-11-01), so the growth only matters in the `gdrom` profile (Emulator and GDemu keep the single image at full quality).
 
 The disc build also writes a load-order sort file next to the image (`<image>.sort.txt`, `tools/disc_sort.py`, passed to mkdcdisc as `-S`):
 every staged file once, each map's files in the order the game reads them. `DISC_SORT=0` (environment or `make ... DISC_SORT=0`) builds in mkdcdisc's own
