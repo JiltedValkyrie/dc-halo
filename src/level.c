@@ -8896,6 +8896,15 @@ static int load_models(const char *name) {
     }
     assign_script_names(placement_count);   /* one named object per row (the static rows: nothing else is in yet) */
     placed_resident_count=0;   /* rebuilt below, after the spawns' models (the pool was emptied by unload_models) */
+    /* F122 (b14: a30 cutscene_bridge never showed the span): a baked scene's load binds no device, so the bridge row kept device -1 and drew its rest pose (arms retracted, frame 0
+     * = the bind pose, host checked) although cinema_devices runs the machines and the scene's device_set_position moves it. The torpedo bridge row (bridge_always) takes the device
+     * its name names, bound by the gameplay load; nothing else in a scene changes. OpenCE: the scene's objects are the game's (devices.c device_set_position, hs.c). */
+    if(campaign_mode && cinema_mode && map_current()!=MAP_A10)
+        for(uint32_t i=0;i<placement_count;i++) {
+            placement_t *p=&placements[i];
+            if(p->kind==5 && models[p->model].bridge_always && p->script_name>=0 && p->script_name<DEVICE_NAMES && devices.dev[p->script_name].valid && devices.dev[p->script_name].bound)
+                p->device=p->script_name;
+        }
     if(campaign_mode && !cinema_mode) {
         devices_clear_area(&devices);
         device_controls_clear_area(&device_controls);
@@ -12556,6 +12565,14 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 gpu_texture *ft = holo_flip_texture(m, shader);
                 if (ft) { t = ft; holo_flip_active = m->holo_flip; holo_flip_part = part; }
             }
+            if (m->bridge_always && translucent && kind == 2) {   /* F122: the a30 span's energy deck: texture, pose cull, lit or unlit, list room (one row when it changes) */
+                static int deck_row = -1;
+                const int state = (t != NULL) | pose_part_culled(m, part) << 1 | (lod != 0) << 2 | (verts_left < 64) << 3 | (shader_unlit_screen(m, shader) != 0) << 4;
+                if (state != deck_row) {
+                    deck_row = state;
+                    printf("BRIDGE DECK tex %d culled %d lod %d full %d unlit %d entry %d\n", state & 1, state >> 1 & 1, state >> 2 & 1, state >> 3 & 1, state >> 4 & 1, m->tex[shader]);
+                }
+            }
             if (!t && kind != 4 && !sh4) { draw_part_missing = 1; continue; }
             if (kind == 2 && jet_plume_replaced(m, shader)) continue;   /* JET GLOW: the textured plume gives way to the procedural glow (jet_glow_draw_placement) */
             if (pose_part_culled(m, part)) continue;   /* beyond one plane with every node it moves: the triangle loop would reject all of it */
@@ -14822,6 +14839,15 @@ static void draw_models(int translucent) {
                 printf("VEH DRAW n%d mode%d\n", (int)vehicle_defs.placements[vv->placement].name_index, mode);
             }
         } else mode = impostor_choose(&choice);
+        if (m->bridge_always && !translucent) {   /* F122: the a30 span, one row per quarter of its travel (and when a scene starts or ends): drawn, its pose, the list room */
+            static int bridge_row = -9;
+            const int step = (pl->device >= 0 && pl->device < DEVICE_NAMES ? (int)(devices.dev[pl->device].position * 4.0f) : -1) + (cinema_mode ? 8 : 0);
+            if (step != bridge_row) {
+                bridge_row = step;
+                printf("BRIDGE pos %.2f mode %d verts_left %u%s\n", pl->device >= 0 && pl->device < DEVICE_NAMES ? (double)devices.dev[pl->device].position : -1.0, mode, (unsigned)verts_left,
+                       cinema_mode ? " (scene)" : "");
+            }
+        }
         if (m->tier.far_pixels > 0.0f && !pl->vehicle && !choice.list_full && (mode == IMPOSTOR_DRAW_NEAR || mode == IMPOSTOR_DRAW_FAR))
             mode = lod_far ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NEAR;   /* OpenCE's switch alone, not the port's pixel and budget rules */
         if (mode == IMPOSTOR_DRAW_NEAR && !firefight_mode && far_scenery(pl)) {   /* far scenery: its low version past the draw distance's LOD line (always at 60%) */
