@@ -118,22 +118,19 @@ class GateWalk(unittest.TestCase):
         self.assertEqual(1, beats.count("movie 0"), "the extraction scene plays once")
         self.assertEqual(1, beats.count("movie 1"), "the prison scene plays once")
 
-    def test_a50_route_mode_passes_the_energy_lift_and_the_gravity_room(self):
-        """Route mode (Parity spec): the walk follows the story, so it cannot skip the lift. Pinned: area5 ends (hunters, lift scene = movie 2), BSP 1 comes before objective 1:
-        the beats are objective 0, movie 2, bsp 1, objective 1, and mission_area5 and mission_gravity_room end. STILL OPEN (the route stops there, no win): the hangar door wait of mission_hangar."""
+    def test_a50_route_mode_walks_the_story_to_the_win(self):
+        """Route mode (Parity spec 2026-11-01): one story front at a time (mission_* and the helpers they wait on), doors by proximity (automatic, powered) / control press / script event only, the player looks at
+        can_see targets, ai_status from the living units. a50 passes: hunters -> energy lift scene (movie 2) -> BSP 1 BEFORE objective 1 -> BSP 3 + prison scene (movie 1) -> objective 2 -> extraction scene
+        (movie 0) -> BSP 2 -> win, and EVERY mission_* thread ends. LOGIC ONLY: it does not prove the player geometry reaches a door, volume or control, and the helper waits it does not drive (mig_marines_*,
+        dialog_*, music_*, ini_*_wave: Parity's must-end list) are NOT proven here (Flycast boot)."""
         if self.route is None:
             self.skipTest("a50 package not built")
         beats = self.route["beats"]
-        self.assertEqual(["objective 0", "movie 2", "bsp 1", "objective 1"], beats[:4], beats)
-        open_missions = [h["track"] for h in self.route["mission_open"]]
-        self.assertNotIn("mission_area5", open_missions)
-        self.assertNotIn("mission_gravity_room", open_missions)
+        self.assertEqual(1, self.route["won"], self.route["beats"])
+        self.assertEqual(["objective 0", "movie 2", "bsp 1", "objective 1", "bsp 3", "movie 1", "objective 2", "movie 0", "bsp 2", "win"], beats)
+        self.assertEqual([], self.route["mission_open"], "a mission_* thread did not end on the route")
         self.assertEqual(0, self.route["lost"], self.route)
         self.assertEqual(0, self.route["violations"], self.route)
-        if self.route["won"]:   # the route stop is closed: pin the full order then
-            self.assertEqual(["objective 0", "movie 2", "bsp 1", "objective 1"], beats[:4])
-            for want in ("objective 2", "movie 0", "win"):
-                self.assertIn(want, beats)
 
     def test_a50_no_new_wait_that_never_ends(self):
         row = self.need("a50")
