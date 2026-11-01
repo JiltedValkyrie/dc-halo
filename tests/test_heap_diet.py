@@ -141,8 +141,8 @@ def resolved(ca, row, seats):
                         chain(inv[c])
     melee_blob, rep = ca.bake_melee(node, anims, row["fields"], row["keys"], index)
     if rep["with_clips"]:
-        for label, c in ca.read_melee(melee_blob)["labels"].items():
-            if label in row["labels"] and c >= 0:
+        for c in ca.read_melee(melee_blob)["labels"].values():   # every label, carried or not: src/gameplay.c melee_def_of names the classes
+            if c >= 0:
                 chain(inv[c])
     return out
 
@@ -171,6 +171,25 @@ class HeapDiet(unittest.TestCase):
                 was = {names[i] for i in row["old"]}
                 lost = sorted((resolved(g["ca"], row, g["seats"]) & was) - kept)
                 self.assertEqual(lost, [], f"{name} {row['path']}")
+
+    def test_clips_the_source_names_stay(self):
+        """The clip names src/ passes anim_find, read from the source, and the melee clips gameplay.c's melee_def_t rows are timed from: what the graph had, the lean graph has.
+        anim_find_idle's list stays convert_anims.IDLE_NAMES (it takes the first of them a graph has: resolved() walks that one)."""
+        src = "".join(p.read_text(encoding="utf-8", errors="replace") for p in sorted((ROOT / "src").glob("*.[ch]")))
+        named = set(re.findall(r'\banim_find\([^,()]*(?:\([^()]*\))?[^,()]*,\s*"([^"]+)"\)', src))
+        self.assertIn("stand rifle throw-grenade", named)
+        block = re.search(r"int anim_find_idle\(.*?NULL \}", (ROOT / "src/anim.c").read_text(encoding="utf-8", errors="replace"), re.S)
+        melee = {"characters\\elite\\elite": ("stand pistol melee", "stand sword melee%0", "stand sword melee%1"), "characters\\hunter\\hunter": ("stand unarmed melee",)}
+        for name, g in self.each():
+            self.assertEqual(list(g["ca"].IDLE_NAMES), re.findall(r'"([^"]+)"', block[0]))
+            for row in g["rows"]:
+                names = [a.name for a in row["anims"]]
+                kept = {names[i] for i in row["new"]}
+                was = {names[i] for i in row["old"]}
+                lost = sorted((named & was) - kept)
+                self.assertEqual(lost, [], f"{name} {row['path']}")
+                for clip in melee.get(row["path"], ()):
+                    self.assertIn(clip, kept, f"{name} {row['path']}")
 
     def test_clips_are_byte_identical(self):
         for name, g in self.each():
