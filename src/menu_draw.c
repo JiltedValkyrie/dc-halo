@@ -374,7 +374,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             }
             snprintf(value, cap, "< %d%% >", video_draw_percent(v->draw_distance)); break;
         case VROW_DETAIL_DISTANCE:
-            *label = "DETAIL DISTANCE"; *note = "Fine surface detail on near walls, up to this many metres. DRAW DISTANCE DYNAMIC may cut it to 9 m.";
+            *label = "DETAIL DISTANCE"; *note = "Fine surface detail on near walls, up to this many metres. DRAW DISTANCE DYNAMIC may cut it to 18 m.";
             if (video_detail_distance[v->detail_distance] <= 0.0f) { snprintf(value, cap, "< OFF >"); }
             else { snprintf(value, cap, "< %d m >", metres(video_detail_distance[v->detail_distance])); }
             break;
