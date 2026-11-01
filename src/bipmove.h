@@ -332,11 +332,16 @@ int bipmove_actor_step(bipmove_bsp_t *b, bipmove_actor_t *a, const bipmove_kind_
 int bipmove_actor_probe(bipmove_bsp_t *b, const bipmove_actor_t *a, const bipmove_kind_t *k, const bipmove_input_t *in, const float origin[3],
                         float new_origin[3], bipmove_physics_t *step);
 
-/* ---- counters (host tests: compile bipmove.c with -DBIPMOVE_STATS) ------------------------------------------------------------------ */
+/* ---- counters (always on since the Mover page of the perf overlay, level.c; -DBIPMOVE_NO_STATS compiles them out) ------------------------------------------------ */
+/* node_visits ... vertex_decodes count BOTH the structure and the placed objects' queries; obj_* are the objects' share of them (the delta around add_objects). The us_* fields
+ * are microseconds in each phase of a query and only fill while bipmove_clock is set (the Mover page, never otherwise); clock_reads counts its reads. */
 typedef struct {
     unsigned long calls, node_visits, leaves, leaf_items, plane_matches, surface_tests, surface_decodes, leaf_decodes, vertex_decodes;
     unsigned long f_spheres, f_cylinders, f_prisms, feature_tests, move_iterations;
+    unsigned long obj_gathers, obj_parts, obj_nodes, obj_leaf_items, obj_surface_tests, obj_surface_decodes, obj_leaf_decodes, obj_vertex_decodes;
+    unsigned long us_struct, us_gather, us_parts, us_move, clock_reads;
 } bipmove_stats_t;
 extern bipmove_stats_t bipmove_stats;
+extern uint64_t (*bipmove_clock)(void);   /* microseconds; NULL (the default) = no timing at all */
 
 #endif

@@ -24,12 +24,14 @@ class AmbientLeavesHeadroom(unittest.TestCase):
     def test_wiring(self):
         sfx = (Path(__file__).resolve().parents[1] / "src" / "sfx.c").read_text(encoding="utf-8", errors="replace")
         self.assertIn("static int make_room(uint32_t bytes, uint32_t headroom) {", sfx)
-        self.assertIn("if (!make_room(e->size, 0)) {", sfx)            # a lazy load never gives up the headroom
+        self.assertIn("if (!make_room(e->size, preload_headroom)) {", sfx)   # AICA tiers: a per-tag preload of a later tier keeps the headroom too (no sound loads in play: every caller is a load)
         self.assertIn("if (!make_room(need, preload_headroom)) {", sfx)   # the preloads do
         self.assertIn("#define AICA_LAZY_HEADROOM (128u * 1024u)", LEVEL)
         at = LEVEL.index("sfx_set_preload_headroom(AICA_LAZY_HEADROOM);")
         self.assertLess(at, LEVEL.index("ambient_init(name, map_file(\"sfx/ambient.bin\"), cluster_at);"))
-        self.assertIn("sfx_set_preload_headroom(0);", LEVEL[at:at + 400])
+        end = LEVEL.index("sfx_set_preload_headroom(0);", at)   # AICA tiers: the headroom spans the ambience (T3), the response variety and the chatter (T4), then ends
+        self.assertLess(LEVEL.index("if (campaign_mode && aivox.loaded) aivox_prepare_chatter(&aivox);", at), end)
+        self.assertLess(end - LEVEL.index("aivox_prepare_chatter(&aivox);", at), 80)
 
 
 if __name__ == "__main__":

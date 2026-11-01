@@ -133,6 +133,20 @@ int aivox_prepare(aivox_t *a) {
     return ready;
 }
 
+int aivox_prepare_chatter(aivox_t *a) {
+    int loaded = 0;
+    for (uint32_t i = 0; i < a->voice_count; i++) {
+        const aivox_voice_t *v = &a->voices[i];
+        char name[24];
+        sfx_block_t b;
+        if (!v->ready) continue;   /* the voice's own block is not in: its unit never speaks */
+        snprintf(name, sizeof(name), "%s_c", v->block);
+        const int index = sfx_block_find(name, &b);
+        if (index >= 0 && sfx_block_in_area((uint32_t)index) && sfx_preload_block(b.first, b.count) > 0) loaded++;
+    }
+    return loaded;
+}
+
 /* ---- speech rules ---- */
 static int find_slot(const aivox_t *a, unsigned voice, int voc, int allow_lookup) {
     if (voice >= a->voice_count) return AIVOX_NO_SLOT;

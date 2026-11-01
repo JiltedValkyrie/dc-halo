@@ -339,7 +339,7 @@ static sfxhnd_t ensure_loaded(uint32_t id) {
         return s->handle;
     char what[48];
     snprintf(what, sizeof(what), "sfx clip %u (tag %u)", (unsigned)id, (unsigned)e->tag);
-    if (!make_room(e->size, 0)) {
+    if (!make_room(e->size, preload_headroom)) {   /* AICA tiers: a preload of a later tier leaves the headroom too (it was blocks only) */
         sfx_fail(what, "no AICA room");
         return SFXHND_INVALID;
     }

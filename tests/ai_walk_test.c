@@ -141,6 +141,31 @@ static unsigned long step_timed, probe_timed, probe_steps_max, probe_over_100;
 static double probe_us_max;
 static unsigned long blocked_calls, move_calls, thwarted_calls;   /* thwarted: blocked AND under half the step made (wall rubbing, not a clean slide) */
 static unsigned long shots;
+#ifdef BIPMOVE_STATS
+/* -DBIPMOVE_STATS: the mover's own counters (bipmove.h) summed per kind of call (platform independent), plus the worst single call by host time. */
+typedef struct { unsigned long n; bipmove_stats_t sum; bipmove_stats_t worst_us_cnt; double worst_us; } mv_stat_t;
+static mv_stat_t mv_step, mv_probe;
+static bipmove_stats_t mv_snap;
+static void mv_begin(void) { mv_snap = bipmove_stats; }
+static void mv_end(mv_stat_t *m, double us) {
+    bipmove_stats_t d;
+    unsigned long *a = (unsigned long *)&d, *b = (unsigned long *)&bipmove_stats, *c = (unsigned long *)&mv_snap, *t = (unsigned long *)&m->sum;
+    for (unsigned i = 0; i < sizeof d / sizeof(unsigned long); i++) { a[i] = b[i] - c[i]; t[i] += a[i]; }
+    m->n++;
+    if (us > m->worst_us) { m->worst_us = us; m->worst_us_cnt = d; }
+}
+static void mv_print(const char *tag, const mv_stat_t *m) {
+    const double n = m->n ? (double)m->n : 1.0;
+    printf("mv_%s_n %lu\n", tag, m->n);
+    printf("mv_%s_per_call calls %.2f nodes %.1f leaves %.1f leaf_items %.1f plane_matches %.1f surface_tests %.1f surf_decodes %.2f leaf_decodes %.2f vert_decodes %.1f spheres %.2f cyls %.2f prisms %.2f feat_tests %.1f move_iters %.2f\n", tag,
+           (double)m->sum.calls / n, (double)m->sum.node_visits / n, (double)m->sum.leaves / n, (double)m->sum.leaf_items / n, (double)m->sum.plane_matches / n, (double)m->sum.surface_tests / n,
+           (double)m->sum.surface_decodes / n, (double)m->sum.leaf_decodes / n, (double)m->sum.vertex_decodes / n, (double)m->sum.f_spheres / n, (double)m->sum.f_cylinders / n, (double)m->sum.f_prisms / n,
+           (double)m->sum.feature_tests / n, (double)m->sum.move_iterations / n);
+    const bipmove_stats_t *w = &m->worst_us_cnt;
+    printf("mv_%s_worst_us %.1f calls %lu nodes %lu leaf_items %lu surface_tests %lu surf_decodes %lu leaf_decodes %lu vert_decodes %lu feat_tests %lu move_iters %lu\n", tag, m->worst_us, w->calls, w->node_visits, w->leaf_items,
+           w->surface_tests, w->surface_decodes, w->leaf_decodes, w->vertex_decodes, w->feature_tests, w->move_iterations);
+}
+#endif
 static int verbose;
 static float w_trace(void *user, const float a[3], const float b[3], float radius) {
     (void)user;
@@ -200,9 +225,15 @@ static int w_move_slot(void *user, int slot, float pos[3], const float delta[3])
     const gameplay_actor_t *a = &shot_game->actors[slot];
     amove_body_t who = { a->id, a->variant_tag, a->kind, 0, a->yaw };
     float before[2] = { pos[0], pos[1] };
+#ifdef BIPMOVE_STATS
+    mv_begin();
+#endif
     double t0 = now_us();
     int blocked = amove_step((unsigned)slot, &who, shot_game->tick, pos, delta);
     step_us_total += now_us() - t0; step_timed++;
+#ifdef BIPMOVE_STATS
+    mv_end(&mv_step, now_us() - t0);
+#endif
     move_calls++;
     blocked_calls += (unsigned long)blocked;
     float made = sqrtf((pos[0] - before[0]) * (pos[0] - before[0]) + (pos[1] - before[1]) * (pos[1] - before[1]));
@@ -254,10 +285,16 @@ static float ai_body_actor_cb(void *user, const gameplay_actor_t *actor, const f
     amove_body_t who = { actor->id, actor->variant_tag, actor->kind, 0, actor->yaw };
     amove_frame_t fr;
     amove_frame_read_reset(&fr);
+#ifdef BIPMOVE_STATS
+    mv_begin();
+#endif
     double t0 = now_us();
     float reach = 1.0f;
     amove_probe_reach(&who, pos, delta, &reach);   /* the share of the walk along the slope; a drop counts as blocked */
     double us = now_us() - t0;
+#ifdef BIPMOVE_STATS
+    mv_end(&mv_probe, us);
+#endif
     probe_us_total += us; probe_timed++;
     amove_frame_read_reset(&fr);
     if (fr.probe_steps > probe_steps_max) probe_steps_max = fr.probe_steps;
@@ -690,6 +727,10 @@ int main(int argc, char **argv) {
     }
     CHECK(runs >= 3);
     printf("fell_kills %lu\n", fell_kills);
+#ifdef BIPMOVE_STATS
+    mv_print("step", &mv_step);
+    mv_print("probe", &mv_probe);
+#endif
     printf("probe_steps_max %lu\nprobe_over_100_steps %lu\nprobe_us_max %.1f\n", probe_steps_max, probe_over_100, probe_us_max);
     printf("step_calls %lu\nstep_us_mean %.2f\nprobe_calls %lu\nprobe_us_mean %.2f\nmover_resets %lu\n", step_timed, step_timed ? step_us_total / (double)step_timed : 0.0,
            probe_timed, probe_timed ? probe_us_total / (double)probe_timed : 0.0, (unsigned long)amove_total_resets);

@@ -205,7 +205,9 @@ class NudgeTests(unittest.TestCase):
 class RuntimePinTests(unittest.TestCase):
     def test_the_runtime_draws_a_flow_as_one_surf_layer_with_its_own_header(self):
         src = (ROOT / "src" / "level.c").read_text(encoding="utf-8", errors="replace")
-        self.assertIn("flow_hdr.mode2 |= PVR_TA_PM2_TXRALPHA;", src)   # the picture's alpha is ignored; the vertex alpha is the shape
+        flow = src[src.index("if (flowing && t)"):src.index("const pvr_poly_hdr_t *header = !t ? &glass_header :")]
+        self.assertIn("flow_hdr = t->tr;", flow)                      # F131: the picture keeps its alpha (MODULATEALPHA) x the vertex alpha (the shape)
+        self.assertNotIn("PVR_TA_PM2_TXRALPHA", flow)
         self.assertIn("if (srow && surf_layers > 1 && !(srow->flags & FLOW_ROW) && verts_left > 6)", src)   # one layer per flow
         self.assertIn("detail_nudge = wrow != NULL && !(wrow->flags & FLOW_ROW);", src)
         self.assertIn("if (detail_nudge) p.z -= DETAIL_NUDGE_WU;", src)

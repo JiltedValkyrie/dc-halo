@@ -7,7 +7,7 @@
 #include "frame_profile.h"
 
 #define PL_PHASES 19          /* rows of the Frame table */
-#define PL_VIEWS 7            /* tab slots: VERBOSE uses seven (Frame, Collision, Models, BSP, Pie, Memory, Report), KOS three (Pie, Memory, KOS) */
+#define PL_VIEWS 8            /* tab slots: VERBOSE uses eight (Frame, Collision, Mover, Models, BSP, Pie, Memory, Report), KOS three (Pie, Memory, KOS) */
 #define PL_ROW_H 13.0f        /* the small font's ink is about 13 px tall */
 
 #define PL_PANEL_X 16.0f
@@ -49,8 +49,8 @@
 #define PL_BSP_LINE_H 16.0f
 #define PL_BSP_LINES 22
 
-#define PL_TAB_STEP 84.0f     /* seven tabs between the panel's edges: the longest name (Collision) is about 62 px at the small font */
-#define PL_TAB_W 80.0f
+#define PL_TAB_STEP 74.0f     /* eight tabs between the panel's edges: the longest name (Collision) is about 57 px at the small font */
+#define PL_TAB_W 70.0f
 
 /* The Collision page (src/coll_prof.h, level.c perf_draw_collision): text rows from the body's top, PL_CP_ROW_H apart. Row 0 the window line, 1 the instrumentation cost, 2 the
  * table heads, 3.. the two tables side by side (who asked, left; what ran, right), then the biggest (who + what) cells and the top entities. Columns are right edges from the body's left. */
@@ -77,6 +77,16 @@
 #define PL_CP_E_MAX 392.0f
 #define PL_CP_E_N 462.0f
 #define PL_CP_E_TRI 530.0f      /* the Models page's triangles a frame */
+/* The Mover page (level.c perf_draw_mover): rows as the Collision page (row 0 window, 1 cost, 2 head), PL_MV_ROWS_N metric rows from PL_MV_ROW0, four right aligned number columns. */
+#define PL_MV_ROW_HEAD 2
+#define PL_MV_ROW0 3
+#define PL_MV_ROWS_N 24
+#define PL_MV_ROWS (PL_MV_ROW0 + PL_MV_ROWS_N)
+#define PL_MV_NAME 4.0f
+#define PL_MV_R0 262.0f
+#define PL_MV_R1 346.0f
+#define PL_MV_R2 436.0f
+#define PL_MV_R3 540.0f
 /* The Models page: row 0 window, 1 cost, 2 head, 3.. the top models, then PL_MP_SPLIT_HEAD and the pass split. */
 #define PL_MP_TOP_ROWS 5
 #define PL_MP_ROW_TOP 3

@@ -35,11 +35,13 @@ typedef struct {
 static tables_t T;
 static footstep_stats_t stats;
 static unsigned stats_frames;   /* F123: the FOOT row once per map, after 64 foot events or 900 frames (30 s) of play, whichever first */
+/* F129 (her b16 a30_b: no steps of her own on foot): the player's own counts and the FOOT PLAYER row (after 32 player events, or after 300 frames of stick input without one) */
+static struct { uint32_t events, played, dropped, silent, no_floor, stick_frames; uint8_t reported; } pstats;
 static float eye[3], forward_axis[3], right_axis[3];
 static uint32_t now_ms;
 static float ms_fraction;
 
-typedef struct { uint32_t tag; int chan; uint32_t start, end; } live_t;
+typedef struct { uint32_t tag; int chan; uint32_t start, end; uint8_t player; } live_t;   /* player: the player's own step (her b16 a30_b report: the Chief gets priority) */
 static live_t live[FOOT_MAX_LIVE];
 static unsigned live_count;
 
@@ -210,6 +212,7 @@ void footstep_reset(void) {
     live_count = 0;
     memset(&stats, 0, sizeof(stats));
     stats_frames = 0;
+    memset(&pstats, 0, sizeof(pstats));
     memset(actors, 0, sizeof(actors));
     memset(&player, 0, sizeof(player));
     player.clip = -1;
@@ -248,7 +251,16 @@ static void live_expire(void) {
 
 /* sound_classes[18]: 4 live per sound definition; a 5th replaces the oldest only when that one started 200 ms or more ago
  * (sound_find_like_channel, preemption time), else it is dropped. FOOT_MAX_LIVE is the Dreamcast channel cap. */
-static void start_clip(uint32_t tag, int volume, int pan) {
+/* The oldest live clip of `tag` (any tag: tag 0 and any_tag 1) that is not the player's, ~0u none. */
+static unsigned oldest_other(uint32_t tag, int any_tag) {
+    unsigned oldest = ~0u;
+    for (unsigned i = 0; i < live_count; i++)
+        if ((any_tag || live[i].tag == tag) && !live[i].player && (oldest == ~0u || (int32_t)(live[i].start - live[oldest].start) < 0)) oldest = i;
+    return oldest;
+}
+/* F129 DEPARTURE (the Dreamcast's 6 live footstep clips; OpenCE mixes every foot): the player's own step never waits for the caps: when the tag's 4 or the 6 are taken it cuts the
+ * oldest clip of another unit's feet (her ruling: the Chief gets priority). Another unit's step keeps OpenCE's rule. */
+static void start_clip(uint32_t tag, int volume, int pan, int player) {
     live_expire();
     unsigned same = 0, oldest = ~0u;
     for (unsigned i = 0; i < live_count; i++)
@@ -257,28 +269,35 @@ static void start_clip(uint32_t tag, int volume, int pan) {
             if (oldest == ~0u || (int32_t)(live[i].start - live[oldest].start) < 0) oldest = i;
         }
     if (same >= FOOT_MAX_PER_TAG) {
-        if (now_ms - live[oldest].start < FOOT_PREEMPT_MS) { stats.dropped++; return; }
-        sfx_stop(live[oldest].chan);
-        live_remove(oldest);
+        const unsigned other = player ? oldest_other(tag, 0) : ~0u, cut = other != ~0u ? other : oldest;   /* the player's own clips only: OpenCE's rule */
+        if (other == ~0u && now_ms - live[oldest].start < FOOT_PREEMPT_MS) { stats.dropped++; pstats.dropped += player != 0; return; }
+        sfx_stop(live[cut].chan);
+        live_remove(cut);
         stats.preempted++;
     }
-    if (live_count >= FOOT_MAX_LIVE) { stats.dropped++; return; }
+    if (live_count >= FOOT_MAX_LIVE && player) {
+        const unsigned cut = oldest_other(0, 1);
+        if (cut != ~0u) { sfx_stop(live[cut].chan); live_remove(cut); stats.preempted++; }
+    }
+    if (live_count >= FOOT_MAX_LIVE) { stats.dropped++; pstats.dropped += player != 0; return; }
     int chan = sfx_play(tag, volume, pan);
-    if (chan < 0) { stats.dropped++; return; }
+    if (chan < 0) { stats.dropped++; pstats.dropped += player != 0; return; }
     uint32_t ms = sfx_duration_ms(tag);
-    live[live_count++] = (live_t){ tag, chan, now_ms, now_ms + (ms ? ms : DEFAULT_CLIP_MS) };
+    live[live_count++] = (live_t){ tag, chan, now_ms, now_ms + (ms ? ms : DEFAULT_CLIP_MS), (uint8_t)(player != 0) };
     stats.played++;
+    pstats.played += player != 0;
 }
 
 /* material_effect_visible, then biped_make_footstep -> material_effect_new_from_point -> material_effect_new for one foot: the effect
  * (:114, src/matfx.c, which also decides by the VIDEO PARTICLES tier) and the sound (:131). player: the player's own feet. */
 static void emit(int foot, int event, const float pos[3], int player) {
     stats.events++;
+    pstats.events += player != 0;
     if (foot < 0 || (unsigned)foot >= T.foot_count) return;
-    if (distance_sqr_to_eye(pos) >= FOOT_CULL_DISTANCE * FOOT_CULL_DISTANCE) { stats.culled++; return; }
+    if (!player && distance_sqr_to_eye(pos) >= FOOT_CULL_DISTANCE * FOOT_CULL_DISTANCE) { stats.culled++; return; }   /* F129: the player's own feet are never culled */
     float a[3] = { pos[0], pos[1], pos[2] + FOOT_PROBE_UP }, b[3] = { pos[0], pos[1], pos[2] + FOOT_PROBE_UP - FOOT_PROBE_LENGTH };
     coll_trace_t t;
-    if (!coll_trace(a, b, 0.0f, &t)) { stats.no_floor++; return; }
+    if (!coll_trace(a, b, 0.0f, &t)) { stats.no_floor++; pstats.no_floor += player != 0; return; }
     float hit[3] = { a[0] + (b[0] - a[0]) * t.fraction, a[1] + (b[1] - a[1]) * t.fraction, a[2] + (b[2] - a[2]) * t.fraction };
     const unsigned material = matfx_foot_material(hit, t.material);   /* material_effects.c :182: under water the material is 28, whatever the floor is */
     if (material >= FOOT_MATERIALS) { stats.silent++; return; }   /* NONE: OpenCE plays nothing */
@@ -286,15 +305,15 @@ static void emit(int foot, int event, const float pos[3], int player) {
                     a[2] + (b[2] - a[2]) * t.fraction + t.normal[2] * 0.01f };   /* effect and sound sit at the hit point + 0.01 * normal */
     matfx_foot(foot, event, material, at, t.normal, player);
     uint16_t snd = foot_snd_or_fallback((unsigned)foot, (unsigned)event, material);   /* F123: a floor whose sound the export cut takes its fallback's */
-    if (snd == FOOT_NO_SND) { stats.silent++; return; }
+    if (snd == FOOT_NO_SND) { stats.silent++; pstats.silent += player != 0; return; }
     uint32_t tag;
     memcpy(&tag, T.snds + snd * SND_BYTES, 4);
     float fade;
     int pan;
     spatial_gains(eye, forward_axis, right_axis, at, FOOT_MIN_DISTANCE, &fade, &pan);   /* spatial.c: DS3D min / d, the pan of the listener frame */
     int volume = (int)((float)T.snds[snd * SND_BYTES + 4] * fade + 0.5f);   /* snd! gain modifier (cyborg 0.5) x distance fade */
-    if (volume <= 0) { stats.silent++; return; }
-    start_clip(tag, volume, pan);
+    if (volume <= 0) { stats.silent++; pstats.silent += player != 0; return; }
+    start_clip(tag, volume, pan, player);
 }
 
 static void emit_both(int foot, int event, const float pos[3]) {   /* the player's feet */
@@ -325,7 +344,7 @@ static void vehicle_start_clip(uint32_t tag, int volume, int pan) {
     int chan = sfx_play(tag, volume, pan);
     if (chan < 0) { stats.vehicle_dropped++; return; }
     uint32_t ms = sfx_duration_ms(tag);
-    vlive[vlive_count++] = (live_t){ tag, chan, now_ms, now_ms + (ms ? ms : DEFAULT_CLIP_MS) };
+    vlive[vlive_count++] = (live_t){ tag, chan, now_ms, now_ms + (ms ? ms : DEFAULT_CLIP_MS), 0 };
     stats.vehicle_played++;
 }
 
@@ -398,6 +417,16 @@ void footstep_player_update(float dt, const footstep_player_t *in) {
         stats_frames = 900u;
         printf("FOOT: table %d player foot %d, events %lu played %lu silent %lu no floor %lu culled %lu dropped %lu\n", T.buf != NULL, T.player_foot, (unsigned long)stats.events,
                (unsigned long)stats.played, (unsigned long)stats.silent, (unsigned long)stats.no_floor, (unsigned long)stats.culled, (unsigned long)stats.dropped);
+    }
+    if (!pstats.reported) {   /* F129: FOOT PLAYER once per map: after 32 own events, or after 300 frames of stick input that raised none (the gates show which one held them) */
+        const int stick = in->throttle[0] * in->throttle[0] + in->throttle[1] * in->throttle[1] > 0.01f;
+        pstats.stick_frames += stick && !pstats.events;
+        if (pstats.events >= 32u || pstats.stick_frames >= 300u) {
+            pstats.reported = 1;
+            printf("FOOT PLAYER: table %d foot %d, events %lu played %lu dropped %lu silent %lu no floor %lu | stick frames %lu, grounded %d crouched %d armed %d dead %d clip %d\n", T.buf != NULL,
+                   T.player_foot, (unsigned long)pstats.events, (unsigned long)pstats.played, (unsigned long)pstats.dropped, (unsigned long)pstats.silent, (unsigned long)pstats.no_floor,
+                   (unsigned long)pstats.stick_frames, in->grounded, in->crouched, in->armed, in->dead, player.clip);
+        }
     }
     if (!T.buf || T.player_foot < 0) return;
     player.seconds += dt > 0 ? dt : 0;

@@ -11,6 +11,7 @@
 #include "kos_perf_core.h"
 #include "bsp_spike.h"
 #include "coll_prof.h"
+#include "mover_prof.h"
 #include "font.h"
 
 static int failures;
@@ -144,6 +145,7 @@ static void layout(const char *pack) {
     /* the Collision and Models pages' rows end above the tabs, the tables do not run into each other, the tab strip stays inside the panel */
     CHECK(body.y + 2.0f + PL_CP_ROW_H * (float)PL_CP_ROWS <= pl_region(PL_TAB0).y);
     CHECK(body.y + 2.0f + PL_CP_ROW_H * (float)PL_MP_ROWS <= pl_region(PL_TAB0).y);
+    CHECK(body.y + 2.0f + PL_CP_ROW_H * (float)PL_MV_ROWS <= pl_region(PL_TAB0).y);
     CHECK(PL_CP_ROW_WHO + PL_CP_WHO_ROWS == PL_CP_ROW_CELL_HEAD && PL_CP_WHO_ROWS >= PS_PARTS - 1);   /* the right table (the 10 operations) fits beside the left */
     CHECK(PL_MP_TOP_ROWS == CP_TOP && PL_CP_ENT_ROWS == CP_TOP && PL_CP_CELL_ROWS <= CP_CELLS);
     CHECK(PL_TAB0 + PL_VIEWS == PL_FOOTER);
@@ -225,8 +227,8 @@ static void layout(const char *pack) {
     /* the header lines and the tab labels fit the panel */
     CHECK(24.0f + (float)font_width(FONT_SMALL, "CPU~ 100%  GPU 100%  RAM 100%  VRAM 100%  UPFAIL 99999  Tris 999999") + 4 <= PL_PANEL_X + PL_PANEL_W);
     CHECK(font_width(FONT_SMALL, "99.9 FPS  999.9 ms  FROZEN") + font_width(FONT_SMALL, "p95 999.9  max 999.9  min 999.9 ms") + 24 < PL_PANEL_X + PL_PANEL_W);
-    static const char *const tabs[8] = { "Frame", "BSP", "Pie", "Memory", "Report", "KOS", "Collision", "Models" };
-    for (int i = 0; i < 8; i++) CHECK(font_width(FONT_SMALL, tabs[i]) + 4 <= (int)PL_TAB_W);
+    static const char *const tabs[9] = { "Frame", "BSP", "Pie", "Memory", "Report", "KOS", "Collision", "Models", "Mover" };
+    for (int i = 0; i < 9; i++) CHECK(font_width(FONT_SMALL, tabs[i]) + 4 <= (int)PL_TAB_W);
     /* the Collision and Models pages (coll_prof.h): the widest who / operation / cell / entity names against their number columns, the head lines inside the panel */
     {
         const float right = PL_PANEL_X + PL_PANEL_W - 4;
@@ -272,6 +274,23 @@ static void layout(const char *pack) {
         CHECK(font_width(FONT_SMALL, "Top models (wall time)") + PL_CP_L_NAME < PL_CP_E_AVG - (float)font_width(FONT_SMALL, "avg ms") - 4);
         CHECK(font_width(FONT_SMALL, "Biggest: who + what") + PL_CP_L_NAME < PL_CP_E_AVG - (float)font_width(FONT_SMALL, "avg ms") - 4);
         CHECK(PL_CP_E_N - (float)font_width(FONT_SMALL, "draws/fr") > PL_CP_E_MAX + 4);
+        {   /* the Mover page: the widest metric name before the first column, four columns that do not touch, the heads inside their columns */
+            static const char *const names[] = { "call, all (ms)", "door panel clip (ms)", "structure query (ms)", "object gather (ms)", "object parts (ms)", "move_point (ms)", "other (ms)",
+                "mover calls", "BSP nodes", "leaves", "leaf items", "surface tests", "surface block decodes", "leaf block decodes", "vertex decodes", "features built", "feature tests",
+                "move iterations", "object gathers", "object parts", "object nodes", "object surface tests", "object block decodes", "object vertex decodes" };
+            int nw = 0;
+            for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); i++) { CHECK(strlen(names[i]) < 28); if (font_width(FONT_SMALL, names[i]) > nw) nw = font_width(FONT_SMALL, names[i]); }
+            CHECK(sizeof(names) / sizeof(names[0]) == PL_MV_ROWS_N);
+            CHECK(PL_MV_NAME + (float)nw + 6 <= PL_MV_R0 - (float)num);
+            CHECK(PL_MV_R1 - (float)num > PL_MV_R0 + 4 && PL_MV_R2 - (float)num > PL_MV_R1 + 4 && PL_MV_R3 - (float)num > PL_MV_R2 + 4);
+            CHECK(PL_MV_R1 - (float)font_width(FONT_SMALL, "probe") > PL_MV_R0 + 4 && PL_MV_R2 - (float)font_width(FONT_SMALL, "worst step") > PL_MV_R1 + 4);
+            CHECK(PL_MV_R3 - (float)font_width(FONT_SMALL, "worst probe") > PL_MV_R2 + 4 && body.x + PL_MV_R3 <= right);
+            CHECK(PL_MV_R2 - (float)font_width(FONT_SMALL, "99999") >= 0 && PL_MV_NAME + (float)font_width(FONT_SMALL, "Per call") < PL_MV_R0 - (float)font_width(FONT_SMALL, "step") - 4);
+            CHECK(font_width(FONT_SMALL, "Mover  99.9 steps and 99.9 probes a frame  (window 120 frames)") + 24 <= PL_PANEL_X + PL_PANEL_W);
+            CHECK(font_width(FONT_SMALL, "profiling adds about 9.99 ms a frame; the phase times include their own clock reads") + 24 <= PL_PANEL_X + PL_PANEL_W);
+            CHECK(font_width(FONT_SMALL, "pad: hold LT+RT, X next view, Y freeze / resume (timed on this tab only)") + 24 <= PL_PANEL_X + PL_PANEL_W);
+            CHECK(font_width(FONT_SMALL, "9999.0") <= 56 && font_width(FONT_SMALL, "9999.00") <= 62);   /* the widest figures fit a column */
+        }
     }
     CHECK(font_width(FONT_SMALL, "pad: hold LT+RT, X next view, Y freeze / resume (the counters stop)") + 24 <= PL_PANEL_X + PL_PANEL_W);
 }

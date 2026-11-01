@@ -255,7 +255,11 @@ class Dcav(unittest.TestCase):
             blocks_file.write_text(json.dumps(blocks), encoding="utf-8")
             play = sa.PlayGroup()
             sa.load_play_blocks(blocks_file, base, {}, b"", play)
-            self.assertEqual([b["name"] for b in play.blocks], [v["name"] for v in m["voices"]])
+            want = []   # AICA tiers: each voice's own block (involuntary), then its chatter block when it has one
+            for v in m["voices"]:
+                own, chat = av.chatter_split(v)
+                want += [v["name"]] + ([v["name"] + av.CHATTER_SUFFIX] if chat else [])
+            self.assertEqual([b["name"] for b in play.blocks], want)
             self.assertEqual(sorted(play.tags), sorted(t for v in m["voices"] for t in v["tags"]))
             self.assertTrue(all(e["offset"] % 32 == 0 for e in play.entries), "every clip is 32 byte aligned")
             areas = ["a", "b", "c"]
@@ -272,6 +276,23 @@ class Dcav(unittest.TestCase):
                 want = sum(sum(e["size"] for es in v["tags"].values() for e in es) for v in m["voices"] if a in v["bsps"])
                 self.assertEqual(report[a]["play"], want, f"area {a}: play bytes are the voices that load there")
             self.assertEqual(masks[next(iter(masks))][0] in areas, True)
+
+    def test_chatter_split(self):
+        """AICA tiers: pain / scream / death clips stay in the voice's own block (tier 2), the rest go to <name>_c (tier 4); names fit 15 with the suffix."""
+        src = source()
+        sounds, entries = sounds_and_entries(src)
+        m = av.build(src, sounds, entries, av.load_plan())
+        for v in m["voices"]:
+            own, chat = av.chatter_split(v)
+            self.assertEqual(sorted(own + chat), sorted(v["tags"]))
+            inv = {s["tag"] for s in v["slots"] if s["voc"] in av.INVOLUNTARY}
+            if inv:
+                self.assertEqual(set(own), inv & set(v["tags"]))
+            self.assertLessEqual(len(v["name"] + av.CHATTER_SUFFIX), 15)
+            self.assertTrue(av.NAME_OK.match(v["name"] + av.CHATTER_SUFFIX))
+        self.assertEqual(av.INVOLUNTARY, frozenset((6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 39)))
+        c = (ROOT / "src" / "aivox.c").read_text(encoding="utf-8")
+        self.assertIn('snprintf(name, sizeof(name), "%s_c", v->block);', c)
 
     def test_side_files_are_all_read(self):
         with tempfile.TemporaryDirectory() as tmp:

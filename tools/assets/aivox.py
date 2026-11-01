@@ -84,6 +84,12 @@ SLOT_NAMES = {0: "idle noncombat", 1: "idle combat", 6: "pain body minor", 7: "p
               19: "death flying", 39: "hurt enemy grenade", 96: "friend died", 101: "friend killed by player", 108: "new combat alone", 109: "new enemy recent combat",
               110: "old enemy sighted"}
 IDLE_NONCOMBAT, IDLE_COMBAT = 0, 1
+# AICA tiers (her ruling 2026-10-31): a voice's own block holds the pain, scream and death clips (tier 2, loaded before the ambience); the rest (idle, sighted, friend died:
+# random chatter, tier 4, after it) goes to <block>_c (src/aivox.c aivox_prepare_chatter). A sound one of these slots uses stays in the own block. OpenCE units/unit_dialogue.c :754-846
+# (every death type, pain_falling, pain_body_major are involuntary; pain_body / pain_shield are pain speech) and unit_scream :897-929 (fear, pain, maimed limb / head, the stuck
+# grenade's hurt_enemy_grenade 39): 6 7 8 9 pain, 10 11 scream, 12 13 maimed, 14-19 death, 39 (scholar's check 2026-10-31).
+INVOLUNTARY = frozenset((6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 39))
+CHATTER_SUFFIX = "_c"
 
 
 def resolve_slot(slots, voc):
@@ -101,12 +107,13 @@ def resolve_slot(slots, voc):
 
 def block_name(stub, used):
     """[a-z0-9_]{1,15} (sfx_areas.BLOCK_NAME), unique."""
-    base = ("v_" + re.sub(r"[^a-z0-9]+", "_", stub.lower()).strip("_"))[:15].rstrip("_") or "v"
+    room = 15 - len(CHATTER_SUFFIX)   # the chatter block's name adds the suffix
+    base = ("v_" + re.sub(r"[^a-z0-9]+", "_", stub.lower()).strip("_"))[:room].rstrip("_") or "v"
     name, n = base, 1
     while name in used:
         n += 1
         tail = str(n)
-        name = base[:15 - len(tail)] + tail
+        name = base[:room - len(tail)] + tail
     used.add(name)
     assert NAME_OK.match(name)
     return name
@@ -381,18 +388,33 @@ def read_dcav(data):
 
 
 def play_blocks_json(model, clips_file):
-    """sfx_areas.load_play_blocks input: one block per voice, raw entries from `clips_file` (relative to assets_build/<map>)."""
+    """sfx_areas.load_play_blocks input: per voice its own block (the involuntary clips) and, when it has chatter, <name>_c; raw entries from `clips_file`
+    (relative to assets_build/<map>). A voice with no involuntary clip keeps everything in its own block (aivox_prepare's ready flag reads that block)."""
     blocks, data, at = [], bytearray(), 0
     for v in model["voices"]:
-        entries = []
-        for tag, chosen in sorted(v["tags"].items()):
-            for e in chosen:
-                entries.append(dict(tag=tag, file=clips_file, offset=at, size=e["size"], rate=e["rate"], channels=1,
-                                    samples=e["samples"]))
-                data += e["data"]
-                at += e["size"]
-        blocks.append(dict(name=v["name"], bsps=v["bsps"], entries=entries))
+        own, chat = chatter_split(v)
+        for name, tags in ((v["name"], own), (v["name"] + CHATTER_SUFFIX, chat)):
+            if not tags:
+                continue
+            entries = []
+            for tag in tags:
+                for e in v["tags"][tag]:
+                    entries.append(dict(tag=tag, file=clips_file, offset=at, size=e["size"], rate=e["rate"], channels=1,
+                                        samples=e["samples"]))
+                    data += e["data"]
+                    at += e["size"]
+            blocks.append(dict(name=name, bsps=v["bsps"], entries=entries))
     return {"blocks": blocks}, bytes(data)
+
+
+def chatter_split(voice):
+    """-> (own block tags, chatter block tags), each sorted: a tag any INVOLUNTARY slot uses is the voice's own; no involuntary tag at all: all of them own."""
+    inv = {s["tag"] for s in voice["slots"] if s["voc"] in INVOLUNTARY}
+    tags = sorted(voice["tags"])
+    own = [t for t in tags if t in inv]
+    if not own:
+        return tags, []
+    return own, [t for t in tags if t not in inv]
 
 
 # ---- audio paks, scripted-dialogue proof, dialog.bin split -----------------------------------------------------------------

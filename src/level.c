@@ -152,6 +152,7 @@ static int fx_scorch_on_structure(const float pos[3], const float into[3]);   /*
 #include "perf_counters.h"
 #include "phys_split.h"
 #include "coll_prof.h"   /* the perf overlay's Collision and Models pages */
+#include "mover_prof.h"   /* ... and its Mover page */
 #include <stddef.h>
 #include "portal_adj.h"
 #include "portal_door.h"
@@ -1339,6 +1340,7 @@ static phys_split_t phys_split;
  * cp_phys_enter is phys_split_enter plus the charge to who asked (cp_ctx, set by gameplay.c and the sites below); mt_charge is the placement loop of draw_models. */
 static cp_t *coll_prof;
 static cp_ents_t *model_prof;
+static mp_t *mover_prof;   /* the Mover page's accounts while it counts (level.c mover_page_sync), else NULL */
 static uint32_t mt_loop_us;   /* this frame's microseconds the placement loop charged */
 #define MT_CULLED 0xFFFFFFFFu
 static inline void mt_charge(uint32_t key, uint32_t us, uint32_t tris) { cp_ents_add(model_prof, key, us, 1, tris); mt_loop_us += us; }
@@ -1402,6 +1404,9 @@ static int footstep_preload_or_some(const char *who) {
 #define DEVICE_SOUND_PERMS 2u   /* permutations of a machine's effect sound kept resident (tools/assets/sfx_areas.py DEVICE_SOUND_PERMS) */
 static void preload_sound_n(uint32_t tag, uint32_t permutations);
 static sfx_use_t sfx_use;   /* this map's sfxuse.bin (campaign only); empty = skip nothing */
+#define AICA_VARIETY_MAX 192u
+static uint32_t aica_variety[AICA_VARIETY_MAX];   /* AICA tiers: the material response sounds whose first permutation tier 1 pinned; their others load after the ambience */
+static unsigned aica_variety_n;
 static void preload_sound(uint32_t tag) {
     char fallback[32];
     const char *name = asset_tag_name(tag);
@@ -2124,6 +2129,37 @@ static void heap_walk_row(void) {
                    m[11], m[12], m[13], m[14], m[15], asc);
         }
     }
+}
+/* HEAPCENSUS <where> (her b16 a30_b -> a10: a10b's 3.67 MB BSP found a 3.14 MB hole; HEAPLEAK +671 KB after the exit, chunks of the old level beside the holes): every in-use chunk
+ * of HEAP_CENSUS_MIN bytes or more, in address order (address, size, first 16 bytes as hex and text), then the count and bytes of the smaller ones. One walk as heap_walk_row; at most
+ * HEAP_CENSUS_LINES rows. Diagnosis only (level start and exit of level_campaign), no allocation. */
+#define HEAP_CENSUS_MIN 1024u
+#define HEAP_CENSUS_LINES 96u
+static void heap_census_row(const char *where) {
+    uintptr_t base = ((uintptr_t)end + 3u) & ~(uintptr_t)3u, top = (uintptr_t)mm_sbrk(0);
+    uintptr_t p = (base + 7u) & ~(uintptr_t)7u;
+    unsigned long lines = 0, small_n = 0, small_b = 0, big_n = 0, big_b = 0;
+    while (p + 8 <= top) {
+        uintptr_t size = *(uint32_t *)(p + 4) & ~(uintptr_t)7u;
+        if (size < 16 || p + size > top) break;
+        uintptr_t next = p + size;
+        const int used = next + 8 <= top ? (int)(*(uint32_t *)(next + 4) & 1u) : 0;
+        if (used && size < HEAP_CENSUS_MIN) { small_n++; small_b += size; }
+        else if (used) {
+            big_n++; big_b += size;
+            if (lines++ < HEAP_CENSUS_LINES) {
+                const uint8_t *m = (const uint8_t *)(p + 8);
+                char asc[17];
+                for (int k = 0; k < 16; k++) asc[k] = m[k] >= 32 && m[k] < 127 ? (char)m[k] : '.';
+                asc[16] = 0;
+                printf("HEAPCENSUS %s %08lx %lu B: %02x%02x%02x%02x %02x%02x%02x%02x %02x%02x%02x%02x %02x%02x%02x%02x |%s|\n", where, (unsigned long)p, (unsigned long)size,
+                       m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15], asc);
+            }
+        }
+        p = next;
+    }
+    printf("HEAPCENSUS %s: %lu chunks >= %u B (%lu KB, %lu not listed), %lu smaller (%lu KB)\n", where, big_n, HEAP_CENSUS_MIN, big_b / 1024,
+           big_n > HEAP_CENSUS_LINES ? big_n - HEAP_CENSUS_LINES : 0, small_n, small_b / 1024);
 }
 /* The menu and credits buffers that live only while their screen is up (src/menu_buffers.h; docs/archive/campaign/RAM_DEGRADE_LADDER.md F1-F4). F1 (scene.c) has none left: its frame goes to
  * the texture row by row. Called at the START of every load path (level_view, level_campaign, level_firefight, level_outpost_range, level_gallery, level_credits, level_outpost_intro,
@@ -9372,6 +9408,29 @@ static uint8_t holo_flip_type_of(const char *name) {
     for (unsigned i = 0; name && i < HOLO_FLIP_TYPES; i++) if (!strcmp(name, holo_flip_box[i].path)) return (uint8_t)(i + 1);
     return 0;
 }
+/* F127 (her b16 a30 photos: every holo display strobed between its face and a banded frame): the frames upload lazily, so with the pool short (b16 a30_a: 105 KB free, 'Texture
+ * upload failed: tag 1950, 23 KB, 35 KB free') some frames were resident and one was not, and the display showed the baked frame, then the plain face (texture_for NULL keeps the
+ * part's own map), every period. A flipbook is now all or nothing: every frame the form shows uploads when the form is chosen; one missing drops 8 frames to 4, 4 to 2 (scholar's
+ * rung: 46 KB, the same period over two frames, still moving) and 2 to none: the part's own map, the face picture (map 1, convert_bsp.holo_face_index), the look before the flipbooks.
+ * It never takes VRAM from the world: the choice runs in play (loading_textures 0), so texture_for shrinks nothing. The frames of a refused form were uploaded by this choice and never drawn, so they are freed at once (no list references them). */
+static int holo_flip_upload(uint32_t face, unsigned type, int n) {
+    int ok = 1;
+    for (int f = 0; f < HOLO_FLIP_FRAMES && ok; f += HOLO_FLIP_FRAMES / n) {
+        const int e = find_entry(face, HOLO_FLIP_DATA_INDEX + (int)type * HOLO_FLIP_FRAMES + f);
+        ok = e >= 0 && texture_for(e) != NULL;
+    }
+    if (ok) return 1;
+    const int keep = n > 2 ? HOLO_FLIP_FRAMES / n * 2 : 0;   /* the frames of the next form down stay (8 refused: the even ones; 4 refused: 0 and 4; 2 refused: none) */
+    for (int f = 0; f < HOLO_FLIP_FRAMES; f++) {   /* the choice is made before any frame is drawn: every resident frame the refused form gives up goes */
+        if (keep && f % keep == 0) continue;
+        const int e = find_entry(face, HOLO_FLIP_DATA_INDEX + (int)type * HOLO_FLIP_FRAMES + f);
+        if (e < 0 || !textures[e].mem) continue;
+        pvr_mem_free(textures[e].mem);
+        textures[e].mem = NULL;   /* tried stays set: no lookup asks for it again this load */
+        pvr_free_valid = 0;
+    }
+    return 0;
+}
 static gpu_texture *holo_flip_texture(const model_t *m, int shader) {
     const unsigned type = m->holo_flip - 1u;
     if (type >= HOLO_FLIP_TYPES || shader < 0 || shader >= m->shaders || m->tex[shader] < 0) return NULL;
@@ -9385,14 +9444,17 @@ static gpu_texture *holo_flip_texture(const model_t *m, int shader) {
         }
         const size_t avail = pvr_mem_available();
         holo_flip_n[type] = !present ? -1 : avail >= (size_t)lazy_reserve + odd + HOLO_FLIP_SLACK ? 8 : 4;
-        printf("HOLO FLIP type %u: %d frames (%lu KB free, reserve %lu KB, 8 frames need %lu KB more)\n", type, holo_flip_n[type], (unsigned long)(avail / 1024),
-               (unsigned long)(lazy_reserve / 1024), (unsigned long)(odd / 1024));
+        if (holo_flip_n[type] == 8 && !holo_flip_upload(face, type, 8)) holo_flip_n[type] = 4;
+        if (holo_flip_n[type] == 4 && !holo_flip_upload(face, type, 4)) holo_flip_n[type] = 2;
+        if (holo_flip_n[type] == 2 && !holo_flip_upload(face, type, 2)) holo_flip_n[type] = -1;   /* the face alone, never a frame missing from the cycle */
+        printf("HOLO FLIP type %u: %d frames (%lu KB free, reserve %lu KB, 8 frames need %lu KB more, %lu KB free after)\n", type, holo_flip_n[type], (unsigned long)(avail / 1024),
+               (unsigned long)(lazy_reserve / 1024), (unsigned long)(odd / 1024), (unsigned long)(pvr_mem_available() / 1024));
     }
     if (holo_flip_n[type] < 0) return NULL;
     const int n = holo_flip_n[type];
     const float t = (float)(timer_ms_gettime64() % 1000000u) * 0.001f;
     int f = (int)(t * ((float)n / HOLO_FLIP_PERIOD)) % n;   /* the exact readout period, not a whole number of ticks */
-    if (n == 4) f *= 2;
+    f *= HOLO_FLIP_FRAMES / n;   /* 4 frames: every second one, 2: every fourth */
     return texture_for(find_entry(face, HOLO_FLIP_DATA_INDEX + (int)type * HOLO_FLIP_FRAMES + f));
 }
 /* The atlas uv of the display's mesh into the flipbook frame: its holo_flip_box area becomes 0..1 (composed after the part's own texture animation). */
@@ -18649,10 +18711,9 @@ static void draw_list(int translucent) {
         if (t && kind == KIND_MULTIPLY) mul = multiply_header(&t->tr);
         const bsp_world_env *srow = translucent ? surf_row(c->material) : NULL;
         const int flowing = srow && (srow->flags & FLOW_ROW);   /* a flowing sheet (convert_bsp flow_vertices): the picture, the shape is the vertex alpha */
-        if (flowing && t) {   /* the picture's own alpha is ignored (PVR TXRALPHA disable: mode2 bit 19 set), so the vertex alpha alone is the framebuffer alpha */
+        if (flowing && t)   /* F131 (junior's item C): the picture keeps its own alpha (ARGB4444; t->tr is MODULATEALPHA): framebuffer alpha = texel alpha x the vertex alpha (the shape,
+                             * convert_bsp flow_vertices). OpenCE: ~2 x mask.A x c1.A (x c2.A); DEPARTURE: no factor 2, no second waterfall_color map, so the fall is thinner than CE */
             flow_hdr = t->tr;
-            flow_hdr.mode2 |= PVR_TA_PM2_TXRALPHA;
-        }
         const pvr_poly_hdr_t *header = !t ? &glass_header :
             translucent && space_engine_ready && materials[c->material].shader == space_engine_shader
                 ? &space_engine_header : !translucent ? &t->op : flowing ? &flow_hdr : kind == 2 ? &t->add : kind == KIND_MULTIPLY ? &mul : &t->tr;   /* water: alpha blended (XF_WATER) */
@@ -19150,11 +19211,11 @@ static void ff_tri(const float x[3], const float y[3], uint32_t argb);   /* the 
  * timer (the game's clocks read TMU2, src/kos_perf.c), so kp_hw_stop gives it back the moment the view is left. The BSP view's timers run only on its tab.
  * Text is built twice a second; formatting a millisecond value goes through integers (newlib's float printing cost ~3.9 ms for the 45 numbers of the old rows). */
 #define STATS_KOS DEBUG_INFO_KOS
-enum { PERF_VIEW_FRAME, PERF_VIEW_BSP, PERF_VIEW_PIE, PERF_VIEW_MEMORY, PERF_VIEW_REPORT, PERF_VIEW_KOS, PERF_VIEW_COLL, PERF_VIEW_MODELS };
-static const uint8_t perf_tier_views[2][PL_VIEWS] = { { PERF_VIEW_FRAME, PERF_VIEW_COLL, PERF_VIEW_MODELS, PERF_VIEW_BSP, PERF_VIEW_PIE, PERF_VIEW_MEMORY, PERF_VIEW_REPORT },
+enum { PERF_VIEW_FRAME, PERF_VIEW_BSP, PERF_VIEW_PIE, PERF_VIEW_MEMORY, PERF_VIEW_REPORT, PERF_VIEW_KOS, PERF_VIEW_COLL, PERF_VIEW_MODELS, PERF_VIEW_MOVER };
+static const uint8_t perf_tier_views[2][PL_VIEWS] = { { PERF_VIEW_FRAME, PERF_VIEW_COLL, PERF_VIEW_MOVER, PERF_VIEW_MODELS, PERF_VIEW_BSP, PERF_VIEW_PIE, PERF_VIEW_MEMORY, PERF_VIEW_REPORT },
                                                       { PERF_VIEW_PIE, PERF_VIEW_MEMORY, PERF_VIEW_KOS } };
-static const uint8_t perf_tier_count[2] = { 7, 3 };
-static const char *const perf_view_names[] = { "Frame", "BSP", "Pie", "Memory", "Report", "KOS", "Collision", "Models" };
+static const uint8_t perf_tier_count[2] = { 8, 3 };
+static const char *const perf_view_names[] = { "Frame", "BSP", "Pie", "Memory", "Report", "KOS", "Collision", "Models", "Mover" };
 static int perf_tab[2];               /* the tab each tier shows, not saved: VERBOSE opens on Frame and KOS on Pie after a boot */
 static int perf_view;                 /* PERF_VIEW_*: perf_tier_views[tier][perf_tab[tier]], set by perf_sync_view */
 static int perf_frozen;               /* Y: the windows stop taking frames and the text stops being rebuilt */
@@ -19190,10 +19251,12 @@ static struct {
 
 static void coll_page_sync(int want);
 static void model_page_sync(int want);
+static void mover_page_sync(int want);
 static void perf_feed(void) {
     perf_sync_view();
     coll_page_sync(perf_tier() == 0 && perf_view == PERF_VIEW_COLL);     /* the Collision and Models pages count only while their tab is up */
     model_page_sync(perf_tier() == 0 && perf_view == PERF_VIEW_MODELS);
+    mover_page_sync(perf_tier() == 0 && perf_view == PERF_VIEW_MOVER);
     /* The counters: on only on the KOS tier's KOS view, not frozen, not paused. Anything else hands PRFC0 back to the KOS timer (kp_end does nothing when they are off). */
     const int kos = perf_tier() == 1 && perf_view == PERF_VIEW_KOS && !pause_active && !perf_frozen;
     if (!kos) kp_end(&perf_kp);
@@ -19249,6 +19312,7 @@ static void perf_close(void) {
     kp_end(&perf_kp);
     coll_page_sync(0);
     model_page_sync(0);
+    mover_page_sync(0);
     bs_reset(&bsd);
     perf_frozen = 0;
     perf_fed_prev = 0;
@@ -19585,6 +19649,118 @@ static void model_page_frame(int fresh) {
 }
 
 
+/* ---- the Mover page (src/mover_prof.h, VERBOSE tab 3): what ONE walk step and ONE AI probe of the OpenCE mover cost ----
+ * bip_step / bip_probe take bipmove_stats and the clock before and after (mover_mark / mover_end) while the tab is counting; bipmove.c times its own phases through bipmove_clock,
+ * which is set only then. Per call, average and slowest of 120 frames: the time in the door panel clip, the structure query, the object gather, the object parts and move_point
+ * (the rest is "other"), and the work: nodes, leaves, leaf items, surface tests, block and vertex decodes, features, feature tests, iterations, and the placed objects' share
+ * (gathers, parts, nodes, surface tests, decodes). 2.4 KB of heap while the tab is up. Serial: one MOVERPROF row a window. Changes nothing the game does. */
+#define MV_ROWS 24
+typedef struct { char name[28]; char v[4][8]; } mvg_row_t;   /* v: per step, per probe, slowest step, slowest probe */
+typedef struct {
+    mp_t mp;
+    mvg_row_t row[MV_ROWS];
+    unsigned row_n;
+    char head[100], sub[100];
+    float cost_pair_us, cost_read_us;   /* one mover_mark + mover_end, and one clock read, measured at open */
+} mover_page_t;
+static mover_page_t *mover_page;
+typedef struct { uint64_t t0; bipmove_stats_t s; uint32_t clip; uint8_t live; } mp_mark_t;
+static inline void mover_mark(mp_mark_t *mk) {
+    mk->live = mover_prof != NULL; mk->clip = 0;
+    if (mk->live) { mk->t0 = timer_us_gettime64(); mk->s = bipmove_stats; }
+}
+static inline void mover_end(mp_mark_t *mk, unsigned kind) {
+    if (!mk->live || !mover_prof) return;
+    const uint64_t t1 = timer_us_gettime64();
+    bipmove_stats_t d;
+    mp_vec_t v;
+    mp_delta(&bipmove_stats, &mk->s, &d);
+    mp_from_stats(&d, &v);
+    v.v[MPF_US] = (uint32_t)(t1 - mk->t0); v.v[MPF_US_CLIP] = mk->clip;
+    mp_add(mover_prof, kind, &v);
+}
+static uint64_t mover_clock(void) { return timer_us_gettime64(); }
+static void mover_page_sync(int want) {
+    if (want && !mover_page) {
+        mover_page = calloc(1, sizeof(*mover_page));
+        if (mover_page) {   /* the cost of one counted call and of one clock read */
+            mover_prof = &mover_page->mp;
+            mp_mark_t mk;
+            const uint64_t t0 = timer_us_gettime64();
+            for (unsigned i = 0; i < 100; i++) { mover_mark(&mk); mover_end(&mk, MK_STEP); }
+            const uint64_t t1 = timer_us_gettime64();
+            for (unsigned i = 0; i < 200; i++) (void)timer_us_gettime64();
+            const uint64_t t2 = timer_us_gettime64();
+            mover_prof = NULL;
+            memset(&mover_page->mp, 0, sizeof(mover_page->mp));
+            mover_page->cost_pair_us = (float)(t1 - t0) / 100.0f;
+            mover_page->cost_read_us = (float)(t2 - t1) / 200.0f;
+        }
+    }
+    if (!want && mover_page) { mover_prof = NULL; bipmove_clock = NULL; free(mover_page); mover_page = NULL; }
+    mover_prof = mover_page && !perf_frozen && !pause_active ? &mover_page->mp : NULL;
+    bipmove_clock = mover_prof ? mover_clock : NULL;   /* the phase timing runs only while counting */
+}
+static void mvg_set(mvg_row_t *r, const char *name, unsigned field, int ms, uint32_t other_avg[2], uint32_t other_worst[2], const mp_out_t *o) {
+    snprintf(r->name, sizeof(r->name), "%s", name);
+    for (unsigned c = 0; c < MK_KINDS; c++) {
+        uint32_t avg = field == MPF_N ? other_avg[c] : o->avg_x10[c][field];   /* tenths */
+        uint32_t worst = field == MPF_N ? other_worst[c] : o->worst[c].v[field];
+        if (ms) { pf_ms(r->v[c], (float)avg * 0.0001f); pf_ms(r->v[2 + c], (float)worst * 0.001f); }   /* us in tenths -> ms; us -> ms */
+        else { pf_ms1(r->v[c], (float)avg * 0.1f); pf_u(r->v[2 + c], worst); }
+    }
+}
+static void mover_page_build(void) {
+    mover_page_t *p = mover_page;
+    if (!p || !p->mp.valid) return;
+    const mp_out_t *o = &p->mp.out;
+    uint32_t oa[2], ow[2];   /* "other": the call's time less the clip and the four phases */
+    for (unsigned c = 0; c < MK_KINDS; c++) {
+        oa[c] = mp_other_us(o->avg_x10[c][MPF_US], o->avg_x10[c][MPF_US_CLIP], o->avg_x10[c][MPF_US_STRUCT], o->avg_x10[c][MPF_US_GATHER], o->avg_x10[c][MPF_US_PARTS], o->avg_x10[c][MPF_US_MOVE]);
+        const mp_vec_t *w = &o->worst[c];
+        ow[c] = mp_other_us(w->v[MPF_US], w->v[MPF_US_CLIP], w->v[MPF_US_STRUCT], w->v[MPF_US_GATHER], w->v[MPF_US_PARTS], w->v[MPF_US_MOVE]);
+    }
+    static const struct { const char *name; unsigned field; int ms; } rows[MV_ROWS] = {
+        { "call, all (ms)", MPF_US, 1 }, { "door panel clip (ms)", MPF_US_CLIP, 1 }, { "structure query (ms)", MPF_US_STRUCT, 1 }, { "object gather (ms)", MPF_US_GATHER, 1 },
+        { "object parts (ms)", MPF_US_PARTS, 1 }, { "move_point (ms)", MPF_US_MOVE, 1 }, { "other (ms)", MPF_N, 1 },
+        { "mover calls", MPF_CALLS, 0 }, { "BSP nodes", MPF_NODES, 0 }, { "leaves", MPF_LEAVES, 0 }, { "leaf items", MPF_ITEMS, 0 }, { "surface tests", MPF_TESTS, 0 },
+        { "surface block decodes", MPF_SDEC, 0 }, { "leaf block decodes", MPF_LDEC, 0 }, { "vertex decodes", MPF_VDEC, 0 }, { "features built", MPF_FEATS, 0 },
+        { "feature tests", MPF_FTESTS, 0 }, { "move iterations", MPF_ITERS, 0 },
+        { "object gathers", MPF_OGATH, 0 }, { "object parts", MPF_OPARTS, 0 }, { "object nodes", MPF_ONODES, 0 }, { "object surface tests", MPF_OTESTS, 0 },
+        { "object block decodes", MPF_ODEC, 0 }, { "object vertex decodes", MPF_OVDEC, 0 },
+    };
+    p->row_n = MV_ROWS;
+    for (unsigned i = 0; i < MV_ROWS; i++) mvg_set(&p->row[i], rows[i].name, rows[i].field, rows[i].ms, oa, ow, o);
+    char a[8], b[8], c[8];
+    pf_ms1(a, (float)o->n_x10[MK_STEP] * 0.1f); pf_ms1(b, (float)o->n_x10[MK_PROBE] * 0.1f);
+    snprintf(p->head, sizeof(p->head), "Mover  %s steps and %s probes a frame  (window %u frames)", a, b, (unsigned)o->frames);
+    const float per_frame_us = ((float)o->n_x10[MK_STEP] + (float)o->n_x10[MK_PROBE]) * 0.1f * p->cost_pair_us +
+        ((float)o->avg_x10[MK_STEP][MPF_CLOCKS] * (float)o->n_x10[MK_STEP] + (float)o->avg_x10[MK_PROBE][MPF_CLOCKS] * (float)o->n_x10[MK_PROBE]) * 0.01f * p->cost_read_us;
+    pf_ms(c, per_frame_us * 0.001f);
+    snprintf(p->sub, sizeof(p->sub), "profiling adds about %s ms a frame; the phase times include their own clock reads", c);
+}
+static void mover_prof_log(void) {
+    const mp_out_t *o = &mover_page->mp.out;
+    for (unsigned c = 0; c < MK_KINDS; c++) {
+        const uint32_t *a = o->avg_x10[c];
+        const mp_vec_t *w = &o->worst[c];
+        printf("MOVERPROF map %d %s n %.1f/frame avg us %.1f clip %.1f struct %.1f gather %.1f parts %.1f move %.1f | calls %.1f nodes %.1f items %.1f tests %.1f sdec %.1f ldec %.1f vdec %.1f feats %.1f ftests %.1f iters %.1f"
+               " | obj gath %.1f parts %.1f nodes %.1f tests %.1f dec %.1f vdec %.1f | worst us %lu clip %lu struct %lu gather %lu parts %lu move %lu calls %lu nodes %lu tests %lu sdec %lu ldec %lu odec %lu\n",
+               (int)map_current(), c == MK_STEP ? "step" : "probe", (double)o->n_x10[c] * 0.1, (double)a[MPF_US] * 0.1, (double)a[MPF_US_CLIP] * 0.1, (double)a[MPF_US_STRUCT] * 0.1, (double)a[MPF_US_GATHER] * 0.1,
+               (double)a[MPF_US_PARTS] * 0.1, (double)a[MPF_US_MOVE] * 0.1, (double)a[MPF_CALLS] * 0.1, (double)a[MPF_NODES] * 0.1, (double)a[MPF_ITEMS] * 0.1, (double)a[MPF_TESTS] * 0.1, (double)a[MPF_SDEC] * 0.1,
+               (double)a[MPF_LDEC] * 0.1, (double)a[MPF_VDEC] * 0.1, (double)a[MPF_FEATS] * 0.1, (double)a[MPF_FTESTS] * 0.1, (double)a[MPF_ITERS] * 0.1, (double)a[MPF_OGATH] * 0.1, (double)a[MPF_OPARTS] * 0.1,
+               (double)a[MPF_ONODES] * 0.1, (double)a[MPF_OTESTS] * 0.1, (double)a[MPF_ODEC] * 0.1, (double)a[MPF_OVDEC] * 0.1, (unsigned long)w->v[MPF_US], (unsigned long)w->v[MPF_US_CLIP], (unsigned long)w->v[MPF_US_STRUCT],
+               (unsigned long)w->v[MPF_US_GATHER], (unsigned long)w->v[MPF_US_PARTS], (unsigned long)w->v[MPF_US_MOVE], (unsigned long)w->v[MPF_CALLS], (unsigned long)w->v[MPF_NODES], (unsigned long)w->v[MPF_TESTS],
+               (unsigned long)w->v[MPF_SDEC], (unsigned long)w->v[MPF_LDEC], (unsigned long)w->v[MPF_ODEC]);
+    }
+}
+static void mover_page_frame(int fresh) {
+    if (!mover_prof) return;
+    if (fresh) { memset(&mover_page->mp, 0, sizeof(mover_page->mp)); return; }
+    mp_frame_end(mover_prof);
+    if (!mover_prof->frames) { mover_page_build(); if (show_stats >= 2) mover_prof_log(); }   /* the window just published */
+}
+
 static void perf_build_kos(void) {   /* a row a counter event: events a frame, or ms a frame and its share of the wall time for the stall (cycle) events */
     unsigned valid = 0, dead = 0;
     for (unsigned p = 0; p < KP_PAIRS; p++) {
@@ -19907,6 +20083,34 @@ static void perf_draw_models(void) {
 #undef CPG_Y
 }
 
+/* The Mover page: one walk step and one AI probe, average and slowest (src/mover_prof.h; columns in perf_layout.h PL_MV_*). */
+static void perf_draw_mover(void) {
+    perf_chrome("Performance - Mover", "pad: hold LT+RT, X next view, Y freeze / resume (timed on this tab only)");
+    const pl_rect_t body = pl_body();
+    pl_rect_t r = pl_region(PL_FPS);
+    perf_text(r.x, r.y, perf_ui.fps, perf_class_argb(perf_ui.frame_class));
+    perf_text_r(r.x + r.w, r.y, perf_ui.fps_r, PERF_TEXT);
+    const mover_page_t *p = mover_page;
+    if (!p || !p->mp.valid) { cpg_waiting(&body, p ? p->mp.frames : 0u, "mover"); return; }
+    const float y0 = body.y + 2.0f, x0 = body.x;
+#define MVG_Y(i) (y0 + PL_CP_ROW_H * (float)(i))
+    perf_text(x0, MVG_Y(0), p->head, PERF_TEXT);
+    perf_text(x0, MVG_Y(1), p->sub, PERF_DIM);
+    const float hy = MVG_Y(PL_MV_ROW_HEAD);
+    perf_text(x0 + PL_MV_NAME, hy, "Per call", PERF_HEAD);
+    perf_text_r(x0 + PL_MV_R0, hy, "step", PERF_HEAD); perf_text_r(x0 + PL_MV_R1, hy, "probe", PERF_HEAD);
+    perf_text_r(x0 + PL_MV_R2, hy, "worst step", PERF_HEAD); perf_text_r(x0 + PL_MV_R3, hy, "worst probe", PERF_HEAD);
+    rect(x0, hy + PL_CP_ROW_H - 1.0f, body.w, 1, 0xff4a7894);
+    for (unsigned i = 0; i < p->row_n; i++) {
+        const float y = MVG_Y(PL_MV_ROW0 + (int)i);
+        const uint32_t col = p->row[i].name[0] == 'o' && p->row[i].name[1] == 'b' ? 0xffa8d8ff : PERF_TEXT;
+        perf_text(x0 + PL_MV_NAME, y, p->row[i].name, col);
+        perf_text_r(x0 + PL_MV_R0, y, p->row[i].v[0], col); perf_text_r(x0 + PL_MV_R1, y, p->row[i].v[1], col);
+        perf_text_r(x0 + PL_MV_R2, y, p->row[i].v[2], PERF_DIM); perf_text_r(x0 + PL_MV_R3, y, p->row[i].v[3], PERF_DIM);
+    }
+#undef MVG_Y
+}
+
 /* The panel views: called by draw_stats for the VERBOSE tier (Frame, BSP, Pie, Memory; Report is the old rows, draw_verbose) and the KOS tier (Pie, Memory, KOS). */
 static void draw_perf_overlay(void) {
     perf_sync_view();
@@ -19917,6 +20121,7 @@ static void draw_perf_overlay(void) {
     else if (perf_view == PERF_VIEW_BSP) perf_draw_bsp();
     else if (perf_view == PERF_VIEW_COLL) perf_draw_collision();
     else if (perf_view == PERF_VIEW_MODELS) perf_draw_models();
+    else if (perf_view == PERF_VIEW_MOVER) perf_draw_mover();
     else perf_draw_frame();
 }
 
@@ -21919,6 +22124,7 @@ static void physdiag_frame(int fresh) {
     const uint64_t now = timer_us_gettime64();
     coll_page_frame(fresh);
     model_page_frame(fresh);
+    mover_page_frame(fresh);
     if (fresh) { phys_split_reset(&phys_split, now); return; }
     if (++phys_split.frames < 120) return;
     if (CAMDIAG || show_stats >= 2) {
@@ -23434,13 +23640,22 @@ static float bip_world_clip(const float origin[3],const float pos[3],float radiu
     }
     return f;
 }
+/* bip_world_clip timed for the Mover page (the mark is not live unless the tab is counting). */
+static float bip_world_clip_t(mp_mark_t *mk,const float origin[3],const float pos[3],float radius,float lift,float normal[3]) {
+    if(!mk->live) return bip_world_clip(origin,pos,radius,lift,normal);
+    const uint64_t c0=timer_us_gettime64();
+    const float f=bip_world_clip(origin,pos,radius,lift,normal);
+    mk->clip+=(uint32_t)(timer_us_gettime64()-c0);
+    return f;
+}
 /* One step of a body that keeps state, then the door panel clip. pos = feet. Returns 1 when blocked. */
 static int bip_step(unsigned body,const amove_body_t *who,float pos[3],const float delta[3]) {
+    mp_mark_t mk;mover_mark(&mk);
     float origin[3];memcpy(origin,pos,12);
     bipmove_set_ignore_object(vehicle_walk_ignore(who->id,(int)body));   /* VEHICLES B: not the hull of the vehicle it boards or rides */
     int blocked=amove_step(body,who,gameplay.tick,pos,delta);
     float radius=amove_radius(who),lift=amove_origin_lift(who),n[3];
-    float f=bip_world_clip(origin,pos,radius,lift,n);
+    float f=bip_world_clip_t(&mk,origin,pos,radius,lift,n);
     if(f<1.0f) {
         shz_vec3_t start=shz_vec3_init(origin[0],origin[1],origin[2]),finish=shz_vec3_init(pos[0],pos[1],pos[2]);
         shz_vec3_t rest=shz_vec3_scale(shz_vec3_sub(finish,start),1.0f-f),contact=shz_vec3_lerp(start,finish,f),normal=shz_vec3_init(n[0],n[1],n[2]);
@@ -23451,23 +23666,26 @@ static int bip_step(unsigned body,const amove_body_t *who,float pos[3],const flo
         if(leg[0]*leg[0]+leg[1]*leg[1]>1.0e-8f) {   /* the rest of the step along the panel, through the mover (the walls still count) */
             float mid[3];memcpy(mid,pos,12);
             amove_step(body,who,gameplay.tick,pos,leg);
-            float g=bip_world_clip(mid,pos,radius,lift,n);
+            float g=bip_world_clip_t(&mk,mid,pos,radius,lift,n);
             if(g<1.0f) { for(int k=0;k<3;k++) pos[k]=mid[k]+(pos[k]-mid[k])*g;amove_moved(body,pos); }
         }
         blocked=1;
     }
     bipmove_set_ignore_object(-1);
+    mover_end(&mk,MK_STEP);
     return blocked;
 }
 /* The stateless walk of a kind (steering probes, a body with no slot): nothing is stored. Returns 1 when blocked. */
 static int bip_probe(const amove_body_t *who,float pos[3],const float delta[3],float *reach) {
+    mp_mark_t mk;mover_mark(&mk);
     float origin[3];memcpy(origin,pos,12);
     float r=1.0f;
     bipmove_set_ignore_object(vehicle_walk_ignore(who->id,-1));   /* VEHICLES B: a boarding walk's probes see the same hulls as its steps */
     int blocked=amove_probe_reach(who,pos,delta,&r);
     bipmove_set_ignore_object(-1);
-    float n[3],f=bip_world_clip(origin,pos,amove_radius(who),amove_origin_lift(who),n);
+    float n[3],f=bip_world_clip_t(&mk,origin,pos,amove_radius(who),amove_origin_lift(who),n);
     if(f<1.0f) { for(int k=0;k<3;k++) pos[k]=origin[k]+(pos[k]-origin[k])*f;blocked=1;r*=f; }
+    mover_end(&mk,MK_PROBE);
     if(reach) *reach=r;   /* the share of the walk the body got along its own path (a slope is not a block), then the door / prop clip */
     return blocked;
 }
@@ -30715,6 +30933,23 @@ resident_fallback:
             vehsound_load(map_file("sfx/vehsfx.bin"), vehicle_sound_marker, NULL);
             printf("CAMPAIGN vehicle sound first: %lu B resident (AICA %lu of %lu B)\n", (unsigned long)vehsound_loaded_bytes(), (unsigned long)sfx_resident_bytes(), (unsigned long)sfx_budget_bytes());
         }
+        /* footsteps (docs/archive/audio/AUDIO.md): the table, then the map's footstep sounds. F129 (her b16 a30_b: the Chief's own steps unheard; her ruling: the Chief gets
+         * priority): first of the gameplay sounds, right after the vehicle loops (the Warthog's engine, b8) and before the weapons, one permutation of each (GAMEPLAY_FOOT_PERMS), pinned.
+         * Before 2026-10-27 every response permutation (a9ebca0) filled the sound budget first and every campaign map walked silent; a sound that does not fit is left out (sfx_play
+         * skips a sound that is not resident, as OpenCE's unit_footsteps skips an uncached one). */
+        footstep_reset();
+        if (footstep_load(map_file("sfx/footsteps.bin")) == 0) {
+            if (firefight_mode) {   /* Halo: DCE DEPARTURE: FIREFIGHT's floors read stone, and water where the host has water media (FF_FOOT_PERMS permutations of those sounds, not the whole block) */
+                const uint32_t before = sfx_resident_bytes(), mask = 1u << 2 | (water_set.region_count ? 1u << 28 : 0u);
+                const int tags = footstep_preload_surfaces(mask, FF_FOOT_PERMS);
+                printf("FIREFIGHT footsteps: %d sounds, %lu B (stone%s, %u permutations)\n", tags, (unsigned long)(sfx_resident_bytes() - before), water_set.region_count ? " + water" : "", (unsigned)FF_FOOT_PERMS);
+            } else {   /* P0 b12 (AICA 1569 of 1769 KB before the voices; v_grunt 111 KB and v_jackal 57 KB refused): gameplay keeps ONE permutation of every footstep sound (the whole block was 174 KB), so the weapons'
+                * enemy voices load before the ambience. Halo: DCE DEPARTURE (sound RAM): fewer variations of the same sounds. */
+                const uint32_t before = sfx_resident_bytes();
+                const int tags = footstep_preload_surfaces(0xFFFFFFFFu, GAMEPLAY_FOOT_PERMS);
+                printf("SFX block footsteps (campaign): %d sounds, %u permutation, %lu KB\n", tags, (unsigned)GAMEPLAY_FOOT_PERMS, (unsigned long)((sfx_resident_bytes() - before) / 1024u));
+            }
+        }
         /* These are the effects gameplay can emit. Load their short clips before
          * the first frame so firing/reloading never seeks the CD mid-combat. */
         for (unsigned k=0;k<WPN_TYPES;k++) {   /* every weapon's firing / empty / reload sounds (actors fire the plasma ones) */
@@ -30754,27 +30989,11 @@ resident_fallback:
                 const wpn_def_t *vd=weapon_def_any(k);
                 for (unsigned t=0;vd && t<vd->trigger_count;t++) { const wpn_trigger_def_t *tr=weapon_trigger_any(k,t); if (tr) PRELOAD_ONCE(tr->effects[0].fire_sound); }
             }
-            /* footsteps (docs/archive/audio/AUDIO.md): the table, then the map's "footsteps" sound block in one sequential read, after the gunfire (the weapons, the
-             * projectiles, the vehicle guns above) and BEFORE the material responses: every response permutation (a9ebca0) filled the sound budget and the
-             * all-or-nothing block (sfx_preload_block) found no room, so every campaign map walked silent (her report 2026-10-27). Now a response permutation
-             * that does not fit is the one left out (sfx_play skips a sound that is not resident, as OpenCE's unit_footsteps skips an uncached one), and a block
-             * that still does not fit falls back to footstep_preload_or_some (per sound, CAMP_FOOT_PERMS permutations) instead of silence. */
-            footstep_reset();
-            if (footstep_load(map_file("sfx/footsteps.bin")) == 0) {
-                if (firefight_mode) {   /* Halo: DCE DEPARTURE: FIREFIGHT's floors read stone, and water where the host has water media (FF_FOOT_PERMS permutations of those sounds, not the whole block) */
-                    const uint32_t before = sfx_resident_bytes(), mask = 1u << 2 | (water_set.region_count ? 1u << 28 : 0u);
-                    const int tags = footstep_preload_surfaces(mask, FF_FOOT_PERMS);
-                    printf("FIREFIGHT footsteps: %d sounds, %lu B (stone%s, %u permutations)\n", tags, (unsigned long)(sfx_resident_bytes() - before), water_set.region_count ? " + water" : "", (unsigned)FF_FOOT_PERMS);
-                } else {   /* P0 b12 (AICA 1569 of 1769 KB before the voices; v_grunt 111 KB and v_jackal 57 KB refused): gameplay keeps ONE permutation of every footstep sound (the whole block was 174 KB), so the weapons'
-                    * enemy voices load before the ambience. Halo: DCE DEPARTURE (sound RAM): fewer variations of the same sounds. */
-                    const uint32_t before = sfx_resident_bytes();
-                    const int tags = footstep_preload_surfaces(0xFFFFFFFFu, GAMEPLAY_FOOT_PERMS);
-                    printf("SFX block footsteps (campaign): %d sounds, %u permutation, %lu KB\n", tags, (unsigned)GAMEPLAY_FOOT_PERMS, (unsigned long)((sfx_resident_bytes() - before) / 1024u));
-                }
-            }
-            /* the material responses' sounds: FIREFIGHT keeps FF_RESPONSE_PERMS permutations of each (the campaign every one, as room allows: after the footsteps) */
+            /* the material responses' sounds: FIREFIGHT keeps FF_RESPONSE_PERMS permutations of each. The campaign (AICA tiers, her ruling 2026-10-31): the first permutation of each here
+             * (tier 1: the hit is heard), the others after the voices and the ambience (aica_variety, below): every permutation pinned here filled a50's budget before a single voice or bed */
+            aica_variety_n=0;
             #define PRELOAD_RESPONSE(t_) do { uint32_t t__=(t_); if (t__!=WPN_NONE && !sfx_use_skips_response(&sfx_use,t__)) { unsigned k__=0; while (k__<nseen && seen[k__]!=t__) k__++; \
-                if (k__==nseen) { if (nseen<sizeof(seen)/sizeof(seen[0])) seen[nseen++]=t__; if (firefight_mode) preload_sound_n(t__, FF_RESPONSE_PERMS); else preload_sound(t__); } } } while (0)
+                if (k__==nseen) { if (nseen<sizeof(seen)/sizeof(seen[0])) seen[nseen++]=t__; if (firefight_mode) preload_sound_n(t__, FF_RESPONSE_PERMS);                 else { preload_sound_n(t__, 1); if (aica_variety_n<AICA_VARIETY_MAX) aica_variety[aica_variety_n++]=t__; } } } } while (0)
             for (unsigned i=0;i<rn;i++) { PRELOAD_RESPONSE(rs[i].default_sound); PRELOAD_RESPONSE(rs[i].potential_sound); PRELOAD_RESPONSE(rs[i].detonation_sound); }
             #undef PRELOAD_RESPONSE
             for (unsigned g=0;g<2;g++) {   /* frag, plasma (weapon_grenade) */
@@ -30813,6 +31032,7 @@ resident_fallback:
         }
         /* enemy and ally voices (docs/archive/audio/AUDIO.md, Vocals): the DCAV table, then this BSP's voice blocks, one sequential read each. No table
          * (an Alpha map, or sfx/aivox.bin not built) = silent units. */
+        const uint32_t aica_t1 = sfx_resident_bytes();
         if (campaign_mode) {
             loading_show("Loading voices","aivox.bin");
             if (aivox_load(&aivox, map_file("sfx/aivox.bin")) == 0) aivox_prepare(&aivox);
@@ -30830,8 +31050,20 @@ resident_fallback:
         weapon_audio_load();   /* reserve the held gun loop before ambience */
         loading_show("Loading ambient sound","ambient.bin");
         sfx_set_preload_headroom(AICA_LAZY_HEADROOM);   /* gameplay only: the ambience leaves room for the lazy combat feedback clips (shield hits, melee, device and HUD sounds) */
+        const uint32_t aica_t2 = sfx_resident_bytes();
         ambient_init(name, map_file("sfx/ambient.bin"), cluster_at);
+        const uint32_t aica_t3 = sfx_resident_bytes();
+        if (campaign_mode && !firefight_mode) {   /* AICA tiers 3b and 4 (her ruling 2026-10-31: ambience before variety, variety before chatter): the material responses' other permutations, then the
+                                                   * units' chatter blocks (aivox.py v_<x>_c: idle, sighted, friend died), both under the same lazy headroom; what does not fit is left out (sfx_play plays resident permutations) */
+            for (unsigned i = 0; i < aica_variety_n; i++) preload_sound(aica_variety[i]);
+        }
+        const uint32_t aica_var = sfx_resident_bytes();
+        if (campaign_mode && aivox.loaded) aivox_prepare_chatter(&aivox);
         sfx_set_preload_headroom(0);
+        if (campaign_mode)
+            printf("AICA TIERS: T1 %lu KB, T2 voices %lu KB, T3 ambient %lu KB, variety %lu KB, T4 chatter %lu KB = %lu of %lu KB\n", (unsigned long)(aica_t1 / 1024),
+                   (unsigned long)((aica_t2 - aica_t1) / 1024), (unsigned long)((aica_t3 - aica_t2) / 1024), (unsigned long)((aica_var - aica_t3) / 1024),
+                   (unsigned long)((sfx_resident_bytes() - aica_var) / 1024), (unsigned long)(sfx_resident_bytes() / 1024), (unsigned long)(sfx_budget_bytes() / 1024));
         /* vehicle sound (docs/archive/audio/AUDIO.md "Vehicle sound"): the lsnd attachments of the gameplay vehicles; the loop clips of this BSP's vehicles in one read
          * each. After ambient: a map that overfills the sound budget loses vehicle sound before gunfire, footsteps and ambience. No table = silent ships. */
         if (firefight_mode && (vehicle_ready || FF_HUM)) {   /* 9c FFVSND: the loops are in (above); the Warthog's and the Ghost's suspension / crash one-shots, then the sentinels' hum, best effort */
@@ -33203,6 +33435,7 @@ done:
         campaign_valid=checkpoint_valid=0;
     }
     heap_leak_row("level exit");
+    heap_census_row("level exit");
     return result;
 }
 
