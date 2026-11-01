@@ -247,17 +247,16 @@ class _MapCase:
 class RealC40Tests(_MapCase, unittest.TestCase):
     TITLES = [(0, 1, 120), (1, 1, 120), (2, 1, 120), (3, 1, 120)]
     NAME, MAP_INDEX = "c40", 7
-    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 92, 5, 86, 781, 33, 8, 0, 0   # 2026-10-30: the dialogue stream is built (no silent line; 17 before); the ending is a baked scene (extraction_music inline: one dormant track and 9 lines are the movie's); 9c P5a: the 5 gated waits were on vehicle predicates, real now
+    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 94, 5, 88, 787, 33, 8, 0, 0   # 2026-10-30: the dialogue stream is built (no silent line; 17 before); the ending is a baked scene (extraction_music inline: one dormant track and 9 lines are the movie's); 9c P5a: the 5 gated waits were on vehicle predicates, real now
     SPAWN_ACTOR, NONSWARM, DIV = 2, 5, 0
     WINS = ("end",)
     BSPS = ("c40_a", "c40_b", "c40_c", "c40_a1", "c40_a2", "c40_a3", "c40_b1", "c40_b2", "c40_b3", "c40_b4", "c40_b5", "c40_c1", "c40_c2")
     STARTS = tuple(range(13))
-    UNITS = {"characters\\elite\\elite": 64, "characters\\elite\\elite special": 14, "characters\\flood_infection\\flood_infection": 295, "characters\\floodcarrier\\floodcarrier": 25, "characters\\floodcombat elite\\floodcombat elite": 129, "characters\\floodcombat_human\\floodcombat_human": 84, "characters\\grunt\\grunt": 87, "characters\\grunt\\grunt specops": 9, "characters\\hunter\\hunter": 4, "characters\\jackal\\jackal": 49, "characters\\sentinel\\sentinel": 21}
+    UNITS = {"characters\\elite\\elite": 64, "characters\\elite\\elite special": 14, "characters\\flood_infection\\flood_infection": 295, "characters\\floodcarrier\\floodcarrier": 25, "characters\\floodcombat elite\\floodcombat elite": 129, "characters\\floodcombat_human\\floodcombat_human": 84, "characters\\grunt\\grunt": 87, "characters\\grunt\\grunt specops": 9, "characters\\hunter\\hunter": 4, "characters\\jackal\\jackal": 49, "characters\\sentinel\\sentinel": 27}
     # the opening's four scenes (return, handoff, chill_woman, revelation) are no longer skipped statics: cutscene_insertion is the baked scene "insertion"
     # 9c P5a: the palette is simulated, so its 49 vehicle ops are real (ai_go_to_vehicle 2, ai_vehicle_encounter 12, enterable_actor_type 9, enterable_distance 11,
     # unit_set_enterable_by_player 6, vehicle_test_seat_list 9); objects_attach stays (unsupported op)
     EXPECTED_SKIPS = {
-        "damage_object": 3,
         # 2026-10-30: custom_animation 3, object_set_scale, object_teleport, objects_attach, rasterizer_model_ambient_reflection_tint 2, unit_stop_custom_animation are the ending's (baked)
         # unit_get_health is gone (was 2): both calls are real CAMP_P_OBJ_HEALTH / CAMP_P_PLAYER_HEALTH predicates now (2026-10-29).
     }
@@ -351,7 +350,7 @@ class RealC10Tests(_MapCase, unittest.TestCase):
     TITLES = [(8, 0, 120), (9, 0, 120), (10, 0, 120)]
     DIFFICULTY_PREDS = 7
     NAME, MAP_INDEX = "c10", 5
-    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 96, 15, 80, 1250, 25, 45, 0, 0   # x50 and the extraction are baked scenes: their dormant helpers and lines are the scenes'
+    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 99, 15, 83, 1250, 25, 45, 0, 0   # x50 and the extraction are baked scenes: their dormant helpers and lines are the scenes'
     SPAWN_ACTOR, NONSWARM, DIV = 0, 0, 0
     WINS = ("mission_swamp_b",)
     BSPS = ('c10_exteriora', 'c10_interiora', 'c10_interiorb', 'c10_interiorc', 'c10_interiord', 'c10_exteriorb')
@@ -487,7 +486,7 @@ class RealD40Tests(_MapCase, unittest.TestCase):
     BSPS = ('d40a', 'd40b', 'd40c', 'd40d', 'd40e', 'd40f', 'd40g', 'd40h', 'd40_terrain', 'd40_space')
     STARTS = (0, 1, 2, 3, 4, 5, 6, 7)
     UNITS = {'characters\\elite\\elite special': 24, 'characters\\flood_infection\\flood_infection': 614, 'characters\\floodcarrier\\floodcarrier': 26, 'characters\\floodcombat elite\\floodcombat elite': 101, 'characters\\floodcombat_human\\floodcombat_human': 82, 'characters\\grunt\\grunt specops': 57, 'characters\\hunter\\hunter': 8, 'characters\\monitor\\monitor': 1, 'characters\\monitor\\monitor_no_light': 1, 'characters\\sentinel\\sentinel': 77}
-    EXPECTED_SKIPS = {"breakable_surfaces_enable": 1, "breakable_surfaces_reset": 1, "custom_animation": 1, "damage_object": 4, 
+    EXPECTED_SKIPS = {"breakable_surfaces_enable": 1, "breakable_surfaces_reset": 1, "custom_animation": 1, 
                       "object_destroy_all": 1, "object_set_ranged_attack_inhibited": 1, "object_teleport": 2, "recording_play": 2, "recording_time": 2,
                       "vehicle_hover": 1}   # 2026-10-30: the manifold detectors are damage targets (d40 DAMAGE_TARGETS: unit_get_health, can / cannot take damage) and the explosion effect_new calls compile; the trench Banshees' recording_play / recording_time compile (their paths are baked); the other drops are the baked d40 cutscenes (another lane)   # x70_finale is no skip: its call is the movie of the difficulty (CINEMATIC_SCENES)
 
