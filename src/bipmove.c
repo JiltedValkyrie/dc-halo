@@ -43,12 +43,16 @@ float bipmove_gravity_scale(void) { return gravity_scale; }
 #define MAXF BIPMOVE_MAX_FEATURES
 #define QUERY_MARGIN 0.0625f                 /* collisions.c:903 radius += 0.0625f */
 
-#ifdef BIPMOVE_STATS
 bipmove_stats_t bipmove_stats;
+uint64_t (*bipmove_clock)(void);
+#ifndef BIPMOVE_NO_STATS
 #define BM_STAT(x) (bipmove_stats.x++)
 #else
 #define BM_STAT(x) ((void)0)
 #endif
+/* Phase timing for the Mover page (level.c), off unless bipmove_clock is set. */
+#define BM_T0() (bipmove_clock ? (bipmove_stats.clock_reads++, bipmove_clock()) : (uint64_t)0)
+#define BM_TADD(field, t0) do { if (bipmove_clock) { bipmove_stats.clock_reads++; bipmove_stats.field += (unsigned long)(bipmove_clock() - (t0)); } } while (0)
 
 static int scratch_acquire(void);
 static void scratch_release(void);
@@ -869,9 +873,26 @@ static void append_part(const bipmove_object_t *o, const float *center, float ra
 
 static void add_objects(const float *center, float radius, float height, float width, flist_t *f) {
     bipmove_object_t objs[BIPMOVE_MAX_OBJECT_PARTS];
+    uint64_t t0 = BM_T0();
     int n = g_obj_fn(g_obj_user, center, radius, g_obj_ignore, objs, BIPMOVE_MAX_OBJECT_PARTS);
+    BM_TADD(us_gather, t0);
+#ifndef BIPMOVE_NO_STATS
+    const unsigned long b_nodes = bipmove_stats.node_visits, b_items = bipmove_stats.leaf_items, b_tests = bipmove_stats.surface_tests,
+                        b_sdec = bipmove_stats.surface_decodes, b_ldec = bipmove_stats.leaf_decodes, b_vdec = bipmove_stats.vertex_decodes;
+    bipmove_stats.obj_gathers++; bipmove_stats.obj_parts += (unsigned long)n;
+#endif
+    t0 = BM_T0();
     for (int i = 0; i < n; i++)
         append_part(&objs[i], center, radius, height, width, f);
+    BM_TADD(us_parts, t0);
+#ifndef BIPMOVE_NO_STATS
+    bipmove_stats.obj_nodes += bipmove_stats.node_visits - b_nodes;
+    bipmove_stats.obj_leaf_items += bipmove_stats.leaf_items - b_items;
+    bipmove_stats.obj_surface_tests += bipmove_stats.surface_tests - b_tests;
+    bipmove_stats.obj_surface_decodes += bipmove_stats.surface_decodes - b_sdec;
+    bipmove_stats.obj_leaf_decodes += bipmove_stats.leaf_decodes - b_ldec;
+    bipmove_stats.obj_vertex_decodes += bipmove_stats.vertex_decodes - b_vdec;
+#endif
 }
 
 int bipmove_objects_point_solid(const float point[3]) {
@@ -891,11 +912,13 @@ static int point_solid_all(const bipmove_bsp_t *b, const float *p) { return bipm
 
 /* collision_get_features_in_sphere (collisions.c:875): the structure, then the objects near the sphere, one list */
 static int get_features(bipmove_bsp_t *b, const float *center, float radius, float height, float width, flist_t *f) {
+    uint64_t t0 = BM_T0();
     run_query(b, center, radius + QUERY_MARGIN, height, width);
     build_features(b, height, width, f);
+    BM_TADD(us_struct, t0);
     if (g_obj_fn)
         add_objects(center, radius + QUERY_MARGIN, height, width, f);
-#ifdef BIPMOVE_STATS
+#ifndef BIPMOVE_NO_STATS
     bipmove_stats.f_spheres += (unsigned long)f->ns; bipmove_stats.f_cylinders += (unsigned long)f->nc; bipmove_stats.f_prisms += (unsigned long)f->np;
 #endif
     return f->ns || f->nc || f->np;
@@ -1285,8 +1308,12 @@ int bipmove_move_pill(bipmove_bsp_t *b, const float position[3], const float vel
     BM_STAT(calls);
     float center[3] = { position[0] + velocity[0] * 0.5f, position[1] + velocity[1] * 0.5f, height * 0.5f + (position[2] + velocity[2] * 0.5f) };
     flist_t f;
-    if (get_features(b, center, shz_sqrtf(mag2(velocity)) * 0.5f + height * 0.5f + radius, height, radius, &f))
-        return move_point(position, velocity, &f, clipped_position, clipped_velocity, max_hits, hits);
+    if (get_features(b, center, shz_sqrtf(mag2(velocity)) * 0.5f + height * 0.5f + radius, height, radius, &f)) {
+        uint64_t t0 = BM_T0();
+        int r = move_point(position, velocity, &f, clipped_position, clipped_velocity, max_hits, hits);
+        BM_TADD(us_move, t0);
+        return r;
+    }
     clipped_position[0] = position[0] + velocity[0]; clipped_position[1] = position[1] + velocity[1]; clipped_position[2] = position[2] + velocity[2];
     copy3(clipped_velocity, velocity);
     return 0;

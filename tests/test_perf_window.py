@@ -1,6 +1,6 @@
 """The VERBOSE perf overlay's rolling windows (src/perf_window.h: ring wrap, 120 frame avg / p95 / max / min, the 480..600 frame long window, 10 us units, budget classes) and its layout
 (src/perf_layout.h: regions inside the panel, none overlapping, every frame_profile job in one table row but the overlay's own, column widths against the real small font when the fonts pack is built),
-plus the wiring of level.c: the two tiers (VERBOSE: Frame, Collision, Models, BSP, Pie, Memory, Report; KOS: Pie, Memory, KOS), the chord, the excluded overlay bucket, the KOS counters
+plus the wiring of level.c: the two tiers (VERBOSE: Frame, Collision, Mover, Models, BSP, Pie, Memory, Report; KOS: Pie, Memory, KOS), the chord, the excluded overlay bucket, the KOS counters
 on only while their view is up, the BSP view's timers only on its tab. tests/perf_window_test.c, tests/kos_perf_test.c and tests/bsp_spike_test.c do the C parts with the host gcc."""
 import os
 import re
@@ -50,16 +50,16 @@ class Wiring(unittest.TestCase):
 
     def test_verbose_and_kos_tiers(self):
         level = text("src/level.c")
-        self.assertIn("enum { PERF_VIEW_FRAME, PERF_VIEW_BSP, PERF_VIEW_PIE, PERF_VIEW_MEMORY, PERF_VIEW_REPORT, PERF_VIEW_KOS, PERF_VIEW_COLL, PERF_VIEW_MODELS };", level)
-        self.assertIn("{ { PERF_VIEW_FRAME, PERF_VIEW_COLL, PERF_VIEW_MODELS, PERF_VIEW_BSP, PERF_VIEW_PIE, PERF_VIEW_MEMORY, PERF_VIEW_REPORT },", level)   # VERBOSE: the old views, BSP, Collision and Models
+        self.assertIn("enum { PERF_VIEW_FRAME, PERF_VIEW_BSP, PERF_VIEW_PIE, PERF_VIEW_MEMORY, PERF_VIEW_REPORT, PERF_VIEW_KOS, PERF_VIEW_COLL, PERF_VIEW_MODELS, PERF_VIEW_MOVER };", level)
+        self.assertIn("{ { PERF_VIEW_FRAME, PERF_VIEW_COLL, PERF_VIEW_MOVER, PERF_VIEW_MODELS, PERF_VIEW_BSP, PERF_VIEW_PIE, PERF_VIEW_MEMORY, PERF_VIEW_REPORT },", level)   # VERBOSE: the old views, BSP, Collision and Models
         self.assertIn("{ PERF_VIEW_PIE, PERF_VIEW_MEMORY, PERF_VIEW_KOS } };", level)                                          # KOS: its own DEBUG INFO value
-        self.assertIn("static const uint8_t perf_tier_count[2] = { 7, 3 };", level)
+        self.assertIn("static const uint8_t perf_tier_count[2] = { 8, 3 };", level)
         self.assertIn("static int perf_tier(void) { return show_stats == 2 ? 0 : show_stats == STATS_KOS ? 1 : -1; }", level)
         self.assertIn("if (show_stats == STATS_KOS || (show_stats == 2 && perf_view != PERF_VIEW_REPORT)) { draw_perf_overlay(); return; }", level)
         self.assertIn("if(show_stats==2) draw_verbose(", level)   # Report: the old VERBOSE rows
         for back in ("static void verbose_build(float y) {", "static void perf_draw_frame(void) {", '"DETAIL store failed %u  (pool %s)"'):
             self.assertIn(back, level, back)
-        self.assertIn("#define PL_VIEWS 7", text("src/perf_layout.h"))
+        self.assertIn("#define PL_VIEWS 8", text("src/perf_layout.h"))
         menu = text("src/menu.h")
         self.assertIn("#define DEBUG_INFO_KOS 5", menu)
         self.assertIn("#define DEBUG_INFO_TIERS 6", menu)   # appended after FOGGY: a saved 0..4 keeps its meaning, no settings version change

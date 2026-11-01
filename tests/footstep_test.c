@@ -340,12 +340,12 @@ static void shuffle_jump_land_tests(void) {
 }
 
 static void world_tests(void) {
-    /* cull: 10 wu is the hard edge, before any probe */
+    /* cull: 10 wu is the hard edge for another unit's feet (the far actor below); F129: never the player's own */
     restart();
     footstep_player_t p = walker(1, 0);
     p.feet[0] = 10.2f; p.feet[2] = -0.62f;           /* eye at (0, 0, 0.62): distance over 10 */
     run_ticks(&p, 1);
-    CHECK(footstep_stats()->culled == 1 && probes == 0 && play_count == 0, "cull: %u probes %d", footstep_stats()->culled, probes);
+    CHECK(footstep_stats()->culled == 0 && probes == 1, "the player's own step over 10 wu is not culled: %u probes %d", footstep_stats()->culled, probes);
     restart();
     p.feet[0] = 9.8f; p.feet[2] = 0;
     run_ticks(&p, 1);
@@ -439,6 +439,15 @@ static void limit_tests(void) {
     p = walker(0, 0);
     run_ticks(&p, 3);                                            /* the stopping shuffle: the 6th clip, the 7th is over the cap */
     CHECK(footstep_stats()->played == 6 && footstep_stats()->dropped == 1, "channel cap: played %u dropped %u", footstep_stats()->played, footstep_stats()->dropped);
+
+    /* F129: the player's own step cuts another unit's clip at the per-tag limit (her b16 a30_b: a dropship's marines walking beside her) */
+    restart();
+    for (int i = 0; i < 5; i++) footstep_scene_step(0, feet);   /* four live run clips of other feet, the fifth (inside 200 ms) dropped */
+    CHECK(footstep_stats()->played == 4 && footstep_stats()->dropped == 1, "others fill the tag: played %u dropped %u", footstep_stats()->played, footstep_stats()->dropped);
+    p = walker(1, 0);
+    run_ticks(&p, 1);                                            /* the player's run step on frame 0, same sound */
+    CHECK(footstep_stats()->played == 5 && footstep_stats()->preempted == 1 && stop_count == 1, "the player cuts in: played %u preempted %u stops %d",
+          footstep_stats()->played, footstep_stats()->preempted, stop_count);
 
     /* sfx_play refusing (no free AICA channel) is a drop, not a crash */
     restart();

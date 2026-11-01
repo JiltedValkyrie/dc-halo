@@ -100,6 +100,9 @@ int aivox_parse(aivox_t *a, const uint8_t *data, size_t size);   /* a DCAV table
 int aivox_load(aivox_t *a, const char *path);                /* aivox_parse of the file; -1 and silent when missing */
 /* After sfx_enter_area: preloads (sfx_preload_block, one read each) the voice blocks the BSP's area holds. Returns the voices ready. */
 int aivox_prepare(aivox_t *a);
+/* AICA tier 4 (her ruling 2026-10-31): the chatter block of every ready voice (tools/assets/aivox.py: <block>_c, the idle / sighted / friend died clips; the voice's own block holds pain,
+ * scream and death). Called after the ambience; a block that does not fit is left out and those lines play nothing (sfx_play: resident permutations only). Returns the blocks loaded. */
+int aivox_prepare_chatter(aivox_t *a);
 
 /* Speech events. All are queued and run by the next aivox_update, in the order they came. */
 /* unit_make_damage_sound, alive: recent = the actor's recent body damage fraction after the hit, body = this hit's share. */

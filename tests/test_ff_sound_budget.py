@@ -18,7 +18,9 @@ class Wiring(unittest.TestCase):
     def test_only_the_responses_are_capped_and_only_in_firefight(self):
         self.assertIn("#define FF_RESPONSE_PERMS 2u", self.level)
         macro = self.level[self.level.index("#define PRELOAD_RESPONSE(t_)"):self.level.index("#undef PRELOAD_RESPONSE")]
-        self.assertIn("if (firefight_mode) preload_sound_n(t__, FF_RESPONSE_PERMS); else preload_sound(t__);", macro)
+        self.assertIn("if (firefight_mode) preload_sound_n(t__, FF_RESPONSE_PERMS);", macro)
+        self.assertIn("else { preload_sound_n(t__, 1); if (aica_variety_n<AICA_VARIETY_MAX) aica_variety[aica_variety_n++]=t__; }", macro)   # AICA tiers: the campaign pins one, the rest come after the ambience
+        self.assertIn("for (unsigned i = 0; i < aica_variety_n; i++) preload_sound(aica_variety[i]);", self.level)
         self.assertIn("PRELOAD_RESPONSE(rs[i].default_sound); PRELOAD_RESPONSE(rs[i].potential_sound); PRELOAD_RESPONSE(rs[i].detonation_sound);", macro)
         self.assertEqual(self.level.count("preload_sound_n(t__, FF_RESPONSE_PERMS)"), 1)   # no other sound is capped
         self.assertIn("PRELOAD_ONCE(pd[i].detonation_sound);", self.level)            # projectiles, grenades, weapons keep every permutation
