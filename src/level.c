@@ -4791,6 +4791,7 @@ static void apply_player_event(const campaign_event_t *e) {
         break;
     case CAMP_PLAYER_INVERT_PITCH: look_invert_script=e->arg!=0;break;
     case CAMP_PLAYER_DAMAGE: player_script_damage(e->arg,e->value);break;
+    case CAMP_PLAYER_UNZOOM: zoom_level=-1;break;
     case CAMP_PLAYER_DAMAGE_SCALE: memcpy(&script_damage_shield,&e->arg,sizeof(script_damage_shield));script_damage_body=e->value;script_damage_scaled=1;break;
     case CAMP_PLAYER_NO_DAMAGE: gameplay.player_no_damage=(uint8_t)(e->arg!=0);break;   /* object_cannot_take_damage (players) */
     case CAMP_PLAYER_PREFERRED: gameplay.player_preferred=(uint8_t)(e->arg!=0);break;   /* ai_prefer_target (players) */

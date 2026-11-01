@@ -42,7 +42,7 @@ WEAPON_KINDS = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifl
 EVENT = {n: i for i, n in enumerate(("movie", "spawn", "erase", "checkpoint", "objective", "equipment",
                                    "teleport", "door", "dialogue", "win", "bsp", "tutorial", "kill", "music",
                                    "rumble_set", "rumble_start", "rumble_stop", "nav_on", "nav_off", "effect", "actor", "help", "object", "ai", "conversation", "screen", "shake", "player", "camera", "wake", "choreo", "vehicle", "allegiance", "hud_timer", "lost", "target", "anim", "perm", "sound_class", "gc"))}   # allegiance: CAMP_ALLEGIANCE (lane B, wave 2); hud_timer: CAMP_HUD_TIMER (d40)
-PLAYER_AUX = {"damage_scale": 15, "grenades": 11, "input": 0, "hud_show": 1, "hud_blink": 2, "max": 3, "current": 4, "invert_pitch": 5, "rumble": 6, "damage": 7, "facing": 8, "suspended": 9, "ignored": 10, "preferred": 12, "no_damage": 13, "dialogue_triggers": 14}   # src/campaign.h CAMP_PLAYER_*
+PLAYER_AUX = {"unzoom": 16, "damage_scale": 15, "grenades": 11, "input": 0, "hud_show": 1, "hud_blink": 2, "max": 3, "current": 4, "invert_pitch": 5, "rumble": 6, "damage": 7, "facing": 8, "suspended": 9, "ignored": 10, "preferred": 12, "no_damage": 13, "dialogue_triggers": 14}   # src/campaign.h CAMP_PLAYER_*
 HUD_PIECES = {"crosshair": 0, "health": 1, "shield": 2, "motion_sensor": 3}                                         # CAMP_HUD_*
 VEH_OPS = {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 10,                                 # src/campaign.h CAMP_VEH_* (P-B5)
            "load_magic": 7, "hover": 8, "recording": 9, "cargo": 11,                                                  # P-C2
@@ -2061,6 +2061,8 @@ class Compiler:
                 self.event("nav_on", NAV_OBJECT | index, self.nodes[args[0]]["data"] & 0xffff, self.constant(args[3]))
             else:
                 self.event("nav_off", NAV_OBJECT | index)
+        elif name == "players_unzoom_all":
+            self.event("player", 0, PLAYER_AUX["unzoom"])   # hs.c:4785, player_control.c:917: zoom_level NONE
         elif name == "cinematic_show_letterbox":
             self.event("screen", int(self.constant(args[0]) != 0), 0)
         elif name == "show_hud":
