@@ -1,5 +1,5 @@
 """FEATURE_GAPS F85 (her ruling 2026-10-31): the Chief takes no tier but the low outside a baked cutscene and the viewer ("we don't use any other tiers for him in a30a or any gameplay in-game /
-corpse anymore"), and the first person hands Halo's low at every preset. The two blobs hold every tier inside one file, so a gameplay load keeps only the tables, the lod0 / lod1 geometry and
+corpse anymore"), and the first person hands' lod0 (our own cut: the tag has one geometry, no Halo LODs) at every preset. The two blobs hold every tier inside one file, so a gameplay load keeps only the tables, the lod0 / lod1 geometry and
 the tail (src/model_slim.h). The pure rule is compiled and run on the host; every built map's real Chief and hands blob are sliced and compared byte for byte against the whole blob."""
 import json
 import os
