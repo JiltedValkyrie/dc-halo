@@ -85,6 +85,16 @@ $(X10PERF_STAMP): FORCE
 build/level.o: $(X10PERF_STAMP)
 build/level.o: EXTRA_CFLAGS += -DX10PERF=$(X10PERF)
 
+# SERIAL_VERBOSE (src/serial_tier.h, docs/BUILD.md): 1 the image sends every serial row, 0 the QUIET rows only. A PARITYTEST image (its CDI_OUT name) is 1, make argument or environment overrides. The stamp rebuilds the three objects whenever the value changes.
+SERIAL_VERBOSE ?= $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)
+SERIAL_STAMP = build/serial_verbose_stamp.txt
+$(SERIAL_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(SERIAL_VERBOSE)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/level.o build/sfx.o build/menu_draw.o: $(SERIAL_STAMP)
+build/level.o build/sfx.o build/menu_draw.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)
+
 # SH4DOW_COLUMNS (above): level.o and sh4dow_dc.o rebuild together whenever it changes
 COLUMNS_STAMP = build/sh4dow_columns_stamp.txt
 $(COLUMNS_STAMP): FORCE

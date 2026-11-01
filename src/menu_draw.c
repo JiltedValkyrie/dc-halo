@@ -1,4 +1,5 @@
 #include "menu_draw.h"
+#include "serial_tier.h"   /* SERIAL LOG: the image's default */
 #include "firefight_chat.h"   /* BUTTON GUIDE: the FIREFIGHT chat wheel line (ffc_wheel_hint_text) */
 #include "firefight_players.h"   /* PLAYERS: ffa_players_from_flags */
 #include "outpost_profile.h"    /* OUTPOST: your Spartan's picklists and colour */
@@ -462,7 +463,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *note = "When the flashlight and Warthog lights switch on alone. 100% original, higher sooner. Default 125%.";
             snprintf(value, cap, "< %d%% >", video_flash_sens_pct[v->flash_sens >= 0 && v->flash_sens < VIDEO_FLASH_SENS_COUNT ? v->flash_sens : VIDEO_FLASH_SENS_DEFAULT]); break;
         case VROW_DEBUG_SHIP_CARDS: case VROW_DEBUG_ALL_CARDS: case VROW_DEBUG_UPFAILS: case VROW_DEBUG_MEMLOG: case VROW_DEBUG_LOGSCREEN: case VROW_DEBUG_LADDER:
-        case VROW_DEBUG_KEEPNAMES: case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS: case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_CMP_PERCEPTION: case VROW_CMP_BOULDER_HULLS: case VROW_CMP_REJECT_OFF: case VROW_CMP_KEEP_ON: case VROW_TOOL_TELEPORT:
+        case VROW_DEBUG_KEEPNAMES: case VROW_DEBUG_SERIAL: case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS: case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_CMP_PERCEPTION: case VROW_CMP_BOULDER_HULLS: case VROW_CMP_REJECT_OFF: case VROW_CMP_KEEP_ON: case VROW_TOOL_TELEPORT:
         case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT:
             debug_row_text(v, id, label, value, cap, note); break;
         case VROW_ANTI_ALIASING:   /* the PVR's horizontal supersample (level.c level_pvr_fsaa); the PVR is set up when a level starts */
@@ -504,6 +505,10 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
             *label = "KEEP TAG NAMES";
             *note = "Keeps map file names loaded, so each log line names its file. Applies on the next load.";
             snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_KEEPNAMES ? "ON" : "OFF"); break;
+        case VROW_DEBUG_SERIAL:
+            *label = "SERIAL LOG";
+            *note = "Full log on the serial cable, loads run slower. Next load.";
+            snprintf(value, cap, "%s", SERIAL_VERBOSE ^ (v->debug_serial != 0) ? "FULL" : "QUIET"); break;
         case VROW_CMP_HIDE:
             *label = "ENEMY HIDE/SLEEP OFF";
             *note = "Enemies past the object distance drawn and targetable again; far ones keep thinking. Applies at once.";

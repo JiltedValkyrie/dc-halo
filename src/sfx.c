@@ -10,9 +10,12 @@
 #include "loading.h"
 #include "io_prof.h"   /* the IO tab: sfx opens and loads are timed */
 #include "ram32.h"
+#include "serial_tier.h"
 /* DEBUG MEMORY LOG / LOG ON SCREEN (level.c, dev images): the SFX block lines also go to sfx_log_hook while it is set. */
 void (*sfx_log_hook)(const char *line);
-#define SFX_LOG(...) do { char sl_[256]; if (snprintf(sl_, sizeof(sl_), __VA_ARGS__) >= (int)sizeof(sl_)) sl_[sizeof(sl_) - 2] = '\n'; fputs(sl_, stdout); \
+int sfx_log_verbose = SERIAL_VERBOSE;   /* F-SERIAL-TIER: level.c video_apply_options keeps it the level's serial_verbose */
+static void sfx_log_send(const char *sl_) { if (sfx_log_verbose || !serial_row_verbose(sl_)) fputs(sl_, stdout); }
+#define SFX_LOG(...) do { char sl_[256]; if (snprintf(sl_, sizeof(sl_), __VA_ARGS__) >= (int)sizeof(sl_)) sl_[sizeof(sl_) - 2] = '\n'; sfx_log_send(sl_); \
                              if (sfx_log_hook) sfx_log_hook(sl_); } while (0)   /* a cut line keeps its end of line */
 #include "heap_probe.h"
 

@@ -201,6 +201,7 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #include "sh4der_bloom.h"   /* third_party/sh4der-core/include: SH4DER-CORE's blade effect (the tube / blocker glow of a material group: the energy sword's blades, sh4der_blade_*) and its bloom (sh4der_bloom_*) */
 #include "sh4der_holo.h"   /* CORTANA2: SH4DER-CORE's holo effect: Cortana's chest core constants (SH4DER_HOLO_*) and the shared breath span (SH4DER_BREATH_SPAN) */
 #include "ram_priority.h"   /* RAM PRIORITY (F68 / F84): the load steps in order, essential or addition; ram_step_row prints the heap at each */
+#include "serial_tier.h"   /* QUIET / FULL serial rows (F-SERIAL-TIER) */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 /* DEBUG MEMORY LOG / LOG ON SCREEN (dev images): this file's printf lines go to the serial log as before and, while one of the rows is on, into a ring the
@@ -208,6 +209,14 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 static int dbg_capture_on;
 static void dbg_capture(const char *text);
 static int level_printf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static int serial_verbose = SERIAL_VERBOSE;   /* F-SERIAL-TIER: 0 QUIET, 1 FULL (the image's default, DEBUG SERIAL LOG flips it: video_apply_options) */
+static uint8_t serial_row_open, serial_row_quiet;   /* a row built by several printf calls keeps the tier of its first */
+/* LOGSPAM (FULL only): more than LOGSPAM_BYTES of serial a frame for LOGSPAM_FRAMES frames in a row names the last row sent; at most LOGSPAM_ROWS such rows a session. */
+#define LOGSPAM_BYTES 200u
+#define LOGSPAM_FRAMES 30u
+#define LOGSPAM_ROWS 8u
+static uint32_t logspam_bytes, logspam_sent, logspam_streak, logspam_rows;
+static char logspam_last[25];
 static int level_printf(const char *fmt, ...) {
     char buf[208];
     va_list ap, full;
@@ -215,11 +224,29 @@ static int level_printf(const char *fmt, ...) {
     va_copy(full, ap);
     const int n = vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
-    if (n >= (int)sizeof(buf)) { vprintf(fmt, full); if (strchr(fmt, '\n')) buf[sizeof(buf) - 2] = '\n'; }   /* the serial line whole; the copy cut, its line end kept */
-    else fputs(buf, stdout);
+    const int first = !serial_row_open;
+    if (first) serial_row_quiet = !serial_verbose && serial_row_verbose(buf);
+    if (!serial_row_quiet) {
+        if (n >= (int)sizeof(buf)) vprintf(fmt, full);   /* the serial line whole */
+        else fputs(buf, stdout);
+        if (serial_verbose && n > 0) {
+            logspam_bytes += (uint32_t)n; logspam_sent++;
+            if (first) { strncpy(logspam_last, buf, sizeof(logspam_last) - 1); logspam_last[strcspn(logspam_last, "\n")] = 0; }
+        }
+    }
     va_end(full);
+    if (n >= (int)sizeof(buf) && strchr(fmt, '\n')) buf[sizeof(buf) - 2] = '\n';   /* the copy cut, its line end kept */
+    if (n > 0) serial_row_open = n >= (int)sizeof(buf) ? !strchr(fmt, '\n') : buf[n - 1] != '\n';
     if (dbg_capture_on) dbg_capture(buf);
     return n;
+}
+static void logspam_frame(void) {
+    logspam_streak = serial_verbose && logspam_bytes > LOGSPAM_BYTES ? logspam_streak + 1 : 0;
+    if (logspam_streak >= LOGSPAM_FRAMES) {
+        logspam_streak = 0;
+        if (logspam_rows < LOGSPAM_ROWS) { logspam_rows++; level_printf("LOGSPAM %s: %lu rows %lu B a frame for %u frames\n", logspam_last, (unsigned long)logspam_sent, (unsigned long)logspam_bytes, LOGSPAM_FRAMES); }
+    }
+    logspam_bytes = logspam_sent = 0;
 }
 #define printf(...) level_printf(__VA_ARGS__)
 
@@ -20765,6 +20792,8 @@ static void video_apply_options(const video_t *video) {
     dbg_bits = menu_dev_image && video ? video->debug_bits : 0u;
     if (firefight_mode) dbg_bits &= ~MENU_DBG_GOD;   /* OUTPOST / FIREFIGHT: GODMODE never (the player's own TOOLS setting is kept for the campaign) */
     dbg_ladder = menu_dev_image && video ? video->debug_ladder : 0;
+    serial_verbose = SERIAL_VERBOSE ^ (menu_dev_image && video && video->debug_serial);   /* DEBUG SERIAL LOG: this session's flip of the image's default */
+    sfx_log_verbose = serial_verbose;
     env_caps_apply();   /* again: COMPARE > SPHERE CAP OFF reads dbg_bits */
     dbg_capture_setup();   /* MEMORY LOG / LOG ON SCREEN rings */
     armour_refl = video_option(video ? video->reflection_armour : -1, VIDEO_REFL_LEVELS, VIDEO_REFL_MEDIUM);
@@ -22662,6 +22691,7 @@ static void render_world(void) {
     diag_track(stats_previous_end?elapsed:0);
     stats_previous_end=end;
     frame_profile_finish(&frame_profile,end);
+    logspam_frame();
     io_prof_frame_end(&io_prof,frame_profile.last_total);   /* before the hitch log below reads io_prof.last */
     io_prof_log();
     cperf_second(end,gpu_valid?gpu_ns:0);   /* CINEMA PERF serial row (X10PERF images only) */

@@ -168,6 +168,12 @@ The target refuses an existing `CDI_OUT`. Name a new file (`out/gallery-2.cdi`, 
 It is a test image, not a numbered release: it gets no `docs/BUILDS.md` row, and its version hash is that of the tree it was built from (`-dirty` with uncommitted edits).
 Never give it to a tester as a game build.
 
+## Serial log tier
+
+`SERIAL_VERBOSE` picks the image's default (`src/serial_tier.h`, tracker F-SERIAL-TIER). `1`, FULL: every row. `0`, QUIET: errors and one line summaries, about 4 KB of the 40 KB a map load prints (a30, b25 log). Rows leave at 115200 baud, about 87 us a byte (measured in Flycast, 1081 B 94 ms; on a console with no cable it is read from KOS `scif.c`, not measured), so FULL costs about 3 s a load.
+
+A `CDI_OUT` name holding `PARITYTEST` is FULL, every other image QUIET; `make disc SERIAL_VERBOSE=1` or the environment overrides. DEBUG > SERIAL LOG flips it for one session without a new image. The boot sheet's `LOADRAM` rows are FULL only: a boot read for them needs a PARITYTEST image or SERIAL LOG FULL.
+
 ## Strict build requirements (the user's rules, 2026-10-23)
 
 Every image that leaves the machine, tester or dev, obeys all of these. They exist because an image once shipped with the wrong Cortana, in the wrong place, under a name nobody could place.
