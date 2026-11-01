@@ -1,7 +1,7 @@
 # Roadmap
 
 Halo: Dreamcast Evolved. Halo CE campaign ported to Dreamcast from OpenCE.
-Latest image: v0.5.0 b14 (`halo-dce-v0.5.0-b14.cdi`, branch feature/campaign-wiring). Updated 2026-10-31 (later fixes committed, not in image yet).
+Latest image: v0.5.0 b18 (`halo-dce-v0.5.0-b18.cdi`, branch feature/optimisation). Updated 2026-11-01.
 Live gap tracker: [plans/FEATURE_GAPS.md](plans/FEATURE_GAPS.md). History: [archive/reference/ROADMAP_full.md](archive/reference/ROADMAP_full.md).
 
 ## Campaign status per map
