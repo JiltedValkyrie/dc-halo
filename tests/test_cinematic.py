@@ -286,7 +286,11 @@ class CinematicTests(unittest.TestCase):
 
     def test_near_clip_fades_and_cinematic_stop_compile(self):
         sys.path.insert(0, str(ROOT / "tools/assets"))
+        import build_cinematics
         from build_cinematics import Compiler, FADE, NEAR
+        saved_map = build_cinematics.MAP
+        build_cinematics.MAP = "a10"   # cinematic_stop adds a MODEL_TINT reset on every map but a10 (build_cinematics.py:1622): the module global is whatever an earlier test in this process left
+        self.addCleanup(setattr, build_cinematics, "MAP", saved_map)
         compiler = Compiler.__new__(Compiler)
         compiler.inventory = {"scripts": []}
         compiler.events, compiler.tick = [], 2496
