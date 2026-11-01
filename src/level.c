@@ -7733,6 +7733,7 @@ static void apply_scripted_objects(void) {
         int absent=p->script_name>=0 && !campaign_object_alive(&campaign,(uint32_t)p->script_name,!p->script_manual);
         if(p->absent!=absent) { p->absent=(uint8_t)absent;objcoll_set_hidden_by_placement((int)i,p->hidden||p->absent); }
         if(p->kind==5 && p->device>=0) devices_set_absent(&devices,(unsigned)p->device,absent);   /* an uncreated door is not solid (OpenCE: no object) */
+        else if(p->kind==6 && p->script_name>=0) devices_set_absent(&devices,(unsigned)p->script_name,absent);   /* an uncreated control offers no action (game/players.c:1900 walks objects): a50 extraction_control, c10 lift_a_falling_control */
     }
     stuck_watch_placements();   /* VERBOSE: the x10 dressing at the start */
 }
@@ -30465,8 +30466,8 @@ static void campaign_voice_poll(void) {
             const uint32_t speaker=voice_queue[slot].participant==0xFFFFu ? 0xFFFFFFFFu : conversation_speaker(voice_queue[slot].conversation,voice_queue[slot].participant);
             /* sound_classes.c class 46 scripted_dialog_other: 3 wu to 20 wu; a line with no resident speaker plays as before */
             const int r=speaker!=0xFFFFFFFFu ? dialogue_play_at(voice_queue[slot].tag,voice_queue[slot].volume,speaker,3.0f,20.0f) : dialogue_play(voice_queue[slot].tag,voice_queue[slot].volume);
-            if(r<0) voice_read++;
-            else { voice_started=1;voice_speaker=speaker; }
+            if(r<0) { printf("VOICE drop tag %lu r %d\n",(unsigned long)voice_queue[slot].tag,r);voice_read++; }   /* F-disc2 boot check: no stream free or no index row */
+            else { printf("VOICE start tag %lu\n",(unsigned long)voice_queue[slot].tag);voice_started=1;voice_speaker=speaker; }
         }
     }
 }
