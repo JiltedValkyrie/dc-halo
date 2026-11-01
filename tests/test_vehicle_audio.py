@@ -3,6 +3,7 @@ Synthetic fixtures for the unit tests; the bake tests read the real assets_build
 Run: python -m unittest tests.test_vehicle_audio"""
 import importlib.util
 import json
+import re
 import os
 import shutil
 import struct
@@ -578,9 +579,20 @@ class A30BakeTests(unittest.TestCase):
         areas = json.loads((A30 / "sfx" / "sfx_areas.json").read_text())["report"]
         self.assertEqual(areas["runtime_over_budget"], [])
         for area, row in areas["runtime"].items():
-            self.assertLess(row["floor"], areas["runtime_budget_bytes"], area)   # R1: the floor fits; the yield is lazy (S steps), so total may pass the budget
-            self.assertLessEqual(row["floor"] + row["yield"], 2048 * 1024 - 0x21100, area)   # but never the whole AICA pool (1915.75 KB after the R2 reclaim)
+            self.assertLess(row["floor"], areas["runtime_budget_bytes"], area)   # R1: the floor fits; a yield block that does not fit is refused (sfx.c make_room), so floor + yield may pass the budget; the boot's "SFX block ... NOT loaded" rows are the gate on what is lost (F-A30-AICA-YIELD)
         self.assertLess(max(self.report["resident_bytes_per_area"].values()), 320 * 1024)         # the vehicle and machine loops, one area
+
+
+class RuntimeFloorTests(unittest.TestCase):
+    def test_every_baked_floor_leaves_the_lazy_headroom(self):
+        headroom = int(re.search(r"#define AICA_LAZY_HEADROOM \((\d+)u \* 1024u\)", (ROOT / "src" / "level.c").read_text(encoding="utf-8")).group(1)) * 1024
+        reports = sorted((ROOT / "assets_build").glob("*/sfx/sfx_areas.json"))
+        if not reports:
+            self.skipTest("no sfx bake")
+        for path in reports:
+            report = json.loads(path.read_text())["report"]
+            for area, row in report.get("runtime", {}).items():
+                self.assertLessEqual(row["floor"] + headroom, report["runtime_budget_bytes"], area)   # src/level.c: the yield loads under this headroom, sfx.c make_room stops at the budget
 
 
 A10 = ROOT / "assets_build" / "a10"

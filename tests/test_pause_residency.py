@@ -136,7 +136,7 @@ int main(void) {
     begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);   /* SETTINGS / MAIN MENU */
     for (int row = 0; row < 2; row++) tap(CONT_DPAD_DOWN);   /* a campaign running hides FIREFIGHT / DREAMCAST MAGIC / DISCOGRAPHY / CREDITS (menu.c main_hidden): CAMPAIGN, SETTINGS, VIDEO */
     tap(CONT_A);                                                    /* VIDEO (the main menu order is menu_main_order, menu.h) */
-    tap(CONT_LTRIG);                                                /* L wraps from DISPLAY to EFFECTS */
+    tap(CONT_LTRIG);tap(CONT_LTRIG);                                /* L wraps from DISPLAY to SHADERS, then EFFECTS */
     tap(CONT_DPAD_LEFT);                                            /* EFFECTS starts on particles: 128 -> 64 */
     tap(CONT_B);tap(CONT_B);tap(CONT_B);                            /* main menu, pause, resume */
     assert(resident_pause()==2);

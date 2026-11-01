@@ -115,11 +115,12 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE },
     { VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
     { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_FLASHLIGHT_SENS, VROW_ANTI_ALIASING },
+    { VROW_SHADER_WATER },   /* SHADERS */
     { VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_MEMLOG, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_LADDER, VROW_DEBUG_KEEPNAMES, VROW_DEBUG_SERIAL },   /* DEBUG: dev images only */
     { VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE, VROW_CMP_PERCEPTION, VROW_CMP_BOULDER_HULLS, VROW_CMP_REJECT_OFF, VROW_CMP_KEEP_ON },   /* COMPARE */
     { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_DEBUG_UPFAILS },                                                      /* TOOLS: UPFAILS the last row */
 };
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 7, 5, 6, 4, 5, 7, 9, 9 };   /* DEBUG 7 since SERIAL LOG (F-SERIAL-TIER, 2026-11-01). COMPARE 9 since KEEP ACROSS BSP (F142, 2026-11-01). TOOLS 9 since GIVE OVER SHIELD / GIVE CAMO (2026-10-30). EFFECTS 5 since FLASHLIGHT SENSITIVITY (2026-10-29): was 4, left stale when the row was inserted */
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 7, 5, 6, 4, 5, 1, 7, 9, 9 };   /* DEBUG 7 since SERIAL LOG (F-SERIAL-TIER, 2026-11-01). COMPARE 9 since KEEP ACROSS BSP (F142, 2026-11-01). TOOLS 9 since GIVE OVER SHIELD / GIVE CAMO (2026-10-30). EFFECTS 5 since FLASHLIGHT SENSITIVITY (2026-10-29): was 4, left stale when the row was inserted */
 const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f, 9.0f, 12.0f, 16.0f, 24.0f, 32.0f };
 
 /* Performance: 640x480 and the cheapest scene settings (24 scorches, fixed sun, 16 + SOFT LIMBS shadows (CPU only), no anti-aliasing). No wall or vehicle reflections (glass keeps its chrome, level.c draw_glass_chunk); the
@@ -252,6 +253,7 @@ void menu_sanitize(menu_t *m) {
     m->video.far_props = m->video.far_props != 0;
     if (m->video.vehicle_particles != VIDEO_VEH_ANY) m->video.vehicle_particles = clamp(m->video.vehicle_particles, 0, VIDEO_VEHICLE_PARTICLE_COUNT - 1);
     m->video.age = clamp(m->video.age, 0, VIDEO_AGE_MAX);
+    m->video.shader_water = clamp(m->video.shader_water, 0, VIDEO_WATER_RIPPLE_STEPS);
     m->video.debug_ship_cards = menu_dev_image && m->video.debug_ship_cards != 0;   /* DEBUG rows: OFF in a release image, whatever the save holds */
     m->video.debug_all_cards = menu_dev_image && m->video.debug_all_cards != 0;
     m->video.debug_upfails = menu_dev_image && m->video.debug_upfails != 0;
@@ -1339,7 +1341,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             }
             case VROW_DEFAULTS:   /* every video option, on every tab */
                 if (!accept) return MENU_SILENT;
-                { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT; pending.age = VIDEO_AGE_DEFAULT; pending.frame_rate = VIDEO_FPS_CAP30; pending.flash_sens = VIDEO_FLASH_SENS_DEFAULT;
+                { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT; pending.age = VIDEO_AGE_DEFAULT; pending.shader_water = 0; pending.frame_rate = VIDEO_FPS_CAP30; pending.flash_sens = VIDEO_FLASH_SENS_DEFAULT;
                   video_apply_preset(&pending, VIDEO_PRESET_DEFAULT); video_request(m, &pending, 0); }
                 break;
             case VROW_DRAW_DISTANCE:
@@ -1383,6 +1385,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 } else m->video.age = m->video.age ? VIDEO_AGE_OFF : VIDEO_AGE_DEFAULT;
                 break;
             }
+            case VROW_SHADER_WATER:
+                if (!step_option(&m->video.shader_water, VIDEO_WATER_RIPPLE_STEPS + 1, movement, accept)) return MENU_SILENT;
+                break;
             case VROW_WALL_REFLECTIONS:
                 {   /* the five values in cost order (video_wall_order): step the position, store the value */
                     int pos = 0;

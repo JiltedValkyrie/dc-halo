@@ -6,8 +6,8 @@ Load/residency order (AICA, gameplay phase; cutscenes keep their own budget):
 - T1 feedback and core: drivable-vehicle engines + guns (Warthog untouched), HUD warnings (shield_depleted, health_low_heart, all 5), player weapons fire/empty/reload + grenades (heavy tags capped at 2 perms), player footsteps (never culled, 1 perm), doors/devices of the current BSP, pickups, wpncharge, melee (all perms until R8 caps it to 1: pending), material responses (1 perm floor + the tag's own random pitch).
 - T2 enemy involuntary clips (pain, death, scream_pain, incl. pain_falling, death_falling, death_agonizing, hurt_enemy_grenade; distinct clips only).
 - T3 ambient: background bed streamed on a free dialogue stream (R3); ambient is a priority on EVERY map; big ambient is re-encoded lower (per-map ladder) before it is dropped.
-- Variety (fills BEFORE ambd detail and chatter: hit repetition is heard more than ambd): second perms, responses first.
-- ambd detail one-shots (resident), then T4.
+- ambd detail one-shots (resident). Her ruling 2026-11-01 (F-AICA-YIELD, no silent moments): before variety on every map but a10; a10 keeps variety first, everything fits there.
+- Variety (before chatter): second perms, responses first. Then T4.
 - T4 chatter, refused first: marine pain/death, groupcomm, shouting, small named barks.
 Never cut: HUD, involuntary, drivable engines, player footsteps. Cut order when short: S-rung fire to A (her +50 % floor), heavy-tag perms, response variety, melee perm, ambd, chatter.
 Script-only ships: pinned for the BSP where they appear (a30 ships are created mid-fight, so no gain until the IO thread P1 exists); load-at-predict (R6) only after P1 lands and a boot shows no GD hitch; never a disc read mid-fight; non-Warthog vehicle loops use the lower quality rung.

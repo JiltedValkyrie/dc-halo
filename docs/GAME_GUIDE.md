@@ -10,8 +10,8 @@ the keys (ENTER, ESC, Q, E) instead of the pad's buttons and the title says PRES
 
 Hold LEFT / RIGHT on sliders: one immediate step, then one step every 140 ms after a 400 ms delay. Short taps move one step; AGE also keeps one-step repeats.
 
-Main menu (or pause) > VIDEO. The page has five tabs, switched with the **LT and RT triggers** (keyboard: Q and E, or
-PgUp and PgDn): **DISPLAY**, **WORLD**, **OBJECTS**, **REFLECTIONS** and **EFFECTS**. **QUALITY** is in **DISPLAY** only.
+Main menu (or pause) > VIDEO. The page has six tabs, switched with the **LT and RT triggers** (keyboard: Q and E, or
+PgUp and PgDn): **DISPLAY**, **WORLD**, **OBJECTS**, **REFLECTIONS**, **EFFECTS** and **SHADERS**. **WATER RIPPLES** (OFF, 25 / 50 / 75 / 100 %, a busier moving surface) is OFF by default, in no preset. **QUALITY** is in **DISPLAY** only.
 It (Performance, Balanced, Fidelity, Xtreme) sets resolution, anti-aliasing and every performance option on every tab at once. Change any one of those and the label reads **CUSTOM**. Pick a preset again, or **RESTORE DEFAULTS**,
 to set them all. Defaults are **Balanced**. Screen shape and HUD margin are never part of a preset
 (RESTORE DEFAULTS still resets them: screen shape 4:3, HUD margin medium).
@@ -102,6 +102,7 @@ Most VIDEO rows show three small meters on the card, **CPU**, **GPU** and **VRAM
 | OBJECTS | Object detail, Cutscene detail, Object lighting, Object shadows, Armour detail, Chest motion |
 | REFLECTIONS | Wall + glass shine, Reflection distance, Vehicle shine, Character shine |
 | EFFECTS | Particles, Vehicle particles, Flashlight on objects, Flashlight sensitivity, Anti-aliasing |
+| SHADERS | Water ripples |
 
 
 | Setting | Values | What it does |

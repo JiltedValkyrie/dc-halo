@@ -34,11 +34,14 @@ class AmbientTiers(unittest.TestCase):
 
     def test_load_order(self):
         keys = ["ambient_defer_details(1);", "ambient_init(name, map_file(\"sfx/ambient.bin\"), cluster_at);", "ambient_defer_details(0);",
-                "for (unsigned i = 0; i < aica_variety_n; i++) preload_sound(aica_variety[i]);", "ambient_preload_details();",
+                "if (details_first) ambient_preload_details();", "for (unsigned i = 0; i < aica_variety_n; i++) preload_sound(aica_variety[i]);", "if (!details_first) ambient_preload_details();",
                 "aivox_prepare_allies(&aivox);", "aivox_prepare_chatter(&aivox);", "sfx_set_preload_headroom(0);"]
         start = LEVEL.index("sfx_set_preload_headroom(AICA_LAZY_HEADROOM);")
         at = [LEVEL.index(k, start) for k in keys]
         self.assertEqual(at, sorted(at))
+
+    def test_a10_keeps_variety_before_details(self):
+        self.assertIn('const int details_first = strncmp(name, "a10", 3) && strcmp(name, "x10hangar");', LEVEL)   # level_view's name is the BSP; every a10 BSP, F78 / F82 frozen
 
     def test_beds_before_details_in_ambient_init(self):
         body = AMBIENT[AMBIENT.index("int ambient_init("):]
