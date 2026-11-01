@@ -431,6 +431,10 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *note = "The \"Tomonobu Itagaki would be proud\" option.";
             if (v->age <= 0) snprintf(value, cap, "< OFF >"); else snprintf(value, cap, "< AGE %d >", v->age > VIDEO_AGE_MAX ? VIDEO_AGE_MAX : v->age);
             break;
+        case VROW_SHADER_WATER:   /* level.c draw_detail: two of the tag's four ripple rows (water_rows.h) */
+            *label = "WATER RIPPLES"; *note = "A busier moving surface.";
+            if (v->shader_water <= 0) snprintf(value, cap, "< OFF >"); else snprintf(value, cap, "< %d%% >", v->shader_water * 25);
+            break;
         case VROW_WALL_REFLECTIONS:
             *label = "WALL + GLASS SHINE"; *note = wall_notes[v->reflection_environment];   /* every glass follows this row (menu.h video_wall_glass) */
             snprintf(value, cap, "%s", wall_levels[v->reflection_environment]); break;
@@ -1980,7 +1984,7 @@ const char *menu_draw_video_note(const menu_t *m, int tab, int row) {
 static const mw_hint_t hints_video[4] = { { MW_BTN_L, "TAB" }, { MW_BTN_R, "TAB" }, { MW_BTN_LEFTRIGHT, "ADJUST" }, { MW_BTN_B, "BACK" } };
 
 static void page_video(page_t *p, const menu_t *m) {
-    static const char *const tab_names[VIDEO_TABS_ALL] = { "DISPLAY", "WORLD", "OBJECTS", "REFLECTIONS", "EFFECTS", "DEBUG", "COMPARE", "TOOLS" };
+    static const char *const tab_names[VIDEO_TABS_ALL] = { "DISPLAY", "WORLD", "OBJECTS", "REFLECTIONS", "EFFECTS", "SHADERS", "DEBUG", "COMPARE", "TOOLS" };
     const int tab = m->video_tab, rows = video_tab_row_count[tab];
     begin(p, "VIDEO", 1, 0);
     mw_draw_tabs(p->s, tab_names, video_tab_count(), tab, LIST_X, LIST_X + LIST_W, 152, NULL, NULL);   /* DEBUG: dev images only */
@@ -2019,6 +2023,7 @@ static void page_video(page_t *p, const menu_t *m) {
     const video_row_id_t picked = video_tab_rows[tab][m->video_row];
     if (!(m->campaign_active && picked == VROW_RESOLUTION) && video_cost_animate(&m->video, picked, (uint32_t)p->info->now, &cost)) c.cost = &cost;   /* DYNAMIC rows animate their CPU / GPU pips (video_costs.h) */   /* a locked row shows none */
     if (video_tab_rows[tab][m->video_row] == VROW_CAMPAIGN_FOV) { c.slider_max = VIDEO_FOV_MAX - VIDEO_FOV_MIN; c.slider_value = m->video.campaign_fov - VIDEO_FOV_MIN; }
+    if (video_tab_rows[tab][m->video_row] == VROW_SHADER_WATER) { c.slider_max = VIDEO_WATER_RIPPLE_STEPS; c.slider_value = m->video.shader_water; }
     if (video_tab_rows[tab][m->video_row] == VROW_AGE) { c.slider_max = VIDEO_AGE_MAX; c.slider_value = m->video.age; }   /* AGE: a number slider, no chips */
     c.status = p->info->saved_ok ? "Saved to VMU." : "No VMU: settings not saved.";
     if (m->video_notice[0]) { c.extra_title = "XTREME NOT APPLIED"; c.extra = m->video_notice; }

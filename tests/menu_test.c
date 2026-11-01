@@ -960,7 +960,7 @@ int main(void) {
     { video_t t = m.video; t.flash_sens = 2; assert(video_flashlight_sens(&t) > 0.9999f && video_flashlight_sens(&t) < 1.0001f); t.flash_sens = 99; assert(video_flashlight_sens(&t) > 1.2499f); }
     int seen[VROW_ANTI_ALIASING + 1] = { 0 };
     for (int t = 0; t < VIDEO_TABS; ++t) {
-        assert(video_tab_row_count[t] >= 2 && video_tab_row_count[t] <= VIDEO_TAB_MAX_ROWS);
+        assert(video_tab_row_count[t] >= 1 && video_tab_row_count[t] <= VIDEO_TAB_MAX_ROWS);
         if (t == VIDEO_TAB_DISPLAY) assert(video_tab_rows[t][0] == VROW_QUALITY);
         else assert(video_tab_rows[t][0] != VROW_QUALITY);
         for (int r = 0; r < video_tab_row_count[t]; ++r) seen[video_tab_rows[t][r]]++;
@@ -1305,6 +1305,11 @@ int main(void) {
     assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && m.video.anti_aliasing == VIDEO_AA_OFF && m.dirty);
     assert(tap(&m, INPUT_LEFT) == MENU_SILENT);
     /* QUALITY lives on DISPLAY: switch back to apply a preset to every option. */
+    tap(&m, INPUT_TAB_NEXT);   /* SHADERS */
+    assert(m.video_tab == VIDEO_TAB_SHADERS && m.video_row == 0 && video_tab_rows[VIDEO_TAB_SHADERS][0] == VROW_SHADER_WATER && m.video.shader_water == 0);
+    assert(tap(&m, INPUT_LEFT) == MENU_SILENT && tap(&m, INPUT_RIGHT) == MENU_ACCEPT && m.video.shader_water == 1);
+    assert(video_preset_of(&m.video) == VIDEO_PRESET_CUSTOM);
+    tap(&m, INPUT_LEFT);
     tap(&m, INPUT_TAB_NEXT);
     assert(m.video_tab == VIDEO_TAB_DISPLAY && m.video_row == 0 && video_preset_of(&m.video) == VIDEO_PRESET_CUSTOM);
     tap(&m, INPUT_RIGHT);   /* from CUSTOM: Balanced */

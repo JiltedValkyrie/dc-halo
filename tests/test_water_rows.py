@@ -1,0 +1,72 @@
+"""WATER RIPPLES: the packed rows (tests/water_rows_test.c) and the wiring: default OFF, in no preset, HALOCFG byte 326."""
+from pathlib import Path
+import subprocess
+import tempfile
+import struct
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools" / "assets"))
+
+# the tag rows, read 2026-11-01: (contribution, angle, velocity, repeats, offset)
+def rows(c, v, a=(0.0, 2.0943952, 1.5707964, -1.5707964), repeats=(1, 1, 1, 1)):
+    off = ((0.0, 0.0), (0.0, 0.5), (0.5, 0.0), (0.0, 0.0))
+    return [(c[i], a[i], v[i], repeats[i], off[i]) for i in range(4)]
+
+
+SHADERS = {
+    "a30 water dusk": (rows((.3, .3, .3, .3), (.03, .02, .05, .025)), (0, 2)),
+    "a30 river_fronta": (rows((.2, .2, .3, .3), (.01, .01, .05, .06), (0.0, 2.0943952, 0.5235988, 4.8869219), (2, 1, 1, 1)), (1, 2)),
+    "b30 water": (rows((.3, .3, .3, .3), (.03, .02, .05, .025)), (0, 2)),
+    "c10 swamp": (rows((1., 1., 1., 1.), (.08, .12, .15, .1)), (0, 2)),
+    "d20 coolant": (rows((.5, .3, .3, .3), (0., .02, .05, .025)), (0, 2)),
+}
+
+
+class WaterRows(unittest.TestCase):
+    def test_rows(self):
+        with tempfile.TemporaryDirectory() as d:
+            exe = str(Path(d) / "water_rows_test.exe")
+            subprocess.run(["gcc", "-std=gnu11", "-I", str(ROOT / "src"), str(ROOT / "tests/water_rows_test.c"), "-o", exe, "-lm"], check=True, capture_output=True)
+            self.assertEqual(subprocess.run([exe], capture_output=True).returncode, 0)
+
+    def test_picks_and_pack(self):
+        import convert_bsp as cb
+        for name, (r, pick) in SHADERS.items():
+            self.assertEqual(cb.water_row_pick(r), pick, name)
+            raw = cb.water_rows_pack(r)
+            words = struct.unpack("<5I", raw)
+            self.assertEqual(words[0], 0xFFFFFFFF, name)   # the tag stays none: no other pass reads the layer
+            self.assertTrue(words[4] & cb.WATER_ROWS_FLAG and not words[4] & 0xC0000000, name)   # not the lightmap or bump bit
+            a, b = pick
+            self.assertAlmostEqual(((words[4] >> 8) & 255) / 255, r[a][0] / (r[a][0] + r[b][0]), delta=0.003)
+        fronta = struct.unpack("<5I", cb.water_rows_pack(SHADERS["a30 river_fronta"][0]))
+        self.assertEqual((fronta[4] & 15, (fronta[4] >> 4) & 15), (1, 1))   # rows 1 + 2, not row 0's repeats 2
+
+    def test_bad_rows_fail_the_bake(self):
+        import convert_bsp as cb
+        with self.assertRaises(ValueError):
+            cb.water_rows_pack(rows((.3, .3, .3, .3), (-.03, .02, .05, .025)))
+        with self.assertRaises(ValueError):
+            cb.water_rows_pack(rows((.3, .3, .3, .3), (.03, .02, .05, .025), repeats=(16, 1, 1, 1)))
+        self.assertIsNone(cb.water_rows_pack([]))
+
+    def test_other_shaders_keep_their_bytes(self):
+        import convert_bsp as cb
+        self.assertIsNone(cb.water_rows_of(None))
+        class S:
+            cls = "senv"
+            tag = object()
+        self.assertIsNone(cb.water_rows_of(S()))
+
+    def test_off_means_no_new_path(self):
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("if (l == 0 && !is_bump && water_ripple_step && wrow && !(wrow->flags & FLOW_ROW) && water_rows_read(", level)
+        self.assertIn("water_ripple_step = video ? video->shader_water : 0;", level)
+        menu_c = (ROOT / "src/menu.c").read_text(encoding="utf-8")
+        self.assertNotIn("p->shader_water", menu_c)   # no preset compares or sets it
+
+
+if __name__ == "__main__":
+    unittest.main()

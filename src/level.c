@@ -124,6 +124,7 @@ static int fx_scorch_surface(const float pos[3], const float into[3], float reac
 #include "balanced_near.h"
 #include "flashlight.h"
 #include "detail_fade.h"
+#include "water_rows.h"
 #include "env_reflect.h"
 #include "objlight.h"
 #include "dynlight.h"
@@ -4376,6 +4377,15 @@ static void pfog_fill(const bsp_chunk *c, const bsp_vertex *src) {
         planarfog_colour(&pfog_frame, o[2], &o[5]);
     }
 }
+static float ripple_weight;   /* draw_detail, WATER RIPPLES: this row's share of the ripple's strength; 0 = not that pass */
+static int water_ripple_step;   /* VIDEO WATER RIPPLES: 0 OFF, 1..4 = 25..100 % (video_apply_options) */
+static void ripple_weight_fill(const bsp_chunk *c) {
+    for (uint32_t i = 0; i < c->vertex_count; i++) {
+        float *o = &xf[i * XF_STRIDE];
+        o[5] *= ripple_weight; o[6] *= ripple_weight; o[7] *= ripple_weight;
+    }
+}
+
 static void si_fill(const bsp_chunk *c) {
     for (uint32_t i = 0; i < c->vertex_count; i++) {
         float *o = &xf[i * XF_STRIDE];
@@ -4573,6 +4583,7 @@ static void draw_chunk(const bsp_chunk *c) {
         }
         if (lm_uv_mode) lm_layer_fill(c);   /* draw_lm_layer: the lightmap uv and gain replace the detail uv and fade */
         if (si_mode) si_fill(c);            /* draw_self_illum: the primary colour replaces the detail fade */
+        if (ripple_weight > 0.0f) ripple_weight_fill(c);   /* WATER RIPPLES: the row's share, on top of the fade */
         if (pfog_mode) pfog_fill(c, src);   /* draw_planar_fog: the fog's density and colour */
     } else if (world_env_mode >= 3) {   /* the glass reflection (draw_glass_chunk): 3 the sphere map, 4 the chrome matcap */
         frame_transforms += c->vertex_count;
@@ -18567,9 +18578,8 @@ static void draw_detail(void) {
             continue;   /* draw_list skipped it (no base texture): no surface to lay detail on */
         if (wrow) {   /* OpenCE ripple animation (water) or texture slide (river, waterfall, coolant: convert_bsp.py river_flow): `speed` repeats of the picture per second along `angle`; whole repeats are dropped to keep the float small */
             const float angle = (float)(wrow->cube >> 16) * (6.2831853f / 65535.0f), speed = (float)(wrow->cube & 0xFFFFu) * 0.0001f;
-            const float run = shz_fmodf(fx_time * speed, 1.0f);
-            detail_scroll_u = run * shz_cosf(angle);
-            detail_scroll_v = run * shz_sinf(angle);
+            detail_scroll_u = shz_fmodf(fx_time * speed * shz_cosf(angle), 1.0f);   /* per axis, no jump at the wrap (OpenCE rasterizer_xbox_water.c :355 / :361, :950-953: address WRAP, no fmod) */
+            detail_scroll_v = shz_fmodf(fx_time * speed * shz_sinf(angle), 1.0f);
         } else
             detail_scroll_u = detail_scroll_v = 0.0f;
         detail_nudge = wrow != NULL && !(wrow->flags & FLOW_ROW);   /* a water ripple (WATER_ROW) only: a flowing picture has no detail layer any more (convert_bsp base_map) */
@@ -18591,6 +18601,29 @@ static void draw_detail(void) {
             const pvr_poly_hdr_t *header = is_bump || func == DETAIL_FUNC_MUL ? &t->detail_mul : &t->detail_mul2;
             detail_offset_n = is_bump ? 0.0f : func == DETAIL_FUNC_MUL ? DETAIL_NEUTRAL_MUL : DETAIL_NEUTRAL_MUL2;
             if (is_bump && !bump_setup(c)) continue;
+            water_rows_t rows;
+            if (l == 0 && !is_bump && water_ripple_step && wrow && !(wrow->flags & FLOW_ROW) && water_rows_read(&detail_layers[c->material * 2 + 1], &rows)) {
+                /* WATER RIPPLES (F-WATER-RIPPLES, DEPARTURE: OpenCE rasterizer_xbox_water.c blends 4 rows into the bump map; here 2 rows, one per OpenCE pair, shade the frame, PVR fill): the two rows in the tag's weights */
+                const float strength = (float)water_ripple_step / (float)WATER_ROWS_STEPS;
+                const float top_angle = (float)(wrow->cube >> 16) * (6.2831853f / 65535.0f), top_speed = (float)(wrow->cube & 0xFFFFu) * 0.0001f;
+                const float top_du = top_speed * shz_cosf(top_angle), top_dv = top_speed * shz_sinf(top_angle);
+                for (int r = 0; r < 2 && verts_left > 6; r++) {
+                    const water_row_t *row = &rows.row[r];
+                    ripple_weight = water_row_weight(&rows, r, strength);
+                    if (ripple_weight <= 0.0f) continue;
+                    detail_su = layer->su * row->repeats;
+                    detail_sv = layer->sv * row->repeats;
+                    /* each axis wrapped alone: a whole repeat on one axis is invisible, a wrap of the run along the angle is not */
+                    detail_scroll_u = shz_fmodf(row->off_u + fx_time * (row->repeats * top_du + row->speed * shz_cosf(row->angle)), 1.0f);
+                    detail_scroll_v = shz_fmodf(row->off_v + fx_time * (row->repeats * top_dv + row->speed * shz_sinf(row->angle)), 1.0f);
+                    detail_xf_chunk = NULL;   /* each row its own colours */
+                    pvr_prim(header, sizeof(*header));
+                    draw_chunk_ranked(c);
+                }
+                ripple_weight = 0.0f;
+                detail_xf_chunk = NULL;
+                continue;
+            }
             pvr_prim(header, sizeof(*header));
             draw_chunk_ranked(c);
             bump_parameters = 0;
@@ -19279,14 +19312,14 @@ static void verbose_build(float y) {
 
 /* VERBOSE text is rebuilt twice a second (about 45 doubles through newlib dtoa cost ~3.9 ms a frame when rebuilt every frame) and
  * only drawn on the other frames. The timing numbers are 0.5 s averages already. */
-#define VB_ROWS 50   /* the audio rows (dialogue_diag_line, sfx_diag_line) took the last of 32 on a busy gameplay screen; 48 rows can be built on a campaign screen (the ENERGY row is the last) */
-static char vb_text[VB_ROWS][160];
+#define VB_ROWS 49   /* 49 (was 50, F-AICA-YIELD offset, -132 B; vb_text 126 wide cost more text than it saved, 128 is a shift) the audio rows (dialogue_diag_line, sfx_diag_line) took the last of 32 on a busy gameplay screen; 48 rows can be built on a campaign screen (the ENERGY row is the last) */
+static char vb_text[VB_ROWS][128];   /* 128 (was 160, F-WATER-RIPPLES offset, -1,600 B): text_draw wraps at 100 columns (hud.c hud_small_text), a tail past 127 only overlapped the next row */
 static float vb_y[VB_ROWS];
 static int vb_n;
 static void vb_row(float y,const char *line) {
     if(vb_n>=VB_ROWS) return;
     vb_y[vb_n]=y;
-    snprintf(vb_text[vb_n],sizeof(vb_text[0]),"%.159s",line);
+    snprintf(vb_text[vb_n],sizeof(vb_text[0]),"%.127s",line);
     vb_n++;
 }
 
@@ -20834,6 +20867,7 @@ static void video_apply_options(const video_t *video) {
     flash_objects = video ? video->flash_objects != 0 : 1;
     flash_models = flash_objects;
     armour_detail = video ? video->armour_detail != 0 : 1;
+    water_ripple_step = video ? video->shader_water : 0;
     vehicle_fx_set_percent(video && video->vehicle_particles >= 0 && video->vehicle_particles < VIDEO_VEHICLE_PARTICLE_COUNT ? video_vehicle_particle_pct[video->vehicle_particles] : 100);   /* VEHICLE PARTICLES (Halo: DCE DEPARTURE, src/vehicle_fx_density.h) */
     jig_set_age(video ? video->age : JIG_AGE_DEFAULT);
     surf_layers = video && video_preset_of(video) == VIDEO_PRESET_PERFORMANCE ? 1 : 2;   /* beach surf: one layer on Performance */
@@ -31652,12 +31686,15 @@ resident_fallback:
         ambient_defer_details(0);
         load_sound_row("ambient beds");
         const uint32_t aica_t3 = sfx_resident_bytes();
+        const int details_first = strncmp(name, "a10", 3) && strcmp(name, "x10hangar");   /* her ruling 2026-11-01 (F-AICA-YIELD, no silent moments): the ambient details before the variety; a10 keeps its order (F78 / F82 frozen, everything fits there) */
+        if (details_first) ambient_preload_details();
+        const uint32_t aica_first = sfx_resident_bytes();
         if (campaign_mode && !firefight_mode) {   /* AICA tiers 3b and 4 (her ruling 2026-10-31: ambience before variety, variety before chatter): the material responses' other permutations, then the
                                                    * units' chatter blocks (aivox.py v_<x>_c: idle, sighted, friend died), both under the same lazy headroom; what does not fit is left out (sfx_play plays resident permutations) */
             for (unsigned i = 0; i < aica_variety_n; i++) preload_sound(aica_variety[i]);
         }
         const uint32_t aica_var = sfx_resident_bytes();
-        ambient_preload_details();
+        if (!details_first) ambient_preload_details();
         const uint32_t aica_ambd = sfx_resident_bytes();
         if (campaign_mode && aivox.loaded) aivox_prepare_allies(&aivox);   /* T4a: the human allies' voices, the first to give (AUDIO_TIERS.md) */
         const uint32_t aica_ally = sfx_resident_bytes();
@@ -31666,8 +31703,8 @@ resident_fallback:
         load_sound_row("variety/chatter");
         if (campaign_mode)
             printf("AICA TIERS: T1 %lu KB, T2 voices %lu KB, T3 beds %lu KB, variety %lu KB, details %lu KB, T4a allies %lu KB, T4 chatter %lu KB = %lu of %lu KB\n", (unsigned long)(aica_t1 / 1024),
-                   (unsigned long)((aica_t2 - aica_t1) / 1024), (unsigned long)((aica_t3 - aica_t2) / 1024), (unsigned long)((aica_var - aica_t3) / 1024),
-                   (unsigned long)((aica_ambd - aica_var) / 1024), (unsigned long)((aica_ally - aica_ambd) / 1024), (unsigned long)((sfx_resident_bytes() - aica_ally) / 1024), (unsigned long)(sfx_resident_bytes() / 1024), (unsigned long)(sfx_budget_bytes() / 1024));
+                   (unsigned long)((aica_t2 - aica_t1) / 1024), (unsigned long)((aica_t3 - aica_t2) / 1024), (unsigned long)((aica_var - aica_first) / 1024),
+                   (unsigned long)((aica_first - aica_t3 + aica_ambd - aica_var) / 1024), (unsigned long)((aica_ally - aica_ambd) / 1024), (unsigned long)((sfx_resident_bytes() - aica_ally) / 1024), (unsigned long)(sfx_resident_bytes() / 1024), (unsigned long)(sfx_budget_bytes() / 1024));
         /* vehicle sound (docs/archive/audio/AUDIO.md "Vehicle sound"): the lsnd attachments of the gameplay vehicles; the loop clips of this BSP's vehicles in one read
          * each. After ambient: a map that overfills the sound budget loses vehicle sound before gunfire, footsteps and ambience. No table = silent ships. */
         if (firefight_mode && (vehicle_ready || FF_HUM)) {   /* 9c FFVSND: the loops are in (above); the Warthog's and the Ghost's suspension / crash one-shots, then the sentinels' hum, best effort */
@@ -32309,12 +32346,10 @@ after_input:
             UPD_MARK("ai_frame");
             gameplay_set_player_aim(&gameplay,fwd_axis);   /* J2a: the player's aiming vector (the enemies' `visible facing me` threat) */
             PROFILE_JOB(FP_AI, gameplay_update(&gameplay,dt,feet,&combat_world));
-            UPD_MARK("gameplay");
             pickups_physics_frame();   /* F124: the dropped pickups fall to the floor, one trace a falling pickup a tick */
             aifire_watch_frame();   /* AIFIRE diagnostic: VERBOSE row + a serial alert over 12 shots/s (her c40 "infinite fire" report) */
             PROFILE_JOB(FP_AI, carrier_burst_flush());   /* the infection forms of the carriers that burst in this update */
-            UPD_MARK("pickups+aifire+flush");
-            PHYS_JOB(PS_SETTLE, actor_settle());   /* the actors in the air that did not walk: gravity (OpenCE steps every biped's physics every tick) */
+            PHYS_JOB(PS_SETTLE, actor_settle());   /* the actors in the air that did not walk: gravity (OpenCE steps every biped's physics every tick) */ UPD_MARK("gameplay+flush+settle");
             actor_veil_frame(dt);   /* ENEMY HIDE AND SLEEP: who is drawn and targetable, who sleeps */
             conv_gate_frame();      /* F26: the conversations' runs to the player and their holds, once per update */
             static uint32_t frag_smoke_tick[GP_MAX_PROJECTILES];

@@ -61,11 +61,11 @@ class Wiring(unittest.TestCase):
 
     def test_the_row_is_on_effects_and_the_byte_is_free(self):
         self.assertIn("{ VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_FLASHLIGHT_SENS, VROW_ANTI_ALIASING },", self.menu_c)
-        self.assertIn("const int video_tab_row_count[VIDEO_TABS_ALL] = { 7, 5, 6, 4, 5, 7, 9, 9 };", self.menu_c)   # COMPARE 9 (KEEP ACROSS BSP, F142); TOOLS 9 (HIDE GRAV LIFT, GIVE OVER SHIELD, GIVE CAMO before UPFAILS, the last row); WORLD 5: FAR PROPS row; EFFECTS (index 4) 5 rows since FLASHLIGHT SENSITIVITY (menu_test pins both)
+        self.assertIn("const int video_tab_row_count[VIDEO_TABS_ALL] = { 7, 5, 6, 4, 5, 1, 7, 9, 9 };", self.menu_c)   # COMPARE 9 (KEEP ACROSS BSP, F142); TOOLS 9 (HIDE GRAV LIFT, GIVE OVER SHIELD, GIVE CAMO before UPFAILS, the last row); WORLD 5: FAR PROPS row; EFFECTS (index 4) 5 rows since FLASHLIGHT SENSITIVITY (menu_test pins both)
         settings = source("src/settings.c")
         self.assertIn("bits 3-6: VEHICLE PARTICLES + 1", settings)
         self.assertIn("const int stored = version >= 38 ? data[VIDEO_MORE_AT + 15] >> 3 & 15 : 0;", settings)
-        self.assertIn("SETTINGS_SIZE 326", source("src/settings.h"))   # VEHICLE PARTICLES took no byte; byte 322 is the dev DEBUG rows (2026-10-27), byte 324 the CAMPAIGN FOV (2026-10-28), no new version
+        self.assertIn("SETTINGS_SIZE 327", source("src/settings.h"))   # VEHICLE PARTICLES took no byte; byte 322 is the dev DEBUG rows (2026-10-27), byte 324 the CAMPAIGN FOV (2026-10-28), no new version
         self.assertIn("v.vehicle_particles = VIDEO_VEHICLE_PARTICLE_COUNT - 1;", source("src/gallery.h"))   # the extras viewer: everything on
 
     def test_readme_and_controls_say_the_same_table(self):
