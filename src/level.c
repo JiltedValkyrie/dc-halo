@@ -196,6 +196,7 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #include "discography.h"
 #include "pilot_fire.h"   /* the AI fighter pilot's fire-state machine (tests/banshee_pilot_fire_test.c) */
 #include "sh4dow_dc.h"   /* third_party/sh4dow-dc/include: the soft limb self-shadow library (head_ss_*) */
+#include "actor_flashlight.h"
 #include "head_ss_cache.h"   /* head_ss_*'s pack cache and vertex runs (tests/head_ss_cache_test.c) */
 #include "sh4der_bloom.h"   /* third_party/sh4der-core/include: SH4DER-CORE's blade effect (the tube / blocker glow of a material group: the energy sword's blades, sh4der_blade_*) and its bloom (sh4der_bloom_*) */
 #include "sh4der_holo.h"   /* CORTANA2: SH4DER-CORE's holo effect: Cortana's chest core constants (SH4DER_HOLO_*) and the shared breath span (SH4DER_BREATH_SPAN) */
@@ -11917,6 +11918,20 @@ static void sword_lights_update(void) {
     }
 }
 static int vehicle_headlights_frame(dynlight_frame_light_t *out, int max);   /* below, with the vehicle lights */
+/* The scripted actors' flashlights (src/actor_flashlight.h): a50's marines at night. No light until a script sets the state bit. */
+static void actor_flashlights_push(void) {
+    if (!campaign_mode || cinema_mode) return;
+    dynlight_frame_light_t lights[ACTOR_FLASHLIGHTS_MAX];
+    float dist[ACTOR_FLASHLIGHTS_MAX];
+    int n = 0;
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        const gameplay_actor_t *a = &gameplay.actors[i];
+        if (!a->occupied || a->state == GP_DEAD || a->id >= campaign.spawn_count || !(campaign.state.spawn_flags[a->id] & CAMPAIGN_SPAWN_F_FLASHLIGHT)) continue;
+        const int at = actor_flashlight_slot(dist, &n, shz_mag_sqr3f(a->pos[0] - cam[0], a->pos[1] - cam[1], a->pos[2] - cam[2]));
+        if (at >= 0) actor_flashlight_make(&lights[at], a->pos, gameplay_actor_pill_height(a), a->yaw);
+    }
+    for (int k = 0; k < n; k++) dynlight_frame_push(&dyn_frame, &lights[k], cam);
+}
 /* The frame's end: the swords' lights and the Warthog's headlight spots after the placed ones (OBJECT LIGHTING LIGHTS and up), then the frame's gates. */
 static void dyn_frame_finish(void) {
     const int live = object_lighting_mode >= VIDEO_LIGHTING_LIGHTS;   /* below it: a baked cutscene's character point lights only (cine_point_lights): the swords' and headlights' folds stay as they are */
@@ -11925,6 +11940,7 @@ static void dyn_frame_finish(void) {
         dynlight_frame_light_t vh[VHEAD_LIGHTS_MAX];
         const int nvh = vehicle_headlights_frame(vh, VHEAD_LIGHTS_MAX);
         for (int k = 0; k < nvh; k++) dynlight_frame_push(&dyn_frame, &vh[k], cam);
+        actor_flashlights_push();
     }
     dyn_lights_on = live && dyn_frame.count > 0;   /* the world's chunks and everything below keep their rule: ROOM LIGHT bakes the lamps into the walls */
     dyn_obj_lights = dyn_frame.count > 0;

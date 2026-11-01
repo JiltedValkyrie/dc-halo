@@ -171,10 +171,13 @@ enum { CAMP_ACT_PRIMARY = 1, CAMP_ACT_GRENADE = 2, CAMP_ACT_JUMP = 4, CAMP_ACT_A
 enum { CAMP_ACTOR_INVULNERABLE, CAMP_ACTOR_VULNERABLE, CAMP_ACTOR_NO_DROP, CAMP_ACTOR_HEALTH,
        /* object_destroy (hs_library_external.c:474 -> object_delete) of (list_get (ai_actors ref) n): the nth living unit of the reference is deleted,
         * no death, no body, no drop, the slot is freed (value = n, campaign_nth_living_spawn). The a30 cont_*_kill scripts use n = 0. */
-       CAMP_ACTOR_DESTROY };
+       CAMP_ACTOR_DESTROY,
+       /* units_set_desired_flashlight_state (units.c:1562) over (ai_actors ref): value 1 on, 0 off, on the living units of the reference (CAMPAIGN_SPAWN_F_FLASHLIGHT; src/actor_flashlight.h) */
+       CAMP_ACTOR_FLASHLIGHT };
 #define CAMPAIGN_SPAWN_F_INVULNERABLE 1u
 #define CAMPAIGN_SPAWN_F_NO_DROP 2u
 #define CAMPAIGN_SPAWN_F_HEALTH 4u   /* spawn_health is waiting for an actor that has not been created yet */
+#define CAMPAIGN_SPAWN_F_FLASHLIGHT 8u   /* the unit's integrated light is on (CAMP_ACTOR_FLASHLIGHT) */
 enum { CAMP_PLAYING, CAMP_CINEMATIC, CAMP_FINISHED, CAMP_FAILED };
 enum { CAMP_OP_END, CAMP_OP_WAIT, CAMP_OP_DELAY, CAMP_OP_SET, CAMP_OP_EVENT,
        CAMP_OP_BRANCH, CAMP_OP_JUMP };

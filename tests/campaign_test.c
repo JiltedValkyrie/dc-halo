@@ -285,6 +285,12 @@ static void test_actor_flags(void) {
     campaign_set_dead(&c,1);
     nav_event(&c,35,CAMP_SPAWN,0x80010001u,0,0);    /* placed again: a fresh unit */
     CHECK(c.state.spawn_flags[1]==0);
+    nav_event(&c,36,CAMP_ACTOR,1u,CAMP_ACTOR_FLASHLIGHT,1.0f);   /* the encounter: only its living units (units.c:1562 walks the object list) */
+    CHECK(c.state.spawn_flags[1]==CAMPAIGN_SPAWN_F_FLASHLIGHT && !c.state.spawn_flags[0] && !c.state.spawn_flags[2]);
+    campaign_save(&c,&saved);
+    nav_event(&c,37,CAMP_ACTOR,1u,CAMP_ACTOR_FLASHLIGHT,0.0f);
+    CHECK(!(c.state.spawn_flags[1]&CAMPAIGN_SPAWN_F_FLASHLIGHT));
+    CHECK(campaign_restore(&c,&saved)==0 && (c.state.spawn_flags[1]&CAMPAIGN_SPAWN_F_FLASHLIGHT));   /* the saved game keeps it */
     campaign_free(&c);
 }
 
