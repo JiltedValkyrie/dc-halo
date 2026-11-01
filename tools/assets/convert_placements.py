@@ -11,7 +11,9 @@ bounding offset). A BSP without a .dcc, or a row no tree holds, falls back to th
   cull u16, halo (16 bytes, below)
 kind: 0 scenery, 1 biped, 2 vehicle, 3 equipment, 4 weapon, 5 machine, 6 control, 7 light fixture
 representation (byte 29): bits 0-1 representation: 0 default (the port decides, as before), 1 model, 2 card; bits 2-3 the
-character LOD (profile `lod`): 0 auto, 1 high, 2 low (src/level.c placement_t.lod); bits 4-7 zero. Written from the pinned
+character LOD (profile `lod`): 0 auto, 1 high, 2 low (src/level.c placement_t.lod); bit 4 hidden in cutscenes; bit 5 an item created
+at rest (scenario weapon `flags` / equipment `misc flags` bit 0 'initially at rest': OpenCE weapons.c weapon_place, equipment.c
+equipment_place; src/level.c pickups_settle_placed leaves it where it is); bits 6-7 zero. Written from the pinned
 dce-map-editor profile's `placements` rows (tools/assets/cutscene_profiles.py); rows whose position or model tag no longer
 match the scenario are rejected, never silently applied. Older runtimes treat the byte as padding.
 cull (bytes 30-31, little endian): 0 default (MODEL_FAR / CARD_FAR as before), else the draw distance in tenths of a world unit
@@ -58,6 +60,7 @@ KINDS = [(table, palette) for _, table, palette in sorted(cp.PLACEMENT_KINDS.val
 KIND_NAMES = [name for name, _ in sorted(cp.PLACEMENT_KINDS.items(), key=lambda kv: kv[1][0])]
 ROW = struct.Struct("<I6fBBH")   # the 32-byte base row; a halo (cp.HALO_STRUCT, 16 bytes) follows when present, bytes 32-47
 NOT_AUTOMATIC = 1   # OpenCE scenario_definitions.h _scenario_object_placement_not_automatic_bit
+AT_REST_FIELD = {"weapon": "flags", "equipment": "misc flags"}   # bit 0: _weapon_created_at_rest_bit / _scenario_equipment_levitate_bit
 
 
 def get(node, key, default=None):
@@ -102,6 +105,7 @@ def placement_records(scn, palettes):
                 "name_index": name_index, "palette_index": palette_index, "model_tag": model,
                 "pos": [float(v) for v in p["position"]], "rot": [float(v) for v in p["rotation"]],
                 "placement_flags": flags, "not_automatic": bool(flags & NOT_AUTOMATIC),
+                "at_rest": KIND_NAMES[kind_id] in AT_REST_FIELD and bool(int(get(p, AT_REST_FIELD[KIND_NAMES[kind_id]], 0) or 0) & 1),
                 "variant": int(get(p, "desired permutation", 0) or 0),
                 "on_bsp_flags": int(bsp_flags) if bsp_flags is not None else None,
                 "bsps": [], "in_campaign": False, "pl_representation": 0, "pl_lod": 0, "pl_cull": 0, "pl_disabled": False,
@@ -329,7 +333,7 @@ def build_pl(records, boxes_by_bsp, trees_by_bsp=None):
             pos = pos + np.array(r.get("pl_offset", (0, 0, 0)), np.float32)
             yaw += math.radians(r.get("pl_yaw_offset", 0))
             rows.append(ROW.pack(r["model_tag"], *pos, yaw, pitch, roll, r["kind_id"],
-                                cp.pl_flags_byte(r["pl_representation"], r.get("pl_lod", 0), r.get("pl_hidden", False)),
+                                cp.pl_flags_byte(r["pl_representation"], r.get("pl_lod", 0), r.get("pl_hidden", False), r.get("at_rest", False)),
                                 r.get("pl_cull", 0)) + cp.halo_bytes(r.get("pl_halo")))
             r["bsps"].append(short)
         out[short] = rows

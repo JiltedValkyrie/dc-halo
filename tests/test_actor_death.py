@@ -65,6 +65,11 @@ static int frame_profile;
 enum { FP_PHYSICS = 1 };
 static unsigned frame_profile_enter(int *profile, unsigned job, uint64_t t) { (void)profile; (void)t; return job; }
 enum { PS_CORPSE = 8 };   /* level.c PHYSDIAG split (src/phys_split.h): no timing here */
+enum { CW_CORPSE = 19 };   /* level.c Collision page context (src/coll_prof.h): the corpse slide's owner, no accounts here */
+#define CP_ENT_NONE (-1)
+typedef struct { unsigned char who; short ent; } cp_ctx_t;
+static cp_ctx_t cp_ctx;
+#define CP_SET(w, e) do { cp_ctx.who = (unsigned char)(w); cp_ctx.ent = (short)(e); } while (0)
 #define PHYS_ENTER(part, now) unsigned saved_part = (part)
 #define PHYS_LEAVE(now) ((void)saved_part, (void)(now))
 #define PERF_ADD(counter) ((void)0)
@@ -1038,6 +1043,7 @@ CORPSE_FADE_STUBS = """
 #define CORPSE_FADE_TICKS 30
 #define CORPSE_PRESSURE_FREE 3
 #define CORPSE_PRESSURE_FADING 4
+#define PICKUP_DROP_HEIGHT 0.5f   /* level.c F124 (defined near its includes) */
 static int corpse_exempt_cb(void *user, const corpse_t *c) { (void)user; (void)c; return 0; }
 """
 

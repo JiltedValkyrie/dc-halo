@@ -665,13 +665,14 @@ def set_spawn_override(profile: dict, spawn_id: int, encounter: str, squad: str,
 REPRESENTATION_BYTE = {None: 0, "mesh": 1, "card": 2}   # .pl byte 29 bits 0-1 (src/cinematic.h placement representation)
 PL_LOD_SHIFT = 2   # .pl byte 29 bits 2-3: the LOD code (LOD_CODE; src/level.c placement_t.lod)
 PL_CUTSCENE_HIDDEN = 0x10   # .pl byte 29 bit 4: 'Hide in cutscene' (src/level.c PL_CINEMA_HIDDEN)
+PL_AT_REST = 0x20   # .pl byte 29 bit 5: a scenario item created at rest (weapon flags / equipment misc flags bit 0; src/level.c PL_AT_REST)
 
 
-def pl_flags_byte(representation_byte: int, lod: int, cutscene_hidden: bool = False) -> int:
-    """.pl byte 29: representation in bits 0-1, LOD code in bits 2-3, hidden in cutscenes bit 4 (bits 5-7 zero)."""
+def pl_flags_byte(representation_byte: int, lod: int, cutscene_hidden: bool = False, at_rest: bool = False) -> int:
+    """.pl byte 29: representation in bits 0-1, LOD code in bits 2-3, hidden in cutscenes bit 4, item at rest bit 5 (bits 6-7 zero)."""
     if not 0 <= int(representation_byte) <= 2 or not 0 <= int(lod) <= 2:
         raise ValueError(f".pl representation {representation_byte} / lod {lod} out of range")
-    return int(representation_byte) | int(lod) << PL_LOD_SHIFT | (PL_CUTSCENE_HIDDEN if cutscene_hidden else 0)
+    return int(representation_byte) | int(lod) << PL_LOD_SHIFT | (PL_CUTSCENE_HIDDEN if cutscene_hidden else 0) | (PL_AT_REST if at_rest else 0)
 
 
 def placement_representation_byte(profile: dict | None, kind: str, block_index: int) -> int:

@@ -15,8 +15,11 @@ static float actor_speed_scale[GP_MAX_ACTORS];   /* per actor slot (gameplay_set
 static float actor_aim_scale[GP_MAX_ACTORS][2];  /* per actor slot (gameplay_set_aim_scale): [0] on foot, [1] a vehicle gun; 0 reads as 1 */
 #include "collision.h"
 #include "perf_counters.h"
+#include "coll_prof.h"   /* cp_ctx: who the world traces below are for (the perf overlay's Collision page); two byte stores, no timer */
 #include "perception.h"   /* stage 1 enemy perception from the actor tags, behind gameplay_set_perception (default off) */
 
+_Static_assert(GP_KINDS == CP_ACTOR_KINDS, "coll_prof.h names the actor kinds");
+cp_ctx_t cp_ctx = { CW_OTHER, CP_ENT_NONE };   /* who the traces and moves in progress are for (coll_prof.h) */
 #define GP_SENSE_BUDGET 4
 _Static_assert(GP_MAX_ACTORS % GP_SENSE_BUDGET == 0, "a sense() visit period is GP_MAX_ACTORS / GP_SENSE_BUDGET ticks exactly (GP_SIGHT_FRESH, the perception clock)");
 /* WP7: every actor moves every 30 Hz tick, as OpenCE does (ai/actors.c:4200-4243 actors_update runs actor_update, and so actor_move_update ->
@@ -2969,7 +2972,10 @@ void gameplay_player_aim_point(gameplay_t *g, const float start[3], const float 
     if (world) { w = *world; w.trace_m = NULL; }   /* the struck surface's material is an impact's, not the aim's: no second trace */
     hit_t hit;
     /* the player's shot: the player, his vehicle and its riders are skipped (counted in TRACE proj) */
+    const cp_ctx_t cp_before = cp_ctx;
+    CP_SET(CW_SHOT, CP_ENT_PLAYER);
     find_hit(g, -1, GP_TARGET_NONE, shooter_vehicle(world ? &w : NULL, -1), start, end, 0.0f, world ? &w : NULL, 1, 1, &hit);
+    cp_ctx = cp_before;
     if (hit.dist > 0.0f || hit.kind != HIT_NONE) memcpy(out, hit.point, sizeof(hit.point));
 }
 
@@ -3037,7 +3043,10 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
     for (int pass = 0; pass < 3; pass++) {   /* at most three bodies per shot */
         float to[3] = { from[0] + dir[0] * (range - travelled), from[1] + dir[1] * (range - travelled), from[2] + dir[2] * (range - travelled) };
         hit_t hit;
+        const cp_ctx_t cp_before = cp_ctx;
+        CP_SET(CW_SHOT, owner < 0 ? CP_ENT_PLAYER : owner);
         find_hit(g, owner, ignore, skip_vehicle, from, to, 0.0f, world, 1, 0, &hit);
+        cp_ctx = cp_before;
         if (hit.kind == HIT_NONE) break;
         float at = travelled + hit.dist;
         if (hit.kind == HIT_WORLD) {
@@ -3839,7 +3848,11 @@ __attribute__((noinline)) static void update_projectiles(gameplay_t *g, const ga
     for (int pass = 0; pass < 2; pass++)
         for (int i = 0; i < GP_MAX_PROJECTILES; i++) {
             gameplay_projectile_t *p = &g->projectiles[i];
-            if (p->active && ((late >> i & 1ull) != 0) == (pass == 0)) update_projectile(g, p, world, &budget, &detonations);
+            if (p->active && ((late >> i & 1ull) != 0) == (pass == 0)) {
+                const int grenade = p->def == grenade_defs[0] || p->def == grenade_defs[1];   /* the perf overlay's Collision page: a grenade or a round, by definition */
+                CP_SET(grenade ? CW_GRENADE : CW_PROJ, (grenade ? CP_ENT_GRENADE0 : CP_ENT_PROJ0) + p->def);
+                update_projectile(g, p, world, &budget, &detonations);
+            }
         }
 }
 
@@ -4018,6 +4031,7 @@ static void tick_dormancy(gameplay_t *g, gameplay_actor_t *a, int slot, const ga
 void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gameplay_world_t *world) {
     if (!valid_pos(feet) || !finite_float(dt) || dt <= 0.0f) return;
     float previous[3] = { g->player_pos[0], g->player_pos[1], g->player_pos[2] };
+    CP_PUSH(CW_OTHER, CP_ENT_NONE);
     memcpy(g->player_pos, feet, sizeof(g->player_pos));
     if (dt > GP_STEP * GP_MAX_STEPS) { g->dropped_ticks++; dt = GP_STEP * GP_MAX_STEPS; }
     if (g->tick) track_player_velocity(g, previous, dt);
@@ -4034,6 +4048,7 @@ void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gamepla
         for (int i = 0; i < GP_MAX_ACTORS; i++) {
             gameplay_actor_t *a = &g->actors[i];
             if (!a->occupied) continue;
+            CP_SET(CW_ACTOR0 + a->kind, i);
             if (a->state == GP_DEAD) { a->death_age += GP_STEP; destroyed_after_dying(g, a, i, world); continue; }
             tick_dormancy(g, a, i, world);
             if (!a->dormant) {
@@ -4049,21 +4064,27 @@ void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gamepla
         for (int n = 0; n < GP_SENSE_BUDGET; n++) {
             gameplay_actor_t *a = &g->actors[g->sense_cursor];
             g->sense_cursor = (g->sense_cursor + 1) % GP_MAX_ACTORS;
-            if (a->occupied && a->state != GP_DEAD && !a->dormant) sense(g, a, world);
+            if (a->occupied && a->state != GP_DEAD && !a->dormant) { CP_SET(CW_ACTOR0 + a->kind, (int)(a - g->actors)); sense(g, a, world); }
         }
         for (int i = 0; i < GP_MAX_ACTORS; i++) {
             gameplay_actor_t *a = &g->actors[i];
             if (!a->occupied || a->state == GP_DEAD || a->dormant) continue;   /* actors.c:4217: no movement or combat while dormant */
+            CP_SET(CW_MELEE, i);
             melee_update(g, a, i, world);
             if (a->state == GP_DEAD) continue;                /* the carrier's blow killed it */
             if (a->melee_state == GP_MELEE_SWING) continue;   /* the swing animation owns the body: no movement under its own control, no shot */
+            CP_SET(CW_ACTOR0 + a->kind, i);
             actor_knock(g, a, i, world);
+            CP_SET(CW_GRENADE, i);
             if (grenade_update(g, a, i, world)) continue;     /* a throw in its wind-up: no step, no shot (units.c unit_throw_grenade_begin stops the weapon) */
+            CP_SET(CW_ACTOR0 + a->kind, i);
             if ((unsigned)i % GP_MOVE_GROUPS == g->tick % GP_MOVE_GROUPS) move_actor(g, a, world);
             attack(g, a, i, world);
         }
+        CP_SET(CW_OTHER, CP_ENT_NONE);
         update_projectiles(g, world);
     }
+    CP_POP();
 }
 
 static int is_weapon_pickup(unsigned kind) { return kind >= GP_PICKUP_WEAPON && kind < GP_PICKUP_AMMO; }
