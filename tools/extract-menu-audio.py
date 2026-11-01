@@ -21,9 +21,10 @@ sys.path.insert(0, str(ROOT / "launcher"))
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
 from launcher import load
 import dcmfile
+import disc_profile  # the disc-space cuts (default none)
 
 
-MUSIC_RATE = 44100   # the retail rate of sound\music\title1 (44100 Hz stereo); the title music was resampled to 22050 Hz until 2026-10-22. The three menu sounds stay 22050 Hz mono.
+MUSIC_RATE = disc_profile.song_rate(44100)   # 44100 unless the gdrom profile's music_rates cut is on (22050, tools/assets/disc_profile.py). The retail rate of sound\music\title1 (44100 Hz stereo); the title music was resampled to 22050 Hz until 2026-10-22. The three menu sounds stay 22050 Hz mono.
 
 
 def checked_slice(data, offset, size):
@@ -171,7 +172,8 @@ def xbox_wav(data, rate, channels):
 
 def extract(source, output, ffmpeg):
     raw = read_ui(source)
-    fingerprint = hashlib.sha256(raw + Path(__file__).read_bytes()).hexdigest()
+    sig = disc_profile.signature()
+    fingerprint = hashlib.sha256(raw + Path(__file__).read_bytes() + (b"" if sig == "full" else sig.encode())).hexdigest()   # another disc profile re-extracts
     manifest = output / "audio-manifest.json"
     if manifest.exists():
         old = json.loads(manifest.read_text())
@@ -185,20 +187,22 @@ def extract(source, output, ffmpeg):
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output) as work:
         work = Path(work)
-        def convert(path, permutation=None, stereo=True, rate=22050):
+        soxr = disc_profile.ffmpeg_has_soxr(ffmpeg)
+        def convert(path, permutation=None, stereo=True, rate=22050, song=False):
             data, rate, channels = game.sound(path, permutation)
+            want = disc_profile.song_rate(rate) if song else rate   # the source rate, as this function always used; only the title music is lowered, by the music_rates cut
             source_wav = work / "source.wav"
             source_wav.write_bytes(xbox_wav(data, rate, channels))
             decoded = work / "decoded.pcm"
             subprocess.run([ffmpeg, "-v", "error", "-nostdin", "-y", "-i", str(source_wav),
-                            "-ac", "2" if stereo else "1", "-ar", str(rate),
+                            "-ac", "2" if stereo else "1", *disc_profile.resample_args(want, rate, soxr),
                             "-f", "s16le", str(decoded)], check=True)
             pcm = decoded.read_bytes()
             if not pcm or len(pcm) % (4 if stereo else 2):
                 raise ValueError("Invalid decoded audio")
             return pcm
-        intro = convert(r"sound\music\title1\in", rate=MUSIC_RATE)
-        theme = convert(r"sound\music\title1\loops", "halo_orig_title", rate=MUSIC_RATE)
+        intro = convert(r"sound\music\title1\in", rate=MUSIC_RATE, song=True)
+        theme = convert(r"sound\music\title1\loops", "halo_orig_title", rate=MUSIC_RATE, song=True)
         # DCM2 (tools/assets/dcmfile.py, src/musicstream.h): stereo signed LE PCM16 at MUSIC_RATE Hz, the payload on a disc sector; the intro once, then the theme from the
         # loop byte for ever. A DCM1 file made before 2026-10-22 (16 byte header, 22050 Hz before that) still plays.
         files = {"music.dat": dcmfile.pack(intro + theme, MUSIC_RATE, loop_byte=len(intro))}
@@ -213,6 +217,7 @@ def extract(source, output, ffmpeg):
                   "loop_seconds": len(theme) / (MUSIC_RATE * 4),
                   "files": {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}}
         manifest.write_text(json.dumps(result, indent=2) + "\n")
+        disc_profile.write_record(output, "menu_music")   # PC only: verify_build_inputs refuses a disc whose songs were baked with another profile
         print(f"Extracted chant ({result['intro_seconds']:.1f}s), Halo theme "
               f"({result['loop_seconds']:.1f}s), and three menu sounds")
 

@@ -25,6 +25,8 @@ Each failure names the map, the file, why, and the exact command that fixes it. 
      every bitmap it names).
   5. The disc root: difficulty.argb (the menu's difficulty icons), gallery.pak + gallery_shadow_proxy.pak = assets_build/gallery/disc1 and
      current (gallery_status), story_art.pak = assets_build/story_art.pak and newer than docs/images/outpost (absent folder: warning).
+  6a. Disc profile (tools/assets/disc_profile.py): the map audio (audio_manifest.json encoding.profile) and the songs (profile_record.json) were
+     baked with the cuts the build is made with (DISC_CUTS, PLAY_MODE); a switch needs the audio steps run again. Nothing recorded is "full".
   6. A release (numbered) image (--release, or --cdi named halo-dce-v<M.m.p>-b<N>...cdi, or DCE_RELEASE=1): the Halo 2 maps of her
      scene clips (H2_SCENE_MAPS, in DCE_H2_MAPS or export/h2/maps).  Any other build: a warning.
 """
@@ -41,6 +43,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import devmode  # noqa: E402  (the dev flag file: /devmode.bin)
+sys.path.append(str(Path(__file__).resolve().parent / "assets"))   # appended: tools/ never shadows a tools/assets module
+import disc_profile  # noqa: E402  (the disc-space cuts and what they were baked with; standard library only)
 
 ROOT = Path(__file__).resolve().parents[1]
 MAPS = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
@@ -555,6 +559,49 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
         elif not same_bytes(art, staged_art):
             bad.append(f"story art: staged story_art.pak differs from assets_build/story_art.pak (stale stage). Fix: {stage_cmd()}")
     return bad, warn
+
+AUDIO_REBAKE = "stitch-music,dialogue,aivox,footsteps,ambient,weapon-audio,vehicle-audio,outpost-voices,sfx"   # build_map.SFX_REENCODE_STEPS after "audio"
+
+
+def profile_problems(disc: Path, built: Path, root: Path) -> list:
+    """Failures of the disc profile: audio or songs baked with other cuts than this build uses (switching PLAY_MODE or DISC_CUTS rebakes them)."""
+    bad = []
+    try:
+        want = disc_profile.signature(root=root)
+        active = disc_profile.cuts(root)
+    except ValueError as error:
+        return [f"disc profile: {error}"]
+    for name in MAPS:
+        for manifest in (built / name / "audio" / "audio_manifest.json", built / "audio" / "audio_manifest.json" if name == "a10" else None):
+            if manifest is None or not manifest.is_file():
+                continue
+            try:
+                got = json.loads(manifest.read_text(encoding="utf-8")).get("encoding", {}).get("profile", "full")
+            except (OSError, ValueError):
+                continue
+            if got != want:
+                bad.append(f"{name}: audio was baked with the disc profile '{got}', this build uses '{want}'. Fix: python tools/assets/build_map.py --map {name} --only audio,{AUDIO_REBAKE} "
+                           f"(or set DISC_CUTS / PLAY_MODE back), then {stage_cmd()}")
+            break
+    folders = [built / "menu"] + [built / n / "audio" for n in MAPS] + [built / "audio"]
+    for folder in folders:
+        rec = disc_profile.read_record(folder)
+        for key, got in sorted(rec.items()):
+            if got != want:
+                bad.append(f"songs: {folder.name if folder.name != 'audio' else folder.parent.name}/{disc_profile.RECORD} says {key} was baked with the disc profile '{got}', this build uses "
+                           f"'{want}'. Fix: run the song tool again (tools/extract-menu-audio.py, import-discography.py, extract-gallery-music.py, extract-h2-music.py, "
+                           f"build_map.py --only credits-audio), then {stage_cmd()}")
+    if "music_rates" in active and disc.is_dir():
+        for f in sorted(list(disc.glob("*.dcm")) + [disc / "music.dat"]):
+            try:
+                with f.open("rb") as handle:
+                    head = handle.read(8)
+            except OSError:
+                continue
+            if head[:3] == b"DCM" and struct.unpack_from("<I", head, 4)[0] > disc_profile.SONG_RATE_MAX:
+                bad.append(f"songs: staged {f.name} is {struct.unpack_from('<I', head, 4)[0]} Hz, the disc profile '{want}' allows {disc_profile.SONG_RATE_MAX}. "
+                           f"Fix: bake the song again with this profile, then {stage_cmd()}")
+    return bad
 
 
 def parse(argv):

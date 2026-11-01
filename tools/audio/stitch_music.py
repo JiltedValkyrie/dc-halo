@@ -16,6 +16,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from convert_audio import LEGACY_ENCODING, config, convert_one, pak_channels, pak_rate
+import disc_profile  # convert_audio put tools/assets on sys.path
 from halomap import HaloMap
 from xiso import XIso
 
@@ -80,6 +81,7 @@ def stitch(audio=None):
     encoder = Path(cfg.get("KOS_BASE") or sys.exit("KOS_BASE not set")) / "utils/wav2adpcm/wav2adpcm.exe"
     if not encoder.exists():
         encoder = encoder.with_suffix("")
+    soxr = disc_profile.ffmpeg_has_soxr(ffmpeg)
     map_data = HaloMap(XIso(image).read_file(f"maps/{manifest['map']}.map"))
     sounds = {s["index"]: s for s in map_data.sounds() if s["index"] in pending}
     pak_data = {name: bytearray((audio / f"{name}.bin").read_bytes()) for name in ("music", "cutscene")}
@@ -102,7 +104,7 @@ def stitch(audio=None):
                 out_channels = pak_channels(pak_name, sound["channels"], encoding)
                 _, encoded, rate, samples, rms, peak = convert_one(
                     (f"music_{tag}_{number}", raw, chunks[0]["compression"], sound["rate"], sound["channels"], pak_rate(pak_name, encoding), out_channels),
-                    ffmpeg, str(encoder), Path(tmp))
+                    ffmpeg, str(encoder), Path(tmp), soxr)
                 pak = pak_data[pak_name]
                 pak.extend(b"\0" * (-len(pak) % 32))
                 made.append(dict(rows[0], perm=name, gain=round(gain, 4), skip=round(chunks[0]["skip_fraction"], 6),

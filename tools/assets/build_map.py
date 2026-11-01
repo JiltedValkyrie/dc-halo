@@ -42,6 +42,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import disc_profile    # the disc-space cuts (default none): the credits roll's song rate
 import player_body     # the Chief's third-person body: the player corpse (M4), counted in a10's campaign_dependencies
 import outpost_roster   # OUTPOST roster data (docs/plans/OUTPOST.md): its file is staged beside the FIREFIGHT hosts
 import outpost_lines    # OUTPOST's authored chat lines and story texts: repo data too, packed by their tools and staged beside the hosts
@@ -226,7 +227,7 @@ def steps(name):
     if name in FF_TERMINAL_MAPS:   # last: it appends to the tags, bitmaps and models steps' output (a later --only of one of them needs --only ff-terminal again)
         table["ff-terminal"] = [T + "ff_terminal_model.py", *m]
     if name == CREDITS_MAP:   # the credits roll's music (src/credits.h): the last campaign map ends on it
-        table["credits-audio"] = [T + "export_credits_audio.py", *m, "--rate", str(CREDITS_RATE)]
+        table["credits-audio"] = [T + "export_credits_audio.py", *m, "--rate", str(disc_profile.song_rate(CREDITS_RATE))]   # 44100; the gdrom profile's music_rates cut: 22050
         table["credits-art"] = [T + "build_credits_art.py", *m]   # the picture carousel behind the roll (src/credits_art.h): <map>/credits_art.pak, staged to the ROOT of every disc
     table["cutscene-cards"] = table.pop("cutscene-cards")   # last: it reads the placements' .pl rows and the campaign's cinematics.bin card rows
     return table
