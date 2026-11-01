@@ -23,7 +23,7 @@
  *     DYN_VEHICLE_FLOOR_PCT in any seat of a vehicle (a target under it walks up, no instant jump). Underground (level.c's per-map cave latch) the top is
  *     capped at DYN_PIN_PCT and S2 steps below it from the frame time as anywhere else (her release ask 2026-11-01; it was a fixed pin).
  *  S3 detail-map distance (rides on DRAW DISTANCE DYNAMIC, no menu value of its own): steps only when S2 is at its floor or pinned; walks down the DETAIL
- *     DISTANCE table from the chosen value to index DYN_DETAIL_MIN_IDX (3 wu), never to 0 (OFF: detail textures are uploaded at load only when the
+ *     DISTANCE table from the chosen value to index DYN_DETAIL_MIN_IDX (6 wu), never to 0 (OFF: detail textures are uploaded at load only when the
  *     distance is above 0, so 0 would leave nothing to bring back). Its live distance walks DYN_DETAIL_WU_S wu a second, so the fade edge slides.
  *     First-person hand detail (the armour second pass, level.c draw_hero_detail; her ruling 2026-10-29) is the first thing S1 sheds and the last it gives back:
  *     it is drawn only while !dyndist_s1_active(). level.c reports `shed` (S1 has taken a step down: hand detail, a character far, or the arms low) with
@@ -52,7 +52,7 @@
 #define DYN_MAX_DT 0.1f         /* a long frame (load, pause) counts as this much */
 #define DYN_VEHICLE_FLOOR_PCT 50.0f   /* in a vehicle the world comes at you fast: never under half (her request C) */
 #define DYN_PIN_PCT 90.0f       /* underground (her request D): the cap; since her release ask (2026-11-01) S2 steps below it from the frame time */
-#define DYN_DETAIL_MIN_IDX 1    /* S3's lowest DETAIL DISTANCE index: 3 wu, never 0 (OFF) */
+#define DYN_DETAIL_MIN_IDX 2    /* S3's lowest DETAIL DISTANCE index: 6 wu (18 m; her ask 2026-11-01, was 3 wu / 9 m at index 1), never 0 (OFF) */
 #define DYN_DETAIL_WU_S 4.0f    /* S3's live distance walks 1 wu per 0.25 s */
 
 typedef struct {

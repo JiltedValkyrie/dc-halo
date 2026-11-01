@@ -115,7 +115,7 @@ int main(void) {
     run(&d, 10.0f, 120.0f);
     CHECK(d.target == 90.0f && d.pct == 90.0f, "underground: back to the cap, never past it");
 
-    dyndist_reset(&d);   /* S3: after S2 is at its floor, down the table to 3 wu, never OFF; the live distance slides */
+    dyndist_reset(&d);   /* S3: after S2 is at its floor, down the table to 6 wu, never OFF; the live distance slides */
     dyndist_detail(&d, table, 5);
     CHECK(d.detail_on && d.detail == 16.0f, "S3 starts at the chosen distance");
     float last = d.detail;
@@ -127,7 +127,7 @@ int main(void) {
         last = d.detail;
     }
     CHECK(s2_floor_first, "S3 moves only with S2 at its floor");
-    CHECK(d.detail_idx == DYN_DETAIL_MIN_IDX && d.detail == 3.0f, "S3 floor 3 wu, never 0");
+    CHECK(d.detail_idx == DYN_DETAIL_MIN_IDX && d.detail == 6.0f, "S3 floor 6 wu, never 0");
     run(&d, 10.0f, 10.0f);   /* recovery: S3 back first, S2 still at the floor */
     CHECK(d.detail_idx > DYN_DETAIL_MIN_IDX && d.target == DYN_FLOOR_PCT, "S3 recovers before S2");
     run(&d, 10.0f, 200.0f);

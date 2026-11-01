@@ -47,7 +47,7 @@ class OneBudget(unittest.TestCase):
         self.assertEqual(num("DYN_FLOOR_PCT"), 30.0)
         self.assertEqual(num("DYN_VEHICLE_FLOOR_PCT"), 50.0)
         self.assertEqual(num("DYN_PIN_PCT"), 90.0)
-        self.assertEqual(num("DYN_DETAIL_MIN_IDX"), 1)   # 3 wu, never OFF
+        self.assertEqual(num("DYN_DETAIL_MIN_IDX"), 2)   # 6 wu (18 m), never OFF
         self.assertEqual(num("DYN_DETAIL_WU_S"), 4.0)    # 1 wu per 0.25 s
 
     def test_dd_frame_wiring(self):
