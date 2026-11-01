@@ -121,8 +121,10 @@ size_t asset_tag_names_drop(int (*keep)(const char *name)) {
         memcpy(tag_index + 8 + i * 12 + 4, &now, 4);
     }
     const size_t freed = tag_index_size - w;
-    uint8_t *shrunk = realloc(tag_index, w);
-    if (shrunk) tag_index = shrunk;
+    /* F128: not an in-place realloc shrink. The index was read at the load's start into the biggest free run (about 190 KB); a shrink leaves the kept rows (about 38 KB)
+     * standing in the middle of it for the whole map and splits the hole the next BSP needs. A fresh small block lands in a small hole; the big one goes back whole. */
+    uint8_t *shrunk = malloc(w ? w : 1);
+    if (shrunk) { memcpy(shrunk, tag_index, w); free(tag_index); tag_index = shrunk; }
     tag_index_size = w;
     names_dropped = 1;
     return freed;
