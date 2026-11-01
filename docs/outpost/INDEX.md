@@ -1,6 +1,6 @@
 # Outpost index
 
-OUTPOST design, as-built notes, songs, story. One row per item. Detail files are agent-only and live under docs/archive/outpost/ (linked in the last column).
+OUTPOST design, as-built notes, songs, story. One row per item. Detail files agent-only, in docs/archive/outpost/ (link in last column).
 
 | ID | Name | Short description | Status | Date | Detail |
 |---|---|---|---|---|---|

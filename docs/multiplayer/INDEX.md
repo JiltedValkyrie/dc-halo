@@ -1,6 +1,6 @@
 # Multiplayer index
 
-Halo 2 war games as arenas, modem netplay design. One row per item. Detail files are agent-only and live under docs/archive/multiplayer/ (linked in the last column).
+Halo 2 war games as arenas, modem netplay design. One row per item. Detail files agent-only, in docs/archive/multiplayer/ (link in last column).
 
 | ID | Name | Short description | Status | Date | Detail |
 |---|---|---|---|---|---|

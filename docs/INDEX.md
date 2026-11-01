@@ -1,6 +1,6 @@
 # Docs index
 
-Start with [ROADMAP.md](ROADMAP.md) (the live status tables). One INDEX per category; each row links to its agent-only detail.
+Start with [ROADMAP.md](ROADMAP.md) (live status tables). One INDEX per category. Each row link to agent-only detail.
 
 - [feature/INDEX.md](feature/INDEX.md): Built mechanics and their specs (17 rows)
 - [bug/INDEX.md](bug/INDEX.md): Tester reports and open bug analyses (7 rows)
@@ -14,4 +14,4 @@ Start with [ROADMAP.md](ROADMAP.md) (the live status tables). One INDEX per cate
 - [build/INDEX.md](build/INDEX.md): Build, versioning, profiling, map editor, probe images, perf notes (12 rows)
 - [reference/INDEX.md](reference/INDEX.md): Asset pipeline, design overview, OpenCE traces, halo-64 notes, surveys, handoffs (14 rows)
 
-Fixed-path files stay in place: GAME_GUIDE.md, CONTROLS.md, BUILD.md, BUILDS.md, VERSIONING.md, PERF_NOTES.md, b10block.md, plans/PERF_PLAN.md, plans/FEATURE_GAPS.md. Generated outputs stay: CUTSCENE_AUDIO.md, CUTSCENE_AUDIO_a30.md, DIALOGUE_CENSUS.md, AUDIO_PERM_CUTS.md.
+Fixed-path files stay: GAME_GUIDE.md, CONTROLS.md, BUILD.md, BUILDS.md, VERSIONING.md, PERF_NOTES.md, b10block.md, plans/PERF_PLAN.md, plans/FEATURE_GAPS.md. Generated outputs stay: CUTSCENE_AUDIO.md, CUTSCENE_AUDIO_a30.md, DIALOGUE_CENSUS.md, AUDIO_PERM_CUTS.md.

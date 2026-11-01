@@ -1,6 +1,6 @@
 # Reference index
 
-Asset pipeline, design overview, OpenCE traces, halo-64 notes, surveys, handoffs. One row per item. Detail files are agent-only and live under docs/archive/reference/ (linked in the last column).
+Asset pipeline, design overview, OpenCE traces, halo-64 notes, surveys, handoffs. One row per item. Detail files agent-only, in docs/archive/reference/ (link in last column).
 
 | ID | Name | Short description | Status | Date | Detail |
 |---|---|---|---|---|---|
