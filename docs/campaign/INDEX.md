@@ -29,4 +29,5 @@ Compiled campaign runtime, maps, cutscene census, gaps and plans. One row per it
 | CMP-23 | RAM degrade ladder: tight maps shed OUR additions, never gameplay | RAM degrade ladder; tight maps shed our additions (partly coded) | LIVING | 2026-10-27 | [RAM_DEGRADE_LADDER.md](../archive/campaign/RAM_DEGRADE_LADDER.md) |
 | CMP-24 | b10 / b11 status (brief for Codex) | b10/b11 per-piece history (AGENTS names it) | LIVING | 2026-10-30 | [b10block.md](../b10block.md) |
 | CMP-25 | Campaign feature gaps: census of 2026-10-29 (standing updated 2026-10-30) | Living gap tracker (HARD RULE, fixed path) | LIVING | 2026-10-31 | [FEATURE_GAPS.md](../plans/FEATURE_GAPS.md) |
+| CMP-27 | a50 cinematic + sequence audit | Lore vs OpenCE compile, a50; MISSING ranked | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_a50.md](../archive/campaign/CINEMATIC_AUDIT_a50.md) |
 | CMP-26 | docs/cutscenes/ | Generated scene tables per map, plus the credits roll text | GENERATED | 2026-10-30 | [cutscenes/](../cutscenes/) |
