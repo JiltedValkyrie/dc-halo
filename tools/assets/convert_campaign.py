@@ -42,7 +42,7 @@ WEAPON_KINDS = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifl
 EVENT = {n: i for i, n in enumerate(("movie", "spawn", "erase", "checkpoint", "objective", "equipment",
                                    "teleport", "door", "dialogue", "win", "bsp", "tutorial", "kill", "music",
                                    "rumble_set", "rumble_start", "rumble_stop", "nav_on", "nav_off", "effect", "actor", "help", "object", "ai", "conversation", "screen", "shake", "player", "camera", "wake", "choreo", "vehicle", "allegiance", "hud_timer", "lost", "target", "anim", "perm", "sound_class", "gc"))}   # allegiance: CAMP_ALLEGIANCE (lane B, wave 2); hud_timer: CAMP_HUD_TIMER (d40)
-PLAYER_AUX = {"grenades": 11, "input": 0, "hud_show": 1, "hud_blink": 2, "max": 3, "current": 4, "invert_pitch": 5, "rumble": 6, "damage": 7, "facing": 8, "suspended": 9, "ignored": 10, "preferred": 12, "no_damage": 13, "dialogue_triggers": 14}   # src/campaign.h CAMP_PLAYER_*
+PLAYER_AUX = {"damage_scale": 15, "grenades": 11, "input": 0, "hud_show": 1, "hud_blink": 2, "max": 3, "current": 4, "invert_pitch": 5, "rumble": 6, "damage": 7, "facing": 8, "suspended": 9, "ignored": 10, "preferred": 12, "no_damage": 13, "dialogue_triggers": 14}   # src/campaign.h CAMP_PLAYER_*
 HUD_PIECES = {"crosshair": 0, "health": 1, "shield": 2, "motion_sensor": 3}                                         # CAMP_HUD_*
 VEH_OPS = {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 10,                                 # src/campaign.h CAMP_VEH_* (P-B5)
            "load_magic": 7, "hover": 8, "recording": 9, "cargo": 11,                                                  # P-C2
@@ -389,7 +389,7 @@ def damage_info(pack, tag):
     # halotags' names are shifted against OpenCE's damage_definition: "damage lower bound" is damage_minimum and "damage upper bound" the pair (damage_lower_bound, damage_upper_bound)
     lowest = float(min(upper) if isinstance(upper, (tuple, list)) else upper)
     player_rows = [float(jpt[k]) for k in ("cyborg armor", "cyborg energy shield")]
-    return dict(sound=pack.dep(jpt, "sound"), damage=scalar(upper), lower=lowest, player_modifiers=player_rows, flash_type=jpt["type"], fade=jpt["fade function"],
+    return dict(sound=pack.dep(jpt, "sound"), damage=scalar(upper), lower=lowest, player_modifiers=player_rows, only_shields=bool(int(jpt["damage flags"]) & 64), flash_type=jpt["type"], fade=jpt["fade function"],
                 intensity=float(jpt["maximum intensity"]), color=[float(x) for x in jpt["color"]], duration=float(jpt["duration"]),
                 low=(float(jpt["low frequency vibrate frequency"]), float(jpt["low frequency vibrate duration"]), jpt["low frequency vibrate fade function"]),
                 high=(float(jpt["high frequency vibrate frequency"]), float(jpt["high frequency vibrate duration"]), jpt["high frequency vibrate fade function"]))
@@ -1673,11 +1673,14 @@ class Compiler:
             if info is None or not info.get("damage", 0) > 0 or info.get("lower") is None: raise ValueError(f"{self.owner}: damage_object of a tag without damage at {datum}")
             # a blow that kills whatever the shield and body rows do to it (the kill boxes, c40's 500 / 1000 damage): the cyborg's pools are 75 / 75 at most 150 on any difficulty, so the
             # material rows (shield x0.5) and the screen effect do not change the outcome, and the dead player's screen is the death view
-            lethal = info["lower"] * min(info["player_modifiers"]) >= 300.0
-            if not lethal and any(abs(m - 1.0) > 1e-6 for m in info["player_modifiers"]): raise ValueError(f"{self.owner}: damage effect with a player material modifier other than 1 at {datum}")
-            standard = info["flash_type"] == "lighten" and info["fade"] == "linear" and all(m[2] == "linear" for m in (info["low"], info["high"]))
+            lethal = not info["only_shields"] and info["lower"] * min(info["player_modifiers"]) >= 300.0
+            scaled = not lethal and (info["only_shields"] or any(abs(m - 1.0) > 1e-6 for m in info["player_modifiers"]))   # c40's generator pulse (only_hurts_shields, damage flag bit 6), d40's oven
+            standard = info["flash_type"] == "lighten" and (scaled or (info["fade"] == "linear" and all(m[2] == "linear" for m in (info["low"], info["high"]))))   # scaled: the screen fade and motor fades run linear (the oven's `late`, DEPARTURE)
             if not lethal and not standard:
                 raise ValueError(f"{self.owner}: damage effect with another flash or fade at {datum}")
+            if scaled:
+                armor, shield = info["player_modifiers"]
+                self.event("player", struct.unpack("<I", struct.pack("<f", shield))[0], PLAYER_AUX["damage_scale"], 0.0 if info["only_shields"] else armor)
             self.event("player", struct.unpack("<I", struct.pack("<f", float(info["lower"])))[0], PLAYER_AUX["damage"], float(info["damage"]))
             if standard: self.player_effect_events(info)
             self.note(datum, "damage.c object_cause_damage on the player: random_range(lower bound, upper bound) of the tag through the shield and body pools (gameplay raw damage), plus the effect's flash, vibration and sound")
