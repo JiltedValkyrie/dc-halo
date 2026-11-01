@@ -36,3 +36,4 @@ One row per image made (the build number is images made for that version, not co
 | 0.5.0 | 15 | 0cdc4e5 | halo-dce-v0.5.0-b15.cdi | 6e8fdbeccd5fa6ea4c37ab2db1fb5f08d79bc3b3c2f41a046b01696ab5445ae1 | 2026-10-31 |
 | 0.5.0 | 16 | efa8ed8 | halo-dce-v0.5.0-b16.cdi | 0f6ea976d536f3e72a4bcaaeb385ce50c1704bf2420176d9c1263eb4f803c8e0 | 2026-10-31 |
 | 0.5.0 | 17 | c5410be | halo-dce-v0.5.0-b17.cdi | 75e543c713cb73b3475605aeeb3ca03ff14b78008e13861a44b93aea8604894c | 2026-10-31 |
+| 0.5.0 | 18 | 2c4e41a | halo-dce-v0.5.0-b18.cdi | afba46d6c5d1fe4a372beccaa47f553db56105873ac3b68adbb530ac2e0b9aca | 2026-11-01 |
