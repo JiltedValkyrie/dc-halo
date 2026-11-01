@@ -46,6 +46,8 @@ RESPONSES = 33
 PROJECTILE = "<2I8f2f3f2f3fI3f6fI5f4I" + "HBB" + "33B3x"
 RESPONSE = "<5B3x10f3I"
 MELEE_SIZE = 40
+GRENADE = "<2I2BH4f3I5fI2H2I"   # export_weapons.py GRENADE
+GRENADE_SIZE = 76
 MELEE_KINDS = 8          # WPN_TYPES: the melee block holds one record per player weapon kind, then the 33-material hit sound table
 STONE, WATER = 2, 28
 # src/gameplay.c actor_material() + the cyborg (find_hit): grunt 11, hunter armor 12, elite 14, jackal 15, jackal shield 16, flood 19,
@@ -77,6 +79,32 @@ def read_weapons(path):
     responses = [struct.unpack_from(RESPONSE, data, r_off + i * rsize)[-3:] for i in range(rc)]
     melee = list(struct.unpack_from("<33I", data, melee_off + MELEE_KINDS * MELEE_SIZE)) if melee_off else [NONE] * RESPONSES
     return projectiles, responses, melee
+
+
+def pinned_sounds(path, skip_kinds=0):
+    """(projectile detonation / started + melee swing / damage sounds, grenade explosion / throw / pickup sounds) of a weapons.bin: src/level.c pins them at a level load
+    (PRELOAD_ONCE, weapon_melee; a kind of skip_kinds not), weapons.json does not carry them. A kind with fp_ticks 0 counts too: at most a few KB over."""
+    data = Path(path).read_bytes()
+    if data[:4] != b"DCWP":
+        raise ValueError(f"{path}: not a weapons.bin")
+    grenades = struct.unpack_from("<6H", data, 4)[3]
+    grenade_off = struct.unpack_from("<5I", data, 16)[2]
+    pc = struct.unpack_from("<H", data, 36)[0]
+    p_off = struct.unpack_from("<I", data, 40)[0]
+    melee_off = struct.unpack_from("<I", data, 76)[0]
+    psize = struct.calcsize(PROJECTILE)
+    full = set()
+    for i in range(pc):
+        full.update(struct.unpack_from(PROJECTILE, data, p_off + i * psize)[38:40])   # detonation_sound, started_sound
+    if melee_off:
+        for k in range(MELEE_KINDS):
+            if not skip_kinds >> k & 1:
+                full.update(struct.unpack_from("<2I", data, melee_off + k * MELEE_SIZE))   # damage_sound, anim_sound
+    once = set()
+    for i in range(grenades):
+        row = struct.unpack_from(GRENADE, data, grenade_off + i * GRENADE_SIZE)
+        once.update((row[17], row[20], row[21]))   # explosion_sound, throw_sound, pickup_sound
+    return full - {NONE}, once - {NONE}
 
 
 def collision_materials(dcc):

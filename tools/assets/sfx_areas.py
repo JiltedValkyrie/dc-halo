@@ -77,6 +77,8 @@ CHATTER_SUFFIX = "_c"            # tools/assets/aivox.py CHATTER_SUFFIX
 FOOTSTEP_BLOCK = "footsteps"     # tools/assets/footsteps.py: the one footstep play block
 GAMEPLAY_FOOT_PERMS = 1          # src/level.c GAMEPLAY_FOOT_PERMS: a campaign gameplay load pins one permutation of every footstep sound
 # src/level.c pickup_sounds_find: the three powerup pickups and the matg water plunge / surface one-shots, pinned by name at every campaign load
+# F142 (b25 boots: the load pinned 288-322 KB this model did not see, so the plan spent the beds' room on A steps): the maps that keep the plan without those tags. a10 is booted and approved.
+UNSEEN_PINS_OLD_PLAN = {"a10"}
 PICKUP_SOUNDS = ("sound\\sfx\\ui\\pickup_health", "sound\\sfx\\ui\\pickup_dbl_shield", "sound\\sfx\\ui\\pickup_invis",
                  "sound\\sfx\\impulse\\coolant\\enter_water", "sound\\sfx\\impulse\\coolant\\exit_water")
 
@@ -598,6 +600,16 @@ def resident_sound_tags(base, manifest):
     return weapon_sound_tags(base / "weapons.json") | hud
 
 
+def vehicle_shot_tags(path):
+    """The suspension and crash one-shots of sfx/vehsfx.bin: src/vehsound.c vs_preload_shots pins them at a level load, every vehicle type of the file. Empty without a file."""
+    import vehicle_audio
+    try:
+        shots = vehicle_audio.unpack(Path(path).read_bytes()).get("shots") or []
+    except OSError:
+        return set()
+    return {s["tag"] for s in shots} - {NONE_TAG}
+
+
 def scenario_bsp_names(name):
     """The scenario's structure BSP names in index order (the bit of a devfx.bin 'DBSP' mask); [] when the map cannot be read here."""
     try:
@@ -867,8 +879,14 @@ def main(argv):
     response_tags, melee_tags = response_melee_tags(name, root) if name in CAMPAIGN_MAPS else (set(), set())
     script_sfx = script_sound_tags(root / name / "campaign" / "events.json") & set(by_tag) if name in CAMPAIGN_MAPS else set()
     pickups = {e["tag"] for e in manifest["entries"] if e["pak"] == "sfx" and e["sound"] in PICKUP_SOUNDS} if name in CAMPAIGN_MAPS else set()
+    full_perms = set()
+    if name in CAMPAIGN_MAPS and name not in UNSEEN_PINS_OLD_PLAN and (root / name / "weapons.bin").exists():   # F142: what src/level.c and src/vehsound.c pin that weapons.json does not name
+        import sfx_use
+        full_perms, grenade_tags = sfx_use.pinned_sounds(root / name / "weapons.bin", sfx_use.kind_skip_mask(name, root.parent)[0])
+        resident_tags |= full_perms | grenade_tags | vehicle_shot_tags(sfx_dir / "vehsfx.bin")
+        full_perms |= weapon_sound_tags(root / name / "weapons.json") | melee_tags | script_sfx | pickups   # src/level.c preloads these whole; a response tag among them has no variety to yield
     resident_tags |= response_tags | melee_tags | script_sfx | pickups
-    floor_perms = {t: 1 for t in response_tags}
+    floor_perms = {t: 1 for t in response_tags - full_perms}
     play_caps = {e["tag"]: GAMEPLAY_FOOT_PERMS for b in play.blocks if b["name"] == FOOTSTEP_BLOCK for e, _ in play.block_entries(b)} if name in CAMPAIGN_MAPS else {}
     report["tier_inputs"] = dict(responses=len(response_tags), melee=len(melee_tags), script_sfx=len(script_sfx), pickups=len(pickups))
     report["runtime_budget_bytes"] = budget
