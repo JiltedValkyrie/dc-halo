@@ -79,7 +79,7 @@ GDemu and emulator = full quality. Cut made only to fit CD-R (cutscene voice 33 
 ## Version and image
 
 - docs/VERSIONING.md. MAJOR.MINOR.PATCH in `src/version.h` = campaign percent (v0.3.8 = 38 %). Only Lead change it, from OpenCE Campaign progress (departure, FIREFIGHT, OUTPOST, menu, tool no count). Build number = images at that version (`docs/BUILDS.md`, `tools/build_number.py`).
-- No dev build. Every image `halo-dce-v<M.m.p>-b<N>.cdi` from clean committed tree (no `-dirty`), with BUILDS row naming branch. Never overwrite old image. Never boot emulator (user do).
+- No dev build. Every image `halo-dce-v<M.m.p>-b<N>.cdi` from clean committed tree (no `-dirty`), with BUILDS row naming branch. Never overwrite old image. Never boot emulator (user do). Exception (user, 2026-11-01, while she away): dc-halo-parity may boot Flycast sparingly for one specific check, existing image only, no build, no config left behind; report to Lead. Expires when she is back.
 
 ## Never delete, never overwrite without ask (HARD)
 
