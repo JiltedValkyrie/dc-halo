@@ -603,7 +603,7 @@ static int validate(campaign_t *c) {
                 if (in->a==CAMP_HELP && (in->c>CAMP_ACTION_RESET || (in->c==CAMP_HELP_TEXT && in->b>255))) return 0;
                 if (in->a==CAMP_ACTOR && (in->c>CAMP_ACTOR_FLASHLIGHT || !(in->value>=0.0f) || in->value>1000.0f)) return 0;
                 if ((in->a==CAMP_NAV_ON || in->a==CAMP_NAV_OFF) && (in->b&CAMP_NAV_OBJECT) && (in->b&~CAMP_NAV_OBJECT)>=CAMPAIGN_MAX_OBJECTS) return 0;   /* an object nav point: a scenario object name */
-                if ((((in->a==CAMP_NAV_ON || in->a==CAMP_NAV_OFF) && !(in->b&CAMP_NAV_OBJECT)) || in->a==CAMP_EFFECT) && in->b>=c->point_count) return 0;
+                if (((in->a==CAMP_NAV_ON || in->a==CAMP_NAV_OFF) && !(in->b&(CAMP_NAV_OBJECT|CAMP_NAV_ACTOR)) && in->b>=c->point_count) || (in->a==CAMP_EFFECT && in->b>=c->point_count)) return 0;
                 if (in->a==CAMP_TELEPORT && in->b>=c->point_count) return 0;
                 if (in->a==CAMP_MOVIE && in->b>=8) return 0;   /* the scene index of the map's cinematics.bin: below cinematic.h CINEMATIC_MAX_SCENES */
                 if (in->a==CAMP_DOOR && (in->b>=CAMPAIGN_MAX_OBJECTS || in->c>CAMP_DOOR_ONCE_MORE || in->value<0 || in->value>1)) return 0;
