@@ -125,7 +125,7 @@ THREADS = A10.THREADS   # the a10 tracks (campaign_maps/a10.py); every map modul
 
 
 ACTOR_DESTROY = 4   # src/campaign.h CAMP_ACTOR_DESTROY (object_destroy of a list_get of ai_actors; value = the list element)
-ACTOR_AUX = {"object_cannot_take_damage": 0, "object_can_take_damage": 1, "unit_doesnt_drop_items": 2, "units_set_current_vitality": 3}
+ACTOR_AUX = {"object_cannot_take_damage": 0, "object_can_take_damage": 1, "unit_doesnt_drop_items": 2, "units_set_current_vitality": 3, "units_set_desired_flashlight_state": 5}   # 4 ACTOR_DESTROY
 MAX_TRACKS = 192   # src/campaign.h CAMPAIGN_MAX_TRACKS (96 until CAMPAIGN_VERSION 5, 160 until 6)
 MAX_CONVERSATIONS = 64   # src/campaign.h CAMPAIGN_MAX_CONVERSATIONS (32 until CAMPAIGN_VERSION 5): the status table ai_conversation_status reads
 TRACK_DORMANT = 0x100    # src/campaign.h CAMPAIGN_TRACK_DORMANT: bit 8 of a track's gate, a dormant script that runs only after a CAMP_WAKE of it
@@ -2266,6 +2266,7 @@ class Compiler:
             if name=="units_set_current_vitality":
                 if self.constant(args[2])!=0.0: raise ValueError(f"{self.owner}: nonzero shield vitality at {datum}")
                 value=self.constant(args[1])
+            if name=="units_set_desired_flashlight_state": value=float(self.constant(args[1])!=0)   # units.c:1562
             self.event("actor",self.nodes[target_args[0]]["data"],ACTOR_AUX[name],value)
         elif name == "wake":
             # A script already running as a track (a THREADS entry waits on its own conditions) needs nothing; any other becomes a dormant
