@@ -30,6 +30,16 @@ class BridgeAlwaysTests(unittest.TestCase):
         self.assertIn("far_gameplay > 50.0f ? far_gameplay : 50.0f", body)
         self.assertLess(body.index("*fades = 0;"), bridge)   # no fade: it never ramps out
 
+    def test_a_baked_scene_binds_the_bridge_to_its_device(self):
+        """F122: the scene's load binds no device; the bridge row takes its named device (bound by the gameplay load), so cinema_devices poses it; a10 and every other row untouched."""
+        at = LEVEL.index("if(campaign_mode && cinema_mode && map_current()!=MAP_A10)")
+        block = LEVEL[at:LEVEL.index("if(campaign_mode && !cinema_mode) {", at)]
+        self.assertIn("models[p->model].bridge_always", block)
+        self.assertIn("devices.dev[p->script_name].valid && devices.dev[p->script_name].bound", block)
+        self.assertIn("p->device=p->script_name;", block)
+        self.assertNotIn("devices_bind", block)   # the gameplay frame and state are kept
+        self.assertIn("int posed_device = (!cinema_mode || cinema_devices) && device_posed(m, pl);", LEVEL)
+
     def test_cinema_mode_never_distance_culls(self):
         self.assertIn("if (!cinema_mode && !m->distant && !shooter && dist2 > reach * reach) {", LEVEL)
         self.assertIn("float reach = placement_reach(m, pl, translucent);", LEVEL)
