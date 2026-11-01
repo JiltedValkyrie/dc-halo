@@ -99,8 +99,8 @@ class Wiring(unittest.TestCase):
         self.assertNotIn("snprintf", draw)
         rows = re.search(r"static const struct \{ const char \*name; unsigned field; int ms; \} rows\[MV_ROWS\] = \{(.*?)\n    \};", self.level, re.S)
         self.assertIsNotNone(rows)
-        self.assertEqual(len(re.findall(r"\{ \"", rows.group(1))), 24)
-        self.assertIn("#define MV_ROWS 24", self.level)
+        self.assertEqual(len(re.findall(r"\{ \"", rows.group(1))), 22)
+        self.assertIn("#define MV_ROWS 22", self.level)
 
 
 if __name__ == "__main__":

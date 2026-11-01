@@ -88,6 +88,7 @@ int aivox_parse(aivox_t *a, const uint8_t *data, size_t size) {
         v->block[16] = 0;
         memcpy(&v->first, p + 16, 2); memcpy(&v->count, p + 18, 2);
         v->pool = p[20];
+        v->ally = (uint8_t)(p[21] & AIVOX_VOICE_ALLY);
         if ((uint32_t)v->first + v->count > ns) { aivox_reset(a); return -1; }
     }
     for (uint32_t i = 0; i < ns; i++, p += 8) {
@@ -118,11 +119,12 @@ int aivox_load(aivox_t *a, const char *path) {
     return aivox_parse(a, buf, n);
 }
 
-int aivox_prepare(aivox_t *a) {
+static int prepare_voices(aivox_t *a, int allies) {
     int ready = 0;
     for (uint32_t i = 0; i < a->voice_count; i++) {
         aivox_voice_t *v = &a->voices[i];
         sfx_block_t b;
+        if (v->ally != (allies != 0)) continue;
         v->ready = 0;
         int index = sfx_block_find(v->block, &b);
         if (index >= 0 && sfx_block_in_area((uint32_t)index) && sfx_preload_block(b.first, b.count) > 0) {
@@ -132,6 +134,12 @@ int aivox_prepare(aivox_t *a) {
     }
     return ready;
 }
+
+int aivox_prepare(aivox_t *a) {
+    for (uint32_t i = 0; i < a->voice_count; i++) a->voices[i].ready = 0;   /* the allies too, until aivox_prepare_allies */
+    return prepare_voices(a, 0);
+}
+int aivox_prepare_allies(aivox_t *a) { return prepare_voices(a, 1); }
 
 int aivox_prepare_chatter(aivox_t *a) {
     int loaded = 0;

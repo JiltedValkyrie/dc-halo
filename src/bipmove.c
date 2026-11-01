@@ -45,6 +45,8 @@ float bipmove_gravity_scale(void) { return gravity_scale; }
 
 bipmove_stats_t bipmove_stats;
 uint64_t (*bipmove_clock)(void);
+bipmove_type_stat_t bipmove_type_stats[BIPMOVE_TYPE_ROWS];
+unsigned bipmove_type_stats_n;
 #ifndef BIPMOVE_NO_STATS
 #define BM_STAT(x) (bipmove_stats.x++)
 #else
@@ -299,6 +301,34 @@ void bipmove_vertex(const bipmove_bsp_t *b, uint32_t v, float out[3]) {
     br_t r = { b->vert_bits, v * (b->bx + b->by + b->bz) };
     uint32_t x = br_get(&r, b->bx), y = br_get(&r, b->by), z = br_get(&r, b->bz);
     out[0] = b->axis_x[x]; out[1] = b->axis_y[y]; out[2] = b->axis_z[z];
+}
+
+/* What one bipmove_vertex costs on this machine, in ns: n decodes in a row (seq: neighbouring vertices, the table stays in cache) and n spread over the whole table (scat: the table's
+ * lines come in cold, as a query's do), each less an empty loop of the same index arithmetic. One clock read at each end, so a 1 us clock gives n/1000 ns of resolution. The vertex_decodes
+ * counter is put back. The Mover page runs it once when the tab opens (Mover page vertex decode row). */
+void bipmove_decode_bench(const bipmove_bsp_t *b, unsigned n, uint64_t (*clock)(void), float *seq_ns, float *scat_ns) {
+    *seq_ns = *scat_ns = 0.0f;
+    if (!b || !clock || !b->vertices || !n) return;
+    const unsigned long saved = bipmove_stats.vertex_decodes;
+    volatile float sink = 0.0f;
+    float v[3], acc = 0.0f;
+    uint64_t t[5];
+    t[0] = clock();
+    for (unsigned i = 0; i < n; i++) { const uint32_t k = i % b->vertices; acc += (float)k; }
+    t[1] = clock();
+    for (unsigned i = 0; i < n; i++) { bipmove_vertex(b, i % b->vertices, v); acc += v[0] + v[1] + v[2]; }
+    t[2] = clock();
+    for (unsigned i = 0; i < n; i++) { const uint32_t k = (uint32_t)(i * 2654435761u) % b->vertices; acc += (float)k; }
+    t[3] = clock();
+    for (unsigned i = 0; i < n; i++) { bipmove_vertex(b, (uint32_t)(i * 2654435761u) % b->vertices, v); acc += v[0] + v[1] + v[2]; }
+    t[4] = clock();
+    sink = acc; (void)sink;
+    const float base_seq = (float)(t[1] - t[0]), base_scat = (float)(t[3] - t[2]);
+    *seq_ns = ((float)(t[2] - t[1]) - base_seq) * 1000.0f / (float)n;
+    *scat_ns = ((float)(t[4] - t[3]) - base_scat) * 1000.0f / (float)n;
+    if (*seq_ns < 0.0f) *seq_ns = 0.0f;
+    if (*scat_ns < 0.0f) *scat_ns = 0.0f;
+    bipmove_stats.vertex_decodes = saved;
 }
 
 /* ---- surface blocks (collision_features.py Dcm._surface_block) ---- */
@@ -882,8 +912,25 @@ static void add_objects(const float *center, float radius, float height, float w
     bipmove_stats.obj_gathers++; bipmove_stats.obj_parts += (unsigned long)n;
 #endif
     t0 = BM_T0();
-    for (int i = 0; i < n; i++)
+    for (int i = 0; i < n; i++) {
+#ifndef BIPMOVE_NO_STATS
+        const unsigned long p_tests = bipmove_stats.surface_tests, p_vdec = bipmove_stats.vertex_decodes;
+#endif
         append_part(&objs[i], center, radius, height, width, f);
+#ifndef BIPMOVE_NO_STATS
+        if (bipmove_clock) {   /* the Mover page is counting: this part's type pays the tests and decodes it just cost */
+            const uint32_t tag = objs[i].part->tag;
+            unsigned k = 0;
+            while (k < bipmove_type_stats_n && bipmove_type_stats[k].tag != tag) k++;
+            if (k == bipmove_type_stats_n && k < BIPMOVE_TYPE_ROWS) { bipmove_type_stats[k] = (bipmove_type_stat_t){ tag, 0, 0, 0 }; bipmove_type_stats_n++; }
+            if (k < bipmove_type_stats_n) {
+                bipmove_type_stats[k].parts++;
+                bipmove_type_stats[k].tests += bipmove_stats.surface_tests - p_tests;
+                bipmove_type_stats[k].vdec += bipmove_stats.vertex_decodes - p_vdec;
+            }
+        }
+#endif
+    }
     BM_TADD(us_parts, t0);
 #ifndef BIPMOVE_NO_STATS
     bipmove_stats.obj_nodes += bipmove_stats.node_visits - b_nodes;

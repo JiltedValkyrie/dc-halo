@@ -53,10 +53,18 @@ import halotags as ht  # noqa: E402
 import sfx_quality as sfxq  # noqa: E402  (the per-class rates and the step plan, docs/AUDIO.md "Sound effect quality")
 
 PRELOAD_SHARE = 0.6   # of the AICA budget kept resident per area; the rest is the on-demand cache
-INDEX_VERSION = 3   # 3: + u32 gain_count, then gain_count x {entry u32, gain x1000 u16, pad u16} ascending by entry (an entry not listed plays at 1.0)
+INDEX_VERSION = 4   # 3: + u32 gain_count, then gain_count x {entry u32, gain x1000 u16, pad u16} ascending by entry (an entry not listed plays at 1.0)
+                    # 4: + u32 pitch_count, then pitch_count x {tag u32, lo x1000 u16, hi x1000 u16, flags u16, pad u16} ascending by tag (a tag not listed plays as baked)
+PITCH_ONE_PERM = 1   # src/sfx.h SFX_PITCH_ONE_PERM: the row applies only while one permutation of the sound is resident
+# DEPARTURE (her ruling 2026-10-31, docs/archive/audio/AUDIO_TIERS.md): OpenCE varies an impact by its permutations (sound_definition_next_permutation);
+# AICA RAM keeps 1 permutation of most of them resident, so an impact sound of more than one permutation and no pitch range of its own varies its
+# pitch by +-4 % while a single permutation is resident (OpenCE plays these at the baked pitch; only 4 of a30's 1465 snd! tags have a range).
+PITCH_DEPARTURE = (960, 1040)
+PITCH_DEPARTURE_CLASSES = frozenset((0, 1, 13, 14, 15))   # projectile impact / detonation, object / particle / slow particle impacts (sound_classes.c)
 GROUP_CAP = 24                  # src/sfx.h SFX_MAX_GROUPS
 FLAG_UNPLAYABLE, FLAG_LOOP = 1, 2   # src/sfx.h SFX_ENTRY_UNPLAYABLE / SFX_ENTRY_LOOP
-AICA_POOL = 1856 * 1024         # 2048 KB sound RAM - 192 KB KOS driver image (AICA_RAM_START 0x30000)
+AICA_RECLAIM_BASE = 0x21100     # src/sfx.h SFX_AICA_RECLAIM_BASE (R2): the KOS driver uses 0x0-0x21003; its reserve up to 0x30000 is reclaimed at boot
+AICA_POOL = 2048 * 1024 - AICA_RECLAIM_BASE   # src/sfx.h SFX_AICA_POOL_RECLAIMED_BYTES: 1915.75 KB (b17 boot: 'AICA pool 1915 KB ... reserve reclaimed')
 MARGIN = 64 * 1024              # allocator safety margin
 DEVICE_SOUND_PERMS = 2            # permutations of a machine's effect sound kept resident (src/level.c DEVICE_SOUND_PERMS); c10 / c40 lifts have 8 or 9 of 21-31 KB
 ESTIMATE_SLACK = 4 * 1024         # sfx quality plan: bytes kept clear of the line for the rounding of the rate-scaled size estimates
@@ -64,6 +72,13 @@ DIALOGUE_STREAMS = 64 * 1024    # dialogue_aica_reserved_bytes(): two KOS stream
 CAMPAIGN_MAPS = {"a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"}  # the maps with dialogue (docs/MAPS.md, src/map.c map_has_dialogue): they reserve the two KOS streams; every Alpha map reserves nothing
 ALL_AREAS = 0xFFFFFFFF
 BLOCK_NAME = re.compile(r"^[a-z0-9_]{1,15}$")
+BLOCK_DETAIL_PREFIX = "ambd"     # tools/assets/ambient_bank.py BLOCK_DETAIL
+CHATTER_SUFFIX = "_c"            # tools/assets/aivox.py CHATTER_SUFFIX
+FOOTSTEP_BLOCK = "footsteps"     # tools/assets/footsteps.py: the one footstep play block
+GAMEPLAY_FOOT_PERMS = 1          # src/level.c GAMEPLAY_FOOT_PERMS: a campaign gameplay load pins one permutation of every footstep sound
+# src/level.c pickup_sounds_find: the three powerup pickups and the matg water plunge / surface one-shots, pinned by name at every campaign load
+PICKUP_SOUNDS = ("sound\\sfx\\ui\\pickup_health", "sound\\sfx\\ui\\pickup_dbl_shield", "sound\\sfx\\ui\\pickup_invis",
+                 "sound\\sfx\\impulse\\coolant\\enter_water", "sound\\sfx\\impulse\\coolant\\exit_water")
 
 
 def runtime_budget_bytes(campaign):
@@ -190,7 +205,30 @@ def area_mask(bsps, areas):
     return mask
 
 
-def write_index(path, groups, preload, areas, blocks=()):
+def pitch_rows(by_tag, bounds_of):
+    """{tag: (lo x1000, hi x1000, flags)} for the version 4 pitch table. bounds_of(tag) -> (lower, upper, zero_modifier) of the snd! or None.
+    OpenCE sound_manager.c :2512-2517 sound_scale_random_value: an impulse plays at random(random_pitch_bounds) x the zero pitch modifier
+    (impulse scale 0; a modifier of 0 reads as 1, as a 0..0 range does). by_tag: the manifest rows per tag BEFORE the permutation cuts."""
+    out = {}
+    for tag, rows in by_tag.items():
+        if not rows or any(r.get("loop") for r in rows):
+            continue
+        b = bounds_of(tag)
+        if b:
+            lo, hi, zero = b
+            if (lo, hi) == (0.0, 0.0):
+                lo = hi = 1.0
+            zero = zero or 1.0
+            q = (int(round(lo * zero * 1000)), int(round(hi * zero * 1000)))
+            if q != (1000, 1000) and 0 < q[0] <= q[1] <= 65535:
+                out[tag] = (q[0], q[1], 0)
+                continue
+        if rows[0].get("cls") in PITCH_DEPARTURE_CLASSES and len(rows) > 1:
+            out[tag] = (PITCH_DEPARTURE[0], PITCH_DEPARTURE[1], PITCH_ONE_PERM)
+    return out
+
+
+def write_index(path, groups, preload, areas, blocks=(), pitches=None):
     """Binary index the engine reads (src/sfx.c); little endian.
       'DCSX' | version=2 | groups | entries | areas | tags | preload_total            (7 x u32)
       groups  : groups x char[24]   name -> file sfx_<name>.bin; common, script, one per area, then "play" if present (max 24)
@@ -259,6 +297,11 @@ def write_index(path, groups, preload, areas, blocks=()):
     out += struct.pack("<I", len(gains))
     for entry, q in gains:
         out += struct.pack("<IHH", entry, q, 0)
+    packed = {r[0] for r in rows}
+    prow = sorted((t, p) for t, p in (pitches or {}).items() if t in packed)
+    out += struct.pack("<I", len(prow))
+    for t, (lo, hi, flags) in prow:
+        out += struct.pack("<IHHHH", t, lo, hi, flags, 0)
     path.write_bytes(bytes(out))
 
 
@@ -279,10 +322,10 @@ class PlayGroup:
     def tags(self):
         return {e["tag"] for e in self.entries}
 
-    def add_block(self, name, entries, bsps=None):
+    def add_block(self, name, entries, bsps=None, ally=False):
         """entries: dicts with tag, data (AICA ADPCM bytes), rate, channels, samples, optional loop/sound/perm/gain, optional meta (the manifest row
         of a clip taken from the sfx pak: sizes at other quality rungs are estimated from it, block_entries).
-        bsps: area (BSP) names the block loads for, None = every area. Returns the block dict."""
+        bsps: area (BSP) names the block loads for, None = every area. ally: a human ally's voice block (aivox.py ALLY_DIALOG, tier T4a: yields). Returns the block dict."""
         if not BLOCK_NAME.match(name) or any(b["name"] == name for b in self.blocks):
             raise ValueError(f"block name {name!r} is invalid or already used")
         if not entries:
@@ -312,6 +355,8 @@ class PlayGroup:
             self.metas.append(e.get("meta"))
             self.pak += e["data"]
         block = dict(name=name, first=first, count=len(entries), bsps=None if bsps is None else sorted(set(bsps)), loop=all(loop))
+        if ally:
+            block["ally"] = True
         self.blocks.append(block)
         return block
 
@@ -384,7 +429,7 @@ def load_play_blocks(path, base, by_tag, sfx_bin, play):
                                     gain=r.get("gain", 1.0), cls=r.get("cls", 0), loop=e.get("loop", False), meta=r))
         out = share_tags(play, b["name"], out, b.get("bsps"))
         if out:
-            play.add_block(b["name"], out, b.get("bsps"))
+            play.add_block(b["name"], out, b.get("bsps"), bool(b.get("ally")))
 
 
 def split_tags(glob, script, per_bsp, exclude=frozenset()):
@@ -408,32 +453,75 @@ PERM_CUT_MAPS = {"a30": 3, "b40": 3, "c40": 3}     # map -> permutations kept (c
 PERM_CUT_CLASSES = {0: "projectile impact", 1: "projectile detonation", 4: "weapon fire", 13: "object impacts", 14: "particle impacts", 15: "slow particle impacts"}
 
 
+# R4 (scholar's AICA plan, lead's go 2026-10-31, docs/archive/audio/AUDIO_TIERS.md): on every campaign map a weapon fire or projectile detonation sound (the
+# grenade and rocket explosions) of at least HEAVY_CUT_BYTES keeps its HEAVY_CUT_KEEP SMALLEST permutations (the others are variants of the same shot; the
+# ruling's heavy tags at 2 permutations). Hardware limit (AICA RAM), every PLAY_MODE; listed in perm_cuts.json with the map cut.
+HEAVY_CUT_CLASSES = {1: "projectile detonation", 4: "weapon fire"}
+HEAVY_CUT_BYTES = 20 * 1024
+HEAVY_CUT_KEEP = 2
+
+
 def cut_permutations(name, by_tag):
-    """Drop the permutations past PERM_CUT_MAPS[name] of the PERM_CUT_CLASSES sounds from by_tag (in place). -> [{tag, sound, class, kept, dropped, bytes}]."""
+    """Drop the permutations past PERM_CUT_MAPS[name] of the PERM_CUT_CLASSES sounds from by_tag (in place), then (R4, campaign maps) all but the
+    HEAVY_CUT_KEEP smallest of a HEAVY_CUT_CLASSES sound of HEAVY_CUT_BYTES or more. -> [{tag, sound, class, kept, dropped, bytes}]."""
     keep = PERM_CUT_MAPS.get(name)
-    cuts = []
-    if not keep:
-        return cuts
+    cuts = {}
     for tag, rows in by_tag.items():
         cls = rows[0].get("cls") if rows else None
-        if cls not in PERM_CUT_CLASSES or len(rows) <= keep:
+        if not keep or cls not in PERM_CUT_CLASSES or len(rows) <= keep:
             continue
         rows.sort(key=lambda r: r["perm"])
         dropped = rows[keep:]
         del rows[keep:]
-        cuts.append(dict(tag=tag, sound=rows[0].get("sound", ""), cls=PERM_CUT_CLASSES[cls], kept=keep, dropped=len(dropped), bytes=sum(r["size"] for r in dropped)))
-    return sorted(cuts, key=lambda c: -c["bytes"])
+        cuts[tag] = dict(tag=tag, sound=rows[0].get("sound", ""), cls=PERM_CUT_CLASSES[cls], kept=keep, dropped=len(dropped), bytes=sum(r["size"] for r in dropped))
+    if name in CAMPAIGN_MAPS:
+        for tag, rows in by_tag.items():
+            cls = rows[0].get("cls") if rows else None
+            if cls not in HEAVY_CUT_CLASSES or len(rows) <= HEAVY_CUT_KEEP or sum(r["size"] for r in rows) < HEAVY_CUT_BYTES:
+                continue
+            kept = sorted(sorted(rows, key=lambda r: (r["size"], r["perm"]))[:HEAVY_CUT_KEEP], key=lambda r: r["perm"])
+            dropped = [r for r in rows if r not in kept]
+            rows[:] = kept
+            c = cuts.setdefault(tag, dict(tag=tag, sound=rows[0].get("sound", ""), cls=HEAVY_CUT_CLASSES[cls], kept=HEAVY_CUT_KEEP, dropped=0, bytes=0))
+            c.update(kept=HEAVY_CUT_KEEP, dropped=c["dropped"] + len(dropped), bytes=c["bytes"] + sum(r["size"] for r in dropped))
+    return sorted(cuts.values(), key=lambda c: -c["bytes"])
 
 
-def runtime_report(groups, areas, play, resident_tags, budget, size_of=None, metas=None, perm_caps=None, area_tags=None):
+def yield_block(block):
+    """A play block of a yielding tier (docs/archive/audio/AUDIO_TIERS.md, src/level.c load order): the ambient details (ambd<n>, after the variety), the
+    human allies' voices (T4a, ally: the lead's ruling 2026-10-31, a marine dying silently is the first thing to give) and the units' chatter (<voice>_c,
+    last). The runtime loads them only into what the floor leaves; they never fail a build."""
+    name = block["name"]
+    return name.startswith(BLOCK_DETAIL_PREFIX) or name.endswith(CHATTER_SUFFIX) or bool(block.get("ally"))
+
+
+def runtime_report(groups, areas, play, resident_tags, budget, size_of=None, metas=None, perm_caps=None, area_tags=None, floor_perms=None, play_caps=None):
     """Per area: bytes the runtime keeps resident = the play blocks of the area + the `resident` tags (common, script and the
-    area's own group). {area: {"play", "pinned", "total"}}; the caller fails the build for an area above `budget`.
-    size_of(entry, manifest row or None) -> bytes replaces the entry's size (a quality rung's estimate, rung_sizer); metas {(tag, perm): manifest row}."""
+    area's own group). {area: {"play", "pinned", "total", "floor", "yield"}}; the caller fails the build for an area whose FLOOR is above `budget`.
+    floor (R1, AUDIO_TIERS.md): what the level load pins before the yielding tiers (T1, the voices, the ambient beds); yield: the response variety
+    (permutations past floor_perms {tag: n}: the material responses at 1, the footsteps at 1), the ambient details and the chatter (yield_block).
+    total = floor + yield. play_caps {tag: n}: play block permutations past n are never loaded in gameplay (the footsteps: src/level.c GAMEPLAY_FOOT_PERMS 1;
+    the cutscene loads keep their own budget) and count nowhere. size_of(entry, manifest row or None) -> bytes replaces the entry's size (a quality rung's estimate, rung_sizer);
+    metas {(tag, perm): manifest row}."""
     size_of = size_of or (lambda e, meta: e["size"])
     metas = metas or {}
+    floor_perms = floor_perms or {}
     out = {}
     for a in areas:
-        in_play = sum(size_of(e, m) for b in play.blocks if b.get("bsps") is None or a in b["bsps"] for e, m in play.block_entries(b))
+        in_play = yielded = 0
+        for b in play.blocks:
+            if b.get("bsps") is not None and a not in b["bsps"]:
+                continue
+            whole = yield_block(b)
+            nth = {}
+            for e, m in play.block_entries(b):
+                nth[e["tag"]] = nth.get(e["tag"], 0) + 1
+                if nth[e["tag"]] > (play_caps or {}).get(e["tag"], 1 << 30):
+                    continue
+                size = size_of(e, m)
+                in_play += size
+                if whole or nth[e["tag"]] > floor_perms.get(e["tag"], 1 << 30):
+                    yielded += size
         tagset = resident_tags | (area_tags or {}).get(a, frozenset())   # area_tags {area: set}: the machine sounds of the machines placed in that BSP (device_sound_tags_by_area)
         seen = {}   # perm_caps {tag: n}: only the first n playable permutations of a capped tag are pinned (src/level.c DEVICE_SOUND_PERMS, preload_sound_n)
         pinned = 0
@@ -441,14 +529,62 @@ def runtime_report(groups, areas, play, resident_tags, budget, size_of=None, met
             for e in groups[g]["entries"]:
                 if e["tag"] not in tagset or entry_flags(e) & FLAG_UNPLAYABLE:
                     continue
+                seen[e["tag"]] = seen.get(e["tag"], 0) + 1
                 cap = (perm_caps or {}).get(e["tag"])
-                if cap is not None:
-                    seen[e["tag"]] = seen.get(e["tag"], 0) + 1
-                    if seen[e["tag"]] > cap:
-                        continue
-                pinned += size_of(e, metas.get((e["tag"], e["perm"])))
-        out[a] = dict(play=int(round(in_play)), pinned=int(round(pinned)), total=int(round(in_play + pinned)))
+                if cap is not None and seen[e["tag"]] > cap:
+                    continue
+                size = size_of(e, metas.get((e["tag"], e["perm"])))
+                pinned += size
+                if seen[e["tag"]] > floor_perms.get(e["tag"], 1 << 30):
+                    yielded += size
+        total = in_play + pinned
+        out[a] = dict(play=int(round(in_play)), pinned=int(round(pinned)), total=int(round(total)), floor=int(round(total - yielded)), yield_=int(round(yielded)))
+        out[a]["yield"] = out[a].pop("yield_")
     return out
+
+
+def response_melee_tags(name, root):
+    """(response sound tags, melee hit sound tags) the campaign level load pins (src/level.c PRELOAD_RESPONSE over the projectiles' material
+    responses; the materials' melee hit sounds), minus what sfx/sfxuse.bin skips (tools/assets/sfx_use.py analyse: the same lists). weapons.json
+    does not carry the responses (weapons.bin does). Empty sets without a weapons.bin."""
+    import sfx_use
+    base = root / name
+    if not (base / "weapons.bin").exists():
+        return set(), set()
+    try:
+        resp_skip, melee_skip, _ = sfx_use.analyse(name, root.parent)
+    except (OSError, ValueError, KeyError):
+        resp_skip, melee_skip = [], []
+    projectiles, responses, melee = sfx_use.read_weapons(base / "weapons.bin")
+    resp = {s for row in projectiles for m in range(sfx_use.RESPONSES) if row[m] < len(responses) for s in responses[row[m]] if s != NONE_TAG}
+    return resp - set(resp_skip), {s for s in melee if s != NONE_TAG} - set(melee_skip)
+
+
+def script_sound_tags(path):
+    """The sound tags of the scripts' sound_impulse_start calls (campaign/events.json; convert_campaign.py compiles them to CAMP_DIALOGUE events):
+    level.c pins the ones that are sound effects (no dialogue line) at load. The tag datum's low 16 bits are the tag index."""
+    try:
+        rows = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    out = set()
+    for e in rows:
+        if e.get("name") == "sound_impulse_start":
+            m = re.match(r"\(sound_impulse_start <type=\d+,raw=0x([0-9a-f]+)>", e.get("review_expression", ""))
+            if m and int(m.group(1), 16) != NONE_TAG:
+                out.add(int(m.group(1), 16) & 0xFFFF)
+    return out
+
+
+FLOOR_CALIBRATION = Path(__file__).resolve().parents[1] / "audio" / "sfx_floor_calibration.json"
+
+
+def floor_calibration(name, path=None):
+    """Bytes a boot showed the planned floor short by on `name` (sfx_floor_calibration.json maps {map: KB}); 0 without an entry or a file."""
+    try:
+        return int(json.loads(Path(path or FLOOR_CALIBRATION).read_text(encoding="utf-8")).get("maps", {}).get(name, 0)) * 1024
+    except (OSError, ValueError):
+        return 0
 
 
 def resident_sound_tags(base, manifest):
@@ -585,6 +721,13 @@ def main(argv):
             row = dict(e)
             row["gain"] = float(e.get("gain", 1.0)) * gain_modifier(e["tag"])
             by_tag.setdefault(e["tag"], []).append(row)
+    def pitch_bounds(tag):
+        if tag >= len(source.tags) or source.tags[tag].cls != "snd!":
+            return None
+        node = source.tags[tag].node
+        b, z = node["random pitch bounds"], node["zero pitch modifier"]
+        return float(b[0]), float(b[1]), float(z[0] if isinstance(z, (tuple, list)) else z)
+    pitches = pitch_rows(by_tag, pitch_bounds)   # before the cuts: the departure needs the permutation count OpenCE has
     perm_cuts = cut_permutations(name, by_tag)   # her ruling 2026-10-30: the rarely heard extra permutations of impact / weapon / detonation sounds on the tight maps
 
     m = ht.load_map(name)
@@ -718,24 +861,36 @@ def main(argv):
     base_rate = encoding.get("sfx_rate", tiers["rates"]["B"])
     metas = {(e["tag"], e["perm"]): e for es in by_tag.values() for e in es}
     resident_tags |= resident_sound_tags(root / name, manifest)
+    # R1 (docs/archive/audio/AUDIO_TIERS.md): the rest of what src/level.c pins at a campaign load, which the model left to the margin before (b15 a50:
+    # 103 KB of HUD, door and pickup sounds refused): the material responses (1 permutation in the floor, the others yield as the variety), the melee
+    # hit sounds, the scripts' sound effects and the pickup / water one-shots; the footsteps keep 1 permutation in the floor
+    response_tags, melee_tags = response_melee_tags(name, root) if name in CAMPAIGN_MAPS else (set(), set())
+    script_sfx = script_sound_tags(root / name / "campaign" / "events.json") & set(by_tag) if name in CAMPAIGN_MAPS else set()
+    pickups = {e["tag"] for e in manifest["entries"] if e["pak"] == "sfx" and e["sound"] in PICKUP_SOUNDS} if name in CAMPAIGN_MAPS else set()
+    resident_tags |= response_tags | melee_tags | script_sfx | pickups
+    floor_perms = {t: 1 for t in response_tags}
+    play_caps = {e["tag"]: GAMEPLAY_FOOT_PERMS for b in play.blocks if b["name"] == FOOTSTEP_BLOCK for e, _ in play.block_entries(b)} if name in CAMPAIGN_MAPS else {}
+    report["tier_inputs"] = dict(responses=len(response_tags), melee=len(melee_tags), script_sfx=len(script_sfx), pickups=len(pickups))
     report["runtime_budget_bytes"] = budget
     devfx_path = root / name / "campaign" / "devfx.bin"
     perm_caps = {t: DEVICE_SOUND_PERMS for t in device_sound_tags(devfx_path)}
     area_tags = device_sound_tags_by_area(devfx_path, areas, scenario_bsp_names(name))
-    report["runtime"] = runtime_report(groups, areas, play, resident_tags, budget, perm_caps=perm_caps, area_tags=area_tags)
-    report["runtime_over_budget"] = [k for k, v in report["runtime"].items() if v["total"] > budget]
+    report["runtime"] = runtime_report(groups, areas, play, resident_tags, budget, perm_caps=perm_caps, area_tags=area_tags, floor_perms=floor_perms, play_caps=play_caps)
+    report["runtime_over_budget"] = [k for k, v in report["runtime"].items() if v["floor"] > budget]
     # Sound effect quality (docs/AUDIO.md): the steps of tools/audio/sfx_tiers.json that fit every BSP under the budget minus the margin. The size estimate at
     # the class rates the audio already has is exact, at other rates it is scaled; when audio converted at the planned rates still exceeds the line (the scaling
     # missed) the overflow is recorded as a penalty and the next plan keeps that much further away (next_penalty).
     line = budget - tiers["margin_kb"] * 1024
+    calibration = floor_calibration(name)   # R1 gate: KB a boot showed the model short by on this map (tools/audio/sfx_floor_calibration.json)
+    line -= calibration
     old = sfxq.read_record(sfx_dir, tiers) or {}
     penalty = old.get("penalty_bytes", 0)
-    worst_exact = max((v["total"] for v in report["runtime"].values()), default=0)
+    worst_exact = max((v["floor"] for v in report["runtime"].values()), default=0)
     encoded = encoding.get("sfx_classes")
 
-    def plan_with(extra):
-        return sfxq.plan_quality(tiers, lambda rates: {k: v["total"] for k, v in runtime_report(groups, areas, play, resident_tags, budget,
-                                                                                                rates_sizer(tiers, rates, base_rate), metas, perm_caps, area_tags).items()},
+    def plan_with(extra):   # R1: an A step must fit the floor (tier A is the floor), an S step the floor plus the yielding tiers (S yields)
+        return sfxq.plan_quality(tiers, lambda rates, tier="A": {k: v["floor" if tier != "S" else "total"] for k, v in runtime_report(
+                                     groups, areas, play, resident_tags, budget, rates_sizer(tiers, rates, base_rate), metas, perm_caps, area_tags, floor_perms, play_caps).items()},
                                  line - extra - ESTIMATE_SLACK)
     plan = plan_with(penalty)
     grown = next_penalty(penalty, encoded, plan["rates"], worst_exact, line)
@@ -743,13 +898,14 @@ def main(argv):
         penalty, plan = grown, plan_with(grown)
     status = quality_status(plan, encoded, encoding.get("sfx_tiers"), tiers["digest"])
     quality = dict(tiers_digest=tiers["digest"], status=status, class_rates=plan["rates"], encoded_classes=encoded, penalty_bytes=penalty,
-                   line_bytes=line, margin_kb=tiers["margin_kb"], budget_bytes=budget, worst_bytes=plan["worst"], flat_worst_bytes=plan["flat_worst"],
+                   line_bytes=line, margin_kb=tiers["margin_kb"], calibration_bytes=calibration, budget_bytes=budget, worst_bytes=plan["worst"], flat_worst_bytes=plan["flat_worst"],
                    applied=plan["applied"], skipped=plan["skipped"], sfx_pak_bytes=len(sfx_bin), pinned_tags=len(resident_tags))
     report["sfx_quality"] = quality
     (sfx_dir / sfxq.QUALITY_FILE).write_text(json.dumps(quality, indent=1), encoding="utf-8")
     (sfx_dir / "perm_cuts.json").write_text(json.dumps({"map": name, "kept": PERM_CUT_MAPS.get(name), "steps": len(plan["applied"]), "cuts": perm_cuts}, indent=1), encoding="utf-8")   # PC only (docs/AUDIO_PERM_CUTS.md)
     report["play_blocks"] = [dict(b, bytes=play.block_bytes(b)) for b in play.blocks]
-    write_index(sfx_dir / "sfx_index.bin", groups, preload, areas, play.blocks)
+    report["pitch_rows"] = dict(own=sum(1 for p in pitches.values() if not p[2]), departure=sum(1 for p in pitches.values() if p[2]))
+    write_index(sfx_dir / "sfx_index.bin", groups, preload, areas, play.blocks, pitches)
     (sfx_dir / "sfx_areas.json").write_text(json.dumps({"report": report, "groups": groups, "preload": preload, "unassigned": unassigned}, indent=1))
     print(f"sfx total {len(sfx_bin) / 1024:.0f} KB; never referenced from tags/placements: {len(unassigned)} sounds")
     for g in groups:
@@ -763,8 +919,9 @@ def main(argv):
               f"{'all areas' if b['bsps'] is None else ','.join(b['bsps'])}{', loop' if b['loop'] else ''}")
     print(f"runtime budget {budget / 1024:.0f} KB per BSP (pool - driver - dialogue streams - margin):")
     for k, v in report["runtime"].items():
-        flag = "  OVER BUDGET" if k in report["runtime_over_budget"] else "  over the margin line" if v["total"] > line else ""
-        print(f"  {k:10} play {v['play'] / 1024:6.0f} KB + pinned tags {v['pinned'] / 1024:6.0f} KB = {v['total'] / 1024:6.0f} KB{flag}")
+        flag = "  OVER BUDGET" if k in report["runtime_over_budget"] else "  over the margin line" if v["floor"] > line else ""
+        print(f"  {k:10} play {v['play'] / 1024:6.0f} KB + pinned tags {v['pinned'] / 1024:6.0f} KB = {v['total'] / 1024:6.0f} KB: floor {v['floor'] / 1024:6.0f} KB, "
+              f"yields {v['yield'] / 1024:5.0f} KB{flag}")
     print(f"sfx quality {status}: {len(plan['applied'])} of {len(tiers['steps'])} steps fit (worst BSP {plan['worst'] / 1024:.0f} KB, flat {plan['flat_worst'] / 1024:.0f} KB, "
           f"line {(line - penalty) // 1024} KB = budget - {tiers['margin_kb']} KB margin{f' - {penalty // 1024} KB penalty' if penalty else ''}); audio class rates "
           f"{'not recorded (a manifest from before the tiers)' if encoded is None else 'match' if status == 'ok' else 'differ'}")
@@ -782,7 +939,7 @@ def main(argv):
         sys.exit(f"sfx runtime residency exceeds {budget // 1024} KB in: {', '.join(report['runtime_over_budget'])}")
     if status == "over":
         sys.exit(f"sfx residency (weapons + HUD + play blocks) exceeds {line // 1024} KB (budget {budget // 1024} KB - {tiers['margin_kb']} KB margin) at the flat "
-                 f"{base_rate} Hz in: {', '.join(k for k, v in report['runtime'].items() if v['total'] > line)}")
+                 f"{base_rate} Hz in: {', '.join(k for k, v in report['runtime'].items() if v['floor'] > line)}")
     if status == "re-encode":
         print(f"sfx quality: the audio must be converted again with the planned class rates: python tools/audio/convert_audio.py --map {name} "
               f"(it reads {sfx_dir / sfxq.QUALITY_FILE}), then the steps after it up to this one", file=sys.stderr)

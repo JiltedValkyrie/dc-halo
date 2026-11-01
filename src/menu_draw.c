@@ -578,7 +578,7 @@ static void page_main(page_t *p, const menu_t *m) {
     static const char *const labels[MAIN_IDS] = { "CAMPAIGN", OUTPOST_RELEASE ? "OUTPOST" : "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS" };
     static const char *const notes[MAIN_IDS] = {
         "Campaign: choose any level.",
-        "Survive waves of the Flood or Covenant in a ruined arena. Play alone or with up to 3 Chief bots.",
+        "Survive waves of the Flood or Covenant in a ruined arena. Play alone or with up to 3 teammates.",
         "Model viewer: heroes, enemies, vehicles, weapons.",
         "The music player. Play the albums back to back or one track at a time.",
         "Audio, debug info, VMU screens.", "Resolution, draw distance, detail.", "Dreamcast controller guide.", "The people behind Halo."
@@ -704,7 +704,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
     } else if (m->ff_row == MENU_FF_ROW_PLAYERS) {
         static const char *const players_notes[4] = {
             "1: alone. A death ends the run.",
-            "2: you and REEF (Blue), a Chief bot who follows, shoots and revives you. The default.",
+            "2: you and REEF (Blue), a teammate who follows, shoots and revives you. The default.",
             "3: you, REEF (Blue) and KILN (Red).",
             "4: you, REEF (Blue), KILN (Red) and QUILL (White)."
         };

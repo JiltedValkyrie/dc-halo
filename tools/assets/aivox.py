@@ -25,7 +25,8 @@ docs/AUDIO.md, "Vocals", lists every departure.
 DCAV (little endian):
   header   'DCAV' | version=1 | voices | slots | variants                                  5 x u32
   voices   voices x {block char[16], first_slot u16, slot_count u16, pool u8, flags u8, pad u16}           24 B
-           block = the sfx play block holding the voice's clips; pool > 0: marine style, a unit picks one resident voice of the pool
+           block = the sfx play block holding the voice's clips; pool > 0: marine style, a unit picks one resident voice of the pool;
+           flags bit0 = a human ally (ALLY_DIALOG): its blocks load after the variety and the ambient details (src/aivox.c aivox_prepare_allies, tier T4a)
   slots    slots x {snd_tag u32, sound_ticks u16, vocalization u8, flags u8}                               8 B
            the requested vocalization already resolved through the fallback table; sound_ticks = longest_permutation_length * 30 / 1000
            (unit_speak :351); flags bit0 = the udlg itself has this slot (unit_scream needs it, no fallback)
@@ -103,6 +104,17 @@ def resolve_slot(slots, voc):
             return cur, cur == voc
         cur = LOOKUP[cur]
     return None
+
+
+# The lead's ruling 2026-10-31 (docs/archive/audio/AUDIO_TIERS.md T4a): the human allies' voices yield; the folder under sound\dialog\ names them
+ALLY_DIALOG = frozenset(("marines", "sargeant", "sarge2", "crewman", "captain"))
+VOICE_ALLY = 1
+
+
+def is_ally(path):
+    """A udlg path of a human ally (sound\\dialog\\marines\\aussie\\conditional\\aussie, ...\\captain\\captain)."""
+    parts = path.lower().split("\\")
+    return len(parts) > 2 and parts[0] == "sound" and parts[1] == "dialog" and parts[2] in ALLY_DIALOG
 
 
 def block_name(stub, used):
@@ -356,7 +368,7 @@ def _build(src, sounds, entries_by_tag, plan, bsp_filter, drop):
 def pack_dcav(model):
     voices, slots = [], []
     for v in model["voices"]:
-        voices.append(struct.pack("<16sHHBBH", v["name"].encode(), len(slots), len(v["slots"]), v["pool"], 0, 0))
+        voices.append(struct.pack("<16sHHBBH", v["name"].encode(), len(slots), len(v["slots"]), v["pool"], VOICE_ALLY if is_ally(v["path"]) else 0, 0))
         for s in v["slots"]:
             slots.append(struct.pack("<IHBB", s["tag"], s["ticks"], s["voc"], 1 if s["exact"] else 0))
     variants = [struct.pack("<IBB4BH", r["actv"], r["voice"], r["pool"], *r["idle"], 0) for r in model["variants"]]
@@ -374,7 +386,7 @@ def read_dcav(data):
     at, voices, slots, variants = 20, [], [], []
     for _ in range(nv):
         name, first, count, pool, flags, _pad = struct.unpack_from("<16sHHBBH", data, at)
-        voices.append(dict(name=name.split(b"\0")[0].decode(), first=first, count=count, pool=pool))
+        voices.append(dict(name=name.split(b"\0")[0].decode(), first=first, count=count, pool=pool, ally=bool(flags & VOICE_ALLY)))
         at += 24
     for _ in range(ns):
         tag, ticks, voc, flags = struct.unpack_from("<IHBB", data, at)
@@ -403,7 +415,7 @@ def play_blocks_json(model, clips_file):
                                         samples=e["samples"]))
                     data += e["data"]
                     at += e["size"]
-            blocks.append(dict(name=name, bsps=v["bsps"], entries=entries))
+            blocks.append(dict(name=name, bsps=v["bsps"], entries=entries, **({"ally": True} if is_ally(v["path"]) else {})))
     return {"blocks": blocks}, bytes(data)
 
 

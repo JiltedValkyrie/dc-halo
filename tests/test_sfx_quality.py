@@ -181,6 +181,16 @@ class Plan(unittest.TestCase):
         self.assertFalse(plan["over"])
         self.assertEqual(len(plan["applied"]), 5)
 
+    def test_s_yields_a_is_the_floor(self):   # R1 (AUDIO_TIERS.md): A steps on the floor, S steps on the floor + 300 KB of yielding tiers
+        floor = self.total_for()
+        def f(rates, tier="A"):
+            return {k: v + (300 * 1024 if tier == "S" else 0) for k, v in floor(rates).items()}
+        plan = sq.plan_quality(self.t, f, 1200 * 1024)
+        self.assertEqual([r["class"] + r["tier"] for r in plan["applied"]], ["weapon fireA", "unit footstepsA", "weapon reloadA", "object impactsA"])
+        self.assertEqual([r["class"] + r["tier"] for r in plan["skipped"]], ["weapon fireS"])   # 1150 + 300 + 70 > 1200
+        self.assertEqual(plan["worst"], 1150 * 1024)
+        self.assertEqual(plan["skipped"][0]["cost_bytes"], 70 * 1024)
+
 
 class Gate(unittest.TestCase):
     """tools/assets/sfx_areas.py: residency at class rates and the status of a map."""
@@ -224,10 +234,10 @@ class Gate(unittest.TestCase):
         metas = {(1, "p"): self.meta(FIRE), (2, "p"): self.meta(IMPACT), (3, "p"): self.meta(FIRE)}
         groups, play = self.groups(), self.play()
         flat = self.sa.runtime_report(groups, ["a", "b"], play, {1, 3}, 10 ** 6, metas=metas)
-        self.assertEqual(flat["a"], dict(play=800 + 200, pinned=1000 + 500, total=2500))   # tag 2 is not resident; the loop block is area a only
-        self.assertEqual(flat["b"], dict(play=800, pinned=1000, total=1800))
+        self.assertEqual(flat["a"], dict(play=800 + 200, pinned=1000 + 500, total=2500, floor=2500, **{"yield": 0}))   # tag 2 is not resident; the loop block is area a only
+        self.assertEqual(flat["b"], dict(play=800, pinned=1000, total=1800, floor=1800, **{"yield": 0}))
         up = self.sa.runtime_report(groups, ["a", "b"], play, {1, 3}, 10 ** 6, self.sa.rates_sizer(self.t, {"weapon fire": 22050, "unit footsteps": 16538}, 11025), metas)
-        self.assertEqual(up["a"], dict(play=1200 + 200, pinned=2000 + 1000, total=4400))   # footsteps 800 -> 1200, fire doubles, the loop block keeps its size
+        self.assertEqual(up["a"], dict(play=1200 + 200, pinned=2000 + 1000, total=4400, floor=4400, **{"yield": 0}))   # footsteps 800 -> 1200, fire doubles, the loop block keeps its size
         self.assertEqual(up["b"]["total"], 1200 + 2000)
 
     def test_an_unplayable_clip_is_not_resident(self):

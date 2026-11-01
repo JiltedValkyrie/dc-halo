@@ -108,6 +108,8 @@ void amove_unload(void) {
     amove_reset_all();
 }
 
+const bipmove_bsp_t *amove_world_bsp(void) { return M.on ? M.bsp : NULL; }
+
 /* The kind rows and the variant table out of the .dcm phys section. 0 ok. */
 static int read_rows(void) {
     const bipmove_bsp_t *b = M.bsp;

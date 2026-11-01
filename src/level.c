@@ -19656,14 +19656,20 @@ static void model_page_frame(int fresh) {
  * which is set only then. Per call, average and slowest of 120 frames: the time in the door panel clip, the structure query, the object gather, the object parts and move_point
  * (the rest is "other"), and the work: nodes, leaves, leaf items, surface tests, block and vertex decodes, features, feature tests, iterations, and the placed objects' share
  * (gathers, parts, nodes, surface tests, decodes). 2.4 KB of heap while the tab is up. Serial: one MOVERPROF row a window. Changes nothing the game does. */
-#define MV_ROWS 24
-typedef struct { char name[28]; char v[4][8]; } mvg_row_t;   /* v: per step, per probe, slowest step, slowest probe */
+#define MV_ROWS 22
+#define MV_TOP 3
+typedef struct { char name[28]; char v[2 * MK_KINDS][8]; } mvg_row_t;   /* v: per step, probe, player move, then the slowest step, probe, player move */
+typedef struct { char name[28]; char v[3][8]; } mvt_row_t;   /* an object type: parts, surface tests, vertex decodes a frame */
 typedef struct {
     mp_t mp;
     mvg_row_t row[MV_ROWS];
     unsigned row_n;
-    char head[100], sub[100];
+    mvt_row_t top[MV_TOP];
+    unsigned top_n;
+    char head[100], sub[128];
     float cost_pair_us, cost_read_us;   /* one mover_mark + mover_end, and one clock read, measured at open */
+    float dec_seq_ns, dec_scat_ns;      /* one vertex decode of the structure BSP, in a row and spread over the table (bipmove_decode_bench), measured at open */
+    uint8_t dec_logged;
 } mover_page_t;
 static mover_page_t *mover_page;
 typedef struct { uint64_t t0; bipmove_stats_t s; uint32_t clip; uint8_t live; } mp_mark_t;
@@ -19697,26 +19703,28 @@ static void mover_page_sync(int want) {
             memset(&mover_page->mp, 0, sizeof(mover_page->mp));
             mover_page->cost_pair_us = (float)(t1 - t0) / 100.0f;
             mover_page->cost_read_us = (float)(t2 - t1) / 200.0f;
+            bipmove_decode_bench(amove_world_bsp(), 2048, mover_clock, &mover_page->dec_seq_ns, &mover_page->dec_scat_ns);   /* about 2 ms, once, at open */
         }
     }
+    if (want && mover_page && !mover_prof) bipmove_type_stats_n = 0;   /* (re)starting to count: the table starts empty */
     if (!want && mover_page) { mover_prof = NULL; bipmove_clock = NULL; free(mover_page); mover_page = NULL; }
     mover_prof = mover_page && !perf_frozen && !pause_active ? &mover_page->mp : NULL;
     bipmove_clock = mover_prof ? mover_clock : NULL;   /* the phase timing runs only while counting */
 }
-static void mvg_set(mvg_row_t *r, const char *name, unsigned field, int ms, uint32_t other_avg[2], uint32_t other_worst[2], const mp_out_t *o) {
+static void mvg_set(mvg_row_t *r, const char *name, unsigned field, int ms, const uint32_t other_avg[MK_KINDS], const uint32_t other_worst[MK_KINDS], const mp_out_t *o) {
     snprintf(r->name, sizeof(r->name), "%s", name);
     for (unsigned c = 0; c < MK_KINDS; c++) {
         uint32_t avg = field == MPF_N ? other_avg[c] : o->avg_x10[c][field];   /* tenths */
         uint32_t worst = field == MPF_N ? other_worst[c] : o->worst[c].v[field];
-        if (ms) { pf_ms(r->v[c], (float)avg * 0.0001f); pf_ms(r->v[2 + c], (float)worst * 0.001f); }   /* us in tenths -> ms; us -> ms */
-        else { pf_ms1(r->v[c], (float)avg * 0.1f); pf_u(r->v[2 + c], worst); }
+        if (ms) { pf_ms(r->v[c], (float)avg * 0.0001f); pf_ms(r->v[MK_KINDS + c], (float)worst * 0.001f); }   /* us in tenths -> ms; us -> ms */
+        else { pf_ms1(r->v[c], (float)avg * 0.1f); pf_u(r->v[MK_KINDS + c], worst); }
     }
 }
 static void mover_page_build(void) {
     mover_page_t *p = mover_page;
     if (!p || !p->mp.valid) return;
     const mp_out_t *o = &p->mp.out;
-    uint32_t oa[2], ow[2];   /* "other": the call's time less the clip and the four phases */
+    uint32_t oa[MK_KINDS], ow[MK_KINDS];   /* "other": the call's time less the clip and the four phases */
     for (unsigned c = 0; c < MK_KINDS; c++) {
         oa[c] = mp_other_us(o->avg_x10[c][MPF_US], o->avg_x10[c][MPF_US_CLIP], o->avg_x10[c][MPF_US_STRUCT], o->avg_x10[c][MPF_US_GATHER], o->avg_x10[c][MPF_US_PARTS], o->avg_x10[c][MPF_US_MOVE]);
         const mp_vec_t *w = &o->worst[c];
@@ -19725,30 +19733,68 @@ static void mover_page_build(void) {
     static const struct { const char *name; unsigned field; int ms; } rows[MV_ROWS] = {
         { "call, all (ms)", MPF_US, 1 }, { "door panel clip (ms)", MPF_US_CLIP, 1 }, { "structure query (ms)", MPF_US_STRUCT, 1 }, { "object gather (ms)", MPF_US_GATHER, 1 },
         { "object parts (ms)", MPF_US_PARTS, 1 }, { "move_point (ms)", MPF_US_MOVE, 1 }, { "other (ms)", MPF_N, 1 },
-        { "mover calls", MPF_CALLS, 0 }, { "BSP nodes", MPF_NODES, 0 }, { "leaves", MPF_LEAVES, 0 }, { "leaf items", MPF_ITEMS, 0 }, { "surface tests", MPF_TESTS, 0 },
+        { "mover calls", MPF_CALLS, 0 }, { "BSP nodes", MPF_NODES, 0 }, { "leaf items", MPF_ITEMS, 0 }, { "surface tests", MPF_TESTS, 0 },
         { "surface block decodes", MPF_SDEC, 0 }, { "leaf block decodes", MPF_LDEC, 0 }, { "vertex decodes", MPF_VDEC, 0 }, { "features built", MPF_FEATS, 0 },
-        { "feature tests", MPF_FTESTS, 0 }, { "move iterations", MPF_ITERS, 0 },
+        { "feature tests", MPF_FTESTS, 0 },
         { "object gathers", MPF_OGATH, 0 }, { "object parts", MPF_OPARTS, 0 }, { "object nodes", MPF_ONODES, 0 }, { "object surface tests", MPF_OTESTS, 0 },
         { "object block decodes", MPF_ODEC, 0 }, { "object vertex decodes", MPF_OVDEC, 0 },
     };
     p->row_n = MV_ROWS;
     for (unsigned i = 0; i < MV_ROWS; i++) mvg_set(&p->row[i], rows[i].name, rows[i].field, rows[i].ms, oa, ow, o);
-    char a[8], b[8], c[8];
-    pf_ms1(a, (float)o->n_x10[MK_STEP] * 0.1f); pf_ms1(b, (float)o->n_x10[MK_PROBE] * 0.1f);
-    snprintf(p->head, sizeof(p->head), "Mover  %s steps and %s probes a frame  (window %u frames)", a, b, (unsigned)o->frames);
-    const float per_frame_us = ((float)o->n_x10[MK_STEP] + (float)o->n_x10[MK_PROBE]) * 0.1f * p->cost_pair_us +
-        ((float)o->avg_x10[MK_STEP][MPF_CLOCKS] * (float)o->n_x10[MK_STEP] + (float)o->avg_x10[MK_PROBE][MPF_CLOCKS] * (float)o->n_x10[MK_PROBE]) * 0.01f * p->cost_read_us;
+    char a[8], b[8], d[8], c[8];
+    pf_ms1(a, (float)o->n_x10[MK_STEP] * 0.1f); pf_ms1(b, (float)o->n_x10[MK_PROBE] * 0.1f); pf_ms1(d, (float)o->n_x10[MK_PLAYER] * 0.1f);
+    snprintf(p->head, sizeof(p->head), "Mover  %s steps, %s probes, %s player moves a frame  (window %u frames)", a, b, d, (unsigned)o->frames);
+    float per_frame_us = 0.0f;
+    for (unsigned k = 0; k < MK_KINDS; k++)
+        per_frame_us += (float)o->n_x10[k] * 0.1f * p->cost_pair_us + (float)o->avg_x10[k][MPF_CLOCKS] * (float)o->n_x10[k] * 0.01f * p->cost_read_us;
     pf_ms(c, per_frame_us * 0.001f);
-    snprintf(p->sub, sizeof(p->sub), "profiling adds about %s ms a frame; the phase times include their own clock reads", c);
+    /* the vertex decodes of a player move at the spread cost, as a share of its time (the player kind is the one that matters: it runs every frame) */
+    const float move_us = (float)o->avg_x10[MK_PLAYER][MPF_US] * 0.1f, vdec_us = (float)o->avg_x10[MK_PLAYER][MPF_VDEC] * 0.1f * p->dec_scat_ns * 0.001f;
+    unsigned share = move_us > 0.5f ? (unsigned)(100.0f * vdec_us / move_us + 0.5f) : 0u;
+    if (share > 99u) share = 99u;
+    char ns[8], sh[8];
+    pf_u(ns, (uint32_t)(p->dec_scat_ns + 0.5f)); pf_u(sh, share);
+    snprintf(p->sub, sizeof(p->sub), "profiling +%s ms a frame, with clock reads; vertex decode %s ns, %s%% of a player move", c, ns, sh);
+}
+/* The object types of the window that just closed, the three with the most surface tests (bipmove_type_stats, filled only while this tab counts), per frame; the table starts over. */
+static void mover_types_publish(mover_page_t *p) {
+    const unsigned frames = p->mp.out.frames ? p->mp.out.frames : 1u;
+    unsigned used[MV_TOP], n = 0;
+    p->top_n = 0;
+    for (unsigned r = 0; r < MV_TOP; r++) {
+        int best = -1;
+        for (unsigned k = 0; k < bipmove_type_stats_n; k++) {
+            int taken = 0;
+            for (unsigned u = 0; u < n; u++) taken |= used[u] == k;
+            if (!taken && (best < 0 || bipmove_type_stats[k].tests > bipmove_type_stats[best].tests)) best = (int)k;
+        }
+        if (best < 0 || !bipmove_type_stats[best].tests) break;
+        const bipmove_type_stat_t *t = &bipmove_type_stats[best];
+        used[n++] = (unsigned)best;
+        mvt_row_t *row = &p->top[p->top_n++];
+        const char *name = t->tag ? asset_tag_name(t->tag) : "doors, hulls";
+        if (name && t->tag) { const char *slash = strrchr(name, 92); if (slash) name = slash + 1; }
+        if (name) snprintf(row->name, sizeof(row->name), "%.24s", name);   /* the name column ends before the first number */
+        else { row->name[0] = 't'; row->name[1] = 'a'; row->name[2] = 'g'; row->name[3] = ' '; pf_u(row->name + 4, t->tag); }
+        pf_ms1(row->v[0], (float)t->parts / (float)frames); pf_ms1(row->v[1], (float)t->tests / (float)frames); pf_ms1(row->v[2], (float)t->vdec / (float)frames);
+    }
+    memset(bipmove_type_stats, 0, sizeof(bipmove_type_stats));
+    bipmove_type_stats_n = 0;
 }
 static void mover_prof_log(void) {
+    static const char *const kind_names[MK_KINDS] = { "step", "probe", "player" };
     const mp_out_t *o = &mover_page->mp.out;
+    if (!mover_page->dec_logged) {   /* once a tab open */
+        mover_page->dec_logged = 1;
+        printf("MOVERDEC map %d vertex decode ns seq %.0f scat %.0f (structure BSP, vmode %u, %lu vertices)\n", (int)map_current(), (double)mover_page->dec_seq_ns, (double)mover_page->dec_scat_ns,
+               amove_world_bsp() ? (unsigned)amove_world_bsp()->vmode : 0u, amove_world_bsp() ? (unsigned long)amove_world_bsp()->vertices : 0ul);
+    }
     for (unsigned c = 0; c < MK_KINDS; c++) {
         const uint32_t *a = o->avg_x10[c];
         const mp_vec_t *w = &o->worst[c];
         printf("MOVERPROF map %d %s n %.1f/frame avg us %.1f clip %.1f struct %.1f gather %.1f parts %.1f move %.1f | calls %.1f nodes %.1f items %.1f tests %.1f sdec %.1f ldec %.1f vdec %.1f feats %.1f ftests %.1f iters %.1f"
                " | obj gath %.1f parts %.1f nodes %.1f tests %.1f dec %.1f vdec %.1f | worst us %lu clip %lu struct %lu gather %lu parts %lu move %lu calls %lu nodes %lu tests %lu sdec %lu ldec %lu odec %lu\n",
-               (int)map_current(), c == MK_STEP ? "step" : "probe", (double)o->n_x10[c] * 0.1, (double)a[MPF_US] * 0.1, (double)a[MPF_US_CLIP] * 0.1, (double)a[MPF_US_STRUCT] * 0.1, (double)a[MPF_US_GATHER] * 0.1,
+               (int)map_current(), kind_names[c], (double)o->n_x10[c] * 0.1, (double)a[MPF_US] * 0.1, (double)a[MPF_US_CLIP] * 0.1, (double)a[MPF_US_STRUCT] * 0.1, (double)a[MPF_US_GATHER] * 0.1,
                (double)a[MPF_US_PARTS] * 0.1, (double)a[MPF_US_MOVE] * 0.1, (double)a[MPF_CALLS] * 0.1, (double)a[MPF_NODES] * 0.1, (double)a[MPF_ITEMS] * 0.1, (double)a[MPF_TESTS] * 0.1, (double)a[MPF_SDEC] * 0.1,
                (double)a[MPF_LDEC] * 0.1, (double)a[MPF_VDEC] * 0.1, (double)a[MPF_FEATS] * 0.1, (double)a[MPF_FTESTS] * 0.1, (double)a[MPF_ITERS] * 0.1, (double)a[MPF_OGATH] * 0.1, (double)a[MPF_OPARTS] * 0.1,
                (double)a[MPF_ONODES] * 0.1, (double)a[MPF_OTESTS] * 0.1, (double)a[MPF_ODEC] * 0.1, (double)a[MPF_OVDEC] * 0.1, (unsigned long)w->v[MPF_US], (unsigned long)w->v[MPF_US_CLIP], (unsigned long)w->v[MPF_US_STRUCT],
@@ -19758,9 +19804,9 @@ static void mover_prof_log(void) {
 }
 static void mover_page_frame(int fresh) {
     if (!mover_prof) return;
-    if (fresh) { memset(&mover_page->mp, 0, sizeof(mover_page->mp)); return; }
+    if (fresh) { memset(&mover_page->mp, 0, sizeof(mover_page->mp)); bipmove_type_stats_n = 0; return; }
     mp_frame_end(mover_prof);
-    if (!mover_prof->frames) { mover_page_build(); if (show_stats >= 2) mover_prof_log(); }   /* the window just published */
+    if (!mover_prof->frames) { mover_page_build(); mover_types_publish(mover_page); if (show_stats >= 2) mover_prof_log(); }   /* the window just published */
 }
 
 /* One IOPROF row per 120 frame window with any disc or VMU time (VERBOSE rows on): per caller reads, KB, ms, the longest read and open, then the window's worst frame. */
@@ -20116,15 +20162,25 @@ static void perf_draw_mover(void) {
     perf_text(x0, MVG_Y(1), p->sub, PERF_DIM);
     const float hy = MVG_Y(PL_MV_ROW_HEAD);
     perf_text(x0 + PL_MV_NAME, hy, "Per call", PERF_HEAD);
-    perf_text_r(x0 + PL_MV_R0, hy, "step", PERF_HEAD); perf_text_r(x0 + PL_MV_R1, hy, "probe", PERF_HEAD);
-    perf_text_r(x0 + PL_MV_R2, hy, "worst step", PERF_HEAD); perf_text_r(x0 + PL_MV_R3, hy, "worst probe", PERF_HEAD);
+    perf_text_r(x0 + PL_MV_R0, hy, "step", PERF_HEAD); perf_text_r(x0 + PL_MV_R1, hy, "probe", PERF_HEAD); perf_text_r(x0 + PL_MV_R2, hy, "player", PERF_HEAD);
+    perf_text_r(x0 + PL_MV_R3, hy, "w step", PERF_HEAD); perf_text_r(x0 + PL_MV_R4, hy, "w probe", PERF_HEAD); perf_text_r(x0 + PL_MV_R5, hy, "w player", PERF_HEAD);
     rect(x0, hy + PL_CP_ROW_H - 1.0f, body.w, 1, 0xff4a7894);
     for (unsigned i = 0; i < p->row_n; i++) {
         const float y = MVG_Y(PL_MV_ROW0 + (int)i);
         const uint32_t col = p->row[i].name[0] == 'o' && p->row[i].name[1] == 'b' ? 0xffa8d8ff : PERF_TEXT;
         perf_text(x0 + PL_MV_NAME, y, p->row[i].name, col);
-        perf_text_r(x0 + PL_MV_R0, y, p->row[i].v[0], col); perf_text_r(x0 + PL_MV_R1, y, p->row[i].v[1], col);
-        perf_text_r(x0 + PL_MV_R2, y, p->row[i].v[2], PERF_DIM); perf_text_r(x0 + PL_MV_R3, y, p->row[i].v[3], PERF_DIM);
+        perf_text_r(x0 + PL_MV_R0, y, p->row[i].v[0], col); perf_text_r(x0 + PL_MV_R1, y, p->row[i].v[1], col); perf_text_r(x0 + PL_MV_R2, y, p->row[i].v[2], col);
+        perf_text_r(x0 + PL_MV_R3, y, p->row[i].v[3], PERF_DIM); perf_text_r(x0 + PL_MV_R4, y, p->row[i].v[4], PERF_DIM); perf_text_r(x0 + PL_MV_R5, y, p->row[i].v[5], PERF_DIM);
+    }
+    if (p->top_n) {   /* the object types that cost the most surface tests, a frame */
+        const float ty = MVG_Y(PL_MV_ROW_TOP_HEAD);
+        perf_text(x0 + PL_MV_NAME, ty, "Object types (a frame)", PERF_HEAD);
+        perf_text_r(x0 + PL_MV_R0, ty, "parts", PERF_HEAD); perf_text_r(x0 + PL_MV_R1, ty, "tests", PERF_HEAD); perf_text_r(x0 + PL_MV_R2, ty, "vdec", PERF_HEAD);
+        for (unsigned i = 0; i < p->top_n; i++) {
+            const float y = MVG_Y(PL_MV_ROW_TOP + (int)i);
+            perf_text(x0 + PL_MV_NAME, y, p->top[i].name, 0xffa8d8ff);
+            perf_text_r(x0 + PL_MV_R0, y, p->top[i].v[0], PERF_TEXT); perf_text_r(x0 + PL_MV_R1, y, p->top[i].v[1], PERF_TEXT); perf_text_r(x0 + PL_MV_R2, y, p->top[i].v[2], PERF_TEXT);
+        }
     }
 #undef MVG_Y
 }
@@ -22139,7 +22195,10 @@ static void camdiag_print(const char *why, uint64_t frame_us) {
  * caller (src/phys_split.h), averaged over those frames: "PHYSDIAG map M frames N ms/frame T: plyr ms/calls dev .. veh .. settle .. walk .. move .. probe .. corpse ..
  * trace .. sight ..", ms per frame and entries per frame. The window starts again with each level or cutscene (fresh: camdiag_frame's own reset). */
 static void physdiag_frame(int fresh) {
+    static unsigned long amove_resets, amove_psteps, amove_moves;   /* amove_f of this window's frames: a camera-driven body restarts the mover every frame (start_state + pill_repair) */
     const uint64_t now = timer_us_gettime64();
+    if (fresh) amove_resets = amove_psteps = amove_moves = 0;
+    else { amove_resets += amove_f.resets; amove_psteps += amove_f.player_steps; amove_moves += amove_f.moves; }
     coll_page_frame(fresh);
     model_page_frame(fresh);
     mover_page_frame(fresh);
@@ -22148,8 +22207,9 @@ static void physdiag_frame(int fresh) {
     if (CAMDIAG || show_stats >= 2) {
         char line[256];
         phys_split_format(&phys_split, line, sizeof(line));
-        printf("PHYSDIAG map %d cinema %d %s\n", (int)map_current(), cinema_mode, line);
+        printf("PHYSDIAG map %d cinema %d %s | mover resets/fr %.2f player steps/fr %.2f moves/fr %.2f\n", (int)map_current(), cinema_mode, line, (double)amove_resets / 120.0, (double)amove_psteps / 120.0, (double)amove_moves / 120.0);
     }
+    amove_resets = amove_psteps = amove_moves = 0;
     phys_split_reset(&phys_split, now);
 }
 static int camdiag_frame(uint64_t frame_us) {   /* 1: this frame was the SLOW crossing (the VERBOSE BSP view marks it) */
@@ -23740,6 +23800,7 @@ static float player_clip(void *user,const float a[3],const float b[3],float heig
  * *impact is the landing speed (wu/s) when this frame landed, else 0. Returns the mover's "blocked by a wall". Call only while amove_on(). */
 static int player_walk_bip(float feet[3],const float move[3],const float heading[2],const float aiming[3],float dt,float head,float *fall_speed,int *grounded,float *impact) {
     uint64_t t0=timer_us_gettime64();
+    mp_mark_t mk;mover_mark(&mk);   /* the Mover tab's player move: every piece of the frame and the door panel clip */
     float crouch=shz_clampf((COLL_HEAD-head)*shz_invf(COLL_HEAD-COLL_CROUCH_HEAD),0.0f,1.0f);
     /* OpenCE's physics is a fixed 30 Hz tick (bipeds.c steps the support rule, the ground plane and gravity once a tick). A frame longer than a tick (the outdoor maps run at 15 to 25 fps) is
      * walked in pieces of at most a tick: one long step over uneven floor left the ground and landed again two to four times as often as the same walk at 30 Hz (tests/strafe_test.c on the real
@@ -23757,7 +23818,7 @@ static int player_walk_bip(float feet[3],const float move[3],const float heading
         amove_player_out_t out;
         float origin[3];
         *impact=0.0f;
-        if(amove_player_step_aim(&in,aiming,feet,&out)) return 0;
+        if(amove_player_step_aim(&in,aiming,feet,&out)) { mover_end(&mk,MK_PLAYER);return 0; }
         memcpy(origin,out.start,12);   /* the clip sweeps from where the step started (a placement may have been lifted out of a wall first) */
         *fall_speed=out.fall_speed;*grounded=out.grounded;*impact=out.impact;
         amove_clip_t clip;   /* the door panels clip the finished step (the props are features of the mover) */
@@ -23772,6 +23833,7 @@ static int player_walk_bip(float feet[3],const float move[3],const float heading
         if(*impact>worst) worst=*impact;
     }
     *impact=worst;   /* the hardest landing of the frame */
+    mover_end(&mk,MK_PLAYER);
     amove_add_us((uint32_t)(timer_us_gettime64()-t0));
     return blocked;
 }
@@ -30979,6 +31041,7 @@ resident_fallback:
         /* These are the effects gameplay can emit. Load their short clips before
          * the first frame so firing/reloading never seeks the CD mid-combat. */
         for (unsigned k=0;k<WPN_TYPES;k++) {   /* every weapon's firing / empty / reload sounds (actors fire the plasma ones) */
+            if (sfx_use_skips_kind(&sfx_use,k)) continue;   /* R7: a kind no profile, palette, actor or item collection of this map gives (sfxuse.bin v2) */
             const wpn_def_t *d=weapon_def(k);
             for (unsigned t=0;t<d->trigger_count;t++) for (unsigned e=0;e<2;e++) {
                 const wpn_effect_t *x=&weapon_trigger(k,t)->effects[e];
@@ -31009,8 +31072,8 @@ resident_fallback:
             const wpn_projectile_def_t *pd; const wpn_response_t *rs; unsigned pn=0, rn=0;
             weapon_projectile_tables(&pd,&pn,&rs,&rn);
             for (unsigned i=0;i<pn;i++) { PRELOAD_ONCE(pd[i].detonation_sound); PRELOAD_ONCE(pd[i].started_sound); PRELOAD_ONCE(wpn_projectile_super_sound(&pd[i])); }   /* v6: + the needle's super detonation (projectiles.c:1410) */
-            for (unsigned k=0;k<WPN_TYPES;k++) { const wpn_def_t *zd=weapon_def(k); if (zd && zd->zoom_levels) { PRELOAD_ONCE(zd->zoom_in_sound); PRELOAD_ONCE(zd->zoom_out_sound); } }   /* v10: the zoom sounds (units.c:5807), about 5 KB for the sniper and the pistol together */
-            for (unsigned k=0;k<WPN_TYPES;k++) PRELOAD_ONCE(weapon_charge_sound(k));   /* v6: the plasma pistol's charge start (its lsnd attachment, weapon_charge_sound) */
+            for (unsigned k=0;k<WPN_TYPES;k++) { const wpn_def_t *zd=sfx_use_skips_kind(&sfx_use,k) ? NULL : weapon_def(k); if (zd && zd->zoom_levels) { PRELOAD_ONCE(zd->zoom_in_sound); PRELOAD_ONCE(zd->zoom_out_sound); } }   /* v10: the zoom sounds (units.c:5807), about 5 KB for the sniper and the pistol together */
+            for (unsigned k=0;k<WPN_TYPES;k++) if (!sfx_use_skips_kind(&sfx_use,k)) PRELOAD_ONCE(weapon_charge_sound(k));   /* v6: the plasma pistol's charge start (its lsnd attachment, weapon_charge_sound) */
             for (unsigned k=WPN_TYPES;k<WPN_TYPES+wpn_vehicle_weapon_count();k++) {   /* v6: the vehicle weapons' fire sounds (vehicle_guns_frame) */
                 const wpn_def_t *vd=weapon_def_any(k);
                 for (unsigned t=0;vd && t<vd->trigger_count;t++) { const wpn_trigger_def_t *tr=weapon_trigger_any(k,t); if (tr) PRELOAD_ONCE(tr->effects[0].fire_sound); }
@@ -31088,12 +31151,14 @@ resident_fallback:
         const uint32_t aica_var = sfx_resident_bytes();
         ambient_preload_details();
         const uint32_t aica_ambd = sfx_resident_bytes();
+        if (campaign_mode && aivox.loaded) aivox_prepare_allies(&aivox);   /* T4a: the human allies' voices, the first to give (AUDIO_TIERS.md) */
+        const uint32_t aica_ally = sfx_resident_bytes();
         if (campaign_mode && aivox.loaded) aivox_prepare_chatter(&aivox);
         sfx_set_preload_headroom(0);
         if (campaign_mode)
-            printf("AICA TIERS: T1 %lu KB, T2 voices %lu KB, T3 beds %lu KB, variety %lu KB, details %lu KB, T4 chatter %lu KB = %lu of %lu KB\n", (unsigned long)(aica_t1 / 1024),
+            printf("AICA TIERS: T1 %lu KB, T2 voices %lu KB, T3 beds %lu KB, variety %lu KB, details %lu KB, T4a allies %lu KB, T4 chatter %lu KB = %lu of %lu KB\n", (unsigned long)(aica_t1 / 1024),
                    (unsigned long)((aica_t2 - aica_t1) / 1024), (unsigned long)((aica_t3 - aica_t2) / 1024), (unsigned long)((aica_var - aica_t3) / 1024),
-                   (unsigned long)((aica_ambd - aica_var) / 1024), (unsigned long)((sfx_resident_bytes() - aica_ambd) / 1024), (unsigned long)(sfx_resident_bytes() / 1024), (unsigned long)(sfx_budget_bytes() / 1024));
+                   (unsigned long)((aica_ambd - aica_var) / 1024), (unsigned long)((aica_ally - aica_ambd) / 1024), (unsigned long)((sfx_resident_bytes() - aica_ally) / 1024), (unsigned long)(sfx_resident_bytes() / 1024), (unsigned long)(sfx_budget_bytes() / 1024));
         /* vehicle sound (docs/archive/audio/AUDIO.md "Vehicle sound"): the lsnd attachments of the gameplay vehicles; the loop clips of this BSP's vehicles in one read
          * each. After ambient: a map that overfills the sound budget loses vehicle sound before gunfire, footsteps and ambience. No table = silent ships. */
         if (firefight_mode && (vehicle_ready || FF_HUM)) {   /* 9c FFVSND: the loops are in (above); the Warthog's and the Ghost's suspension / crash one-shots, then the sentinels' hum, best effort */

@@ -42,7 +42,7 @@ def pack_group(entries):
     return dict(entries=rows), bytes(pak)
 
 
-def write_fixture(base, areas, common, area_entries, play, preload_ids=()):
+def write_fixture(base, areas, common, area_entries, play, preload_ids=(), pitches=None):
     """Writes base/sfx/ with index + paks through the real writer; returns the index bytes."""
     sfx = base / "sfx"
     sfx.mkdir(parents=True)
@@ -54,7 +54,7 @@ def write_fixture(base, areas, common, area_entries, play, preload_ids=()):
         groups["play"] = play.group()
         (sfx / "sfx_play.bin").write_bytes(play.pak)
     preload = {a: dict(entries=[["common", i] for i in preload_ids]) for a in areas}
-    sa.write_index(sfx / "sfx_index.bin", groups, preload, areas, play.blocks)
+    sa.write_index(sfx / "sfx_index.bin", groups, preload, areas, play.blocks, pitches)
     return (sfx / "sfx_index.bin").read_bytes()
 
 
@@ -64,13 +64,15 @@ def make_fixtures(tmp):
     play.add_block("amb", [clip(200, 0, 128, samples=200, loop=True), clip(201, 0, 64, loop=True)], bsps=["a"])
     play.add_block("voice", [clip(300, 0, 64)], bsps=["b"])
     common = [clip(5, 0, 64), clip(5, 1, 96), clip(5, 2, 64), clip(9, 0, 64, channels=2), clip(11, 0, 64)]
-    v2 = write_fixture(tmp / "v2", ["a", "b"], common, {"a": [clip(7, 0, 64)]}, play)
+    # pitch rows (version 4): tag 5 (3 permutations) the departure, tag 11 its own range (tests/sfx_test.c test_play_pitch)
+    v2 = write_fixture(tmp / "v2", ["a", "b"], common, {"a": [clip(7, 0, 64)]}, play, pitches={5: (960, 1040, sa.PITCH_ONE_PERM), 11: (800, 1200, 0)})
+    tail = 4 + 4 + 12 * 2   # the (empty) gain table, then the two pitch rows
 
     # version 1 = the same file without the block table (what the previous builder wrote)
     shutil.copytree(tmp / "v2", tmp / "v1")
-    nb = struct.unpack_from("<I", v2, len(v2) - 8 - 32 * 3)[0]   # the file is version 3: blocks, then the (empty) gain table
+    nb = struct.unpack_from("<I", v2, len(v2) - tail - 4 - 32 * 3)[0]   # the file is version 4: blocks, then the gain and pitch tables
     assert nb == 3
-    v1 = bytearray(v2[:len(v2) - 8 - 32 * nb])
+    v1 = bytearray(v2[:len(v2) - tail - 4 - 32 * nb])
     struct.pack_into("<I", v1, 4, 1)
     (tmp / "v1/sfx/sfx_index.bin").write_bytes(bytes(v1))
 
@@ -79,7 +81,7 @@ def make_fixtures(tmp):
     write_fixture(tmp / "wide", [f"w{i:02}" for i in range(21)], [clip(5, 0, 64)], {}, wide_play)   # common+script+21+play = 24
 
     shutil.copytree(tmp / "v2", tmp / "bad")
-    (tmp / "bad/sfx/sfx_index.bin").write_bytes(v2[:len(v2) - 8 - 32 * nb])   # still says version 3, block count missing
+    (tmp / "bad/sfx/sfx_index.bin").write_bytes(v2[:len(v2) - tail - 4 - 32 * nb])   # still says version 4, block count missing
     (tmp / "bad2/sfx").mkdir(parents=True)
     (tmp / "bad2/sfx/sfx_index.bin").write_bytes(b"DCSX" + struct.pack("<6I", 2, 25, 0, 0, 0, 0) + bytes(25 * 24 + 4))
     # version 1, one group and 2**29 entries: 2**29 * 24 wraps to 0 in the 32 bit size arithmetic of the SH4, so an unchecked count
@@ -109,7 +111,7 @@ class IndexTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             b = make_and_read(Path(d))
         magic, version, ng, ne, na, nt, npre = struct.unpack_from("<4s6I", b)
-        self.assertEqual((magic, version, ng, na), (b"DCSX", 3, 5, 2))        # common script a b play
+        self.assertEqual((magic, version, ng, na), (b"DCSX", 4, 5, 2))        # common script a b play
         entries = 28 + ng * 24
         rows = [struct.unpack_from("<IIIIHBBHH", b, entries + 24 * i) for i in range(ne)]
         self.assertEqual(rows[2][8], 0)
@@ -118,7 +120,7 @@ class IndexTests(unittest.TestCase):
         self.assertEqual([r[0] for r in loops], [200, 201])                    # bit1 = loop entry
         base = entries + ne * 24 + nt * 12 + na * 24 + npre * 4
         self.assertEqual(struct.unpack_from("<I", b, base)[0], 3)
-        self.assertEqual(len(b), base + 4 + 3 * 32 + 4)   # + the version 3 gain count (no entry has a gain here)
+        self.assertEqual(len(b), base + 4 + 3 * 32 + 4 + 4 + 12 * 2)   # + the version 3 gain count, the version 4 pitch count and the fixture's two pitch rows
         blocks = [struct.unpack_from("<16sIIII", b, base + 4 + 32 * i) for i in range(3)]
         names = [x[0].rstrip(b"\0").decode() for x in blocks]
         self.assertEqual(names, ["steps", "amb", "voice"])
@@ -138,11 +140,36 @@ class IndexTests(unittest.TestCase):
             sa.write_index(path, groups, {}, [])
             b = path.read_bytes()
         magic, version, ng, ne, na, nt, npre = struct.unpack_from("<4s6I", b)
-        self.assertEqual((magic, version, ne), (b"DCSX", 3, 4))
-        count, = struct.unpack_from("<I", b, len(b) - 4 - 8 * 2)
+        self.assertEqual((magic, version, ne), (b"DCSX", 4, 4))
+        count, = struct.unpack_from("<I", b, len(b) - 4 - 4 - 8 * 2)
         self.assertEqual(count, 2)
-        rows = [struct.unpack_from("<IHH", b, len(b) - 16 + 8 * i) for i in range(2)]
+        rows = [struct.unpack_from("<IHH", b, len(b) - 4 - 16 + 8 * i) for i in range(2)]
         self.assertEqual(rows, [(1, 500, 0), (2, 20, 0)])
+
+    def test_the_pitch_table(self):   # version 4: per tag {lo, hi, flags} x1000 ascending by tag; only packed tags
+        e = lambda tag, off: dict(tag=tag, offset=off, size=32, rate=11025, channels=1, samples=10)
+        groups = {"common": dict(entries=[e(5, 0), e(6, 32), e(9, 64)]), "script": dict(entries=[])}
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "i.bin"
+            sa.write_index(path, groups, {}, [], pitches={9: (960, 1040, sa.PITCH_ONE_PERM), 5: (800, 1200, 0), 77: (900, 1100, 0)})
+            b = path.read_bytes()
+        count, = struct.unpack_from("<I", b, len(b) - 4 - 12 * 2)
+        self.assertEqual(count, 2)
+        rows = [struct.unpack_from("<IHHHH", b, len(b) - 24 + 12 * i) for i in range(2)]
+        self.assertEqual(rows, [(5, 800, 1200, 0, 0), (9, 960, 1040, 1, 0)])
+
+    def test_pitch_rows(self):   # OpenCE sound_scale_random_value: random(bounds) x zero pitch modifier; the departure for impacts of >1 permutation
+        r = lambda cls, n, loop=False: [dict(cls=cls, loop=loop) for _ in range(n)]
+        by_tag = {1: r(13, 3), 2: r(13, 1), 3: r(4, 3), 4: r(0, 2), 5: r(0, 2, loop=True), 6: r(18, 1)}
+        bounds = {1: (0.8, 1.2, 1.0), 3: (0.0, 0.0, 0.0), 4: (1.0, 1.0, 0.0), 6: (0.9, 1.1, 0.5)}
+        rows = sa.pitch_rows(by_tag, bounds.get)
+        self.assertEqual(rows[1], (800, 1200, 0))                            # its own range wins
+        self.assertNotIn(2, rows)                                            # one permutation: nothing to stand in for
+        self.assertNotIn(3, rows)                                            # weapon fire, no range
+        self.assertEqual(rows[4], (960, 1040, sa.PITCH_ONE_PERM))             # impact, 2 permutations, no range: the departure
+        self.assertNotIn(5, rows)                                            # loops never
+        self.assertEqual(rows[6], (450, 550, 0))                             # x the zero pitch modifier
+        self.assertIn("#define SFX_PITCH_ONE_PERM 1u", (ROOT / "src/sfx.h").read_text())
 
     def test_the_class_rides_in_the_flags(self):   # bits 8-15: the snd!'s sound class for the instance limit (sound_classes.c, src/sfx.c class_admit)
         e = dict(tag=5, offset=0, size=32, rate=11025, channels=1, samples=10, cls=15)
@@ -264,12 +291,12 @@ class SplitTests(unittest.TestCase):
 
 class BudgetTests(unittest.TestCase):
     def test_runtime_budget_matches_the_engine(self):
-        self.assertEqual(sa.runtime_budget_bytes(True), 1728 * 1024)            # campaign: pool 1856 - streams 64 - margin 64
-        self.assertEqual(sa.runtime_budget_bytes(False), 1792 * 1024)           # Alpha: no dialogue_init
+        self.assertEqual(sa.runtime_budget_bytes(True), 1728 * 1024 + 0x30000 - 0x21100)   # campaign: pool 1915.75 (R2 reclaim) - streams 64 - margin 64
+        self.assertEqual(sa.runtime_budget_bytes(False), 1792 * 1024 + 0x30000 - 0x21100)  # Alpha: no dialogue_init
         self.assertEqual(sa.CAMPAIGN_MAPS, {"a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"})
         src = (ROOT / "src/sfx.h").read_text()
         self.assertIn("#define SFX_AICA_POOL_BYTES (1856 * 1024)", src)   # the KOS default pool: what a refused reclaim keeps
-        self.assertIn("#define SFX_AICA_RECLAIM_BASE 0x21100u", src)   # R2 runtime half; the bake (sfx_areas AICA_POOL) follows after b17
+        self.assertIn(f"#define SFX_AICA_RECLAIM_BASE {sa.AICA_RECLAIM_BASE:#x}u", src)
         self.assertIn("#define SFX_AICA_POOL_RECLAIMED_BYTES (2048u * 1024u - SFX_AICA_RECLAIM_BASE)", src)
         self.assertIn("#define SFX_MARGIN_BYTES (64 * 1024)", src)
         self.assertIn(f"#define SFX_MAX_GROUPS {sa.GROUP_CAP}", src)
@@ -283,8 +310,33 @@ class BudgetTests(unittest.TestCase):
         groups = {"common": pack_group([clip(5, 0, 500), clip(6, 0, 700), clip(7, 0, 900, channels=2)])[0], "script": dict(entries=[]),
                   "a": pack_group([clip(8, 0, 200)])[0], "b": pack_group([clip(10, 0, 300)])[0]}
         rep = sa.runtime_report(groups, ["a", "b"], p, {5, 7, 8}, 10000)
-        self.assertEqual(rep["a"], dict(play=4000, pinned=500 + 200, total=4700))   # tag 7 is stereo: unplayable, not counted
-        self.assertEqual(rep["b"], dict(play=1000, pinned=500, total=1500))        # tag 8 is only in area a's group
+        self.assertEqual(rep["a"], dict(play=4000, pinned=500 + 200, total=4700, floor=4700, **{"yield": 0}))   # tag 7 is stereo: unplayable, not counted
+        self.assertEqual(rep["b"], dict(play=1000, pinned=500, total=1500, floor=1500, **{"yield": 0}))        # tag 8 is only in area a's group
+
+    def test_floor_calibration_knob(self):   # R1 gate: a boot that shows the model short re-plans ONE map (not in sfx_tiers.json's digest)
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "cal.json"
+            p.write_text(json.dumps({"maps": {"a50": 64}}))
+            self.assertEqual(sa.floor_calibration("a50", p), 64 * 1024)
+            self.assertEqual(sa.floor_calibration("d40", p), 0)
+            self.assertEqual(sa.floor_calibration("a50", Path(d) / "missing.json"), 0)
+        self.assertEqual(json.loads(sa.FLOOR_CALIBRATION.read_text(encoding="utf-8"))["maps"], {})   # shipped empty: the model is trusted until a boot
+        self.assertIn("line -= calibration", (ROOT / "tools/assets/sfx_areas.py").read_text(encoding="utf-8"))
+
+    def test_runtime_report_floor_and_yield(self):   # R1 (AUDIO_TIERS.md): response perms past 1, footstep perms past 1, ambd and chatter blocks yield
+        p = sa.PlayGroup()
+        p.add_block("footsteps", [clip(1, 0, 100), clip(1, 1, 100), clip(1, 2, 100)])
+        p.add_block("ambl0", [clip(2, 0, 1000, loop=True)])
+        p.add_block("ambd0", [clip(3, 0, 300)])
+        p.add_block("v_grunt", [clip(4, 0, 200)])
+        p.add_block("v_grunt_c", [clip(9, 0, 400)])
+        groups = {"common": pack_group([clip(5, 0, 50), clip(5, 1, 60), clip(5, 2, 70), clip(6, 0, 500)])[0], "script": dict(entries=[]), "a": pack_group([])[0]}
+        rep = sa.runtime_report(groups, ["a"], p, {5, 6}, 10 ** 6, floor_perms={5: 1}, play_caps={1: 1})
+        self.assertEqual(rep["a"]["total"], 100 + 1000 + 300 + 200 + 400 + 180 + 500)   # footstep perms 2-3 never load in gameplay (GAMEPLAY_FOOT_PERMS)
+        self.assertEqual(rep["a"]["yield"], 300 + 400 + 130)                        # ambd0, chatter, response perms 2-3
+        self.assertIn("#define GAMEPLAY_FOOT_PERMS 1u", (ROOT / "src/level.c").read_text(encoding="utf-8"))
+        self.assertEqual(rep["a"]["floor"], rep["a"]["total"] - rep["a"]["yield"])
+        self.assertEqual(sa.AICA_POOL, 2048 * 1024 - 0x21100)
 
 
 

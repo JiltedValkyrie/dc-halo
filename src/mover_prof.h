@@ -1,7 +1,7 @@
 /* The Mover page of the VERBOSE perf overlay (level.c perf_draw_mover): what ONE walk step and ONE AI probe of the OpenCE mover (src/bipmove.c) really cost, in time per phase and in
  * work done, average and worst over 120 frames. Diagnostics only: nothing here feeds gameplay. Portable (no KOS includes) so tests/mover_prof_test.c links it with the host gcc.
  *
- * A "call" is one bip_step (a walking step of an actor or a corpse, with the door panel clip) or one bip_probe (a steering probe: up to 72 mover calls inside). The caller takes
+ * A "call" is one player move (player_walk_bip, all the pieces of a long frame), one bip_step (a walking step of an actor or a corpse, with the door panel clip) or one bip_probe (a steering probe: up to 72 mover calls inside). The caller takes
  * bipmove_stats before and after (mp_mark / mp_end); the difference is that call's work, the clock the caller reads gives its time. bipmove.c fills the per phase times (us_struct
  * structure query, us_gather object gather, us_parts object parts, us_move move_point) only while bipmove_clock is set, which level.c does only while the Mover tab is counting. */
 #ifndef MOVER_PROF_H
@@ -11,7 +11,7 @@
 #include "bipmove.h"
 
 #define MP_WINDOW 120u
-enum mp_kind { MK_STEP, MK_PROBE, MK_KINDS };
+enum mp_kind { MK_STEP, MK_PROBE, MK_PLAYER, MK_KINDS };   /* an actor walk step, a steering probe, the player's move of a frame (player_walk_bip: up to 4 mover calls and the clip) */
 enum mp_field {
     MPF_US,          /* the whole call (the caller's clock) */
     MPF_US_CLIP,     /* the door panel / barrier clip inside it (the caller's clock) */

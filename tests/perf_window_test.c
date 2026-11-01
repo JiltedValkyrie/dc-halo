@@ -276,18 +276,25 @@ static void layout(const char *pack) {
         CHECK(PL_CP_E_N - (float)font_width(FONT_SMALL, "draws/fr") > PL_CP_E_MAX + 4);
         {   /* the Mover page: the widest metric name before the first column, four columns that do not touch, the heads inside their columns */
             static const char *const names[] = { "call, all (ms)", "door panel clip (ms)", "structure query (ms)", "object gather (ms)", "object parts (ms)", "move_point (ms)", "other (ms)",
-                "mover calls", "BSP nodes", "leaves", "leaf items", "surface tests", "surface block decodes", "leaf block decodes", "vertex decodes", "features built", "feature tests",
-                "move iterations", "object gathers", "object parts", "object nodes", "object surface tests", "object block decodes", "object vertex decodes" };
+                "mover calls", "BSP nodes", "leaf items", "surface tests", "surface block decodes", "leaf block decodes", "vertex decodes", "features built", "feature tests",
+                "object gathers", "object parts", "object nodes", "object surface tests", "object block decodes", "object vertex decodes" };
             int nw = 0;
             for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); i++) { CHECK(strlen(names[i]) < 28); if (font_width(FONT_SMALL, names[i]) > nw) nw = font_width(FONT_SMALL, names[i]); }
             CHECK(sizeof(names) / sizeof(names[0]) == PL_MV_ROWS_N);
             CHECK(PL_MV_NAME + (float)nw + 6 <= PL_MV_R0 - (float)num);
             CHECK(PL_MV_R1 - (float)num > PL_MV_R0 + 4 && PL_MV_R2 - (float)num > PL_MV_R1 + 4 && PL_MV_R3 - (float)num > PL_MV_R2 + 4);
-            CHECK(PL_MV_R1 - (float)font_width(FONT_SMALL, "probe") > PL_MV_R0 + 4 && PL_MV_R2 - (float)font_width(FONT_SMALL, "worst step") > PL_MV_R1 + 4);
-            CHECK(PL_MV_R3 - (float)font_width(FONT_SMALL, "worst probe") > PL_MV_R2 + 4 && body.x + PL_MV_R3 <= right);
+            CHECK(PL_MV_R4 - (float)num > PL_MV_R3 + 4 && PL_MV_R5 - (float)num > PL_MV_R4 + 4);
+            CHECK(PL_MV_R1 - (float)font_width(FONT_SMALL, "probe") > PL_MV_R0 + 4 && PL_MV_R2 - (float)font_width(FONT_SMALL, "player") > PL_MV_R1 + 4);
+            CHECK(PL_MV_R3 - (float)font_width(FONT_SMALL, "w step") > PL_MV_R2 + 4 && PL_MV_R4 - (float)font_width(FONT_SMALL, "w probe") > PL_MV_R3 + 4);
+            CHECK(PL_MV_R5 - (float)font_width(FONT_SMALL, "w player") > PL_MV_R4 + 4 && body.x + PL_MV_R5 <= right);
             CHECK(PL_MV_R2 - (float)font_width(FONT_SMALL, "99999") >= 0 && PL_MV_NAME + (float)font_width(FONT_SMALL, "Per call") < PL_MV_R0 - (float)font_width(FONT_SMALL, "step") - 4);
-            CHECK(font_width(FONT_SMALL, "Mover  99.9 steps and 99.9 probes a frame  (window 120 frames)") + 24 <= PL_PANEL_X + PL_PANEL_W);
-            CHECK(font_width(FONT_SMALL, "profiling adds about 9.99 ms a frame; the phase times include their own clock reads") + 24 <= PL_PANEL_X + PL_PANEL_W);
+            /* the object type rows: a head, three names (24 characters at most) before the parts column, three small figures */
+            CHECK(PL_MV_ROW_TOP + PL_MV_TOP_N == PL_MV_ROWS);
+            CHECK(PL_MV_NAME + (float)font_width(FONT_SMALL, "Object types (a frame)") < PL_MV_R0 - (float)font_width(FONT_SMALL, "parts") - 4);
+            CHECK(PL_MV_NAME + (float)font_width(FONT_SMALL, "boulder_granite_gigantic") + 6 <= PL_MV_R0 - (float)font_width(FONT_SMALL, "99.9"));
+            CHECK(PL_MV_R1 - (float)font_width(FONT_SMALL, "tests") > PL_MV_R0 + 4 && PL_MV_R2 - (float)font_width(FONT_SMALL, "vdec") > PL_MV_R1 + 4);
+            CHECK(font_width(FONT_SMALL, "Mover  99.9 steps, 99.9 probes, 99.9 player moves a frame  (window 120 frames)") + 24 <= PL_PANEL_X + PL_PANEL_W);
+            CHECK(font_width(FONT_SMALL, "profiling +9.99 ms a frame, with clock reads; vertex decode 9999 ns, 99% of a player move") + 24 <= PL_PANEL_X + PL_PANEL_W);
             CHECK(font_width(FONT_SMALL, "pad: hold LT+RT, X next view, Y freeze / resume (timed on this tab only)") + 24 <= PL_PANEL_X + PL_PANEL_W);
             CHECK(font_width(FONT_SMALL, "9999.0") <= 56 && font_width(FONT_SMALL, "9999.00") <= 62);   /* the widest figures fit a column */
         }

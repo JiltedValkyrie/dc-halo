@@ -1,0 +1,4 @@
+{
+  "comment": "R1 gate (the lead's ruling 2026-10-31): KB added to a map's planned AICA floor when a boot's 'AICA TIERS ... = N of M KB' row shows the planner model (tools/assets/sfx_areas.py runtime_report floor) short of what the level load pins. Set the map's value to (boot T1..T4a minus planned floor) and re-run that map's sfx step only: its quality steps (A, then S) re-plan against the smaller line; no other map's plan changes (this file is not part of sfx_tiers.json's digest). 0 = the model is trusted.",
+  "maps": {}
+}

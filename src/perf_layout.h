@@ -77,16 +77,22 @@
 #define PL_CP_E_MAX 392.0f
 #define PL_CP_E_N 462.0f
 #define PL_CP_E_TRI 530.0f      /* the Models page's triangles a frame */
-/* The Mover page (level.c perf_draw_mover): rows as the Collision page (row 0 window, 1 cost, 2 head), PL_MV_ROWS_N metric rows from PL_MV_ROW0, four right aligned number columns. */
+/* The Mover page (level.c perf_draw_mover): rows as the Collision page (row 0 window, 1 cost, 2 head), PL_MV_ROWS_N metric rows from PL_MV_ROW0, then a head and PL_MV_TOP_N rows of object
+ * types; six right aligned number columns: the average step, probe and player move, then the slowest of each. */
 #define PL_MV_ROW_HEAD 2
 #define PL_MV_ROW0 3
-#define PL_MV_ROWS_N 24
-#define PL_MV_ROWS (PL_MV_ROW0 + PL_MV_ROWS_N)
+#define PL_MV_ROWS_N 22
+#define PL_MV_TOP_N 3
+#define PL_MV_ROW_TOP_HEAD (PL_MV_ROW0 + PL_MV_ROWS_N)
+#define PL_MV_ROW_TOP (PL_MV_ROW_TOP_HEAD + 1)
+#define PL_MV_ROWS (PL_MV_ROW_TOP + PL_MV_TOP_N)
 #define PL_MV_NAME 4.0f
-#define PL_MV_R0 262.0f
-#define PL_MV_R1 346.0f
-#define PL_MV_R2 436.0f
-#define PL_MV_R3 540.0f
+#define PL_MV_R0 208.0f
+#define PL_MV_R1 266.0f
+#define PL_MV_R2 324.0f
+#define PL_MV_R3 402.0f
+#define PL_MV_R4 462.0f
+#define PL_MV_R5 534.0f
 /* The Models page: row 0 window, 1 cost, 2 head, 3.. the top models, then PL_MP_SPLIT_HEAD and the pass split. */
 #define PL_MP_TOP_ROWS 5
 #define PL_MP_ROW_TOP 3

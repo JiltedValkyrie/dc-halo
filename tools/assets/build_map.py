@@ -857,10 +857,12 @@ def audio_dependencies(staged, sounds, music, sfx):
         start = 28 + groups * 24
         base = start + rows * 24 + tags * 12 + areas * 24 + preload * 4
         # version 2 appends u32 block_count + block_count x 32 byte block rows (sfx_areas.write_index); 1 has none
-        tail = 4 + 32 * struct.unpack_from("<I", data, base)[0] if version in (2, 3) and len(data) >= base + 4 else 0 if version == 1 else -1
-        if version == 3 and tail >= 0:   # version 3 appends u32 gain_count + gain_count x 8 byte rows
+        tail = 4 + 32 * struct.unpack_from("<I", data, base)[0] if version in (2, 3, 4) and len(data) >= base + 4 else 0 if version == 1 else -1
+        if version in (3, 4) and tail >= 0:   # version 3 appends u32 gain_count + gain_count x 8 byte rows
             tail = tail + 4 + 8 * struct.unpack_from("<I", data, base + tail)[0] if len(data) >= base + tail + 4 else -1
-        if magic != b"DCSX" or version not in (1, 2, 3) or groups > 24 or tail < 0 or len(data) != base + tail:
+        if version == 4 and tail >= 0:   # version 4 appends u32 pitch_count + pitch_count x 12 byte rows
+            tail = tail + 4 + 12 * struct.unpack_from("<I", data, base + tail)[0] if len(data) >= base + tail + 4 else -1
+        if magic != b"DCSX" or version not in (1, 2, 3, 4) or groups > 24 or tail < 0 or len(data) != base + tail:
             raise ValueError("invalid SFX index")
         group_sizes = []
         for i in range(groups):

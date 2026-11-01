@@ -72,6 +72,7 @@ static void build_table(void) {
         memcpy(p, names[v], strlen(names[v]));
         put16(p + 16, first); put16(p + 18, counts[v]);
         p[20] = (uint8_t)pools[v];
+        p[21] = v >= 2 ? AIVOX_VOICE_ALLY : 0;   /* the marines are human allies: tier T4a, aivox_prepare_allies */
         first += counts[v];
     }
     for (int v = 0; v < 4; v++)
@@ -599,7 +600,10 @@ static void test_residency_and_pending(void) {
     strcpy(blocks[2].name, "v_mar_a"); blocks[2].first = 300; blocks[2].count = 5; blocks[2].in_area = 1;
     nblocks = 3;                                                                                          /* v_mar_b is not in the index at all */
     int ready = aivox_prepare(&av);
-    CHECK(ready == 2 && av.voices[0].ready && !av.voices[1].ready && av.voices[2].ready && !av.voices[3].ready, "prepare loads the blocks of this area (%d)", ready);
+    CHECK(ready == 1 && av.voices[0].ready && !av.voices[1].ready && !av.voices[2].ready && !av.voices[3].ready, "prepare loads the enemy blocks of this area (%d)", ready);
+    CHECK(blocks[2].loads == 0, "the allies wait for aivox_prepare_allies (T4a)");
+    ready = aivox_prepare_allies(&av);
+    CHECK(ready == 1 && av.voices[2].ready && !av.voices[3].ready && av.voices[0].ready, "prepare_allies loads the ally blocks of this area (%d)", ready);
     CHECK(blocks[0].loads == 1 && blocks[1].loads == 0 && blocks[2].loads == 1, "one preload per resident block");
     /* the elite is not resident: silent. Marines pick the one resident pool voice */
     spawn(0, 1, 7001, GP_COVENANT, 5, 0);
