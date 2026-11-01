@@ -4,6 +4,12 @@ Lead final calls when Parity, Senior, Scholar, Junior no agree. One entry per ca
 
 Format: date | question | sides (who say what) | CALL | why | tracker row.
 
+## 2026-11-01 | a30 "random" dropship/Banshees and non-blocking ai_conversation (Parity F156)
+
+- Finding: a30 start dropship needs the player to enter plant_trigger or lz_bridge (no timeout); Banshees need lz_search dead or lz_ledge_safe. OpenCE route design, port matches. NOT a bug. CONV log row cancelled (H1 refuted).
+- Finding: port ai_conversation BLOCKS its thread, OpenCE starts and returns (ai_script.c:2794, hs.c:15107). Calls directly followed by action: a30 23, a50 16, b30 9, b40 4, c10 2, c40 2. Timing parity gap (e.g. a30 input returns late, waking later).
+- CALL (Lead): REBAKE WINDOW item 7 YES for a30, a50, b30, b40, c10, c40: own dormant track only for those calls (reuse F103b polled path), track tables stay under max 192, RAM 0. a10 keeps inline (she approved its timing, F78/F82 frozen): tracker DEPARTURE row for a10. Run a10 golden tests. Boot check a30 opening input return time. If the a30 boot regresses, revert a30 only.
+
 ## 2026-11-01 | Rebake window scope and Parity test boot (Parity list)
 
 - Items IN: (1) player damage with shield/armor modifiers + only-hurts-shields bit (c40 pulse, d40 oven; F31 "left on purpose" REOPENED, no RAM/hardware reason), (2) F102a unzoom, (3) F102b nav over actor, (4) marine flashlight converter event, (5) stale limitation strings (c20/c10/d40), (6) disc profile patch (map_mono default ON) from Junior, (7) dialogue_census.py constant.
