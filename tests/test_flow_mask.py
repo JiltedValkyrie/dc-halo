@@ -1,5 +1,5 @@
 """tools/assets/convert_bsp.py flowing materials (river / waterfall / coolant, docs/archive/campaign/MAPS.md "Water"): one pass per sheet. The material's
-texture is the picture; flow_vertices carries the shape's alpha (vertex alpha byte) and 2 x the shape's mean colour (vertex rgb) and scales
+texture is the picture; flow_vertices carries the shape's alpha (vertex alpha byte) and 2 x the shape's RGB (or its alpha, alpha replicate) per vertex (vertex rgb) and scales
 the picture uv; nudge_coincident_sheets lifts the upper of two coincident water / flow sheets. Also the strip decoder they rely on."""
 from pathlib import Path
 import sys
@@ -72,20 +72,25 @@ class FlowVerticesTests(unittest.TestCase):
         alpha, _ = self.run_flow([[0.5, 0.5]])     # x = 1.5: half of column 1 and column 2
         self.assertAlmostEqual(float(alpha[0]), 128, delta=2)
 
-    def test_the_colour_is_twice_the_shape_mean_and_clamped(self):
-        self.img = bitmap(alpha_left=255, alpha_right=0, grey=77)   # mean of the opaque half: 77 / 255 = 0.30
-        _, V = self.run_flow([[0.125, 0.5]])
-        np.testing.assert_allclose(V[0, 7:10], [2 * 77 / 255] * 3, atol=1e-6)
-        self.img = bitmap(alpha_left=255, alpha_right=0, grey=200)   # 2 x 0.78 > 1: clamped
-        _, V = self.run_flow([[0.125, 0.5]])
-        np.testing.assert_allclose(V[0, 7:10], [1.0] * 3)
-
-    def test_the_colour_weights_the_texels_by_their_alpha(self):
-        img = bitmap(alpha_left=255, alpha_right=0, grey=0)
-        img[:, 2:, :3] = 255   # the clear half is white but clear: it does not count
+    def test_a_rivers_colour_is_twice_the_shape_rgb_at_each_vertex_and_clamped(self):
+        """B: the shape's RGB is sampled per vertex like its alpha (no one colour a material)."""
+        img = np.zeros((4, 4, 4), np.uint8)
+        img[:, :2] = (40, 80, 120, 255)
+        img[:, 2:] = (200, 10, 0, 255)
         self.img = img
-        _, V = self.run_flow([[0.125, 0.5]])
-        np.testing.assert_allclose(V[0, 7:10], [0.0] * 3, atol=1e-6)
+        _, V = self.run_flow([[0.125, 0.5], [0.875, 0.5]])
+        np.testing.assert_allclose(V[0, 7:10], [2 * 40 / 255, 2 * 80 / 255, 2 * 120 / 255], atol=1e-6)
+        np.testing.assert_allclose(V[1, 7:10], [1.0, 2 * 10 / 255, 0.0], atol=1e-6)   # 2 x 200 / 255 > 1: clamped
+
+    def test_alpha_replicate_uses_the_mask_alpha_as_the_colour(self):
+        """A: a waterfall mask (chicago map flag 2) has its ALPHA in every channel; rgb = 2 x alpha, white where solid, whatever the mask's own rgb."""
+        img = bitmap(alpha_left=255, alpha_right=64, grey=10)
+        self.img = img
+        _, V = self.run_flow([[0.125, 0.5], [0.875, 0.5]], flow=(base_tag(), 1.0, 1.0, True))
+        np.testing.assert_allclose(V[0, 7:10], [1.0] * 3)
+        np.testing.assert_allclose(V[1, 7:10], [2 * 64 / 255] * 3, atol=1e-6)
+        _, V = self.run_flow([[0.125, 0.5]], flow=(base_tag(), 1.0, 1.0, False))   # no flag: the rgb itself
+        np.testing.assert_allclose(V[0, 7:10], [2 * 10 / 255] * 3, atol=1e-6)
 
     def test_the_picture_uv_takes_the_map_scale_after_the_mask_is_sampled(self):
         alpha, V = self.run_flow([[0.125, 0.5]], flow=(base_tag(), 2.0, 4.0))
@@ -112,9 +117,10 @@ class FlowVerticesTests(unittest.TestCase):
     def test_the_flow_entry_is_the_shape_and_the_picture_scale(self):
         flow = cb.flow_base(river())
         self.assertIsNotNone(flow)
-        base, su, sv = flow
+        base, su, sv, replicate = flow
         self.assertEqual(base.index, 3211)
         self.assertEqual((su, sv), (1.0, 4.0))
+        self.assertFalse(replicate)
         self.assertTrue(cb.is_flow({"flow": flow}))
         self.assertFalse(cb.is_flow({"flow": None}))
         self.assertIsNone(cb.flow_base(river(same=True)))
