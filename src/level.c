@@ -1364,6 +1364,26 @@ static void sample_resource_peaks(void);
     statement; \
     frame_profile_enter(&frame_profile, saved_job, timer_us_gettime64()); \
 } while (0)
+/* UPDSPLIT (F-D40-ENC1-SPIKE): the UPDATE bucket is the frame time no PROFILE_JOB claimed (d40 enc1: 590 + 507 ms with script, ai, actors, models all under 12 ms). The
+ * tick's stages in order, each mark = the microseconds since the mark before it. A frame over 200 ms prints one UPDSPLIT row (first 12 of a run) naming the stages
+ * and, last, the time since the frame's own end mark (the render, the swap) so the unclaimed gap shows as the biggest stage. Cost: one timer read a mark (about 10 a tick). */
+#define UPD_MARKS 14
+static uint64_t upd_t[UPD_MARKS];
+static const char *upd_name[UPD_MARKS];
+static unsigned upd_n;
+#define UPD_MARK(label) do { if (upd_n < UPD_MARKS) { upd_t[upd_n] = timer_us_gettime64(); upd_name[upd_n++] = (label); } } while (0)
+static void upd_split_row(uint32_t frame_us) {
+    static unsigned rows;
+    if (frame_us >= 200000u && upd_n > 1u && rows < 12u) {
+        char buf[200];
+        int n = snprintf(buf, sizeof(buf), "UPDSPLIT %lu ms tick %lu:", (unsigned long)(frame_us / 1000u), (unsigned long)gameplay.tick);
+        for (unsigned i = 1; i < upd_n && n > 0 && n < (int)sizeof(buf); i++)
+            if (upd_t[i] - upd_t[i - 1] >= 1000u) n += snprintf(buf + n, sizeof(buf) - (size_t)n, " %s %lu", upd_name[i], (unsigned long)((upd_t[i] - upd_t[i - 1]) / 1000u));
+        printf("%s\n", buf);
+        rows++;
+    }
+    upd_n = 0;
+}
 /* FP_PHYSICS split by caller for the PHYSDIAG serial line (src/phys_split.h): diagnostics only. PHYS_ENTER / PHYS_LEAVE wrap a site that already
  * switches frame_profile itself; PHYS_JOB is PROFILE_JOB(FP_PHYSICS, ...) with the part. */
 static phys_split_t phys_split;
@@ -22699,6 +22719,8 @@ static void render_world(void) {
     cperf_second(end,gpu_valid?gpu_ns:0);   /* CINEMA PERF serial row (X10PERF images only) */
     perf_feed();   /* the VERBOSE perf windows take the frame just closed (zero cost with the overlay off) */
     bsd_feed(camdiag_frame(frame_profile.last_total));   /* the VERBOSE BSP view takes the frame just closed (nothing with its tab closed) */
+    UPD_MARK("render+swap");
+    upd_split_row((uint32_t)frame_profile.last_total);
     if(frame_profile.hitch_new) {   /* Vita beta.3 style hitch log: which buckets ate a >100 ms frame. Capped so the console cannot become the hitch. */
         static const char *const names[FP_JOBS]={"update","vis","bsp","models","anim","audio","upload","wait","present","hud","other","ai","physics","script","actors","fx","detail","input","shadow","vblank","overlay"};
         char buf[200];int n=snprintf(buf,sizeof(buf),"Hitch #%u %lums:",frame_profile.hitches,(unsigned long)(frame_profile.hitch_total/1000));
@@ -29736,12 +29758,10 @@ static void decal_dist_row(const float pos[3], const float normal[3], int blood)
     const float a[3] = { va.x, va.y, va.z }, b[3] = { vb.x, vb.y, vb.z };
     coll_trace_t t;
     if (coll_trace_vision(a, b, &t) && t.fraction < 1.0f)
-        printf("DECALDIST %u: hover %.3f wu (%s at %.2f %.2f %.2f normal %.2f %.2f %.2f)
-", rows, (double)(t.fraction * 0.5f - 0.25f), blood ? "blood" : "scorch",
+        printf("DECALDIST %u: hover %.3f wu (%s at %.2f %.2f %.2f normal %.2f %.2f %.2f)\n", rows, (double)(t.fraction * 0.5f - 0.25f), blood ? "blood" : "scorch",
                (double)pos[0], (double)pos[1], (double)pos[2], (double)n.x, (double)n.y, (double)n.z);
     else
-        printf("DECALDIST %u: none within 0.25 wu (%s at %.2f %.2f %.2f normal %.2f %.2f %.2f)
-", rows, blood ? "blood" : "scorch",
+        printf("DECALDIST %u: none within 0.25 wu (%s at %.2f %.2f %.2f normal %.2f %.2f %.2f)\n", rows, blood ? "blood" : "scorch",
                (double)pos[0], (double)pos[1], (double)pos[2], (double)n.x, (double)n.y, (double)n.z);
 }
 static int fx_scorch_on_structure(const float pos[3], const float into[3]) {
@@ -32284,12 +32304,16 @@ after_input:
             gameplay.player.invulnerable=god_now || !campaign_armed || ff_invuln_left>0.0f;   /* FIREFIGHT: 2 s after a revive */
             gameplay.player.god_mode=(uint8_t)god_now;
             PHYS_JOB(PS_VEHICLES, vehicles_frame(dt,feet));   /* P-B3, vehicles spec D11: after the devices, before gameplay_update */
+            UPD_MARK("pre");
             PROFILE_JOB(FP_AI, ai_frame(dt));
+            UPD_MARK("ai_frame");
             gameplay_set_player_aim(&gameplay,fwd_axis);   /* J2a: the player's aiming vector (the enemies' `visible facing me` threat) */
             PROFILE_JOB(FP_AI, gameplay_update(&gameplay,dt,feet,&combat_world));
+            UPD_MARK("gameplay");
             pickups_physics_frame();   /* F124: the dropped pickups fall to the floor, one trace a falling pickup a tick */
             aifire_watch_frame();   /* AIFIRE diagnostic: VERBOSE row + a serial alert over 12 shots/s (her c40 "infinite fire" report) */
             PROFILE_JOB(FP_AI, carrier_burst_flush());   /* the infection forms of the carriers that burst in this update */
+            UPD_MARK("pickups+aifire+flush");
             PHYS_JOB(PS_SETTLE, actor_settle());   /* the actors in the air that did not walk: gravity (OpenCE steps every biped's physics every tick) */
             actor_veil_frame(dt);   /* ENEMY HIDE AND SLEEP: who is drawn and targetable, who sleeps */
             conv_gate_frame();      /* F26: the conversations' runs to the player and their holds, once per update */
@@ -32352,7 +32376,9 @@ after_input:
             /* OpenCE keeps the world running while the player is dead (game.c:330-403 game_tick has no death gate): scripts, encounters and
              * the AI go on. The old port skipped them (a departure, removed). Autosave stays blocked: game_safe_to_save is false while any
              * player is dead (game.c:533, players.c:965 any_player_is_dead). */
+            UPD_MARK("player+hud");
             PROFILE_JOB(FP_SCRIPT, campaign_step(dt,cam));
+            UPD_MARK("campaign_step");
             if(firefight_mode) {   /* FIREFIGHT: the director's frame; B / Esc on the victory screen leaves */
                 static uint8_t ff_chat_latch;   /* a press the chat took (Enter / Esc / B to send, cancel, close) is not the screen's until accept and back are all let go */
                 const int ff_ab=(int)((cin.pad>>PAD_A)&1u)|(int)((cin.pad>>PAD_B)&1u)|(int)((cin.keys[KEY_ENTER>>3]>>(KEY_ENTER&7))&1u)|(int)((cin.keys[KEY_ESCAPE>>3]>>(KEY_ESCAPE&7))&1u);
@@ -32367,7 +32393,9 @@ after_input:
                 if(ff.retry) { paused=5;break; }   /* RETRY on the all-dead screen: level_firefight's status 5 is a fresh run (same side, arena, PLAYERS) */
             }
             int transition;PROFILE_JOB(FP_SCRIPT, transition=campaign_events(dt));
+            UPD_MARK("campaign_events");
             if(!gameplay.player.dead && !map_lost) autosave_frame(dt);
+            UPD_MARK("autosave");
             fall_speed=player_fall;grounded=player_grounded;
             if(transition==2 && level_switch_keep_ok(video)) goto bsp_switch;   /* KEEP ACROSS BSP: the switch stays inside level_view */
             if(transition) { paused=transition;break; }
@@ -32376,12 +32404,15 @@ after_input:
              * runs twice when a fast frame stays on it. Run once per 8-tick block instead (a tick that went backwards, a restart, runs at once). */
             static uint32_t populate_last=0xFFFFFFF8u;
             if(gameplay.tick-populate_last>=8u) { populate_last=gameplay.tick&~7u;PROFILE_JOB(FP_ACTORS, populate_actors());PROFILE_JOB(FP_ACTORS, populate_pickups()); }
+            UPD_MARK("populate");
             PROFILE_JOB(FP_ACTORS, sync_actor_models());
+            UPD_MARK("sync_models");
             if(!cinema_mode) PROFILE_JOB(FP_AUDIO, actor_footsteps());
             if(loading_error) { paused=-1;break; }
             PROFILE_JOB(FP_AUDIO, campaign_voice_poll());
             listener_water_frame();
             PROFILE_JOB(FP_AUDIO, voice_frame());
+            UPD_MARK("audio");
         } else PROFILE_JOB(FP_AUDIO, audio_poll());
         PROFILE_JOB(FP_AUDIO, ambient_frame(dt));
         PROFILE_JOB(FP_AUDIO, vehicle_sound_frame(dt));

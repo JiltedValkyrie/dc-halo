@@ -267,7 +267,8 @@ static void footer(const page_t *p, const mw_hint_t *hints, int count, const cha
     if (!info->controller) { hints = NULL; count = 0; plain = "CONNECT DREAMCAST CONTROLLER"; }
     mw_help_strip(s, hints, count, LIST_X, CARD_R, 432, STRIP_Y, 640);
     if (plain) mw_text_fit(s, MW_FONT_SMALL, LIST_X, 432, plain, MW_BODY, CARD_R - LIST_X, 100, 80, 0);
-    const char *status = !info->music_ready ? "Music unavailable" : info->music_muted ? "Music muted" : NULL;
+    const char *status = !info->music_ready && !info->resident ? "Music unavailable" :   /* resident (pause) menu: the title stream is shut down on purpose (main.c audio_shutdown before a level) */
+                          info->music_muted ? "Music muted" : NULL;
     const int version_w = show_version && info->version ? tw(s, MW_FONT_SMALL, info->version, 100) : 0;   /* the status gives the version its place at the right */
     if (status) mw_text_fit(s, MW_FONT_SMALL, LIST_X, 454, status, MW_FAINT, CARD_R - LIST_X - (version_w ? version_w + 12 : 0), 100, 80, 0);
     if (version_w) mw_text_right(s, MW_FONT_SMALL, CARD_R, 454, info->version, MW_FAINT, 100);
