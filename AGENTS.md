@@ -41,7 +41,7 @@ Each session keep one name. New session replace old. No contact or wake session 
 
 ## Review gate RAM and VRAM (HARD)
 
-Every review say RAM, VRAM, audio-chip cost in numbers (KB, per map if differ). Send BACK if: resident memory grow no offset, gameplay map end load under 2 MB free, UPFAIL above 0, VRAM free under reserve. No memory line = not PASS. Check newest serial log (LOADRAM, HEAP after load, VRAM LEDGER, Texture upload failed, SFX block ... NOT loaded). Gameplay is gate. Cutscene keep own budget.
+Every review say RAM, VRAM, audio-chip cost in numbers (KB, per map if differ). Send BACK if: resident memory grow no offset, gameplay map end load under 2 MB free, UPFAIL above 0, VRAM free under reserve. No memory line = not PASS. Check newest serial log (LOADRAM, HEAP after load, VRAM LEDGER, Texture upload failed, SFX block ... NOT loaded). Release images log QUIET (errors + one-line summaries; LOADRAM and census lists need PARITYTEST image or debug row SERIAL LOG = FULL). Gameplay is gate. Cutscene keep own budget.
 
 ## F78 and F82 FROZEN (HARD)
 
