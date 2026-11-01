@@ -317,6 +317,7 @@ typedef struct { uint32_t op, a, b, c; float value; } campaign_instruction_t;
  * (type, reference_index) as the identity (:286, :383), here the one word `flag` carries both, so a flag and an object never collide. The word keeps
  * its place and size in campaign_snapshot_t: no format change (CAMPAIGN_VERSION and the save are untouched). */
 #define CAMP_NAV_OBJECT 0x80000000u
+#define CAMP_NAV_ACTOR 0x40000000u   /* the reference is the first living unit of an ai reference: its kind in bits 24-25, its low 24 bits (a50 gun_runner, F102b) */
 typedef struct { uint32_t used, flag, arrow; float z; } campaign_nav_t;
 typedef struct { uint32_t op, arg; float value; } campaign_predicate_t;
 typedef struct {

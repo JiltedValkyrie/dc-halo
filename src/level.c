@@ -20511,6 +20511,19 @@ static int nav_object_position(uint32_t name, float pos[3]) {
     return 0;
 }
 
+/* CAMP_NAV_ACTOR: the unit's middle (OpenCE the object's bounding sphere centre, hud_nav_points.c:276) of the first living unit of the reference. DEPARTURE kept from the object points: none living skips the frame, the point stays. */
+static int nav_actor_position(uint32_t flag, float pos[3]) {
+    const int row = campaign_nth_living_spawn(&campaign, (flag & 0xffffffu) | ((flag >> 24) & 3u) << 30, 0);
+    if (row < 0) return 0;
+    for (unsigned i = 0; i < GP_MAX_ACTORS; i++) {
+        const gameplay_actor_t *a = &gameplay.actors[i];
+        if (!a->occupied || a->state == GP_DEAD || a->id != (uint32_t)row) continue;
+        pos[0] = a->pos[0]; pos[1] = a->pos[1]; pos[2] = a->pos[2] + a->height * 0.5f;
+        return 1;
+    }
+    return 0;
+}
+
 static void draw_weapon_effects(void) {
     uint64_t flash_now = timer_ms_gettime64();
     float flash_dt = flash_last_ms ? (flash_now - flash_last_ms) * 0.001f : 0.0f;
@@ -20616,6 +20629,8 @@ static void draw_weapon_effects(void) {
             if (!nav->used) continue;
             if (nav->flag & CAMP_NAV_OBJECT) {
                 if (!nav_object_position(nav->flag & ~CAMP_NAV_OBJECT, where)) continue;
+            } else if (nav->flag & CAMP_NAV_ACTOR) {
+                if (!nav_actor_position(nav->flag, where)) continue;
             } else {
                 if (nav->flag >= campaign.point_count) continue;
                 memcpy(where, campaign.points[nav->flag].pos, sizeof(where));

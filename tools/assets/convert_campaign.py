@@ -66,6 +66,7 @@ VEH_UNIT_PLAYER, VEH_UNIT_SELF = NONE, NONE - 1                                 
 CAMERA_AUX = {"cinematic": 0, "control": 1, "set": 2, "skip": 3, "near_clip": 4, "dead": 5}                                                              # CAMP_CAMERA_*
 SCREEN_FLASH = 5                                                                                                   # CAMP_SCREEN_FLASH
 NAV_OBJECT = 0x80000000   # src/campaign.h CAMP_NAV_OBJECT: a nav event whose reference is a scenario object name, not a cutscene flag
+NAV_ACTOR = 0x40000000    # src/campaign.h CAMP_NAV_ACTOR: ... the first living unit of an ai reference: kind in bits 24-25, the reference's low 24 bits
 PLAYER_TEAM = 1           # players.c:1258 player->team_index = 1 (game.h _game_team_player): the team the one player is on
 # game.h _game_team_* -> the port's faction (src/gameplay.h GP_*, gameplay.c gameplay_faction_of_team; tests/test_campaign_allegiance.py pins the two together): the player is GP_PLAYER (6, appended
 # after GP_UNUSED6 so spawn rows keep their numbers), human GP_HUMAN (1, the marines), covenant 2, flood 3, sentinel 4, unused6 5 (GP_UNUSED6: marine_suicidal, hostile to every team);
@@ -920,6 +921,25 @@ class Compiler:
         index = node["data"] & 0xffff
         rows = self.inv.get("object names", [])
         return index if index < len(rows) and rows[index].get("name") in getattr(self.map, "DAMAGE_TARGETS", ()) else None
+
+    def nav_actor_reference(self, datum):
+        """(unit (list_get (ai_actors <squad or platoon>) 0)) -> the CAMP_NAV_ACTOR reference of a nav point, None for any other object expression."""
+        node = self.nodes[datum]
+        if node["flags"] & 1:
+            return None
+        outer, outer_args, _ = self.parse(datum)
+        if outer != "unit" or len(outer_args) != 1 or self.nodes[outer_args[0]]["flags"] & 1:
+            return None
+        inner, inner_args, _ = self.parse(outer_args[0])
+        if inner != "list_get" or self.nodes[inner_args[0]]["flags"] & 1:
+            return None
+        owner, owner_args, _ = self.parse(inner_args[0])
+        if owner != "ai_actors" or int(self.constant(inner_args[1])) != 0:
+            return None
+        ref = self.nodes[owner_args[0]]["data"]
+        if ref >> 30 not in (1, 2):
+            return None
+        return NAV_ACTOR | (ref >> 30) << 24 | ref & 0xffffff
 
     def named_biped(self, datum):
         """The object name index of a scenario object name leaf that is one of the module's named bipeds, else None."""
@@ -2050,6 +2070,15 @@ class Compiler:
             # CAMP_NAV_OBJECT | name, the type half of OpenCE's (type, reference_index) identity (:286).
             activate = name.startswith("activate")
             team_node, object_node = self.nodes[args[1 if activate else 0]], self.nodes[args[2 if activate else 1]]
+            actor_nav = self.nav_actor_reference(args[2 if activate else 1])
+            if actor_nav is not None:   # a50 gun_runner: (unit (list_get (ai_actors ref) 0)), resolved when the level draws it
+                if team_node["data"] & 0xffff != PLAYER_TEAM:
+                    self.note(datum, f"{name} of team {team_node['data'] & 0xffff}: the only player is on team {PLAYER_TEAM}, so no player gets or loses the nav point")
+                elif activate:
+                    self.event("nav_on", actor_nav, self.nodes[args[0]]["data"] & 0xffff, self.constant(args[3]))
+                else:
+                    self.event("nav_off", actor_nav)
+                return
             index = object_node["data"] & 0xffff
             rows = self.inv.get("object names", [])
             if not object_node["flags"] & 1 or object_node["flags"] & 4 or index >= len(rows):
