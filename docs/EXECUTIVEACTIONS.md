@@ -4,4 +4,9 @@ Lead final calls when Parity, Senior, Scholar, Junior no agree. One entry per ca
 
 Format: date | question | sides (who say what) | CALL | why | tracker row.
 
-(no entries yet)
+## 2026-11-01 | Standing orders while user away (from her)
+
+- Lead has executive authority on blockers until she returns.
+- Numbered image ONLY on a minor version bump (e.g. v0.5.0 -> v0.6.0). No increment images (storage).
+- Parity may boot Flycast now and then for one specific check, on existing images only. No other session boots.
+- Work lands on feature/campaign. Nothing merges to main until she boots and approves.
