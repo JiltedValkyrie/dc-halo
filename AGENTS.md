@@ -64,6 +64,7 @@ F78 (a10 command display layers) and F82 (a10 nav wall screens) DONE. Never touc
 - Before touch perf, render, AI, collision, anim, culling: read `docs/plans/PERF_PLAN.md`. Log boot result in `docs/PERF_NOTES.md`.
 - Map rebuild run all maps at once with Numba build Python. Stage disc after all map jobs finish.
 - Test/build workers hidden: stdout/stderr to own log, no console, no error popup.
+- Full test suite: ALWAYS 10 shards (user, 2026-11-01). Never one-by-one serial run (48 min). Shard hit MemoryError (zlib)? Rerun only those modules serially, say so in report.
 
 ## Player video settings
 
