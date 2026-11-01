@@ -18,12 +18,11 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "assets_build"
 CC = shutil.which(os.environ.get("CC", "gcc"))
 MAPS = ("a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")   # a10 has its own harness (test_campaign_integration)
-WIN_REACHED = ("a50", "b30", "b40", "c20", "c40", "d20")
+WIN_REACHED = ("a50", "b30", "b40", "c10", "c20", "c40", "d20")
 # Maps the walk does NOT beat yet, each with the named reason. Not a claim that the map is broken: the solver answers only some leaves. The test pins the list both ways (a gap map that wins must move to
 # WIN_REACHED; a map missing from both lists fails), so a gap cannot hide.
 KNOWN_GAP = {
     "a30": "objectives 6-10 fire but the walk never reaches the end: the cave / rubble / river chain (mission_cave, cont_banshee_kill, tutorial_sniper) needs Warthog / Banshee / sniper state the solver does not model",
-    "c10": "stops after objective 1 inside the swamp: mission_c10 and flicker_bridge wait for a BSP the walk does not reach (BSP chain via scripted switch_bsp, not a switch volume)",
     "d40": "game_lost by endgame_cinematics: its first branch reads hud_get_timer_ticks <= 0, true while the countdown has not started; the solver wakes that thread out of story order (walker fidelity gap, not a script loss; the d40 countdown itself is a boot measurement)",
 }
 LOST_ALLOWED = ("d40",)
@@ -39,6 +38,12 @@ A50_HARD = {
     "mig_marines_area3": "VOLUME AI_STATUS", "music_a50_02": "GLOBAL", "ini_area4_marine_reins": "GLOBAL LIVING", "mig_marines_area5": "AI_STATUS", "dialog_area5_guns": "AI_STATUS",
     "gravity_marines_revive": "GLOBAL", "ini_hangar_pelican_a": "CONST", "dialog_prison": "CAN_SEE AI_STATUS", "game_lost_script": "OBJ_HEALTH", "enc_hangar_hunters": "CONST", "ini_hangar_pelican_b": "SOUND_TIME|VOLUME", "ini_hangar_hall_open": "SOUND_TIME",
 }
+
+
+# Parity's must-end helper waits of a50 (not parked by design): after the route win and 9000 more ticks of a quiet world they all END
+A50_MUST_END = ("mig_marines_area3", "mig_marines_area5", "dialog_area5_guns", "dialog_prison", "ini_area4_marine_reins")
+# loop controllers, they come back to their first wait after a cycle (JUMP to pc 0) or wait on a global no a50 script sets (music_a50_02: global_music_on is a pruned constant): parked by design, OpenCE the same
+A50_LOOPS = {"ini_gravity_wave": "GLOBAL", "ini_muster_wave_spawn": "GLOBAL", "gravity_marines_revive": "GLOBAL", "music_a50_02": "GLOBAL"}
 
 
 def leaf_names(row):
@@ -62,6 +67,7 @@ class GateWalk(unittest.TestCase):
         built = [m for m in MAPS if (BUILD / m / "campaign" / f"{m}.dccp").exists()]
         cls.rows = {}
         cls.route = None
+        cls.drain = None
         cls.returncode = 0
         cls.stdout = ""
         if built:
@@ -75,6 +81,9 @@ class GateWalk(unittest.TestCase):
             if "a50" in built:   # route mode: only the story's own threads, one front at a time, doors by event, looks and ai_status answered
                 run = subprocess.run([str(exe), str(BUILD), "a50"], capture_output=True, text=True, env={**os.environ, "WALK_ROUTE": "1"})
                 cls.route = json.loads(run.stdout.splitlines()[-1]) if run.stdout.startswith("{") or "{" in run.stdout else None
+                run = subprocess.run([str(exe), str(BUILD), "a50"], capture_output=True, text=True,   # after the win the world runs on and the helper threads get time to end
+                                     env={**os.environ, "WALK_ROUTE": "1", "WALK_DRAIN": "9000", "WALK_EXTRA": ",".join(A50_MUST_END + tuple(A50_LOOPS))})
+                cls.drain = json.loads(run.stdout.splitlines()[-1]) if "{" in run.stdout else None
 
     @classmethod
     def tearDownClass(cls):
@@ -131,6 +140,18 @@ class GateWalk(unittest.TestCase):
         self.assertEqual([], self.route["mission_open"], "a mission_* thread did not end on the route")
         self.assertEqual(0, self.route["lost"], self.route)
         self.assertEqual(0, self.route["violations"], self.route)
+
+    def test_a50_helper_waits_end_after_the_route(self):
+        """Parity's must-end list (route mode + drain, logic only): the marine migration, the dialogue and the area 4 reinforcement waits END; what is left of the extra threads is the loop controllers."""
+        if self.drain is None:
+            self.skipTest("a50 package not built")
+        self.assertEqual(1, self.drain["won"], self.drain["beats"])
+        open_now = {h["track"]: leaf_names({"ops": h["leaves"]}) for h in self.drain["route_open"]}
+        for name in A50_MUST_END:
+            self.assertNotIn(name, open_now, f"{name} did not end after the route")
+        for name, leaf in open_now.items():
+            if name in A50_LOOPS:
+                self.assertEqual(A50_LOOPS[name], leaf, name)
 
     def test_a50_no_new_wait_that_never_ends(self):
         row = self.need("a50")

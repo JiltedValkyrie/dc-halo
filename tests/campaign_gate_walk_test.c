@@ -78,15 +78,29 @@ static void door_event(const campaign_event_t *e) {
 
 /* route mode: the threads worth driving. The mission_* threads, and every thread that sets a global a driven thread waits on (to a fixed point): the story's helpers, not the whole map */
 static uint8_t needed[CAMPAIGN_MAX_TRACKS];
+static int extras_on, no_story;
 static void needed_threads(void) {
     memset(needed, 0, sizeof needed);
     /* one story front at a time (the story is a line: a section script of mission_* erases and re-places the encounters of the one before): the first mission_* thread that runs and has not ended,
      * the dispatcher (the first mission_* thread, the one that wakes the others) only when none of them is open */
     uint32_t front = CAMPAIGN_NONE, dispatcher = CAMPAIGN_NONE;
+    unsigned story_threads = 0;
+    for (uint32_t t = 0; t < c.track_count; t++) story_threads += !strncmp(c.tracks[t].name, "mission_", 8);
+    no_story = !story_threads;
+    if (!story_threads) memset(needed, 1, c.track_count);   /* a map whose story is not in mission_* threads (c40, d40): every thread, the solver's rules for doors and looks */
     for (uint32_t t = 0; t < c.track_count; t++) {
         if (strncmp(c.tracks[t].name, "mission_", 8) || !track_runs(&c, t) || c.state.pc[t] == c.tracks[t].start + c.tracks[t].count - 1) continue;
+        {   /* a thread that sleeps on a constant false (sleep -1: parked on purpose) is no front */
+            const campaign_instruction_t *w = c.instructions + c.state.pc[t];
+            if (w->op == CAMP_OP_WAIT && w->b == 1 && c.predicates[w->a].op == CAMP_P_CONST && c.predicates[w->a].value == 0.0f) continue;
+        }
         if (dispatcher == CAMPAIGN_NONE) dispatcher = t;
         else if (front == CAMPAIGN_NONE) front = t;
+    }
+    if (extras_on && getenv("WALK_EXTRA")) {   /* (after the win, WALK_DRAIN) extra threads to drive besides the front (comma list), for finding what keeps them from ending */
+        char list[512], key[48];
+        snprintf(list, sizeof list, ",%s,", getenv("WALK_EXTRA"));
+        for (uint32_t t = 0; t < c.track_count; t++) { snprintf(key, sizeof key, ",%s,", c.tracks[t].name); if (strstr(list, key)) needed[t] = 1; }
     }
     if (front != CAMPAIGN_NONE) needed[front] = 1;
     else if (dispatcher != CAMPAIGN_NONE) needed[dispatcher] = 1;
@@ -128,6 +142,26 @@ static void needed_threads(void) {
             }
         }
     }
+}
+
+/* the switch volume of the first hop on the shortest way from one BSP to another (a breadth first search over the switches); CAMPAIGN_NONE when there is none */
+static uint32_t bsp_hop(uint32_t from, uint32_t to) {
+    uint32_t first[CAMPAIGN_MAX_BSPS], queue[CAMPAIGN_MAX_BSPS], head = 0, tail = 0;
+    for (uint32_t b = 0; b < CAMPAIGN_MAX_BSPS; b++) first[b] = CAMPAIGN_NONE - 1u;   /* unvisited */
+    if (from >= CAMPAIGN_MAX_BSPS || to >= CAMPAIGN_MAX_BSPS || from == to) return CAMPAIGN_NONE;
+    first[from] = CAMPAIGN_NONE;
+    queue[tail++] = from;
+    while (head < tail) {
+        const uint32_t b = queue[head++];
+        for (uint32_t s = 0; s < c.switch_count; s++) {
+            const campaign_switch_t *w = c.switches + s;
+            if (w->source != b || w->destination >= CAMPAIGN_MAX_BSPS || first[w->destination] != CAMPAIGN_NONE - 1u) continue;
+            first[w->destination] = b == from ? w->volume : first[b];
+            if (w->destination == to) return first[to];
+            queue[tail++] = w->destination;
+        }
+    }
+    return CAMPAIGN_NONE;
 }
 
 static unsigned seated;   /* the player sits in a vehicle seat on odd rounds: the seat tests of the scripts answer yes, then no */
@@ -257,7 +291,9 @@ int main(int argc, char **argv) {
     if (c.state.timer_enabled && !c.state.timer_paused) c.state.timer_reference++; \
     tick++; \
     } while (0)
-        while (tick < MAX_TICKS && !wins && !losts && !violations) {
+        uint32_t limit = MAX_TICKS; int drained = 0, won_before = 0;
+    again:
+        while (tick < limit && !wins && !losts && !violations) {
             STEP();
             if (++stall < ROUND) continue;
             stall = 0;
@@ -277,13 +313,16 @@ int main(int argc, char **argv) {
                     const campaign_predicate_t *p = c.predicates + i;
                     uint32_t volume = p->op == CAMP_P_VOLUME ? p->arg : CAMPAIGN_NONE;
                     if (p->op == CAMP_P_BSP && i + 2 < in->a + in->b && c.predicates[i + 1].op == CAMP_P_CONST && c.predicates[i + 2].op == CAMP_P_EQ)   /* bsp == n: walk into the switch volume that leads there */
-                        for (uint32_t s = 0; s < c.switch_count; s++)
-                            if (c.switches[s].destination == (uint32_t)c.predicates[i + 1].value && c.switches[s].source == c.state.bsp) volume = c.switches[s].volume;
+                        volume = bsp_hop(c.state.bsp, (uint32_t)c.predicates[i + 1].value);
                     if (volume == CAMPAIGN_NONE) { satisfy(p, in, player); continue; }
                     unsigned k = 0;
                     while (k < tours && tour[k] != volume) k++;
                     if (k == tours && tours < 64) tour[tours++] = volume;
                 }
+            }
+            if (route && no_story && !tours && round % 4 == 0) {   /* no story thread and nothing to do: the story goes on by walking on, through a BSP switch volume of this BSP (the player crossing into the next area) */
+                for (uint32_t k = 0, seen = 0; k < c.switch_count && !tours; k++)
+                    if (c.switches[k].source == c.state.bsp && seen++ == (round / 4) % 4u) tour[tours++] = c.switches[k].volume;
             }
             if (getenv("WALK_DEBUG") && round < 6) printf("round %u tick %u tours %u bsp %u\n", round, tick, tours, (unsigned)c.state.bsp);
             for (unsigned k = 0; k < tours && !wins && !losts && !violations; k++) {
@@ -292,7 +331,11 @@ int main(int argc, char **argv) {
             }
             if (start) memcpy(player, start->pos, sizeof player);   /* park at the start: standing in a BSP switch volume would bounce the BSP for ever */
         }
-        printf("{\"map\":\"%s\",\"ticks\":%u,\"won\":%u,\"lost\":%u,\"win_tick\":%u,\"scenes\":%u,\"violations\":%u,\"beats\":[", map, tick, wins, losts, win_tick, scenes, violations);
+        if (route && wins && getenv("WALK_DRAIN") && !drained) {   /* after the win: keep the world going so the helper threads (WALK_EXTRA) have time to end; the win stays counted */
+            drained = 1; extras_on = 1; limit = tick + (uint32_t)atoi(getenv("WALK_DRAIN")); c.state.status = CAMP_PLAYING; wins = 0; won_before = 1; stall = 0;
+            goto again;
+        }
+        printf("{\"map\":\"%s\",\"ticks\":%u,\"won\":%u,\"lost\":%u,\"win_tick\":%u,\"scenes\":%u,\"violations\":%u,\"beats\":[", map, tick, (unsigned)(wins || won_before), losts, win_tick, scenes, violations);
         for (unsigned i = 0; i < beat_count; i++) printf("%s\"%s\"", i ? "," : "", beats[i]);
         printf("],\"mode\":\"%s\",\"mission_open\":[", route ? "route" : "solver");
         for (uint32_t t = 0, n = 0; t < c.track_count; t++) {
