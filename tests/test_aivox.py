@@ -64,6 +64,24 @@ def sounds_and_entries(src, sizes=(900, 500, 700, 300)):
     return sounds, entries
 
 
+class TrueCount(unittest.TestCase):
+    def test_counts_win(self):
+        self.assertEqual(av.squad_rows(2, 3, 9, "e", "s", set()), 3)
+
+    def test_empty_counts_place_none(self):
+        self.assertEqual(av.squad_rows(0, 0, 9, "e", "s", set()), 0)
+
+    def test_script_filled_keeps_locations(self):
+        self.assertEqual(av.squad_rows(0, 0, 9, "e", "s", {"e"}), 9)
+        self.assertEqual(av.squad_rows(0, 0, 9, "e", "s", {"e/s"}), 9)
+        self.assertEqual(av.squad_rows(0, 0, 9, "e", "s", {"e/other"}), 0)
+
+    def test_script_destinations_only(self):
+        calls = [("ai_attach", ["unit", "a/1"]), ("ai_migrate", ["from", "b"]), ("ai_migrate_and_speak", ["from", "c", "x"]),
+                 ("ai_migrate_by_unit", ["u", "d"]), ("ai_spawn_actor", ["e/2"]), ("ai_attach_free", ["unit", "f"]), ("ai_place", ["g"])]
+        self.assertEqual(av.script_filled_squads(calls), {"a/1", "b", "c", "d", "e/2"})
+
+
 class Lookup(unittest.TestCase):
     def test_table_matches_opence(self):
         if OPENCE is None:

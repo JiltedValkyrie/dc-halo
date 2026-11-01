@@ -36,6 +36,7 @@ from xiso import XIso  # noqa: E402
 import sfx_quality as sfxq  # noqa: E402  (per-class sfx rates, docs/AUDIO.md "Sound effect quality")
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
 import disc_profile  # noqa: E402  (the disc-space cuts, default none: AGENTS.md "Disc profiles")
+import bake_limits  # noqa: E402  (BAKE_RESERVE_THREADS)
 
 
 def audio_dir(name):
@@ -147,7 +148,7 @@ def main():
                     help="per-class sfx rates (tools/audio/sfx_tiers.json): record = the map's assets_build/<map>/sfx/sfx_quality.json (written by tools/assets/sfx_areas.py, "
                          "every step when there is none), max = every step, off = every sfx at --sfx-rate")
     ap.add_argument("--sfx-tiers", help="tier table (default tools/audio/sfx_tiers.json)")
-    ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
+    ap.add_argument("--jobs", type=int, default=bake_limits.worker_threads())
     ap.add_argument("--out")
     ap.add_argument("--limit", type=int, default=0, help="only first N sounds (testing)")
     a = ap.parse_args()
@@ -230,4 +231,5 @@ def main():
 
 
 if __name__ == "__main__":
+    bake_limits.apply()   # the desktop stays usable during a bake
     main()
