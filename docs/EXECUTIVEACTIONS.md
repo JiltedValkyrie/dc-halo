@@ -27,6 +27,7 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Scholar: biggest player hit, OpenCE data true. Senior: cost unknown yet.
 - CALL (Lead): she parked audio when she could still test around it; goal now is full beatable story with Keyes radio and voices. Senior root-causes b30 AICA loss AFTER a50 fixes, inside the existing 1788 KB budget (floor/yield planner), no new resident. AI Banshee/Ghost pilots on b30: Senior gives RAM/CPU numbers first; do it if it fits, vehicle AI already exists (F140). Park with reason if not.
 - Tracker: F145, F142.
+- REVISION: Scholar retracted b30 AI Banshee/Ghost (scenario squads have count 0 on every difficulty, no script names them, lore says none on the island). No pilot AI work. b30 audio loss stays: Senior root cause after a50 fixes, Scholar ranks which lines matter.
 
 ## 2026-11-01 | Standing orders while user away (from her)
 
