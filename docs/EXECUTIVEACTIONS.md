@@ -18,6 +18,11 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - CALL (Lead): A+B+C+D APPROVED, E held. Conditions: subset of today's keep only, clips byte identical; hard test that every runtime-resolved name is present (idle, move dirs, crouch idle, stance rows, aim, DCDA/DCFA/DCMC/DCVS, customanim.bin); build_cinematics fails hard on a missing path clip; a10 out of scope (F78/F82 golden tests); Parity reviews; lands in the rebake window (tools edit, all-map rebake). D is an estimate: if b24 census shows b30 short, Lead decides on E pieces.
 - Placement trim SKIPPED (35.8 KB total, silent drop risk).
 
+## 2026-11-01 | d40 Echo 419 Pelican: stay C (leave)
+
+- Senior (b25 d40 boot, first load): heap after load 4534 KB (fine), VRAM end of load 463 KB free vs reserve 448 = 15 KB spare. Option B1 kinematic mesh needs about 39 KB VRAM (estimate): breaks the hard VRAM gate. 8+ printed "no AICA room" clips on d40 = 38 KB of extra impact permutations only (variety, no silent impact); audio resident 1738 of 1787 KB.
+- CALL (Lead): C leave for now. Revisit only if a texture offset of 24 KB+ VRAM is found (Scholar/Senior) or her boot shows the beat matters. Tracker: d40 Echo 419 row stays OPEN (DEPARTURE: Pelican not simulated, effects and voice play).
+
 ## 2026-11-01 | a30 "random" dropship/Banshees and non-blocking ai_conversation (Parity F156)
 
 - Finding: a30 start dropship needs the player to enter plant_trigger or lz_bridge (no timeout); Banshees need lz_search dead or lz_ledge_safe. OpenCE route design, port matches. NOT a bug. CONV log row cancelled (H1 refuted).
