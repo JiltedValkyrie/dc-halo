@@ -30,7 +30,8 @@ class Wiring(unittest.TestCase):
         if "fx_needle_detonate(" in level:   # the needle patch (not in HEAD): a needle that goes off alone
             self.assertIn("if(kind==GP_EVENT_EXPLOSION && target[0]<=0.0f) {", level)
             self.assertIn("fx_needle_detonate(&fx_pool,pos,normal,target[0]<0.0f ? 0 : fx_scorch_on_structure(pos,into));", level)
-        self.assertIn("fx_explosion_ex(&fx_pool,pos,target[0]>0 ? target[0] : 2.5f,fx_scorch_on_structure(pos,into));", level)   # a blast: along the packed direction (BlastDirection)
+        self.assertIn("const int on_surface=fx_scorch_surface(pos,into,SCORCH_BLAST_REACH_WU,at,sn);", level)   # a blast: along the packed direction (BlastDirection), the scorch ON the surface (F-DECAL-SURFACE)
+        self.assertIn("fx_explosion_at(&fx_pool,pos,target[0]>0 ? target[0] : 2.5f,on_surface ? at : NULL,sn);", level)
         self.assertIn("if(shot.hit_world) fx_impact_ex(&fx_pool,shot.point,shot.normal,fx_scorch_on_structure(shot.point,dirs[i]));", level)   # the player's hitscan
         self.assertIn("if (shot.hit_world) fx_impact_ex(&fx_pool, shot.point, shot.normal, fx_scorch_on_structure(shot.point, s[i].dir));", level)   # a vehicle gun
         self.assertIn("fx_impact_ex(&fx_pool, im->pos, im->normal, fx_scorch_on_structure(im->pos, fire_dir));", level)   # the free view
@@ -39,13 +40,15 @@ class Wiring(unittest.TestCase):
         self.assertNotIn("fx_impact(&fx_pool, ", level)
 
     def test_the_probe_meets_hulls_panels_and_scenery(self):
-        fn = _body(self.level, "static int fx_scorch_on_structure(const float pos[3], const float into[3]) {", "static int vc_damage(")
+        fn = _body(self.level, "static int fx_scorch_probe(const float pos[3], const float into[3], float ahead, float at[3], float n_out[3], int *hit) {", "static int vc_damage(")
         self.assertIn("if (fx_on_vehicle_hull(pos)) return 0;", fn)
-        self.assertIn("scorch_probe_segment(pos, into ? into : down, a, b);", fn)
+        self.assertIn("scorch_probe_segment_reach(pos, into ? into : down, ahead, a, b);", fn)
         self.assertIn("coll_trace(a, b, 0.0f, &w);", fn)                     # BSP + scenery hook
         self.assertIn("objcoll_trace(a, b, 0.0f, &o)", fn)                    # placed scenery alone
         self.assertIn("devices_trace(&devices, a, b, 0.0f, n)", fn)           # door / machine panels
-        self.assertIn("return scorch_on_structure(w.fraction, device, object);", fn)
+        self.assertIn("scorch_on_structure_tie(w.fraction, device, object, 0.01f / (SCORCH_PROBE_BACK_WU + ahead));", fn)
+        self.assertIn("scorch_snap_point(a, b, w.fraction, at)", fn)          # the blast's decal point on the world surface (F-DECAL-SURFACE)
+        self.assertIn("return fx_scorch_probe(pos, into, SCORCH_PROBE_AHEAD_WU, NULL, NULL, NULL);", self.level)   # the bullet and needle classifier: the 4 wu probe, unchanged
         # the probe's traces count as physics, bracketed like world_trace_n: enter FP_PHYSICS before the traces, restore the saved job after them
         enter = fn.index("const unsigned job = frame_profile_enter(&frame_profile, FP_PHYSICS, timer_us_gettime64());")
         leave = fn.index("frame_profile_enter(&frame_profile, job, timer_us_gettime64());")
@@ -55,7 +58,7 @@ class Wiring(unittest.TestCase):
     def test_probe_reach_and_sh4zam(self):
         h = (ROOT / "src/scorch_probe.h").read_text(encoding="utf8")
         self.assertIn("#define SCORCH_PROBE_AHEAD_WU 4.0f", h)   # margin over the plain box's 1 wu early stop on a 1000 wu hitscan
-        seg = _body(h, "static inline void scorch_probe_segment(", "static inline int scorch_on_structure(")
+        seg = _body(h, "static inline void scorch_probe_segment_reach(", "static inline int scorch_on_structure(")
         for fn in ("shz_vec3_normalize_or(", "shz_vec3_sub(", "shz_vec3_add(", "shz_vec3_scale("):
             self.assertIn(fn, seg)                                 # AGENTS.md: SH4ZAM first for math
         self.assertNotIn("for (int k", seg)
@@ -64,6 +67,9 @@ class Wiring(unittest.TestCase):
         h = (ROOT / "src/scorch_probe.h").read_text(encoding="utf8")
         self.assertIn("decals.c:2273 decal_new", h)
         self.assertIn(":2305-2313 collision_test_vector", h)
+        self.assertIn("#define SCORCH_BLAST_REACH_WU 1.0f", h)   # the effe tags' decal velocity, every blast with a decal (Parity)
+        self.assertIn("effects.c:1707-1727", h)
+        self.assertIn("projectiles.c:1353-1354", h)
 
 
 class BlastDirection(unittest.TestCase):
@@ -92,9 +98,9 @@ class BlastDirection(unittest.TestCase):
 
     def test_level_unpacks_it_for_the_probe(self):
         level = self.level
-        self.assertIn("float into[3];scorch_dir_unpack(target+1,into);", level)
-        self.assertIn("fx_explosion_ex(&fx_pool,pos,target[0]>0 ? target[0] : 2.5f,fx_scorch_on_structure(pos,into));", level)
-        self.assertNotIn("fx_explosion_ex(&fx_pool,pos,target[0]>0 ? target[0] : 2.5f,fx_scorch_on_structure(pos,NULL));", level)
+        self.assertIn("float into[3],at[3],sn[3]={0.0f,0.0f,1.0f};scorch_dir_unpack(target+1,into);", level)
+        self.assertIn("const int on_surface=fx_scorch_surface(pos,into,SCORCH_BLAST_REACH_WU,at,sn);", level)
+        self.assertNotIn("fx_scorch_surface(pos,NULL,", level)   # a blast probes along the packed direction, never an unknown one
         self.assertIn("if(kind==GP_EVENT_EXPLOSION && target[0]<=0.0f) {", level)   # a needle has no cutoff; an area blast's packed direction is not a flag
 
     def test_the_packing_is_in_the_probe_header(self):
@@ -148,6 +154,16 @@ class HostC(unittest.TestCase):
             run = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             self.assertIn("scorch probe test passed", run.stdout)
+
+    def test_the_blast_scorch_lies_on_the_surface(self):
+        """tests/scorch_snap_test.c: floor within 1 wu -> on the floor, beside a wall -> on the wall, open air -> none, the old fx_explosion_ex entry unchanged."""
+        with tempfile.TemporaryDirectory() as directory:
+            exe = Path(directory) / ("scorch_snap_test" + (".exe" if os.name == "nt" else ""))
+            env = dict(os.environ, PATH=str(Path(CC).parent) + os.pathsep + os.environ.get("PATH", ""))
+            subprocess.run([CC, *CFLAGS, str(ROOT / "tests/scorch_snap_test.c"), str(ROOT / "src/fx.c"), "-lm", "-o", str(exe)], check=True, cwd=ROOT, env=env)
+            run = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertIn("scorch snap test passed", run.stdout)
 
 
 if __name__ == "__main__":

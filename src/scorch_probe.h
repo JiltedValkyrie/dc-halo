@@ -22,13 +22,34 @@
 #define SCORCH_PROBE_AHEAD_WU 4.0f   /* and ends this far past it (4x the 1 wu a plain box stops a 1000 wu trace early) */
 #define SCORCH_PROBE_TIE (0.01f / (SCORCH_PROBE_BACK_WU + SCORCH_PROBE_AHEAD_WU))   /* 0.01 wu as a probe fraction: a panel or prop flush with the world surface counts as struck */
 
-/* The probe segment a -> b through pos along `into` (any length; zero length: straight down, the blast scorch's floor). */
-static inline void scorch_probe_segment(const float pos[3], const float into[3], float a[3], float b[3]) {
+/* The probe segment a -> b through pos along `into` (any length; zero length: straight down, the blast scorch's floor), `ahead` wu past pos. */
+static inline void scorch_probe_segment_reach(const float pos[3], const float into[3], float ahead, float a[3], float b[3]) {
     const shz_vec3_t d = shz_vec3_normalize_or(shz_vec3_init(into[0], into[1], into[2]), shz_vec3_init(0.0f, 0.0f, -1.0f));
     const shz_vec3_t p = shz_vec3_init(pos[0], pos[1], pos[2]);
-    const shz_vec3_t sa = shz_vec3_sub(p, shz_vec3_scale(d, SCORCH_PROBE_BACK_WU)), sb = shz_vec3_add(p, shz_vec3_scale(d, SCORCH_PROBE_AHEAD_WU));
+    const shz_vec3_t sa = shz_vec3_sub(p, shz_vec3_scale(d, SCORCH_PROBE_BACK_WU)), sb = shz_vec3_add(p, shz_vec3_scale(d, ahead));
     a[0] = sa.x; a[1] = sa.y; a[2] = sa.z;
     b[0] = sb.x; b[1] = sb.y; b[2] = sb.z;
+}
+static inline void scorch_probe_segment(const float pos[3], const float into[3], float a[3], float b[3]) {
+    scorch_probe_segment_reach(pos, into, SCORCH_PROBE_AHEAD_WU, a, b);
+}
+
+/* A blast's scorch lands ON the surface, not at the blast centre (F-DECAL-SURFACE). OpenCE decals.c:2273-2330 decal_new: collision_test_vector from the
+ * effect's origin along the decal part's velocity (its length is the decal's reach), the decal at collision.point on the struck plane (normal = the
+ * plane's, facing the origin); no structure surface within the velocity: no decal at all. The port runs the probe above (one coll_trace, also the
+ * classifier) with the reach as `ahead`; this turns its hit fraction into the point.
+ * SCORCH_BLAST_REACH_WU: the decal part's velocity of every blast effect with a decal (frag, plasma and rocket explosion, scorpion shell, wraith / banshee /
+ * ghost death explosion; Parity read the effe tags: lower = upper = 1.0 wu, cone 0, no random): the ray is exactly 1 wu long (effects.c:1707-1727 setup and decal_new
+ * call, :2512 effect_random_translational_velocity = magnitude x the marker forward; projectiles.c:1353-1354 the marker names, :1432-1434 marker_forwards[0] the
+ * object's forward, [1] global_down3d). A gravity blast more than 1 wu above the floor leaves no scorch, as in OpenCE. */
+#define SCORCH_BLAST_REACH_WU 1.0f
+/* The point a -> b at `fraction` (a hit inside the probe: fraction < 1), written to `at`. Returns 1 for a hit, 0 for a miss (nothing to stick to). */
+static inline int scorch_snap_point(const float a[3], const float b[3], float fraction, float at[3]) {
+    if (!(fraction < 1.0f)) return 0;
+    const shz_vec3_t pa = shz_vec3_init(a[0], a[1], a[2]), pb = shz_vec3_init(b[0], b[1], b[2]);
+    const shz_vec3_t p = shz_vec3_add(pa, shz_vec3_scale(shz_vec3_sub(pb, pa), fraction));
+    at[0] = p.x; at[1] = p.y; at[2] = p.z;
+    return 1;
 }
 
 /* A blast's probe direction in the two free floats of GP_EVENT_EXPLOSION (gameplay.c detonate -> level.c fx_scorch_on_structure): the octahedral map of the
@@ -61,10 +82,14 @@ static inline void scorch_dir_unpack(const float in[2], float d[3]) {
     d[0] = n.x; d[1] = n.y; d[2] = n.z;
 }
 
-/* 1: the scorch lands. world: coll_trace's fraction (BSP and scenery hook), device: devices_trace's, object: objcoll_trace's (1 on a miss). */
-static inline int scorch_on_structure(float world, float device, float object) {
+/* 1: the scorch lands. world: coll_trace's fraction (BSP and scenery hook), device: devices_trace's, object: objcoll_trace's (1 on a miss). tie: 0.01 wu as a
+ * fraction of the probe's length (SCORCH_PROBE_TIE for the 4.1 wu probe, 0.01 / length for another reach). */
+static inline int scorch_on_structure_tie(float world, float device, float object, float tie) {
     const float nearest_object = device < object ? device : object;
-    return !(nearest_object < 1.0f && nearest_object <= world + SCORCH_PROBE_TIE);
+    return !(nearest_object < 1.0f && nearest_object <= world + tie);
+}
+static inline int scorch_on_structure(float world, float device, float object) {
+    return scorch_on_structure_tie(world, device, object, SCORCH_PROBE_TIE);
 }
 
 #endif

@@ -105,6 +105,7 @@
 #include "sndclass.h"
 #include "scorch_probe.h"
 static int fx_scorch_on_structure(const float pos[3], const float into[3]);   /* 1: the scorch may land (BSP, not a hull, door panel or scenery: src/scorch_probe.h; below) */
+static int fx_scorch_surface(const float pos[3], const float into[3], float reach, float at[3], float n[3]);   /* 1: a scorch lands, at[] on the surface the ray met (reach wu along `into`), n[] its normal */
 #include "vehcoll.h"
 #include "dialogue.h"
 #include "hud.h"
@@ -27116,8 +27117,10 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         fx_needle_detonate(&fx_pool,pos,normal,target[0]<0.0f ? 0 : fx_scorch_on_structure(pos,into));
     }
     else if(kind==GP_EVENT_EXPLOSION) {   /* the detonating projectile's damage cutoff radius; target[1..2] the packed direction into the surface it struck (gameplay.c detonate, 0 0: down) */
-        float into[3];scorch_dir_unpack(target+1,into);
-        fx_explosion_ex(&fx_pool,pos,target[0]>0 ? target[0] : 2.5f,fx_scorch_on_structure(pos,into));
+        float into[3],at[3],sn[3]={0.0f,0.0f,1.0f};scorch_dir_unpack(target+1,into);
+        /* F-DECAL-SURFACE: the scorch sits ON the surface the decal's 1 wu ray meets (OpenCE decals.c:2273-2330 decal_new), none in the open; the flash and smoke stay at the centre */
+        const int on_surface=fx_scorch_surface(pos,into,SCORCH_BLAST_REACH_WU,at,sn);
+        fx_explosion_at(&fx_pool,pos,target[0]>0 ? target[0] : 2.5f,on_surface ? at : NULL,sn);
     }
     if(kind==GP_EVENT_CARRIER_BURST) carrier_burst(id,pos,target);   /* units.c:2689 unit_destroy -> unit_test_spawning: the body goes, the forms are queued for carrier_burst_flush */
     if(kind==GP_EVENT_PLAYER_HURT) rumble_player_damage(id,target[0]);
@@ -29697,11 +29700,14 @@ static int fx_on_vehicle_hull(const float pos[3]) {
 /* The scorch rule of decals.c:2305-2329 (structure and media only, src/scorch_probe.h): no scorch on a vehicle hull, a door / machine panel (devices_trace)
  * or placed scenery (objcoll_trace); the impact's sparks and smoke still play. into: the shot's direction, or into the surface a blast's projectile struck
  * (GP_EVENT_EXPLOSION target[1..2]); NULL: straight down. */
-static int fx_scorch_on_structure(const float pos[3], const float into[3]) {
+/* The scorch probe: the rule above (fx_scorch_on_structure) over a segment `ahead` wu long, and when `hit` is given also WHERE the world surface is: at[] the point the
+ * ray met (scorch_snap_point), n[] its normal. A blast's scorch lies there (F-DECAL-SURFACE, OpenCE decals.c:2273-2330); no world surface within the reach: *hit 0, no scorch. */
+static int fx_scorch_probe(const float pos[3], const float into[3], float ahead, float at[3], float n_out[3], int *hit) {
+    if (hit) *hit = 0;
     if (fx_on_vehicle_hull(pos)) return 0;
     static const float down[3] = { 0.0f, 0.0f, -1.0f };
     float a[3], b[3], n[3];
-    scorch_probe_segment(pos, into ? into : down, a, b);
+    scorch_probe_segment_reach(pos, into ? into : down, ahead, a, b);
     const unsigned job = frame_profile_enter(&frame_profile, FP_PHYSICS, timer_us_gettime64());   /* the probe's traces count as physics, as world_trace_n's do */
     coll_trace_t w, o;
     coll_trace(a, b, 0.0f, &w);
@@ -29710,7 +29716,20 @@ static int fx_scorch_on_structure(const float pos[3], const float into[3]) {
     const float object = objcoll_trace(a, b, 0.0f, &o) ? o.fraction : 1.0f;
     const float device = devices_trace(&devices, a, b, 0.0f, n);
     frame_profile_enter(&frame_profile, job, timer_us_gettime64());
-    return scorch_on_structure(w.fraction, device, object);
+    const int lands = scorch_on_structure_tie(w.fraction, device, object, 0.01f / (SCORCH_PROBE_BACK_WU + ahead));
+    if (hit && lands && at && n_out && scorch_snap_point(a, b, w.fraction, at)) {
+        n_out[0] = w.normal[0]; n_out[1] = w.normal[1]; n_out[2] = w.normal[2];
+        *hit = 1;
+    }
+    return lands;
+}
+static int fx_scorch_on_structure(const float pos[3], const float into[3]) {
+    return fx_scorch_probe(pos, into, SCORCH_PROBE_AHEAD_WU, NULL, NULL, NULL);
+}
+static int fx_scorch_surface(const float pos[3], const float into[3], float reach, float at[3], float n[3]) {
+    int hit;
+    fx_scorch_probe(pos, into, reach, at, n, &hit);
+    return hit;
 }
 static int vc_damage(void *user, int vi, float fraction) {
     (void)user;

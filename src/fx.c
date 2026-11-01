@@ -284,12 +284,17 @@ void fx_smoke_plume(fx_t *fx, const float pos[3], float radius) {
 
 void fx_explosion_ex(fx_t *fx, const float pos[3], float radius, int decal) {
     static const float up[3] = { 0, 0, 1 };
+    fx_explosion_at(fx, pos, radius, decal ? pos : NULL, up);   /* the old scorch: at the blast centre, lying flat */
+}
+
+void fx_explosion_at(fx_t *fx, const float pos[3], float radius, const float decal_at[3], const float decal_n[3]) {
+    static const float up[3] = { 0, 0, 1 };
     float burn = radius * FX_DECAL_BLAST;
     if (burn < FX_DECAL_BLAST_MIN)
         burn = FX_DECAL_BLAST_MIN;
     if (burn > FX_DECAL_BLAST_MAX)
         burn = FX_DECAL_BLAST_MAX;
-    if (decal) fx_decal(fx, pos, up, burn);
+    if (decal_at) fx_decal(fx, decal_at, decal_n, burn);
     fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE, pos, 0.12f, radius * 0.3f, radius * 0.7f);
     tint(f, 1.0f, 0.9f, 0.7f);
     for (int i = 0; i < 6; i++) {   /* fireball puffs */
