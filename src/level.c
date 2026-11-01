@@ -153,6 +153,7 @@ static int fx_scorch_on_structure(const float pos[3], const float into[3]);   /*
 #include "phys_split.h"
 #include "coll_prof.h"   /* the perf overlay's Collision and Models pages */
 #include "mover_prof.h"   /* ... and its Mover page */
+#include "io_prof.h"       /* ... the game thread's disc time by caller (IOPROF rows, the IO ms on a Hitch row) */
 #include <stddef.h>
 #include "portal_adj.h"
 #include "portal_door.h"
@@ -19761,6 +19762,22 @@ static void mover_page_frame(int fresh) {
     if (!mover_prof->frames) { mover_page_build(); if (show_stats >= 2) mover_prof_log(); }   /* the window just published */
 }
 
+/* One IOPROF row per 120 frame window with any disc or VMU time (VERBOSE rows on): per caller reads, KB, ms, the longest read and open, then the window's worst frame. */
+static void io_prof_log(void) {
+    static uint64_t shown_wall;
+    if(!io_prof.valid||show_stats<2||io_prof.out.wall_us==shown_wall) return;   /* no window yet, rows off, or the same window as the last row */
+    shown_wall=io_prof.out.wall_us;
+    if(!io_prof.out.io_frames) return;
+    static const char *const io_names[IOS_N]={"files","sfx","music","dlg","save"};
+    printf("IOPROF map %d frames %u io_frames %u wall_ms %lu worst_frame io_ms %lu of %lu ms",(int)map_current(),(unsigned)io_prof.out.frames,(unsigned)io_prof.out.io_frames,(unsigned long)(io_prof.out.wall_us/1000),
+           (unsigned long)(io_prof.out.worst_frame_us/1000),(unsigned long)(io_prof.out.worst_frame_len_us/1000));
+    for(unsigned i=0;i<IOS_N;i++) {
+        const io_acc_t *a=&io_prof.out.sum[i];
+        printf(" | %s ops %lu KB %lu ms %lu worst %lu opens %lu ms %lu worst %lu",io_names[i],(unsigned long)a->reads,(unsigned long)(a->bytes>>10),(unsigned long)(a->read_us/1000),(unsigned long)(a->read_worst_us/1000),
+               (unsigned long)a->opens,(unsigned long)(a->open_us/1000),(unsigned long)(a->open_worst_us/1000));
+    }
+    printf("\n");
+}
 static void perf_build_kos(void) {   /* a row a counter event: events a frame, or ms a frame and its share of the wall time for the stall (cycle) events */
     unsigned valid = 0, dead = 0;
     for (unsigned p = 0; p < KP_PAIRS; p++) {
@@ -22437,6 +22454,8 @@ static void render_world(void) {
     diag_track(stats_previous_end?elapsed:0);
     stats_previous_end=end;
     frame_profile_finish(&frame_profile,end);
+    io_prof_frame_end(&io_prof,frame_profile.last_total);   /* before the hitch log below reads io_prof.last */
+    io_prof_log();
     cperf_second(end,gpu_valid?gpu_ns:0);   /* CINEMA PERF serial row (X10PERF images only) */
     perf_feed();   /* the VERBOSE perf windows take the frame just closed (zero cost with the overlay off) */
     bsd_feed(camdiag_frame(frame_profile.last_total));   /* the VERBOSE BSP view takes the frame just closed (nothing with its tab closed) */
@@ -22445,6 +22464,12 @@ static void render_world(void) {
         char buf[200];int n=snprintf(buf,sizeof(buf),"Hitch #%u %lums:",frame_profile.hitches,(unsigned long)(frame_profile.hitch_total/1000));
         for(unsigned i=0;i<FP_JOBS&&n>0&&n<(int)sizeof(buf);i++)
             if(frame_profile.hitch_us[i]>=1000) n+=snprintf(buf+n,sizeof(buf)-(size_t)n," %s %lu",names[i],(unsigned long)(frame_profile.hitch_us[i]/1000));
+        if(n>0&&n<(int)sizeof(buf)&&io_prof.last_us>=1000) {   /* the game thread's disc time in that frame, by caller: a 500 ms update with io 480 is a disc stall */
+            static const char *const io_names[IOS_N]={"files","sfx","music","dlg","save"};
+            n+=snprintf(buf+n,sizeof(buf)-(size_t)n," | io %lu",(unsigned long)(io_prof.last_us/1000));
+            for(unsigned i=0;i<IOS_N&&n>0&&n<(int)sizeof(buf);i++)
+                if(IO_ACC_US(io_prof.last[i])>=1000) n+=snprintf(buf+n,sizeof(buf)-(size_t)n," %s %lu",io_names[i],(unsigned long)(IO_ACC_US(io_prof.last[i])/1000));
+        }
         if(frame_profile.hitches<=40) printf("%s\n",buf);
         frame_profile.hitch_new=0;
     }
@@ -31097,6 +31122,7 @@ resident_fallback:
     fx_set_decal_quality(&fx_pool, decal_quality);
     load_phase("viewmodel/fx");
     load_files_report();
+    io_prof_reset(&io_prof);   /* the load's reads are not the first frame's IO (IOPROF / Hitch rows) */
     if (campaign_mode && !firefight_mode && !cinema_mode && !dbg_upfails && !(dbg_bits & MENU_DBG_KEEPNAMES)) {   /* DEBUG KEEP TAG NAMES / UPFAILS: kept */   /* RAM (her a30 / b30 reports 2026-10-27): the tag names the game no longer reads go back to the heap (UPFAILS keeps them: a failure in play reads its name) */
         const size_t freed = asset_tag_names_drop(tag_name_runtime);
         printf("TAGNAMES: %lu KB of tag names freed after load\n", (unsigned long)(freed / 1024));
@@ -32527,7 +32553,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     open_scene_animations(scene);
     float saved[3],saved_yaw=yaw,saved_pitch=pitch;memcpy(saved,cam,12);
     stats_scene=scene;stats_previous_end=0;stats_valid=0;
-    memset(&frame_profile,0,sizeof(frame_profile));memset(cine_foot,0,sizeof(cine_foot));
+    memset(&frame_profile,0,sizeof(frame_profile));memset(cine_foot,0,sizeof(cine_foot));io_prof_reset(&io_prof);   /* a scene start: its load is not frame IO */
     cinema_mode=1;wide_forced_off=1;   /* cutscenes run at 640x480: the heroes' textures need the whole pool, and no fallback reload mid-scene */
     unsigned current=CAMPAIGN_NONE,previous=~0u;uint32_t mouth_speaker=UINT32_MAX;int result=0,loaded=0,sfx_checked=0,sfx_loaded=0,loaded_once=0;
     cam_observer_reset(&cine_obs);cine_obs_serial=0;cine_obs_elapsed=0.0f;float frame_fov=1.22173048f;

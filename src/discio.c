@@ -1,5 +1,6 @@
 /* Disc reads: see discio.h. */
 #include "discio.h"
+#include "io_prof.h"   /* the IO tab: time on the game thread inside disc calls (docs/plans/FEATURE_GAPS.md F127) */
 #if defined(_arch_dreamcast) || defined(DISCIO_REAL)
 #include <string.h>
 
@@ -7,12 +8,17 @@
 #define DISC_BOUNCE 16384u   /* 8 sectors: a misaligned destination streams through this in order */
 
 disc_stats_t disc_stats;
+#ifdef _arch_dreamcast
+io_prof_t io_prof;   /* the one IO account (io_prof.h): bss, about 0.9 KB */
+#endif
 #if DISC_UNBUFFERED
 static uint8_t bounce[DISC_BOUNCE] __attribute__((aligned(32)));
 #endif
 
 FILE *disc_fopen(const char *path, const char *mode) {
+    const uint64_t io_t = IO_T0();
     FILE *f = fopen(path, mode);
+    io_open_done(io_ctx_cur(), io_t);
     if (!f)
         return NULL;
     disc_stats.opens++;
@@ -23,7 +29,7 @@ FILE *disc_fopen(const char *path, const char *mode) {
     return f;
 }
 
-size_t disc_fread(void *dst, size_t size, size_t count, FILE *f) {
+static size_t disc_fread_impl(void *dst, size_t size, size_t count, FILE *f) {
     disc_stats.reads++;
 #if !DISC_UNBUFFERED
     const size_t got = fread(dst, size, count, f);
@@ -65,5 +71,12 @@ out:
     disc_stats.bytes += done;
     return done / size;
 #endif
+}
+
+size_t disc_fread(void *dst, size_t size, size_t count, FILE *f) {
+    const uint64_t io_t = IO_T0();
+    const size_t got = disc_fread_impl(dst, size, count, f);
+    io_read_done(io_ctx_cur(), io_t, (uint32_t)(got * size));
+    return got;
 }
 #endif
