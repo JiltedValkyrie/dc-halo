@@ -172,6 +172,14 @@ static inline void aif_start_burst(ai_fire_t *f, const ai_fire_in_t *in, uint32_
     aif_burst_geometry(f, in, rng);
 }
 
+/* The charge a trigger puts on the AI fire model (ai_fire_in_t.charge_ticks). The cycle needs the trigger held (variant rate 0: down every bursting tick, actor_combat.c:2377-2381) on a
+ * one-trigger weapon (weapons.c:2912-2930); a two-trigger weapon's trigger fires on release, so one pull stays one shot. weapons.bin has no trigger count for an AI-only weapon: the trigger's
+ * own rate tells them apart (every map: the plasma pistol's first trigger, two triggers, charging 18, rate 0; the fuel rods, one trigger, charging 37, rate 10; tests/test_weapons.py pins it). */
+static inline uint8_t ai_fire_charge_ticks(const wpn_ai_fire_t *p, const wpn_trigger_def_t *t) {
+    if (!t || p->rate_of_fire != 0.0f || !(t->rof_initial > 0.0f || t->rof_final > 0.0f)) return 0;
+    return t->charging_ticks > 255u ? 255u : (uint8_t)t->charging_ticks;
+}
+
 /* :586 actor_start_pause */
 static inline void aif_start_pause(ai_fire_t *f, const ai_fire_in_t *in, uint32_t *rng) {
     const wpn_ai_fire_t *p = in->p;

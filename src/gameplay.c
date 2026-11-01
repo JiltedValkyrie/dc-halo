@@ -2082,6 +2082,32 @@ int gameplay_aifire_worst(uint16_t *shots) {
     return aifire_worst_slot;
 }
 
+/* projectile_aim (items/projectiles.c:2061) -> projectile_aim_ballistic (:1878), low arc: a projectile with the aim ballistic flag and gravity (the fuel rod) leaves on the arc through the
+ * burst target at its initial velocity, deceleration not counted, so it can land short as in OpenCE (actor_combat.c:2296 weapon_aim, :1125 burst_aim_by_vector). Anything else flies straight.
+ * Never the lob: actor_combat.c:1882 needs a weapon_super_ballistic_range, no shipped fuel rod variant has one (not exported). */
+static shz_vec3_t ballistic_forward(const wpn_projectile_def_t *d, const float from[3], const float to[3], shz_vec3_t straight) {
+    if (!d || !(d->flags & 2u)) return straight;
+    const float acceleration = d->grav_per_tick2 * gravity_scale;
+    if (!(acceleration > 0.0f)) return straight;
+    const float dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2];
+    const float a = acceleration * acceleration * 0.25f, c = dx * dx + dy * dy + dz * dz;
+    const float root_ac = shz_sqrtf(4.0f * a * c);
+    const float height = acceleration * dz, v = d->v0;
+    float t2 = root_ac / (2.0f * a);                        /* no solution: t_max with v_min (:1973-1978) */
+    if (height + root_ac >= 0.0f && v >= shz_sqrtf(height + root_ac)) {
+        const float b = height - v * v, discriminant = b * b - 4.0f * a * c;
+        if (b < 0.0f && discriminant >= 0.0f) {
+            const float low = (-shz_sqrtf(discriminant) - b) / (2.0f * a);
+            if (low > 0.0f) t2 = low;
+        }
+    }
+    if (!(t2 > 0.0f)) return straight;
+    const float t = shz_sqrtf(t2), inv_t = 1.0f / t;
+    const shz_vec3_t arc = shz_vec3_init(dx * inv_t, dy * inv_t, dz * inv_t + t * acceleration * 0.5f);
+    const float m2 = shz_vec3_dot(arc, arc);
+    return m2 > 1.0e-12f ? shz_vec3_scale(arc, shz_inv_sqrtf(m2)) : straight;
+}
+
 /* One trigger pull (weapons.c:2480 actor_aim_projectile, :2514 projectile loop): projectiles_per_shot shots, each the burst target's
  * direction turned by a random angle between the trigger's inner error and the burst error. A hitscan trigger traces its bullet now,
  * a projectile trigger enters the pool (homing on the target), no trigger is the flat fallback ray. */
@@ -2095,6 +2121,9 @@ static void actor_shoot(gameplay_t *g, gameplay_actor_t *a, int slot, const floa
     if (l2 < 1.0e-8f) return;
     float inv = shz_inv_sqrtf(l2);
     shz_vec3_t forward = shz_vec3_init(toward[0] * inv, toward[1] * inv, toward[2] * inv);
+#if GP_AI_PROJECTILES
+    if (t && !t->hitscan && t->projectile_def != WPN_NO_PROJECTILE) forward = ballistic_forward(pdef(t->projectile_def), from, aim, forward);
+#endif
     float error = a->fire.error, inner = t ? t->error_inner : 0.0f;
     if (error == 0.0f && t) error = (t->error_lo + t->error_hi) * 0.5f;   /* weapons.c:2531: the trigger's own error */
     int n = t && t->projectiles_per_shot > 0 ? t->projectiles_per_shot : 1;
@@ -2192,7 +2221,7 @@ static int gunner_attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gam
     if (t) {
         float rate = t->rof_initial > t->rof_final ? t->rof_initial : t->rof_final;
         in.min_interval = rate > 0.0f ? (uint8_t)(30.0f / rate + 0.5f) : 0;
-        in.charge_ticks = t->charging_ticks > 255u ? 255u : (uint8_t)t->charging_ticks;   /* the Hunter's fuel rod charges 37 ticks and fires once on release (ai_fire.h) */
+        in.charge_ticks = ai_fire_charge_ticks(p, t);
     }
     fire_line_t line = { g, slot, { muzzle[0], muzzle[1], muzzle[2] } };
     float aim[3];
@@ -2281,6 +2310,7 @@ static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_
     if (t) {
         float rate = t->rof_initial > t->rof_final ? t->rof_initial : t->rof_final;
         in.min_interval = rate > 0.0f ? (uint8_t)(30.0f / rate + 0.5f) : 0;
+        in.charge_ticks = ai_fire_charge_ticks(p, t);   /* the Hunter's and specops grunt's fuel rod: a shot per charge cycle (ai_fire.h), not one every 3 ticks */
     }
     fire_line_t line = { g, slot, { from[0], from[1], from[2] } };
     float aim[3];

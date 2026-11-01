@@ -2247,6 +2247,36 @@ static void melee_ai(void) {
     ticks(110, &gw);
     CHECK(g.melees == 0 && game.actors[h].melee_state == GP_MELEE_NONE, "no charge from 8 wu (%d)", g.melees);
     CHECK(g.shots > 0, "it fires its fuel rod gun instead (%d)", g.shots);
+    /* the real attack() over b30's hunter: the fuel rod's charge cycle bounds its shots. Before attack() fed the charge (only the seated gunner did) it fired every 3 ticks of a burst */
+    gameplay_init(&game, 1, 24);
+    float rod_at[3] = { 12.0f, 0, 0 };
+    h = spawn_melee(88, GP_HUNTER, B30_HUNTER, rod_at, 3.14159f);
+    fixture_t rod = {0}; gameplay_world_t rw = world(&rod);
+    int rod_shots = 0, rod_last = -1, rod_gap = 1000, one_shot_loss = -1, burst_start = -1, first_shot = -1;
+    for (int t = 0; t < 300; t++) {
+        ticks(1, &rw);
+        if (burst_start < 0 && game.actors[h].fire.state == AIF_BURSTING) burst_start = t;
+        if (rod.shots > rod_shots) {
+            if (first_shot < 0) first_shot = t;
+            if (rod_last >= 0 && t - rod_last < rod_gap) rod_gap = t - rod_last;
+            rod_last = t; rod_shots = rod.shots;
+        }
+        if (one_shot_loss < 0 && player_loss() > 0.0f) one_shot_loss = (int)player_loss();
+        game.player.health = game.player.shield = 100.0f;   /* the player stands in the fire for the count */
+    }
+    CHECK(rod_shots >= 1 && rod_shots <= 6, "b30's hunter fires 1..6 fuel rods in 10 s, not 10 a second (%d)", rod_shots);
+    CHECK(rod_gap >= 41, "its fuel rods are at least a charge cycle (41 ticks) apart (%d)", rod_gap);
+    CHECK(first_shot >= 0 && first_shot - burst_start == 40, "the first rod leaves on the 41st tick of the burst (%d after %d)", first_shot, burst_start);
+    CHECK(one_shot_loss > 0 && one_shot_loss <= 80, "the arc reaches the player from 11 wu; one rod costs at most its 75 area damage, no kill from full health (%d of 150)", one_shot_loss);
+    const wpn_trigger_def_t *rod_trigger = weapon_trigger_at(game.actors[h].ai_trigger);
+    CHECK(rod_trigger && ai_fire_charge_ticks(hf, rod_trigger) == 37, "the hunter fuel rod charges 37 ticks in the AI model");
+    wpn_trigger_def_t two_trigger;
+    memset(&two_trigger, 0, sizeof(two_trigger));
+    two_trigger.charging_ticks = 18;   /* the plasma pistol's first trigger: rate 0, fires on release */
+    CHECK(ai_fire_charge_ticks(hf, &two_trigger) == 0, "a two-trigger weapon's charge stays out of the AI model: one pull, one shot");
+    wpn_ai_fire_t pulsed = *hf;
+    pulsed.rate_of_fire = 5.0f;   /* a pulsed variant never holds the trigger */
+    CHECK(ai_fire_charge_ticks(&pulsed, rod_trigger) == 0, "a pulsed variant has no charge cycle");
     /* the sword elite has no trigger: it never shoots, closes from 6 wu (melee range 12) and cuts for 30..35 */
     gameplay_init(&game, 1, 23);
     float sw_at[3] = { 6.0f, 0, 0 };
