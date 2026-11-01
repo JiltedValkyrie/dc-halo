@@ -175,7 +175,7 @@ class Importer(unittest.TestCase):
             self.assertEqual(len(data), size)
             for needle in (b"private folder", b"Some Artist", b"Some Song", str(t).encode()):
                 self.assertNotIn(needle, data)
-            self.assertEqual([p.name for p in out.iterdir()], ["dce_no_god_amongst_men.dcm"])   # no temp left behind
+            self.assertEqual(sorted(p.name for p in out.iterdir()), ["dce_no_god_amongst_men.dcm", "profile_record.json"])   # no temp left behind (the disc profile record sits beside the track)
 
     def test_a_missing_file_fails_and_keeps_the_old_one(self):
         mod = load_importer()
