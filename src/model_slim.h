@@ -1,8 +1,8 @@
 /* Gameplay-only model blobs (FEATURE_GAPS F85, her ruling 2026-10-31: "we don't use any other tiers for him in a30a or any gameplay in-game / corpse anymore", and the first person
- * hands at Halo's low in every preset). No SH4ZAM, no KOS: the pure rule shared by level.c load_model and the host test.
+ * hands at lod0 in every preset; their tag has one geometry, lod0 is our own cut, convert_models.py HAND_PART_CUTS). No SH4ZAM, no KOS: the pure rule shared by level.c load_model and the host test.
  *
  * A DCMD blob holds every detail tier of a hero model inside one file (convert_models.py HALO_LODS: the Chief's low, super low, medium, high, super high and the visor's tessellated
- * alternatives, 246,234 B; HERO_TIERS: the first person hands' lod0, balanced and fidelity cuts, 115,236 B). A gameplay map only ever draws each perm's lod0 and lod1 geometry
+ * alternatives, 246,234 B; HERO_TIERS: the first person hands' lod0, balanced and fidelity cuts, 116,932 B). A gameplay map only ever draws each perm's lod0 and lod1 geometry
  * (the permutation's two s16 at +32, level.c draw_regions), so every other geometry is dead weight in main RAM. model_slim_plan reads the header and tables and names the parts
  * those two geometries use (plus the visor alternatives their parts name); model_slim_build lays the blob out again from just those parts' vertex and index ranges, in the same order
  * and the same units, so a part keeps its index, its shader and its first_vertex / first_index meaning: only the dropped parts are emptied (counts 0), the dropped geometries get 0
