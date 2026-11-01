@@ -4,6 +4,13 @@ Lead final calls when Parity, Senior, Scholar, Junior no agree. One entry per ca
 
 Format: date | question | sides (who say what) | CALL | why | tracker row.
 
+## 2026-11-01 | b30 audio loss and b30 AI Banshee/Ghost (Scholar b30 audit)
+
+- Question: b30 voices + ambient bed lost at runtime (she parked it earlier: "not a priority"); beach_banshee / beach_ghost encounters never created.
+- Sides: Scholar: biggest player hit, OpenCE data true. Senior: cost unknown yet.
+- CALL (Lead): she parked audio when she could still test around it; goal now is full beatable story with Keyes radio and voices. Senior root-causes b30 AICA loss AFTER a50 fixes, inside the existing 1788 KB budget (floor/yield planner), no new resident. AI Banshee/Ghost pilots on b30: Senior gives RAM/CPU numbers first; do it if it fits, vehicle AI already exists (F140). Park with reason if not.
+- Tracker: F145, F142.
+
 ## 2026-11-01 | Standing orders while user away (from her)
 
 - Lead has executive authority on blockers until she returns.
