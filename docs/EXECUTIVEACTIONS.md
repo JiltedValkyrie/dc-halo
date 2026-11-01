@@ -4,6 +4,14 @@ Lead final calls when Parity, Senior, Scholar, Junior no agree. One entry per ca
 
 Format: date | question | sides (who say what) | CALL | why | tracker row.
 
+## 2026-11-01 | Rebake window scope and Parity test boot (Parity list)
+
+- Items IN: (1) player damage with shield/armor modifiers + only-hurts-shields bit (c40 pulse, d40 oven; F31 "left on purpose" REOPENED, no RAM/hardware reason), (2) F102a unzoom, (3) F102b nav over actor, (4) marine flashlight converter event, (5) stale limitation strings (c20/c10/d40), (6) disc profile patch (map_mono default ON) from Junior, (7) dialogue_census.py constant.
+- Item OUT: tnr hull / walk-flag format (no spec or numbers, tnr session not running). Stays parked; joins a later window.
+- Order: commit Senior batches 1-3 (no tools edit) -> PARITYTEST image -> Parity boot -> THEN tools edits + one all-map rebake. Run tests/test_a10_frozen_golden.py and test_a10_bridge_isolation.py after any convert_campaign.py edit.
+- Voice log: Senior adds 2 serial lines (VOICE start / VOICE drop) at level.c:~30468, log only, ~100 B code, no gameplay change. Parity cannot hear; start row = stream started, her ear stays final.
+- Parity boot: Q1-Q9 as listed by Parity; extras only where they overlap. One image, then recycle.
+
 ## 2026-11-01 | Disc 2 in-level scripted voices silent (Scholar all-level audit)
 
 - Question: c10 73, c20 33 (Spark narration), c40 75, d20 36, d40 83 scripted dialog lines silent; cutscene voices are staged.
