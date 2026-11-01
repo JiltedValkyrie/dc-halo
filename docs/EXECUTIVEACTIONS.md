@@ -12,6 +12,12 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - CALL (Lead): release blocker. Order: (1) [done: a30 is not a regression, needs +54 KB; b30 needs +720 KB] (2) heap diet to put b30 and a30 over 2 MB free after load (Senior, using the HEAPCENSUS rows in D:/dc-halo-tmp/parity/serial_b23_run3/run4/run5), (3) item 7 waiver revised: NO waiver on maps under 2 MB (b30 +1.9 KB needs an offset or waits), (4) verify with a second PARITYTEST image once fixes land (Q6 only, cold b30, a30, a50), (5) c40 spawn failures and sbrk rows: Parity + Senior trace.
 - Image b23-PARITYTEST recycled (her standing yes).
 
+## 2026-11-01 | Heap diet plan b30 and a30 (Senior, measured by dry run of the real keep code)
+
+- Plan: A drop --body-trim-safe from campaign pak (cyborg 391 -> ~242, -149 KB), B actor reader trim without AI-action clips (marine, elite, grunt, hunter, jackal, about -407), C needler rig skipped in campaign only (-130, FF keeps it), D hunter "alert unarmed idle%1" (-80, estimate). b30 sum -766 KB vs need 720 KB + 593 B; a30 about -527 KB vs need 54 KB. E (AI-action clips dive/evade/surprise/throw/land/celebrate/signal/warn/berserk, -348 KB) HELD IN PAK (blocks F-PARITY-EVADE later; take only what is short, with DEPARTURE row).
+- CALL (Lead): A+B+C+D APPROVED, E held. Conditions: subset of today's keep only, clips byte identical; hard test that every runtime-resolved name is present (idle, move dirs, crouch idle, stance rows, aim, DCDA/DCFA/DCMC/DCVS, customanim.bin); build_cinematics fails hard on a missing path clip; a10 out of scope (F78/F82 golden tests); Parity reviews; lands in the rebake window (tools edit, all-map rebake). D is an estimate: if b24 census shows b30 short, Lead decides on E pieces.
+- Placement trim SKIPPED (35.8 KB total, silent drop risk).
+
 ## 2026-11-01 | a30 "random" dropship/Banshees and non-blocking ai_conversation (Parity F156)
 
 - Finding: a30 start dropship needs the player to enter plant_trigger or lz_bridge (no timeout); Banshees need lz_search dead or lz_ledge_safe. OpenCE route design, port matches. NOT a bug. CONV log row cancelled (H1 refuted).
