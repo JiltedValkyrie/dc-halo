@@ -86,7 +86,7 @@ class RealA30Tests(unittest.TestCase):
     def test_dry_run_compiles_every_track(self):
         comp = self.report["compiler"]
         self.assertEqual(18, sum(1 for t in comp.tracks if t[3] in {n for n, _ in comp.threads}))
-        self.assertEqual(105, len(comp.tracks))           # dc_initial_encounters + 18 automatic + 86 woken dormant scripts reached from them (save_cave_bridge since C3)
+        self.assertEqual(142, len(comp.tracks))           # dc_initial_encounters + 18 automatic + 86 woken dormant scripts reached from them (save_cave_bridge since C3) + 37 conversations (one track each, ai_script.c:2794)
         self.assertEqual("dc_initial_encounters", comp.tracks[0][3])
         self.assertEqual(comp.skipped_rows(), self.report["audit"]["skipped"])
         self.assertEqual(comp.gated, self.report["audit"]["gated_waits"])
@@ -349,7 +349,7 @@ class RealA30Tests(unittest.TestCase):
     def test_the_capacity_phase_p_a3_lifted_and_the_audio_of_p_a4(self):
         comp = self.report["compiler"]
         self.assertEqual(0, comp.track_overflow)
-        self.assertEqual((105, 86), (len(comp.tracks), len(comp.dormant_names)))   # 1 startup track + 18 entry points + 86 woken dormant scripts, 160 fit
+        self.assertEqual((142, 123), (len(comp.tracks), len(comp.dormant_names)))   # 1 startup track + 18 entry points + 86 woken dormant scripts + 37 conversations, 192 fit
         self.assertLessEqual(len(comp.tracks), cc.MAX_TRACKS)
         self.assertNotIn("wake_slots_past_the_table", self.report["audit"])
         # the audio manifest is a30's own since P-A4 (halotags.audio_dir): real sound lengths, not the fake 30 ticks of a dry run without one
@@ -361,7 +361,7 @@ class RealA30Tests(unittest.TestCase):
         comp = self.report["compiler"]
         wakes = [row for row in comp.code if row[0] == cc.OPS["event"] and row[1] == cc.EVENT["wake"]]
         dormant = {i for i, t in enumerate(comp.tracks) if t[2] & cc.TRACK_DORMANT}
-        self.assertEqual(86, len(dormant))
+        self.assertEqual(123, len(dormant))
         self.assertTrue(all(row[2] in dormant for row in wakes))                   # patched, in range, never an automatic entry point
         self.assertEqual(dormant, {row[2] for row in wakes})                       # a dormant track nobody wakes would waste a slot
         self.assertTrue(all(t[2] == 0 for i, t in enumerate(comp.tracks) if i not in dormant))

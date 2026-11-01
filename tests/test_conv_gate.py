@@ -71,7 +71,7 @@ class Wiring(unittest.TestCase):
         cc = read("tools/assets/convert_campaign.py")
         self.assertIn('"conv_variant", "conv_hold"))}', cc)
         self.assertIn("CONVERSATION_BEGIN_TIMEOUT = 45.0", cc)
-        self.assertIn('self.emit("wait",start,2,CONVERSATION_WAIT_PERIOD,value=CONVERSATION_LINE_TIMEOUT)', cc)
+        self.assertIn('self.emit("wait",start,2+self.conv_stop_tokens(conversation_index,begun),CONVERSATION_WAIT_PERIOD,value=CONVERSATION_LINE_TIMEOUT)', cc)
         camp = read("src/campaign.c")
         self.assertIn("case CAMP_P_CONV_HOLD:", camp)
         self.assertIn("event->aux==1 && CAMP_CONV_STATUS", camp)   # aux 2 (a line gate) must not finish the conversation

@@ -1304,7 +1304,7 @@ static void test_a30_route(campaign_t *c) {
     CHECK(start!=NULL);
     if(!start) return;
     memcpy(pos,start->pos,12);
-    CHECK(c->track_count==105 && c->spawn_count==230 && c->group_count==2);   /* save_cave_bridge is woken by the cave bridge scene since C3 */
+    CHECK(c->track_count==142 && c->spawn_count==230 && c->group_count==2);   /* save_cave_bridge is woken by the cave bridge scene since C3 */
     simulate_frame(c,pos,0,movies,&checkpoints);
     /* P-C5 (F3): mission_a30 starts with cutscene_intro, 635 ticks of fades, camera points and sleeps (the camera_time waits are 0 here); the player stands in lz_lifeboat meanwhile */
     for(unsigned f=0;f<700;++f) { ++sim_frames;simulate_frame(c,pos,1.0f/30.0f,movies,&checkpoints); }
