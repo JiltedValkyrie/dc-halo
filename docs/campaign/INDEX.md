@@ -42,4 +42,7 @@ Compiled campaign runtime, maps, cutscene census, gaps and plans. One row per it
 | CMP-38 | Disc 2 dialog play order | In-level lines per map, play order, seconds; voices staged, boot HEAR reference | LIVING | 2026-11-01 | [DISC2_DIALOG_PRIORITY.md](../archive/campaign/DISC2_DIALOG_PRIORITY.md) |
 | CMP-39 | b40 boot playback checklist | Ordered beats SEE/HEAR | LIVING | 2026-11-01 | [PLAYBACK_CHECKLIST_b40.md](../archive/campaign/PLAYBACK_CHECKLIST_b40.md) |
 | CMP-40 | c10 boot playback checklist | Ordered beats SEE/HEAR | LIVING | 2026-11-01 | [PLAYBACK_CHECKLIST_c10.md](../archive/campaign/PLAYBACK_CHECKLIST_c10.md) |
+| CMP-41 | d40 Echo 419 shoot-down data | Sequence, timings, gating, options A/B/C for Senior | OPEN | 2026-11-01 | [D40_TRENCH_PELICAN.md](../archive/campaign/D40_TRENCH_PELICAN.md) |
+| CMP-42 | b30 F142 audio loss ranked | Lost AICA blocks, KB, story weight; story lines streamed = safe | OPEN | 2026-11-01 | [B30_F142_AUDIO_LOSS.md](../archive/campaign/B30_F142_AUDIO_LOSS.md) |
+| CMP-43 | HER BOOT SHEET | One page: what to check first per map, serial rows | LIVING | 2026-11-01 | [HER_BOOT_SHEET.md](../archive/campaign/HER_BOOT_SHEET.md) |
 | CMP-26 | docs/cutscenes/ | Generated scene tables per map, plus the credits roll text | GENERATED | 2026-10-30 | [cutscenes/](../cutscenes/) |
