@@ -4,6 +4,14 @@ Lead final calls when Parity, Senior, Scholar, Junior no agree. One entry per ca
 
 Format: date | question | sides (who say what) | CALL | why | tracker row.
 
+## 2026-11-01 | PRIORITY 0: heap gate fails on b30 and a30 (Parity boot of PARITYTEST b23, image recycled)
+
+- Data (Flycast, Normal, image built at c031dc9 BEFORE F128 fixes 3a/3b): b30 cold HEAP free 1283 KB (largest 1012); a30 cold 1946 KB (largest 1700; old b12-b17 logs showed 2.6-4.0 MB, so a30 LOST headroom); a50 3193 KB OK; c20 3554, c40 3584 OK. Gate: 2 MB. VRAM end of load a50/b30/c20 448 free = reserve (fit levels save 720/656/144 KB). UPFAIL 0.
+- Hunter Q1-Q5 not testable by Parity (teleport clusters did not wake the area volumes); stay for her boot.
+- Other: c40 ai_spawn_actor 80000038/80000021 "no unit made" x5 each after scene skip; "Out of memory. Requested sbrk_base" rows at load and some in play; pause footer "Music unavailable" in a50.
+- CALL (Lead): release blocker. Order: (1) find the a30 regression since b17 (git bisect by static allocations, Junior), (2) heap diet to put b30 and a30 over 2 MB free after load (Senior, using the HEAPCENSUS rows in D:/dc-halo-tmp/parity/serial_b23_run3/run4/run5), (3) item 7 waiver revised: NO waiver on maps under 2 MB (b30 +1.9 KB needs an offset or waits), (4) verify with a second PARITYTEST image once fixes land (Q6 only, cold b30, a30, a50), (5) c40 spawn failures and sbrk rows: Parity + Senior trace.
+- Image b23-PARITYTEST recycled (her standing yes).
+
 ## 2026-11-01 | a30 "random" dropship/Banshees and non-blocking ai_conversation (Parity F156)
 
 - Finding: a30 start dropship needs the player to enter plant_trigger or lz_bridge (no timeout); Banshees need lz_search dead or lz_ledge_safe. OpenCE route design, port matches. NOT a bug. CONV log row cancelled (H1 refuted).
