@@ -293,7 +293,7 @@ static void layout(const char *pack) {
             CHECK(PL_MV_NAME + (float)font_width(FONT_SMALL, "Object types (a frame)") < PL_MV_R0 - (float)font_width(FONT_SMALL, "parts") - 4);
             CHECK(PL_MV_NAME + (float)font_width(FONT_SMALL, "boulder_granite_gigantic") + 6 <= PL_MV_R0 - (float)font_width(FONT_SMALL, "99.9"));
             CHECK(PL_MV_R1 - (float)font_width(FONT_SMALL, "tests") > PL_MV_R0 + 4 && PL_MV_R2 - (float)font_width(FONT_SMALL, "vdec") > PL_MV_R1 + 4);
-            CHECK(font_width(FONT_SMALL, "Mover  99.9 steps, 99.9 probes, 99.9 player moves a frame  (window 120 frames)") + 24 <= PL_PANEL_X + PL_PANEL_W);
+            CHECK(font_width(FONT_SMALL, "Mover  99.9 steps, 99.9 probes, 99.9 player moves a frame  (window 120 frames)  HULLS") + 24 <= PL_PANEL_X + PL_PANEL_W);
             CHECK(font_width(FONT_SMALL, "profiling +9.99 ms a frame, with clock reads; vertex decode 9999 ns, 99% of a player move") + 24 <= PL_PANEL_X + PL_PANEL_W);
             CHECK(font_width(FONT_SMALL, "pad: hold LT+RT, X next view, Y freeze / resume (timed on this tab only)") + 24 <= PL_PANEL_X + PL_PANEL_W);
             CHECK(font_width(FONT_SMALL, "9999.0") <= 56 && font_width(FONT_SMALL, "9999.00") <= 62);   /* the widest figures fit a column */

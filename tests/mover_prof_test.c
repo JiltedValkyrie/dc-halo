@@ -15,11 +15,13 @@ static void conversion(void) {
     s.calls = 3; s.node_visits = 100; s.obj_nodes = 40; s.leaf_items = 50; s.obj_leaf_items = 10; s.surface_tests = 30; s.obj_surface_tests = 5;
     s.surface_decodes = 7; s.obj_surface_decodes = 3; s.leaf_decodes = 4; s.obj_leaf_decodes = 4; s.vertex_decodes = 90; s.obj_vertex_decodes = 20;
     s.f_spheres = 1; s.f_cylinders = 2; s.f_prisms = 3; s.feature_tests = 11; s.move_iterations = 6; s.obj_gathers = 3; s.obj_parts = 5;
-    s.us_struct = 10; s.us_gather = 20; s.us_parts = 30; s.us_move = 40; s.clock_reads = 16; s.leaves = 9;
+    s.surface_rejects = 20; s.obj_surface_rejects = 5; s.xf_points = 30; s.xf_vecs = 12; s.us_struct = 10; s.us_gather = 20; s.us_parts = 30; s.us_move = 40; s.clock_reads = 16; s.leaves = 9;
     mp_vec_t v;
     mp_from_stats(&s, &v);
     CHECK(v.v[MPF_NODES] == 60 && v.v[MPF_ITEMS] == 40 && v.v[MPF_TESTS] == 25 && v.v[MPF_SDEC] == 4 && v.v[MPF_LDEC] == 0 && v.v[MPF_VDEC] == 70);   /* the structure's share */
     CHECK(v.v[MPF_ONODES] == 40 && v.v[MPF_OTESTS] == 5 && v.v[MPF_ODEC] == 7 && v.v[MPF_OVDEC] == 20 && v.v[MPF_OGATH] == 3 && v.v[MPF_OPARTS] == 5);   /* the objects' */
+    CHECK(v.v[MPF_REJECTS] == 15 && v.v[MPF_OREJECTS] == 5);   /* the structure's share is the total less the objects' */
+    CHECK(v.v[MPF_XFORMS] == 42);   /* points + vectors moved into object space */
     CHECK(v.v[MPF_FEATS] == 6 && v.v[MPF_FTESTS] == 11 && v.v[MPF_ITERS] == 6 && v.v[MPF_CALLS] == 3 && v.v[MPF_LEAVES] == 9 && v.v[MPF_CLOCKS] == 16);
     CHECK(v.v[MPF_US_STRUCT] == 10 && v.v[MPF_US_GATHER] == 20 && v.v[MPF_US_PARTS] == 30 && v.v[MPF_US_MOVE] == 40 && v.v[MPF_US] == 0 && v.v[MPF_US_CLIP] == 0);
     /* a delta: every counter, newer minus older */
@@ -40,6 +42,7 @@ static void window(void) {
             memset(&v, 0, sizeof(v));
             v.v[MPF_US] = (f == 5 && k == 3) ? 9000 : 1000; v.v[MPF_US_CLIP] = 100; v.v[MPF_US_STRUCT] = 300; v.v[MPF_US_GATHER] = 150; v.v[MPF_US_PARTS] = 250; v.v[MPF_US_MOVE] = 100;
             v.v[MPF_NODES] = 30; v.v[MPF_SDEC] = (f == 5 && k == 3) ? 50 : 1; v.v[MPF_OGATH] = 2; v.v[MPF_CALLS] = 1;
+            v.v[MPF_FAR] = k < 2 ? 100u : 0u; v.v[MPF_FREE] = k < 6 ? 100u : 0u;   /* 2 of 8 steps far, 6 of 8 free: the averages are percents (tenths x10) */
             mp_add(&mp, MK_STEP, &v);
         }
         if (f % 4 == 0) {   /* a probe every fourth frame: 10 mover calls */
@@ -55,6 +58,7 @@ static void window(void) {
     const uint32_t steps = 120u * 8u, slow = 8000;
     CHECK(mp.out.avg_x10[MK_STEP][MPF_US] == (steps * 1000u + slow) * 10u / steps);                    /* one slow call in 960 */
     CHECK(mp.out.avg_x10[MK_STEP][MPF_US_CLIP] == 1000 && mp.out.avg_x10[MK_STEP][MPF_OGATH] == 20 && mp.out.avg_x10[MK_STEP][MPF_NODES] == 300);
+    CHECK(mp.out.avg_x10[MK_STEP][MPF_FAR] == 250 && mp.out.avg_x10[MK_STEP][MPF_FREE] == 750);   /* 25.0 % far, 75.0 % free */
     CHECK(mp.out.worst[MK_STEP].v[MPF_US] == 9000 && mp.out.worst[MK_STEP].v[MPF_SDEC] == 50);          /* the slowest call keeps all its fields */
     CHECK(mp.out.avg_x10[MK_PROBE][MPF_CALLS] == 100 && mp.out.worst[MK_PROBE].v[MPF_NODES] == 400);   /* 10 mover calls a probe */
     CHECK(mp.k[MK_STEP].n == 0 && mp.k[MK_PROBE].n == 0);                                              /* the window started again */

@@ -44,6 +44,11 @@ float bipmove_gravity_scale(void) { return gravity_scale; }
 #define QUERY_MARGIN 0.0625f                 /* collisions.c:903 radius += 0.0625f */
 
 bipmove_stats_t bipmove_stats;
+int bipmove_surface_reject = 1;
+void bipmove_set_surface_reject(int on) { bipmove_surface_reject = on != 0; }
+#ifndef BM_REJECT_MASK
+#define BM_REJECT_MASK 0xFu   /* the box faces tested: 0xF = xy only (the default: the same rejects as all six on the a50 / a30_a replays, 4 compares a vertex instead of 6), 0x3F adds z */
+#endif
 uint64_t (*bipmove_clock)(void);
 bipmove_type_stat_t bipmove_type_stats[BIPMOVE_TYPE_ROWS];
 unsigned bipmove_type_stats_n;
@@ -609,6 +614,7 @@ typedef struct {
     uint16_t stack[MAX_TRAVERSAL_DEPTH];
     int depth;
     int ids_only;             /* an object part: record the surface ids only (Q.sid) */
+    float lo[3], hi[3];       /* the sphere's box (center -/+ radius): the early reject of q_test_surface */
 } qctx_t;
 
 static void q_add_vertex(uint16_t id, const float *p) {   /* add_feature (collision_bsp.c:1356) */
@@ -642,6 +648,15 @@ static void q_test_surface(qctx_t *c, uint32_t id, const bipmove_surface_t *sf) 
     float p[PRISM_POINTS][3];
     for (unsigned k = 0; k < n; k++)
         bipmove_vertex(b, sf->vertex[k], p[k]);
+    if (bipmove_surface_reject) {
+        /* Exact early out (COLLISION_PLAN, junior's proof, 0 violations on a50 x4 + a30_a): when every vertex lies beyond the SAME face of the sphere's box, the polygon (their convex hull) is
+         * outside the box and so outside the sphere: no vertex is inside it, no ring edge reaches it, and the centre's foot on the plane (within the radius of the centre, because the plane
+         * straddles the sphere, else the leaf walk would not have found this surface) cannot lie in a polygon that is beyond a box face. Nothing below would have added anything. */
+        unsigned m = BM_REJECT_MASK;
+        for (unsigned k = 0; k < n && m; k++)
+            m &= (p[k][0] > c->hi[0]) | (p[k][0] < c->lo[0]) << 1 | (p[k][1] > c->hi[1]) << 2 | (p[k][1] < c->lo[1]) << 3 | (p[k][2] > c->hi[2]) << 4 | (p[k][2] < c->lo[2]) << 5;
+        if (m) { BM_STAT(surface_rejects); return; }
+    }
     const float *raw = b->planes + 4 * (size_t)(sf->plane16 & 0x7FFF);
     int flip = (sf->plane16 & 0x8000) != 0;
     int hit = 0;
@@ -767,6 +782,7 @@ static void q_descend(qctx_t *c, uint32_t ni, int depth) {
 static void run_query_mode(bipmove_bsp_t *b, const float *center, float radius, float height, float width, int ids_only) {
     qctx_t c;
     c.b = b; c.center = center; c.radius = radius; c.r2 = radius * radius; c.height = height; c.width = width; c.depth = 0; c.ids_only = ids_only;
+    for (int k = 0; k < 3; k++) { c.lo[k] = center[k] - radius; c.hi[k] = center[k] + radius; }
     Q.nv = Q.ne = Q.nsurf = Q.nleaf = Q.nseen = 0;
     q_descend(&c, 0, 0);
 }
@@ -827,12 +843,14 @@ void bipmove_set_objects(bipmove_objects_fn fn, void *user) { g_obj_fn = fn; g_o
 void bipmove_set_ignore_object(int object) { g_obj_ignore = object; }
 
 static inline void xf_point(const float *m, const float *p, float *o) {      /* matrix4x3_transform_point: row . (x y z 1), a FIPR each */
+    BM_STAT(xf_points);
     shz_vec4_t v = shz_vec4_init(p[0], p[1], p[2], 1.0f);
     o[0] = shz_vec4_dot(shz_vec4_init(m[0], m[1], m[2], m[3]), v);
     o[1] = shz_vec4_dot(shz_vec4_init(m[4], m[5], m[6], m[7]), v);
     o[2] = shz_vec4_dot(shz_vec4_init(m[8], m[9], m[10], m[11]), v);
 }
-static inline void xf_vec(const float *m, const float *d, float *o) {        /* matrix4x3_transform_vector: the linear part (the scale is in it) */
+static inline void xf_vec(const float *m, const float *d, float *o) {
+    BM_STAT(xf_vecs);        /* matrix4x3_transform_vector: the linear part (the scale is in it) */
     shz_vec3_t v = V3(d);
     o[0] = shz_vec3_dot(shz_vec3_init(m[0], m[1], m[2]), v);
     o[1] = shz_vec3_dot(shz_vec3_init(m[4], m[5], m[6]), v);
@@ -907,7 +925,7 @@ static void add_objects(const float *center, float radius, float height, float w
     int n = g_obj_fn(g_obj_user, center, radius, g_obj_ignore, objs, BIPMOVE_MAX_OBJECT_PARTS);
     BM_TADD(us_gather, t0);
 #ifndef BIPMOVE_NO_STATS
-    const unsigned long b_nodes = bipmove_stats.node_visits, b_items = bipmove_stats.leaf_items, b_tests = bipmove_stats.surface_tests,
+    const unsigned long b_nodes = bipmove_stats.node_visits, b_items = bipmove_stats.leaf_items, b_tests = bipmove_stats.surface_tests, b_rej = bipmove_stats.surface_rejects,
                         b_sdec = bipmove_stats.surface_decodes, b_ldec = bipmove_stats.leaf_decodes, b_vdec = bipmove_stats.vertex_decodes;
     bipmove_stats.obj_gathers++; bipmove_stats.obj_parts += (unsigned long)n;
 #endif
@@ -936,6 +954,7 @@ static void add_objects(const float *center, float radius, float height, float w
     bipmove_stats.obj_nodes += bipmove_stats.node_visits - b_nodes;
     bipmove_stats.obj_leaf_items += bipmove_stats.leaf_items - b_items;
     bipmove_stats.obj_surface_tests += bipmove_stats.surface_tests - b_tests;
+    bipmove_stats.obj_surface_rejects += bipmove_stats.surface_rejects - b_rej;
     bipmove_stats.obj_surface_decodes += bipmove_stats.surface_decodes - b_sdec;
     bipmove_stats.obj_leaf_decodes += bipmove_stats.leaf_decodes - b_ldec;
     bipmove_stats.obj_vertex_decodes += bipmove_stats.vertex_decodes - b_vdec;

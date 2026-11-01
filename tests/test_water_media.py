@@ -117,7 +117,7 @@ class WiringTest(unittest.TestCase):
     def test_foot_material_is_28_under_water(self):
         text = (ROOT / "src/footstep.c").read_text(encoding="utf8")
         self.assertIn("matfx_foot_material(hit, t.material)", text)
-        self.assertIn("foot_snd((unsigned)foot, (unsigned)event, material)", text)
+        self.assertIn("foot_snd_or_fallback((unsigned)foot, (unsigned)event, material)", text)   # F123: 28 first, its fallbacks (0, 1) only when the export cut 28's sound
         self.assertIn("matfx_foot(foot, event, material, at, t.normal, player);", text)
 
     def test_the_staging_knows_the_file(self):

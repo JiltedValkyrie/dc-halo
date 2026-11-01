@@ -578,7 +578,8 @@ class A30BakeTests(unittest.TestCase):
         areas = json.loads((A30 / "sfx" / "sfx_areas.json").read_text())["report"]
         self.assertEqual(areas["runtime_over_budget"], [])
         for area, row in areas["runtime"].items():
-            self.assertLess(row["total"], areas["runtime_budget_bytes"], area)
+            self.assertLess(row["floor"], areas["runtime_budget_bytes"], area)   # R1: the floor fits; the yield is lazy (S steps), so total may pass the budget
+            self.assertLessEqual(row["floor"] + row["yield"], 2048 * 1024 - 0x21100, area)   # but never the whole AICA pool (1915.75 KB after the R2 reclaim)
         self.assertLess(max(self.report["resident_bytes_per_area"].values()), 320 * 1024)         # the vehicle and machine loops, one area
 
 

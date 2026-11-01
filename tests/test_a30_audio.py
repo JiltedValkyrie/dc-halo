@@ -130,7 +130,8 @@ class A30DataTests(unittest.TestCase):
         self.assertFalse(report["runtime_over_budget"])
         self.assertTrue(all(row["play"] < 1200 * 1024 for row in report["runtime"].values()))   # footsteps, ambience, vehicles, machine loops and vocals: 1.16 MB (a30_a: 1159 KB, of which the machines 95 KB)
         # with the weapons + HUD pinned (sfx_areas.resident_sound_tags) and the sfx quality steps (docs/archive/audio/AUDIO.md "Sound effect quality"): under the budget minus the 96 KB margin
-        self.assertTrue(all(row["total"] <= report["sfx_quality"]["line_bytes"] for row in report["runtime"].values()))
+        # R1 true model: the floor (pinned + 1-perm responses, beds, voices, loops) must fit the line; the yield (2nd perms, ambd, chatter, allies) loads lazily and gives way
+        self.assertTrue(all(row["floor"] <= report["sfx_quality"]["line_bytes"] and row["floor"] + row["yield"] == row["total"] for row in report["runtime"].values()))
 
 
 if __name__ == "__main__":

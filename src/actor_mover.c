@@ -86,6 +86,14 @@ const char *amove_mode(void) { return M.on ? "bip" : "old"; }
 void amove_add_us(uint32_t us) { frame.us += us; }
 void amove_frame_read_reset(amove_frame_t *out) { if (out) *out = frame; memset(&frame, 0, sizeof frame); }
 
+static amove_sweep_probe_fn sweep_probe;     /* I2: junior's sweep (NULL: none) */
+static int probe_mode = AMOVE_PROBE_OLD;
+static amove_probe_report_t probe_total;     /* COMPARE totals since the last amove_load */
+void amove_set_sweep_probe(amove_sweep_probe_fn fn) { sweep_probe = fn; }
+void amove_set_probe_mode(int mode) { probe_mode = mode == AMOVE_PROBE_SWEEP || mode == AMOVE_PROBE_COMPARE ? mode : AMOVE_PROBE_OLD; }
+int amove_probe_mode(void) { return sweep_probe ? probe_mode : AMOVE_PROBE_OLD; }
+void amove_probe_report(amove_probe_report_t *out) { if (out) *out = probe_total; }
+
 size_t amove_memory(void) {
     /* the .dcm, the BSP struct, its decode cache, and the shared scratch of bipmove.c when the mover is its only holder (with the scenery parts of objcoll.c loaded the scratch is theirs
      * too and is not counted twice) */
@@ -132,6 +140,7 @@ static int read_rows(void) {
 
 int amove_load(const char *dcm_path) {
     amove_unload();
+    memset(&probe_total, 0, sizeof probe_total);   /* I2: the divergence report is per load */
     if (!M.enabled) return -1;
     const uint32_t *nodes; const float *planes; uint32_t node_count, plane_count;
     const char *why = "no collision bsp";
@@ -308,7 +317,7 @@ static float free_xy(const bipmove_plane_t *plane, const float d[2], const bipmo
     return length * inv * scale;
 }
 
-int amove_probe_reach(const amove_body_t *who, float pos[3], const float delta[3], float *reach) {
+static int probe_mover(const amove_body_t *who, float pos[3], const float delta[3], float *reach) {
     if (reach) *reach = 1.0f;
     if (!M.on) return 0;
     float length = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(delta[0], delta[1])));   /* shz_sqrtf, not shz_vec2_magnitude: that one is NaN at 0 (fsrra(0) * 0) */
@@ -396,6 +405,34 @@ int amove_probe_reach(const amove_body_t *who, float pos[3], const float delta[3
         if (!blocked && mx * mx + my * my <= AMOVE_PROBE_SIDE * AMOVE_PROBE_SIDE) r = 1.0f;
         *reach = r >= (blocked ? 0.999f : AMOVE_PROBE_SLACK) ? 1.0f : r;
     }
+    return blocked;
+}
+
+/* I2: the mover walk (OLD), the sweep (SWEEP) or both (COMPARE: the mover's answer, the sweep's counted against it). */
+int amove_probe_reach(const amove_body_t *who, float pos[3], const float delta[3], float *reach) {
+    const int mode = amove_probe_mode();
+    if (mode == AMOVE_PROBE_OLD || !M.on) return probe_mover(who, pos, delta, reach);
+    const bipmove_kind_t *k = kind_of(who->variant_tag, who->kind);
+    float swept[3] = { pos[0], pos[1], pos[2] }, sweep_reach = 1.0f;
+    if (mode == AMOVE_PROBE_SWEEP) {
+        frame.probes++;
+        int blocked = sweep_probe(k, pos, delta, swept, &sweep_reach);
+        memcpy(pos, swept, sizeof swept);
+        if (reach) *reach = sweep_reach;
+        return blocked;
+    }
+    const float start[3] = { pos[0], pos[1], pos[2] }, start_z = pos[2];
+    float mover_reach = 1.0f;
+    int blocked = probe_mover(who, pos, delta, &mover_reach);
+    int swept_blocked = sweep_probe(k, start, delta, swept, &sweep_reach);
+    float rise = pos[2] - start_z, dr = mover_reach - sweep_reach;
+    int stair = rise > AMOVE_PROBE_STAIR_RISE || rise < -AMOVE_PROBE_STAIR_RISE;
+    int diverged = blocked != swept_blocked || dr > AMOVE_PROBE_DIVERGE_REACH || dr < -AMOVE_PROBE_DIVERGE_REACH;
+    frame.probe_compared++; probe_total.compared++;
+    frame.probe_diverged += (uint32_t)diverged; probe_total.diverged += (uint32_t)diverged;
+    frame.probe_stair_legs += (uint32_t)stair; probe_total.stair_legs += (uint32_t)stair;
+    frame.probe_stair_diverged += (uint32_t)(stair && diverged); probe_total.stair_diverged += (uint32_t)(stair && diverged);
+    if (reach) *reach = mover_reach;
     return blocked;
 }
 

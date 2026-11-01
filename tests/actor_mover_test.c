@@ -184,6 +184,56 @@ static void state_tests(const char *places) {
 /* K1b: the review findings of the actor mover (docs/PERF_NOTES.md "K1b"). open_place = a10a feet position on an open floor (tests/data/stepup places are walls). */
 static const float open_place[3] = { -42.702f, -28.400f, 0.011f };
 
+/* I2 seam: a stub sweep that says "blocked half way" for headings with a +x component and "free" otherwise */
+static int sweep_calls;
+static int stub_sweep(const bipmove_kind_t *kind, const float pos[3], const float delta[3], float out_pos[3], float *reach) {
+    (void)kind;
+    sweep_calls++;
+    int blocked = delta[0] > 0.0f;
+    float f = blocked ? 0.5f : 1.0f;
+    out_pos[0] = pos[0] + delta[0] * f; out_pos[1] = pos[1] + delta[1] * f; out_pos[2] = pos[2];
+    *reach = f;
+    return blocked;
+}
+
+static void probe_mode_tests(void) {
+    amove_body_t marine = { 21, GP_INVALID_ID, GP_MARINE, 0, 0.0f };
+    const float d[3] = { 2.0f, 0.0f, 0.0f }, back[3] = { -2.0f, 0.0f, 0.0f };
+    float p[3], r, q[3], rq;
+    amove_set_probe_mode(AMOVE_PROBE_SWEEP);
+    CHECK(amove_probe_mode() == AMOVE_PROBE_OLD, "no sweep plugged in: OLD");
+    amove_set_sweep_probe(stub_sweep);
+    /* OLD: the mover only, the sweep never runs */
+    amove_set_probe_mode(AMOVE_PROBE_OLD);
+    sweep_calls = 0;
+    memcpy(q, open_place, sizeof q);
+    int old_blocked = amove_probe_reach(&marine, q, d, &rq);
+    CHECK(sweep_calls == 0, "OLD runs no sweep");
+    /* SWEEP: the sweep's answer and position */
+    amove_set_probe_mode(AMOVE_PROBE_SWEEP);
+    memcpy(p, open_place, sizeof p);
+    CHECK(amove_probe_reach(&marine, p, d, &r) == 1 && r == 0.5f && fabsf(p[0] - (open_place[0] + 1.0f)) < 1e-5f && sweep_calls == 1, "SWEEP returns the sweep (reach %.2f)", r);
+    /* COMPARE: the mover's answer, the sweep counted against it */
+    amove_set_probe_mode(AMOVE_PROBE_COMPARE);
+    amove_frame_t f;
+    amove_frame_read_reset(&f);
+    memcpy(p, open_place, sizeof p);
+    int cmp_blocked = amove_probe_reach(&marine, p, d, &r);
+    CHECK(cmp_blocked == old_blocked && r == rq && p[0] == q[0] && p[1] == q[1] && p[2] == q[2], "COMPARE answers like OLD");
+    memcpy(p, open_place, sizeof p);
+    int back_blocked = amove_probe_reach(&marine, p, back, &r);
+    amove_frame_read_reset(&f);
+    CHECK(f.probe_compared == 2, "two probes compared (%u)", f.probe_compared);
+    /* the stub says blocked at 0.5 forward, free at 1 back: a different flag or a reach gap past AMOVE_PROBE_DIVERGE_REACH is a divergence */
+    uint32_t want = (uint32_t)(old_blocked != 1 || fabsf(rq - 0.5f) > AMOVE_PROBE_DIVERGE_REACH) + (uint32_t)(back_blocked != 0 || fabsf(r - 1.0f) > AMOVE_PROBE_DIVERGE_REACH);
+    CHECK(f.probe_diverged == want, "divergences counted against the mover (%u, want %u)", f.probe_diverged, want);
+    amove_probe_report_t rep;
+    amove_probe_report(&rep);
+    CHECK(rep.compared >= 2 && rep.diverged == f.probe_diverged, "the load's totals follow (%u of %u)", rep.diverged, rep.compared);
+    amove_set_probe_mode(AMOVE_PROBE_OLD);
+    amove_set_sweep_probe(NULL);
+}
+
 static void probe_tests(void) {
     amove_body_t marine = { 21, GP_INVALID_ID, GP_MARINE, 0, 0.0f };
     int free_dirs = 0, step_down_ok = 0, air_blocked = 0;
@@ -399,7 +449,7 @@ static void player_tests(void) {
         CHECK(fabsf(apex[d] - expect) < 0.012f && apex[d] > 0.25f && apex[d] < 0.32f, "dt %.4f: jump apex %.3f wu (the 3.2 gravity model gives %.3f, 0.306 continuous)", dts[d], apex[d], expect);
         CHECK(s.landed_frame >= 0 && fabsf(s.landed_at - 0.875f) < 0.12f && fabsf(s.impact - 1.4f) < 0.25f, "dt %.4f: landed after %.3f s at %.3f wu/s (0.875 s, 1.4 expected) frame %d", dts[d], s.landed_at, s.impact, s.landed_frame);
     }
-    printf("player_jump_apex %.3f %.3f %.3f %.3f\n", apex[0], apex[1], apex[2], apex[3]);
+    printf("player_jump_apex %.3f %.3f %.3f %.3f\n", apex[0], apex[1], apex[2], apex[3]);
     /* the air control stays instant (the wall guard must not touch a jump on open ground): holding the facing in the air covers 1.6 wu/s over the whole flight, whatever the frame time. OpenCE's own
      * 0.035 / 30 air acceleration would cover 0.2-0.8 wu of it and depend on dt */
     if (heading >= 0) {
@@ -740,7 +790,7 @@ int main(int argc, char **argv) {
         printf("\ninfection_climbs %d\n", how == 1 ? (inf.biped_flags & BIPMOVE_KIND_CLIMBS_ANYTHING) != 0 : -1);
     }
     ram_tests();
-    if (strcmp(argv[3], "-")) { state_tests(argv[3]); probe_tests(); spawn_tests(); player_embed_tests(); stand_tests(); nan_tests(); }   /* "-": only the biped rows of the packages (any map's BSP carries its map's rows; the place tests are a10a's) */
+    if (strcmp(argv[3], "-")) { state_tests(argv[3]); probe_tests(); probe_mode_tests(); spawn_tests(); player_embed_tests(); stand_tests(); nan_tests(); }   /* "-": only the biped rows of the packages (any map's BSP carries its map's rows; the place tests are a10a's) */
     for (int i = 4; i < argc; i++) row_tests(argv[i]);
     printf(failed ? "FAILED\n" : "ok\n");
     return failed != 0;

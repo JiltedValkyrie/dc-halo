@@ -12,7 +12,9 @@
 #define GRID_MAX_CELLS 65536u   /* cell edge doubles past this (a map's object spread is ~1000 wu, a10 less) */
 
 static uint8_t *pak;
+static objcoll_model_t *model_rows;   /* a v2 pak's 36 byte rows widened to the 40 byte row (alt_first = none); NULL for a v3 pak, whose rows are read in place */
 static const objcoll_model_t *models;
+static int mover_hulls;               /* objcoll_set_mover_hulls: the movers read a model's alt parts (convex hulls) instead of its real ones */
 static const objcoll_part_t *parts;
 static const objcoll_script_t *scripted;
 static coll_model_t *part_models;
@@ -92,8 +94,11 @@ int objcoll_load_features(const char *path) {
         free(bsps); bipmove_cache_free(cache); free(buf);
         return -1;
     }
-    for (uint32_t m = 0; m < model_count; m++)   /* the Mover page's per-type rows name a part by its model tag */
+    for (uint32_t m = 0; m < model_count; m++) {   /* the Mover page's per-type rows name a part by its model tag (the alt parts count under the same tag) */
         for (uint32_t j = 0; j < models[m].part_count && models[m].first_part + j < part_count; j++) bsps[models[m].first_part + j].tag = models[m].tag;
+        if (models[m].alt_first != OBJCOLL_NO_ALT)
+            for (uint32_t j = 0; j < models[m].part_count && models[m].alt_first + j < part_count; j++) bsps[models[m].alt_first + j].tag = models[m].tag;
+    }
     feat_pak = buf; feat_parts = bsps; feat_cache = cache;
     feat_bytes = (size_t)n + (size_t)part_count * sizeof(*bsps) + bipmove_cache_bytes(BIPMOVE_OBJECT_SURF_SLOTS, BIPMOVE_OBJECT_LEAF_SLOTS);
     bipmove_set_objects(objcoll_gather, NULL);
@@ -103,8 +108,8 @@ int objcoll_load_features(const char *path) {
 void objcoll_free(void) {
     features_free();
     objcoll_clear();
-    free(part_models); free(pak);
-    pak = NULL; models = NULL; parts = NULL; scripted = NULL; part_models = NULL;
+    free(part_models); free(model_rows); free(pak);
+    pak = NULL; models = NULL; model_rows = NULL; parts = NULL; scripted = NULL; part_models = NULL;
     model_count = part_count = script_count = 0;
 }
 
@@ -120,16 +125,29 @@ int objcoll_load(const char *path) {
     fclose(f);
     uint32_t h[4];
     if (ok) memcpy(h, buf, sizeof(h));
-    ok = ok && !memcmp(buf, "DCOC", 4) && h[1] == 2 && h[2] <= ((size_t)n - 16) / sizeof(objcoll_model_t) &&
-         h[3] <= ((size_t)n - 16 - (size_t)h[2] * sizeof(objcoll_model_t)) / sizeof(objcoll_script_t);
-    size_t size = (size_t)n, scripts_at = 16 + (size_t)(ok ? h[2] : 0) * sizeof(objcoll_model_t);
+    /* v2: 36 byte model rows (no alt parts); v3: 40 byte rows with alt_first (the convex hull parts the movers use when objcoll_set_mover_hulls is on) */
+    const size_t row = ok && h[1] == 3 ? sizeof(objcoll_model_t) : 36;
+    ok = ok && !memcmp(buf, "DCOC", 4) && (h[1] == 2 || h[1] == 3) && h[2] <= ((size_t)n - 16) / row &&
+         h[3] <= ((size_t)n - 16 - (size_t)h[2] * row) / sizeof(objcoll_script_t);
+    size_t size = (size_t)n, scripts_at = 16 + (size_t)(ok ? h[2] : 0) * row;
     size_t parts_at = scripts_at + (size_t)(ok ? h[3] : 0) * sizeof(objcoll_script_t);
     uint32_t count = 0;
+    objcoll_model_t *widened = NULL;
     const objcoll_model_t *m = (const objcoll_model_t *)(buf + 16);
-    for (uint32_t i = 0; ok && i < h[2]; i++) {   /* parts follow the models; their count is the highest first + count */
-        if (m[i].first_part > ((size - parts_at) / sizeof(objcoll_part_t)) ||
-            m[i].part_count > ((size - parts_at) / sizeof(objcoll_part_t)) - m[i].first_part) ok = 0;
+    if (ok && h[1] == 2) {
+        widened = h[2] ? malloc(h[2] * sizeof(objcoll_model_t)) : NULL;
+        if (h[2] && !widened) ok = 0;
+        for (uint32_t i = 0; ok && i < h[2]; i++) { memcpy(&widened[i], buf + 16 + 36 * (size_t)i, 36); widened[i].alt_first = OBJCOLL_NO_ALT; }
+        m = widened;
+    }
+    for (uint32_t i = 0; ok && i < h[2]; i++) {   /* parts follow the models; their count is the highest first + count (alt parts included) */
+        const size_t room = (size - parts_at) / sizeof(objcoll_part_t);
+        if (m[i].first_part > room || m[i].part_count > room - m[i].first_part) ok = 0;
         else if (m[i].first_part + m[i].part_count > count) count = m[i].first_part + m[i].part_count;
+        if (ok && m[i].alt_first != OBJCOLL_NO_ALT) {
+            if (m[i].alt_first > room || m[i].part_count > room - m[i].alt_first) ok = 0;
+            else if (m[i].alt_first + m[i].part_count > count) count = m[i].alt_first + m[i].part_count;
+        }
     }
     coll_model_t *cm = ok && count ? malloc(count * sizeof(coll_model_t)) : NULL;
     if (ok && count && !cm) ok = 0;
@@ -137,11 +155,19 @@ int objcoll_load(const char *path) {
     for (uint32_t i = 0; ok && i < count; i++)
         ok = p[i].offset >= parts_at + (size_t)count * sizeof(objcoll_part_t) && p[i].offset <= size &&
              p[i].size <= size - p[i].offset && coll_model_parse(buf + p[i].offset, p[i].size, &cm[i]) == 0;
-    if (!ok) { free(cm); free(buf); return -1; }
-    pak = buf; models = m; parts = p; part_models = cm;
+    if (!ok) { free(cm); free(widened); free(buf); return -1; }
+    pak = buf; model_rows = widened; models = m; parts = p; part_models = cm;
     scripted = (const objcoll_script_t *)(buf + scripts_at);
     model_count = h[2]; part_count = count; script_count = h[3];
     return 0;
+}
+
+void objcoll_set_mover_hulls(int on) { mover_hulls = on != 0; }
+int objcoll_mover_hulls(void) { return mover_hulls; }
+unsigned objcoll_hull_models(void) {
+    unsigned n = 0;
+    for (uint32_t i = 0; i < model_count; i++) n += models[i].alt_first != OBJCOLL_NO_ALT && models[i].part_count;
+    return n;
 }
 
 int objcoll_find_model(uint32_t tag) {
@@ -281,9 +307,10 @@ int objcoll_gather(void *user, const float center[3], float radius, int ignore, 
                 if (o->hidden || (int)i == ignore) continue;
                 if (lo[0] > o->hi[0] || hi[0] < o->lo[0] || lo[1] > o->hi[1] || hi[1] < o->lo[1] || lo[2] > o->hi[2] || hi[2] < o->lo[2]) continue;
                 const objcoll_model_t *m = &models[o->entry];
+                const uint32_t first = mover_hulls && m->alt_first != OBJCOLL_NO_ALT ? m->alt_first : m->first_part;   /* the hull parts for the movers when asked and baked; shots read the real ones */
                 uint32_t j = 0;
                 for (; j < m->part_count && count < cap; j++) {
-                    uint32_t pi = m->first_part + j;
+                    uint32_t pi = first + j;
                     const float *tn = parts[pi].to_node;
                     bipmove_object_t *r = &out[count++];
                     float cm[9];   /* C = A rt */
