@@ -140,6 +140,12 @@ static uint8_t *blob;
 static uint32_t group_count, entry_count, area_count, tag_count, preload_count, block_count, index_version;
 static const uint8_t *gain_rows;   /* version 3: gain_count x {entry u32, gain x1000 u16, pad u16}, ascending by entry (tools/assets/sfx_areas.py write_index) */
 static uint32_t gain_count;
+/* version 4: pitch_count x {tag u32, lo x1000 u16, hi x1000 u16, flags u16, pad u16}, ascending by tag. OpenCE sound_manager.c :2512-2517
+ * sound_scale_random_value: every impulse plays at random(random_pitch_bounds) x the zero pitch modifier (scale 0). flags bit 0
+ * (SFX_PITCH_ONE_PERM): a DEPARTURE row (her ruling 2026-10-31, docs/archive/audio/AUDIO_TIERS.md): a material response or impact that keeps
+ * fewer permutations than OpenCE (AICA RAM) varies by pitch instead, only while a single permutation of it is resident. */
+static const uint8_t *pitch_rows;
+static uint32_t pitch_count;
 static const char (*group_names)[24];
 static const sfx_entry *entries;
 static const tag_row *tags;
@@ -238,9 +244,9 @@ int sfx_init(void) {
     memcpy(h, blob, sizeof(h));
     /* Version 1: groups, entries, tags, areas, preload. Version 2 appends u32 block_count and the block rows
      * (tools/assets/sfx_areas.py write_index). Both load. */
-    if (memcmp(blob, "DCSX", 4) || (h[1] != 1 && h[1] != 2 && h[1] != 3) || h[2] > SFX_MAX_GROUPS) {
+    if (memcmp(blob, "DCSX", 4) || h[1] < 1 || h[1] > 4 || h[2] > SFX_MAX_GROUPS) {
         sfx_shutdown();
-        sfx_fail(index_path, "not DCSX v1/v2/v3 or too many groups (version mismatch)");
+        sfx_fail(index_path, "not DCSX v1..v4 or too many groups (version mismatch)");
         return -1;
     }
     /* The row counts are file data: add the tables up in 64 bits so a corrupt count cannot wrap size_t (32 bit on the SH4) and pass the
@@ -261,6 +267,7 @@ int sfx_init(void) {
     areas = (const area_row *)(blob + off);           off += area_count * sizeof(area_row);
     off += preload_count * 4;
     gain_rows = NULL; gain_count = 0;
+    pitch_rows = NULL; pitch_count = 0;
     if (index_version >= 2) {
         uint32_t nb;
         if (off + 4 > (size_t)n) { sfx_shutdown(); sfx_fail(index_path, "no block count"); return -1; }
@@ -277,7 +284,7 @@ int sfx_init(void) {
                 return -1;
             }
     }
-    if (index_version == 3) {   /* the gain table: u32 count, then count x 8 bytes */
+    if (index_version >= 3) {   /* the gain table: u32 count, then count x 8 bytes */
         uint32_t ng;
         if (off + 4 > (size_t)n) { sfx_shutdown(); sfx_fail(index_path, "no gain count"); return -1; }
         memcpy(&ng, blob + off, 4);
@@ -286,6 +293,16 @@ int sfx_init(void) {
         gain_rows = blob + off;
         gain_count = ng;
         off += (size_t)ng * 8;
+    }
+    if (index_version >= 4) {   /* the pitch table: u32 count, then count x 12 bytes */
+        uint32_t np;
+        if (off + 4 > (size_t)n) { sfx_shutdown(); sfx_fail(index_path, "no pitch count"); return -1; }
+        memcpy(&np, blob + off, 4);
+        off += 4;
+        if (np > ((size_t)n - off) / 12) { sfx_shutdown(); sfx_fail(index_path, "pitch rows run past the file"); return -1; }
+        pitch_rows = blob + off;
+        pitch_count = np;
+        off += (size_t)np * 12;
     }
     if (off != (size_t)n) {
         sfx_shutdown();
@@ -670,6 +687,30 @@ static void class_note(uint32_t id, uint64_t now, int chan) {
     live_pool[slot].chan = (int16_t)chan;
 }
 
+/* The play's pitch x 1000 (1000: as baked): a binary search of the version 4 rows by tag, then a random point of [lo, hi]. */
+static int perm_ready(const tag_row *t, uint32_t tag_index, uint32_t i);
+static int entry_pitch_x1000(uint32_t id) {
+    const uint32_t tag = entries[id].tag;
+    uint32_t lo = 0, hi = pitch_count;
+    while (lo < hi) {
+        uint32_t mid = (lo + hi) / 2, row;
+        memcpy(&row, pitch_rows + (size_t)mid * 12, 4);
+        if (row < tag) lo = mid + 1; else hi = mid;
+    }
+    uint32_t row = ~0u;
+    if (lo < pitch_count) memcpy(&row, pitch_rows + (size_t)lo * 12, 4);
+    if (row != tag) return 1000;
+    uint16_t p[3];
+    memcpy(p, pitch_rows + (size_t)lo * 12 + 4, 6);
+    if (p[2] & SFX_PITCH_ONE_PERM) {   /* the departure: only while one permutation of the sound is resident */
+        const tag_row *t = find_tag(tag);
+        unsigned ready = 0;
+        for (uint32_t i = 0; t && i < t->count && ready < 2; i++) ready += perm_ready(t, tag, i) != 0;
+        if (ready != 1) return 1000;
+    }
+    return p[1] > p[0] ? (int)p[0] + (int)(next_random() % (uint32_t)(p[1] - p[0] + 1)) : (int)p[0];
+}
+
 int sfx_play_entry(uint32_t id, int volume, int pan) {
     if (!slots || id >= entry_count || !slots[id].handle)
         return -1;
@@ -684,7 +725,11 @@ int sfx_play_entry(uint32_t id, int volume, int pan) {
     if (pan < 0) pan = 0; else if (pan > 255) pan = 255;
     diag_note_play(id);
     const int chan = hw_play(slots[id].handle, volume, pan);
-    if (chan >= 0) class_note(id, now_ms, chan);
+    if (chan >= 0) {
+        const int q = (entries[id].flags & SFX_ENTRY_LOOP) ? 1000 : entry_pitch_x1000(id);   /* loops take their pitch from sfx_loop_set_pitch */
+        if (q != 1000) hw_chan_freq(chan, (int)((uint64_t)entries[id].rate * (uint32_t)q / 1000u));   /* one AICA update right behind the start */
+        class_note(id, now_ms, chan);
+    }
     return chan;
 }
 
@@ -937,6 +982,7 @@ void sfx_shutdown(void) {
     group_names = NULL; entries = NULL; tags = NULL; areas = NULL; blocks = NULL;
     group_count = entry_count = area_count = tag_count = preload_count = block_count = index_version = 0;
     gain_rows = NULL; gain_count = 0;
+    pitch_rows = NULL; pitch_count = 0;
     current_area = -1;
     resident = tick = 0;
 }

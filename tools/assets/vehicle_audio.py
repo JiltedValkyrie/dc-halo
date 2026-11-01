@@ -476,12 +476,26 @@ def check_machine_modes(path, refs, start, names):
         raise ValueError(f"{path}: the sound function reads incoming values the runtime does not compute: {', '.join(bad)}")
 
 
-def area_names(boxes, areas, index, pos):
-    """The BSP areas that hold a placement at `pos` (the vehicle census' rule: no chunk box holds it: any area may)."""
+SEAM_REACH = 3.0      # wu (scholar's review, lead's ruling 2026-10-31): a boxless machine keeps EVERY BSP whose cluster box is within this of its nearest one (a door
+                      # or lift on a seam sounds on both sides); further BSPs are dropped
+
+
+def area_names(boxes, areas, index, pos, nearest=False):
+    """The BSP areas that hold a placement at `pos` (the vehicle census' rule: no chunk box holds it: any area may). nearest (R7, machines and controls:
+    they never move): a placement no box holds goes to the BSP(s) whose cluster box is within SEAM_REACH of the nearest instead of every area (b15 a50: 24 prison doors and 4 holo
+    controls outside every box pinned holo_panels + prison_loop, 209 KB, in all four BSPs, the exterior included)."""
     mask = 0
     for b, box in enumerate(boxes):
         if box is not None and bool(((box[0] - 0.5 <= pos) & (pos <= box[1] + 0.5)).all(1).any()):
             mask |= 1 << b
+    if nearest:   # a box holds it or not: every BSP within SEAM_REACH of the nearest box joins (a seam door sounds on both sides)
+        import numpy as np
+        p = np.asarray(pos, dtype=np.float32)
+        dist = {b: float(np.sqrt((np.maximum(np.maximum(box[0] - p, p - box[1]), 0.0) ** 2).sum(1)).min())
+                for b, box in enumerate(boxes) if box is not None and len(box[0]) and areas[b] in index}
+        if dist:
+            best = min(dist.values())
+            mask |= sum(1 << b for b, d in dist.items() if d <= best + SEAM_REACH)
     return {areas[b] for b in range(len(areas)) if (mask == 0 or mask >> b & 1) and areas[b] in index}
 
 
@@ -503,7 +517,7 @@ def machine_census(m, name, index, boxes):
             if not entry["name"]:
                 continue
             tag = entry["name"].tag
-            used.setdefault(tag.index, (tag, set()))[1].update(area_names(boxes, areas, index, tuple(pl["position"])))
+            used.setdefault(tag.index, (tag, set()))[1].update(area_names(boxes, areas, index, tuple(pl["position"]), nearest=True))
     types, fns_all, atts_all, snds, machines = [], [], [], {}, []
     for tag_index in sorted(used):
         tag, bsps = used[tag_index]

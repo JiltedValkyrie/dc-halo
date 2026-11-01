@@ -92,6 +92,8 @@ int objcoll_load_features(const char *path) {
         free(bsps); bipmove_cache_free(cache); free(buf);
         return -1;
     }
+    for (uint32_t m = 0; m < model_count; m++)   /* the Mover page's per-type rows name a part by its model tag */
+        for (uint32_t j = 0; j < models[m].part_count && models[m].first_part + j < part_count; j++) bsps[models[m].first_part + j].tag = models[m].tag;
     feat_pak = buf; feat_parts = bsps; feat_cache = cache;
     feat_bytes = (size_t)n + (size_t)part_count * sizeof(*bsps) + bipmove_cache_bytes(BIPMOVE_OBJECT_SURF_SLOTS, BIPMOVE_OBJECT_LEAF_SLOTS);
     bipmove_set_objects(objcoll_gather, NULL);

@@ -277,6 +277,20 @@ class Dcav(unittest.TestCase):
                 self.assertEqual(report[a]["play"], want, f"area {a}: play bytes are the voices that load there")
             self.assertEqual(masks[next(iter(masks))][0] in areas, True)
 
+    def test_allies_are_flagged_and_yield(self):   # T4a (the lead's ruling 2026-10-31, AUDIO_TIERS.md)
+        path = lambda *parts: "\\".join(("sound", "dialog") + parts)
+        self.assertTrue(av.is_ally(path("marines", "aussie", "conditional", "aussie")))
+        self.assertTrue(av.is_ally(path("captain", "captain")) and av.is_ally(path("crewman", "conditional", "crewman")))
+        self.assertTrue(av.is_ally(path("sarge2", "conditional", "sarge2")) and av.is_ally(path("sargeant", "conditional", "sargeant")))
+        for enemy in ("elite", "grunt", "flood", "monitor", "jackal", "hunter"):
+            self.assertFalse(av.is_ally(path(enemy, enemy)), enemy)
+        model = dict(voices=[dict(name="v_aussie", path=path("marines", "aussie", "aussie"), pool=1, slots=[], bsps=["a"]),
+                             dict(name="v_grunt", path=path("grunt", "grunt"), pool=0, slots=[], bsps=["a"])], variants=[])
+        back = av.read_dcav(av.pack_dcav(model))
+        self.assertEqual([v["ally"] for v in back["voices"]], [True, False])
+        self.assertTrue(sa.yield_block(dict(name="v_aussie", ally=True)) and not sa.yield_block(dict(name="v_grunt")))
+        self.assertIn("#define AIVOX_VOICE_ALLY 1u", (ROOT / "src/aivox.h").read_text(encoding="utf-8"))
+
     def test_chatter_split(self):
         """AICA tiers: pain / scream / death clips stay in the voice's own block (tier 2), the rest go to <name>_c (tier 4); names fit 15 with the suffix."""
         src = source()
@@ -469,10 +483,11 @@ class RealData(unittest.TestCase):
             self.skipTest("a10 vocals not exported")
         back = av.read_dcav(table.read_bytes())
         data = json.loads(blocks.read_text(encoding="utf-8"))
-        self.assertEqual(sorted(v["name"] for v in back["voices"]), sorted(b["name"] for b in data["blocks"]))
+        own = [b["name"] for b in data["blocks"] if not b["name"].endswith(av.CHATTER_SUFFIX)]   # F130: <voice>_c holds the chatter half
+        self.assertEqual(sorted(v["name"] for v in back["voices"]), sorted(own))
         by_name = {b["name"]: b for b in data["blocks"]}
         for v in back["voices"]:
-            tags = {e["tag"] for e in by_name[v["name"]]["entries"]}
+            tags = {e["tag"] for n in (v["name"], v["name"] + av.CHATTER_SUFFIX) if n in by_name for e in by_name[n]["entries"]}
             slots = back["slots"][v["first"]:v["first"] + v["count"]]
             self.assertTrue(slots and {s["tag"] for s in slots} <= tags, f"{v['name']}: every slot's sound is in the voice's block")
         self.assertTrue(all(b["bsps"] for b in data["blocks"]))

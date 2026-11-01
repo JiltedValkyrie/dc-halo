@@ -83,6 +83,7 @@ int amove_enabled(void);
 int amove_load(const char *dcm_path);   /* 0 on, AMOVE_LOAD_NO_RAM when the RAM gate or an allocation failed, else -1 */
 #define AMOVE_LOAD_NO_RAM (-2)   /* the one failure that freed RAM can fix (level.c load_mover hands the player body's hole back for it): disabled, no collision BSP, cannot open, a stale .dcm are -1 */
 void amove_unload(void);              /* before coll_free (the nodes it borrows) */
+const bipmove_bsp_t *amove_world_bsp(void);   /* the loaded structure BSP (the Mover page's decode timing); NULL when the mover is off */
 int amove_on(void);                   /* the per BSP decision: 1 = OpenCE mover */
 const char *amove_mode(void);         /* "bip" or "old" for the VERBOSE row */
 size_t amove_memory(void);            /* bytes held right now: the .dcm, the BSP struct (decode caches) and the shared scratch when the mover is its only holder */

@@ -11,6 +11,11 @@ This file lists, per map, the response and the melee hit sounds that no (project
 DCSU (little endian), read by src/sfx_use.c:
   header   'DCSU' | version=1 | response_skip_count | melee_skip_count            4 x u32
   tags     response_skip_count x u32 (sound tag indices, sorted), then melee_skip_count x u32
+Version 2 appends u32 kind_skip: bit k set = the player weapon kind k (export_weapons.ORDER: pistol, assault rifle, plasma pistol, plasma rifle, sniper,
+shotgun, rocket launcher, needler) cannot reach the player on this map (weapon_kinds_reachable: no starting profile, no weapon palette entry, no actor
+variant's weapon (units drop what they carry), no starting / netgame item collection); src/level.c then preloads none of its fire / empty / first person /
+melee / zoom / charge sounds (the lead's ruling 2026-10-31, R7: a50's pistol, 37 KB). Scripts give weapons only through those (object_create of a named
+scenario weapon = the palette; player_add_equipment / unit_add_equipment = a starting profile).
 A tag in the response list is never requested by gameplay.c as a projectile material response (default / potential / detonation) on this map;
 a tag in the melee list is never requested as a melee hit sound (level.c unit_melee_sound) on this map. The lists are separate: a sound that is
 a response sound on every map and a melee sound on none appears in the melee list only. The runtime skips a sound ONLY in the loop of its own
@@ -35,7 +40,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-MAGIC, VERSION = b"DCSU", 1
+MAGIC, VERSION = b"DCSU", 2   # 2: + u32 weapon kind skip mask after the lists (bit k = WPN_* kind k, export_weapons.ORDER)
 NONE = 0xFFFFFFFF
 RESPONSES = 33
 PROJECTILE = "<2I8f2f3f2f3fI3f6fI5f4I" + "HBB" + "33B3x"
@@ -172,6 +177,59 @@ def tag_bytes(sfx_dir):
     return out
 
 
+def weapon_kinds_reachable(m, order):
+    """(reachable kind indices, {kind: [where]}) for the export_weapons.ORDER paths: every starting profile (primary / secondary, used or not), the whole weapon
+    palette (placements and named objects scripts create), every actor palette variant's weapon (dropped on death), every item collection the scenario's
+    starting / netgame equipment names. A weapon tag not in the cache at all is reachable (its record is already zeroed by export_weapons)."""
+    scn = m.find("scnr")[0].node
+    where = {}
+
+    def note(dep, why):
+        if dep:
+            path = dep.path.lower()
+            for k, p in enumerate(order):
+                if p.lower() == path:
+                    where.setdefault(k, []).append(why)
+
+    for p in scn["player starting profile"]:
+        note(p["primary weapon"], f"profile {p['name']}")
+        note(p["secondary weapon"], f"profile {p['name']}")
+    for e in scn["weapon palette"]:
+        note(e["name"], "weapon palette")
+    for e in scn["actor palette"]:
+        r = e["reference"]
+        if r and "weapon" in r.tag.node.f:
+            note(r.tag.node["weapon"], f"actor {r.path.split(chr(92))[-1]}")
+    for block in ("starting equipment", "netgame equipment"):
+        for row in scn[block]:
+            for k, (off, sz, f) in row.f.items():
+                dep = row[k] if f["type"] == "TagDependency" else None
+                if dep and dep.cls == "itmc":
+                    for perm in dep.tag.node["permutations"]:
+                        note(perm["item"], f"{block} {dep.path.split(chr(92))[-1]}")
+                elif dep:
+                    note(dep, block)
+    present = set()
+    for k, p in enumerate(order):
+        try:
+            m.tag("weap", p)
+            present.add(k)
+        except KeyError:
+            pass
+    return {k for k in range(len(order)) if k in where or k not in present}, where
+
+
+def kind_skip_mask(name, root=ROOT):
+    """The version 2 mask of a map (0 when its source map cannot be read: skip nothing)."""
+    try:
+        import halotags as ht
+        from export_weapons import ORDER
+        reach, _ = weapon_kinds_reachable(ht.load_map(name), ORDER)
+    except Exception:
+        return 0, set(range(8))
+    return sum(1 << k for k in range(len(ORDER)) if k not in reach), reach
+
+
 def analyse(name, root=ROOT):
     base = root / "assets_build" / name
     projectiles, responses, melee = read_weapons(base / "weapons.bin")
@@ -201,17 +259,18 @@ def analyse(name, root=ROOT):
     return resp_skip, melee_skip, info
 
 
-def pack(resp_skip, melee_skip):
-    return MAGIC + struct.pack("<3I", VERSION, len(resp_skip), len(melee_skip)) + struct.pack(f"<{len(resp_skip) + len(melee_skip)}I", *resp_skip, *melee_skip)
+def pack(resp_skip, melee_skip, kind_skip=0):
+    return (MAGIC + struct.pack("<3I", VERSION, len(resp_skip), len(melee_skip)) + struct.pack(f"<{len(resp_skip) + len(melee_skip)}I", *resp_skip, *melee_skip)
+            + struct.pack("<I", kind_skip))
 
 
 def read(data):
-    """Inverse of pack (tests): (response_skip, melee_skip)."""
+    """Inverse of pack (tests): (response_skip, melee_skip, kind_skip)."""
     magic, version, rn, mn = struct.unpack_from("<4s3I", data)
     if magic != MAGIC or version != VERSION:
-        raise ValueError("not a DCSU v1")
+        raise ValueError("not a DCSU v2")
     tags = struct.unpack_from(f"<{rn + mn}I", data, 16)
-    return list(tags[:rn]), list(tags[rn:])
+    return list(tags[:rn]), list(tags[rn:]), struct.unpack_from("<I", data, 16 + 4 * (rn + mn))[0]
 
 
 def main(argv=None):
@@ -226,15 +285,18 @@ def main(argv=None):
     maps = sorted(p.name for p in (root / "assets_build").iterdir() if (p / "weapons.bin").exists()) if a.all else [a.map or "a10"]
     for name in maps:
         resp, melee, info = analyse(name, root)
+        kinds, reach = kind_skip_mask(name, root)
+        info["weapon_kind_skip"] = kinds
+        info["weapon_kinds_reachable"] = sorted(reach)
         if not a.dry:
             sfx = root / "assets_build" / name / "sfx"
             sfx.mkdir(parents=True, exist_ok=True)
-            (sfx / "sfxuse.bin").write_bytes(pack(resp, melee))
+            (sfx / "sfxuse.bin").write_bytes(pack(resp, melee, kinds))
             (sfx / "sfxuse.json").write_text(json.dumps(info, indent=1), encoding="utf-8")   # PC only: staging copies *.bin
         if a.report or a.dry:
             print(f"{name:4} world mats {len(info['world_materials']):2} | responses {info['response_tags']:3} sounds {info['response_bytes'] / 1024:6.0f} KB -> skip "
                   f"{info['response_skipped']:3} = {info['response_saved'] / 1024:6.0f} KB | melee hits {info['melee_tags']:2} {info['melee_bytes'] / 1024:5.0f} KB -> skip "
-                  f"{info['melee_skipped']:2} = {info['melee_saved'] / 1024:5.0f} KB")
+                  f"{info['melee_skipped']:2} = {info['melee_saved'] / 1024:5.0f} KB | weapon kinds skipped {kinds:#04x}")
         else:
             print(f"{name}: sfxuse.bin response skip {len(resp)} ({info['response_saved'] / 1024:.0f} KB), melee skip {len(melee)} ({info['melee_saved'] / 1024:.0f} KB)")
 

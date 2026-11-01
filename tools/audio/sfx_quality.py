@@ -93,12 +93,17 @@ def start_rates(tiers, sfx_dir, mode="record"):
 
 
 def plan_quality(tiers, total_for, line):
-    """Greedy upgrade plan. total_for({class name: Hz}) -> {area: resident bytes}; line: the most any area may hold (budget - margin).
+    """Greedy upgrade plan. total_for({class name: Hz}[, tier]) -> {area: resident bytes}; line: the most any area may hold (budget - margin).
+    A total_for that takes the step's tier (R1, docs/archive/audio/AUDIO_TIERS.md) measures A steps on the floor and S steps on the floor plus the
+    yielding tiers: S yields to variety, ambient details and chatter.
     Takes the steps in order, keeps a step when every area still fits, skips it otherwise (a later, cheaper step may still fit).
     -> dict(rates, applied, skipped, worst, flat_worst, over); each step row: {class, tier, rate, cost_bytes (growth of the worst area), worst_bytes};
     over: even the flat rates exceed the line."""
+    import inspect
+    by_tier = len(inspect.signature(total_for).parameters) > 1
+    measure = (lambda r, tier: total_for(r, tier)) if by_tier else (lambda r, tier: total_for(r))
     rates = {}
-    worst = flat = max(total_for(rates).values(), default=0)
+    worst = flat = max(measure(rates, "A").values(), default=0)
     out = dict(rates=rates, applied=[], skipped=[], flat_worst=flat, over=flat > line)
     if out["over"]:
         out["worst"] = flat
@@ -106,10 +111,12 @@ def plan_quality(tiers, total_for, line):
     for cls, tier in tiers["steps"]:
         trial = dict(rates)
         trial[cls] = tiers["rates"][tier]
-        now = max(total_for(trial).values(), default=0)
-        row = dict(**{"class": cls}, tier=tier, rate=trial[cls], cost_bytes=now - worst, worst_bytes=now)
+        now = max(measure(trial, tier).values(), default=0)
+        before = worst if not by_tier or tier != "S" else max(measure(rates, tier).values(), default=0)   # the growth on the step's own measure
+        row = dict(**{"class": cls}, tier=tier, rate=trial[cls], cost_bytes=now - before, worst_bytes=now)
         if now <= line:
-            rates, worst = trial, now
+            rates = trial
+            worst = now if not by_tier or tier != "S" else max(measure(rates, "A").values(), default=0)   # worst: the floor's
             out["applied"].append(row)
         else:
             out["skipped"].append(row)

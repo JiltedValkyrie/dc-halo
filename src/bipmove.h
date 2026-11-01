@@ -121,6 +121,7 @@ typedef struct {
     uint8_t own_cache;
     void *owned;                    /* bipmove_load_files' buffer, freed by bipmove_free */
     uint8_t has_scratch;            /* counted in the users of the shared feature list scratch */
+    uint32_t tag;                   /* a placed object's part: its render model tag (objcoll.c), for the Mover page's per-type rows; 0 = the structure, a door panel, a hull */
 } bipmove_bsp_t;
 
 /* Parse a .dcm over the tables of its .dcc. Both blobs stay owned by the caller (the .dcm 4 byte aligned, the planes 4 byte aligned).
@@ -150,6 +151,8 @@ void bipmove_set_breakable_flags(bipmove_bsp_t *b, const uint32_t *flags, uint32
 
 void bipmove_surface(bipmove_bsp_t *b, uint32_t surface, bipmove_surface_t *out);
 void bipmove_vertex(const bipmove_bsp_t *b, uint32_t vertex, float out[3]);
+/* ns of one bipmove_vertex over n decodes in a row (seq) and spread over the table (scat), less the loop; clock = microseconds. Diagnostic (the Mover page, once at tab open). */
+void bipmove_decode_bench(const bipmove_bsp_t *b, unsigned n, uint64_t (*clock)(void), float *seq_ns, float *scat_ns);
 int bipmove_leaf_surfaces(bipmove_bsp_t *b, uint32_t leaf, uint16_t *out, int cap);   /* count (may exceed cap), query order */
 void bipmove_plane(const bipmove_bsp_t *b, uint16_t plane16, bipmove_plane_t *out);  /* OpenCE bsp3d_get_plane_from_designator */
 int bipmove_point_solid(const bipmove_bsp_t *b, const float p[3]);                   /* bsp3d_test_point == NONE (collision_test_point, structure only) */
@@ -343,5 +346,11 @@ typedef struct {
 } bipmove_stats_t;
 extern bipmove_stats_t bipmove_stats;
 extern uint64_t (*bipmove_clock)(void);   /* microseconds; NULL (the default) = no timing at all */
+/* Per object type (the part's model tag): the parts gathered, the surface tests and vertex decodes they cost. Filled only while bipmove_clock is set (the Mover page), BIPMOVE_TYPE_ROWS
+ * distinct tags at most (the rest are dropped); the page reads and clears it. */
+#define BIPMOVE_TYPE_ROWS 16
+typedef struct { uint32_t tag; unsigned long parts, tests, vdec; } bipmove_type_stat_t;
+extern bipmove_type_stat_t bipmove_type_stats[BIPMOVE_TYPE_ROWS];
+extern unsigned bipmove_type_stats_n;
 
 #endif
