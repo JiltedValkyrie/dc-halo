@@ -139,6 +139,7 @@ class SourceTests(unittest.TestCase):
         main = (SRC / "main.c").read_text(encoding="utf-8")
         self.assertIn("if(!keep_audio) { audio_init(); om_last = -1; }", main)   # keep_audio: the viewer (6) and the OUTPOST opening preview play on the title music's stream
         self.assertIn("else if(!audio_music_ready()) { audio_shutdown(); audio_init(); om_last = -1; }", main)
+        self.assertIn('!info->music_ready && !info->resident ? "Music unavailable"', (ROOT / "src/menu_draw.c").read_text(encoding="utf-8"))   # no false text on the campaign pause
 
     def test_debug_way_in_to_the_outpost_opening_asks_for_the_page_song_again(self):
         main = (SRC / "main.c").read_text(encoding="utf-8")   # the opening plays on the title music's stream (keep_audio): the page must ask for its song when it is back, as action 12 does

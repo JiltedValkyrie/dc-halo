@@ -11,7 +11,7 @@
 
 static const char *const SERIAL_VERBOSE_PREFIX[] = {
     "LOADRAM", "HEAPCENSUS", "HEAPWALK", "HEAPFRAG", "HEAP menu buffers", "LOADTIME", "AUDIO: sfx clip", "SFX block", "CAMDIAG", "VEH EVT", "VEH DEL", "SCRIPT WAKE", "AIFIRE", "DEVFX",
-    "TEXANIM DEV", "VOICE start", "MUSIC start", "MSG item", "ANIM damage", "LOADING", "Dynamic lights", "HUD: message tags", "Change colour maps", "CINE WATCH" };
+    "TEXANIM DEV", "VOICE start", "MUSIC start", "MSG item", "ANIM damage", "LOADING", "Dynamic lights", "HUD: message tags", "Change colour maps", "CINE WATCH", "DECALDIST", "UPDSPLIT" };
 
 /* 1: QUIET leaves this row out. The load's one total row and a sound block that did not load stay, whatever their prefix (the review gate reads them). */
 static inline int serial_row_verbose(const char *row) {

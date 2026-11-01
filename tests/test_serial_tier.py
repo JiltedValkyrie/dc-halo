@@ -15,7 +15,7 @@ ALWAYS = ("LOAD FAILED: x", "Texture upload failed: x", "UPFAIL 3 x", "RAM MODE 
           "LOADTIME files = 1743.0 ms in 15 rows", "Hitch #37 108ms", "Player body: x", "AICA TIERS: T1 1511 KB", "Campaign failure: x", "Actor model unavailable: x", "Vehicle: no baked path x", "DEATH x",
           "ai_spawn_actor x no unit made", "LOGSPAM CINE WATCH: 7 rows 1081 B a frame", "SFX block ambd0 (3 clips) NOT loaded: no AICA room", "a row nobody listed")
 # FULL only.
-VERBOSE = ("LOADRAM 4428 KB free", "HEAPCENSUS after load", "HEAPWALK hole x", "HEAPFRAG menu buffers", "HEAP menu buffers: free", "LOADTIME pvr start", "LOADTIME   file bsp dcb", "LOADTIME   sound voices",
+VERBOSE = ("DECALDIST 3: hover 0.000 wu", "UPDSPLIT 1: frame 212 ms", "LOADRAM 4428 KB free","HEAPCENSUS after load", "HEAPWALK hole x", "HEAPFRAG menu buffers", "HEAP menu buffers: free", "LOADTIME pvr start", "LOADTIME   file bsp dcb", "LOADTIME   sound voices",
            "LOADTIME slow anims", "LOADTIME kind models", "AUDIO: sfx clip 105 (tag 344) failed", "SFX block footsteps (campaign): 26 sounds", "CAMDIAG view", "VEH EVT op1 n2 no vehicle", "VEH DEL 3", "SCRIPT WAKE section1",
            "AIFIRE x", "DEVFX x", "TEXANIM DEV x", "VOICE start x", "MUSIC start tag 1", "MSG item x", "ANIM damage x", "LOADING text sheet", "Dynamic lights 3", "HUD: message tags level hmt ok", "Change colour maps on", "CINE WATCH placement 1")
 
