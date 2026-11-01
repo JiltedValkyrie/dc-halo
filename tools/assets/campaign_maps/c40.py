@@ -39,6 +39,7 @@ CINEMATIC_WAKE_INLINE = ("insertion_music_1", "chief_puzzled", "animation_fix_1"
 SKIPPED_STATICS = {}
 strict_starts = False
 SCOPE = "Dreamcast gameplay adaptation of c40 through the generic compiler (disc 2 bring-up); unsupported operations are skipped and logged, not complete HSC emulation"
+SPAWNER_SQUADS = (("e65_a", "sentinel"), ("e66_a", "sentinel"))   # convert_campaign: count 0/0, only ai_spawn_actor fills them
 LIMITATIONS = [
     "Unsupported operations are skipped and listed under `skipped`; a skipped predicate takes the proceed value of its call site (spec D1)",
     "The opening cinematic is a baked scene (CINEMATIC_SCENES); vehicles are simulated (SIMULATED_VEHICLES); the player cannot pilot the Wraith (the Chief has no wraith-driver seat, as in OpenCE)",
