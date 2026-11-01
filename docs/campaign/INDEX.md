@@ -37,4 +37,6 @@ Compiled campaign runtime, maps, cutscene census, gaps and plans. One row per it
 | CMP-33 | c40 cinematic + sequence audit | Lore vs OpenCE compile; MISSING ranked | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_c40.md](../archive/campaign/CINEMATIC_AUDIT_c40.md) |
 | CMP-34 | d20 cinematic + sequence audit | Lore vs OpenCE compile; MISSING ranked | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_d20.md](../archive/campaign/CINEMATIC_AUDIT_d20.md) |
 | CMP-35 | d40 cinematic + sequence audit | Lore vs OpenCE compile; MISSING ranked | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_d40.md](../archive/campaign/CINEMATIC_AUDIT_d40.md) |
+| CMP-36 | a50 boot playback checklist | Ordered beats SEE/HEAR for Parity Flycast boot | LIVING | 2026-11-01 | [PLAYBACK_CHECKLIST_a50.md](../archive/campaign/PLAYBACK_CHECKLIST_a50.md) |
+| CMP-37 | b30 boot playback checklist | Ordered beats SEE/HEAR for Parity Flycast boot | LIVING | 2026-11-01 | [PLAYBACK_CHECKLIST_b30.md](../archive/campaign/PLAYBACK_CHECKLIST_b30.md) |
 | CMP-26 | docs/cutscenes/ | Generated scene tables per map, plus the credits roll text | GENERATED | 2026-10-30 | [cutscenes/](../cutscenes/) |

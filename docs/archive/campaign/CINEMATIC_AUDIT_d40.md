@@ -18,7 +18,7 @@ Triggered / skipped (runtime_audit skipped):
 | 2 | Sentinels shatter bridge display | breakable_surfaces_reset / _enable SKIPPED | MISSING minor visual |
 | 3 | Countdown timer + Cortana calls (timer_begin) | compiled; voice silent | WRONG: silent |
 | 4 | Thirsty Grunt easter egg clip | food_nipple_test custom_animation SKIPPED (F31 d40 grunt clip) | skip, on purpose |
-| 5 | Endgame object_destroy_all | SKIPPED (test_for_endgame) | check: leftover objects at x70? Parity |
+| 5 | Endgame object_destroy_all | SKIPPED (test_for_endgame) | HARMLESS (Parity 11-01): x70 / lose are baked scenes with own load (level.c:14818, :33007), gameplay actors not loaded; OpenCE hs_library_external.c:508 only ejects player then game_won/lost. Boot: x70 start no stray body |
 | 6 | Flood/Sentinel spawners x12, spec ops, Zuka | compiled | OK (boot) |
 
 ## MISSING ranked
