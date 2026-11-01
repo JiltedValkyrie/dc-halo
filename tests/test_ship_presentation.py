@@ -45,7 +45,7 @@ INVENTORY = {
 }
 MODULE = types.SimpleNamespace(NAME="t", threads=lambda inventory, scripts: (), SKIPPED_STATICS={}, MOVIES=(), SIMULATED_VEHICLES=("c_dropship", "warthog"),
                                SEAT_LABELS={"c_dropship": ("CD-passengerL01",), "warthog": ("W-driver",)})
-SHOCK = {"damage": 50.0, "lower": 30.0, "player_modifiers": [1.0, 1.0], "flash_type": "lighten", "fade": "linear", "intensity": 1.0, "color": [0.0, 1.0, 1.0, 0.0],
+SHOCK = {"only_shields": False, "damage": 50.0, "lower": 30.0, "player_modifiers": [1.0, 1.0], "flash_type": "lighten", "fade": "linear", "intensity": 1.0, "color": [0.0, 1.0, 1.0, 0.0],
          "duration": 1.0, "low": (0.5, 0.5, "linear"), "high": (0.5, 0.25, "linear"), "sound": cc.NONE}
 
 
@@ -187,9 +187,19 @@ class CompilerTests(unittest.TestCase):
         self.assertEqual([], c.skips)
         c = self.compiler(["damage_object", TAG, ["player1"]])
         self.assertEqual(([], []), (self.events(c, "player"), c.skips))
-        for bad in (dict(SHOCK, player_modifiers=[1.0, 0.5]), dict(SHOCK, damage=0.0), dict(SHOCK, flash_type="darken")):
+        for bad in (dict(SHOCK, damage=0.0), dict(SHOCK, flash_type="darken")):
             c = self.compiler(["damage_object", TAG, ["player0"]], damage=bad)
             self.assertEqual(([], ["damage_object"]), (self.events(c, "player"), [s["op"] for s in c.skips]), bad)   # a number the runtime would get wrong is a skip
+        f32 = lambda v: struct.unpack("<I", struct.pack("<f", v))[0]
+        # shield / armor rows (player_modifiers = armor, shield): a damage_scale event first (shield scale as float bits, armor scale), then the damage event and the effect (damage.c material rows)
+        c = self.compiler(["damage_object", TAG, ["player0"]], damage=dict(SHOCK, player_modifiers=[1.0, 0.5]))
+        player = self.events(c, "player")
+        self.assertEqual(([(f32(0.5), 15, 1.0), (bits, 7, 50.0)], []), (player[:2], c.skips))
+        self.assertEqual(cc.PLAYER_AUX["damage_scale"], 15)
+        # only-hurts-shields (damage flag bit 6, c40's pulse): scale rows kept for the shield, armor scale 0.0
+        c = self.compiler(["damage_object", TAG, ["player0"]], damage=dict(SHOCK, only_shields=True))
+        player = self.events(c, "player")
+        self.assertEqual(([(f32(1.0), 15, 0.0), (bits, 7, 50.0)], []), (player[:2], c.skips))
         c = self.compiler(["damage_object", TAG, GROUP])
         self.assertEqual(["damage_object"], [s["op"] for s in c.skips])
 
