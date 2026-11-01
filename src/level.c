@@ -33876,7 +33876,7 @@ begin_map:
             campaign_bsp_hold_early(map_current());   /* before cinematics.bin and the scene's other loads: they used to carve the hole a10b needed */
             if(!cinematic_scene_count()) {   /* loaded at the movie (a map other than a10), freed after it */
                 loading_show("Loading in-engine cutscenes","cinematics.bin");
-                if(cinematic_load(NULL)<0) goto done;
+                if(cinematic_load(NULL)<0) { campaign_fail("Cutscene file cinematics.bin failed");goto done; }
             }
             scene_skipped=0;
             vehicle_movie_keep_save();   /* the scene's BSP loads empty the vehicle table: OpenCE keeps the vehicles */
