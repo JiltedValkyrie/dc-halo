@@ -109,6 +109,8 @@ void fx_smoke_plume(fx_t *fx, const float pos[3], float radius);
 void fx_plasma_impact(fx_t *fx, const float pos[3], const float normal[3], float r, float g, float b);
 /* One plasma-burn scorch on a hit surface. radius is half-size in wu. */
 void fx_decal(fx_t *fx, const float pos[3], const float normal[3], float radius);
+/* VERBOSE diagnostics only (level.c decal_dist_row, set while the verbose overlay is on): called with every new decal's point and normal. NULL: nothing. */
+extern void (*fx_decal_hook)(const float pos[3], const float normal[3], int blood);
 /* A body hit's blood (GP_EVENT_BODY_IMPACT, the struck material's response effect: weapons.bin wpn_spatter_t). rgb 0..1 the species colour.
  * Bursts: `bursts` short mists of radius burst_radius at the hit; trails: `trails` drops thrown along `dir` at trail_speed, falling, trail_life s.
  * Every particle is a ring slot, so they count toward the PARTICLES cap (fx_set_cap); trails are held to cap / 8 so one hit never empties the ring. */
