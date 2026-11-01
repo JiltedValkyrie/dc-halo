@@ -5909,6 +5909,7 @@ static graph_t *load_graph_read(uint32_t antr_tag) {
         return NULL;
     }
     g->tag = antr_tag;
+    const int baked_clips = g->set.anim_count;   /* the DCDA row was baked against these: the custom clips go after them, the base clips keep their indices */
     custom_clips_merge(g, antr_tag);
     /* M4: the DCDA row (the graph's unit damage table, tools/assets/convert_anims.py). Absent or malformed (anim_damage_init checks the
      * magic, the sizes and every clip against anim_count): has_damage stays 0 and the biped keeps the old death. The reader points into
@@ -5918,7 +5919,7 @@ static graph_t *load_graph_read(uint32_t antr_tag) {
     if (anim_entry(ANIM_DAMAGE_KEY | antr_tag, &size, &offset) && size >= 32 && size <= 65536) {
         g->damage_blob = malloc(size);
         if (g->damage_blob && loading_read(anim_pak, offset, g->damage_blob, size) &&
-            anim_damage_init(&g->damage, g->damage_blob, size, g->set.anim_count) == 0)
+            anim_damage_init(&g->damage, g->damage_blob, size, baked_clips) == 0)
             g->has_damage = 1;
         else {
             printf("ANIM damage %lu (%s) not loaded: %s (%lu B asked) [%lu KB RAM free]: its bipeds die in the old pose\n", (unsigned long)antr_tag,
