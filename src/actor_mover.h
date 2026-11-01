@@ -74,6 +74,7 @@ typedef struct {
     uint32_t player_steps;                                                  /* the player's share of moves */
     uint32_t wall_redos;                                                    /* airborne player steps redone with the part of the desired step that pushed into a steep face removed (amove_player_step) */
     uint32_t us;                                                           /* microseconds in the mover (amove_add_us, level.c measures them) */
+    uint32_t probe_compared, probe_diverged, probe_stair_legs, probe_stair_diverged;   /* AMOVE_PROBE_COMPARE: probes run both ways, those whose outcome differed, the stair / ramp legs of them */
 } amove_frame_t;
 
 void amove_set_enabled(int on);       /* the runtime switch (default AMOVE_DEFAULT_ON); takes effect at the next amove_load */
@@ -98,6 +99,24 @@ int amove_step(unsigned body, const amove_body_t *who, uint32_t now, float pos[3
  * *reach (optional) = the fraction of delta covered along the walk, 0..1, in the units of the walk (progress on a slope counts the slope's own speed). A NaN / infinite delta is blocked, reach 0, pos unchanged. */
 int amove_probe(const amove_body_t *who, float pos[3], const float delta[3]);
 int amove_probe_reach(const amove_body_t *who, float pos[3], const float delta[3], float *reach);
+
+/* I2 (docs/archive/reference/COLLISION_PLAN.md phase 2, a DEPARTURE for the AI only: the player never probes): the steering probe as 2-3 swept traces instead of up to
+ * AMOVE_PROBE_MAX_WORK mover calls. The sweep lives in its own file (junior's) and plugs in here; the same contract as amove_probe_reach: walk `delta` (xy) from `pos` with
+ * the kind's pill, write where it got to `out_pos`, *reach = the share of the walk covered (1 = all of it), return 1 when blocked (a wall, a step it cannot climb, a drop past
+ * AMOVE_PROBE_DROP). Modes: OLD (the mover walk, the default), SWEEP (the sweep only), COMPARE (both: the mover's answer is used, the sweep's is compared; frame counters
+ * probe_compared / probe_diverged and the stair / ramp legs, the gate for SWEEP: divergence <= 2 % on a50 x4 + a30_a, 0 % on stair legs). No sweep plugged in = OLD. */
+typedef int (*amove_sweep_probe_fn)(const bipmove_kind_t *kind, const float pos[3], const float delta[3], float out_pos[3], float *reach);
+#define AMOVE_PROBE_OLD 0
+#define AMOVE_PROBE_SWEEP 1
+#define AMOVE_PROBE_COMPARE 2
+#define AMOVE_PROBE_DIVERGE_REACH 0.1f   /* COMPARE: a reach that differs by more than this share of the walk is a divergence (as is a different blocked flag) */
+#define AMOVE_PROBE_STAIR_RISE 0.1f      /* wu: a mover walk that ends this much above or below its start was a stair / ramp leg */
+void amove_set_sweep_probe(amove_sweep_probe_fn fn);
+void amove_set_probe_mode(int mode);   /* AMOVE_PROBE_*; an unknown value is OLD */
+int amove_probe_mode(void);            /* the mode in force (OLD when no sweep is plugged in) */
+/* Since the last amove_load: the COMPARE totals (the divergence report of a whole walk), cleared at every load. */
+typedef struct { uint32_t compared, diverged, stair_legs, stair_diverged; } amove_probe_report_t;
+void amove_probe_report(amove_probe_report_t *out);
 /* The body fell faster than the tag's maximum falling velocity since the last call (bipeds.c:837-850 biped_falling_damage's maximum_distance_damage branch): returns 1 once
  * and clears it. The caller kills the actor (level.c actor_settle). Flying rows, rows immune to falling damage and corpses never set it. */
 int amove_fell(unsigned body);

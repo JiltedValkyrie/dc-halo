@@ -13651,6 +13651,8 @@ static void actor_veil_frame(float dt) {
     veil_on = campaign_mode && !cinema_mode && !firefight_mode && reach < far_gameplay && !hide_off;
     gameplay_set_awake_range(campaign_mode && !firefight_mode && !cinema_mode && !cinematic_on && !hide_off ? AI_AWAKE_RANGE : 0.0f);
     gameplay_set_perception((dbg_bits & MENU_DBG_PERCEPTION) != 0);   /* DEBUG COMPARE: ENEMY EYES FROM TAGS (session only, default off) */
+    bipmove_set_surface_reject(!(dbg_bits & MENU_DBG_REJECT_OFF));   /* DEBUG COMPARE: SURFACE REJECT OFF (session only, default off = the reject is ON): the exact early out of q_test_surface */
+    objcoll_set_mover_hulls((dbg_bits & MENU_DBG_BOULDER_HULLS) != 0);   /* DEBUG COMPARE: BOULDER HULLS (session only, default off): the movers read the baked convex hulls of the four a50 boulder types, shots keep the real rock */
     gameplay_set_freeze_ai((dbg_bits & MENU_DBG_FREEZE) && !cinematic_on && !cinema_mode);   /* DEBUG TOOLS: FREEZE AI (never in a scripted scene: its actors run the script) */
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         gameplay_actor_t *a = &gameplay.actors[i];
@@ -19672,9 +19674,9 @@ typedef struct {
     uint8_t dec_logged;
 } mover_page_t;
 static mover_page_t *mover_page;
-typedef struct { uint64_t t0; bipmove_stats_t s; uint32_t clip; uint8_t live; } mp_mark_t;
+typedef struct { uint64_t t0; bipmove_stats_t s; uint32_t clip; uint8_t live, far; } mp_mark_t;
 static inline void mover_mark(mp_mark_t *mk) {
-    mk->live = mover_prof != NULL; mk->clip = 0;
+    mk->live = mover_prof != NULL; mk->clip = 0; mk->far = 0;
     if (mk->live) { mk->t0 = timer_us_gettime64(); mk->s = bipmove_stats; }
 }
 static inline void mover_end(mp_mark_t *mk, unsigned kind) {
@@ -19685,6 +19687,7 @@ static inline void mover_end(mp_mark_t *mk, unsigned kind) {
     mp_delta(&bipmove_stats, &mk->s, &d);
     mp_from_stats(&d, &v);
     v.v[MPF_US] = (uint32_t)(t1 - mk->t0); v.v[MPF_US_CLIP] = mk->clip;
+    v.v[MPF_FAR] = mk->far ? 100u : 0u; v.v[MPF_FREE] = v.v[MPF_FEATS] ? 0u : 100u;
     mp_add(mover_prof, kind, &v);
 }
 static uint64_t mover_clock(void) { return timer_us_gettime64(); }
@@ -19733,17 +19736,17 @@ static void mover_page_build(void) {
     static const struct { const char *name; unsigned field; int ms; } rows[MV_ROWS] = {
         { "call, all (ms)", MPF_US, 1 }, { "door panel clip (ms)", MPF_US_CLIP, 1 }, { "structure query (ms)", MPF_US_STRUCT, 1 }, { "object gather (ms)", MPF_US_GATHER, 1 },
         { "object parts (ms)", MPF_US_PARTS, 1 }, { "move_point (ms)", MPF_US_MOVE, 1 }, { "other (ms)", MPF_N, 1 },
-        { "mover calls", MPF_CALLS, 0 }, { "BSP nodes", MPF_NODES, 0 }, { "leaf items", MPF_ITEMS, 0 }, { "surface tests", MPF_TESTS, 0 },
-        { "surface block decodes", MPF_SDEC, 0 }, { "leaf block decodes", MPF_LDEC, 0 }, { "vertex decodes", MPF_VDEC, 0 }, { "features built", MPF_FEATS, 0 },
+        { "mover calls", MPF_CALLS, 0 }, { "BSP nodes", MPF_NODES, 0 }, { "free, no feature (%)", MPF_FREE, 0 }, { "surface tests", MPF_TESTS, 0 },
+        { "surface rejects (of tests)", MPF_REJECTS, 0 }, { "far: PVS or 20 wu (%)", MPF_FAR, 0 }, { "vertex decodes", MPF_VDEC, 0 }, { "features built", MPF_FEATS, 0 },
         { "feature tests", MPF_FTESTS, 0 },
         { "object gathers", MPF_OGATH, 0 }, { "object parts", MPF_OPARTS, 0 }, { "object nodes", MPF_ONODES, 0 }, { "object surface tests", MPF_OTESTS, 0 },
-        { "object block decodes", MPF_ODEC, 0 }, { "object vertex decodes", MPF_OVDEC, 0 },
+        { "object matrix moves", MPF_XFORMS, 0 }, { "object vertex decodes", MPF_OVDEC, 0 },
     };
     p->row_n = MV_ROWS;
     for (unsigned i = 0; i < MV_ROWS; i++) mvg_set(&p->row[i], rows[i].name, rows[i].field, rows[i].ms, oa, ow, o);
     char a[8], b[8], d[8], c[8];
     pf_ms1(a, (float)o->n_x10[MK_STEP] * 0.1f); pf_ms1(b, (float)o->n_x10[MK_PROBE] * 0.1f); pf_ms1(d, (float)o->n_x10[MK_PLAYER] * 0.1f);
-    snprintf(p->head, sizeof(p->head), "Mover  %s steps, %s probes, %s player moves a frame  (window %u frames)", a, b, d, (unsigned)o->frames);
+    snprintf(p->head, sizeof(p->head), "Mover  %s steps, %s probes, %s player moves a frame  (window %u frames)%s", a, b, d, (unsigned)o->frames, objcoll_mover_hulls() ? "  HULLS" : "");   /* HULLS: COMPARE > BOULDER HULLS is on, so a photo says which numbers it shows */
     float per_frame_us = 0.0f;
     for (unsigned k = 0; k < MK_KINDS; k++)
         per_frame_us += (float)o->n_x10[k] * 0.1f * p->cost_pair_us + (float)o->avg_x10[k][MPF_CLOCKS] * (float)o->n_x10[k] * 0.01f * p->cost_read_us;
@@ -19793,13 +19796,13 @@ static void mover_prof_log(void) {
         const uint32_t *a = o->avg_x10[c];
         const mp_vec_t *w = &o->worst[c];
         printf("MOVERPROF map %d %s n %.1f/frame avg us %.1f clip %.1f struct %.1f gather %.1f parts %.1f move %.1f | calls %.1f nodes %.1f items %.1f tests %.1f sdec %.1f ldec %.1f vdec %.1f feats %.1f ftests %.1f iters %.1f"
-               " | obj gath %.1f parts %.1f nodes %.1f tests %.1f dec %.1f vdec %.1f | worst us %lu clip %lu struct %lu gather %lu parts %lu move %lu calls %lu nodes %lu tests %lu sdec %lu ldec %lu odec %lu\n",
+               " | obj gath %.1f parts %.1f nodes %.1f tests %.1f dec %.1f vdec %.1f | worst us %lu clip %lu struct %lu gather %lu parts %lu move %lu calls %lu nodes %lu tests %lu sdec %lu ldec %lu odec %lu | far %.1f free %.1f xf %.1f rej %.1f orej %.1f\n",
                (int)map_current(), kind_names[c], (double)o->n_x10[c] * 0.1, (double)a[MPF_US] * 0.1, (double)a[MPF_US_CLIP] * 0.1, (double)a[MPF_US_STRUCT] * 0.1, (double)a[MPF_US_GATHER] * 0.1,
                (double)a[MPF_US_PARTS] * 0.1, (double)a[MPF_US_MOVE] * 0.1, (double)a[MPF_CALLS] * 0.1, (double)a[MPF_NODES] * 0.1, (double)a[MPF_ITEMS] * 0.1, (double)a[MPF_TESTS] * 0.1, (double)a[MPF_SDEC] * 0.1,
                (double)a[MPF_LDEC] * 0.1, (double)a[MPF_VDEC] * 0.1, (double)a[MPF_FEATS] * 0.1, (double)a[MPF_FTESTS] * 0.1, (double)a[MPF_ITERS] * 0.1, (double)a[MPF_OGATH] * 0.1, (double)a[MPF_OPARTS] * 0.1,
                (double)a[MPF_ONODES] * 0.1, (double)a[MPF_OTESTS] * 0.1, (double)a[MPF_ODEC] * 0.1, (double)a[MPF_OVDEC] * 0.1, (unsigned long)w->v[MPF_US], (unsigned long)w->v[MPF_US_CLIP], (unsigned long)w->v[MPF_US_STRUCT],
                (unsigned long)w->v[MPF_US_GATHER], (unsigned long)w->v[MPF_US_PARTS], (unsigned long)w->v[MPF_US_MOVE], (unsigned long)w->v[MPF_CALLS], (unsigned long)w->v[MPF_NODES], (unsigned long)w->v[MPF_TESTS],
-               (unsigned long)w->v[MPF_SDEC], (unsigned long)w->v[MPF_LDEC], (unsigned long)w->v[MPF_ODEC]);
+               (unsigned long)w->v[MPF_SDEC], (unsigned long)w->v[MPF_LDEC], (unsigned long)w->v[MPF_ODEC], (double)a[MPF_FAR] * 0.1, (double)a[MPF_FREE] * 0.1, (double)a[MPF_XFORMS] * 0.1, (double)a[MPF_REJECTS] * 0.1, (double)a[MPF_OREJECTS] * 0.1);
     }
 }
 static void mover_page_frame(int fresh) {
@@ -23734,9 +23737,17 @@ static float bip_world_clip_t(mp_mark_t *mk,const float origin[3],const float po
     mk->clip+=(uint32_t)(timer_us_gettime64()-c0);
     return f;
 }
+/* The Mover page's far count (docs/archive/reference/COLLISION_PLAN.md phase 0, what a far-actor kinematic walk could take): the body is out of the player's PVS (an actor slot only; world_coarse_vis,
+ * the gate the AI already uses, its cluster cache is the only state it touches) or more than 20 wu from the player. Called only while the tab counts. */
+static uint8_t mover_far(int body,const float pos[3]) {
+    const float dx=pos[0]-gameplay.player_pos[0],dy=pos[1]-gameplay.player_pos[1],dz=pos[2]-gameplay.player_pos[2];
+    if(dx*dx+dy*dy+dz*dz>20.0f*20.0f) return 1;
+    return body>=0 && body<GP_MAX_ACTORS && !world_coarse_vis(NULL,-1,body);
+}
 /* One step of a body that keeps state, then the door panel clip. pos = feet. Returns 1 when blocked. */
 static int bip_step(unsigned body,const amove_body_t *who,float pos[3],const float delta[3]) {
     mp_mark_t mk;mover_mark(&mk);
+    if(mk.live) mk.far=mover_far((int)body,pos);
     float origin[3];memcpy(origin,pos,12);
     bipmove_set_ignore_object(vehicle_walk_ignore(who->id,(int)body));   /* VEHICLES B: not the hull of the vehicle it boards or rides */
     int blocked=amove_step(body,who,gameplay.tick,pos,delta);
@@ -23764,6 +23775,7 @@ static int bip_step(unsigned body,const amove_body_t *who,float pos[3],const flo
 /* The stateless walk of a kind (steering probes, a body with no slot): nothing is stored. Returns 1 when blocked. */
 static int bip_probe(const amove_body_t *who,float pos[3],const float delta[3],float *reach) {
     mp_mark_t mk;mover_mark(&mk);
+    if(mk.live) mk.far=mover_far(-1,pos);   /* the probe knows no slot: by distance only */
     float origin[3];memcpy(origin,pos,12);
     float r=1.0f;
     bipmove_set_ignore_object(vehicle_walk_ignore(who->id,-1));   /* VEHICLES B: a boarding walk's probes see the same hulls as its steps */

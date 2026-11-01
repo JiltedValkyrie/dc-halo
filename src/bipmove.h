@@ -342,9 +342,13 @@ typedef struct {
     unsigned long calls, node_visits, leaves, leaf_items, plane_matches, surface_tests, surface_decodes, leaf_decodes, vertex_decodes;
     unsigned long f_spheres, f_cylinders, f_prisms, feature_tests, move_iterations;
     unsigned long obj_gathers, obj_parts, obj_nodes, obj_leaf_items, obj_surface_tests, obj_surface_decodes, obj_leaf_decodes, obj_vertex_decodes;
+    unsigned long surface_rejects, obj_surface_rejects;   /* surface tests that the sphere's box turned away after the vertex decode (bipmove_surface_reject), all / the objects' share */
+    unsigned long xf_points, xf_vecs;   /* matrix4x3 moves of a point / a vector into or out of a placed object's space (append_part: the query centre in, the found points and edges out), COLLISION_PLAN FTRV batching question */
     unsigned long us_struct, us_gather, us_parts, us_move, clock_reads;
 } bipmove_stats_t;
 extern bipmove_stats_t bipmove_stats;
+extern int bipmove_surface_reject;   /* 1 (the default): a surface whose vertices all lie beyond the same face of the query sphere's box is turned away before its vertex and edge tests; exact, see q_test_surface. COMPARE > SURFACE REJECT OFF */
+void bipmove_set_surface_reject(int on);
 extern uint64_t (*bipmove_clock)(void);   /* microseconds; NULL (the default) = no timing at all */
 /* Per object type (the part's model tag): the parts gathered, the surface tests and vertex decodes they cost. Filled only while bipmove_clock is set (the Mover page), BIPMOVE_TYPE_ROWS
  * distinct tags at most (the rest are dropped); the page reads and clears it. */

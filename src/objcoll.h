@@ -3,8 +3,9 @@
  * OpenCE: bipeds, line of sight and projectiles test scenery objects with the structure (physics/collisions.h flags);
  * one BSP per collision node with a valid region (physics/collision_models.c). Dreamcast: permutation 0 only, as drawn.
  * Pak (little endian, offsets from the file start; the buffer is 32 byte aligned so DCCB blobs at 16 byte offsets are too):
- *   'DCOC', u32 version 2, u32 model_count, u32 script_count
- *   model_count x 36 B { u32 tag, first_part, part_count; f32 lo[3], hi[3] }   (model space bounds of all parts)
+ *   'DCOC', u32 version 3 (2 is still read: 36 B model rows, no alt parts), u32 model_count, u32 script_count
+ *   model_count x 40 B { u32 tag, first_part, part_count; f32 lo[3], hi[3]; u32 alt_first }   (model space bounds of all parts; alt_first: the first of part_count ALT parts, the convex hulls
+ *                                          tools/assets/hull_collision.py bakes for the MOVERS of that model, appended after every real part; 0xFFFFFFFF = none)
  *   script_count x 16 B { u32 tag; f32 pos[3] }   ('not automatic' placements: OpenCE objects.c object_new_from_scenario
  *                                                  leaves them to a script's object_create, which the port lacks)
  *   parts      x 56 B { f32 to_node[12] (model -> node, 3x4 row major); u32 offset, size }   (DCCB v3 blob each)
@@ -19,7 +20,8 @@
 
 #define OBJCOLL_CELL 4.0f   /* XY grid cell, wu */
 
-typedef struct { uint32_t tag, first_part, part_count; float lo[3], hi[3]; } objcoll_model_t;
+#define OBJCOLL_NO_ALT 0xFFFFFFFFu
+typedef struct { uint32_t tag, first_part, part_count; float lo[3], hi[3]; uint32_t alt_first; } objcoll_model_t;
 typedef struct { float to_node[12]; uint32_t offset, size; } objcoll_part_t;
 typedef struct { uint32_t tag; float pos[3]; } objcoll_script_t;
 typedef struct {
@@ -39,6 +41,11 @@ int objcoll_load_features(const char *path);
 int objcoll_features_loaded(void);
 size_t objcoll_features_bytes(void);  /* RAM the part features hold: the DCMF blobs, the part tables, the shared decode cache */
 int objcoll_part_count(void);
+/* COLLISION OPTS: the movers (objcoll_gather) read a model's alt parts (the convex hulls) instead of its real parts while this is on; shots, grenades and melee (objcoll_trace) never do.
+ * A pak with no alt parts ignores it. objcoll_hull_models = how many models of the loaded pak have alt parts. */
+void objcoll_set_mover_hulls(int on);
+int objcoll_mover_hulls(void);
+unsigned objcoll_hull_models(void);
 void objcoll_free(void);              /* pak and instances */
 int objcoll_loaded(void);
 int objcoll_find_model(uint32_t tag); /* model entry index for a render model tag, -1 when it has no collision */

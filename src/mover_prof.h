@@ -20,6 +20,10 @@ enum mp_field {
     MPF_NODES, MPF_LEAVES, MPF_ITEMS, MPF_TESTS, MPF_SDEC, MPF_LDEC, MPF_VDEC,   /* the structure's share: totals minus the objects' */
     MPF_FEATS, MPF_FTESTS, MPF_ITERS,                                          /* features built (spheres + cylinders + prisms), feature tests, move_point iterations */
     MPF_OGATH, MPF_OPARTS, MPF_ONODES, MPF_OTESTS, MPF_ODEC, MPF_OVDEC,        /* placed objects: gather calls, parts returned, nodes, surface tests, block decodes (surface + leaf), vertex decodes */
+    MPF_FAR,         /* 100 when the call was far (the actor out of the player's PVS, or more than 20 wu from the player), else 0: the average is the percent of calls (COLLISION_PLAN phase 0) */
+    MPF_FREE,        /* 100 when the call built no feature (nothing within reach: the free step the plan counts), else 0 */
+    MPF_REJECTS, MPF_OREJECTS,   /* surface tests turned away after the vertex decode by the sphere box (the structure's share, the objects') */
+    MPF_XFORMS,      /* matrix4x3 moves of a point or vector into / out of placed objects' space (bipmove.c xf_point / xf_vec): what a batched FTRV could take */
     MPF_CLOCKS,      /* clock reads the phase timing made (the page's own cost) */
     MPF_N
 };
@@ -37,6 +41,8 @@ static inline void mp_from_stats(const bipmove_stats_t *s, mp_vec_t *o) {
     o->v[MPF_FEATS] = (uint32_t)(s->f_spheres + s->f_cylinders + s->f_prisms); o->v[MPF_FTESTS] = (uint32_t)s->feature_tests; o->v[MPF_ITERS] = (uint32_t)s->move_iterations;
     o->v[MPF_OGATH] = (uint32_t)s->obj_gathers; o->v[MPF_OPARTS] = (uint32_t)s->obj_parts; o->v[MPF_ONODES] = (uint32_t)s->obj_nodes; o->v[MPF_OTESTS] = (uint32_t)s->obj_surface_tests;
     o->v[MPF_ODEC] = (uint32_t)(s->obj_surface_decodes + s->obj_leaf_decodes); o->v[MPF_OVDEC] = (uint32_t)s->obj_vertex_decodes;
+    o->v[MPF_REJECTS] = (uint32_t)(s->surface_rejects - s->obj_surface_rejects); o->v[MPF_OREJECTS] = (uint32_t)s->obj_surface_rejects;
+    o->v[MPF_XFORMS] = (uint32_t)(s->xf_points + s->xf_vecs);
     o->v[MPF_CLOCKS] = (uint32_t)s->clock_reads;
 }
 /* after - before, every counter (the struct is unsigned longs only). */

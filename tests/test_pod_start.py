@@ -67,8 +67,11 @@ class PodStart(unittest.TestCase):
         facing = math.degrees(FACING) % 360
         ahead = min(self.pod, key=lambda d: min(abs(d - facing), 360 - abs(d - facing)))
         self.assertGreater(self.pod[ahead], 5.0, (ahead, self.pod))   # the heading of the start leads out
-        for d in (180.0, 202.5, 247.5, 270.0, 292.5):
+        for d in (202.5, 247.5, 270.0, 292.5):
             self.assertLess(self.pod[d], 0.5, d)
+        # 180 deg leans 0.15 toward the open hatch (local -x): the pod's 5 smooth boxes (simple_collision.json, 5bf55df) let the body slide along the side wall for 8 wu * 0.15 = 1.2 wu,
+        # where the full hull's seat pockets stopped it at once. The hatch is 2.27 wu from the start (hull x -1.37, start x 0.90): a slide short of 2.0 never reaches it, so no wall is open.
+        self.assertLess(self.pod[180.0], 2.0, self.pod)
 
     def test_no_other_scenery_blocks_the_start(self):
         for d in self.all:   # all scenery together moves the body exactly as the pod alone does (trees and rocks start 8 wu and more away)

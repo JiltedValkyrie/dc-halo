@@ -462,7 +462,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *note = "When the flashlight and Warthog lights switch on alone. 100% original, higher sooner. Default 125%.";
             snprintf(value, cap, "< %d%% >", video_flash_sens_pct[v->flash_sens >= 0 && v->flash_sens < VIDEO_FLASH_SENS_COUNT ? v->flash_sens : VIDEO_FLASH_SENS_DEFAULT]); break;
         case VROW_DEBUG_SHIP_CARDS: case VROW_DEBUG_ALL_CARDS: case VROW_DEBUG_UPFAILS: case VROW_DEBUG_MEMLOG: case VROW_DEBUG_LOGSCREEN: case VROW_DEBUG_LADDER:
-        case VROW_DEBUG_KEEPNAMES: case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS: case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_CMP_PERCEPTION: case VROW_TOOL_TELEPORT:
+        case VROW_DEBUG_KEEPNAMES: case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS: case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_CMP_PERCEPTION: case VROW_CMP_BOULDER_HULLS: case VROW_CMP_REJECT_OFF: case VROW_TOOL_TELEPORT:
         case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT:
             debug_row_text(v, id, label, value, cap, note); break;
         case VROW_ANTI_ALIASING:   /* the PVR's horizontal supersample (level.c level_pvr_fsaa); the PVR is set up when a level starts */
@@ -524,6 +524,14 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
             *label = "SPHERE CAP OFF";
             *note = "Real reflection maps on walls, glass and vehicles in play, as the setting says. On resume.";
             snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_SPHERE_OFF ? "ON" : "OFF"); break;
+        case VROW_CMP_REJECT_OFF:
+            *label = "SURFACE REJECT OFF";
+            *note = "Collision tests every nearby surface in full instead of skipping those clearly out of reach. Same result, slower. At once.";
+            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_REJECT_OFF ? "ON" : "OFF"); break;
+        case VROW_CMP_BOULDER_HULLS:
+            *label = "BOULDER HULLS";
+            *note = "Walking and AI use simple hulls on the four desert boulder types. Shots keep the real rock. At once.";
+            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_BOULDER_HULLS ? "ON" : "OFF"); break;
         case VROW_CMP_PERCEPTION:
             *label = "ENEMY EYES FROM TAGS";
             *note = "Enemies see by their own sight range and angle.";

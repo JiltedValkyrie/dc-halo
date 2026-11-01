@@ -103,7 +103,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('printf("COLLPROF', level.replace('n = snprintf(line, sizeof(line), "COLLPROF', 'printf("COLLPROF'))
         self.assertIn('"MODELPROF map %d frames %u loop avg', level)
         phys = body(level, "static void physdiag_frame(int fresh) {")
-        self.assertLess(phys.index("coll_page_frame(fresh);"), phys.index("if (fresh)"))
+        self.assertLess(phys.index("coll_page_frame(fresh);"), phys.index("if (fresh) { phys_split_reset"))
         self.assertIn("model_page_frame(fresh);", phys)
         # the page's draw functions print nothing with printf (the Frame table's rule is tested in test_perf_window)
         self.assertIn("static void perf_draw_collision(void) {", level)
