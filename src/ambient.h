@@ -23,6 +23,10 @@ typedef int (*ambient_cluster_fn)(const float p[3]);   /* cluster of a world pos
 /* Reads the bank file, preloads the BSP's play blocks (sfx_preload_block, after sfx_enter_area), finds each sound scenery's cluster.
  * 0 on success, -1 when there is no bank or no entry for the BSP (silence; every other call is then a no-op). */
 int ambient_init(const char *bsp_name, const char *bank_path, ambient_cluster_fn cluster_of);
+/* Gameplay load order (docs/archive/audio/AUDIO_TIERS.md): with on, ambient_init preloads the beds (ambl) only; ambient_preload_details
+ * then preloads the details (ambd) after the variety tier. Returns the detail blocks loaded. */
+void ambient_defer_details(int on);
+unsigned ambient_preload_details(void);
 /* Once per frame. Runs the 30 Hz logic for the time that has passed (at most 4 ticks) and sends the loop updates. */
 void ambient_update(float dt, const ambient_view_t *view);
 /* Pause: every loop to silence at once (they keep their phase), back with a short ramp on resume. */

@@ -367,6 +367,21 @@ int main(int argc, char **argv) {
     ambient_shutdown();
     sfx_shutdown();
     assert(count_ev(E_CHALLOC) == count_ev(E_CHFREE));
+
+    /* ---- gameplay order (AUDIO_TIERS.md): deferred, ambient_init reads the beds only; the details follow ambient_preload_details ---- */
+    assert(sfx_init() == 0);
+    assert(sfx_enter_area("bspA") == 0);
+    loads = count_ev(E_LOAD);
+    ambient_defer_details(1);
+    assert(ambient_init("bspA", bank_path, fixture_cluster) == 0);
+    ambient_defer_details(0);
+    assert(count_ev(E_LOAD) - loads == 6);                 /* the 6 loop clips (ambl) */
+    assert(ambient_preload_details() == 1);                /* the detail block (ambd) */
+    assert(count_ev(E_LOAD) - loads == 7);
+    assert(ambient_preload_details() == 0);                /* resident: nothing more */
+    ambient_shutdown();
+    assert(ambient_preload_details() == 0);                /* no bank: no-op */
+    sfx_shutdown();
     printf("ambient_test: ok\n");
     return 0;
 }

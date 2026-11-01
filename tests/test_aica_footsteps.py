@@ -26,7 +26,7 @@ class AmbientLeavesHeadroom(unittest.TestCase):
         self.assertIn("static int make_room(uint32_t bytes, uint32_t headroom) {", sfx)
         self.assertIn("if (!make_room(e->size, preload_headroom)) {", sfx)   # AICA tiers: a per-tag preload of a later tier keeps the headroom too (no sound loads in play: every caller is a load)
         self.assertIn("if (!make_room(need, preload_headroom)) {", sfx)   # the preloads do
-        self.assertIn("#define AICA_LAZY_HEADROOM (128u * 1024u)", LEVEL)
+        self.assertIn("#define AICA_LAZY_HEADROOM (48u * 1024u)", LEVEL)   # b17 a30_a: a floor, not a tax (test_ambient_tiers)
         at = LEVEL.index("sfx_set_preload_headroom(AICA_LAZY_HEADROOM);")
         self.assertLess(at, LEVEL.index("ambient_init(name, map_file(\"sfx/ambient.bin\"), cluster_at);"))
         end = LEVEL.index("sfx_set_preload_headroom(0);", at)   # AICA tiers: the headroom spans the ambience (T3), the response variety and the chatter (T4), then ends
