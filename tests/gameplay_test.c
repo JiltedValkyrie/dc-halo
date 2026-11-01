@@ -2592,9 +2592,9 @@ static void melee_fan(void) {
 }
 
 /* ---- PERF_PLAN phases 6 and 7: the PVS gate, the sheet-free sight ray, the friend-pill line of fire, the catch-up cap, dormancy ---- */
-static int pvs_deny, sight_calls;
+static int pvs_deny, pvs_activated, sight_calls;
 static float sight_cb(void *user, const float a[3], const float b[3]) { (void)user; (void)a; (void)b; sight_calls++; return 1.0f; }
-static int pvs_cb(void *user, int a, int b) { (void)user; (void)a; (void)b; return !pvs_deny; }
+static int pvs_cb(void *user, int a, int b) { (void)user; (void)b; return !pvs_deny || (a == -2 && pvs_activated); }   /* -2: the players' combined PVS (dormancy), which a script-activated object's cluster joins (players.c:1789-1839); -1 (sight) never does */
 static gameplay_world_t pvs_world(fixture_t *f) {
     gameplay_world_t w = { world_trace, world_move, event, f, NULL, NULL, sight_cb, pvs_cb };
     return w;
@@ -2675,6 +2675,15 @@ static void perf_fidelity(void) {
     game.actors[elite].ai_flags |= GP_AI_FORCE_ACTIVE; game.actors[elite].last_seen = 0.0f; game.actors[elite].target = -2;
     ticks(200, &w3);
     CHECK(!game.actors[elite].dormant, "ai_force_active keeps it awake");
+    /* F103a: object_pvs_activate puts the object's cluster into the dormancy PVS only: an actor outside the player's PVS stays awake while it is on */
+    gameplay_init(&game, 1, 4);
+    crew = gameplay_spawn(&game, 1, 1, 1, GP_CREW, GP_HUMAN, start, 0);
+    pvs_deny = 1; pvs_activated = 1;
+    ticks(300, &w3);
+    CHECK(!game.actors[crew].dormant && !game.actors[crew].dormant_desire, "an activated object's PVS keeps the actor awake");
+    pvs_activated = 0;
+    ticks(300, &w3);
+    CHECK(game.actors[crew].dormant, "activation cleared: it sleeps again");
     pvs_deny = 0;
     /* NULL coarse_vis: never dormant (the other tests run that way) */
     gameplay_init(&game, 1, 4);

@@ -329,7 +329,7 @@ class LevelWiring(unittest.TestCase):
         body = re.search(r"^static void combat_event\(.*?^\}", self.source, re.M | re.S).group()
         self.assertIn("kind==GP_EVENT_ACTOR_MELEE", body)
         self.assertIn("actor_melee[i].pending=1", body)
-        self.assertIn("ANIM_MELEE_KEY | antr_tag", self.function("load_graph"))
+        self.assertIn("ANIM_MELEE_KEY | antr_tag", self.function("load_graph_read"))   # F141: load_graph times load_graph_read
         self.assertIn("free(graphs[i].melee_blob)", self.function("unload_models"))
 
     def test_the_swing_is_posed_from_gameplay_and_every_reset_clears_it(self):

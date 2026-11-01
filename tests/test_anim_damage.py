@@ -12,6 +12,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets_build/a10"
+# F116 (2026-11-01): a10's shipped anims.pak is trimmed (clip indices renumbered, the Chief has no DCFA); these tests pin the READERS against the real WHOLE a10 graphs, so they read
+# anims_whole.pak when it exists (`convert_anims.py --map a10 --no-a10-trim --out-name anims_whole.pak`), else the shipped pak.
+A10_ANIMS = ASSETS / "anims_whole.pak" if (ASSETS / "anims_whole.pak").exists() else ASSETS / "anims.pak"
 sys.path.insert(0, str(ROOT / "tools/assets"))
 import convert_anims as ca  # noqa: E402
 
@@ -144,13 +147,13 @@ def clip_names(graph):
     return [graph[table + 48 * i: table + 48 * i + 32].split(b"\0")[0].decode() for i in range(count)]
 
 
-@unittest.skipUnless((ASSETS / "anims.pak").exists(), "anims.pak not built")
+@unittest.skipUnless((A10_ANIMS).exists(), "anims.pak not built")
 class RealGraphTests(unittest.TestCase):
     """the a10 biped graphs, as baked (python tools/assets/build_map.py --map a10 --only anims)"""
 
     @classmethod
     def setUpClass(cls):
-        cls.pak = read_pak(ASSETS / "anims.pak")
+        cls.pak = read_pak(A10_ANIMS)
         if ca.DAMAGE_KEY | MARINE not in cls.pak:
             raise unittest.SkipTest("anims.pak was baked before DCDA existed: rebuild with build_map.py --map a10 --only anims")
 
@@ -291,7 +294,7 @@ class RealGraphTests(unittest.TestCase):
         self.assertNotIn(ca.GRAPH_KEY | 2090, self.pak)
 
 
-@unittest.skipUnless((ASSETS / "anims.pak").exists() and (ASSETS / "tags.pak").exists(), "a10 not built")
+@unittest.skipUnless((A10_ANIMS).exists() and (ASSETS / "tags.pak").exists(), "a10 not built")
 class RealTagTests(unittest.TestCase):
     """the questions the bake format hangs on, answered from the retail antr / bipd tags themselves"""
 
@@ -306,7 +309,7 @@ class RealTagTests(unittest.TestCase):
         except Exception as exc:   # no game image configured
             raise unittest.SkipTest(f"map unavailable: {exc}")
         cls.by_index = {t.index: t for t in cls.map.tags}
-        cls.pak = read_pak(ASSETS / "anims.pak")
+        cls.pak = read_pak(A10_ANIMS)
         if ca.DAMAGE_KEY | MARINE not in cls.pak:
             raise unittest.SkipTest("anims.pak was baked before DCDA existed")
 
@@ -389,11 +392,11 @@ class HostTests(unittest.TestCase):
                             "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/anim_test.c"), str(ROOT / "src/anim.c"),
                             str(ROOT / "src/fp_weapon.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)],
                            check=True, cwd=ROOT)
-            out = subprocess.run([str(exe)], capture_output=True, text=True, cwd=ROOT)
+            out = subprocess.run([str(exe), "assets_build/a10/models.pak", str(A10_ANIMS)], capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
         self.assertNotIn("FAIL", out.stdout)
         self.assertIn("ok", out.stdout.splitlines()[-1])
-        built = (ASSETS / "anims.pak").exists() and ca.DAMAGE_KEY | MARINE in read_pak(ASSETS / "anims.pak")
+        built = (A10_ANIMS).exists() and ca.DAMAGE_KEY | MARINE in read_pak(A10_ANIMS)
         if built:
             self.assertIn("real assets: damage checked", out.stdout)
 

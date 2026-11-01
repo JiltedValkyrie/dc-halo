@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The mkdcdisc -S sort file of a staged disc folder, in load order (docs/archive/campaign/DISC_LOAD_PLAN.md D2).
+"""The mkdcdisc -S sort file of a staged disc folder, in load order (docs/plans/DISC_LOAD_PLAN.md D2).
 
   python tools/disc_sort.py <disc folder> <sort file out>        one "<disc path> <weight>" line per file
 

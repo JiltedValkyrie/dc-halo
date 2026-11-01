@@ -28,7 +28,7 @@ enum {
     GUI_ROW_STEP, GUI_ROW_SPEED, GUI_ROW_STICKS, GUI_ROW_BACKDROP, GUI_ROW_LIGHTS, GUI_ROW_KEY, GUI_ROW_FLOOR, GUI_ROW_BUMP, GUI_ROW_DETAIL, GUI_ROW_COLOUR,
     GUI_ROW_MUSIC, GUI_ROW_CAMERA, GUI_ROW_HELP,
     GUI_ROW_MODELS, GUI_ROW_GLOW,
-    GUI_ROW_HALO_FIRST, GUI_ROW_HALO_LAST = GUI_ROW_HALO_FIRST + 165, GUI_ROWS   /* the glow sliders (Cortana's, the sword's, the chip's), one row each (gallery_halo_sliders) */
+    GUI_ROW_HALO_FIRST, GUI_ROW_HALO_LAST = GUI_ROW_HALO_FIRST + 166, GUI_ROWS   /* the glow sliders (Cortana's, the sword's, the chip's), one row each (gallery_halo_sliders) */
 };
 enum { GUI_TAB_PLAY, GUI_TAB_VIEW, GUI_TAB_LIGHT, GUI_TAB_HALO, GUI_TAB_HALO_XYZ, GUI_TAB_INNER, GUI_TAB_HEAD, GUI_TAB_HEAD_XYZ, GUI_TAB_HIPS, GUI_TAB_HIPS_XYZ,
        GUI_TAB_HAND, GUI_TAB_HAND_XYZ, GUI_TAB_SHADE, GUI_TAB_BONE1, GUI_TAB_BONE2, GUI_TAB_BONE3, GUI_TAB_FACE, GUI_TAB_SWORD, GUI_TAB_TIP, GUI_TAB_TINT, GUI_TAB_ROT, GUI_TAB_TPOS, GUI_TAB_OSC, GUI_TAB_BRIDGE, GUI_TAB_PULSE, GUI_TAB_HOLO, GUI_TAB_READ, GUI_TAB_LAMPS, GUI_TAB_CARHD, GUI_TAB_CARHD2, GUI_TAB_CARHD3, GUI_TAB_CARTL, GUI_TAB_CARTL2, GUI_TAB_CARTL3, GUI_TAB_JETS,
@@ -129,7 +129,7 @@ enum { GH_BRIGHT, GH_SIZE, GH_FEATHER, GH_DEPTH, GH_HUE, GH_X, GH_Y, GH_Z, GH_TO
        GH_JG_SOFTNESS, GH_JG_TR, GH_JG_TG, GH_JG_TB,   /* JG SHAPE tab */
        GH_JG_KEYG, GH_JG_KEYGAMMA, GH_JG_STREAK, GH_JG_SPEED,   /* JG LOOK tab (the 13 knobs: GH_JG_ON + JET_GLOW_KNOBS is the next slot) */
        /* CHIEF tuning room (docs/archive/graphics/CHIEF_TUNING_ROOM.md; level.c chief_knob): the Chief's object light and colour, read in the game while the tuners are live (DEBUG INFO) and in the viewer. The defaults are today's values. */
-       GH_CH_ROOM, GH_CH_GAIN, GH_CH_AMB, GH_CH_L1,   /* CHLIT tab: a room's light sample (viewer only), OBJ LIGHT GAIN, ambient x, light 1 x */
+       GH_CH_ROOM, GH_CH_GAIN, GH_CH_AMB, GH_CH_L1, GH_CH_PTL,   /* CHLIT tab: a room's light sample (viewer only), OBJ LIGHT GAIN, ambient x, light 1 x, the cutscene POINT LIGHTS (WORLD_LOOK #4) */
        GH_CH_L0R, GH_CH_L0G, GH_CH_L0B,   /* CHL0 tab: light 0's colour x */
        GH_CH_TR, GH_CH_TG, GH_CH_TB, GH_CH_VISOR,   /* CHARM tab: the armour parts' vertex colour x, the visor's x */
        GH_CH_REFL, GH_CH_WEAR,   /* CHFX tab: the armour reflection pass x, the ARMOUR DETAIL layer on / off */
@@ -312,6 +312,7 @@ static const gallery_slider_t gallery_halo_sliders[GALLERY_HALO_SLIDERS] = {
     { "OBJ LIGHT GAIN", 1.6f, 0.05f, 1.0f, 2.5f, GS_NUMBER },   /* level.c OBJ_LIGHT_GAIN, the Chief only */
     { "AMBIENT X", 1.0f, 0.05f, 0.5f, 2.0f, GS_NUMBER },   /* the ambient term, x */
     { "LIGHT 1 X", 1.0f, 0.05f, 0.5f, 2.0f, GS_NUMBER },   /* distant light 1, x */
+    { "POINT LIGHTS", 0.0f, 1.0f, 0.0f, 1.0f, GS_TOGGLE },   /* the placed point lights on the characters in a baked cutscene at ROOM LIGHT (OpenCE always runs them, level.c cine_point_lights): OFF = today */
     { "LIGHT 0 R", 1.0f, 0.05f, 0.5f, 1.5f, GS_NUMBER },   /* distant light 0's colour, red x */
     { "LIGHT 0 G", 1.0f, 0.05f, 0.5f, 1.5f, GS_NUMBER },
     { "LIGHT 0 B", 1.0f, 0.05f, 0.5f, 1.5f, GS_NUMBER },
@@ -422,7 +423,7 @@ static inline int gallery_halo_readout(const float v[GALLERY_HALO_SLIDERS], int 
         return snprintf(out, cap, "HL base%d band%d lv%.2f sp%.2f | read%d lv%.2f sp%.2f | glow%.2f", v[GH_HL_BASE] > 0.5f, v[GH_HL_BAND] > 0.5f, (double)v[GH_HL_BAND_LV], (double)v[GH_HL_BAND_SP],
                         v[GH_HL_READ] > 0.5f, (double)v[GH_HL_READ_LV], (double)v[GH_HL_READ_SP], (double)v[GH_HL_GLOW]);
     if (line == GALLERY_LINE_CHIEF)
-        return snprintf(out, cap, "CH room%.0f g%.2f a%.2f l1 %.2f | l0 %.2f,%.2f,%.2f | tint %.2f,%.2f,%.2f vis%.2f | refl%.2f wear%d", (double)v[GH_CH_ROOM], (double)v[GH_CH_GAIN], (double)v[GH_CH_AMB], (double)v[GH_CH_L1],
+        return snprintf(out, cap, "CH room%.0f g%.2f a%.2f l1 %.2f pl%d | l0 %.2f,%.2f,%.2f | tint %.2f,%.2f,%.2f vis%.2f | refl%.2f wear%d", (double)v[GH_CH_ROOM], (double)v[GH_CH_GAIN], (double)v[GH_CH_AMB], (double)v[GH_CH_L1], v[GH_CH_PTL] > 0.5f,
                         (double)v[GH_CH_L0R], (double)v[GH_CH_L0G], (double)v[GH_CH_L0B], (double)v[GH_CH_TR], (double)v[GH_CH_TG], (double)v[GH_CH_TB], (double)v[GH_CH_VISOR], (double)v[GH_CH_REFL], v[GH_CH_WEAR] > 0.5f);
     if (line == GALLERY_LINE_CHIP) {   /* the chip's halo: the chest's fields, its XYZ from the chip's bounds centre */
         const float *h = v + GH_CHIP;

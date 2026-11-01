@@ -65,6 +65,11 @@ static int frame_profile;
 enum { FP_PHYSICS = 1 };
 static unsigned frame_profile_enter(int *profile, unsigned job, uint64_t t) { (void)profile; (void)t; return job; }
 enum { PS_CORPSE = 8 };   /* level.c PHYSDIAG split (src/phys_split.h): no timing here */
+enum { CW_CORPSE = 19 };   /* level.c Collision page context (src/coll_prof.h): the corpse slide's owner, no accounts here */
+#define CP_ENT_NONE (-1)
+typedef struct { unsigned char who; short ent; } cp_ctx_t;
+static cp_ctx_t cp_ctx;
+#define CP_SET(w, e) do { cp_ctx.who = (unsigned char)(w); cp_ctx.ent = (short)(e); } while (0)
 #define PHYS_ENTER(part, now) unsigned saved_part = (part)
 #define PHYS_LEAVE(now) ((void)saved_part, (void)(now))
 #define PERF_ADD(counter) ((void)0)
@@ -77,6 +82,7 @@ static float outpost_pl_scale = 1.0f;
 %(corpse_state)s
 %(blend_block)s
 static campaign_t campaign;   /* level.c: the scripted custom animations and permutations of the M4 block read the campaign's spawn rows */
+static size_t sys_free_ram(void) { return 0; }   /* the DEATH row's KB free (F138) */
 %(custom_shared)s
 %(m4_block)s
 
@@ -116,7 +122,7 @@ static model_t model_of(graph_t *g, uint32_t tag) {
     m.move = anim_find_related(&g->set, m.idle, "move-front");
     for (int k = 0; k <= WPN_TYPES; k++) { m.stance_idle[k] = m.stance_move[k] = m.stance_air[k] = m.stance_crouch[k] = -1; for (int d = 0; d < 3; d++) m.stance_dir[k][d] = -1; }
     for (int d = 0; d < 3; d++) m.move_dir_clip[d] = anim_find_related(&g->set, m.idle, d == 0 ? "move-back" : d == 1 ? "move-left" : "move-right");
-    assert(m.idle >= 0 && m.move >= 0);
+    assert(m.idle >= 0 && (m.move >= 0 || tag == 1386));   /* the Chief's body graph is baked lean on every map (a10 too since F116): its idle is the fallback idle clip, no move-front sibling */
     return m;
 }
 
@@ -317,10 +323,10 @@ static void fire_tests(model_t *marine, graph_t *g, model_t *elite) {
     a->state = GP_IDLE;
     animator_tick = gameplay.tick = 10;
     int16_t clips[ANIM_FIRE_CLIPS];
-    CHECK(anim_fire_find(g->fire_blob, g->fire_size, "ar", 2, clips) == 0 && clips[0] == 139);
+    CHECK(anim_fire_find(g->fire_blob, g->fire_size, "ar", 2, clips) == 0 && clips[0] == anim_find(&g->set, "stand rifle ar fire-1"));   /* by name: the trimmed a10 graph renumbers (F116: 139 -> 117) */
     actor_fire_start(slot, a);
     actor_fire_t *f = &actor_fire[slot];
-    CHECK(f->active && f->id == a->id && f->clip == 139 && f->head == 139 && f->frame == 0 && f->last == 10 && f->action == ANIM_OVERLAY_PRIMARY_RECOIL);
+    CHECK(f->active && f->id == a->id && f->clip == anim_find(&g->set, "stand rifle ar fire-1") && f->head == f->clip && f->frame == 0 && f->last == 10 && f->action == ANIM_OVERLAY_PRIMARY_RECOIL);
     /* one frame per tick; the 4 frame clip is gone when the counter reaches frame_count - 1 = 3 (it shows frames 0 .. 2) */
     gameplay.tick = 11;
     actor_animate(slot, a, marine, 1);
@@ -1038,6 +1044,7 @@ CORPSE_FADE_STUBS = """
 #define CORPSE_FADE_TICKS 30
 #define CORPSE_PRESSURE_FREE 3
 #define CORPSE_PRESSURE_FADING 4
+#define PICKUP_DROP_HEIGHT 0.5f   /* level.c F124 (defined near its includes) */
 static int corpse_exempt_cb(void *user, const corpse_t *c) { (void)user; (void)c; return 0; }
 """
 

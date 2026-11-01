@@ -46,7 +46,8 @@ enum { AIVOX_VOC_IDLE = 0, AIVOX_VOC_IDLE_COMBAT = 1, AIVOX_VOC_PAIN_MINOR = 6, 
        AIVOX_VOC_NEW_ENEMY = 108, AIVOX_VOC_RECENT_ENEMY = 109, AIVOX_VOC_OLD_ENEMY = 110 };
 
 /* ---- the DCAV table (tools/assets/aivox.py), as read ---- */
-typedef struct { char block[17]; uint16_t first, count; uint8_t pool, ready; } aivox_voice_t;   /* ready: the block is resident */
+typedef struct { char block[17]; uint16_t first, count; uint8_t pool, ready, ally; } aivox_voice_t;   /* ready: the block is resident; ally: DCAV flags bit0 (AIVOX_VOICE_ALLY) */
+#define AIVOX_VOICE_ALLY 1u   /* tools/assets/aivox.py VOICE_ALLY: a human ally's voice, tier T4a (docs/archive/audio/AUDIO_TIERS.md): loaded by aivox_prepare_allies */
 typedef struct { uint32_t tag; uint16_t ticks; uint8_t voc, exact; } aivox_slot_t;
 typedef struct { uint32_t actv; uint8_t voice, pool, idle[4]; } aivox_variant_t;   /* idle: noncombat lo/hi, combat lo/hi in 0.1 s */
 
@@ -100,6 +101,12 @@ int aivox_parse(aivox_t *a, const uint8_t *data, size_t size);   /* a DCAV table
 int aivox_load(aivox_t *a, const char *path);                /* aivox_parse of the file; -1 and silent when missing */
 /* After sfx_enter_area: preloads (sfx_preload_block, one read each) the voice blocks the BSP's area holds. Returns the voices ready. */
 int aivox_prepare(aivox_t *a);
+/* T4a (the lead's ruling 2026-10-31): the human allies' voice blocks, which aivox_prepare leaves out; called after the variety and the ambient details,
+ * before the chatter, so a marine's pain and death are the first sounds to give when the AICA is full. Returns the voices made ready. */
+int aivox_prepare_allies(aivox_t *a);
+/* AICA tier 4 (her ruling 2026-10-31): the chatter block of every ready voice (tools/assets/aivox.py: <block>_c, the idle / sighted / friend died clips; the voice's own block holds pain,
+ * scream and death). Called after the ambience; a block that does not fit is left out and those lines play nothing (sfx_play: resident permutations only). Returns the blocks loaded. */
+int aivox_prepare_chatter(aivox_t *a);
 
 /* Speech events. All are queued and run by the next aivox_update, in the order they came. */
 /* unit_make_damage_sound, alive: recent = the actor's recent body damage fraction after the hit, body = this hit's share. */

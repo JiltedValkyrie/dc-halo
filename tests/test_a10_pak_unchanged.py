@@ -1,4 +1,5 @@
-"""P-B1 gate: a10 models.pak and anims.pak are byte-identical to the golden captured at the start of the phase (vehicles spec D5 / P-B1).
+"""P-B1 gate: a10 models.pak is byte-identical to the golden captured at the start of the phase (vehicles spec D5 / P-B1); a10 anims.pak too, EXCEPT on purpose since 2026-11-01 (F116, scholar PASS):
+the actor and body graphs are trimmed like every other map (-1120 KB), so an anims.pak golden captured before this change no longer matches: capture it again on purpose (the runner below, from the trimmed bake).
 
 The vehicle work is behind --vehicle-lod (convert_models.py) and --vehicles (convert_anims.py), passed by build_map.py for a map whose campaign
 module declares VEHICLES (a30 only).  a10 runs without either flag, so its output must not move a byte.

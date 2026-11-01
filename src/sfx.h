@@ -11,12 +11,19 @@
  * the pool minus the dialogue streams dialogue_init reserved (dialogue_aica_reserved_bytes: 64 KB on a campaign map (four mono streams use all of it), 0 on an
  * Alpha map) minus a margin for the allocator. tools/assets/sfx_areas.py computes the same numbers. */
 #define SFX_AICA_POOL_BYTES (1856 * 1024)
+/* R2 (AICA reclaim): KOS keeps 0x21004-0x2FFFF "reserved for future expansion"; its ARM driver uses 0x0-0x21003 only (program, stack 0xb000,
+ * queues 0x10000-0x1FFFF, 64 channel records at 0x20000, clock at 0x21000). sfx_aica_reclaim rebuilds the KOS pool from SFX_AICA_RECLAIM_BASE
+ * before the first snd_mem_malloc; the budget then counts SFX_AICA_POOL_RECLAIMED_BYTES. A refused reclaim keeps SFX_AICA_POOL_BYTES. */
+#define SFX_AICA_KOS_BASE 0x30000u       /* KOS AICA_RAM_START (sound/arm/aica_cmd_iface.h, not exported to the SH-4 headers) */
+#define SFX_AICA_RECLAIM_BASE 0x21100u
+#define SFX_AICA_POOL_RECLAIMED_BYTES (2048u * 1024u - SFX_AICA_RECLAIM_BASE)   /* 1961728 B = 1915.75 KB, +60 KB */
 #define SFX_MARGIN_BYTES (64 * 1024)
 #define SFX_MAX_GROUPS 24                /* paks one index may name (was 16; b40 and c40 already used 15) */
 
 /* Index entry flags. */
 #define SFX_ENTRY_UNPLAYABLE 1u          /* stereo, or over 65534 samples (the AICA loop counter): never loaded */
 #define SFX_ENTRY_LOOP 2u                /* a looping clip: sfx_loop_start only */
+#define SFX_PITCH_ONE_PERM 1u            /* version 4 pitch row flag: vary only while one permutation of the sound is resident (src/sfx.c entry_pitch_x1000) */
 /* flags bits 8-15: the snd! sound class (sound_classes.c index): the per-definition instance limit and preemption time of src/sfx.c class_admit (0: none) */
 
 #define SFX_MAX_LOOPS 9                  /* ambient 6, vehicles 2, held weapon charge 1 */
@@ -29,7 +36,8 @@
 #define SFX_PITCH_MAX 1024               /* four times */
 
 int sfx_init(void);                          /* 0 on success. Reads index version 1 and 2 */
-uint32_t sfx_budget_bytes(void);             /* pool - dialogue_aica_reserved_bytes() - margin: 1728 KB campaign, 1792 KB Alpha */
+uint32_t sfx_budget_bytes(void);             /* pool - dialogue_aica_reserved_bytes() - margin: 1788 KB campaign, 1852 KB Alpha after R2 (1728 / 1792 unreclaimed) */
+uint32_t sfx_aica_reclaim(void);   /* R2: call once at boot, before any sound loads; returns the pool in bytes (prints "AICA pool N KB") */
 int sfx_enter_area(const char *bsp_name);    /* selects area, unpins everything, no bulk preload; returns 0, -1 on error */
 int sfx_preload(uint32_t tag_index);          /* load and pin one needed sound's playable permutations before gameplay */
 /* Halo: DCE DEPARTURE (FIREFIGHT only, src/level.c): the first max_permutations playable permutations of the tag only. sfx_play then picks among the resident ones (pick_permutation),
@@ -65,6 +73,8 @@ int sfx_block_in_area(uint32_t index);                     /* 1 when the area ch
  * RAM and pinned until the next sfx_enter_area. Fails whole (nothing loaded, -1) when the block exceeds sfx_budget_bytes() after
  * evicting unpinned clips. Returns the number of resident playable clips of the block. Never call during gameplay. */
 int sfx_preload_block(uint32_t first, uint32_t count);
+/* P0 (b12: shield hits, melee hits, device and HUD sounds failed lazily, AICA 1769047 of 1769472 B): while non zero, sfx_preload_block fills the budget only up to budget - bytes. Gameplay ambience sets AICA_LAZY_HEADROOM around ambient_init. */
+void sfx_set_preload_headroom(uint32_t bytes);
 
 /* Looping voices. The entry must be resident and carry SFX_ENTRY_LOOP (mono, at most 65534 samples). A loop takes an AICA
  * channel with snd_sfx_chn_alloc: it is outside the one-shot round robin and survives snd_sfx_stop_all, so every loop must be

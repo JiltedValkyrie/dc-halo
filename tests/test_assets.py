@@ -374,13 +374,13 @@ class SfxIndexTests(unittest.TestCase):
             b = path.read_bytes()
         self.assertEqual(b[:4], b"DCSX")
         version, ng, ne, na, nt, npre = struct.unpack_from("<6I", b, 4)
-        self.assertEqual((version, ng, ne, na, nt, npre), (3, 3, 4, 1, 3, 2))   # v3: the gain table (OpenCE sound_manager.c :2332-2392)
+        self.assertEqual((version, ng, ne, na, nt, npre), (4, 3, 4, 1, 3, 2))   # v3: the gain table (OpenCE sound_manager.c :2332-2392); v4: the pitch table
         entries = 28 + ng * 24
         flags = [struct.unpack_from("<IIIIHBBHH", b, entries + 24 * i)[8] for i in range(ne)]
         self.assertEqual(flags, [0, 0, 1, 1])      # stereo and over-long sounds are flagged unplayable
         perms = [struct.unpack_from("<IIIIHBBHH", b, entries + 24 * i)[7] for i in range(ne)]
         self.assertEqual(perms, [0, 1, 0, 0])
-        self.assertEqual(len(b), entries + ne * 24 + nt * 12 + na * 24 + npre * 4 + 4 + 4)   # an empty block table, then (v3) an empty gain table: every test clip is at gain 1.0
+        self.assertEqual(len(b), entries + ne * 24 + nt * 12 + na * 24 + npre * 4 + 4 + 4 + 4)   # an empty block table, then (v3) an empty gain table: every test clip is at gain 1.0, then (v4) an empty pitch table
 
 
 if __name__ == "__main__":

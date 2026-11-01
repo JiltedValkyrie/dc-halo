@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Texture audit (docs/archive/graphics/PALETTE_TEXTURES.md): READ ONLY. For every bitmap of a map's bake, how well does the current encoding hold the source, and would a dithered or
+"""Texture audit (docs/plans/PALETTE_TEXTURES.md): READ ONLY. For every bitmap of a map's bake, how well does the current encoding hold the source, and would a dithered or
 paletted encoding hold it better, at what bytes?
 
   python tools/assets/texture_audit.py --map a30 [--out DIR] [--only SUBSTR] [--min-side 32] [--max-side 512] [--limit N] [--sheet N]
@@ -17,7 +17,7 @@ Per bitmap (pak data index < 16, formats ARGB1555 / RGB565 / ARGB4444): side, un
 the error of each against the source at the target size (level 0): RMSE (RGB, 0..255), and BANDING measured where the source is smooth (gradient below SMOOTH_GRADIENT a texel):
 smooth_rms = RMS difference of the 7 x 7 box blurred decoded and source (a staircase keeps its half step error after blurring, a dither averages out), run = the mean horizontal run
 of identical colours there (bands are long runs; the source's own run is the floor). Candidates a palette cannot hold (an animated or bump entry, alpha that a 4 / 8 bit palette
-cannot carry) are still reported: the PVR limits are in docs/archive/graphics/PALETTE_TEXTURES.md (4 palettes of 256 or 64 of 16 per frame, shared 1024 entry RAM)."""
+cannot carry) are still reported: the PVR limits are in docs/plans/PALETTE_TEXTURES.md (4 palettes of 256 or 64 of 16 per frame, shared 1024 entry RAM)."""
 import argparse
 import csv
 import json

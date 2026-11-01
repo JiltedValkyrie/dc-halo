@@ -95,6 +95,7 @@ static void amove_reset_all(void) {}   /* level.c: the OpenCE mover keeps per ac
 static void carrier_burst_reset(void) {}   /* level.c: the forms a carrier burst queued (tests/test_carrier_burst.py runs the real one) */
 static int ug_latched;   /* level.c: F1 UNDERGROUND cave latch (tests/test_cull_leaks.py runs the real one) */
 static void heap_leak_row(const char *where) { (void)where; }   /* level.c HEAPLEAK diagnostic */
+static void heap_census_row(const char *where) { (void)where; }   /* level.c HEAPCENSUS diagnostic (F128) */
 static void campaign_bsp_hold_early(unsigned map) { (void)map; }   /* level.c: the early BSP hold (tests/test_bsp_hold.py); the host heap has no holes to hold */
 static void campaign_bsp_hold_named(const char *bsp_name) { (void)bsp_name; }
 static void *campaign_bsp_placeholder;   /* level.c: F the BSP heap-fragmentation placeholder (campaign_bsp_placeholder_reserve/_free are copied below) */
@@ -178,6 +179,7 @@ static void scripted_objects_load(const char *path) { (void)path; }
 static vehicles_t vehicles;   /* level.c P-B3: the gameplay vehicles; the lifecycle helpers only reset them and ask for vehicles.bin */
 static float vehicle_accum;
 static uint32_t vehicle_retry_tick;
+static uint64_t vehicle_row_warned, vehicle_drawn_rows;   /* level.c R2 / R6 serial rows: cleared with the vehicles */
 static void vehicle_defs_load(const char *path, const char *preview, const char *paths) { (void)path; (void)preview; (void)paths; }
 static void vehicle_coll_load(const char *pak, const char *feat) { (void)pak; (void)feat; }   /* VEHICLES B: tests/test_vehcoll.py */
 static void vehicle_defs_free(void) {}
@@ -217,6 +219,7 @@ static void rumble_scripted_values(float low,float high) { (void)low;(void)high;
 static void rumble_scripted_start(float maximum,float attack) { (void)maximum;(void)attack; }
 static void rumble_scripted_stop(float duration) { (void)duration; }
 float coll_eye_offset(float head) { return head+.12f; }
+float coll_eye_over_body_centre(float head) { (void)head; return .226f; }   /* F109: stands in for collision.c (standing value), campaign_step's body centre */
 int coll_trace(const float a[3],const float b[3],float radius,coll_trace_t *trace) {
     (void)a;(void)b;(void)radius;trace->fraction=1;return 0; /* no firing in these lifecycle tests */
 }

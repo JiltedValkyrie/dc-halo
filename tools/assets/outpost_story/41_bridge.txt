@@ -1,5 +1,5 @@
 # OUTPOST M4 story: The disc 2 bridge (document 30).
-# Source: docs/archive/outpost/OUTPOST_STORY_M4.md (the lore-checked draft). Format: tools/assets/outpost_story.py.
+# Source: docs/plans/OUTPOST_STORY_M4.md (the lore-checked draft). Format: tools/assets/outpost_story.py.
 
 @doc 30 THE DEEPER DEBRIS
 @unlock 13

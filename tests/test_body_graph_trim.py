@@ -65,13 +65,15 @@ class Bake:
         fields, keys = ca.clip_fields(pak[at][1]), ca.clip_keys(pak[at][1])
         labels = {(seat["label"] or "").lower() for e in scn["vehicle palette"] for seat in e["name"].tag.node["seats"] if seat["label"]} - {"stand", "crouch"}
         melee = name in ca.MELEE_MAPS
+        BS = chr(92)
+        ca.CRYO_MAP = any(t.path.lower().endswith("devices" + BS + "cryotube" + BS + "cryotube") for t in m.tags)   # as convert_anims.main: F117, only a map with a cryotube machine keeps the CT-driver clips
         keep = ca.body_keep(node, anims, fields, keys, index, melee, labels)
         safe = ca.body_keep(node, anims, fields, keys, index, melee, labels, locomotion=True)
         mouth = {ca.mouth_source_clip(node)}
         full, _, _ = ca.bake_graph(pak[at][1], tag_flag_clips=mouth)
         lean, _, _ = ca.bake_graph(pak[at][1], tag_flag_clips=mouth, keep=keep)
         out = cls.cache[name] = dict(ca=ca, m=m, scn=scn, by_index=by_index, pak=pak, at=at, node=node, anims=anims, index=index, fields=fields, keys=keys,
-                                     labels=labels, melee=melee, keep=keep, safe=safe, full=full, lean=lean, full_rows=clip_table(full), lean_rows=clip_table(lean),
+                                     labels=labels, cryo=ca.CRYO_MAP, melee=melee, keep=keep, safe=safe, full=full, lean=lean, full_rows=clip_table(full), lean_rows=clip_table(lean),
                                      lean_index=ca.usable_index(anims, keep), mouth=mouth)
         return out
 
@@ -186,8 +188,10 @@ class BodyGraphTrim(unittest.TestCase):
             lean_names = {r[0] for r in b["lean_rows"]}
             full_names = [r[0] for r in b["full_rows"]]
             for wanted in ("CT-driver exit", "CT-driver unarmed idle"):
-                if wanted in full_names:
+                if wanted in full_names and b["cryo"]:   # F117: only a map with a cryotube machine (a10)
                     self.assertIn(wanted, lean_names, f"{name}: the cryo tube's Chief (level.c anim_find)")
+                elif wanted in full_names:
+                    self.assertNotIn(wanted, lean_names, f"{name}: no cryotube machine, the clips are dropped")
             _, rows = ca.bake_stances(b["node"], b["index"], airborne=b["melee"])
             for label, clips in rows.items():
                 if clips[0] >= 0:
@@ -286,7 +290,7 @@ class EveryTrimmedMapKeepsWhatTheChiefRides(unittest.TestCase):
             b = Bake.of(name)
             lean = {r[0] for r in b["lean_rows"]}
             have = self.seats(b)
-            if "ct-driver" not in have:
+            if "ct-driver" not in have or not b["cryo"]:   # F117: the clips are kept only where a cryotube machine exists
                 continue
             clips = seat_clip_names(have["ct-driver"], b["anims"])
             self.assertLessEqual(clips - lean, set(), f"{name}: the cryo tube's Chief")
@@ -338,31 +342,29 @@ class EveryTrimmedMapKeepsWhatTheChiefRides(unittest.TestCase):
 
 
 @unittest.skipUnless((ROOT / "assets_build/a10/anims.pak").exists(), "a10 anims.pak not built")
-class A10KeepsTheWholeBodyForTheCryoAndLifepodCutscene(unittest.TestCase):
-    """a10 (the cryo exit and the lifepod walk) is not baked lean: its anims.pak holds the whole cyborg graph, CT-driver clips and everything else"""
+class A10BodyGraphIsLeanButKeepsTheCryoAndLifepodClips(unittest.TestCase):
+    """a10 was pinned WHOLE (778,168 B) until 2026-11-01 (F116, scholar PASS): the premise was never a need. The in-level cryo step-out reads exactly two clips of the body graph,
+    anim_find "CT-driver exit" and "CT-driver unarmed idle" (level.c cryo block), the tube's own "stand opening" is the cryotube device graph, the lifepod seat's clips are the always-kept
+    stand clips, the x30 / bridge scenes play from cinematic_anims.pak, and no literal anim_find name of src/ that exists in the Chief graph is dropped (checked against the real a10 bake).
+    So a10's body graph is baked lean like the nine other maps, and these clips must be in it."""
 
-    def test_a10_body_graph_is_whole(self):
+    def test_a10_body_graph_is_lean_with_the_cryo_clips(self):
         import player_body
         anims, data = player_body.read_index(ROOT / "assets_build/a10/anims.pak", b"DCAP")
-        tag = player_body.tag_names(ROOT / "assets_build/a10").get(("mode", BODY))
-        self.assertIsNotNone(tag)
         found = [k for k in anims if k & 0x80000000]
-        self.assertTrue(found, "a10 anims.pak holds a graph blob")
         sizes = []
         for key in found:
             off, size = anims[key]
             blob = data[off:off + size]
             if blob[:4] != b"DCN2" or len(blob) < 100000:   # a small graph (a prop, a vehicle) is no body
                 continue
-            rows = clip_table(blob)
-            names = {r[0] for r in rows}
+            names = {r[0] for r in clip_table(blob)}
             if "CT-driver exit" in names:
                 sizes.append(size)
                 self.assertIn("CT-driver unarmed idle", names)
-                if available("a10"):
-                    self.assertEqual(blob, Bake.of("a10")["full"], "a10's built body graph is the whole bake of its own tags, every clip")
+                self.assertIn("CT-driver exit", names)
         self.assertTrue(sizes, "a10's body graph has the cryo tube clips")
-        self.assertGreater(max(sizes), 700000, "the whole graph (778,168 B), not a lean one")
+        self.assertLess(max(sizes), 400000, "the lean graph (336 KB), not the whole 778,168 B one")
 
 
 class NoActorUsesTheBody(unittest.TestCase):

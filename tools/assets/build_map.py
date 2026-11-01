@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and stage the campaign maps (docs/archive/campaign/MAPS.md).
+"""Build and stage the campaign maps (docs/MAPS.md).
 
   python tools/assets/build_map.py --map a30 [--only step,step] [--skip-audio]   convert one Alpha map into assets_build/<map>
   python tools/assets/build_map.py --all [--skip-audio]                            convert every Alpha map
@@ -14,13 +14,13 @@ placements, cinematics, scripted-impostors (the pinned dce-map-editor version), 
 
 Cutscene patches (any map): tools/assets/cs_patch/<map>.json holds the Dreamcast rules laid over the map's CINEMATIC_SCENES rows (a stitch:
 "merge", a lock: "skippable", a trim: "tail", ...); campaign_maps.cinematic_scenes applies and validates it for every consumer, and a build of
-the map checks it before its first step (a patch naming a scene or option that does not exist fails the build). Format: docs/archive/reference/ASSETS.md "Cutscene patches".
+the map checks it before its first step (a patch naming a scene or option that does not exist fails the build). Format: docs/ASSETS.md "Cutscene patches".
 
 a30 is built here as a compiled campaign (vehicles spec P-A4): the same steps, and its campaign-runtime
 step writes the full package (scripts, AI, checkpoints) instead of the scriptless one; it has no dialogue, music or cutscenes yet. An Alpha map loads and is walkable: its BSPs, placed objects (minus the ones only scripts
 create), pickups, starting profile, BSP switch volumes and doors; no AI, scripts, vehicles, cutscenes, dialogue or music yet.
 A map in DIALOGUE_MAPS (a30, F4) converts every audio category, stitches the music chunk chains (tools/audio/stitch_music.py), builds audio/dialogue_index.bin
-(build_dialogue.py) and stages audio/{dialogue_index,music,dialog,cutscene}.bin; its unit vocals come from aivox.py (docs/archive/audio/AUDIO.md "Dialogue and music on a30").
+(build_dialogue.py) and stages audio/{dialogue_index,music,dialog,cutscene}.bin; its unit vocals come from aivox.py (docs/AUDIO.md "Dialogue and music on a30").
 
 Steps per Alpha map (each converter gets --map X): tags, bitmaps, hud-sprites, bsp, models (--vehicle-lod on a map with VEHICLES), placements
 (--skip-not-automatic on an Alpha map; a30 keeps its script-created rows, absent until object_create), weapons, map-info, collision, door-collision, object-collision, anims (--vehicles on a map with VEHICLES), vehicles (only a map
@@ -43,7 +43,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import player_body     # the Chief's third-person body: the player corpse (M4), counted in a10's campaign_dependencies
-import outpost_roster   # OUTPOST roster data (docs/archive/outpost/OUTPOST.md): its file is staged beside the FIREFIGHT hosts
+import outpost_roster   # OUTPOST roster data (docs/plans/OUTPOST.md): its file is staged beside the FIREFIGHT hosts
 import outpost_lines    # OUTPOST's authored chat lines and story texts: repo data too, packed by their tools and staged beside the hosts
 import outpost_story
 # the OUTPOST files the build writes from repo data (a host source folder may hold its own, which wins): name -> the tool's bytes
@@ -61,10 +61,10 @@ ANIMS_FF_MAPS = FIREFIGHT_HOSTS + OUTPOST_CONTRACT_MAPS
 FF_TERMINAL_MAPS = ("a30", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
 T = "tools/assets/"
 
-# OpenCE main/main.c:712 scenario_paths, and the release disc of each (docs/archive/campaign/MAPS.md)
+# OpenCE main/main.c:712 scenario_paths, and the release disc of each (docs/MAPS.md)
 MAPS = {"a10": 1, "a30": 1, "a50": 1, "b30": 1, "b40": 1, "c10": 2, "c20": 2, "c40": 2, "d20": 2, "d40": 2}
 CAMPAIGN = {"a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"}   # compiled campaigns (campaign_maps/): scripts, AI, checkpoints. map.bin flag alpha 0, src/map.c alpha 0
-CREDITS_RATE = 44100   # credits.dcm sample rate: the movie's own rate, the user's call 2026-10-23 ("credits go"); 22050 was 15.4 MB, 44100 is 30.9 MB in each disc root (docs/archive/audio/AUDIO.md)
+CREDITS_RATE = 44100   # credits.dcm sample rate: the movie's own rate, the user's call 2026-10-23 ("credits go"); 22050 was 15.4 MB, 44100 is 30.9 MB in each disc root (docs/AUDIO.md)
 CREDITS_MAP = "d40"   # past it main_roll_credits (OpenCE main.c:1923): audio/credits.dcm (export_credits_audio.py) is built with this map and staged to the ROOT of every disc (stage_credits)
 PREVIEW_MARKER = "vehicle_preview.flag"   # DC_VEHICLE_PREVIEW=1 at staging time; src/level.c vehicle_defs_load
 FULL_CAMPAIGN = "a10"      # built by A10_STEPS (dialogue, music, cinematics, the editor profile) and staged with the disc root (stage_a10_disc), not by steps() / stage_map
@@ -76,7 +76,7 @@ DIALOGUE_CATEGORIES = {}
 SFX_REENCODE_STEPS = ("audio", "stitch-music", "dialogue", "aivox", "footsteps", "ambient", "weapon-audio", "vehicle-audio", "outpost-voices", "sfx")     # maps that stream campaign dialogue and music (F4): all audio categories, stitched music, dialogue_index.bin, staged audio/ (src/map.c map_has_dialogue)
 
 
-# sfx/*.bin that stay on the PC (docs/archive/campaign/DISC_LOAD_PLAN.md D6): weapon_audio.py's charge loop is copied into sfx_play.bin by sfx_areas.py
+# sfx/*.bin that stay on the PC (docs/plans/DISC_LOAD_PLAN.md D6): weapon_audio.py's charge loop is copied into sfx_play.bin by sfx_areas.py
 # (play block "wpncharge"); nothing on the Dreamcast opens it.
 SFX_PC_ONLY = {"weapon_charge.bin"}
 
@@ -126,7 +126,7 @@ def steps(name):
         "bitmaps": [T + "convert_bitmaps.py", *m] + (["--vehicle-lod"] if vehicles else []),
         "hud-sprites": [T + "export_hud_sprites.py", *m],
         "bsp": [T + "convert_bsp.py", *m],
-        "object-lights": [T + "export_object_lights.py", *m],   # bsp/<name>.dcl: object lightmap sample grid (optional; docs/archive/campaign/CAMPAIGN_PRESENTATION.md)
+        "object-lights": [T + "export_object_lights.py", *m],   # bsp/<name>.dcl: object lightmap sample grid (optional; docs/CAMPAIGN_PRESENTATION.md)
         "models": [T + "convert_models.py", *m] + (["--vehicle-lod"] if vehicles else []),
         # an Alpha map runs no script, so a `not placed` row is never created: it is left out. A compiled campaign (a30) keeps it in the .pl as
         # always-present, like a10: objects.bin flags it 'not automatic' and src/level.c apply_scripted_objects hides it until object_create
@@ -143,7 +143,7 @@ def steps(name):
         "collision": [T + "convert_collision.py", *m],
         "door-collision": [T + "convert_door_collision.py", *m],
         "object-collision": [T + "convert_object_collision.py", *m],   # scenery / control / light fixture coll tags
-        # FIREFIGHT (docs/archive/firefight/FIREFIGHT.md): the host maps bake the player body's walk clips too (--body-trim-safe, about 105 KB more on the body graph), so the third person Chief walks
+        # FIREFIGHT (docs/plans/FIREFIGHT.md): the host maps bake the player body's walk clips too (--body-trim-safe, about 105 KB more on the body graph), so the third person Chief walks
         # Only a host's campaign pak takes --body-trim-safe. A contract map (ANIMS_FF_MAPS, no host) reads anims_ff.pak in firefight mode (level.c open_anims), which
         # already has the walk clips, so its campaign pak stays lean (tests/test_body_graph_trim.py). Contract maps keep the actor trim (--actor-trim-ff; a30 -597 KB)
         "anims": [T + "convert_anims.py", *m] + (["--vehicles"] if vehicles else [])
@@ -181,7 +181,7 @@ def steps(name):
             order.insert(order.index("campaign") + 1, "vehicle-paths")
             table["vehicle-paths"] = [T + "recorded_paths.py", *m, "--pack"]
         table = {k: table[k] for k in order}
-    else:   # no gameplay vehicles: the looping sounds of the machines and controls still need their play blocks (DCVF version 3, docs/archive/audio/AUDIO.md "Machine and control loops")
+    else:   # no gameplay vehicles: the looping sounds of the machines and controls still need their play blocks (DCVF version 3, docs/AUDIO.md "Machine and control loops")
         order = list(table)
         order.insert(order.index("sfx"), "vehicle-audio")
         table["vehicle-audio"] = [T + "vehicle_audio.py", *m]
@@ -263,7 +263,7 @@ def check_cs_patch(name):
         raise SystemExit(f"cutscene patch: {error}") from None
 
 
-# IMPOSTORS ARE DEPRECATED (her ruling 2026-10-29, src/level.c IMPOSTORS_DEPRECATED, docs/archive/graphics/IMPOSTORS.md): the full 'impostors' bake does not run in a map build (an explicit
+# IMPOSTORS ARE DEPRECATED (her ruling 2026-10-29, src/level.c IMPOSTORS_DEPRECATED, docs/IMPOSTORS.md): the full 'impostors' bake does not run in a map build (an explicit
 # --only impostors still bakes it) and impostors.pak is never staged. The scripts and any file already in assets_build stay, nothing is deleted. XFAR cross-quads
 # (cross_quads.pak) are another system and are staged as before. Set False only together with the runtime constant.
 # CUTSCENE CARD ROWS (her ruling 2026-10-30, reverses it for baked scenes only): 'scripted-impostors' (the scenes' clip cards) runs again, and 'cutscene-cards'
@@ -414,7 +414,7 @@ def stage_map(name, disc):
     arenas = ROOT / "tools" / "assets" / "outpost_arenas" / f"{name}.bin"   # OUTPOST M2: this map's contract pieces (arena_bake.py, repo data): read one piece at a time on a run's entry, never resident (src/firefight_arena_file.h)
     if arenas.exists():
         copy(arenas, dst / "arenas.bin")
-    import ram_ladder   # docs/archive/campaign/RAM_DEGRADE_LADDER.md: a tight BSP leaves out the files its ladder steps name (tools/assets/ram_ladder.json), by data
+    import ram_ladder   # docs/plans/RAM_DEGRADE_LADDER.md: a tight BSP leaves out the files its ladder steps name (tools/assets/ram_ladder.json), by data
     ladder = ram_ladder.load()
     for f in (src / "bsp").glob("*"):
         if f.suffix in (".dcb", ".pl", ".dcc", ".dcm", ".dcv", ".dco", ".dcn", ".dcl", ".dlu", ".dyl", ".vis", ".att", ".dcf", ".dcw"):   # .dlu: per-pixel lightmap uv (src/lmlayer.h); .dyl: dynamic lights (src/dynlight.h); .att: attachment emitters (src/fx.h); .dcf: planar fog (src/planarfog.h)
@@ -445,7 +445,7 @@ def stage_map(name, disc):
 
 # FIREFIGHT's Flood host on disc 1 (Halo: DCE DEPARTURE, not OpenCE; src/level.c ff_hosts, FF_MAW_FOLDER): a copy of the Maw's files a FIREFIGHT run opens, in a folder that is no map id,
 # so the CAMPAIGN list, the disc prompt (/cd/<id>/map.bin) and DREAMCAST MAGIC (/cd/<id>/models.pak) never see a d40 on disc 1. Never the BSPs, the campaign package, the vehicle paths or the
-# dialogue / cutscene streams (campaign/objcoll.pak + objfeat.pak are the props' collision, P70): level.c load_assets_firefight builds one empty cluster, campaign_synth is in memory (docs/archive/firefight/FIREFIGHT.md "The Maw on disc 1").
+# dialogue / cutscene streams (campaign/objcoll.pak + objfeat.pak are the props' collision, P70): level.c load_assets_firefight builds one empty cluster, campaign_synth is in memory (docs/plans/FIREFIGHT.md "The Maw on disc 1").
 FIREFIGHT_HOST = "d40"
 FIREFIGHT_HOST_FOLDER = "ffmaw"
 FIREFIGHT_HOST_FILES = ("tagindex.bin", "map.bin", "models.pak", "models_b.pak", "models_f.pak", "bitmaps.pak", "weapons.bin", "bodymesh.bin", "anims_ff.pak", "anims.pak", "models_x.pak", "cross_quads.pak", 
@@ -462,7 +462,7 @@ FIREFIGHT_FLOOD_BSPS = ("c40_a",)
 FIREFIGHT_BSP_SUFFIXES = (".dcb", ".dcv", ".dco", ".dcn", ".dlu", ".dcc", ".dcl", ".dyl", ".vis", ".dcf", ".dcw", ".att", ".pl", ".dcm")   # what level.c load_assets opens of a BSP (tools/disc_sort.py BSP_EXTENSIONS)
 
 
-# H2b (Halo: DCE DEPARTURE, docs/archive/multiplayer/H2B_WAR_GAMES.md): the Halo 2 war game arenas, assets_build/h2/<name> (tools/assets/convert_h2bsp.py --out), staged into the FIREFIGHT hosts
+# H2b (Halo: DCE DEPARTURE, docs/plans/H2B_WAR_GAMES.md): the Halo 2 war game arenas, assets_build/h2/<name> (tools/assets/convert_h2bsp.py --out), staged into the FIREFIGHT hosts
 # that offer them (arena_bake.py H2_ARENAS: the hosts of its rows): bsp/<name>.* beside the host's own BSPs, the host's biped rows in the .dcm, its own textures in bsp/<name>.h2bm (the host's bitmaps.pak untouched: no campaign RAM).
 
 
@@ -595,7 +595,7 @@ def stage_alpha_maps(disc, maps=None):
 #   a10/tagindex.bin                 tag index: class + name for all 3357 tags (tag indices are used by every pak)
 #   a10/tags.pak                     relocatable tag blobs (scenario, scripts, shaders, objects, effects, UI, collision, ...), without the sbsp blobs
 #   a10/bitmaps.pak, models.pak      PVR textures, skinned DCMD models
-#   a10/anims.pak, impostors.pak     baked antr animations (convert_anims.py), object impostor atlases (bake_impostors.py, docs/archive/graphics/IMPOSTORS.md)
+#   a10/anims.pak, impostors.pak     baked antr animations (convert_anims.py), object impostor atlases (bake_impostors.py, docs/IMPOSTORS.md)
 #   a10/bsp/*.dcb, *.pl, *.dcc ...   render chunks per BSP + object placements + collision BSP + mover features
 #   a10/audio/{music,dialog,cutscene}.bin + dialogue_index.bin    AICA ADPCM (streamed), bounded voice/music index
 #   a10/campaign/a10.dccp            campaign predicates, tracks, actors, doors; doorcoll/doorfeat/objcoll/objfeat.pak; cinematics.bin
@@ -618,7 +618,7 @@ A10_STEPS = {
     "attachments": ["tools/assets/export_attachments.py"],   # bsp/<name>.att + attachments.json: the pctl / effe emitters (CE fidelity B1); after placements and bitmaps
     "tags": ["tools/assets/export_tags.py"],
     "weapons": ["tools/assets/export_weapons.py"],   # weapons.bin: weapon / grenade / actor variant / pickup tables, needs only the map
-    "map-info": ["tools/assets/export_map_info.py"],   # map.bin: starting profile, the hud tags (docs/archive/campaign/MAPS.md)
+    "map-info": ["tools/assets/export_map_info.py"],   # map.bin: starting profile, the hud tags (docs/MAPS.md)
     "campaign": ["tools/assets/inspect_campaign.py"],   # host evidence; needs tags
     "collision": ["tools/assets/convert_collision.py"],   # needs tags
     "door-collision": ["tools/assets/convert_door_collision.py"],   # coll tags of the door machines, needs tags + models
@@ -857,10 +857,12 @@ def audio_dependencies(staged, sounds, music, sfx):
         start = 28 + groups * 24
         base = start + rows * 24 + tags * 12 + areas * 24 + preload * 4
         # version 2 appends u32 block_count + block_count x 32 byte block rows (sfx_areas.write_index); 1 has none
-        tail = 4 + 32 * struct.unpack_from("<I", data, base)[0] if version in (2, 3) and len(data) >= base + 4 else 0 if version == 1 else -1
-        if version == 3 and tail >= 0:   # version 3 appends u32 gain_count + gain_count x 8 byte rows
+        tail = 4 + 32 * struct.unpack_from("<I", data, base)[0] if version in (2, 3, 4) and len(data) >= base + 4 else 0 if version == 1 else -1
+        if version in (3, 4) and tail >= 0:   # version 3 appends u32 gain_count + gain_count x 8 byte rows
             tail = tail + 4 + 8 * struct.unpack_from("<I", data, base + tail)[0] if len(data) >= base + tail + 4 else -1
-        if magic != b"DCSX" or version not in (1, 2, 3) or groups > 24 or tail < 0 or len(data) != base + tail:
+        if version == 4 and tail >= 0:   # version 4 appends u32 pitch_count + pitch_count x 12 byte rows
+            tail = tail + 4 + 12 * struct.unpack_from("<I", data, base + tail)[0] if len(data) >= base + tail + 4 else -1
+        if magic != b"DCSX" or version not in (1, 2, 3, 4) or groups > 24 or tail < 0 or len(data) != base + tail:
             raise ValueError("invalid SFX index")
         group_sizes = []
         for i in range(groups):
@@ -1185,7 +1187,7 @@ def stage_a10_disc():
                                                  "cutscene_profile": selected_profile}, indent=1))
     print(json.dumps(budget, indent=1))
     print(f"staged {DISC}  ({len(files)} a10 files)")
-    # the dev image holds every map: the Alpha maps built so far (tools/assets/py, docs/archive/campaign/MAPS.md)
+    # the dev image holds every map: the Alpha maps built so far (tools/assets/py, docs/MAPS.md)
     stage_alpha_maps(DISC)
 
 

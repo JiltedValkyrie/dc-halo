@@ -28,7 +28,8 @@ class DiagTests(unittest.TestCase):
 
     def test_wiring(self):
         self.assertIn("static int poll_stream(channel_t *c) {", DIALOGUE)
-        self.assertIn("} else if (poll_stream(c) < 0 || c->failed) {", DIALOGUE)             # every stream poll goes through the measured one
+        self.assertIn("} else if (!c->failed && (c->polled = poll_stream(c)) < 0 && now - c->start < KEYON_GRACE_MS) {", DIALOGUE)   # every stream poll goes through the measured one (F93: one a frame, a -1 in the key-on grace retries)
+        self.assertIn("} else if (c->failed || c->polled < 0) {", DIALOGUE)                  # after the grace (or a failed fill) the stream stops, as before
         self.assertIn("adiag_stream_key(&c->dg, c->start);", DIALOGUE)                        # keyed where the queue is released
         self.assertIn("if (c->dg.keyed) adiag_refill(&diag, &c->dg, read_start, (uint32_t)(now - read_start));", DIALOGUE)
         self.assertIn("adiag_stream_fed(&c->dg, (uint32_t)bytes);", DIALOGUE)

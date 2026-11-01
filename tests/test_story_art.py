@@ -22,7 +22,7 @@ import build_credits_art as cba  # noqa: E402
 import outpost_story  # noqa: E402
 
 CC = shutil.which(os.environ.get("CC", "gcc")) or shutil.which("cc")
-DOC = ROOT / "docs" / "plans" / "docs/archive/outpost/OUTPOST_STORY_ART.md"
+DOC = ROOT / "docs" / "archive" / "outpost" / "OUTPOST_STORY_ART.md"
 
 
 def read(path):

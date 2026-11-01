@@ -306,11 +306,13 @@ static const char *const vehicle_notes[] = { "No shine on vehicle bodies.",
                                              "Chrome on the vehicle you ride.",
                                              "Real reflections on your vehicle and nearby ones in cutscenes. In play: chrome on yours.",
                                              "Real reflections on every vehicle in cutscenes. In play: chrome on yours." };
-static const char *const armour_levels[] = { "< OFF >", "< VISOR >", "< FINE VISOR, FOES >", "< FULL ARMOUR >" };
-static const char *const armour_notes[] = { "No armour shine.",
-                                            "Light shine, coarse.",
-                                            "Finer shine (4x), near armour too.",
-                                            "Finest shine (16x), all armour." };
+/* CHARACTER SHINE (menu.h reflection_armour, stored and named as before: HALOCFG byte VIDEO_MORE_AT + 8 is unchanged, F85). It no longer names the Master Chief's armour: his armour glint is always on. What it still sets:
+ * the visor, the monitor and the enemies' reflections (off / on, the mesh level), docs/GAME_GUIDE.md Video settings. */
+static const char *const shine_levels[] = { "< OFF >", "< LIGHT >", "< FINE, FOES TOO >", "< FINEST, FOES TOO >" };
+static const char *const shine_notes[] = { "No shine.",
+                                           "Light shine, coarse.",
+                                           "Finer shine (4x), foes too.",
+                                           "Finest shine (16x), foes too." };
 static const char *const lighting[] = { "< FIXED SUN >", "< ROOM LIGHT >", "< ROOM + LAMPS >", "< ROOM + ALL LAMPS >" };
 static const char *const lighting_notes[] = { "One grey sun in every room.",
                                               "Characters and props take the light and colour of the floor under them.",
@@ -437,8 +439,8 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "VEHICLE SHINE"; *note = vehicle_notes[v->reflection_vehicles];   /* vehicle glass follows WALL + GLASS SHINE */
             snprintf(value, cap, "%s", vehicle_levels[v->reflection_vehicles]); break;
         case VROW_ARMOUR_REFLECTIONS:
-            *label = "ARMOUR SHINE"; *note = armour_notes[v->reflection_armour];
-            snprintf(value, cap, "%s", armour_levels[v->reflection_armour]); break;
+            *label = "CHARACTER SHINE"; *note = shine_notes[v->reflection_armour];
+            snprintf(value, cap, "%s", shine_levels[v->reflection_armour]); break;
         case VROW_PARTICLES:
             *label = "PARTICLES";
             *note = v->particles == VIDEO_PARTICLE_XTREME ? "Most sparks, smoke and scorch marks; every steam and fire in view. Rocket smoke trails 2.4 s."
@@ -460,7 +462,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *note = "When the flashlight and Warthog lights switch on alone. 100% original, higher sooner. Default 125%.";
             snprintf(value, cap, "< %d%% >", video_flash_sens_pct[v->flash_sens >= 0 && v->flash_sens < VIDEO_FLASH_SENS_COUNT ? v->flash_sens : VIDEO_FLASH_SENS_DEFAULT]); break;
         case VROW_DEBUG_SHIP_CARDS: case VROW_DEBUG_ALL_CARDS: case VROW_DEBUG_UPFAILS: case VROW_DEBUG_MEMLOG: case VROW_DEBUG_LOGSCREEN: case VROW_DEBUG_LADDER:
-        case VROW_DEBUG_KEEPNAMES: case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS: case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_TOOL_TELEPORT:
+        case VROW_DEBUG_KEEPNAMES: case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS: case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_CMP_PERCEPTION: case VROW_CMP_BOULDER_HULLS: case VROW_CMP_REJECT_OFF: case VROW_CMP_KEEP_ON: case VROW_TOOL_TELEPORT:
         case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT:
             debug_row_text(v, id, label, value, cap, note); break;
         case VROW_ANTI_ALIASING:   /* the PVR's horizontal supersample (level.c level_pvr_fsaa); the PVR is set up when a level starts */
@@ -522,6 +524,22 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
             *label = "SPHERE CAP OFF";
             *note = "Real reflection maps on walls, glass and vehicles in play, as the setting says. On resume.";
             snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_SPHERE_OFF ? "ON" : "OFF"); break;
+        case VROW_CMP_REJECT_OFF:
+            *label = "SURFACE REJECT OFF";
+            *note = "Collision tests every nearby surface in full instead of skipping those clearly out of reach. Same result, slower. At once.";
+            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_REJECT_OFF ? "ON" : "OFF"); break;
+        case VROW_CMP_KEEP_ON:
+            *label = "KEEP ACROSS BSP";
+            *note = "Next part of a level reuses what it shares. Faster.";
+            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_KEEP_ON ? "ON" : "OFF"); break;
+        case VROW_CMP_BOULDER_HULLS:
+            *label = "BOULDER HULLS";
+            *note = "Walking and AI use simple hulls on the four desert boulder types. Shots keep the real rock. At once.";
+            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_BOULDER_HULLS ? "ON" : "OFF"); break;
+        case VROW_CMP_PERCEPTION:
+            *label = "ENEMY EYES FROM TAGS";
+            *note = "Enemies see by their own sight range and angle.";
+            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_PERCEPTION ? "ON" : "OFF"); break;
         case VROW_TOOL_TELEPORT:
             *label = "TELEPORT TO CLUSTER";
             *note = "LEFT / RIGHT picks a room of this map, A moves you to its middle when you resume.";
@@ -572,7 +590,7 @@ static void page_main(page_t *p, const menu_t *m) {
     static const char *const labels[MAIN_IDS] = { "CAMPAIGN", OUTPOST_RELEASE ? "OUTPOST" : "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS" };
     static const char *const notes[MAIN_IDS] = {
         "Campaign: choose any level.",
-        "Survive waves of the Flood or Covenant in a ruined arena. Play alone or with up to 3 Chief bots.",
+        "Survive waves of the Flood or Covenant in a ruined arena. Play alone or with up to 3 teammates.",
         "Model viewer: heroes, enemies, vehicles, weapons.",
         "The music player. Play the albums back to back or one track at a time.",
         "Audio, debug info, VMU screens.", "Resolution, draw distance, detail.", "Dreamcast controller guide.", "The people behind Halo."
@@ -698,7 +716,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
     } else if (m->ff_row == MENU_FF_ROW_PLAYERS) {
         static const char *const players_notes[4] = {
             "1: alone. A death ends the run.",
-            "2: you and REEF (Blue), a Chief bot who follows, shoots and revives you. The default.",
+            "2: you and REEF (Blue), a teammate who follows, shoots and revives you. The default.",
             "3: you, REEF (Blue) and KILN (Red).",
             "4: you, REEF (Blue), KILN (Red) and QUILL (White)."
         };
@@ -1934,7 +1952,7 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
             for (int i = 0; i < VIDEO_WALL_COUNT; i++) if (video_wall_order[i] == v->reflection_environment) c->current = i;
             break;
         case VROW_VEHICLE_REFLECTIONS: chips_from(c, vehicle_levels, 4, v->reflection_vehicles); break;
-        case VROW_ARMOUR_REFLECTIONS: chips_from(c, armour_levels, 4, v->reflection_armour); break;
+        case VROW_ARMOUR_REFLECTIONS: chips_from(c, shine_levels, 4, v->reflection_armour); break;
         case VROW_PARTICLES: chips_from(c, particles, VIDEO_PARTICLE_COUNT, v->particles); break;
         case VROW_VEHICLE_PARTICLES: {
             static const char *const veh[VIDEO_VEHICLE_PARTICLE_COUNT] = { "25", "40", "50", "60", "70", "80", "90", "100" };

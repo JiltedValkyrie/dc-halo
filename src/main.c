@@ -9,6 +9,7 @@
 #include "menu.h"
 #include "version.h"
 #include "audio.h"
+#include "sfx.h"
 #include "scene.h"
 #include "firefight_vmu.h"
 #include "outpost_save.h"
@@ -388,6 +389,7 @@ static void story_sync(menu_t *m) {
 int main(int argc, char **argv) {
     (void)argc; (void)argv;
     pvr_init_defaults();
+    sfx_aica_reclaim();   /* R2: +60 KB AICA (KOS reserve 0x21004-0x2FFFF): before ANY sound loads, so the pool is whole; prints "AICA pool N KB" */
     menu_t menu;
     {   /* a dev image (6f's build writes /cd/devmode.bin 'DEVM'; promote_image.py patches the release copy to 'RELS'): the DEBUG tab and '-dev' in the version */
         menu_dev_image = level_dev_image_probe();

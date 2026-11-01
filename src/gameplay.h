@@ -396,7 +396,8 @@ typedef struct {
      * trace_sight: an AI line of sight (ai.c:2286 ai_test_line_of_sight with test_line_of_fire FALSE: two-sided surfaces ignored, :2335; structure,
      *   scenery and machines block, collisions.h:60). Returns the clear fraction like trace. NULL: trace with radius 0.
      * coarse_vis: the PVS gate before any sight ray (ai.c:2314 scenario_test_pvs of the two bodies' clusters). Bodies: -1 the player, else an actor
-     *   slot. 0: the PVS says `a` cannot see `b` (no ray is cast, and an actor the player's PVS does not hold may go dormant, phase 7); 1: possible
+     *   slot; -2 (dormancy only) is the players' combined PVS: the player's cluster OR the script-activated object's (OpenCE players.c:1789-1839), -1 stays the player for sight.
+     *   0: the PVS says `a` cannot see `b` (no ray is cast, and an actor the player's PVS does not hold may go dormant, phase 7); 1: possible
      *   or unknown. NULL: always possible, never dormant. */
     float (*trace_sight)(void *user, const float from[3], const float to[3]);
     int (*coarse_vis)(void *user, int a, int b);
@@ -439,6 +440,10 @@ void gameplay_set_move_actor(gameplay_move_actor_fn fn);
 #define GP_BODY_TESTS_PER_TICK 4
 typedef int (*gameplay_body_test_fn)(void *user, int slot, unsigned body, const float origin[3], const float dir[3], float length);
 void gameplay_set_body_test(gameplay_body_test_fn fn);
+/* Enemy perception from the actor tags, stage 1 (src/perception.h, docs/archive/feature/PERCEPTION.md, F21): 1 = sense() looks as far and as wide as the actor's weapons.bin v14 perception row says,
+ * 0 (the default) = the flat 18 wu all round, byte for byte as before. An actor whose variant has no row (a v13 file, no actr) keeps the flat sensing either way. */
+void gameplay_set_perception(int on);
+void gameplay_set_perception_rows(const wpn_percep_t *rows, unsigned count);   /* tests and tuners: rows indexed by gameplay_actor_t.variant, instead of the weapons.bin table (NULL: the table) */
 /* The arena's gravity scale for projectiles and grenades (FIREFIGHT TERMINUS; DEPARTURE: OpenCE's global_gravity, physics.c:287, is a constant). 1.0 everywhere else. */
 void gameplay_set_gravity_scale(float scale);
 /* A walking speed multiplier for one actor slot (FIREFIGHT's MAYHEM giants; DEPARTURE, not OpenCE), 1.0 for every fresh spawn; kept outside gameplay_actor_t so its size and the saves do not change. */

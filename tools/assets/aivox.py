@@ -20,12 +20,13 @@ OpenCE source this follows (<OpenCE checkout>/source/):
   units/unit_dialogue.c       unit_find_dialogue_variant :1120, unit_dialogue_setup :1190  unit -> udlg
   units/dialogue_definitions.c dialogue_vocalization_lookup :830  fallback chain, resolved here so the runtime never loops
   ai/actors.c / actor.json     actor definition 'noncombat/combat idle speech time' -> idle chatter bounds
-docs/archive/audio/AUDIO.md, "Vocals", lists every departure.
+docs/AUDIO.md, "Vocals", lists every departure.
 
 DCAV (little endian):
   header   'DCAV' | version=1 | voices | slots | variants                                  5 x u32
   voices   voices x {block char[16], first_slot u16, slot_count u16, pool u8, flags u8, pad u16}           24 B
-           block = the sfx play block holding the voice's clips; pool > 0: marine style, a unit picks one resident voice of the pool
+           block = the sfx play block holding the voice's clips; pool > 0: marine style, a unit picks one resident voice of the pool;
+           flags bit0 = a human ally (ALLY_DIALOG): its blocks load after the variety and the ambient details (src/aivox.c aivox_prepare_allies, tier T4a)
   slots    slots x {snd_tag u32, sound_ticks u16, vocalization u8, flags u8}                               8 B
            the requested vocalization already resolved through the fallback table; sound_ticks = longest_permutation_length * 30 / 1000
            (unit_speak :351); flags bit0 = the udlg itself has this slot (unit_scream needs it, no fallback)
@@ -78,12 +79,18 @@ LOOKUP = (
 VOCALIZATIONS = 209
 assert len(LOOKUP) == VOCALIZATIONS
 
-# The vocalizations src/aivox.c can raise (docs/archive/audio/AUDIO.md, Vocals): name per index, only these are ever exported.
+# The vocalizations src/aivox.c can raise (docs/AUDIO.md, Vocals): name per index, only these are ever exported.
 SLOT_NAMES = {0: "idle noncombat", 1: "idle combat", 6: "pain body minor", 7: "pain body major", 8: "pain shield",
               10: "scream fear", 11: "scream pain", 14: "death quiet", 15: "death violent", 18: "death instant",
               19: "death flying", 39: "hurt enemy grenade", 96: "friend died", 101: "friend killed by player", 108: "new combat alone", 109: "new enemy recent combat",
               110: "old enemy sighted"}
 IDLE_NONCOMBAT, IDLE_COMBAT = 0, 1
+# AICA tiers (her ruling 2026-10-31): a voice's own block holds the pain, scream and death clips (tier 2, loaded before the ambience); the rest (idle, sighted, friend died:
+# random chatter, tier 4, after it) goes to <block>_c (src/aivox.c aivox_prepare_chatter). A sound one of these slots uses stays in the own block. OpenCE units/unit_dialogue.c :754-846
+# (every death type, pain_falling, pain_body_major are involuntary; pain_body / pain_shield are pain speech) and unit_scream :897-929 (fear, pain, maimed limb / head, the stuck
+# grenade's hurt_enemy_grenade 39): 6 7 8 9 pain, 10 11 scream, 12 13 maimed, 14-19 death, 39 (scholar's check 2026-10-31).
+INVOLUNTARY = frozenset((6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 39))
+CHATTER_SUFFIX = "_c"
 
 
 def resolve_slot(slots, voc):
@@ -99,14 +106,26 @@ def resolve_slot(slots, voc):
     return None
 
 
+# The lead's ruling 2026-10-31 (docs/archive/audio/AUDIO_TIERS.md T4a): the human allies' voices yield; the folder under sound\dialog\ names them
+ALLY_DIALOG = frozenset(("marines", "sargeant", "sarge2", "crewman", "captain"))
+VOICE_ALLY = 1
+
+
+def is_ally(path):
+    """A udlg path of a human ally (sound\\dialog\\marines\\aussie\\conditional\\aussie, ...\\captain\\captain)."""
+    parts = path.lower().split("\\")
+    return len(parts) > 2 and parts[0] == "sound" and parts[1] == "dialog" and parts[2] in ALLY_DIALOG
+
+
 def block_name(stub, used):
     """[a-z0-9_]{1,15} (sfx_areas.BLOCK_NAME), unique."""
-    base = ("v_" + re.sub(r"[^a-z0-9]+", "_", stub.lower()).strip("_"))[:15].rstrip("_") or "v"
+    room = 15 - len(CHATTER_SUFFIX)   # the chatter block's name adds the suffix
+    base = ("v_" + re.sub(r"[^a-z0-9]+", "_", stub.lower()).strip("_"))[:room].rstrip("_") or "v"
     name, n = base, 1
     while name in used:
         n += 1
         tail = str(n)
-        name = base[:15 - len(tail)] + tail
+        name = base[:room - len(tail)] + tail
     used.add(name)
     assert NAME_OK.match(name)
     return name
@@ -206,11 +225,11 @@ class ExportError(ValueError):
 
 
 def load_plan(path=None, name=None):
-    """The plan; `maps.<name>` overrides its top level keys for that map (a30: a larger per-BSP bank cap, the tested budget in docs/archive/audio/AUDIO.md Dialogue and music on a30)."""
+    """The plan; `maps.<name>` overrides its top level keys for that map (a30: a larger per-BSP bank cap, the tested budget in docs/AUDIO.md Dialogue and music on a30)."""
     plan = json.loads(Path(path or DEFAULT_PLAN).read_text(encoding="utf-8"))
     plan.update(plan.get("maps", {}).get(name, {}))
     plan["slots"] = {int(k): int(v) for k, v in plan["slots"].items()}
-    for k in plan.get("exclude_slots", []):   # per-map: vocalizations that cost sound-effect quality steps on this map (docs/archive/audio/AUDIO.md, Friend died)
+    for k in plan.get("exclude_slots", []):   # per-map: vocalizations that cost sound-effect quality steps on this map (docs/AUDIO.md, Friend died)
         plan["slots"].pop(int(k), None)
     for k in plan["slots"]:
         if k not in SLOT_NAMES:
@@ -349,7 +368,7 @@ def _build(src, sounds, entries_by_tag, plan, bsp_filter, drop):
 def pack_dcav(model):
     voices, slots = [], []
     for v in model["voices"]:
-        voices.append(struct.pack("<16sHHBBH", v["name"].encode(), len(slots), len(v["slots"]), v["pool"], 0, 0))
+        voices.append(struct.pack("<16sHHBBH", v["name"].encode(), len(slots), len(v["slots"]), v["pool"], VOICE_ALLY if is_ally(v["path"]) else 0, 0))
         for s in v["slots"]:
             slots.append(struct.pack("<IHBB", s["tag"], s["ticks"], s["voc"], 1 if s["exact"] else 0))
     variants = [struct.pack("<IBB4BH", r["actv"], r["voice"], r["pool"], *r["idle"], 0) for r in model["variants"]]
@@ -367,7 +386,7 @@ def read_dcav(data):
     at, voices, slots, variants = 20, [], [], []
     for _ in range(nv):
         name, first, count, pool, flags, _pad = struct.unpack_from("<16sHHBBH", data, at)
-        voices.append(dict(name=name.split(b"\0")[0].decode(), first=first, count=count, pool=pool))
+        voices.append(dict(name=name.split(b"\0")[0].decode(), first=first, count=count, pool=pool, ally=bool(flags & VOICE_ALLY)))
         at += 24
     for _ in range(ns):
         tag, ticks, voc, flags = struct.unpack_from("<IHBB", data, at)
@@ -381,18 +400,33 @@ def read_dcav(data):
 
 
 def play_blocks_json(model, clips_file):
-    """sfx_areas.load_play_blocks input: one block per voice, raw entries from `clips_file` (relative to assets_build/<map>)."""
+    """sfx_areas.load_play_blocks input: per voice its own block (the involuntary clips) and, when it has chatter, <name>_c; raw entries from `clips_file`
+    (relative to assets_build/<map>). A voice with no involuntary clip keeps everything in its own block (aivox_prepare's ready flag reads that block)."""
     blocks, data, at = [], bytearray(), 0
     for v in model["voices"]:
-        entries = []
-        for tag, chosen in sorted(v["tags"].items()):
-            for e in chosen:
-                entries.append(dict(tag=tag, file=clips_file, offset=at, size=e["size"], rate=e["rate"], channels=1,
-                                    samples=e["samples"]))
-                data += e["data"]
-                at += e["size"]
-        blocks.append(dict(name=v["name"], bsps=v["bsps"], entries=entries))
+        own, chat = chatter_split(v)
+        for name, tags in ((v["name"], own), (v["name"] + CHATTER_SUFFIX, chat)):
+            if not tags:
+                continue
+            entries = []
+            for tag in tags:
+                for e in v["tags"][tag]:
+                    entries.append(dict(tag=tag, file=clips_file, offset=at, size=e["size"], rate=e["rate"], channels=1,
+                                        samples=e["samples"]))
+                    data += e["data"]
+                    at += e["size"]
+            blocks.append(dict(name=name, bsps=v["bsps"], entries=entries, **({"ally": True} if is_ally(v["path"]) else {})))
     return {"blocks": blocks}, bytes(data)
+
+
+def chatter_split(voice):
+    """-> (own block tags, chatter block tags), each sorted: a tag any INVOLUNTARY slot uses is the voice's own; no involuntary tag at all: all of them own."""
+    inv = {s["tag"] for s in voice["slots"] if s["voc"] in INVOLUNTARY}
+    tags = sorted(voice["tags"])
+    own = [t for t in tags if t in inv]
+    if not own:
+        return tags, []
+    return own, [t for t in tags if t not in inv]
 
 
 # ---- audio paks, scripted-dialogue proof, dialog.bin split -----------------------------------------------------------------
@@ -472,7 +506,7 @@ def split_dialog(audio, class19, scripted):
 
 
 # A compiled campaign map whose unit vocals are not exported yet: it spawns actors (its audit has `spawns`), but the AICA budget of its BSPs with
-# voices is unmeasured. The units are silent. Empty since a30's vocals were built (F4, docs/archive/audio/AUDIO.md "Dialogue and music on a30"); a50 .. d40 are bring-up campaigns.
+# voices is unmeasured. The units are silent. Empty since a30's vocals were built (F4, docs/AUDIO.md "Dialogue and music on a30"); a50 .. d40 are bring-up campaigns.
 # c10 has its vocals since 2026-10-29 (her order: full audio for c10, the AICA budget checked by sfx_areas.py per BSP).
 NO_VOCALS_YET = {}   # every campaign map has its unit vocals since 2026-10-30 (c10 .. d40 built with their dialogue)
 

@@ -1,6 +1,6 @@
 # Campaign index
 
-Compiled campaign runtime, maps, cutscene census, gaps and plans. One row per item. Detail files are agent-only and live under docs/archive/campaign/ (linked in the last column).
+Compiled campaign runtime, maps, cutscene census, gaps and plans. One row per item. Detail files agent-only, in docs/archive/campaign/ (link in last column).
 
 | ID | Name | Short description | Status | Date | Detail |
 |---|---|---|---|---|---|
@@ -16,12 +16,17 @@ Compiled campaign runtime, maps, cutscene census, gaps and plans. One row per it
 | CMP-10 | Disc 2 script gaps (c10, c20, c40, d20, d40) | 2026-10-22 disc 2 skip snapshot; FEATURE_GAPS covers it | SUPERSEDED | 2026-10-30 | [DISC2_GAPS.md](../archive/campaign/DISC2_GAPS.md) |
 | CMP-11 | Disc load plan (pack map data for fast GD-ROM reads) | Disc load packing plan D0 to D6 (D0, D1 coded) | LIVING | 2026-10-27 | [DISC_LOAD_PLAN.md](../archive/campaign/DISC_LOAD_PLAN.md) |
 | CMP-12 | E: ladder fall-through — NOT APPLICABLE, see lift/elevator census instead | Header says NOT APPLICABLE (her answer: lifts, not ladders) | SUPERSEDED | 2026-10-30 | [E_ladder_notes.md](../archive/campaign/E_ladder_notes.md) |
-| CMP-13 | Halo: DCE next phase: real combat, full campaign on 2 discs, multiplayer | Approved full-game plan 2026-10-15; live status in ROADMAP | LIVING | 2026-10-29 | [FULL_GAME_PLAN.md](../archive/campaign/FULL_GAME_PLAN.md) |
-| CMP-14 | In-gameplay scripted sequences: audit (2026-10-30, read-only) | Audit of in-gameplay scripted sequences; open list | LIVING | 2026-10-30 | [GAMEPLAY_CUTSCENES.md](../archive/campaign/GAMEPLAY_CUTSCENES.md) |
-| CMP-15 | All campaign maps (M7) | All ten maps: loading, discs, departures | LIVING | 2026-10-29 | [MAPS.md](../archive/campaign/MAPS.md) |
-| CMP-16 | MAP_STARTS: campaign map starts and checkpoints vs OpenCE | Campaign map starts vs OpenCE; P items open | LIVING | 2026-10-27 | [MAP_STARTS.md](../archive/campaign/MAP_STARTS.md) |
-| CMP-17 | MAP_STARTS notes: P5b scope, P4 design, P7b ruling, P8b (2026-10-26) | Companion notes for MAP_STARTS (P5b, P4, P7b, P8b); merge into MAP_STARTS.md | MERGED | 2026-10-26 | [MAP_STARTS_NOTES.md](../archive/campaign/MAP_STARTS_NOTES.md) |
-| CMP-18 | RAM degrade ladder: tight maps shed OUR additions, never gameplay | RAM degrade ladder; tight maps shed our additions (partly coded) | LIVING | 2026-10-27 | [RAM_DEGRADE_LADDER.md](../archive/campaign/RAM_DEGRADE_LADDER.md) |
-| CMP-19 | b10 / b11 status (brief for Codex) | b10/b11 per-piece history (AGENTS names it) | LIVING | 2026-10-30 | [b10block.md](../b10block.md) |
-| CMP-20 | Campaign feature gaps: census of 2026-10-29 (standing updated 2026-10-30) | Living gap tracker (HARD RULE, fixed path) | LIVING | 2026-10-31 | [FEATURE_GAPS.md](../plans/FEATURE_GAPS.md) |
-| CMP-21 | docs/cutscenes/ | Generated scene tables per map, plus the credits roll text | GENERATED | 2026-10-30 | [cutscenes/](../cutscenes/) |
+| CMP-13 | F102 / F103 design notes with costs (junior, 2026-10-31, proposal; no code written) | F102/F103 design notes with costs (proposal, no code yet) | OPEN PROPOSAL | 2026-10-31 | [F102_F103_notes.md](../archive/campaign/F102_F103_notes.md) |
+| CMP-14 | F105 converter hunk (junior, for senior to apply to tools/assets/convert_campaign.py after F98) | F105 converter hunk for the senior to apply after F98 (proposal) | OPEN PROPOSAL | 2026-10-31 | [F105_convert_hunk.md](../archive/campaign/F105_convert_hunk.md) |
+| CMP-15 | F90 note: a10b RAM tight and AICA refusals (junior, proposal only, 2026-10-31) | a10b RAM tight and AICA refusals from the b11 serial (proposal, nothing built) | OPEN PROPOSAL | 2026-10-31 | [F90_a10b_ram_aica.md](../archive/campaign/F90_a10b_ram_aica.md) |
+| CMP-16 | F96 and F103b cost notes (senior, 2026-10-31, before any code) | F96 and F103b costs in numbers before any code (b11 serial) | OPEN PROPOSAL | 2026-10-31 | [F96_F103b_cost_notes.md](../archive/campaign/F96_F103b_cost_notes.md) |
+| CMP-17 | F98 boot check: scripts that now wait for squads to arrive | Boot check: scripts that now wait for squads to arrive | OPEN, BOOT CHECK | 2026-10-31 | [F98_boot_check.md](../archive/campaign/F98_boot_check.md) |
+| CMP-18 | Halo: DCE next phase: real combat, full campaign on 2 discs, multiplayer | Approved full-game plan 2026-10-15; live status in ROADMAP | LIVING | 2026-10-29 | [FULL_GAME_PLAN.md](../archive/campaign/FULL_GAME_PLAN.md) |
+| CMP-19 | In-gameplay scripted sequences: audit (2026-10-30, read-only) | Audit of in-gameplay scripted sequences; open list | LIVING | 2026-10-30 | [GAMEPLAY_CUTSCENES.md](../archive/campaign/GAMEPLAY_CUTSCENES.md) |
+| CMP-20 | All campaign maps (M7) | All ten maps: loading, discs, departures | LIVING | 2026-10-29 | [MAPS.md](../archive/campaign/MAPS.md) |
+| CMP-21 | MAP_STARTS: campaign map starts and checkpoints vs OpenCE | Campaign map starts vs OpenCE; P items open | LIVING | 2026-10-27 | [MAP_STARTS.md](../archive/campaign/MAP_STARTS.md) |
+| CMP-22 | MAP_STARTS notes: P5b scope, P4 design, P7b ruling, P8b (2026-10-26) | Companion notes for MAP_STARTS (P5b, P4, P7b, P8b); merge into MAP_STARTS.md | MERGED | 2026-10-26 | [MAP_STARTS_NOTES.md](../archive/campaign/MAP_STARTS_NOTES.md) |
+| CMP-23 | RAM degrade ladder: tight maps shed OUR additions, never gameplay | RAM degrade ladder; tight maps shed our additions (partly coded) | LIVING | 2026-10-27 | [RAM_DEGRADE_LADDER.md](../archive/campaign/RAM_DEGRADE_LADDER.md) |
+| CMP-24 | b10 / b11 status (brief for Codex) | b10/b11 per-piece history (AGENTS names it) | LIVING | 2026-10-30 | [b10block.md](../b10block.md) |
+| CMP-25 | Campaign feature gaps: census of 2026-10-29 (standing updated 2026-10-30) | Living gap tracker (HARD RULE, fixed path) | LIVING | 2026-10-31 | [FEATURE_GAPS.md](../plans/FEATURE_GAPS.md) |
+| CMP-26 | docs/cutscenes/ | Generated scene tables per map, plus the credits roll text | GENERATED | 2026-10-30 | [cutscenes/](../cutscenes/) |

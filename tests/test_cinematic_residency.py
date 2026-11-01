@@ -273,6 +273,7 @@ typedef struct { void *bits; } chunkvis_t;   /* level.c chunk visibility sidecar
 static chunkvis_t chunk_vis; static const uint32_t *chunk_vis_cell;
 static void chunkvis_free(chunkvis_t *v) { v->bits = 0; }
 static FILE *h2_pak_file;   /* level.c H2b: a FIREFIGHT Halo 2 arena's texture pak, never open here (unload_assets closes it) */
+static int bsp_in_arena;   /* the BSP arena's flag (level.c unload_bsp): never set in this harness */
 static void *bsp,*xf,*xf_out,*xf_argb,*xf_scr,*chunk_order,*pvs,*chunk_owner,*portal_adj_items,*chunk_cone,*chunk_group_first,*group_box;
 static void *portal_door; static uint32_t portal_door_count, portal_door_covered, portal_door_skips;   /* the closed-door gate (portal_door.h), freed with the BSP */
 static void *chunk_gate, *group_gate, *placement_gate, *door_drawn; static uint32_t placement_gate_count; static uint64_t door_gate_seen;   /* the leak rule tables (portal_door.h), freed with the BSP */

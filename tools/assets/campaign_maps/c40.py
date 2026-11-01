@@ -1,7 +1,7 @@
 """c40 (Two Betrayals) as a campaign map: disc 2 bring-up module of the generic compiler (same method as b40, work item L1).
 
 c40 follows c20 in OpenCE main.c scenario_paths (:712); d20 follows it. Nothing is hand-built: the tracks are the automatic entry points of the scenario scripts.
-Unsupported operations are skipped and logged (spec D1). VEHICLES is True since 9c P5a (docs/archive/feature/VEHICLES.md "Vehicles on b40 and c40 (9c P5)").
+Unsupported operations are skipped and logged (spec D1). VEHICLES is True since 9c P5a (docs/VEHICLES.md "Vehicles on b40 and c40 (9c P5)").
 """
 NAME = "c40"
 PLAYABLE = True

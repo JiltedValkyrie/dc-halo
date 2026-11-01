@@ -121,6 +121,7 @@ typedef struct {
     uint8_t own_cache;
     void *owned;                    /* bipmove_load_files' buffer, freed by bipmove_free */
     uint8_t has_scratch;            /* counted in the users of the shared feature list scratch */
+    uint32_t tag;                   /* a placed object's part: its render model tag (objcoll.c), for the Mover page's per-type rows; 0 = the structure, a door panel, a hull */
 } bipmove_bsp_t;
 
 /* Parse a .dcm over the tables of its .dcc. Both blobs stay owned by the caller (the .dcm 4 byte aligned, the planes 4 byte aligned).
@@ -150,6 +151,8 @@ void bipmove_set_breakable_flags(bipmove_bsp_t *b, const uint32_t *flags, uint32
 
 void bipmove_surface(bipmove_bsp_t *b, uint32_t surface, bipmove_surface_t *out);
 void bipmove_vertex(const bipmove_bsp_t *b, uint32_t vertex, float out[3]);
+/* ns of one bipmove_vertex over n decodes in a row (seq) and spread over the table (scat), less the loop; clock = microseconds. Diagnostic (the Mover page, once at tab open). */
+void bipmove_decode_bench(const bipmove_bsp_t *b, unsigned n, uint64_t (*clock)(void), float *seq_ns, float *scat_ns);
 int bipmove_leaf_surfaces(bipmove_bsp_t *b, uint32_t leaf, uint16_t *out, int cap);   /* count (may exceed cap), query order */
 void bipmove_plane(const bipmove_bsp_t *b, uint16_t plane16, bipmove_plane_t *out);  /* OpenCE bsp3d_get_plane_from_designator */
 int bipmove_point_solid(const bipmove_bsp_t *b, const float p[3]);                   /* bsp3d_test_point == NONE (collision_test_point, structure only) */
@@ -332,11 +335,26 @@ int bipmove_actor_step(bipmove_bsp_t *b, bipmove_actor_t *a, const bipmove_kind_
 int bipmove_actor_probe(bipmove_bsp_t *b, const bipmove_actor_t *a, const bipmove_kind_t *k, const bipmove_input_t *in, const float origin[3],
                         float new_origin[3], bipmove_physics_t *step);
 
-/* ---- counters (host tests: compile bipmove.c with -DBIPMOVE_STATS) ------------------------------------------------------------------ */
+/* ---- counters (always on since the Mover page of the perf overlay, level.c; -DBIPMOVE_NO_STATS compiles them out) ------------------------------------------------ */
+/* node_visits ... vertex_decodes count BOTH the structure and the placed objects' queries; obj_* are the objects' share of them (the delta around add_objects). The us_* fields
+ * are microseconds in each phase of a query and only fill while bipmove_clock is set (the Mover page, never otherwise); clock_reads counts its reads. */
 typedef struct {
     unsigned long calls, node_visits, leaves, leaf_items, plane_matches, surface_tests, surface_decodes, leaf_decodes, vertex_decodes;
     unsigned long f_spheres, f_cylinders, f_prisms, feature_tests, move_iterations;
+    unsigned long obj_gathers, obj_parts, obj_nodes, obj_leaf_items, obj_surface_tests, obj_surface_decodes, obj_leaf_decodes, obj_vertex_decodes;
+    unsigned long surface_rejects, obj_surface_rejects;   /* surface tests that the sphere's box turned away after the vertex decode (bipmove_surface_reject), all / the objects' share */
+    unsigned long xf_points, xf_vecs;   /* matrix4x3 moves of a point / a vector into or out of a placed object's space (append_part: the query centre in, the found points and edges out), COLLISION_PLAN FTRV batching question */
+    unsigned long us_struct, us_gather, us_parts, us_move, clock_reads;
 } bipmove_stats_t;
 extern bipmove_stats_t bipmove_stats;
+extern int bipmove_surface_reject;   /* 1 (the default): a surface whose vertices all lie beyond the same face of the query sphere's box is turned away before its vertex and edge tests; exact, see q_test_surface. COMPARE > SURFACE REJECT OFF */
+void bipmove_set_surface_reject(int on);
+extern uint64_t (*bipmove_clock)(void);   /* microseconds; NULL (the default) = no timing at all */
+/* Per object type (the part's model tag): the parts gathered, the surface tests and vertex decodes they cost. Filled only while bipmove_clock is set (the Mover page), BIPMOVE_TYPE_ROWS
+ * distinct tags at most (the rest are dropped); the page reads and clears it. */
+#define BIPMOVE_TYPE_ROWS 16
+typedef struct { uint32_t tag; unsigned long parts, tests, vdec; } bipmove_type_stat_t;
+extern bipmove_type_stat_t bipmove_type_stats[BIPMOVE_TYPE_ROWS];
+extern unsigned bipmove_type_stats_n;
 
 #endif

@@ -1,0 +1,101 @@
+/* Host test for src/perception.h (enemy perception stage 1, docs/archive/feature/PERCEPTION.md):
+ *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/perception_test.c -lm
+ * The numbers are the a10 / a30 actr block (docs/archive/feature/PERCEPTION.md): max vision 40 wu, central 0.873 rad (50 deg), max 1.222 (70), peripheral 2.094 (120), peripheral distance 6 (grunt) or 0
+ * (marine). The expected values are OpenCE actor_get_vision_distances :1348 evaluated by hand. */
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include "perception.h"
+
+static int failures;
+#define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAIL: " __VA_ARGS__); printf("\n"); } } while (0)
+#define NEAR(a, b) (fabsf((a) - (b)) < 1e-3f)
+
+static wpn_percep_t grunt(void) {
+    wpn_percep_t p;
+    memset(&p, 0, sizeof(p));
+    p.max_vision = 40.0f; p.central_angle = 0.873f; p.max_angle = 1.222f; p.peripheral_angle = 2.094f; p.peripheral_distance = 6.0f; p.hearing_distance = 40.0f;
+    return p;
+}
+
+int main(void) {
+    wpn_percep_t p = grunt(), marine = grunt();
+    marine.peripheral_distance = 0.0f;
+    float full, partial;
+    /* knowledge factors scale the maximum: noncombat 0.4, guard 0.6, searching 0.8, definite 1.0 */
+    CHECK(NEAR(perception_max_distance(&p, PERCEPTION_NONCOMBAT), 16.0f) && NEAR(perception_max_distance(&p, PERCEPTION_GUARD), 24.0f) &&
+          NEAR(perception_max_distance(&p, PERCEPTION_SEARCHING), 32.0f) && NEAR(perception_max_distance(&p, PERCEPTION_DEFINITE), 40.0f), "knowledge factors");
+    wpn_percep_t mod = p;
+    mod.modified_vision = 20.0f;   /* the variant's modified vision range replaces the maximum (:2411-2415) */
+    CHECK(NEAR(perception_max_distance(&mod, PERCEPTION_DEFINITE), 20.0f) && NEAR(perception_max_distance(&mod, PERCEPTION_NONCOMBAT), 8.0f), "modified vision range");
+    /* straight ahead: the whole maximum, full = 0.7 of it */
+    perception_vision_distances(&p, 40.0f, 1.0f, 0.0f, &full, &partial);
+    CHECK(NEAR(partial, 40.0f) && NEAR(full, 28.0f), "straight ahead %f %f", partial, full);
+    /* inside the central angle the maximum holds */
+    perception_vision_distances(&p, 40.0f, 1.0f, 0.8f, &full, &partial);
+    CHECK(NEAR(partial, 40.0f), "inside the central angle %f", partial);
+    /* halfway between the central and the max angle the partial distance is halfway to the peripheral distance */
+    perception_vision_distances(&p, 40.0f, 1.0f, (0.873f + 1.222f) * 0.5f, &full, &partial);
+    CHECK(NEAR(partial, 23.0f), "halfway %f", partial);
+    /* at and past the max angle: the peripheral distance, full = 0.7 of it (cap 3.5) */
+    perception_vision_distances(&p, 40.0f, 1.0f, 1.3f, &full, &partial);
+    CHECK(NEAR(partial, 6.0f) && NEAR(full, 3.5f), "peripheral %f %f", partial, full);
+    perception_vision_distances(&p, 40.0f, 1.0f, 2.0f, &full, &partial);
+    CHECK(NEAR(partial, 6.0f), "still peripheral at 2.0 rad %f", partial);
+    /* past the peripheral angle: nothing */
+    perception_vision_distances(&p, 40.0f, 1.0f, 2.2f, &full, &partial);
+    CHECK(partial == 0.0f && full == 0.0f, "behind: nothing");
+    /* a marine (peripheral distance 0): nothing beyond the max angle */
+    perception_vision_distances(&marine, 40.0f, 1.0f, 1.3f, &full, &partial);
+    CHECK(partial == 0.0f, "marine peripheral %f", partial);
+    /* a perception factor (stage 2: light / fog) scales both */
+    perception_vision_distances(&p, 40.0f, 0.5f, 0.0f, &full, &partial);
+    CHECK(NEAR(partial, 20.0f), "factor %f", partial);
+    /* equal central and max angles (the gun turret gunner): no NaN */
+    wpn_percep_t gun = p;
+    gun.central_angle = gun.max_angle = 2.0f;
+    perception_vision_distances(&gun, 25.0f, 1.0f, 2.0f, &full, &partial);
+    CHECK(!isnan(partial) && !isnan(full) && partial >= 0.0f, "empty angle span");
+    /* the pitch gate: +30 degrees up, -45 down */
+    CHECK(perception_pitch_ok(0.5f, 1.0f) && !perception_pitch_ok(0.6f, 1.0f), "pitch up");
+    CHECK(perception_pitch_ok(-0.99f, 1.0f) && !perception_pitch_ok(-1.01f, 1.0f), "pitch down");
+    CHECK(perception_pitch_ok(0.0f, 0.0f) && !perception_pitch_ok(1.0f, 0.0f), "straight above");
+    /* perception_sees: facing +x from the origin */
+    const float eye[3] = { 0, 0, 0 };
+    const float ahead[3] = { 10, 0, 0 }, behind[3] = { -10, 0, 0 }, side_near[3] = { 0, 5, 0 }, side_far[3] = { 0, 10, 0 }, far_ahead[3] = { 39, 0, 0 }, too_far[3] = { 41, 0, 0 }, high[3] = { 10, 0, 8 };
+    CHECK(perception_sees(&p, PERCEPTION_DEFINITE, 0.0f, eye, ahead), "ahead");
+    CHECK(!perception_sees(&p, PERCEPTION_DEFINITE, 0.0f, eye, behind), "behind");
+    CHECK(perception_sees(&p, PERCEPTION_DEFINITE, 0.0f, eye, side_near), "90 degrees at 5 wu is peripheral");
+    CHECK(!perception_sees(&p, PERCEPTION_DEFINITE, 0.0f, eye, side_far), "90 degrees at 10 wu is out of the peripheral distance 6");
+    CHECK(perception_sees(&p, PERCEPTION_DEFINITE, 0.0f, eye, far_ahead) && !perception_sees(&p, PERCEPTION_DEFINITE, 0.0f, eye, too_far), "the maximum");
+    CHECK(!perception_sees(&p, PERCEPTION_NONCOMBAT, 0.0f, eye, far_ahead) && perception_sees(&p, PERCEPTION_NONCOMBAT, 0.0f, eye, ahead), "an idle actor looks 16 wu");
+    CHECK(!perception_sees(&p, PERCEPTION_DEFINITE, 0.0f, eye, high), "above the 30 degree band");
+    CHECK(perception_sees(&p, PERCEPTION_DEFINITE, 3.14159265f, eye, behind), "facing -x sees what is at -x (the yaw convention)");
+    CHECK(perception_sees(&p, PERCEPTION_DEFINITE, 6.2831853f, eye, ahead), "a yaw of a full turn");
+    /* full or partial (actor_perception.c:2576-2590): inside the full distance (0.7 of the maximum) at once; between full and partial only after the perception time */
+    const float mid[3] = { 35, 0, 0 }, idle_partial[3] = { 14, 0, 0 };
+    CHECK(perception_sight(&p, PERCEPTION_DEFINITE, 0.0f, eye, ahead) == PERCEPTION_FULL, "10 wu is a full sighting");
+    CHECK(perception_sight(&p, PERCEPTION_DEFINITE, 0.0f, eye, mid) == PERCEPTION_PARTIAL, "35 wu straight ahead (full 28, partial 40) is only partial");
+    CHECK(perception_sight(&p, PERCEPTION_DEFINITE, 0.0f, eye, too_far) == PERCEPTION_NONE, "beyond the maximum");
+    CHECK(perception_sight(&p, PERCEPTION_NONCOMBAT, 0.0f, eye, idle_partial) == PERCEPTION_PARTIAL && perception_sight(&p, PERCEPTION_NONCOMBAT, 0.0f, eye, ahead) == PERCEPTION_FULL,
+          "an idle actor: full 11.2, partial 16");
+    wpn_percep_t t = p;
+    t.time_combat = 0.6f; t.time_guard = 1.4f; t.time_non_combat = 2.0f;
+    CHECK(NEAR(perception_time(&t, PERCEPTION_DEFINITE), 0.6f) && NEAR(perception_time(&t, PERCEPTION_SEARCHING), 0.6f) && NEAR(perception_time(&t, PERCEPTION_GUARD), 1.4f) &&
+          NEAR(perception_time(&t, PERCEPTION_NONCOMBAT), 2.0f), "perception times by knowledge");
+    /* the wounded marine: its tag holds a degree value in the central angle (read as radians, kept as the tag has it): central 50 > max 1.222; no NaN, no hang, still sees straight ahead */
+    wpn_percep_t wounded = grunt();
+    wounded.central_angle = 50.0f;
+    perception_vision_distances(&wounded, 40.0f, 1.0f, 0.0f, &full, &partial);
+    CHECK(!isnan(full) && !isnan(partial) && NEAR(partial, 40.0f), "wounded marine straight ahead %f", partial);
+    perception_vision_distances(&wounded, 40.0f, 1.0f, 1.0f, &full, &partial);
+    CHECK(!isnan(full) && !isnan(partial) && partial >= 0.0f && partial <= 40.0f, "wounded marine off axis %f", partial);
+    CHECK(perception_sight(&wounded, PERCEPTION_DEFINITE, 0.0f, eye, ahead) == PERCEPTION_FULL, "wounded marine sees 10 wu ahead");
+    /* a yaw that is no heading must neither hang nor see (the wrap was a while loop) */
+    const float inf = INFINITY;
+    CHECK(perception_sight(&p, PERCEPTION_DEFINITE, inf, eye, ahead) == PERCEPTION_NONE && perception_sight(&p, PERCEPTION_DEFINITE, -inf, eye, ahead) == PERCEPTION_NONE, "infinite yaw");
+    CHECK(perception_sight(&p, PERCEPTION_DEFINITE, 1e30f, eye, ahead) == PERCEPTION_NONE && perception_sight(&p, PERCEPTION_DEFINITE, NAN, eye, ahead) == PERCEPTION_NONE, "huge or NaN yaw");
+    CHECK(perception_sight(&p, PERCEPTION_DEFINITE, 12.566370614f, eye, ahead) == PERCEPTION_FULL && perception_sight(&p, PERCEPTION_DEFINITE, -6.2831853f, eye, ahead) == PERCEPTION_FULL, "yaws of whole turns");
+    printf("perception: %s\n", failures ? "FAILED" : "ok");
+    return failures != 0;
+}

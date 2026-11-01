@@ -66,10 +66,25 @@ class RealB30Tests(unittest.TestCase):
     def test_a_dry_run_writes_nothing(self):
         self.assertEqual(self.before, {p.name: p.stat().st_mtime_ns for p in SOURCE.iterdir()})
 
+    def test_a_polled_conversation_runs_in_its_own_track(self):
+        """F103b: mission_beach_lz polls (ai_conversation_line jeep_load); OpenCE's ai_conversation does not block (hs.c:9209, ai_script.c:2794). The call wakes the conversation's
+        own track; the line goes -1 at the call, 0.. per line, 999 at the end (ai_communication.c:2691, :5216, :5681) in a scratch global the poll reads."""
+        comp = self.report["compiler"]
+        names = [t[3] for t in comp.tracks]
+        conv = [n for n in names if n.startswith("conversation:")]
+        self.assertEqual(1, len(conv))
+        start, length = comp.tracks[names.index(conv[0])][:2]
+        sets = [i for i in comp.code[start:start + length] if i[0] == cc.OPS["set"] and cc.CONV_LINE_TEMP <= i[1] < cc.CONV_LINE_TEMP + 4]
+        self.assertGreaterEqual(len(sets), 2)   # a line index per line, then 999
+        index = names.index(conv[0])
+        lz = comp.tracks[names.index("mission_beach_lz")]
+        wakes = [i for i in comp.code[lz[0]:lz[0] + lz[1]] if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["wake"] and i[2] == index]
+        self.assertEqual(1, len(wakes))
+
     def test_eleven_automatic_entry_points_and_two_bsps(self):
         comp = self.report["compiler"]
         self.assertEqual(11, sum(1 for t in comp.tracks if t[3] in {n for n, _ in comp.threads}))   # 2 startup + 9 continuous
-        self.assertEqual(67, len(comp.tracks))      # 11 automatic + 56 woken dormant scripts
+        self.assertEqual(68, len(comp.tracks))      # 11 automatic + 56 woken dormant scripts + 1 polled conversation (F103b: jeep_load)
         self.assertEqual(0, self.report["audit"]["tracks_past_the_table"])
         self.assertEqual(["levels\\b30\\b30a", "levels\\b30\\b30b"], [s["structure bsp"]["path"] for s in self.inv["structure bsps"]])
         types = [s["script type"] for s in self.inv["scripts"] if s["name"] in {n for n, _ in comp.threads}]
@@ -91,7 +106,7 @@ class RealB30Tests(unittest.TestCase):
     # (vehicle_hover, recording_*, vehicle_test_seat_list, unit_set_enterable_by_player, ai_go_to_vehicle, vehicle_unload, camera_set_relative and the teleports of ships), so what is left
     # is no ship op: the 27 teleports are the 7 falling boxes (never created), 16 dust emitters and 4 bipeds; the ledge cutscene's biped recording is a baked scene since 2026-10-30.
     EXPECTED_SKIPS = {   # 2026-10-30: the ledge cutscene is a baked scene (campaign_maps/b30.py CINEMATIC_SCENES): its custom_animation, recording_play, scenery_animation_start, one objects_attach, one unit_set_seat and two teleports are gone
-        "object_pvs_activate": 2,   # 2026-10-30: cutscene_map is a baked scene too; its teleport, objects_attach and custom animation left the census
+        # 2026-10-31 F103a: object_pvs_activate (2) compiles (CAMP_OBJECT_PVS_SET); 2026-10-30: cutscene_map is a baked scene too; its teleport, objects_attach and custom animation left the census
     }
 
     def test_the_skip_census(self):
@@ -99,7 +114,7 @@ class RealB30Tests(unittest.TestCase):
         for row in self.report["audit"]["skipped"]:
             folded[row["op"]] = folded.get(row["op"], 0) + row["count"]
         self.assertEqual(self.EXPECTED_SKIPS, folded)
-        self.assertEqual(2, sum(folded.values()))   # 38 until cutscene_extraction_exit (24 teleports, 2 pvs, 2 gain) and cutscene_shaftb_goal's actor teleport became real (2026-10-30)
+        self.assertEqual(0, sum(folded.values()))   # 2 until object_pvs_activate compiled (F103a, 2026-10-31); 38 until cutscene_extraction_exit (24 teleports, 2 pvs, 2 gain) and cutscene_shaftb_goal's actor teleport became real (2026-10-30)
         #   # 47 until ai_set_blind (2, obj_shafta_goal) became AI_OP_SET_BLIND; 45 until the ledge cutscene was baked (7 nodes)
 
     def test_conversations_and_containing_creates_are_real(self):
@@ -138,10 +153,10 @@ class RealB30Tests(unittest.TestCase):
         self.assertEqual(cc.OPS["end"], code[-1][0])
 
     def test_built_package_is_the_compile(self):
-        """The built b30.dccp is a full compile (not the Alpha package): 230 spawns, 67 tracks, 56 dormant."""
+        """The built b30.dccp is a full compile (not the Alpha package): 230 spawns, 68 tracks, 56 dormant + 1 conversation track."""
         p = cc.read_package(SOURCE / "b30.dccp")
-        self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"])), (cc.VERSION, 0, 230, 67))
-        self.assertEqual(sum(1 for t in p["tracks"] if t[2] & cc.TRACK_DORMANT), 56)
+        self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"])), (cc.VERSION, 0, 230, 68))   # 68 after the F103b rebake (jeep_load's own track)
+        self.assertEqual(sum(1 for t in p["tracks"] if t[2] & cc.TRACK_DORMANT), 57)   # 56 woken scripts + jeep_load's conversation track (F103b: dormant until the ai_conversation call wakes it)
         names = [r[0].split(b"\0")[0] for r in p["points"]]
         self.assertEqual([n for n in names if n.startswith(b"__start_")], [b"__start_0", b"__start_1"])
 

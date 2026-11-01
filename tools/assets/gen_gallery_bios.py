@@ -1,4 +1,4 @@
-"""Writes src/gallery_bios.inc from docs/archive/feature/DREAMCAST_MAGIC_BIOS.txt (TAB|LABEL|BIO per line, # comments): the VMU bios of DREAMCAST MAGIC as a const table
+"""Writes src/gallery_bios.inc from docs/plans/DREAMCAST_MAGIC_BIOS.txt (TAB|LABEL|BIO per line, # comments): the VMU bios of DREAMCAST MAGIC as a const table
 (src/gallery_bios.h reads it). Run after editing the text; tests/test_vmu_bio.py fails when the .inc is stale. Every bio is checked against the VMU font's
 characters (src/vmu_font.h) here too."""
 import re

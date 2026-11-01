@@ -8,7 +8,7 @@ LEVEL = (Path(__file__).resolve().parents[1] / "src" / "level.c").read_text(enco
 
 class FacingFade(unittest.TestCase):
     def test_runtime_rule_and_the_a10_cinema_gate(self):
-        self.assertIn("if (ta_rec && (ta_rec->fade_src || ((ta_rec->flags & TEXANIM_FADE_PARALLEL) && jet_knob(GH_PJ_VOL) > 0.5f)) && draw_kind == 2 && !(cinema_mode && map_current() == MAP_A10)) facing_fade_vertices(m, src, vertex_count, !ta_rec->fade_src);", LEVEL)
+        self.assertIn("if (ta_rec && (ta_rec->fade_src || ((ta_rec->flags & TEXANIM_FADE_PARALLEL) && jet_knob(GH_PJ_VOL) > 0.5f)) && draw_kind == 2 && !m->bridge_always && !(cinema_mode && map_current() == MAP_A10)) facing_fade_vertices(m, src, vertex_count, !ta_rec->fade_src);", LEVEL)   # F122: the a30 energy deck is the one exception (its shader's fade mode is none)
 
     def test_cosine_of_normal_and_view_ray(self):
         i = LEVEL.index("static __attribute__((noinline)) void facing_fade_vertices(")
@@ -44,6 +44,13 @@ class ViewerSelfCheck(unittest.TestCase):
 
 class JetGlowCallSite(unittest.TestCase):
     """dc-halo-extrawork's jet_glow.[ch] drawn from level.c (docs/archive/graphics/JET_GLOW.md): the call site and its gates."""
+
+    def test_the_jet_glow_is_switched_off_for_the_resource_emergency(self):
+        """P0 (2026-11-01): JET_GLOW_ENABLED 0 gates both the glow and the plume replacement, so the Pelican keeps its textured plume."""
+        src = LEVEL
+        self.assertIn("#define JET_GLOW_ENABLED 0", src)
+        self.assertIn("return JET_GLOW_ENABLED && jet_glow_new_look &&", src)
+        self.assertIn("jet_glow_new_look = JET_GLOW_ENABLED && jet_knob(GH_JG_ON) > 0.5f;", src)
 
     def test_call_site_and_gates(self):
         self.assertIn("if (translucent && m->ta) jet_glow_draw_placement(m, pl);", LEVEL)

@@ -16,6 +16,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include "io_prof.h"   /* the IO tab: the stage read is the voice stream's disc read (no-ops off the console) */
 
 #define SREAD_SECTOR 2048u
 
@@ -48,7 +49,9 @@ static inline const uint8_t *sread_view(sread_t *r, uint32_t offset, size_t *ava
             if (fseek(r->file, (long)base, SEEK_SET)) { r->failed = 1; r->at = -1; return NULL; }
             r->at = (long)base;
         }
+        const uint64_t io_t = IO_T0();
         const size_t got = fread(r->stage, 1, want, r->file);
+        io_read_done(IOS_DIALOGUE, io_t, (uint32_t)got);
         r->reads++;
         r->bytes += (uint32_t)got;
         r->at = got == want ? (long)base + (long)got : -1;   /* after a short read the position is not known */

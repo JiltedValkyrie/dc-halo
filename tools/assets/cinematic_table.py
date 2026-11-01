@@ -56,8 +56,9 @@ NOT_EMITTED = {
     "rasterizer_model_ambient_reflection_tint": ("HYPOTHESIS", "OP_MODEL_TINT -> cinematic_frame_t.model_tint (alpha red green blue; rasterizer_xbox_models.c:543, used by the model pass :2155-2175 while any is > 0); the scene renderer's env pass reading it is dc-halo-graphics' (level.c)"),
     "device_set_power": ("MISSING", "devices do not run inside a baked scene"),
     "unit_set_emotion_unused": ("MISSING", "the face keeps its neutral pose (OpenCE units.c:4051 unit_set_emotion starts the unit's emotion animation overlay on the face nodes; the port has no animation overlay layer): the mouth follows the voice only"),
+    "vehicle_hover": ("DEPARTURE", "a baked scene poses its vehicles from the recorded path / animation and runs no vehicle physics: OpenCE vehicle_hover (hs.c:10721, units/vehicles.c:371 vehicle_hover, flag 1 skips the physics and holds the pose) has nothing to change here: false before a recording releases a hold nothing applies, true after one holds the last pose, which is what the baked track already does; the jets / hover texanim inputs read 1 while a clip poses the ship (level.c)"),
     "unit_set_seat": ("MISSING", "not compiled: the object is not a biped actor of the scene"),
-    "cinematic_suppress_bsp_object_creation": ("MISSING", "the port still draws the placed objects of each BSP the scene loads (OpenCE creates none while suppressed): to verify on the boot"),
+    "cinematic_suppress_bsp_object_creation": ("HYPOTHESIS", "CODED, baked in window 4 (d40 cinematics.bin), boot pending (the OpenCE side is confirmed: hs.c:10239, cinematics.c:228, objects/object_types.c:1170): scene flag CINEMATIC_SCENE_NO_BSP_OBJECTS (build_cinematics.py option suppress_bsp_objects, d40.py); the baked scene then draws none of the BSP's placed rows (draw_models only), only its own cast"),
     "effect_new_on_object_marker": ("MISSING", "not compiled: the object is not an actor of the scene"),
     "cinematic_show_letterbox": ("DEPARTURE", "a baked scene always draws its fixed letterbox bars (level.c play_campaign_scene); the argument is ignored"),
     "show_hud": ("DEPARTURE", "the HUD is never drawn in a baked scene (level.c: hud_game_frame needs walk mode, not cinema_mode); a show_hud true is ignored, a false is what the port does anyway"),
@@ -97,7 +98,7 @@ APPROXIMATED = {   # approximation counters of a statement that did emit rows ->
     "recorded_vehicle_path_replayed": ("HYPOTHESIS", "the recorded controls run through the vehicle physics offline"),
     "recorded_ground_vehicle_idle_not_baked": ("DEPARTURE", "a recording of zero controls: the vehicle stands where it was teleported (OpenCE lets the vehicle physics settle its suspension on the floor; the port draws the placed pose)"),
     "recorded_unit_controls_not_replayed": ("MISSING", "the recording is not replayed: the unit holds its pose"),
-    "held_weapon": ("DEPARTURE", "the unit's initial weapon is an attached object at the hand marker in OpenCE (units.c:7639 unit_ready_desired_weapon, objects.c:3969); the port draws the weapon's impostor card there, as for a gameplay actor (user ruling 2026-10-22: no 3D weapons for non-hero characters, level.c capture_cine_held -> draw_held_cards, docs/archive/graphics/IMPOSTORS.md held weapons)"),
+    "held_weapon": ("DEPARTURE", "the unit's initial weapon is an attached object at the hand marker in OpenCE (units.c:7639 unit_ready_desired_weapon, objects.c:3969); the port draws the weapon's impostor card there, as for a gameplay actor (user ruling 2026-10-22: no 3D weapons for non-hero characters, level.c capture_cine_held -> draw_held_cards, docs/IMPOSTORS.md held weapons)"),
     "weapon_in_non_hero_hand_is_a_card": ("DEPARTURE", "a weapon model attached to a character other than Cortana and the captain is drawn as its impostor card at the hand marker, not as the 3D object (user ruling 2026-10-22, the gameplay held weapon path: level.c capture_cine_held -> draw_held_cards)"),
     "first_person_camera": ("HYPOTHESIS", "the camera at the unit's camera position (units.c:7377: standing, the origin up the standing camera height; seated, the seat's camera marker), looking along its aiming vector baked from the recording's aim controls with units.c:5869 angular_accelerate_to_position (OpenCE turns a unit with an aiming screen by unit_euler_aiming_update, :5848, same limits), up from forward, 70 degrees; the unit and what it carries are not drawn (render_objects.c:488)"),
     "recorded_seated_unit_aim_only": ("DEPARTURE", "a seated unit: the recording turns its aim (the first person look track) and the body keeps its seat idle; OpenCE also plays the seat's aim pose"),
@@ -293,7 +294,7 @@ def main(argv=None):
                  f"{ticks} ticks ({clock(ticks)}), {report['events']} cinematics.bin rows, {report['cameras']} camera keys, first BSP {first_bsp} "
                  f"({inventory['structure bsps'][first_bsp]['structure bsp']['path'].split(chr(92))[-1]}), "
                  f"{'skippable (START)' if options.get('skippable') else 'not skippable (CINEMATIC_SCENE_LOCKED: OpenCE has no cinematic_skip_start around it)'}. "
-                 "Times are scene time from its first frame; the scene clock holds while a BSP loads (docs/archive/campaign/CAMPAIGN_PRESENTATION.md), so on the console a "
+                 "Times are scene time from its first frame; the scene clock holds while a BSP loads (docs/CAMPAIGN_PRESENTATION.md), so on the console a "
                  "BSP switch adds its load time to the wall clock but not to these times.",
                  "",
                  "Timing departures outside the table: the campaign thread waits 12 ticks (movie_settle, convert_campaign.py) before the movie starts so the music "
@@ -303,7 +304,7 @@ def main(argv=None):
         if held:
             lines += [f"Weapon departure outside the table: the {held} initial weapons of the scene's units (OpenCE `units.c:7639` unit_ready_desired_weapon attaches the weapon object at the hand "
                       "marker, `objects.c:3969`) are drawn as the weapon's impostor card there, as for a gameplay actor (user ruling 2026-10-22: no 3D weapons for non-hero characters; "
-                      "`level.c` capture_cine_held -> draw_held_cards, docs/archive/graphics/IMPOSTORS.md held weapons). A weapon whose card is not resident is drawn as its mesh.", ""]
+                      "`level.c` capture_cine_held -> draw_held_cards, docs/IMPOSTORS.md held weapons). A weapon whose card is not resident is drawn as its mesh.", ""]
         counts = Counter(status(r, vm)[0] for r in rows)
         lines += ["## Summary", "", "| status | statements |", "| --- | ---: |"] + [f"| {k} | {v} |" for k, v in sorted(counts.items())] + [""]
         missing = Counter(r["name"] for r in rows if status(r, vm)[0] == "MISSING")

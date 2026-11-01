@@ -49,7 +49,7 @@ VEHICLE_PREFIXES = ("vehicles\\", "scenery\\vehicles\\")
 
 READY, NEEDS_STATIC_BAKE, NEEDS_SCRIPTED_BAKE, EXCLUDED, HERO_UNBAKED = (
     "READY", "NEEDS_STATIC_BAKE", "NEEDS_SCRIPTED_BAKE", "EXCLUDED", "HERO_UNBAKED")
-STATIC_ATLAS_BYTES = {512: 91574, 256: 26038}     # impostors.pak blob sizes (docs/archive/graphics/IMPOSTORS.md)
+STATIC_ATLAS_BYTES = {512: 91574, 256: 26038}     # impostors.pak blob sizes (docs/IMPOSTORS.md)
 SCRIPTED_CLIP_BYTES = 92150
 HEROES = ("characters\\captain\\", "characters\\cyborg\\")   # bake_scripted_impostors.py:36
 SMALL_RADIUS = 0.25                                           # bake_impostors.SMALL_RADIUS

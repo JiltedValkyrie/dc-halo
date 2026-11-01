@@ -18,7 +18,7 @@ What the runtime plays (OpenCE source/sound/game_sound.c game_sound_update :820-
 :1245-1390, sound_manager.c sound_refresh_looping :2601-2880, update_channel_for_looping_sound :2882-3080, process_looping_sounds
 :3103-3262, objects.c attachments_new :3272-3370): the camera cluster's background sound palette entry names a looping sound (lsnd);
 its tracks are the loops, its details one-shots. Sound scenery (ssce) objects are an lsnd attachment placed in the world.
-Departures (docs/archive/audio/AUDIO.md, Ambient): one version per loop, mono, resampled to fit the 16 bit AICA loop counter and cross faded at the
+Departures (docs/AUDIO.md, Ambient): one version per loop, mono, resampled to fit the 16 bit AICA loop counter and cross faded at the
 seam; no start/stop/alternate sounds, no object-attached lsnd (doors, machines), no fog (underwater) background, no music-class lsnd.
 
 DCAB (little endian). Header 84 bytes: 'DCAB', version u32 = 1, counts u32 x 9 (loops, lsnds, tracks, details, bsps, palettes, ssce,

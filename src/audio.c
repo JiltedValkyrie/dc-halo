@@ -10,6 +10,15 @@
 #include "audio.h"
 #include "musicstream.h"
 #include "menu_buffers.h"
+#include "io_prof.h"   /* the IO tab: music opens are timed */
+
+/* fopen timed for the IO tab (an open walks the iso9660 directories on the game thread). */
+static FILE *music_fopen(const char *path, const char *mode) {
+    const uint64_t io_t = IO_T0();
+    FILE *f = fopen(path, mode);
+    io_open_done(IOS_MUSIC, io_t);
+    return f;
+}
 
 #define BUFFER_BYTES (MUSIC_BUFFER_KB * 1024)   /* per channel; KOS asks for at most this many bytes in one fill (both channels) */
 /* The AICA fill buffer (65,536 B): taken in audio_init, freed with the stream (audio_shutdown, drop_music, audio_release_buffers), NULL in a level. It was a static array in
@@ -105,7 +114,7 @@ void audio_init(void) {
         printf("AUDIO: no main RAM for the %u KB stream buffer, no menu music\n", (unsigned)(BUFFER_BYTES / 1024));
         goto invalid;
     }
-    if (music_open(&cur, fopen(tracks[0].path, "rb"), ring_mem, &stats) != DCM_OK) goto invalid;
+    if (music_open(&cur, music_fopen(tracks[0].path, "rb"), ring_mem, &stats) != DCM_OK) goto invalid;
     have_music = 1;
     track_present[0] = 1;
     set_timing(cur.info.rate);
@@ -208,7 +217,7 @@ static void scan_tracks(void) {
     tracks_scanned = 1;
     for (int i = 0; i < TRACKS; ++i) {
         if (i == track_now) { track_present[i] = 1; continue; }
-        FILE *f = fopen(tracks[i].path, "rb");
+        FILE *f = music_fopen(tracks[i].path, "rb");
         dcm_info_t info;
         track_present[i] = f && music_probe(f, &info) == DCM_OK;
         if (f) fclose(f);
@@ -231,7 +240,7 @@ const char *audio_music_track_name(int track) { return track >= 0 && track < TRA
 /* The one stream moves to track `next` (no stop, no restart: the old track's last 0.37 s in the AICA buffer plays out); the new index, -1 when it will not open. */
 static int switch_track(int next) {
     music_t fresh;
-    if (music_open(&fresh, fopen(tracks[next].path, "rb"), ring_mem, &stats) != DCM_OK) {
+    if (music_open(&fresh, music_fopen(tracks[next].path, "rb"), ring_mem, &stats) != DCM_OK) {
         track_present[next] = 0;
         return -1;
     }
@@ -274,7 +283,7 @@ static uint32_t player_pos;   /* payload byte where a paused track waits */
 #define PLAYER_LEAD (BUFFER_BYTES / 4 * 3)   /* bytes the AICA buffer holds ahead of the ear, on average */
 
 int audio_player_probe(const char *path, uint32_t *length_ms) {
-    FILE *f = fopen(path, "rb");
+    FILE *f = music_fopen(path, "rb");
     dcm_info_t info;
     const int ok = f && music_probe(f, &info) == DCM_OK;
     if (f) fclose(f);
@@ -293,7 +302,7 @@ static void player_start_stream(void) {
 int audio_player_open(const char *path, int once, int paused) {
     if (stream == SND_STREAM_INVALID || !have_music) return -1;
     music_t fresh;
-    if (music_open(&fresh, fopen(path, "rb"), ring_mem, &stats) != DCM_OK) return -1;
+    if (music_open(&fresh, music_fopen(path, "rb"), ring_mem, &stats) != DCM_OK) return -1;
     fresh.once = once != 0;
     music_close(&cur);
     cur = fresh;
@@ -351,7 +360,7 @@ void audio_player_close(void) {
     player_once = 0;
     if (player_paused) { player_paused = 0; if (stream != SND_STREAM_INVALID) player_start_stream(); }
     music_t fresh;
-    if (stream == SND_STREAM_INVALID || music_open(&fresh, fopen(tracks[0].path, "rb"), ring_mem, &stats) != DCM_OK) return;
+    if (stream == SND_STREAM_INVALID || music_open(&fresh, music_fopen(tracks[0].path, "rb"), ring_mem, &stats) != DCM_OK) return;
     music_close(&cur);
     cur = fresh;
     track_now = 0;

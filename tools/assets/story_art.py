@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""OUTPOST story pictures (docs/archive/outpost/OUTPOST_STORY_ART.md; Halo: DCE DEPARTURE, not OpenCE: OpenCE has no OUTPOST layer) -> story_art.pak.
+"""OUTPOST story pictures (docs/plans/OUTPOST_STORY_ART.md; Halo: DCE DEPARTURE, not OpenCE: OpenCE has no OUTPOST layer) -> story_art.pak.
 
   python tools/assets/story_art.py [--src docs/images/outpost] [--out assets_build/story_art.pak] [--preview DIR]
 
@@ -46,7 +46,7 @@ SOURCE_ASPECT = (16, 9)  # the doc: every scene is 16:9 landscape
 EXTS = (".png", ".jpg", ".jpeg")   # the PNG first when a code has several
 LEFT, RIGHT = (0.25, 0.5), (0.75, 0.5)   # a zoom's centre: the side the doc puts the subject on
 
-# code -> (motion, zoom focus), from each picture's "Pan:" line in docs/archive/outpost/OUTPOST_STORY_ART.md (the side named for a zoom is where it is centred: the
+# code -> (motion, zoom focus), from each picture's "Pan:" line in docs/plans/OUTPOST_STORY_ART.md (the side named for a zoom is where it is centred: the
 # subject, or what the zoom goes "toward"). Pans run over the full height and need no focus.
 MOTION = {
     "OPEN-1": ("zoom_out", LEFT), "OPEN-2": ("pan_lr", RIGHT), "OPEN-3": ("pan_rl", RIGHT), "OPEN-4": ("zoom_in", LEFT),

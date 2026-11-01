@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""OUTPOST voices from the user's own Halo 2 disc: the combat dialogue banks as resident AICA clips (docs/archive/outpost/OUTPOST.md section 2, pieces O5a / O5b).
+r"""OUTPOST voices from the user's own Halo 2 disc: the combat dialogue banks as resident AICA clips (docs/plans/OUTPOST.md section 2, pieces O5a / O5b).
 
   python tools/assets/h2snd.py --census [--bank marine_tough] [--clips 3] [--listen DIR]   read-only: format, rate and size of a few clips of each bank (WAVs to listen to)
   python tools/assets/h2snd.py --map d40 [--rate 8000] [--out DIR]           export the 8 voices for one FIREFIGHT host (c40, d40, b30; ffmaw / ffc40 are copies of d40 / c40)
@@ -23,7 +23,7 @@ Output (assets_build/<map>/ or --out):
   outpost/clips.dat                    the AICA ADPCM clips back to back (PC only)
   sfx/play_blocks_outpost.json         two blocks per voice (ov_<bank>_f full, _t trimmed), bsps [] (no area), read by sfx_areas.py (PC only)
   sfx/outpost_voice.bin                DCOV, the runtime table (staged with the other sfx/*.bin; src/outpost_voice.c)
-  outpost/voices.json                  per voice and form: bytes, clips per event (PC only, the report the numbers in docs/archive/outpost/OUTPOST.md come from)
+  outpost/voices.json                  per voice and form: bytes, clips per event (PC only, the report the numbers in docs/plans/OUTPOST.md come from)
 bsps [] (area mask 0) keeps the 16 blocks out of the per-BSP residency report of tools/assets/sfx_areas.py: that report counts a block with bsps null in EVERY area, which would add
 about 430 KB to every BSP of the host's campaign (a failed build or lower sound quality steps) for sounds only a FIREFIGHT run loads, explicitly, with src/outpost_voice.c (which does
 not ask sfx_block_in_area: a FIREFIGHT run's area matches no index area).
@@ -83,7 +83,7 @@ FULL_CAPS = tuple(e[2] for e in EVENTS)
 TRIMMED_CAPS = tuple(e[3] for e in EVENTS)
 
 # (bank, the map that holds it, gender 0 male / 1 female). The voice index is the position here (src/outpost_voice.h OV_VOICES order).
-# Never a named character: miranda, cortana, masterchief, sgt_johnson, specops_com (her rule, docs/archive/outpost/OUTPOST.md section 2.3).
+# Never a named character: miranda, cortana, masterchief, sgt_johnson, specops_com (her rule, docs/plans/OUTPOST.md section 2.3).
 BANKS = (
     ("marine_perez",   "single_player_shared.map", 0),
     ("marine_aussie",  "single_player_shared.map", 0),
@@ -95,7 +95,7 @@ BANKS = (
     ("marine_sassy",   "01b_spacestation.map",     1),
 )
 NAMED = ("miranda", "cortana", "masterchief", "sgt_johnson", "specops_com")
-# 8 kHz on every host (docs/archive/outpost/OUTPOST.md section 2.3 asked for it on d40 / ffmaw; measured 2026-10-25 against the free AICA RAM after the engine loops and the footsteps: at 11025 Hz
+# 8 kHz on every host (docs/plans/OUTPOST.md section 2.3 asked for it on d40 / ffmaw; measured 2026-10-25 against the free AICA RAM after the engine loops and the footsteps: at 11025 Hz
 # b30's beach arena (water footsteps, 229,957 B free) left 23 of the 70 possible four-voice casts with a silent fourth voice, at 8 kHz every one of the 70 casts loads all four full
 # voices on d40 / ffmaw and both b30 cases; c40 (47,842 B free) carries four trimmed voices). `--rate 11025` is the one flag that raises a host.
 RATE_BY_MAP = {}

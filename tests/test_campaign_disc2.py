@@ -49,7 +49,7 @@ class ModuleTests(unittest.TestCase):
         for name in ("c10", "c20", "c40", "d20"):
             self.assertEqual({}, dict(campaign_maps.load(name).SKIPPED_STATICS), name)
         self.assertEqual({}, dict(campaign_maps.load("d40").SKIPPED_STATICS))   # the ending is baked: x70 and its Legendary branch (CINEMATIC_SCENES)
-        self.assertEqual([("x70", "x70_finale", {"difficulty": (0, 1, 2)}), ("x70_legendary", "x70_finale", {"difficulty": (3,)})],
+        self.assertEqual([("x70", "x70_finale", {"difficulty": (0, 1, 2), "suppress_bsp_objects": True}), ("x70_legendary", "x70_finale", {"difficulty": (3,), "suppress_bsp_objects": True})],
                          list(campaign_maps.cinematic_scenes(campaign_maps.load("d40")))[:2])
         self.assertEqual(["insertion", "bridge", "lose"], [r[0] for r in campaign_maps.cinematic_scenes(campaign_maps.load("d40"))][2:])   # 2026-10-30
         self.assertEqual(("d40_space",), campaign_maps.load("d40").EMPTY_BSPS)
@@ -89,13 +89,13 @@ class ModuleTests(unittest.TestCase):
         names = list(cc.PRED)
         self.assertEqual(["nonswarm", "/", "hud_timer", "obj_health", "player_health", "device_power", "allegiance_broken"], names[names.index("nonswarm"):][:7])   # appended values are never reused: later ones follow   # hud_timer: CAMP_P_HUD_TIMER (d40); obj_health / player_health: CAMP_P_OBJ_HEALTH / CAMP_P_PLAYER_HEALTH (unit_get_health, 2026-10-29), after hud_timer so no older value moves
         self.assertEqual(27, cc.AI_OPS["ai_spawn_actor"])
-        self.assertEqual(35, max(cc.AI_OPS.values()))   # 35: AI_OP_BERSERK (ai_berserk), 34: AI_OP_NO_MELEE (object_set_melee_attack_inhibited of one unit), 33: AI_OP_PREFER_TARGET (ai_prefer_target, 2026-10-30) after 32, AI_OP_IMPERVIOUS (unit_impervious) after 31, AI_OP_TELEPORT_START (ai_teleport_to_starting_location*, 2026-10-30) after 30, AI_OP_LINK_ACTIVATION (ai_link_activation, 2026-10-30) after 29, AI_OP_FOLLOW_DISTANCE (ai_follow_distance) after 28, AI_OP_TELEPORT (free actors)
+        self.assertEqual(36, max(cc.AI_OPS.values()))   # 36: AI_OP_FOLLOW_AI (ai_follow_target_ai, F105), 35: AI_OP_BERSERK (ai_berserk), 34: AI_OP_NO_MELEE (object_set_melee_attack_inhibited of one unit), 33: AI_OP_PREFER_TARGET (ai_prefer_target, 2026-10-30) after 32, AI_OP_IMPERVIOUS (unit_impervious) after 31, AI_OP_TELEPORT_START (ai_teleport_to_starting_location*, 2026-10-30) after 30, AI_OP_LINK_ACTIVATION (ai_link_activation, 2026-10-30) after 29, AI_OP_FOLLOW_DISTANCE (ai_follow_distance) after 28, AI_OP_TELEPORT (free actors)
         h = (ROOT / "src/campaign.h").read_text(encoding="utf-8")
         self.assertIn("#define CAMP_AI_OP_SPAWN_ACTOR 27", h)
         self.assertIn("#define CAMP_P_DIV (CAMP_P_NONSWARM + 1)", h)
         ai_h = (ROOT / "src/ai.h").read_text(encoding="utf-8")
         ops = re.search(r"enum \{ (AI_OP_MAGIC_SEE.*?)AI_OP_COUNT \}", ai_h, re.S).group(1)
-        self.assertEqual(35, len(re.findall(r"\bAI_OP_[A-Z_]+", ops)) - 1)   # AI_OP_SPAWN_ACTOR 27, AI_OP_TELEPORT 28, AI_OP_FOLLOW_DISTANCE 29, AI_OP_LINK_ACTIVATION 30, AI_OP_TELEPORT_START 31, AI_OP_IMPERVIOUS 32, AI_OP_PREFER_TARGET 33, AI_OP_NO_MELEE 34 (the last values)
+        self.assertEqual(36, len(re.findall(r"\bAI_OP_[A-Z_]+", ops)) - 1)   # AI_OP_SPAWN_ACTOR 27, AI_OP_TELEPORT 28, AI_OP_FOLLOW_DISTANCE 29, AI_OP_LINK_ACTIVATION 30, AI_OP_TELEPORT_START 31, AI_OP_IMPERVIOUS 32, AI_OP_PREFER_TARGET 33, AI_OP_NO_MELEE 34 (the last values)
 
 
 class _MapCase:
@@ -339,6 +339,15 @@ class RealD20Tests(_MapCase, unittest.TestCase):
 
 @needs("c10")
 class RealC10Tests(_MapCase, unittest.TestCase):
+    def test_flicker_bridge_sets_a_random_position(self):
+        """F106: (device_set_position bridge_c (real_random_range 0.5 1.0)) is RANDOM_DEVICE_STEPS equally likely door events over the range, never left at 0."""
+        comp = self.report["compiler"]
+        track = next(t for t in comp.tracks if t[3] == "flicker_bridge")
+        code = comp.code[track[0]:track[0] + track[1]] if len(track) > 1 and isinstance(track[1], int) and track[1] < 400 else comp.code
+        values = sorted({i[4] for i in code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["door"] and i[4] > 0.0})
+        steps = cc.RANDOM_DEVICE_STEPS
+        self.assertEqual([0.5 + (k + 0.5) * 0.5 / steps for k in range(steps)], values)
+
     TITLES = [(8, 0, 120), (9, 0, 120), (10, 0, 120)]
     DIFFICULTY_PREDS = 7
     NAME, MAP_INDEX = "c10", 5
@@ -349,7 +358,7 @@ class RealC10Tests(_MapCase, unittest.TestCase):
     STARTS = (0, 1, 2, 3, 4, 5)
     UNITS = {'characters\\flood_infection\\flood_infection': 63, 'characters\\flood_infection\\flood_infection nopop': 802, 'characters\\floodcombat elite\\floodcombat elite': 217, 'characters\\floodcombat_human\\floodcombat_human': 35, 'characters\\grunt\\grunt': 59, 'characters\\jackal\\jackal': 44, 'characters\\jackal\\jackal major': 1, 'characters\\marine\\marine': 22, 'characters\\marine_suicidal\\marine_suicidal': 1, 'characters\\monitor\\monitor': 2, 'characters\\sentinel\\sentinel': 4}
     # x50 (Jenkins' helmet camera) and cutscene_extraction are baked scenes: their camera, animation, recording and attach ops are no longer skipped in the level
-    EXPECTED_SKIPS = {"cinematic_set_title": 2, "device_set_position": 1, "set": 2}   # 2026-10-30: the opening ride (insertion_pelican, seats, recordings 1 and 0), garbage_collect_now, unit_impervious, ai_disregard (players), the suicidal marine (NAMED_BIPEDS, ai_attach, current vitality) compile; left: the two chapter titles of test-flag scripts (play_flash / ffw_flash: $test_* never true), flicker_bridge's real_random_range position, two sets of an engine global, ai_allegiance
+    EXPECTED_SKIPS = {"cinematic_set_title": 2, "set": 2}   # 2026-10-31 F106: flicker_bridge's real_random_range position compiles (RANDOM_DEVICE_STEPS); 2026-10-30: the opening ride (insertion_pelican, seats, recordings 1 and 0), garbage_collect_now, unit_impervious, ai_disregard (players), the suicidal marine (NAMED_BIPEDS, ai_attach, current vitality) compile; left: the two chapter titles of test-flag scripts (play_flash / ffw_flash: $test_* never true), flicker_bridge's real_random_range position, two sets of an engine global, ai_allegiance
     # unit_get_health is gone (was 1): the call is a real CAMP_P_OBJ_HEALTH / CAMP_P_PLAYER_HEALTH predicate now (2026-10-29).
 
     def test_the_placed_dead_bipeds_are_bodies(self):
@@ -403,6 +412,18 @@ class RealC20Tests(_MapCase, unittest.TestCase):
     STARTS = (0, 1, 2, 3)
     UNITS = {'characters\\flood_infection\\flood_infection': 396, 'characters\\floodcarrier\\floodcarrier': 178, 'characters\\floodcombat elite\\floodcombat elite': 127, 'characters\\floodcombat_human\\floodcombat_human': 114, 'characters\\monitor\\monitor': 4, 'characters\\sentinel\\sentinel': 35}
     EXPECTED_SKIPS = {}   # 2026-10-30: object_cannot_take_damage (players) is CAMP_PLAYER_NO_DAMAGE; the opening and the ending are baked scenes: their cinematic ops are the movies'
+
+    def test_fall_killerz_tests_the_real_player_not_constant_true(self):
+        """F110: (volume_test_object v (list_get (players) n)): n 0 is the player's volume test, n >= 1 names no object (FALSE). It compiled as constant TRUE: damage_object on the player every tick."""
+        comp = self.report["compiler"]
+        names = [t[3] for t in comp.tracks]
+        start, length = comp.tracks[names.index("fall_killerz")][:2]
+        tests = [comp.pred[i[1]:i[1] + i[2]] for i in comp.code[start:start + length] if i[0] in (cc.OPS["branch"], cc.OPS["wait"])]
+        volume = [t for t in tests if len(t) == 1 and t[0][0] == cc.PRED["volume"]]
+        false = [t for t in tests if len(t) == 1 and t[0][0] == cc.PRED["const"] and t[0][2] == 0.0]
+        self.assertEqual(5, len(volume))
+        self.assertEqual(5, len(false))
+        self.assertFalse([t for t in tests if len(t) == 1 and t[0][0] == cc.PRED["const"] and t[0][2] == 1.0])
 
     def test_easy_start_is_a_profile_the_equipment_event_names(self):
         """MAP_STARTS P2b. diff_control: (if (= easy (game_difficulty_get_real)) ... (player_add_equipment (player0) easy_start true)): OpenCE players.c:4593 deletes the unit's weapons and
@@ -524,7 +545,7 @@ class RealD40Tests(_MapCase, unittest.TestCase):
         magic, version, scenes, events, size, _ = struct.unpack_from("<4s5I", blob)
         self.assertEqual((magic, version, scenes, size), (b"DCCI", 1, 5, 48))
         rows = [struct.unpack_from("<4I", blob, 24 + 16 * i) for i in range(2)]
-        self.assertEqual([r[3] for r in rows], [7 | 0x100, 7 | 0x100])   # CINEMATIC_SCENE_LOCKED
+        self.assertEqual([r[3] for r in rows], [7 | 0x100 | 0x200, 7 | 0x100 | 0x200])   # first BSP 7, CINEMATIC_SCENE_LOCKED (0x100), CINEMATIC_SCENE_NO_BSP_OBJECTS (0x200, F87)
         for first, count, ticks, _ in rows:
             bsps = {struct.unpack_from("<4I", blob, 24 + 16 * scenes + 48 * n)[2] for n in range(first, first + count) if struct.unpack_from("<4I", blob, 24 + 16 * scenes + 48 * n)[1] == 1}
             self.assertIn(9, bsps)

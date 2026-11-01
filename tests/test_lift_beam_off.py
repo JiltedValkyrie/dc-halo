@@ -12,11 +12,11 @@ LEVEL, MENU_C, MENU_H, DRAW, SETTINGS = rd("level.c"), rd("menu.c"), rd("menu.h"
 class LiftBeamOff(unittest.TestCase):
     def test_the_bit_and_row_exist(self):
         self.assertIn("MENU_DBG_LIFT_OFF = 2048u", MENU_H)
-        self.assertIn("MENU_DBG_ALL = 4095u", MENU_H)
+        self.assertIn("MENU_DBG_ALL = 65535u", MENU_H)
         self.assertIn("VROW_TOOL_LIFT", MENU_H)
         self.assertIn("{ VROW_TOOL_LIFT, MENU_DBG_LIFT_OFF }", MENU_C)
         self.assertIn("VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_DEBUG_UPFAILS", MENU_C)
-        self.assertIn("{ 7, 5, 6, 4, 5, 6, 5, 9 }", MENU_C)   # TOOLS has 9 rows now (VIDEO_TAB_MAX_ROWS 9)
+        self.assertIn("{ 7, 5, 6, 4, 5, 6, 9, 9 }", MENU_C)   # TOOLS has 9 rows now (VIDEO_TAB_MAX_ROWS 9); COMPARE 9 since KEEP ACROSS BSP (F142)
         self.assertIn('*label = "HIDE GRAV LIFT";', DRAW)
 
     def test_never_saved(self):

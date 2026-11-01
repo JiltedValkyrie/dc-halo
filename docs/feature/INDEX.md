@@ -1,6 +1,6 @@
 # Feature index
 
-Built mechanics and their specs. One row per item. Detail files are agent-only and live under docs/archive/feature/ (linked in the last column).
+Built mechanics and their specs. One row per item. Detail files agent-only, in docs/archive/feature/ (link in last column).
 
 | ID | Name | Short description | Status | Date | Detail |
 |---|---|---|---|---|---|

@@ -186,7 +186,7 @@ class PlayerDeathWiring(unittest.TestCase):
         draw = function(source, "draw_models")
         self.assertIn("actor_fire[pl->actor]", draw)
         self.assertIn("free(graphs[i].fire_blob)", function(source, "unload_models"))
-        graph = function(source, "load_graph")
+        graph = function(source, "load_graph_read")   # F141: load_graph times load_graph_read
         self.assertIn("ANIM_FIRE_KEY | antr_tag", graph)
         self.assertIn("g->fire_blob = NULL;", graph)
         # the pose order is base -> fire -> soft ping -> blend

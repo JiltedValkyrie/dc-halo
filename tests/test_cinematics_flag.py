@@ -61,7 +61,8 @@ class B40Opening(unittest.TestCase):
 
     def test_runtime_plays_the_head_start(self):
         level = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
-        self.assertIn("else if (vi >= 0 && head) vehicle_record_head_start(&vehicles, &vehicle_defs, vi, head);", level)
+        # only after the path started (R4's VEH REC row sits between the play and the head start)
+        self.assertRegex(level, r"else if \(vi >= 0\) \{\n\s*printf\(\"VEH REC [^\n]*\n\s*if \(head\) vehicle_record_head_start\(&vehicles, &vehicle_defs, vi, head\);")
         self.assertIn("((uint32_t)in->value&3u)>2u", (ROOT / "src" / "campaign.c").read_text(encoding="utf-8"))
 
 

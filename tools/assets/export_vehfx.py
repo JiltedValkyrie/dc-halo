@@ -6,7 +6,7 @@ size of the flash) and where the smoke of a badly damaged one starts.
 
 Run after export_matfx.py (the particle events of the death effect are matfx recipes: the effect tag's index is a foot of matfx.bin, see below).
 Output: assets_build/<map>/sfx/vehfx.bin (staged with the other sfx/*.bin) and assets_build/<map>/vehfx.json (PC only report).
-docs/archive/feature/VEHICLES.md "Vehicle death effects" has the OpenCE trace and every departure.
+docs/VEHICLES.md "Vehicle death effects" has the OpenCE trace and every departure.
 
 OpenCE evidence (CONFIRMED, source/ and the retail tags read with halotags.py):
   objects/damage.c object_damage_body :1338-1370: body vitality < body_destroyed_threshold (a negative threshold) -> object_destroy; else < 0 and not

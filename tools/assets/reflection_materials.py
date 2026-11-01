@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Per material reflection opt-out (a Dreamcast performance choice made in the map editor, docs/archive/reference/ASSETS.md "Per material reflections").
+"""Per material reflection opt-out (a Dreamcast performance choice made in the map editor, docs/ASSETS.md "Per material reflections").
 
 File: <project dir>/reflection_materials.json, project dir = assets_editable/dce-map-editor (a10) or .../maps/<map> (same rule as
 tools/mapeditor/paths.py Paths.profiles).

@@ -1,4 +1,4 @@
-"""Per-map description of a compiled campaign (vehicles spec phase P-A2, docs/archive/feature/VEHICLES_SPEC.md D1).
+"""Per-map description of a compiled campaign (vehicles spec phase P-A2, docs/plans/vehicles/SPEC.md D1).
 
 `convert_campaign.py` holds the generic compiler and the package writer. Everything that is specific to one map lives in a module
 here: `a10.py` (the hand-built opening and bridge tracks, the THREADS list, cheat teleports, BSP file names, the stage gates) and
@@ -23,7 +23,7 @@ CINEMATIC_SCENES  the baked in-engine scenes of the map (build_cinematics.py -> 
                 effects (a30 cutscene_bridge): "vm" the functions of its top level statements the campaign still runs (a teleport only when it moves a
                 player), "movie_at" the statement before which the scene plays (convert_campaign scene_with_vm).
                 A Dreamcast rule laid over a row (a stitch "merge", a lock "skippable", a trim "tail", ...) is not written here but in the map's
-                cutscene patch, tools/assets/cs_patch/<NAME>.json (cs_patch below, docs/archive/reference/ASSETS.md "Cutscene patches"): cinematic_scenes applies it.
+                cutscene patch, tools/assets/cs_patch/<NAME>.json (cs_patch below, docs/ASSETS.md "Cutscene patches"): cinematic_scenes applies it.
                 "merge" (a patch option) the name of a "tail" scene baked onto the end of this scene's timeline (a10 x20 + x20_handover).
 MOVIES          older spelling: the scene names of a map whose scripts carry the same names, each skippable (empty: no scenes)
 SKIPPED_STATICS static scripts that a call site skips and logs instead of inlining {name: reason}
@@ -39,7 +39,7 @@ import re
 from pathlib import Path
 
 AVAILABLE = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
-SCENE_OPTIONS = ("bsp", "skippable", "difficulty", "tail", "player_camera", "vm", "movie_at", "merge", "precreated")
+SCENE_OPTIONS = ("bsp", "skippable", "difficulty", "tail", "player_camera", "vm", "movie_at", "merge", "precreated", "suppress_bsp_objects")
 PATCH_DIR = Path(__file__).resolve().parent.parent / "cs_patch"   # tools/assets/cs_patch/<map>.json: the cutscene patches
 
 
@@ -69,7 +69,7 @@ def _patch_value(where, key, value):
 
 def cs_patch(name):
     """The cutscene patch of map `name` (tools/assets/cs_patch/<name>.json) as {scene: {option: value}}, {} without a file. The file:
-    {"map": name, "scenes": {scene: {"why": "...", option: value, ...}}}; "why" (required: the Dreamcast reason, docs/archive/reference/ASSETS.md "Cutscene patches") is
+    {"map": name, "scenes": {scene: {"why": "...", option: value, ...}}}; "why" (required: the Dreamcast reason, docs/ASSETS.md "Cutscene patches") is
     dropped here. Raises PatchError on a file that is not that shape; whether its scenes exist is checked by cinematic_scenes."""
     path = PATCH_DIR / f"{name}.json"
     if not isinstance(name, str) or not path.is_file():

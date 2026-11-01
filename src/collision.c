@@ -514,6 +514,15 @@ float coll_eye_offset(float head) {
     return shz_lerpf(COLL_EYE_STAND, COLL_EYE_CROUCH, crouch) - COLL_RADIUS;
 }
 
+/* F109: the unit's bounding sphere centre is its bip01 pelvis node (objects.c:2941); OpenCE cyborg eye height 0.62 (bipeds.c:1063), pelvis at rest 0.394 over the floor: standing the eye is
+ * 0.62 - 0.394 = 0.226 above the centre. Crouched 0.10 is UNVERIFIED (the pelvis comes from the crouch animation; 0.35 - 0.25 = the pill's half height); blended with the crouch like the eye. */
+#define COLL_EYE_OVER_CENTRE_STAND 0.226f
+#define COLL_EYE_OVER_CENTRE_CROUCH 0.10f
+float coll_eye_over_body_centre(float head) {
+    float crouch = shz_clampf((COLL_HEAD - head) * shz_invf(COLL_HEAD - COLL_CROUCH_HEAD), 0.0f, 1.0f);
+    return shz_lerpf(COLL_EYE_OVER_CENTRE_STAND, COLL_EYE_OVER_CENTRE_CROUCH, crouch);
+}
+
 int coll_trace_body_height(const float a[3], const float b[3], float head, coll_trace_t *t) {
     coll_trace_t lo, hi;
     float ah[3] = { a[0], a[1], a[2] + head }, bh[3] = { b[0], b[1], b[2] + head };

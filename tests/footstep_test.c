@@ -340,12 +340,12 @@ static void shuffle_jump_land_tests(void) {
 }
 
 static void world_tests(void) {
-    /* cull: 10 wu is the hard edge, before any probe */
+    /* cull: 10 wu is the hard edge for another unit's feet (the far actor below); F129: never the player's own */
     restart();
     footstep_player_t p = walker(1, 0);
     p.feet[0] = 10.2f; p.feet[2] = -0.62f;           /* eye at (0, 0, 0.62): distance over 10 */
     run_ticks(&p, 1);
-    CHECK(footstep_stats()->culled == 1 && probes == 0 && play_count == 0, "cull: %u probes %d", footstep_stats()->culled, probes);
+    CHECK(footstep_stats()->culled == 0 && probes == 1, "the player's own step over 10 wu is not culled: %u probes %d", footstep_stats()->culled, probes);
     restart();
     p.feet[0] = 9.8f; p.feet[2] = 0;
     run_ticks(&p, 1);
@@ -373,29 +373,33 @@ static void world_tests(void) {
     CHECK(footstep_stats()->silent == 1 && play_count == 0, "NONE material played");
     CHECK(matfx_calls == 0, "a NONE material must start no material effect");
     restart();
-    fake_material = 3;
+    fake_material = 8;                               /* rubber: no fallback (F123), silent as in OpenCE */
     matfx_calls = 0;
     run_ticks(&p, 1);
     CHECK(footstep_stats()->silent == 1 && play_count == 0, "unlisted material played");
     /* the effect half (material_effect_new :114) runs even when the foot has no sound for the material, at hit + 0.01 normal */
-    CHECK(matfx_calls == 1 && matfx_last_material == 3 && matfx_last_player == 1 && matfx_last_event == FOOT_RUN &&
+    CHECK(matfx_calls == 1 && matfx_last_material == 8 && matfx_last_player == 1 && matfx_last_event == FOOT_RUN &&
           fabsf(matfx_last_point[2] - 0.01f) < 1e-5f, "matfx hand-over: %d calls material %d player %d event %d z %.4f", matfx_calls,
           matfx_last_material, matfx_last_player, matfx_last_event, matfx_last_point[2]);
     restart();
     fake_material = 0;                               /* dirt: only the run event is listed */
     run_ticks(&p, 1);
     CHECK(play_count == 1 && plays[0].tag == T_DIRT_RUN, "dirt run tag %u", play_count ? plays[0].tag : 0);
-    /* under water the material is 28 whatever the floor under the foot (material_effects.c :182), a NONE floor too; this fixture lists no sound for 28 */
+    restart();
+    fake_material = 3;                               /* F123: snow has no sound in this fixture: its first fallback, dirt */
+    run_ticks(&p, 1);
+    CHECK(play_count == 1 && plays[0].tag == T_DIRT_RUN, "snow falls back to dirt: tag %u", play_count ? plays[0].tag : 0);
+    /* under water the material is 28 whatever the floor under the foot (material_effects.c :182), a NONE floor too; this fixture lists no sound for 28, so its fallback (dirt) plays (F123) */
     restart();
     fake_under = 1;
     fake_material = 0;
     run_ticks(&p, 1);
-    CHECK(matfx_calls == 1 && matfx_last_material == 28 && play_count == 0, "dirt under water: %d calls material %d plays %d", matfx_calls, matfx_last_material, play_count);
+    CHECK(matfx_calls == 1 && matfx_last_material == 28 && play_count == 1 && plays[0].tag == T_DIRT_RUN, "dirt under water: %d calls material %d plays %d", matfx_calls, matfx_last_material, play_count);
     restart();
     fake_under = 1;
     fake_material = COLL_MATERIAL_NONE;
     run_ticks(&p, 1);
-    CHECK(matfx_calls == 1 && matfx_last_material == 28 && footstep_stats()->silent == 1, "NONE floor under water: %d calls material %d", matfx_calls, matfx_last_material);
+    CHECK(matfx_calls == 1 && matfx_last_material == 28 && play_count == 1, "NONE floor under water: %d calls material %d", matfx_calls, matfx_last_material);
     restart();
     fake_floor = 0;
     fake_under = 1;
@@ -435,6 +439,15 @@ static void limit_tests(void) {
     p = walker(0, 0);
     run_ticks(&p, 3);                                            /* the stopping shuffle: the 6th clip, the 7th is over the cap */
     CHECK(footstep_stats()->played == 6 && footstep_stats()->dropped == 1, "channel cap: played %u dropped %u", footstep_stats()->played, footstep_stats()->dropped);
+
+    /* F129: the player's own step cuts another unit's clip at the per-tag limit (her b16 a30_b: a dropship's marines walking beside her) */
+    restart();
+    for (int i = 0; i < 5; i++) footstep_scene_step(0, feet);   /* four live run clips of other feet, the fifth (inside 200 ms) dropped */
+    CHECK(footstep_stats()->played == 4 && footstep_stats()->dropped == 1, "others fill the tag: played %u dropped %u", footstep_stats()->played, footstep_stats()->dropped);
+    p = walker(1, 0);
+    run_ticks(&p, 1);                                            /* the player's run step on frame 0, same sound */
+    CHECK(footstep_stats()->played == 5 && footstep_stats()->preempted == 1 && stop_count == 1, "the player cuts in: played %u preempted %u stops %d",
+          footstep_stats()->played, footstep_stats()->preempted, stop_count);
 
     /* sfx_play refusing (no free AICA channel) is a drop, not a crash */
     restart();
