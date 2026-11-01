@@ -36,14 +36,17 @@ A50_HARD = {
     "general_save": "CONST", "ini_area5_random_spawner": "LIVING GLOBAL", "ini_gravity_wave": "GLOBAL", "enc_grav_mus_hall_rear": "VOLUME", "ini_muster_wave_spawn": "GLOBAL",
     "mission_a50": "VOLUME", "mission_area5": "CAN_SEE", "mission_gravity_room": "AI_STATUS", "mission_hangar": "VOLUME", "traitor_bitch": "ALLEGIANCE_BROKEN", "ini_gun_runner": "AI_STATUS LIVING",
     "mig_marines_area3": "VOLUME AI_STATUS", "music_a50_02": "GLOBAL", "ini_area4_marine_reins": "GLOBAL LIVING", "mig_marines_area5": "AI_STATUS", "dialog_area5_guns": "AI_STATUS",
-    "gravity_marines_revive": "GLOBAL", "ini_hangar_pelican_a": "CONST", "dialog_prison": "CAN_SEE AI_STATUS", "game_lost_script": "OBJ_HEALTH", "enc_hangar_hunters": "CONST", "ini_hangar_pelican_b": "SOUND_TIME|VOLUME", "ini_hangar_hall_open": "SOUND_TIME",
+    "gravity_marines_revive": "GLOBAL", "ini_hangar_pelican_a": "CONST", "dialog_prison": "CAN_SEE AI_STATUS", "game_lost_script": "OBJ_HEALTH", "enc_hangar_hunters": "CONST", "ini_hangar_pelican_b": "SOUND_TIME|VOLUME", "ini_hangar_hall_open": "SOUND_TIME|LIVING",
+    "conversation:27": "SOUND_TIME", "conversation:28": "SOUND_TIME", "conversation:29": "SOUND_TIME", "conversation:40": "SOUND_TIME", "music_a50_071": "GLOBAL", "music_a50_072": "GLOBAL",
 }
 
 
 # Parity's must-end helper waits of a50 (not parked by design): after the route win and 9000 more ticks of a quiet world they all END
-A50_MUST_END = ("mig_marines_area3", "mig_marines_area5", "dialog_area5_guns", "dialog_prison", "ini_area4_marine_reins")
+A50_MUST_END = ("mig_marines_area3", "mig_marines_area5", "dialog_area5_guns", "dialog_prison", "ini_area4_marine_reins", "ini_hangar_hall_open", "music_a50_072")
+# the four conversation tracks (F-CONV-TRACKS): the win catches them mid-sound (SOUND_TIME, listed in A50_HARD); after the drain they are finished, no sound wait left
+A50_CONV = ("conversation:27", "conversation:28", "conversation:29", "conversation:40")
 # loop controllers, they come back to their first wait after a cycle (JUMP to pc 0) or wait on a global no a50 script sets (music_a50_02: global_music_on is a pruned constant): parked by design, OpenCE the same
-A50_LOOPS = {"ini_gravity_wave": "GLOBAL", "ini_muster_wave_spawn": "GLOBAL", "gravity_marines_revive": "GLOBAL", "music_a50_02": "GLOBAL"}
+A50_LOOPS = {"ini_gravity_wave": "GLOBAL", "ini_muster_wave_spawn": "GLOBAL", "gravity_marines_revive": "GLOBAL", "music_a50_02": "GLOBAL", "music_a50_071": "GLOBAL"}   # music_a50_071: no a50 script clears $play_music_a50_071, only its own script reads it (same in OpenCE data)
 
 
 def leaf_names(row):
@@ -82,7 +85,7 @@ class GateWalk(unittest.TestCase):
                 run = subprocess.run([str(exe), str(BUILD), "a50"], capture_output=True, text=True, env={**os.environ, "WALK_ROUTE": "1"})
                 cls.route = json.loads(run.stdout.splitlines()[-1]) if run.stdout.startswith("{") or "{" in run.stdout else None
                 run = subprocess.run([str(exe), str(BUILD), "a50"], capture_output=True, text=True,   # after the win the world runs on and the helper threads get time to end
-                                     env={**os.environ, "WALK_ROUTE": "1", "WALK_DRAIN": "9000", "WALK_EXTRA": ",".join(A50_MUST_END + tuple(A50_LOOPS))})
+                                     env={**os.environ, "WALK_ROUTE": "1", "WALK_DRAIN": "9000", "WALK_EXTRA": ",".join(A50_MUST_END + A50_CONV + tuple(A50_LOOPS))})
                 cls.drain = json.loads(run.stdout.splitlines()[-1]) if "{" in run.stdout else None
 
     @classmethod
@@ -152,6 +155,8 @@ class GateWalk(unittest.TestCase):
         for name, leaf in open_now.items():
             if name in A50_LOOPS:
                 self.assertEqual(A50_LOOPS[name], leaf, name)
+        for name in A50_CONV:
+            self.assertNotIn("SOUND_TIME", open_now.get(name, "").split(), f"{name} still waits on a sound after the route")
 
     def test_a50_no_new_wait_that_never_ends(self):
         row = self.need("a50")
