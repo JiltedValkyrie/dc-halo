@@ -14718,7 +14718,7 @@ static int device_posed_bounds(const placement_t *pl, float centre[3], float *ra
  * reaches it (hidden / absent), how many shader textures are resident and their bytes, and a second row the first time it reaches draw_regions (drawn at which pass). Settles whether the machines
  * draw at all. Tags are the map's own tag numbers (c40: 437 ring, 451 solar system, 471 control, 42). Serial only, a few rows a scene. */
 static const uint32_t cine_watch_tags[] = { 437, 451, 471, 42 };
-static uint8_t cine_watch_seen[2][512];   /* [0] the arrival row, [1] the drawn row; cleared when the scene's placements are rebuilt (cinematic_models) */
+static uint8_t cine_watch_seen[2][512];   /* [0] the arrival row, [1] the drawn row; cleared when play_campaign_scene loads the scene's BSP */
 static int cine_watched(const model_t *m) {
     for (unsigned i = 0; i < sizeof(cine_watch_tags) / sizeof(cine_watch_tags[0]); i++) if (m->tag == cine_watch_tags[i]) return 1;
     return 0;
@@ -32498,7 +32498,6 @@ static int cine_preload_ran;   /* play_campaign_scene: preload_scene_models ran 
 static int cinematic_models(const cinematic_frame_t *frame) {
     if(!models || !placements || !placement_order) { printf("Cinematic models: no model or placement table\n");return -1; }
     placement_count=static_placement_count;
-    memset(cine_watch_seen, 0, sizeof(cine_watch_seen));   /* CINE WATCH: the scene's placements are new */
     cine_lifepod_scene=0;   /* shadow.h shadow_actor_t.lifepod_scene: set below by any lifepod actor of the scene */
     for(uint32_t i=0;i<frame->actor_count;i++) {
         const cinematic_actor_t *a=&frame->actors[i];unsigned model=model_count;
@@ -33094,6 +33093,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                 result=-1;break;
             }
             loading_show("Preparing cutscene actors", bsp_name);
+            memset(cine_watch_seen, 0, sizeof(cine_watch_seen));   /* CINE WATCH: once a BSP load of the scene; cinematic_models runs every frame, and serial blocks */
             cine_preload_ran=0;
             if(preload_scene_models(scene,frame->bsp)<0) {
                 char text[96];snprintf(text,sizeof(text),"Cutscene %u (%s) actor load failed",scene,bsp_name);campaign_fail(text);
