@@ -3120,7 +3120,10 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
             # count): src/campaign.c skips it like an editor-disabled row. DEPARTURE: the locations in order, not OpenCE's random pick (no random number parity).
             counts = squad_difficulty_counts(squad)
             emitted = 0
-            for k, location in enumerate([squad_location_row(squad, k) for k in range(max(counts))] if locations else []):
+            # A 0/0 squad a script spawns into (module SPAWNER_SQUADS): ai_script.c:3013 -> encounters.c:1846 encounter_spawn_actor places at a starting location and never reads the count.
+            # One row per location, the skip bit on every difficulty: the encounter's ai_place makes none, campaign_dynamic_spawn_actor has its rows to pick from.
+            rows = max(counts) or (len(locations) if (encounter["name"], squad["name"]) in getattr(module, "SPAWNER_SQUADS", ()) else 0)
+            for k, location in enumerate([squad_location_row(squad, k) for k in range(rows)] if locations else []):
                 actor_type = location["actor type"]
                 if actor_type < 0: actor_type = squad["actor type"]
                 if not 0 <= actor_type < len(palette):
