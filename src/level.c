@@ -30690,6 +30690,7 @@ static int campaign_events(float dt) {
          * switch, cutscene or mission end that the corpse tripped. These stay pending (unacked) until the revert replaces the state
          * (a script's own switch_bsp/cutscene/win can stall its track for those <= 92 ticks: the only departure). */
         if(gameplay.player.dead && (e.type==CAMP_MOVIE || e.type==CAMP_BSP || e.type==CAMP_WIN || e.type==CAMP_TELEPORT)) return 0;
+        if(e.type==CAMP_WAKE && e.aux==0 && e.arg<campaign.track_count) printf("SCRIPT WAKE %.24s t%lu\n",campaign.tracks[e.arg].name,(unsigned long)gameplay.tick);   /* serial only: the headless opening's row, for the running level (F-PARITY-BOOT-B23: proves a wake chain) */
         if(e.type==CAMP_MOVIE && (int)e.arg==scene_merged_done) {   /* F92 (b11: a10b loaded twice): the scene the last one carried to its end (x20 -> the handover) has been shown; its event comes at tick 0 of
              * the level loaded after it. Leaving level_view for it (status 3) made level_campaign ack it and load the same BSP again (~40 s). OpenCE plays it inside the one a10 map load: no load, the track goes on. */
             scene_merged_done=-1;
@@ -33462,7 +33463,7 @@ static void campaign_headless_opening(void) {
             switch(e.type) {
             case CAMP_SPAWN: break;   /* placed below, after the ack marked the rows */
             case CAMP_WAKE:   /* R1 (a30 b14: no dropship, no Banshees, no script rows): which dormant script a wake starts */
-                if(e.aux==0 && e.arg<campaign.track_count) printf("WAKE %.24s t%lu\n",campaign.tracks[e.arg].name,(unsigned long)gameplay.tick);
+                if(e.aux==0 && e.arg<campaign.track_count) printf("SCRIPT WAKE %.24s t%lu\n",campaign.tracks[e.arg].name,(unsigned long)gameplay.tick);
                 break;
             case CAMP_CHECKPOINT: if(e.aux==3) autosave_cancel(&autosave); else autosave_request(&autosave,(int)e.aux); break;
             case CAMP_SCREEN:
