@@ -953,6 +953,7 @@ uint32_t sfx_resident_bytes(void) { return resident; }
 
 /* A resident retry (level.c level_resident_revert): every voice stops, the clips stay in sample RAM with their pins. */
 void sfx_silence(void) {
+    printf("SFX silence (caller %p)\n", __builtin_return_address(0));   /* her a30 report (almost no music): who stops every voice */
     for (unsigned i = 0; i < SFX_MAX_LOOPS; i++)
         loop_release(&loops[i]);
     loop_rr = 0;

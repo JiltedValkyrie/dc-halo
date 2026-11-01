@@ -65,7 +65,7 @@ static void show(void *user, unsigned map, int wrong) {
     if (wrong) snprintf(hint, sizeof(hint), "NOT DISC %u  -  B: BACK TO MENU", mi ? (unsigned)mi->disc : 1u);
     else snprintf(hint, sizeof(hint), "B: BACK TO MENU");
     loading_set_banner(hint);
-    loading_show(stage, mi ? mi->title : "");
+    loading_show_now(stage, mi ? mi->title : "");   /* drawn at once: the prompt waits for the player, no load call redraws it */
 }
 
 static void wait_frame(void *user) { (void)user; thd_sleep(33); }

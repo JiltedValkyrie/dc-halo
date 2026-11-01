@@ -99,7 +99,7 @@ class Pool(unittest.TestCase):
         block = level[i:i + 900]
         self.assertIn("wide_forced_off = 1;", block)
         self.assertIn("goto resident_fallback;", block)
-        self.assertIn("loading_show(\"768x480 not used\"", level)
+        self.assertIn("loading_show_now(\"768x480 not used\"", level)   # F140: drawn at once (the throttled screen would skip it before the sleep)
         self.assertIn("video_wide(v) == (screen_wide != 0)", level, "a checkpoint retry compares the mode actually running")
 
     def test_modes(self):

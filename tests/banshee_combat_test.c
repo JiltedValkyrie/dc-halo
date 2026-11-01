@@ -254,7 +254,8 @@ static void test_fight(void) {
     CHECK(travelled > 300.0f && stopped == 0, "it never hovers: %.0f wu in a minute, %d slow ticks", travelled, stopped);
     CHECK(positions >= 3, "it moves between firing positions (%d choices)", positions);
     CHECK(strafes >= 2, "strafing runs every ai_charge_repeat_time (%d in a minute)", strafes);
-    CHECK(lo < 12.0f && hi < 80.0f, "it comes close on a run and stays within the 80 wu driver range (%.1f .. %.1f)", lo, hi);
+    /* actions.c:2468-2474: a run ends at the weapon's range (35 wu, the accept radius of action_charge.c:773), never at the 5.5 wu stop range: no ram (her b18 report) */
+    CHECK(lo > 20.0f && hi < 80.0f, "runs break off at weapon range, never ram, within the 80 wu driver range (%.1f .. %.1f)", lo, hi);
     CHECK(fire > 300, "the fire hook says yes while the target is within 35 wu (%d ticks)", fire);
     CHECK(v->com[2] > 0.5f, "never through the floor (z %.2f)", v->com[2]);
     printf("  fight: %.0f wu travelled, %d positions, %d strafes, %d fire ticks, %.1f world traces a tick\n", travelled, positions, strafes, fire, world_traces / 1800.0f);

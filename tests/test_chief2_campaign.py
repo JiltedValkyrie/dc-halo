@@ -32,7 +32,7 @@ class Chief2(unittest.TestCase):
     def test_medium_at_most(self):
         self.assertIn("#define CHIEF2_TIER_MAX MODEL_TIER_BALANCED", self.level)
         self.assertIn("const unsigned drawn_tier = m->alt_campaign && rider_tier > CHIEF2_TIER_MAX ? CHIEF2_TIER_MAX : rider_tier;", self.level)
-        slot = fn(self.level, "static int load_model_slot(model_t *m, FILE *pakf, const uint32_t *table, uint32_t slot) {")
+        slot = fn(self.level, "static int load_model_slot_read(model_t *m, FILE *pakf, const uint32_t *table, uint32_t slot) {")   # F141: load_model_slot times it
         self.assertIn("m->alt_campaign = (uint8_t)(alt && !firefight_mode);", slot)   # FIREFIGHT's Mark VI tier keeps OBJECT DETAIL's
 
     def test_no_512_and_no_bump_in_the_campaign(self):
@@ -45,7 +45,7 @@ class Chief2(unittest.TestCase):
         self.assertEqual(len(callers), 1)
 
     def test_never_a_failed_level(self):
-        slot = fn(self.level, "static int load_model_slot(model_t *m, FILE *pakf, const uint32_t *table, uint32_t slot) {")
+        slot = fn(self.level, "static int load_model_slot_read(model_t *m, FILE *pakf, const uint32_t *table, uint32_t slot) {")
         self.assertIn('printf("MASTER CHIEF: the Halo 2 model did not load: the Halo 1 Chief\\n");', slot)
         self.assertIn("alt_chief_size = 0;", slot)
         retry = fn(self.level, "static int load_assets_chief2(const char *name) {")

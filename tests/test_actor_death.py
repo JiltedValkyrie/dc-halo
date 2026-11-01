@@ -82,6 +82,7 @@ static float outpost_pl_scale = 1.0f;
 %(corpse_state)s
 %(blend_block)s
 static campaign_t campaign;   /* level.c: the scripted custom animations and permutations of the M4 block read the campaign's spawn rows */
+static size_t sys_free_ram(void) { return 0; }   /* the DEATH row's KB free (F138) */
 %(custom_shared)s
 %(m4_block)s
 

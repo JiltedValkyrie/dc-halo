@@ -44,7 +44,7 @@ class SharedPathSource(unittest.TestCase):
         self.assertEqual(len(assigns), 1, assigns)
         self.assertIn('strstr(dn, "torpedo_bridge\\\\torpedo_bridge")', assigns[0])
         uses = [l.strip() for l in LEVEL.splitlines() if "bridge_always" in l and "uint8_t bridge_always" not in l and "bridge_always =" not in l]
-        self.assertEqual(len(uses), 5, uses)   # bind block, device pose, reach (13686), the F122 row print, the scene bind test
+        self.assertEqual(len(uses), 8, uses)   # bind block, device pose, reach (13686), the F122 row print, the scene bind test, and (F122 blue deck) the draw_tint pick, the hue tint skip, the facing fade skip
 
     def test_f122_scene_bind_is_a10_excluded_and_bridge_only(self):
         at = LEVEL.index("if(campaign_mode && cinema_mode && map_current()!=MAP_A10)")

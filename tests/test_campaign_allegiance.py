@@ -264,7 +264,7 @@ class WiringTests(unittest.TestCase):
 
     def test_the_dcmc_blob_that_cannot_be_kept_is_logged(self):
         level = read("src/level.c")
-        body = re.search(r"^static graph_t \*load_graph\(uint32_t antr_tag\) \{.*?^\}", level, re.M | re.S).group()
+        body = re.search(r"^static graph_t \*load_graph_read\(uint32_t antr_tag\) \{.*?^\}", level, re.M | re.S).group()
         self.assertIn("#define MELEE_BLOB_MAX 1024u", level)
         self.assertIn("size < 8 || size > MELEE_BLOB_MAX", body)
         self.assertEqual(body.count('printf("DCMC row of antr'), 2)                       # too large or too small, then a failed allocation or read
