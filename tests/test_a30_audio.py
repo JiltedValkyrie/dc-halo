@@ -126,7 +126,7 @@ class A30DataTests(unittest.TestCase):
                 for bsp in block["bsps"] or []:
                     per_bsp[bsp] = per_bsp.get(bsp, 0) + block["bytes"]
         self.assertTrue(per_bsp and max(per_bsp.values()) <= 500 * 1024, per_bsp)
-        self.assertEqual(report["runtime_budget_bytes"], 1728 * 1024)       # a30 reserves the two dialogue streams (sfx_areas.CAMPAIGN_MAPS)
+        self.assertIn(report["runtime_budget_bytes"], (1728 * 1024, 1728 * 1024 + 0x30000 - 0x21100))   # + R2's reclaimed 60 KB once rebaked       # a30 reserves the two dialogue streams (sfx_areas.CAMPAIGN_MAPS)
         self.assertFalse(report["runtime_over_budget"])
         self.assertTrue(all(row["play"] < 1200 * 1024 for row in report["runtime"].values()))   # footsteps, ambience, vehicles, machine loops and vocals: 1.16 MB (a30_a: 1159 KB, of which the machines 95 KB)
         # with the weapons + HUD pinned (sfx_areas.resident_sound_tags) and the sfx quality steps (docs/archive/audio/AUDIO.md "Sound effect quality"): under the budget minus the 96 KB margin

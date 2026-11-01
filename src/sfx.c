@@ -8,6 +8,7 @@
 #include "sndclass.h"   /* hs sound_class_set_gain: a class gain scales every sound of the class (entries[].flags >> 8 is OpenCE's sound_class_names index) */
 #include "dialogue.h"
 #include "loading.h"
+#include "io_prof.h"   /* the IO tab: sfx opens and loads are timed */
 #include "ram32.h"
 /* DEBUG MEMORY LOG / LOG ON SCREEN (level.c, dev images): the SFX block lines also go to sfx_log_hook while it is set. */
 void (*sfx_log_hook)(const char *line);
@@ -146,6 +147,13 @@ static const area_row *areas;
 static const block_row *blocks;
 static slot_t *slots;
 static tagstate_t *tagstate;
+/* loading_read under the sfx context: the IO tab charges the disc reads inside it to SFX, not to the loaders. */
+static int sfx_loading_read(FILE *file, long offset, void *data, size_t bytes) {
+    const unsigned old = io_ctx_set(IOS_SFX);
+    const int ok = loading_read(file, offset, data, bytes);
+    io_ctx_set(old);
+    return ok;
+}
 static FILE *group_file[SFX_MAX_GROUPS];
 static loop_t loops[SFX_MAX_LOOPS];
 static uint32_t loop_rr;
@@ -174,10 +182,27 @@ static uint32_t next_random(void) {
 /* Runtime budget: what the AICA RAM pool leaves after the driver (0x30000 = 192 KB of 2 MB), the dialogue streams that
  * dialogue_init reserved (0 on Alpha maps, which never start it) and a safety margin. Replaces the fixed 1800 KB, which was
  * above what the pool holds once the streams are in (docs/archive/audio/AUDIO.md, Sound core). */
+static uint32_t aica_pool = SFX_AICA_POOL_BYTES;   /* R2: SFX_AICA_POOL_RECLAIMED_BYTES once sfx_aica_reclaim moved the KOS pool base */
 uint32_t sfx_budget_bytes(void) {
     uint32_t reserved = hw_reserved_bytes() + SFX_MARGIN_BYTES;
-    return reserved >= SFX_AICA_POOL_BYTES ? 0 : SFX_AICA_POOL_BYTES - reserved;
+    return reserved >= aica_pool ? 0 : aica_pool - reserved;
 }
+#ifndef SFX_HW_EXTERNAL
+/* R2: snd_init loads the ARM driver and builds the pool at AICA_RAM_START (snd_iface.c); snd_mem_init(base) rebuilds it lower
+ * (snd_mem.c: shutdown, one free block from base). Only legal before the first snd_mem_malloc: a block allocated before would be
+ * dropped from the pool, so the reclaim refuses when the pool is not whole. Later snd_init calls (snd_stream_init_ex) are no-ops. */
+uint32_t sfx_aica_reclaim(void) {
+    snd_init();
+    const uint32_t whole = snd_mem_available(), gain = SFX_AICA_KOS_BASE - SFX_AICA_RECLAIM_BASE;
+    if (whole >= 2048u * 1024u - SFX_AICA_KOS_BASE && snd_mem_init(SFX_AICA_RECLAIM_BASE) == 0 && snd_mem_available() == whole + gain)
+        aica_pool = SFX_AICA_POOL_RECLAIMED_BYTES;   /* a dev box (8 MB) keeps the retail figure */
+    else if (snd_mem_available() < whole)
+        snd_mem_init(SFX_AICA_KOS_BASE);   /* a failed rebuild gets KOS' own pool back */
+    printf("AICA pool %lu KB (base 0x%lx%s)\n",(unsigned long)(aica_pool / 1024), (unsigned long)(aica_pool == SFX_AICA_POOL_RECLAIMED_BYTES ? SFX_AICA_RECLAIM_BASE : SFX_AICA_KOS_BASE),
+           aica_pool == SFX_AICA_POOL_RECLAIMED_BYTES ? ", reserve reclaimed" : ", KOS default: reclaim refused");
+    return aica_pool;
+}
+#endif
 static uint32_t sfx_budget_free(void) { uint32_t b = sfx_budget_bytes(); return b > resident ? b - resident : 0; }
 
 int sfx_init(void) {
@@ -186,7 +211,9 @@ int sfx_init(void) {
     char index_path[64];
     snprintf(index_path, sizeof(index_path), "%s/sfx/sfx_index.bin", map_root());
     sfx_fail_lines = sfx_fail_quiet = 0;
+    const uint64_t io_t = IO_T0();
     FILE *f = fopen(index_path, "rb");
+    io_open_done(IOS_SFX, io_t);
     if (!f) {
         sfx_fail(index_path, "file open");
         return -1;
@@ -201,7 +228,7 @@ int sfx_init(void) {
     }
     blob = malloc((size_t)n);
     uint32_t h[7];
-    if (!blob || !loading_read(f, 0, blob, (size_t)n)) {
+    if (!blob || !sfx_loading_read(f, 0, blob, (size_t)n)) {
         fclose(f);
         sfx_shutdown();
         sfx_fail(index_path, blob ? "read" : "malloc");
@@ -296,7 +323,9 @@ static FILE *group_stream(unsigned group) {
     if (!group_file[group]) {
         char path[64];
         snprintf(path, sizeof(path), "%s/sfx/sfx_%s.bin", map_root(), group_names[group]);
+        const uint64_t io_t = IO_T0();
         group_file[group] = fopen(path, "rb");
+        io_open_done(IOS_SFX, io_t);
     }
     return group_file[group];
 }
@@ -352,7 +381,7 @@ static sfxhnd_t ensure_loaded(uint32_t id) {
     }
     memset(buf, 0, padded);
     sfxhnd_t h = SFXHND_INVALID;
-    if (loading_read(f, (long)e->offset, buf, e->size))
+    if (sfx_loading_read(f, (long)e->offset, buf, e->size))
         h = hw_load(buf, padded, e->rate);
     free(buf);
     if (h == SFXHND_INVALID) {
@@ -513,7 +542,7 @@ int sfx_preload_block(uint32_t first, uint32_t count) {
         at = 0;
         while (block_run(first, count, cap, &at, &run_start, &run_end)) {
             memset(buf, 0, padded_largest);
-            if (!loading_read(f, (long)run_start, buf, run_end - run_start)) {
+            if (!sfx_loading_read(f, (long)run_start, buf, run_end - run_start)) {
                 free(buf);
                 SFX_LOG("SFX block %s NOT loaded: read failed at %u\n", block_label(first), (unsigned)run_start);
                 return -1;

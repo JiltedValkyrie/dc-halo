@@ -13,6 +13,7 @@
 #include "map.h"
 #include "spatial.h"
 #include "streamread.h"
+#include "io_prof.h"   /* the IO tab: the clip open is timed (the stage reads are in streamread.h) */
 
 #define CHANNEL_BYTES (16 * 1024)
 #define OUT_BYTES (CHANNEL_BYTES / 2)   /* the largest request KOS makes of the callback: half the ring */
@@ -359,7 +360,9 @@ static int start_channel(unsigned channel, uint32_t tag, int volume, int track_g
     const uint64_t started_at = timer_ms_gettime64();   /* the whole start is a stall of the frame it happens in: fopen walks the iso9660 directories (sectors the cache may have lost), the prefill reads both ring halves */
     char path[192];
     snprintf(path, sizeof(path), "%s/%s.bin", directory, pak_names[entry->pak & PAK_MASK]);
+    const uint64_t io_t = IO_T0();
     FILE *file = fopen(path, "rb");
+    io_open_done(IOS_DIALOGUE, io_t);
     if (!file) return last_error = DIALOGUE_MISSING;
 #if DIALOGUE_READAHEAD
     setvbuf(file, NULL, _IONBF, 0);   /* before any read: each stage read goes to iso_read with the aligned stage, not through a 512 byte stdio buffer (discio.h) */

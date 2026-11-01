@@ -268,7 +268,9 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(sa.runtime_budget_bytes(False), 1792 * 1024)           # Alpha: no dialogue_init
         self.assertEqual(sa.CAMPAIGN_MAPS, {"a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"})
         src = (ROOT / "src/sfx.h").read_text()
-        self.assertIn("#define SFX_AICA_POOL_BYTES (1856 * 1024)", src)
+        self.assertIn("#define SFX_AICA_POOL_BYTES (1856 * 1024)", src)   # the KOS default pool: what a refused reclaim keeps
+        self.assertIn("#define SFX_AICA_RECLAIM_BASE 0x21100u", src)   # R2 runtime half; the bake (sfx_areas AICA_POOL) follows after b17
+        self.assertIn("#define SFX_AICA_POOL_RECLAIMED_BYTES (2048u * 1024u - SFX_AICA_RECLAIM_BASE)", src)
         self.assertIn("#define SFX_MARGIN_BYTES (64 * 1024)", src)
         self.assertIn(f"#define SFX_MAX_GROUPS {sa.GROUP_CAP}", src)
         self.assertIn(f"#define SFX_ENTRY_UNPLAYABLE {sa.FLAG_UNPLAYABLE}u", src)
