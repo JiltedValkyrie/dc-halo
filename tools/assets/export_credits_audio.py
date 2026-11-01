@@ -18,6 +18,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import disc_profile  # noqa: E402  (the disc-space cuts, default none)
 import halotags as ht  # noqa: E402
 from xiso import XIso  # noqa: E402
 
@@ -52,11 +53,13 @@ def main(argv=None):
             finally:
                 disc.f.close()
         pcm = t / "credits.pcm"
-        subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(src), "-vn", "-ar", str(args.rate), "-ac", "2", "-f", "s16le", str(pcm)], check=True)
+        subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(src), "-vn", *disc_profile.resample_args(args.rate, 44100, disc_profile.ffmpeg_has_soxr(ffmpeg)),
+                        "-ac", "2", "-f", "s16le", str(pcm)], check=True)
         data = dcm1(pcm.read_bytes(), args.rate)
         tmp = t / "credits.dcm"
         tmp.write_bytes(data)
         os.replace(tmp, out / "credits.dcm")
+    disc_profile.write_record(out, "credits")   # PC only: verify_build_inputs refuses a disc whose songs were baked with another profile
     print(f"{args.map}: audio/credits.dcm {len(data)} bytes ({(len(data) - 16) / (args.rate * 4):.1f} s)")
 
 

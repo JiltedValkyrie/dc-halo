@@ -105,6 +105,21 @@ sectors without copying; the split prints them too and fails when a disc cannot 
 Details and numbers: [plans/DISC_LOAD_PLAN.md](archive/campaign/DISC_LOAD_PLAN.md) "CD-R fit".
 World base maps at 256 px (`convert_bitmaps.py WORLD_TEXTURE_LIMIT`, F80) add 0.36 to 0.77 MB to each map's `bitmaps.pak`; disc 2 is 18,025 sectors (36.9 MB) over a CD-R and 30,175 sectors (61.8 MB) over the 3 % release limit (stage_discs --sizes, 2026-11-01), so the growth only matters in the `gdrom` profile (Emulator and GDemu keep the single image at full quality).
 
+
+**Disc profile** (`tools/assets/disc_profile.py`; AGENTS.md "Disc profiles"). Size cuts are named options in `DISC_CUTS` (environment or `config/config.local`, a comma list; unset = the
+defaults (`map_mono`), empty = none, full quality). GDemu and the emulators keep full quality: the `gdrom` cuts are ignored outside `PLAY_MODE=gdrom`, never applied silently.
+
+| Cut | Modes | What it does | Saves (single image) |
+| --- | --- | --- | --- |
+| `map_mono` | all | the missions' map music (`audio/music.bin`) is an L+R mono downmix, played centred (the stereo track played its left channel only); title/menu music, root songs and every other pak unchanged | 92.5 MB (disc 1 31, disc 2 61) |
+| `music_rates` | gdrom | root songs and menu music above 22050 Hz are baked at 22050 Hz (stereo kept; soxr resample with its own low pass), credits included | 61 MB, almost all disc 2 |
+| `voice_rates` | gdrom | cutscene voice at most 33000 Hz, dialogue at most 16000 Hz | 14.6 MB |
+
+The audio bake keeps the active profile in `audio_manifest.json` (`encoding.profile`, only when it is not "full", so a default bake is byte-identical to a bake made before the profile existed);
+the song tools keep it in `assets_build/menu/profile_record.json` and `<map>/audio/profile_record.json` (PC only, never staged). `tools/verify_build_inputs.py` refuses an image whose audio or songs were baked
+with other cuts than the build uses, and prints the rebake command: switching `PLAY_MODE` or `DISC_CUTS` rebakes the audio steps (`--only audio,stitch-music,dialogue,aivox,footsteps,ambient,weapon-audio,vehicle-audio,outpost-voices,sfx`
+per map) and the song tools. `python tools/stage_discs.py --sizes` shows what a profile leaves on each disc.
+
 The disc build also writes a load-order sort file next to the image (`<image>.sort.txt`, `tools/disc_sort.py`, passed to mkdcdisc as `-S`):
 every staged file once, each map's files in the order the game reads them. `DISC_SORT=0` (environment or `make ... DISC_SORT=0`) builds in mkdcdisc's own
 order. Docs: [plans/DISC_LOAD_PLAN.md](archive/campaign/DISC_LOAD_PLAN.md) D2.

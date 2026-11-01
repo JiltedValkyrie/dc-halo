@@ -477,7 +477,7 @@ class BuildWiringTests(unittest.TestCase):
         """make disc may run it under the MSYS2 python (no numpy, no Pillow)."""
         src = (ROOT / "tools/verify_build_inputs.py").read_text(encoding="utf-8")
         imports = {line.split()[1].split(".")[0] for line in src.splitlines() if line.startswith(("import ", "from "))}
-        self.assertLessEqual(imports, {"hashlib", "json", "os", "re", "struct", "subprocess", "sys", "time", "zipfile", "pathlib", "devmode"})
+        self.assertLessEqual(imports, {"hashlib", "json", "os", "re", "struct", "subprocess", "sys", "time", "zipfile", "pathlib", "devmode", "disc_profile"})   # disc_profile: tools/assets/disc_profile.py, standard library only (test_disc_profile pins it)
 
 
 if __name__ == "__main__":
