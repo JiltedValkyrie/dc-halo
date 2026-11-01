@@ -32,7 +32,7 @@ class Detonate(unittest.TestCase):
         self.assertIn("normal[0]=-into[0];normal[1]=-into[1];normal[2]=-into[2];", level)   # the decal lies on the struck surface
         self.assertIn("fx_needle_detonate(&fx_pool,pos,normal,target[0]<0.0f ? 0 : fx_scorch_on_structure(pos,into));", level)
         self.assertIn("else if(kind==GP_EVENT_EXPLOSION) {", level)
-        self.assertIn("fx_explosion_ex(&fx_pool,pos,target[0]>0 ? target[0] : 2.5f,fx_scorch_on_structure(pos,into));", level)
+        self.assertIn("fx_explosion_at(&fx_pool,pos,target[0]>0 ? target[0] : 2.5f,on_surface ? at : NULL,sn);", level)   # the blast's scorch on the surface (F-DECAL-SURFACE)
 
 
 class ParentDestroyed(unittest.TestCase):
