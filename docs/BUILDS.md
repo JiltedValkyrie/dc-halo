@@ -44,3 +44,4 @@ One row per image made (the build number is images made for that version, not co
 | 0.5.0 | 23 | c031dc9 | halo-dce-v0.5.0-b23-PARITYTEST.cdi | 5419f05cdff1807158eb91194d40e74085980324e9a62589be66cbbf8ec9ac16 | 2026-11-01 |
 | 0.5.0 | 24 | bdbda56 | halo-dce-v0.5.0-b24-PARITYTEST.cdi | a111e0518f3339730ff18525b1e24aa6788b37db9074a73eff75a754c5406dea | 2026-11-01 |
 | 0.5.0 | 25 | 471242e | halo-dce-v0.5.0-b25-PARITYTEST.cdi | d1c573bfdd4cb0bb37a8a5063871a67bee2ef62ed292dea6ce683cd5c0ca6109 | 2026-11-01 |
+| 0.5.3 | 1 | ad4c657 | halo-dce-v0.5.3-b1-PARITYTEST.cdi | 6c4e6af24c983a8696529eb31e545ca6b1b40a576531e8b5ce718e40c990d292 | 2026-11-01 |
