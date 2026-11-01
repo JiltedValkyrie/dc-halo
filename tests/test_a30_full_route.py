@@ -98,7 +98,7 @@ class A30FullRouteTests(unittest.TestCase):
         self.assertNotEqual(run.returncode, 0)
         self.assertIn("Pelican created at -1 (-1 never)", run.stdout)   # the Pelican was never created ...
         self.assertIn("track NOT ended", run.stdout)                    # ... mission_first never ended ...
-        self.assertIn("3 left hanging", run.stdout)                     # ... because 3 units hang in the air
+        self.assertIn("4 left hanging", run.stdout)                     # ... because 4 units hang in the air (wave_2: 3, spawns 22 23 24 of n 11; lz_search: 1 elite, spawn 74 of n 9)
         self.assertNotIn("a30 full route: passed", run.stdout)
 
     def test_legacy_package_is_saved_by_the_overflow_rule_alone(self):
@@ -106,7 +106,7 @@ class A30FullRouteTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             run = self.run_route(self.legacy_package(folder))
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-        self.assertIn("3 unit(s) a flying ship had no seat for: 3 erased, 0 left hanging", run.stdout)
+        self.assertIn("4 unit(s) a flying ship had no seat for: 4 erased, 0 left hanging", run.stdout)
 
     def test_shipped_package_has_no_ship_with_units_hanging_in_mission_first(self):
         run = self.run_route(ROUTE_NO_OVERFLOW_ERASE="1")   # no overflow rule: the first area is fine, the shipped package gives wave 2 only 6 units
