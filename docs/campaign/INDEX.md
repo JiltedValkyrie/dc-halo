@@ -32,4 +32,9 @@ Compiled campaign runtime, maps, cutscene census, gaps and plans. One row per it
 | CMP-27 | a50 cinematic + sequence audit | Lore vs OpenCE compile, a50; MISSING ranked | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_a50.md](../archive/campaign/CINEMATIC_AUDIT_a50.md) |
 | CMP-29 | b30 cinematic + sequence audit | Lore vs OpenCE compile, b30; MISSING ranked | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_b30.md](../archive/campaign/CINEMATIC_AUDIT_b30.md) |
 | CMP-30 | b40 cinematic + sequence audit | Lore vs OpenCE compile, b40; clean | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_b40.md](../archive/campaign/CINEMATIC_AUDIT_b40.md) |
+| CMP-31 | c10 cinematic + sequence audit | Lore vs OpenCE compile; MISSING ranked | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_c10.md](../archive/campaign/CINEMATIC_AUDIT_c10.md) |
+| CMP-32 | c20 cinematic + sequence audit | Lore vs OpenCE compile; MISSING ranked | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_c20.md](../archive/campaign/CINEMATIC_AUDIT_c20.md) |
+| CMP-33 | c40 cinematic + sequence audit | Lore vs OpenCE compile; MISSING ranked | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_c40.md](../archive/campaign/CINEMATIC_AUDIT_c40.md) |
+| CMP-34 | d20 cinematic + sequence audit | Lore vs OpenCE compile; MISSING ranked | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_d20.md](../archive/campaign/CINEMATIC_AUDIT_d20.md) |
+| CMP-35 | d40 cinematic + sequence audit | Lore vs OpenCE compile; MISSING ranked | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_d40.md](../archive/campaign/CINEMATIC_AUDIT_d40.md) |
 | CMP-26 | docs/cutscenes/ | Generated scene tables per map, plus the credits roll text | GENERATED | 2026-10-30 | [cutscenes/](../cutscenes/) |

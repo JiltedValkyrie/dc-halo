@@ -1,0 +1,14 @@
+# c20 The Library: cinematic + triggered sequence audit (Scholar, 2026-11-01)
+
+Read only, no boot. Lore: [Halopedia The Library](https://www.halopedia.org/The_Library_(level)). Port: docs/cutscenes/c20_{insertion,extraction}.md, assets_build/c20/campaign/runtime_audit.json (skipped NONE; 150 threads, 28 spawner threads), DIALOGUE_CENSUS (c20 disc 2, NO voice stream, 33 scripted lines).
+
+| Scene | Lore | Port | Verdict |
+| --- | --- | --- | --- |
+| cutscene_insertion | fly-through, Spark + Chief teleport in, "Index must be collected" | 45 rows, 9 cams, 1 voice staged, 64 CONFIRMED 8 DEPARTURE | OK |
+| cutscene_extraction (Index room) | platform lowers, Index rises, Spark takes it, teleport, "The Flood is spreading!" | 77 rows, 17 cams, 4 voice staged, 93 CONFIRMED 12 DEPARTURE | OK |
+
+Triggered: Spark per-floor monologue = 33 scripted dialog tags (monitor1_x, monitor2_x, monitor3_1 threads compiled) SILENT. Flood waves via ai_spawn_actor x49 (28 *_spawner threads): compiled (not in skipped); audit limitation text "ai_spawn_actor not supported" looks STALE: Parity confirm. Doors / lifts / Sentinel escorts: section1-6, platforms, door counters compiled. Titles 6.
+
+## MISSING ranked
+1. Spark narration silent, 33 lines: the level IS his monologue. Disc 2 voice gap.
+2. VERIFY spawner waves in game (core gameplay; data says compiled).
