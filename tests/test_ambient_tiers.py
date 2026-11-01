@@ -1,0 +1,50 @@
+"""AICA tier order for the gameplay ambience (docs/archive/audio/AUDIO_TIERS.md): beds first under a small lazy floor, then variety, then the
+ambient details, then chatter. b17 a30_a: ambl0 (124 KB) was refused with 218 KB free because the 128 KB headroom was a tax (resident 1569 KB,
+budget 1787 KB), and 130 KB stayed unused at the end of the load."""
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+LEVEL = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
+AMBIENT = (ROOT / "src" / "ambient.c").read_text(encoding="utf-8")
+SFX = (ROOT / "src" / "sfx.c").read_text(encoding="utf-8")
+
+
+def headroom():
+    m = re.search(r"#define AICA_LAZY_HEADROOM \((\d+)u \* 1024u\)", LEVEL)
+    return int(m.group(1)) * 1024
+
+
+def fits(resident, need, budget, room):
+    """src/sfx.c make_room with nothing evictable (every preload is pinned at load)."""
+    return resident + need <= (budget - room if budget > room else 0)
+
+
+class AmbientTiers(unittest.TestCase):
+    def test_make_room_rule_is_the_model(self):
+        self.assertIn("budget = budget > headroom ? budget - headroom : 0;\n    while (resident + bytes > budget) {", SFX)
+
+    def test_b17_a30_a_keeps_its_bed(self):
+        kb = 1024
+        resident, budget = 1569 * kb, 1787 * kb
+        self.assertTrue(fits(resident, 124 * kb, budget, headroom()))                 # ambl0 loads
+        self.assertFalse(fits(resident + 124 * kb, 176 * kb, budget, headroom()))     # ambl1 still does not
+        self.assertLessEqual(headroom(), 48 * kb)                                     # a floor for lazy clips, not a tax
+
+    def test_load_order(self):
+        keys = ["ambient_defer_details(1);", "ambient_init(name, map_file(\"sfx/ambient.bin\"), cluster_at);", "ambient_defer_details(0);",
+                "for (unsigned i = 0; i < aica_variety_n; i++) preload_sound(aica_variety[i]);", "ambient_preload_details();",
+                "aivox_prepare_chatter(&aivox);", "sfx_set_preload_headroom(0);"]
+        start = LEVEL.index("sfx_set_preload_headroom(AICA_LAZY_HEADROOM);")
+        at = [LEVEL.index(k, start) for k in keys]
+        self.assertEqual(at, sorted(at))
+
+    def test_beds_before_details_in_ambient_init(self):
+        body = AMBIENT[AMBIENT.index("int ambient_init("):]
+        self.assertLess(body.index("preload_blocks(1);"), body.index("if (!amb_defer_details) preload_blocks(0);"))
+        self.assertIn('(strncmp(name, "ambl", 4) == 0) != (beds != 0)', AMBIENT)
+
+
+if __name__ == "__main__":
+    unittest.main()

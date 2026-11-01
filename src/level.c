@@ -1384,7 +1384,8 @@ static long file_size(FILE *f) {
  * AICA budget on c40 and 417 KB over on d40, the responses alone 668 KB. The same sounds, fewer variations (sfx_play picks among the resident ones); the campaign loads every one. */
 #define FF_RESPONSE_PERMS 2u
 #define FF_FOOT_PERMS 2u   /* FIREFIGHT's footsteps (footstep_preload_surfaces): 2 permutations of the stone (and water) sounds */
-#define AICA_LAZY_HEADROOM (128u * 1024u)   /* P0: AICA bytes the gameplay ambience leaves free (it loads last, an ambient block that does not fit is simply not loaded) */
+#define AICA_LAZY_HEADROOM (48u * 1024u)   /* P0: AICA bytes the gameplay ambience, variety and chatter leave free for lazy clips. A floor, not a tax (b17 a30_a: 128 KB refused
+                                            * ambl0 124 KB with 218 KB free and left 130 KB unused); HUD, devices, melee and 1 perm of each response are T1 resident since F130 */
 #define GAMEPLAY_FOOT_PERMS 1u   /* the campaign's gameplay footsteps (P0 AICA budget): one permutation of every footstep sound */
 #define CAMP_FOOT_PERMS 2u   /* footstep_preload_or_some's fallback: 2 permutations of every footstep sound, each one loaded on its own (Dreamcast sound RAM) */
 /* The footsteps block in one read; when it does not fit the sound budget (footstep_preload -1: the block is all or nothing), every footstep sound of every
@@ -31076,19 +31077,23 @@ resident_fallback:
         loading_show("Loading ambient sound","ambient.bin");
         sfx_set_preload_headroom(AICA_LAZY_HEADROOM);   /* gameplay only: the ambience leaves room for the lazy combat feedback clips (shield hits, melee, device and HUD sounds) */
         const uint32_t aica_t2 = sfx_resident_bytes();
+        ambient_defer_details(1);   /* AICA tiers (docs/archive/audio/AUDIO_TIERS.md): beds, then variety, then the details, then chatter */
         ambient_init(name, map_file("sfx/ambient.bin"), cluster_at);
+        ambient_defer_details(0);
         const uint32_t aica_t3 = sfx_resident_bytes();
         if (campaign_mode && !firefight_mode) {   /* AICA tiers 3b and 4 (her ruling 2026-10-31: ambience before variety, variety before chatter): the material responses' other permutations, then the
                                                    * units' chatter blocks (aivox.py v_<x>_c: idle, sighted, friend died), both under the same lazy headroom; what does not fit is left out (sfx_play plays resident permutations) */
             for (unsigned i = 0; i < aica_variety_n; i++) preload_sound(aica_variety[i]);
         }
         const uint32_t aica_var = sfx_resident_bytes();
+        ambient_preload_details();
+        const uint32_t aica_ambd = sfx_resident_bytes();
         if (campaign_mode && aivox.loaded) aivox_prepare_chatter(&aivox);
         sfx_set_preload_headroom(0);
         if (campaign_mode)
-            printf("AICA TIERS: T1 %lu KB, T2 voices %lu KB, T3 ambient %lu KB, variety %lu KB, T4 chatter %lu KB = %lu of %lu KB\n", (unsigned long)(aica_t1 / 1024),
+            printf("AICA TIERS: T1 %lu KB, T2 voices %lu KB, T3 beds %lu KB, variety %lu KB, details %lu KB, T4 chatter %lu KB = %lu of %lu KB\n", (unsigned long)(aica_t1 / 1024),
                    (unsigned long)((aica_t2 - aica_t1) / 1024), (unsigned long)((aica_t3 - aica_t2) / 1024), (unsigned long)((aica_var - aica_t3) / 1024),
-                   (unsigned long)((sfx_resident_bytes() - aica_var) / 1024), (unsigned long)(sfx_resident_bytes() / 1024), (unsigned long)(sfx_budget_bytes() / 1024));
+                   (unsigned long)((aica_ambd - aica_var) / 1024), (unsigned long)((sfx_resident_bytes() - aica_ambd) / 1024), (unsigned long)(sfx_resident_bytes() / 1024), (unsigned long)(sfx_budget_bytes() / 1024));
         /* vehicle sound (docs/archive/audio/AUDIO.md "Vehicle sound"): the lsnd attachments of the gameplay vehicles; the loop clips of this BSP's vehicles in one read
          * each. After ambient: a map that overfills the sound budget loses vehicle sound before gunfire, footsteps and ambience. No table = silent ships. */
         if (firefight_mode && (vehicle_ready || FF_HUM)) {   /* 9c FFVSND: the loops are in (above); the Warthog's and the Ghost's suspension / crash one-shots, then the sentinels' hum, best effort */
