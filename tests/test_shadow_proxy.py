@@ -225,7 +225,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("shadow_proxy_t proxy;", level)
         self.assertIn('fopen(gallery_proxy ? "/cd/gallery_shadow_proxy.pak" : map_file("shadow_proxy.pak"), "rb")', level)
         self.assertIn("uint8_t *proxy_row;", level)
-        self.assertEqual(level.count("shadow_proxy_attach(m);") + level.count("shadow_proxy_attach(&models[model_count]);"), 3)   # both model loaders and the pause menu sync
+        self.assertEqual(level.count("shadow_proxy_attach(m);") + level.count("shadow_proxy_attach(nm);"), 3)   # both model loaders (F142: the BSP load's slot nm) and the pause menu sync
         self.assertNotIn("shadow_proxy_pak_open", level)   # no whole pak resident: one row per character model the level loads
         self.assertNotIn("shadow_proxy_buf", level)
         body = level[level.index("static void shadow_proxy_attach(model_t *m) {"):]

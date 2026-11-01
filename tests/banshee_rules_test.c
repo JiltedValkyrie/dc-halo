@@ -124,6 +124,7 @@ static void run(int vi, int ticks, tally_t *s, void (*move_target)(int tick)) {
     const int reselect = (think == 1 ? 90 : 240) + (vi & 7);
     int since_charge = 100000;   /* our own clock: ticks since the last tick spent in a charge (the port counts the current tick too: >= 270 here is its > 270) */
     int since_blocked = 100000;
+    const float accept = t->ai_fire_range > 1.5f ? t->ai_fire_range : 1.5f;   /* actions.c:2468 at_destination: action_charge.c:773 accept radius MAX(1.5, weapon max range) */
     const int recover = (int)(t->max_fwd / (t->accel > 1e-6f ? t->accel : 1e-6f)) + 1;   /* ticks from a stop back to full speed */
     int prev_mode = v->fly_mode, prev_pos = v->fly_pos, prev_timer = v->fly_timer, eligible_prev = 0, warm = 0;
     float prev_com[3];
@@ -141,14 +142,14 @@ static void run(int vi, int ticks, tally_t *s, void (*move_target)(int tick)) {
         const int ray_tick = ((vs.tick + 1u + (uint32_t)vi) % FIGHTER_LOOKAHEAD_TICKS) == 0;   /* vehicles_update counts the tick before the fighters fly */
         const int ray_blocked = ray_tick && v->fly_mode == VEH_FLY_FIGHT && !world_clear(v->com, far);   /* the ray looks only while fighting (follow-up B: a charge does not */
         const int engaged = think == 1;
-        const int eligible = engaged && v->fly_mode == VEH_FLY_FIGHT && since_charge >= charge_ticks && d_before > t->ai_melee_range && op_sight(NULL, v->com, target) >= 0.999f;
+        const int eligible = engaged && v->fly_mode == VEH_FLY_FIGHT && since_charge >= charge_ticks && d_before > t->ai_melee_range && d_before > accept && op_sight(NULL, v->com, target) >= 0.999f;
         vehicles_update(&vs, &defs, &world, NULL, NULL);
         s->ticks++;
         const int mode = v->fly_mode;
         /* S1 */
         if (mode == VEH_FLY_STRAFE && prev_mode != VEH_FLY_STRAFE) {
             s->strafes++;
-            if (!(engaged && since_charge >= charge_ticks && d_before > t->ai_melee_range)) { s->s1_bad_start++; printf("  S1? since %d dist %.2f\n", since_charge, d_before); }
+            if (!(engaged && since_charge >= charge_ticks && d_before > t->ai_melee_range && d_before > accept)) { s->s1_bad_start++; printf("  S1? since %d dist %.2f\n", since_charge, d_before); }
         }
         if (eligible_prev && eligible && prev_mode == VEH_FLY_FIGHT && mode != VEH_FLY_STRAFE) s->s1_late++;   /* eligible two ticks running and still no charge */
         eligible_prev = eligible && mode != VEH_FLY_STRAFE;
@@ -169,7 +170,7 @@ static void run(int vi, int ticks, tally_t *s, void (*move_target)(int tick)) {
             const float to[3] = { target[0] - before[0], target[1] - before[1], target[2] - before[2] };
             float l = sqrtf(to[0] * to[0] + to[1] * to[1] + to[2] * to[2]), facing = 1.0f;
             if (l > 1e-4f) facing = (v->forward[0] * to[0] + v->forward[1] * to[1] + v->forward[2] * to[2]) / l;   /* the forward of this tick's start is close enough: 1 tick of turn */
-            const int rule = !engaged || d_before < t->ai_strafing_stop_range || (d_before < 2.0f * t->ai_strafing_stop_range && facing < 0.55f);
+            const int rule = !engaged || d_before < accept || d_before < t->ai_strafing_stop_range || (d_before < 2.0f * t->ai_strafing_stop_range && facing < 0.55f);
             const int port = stuck_before > FIGHTER_STUCK_TICKS || ray_blocked;
             if (rule) s->s2_rule_end++;
             if (port && !rule) { s->s2_port_end++; s->s2_ray_end += ray_blocked && stuck_before <= FIGHTER_STUCK_TICKS; }
@@ -264,7 +265,8 @@ int main(int argc, char **argv) {
     memset(&s, 0, sizeof(s));
     run(vi, 3600, &s, NULL);
     report("A engaged, still target", &s);
-    CHECK(s.strafes >= 4, "A: strafing runs every 9 s (%d in two minutes)", s.strafes);
+    /* a run starts only from beyond the weapon range (35 wu, actions.c:2468): from the 18 / 39 wu rings fewer than one per 9 s; S1 late 0 above proves none was missed */
+    CHECK(s.strafes >= 2, "A: strafing runs when eligible (%d in two minutes)", s.strafes);
 
     /* B: engaged, a moving target (15 wu circle) */
     vehicles_init(&vs);

@@ -72,7 +72,7 @@ class ResidentRetryTests(unittest.TestCase):
             self.assertIn(gone, resident)
 
     def test_reload_does_not_duplicate_first_person_models(self):
-        self.assertIn("!(resident_reload && gun_models[0])) load_viewmodel(", LEVEL)
+        self.assertIn("!((resident_reload || bsp_switch_keep) && gun_models[0])) load_viewmodel(", LEVEL)   # F141: the kept BSP switch keeps them too
 
     def test_reload_skips_sound_index_and_area(self):
         view = body("level_view")
@@ -85,7 +85,7 @@ class ResidentRetryTests(unittest.TestCase):
         view = body("level_view")
         check = view[view.index("if (resident_reload && prof_upload_fails > resident_base_upfail)"):]
         check = check[:check.index("goto full_start;")]
-        for step in ("loading_show(", "sfx_shutdown();", "unload_assets();", "hud_shutdown();", "resident_reload = 0;", "resident_fallback_note = 1;"):
+        for step in ("loading_show_now(", "sfx_shutdown();", "unload_assets();", "hud_shutdown();", "resident_reload = 0;", "resident_fallback_note = 1;"):
             self.assertIn(step, check)
         self.assertLess(view.index("full_start:"), view.index("level_pvr_start(video);"))
         self.assertIn("if (!resident_reload) resident_base_upfail", view)
@@ -99,9 +99,10 @@ class ResidentRetryTests(unittest.TestCase):
     def test_every_quick_retry_load_failure_falls_back_to_the_full_load(self):
         # 2026-10-21 boot: a death on the quick retry ended on the title with "Campaign assets unavailable" (level_view returned -1)
         view = body("level_view")
-        self.assertIn("if (resident_reload) { resident_why = \"the quick retry could not load the level\"; goto resident_fallback; }", view)
-        self.assertIn("if (resident_reload) { resident_why = \"collision did not load on the quick retry\"; goto resident_fallback; }", view)
-        self.assertIn("if (resident_reload) { resident_why = \"an actor model did not load on the quick retry\"; goto resident_fallback; }", view)
+        # F141: the kept BSP switch (bsp_switch_keep) takes the same fallback, with its own reason
+        self.assertIn("if (resident_reload || bsp_switch_keep) { resident_why = bsp_switch_keep ? \"the kept switch could not load the level\" : \"the quick retry could not load the level\"; goto resident_fallback; }", view)
+        self.assertIn("if (resident_reload || bsp_switch_keep) { resident_why = bsp_switch_keep ? \"collision did not load on the kept switch\" : \"collision did not load on the quick retry\"; goto resident_fallback; }", view)
+        self.assertIn("if (resident_reload || bsp_switch_keep) { resident_why = bsp_switch_keep ? \"an actor model did not load on the kept switch\" : \"an actor model did not load on the quick retry\"; goto resident_fallback; }", view)
         block = view[view.index("resident_fallback:"):]
         block = block[:block.index("goto full_start;")]
         for step in ("RETRY: %s: full reload", "sfx_shutdown();", "unload_assets();", "hud_shutdown();", "resident_reload = 0;", "resident_fallback_note = 1;"):

@@ -97,12 +97,14 @@ static uint64_t last_call;
 /* One loading session = calls less than 3 s apart. The screen's VRAM choice (text_rows) only ever steps DOWN inside a session: the pool shrinks as the level's
  * textures load, and a choice that flipped back and forth with the free VRAM was the jump the real console showed. */
 static int text_rows=128;   /* text: texture rows 128 (4 lines), 64 (2 lines), 0 (none) */
-static unsigned session_draws,session_worst_ms;
+static unsigned session_draws,session_skips,session_worst_ms;
+#define LOADING_DRAW_MS 200   /* LOAD SPEED (F141): a loading screen at most this often (progress below) */
 static unsigned long session_min_free_kb=~0ul;
 
 static void session_end(void) {
-    if(session_draws) printf("LOADING: %u screens, worst %u ms, text %d rows, least VRAM free %lu KB\n",session_draws,session_worst_ms,text_rows,session_min_free_kb==~0ul?0ul:session_min_free_kb);
-    session_draws=session_worst_ms=0;session_min_free_kb=~0ul;text_rows=128;
+    if(session_draws) printf("LOADING: %u screens (%u skipped, one per %u ms at most), worst %u ms, text %d rows, least VRAM free %lu KB\n",session_draws,session_skips,LOADING_DRAW_MS,
+                             session_worst_ms,text_rows,session_min_free_kb==~0ul?0ul:session_min_free_kb);
+    session_draws=session_skips=session_worst_ms=0;session_min_free_kb=~0ul;text_rows=128;
 }
 
 static float overall_fraction(size_t done,int known) {
@@ -113,9 +115,21 @@ static float overall_fraction(size_t done,int known) {
     return loaded/(loaded+3.0f*1024*1024);
 }
 
-/* LOADTIME: time spent in progress() (the loading tick's stream refills and the screen), so the rows can tell disc time from screen time. */
-static uint64_t screen_us;
+/* LOADTIME: time spent in progress() (the loading tick's stream refills and the screen), so the rows can tell disc time from screen time.
+ * The split: tick (the stream refills), wait (pvr_wait_ready / pvr_wait_render_done, the vsync), draw (the rest of a drawn screen), drawn and skipped screens. */
+static uint64_t screen_us, split_tick_us, split_wait_us, split_draw_us;
+static unsigned split_drawn, split_skipped;
 uint64_t loading_screen_us(void) { return screen_us; }
+void loading_screen_split(loading_split_t *s) {
+    s->tick_us=split_tick_us;s->wait_us=split_wait_us;s->draw_us=split_draw_us;s->drawn=split_drawn;s->skipped=split_skipped;
+}
+
+/* LOAD SPEED (F141, b15 a30_a -> a30_b: 41 of the 49 s were this screen, 1381 screens of two vsync-bound frames each): a screen at most every LOADING_DRAW_MS.
+ * Every call still runs the tick (the streams) and the bar's bookkeeping; the next drawn screen shows the latest stage, asset and bar. loading_show_now draws at once:
+ * a message nothing follows (the INSERT DISC prompt, a note read during a sleep). */
+static uint64_t last_draw_ms;
+static int force_draw;
+static uint64_t wait_us_since(uint64_t t0) { const uint64_t us=timer_us_gettime64()-t0;split_wait_us+=us;return us; }
 
 static void progress_draw(size_t done,size_t total,int known);
 
@@ -137,14 +151,29 @@ void loading_release_text_sheet(void) {
 void loading_forget_text_sheet(void) { held_sheet=NULL; }
 static void progress(size_t done,size_t total,int known) {
     const uint64_t t0=timer_us_gettime64();
-    progress_draw(done,total,known);
+    if(loading_tick) loading_tick();
+    const uint64_t t1=timer_us_gettime64();
+    split_tick_us+=t1-t0;
+    const uint64_t now_ms=t1/1000;
+    if(force_draw || now_ms-last_draw_ms>=LOADING_DRAW_MS) {
+        force_draw=0;
+        const uint64_t wait0=split_wait_us;
+        progress_draw(done,total,known);
+        last_draw_ms=timer_ms_gettime64();
+        split_drawn++;
+        split_draw_us+=timer_us_gettime64()-t1-(split_wait_us-wait0);
+    } else {
+        overall_fraction(done,known);   /* the session bookkeeping a drawn screen does (a 3 s gap ends a session) */
+        split_skipped++;session_skips++;
+    }
     screen_us+=timer_us_gettime64()-t0;
 }
 
 static void progress_draw(size_t done,size_t total,int known) {
-    if(loading_tick) loading_tick();
     /* No persistent texture: level transitions destroy and recreate PVR. */
+    uint64_t w0=timer_us_gettime64();
     pvr_wait_ready();
+    wait_us_since(w0);
     const uint64_t t0=timer_ms_gettime64();
     const float fraction=overall_fraction(done,known);   /* before the choices below: it ends a session and resets them */
     const unsigned long free_kb=(unsigned long)(pvr_mem_available()/1024);
@@ -174,9 +203,9 @@ static void progress_draw(size_t done,size_t total,int known) {
             memset(pixels,0,512*(unsigned)text_rows*2);
             line(pixels,0,current_stage,FONT_LARGE);
             char status[64];
-            unsigned percent=total ? (unsigned)((uint64_t)done*100/total) : 0;
-            if(known) snprintf(status,sizeof(status),"%u%%  (%lu KB / %lu KB)",percent,
-                               (unsigned long)(done/1024),(unsigned long)(total/1024));
+            /* No per-file KB / percent line (her b19 ruling: it goes by too fast to read); the serial LOADTIME rows keep the numbers. */
+            (void)total;
+            if(known) status[0]=0;
             else if (strstr(current_stage,"Opening"))
                 snprintf(status,sizeof(status),"Finding file on disc...");
             else if (strstr(current_stage,"Allocating"))
@@ -217,7 +246,9 @@ static void progress_draw(size_t done,size_t total,int known) {
     const uint32_t now_ms=(uint32_t)timer_ms_gettime64();   /* the gradient follows the wall clock: the screen is redrawn between disc reads, at no fixed rate */
     /* Submit twice so the completed screen is flipped before blocking I/O. */
     for(unsigned frame=0;frame<2;frame++) {
+        w0=timer_us_gettime64();
         pvr_wait_ready();
+        wait_us_since(w0);
         pvr_scene_begin();
         pvr_list_begin(PVR_LIST_OP_POLY);
         pvr_prim(&background,sizeof(background));
@@ -238,8 +269,10 @@ static void progress_draw(size_t done,size_t total,int known) {
     /* KOS pvr_wait_ready returns when the last scene has STARTED rendering (pvr_scene.c: ta_busy), not when it is done: the textures below were freed with the
      * render still sampling them, and the loader's next upload (a level texture lands in the freed pool) rewrote them under it, so the frame left on the display for the
      * next second of disc time could be a half-drawn one. Wait for the render itself (level.c render_drain does the same before any VRAM free). */
+    w0=timer_us_gettime64();
     pvr_wait_ready();
     pvr_wait_render_done();
+    wait_us_since(w0);
     if(texture && texture!=held_sheet) pvr_mem_free(texture);
     const unsigned ms=(unsigned)(timer_ms_gettime64()-t0);
     session_draws++;
@@ -261,6 +294,10 @@ void loading_show(const char *stage,const char *asset) {
     overall_fraction(0,0);
     overall_steps++;
     progress(0,0,0);
+}
+void loading_show_now(const char *stage,const char *asset) {
+    force_draw=1;
+    loading_show(stage,asset);
 }
 
 int loading_read(FILE *file,long offset,void *data,size_t bytes) {

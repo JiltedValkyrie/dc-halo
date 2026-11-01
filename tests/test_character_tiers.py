@@ -138,6 +138,9 @@ class RuntimeTests(unittest.TestCase):
         """(lead condition b) no reader of the models.pak index outside model_row: placements, load_slot (held weapons, vehicle crew, actors,
         cinematic preload), player_body_load, the sky and ring meshes."""
         outside = LEVEL.replace(body("static void model_row("), "")
+        size_only = re.search(r"^static uint32_t model_pak_row_bytes\(.*$", LEVEL, re.M).group()   # F141: a row's size for the serial rows, no blob read
+        self.assertIn("return table[slot * 3 + 2];", size_only)
+        outside = outside.replace(size_only, "")
         # the other {key, offset, size} indexes: anims.pak, impostors.pak (DCIP), the scripted cards (DCSP), cinematic_anims.pak
         for name, magic in (("static const uint8_t *anim_entry(", "anim_table[i * 3 + 1]"), ("static void load_cards(void) {", 'memcmp(head, "DCIP", 4)'),
                             ("static void load_motion_cards(void) {", 'memcmp(head, "DCSP", 4)'),
@@ -147,7 +150,7 @@ class RuntimeTests(unittest.TestCase):
             outside = outside.replace(other, "")
         self.assertEqual(re.findall(r"(?:table|model_index)\[[^\]]*\*\s*3\s*\+\s*[12]\]", outside), [])
         calls = [m.start() for m in re.finditer(r"\bload_model\(", LEVEL)]
-        slot = body("static int load_model_slot(")
+        slot = body("static int load_model_slot_read(model_t *m, FILE *pakf, const uint32_t *table, uint32_t slot) {")   # F141: load_model_slot times it
         bodies = body("static void ff_bodies_load(FILE *pakf, const uint32_t *table, uint32_t mcount) {")   # FIREFIGHT's Halo 1 Chief for a bot when an alternate player body is on: its row comes from model_row(.., 1, &row) just above the load_model
         self.assertIn("model_row(pakf, table, row_slot, 1, &row);", bodies)
         xfar = body("static void xfar_load_meshes(void) {")   # XFAR (2026-10-27): the far-far meshes of models_x.pak, its own DCMT side pak (model_tier_pak_find rows), never models.pak's index

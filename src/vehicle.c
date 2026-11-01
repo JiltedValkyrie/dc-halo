@@ -3031,6 +3031,9 @@ static void fighter_discard(vehicle_t *v) {   /* actor_discard_firing_position: 
 #define FIGHTER_LOOKAHEAD_TICKS 4                       /* DREAMCAST (CPU): the avoidance ray every 4 ticks */
 #define FIGHTER_STUCK_TICKS 8                           /* blocked this many ticks in a row: unable to advance */
 
+/* action_charge.c:773 + :195-203: a strafing charge moves to the target with accept radius MAX(1.5, the weapon's maximum range) (the pilot actv, ai_fire_range) */
+static inline float fighter_accept(const dcvh_type_t *t) { return t->ai_fire_range > 1.5f ? t->ai_fire_range : 1.5f; }
+
 static void fighter_tick(vehicles_t *vs, const vehicle_defs_t *d, int vi, const vehicle_world_t *w) {
     vehicle_t *v = &vs->v[vi];
     const dcvh_type_t *t = &d->types[v->type];
@@ -3071,7 +3074,7 @@ static void fighter_tick(vehicles_t *vs, const vehicle_defs_t *d, int vi, const 
         }
     }
     if (v->fly_mode == VEH_FLY_FIGHT && engaged && t->ai_charge_repeat_time > 0.0f && (float)v->fly_charge > t->ai_charge_repeat_time * 30.0f &&
-        fly_dist(vget(v->com), vget(tpos)) > t->ai_melee_range) {
+        fly_dist(vget(v->com), vget(tpos)) > t->ai_melee_range && fly_dist(vget(v->com), vget(tpos)) > fighter_accept(t)) {   /* actions.c:2468: at its destination already: no charge */
         traces++;
         if (sight_clear(v->com, tpos)) { v->fly_mode = VEH_FLY_STRAFE; fighter_discard(v); v->fly_pos = -1; }   /* actions.c:2362-2402: the vehicle strafing charge */
     }
@@ -3080,7 +3083,10 @@ static void fighter_tick(vehicles_t *vs, const vehicle_defs_t *d, int vi, const 
         const float dist = shz_sqrtf(shz_vec3_magnitude_sqr(to));
         const float facing = dist > 1.0e-4f ? shz_vec3_dot(vget(v->forward), shz_vec3_scale(to, 1.0f / dist)) : 1.0f;
         const float stop = t->ai_strafing_stop_range;
-        if (!engaged || dist < stop || (dist < stop * 2.0f && facing < 0.5f) || v->fly_stuck > FIGHTER_STUCK_TICKS) {   /* actions.c:2449-2492 */
+        /* actions.c:2468-2474: the charge ends at_destination first: action_charge.c:773 moves to the target prop with accept radius MAX(1.5, target_range), :195-203
+         * target_range = the weapon's maximum range (the pilot actv, ai_fire_range). The stop range is only the fallback (her report: Banshees flew into the player) */
+        const float accept = fighter_accept(t);
+        if (!engaged || dist < accept || dist < stop || (dist < stop * 2.0f && facing < 0.5f) || v->fly_stuck > FIGHTER_STUCK_TICKS) {   /* actions.c:2449-2492 */
             v->fly_mode = VEH_FLY_FIGHT; v->fly_timer = 0;
         } else {
             v->fly_charge = 0;                           /* action_charge.c:746 last_vehicle_charge_time = now, every tick of the charge */
