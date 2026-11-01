@@ -81,7 +81,8 @@ enum { CAMP_PLAYER_INPUT, CAMP_PLAYER_HUD_SHOW, CAMP_PLAYER_HUD_BLINK, CAMP_PLAY
        CAMP_PLAYER_PREFERRED, /* ai_prefer_target (players) on / off: arg 1 / 0, ai_script.c:4073 (_unit_preferred_target_bit, actor_perception.c:3816 prop->preferred_target) */
        CAMP_PLAYER_NO_DAMAGE, /* object_cannot_take_damage (players) / object_can_take_damage: arg 1 / 0, damage.c:774 _object_cannot_take_damage_bit (the player's shield and body take no damage, :955, :1229) */
        CAMP_PLAYER_DIALOGUE_TRIGGERS, /* ai_dialogue_triggers on / off: arg 1 / 0, ai.c:566 ai_globals->dialogue_triggers_enabled (off: no idle chatter, no ai_communication_event line; ai_communication.c :3041, :6198; the default is on) */
-       CAMP_PLAYER_DAMAGE_SCALE /* the next CAMP_PLAYER_DAMAGE of this script: arg the shield modifier (float bits), value the body modifier (0: only_hurts_shields), damage.c:917, :1222, :1824 */ };
+       CAMP_PLAYER_DAMAGE_SCALE, /* the next CAMP_PLAYER_DAMAGE of this script: arg the shield modifier (float bits), value the body modifier (0: only_hurts_shields), damage.c:917, :1222, :1824 */
+       CAMP_PLAYER_UNZOOM /* players_unzoom_all (player_control.c:917): the zoom level goes to none, the zoom sound watcher plays the zoom out */ };
 enum { CAMP_HUD_CROSSHAIR, CAMP_HUD_HEALTH, CAMP_HUD_SHIELD, CAMP_HUD_MOTION };
 /* CAMP_CAMERA aux. CINEMATIC: arg 0 / 1, cinematic_start / _stop (cinematics.c:188, :242). CONTROL: arg 0 / 1, camera_control (the scripted camera
  * replaces the player's view). SET: camera_set, arg the cutscene camera point (campaign/cameras.bin), value the transition in ticks
