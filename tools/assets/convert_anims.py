@@ -1252,7 +1252,7 @@ def reader_keep(antr, anims, fields, clip_key_rows, index, seat_labels, labels, 
     melee_blob, melee_rep = bake_melee(antr, anims, fields, clip_key_rows, index)
     if melee_rep["with_clips"]:
         for label, c in read_melee(melee_blob)["labels"].items():
-            if c >= 0 and (body or label in labels):
+            if c >= 0:   # every label: src/gameplay.c melee_def_of names the graph's melee classes outright (the sword class of a map whose elites carry none too), and DCMC keeps their rows
                 chained.add(inv[c])
     roots.update(i for i, n in enumerate(names) if n in extra_names)
     roots.update(i for i, n in enumerate(names) if any(a in n for a in HELD_ACTIONS) and not any(c in n for c in cut))
