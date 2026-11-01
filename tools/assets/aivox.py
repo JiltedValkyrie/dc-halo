@@ -161,12 +161,49 @@ def snd_info(m, ti, cache):
     return cache[ti]
 
 
-def collect(m):
+def squad_rows(normal, insane, locations, encounter, squad, script_squads):
+    """Actors a squad can place: OpenCE encounters.c:2205 places its counts, so a 0/0 squad places none, unless a script fills it (ai_attach, ai_migrate destination, ai_spawn_actor, module SPAWNER_SQUADS): one per location, as convert_campaign."""
+    return max(normal, insane) or (locations if encounter in script_squads or f"{encounter}/{squad}" in script_squads else 0)
+
+
+def script_filled_squads(calls):
+    """{encounter or encounter/squad} from [(function, [argument text])]: what a script puts actors into. ai_migrate alone is no source: only its destination counts; ai_attach_free names an actor variant, no squad."""
+    out = set()
+    for name, args in calls:
+        if name in ("ai_attach", "ai_migrate", "ai_migrate_and_speak", "ai_migrate_by_unit") and len(args) > 1:
+            out.add(args[1])
+        elif name == "ai_spawn_actor" and args:
+            out.add(args[0])
+    return out
+
+
+def script_squads_of(map_name, map_dir):
+    """Squads of the map the scripts fill: campaign/scripts.json + inventory.json (convert_campaign's step, before this one), module SPAWNER_SQUADS."""
+    import importlib
+    import inspect_campaign as ic
+    module = importlib.import_module(f"campaign_maps.{map_name}")
+    out = {f"{e}/{s}" for e, s in getattr(module, "SPAWNER_SQUADS", ())}
+    scripts_path, inventory_path = map_dir / "campaign" / "scripts.json", map_dir / "campaign" / "inventory.json"
+    if not scripts_path.exists() or not inventory_path.exists():
+        raise ExportError(f"{scripts_path.name} or {inventory_path.name} missing: bake the campaign step first")
+    scripts = json.loads(scripts_path.read_text(encoding="utf-8"))
+    inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
+    records = {r["datum"]: r for r in scripts["nodes"]}
+    calls = []
+    for expr in scripts["expressions"]:
+        for call in expr["calls"]:
+            if call["name"].startswith(("ai_attach", "ai_migrate", "ai_spawn_actor")):
+                calls.append((call["name"], [ic.expression_text(a, records, inventory) for a in call["arguments"]]))
+    return out | script_filled_squads(calls)
+
+
+def collect(m, script_squads=frozenset()):
     """Plain description of the map's vocal setup (no tag objects): see build().
       voices   {udlg tag: {"path", "slots": {vocalization: snd tag}}}
       units    {bipd path: [udlg tags with variant number < 100, variant-0 first]}
       variants {actv tag: {"unit": path, "idle": (nc_lo, nc_hi, c_lo, c_hi) seconds}}
-      bsp_variants {bsp name: {actv tag: spawn count}}   the actors convert_campaign.py puts in the BSP (precomputed bsp index)"""
+      bsp_variants {bsp name: {actv tag: spawn count}}   the actors convert_campaign.py puts in the BSP (precomputed bsp index)
+      script_squads: script_squads_of, the 0/0 squads that still get actors"""
     scn = m.find("scnr")[0].node
     palette = [a["reference"].tag if a["reference"] else None for a in scn["actor palette"]]
     voices, units, variants = {}, {}, {}
@@ -202,7 +239,7 @@ def collect(m):
             continue
         for sq in enc["squads"]:
             locations = sq["starting locations"]
-            count = max(sq["normal diff count"], sq["insane diff count"]) or len(locations)   # convert_campaign.py: the spawned rows
+            count = squad_rows(sq["normal diff count"], sq["insane diff count"], len(locations), enc["name"], sq["name"], script_squads)   # convert_campaign.py: the spawned rows
             for loc in (cc.squad_location_row(sq, k) for k in range(count) if locations):   # the same location per row as the package (convert_campaign.squad_location_row)
                 actor_type = loc["actor type"] if loc["actor type"] >= 0 else sq["actor type"]
                 if 0 <= actor_type < len(palette) and palette[actor_type] is not None:
@@ -552,7 +589,7 @@ def export(name, plan_path=None, split=True, quiet=False):
             f.unlink(missing_ok=True)
         print(f"aivox {name}: the audio has no unit dialog sounds (convert with --categories sfx,dialog,aivox), no vocals")
         return None
-    src = collect(m)
+    src = collect(m, script_squads_of(name, map_dir))
     sounds = sound_table(m, src)
     paks = {p: (audio / f"{p}.bin").read_bytes() for p in {e["pak"] for es in entries.values() for e in es}}
     index_path = map_dir / "bsp" / "bsp_index.json"

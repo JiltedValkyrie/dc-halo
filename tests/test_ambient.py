@@ -217,6 +217,27 @@ class SampleTests(unittest.TestCase):
         self.assertEqual(ab.pick_detail_perms([dict(size=100, samples=70000, channels=1)]), [])
 
 
+class BedTwinTests(unittest.TestCase):
+    OWN = [(0.0, 0.0, 0.0), (10.0, 0.0, 0.0)]
+
+    def test_twin_rows_to_this_maps_tags(self):
+        palette, rows = ab.twin_cluster_beds("x", self.OWN, [(0.5, 0.0, 0.0), (10.0, 0.9, 0.0)], [1, -1], [None, "bed"], {"bed": 77})
+        self.assertEqual(palette, [None, 77])
+        self.assertEqual(rows, [1, -1])
+
+    def test_cluster_count_mismatch_fails(self):
+        with self.assertRaises(ValueError):
+            ab.twin_cluster_beds("x", self.OWN, self.OWN[:1], [0], ["bed"], {"bed": 77})
+
+    def test_far_centre_fails(self):
+        with self.assertRaises(ValueError):
+            ab.twin_cluster_beds("x", self.OWN, [(0.0, 0.0, 0.0), (10.0, 0.0, ab.TWIN_CENTRE_TOLERANCE + 0.5)], [0, 0], ["bed"], {"bed": 77})
+
+    def test_tag_missing_from_map_fails(self):
+        with self.assertRaises(ValueError):
+            ab.twin_cluster_beds("x", self.OWN, self.OWN, [0, 0], ["bed"], {})
+
+
 class BlockTests(unittest.TestCase):
     def test_group_by_bsp_set(self):
         groups = ab.group_by_bsps({7: {"b", "a"}, 3: {"a", "b"}, 9: {"c"}, 1: {"a"}})

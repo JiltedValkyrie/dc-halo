@@ -19,6 +19,7 @@ Halo 2 original Xbox disc images, Flycast or Demul (or real DC).
 
    This extracts/converts menu audio and graphics before compiling. Set `HALO_XISO` to your Halo CE Xbox XISO or extracted disc.
    Install the Python packages with `python -m pip install -r requirements.txt` if needed (Numba is optional and makes the bake several times faster; `tools/build-game.ps1` installs it for you when it is missing).
+   A bake runs at BelowNormal priority and leaves CPU threads free: `BAKE_RESERVE_THREADS` in `config/config.local` (empty = max(2, threads / 16), per bake process).
 6. Double-click `dc-halo.bat` (it finds Python through `py -3` or `python`, and says so when neither exists). Build from the **Start here** tab (the build runs in
    the window, step by step, and stops at the first failing step with its exit code); on the **Play** tab, **Use newest build**, then **Play**.
    Browse also accepts another CDI/GDI; only an image you chose yourself is remembered, so a later build is never ignored in favour of a stale path.

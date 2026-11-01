@@ -1276,4 +1276,6 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    import bake_limits
+    bake_limits.apply()   # the desktop stays usable during a bake; the map steps inherit it
     main()
