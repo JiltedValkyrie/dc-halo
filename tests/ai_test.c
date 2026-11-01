@@ -1189,7 +1189,18 @@ int main(int argc, char **argv) {
         CHECK(ai_status(&state, &campaign, &game, 0x00000000u) == 1);                  /* nobody has met an enemy: idle (mode below combat) */
         game.actors[0].seen_ever = 1;
         CHECK(ai_status(&state, &campaign, &game, 0x80000000u) == 3);                  /* it fought and lost the target: combat mode, no real target */
+        game.actors[0].unseen = 569;
+        CHECK(ai_status(&state, &campaign, &game, 0x80000000u) == 3);                  /* one tick before the stand down */
+        game.actors[0].unseen = 570;
+        CHECK(ai_status(&state, &campaign, &game, 0x80000000u) < 2);                   /* a50 mission_area5 `(< (ai_status covenant_area5) 2)`: a living unit out of sight 570 ticks lets it go on (encounters.c:337, :3119, :2027) */
         game.actors[0].target = -1; game.actors[0].last_seen = 0.0f;
+        CHECK(ai_status(&state, &campaign, &game, 0x80000000u) == 1);                  /* stood down it still knows a target: the mode test comes first (ai_script.c:4586) */
+        game.actors[0].dormant = 1;
+        campaign.state.spawn_dead[0] |= 0x2u | 0x8u;                                    /* the rest of the squad gone: only the dormant unit reads */
+        CHECK(ai_status(&state, &campaign, &game, 0x80000000u) == 0);                  /* out of the players' PVS: deactivated (encounters.c:2707-2722), status 0 */
+        campaign.state.spawn_dead[0] &= ~(0x2u | 0x8u);
+        game.actors[0].dormant = 0;
+        game.actors[0].unseen = 0;
         CHECK(ai_status(&state, &campaign, &game, 0x80000000u) == 4);                  /* it still knows the target but does not see it */
         game.actors[0].last_seen = 2.0f;
         CHECK(ai_status(&state, &campaign, &game, 0x80000000u) == 5);                  /* a visible enemy, not shooting yet */

@@ -1070,6 +1070,7 @@ The skip census falls from 405 nodes (143 rows) to 134 (`tests/test_campaign_a50
 | 0 | `!actor->meta.active` (no actor, or dead) | the unit is dead or erased, or its squad delay has not ended (no actor yet): it adds nothing |
 | 1 | `state.mode < _actor_mode_combat` | a living unit that never had a target (`seen_ever` clear), and every living unit with no resident actor (the persistent record keeps no state) |
 | 2 | `!state.combat_status` | not produced: the port has no combat status of its own |
+| 0 or 1, stand down | encounter out of PVS: deactivated, 0 (`encounters.c:2707-2722`); no enemy seen 450 + 120 ticks: alert action, mode below combat, 1 (`encounters.c:337`, `:3119`, `:2027`) | dormant: 0; `seen_ever` and `unseen` >= 570: 1, before the target tests. Per unit, not per encounter |
 | 3 | `target_type < _actor_target_definite_orphan` | it fought (`seen_ever`) and holds no target |
 | 4 | `target_type < _actor_target_visible_enemy` | it holds a target it does not see now (`target != -2`, `last_seen` 0) |
 | 5 | otherwise | a visible enemy (`actor_engaged`) and the fire state idle |
