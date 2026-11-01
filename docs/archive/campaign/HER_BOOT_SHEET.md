@@ -10,7 +10,7 @@ Save serial every map: `LOADRAM`, `HEAP after load`, `VRAM LEDGER`, `Texture upl
 2. Lift cutscene -> gravity room: BSP switch no "no contiguous block" (F39), tint missing is known.
 3. Hangar: Spirit HANGS in bay (hover), second one takes off; door hack Hunters; Pelican reins.
 4. Brig: shields, rescue cutscene 1:46 with 14 lines + 2 titles; Keyes follows after; kill Keyes once on purpose = dead cam orbits him 4 s then LOST (F32).
-5. Extraction cutscene: Hunters rammed, fade, b30 loads. Known gaps: no NAV on Shade Grunt, marines dark (flashlights GO, Senior), zoom not dropped area 5, AI chatter silent.
+5. Extraction cutscene: Hunters rammed, fade, b30 loads. NAV on Shade Grunt (F102b), 4 nearest marines lit at night (F157), zoom drops area 5 (F102a): see rebake section. Known gap: AI chatter silent.
 
 ## b30 Silent Cartographer
 1. Load: `SFX block ambl1 NOT loaded` = F142 interior hum gone (parked). Story lines unaffected (streamed).
@@ -38,7 +38,7 @@ Save serial every map: `LOADRAM`, `HEAP after load`, `VRAM LEDGER`, `Texture upl
 
 ## c40 Two Betrayals
 1. Index room cutscene 3:52 look (F60) + 45 lines; filters missing known.
-2. Banshee required: pad Banshee flyable, Wraith, Shades. Generator beam: shield drain MISSING (c40 EMP, ruling pending).
+2. Banshee required: pad Banshee flyable, Wraith, Shades. Pulse generator beam: shield drops, health stays (F31 CODED, see rebake section).
 3. Cortana plan lines audible; 3 generators -> extraction scene.
 
 ## d20 Keyes
@@ -50,5 +50,36 @@ Save serial every map: `LOADRAM`, `HEAP after load`, `VRAM LEDGER`, `Texture upl
 2. Reactors x4 alarms; Zuka; timer starts (6 / 5 min Legendary).
 3. Warthog run: Pelican NOT visible (skipped, F151), Banshees fly, Foehammer "I'm hit" plays, timer resumes, run continues to Longsword. Confirm no stall at platform.
 4. x70 scene / Legendary scene; credits.
+
+## This rebake: check per fix (not booted, numbers predicted)
+Bad sign = send serial + map + rough place.
+
+Every map
+- Menu + HUD text: looks same as before. Bad: missing, noisy, shifted letters (F-HEAP-DIET, 4-bit fonts).
+- Map music: centred, both speakers. Bad: left only, silent (F-DISCPROFILE, map_mono).
+
+a30, b30
+- `HEAP after load`: a30 about 2400 KB, b30 about 2118 KB. Gate 2048 KB. Bad: below 2048, `UPFAIL` above 0.
+- Elites, Grunts, Jackals move, fire, melee, die, board as before. Bad: T-pose, frozen unit, `Actor model unavailable:`. b30 sword Elite (Zealot, shaft B) no dive / evade / surprise: same as today, not bug (F-DIET-B30-CLIPS).
+- Kill needler holder, pick up: first-person needler shows (F-PARITY-DIET-NEEDLER).
+
+a30, a50, b30, b40, c10, c40 (a10 not changed)
+- Conversation: lines play while fight + script go on, next trigger not wait for line end. Bad: two voices same line, line cut short, stall after conversation, script stuck (F-CONV-TRACKS).
+- Save mid-conversation, load: map keeps going. Script may restart line, small. Bad: conversation never finishes, mission stuck.
+- a50, b40 save keep fewer units (a50 105, b40 154; was 119, 175). Reload near big fight: bad = many enemies gone.
+
+a50
+- Area 5 enter (under the Truth and Reconciliation, grav lift): sniper zoom drops by itself, zoom-out sound (F102a).
+- gun_runner NAV marker: on Shade Grunt (area 2), follows him. He die = marker holds last spot, DEPARTURE (F102b).
+- Night: up to 4 nearest marines lit, video OBJECT LIGHTING LIGHTS+ only. Light at chest, no gel, no flare: DEPARTURE. Bad: frame drop there (about 0.6 ms ESTIMATE), heap change (F157).
+
+c40
+- Pulse generator: shield drops, health NOT, however big the hit. Bad: pulse kills through health, or nothing happens (F31).
+- Sentinels from e65_a, e66_a arrive. Bad: `ai_spawn_actor ... no unit made` (F-PARITY-C40-SPAWN).
+
+d40
+- Engine room pistons ("oven", after reactors): damage through shield then body at reduced rate, not instant kill. Fade near end straight line, DEPARTURE (F31).
+
+Still known, no report: AI chatter silent, screen filters, F142 b30 `SFX block ambl1 NOT loaded`, d40 Echo 419 not visible.
 
 ## Known-everywhere, not bugs: weapon cards in cutscenes, no AI in baked scenes, AI vox chatter silent, screen filters (b1).
