@@ -4757,6 +4757,8 @@ static void camera_points_load(const char *path) {
 }
 
 static void player_script_damage(uint32_t lower_bits, float upper);   /* CAMP_PLAYER_DAMAGE: defined with the deterministic gameplay stream below */
+static float script_damage_shield, script_damage_body;   /* CAMP_PLAYER_DAMAGE_SCALE, for the next CAMP_PLAYER_DAMAGE */
+static uint8_t script_damage_scaled;
 
 /* cinematic skip (work item F; OpenCE cutscene/cinematics.c:163 cinematic_skip_start / :201 cinematic_can_be_skipped, game/player_control.c:1804, main/main.c:2013 main_skip_cinematic_private):
  * skip_window = cinematic_globals->can_be_skipped, set by CAMP_CAMERA_SKIP. OpenCE reverts the game state at once when accept is pressed in the window. The port reverts through the
@@ -4789,6 +4791,7 @@ static void apply_player_event(const campaign_event_t *e) {
         break;
     case CAMP_PLAYER_INVERT_PITCH: look_invert_script=e->arg!=0;break;
     case CAMP_PLAYER_DAMAGE: player_script_damage(e->arg,e->value);break;
+    case CAMP_PLAYER_DAMAGE_SCALE: memcpy(&script_damage_shield,&e->arg,sizeof(script_damage_shield));script_damage_body=e->value;script_damage_scaled=1;break;
     case CAMP_PLAYER_NO_DAMAGE: gameplay.player_no_damage=(uint8_t)(e->arg!=0);break;   /* object_cannot_take_damage (players) */
     case CAMP_PLAYER_PREFERRED: gameplay.player_preferred=(uint8_t)(e->arg!=0);break;   /* ai_prefer_target (players) */
     case CAMP_PLAYER_IGNORED: gameplay.player_ignored=(uint8_t)(e->arg!=0);break;   /* ai_disregard (players) */
@@ -27261,9 +27264,12 @@ static void firefight_outside_tick(float dt) {
 static void player_script_damage(uint32_t lower_bits, float upper) {
     float lower;
     memcpy(&lower, &lower_bits, sizeof(lower));
+    const int scaled=script_damage_scaled;
+    script_damage_scaled=0;
     if(gameplay.player.dead || !(upper>=lower) || !(upper>0.0f)) return;
     float amount=shz_lerpf(lower,upper,gameplay_random01());   /* real_random_range(lower, upper) */
-    if(amount>0.0f) gameplay_damage_player(&gameplay,amount,&combat_world);
+    if(amount>0.0f && scaled) gameplay_damage_player_scaled(&gameplay,amount,script_damage_shield,script_damage_body,&combat_world);
+    else if(amount>0.0f) gameplay_damage_player(&gameplay,amount,&combat_world);
 }
 
 /* TP2: FIREFIGHT's third person is on (the gate chase_camera_frame and the body share, so the body does not wait a frame for chase_view_on). */

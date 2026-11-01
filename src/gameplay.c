@@ -594,6 +594,8 @@ typedef struct {
     uint8_t bypass;               /* CE fidelity F: _damage_bypasses_shields_bit (the pass-through to an AI driver, damage.c:1612) */
     uint8_t no_route;             /* CE fidelity F: already the vehicle's share (a pass-through): not walked to the parent again */
     const float *point;           /* the hit on the actor's capsule (a shot or a blow): the per-shot mesh test starts here (body_test); NULL: the bands */
+    uint8_t scaled;               /* a script's effect on the player: its cyborg material modifiers (damage.c:917, :1222; only_hurts_shields :1824 is body_scale 0) */
+    float shield_scale, body_scale;
 } dmg_t;
 static int vehicle_cause_damage(gameplay_t *g, int vehicle, const dmg_t *d, const gameplay_hit_t *hit, const gameplay_world_t *world);
 static void vehicle_death_blast(gameplay_t *g, int vehicle, const gameplay_vehicle_info_t *vi, const gameplay_world_t *world);   /* below, with area_damage */
@@ -668,6 +670,12 @@ int gameplay_set_player_max(gameplay_t *g, float body, float shield) {
 
 void gameplay_damage_player(gameplay_t *g, float damage, const gameplay_world_t *world) {
     dmg_t d = { .amount = damage, .attacker = GP_TARGET_NONE, .falling = 1, .raw = 1 };
+    cause_damage(g, -1, &d, NULL, NULL, GP_INVALID_ID, world);
+}
+
+/* object_cause_damage of a non-falling effect from a script: the pools keep the friend rows (damage.c:836 tests the falling category), no causer, so no friendly bit. */
+void gameplay_damage_player_scaled(gameplay_t *g, float damage, float shield_scale, float body_scale, const gameplay_world_t *world) {
+    dmg_t d = { .amount = damage, .attacker = GP_TARGET_NONE, .raw = 1, .scaled = 1, .shield_scale = shield_scale, .body_scale = body_scale };
     cause_damage(g, -1, &d, NULL, NULL, GP_INVALID_ID, world);
 }
 
@@ -980,6 +988,8 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         }
 #endif
     }
+
+    if (d->scaled) { shield_mult = d->shield_scale; body_mult = d->body_scale; }
 
     /* ---- the shield step (damage.c:816) ---- */
     float shield_new = shield_abs, shield_damage = 0.0f;

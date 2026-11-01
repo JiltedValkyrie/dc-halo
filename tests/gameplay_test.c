@@ -3901,7 +3901,24 @@ static void backstab(void) {
     CHECK(result[0] > result[1] + 10.0f, "a blow from behind kills outright, one from the front only hurts (%f vs %f)", result[0], result[1]);
 }
 
+/* damage.c:917, :1222, :1824: a script's effect through its cyborg modifiers. */
+static void player_damage_scaled(void) {
+    gameplay_t game;
+    gameplay_init(&game, 1, 7);
+    float body, shield;
+    gameplay_player_pools(&game, &body, &shield);
+    gameplay_damage_player_scaled(&game, 500.0f, 0.5f, 0.0f, NULL);   /* the pulse: shield empty, body untouched however large */
+    CHECK(game.player.shield <= 0.0f && game.player.health == 100.0f && !game.player.dead);
+    gameplay_init(&game, 1, 7);
+    gameplay_damage_player_scaled(&game, 10.0f, 0.5f, 1.0f, NULL);    /* half of it counts against the shield */
+    CHECK(shield > 5.0f && fabsf(game.player.shield - 100.0f * (shield - 5.0f) / shield) < 0.01f && game.player.health == 100.0f);
+    gameplay_init(&game, 1, 7);
+    gameplay_damage_player_scaled(&game, shield * 2.0f + body * 0.25f, 0.5f, 1.0f, NULL);   /* the excess of the scaled shield damage reaches the body (:937) */
+    CHECK(game.player.shield <= 0.0f && game.player.health < 100.0f && !game.player.dead);
+}
+
 int main(int argc, char **argv) {
+    player_damage_scaled();
     vitals(); shooting_and_persistence(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); powerups(); weapons_on_ground(); seat_aim_clip();
     death_and_ping_tests(); voice_events(); disregard(); blind(); seated(); melee_fan(); perf_fidelity(); body_impact_normal();
     flood_relations(); allegiance_incidents(); script_berserk(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
