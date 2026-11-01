@@ -22,7 +22,7 @@ void font_shutdown(void);
 int font_ascent(font_id_t id);
 int font_line_height(font_id_t id);
 int font_width(font_id_t id, const char *text);    /* widest line of a '\n' separated string */
-/* Glyph for a character (unknown -> '?', then NULL). atlas gets the 8-bit coverage bitmap. */
+/* Glyph for a character (unknown -> '?', then NULL). atlas gets the coverage bitmap (a packed font's is 4-bit: coverage_at in font.c). */
 const font_glyph_t *font_glyph(font_id_t id, unsigned char c, const uint8_t **atlas, int *atlas_w);
 
 typedef enum { FONT_RGB565, FONT_ARGB4444 } font_fmt_t;

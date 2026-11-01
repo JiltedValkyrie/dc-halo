@@ -13,6 +13,7 @@
 typedef struct {
     uint16_t ascent, descent, line, count, atlas_w, atlas_h, space;
     const uint8_t *map, *glyphs, *atlas;   /* little-endian blob data (SH4 is little-endian too) */
+    uint16_t packed;   /* the atlas is 4 bits a pixel (tools/assets/convert_fonts.py): font_levels */
 } font_t;
 
 static font_t fonts[FONT_COUNT];
@@ -22,11 +23,19 @@ static int ready;
 static uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
 static uint32_t rd32(const uint8_t *p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24); }
 
+static const uint8_t font_levels[16] = { 0, 104, 124, 140, 154, 167, 178, 189, 199, 208, 217, 225, 233, 240, 248, 255 };   /* convert_fonts.py ATLAS_LEVELS */
+static unsigned atlas_read(const font_t *f, unsigned x, unsigned y) {
+    if (!f->packed) return f->atlas[y * f->atlas_w + x];
+    const uint8_t b = f->atlas[y * ((f->atlas_w + 1u) / 2u) + x / 2u];
+    return font_levels[x & 1u ? b >> 4 : b & 15u];
+}
+
 static int parse_font(font_t *f, const uint8_t *b, size_t size) {
     if (size < HEAD + MAP_BYTES) return -1;
-    font_t t = {rd16(b), rd16(b + 2), rd16(b + 4), rd16(b + 6), rd16(b + 8), rd16(b + 10), rd16(b + 12), 0, 0, 0};
+    font_t t = {rd16(b), rd16(b + 2), rd16(b + 4), rd16(b + 6), rd16(b + 8), rd16(b + 10), rd16(b + 12), 0, 0, 0, 0};
     size_t glyph_end = HEAD + MAP_BYTES + (size_t)t.count * GLYPH_BYTES;
-    size_t atlas_bytes = (size_t)t.atlas_w * t.atlas_h;
+    t.packed = rd16(b + 14);
+    size_t atlas_bytes = (size_t)(t.packed ? (t.atlas_w + 1) / 2 : t.atlas_w) * t.atlas_h;
     if (glyph_end > size || atlas_bytes > size - glyph_end || !t.atlas_w) return -1;
     t.map = b + HEAD;
     t.glyphs = b + HEAD + MAP_BYTES;
@@ -146,12 +155,12 @@ int font_draw(font_id_t id, font_fmt_t fmt, uint16_t *dst, int stride, int clip_
         for (int row = 0; row < g->h; row++) {
             int py = gy + row;
             if (py < 0 || py >= clip_h) continue;
-            const uint8_t *src = atlas + (g->y + row) * atlas_w + g->x;
             for (int col = 0; col < g->w; col++) {
                 int px = gx + col;
-                if (px < 0 || px >= clip_w || !src[col]) continue;
+                const unsigned ink = px < 0 || px >= clip_w ? 0 : atlas_read(f, g->x + (unsigned)col, g->y + (unsigned)row);
+                if (!ink) continue;
                 uint16_t *d = dst + py * stride + px;
-                *d = src[col] == 255 ? color : fmt == FONT_ARGB4444 ? blend4444(*d, color, src[col]) : blend(*d, color, src[col]);
+                *d = ink == 255 ? color : fmt == FONT_ARGB4444 ? blend4444(*d, color, ink) : blend(*d, color, ink);
             }
         }
         pen += g->advance;
@@ -172,9 +181,9 @@ int font_width_scaled(font_id_t id, const char *text, int scale_pct) {
     return best / 100;
 }
 
-static unsigned coverage_at(const uint8_t *atlas, int atlas_w, const font_glyph_t *g, int sx, int sy) {
+static unsigned coverage_at(const font_t *f, const font_glyph_t *g, int sx, int sy) {
     if (sx < 0 || sy < 0 || sx >= g->w || sy >= g->h) return 0;
-    return atlas[(g->y + sy) * atlas_w + g->x + sx];
+    return atlas_read(f, g->x + (unsigned)sx, g->y + (unsigned)sy);
 }
 
 int font_draw_scaled(font_id_t id, font_fmt_t fmt, uint16_t *dst, int stride, int clip_w, int clip_h, int x, int y,
@@ -199,8 +208,8 @@ int font_draw_scaled(font_id_t id, font_fmt_t fmt, uint16_t *dst, int stride, in
                 int px = left + col;
                 if (px < 0 || px >= clip_w) continue;
                 int fx = col * step + (step >> 1) - (1 << 15), x0 = fx >> 16, wx = (fx & 0xffff) >> 8;
-                unsigned top_row = (coverage_at(atlas, atlas_w, g, x0, y0) * (256 - wx) + coverage_at(atlas, atlas_w, g, x0 + 1, y0) * wx) >> 8;
-                unsigned bot_row = (coverage_at(atlas, atlas_w, g, x0, y0 + 1) * (256 - wx) + coverage_at(atlas, atlas_w, g, x0 + 1, y0 + 1) * wx) >> 8;
+                unsigned top_row = (coverage_at(f, g, x0, y0) * (256 - wx) + coverage_at(f, g, x0 + 1, y0) * wx) >> 8;
+                unsigned bot_row = (coverage_at(f, g, x0, y0 + 1) * (256 - wx) + coverage_at(f, g, x0 + 1, y0 + 1) * wx) >> 8;
                 unsigned a = (top_row * (256 - wy) + bot_row * wy) >> 8;
                 if (!a) continue;
                 uint16_t *d = dst + py * stride + px;
