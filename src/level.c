@@ -31603,6 +31603,7 @@ resident_fallback:
         char frag[112];
         heap_frag_text(frag,sizeof(frag));   /* D0: the largest block next to the total */
         printf("HEAP after load: free %lu KB, arena free %lu KB, %s\n",(unsigned long)(sys_free_ram()/1024),(unsigned long)(mi.fordblks/1024),frag);
+        heap_census_row("after load");   /* log only: names the chunks at the gate row (F-PARITY-BOOT-B23) */
     }
     float fps_acc = 0;
     int fps_frames = 0;
