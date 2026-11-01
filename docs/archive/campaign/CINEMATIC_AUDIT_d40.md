@@ -14,14 +14,14 @@ Triggered / skipped (runtime_audit skipped):
 
 | # | Beat | Port | Verdict |
 | --- | --- | --- | --- |
-| 1 | Echo 419 approach, shot down by two Banshees, crashes into hull (Warthog run heart) | trench_pelican_thread: recording_play + recording_time + object_teleport SKIPPED (pelican not simulated on d40); enc6_5_6 dropship/lifepod recording + hover + ranged_attack_inhibited SKIPPED. Voice silent too | MISSING, top story beat of level. F34 "trench Banshees baked piece 6 to verify" covers Banshees only |
+| 1 | Echo 419 approach, shot down by two Banshees, crashes into hull (Warthog run heart) | trench_pelican_thread: recording_play + recording_time + object_teleport SKIPPED (pelican not simulated on d40); enc6_5_6 dropship/lifepod recording + hover + ranged_attack_inhibited SKIPPED. Voice staged (corrected 11-01) | MISSING, top story beat of level. F34 "trench Banshees baked piece 6 to verify" covers Banshees only |
 | 2 | Sentinels shatter bridge display | breakable_surfaces_reset / _enable SKIPPED | MISSING minor visual |
-| 3 | Countdown timer + Cortana calls (timer_begin) | compiled; voice silent | WRONG: silent |
+| 3 | Countdown timer + Cortana calls (timer_begin) | compiled; voice staged | OK (boot HEAR) |
 | 4 | Thirsty Grunt easter egg clip | food_nipple_test custom_animation SKIPPED (F31 d40 grunt clip) | skip, on purpose |
 | 5 | Endgame object_destroy_all | SKIPPED (test_for_endgame) | HARMLESS (Parity 11-01): x70 / lose are baked scenes with own load (level.c:14818, :33007), gameplay actors not loaded; OpenCE hs_library_external.c:508 only ejects player then game_won/lost. Boot: x70 start no stray body |
 | 6 | Flood/Sentinel spawners x12, spec ops, Zuka | compiled | OK (boot) |
 
 ## MISSING ranked
-1. Echo 419 fly-in + shoot-down skipped (no Pelican on d40) + all 83 lines silent (Foehammer, Cortana countdown, Spark). Lead: Pelican simulate on d40 = Senior RAM number; disc 2 voices.
+1. Echo 419 fly-in + shoot-down skipped (no Pelican on d40). Lead: Pelican simulate on d40 = Senior RAM number. (83 lines STAGED, corrected 11-01.)
 2. Bridge display shatter.
 3. x70 filters (b1).

@@ -11,6 +11,6 @@ Read only, no boot. Lore: [Halopedia Two Betrayals](https://www.halopedia.org/Tw
 Triggered: Banshee required (banshee_help, banshee_alt, banshee_save1-3, ban_spawn_2, ai_vehicle_encounter 12): simulated, compiled. Wraith (mortar_dead) + Shades + Flood vs Covenant encounters e1..e65 compiled. Music "Rock Anthem" music_c40 + banshee_music. Spirits: 0 refs in scenario (lore source silent too) = none. Skipped: damage_object x3 in e7_c, e53_a, end = the three pulse generator EMP beams (player material modifier): lore + OpenCE drain Chief shields when he steps in. F31 "left on purpose" (oven). Scholar: reopen; shield drain is the generator's teeth on Legendary.
 
 ## MISSING ranked
-1. Cortana 75 in-level lines silent (reactor plan, "Gun pointed at the head of the universe"): plot carried by voice. Disc 2 voice gap.
+1. (corrected 11-01) Cortana 75 in-level lines STAGED; boot HEAR check.
 2. Generator EMP shield drain skipped (damage_object x3). Senior: cost of player-material damage_object (tiny). Lead ruling vs F31.
 3. Index room screen filters (b1).
