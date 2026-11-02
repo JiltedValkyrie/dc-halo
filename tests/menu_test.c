@@ -280,7 +280,16 @@ int main(void) {
     m.controls.look_sens = 2;
     sgo(&m, SROW_DEFAULTS);
     assert(tap(&m, INPUT_RIGHT) == MENU_SILENT);
-    tap(&m, INPUT_ACCEPT);   /* RESTORE ALL DEFAULTS: controls, video, audio and console */
+    tap(&m, INPUT_ACCEPT);   /* RESTORE ALL DEFAULTS asks first: KEEP MY SETTINGS is the default row */
+    assert(m.page == PAGE_DEFAULTS_CONFIRM && m.defaults_choice == 0);
+    { int was = m.settings_row;
+      tap(&m, INPUT_BACK); assert(m.page == PAGE_SETTINGS && m.settings_row == was);   /* B: nothing changes */
+      tap(&m, INPUT_ACCEPT); tap(&m, INPUT_ACCEPT); assert(m.page == PAGE_SETTINGS && m.settings_row == was);   /* A on KEEP: nothing changes */
+      m.settings_row = 0; tap(&m, INPUT_UP); assert(menu_settings_row_id(&m, m.settings_row) != SROW_DEFAULTS);   /* a wrap never lands on it */
+      m.settings_row = was; }
+    tap(&m, INPUT_ACCEPT); tap(&m, INPUT_DOWN); assert(m.defaults_choice == 1);
+    tap(&m, INPUT_ACCEPT);   /* controls, video, audio and console; back on the hub, the cursor stays */
+    assert(m.page == PAGE_SETTINGS && menu_settings_row_id(&m, m.settings_row) == SROW_DEFAULTS);
     assert(m.rumble_strength == RUMBLE_STRENGTH_DEFAULT && m.controls.look_sens == 5 && m.video.particles == VIDEO_PARTICLE_DEFAULT);
     assert(m.effects_enabled && m.music_enabled && m.music_volume == 8 && m.debug_info == 0);
     assert(m.vmu_screen[0] == VMU_SCREEN_CORTANA && m.vmu_screen[1] == VMU_SCREEN_FPS);   /* it covers the VMU screens */
@@ -938,7 +947,7 @@ int main(void) {
         tap(&h, 0);
         assert(h.settings_row == SETTINGS_ROWS - 2 && menu_settings_row_id(&h, h.settings_row) == SROW_DEFAULTS);
         h.video.particles = 0;
-        tap(&h, INPUT_ACCEPT);
+        tap(&h, INPUT_ACCEPT); assert(h.page == PAGE_DEFAULTS_CONFIRM); tap(&h, INPUT_DOWN); tap(&h, INPUT_ACCEPT);
         assert(h.video.particles == 0);   /* RESTORE ALL DEFAULTS leaves a run's video alone */
         tap(&h, INPUT_BACK);
         assert(h.page == PAGE_PAUSE);   /* the hub goes back to the pause list over a running game */
@@ -1771,7 +1780,9 @@ int main(void) {
         tap(&c, INPUT_ACCEPT); c.main_row = menu_main_row_of(MAIN_SETTINGS); tap(&c, INPUT_ACCEPT);
         assert(c.page == PAGE_SETTINGS && menu_settings_rows(&c) == SETTINGS_ROWS);
         tap(&c, INPUT_UP);
-        assert(c.settings_row == SETTINGS_ROWS - 1 && menu_settings_row_id(&c, c.settings_row) == SROW_DEFAULTS);   /* locked: no row */
+        assert(c.settings_row == SETTINGS_ROWS - 2);   /* a wrap skips RESTORE ALL DEFAULTS */
+        c.settings_row = SETTINGS_ROWS - 1;
+        assert(menu_settings_row_id(&c, c.settings_row) == SROW_DEFAULTS);   /* locked: no row */
         c.unlocks |= (int)MENU_UNLOCK_H2_CHIEF;   /* found */
         assert(menu_settings_rows(&c) == SETTINGS_ROWS + 1 && menu_settings_row_id(&c, SETTINGS_ROWS - 1) == SROW_CHIEF &&
                menu_settings_row_id(&c, SETTINGS_ROWS) == SROW_DEFAULTS);
@@ -1782,7 +1793,7 @@ int main(void) {
         tap(&c, INPUT_LEFT);
         tap(&c, INPUT_DOWN);
         assert(menu_settings_row_id(&c, c.settings_row) == SROW_DEFAULTS);
-        tap(&c, INPUT_ACCEPT);   /* RESTORE DEFAULTS */
+        tap(&c, INPUT_ACCEPT); tap(&c, INPUT_DOWN); tap(&c, INPUT_ACCEPT);   /* RESTORE DEFAULTS, past the confirm */
         assert(!(c.unlocks & (int)MENU_FLAG_ALT_CHIEF) && (c.unlocks & (int)MENU_UNLOCK_H2_CHIEF) && (c.unlocks & (int)MENU_FLAG_SCHEME_ASKED));
         tap(&c, INPUT_DOWN);
         assert(menu_settings_rows(&c) == SETTINGS_ROWS + 1 && c.settings_row == 0);   /* the longer list wraps */

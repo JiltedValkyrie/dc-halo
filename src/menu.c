@@ -788,6 +788,24 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->page = PAGE_VIDEO;
         return MENU_ACCEPT;
     }
+    if (m->page == PAGE_DEFAULTS_CONFIRM) {   /* the hub's RESTORE ALL DEFAULTS: two stacked rows, KEEP first */
+        if (movement & (INPUT_UP|INPUT_DOWN|INPUT_LEFT|INPUT_RIGHT)) {
+            m->defaults_choice ^= 1;
+            return MENU_MOVE;
+        }
+        if (pressed & INPUT_BACK) {
+            m->page = PAGE_SETTINGS;
+            return MENU_BACK;
+        }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->defaults_choice) {
+            defaults(m);
+            controls_defaults(m);
+            if (main_mode(m) != 2) video_restore(m);   /* a run has no VIDEO: its arena's video stays fixed */
+        }
+        m->page = PAGE_SETTINGS;
+        return MENU_ACCEPT;
+    }
     if (m->page == PAGE_SCHEME_ASK) {   /* the first start: which controls do you have (a modal list; B goes back to the title, which asks again) */
         m->scheme_row = clamp(m->scheme_row, 0, CONTROLS_SCHEMES - 1);
         if (movement & (INPUT_UP | INPUT_DOWN)) {
@@ -1278,7 +1296,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     if (movement & (INPUT_UP|INPUT_DOWN)) {
         int rows = m->page == PAGE_CONTROLS ? CONTROLS_ROWS : m->page == PAGE_VIDEO || m->page == PAGE_DEBUG ? video_tab_row_count[m->video_tab] :
                    m->page == PAGE_MAIN ? menu_main_rows(m) : m->page == PAGE_AUDIO ? AUDIO_ROWS : m->page == PAGE_CONSOLE ? CONSOLE_ROWS : menu_settings_rows(m);
+        const int wrapped_up = !(movement & INPUT_DOWN) && *row == 0;
         *row = (*row + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows;
+        if (wrapped_up && m->page == PAGE_SETTINGS && menu_settings_row_id(m, *row) == SROW_DEFAULTS) (*row)--;   /* a wrap never lands on RESTORE ALL DEFAULTS */
         return MENU_MOVE;
     }
     if (m->page == PAGE_MAIN) {
@@ -1597,9 +1617,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             break;
         case SROW_DEFAULTS:
             if (!accept) return MENU_SILENT;
-            defaults(m);
-            controls_defaults(m);
-            if (main_mode(m) != 2) video_restore(m);   /* a run has no VIDEO: its arena's video stays fixed */
+            m->page = PAGE_DEFAULTS_CONFIRM;
+            m->defaults_choice = 0;
             break;
     }
     return MENU_ACCEPT;

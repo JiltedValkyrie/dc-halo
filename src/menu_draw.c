@@ -1807,6 +1807,19 @@ static void page_confirm(page_t *p, const menu_t *m) {
     footer(p, hints_choose, 3, NULL, 0);
 }
 
+static void page_defaults_confirm(page_t *p, const menu_t *m) {
+    const int restore = m->defaults_choice != 0;
+    begin(p, "RESTORE ALL DEFAULTS", 0, 1);
+    list_row(p, 0, "KEEP MY SETTINGS", NULL, !restore);
+    list_row(p, 1, "RESTORE ALL DEFAULTS", NULL, restore);
+    card_t c = { 0 };
+    c.name = restore ? "RESTORE ALL DEFAULTS" : "KEEP MY SETTINGS";
+    c.note = !restore ? "Nothing changes." : m->campaign_active && m->run_active ? "Every setting but video back to its default. Your saved game stays."
+                                                                 : "Every setting back to its default. Your saved game stays.";
+    card_draw(p, &c);
+    footer(p, hints_choose, 3, NULL, 0);
+}
+
 /* 768x480 WIDE live test (menu.h menu_wide_test_step): drawn by main.c in the 768x480 mode, centred in its frame. */
 static void page_wide_test(page_t *p, const menu_t *m) {
     begin(p, "768x480 TEST", 0, 0);
@@ -2326,6 +2339,7 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
         case PAGE_CAMPAIGN_START: page_campaign_start(&p, m); return 1;
         case PAGE_CAMPAIGN: page_campaign(&p, m); return 1;
         case PAGE_VIDEO_CONFIRM: page_confirm(&p, m); return 1;
+        case PAGE_DEFAULTS_CONFIRM: page_defaults_confirm(&p, m); return 1;
         case PAGE_HELP: page_help(&p, m); return 1;
         case PAGE_WIDE_TEST: page_wide_test(&p, m); return 1;
         case PAGE_SCHEME_ASK: page_scheme_ask(&p, m); return 1;
