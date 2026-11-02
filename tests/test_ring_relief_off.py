@@ -39,10 +39,12 @@ class Off(unittest.TestCase):
         source = emg.audio.load().get("HALO_XISO")
         if not source or not Path(source).exists(): self.skipTest("no game source")
         os.environ["RING_RELIEF"] = "0"
+        os.environ["RING_SKY"] = "0"
         try:
             data = emg.Scene(emg.audio.XboxMap(emg.audio.read_ui(Path(source)))).export()
         finally:
             os.environ.pop("RING_RELIEF", None)
+            os.environ.pop("RING_SKY", None)
         self.assertEqual(hashlib.sha256(bytes(data)).hexdigest(), GOLDEN)
 
 

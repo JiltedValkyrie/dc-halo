@@ -14,7 +14,7 @@
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 typedef struct { float x,y,z,u,v; } vertex_t;
-typedef struct { pvr_ptr_t data; uint32_t w,h; } texture_t;
+typedef struct { pvr_ptr_t data; uint32_t w,h,format; } texture_t;   /* format: 0 ARGB4444, 1 RGB565 (F-TITLE-SKY) */
 typedef struct {
     uint32_t texture, blend, count, indices_count;
     uint32_t sky;   /* 0: the ring; k: the k-th sky_ui part (every vertex past SKY_RADIUS), drawn in the sky band (sky_depth.h) */
@@ -84,7 +84,7 @@ static int read_texture(FILE *f, texture_t *t, unsigned w, unsigned h) {
 static void make_header(pvr_poly_hdr_t *h, texture_t *t, int blend) {
     pvr_poly_cxt_t c;
     pvr_poly_cxt_txr(&c,blend ? PVR_LIST_TR_POLY : PVR_LIST_OP_POLY,
-        PVR_TXRFMT_ARGB4444|PVR_TXRFMT_NONTWIDDLED,t->w,t->h,t->data,PVR_FILTER_BILINEAR);
+        (t->format==1 ? PVR_TXRFMT_RGB565 : PVR_TXRFMT_ARGB4444)|PVR_TXRFMT_NONTWIDDLED,t->w,t->h,t->data,PVR_FILTER_BILINEAR);
     c.gen.culling=PVR_CULLING_NONE;
     if (blend) c.depth.write=PVR_DEPTHWRITE_DISABLE;
     if (blend==1) {
@@ -193,7 +193,8 @@ int scene_init(void) {
     memcpy(start,current,sizeof(start));
     for (unsigned i=0;i<texture_count;++i) {
         uint32_t dim[2];
-        if (!read_exact(f,dim,sizeof(dim)) || !read_texture(f,&textures[i],dim[0],dim[1])) goto bad;
+        if (!read_exact(f,dim,sizeof(dim)) || dim[0]>>16>1 || !read_texture(f,&textures[i],dim[0]&0xffff,dim[1])) goto bad;
+        textures[i].format=dim[0]>>16;
     }
     for (unsigned i=0;i<part_count;++i) {
         part_t *p=&parts[i];
