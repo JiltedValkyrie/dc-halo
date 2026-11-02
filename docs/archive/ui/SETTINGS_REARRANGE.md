@@ -1,0 +1,137 @@
+# Settings + Video rearrangement proposal (Scholar, 2026-11-01, her order via Lead)
+
+Status: PROPOSAL, docs only. No code, no bake. Tracker F-MENU-REDO. Mockups: dc-halo-cortana. Code owner later: Senior.
+Sources read: src/menu.c (video_tab_rows, video_tab_row_count), src/menu.h (SROW_*, CONTROLS_ROWS, PAUSE_ROWS, menu_page_t), src/menu_draw.c (labels, notes, pause/settings/controls pages), docs/GAME_GUIDE.md "Video settings", docs/CONTROLS.md, docs/archive/ui/MENU_LAYOUT.md, PREGAME_MENU_THEME.md. Halo 2: HALO2_DECOMP clone (config key), include/screen_widgets.h, ui_definition.h, font_loading.h, dialog_callbacks.h, main_menu.h. Halo 2 ISO (HALO2_XISO) NOT extracted this pass: visual facts below from the decomp structs plus well known retail look, each marked.
+
+## 1. Current tree (as drawn today)
+
+MAIN (menu_draw.c:610): CAMPAIGN, OUTPOST (FIREFIGHT), ONI DATABASE, DISCOGRAPHY, SETTINGS, VIDEO, CONTROLS, CREDITS.
+PAUSE (menu_draw.c:1566): RESUME GAME, RESTART CHECKPOINT, RESTART LEVEL, SETTINGS / MAIN MENU, DEBUG INFO, QUIT TO TITLE.
+
+| Page | Rows now | Problem |
+| --- | --- | --- |
+| SETTINGS (menu.h:145) | MUSIC, MUSIC VOLUME, MENU SOUNDS, DEBUG INFO, VMU SCREENS, RUMBLE STRENGTH, RESTORE DEFAULTS | audio, debug and controller mixed in one list; DEBUG INFO is a tester row; MUSIC on/off + VOLUME is one thing twice |
+| CONTROLS (menu_draw.c:1635) | CONTROL SCHEME, INVERT LOOK Y, LOOK SPEED, REMAP CONTROLS, BUTTON GUIDE, RESTORE DEFAULTS | fine; RUMBLE lives on SETTINGS instead of here; a separate top-level page beside SETTINGS |
+| VIDEO tab DISPLAY (7) | QUALITY, SCREEN SHAPE, RESOLUTION, FRAME RATE, CAMPAIGN FOV, HUD MARGIN, RESTORE DEFAULTS | good |
+| WORLD (5) | DRAW DISTANCE, DETAIL DISTANCE, BUMP MAP, OBJECT DISTANCE, FAR PROPS | good; names ok |
+| OBJECTS (6) | OBJECT DETAIL, CUTSCENE DETAIL, OBJECT LIGHTING, OBJECT SHADOWS, ARMOUR DETAIL, CHEST MOTION | CHEST MOTION is not a quality knob (menu_draw.c:429 comment) |
+| REFLECTIONS (4) | WALL + GLASS SHINE, REFLECTION DISTANCE, VEHICLE SHINE, CHARACTER SHINE | good |
+| EFFECTS (5) | PARTICLES, VEHICLE PARTICLES, FLASHLIGHT ON OBJECTS, FLASHLIGHT SENSITIVITY, ANTI-ALIASING | ANTI-ALIASING is display, not effect; FLASHLIGHT SENSITIVITY is a test knob (menu_draw.c:476) |
+| SHADERS (1; 3 on SHADERS_TEST) | WATER RIPPLES (GRASS, SNOW test only) | one row tab; "SHADERS" is an engine word (AGENTS: no engine name in player text) |
+| DEBUG (dev image, 7) | DISABLE VEHICLE CARDS, DISABLE ALL CARDS, MEMORY LOG, LOG ON SCREEN, FORCE RAM LADDER, KEEP TAG NAMES, SERIAL LOG | inside VIDEO, reached by LT/RT past SHADERS |
+| COMPARE (dev, 9) | ENEMY HIDE/SLEEP OFF, CROSS-QUADS OFF, FAR ROCKS OFF, BALANCED NEAR/FAR OFF, SPHERE CAP OFF, ENEMY EYES FROM TAGS, BOULDER HULLS, SURFACE REJECT OFF, KEEP ACROSS BSP | same |
+| TOOLS (dev, 9) | TELEPORT TO CLUSTER, NEXT CLUSTER, GODMODE, FREEZE AI, SHOW HIDDEN WALLS, HIDE GRAV LIFT, GIVE OVER SHIELD, GIVE CAMO, UPFAILS | same; cheats beside video rows |
+| PAUSE DEBUG INFO | OFF, SIMPLE, VERBOSE, ASSETS, FOGGY, KOS | tester row on the player's pause list; duplicate of SETTINGS DEBUG INFO |
+
+Nine tabs on one page when a dev image; six on release. Player order today: how a row got added, not how often it is used.
+
+## 2. Proposed tree
+
+Rule: group by purpose, most used first, DEBUG out of the player's path. Halo 2 has ONE Settings screen with sub-screens (section 4): we do the same. MAIN loses VIDEO and CONTROLS as top rows (they become sub-pages of SETTINGS), so MAIN reads: CAMPAIGN, OUTPOST, ONI DATABASE, DISCOGRAPHY, SETTINGS, CREDITS. Pause: RESUME GAME, RESTART CHECKPOINT, RESTART LEVEL, SETTINGS, MAIN MENU, QUIT TO TITLE (DEBUG INFO leaves the pause list; see DEBUG). If she wants VIDEO kept on MAIN for one-press reach, keep it as a shortcut to SETTINGS > VIDEO, same page.
+
+### SETTINGS (hub, 4 rows + defaults)
+1. CONTROLS
+2. VIDEO
+3. AUDIO
+4. CONSOLE (VMU + rumble; hardware things)
+5. RESTORE ALL DEFAULTS
+(6. DEBUG: dev / PARITYTEST image only, or hidden chord; see below.)
+
+### SETTINGS > CONTROLS (unchanged order, + rumble)
+CONTROL SCHEME, LOOK SPEED, INVERT LOOK Y, RUMBLE STRENGTH, REMAP CONTROLS, BUTTON GUIDE, RESTORE DEFAULTS.
+Why: Halo 2 Controller Settings = layout, look sensitivity, invert, vibration, auto-level in one screen (s_player_profile_settings: button_layout, thumbstick_layout, look_sensitivity, controller_flags.invert_look / vibration / auto_level; HALO2_DECOMP include/screen_widgets.h). Rumble is a controller thing, not a sound thing.
+
+### SETTINGS > AUDIO (3 rows)
+MUSIC VOLUME (OFF, 10 .. 100 %: OFF replaces the MUSIC on/off row, one row less), MENU SOUNDS, RESTORE DEFAULTS.
+Later rows if ever added: SFX VOLUME, VOICE VOLUME (Halo 2 has voice_mask / voice_through_tv in the profile, same struct). Subtitles would live here too (profile byte subtitles).
+
+### SETTINGS > CONSOLE (2 rows)
+VMU SCREENS, RESTORE DEFAULTS. (Rumble moved to CONTROLS.) If she prefers fewer pages: fold VMU SCREENS into CONTROLS as its last row and drop CONSOLE.
+
+### SETTINGS > VIDEO: 5 tabs (release), player order
+| Tab | Rows (top = most used) | Change |
+| --- | --- | --- |
+| DISPLAY | QUALITY, SCREEN SHAPE, RESOLUTION, FRAME RATE, ANTI-ALIASING, FIELD OF VIEW, HUD MARGIN, RESTORE DEFAULTS | ANTI-ALIASING in from EFFECTS (it is a picture setting, applies on load like RESOLUTION); CAMPAIGN FOV -> FIELD OF VIEW (note says campaign only) |
+| DISTANCE | DRAW DISTANCE, OBJECT DISTANCE, FAR PROPS, DETAIL DISTANCE, BUMP MAP, REFLECTION DISTANCE | WORLD renamed: every row is "how far"; REFLECTION DISTANCE moved here (metres, like the rest); order by what the player sees first |
+| CHARACTERS + OBJECTS | OBJECT DETAIL, CUTSCENE DETAIL, OBJECT LIGHTING, OBJECT SHADOWS, ARMOUR DETAIL, FLASHLIGHT ON OBJECTS | FLASHLIGHT ON OBJECTS in from EFFECTS (it lights objects); CHEST MOTION OUT (see EXTRAS) |
+| SHINE | WALL + GLASS SHINE, VEHICLE SHINE, CHARACTER SHINE | REFLECTIONS renamed to the word the rows already use; distance row gone to DISTANCE |
+| EFFECTS | PARTICLES, VEHICLE PARTICLES, WATER RIPPLES | SHADERS tab gone: WATER RIPPLES joins EFFECTS (GRASS, SNOW follow it on test images); FLASHLIGHT SENSITIVITY -> DEBUG (test knob, no preset sets it, menu_draw.c:476) |
+Tab count 6 -> 5 on release; row totals unchanged minus 2 moved to DEBUG/EXTRAS.
+CHEST MOTION: it is "a general setting, not a QUALITY knob" (menu_draw.c:429). Put it last on CHARACTERS + OBJECTS if it must stay visible, else SETTINGS > EXTRAS with other non-quality toggles. Scholar vote: last row of CHARACTERS + OBJECTS, nothing new to learn.
+
+### DEBUG (separate, never in VIDEO)
+Reach: SETTINGS row 6 "DEBUG" on dev / PARITYTEST images (menu_dev_image), hidden on release; or on release behind the existing LT + RT hold chord (CONTROLS.md:7 already opens the perf overlay that way) so testers reach it without a row. Four tabs, today's rows unchanged:
+1. INFO: DEBUG INFO (OFF, SIMPLE, VERBOSE, ASSETS, FOGGY, KOS; one place instead of SETTINGS + PAUSE), LOG ON SCREEN, MEMORY LOG, SERIAL LOG (QUIET / FULL), UPFAILS, KEEP TAG NAMES, FORCE RAM LADDER.
+2. RENDER: DISABLE VEHICLE CARDS, DISABLE ALL CARDS, FLASHLIGHT SENSITIVITY, (GRASS, SNOW on SHADERS_TEST).
+3. COMPARE: the 9 rows as today.
+4. TOOLS: TELEPORT TO CLUSTER, NEXT CLUSTER, GODMODE, FREEZE AI, SHOW HIDDEN WALLS, HIDE GRAV LIFT, GIVE OVER SHIELD, GIVE CAMO.
+Pause DEBUG INFO row: drop from the pause list on release (stays reachable through SETTINGS > DEBUG on dev images, and the chord). Release pause = 5 rows, all player words. GODMODE stays DEBUG TOOLS only (her ruling 2026-10-28, menu.h:143).
+
+## 3. Mapping old row -> new row (ids keep, only video_tab_rows / page tables move)
+
+| Old place | Row | New place |
+| --- | --- | --- |
+| MAIN | VIDEO | SETTINGS > VIDEO (optional MAIN shortcut) |
+| MAIN | CONTROLS | SETTINGS > CONTROLS |
+| SETTINGS | MUSIC + MUSIC VOLUME | AUDIO > MUSIC VOLUME (OFF = old MUSIC off) |
+| SETTINGS | MENU SOUNDS | AUDIO |
+| SETTINGS | DEBUG INFO | DEBUG > INFO |
+| SETTINGS | VMU SCREENS | CONSOLE (or CONTROLS last) |
+| SETTINGS | RUMBLE STRENGTH | CONTROLS, after INVERT LOOK Y |
+| SETTINGS | RESTORE DEFAULTS | SETTINGS > RESTORE ALL DEFAULTS (+ one per sub-page) |
+| PAUSE | DEBUG INFO | DEBUG > INFO; row gone on release pause |
+| PAUSE | SETTINGS / MAIN MENU | two rows: SETTINGS, MAIN MENU |
+| VIDEO DISPLAY | all 7 | DISPLAY (+ ANTI-ALIASING after FRAME RATE; CAMPAIGN FOV renamed FIELD OF VIEW) |
+| VIDEO WORLD | DRAW DISTANCE, DETAIL DISTANCE, BUMP MAP, OBJECT DISTANCE, FAR PROPS | DISTANCE, order DRAW, OBJECT, FAR PROPS, DETAIL, BUMP |
+| VIDEO REFLECTIONS | REFLECTION DISTANCE | DISTANCE, last |
+| VIDEO REFLECTIONS | WALL + GLASS SHINE, VEHICLE SHINE, CHARACTER SHINE | SHINE |
+| VIDEO OBJECTS | OBJECT DETAIL, CUTSCENE DETAIL, OBJECT LIGHTING, OBJECT SHADOWS, ARMOUR DETAIL | CHARACTERS + OBJECTS, same order |
+| VIDEO OBJECTS | CHEST MOTION | CHARACTERS + OBJECTS, last (or EXTRAS) |
+| VIDEO EFFECTS | FLASHLIGHT ON OBJECTS | CHARACTERS + OBJECTS, after ARMOUR DETAIL |
+| VIDEO EFFECTS | FLASHLIGHT SENSITIVITY | DEBUG > RENDER |
+| VIDEO EFFECTS | ANTI-ALIASING | DISPLAY |
+| VIDEO EFFECTS | PARTICLES, VEHICLE PARTICLES | EFFECTS |
+| VIDEO SHADERS | WATER RIPPLES (GRASS, SNOW) | EFFECTS (test rows DEBUG > RENDER or EFFECTS tail on SHADERS_TEST) |
+| VIDEO DEBUG (7) | all | DEBUG > INFO / RENDER as listed |
+| VIDEO COMPARE (9) | all | DEBUG > COMPARE |
+| VIDEO TOOLS (9) | 8 tools + UPFAILS | DEBUG > TOOLS; UPFAILS to DEBUG > INFO |
+
+Notes: every moved row keeps its note text; three notes change (WHAT not WHERE, <= 60 chars): FIELD OF VIEW "Campaign view width, 40 to 90 degrees. Presets 60 or 70." (55), MUSIC VOLUME "How loud the music plays. OFF silences it." (43), SETTINGS > RESTORE ALL DEFAULTS "Controls, video, audio and console back to default." (51). GAME_GUIDE "Every row, by tab" table and CONTROLS.md lines 4, 6, 16 change in the same commit as the code (AGENTS Player video settings rule). QUALITY presets unchanged: video_presets / video_apply_options untouched, only tab tables move.
+
+## 4. Halo 2 reference (how its menu is built)
+
+Confirmed from HALO2_DECOMP (branch dce-notes clone, include/):
+- One Settings model: the profile. s_player_profile_settings (screen_widgets.h, 0x1e0 bytes) holds controller_flags {invert_look, vibration, auto_level}, button_layout, thumbstick_layout, look_sensitivity, colors[4], model, voice_mask, voice_through_tv, subtitles. No video field at all: Halo 2 has NO video page (the Xbox has one output). The settings screens edit a COPY (g_54e5d0 at 0x54e5d0, profile_edit_begin / profile_edit_save / profile_edit_end): cancel throws the copy away, accept writes it. Our RESTORE DEFAULTS + "applies on next load" rows can copy that: edit a copy, B = cancel, A on DONE / leaving the page = save (today we save on the main menu, main.c; same idea).
+- Screens are a stack with history: each screen's vtable slot 26 returns its load procedure "which the screen history uses to rebuild it" (screen_widgets.h header comment); B pops to the previous screen, rebuilt from its parameters (s_screen_parameters, 0x20 bytes, built by function_149f49). Main menu return and leave-session dialogs are callbacks (dialog_callbacks.h: dialog_callback_return_to_main_menu, _leave_sessions_to_main_menu). Rule for us: Back never loses typed state above it; one Back = one level; a destructive leave gets a choice dialog.
+- Three shell modes pick three shared-globals tags (ui_definition.h e_shell_mode: campaign, multiplayer, main_menu; s_user_interface_shared_globals: ui_definition, screens[], game_variant_settings, strings). So pause (campaign shell) and title (main_menu shell) are different screen sets on the same widget code. Ours: PAGE_PAUSE vs PAGE_MAIN share menu.c; keep SETTINGS one page tree in both shells, as Halo 2 does.
+- Fonts: a font table of up to 10 cached font files (font_loading.h k_maximum_font_count 10, s_font_header ascending/descending/leading heights, 96 kerning pairs); the retail set is the Conduit family (UNVERIFIED by decomp: file names not in headers; ISO fonts folder not opened this pass). Three sizes in use on screen: title/header bold, item, small description. Our four fonts (MENU_LAYOUT.md: INTERSTATE, LARGE, SMALL, SYSTEM) already map: HEADER, ITEM, SUBTEXT.
+- Window manager (unknown_234c64.h c_window_manager): per-controller window channels, up to 0x23 screens, a color3f color14 = one tint colour for the whole UI. Halo 2's menu is ONE colour family (blue) with cyan focus; our PREGAME tokens (#081526 panel, #315B79 border, #39D9FF focus) match that.
+
+Retail look (UNVERIFIED by source, from the retail game; Cortana to check against her own captures):
+- Main menu: list LEFT, vertical, large bold caps, selected row brighter with a glow bar; a description panel to the RIGHT of the list explains the row; Halo 2 mark top; background = slow moving dark blue "smoke" plates with the ring faint behind. Panels are rectangles with one 45-degree cut corner, thin 1 px blue border, translucent navy.
+- Settings: same list + right panel; sub-screens Controller, Audio (voice), Appearance (colour, Spartan / Elite). Values change with LEFT / RIGHT in place, no sub-dialog, A on a row with a list opens that list.
+- Sounds: cursor move short tick, A accept soft chime, B back lower tick (sound\ui tags; names UNVERIFIED). Back = B everywhere, START = pause in game, pause list: Resume, Restart Checkpoint, Restart Level, Settings, Return to Main Menu (we match: menu.h:379 cites ui_widget_event_handler_functions.c :1523-1527 for restart rows).
+
+What Halo 2 has that we skip: profile names, Appearance, Xbox Live rows. What we have that Halo 2 lacks: VIDEO (needed, the Dreamcast is CPU bound), VMU SCREENS, DEBUG.
+
+## 5. Which Halo 2 screen each of ours copies (for Cortana)
+| Ours | Halo 2 screen | Note |
+| --- | --- | --- |
+| MAIN | main menu | left list, right description panel, mark top-left |
+| PAUSE | campaign pause | same list skin over the dimmed game, 5 rows |
+| SETTINGS hub | Settings | left list of sub-screens |
+| CONTROLS | Controller Settings | LEFT/RIGHT values; BUTTON GUIDE = Halo 2's layout picture panel on the right |
+| AUDIO, CONSOLE | Audio Settings | 2-3 rows, same skin |
+| VIDEO tabs | NO Halo 2 counterpart | keep our list + card (MENU_LAYOUT.md) but in the Settings skin; tabs as a thin row of 5 chips under the header, LT/RT, never more than 8 rows a tab |
+| DEBUG | none | plain mono SYSTEM font allowed, no theme polish, dev only |
+
+## 6. What Cortana needs for mockups
+- Both shells: title (scene behind) and pause (dimmed level behind), 4:3 and 16:9 (SCREEN SHAPE squeezes 0.75; MENU_LAYOUT.md safe region).
+- Pages: MAIN (6 rows), PAUSE (5 rows release), SETTINGS hub (5 rows), CONTROLS (7), AUDIO (3), VIDEO DISPLAY (8 rows + 5 tab chips), DEBUG INFO tab (dev look, optional).
+- Text roles and colours from MENU_LAYOUT.md (HEADER INTERSTATE 150 %, ITEM LARGE 90 %, SMALL notes, chips) and tokens from PREGAME_MENU_THEME.md section 4. Right card = our existing card (name, value with chevrons, option chips, note, CPU/GPU/VRAM pips on VIDEO rows).
+- Row labels exactly as section 2; notes <= 60 chars, WHAT not WHERE; values in player numbers (m, %, degrees, fps).
+- Help strip: A SELECT, B BACK, LT/RT TAB on VIDEO, as today (menu_draw.c:281-284).
+- No logos (SEGA, Bungie, Dreamcast), no spiral stand-ins (PREGAME_MENU_THEME.md section 1).
+
+## 7. Cost and risk (for Lead)
+Code: table moves in menu.c video_tab_rows / row counts, a SETTINGS hub page, AUDIO/CONSOLE pages (small), pause list minus one row, DEBUG page gated on menu_dev_image or chord. No new assets, 0 KB VRAM, RAM a few hundred bytes of tables. Risk: HALOCFG layout unchanged (ids keep); tests/menu_draw_render.c and tools/menu_screens.py screenshots need re-golden; CONTROLS.md / GAME_GUIDE.md tables same commit. Her approval needed for: VIDEO leaving MAIN, pause DEBUG INFO leaving release, CHEST MOTION placement, tab names DISTANCE / SHINE / CHARACTERS + OBJECTS.

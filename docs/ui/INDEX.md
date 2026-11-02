@@ -10,3 +10,4 @@ Menus, pause, button labels, pregame theme, player guide and controls. One row p
 | UI-04 | Menu layout, list + card (2026-10-22; first layout 2026-10-19) | Menu list and card layout, page map | LIVING | 2026-10-31 | [MENU_LAYOUT.md](../archive/ui/MENU_LAYOUT.md) |
 | UI-05 | Resident pause lifecycle | Pause lifecycle, OpenCE evidence | LIVING | 2026-10-26 | [PAUSE.md](../archive/ui/PAUSE.md) |
 | UI-06 | Pre-game menu theme and MESSENGER plan | Pre-game menu theme and MESSENGER plan (pending) | LIVING | 2026-10-28 | [PREGAME_MENU_THEME.md](../archive/ui/PREGAME_MENU_THEME.md) |
+| UI-07 | Settings + Video rearrangement | Proposed settings tree, DEBUG out of VIDEO, Halo 2 menu reference, mockup brief | OPEN | 2026-11-01 | [SETTINGS_REARRANGE.md](../archive/ui/SETTINGS_REARRANGE.md) |
