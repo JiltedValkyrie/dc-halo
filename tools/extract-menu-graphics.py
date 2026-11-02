@@ -23,9 +23,9 @@ import disc_profile  # noqa: E402  (config_value: environment, then config.local
 
 
 def ring_flag(name):
-    """F-RING-RELIEF, build time only, no player setting (her ruling 11-02). RING_RELIEF: unset is on, 0 is the byte-identical export (tests/test_ring_relief_off.py). RING_GLINT, the star test: unset is off."""
+    """F-RING-RELIEF, build time only, no player setting (her ruling 11-02). RING_RELIEF: unset is on, 0 is the byte-identical export (tests/test_ring_relief_off.py). RING_SKY (F-TITLE-SKY) likewise. RING_GLINT, the star test: unset is off."""
     value=(disc_profile.config_value(name) or "").strip()
-    return value in ("1","ON","on") if value or name!="RING_RELIEF" else True
+    return value in ("1","ON","on") if value or name not in ("RING_RELIEF","RING_SKY") else True
 
 
 def argb4444(image):
@@ -148,6 +148,9 @@ class Scene:
         if name.endswith("\\space"):
             # Bake the three fixed Xbox shader layers into one PowerVR texture.
             mask,stars,space = [im.convert("RGB") for im in images]
+            if ring_flag("RING_SKY"):
+                self.textures.append((1024|1<<16,512,sky_rgb565((mask,stars,space),scales)))   # w | format << 16: F-TITLE-SKY
+                return len(self.textures)-1,0,(1,1)
             result = Image.new("RGBA",(1024,512))
             src = [im.load() for im in (mask,stars,space)]
             dims = [im.size for im in (mask,stars,space)]
@@ -317,6 +320,27 @@ def bake_logo(source,canvas,fmt):
     return b"DCLG"+struct.pack("<6H",w,h,art.width,art.height,ident,colours)+words+bytes(texels)
 
 
+def sky_rgb565(layers,scales):
+    """F-TITLE-SKY: the space sky as RGB565: each layer sampled by wrapping bilinear at texel centres, space + stars * mask in float, rounded, no dither."""
+    import numpy as np
+    def sample(image,scale):
+        a=np.asarray(image,np.float32)/255
+        h,w=a.shape[:2]
+        x=(np.arange(1024)+.5)/1024*scale[0]*w-.5
+        y=(np.arange(512)+.5)/512*scale[1]*h-.5
+        x0,y0=np.floor(x).astype(int),np.floor(y).astype(int)
+        fx,fy=(x-x0)[None,:,None],(y-y0)[:,None,None]
+        x1,y1=(x0+1)%w,(y0+1)%h
+        x0,y0=x0%w,y0%h
+        top=a[y0][:,x0]*(1-fx)+a[y0][:,x1]*fx
+        bottom=a[y1][:,x0]*(1-fx)+a[y1][:,x1]*fx
+        return top*(1-fy)+bottom*fy
+    mask,stars,space=[sample(im,s) for im,s in zip(layers,scales)]
+    c=np.clip(space+stars*mask,0,1)
+    r,g,b=np.rint(c[...,0]*31).astype(np.uint16),np.rint(c[...,1]*63).astype(np.uint16),np.rint(c[...,2]*31).astype(np.uint16)
+    return ((r<<11)|(g<<5)|b).astype("<u2").tobytes()
+
+
 def glint_block():
     """F-RING-RELIEF, at the end of scene.bin: 'DCGL', the anchor (3f), 16 ARGB4444 entries, 32x32 PAL4 twiddled (low nibble = even texel), 512 B."""
     import ring_relief
@@ -349,7 +373,7 @@ def main():
     output.mkdir(parents=True,exist_ok=True)
     write_logos(output)
     (output/"difficulty.argb").write_bytes(difficulty_icons(scene))   # 9 KB, the title menu's CPU frame blits it: no VRAM
-    flags=f"relief={ring_flag('RING_RELIEF')} glint={ring_flag('RING_GLINT')}"
+    flags=f"relief={ring_flag('RING_RELIEF')} glint={ring_flag('RING_GLINT')} sky={ring_flag('RING_SKY')}"
     relief_files=[ROOT/"tools"/"assets"/"ring_relief.py",ROOT/"tools"/"assets"/"data"/"ring_hull_shade.png"]
     fingerprint=hashlib.sha256(raw+Path(__file__).read_bytes()+flags.encode()+b"".join(f.read_bytes() for f in relief_files)).hexdigest()
     stamp=output/"scene-manifest.json"
