@@ -129,7 +129,7 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_FLASHLIGHT, VROW_AGE },
     { VROW_WALL_REFLECTIONS, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
 #if SHADERS_TEST
-    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_SHADER_GRASS, VROW_SHADER_SNOW },
+    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_SHADER_GRASS, VROW_SHADER_SNOW, VROW_SHADER_WATER_Z },
 #else
     { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER },
 #endif
@@ -139,7 +139,7 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO },   /* TOOLS */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 6, 7, 3, 5, 7, 3, 9, 8 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 6, 7, 3, 6, 7, 3, 9, 8 };
 #else
 const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 6, 7, 3, 3, 7, 3, 9, 8 };
 #endif
@@ -279,6 +279,7 @@ void menu_sanitize(menu_t *m) {
 #if SHADERS_TEST
     m->video.shader_grass = clamp(m->video.shader_grass, 0, VIDEO_GRASS_VALUES - 1);
     m->video.shader_snow = clamp(m->video.shader_snow, 0, VIDEO_SNOW_VALUES - 1);
+    m->video.shader_water_z = clamp(m->video.shader_water_z, 0, VIDEO_WATER_Z_VALUES - 1);
 #endif
     m->video.debug_ship_cards = menu_dev_image && m->video.debug_ship_cards != 0;   /* DEBUG rows: OFF in a release image, whatever the save holds */
     m->video.debug_all_cards = menu_dev_image && m->video.debug_all_cards != 0;
@@ -343,7 +344,7 @@ static void video_request(menu_t *m, const video_t *next, int xtreme) {
 static void video_restore(menu_t *m) {
     { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT; pending.age = VIDEO_AGE_DEFAULT; pending.shader_water = 0; pending.frame_rate = VIDEO_FPS_CAP30; pending.flash_sens = VIDEO_FLASH_SENS_DEFAULT;
 #if SHADERS_TEST
-      pending.shader_grass = 0; pending.shader_snow = 0;
+      pending.shader_grass = 0; pending.shader_snow = 0; pending.shader_water_z = 0;
 #endif
       video_apply_preset(&pending, VIDEO_PRESET_DEFAULT); video_request(m, &pending, 0); }
 }
@@ -1427,6 +1428,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 break;
             case VROW_SHADER_SNOW:
                 if (!step_option(&m->video.shader_snow, VIDEO_SNOW_VALUES, movement, accept)) return MENU_SILENT;
+                break;
+            case VROW_SHADER_WATER_Z:
+                if (!step_option(&m->video.shader_water_z, VIDEO_WATER_Z_VALUES, movement, accept)) return MENU_SILENT;
                 break;
 #endif
             case VROW_WALL_REFLECTIONS:

@@ -15,7 +15,7 @@ def body(sig):
 class DoorOpenHiddenTests(unittest.TestCase):
     def test_rule(self):
         rule = body("static int door_open_hidden(const placement_t *pl) {")
-        for term in ("pl->kind != 5", "door_named", "dev->type == 0", "dev->position >= 1.0f", "dev->position_velocity >= 0.0f", "dev->valid"):
+        for term in ("pl->kind != 5", "door_named", "dev->type == 0", "dev->position >= 1.0f", "dev->position_velocity >= 0.0f", "dev->valid", "!(dev->dflags & DEVICE_F_REVERSED)"):
             self.assertIn(term, rule)
         self.assertNotIn("position =", rule.replace("position >=", ""))   # reads the device, never writes it
 

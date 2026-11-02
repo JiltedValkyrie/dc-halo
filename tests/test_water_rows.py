@@ -69,6 +69,10 @@ class WaterRows(unittest.TestCase):
         self.assertIn("if ((ng_grass || ng_snow) && verts_left > 12) draw_near_ground();", level)   # OFF: one test
         self.assertIn('video->shader_grass == NG_GRASS_PT && strstr(map_root(), "a30")', level)   # OFF, and every other map: the PT bin stays closed, pvr_init as before
         self.assertIn("if (!ng_pt_bin) return;", level)
+        for name in ("cell01_ground", "cell01_ground_highland", "shaders\\\\riverbed", "cell02_ground", "cell02_riverbed"):   # a30_a and a30_b have their own ground shaders
+            self.assertIn(name, level)
+        self.assertIn("ng_lists_free();   /* before the next BSP's hold", level)
+        self.assertIn('heap_leak_row("swap exit"); heap_census_row("swap exit");', level)
         menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")
         self.assertEqual(menu_h.count("int shader_grass;"), 1)   # one value: the two blades cannot be on together
 
@@ -85,6 +89,11 @@ class WaterRows(unittest.TestCase):
             source = (ROOT / path).read_text(encoding="utf-8")
             self.assertGreaterEqual(source.count("#if SHADERS_TEST"), 1, path)
         self.assertIn("SHADERS_TEST ?= 0", (ROOT / "Makefile").read_text(encoding="utf-8"))
+        loaded = (ROOT / "src/level.c").read_text(encoding="utf-8").replace("\r\n", "\n")
+        self.assertEqual(loaded.count("ng_pictures_load();\n#endif\n"), 2)   # both level loads
+        self.assertEqual(loaded.count("ng_pictures_load();\n#endif\n        load_cards();") + loaded.count("ng_pictures_load();\n#endif\n    load_cards();"), 2)   # before the cards take VRAM
+        settings = (ROOT / "src/settings.c").read_text(encoding="utf-8")
+        self.assertNotIn("shader_water_z", settings)   # WATER DEPTH TEST: session only, no save byte
 
     def test_off_means_no_new_path(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")

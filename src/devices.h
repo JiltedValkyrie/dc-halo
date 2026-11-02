@@ -31,6 +31,8 @@ typedef struct {
     float centre[3], forward[3];     /* world, set by devices_bind */
     uint32_t graph_tag;
 } device_t;
+/* The position whose clip frame is 0, the bind pose: a reversed machine plays the clip backwards (OpenCE devices/devices.c :382, :1038, :1043, :1067), so at position 0 it rests on the LAST frame */
+static inline float device_bind_position(const device_t *dev) { return dev->dflags & DEVICE_F_REVERSED ? 1.0f : 0.0f; }
 typedef struct {
     uint16_t id;
     int16_t node;                /* model node whose collision tree this part is (pose_device skin index) */
@@ -87,7 +89,7 @@ void devices_set_absent(devices_t *d, unsigned id, int absent);   /* an absent m
 float devices_trace(const devices_t *d, const float a[3], const float b[3], float radius, float normal[3]);
 /* devices_trace without the featured boxes of devices at rest (the biped mover's post clip: those panels are features of its collision_move_pill). */
 float devices_trace_unfeatured(const devices_t *d, const float a[3], const float b[3], float radius, float normal[3]);
-/* 1 when box is a graph-less door's model box (open_hidden) whose device is fully open and not closing: its mesh is not drawn, so the box does not block. */
+/* 1 when box is a graph-less door's model box (open_hidden) whose device is fully open, not reversed and not closing: its mesh is not drawn, so the box does not block. */
 int devices_box_open_passable(const devices_t *d, unsigned box);
 int devices_box_at_rest(const devices_t *d, unsigned box);   /* its device does not move (position velocity 0) and is present */
 /* devices_trace that also names the device (the placement id) it hit first, -1 on a miss. */

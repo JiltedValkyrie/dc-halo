@@ -290,7 +290,7 @@ The page is five tabs (`menu.c video_tab_rows`, drawn from the same table in `me
 | DISTANCE | Draw distance, Object distance, Far props, Detail distance, Bump map, Reflection distance |
 | CHARACTERS + OBJECTS | Object detail, Cutscene detail, Object lighting, Object shadows, Armour detail, Flashlight on objects, Chest motion |
 | SHINE | Wall + glass shine, Vehicle shine, Character shine |
-| EFFECTS | Particles, Vehicle particles, Water ripples (OFF, 25 / 50 / 75 / 100 %); test images also Grass (OFF, SOFT, SHARP; SHARP from the next level), Snow (OFF, LOW, HIGH); OFF by default, in no preset |
+| EFFECTS | Particles, Vehicle particles, Water ripples (OFF, 25 / 50 / 75 / 100 %); test images also Grass (OFF, SOFT, SHARP; SHARP from the next level), Snow (OFF, LOW, HIGH); OFF by default, in no preset. Shader test rows exist only in test images |
 
 The rows below are described by what they do, not by tab.
 
