@@ -111,7 +111,7 @@ int main(int argc, char **argv) {
             for (int i = 0; i < text_count; i++) if (texts[i].font == MW_FONT_SMALL && texts[i].base == label->base + 16 && !strcmp(texts[i].text, shadow_text[k])) value = &texts[i];
             CHECK(value);                                                                       /* the second line, in this state */
             CHECK(value->x + value->width == MD_LIST_X + MD_LIST_W - 6);                          /* right aligned to the value column's edge */
-            CHECK(value->argb == MW_VALUE);                                                      /* the selected row's value colour */
+            CHECK(value->argb == MW_INK);                                                        /* the selected row's value colour, on the slab */
             for (int i = 0; i < text_count; i++) if (texts[i].x < MD_CARD_X - 10 && texts[i].font == MW_FONT_SMALL && texts[i].base == label->base) CHECK(0);   /* nothing beside the label */
             /* the next row starts below the value line */
             for (int i = 0; i < text_count; i++)
@@ -186,8 +186,14 @@ int main(int argc, char **argv) {
                             if (fabs_((top[0] + bottom[0]) / 2.0 - cap_centre(value)) > worst_dev) worst_dev = fabs_((top[0] + bottom[0]) / 2.0 - cap_centre(value));
                         }
                     }
-                    /* the selected bar: its middle within 1 px of the label's capitals and of the value's */
-                    if (glow_on) {
+                    /* the selected slab: its middle within 1 px of the label's capitals and of the value's */
+                    int slab_y0 = 1 << 30, slab_y1 = -1;
+                    for (int i = 0; i < rect_count; i++) if (rects[i].x == 0 && rects[i].argb == MW_ACCENT) {
+                        if (rects[i].y < slab_y0) slab_y0 = rects[i].y;
+                        if (rects[i].y + rects[i].h > slab_y1) slab_y1 = rects[i].y + rects[i].h;
+                    }
+                    glow = (rect_t){ 0, slab_y0, 0, slab_y1 - slab_y0, 0 };
+                    if (slab_y1 > 0 && glow.h < 30) {   /* a two-line row's slab also holds the value: centred on neither */
                         for (int i = 0; i < text_count; i++)
                             if (texts[i].font == MW_FONT_ITEM && texts[i].pct == MW_ITEM_SCALE && texts[i].x == MD_LIST_X + 4 && texts[i].base >= glow.y && texts[i].base <= glow.y + glow.h)
                                 { CHECK(fabs_(cap_centre(&texts[i]) - (glow.y + glow.h / 2.0)) <= 1.01); n_bars_checked++; if (fabs_(cap_centre(&texts[i]) - (glow.y + glow.h / 2.0)) > worst_dev) worst_dev = fabs_(cap_centre(&texts[i]) - (glow.y + glow.h / 2.0)); }

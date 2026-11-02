@@ -293,6 +293,8 @@ int mw_text_fit(const mw_sink_t *s, mw_font_t font, int x, int baseline, const c
 }
 
 /* ---- surfaces */
+#define MW_SLAB_STEP 1
+
 int mw_glow_alpha(uint64_t now) {
     unsigned g = (unsigned)((now / 8) % 100);
     if (g > 50) g = 100 - g;
@@ -305,6 +307,13 @@ void mw_selected_bar(const mw_sink_t *s, int x, int y, int w, int h, int pulse) 
     if (s->glow) s->glow(s->user, x, y, w, h);
     else s->rect(s->user, x, y, w, h, ((uint32_t)(0x38 + pulse / 3) << 24) | MW_ACCENT_RGB);
     s->rect(s->user, x, y, 3, h, MW_ACCENT);
+}
+
+void mw_slab(const mw_sink_t *s, int x_end, int y, int h) {
+    for (int k = 0; k < h; k += MW_SLAB_STEP) {   /* steps, one rect each: frame pixels here, quads in the pause menu's sink */
+        const int rows = h - k < MW_SLAB_STEP ? h - k : MW_SLAB_STEP;
+        s->rect(s->user, 0, y + k, x_end - k * 5 / 8, rows, MW_ACCENT);
+    }
 }
 
 void mw_card(const mw_sink_t *s, int x, int y, int w, int h) {

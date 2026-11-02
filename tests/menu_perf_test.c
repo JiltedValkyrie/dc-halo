@@ -34,6 +34,7 @@ static uint16_t reference_blend(uint16_t d, uint32_t argb) {
 }
 
 static int glow_calls, glow_rects;
+static int slab_top(const uint16_t *frame) { for (int y = 0; y < 480; y++) if (frame[y * 640 + 2] == 0xffb3) return y; return -1; }
 static void g_rect(void *u, int x, int y, int w, int h, uint32_t argb) { (void)u; (void)x; (void)y; (void)w; (void)h; (void)argb; glow_rects++; }
 static void g_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t argb, int pct) { (void)u; (void)f; (void)x; (void)b; (void)s; (void)argb; (void)pct; }
 static int g_width(void *u, mw_font_t f, const char *s, int pct) { (void)u; (void)f; (void)pct; return (int)strlen(s) * 8; }
@@ -101,7 +102,7 @@ int main(int argc, char **argv) {
     }
     CHECK(mw_glow_alpha(0) == 0x38 && mw_glow_alpha(400) == 0x38 + 50 / 3);
 
-    /* the frame sink records the glow of a list page's selected row, and a page without a selection records none */
+    /* a list page's selected row is the amber slab in the frame, from the screen's left edge; the glow quad is not used; a page without a selection has none */
     static uint16_t frame[640 * 480];
     menu_frame_t shown = { frame, 640, 480, 0, 0, 0, 0, 0 };
     menu_frame_sink(&sink, &shown);
@@ -110,17 +111,20 @@ int main(int argc, char **argv) {
     menu_init(&m);
     m.page = PAGE_MAIN; m.main_row = 2;
     CHECK(menu_draw_page(&sink, &m, &info) == 1);
-    CHECK(shown.glow_on && shown.glow_w > 200 && shown.glow_h > 20 && shown.glow_y > 140 && shown.glow_y < 400);
-    const int row2 = shown.glow_y;
+    CHECK(!shown.glow_on);
+    const int row2 = slab_top(frame);
+    CHECK(row2 > 140 && row2 < 400);
     m.main_row = 3;
     shown.glow_on = 0;
+    memset(frame, 0, sizeof(frame));
     menu_draw_page(&sink, &m, &info);
-    CHECK(shown.glow_on && shown.glow_y > row2);
+    CHECK(slab_top(frame) > row2);
     menu_init(&m);
     m.page = PAGE_TITLE;
     shown.glow_on = 0;
+    memset(frame, 0, sizeof(frame));
     menu_draw_page(&sink, &m, &info);
-    CHECK(!shown.glow_on);
+    CHECK(!shown.glow_on && slab_top(frame) < 0);
 
     /* the time key: the title's PRESS START steps (9 of them over 1280 ms), the wide test counts seconds, every other page is still */
     unsigned seen[16] = { 0 }, steps = 0;
