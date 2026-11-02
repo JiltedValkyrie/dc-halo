@@ -146,6 +146,7 @@ int scene_init(void) {
             steps[i].duration<=0 || steps[i].delay<=0) goto bad;
         for (int j=0;j<7;++j) if (!finite_float(steps[i].camera[j])) goto bad;
     }
+    if (steps[0].delay>2.0f) steps[0].delay=2.0f;   /* Halo: DCE DEPARTURE (her ask): the ring_loop script sleeps 200 ticks, 6.67 s, on every step (extract-menu-graphics.py); step 0 at 2 s, every lap 4.67 s shorter */
     memcpy(start,current,sizeof(start));
     for (unsigned i=0;i<texture_count;++i) {
         uint32_t dim[2];
