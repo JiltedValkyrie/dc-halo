@@ -560,6 +560,8 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
             bad.append(f"story art: staged story_art.pak differs from assets_build/story_art.pak (stale stage). Fix: {stage_cmd()}")
     return bad, warn
 
+OUTPOST_SONGS = ("dce_outpost_opening.dcm", "dce_outpost_covenant.dcm", "dce_outpost_flood.dcm", "dce_outpost_endtheme.dcm")   # tools/assets/outpost_music.py SONGS
+OUTPOST_SONG_FULL_RATE = 44100   # outpost_music.py FULL_DCM_RATE
 AUDIO_REBAKE = "stitch-music,dialogue,aivox,footsteps,ambient,weapon-audio,vehicle-audio,outpost-voices,sfx"   # build_map.SFX_REENCODE_STEPS after "audio"
 
 
@@ -601,6 +603,20 @@ def profile_problems(disc: Path, built: Path, root: Path) -> list:
             if head[:3] == b"DCM" and struct.unpack_from("<I", head, 4)[0] > disc_profile.SONG_RATE_MAX:
                 bad.append(f"songs: staged {f.name} is {struct.unpack_from('<I', head, 4)[0]} Hz, the disc profile '{want}' allows {disc_profile.SONG_RATE_MAX}. "
                            f"Fix: bake the song again with this profile, then {stage_cmd()}")
+    # the four OUTPOST songs (tools/assets/outpost_music.py) follow the profile in BOTH directions: 44100 in full mode, 22050 under the gdrom music_rates cut
+    # (an old 22050 bake under full mode is as wrong as a 44100 one under the cut)
+    want_rate = disc_profile.song_rate(OUTPOST_SONG_FULL_RATE, active)
+    for folder in (built / "menu", disc):
+        for name in OUTPOST_SONGS:
+            try:
+                with (folder / name).open("rb") as handle:
+                    head = handle.read(8)
+            except OSError:
+                continue
+            got = struct.unpack_from("<I", head, 4)[0] if head[:3] == b"DCM" and len(head) == 8 else None
+            if got is not None and got != want_rate:
+                bad.append(f"songs: {folder.name}/{name} is {got} Hz, the disc profile '{want}' bakes the OUTPOST songs at {want_rate}. "
+                           f"Fix: python tools/assets/outpost_music.py --only dcm, then {stage_cmd()}")
     return bad
 
 

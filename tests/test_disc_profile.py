@@ -189,6 +189,26 @@ class Verify(unittest.TestCase):
         (self.disc / "gallery_ending.dcm").write_bytes(b"DCM2" + struct.pack("<I", 22050) + bytes(8))
         self.assertEqual(self.problems("music_rates,voice_rates", "gdrom"), [])
 
+    def song(self, folder, name, rate):
+        (folder / name).write_bytes(b"DCM2" + struct.pack("<I", rate) + bytes(8))
+
+    def test_outpost_songs_follow_the_profile_both_ways(self):
+        self.manifest("map_mono")
+        for folder in (self.built / "menu", self.disc):
+            self.song(folder, "dce_outpost_opening.dcm", 44100)
+        self.assertEqual([p for p in self.problems("map_mono") if "outpost_opening" in p], [])   # full mode: 44100 is right
+        self.song(self.disc, "dce_outpost_opening.dcm", 22050)
+        self.assertTrue(any("disc/dce_outpost_opening.dcm is 22050 Hz" in p and "at 44100" in p for p in self.problems("map_mono")))   # an old bake under full mode
+        self.song(self.built / "menu", "dce_outpost_flood.dcm", 22050)
+        self.assertTrue(any("menu/dce_outpost_flood.dcm is 22050 Hz" in p for p in self.problems("map_mono")))
+
+    def test_outpost_songs_under_the_gdrom_cut_are_22050(self):
+        self.manifest("map_mono+music_rates")
+        self.song(self.built / "menu", "dce_outpost_endtheme.dcm", 22050)
+        self.assertEqual([p for p in self.problems("map_mono,music_rates", "gdrom") if "outpost_endtheme" in p], [])
+        self.song(self.built / "menu", "dce_outpost_endtheme.dcm", 44100)
+        self.assertTrue(any("menu/dce_outpost_endtheme.dcm is 44100 Hz" in p and "at 22050" in p for p in self.problems("map_mono,music_rates", "gdrom")))
+
     def test_unknown_cut_is_reported(self):
         self.assertTrue(any("half_the_game" in p for p in self.problems("half_the_game")))
 

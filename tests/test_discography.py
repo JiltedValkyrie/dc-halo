@@ -65,7 +65,9 @@ class Pins(unittest.TestCase):
         self.assertEqual([v[2] for v in om.SONGS.values()], ["A ROOM WITH A DOOR", "HOLD THE DOOR", "THE WELD GIVES WAY", "THE LONG WATCH"])
         self.assertIn('{ "DC EVOLVED", "",', table)   # one album now (her ruling 2026-10-28)
         self.assertNotIn("Copyright", table)   # no credit line on her songs: the artist name only
-        self.assertEqual(om.DCM_RATE, 22050)   # what fits disc 2 (docs/archive/audio/AUDIO.md "OUTPOST songs and FIREFIGHT's fight music")
+        self.assertEqual(om.FULL_DCM_RATE, 44100)   # her WAVs' own rate: the emulator / GDemu image keeps it
+        self.assertEqual(om.disc_profile.song_rate(om.FULL_DCM_RATE, frozenset({"music_rates"})), 22050)   # the gdrom cut: what fits disc 2 (docs/archive/audio/AUDIO.md "OUTPOST songs and FIREFIGHT's fight music")
+        self.assertEqual(om.disc_profile.song_rate(om.FULL_DCM_RATE, frozenset()), 44100)
 
     def test_config_keys_carry_no_path(self):
         example = read("config/paths.example.cfg")

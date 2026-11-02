@@ -118,8 +118,10 @@ defaults (`map_mono`), empty = none, full quality). GDemu and the emulators keep
 | Cut | Modes | What it does | Saves (single image) |
 | --- | --- | --- | --- |
 | `map_mono` | all | the missions' map music (`audio/music.bin`) is an L+R mono downmix, played centred (the stereo track played its left channel only); title/menu music, root songs and every other pak unchanged | 92.5 MB (disc 1 31, disc 2 61) |
-| `music_rates` | gdrom | root songs and menu music above 22050 Hz are baked at 22050 Hz (stereo kept; soxr resample with its own low pass), credits included | 61 MB, almost all disc 2 |
+| `music_rates` | gdrom | root songs and menu music above 22050 Hz are baked at 22050 Hz (stereo kept; soxr resample with its own low pass), credits included; the four OUTPOST songs (`tools/assets/outpost_music.py`) are 44100 Hz in full mode and 22050 Hz here | 61 MB, almost all disc 2, plus 64 MB for the four OUTPOST songs (128 MB at 44100 vs 64 MB) |
 | `voice_rates` | gdrom | cutscene voice at most 33000 Hz, dialogue at most 16000 Hz | 14.6 MB |
+
+**gdrom disc 2:** set `DISC_CUTS=map_mono,music_rates` (`voice_rates` as needed); without it disc 2 does not fit and `stage_discs --sizes` fails (disc 2 was 36.9 MB over at full before the OUTPOST songs went to 44100, about 101 MB over after).
 
 The audio bake keeps the active profile in `audio_manifest.json` (`encoding.profile`, only when it is not "full", so a default bake is byte-identical to a bake made before the profile existed);
 the song tools keep it in `assets_build/menu/profile_record.json` and `<map>/audio/profile_record.json` (PC only, never staged). `tools/verify_build_inputs.py` refuses an image whose audio or songs were baked
