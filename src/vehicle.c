@@ -1966,7 +1966,16 @@ static void seat_world(const vehicle_defs_t *defs, const vehicle_t *v, int seat,
 
 static int board_seat_taken(const vehicles_t *vs, int vi, int seat, int except_row) {
     for (int r = 0; r < VEHICLE_BOARD_MAX; r++)
-        if (r != except_row && vs->board[r].spawn && vs->board[r].vehicle == vi && vs->board[r].seat == seat) return 1;
+        if (r != except_row && vs->board[r].spawn && vs->board[r].vehicle == vi && vs->board[r].seat == seat && vs->board[r].age < VEHICLE_BOARD_MAX_TICKS) return 1;
+    return 0;
+}
+
+/* action_vehicle.c:326-360: a friendly walker to the seat rejects this unit only when it is the closer. Scripted walks (vehicle_board_order) and walkers not yet stepped hold the seat. */
+static int board_seat_held(const vehicles_t *vs, int vi, int seat, float d) {
+    for (int r = 0; r < VEHICLE_BOARD_MAX; r++) {
+        const vehicle_board_t *e = &vs->board[r];
+        if (e->spawn && e->vehicle == vi && e->seat == seat && e->age < VEHICLE_BOARD_MAX_TICKS && (!e->impromptu || !e->seat_q || (float)e->seat_q * 0.125f < d)) return 1;
+    }
     return 0;
 }
 
@@ -2092,6 +2101,8 @@ void vehicle_board_step(vehicles_t *vs, const vehicle_defs_t *defs, const vehicl
             float seat_w[3];
             seat_world(defs, v, e->seat, seat_w);
             const float dx = pos[0] - seat_w[0], dy = pos[1] - seat_w[1];
+            const float seat_d = shz_vec2_distance(shz_vec2_init(pos[0], pos[1]), shz_vec2_init(seat_w[0], seat_w[1])) * 8.0f;
+            e->seat_q = seat_d < 1.0f ? 1u : seat_d > 65535.0f ? 65535u : (uint16_t)seat_d;
             if (dx * dx + dy * dy < VEHICLE_BOARD_RANGE * VEHICLE_BOARD_RANGE) {                               /* within_range: unit_enter_seat (no facing test, DC departure) */
                 board_seat_unit(defs, v, e->seat, spawn);
                 memset(e, 0, sizeof(*e));
@@ -2330,10 +2341,11 @@ int vehicle_impromptu_seat(const vehicles_t *vs, const vehicle_defs_t *defs, int
     float best_weight = 0.0f;
     for (unsigned s = 0; s < t->seat_count && s < VEHICLE_MAX_SEATS; s++) {   /* action_vehicle_find_impromptu_seat :658 */
         const dcvh_seat_t *row = &defs->seats[t->first_seat + s];
-        if (row->label[0] == 0 || !seat_is_free(v, row, (int)s) || board_seat_taken(vs, vi, (int)s, -1)) continue;   /* unit_seat_filled; one walker per seat (vehicle.h) */
+        if (row->label[0] == 0 || !seat_is_free(v, row, (int)s)) continue;   /* unit_seat_filled */
         float seat_w[3];
         seat_world(defs, v, (int)s, seat_w);
         const float d = shz_vec2_distance(shz_vec2_init(a->pos[0], a->pos[1]), shz_vec2_init(seat_w[0], seat_w[1]));   /* :314 distance2d to the seat (the port's walk ends at the marker) */
+        if (board_seat_held(vs, vi, (int)s, d)) continue;          /* :326-360 */
         float weight = 10.0f / (d + 1.0f);                         /* :391 */
         const int gunner = (row->flags & DCVH_SEAT_GUNNER) != 0;
         if (a->prefers_passenger ? !gunner : gunner) weight += 3.5f;   /* :393-404 */
@@ -2342,6 +2354,16 @@ int vehicle_impromptu_seat(const vehicles_t *vs, const vehicle_defs_t *defs, int
     if (best_seat < 0) return -1;
     if (a->kind >= 16 || !(defs->seats[t->first_seat + (unsigned)best_seat].ai_kinds >> a->kind & 1u)) return -1;   /* :986 unit_has_animation_to_enter_seat of that seat */
     return best_seat;
+}
+
+void vehicle_board_yield(vehicles_t *vs, const vehicle_defs_t *defs, int vi, int seat, const float pos[3]) {
+    float seat_w[3];
+    if (!vs || vi < 0 || vi >= VEHICLE_MAX || !vs->v[vi].created || seat < 0) return;
+    seat_world(defs, &vs->v[vi], seat, seat_w);
+    const float d = shz_vec2_distance(shz_vec2_init(pos[0], pos[1]), shz_vec2_init(seat_w[0], seat_w[1]));
+    if (board_seat_held(vs, vi, seat, d)) return;
+    for (int r = 0; r < VEHICLE_BOARD_MAX; r++)
+        if (vs->board[r].spawn && vs->board[r].vehicle == vi && vs->board[r].seat == seat) vs->board[r].age = VEHICLE_BOARD_MAX_TICKS;
 }
 
 int vehicle_board_impromptu(vehicles_t *vs, const vehicle_defs_t *defs, int vi, int seat, unsigned spawn, float attempt) {
