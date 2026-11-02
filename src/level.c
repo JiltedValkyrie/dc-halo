@@ -637,13 +637,22 @@ typedef struct { uint32_t tag; float su, sv, far_sq; uint32_t func; } bsp_detail
 static uint8_t *bsp;
 /* BSP ARENA (FEATURE_GAPS F79; her b7 / b8 boot, a10d -> a10e: 'BSP hold: 3502080 of the wanted 3663552 bytes', 161 KB short, 11.2 MB free but the biggest hole 3,420 KB, the holes separated by 24 B / 456 B / 464 B / 27 KB / 41 KB
  * blocks that were allocated during the level and survive its unload). The luck is gone for the maps in BSP_ARENA_MAPS: the biggest hole is taken ONCE, when the heap is clean (the campaign start), sized for the map's biggest BSP, and the
- * BSP loader reads every BSP of the map into that same block: unload_bsp does not free it, the campaign frees it at the map's end (campaign_bsp_placeholder_free). A BSP more than BSP_ARENA_WASTE_MAX under the arena (a10's
- * space and hangar scenes) takes the ordinary memalign and gives the arena back first (its RAM matters more there than the guarantee). Cost: map max - the BSP in use stays reserved (a10: 0.14 to 1.42 MB on the gameplay BSPs). */
+ * BSP loader reads every BSP of the map into that same block: unload_bsp does not free it, the campaign frees it at the map's end (campaign_bsp_placeholder_free). A BSP more than BSP_ARENA_WASTE_MAX under the arena takes the ordinary memalign and gives the arena back first; a10's
+ * space and hangar scenes stay in it since F-X10-OPENING-HOLDS (scene free RAM 8,134 -> 4,806 KB, 6,309 -> 3,787 KB; giving it back split the hole, every later unload then re-probed). Cost: map max - the BSP in use stays reserved (a10: 0.14 to 1.42 MB on the gameplay BSPs). */
 #define BSP_ARENA 1
 #define BSP_ARENA_MAPS (1u << MAP_A10)
-#define BSP_ARENA_WASTE_MAX (1536u * 1024u)
+#define BSP_ARENA_WASTE_MAX (3500u * 1024u)
 #define BSP_ARENA_MAP(m) (BSP_ARENA && (((BSP_ARENA_MAPS) >> (m)) & 1u))
 static int bsp_in_arena;   /* bsp points into the campaign's arena (campaign_bsp_placeholder): unload_bsp leaves it */
+/* What the arena still holds, so the same BSP is not read again (x10's last shot -> a10a gameplay; OpenCE scenario.c:1053, same index, no load). The sum catches anything that wrote the block: mismatch = read. Hand loop: no SH4ZAM word sum. */
+static char arena_bsp_path[96];
+static uint32_t arena_bsp_sum;
+static uint32_t arena_sum(const void *data, size_t n) {
+    const uint32_t *w = data;
+    uint32_t sum = 0;
+    for (size_t i = 0; i < n / 4; i++) sum += w[i];
+    return sum;
+}
 static int bsp_wound;   /* version 3: triangles wound front = (b-a)x(c-a) along the normal, back faces are culled (back_facing) */
 static int bsp_strips;  /* version 4: chunk indices are strips (convert_bsp.py strip_indices, after halo-64), drawn as PVR strips */
 static uint32_t counts[7], offsets[7];
@@ -1449,6 +1458,7 @@ static long file_size(FILE *f) {
 #define FF_FOOT_PERMS 2u   /* FIREFIGHT's footsteps (footstep_preload_surfaces): 2 permutations of the stone (and water) sounds */
 #define AICA_LAZY_HEADROOM (48u * 1024u)   /* P0: AICA bytes the gameplay ambience, variety and chatter leave free for lazy clips. A floor, not a tax (b17 a30_a: 128 KB refused
                                             * ambl0 124 KB with 218 KB free and left 130 KB unused); HUD, devices, melee and 1 perm of each response are T1 resident since F130 */
+#define AICA_DETAIL_HEADROOM (24u * 1024u)   /* the ambient details (her rule: ambient every map) may take half of it: b30 ambd0 39 KB was 2 KB short */
 #define GAMEPLAY_FOOT_PERMS 1u   /* the campaign's gameplay footsteps (P0 AICA budget): one permutation of every footstep sound */
 #define CAMP_FOOT_PERMS 2u   /* footstep_preload_or_some's fallback: 2 permutations of every footstep sound, each one loaded on its own (Dreamcast sound RAM) */
 /* The footsteps block in one read; when it does not fit the sound budget (footstep_preload -1: the block is all or nothing), every footstep sound of every
@@ -1778,14 +1788,22 @@ static int vram_rows(char out[][128]) {
 #define FIT_MIN_SIDE 64
 #define FIT_SLACK (192u * 1024u)   /* left free at the end of a load: weapons picked up later upload lazily */
 
+/* Once per load: the side a KEEP512 map ended at (F-RADAR-512). */
+static void keep512_row(void) {
+    for (uint32_t i = 0; i < entry_count; i++)
+        if ((entries[i].flags & TEXCAP_F_KEEP512) && textures[i].mem) printf("VRAM LEDGER: KEEP512 side %u\n", (unsigned)entries[i].side);
+}
+
 static void render_drain(void);
 static int fit_shrink_one(void) {
-    int pick = -1;
+    int pick = -1, keep = -1;   /* keep: a TEXCAP_F_KEEP512 map (her 512 pick, the a10 command display): shrunk last, only when nothing else can give */
     for (uint32_t i = 0; i < entry_count; i++) {
         const pak_texture *e = &entries[i];
         if (!textures[i].mem || !textures[i].shrink_ok || e->height || !(e->flags & 4) || e->mips < 2 || e->side <= FIT_MIN_SIDE) continue;
+        if (e->flags & TEXCAP_F_KEEP512) { if (keep < 0 || e->size > entries[keep].size) keep = (int)i; continue; }
         if (pick < 0 || e->size > entries[pick].size) pick = (int)i;
     }
+    if (pick < 0) pick = keep;
     if (pick < 0) return 0;
     pak_texture *e = &entries[pick];
     gpu_texture *t = &textures[pick];
@@ -2575,7 +2593,11 @@ static int load_assets(const char *name) {
     long n = ftell(f);
     fseek(f, 0, SEEK_SET);
     void *arena = campaign_bsp_arena_take((size_t)n);   /* BSP ARENA: the block held since the campaign start, never returned between BSP loads */
-    if (arena) { bsp = arena; bsp_in_arena = 1; }
+    int bsp_kept = 0;
+    if (arena) {
+        bsp = arena; bsp_in_arena = 1;
+        bsp_kept = !strcmp(arena_bsp_path, path) && arena_sum(bsp, (size_t)n) == arena_bsp_sum;
+    }
     else {
         campaign_bsp_placeholder_free();   /* F: give the hole back at the LAST possible point, right before the real memalign takes it (her review 2026-10-29: freeing any earlier lets the dialogue index, cutscenes or any other load between here and there carve the one hole the BSP needs) */
         bsp = memalign(32, (size_t)n);
@@ -2585,7 +2607,7 @@ static int load_assets(const char *name) {
         campaign_body_placeholder_free();
         bsp = memalign(32, (size_t)n);
     }
-    if (!bsp || !loading_read(f, 0, bsp, (size_t)n) || memcmp(bsp, "DCBS", 4) || *(uint32_t *)(bsp + 4) < 2 || *(uint32_t *)(bsp + 4) > 7) {
+    if (!bsp || (!bsp_kept && !loading_read(f, 0, bsp, (size_t)n)) || memcmp(bsp, "DCBS", 4) || *(uint32_t *)(bsp + 4) < 2 || *(uint32_t *)(bsp + 4) > 7) {
         printf("LOAD FAILED: %s: %ld bytes, %s, free RAM %lu KB\n", path, n, bsp ? "read or header" : "no contiguous block for the BSP", (unsigned long)(sys_free_ram() / 1024));
         heap_frag_row("load failed");
         heap_walk_row();
@@ -2593,6 +2615,8 @@ static int load_assets(const char *name) {
         return -1;
     }
     fclose(f);
+    if (bsp_kept) printf("BSP ARENA: %s kept, not read\n", path);
+    else if (bsp_in_arena) { snprintf(arena_bsp_path, sizeof(arena_bsp_path), "%s", path); arena_bsp_sum = arena_sum(bsp, (size_t)n); }
     load_file_row("bsp dcb", t_dcb);
     bsp_wound = *(uint32_t *)(bsp + 4) >= 3;
     bsp_strips = *(uint32_t *)(bsp + 4) >= 4;
@@ -2990,6 +3014,7 @@ static int load_assets(const char *name) {
     ram_step_row(RAM_STEP_CARDS);
     loading_release_text_sheet();   /* F121: before the fit pass, which then counts the real free VRAM */
     fit_short = !cinema_mode && !fit_room(lazy_reserve);   /* weapons and effects picked up or fired later upload lazily, mid-game, and nothing may free then */
+    if (!cinema_mode) keep512_row();
     if (!cinema_mode) printf("VRAM LEDGER: end of load: %lu KB free (reserve %lu KB), cards %lu KB, fit levels %lu saved %lu KB\n", (unsigned long)(pvr_mem_available() / 1024),
                              (unsigned long)(lazy_reserve / 1024), (unsigned long)(card_vram / 1024), (unsigned long)fit_levels, (unsigned long)(fit_saved / 1024));
     loading_textures = 0;
@@ -32124,7 +32149,7 @@ resident_fallback:
         load_sound_row("ambient beds");
         const uint32_t aica_t3 = sfx_resident_bytes();
         const int details_first = strncmp(name, "a10", 3) && strcmp(name, "x10hangar");   /* her ruling 2026-11-01 (F-AICA-YIELD, no silent moments): the ambient details before the variety; a10 keeps its order (F78 / F82 frozen, everything fits there) */
-        if (details_first) ambient_preload_details();
+        if (details_first) { sfx_set_preload_headroom(AICA_DETAIL_HEADROOM); ambient_preload_details(); sfx_set_preload_headroom(AICA_LAZY_HEADROOM); }
         const uint32_t aica_first = sfx_resident_bytes();
         if (campaign_mode && !firefight_mode) {   /* AICA tiers 3b and 4 (her ruling 2026-10-31: ambience before variety, variety before chatter): the material responses' other permutations, then the
                                                    * units' chatter blocks (aivox.py v_<x>_c: idle, sighted, friend died), both under the same lazy headroom; what does not fit is left out (sfx_play plays resident permutations) */
@@ -33653,7 +33678,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
              * must go too: keeping every earlier shot's atlases exhausts
              * the PVR's 8 MB before the bridge/hangar transition. The scene
              * animation preload and audio live outside unload_assets. */
-            if(loaded) { render_drain();unload_assets();campaign_bsp_hold_named(bsp_name); }   /* the old BSP's block is free: keep it for the next one before the scene's other loads */
+            if(loaded) { loading_set_hold_fill(1,frame->fade_argb);render_drain();unload_assets();campaign_bsp_hold_named(bsp_name); }   /* the old BSP's block is free: keep it for the next one before the scene's other loads */
             else { level_pvr_start(video);video_setup(video);hud_init(); }
             stats_previous_end=0;stats_valid=0;
             pvr_poly_cxt_t ctx;pvr_poly_cxt_col(&ctx,PVR_LIST_TR_POLY);ctx.gen.culling=PVR_CULLING_NONE;
@@ -33774,6 +33799,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
          * the clock (audio has not started); a later one shifts the SYNC wall clock by the held time. No a10 dialogue line crosses a
          * switch (x10 1305 / 3382 / 5854, x30 483); a music loop already playing runs on through the load. */
         if(first_frame) {
+            loading_set_hold_fill(0,0);
             uint64_t resumed=timer_ms_gettime64();
             printf("Cinematic BSP %s load: %lu ms, scene clock held at tick %lu\n",bsp_name,
                    (unsigned long)(resumed-last),(unsigned long)(frame->elapsed*30.0f));
@@ -33841,6 +33867,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         PROFILE_JOB(FP_AUDIO, dialogue_poll());render();
         PROFILE_JOB(FP_AUDIO, dialogue_poll());   /* and again after the frame is drawn: a long frame no longer leaves a ring unchecked for its whole length */
     }
+    loading_set_hold_fill(0,0);
     if(loaded) { render_drain();unload_assets();hud_shutdown(); }
     close_scene_animations();
     if(sfx_loaded) { ambient_shutdown();vehsound_shutdown();footstep_free();sfx_shutdown(); }
@@ -34222,6 +34249,7 @@ static void campaign_bsp_placeholder_reserve(unsigned map) {
     if (!campaign_bsp_placeholder) heap_frag_row("BSP placeholder");   /* no hole that big even before the small tables: do not block, load_assets will fail honestly with the real reason */
 }
 static void campaign_bsp_placeholder_free(void) {
+    arena_bsp_path[0] = 0;
     free(campaign_bsp_placeholder);
     campaign_bsp_placeholder = NULL;
     campaign_bsp_placeholder_size = 0;

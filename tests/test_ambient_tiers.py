@@ -34,7 +34,7 @@ class AmbientTiers(unittest.TestCase):
 
     def test_load_order(self):
         keys = ["ambient_defer_details(1);", "ambient_init(name, map_file(\"sfx/ambient.bin\"), cluster_at);", "ambient_defer_details(0);",
-                "if (details_first) ambient_preload_details();", "for (unsigned i = 0; i < aica_variety_n; i++) preload_sound(aica_variety[i]);", "if (!details_first) ambient_preload_details();",
+                "if (details_first) { sfx_set_preload_headroom(AICA_DETAIL_HEADROOM); ambient_preload_details();", "for (unsigned i = 0; i < aica_variety_n; i++) preload_sound(aica_variety[i]);", "if (!details_first) ambient_preload_details();",
                 "aivox_prepare_allies(&aivox);", "aivox_prepare_chatter(&aivox);", "sfx_set_preload_headroom(0);"]
         start = LEVEL.index("sfx_set_preload_headroom(AICA_LAZY_HEADROOM);")
         at = [LEVEL.index(k, start) for k in keys]

@@ -308,10 +308,11 @@ class BspArena(unittest.TestCase):
     def test_wiring(self):
         self.assertIn("#define BSP_ARENA 1", LEVEL)
         self.assertIn("#define BSP_ARENA_MAPS (1u << MAP_A10)", LEVEL)   # a10 only: a50's RAM (F68, the arms) is not touched
-        self.assertIn("#define BSP_ARENA_WASTE_MAX (1536u * 1024u)", LEVEL)
+        self.assertIn("#define BSP_ARENA_WASTE_MAX (3500u * 1024u)", LEVEL)
         load = LEVEL[LEVEL.index("    void *arena = campaign_bsp_arena_take((size_t)n);"):]
         load = load[:load.index("if (!bsp && campaign_body_placeholder_held())")]
-        self.assertIn("if (arena) { bsp = arena; bsp_in_arena = 1; }", load)
+        self.assertIn("bsp = arena; bsp_in_arena = 1;", load)
+        self.assertIn("!strcmp(arena_bsp_path, path) && arena_sum(bsp, (size_t)n) == arena_bsp_sum", load)   # same BSP, block unchanged: not read again
         self.assertLess(load.index("campaign_bsp_arena_take"), load.index("campaign_bsp_placeholder_free();"))   # the old path only when no arena
         unload = LEVEL[LEVEL.index("static void unload_bsp(void) {"):]
         unload = unload[:unload.index("\n}\n")]
