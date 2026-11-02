@@ -67,6 +67,7 @@ void mw_tab_window(const int *widths, int count, int sel, int room, int gap, int
     *lo = a; *hi = b;
 }
 
+int s_tab_tight;   /* menu pages: the underline close under the words; viewer and FIREFIGHT keep theirs */
 void mw_draw_tabs(const mw_sink_t *s, const char *const *names, int count, int sel, int x0, int x1, int baseline, int *lo_out, int *hi_out) {
     int widths[16], lo, hi;
     if (count > 16) count = 16;
@@ -76,7 +77,7 @@ void mw_draw_tabs(const mw_sink_t *s, const char *const *names, int count, int s
     if (lo > 0) mw_chevron_cap(s, x0, MW_FONT_SMALL, 100, baseline, 9, MW_LEFT, MW_ACCENT);
     for (int i = lo; i <= hi; i++) {
         s->text(s->user, MW_FONT_SMALL, x, baseline, names[i], i == sel ? MW_WHITE : MW_MUTE, 100);
-        if (i == sel) s->rect(s->user, x - 2, baseline + 6, widths[i] + 4, 2, MW_ACCENT);
+        if (i == sel) s->rect(s->user, x - 2, baseline + (s_tab_tight ? 2 : 6), widths[i] + 4, 2, MW_ACCENT);
         x += widths[i] + TAB_GAP;
     }
     if (hi < count - 1) mw_chevron_cap(s, x1 - 5, MW_FONT_SMALL, 100, baseline, 9, MW_RIGHT, MW_ACCENT);
@@ -176,8 +177,7 @@ int mw_chip(const mw_sink_t *s, mw_button_t b, int x, int baseline) {
 }
 
 void mw_help_strip(const mw_sink_t *s, const mw_hint_t *hints, int count, int x0, int x1, int baseline, int strip_y, int screen_w) {
-    s->rect(s->user, 0, strip_y, screen_w, 480 - strip_y, MW_SCRIM);
-    s->rect(s->user, x0, strip_y, x1 - x0, 1, MW_RULE);
+    if (strip_y < 480) { s->rect(s->user, 0, strip_y, screen_w, 480 - strip_y, MW_SCRIM); s->rect(s->user, x0, strip_y, x1 - x0, 1, MW_RULE); }
     int x = x0;
     for (int i = 0; i < count; i++) {
         x += mw_chip(s, hints[i].button, x, baseline) + 5;
