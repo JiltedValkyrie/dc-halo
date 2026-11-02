@@ -413,7 +413,7 @@ class CinematicTests(unittest.TestCase):
         body = text[text.index("static int play_campaign_scene("):]
         body = body[:body.index("\n}\n")]
         self.assertNotIn("Only the first load restarts the clock", body)
-        hold = body[body.index("if(first_frame) {\n            uint64_t resumed=timer_ms_gettime64();"):]
+        hold = body[body.index("if(first_frame) {\n            loading_set_hold_fill(0,0);\n            uint64_t resumed=timer_ms_gettime64();"):]   # F-X10-OPENING-HOLDS (7b796dc): the hold fill ends first
         hold = hold[:hold.index("loaded_once=1;")]
         self.assertIn("else diag_cut_start_ms+=resumed-last;", hold)
         self.assertIn("last=resumed;", hold)
