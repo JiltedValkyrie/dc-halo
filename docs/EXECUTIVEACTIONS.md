@@ -83,3 +83,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Idle 3 h rule OFF for Senior, Cortana, Parity, Junior, Scholar (the current sessions). Keep working, no wake needed.
 - Tests: Lead does not run them. Junior runs (10 shards), others offload to Junior.
 - Her b3 comments: AGE slider 99 = old curve 60, default 35 (done, c776e9c, F-AGE-RANGE); a10 command display radar looks 128, wants 512 (Senior investigating, F78 frozen, golden tests gate any change); serial log by launcher (done, 7a8df5b, F-LAUNCHER-SERIAL-LOG).
+
+## 2026-11-02 | a10 command display radar 128 in gameplay
+
+- QUESTION: her b3 boot, radar looks 128, wants 512 (F78 frozen map). Senior: `level.c fit_shrink_one` halves the largest base map first with no KEEP512 exclusion; a10 gameplay "fit levels 22 saved 400 KB" matches radar 512 -> 128 exactly. Performance cap reaches characters only; cutscene already 512.
+- SIDES: Senior YES (skip KEEP512 while another pick exists, last resort still shrink; 80 KB VRAM kept, 3 other maps blur more). F78 freeze: bake and look untouched, runtime shrink order only.
+- CALL (Lead): YES, her order 10-30 and 11-02. Gate: test_a10_frozen_golden, test_a10_bridge_isolation, Parity review with numbers, once-per-load KEEP512 row. Tracker row same change.
