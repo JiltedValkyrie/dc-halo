@@ -84,8 +84,8 @@ static void wash(uint16_t *px, int mode) {
     if (mode == MW_WASH_OFF) return;
     if (mode == MW_WASH_ALL) blend_rect(px, 0, 0, W, H, MW_WASH_FULL, r, g, b);
     else {
-        for (int x = 0; x < MW_WASH_END_X; x++) blend_rect(px, x, 0, 1, H, MW_WASH_PEAK * (unsigned)(MW_WASH_END_X - x) / MW_WASH_END_X, r, g, b);
-        for (int y = 0; y < H; y++) blend_rect(px, 470 + 150 - y * 300 / H, y, 60, 1, MW_BAND_ALPHA, (MW_ACCENT_RGB >> 16) & 255, (MW_ACCENT_RGB >> 8) & 255, MW_ACCENT_RGB & 255);
+        for (int x = 0; x < MW_WASH_END_X; x++) blend_rect(px, x, 0, 1, H, x < MW_WASH_HOLD_X ? MW_WASH_PEAK : MW_WASH_PEAK * (unsigned)(MW_WASH_END_X - x) / (MW_WASH_END_X - MW_WASH_HOLD_X), r, g, b);
+        for (int y = 0; y < H; y++) blend_rect(px, 340 + 150 - y * 300 / H, y, 60, 1, MW_BAND_ALPHA, (MW_BAND_RGB >> 16) & 255, (MW_BAND_RGB >> 8) & 255, MW_BAND_RGB & 255);
     }
     for (int y = 0; y < MW_VIGNETTE_H; y++) {
         const unsigned a = MW_VIGNETTE * (unsigned)(MW_VIGNETTE_H - y) / MW_VIGNETTE_H;
