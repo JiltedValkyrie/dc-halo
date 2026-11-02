@@ -71,11 +71,11 @@ static int tw(const mw_sink_t *s, mw_font_t f, const char *t, int pct) { return 
 int menu_page_wash(const menu_t *m) { return m->page == PAGE_TITLE ? MW_WASH_OFF : m->page == PAGE_HELP || m->page == PAGE_GUIDE ? MW_WASH_ALL : MW_WASH_LEFT; }
 
 /* scrim (none over the title scene: the wash, scene.c) + header + the accent rule under it; tabs: a strip sits under the header and everything below moves down 24 px */
-/* "0.5.3  b6  hash" on screen is "v0.5.3 b6": the hash stays in the serial log */
+/* "v0.5.3 Build 6 (hash)" on screen is "v0.5.3 b6": the hash stays in the serial log */
 static int version_text(const menu_draw_info_t *info, char *out, size_t size) {
     char v[16], b[16];
-    if (!info->version || sscanf(info->version, "%15s %15s", v, b) != 2) return 0;
-    snprintf(out, size, "v%s %s", v, b);
+    if (!info->version || sscanf(info->version, "%15s Build %15s", v, b) != 2) return 0;
+    snprintf(out, size, "%s b%s", v, b);
     return 1;
 }
 
