@@ -306,12 +306,12 @@ int main(void) {
     menu_update(&m, INPUT_DOWN, start + 539);
     assert(m.main_row == (base_row + 2) % MAIN_ROWS);
     menu_update(&m, INPUT_DOWN, start + 540);
-    assert(m.main_row == (base_row + 3) % MAIN_ROWS);
+    assert(m.main_row == (base_row + 4) % MAIN_ROWS);   /* CREDITS, the wrap to CAMPAIGN, then past MULTIPLAYER (F-MP-GREY) */
     menu_update(&m, INPUT_DOWN, start + 680);
-    assert(m.main_row == (base_row + 4) % MAIN_ROWS);   /* the last row (CREDITS), or the wrap */
+    assert(m.main_row == (base_row + 5) % MAIN_ROWS);
     now = start + 750;
     tap(&m, INPUT_UP | INPUT_DOWN);
-    assert(m.main_row == (base_row + 4) % MAIN_ROWS);
+    assert(m.main_row == (base_row + 5) % MAIN_ROWS);
     m.main_row = menu_main_row_of(MAIN_GALLERY);
     if (GALLERY_MODE) {   /* DREAMCAST MAGIC: A asks main.c for the gallery (launch 6); never over a campaign in progress */
         tap(&m, INPUT_ACCEPT);
@@ -911,7 +911,8 @@ int main(void) {
         for (int i = 0; i < MAIN_ROWS; i++) assert(menu_main_id(&h, i) == menu_main_order[i]);
         h.main_row = menu_main_row_of(MAIN_SETTINGS);
         h.campaign_active = 1;
-        assert(menu_main_rows(&h) == MAIN_ROWS - modes - 1);   /* the three modes and CREDITS (the real roll is the title's) */
+        assert(menu_main_rows(&h) == MAIN_ROWS - modes - 2);   /* the three modes, MULTIPLAYER and CREDITS (the real roll is the title's) */
+        assert(menu_main_shown_row_of(&h, MAIN_MULTIPLAYER) == -1);
         assert(menu_main_id(&h, 0) == MAIN_CAMPAIGN && menu_main_id(&h, 1) == MAIN_SETTINGS);
         assert(menu_main_shown_row_of(&h, MAIN_FIREFIGHT) == -1 && menu_main_shown_row_of(&h, MAIN_GALLERY) == -1 && menu_main_shown_row_of(&h, MAIN_DISCOGRAPHY) == -1 && menu_main_shown_row_of(&h, MAIN_CREDITS) == -1);
         assert(menu_main_id(&h, 99) == MAIN_CAMPAIGN && menu_main_id(&h, -1) == MAIN_CAMPAIGN);
