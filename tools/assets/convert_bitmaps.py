@@ -35,7 +35,13 @@ import import_3d as i3  # noqa: E402  (edited textures from import/3d/textures)
 import ring_sheen as rs  # noqa: E402  (the Halo ring water sheen masks)
 import sky_clouds as sc  # noqa: E402  (the sky cloud composites)
 import pvr_bump
+import opaque_runtime as orun  # noqa: E402  (bitmap tags whose alpha the game never reads: F-RGB565-STRAGGLERS)
 
+# F-RGB565-STRAGGLERS (her ask 2026-11-02, opaque textures RGB565): a `default` base map whose alpha the game never reads (tools/assets/opaque_runtime.py, TIER A table per map, a10 never)
+# is stored RGB565 although its source alpha dips (junk / gloss data on opaque-list materials). Same VQ bytes as 4444, colour only, alpha is gone from the data nobody reads.
+OPAQUE_AT_RUNTIME = frozenset()   # set by main() from tools/assets/opaque_runtime/<map>.json
+OPAQUE_TIER_B = False             # second bake step (Parity: model shader users, flags 0, kind 0): off until Parity and Lead say so
+OPAQUE_EXCLUDE = {}               # tag index -> why it stays 4444 / 1555 although the table lists it (named exceptions)
 MAP_ID = "a10"        # set by main(); the map whose import_3d texture overrides apply
 BS_LILY = "\\lily top (baked)"   # bitmaps.json name suffix of a lily quad's baked bitmap (lily_quads.py; no tag behind it)
 USE_IMPORT = True     # --no-import clears it
@@ -1427,6 +1433,13 @@ def apply_texture_override(tag, img):
     return new
 
 
+def opaque_at_runtime(tag_index, cat, bi, veh, cc):
+    """True when this base map's alpha is never read (opaque_runtime table) and no bake hook gives its alpha a job."""
+    return (MAP_ID != "a10" and cat == "default" and bi == 0 and tag_index in OPAQUE_AT_RUNTIME and tag_index not in OPAQUE_EXCLUDE
+            and not veh and cc is None and tag_index not in CC_COPIES and tag_index not in ALPHA_FROM_BUMP and tag_index not in TINT and tag_index not in REFLECT and tag_index not in WEAR
+            and tag_index not in globals().get("EMBOSS_BUMP", ()))   # F-BEAUTY-BUMP (a10 / a50 branches): its relief is colour only, but the map keeps its decided format
+
+
 def convert_tag(m, tag, cc=None):
     """cc: (rgb, multipurpose tag) bakes a change colour copy of bitmap 0 (cc_copies)."""
     node = tag.node
@@ -1504,6 +1517,8 @@ def convert_tag(m, tag, cc=None):
         if cat in ("detail", "bump"):
             fmt = FMT_565   # the detail pass modulates colour only (OpenCE rasterizer_xbox_environment.c); alpha unused
         elif a.min() >= 250:
+            fmt = FMT_565
+        elif opaque_at_runtime(tag.index, cat, bi, veh, cc):
             fmt = FMT_565
         elif ((a < 8) | (a > 247)).mean() > 0.98:
             fmt = FMT_1555
@@ -1777,6 +1792,8 @@ def main(argv):
         TINT_GAIN = float(argv[argv.index("--tint-gain") + 1])
     if "--tint-sat" in argv:
         TINT_SAT = float(argv[argv.index("--tint-sat") + 1])
+    global OPAQUE_AT_RUNTIME
+    OPAQUE_AT_RUNTIME = orun.load(name, OPAQUE_TIER_B)
     TINT.update(tint_table(m))
     REFLECT.clear()
     REFLECT.update(reflect_table(m))   # the baked armour reflection (REFLECT_K, her Option 1)
