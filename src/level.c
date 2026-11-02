@@ -22098,6 +22098,7 @@ static int sun_flare_ready(void) {
         pvr_poly_compile(&sun_flare_hdr[i], &c);
     }
     sun_flare_state = 1;
+    printf("SUN FLARE on: %lu KB VRAM free\n", (unsigned long)(pvr_mem_available() / 1024));
     return 1;
 }
 
@@ -22137,9 +22138,11 @@ static void draw_sun(void) {
     float corner[4][5], rgb[3], alpha;
     const int occl = sun_occl_here();
     /* Flare maps' gameplay: the ghosts show wherever the sun is on screen, past the corona's cutoff, so the occlusion runs there too */
+    /* A cutscene: the same projection through its camera, no rays (no occlusion, DEPARTURE: F-SUN-MAPS); the cluster's sky_index still says indoors */
+    const int cine = !occl && sun_flare_tag(map_current()) && (cinema_mode || cinematic_on) && !gallery_on;
     float sv[3] = { 0, 0, 0 };
     float share = 0.0f;
-    if (occl) {
+    if (occl || cine) {
         float d[3];
         if (sun_glow_direction(map_current(), sky_index, d)) {
             const shz_vec3_t dv = shz_vec3_init(d[0], d[1], d[2]);
@@ -22149,13 +22152,14 @@ static void draw_sun(void) {
             if (sv[2] > 0.001f) { const float inv = shz_invf(sv[2]); share = sun_box_share(sv[0] * inv, sv[1] * inv, frustum_x, frustum_y); }
         }
         if (!(share > 0.0f)) { sun_occl_reset(&sun_occ); sun_core_full = 0; sun_occ_last_ms = 0; return; }   /* no rays, no reads */
-        if (!pause_active) sun_occl_update();
+        if (cine) { /* no rays: full, and sun_occ stays gameplay's */ }
+        else if (!pause_active) sun_occl_update();
         else sun_occ_last_ms = 0;
     }
-    const int chain = occl && sun_flare_ready();   /* no VRAM: the plain corona */
+    const int chain = (occl || cine) && sun_flare_ready();   /* no VRAM: the plain corona */
     if (chain) {
         const float inv = shz_invf(sv[2]);
-        draw_sun_flare(sv[0] * inv, sv[1] * inv, sv[2], (float)sun_occ.visibility * (1.0f / 255.0f) * share);
+        draw_sun_flare(sv[0] * inv, sv[1] * inv, sv[2], (cine ? 1.0f : (float)sun_occ.visibility * (1.0f / 255.0f)) * share);
     }
     if (!sun_glow_eval(map_current(), sky_index, right_axis, up_axis, fwd_axis, corner, rgb, &alpha)) {
         sun_core_full = 0;
