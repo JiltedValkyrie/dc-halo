@@ -66,6 +66,7 @@ build/version.o: EXTRA_CFLAGS += -include $(VERSION_STAMP)
 # compiles it out. The stamp rebuilds level.o whenever the value changes, so a bench object never reaches a normal image.
 # SHADERS_TEST=1: the test image's GRASS and SNOW rows and near ground pass (near_ground.h; EXECUTIVEACTIONS.md); 0, the default, compiles them out. It changes video_t, so every object rebuilds with it.
 SHADERS_TEST ?= 0
+comma := ,
 MATHFLAGS_SHADERS = -DSHADERS_TEST=$(SHADERS_TEST)
 SHADERS_STAMP = build/shaders_stamp.txt
 $(SHADERS_STAMP): FORCE
@@ -150,7 +151,7 @@ build/sh4der_%.o: $(SH4DER_CORE)/src/sh4der_%.c
 
 $(TARGET): $(OBJS) $(SH4ZAM_LIB)
 	@mkdir -p $(DC_OUT)
-	kos-cc -o $@ $(OBJS) $(SH4ZAM_LIB)
+	kos-cc $(if $(filter 1,$(SHADERS_TEST)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=memalign) -o $@ $(OBJS) $(SH4ZAM_LIB)
 
 # Self-boot MIL-CD, including bootstrap, scrambled executable and both sessions.
 disc: h2-map $(TARGET) cutscene-profile-bake

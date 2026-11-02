@@ -6,6 +6,15 @@ from pathlib import Path
 LEVEL = (Path(__file__).resolve().parents[1] / "src" / "level.c").read_text(encoding="utf-8", errors="replace")
 
 
+class KeepLast(unittest.TestCase):
+    def test_keep512_shrinks_last(self):
+        """F-RADAR-512: her 512 pick gives way only when nothing else can."""
+        at = LEVEL.index("static int fit_shrink_one(void) {")
+        body = LEVEL[at:LEVEL.index("\n}\n", at)]
+        self.assertIn("if (e->flags & TEXCAP_F_KEEP512) {", body)
+        self.assertIn("if (pick < 0) pick = keep;", body)
+
+
 class VramRetry(unittest.TestCase):
     def test_a_failed_load_upload_shrinks_and_retries(self):
         at = LEVEL.index("static gpu_texture *texture_for_scope(int entry, int scope) {")

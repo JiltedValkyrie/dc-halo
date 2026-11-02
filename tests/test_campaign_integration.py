@@ -100,6 +100,7 @@ static void campaign_bsp_hold_early(unsigned map) { (void)map; }   /* level.c: t
 static void campaign_bsp_hold_named(const char *bsp_name) { (void)bsp_name; }
 static void *campaign_bsp_placeholder;   /* level.c: F the BSP heap-fragmentation placeholder (campaign_bsp_placeholder_reserve/_free are copied below) */
 static size_t campaign_bsp_placeholder_size;   /* level.c: its bytes (BSP ARENA) */
+static char arena_bsp_path[96];   /* level.c: what the arena holds */
 #define BSP_ARENA_MAP(m) 0   /* level.c: the arena maps; none in the host harness */
 static void *campaign_body_placeholder;   /* level.c: the Chief's body hole (campaign_body_placeholder_reserve/_free are copied below) */
 #define PLAYER_BODY_HOLE (1024u * 1024u)
