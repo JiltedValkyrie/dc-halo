@@ -27,6 +27,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+import bake_limits  # total threads of all bakes <= cpu - reserve
+
 import numpy as np
 from PIL import Image
 
@@ -96,7 +98,7 @@ def main(argv):
         audio_bytes = (t / f"{name}.pcm").stat().st_size
         if not files or not audio_bytes or audio_bytes % 4:
             raise ValueError("movie needs nonempty video and stereo PCM audio")
-        with multiprocessing.Pool(args.jobs or None) as pool, (t / f"{name}.vqv").open("wb") as f:
+        with multiprocessing.Pool(args.jobs or bake_limits.worker_threads()) as pool, (t / f"{name}.vqv").open("wb") as f:
             f.write(b"DCVV" + struct.pack("<4I12x", len(files), fps, side, frame_bytes))
             # Consume each result while encoding; don't retain the whole movie in RAM.
             for blob in pool.imap(encode_frame, files, chunksize=4):
@@ -115,4 +117,5 @@ def main(argv):
 
 if __name__ == "__main__":
     multiprocessing.freeze_support()
+    bake_limits.apply()   # BelowNormal and the thread share when run alone
     main(sys.argv[1:])

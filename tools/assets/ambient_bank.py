@@ -54,6 +54,8 @@ import wave
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import bake_limits  # total threads of all bakes <= cpu - reserve
+
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
@@ -606,7 +608,7 @@ def build(name, plan_only=False, jobs=None):
     hm = HaloMap(XIso(cfg["HALO_XISO"]).read_file(f"maps/{name}.map"))
     sounds = {s["index"]: s for s in hm.sounds() if s["index"] in loops_use}
     baked = {}
-    with tempfile.TemporaryDirectory(prefix="haloamb_") as t, ThreadPoolExecutor(jobs or os.cpu_count() or 4) as ex:
+    with tempfile.TemporaryDirectory(prefix="haloamb_") as t, ThreadPoolExecutor(jobs or bake_limits.worker_threads()) as ex:
         tmp = Path(t)
         tags = sorted(loops_use)
         for tag, r in zip(tags, ex.map(lambda tag: bake_loop(sounds[tag], ffmpeg, str(wav2adpcm), tmp, hm.data) if tag in sounds else None, tags)):
@@ -735,4 +737,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    bake_limits.apply()   # BelowNormal and the thread share when run alone
     main()
