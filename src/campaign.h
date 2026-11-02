@@ -507,6 +507,10 @@ const campaign_point_t *campaign_start_point(const campaign_t *c, unsigned bsp);
  * the caller starts the level there, so the script's own switch is a no-op (campaign.c: a switch to the loaded BSP does nothing) and one load goes. CAMPAIGN_NONE otherwise (no change). The
  * state is restored to what campaign_start made; only the returned index is new. */
 #define CAMPAIGN_OPENING_TICKS 90
+/* F-START-POINT-OPENING (DEPARTURE, developer tool: level select past a map's beginning; OpenCE has no such start): the opening runs in the loaded level with its presentation dropped.
+ * Acks a dropped event, the BSP left as it was. Returns 0 not dropped (the caller applies it as usual), 1 dropped, 2 dropped and the opening is over (its scene or cinematic_stop), -1 ack refused. */
+#define CAMPAIGN_QUIET_TICKS 4000
+int campaign_quiet_ack(campaign_t *c, const campaign_event_t *e);
 uint32_t campaign_opening_bsp(campaign_t *c, int *headless);   /* *headless (may be NULL): 1 when every event before the scene was a spawn row, checkpoint request, fade or letterbox/skip/control camera, teleport inside the BSP or wake, i.e. all the level's headless opening pump (level.c campaign_headless_opening) applies without a loaded level */
 /* The scenario's second player starting location of that BSP (the package's __startalt_<bsp>), NULL if it has none. OpenCE game/players.c:1275 find_best_starting_location_index rates
  * every location and keeps the best of rating * sqrt(random): with no game engine every location is eligible (game_engine.c:3598 match_game_type) at rating 1, so a single player

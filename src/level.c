@@ -31306,11 +31306,19 @@ static void script_spawn_actor(uint32_t ref) {
 }
 
 static int scene_merged_done;   /* defined with level_campaign's scene state below */
+static int opening_quiet_result;   /* what the burst's campaign_events returned, handed to the frame's transition */
+static uint8_t opening_quiet;   /* F-START-POINT-OPENING: level select past the beginning, set by campaign_begin_state, ended by the burst in level_view */
 static int campaign_events(float dt) {
     for(int budget=0;budget<24;budget++) {
         const campaign_event_t *event=campaign_event(&campaign);
         if(!event) return 0;
         campaign_event_t e=*event;
+        if(opening_quiet) {
+            const int quiet=campaign_quiet_ack(&campaign,&e);
+            if(quiet<0) return -1;
+            if(quiet==2) opening_quiet=0;
+            if(quiet) { campaign_step(0,cam);continue; }
+        }
         /* A dead player's world keeps running (game.c:330-403) but the 92 tick wait ends in game_state_revert (main.c:2169), never in a BSP
          * switch, cutscene or mission end that the corpse tripped. These stay pending (unacked) until the revert replaces the state
          * (a script's own switch_bsp/cutscene/win can stall its track for those <= 92 ticks: the only departure). */
@@ -31858,9 +31866,42 @@ static int debug_cluster_ok(int c) {   /* a cluster with chunks and a real exten
         if (!(cluster_lo[c][k] <= cluster_hi[c][k]) || cluster_hi[c][k] - cluster_lo[c][k] >= 1e8f) return 0;
     return 1;
 }
+#if SHADERS_TEST
+/* TO VEHICLE: the k-th vehicle placement of this BSP in file order, NULL past the last, *count their number. Picks past the clusters on TELEPORT TO CLUSTER (LEFT from 0 wraps to them), repeatable spots for a vehicle pass. */
+static const dcvh_placement_t *debug_vehicle_placement(int k, int *count, int *index) {
+    const dcvh_placement_t *found = NULL;
+    int n = 0;
+    for (int i = 0; vehicle_ready && i < (int)vehicle_defs.placement_count; i++)
+        if ((vehicle_defs.placements[i].bsp_mask >> loading_bsp) & 1u) {
+            if (n == k) { found = &vehicle_defs.placements[i]; *index = i; }
+            n++;
+        }
+    *count = n;
+    return found;
+}
+static int debug_pick_ok(int c) { return c >= (int)counts[1] ? c < menu_debug_clusters : debug_cluster_ok(c); }
+#endif
 static void debug_teleport_frame(void) {
     menu_debug_clusters = menu_dev_image && !cinema_mode ? (int)counts[1] : 0;
     menu_debug_cluster_valid = debug_cluster_ok;
+#if SHADERS_TEST
+    {
+        int vehicle_picks = 0, vehicle_index = -1;
+        const int v = menu_debug_teleport - (int)counts[1];
+        const dcvh_placement_t *vp = debug_vehicle_placement(v, &vehicle_picks, &vehicle_index);
+        if (menu_debug_clusters) { menu_debug_clusters += vehicle_picks; menu_debug_cluster_valid = debug_pick_ok; }
+        if (v >= 0 && vp && menu_dev_image && !cinematic_on && !gameplay.player.dead) {   /* DEBUG TELEPORT: 6 wu off its right side, facing it */
+            menu_debug_teleport = -1;
+            if (player_vehicle >= 0) vehicle_player_leave();
+            const float side = vp->rot[0] - 1.5707963f;
+            cam[0] = vp->pos[0] + 6.0f * cosf(side); cam[1] = vp->pos[1] + 6.0f * sinf(side);
+            cam[2] = vp->pos[2] + 1.0f + COLL_RADIUS + coll_eye_offset(player_head);
+            yaw = side + 3.14159265f; pitch = 0.0f;
+            player_fall = 0; player_grounded = 0;
+            printf("DEBUG TELEPORT: vehicle %d of %d, placement %d, type %u at (%.1f %.1f %.1f)\n", v, vehicle_picks, vehicle_index, (unsigned)vp->type, (double)vp->pos[0], (double)vp->pos[1], (double)vp->pos[2]);
+        }
+    }
+#endif
     if (menu_debug_pick >= menu_debug_clusters) menu_debug_pick = 0;
     const int c = menu_debug_teleport;
     menu_debug_teleport = -1;
@@ -32900,6 +32941,17 @@ after_input:
              * the AI go on. The old port skipped them (a departure, removed). Autosave stays blocked: game_safe_to_save is false while any
              * player is dead (game.c:533, players.c:965 any_player_is_dead). */
             UPD_MARK("player+hud");
+            if(opening_quiet) {   /* F-START-POINT-OPENING: the whole opening before the first gameplay tick: globals, wakes, objectives, allegiance, spawns as scripted, nothing shown */
+                const uint32_t quiet_t0=(uint32_t)timer_ms_gettime64();
+                unsigned quiet_tick=0;
+                for(;opening_quiet && quiet_tick<CAMPAIGN_QUIET_TICKS;quiet_tick++) {
+                    campaign_step(1.0f/30.0f,cam);
+                    opening_quiet_result=campaign_events(1.0f/30.0f);
+                    if(opening_quiet_result) break;
+                }
+                printf("START POINT: opening ran quiet, %u ticks, %s, %lu ms\n",quiet_tick,opening_quiet ? "cap" : "ended",(unsigned long)((uint32_t)timer_ms_gettime64()-quiet_t0));
+                opening_quiet=0;
+            }
             PROFILE_JOB(FP_SCRIPT, campaign_step(dt,cam));
             UPD_MARK("campaign_step");
             if(firefight_mode) {   /* FIREFIGHT: the director's frame; B / Esc on the victory screen leaves */
@@ -32916,6 +32968,7 @@ after_input:
                 if(ff.retry) { paused=5;break; }   /* RETRY on the all-dead screen: level_firefight's status 5 is a fresh run (same side, arena, PLAYERS) */
             }
             int transition;PROFILE_JOB(FP_SCRIPT, transition=campaign_events(dt));
+            if(opening_quiet_result) { transition=opening_quiet_result;opening_quiet_result=0; }
             UPD_MARK("campaign_events");
             if(!gameplay.player.dead && !map_lost) autosave_frame(dt);
             UPD_MARK("autosave");
@@ -34208,6 +34261,7 @@ static int campaign_begin_state(unsigned difficulty) {
         const campaign_point_t *alt=campaign_start_alt(&campaign,p->bsp);
         if(alt && alt->bsp==p->bsp && (((uint32_t)timer_ms_gettime64()*2654435761u)>>31)) p=alt;
     }
+    opening_quiet=(uint8_t)(start_section>0 && map_current()!=MAP_A10);
     if(start_section>0 && map_current()!=MAP_A10) {   /* level select on a compiled map: the BSP's own start point, a developer teleport like an Alpha map's (docs/archive/campaign/MAPS.md); its scripts run from their beginning */
         const campaign_point_t *q=campaign_start_point(&campaign,map_start_bsp(map_current(),(unsigned)start_section));
         if(q && q->bsp!=CAMPAIGN_NONE) { p=q; campaign.state.bsp=q->bsp; }
@@ -34444,6 +34498,7 @@ begin_map:
         campaign_valid=1;
         heap_leak_row("level loaded");   /* F128: after the per-map loads above */
         heap_census_row("level loaded");
+        if(loaded) opening_quiet=0;
         if(loaded) opening_headless=0;   /* a saved game replaces the beginning: no opening to pump */
         if(loaded && save_apply(loaded)<0) {
             /* written by another build of this map's package (its package_id: the header's hash of the .dccp, which every rebuild changes, e.g. the per-difficulty
