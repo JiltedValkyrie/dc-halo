@@ -2,9 +2,8 @@
  * (real_math.c vector3d_from_euler_angles2d: x = cos(yaw) cos(pitch), y = sin(yaw) cos(pitch), z = sin(pitch))
  * and draws the lens tag when the view is inside its cutoff. The port keeps that direction and the 20 degree
  * cutoff, and draws one soft additive quad. Falloff in the tags is 0, so the glow fades from the centre of
- * the view out to the cutoff. A sky with no lens flare still gets the corona when its light is a small disc
- * (diameter under about 1 degree); a fill light (wide, no flare) does not. Indoor clusters have no sky index.
- * Host tested by tests/sun_glow_test.c. */
+ * the view out to the cutoff. Indoor clusters have no sky index.
+ * Lead's call 2026-11-01: a sky with no OpenCE lens has no corona (SUN_GLOW_UNFLARED_ROWS). Host tested by tests/sun_glow_test.c. */
 #ifndef DCE_SUN_GLOW_H
 #define DCE_SUN_GLOW_H
 
@@ -12,6 +11,9 @@
 #define SUN_GLOW_CUTOFF 0.3490658504f   /* 20 degrees, the sun lens tags' cutoff angle */
 #define SUN_GLOW_HALF 0.2125565617f     /* tan(12 degrees): the card's half size at unit view depth */
 #define SUN_GLOW_DEPTH 1e-10f           /* in front of the sky mesh (~1e-12), behind planets (1e-9) and the world */
+
+/* 1 restores the corona on the 7 sky rows OpenCE gives no lens flare (a50 x2, b40, c40, d20, d40a, d40b). */
+#define SUN_GLOW_UNFLARED_ROWS 0
 
 /* 1 when this map and cluster sky index have a corona. */
 int sun_glow_has(unsigned map, int sky);
@@ -29,5 +31,49 @@ int sun_glow_eval(unsigned map, int sky, const float right[3], const float up[3]
 
 /* ARGB4444 white disc, alpha 15 at the centre and 0 at the rim. `side` is the width (SUN_GLOW_TEX at runtime). */
 void sun_glow_texture(unsigned short *out, unsigned side);
+
+/* Occlusion, gameplay on a30 only (F-SUN-OCCLUSION). OpenCE counts visible pixels in a box about the flare (rasterizer_xbox_widgets.c:944); the PVR has no query.
+ * Rays: 12 points over the flare's occlusion radius (50 wu at 1023.875 wu, render_sky.c:235), two a frame: the BSP, scenery with a coll tag, doors.
+ * Frame probe: the last finished frame's pixels on a small core disc drawn at full strength whatever the fraction, which catches limbs and leaves with no collision.
+ * A frame that never shows the core proves nothing and the rays stand alone. */
+#define SUN_PROBE_CORE 1            /* her look call: 0 = no core disc, no frame read, rays only */
+#define SUN_OCC_POINTS 12
+#define SUN_OCC_RAY_LEN 1023.875f
+#define SUN_OCC_SPREAD 0.0488f      /* 50 / 1023.875 */
+#define SUN_CORE_HALF 0.0525f       /* about 24 px half width at 640 and 70 degrees: bright to about a third of that, the texture falls off */
+#define SUN_PROBE_SPREAD 0.0175f    /* about 8 px: a third of the OpenCE box (half 23 px), the core is only saturated that far (DEPARTURE) */
+#define SUN_PROBE_STILL_PX 4.0f     /* the frame may be older than one frame (pvr_wait_ready returns when the render starts): read it only while the core stays this near... */
+#define SUN_PROBE_STILL_FRAMES 3    /* ...for this many frames */
+#define SUN_PROBE_DARK_READS 2      /* reads with no lit sample before the frame's word counts: a torn read must not zero the sun */
+#define SUN_PROBE_UNPROVEN 300u     /* frames in the open with no lit sample before the once-only log */
+
+typedef struct {
+    unsigned short clear;   /* one bit a ray point */
+    unsigned char next, visibility;   /* the next ray; OpenCE's occlusion byte, 0-255 */
+    unsigned char proven;   /* a sample has shown the core: this frame buffer can be read */
+    unsigned char dark, still;   /* reads in a row with no lit sample; frames the core stayed near (anchor_x, anchor_y) */
+    float anchor_x, anchor_y;
+} sun_occl_t;
+
+void sun_occl_reset(sun_occl_t *s);   /* all clear, full visibility; `proven` kept */
+/* Unit offset of point i (x, y) over the disc: the centre, an inner ring of 5, an outer of 6. */
+void sun_occl_offset(int i, float *x, float *y);
+void sun_occl_ray(sun_occl_t *s, int i, int clear);
+/* 1 when a ray's hit is the sky: the BSP's axis aligned outer box, no material (a30: x / y / z walls at 280-400 wu). */
+int sun_ray_hit_is_sky(unsigned material, const float normal[3]);
+/* Where the core landed this frame. 1 when it stayed near for long enough to trust the frame buffer. */
+int sun_core_still(sun_occl_t *s, float x, float y);
+/* 1 when an RGB565 pixel is near white: the additive core on the sky. */
+int sun_probe_lit(unsigned short rgb565);
+/* Latest visibility 0-255: the rays, and once proven the lower of the rays and lit / samples. samples 0: no frame this time. */
+int sun_occl_latest(sun_occl_t *s, int lit, int samples);
+/* rasterizer_lights.c:673-705: 0 at once; up a quarter, down a half per 30 Hz tick, at least a step a frame. t / (t + 3) and t / (t + 1) stand in for pow: exact at one tick. */
+unsigned char sun_occl_smooth(unsigned char previous, int latest, float frame_ticks);
+/* Core alpha 0-1 from sun_glow_strength: full except the last quarter of the fade, so it does not pop at the cutoff. */
+float sun_core_alpha(float strength);
+/* Frame buffer pixel of a view direction (x / z, y / z). fsaa_x: the tile space over the buffer, which stays the mode's width. */
+void sun_frame_xy(float vx, float vy, float mid, float focal, float xsq, float rscale_x, float rscale, float fsaa_x, float *x, float *y);
+/* Sample i about a centre, in the frame or 0. rx, ry: SUN_PROBE_SPREAD in frame pixels. */
+int sun_probe_xy(float cx, float cy, float rx, float ry, int i, int w, int h, int *x, int *y);
 
 #endif

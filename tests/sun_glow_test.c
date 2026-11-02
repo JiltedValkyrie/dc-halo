@@ -52,6 +52,77 @@ int main(void) {
     if (!sun_glow_eval(1, 0, r2, u2, f2, corner, rgb, &alpha) || !(alpha > 0.9f))
         return 15;
 
+    /* The 7 sky rows with no OpenCE lens have no corona; those with one keep it. */
+    if (sun_glow_has(2, 0) || sun_glow_has(2, 1) || sun_glow_has(4, 0) || sun_glow_has(7, 0) || sun_glow_has(8, 0) || sun_glow_has(9, 1) || sun_glow_has(9, 2))
+        return 30;
+    if (!sun_glow_has(0, 0) || !sun_glow_has(0, 1) || !sun_glow_has(1, 0) || !sun_glow_has(1, 1) || !sun_glow_has(3, 0) || !sun_glow_has(9, 0) || !sun_glow_has(9, 3) || !sun_glow_has(9, 4))
+        return 31;
+    /* Rays alone: the fraction of clear points, the frame unproven. */
+    sun_occl_t oc = { 0 };
+    sun_occl_reset(&oc);
+    if (oc.visibility != 255 || sun_occl_latest(&oc, 0, 0) != 255 || sun_occl_latest(&oc, 0, 12) != 255 || oc.proven)
+        return 32;
+    for (int i = 0; i < 6; i++)
+        sun_occl_ray(&oc, i, 0);
+    if (sun_occl_latest(&oc, 0, 12) != 128)
+        return 33;
+    /* A lit sample proves the frame: from then the lower of the two, and an all dark frame is 0. */
+    if (sun_occl_latest(&oc, 3, 12) != 64 || !oc.proven || sun_occl_latest(&oc, 12, 12) != 128)
+        return 34;
+    /* One dark read is no word (the frame may be torn); the second is. */
+    if (sun_occl_latest(&oc, 0, 12) != 128 || sun_occl_latest(&oc, 0, 12) != 0 || sun_occl_latest(&oc, 1, 12) != 21 || sun_occl_latest(&oc, 0, 12) != 128)
+        return 34;
+    sun_occl_reset(&oc);
+    if (!oc.proven || sun_occl_latest(&oc, 0, 0) != 255)   /* no frame this time: rays */
+        return 35;
+    for (int i = 0; i < SUN_OCC_POINTS; i++)
+        sun_occl_ray(&oc, i, 0);
+    if (sun_occl_latest(&oc, 12, 12) != 0)   /* a bright thing in front of a wall: the rays win */
+        return 36;
+    /* rasterizer_lights.c: 0 at once, up a quarter, down a half a tick, a minimum step, a dead band going up */
+    if (sun_occl_smooth(200, 0, 1.0f) != 0 || sun_occl_smooth(0, 200, 1.0f) != 50 || sun_occl_smooth(200, 100, 1.0f) != 150)
+        return 37;
+    if (sun_occl_smooth(0, 200, 0.01f) != 1 || sun_occl_smooth(200, 100, 0.01f) != 199 || sun_occl_smooth(100, 103, 1.0f) != 100 || sun_occl_smooth(100, 100, 1.0f) != 100)
+        return 38;
+    /* The BSP's outer box is the sky; a real surface, or a slope with no material, is not. */
+    const float axial[3] = { 0, 1, 0 }, slope[3] = { 0.6f, 0.8f, 0 };
+    if (!sun_ray_hit_is_sky(255, axial) || sun_ray_hit_is_sky(3, axial) || sun_ray_hit_is_sky(255, slope))
+        return 46;
+    /* The frame is read only after the core stays near; a pan starts the count again. */
+    sun_occl_reset(&oc);
+    oc.anchor_x = oc.anchor_y = 0;
+    if (sun_core_still(&oc, 100, 100) || sun_core_still(&oc, 101, 100) || sun_core_still(&oc, 102, 101) || !sun_core_still(&oc, 102, 102))
+        return 47;
+    if (sun_core_still(&oc, 120, 102) || sun_core_still(&oc, 120, 102))
+        return 48;
+    if (!sun_probe_lit(0xffff) || sun_probe_lit(0x0000) || sun_probe_lit(0xf800) || sun_probe_lit(0x07e0) || !sun_probe_lit((26 << 11) | (54 << 5) | 26) || sun_probe_lit((25 << 11) | (54 << 5) | 26))
+        return 39;
+    if (sun_core_alpha(0.25f) < 0.999f || !near(sun_core_alpha(0.125f), 0.5f) || sun_core_alpha(0.0f) != 0.0f)
+        return 40;
+    /* The frame buffer pixel of the screen centre, and one to the right, in each mode: 640 and 480p, 320x240, 768 wide (the 640 layout centred), AA 2X (tile space 1280, buffer 640). */
+    float fx, fy;
+    const struct { float mid, rx, r, fsaa, cx, cy, dx; } modes[] = {
+        { 320, 1, 1.0f, 1, 320, 240, 100 },
+        { 160, 0.5f, 0.5f, 1, 160, 120, 50 },
+        { 384, 1, 1.0f, 1, 384, 240, 100 },
+        { 640, 2, 1.0f, 2, 320, 240, 100 },
+    };
+    for (unsigned k = 0; k < sizeof(modes) / sizeof(modes[0]); k++) {
+        sun_frame_xy(0, 0, modes[k].mid, 500, 1, modes[k].rx, modes[k].r, modes[k].fsaa, &fx, &fy);
+        if (!near(fx, modes[k].cx) || !near(fy, modes[k].cy))
+            return 41;
+        sun_frame_xy(0.2f, 0, modes[k].mid, 500, 1, modes[k].rx, modes[k].r, modes[k].fsaa, &fx, &fy);
+        if (!near(fx, modes[k].cx + modes[k].dx))
+            return 42;
+    }
+    int px, py;
+    if (!sun_probe_xy(320, 240, 8, 8, 0, 640, 480, &px, &py) || px != 320 || py != 240)
+        return 43;
+    if (!sun_probe_xy(320, 240, 8, 8, 7, 640, 480, &px, &py) || px != 320 || py != 232)   /* up is a lower row */
+        return 44;
+    if (sun_probe_xy(1, 240, 8, 8, 8, 640, 480, &px, &py) || sun_probe_xy(639, 240, 8, 8, 6, 640, 480, &px, &py) || sun_probe_xy(320, 1, 8, 8, 7, 640, 480, &px, &py))
+        return 45;
+
     unsigned short tex[8 * 8];
     sun_glow_texture(tex, 8);
     if ((tex[3 * 8 + 3] >> 12) < 14)

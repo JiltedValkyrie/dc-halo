@@ -7,25 +7,26 @@
 typedef struct {
     unsigned char map, sky;
     float yaw, pitch, r, g, b, power;
+    unsigned char flare;   /* OpenCE gives this sky light a lens flare */
 } sun_glow_light_t;
 
 /* yaw, pitch in radians. Colour and power are the sky light's, not the lens reflection tint. */
 static const sun_glow_light_t suns[] = {
-    { 0, 0,  1.7453f, -0.5236f, 0.984f, 0.984f, 0.976f, 1.2f }, /* a10 sky\space\space */
-    { 0, 1,  0.1745f, -0.5236f, 0.984f, 0.984f, 0.976f, 1.2f }, /* a10 sky\sky_x10\space_x10 */
-    { 1, 0, -2.4086f,  0.4538f, 0.870f, 0.860f, 0.820f, 1.1f }, /* a30 skydusk0 */
-    { 1, 1, -2.4086f,  0.6109f, 0.870f, 0.860f, 0.820f, 1.1f }, /* a30 skydusk1 */
-    { 2, 0, -2.4435f,  0.2618f, 0.510f, 0.510f, 0.510f, 0.4f }, /* a50 skynight0, no flare */
-    { 2, 1, -2.4435f,  0.2618f, 0.500f, 0.500f, 0.500f, 0.4f }, /* a50 skynight1, no flare */
-    { 3, 0,  0.8727f,  0.6109f, 0.906f, 0.894f, 0.796f, 1.7f }, /* b30 clear afternoon */
-    { 4, 0,  0.7854f,  1.2043f, 1.000f, 1.000f, 1.000f, 1.4f }, /* b40 snowy, no flare */
-    { 7, 0,  2.0944f,  1.2043f, 0.094f, 0.400f, 0.514f, 0.85f }, /* c40 snowy, no flare */
-    { 8, 0, -2.4435f,  0.2618f, 0.510f, 0.510f, 0.510f, 0.4f }, /* d20 sky_start, no flare */
-    { 9, 0, -1.5708f,  1.0472f, 0.875f, 0.867f, 0.824f, 1.5f }, /* d40 skyofdoom */
-    { 9, 1,  1.3963f,  0.1745f, 0.906f, 0.871f, 0.796f, 1.4f }, /* d40 skyofdoom_d40a, no flare */
-    { 9, 2,  0.0000f,  0.1745f, 0.906f, 0.871f, 0.796f, 1.4f }, /* d40 skyofdoom_d40b, no flare */
-    { 9, 3, -1.8326f,  0.4363f, 0.906f, 0.871f, 0.796f, 1.4f }, /* d40 cinematic */
-    { 9, 4,  0.1745f, -0.5236f, 0.984f, 0.984f, 0.976f, 1.2f }, /* d40 space_x10 */
+    { 0, 0,  1.7453f, -0.5236f, 0.984f, 0.984f, 0.976f, 1.2f, 1 }, /* a10 sky\space\space */
+    { 0, 1,  0.1745f, -0.5236f, 0.984f, 0.984f, 0.976f, 1.2f, 1 }, /* a10 sky\sky_x10\space_x10 */
+    { 1, 0, -2.4086f,  0.4538f, 0.870f, 0.860f, 0.820f, 1.1f, 1 }, /* a30 skydusk0 */
+    { 1, 1, -2.4086f,  0.6109f, 0.870f, 0.860f, 0.820f, 1.1f, 1 }, /* a30 skydusk1 */
+    { 2, 0, -2.4435f,  0.2618f, 0.510f, 0.510f, 0.510f, 0.4f, 0 }, /* a50 skynight0, no flare */
+    { 2, 1, -2.4435f,  0.2618f, 0.500f, 0.500f, 0.500f, 0.4f, 0 }, /* a50 skynight1, no flare */
+    { 3, 0,  0.8727f,  0.6109f, 0.906f, 0.894f, 0.796f, 1.7f, 1 }, /* b30 clear afternoon */
+    { 4, 0,  0.7854f,  1.2043f, 1.000f, 1.000f, 1.000f, 1.4f, 0 }, /* b40 snowy, no flare */
+    { 7, 0,  2.0944f,  1.2043f, 0.094f, 0.400f, 0.514f, 0.85f, 0 }, /* c40 snowy, no flare */
+    { 8, 0, -2.4435f,  0.2618f, 0.510f, 0.510f, 0.510f, 0.4f, 0 }, /* d20 sky_start, no flare */
+    { 9, 0, -1.5708f,  1.0472f, 0.875f, 0.867f, 0.824f, 1.5f, 1 }, /* d40 skyofdoom */
+    { 9, 1,  1.3963f,  0.1745f, 0.906f, 0.871f, 0.796f, 1.4f, 0 }, /* d40 skyofdoom_d40a, no flare */
+    { 9, 2,  0.0000f,  0.1745f, 0.906f, 0.871f, 0.796f, 1.4f, 0 }, /* d40 skyofdoom_d40b, no flare */
+    { 9, 3, -1.8326f,  0.4363f, 0.906f, 0.871f, 0.796f, 1.4f, 1 }, /* d40 cinematic */
+    { 9, 4,  0.1745f, -0.5236f, 0.984f, 0.984f, 0.976f, 1.2f, 1 }, /* d40 space_x10 */
 };
 
 static const sun_glow_light_t *sun_find(unsigned map, int sky) {
@@ -33,7 +34,7 @@ static const sun_glow_light_t *sun_find(unsigned map, int sky) {
         return 0;
     for (unsigned i = 0; i < sizeof(suns) / sizeof(suns[0]); i++)
         if (suns[i].map == map && suns[i].sky == (unsigned)sky)
-            return &suns[i];
+            return SUN_GLOW_UNFLARED_ROWS || suns[i].flare ? &suns[i] : 0;
     return 0;
 }
 
@@ -84,6 +85,105 @@ int sun_glow_eval(unsigned map, int sky, const float right[3], const float up[3]
     rgb[1] = L->g;
     rgb[2] = L->b;
     *alpha = a;
+    return 1;
+}
+
+void sun_occl_reset(sun_occl_t *s) {
+    s->clear = (unsigned short)((1u << SUN_OCC_POINTS) - 1u);
+    s->next = 0;
+    s->visibility = 255;
+    s->dark = s->still = 0;
+}
+
+void sun_occl_offset(int i, float *x, float *y) {
+    static const float p[SUN_OCC_POINTS][2] = {
+        { 0.0f, 0.0f },
+        { 0.5f, 0.0f }, { 0.1545f, 0.4755f }, { -0.4045f, 0.2939f }, { -0.4045f, -0.2939f }, { 0.1545f, -0.4755f },
+        { 0.866f, 0.5f }, { 0.0f, 1.0f }, { -0.866f, 0.5f }, { -0.866f, -0.5f }, { 0.0f, -1.0f }, { 0.866f, -0.5f },
+    };
+    *x = p[i][0];
+    *y = p[i][1];
+}
+
+void sun_occl_ray(sun_occl_t *s, int i, int clear) {
+    if (clear)
+        s->clear |= (unsigned short)(1u << i);
+    else
+        s->clear &= (unsigned short)~(1u << i);
+}
+
+int sun_ray_hit_is_sky(unsigned material, const float n[3]) {
+    return material == 255u && (shz_fabsf(n[0]) > 0.999f || shz_fabsf(n[1]) > 0.999f || shz_fabsf(n[2]) > 0.999f);
+}
+
+int sun_core_still(sun_occl_t *s, float x, float y) {
+    if (shz_fabsf(x - s->anchor_x) >= SUN_PROBE_STILL_PX || shz_fabsf(y - s->anchor_y) >= SUN_PROBE_STILL_PX) {
+        s->anchor_x = x;
+        s->anchor_y = y;
+        s->still = 0;
+        return 0;
+    }
+    if (s->still < SUN_PROBE_STILL_FRAMES)
+        s->still++;
+    return s->still >= SUN_PROBE_STILL_FRAMES;
+}
+
+int sun_probe_lit(unsigned short c) {
+    return (c >> 11) >= 26u && ((c >> 5) & 63u) >= 54u && (c & 31u) >= 26u;   /* 85% of each channel */
+}
+
+int sun_occl_latest(sun_occl_t *s, int lit, int samples) {
+    int n = 0;
+    for (int i = 0; i < SUN_OCC_POINTS; i++)
+        n += (s->clear >> i) & 1;
+    int v = (255 * n + SUN_OCC_POINTS / 2) / SUN_OCC_POINTS;
+    if (lit > 0) {
+        s->proven = 1;
+        s->dark = 0;
+    } else if (samples > 0 && s->dark < SUN_PROBE_DARK_READS) {
+        s->dark++;
+    }
+    if (s->proven && samples > 0 && (lit > 0 || s->dark >= SUN_PROBE_DARK_READS)) {
+        int f = (255 * lit + samples / 2) / samples;
+        if (f < v)
+            v = f;
+    }
+    return v;
+}
+
+unsigned char sun_occl_smooth(unsigned char previous, int latest, float frame_ticks) {
+    if (latest <= 0)
+        return 0;
+    if (latest > previous) {
+        int d = latest - previous;
+        if (d < 4)
+            return previous;
+        int step = (int)((float)d * (frame_ticks * shz_invf(frame_ticks + 3.0f)) + 0.5f);
+        return (unsigned char)(previous + (step < 1 ? 1 : step > d ? d : step));
+    }
+    if (latest < previous) {
+        int d = previous - latest;
+        int step = (int)((float)d * (frame_ticks * shz_invf(frame_ticks + 1.0f)) + 0.5f);
+        return (unsigned char)(previous - (step < 1 ? 1 : step > d ? d : step));
+    }
+    return previous;
+}
+
+float sun_core_alpha(float strength) { return shz_saturatef(strength * 4.0f); }
+
+void sun_frame_xy(float vx, float vy, float mid, float focal, float xsq, float rscale_x, float rscale, float fsaa_x, float *x, float *y) {
+    *x = (mid + vx * focal * xsq * rscale_x) * shz_invf(fsaa_x);
+    *y = (240.0f - vy * focal) * rscale;
+}
+
+int sun_probe_xy(float cx, float cy, float rx, float ry, int i, int w, int h, int *x, int *y) {
+    float ox, oy;
+    sun_occl_offset(i, &ox, &oy);
+    float px = cx + ox * rx, py = cy - oy * ry;
+    if (!(px >= 0.0f) || !(py >= 0.0f) || px >= (float)w || py >= (float)h)
+        return 0;
+    *x = (int)px;
+    *y = (int)py;
     return 1;
 }
 
