@@ -137,8 +137,8 @@ class ObjectDetailRuntimeTests(unittest.TestCase):
         self.assertLess(detail.index("draw_model_detail(0);"), detail.index("for (uint32_t k = 0; material_detail_texture"))
         # the Chief: no runtime fade (his mips turn grey as on Xbox); the scenery and BSP after him: the DETAIL DISTANCE fade
         self.assertLess(detail.index("detail_fade_p = (detail_fade_t){ 0.0f, 0.0f };"), detail.index("draw_hero_detail();"))
-        self.assertLess(detail.index("draw_hero_detail();"), detail.index("detail_fade_p = detail_fade_init(detail_far);"))
-        self.assertLess(detail.index("detail_fade_p = detail_fade_init(detail_far);"), detail.index("draw_model_detail(0);"))
+        self.assertLess(detail.index("draw_hero_detail();"), detail.index("detail_fade_p = detail_fade_for(detail_far);"))
+        self.assertLess(detail.index("detail_fade_p = detail_fade_for(detail_far);"), detail.index("draw_model_detail(0);"))
         self.assertNotIn("(detail_far <= 0.0f && bump_far <= 0.0f) ||", detail)   # DETAIL DISTANCE OFF keeps the Chief's layer
         self.assertIn("(!material_detail_texture && !model_detail_count && !fp_arms_detail) || verts_left <= DETAIL_RESERVE + 6", detail)   # a10: object detail without BSP detail
         self.assertIn("if (fp_arms_detail || model_detail_count) {   /* the Chief first", detail)

@@ -43,7 +43,7 @@ class DetailFadeTests(unittest.TestCase):
         self.assertIn("const int world = detail_far > 0.0f || bump_far > 0.0f || flow_materials;", body)   # and flowing water (FLOW_ROW), out to FLOW_REACH whatever the sliders say
         self.assertIn("material_detail_texture && world && k < chunk_order_count", body)
         self.assertNotIn("DETAIL_FAR", body)                           # the sliders, not the old constant
-        self.assertIn("detail_fade_init(detail_far)", body)
+        self.assertIn("detail_fade_for(detail_far)", body)
         self.assertIn("int is_bump = (layer->func & DETAIL_LAYER_BUMP) != 0;", body)
         self.assertIn("float layer_far = is_bump ? bump_far : wrow && l == 0 ? flow_far : detail_far;", body)   # flowing water draws to flow_far (FLOW_REACH)
         self.assertRegex(body, r"detail_offset_n = is_bump \? 0.0f : func == DETAIL_FUNC_MUL \? DETAIL_NEUTRAL_MUL : DETAIL_NEUTRAL_MUL2")
