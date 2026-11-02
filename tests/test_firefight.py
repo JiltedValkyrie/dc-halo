@@ -93,7 +93,7 @@ class FirefightPins(unittest.TestCase):
         body = level[start:]
         for forbidden in ("save_write(", "save_vmu_write(", "settings_save("):
             self.assertNotIn(forbidden, body)   # the mode writes nothing
-        self.assertIn("#define VERSION 41", read("src/settings.c"))   # HALOCFG is untouched
+        self.assertIn("#define VERSION 42", read("src/settings.c"))   # HALOCFG is untouched
 
     def test_ring_only_what_the_host_has(self):
         level = read("src/level.c")
@@ -131,7 +131,7 @@ class FirefightPins(unittest.TestCase):
         self.assertIn("firefight_vmu_load(&menu.ff_table)", main_c)
         self.assertIn("case PAGE_FF_SCORES: page_ff_scores(&p, m); return 1;", read("src/menu_draw.c"))
         self.assertIn('#define FFR_FILE_NAME "HALOFIRE"', read("src/firefight_record.h"))
-        self.assertIn("#define VERSION 41", read("src/settings.c"))   # HALOCFG untouched
+        self.assertIn("#define VERSION 42", read("src/settings.c"))   # HALOCFG untouched
         self.assertNotIn("settings_save(", read("src/firefight_vmu.c"))
         self.assertIn("**best sixteen runs**", read("docs/GAME_GUIDE.md"))
         record = read("src/firefight_record.h")

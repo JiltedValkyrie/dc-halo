@@ -43,6 +43,12 @@ static int settings_shown(const menu_t *m, int id) {
     return id != SROW_VIDEO || main_mode(m) != 2;
 }
 
+/* The first start goes on to THEME when that answer is missing (a save older than v42 counts as answered) */
+static void after_scheme(menu_t *m) {
+    m->theme_row = m->theme;
+    m->page = m->theme_asked ? PAGE_MAIN : PAGE_THEME_ASK;
+}
+
 int menu_settings_rows(const menu_t *m) {
     int n = 0;
     for (int id = 0; id < SROW_IDS; id++) n += settings_shown(m, id);
@@ -815,9 +821,20 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->defaults_choice) {
             defaults(m);
             controls_defaults(m);
+            m->theme = 0;   /* FEET FIRST; the asked bit stays */
             if (main_mode(m) != 2) video_restore(m);   /* a run has no VIDEO: its arena's video stays fixed */
         }
         m->page = PAGE_SETTINGS;
+        return MENU_ACCEPT;
+    }
+    if (m->page == PAGE_THEME_ASK) {   /* the first start, after the controls: which look (the page draws in the highlighted row; B keeps the theme in use) */
+        if (movement & (INPUT_UP | INPUT_DOWN)) { m->theme_row ^= 1; return MENU_MOVE; }
+        if (pressed & INPUT_BACK) { m->scheme_row = clamp(m->controls.scheme, 0, CONTROLS_SCHEMES - 1); m->page = PAGE_SCHEME_ASK; return MENU_BACK; }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        m->theme = m->theme_row;
+        m->theme_asked = 1;
+        m->dirty = 1;
+        m->page = PAGE_MAIN;
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_SCHEME_ASK) {   /* the first start: which controls do you have (a modal list; B goes back to the title, which asks again) */
@@ -836,7 +853,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->controls.scheme = m->scheme_row;
         m->unlocks |= (int)MENU_FLAG_SCHEME_ASKED;
         m->dirty = 1;
-        m->page = PAGE_MAIN;
+        after_scheme(m);
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_SCHEME_WARN) {
@@ -847,7 +864,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->controls.scheme = SCHEME_DUAL_STICK;   /* kept: the player has the adapter */
         m->unlocks |= (int)MENU_FLAG_SCHEME_ASKED;
         m->dirty = 1;
-        m->page = PAGE_MAIN;
+        after_scheme(m);
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_DISCOG) return discog_page(m, pressed, movement);
@@ -905,7 +922,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     if (m->page == PAGE_TITLE) {
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         if (!(m->unlocks & (int)MENU_FLAG_SCHEME_ASKED)) { m->scheme_row = clamp(m->controls.scheme, 0, CONTROLS_SCHEMES - 1); m->page = PAGE_SCHEME_ASK; return MENU_ACCEPT; }   /* the first start */
-        m->page = PAGE_MAIN;
+        after_scheme(m);
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_PAUSE) {
@@ -1632,6 +1649,10 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             if (!accept) return MENU_SILENT;
             m->page = PAGE_DEBUG;
             if (m->video_tab < VIDEO_TABS) { m->video_tab = VIDEO_TABS; m->video_row = 0; }
+            break;
+        case SROW_THEME:   /* two values: LEFT / RIGHT / A all flip it, live */
+            m->theme ^= 1;
+            m->dirty = 1;
             break;
         case SROW_CHIEF:   /* two values: LEFT / RIGHT / A all flip it */
             m->unlocks ^= (int)MENU_FLAG_ALT_CHIEF;

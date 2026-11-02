@@ -7,10 +7,11 @@
 #include "menu.h"
 
 #if SHADERS_TEST
-#define SETTINGS_SIZE 329   /* the test image: bytes 327, 328 GRASS, SNOW; a shorter save: OFF. Release keeps 327 and reads a longer save, ignoring them */
+#define SETTINGS_SIZE 330   /* the test image: bytes 328, 329 GRASS, SNOW (v42); an older or shorter save: OFF. Release keeps 328 and reads a longer save, ignoring them */
 #else
-#define SETTINGS_SIZE 327   /* byte 326: WATER RIPPLES (v41; a shorter save: OFF); */
+#define SETTINGS_SIZE 328   /* byte 327: theme, asked bit (v42); byte 326: WATER RIPPLES (v41; a shorter save: OFF); */
 #endif
+#define SETTINGS_SIZE_V42 328
 #define SETTINGS_SIZE_V40 326   /* byte 325: FLASHLIGHT SENSITIVITY index (optional, 2026-10-29, no version step; a shorter save: the default 125 %); byte 324: campaign FOV degrees (optional, 2026-10-28); bytes 322-323 (2026-10-27, no version step, as byte 321): the dev images' DEBUG / COMPARE / TOOLS rows; a shorter save reads them OFF. versions 2 to 37: 320 bytes (3 adds the video options at byte 304); version 38 adds byte 320 (AGE), then byte 321 (the unlocks, 2026-10-23,
                              * no version step: a 321 byte v38 save reads no unlocks, an older build reads a 322 byte save and ignores the byte); version 1 saves were the first 16 bytes */
 #define SETTINGS_SIZE_V39 322   /* the save before the DEBUG bytes */
