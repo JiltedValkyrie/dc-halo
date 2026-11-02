@@ -2474,7 +2474,8 @@ static void seated_gunner(void) {
         g_slot = gameplay_spawn(&game, 1, 1, 400, GP_GRUNT, GP_COVENANT, start, 0);
         gameplay_actor_t *ga = &game.actors[g_slot];
         ga->ai_flags |= GP_AI_SEATED; ga->vlink = GP_VLINK_LINKED; ga->variant = 0;
-        const wpn_ai_fire_t *vf = wpn_ai_fire_at(0);
+        const wpn_ai_fire_t *vf = wpn_vehicle_ai_fire(turret);   /* the weapon's variant, b6 boot: matched 0 on the actor's */
+        CHECK(vf->firing_tag != wpn_ai_fire_at(0)->firing_tag, "bombard: the weapon's variant is not the actor's");
         gameplay_set_bombard(shell ? vf->firing_tag : 0u, shell ? 7.0f : 0.0f);
         ticks(120, &w);
         float spot[3];
