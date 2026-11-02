@@ -89,6 +89,8 @@ class WaterRows(unittest.TestCase):
             source = (ROOT / path).read_text(encoding="utf-8")
             self.assertGreaterEqual(source.count("#if SHADERS_TEST"), 1, path)
         self.assertIn("SHADERS_TEST ?= 0", (ROOT / "Makefile").read_text(encoding="utf-8"))
+        settings = (ROOT / "src/settings.c").read_text(encoding="utf-8")
+        self.assertNotIn("shader_water_z", settings)   # WATER DEPTH TEST: session only, no save byte
 
     def test_off_means_no_new_path(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")

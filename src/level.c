@@ -4068,6 +4068,12 @@ static float water_sky[3];
 static float detail_scroll_u, detail_scroll_v;   /* added to a detail layer's uv: the water ripple's scroll (draw_detail), 0 for every other layer */
 static int detail_nudge;   /* draw_detail: a water ripple's layer is lifted DETAIL_NUDGE_WU toward the eye (draw_chunk), so its triangles sort after the body's */
 #define DETAIL_NUDGE_WU 0.05f   /* wu: the water ripple's lift (convert_bsp.py COINCIDENT_NUDGE is the sheets' own) */
+#if SHADERS_TEST
+/* WATER DEPTH TEST (F-WATER-ZFIGHT), one suspect at a time: water and flow rung lift / 4; ripple lift / 4; world near plane 0.25 wu (a diagnosis, never ship: it opens walls) */
+enum { WATER_Z_OFF, WATER_Z_LADDER, WATER_Z_RIPPLE, WATER_Z_NEAR };
+static int water_z_test;
+#define WATER_Z_NEAR_WU 0.25f
+#endif
 static inline const bsp_world_env *water_row(uint32_t material) {
     return world_env && (world_env[material].flags & WATER_ROW) ? &world_env[material] : NULL;
 }
@@ -4587,7 +4593,11 @@ static void draw_chunk(const bsp_chunk *c) {
                 } else {
                     SHZ_PREFETCH(&src[i + 2]);
                     p = shz_xmtrx_transform_point3(shz_vec3_init(src[i].x, src[i].y, src[i].z));
+#if SHADERS_TEST
+                    if (detail_nudge) p.z -= water_z_test == WATER_Z_RIPPLE ? DETAIL_NUDGE_WU * 0.25f : DETAIL_NUDGE_WU;
+#else
                     if (detail_nudge) p.z -= DETAIL_NUDGE_WU;   /* view z is depth (positive in front): toward the eye */
+#endif
                     xf_out[i] = outcode(p.x, p.y, p.z);
                 }
                 o[0] = p.x; o[1] = p.y; o[2] = p.z;
@@ -4688,7 +4698,12 @@ static void draw_chunk(const bsp_chunk *c) {
 /* The world depth ladder (env_reflect.h): every pass drawn through here takes its material's rung on top of the pass's own scale (the reflection passes set strip_z_scale / emit_z_scale
  * to their small rungs before the call), strips and clipped triangles alike. */
 static void draw_chunk_ranked(const bsp_chunk *c) {
+#if SHADERS_TEST
+    const float sz = strip_z_scale, ez = emit_z_scale, ms0 = mat_zs && !cinema_mode && c->material < counts[0] ? mat_zs[c->material] : 1.0f;
+    const float ms = water_z_test == WATER_Z_LADDER && flow_row(c->material) ? 1.0f + (ms0 - 1.0f) * 0.25f : ms0;
+#else
     const float sz = strip_z_scale, ez = emit_z_scale, ms = mat_zs && !cinema_mode && c->material < counts[0] ? mat_zs[c->material] : 1.0f;   /* a baked scene keeps b10's flat world ladder (her order 2026-10-30: x10 unchanged) */
+#endif
     strip_z_scale = sz * ms; emit_z_scale = ez * ms;
     draw_chunk(c);
     strip_z_scale = sz; emit_z_scale = ez;
@@ -18567,7 +18582,7 @@ static uint8_t ng_shader_count;
 static int ng_grass, ng_snow;   /* VIDEO values (video_apply_options) */
 static uint8_t ng_row_due;       /* the serial row of this load not yet written */
 static uint8_t ng_pt_bin;       /* level_pvr_start opened the PT bin */
-static uint32_t (*ng_tris)[3];  /* near triangles, absolute vertex indices; malloc while a row is on, ng_lists_free at OFF */
+static uint32_t (*ng_tris)[3];  /* near triangles, absolute vertex indices; malloc while a row is on, ng_lists_free at OFF and in unload_bsp */
 static float *ng_tri_d;
 static uint8_t ng_cap_logged;
 static ng_tuft_t *ng_tufts;
@@ -21183,6 +21198,7 @@ static void video_apply_options(const video_t *video) {
 #if SHADERS_TEST
     ng_grass = video ? video->shader_grass : 0;
     ng_snow = video ? video->shader_snow : 0;
+    water_z_test = video ? video->shader_water_z : 0;
     if (!ng_grass && !ng_snow) ng_lists_free();
 #endif
     vehicle_fx_set_percent(video && video->vehicle_particles >= 0 && video->vehicle_particles < VIDEO_VEHICLE_PARTICLE_COUNT ? video_vehicle_particle_pct[video->vehicle_particles] : 100);   /* VEHICLE PARTICLES (Halo: DCE DEPARTURE, src/vehicle_fx_density.h) */
@@ -22947,6 +22963,15 @@ static void render_world(void) {
     hero512_frame();
     soft_casters = 0;   /* ... and its soft self-shadow characters (head_ss_prepare) */
     fairy_count = 0;    /* ... and its FAIRY feet (fairy_capture) */
+#if SHADERS_TEST
+    {   /* the plane only while no cutscene owns it; a row on a change, never per frame */
+        static int water_z_said, water_z_near_set;
+        const int want = water_z_test == WATER_Z_NEAR && !cinema_mode;
+        if (want && world_near_z == NEAR_Z_WORLD) { world_near_z = near_z = WATER_Z_NEAR_WU; water_z_near_set = 1; }
+        else if (!want && water_z_near_set) { if (world_near_z == WATER_Z_NEAR_WU) world_near_z = near_z = NEAR_Z_WORLD; water_z_near_set = 0; }
+        if (water_z_said != water_z_test) { water_z_said = water_z_test; printf("SHADERS: water depth test %d, near %.4f\n", water_z_test, (double)world_near_z); }
+    }
+#endif
     build_chunk_order();
     visible_clusters = 0;
     for (uint32_t c = 0; c < counts[1]; c++)

@@ -444,6 +444,11 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_SHADER_SNOW:
             *label = "SNOW"; *note = "A soft crust close to you.";
             snprintf(value, cap, "%s", v->shader_snow == 2 ? "< HIGH >" : v->shader_snow == 1 ? "< LOW >" : "< OFF >"); break;
+        case VROW_SHADER_WATER_Z: {
+            static const char *const water_z[VIDEO_WATER_Z_VALUES] = { "< OFF >", "< LADDER >", "< RIPPLE >", "< NEAR >" };
+            *label = "WATER DEPTH TEST"; *note = "Test image only. Compare water edges.";
+            snprintf(value, cap, "%s", water_z[v->shader_water_z < 0 || v->shader_water_z >= VIDEO_WATER_Z_VALUES ? 0 : v->shader_water_z]); break;
+        }
 #endif
         case VROW_WALL_REFLECTIONS:
             *label = "WALL + GLASS SHINE"; *note = wall_notes[v->reflection_environment];   /* every glass follows this row (menu.h video_wall_glass) */
