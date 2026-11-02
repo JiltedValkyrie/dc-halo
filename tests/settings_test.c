@@ -755,7 +755,7 @@ int main(void) {
             for (int bits = 0; bits < 4; bits++) {
                 blob[4] = (uint8_t)ver; blob[319] = (uint8_t)(1 | bits << 1);
                 menu_init(&b); b.video.age = 5;
-                assert(settings_unpack(&b, blob, SETTINGS_SIZE_V35) == 0 && b.video.age == (bits == 0 ? VIDEO_AGE_OFF : bits == 1 ? 30 : 99) && b.video.armour_detail == 1);   /* a 320 byte save loads */
+                assert(settings_unpack(&b, blob, SETTINGS_SIZE_V35) == 0 && b.video.age == (bits == 0 ? VIDEO_AGE_OFF : bits == 1 ? VIDEO_AGE_DEFAULT : VIDEO_AGE_MAX) && b.video.armour_detail == 1);   /* a 320 byte save loads */
             }
         for (int old = 30; old < 35; old++) {   /* the v30-34 bit: ON is the default 30, OFF is 0 */
             blob[4] = (uint8_t)old; blob[319] = 3;

@@ -84,7 +84,7 @@ class LazyReserveTest(unittest.TestCase):
     def test_level_orders_and_uses_it(self):
         level = read("src/level.c")
         # tree cross-quads before ship cards, both after the reserve is decided, fit_room keeps the reserve
-        self.assertRegex(level, r"lazy_reserve_decide\(\);[^\n]*\n\s*xfar_load_cross_quads\(\);[^\n]*\n\s*(?:ram_step_row\(RAM_STEP_CROSS_QUADS\);\n\s*)?load_cards\(\);")   # a RAM STEP row (ram_priority.h) may sit between them
+        self.assertRegex(level, r"lazy_reserve_decide\(\);[^\n]*\n\s*xfar_load_cross_quads\(\);[^\n]*\n\s*(?:ram_step_row\(RAM_STEP_CROSS_QUADS\);\n\s*)?(?:#if SHADERS_TEST\n\s*ng_pictures_load\(\);\n#endif\n\s*)?load_cards\(\);")   # a RAM STEP row (ram_priority.h) and the SHADERS_TEST pictures load may sit between them
         self.assertIn("fit_room(lazy_reserve)", level)
         self.assertIn("#define XFAR_VRAM_RESERVE (96u * 1024u)", level)   # a cross-quad is 7.4 KB, 16 at most: the reserve must never be what drops them (2026-10-30: 256 KB lost them on b30 b40 c10 c40 d20)
         self.assertIn("XFAR: cross-quad skipped (tag", level)   # the serial line says why when one is skipped
