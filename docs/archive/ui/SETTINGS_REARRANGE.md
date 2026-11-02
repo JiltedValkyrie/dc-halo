@@ -149,7 +149,7 @@ Look, theme ODST (default):
 - Plates for bright ring steps under the description, value column and Chief: proposed as Gouraud quads too (centre peak, edges 0; 8 tris each), pending Junior's count; trim the Chief plate first.
 - Frame (CPU, 4444) holds only text, slabs, Chief, keys, footer. Logo stays its own quad.
 - Wash traps (Senior): it shows only where the frame pixel is empty or translucent, so no page scrim (MW_SCRIM, menu_draw.c) or panel over the wash area. Text AA edges over an empty frame pixel blend differently than over a painted wash: check on the first port image. A press still uploads the 1 MB frame.
-- Logo (logo.argb) on main only; inner pages: small text wordmark + big page title. Values white. Description column right of the list. Footer: boxed button names.
+- White Halo logo on main only (section 9); inner pages: small text wordmark + big page title. Values white. Description column right of the list. Footer: boxed button names.
 - One accent: amber, on selected, current tab, chips, DONE / SEND. Green only on friend names in chat. No third accent.
 - Row art on main, our own models + weapons, 2-bit amber outline, window up to 240 x 336, alpha 60 / 110. Rows with several arts cycle: hold about 5 s, ease about 1 s. No row art beside the approved set.
 - CAMPAIGN poses (approved): cropped, flush with the screen's right edge, cut by the footer line, placed from the body only. A weapon may be cut by the panel edge; never shrink a pose to keep a barrel. Weapon pixels are cleared from the note text band. Model on the right-hand marker, clip unchanged:
@@ -177,7 +177,7 @@ Fonts (Lead's ruling): our resident fonts.pak by role, RAM 0, no Halo 2 faces, n
 Cost (estimates):
 | Item | Cost |
 | --- | --- |
-| VRAM ring pages | +128 KB row art slots, title only, 0 in gameplay (palette entries are registers); existing 1 MB frame, 256 KB logo |
+| VRAM ring pages | +128 KB row art slots, title only, 0 in gameplay (palette entries are registers); existing 1 MB frame; logo 16 KB, was 256 KB (section 9). Net -112 KB |
 | VRAM OUTPOST, TAG, MESSENGER | +8 KB glyph sheet, there only; 0 in gameplay |
 | RAM title | row art sheet 44.4 KB RLE (13 arts: poses 27039 B, other rows 18426 B), title only; decode buffer up to 64 KB title only, or smaller if decoded per row; wash + quad state under 1 KB; draw code not counted; fonts 0 (resident) |
 | Tris | wash 4-8; row art 2 quads + plates 16 tris during an ease; glyph columns 8 at 4:3, 40 at 16:9, one strip each |
@@ -201,13 +201,21 @@ One table in menu code, no second draw path. Layout, tabs, keyboard, pause rows 
 | Slash band, dust | 1 band, per section 8 | none |
 | Selected row | slab | amber 1 px rule + 3 px tick, white text |
 | Unselected row | shadow | shadow + dim 1 px rule |
-| Main wordmark | logo quad | INTERSTATE text, big, + small subtitle |
 | Row art | on | off |
 
 - Reach keeps the text shadow: without it rows fail on bright ring steps. Unselected rows use the brighter value above for the same reason.
 - Row art off is a look choice, not a saving. Both themes swap live, so the art sheet (44.4 KB) and slots (128 KB VRAM) stay on the title for either theme; Reach saves only decodes. Amber outline fights the hairlines.
-- Big text wordmark is a scaled font, soft at 2x in the mock. Check on the first boot.
 - Rules are frame pixels, so they add no tris. Target output is progressive 480p (her correction), so 1 px rules hold; 480i is a low-priority check only.
+
+### Main logo (her ruling, both themes)
+
+The real Halo logo, white, alpha kept, above text DREAMCAST EVOLVED (SMALL, dim). Replaces the chrome logo.argb on main. Inner pages keep the text wordmark, so no compact logo. No other logos.
+- Source: tools/assets/data/menu_logo_white.png, tracked (her order: her own asset, not from the ISO; builds never need assets_editable). 320 x 48 RGBA, white, 8-bit alpha, 5215 B, SHA-256 4edb3ac493fea4e40376090d66880b934e6f1a5265cdb213309c933b91dad681. Regenerate only from assets_editable/halo-logo-clean.png (1540 x 455 RGBA, gitignored): crop to alpha bbox 1389 x 207, LANCZOS to 320 x 48, RGB white.
+- Bake: tools/extract-menu-graphics.py reads the tracked file and takes alpha to 16 levels. Drawn 1:1 at x 44, y 44 of 640, so no filter softening; text under it at y 100.
+- Format: 512 x 64 twiddled PAL4 with a 16-entry white alpha ramp in its own palette bank. VRAM 16 KB against 256 KB today, -240 KB; disc -240 KB. Quality matches ARGB4444 here, because white needs only the 4 alpha bits.
+- Fallback if PAL4 is dropped (section 8 palette trap): 512 x 64 ARGB4444, VRAM 64 KB, -192 KB.
+- Port: scene.c read_texture size + make_header, own quad as now, compact_logo path removed or left unused (Senior checks every caller); tests/test_disc_sort.py and test_disc_cdr_fit.py keep the file name, size changes.
+- Stays legible on ring steps 4 and 7 in the mock, no shadow needed. Other ring steps not checked.
 
 ### First start
 
@@ -232,7 +240,7 @@ Byte 321 is full (bits 0-4 flags, 5-7 rumble), so a new byte.
 
 ### Cost
 
-Table about 80 B for both themes, resident so preview needs nothing extra. Extra text 2-4 KB for theme paths, about 1 KB for the page. VRAM +0 over section 8. RAM +1 settings byte. Effort about 1 session on top of the port. ms not measured; a toggle is one press (1 MB frame upload, Junior's count).
+Table about 80 B for both themes, resident so preview needs nothing extra. Extra text 2-4 KB for theme paths, about 1 KB for the page. VRAM +0 over section 8; logo saving counted there. RAM +1 settings byte. Effort about 1 session on top of the port. ms not measured; a toggle is one press (1 MB frame upload, Junior's count).
 
 ### Tests and docs
 
