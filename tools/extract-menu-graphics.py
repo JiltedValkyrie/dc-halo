@@ -18,6 +18,14 @@ ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("menu_audio", Path(__file__).with_name("extract-menu-audio.py"))
 audio = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(audio)
+sys.path.insert(0, str(Path(__file__).resolve().parent/"assets"))
+import disc_profile  # noqa: E402  (config_value: environment, then config.local)
+
+
+def ring_flag(name):
+    """F-RING-RELIEF, build time only, no player setting (her ruling 11-02). RING_RELIEF: unset is on, 0 is the byte-identical export (tests/test_ring_relief_off.py). RING_GLINT, the star test: unset is off."""
+    value=(disc_profile.config_value(name) or "").strip()
+    return value in ("1","ON","on") if value or name!="RING_RELIEF" else True
 
 
 def argb4444(image):
@@ -123,7 +131,11 @@ class Scene:
         u = self.g.unpack
         if cls == b"soso":
             _,_,bitmap = self.dependency(off+164)
-            return self.texture(self.bitmap(bitmap),1024),0,u("<2f",off+156)
+            image=self.bitmap(bitmap)
+            if self.relief:
+                import ring_relief
+                image=ring_relief.apply(image)
+            return self.texture(image,1024),0,u("<2f",off+156)
         count, maps = self.reflexive(off+84)
         if cls not in (b"schi",b"sotr") or count < 1:
             raise ValueError(f"Unsupported scene shader {cls!r}")
@@ -190,12 +202,15 @@ class Scene:
                     if len(set(tri))==3: triangles.extend(tri)
                 self.parts.append((texture,blend,output,triangles))
 
+    relief=False
     def export(self):
         self.model(r"sky\sky_ui\sky_ui")
         scenario=self.g.tags[(b"scnr",r"levels\ui\ui")]
         count,scenery=self.reflexive(scenario+528)
         if count != 1: raise ValueError("Expected the UI Halo ring scenery")
+        self.relief=ring_flag("RING_RELIEF")
         self.model(r"scenery\halo\halo",self.g.unpack("<3f",scenery+8),self.g.unpack("<3f",scenery+20))
+        self.relief=False
         count,cameras=self.reflexive(scenario+1264)
         points={}
         for i in range(count):
@@ -302,6 +317,18 @@ def bake_logo(source,canvas,fmt):
     return b"DCLG"+struct.pack("<6H",w,h,art.width,art.height,ident,colours)+words+bytes(texels)
 
 
+def glint_block():
+    """F-RING-RELIEF, at the end of scene.bin: 'DCGL', the anchor (3f), 16 ARGB4444 entries, 32x32 PAL4 twiddled (low nibble = even texel), 512 B."""
+    import ring_relief
+    levels=ring_relief.glint_levels()
+    texels=bytearray(512)
+    for y in range(32):
+        for x in range(32):
+            i=twiddle_index(x,y,32,32)
+            texels[i>>1]|=int(levels[y,x])<<(4 if i&1 else 0)
+    return b"DCGL"+struct.pack("<3f",*ring_relief.GLINT_POINT)+struct.pack("<16H",*(0xf000|i*0x111 for i in range(16)))+bytes(texels)
+
+
 def write_logos(output):
     for name,source,canvas,fmt in LOGOS:
         (output/name).write_bytes(bake_logo(source,canvas,fmt))
@@ -322,14 +349,17 @@ def main():
     output.mkdir(parents=True,exist_ok=True)
     write_logos(output)
     (output/"difficulty.argb").write_bytes(difficulty_icons(scene))   # 9 KB, the title menu's CPU frame blits it: no VRAM
-    fingerprint=hashlib.sha256(raw+Path(__file__).read_bytes()).hexdigest()
+    flags=f"relief={ring_flag('RING_RELIEF')} glint={ring_flag('RING_GLINT')}"
+    relief_files=[ROOT/"tools"/"assets"/"ring_relief.py",ROOT/"tools"/"assets"/"data"/"ring_hull_shade.png"]
+    fingerprint=hashlib.sha256(raw+Path(__file__).read_bytes()+flags.encode()+b"".join(f.read_bytes() for f in relief_files)).hexdigest()
     stamp=output/"scene-manifest.json"
     if stamp.exists() and json.loads(stamp.read_text()).get("fingerprint")==fingerprint and (output/"scene.bin").exists():
         print("Scene up to date; logos converted")
         return
     data=scene.export()
+    if ring_flag("RING_GLINT"): data+=glint_block()
     (output/"scene.bin").write_bytes(data)
-    stamp.write_text(json.dumps({"fingerprint":fingerprint,"textures":len(scene.textures),
+    stamp.write_text(json.dumps({"fingerprint":fingerprint,"flags":flags,"textures":len(scene.textures),
                                "parts":len(scene.parts),"bytes":len(data)},indent=2)+"\n")
     print(f"Exported original sky/ring ({len(scene.parts)} parts), 11 camera moves, and logo")
     print(f"Edit logo: {working}")

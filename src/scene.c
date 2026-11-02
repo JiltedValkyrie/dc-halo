@@ -95,7 +95,14 @@ static void make_header(pvr_poly_hdr_t *h, texture_t *t, int blend) {
     pvr_poly_compile(h,&c);
 }
 
+/* F-RING-RELIEF: the title's star glint, when scene.bin carries it: 32x32 PAL4, 512 B VRAM, palette bank 31, additive at a world point, depth tested */
+static pvr_ptr_t glint_data;
+static pvr_poly_hdr_t glint_header;
+static float glint_point[3];
+
 static void unload_scene(void) {
+    if (glint_data) pvr_mem_free(glint_data);
+    glint_data=NULL;
     for (unsigned i=0;i<16;++i) {
         if (textures[i].data) pvr_mem_free(textures[i].data);
         textures[i].data=NULL;
@@ -212,6 +219,23 @@ int scene_init(void) {
         }
         if (p->sky) p->sky=++sky_parts;
         make_header(&p->header,&textures[p->texture],p->blend);
+    }
+    {
+        char magic[4];
+        uint16_t pal[16];
+        uint8_t star[512] __attribute__((aligned(32)));
+        if (read_exact(f,magic,4) && !memcmp(magic,"DCGL",4) && read_exact(f,glint_point,sizeof(glint_point)) && read_exact(f,pal,sizeof(pal)) && read_exact(f,star,sizeof(star))
+            && finite_float(glint_point[0]) && finite_float(glint_point[1]) && finite_float(glint_point[2]) && (glint_data=pvr_mem_malloc(sizeof(star)))) {
+            pvr_txr_load(star,glint_data,sizeof(star));
+            pvr_set_pal_format(PVR_PAL_ARGB4444);
+            for (int i=0; i<16; i++) pvr_set_pal_entry(496+i,pal[i]);
+            pvr_poly_cxt_t c;
+            pvr_poly_cxt_txr(&c,PVR_LIST_TR_POLY,PVR_TXRFMT_PAL4BPP|PVR_TXRFMT_4BPP_PAL(31),32,32,glint_data,PVR_FILTER_BILINEAR);
+            c.gen.culling=PVR_CULLING_NONE;
+            c.depth.write=PVR_DEPTHWRITE_DISABLE;
+            c.blend.src=PVR_BLEND_ONE;c.blend.dst=PVR_BLEND_ONE;
+            pvr_poly_compile(&glint_header,&c);
+        }
     }
     fclose(f);
     loaded=1;
@@ -337,6 +361,21 @@ static void draw_part(part_t *p) {
     }
 }
 
+static void draw_glint(void) {
+    shz_vec3_t p=shz_vec3_dot3(shz_vec3_init(glint_point[0]-current[0],glint_point[1]-current[1],glint_point[2]-current[2]),
+        shz_vec3_init(right_axis[0],right_axis[1],right_axis[2]),shz_vec3_init(up_axis[0],up_axis[1],up_axis[2]),shz_vec3_init(forward_axis[0],forward_axis[1],forward_axis[2]));
+    if (p.z<0.05f) return;
+    const float inv=shz_invf_fsrra(p.z),x=x_off+320+p.x*inv*focal*x_squeeze,y=240-p.y*inv*focal,w=16*x_squeeze;
+    if (x<-w || x>640+w || y<-16 || y>496) return;
+    pvr_vertex_t v={0};
+    v.argb=0xffffffff;v.z=inv*1.002f;   /* the anchor is on the hull, whose 1/z is the same: a hair in front */
+    pvr_prim(&glint_header,sizeof(glint_header));
+    v.flags=PVR_CMD_VERTEX;v.x=x-w;v.y=y-16;v.u=0;v.v=0;pvr_prim(&v,sizeof(v));
+    v.x=x+w;v.u=1;pvr_prim(&v,sizeof(v));
+    v.x=x-w;v.y=y+16;v.u=0;v.v=1;pvr_prim(&v,sizeof(v));
+    v.flags=PVR_CMD_VERTEX_EOL;v.x=x+w;v.u=1;pvr_prim(&v,sizeof(v));
+}
+
 static void quad(pvr_poly_hdr_t *header,float x,float y,float w,float h,float u,float v,float z) {
     pvr_vertex_t p={0};
     p.argb=0xffffffff;p.z=z;
@@ -422,6 +461,7 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
     pvr_list_finish();
     pvr_list_begin(PVR_LIST_TR_POLY);
     if (loaded) for (unsigned i=0;i<part_count;++i) if (parts[i].blend) draw_part(&parts[i]);
+    if (loaded && glint_data && !compact_logo) draw_glint();
     /* the 4:3 overlay keeps its proportions in widescreen: squeezed about the centre so the TV stretch restores it */
     #define SX(x) (x_off+320+((x)-320)*x_squeeze)
     osa_menu_draw(x_off,x_squeeze);   /* OUTPOST BRIEFING: the contract's picture over the ring scene, under the logo, the glow and the frame (none on any other page) */
