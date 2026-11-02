@@ -65,7 +65,7 @@ Reach: SETTINGS row 6 "DEBUG" on dev / PARITYTEST images (menu_dev_image), hidde
 2. RENDER: DISABLE VEHICLE CARDS, DISABLE ALL CARDS, FLASHLIGHT SENSITIVITY, (GRASS, SNOW on SHADERS_TEST).
 3. COMPARE: the 9 rows as today.
 4. TOOLS: TELEPORT TO CLUSTER, NEXT CLUSTER, GODMODE, FREEZE AI, SHOW HIDDEN WALLS, HIDE GRAV LIFT, GIVE OVER SHIELD, GIVE CAMO.
-Pause DEBUG INFO row: drop from the pause list on release (stays reachable through SETTINGS > DEBUG on dev images, and the chord). Release pause = 5 rows, all player words. GODMODE stays DEBUG TOOLS only (her ruling 2026-10-28, menu.h:143).
+Pause DEBUG INFO row: drop from the pause list on release (stays reachable through SETTINGS > DEBUG on dev images, and the chord). Release pause = 6 rows (RESUME GAME, RESTART CHECKPOINT, RESTART LEVEL, SETTINGS, MAIN MENU, QUIT TO TITLE), all player words. GODMODE stays DEBUG TOOLS only (her ruling 2026-10-28, menu.h:143).
 
 ## 3. Mapping old row -> new row (ids keep, only video_tab_rows / page tables move)
 

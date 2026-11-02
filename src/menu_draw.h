@@ -46,10 +46,11 @@ void menu_draw_set_icon_hook(menu_draw_icon_fn hook);
 const char *menu_draw_video_note(const menu_t *m, int tab, int row);
 
 /* Layout constants the callers share (menu pixels). */
-#define MD_LIST_X 40
-#define MD_LIST_W 232
-#define MD_CARD_X 298
+#define MD_LIST_X 41
+#define MD_LIST_W 249
+#define MD_CARD_X 334
+#define MD_ROW_SCALE 84   /* list rows and the card's name, the mock's width */
 #define MD_CARD_R 604
-#define MD_STRIP_Y 408          /* the help strip: chips on baseline 432, one status line on 454 (inside the 456 action safe line) */
+#define MD_STRIP_Y 480          /* the help strip: chips on baseline 432, one status line on 454 (inside the 456 action safe line) */
 
 #endif

@@ -390,7 +390,7 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
     if (logo.data) {
         /* the compact logo (every page but the title) is 200x80 from (40, 8): the list + card pages put their header under it (menu_draw.c) */
         float w=compact_logo ? 200 : 400;
-        quad(&logo_header,SX(compact_logo ? 40 : 52),compact_logo ? 8 : 55,w*x_squeeze,compact_logo ? 80 : 160,1,1,1100);   /* above the frame (z 1000): never dimmed by the scrim */
+        if (compact_logo != 2) quad(&logo_header,SX(compact_logo ? 40 : 52),compact_logo ? 8 : 55,w*x_squeeze,compact_logo ? 80 : 160,1,1,1100);   /* above the frame (z 1000): never dimmed by the scrim */
     }
     if (glow_on) {   /* under the frame (z 1000), where the frame was cleared for it: the page's scrim colour, then the glow, and the row's text on top */
         const float gx=SX(glow_x),gw=glow_w*x_squeeze,gy=(float)glow_y,gh=(float)glow_h;

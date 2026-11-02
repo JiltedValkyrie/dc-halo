@@ -116,6 +116,7 @@ int mw_wrap_lines(const mw_sink_t *s, mw_font_t font, const char *text, int max_
 void mw_text_right(const mw_sink_t *s, mw_font_t font, int right, int baseline, const char *text, uint32_t argb, int scale_pct);
 
 /* ---- surfaces */
+extern int s_tab_tight;
 void mw_slab(const mw_sink_t *s, int x_end, int y, int h);   /* the selected row: solid accent from the screen's left edge to x_end, its end slanted as the wash's band */
 void mw_selected_bar(const mw_sink_t *s, int x, int y, int w, int h, int pulse);   /* pulse 0..50: the accent glow of today's menu (only for a sink without glow) */
 int mw_glow_alpha(uint64_t now);   /* the glow's alpha at `now` ms: 0x38 .. 0x48 over 800 ms, the accent colour MW_ACCENT */

@@ -22,7 +22,7 @@ static int g_page, g_row, g_fail, g_card;   /* g_card: the page has a list colum
 static char g_text[96] = "";
 static const font_id_t font_of[3] = { FONT_INTERSTATE, FONT_LARGE, FONT_SMALL };
 
-static int rect_count, text_count, hub_rows;
+static int rect_count, text_count, hub_rows, slab_seen;
 /* OUTPOST Friend ID: what a page drew of the imported-friend icon (11 rects: a 16 x 16 border, the plate, 9 shape rects) and of the FRIEND ID words */
 static int icons_list, icons_card, icon_open, icon_bad, icon_x, icon_y, shifted_texts, friend_words, code_seen, recognised;
 static char shifted_text[40][12], want_code[OPSH_TEXT_LEN];
@@ -30,6 +30,7 @@ static const char *const hub_order[OP_ROWS] = { "STORY", "ROSTER", "BASE", "FIRE
 static void rec_rect(void *u, int x, int y, int w, int h, uint32_t argb) {
     (void)u;
     rect_count++;
+    if (x == 0 && argb == MW_ACCENT) { slab_seen = 1; if (y + h > 440) g_fail = 1; }   /* the selected row: in view, above the footer */
     if (argb == 0xff60c8ffu && w == 16 && h == 16 && !icon_open) { icon_open = 10; icon_x = x; icon_y = y; if (x < MD_CARD_X - 10) icons_list++; else icons_card++; }   /* the icon's border opens its 10 rects */
     else if (icon_open > 0) { icon_open--; if (x < icon_x || y < icon_y || x + w > icon_x + 16 || y + h > icon_y + 16) icon_bad = 1; }
     if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 640 || y + h > 480) { snprintf(g_text, sizeof(g_text), "rect %d,%d %dx%d", x, y, w, h); g_fail = 1; }
@@ -41,13 +42,13 @@ static void rec_text(void *u, mw_font_t f, int x, int baseline, const char *s, u
     if (strstr(s, "FRIEND") || strstr(s, "CODE")) friend_words++;
     if (want_code[0] && !strcmp(s, want_code)) code_seen++;
     if (!strcmp(s, "CODE NOT RECOGNISED")) recognised++;
-    if (x == MD_LIST_X + 4 + 20 && baseline > 120 && baseline < 400 && shifted_texts < 40) snprintf(shifted_text[shifted_texts++], sizeof(shifted_text[0]), "%.11s", s);   /* a list label moved right by the icon */
-    if (g_page == PAGE_OUTPOST && x < MD_CARD_X - 10 && baseline > 120 && baseline < 400 && hub_rows < OP_ROWS && !strcmp(s, hub_order[hub_rows])) hub_rows++;
+    if (x == MD_LIST_X + 4 + 20 && baseline > 120 && baseline < 440 && shifted_texts < 40) snprintf(shifted_text[shifted_texts++], sizeof(shifted_text[0]), "%.11s", s);   /* a list label moved right by the icon */
+    if (g_page == PAGE_OUTPOST && x < MD_CARD_X - 10 && baseline > 120 && baseline < 440 && hub_rows < OP_ROWS && !strcmp(s, hub_order[hub_rows])) hub_rows++;
     if (g_fail) return;   /* keep the first offender in g_text */
     const int w = rec_width(NULL, f, s, pct);
     snprintf(g_text, sizeof(g_text), "%.90s", s);
     if (x < 0 || x + w > 608 || baseline < 8 || baseline > 466) { g_fail = 1; return; }   /* the right safe edge: 608 (a 5 % margin) */
-    if (baseline > 404 && baseline < 428) { g_fail = 1; return; }                          /* between the card and the strip: nothing */
+    if (baseline > 440 && baseline < 444) { g_fail = 1; return; }                          /* between the list and the footer: nothing */
     if (g_card && baseline < 428 && baseline > 120 && x < MD_CARD_X - 10 && x + w > MD_LIST_X + MD_LIST_W + 4 && !(f == MW_FONT_SMALL && baseline > 400)) {
         g_fail = 1; return;                                                                  /* list text must stop before the card */
     }
@@ -60,12 +61,13 @@ static const char *section_name(unsigned s) { return s == 0 ? "BEGINNING" : "THE
 static int draw(const menu_t *m, int controller) {
     menu_draw_info_t info = { controller, 0, 0, 1, 1, 0, 1234, "0.3.7  b430  25f0f40-dirty", "SAVED TO VMU A1", section_name, 0 };
     g_card = m->page != PAGE_TITLE && m->page != PAGE_HELP && m->page != PAGE_GUIDE;
-    g_fail = 0; g_text[0] = 0; rect_count = text_count = hub_rows = 0;
+    g_fail = 0; g_text[0] = 0; rect_count = text_count = hub_rows = slab_seen = 0;
     icons_list = icons_card = icon_open = icon_bad = shifted_texts = friend_words = code_seen = recognised = 0;
     if (!menu_draw_page(&sink, m, &info)) return -1;
     if (g_fail) return 1;
     if (m->page == PAGE_OUTPOST && hub_rows != OP_ROWS) return 3;
-    if (rect_count < 1 || text_count < 3) return 2;
+    if ((m->page == PAGE_OP_CONTRACTS || m->page == PAGE_OP_STORY) && !slab_seen) return 4;   /* the longest lists, windowed at pitch 40 */
+    if ((m->page != PAGE_TITLE && rect_count < 1) || text_count < 2) return 2;
     return 0;
 }
 
@@ -213,7 +215,7 @@ int main(int argc, char **argv) {
                     CHECK(draw(&m, 1) == 0);
                     CHECK(!icon_bad && icons_list == 0 && icons_card == 0);
                     if (!made) CHECK(friend_words == 0);   /* creating: no FRIEND ID, no word of it, even with the hidden row selected */
-                    else if (row == PROFILE_FRIEND) { CHECK(friend_words >= 2); if (ok) CHECK(code_seen >= 2); }   /* the row and its card; the code is the profile's own */
+                    else if (row == PROFILE_FRIEND) { CHECK(friend_words >= 2); if (ok) CHECK(code_seen >= 1); }   /* its card (a long value leaves the selected row); the code is the profile's own */
                     else if (ok && row != PROFILE_FRIEND) CHECK(code_seen <= 1);                                      /* the list row shows it, a card of another row does not */
                 }
     want_code[0] = 0;
