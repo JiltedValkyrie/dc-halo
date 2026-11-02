@@ -117,7 +117,7 @@ class A30DataTests(unittest.TestCase):
     def test_vocals_fit_the_sound_ram_budget(self):
         data = (A30 / "sfx" / "aivox.bin").read_bytes()
         table = aivox.read_dcav(data)
-        self.assertEqual(len(table["voices"]), 9)
+        self.assertEqual(len(table["voices"]), 8)   # v_sargeant left with the true count (F-AIVOX-TRUE-COUNT): its only a30_b actor, sitting_1, is a 0/0 squad nothing places
         report = json.loads((A30 / "sfx" / "sfx_areas.json").read_text(encoding="utf-8"))["report"]
         per_bsp = {}
         names = {v["name"] for v in table["voices"]}

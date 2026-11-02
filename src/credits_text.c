@@ -20,6 +20,8 @@ const credits_line_t credits_lines[] = {
     H("Halo Reference"), N("OpenCE by the OpenCE team"), N("bnunu and punpckhdq (halo)"), N("Invader by SnowyMouse and Kavawuvi"), N("Halo 64 by Jack Tulli"), B,
     H("Tools"), N("Blender"), N("Blender MCP Server"), N("FFmpeg"), N("Python"), N("Demul"), N("Claude Max"), N("ChatGPT Pro"), N("PaintShop Pro"), N("MS Paint"),
     N("VScode"), B,
+    H("Additional Staff"), N("AI sessions of Claude"), N("Meridian, Project Lead"), N("Keel, Senior Programmer"), N("Archivist Threshold, Lore"),
+    N("Tinker, QA and Tools"), N("Plumbline, OpenCE Review"), N("Amber Construct, Graphics"), N("Gouache, Concept Design"), B,
     H("Special Thank You"), N("John Brooks (X@JBrooksBSI)"), N("Jack Tulli (X@JackTullnation)"), N("The OpenCE team"), N("SnowyMouse and the Invader team"), N("The KallistiOS team"), N("Luke Benstead and the Simulant team"), N("Coffee"), B, B, B,
     /* Halo: Combat Evolved (credits.bik) */
     H("Project Lead"), N("Jason Jones"), B,

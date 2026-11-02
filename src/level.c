@@ -21245,11 +21245,11 @@ static void level_pvr_start(const video_t *video) {
         if (ng_pt_bin) p.opb_sizes[PVR_LIST_PT_POLY] = PVR_BINSIZE_8;
 #endif
         pvr_init(&p);
+        ta_watch_start();   /* the TA out-of-memory interrupts counted for the serial line (ta_watch.c) */
+        pvr_set_zclip(sky_zclip(sky_depth_legacy));   /* the background plane's depth, below the sky's 1/w band (sky_depth.h); pvr_init resets it to 0.0001 */
 #if SHADERS_TEST
         if (ng_pt_bin) { PVR_SET(PVR_PT_ALPHA_REF, 128); printf("PVR: PT list on (GRASS PT), 8 word bins, %lu KB texture RAM free\n", (unsigned long)(pvr_mem_available() / 1024)); }
 #endif
-        ta_watch_start();   /* the TA out-of-memory interrupts counted for the serial line (ta_watch.c) */
-        pvr_set_zclip(sky_zclip(sky_depth_legacy));   /* the background plane's depth, below the sky's 1/w band (sky_depth.h); pvr_init resets it to 0.0001 */
         shadow_mod_on = (uint8_t)(sv != 0);
         const uint32_t tw = (screen_low ? 320u : screen_wide ? 768u : 640u) / 32u * (screen_fsaa ? 2u : 1u), th = screen_low ? 8u : 15u;   /* 240 rounds up to 256 */
         shadow_mod_kb = sv ? tw * th * 32u * (1u + (uint32_t)p.opb_overflow_count) * 2u / 1024u : 0;
