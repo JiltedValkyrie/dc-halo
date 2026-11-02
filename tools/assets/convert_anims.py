@@ -893,11 +893,46 @@ def read_riders(blob):
     return out
 
 
+def share_equal_clips(dcn2):
+    """DCN2 blob -> the same blob with byte-equal clip data of equal frame count stored once, the rows sharing its offset. The runtime reads a clip by row (src/anim.c), never by the next offset."""
+    nn, count = struct.unpack_from("<HH", dcn2, 4)
+    table = 64 + ((nn * 2 + 3) & ~3)
+    start = table + 48 * count
+    order = sorted(range(count), key=lambda i: struct.unpack_from("<I", dcn2, table + 48 * i + 40)[0])
+    out, data, seen = bytearray(dcn2[:start]), bytearray(), {}
+    for at, i in enumerate(order):
+        off = struct.unpack_from("<I", dcn2, table + 48 * i + 40)[0]
+        end = struct.unpack_from("<I", dcn2, table + 48 * order[at + 1] + 40)[0] if at + 1 < count else len(dcn2)
+        if off < start or (end - off) & 3:
+            return dcn2   # not the plain layout of bake_values: left whole
+        key = (struct.unpack_from("<H", dcn2, table + 48 * i + 32)[0], dcn2[off:end])
+        if key not in seen:
+            seen[key] = start + len(data)
+            data += key[1]
+        struct.pack_into("<I", out, table + 48 * i + 40, seen[key])
+    return bytes(out + data)
+
+
+def check_shared_clips(whole, shared):
+    """Raise unless every row of the shared graph reads the bytes it read in the whole graph; -> bytes saved."""
+    nn, count = struct.unpack_from("<HH", whole, 4)
+    table = 64 + ((nn * 2 + 3) & ~3)
+    at = [struct.unpack_from("<I", whole, table + 48 * i + 40)[0] for i in range(count)]
+    ends = sorted(at) + [len(whole)]
+    for i in range(count):
+        off = struct.unpack_from("<I", shared, table + 48 * i + 40)[0]
+        size = ends[ends.index(at[i]) + 1] - at[i]
+        if off & 3 or whole[at[i]:at[i] + size] != shared[off:off + size] or len(shared) < off + size:
+            raise ValueError(f"share_equal_clips: clip {i} changed")
+    return len(whole) - len(shared)
+
+
 def clip_bytes(dcn2):
-    """DCN2 blob -> [bytes of each clip's data] (node flags, defaults and frames; a clip ends where the next one starts)"""
+    """DCN2 blob -> [bytes of each clip's data] (node flags, defaults and frames; a clip ends where the next one starts). Not for a shared graph (share_equal_clips)."""
     nn, count = struct.unpack_from("<HH", dcn2, 4)
     table = 64 + ((nn * 2 + 3) & ~3)
     offsets = [struct.unpack_from("<I", dcn2, table + 48 * i + 40)[0] for i in range(count)]
+    assert all(a < b for a, b in zip(offsets, offsets[1:])), "clip_bytes: offsets do not rise, a shared graph"
     return [(offsets[i + 1] if i + 1 < count else len(dcn2)) - offsets[i] for i in range(count)]
 
 
@@ -1158,6 +1193,7 @@ def actor_graph_labels(scn, rows=None):
 # Heap diet (2026-11-01, b30 and a30 under the 2 MB gate, Lead's call in docs/EXECUTIVEACTIONS.md): on DIET_MAPS the campaign pak narrows actor_keep / body_keep to what a reader in the port resolves
 # (reader_keep).  The clips stay byte identical; FIREFIGHT reads anims_ff.pak, which this never touches (--out-name).  tests/test_heap_diet.py resolves every reader on the lean graph.
 DIET_MAPS = frozenset({"a30", "b30"})
+SHARE_CLIP_MAPS = frozenset({"a30"})   # F-HEAP-GATE: a30_b 86 KB under the 2 MB gate; byte-equal clips stored once
 # The AI's action clips.  The port plays none of them yet, OpenCE does (ai/actions.c:3495, :673, :3466, :1601; units/units.c:8532-8545): kept for F-PARITY-EVADE (Lead: held in the pak).
 HELD_ACTIONS = ("dive-", "evade-", "surprise-", "throw-grenade", "land-", "celebrate", "signal-", "warn", "berserk", "melee-airborne", "panic")
 # The base-graph clips other data names by exact name, per graph: cinematic_paths.bin (build_cinematics.py fails on a name that is not here), bodies.bin poses, customanim.bin.
@@ -1485,6 +1521,9 @@ def main(argv):
     def add(key, blob):
         if any(r[0] == key for r in rows):
             raise ValueError(f"anims.pak key {key:#x} is already taken (DCVS shares the DCDV prefix: one antr cannot be a machine and a vehicle)")
+        if name in SHARE_CLIP_MAPS and "--out-name" not in argv and blob[:4] == b"DCN2":
+            whole, blob = blob, share_equal_clips(blob)
+            print(f"  shared clips {key:#x}: {check_shared_clips(whole, blob)} B saved")
         while len(blobs) % 32:
             blobs.append(0)
         rows.append((key, len(blobs), len(blob)))
