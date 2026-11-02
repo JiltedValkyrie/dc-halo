@@ -23,9 +23,9 @@ import disc_profile  # noqa: E402  (config_value: environment, then config.local
 
 
 def ring_flag(name):
-    """F-RING-RELIEF, build time only, no player setting (her ruling 11-02). RING_RELIEF: unset is on, 0 is the byte-identical export (tests/test_ring_relief_off.py). RING_SKY (F-TITLE-SKY), RING_SUN (F-TITLE-SUN) likewise. RING_GLINT, the star test: unset is off."""
+    """F-RING-RELIEF, build time only, no player setting (her ruling 11-02). RING_RELIEF: unset is on, 0 is the byte-identical export (tests/test_ring_relief_off.py). RING_SKY (F-TITLE-SKY), RING_SUN (F-TITLE-SUN), RING_SHEEN (F-RING-SHEEN) likewise. RING_GLINT, the star test: unset is off."""
     value=(disc_profile.config_value(name) or "").strip()
-    return value in ("1","ON","on") if value or name not in ("RING_RELIEF","RING_SKY","RING_SUN") else True
+    return value in ("1","ON","on") if value or name not in ("RING_RELIEF","RING_SKY","RING_SUN","RING_SHEEN") else True
 
 
 def argb4444(image):
@@ -54,6 +54,7 @@ def euler_rotate(v, angles):
 
 
 FLARE_BITMAPS,FLARE_ROWS=7,14   # src/scene.c: 13 reflections + the T^6 centre
+HULL_VERTICES=870   # scenery\\halo\\halo's hull part, F-RING-SHEEN
 
 
 class Scene:
@@ -243,6 +244,7 @@ class Scene:
             steps.append((*point,(duration[-1]&65535)/30,(sleep[-1]&65535)/30))
         if len(steps)!=11: raise ValueError("Unsupported UI camera script")
         flare=self.flare() if ring_flag("RING_SUN") else b""
+        flare+=self.sheen() if ring_flag("RING_SHEEN") else b""
         data=bytearray(struct.pack("<4sIII",b"DCS1",len(self.textures),len(self.parts),len(steps)))
         data.extend(struct.pack("<7f",*camera_list[0]))
         for step in steps: data.extend(struct.pack("<9f",*step))
@@ -253,6 +255,20 @@ class Scene:
             for vertex in vertices: data.extend(struct.pack("<5f",*vertex))
             data.extend(struct.pack("<"+str(len(indices))+"H",*indices))
         return data+flare
+
+    def sheen(self):
+        """F-RING-SHEEN: 'DCSH', the hull's part index, its area-weighted unit vertex normals (src/scene.c load_sheen)."""
+        import numpy as np
+        hull=[i for i,p in enumerate(self.parts) if len(p[2])==HULL_VERTICES and not p[1]]
+        if len(hull)!=1: raise ValueError("Unsupported title ring hull")
+        _,_,vertices,indices=self.parts[hull[0]]
+        position=np.array(vertices)[:,:3]
+        triangles=np.array(indices).reshape(-1,3)
+        face=np.cross(position[triangles[:,1]]-position[triangles[:,0]],position[triangles[:,2]]-position[triangles[:,0]])
+        normal=np.zeros_like(position)
+        for k in range(3): np.add.at(normal,triangles[:,k],face)
+        normal/=np.maximum(np.linalg.norm(normal,axis=1,keepdims=True),1e-9)
+        return b"DCSH"+struct.pack("<I",hull[0])+normal.astype("<f4").tobytes()
 
     def flare(self):
         """F-TITLE-SUN: 'DCFL', first texture, the sky light's direction (3f), 14 rows (src/scene.c flare_row_t). flares_generic joins the scene textures, RGB565, level 0, 23,552 B VRAM."""
@@ -419,7 +435,7 @@ def main():
     output.mkdir(parents=True,exist_ok=True)
     write_logos(output)
     (output/"difficulty.argb").write_bytes(difficulty_icons(scene))   # 9 KB, the title menu's CPU frame blits it: no VRAM
-    flags=f"relief={ring_flag('RING_RELIEF')} glint={ring_flag('RING_GLINT')} sky={ring_flag('RING_SKY')} sun={ring_flag('RING_SUN')}"
+    flags=f"relief={ring_flag('RING_RELIEF')} glint={ring_flag('RING_GLINT')} sky={ring_flag('RING_SKY')} sun={ring_flag('RING_SUN')} sheen={ring_flag('RING_SHEEN')}"
     relief_files=[ROOT/"tools"/"assets"/"ring_relief.py",ROOT/"tools"/"assets"/"data"/"ring_hull_shade.png"]
     fingerprint=hashlib.sha256(raw+Path(__file__).read_bytes()+flags.encode()+b"".join(f.read_bytes() for f in relief_files)).hexdigest()
     stamp=output/"scene-manifest.json"
