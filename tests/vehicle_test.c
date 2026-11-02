@@ -1110,6 +1110,22 @@ static void test_enter_exit_state(void) {
     CHECK(vehicle_exit_request(&vs, vi, 0) && v->seat_phase == VEHICLE_PHASE_EXIT_DONE, "a zero tick exit is done at once");
     vehicle_exit_finish(&vs, vi);
     CHECK(v->gunner == -1, "gunner slot cleared");
+    /* E1 (fa3a159, units.c :10424-10438): the driver's door closes at the END of the enter clip (seat_tick), at once only when there is no clip (vehicle_enter) */
+    CHECK(v->door_state == VEH_DOOR_OPENING, "the door is still open after the last exit");
+    CHECK(vehicle_enter(&vs, &defs, vi, 0, 3) && v->door_state == VEH_DOOR_OPENING && v->seat_phase == VEHICLE_PHASE_ENTERING, "enter with a clip: the door stays OPENING at the enter");
+    run(2);
+    CHECK(v->seat_phase == VEHICLE_PHASE_ENTERING && v->seat_ticks == 1 && v->door_state == VEH_DOOR_OPENING, "still entering, door still OPENING (%d ticks left)", v->seat_ticks);
+    run(1);
+    CHECK(v->seat_phase == VEHICLE_PHASE_SEATED && v->door_state == VEH_DOOR_CLOSING, "the clip ends: seated and the door CLOSING");
+    CHECK(vehicle_exit_request(&vs, vi, 0) && v->door_state == VEH_DOOR_OPENING, "the exit opens it again");
+    vehicle_exit_finish(&vs, vi);
+    CHECK(vehicle_enter(&vs, &defs, vi, 0, 0) && v->door_state == VEH_DOOR_CLOSING && v->seat_phase == VEHICLE_PHASE_SEATED, "enter with no clip: closed at once");
+    CHECK(vehicle_exit_request(&vs, vi, 0) && v->door_state == VEH_DOOR_OPENING, "re-open for the cases below");
+    vehicle_exit_finish(&vs, vi);
+    CHECK(vehicle_enter(&vs, &defs, vi, 1, 3) && v->door_state == VEH_DOOR_OPENING, "a passenger enter with a clip never closes the driver door");
+    run(3);
+    CHECK(v->seat_phase == VEHICLE_PHASE_SEATED && v->door_state == VEH_DOOR_OPENING, "and the passenger clip end leaves it OPENING");
+    vehicle_exit_finish(&vs, vi);
     /* a driver that is an actor, a taken seat, a seat the Chief cannot enter */
     v->driver = 3;
     CHECK(!vehicle_enter(&vs, &defs, vi, 0, 0), "a driver slot held by an actor is never stolen");
