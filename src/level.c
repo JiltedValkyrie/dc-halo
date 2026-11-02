@@ -2602,7 +2602,9 @@ static int load_assets(const char *name) {
     int bsp_kept = 0;
     if (arena) {
         bsp = arena; bsp_in_arena = 1;
-        bsp_kept = !strcmp(arena_bsp_path, path) && arena_sum(bsp, (size_t)n) == arena_bsp_sum;
+        const int same_path = !strcmp(arena_bsp_path, path), same_sum = same_path && arena_sum(bsp, (size_t)n) == arena_bsp_sum;
+        bsp_kept = same_sum;
+        printf("BSP ARENA: kept check path=%d sum=%d\n", same_path, same_sum);
     }
     else {
         campaign_bsp_placeholder_free();   /* F: give the hole back at the LAST possible point, right before the real memalign takes it (her review 2026-10-29: freeing any earlier lets the dialogue index, cutscenes or any other load between here and there carve the one hole the BSP needs) */
