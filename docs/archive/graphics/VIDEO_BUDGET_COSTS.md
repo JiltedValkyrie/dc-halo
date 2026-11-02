@@ -4,6 +4,14 @@ Numbers for the tracker row F-VIDEO-BUDGET (video options gated by RAM / VRAM). 
 
 Logs used: `dc-halo-logs` 20261031 b11, b12, b14, b15, b17 (640x480 AA 2X) and 20261101 b3-2350 (640x480 AA off, SHADERS_TEST image). No log line prints the QUALITY preset name. b3's gameplay shows AA off with DYNAMIC draw distance running (DYNSTEP rows), which no preset has (Performance is a fixed 30 % and AA off; Balanced has DYNAMIC and AA 2X), so her b3 mix was CUSTOM (Balanced with AA off), not a preset. Her b11 to b17 boots were AA 2X, so Balanced / Fidelity (not told apart by the logs). Extraction script: scratch `proof/cost_extract.py` (reads `LOADRAM`, `VRAM LEDGER`, `HEAP after load`, `PVR:` lines).
 
+## Settings rule (Lead, 2026-11-02)
+
+Every measured cell (LOG, BOOT-filled) MUST carry its settings: **resolution, AA, quality preset or CUSTOM, draw mode, image (bN), map, tool (Flycast vs hardware)**. A cell without them is marked **[settings?]** and is not comparable until a log names them. CODE and BAKE cells are build constants, no settings needed.
+
+Old cells (before b5, no `VIDEO preset=` row): resolution, AA, image, map known from the log. **Preset / CUSTOM, draw mode (except where DYNSTEP rows show it), tool = not recorded** -> all old LOG cells in sections 1 and 2 are **[settings?]** for those three fields. Do not mix them with b5 cells.
+
+Settings label used below, b5 run (Parity): `b30a, 320x240, CUSTOM, AA=2X, draw=DYNAMIC, b5, Flycast`.
+
 ## 1. Fixed cost of the video mode (CODE + LOG)
 
 Texture RAM free right after `pvr_init` (`level_pvr_start`, level.c): the pool every texture, card, text sheet and extra draws from.
@@ -49,6 +57,9 @@ Both lists open together (shadow volumes + GRASS PT) = two bins (EST sum, not lo
 | a10e | b3, AA off | 455 KB | 448 | 11 / 176 KB | 2,204 / 1,616 KB | 0 |
 | b30a | b12, AA 2X | 448 KB | 448 | 29 / 464 KB | 1,144 / 904 KB | 6 (b12 only) |
 | b30a | b3, AA off | 451 KB | 448 | 55 / 700 KB | 2,050 / 1,692 KB | 0 |
+| b30a | **b5, 320x240, CUSTOM, AA 2X, draw DYNAMIC, Flycast** (Parity, LOG) | 1,407 KB | 448 | not given | 2,117 / not given | 0 |
+
+Rows above the b5 row: resolution/AA/image/map known; preset, draw mode, tool **[settings?]**. The b5 row is the only fully labelled cell; it is 320x240, so it is not comparable with the 640x480 rows (VRAM +956 KB over the 451 KB of b30a b3). AICA for the b5 run: 1,742 / 1,787 KB used (LOG, Parity); no older log row for AICA in this file. Default Balanced 640x480 b30a cells stay **BOOT** until Parity's rerun.
 
 Reading: the fit pass already squeezes every gameplay map to the reserve (453 to 463 KB against 448 KB), so the margin on a30, b30 and a50 is **3 to 15 KB**. Any extra of more than that margin is paid for by dropping texture mips, or refused. The a10 cutscene maps have room (579 to 650 KB on a10a). No log of c10, c20, c40, d20, d40 gameplay exists, so those rows are **BOOT** (c40 snow refused at 640x480: 418 KB free against the 440 KB floor, tracker row, 2026-11-01).
 
@@ -98,8 +109,10 @@ Tightest measured margin: **a30 (453 to 463 KB free against 448 KB reserve; 3 to
 
 ## 7. Cells that need her boot logs (BOOT list)
 
+All cells below: **BOOT, her log**. No more work on them until a log arrives. Items 2-4 Parity may fill from the b5 boot (the `VIDEO preset=` row is already in b5 code, 169 B).
+
 1. QUALITY preset name printed in the serial log (add a one-line `VIDEO preset=` row at level load; then every row above can name its preset).
-2. 320x240 AA off / 2X and 768x480: `PVR:` line, end-of-load ledger, heap, on a30_a, a30_b, b30a, c40, a10a.
+2. 320x240 AA off / 2X and 768x480: `PVR:` line, end-of-load ledger, heap, on a30_a, a30_b, b30a, c40, a10a. **b30a 320x240 AA 2X CUSTOM DYNAMIC: filled** (b5, Flycast, section 2; `PVR:` line not given, still BOOT). Rest open. Every new cell needs the full settings label (rule at top).
 3. c10, c20, c40, d20, d40, b40 gameplay ledger (no log has them).
 4. Performance / Balanced / Fidelity / Xtreme at 640x480 on a30_a, b30a, c40: free VRAM at end of load, fit levels saved, heap free and largest hole.
 5. Water ripples VRAM / RAM, picture sizes, text sheet size.
