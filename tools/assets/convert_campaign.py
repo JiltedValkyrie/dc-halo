@@ -3352,7 +3352,7 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
             audit["placed_bodies"] = body_notes   # campaign/bodies.bin: one line per scenario biped placed dead (placed_bodies.py)
         if hasattr(module, "initial_encounters"):
             audit["initial_encounters"] = module.initial_encounters(inv)   # the encounters the module's startup track places on the first tick (OpenCE encounters_create_for_new_map)
-    objects, ai_rows, camera_rows = object_table(pack, inv, scn, bool(getattr(module, "PLACED_DEAD_OBJECTS", False)), getattr(module, "START_PLACED_OBJECTS", ())), convert_ai.ai_table(inv, spawn_lists), camera_table(inv)
+    objects, ai_rows, camera_rows = object_table(pack, inv, scn, bool(getattr(module, "PLACED_DEAD_OBJECTS", False)), getattr(module, "START_PLACED_OBJECTS", ())), convert_ai.ai_table(inv, spawn_lists, bombard_row(directory.name)), camera_table(inv)
     controls = control_blob(control_table)
     devfx = devfx_blob(stats["devfx"], ht.load_map(directory.name), stats.get("devfx_bsp"))
     blips = blips_blob(ht.load_map(directory.name))
@@ -3487,6 +3487,16 @@ def skip_summary(compiler):
         totals[(k["op"], k["kind"])] = totals.get((k["op"], k["kind"]), 0) + 1
     lines = [f"{n:>4}  {op}  ({kind})" for (op, kind), n in sorted(totals.items(), key=lambda kv: (-kv[1], kv[0]))]
     return lines
+
+
+def bombard_row(map_name):
+    """b40 only (Lead 11-02): (firing actv tag, range) of the wraith pilot, ai.bin version 3. Every other map: None, ai.bin unchanged."""
+    if map_name != "b40":
+        return None
+    rows = [(t.index, float(t.node["bombardment range"])) for t in ht.load_map(map_name).find("actv") if float(t.node["bombardment range"]) > 0.0]
+    if len(rows) != 1:
+        raise ValueError(f"b40: {len(rows)} bombarding variants, ai.bin holds one")
+    return rows[0]
 
 
 def main(argv=None):

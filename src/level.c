@@ -2248,7 +2248,7 @@ static void heap_walk_row(void) {
  * of HEAP_CENSUS_MIN bytes or more, in address order (address, size, first 16 bytes as hex and text), then the count and bytes of the smaller ones. One walk as heap_walk_row; at most
  * HEAP_CENSUS_LINES rows. Diagnosis only (level start and exit of level_campaign), no allocation. */
 #define HEAP_CENSUS_MIN 1024u
-#define HEAP_CENSUS_LINES 96u
+#define HEAP_CENSUS_LINES 256u
 static void heap_census_row(const char *where) {
     uintptr_t base = ((uintptr_t)end + 3u) & ~(uintptr_t)3u, top = (uintptr_t)mm_sbrk(0);
     uintptr_t p = (base + 7u) & ~(uintptr_t)7u;
@@ -34526,6 +34526,7 @@ begin_map:
         camera_points_load(map_file("campaign/cameras.bin"));
         ai_free(&ai_data);
         ai_load(&ai_data,map_file("campaign/ai.bin"));   /* missing: the actors only do what gameplay.c does */
+        gameplay_set_bombard(ai_data.bombard_tag,ai_data.bombard_range);
         if(campaign_begin_state(difficulty)<0) { campaign_fail("Campaign start state failed (actor tables)");goto done; }
         campaign_valid=1;
         heap_leak_row("level loaded");   /* F128: after the per-map loads above */

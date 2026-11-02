@@ -2466,6 +2466,30 @@ static void seated_gunner(void) {
     w = world(&f2);
     ticks(300, &w);
     CHECK(g_pulls == 0 && f2.shots == 0, "a passenger (no gun) never fires");
+    /* actors.c:1630, actor_combat.c:1350-1376, actor_perception.c:6700: a bombarding gunner keeps shelling near the last seen spot after the sight is lost; another one stops */
+    for (int shell = 0; shell < 2; shell++) {
+        fixture_t f3 = {0};
+        w = world(&f3);
+        gameplay_init(&game, 1, 3);
+        g_slot = gameplay_spawn(&game, 1, 1, 400, GP_GRUNT, GP_COVENANT, start, 0);
+        gameplay_actor_t *ga = &game.actors[g_slot];
+        ga->ai_flags |= GP_AI_SEATED; ga->vlink = GP_VLINK_LINKED; ga->variant = 0;
+        const wpn_ai_fire_t *vf = wpn_ai_fire_at(0);
+        gameplay_set_bombard(shell ? vf->firing_tag : 0u, shell ? 7.0f : 0.0f);
+        ticks(120, &w);
+        float spot[3];
+        memcpy(spot, ga->last_target, 12);
+        f3.blocked = 1;
+        ticks(60, &w);   /* the burst under way ends */
+        g_pulls = 0;
+        ticks(120, &w);
+        if (shell) {
+            const float d = sqrtf((g_aim[0] - spot[0]) * (g_aim[0] - spot[0]) + (g_aim[1] - spot[1]) * (g_aim[1] - spot[1]));
+            CHECK(g_pulls > 0 && fabsf(d - 7.0f) < 3.0f, "bombard: pulls go on with no sight (%d), %.2f wu from the spot", g_pulls, d);
+        } else CHECK(g_pulls == 0, "no bombard row: no pulls with no sight (%d)", g_pulls);
+    }
+    gameplay_set_bombard(0u, 0.0f);
+    g_slot = -1;
     gameplay_set_gunner_ops(NULL);
 }
 
