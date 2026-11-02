@@ -62,7 +62,7 @@ int ai_load(ai_data_t *d, const char *path) {
     fclose(f);
     uint32_t h[12];
     if (ok) memcpy(h, buf, sizeof(h));
-    ok = ok && !memcmp(buf, "DCAI", 4) && (h[1] == 1 || h[1] == 2);
+    ok = ok && !memcmp(buf, "DCAI", 4) && (h[1] >= 1 && h[1] <= 3);
     size_t at = sizeof(h);
     static const size_t sizes[10] = { 16, 16, 12, 32, 44, 8, 16, 2, 8, 8 };
     const uint8_t *tables[10] = { 0 };
@@ -71,8 +71,9 @@ int ai_load(ai_data_t *d, const char *path) {
         if (h[2 + k] > 1000000u || at + bytes > (size_t)n) ok = 0;
         else { tables[k] = buf + at; at += bytes; }
     }
-    const size_t gate_bytes = ok && h[1] == 2 ? (size_t)h[10] * sizeof(ai_gate_t) : 0;   /* version 2: one gate row a conversation after the participants */
-    if (!ok || at + gate_bytes != (size_t)n) { free(buf); return -1; }
+    const size_t gate_bytes = ok && h[1] >= 2 ? (size_t)h[10] * sizeof(ai_gate_t) : 0;   /* version 2: one gate row a conversation after the participants */
+    const size_t tail = ok && h[1] == 3 ? 8u : 0u;   /* version 3: firing tag u32, bombardment range f32 */
+    if (!ok || at + gate_bytes + tail != (size_t)n) { free(buf); return -1; }
     d->storage = buf;
     d->list_count = h[2]; d->atom_count = h[3]; d->point_count = h[4]; d->encounter_count = h[5]; d->squad_count = h[6];
     d->platoon_count = h[7]; d->position_count = h[8]; d->spawn_list_count = h[9];
@@ -81,6 +82,7 @@ int ai_load(ai_data_t *d, const char *path) {
     d->encounters = (const ai_encounter_t *)tables[3]; d->squads = (const ai_squad_t *)tables[4];
     d->platoons = (const ai_platoon_t *)tables[5]; d->positions = (const ai_position_t *)tables[6]; d->spawn_lists = (const int16_t *)tables[7];
     d->conversations = (const ai_conversation_t *)tables[8]; d->participants = (const ai_participant_t *)tables[9];
+    if (tail) { memcpy(&d->bombard_tag, buf + at + gate_bytes, 4); memcpy(&d->bombard_range, buf + at + gate_bytes + 4, 4); }
     if (gate_bytes) {   /* copied: the table follows the 2 byte spawn lists, so it may sit on an odd offset (a 32 bit load of it would fault on the SH-4) */
         ai_gate_t *copy = malloc(gate_bytes);
         if (copy) { memcpy(copy, buf + at, gate_bytes); d->gates = copy; }

@@ -74,7 +74,7 @@ Settings for every row: **BALANCED, 640x480, AA=2X, draw=DYNAMIC, fresh VMU, Fly
 
 Later loads in one session (b4, load 2 and up, after a skip): a30_b 2nd load heap **1,848 KB** (114 KB under the first load); c40 later loads **3,614 / 3,598 / 3,588 KB** (141 / 157 / 167 KB under the first load). Heap does not return to the first-load figure after a level change.
 
-Reading: Balanced 640x480 b30a has 1 KB over the reserve (449 vs 448), a30_b 0 KB; same tight margin as the old logs. UPFAIL not given for these runs (assumed 0 by Parity's report; not confirmed in the message).
+Reading: Balanced 640x480 b30a has 1 KB over the reserve (449 vs 448), a30_b 0 KB; same tight margin as the old logs. UPFAIL (Parity, LOG): **0** (no "Texture upload failed" row) for b30a, a30_b and c40 on both b4 and b5; a10 b5 has no line, blank.
 
 Reading: the fit pass already squeezes every gameplay map to the reserve (453 to 463 KB against 448 KB), so the margin on a30, b30 and a50 is **3 to 15 KB**. Any extra of more than that margin is paid for by dropping texture mips, or refused. The a10 cutscene maps have room (579 to 650 KB on a10a). No log of c10, c20, c40, d20, d40 gameplay exists, so those rows are **BOOT** (c40 snow refused at 640x480: 418 KB free against the 440 KB floor, tracker row, 2026-11-01).
 
