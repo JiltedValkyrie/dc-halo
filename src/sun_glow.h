@@ -29,13 +29,22 @@ float sun_glow_strength(float facing, float power);
 int sun_glow_eval(unsigned map, int sky, const float right[3], const float up[3], const float fwd[3],
                   float corner[4][5], float rgb[3], float *alpha);
 
-/* ARGB4444 white disc, alpha 15 at the centre and 0 at the rim. `side` is the width (SUN_GLOW_TEX at runtime). */
-void sun_glow_texture(unsigned short *out, unsigned side);
+/* Palette banks, the one map (PAL8 bank n = entries 256n..256n+255; PAL4 bank n = 16n..16n+15). Level: PAL8 bank 0, the disc's alpha ramp, format ARGB8888 (no other palette texture in a level). ARGB8888 is global: a new in-level palette texture needs a bank outside 0-255 and this format, or a re-set.
+ * Title and menus, ARGB4444 (scene.c sets it at load): PAL8 banks 3, 2; PAL4 banks 63, 61, 31. */
+#define SUN_GLOW_PAL_BANK 0
+/* Twiddled PAL8 white disc: each byte is the alpha, 255 at the centre and 0 at the rim; 256 levels, the 16 of ARGB4444 showed as rings on the 6x stretched card. `side` is the width, a power of 2 (SUN_GLOW_TEX at runtime). */
+void sun_glow_texture(unsigned char *out, unsigned side);
 
-/* The a30 sun's lens flare chain (F-LENSFLARE; lens tags sky\sky_a30\skydusk0\sun, sky\dusk\sun; rasterizer_lights.c:923-1192), bitmap flares_generic. */
+/* The sun's lens flare chain, each sky light's own tag (a30 quoted here) (F-LENSFLARE; lens tags sky\sky_a30\skydusk0\sun, sky\dusk\sun; rasterizer_lights.c:923-1192), bitmap flares_generic. */
 #define SUN_FLARE_ROWS 14
 #define SUN_FLARE_BITMAPS 7
-#define SUN_FLARE_TAG_A30 24u        /* a30 bitmaps.json; tests/test_sun_glow.py pins it to the name */
+/* flares_generic in each map's bitmaps.json; tests/test_sun_glow.py pins them to the name */
+#define SUN_FLARE_TAG_A10 13u
+#define SUN_FLARE_TAG_A30 24u
+#define SUN_FLARE_TAG_B30 23u
+#define SUN_FLARE_TAG_D40 20u
+/* The tag on a map OpenCE gives the flare (occlusion radius 50, the lens tags), else 0. */
+unsigned sun_flare_tag(unsigned map);
 typedef struct {
     unsigned char bitmap;
     float x, y, half;   /* view direction (x / z, y / z), half size at unit depth */
@@ -44,13 +53,15 @@ typedef struct {
 /* Row i for a sun at view (x, y) / z, `facing` = dot(view forward, sun), `fraction` = occlusion 0-1. 0: nothing to draw. Reflection 0's brightness multiplies the later ones; the
  * point mirrors through the screen centre, only the last row fades by facing. Colour is the tint, white when the tag has none; the widget combiners' white-hot centre (T^6,
  * rasterizer_xbox_widgets.c:525-570) is not drawn (DEPARTURE: the PVR has no such combiner). Corona rotation is not applied (DEPARTURE: under 1.6 degrees on the Xbox too). */
-int sun_flare_row(int i, float x, float y, float facing, float fraction, sun_flare_row_t *out);
+/* The space lens's reflection 0 has a white-hot centre the PVR cannot combine (rasterizer_xbox_widgets.c:525-570, tint * T + tint alpha * (1 - tint) * T^6). Fake: a second additive quad of bitmap 0, colour 1 - tint (tint alpha 1 on this row), 0.4 x the radius. 0: this lens has no such term (tint white). */
+int sun_flare_hot(unsigned map, int sky, float x, float y, float fraction, sun_flare_row_t *out);
+int sun_flare_row(unsigned map, int sky, int i, float x, float y, float facing, float fraction, sun_flare_row_t *out);
 
-/* Occlusion, gameplay on a30 only (F-SUN-OCCLUSION). OpenCE counts visible pixels in a box about the flare (rasterizer_xbox_widgets.c:944); the PVR has no query.
+/* Occlusion, gameplay on the flare maps (F-SUN-OCCLUSION). OpenCE counts visible pixels in a box about the flare (rasterizer_xbox_widgets.c:944); the PVR has no query.
  * Rays: 12 points over the flare's occlusion radius (50 wu at 1023.875 wu, render_sky.c:235), two a frame: the BSP, scenery with a coll tag, doors.
  * Frame probe: the last finished frame's pixels on a small core disc drawn at full strength whatever the fraction, which catches limbs and leaves with no collision.
  * A frame that never shows the core proves nothing and the rays stand alone. */
-#define SUN_PROBE_CORE 1            /* her look call: 0 = no core disc, no frame read, rays only */
+#define SUN_PROBE_CORE 0            /* Lead 11-02, parity: no core disc, no frame read, rays only (limbs and leaves do not dim the sun) */
 #define SUN_OCC_POINTS 12
 #define SUN_OCC_RAY_LEN 1023.875f
 #define SUN_OCC_SPREAD 0.0488f      /* 50 / 1023.875 */

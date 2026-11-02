@@ -33,7 +33,7 @@ int main(void) {
     float corner[4][5], rgb[3], alpha;
     if (!sun_glow_eval(0, 1, right, up, fwd, corner, rgb, &alpha))
         return 9;
-    if (!(alpha > 0.5f) || !near(rgb[0], 0.984f))
+    if (!(alpha > 0.5f) || !near(rgb[0], 0xb0 / 255.0f) || !near(rgb[2], 0x80 / 255.0f))
         return 10;
     if (!near(corner[0][2], corner[3][2]) || !(corner[0][2] > 0.9f))
         return 11;
@@ -93,22 +93,22 @@ int main(void) {
     /* The chain: the sun itself in place at half brightness; a ghost mirrored through the centre, x (1 - 2 x position); later rows times reflection 0's 0.5; the fraction scales all;
      * only the last row fades by facing; the tint is real_argb_color, alpha first. */
     sun_flare_row_t fr;
-    if (!sun_flare_row(0, 0.2f, 0.1f, 1.0f, 1.0f, &fr) || !near(fr.x, 0.2f) || !near(fr.alpha, 0.5f) || fr.bitmap != 0 || !near(fr.half, 0.25f) || !near(fr.r, 1.0f))
+    if (!sun_flare_row(1, 0, 0, 0.2f, 0.1f, 1.0f, 1.0f, &fr) || !near(fr.x, 0.2f) || !near(fr.alpha, 0.5f) || fr.bitmap != 0 || !near(fr.half, 0.25f) || !near(fr.r, 1.0f))
         return 50;
-    if (!sun_flare_row(1, 0.2f, 0.1f, 1.0f, 1.0f, &fr) || !near(fr.x, 0.14f) || !near(fr.y, 0.07f) || !near(fr.alpha, 0.4f) || fr.bitmap != 1 || !near(fr.g, 128.0f / 255.0f) || !near(fr.b, 0.0f))
+    if (!sun_flare_row(1, 0, 1, 0.2f, 0.1f, 1.0f, 1.0f, &fr) || !near(fr.x, 0.14f) || !near(fr.y, 0.07f) || !near(fr.alpha, 0.4f) || fr.bitmap != 1 || !near(fr.g, 128.0f / 255.0f) || !near(fr.b, 0.0f))
         return 51;
-    if (!sun_flare_row(10, 0.2f, 0.1f, 1.0f, 0.5f, &fr) || !near(fr.alpha, 0.03f) || fr.bitmap != 6)
+    if (!sun_flare_row(1, 0, 10, 0.2f, 0.1f, 1.0f, 0.5f, &fr) || !near(fr.alpha, 0.03f) || fr.bitmap != 6)
         return 52;
-    if (!sun_flare_row(1, 0.2f, 0.1f, 0.5f, 1.0f, &fr) || sun_flare_row(SUN_FLARE_ROWS - 1, 0.2f, 0.1f, 0.5f, 1.0f, &fr) || sun_flare_row(1, 0.2f, 0.1f, 1.0f, 0.0f, &fr))
+    if (!sun_flare_row(1, 0, 1, 0.2f, 0.1f, 0.5f, 1.0f, &fr) || sun_flare_row(1, 0, SUN_FLARE_ROWS - 1, 0.2f, 0.1f, 0.5f, 1.0f, &fr) || sun_flare_row(1, 0, 1, 0.2f, 0.1f, 1.0f, 0.0f, &fr))
         return 53;
-    if (!sun_flare_row(SUN_FLARE_ROWS - 1, 0.0f, 0.0f, 1.0f, 1.0f, &fr) || !near(fr.alpha, 0.5f) || !near(fr.half, 1.5f))
+    if (!sun_flare_row(1, 0, SUN_FLARE_ROWS - 1, 0.0f, 0.0f, 1.0f, 1.0f, &fr) || !near(fr.alpha, 0.5f) || !near(fr.half, 1.5f))
         return 54;
     /* Rows with a tint draw it, factor or none (rows 6, 7 have factor 0 in the tag); rows with none are white. */
-    if (!sun_flare_row(6, 0.2f, 0.1f, 1.0f, 1.0f, &fr) || !near(fr.r, 1.0f) || !near(fr.g, 128.0f / 255.0f) || !near(fr.b, 0.0f))
+    if (!sun_flare_row(1, 0, 6, 0.2f, 0.1f, 1.0f, 1.0f, &fr) || !near(fr.r, 1.0f) || !near(fr.g, 128.0f / 255.0f) || !near(fr.b, 0.0f))
         return 56;
-    if (!sun_flare_row(7, 0.2f, 0.1f, 1.0f, 1.0f, &fr) || !near(fr.r, 77.0f / 255.0f) || !near(fr.g, 0.8f))
+    if (!sun_flare_row(1, 0, 7, 0.2f, 0.1f, 1.0f, 1.0f, &fr) || !near(fr.r, 77.0f / 255.0f) || !near(fr.g, 0.8f))
         return 57;
-    if (!sun_flare_row(10, 0.2f, 0.1f, 1.0f, 1.0f, &fr) || !near(fr.r, 1.0f) || !near(fr.b, 1.0f))
+    if (!sun_flare_row(1, 0, 10, 0.2f, 0.1f, 1.0f, 1.0f, &fr) || !near(fr.r, 1.0f) || !near(fr.b, 1.0f))
         return 58;
     /* The fraction fades over the box at the screen edge. */
     if (!near(sun_box_share(0.0f, 0.0f, 0.7f, 0.5f), 1.0f) || !near(sun_box_share(0.7f, 0.0f, 0.7f, 0.5f), 0.5f) || sun_box_share(0.8f, 0.0f, 0.7f, 0.5f) != 0.0f || !near(sun_box_share(0.7f, -0.5f, 0.7f, 0.5f), 0.25f))
@@ -152,12 +152,36 @@ int main(void) {
     if (sun_probe_xy(1, 240, 8, 8, 8, 640, 480, &px, &py) || sun_probe_xy(639, 240, 8, 8, 6, 640, 480, &px, &py) || sun_probe_xy(320, 1, 8, 8, 7, 640, 480, &px, &py))
         return 45;
 
-    unsigned short tex[8 * 8];
+    if (sun_flare_tag(0) != 13u || sun_flare_tag(1) != 24u || sun_flare_tag(3) != 23u || sun_flare_tag(9) != 20u || sun_flare_tag(2) || sun_flare_tag(4) || sun_flare_tag(8))
+        return 50;
+
+    {   /* each map's tag */
+        sun_flare_row_t f;
+        if (!sun_flare_row(0, 0, 0, 0, 0, 1, 1, &f) || f.alpha < 0.79f || f.b < 0.59f || f.r > 0.25f)   /* a10: 0.8, violet tint */
+            return 55;
+        if (sun_flare_row(0, 0, 13, 0, 0, 1, 1, &f))   /* a10: 13 rows */
+            return 56;
+        if (!sun_flare_row(3, 0, 12, 1, 0, 1, 1, &f) || f.x != 1.0f)   /* b30: row 12 at position 0, a30 at -0.11 */
+            return 57;
+        if (!sun_flare_row(1, 0, 12, 1, 0, 1, 1, &f) || f.x < 1.21f)
+            return 58;
+        if (sun_flare_row(2, 0, 0, 0, 0, 1, 1, &f))   /* a50: no lens */
+            return 59;
+    }
+
+    unsigned char tex[8 * 8];
     sun_glow_texture(tex, 8);
-    if ((tex[3 * 8 + 3] >> 12) < 14)
+    if (tex[15] < 238 || tex[15] != tex[48])   /* (3, 3) and (4, 4), twiddled: near the top, symmetric */
         return 16;
-    if ((tex[0] >> 12) != 0 || (tex[7] & 0x0fff) != 0x0fff)
+    if (tex[0] != 0 || tex[63] != 0)
         return 17;
+    {
+        sun_flare_row_t f;
+        if (!sun_flare_hot(0, 0, 0, 0, 1, &f) || f.bitmap != 0 || f.alpha < 0.79f || f.half < 0.099f || f.half > 0.101f || f.r < 0.75f || f.b > 0.41f)   /* a10: 1 - violet */
+            return 60;
+        if (sun_flare_hot(1, 0, 0, 0, 1, &f) || sun_flare_hot(3, 0, 0, 0, 1, &f) || sun_flare_hot(2, 0, 0, 0, 1, &f) || sun_flare_hot(0, 0, 0, 0, 0, &f))
+            return 61;
+    }
     printf("sun_glow_test: ok\n");
     return 0;
 }
