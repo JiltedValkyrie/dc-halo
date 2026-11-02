@@ -209,6 +209,19 @@ class Verify(unittest.TestCase):
         self.song(self.built / "menu", "dce_outpost_endtheme.dcm", 44100)
         self.assertTrue(any("menu/dce_outpost_endtheme.dcm is 44100 Hz" in p and "at 22050" in p for p in self.problems("map_mono,music_rates", "gdrom")))
 
+    def test_a_dithered_bitmaps_pak_is_stale_while_the_dither_is_off(self):
+        self.manifest("map_mono")
+        src = self.root / "tools" / "assets"
+        src.mkdir(parents=True)
+        (src / "convert_bitmaps.py").write_text("DITHER_BAKE = False\n", encoding="utf-8")
+        rows = lambda mark: json.dumps([{"data": [{"dither": mark}, {"bytes": 4}]}])
+        (self.built / "a50" / "bitmaps.json").write_text(rows("current"), encoding="utf-8")
+        self.assertEqual([p for p in self.problems("map_mono") if "dither" in p], [])      # today's bytes: fine
+        (self.built / "a50" / "bitmaps.json").write_text(rows("dither"), encoding="utf-8")
+        self.assertTrue(any("a50: bitmaps.pak was baked with the texture dither on (1 bitmaps)" in p for p in self.problems("map_mono")))
+        (src / "convert_bitmaps.py").write_text("DITHER_BAKE = True\n", encoding="utf-8")
+        self.assertEqual([p for p in self.problems("map_mono") if "dither" in p], [])      # dither back on: the marked pak is right
+
     def test_unknown_cut_is_reported(self):
         self.assertTrue(any("half_the_game" in p for p in self.problems("half_the_game")))
 

@@ -64,6 +64,7 @@ class Dither(unittest.TestCase):
         self.assertEqual(SRC.count("fmt = FMT_4444"), SRC.count("fmt = FMT_4444"))
         self.assertNotIn("dither_pack(", SRC.replace("dither_pack565(", ""))      # no colour+alpha dither function exists: alpha has no dither path
         self.assertEqual(cbm.DITHER_CATS, ("default", "sky", "sprite"))
+        self.assertFalse(cbm.DITHER_BAKE)                              # OFF by her ruling 2026-11-02: the bake takes today's pre-dither bytes (code stays; True turns it back on)
         self.assertTrue(cbm.DITHER_BLENDED)                            # parity PASS 2026-10-31: the blended 4444 textures take the alpha locked path under the gate (class BlendedGate)
         self.assertNotIn("interface", cbm.DITHER_CATS)
 
