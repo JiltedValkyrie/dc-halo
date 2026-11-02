@@ -1,5 +1,8 @@
 #ifndef DCE_MENU_H
 #define DCE_MENU_H
+#ifndef SHADERS_TEST
+#define SHADERS_TEST 0   /* make SHADERS_TEST=1: the test image's GRASS and SNOW rows and pass; release builds none of it until she rules on the look (EXECUTIVEACTIONS.md) */
+#endif
 #include "discog_player.h"
 #include "firefight_record.h"
 #include "firefight_bots.h"
@@ -58,6 +61,10 @@ typedef struct {
     int campaign_fov;     /* Horizontal degrees, 40..90. Campaign gameplay only; HALOCFG byte 324. */
     int flash_sens;       /* FLASHLIGHT SENSITIVITY (user 2026-10-29, Halo: DCE DEPARTURE for testing): index into video_flash_sens_pct[] (50 / 75 / 100 / 125 / 150 / 200 %), default 125 % (VIDEO_FLASH_SENS_DEFAULT; 100 % = OpenCE's auto-on darkness thresholds 0.12 / 0.22). Scales the threshold the flashlight and the Warthog headlights share. Not a QUALITY knob (no preset sets it). HALOCFG byte 325 (optional; a save without it: the default) */
     int frame_rate;       /* FRAME RATE (VIDEO_FPS_*): 0 = 30 CAP (the default, OpenCE's rate), 1 = UNCAPPED. Not a QUALITY knob (no preset sets it). HALOCFG v34: byte 319 bit 7. level.c video_apply_options -> frame_pace.h */
+#if SHADERS_TEST
+    int shader_grass;     /* GRASS near_ground.h NG_GRASS_*: one value, the two blades never together. v41 byte 327; the PT value applies from the next level load. Not a QUALITY knob */
+    int shader_snow;      /* SNOW 0 OFF, 1, 2 layers (NG_SNOW_VALUES): v41 byte 328. Not a QUALITY knob */
+#endif
     int shader_water;     /* WATER RIPPLES 0..VIDEO_WATER_RIPPLE_STEPS (0 = OFF, 25 % a step; test row, her ask 2026-11-01): HALOCFG v41 byte 326. Not a QUALITY knob: no preset changes it */
     int age;              /* AGE 0..99 (0 = OFF; user 2026-10-22, "the DOA2 age slider"): a GENERAL intensity setting, stored in its own byte (HALOCFG v38); today it drives
                            * CHEST MOTION (secondary_motion.h age_to_chest, level.c jig_prepare). Default 30. Not a QUALITY knob: no preset sets it and changing it never reads CUSTOM */
@@ -154,13 +161,24 @@ typedef enum {
     VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS,              /* WORLD */
     VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE, /* OBJECTS: the CHEST MOTION row (AGE) */
     VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS, /* REFLECTIONS */
-    VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_FLASHLIGHT_SENS, VROW_ANTI_ALIASING, /* SHADERS: */ VROW_SHADER_WATER,                                                  /* EFFECTS */
+    VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_FLASHLIGHT_SENS, VROW_ANTI_ALIASING, /* SHADERS: */ VROW_SHADER_WATER,
+#if SHADERS_TEST
+    VROW_SHADER_GRASS, VROW_SHADER_SNOW,
+#endif
+                                                     /* EFFECTS */
     VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_UPFAILS,                                                                /* DEBUG (dev images only) */
     VROW_DEBUG_MEMLOG, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_LADDER, VROW_DEBUG_KEEPNAMES, VROW_DEBUG_SERIAL,
     VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE, VROW_CMP_PERCEPTION, VROW_CMP_BOULDER_HULLS, VROW_CMP_REJECT_OFF, VROW_CMP_KEEP_ON,   /* COMPARE */
     VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO                                                                          /* TOOLS (then UPFAILS) */
 } video_row_id_t;
 #define VIDEO_TAB_MAX_ROWS 9
+#if SHADERS_TEST
+#define VIDEO_GRASS_VALUES 3   /* near_ground.h NG_GRASS_VALUES */
+#define VIDEO_SNOW_VALUES 3    /* near_ground.h NG_SNOW_VALUES */
+#define VROW_SHADER_LAST VROW_SHADER_SNOW
+#else
+#define VROW_SHADER_LAST VROW_SHADER_WATER
+#endif
 #define VIDEO_WATER_RIPPLE_STEPS 4   /* WATER RIPPLES: OFF, then 25 % a step (level.c water_ripple_step) */
 #define VIDEO_FOV_MIN 40
 #define VIDEO_FOV_MAX 90

@@ -60,6 +60,32 @@ class WaterRows(unittest.TestCase):
             tag = object()
         self.assertIsNone(cb.water_rows_of(S()))
 
+    def test_near_ground(self):
+        with tempfile.TemporaryDirectory() as d:
+            exe = str(Path(d) / "near_ground_test.exe")
+            subprocess.run(["gcc", "-std=gnu11", "-I", str(ROOT / "src"), str(ROOT / "tests/near_ground_test.c"), "-o", exe, "-lm"], check=True, capture_output=True)
+            self.assertEqual(subprocess.run([exe], capture_output=True).returncode, 0)
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("if ((ng_grass || ng_snow) && verts_left > 12) draw_near_ground();", level)   # OFF: one test
+        self.assertIn('video->shader_grass == NG_GRASS_PT && strstr(map_root(), "a30")', level)   # OFF, and every other map: the PT bin stays closed, pvr_init as before
+        self.assertIn("if (!ng_pt_bin) return;", level)
+        menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")
+        self.assertEqual(menu_h.count("int shader_grass;"), 1)   # one value: the two blades cannot be on together
+
+    def test_the_test_image_builds_pass(self):
+        """SHADERS_TEST=1: the menu and the save with the GRASS and SNOW rows."""
+        for test, sources in (("menu_test.c", ["menu.c", "controls.c", "map.c"]), ("settings_test.c", ["settings.c", "menu.c", "controls.c", "map.c"])):
+            with tempfile.TemporaryDirectory() as d:
+                exe = str(Path(d) / "t.exe")
+                subprocess.run(["gcc", "-std=c11", "-DSHADERS_TEST=1", "-include", str(ROOT / "tests/host_no_dialogs.h"), "-I", str(ROOT / "src"), str(ROOT / "tests" / test), *[str(ROOT / "src" / s) for s in sources], "-o", exe], check=True, capture_output=True)
+                self.assertEqual(subprocess.run([exe], capture_output=True, cwd=ROOT, timeout=60).returncode, 0, test)
+
+    def test_release_has_no_grass(self):
+        for path in ("src/level.c", "src/menu.c", "src/menu_draw.c", "src/settings.c"):
+            source = (ROOT / path).read_text(encoding="utf-8")
+            self.assertGreaterEqual(source.count("#if SHADERS_TEST"), 1, path)
+        self.assertIn("SHADERS_TEST ?= 0", (ROOT / "Makefile").read_text(encoding="utf-8"))
+
     def test_off_means_no_new_path(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         self.assertIn("if (l == 0 && !is_bump && water_ripple_step && wrow && !(wrow->flags & FLOW_ROW) && water_rows_read(", level)

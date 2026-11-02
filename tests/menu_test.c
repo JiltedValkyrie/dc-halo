@@ -958,7 +958,7 @@ int main(void) {
         t = m.video; t.flash_sens = 5; assert(video_preset_of(&t) == video_preset_of(&m.video));   /* and it never makes the preset CUSTOM */
     }
     { video_t t = m.video; t.flash_sens = 2; assert(video_flashlight_sens(&t) > 0.9999f && video_flashlight_sens(&t) < 1.0001f); t.flash_sens = 99; assert(video_flashlight_sens(&t) > 1.2499f); }
-    int seen[VROW_ANTI_ALIASING + 1] = { 0 };
+    int seen[VROW_SHADER_LAST + 1] = { 0 };
     for (int t = 0; t < VIDEO_TABS; ++t) {
         assert(video_tab_row_count[t] >= 1 && video_tab_row_count[t] <= VIDEO_TAB_MAX_ROWS);
         if (t == VIDEO_TAB_DISPLAY) assert(video_tab_rows[t][0] == VROW_QUALITY);
@@ -966,7 +966,7 @@ int main(void) {
         for (int r = 0; r < video_tab_row_count[t]; ++r) seen[video_tab_rows[t][r]]++;
     }
     assert(seen[VROW_QUALITY] == 1);
-    for (int id = VROW_QUALITY + 1; id <= VROW_ANTI_ALIASING; ++id) assert(seen[id] == 1);
+    for (int id = VROW_QUALITY + 1; id <= VROW_SHADER_LAST; ++id) assert(seen[id] == 1);
     assert(tap(&m, INPUT_TAB_PREV) == MENU_MOVE && m.video_tab == VIDEO_TABS - 1 && m.video_row == 0);   /* L wraps to the last tab */
     assert(tap(&m, INPUT_TAB_NEXT) == MENU_MOVE && m.video_tab == VIDEO_TAB_DISPLAY);                    /* R wraps back */
     tap(&m, INPUT_UP);

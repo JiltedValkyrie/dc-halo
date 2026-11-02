@@ -4,6 +4,12 @@ Lead final calls when Parity, Senior, Scholar, Junior no agree. One entry per ca
 
 Format: date | question | sides (who say what) | CALL | why | tracker row.
 
+## 2026-11-01 | Shader test rows (grass, snow): resident RAM waiver for the TEST image only
+
+- Data (Cortana): grass + snow runtime +7,156 B resident with the rows OFF (level text +6,229, bss +551, menu_draw +292, menu +52, settings +32); no named offset; ON: RAM 2.4 KB, VRAM grass 2.5 KB + snow 2-4 KB; SHARP grass +131 KB bin (262 KB AA 2X), next level load, refused on a50/b30/c20. Audio 0. OpenCE: no such pass (DEPARTURE, F-NEAR-GROUND).
+- Sides: gate says resident growth with no offset = BACK. Her order: test image with the effects to look at them and read real RAM/VRAM there.
+- CALL (Lead): the shader rows build ONLY in a test image (Makefile switch SHADERS_TEST=1); release builds carry 0 B of it until she rules on the look. The test image is the only waiver (b30 margin about 75 KB covers 8.5 KB). Tracker row says test-only. Reserve: SHARP stays refused by the 448 KB reserve; SOFT/LOW may dip up to 8 KB under it in the test image only, loud once-only serial row, so she sees the effect on a30/b40; Parity boot watches UPFAIL. A refused row shows one short on-screen line once, so it is not mistaken for broken. Real RAM/VRAM numbers come from her test image.
+
 ## 2026-11-01 | Water row (SHADERS tab): Graphics (Cortana) vs Parity
 
 - Sides: Graphics: Dreamcast strength, play to PVR, OpenCE-first too narrow for look. Parity: OpenCE rasterizer_xbox_water.c allows up to 4 ripples per tag (:77, :254), weighted, no player/distance gate on count; port one ripple is further from OpenCE than two; rule stands. NO PASS yet (no PVR ms, no memory table, look needs her yes).
