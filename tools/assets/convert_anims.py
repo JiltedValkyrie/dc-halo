@@ -927,6 +927,15 @@ def check_shared_clips(whole, shared):
     return len(whole) - len(shared)
 
 
+def baked_clip_bytes(dcn2):
+    """clip_bytes of a graph that may be shared (a baked pak): each row's size to the next higher offset."""
+    nn, count = struct.unpack_from("<HH", dcn2, 4)
+    table = 64 + ((nn * 2 + 3) & ~3)
+    offsets = [struct.unpack_from("<I", dcn2, table + 48 * i + 40)[0] for i in range(count)]
+    ends = sorted(set(offsets)) + [len(dcn2)]
+    return [ends[ends.index(off) + 1] - off for off in offsets]
+
+
 def clip_bytes(dcn2):
     """DCN2 blob -> [bytes of each clip's data] (node flags, defaults and frames; a clip ends where the next one starts). Not for a shared graph (share_equal_clips)."""
     nn, count = struct.unpack_from("<HH", dcn2, 4)
@@ -1193,7 +1202,7 @@ def actor_graph_labels(scn, rows=None):
 # Heap diet (2026-11-01, b30 and a30 under the 2 MB gate, Lead's call in docs/EXECUTIVEACTIONS.md): on DIET_MAPS the campaign pak narrows actor_keep / body_keep to what a reader in the port resolves
 # (reader_keep).  The clips stay byte identical; FIREFIGHT reads anims_ff.pak, which this never touches (--out-name).  tests/test_heap_diet.py resolves every reader on the lean graph.
 DIET_MAPS = frozenset({"a30", "b30"})
-SHARE_CLIP_MAPS = frozenset({"a30"})   # F-HEAP-GATE: a30_b 86 KB under the 2 MB gate; byte-equal clips stored once
+SHARE_CLIP_MAPS = frozenset({"a30"})   # F-HEAP-GATE: a30_b under the 2 MB gate; byte-equal clips stored once
 # The AI's action clips.  The port plays none of them yet, OpenCE does (ai/actions.c:3495, :673, :3466, :1601; units/units.c:8532-8545): kept for F-PARITY-EVADE (Lead: held in the pak).
 HELD_ACTIONS = ("dive-", "evade-", "surprise-", "throw-grenade", "land-", "celebrate", "signal-", "warn", "berserk", "melee-airborne", "panic")
 # The base-graph clips other data names by exact name, per graph: cinematic_paths.bin (build_cinematics.py fails on a name that is not here), bodies.bin poses, customanim.bin.

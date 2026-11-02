@@ -393,6 +393,7 @@ void gameplay_forget_actor(gameplay_t *g, uint32_t id) {
         if (g->persistent[i].id == id) g->persistent[i].id = GP_INVALID_ID;
 }
 
+static uint8_t bombard_miss[GP_MAX_ACTORS];   /* the miss direction of the burst, eighths of a turn; 0x80: this gunner's firing variant bombards */
 int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
                    uint32_t model_tag, uint8_t kind, uint8_t faction,
                    const float pos[3], float yaw) {
@@ -411,6 +412,7 @@ int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
     if (record >= 0 && g->persistent[record].dead) return GP_SPAWN_DEAD;
     if (slot < 0 || (record < 0 && free_record < 0 && g->persistent_count >= g->persistent_cap)) return GP_SPAWN_FULL;
     gameplay_actor_t *a = &g->actors[slot];
+    bombard_miss[slot] = 0;   /* a reused slot: no stale 0x80 */
     memset(a, 0, sizeof(*a));
     perception_forget(slot);
     actor_speed_scale[slot] = 0.0f;   /* a fresh unit walks at its kind's speed */
@@ -2189,7 +2191,6 @@ void gameplay_set_gunner_ops(const gameplay_gunner_ops_t *ops) { gunner_ops = op
  * (it fires any time it has no sight in range), memory 10 s (HYPOTHESIS: OpenCE's :6700 300 is an inspection count, its window runs to about 900 ticks). */
 static uint32_t bombard_tag;
 static float bombard_range;
-static uint8_t bombard_miss[GP_MAX_ACTORS];   /* the miss direction of the burst, eighths of a turn; 0x80: this gunner's firing variant bombards */
 void gameplay_set_bombard(uint32_t firing_tag, float range) {
     bombard_tag = firing_tag; bombard_range = range;
     memset(bombard_miss, 0, sizeof(bombard_miss));
