@@ -47,4 +47,5 @@ Compiled campaign runtime, maps, cutscene census, gaps and plans. One row per it
 | CMP-43 | HER BOOT SHEET | One page: what to check first per map, serial rows | LIVING | 2026-11-01 | [HER_BOOT_SHEET.md](../archive/campaign/HER_BOOT_SHEET.md) |
 | CMP-44 | a10 cinematic audit (light) | Faces (unit_set_emotion) + x30 filters only | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_a10.md](../archive/campaign/CINEMATIC_AUDIT_a10.md) |
 | CMP-45 | a30 cinematic audit + start dropship/Banshee trace | Route-dependent chain; H1 conv status, H2 object_create refused | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_a30.md](../archive/campaign/CINEMATIC_AUDIT_a30.md) |
+| CMP-46 | Story static audit, all maps | Win chains, hard gates, loss paths, missing statements per map (Parity, unbooted) | DONE | 2026-11-02 | [STORY_STATIC_AUDIT_2026-11-02.md](../archive/campaign/STORY_STATIC_AUDIT_2026-11-02.md) |
 | CMP-26 | docs/cutscenes/ | Generated scene tables per map, plus the credits roll text | GENERATED | 2026-10-30 | [cutscenes/](../cutscenes/) |
