@@ -131,6 +131,10 @@ $(GALLERY_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/main.o: $(GALLERY_STAMP)
 build/main.o: EXTRA_CFLAGS += -DHALO_GALLERY_ONLY=$(GALLERY_ONLY)
+# Cold files built for size (F-SIZE-COLD-OS, FEATURE_GAPS.md): save, settings and menu state, OUTPOST talk; not the simulation, not the render, not menu_draw.o (the pause menu's draw). EXTRA_CFLAGS comes after OPTFLAGS, so -Os wins.
+COLD_OBJS = build/savegame.o build/menu.o build/outpost_talk.o build/settings.o build/outpost_intro_play.o
+$(COLD_OBJS): EXTRA_CFLAGS += -Os
+$(COLD_OBJS): Makefile
 
 build/%.o: src/%.c $(SHADERS_STAMP)
 	@mkdir -p build
