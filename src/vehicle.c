@@ -1662,6 +1662,21 @@ static void seat_tick(vehicles_t *vs, int vi) {
     }
 }
 
+void vehicle_exit_velocity(const vehicle_defs_t *defs, const vehicle_t *v, const vehicle_marker_t *marker, const float root_step[3], float out[3]) {
+    shz_vec3_t tick = vget(v->vel);
+    if (root_step && marker && marker->ok) {
+        shz_mat3x3_t M;
+        memcpy(&M, marker->r, sizeof(M));
+        const shz_vec3_t step = shz_mat3x3_transform_vec3(&M, vget(root_step));
+        const float zero[3] = { 0.0f, 0.0f, 0.0f }, local[3] = { step.x, step.y, step.z };
+        float a[3], b[3];
+        vehicle_model_to_world(defs, v, zero, a);
+        vehicle_model_to_world(defs, v, local, b);
+        tick = shz_vec3_add(tick, shz_vec3_init(b[0] - a[0], b[1] - a[1], b[2] - a[2]));
+    }
+    out[0] = tick.x * 30.0f; out[1] = tick.y * 30.0f; out[2] = tick.z * 30.0f;
+}
+
 int vehicle_exit_position(const vehicle_defs_t *defs, const vehicle_t *v, int seat, const vehicle_marker_t *marker, const float hint[3], const vehicle_body_t *body,
                           float out[3]) {
     const dcvh_seat_t *row = seat_row(defs, v, seat);
@@ -2072,6 +2087,29 @@ static void board_seat_unit(const vehicle_defs_t *defs, vehicle_t *v, int seat, 
     v->at_rest = 0; v->air_ticks = 0;
 }
 
+/* action_vehicle.c:463-609 with ignore_hint TRUE: the walk's point on the way to the entrance, round the vehicle's bounding sphere. Writes x, y of `point` only (the floor trace finds z).
+ * Halo: DCE DEPARTURE: no hint branch (the hint is a walking path detail), radius = bounding radius (ai_vehicle_avoidance_radius not baked). */
+static void board_avoid_hull(const vehicle_defs_t *defs, const vehicle_t *v, const float pos[3], const float entry[3], float point[3]) {
+    const dcvh_type_t *ty = &defs->types[v->type];
+    float centre[3];
+    vehicle_model_to_world(defs, v, ty->bounding_offset, centre);
+    point[0] = entry[0]; point[1] = entry[1];
+    const shz_vec2_t to_target = shz_vec2_init(entry[0] - pos[0], entry[1] - pos[1]), to_vehicle = shz_vec2_init(centre[0] - pos[0], centre[1] - pos[1]);
+    const float d2 = shz_vec2_magnitude_sqr(to_target);
+    if (!(d2 > 0.0f)) return;
+    const float t = shz_vec2_dot(to_target, to_vehicle) / d2;
+    if (!(t > 0.0f && t < 1.2f)) return;
+    const float k = shz_vec2_dot(to_vehicle, shz_vec2_init(-to_target.y, to_target.x)) > 0.0f ? -shz_inv_sqrtf(d2) : shz_inv_sqrtf(d2);
+    const float reach = ty->bounding_radius * 1.1f;
+    point[0] = centre[0] - to_target.y * k * reach; point[1] = centre[1] + to_target.x * k * reach;
+    const float wx = point[0] - pos[0], wy = point[1] - pos[1], wz = entry[2] - pos[2], w2 = wx * wx + wy * wy + wz * wz;
+    if (!(w2 > 0.0001f && w2 < 4.0f)) return;
+    const float tx = entry[1] - centre[1], ty2 = centre[0] - entry[0], t2 = tx * tx + ty2 * ty2;
+    if (!(t2 > 0.0f)) return;
+    const float side = ((tx * wx + ty2 * wy) < 0.0f ? -1.0f : 1.0f) * shz_inv_sqrtf(t2) * (2.0f - shz_sqrtf(w2));
+    point[0] += tx * side; point[1] += ty2 * side;
+}
+
 void vehicle_board_step(vehicles_t *vs, const vehicle_defs_t *defs, const vehicle_board_ops_t *ops, void *user) {
     for (int r = 0; r < VEHICLE_BOARD_MAX; r++) {
         vehicle_board_t *e = &vs->board[r];
@@ -2107,14 +2145,21 @@ void vehicle_board_step(vehicles_t *vs, const vehicle_defs_t *defs, const vehicl
             const float dx = pos[0] - seat_w[0], dy = pos[1] - seat_w[1];
             const float seat_d = shz_vec2_distance(shz_vec2_init(pos[0], pos[1]), shz_vec2_init(seat_w[0], seat_w[1])) * 8.0f;
             e->seat_q = seat_d < 1.0f ? 1u : seat_d > 65535.0f ? 65535u : (uint16_t)seat_d;
-            if (dx * dx + dy * dy < VEHICLE_BOARD_RANGE * VEHICLE_BOARD_RANGE) {                               /* within_range: unit_enter_seat (no facing test, DC departure) */
+            float entry[3], unused[3], walk[3] = { seat_w[0], seat_w[1], seat_w[2] }, near2 = dx * dx + dy * dy;
+            const vehicle_marker_t *mk = defs->seat_markers ? &defs->seat_markers[v->type * VEHICLE_MAX_SEATS + e->seat] : NULL;
+            if ((row->enter_offset[0] != 0.0f || row->enter_offset[1] != 0.0f || row->enter_offset[2] != 0.0f) && vehicle_seat_points(defs, v, e->seat, mk, entry, unused)) {
+                const float ex2 = (pos[0] - entry[0]) * (pos[0] - entry[0]) + (pos[1] - entry[1]) * (pos[1] - entry[1]);
+                if (ex2 < near2) near2 = ex2;                                                                   /* :314-320 the nearer of entrance and seat */
+                board_avoid_hull(defs, v, pos, entry, walk);
+            }
+            if (near2 < VEHICLE_BOARD_RANGE * VEHICLE_BOARD_RANGE) {                                            /* within_range: unit_enter_seat (no facing test, DC departure) */
                 board_seat_unit(defs, v, e->seat, spawn);
                 memset(e, 0, sizeof(*e));
                 if (ops && ops->done) ops->done(user, spawn, 1);
                 continue;
             }
             float dest[3];
-            if (ops && ops->floor && ops->floor(user, seat_w, dest)) {                                         /* action_vehicle_find_destination */
+            if (ops && ops->floor && ops->floor(user, walk, dest)) {                                         /* action_vehicle_find_destination */
                 const float ex = dest[0] - e->dest[0], ey = dest[1] - e->dest[1], ez = dest[2] - e->dest[2];
                 /* ai.c steer keys its path and its stuck strikes on the exact destination: a seat marker that drifts (a Pelican that is still landing) would replan every tick and never strike */
                 if (!e->has_dest || ex * ex + ey * ey + ez * ez >= VEHICLE_BOARD_DEST_SLACK * VEHICLE_BOARD_DEST_SLACK) memcpy(e->dest, dest, 12);

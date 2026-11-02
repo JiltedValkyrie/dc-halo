@@ -25128,7 +25128,7 @@ static void actor_animate(int slot, gameplay_actor_t *a, const model_t *m, unsig
     int locomotion = a->moving > 0 && move >= 0 ? move : idle;   /* WP7: the throttle (gameplay.c a->moving), not a->state: a shot sets GP_ATTACK while the legs keep walking (bipeds.c:3607-3634) */
     actor_air_count(slot, a, delta);
     int air = actor_air_clip(a, m);
-    if (air >= 0 && actor_in_air(slot, a)) locomotion = air;   /* bipeds.c:2168 the airborne state outranks the walk and the idle (see the block above actor_air) */
+    if (air >= 0 && !(a->ai_flags & GP_AI_SEATED) && actor_in_air(slot, a)) locomotion = air;   /* bipeds.c:2168 the airborne state outranks the walk and the idle (see the block above actor_air) */
     actor_ping_t *pg = &actor_ping[slot];
     actor_melee_t *mg = &actor_melee[slot];
     if (mg->id != a->id) { mg->id = a->id; mg->active = mg->pending = 0; }   /* a reused slot drops the stale swing */
@@ -29705,16 +29705,38 @@ static int vehicle_player_exit_point(float feet[3]) {
     return vehicle_exit_spot_of(player_vehicle, player_seat, vehicle_exit_hint(v->type, player_seat, hint) ? hint : NULL, feet);
 }
 
+/* units.c:10403-10411 animation_get_root_velocity on the exit clip's last frame: the root's step, wu/tick, seat marker frame. */
+static int vehicle_exit_root_step(unsigned type, int seat, float out[3]) {
+    if (seat >= VEHICLE_SEATS_DRAWN || !vehicle_seat_draw[type][seat].ok || player_body < 0 || !models[player_body].graph) return 0;
+    int clip = vehicle_seat_draw[type][seat].exit;
+    const anim_set_t *set = &models[player_body].graph->set;
+    int n = clip >= 0 ? anim_frame_count(set, clip) : 0;
+    if (n <= 1 || set->node_count == 0 || set->node_count > ANIM_MAX_NODES) return 0;
+    anim_orient_t o[ANIM_MAX_NODES];
+    anim_orient_base(set, clip, (float)(n - 1), o);
+    memcpy(out, o[0].pos, 12);
+    anim_orient_base(set, clip, (float)(n - 2), o);
+    for (int k = 0; k < 3; k++) out[k] -= o[0].pos[k];
+    return 1;
+}
+
 /* unit_exit_seat_end for the player: the end of the exit clip, a death, a vehicle that went away. */
 static void vehicle_player_leave(void) {
     if (player_vehicle < 0) return;
-    float feet[3];
+    float feet[3], fly[3] = { 0.0f, 0.0f, 0.0f };
     int have = vehicle_player_exit_point(feet);
     const float eye = coll_eye_offset(player_head);
-    if (have) vehicle_exit_finish(&vehicles, player_vehicle);
+    if (have) {
+        const vehicle_t *v = &vehicles.v[player_vehicle];
+        float step[3];
+        const int clip = v->seat_phase == VEHICLE_PHASE_EXIT_DONE && !vehicle_ejects_riders(v) && vehicle_exit_root_step(v->type, player_seat, step);
+        vehicle_exit_velocity(&vehicle_defs, v, &vehicle_seat_marker[v->type][player_seat], clip ? step : NULL, fly);
+        vehicle_exit_finish(&vehicles, player_vehicle);
+    }
     else { feet[0] = cam[0]; feet[1] = cam[1]; feet[2] = cam[2] - eye; }
     cam[0] = feet[0]; cam[1] = feet[1]; cam[2] = feet[2] + eye;
-    player_fall = 0.0f; player_grounded = 1;
+    walk_vel[0] = fly[0]; walk_vel[1] = fly[1];   /* the walk's ground and air acceleration bleed it (a knock rides the same speed) */
+    player_fall = -fly[2]; player_grounded = 0;   /* units.c:3275-3281 unit_exit_seat_end: airborne */
     pitch = pitch > 1.4f ? 1.4f : pitch < -1.4f ? -1.4f : pitch;
     reload_hold = 0; swap_latched = 1; swap_slot = -1;
     zoom_level = -1;
@@ -31350,7 +31372,7 @@ static int campaign_events(float dt) {
             if(p->bsp!=CAMPAIGN_NONE && p->bsp!=(unsigned)loading_bsp) { vehicle_switch_save(); return 2; }
             if(player_vehicle>=0) vehicle_player_leave();   /* hs_object_orient (hs_library_external.c:941): a seated unit leaves the seat first (unit_exit_seat_end), the vehicle stays */
             memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+coll_eye_offset(player_head);yaw=p->yaw;pitch=p->pitch;
-            player_fall=0;player_grounded=0;
+            player_fall=0;player_grounded=0;walk_vel[0]=walk_vel[1]=0.0f;   /* object_reset */
             cryo_choreo_stop_exits();
         } else if(e.type==CAMP_CHOREO) {
             cryo_choreo_event(e.arg,e.aux);

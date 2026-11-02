@@ -134,6 +134,7 @@ static void release_menu_buffers(void) {}   /* level.c: F1-F4 menu buffers (src/
 static void player_death_reset(void) { player_death_resets++; }   /* level.c M4: the revert clock, the dead camera and the player body */
 static float player_head=COLL_HEAD, player_fall;
 static int player_grounded;
+static float walk_vel[2];   /* level.c: F47-RIDER-AIR, object_reset zeroes the walk's carried speed */
 static char campaign_error[128];
 static const char *package_path, *scene_path;
 static int scene_skip, scene_runs, audio_live, stop_calls, fail_scene_load;

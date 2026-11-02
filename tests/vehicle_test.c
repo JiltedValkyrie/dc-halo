@@ -1828,6 +1828,69 @@ static void test_accelerate(void) {
     fresh();
 }
 
+/* E2: objects.c:2061-2062 the vehicle's velocity, units.c:10403-10416 plus the clip's root step, turned by marker and vehicle */
+static void test_exit_velocity(void) {
+    fresh();
+    vehicle_t *pv = &vs.v[spawn(10.0f, 5.0f, 0.7f)];
+#define v (*pv)
+    memset(v.vel, 0, sizeof(v.vel)); v.forward[0] = 0.0f; v.forward[1] = 1.0f; v.forward[2] = 0.0f; v.up[0] = 0.0f; v.up[1] = 0.0f; v.up[2] = 1.0f;   /* faces +y: model x -> world y, model y (left) -> world -x */
+    v.vel[0] = 0.5f; v.vel[2] = -0.1f;
+    vehicle_marker_t mk;
+    memset(&mk, 0, sizeof(mk));
+    mk.ok = 1; mk.r[1] = 1.0f; mk.r[3] = -1.0f; mk.r[8] = 1.0f;   /* marker x -> model y, marker y -> model -x */
+    float out[3];
+    vehicle_exit_velocity(&defs, &v, &mk, NULL, out);
+    CHECK(fabsf(out[0] - 15.0f) < 1e-3f && fabsf(out[1]) < 1e-3f && fabsf(out[2] + 3.0f) < 1e-3f, "no clip: the vehicle's speed alone, wu/s (%f %f %f)", out[0], out[1], out[2]);
+    const float step[3] = { 0.1f, 0.0f, 0.0f };   /* marker x -> model y -> world -x */
+    vehicle_exit_velocity(&defs, &v, &mk, step, out);
+    CHECK(fabsf(out[0] - 12.0f) < 1e-3f && fabsf(out[1]) < 1e-3f && fabsf(out[2] + 3.0f) < 1e-3f, "clip: the root step turned by marker and vehicle (%f %f %f)", out[0], out[1], out[2]);
+#undef v
+}
+
+/* action_vehicle.c:463-609: three starts (front, far side, behind) reach the entrance range by the destination alone; the walker stops at the destination as ai.c steer does, so a destination held by the slack would show */
+static void hull_walk(const char *what, float radius, const float offset[3], int seat) {
+    static const float starts[3][2] = { { 14.0f, 0.2f }, { 0.2f, -14.0f }, { -14.0f, -0.2f } };
+    vehicle_marker_t mk[VEHICLE_MAX_SEATS * 8];
+    memset(mk, 0, sizeof(mk));
+    test_markers(mk);
+    for (int k = 0; k < 3; k++) {
+        fresh();
+        tb_reset();
+        const vehicle_marker_t *old_mk = defs.seat_markers;
+        dcvh_type_t *ty = (dcvh_type_t *)&defs.types[0];
+        dcvh_seat_t *row = (dcvh_seat_t *)&defs.seats[ty->first_seat + seat];
+        const float old_r = ty->bounding_radius;
+        float old_off[3];
+        memcpy(old_off, row->enter_offset, 12);
+        defs.seat_markers = mk; ty->bounding_radius = radius; memcpy(row->enter_offset, offset, 12);
+        int vi = spawn_p(0, 0.0f, 0.0f, 0.0f);
+        vehicle_board_cand_t one[1] = { { 30, 1.0f } };
+        CHECK(vehicle_board_order(&vs, &defs, vi, 1u << seat, one, 1, 0) == 1, "%s: sent", what);
+        tb_actor_row[30].pos[0] = vs.v[vi].com[0] + starts[k][0]; tb_actor_row[30].pos[1] = vs.v[vi].com[1] + starts[k][1];
+        float centre[3], worst = 1e9f;
+        vehicle_model_to_world(&defs, &vs.v[vi], ty->bounding_offset, centre);
+        int t = 0;
+        for (; t < 1200 && !tb_seated_calls && !tb_failed_calls; t++) {
+            tb_steps(1);
+            float dest[3];
+            if (tb_seated_calls || !vehicle_board_dest(&vs, 30, dest)) continue;
+            float *p = tb_actor_row[30].pos;
+            const float dx = dest[0] - p[0], dy = dest[1] - p[1], d = sqrtf(dx * dx + dy * dy);
+            if (d > 0.15f) { p[0] += dx / d * 0.075f; p[1] += dy / d * 0.075f; }
+            const float c = sqrtf((p[0] - centre[0]) * (p[0] - centre[0]) + (p[1] - centre[1]) * (p[1] - centre[1]));
+            if (c < worst) worst = c;
+        }
+        CHECK(tb_seated_calls == 1 && tb_failed_calls == 0, "%s start %d: reaches range in budget (%d ticks, %d failed)", what, k, t, tb_failed_calls);
+        CHECK(worst > radius * 0.7f, "%s start %d: goes round, closest %.2f wu to the centre", what, k, worst);
+        defs.seat_markers = old_mk; ty->bounding_radius = old_r; memcpy(row->enter_offset, old_off, 12);
+    }
+}
+static void test_board_hull(void) {
+    const float warthog[3] = { 0.0f, 1.0f, 0.0f }, pelican[3] = { 0.0f, 5.5f, 0.0f };
+    hull_walk("Warthog", 1.1f, warthog, 0);
+    hull_walk("Pelican", 5.6f, pelican, 0);
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) { printf("usage: vehicle_test <vehicles.bin> [label]\n"); return 2; }
     FILE *f = fopen(argv[1], "rb");
@@ -1871,11 +1934,13 @@ int main(int argc, char **argv) {
     test_eviction();
     test_enter_exit_state();
     test_exit_position();
+    test_exit_velocity();
     test_camera();
     test_script_ops();
     test_squad_rides();
     test_accelerate();
     test_boarding();
+    test_board_hull();
     test_moving_near();
     test_ghost_driver_load();
     printf("%d checks, %d failures\n", checks, failures);

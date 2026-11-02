@@ -591,6 +591,10 @@ typedef struct {
 int vehicle_exit_position(const vehicle_defs_t *defs, const vehicle_t *v, int seat, const vehicle_marker_t *marker, const float hint[3], const vehicle_body_t *body,
                           float out[3]);
 
+/* unit_exit_seat_end's speed, wu/s: objects.c:2061-2062 object_detach takes the vehicle's velocity; units.c:10403-10416 adds the exit clip's root step of its last frame, turned by the seated unit's frame.
+ * root_step: that step in the seat marker's frame, wu/tick, NULL when no clip played. */
+void vehicle_exit_velocity(const vehicle_defs_t *defs, const vehicle_t *v, const vehicle_marker_t *marker, const float root_step[3], float out[3]);
+
 /* The following camera. camera_track_splut: pitch -> the camera track's offset (uniform_cubic_spline_vector3d over a window of four control
  * points, evaluated here as the cubic Hermite segment of the same interpolating cubic, so it uses shz_vec3_cubic_hermite). track < 0 or out of range: zero. */
 void vehicle_camera_offset(const vehicle_defs_t *defs, int track, float pitch, float out[3]);

@@ -999,6 +999,7 @@ class WiringSourceRules(unittest.TestCase):
         self.assertIn("&& !vehicle_moving_near_player()", auto)                  # the checkpoint request waits for the same rule the script predicate has
         self.assertIn("vehicles_reconcile();", tvd.function("vehicle_script_event"))
         self.assertIn("vehicle_riders_frame();", tvd.function("vehicles_frame"))
+        self.assertIn("!(a->ai_flags & GP_AI_SEATED) && actor_in_air(slot, a)", tvd.function("actor_animate"))   # F47-RIDER-AIR: a stale mover flag never poses a rider airborne
         self.assertIn("vehicle_player_request_exit();", tvd.function("vehicle_seated_input"))
 
     def test_math_is_sh4zam(self):
