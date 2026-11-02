@@ -60,7 +60,7 @@ class LevelWiring(unittest.TestCase):
             self.assertIn(needle, gate)
         self.assertLess(gate.index("door_drawn["), gate.index("door_gate_seen |="), "a door not drawn whole last frame floods: the gate remembers nothing")
         posed = self.function("static int device_posed(")
-        self.assertIn("dev->position != 0.0f || dev->position_velocity != 0.0f", posed, "the gate mirrors device_posed")
+        self.assertIn("dev->position != device_bind_position(dev) || dev->position_velocity != 0.0f", posed, "the gate mirrors device_posed")
         self.assertIn("dev->position", gate)
         self.assertIn("dev->position_velocity", gate)
 

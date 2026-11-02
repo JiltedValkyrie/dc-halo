@@ -7336,7 +7336,7 @@ static void pose_device(const model_t *m, const device_t *dev, anim_mat_t skin[]
 }
 
 /* PERF (her ruling 2026-10-28, after the a10c hall boot: doors were 4000 of 11961 triangles in view): Halo: DCE DEPARTURE. A door (device
- * type 0) that is fully open (position 1, OpenCE's open end of the range whatever DEVICE_F_REVERSED does to the animation frame) and not moving
+ * type 0) that is fully open (position 1; never a reversed one, position 1 is its clip frame 0, the shut bind pose) and not moving
  * back is not drawn, on every map, until it starts to close (position_velocity < 0) or is pushed off 1. OpenCE draws the open door
  * (render_objects.c render_object_list draws every visible object). Dreamcast constraint: SH4 vertex cost of the slid-away leaves. Only the
  * drawn model goes: the device, its collision boxes and the portal gate are untouched. Remaining difference: an open door's frame or leaf
@@ -7346,7 +7346,7 @@ static void pose_device(const model_t *m, const device_t *dev, anim_mat_t skin[]
 static int door_open_hidden(const placement_t *pl) {
     if (pl->kind != 5 || pl->device < 0 || pl->device >= DEVICE_NAMES || !models[pl->model].door_named) return 0;
     const device_t *dev = &devices.dev[pl->device];
-    return dev->valid && dev->type == 0 && dev->position >= 1.0f && dev->position_velocity >= 0.0f;
+    return dev->valid && dev->type == 0 && !(dev->dflags & DEVICE_F_REVERSED) && dev->position >= 1.0f && dev->position_velocity >= 0.0f;
 }
 
 /* PERF (her ruling 2026-10-28, after the a10c hall boot: 6 airlock doors in view, 5352 of 17117 vertices): Halo: DCE DEPARTURE. An airlock door
@@ -7373,7 +7373,7 @@ static int door_airlock_hidden(const placement_t *pl, float dist2) {
 static int device_posed(const model_t *m, const placement_t *pl) {
     if (pl->device < 0 || !device_posable(m)) return 0;
     const device_t *dev = &devices.dev[pl->device];
-    return dev->position != 0.0f || dev->position_velocity != 0.0f || (dev->power != 1.0f && m->device_power_anim >= 0);
+    return dev->position != device_bind_position(dev) || dev->position_velocity != 0.0f || (dev->power != 1.0f && m->device_power_anim >= 0);
 }
 
 /* Re-pose the collision of every bound device whose position or power changed (all: also the unchanged ones, after
