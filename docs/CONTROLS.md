@@ -291,7 +291,7 @@ The page is five tabs (`menu.c video_tab_rows`, drawn from the same table in `me
 | OBJECTS | Object detail, Object lighting, Object shadows, Armour detail |
 | REFLECTIONS | Wall reflections, Reflection distance, Vehicle reflections, Character shine |
 | EFFECTS | Particles, Vehicle particles, Flashlight on objects, Flashlight sensitivity, Anti-aliasing |
-| SHADERS | Water ripples (OFF, 25 / 50 / 75 / 100 %); test images also Grass (OFF, SOFT, SHARP; SHARP from the next level), Snow (OFF, LOW, HIGH); OFF by default, in no preset |
+| SHADERS | Water ripples (OFF, 25 / 50 / 75 / 100 %); test images also Grass (OFF, SOFT, SHARP; SHARP from the next level), Snow (OFF, LOW, HIGH); OFF by default, in no preset. SHADERS test rows exist only in test images |
 
 The rows below are described by what they do, not by tab.
 
