@@ -232,12 +232,16 @@ class BodyGraphTrim(unittest.TestCase):
             if not built.exists():
                 continue
             import player_body
+            import convert_anims as ca
             anims, data = player_body.read_index(built, b"DCAP")
             key = 0x80000000 | b["at"]
             self.assertIn(key, anims)
             off, size = anims[key]
             blob = data[off:off + size]
-            self.assertIn(blob, (b["full"], b["lean"]), f"{name}: anims.pak holds the whole body graph or the lean one, nothing in between (rebuild: convert_anims.py --map {name})")
+            allowed = [b["full"], b["lean"]]
+            if name in ca.SHARE_CLIP_MAPS:   # F-HEAP-GATE: byte-equal clips stored once (convert_anims.share_equal_clips), a30 only
+                allowed += [ca.share_equal_clips(b["full"]), ca.share_equal_clips(b["lean"])]
+            self.assertIn(blob, allowed, f"{name}: anims.pak holds the whole body graph or the lean one (clip-shared on a share map), nothing in between (rebuild: convert_anims.py --map {name})")
 
 
 def seat_clip_names(seat, anims):
