@@ -47,12 +47,14 @@ class Off(unittest.TestCase):
         if not source or not Path(source).exists(): self.skipTest("no game source")
         os.environ["RING_SKY"] = "1"
         os.environ["RING_SUN"] = "0"
+        os.environ["RING_SHEEN"] = "0"
         try:
             scene = emg.Scene(emg.audio.XboxMap(emg.audio.read_ui(Path(source))))
             scene.export()
         finally:
             os.environ.pop("RING_SKY", None)
             os.environ.pop("RING_SUN", None)
+            os.environ.pop("RING_SHEEN", None)
         self.assertEqual([t[0] >> 16 for t in scene.textures], [1, 0, 0, 1, 1, 1, 1])   # only the two gas giants read alpha
         for t in scene.textures:
             self.assertEqual(len(t[2]), (t[0] & 0xffff) * t[1] * 2)
@@ -62,11 +64,13 @@ class Off(unittest.TestCase):
         source = emg.audio.load().get("HALO_XISO")
         if not source or not Path(source).exists(): self.skipTest("no game source")
         os.environ["RING_SUN"] = "1"
+        os.environ["RING_SHEEN"] = "0"
         try:
             scene = emg.Scene(emg.audio.XboxMap(emg.audio.read_ui(Path(source))))
             data = bytes(scene.export())
         finally:
             os.environ.pop("RING_SUN", None)
+            os.environ.pop("RING_SHEEN", None)
         at = len(data) - (4 + 16 + 14 * 16)
         self.assertEqual(data[at:at + 4], b"DCFL")
         first, *direction = struct.unpack_from("<I3f", data, at + 4)
@@ -83,18 +87,38 @@ class Off(unittest.TestCase):
         self.assertAlmostEqual(rows[13][1], 0.25 * 0.3, places=5)   # the T^6 centre
         self.assertEqual(rows[13][3] & 0xffffff, 0xc1d466)     # 1 - tint
 
+    def test_sheen_block(self):
+        """F-RING-SHEEN: the hull's part, unit normals, tail of the export."""
+        source = emg.audio.load().get("HALO_XISO")
+        if not source or not Path(source).exists(): self.skipTest("no game source")
+        os.environ["RING_SHEEN"] = "1"
+        try:
+            scene = emg.Scene(emg.audio.XboxMap(emg.audio.read_ui(Path(source))))
+            data = bytes(scene.export())
+        finally:
+            os.environ.pop("RING_SHEEN", None)
+        at = len(data) - (8 + 870 * 12)
+        self.assertEqual(data[at:at + 4], b"DCSH")
+        part = struct.unpack_from("<I", data, at + 4)[0]
+        self.assertEqual((len(scene.parts[part][2]), len(scene.parts[part][3]), scene.parts[part][1]), (870, 4320, 0))
+        for i in range(870):
+            n = struct.unpack_from("<3f", data, at + 8 + i * 12)
+            self.assertAlmostEqual(sum(c * c for c in n), 1.0, places=4)
+
     def test_off_export_byte_identical(self):
         source = emg.audio.load().get("HALO_XISO")
         if not source or not Path(source).exists(): self.skipTest("no game source")
         os.environ["RING_RELIEF"] = "0"
         os.environ["RING_SKY"] = "0"
         os.environ["RING_SUN"] = "0"
+        os.environ["RING_SHEEN"] = "0"
         try:
             data = emg.Scene(emg.audio.XboxMap(emg.audio.read_ui(Path(source)))).export()
         finally:
             os.environ.pop("RING_RELIEF", None)
             os.environ.pop("RING_SKY", None)
             os.environ.pop("RING_SUN", None)
+            os.environ.pop("RING_SHEEN", None)
         self.assertEqual(hashlib.sha256(bytes(data)).hexdigest(), GOLDEN)
 
 

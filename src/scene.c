@@ -10,6 +10,7 @@
 #include "cam_observer.h"
 #include "menu_widgets.h"
 #include "sky_depth.h"
+#include "matcap.h"
 #include "outpost_story_art.h"   /* the BRIEFING page's story picture, under the frame */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
@@ -114,9 +115,18 @@ typedef struct { float position,half,alpha; uint32_t rgb_bitmap; } flare_row_t;
 typedef struct { pvr_poly_hdr_t header[FLARE_BITMAPS]; flare_row_t row[FLARE_ROWS]; float direction[3],shown; uint64_t last; } flare_t;
 static flare_t *flare;
 
+/* F-RING-SHEEN, when scene.bin carries it: the armour picture (matcap.h, 8 KB VRAM) additive on the hull, per vertex, on the menu's heap: no level carries it. Normals from the exporter. */
+#define SHEEN_GAIN 0.22f
+#define SHEEN_BLEND 5   /* triangle: between the hull (1) and its shadow (1.0001) */
+typedef struct { pvr_poly_hdr_t header; pvr_ptr_t texture; const part_t *part; uint32_t *colour; shz_vec3_t normal[]; } sheen_t;
+static sheen_t *sheen;
+
 static void unload_scene(void) {
     free(flare);
     flare=NULL;
+    if (sheen) pvr_mem_free(sheen->texture);
+    free(sheen);
+    sheen=NULL;
     if (glint_data) pvr_mem_free(glint_data);
     glint_data=NULL;
     for (unsigned i=0;i<16;++i) {
@@ -178,6 +188,33 @@ static void load_flare(FILE *f) {
     for (int i=0; good && i<FLARE_ROWS; i++) good=(flare->row[i].rgb_bitmap>>24)<FLARE_BITMAPS;
     if (!good) { free(flare); flare=NULL; return; }
     for (int i=0; i<FLARE_BITMAPS; i++) make_header(&flare->header[i],&textures[first+i],4);
+}
+
+/* 0: the file stops being read, no sheen; the title is whole without it. */
+static int load_sheen(FILE *f) {
+    const size_t texture_bytes=MATCAP_SIDE*MATCAP_SIDE*2;
+    uint32_t index;
+    if (!read_exact(f,&index,sizeof(index)) || index>=part_count) return 0;
+    const part_t *p=&parts[index];
+    sheen=memalign(32,sizeof(*sheen)+p->count*(sizeof(shz_vec3_t)+sizeof(uint32_t)));
+    uint16_t *texels=memalign(32,texture_bytes);
+    pvr_ptr_t texture=sheen && texels ? pvr_mem_malloc(texture_bytes) : NULL;
+    if (!texture || !read_exact(f,sheen->normal,p->count*sizeof(shz_vec3_t))) {
+        if (texture) pvr_mem_free(texture);
+        free(sheen); sheen=NULL;
+        free(texels);
+        printf("SCENE: no sheen\n");
+        return 0;
+    }
+    matcap_texture(texels,MATCAP_SIDE);
+    pvr_txr_load(texels,texture,texture_bytes);
+    free(texels);
+    texture_t t={texture,MATCAP_SIDE,MATCAP_SIDE,1};
+    make_header(&sheen->header,&t,1);
+    sheen->texture=texture;
+    sheen->part=p;
+    sheen->colour=(uint32_t *)&sheen->normal[p->count];
+    return 1;
 }
 
 int scene_init(void) {
@@ -255,6 +292,7 @@ int scene_init(void) {
         uint8_t star[512] __attribute__((aligned(32)));
         int tail=read_exact(f,magic,4);
         if (tail && !memcmp(magic,"DCFL",4)) { load_flare(f); tail=read_exact(f,magic,4); }
+        if (tail && !memcmp(magic,"DCSH",4)) tail=load_sheen(f) && read_exact(f,magic,4);
         if (tail && !memcmp(magic,"DCGL",4) && read_exact(f,glint_point,sizeof(glint_point)) && read_exact(f,pal,sizeof(pal)) && read_exact(f,star,sizeof(star))
             && finite_float(glint_point[0]) && finite_float(glint_point[1]) && finite_float(glint_point[2]) && (glint_data=pvr_mem_malloc(sizeof(star)))) {
             pvr_txr_load(star,glint_data,sizeof(star));
@@ -352,10 +390,11 @@ static vertex_t intersection(vertex_t a,vertex_t b) {
     return v;
 }
 
-static void triangle(vertex_t *v,int blend,uint32_t sky) {
+static void triangle(vertex_t *v,int blend,uint32_t sky,const uint32_t *colour) {
     pvr_vertex_t out;
     out.argb=0xffffffff;out.oargb=0;
     for (int i=0;i<3;++i) {
+        if (colour) out.argb=colour[i];
         float inv=shz_invf_fsrra(v[i].z); /* clipped to positive near depth */
         out.flags=i==2 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
         out.x=x_off+320+v[i].x*inv*focal*x_squeeze;
@@ -363,7 +402,7 @@ static void triangle(vertex_t *v,int blend,uint32_t sky) {
         if (sky) {
             float k=inv*SKY_SCALE;
             out.z=(k<SKY_INV_MAX*1.6f ? k : SKY_INV_MAX*1.6f)*(float)sky*SKY_Z_UNIT;
-        } else out.z=inv*(blend==2 ? 1.0001f : 1);
+        } else out.z=inv*(blend==2 ? 1.0001f : blend==SHEEN_BLEND ? 1.00005f : 1);
         out.u=v[i].u;out.v=v[i].v;
         pvr_prim(&out,sizeof(out));
     }
@@ -384,11 +423,41 @@ static void draw_part(part_t *p) {
             if (cur.z>=0.05f) clipped[count++]=cur;
             last=cur;
         }
-        if (count>=3) triangle(clipped,p->blend,p->sky);
+        if (count>=3) triangle(clipped,p->blend,p->sky,NULL);
         if (count==4) {
             vertex_t second[3]={clipped[0],clipped[2],clipped[3]};
-            triangle(second,p->blend,p->sky);
+            triangle(second,p->blend,p->sky,NULL);
         }
+    }
+}
+
+static void quad(pvr_poly_hdr_t *header,float x,float y,float w,float h,float u,float v,float z,uint32_t argb) {
+    pvr_vertex_t p={0};
+    p.argb=argb;p.z=z;
+    pvr_prim(header,sizeof(*header));
+    p.flags=PVR_CMD_VERTEX;p.x=x;p.y=y;p.u=0;p.v=0;pvr_prim(&p,sizeof(p));
+    p.x=x+w;p.u=u;pvr_prim(&p,sizeof(p));
+    p.x=x;p.y=y+h;p.u=0;p.v=v;pvr_prim(&p,sizeof(p));
+    p.flags=PVR_CMD_VERTEX_EOL;p.x=x+w;p.u=u;pvr_prim(&p,sizeof(p));
+}
+
+/* The hull's lit vertices: view space reflection into the armour picture, faded by facing. camera_vertices keeps the part's uv here. */
+static void draw_sheen(void) {
+    const part_t *h=sheen->part;
+    shz_xmtrx_load_3x4(&camera_matrix);
+    for (unsigned i=0;i<h->count;++i) {
+        vertex_t *o=&camera_vertices[i];
+        *o=camera_vertex(h->vertices[i]);
+        const uint32_t g=(uint32_t)(matcap_sheen(shz_xmtrx_transform_vec3(sheen->normal[i]),shz_vec3_init(o->x,o->y,o->z),&o->u,&o->v)*SHEEN_GAIN*255.0f+0.5f);
+        sheen->colour[i]=0xff000000u|g<<16|g<<8|g;
+    }
+    pvr_prim(&sheen->header,sizeof(sheen->header));
+    for (unsigned i=0;i<h->indices_count;i+=3) {
+        const uint16_t *t=&h->indices[i];
+        vertex_t v[3]={camera_vertices[t[0]],camera_vertices[t[1]],camera_vertices[t[2]]};
+        const uint32_t c[3]={sheen->colour[t[0]],sheen->colour[t[1]],sheen->colour[t[2]]};
+        if (v[0].z<0.05f || v[1].z<0.05f || v[2].z<0.05f || !((c[0]|c[1]|c[2])&255)) continue;
+        triangle(v,SHEEN_BLEND,0,c);
     }
 }
 
@@ -398,13 +467,7 @@ static void draw_glint(void) {
     if (p.z<0.05f) return;
     const float inv=shz_invf_fsrra(p.z),x=x_off+320+p.x*inv*focal*x_squeeze,y=240-p.y*inv*focal,w=16*x_squeeze;
     if (x<-w || x>640+w || y<-16 || y>496) return;
-    pvr_vertex_t v={0};
-    v.argb=0xffffffff;v.z=inv*1.002f;   /* the anchor is on the hull, whose 1/z is the same: a hair in front */
-    pvr_prim(&glint_header,sizeof(glint_header));
-    v.flags=PVR_CMD_VERTEX;v.x=x-w;v.y=y-16;v.u=0;v.v=0;pvr_prim(&v,sizeof(v));
-    v.x=x+w;v.u=1;pvr_prim(&v,sizeof(v));
-    v.x=x-w;v.y=y+16;v.u=0;v.v=1;pvr_prim(&v,sizeof(v));
-    v.flags=PVR_CMD_VERTEX_EOL;v.x=x+w;v.u=1;pvr_prim(&v,sizeof(v));
+    quad(&glint_header,x-w,y-16,2*w,32,1,1,inv*1.002f,0xffffffff);   /* the anchor is on the hull, whose 1/z is the same: a hair in front */
 }
 
 /* The occlusion test counts the box's pixels that pass against the whole box, off screen ones never pass (rasterizer_xbox_widgets.c:944-987, rasterizer_lights.c:660-672): on this path the ring never covers
@@ -424,26 +487,9 @@ static void draw_flare(uint64_t now) {
     flare->shown+=(latest-flare->shown)*ticks*shz_invf(ticks+(latest>flare->shown ? 3.0f : 1.0f));
     for (int i=0;i<FLARE_ROWS;i++) {
         const flare_row_t *row=&flare->row[i];
-        const float m=1.0f-2.0f*row->position,h=row->half*focal,w=h*x_squeeze,cx=x_off+320+x*m*x_squeeze,cy=240-y*m;
-        pvr_vertex_t v={0};
-        v.argb=((uint32_t)(row->alpha*flare->shown*255.0f+0.5f)<<24)|(row->rgb_bitmap&0xffffff);
-        v.z=FLARE_Z;
-        pvr_prim(&flare->header[row->rgb_bitmap>>24],sizeof(flare->header[0]));
-        v.flags=PVR_CMD_VERTEX;v.x=cx-w;v.y=cy-h;v.u=0;v.v=0;pvr_prim(&v,sizeof(v));
-        v.x=cx+w;v.u=1;pvr_prim(&v,sizeof(v));
-        v.x=cx-w;v.y=cy+h;v.u=0;v.v=1;pvr_prim(&v,sizeof(v));
-        v.flags=PVR_CMD_VERTEX_EOL;v.x=cx+w;v.u=1;pvr_prim(&v,sizeof(v));
+        const float m=1.0f-2.0f*row->position,h=row->half*focal,w=h*x_squeeze;
+        quad(&flare->header[row->rgb_bitmap>>24],x_off+320+x*m*x_squeeze-w,240-y*m-h,2*w,2*h,1,1,FLARE_Z,((uint32_t)(row->alpha*flare->shown*255.0f+0.5f)<<24)|(row->rgb_bitmap&0xffffff));
     }
-}
-
-static void quad(pvr_poly_hdr_t *header,float x,float y,float w,float h,float u,float v,float z) {
-    pvr_vertex_t p={0};
-    p.argb=0xffffffff;p.z=z;
-    pvr_prim(header,sizeof(*header));
-    p.flags=PVR_CMD_VERTEX;p.x=x;p.y=y;p.u=0;p.v=0;pvr_prim(&p,sizeof(p));
-    p.x=x+w;p.u=u;pvr_prim(&p,sizeof(p));
-    p.x=x;p.y=y+h;p.u=0;p.v=v;pvr_prim(&p,sizeof(p));
-    p.flags=PVR_CMD_VERTEX_EOL;p.x=x+w;p.u=u;pvr_prim(&p,sizeof(p));
 }
 
 void scene_set_frame_offset(float x) { x_off=x; }
@@ -521,6 +567,7 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
     pvr_list_finish();
     pvr_list_begin(PVR_LIST_TR_POLY);
     if (loaded) for (unsigned i=0;i<part_count;++i) if (parts[i].blend) draw_part(&parts[i]);
+    if (loaded && sheen) draw_sheen();
     if (loaded && flare) draw_flare(now);
     if (loaded && glint_data && !compact_logo) draw_glint();
     /* the 4:3 overlay keeps its proportions in widescreen: squeezed about the centre so the TV stretch restores it */
@@ -530,7 +577,7 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
     if (logo.data && compact_logo != 2) {   /* the art's own size on MAIN (1:1, no softening); the title page: its own art, else this one larger. Places wait her pick. */
         logo_t *l=!compact_logo && logo_title.data ? &logo_title : &logo;
         const float scale=compact_logo ? 1.0f : 400.0f/(float)l->art_w;
-        quad(&l->header,SX(compact_logo ? 44 : 52),compact_logo ? 44 : 105,(float)l->art_w*scale*x_squeeze,(float)l->art_h*scale,l->u,l->v,1100);
+        quad(&l->header,SX(compact_logo ? 44 : 52),compact_logo ? 44 : 105,(float)l->art_w*scale*x_squeeze,(float)l->art_h*scale,l->u,l->v,1100,0xffffffff);
     }
     if (glow_on) {   /* under the frame (z 1000), where the frame was cleared for it: the page's scrim colour, then the glow, and the row's text on top */
         const float gx=SX(glow_x),gw=glow_w*x_squeeze,gy=(float)glow_y,gh=(float)glow_h;
@@ -545,7 +592,7 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
             v.flags=PVR_CMD_VERTEX_EOL;v.x=gx+gw;pvr_prim(&v,sizeof(v));
         }
     }
-    quad(&ui_header,SX(0),0,640*x_squeeze,480,640.0f/1024,480.0f/512,1000);
+    quad(&ui_header,SX(0),0,640*x_squeeze,480,640.0f/1024,480.0f/512,1000,0xffffffff);
     #undef SX
     pvr_list_finish();
     pvr_scene_finish();
