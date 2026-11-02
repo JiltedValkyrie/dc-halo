@@ -28,7 +28,7 @@ def clip_data(blob):
     import convert_anims as ca
     nodes, count = struct.unpack_from("<HH", blob, 4)
     table = 64 + ((nodes * 2 + 3) & ~3)
-    sizes = ca.clip_bytes(blob)
+    sizes = ca.baked_clip_bytes(blob)
     out = {}
     for i in range(count):
         name, frames, loop, nxt, kind, off, left, right = struct.unpack_from("<32sHHhHIBBxx", blob, table + 48 * i)

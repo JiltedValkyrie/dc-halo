@@ -360,7 +360,7 @@ class A30Tests(unittest.TestCase):
         for label in ("w-driver", "w-gunner", "w-passenger"):
             self.assertEqual(chief[label]["flags"] & 1, 1)
         self.assertNotIn("stand", chief)                                                  # the biped's own seats are not vehicle seats
-        sizes = ca.clip_bytes(graph)
+        sizes = ca.baked_clip_bytes(graph)
         self.assertEqual(len(sizes), count)
         self.assertGreater(sizes[chief["w-driver"]["enter"]], 0)
 

@@ -53,6 +53,10 @@ class Share(unittest.TestCase):
         with self.assertRaises(AssertionError):
             ca.clip_bytes(out)
 
+    def test_baked_sizes_read_a_shared_graph(self):
+        a, b = b"\1" * 16, b"\2" * 8
+        self.assertEqual(ca.baked_clip_bytes(ca.share_equal_clips(graph([(2, a), (1, b), (2, a)]))), [16, 8, 16])
+
     def test_only_a30(self):
         self.assertEqual(ca.SHARE_CLIP_MAPS, frozenset({"a30"}))
 
