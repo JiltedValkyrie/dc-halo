@@ -101,9 +101,12 @@ class Pins(unittest.TestCase):
 class Hook(unittest.TestCase):
     def test_the_tiny_hook(self):
         level, header, main_c = read("src/level.c"), read("src/level.h"), read("src/main.c")
-        self.assertIn("void level_outpost_intro(const video_t *video, int music_volume, const char tag[5], int female)", header)
+        self.assertIn("int level_outpost_intro(const video_t *video, int music_volume, const char tag[5], int female)", header)
         self.assertIn("int level_outpost_reader(const video_t *video, unsigned doc, const char tag[5], int female, int music_volume)", header)
         self.assertIn("outpost_intro_play(tag, female, music_volume);", level)
+        contract = main_c[main_c.index("OUTPOST CONTRACT (outpost_chain.h"):main_c.index("OUTPOST STORY (outpost_story.h")]
+        self.assertLess(contract.index("menu.page=PAGE_OP_REWARD"), contract.index("od_autoplay("))   # the pages are chosen first, the report plays before they show
+        self.assertIn("menu.story_back=(int)menu.page; menu.launch_level=11;", contract)
         self.assertIn("outpost_reader_play(doc, tag, female, music_volume)", level)
         # the DEBUG way in: CREDITS with DEBUG INFO and god mode on plays the opening on the kept title stream; otherwise the credits are untouched
         self.assertIn("(action==7 && menu.debug_info && (menu.video.debug_bits & MENU_DBG_GOD))", main_c)

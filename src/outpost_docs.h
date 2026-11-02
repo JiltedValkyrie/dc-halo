@@ -15,7 +15,10 @@
 #define OD_ENDING OST_DOC_ENDING
 #define OD_TIE_IN OST_DOC_TIE_IN
 #define OD_BRIDGE OST_DOC_BRIDGE
-#define OD_READ_POINTS 25u   /* EARNED for reading a document to the end the first time (outpost_reader.h OI_READ_POINTS) */
+#define OD_READ_POINTS 25u   /* SUPPLY and EARNED for reading a document to the end the first time (outpost_reader.h OI_READ_POINTS) */
+/* The reports that move the story (Scholar 2026-11-02): each plays by itself after its contract's first clear. The others, and THE LONG WATCH and THE DEEPER DEBRIS, wait in the ARCHIVE as NEW. */
+#define OD_STORY_MASK ((1u << 1) | (1u << 2) | (1u << 3) | (1u << 5) | (1u << 8) | (1u << 11) | (1u << 13) | (1u << 14) | (1u << 15) | (1u << 18) | (1u << 20) | \
+                       (1u << 22) | (1u << 23) | (1u << 24) | (1u << 25) | (1u << 26) | (1u << 27))
 
 static inline int od_open(const ops_t *o, unsigned id) {
     if (id == 0 || id == OD_TIE_IN) return (o->flags & OPS_F_INTRO_SEEN) != 0;   /* the opening is listed once it has played (PROFILE, then main.c); the tie-in follows it */
@@ -26,6 +29,19 @@ static inline int od_open(const ops_t *o, unsigned id) {
 }
 static inline int od_read(const ops_t *o, unsigned id) { return id < 32 && (o->global_hi >> id & 1u); }
 static inline void od_mark_read(ops_t *o, unsigned id) { if (id < 32) o->global_hi |= 1u << id; }
+/* READ = read to the end, on every door: closing early leaves it NEW. The first finish pays; 1 when the save changed. */
+static inline int od_finish_read(ops_t *o, unsigned id, int finished) {
+    if (!finished || od_read(o, id)) return 0;
+    od_mark_read(o, id);
+    ops_add_supply(o, OD_READ_POINTS);
+    ops_add_earned(o, OD_READ_POINTS);
+    return 1;
+}
+/* The document to play after a run of `contract`: `cleared_before` is its clear before the run. 0: none (id 0 is the opening, never a contract's). */
+static inline unsigned od_autoplay(const ops_t *o, unsigned contract, int cleared_before) {
+    if (cleared_before || contract < 1u || contract > OPC_CONTRACTS || !(OD_STORY_MASK >> contract & 1u)) return 0u;
+    return od_open(o, contract) && !od_read(o, contract) ? contract : 0u;
+}
 /* the open documents in order -> how many (out holds OD_DOCS) */
 static inline unsigned od_list(const ops_t *o, uint8_t out[OD_DOCS]) {
     unsigned n = 0;

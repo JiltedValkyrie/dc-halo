@@ -62,6 +62,35 @@ int main(void) {
         ops_pack(&d, file);
         CHECK(ops_unpack(&r2, file, OPS_FILE_BYTES) == 0 && od_read(&r2, OD_ENDING) && od_new(&r2) == 5);   /* kept in HALOPOST */
     }
+    {   /* the auto-play and the reward (F-OUTPOST-CODEX-AUTOPLAY) */
+        ops_t d;
+        ops_default(&d);
+        unsigned n = 0;
+        for (unsigned c = 0; c < 32; c++) n += OD_STORY_MASK >> c & 1u;
+        CHECK(n == 17 && !(OD_STORY_MASK & 1u) && !(OD_STORY_MASK >> OD_TIE_IN & 1u) && !(OD_STORY_MASK >> OD_ENDING & 1u) && !(OD_STORY_MASK >> OD_BRIDGE & 1u));
+        ops_chain_clear(&d, 1, 100, 3);
+        CHECK(od_autoplay(&d, 1, 0) == 1 && od_autoplay(&d, 1, 1) == 0);   /* first clear only: a replay plays nothing */
+        ops_chain_clear(&d, 4, 100, 3);
+        CHECK(od_autoplay(&d, 4, 0) == 0 && od_new(&d) == 2);              /* supplemental: NEW only */
+        CHECK(od_autoplay(&d, 2, 0) == 0);                                 /* not cleared: a lost run */
+        ops_chain_clear(&d, 14, 100, 3);
+        CHECK(od_autoplay(&d, 14, 0) == 14 && od_open(&d, OD_BRIDGE) && !od_read(&d, OD_BRIDGE));   /* one document: 30 stays NEW */
+        ops_chain_clear(&d, 27, 100, 3);
+        CHECK(od_autoplay(&d, 27, 0) == 27 && od_open(&d, OD_ENDING) && od_autoplay(&d, 0, 0) == 0 && od_autoplay(&d, OD_ENDING, 0) == 0);
+        const uint32_t s0 = d.supply, e0 = d.earned;
+        CHECK(!od_finish_read(&d, 1, 0) && !od_read(&d, 1) && d.supply == s0 && d.earned == e0);   /* closed early: NEW, nothing paid */
+        CHECK(od_autoplay(&d, 1, 0) == 1);
+        CHECK(od_finish_read(&d, 1, 1) && od_read(&d, 1) && d.supply == s0 + 25u && d.earned == e0 + 25u);
+        CHECK(od_autoplay(&d, 1, 0) == 0);                                 /* read: never replays */
+        CHECK(!od_finish_read(&d, 1, 1) && d.supply == s0 + 25u);          /* pays once */
+        ops_t r3;
+        uint8_t file3[OPS_FILE_BYTES];
+        ops_pack(&d, file3);
+        CHECK(ops_unpack(&r3, file3, OPS_FILE_BYTES) == 0 && od_read(&r3, 1) && !od_finish_read(&r3, 1, 1) && r3.supply == s0 + 25u);   /* no repay after a reload */
+        od_mark_read(&r3, 27);                                             /* an old save, read under the b8 rule: nothing retroactive, no replay */
+        const uint32_t s1 = r3.supply;
+        CHECK(od_autoplay(&r3, 27, 0) == 0 && !od_finish_read(&r3, 27, 1) && r3.supply == s1);
+    }
     /* a lost run: supply and earned, runs of the bots in the seats, nothing unlocked */
     ops_default(&o);
     orun_award(&o, 1234, 3, 0, 0, 0, 0, &r);

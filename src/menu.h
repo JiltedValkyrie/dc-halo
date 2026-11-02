@@ -428,6 +428,7 @@ typedef struct {
     uint32_t profile_rnd;      /* PAGE_OP_PROFILE: the RANDOMISE generator (mixed from the player's presses, no clock in the menu) */
     int op_dirty, profile_row, profile_edit, profile_pos, int_row;   /* op changed; PAGE_OP_PROFILE: the highlighted row (PROFILE_*), the TAG being edited and its letter; PAGE_OP_INTERESTS: the highlighted interest (session only) */
     int au_old, au_new;        /* PAGE_OP_ARMOUR_UP: the tier before the run and the one it reached (outpost_armour.h OA_*); main.c sets them with the page after a run */
+    int story_back;   /* main.c: the page after an auto-played report, 0 none */
     int cdx_tab, story_row, story_doc, reward_next, au_next;   /* PAGE_OP_CODEX: 0 PEOPLE (the people), 1 ARCHIVE (the documents); story_row: the highlighted document (its id, 0..OD_DOCS - 1); story_doc: the document main.c reads (launch 11); PAGE_OP_REWARD and PAGE_OP_ARMOUR_UP: the page A goes on to (0: FIREFIGHT) */
     int cdx_row, cdx_scroll;   /* PAGE_OP_CODEX: the highlighted person (0..OPS_ROSTER - 1) and the first line of the card shown */
     int talk_id, talk_sel, talk_stage, talk_pending, talk_choice_kind, talk_choice_n, talk_topic_n, talk_log_n;   /* PAGE_OP_TALK: who, the highlighted row, 0 topics / 1 choices, the topic waiting for its choice, ... (outpost_talk.c fills the lists) */

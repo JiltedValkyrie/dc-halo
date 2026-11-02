@@ -522,6 +522,7 @@ int main(int argc, char **argv) {
             } else if(action==13) {   /* OUTPOST CONTRACT (outpost_chain.h, docs/archive/outpost/OUTPOST_CHAIN_API.md): a chain contract on its own level, its clear written to the chain; back to the contract list */
                 const unsigned tier_before = oa_tier_for(menu.op.chain, menu.op.tier);   /* the contract clear that crosses C05 / C15 raises it (ARMOUR UP) */
                 const int sim_before = menu.op.bot[OPS_ROSTER_REWARD].state != OPS_BOT_LOCKED;
+                const int cleared_before = menu.launch_contract>=1 && menu.launch_contract<=OPC_CONTRACTS && ops_chain_done(&menu.op,(unsigned)menu.launch_contract);
                 ffr_table_t before=menu.ff_table;
                 outpost = menu.op;   /* the run reads and may change the save */
                 if (OUTPOST_RELEASE && outpost_talk_new_run) outpost_talk_new_run();
@@ -543,29 +544,29 @@ int main(int argc, char **argv) {
                     menu.reward_next=menu.page==PAGE_OP_ARMOUR_UP ? (int)PAGE_OP_ARMOUR_UP : (int)PAGE_OP_CONTRACTS;
                     menu.page=PAGE_OP_REWARD;
                 }
-            } else if(action==11) {   /* OUTPOST STORY (outpost_story.h, outpost_reader.h): a document of 83's story file in the reader, on the title music's stream; read to the end the first time earns EARNED */
+                {   /* the first clear's story report plays next (launch 11, once the title is back), then the pages just chosen */
+                    const unsigned report=OUTPOST_RELEASE ? od_autoplay(&menu.op,(unsigned)menu.launch_contract,cleared_before) : 0u;
+                    if(report) { menu.story_doc=(int)report; menu.story_back=(int)menu.page; menu.launch_level=11; }
+                }
+            } else if(action==11) {   /* OUTPOST STORY (outpost_story.h, outpost_reader.h): a document of 83's story file in the reader, on the title music's stream; read to the end the first time pays SUPPLY and EARNED */
                 size_t story_n=0;
                 void *story_data=outpost_file_load(OST_FILE,&story_n);
                 static ost_img_t story_img;
                 static ost_doc_t story_doc;
                 if(story_data && ost_open(&story_img,story_data,story_n) && ost_load_doc(&story_img,(unsigned)menu.story_doc,&story_doc)) {
                     osa_select_doc((unsigned)menu.story_doc);   /* the reader's picture(s): OPEN-n, Cnn or END-n (outpost_story_art.h) */
-                    const int was_read=od_read(&menu.op,(unsigned)menu.story_doc);
                     const int finished=level_outpost_reader_doc(&menu.video,&story_doc.doc,oc_label(menu.op.tag),menu.op.gender==OPS_GENDER_FEMALE,menu.music_enabled?menu.music_volume*255/10:0);
                     om_last=-1;   /* the reader gave the stream back at the title theme: the page asks for its song again */
-                    if(!was_read) {   /* tester report b8: opening a report marks it read (the list says READ), whether or not it was scrolled to the end */
-                        od_mark_read(&menu.op,(unsigned)menu.story_doc);
-                        if(finished) ops_add_earned(&menu.op,OD_READ_POINTS);   /* EARNED only for reading to the end the first time: reading never raises the armour tier (the story chain does) */
-                        menu.op_dirty=1;
-                    }
+                    if(od_finish_read(&menu.op,(unsigned)menu.story_doc,finished)) menu.op_dirty=1;   /* closed early: still NEW (Lead 11-02, reverses tester report b8) */
                 } else printf("OUTPOST STORY: document %d is not on this disc\n",menu.story_doc);
                 free(story_data);
-                if(menu.page!=PAGE_OP_ARMOUR_UP) menu.page=PAGE_OP_CODEX;   /* back to the CODEX's ARCHIVE section */
+                if(menu.story_back) { menu.page=(menu_page_t)menu.story_back; menu.story_back=0; }   /* the auto-play: on to the contract list, ARMOUR UP or the reward */
+                else if(menu.page!=PAGE_OP_ARMOUR_UP) menu.page=PAGE_OP_CODEX;   /* back to the CODEX's ARCHIVE section */
             } else if(action==12) {   /* OUTPOST opening: after PROFILE was made, once (the tag and gender are hers) */
-                level_outpost_intro(&menu.video,menu.music_enabled?menu.music_volume*255/10:0,oc_label(menu.op.tag),menu.op.gender==OPS_GENDER_FEMALE);
+                const int opening_done=level_outpost_intro(&menu.video,menu.music_enabled?menu.music_volume*255/10:0,oc_label(menu.op.tag),menu.op.gender==OPS_GENDER_FEMALE);
                 om_last=-1;   /* same: the stream is back at the title theme */
                 menu.op.flags|=OPS_F_INTRO_SEEN;
-                od_mark_read(&menu.op,0);   /* the opening was watched: re-reading it from the CODEX earns nothing */
+                od_finish_read(&menu.op,0,opening_done);   /* watched to the end; skipped, it stays NEW in the CODEX */
                 menu.op_dirty=1;
                 menu.page=PAGE_OUTPOST;
             } else if(action==10) {   /* OUTPOST SHOOTING RANGE (69, outpost_base.h): a practice run on the flat arena, solo, no waves, no score; back to the BASE page */
