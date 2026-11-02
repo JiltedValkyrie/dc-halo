@@ -151,7 +151,7 @@ build/sh4der_%.o: $(SH4DER_CORE)/src/sh4der_%.c
 
 $(TARGET): $(OBJS) $(SH4ZAM_LIB)
 	@mkdir -p $(DC_OUT)
-	kos-cc $(if $(filter 1,$(SHADERS_TEST)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=memalign) -o $@ $(OBJS) $(SH4ZAM_LIB)
+	kos-cc $(if $(filter 1,$(SHADERS_TEST)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign) -o $@ $(OBJS) $(SH4ZAM_LIB)
 
 # Self-boot MIL-CD, including bootstrap, scrambled executable and both sessions.
 disc: h2-map $(TARGET) cutscene-profile-bake
