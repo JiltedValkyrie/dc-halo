@@ -75,3 +75,11 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - CORRECTION (her, later same day): Parity MAY get test images, built by Lead, filename must carry `-PARITYTEST`, Recycle Bin when Parity is done. Other images still only on minor bump.
 - No prompting her. Blocker or question for her: Lead take executive action, log it here, move on. Never wait for her return.
 - Work lands on feature/campaign. Nothing merges to main until she boots and approves.
+
+## 2026-11-02 | Standing orders (from her, going to bed after b3 boot)
+
+- Lead is executive decision maker again. Menu work: finish and wrap (every step by Cortana + Parity), then back to campaign and Parity playtest.
+- Campaign: finish remaining maps (walks, cutscenes, wiring), all vehicles work for player AND AI, follow OpenCE.
+- Idle 3 h rule OFF for Senior, Cortana, Parity, Junior, Scholar (the current sessions). Keep working, no wake needed.
+- Tests: Lead does not run them. Junior runs (10 shards), others offload to Junior.
+- Her b3 comments: AGE slider 99 = old curve 60, default 35 (done, c776e9c, F-AGE-RANGE); a10 command display radar looks 128, wants 512 (Senior investigating, F78 frozen, golden tests gate any change); serial log by launcher (done, 7a8df5b, F-LAUNCHER-SERIAL-LOG).
