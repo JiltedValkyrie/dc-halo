@@ -101,3 +101,10 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - HER ORDER: no all-map rebake now. Finish the menus and the other nice things, then finish the story, performance later.
 - CALL (Lead): YES. Park: b40 dedupe, all-map dedupe measure, b40 heap list items 1-5 (F-HEAP-GATE rows stay OPEN, no code). Keep: committed a30 dedupe (6865557, b140366), bombard fix (2738622) and its slot-clear nit. Queue: F-MENU-REDO steps (Cortana look gate + Parity review each), story gaps per map ranked by campaign percent (Scholar, Parity, Senior lists), no new rebake unless a story item needs one (say map and why first).
 - WHY: she wants the product finished before it is tuned; gate blockers stay recorded, not forgotten. Release blocker still stands: heap under 2048 KB on a30_b, b40_a, b40_b (her call before release: fix, DEPARTURE, or scenery cut).
+
+## 2026-11-02 | menu row pitch on long pages (Cortana vs Senior)
+
+- QUESTION: selected-row slab geometry (3a/3b). Mock: slab 36 px high, row pitch 40, first slab y 104, 8 rows end y 420 on the tab page. Port: slab 25, pitch 28. Senior asked pitch 30/27 on long pages (8 rows do not fit under the low header).
+- SIDES: Cortana (look, holds the mock): pitch 40 is the design, move header, tabs, first row, detail x and footer y with the slab, remove the card fill (mock has none, rule: no plates beyond the wash). Her own risk: footer bottom ~462, header top ~22 vs 5 % safe area (24 px), up to 6 px over, CRT boot check. Senior: cost and fit of 8 rows.
+- CALL (Lead): Cortana's mock wins: one layout step builds to pitch 40 / slab 36 / end x ~300 and the moved header, tabs, detail x, footer; card fill removed. Safe-area overshoot stays a listed risk for her boot check, no change before boot (mock locked). Senior states text/RAM cost at the gate; Parity reviews code; Scholar reads strings.
+- WHY: her order (11-02) that Cortana and Scholar hold the developers to their designs; the mock is the approved look.
