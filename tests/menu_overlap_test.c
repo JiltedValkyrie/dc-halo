@@ -124,6 +124,12 @@ int main(int argc, char **argv) {
                         snprintf(what, sizeof(what), "FIREFIGHT wide %d row %d side %d arena %d v %d", wide, row, side, arena, v);
                         check_page(&m, wide);
                     }
+        for (int row = 0; row < 6; row++) {   /* AUDIO, CONSOLE */
+            menu_init(&m);
+            if (wide) m.video.res_index = VIDEO_RES_WIDE;
+            m.page = row < 3 ? PAGE_AUDIO : PAGE_CONSOLE; m.audio_row = row % AUDIO_ROWS; m.console_row = row % CONSOLE_ROWS;
+            check_page(&m, wide);
+        }
         /* every other page, every row and a few states of each */
         for (int page = 0; page <= PAGE_OP_REWARD; page++)
             for (int row = 0; row < 24; row++)

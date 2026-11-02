@@ -10,8 +10,8 @@ the keys (ENTER, ESC, Q, E) instead of the pad's buttons and the title says PRES
 
 Hold LEFT / RIGHT on sliders: one immediate step, then one step every 140 ms after a 400 ms delay. Short taps move one step; AGE also keeps one-step repeats.
 
-Main menu (or pause) > VIDEO. The page has six tabs, switched with the **LT and RT triggers** (keyboard: Q and E, or
-PgUp and PgDn): **DISPLAY**, **WORLD**, **OBJECTS**, **REFLECTIONS**, **EFFECTS** and **SHADERS**. **WATER RIPPLES** (OFF, 25 / 50 / 75 / 100 %, a busier moving surface) is OFF by default, in no preset. Test images only: **GRASS** (OFF, SOFT, SHARP: blades within 9 metres, SOFT also rough turf within 18; SHARP applies from the next level, on one grassy level only) and **SNOW** (OFF, LOW, HIGH: a soft crust within 18 metres) are OFF by default, in no preset. **QUALITY** is in **DISPLAY** only.
+SETTINGS (main menu or pause) > VIDEO. The page has five tabs, switched with the **LT and RT triggers** (keyboard: Q and E, or
+PgUp and PgDn): **DISPLAY**, **DISTANCE**, **CHARACTERS + OBJECTS**, **SHINE** and **EFFECTS**. **WATER RIPPLES** (OFF, 25 / 50 / 75 / 100 %, a busier moving surface) is OFF by default, in no preset. Test images only: **GRASS** (OFF, SOFT, SHARP: blades within 9 metres, SOFT also rough turf within 18; SHARP applies from the next level, on one grassy level only) and **SNOW** (OFF, LOW, HIGH: a soft crust within 18 metres) are OFF by default, in no preset. **QUALITY** is in **DISPLAY** only.
 It (Performance, Balanced, Fidelity, Xtreme) sets resolution, anti-aliasing and every performance option on every tab at once. Change any one of those and the label reads **CUSTOM**. Pick a preset again, or **RESTORE DEFAULTS**,
 to set them all. Defaults are **Balanced**. Screen shape and HUD margin are never part of a preset
 (RESTORE DEFAULTS still resets them: screen shape 4:3, HUD margin medium).
@@ -23,7 +23,7 @@ or anti-aliasing change applies only after exiting to the menu and loading again
 
 **768x480 WIDE (experimental).** On the main menu, RESOLUTION has a third value, **768x480 WIDE**. Stepping onto it does not change anything yet: the display switches to 768x480 and a test screen asks **ACCEPT CHANGES** or **CANCEL**, with the focus on CANCEL. Press **UP then A** to accept; A on CANCEL, **B**, or no button for **10 seconds** puts the display back to 640x480 and keeps the old value (nothing is saved). It can make the screen go blank on some TVs and adapters: if it does, do nothing and it comes back by itself in 10 seconds. 768x480 loads a map with the Performance texture cap (128 px actors and landscape). **2X anti-aliasing is forced off** and its row is greyed ("Off at 768x480."), and the screen shape offers 16:10 and 16:9 only (4:3 moves to 16:10). The QUALITY presets keep 768x480; cutscenes, the credits and ONI DATABASE run at 640x480.
 
-**In a running game** (the pause menu, and the main menu you reach from it) **RESOLUTION cannot be changed at all**: the row is greyed, with "Locked in a running game. Quit to the title to change it.". The four QUALITY presets and RESTORE DEFAULTS set everything else and leave the resolution as it is. The one exception is **XTREME** when the game is at 640x480: it asks first, and **SAVE, MAIN MENU** saves the game to the VMU and leaves for the main menu with XTREME on; **CONTINUE** (loading that save) then runs at 320x240. **KEEP CURRENT** applies XTREME at the current resolution and the game goes on. If the save fails (no VMU, VMU full), nothing changes: you stay in your game and the VIDEO page says why. Saved on the first VMU
+**In a running game** (SETTINGS from the pause menu) **RESOLUTION cannot be changed at all**: the row is greyed, with "Locked in a running game. Quit to the title to change it.". The four QUALITY presets and RESTORE DEFAULTS set everything else and leave the resolution as it is. The one exception is **XTREME** when the game is at 640x480: it asks first, and **SAVE, MAIN MENU** saves the game to the VMU and leaves for the main menu with XTREME on; **CONTINUE** (loading that save) then runs at 320x240. **KEEP CURRENT** applies XTREME at the current resolution and the game goes on. If the save fails (no VMU, VMU full), nothing changes: you stay in your game and the VIDEO page says why. Saved on the first VMU
 (`HALOCFG`). Menu copy and extra notes: [docs/CONTROLS.md](CONTROLS.md).
 
 Keep this section in sync with `menu.c video_presets` / `video_apply_options` (see AGENTS.md).
@@ -97,12 +97,11 @@ Most VIDEO rows show three small meters on the card, **CPU**, **GPU** and **VRAM
 
 | Tab | Rows |
 |---|---|
-| DISPLAY | Quality, Screen shape, Resolution, Frame rate, Campaign FOV, HUD margin, Restore defaults |
-| WORLD | Draw distance, Detail distance, Bump map, Object distance, Far props |
-| OBJECTS | Object detail, Cutscene detail, Object lighting, Object shadows, Armour detail, Chest motion |
-| REFLECTIONS | Wall + glass shine, Reflection distance, Vehicle shine, Character shine |
-| EFFECTS | Particles, Vehicle particles, Flashlight on objects, Flashlight sensitivity, Anti-aliasing |
-| SHADERS | Water ripples (test images also: Grass, Snow) |
+| DISPLAY | Quality, Screen shape, Resolution, Frame rate, Anti-aliasing, Field of view, HUD margin, Restore defaults |
+| DISTANCE | Draw distance, Object distance, Far props, Detail distance, Bump map, Reflection distance |
+| CHARACTERS + OBJECTS | Object detail, Cutscene detail, Object lighting, Object shadows, Armour detail, Flashlight on objects, Chest motion |
+| SHINE | Wall + glass shine, Vehicle shine, Character shine |
+| EFFECTS | Particles, Vehicle particles, Water ripples (test images also: Grass, Snow) |
 
 
 | Setting | Values | What it does |
@@ -145,7 +144,7 @@ High and Super high only (Fidelity and Xtreme)**; Performance and Balanced keep 
 
 MAIN MENU > ONI DATABASE shows one model at a time on its own, outside any game. It is an extra, not part of Halo
 (a departure from OpenCE): it changes no setting and writes nothing to the VMU's memory. While a campaign is in progress the
-row is not listed (the main menu over a running game shows RESUME, SETTINGS, VIDEO and CONTROLS only: the credits, the real roll, are the title's main menu only). The title music keeps looping the whole time, through every model load, and is still
+row is not listed (the main menu over a running game shows RESUME and SETTINGS only: the credits, the real roll, are the title's main menu only). The title music keeps looping the whole time, through every model load, and is still
 playing when you go back to the menu.
 
 - Tabs: HEROES (the Chief, Cortana's Halo 2 model, Keyes, Johnson, 343 Guilty Spark, the Halo ring), HUMANS, ENEMY
@@ -412,7 +411,7 @@ Controls: [CONTROLS.md](CONTROLS.md#discography-controls).
 
 # Debug (dev images only)
 
-There are no dev builds. Three more tabs at the end of VIDEO, DEBUG, COMPARE and TOOLS, show for one session only after the title code (UP UP DOWN DOWN UP UP UP UP on PRESS START); the next boot hides them again, and their rows are off. Every row starts OFF and is saved with the other video settings, except the teleport pick, GODMODE and FREEZE AI (this session only; a small tag shows while those two are on).
+There are no dev builds. SETTINGS > DEBUG (tabs INFO, RENDER, COMPARE, TOOLS; DEBUG INFO and FLASHLIGHT SENSITIVITY live here) shows for one session only after the title code (UP UP DOWN DOWN UP UP UP UP on PRESS START); a normal boot has neither DEBUG INFO nor FLASHLIGHT SENSITIVITY: a saved panel reads OFF, a saved sensitivity 125%; the next boot hides it again, and their rows are off. Every row starts OFF and is saved with the other video settings, except the teleport pick, GODMODE and FREEZE AI (this session only; a small tag shows while those two are on).
 
 | Row | What it does |
 |---|---|
