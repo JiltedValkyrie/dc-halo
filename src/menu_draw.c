@@ -79,17 +79,22 @@ static int version_text(const menu_draw_info_t *info, char *out, size_t size) {
     return 1;
 }
 
+static void draw_version(const page_t *p) {
+    const mw_sink_t *s = p->s;
+    char version[40];
+    if (version_text(p->info, version, sizeof(version))) {
+        mw_text_right(s, MW_FONT_SMALL, CARD_R - 7, 33, version, 0xff000000u, 100);   /* it must read over a bright limb: a shadow, no plate */
+        mw_text_right(s, MW_FONT_SMALL, CARD_R - 8, 32, version, MW_WHITE, 100);
+    }
+}
+
 static void begin(page_t *p, const char *title, int tabs, int full_width) {
     const mw_sink_t *s = p->s;
     if (!p->info->on_scene) s->rect(s->user, 0, 0, full_width ? 640 : LIST_X + LIST_W + 14, 480, MW_SCRIM);
     if (!title) title = "";   /* MAIN: the logo has the place */
     else {
         s->text(s->user, MW_FONT_SMALL, LIST_X + 3, 32, "HALO DREAMCAST EVOLVED", MW_MUTE, 100);
-        char version[40];
-        if (version_text(p->info, version, sizeof(version))) {
-            mw_text_right(s, MW_FONT_SMALL, CARD_R - 7, 33, version, 0xff000000u, 100);   /* it must read over a bright limb: a shadow, no plate */
-            mw_text_right(s, MW_FONT_SMALL, CARD_R - 8, 32, version, MW_WHITE, 100);
-        }
+        draw_version(p);
     }
     p->header_w = mw_text_fit(s, MW_FONT_HEADER, LIST_X + 4, HEADER_BASE, title, MW_HEAD, full_width ? 640 - 2 * LIST_X : LIST_W - 8, MW_HEADER_SCALE, 105, 0);   /* inside the panel: shrunk to fit, 70 % of 150 at the least */
     (void)tabs;
@@ -647,6 +652,9 @@ static void page_main(page_t *p, const menu_t *m) {
         "Controls, video, audio and console.", "The people behind Halo."
     };
     begin(p, NULL, 0, 0);
+    p->list_top = 170; p->card_top = 120;   /* under the logo and its line */
+    p->s->text(p->s->user, MW_FONT_SMALL, 44, 114, "DREAMCAST EVOLVED", MW_MUTE, 100);
+    draw_version(p);
     const int rows = menu_main_rows(m), cursor = m->main_row >= 0 && m->main_row < rows ? m->main_row : 0;   /* a running campaign hides OUTPOST FIREFIGHT, DREAMCAST MAGIC and DISCOGRAPHY */
     for (int i = 0; i < rows; i++) list_row(p, i, i == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[menu_main_id(m, i)], NULL, i == cursor);
     const int sel = menu_main_id(m, cursor);

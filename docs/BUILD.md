@@ -84,11 +84,10 @@ The chant plays once (33.3s), then the theme loops (108.3s). Music streams from 
 menu effects are small mono AICA samples. Runtime buffers do not hold the whole song.
 Settings adjust music enable/volume and menu sounds; values last until reset.
 
-`python tools/extract-menu-graphics.py` extracts original graphics and rebuilds
-the logo texture. Edit **assets_editable/halo-logo.png**, keep 640x256 and alpha,
-then rebuild. It is created only when missing and never overwritten by extraction.
-Keep `halo-logo-original.png` as the untouched reference. Both assets_editable/
-and assets_build/ contain private game-derived files and are git-ignored.
+`python tools/extract-menu-graphics.py` extracts original graphics and bakes the
+logo. Its source is **tools/assets/data/menu_logo_white.png** (tracked), baked to
+PAL4 512x64; `--logos-only` bakes it alone and needs no game files. assets_build/
+contains private game-derived files and is git-ignored.
 
 Direct make users must run both extraction commands first. The disc packs
 `assets_build/disc` at its root using mkdcdisc `-D` once `assets_build/disc/a10/map.bin`
@@ -207,5 +206,5 @@ Every image that leaves the machine, tester or dev, obeys all of these. They exi
 
 ## Logo and menu labels
 
-Edit `assets_editable/halo-logo.png` (640x256 transparent PNG), then rebuild. Extraction preserves edits; `halo-logo-original.png` is the untouched backup.
+Edit `tools/assets/data/menu_logo_white.png`, then run `python tools/extract-menu-graphics.py --logos-only` and rebuild.
 Menu labels and the separate DREAMCAST EVOLVED text remain editable in `src/menu_draw.c` (the pages) and `src/main.c` (the title).

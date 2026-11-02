@@ -251,30 +251,81 @@ def difficulty_icons(scene):
     return bytes(data)
 
 
+# The menu logos: tracked sources, never a local working file or the game files. (file, source, canvas, format): any PNG, any of LOGO_FORMATS; the art stays 1:1 at the canvas's top left.
+LOGO_DATA=Path(__file__).resolve().parent/"assets"/"data"
+LOGOS=(("logo.argb",LOGO_DATA/"menu_logo_white.png",(512,64),"PAL4"),)   # add ("logo_title.argb", ...): the title page's own art (src/scene.c), else it scales this one
+LOGO_FORMATS={"ARGB4444":(0,16),"PAL4":(1,4),"PAL8":(2,8)}   # id, bits per texel
+
+
+def twiddle_index(x,y,w,h):
+    """PVR twiddled position: a rectangle is a row or column of twiddled squares of the shorter side."""
+    side=min(w,h)
+    out=0
+    for bit in range(10):
+        out|=((y%side>>bit)&1)<<(2*bit)|((x%side>>bit)&1)<<(2*bit+1)
+    return out+(x//side+y//side)*side*side
+
+
+def bake_logo(source,canvas,fmt):
+    """'DCLG', canvas w h, art w h, format, palette count (u16), the ARGB4444 palette, the texels (ARGB4444 linear; PAL twiddled). src/scene.c load_logo."""
+    source=Path(source)
+    if not source.is_file(): raise ValueError(f"Menu logo source missing: {source}")
+    if fmt not in LOGO_FORMATS: raise ValueError(f"Menu logo format {fmt}")
+    art=Image.open(source).convert("RGBA")
+    w,h=canvas
+    if art.width>w or art.height>h or w&(w-1) or h&(h-1): raise ValueError(f"{source.name} {art.size} does not fit the {canvas} texture")
+    image=Image.new("RGBA",canvas,(0,0,0,0))
+    image.paste(art,(0,0))
+    ident,bits=LOGO_FORMATS[fmt]
+    if not ident:
+        return b"DCLG"+struct.pack("<6H",w,h,art.width,art.height,ident,0)+argb4444(image)
+    colours=1<<bits
+    rgba=image.tobytes()
+    grey={rgba[i:i+3] for i in range(0,len(rgba),4) if rgba[i+3]}
+    if len(grey)==1 and colours==16:   # one colour: its alpha ramp, nothing lost at 4 bits
+        r,g,b=next(iter(grey))
+        palette=[(a,r,g,b) for a in range(0,256,17)]
+        index=[rgba[i+3]>>4 for i in range(0,len(rgba),4)]
+    else:
+        q=image.quantize(colors=colours,method=Image.Quantize.FASTOCTREE)
+        raw=q.getpalette("RGBA")
+        palette=[(raw[i+3],raw[i],raw[i+1],raw[i+2]) for i in range(0,len(raw),4)]
+        palette+=[(0,0,0,0)]*(colours-len(palette))
+        index=list(q.tobytes())
+    words=struct.pack(f"<{colours}H",*(((a>>4)<<12)|((r>>4)<<8)|((g>>4)<<4)|(b>>4) for a,r,g,b in palette))
+    texels=bytearray(w*h*bits//8)
+    for y in range(h):
+        for x in range(w):
+            at=twiddle_index(x,y,w,h)
+            if bits==8: texels[at]=index[y*w+x]
+            else: texels[at>>1]|=index[y*w+x]<<(4*(at&1))
+    return b"DCLG"+struct.pack("<6H",w,h,art.width,art.height,ident,colours)+words+bytes(texels)
+
+
+def write_logos(output):
+    for name,source,canvas,fmt in LOGOS:
+        (output/name).write_bytes(bake_logo(source,canvas,fmt))
+
+
 def main():
+    if "--logos-only" in sys.argv:   # no game files needed
+        output=ROOT/"assets_build"/"menu"
+        output.mkdir(parents=True,exist_ok=True)
+        write_logos(output)
+        return
     source=audio.load().get("HALO_XISO")
     if not source: raise ValueError("Set HALO_XISO through launcher setup")
     raw=audio.read_ui(Path(source))
     game=audio.XboxMap(raw)
     scene=Scene(game)
-    editable=ROOT/"assets_editable"
-    editable.mkdir(exist_ok=True)
-    original=editable/"halo-logo-original.png"
-    working=editable/"halo-logo.png"
-    if not original.exists():
-        scene.bitmap(game.tags[(b"bitm",r"ui\shell\main_menu\halo_logo")]).crop((0,0,640,256)).save(original)
-    if not working.exists(): working.write_bytes(original.read_bytes())
     output=ROOT/"assets_build"/"menu"
     output.mkdir(parents=True,exist_ok=True)
-    logo=Image.open(working).convert("RGBA")
-    if logo.size!=(640,256): raise ValueError("Keep editable logo 640x256 RGBA")
-    # Preserve a predictable editable canvas; PowerVR gets a power-of-two copy.
-    (output/"logo.argb").write_bytes(argb4444(logo.resize((512,256),Image.Resampling.LANCZOS)))
+    write_logos(output)
     (output/"difficulty.argb").write_bytes(difficulty_icons(scene))   # 9 KB, the title menu's CPU frame blits it: no VRAM
     fingerprint=hashlib.sha256(raw+Path(__file__).read_bytes()).hexdigest()
     stamp=output/"scene-manifest.json"
     if stamp.exists() and json.loads(stamp.read_text()).get("fingerprint")==fingerprint and (output/"scene.bin").exists():
-        print(f"Scene up to date; logo converted from {working}")
+        print("Scene up to date; logos converted")
         return
     data=scene.export()
     (output/"scene.bin").write_bytes(data)

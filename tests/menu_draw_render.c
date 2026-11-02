@@ -30,10 +30,11 @@ static void backdrop(uint16_t *px) {
     }
 }
 
-/* the logo as scene.c draws it: 200x80 from (40, 8) on every page but the title (260x104 / 400x160 before the list + card layout) */
+/* the logo as scene.c draws it: its art 1:1 at (44, 44) on every page but the title (400 wide at (52, 105)) */
+static int logo_art_w, logo_art_h;
 static void draw_logo(uint16_t *px, const uint16_t *logo, int x0, int y0, int w, int h) {
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-        uint16_t c = logo[(y * 256 / h) * 512 + x * 512 / w];
+        uint16_t c = logo[(y * logo_art_h / h) * 512 + x * logo_art_w / w];
         unsigned a = (c >> 12) * 17;
         if (!a) continue;
         uint16_t *d = px + (y0 + y) * W + x0 + x;
@@ -113,10 +114,21 @@ int main(int argc, char **argv) {
     }
     uint16_t *logo = NULL;
     if (strcmp(argv[2], "-")) {
-        logo = malloc(512 * 256 * 2);
+        /* 'DCLG' (extract-menu-graphics.py bake_logo), PAL4 512x64: a row of twiddled 64 squares */
+        static uint16_t h[6], pal[16];
+        static uint8_t texels[512 * 64 / 2];
+        char magic[4];
+        logo = malloc(512 * 64 * 2);
         FILE *f = fopen(argv[2], "rb");
-        if (!f || fread(logo, 2, 512 * 256, f) != 512 * 256) { fprintf(stderr, "logo not read\n"); return 1; }
+        if (!f || fread(magic, 1, 4, f) != 4 || memcmp(magic, "DCLG", 4) || fread(h, 2, 6, f) != 6 || h[0] != 512 || h[1] != 64 || h[4] != 1 || h[5] > 16
+            || fread(pal, 2, h[5], f) != h[5] || fread(texels, 1, sizeof(texels), f) != sizeof(texels)) { fprintf(stderr, "logo not read\n"); return 1; }
         fclose(f);
+        logo_art_w = h[2]; logo_art_h = h[3];
+        for (int y = 0; y < 64; y++) for (int x = 0; x < 512; x++) {
+            unsigned i = (unsigned)(x / 64) * 64 * 64;
+            for (int bit = 0; bit < 6; bit++) i |= (unsigned)(((y >> bit) & 1) << (2 * bit)) | (unsigned)(((x % 64 >> bit) & 1) << (2 * bit + 1));
+            logo[y * 512 + x] = pal[(texels[i / 2] >> (i & 1 ? 4 : 0)) & 15];
+        }
     }
     uint64_t now = argc > 4 ? strtoull(argv[4], NULL, 10) : 400;
     static uint16_t frame[W * H], back[W * H], out[W * H];
@@ -170,8 +182,8 @@ int main(int argc, char **argv) {
         }
         overlay(out, frame);
         if (logo) {
-            if (m.page == PAGE_TITLE) draw_logo(out, logo, 52, 55, 400, 160);
-            else draw_logo(out, logo, 40, 8, 200, 80);
+            if (m.page == PAGE_TITLE) draw_logo(out, logo, 52, 105, 400, 400 * logo_art_h / logo_art_w);
+            else if (m.page == PAGE_MAIN) draw_logo(out, logo, 44, 44, logo_art_w, logo_art_h);
         }
         snprintf(name, sizeof(name), "%02d_%s", n, label);
         save_ppm(argv[3], name, out);

@@ -24,7 +24,9 @@ typedef struct {
 } part_t;
 typedef struct { float camera[7], duration, delay; } step_t;
 
-static texture_t textures[16], logo;
+static texture_t textures[16];
+typedef struct { void *data; pvr_poly_hdr_t header; unsigned art_w, art_h; float u, v; } logo_t;   /* tools/extract-menu-graphics.py bake_logo */
+static logo_t logo, logo_title;
 static part_t parts[16];
 static vertex_t *camera_vertices; /* shared scratch: largest part only */
 static uint32_t camera_capacity;
@@ -39,7 +41,7 @@ static pvr_ptr_t ui_texture;
  * (it was a static in the image .bss). Zeroed once: the margin the 640 x 480 frame never covers must reach the texture as transparent black. NULL when the heap said no. */
 #define UPLOAD_BYTES (1024*512*2)
 static uint16_t *upload;
-static pvr_poly_hdr_t ui_header,logo_header,glow_header;
+static pvr_poly_hdr_t ui_header,glow_header;
 static int glow_on,glow_x,glow_y,glow_w,glow_h;   /* scene_set_glow */
 static int wash_mode;   /* scene_set_wash */
 static int ui_uploaded,ui_hold;                    /* the frame texture holds the last upload; scene_hold_ui skips the next */
@@ -106,6 +108,43 @@ static void unload_scene(void) {
     loaded=0;
 }
 
+/* A logo file: 'DCLG', canvas w h, art w h, format (0 ARGB4444, 1 PAL4, 2 PAL8), palette count, palette, texels. Banks of the 1024 entry palette: slot 0 PAL4 63 / PAL8 3, slot 1 PAL4 61 / PAL8 2. */
+static void load_logo(const char *path, logo_t *l, int slot) {
+    FILE *f=fopen(path,"rb");
+    if (!f) return;
+    uint16_t h[6], pal[256];
+    char magic[4];
+    void *pixels=NULL;
+    size_t size=0;
+    if (!read_exact(f,magic,4) || memcmp(magic,"DCLG",4) || !read_exact(f,h,sizeof(h)) || h[4]>2 || h[5]>(h[4]==1 ? 16 : 256) || !h[0] || !h[1] || h[0]>1024 || h[1]>1024 || h[0]&(h[0]-1) || h[1]&(h[1]-1) || !h[2] || !h[3] || h[2]>h[0] || h[3]>h[1] || !read_exact(f,pal,h[5]*2u)) printf("SCENE: %s is not a logo\n",path);
+    else {
+        size=(size_t)h[0]*h[1]*(h[4]==0 ? 16u : h[4]==1 ? 4u : 8u)/8u;
+        pixels=memalign(32,size);
+        if (pixels && !read_exact(f,pixels,size)) { free(pixels); pixels=NULL; }
+    }
+    fclose(f);
+    if (!pixels) return;
+    l->data=pvr_mem_malloc(size);
+    if (!l->data) printf("SCENE: no VRAM for %s (%lu KB)\n",path,(unsigned long)(size/1024));
+    else {
+        pvr_txr_load(pixels,l->data,size);
+        const int bank4=slot ? 61 : 63, bank8=slot ? 2 : 3;
+        if (h[4]) {
+            const int first=h[4]==1 ? bank4*16 : bank8*256;
+            pvr_set_pal_format(PVR_PAL_ARGB4444);
+            for (unsigned i=0; i<h[5]; i++) pvr_set_pal_entry(first+i,pal[i]);
+        }
+        pvr_poly_cxt_t c;
+        pvr_poly_cxt_txr(&c,PVR_LIST_TR_POLY,h[4]==0 ? PVR_TXRFMT_ARGB4444|PVR_TXRFMT_NONTWIDDLED : h[4]==1 ? PVR_TXRFMT_PAL4BPP|PVR_TXRFMT_4BPP_PAL(bank4) : PVR_TXRFMT_PAL8BPP|PVR_TXRFMT_8BPP_PAL(bank8),h[0],h[1],l->data,PVR_FILTER_BILINEAR);
+        c.gen.culling=PVR_CULLING_NONE;
+        c.depth.write=PVR_DEPTHWRITE_DISABLE;
+        pvr_poly_compile(&l->header,&c);
+        l->art_w=h[2]; l->art_h=h[3];
+        l->u=(float)h[2]/(float)h[0]; l->v=(float)h[3]/(float)h[1];
+    }
+    free(pixels);
+}
+
 int scene_init(void) {
     ui_texture=pvr_mem_malloc(UPLOAD_BYTES);
     if (!ui_texture) return -1;
@@ -127,12 +166,9 @@ int scene_init(void) {
         c.depth.write=PVR_DEPTHWRITE_DISABLE;
         pvr_poly_compile(&glow_header,&c);
     }
-    FILE *f=fopen("/cd/logo.argb","rb");
-    if (f) {
-        if (read_texture(f,&logo,512,256)) make_header(&logo_header,&logo,3);
-        fclose(f);
-    }
-    f=fopen("/cd/scene.bin","rb");
+    load_logo("/cd/logo.argb",&logo,0);
+    load_logo("/cd/logo_title.argb",&logo_title,1);   /* the title page's own art, when the disc has it */
+    FILE *f=fopen("/cd/scene.bin","rb");
     if (!f) return 0;
     uint32_t header[4];
     if (!read_exact(f,header,sizeof(header)) || memcmp(header,"DCS1",4) ||
@@ -194,6 +230,8 @@ void scene_shutdown(void) {
     osa_menu_release();   /* OUTPOST's briefing picture (outpost_story_art.h) goes with the menu's video memory */
     if (logo.data) pvr_mem_free(logo.data);
     logo.data=NULL;
+    if (logo_title.data) pvr_mem_free(logo_title.data);
+    logo_title.data=NULL;
     if (ui_texture) pvr_mem_free(ui_texture);
     ui_texture=NULL;
     free(upload);   /* F1: the 1 MB staging copy goes with the menu */
@@ -388,10 +426,10 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
     #define SX(x) (x_off+320+((x)-320)*x_squeeze)
     osa_menu_draw(x_off,x_squeeze);   /* OUTPOST BRIEFING: the contract's picture over the ring scene, under the logo, the glow and the frame (none on any other page) */
     if (wash_mode!=MW_WASH_OFF) draw_wash(SX(MW_WASH_HOLD_X),SX(MW_WASH_END_X),SX(340));
-    if (logo.data) {
-        /* the compact logo (every page but the title) is 200x80 from (40, 8): the list + card pages put their header under it (menu_draw.c) */
-        float w=compact_logo ? 200 : 400;
-        if (compact_logo != 2) quad(&logo_header,SX(compact_logo ? 40 : 52),compact_logo ? 8 : 55,w*x_squeeze,compact_logo ? 80 : 160,1,1,1100);   /* above the frame (z 1000): never dimmed by the scrim */
+    if (logo.data && compact_logo != 2) {   /* the art's own size on MAIN (1:1, no softening); the title page: its own art, else this one larger. Places wait her pick. */
+        logo_t *l=!compact_logo && logo_title.data ? &logo_title : &logo;
+        const float scale=compact_logo ? 1.0f : 400.0f/(float)l->art_w;
+        quad(&l->header,SX(compact_logo ? 44 : 52),compact_logo ? 44 : 105,(float)l->art_w*scale*x_squeeze,(float)l->art_h*scale,l->u,l->v,1100);
     }
     if (glow_on) {   /* under the frame (z 1000), where the frame was cleared for it: the page's scrim colour, then the glow, and the row's text on top */
         const float gx=SX(glow_x),gw=glow_w*x_squeeze,gy=(float)glow_y,gh=(float)glow_h;
