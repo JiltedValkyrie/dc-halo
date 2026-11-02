@@ -184,14 +184,60 @@ Cost (estimates):
 | ms, not measured | wash + plates under 0.1 ms submit; ease 0 CPU per frame; art decode + twiddle + upload a few ms, once per 5 s or row move, off the ring's frame budget only then |
 | Press | Junior's count on real menu code replaces all earlier estimates; plus the existing 1 MB frame upload. Press only, 0 between |
 
-## 9. Theme table spec (ODST default, Reach second, later)
+## 9. Themes: spec for after the first port (her go, 2026-11-01)
 
-One table in menu code, no second draw path.
-- Per theme: palette (accent, text, dim, ink, wash), wash on/off + extent, band count, selected = slab or tick, unselected = shadow or rule, wordmark = logo or text, Chief on/off.
-- Shared: layout, tabs, keyboard, pause rows, font set.
-- Cost estimate: about 40 B data, 2-4 KB text, RAM and VRAM +0 over the larger theme.
-- Settings: 1 byte in HALOCFG v42, default ODST, older save loads ODST. Check the byte against the SHADERS_TEST rows at port time.
-- Tests: settings_test round trip; menu_draw and menu_overlap per theme.
-- Docs, same change: menu note (60 chars, what not where), GAME_GUIDE, CONTROLS.
-- Target output is progressive 480p (HDMI, VGA), her correction. 1 px rules are fine for Reach. She boots it to approve the look, and 480i is a low-priority check only.
-- Effort: about 1 session on top of the port.
+Two themes, her ruling. FEET FIRST (Cortana's name; the locked section 8 look, called ODST in older notes) is the default. Second theme, Reach-based: name from Scholar via Lead, REACH is the working name until then. Built after the section 8 port. Mockups stay in Cortana's scratch. Numbers are estimates.
+
+One table in menu code, no second draw path. Layout, tabs, keyboard, pause rows and font set are shared.
+
+| Value | FEET FIRST | REACH |
+| --- | --- | --- |
+| Accent | amber 255,186,56 | same |
+| Text / unselected row | 222,228,232 | 236,240,244 / 196,206,216 |
+| Dim | 128,142,152 | 150,165,178 |
+| Ink | 6,10,16 | 12,18,26 |
+| Wash colour, peak alpha, ends at x | 5,10,18; 190; 400 | 20,28,38; 165; 360 |
+| Vignette alpha | 120 | 100 |
+| Slash band, dust | 1 band, per section 8 | none |
+| Selected row | slab | amber 1 px rule + 3 px tick, white text |
+| Unselected row | shadow | shadow + dim 1 px rule |
+| Main wordmark | logo quad | INTERSTATE text, big, + small subtitle |
+| Row art | on | off |
+
+- Reach keeps the text shadow: without it rows fail on bright ring steps. Unselected rows use the brighter value above for the same reason.
+- Row art off is a look choice, not a saving. Both themes swap live, so the art sheet (44.4 KB) and slots (128 KB VRAM) stay on the title for either theme; Reach saves only decodes. Amber outline fights the hairlines.
+- Big text wordmark is a scaled font, soft at 2x in the mock. Check on the first boot.
+- Rules are frame pixels, so they add no tris. Target output is progressive 480p (her correction), so 1 px rules hold; 480i is a low-priority check only.
+
+### First start
+
+Order: PRESS START, CONTROLS question (with DUAL STICK warning), then THEME question, then main.
+- New page PAGE_THEME_ASK in the locked list + card layout, title THEME, 2 rows, default row FEET FIRST. No thumbnails: the whole page draws in the highlighted theme, so the toggle is the preview. Card: name, one note, then WHICH THEME DO YOU WANT? and SETTINGS changes it later.
+- UP / DOWN moves the row and previews at once. A, or START / ENTER where INPUT_ACCEPT carries them, takes the row, sets the asked bit, marks settings dirty, goes to main.
+- B returns to the CONTROLS list and restores the theme in use. The scheme answer is already kept, so B from that list goes to the title, and START then opens THEME directly.
+- Title check: scheme not asked, CONTROLS; else theme not asked, THEME; else main.
+- A save older than v42: FEET FIRST, asked bit set, no prompt, row in SETTINGS available. It still gets the CONTROLS question if that bit is missing. No save: asks both.
+
+### SETTINGS row
+
+THEME in the hub, after CONSOLE, before RESTORE ALL DEFAULTS. Value row, LEFT / RIGHT or A swaps, live on change, saved like other rows. Note: "How the menus look." RESTORE ALL DEFAULTS sets FEET FIRST and never clears the asked bit. In a game, only palette and rows change; art slots belong to the title.
+
+### Settings bytes (HALOCFG v42)
+
+Byte 321 is full (bits 0-4 flags, 5-7 rumble), so a new byte.
+- Byte 327: bit 0 theme (0 FEET FIRST, 1 REACH), bit 1 theme asked, other bits 0. Release blob 328 bytes.
+- SHADERS_TEST image: GRASS, SNOW move from 327, 328 to 328, 329, blob 330. A v41 test-image save reads them as OFF. Test image only.
+- Read by version, not size: below v42, theme 0 + asked 1, because a v41 test save has GRASS in byte 327. Older build refuses a v42 save, the existing rule. Still one VMU block.
+- feature/sun or any other change bumping VERSION first: take the next number; Lead orders it.
+
+### Cost
+
+Table about 80 B for both themes, resident so preview needs nothing extra. Extra text 2-4 KB for theme paths, about 1 KB for the page. VRAM +0 over section 8. RAM +1 settings byte. Effort about 1 session on top of the port. ms not measured; a toggle is one press (1 MB frame upload, Junior's count).
+
+### Tests and docs
+
+- tests/menu_test.c: first-start flow gets the THEME step, B path, toggle, title re-entry; hub row order; RESTORE ALL keeps asked bit. Check lines asserting PAGE_MAIN right after the scheme answer.
+- tests/settings_test.c: v42 round trip, v41 and shorter saves load theme 0 + asked 1, no save asks, test-image bytes moved, out-of-range bit ignored.
+- tests/test_first_start.py: pins `#define VERSION 41`, add page wording and storage; "no new byte" comment no longer covers theme.
+- tests/menu_draw_test.c, menu_overlap_test.c, menu_layout_test.c: per theme, including THEME page.
+- Same change: docs/GAME_GUIDE.md First start + settings, docs/CONTROLS.md first-start line, menu note (60 chars, what not where).
