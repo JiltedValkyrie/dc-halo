@@ -219,6 +219,8 @@ class Verify(unittest.TestCase):
         self.assertEqual([p for p in self.problems("map_mono") if "dither" in p], [])      # today's bytes: fine
         (self.built / "a50" / "bitmaps.json").write_text(rows("dither"), encoding="utf-8")
         self.assertTrue(any("a50: bitmaps.pak was baked with the texture dither on (1 bitmaps)" in p for p in self.problems("map_mono")))
+        fix = [p for p in self.problems("map_mono") if "dither on" in p][0]
+        self.assertIn("--only bitmaps,hud-sprites,models", fix)   # the whole chain, not a bare --only bitmaps (it would drop what later steps append)
         (src / "convert_bitmaps.py").write_text("DITHER_BAKE = True\n", encoding="utf-8")
         self.assertEqual([p for p in self.problems("map_mono") if "dither" in p], [])      # dither back on: the marked pak is right
 

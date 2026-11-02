@@ -306,7 +306,9 @@ def has_cutscene_cards(map_name: str) -> bool:
 
 
 def rebake_steps(map_name: str, steps) -> list:
-    """The steps that rebuild `steps` of a map and what must follow them (preferred models, impostor cards, the terminal copy), in run order."""
+    """The steps that rebuild `steps` of a map and what must follow them (preferred models, impostor cards, the terminal copy), in run order.
+    The order is load bearing: bitmaps -> (a10) custom-models -> preferred-models -> (FF maps) ff-terminal. The later steps APPEND to bitmaps.pak / models.pak, so a bare
+    `--only bitmaps` drops the Cortana textures (about 125 KB on a10, b40, c40, d40), a10's imported actor and the FIREFIGHT terminal copy (2026-11-02 dither rebake)."""
     steps = list(steps)
     if map_name == "a10":
         want = []
@@ -616,7 +618,7 @@ def profile_problems(disc: Path, built: Path, root: Path) -> list:
                 continue
             n = sum(1 for r in rows for d in (r.get("data") or []) if d.get("dither") in ("round", "dither"))
             if n:
-                bad.append(f"{name}: bitmaps.pak was baked with the texture dither on ({n} bitmaps), DITHER_BAKE is off. Fix: python tools/assets/build_map.py --map {name} --only bitmaps, then {stage_cmd()}")
+                bad.append(f"{name}: bitmaps.pak was baked with the texture dither on ({n} bitmaps), DITHER_BAKE is off. Fix: {rebake_cmd(name, ['bitmaps'])}")
     # the four OUTPOST songs (tools/assets/outpost_music.py) follow the profile in BOTH directions: 44100 in full mode, 22050 under the gdrom music_rates cut
     # (an old 22050 bake under full mode is as wrong as a 44100 one under the cut)
     want_rate = disc_profile.song_rate(OUTPOST_SONG_FULL_RATE, active)
