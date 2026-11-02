@@ -603,6 +603,20 @@ def profile_problems(disc: Path, built: Path, root: Path) -> list:
             if head[:3] == b"DCM" and struct.unpack_from("<I", head, 4)[0] > disc_profile.SONG_RATE_MAX:
                 bad.append(f"songs: staged {f.name} is {struct.unpack_from('<I', head, 4)[0]} Hz, the disc profile '{want}' allows {disc_profile.SONG_RATE_MAX}. "
                            f"Fix: bake the song again with this profile, then {stage_cmd()}")
+    # texture dither (tools/assets/convert_bitmaps.py DITHER_BAKE, off by her ruling 2026-11-02): a bitmaps.json entry with "dither": "round" | "dither" was baked with it on
+    try:
+        off = re.search(r"^DITHER_BAKE = (True|False)", (root / "tools" / "assets" / "convert_bitmaps.py").read_text(encoding="utf-8"), re.M).group(1) == "False"
+    except (OSError, AttributeError):
+        off = False
+    if off:
+        for name in MAPS:
+            try:
+                rows = json.loads((built / name / "bitmaps.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            n = sum(1 for r in rows for d in (r.get("data") or []) if d.get("dither") in ("round", "dither"))
+            if n:
+                bad.append(f"{name}: bitmaps.pak was baked with the texture dither on ({n} bitmaps), DITHER_BAKE is off. Fix: python tools/assets/build_map.py --map {name} --only bitmaps, then {stage_cmd()}")
     # the four OUTPOST songs (tools/assets/outpost_music.py) follow the profile in BOTH directions: 44100 in full mode, 22050 under the gdrom music_rates cut
     # (an old 22050 bake under full mode is as wrong as a 44100 one under the cut)
     want_rate = disc_profile.song_rate(OUTPOST_SONG_FULL_RATE, active)

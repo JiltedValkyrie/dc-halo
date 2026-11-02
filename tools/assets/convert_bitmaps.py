@@ -1041,7 +1041,8 @@ def vq_encode(levels_px, fmt, fixed_px=None, iters=10):
 # HARD RULE: alpha is never touched. Only fmt RGB565 textures whose source alpha is opaque take part (a 4444 / 1555 texture, a cut-out, a glass or decal bitmap, a blended glow: never), and
 # the baker does not change the fmt decision, so the per-bitmap "has transparency" information the loader and the opaque / translucent list split read is unchanged. Sky / planet bitmaps with
 # a gradient alpha are SKIPPED by this rule (docs/plans/PALETTE_TEXTURES.md lists them).
-DITHER_BAKE = True
+DITHER_BAKE = False   # OFF by her ruling 2026-11-02 ("Dither was bad"): every texture takes today's truncating pack, the pre-F67 bytes. The code below stays; True turns the dither and round candidates back on.
+#   A bitmaps.json entry that took a candidate carries "dither": "round" | "dither" ("current" = today's bytes), so tools/verify_build_inputs.py refuses a pak baked while this was True.
 DITHER_CATS = ("default", "sky", "sprite")   # not interface (crisp art), detail / bump / cube / env / lightmap (derived or noise: the dither buys nothing)
 DITHER_SMOOTH_GRADIENT = 1.5
 DITHER_SMOOTH_FRACTION = 0.35
