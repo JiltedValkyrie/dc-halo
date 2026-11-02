@@ -196,7 +196,7 @@ class TrackTimes(unittest.TestCase):
         src = (ROOT / "src" / "menu_draw.c").read_text(encoding="utf-8", errors="replace")
         self.assertIn("#define LIST_KEEP_VALUE 4", src)
         # the label gets the room left of the value (and may shrink to LIST_KEEP_MIN_PCT), and the value is drawn whatever the label's width
-        self.assertRegex(src, r"LIST_W - 8 - shift - \(keep \? value_w \+ LIST_KEEP_GAP : 0\), MW_ITEM_SCALE, keep \? LIST_KEEP_MIN_PCT : 72")
+        self.assertRegex(src, r"LIST_W - 8 - shift - \(keep \? value_w \+ LIST_KEEP_GAP : 0\), MD_ROW_SCALE, keep \? LIST_KEEP_MIN_PCT : 72")
         self.assertIn("else if (keep || shift + label_width(s, it->label) + value_w < LIST_W - 22)", src)
         # only the time rows (no subtitle) ask for it; every other list keeps the old drop-the-value rule
         self.assertIn("tr->subtitle[0] ? 0 : LIST_KEEP_VALUE", src)
