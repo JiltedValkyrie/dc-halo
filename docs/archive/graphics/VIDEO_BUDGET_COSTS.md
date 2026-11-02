@@ -13,7 +13,10 @@ Texture RAM free right after `pvr_init` (`level_pvr_start`, level.c): the pool e
 | 640x480, AA off | 1,831 KB | LOG b3 (`PVR: 640x480, 2048 KB vertex buffer x2, 1831 KB`) |
 | 640x480, AA 2X | 1,817 KB (-14 KB) | LOG b11 to b17 |
 | 768x480 WIDE (AA is never on) | 1,832 KB in the code comment for 640x480; the wide number in a level is not in any log | BOOT |
-| 320x240, AA off / 2X | not in any log | BOOT (XTREME recommends this mode) |
+| 320x240, AA 2X | 3,418 KB without a list (3,348 KB with the 70 KB shadow-volume bin on) | LOG b2-2306 (a30_b, `PVR: 320x240 AA 2X ... 3348 KB`; +70 KB bin) |
+| 320x240, AA off | no log; formula gives 35 KB bin, init about 3,4xx KB (BOOT) | BOOT (XTREME recommends this mode) |
+| 640x480, AA off, shadow volumes on | 1,700 KB (1,831 - 131 KB bin) | LOG b2-2306 |
+| 640x480, AA 2X, GRASS PT on | 1,555 KB (1,817 - 262 KB bin) | LOG b2-2158 |
 
 Bin costs added on top of that pool when a modifier / punch-through list is opened (CODE, level.c `level_pvr_start` comment, same formula for both lists): bin bytes x tiles x (1 + overflow) x 2.
 
@@ -23,7 +26,7 @@ Bin costs added on top of that pool when a modifier / punch-through list is open
 | 640x480 AA 2X | 600 | 262 KB |
 | 768x480 | 360 | about 157 KB |
 | 320x240 AA 2X | 160 | 70 KB |
-| 320x240 AA off | 80 (EST) | about 35 KB (EST) |
+| 320x240 AA off | 80 | 35 KB (formula 80 x 32 B x 7 x 2 = 35,840 B; the same formula gave 131 / 262 / 70 KB, all three LOG-measured in b2; the 320x240 AA off value itself is not in a log) |
 
 Both lists open together (shadow volumes + GRASS PT) = two bins (EST sum, not logged).
 
