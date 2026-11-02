@@ -93,6 +93,7 @@ enum { MENU_DBG_MEMLOG = 1u, MENU_DBG_LOGSCREEN = 2u, MENU_DBG_KEEPNAMES = 4u, M
 /* TOOLS > TELEPORT TO CLUSTER (dev images): level.c gives the BSP's cluster count (menu_debug_clusters, 0 outside a level); the row's LEFT / RIGHT picks
  * menu_debug_pick, A asks for it (menu_debug_teleport, level.c moves the player there on the next gameplay frame and sets it back to -1). Not saved. */
 extern int menu_debug_clusters, menu_debug_pick, menu_debug_teleport;
+extern int menu_theatre_pick;   /* TOOLS > PLAY SCENE: theatre_scenes row (launch_level 15). Not saved. */
 /* DEBUG TOOLS > GIVE OVER SHIELD / GIVE CAMO (dev images): A sets a bit here, level.c gives the item to the player on the next gameplay frame and clears it.
  * Session only, never saved, 0 on every BSP load. */
 #define MENU_GIVE_SHIELD 1u
@@ -171,7 +172,7 @@ typedef enum {
     VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_UPFAILS,                                                                /* DEBUG (dev images only) */
     VROW_DEBUG_MEMLOG, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_LADDER, VROW_DEBUG_KEEPNAMES, VROW_DEBUG_SERIAL,
     VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE, VROW_CMP_PERCEPTION, VROW_CMP_BOULDER_HULLS, VROW_CMP_REJECT_OFF, VROW_CMP_KEEP_ON,   /* COMPARE */
-    VROW_DEBUG_INFO, VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO                                                                          /* TOOLS (then UPFAILS) */
+    VROW_DEBUG_INFO, VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_TOOL_THEATRE                                                       /* TOOLS (then UPFAILS) */
 } video_row_id_t;
 #define VIDEO_TAB_MAX_ROWS 9
 #if SHADERS_TEST

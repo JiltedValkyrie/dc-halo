@@ -1,4 +1,5 @@
 #include "menu_draw.h"
+#include "theatre.h"
 #include "serial_tier.h"   /* SERIAL LOG: the image's default */
 #include "firefight_chat.h"   /* BUTTON GUIDE: the FIREFIGHT chat wheel line (ffc_wheel_hint_text) */
 #include "firefight_players.h"   /* PLAYERS: ffa_players_from_flags */
@@ -497,6 +498,12 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                   : "Fewer sparks, smoke and scorch marks. Rocket smoke trails 0.5 s.";
             if (v->particles == VIDEO_PARTICLE_XTREME) snprintf(value, cap, "< 256, ALL EMITTERS >");
             else snprintf(value, cap, "< %d >", video_particle_cap[v->particles]);
+            break;
+        case VROW_TOOL_THEATRE:   /* F-THEATRE (dev images only) */
+            *label = "PLAY SCENE";
+            *note = "LEFT / RIGHT picks a cutscene, A plays it. Writes no save. Not a memory test.";
+            if (m->campaign_active) snprintf(value, cap, "END THE GAME FIRST");
+            else snprintf(value, cap, "< %s >", theatre_scenes[menu_theatre_pick].name);
             break;
         case VROW_VEHICLE_PARTICLES:   /* Halo: DCE DEPARTURE (src/vehicle_fx_density.h): visual only, no gameplay */
             *label = "VEHICLE PARTICLES";
