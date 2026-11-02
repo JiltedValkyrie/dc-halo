@@ -323,7 +323,7 @@ def difficulty_icons(scene):
 
 # The menu logos: tracked sources, never a local working file or the game files. (file, source, canvas, format): any PNG, any of LOGO_FORMATS; the art stays 1:1 at the canvas's top left.
 LOGO_DATA=Path(__file__).resolve().parent/"assets"/"data"
-LOGOS=(("logo.argb",LOGO_DATA/"menu_logo_white.png",(512,64),"PAL4"),)   # add ("logo_title.argb", ...): the title page's own art (src/scene.c), else it scales this one
+LOGOS=(("logo.argb",LOGO_DATA/"menu_logo_white.png",(512,64),"PAL4"),("logo_title.argb",LOGO_DATA/"menu_logo_title.png",(1024,128),"PAL4"))   # logo_title.argb: the title page's own art (src/scene.c), 800x120 for its 400x60 box
 LOGO_FORMATS={"ARGB4444":(0,16),"PAL4":(1,4),"PAL8":(2,8)}   # id, bits per texel
 
 

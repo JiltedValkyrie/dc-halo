@@ -19,6 +19,16 @@ class Logo(unittest.TestCase):
         self.assertEqual(tool.LOGOS[0][1], WHITE)
         self.assertTrue(WHITE.is_file())
 
+    def test_title_logo(self):
+        """F-MENU-LOGO option B: the title page's own art, 800 x 120 on a 1024 x 128 PAL4 canvas, white; the menu's logo stays the white one."""
+        row = tool.LOGOS[1]
+        self.assertEqual((row[0], row[2], row[3]), ("logo_title.argb", (1024, 128), "PAL4"))
+        b = tool.bake_logo(row[1], row[2], row[3])
+        self.assertEqual(b[:4], b"DCLG")
+        self.assertEqual(struct.unpack_from("<4H", b, 4), (1024, 128, 800, 120))
+        self.assertEqual(len(b), 16 + 32 + 65536)
+        self.assertEqual({w & 0xfff for w in struct.unpack_from("<16H", b, 16)}, {0xfff})
+
     def test_sizes_per_format(self):
         for fmt, size in (("PAL4", 16384 + 32), ("PAL8", 32768 + 512), ("ARGB4444", 65536)):
             b = tool.bake_logo(WHITE, (512, 64), fmt)
