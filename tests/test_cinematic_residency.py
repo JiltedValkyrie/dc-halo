@@ -256,6 +256,7 @@ static inline int env_texture(const void *ev, unsigned level) { (void)ev; (void)
 static unsigned env_resident_level(void) { return 3; }
 #define MAP_A10 0
 static unsigned map_current(void) { return MAP_A10; }   /* map.h: the a10 space backdrop textures are kept */
+static unsigned sun_flare_tag(unsigned map) { (void)map; return 0; }   /* sun_glow.h: no flare bitmap in these paks */
 static int gsky_uses(int entry) { (void)entry; return 0; }   /* no other map's sky model resident here */
 static void gsky_free(void) {}
 static void hero512_forget(void) {}   /* level.c: unload_assets clears the cutscene 512 px list, none here */

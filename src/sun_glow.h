@@ -29,9 +29,9 @@ float sun_glow_strength(float facing, float power);
 int sun_glow_eval(unsigned map, int sky, const float right[3], const float up[3], const float fwd[3],
                   float corner[4][5], float rgb[3], float *alpha);
 
-/* Palette banks, the one map (PAL8 bank n = entries 256n..256n+255; PAL4 bank n = 16n..16n+15). Level: PAL8 bank 0, the disc's alpha ramp, format ARGB8888 (no other palette texture in a level). ARGB8888 is global: a new in-level palette texture needs a bank outside 0-255 and this format, or a re-set.
+/* Palette banks, the one map (PAL8 bank n = entries 256n..256n+255; PAL4 bank n = 16n..16n+15). Level, format ARGB8888: PAL8 bank 0 the a10 planet (level.c TEX_FMT_PAL8), bank 1 the disc's alpha ramp. ARGB8888 is global: a new in-level palette texture needs a bank outside 0-255 and this format, or a re-set.
  * Title and menus, ARGB4444 (scene.c sets it at load): PAL8 banks 3, 2; PAL4 banks 63, 61, 31. */
-#define SUN_GLOW_PAL_BANK 0
+#define SUN_GLOW_PAL_BANK 1
 /* Twiddled PAL8 white disc: each byte is the alpha, 255 at the centre and 0 at the rim; 256 levels, the 16 of ARGB4444 showed as rings on the 6x stretched card. `side` is the width, a power of 2 (SUN_GLOW_TEX at runtime). */
 void sun_glow_texture(unsigned char *out, unsigned side);
 
