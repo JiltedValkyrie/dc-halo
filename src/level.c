@@ -22168,7 +22168,7 @@ static void draw_sun(void) {
         for (int k = 0; k < 5; k++)
             v[i][k] = corner[i][k];
     const float shown = occl ? alpha * (float)sun_occ.visibility * (1.0f / 255.0f) : alpha;
-    if (shown > 0.0f && !chain)
+    if (shown > 0.0f)
         sun_quad(v, pack_rgb((uint32_t)(shown * 255.0f + 0.5f) << 24, rgb[0], rgb[1], rgb[2]));
     if (occl && SUN_PROBE_CORE) {
         const float mx = (corner[0][0] + corner[3][0]) * 0.5f, my = (corner[0][1] + corner[3][1]) * 0.5f, z = corner[0][2];
