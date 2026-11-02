@@ -53,7 +53,7 @@ typedef struct {
 /* Row i for a sun at view (x, y) / z, `facing` = dot(view forward, sun), `fraction` = occlusion 0-1. 0: nothing to draw. Reflection 0's brightness multiplies the later ones; the
  * point mirrors through the screen centre, only the last row fades by facing. Colour is the tint, white when the tag has none; the widget combiners' white-hot centre (T^6,
  * rasterizer_xbox_widgets.c:525-570) is not drawn (DEPARTURE: the PVR has no such combiner). Corona rotation is not applied (DEPARTURE: under 1.6 degrees on the Xbox too). */
-/* The space lens's reflection 0 has a white-hot centre the PVR cannot combine (rasterizer_xbox_widgets.c:525-570, tint * T + tint alpha * (1 - tint) * T^6). Fake: a second additive quad of bitmap 0, colour 1 - tint (tint alpha 1 on this row), 0.4 x the radius. 0: this lens has no such term (tint white). */
+/* The space lens's reflection 0 has a white-hot centre the PVR cannot combine (rasterizer_xbox_widgets.c:525-570, tint * T + tint alpha * (1 - tint) * T^6). Fake: a second additive quad of bitmap 0, colour 1 - tint (tint alpha 1 on this row), 0.3 x the radius. 0: this lens has no such term (tint white). */
 int sun_flare_hot(unsigned map, int sky, float x, float y, float fraction, sun_flare_row_t *out);
 int sun_flare_row(unsigned map, int sky, int i, float x, float y, float facing, float fraction, sun_flare_row_t *out);
 

@@ -177,7 +177,7 @@ int main(void) {
         return 17;
     {
         sun_flare_row_t f;
-        if (!sun_flare_hot(0, 0, 0, 0, 1, &f) || f.bitmap != 0 || f.alpha < 0.79f || f.half < 0.099f || f.half > 0.101f || f.r < 0.75f || f.b > 0.41f)   /* a10: 1 - violet */
+        if (!sun_flare_hot(0, 0, 0, 0, 1, &f) || f.bitmap != 0 || f.alpha < 0.79f || f.half < 0.074f || f.half > 0.076f || f.r < 0.75f || f.b > 0.41f)   /* a10: 1 - violet */
             return 60;
         if (sun_flare_hot(1, 0, 0, 0, 1, &f) || sun_flare_hot(3, 0, 0, 0, 1, &f) || sun_flare_hot(2, 0, 0, 0, 1, &f) || sun_flare_hot(0, 0, 0, 0, 0, &f))
             return 61;
