@@ -34053,15 +34053,16 @@ int level_outpost_range(const controls_t *controls, const video_t *video, int mu
     return status;
 }
 
-void level_outpost_intro(const video_t *video, int music_volume, const char tag[5], int female) {
+int level_outpost_intro(const video_t *video, int music_volume, const char tag[5], int female) {
     release_menu_buffers();   /* the title music's stream is alive here: its fill buffer stays (audio_release_buffers), everything else goes */
     wide_forced_off=1;   /* the scene runs at 640x480 */
     level_pvr_start(video);
     video_setup(video);
     hud_init();
-    outpost_intro_play(tag, female, music_volume);
+    const int finished = outpost_intro_play(tag, female, music_volume);
     hud_shutdown();
     menu_pvr_start();
+    return finished;
 }
 int level_outpost_reader_doc(const video_t *video, const struct oi_doc *doc, const char tag[5], int female, int music_volume) {
     release_menu_buffers();

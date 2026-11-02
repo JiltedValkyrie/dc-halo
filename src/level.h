@@ -36,7 +36,7 @@ void gallery_reopen(void);
 void level_credits(const video_t *video, int music_volume);
 void level_outpost_base(const uint8_t levels[6], unsigned armoury_pick);   /* OUTPOST O9: the base's six levels (HALOPOST base[]) and the ARMOURY pick for the next FIREFIGHT run (src/outpost_base.h) */
 int level_outpost_range(const controls_t *controls, const video_t *video, int music_volume, int side, ffr_table_t *record);   /* OUTPOST O9: the SHOOTING RANGE practice run (no waves, no score, no record); -1 when it is not bought */
-void level_outpost_intro(const video_t *video, int music_volume, const char tag[5], int female);   /* the OUTPOST opening (src/outpost_intro.h); the title music's stream must be alive (main.c keeps it for this) */
+int level_outpost_intro(const video_t *video, int music_volume, const char tag[5], int female);   /* the OUTPOST opening (src/outpost_intro.h); the title music's stream must be alive (main.c keeps it for this) */
 struct oi_doc;
 int level_outpost_reader_doc(const video_t *video, const struct oi_doc *doc, const char tag[5], int female, int music_volume);   /* the same page for a document loaded from outpost_story.bin (src/outpost_story.h ost_load_doc): 1 when read to the end; the document stays valid until the call returns */
 int level_outpost_reader(const video_t *video, unsigned doc, const char tag[5], int female, int music_volume);   /* a diary or mission report (outpost_reader.h): 1 when read to the end */

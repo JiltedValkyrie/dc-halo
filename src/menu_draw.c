@@ -821,7 +821,7 @@ static void page_outpost(page_t *p, const menu_t *m) {
     for (int i = 0; i < OP_ROWS; i++) list_row(p, i, names[i], i == OP_ROW_ROSTER ? roster_count : i == OP_ROW_BASE ? base_value : i == OP_ROW_PROFILE ? m->op.tag : i == OP_ROW_CODEX ? archive_value : i == OP_ROW_STORY ? story_value : NULL, i == row);
     card_t c = { 0 };
     c.name = names[row];
-    c.note = notes[row];
+    c.note = row == OP_ROW_CODEX && archive_value[0] ? "Read a report to the end: NEW clears and SUPPLY comes in." : notes[row];
     card_draw(p, &c);
     footer(p, hints_select, 2, NULL, 0);
 }
@@ -1234,8 +1234,8 @@ static void codex_tabs(page_t *p, int tab) {
     mw_draw_tabs(p->s, names, 2, tab, LIST_X, LIST_X + LIST_W, 152, NULL, NULL);
 }
 
-/* The CODEX's ARCHIVE section (OUTPOST, a Halo: DCE DEPARTURE; docs/archive/outpost/OUTPOST.md 3.4): the 26 documents of 83's story file: the opening (listed once it has played), a report for each contract (once cleared), the ending (once TERMINUS is held);
- * a locked one reads ???. A reads an open one in the reader (main.c launch 11); reading it to the end the first time earns EARNED, reading it again never does. */
+/* The CODEX's ARCHIVE section (OUTPOST, a Halo: DCE DEPARTURE; docs/archive/outpost/OUTPOST.md 3.4): the 31 documents of 83's story file: the opening (listed once it has played), a report for each contract (once cleared), the ending (once TERMINUS is held);
+ * a locked one reads ???. A reads an open one in the reader (main.c launch 11); reading it to the end the first time clears NEW and pays SUPPLY and EARNED, closing early leaves it NEW. */
 static void page_op_codex_story(page_t *p, const menu_t *m) {
     const ops_t *o = &m->op;
     const int row = m->story_row >= 0 && m->story_row < OD_DOCS ? m->story_row : 0;
@@ -1257,7 +1257,7 @@ static void page_op_codex_story(page_t *p, const menu_t *m) {
         c.name = titles[row]; c.value = od_read(o, (unsigned)row) ? "READ" : "NEW";
         snprintf(note, sizeof(note), "%s", row == 0 ? "The opening: how the detachment came to the platform. A reads it again." : row == OD_TIE_IN ? "How the contracts came about. A reads it." : row == OD_BRIDGE ? "A page for the second disc. A reads it." : row == OD_ENDING ? "The ending of the outpost's first chapter. A reads it." :
                  "The contract report and a diary page. UP / DOWN scroll; A pauses.");
-        if (!od_read(o, (unsigned)row)) c.status = "READ IT TO THE END ONCE FOR 25 EARNED";
+        if (!od_read(o, (unsigned)row)) c.status = "READ TO THE END: NEW CLEARS, 25 SUPPLY";
     } else {
         c.name = "LOCKED";
         od_locked_hint((unsigned)row, note, sizeof(note));
