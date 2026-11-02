@@ -38,15 +38,18 @@ class SunGlowTests(unittest.TestCase):
         self.assertIn("sun_ray_test: ok", out)
 
     def test_flare_tag_is_flares_generic(self):
-        path = ROOT / "assets_build/a30/bitmaps.json"
-        if not path.exists():
-            self.skipTest("baked a30 unavailable")
-        rows = json.loads(path.read_text(encoding="utf-8"))
-        rows = rows if isinstance(rows, list) else rows["bitmaps"]
-        tag = int(re.search(r"SUN_FLARE_TAG_A30 (\d+)u", (ROOT / "src/sun_glow.h").read_text(encoding="utf-8")).group(1))
-        row = next(r for r in rows if r["name"].replace("\\", "/").split("/")[-1] == "flares_generic")
-        self.assertEqual(row["tag"], tag)
-        self.assertEqual(len(row["data"]), 7)
+        header = (ROOT / "src/sun_glow.h").read_text(encoding="utf-8")
+        for name in ("a10", "a30", "b30", "d40"):
+            with self.subTest(name):
+                path = ROOT / f"assets_build/{name}/bitmaps.json"
+                if not path.exists():
+                    self.skipTest(f"baked {name} unavailable")
+                rows = json.loads(path.read_text(encoding="utf-8"))
+                rows = rows if isinstance(rows, list) else rows["bitmaps"]
+                tag = int(re.search(rf"SUN_FLARE_TAG_{name.upper()} (\d+)u", header).group(1))
+                row = next(r for r in rows if r["name"].replace("\\", "/").split("/")[-1] == "flares_generic")
+                self.assertEqual(row["tag"], tag)
+                self.assertEqual(len(row["data"]), 7)
 
     def test_draw_sits_on_the_translucent_list(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")

@@ -5829,7 +5829,8 @@ static void trim_scene_textures(void) {
         uint32_t tag = entries[i].tag;
         int keep = (map_current() == MAP_A10 && (tag == 5 || tag == 7 || tag == 9 || tag == 11 || tag == 17)) ||   /* a10 space backdrop */
                    (hud_keep && hud_keep[i]) ||   /* HUD sprite bitmaps (hud_keep_upload) */
-                   gsky_uses((int)i);   /* the resident sky model's textures */
+                   gsky_uses((int)i) ||   /* the resident sky model's textures */
+                   (tag && tag == sun_flare_tag(map_current()));   /* sun_flare_hdr holds these addresses until the next level; not uploaded yet stays not uploaded */
         for (uint32_t j = 0; !keep && material_texture && j < counts[0]; j++)   /* KEEP ACROSS BSP: between the BSPs (unload_bsp done) only the models keep theirs */
             keep = material_texture[j] == (int)i ||
                    (material_detail_texture &&
@@ -17863,14 +17864,16 @@ static uint8_t sun_flare_state;   /* the chain's flares_generic: 0 untried, 1 re
 static void sun_tex_forget(void) { sun_tex = NULL; sun_tex_state = 0; sun_flare_state = 0; }
 static int sun_tex_ready(void) {
     if (sun_tex_state == 0) {
-        static uint16_t texels[SUN_GLOW_TEX * SUN_GLOW_TEX] __attribute__((aligned(32)));
+        static uint8_t texels[SUN_GLOW_TEX * SUN_GLOW_TEX] __attribute__((aligned(32)));
         sun_tex_state = 2;
         sun_glow_texture(texels, SUN_GLOW_TEX);
         sun_tex = pvr_mem_malloc(sizeof(texels));
         if (sun_tex) {
             pvr_txr_load(texels, sun_tex, sizeof(texels));
+            pvr_set_pal_format(PVR_PAL_ARGB8888);   /* bank map: sun_glow.h */
+            for (int i = 0; i < 256; i++) pvr_set_pal_entry(SUN_GLOW_PAL_BANK * 256 + i, ((uint32_t)i << 24) | 0x00ffffffu);
             pvr_poly_cxt_t c;
-            pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_NONTWIDDLED,
+            pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_PAL8BPP | PVR_TXRFMT_8BPP_PAL(SUN_GLOW_PAL_BANK) | PVR_TXRFMT_TWIDDLED,
                              SUN_GLOW_TEX, SUN_GLOW_TEX, sun_tex, PVR_FILTER_BILINEAR);
             c.gen.culling = PVR_CULLING_NONE;
             c.gen.fog_type = PVR_FOG_DISABLE;
@@ -21995,7 +21998,6 @@ static void update_fog(void) {
     }
 }
 
-#define SUN_OCC_MAP 1u   /* a30 first (map.c order) */
 static sun_occl_t sun_occ;
 static float sun_core_x, sun_core_y;     /* where last frame's core landed in the frame buffer */
 static uint8_t sun_core_full;            /* last frame drew the core at full strength */
@@ -22004,7 +22006,7 @@ static uint8_t sun_probe_said;
 static uint64_t sun_occ_last_ms;
 
 static int sun_occl_here(void) {
-    return map_current() == SUN_OCC_MAP && campaign_mode && walk_mode && !cinema_mode && !cinematic_on && !gallery_on && coll_loaded();
+    return sun_flare_tag(map_current()) && campaign_mode && walk_mode && !cinema_mode && !cinematic_on && !gallery_on && coll_loaded();
 }
 
 /* Rays stop at the BSP (through glass, as sight_ray_clear; its outer box is the sky, sun_ray_hit_is_sky), scenery with a coll tag, doors: world_trace_sight's three. */
@@ -22078,7 +22080,7 @@ static int sun_flare_ready(void) {
     if (sun_flare_state) return sun_flare_state == 1;
     sun_flare_state = 2;
     for (int i = 0; i < SUN_FLARE_BITMAPS; i++) {
-        const int entry = find_entry(SUN_FLARE_TAG_A30, i);
+        const int entry = find_entry(sun_flare_tag(map_current()), i);
         gpu_texture *t = entry >= 0 ? texture_for(entry) : NULL;
         if (!t) { printf("SUN FLARE off: bitmap %d not uploaded, plain corona\n", i); return 0; }
         const pak_texture *e = &entries[entry];
@@ -22101,11 +22103,11 @@ static int sun_flare_ready(void) {
 
 #define SUN_FLARE_Z 900.0f   /* over the world and the weapon, under the HUD (hud_game.c HUD_Z 1100) */
 static void draw_sun_flare(float x, float y, float facing, float fraction) {
-    if (verts_left <= SUN_FLARE_ROWS * 4 + 8) return;
+    if (verts_left <= (SUN_FLARE_ROWS + 1) * 4 + 8) return;
     const float kx = focal * xsq * rscale_x, ky = focal * rscale;
-    for (int i = 0; i < SUN_FLARE_ROWS; i++) {
+    for (int i = 0; i <= SUN_FLARE_ROWS; i++) {
         sun_flare_row_t f;
-        if (!sun_flare_row(i, x, y, facing, fraction, &f)) continue;
+        if (i < SUN_FLARE_ROWS ? !sun_flare_row(map_current(), sky_index, i, x, y, facing, fraction, &f) : !sun_flare_hot(map_current(), sky_index, x, y, fraction, &f)) continue;
         const float sx = scr_mid + f.x * kx, sy = (240.0f - f.y * focal) * rscale, hx = f.half * kx, hy = f.half * ky;
         const uint32_t argb = pack_rgb((uint32_t)(f.alpha * 255.0f + 0.5f) << 24, f.r, f.g, f.b);
         pvr_prim(&sun_flare_hdr[f.bitmap], sizeof(sun_flare_hdr[0]));
@@ -22130,11 +22132,11 @@ static void sun_quad(float v[4][XF_STRIDE], uint32_t argb) {
 }
 
 /* One additive disc on the sky light (sun_glow.h). Submitted with the sky, on the translucent list, so opaque
- * world depth hides it and alpha-tested limbs, blended in this list and sorted nearer, cover it. Four vertices, a30 gameplay eight with the core. No fog: the sky glow is not a world surface. */
+ * world depth hides it and alpha-tested limbs, blended in this list and sorted nearer, cover it. Four vertices, flare maps' gameplay eight with the core. No fog: the sky glow is not a world surface. */
 static void draw_sun(void) {
     float corner[4][5], rgb[3], alpha;
     const int occl = sun_occl_here();
-    /* a30 gameplay: the ghosts show wherever the sun is on screen, past the corona's cutoff, so the occlusion runs there too */
+    /* Flare maps' gameplay: the ghosts show wherever the sun is on screen, past the corona's cutoff, so the occlusion runs there too */
     float sv[3] = { 0, 0, 0 };
     float share = 0.0f;
     if (occl) {
@@ -22150,7 +22152,7 @@ static void draw_sun(void) {
         if (!pause_active) sun_occl_update();
         else sun_occ_last_ms = 0;
     }
-    const int chain = occl && matfx_tier() > 0 && sun_flare_ready();   /* PARTICLES off, or no VRAM: the plain corona */
+    const int chain = occl && sun_flare_ready();   /* no VRAM: the plain corona */
     if (chain) {
         const float inv = shz_invf(sv[2]);
         draw_sun_flare(sv[0] * inv, sv[1] * inv, sv[2], (float)sun_occ.visibility * (1.0f / 255.0f) * share);
