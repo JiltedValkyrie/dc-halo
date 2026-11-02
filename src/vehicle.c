@@ -1056,7 +1056,7 @@ static uint64_t select_awake(vehicles_t *vs, const vehicle_defs_t *defs) {   /* 
     return mask;
 }
 
-static void seat_tick(vehicle_t *v);
+static void seat_tick(vehicles_t *vs, int vi);
 static void kinematic_pass(vehicles_t *vs, const vehicle_defs_t *defs, const vehicle_world_t *world);
 static int fighter_ai_flown(const vehicle_defs_t *d, const vehicle_t *v);                                  /* CE fidelity F, at the end of the file */
 static void fighter_pass(vehicles_t *vs, const vehicle_defs_t *d, const vehicle_world_t *world);
@@ -1084,7 +1084,7 @@ int vehicles_update_budget(vehicles_t *vs, const vehicle_defs_t *defs, const veh
             if (!v->created || budget_exempt(v) != (pass == 0)) continue;
             int run = (int)((awake >> i) & 1ull);
             int before = sim.traces;
-            seat_tick(v);
+            seat_tick(vs, i);
             if (pass == 1 && run && !v->at_rest && budget && *budget < VEHICLE_TICK_TRACES) { run = 0; vs->budget_skips++; }
             sound_slot = i;
             vehicle_tick(defs, v, ctl ? &ctl[i] : NULL, &sim, run);
@@ -1617,7 +1617,7 @@ int vehicle_enter(vehicles_t *vs, const vehicle_defs_t *defs, int vi, int seat, 
     if ((row->flags & DCVH_SEAT_GUNNER) && v->gunner >= 0) return 0;
     for (int i = 0; i < VEHICLE_MAX; i++) if (vehicle_player_seat(&vs->v[i]) >= 0) return 0;   /* one player body */
     v->rider[seat] = 1;
-    if (row->flags & DCVH_SEAT_DRIVER) { v->driver = 0; if (v->door_state == VEH_DOOR_OPENING) vehicle_door(vs, vi, 0); }   /* units.c :10437 the driver's entering_seat state closes the vehicle (unit_close) */
+    if (row->flags & DCVH_SEAT_DRIVER) { v->driver = 0; if (enter_ticks <= 0 && v->door_state == VEH_DOOR_OPENING) vehicle_door(vs, vi, 0); }   /* units.c :10424-10438 the end of the entering_seat clip closes the vehicle (unit_close); with a clip: seat_tick */
     if (row->flags & DCVH_SEAT_GUNNER) v->gunner = 0;
     if (enter_ticks < 0) enter_ticks = 0;
     if (enter_ticks > 255) enter_ticks = 255;
@@ -1652,10 +1652,14 @@ void vehicle_exit_finish(vehicles_t *vs, int vi) {
     vs->last_exit_tick = vs->tick;
 }
 
-static void seat_tick(vehicle_t *v) {
+static void seat_tick(vehicles_t *vs, int vi) {
+    vehicle_t *v = &vs->v[vi];
     if (v->seat_phase != VEHICLE_PHASE_ENTERING && v->seat_phase != VEHICLE_PHASE_EXITING) return;
     if (v->seat_ticks > 0) v->seat_ticks--;
-    if (v->seat_ticks == 0) v->seat_phase = v->seat_phase == VEHICLE_PHASE_ENTERING ? VEHICLE_PHASE_SEATED : VEHICLE_PHASE_EXIT_DONE;
+    if (v->seat_ticks == 0) {
+        if (v->seat_phase == VEHICLE_PHASE_ENTERING && v->driver == 0 && v->door_state == VEH_DOOR_OPENING) vehicle_door(vs, vi, 0);   /* units.c :10424-10438 */
+        v->seat_phase = v->seat_phase == VEHICLE_PHASE_ENTERING ? VEHICLE_PHASE_SEATED : VEHICLE_PHASE_EXIT_DONE;
+    }
 }
 
 int vehicle_exit_position(const vehicle_defs_t *defs, const vehicle_t *v, int seat, const vehicle_marker_t *marker, const float hint[3], const vehicle_body_t *body,
