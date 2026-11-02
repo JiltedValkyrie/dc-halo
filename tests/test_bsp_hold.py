@@ -312,7 +312,7 @@ class BspArena(unittest.TestCase):
         load = LEVEL[LEVEL.index("    void *arena = campaign_bsp_arena_take((size_t)n);"):]
         load = load[:load.index("if (!bsp && campaign_body_placeholder_held())")]
         self.assertIn("bsp = arena; bsp_in_arena = 1;", load)
-        self.assertIn("!strcmp(arena_bsp_path, path) && arena_sum(bsp, (size_t)n) == arena_bsp_sum", load)   # same BSP, block unchanged: not read again
+        self.assertIn("same_path = !strcmp(arena_bsp_path, path), same_sum = same_path && arena_sum(bsp, (size_t)n) == arena_bsp_sum", load)   # same BSP, block unchanged: not read again
         self.assertLess(load.index("campaign_bsp_arena_take"), load.index("campaign_bsp_placeholder_free();"))   # the old path only when no arena
         unload = LEVEL[LEVEL.index("static void unload_bsp(void) {"):]
         unload = unload[:unload.index("\n}\n")]

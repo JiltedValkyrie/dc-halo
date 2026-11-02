@@ -10,6 +10,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+class PipCacheFreed(unittest.TestCase):
+    def test_pip_buffers_go_with_the_hud(self):
+        """F-HEAP-GATE: 8 slots of up to 27 KB each stayed across levels; freed, cap 0, so the next level grows them again."""
+        text = (Path(__file__).resolve().parents[1] / "src" / "hud_game.c").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("free(pip_cache[s].out); pip_cache[s].out = NULL; pip_cache[s].cap = 0;", text)
+        self.assertIn("if (pip_cache[oldest].cap < n) {", text)
+
+
 class ScopeTests(unittest.TestCase):
     def test_geometry(self):
         cc = shutil.which(os.environ.get("CC", "gcc"))

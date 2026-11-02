@@ -564,7 +564,7 @@ void hud_game_release(void) {
     free(sprite_file);
     sprite_file = NULL;
     memset(&spr, 0, sizeof(spr));
-    for (int s = 0; s < PIP_CACHE_SLOTS; s++) pip_cache[s].valid = 0;   /* the cached bands point into the sprite tables just freed */
+    for (int s = 0; s < PIP_CACHE_SLOTS; s++) { pip_cache[s].valid = 0; free(pip_cache[s].out); pip_cache[s].out = NULL; pip_cache[s].cap = 0; }   /* the cached bands point into the sprite tables just freed; their buffers (27 KB a full band, grown mid-level) would splinter the next load's holes (F-HEAP-GATE) */
     ready = tried = 0;
     last_weapon = -2;
 }
