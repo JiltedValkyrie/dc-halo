@@ -396,7 +396,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "OBJECT DETAIL"; *note = level_notes[v->object_detail];
             snprintf(value, cap, "%s", object_levels[v->object_detail]); break;
         case VROW_CUTSCENE_DETAIL:
-            *label = "CUTSCENE DETAIL"; *note = "Chief, Cortana, Johnson in cutscenes; some story scenes add more. MEDIUM+: Cortana glow, code rain.";
+            *label = "CUTSCENE DETAIL"; *note = "Chief, Cortana and other stars in cutscenes. MEDIUM+: Cortana glow, code rain.";
             snprintf(value, cap, "%s", levels[v->cutscene_detail]); break;
         case VROW_OBJECT_LIGHTING:
             *label = "OBJECT LIGHTING"; *note = lighting_notes[v->object_lighting];

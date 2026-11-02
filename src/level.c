@@ -5225,6 +5225,7 @@ typedef struct {
     uint8_t *proxy_row;          /* its heap copy (proxy points into it), freed with the model */
     uint8_t proxy_tried;         /* shadow_proxy_attach already looked for a row (a model with none is not searched again until the value changes) */
     uint64_t ws_head_nodes;      /* human head and descendants: cast WORLD SERIES, never receive it */
+    uint8_t cine_hero;   /* cine_hero_name: CUTSCENE DETAIL's say in a scene that loads its own */
     uint8_t shadow_crew, shadow_johnson, shadow_hostile, shadow_lifepod;   /* shadow_model_flags: SHADOW_CREW_*, cinematics\johnson, an enemy model, the lifepod (shadow.h shadow_actor_t) */
     uint8_t shadow_hero;        /* shadow_hero_kind: 1 Keyes (the captain), 2 marine_armored (Johnson with placement variant 100); the Chief is m->chief */
     uint8_t card_tried;         /* impostors.pak looked up (load_cards) */
@@ -5422,6 +5423,13 @@ static int campaign_enemy_model_name(const char *name) {
                                          "characters\\engineer" };
     for (size_t k = 0; name && k < sizeof(kinds) / sizeof(kinds[0]); k++) if (!strncmp(name, kinds[k], strlen(kinds[k]))) return 1;
     return 0;
+}
+/* Her rule 2026-11-02: CUTSCENE DETAIL is the heroes' (Scholar's list, F-CUTSCENE-DETAIL). A baked scene's other characters load the models.pak blob, vehicles and scenery draw the Performance tier, at every preset
+ * (DEPARTURE: OpenCE has no such setting, it walks every slot by pixels, models.c:1046-1050). */
+static int cine_hero_name(const char *name) {
+    static const char *const kinds[] = { "characters\\cyborg", "characters\\cortana", "characters\\captain", "characters\\monitor", "characters\\pilot", "characters\\marine_suicidal", "cinematics\\johnson" };
+    for (size_t k = 0; name && k < sizeof(kinds) / sizeof(kinds[0]); k++) if (!strncmp(name, kinds[k], strlen(kinds[k]))) return 1;
+    return name && map_current() == MAP_A10 && !strncmp(name, "characters\\marine_armored", 25);   /* the x30 sergeant; a load is the limit */
 }
 static model_t *viewmodel;   /* first-person pistol, one of models[] */
 static model_t *armsmodel;   /* first-person hands, animated by the pistol's graph */
@@ -6458,7 +6466,7 @@ static void model_row(FILE *pakf, const uint32_t *table, uint32_t slot, int base
      * tier and is what draw_models draws for it (model_t.ff_low_far), so the heavier near mesh of a side pak would only cost RAM. Same tag, so the same nodes, markers, regions,
      * permutations and shaders: animation, the weapon in the hand and the textures are unchanged; the cards were baked from this blob. The allies and the player's body keep
      * OBJECT DETAIL's tier; the campaign is unchanged. (elite_special's OUTPOST row is in models_a.pak, read above: convert_models.py OUTPOST_SLOT_LODS.) */
-    const int enemy_low = (firefight_mode && ff_roster_enemy_model(asset_tag_name(tag))) || (ram_l2_char_base && !gallery_on && campaign_enemy_model_name(asset_tag_name(tag)));   /* + RAM LADDER L2 (never the viewer) */
+    const int enemy_low = (firefight_mode && ff_roster_enemy_model(asset_tag_name(tag))) || (ram_l2_char_base && !gallery_on && campaign_enemy_model_name(asset_tag_name(tag))) || (cinema_mode && !cine_hero_name(asset_tag_name(tag)));   /* + RAM LADDER L2 (never the viewer) + a scene's non-heroes */
     const int k = tier_pak && !base && !enemy_low ? model_tier_pak_find(tier_index, tier_index_count, tag) : -1;
     if (k >= 0) {
         const uint32_t *r = tier_index + (uint32_t)k * MODEL_TIER_PAK_WORDS;
@@ -6975,6 +6983,7 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
     /* The OUTPOST bodies' viewer rows (gallery.h "outpost\\bodies\\...": the female marines and Spartans) are characters too, as ff_bodies_load makes them in the game:
      * without it the viewer gave them the round blob, no FAIRY foot cones (gallery_shadow_capture), no limb or soft shadows. */
     m->character = name && (!strncmp(name, "characters\\", 11) || !strncmp(name, "outpost\\bodies\\", 15));
+    m->cine_hero = (uint8_t)cine_hero_name(name);
     m->ff_low_far = firefight_mode && ff_roster_enemy_model(name) && model_far_lighter(m);   /* OUTPOST / FIREFIGHT: Halo's super low at every range (draw_models) */
     m->far_lighter = m->character && model_far_lighter(m);   /* OBJECT DETAIL BALANCED's near set (balanced_far) */
     m->ff_cost_us = m->far_lighter ? frame_far_cost(m, play_tier, play_tier, 1) : 0;   /* FRAME FAR: at the tier characters load with */
@@ -15466,7 +15475,8 @@ static void draw_models(int translucent) {
                                    shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]),
                                                 shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2])), pl->movie_star))
             : chief_low_only(m) ? MODEL_TIER_PERFORMANCE
-            : (cinema_mode || cinematic_on) && m->character && !m->chief ? cine_tier : m->character ? play_tier : hero_tier;
+            : cinema_mode ? (m->cine_hero ? cine_tier : MODEL_TIER_PERFORMANCE)
+            : cinematic_on && m->character && !m->chief ? cine_tier : m->character ? play_tier : hero_tier;
         /* the Chief seated in a gameplay vehicle or the player's death body: Halo's low (model_tier_rider, user ruling 2026-10-24); cutscenes keep the pick above. FIREFIGHT's Chief bots
          * (placement_t.bot) are always Halo's low, whatever OBJECT DETAIL says (her rule 2026-10-25: all bots use low models only; the player's own body keeps its tier) */
         const unsigned rider_tier = model_tier_rider(tier, m->chief && (pl->seated || pl->corpse || pl->bot), cinema_mode || cinematic_on);
