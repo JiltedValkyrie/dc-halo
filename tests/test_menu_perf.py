@@ -79,7 +79,7 @@ class MenuSpeedTests(unittest.TestCase):
         self.assertIn("if (upload && !(ui_hold && ui_uploaded)) {", scene)      # a008d35: the upload buffer (F1) is allocated, and an unchanged frame is not copied and uploaded again
         self.assertIn("ui_uploaded=0;", scene)
         self.assertEqual(scene.count("ui_uploaded=0;"), 2)                        # scene_init and scene_shutdown: a new texture is uploaded
-        self.assertIn("1,1,1100);", scene)                                         # the logo quad: above the frame quad (z 1000), never dimmed by the scrim
+        self.assertIn("l->u,l->v,1100);", scene)                              # the logo quad (title or MAIN art): above the frame quad (z 1000), never dimmed by the scrim
         self.assertIn("quad(&ui_header,SX(0),0,640*x_squeeze,480,640.0f/1024,480.0f/512,1000);", scene)
         self.assertIn("v.z=940.0f+10.0f*(float)k;", scene)                         # the glow's scrim colour and the glow: under the frame
 

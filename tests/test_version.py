@@ -61,8 +61,9 @@ class VersionTests(unittest.TestCase):
         self.assertIn("halo_version_string()", main)                                   # main.c hands the string to the pages
         self.assertIn("if (version_w) mw_text_right(", draw)       # the footer line draws it at the right
         self.assertIn('footer(p, NULL, 0, "HALO: DREAMCAST EVOLVED", 1);', draw)       # the title page asks for it
-        self.assertIn("footer(p, hints_pause, 2, NULL, 1);", draw)                     # the pause page asks for it
-        self.assertEqual(len(re.findall(r"footer\(p, [^;]*, 1\);", draw)), 2)          # no other page does
+        self.assertIn("footer(p, hints_pause, 2, NULL, 0);", draw)                     # the pause page: no version in its footer (F-MENU-REDO: the headers carry it, draw_version)
+        self.assertIn("draw_version(p);", draw)
+        self.assertEqual(len(re.findall(r"footer\(p, [^;]*, 1\);", draw)), 1)          # only the title page puts it in the footer
 
     def test_version_is_campaign_percent(self):
         """v0.M.P = 10*M + P percent of the campaign (her ruling 2026-10-26): one digit each, v0.3.5 is 35 %."""
