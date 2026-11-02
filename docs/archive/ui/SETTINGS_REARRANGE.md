@@ -186,11 +186,11 @@ Cost (estimates):
 
 ## 9. Themes: spec for after the first port (her go, 2026-11-01)
 
-Two themes, her ruling. FEET FIRST (Cortana's name; the locked section 8 look, called ODST in older notes) is the default. Second theme, Reach-based: name from Scholar via Lead, REACH is the working name until then. Built after the section 8 port. Mockups stay in Cortana's scratch. Numbers are estimates.
+Two themes, her ruling. FEET FIRST (Cortana's name; the locked section 8 look, called ODST in older notes) is the default. Second theme, Reach-based: name from Scholar via Lead, DOSSIER (Scholar pick 2026-11-01, my call). Built after the section 8 port. Mockups stay in Cortana's scratch. Numbers are estimates.
 
 One table in menu code, no second draw path. Layout, tabs, keyboard, pause rows and font set are shared.
 
-| Value | FEET FIRST | REACH |
+| Value | FEET FIRST | DOSSIER |
 | --- | --- | --- |
 | Accent | amber 255,186,56 | same |
 | Text / unselected row | 222,228,232 | 236,240,244 / 196,206,216 |
@@ -233,7 +233,7 @@ THEME in the hub, after CONSOLE, before RESTORE ALL DEFAULTS. Value row, LEFT / 
 ### Settings bytes (HALOCFG v42)
 
 Byte 321 is full (bits 0-4 flags, 5-7 rumble), so a new byte.
-- Byte 327: bit 0 theme (0 FEET FIRST, 1 REACH), bit 1 theme asked, other bits 0. Release blob 328 bytes.
+- Byte 327: bit 0 theme (0 FEET FIRST, 1 DOSSIER), bit 1 theme asked, other bits 0. Release blob 328 bytes.
 - SHADERS_TEST image: GRASS, SNOW move from 327, 328 to 328, 329, blob 330. A v41 test-image save reads them as OFF. Test image only.
 - Read by version, not size: below v42, theme 0 + asked 1, because a v41 test save has GRASS in byte 327. Older build refuses a v42 save, the existing rule. Still one VMU block.
 - feature/sun or any other change bumping VERSION first: take the next number; Lead orders it.
