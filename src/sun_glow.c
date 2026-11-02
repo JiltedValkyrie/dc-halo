@@ -163,7 +163,7 @@ int sun_flare_hot(unsigned map, int sky, float x, float y, float fraction, sun_f
     out->bitmap = sun_flare_rows[0][0].bitmap;
     out->x = x;
     out->y = y;
-    out->half = sun_flare_rows[0][0].radius * 0.4f;   /* real bitmap 0: core half-height .08 vs T^6's .088, max error .14 (Cortana) */
+    out->half = sun_flare_rows[0][0].radius * 0.3f;   /* rms R/G/B vs exact T^6 on bitmap 0: .3 = .017/.014/.008; .25 = .022/.014/.008; .4 = .020/.020/.010 and about 2x the core light (Cortana) */
     out->r = 1.0f - (float)sun_flare_rows[0][0].r * k;
     out->g = 1.0f - (float)sun_flare_rows[0][0].g * k;
     out->b = 1.0f - (float)sun_flare_rows[0][0].b * k;
