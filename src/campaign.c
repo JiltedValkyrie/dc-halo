@@ -1144,7 +1144,7 @@ uint32_t campaign_opening_bsp(campaign_t *c, int *headless) {
                         if (campaign_spawn_matches(c->spawns + i, pre_spawn[k]) && c->spawns[i].bsp != target) { done = 1; break; }
                 break;
             case CAMP_MOVIE: if (target != CAMPAIGN_NONE && target != first) result = target; done = 1; break;
-            case CAMP_TELEPORT:   /* the player or an actor placed in a BSP: only inside the one the opening switches to (or no BSP named) */
+            case CAMP_TELEPORT:   /* the player placed in a BSP: only inside the one the opening switches to (or no BSP named) */
                 if (e->arg >= c->point_count || (c->points[e->arg].bsp != CAMPAIGN_NONE && (target == CAMPAIGN_NONE || c->points[e->arg].bsp != target))) done = 1;   /* the headless pump (level.c) also refuses a point naming another BSP than the one the level starts in */
                 break;
             case CAMP_SPAWN:
@@ -1163,6 +1163,21 @@ uint32_t campaign_opening_bsp(campaign_t *c, int *headless) {
     if (campaign_restore(c, &probe) < 0) { campaign_start(c, difficulty); return CAMPAIGN_NONE; }   /* never leave the probe's state behind */
     if (headless) *headless = result != CAMPAIGN_NONE && plain;
     return result;
+}
+
+int campaign_quiet_ack(campaign_t *c, const campaign_event_t *e) {
+    const int over = e->type == CAMP_MOVIE || (e->type == CAMP_CAMERA && e->aux == CAMP_CAMERA_CINEMATIC && !e->arg);
+    switch (e->type) {
+    case CAMP_MOVIE: case CAMP_BSP: case CAMP_TELEPORT: case CAMP_CHECKPOINT: case CAMP_DIALOGUE: case CAMP_TUTORIAL:
+    case CAMP_RUMBLE_SET: case CAMP_RUMBLE_START: case CAMP_RUMBLE_STOP: case CAMP_EFFECT: case CAMP_HELP: case CAMP_CONVERSATION: case CAMP_SCREEN:
+    case CAMP_SHAKE: case CAMP_PLAYER: case CAMP_CAMERA: case CAMP_CHOREO: case CAMP_ANIM: break;
+    default: return 0;
+    }
+    const uint32_t bsp = c->state.bsp;
+    if (campaign_ack(c, e->id) < 0) return -1;
+    c->state.bsp = bsp;
+    c->state.transition_latch = 0;
+    return over ? 2 : 1;
 }
 
 const campaign_point_t *campaign_start_point(const campaign_t *c, unsigned bsp) { return start_point_named(c,"__start_%u",bsp); }

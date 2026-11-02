@@ -57,6 +57,23 @@ int main(int argc, char **argv) {
             const uint32_t opening = getenv("PLAYTHROUGH_NO_OPENING") ? CAMPAIGN_NONE : campaign_opening_bsp(&c, &headless);   /* PLAYTHROUGH_NO_OPENING=1: the raw script, to pin what the rule removes */
             if (getenv("PLAYTHROUGH_TRACE")) printf("  opening %s bsp %d headless %d\n", map, opening == CAMPAIGN_NONE ? -1 : (int)opening, headless);
             if (opening != CAMPAIGN_NONE) c.state.bsp = opening;
+            if (getenv("PLAYTHROUGH_QUIET")) {   /* level.c quiet burst, the events the level applies only acked */
+                const uint32_t bsp = c.state.bsp;
+                float p0[3] = { 0, 0, 0 };
+                int over = 0, shown = 0;
+                unsigned t = 0;
+                for (; t < CAMPAIGN_QUIET_TICKS && !over; t++) {
+                    campaign_update(&c, 1.0f / 30.0f, p0);
+                    for (const campaign_event_t *e; !over && (e = campaign_event(&c)) != NULL;) {
+                        const campaign_event_t copy = *e;
+                        const int q = campaign_quiet_ack(&c, &copy);
+                        if (q == 2) over = 1;
+                        else if (q == 0) { if (copy.type == CAMP_WIN || copy.type == CAMP_LOST) shown++; campaign_ack(&c, copy.id); }
+                    }
+                }
+                printf("quiet %s over %d ticks %u bsp_same %d status %d end_rows %d objective %d\n", map, over, t, c.state.bsp == bsp, (int)c.state.status, shown, (int)c.state.objective);
+                return 0;
+            }
             if (headless && getenv("PLAYTHROUGH_PUMP")) {   /* mirrors level.c campaign_headless_opening: the same events, the same autosave machine, no level */
                 autosave_t as;
                 autosave_init(&as);
