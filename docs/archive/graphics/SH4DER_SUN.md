@@ -28,7 +28,7 @@ Result: a soft bloom out to about 107 px, cut by whatever covers the sun. No lon
 | Part | Spec | Cost |
 |---|---|---|
 | Corona + chain | Stage 3, tag rows (a30 14, title 13), no depth test | flares_generic 15,374 B VRAM a30; 14 sprites, 28 tris |
-| T^6 centre (title; a10 space lens on feature/sun) | Second additive quad of bitmap 0, colour 1 - tint, half 0.3 of reflection 0, reflection 0 only | 0 VRAM beyond flares_generic; title free about 1,653 KB calculated before the 15 KB, Senior must measure at build 7 |
+| T^6 centre (title; a10 space lens on feature/sun) | Second additive quad of bitmap 0, colour 1 - tint, half 0.3 of reflection 0, reflection 0 only | 0 VRAM beyond flares_generic; title bitmaps RGB565 level 0, 23,552 B VRAM (no VQ, no mips); title free about 1,653 KB calculated before it, build 7 measures |
 | Occlusion | Stage 1 + 2 sight rays + frame probe, drives all brightness | coded, not booted |
 | Ray mask | Previous frame, 16 x 16 cells over the 64 px window, inside the 22 px disc only, sky = 1 | about 98 reads a frame; 512 B VRAM ARGB4444 |
 | Ray stack | Additive quads scaling the mask, no depth, tint 0xB0B080, alpha = sum of OpenCE's `1/(pass+1)` in each bin | below |
