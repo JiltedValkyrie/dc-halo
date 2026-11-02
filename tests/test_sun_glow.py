@@ -1,5 +1,7 @@
 """Sun corona: sky-light direction, 20 degree cutoff, one additive card (src/sun_glow.c, level.c draw_sun)."""
+import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -34,6 +36,17 @@ class SunGlowTests(unittest.TestCase):
                             str(ROOT / "tests/sun_ray_test.c"), str(ROOT / "src/sun_glow.c"), "-lm", "-o", str(exe)], check=True)
             out = subprocess.run([str(exe), str(dcc)], capture_output=True, text=True, check=True).stdout
         self.assertIn("sun_ray_test: ok", out)
+
+    def test_flare_tag_is_flares_generic(self):
+        path = ROOT / "assets_build/a30/bitmaps.json"
+        if not path.exists():
+            self.skipTest("baked a30 unavailable")
+        rows = json.loads(path.read_text(encoding="utf-8"))
+        rows = rows if isinstance(rows, list) else rows["bitmaps"]
+        tag = int(re.search(r"SUN_FLARE_TAG_A30 (\d+)u", (ROOT / "src/sun_glow.h").read_text(encoding="utf-8")).group(1))
+        row = next(r for r in rows if r["name"].replace("\\", "/").split("/")[-1] == "flares_generic")
+        self.assertEqual(row["tag"], tag)
+        self.assertEqual(len(row["data"]), 7)
 
     def test_draw_sits_on_the_translucent_list(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
