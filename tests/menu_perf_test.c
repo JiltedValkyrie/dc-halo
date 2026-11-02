@@ -106,7 +106,7 @@ int main(int argc, char **argv) {
     menu_frame_t shown = { frame, 640, 480, 0, 0, 0, 0, 0 };
     menu_frame_sink(&sink, &shown);
     static menu_t m;
-    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 1000, "0.3.8", "", section_name };
+    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 1000, "0.3.8", "", section_name, 0 };
     menu_init(&m);
     m.page = PAGE_MAIN; m.main_row = 2;
     CHECK(menu_draw_page(&sink, &m, &info) == 1);

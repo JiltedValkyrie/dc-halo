@@ -169,7 +169,7 @@ static menu_frame_t glow_state = { NULL, W, H, 0, 0, 0, 0, 0 };
 
 static void draw_menu(const menu_t *m, int controller, uint64_t now) {
     menu_draw_info_t info = { controller, resident_menu, level_paused, saved_ok, audio_music_ready(), !m->music_enabled || !m->music_volume, now,
-                              halo_version_string(), level_save_message(), campaign_section_name };
+                              halo_version_string(), level_save_message(), campaign_section_name, 0 };
     mw_sink_t sink;
     menu_hud_t hud;
     if (resident_menu) {
@@ -185,6 +185,7 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
     menu_frame_sink(&sink, &surface);
     if (!font_ready()) { sink.text = bios_text; sink.width = bios_width; }
     if (m->page == PAGE_TITLE) title(0);   /* the BIOS font logo, only when the scene has no logo art */
+    info.on_scene = scene_ready();
     menu_draw_page(&sink, m, &info);
     glow_state = surface;
 }
@@ -222,6 +223,7 @@ static int wide_live_test(menu_t *m) {
             audio_update(m, MENU_SILENT);   /* the music stream keeps filling */
             draw_menu(m, have_input, now);
             scene_set_glow(glow_state.glow_on, glow_state.glow_x, glow_state.glow_y, glow_state.glow_w, glow_state.glow_h);
+            scene_set_wash(menu_page_wash(m));
             scene_render(frame, 1, now, xsq);
         }
         pvr_wait_ready();
@@ -471,6 +473,7 @@ int main(int argc, char **argv) {
         }
         draw_menu(&menu, have_input, now);
         scene_set_glow(glow_state.glow_on, glow_state.glow_x, glow_state.glow_y, glow_state.glow_w, glow_state.glow_h);
+        scene_set_wash(menu_page_wash(&menu));
         scene_render(frame,menu.page!=PAGE_TITLE,now,video_xsq(VIDEO_RES_DEFAULT,menu.video.widescreen));   /* the menus always run at 640x480 */
         if (menu.launch_level) {
             int action=menu.launch_level;menu.launch_level=0;

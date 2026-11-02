@@ -41,6 +41,7 @@ static pvr_ptr_t ui_texture;
 static uint16_t *upload;
 static pvr_poly_hdr_t ui_header,logo_header,glow_header;
 static int glow_on,glow_x,glow_y,glow_w,glow_h;   /* scene_set_glow */
+static int wash_mode;   /* scene_set_wash */
 static int ui_uploaded,ui_hold;                    /* the frame texture holds the last upload; scene_hold_ui skips the next */
 
 /* sky_ui's parts sit 6900 .. 27000 wu out, the ring within 40 of the camera. Their own 1/w (3.7e-5 .. 1.5e-4) straddles the PVR's background plane
@@ -309,6 +310,36 @@ static void quad(pvr_poly_hdr_t *header,float x,float y,float w,float h,float u,
 
 void scene_set_frame_offset(float x) { x_off=x; }
 void scene_set_glow(int on,int x,int y,int w,int h) { glow_on=on;glow_x=x;glow_y=y;glow_w=w;glow_h=h; }
+void scene_set_wash(int mode) { wash_mode=mode; }
+
+/* corners top left, top right, bottom left, bottom right; z 900: over the ring and the briefing picture, under the glow (940) and the frame (1000) */
+static void wash_quad(const float x[4],const float y[4],const uint32_t c[4]) {
+    pvr_prim(&glow_header,sizeof(glow_header));
+    pvr_vertex_t v={0};
+    v.z=900.0f;
+    for (int k=0;k<4;++k) {
+        v.flags=k==3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+        v.x=x[k];v.y=y[k];v.argb=c[k];
+        pvr_prim(&v,sizeof(v));
+    }
+}
+
+/* to the screen's own edges (0..768: past the frame's squeezed sides in widescreen; the PVR clips it), the ramp's end squeezed with the frame */
+static void draw_wash(float x_end,float band_x) {
+    const uint32_t ink=MW_WASH_RGB,edge=(MW_VIGNETTE<<24)|ink;
+    if (wash_mode==MW_WASH_ALL) {
+        const uint32_t c=(MW_WASH_FULL<<24)|ink,cs[4]={c,c,c,c};
+        wash_quad((const float[4]){0,768,0,768},(const float[4]){0,0,480,480},cs);
+    } else {
+        const uint32_t c=(MW_WASH_PEAK<<24)|ink,cs[4]={c,ink,c,ink};
+        wash_quad((const float[4]){0,x_end,0,x_end},(const float[4]){0,0,480,480},cs);
+        const uint32_t a=(MW_BAND_ALPHA<<24)|MW_ACCENT_RGB,as[4]={a,a,a,a};
+        wash_quad((const float[4]){band_x+150,band_x+210,band_x-150,band_x-90},(const float[4]){0,0,480,480},as);
+    }
+    const uint32_t top[4]={edge,edge,ink,ink},bottom[4]={ink,ink,edge,edge};
+    wash_quad((const float[4]){0,768,0,768},(const float[4]){0,0,MW_VIGNETTE_H,MW_VIGNETTE_H},top);
+    wash_quad((const float[4]){0,768,0,768},(const float[4]){480-MW_VIGNETTE_H,480-MW_VIGNETTE_H,480,480},bottom);
+}
 void scene_hold_ui(void) { ui_hold=1; }
 
 void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
@@ -353,6 +384,7 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
     /* the 4:3 overlay keeps its proportions in widescreen: squeezed about the centre so the TV stretch restores it */
     #define SX(x) (x_off+320+((x)-320)*x_squeeze)
     osa_menu_draw(x_off,x_squeeze);   /* OUTPOST BRIEFING: the contract's picture over the ring scene, under the logo, the glow and the frame (none on any other page) */
+    if (wash_mode!=MW_WASH_OFF) draw_wash(SX(MW_WASH_END_X),SX(470));
     if (logo.data) {
         /* the compact logo (every page but the title) is 200x80 from (40, 8): the list + card pages put their header under it (menu_draw.c) */
         float w=compact_logo ? 200 : 400;
@@ -360,7 +392,7 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
     }
     if (glow_on) {   /* under the frame (z 1000), where the frame was cleared for it: the page's scrim colour, then the glow, and the row's text on top */
         const float gx=SX(glow_x),gw=glow_w*x_squeeze,gy=(float)glow_y,gh=(float)glow_h;
-        const uint32_t colors[2]={MW_SCRIM,((uint32_t)mw_glow_alpha(now)<<24)|0x0078cdf5u};
+        const uint32_t colors[2]={MW_SCRIM,((uint32_t)mw_glow_alpha(now)<<24)|MW_ACCENT_RGB};
         for (int k=0;k<2;++k) {
             pvr_prim(&glow_header,sizeof(glow_header));
             pvr_vertex_t v={0};

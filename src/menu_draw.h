@@ -19,10 +19,12 @@ typedef struct {
     const char *version;             /* halo_version_string(), shown on the title and pause pages */
     const char *save_message;        /* level_save_message(): the VMU save's last result, or "" */
     const char *(*section_name)(unsigned);   /* campaign.h campaign_section_name, a callback so the host renderer needs no campaign.c */
+    int on_scene;   /* the title scene is under this frame (main.c): the wash replaces the page scrim */
 } menu_draw_info_t;
 
 /* Draws the page m->page. Returns 1 when it is a menu page (every menu_page_t value is). */
 int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info);
+int menu_page_wash(const menu_t *m);   /* MW_WASH_* for scene_set_wash */
 
 /* The failed-load pop-up (menu_t.load_error, drawn over the page by menu_draw_page): a dimmed screen, a centred card, the title COULD NOT LOAD LEVEL in the warning colour, the whole text wrapped
  * (up to MD_POPUP_LINES lines, a word wider than the line cut hard, never "..."), and the OK button with its chip (A, or ENTER with the keyboard). Public for the host tests. */

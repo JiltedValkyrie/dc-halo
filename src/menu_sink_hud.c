@@ -28,7 +28,7 @@ static int hud_width(void *user, mw_font_t font, const char *s, int pct) {
 }
 
 static void hud_glow(void *user, int x, int y, int w, int h) {   /* the HUD quads are drawn every frame: the pulse is free */
-    ((menu_hud_t *)user)->rect((float)x, (float)y, (float)w, (float)h, ((uint32_t)mw_glow_alpha(timer_ms_gettime64()) << 24) | 0x0078cdf5u);
+    ((menu_hud_t *)user)->rect((float)x, (float)y, (float)w, (float)h, ((uint32_t)mw_glow_alpha(timer_ms_gettime64()) << 24) | MW_ACCENT_RGB);
 }
 
 void menu_hud_sink(mw_sink_t *sink, menu_hud_t *state, menu_hud_rect_fn rect) {

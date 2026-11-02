@@ -303,11 +303,11 @@ void mw_selected_bar(const mw_sink_t *s, int x, int y, int w, int h, int pulse) 
     if (pulse < 0) pulse = 0;
     if (pulse > 50) pulse = 50;
     if (s->glow) s->glow(s->user, x, y, w, h);
-    else s->rect(s->user, x, y, w, h, ((uint32_t)(0x38 + pulse / 3) << 24) | 0x0078cdf5u);
+    else s->rect(s->user, x, y, w, h, ((uint32_t)(0x38 + pulse / 3) << 24) | MW_ACCENT_RGB);
     s->rect(s->user, x, y, 3, h, MW_ACCENT);
 }
 
 void mw_card(const mw_sink_t *s, int x, int y, int w, int h) {
     s->rect(s->user, x, y, w, h, MW_CARD);
-    s->rect(s->user, x, y, w, 2, 0xe678cdf5u);
+    s->rect(s->user, x, y, w, 2, (0xe6u << 24) | MW_ACCENT_RGB);
 }

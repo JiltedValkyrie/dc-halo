@@ -64,10 +64,13 @@ static int glow(uint64_t now) {
 
 static int tw(const mw_sink_t *s, mw_font_t f, const char *t, int pct) { return s->width(s->user, f, t, pct); }
 
-/* scrim + header + the accent rule under it; tabs: a strip sits under the header and everything below moves down 24 px */
+/* The wash a page takes over the title scene (F-MENU-REDO step 2). */
+int menu_page_wash(const menu_t *m) { return m->page == PAGE_TITLE ? MW_WASH_OFF : m->page == PAGE_HELP || m->page == PAGE_GUIDE ? MW_WASH_ALL : MW_WASH_LEFT; }
+
+/* scrim (none over the title scene: the wash, scene.c) + header + the accent rule under it; tabs: a strip sits under the header and everything below moves down 24 px */
 static void begin(page_t *p, const char *title, int tabs, int full_width) {
     const mw_sink_t *s = p->s;
-    s->rect(s->user, 0, 0, full_width ? 640 : LIST_X + LIST_W + 14, 480, MW_SCRIM);
+    if (!p->info->on_scene) s->rect(s->user, 0, 0, full_width ? 640 : LIST_X + LIST_W + 14, 480, MW_SCRIM);
     p->header_w = mw_text_fit(s, MW_FONT_HEADER, LIST_X, HEADER_BASE, title, MW_HEAD, full_width ? 640 - 2 * LIST_X : LIST_W - 8, MW_HEADER_SCALE, 105, 0);   /* inside the panel: shrunk to fit, 70 % of 150 at the least */
     s->rect(s->user, LIST_X, HEADER_BASE + 10, 64, 3, MW_ACCENT);
     p->list_top = tabs ? 188 : 164;
@@ -257,7 +260,7 @@ static void card_draw(const page_t *p, const card_t *c) {
         if (c->extra_title) { mw_text_fit(s, MW_FONT_SMALL, CARD_X, y + 6, c->extra_title, MW_MUTE, CARD_W, 100, 80, 0); y += 22; }
         mw_wrap_fit(s, MW_FONT_SMALL, CARD_X, y + 6, c->extra, MW_WHITE, CARD_W, 16, CARD_BOTTOM - 26, 100, 70);
     }
-    if (c->status && c->status[0]) mw_text_fit(s, MW_FONT_SMALL, CARD_X, CARD_BOTTOM - 12, c->status, c->status_colour ? c->status_colour : MW_FAINT, CARD_W, 100, 80, 0);
+    if (c->status && c->status[0]) mw_text_fit(s, MW_FONT_SMALL, CARD_X, CARD_BOTTOM - 12, c->status, c->status_colour ? c->status_colour : MW_MUTE, CARD_W, 100, 80, 0);
 }
 
 /* help strip: chips and words, one status line under them (music state), the version at the right. A failed level load is not here: it is the pop-up (menu_draw_load_error). */
@@ -2112,7 +2115,7 @@ static void page_remap(page_t *p, const menu_t *m) {
             char name[40];
             const int active = slot == m->remap_slot, y = top + 100 + slot * 58;
             binding_name(&map->slot[m->remap_row][slot], name, sizeof(name));
-            s->rect(s->user, CARD_X, y - 18, CARD_W, 42, active ? 0x4d78cdf5u : 0x403c5a73u);
+            s->rect(s->user, CARD_X, y - 18, CARD_W, 42, active ? (0x4du << 24) | MW_ACCENT_RGB : 0x403c5a73u);
             char label[8];
             snprintf(label, sizeof(label), "SLOT %d", slot + 1);
             s->text(s->user, MW_FONT_SMALL, CARD_X + 10, y - 2, label, MW_MUTE, 100);
@@ -2273,14 +2276,14 @@ void menu_draw_load_error(const mw_sink_t *s, const char *text) {
     const int y = (480 - h) / 2;
     s->rect(s->user, 0, 0, 640, 480, 0xa0000000u);   /* the page behind stays visible, dimmed */
     mw_card(s, x, y, POPUP_W, h);
-    s->rect(s->user, x, y + h - 2, POPUP_W, 2, 0xe678cdf5u);
+    s->rect(s->user, x, y + h - 2, POPUP_W, 2, (0xe6u << 24) | MW_ACCENT_RGB);
     mw_text_fit(s, MW_FONT_ITEM, tx, y + 32, "COULD NOT LOAD LEVEL", MW_WARN, tw_, 100, 80, 0);
     s->rect(s->user, tx, y + 42, tw_, 1, MW_RULE);
     mw_wrap(s, MW_FONT_SMALL, tx, y + title_h + 14, text, MW_WHITE, tw_, lead, MD_POPUP_LINES, pct);
     /* OK, lit: the A / ENTER chip and the word, centred in a bright button */
     const int chip_w = mw_chip_width(s, MW_BTN_A), word_w = tw(s, MW_FONT_ITEM, "OK", 100);
     const int bw = chip_w + 10 + word_w + 36, bx = x + (POPUP_W - bw) / 2, by = y + h - 22 - button_h;
-    s->rect(s->user, bx, by, bw, button_h, 0x5078cdf5u);
+    s->rect(s->user, bx, by, bw, button_h, (0x50u << 24) | MW_ACCENT_RGB);
     s->rect(s->user, bx, by, bw, 2, MW_ACCENT);
     s->rect(s->user, bx, by + button_h - 2, bw, 2, MW_ACCENT);
     s->rect(s->user, bx, by, 2, button_h, MW_ACCENT);

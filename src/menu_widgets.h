@@ -20,19 +20,29 @@ typedef struct {
     void (*glow)(void *user, int x, int y, int w, int h);
 } mw_sink_t;
 
-/* palette (menu_layout: Halo blue on near black) */
-#define MW_ACCENT   0xff78cdf5u
-#define MW_HEAD     0xffafe4fcu
-#define MW_WHITE    0xfff0faffu
-#define MW_BODY     0xffbed6e6u
-#define MW_ITEM     0xffa5c3d6u
-#define MW_MUTE     0xff708ea4u
-#define MW_FAINT    0xff50697du
-#define MW_VALUE    0xff8cdcffu
+/* palette: FEET FIRST (docs/archive/ui/SETTINGS_REARRANGE.md section 9): one accent, amber */
+#define MW_ACCENT   0xffffba38u
+#define MW_ACCENT_RGB 0x00ffba38u
+#define MW_HEAD     0xffdee4e8u
+#define MW_WHITE    0xfff4f7f9u
+#define MW_BODY     0xffdee4e8u
+#define MW_ITEM     0xffdee4e8u
+#define MW_MUTE     0xff808e98u
+#define MW_FAINT    0xff5e6a74u
+#define MW_VALUE    0xffdee4e8u
 #define MW_WARN     0xffffd796u
-#define MW_SCRIM    0xcc040c18u   /* list scrim and strips */
-#define MW_CARD     0xb8061020u
-#define MW_RULE     0xff3c6482u
+#define MW_SCRIM    0xcc060a10u   /* list scrim and strips */
+#define MW_CARD     0xb8060a10u
+#define MW_RULE     0xff4a565eu
+/* The wash over the title scene (scene.c scene_set_wash): PVR Gouraud quads under the frame, so the page's pixels stay empty over them */
+#define MW_WASH_RGB 0x00050a12u
+#define MW_WASH_PEAK 190u         /* left ramp: this alpha at x 0 */
+#define MW_WASH_END_X 400         /* ... 0 here */
+#define MW_WASH_FULL 165u         /* a full-width page */
+#define MW_VIGNETTE 120u          /* top and bottom strips, at the screen's edge */
+#define MW_VIGNETTE_H 64
+#define MW_BAND_ALPHA 26u         /* the slash band, accent colour */
+enum { MW_WASH_OFF, MW_WASH_LEFT, MW_WASH_ALL };
 #define MW_HEADER_SCALE 150       /* page headers: INTERSTATE at 150 % */
 
 /* Text metrics every layout shares (menu pixels): line heights of the three fonts at their drawn scale, and the row pitches. */

@@ -78,6 +78,22 @@ static void save_ppm(const char *dir, const char *name, const uint16_t *px) {
     fclose(f);
 }
 
+/* scene.c draw_wash, on this 4444 picture */
+static void wash(uint16_t *px, int mode) {
+    const unsigned r = (MW_WASH_RGB >> 16) & 255, g = (MW_WASH_RGB >> 8) & 255, b = MW_WASH_RGB & 255;
+    if (mode == MW_WASH_OFF) return;
+    if (mode == MW_WASH_ALL) blend_rect(px, 0, 0, W, H, MW_WASH_FULL, r, g, b);
+    else {
+        for (int x = 0; x < MW_WASH_END_X; x++) blend_rect(px, x, 0, 1, H, MW_WASH_PEAK * (unsigned)(MW_WASH_END_X - x) / MW_WASH_END_X, r, g, b);
+        for (int y = 0; y < H; y++) blend_rect(px, 470 + 150 - y * 300 / H, y, 60, 1, MW_BAND_ALPHA, (MW_ACCENT_RGB >> 16) & 255, (MW_ACCENT_RGB >> 8) & 255, MW_ACCENT_RGB & 255);
+    }
+    for (int y = 0; y < MW_VIGNETTE_H; y++) {
+        const unsigned a = MW_VIGNETTE * (unsigned)(MW_VIGNETTE_H - y) / MW_VIGNETTE_H;
+        blend_rect(px, 0, y, W, 1, a, r, g, b);
+        blend_rect(px, 0, H - 1 - y, W, 1, a, r, g, b);
+    }
+}
+
 int main(int argc, char **argv) {
     if (argc < 4) { fprintf(stderr, "usage: menu_draw_render fonts.pak logo.argb|- outdir [now_ms]\n"); return 2; }
     if (font_load(argv[1]) != 0) { fprintf(stderr, "fonts.pak not loaded\n"); return 1; }
@@ -108,7 +124,7 @@ int main(int argc, char **argv) {
     mw_sink_t sink;
     menu_frame_t shown = { frame, W, H, 0, 0, 0, 0, 0 };
     menu_frame_sink(&sink, &shown);
-    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, now, "0.3.6  b412  25f0f40", "", section_name };
+    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, now, "0.3.6  b412  25f0f40", "", section_name, 0 };
     static menu_t m;
     char name[64];
     static const char help[] = "RESTORE THE POWER\nFind the three power cells and carry them to the lift.\n\nPress X to use a device.\nPress Y to switch weapons.\nHold the left trigger to zoom the rifle.\nThe motion tracker shows moving things near you.\nShields recharge when you are not hit.\nHealth packs heal the Chief.\nGrenades: L throws, B switches.\nMelee with the right trigger up close.\nA checkpoint saves your place.\nFind cover and breathe.";
@@ -126,7 +142,7 @@ int main(int argc, char **argv) {
             case 5: m.page = PAGE_VMU; m.vmu_row = 1; label = "vmu"; break;
             case 6: m.page = PAGE_CONTROLS; m.controls_row = 0; label = "controls"; break;
             case 7: m.page = PAGE_PAUSE; m.pause_row = 0; strcpy(m.objective, "Get to the bridge. Find Captain Keyes. Cortana is waiting for you."); label = "pause"; break;
-            case 8: m.page = PAGE_PAUSE; m.pause_row = PAUSE_ROW_DEBUG; m.debug_info = 1; strcpy(m.objective, "Get to the bridge."); label = "pause_debug"; break;
+            case 8: m.page = PAGE_PAUSE; m.pause_row = 0; m.debug_info = 1; strcpy(m.objective, "Get to the bridge."); label = "pause_debug"; break;
             case 9: m.page = PAGE_VIDEO_CONFIRM; label = "confirm"; break;
             case 10: m.page = PAGE_HELP; snprintf(m.help, sizeof(m.help), "%s", help); m.help_scroll = 2; label = "help"; break;
             case 11: m.page = PAGE_GUIDE; label = "guide"; break;
@@ -144,11 +160,13 @@ int main(int argc, char **argv) {
         memset(frame, 0, sizeof(frame));
         info.controller = n != 13;
         shown.glow_on = 0;
+        info.on_scene = 1;
         if (!menu_draw_page(&sink, &m, &info)) { fprintf(stderr, "page %d not drawn\n", n); return 1; }
         memcpy(out, back, sizeof(out));
+        wash(out, menu_page_wash(&m));
         if (shown.glow_on) {   /* scene.c: the scrim colour, then the glow, both under the frame (which was cleared there) */
             blend_rect(out, shown.glow_x, shown.glow_y, shown.glow_w, shown.glow_h, MW_SCRIM >> 24, (MW_SCRIM >> 16) & 255, (MW_SCRIM >> 8) & 255, MW_SCRIM & 255);
-            blend_rect(out, shown.glow_x, shown.glow_y, shown.glow_w, shown.glow_h, (unsigned)mw_glow_alpha(now), 0x78, 0xcd, 0xf5);
+            blend_rect(out, shown.glow_x, shown.glow_y, shown.glow_w, shown.glow_h, (unsigned)mw_glow_alpha(now), (MW_ACCENT_RGB >> 16) & 255, (MW_ACCENT_RGB >> 8) & 255, MW_ACCENT_RGB & 255);
         }
         overlay(out, frame);
         if (logo) {
