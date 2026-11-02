@@ -399,7 +399,6 @@ def main():
     stamp.write_text(json.dumps({"fingerprint":fingerprint,"flags":flags,"textures":len(scene.textures),
                                "parts":len(scene.parts),"bytes":len(data)},indent=2)+"\n")
     print(f"Exported original sky/ring ({len(scene.parts)} parts), 11 camera moves, and logo")
-    print(f"Edit logo: {working}")
 
 
 if __name__=="__main__":
