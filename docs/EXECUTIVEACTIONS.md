@@ -94,3 +94,10 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 
 - CALL (Lead): order after menu step 3 and radar KEEP512: (1) a10 x10 opening BSP swaps (4 holds 3.7-5.4 s, 2,472 B short, OOM sbrk); (2) b30 ambd0 ambient loads first (her ambient rule), cuts snow_hits + woodhit then v_bisenti/v_fitzgerald only if short; (3) a30_b voices: grunt, elite first, inside 1787 KB, no new resident. b30 cutscene 512 (2 of 17) stays: own budget.
 - Campaign % for next commit: Scholar 52 (Parity answers at commit).
+
+## 2026-11-02 | priorities: menus + story first, performance later
+
+- QUESTION: after b6 (Parity: a30_b first load 1988 KB, b40_a 626 KB, b40_b 1315 KB, all under the 2048 KB gate), she was shown an all-map anims.pak dedupe plan and the b40 heap list.
+- HER ORDER: no all-map rebake now. Finish the menus and the other nice things, then finish the story, performance later.
+- CALL (Lead): YES. Park: b40 dedupe, all-map dedupe measure, b40 heap list items 1-5 (F-HEAP-GATE rows stay OPEN, no code). Keep: committed a30 dedupe (6865557, b140366), bombard fix (2738622) and its slot-clear nit. Queue: F-MENU-REDO steps (Cortana look gate + Parity review each), story gaps per map ranked by campaign percent (Scholar, Parity, Senior lists), no new rebake unless a story item needs one (say map and why first).
+- WHY: she wants the product finished before it is tuned; gate blockers stay recorded, not forgotten. Release blocker still stands: heap under 2048 KB on a30_b, b40_a, b40_b (her call before release: fix, DEPARTURE, or scenery cut).
