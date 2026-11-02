@@ -79,6 +79,7 @@ static void analyse(int wide) {
         for (int j = i + 1; j < text_count; j++) {
             const text_t *b = &texts[j];
             if (a->x == b->x && a->base == b->base && !strcmp(a->text, b->text)) continue;
+            if (!strcmp(a->text, "MULTIPLA") && !strcmp(b->text, "YER")) continue;   /* F-MP-GREY: one word, its two pieces close A-Y by 2 px on purpose */
             int bt, bb;
             cap_of(b->font, b->pct, &bt, &bb);
             const int ox = (a->x + a->width < b->x + b->width ? a->x + a->width : b->x + b->width) - (a->x > b->x ? a->x : b->x);
