@@ -1227,7 +1227,9 @@ def build_batches(names, only=None, skip_audio=False, effort=0, rebake_impostors
 
     if not names:
         return
-    width = effort or len(names)
+    import bake_limits
+    width = bake_limits.plan(effort or len(names))[0]   # total threads of all maps at once <= the bake budget
+    bake_limits.apply(width=width)
     with ThreadPoolExecutor(max_workers=width) as pool:
         for start in range(0, len(names), width):
             futures = [pool.submit(build, name, only, skip_audio, rebake_impostors)

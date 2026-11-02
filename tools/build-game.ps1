@@ -10,6 +10,9 @@
 param([string[]]$MakeArgs = @("disc"), [switch]$SkipProfileBake, [switch]$DryRun, [switch]$BakeOnly,
       [ValidateSet(0, 1, 3)][int]$BakeEffort = 0)
 $root = Split-Path -Parent $PSScriptRoot
+# Her rule (2026-11-02): a build leaves at least 6 logical cores free. BelowNormal here is inherited by every child (bake, python, make, gcc, ffmpeg);
+# the thread budget (tools/assets/bake_limits.py: logical - BAKE_RESERVE_THREADS, default 6) caps the bake workers and make -j below.
+try { (Get-Process -Id $PID).PriorityClass = "BelowNormal" } catch { Write-Host "warning: could not lower priority: $_" }
 $cfg = Join-Path $root "config\config.local"
 $cfgValues = @{}
 if (Test-Path $cfg) {
@@ -187,6 +190,12 @@ if (($MakeArgs -contains "disc") -and (Test-Path (Join-Path $preDisc "a10\map.bi
     & $py @preArgs
     if ($LASTEXITCODE -ne 0) { throw "The build input check refused the staged disc (see above); nothing was compiled (exit $LASTEXITCODE)" }
 }
+# make -jN never above the thread budget (one -j on the command line stays as given when it fits; a larger one is lowered)
+if (-not $py) { $py = Find-WindowsPython }
+$jobBudget = 1
+$budgetText = (& $py (Join-Path $root "tools\assets\bake_limits.py") budget)
+if ($LASTEXITCODE -eq 0 -and "$budgetText".Trim() -match '^\d+$') { $jobBudget = [Math]::Max(1, [int]"$budgetText".Trim()) } else { Write-Host "warning: bake_limits budget failed, make -j capped at 1" }
+$MakeArgs = @($MakeArgs | ForEach-Object { if ($_ -match '^-j(\d+)$' -and [int]$Matches[1] -gt $jobBudget) { "-j$jobBudget" } else { $_ } })
 $buildStart = Get-Date
 $bash = Join-Path $msys "usr\bin\bash.exe"
 $env:MSYSTEM = "MINGW64"; $env:CHERE_INVOKING = "1"; $env:LANG = "C"
