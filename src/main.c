@@ -27,6 +27,7 @@
 #include "outpost_profile.h"
 #include "level.h"
 #include "disc_prompt.h"
+#include "theatre.h"
 #include "video.h"
 #include "settings.h"
 #include "font.h"
@@ -580,6 +581,15 @@ int main(int argc, char **argv) {
                 if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());   /* the range is a level_firefight run: the same pop-up when it could not start */
                 ot_clear();
                 menu.page=PAGE_OP_BASE;
+            } else if(action==15) {   /* DEBUG > TOOLS > PLAY SCENE (F-THEATRE): one baked scene, no game left in memory, no save; back to the row */
+                const theatre_scene_t *scene=&theatre_scenes[menu_theatre_pick];
+                level_set_alt_chief((menu.unlocks&(int)MENU_UNLOCK_H2_CHIEF) && (menu.unlocks&(int)MENU_FLAG_ALT_CHIEF));
+                if(disc_prompt_ensure(scene->map)) {
+                    level_set_map(scene->map);
+                    level_theatre(scene->scene,(unsigned)menu.difficulty,&menu.controls,&menu.video,menu.music_enabled?menu.music_volume*255/10:0);
+                    if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());
+                }
+                menu.page=PAGE_DEBUG;
             } else if(action==7) {   /* CREDITS (src/credits.h): the roll with its music at the music setting, then the main menu */
                 if(keep_audio) { level_outpost_intro(&menu.video,menu.music_enabled?menu.music_volume*255/10:0,"DBG0",menu.debug_info==2); om_last=-1; }   /* DEBUG INFO on and god mode on: the OUTPOST opening instead (no creation screen exists yet; male, VERBOSE: female) */
                 else level_credits(&menu.video,menu.music_enabled?menu.music_volume*255/10:0);

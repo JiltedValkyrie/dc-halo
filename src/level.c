@@ -34249,6 +34249,7 @@ static void campaign_body_placeholder_free(void) {
 }
 static int campaign_body_placeholder_held(void) { return campaign_body_placeholder != NULL; }
 
+static int theatre_scene=-1;   /* level_theatre: the scene this level_campaign plays alone */
 int level_campaign(int action,unsigned difficulty,const controls_t *controls,const video_t *video,int music_volume) {
     release_menu_buffers();   /* F1-F4 */
     campaign_error[0]=0;
@@ -34369,6 +34370,22 @@ begin_map:
     dialogue_set_volumes(255,music_volume);
     voice_started=0;
     scene_merged_done=-1;   /* F92: a new run or a loaded save never inherits the last run's merged scene */
+    if(theatre_scene>=0) {   /* F-THEATRE: the CAMP_MOVIE statements below, alone. No campaign_step, no level_view: no autosave, checkpoint or save write can run. A later scene's devices and script variables stand at the map's start */
+        const unsigned scene=(unsigned)theatre_scene;
+        printf("THEATRE: %s scene %u: cold start, no level before it: heap and devices are not a run's, no RAM or VRAM gate\n",map_info(map_current())->id,scene);
+        voice_read=voice_write=0;voice_started=0;dialogue_stop();
+        campaign_bsp_hold_early(map_current());
+        if(!cinematic_scene_count()) {
+            loading_show("Loading in-engine cutscenes","cinematics.bin");
+            if(cinematic_load(NULL)<0) { campaign_fail("Cutscene file cinematics.bin failed");goto done; }
+        }
+        if(scene>=cinematic_scene_count()) { campaign_fail("Cutscene not in this map's cinematics.bin");goto done; }
+        scene_skipped=0;
+        result=play_campaign_scene(scene,video);
+        campaign_bsp_level_end();
+        if(result>=0) { campaign_free(&campaign);campaign_valid=checkpoint_valid=0;result=0; }
+        goto done;
+    }
     if(campaign_music!=CAMPAIGN_NONE) { dialogue_music_start(campaign_music,campaign_music_volume);if(campaign_music_alt) dialogue_music_set_alternate(campaign_music,1); }
     for(;;) {
         const char *name=NULL;   /* the BSP level_view loads; a skipped scene's `goto revert` jumps past its lookup (status 5 forced, no load) */
@@ -34459,6 +34476,7 @@ begin_map:
         goto done;
     }
 done:
+    theatre_scene=-1;
     free(loaded);
     campaign_bsp_placeholder_free();   /* F: every error path between the reserve and the normal free point above lands here too; freeing an unheld (NULL) placeholder is a no-op */
     campaign_body_placeholder_free();
@@ -34482,6 +34500,12 @@ done:
     heap_leak_row("level exit");
     heap_census_row("level exit");
     return result;
+}
+
+int level_theatre(unsigned scene,unsigned difficulty,const controls_t *controls,const video_t *video,int music_volume) {
+    theatre_scene=(int)scene;
+    level_set_start_section(0);
+    return level_campaign(1,difficulty,controls,video,music_volume);
 }
 
 /* ---- DREAMCAST MAGIC: the extras model viewer (src/gallery.h, docs/archive/feature/DREAMCAST_MAGIC.md) ----

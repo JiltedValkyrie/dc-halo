@@ -5,6 +5,7 @@
 #include "outpost_roster_data.h"  /* OUTPOST: the ROSTER page */
 #include "outpost_base.h"         /* ... BARRACKS caps the recruits */
 #include "outpost_talk.h"         /* the TALK page's answers (weak: NULL where outpost_talk.c is not linked) */
+#include "theatre.h"
 #include "outpost_docs.h"         /* the ARCHIVE: which documents are open and read */
 #include "outpost_chain.h"        /* STORY: the 27 contracts, their state and the unlock rules */
 #include "campaign.h"
@@ -121,6 +122,19 @@ const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0
 const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT] = { 12.0f, 16.0f, 24.0f, 36.0f, 55.0f, 0.0f };
 int menu_dev_image;
 int menu_debug_clusters, menu_debug_pick, menu_debug_teleport = -1;
+int menu_theatre_pick = THEATRE_FIRST_PICK;
+const theatre_scene_t theatre_scenes[THEATRE_SCENES] = {
+    { 0, 0, "A10 X10" }, { 0, 1, "A10 X20" }, { 0, 3, "A10 X20 HANDOVER" }, { 0, 2, "A10 X30" },
+    { 1, 0, "A30 BRIDGE" },
+    { 2, 2, "A50 ENERGY LIFT" }, { 2, 1, "A50 RESCUE" }, { 2, 0, "A50 EXTRACTION" },
+    { 3, 2, "B30 MAP" }, { 3, 0, "B30 LEDGE" }, { 3, 1, "B30 EXTRACTION EXIT" },
+    { 4, 1, "B40 INSERTION" }, { 4, 0, "B40 EXTRACTION" },
+    { 5, 0, "C10 X50" }, { 5, 1, "C10 EXTRACTION" },
+    { 6, 0, "C20 INSERTION" }, { 6, 1, "C20 EXTRACTION" },
+    { 7, 0, "C40 INSERTION" }, { 7, 1, "C40 EXTRACTION" },
+    { 8, 0, "D20 INSERTION" }, { 8, 2, "D20 LIFT" }, { 8, 3, "D20 FALL" }, { 8, 1, "D20 CAPTAIN" }, { 8, 4, "D20 OUTRO" },
+    { 9, 2, "D40 INSERTION" }, { 9, 3, "D40 BRIDGE" }, { 9, 4, "D40 LOSE" }, { 9, 0, "D40 X70" }, { 9, 1, "D40 X70 LEGENDARY" },
+};
 unsigned menu_debug_give;
 int (*menu_debug_cluster_valid)(int cluster);
 const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
@@ -136,12 +150,12 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_DEBUG_INFO, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_MEMLOG, VROW_DEBUG_SERIAL, VROW_DEBUG_UPFAILS, VROW_DEBUG_KEEPNAMES, VROW_DEBUG_LADDER },   /* INFO */
     { VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_FLASHLIGHT_SENS },   /* RENDER */
     { VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE, VROW_CMP_PERCEPTION, VROW_CMP_BOULDER_HULLS, VROW_CMP_REJECT_OFF, VROW_CMP_KEEP_ON },   /* COMPARE */
-    { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO },   /* TOOLS */
+    { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_TOOL_THEATRE },   /* TOOLS */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 6, 7, 3, 6, 7, 3, 9, 8 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 6, 7, 3, 6, 7, 3, 9, 9 };
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 6, 7, 3, 3, 7, 3, 9, 8 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 6, 7, 3, 3, 7, 3, 9, 9 };
 #endif
 const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f, 9.0f, 12.0f, 16.0f, 24.0f, 32.0f };
 
@@ -1514,6 +1528,11 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             case VROW_DEBUG_LADDER:
                 if (!menu_dev_image || !step_option(&m->video.debug_ladder, MENU_DBG_LADDER_STEPS, movement, accept)) return MENU_SILENT;
                 break;
+            case VROW_TOOL_THEATRE:   /* F-THEATRE: LEFT / RIGHT pick a scene, A plays it; a game in memory stays: playing would drop it */
+                if (!menu_dev_image || m->campaign_active) return MENU_SILENT;
+                if (accept) { m->launch_level = 15; return MENU_ACCEPT; }
+                if (!step_option(&menu_theatre_pick, THEATRE_SCENES, movement, 0)) return MENU_SILENT;
+                return MENU_MOVE;
             case VROW_TOOL_TELEPORT:   /* LEFT / RIGHT pick a cluster, A asks for the jump (level.c debug_teleport_frame) */
                 if (!menu_dev_image || menu_debug_clusters <= 0) return MENU_SILENT;
                 if (accept) { menu_debug_teleport = menu_debug_pick; break; }
