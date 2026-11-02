@@ -726,6 +726,7 @@ static uint8_t sky_mesh_ready[2];   /* sky model geometry per scenario sky (load
 static pvr_poly_hdr_t space_stars_header, space_galaxy_header;
 static uint32_t space_engine_shader = UINT32_MAX;
 #if SHADERS_TEST
+static void ng_lists_free(void);
 static void ng_resolve(void);   /* near ground pass: the map's grass and snow shaders */
 #endif
 static uint32_t lift_beam_shader = UINT32_MAX;   /* the BSP material of a50's grav lift energy column (grav lift energy shader), resolved at load through the tag names; DEBUG TOOLS HIDE GRAV LIFT skips it */
@@ -3179,6 +3180,9 @@ static void unload_models(void);
 static void actor_death_reset(int drops);
 
 static void unload_bsp(void) {
+#if SHADERS_TEST
+    ng_lists_free();   /* before the next BSP's hold: a list malloc'd in play must not pin the heap under it */
+#endif
     alloc_guard_reset(&detail_guard);
     lm_layer_free();
     free(bump_basis); bump_basis = NULL;
@@ -18561,6 +18565,7 @@ static uint32_t ng_shader[NG_SHADERS];
 static uint8_t ng_shader_snow[NG_SHADERS];
 static uint8_t ng_shader_count;
 static int ng_grass, ng_snow;   /* VIDEO values (video_apply_options) */
+static uint8_t ng_row_due;       /* the serial row of this load not yet written */
 static uint8_t ng_pt_bin;       /* level_pvr_start opened the PT bin */
 static uint32_t (*ng_tris)[3];  /* near triangles, absolute vertex indices; malloc while a row is on, ng_lists_free at OFF */
 static float *ng_tri_d;
@@ -18581,7 +18586,8 @@ static void ng_pictures_forget(void) { for (int i = 0; i < NG_PICS; i++) ng_pics
 /* Load: the map's grass and snow shaders by tag name (as lift_beam_shader). */
 static void ng_resolve(void) {
     static const struct { const char *name; uint8_t snow; } names[] = {
-        { "levels\\a30\\shaders\\cell02_ground", 0 }, { "levels\\a30\\shaders\\cell02_ground_highland", 0 }, { "levels\\a30\\shaders\\cell02_riverbed", 0 },
+        { "levels\\a30\\shaders\\cell02_ground", 0 }, { "levels\\a30\\shaders\\cell02_ground_highland", 0 }, { "levels\\a30\\shaders\\cell02_riverbed", 0 },   /* a30_b */
+        { "levels\\a30\\shaders\\cell01_ground", 0 }, { "levels\\a30\\shaders\\cell01_ground_highland", 0 }, { "levels\\a30\\shaders\\riverbed", 0 },   /* a30_a */
         { "levels\\b40\\shaders\\b40_cliff_cmap", 1 }, { "levels\\b40\\shaders\\b40_cliff_cmapb", 1 }, { "levels\\b40\\shaders\\b40_cliff_snow", 1 }, { "levels\\b40\\shaders\\b40_cliff_ice", 1 }, { "levels\\b40\\shaders\\b40_cliff_iceb", 1 },
     };
     ng_shader_count = 0;
@@ -18596,6 +18602,7 @@ static void ng_resolve(void) {
                 if (!known) { ng_shader[ng_shader_count] = materials[i].shader; ng_shader_snow[ng_shader_count++] = names[n].snow; }
             }
     }
+    ng_row_due = 1;
 }
 
 static const ng_picture_t *ng_picture(int which) {
@@ -18782,12 +18789,21 @@ static void ng_draw_tufts(const ng_picture_t *pic, int lit) {
     }
 }
 
+/* One row a load, at the first gameplay frame: why a row shows nothing. */
+static void ng_row(void) {
+    if (!ng_row_due) return;
+    ng_row_due = 0;
+    printf("SHADERS: near ground %d shaders, grass %d, PT bin %d, snow %d, %d tris, %d tufts, walk %d\n", (int)ng_shader_count, ng_grass, (int)ng_pt_bin, ng_snow, (int)ng_tri_count, (int)ng_tuft_count, walk_mode);
+}
+
 /* draw_detail: the TR rows */
 static void draw_near_ground(void) {
-    if (!ng_shader_count || !walk_mode || cinema_mode) return;
+    if (cinema_mode) return;
+    if (!ng_shader_count || !walk_mode) { ng_row(); return; }
     const int snow = ng_shader_snow[0];   /* a map has one kind of shader in the table: GRASS has no effect on snow, SNOW none on grass */
-    if (snow ? !ng_snow : ng_grass != NG_GRASS_SOFT) return;
+    if (snow ? !ng_snow : ng_grass != NG_GRASS_SOFT) { ng_row(); return; }
     ng_lists_for(snow);
+    ng_row();
     detail_offset_n = DETAIL_NEUTRAL_MUL2;
     detail_xf_chunk = NULL;
     if (snow) {
@@ -18810,11 +18826,13 @@ static void ng_refused_line(void) {
 static void draw_near_ground_pt(void) {
     if (!ng_pt_bin) return;
     const int on = ng_grass == NG_GRASS_PT && ng_shader_count && !ng_shader_snow[0] && walk_mode && !cinema_mode;
+    if (!on && !cinema_mode) ng_row();
     pvr_list_begin(PVR_LIST_PT_POLY);
     if (on) {
         draw_alpha = 255;
         detail_offset_n = 0.0f;
         ng_lists_for(0);
+        ng_row();
         ng_draw_tufts(ng_picture(NG_PIC_PT), 1);
     }
     pvr_list_finish();
@@ -34355,6 +34373,9 @@ begin_map:
         if(!forced_status) campaign_bsp_hold_named(name);   /* this BSP's hole, held before level_view's own small loads (dialogue index, tuners, ...) */
         status=forced_status ? forced_status : level_view(name,controls,video,1);
         printf("LEVEL EXIT: %s status %d (%s)\n",name?name:"(no load)",status,forced_status?"forced":status==2?"bsp switch":status==3?"scene":status==4?"mission won":status==5?"revert":status==6?"quit to menu":status==1?"viewer exit":status<0?"error":"other");   /* F92: why the level was left */
+#if SHADERS_TEST
+        if(status==2||status==3||status==5) { heap_leak_row("swap exit"); heap_census_row("swap exit"); }   /* which swap shrinks the hole, and who pins it (c40_b, b2 boot); once per exit, the census on SERIAL LOG FULL only */
+#endif
         campaign_bsp_level_end();   /* load_assets freed it; a level_view that returned before its load (an early failure) must not keep the hole through the next scene (an arena stays: BSP ARENA) */
         forced_status=0;
         if(status==6) { if(!quit_saved) save_write(0);quit_saved=0;campaign_free(&campaign);campaign_valid=checkpoint_valid=0;result=0;break; }
