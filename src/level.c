@@ -22420,7 +22420,7 @@ static int firefight_overlay_frame(void) {
     if (ff_overlay.settings) {   /* the pause menu's pages, over the running game */
         controls_dc_service_capture(pause_menu, &input);
         menu_update(pause_menu, input, timer_ms_gettime64());
-        if (pause_menu->launch_level == 8) { menu_save_failed(pause_menu, "No save in OUTPOST FIREFIGHT: XTREME applies from the main menu."); pause_menu->previous = ~0u; }
+        if (pause_menu->launch_level == 8) { menu_save_failed(pause_menu, "No save in FIREFIGHT. The new resolution applies from the main menu."); pause_menu->previous = ~0u; }
         show_stats = pause_menu->debug_info;
         if (pause_menu->page == PAGE_PAUSE || pause_menu->page == PAGE_CAMPAIGN || pause_menu->launch_level) { firefight_overlay_settings_done(); return 2; }
         return 0;
