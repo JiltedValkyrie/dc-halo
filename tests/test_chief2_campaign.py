@@ -27,7 +27,7 @@ class Chief2(unittest.TestCase):
         menu = read("src/menu.c")
         self.assertIn("if (id == SROW_CHIEF) return (m->unlocks & (int)MENU_UNLOCK_H2_CHIEF) != 0;", menu)   # the row exists only once found
         self.assertIn("level_set_alt_chief((menu.unlocks&(int)MENU_UNLOCK_H2_CHIEF) && (menu.unlocks&(int)MENU_FLAG_ALT_CHIEF));", read("src/main.c"))
-        self.assertIn('"Which Master Chief the campaign shows. Applies from the next level load."', read("src/menu_draw.c"))
+        self.assertIn('"Which Master Chief the campaign shows."', read("src/menu_draw.c"))
 
     def test_medium_at_most(self):
         self.assertIn("#define CHIEF2_TIER_MAX MODEL_TIER_BALANCED", self.level)

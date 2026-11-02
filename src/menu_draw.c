@@ -1610,7 +1610,7 @@ static void page_settings(page_t *p, const menu_t *m) {
     static const char *const labels[SROW_IDS] = { "CONTROLS", "VIDEO", "AUDIO", "CONSOLE", "MASTER CHIEF", "RESTORE ALL DEFAULTS", "DEBUG" };
     static const char *const notes[SROW_IDS] = {
         "Scheme, look speed, rumble and buttons.", "Picture, distance, detail and effects.", "Music and menu sounds.", "What each VMU shows.",
-        "Which Master Chief the campaign shows. Applies from the next level load.",
+        "Which Master Chief the campaign shows.",
         "Controls, video, audio and console back to default.",
         "Test panels, comparisons and tools."
     };
@@ -1692,7 +1692,7 @@ static void page_controls(page_t *p, const menu_t *m) {
     if (menu_rumble_percent(m->rumble_strength)) snprintf(rumble, sizeof(rumble), "%d%%", menu_rumble_percent(m->rumble_strength));
     else snprintf(rumble, sizeof(rumble), "OFF");
     const char *values[CONTROLS_ROWS] = { controls_scheme_name(m->controls.scheme), speed, on_off[!!m->controls.invert_y], rumble, NULL, NULL, NULL };
-    begin(p, "CONTROL SETTINGS", 0, 0);
+    begin(p, "CONTROLS", 0, 0);
     const char *schemes[CONTROLS_SCHEMES];
     for (int i = 0; i < CONTROLS_SCHEMES; i++) schemes[i] = controls_scheme_name(i);
     list_item_t items[CONTROLS_ROWS];
@@ -1809,7 +1809,7 @@ static void page_campaign(page_t *p, const menu_t *m) {
 
 static void page_confirm(page_t *p, const menu_t *m) {
     const int low = m->video_confirm_choice == 0;
-    begin(p, "XTREME", 0, 0);
+    begin(p, "RESOLUTION", 0, 0);
     list_row(p, 0, m->campaign_active ? "SAVE, MAIN MENU" : "USE 320X240", NULL, low);
     list_row(p, 1, "KEEP CURRENT", NULL, !low);
     card_t c = { 0 };
