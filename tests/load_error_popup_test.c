@@ -26,7 +26,7 @@ static const char *const full = "Level a30_a failed: Out of RAM: render buffers 
 
 static void draw(const menu_t *m, int controller) {
     mw_sink_t sink = { NULL, s_rect, s_text, s_width, NULL };
-    menu_draw_info_t info = { controller, 0, 0, 1, 1, 0, 1000, version, "", section_name };
+    menu_draw_info_t info = { controller, 0, 0, 1, 1, 0, 1000, version, "", section_name, 0 };
     shown_n = 0;
     menu_draw_page(&sink, m, &info);
 }

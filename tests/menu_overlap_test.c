@@ -54,7 +54,7 @@ static char what[200];
 
 static void analyse(int wide);
 static void check_page(const menu_t *m, int wide) {
-    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 1000, "0.3.9", "", section_name };
+    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 1000, "0.3.9", "", section_name, 0 };
     text_count = 0; chip_count = 0;
     menu_draw_page(&sink, m, &info);
     states++;

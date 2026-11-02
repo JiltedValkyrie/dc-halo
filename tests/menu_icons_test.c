@@ -31,7 +31,7 @@ static int rec_width(void *u, mw_font_t f, const char *s, int pct) { (void)u; re
 static const char *section_name(unsigned s) { (void)s; return "X"; }
 
 static void draw(const mw_sink_t *s, const menu_t *m) {
-    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 1000, "0.3.8", "", section_name };
+    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 1000, "0.3.8", "", section_name, 0 };
     last_icon = -1; hook_calls = lit_squares = dark_squares = 0;
     menu_draw_page(s, m, &info);
 }

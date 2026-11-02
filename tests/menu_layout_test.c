@@ -44,7 +44,7 @@ static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, rec_glow };
 static const char *section_name(unsigned s) { return s == 0 ? "BEGINNING" : "FINAL"; }
 
 static void draw(const menu_t *m) {
-    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 1000, "0.3.9", "", section_name };
+    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 1000, "0.3.9", "", section_name, 0 };
     rect_count = text_count = glow_on = 0;
     menu_draw_page(&sink, m, &info);
 }
@@ -530,7 +530,7 @@ int main(int argc, char **argv) {
                         const rect_t *card = NULL, *button = NULL;
                         for (int i = 0; i < rect_count; i++) {
                             if (rects[i].argb == MW_CARD && rects[i].w == 440) card = &rects[i];
-                            if (rects[i].argb == 0x5078cdf5u) button = &rects[i];
+                            if (rects[i].argb == ((0x50u << 24) | MW_ACCENT_RGB)) button = &rects[i];
                         }
                         CHECK(card && button);
                         CHECK(card->y >= 24 && card->y + card->h <= 456 && card->x >= 0 && card->x + card->w <= 640);
