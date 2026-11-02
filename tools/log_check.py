@@ -58,6 +58,8 @@ def check(text):
     else:
         out.append(("NONE", "BOMBARD", "no BOMBARD row (not a b40 log, or ai.bin v2)"))
 
+    if bombs:
+        out.append(("INFO", "BOMBARD_ROW", "range/tag present: " + "; ".join(f"tag {t} range {r}" for t, r, _ in bombs)))
     starts = re.findall(r"^START POINT: opening ran quiet, (\d+) ticks, (\w+), (\d+) ms", text, re.M)
     if starts:
         capped = [s for s in starts if s[1] != "ended"]
