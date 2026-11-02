@@ -27,7 +27,7 @@ Nine tabs on one page when a dev image; six on release. Player order today: how 
 
 ## 2. Proposed tree
 
-Rule: group by purpose, most used first, DEBUG out of the player's path. Halo 2 has ONE Settings screen with sub-screens (section 4): we do the same. MAIN loses VIDEO and CONTROLS as top rows (they become sub-pages of SETTINGS), so MAIN reads: CAMPAIGN, OUTPOST, ONI DATABASE, DISCOGRAPHY, SETTINGS, CREDITS. Pause: RESUME GAME, RESTART CHECKPOINT, RESTART LEVEL, SETTINGS, MAIN MENU, QUIT TO TITLE (DEBUG INFO leaves the pause list; see DEBUG). If she wants VIDEO kept on MAIN for one-press reach, keep it as a shortcut to SETTINGS > VIDEO, same page.
+Rule: group by purpose, most used first, DEBUG out of the player's path. Halo 2 has ONE Settings screen with sub-screens (section 4): we do the same. MAIN loses VIDEO and CONTROLS as top rows (they become sub-pages of SETTINGS), so MAIN reads: CAMPAIGN, OUTPOST, ONI DATABASE, DISCOGRAPHY, SETTINGS, CREDITS. Pause: RESUME GAME, RESTART CHECKPOINT, RESTART LEVEL, SETTINGS, MAIN MENU, QUIT TO TITLE (6 rows; DEBUG INFO leaves the pause list; see DEBUG). Mockup shots2 pause shows 5: QUIT TO TITLE missing, keep it (campaign abandon needs its own row + confirm). If she wants VIDEO kept on MAIN for one-press reach, keep it as a shortcut to SETTINGS > VIDEO, same page.
 
 ### SETTINGS (hub, 4 rows + defaults)
 1. CONTROLS
@@ -107,20 +107,22 @@ Confirmed from HALO2_DECOMP (branch dce-notes clone, include/):
 - Fonts: a font table of up to 10 cached font files (font_loading.h k_maximum_font_count 10, s_font_header ascending/descending/leading heights, 96 kerning pairs); the retail set is the Conduit family (UNVERIFIED by decomp: file names not in headers; ISO fonts folder not opened this pass). Three sizes in use on screen: title/header bold, item, small description. Our four fonts (MENU_LAYOUT.md: INTERSTATE, LARGE, SMALL, SYSTEM) already map: HEADER, ITEM, SUBTEXT.
 - Window manager (unknown_234c64.h c_window_manager): per-controller window channels, up to 0x23 screens, a color3f color14 = one tint colour for the whole UI. Halo 2's menu is ONE colour family (blue) with cyan focus; our PREGAME tokens (#081526 panel, #315B79 border, #39D9FF focus) match that.
 
-Retail look (UNVERIFIED by source, from the retail game; Cortana to check against her own captures):
-- Main menu: list LEFT, vertical, large bold caps, selected row brighter with a glow bar; a description panel to the RIGHT of the list explains the row; Halo 2 mark top; background = slow moving dark blue "smoke" plates with the ring faint behind. Panels are rectangles with one 45-degree cut corner, thin 1 px blue border, translucent navy.
-- Settings: same list + right panel; sub-screens Controller, Audio (voice), Appearance (colour, Spartan / Elite). Values change with LEFT / RIGHT in place, no sub-dialog, A on a row with a list opens that list.
-- Sounds: cursor move short tick, A accept soft chime, B back lower tick (sound\ui tags; names UNVERIFIED). Back = B everywhere, START = pause in game, pause list: Resume, Restart Checkpoint, Restart Level, Settings, Return to Main Menu (we match: menu.h:379 cites ui_widget_event_handler_functions.c :1523-1527 for restart rows).
+Retail layout from the tags (Cortana, 2026-11-01, wgit / font_table read from the ISO; beats the memory text that stood here):
+- Settings screen (wgit): list at x 96, y 171, row pitch 22; the description is a text box x 86..320 from y 285, UNDER the list, font index 5. Not a right-hand panel.
+- Main menu wgit: logo at x 65, y 195 (not top-left). List y unresolved (field 35 overflow if read as pitch).
+- Fonts on disc: Conduit AND Handel Gothic, both in font_table (font_loading.h k_maximum_font_count 10). "Conduit family" alone was wrong. MCC Halo 2 font_table (her install, read only; index = slot): 0 fixedsys-9, 1 conduit-12, 2 handel_gothic-11, 3 handel_gothic-24, 4 conduit-13, 5 conduit-9, 6 conduit-13, 7 conduit-12, 8 MSLCD-14, 9 conduit-13, 10 handel_gothic-13. So the settings description (font index 5) is conduit-9, headers handel_gothic-24, list items conduit-12/13. Ours: INTERSTATE 150 % = handel_gothic-24 role, LARGE 90 % = conduit-13, SMALL = conduit-9.
+- Corners: real bitmaps (ul / br) with glow, not a 45-degree 1 px cut. A flat cut corner is Cortana's choice for the pause panel only, where no texture fits.
+- Sounds: cursor tick, accept chime, back lower tick (sound ui tags; names still unverified). Back = B everywhere; pause list Resume, Restart Checkpoint, Restart Level, Settings, Return to Main Menu (menu.h:379 cites ui_widget_event_handler_functions.c :1523-1527 for the restart rows).
 
 What Halo 2 has that we skip: profile names, Appearance, Xbox Live rows. What we have that Halo 2 lacks: VIDEO (needed, the Dreamcast is CPU bound), VMU SCREENS, DEBUG.
 
 ## 5. Which Halo 2 screen each of ours copies (for Cortana)
 | Ours | Halo 2 screen | Note |
 | --- | --- | --- |
-| MAIN | main menu | left list, right description panel, mark top-left |
+| MAIN | main menu | left list; H2 description UNDER the list, ours stays RIGHT (6 rows at 31 px end y 386, band at 400: no room; DEPARTURE look, her call, Cortana 11-01) |
 | PAUSE | campaign pause | same list skin over the dimmed game, 5 rows |
 | SETTINGS hub | Settings | left list of sub-screens |
-| CONTROLS | Controller Settings | LEFT/RIGHT values; BUTTON GUIDE = Halo 2's layout picture panel on the right |
+| CONTROLS | Controller Settings | LEFT/RIGHT values; description under the list; BUTTON GUIDE = our own picture page |
 | AUDIO, CONSOLE | Audio Settings | 2-3 rows, same skin |
 | VIDEO tabs | NO Halo 2 counterpart | keep our list + card (MENU_LAYOUT.md) but in the Settings skin; tabs as a thin row of 5 chips under the header, LT/RT, never more than 8 rows a tab |
 | DEBUG | none | plain mono SYSTEM font allowed, no theme polish, dev only |
@@ -135,3 +137,61 @@ What Halo 2 has that we skip: profile names, Appearance, Xbox Live rows. What we
 
 ## 7. Cost and risk (for Lead)
 Code: table moves in menu.c video_tab_rows / row counts, a SETTINGS hub page, AUDIO/CONSOLE pages (small), pause list minus one row, DEBUG page gated on menu_dev_image or chord. No new assets, 0 KB VRAM, RAM a few hundred bytes of tables. Risk: HALOCFG layout unchanged (ids keep); tests/menu_draw_render.c and tools/menu_screens.py screenshots need re-golden; CONTROLS.md / GAME_GUIDE.md tables same commit. Her approval needed for: VIDEO leaving MAIN, pause DEBUG INFO leaving release, CHEST MOTION placement, tab names DISTANCE / SHINE / CHARACTERS + OBJECTS.
+
+## 8. Final look: LOCKED (her approval, 2026-11-01; Cortana + Scholar)
+
+Design locked: nobody changes it without her. Mockups stay in Cortana's scratch, not in the repo. Numbers are estimates until Junior measures on real menu code. No src yet: Senior ports after sun stages 1 + 2, on Lead's go.
+
+Look, theme ODST (default):
+- Ring animation live behind every title page (src/scene.c scene_render). All chrome = pixels in the existing ARGB4444 frame quad, no new PVR layer expected.
+- Selected row: amber slab, left edge to row end, slanted end, dark text. Other rows: white text, 1 px dark shadow. No panels, no hairlines (her approved look; a slab reads better, not a hardware limit).
+- Wash: PVR Gouraud quads, not frame pixels (Lead's call; frame gradient counted 32-45 ms by Junior). scene.c scene_set_wash beside scene_set_glow, z between ring and frame quad 1000. Left ramp alpha about 190 to 0 by x = 400 of 640, 2-3 vignette strips top + bottom, 1 slash band quad alpha 26. 4-8 tris, about 300 B text, 0 VRAM. Dust: skip, or a few points. No rain.
+- Plates for bright ring steps under the description, value column and Chief: proposed as Gouraud quads too (centre peak, edges 0; 8 tris each), pending Junior's count; trim the Chief plate first.
+- Frame (CPU, 4444) holds only text, slabs, Chief, keys, footer. Logo stays its own quad.
+- Wash traps (Senior): it shows only where the frame pixel is empty or translucent, so no page scrim (MW_SCRIM, menu_draw.c) or panel over the wash area. Text AA edges over an empty frame pixel blend differently than over a painted wash: check on the first port image. A press still uploads the 1 MB frame.
+- Logo (logo.argb) on main only; inner pages: small text wordmark + big page title. Values white. Description column right of the list. Footer: boxed button names.
+- One accent: amber, on selected, current tab, chips, DONE / SEND. Green only on friend names in chat. No third accent.
+- Row art on main, our own models + weapons, 2-bit amber outline, window up to 240 x 336, alpha 60 / 110. Rows with several arts cycle: hold about 5 s, ease about 1 s. No row art beside the approved set.
+- CAMPAIGN poses (approved): cropped, flush with the screen's right edge, cut by the footer line, placed from the body only. A weapon may be cut by the panel edge; never shrink a pose to keep a barrel. Weapon pixels are cleared from the note text band. Model on the right-hand marker, clip unchanged:
+
+| Pose | Clip, frame, yaw | Body px | Weapon | RLE B |
+| --- | --- | --- | --- | --- |
+| Rifle | gameplay stand rifle idle, 0, 3.93 | 410 | assault rifle | 4498 |
+| Kneel | gameplay crouch rifle idle, 0, 3.93 | 350 | sniper rifle | 5063 |
+| Climb | d40 D40climbup, 257, 3.93 | 430 | plasma rifle (mostly out of frame) | 6511 |
+| Leap | d20 D20JumpDown, 75, 3.93 | 370 | shotgun | 5397 |
+| Grab, facing camera | d40 D40climbup, 45, 4.71 | 400 | none | 5570 |
+
+- Grab: no hanging or ledge-grab clip was found in our a50 data, so the d40 climb stands in; she approved it on the shot.
+- Other rows: OUTPOST Warthog, Pelican; ONI DATABASE chip, computer bank; DISCOGRAPHY Guilty Spark, ring record; SETTINGS helmet; CREDITS lifepod. Waveform and cryotube are out.
+- Row art route: small PVR textured quads, not frame pixels. Two slots, 256 x 512 PAL4, 64 KB each. Vertex alpha does the ease, 0 CPU per frame. On each new art, decode one RLE from RAM into the free slot, once per 5 s or per row move. Point filter keeps lines crisp. z between wash and frame quad, so text stays on top. Chief blit leaves the frame, so a press gets cheaper. Rejected: crossfade in the frame, about 30 redraws + 30 x 1 MB uploads per ease (scene.c:316-324). Rejected: disc swap, a seek on each row move during title music.
+- Palette-format trap (Senior): PVR paletted textures must be twiddled, and the palette format is one global register. No src file sets it today (grep at 90a6c27 for pvr_set_pal, PVR_PAL_, PVR_TXRFMT_PAL), so set it at title entry, write 16 entries, and confirm nothing later assumes otherwise. VRAM takes no byte writes: decode and twiddle into a RAM buffer, then upload (RAM cost below). Fallback ARGB4444, 256 KB a slot, 512 KB total, no palette. Slots freed with ui_texture before a level.
+- MESSENGER: your lines right-aligned with YOU at the far right; replies left-aligned with the friend name first. No bubbles.
+- OUTPOST, TAG keyboard, MESSENGER: full wash (alpha 165), ring behind, abstract blue-violet glyph ticks in side gutters only. No readable characters, no arcs.
+- Keyboard: greyed keys for the mode, DONE or SEND per mode. Opaque keys.
+- Pause: flat quads over the frozen game (HUD quad sink, not scene_render), so no wash, bands or dust. 0 VRAM.
+- VMU status text: cut. Add back only as live data.
+
+Fonts (Lead's ruling): our resident fonts.pak by role, RAM 0, no Halo 2 faces, no Halo 2 assets in the repo. Titles INTERSTATE 150 %, items LARGE 90 %, notes and values SMALL. Fit fixes from the recheck: long list values live in the card only; pips laid out from label width; CASE / SYMBOLS key 136 px wide.
+
+Cost (estimates):
+| Item | Cost |
+| --- | --- |
+| VRAM ring pages | +128 KB row art slots, title only, 0 in gameplay (palette entries are registers); existing 1 MB frame, 256 KB logo |
+| VRAM OUTPOST, TAG, MESSENGER | +8 KB glyph sheet, there only; 0 in gameplay |
+| RAM title | row art sheet 44.4 KB RLE (13 arts: poses 27039 B, other rows 18426 B), title only; decode buffer up to 64 KB title only, or smaller if decoded per row; wash + quad state under 1 KB; draw code not counted; fonts 0 (resident) |
+| Tris | wash 4-8; row art 2 quads + plates 16 tris during an ease; glyph columns 8 at 4:3, 40 at 16:9, one strip each |
+| ms, not measured | wash + plates under 0.1 ms submit; ease 0 CPU per frame; art decode + twiddle + upload a few ms, once per 5 s or row move, off the ring's frame budget only then |
+| Press | Junior's count on real menu code replaces all earlier estimates; plus the existing 1 MB frame upload. Press only, 0 between |
+
+## 9. Theme table spec (ODST default, Reach second, later)
+
+One table in menu code, no second draw path.
+- Per theme: palette (accent, text, dim, ink, wash), wash on/off + extent, band count, selected = slab or tick, unselected = shadow or rule, wordmark = logo or text, Chief on/off.
+- Shared: layout, tabs, keyboard, pause rows, font set.
+- Cost estimate: about 40 B data, 2-4 KB text, RAM and VRAM +0 over the larger theme.
+- Settings: 1 byte in HALOCFG v42, default ODST, older save loads ODST. Check the byte against the SHADERS_TEST rows at port time.
+- Tests: settings_test round trip; menu_draw and menu_overlap per theme.
+- Docs, same change: menu note (60 chars, what not where), GAME_GUIDE, CONTROLS.
+- Target output is progressive 480p (HDMI, VGA), her correction. 1 px rules are fine for Reach. She boots it to approve the look, and 480i is a low-priority check only.
+- Effort: about 1 session on top of the port.
