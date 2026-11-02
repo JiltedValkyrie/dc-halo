@@ -1206,14 +1206,14 @@ int main(void) {
     assert(m.video.armour_detail);
     tap(&m, INPUT_DOWN);   /* CHEST MOTION: the AGE slider (v38), 0 = OFF .. 99, default 30, no QUALITY preset sets it */
     assert(m.video_row == 5 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 6 && video_tab_rows[VIDEO_TAB_OBJECTS][5] == VROW_AGE &&
-           m.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 30 && VIDEO_AGE_MAX == 99 && VIDEO_AGE_OFF == 0);
+           m.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && VIDEO_AGE_MAX == 99 && VIDEO_AGE_OFF == 0);
     {
         const int before = video_preset_of(&m.video);
-        assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && m.video.age == 31);   /* a tap steps 1 */
-        assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && m.video.age == 30 && video_preset_of(&m.video) == before);   /* never reads CUSTOM */
+        assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && m.video.age == VIDEO_AGE_DEFAULT + 1);   /* a tap steps 1 */
+        assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && m.video.age == VIDEO_AGE_DEFAULT && video_preset_of(&m.video) == before);   /* never reads CUSTOM */
         assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.video.age == VIDEO_AGE_OFF);   /* A toggles OFF ... */
         assert(tap(&m, INPUT_LEFT) == MENU_SILENT && m.video.age == 0);                   /* ... the left end stops */
-        assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.video.age == VIDEO_AGE_DEFAULT); /* ... and back to 30 */
+        assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.video.age == VIDEO_AGE_DEFAULT); /* ... and back to 35 */
         for (int p = 0; p < VIDEO_PRESETS; p++) { video_t t = m.video; t.age = 77; video_apply_preset(&t, p); assert(t.age == 77); }   /* a preset leaves it alone */
         /* A held direction repeats one precise step after 400 ms, every 140 ms. */
         menu_update(&m, 0, now += 100);
