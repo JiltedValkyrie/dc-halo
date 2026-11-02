@@ -2189,18 +2189,18 @@ void gameplay_set_gunner_ops(const gameplay_gunner_ops_t *ops) { gunner_ops = op
  * (it fires any time it has no sight in range), memory 10 s (HYPOTHESIS: OpenCE's :6700 300 is an inspection count, its window runs to about 900 ticks). */
 static uint32_t bombard_tag;
 static float bombard_range;
-static uint8_t bombard_miss[GP_MAX_ACTORS];   /* the miss direction of the burst, eighths of a turn */
+static uint8_t bombard_miss[GP_MAX_ACTORS];   /* the miss direction of the burst, eighths of a turn; 0x80: this gunner's firing variant bombards */
 void gameplay_set_bombard(uint32_t firing_tag, float range) {
     bombard_tag = firing_tag; bombard_range = range;
+    memset(bombard_miss, 0, sizeof(bombard_miss));
     if (!(range > 0.0f)) return;
     unsigned matched = 0;
     for (unsigned i = 0; i < 255u; i++) { const wpn_ai_fire_t *f = wpn_ai_fire_at(i); if (f && f->firing_tag == firing_tag) matched++; }
+    for (unsigned i = 0; i < wpn_vehicle_weapon_count(); i++) { const wpn_ai_fire_t *f = wpn_vehicle_ai_fire(WPN_TYPES + i); if (f && f->firing_tag == firing_tag) matched++; }
     printf("BOMBARD tag %u range %.1f matched %u\n", (unsigned)firing_tag, (double)range, matched);
 }
-static float actor_bombard_range(const gameplay_actor_t *a) {
-    if (!(bombard_range > 0.0f) || !(a->ai_flags & GP_AI_SEATED) || a->vlink != GP_VLINK_LINKED || !tables_on()) return 0.0f;
-    const wpn_ai_fire_t *f = wpn_ai_fire_at(a->variant);
-    return f && f->firing_tag == bombard_tag ? bombard_range : 0.0f;
+static float actor_bombard_range(const gameplay_actor_t *a, int slot) {
+    return (a->ai_flags & GP_AI_SEATED) && a->vlink == GP_VLINK_LINKED && (bombard_miss[slot] & 0x80u) ? bombard_range : 0.0f;
 }
 
 static int gunner_attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
@@ -2219,6 +2219,7 @@ static int gunner_attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gam
     else if (a->target_ticks < 0xFFFFu) a->target_ticks++;
     const wpn_ai_fire_t *p = wpn_vehicle_ai_fire(kind);
     if (!p) p = fire_profile(a);   /* the weapon has no firing parameters: the actor's own variant (:441) */
+    bombard_miss[slot] = (uint8_t)((bombard_miss[slot] & 7u) | (bombard_range > 0.0f && p->firing_tag == bombard_tag ? 0x80u : 0u));   /* :441: the weapon's variant, not the actor's */
     int fire = 1;
     if (a->fire.state != AIF_BURSTING) {
         if (((g->tick + (unsigned)slot) & 3u) == 0) {
@@ -2227,11 +2228,11 @@ static int gunner_attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gam
         }
         fire = a->vis;
     }
-    const float shell = a->vis || !a->seen_ever ? 0.0f : actor_bombard_range(a);
+    const float shell = a->vis || !a->seen_ever ? 0.0f : actor_bombard_range(a, slot);
     if (shell > 0.0f) {
         const float maximum = p->maximum_firing_range > 0.0f ? p->maximum_firing_range : 14.0f;
-        if (a->fire.state != AIF_BURSTING) bombard_miss[slot] = (uint8_t)((aif_next(&g->rng) >> 8) & 7u);   /* actor_combat.c:519: drawn for each burst */
-        const shz_sincos_t miss = shz_sincosf((float)bombard_miss[slot] * 0.78539816f);
+        if (a->fire.state != AIF_BURSTING) bombard_miss[slot] = (uint8_t)((bombard_miss[slot] & 0x80u) | ((aif_next(&g->rng) >> 8) & 7u));   /* actor_combat.c:519: drawn for each burst */
+        const shz_sincos_t miss = shz_sincosf((float)(bombard_miss[slot] & 7u) * 0.78539816f);
         fire = distance2(muzzle, a->last_target) < maximum * maximum;
         to[0] = a->last_target[0] + miss.cos * shell; to[1] = a->last_target[1] + miss.sin * shell; to[2] = a->last_target[2];
     }
@@ -3983,7 +3984,7 @@ __attribute__((noinline)) static void track_sight(gameplay_t *g, gameplay_actor_
             a->seen_ever = 1;
         }
         a->unseen = 0;
-        a->last_seen -= actor_bombard_range(a) > 0.0f ? GP_STEP * 0.2f : GP_STEP;   /* the 2 s memory x5: see actor_bombard_range */
+        a->last_seen -= actor_bombard_range(a, (int)(a - g->actors)) > 0.0f ? GP_STEP * 0.2f : GP_STEP;   /* the 2 s memory x5: see actor_bombard_range */
         if (a->last_seen <= 0.0f) { a->sighted = 0; a->unseen = 60; }   /* the two seconds of memory that just ran down */
     } else if (a->sighted) { a->sighted = 0; a->unseen = 60; }   /* the target was dropped (gameplay_suspend_actor) */
     else if (a->seen_ever && a->unseen < 0xFFFEu) a->unseen++;
