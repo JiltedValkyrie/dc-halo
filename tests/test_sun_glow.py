@@ -51,6 +51,14 @@ class SunGlowTests(unittest.TestCase):
                 self.assertEqual(row["tag"], tag)
                 self.assertEqual(len(row["data"]), 7)
 
+    def test_cutscene_runs_no_rays_and_says_its_vram(self):
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        draw = level[level.index("static void draw_sun(void) {"):]
+        draw = draw[:draw.index("/* CALIBUR")]
+        self.assertIn("else if (!pause_active) sun_occl_update();", draw)
+        self.assertNotIn("sun_occ.visibility =", draw)   # gameplay's fade does not start from a cutscene's full
+        self.assertEqual(level.count("SUN FLARE on:"), 1)
+
     def test_draw_sits_on_the_translucent_list(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         detail = level.index("draw_space_detail();")
