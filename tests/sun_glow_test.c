@@ -60,7 +60,11 @@ int main(void) {
     /* Rays alone: the fraction of clear points, the frame unproven. */
     sun_occl_t oc = { 0 };
     sun_occl_reset(&oc);
-    if (oc.visibility != 255 || sun_occl_latest(&oc, 0, 0) != 255 || sun_occl_latest(&oc, 0, 12) != 255 || oc.proven)
+    if (oc.visibility != 0 || oc.clear != 0 || sun_occl_latest(&oc, 0, 0) != 0)   /* entering the screen: nothing yet */
+        return 55;
+    for (int i = 0; i < SUN_OCC_POINTS; i++)
+        sun_occl_ray(&oc, i, 1);
+    if (sun_occl_latest(&oc, 0, 0) != 255 || sun_occl_latest(&oc, 0, 12) != 255 || oc.proven)
         return 32;
     for (int i = 0; i < 6; i++)
         sun_occl_ray(&oc, i, 0);
@@ -73,6 +77,8 @@ int main(void) {
     if (sun_occl_latest(&oc, 0, 12) != 128 || sun_occl_latest(&oc, 0, 12) != 0 || sun_occl_latest(&oc, 1, 12) != 21 || sun_occl_latest(&oc, 0, 12) != 128)
         return 34;
     sun_occl_reset(&oc);
+    for (int i = 0; i < SUN_OCC_POINTS; i++)
+        sun_occl_ray(&oc, i, 1);
     if (!oc.proven || sun_occl_latest(&oc, 0, 0) != 255)   /* no frame this time: rays */
         return 35;
     for (int i = 0; i < SUN_OCC_POINTS; i++)
@@ -84,6 +90,29 @@ int main(void) {
         return 37;
     if (sun_occl_smooth(0, 200, 0.01f) != 1 || sun_occl_smooth(200, 100, 0.01f) != 199 || sun_occl_smooth(100, 103, 1.0f) != 100 || sun_occl_smooth(100, 100, 1.0f) != 100)
         return 38;
+    /* The chain: the sun itself in place at half brightness; a ghost mirrored through the centre, x (1 - 2 x position); later rows times reflection 0's 0.5; the fraction scales all;
+     * only the last row fades by facing; the tint is real_argb_color, alpha first. */
+    sun_flare_row_t fr;
+    if (!sun_flare_row(0, 0.2f, 0.1f, 1.0f, 1.0f, &fr) || !near(fr.x, 0.2f) || !near(fr.alpha, 0.5f) || fr.bitmap != 0 || !near(fr.half, 0.25f) || !near(fr.r, 1.0f))
+        return 50;
+    if (!sun_flare_row(1, 0.2f, 0.1f, 1.0f, 1.0f, &fr) || !near(fr.x, 0.14f) || !near(fr.y, 0.07f) || !near(fr.alpha, 0.4f) || fr.bitmap != 1 || !near(fr.g, 128.0f / 255.0f) || !near(fr.b, 0.0f))
+        return 51;
+    if (!sun_flare_row(10, 0.2f, 0.1f, 1.0f, 0.5f, &fr) || !near(fr.alpha, 0.03f) || fr.bitmap != 6)
+        return 52;
+    if (!sun_flare_row(1, 0.2f, 0.1f, 0.5f, 1.0f, &fr) || sun_flare_row(SUN_FLARE_ROWS - 1, 0.2f, 0.1f, 0.5f, 1.0f, &fr) || sun_flare_row(1, 0.2f, 0.1f, 1.0f, 0.0f, &fr))
+        return 53;
+    if (!sun_flare_row(SUN_FLARE_ROWS - 1, 0.0f, 0.0f, 1.0f, 1.0f, &fr) || !near(fr.alpha, 0.5f) || !near(fr.half, 1.5f))
+        return 54;
+    /* Rows with a tint draw it, factor or none (rows 6, 7 have factor 0 in the tag); rows with none are white. */
+    if (!sun_flare_row(6, 0.2f, 0.1f, 1.0f, 1.0f, &fr) || !near(fr.r, 1.0f) || !near(fr.g, 128.0f / 255.0f) || !near(fr.b, 0.0f))
+        return 56;
+    if (!sun_flare_row(7, 0.2f, 0.1f, 1.0f, 1.0f, &fr) || !near(fr.r, 77.0f / 255.0f) || !near(fr.g, 0.8f))
+        return 57;
+    if (!sun_flare_row(10, 0.2f, 0.1f, 1.0f, 1.0f, &fr) || !near(fr.r, 1.0f) || !near(fr.b, 1.0f))
+        return 58;
+    /* The fraction fades over the box at the screen edge. */
+    if (!near(sun_box_share(0.0f, 0.0f, 0.7f, 0.5f), 1.0f) || !near(sun_box_share(0.7f, 0.0f, 0.7f, 0.5f), 0.5f) || sun_box_share(0.8f, 0.0f, 0.7f, 0.5f) != 0.0f || !near(sun_box_share(0.7f, -0.5f, 0.7f, 0.5f), 0.25f))
+        return 59;
     /* The BSP's outer box is the sky; a real surface, or a slope with no material, is not. */
     const float axial[3] = { 0, 1, 0 }, slope[3] = { 0.6f, 0.8f, 0 };
     if (!sun_ray_hit_is_sky(255, axial) || sun_ray_hit_is_sky(3, axial) || sun_ray_hit_is_sky(255, slope))

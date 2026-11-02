@@ -32,6 +32,20 @@ int sun_glow_eval(unsigned map, int sky, const float right[3], const float up[3]
 /* ARGB4444 white disc, alpha 15 at the centre and 0 at the rim. `side` is the width (SUN_GLOW_TEX at runtime). */
 void sun_glow_texture(unsigned short *out, unsigned side);
 
+/* The a30 sun's lens flare chain (F-LENSFLARE; lens tags sky\sky_a30\skydusk0\sun, sky\dusk\sun; rasterizer_lights.c:923-1192), bitmap flares_generic. */
+#define SUN_FLARE_ROWS 14
+#define SUN_FLARE_BITMAPS 7
+#define SUN_FLARE_TAG_A30 24u        /* a30 bitmaps.json; tests/test_sun_glow.py pins it to the name */
+typedef struct {
+    unsigned char bitmap;
+    float x, y, half;   /* view direction (x / z, y / z), half size at unit depth */
+    float r, g, b, alpha;
+} sun_flare_row_t;
+/* Row i for a sun at view (x, y) / z, `facing` = dot(view forward, sun), `fraction` = occlusion 0-1. 0: nothing to draw. Reflection 0's brightness multiplies the later ones; the
+ * point mirrors through the screen centre, only the last row fades by facing. Colour is the tint, white when the tag has none; the widget combiners' white-hot centre (T^6,
+ * rasterizer_xbox_widgets.c:525-570) is not drawn (DEPARTURE: the PVR has no such combiner). Corona rotation is not applied (DEPARTURE: under 1.6 degrees on the Xbox too). */
+int sun_flare_row(int i, float x, float y, float facing, float fraction, sun_flare_row_t *out);
+
 /* Occlusion, gameplay on a30 only (F-SUN-OCCLUSION). OpenCE counts visible pixels in a box about the flare (rasterizer_xbox_widgets.c:944); the PVR has no query.
  * Rays: 12 points over the flare's occlusion radius (50 wu at 1023.875 wu, render_sky.c:235), two a frame: the BSP, scenery with a coll tag, doors.
  * Frame probe: the last finished frame's pixels on a small core disc drawn at full strength whatever the fraction, which catches limbs and leaves with no collision.
@@ -55,7 +69,9 @@ typedef struct {
     float anchor_x, anchor_y;
 } sun_occl_t;
 
-void sun_occl_reset(sun_occl_t *s);   /* all clear, full visibility; `proven` kept */
+void sun_occl_reset(sun_occl_t *s);   /* off screen: nothing seen, visibility 0 (rasterizer_lights.c:668-676: no pixels, zero at once), the rays start again; `proven` kept */
+/* Share of OpenCE's box (half SUN_OCC_SPREAD) inside a view half extent, x and y as x / z, y / z, 0-1: the fraction fades over the screen edge. 0: wholly off. */
+float sun_box_share(float x, float y, float frustum_x, float frustum_y);
 /* Unit offset of point i (x, y) over the disc: the centre, an inner ring of 5, an outer of 6. */
 void sun_occl_offset(int i, float *x, float *y);
 void sun_occl_ray(sun_occl_t *s, int i, int clear);

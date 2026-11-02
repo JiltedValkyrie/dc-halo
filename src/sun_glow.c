@@ -88,11 +88,58 @@ int sun_glow_eval(unsigned map, int sky, const float right[3], const float up[3]
     return 1;
 }
 
+/* From the tags: bitmap, position, radius, brightness, tint r, g, b x 255; all 0 is no tint (white). All 2 flag: radius not scaled by distance. */
+static const struct {
+    unsigned char bitmap, r, g, b;
+    float position, radius, brightness;
+} sun_flare_rows[SUN_FLARE_ROWS] = {
+    { 0, 0, 0, 0, 0.0f, 0.25f, 0.5f },
+    { 1, 255, 128, 0, 0.15f, 0.025f, 0.8f },
+    { 2, 46, 199, 0, 0.18f, 0.02f, 0.8f },
+    { 2, 46, 199, 0, 0.2f, 0.07f, 0.8f },
+    { 1, 255, 128, 0, 0.26f, 0.06f, 0.8f },
+    { 4, 255, 128, 0, 0.35f, 0.09f, 0.8f },
+    { 1, 255, 128, 0, 0.37f, 0.04f, 1.0f },
+    { 1, 77, 204, 64, 0.43f, 0.03f, 1.0f },
+    { 2, 0, 71, 255, 0.45f, 0.02f, 1.0f },
+    { 5, 255, 255, 255, 0.52f, 0.05f, 0.8f },
+    { 6, 0, 0, 0, 0.61f, 0.18f, 0.12f },
+    { 4, 255, 128, 0, -0.08f, 0.05f, 0.5f },
+    { 3, 224, 110, 0, -0.11f, 0.1f, 0.5f },
+    { 2, 0, 0, 0, 0.0f, 1.5f, 1.0f },
+};
+
+int sun_flare_row(int i, float x, float y, float facing, float fraction, sun_flare_row_t *out) {
+    float a = sun_flare_rows[i].brightness * fraction;
+    if (i > 0)
+        a *= sun_flare_rows[0].brightness;
+    if (i == SUN_FLARE_ROWS - 1)
+        a *= sun_glow_strength(facing, 1.0f);   /* "distance from center": rasterizer_lights.c camera direction, the 20 degree cutoff */
+    if (!(a > 0.004f))
+        return 0;
+    const float m = 1.0f - 2.0f * sun_flare_rows[i].position, k = 1.0f / 255.0f;
+    const int none = !sun_flare_rows[i].r && !sun_flare_rows[i].g && !sun_flare_rows[i].b;
+    out->bitmap = sun_flare_rows[i].bitmap;
+    out->x = x * m;
+    out->y = y * m;
+    out->half = sun_flare_rows[i].radius;
+    out->r = none ? 1.0f : (float)sun_flare_rows[i].r * k;
+    out->g = none ? 1.0f : (float)sun_flare_rows[i].g * k;
+    out->b = none ? 1.0f : (float)sun_flare_rows[i].b * k;
+    out->alpha = a;
+    return 1;
+}
+
 void sun_occl_reset(sun_occl_t *s) {
-    s->clear = (unsigned short)((1u << SUN_OCC_POINTS) - 1u);
+    s->clear = 0;
     s->next = 0;
-    s->visibility = 255;
+    s->visibility = 0;
     s->dark = s->still = 0;
+}
+
+float sun_box_share(float x, float y, float frustum_x, float frustum_y) {
+    const float k = 0.5f / SUN_OCC_SPREAD;
+    return shz_saturatef((frustum_x - shz_fabsf(x)) * k + 0.5f) * shz_saturatef((frustum_y - shz_fabsf(y)) * k + 0.5f);
 }
 
 void sun_occl_offset(int i, float *x, float *y) {
