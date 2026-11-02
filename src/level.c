@@ -726,6 +726,7 @@ static uint8_t sky_mesh_ready[2];   /* sky model geometry per scenario sky (load
 static pvr_poly_hdr_t space_stars_header, space_galaxy_header;
 static uint32_t space_engine_shader = UINT32_MAX;
 #if SHADERS_TEST
+static void ng_lists_free(void);
 static void ng_resolve(void);   /* near ground pass: the map's grass and snow shaders */
 #endif
 static uint32_t lift_beam_shader = UINT32_MAX;   /* the BSP material of a50's grav lift energy column (grav lift energy shader), resolved at load through the tag names; DEBUG TOOLS HIDE GRAV LIFT skips it */
@@ -2086,6 +2087,9 @@ static int gsky_uses(int entry);
 static int sky_mesh_backdrop(void);
 static int sky_mesh_detail(void);
 static void load_cards(void);
+#if SHADERS_TEST
+static void ng_pictures_load(void);
+#endif
 static void resolve_card_requests(void);
 static void preload_model_textures(int heroes_only);
 static int cluster_at(const float p[3]);
@@ -2971,6 +2975,9 @@ static int load_assets(const char *name) {
         lazy_reserve_decide();       /* a30 b8 UPFAILs: the effect / weapon bitmaps that upload later keep their bytes free */
         xfar_load_cross_quads();   /* XFAR: the tree cross-quads take only the VRAM the HUD, the world and the models left (XFAR_VRAM_RESERVE kept); before the ship cards (bug report V2: far cards first) */
         ram_step_row(RAM_STEP_CROSS_QUADS);
+#if SHADERS_TEST
+        ng_pictures_load();
+#endif
         load_cards();
         resolve_card_requests();
     } else lazy_reserve = FIT_SLACK;
@@ -3144,6 +3151,9 @@ static int load_assets_firefight(const char *name) {
     xfar_load_cross_quads();   /* XFAR first: the trees' cross-quads must load, and a tree with a card never loads its mesh textures (preload_model_textures) */
     preload_model_textures(0);
     lazy_reserve_decide();   /* a30 b8 UPFAILs: the effect / weapon bitmaps that upload later keep their bytes free */
+#if SHADERS_TEST
+    ng_pictures_load();
+#endif
     load_cards();
     resolve_card_requests();
     load_phase("model tex/cards");
@@ -3179,6 +3189,9 @@ static void unload_models(void);
 static void actor_death_reset(int drops);
 
 static void unload_bsp(void) {
+#if SHADERS_TEST
+    ng_lists_free();   /* before the next BSP's hold: a list malloc'd in play must not pin the heap under it */
+#endif
     alloc_guard_reset(&detail_guard);
     lm_layer_free();
     free(bump_basis); bump_basis = NULL;
@@ -4064,6 +4077,12 @@ static float water_sky[3];
 static float detail_scroll_u, detail_scroll_v;   /* added to a detail layer's uv: the water ripple's scroll (draw_detail), 0 for every other layer */
 static int detail_nudge;   /* draw_detail: a water ripple's layer is lifted DETAIL_NUDGE_WU toward the eye (draw_chunk), so its triangles sort after the body's */
 #define DETAIL_NUDGE_WU 0.05f   /* wu: the water ripple's lift (convert_bsp.py COINCIDENT_NUDGE is the sheets' own) */
+#if SHADERS_TEST
+/* WATER DEPTH TEST (F-WATER-ZFIGHT), one suspect at a time: water and flow rung lift / 4; ripple lift / 4; world near plane 0.25 wu (a diagnosis, never ship: it opens walls) */
+enum { WATER_Z_OFF, WATER_Z_LADDER, WATER_Z_RIPPLE, WATER_Z_NEAR };
+static int water_z_test;
+#define WATER_Z_NEAR_WU 0.25f
+#endif
 static inline const bsp_world_env *water_row(uint32_t material) {
     return world_env && (world_env[material].flags & WATER_ROW) ? &world_env[material] : NULL;
 }
@@ -4583,7 +4602,11 @@ static void draw_chunk(const bsp_chunk *c) {
                 } else {
                     SHZ_PREFETCH(&src[i + 2]);
                     p = shz_xmtrx_transform_point3(shz_vec3_init(src[i].x, src[i].y, src[i].z));
+#if SHADERS_TEST
+                    if (detail_nudge) p.z -= water_z_test == WATER_Z_RIPPLE ? DETAIL_NUDGE_WU * 0.25f : DETAIL_NUDGE_WU;
+#else
                     if (detail_nudge) p.z -= DETAIL_NUDGE_WU;   /* view z is depth (positive in front): toward the eye */
+#endif
                     xf_out[i] = outcode(p.x, p.y, p.z);
                 }
                 o[0] = p.x; o[1] = p.y; o[2] = p.z;
@@ -4684,7 +4707,12 @@ static void draw_chunk(const bsp_chunk *c) {
 /* The world depth ladder (env_reflect.h): every pass drawn through here takes its material's rung on top of the pass's own scale (the reflection passes set strip_z_scale / emit_z_scale
  * to their small rungs before the call), strips and clipped triangles alike. */
 static void draw_chunk_ranked(const bsp_chunk *c) {
+#if SHADERS_TEST
+    const float sz = strip_z_scale, ez = emit_z_scale, ms0 = mat_zs && !cinema_mode && c->material < counts[0] ? mat_zs[c->material] : 1.0f;
+    const float ms = water_z_test == WATER_Z_LADDER && flow_row(c->material) ? 1.0f + (ms0 - 1.0f) * 0.25f : ms0;
+#else
     const float sz = strip_z_scale, ez = emit_z_scale, ms = mat_zs && !cinema_mode && c->material < counts[0] ? mat_zs[c->material] : 1.0f;   /* a baked scene keeps b10's flat world ladder (her order 2026-10-30: x10 unchanged) */
+#endif
     strip_z_scale = sz * ms; emit_z_scale = ez * ms;
     draw_chunk(c);
     strip_z_scale = sz; emit_z_scale = ez;
@@ -7317,7 +7345,7 @@ static void pose_device(const model_t *m, const device_t *dev, anim_mat_t skin[]
 }
 
 /* PERF (her ruling 2026-10-28, after the a10c hall boot: doors were 4000 of 11961 triangles in view): Halo: DCE DEPARTURE. A door (device
- * type 0) that is fully open (position 1, OpenCE's open end of the range whatever DEVICE_F_REVERSED does to the animation frame) and not moving
+ * type 0) that is fully open (position 1; never a reversed one, position 1 is its clip frame 0, the shut bind pose) and not moving
  * back is not drawn, on every map, until it starts to close (position_velocity < 0) or is pushed off 1. OpenCE draws the open door
  * (render_objects.c render_object_list draws every visible object). Dreamcast constraint: SH4 vertex cost of the slid-away leaves. Only the
  * drawn model goes: the device, its collision boxes and the portal gate are untouched. Remaining difference: an open door's frame or leaf
@@ -7327,7 +7355,7 @@ static void pose_device(const model_t *m, const device_t *dev, anim_mat_t skin[]
 static int door_open_hidden(const placement_t *pl) {
     if (pl->kind != 5 || pl->device < 0 || pl->device >= DEVICE_NAMES || !models[pl->model].door_named) return 0;
     const device_t *dev = &devices.dev[pl->device];
-    return dev->valid && dev->type == 0 && dev->position >= 1.0f && dev->position_velocity >= 0.0f;
+    return dev->valid && dev->type == 0 && !(dev->dflags & DEVICE_F_REVERSED) && dev->position >= 1.0f && dev->position_velocity >= 0.0f;
 }
 
 /* PERF (her ruling 2026-10-28, after the a10c hall boot: 6 airlock doors in view, 5352 of 17117 vertices): Halo: DCE DEPARTURE. An airlock door
@@ -7354,7 +7382,7 @@ static int door_airlock_hidden(const placement_t *pl, float dist2) {
 static int device_posed(const model_t *m, const placement_t *pl) {
     if (pl->device < 0 || !device_posable(m)) return 0;
     const device_t *dev = &devices.dev[pl->device];
-    return dev->position != 0.0f || dev->position_velocity != 0.0f || (dev->power != 1.0f && m->device_power_anim >= 0);
+    return dev->position != device_bind_position(dev) || dev->position_velocity != 0.0f || (dev->power != 1.0f && m->device_power_anim >= 0);
 }
 
 /* Re-pose the collision of every bound device whose position or power changed (all: also the unchanged ones, after
@@ -18561,8 +18589,9 @@ static uint32_t ng_shader[NG_SHADERS];
 static uint8_t ng_shader_snow[NG_SHADERS];
 static uint8_t ng_shader_count;
 static int ng_grass, ng_snow;   /* VIDEO values (video_apply_options) */
+static uint8_t ng_row_due;       /* the serial row of this load not yet written */
 static uint8_t ng_pt_bin;       /* level_pvr_start opened the PT bin */
-static uint32_t (*ng_tris)[3];  /* near triangles, absolute vertex indices; malloc while a row is on, ng_lists_free at OFF */
+static uint32_t (*ng_tris)[3];  /* near triangles, absolute vertex indices; malloc while a row is on, ng_lists_free at OFF and in unload_bsp */
 static float *ng_tri_d;
 static uint8_t ng_cap_logged;
 static ng_tuft_t *ng_tufts;
@@ -18581,7 +18610,8 @@ static void ng_pictures_forget(void) { for (int i = 0; i < NG_PICS; i++) ng_pics
 /* Load: the map's grass and snow shaders by tag name (as lift_beam_shader). */
 static void ng_resolve(void) {
     static const struct { const char *name; uint8_t snow; } names[] = {
-        { "levels\\a30\\shaders\\cell02_ground", 0 }, { "levels\\a30\\shaders\\cell02_ground_highland", 0 }, { "levels\\a30\\shaders\\cell02_riverbed", 0 },
+        { "levels\\a30\\shaders\\cell02_ground", 0 }, { "levels\\a30\\shaders\\cell02_ground_highland", 0 }, { "levels\\a30\\shaders\\cell02_riverbed", 0 },   /* a30_b */
+        { "levels\\a30\\shaders\\cell01_ground", 0 }, { "levels\\a30\\shaders\\cell01_ground_highland", 0 }, { "levels\\a30\\shaders\\riverbed", 0 },   /* a30_a */
         { "levels\\b40\\shaders\\b40_cliff_cmap", 1 }, { "levels\\b40\\shaders\\b40_cliff_cmapb", 1 }, { "levels\\b40\\shaders\\b40_cliff_snow", 1 }, { "levels\\b40\\shaders\\b40_cliff_ice", 1 }, { "levels\\b40\\shaders\\b40_cliff_iceb", 1 },
     };
     ng_shader_count = 0;
@@ -18596,6 +18626,7 @@ static void ng_resolve(void) {
                 if (!known) { ng_shader[ng_shader_count] = materials[i].shader; ng_shader_snow[ng_shader_count++] = names[n].snow; }
             }
     }
+    ng_row_due = 1;
 }
 
 static const ng_picture_t *ng_picture(int which) {
@@ -18641,6 +18672,13 @@ static const ng_picture_t *ng_picture(int which) {
         free(texels);
     }
     return p->state == 1 ? p : NULL;
+}
+
+/* Load, before the cards: at the first drawn frame 640x480 has too little left (c40 418 KB free, floor 440 KB). A row turned on in the pause menu still takes its picture when first drawn. */
+static void ng_pictures_load(void) {
+    if (!ng_snow || !ng_shader_count || !ng_shader_snow[0]) return;
+    ng_picture(NG_PIC_SNOW);
+    if (ng_snow > 1) ng_picture(NG_PIC_SNOW2);
 }
 
 /* Both rows OFF: the lists' memory back (video_apply_options). */
@@ -18782,12 +18820,21 @@ static void ng_draw_tufts(const ng_picture_t *pic, int lit) {
     }
 }
 
+/* One row a load, at the first gameplay frame: why a row shows nothing. */
+static void ng_row(void) {
+    if (!ng_row_due) return;
+    ng_row_due = 0;
+    printf("SHADERS: near ground %d shaders, grass %d, PT bin %d, snow %d, %d tris, %d tufts, walk %d\n", (int)ng_shader_count, ng_grass, (int)ng_pt_bin, ng_snow, (int)ng_tri_count, (int)ng_tuft_count, walk_mode);
+}
+
 /* draw_detail: the TR rows */
 static void draw_near_ground(void) {
-    if (!ng_shader_count || !walk_mode || cinema_mode) return;
+    if (cinema_mode) return;
+    if (!ng_shader_count || !walk_mode) { ng_row(); return; }
     const int snow = ng_shader_snow[0];   /* a map has one kind of shader in the table: GRASS has no effect on snow, SNOW none on grass */
-    if (snow ? !ng_snow : ng_grass != NG_GRASS_SOFT) return;
+    if (snow ? !ng_snow : ng_grass != NG_GRASS_SOFT) { ng_row(); return; }
     ng_lists_for(snow);
+    ng_row();
     detail_offset_n = DETAIL_NEUTRAL_MUL2;
     detail_xf_chunk = NULL;
     if (snow) {
@@ -18810,11 +18857,13 @@ static void ng_refused_line(void) {
 static void draw_near_ground_pt(void) {
     if (!ng_pt_bin) return;
     const int on = ng_grass == NG_GRASS_PT && ng_shader_count && !ng_shader_snow[0] && walk_mode && !cinema_mode;
+    if (!on && !cinema_mode) ng_row();
     pvr_list_begin(PVR_LIST_PT_POLY);
     if (on) {
         draw_alpha = 255;
         detail_offset_n = 0.0f;
         ng_lists_for(0);
+        ng_row();
         ng_draw_tufts(ng_picture(NG_PIC_PT), 1);
     }
     pvr_list_finish();
@@ -21165,6 +21214,7 @@ static void video_apply_options(const video_t *video) {
 #if SHADERS_TEST
     ng_grass = video ? video->shader_grass : 0;
     ng_snow = video ? video->shader_snow : 0;
+    water_z_test = video ? video->shader_water_z : 0;
     if (!ng_grass && !ng_snow) ng_lists_free();
 #endif
     vehicle_fx_set_percent(video && video->vehicle_particles >= 0 && video->vehicle_particles < VIDEO_VEHICLE_PARTICLE_COUNT ? video_vehicle_particle_pct[video->vehicle_particles] : 100);   /* VEHICLE PARTICLES (Halo: DCE DEPARTURE, src/vehicle_fx_density.h) */
@@ -22929,6 +22979,15 @@ static void render_world(void) {
     hero512_frame();
     soft_casters = 0;   /* ... and its soft self-shadow characters (head_ss_prepare) */
     fairy_count = 0;    /* ... and its FAIRY feet (fairy_capture) */
+#if SHADERS_TEST
+    {   /* the plane only while no cutscene owns it; a row on a change, never per frame */
+        static int water_z_said, water_z_near_set;
+        const int want = water_z_test == WATER_Z_NEAR && !cinema_mode;
+        if (want && world_near_z == NEAR_Z_WORLD) { world_near_z = near_z = WATER_Z_NEAR_WU; water_z_near_set = 1; }
+        else if (!want && water_z_near_set) { if (world_near_z == WATER_Z_NEAR_WU) world_near_z = near_z = NEAR_Z_WORLD; water_z_near_set = 0; }
+        if (water_z_said != water_z_test) { water_z_said = water_z_test; printf("SHADERS: water depth test %d, near %.4f\n", water_z_test, (double)world_near_z); }
+    }
+#endif
     build_chunk_order();
     visible_clusters = 0;
     for (uint32_t c = 0; c < counts[1]; c++)
@@ -34355,6 +34414,9 @@ begin_map:
         if(!forced_status) campaign_bsp_hold_named(name);   /* this BSP's hole, held before level_view's own small loads (dialogue index, tuners, ...) */
         status=forced_status ? forced_status : level_view(name,controls,video,1);
         printf("LEVEL EXIT: %s status %d (%s)\n",name?name:"(no load)",status,forced_status?"forced":status==2?"bsp switch":status==3?"scene":status==4?"mission won":status==5?"revert":status==6?"quit to menu":status==1?"viewer exit":status<0?"error":"other");   /* F92: why the level was left */
+#if SHADERS_TEST
+        if(status==2||status==3||status==5) { heap_leak_row("swap exit"); heap_census_row("swap exit"); }   /* which swap shrinks the hole, and who pins it (c40_b, b2 boot); once per exit, the census on SERIAL LOG FULL only */
+#endif
         campaign_bsp_level_end();   /* load_assets freed it; a level_view that returned before its load (an early failure) must not keep the hole through the next scene (an arena stays: BSP ARENA) */
         forced_status=0;
         if(status==6) { if(!quit_saved) save_write(0);quit_saved=0;campaign_free(&campaign);campaign_valid=checkpoint_valid=0;result=0;break; }

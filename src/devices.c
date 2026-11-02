@@ -479,11 +479,11 @@ int devices_box_at_rest(const devices_t *d, unsigned box) {
 
 /* level.c door_open_hidden hides the mesh of a door (a model whose tag name says door) at position 1 and not closing, and a graph-less model
  * is never re-posed (devices_refresh_poses skips it), so its baked collision would stand in an invisible doorway. The same condition removes the box:
- * a valid type 0 device at position 1 with velocity >= 0. Plain boxes never set open_hidden (the plain-box rule below stays as it was). */
+ * a valid type 0 device, not reversed, at position 1 with velocity >= 0. Plain boxes never set open_hidden (the plain-box rule below stays as it was). */
 int devices_box_open_passable(const devices_t *d, unsigned box) {
     if (box >= d->count || !d->boxes[box].open_hidden || d->boxes[box].id >= DEVICE_NAMES) return 0;
     const device_t *dev = &d->dev[d->boxes[box].id];
-    return dev->valid && dev->type == 0 && dev->position >= 1.0f && dev->position_velocity >= 0.0f;
+    return dev->valid && dev->type == 0 && !(dev->dflags & DEVICE_F_REVERSED) && dev->position >= 1.0f && dev->position_velocity >= 0.0f;
 }
 
 static float trace_boxes(const devices_t *d, const float a[3], const float b[3], float radius, float normal[3], int *hit_id, int skip_featured) {

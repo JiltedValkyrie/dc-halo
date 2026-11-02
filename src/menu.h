@@ -64,6 +64,7 @@ typedef struct {
 #if SHADERS_TEST
     int shader_grass;     /* GRASS near_ground.h NG_GRASS_*: one value, the two blades never together. v41 byte 327; the PT value applies from the next level load. Not a QUALITY knob */
     int shader_snow;      /* SNOW 0 OFF, 1, 2 layers (NG_SNOW_VALUES): v41 byte 328. Not a QUALITY knob */
+    int shader_water_z;   /* WATER DEPTH TEST (F-WATER-ZFIGHT) level.c WATER_Z_*: this session only, no save byte */
 #endif
     int shader_water;     /* WATER RIPPLES 0..VIDEO_WATER_RIPPLE_STEPS (0 = OFF, 25 % a step; test row, her ask 2026-11-01): HALOCFG v41 byte 326. Not a QUALITY knob: no preset changes it */
     int age;              /* AGE 0..99 (0 = OFF; user 2026-10-22, "the DOA2 age slider"): a GENERAL intensity setting, stored in its own byte (HALOCFG v38); today it drives
@@ -164,7 +165,7 @@ typedef enum {
     VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS, /* REFLECTIONS */
     VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_FLASHLIGHT_SENS, VROW_ANTI_ALIASING, /* SHADERS: */ VROW_SHADER_WATER,
 #if SHADERS_TEST
-    VROW_SHADER_GRASS, VROW_SHADER_SNOW,
+    VROW_SHADER_GRASS, VROW_SHADER_SNOW, VROW_SHADER_WATER_Z,
 #endif
                                                      /* EFFECTS */
     VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_UPFAILS,                                                                /* DEBUG (dev images only) */
@@ -176,7 +177,8 @@ typedef enum {
 #if SHADERS_TEST
 #define VIDEO_GRASS_VALUES 3   /* near_ground.h NG_GRASS_VALUES */
 #define VIDEO_SNOW_VALUES 3    /* near_ground.h NG_SNOW_VALUES */
-#define VROW_SHADER_LAST VROW_SHADER_SNOW
+#define VIDEO_WATER_Z_VALUES 4
+#define VROW_SHADER_LAST VROW_SHADER_WATER_Z
 #else
 #define VROW_SHADER_LAST VROW_SHADER_WATER
 #endif
