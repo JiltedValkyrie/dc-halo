@@ -134,3 +134,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - SIDES: Lead first held the split (keeps the tester b8 fix at main.c:556: READ on leave). Scholar: B everywhere, one rule the player can learn (READ = read to the end), a split makes one document behave two ways, an accidental B press at the first line of THE RUBBLE or THE LONG WATCH must not bury it as READ. Her words: "Option B is the better option", "Ask Scholar for their opinion and you decide."
 - CALL (Lead): B everywhere. Reverses the b8 rule (opening and CODEX reads no longer mark READ on an early close). Auto-play: first clear only, one document per run, 29 and 30 NEW only, documents before armour-up/reward.
 - WHY: one learnable rule, no accidental burial of story text; cost ~0 B (no separate path). Risk: a tester who opens a document and leaves sees NEW again; the 25 EARNED nudge back is the point. Boot check: close early from CODEX and from auto-play, both stay NEW.
+
+## 2026-11-02 | OUTPOST documents pay SUPPLY (her yes to Lead recommendation B)
+
+- QUESTION: reading a document to the end paid only 25 EARNED (lifetime tally, buys nothing: armour tier comes from the story chain, outpost_armour.h:29). Help text "earn SUPPLY" would be false. Keep and say EARNED (A) or pay SUPPLY too (B)?
+- CALL (Lead, her yes): B. Reading to the end pays 25 SUPPLY and 25 EARNED, once per document, every document including the opening. Help text says SUPPLY.
+- WHY: only honest reward; at most 775 SUPPLY (15 % of BASE 5,100), paced by the story, no farming (read bit pays once); about +35 B text. Parity checks the economy; old saves: documents already read pay nothing retroactively.
