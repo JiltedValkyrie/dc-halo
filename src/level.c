@@ -2573,7 +2573,13 @@ static void load_mover(const char *path) {
         if (rc != AMOVE_LOAD_NO_RAM || !campaign_additions_yield("the OpenCE mover")) break;
     }
 }
+#if SHADERS_TEST
+void alloc_tag_new_load(void);
+#endif
 static int load_assets(const char *name) {
+#if SHADERS_TEST
+    alloc_tag_new_load();
+#endif
     char path[96];
     env_caps_apply();   /* SPHERE MAP CAP: a baked cutscene keeps the full set, gameplay the capped one (the uploads below read it) */
     menu_debug_clusters = 0; menu_debug_teleport = -1; menu_debug_give = 0;   /* DEBUG TELEPORT: a request from the last map never jumps the first frame of this one */
@@ -21411,6 +21417,13 @@ static void menu_pvr_start(void) {
 }
 
 static void video_setup(const video_t *video) {
+    {   /* once a load, every serial tier: each log names its video settings */
+        static const char *const names[VIDEO_PRESETS] = { "PERFORMANCE", "BALANCED", "FIDELITY", "XTREME" };
+        const int preset = video_preset_of(video), w = video_res_width[video->res_index];
+        printf("VIDEO preset=%s res=%dx%d AA=%s draw=", preset >= 0 && preset < VIDEO_PRESETS ? names[preset] : "CUSTOM", w, w == 320 ? 240 : 480, video->anti_aliasing == VIDEO_AA_2X ? "2X" : "off");
+        if (video->draw_distance == VIDEO_DRAW_DYNAMIC) printf("DYNAMIC\n");
+        else printf("%d\n", video_draw_percent(video->draw_distance));
+    }
     video_setup_target(video);
     video_apply_options(video);
 }
