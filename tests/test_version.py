@@ -55,6 +55,23 @@ class VersionTests(unittest.TestCase):
         for line in compiles:
             self.assertNotIn("HALO_BUILD_NUMBER", line)   # never on every object
 
+    def test_shown_short(self):
+        """F-VERSION-VV: the screen's version_text: "v0.5.3 b6", one v, whatever follows the number."""
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("host gcc unavailable")
+        draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
+        i = draw.index("static int version_text(")
+        fn = draw[i:draw.index("\n}\n", i) + 3]
+        src = ('#include <stdio.h>\ntypedef struct { const char *version; } menu_draw_info_t;\n' + fn +
+               'int main(int c, char **a) { char o[40]; menu_draw_info_t i = { a[1] }; (void)c; if (version_text(&i, o, sizeof(o))) puts(o); return 0; }\n')
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "s.c").write_text(src, encoding="utf-8")
+            exe = Path(tmp) / "s.exe"
+            subprocess.run([cc, "-std=c11", str(Path(tmp) / "s.c"), "-o", str(exe)], check=True)
+            for full, short in (("v0.5.3 Build 7 (abc1234)", "v0.5.3 b7"), ("v0.5.3 Build 12 Debug Mode (abc1234-dirty)", "v0.5.3 b12")):
+                self.assertEqual(subprocess.run([str(exe), full], capture_output=True, text=True, check=True).stdout.strip(), short)
+
     def test_drawn_on_title_and_pause(self):
         main = (ROOT / "src/main.c").read_text(encoding="utf-8")
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
