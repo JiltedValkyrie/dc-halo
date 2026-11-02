@@ -2006,6 +2006,15 @@ class Compiler:
                 self.veh_event("load_squad", vname, ref, self.seat_mask(args[0], self.nodes[args[1]].get("text") or ""))
                 self.pilots_loaded(ref, vname)
                 return
+            if vname is not None and what == "list_get" and found[1] in ("banshee", "banshee_oldplayback") and getattr(self.map, "BANSHEE_LIST_PILOTS", False):
+                # d20 ending_banshees: one Elite of a one-unit squad into the driver seat (units.c vehicle_scripting_load_magic); the module says so, d40's trench pilots stay as baked
+                owner, owner_args, _ = self.parse(what_args[0])
+                if owner != "ai_actors" or int(self.constant(what_args[1])) != 0:
+                    raise ValueError(f"{self.owner}: vehicle_load_magic of a list_get other than the first of ai_actors at {datum}")
+                ref = self.nodes[owner_args[0]]["data"]
+                self.veh_event("load_squad", vname, ref, self.seat_mask(args[0], self.nodes[args[1]].get("text") or ""))
+                self.pilots_loaded(ref, vname)
+                return
             if vname is not None and what in ("player0", "player1"):
                 # P-C2: the player is put into the seat at once (the extraction Pelican's p-riderlf); the second player does not exist here
                 label = self.nodes[args[1]].get("text") or ""
