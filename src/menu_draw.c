@@ -650,20 +650,28 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
 
 static void page_main(page_t *p, const menu_t *m) {
     /* by id (menu.h main_id_t); the order on screen is menu.c menu_main_order */
-    static const char *const labels[MAIN_IDS] = { "CAMPAIGN", OUTPOST_RELEASE ? "OUTPOST" : "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "CREDITS" };
+    static const char *const labels[MAIN_IDS] = { "CAMPAIGN", "MULTIPLAYER", OUTPOST_RELEASE ? "OUTPOST" : "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "CREDITS" };
     static const char *const notes[MAIN_IDS] = {
-        "Campaign: choose any level.",
+        "Campaign: choose any level.", "",
         "Survive waves of the Flood or Covenant in a ruined arena. Play alone or with up to 3 teammates.",
         "Model viewer: heroes, enemies, vehicles, weapons.",
         "The music player. Play the albums back to back or one track at a time.",
         "Controls, video, audio and console.", "The people behind Halo."
     };
     begin(p, NULL, 0, 0);
-    p->list_top = 170; p->card_top = 120;   /* under the logo and its line */
+    p->list_top = 170; p->card_top = 120; p->pitch = 36;   /* under the logo and its line; 36 at any row count: nothing jumps when a row appears (F-MP-GREY) */
     p->s->text(p->s->user, MW_FONT_SMALL, 44, 114, "DREAMCAST EVOLVED", MW_MUTE, 100);
     draw_version(p);
     const int rows = menu_main_rows(m), cursor = m->main_row >= 0 && m->main_row < rows ? m->main_row : 0;   /* a running campaign hides OUTPOST FIREFIGHT, DREAMCAST MAGIC and DISCOGRAPHY */
-    for (int i = 0; i < rows; i++) list_row(p, i, i == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[menu_main_id(m, i)], NULL, i == cursor);
+    for (int i = 0; i < rows; i++) {
+        if (menu_main_id(m, i) == MAIN_MULTIPLAYER) {   /* F-MP-GREY: faint, no slab, no card; two pieces close the font's wide A-Y */
+            const int x = LIST_X + 4, base = p->list_top + i * p->pitch;
+            p->s->text(p->s->user, MW_FONT_ITEM, x, base, "MULTIPLA", MW_FAINT, MD_ROW_SCALE);
+            p->s->text(p->s->user, MW_FONT_ITEM, x + tw(p->s, MW_FONT_ITEM, "MULTIPLA", MD_ROW_SCALE) - 2, base, "YER", MW_FAINT, MD_ROW_SCALE);
+            continue;
+        }
+        list_row(p, i, i == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[menu_main_id(m, i)], NULL, i == cursor);
+    }
     const int sel = menu_main_id(m, cursor);
     card_t c = { 0 };
     c.name = cursor == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[sel];

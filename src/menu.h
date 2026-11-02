@@ -133,10 +133,10 @@ enum { BASE_MSG_NONE, BASE_MSG_BOUGHT, BASE_MSG_SHORT, BASE_MSG_MAX, BASE_MSG_CL
 enum { PROFILE_TAG, PROFILE_FRIEND, PROFILE_COLOUR, PROFILE_GENDER, PROFILE_INTERESTS, PROFILE_FIELD0, PROFILE_ROMANCE = PROFILE_FIELD0 + OPS_BACKSTORY, PROFILE_RANDOM, PROFILE_ID, PROFILE_DONE, PROFILE_ROWS };
 /* DISCOGRAPHY (src/discography.h, discog_player.h; main.c discog_host): the music player of the main menu, after FIREFIGHT. A Halo: DCE DEPARTURE, not OpenCE. Kill switch: 0 hides the row. */
 #define DISCOGRAPHY_MODE 1
-#define MAIN_ROWS (3 + GALLERY_MODE + FIREFIGHT_MODE + DISCOGRAPHY_MODE)
+#define MAIN_ROWS (4 + GALLERY_MODE + FIREFIGHT_MODE + DISCOGRAPHY_MODE)
 /* The MAIN MENU rows by id (user 2026-10-24: play modes first, then the extras, then the options, CREDITS last). menu_main_order is the ONE table of the display order: row -> id.
  * Every row keeps its id and its behaviour; only the order on screen is this table's. The pause menu's first row (RESUME) is the CAMPAIGN id and stays on top. */
-typedef enum { MAIN_CAMPAIGN, MAIN_FIREFIGHT, MAIN_GALLERY, MAIN_DISCOGRAPHY, MAIN_SETTINGS, MAIN_CREDITS, MAIN_IDS } main_id_t;
+typedef enum { MAIN_CAMPAIGN, MAIN_MULTIPLAYER, MAIN_FIREFIGHT, MAIN_GALLERY, MAIN_DISCOGRAPHY, MAIN_SETTINGS, MAIN_CREDITS, MAIN_IDS } main_id_t;
 extern const uint8_t menu_main_order[MAIN_ROWS];
 extern int menu_codex_max_scroll;   /* see menu.c */
 int menu_main_row_of(int id);   /* the display row of an id in the full list (no campaign running), -1 when that mode is switched off */

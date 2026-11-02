@@ -632,7 +632,7 @@ int menu_codex_max_scroll;
 
 /* the display order of the MAIN MENU (menu.h main_id_t): CAMPAIGN, FIREFIGHT (play modes), DREAMCAST MAGIC, DISCOGRAPHY (extras), SETTINGS (CONTROLS, VIDEO, AUDIO, CONSOLE), CREDITS */
 const uint8_t menu_main_order[MAIN_ROWS] = {
-    MAIN_CAMPAIGN,
+    MAIN_CAMPAIGN, MAIN_MULTIPLAYER,
 #if FIREFIGHT_MODE
     MAIN_FIREFIGHT,
 #endif
@@ -687,7 +687,7 @@ int menu_main_row_of(int id) {
 /* Which ids a running campaign hides (menu.h menu_main_rows). */
 /* campaign: 0 title, 1 a campaign running, 2 an OUTPOST / FIREFIGHT run running (its pause menu has no VIDEO row either: the arena's props, world and objects are fixed, VIDEO stays on the title's main menu). */
 static int main_mode(const menu_t *m) { return m->campaign_active ? (m->run_active ? 2 : 1) : 0; }
-static int main_hidden(int id, int campaign) { return campaign && (id == MAIN_FIREFIGHT || id == MAIN_GALLERY || id == MAIN_DISCOGRAPHY || id == MAIN_CREDITS); }
+static int main_hidden(int id, int campaign) { return campaign && (id == MAIN_MULTIPLAYER || id == MAIN_FIREFIGHT || id == MAIN_GALLERY || id == MAIN_DISCOGRAPHY || id == MAIN_CREDITS); }
 static int main_rows_for(int campaign) {
     int n = 0;
     for (int i = 0; i < MAIN_ROWS; i++) n += !main_hidden(menu_main_order[i], campaign);
@@ -1313,11 +1313,13 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         const int wrapped_up = !(movement & INPUT_DOWN) && *row == 0;
         *row = (*row + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows;
         if (wrapped_up && m->page == PAGE_SETTINGS && menu_settings_row_id(m, *row) == SROW_DEFAULTS) (*row)--;   /* a wrap never lands on RESTORE ALL DEFAULTS */
+        if (m->page == PAGE_MAIN && menu_main_id(m, *row) == MAIN_MULTIPLAYER) *row = (*row + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows;   /* F-MP-GREY: the cursor never rests on it */
         return MENU_MOVE;
     }
     if (m->page == PAGE_MAIN) {
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         const int id = menu_main_id(m, *row);   /* a row of the list shown now (a running campaign hides the modes) */
+        if (id == MAIN_MULTIPLAYER) return MENU_SILENT;
         if (id == MAIN_GALLERY) {   /* DREAMCAST MAGIC: main.c runs level_gallery; not over a campaign in progress (it would drop that map's tables) */
             if (m->campaign_active) return MENU_SILENT;
             m->launch_level = 6;

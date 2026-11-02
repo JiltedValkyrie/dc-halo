@@ -70,7 +70,7 @@ class FirefightPins(unittest.TestCase):
     def test_menu_wiring(self):
         menu_h = read("src/menu.h")
         self.assertIn("#define FIREFIGHT_MODE 1", menu_h)
-        self.assertIn("#define MAIN_ROWS (3 + GALLERY_MODE + FIREFIGHT_MODE + DISCOGRAPHY_MODE)", menu_h)   # DISCOGRAPHY is the row after FIREFIGHT
+        self.assertIn("#define MAIN_ROWS (4 + GALLERY_MODE + FIREFIGHT_MODE + DISCOGRAPHY_MODE)", menu_h)   # DISCOGRAPHY is the row after FIREFIGHT
         self.assertIn("m->launch_level = 9;", read("src/menu.c"))
         main_c = read("src/main.c")
         self.assertIn("level_firefight(&menu.controls,&menu.video,", main_c)
