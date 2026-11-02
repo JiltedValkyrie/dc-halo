@@ -140,3 +140,10 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - QUESTION: reading a document to the end paid only 25 EARNED (lifetime tally, buys nothing: armour tier comes from the story chain, outpost_armour.h:29). Help text "earn SUPPLY" would be false. Keep and say EARNED (A) or pay SUPPLY too (B)?
 - CALL (Lead, her yes): B. Reading to the end pays 25 SUPPLY and 25 EARNED, once per document, every document including the opening. Help text says SUPPLY.
 - WHY: only honest reward; at most 775 SUPPLY (15 % of BASE 5,100), paced by the story, no farming (read bit pays once); about +35 B text. Parity checks the economy; old saves: documents already read pay nothing retroactively.
+
+## 2026-11-02 | b7 link map: resident +1,516 B over b6 (Parity gate NOT MET), accepted with offset plan
+
+- QUESTION: b7 merged text+bss is 3,901,100 B vs b6 3,899,584 B (text +2,252, data 0, bss -736 = +1,516 B). Rule: resident growth with no offset goes BACK. Accept or send back?
+- SIDES: Parity: reviewed items net -703 B (autoplay +336, sun bss -1,038), the rest +2,219 B text is menus/title code (load_logo +736, scene_render +700, scene_init +608, footer, draw_version) and sun rodata +448/+160; next image adds about +3 KB (title sun +1,180, sheen +840, hero +670). 0.07 % of the 2.11 MB image text; the a10 end-load heap, not the ELF, is the real gate. Rule says offset or accept: Lead call. Lead: menus are her first priority; growth is small and bought visible work she approved.
+- CALL (Lead): ACCEPT for b7 and the next image, no send back. Conditions: Senior reports REAL SH-4 text per menus commit (est. were off); Parity reruns the same size line on every image; every image boot must show a10 end-load heap >= 2 MB, UPFAIL 0, VRAM LEDGER >= 448 KB; offsets booked: bomber remake -110 KB a10 (RAM while loaded, est), sun bss -1,038 B; Junior/Senior look for resident text to cut (rarely used paths) before the next merge to main.
+- WHY: no RAM gate at risk (heap, not ELF); a send back would hold approved menu work for 0.07 %. Tracker: F-BUILD-SIZE note, Parity reruns.
