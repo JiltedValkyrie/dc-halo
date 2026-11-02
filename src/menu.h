@@ -17,7 +17,7 @@
 typedef enum { PAGE_TITLE, PAGE_MAIN, PAGE_CAMPAIGN, PAGE_CAMPAIGN_START, PAGE_SETTINGS,
                PAGE_CONTROLS, PAGE_GUIDE, PAGE_VIDEO, PAGE_PAUSE, PAGE_REMAP,
                PAGE_HELP, PAGE_VIDEO_CONFIRM, PAGE_DEFAULTS_CONFIRM, PAGE_VMU, PAGE_WIDE_TEST,
-               PAGE_SCHEME_ASK, PAGE_SCHEME_WARN, PAGE_FIREFIGHT, PAGE_FF_SCORES, PAGE_DISCOG, PAGE_FF_CODEX, PAGE_OUTPOST, PAGE_OP_PROFILE, PAGE_OP_INTERESTS, PAGE_OP_ROSTER, PAGE_OP_ARMOUR_UP, PAGE_OP_BASE, PAGE_OP_CODEX, PAGE_OP_TALK, PAGE_OP_REWARD, PAGE_OP_STORY, PAGE_OP_CONTRACTS, PAGE_OP_BRIEFING, PAGE_OP_IMPORT, PAGE_OP_FIELDOPS, PAGE_AUDIO, PAGE_CONSOLE, PAGE_DEBUG } menu_page_t;   /* PAGE_OP_FIELDOPS (docs/archive/feature/VMU_MINIGAME.md): the FIELD OPS (VMU) report of the auto-check; B and A go back to the hub */   /* PAGE_OUTPOST (OUTPOST_RELEASE): the hub opened by the main OUTPOST row: STORY, ROSTER, BASE, FIREFIGHT, CODEX, PROFILE */   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
+               PAGE_THEME_ASK, PAGE_SCHEME_ASK, PAGE_SCHEME_WARN, PAGE_FIREFIGHT, PAGE_FF_SCORES, PAGE_DISCOG, PAGE_FF_CODEX, PAGE_OUTPOST, PAGE_OP_PROFILE, PAGE_OP_INTERESTS, PAGE_OP_ROSTER, PAGE_OP_ARMOUR_UP, PAGE_OP_BASE, PAGE_OP_CODEX, PAGE_OP_TALK, PAGE_OP_REWARD, PAGE_OP_STORY, PAGE_OP_CONTRACTS, PAGE_OP_BRIEFING, PAGE_OP_IMPORT, PAGE_OP_FIELDOPS, PAGE_AUDIO, PAGE_CONSOLE, PAGE_DEBUG } menu_page_t;   /* PAGE_OP_FIELDOPS (docs/archive/feature/VMU_MINIGAME.md): the FIELD OPS (VMU) report of the auto-check; B and A go back to the hub */   /* PAGE_OUTPOST (OUTPOST_RELEASE): the hub opened by the main OUTPOST row: STORY, ROSTER, BASE, FIREFIGHT, CODEX, PROFILE */   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
 enum { INPUT_UP=1, INPUT_DOWN=2, INPUT_LEFT=4, INPUT_RIGHT=8,
        INPUT_ACCEPT=16, INPUT_BACK=32,
        INPUT_TAB_PREV=64, INPUT_TAB_NEXT=128 };   /* the L and R triggers (PAGE_VIDEO's tabs) */
@@ -142,9 +142,9 @@ extern int menu_codex_max_scroll;   /* see menu.c */
 int menu_main_row_of(int id);   /* the display row of an id in the full list (no campaign running), -1 when that mode is switched off */
 enum { DG_VIEW_LIST, DG_VIEW_ALBUM, DG_VIEW_PLAYER };   /* PAGE_DISCOG: PLAY ALL + albums, an album's tracks, the player */
 enum { DG_BUTTON_BACK, DG_BUTTON_PAUSE, DG_BUTTON_NEXT, DG_BUTTON_LOOP_ONE, DG_BUTTON_LOOP_ALL, DG_BUTTONS };
-#define SETTINGS_ROWS 5   /* the hub: controls, video, audio, console, restore all defaults (GODMODE is DEBUG TOOLS only: her ruling 2026-10-28) */
+#define SETTINGS_ROWS 6   /* the hub: controls, video, audio, console, theme, restore all defaults (GODMODE is DEBUG TOOLS only: her ruling 2026-10-28) */
 #define SETTINGS_ROWS_MAX (SETTINGS_ROWS + 2)   /* + MASTER CHIEF before RESTORE ALL DEFAULTS when MENU_UNLOCK_H2_CHIEF is set, + DEBUG last on a dev image */
-enum { SROW_CONTROLS, SROW_VIDEO, SROW_AUDIO, SROW_CONSOLE, SROW_CHIEF, SROW_DEFAULTS, SROW_DEBUG, SROW_IDS };   /* the SETTINGS rows by id; an OUTPOST / FIREFIGHT run hides VIDEO and DEBUG */
+enum { SROW_CONTROLS, SROW_VIDEO, SROW_AUDIO, SROW_CONSOLE, SROW_THEME, SROW_CHIEF, SROW_DEFAULTS, SROW_DEBUG, SROW_IDS };   /* the SETTINGS rows by id; an OUTPOST / FIREFIGHT run hides VIDEO and DEBUG */
 enum { AROW_VOLUME, AROW_SOUNDS, AROW_DEFAULTS, AUDIO_ROWS };   /* SETTINGS > AUDIO */
 enum { COROW_VMU, COROW_DEFAULTS, CONSOLE_ROWS };   /* SETTINGS > CONSOLE */
 /* VMU SCREENS page (from SETTINGS): what each controller VMU LCD shows while a level plays (vmu.c draws them). VMU 1..4 are the
@@ -414,6 +414,9 @@ typedef struct {
     int dirty;                 /* a persistent setting changed; main() saves it and clears the flag */
     int unlocks;               /* MENU_UNLOCK_* and MENU_FLAG_* bits, kept in HALOCFG byte 321 (settings.c): once found, kept for good */
     int scheme_row;            /* PAGE_SCHEME_ASK: the highlighted scheme (CONTROLS_SCHEMES rows), session only */
+    int theme;                 /* F-THEME-DOSSIER: the menus' look, 0 FEET FIRST, 1 DOSSIER (settings byte 327 bit 0) */
+    int theme_asked;           /* the first start's THEME question was answered (byte 327 bit 1) */
+    int theme_row;             /* PAGE_THEME_ASK: the highlighted theme, drawn live; `theme` holds the one in use until A */
     int scheme_warn_choice;    /* PAGE_SCHEME_WARN: 0 KEEP DUAL STICK, 1 CHOOSE ANOTHER, session only */
     int music_enabled, music_volume, effects_enabled;
     int rumble_strength;       /* RUMBLE STRENGTH: an index into menu_rumble_percent, 0..RUMBLE_STRENGTH_STEPS - 1 (OFF, 25, 50, 75, 100, 125, 150 %); HALOCFG byte 321 bits 5-7 (settings.c) */

@@ -146,16 +146,26 @@ int main(void) {
     tap(&m, INPUT_LEFT);     /* KEEP DUAL STICK */
     assert(m.scheme_warn_choice == 0);
     m.dirty = 0;
-    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MAIN && m.controls.scheme == SCHEME_DUAL_STICK && (m.unlocks & (int)MENU_FLAG_SCHEME_ASKED) && m.dirty);
+    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_THEME_ASK && m.controls.scheme == SCHEME_DUAL_STICK && (m.unlocks & (int)MENU_FLAG_SCHEME_ASKED) && m.dirty);
+    /* F-THEME-DOSSIER: the second question. The row previews, A takes it, B keeps the theme in use and goes back to CONTROLS; the title opens THEME directly */
+    assert(!m.theme_asked && m.theme_row == 0 && m.theme == 0);
+    assert(tap(&m, INPUT_DOWN) == MENU_MOVE && m.theme_row == 1 && m.theme == 0);
+    assert(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_SCHEME_ASK && m.scheme_row == SCHEME_DUAL_STICK && m.theme == 0 && !m.theme_asked);
+    assert(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_TITLE);
+    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_THEME_ASK && m.theme_row == 0);
+    tap(&m, INPUT_DOWN);
+    m.dirty = 0;
+    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MAIN && m.theme == 1 && m.theme_asked && m.dirty);
+    m.theme = 0;
     tap(&m, INPUT_BACK);
     assert(m.page == PAGE_TITLE);
     assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MAIN);   /* asked once: the next START goes to the menu */
     menu_init(&m);
     tap(&m, INPUT_ACCEPT);
     m.scheme_row = SCHEME_KEY_MOUSE;
-    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MAIN && m.controls.scheme == SCHEME_KEY_MOUSE && (m.unlocks & (int)MENU_FLAG_SCHEME_ASKED));   /* any other scheme: no warning */
+    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_THEME_ASK && m.controls.scheme == SCHEME_KEY_MOUSE && (m.unlocks & (int)MENU_FLAG_SCHEME_ASKED));   /* any other scheme: no warning */
     menu_init(&m);
-    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED;   /* a save that has answered */
+    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; m.theme_asked = 1;   /* a save that has answered */
     assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MAIN);
     menu_update(&m, INPUT_ACCEPT, now += 20);
     assert(m.page == PAGE_MAIN); /* Holding START must not activate Campaign. */
@@ -172,7 +182,11 @@ int main(void) {
     assert(m.page == PAGE_SETTINGS && m.main_row == menu_main_row_of(MAIN_SETTINGS));
     /* the hub (docs/archive/ui/SETTINGS_REARRANGE.md): CONTROLS, VIDEO, AUDIO, CONSOLE, RESTORE ALL DEFAULTS; no DEBUG row on a release image */
     assert(menu_settings_rows(&m) == SETTINGS_ROWS && menu_settings_row_id(&m, 0) == SROW_CONTROLS && menu_settings_row_id(&m, 1) == SROW_VIDEO && menu_settings_row_id(&m, 2) == SROW_AUDIO &&
-           menu_settings_row_id(&m, 3) == SROW_CONSOLE && menu_settings_row_id(&m, 4) == SROW_DEFAULTS);
+           menu_settings_row_id(&m, 3) == SROW_CONSOLE && menu_settings_row_id(&m, 4) == SROW_THEME && menu_settings_row_id(&m, 5) == SROW_DEFAULTS);
+    sgo(&m, SROW_THEME);
+    m.dirty = 0;
+    assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && m.theme == 1 && m.dirty);
+    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.theme == 0);
     sgo(&m, SROW_AUDIO);
     tap(&m, INPUT_ACCEPT);
     assert(m.page == PAGE_AUDIO && m.audio_row == AROW_VOLUME && m.music_volume == 8);
@@ -278,6 +292,7 @@ int main(void) {
     m.music_enabled = 0; m.effects_enabled = 0; m.vmu_screen[0] = VMU_SCREEN_FPS;
     m.video.particles = 0;
     m.controls.look_sens = 2;
+    m.theme = 1; m.theme_asked = 1;
     sgo(&m, SROW_DEFAULTS);
     assert(tap(&m, INPUT_RIGHT) == MENU_SILENT);
     tap(&m, INPUT_ACCEPT);   /* RESTORE ALL DEFAULTS asks first: KEEP MY SETTINGS is the default row */
@@ -291,6 +306,7 @@ int main(void) {
     tap(&m, INPUT_ACCEPT);   /* controls, video, audio and console; back on the hub, the cursor stays */
     assert(m.page == PAGE_SETTINGS && menu_settings_row_id(&m, m.settings_row) == SROW_DEFAULTS);
     assert(m.rumble_strength == RUMBLE_STRENGTH_DEFAULT && m.controls.look_sens == 5 && m.video.particles == VIDEO_PARTICLE_DEFAULT);
+    assert(m.theme == 0 && m.theme_asked);   /* FEET FIRST; the asked bit stays */
     assert(m.effects_enabled && m.music_enabled && m.music_volume == 8 && m.debug_info == 0);
     assert(m.vmu_screen[0] == VMU_SCREEN_CORTANA && m.vmu_screen[1] == VMU_SCREEN_FPS);   /* it covers the VMU screens */
     tap(&m, INPUT_BACK);
@@ -1450,7 +1466,7 @@ int main(void) {
     assert(m.page == PAGE_MAIN && m.launch_level == 7);   /* CREDITS runs the roll (main.c level_credits) ... */
     m.launch_level = 0;
     menu_init(&m);
-    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED;   /* a save that has answered the first start's question */
+    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; m.theme_asked = 1;   /* a save that has answered the first start's questions */
     assert(m.difficulty == 1 && !m.campaign_active);
     tap(&m, INPUT_ACCEPT);
     tap(&m, INPUT_ACCEPT);
@@ -1580,7 +1596,7 @@ int main(void) {
     tap(&m,INPUT_ACCEPT);assert(m.launch_level==2);
     /* a campaign save on the VMU (her 2026-10-29 ruling): CAMPAIGN opens on CONTINUE / LEVEL SELECT first, not the flat list */
     menu_init(&m);
-    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED;
+    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; m.theme_asked = 1;
     m.save_present=1;m.save_map=0;m.save_difficulty=2;
     tap(&m,INPUT_ACCEPT);tap(&m,INPUT_ACCEPT);
     assert(m.page==PAGE_CAMPAIGN_START && m.campaign_row==0 && !m.launch_level);   /* CONTINUE is the default row */
@@ -1602,14 +1618,14 @@ int main(void) {
     tap(&m,INPUT_ACCEPT);assert(m.launch_level==1);           /* START still begins a new campaign (CONTINUE's launch_level 5 is tested on PAGE_CAMPAIGN_START below) */
     m.launch_level=0;
     menu_init(&m);
-    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED;
+    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; m.theme_asked = 1;
     m.save_present=1;m.save_map=0;m.save_difficulty=2;
     tap(&m,INPUT_ACCEPT);tap(&m,INPUT_ACCEPT);
     assert(m.page==PAGE_CAMPAIGN_START && m.campaign_row==0);
     tap(&m,INPUT_ACCEPT);assert(m.launch_level==5 && m.page==PAGE_MAIN);          /* CONTINUE: load the VMU save */
     m.launch_level=0;
     menu_init(&m);
-    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED;
+    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; m.theme_asked = 1;
     tap(&m,INPUT_ACCEPT);tap(&m,INPUT_ACCEPT);
     assert(m.page==PAGE_CAMPAIGN);                            /* no save: straight to the level list, no extra click */
     tap(&m,INPUT_UP);assert(m.campaign_row==3);               /* four rows as before */
@@ -1777,7 +1793,7 @@ int main(void) {
     {
         menu_t c;
         menu_init(&c);
-        c.unlocks = (int)MENU_FLAG_SCHEME_ASKED;
+        c.unlocks = (int)MENU_FLAG_SCHEME_ASKED; c.theme_asked = 1;
         tap(&c, INPUT_ACCEPT); c.main_row = menu_main_row_of(MAIN_SETTINGS); tap(&c, INPUT_ACCEPT);
         assert(c.page == PAGE_SETTINGS && menu_settings_rows(&c) == SETTINGS_ROWS);
         tap(&c, INPUT_UP);

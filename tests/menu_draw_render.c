@@ -81,15 +81,15 @@ static void save_ppm(const char *dir, const char *name, const uint16_t *px) {
 
 /* scene.c draw_wash, on this 4444 picture */
 static void wash(uint16_t *px, int mode) {
-    const unsigned r = (MW_WASH_RGB >> 16) & 255, g = (MW_WASH_RGB >> 8) & 255, b = MW_WASH_RGB & 255;
+    const unsigned r = (mw_wash_theme->wash_rgb >> 16) & 255, g = (mw_wash_theme->wash_rgb >> 8) & 255, b = mw_wash_theme->wash_rgb & 255;
     if (mode == MW_WASH_OFF) return;
     if (mode == MW_WASH_ALL) blend_rect(px, 0, 0, W, H, MW_WASH_FULL, r, g, b);
     else {
-        for (int x = 0; x < MW_WASH_END_X; x++) blend_rect(px, x, 0, 1, H, x < MW_WASH_HOLD_X ? MW_WASH_PEAK : MW_WASH_PEAK * (unsigned)(MW_WASH_END_X - x) / (MW_WASH_END_X - MW_WASH_HOLD_X), r, g, b);
-        for (int y = 0; y < H; y++) blend_rect(px, 340 + 150 - y * 300 / H, y, 60, 1, MW_BAND_ALPHA, (MW_BAND_RGB >> 16) & 255, (MW_BAND_RGB >> 8) & 255, MW_BAND_RGB & 255);
+        for (int x = 0; x < mw_wash_theme->wash_end_x; x++) blend_rect(px, x, 0, 1, H, x < mw_wash_theme->wash_hold_x ? mw_wash_theme->wash_peak : mw_wash_theme->wash_peak * (unsigned)(mw_wash_theme->wash_end_x - x) / (mw_wash_theme->wash_end_x - mw_wash_theme->wash_hold_x), r, g, b);
+        for (int y = 0; y < H; y++) blend_rect(px, 340 + 150 - y * 300 / H, y, 60, 1, mw_wash_theme->band_alpha, (MW_BAND_RGB >> 16) & 255, (MW_BAND_RGB >> 8) & 255, MW_BAND_RGB & 255);
     }
     for (int y = 0; y < MW_VIGNETTE_H; y++) {
-        const unsigned a = MW_VIGNETTE * (unsigned)(MW_VIGNETTE_H - y) / MW_VIGNETTE_H;
+        const unsigned a = mw_wash_theme->vignette * (unsigned)(MW_VIGNETTE_H - y) / MW_VIGNETTE_H;
         blend_rect(px, 0, y, W, 1, a, r, g, b);
         blend_rect(px, 0, H - 1 - y, W, 1, a, r, g, b);
     }
@@ -140,13 +140,15 @@ int main(int argc, char **argv) {
     static menu_t m;
     char name[64];
     static const char help[] = "RESTORE THE POWER\nFind the three power cells and carry them to the lift.\n\nPress X to use a device.\nPress Y to switch weapons.\nHold the left trigger to zoom the rifle.\nThe motion tracker shows moving things near you.\nShields recharge when you are not hit.\nHealth packs heal the Chief.\nGrenades: L throws, B switches.\nMelee with the right trigger up close.\nA checkpoint saves your place.\nFind cover and breathe.";
-    for (int n = 0; n < 23; n++) {
+    for (int n = 0; n < 24; n++) {
         menu_init(&m);
+        m.theme = m.theme_row = getenv("THEME") != NULL;   /* the DOSSIER shots */
         m.controls.look_sens = 5;
         info.level_paused = 0;
         const char *label = "main";
         switch (n) {
             case 0: m.page = PAGE_TITLE; label = "title"; break;
+            case 23: m.page = PAGE_THEME_ASK; label = "theme_ask"; break;
             case 1: m.page = PAGE_MAIN; m.main_row = 5; label = "main"; break;
             case 2: m.page = PAGE_CAMPAIGN; m.campaign_row = 2 + 1; m.save_present = 1; m.save_map = 3; m.level = 2; m.difficulty = 1; label = "level"; break;
             case 3: m.page = PAGE_CAMPAIGN; m.campaign_active = 1; m.campaign_row = 3; m.level = 8; label = "level_active"; break;

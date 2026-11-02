@@ -510,17 +510,17 @@ static void wash_quad(const float x[4],const float y[4],const uint32_t c[4]) {
 
 /* to the screen's own edges (0..768: past the frame's squeezed sides in widescreen; the PVR clips it), the ramp's end squeezed with the frame */
 static void draw_wash(float x_hold,float x_end,float band_x) {
-    const uint32_t ink=MW_WASH_RGB,edge=(MW_VIGNETTE<<24)|ink;
+    const uint32_t ink=mw_wash_theme->wash_rgb,edge=((uint32_t)mw_wash_theme->vignette<<24)|ink;
     if (wash_mode==MW_WASH_ALL) {
         const uint32_t c=(MW_WASH_FULL<<24)|ink,cs[4]={c,c,c,c};
         wash_quad((const float[4]){0,768,0,768},(const float[4]){0,0,480,480},cs);
     } else {
-        const uint32_t c=(MW_WASH_PEAK<<24)|ink,cs[4]={c,ink,c,ink};
+        const uint32_t c=((uint32_t)mw_wash_theme->wash_peak<<24)|ink,cs[4]={c,ink,c,ink};
         const uint32_t flat[4]={c,c,c,c};
         wash_quad((const float[4]){0,x_hold,0,x_hold},(const float[4]){0,0,480,480},flat);
         wash_quad((const float[4]){x_hold,x_end,x_hold,x_end},(const float[4]){0,0,480,480},cs);
-        const uint32_t a=(MW_BAND_ALPHA<<24)|MW_BAND_RGB,as[4]={a,a,a,a};
-        wash_quad((const float[4]){band_x+150,band_x+210,band_x-150,band_x-90},(const float[4]){0,0,480,480},as);
+        const uint32_t a=((uint32_t)mw_wash_theme->band_alpha<<24)|MW_BAND_RGB,as[4]={a,a,a,a};
+        if (mw_wash_theme->band_alpha) wash_quad((const float[4]){band_x+150,band_x+210,band_x-150,band_x-90},(const float[4]){0,0,480,480},as);
     }
     const uint32_t top[4]={edge,edge,ink,ink},bottom[4]={ink,ink,edge,edge};
     wash_quad((const float[4]){0,768,0,768},(const float[4]){0,0,MW_VIGNETTE_H,MW_VIGNETTE_H},top);
@@ -573,7 +573,7 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
     /* the 4:3 overlay keeps its proportions in widescreen: squeezed about the centre so the TV stretch restores it */
     #define SX(x) (x_off+320+((x)-320)*x_squeeze)
     osa_menu_draw(x_off,x_squeeze);   /* OUTPOST BRIEFING: the contract's picture over the ring scene, under the logo, the glow and the frame (none on any other page) */
-    if (wash_mode!=MW_WASH_OFF) draw_wash(SX(MW_WASH_HOLD_X),SX(MW_WASH_END_X),SX(340));
+    if (wash_mode!=MW_WASH_OFF) draw_wash(SX(mw_wash_theme->wash_hold_x),SX(mw_wash_theme->wash_end_x),SX(340));
     if (logo.data && compact_logo != 2) {   /* the art's own size on MAIN (1:1, no softening); the title page: its own art, else this one larger. Places wait her pick. */
         logo_t *l=!compact_logo && logo_title.data ? &logo_title : &logo;
         const float scale=compact_logo ? 1.0f : 400.0f/(float)l->art_w;

@@ -188,6 +188,8 @@ Cost (estimates):
 
 Two themes, her ruling. FEET FIRST (Cortana's name; the locked section 8 look, called ODST in older notes) is the default. Second theme, Reach-based: name from Scholar via Lead, DOSSIER (Scholar pick 2026-11-01, my call). Built after the section 8 port. Mockups stay in Cortana's scratch. Numbers are estimates.
 
+Values as built (Cortana + Lead 2026-11-02, override the table below): DOSSIER head, body, value, selected row text 236,240,244; row 196,206,216; mute 150,165,178; faint 110,122,134 (FEET FIRST 94,106,116); wash 20,28,38, peak 165, flat to x 200 (FEET FIRST 280), ends x 360; vignette 100; band alpha 0. No slab, no text shadow in either theme. Row: 1 px rule at the slab's bottom edge, selected amber plus 3 px tick left of it, other 150,165,178 at alpha 90; a greyed row keeps its rule. HUD, FIREFIGHT overlays, gallery, credits and the intro stay FEET FIRST: the table only holds during a menu page.
+
 One table in menu code, no second draw path. Layout, tabs, keyboard, pause rows and font set are shared.
 
 | Value | FEET FIRST | DOSSIER |
@@ -200,10 +202,10 @@ One table in menu code, no second draw path. Layout, tabs, keyboard, pause rows 
 | Vignette alpha | 120 | 100 |
 | Slash band, dust | 1 band, per section 8 | none |
 | Selected row | slab | amber 1 px rule + 3 px tick, white text |
-| Unselected row | shadow | shadow + dim 1 px rule |
+| Unselected row | plain | dim 1 px rule |
 | Row art | on | off |
 
-- Reach keeps the text shadow: without it rows fail on bright ring steps. Unselected rows use the brighter value above for the same reason.
+- No text shadow in either theme (src draws none). Unselected rows use the brighter value above so they hold on bright ring steps.
 - Row art off is a look choice, not a saving. Both themes swap live, so the art sheet (44.4 KB) and slots (128 KB VRAM) stay on the title for either theme; Reach saves only decodes. Amber outline fights the hairlines.
 - Rules are frame pixels, so they add no tris. Target output is progressive 480p (her correction), so 1 px rules hold; 480i is a low-priority check only.
 

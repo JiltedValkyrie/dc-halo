@@ -61,6 +61,8 @@ typedef struct {
     int badge;                   /* the difficulty badge at the top right: MENU_ICON_* + 1, 0 none (the name then wraps short of it) */
 } card_t;
 
+#include "menu_theme_colours.h"
+
 static int glow(uint64_t now) {
     unsigned g = (unsigned)((now / 8) % 100);
     return (int)(g > 50 ? 100 - g : g);
@@ -129,18 +131,28 @@ static int two_line_value(const mw_sink_t *s, const char *label, const char *con
     return current && current[0] && tw(s, MW_FONT_SMALL, current, 100) >= room;
 }
 
+/* DOSSIER: the rule under a row, where the slab would end; selected: amber, with a 3 px tick left of the row */
+static void row_rule(const page_t *p, int base, int selected, int two_line) {
+    const mw_sink_t *s = p->s;
+    const int y = base - 18 + (p->pitch == ROW_PITCH ? ROW_SLAB_H : p->pitch - 3) + (two_line ? VALUE_LINE : 0);   /* under a two-line row's value, selected or not */
+    s->rect(s->user, LIST_X, y, LIST_W, 1, selected ? MW_ACCENT : 0x5a96a5b2u);
+    if (selected) s->rect(s->user, LIST_X - 14, base - 14, 3, y - 2 - (base - 14), MW_ACCENT);
+}
+
 static void list_row_at(const page_t *p, int base, const list_item_t *it, int selected) {
     const mw_sink_t *s = p->s;
-    if (selected) mw_slab(s, LIST_X + LIST_W + 10, base - 18, p->pitch == ROW_PITCH ? ROW_SLAB_H : p->pitch - 3);   /* a long value is the card's when selected */   /* a two-line row's value is on the slab too */
+    if (mw_theme->rules) row_rule(p, base, selected, it->two_line);
+    else if (selected) mw_slab(s, LIST_X + LIST_W + 10, base - 18, p->pitch == ROW_PITCH ? ROW_SLAB_H : p->pitch - 3);   /* a long value is the card's when selected */   /* a two-line row's value is on the slab too */
     const int shift = (it->dim & LIST_ICON) ? LIST_ICON_W : 0, dim = it->dim & LIST_DIM;
+    const uint32_t on = !dim ? mw_theme->selected : mw_theme->rules ? MW_MUTE : MW_INK_DIM;
     if (it->dim & LIST_ICON) opi_draw(s, LIST_X + 4, base - 14, 1, dim ? 0.5f : 1.0f);
     const int has_value = it->value && it->value[0];
     const int keep = (it->dim & LIST_KEEP_VALUE) && !it->two_line && has_value;   /* a long song name is squeezed so its time still shows (her request, 2026-10-29) */
     const int value_w = has_value ? tw(s, MW_FONT_SMALL, it->value, 100) : 0;
-    mw_text_fit(s, MW_FONT_ITEM, LIST_X + 4 + shift, base, it->label, selected ? (dim ? MW_INK_DIM : MW_INK) : dim ? MW_FAINT : MW_ITEM,
+    mw_text_fit(s, MW_FONT_ITEM, LIST_X + 4 + shift, base, it->label, selected ? on : dim ? MW_FAINT : MW_ITEM,
                 LIST_W - 8 - shift - (keep ? value_w + LIST_KEEP_GAP : 0), MD_ROW_SCALE, keep ? LIST_KEEP_MIN_PCT : 72, 0);
     if (!has_value || (selected && it->two_line)) return;
-    const uint32_t colour = selected ? (dim ? MW_INK_DIM : MW_INK) : dim ? MW_FAINT : MW_MUTE;
+    const uint32_t colour = selected ? on : dim ? MW_FAINT : MW_MUTE;
     if (it->two_line) mw_text_fit(s, MW_FONT_SMALL, LIST_X + LIST_W - 6, base + VALUE_LINE, it->value, colour, LIST_W - 12, 100, 80, 1);   /* its own line: shrunk to the column if it is long */
     else if (keep || shift + label_width(s, it->label) + value_w < LIST_W - 22) mw_text_right(s, MW_FONT_SMALL, LIST_X + LIST_W - 6, base, it->value, colour, 100);
 }
@@ -668,6 +680,7 @@ static void page_main(page_t *p, const menu_t *m) {
             const int x = LIST_X + 4, base = p->list_top + i * p->pitch;
             p->s->text(p->s->user, MW_FONT_ITEM, x, base, "MULTIPLA", MW_FAINT, MD_ROW_SCALE);
             p->s->text(p->s->user, MW_FONT_ITEM, x + tw(p->s, MW_FONT_ITEM, "MULTIPLA", MD_ROW_SCALE) - 2, base, "YER", MW_FAINT, MD_ROW_SCALE);
+            if (mw_theme->rules) row_rule(p, base, 0, 0);
             continue;
         }
         list_row(p, i, i == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[menu_main_id(m, i)], NULL, i == cursor);
@@ -1629,10 +1642,13 @@ static void page_pause(page_t *p, const menu_t *m) {
     footer(p, hints_pause, 2, NULL, 0);
 }
 
+static const char *const theme_names[2] = { "FEET FIRST", "DOSSIER" };
+
 static void page_settings(page_t *p, const menu_t *m) {
-    static const char *const labels[SROW_IDS] = { "CONTROLS", "VIDEO", "AUDIO", "CONSOLE", "MASTER CHIEF", "RESTORE ALL DEFAULTS", "DEBUG" };
+    static const char *const labels[SROW_IDS] = { "CONTROLS", "VIDEO", "AUDIO", "CONSOLE", "THEME", "MASTER CHIEF", "RESTORE ALL DEFAULTS", "DEBUG" };
     static const char *const notes[SROW_IDS] = {
         "Scheme, look speed, rumble and buttons.", "Picture, distance, detail and effects.", "Music and menu sounds.", "What each VMU shows.",
+        "How the menus look.",
         "Which Master Chief the campaign shows.",
         "Controls, video, audio and console back to default.",
         "Test panels, comparisons and tools."
@@ -1641,11 +1657,12 @@ static void page_settings(page_t *p, const menu_t *m) {
     const int alt = (m->unlocks & (int)MENU_FLAG_ALT_CHIEF) != 0;
     const int rows = menu_settings_rows(m);
     begin(p, "SETTINGS", 0, 0);
-    for (int i = 0; i < rows; i++) { const int id = menu_settings_row_id(m, i); list_row(p, i, labels[id], id == SROW_CHIEF ? chiefs[alt] : NULL, i == m->settings_row); }
+    for (int i = 0; i < rows; i++) { const int id = menu_settings_row_id(m, i); list_row(p, i, labels[id], id == SROW_CHIEF ? chiefs[alt] : id == SROW_THEME ? theme_names[m->theme != 0] : NULL, i == m->settings_row); }
     const int r = menu_settings_row_id(m, m->settings_row);
     card_t c = { 0 };
     c.name = labels[r];
     c.note = notes[r];
+    if (r == SROW_THEME) { c.value = theme_names[m->theme != 0]; c.adjustable = 1; c.options = theme_names; c.option_count = 2; c.option_current = m->theme != 0; }
     if (r == SROW_CHIEF) { c.value = chiefs[alt]; c.adjustable = 1; c.options = chiefs; c.option_count = 2; c.option_current = alt; }
     c.status = p->info->saved_ok ? "Saved to VMU." : "No VMU: settings not saved.";
     card_draw(p, &c);
@@ -1898,6 +1915,21 @@ static void page_scheme_ask(page_t *p, const menu_t *m) {
     c.note = notes[row];
     c.extra_title = "WHICH CONTROLS DO YOU HAVE?";
     c.extra = "CONTROLS in the menu changes it later.";
+    card_draw(p, &c);
+    footer(p, hints_select, 2, NULL, 0);
+}
+
+/* The first start's second question (menu.c PAGE_THEME_ASK): the whole page draws in the highlighted row. Platform UI, not OpenCE. */
+static void page_theme_ask(page_t *p, const menu_t *m) {
+    static const char *const notes[2] = { "Amber bars on dark glass.", "White text and thin lines." };
+    const int row = m->theme_row != 0;
+    begin(p, "THEME", 0, 0);
+    for (int i = 0; i < 2; i++) list_row(p, i, theme_names[i], NULL, i == row);
+    card_t c = { 0 };
+    c.name = theme_names[row];
+    c.note = notes[row];
+    c.extra_title = "WHICH THEME DO YOU WANT?";
+    c.extra = "SETTINGS changes it later.";
     card_draw(p, &c);
     footer(p, hints_select, 2, NULL, 0);
 }
@@ -2350,6 +2382,7 @@ void menu_draw_load_error(const mw_sink_t *s, const char *text) {
 
 static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info) {
     page_t p = { s, info, 0, ROW_PITCH, 0, 0, 0 };
+    mw_theme_set(m->page == PAGE_THEME_ASK ? m->theme_row : m->theme);
     mw_set_keyboard_keys(m->controls.scheme == SCHEME_KEY_MOUSE);   /* the chips name the keyboard's keys, the title says PRESS ENTER */
     switch (m->page) {
         case PAGE_TITLE: page_title(&p); return 1;
@@ -2384,6 +2417,7 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
         case PAGE_DEFAULTS_CONFIRM: page_defaults_confirm(&p, m); return 1;
         case PAGE_HELP: page_help(&p, m); return 1;
         case PAGE_WIDE_TEST: page_wide_test(&p, m); return 1;
+        case PAGE_THEME_ASK: page_theme_ask(&p, m); return 1;
         case PAGE_SCHEME_ASK: page_scheme_ask(&p, m); return 1;
         case PAGE_SCHEME_WARN: page_scheme_warn(&p, m); return 1;
         case PAGE_GUIDE: page_guide(&p, m); return 1;
@@ -2396,5 +2430,6 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
 int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info) {
     const int drawn = draw_page_body(s, m, info);
     if (drawn && m->load_error[0]) menu_draw_load_error(s, m->load_error);   /* the pop-up over the page */
+    mw_theme_end();
     return drawn;
 }

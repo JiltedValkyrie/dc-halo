@@ -47,6 +47,16 @@ typedef struct {
 #define MW_INK 0xff060a10u         /* text on the amber slab */
 #define MW_INK_DIM 0xff6b5a30u     /* a greyed row's text on it */
 enum { MW_WASH_OFF, MW_WASH_LEFT, MW_WASH_ALL };
+/* F-THEME-DOSSIER: one table, no second draw path. rules 0: the amber slab; 1: a 1 px rule under every row, a tick and white text on the selected one */
+typedef struct {
+    uint32_t head, body, item, mute, faint, value, selected, wash_rgb;
+    int16_t wash_hold_x, wash_end_x;
+    uint8_t wash_peak, vignette, band_alpha, rules;
+} mw_theme_t;
+extern const mw_theme_t *mw_theme;        /* the colours: the theme during menu_draw_page, else FEET FIRST (FIREFIGHT, gallery, credits and the intro share these widgets) */
+extern const mw_theme_t *mw_wash_theme;   /* the wash under the page: the last menu page's, read later by scene.c */
+void mw_theme_set(int theme);   /* 0 FEET FIRST, 1 DOSSIER */
+void mw_theme_end(void);        /* the end of a menu page */
 #define MW_HEADER_SCALE 150       /* page headers: INTERSTATE at 150 % */
 
 /* Text metrics every layout shares (menu pixels): line heights of the three fonts at their drawn scale, and the row pitches. */

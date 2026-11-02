@@ -1,6 +1,15 @@
 #include "menu_widgets.h"
 #include <string.h>
 
+static const mw_theme_t mw_themes[2] = {
+    { MW_HEAD, MW_BODY, MW_ITEM, MW_MUTE, MW_FAINT, MW_VALUE, MW_INK, MW_WASH_RGB, MW_WASH_HOLD_X, MW_WASH_END_X, MW_WASH_PEAK, MW_VIGNETTE, MW_BAND_ALPHA, 0 },
+    { 0xffecf0f4u, 0xffecf0f4u, 0xffc4ced8u, 0xff96a5b2u, 0xff6e7a86u, 0xffecf0f4u, 0xffecf0f4u, 0x00141c26u, 200, 360, 165, 100, 0, 1 },   /* DOSSIER */
+};
+const mw_theme_t *mw_theme = &mw_themes[0], *mw_wash_theme = &mw_themes[0];
+void mw_theme_set(int theme) { mw_theme = mw_wash_theme = &mw_themes[theme == 1]; }
+void mw_theme_end(void) { mw_theme = &mw_themes[0]; }
+#include "menu_theme_colours.h"
+
 static int text_w(const mw_sink_t *s, mw_font_t font, const char *t, int scale_pct) { return s->width(s->user, font, t, scale_pct); }
 
 /* ---- chevrons: a triangle from one rect per column (left / right) or per row (up / down) */
