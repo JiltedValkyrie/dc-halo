@@ -1808,7 +1808,7 @@ static void page_campaign(page_t *p, const menu_t *m) {
         c.note = difficulty_notes[m->difficulty & 3];
     } else if (r == section_row) {
         c.name = "START POINT"; c.value = section; c.adjustable = 1;
-        c.note = "Start point: begin later in the mission.";
+        c.note = m->level == MAP_A10 ? "Start point: begin later in the mission." : "Start in another area; the story begins again.";
     } else if (active) {
         c.name = active_labels[r]; c.note = active_notes[r];
     } else {

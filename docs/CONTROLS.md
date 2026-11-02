@@ -240,7 +240,7 @@ text lists your own bindings):
 # Level select
 
 CAMPAIGN > LEVEL SELECT > LEVEL (LEFT/RIGHT) picks the map a new campaign loads: all ten, in OpenCE order. The nine maps other than a10 are Alpha
-maps (walkable, no AI, scripts, vehicles or cutscenes yet); on them, and on the compiled a30, a50, b30 and b40, START POINT picks the BSP the map starts in. See docs/archive/campaign/MAPS.md.
+maps (walkable, no AI, scripts, vehicles or cutscenes yet); on them, and on the compiled maps after a10, START POINT picks the area the map starts in; the story begins again from its start. See docs/archive/campaign/MAPS.md.
 
 **Two discs.** Every map is selectable on both discs (for now; later a save game will unlock them). A map on the other disc asks for it before
 anything loads: the screen reads **INSERT DISC 1** (or 2) with the map's name. Open the lid, change the disc, close it; the game looks by itself and loads
