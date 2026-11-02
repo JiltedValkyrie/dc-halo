@@ -2087,6 +2087,9 @@ static int gsky_uses(int entry);
 static int sky_mesh_backdrop(void);
 static int sky_mesh_detail(void);
 static void load_cards(void);
+#if SHADERS_TEST
+static void ng_pictures_load(void);
+#endif
 static void resolve_card_requests(void);
 static void preload_model_textures(int heroes_only);
 static int cluster_at(const float p[3]);
@@ -2972,6 +2975,9 @@ static int load_assets(const char *name) {
         lazy_reserve_decide();       /* a30 b8 UPFAILs: the effect / weapon bitmaps that upload later keep their bytes free */
         xfar_load_cross_quads();   /* XFAR: the tree cross-quads take only the VRAM the HUD, the world and the models left (XFAR_VRAM_RESERVE kept); before the ship cards (bug report V2: far cards first) */
         ram_step_row(RAM_STEP_CROSS_QUADS);
+#if SHADERS_TEST
+        ng_pictures_load();
+#endif
         load_cards();
         resolve_card_requests();
     } else lazy_reserve = FIT_SLACK;
@@ -3145,6 +3151,9 @@ static int load_assets_firefight(const char *name) {
     xfar_load_cross_quads();   /* XFAR first: the trees' cross-quads must load, and a tree with a card never loads its mesh textures (preload_model_textures) */
     preload_model_textures(0);
     lazy_reserve_decide();   /* a30 b8 UPFAILs: the effect / weapon bitmaps that upload later keep their bytes free */
+#if SHADERS_TEST
+    ng_pictures_load();
+#endif
     load_cards();
     resolve_card_requests();
     load_phase("model tex/cards");
@@ -18663,6 +18672,13 @@ static const ng_picture_t *ng_picture(int which) {
         free(texels);
     }
     return p->state == 1 ? p : NULL;
+}
+
+/* Load, before the cards: at the first drawn frame 640x480 has too little left (c40 418 KB free, floor 440 KB). A row turned on in the pause menu still takes its picture when first drawn. */
+static void ng_pictures_load(void) {
+    if (!ng_snow || !ng_shader_count || !ng_shader_snow[0]) return;
+    ng_picture(NG_PIC_SNOW);
+    if (ng_snow > 1) ng_picture(NG_PIC_SNOW2);
 }
 
 /* Both rows OFF: the lists' memory back (video_apply_options). */

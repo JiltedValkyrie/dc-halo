@@ -89,6 +89,9 @@ class WaterRows(unittest.TestCase):
             source = (ROOT / path).read_text(encoding="utf-8")
             self.assertGreaterEqual(source.count("#if SHADERS_TEST"), 1, path)
         self.assertIn("SHADERS_TEST ?= 0", (ROOT / "Makefile").read_text(encoding="utf-8"))
+        loaded = (ROOT / "src/level.c").read_text(encoding="utf-8").replace("\r\n", "\n")
+        self.assertEqual(loaded.count("ng_pictures_load();\n#endif\n"), 2)   # both level loads
+        self.assertEqual(loaded.count("ng_pictures_load();\n#endif\n        load_cards();") + loaded.count("ng_pictures_load();\n#endif\n    load_cards();"), 2)   # before the cards take VRAM
         settings = (ROOT / "src/settings.c").read_text(encoding="utf-8")
         self.assertNotIn("shader_water_z", settings)   # WATER DEPTH TEST: session only, no save byte
 
