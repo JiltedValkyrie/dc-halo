@@ -59,7 +59,22 @@ Both lists open together (shadow volumes + GRASS PT) = two bins (EST sum, not lo
 | b30a | b3, AA off | 451 KB | 448 | 55 / 700 KB | 2,050 / 1,692 KB | 0 |
 | b30a | **b5, 320x240, CUSTOM, AA 2X, draw DYNAMIC, Flycast** (Parity, LOG) | 1,407 KB | 448 | not given | 2,117 / not given | 0 |
 
-Rows above the b5 row: resolution/AA/image/map known; preset, draw mode, tool **[settings?]**. The b5 row is the only fully labelled cell; it is 320x240, so it is not comparable with the 640x480 rows (VRAM +956 KB over the 451 KB of b30a b3). AICA for the b5 run: 1,742 / 1,787 KB used (LOG, Parity); no older log row for AICA in this file. Default Balanced 640x480 b30a cells stay **BOOT** until Parity's rerun.
+Rows above the b5 row: resolution/AA/image/map known; preset, draw mode, tool **[settings?]**. The b5 row is the only fully labelled cell; it is 320x240, so it is not comparable with the 640x480 rows (VRAM +956 KB over the 451 KB of b30a b3). AICA for the b5 run: 1,742 / 1,787 KB used (LOG, Parity); no older log row for AICA in this file. Default Balanced 640x480 cells: see section 2b.
+
+### 2b. Default settings, fully labelled (Parity boots, LOG, Lead 2026-11-02)
+
+Settings for every row: **BALANCED, 640x480, AA=2X, draw=DYNAMIC, fresh VMU, Flycast**. Builds b4 and b5 gave identical numbers unless the row says otherwise. Reserve 448 KB. Arena and largest hole only where given.
+
+| Map | Build | Heap free after load | VRAM free | Fit levels / saved | Text sheet rows (VRAM free at that point) | AICA used / 1787 KB | SFX blocks not loaded |
+|---|---|---|---|---|---|---|---|
+| c40 | b4 = b5 | 3,755 KB (arena 479, largest 3,272) | 463 KB | 27 / 432 KB | 128 (463 KB) | 1,739 | elite, grunt, jackal_c |
+| b30a | b5 (b4: heap 2,118) | 2,117 KB | 449 KB | 58 / 712 KB | 128 + 64 (44 KB) | 1,742 | bisenti, fitzgerald, elite_c, grunt_c, jackal_c (5) |
+| a30_b | b4 = b5 | 1,962 KB (arena 290, largest 1,688) | 448 KB | 32 / 512 KB | 128 + 64 (33 KB) | 1,733 | aussie, crewman, elite, fitzgerald, grunt, jackal, mendoza (7 chatter) |
+| a10 | b5 | 2,726 KB | 635 KB | 0 / 0 | not given | 1,428 | not given |
+
+Later loads in one session (b4, load 2 and up, after a skip): a30_b 2nd load heap **1,848 KB** (114 KB under the first load); c40 later loads **3,614 / 3,598 / 3,588 KB** (141 / 157 / 167 KB under the first load). Heap does not return to the first-load figure after a level change.
+
+Reading: Balanced 640x480 b30a has 1 KB over the reserve (449 vs 448), a30_b 0 KB; same tight margin as the old logs. UPFAIL not given for these runs (assumed 0 by Parity's report; not confirmed in the message).
 
 Reading: the fit pass already squeezes every gameplay map to the reserve (453 to 463 KB against 448 KB), so the margin on a30, b30 and a50 is **3 to 15 KB**. Any extra of more than that margin is paid for by dropping texture mips, or refused. The a10 cutscene maps have room (579 to 650 KB on a10a). No log of c10, c20, c40, d20, d40 gameplay exists, so those rows are **BOOT** (c40 snow refused at 640x480: 418 KB free against the 440 KB floor, tracker row, 2026-11-01).
 
@@ -114,7 +129,8 @@ All cells below: **BOOT, her log**. No more work on them until a log arrives. It
 1. QUALITY preset name printed in the serial log (add a one-line `VIDEO preset=` row at level load; then every row above can name its preset).
 2. 320x240 AA off / 2X and 768x480: `PVR:` line, end-of-load ledger, heap, on a30_a, a30_b, b30a, c40, a10a. **b30a 320x240 AA 2X CUSTOM DYNAMIC: filled** (b5, Flycast, section 2; `PVR:` line not given, still BOOT). Rest open. Every new cell needs the full settings label (rule at top).
 3. c10, c20, c40, d20, d40, b40 gameplay ledger (no log has them).
-4. Performance / Balanced / Fidelity / Xtreme at 640x480 on a30_a, b30a, c40: free VRAM at end of load, fit levels saved, heap free and largest hole.
+3a. **Filled (section 2b, Balanced 640x480 b4/b5):** c40, b30a, a30_b, a10 gameplay ledger. Still open: c10, c20, d20, d40, b40.
+4. Performance / Fidelity / Xtreme at 640x480 on a30_a, b30a, c40: free VRAM at end of load, fit levels saved, heap free and largest hole. (**Balanced filled**: b30a, c40, section 2b; a30_a still open.)
 5. Water ripples VRAM / RAM, picture sizes, text sheet size.
 6. 32 MB console heap.
 
