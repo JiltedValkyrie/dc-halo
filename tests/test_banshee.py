@@ -77,6 +77,14 @@ class CompilerTests(unittest.TestCase):
     SCRIPT = (["vehicle_load_magic", SHIP1, ("text", "driver"), ["ai_actors", PILOT1]], ["object_teleport", SHIP1, FLAG1], ["ai_command_list", PILOT1, LIST0],
               ["vehicle_load_magic", SHIP2, ("text", "driver"), ["ai_actors", PILOT2]], ["object_teleport", SHIP2, FLAG2], ["ai_command_list", PILOT2, LIST1])
 
+    def test_d20_list_get_pilot_only_with_the_module_flag(self):
+        # d20 ending_banshees (OpenCE script): (vehicle_load_magic ship "b-driver" (list_get (ai_actors squad) 0))
+        load = ["vehicle_load_magic", SHIP1, ("text", "driver"), ["list_get", ["ai_actors", PILOT1], 0]]
+        mod = module()
+        mod.BANSHEE_LIST_PILOTS = True
+        self.assertEqual(self.events(self.compiler(load, mod=mod)), [(0x80010003, 12 | 2 << 8, 1.0)])
+        self.assertEqual(self.events(self.compiler(load)), [])   # d40's trench pilots stay as baked
+
     def test_the_pilot_is_loaded_into_the_driver_seat_and_the_list_is_flown(self):
         c = self.compiler(*self.SCRIPT)
         self.assertEqual(c.skips, [])
