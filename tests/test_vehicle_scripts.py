@@ -372,7 +372,7 @@ PREFIX += "static void script_camera_aim_recording(uint32_t name, uint32_t recor
 PREFIX += "static int conv_gate_dest(uint32_t spawn, float dest[3]) { (void)spawn; (void)dest; return 0; }   /* F26: a conversation walk to the player; none in these scripts */" + chr(10)
 
 SCRIPT_FUNCTIONS = ("vehicle_slot_of_name", "vehicle_campaign_query", "vehicle_moving_near_player", "vehicle_script_actor", "vehicle_seat_exit_spot",
-                    "vehicle_actor_place_at_seat", "vehicle_actor_leave", "vehicle_actor_try_exit", "vehicle_riders_tick", "vehicle_player_rule", "vehicle_ride_slot", "vehicle_pilot_die", "vehicle_riders_die", "vehicle_lost_riders", "vehicle_riders_frame",
+                    "vehicle_actor_place_at_seat", "vehicle_actor_leave", "vehicle_actor_begin_exit", "vehicle_actor_try_exit", "vehicle_riders_tick", "vehicle_player_rule", "vehicle_ride_slot", "vehicle_pilot_die", "vehicle_riders_die", "vehicle_lost_riders", "vehicle_riders_frame",
                     "vehicle_seat_spawn", "vehicle_ai_script", "vehicle_script_event",
                     "board_actor", "board_floor", "board_done", "level_board_dest", "vehicle_help_player_tick", "vehicle_rider_encounters", "vehicle_impromptu_tick",
                     "vehicle_boarding_tick")   # work item E: the boarding glue is level.c copied, too; 9c P3: the AI's own vehicle glue
@@ -386,6 +386,7 @@ HARNESS = PREFIX.replace("static void vehicle_riders_frame(void) {}   /* P-B5: t
     + "__attribute__((weak)) int gameplay_actor_attached_delayed(const gameplay_t *g, int slot) { (void)g; return slot == stuck_slot; }\n" \
     + "/* 9c P2: the seat transition clips need the riders' graphs (models.pak, anims.pak): none here, so every exit ends at once (tests/test_rider_seats.py checks the clip rules) */\n" \
     + "static int rider_phase_tick(int slot, const gameplay_actor_t *a) { (void)slot; (void)a; return 0; }\n" \
+    + "static int rider_no_exit_clip(const gameplay_actor_t *a) { (void)a; return 0; }\n" \
     + "static int rider_exit_clip(int slot, const gameplay_actor_t *a, int vi, int seat) { (void)slot; (void)a; (void)vi; (void)seat; return 0; }\n" \
     + "static void rider_phase_clear(int slot, gameplay_actor_t *a) { (void)slot; (void)a; }\n" \
     + "static int vehicle_actor_exit_hint(const gameplay_actor_t *a, int vi, int seat, float hint[3]) { (void)a; (void)vi; (void)seat; (void)hint; return 0; }\n" \

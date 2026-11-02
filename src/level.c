@@ -28392,6 +28392,7 @@ static void vehicle_impromptu_tick(void) {
         const int vi = vehicle_impromptu_pick(&vehicles, &q, vehicle_ignored   /* 9c P1: the 180 tick window after an exit (actions.c :3771) */, &attempt, &cont);
         if (vi < 0) continue;
         const int seat = vehicle_impromptu_seat(&vehicles, &vehicle_defs, vi, &q, cont);
+        if (seat >= 0) vehicle_board_yield(&vehicles, &vehicle_defs, vi, seat, q.pos);
         if (seat >= 0 && vehicle_board_impromptu(&vehicles, &vehicle_defs, vi, seat, a->id, attempt) >= 0) ai_set_boarding(&ai_state, a->id, 1);
     }
 }
@@ -30104,7 +30105,7 @@ static void vehicle_actor_leave(int slot) {
 
 /* units.c:4855 unit_try_and_exit_seat for an actor: refused while it is busy (an enter or exit clip runs); the seat's exit clip plays (9c P2) and unit_exit_seat_end follows at
  * its end (vehicle_riders_tick); a seat with no exit clip ends at once. Returns 1 when the exit began. */
-static int vehicle_actor_try_exit(int slot) {
+static int vehicle_actor_begin_exit(int slot) {
     gameplay_actor_t *a = &gameplay.actors[slot];
     for (int vi = 0; vi < VEHICLE_MAX; vi++) {
         const int seat = vehicle_actor_seat(&vehicles.v[vi], slot);
@@ -30115,6 +30116,15 @@ static int vehicle_actor_try_exit(int slot) {
         return 1;
     }
     return 0;
+}
+/* units.c:4868-4906: a seat whose graph row has no exit clip (exit -1: marine pelican driver; elite warthog, wraith) is never left by choice. No row (not baked): as before. */
+static int rider_no_exit_clip(const gameplay_actor_t *a) {
+    const vehicle_rider_row_t *r = actor_seat_row(a, NULL, NULL);
+    return r && r->exit < 0;
+}
+static int vehicle_actor_try_exit(int slot) {
+    if (rider_no_exit_clip(&gameplay.actors[slot])) return 0;
+    return vehicle_actor_begin_exit(slot);
 }
 
 /* 9c P1, riders get out. One 30 Hz tick (vehicle_boarding_tick, before the AI tick), for every resident AI rider:
@@ -30160,7 +30170,7 @@ static void vehicle_riders_tick(void) {
             const int enemy_player=player_vehicle==vi && vehicle_player_seat(v)>=0 && !gameplay.player.dead && gameplay_factions_hostile(&gameplay,a->faction,GP_PLAYER_FACTION);
             if(!(enemy_player || stimulus || (passenger && gameplay_actor_attached_delayed(&gameplay,slot)))) continue;
             const unsigned id=a->id;
-            if(!vehicle_actor_try_exit(slot)) continue;   /* unit_try_and_exit_seat: the exit clip, or unit_exit_seat_end now */
+            if(!(stimulus || enemy_player ? vehicle_actor_begin_exit(slot) : vehicle_actor_try_exit(slot))) continue;   /* unit_try_and_exit_seat: the exit clip, or unit_exit_seat_end now; eviction keeps its way out (Lead 11-02; OpenCE refuses it too with no clip) */
             vehicle_ignore_set(&vehicles,id,vi);
             printf("Vehicle: rider %u got out of slot %d (%s)\n",id,vi,stimulus ? "evicted" : enemy_player ? "enemy player" : "stuck grenade");
         }
