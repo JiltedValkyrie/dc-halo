@@ -105,16 +105,16 @@ static int two_line_value(const mw_sink_t *s, const char *label, const char *con
 
 static void list_row_at(const page_t *p, int base, const list_item_t *it, int selected) {
     const mw_sink_t *s = p->s;
-    if (selected) mw_selected_bar(s, LIST_X - 10, base - 18, LIST_W + 14, p->pitch - 3, p->pulse);
+    if (selected) mw_slab(s, LIST_X + LIST_W + 12, base - 18, p->pitch - 3 + (it->two_line ? VALUE_LINE : 0));   /* a two-line row's value is on the slab too */
     const int shift = (it->dim & LIST_ICON) ? LIST_ICON_W : 0, dim = it->dim & LIST_DIM;
     if (it->dim & LIST_ICON) opi_draw(s, LIST_X + 4, base - 14, 1, dim ? 0.5f : 1.0f);
     const int has_value = it->value && it->value[0];
     const int keep = (it->dim & LIST_KEEP_VALUE) && !it->two_line && has_value;   /* a long song name is squeezed so its time still shows (her request, 2026-10-29) */
     const int value_w = has_value ? tw(s, MW_FONT_SMALL, it->value, 100) : 0;
-    mw_text_fit(s, MW_FONT_ITEM, LIST_X + 4 + shift, base, it->label, dim ? MW_FAINT : selected ? MW_WHITE : MW_ITEM,
+    mw_text_fit(s, MW_FONT_ITEM, LIST_X + 4 + shift, base, it->label, selected ? (dim ? MW_INK_DIM : MW_INK) : dim ? MW_FAINT : MW_ITEM,
                 LIST_W - 8 - shift - (keep ? value_w + LIST_KEEP_GAP : 0), MW_ITEM_SCALE, keep ? LIST_KEEP_MIN_PCT : 72, 0);
     if (!has_value) return;
-    const uint32_t colour = dim ? MW_FAINT : selected ? MW_VALUE : MW_MUTE;
+    const uint32_t colour = selected ? (dim ? MW_INK_DIM : MW_INK) : dim ? MW_FAINT : MW_MUTE;
     if (it->two_line) mw_text_fit(s, MW_FONT_SMALL, LIST_X + LIST_W - 6, base + VALUE_LINE, it->value, colour, LIST_W - 12, 100, 80, 1);   /* its own line: shrunk to the column if it is long */
     else if (keep || shift + label_width(s, it->label) + value_w < LIST_W - 22) mw_text_right(s, MW_FONT_SMALL, LIST_X + LIST_W - 6, base, it->value, colour, 100);
 }
