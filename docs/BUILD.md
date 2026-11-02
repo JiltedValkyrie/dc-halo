@@ -28,17 +28,22 @@ Halo 2 original Xbox disc images, Flycast or Demul (or real DC).
    (portable: `emu.cfg` and `data/` beside the exe, your own `dc_boot.bin` in `data/`) and keeps Demul exactly as before:
    it selects Demul's `gdrImage` plugin automatically, backing up changed
    settings to `Demul.ini.launcher-backup` (it prints a line when it changes that file). Close an existing emulator game first.
-   **Open Flycast's serial console window** (Play tab, beside the Emulator box; greyed out when Play starts Demul): with it ticked the launcher runs
-   `flycast.exe -config config:Debug.SerialConsoleEnabled=yes <image.cdi>`. Flycast then opens its own console window and prints the game's serial lines there
-   (the same switch as Flycast's Settings, Serial Console). The `-config` value lasts for that one run: `emu.cfg` is never read for it or written, so nothing is backed up.
+   **Save Flycast's serial console to a log file** (Play tab, beside the Emulator box; greyed out when Play starts Demul): with it ticked the launcher runs
+   `flycast.exe -config config:Debug.SerialConsoleEnabled=yes <image.cdi>` with its output redirected to a new file (like `> log.txt 2>&1`), so no console window opens and no line is lost.
+   The file goes in the log folder (`FLYCAST_LOG_DIR` in `config.local`; default: a `dc-halo-logs` folder beside the repo folder) and is named like the existing logs,
+   `<date>-v<M.m.p>b<N>-<HHMM>.txt` (`20261101-v0.5.3b3-2358.txt`; `-2`, `-3` if that minute is taken, an existing log is never overwritten). The launcher prints the path.
+   A plain `>` on `flycast.exe` stays empty: the stock exe is a windowed program and its serial code swaps stdout for a new console window. So the launcher runs a copy
+   of the exe, `flycast-serial-<size>-<time>.exe` beside it (one 20 MB file per Flycast version, made once, the original untouched), with the PE subsystem set to console and
+   started hidden; Flycast then keeps the redirected stdout. An old copy is not deleted when Flycast updates: recycle it by hand. If the copy cannot be made, the launch stops with the error.
+   The `-config` value lasts for that one run: `emu.cfg` is never read for it or written, so nothing is backed up.
    The tick is saved as `FLYCAST_CONSOLE=1` (or `0`) in `config.local`; unticked the command line is exactly `flycast.exe <image.cdi>`.
    Configure a controller in the emulator's own input settings.
    **How to play** (saved as `PLAY_MODE` in `config.local`; `setup` asks it too): **Emulator** and **GDemu** build one image (`halo-dce-v<M.m.p>-b<N>.cdi`, no disc swap; for GDemu copy the image: it is the Emulator image byte for byte, all ten maps, so the game never asks for a disc and drops its disc numbers, by the single-image rule in `src/disc_prompt.c`; the serial log's boot row reads `Disc swap: SINGLE IMAGE: all 10 maps present, disc prompts off`); **GD-ROM (CD-R)** builds two images
    (`halo-dce-disc1.cdi`, `halo-dce-disc2.cdi`: the build, then `tools/stage_discs.py`, then `make disc` per disc, as in "The two release discs" below) and the game asks you to swap discs. It needs the converted campaign maps
    and no `assets_build/discs/` from an earlier run (the launcher never deletes or overwrites). The **Emulator** step appears only for Emulator; keep Flycast and Demul both set up and choose which one Play starts (`EMU`: flycast, demul or ask).
    Halo discs: only Xbox ISOs/folders are build input. **MCC (PC)** is shown greyed out ("not supported yet"); **Purchase Master Chief Collection (Steam)** (one button, top of Start here) opens the Steam store page in your browser (nothing is downloaded).
-   CLI: `python launcher/launcher.py run` (asks Flycast or Demul when both are found and `EMU` is not saved), `run --emu demul`, `run --console` (Flycast with its serial window, this run only), or `run "path/to/game.cdi"`.
-   Config keys: `EMU=flycast|demul`, `FLYCAST_EXE`, `DC_EMU` (Demul), `FLYCAST_CONSOLE=1|0` (the serial window tick); `setup` finds sibling `flycast*` and `demul*` folders.
+   CLI: `python launcher/launcher.py run` (asks Flycast or Demul when both are found and `EMU` is not saved), `run --emu demul`, `run --console` (Flycast with its serial console saved to a log file, this run only), or `run "path/to/game.cdi"`.
+   Config keys: `EMU=flycast|demul`, `FLYCAST_EXE`, `DC_EMU` (Demul), `FLYCAST_CONSOLE=1|0` (the serial log tick), `FLYCAST_LOG_DIR` (where those logs go); `setup` finds sibling `flycast*` and `demul*` folders.
    **Missing tools:** `python launcher/launcher.py install` (or the **Get missing tools** button, or `doctor`'s hints) offers, one question at a time and
    never silently, to fetch Flycast (the official release zip, or `git clone --recursive` plus cmake), to explain where to get Demul (closed source: no automatic download; official site
    https://demul.emulation64.com/), and to clone and build KallistiOS with its toolchain, SH4ZAM and mkdcdisc with the scripts above. Existing folders are never overwritten or deleted. It never downloads a BIOS:
