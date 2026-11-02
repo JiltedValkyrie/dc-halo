@@ -64,6 +64,14 @@ build/version.o: EXTRA_CFLAGS += -include $(VERSION_STAMP)
 
 # SHADOW_BENCH=1 (make argument or environment): the DREAMCAST MAGIC shadow bench (level.c sb_draw) for a bench image; 0, the default,
 # compiles it out. The stamp rebuilds level.o whenever the value changes, so a bench object never reaches a normal image.
+# SHADERS_TEST=1: the test image's GRASS and SNOW rows and near ground pass (near_ground.h; EXECUTIVEACTIONS.md); 0, the default, compiles them out. It changes video_t, so every object rebuilds with it.
+SHADERS_TEST ?= 0
+MATHFLAGS_SHADERS = -DSHADERS_TEST=$(SHADERS_TEST)
+SHADERS_STAMP = build/shaders_stamp.txt
+$(SHADERS_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(SHADERS_TEST)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 SHADOW_BENCH ?= 0
 BENCH_STAMP = build/bench_stamp.txt
 $(BENCH_STAMP): FORCE
@@ -124,9 +132,9 @@ $(GALLERY_STAMP): FORCE
 build/main.o: $(GALLERY_STAMP)
 build/main.o: EXTRA_CFLAGS += -DHALO_GALLERY_ONLY=$(GALLERY_ONLY)
 
-build/%.o: src/%.c
+build/%.o: src/%.c $(SHADERS_STAMP)
 	@mkdir -p build
-	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MATHFLAGS_SHADERS) $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
 
 build/sh4dow_dc.o: $(SH4DOW_DC)/src/sh4dow_dc.c
 	@mkdir -p build

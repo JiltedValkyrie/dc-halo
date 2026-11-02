@@ -435,6 +435,16 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "WATER RIPPLES"; *note = "A busier moving surface.";
             if (v->shader_water <= 0) snprintf(value, cap, "< OFF >"); else snprintf(value, cap, "< %d%% >", v->shader_water * 25);
             break;
+#if SHADERS_TEST
+        case VROW_SHADER_GRASS: {   /* level.c draw_near_ground */
+            static const char *const grass[VIDEO_GRASS_VALUES] = { "< OFF >", "< SOFT >", "< SHARP >" };
+            *label = "GRASS"; *note = v->shader_grass == 2 ? "Crisp blades. Applies from the next level." : "Blades and rough turf close to you.";
+            snprintf(value, cap, "%s", grass[v->shader_grass < 0 || v->shader_grass >= VIDEO_GRASS_VALUES ? 0 : v->shader_grass]); break;
+        }
+        case VROW_SHADER_SNOW:
+            *label = "SNOW"; *note = "A soft crust close to you.";
+            snprintf(value, cap, "%s", v->shader_snow == 2 ? "< HIGH >" : v->shader_snow == 1 ? "< LOW >" : "< OFF >"); break;
+#endif
         case VROW_WALL_REFLECTIONS:
             *label = "WALL + GLASS SHINE"; *note = wall_notes[v->reflection_environment];   /* every glass follows this row (menu.h video_wall_glass) */
             snprintf(value, cap, "%s", wall_levels[v->reflection_environment]); break;
