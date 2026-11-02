@@ -9,6 +9,16 @@
 #include "campaign.h"
 #include "map.h"
 
+/* The menus branch (F-MENU-REDO 3b) has other pages and rows: build it with -DMENU_FUZZ_3B -DMENU_LAST_PAGE=<its last page enum> */
+#ifndef MENU_LAST_PAGE
+#define MENU_LAST_PAGE PAGE_OP_FIELDOPS
+#endif
+#ifdef MENU_FUZZ_3B
+#define FUZZ_VIDEO_TABS (menu_dev_image ? VIDEO_TABS_ALL : VIDEO_TABS)
+#else
+#define FUZZ_VIDEO_TABS video_tab_count()
+#endif
+
 static uint64_t now_ms;
 static uint32_t rng;
 static unsigned next_rand(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return rng; }
@@ -21,11 +31,16 @@ static void note(const menu_t *m) {
 }
 
 static int check(const menu_t *m, const char **why) {
-    if ((int)m->page < PAGE_TITLE || (int)m->page > PAGE_OP_FIELDOPS) { *why = "page out of range"; return 0; }
+    if ((int)m->page < PAGE_TITLE || (int)m->page > MENU_LAST_PAGE) { *why = "page out of range"; return 0; }
     if (m->main_row < 0 || m->main_row >= menu_main_rows(m)) { *why = "main_row out of range"; return 0; }
     if (m->settings_row < 0 || m->settings_row >= menu_settings_rows(m)) { *why = "settings_row out of range"; return 0; }
-    if (m->video_tab < 0 || m->video_tab >= video_tab_count()) { *why = "video_tab out of range"; return 0; }
+    if (m->video_tab < 0 || m->video_tab >= FUZZ_VIDEO_TABS) { *why = "video_tab out of range"; return 0; }
     if (m->video_row < 0 || m->video_row >= video_tab_row_count[m->video_tab]) { *why = "video_row out of range"; return 0; }
+#ifdef MENU_FUZZ_3B
+    if (m->audio_row < 0 || m->audio_row >= AUDIO_ROWS) { *why = "audio_row out of range"; return 0; }
+    if (m->console_row < 0 || m->console_row >= CONSOLE_ROWS) { *why = "console_row out of range"; return 0; }
+    if (m->defaults_choice < 0 || m->defaults_choice > 1) { *why = "defaults_choice out of range"; return 0; }
+#endif
     if (m->pause_row < 0 || m->pause_row >= PAUSE_ROWS) { *why = "pause_row out of range"; return 0; }
     if (m->op_row < 0 || m->op_row >= OP_ROWS) { *why = "op_row out of range"; return 0; }
     if (m->ff_row < 0 || m->ff_row >= MENU_FF_ROWS) { *why = "ff_row out of range"; return 0; }
@@ -96,8 +111,8 @@ int main(int argc, char **argv) {
 done:
     {
         int pages = 0;
-        for (int p = PAGE_TITLE; p <= PAGE_OP_FIELDOPS; p++) pages += visits[p] != 0;
-        printf("menu_fuzz: %d of %d pages visited\n", pages, PAGE_OP_FIELDOPS + 1);
+        for (int p = PAGE_TITLE; p <= MENU_LAST_PAGE; p++) pages += visits[p] != 0;
+        printf("menu_fuzz: %d of %d pages visited\n", pages, MENU_LAST_PAGE + 1);
         if (pages < 14) bad++;   /* a fuzz that never leaves the top is not testing the menu */
     }
     printf("menu_fuzz: %d runs, %d failures\n", runs, bad);
