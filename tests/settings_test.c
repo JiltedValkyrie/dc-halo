@@ -17,6 +17,7 @@ static int old_unpack(menu_t *m, const uint8_t *data, size_t size) {
 #define settings_unpack(m, d, s) old_unpack(m, d, s)
 
 int main(void) {
+    menu_dev_image = 1;   /* DEBUG INFO round trips; a release image clears it (menu_sanitize) */
     { /* New lens byte and migration of saves without it. */
         menu_t f, g; uint8_t saved[SETTINGS_SIZE];
         menu_init(&f); menu_init(&g);
@@ -61,6 +62,14 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.anti_aliasing == VIDEO_AA_OFF);
     blob[15] = 200;
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.anti_aliasing == VIDEO_AA_COUNT - 1);
+    {   /* a release image has no row for these two: a saved value goes */
+        const uint8_t sens = blob[325];
+        menu_dev_image = 0; blob[325] = 0; blob[13] = 2;
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT && b.debug_info == 0);
+        menu_dev_image = 1;
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.flash_sens == 0 && b.debug_info == 2);
+        blob[325] = sens;
+    }
     a.debug_info = 3; settings_pack(&a, blob);   /* DEBUG INFO: ASSETS, the per model list */
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.debug_info == 3 && blob[13] == 3);
     blob[13] = 9;

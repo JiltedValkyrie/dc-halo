@@ -351,8 +351,8 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                                  : "320x240: softer picture. Applies on the next load.";
             snprintf(value, cap, "< %dx%d >", width, video_res_height[v->res_index]); break;
         case VROW_CAMPAIGN_FOV:
-            *label = "CAMPAIGN FOV";
-            *note = "Campaign view width, 40 to 90 degrees. Cutscenes unchanged. Presets: 60 or 70.";
+            *label = "FIELD OF VIEW";
+            *note = "Campaign view width, 40 to 90 degrees. Presets 60 or 70.";
             snprintf(value, cap, "< %d DEG >", v->campaign_fov); break;
         case VROW_FRAME_RATE:
             *label = "FRAME RATE";
@@ -477,6 +477,10 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "FLASHLIGHT SENSITIVITY";
             *note = "When the flashlight and Warthog lights switch on alone. 100% original, higher sooner. Default 125%.";
             snprintf(value, cap, "< %d%% >", video_flash_sens_pct[v->flash_sens >= 0 && v->flash_sens < VIDEO_FLASH_SENS_COUNT ? v->flash_sens : VIDEO_FLASH_SENS_DEFAULT]); break;
+        case VROW_DEBUG_INFO:
+            *label = "DEBUG INFO";
+            *note = "On-screen panel for testers: frame rate, timings, models in view.";
+            snprintf(value, cap, "< %s >", debug_name(m->debug_info)); break;
         case VROW_DEBUG_SHIP_CARDS: case VROW_DEBUG_ALL_CARDS: case VROW_DEBUG_UPFAILS: case VROW_DEBUG_MEMLOG: case VROW_DEBUG_LOGSCREEN: case VROW_DEBUG_LADDER:
         case VROW_DEBUG_KEEPNAMES: case VROW_DEBUG_SERIAL: case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS: case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_CMP_PERCEPTION: case VROW_CMP_BOULDER_HULLS: case VROW_CMP_REJECT_OFF: case VROW_CMP_KEEP_ON: case VROW_TOOL_TELEPORT:
         case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT:
@@ -607,13 +611,13 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
 
 static void page_main(page_t *p, const menu_t *m) {
     /* by id (menu.h main_id_t); the order on screen is menu.c menu_main_order */
-    static const char *const labels[MAIN_IDS] = { "CAMPAIGN", OUTPOST_RELEASE ? "OUTPOST" : "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS" };
+    static const char *const labels[MAIN_IDS] = { "CAMPAIGN", OUTPOST_RELEASE ? "OUTPOST" : "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "CREDITS" };
     static const char *const notes[MAIN_IDS] = {
         "Campaign: choose any level.",
         "Survive waves of the Flood or Covenant in a ruined arena. Play alone or with up to 3 teammates.",
         "Model viewer: heroes, enemies, vehicles, weapons.",
         "The music player. Play the albums back to back or one track at a time.",
-        "Audio, debug info, VMU screens.", "Resolution, draw distance, detail.", "Dreamcast controller guide.", "The people behind Halo."
+        "Controls, video, audio and console.", "The people behind Halo."
     };
     begin(p, "MAIN MENU", 0, 0);
     const int rows = menu_main_rows(m), cursor = m->main_row >= 0 && m->main_row < rows ? m->main_row : 0;   /* a running campaign hides OUTPOST FIREFIGHT, DREAMCAST MAGIC and DISCOGRAPHY */
@@ -1563,52 +1567,70 @@ static void page_ff_scores(page_t *p, const menu_t *m) {
 }
 
 static void page_pause(page_t *p, const menu_t *m) {
-    static const char *const labels[PAUSE_ROWS] = { "RESUME GAME", "RESTART CHECKPOINT", "RESTART LEVEL", "SETTINGS / MAIN MENU", "DEBUG INFO", "QUIT TO TITLE" };
-    static const char *const notes[PAUSE_ROWS] = { "Back to the level.", "Reload the last checkpoint.", "Start the level again from the beginning.", "Open the main menu: settings, video, controls.",
-                                         "Frame rate and timing rows on the screen.", "Leave the level and the campaign for the title." };
+    static const char *const labels[PAUSE_ROWS] = { "RESUME GAME", "RESTART CHECKPOINT", "RESTART LEVEL", "SETTINGS", "MAIN MENU", "QUIT TO TITLE" };
+    static const char *const notes[PAUSE_ROWS] = { "Back to the level.", "Reload the last checkpoint.", "Start the level again from the beginning.", "Controls, video, audio and console.",
+                                         "Open the main menu.", "Leave the level and the campaign for the title." };
     begin(p, "PAUSED", 0, 0);
-    for (int i = 0; i < PAUSE_ROWS; i++) list_row(p, i, labels[i], i == PAUSE_ROW_DEBUG ? debug_name(m->debug_info) : NULL, i == m->pause_row);
+    for (int i = 0; i < PAUSE_ROWS; i++) list_row(p, i, labels[i], NULL, i == m->pause_row);
     card_t c = { 0 };
     c.name = labels[m->pause_row];
     c.note = notes[m->pause_row];
-    if (m->pause_row == PAUSE_ROW_DEBUG) { c.value = debug_name(m->debug_info); c.adjustable = 1; c.options = debug_options; c.option_count = DEBUG_INFO_TIERS; c.option_current = m->debug_info; }
     if (m->objective[0]) { c.extra_title = "OBJECTIVE"; c.extra = m->objective; }
     card_draw(p, &c);
     footer(p, hints_pause, 2, NULL, 1);
 }
 
 static void page_settings(page_t *p, const menu_t *m) {
-    static const char *const labels[SETTINGS_ROWS_MAX] = { "MUSIC", "MUSIC VOLUME", "MENU SOUNDS", "DEBUG INFO", "VMU SCREENS", "RUMBLE STRENGTH", "RESTORE DEFAULTS",
-                                                           "MASTER CHIEF" };
-    static const char *const notes[SETTINGS_ROWS_MAX] = {
-        "Menu and level music.", "How loud the music plays, 0 to 100 percent.", "The cursor and button sounds.",
-        "On-screen panel for testers: frame rate, timings, models in view.",
-        "What each controller's VMU shows during a level.",
-        "Rumble strength. Default 75%; 100% is the full strength.",
-        "Music, sounds, debug info, VMU screens and rumble strength.",
-        "Which Master Chief the campaign shows. Applies from the next level load."
+    static const char *const labels[SROW_IDS] = { "CONTROLS", "VIDEO", "AUDIO", "CONSOLE", "MASTER CHIEF", "RESTORE ALL DEFAULTS", "DEBUG" };
+    static const char *const notes[SROW_IDS] = {
+        "Scheme, look speed, rumble and buttons.", "Picture, distance, detail and effects.", "Music and menu sounds.", "What each VMU shows.",
+        "Which Master Chief the campaign shows. Applies from the next level load.",
+        "Controls, video, audio and console back to default.",
+        "Test panels, comparisons and tools."
     };
     static const char *const chiefs[2] = { "HALO 1", "HALO 2" };
-    char volume[16];
-    snprintf(volume, sizeof(volume), "%d%%", m->music_volume * 10);
-    char rumble[16];
-    if (menu_rumble_percent(m->rumble_strength)) snprintf(rumble, sizeof(rumble), "%d%%", menu_rumble_percent(m->rumble_strength));
-    else snprintf(rumble, sizeof(rumble), "OFF");
     const int alt = (m->unlocks & (int)MENU_FLAG_ALT_CHIEF) != 0;
-    const char *values[SETTINGS_ROWS_MAX] = { on_off[!!m->music_enabled], volume, on_off[!!m->effects_enabled], debug_name(m->debug_info), NULL, rumble, NULL,
-                                              chiefs[alt] };
     const int rows = menu_settings_rows(m);
     begin(p, "SETTINGS", 0, 0);
-    for (int i = 0; i < rows; i++) { const int id = menu_settings_row_id(m, i); list_row(p, i, labels[id], values[id], i == m->settings_row); }
+    for (int i = 0; i < rows; i++) { const int id = menu_settings_row_id(m, i); list_row(p, i, labels[id], id == SROW_CHIEF ? chiefs[alt] : NULL, i == m->settings_row); }
     const int r = menu_settings_row_id(m, m->settings_row);
     card_t c = { 0 };
     c.name = labels[r];
-    c.value = values[r];
-    c.adjustable = c.value != NULL;
     c.note = notes[r];
-    if (r == SROW_MUSIC || r == SROW_SOUNDS) { c.options = on_off; c.option_count = 2; c.option_current = r == SROW_MUSIC ? !!m->music_enabled : !!m->effects_enabled; }
-    if (r == SROW_DEBUG) { c.options = debug_options; c.option_count = DEBUG_INFO_TIERS; c.option_current = m->debug_info; }
-    if (r == SROW_CHIEF) { c.options = chiefs; c.option_count = 2; c.option_current = alt; }
+    if (r == SROW_CHIEF) { c.value = chiefs[alt]; c.adjustable = 1; c.options = chiefs; c.option_count = 2; c.option_current = alt; }
+    c.status = p->info->saved_ok ? "Saved to VMU." : "No VMU: settings not saved.";
+    card_draw(p, &c);
+    footer(p, hints_adjust, 2, NULL, 0);
+}
+
+static void page_audio(page_t *p, const menu_t *m) {
+    static const char *const labels[AUDIO_ROWS] = { "MUSIC VOLUME", "MENU SOUNDS", "RESTORE DEFAULTS" };
+    static const char *const notes[AUDIO_ROWS] = { "How loud the music plays. OFF silences it.", "The cursor and button sounds.", "Music volume and menu sounds." };
+    char volume[16];
+    if (m->music_enabled && m->music_volume) snprintf(volume, sizeof(volume), "%d%%", m->music_volume * 10);
+    else snprintf(volume, sizeof(volume), "OFF");
+    const char *values[AUDIO_ROWS] = { volume, on_off[!!m->effects_enabled], NULL };
+    begin(p, "AUDIO", 0, 0);
+    for (int i = 0; i < AUDIO_ROWS; i++) list_row(p, i, labels[i], values[i], i == m->audio_row);
+    card_t c = { 0 };
+    c.name = labels[m->audio_row];
+    c.value = values[m->audio_row];
+    c.adjustable = c.value != NULL;
+    c.note = notes[m->audio_row];
+    if (m->audio_row == AROW_SOUNDS) { c.options = on_off; c.option_count = 2; c.option_current = !!m->effects_enabled; }
+    c.status = p->info->saved_ok ? "Saved to VMU." : "No VMU: settings not saved.";
+    card_draw(p, &c);
+    footer(p, hints_adjust, 2, NULL, 0);
+}
+
+static void page_console(page_t *p, const menu_t *m) {
+    static const char *const labels[CONSOLE_ROWS] = { "VMU SCREENS", "RESTORE DEFAULTS" };
+    static const char *const notes[CONSOLE_ROWS] = { "What each controller's VMU shows during a level.", "The VMU screens." };
+    begin(p, "CONSOLE", 0, 0);
+    for (int i = 0; i < CONSOLE_ROWS; i++) list_row(p, i, labels[i], NULL, i == m->console_row);
+    card_t c = { 0 };
+    c.name = labels[m->console_row];
+    c.note = notes[m->console_row];
     c.status = p->info->saved_ok ? "Saved to VMU." : "No VMU: settings not saved.";
     card_draw(p, &c);
     footer(p, hints_adjust, 2, NULL, 0);
@@ -1632,14 +1654,18 @@ static void page_vmu(page_t *p, const menu_t *m) {
 }
 
 static void page_controls(page_t *p, const menu_t *m) {
-    static const char *const labels[CONTROLS_ROWS] = { "CONTROL SCHEME", "INVERT LOOK Y", "LOOK SPEED", "REMAP CONTROLS", "BUTTON GUIDE", "RESTORE DEFAULTS" };
+    static const char *const labels[CONTROLS_ROWS] = { "CONTROL SCHEME", "LOOK SPEED", "INVERT LOOK Y", "RUMBLE STRENGTH", "REMAP CONTROLS", "BUTTON GUIDE", "RESTORE DEFAULTS" };
     static const char *const notes[CONTROLS_ROWS] = {
-        "Stick + D-pad, or face buttons, dual stick, mouse.", "Push up to look down.", "Turn speed and mouse speed.",
-        "Change what each button does.", "What each button does now.", "All schemes and bindings."
+        "Stick + D-pad, or face buttons, dual stick, mouse.", "Turn speed and mouse speed.", "Push up to look down.",
+        "Rumble strength. Default 75%; 100% is the full strength.",
+        "Change what each button does.", "What each button does now.", "All schemes, bindings and rumble."
     };
     char speed[8];
     snprintf(speed, sizeof(speed), "%d", m->controls.look_sens);
-    const char *values[CONTROLS_ROWS] = { controls_scheme_name(m->controls.scheme), on_off[!!m->controls.invert_y], speed, NULL, NULL, NULL };
+    char rumble[16];
+    if (menu_rumble_percent(m->rumble_strength)) snprintf(rumble, sizeof(rumble), "%d%%", menu_rumble_percent(m->rumble_strength));
+    else snprintf(rumble, sizeof(rumble), "OFF");
+    const char *values[CONTROLS_ROWS] = { controls_scheme_name(m->controls.scheme), speed, on_off[!!m->controls.invert_y], rumble, NULL, NULL, NULL };
     begin(p, "CONTROL SETTINGS", 0, 0);
     const char *schemes[CONTROLS_SCHEMES];
     for (int i = 0; i < CONTROLS_SCHEMES; i++) schemes[i] = controls_scheme_name(i);
@@ -1651,7 +1677,7 @@ static void page_controls(page_t *p, const menu_t *m) {
     c.value = values[m->controls_row];
     c.adjustable = c.value != NULL;
     c.note = m->controls_row == 0 && m->controls.scheme == SCHEME_DUAL_STICK ? "Needs a 2nd stick; the D-pad looks without one. In menus the right stick scrolls." : notes[m->controls_row];   /* real-hardware report 2026-10-23: the look was dead on a one-stick pad */
-    if (m->controls_row == 1) { c.options = on_off; c.option_count = 2; c.option_current = !!m->controls.invert_y; }
+    if (m->controls_row == CROW_INVERT) { c.options = on_off; c.option_count = 2; c.option_current = !!m->controls.invert_y; }
     card_draw(p, &c);
     footer(p, hints_adjust, 2, NULL, 0);
 }
@@ -1994,10 +2020,11 @@ const char *menu_draw_video_note(const menu_t *m, int tab, int row) {
 static const mw_hint_t hints_video[4] = { { MW_BTN_L, "TAB" }, { MW_BTN_R, "TAB" }, { MW_BTN_LEFTRIGHT, "ADJUST" }, { MW_BTN_B, "BACK" } };
 
 static void page_video(page_t *p, const menu_t *m) {
-    static const char *const tab_names[VIDEO_TABS_ALL] = { "DISPLAY", "WORLD", "OBJECTS", "REFLECTIONS", "EFFECTS", "SHADERS", "DEBUG", "COMPARE", "TOOLS" };
+    static const char *const tab_names[VIDEO_TABS_ALL] = { "DISPLAY", "DISTANCE", "CHARACTERS + OBJECTS", "SHINE", "EFFECTS", "INFO", "RENDER", "COMPARE", "TOOLS" };
     const int tab = m->video_tab, rows = video_tab_row_count[tab];
-    begin(p, "VIDEO", 1, 0);
-    mw_draw_tabs(p->s, tab_names, video_tab_count(), tab, LIST_X, LIST_X + LIST_W, 152, NULL, NULL);   /* DEBUG: dev images only */
+    const int first = tab >= VIDEO_TABS ? VIDEO_TABS : 0;   /* PAGE_DEBUG: the same page over its own tabs */
+    begin(p, first ? "DEBUG" : "VIDEO", 1, 0);
+    mw_draw_tabs(p->s, tab_names + first, first ? VIDEO_TABS_ALL - VIDEO_TABS : VIDEO_TABS, tab - first, LIST_X, LIST_X + LIST_W, 152, NULL, NULL);
     card_t c = { 0 };
     chips_t chips = { { { 0 } }, { NULL }, 0, -1 };
     char current[40] = "";
@@ -2015,6 +2042,7 @@ static void page_video(page_t *p, const menu_t *m) {
         const int locked = (m->campaign_active && row_id == VROW_RESOLUTION) ||   /* greyed: nothing changes it in a running game */
                            (m->video.res_index == VIDEO_RES_WIDE && row_id == VROW_ANTI_ALIASING);   /* ... or 2X anti-aliasing at 768x480 */
         video_chips(&m->video, row_id, &row_chips, quality);
+        if (row_id == VROW_DEBUG_INFO) chips_from(&row_chips, debug_options, DEBUG_INFO_TIERS, m->debug_info);
         items[r] = (list_item_t){ label, shown[r], two_line_value(p->s, label, row_chips.chip, row_chips.count, shown[r]), locked };
         if (r == m->video_row) {
             c.name = label; picked_note = note;
@@ -2283,6 +2311,8 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
         case PAGE_FF_CODEX: page_ff_codex(&p, m); return 1;
         case PAGE_DISCOG: page_discog(&p, m); return 1;
         case PAGE_SETTINGS: page_settings(&p, m); return 1;
+        case PAGE_AUDIO: page_audio(&p, m); return 1;
+        case PAGE_CONSOLE: page_console(&p, m); return 1;
         case PAGE_VMU: page_vmu(&p, m); return 1;
         case PAGE_CONTROLS: page_controls(&p, m); return 1;
         case PAGE_CAMPAIGN_START: page_campaign_start(&p, m); return 1;
@@ -2293,7 +2323,7 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
         case PAGE_SCHEME_ASK: page_scheme_ask(&p, m); return 1;
         case PAGE_SCHEME_WARN: page_scheme_warn(&p, m); return 1;
         case PAGE_GUIDE: page_guide(&p, m); return 1;
-        case PAGE_VIDEO: page_video(&p, m); return 1;
+        case PAGE_VIDEO: case PAGE_DEBUG: page_video(&p, m); return 1;
         case PAGE_REMAP: page_remap(&p, m); return 1;
         default: return 0;
     }

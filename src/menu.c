@@ -11,10 +11,14 @@
 #include <stdio.h>
 #include <string.h>
 
-static void defaults(menu_t *m) {
+static void audio_defaults(menu_t *m) {
     m->music_enabled = 1;
     m->music_volume = 8;
     m->effects_enabled = 1;
+}
+
+static void defaults(menu_t *m) {
+    audio_defaults(m);
     m->rumble_strength = RUMBLE_STRENGTH_DEFAULT;
     m->debug_info = 0;
     m->unlocks &= ~(int)MENU_FLAG_ALT_CHIEF;   /* MASTER CHIEF back to the first model; what was found stays found */
@@ -31,11 +35,22 @@ int menu_rumble_percent(int index) {
     return percent[index >= 0 && index < RUMBLE_STRENGTH_STEPS ? index : RUMBLE_STRENGTH_DEFAULT];
 }
 
-int menu_settings_rows(const menu_t *m) { return m->unlocks & (int)MENU_UNLOCK_H2_CHIEF ? SETTINGS_ROWS_MAX : SETTINGS_ROWS; }
+static int main_mode(const menu_t *m);
+static int settings_shown(const menu_t *m, int id) {
+    if (id == SROW_CHIEF) return (m->unlocks & (int)MENU_UNLOCK_H2_CHIEF) != 0;
+    if (id == SROW_DEBUG) return menu_dev_image && main_mode(m) != 2;
+    return id != SROW_VIDEO || main_mode(m) != 2;
+}
+
+int menu_settings_rows(const menu_t *m) {
+    int n = 0;
+    for (int id = 0; id < SROW_IDS; id++) n += settings_shown(m, id);
+    return n;
+}
 
 int menu_settings_row_id(const menu_t *m, int row) {
-    if (menu_settings_rows(m) == SETTINGS_ROWS_MAX && row >= SROW_DEFAULTS) return row == SROW_DEFAULTS ? SROW_CHIEF : SROW_DEFAULTS;
-    return row;
+    for (int id = 0; id < SROW_IDS; id++) if (settings_shown(m, id) && row-- == 0) return id;
+    return SROW_DEFAULTS;
 }
 
 void vmu_screens_defaults(int screens[VMU_SLOTS]) {
@@ -108,26 +123,25 @@ int menu_dev_image;
 int menu_debug_clusters, menu_debug_pick, menu_debug_teleport = -1;
 unsigned menu_debug_give;
 int (*menu_debug_cluster_valid)(int cluster);
-int video_tab_count(void) { return menu_dev_image ? VIDEO_TABS_ALL : VIDEO_TABS; }
 const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
-    { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_DEFAULTS },
-    { VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS },
-    { VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE },
-    { VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
-    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_FLASHLIGHT_SENS, VROW_ANTI_ALIASING },
+    { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_ANTI_ALIASING, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_DEFAULTS },
+    { VROW_DRAW_DISTANCE, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_REFLECTION_DISTANCE },
+    { VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_FLASHLIGHT, VROW_AGE },
+    { VROW_WALL_REFLECTIONS, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
 #if SHADERS_TEST
-    { VROW_SHADER_WATER, VROW_SHADER_GRASS, VROW_SHADER_SNOW },   /* SHADERS */
+    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_SHADER_GRASS, VROW_SHADER_SNOW },
 #else
-    { VROW_SHADER_WATER },   /* SHADERS */
+    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER },
 #endif
-    { VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_MEMLOG, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_LADDER, VROW_DEBUG_KEEPNAMES, VROW_DEBUG_SERIAL },   /* DEBUG: dev images only */
+    { VROW_DEBUG_INFO, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_MEMLOG, VROW_DEBUG_SERIAL, VROW_DEBUG_UPFAILS, VROW_DEBUG_KEEPNAMES, VROW_DEBUG_LADDER },   /* INFO */
+    { VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_FLASHLIGHT_SENS },   /* RENDER */
     { VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE, VROW_CMP_PERCEPTION, VROW_CMP_BOULDER_HULLS, VROW_CMP_REJECT_OFF, VROW_CMP_KEEP_ON },   /* COMPARE */
-    { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_DEBUG_UPFAILS },                                                      /* TOOLS: UPFAILS the last row */
+    { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO },   /* TOOLS */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 7, 5, 6, 4, 5, 3, 7, 9, 9 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 6, 7, 3, 5, 7, 3, 9, 8 };
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 7, 5, 6, 4, 5, 1, 7, 9, 9 };   /* DEBUG 7 since SERIAL LOG (F-SERIAL-TIER, 2026-11-01). COMPARE 9 since KEEP ACROSS BSP (F142, 2026-11-01). TOOLS 9 since GIVE OVER SHIELD / GIVE CAMO (2026-10-30). EFFECTS 5 since FLASHLIGHT SENSITIVITY (2026-10-29): was 4, left stale when the row was inserted */
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 6, 7, 3, 3, 7, 3, 9, 8 };
 #endif
 const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f, 9.0f, 12.0f, 16.0f, 24.0f, 32.0f };
 
@@ -230,7 +244,7 @@ void menu_sanitize(menu_t *m) {
     m->music_enabled = m->music_enabled != 0;
     m->effects_enabled = m->effects_enabled != 0;
     if (m->rumble_strength < 0 || m->rumble_strength >= RUMBLE_STRENGTH_STEPS) m->rumble_strength = RUMBLE_STRENGTH_DEFAULT;   /* out of range: the default 75 %, never OFF */
-    m->debug_info = clamp(m->debug_info, 0, DEBUG_INFO_TIERS - 1);   /* OFF, SIMPLE, VERBOSE, ASSETS, FOGGY, KOS */
+    m->debug_info = menu_dev_image ? clamp(m->debug_info, 0, DEBUG_INFO_TIERS - 1) : 0;   /* OFF, SIMPLE, VERBOSE, ASSETS, FOGGY, KOS; a release image has no row to turn a saved panel off */
     if (!(m->unlocks & (int)MENU_UNLOCK_H2_CHIEF)) m->unlocks &= ~(int)MENU_FLAG_ALT_CHIEF;   /* the choice needs what it names */
     m->settings_row = clamp(m->settings_row, 0, menu_settings_rows(m) - 1);
     for (int i = 0; i < VMU_SLOTS; i++) m->vmu_screen[i] = clamp(m->vmu_screen[i], 0, VMU_SCREEN_COUNT - 1);   /* any screen on any VMU, repeats allowed */
@@ -274,7 +288,7 @@ void menu_sanitize(menu_t *m) {
     m->video.debug_ladder = menu_dev_image ? clamp(m->video.debug_ladder, 0, MENU_DBG_LADDER_STEPS - 1) : 0;
     m->video.campaign_fov = clamp(m->video.campaign_fov, VIDEO_FOV_MIN, VIDEO_FOV_MAX);
     m->video.frame_rate = clamp(m->video.frame_rate, 0, VIDEO_FPS_COUNT - 1);
-    m->video.flash_sens = clamp(m->video.flash_sens, 0, VIDEO_FLASH_SENS_COUNT - 1);
+    m->video.flash_sens = menu_dev_image ? clamp(m->video.flash_sens, 0, VIDEO_FLASH_SENS_COUNT - 1) : VIDEO_FLASH_SENS_DEFAULT;   /* a test knob with no row on a release image: a saved value must not change play */
     video_wide_fix(&m->video);
 }
 
@@ -323,6 +337,15 @@ static void video_request(menu_t *m, const video_t *next, int xtreme) {
     } else {
         m->video = *next;
     }
+}
+
+/* Every video option, on every tab: VIDEO's RESTORE DEFAULTS and the hub's RESTORE ALL DEFAULTS. */
+static void video_restore(menu_t *m) {
+    { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT; pending.age = VIDEO_AGE_DEFAULT; pending.shader_water = 0; pending.frame_rate = VIDEO_FPS_CAP30; pending.flash_sens = VIDEO_FLASH_SENS_DEFAULT;
+#if SHADERS_TEST
+      pending.shader_grass = 0; pending.shader_snow = 0;
+#endif
+      video_apply_preset(&pending, VIDEO_PRESET_DEFAULT); video_request(m, &pending, 0); }
 }
 
 static menu_sound_t update(menu_t *m, unsigned input, uint64_t now);
@@ -592,7 +615,7 @@ static menu_sound_t discog_page(menu_t *m, unsigned pressed, unsigned movement) 
 /* PAGE_FF_CODEX: how far the profile can scroll (lines past the window); menu_draw.c page_ff_codex measures the wrapped text and sets it every frame. 0 until it has drawn. */
 int menu_codex_max_scroll;
 
-/* the display order of the MAIN MENU (menu.h main_id_t): CAMPAIGN, FIREFIGHT (play modes), DREAMCAST MAGIC, DISCOGRAPHY (extras), SETTINGS, VIDEO, CONTROLS (options), CREDITS */
+/* the display order of the MAIN MENU (menu.h main_id_t): CAMPAIGN, FIREFIGHT (play modes), DREAMCAST MAGIC, DISCOGRAPHY (extras), SETTINGS (CONTROLS, VIDEO, AUDIO, CONSOLE), CREDITS */
 const uint8_t menu_main_order[MAIN_ROWS] = {
     MAIN_CAMPAIGN,
 #if FIREFIGHT_MODE
@@ -604,7 +627,7 @@ const uint8_t menu_main_order[MAIN_ROWS] = {
 #if DISCOGRAPHY_MODE
     MAIN_DISCOGRAPHY,
 #endif
-    MAIN_SETTINGS, MAIN_VIDEO, MAIN_CONTROLS, MAIN_CREDITS
+    MAIN_SETTINGS, MAIN_CREDITS
 };
 #define MENU_STICK_DEAD 48   /* the menu's stick threshold, of 127 */
 unsigned menu_pad_dpad(const controls_input_t *in) {
@@ -649,7 +672,7 @@ int menu_main_row_of(int id) {
 /* Which ids a running campaign hides (menu.h menu_main_rows). */
 /* campaign: 0 title, 1 a campaign running, 2 an OUTPOST / FIREFIGHT run running (its pause menu has no VIDEO row either: the arena's props, world and objects are fixed, VIDEO stays on the title's main menu). */
 static int main_mode(const menu_t *m) { return m->campaign_active ? (m->run_active ? 2 : 1) : 0; }
-static int main_hidden(int id, int campaign) { return campaign && (id == MAIN_FIREFIGHT || id == MAIN_GALLERY || id == MAIN_DISCOGRAPHY || id == MAIN_CREDITS || (campaign == 2 && id == MAIN_VIDEO)); }
+static int main_hidden(int id, int campaign) { return campaign && (id == MAIN_FIREFIGHT || id == MAIN_GALLERY || id == MAIN_DISCOGRAPHY || id == MAIN_CREDITS); }
 static int main_rows_for(int campaign) {
     int n = 0;
     for (int i = 0; i < MAIN_ROWS; i++) n += !main_hidden(menu_main_order[i], campaign);
@@ -828,18 +851,20 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->page == PAGE_OP_PROFILE && OUTPOST_RELEASE && !(m->op.flags & OPS_F_INTRO_SEEN)) m->launch_level = 12;   /* the first time out of PROFILE: the OUTPOST opening (main.c) */
         if (m->page == PAGE_OP_PROFILE || m->page == PAGE_OP_INTERESTS) { m->page = m->page == PAGE_OP_PROFILE ? PAGE_OUTPOST : PAGE_OP_PROFILE; return MENU_BACK; }
         if (m->page == PAGE_CAMPAIGN && !m->campaign_active && m->save_present) { m->page = PAGE_CAMPAIGN_START; m->campaign_row = 0; return MENU_BACK; }   /* LEVEL SELECT back to CONTINUE/LEVEL SELECT; no save, or a game paused (PAUSED, not LEVEL SELECT): PAGE_MAIN below, as before */
+        if (m->page == PAGE_SETTINGS && m->campaign_active) { m->page = PAGE_PAUSE; return MENU_BACK; }
         m->page = m->page == PAGE_MAIN ? PAGE_TITLE : (m->page == PAGE_GUIDE || m->page == PAGE_REMAP) ? PAGE_CONTROLS :
-                  m->page == PAGE_VMU ? PAGE_SETTINGS : (m->page == PAGE_FF_SCORES || m->page == PAGE_FF_CODEX) ? (m->page == PAGE_FF_CODEX && m->op_codex_hub ? PAGE_OUTPOST : PAGE_FIREFIGHT) :
+                  m->page == PAGE_VMU ? PAGE_CONSOLE : (m->page == PAGE_CONTROLS || m->page == PAGE_VIDEO || m->page == PAGE_AUDIO || m->page == PAGE_CONSOLE || m->page == PAGE_DEBUG) ? PAGE_SETTINGS :
+                  (m->page == PAGE_FF_SCORES || m->page == PAGE_FF_CODEX) ? (m->page == PAGE_FF_CODEX && m->op_codex_hub ? PAGE_OUTPOST : PAGE_FIREFIGHT) :
                   m->page == PAGE_FIREFIGHT && OUTPOST_RELEASE ? PAGE_OUTPOST : PAGE_MAIN;   /* OUTPOST: FIREFIGHT and CODEX go back to the hub */
         return MENU_BACK;
     }
-    if (m->page == PAGE_VIDEO) {   /* L / R: the next tab, wrapping; the cursor starts at that tab's first setting. */
-        const int tabs = video_tab_count();   /* the DEBUG tab on a dev image only */
-        m->video_tab = clamp(m->video_tab, 0, tabs - 1);
+    if (m->page == PAGE_VIDEO || m->page == PAGE_DEBUG) {   /* L / R: the next tab of this page, wrapping; the cursor starts at that tab's first setting. */
+        const int first = m->page == PAGE_DEBUG ? VIDEO_TABS : 0, tabs = m->page == PAGE_DEBUG ? VIDEO_TABS_ALL - VIDEO_TABS : VIDEO_TABS;
+        m->video_tab = clamp(m->video_tab, first, first + tabs - 1);
         m->video_row = clamp(m->video_row, 0, video_tab_row_count[m->video_tab] - 1);
         if (pressed & (INPUT_TAB_PREV | INPUT_TAB_NEXT)) {
             int step = (pressed & INPUT_TAB_NEXT) ? 1 : tabs - 1;
-            m->video_tab = (m->video_tab + step) % tabs;
+            m->video_tab = first + (m->video_tab - first + step) % tabs;
             m->video_row = 0;
             return MENU_MOVE;
         }
@@ -855,13 +880,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             m->pause_row=(m->pause_row+((movement&INPUT_DOWN)?1:PAUSE_ROWS-1))%PAUSE_ROWS;
             return MENU_MOVE;
         }
-        if (m->pause_row==PAUSE_ROW_DEBUG && ((pressed&INPUT_ACCEPT) || (movement&(INPUT_LEFT|INPUT_RIGHT)))) {
-            /* OFF -> SIMPLE -> VERBOSE -> ASSETS -> FOGGY; LEFT steps back */
-            m->debug_info=(m->debug_info+((movement&INPUT_LEFT)?DEBUG_INFO_TIERS-1:1))%DEBUG_INFO_TIERS;
-            return MENU_ACCEPT;
-        }
         if (!(pressed&INPUT_ACCEPT)) return MENU_SILENT;
-        if (m->pause_row==PAUSE_ROW_SETTINGS) m->page=PAGE_MAIN;
+        if (m->pause_row==PAUSE_ROW_SETTINGS) m->page=PAGE_SETTINGS;
+        else if (m->pause_row==PAUSE_ROW_MAIN) m->page=PAGE_MAIN;
         else m->launch_level=m->pause_row==0?2:m->pause_row==1?3:m->pause_row==PAUSE_ROW_RESTART_LEVEL?14:4;   /* 14: restart the level (level.c resident_pause; OpenCE main_reset_map) */
         return MENU_ACCEPT;
     }
@@ -1244,17 +1265,18 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->vmu_screen[m->vmu_row] = (m->vmu_screen[m->vmu_row] + ((movement & INPUT_LEFT) ? VMU_SCREEN_COUNT - 1 : 1)) % VMU_SCREEN_COUNT;
         return MENU_ACCEPT;
     }
-    if (m->page != PAGE_MAIN && m->page != PAGE_SETTINGS && m->page != PAGE_CONTROLS && m->page != PAGE_VIDEO) {   /* campaign, credits, guide: A leaves */
+    if (m->page != PAGE_MAIN && m->page != PAGE_SETTINGS && m->page != PAGE_CONTROLS && m->page != PAGE_VIDEO && m->page != PAGE_DEBUG && m->page != PAGE_AUDIO && m->page != PAGE_CONSOLE) {   /* campaign, credits, guide: A leaves */
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         if (m->page == PAGE_CAMPAIGN) m->launch_level = 1;
         m->page = m->page == PAGE_GUIDE ? PAGE_CONTROLS : PAGE_MAIN;
         return MENU_BACK;
     }
+    if (m->page == PAGE_SETTINGS) m->settings_row = clamp(m->settings_row, 0, menu_settings_rows(m) - 1);   /* a run lists fewer rows */
     int *row = m->page == PAGE_MAIN ? &m->main_row : m->page == PAGE_SETTINGS ? &m->settings_row :
-               m->page == PAGE_VIDEO ? &m->video_row : &m->controls_row;
+               m->page == PAGE_VIDEO || m->page == PAGE_DEBUG ? &m->video_row : m->page == PAGE_AUDIO ? &m->audio_row : m->page == PAGE_CONSOLE ? &m->console_row : &m->controls_row;
     if (movement & (INPUT_UP|INPUT_DOWN)) {
-        int rows = m->page == PAGE_CONTROLS ? CONTROLS_ROWS : m->page == PAGE_VIDEO ? video_tab_row_count[m->video_tab] :
-                   m->page == PAGE_MAIN ? menu_main_rows(m) : m->page == PAGE_SETTINGS ? menu_settings_rows(m) : 5;
+        int rows = m->page == PAGE_CONTROLS ? CONTROLS_ROWS : m->page == PAGE_VIDEO || m->page == PAGE_DEBUG ? video_tab_row_count[m->video_tab] :
+                   m->page == PAGE_MAIN ? menu_main_rows(m) : m->page == PAGE_AUDIO ? AUDIO_ROWS : m->page == PAGE_CONSOLE ? CONSOLE_ROWS : menu_settings_rows(m);
         *row = (*row + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows;
         return MENU_MOVE;
     }
@@ -1291,14 +1313,14 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         /* CAMPAIGN (her 2026-10-29 ruling, players got confused by the flat idle list): a save and no game running offers CONTINUE or LEVEL SELECT first;
          * with no save, straight to LEVEL SELECT as before (one less click, nothing to continue); a game running still goes straight to the pause-style page. */
         m->page = id == MAIN_CAMPAIGN ? (!m->campaign_active && m->save_present ? PAGE_CAMPAIGN_START : PAGE_CAMPAIGN) :
-                  id == MAIN_SETTINGS ? PAGE_SETTINGS : id == MAIN_VIDEO ? PAGE_VIDEO : id == MAIN_CONTROLS ? PAGE_CONTROLS : PAGE_MAIN;   /* (CREDITS never gets here: it is hidden over a campaign and launches the real roll from the title) */
+                  id == MAIN_SETTINGS ? PAGE_SETTINGS : PAGE_MAIN;   /* (CREDITS never gets here: it is hidden over a campaign and launches the real roll from the title) */
         if (m->page == PAGE_CAMPAIGN_START) m->campaign_row = 0;   /* CONTINUE is the default selection (a save exists) */
         return MENU_ACCEPT;
     }
     int accept = (pressed & INPUT_ACCEPT) != 0;
     int horizontal = (movement & (INPUT_LEFT|INPUT_RIGHT)) != 0;
     if (!accept && !horizontal) return MENU_SILENT;
-    if (m->page == PAGE_VIDEO) {
+    if (m->page == PAGE_VIDEO || m->page == PAGE_DEBUG) {
         switch (video_tab_rows[m->video_tab][*row]) {   /* the row's id (menu.h video_row_id_t), whichever tab it is on */
             case VROW_QUALITY: {   /* preset: LEFT/RIGHT step and stop at the ends, A cycles and wraps; from CUSTOM either way gives Balanced */
                 int current = video_preset_match(&m->video, m->campaign_active), next;
@@ -1353,11 +1375,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             }
             case VROW_DEFAULTS:   /* every video option, on every tab */
                 if (!accept) return MENU_SILENT;
-                { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT; pending.age = VIDEO_AGE_DEFAULT; pending.shader_water = 0; pending.frame_rate = VIDEO_FPS_CAP30; pending.flash_sens = VIDEO_FLASH_SENS_DEFAULT;
-#if SHADERS_TEST
-                  pending.shader_grass = 0; pending.shader_snow = 0;
-#endif
-                  video_apply_preset(&pending, VIDEO_PRESET_DEFAULT); video_request(m, &pending, 0); }
+                video_restore(m);
                 break;
             case VROW_DRAW_DISTANCE:
                 if (!step_option(&m->video.draw_distance, VIDEO_DRAW_VALUES, movement, accept)) return MENU_SILENT;
@@ -1438,6 +1456,10 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             case VROW_FLASHLIGHT_SENS:   /* 50 .. 200 %, a plain option (no QUALITY preset sets it); applies at once (level.c video_apply_options) */
                 if (!step_option(&m->video.flash_sens, VIDEO_FLASH_SENS_COUNT, movement, accept)) return MENU_SILENT;
                 break;
+            case VROW_DEBUG_INFO:   /* OFF -> SIMPLE -> VERBOSE -> ASSETS -> FOGGY -> KOS; LEFT steps back */
+                if (!menu_dev_image) return MENU_SILENT;
+                m->debug_info = (m->debug_info + ((movement & INPUT_LEFT) ? DEBUG_INFO_TIERS - 1 : 1)) % DEBUG_INFO_TIERS;
+                break;
             case VROW_DEBUG_SHIP_CARDS: if (!menu_dev_image) return MENU_SILENT; m->video.debug_ship_cards ^= 1; break;
             case VROW_DEBUG_ALL_CARDS: if (!menu_dev_image) return MENU_SILENT; m->video.debug_all_cards ^= 1; break;
             case VROW_DEBUG_UPFAILS: if (!menu_dev_image) return MENU_SILENT; m->video.debug_upfails ^= 1; break;
@@ -1490,63 +1512,81 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     }
     if (m->page == PAGE_CONTROLS) {
         switch (*row) {
-            case 0: {   /* scheme: LEFT/RIGHT step, A cycles */
+            case CROW_SCHEME: {   /* scheme: LEFT/RIGHT step, A cycles */
                 int step = (movement & INPUT_LEFT) ? CONTROLS_SCHEMES - 1 : 1;
                 m->controls.scheme = (m->controls.scheme + step) % CONTROLS_SCHEMES;
                 break;
             }
-            case 1: m->controls.invert_y ^= 1; break;
-            case 2: {
+            case CROW_LOOK_SPEED: {
                 if (!horizontal) return MENU_SILENT;
                 int sens = m->controls.look_sens + ((movement & INPUT_RIGHT) ? 1 : -1);
                 if (sens < 1 || sens > 10) return MENU_SILENT;
                 m->controls.look_sens = sens;
                 break;
             }
-            case 3:
+            case CROW_INVERT: m->controls.invert_y ^= 1; break;
+            case CROW_RUMBLE: {   /* OFF .. 150 %, LEFT / RIGHT step, no wrap */
+                if (!horizontal) return MENU_SILENT;
+                int strength = m->rumble_strength + ((movement & INPUT_RIGHT) ? 1 : -1);
+                if (strength < 0 || strength >= RUMBLE_STRENGTH_STEPS) return MENU_SILENT;
+                m->rumble_strength = strength;
+                break;
+            }
+            case CROW_REMAP:
                 if (!accept) return MENU_SILENT;
                 m->page = PAGE_REMAP;
                 m->remap_row = 0;
                 break;
-            case 4:
+            case CROW_GUIDE:
                 if (!accept) return MENU_SILENT;
                 m->page = PAGE_GUIDE;
                 break;
-            case 5:
+            case CROW_DEFAULTS:
                 if (!accept) return MENU_SILENT;
                 controls_defaults(m);
+                m->rumble_strength = RUMBLE_STRENGTH_DEFAULT;
                 break;
         }
         return MENU_ACCEPT;
     }
+    if (m->page == PAGE_AUDIO) {
+        switch (*row) {
+            case AROW_VOLUME: {   /* OFF, 10 .. 100 %: 0 is the stored music off; the two HALOCFG bytes stay */
+                if (!horizontal) return MENU_SILENT;
+                int volume = (m->music_enabled ? m->music_volume : 0) + ((movement & INPUT_RIGHT) ? 1 : -1);
+                if (volume < 0 || volume > 10) return MENU_SILENT;
+                m->music_volume = volume;
+                m->music_enabled = volume > 0;
+                break;
+            }
+            case AROW_SOUNDS: m->effects_enabled ^= 1; break;
+            case AROW_DEFAULTS:
+                if (!accept) return MENU_SILENT;
+                audio_defaults(m);
+                break;
+        }
+        return MENU_ACCEPT;
+    }
+    if (m->page == PAGE_CONSOLE) {
+        if (!accept) return MENU_SILENT;
+        if (*row == COROW_VMU) { m->page = PAGE_VMU; m->vmu_row = 0; }
+        else vmu_screens_defaults(m->vmu_screen);
+        return MENU_ACCEPT;
+    }
     switch (menu_settings_row_id(m, *row)) {
-        case SROW_MUSIC:
-            m->music_enabled ^= 1;
-            break;
-        case SROW_VOLUME: {
-            if (!horizontal) return MENU_SILENT;
-            int volume = m->music_volume + ((movement & INPUT_RIGHT) ? 1 : -1);
-            if (volume < 0 || volume > 10) return MENU_SILENT;
-            m->music_volume = volume;
-            break;
-        }
-        case SROW_SOUNDS:
-            m->effects_enabled ^= 1;
-            break;
-        case SROW_DEBUG:   /* OFF -> SIMPLE -> VERBOSE -> ASSETS -> FOGGY; LEFT steps back */
-            m->debug_info = (m->debug_info + ((movement & INPUT_LEFT) ? DEBUG_INFO_TIERS - 1 : 1)) % DEBUG_INFO_TIERS;
-            break;
-        case SROW_RUMBLE: {   /* OFF .. 150 %, LEFT / RIGHT step, no wrap */
-            if (!horizontal) return MENU_SILENT;
-            int strength = m->rumble_strength + ((movement & INPUT_RIGHT) ? 1 : -1);
-            if (strength < 0 || strength >= RUMBLE_STRENGTH_STEPS) return MENU_SILENT;
-            m->rumble_strength = strength;
-            break;
-        }
-        case SROW_VMU:
+        case SROW_CONTROLS: case SROW_AUDIO: case SROW_CONSOLE:
             if (!accept) return MENU_SILENT;
-            m->page = PAGE_VMU;
-            m->vmu_row = 0;
+            m->page = menu_settings_row_id(m, *row) == SROW_CONTROLS ? PAGE_CONTROLS : menu_settings_row_id(m, *row) == SROW_AUDIO ? PAGE_AUDIO : PAGE_CONSOLE;
+            break;
+        case SROW_VIDEO:
+            if (!accept) return MENU_SILENT;
+            m->page = PAGE_VIDEO;
+            if (m->video_tab >= VIDEO_TABS) { m->video_tab = 0; m->video_row = 0; }   /* the last page was DEBUG */
+            break;
+        case SROW_DEBUG:
+            if (!accept) return MENU_SILENT;
+            m->page = PAGE_DEBUG;
+            if (m->video_tab < VIDEO_TABS) { m->video_tab = VIDEO_TABS; m->video_row = 0; }
             break;
         case SROW_CHIEF:   /* two values: LEFT / RIGHT / A all flip it */
             m->unlocks ^= (int)MENU_FLAG_ALT_CHIEF;
@@ -1554,6 +1594,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         case SROW_DEFAULTS:
             if (!accept) return MENU_SILENT;
             defaults(m);
+            controls_defaults(m);
+            if (main_mode(m) != 2) video_restore(m);   /* a run has no VIDEO: its arena's video stays fixed */
             break;
     }
     return MENU_ACCEPT;

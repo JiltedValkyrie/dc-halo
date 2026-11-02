@@ -1,4 +1,4 @@
-"""The MAIN MENU order (her ruling 2026-10-24): CAMPAIGN, FIREFIGHT, DREAMCAST MAGIC, DISCOGRAPHY, SETTINGS, VIDEO, CONTROLS, CREDITS, from ONE table (src/menu.c menu_main_order);
+"""The MAIN MENU order (her ruling 2026-10-24; VIDEO and CONTROLS under SETTINGS, F-MENU-REDO): CAMPAIGN, FIREFIGHT, DREAMCAST MAGIC, DISCOGRAPHY, SETTINGS, CREDITS, from ONE table (src/menu.c menu_main_order);
 every row found by id, so its behaviour is unchanged. Run: python tests/test_menu_order.py"""
 import re
 import unittest
@@ -18,9 +18,9 @@ class Order(unittest.TestCase):
         table = table[table.index("{\n") + 2:]
         table = table[:table.index("};")]
         ids = re.findall(r"MAIN_[A-Z]+", re.sub(r"#if[^\n]*|#endif", "", table))
-        self.assertEqual(ids, ["MAIN_CAMPAIGN", "MAIN_FIREFIGHT", "MAIN_GALLERY", "MAIN_DISCOGRAPHY", "MAIN_SETTINGS", "MAIN_VIDEO", "MAIN_CONTROLS", "MAIN_CREDITS"])
+        self.assertEqual(ids, ["MAIN_CAMPAIGN", "MAIN_FIREFIGHT", "MAIN_GALLERY", "MAIN_DISCOGRAPHY", "MAIN_SETTINGS", "MAIN_CREDITS"])
         header = read("src/menu.h")
-        self.assertIn("MAIN_CAMPAIGN, MAIN_FIREFIGHT, MAIN_GALLERY, MAIN_DISCOGRAPHY, MAIN_SETTINGS, MAIN_VIDEO, MAIN_CONTROLS, MAIN_CREDITS, MAIN_IDS", header)
+        self.assertIn("MAIN_CAMPAIGN, MAIN_FIREFIGHT, MAIN_GALLERY, MAIN_DISCOGRAPHY, MAIN_SETTINGS, MAIN_CREDITS, MAIN_IDS", header)
         self.assertNotIn("static const menu_page_t pages[] = {\n            PAGE_CAMPAIGN", menu)   # no second, hand written order
 
     def test_rows_are_found_by_id(self):
@@ -29,7 +29,7 @@ class Order(unittest.TestCase):
             self.assertIn(needle, menu)
         self.assertNotIn("*row == 5", menu)
         draw = read("src/menu_draw.c")
-        self.assertIn('labels[MAIN_IDS] = { "CAMPAIGN", OUTPOST_RELEASE ? "OUTPOST" : "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS" }', draw)   # d2's O1: the row reads OUTPOST with the release switch
+        self.assertIn('labels[MAIN_IDS] = { "CAMPAIGN", OUTPOST_RELEASE ? "OUTPOST" : "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "CREDITS" }', draw)   # d2's O1: the row reads OUTPOST with the release switch
         self.assertIn("labels[menu_main_id(m, i)]", draw)   # the list shown now (a running campaign hides three modes)
         self.assertNotIn("Quit the campaign first.", draw)   # hidden rows, not greyed ones
         self.assertIn("menu_main_rows(m)", draw)
@@ -38,7 +38,7 @@ class Order(unittest.TestCase):
         self.assertIn('"RESUME"', draw)   # the pause menu's first row stays on top
 
     def test_docs_agree(self):
-        self.assertIn("select Campaign, Outpost Firefight, ONI DATABASE, DISCOGRAPHY, Settings, Video, Controls, Credits", read("docs/CONTROLS.md"))
+        self.assertIn("select Campaign, Outpost Firefight, ONI DATABASE, DISCOGRAPHY, Settings, Credits", read("docs/CONTROLS.md"))
         layout = read("docs/archive/ui/MENU_LAYOUT.md")
         self.assertIn("## MAIN MENU order (2026-10-24)", layout)
         self.assertIn("CAMPAIGN, OUTPOST FIREFIGHT** (the play modes)", layout)

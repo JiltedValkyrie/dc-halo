@@ -99,7 +99,7 @@ int main(int argc, char **argv) {
 
     /* every page, every row of the page */
     static const struct { menu_page_t page; int rows; } pages[] = {
-        { PAGE_TITLE, 1 }, { PAGE_MAIN, MAIN_ROWS }, { PAGE_SETTINGS, SETTINGS_ROWS }, { PAGE_CONTROLS, CONTROLS_ROWS }, { PAGE_VMU, VMU_ROWS },
+        { PAGE_TITLE, 1 }, { PAGE_MAIN, MAIN_ROWS }, { PAGE_SETTINGS, SETTINGS_ROWS }, { PAGE_CONTROLS, CONTROLS_ROWS }, { PAGE_AUDIO, AUDIO_ROWS }, { PAGE_CONSOLE, CONSOLE_ROWS }, { PAGE_VMU, VMU_ROWS },
         { PAGE_PAUSE, PAUSE_ROWS }, { PAGE_CAMPAIGN, 7 }, { PAGE_VIDEO_CONFIRM, 1 }, { PAGE_HELP, 1 }, { PAGE_GUIDE, 1 }, { PAGE_SCHEME_ASK, CONTROLS_SCHEMES }, { PAGE_SCHEME_WARN, 2 }, { PAGE_FIREFIGHT, MENU_FF_ROWS }, { PAGE_DISCOG, DISCOG_TRACKS }, { PAGE_FF_CODEX, FFB_BOTS }, { PAGE_FF_SCORES, 10 }, { PAGE_OUTPOST, OP_ROWS }, { PAGE_OP_STORY, 2 }, { PAGE_OP_CONTRACTS, OPC_CONTRACTS }, { PAGE_OP_BRIEFING, BRIEF_ROWS }, { PAGE_OP_PROFILE, PROFILE_ROWS }, { PAGE_OP_INTERESTS, OPS_INTEREST_BITS }, { PAGE_OP_ROSTER, OPS_ROSTER }, { PAGE_OP_ARMOUR_UP, 3 }, { PAGE_OP_BASE, BASE_ROWS }, { PAGE_OP_CODEX, OD_DOCS }, { PAGE_OP_TALK, 4 }, { PAGE_OP_REWARD, 1 }, { PAGE_OP_FIELDOPS, 1 },
     };
     for (unsigned p = 0; p < sizeof(pages) / sizeof(pages[0]); p++)
@@ -108,7 +108,7 @@ int main(int argc, char **argv) {
                 menu_init(&m);
                 m.page = pages[p].page;
                 g_page = (int)m.page; g_row = row;
-                m.main_row = m.settings_row = m.controls_row = m.pause_row = m.campaign_row = m.vmu_row = row;
+                m.main_row = m.settings_row = m.controls_row = m.audio_row = m.console_row = m.pause_row = m.campaign_row = m.vmu_row = row;
                 m.debug_info = row & 3;
                 m.ff_score_row = row; m.ff_saved = variant & 1;
                 m.ff_table.count = (uint8_t)(variant == 0 ? 0 : variant == 1 ? 1 : 10);
@@ -164,11 +164,11 @@ int main(int argc, char **argv) {
                     if (level == 0 && variant == 0) CHECK(draw(&m, 0) == 0);   /* no pad: the strip says so */
                 }
             }
-    for (int row = 0; row < SETTINGS_ROWS_MAX; row++) {   /* SETTINGS with the extra row offered (test only): the full list draws */
+    for (int row = 0; row < SETTINGS_ROWS + 1; row++) {   /* SETTINGS with the extra row offered (test only): the full list draws */
         menu_init(&m);
         m.page = PAGE_SETTINGS; m.unlocks |= (int)MENU_UNLOCK_H2_CHIEF; m.unlocks |= (row & 1) ? (int)MENU_FLAG_ALT_CHIEF : 0; m.settings_row = row;
         g_page = (int)m.page; g_row = row;
-        CHECK(menu_settings_rows(&m) == SETTINGS_ROWS_MAX);
+        CHECK(menu_settings_rows(&m) == SETTINGS_ROWS + 1);
         CHECK(draw(&m, 1) == 0);
     }
     /* VIDEO: every row of every tab at every preset (the value words and notes change with the preset) */

@@ -81,7 +81,7 @@ class Pins(unittest.TestCase):
     def test_main_row_and_wiring(self):
         menu_h, menu_c, draw, main_c, audio = read("src/menu.h"), read("src/menu.c"), read("src/menu_draw.c"), read("src/main.c"), read("src/audio.c")
         self.assertIn("#define DISCOGRAPHY_MODE 1", menu_h)
-        self.assertIn("#define MAIN_ROWS (5 + GALLERY_MODE + FIREFIGHT_MODE + DISCOGRAPHY_MODE)", menu_h)
+        self.assertIn("#define MAIN_ROWS (3 + GALLERY_MODE + FIREFIGHT_MODE + DISCOGRAPHY_MODE)", menu_h)
         self.assertIn('"DISCOGRAPHY"', draw)
         self.assertIn("id == MAIN_DISCOGRAPHY", menu_c)   # the row is found by id (menu_main_order is the display order)
         self.assertIn("if (m->campaign_active) return MENU_SILENT;", menu_c)
