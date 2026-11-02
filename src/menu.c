@@ -116,7 +116,7 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
     { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_FLASHLIGHT_SENS, VROW_ANTI_ALIASING },
 #if SHADERS_TEST
-    { VROW_SHADER_WATER, VROW_SHADER_GRASS, VROW_SHADER_SNOW, VROW_SHADER_WATER_Z },   /* SHADERS */
+    { VROW_SHADER_WATER, VROW_SHADER_GRASS, VROW_SHADER_SNOW, VROW_SHADER_WATER_Z, VROW_SHADER_FORCE_DETAIL, VROW_SHADER_DETAIL_FADE, VROW_SHADER_MIP_BIAS },   /* SHADERS */
 #else
     { VROW_SHADER_WATER },   /* SHADERS */
 #endif
@@ -125,7 +125,7 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_DEBUG_UPFAILS },                                                      /* TOOLS: UPFAILS the last row */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 7, 5, 6, 4, 5, 4, 7, 9, 9 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 7, 5, 6, 4, 5, 7, 7, 9, 9 };
 #else
 const int video_tab_row_count[VIDEO_TABS_ALL] = { 7, 5, 6, 4, 5, 1, 7, 9, 9 };   /* DEBUG 7 since SERIAL LOG (F-SERIAL-TIER, 2026-11-01). COMPARE 9 since KEEP ACROSS BSP (F142, 2026-11-01). TOOLS 9 since GIVE OVER SHIELD / GIVE CAMO (2026-10-30). EFFECTS 5 since FLASHLIGHT SENSITIVITY (2026-10-29): was 4, left stale when the row was inserted */
 #endif
@@ -266,6 +266,9 @@ void menu_sanitize(menu_t *m) {
     m->video.shader_grass = clamp(m->video.shader_grass, 0, VIDEO_GRASS_VALUES - 1);
     m->video.shader_snow = clamp(m->video.shader_snow, 0, VIDEO_SNOW_VALUES - 1);
     m->video.shader_water_z = clamp(m->video.shader_water_z, 0, VIDEO_WATER_Z_VALUES - 1);
+    m->video.shader_force_detail = clamp(m->video.shader_force_detail, 0, VIDEO_FORCE_DETAIL_VALUES - 1);
+    m->video.shader_detail_fade = m->video.shader_detail_fade != 0;
+    m->video.shader_mip_bias = m->video.shader_mip_bias != 0;
 #endif
     m->video.debug_ship_cards = menu_dev_image && m->video.debug_ship_cards != 0;   /* DEBUG rows: OFF in a release image, whatever the save holds */
     m->video.debug_all_cards = menu_dev_image && m->video.debug_all_cards != 0;
@@ -1356,7 +1359,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (!accept) return MENU_SILENT;
                 { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT; pending.age = VIDEO_AGE_DEFAULT; pending.shader_water = 0; pending.frame_rate = VIDEO_FPS_CAP30; pending.flash_sens = VIDEO_FLASH_SENS_DEFAULT;
 #if SHADERS_TEST
-                  pending.shader_grass = 0; pending.shader_snow = 0; pending.shader_water_z = 0;
+                  pending.shader_grass = 0; pending.shader_snow = 0; pending.shader_water_z = 0; pending.shader_force_detail = 0; pending.shader_detail_fade = 0; pending.shader_mip_bias = 0;
 #endif
                   video_apply_preset(&pending, VIDEO_PRESET_DEFAULT); video_request(m, &pending, 0); }
                 break;
@@ -1413,6 +1416,15 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 break;
             case VROW_SHADER_WATER_Z:
                 if (!step_option(&m->video.shader_water_z, VIDEO_WATER_Z_VALUES, movement, accept)) return MENU_SILENT;
+                break;
+            case VROW_SHADER_FORCE_DETAIL:
+                if (!step_option(&m->video.shader_force_detail, VIDEO_FORCE_DETAIL_VALUES, movement, accept)) return MENU_SILENT;
+                break;
+            case VROW_SHADER_DETAIL_FADE:
+                if (!step_option(&m->video.shader_detail_fade, 2, movement, accept)) return MENU_SILENT;
+                break;
+            case VROW_SHADER_MIP_BIAS:
+                if (!step_option(&m->video.shader_mip_bias, 2, movement, accept)) return MENU_SILENT;
                 break;
 #endif
             case VROW_WALL_REFLECTIONS:

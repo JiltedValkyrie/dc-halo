@@ -3008,3 +3008,9 @@ Halo: DCE DEPARTURE (OpenCE draws every chunk its cluster flood reaches). Lead's
 - **Cost.** 1067 triangles (+77), 1093 vertices (+51), lod0 32,634 B (+1,686 B RAM on every map with hands), blob 116,932 B (+1,696 B). VRAM 0, audio 0. No offset yet. Vertex time not measured.
 - **Quality, host.** Finger distance to source, mean / max: 0.00031 / 0.00268 wu (old 0.00118 / 0.00423). Open edges 20, same as source. Not booted.
 - **OpenCE.** Departure: OpenCE draws whole source (`first_person_weapons.c:583-596`, cited from converter comment, Parity to confirm).
+
+## 2026-11-01 DYNAMIC recovery, S3 off (F-DYNAMIC-RECOVERY; host tested, not booted)
+
+- **Stuck down.** The 29-33 ms dead band reset the up wait, so a scene at 30 ms never recovered (Junior: a30_a b17, 55 of 122 DYNDIST rows at the floor, no recovery). Now up under 31 ms; the band 31-33 ms holds and keeps the wait. S1's own headroom law (framefar.h, 30 ms budget) is unchanged: S1 can stay down at 30 ms by design (hands, far characters), restore needs 30 ms - EMA > its cost + 1.5 ms; her call later. Its gate opens when S2 is back. Possible pump: one 5 % step about every 17 s at the doubled wait.
+- **S3 off.** DYN_S3_ENABLE 0 (Lead's ruling). OpenCE fades detail in the mips (bitmaps/bitmap_extract.c:1672-1674, Parity). work_ms counts AI and collision, S3 cuts render only. The 3 wu floor in the b17 log is the old floor (6 wu since 2026-11-01). Back only with over 1 ms measured, a render-only trigger, a floor one step under the menu value, her call.
+- **Is the blur S3?** Not proven. SHADERS_TEST row DYNPOS (position, ms, live detail, detail vertices spent of avail, list left, resolution, hand detail shed) every 2 s on SERIAL LOG FULL or VERBOSE; DYNSTEP one row a step, 40 a level, all images. Test rows FORCE DETAIL, DETAIL FADE, MIP BIAS: session only, default OFF, no release code.

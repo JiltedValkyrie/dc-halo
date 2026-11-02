@@ -9,7 +9,7 @@
 #define SERIAL_VERBOSE 0
 #endif
 
-static const char *const SERIAL_VERBOSE_PREFIX[] = {
+static const char *const SERIAL_VERBOSE_PREFIX[] = { "DYNSTEP ",
     "LOADRAM", "HEAPCENSUS", "HEAPWALK", "HEAPFRAG", "HEAP menu buffers", "LOADTIME", "AUDIO: sfx clip", "SFX block", "CAMDIAG", "VEH EVT", "VEH DEL", "SCRIPT WAKE", "AIFIRE", "DEVFX",
     "TEXANIM DEV", "VOICE start", "MUSIC start", "MSG item", "ANIM damage", "LOADING", "Dynamic lights", "HUD: message tags", "Change colour maps", "CINE WATCH", "DECALDIST", "UPDSPLIT" };
 

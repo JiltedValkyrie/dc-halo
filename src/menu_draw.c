@@ -375,7 +375,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             }
             snprintf(value, cap, "< %d%% >", video_draw_percent(v->draw_distance)); break;
         case VROW_DETAIL_DISTANCE:
-            *label = "DETAIL DISTANCE"; *note = "Fine surface detail on near walls, up to this many metres. DRAW DISTANCE DYNAMIC may cut it to 18 m.";
+            *label = "DETAIL DISTANCE"; *note = "Fine surface detail on near walls, up to this many metres.";
             if (video_detail_distance[v->detail_distance] <= 0.0f) { snprintf(value, cap, "< OFF >"); }
             else { snprintf(value, cap, "< %d m >", metres(video_detail_distance[v->detail_distance])); }
             break;
@@ -449,6 +449,17 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "WATER DEPTH TEST"; *note = "Test image only. Compare water edges.";
             snprintf(value, cap, "%s", water_z[v->shader_water_z < 0 || v->shader_water_z >= VIDEO_WATER_Z_VALUES ? 0 : v->shader_water_z]); break;
         }
+        case VROW_SHADER_FORCE_DETAIL: {
+            static const char *const force[VIDEO_FORCE_DETAIL_VALUES] = { "< OFF >", "< 49 M >", "< 37 M >", "< 27 M >", "< 18 M >", "< 9 M >" };
+            *label = "FORCE DETAIL"; *note = "Test image only. Fixes the fine detail range.";
+            snprintf(value, cap, "%s", force[v->shader_force_detail < 0 || v->shader_force_detail >= VIDEO_FORCE_DETAIL_VALUES ? 0 : v->shader_force_detail]); break;
+        }
+        case VROW_SHADER_DETAIL_FADE:
+            *label = "DETAIL FADE"; *note = "Test image only. Fine detail fades later.";
+            snprintf(value, cap, "%s", v->shader_detail_fade ? "< 85 % >" : "< 70 % >"); break;
+        case VROW_SHADER_MIP_BIAS:
+            *label = "MIP BIAS"; *note = "Test image only. Sharper far textures, may shimmer.";
+            snprintf(value, cap, "%s", v->shader_mip_bias ? "< 0.75 >" : "< 1.00 >"); break;
 #endif
         case VROW_WALL_REFLECTIONS:
             *label = "WALL + GLASS SHINE"; *note = wall_notes[v->reflection_environment];   /* every glass follows this row (menu.h video_wall_glass) */

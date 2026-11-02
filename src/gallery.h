@@ -611,6 +611,7 @@ static inline void gallery_video_profile(video_t *out, const video_t *player) {
     v.shader_grass = 0;
     v.shader_snow = 0;
     v.shader_water_z = 0;
+    v.shader_force_detail = v.shader_detail_fade = v.shader_mip_bias = 0;
 #endif
     v.armour_detail = 1;                                                      /* OBJECTS: ON */
     v.debug_ship_cards = v.debug_all_cards = v.debug_upfails = v.debug_serial = 0;           /* DEBUG (dev images): never in the ONI DATABASE */
