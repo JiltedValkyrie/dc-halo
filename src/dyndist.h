@@ -10,7 +10,7 @@
  * Behaviour (all times are real seconds, so 30 and 60 fps behave alike):
  *  - the percent starts at DYN_START_PCT and moves in 5% steps between DYN_FLOOR_PCT and DYN_MAX_PCT (the slider's range);
  *  - ms is smoothed (time constant DYN_EMA_S); above DYN_SLOW_MS for DYN_DOWN_S -> one step down; below DYN_FAST_MS for the up wait -> one step up;
- *    between the two is a dead band where nothing moves;
+ *    between the two is a dead band where nothing moves and the up wait is kept, not reset (F-DYNAMIC-RECOVERY: at 29 ms and a reset, a scene at 30 ms stayed down for good);
  *  - after a step down the next step up waits twice as long (up to DYN_UP_MAX_S), so a level that was too dear is not tried again every few seconds;
  *    DYN_CALM_S without a step down gives the short wait back;
  *  - a step changes the target; the shown percent walks to it at 5% per DYN_LERP_S, never jumping; the next step waits until it has arrived.
@@ -22,6 +22,7 @@
  *  S2 draw distance (DRAW DISTANCE DYNAMIC): steps down only after S1 has been saturated for DYN_DOWN_S (or S1 is off). Floor DYN_FLOOR_PCT on foot,
  *     DYN_VEHICLE_FLOOR_PCT in any seat of a vehicle (a target under it walks up, no instant jump). Underground (level.c's per-map cave latch) the top is
  *     capped at DYN_PIN_PCT and S2 steps below it from the frame time as anywhere else (her release ask 2026-11-01; it was a fixed pin).
+ *  S3 OFF since 2026-11-01 (DYN_S3_ENABLE 0, Lead's ruling, tracker F-DYNAMIC-RECOVERY: blur reported, work_ms counts AI and collision while S3 cuts render only, no ms proved). When on:
  *  S3 detail-map distance (rides on DRAW DISTANCE DYNAMIC, no menu value of its own): steps only when S2 is at its floor or pinned; walks down the DETAIL
  *     DISTANCE table from the chosen value to index DYN_DETAIL_MIN_IDX (6 wu), never to 0 (OFF: detail textures are uploaded at load only when the
  *     distance is above 0, so 0 would leave nothing to bring back). Its live distance walks DYN_DETAIL_WU_S wu a second, so the fade edge slides.
@@ -42,7 +43,7 @@
 #define DYN_MAX_PCT 100.0f      /* never above the slider */
 #define DYN_STEP_PCT 5.0f
 #define DYN_SLOW_MS 33.0f       /* over this the frame misses 30 fps */
-#define DYN_FAST_MS 29.0f       /* under this there is room for a step up (the dead band is 29-33 ms) */
+#define DYN_FAST_MS 31.0f       /* under this there is room for a step up (the dead band is 31-33 ms) */
 #define DYN_EMA_S 0.35f
 #define DYN_DOWN_S 0.5f         /* quick: half a second over */
 #define DYN_UP_S 4.0f           /* slow: four seconds of headroom */
@@ -54,6 +55,9 @@
 #define DYN_PIN_PCT 90.0f       /* underground (her request D): the cap; since her release ask (2026-11-01) S2 steps below it from the frame time */
 #define DYN_DETAIL_MIN_IDX 2    /* S3's lowest DETAIL DISTANCE index: 6 wu (18 m; her ask 2026-11-01, was 3 wu / 9 m at index 1), never 0 (OFF) */
 #define DYN_DETAIL_WU_S 4.0f    /* S3's live distance walks 1 wu per 0.25 s */
+#ifndef DYN_S3_ENABLE
+#define DYN_S3_ENABLE 0         /* tests/dyndist_test.c builds it with 1 */
+#endif
 
 typedef struct {
     float max_pct;    /* this map's ceiling (dyndist_set_ceiling), DYN_MAX_PCT by default: DYNAMIC starts at min(DYN_START_PCT, it) and never rises above max(it, the floor) */
@@ -103,7 +107,7 @@ static inline void dyndist_detail(dyndist_t *d, const float *table, int menu) {
     d->detail_table = table;
     d->detail_menu = d->detail_idx = menu;
     d->detail = table ? table[menu] : 0.0f;
-    d->detail_on = table && menu > DYN_DETAIL_MIN_IDX;
+    d->detail_on = DYN_S3_ENABLE && table && menu > DYN_DETAIL_MIN_IDX;
 }
 
 /* The frame's stage inputs: S1 present (OBJECT DETAIL DYNAMIC) and saturated, the player in any vehicle seat, the underground latch. */
@@ -152,7 +156,7 @@ static inline void dyndist_update(dyndist_t *d, float work_ms, float dt) {
     if (d->pct != d->target || d->detail != detail_to) { d->slow_s = d->fast_s = 0.0f; return; }   /* walking: the smoothed time is still catching up with the last step */
     if (d->ema_ms > DYN_SLOW_MS) { d->slow_s += dt; d->fast_s = 0.0f; }
     else if (d->ema_ms < DYN_FAST_MS) { d->fast_s += dt; d->slow_s = 0.0f; }
-    else d->slow_s = d->fast_s = 0.0f;   /* the dead band */
+    else d->slow_s = 0.0f;   /* the dead band: holds, the up wait keeps what it has */
     if (d->slow_s >= DYN_DOWN_S) {
         d->slow_s = 0.0f;
         int stepped = 0;

@@ -615,6 +615,11 @@ typedef struct {
  * distance: draw_detail stops here, and the layer fades to neutral over its last 30% (detail_fade.h). Native bump has its own
  * range because its P8 fallback covers most PoA interior material. */
 static float detail_far = DETAIL_FAR;
+#if SHADERS_TEST
+static float detail_force_wu;   /* FORCE DETAIL, wu; 0 off */
+static int detail_fade_late;   /* DETAIL FADE: the fade starts at 85 %, not 70 % */
+static uint32_t detail_spent_row, detail_avail_row, detail_left_row;   /* DYNPOS: the detail pass's vertices of the last frame */
+#endif
 #define BUMP_FAR 6.0f                /* world units: default PoA native PVR bump distance (menu.h) */
 static float bump_far = BUMP_FAR;
 #define FX_VERTEX_RESERVE 1800       /* TR list vertices the translucent world never takes: cards, projectiles, tracers, particles */
@@ -3524,6 +3529,18 @@ static float detail_offset_n;
 /* BSP self-illumination (draw_self_illum, F82): the constant offset colour of its 2ab pass (SI_OFFSET_ARGB); 0 outside it. */
 static uint32_t si_oargb;
 static detail_fade_t detail_fade_p;
+#if SHADERS_TEST
+/* DETAIL FADE: detail_fade_init with the row's start */
+static detail_fade_t detail_fade_test(float far) {
+    detail_fade_t p = detail_fade_init(far);
+    if (detail_fade_late && far > 0.0f) { p.scale = shz_invf(far * 0.15f); p.bias = -0.85f / 0.15f; }
+    return p;
+}
+#define detail_fade_for detail_fade_test
+#else
+#define detail_fade_for detail_fade_init
+#endif
+
 static uint32_t bump_parameters;   /* zero outside native bump draws; constant even across near-plane clipping */
 
 /* pack_rgb (alpha is draw_alpha << 24, hoisted by the caller) is in bsp_xform.h. */
@@ -14580,6 +14597,16 @@ static int fp_arms_detail_pass;
 static inline int frame_far_hands_live(void) {   /* the shed reaches the draw only here: OBJECT DETAIL DYNAMIC, the campaign (not FIREFIGHT / OUTPOST), not held */
     return frame_far_on && campaign_mode && !firefight_mode && !gallery_on && !pause_active && !cinema_mode && !cinematic_on;
 }
+/* One row a controller step, never a frame (F-DYNAMIC-RECOVERY: what moved when it looked wrong), at most DYN_STEP_ROWS a level for S1 and as many for S2 / S3: about 30 B, 3 ms of serial. */
+#define DYN_STEP_ROWS 40u
+static unsigned dyn_step_rows[2];
+static void dyn_step_row(const char *stage, float value, float ms) {
+    unsigned *rows = &dyn_step_rows[stage[1] == '1' ? 0 : 1];
+    if (*rows >= DYN_STEP_ROWS) return;
+    ++*rows;
+    printf("DYNSTEP %s %.0f, %.1f ms\n", stage, (double)value, (double)ms);
+}
+
 /* S1 of the one frame budget (dyndist.h, her requests B/C/D 2026-10-29): frame_far_sat = nothing left to drop (the hand detail shed, every character in view far, the arms low or not drawn);
  * dd_frame passes it on so DRAW DISTANCE and DETAIL DISTANCE DYNAMIC step only after FRAME FAR is spent. FRAME FAR gives back only while those two are at their top
  * (dyndist_s1_may_recover; always when DRAW DISTANCE is not DYNAMIC, as before). */
@@ -14624,9 +14651,11 @@ static void frame_far_frame(void) {   /* once a frame (render_world, before dd_f
         framefar_keep_listed(&ff_ctl, FF_KEY_ACTOR, live, live_n);
     }
     frame_far_seen = ff_ctl.seen_n;
+    const unsigned ff_before = ff_ctl.n + (unsigned)ff_ctl.arms_low * 100u + (unsigned)ff_ctl.hands_shed * 1000u;
     framefar_step(&ff_ctl, (float)(total > idle ? total - idle : 0) * 0.001f, (float)total * 1e-6f, FRAME_FAR_ARMS_DROPPABLE, fp_arms_detail_pass && frame_far_hands_live(), !dd_on || dyndist_s1_may_recover(&dd_ctl));
     frame_far_arms_low = ff_ctl.arms_low;
     frame_far_hands_shed = ff_ctl.hands_shed;
+    if (ff_before != ff_ctl.n + (unsigned)ff_ctl.arms_low * 100u + (unsigned)ff_ctl.hands_shed * 1000u) dyn_step_row("S1 far", (float)ff_ctl.n, ff_ctl.ema_ms);
     frame_far_sat = ff_ctl.sat;
     if (show_stats >= 2 && (uint32_t)gameplay.tick - frame_far_row_tick >= 30u) {   /* VERBOSE and up: once a second, as BALANCED NEAR */
         printf("FRAME FAR %u of %u characters far%s%s\n", ff_ctl.n, frame_far_seen, frame_far_hands_shed ? ", hand detail off" : "", frame_far_arms_low ? ", arms low" : "");
@@ -18889,7 +18918,7 @@ static void draw_detail(void) {
         prof_hero_detail += share - verts_left;
         verts_left += kept;
     }
-    detail_fade_p = detail_fade_init(detail_far);
+    detail_fade_p = detail_fade_for(detail_far);
     const int world = detail_far > 0.0f || bump_far > 0.0f || flow_materials;   /* DETAIL DISTANCE and BUMP MAP both OFF: the Chief alone, and any flowing water */
     uint32_t avail = verts_left > DETAIL_RESERVE ? verts_left - DETAIL_RESERVE : 0;
     if (avail > DETAIL_VERTEX_BUDGET + 6)
@@ -18937,7 +18966,7 @@ static void draw_detail(void) {
             detail_su = layer->su;
             detail_sv = layer->sv;
             unsigned func = layer->func & DETAIL_LAYER_FUNC_MASK;
-            detail_fade_p = detail_fade_init(layer_far);
+            detail_fade_p = detail_fade_for(layer_far);
             const pvr_poly_hdr_t *header = is_bump || func == DETAIL_FUNC_MUL ? &t->detail_mul : &t->detail_mul2;
             detail_offset_n = is_bump ? 0.0f : func == DETAIL_FUNC_MUL ? DETAIL_NEUTRAL_MUL : DETAIL_NEUTRAL_MUL2;
             if (is_bump && !bump_setup(c)) continue;
@@ -18972,6 +19001,7 @@ static void draw_detail(void) {
     detail_scroll_u = detail_scroll_v = 0.0f;
     detail_nudge = 0;
 #if SHADERS_TEST
+    detail_spent_row = avail - verts_left; detail_avail_row = avail; detail_left_row = held + verts_left;
     if ((ng_grass || ng_snow) && verts_left > 12) draw_near_ground();   /* GRASS, SNOW: within this pass's budget */
 #endif
     detail_offset_n = 0.0f;
@@ -21156,6 +21186,7 @@ static void video_apply_options(const video_t *video) {
     scenery_option = video_option(video ? video->draw_distance : -1, VIDEO_DRAW_VALUES, VIDEO_DRAW_DEFAULT);
     dd_on = scenery_option == VIDEO_DRAW_DYNAMIC && !firefight_mode;
     if (scenery_option == VIDEO_DRAW_DYNAMIC) scenery_option = firefight_mode ? 0 : VIDEO_DRAW_INDEX((int)dd_start_pct());   /* DYNAMIC starts at 90%; OUTPOST / FIREFIGHT keep their fixed 30% (user ruling 2026-10-28) */
+    dyn_step_rows[0] = dyn_step_rows[1] = 0;
     if (dd_on) { dyndist_reset(&dd_ctl); dyndist_set_ceiling(&dd_ctl, dd_map_ceiling()); menu_dyndist_live_pct = (int)dd_ctl.pct; } else menu_dyndist_live_pct = 0;
     dd_applied = -1.0f;
     if (firefight_mode && video_draw_scale[scenery_option] > FF_DRAW_SCALE) scenery_option = 0;   /* FIREFIGHT: the world at 30% whatever the quality (video_draw_scale[0]); the scenery goes low with it */
@@ -21215,6 +21246,9 @@ static void video_apply_options(const video_t *video) {
     ng_grass = video ? video->shader_grass : 0;
     ng_snow = video ? video->shader_snow : 0;
     water_z_test = video ? video->shader_water_z : 0;
+    detail_fade_late = video ? video->shader_detail_fade : 0;
+    gallery_bias = video && video->shader_mip_bias ? 3u : 0u;   /* prim_world's D-adjust, the viewer's tool: 0.75; world and hero opaque headers */
+    if (gallery_bias) gallery_ss = 0;
     if (!ng_grass && !ng_snow) ng_lists_free();
 #endif
     vehicle_fx_set_percent(video && video->vehicle_particles >= 0 && video->vehicle_particles < VIDEO_VEHICLE_PARTICLE_COUNT ? video_vehicle_particle_pct[video->vehicle_particles] : 100);   /* VEHICLE PARTICLES (Halo: DCE DEPARTURE, src/vehicle_fx_density.h) */
@@ -21223,8 +21257,18 @@ static void video_apply_options(const video_t *video) {
     tex_cap_on = video && (video_preset_of(video) == VIDEO_PRESET_PERFORMANCE || (WIDE_TEXCAP && screen_wide));   /* 128 px actors + landscape: Performance, and 768x480 (its pool is 453 KB smaller) (texcap.h) */
     detail_far = video_detail_distance[video_option(video ? video->detail_distance : -1, VIDEO_DETAIL_DISTANCE_COUNT,
                                                     VIDEO_DETAIL_DISTANCE_DEFAULT)];
-    if (dd_on)   /* S3 (dyndist.h): DRAW DISTANCE DYNAMIC also walks the detail distance down from this value to 3 wu (never OFF: the uploads at load test > 0); dd_frame writes detail_far */
+    if (dd_on)   /* S3 (dyndist.h, off: DYN_S3_ENABLE): DRAW DISTANCE DYNAMIC would walk the detail distance down from this value to 6 wu (never OFF: the uploads at load test > 0); dd_frame writes detail_far */
         dyndist_detail(&dd_ctl, video_detail_distance, video_option(video ? video->detail_distance : -1, VIDEO_DETAIL_DISTANCE_COUNT, VIDEO_DETAIL_DISTANCE_DEFAULT));
+#if SHADERS_TEST
+    {   /* FORCE DETAIL: one range for Junior's ms per step. A level loaded with DETAIL DISTANCE OFF has no detail maps to show */
+        static const float force_wu[VIDEO_FORCE_DETAIL_VALUES] = { 0.0f, 16.0f, 12.0f, 9.0f, 6.0f, 3.0f };
+        const int v = video ? video->shader_force_detail : 0;
+        detail_force_wu = force_wu[v > 0 && v < VIDEO_FORCE_DETAIL_VALUES ? v : 0];
+        if (detail_force_wu > 0.0f) detail_far = detail_force_wu;
+        static float said;
+        if (said != detail_force_wu) { said = detail_force_wu; printf("SHADERS: force detail %.0f wu\n", (double)said); }
+    }
+#endif
     bump_far =video_bump_distance[video_option(video ? video->bump_distance : -1, VIDEO_BUMP_DISTANCE_COUNT,
                                                 VIDEO_BUMP_DISTANCE_DEFAULT)];
     object_far = video_object_distance[video_option(video ? video->object_distance : -1, VIDEO_OBJECT_DISTANCE_COUNT,
@@ -22888,8 +22932,16 @@ static void dd_frame(void) {
     const uint64_t total = frame_profile.last_total;
     if (total > 100000) return;   /* a load or other hitch is not the scene's cost */
     dyndist_stages(&dd_ctl, frame_far_on, frame_far_sat, player_vehicle >= 0, ug_frame());
+    const float dd_was = dd_ctl.target;
+    const int dd_detail_was = dd_ctl.detail_idx;
     dyndist_update(&dd_ctl, (float)(total > idle ? total - idle : 0) * 0.001f, (float)total * 1e-6f);
+    if (dd_ctl.target != dd_was) dyn_step_row("S2 pct", dd_ctl.target, dd_ctl.ema_ms);
+    if (dd_ctl.detail_idx != dd_detail_was) dyn_step_row("S3 wu", dd_ctl.detail_table[dd_ctl.detail_idx], dd_ctl.ema_ms);
+#if SHADERS_TEST
+    if (dd_ctl.detail_on && !detail_force_wu) detail_far = dd_ctl.detail;
+#else
     if (dd_ctl.detail_on) detail_far = dd_ctl.detail;   /* S3: the live detail distance (the fade edge slides with it) */
+#endif
     if (fabsf(dd_ctl.pct - dd_applied) >= 0.05f) {
         dd_applied = dd_ctl.pct;
         draw_scale = dd_ctl.pct * 0.01f;
@@ -22900,6 +22952,16 @@ static void dd_frame(void) {
     menu_dyndist_live_pct = (int)(dd_ctl.pct + 0.5f);
     static uint32_t log_ms;
     const uint32_t now = (uint32_t)timer_ms_gettime64();
+#if SHADERS_TEST
+    {   /* every 2 s on SERIAL LOG FULL too, so a log can match poses and say what blurred; about 90 B, 8 ms of serial, so the ms of a row's second is not clean */
+        static uint32_t pos_ms;
+        if ((serial_verbose || show_stats >= 2) && now - pos_ms >= 2000) {
+            pos_ms = now;
+            printf("DYNPOS %.1f,%.1f,%.1f ms=%.1f detail=%.1f spent=%lu of %lu left=%lu %s s1=%d\n", (double)cam[0], (double)cam[1], (double)cam[2], (double)dd_ctl.ema_ms, (double)detail_far,
+                   (unsigned long)detail_spent_row, (unsigned long)detail_avail_row, (unsigned long)detail_left_row, screen_low ? "320x240" : screen_wide ? "768x480" : "640x480", frame_far_hands_shed);
+        }
+    }
+#endif
     if (show_stats >= 2 && now - log_ms >= 2000) { log_ms = now; printf("DYNDIST pct=%.1f target=%.0f ms=%.1f floor=%.0f detail=%.1f s1=%s underground=%d sky=%d\n", dd_ctl.pct, dd_ctl.target, dd_ctl.ema_ms, dyndist_floor(&dd_ctl),
                                                                        dd_ctl.detail_on ? dd_ctl.detail : detail_far, !dd_ctl.s1_on ? "off" : dd_ctl.s1_sat ? "saturated" : "dropping", ug_latched, sky_index); }   /* sky: the camera cluster's sky (-1 none), last frame's */
 }

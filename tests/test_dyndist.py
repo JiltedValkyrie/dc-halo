@@ -23,7 +23,7 @@ class Numbers(unittest.TestCase):
             self.skipTest("no gcc")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "dyndist_test.exe"
-            build = subprocess.run([cc, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-I" + str(ROOT / "src"), str(ROOT / "tests/dyndist_test.c"), "-lm", "-o", str(exe)],
+            build = subprocess.run([cc, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-DDYN_S3_ENABLE=1", "-I" + str(ROOT / "src"), str(ROOT / "tests/dyndist_test.c"), "-lm", "-o", str(exe)],
                                    capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stderr)
             run = subprocess.run([str(exe)], capture_output=True, text=True)
@@ -49,6 +49,8 @@ class OneBudget(unittest.TestCase):
         self.assertEqual(num("DYN_PIN_PCT"), 90.0)
         self.assertEqual(num("DYN_DETAIL_MIN_IDX"), 2)   # 6 wu (18 m), never OFF
         self.assertEqual(num("DYN_DETAIL_WU_S"), 4.0)    # 1 wu per 0.25 s
+        self.assertEqual(num("DYN_S3_ENABLE"), 0)        # F-DYNAMIC-RECOVERY: S3 off until measured
+        self.assertEqual(num("DYN_FAST_MS"), 31.0)
 
     def test_dd_frame_wiring(self):
         frame = body("static void dd_frame(void) {")
