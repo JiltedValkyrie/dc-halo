@@ -89,3 +89,8 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - QUESTION: her b3 boot, radar looks 128, wants 512 (F78 frozen map). Senior: `level.c fit_shrink_one` halves the largest base map first with no KEEP512 exclusion; a10 gameplay "fit levels 22 saved 400 KB" matches radar 512 -> 128 exactly. Performance cap reaches characters only; cutscene already 512.
 - SIDES: Senior YES (skip KEEP512 while another pick exists, last resort still shrink; 80 KB VRAM kept, 3 other maps blur more). F78 freeze: bake and look untouched, runtime shrink order only.
 - CALL (Lead): YES, her order 10-30 and 11-02. Gate: test_a10_frozen_golden, test_a10_bridge_isolation, Parity review with numbers, once-per-load KEEP512 row. Tracker row same change.
+
+## 2026-11-02 | b3 log priorities (Scholar read)
+
+- CALL (Lead): order after menu step 3 and radar KEEP512: (1) a10 x10 opening BSP swaps (4 holds 3.7-5.4 s, 2,472 B short, OOM sbrk); (2) b30 ambd0 ambient loads first (her ambient rule), cuts snow_hits + woodhit then v_bisenti/v_fitzgerald only if short; (3) a30_b voices: grunt, elite first, inside 1787 KB, no new resident. b30 cutscene 512 (2 of 17) stays: own budget.
+- Campaign % for next commit: Scholar 52 (Parity answers at commit).
