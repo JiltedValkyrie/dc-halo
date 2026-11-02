@@ -32811,6 +32811,16 @@ after_input:
                 }
                 stuck_watch_doors();   /* VERBOSE: a door near the x10 dressing starts to open */
             debug_teleport_frame();   /* DEBUG TOOLS: TELEPORT TO CLUSTER */
+#if SHADERS_TEST
+            {   /* PLAYERPOS: every 2 s on SERIAL LOG FULL, so a test can steer to a spot; about 60 B, 5 ms of serial */
+                static uint32_t player_pos_ms;
+                const uint32_t pos_now = (uint32_t)timer_ms_gettime64();
+                if (serial_verbose && pos_now - player_pos_ms >= 2000) {
+                    player_pos_ms = pos_now;
+                    printf("PLAYERPOS %.1f %.1f %.1f yaw=%.2f map=%s vehicle_type=%d\n", (double)cam[0], (double)cam[1], (double)cam[2], (double)yaw, name, player_vehicle >= 0 ? (int)vehicles.v[player_vehicle].type : -1);
+                }
+            }
+#endif
             if (menu_debug_give && menu_dev_image && !cinematic_on && !cinema_mode && !gameplay.player.dead)   /* DEBUG TOOLS: GIVE OVER SHIELD / CAMO (one shot) */
                 gameplay_debug_give(&gameplay, menu_debug_give & MENU_GIVE_SHIELD, menu_debug_give & MENU_GIVE_CAMO);
             menu_debug_give = 0;
