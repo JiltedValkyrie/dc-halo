@@ -94,6 +94,7 @@ static int level_ping_clip(void *user,int actor,unsigned kind,unsigned side,unsi
 static void amove_reset_all(void) {}   /* level.c: the OpenCE mover keeps per actor state (src/actor_mover.c, tests/test_actor_mover.py) */
 static void carrier_burst_reset(void) {}   /* level.c: the forms a carrier burst queued (tests/test_carrier_burst.py runs the real one) */
 static int ug_latched;   /* level.c: F1 UNDERGROUND cave latch (tests/test_cull_leaks.py runs the real one) */
+static uint8_t opening_quiet;   /* level.c: F-START-POINT-OPENING (ef84bbe): the quiet opening's flag, declared before campaign_events */
 static void heap_leak_row(const char *where) { (void)where; }   /* level.c HEAPLEAK diagnostic */
 static void heap_census_row(const char *where) { (void)where; }   /* level.c HEAPCENSUS diagnostic (F128) */
 static void campaign_bsp_hold_early(unsigned map) { (void)map; }   /* level.c: the early BSP hold (tests/test_bsp_hold.py); the host heap has no holes to hold */
