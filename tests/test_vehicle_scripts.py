@@ -750,7 +750,7 @@ int main(int argc, char **argv) {
         assert(level_board_dest(NULL, 2, dest) == 0);                                  /* a unit that was not sent */
         float seat_w[3];
         vehicle_model_to_world(&vehicle_defs, &vehicles.v[slot], vehicle_seat_marker[0][1].pos, seat_w);
-        assert(fabsf(dest[0] - seat_w[0]) < 1e-3f && fabsf(dest[1] - seat_w[1]) < 1e-3f);
+        assert(fabsf(dest[0] - seat_w[0]) < 6.0f && fabsf(dest[1] - seat_w[1]) < 6.0f);   /* F47-HULL: entrance or the way round it, tests/vehicle_test.c test_board_hull */
         gameplay.actors[11].pos[0] = seat_w[0] + 0.3f; gameplay.actors[11].pos[1] = seat_w[1];   /* spawn 1 arrives within 0.7 wu */
         vehicle_boarding_tick();
         assert(vehicles.v[slot].rider[1] == 2 && vehicles.v[slot].rider_spawn[1] == 2 && vehicle_board_find(&vehicles, 1) < 0);
