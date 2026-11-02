@@ -23,9 +23,9 @@ import disc_profile  # noqa: E402  (config_value: environment, then config.local
 
 
 def ring_flag(name):
-    """F-RING-RELIEF, build time only, no player setting (her ruling 11-02). RING_RELIEF: unset is on, 0 is the byte-identical export (tests/test_ring_relief_off.py). RING_SKY (F-TITLE-SKY) likewise. RING_GLINT, the star test: unset is off."""
+    """F-RING-RELIEF, build time only, no player setting (her ruling 11-02). RING_RELIEF: unset is on, 0 is the byte-identical export (tests/test_ring_relief_off.py). RING_SKY (F-TITLE-SKY), RING_SUN (F-TITLE-SUN) likewise. RING_GLINT, the star test: unset is off."""
     value=(disc_profile.config_value(name) or "").strip()
-    return value in ("1","ON","on") if value or name not in ("RING_RELIEF","RING_SKY") else True
+    return value in ("1","ON","on") if value or name not in ("RING_RELIEF","RING_SKY","RING_SUN") else True
 
 
 def argb4444(image):
@@ -51,6 +51,9 @@ def euler_rotate(v, angles):
     y, z = math.cos(roll)*y-math.sin(roll)*z, math.sin(roll)*y+math.cos(roll)*z
     x, z = math.cos(pitch)*x+math.sin(pitch)*z, -math.sin(pitch)*x+math.cos(pitch)*z
     return math.cos(yaw)*x-math.sin(yaw)*y, math.sin(yaw)*x+math.cos(yaw)*y, z
+
+
+FLARE_BITMAPS,FLARE_ROWS=7,14   # src/scene.c: 13 reflections + the T^6 centre
 
 
 class Scene:
@@ -239,6 +242,7 @@ class Scene:
             point=self.g.unpack("<7f",cameras+index*104+40)
             steps.append((*point,(duration[-1]&65535)/30,(sleep[-1]&65535)/30))
         if len(steps)!=11: raise ValueError("Unsupported UI camera script")
+        flare=self.flare() if ring_flag("RING_SUN") else b""
         data=bytearray(struct.pack("<4sIII",b"DCS1",len(self.textures),len(self.parts),len(steps)))
         data.extend(struct.pack("<7f",*camera_list[0]))
         for step in steps: data.extend(struct.pack("<9f",*step))
@@ -248,7 +252,36 @@ class Scene:
             data.extend(struct.pack("<4I",texture,blend,len(vertices),len(indices)))
             for vertex in vertices: data.extend(struct.pack("<5f",*vertex))
             data.extend(struct.pack("<"+str(len(indices))+"H",*indices))
-        return data
+        return data+flare
+
+    def flare(self):
+        """F-TITLE-SUN: 'DCFL', first texture, the sky light's direction (3f), 14 rows (src/scene.c flare_row_t). flares_generic joins the scene textures, RGB565, level 0, 23,552 B VRAM."""
+        u=self.g.unpack
+        count,light=self.reflexive(self.g.tags[(b"sky ",r"sky\sky_ui\sky_ui")]+196)
+        cls,name,lens=self.dependency(light)
+        if count<1 or (cls,name)!=(b"lens",r"sky\space\sun in space"): raise ValueError("Unsupported title sun")
+        yaw,pitch=u("<2f",light+104)
+        direction=(math.cos(yaw)*math.cos(pitch),math.sin(yaw)*math.cos(pitch),math.sin(pitch))
+        tag=self.g.tags[(b"bitm",r"effects\particles\lens flare\bitmaps\flares_generic")]
+        first=len(self.textures)
+        for i in range(FLARE_BITMAPS):
+            image=self.bitmap(tag,i)
+            self.textures.append((image.width|1<<16,image.height,rgb565(image)))
+        count,rows=self.reflexive(lens+196)
+        if count!=FLARE_ROWS-1: raise ValueError("Unsupported title sun reflections")
+        def row(position,half,alpha,tint,bitmap):
+            r,g,b=(int(c*255+.5) for c in tint)
+            return struct.pack("<3fI",position,half,alpha,bitmap<<24|r<<16|g<<8|b)
+        out=bytearray(b"DCFL"+struct.pack("<I3f",first,*direction))
+        for i in range(count):
+            at=rows+i*128
+            bitmap=u("<H",at+4)[0]
+            position,half,brightness=u("<f",at+28)[0],u("<f",at+40)[0],u("<f",at+52)[0]
+            tint=u("<3f",at+68)
+            if not any(tint) and not u("<f",at+64)[0]: tint=(1,1,1)   # no tint: the light's white
+            if not i: first_brightness,first_tint,first_half,first_bitmap=brightness,tint,half,bitmap
+            out+=row(position,half,brightness*(first_brightness if i else 1),tint,bitmap)
+        return bytes(out+row(0,first_half*.3,first_brightness,tuple(1-c for c in first_tint),first_bitmap))   # T^6 centre: bitmap 0 again, colour 1 - tint, half .3 (F-TITLE-SUN)
 
 
 # The difficulty icons of Halo CE's difficulty select (EASY, NORMAL, HEROIC, LEGENDARY: the empty shield, one blade, two blades, the skull), for the OUTPOST
@@ -386,7 +419,7 @@ def main():
     output.mkdir(parents=True,exist_ok=True)
     write_logos(output)
     (output/"difficulty.argb").write_bytes(difficulty_icons(scene))   # 9 KB, the title menu's CPU frame blits it: no VRAM
-    flags=f"relief={ring_flag('RING_RELIEF')} glint={ring_flag('RING_GLINT')} sky={ring_flag('RING_SKY')}"
+    flags=f"relief={ring_flag('RING_RELIEF')} glint={ring_flag('RING_GLINT')} sky={ring_flag('RING_SKY')} sun={ring_flag('RING_SUN')}"
     relief_files=[ROOT/"tools"/"assets"/"ring_relief.py",ROOT/"tools"/"assets"/"data"/"ring_hull_shade.png"]
     fingerprint=hashlib.sha256(raw+Path(__file__).read_bytes()+flags.encode()+b"".join(f.read_bytes() for f in relief_files)).hexdigest()
     stamp=output/"scene-manifest.json"

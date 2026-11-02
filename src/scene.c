@@ -91,6 +91,10 @@ static void make_header(pvr_poly_hdr_t *h, texture_t *t, int blend) {
         c.blend.src=PVR_BLEND_ONE; c.blend.dst=PVR_BLEND_ONE;
     } else if (blend==2) {
         c.blend.src=PVR_BLEND_DESTCOLOR; c.blend.dst=PVR_BLEND_ZERO;
+    } else if (blend==4) {   /* a lens flare reflection */
+        c.blend.src=PVR_BLEND_SRCALPHA; c.blend.dst=PVR_BLEND_ONE;
+        c.txr.env=PVR_TXRENV_MODULATEALPHA;
+        c.txr.uv_clamp=PVR_UVCLAMP_UV;
     }
     pvr_poly_compile(h,&c);
 }
@@ -100,7 +104,19 @@ static pvr_ptr_t glint_data;
 static pvr_poly_hdr_t glint_header;
 static float glint_point[3];
 
+/* F-TITLE-SUN, when scene.bin carries it: sky_ui light 0's lens, render_sky.c:218-232, rasterizer_lights.c:923-1192, on the menu's heap (no level carries it). The 7 bitmaps are scene textures from `first`.
+ * A row: mirror position, half size at unit depth, alpha, rgb | bitmap << 24; the exporter resolved reflection 0's brightness, the tints and the T^6 centre (last row, DEPARTURE: no such PVR combiner). */
+#define FLARE_BITMAPS 7
+#define FLARE_ROWS 14
+#define FLARE_OCCLUSION (50.0f/1023.875f)   /* the tag's occlusion radius at the sky light's distance (render_sky.c:230) */
+#define FLARE_Z 800.0f   /* over the ring, under the wash (900) */
+typedef struct { float position,half,alpha; uint32_t rgb_bitmap; } flare_row_t;
+typedef struct { pvr_poly_hdr_t header[FLARE_BITMAPS]; flare_row_t row[FLARE_ROWS]; float direction[3],shown; uint64_t last; } flare_t;
+static flare_t *flare;
+
 static void unload_scene(void) {
+    free(flare);
+    flare=NULL;
     if (glint_data) pvr_mem_free(glint_data);
     glint_data=NULL;
     for (unsigned i=0;i<16;++i) {
@@ -150,6 +166,18 @@ static void load_logo(const char *path, logo_t *l, int slot) {
         l->u=(float)h[2]/(float)h[0]; l->v=(float)h[3]/(float)h[1];
     }
     free(pixels);
+}
+
+/* No flare on anything short: the title is whole without it. */
+static void load_flare(FILE *f) {
+    uint32_t first;
+    flare=memalign(32,sizeof(*flare));
+    if (!flare) return;
+    memset(flare,0,sizeof(*flare));
+    int good=read_exact(f,&first,sizeof(first)) && first+FLARE_BITMAPS<=texture_count && read_exact(f,flare->direction,sizeof(flare->direction)) && read_exact(f,flare->row,sizeof(flare->row));
+    for (int i=0; good && i<FLARE_ROWS; i++) good=(flare->row[i].rgb_bitmap>>24)<FLARE_BITMAPS;
+    if (!good) { free(flare); flare=NULL; return; }
+    for (int i=0; i<FLARE_BITMAPS; i++) make_header(&flare->header[i],&textures[first+i],4);
 }
 
 int scene_init(void) {
@@ -225,7 +253,9 @@ int scene_init(void) {
         char magic[4];
         uint16_t pal[16];
         uint8_t star[512] __attribute__((aligned(32)));
-        if (read_exact(f,magic,4) && !memcmp(magic,"DCGL",4) && read_exact(f,glint_point,sizeof(glint_point)) && read_exact(f,pal,sizeof(pal)) && read_exact(f,star,sizeof(star))
+        int tail=read_exact(f,magic,4);
+        if (tail && !memcmp(magic,"DCFL",4)) { load_flare(f); tail=read_exact(f,magic,4); }
+        if (tail && !memcmp(magic,"DCGL",4) && read_exact(f,glint_point,sizeof(glint_point)) && read_exact(f,pal,sizeof(pal)) && read_exact(f,star,sizeof(star))
             && finite_float(glint_point[0]) && finite_float(glint_point[1]) && finite_float(glint_point[2]) && (glint_data=pvr_mem_malloc(sizeof(star)))) {
             pvr_txr_load(star,glint_data,sizeof(star));
             pvr_set_pal_format(PVR_PAL_ARGB4444);
@@ -377,6 +407,35 @@ static void draw_glint(void) {
     v.flags=PVR_CMD_VERTEX_EOL;v.x=x+w;v.u=1;pvr_prim(&v,sizeof(v));
 }
 
+/* The occlusion test counts the box's pixels that pass against the whole box, off screen ones never pass (rasterizer_xbox_widgets.c:944-987, rasterizer_lights.c:660-672): on this path the ring never covers
+ * the box (host, every 0.1 s of a lap: within .012 of the clipped box), so the clipped box is the whole test, about 1.6 s a lap, top edge to right edge, peak .63. Up a quarter, down half a 30 Hz tick, none at once. */
+static void draw_flare(uint64_t now) {
+    const shz_vec3_t p=shz_vec3_dot3(shz_vec3_init(flare->direction[0],flare->direction[1],flare->direction[2]),
+        shz_vec3_init(right_axis[0],right_axis[1],right_axis[2]),shz_vec3_init(up_axis[0],up_axis[1],up_axis[2]),shz_vec3_init(forward_axis[0],forward_axis[1],forward_axis[2]));
+    const float ticks=(float)(now-flare->last)*0.03f;
+    flare->last=now;
+    float x=0,y=0,latest=0;
+    if (p.z>0.0f) {
+        const float inv=shz_invf(p.z),r=FLARE_OCCLUSION*focal;
+        x=p.x*inv*focal; y=p.y*inv*focal;
+        latest=shz_fmaxf(shz_fminf(x+r,320.0f)-shz_fmaxf(x-r,-320.0f),0.0f)*shz_fmaxf(shz_fminf(y+r,240.0f)-shz_fmaxf(y-r,-240.0f),0.0f)*shz_invf(4.0f*r*r);
+    }
+    if (!(latest>0.0f)) { flare->shown=0.0f; return; }
+    flare->shown+=(latest-flare->shown)*ticks*shz_invf(ticks+(latest>flare->shown ? 3.0f : 1.0f));
+    for (int i=0;i<FLARE_ROWS;i++) {
+        const flare_row_t *row=&flare->row[i];
+        const float m=1.0f-2.0f*row->position,h=row->half*focal,w=h*x_squeeze,cx=x_off+320+x*m*x_squeeze,cy=240-y*m;
+        pvr_vertex_t v={0};
+        v.argb=((uint32_t)(row->alpha*flare->shown*255.0f+0.5f)<<24)|(row->rgb_bitmap&0xffffff);
+        v.z=FLARE_Z;
+        pvr_prim(&flare->header[row->rgb_bitmap>>24],sizeof(flare->header[0]));
+        v.flags=PVR_CMD_VERTEX;v.x=cx-w;v.y=cy-h;v.u=0;v.v=0;pvr_prim(&v,sizeof(v));
+        v.x=cx+w;v.u=1;pvr_prim(&v,sizeof(v));
+        v.x=cx-w;v.y=cy+h;v.u=0;v.v=1;pvr_prim(&v,sizeof(v));
+        v.flags=PVR_CMD_VERTEX_EOL;v.x=cx+w;v.u=1;pvr_prim(&v,sizeof(v));
+    }
+}
+
 static void quad(pvr_poly_hdr_t *header,float x,float y,float w,float h,float u,float v,float z) {
     pvr_vertex_t p={0};
     p.argb=0xffffffff;p.z=z;
@@ -462,6 +521,7 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
     pvr_list_finish();
     pvr_list_begin(PVR_LIST_TR_POLY);
     if (loaded) for (unsigned i=0;i<part_count;++i) if (parts[i].blend) draw_part(&parts[i]);
+    if (loaded && flare) draw_flare(now);
     if (loaded && glint_data && !compact_logo) draw_glint();
     /* the 4:3 overlay keeps its proportions in widescreen: squeezed about the centre so the TV stretch restores it */
     #define SX(x) (x_off+320+((x)-320)*x_squeeze)

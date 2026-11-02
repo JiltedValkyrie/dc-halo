@@ -87,7 +87,7 @@ Settings adjust music enable/volume and menu sounds; values last until reset.
 `python tools/extract-menu-graphics.py` extracts original graphics and bakes the
 logo. Its source is **tools/assets/data/menu_logo_white.png** (tracked), baked to
 PAL4 512x64; `--logos-only` bakes it alone and needs no game files.
-Title ring build keys, no player setting: RING_RELIEF: unset or 1 = on, 0 = off (any other value = off); RING_SKY: unset or 1 = on, 0 = off; RING_GLINT: unset = off, test images only. assets_build/
+Title ring build keys, no player setting: RING_RELIEF: unset or 1 = on, 0 = off (any other value = off); RING_SKY: unset or 1 = on, 0 = off; RING_SUN: unset or 1 = on, 0 = off; RING_GLINT: unset = off, test images only. assets_build/
 contains private game-derived files and is git-ignored.
 
 Direct make users must run both extraction commands first. The disc packs
