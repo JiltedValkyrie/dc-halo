@@ -21417,12 +21417,13 @@ static void menu_pvr_start(void) {
 }
 
 static void video_setup(const video_t *video) {
-    {   /* once a load, every serial tier: each log names its video settings */
+    {   /* per video_setup, every serial tier: each log names its video settings */
         static const char *const names[VIDEO_PRESETS] = { "PERFORMANCE", "BALANCED", "FIDELITY", "XTREME" };
-        const int preset = video_preset_of(video), w = video_res_width[video->res_index];
-        printf("VIDEO preset=%s res=%dx%d AA=%s draw=", preset >= 0 && preset < VIDEO_PRESETS ? names[preset] : "CUSTOM", w, w == 320 ? 240 : 480, video->anti_aliasing == VIDEO_AA_2X ? "2X" : "off");
-        if (video->draw_distance == VIDEO_DRAW_DYNAMIC) printf("DYNAMIC\n");
-        else printf("%d\n", video_draw_percent(video->draw_distance));
+        const int preset = video_preset_of(video), res = video->res_index >= 0 && video->res_index < VIDEO_RES_COUNT ? video->res_index : VIDEO_RES_DEFAULT;
+        char draw[12];
+        if (video->draw_distance == VIDEO_DRAW_DYNAMIC) snprintf(draw, sizeof(draw), "DYNAMIC");
+        else snprintf(draw, sizeof(draw), "%d", video_draw_percent(video->draw_distance));
+        printf("VIDEO preset=%s res=%dx%d AA=%s draw=%s\n", preset >= 0 && preset < VIDEO_PRESETS ? names[preset] : "CUSTOM", video_res_width[res], video_res_height[res], video->anti_aliasing == VIDEO_AA_2X ? "2X" : "off", draw);
     }
     video_setup_target(video);
     video_apply_options(video);
