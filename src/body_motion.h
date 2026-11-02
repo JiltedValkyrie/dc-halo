@@ -35,7 +35,7 @@
 
 /* How AGE reaches the hips and the hair: the upper pair's params (jig_age_params(age), with the viewer's scale in them when DREAMCAST MAGIC is open) in, what the
  * hip spring (body_hip_step) and the hair scalar (body_hair_step: gain, cap) take out. level.c body_prepare and tests/cortana_motion_age_test.c both call it. The hips take the
- * params unchanged; the hair's cap grows with the soft limit from nothing to BODY_HAIR_CAP at AGE 99 (the cap is a length: 8 % of the head height is the most the hair
+ * params unchanged; the hair's cap grows with the soft limit from nothing to BODY_HAIR_CAP at the slider's top, AGE 99 (the cap is a length: 8 % of the head height is the most the hair
  * may leave the head by). */
 typedef struct { jig_params_t hip; float hair_gain, hair_cap; } body_tuning_t;
 static inline body_tuning_t body_tuning(const jig_params_t *chest) {
@@ -44,7 +44,7 @@ static inline body_tuning_t body_tuning(const jig_params_t *chest) {
     t.hip.gain *= BODY_HIP_GAIN;
     t.hip.limit *= BODY_HIP_LIMIT;
     t.hair_gain = chest->gain * BODY_HAIR_GAIN;
-    const float ratio = chest->limit / JIG_L99;
+    const float ratio = chest->limit / JIG_L_TOP;
     t.hair_cap = BODY_HAIR_CAP * (ratio < 1.0f ? (ratio > 0.0f ? ratio : 0.0f) : 1.0f);
     return t;
 }

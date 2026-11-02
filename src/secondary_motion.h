@@ -19,6 +19,8 @@
  *     AGE 30   the v2 NORMAL amplitude, the game's default: gain 1.0, turn gain 2.5, soft limit 18 % of her chest width (walk 9 %, a 240 deg/s snap stop 6 %)
  *     AGE 50   the original v1 amount (5 % of her height): calibrated against the v1 header (D-Pad snap stop and landing within 1 %)
  *     AGE 99   the v2 HIGH amplitude: gain 2.2, turn gain 10, soft limit 45 %
+ * Her order 2026-11-02 ("60 is crazy"): above AGE 30 the slider runs the curve only as far as its AGE 60 (JIG_AGE_TOP_EQUIV): slider 99 gives what the curve above gave at 60 (gain
+ * about 1.27, soft limit about 28 %), slider 30 is unchanged, in between is spread evenly (slider 50 = curve 43.5). The anchors below stay the curve's own numbers; the default is 35.
  * DREAMCAST MAGIC applies JIG_VIEWER_SCALE (50 %) to gain and soft limit on top of whatever AGE gives (level.c jig_set_viewer_scale; the turn gain is not scaled).
  * The breasts' frequencies and damping differ a little, so they drift out of step. What is shown is a soft limit of the state, L tanh(x / L): a big kick
  * stays smooth, nothing is clamped hard.
@@ -51,7 +53,9 @@
  *   50                    1.100   8.4         0.25        (the v1 amount)
  *   99  (the top)         2.200   10.0        0.45        (the v2 HIGH) */
 #define JIG_AGE_MAX 99
-#define JIG_AGE_DEFAULT 30
+#define JIG_AGE_DEFAULT 35
+#define JIG_AGE_TOP_EQUIV 60       /* the curve's age the slider's AGE_MAX shows (above the anchor at 30) */
+#define JIG_L_TOP 0.28186f         /* the soft limit at slider AGE_MAX = the curve at 60: L50 * (L99 / L50)^(10/49); tests/secondary_motion_test.c pins it to jig_age_params(JIG_AGE_MAX) */
 /* DREAMCAST MAGIC: gain and soft limit times this, whatever AGE says. It was 0.10 (user 2026-10-22: "reduce the amount in the model viewer to 10 %", when the amplitude was the v1
  * one); with today's AGE 30 default the viewer showed a chest peak of under 1 px and a hip peak of 1 px at the orbit's closest, 1.5 / 2.8 px even at AGE 99: the slider could not be seen
  * there (her report 2026-10-25). 0.5 shows AGE 1 .. 99 about 0.1 .. 8 px (chest) and 0.2 .. 14 px (hips) in a walk; tests/cortana_motion_age_test.c pins a clear difference. */
@@ -144,7 +148,8 @@ typedef struct { float gain, turn, limit; } jig_params_t;   /* limit: fraction o
 static inline jig_params_t jig_age_params(int age) {
     static const float at[JIG_AGE_ANCHORS] = { 1.0f, 30.0f, 50.0f, 99.0f };
     static const jig_params_t anchor[JIG_AGE_ANCHORS] = { { JIG_G1, JIG_T1, JIG_L1 }, { JIG_G30, JIG_T30, JIG_L30 }, { JIG_G50, JIG_T50, JIG_L50 }, { JIG_G99, JIG_T99, JIG_L99 } };
-    const float a = age < 1 ? 1.0f : age > JIG_AGE_MAX ? (float)JIG_AGE_MAX : (float)age;
+    float a = age < 1 ? 1.0f : age > JIG_AGE_MAX ? (float)JIG_AGE_MAX : (float)age;
+    if (a > at[1]) a = at[1] + (a - at[1]) * ((float)JIG_AGE_TOP_EQUIV - at[1]) / ((float)JIG_AGE_MAX - at[1]);   /* the slider's top is the curve's 60 */
     int k = 0;
     while (k < JIG_AGE_ANCHORS - 2 && a >= at[k + 1]) k++;
     const float t = (a - at[k]) / (at[k + 1] - at[k]);
