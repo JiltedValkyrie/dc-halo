@@ -37,11 +37,13 @@ typedef struct {
 /* The wash over the title scene (scene.c scene_set_wash): PVR Gouraud quads under the frame, so the page's pixels stay empty over them */
 #define MW_WASH_RGB 0x00050a12u
 #define MW_WASH_PEAK 190u         /* left ramp: this alpha at x 0 */
+#define MW_WASH_HOLD_X 280        /* flat to the list's right edge */
 #define MW_WASH_END_X 400         /* ... 0 here */
 #define MW_WASH_FULL 165u         /* a full-width page */
 #define MW_VIGNETTE 120u          /* top and bottom strips, at the screen's edge */
 #define MW_VIGNETTE_H 64
-#define MW_BAND_ALPHA 26u         /* the slash band, accent colour */
+#define MW_BAND_ALPHA 26u         /* the slash band, steel */
+#define MW_BAND_RGB 0x007896aau
 enum { MW_WASH_OFF, MW_WASH_LEFT, MW_WASH_ALL };
 #define MW_HEADER_SCALE 150       /* page headers: INTERSTATE at 150 % */
 
