@@ -118,12 +118,15 @@ class Scene:
             return Image.frombytes("L",(w,h),data).convert("RGBA")
         raise ValueError(f"Unimplemented uncompressed scene bitmap {fmt}")
 
-    def texture(self, image, max_size=512):
+    def texture(self, image, max_size=512, opaque=False):
         w,h = image.size
         while w > max_size or h > max_size:
             w,h = max(8,w//2),max(8,h//2)
         image = image.resize((w,h),Image.Resampling.LANCZOS)
         index = len(self.textures)
+        if opaque and ring_flag("RING_SKY"):   # F-TITLE-SKY: alpha never read, same 2 B/px
+            self.textures.append((w|1<<16,h,rgb565(image)))
+            return index
         self.textures.append((w,h,argb4444(image)))
         return index
 
@@ -135,7 +138,7 @@ class Scene:
             if self.relief:
                 import ring_relief
                 image=ring_relief.apply(image)
-            return self.texture(image,1024),0,u("<2f",off+156)
+            return self.texture(image,1024,True),0,u("<2f",off+156)
         count, maps = self.reflexive(off+84)
         if cls not in (b"schi",b"sotr") or count < 1:
             raise ValueError(f"Unsupported scene shader {cls!r}")
@@ -163,7 +166,7 @@ class Scene:
             result.putdata(pixels)
             return self.texture(result,1024),0,(1,1)
         blend = 2 if "shadow" in name else (1 if name.endswith("\\galaxy") else 3)
-        return self.texture(images[0]),blend,scales[0]
+        return self.texture(images[0],opaque=blend in (1,2)),blend,scales[0]   # 1 ONE/ONE, 2 DESTCOLOR/ZERO: source alpha unused
 
     def model(self, name, position=(0,0,0), angles=(0,0,0)):
         u,bias = self.g.unpack,self.g.bias
@@ -320,6 +323,18 @@ def bake_logo(source,canvas,fmt):
     return b"DCLG"+struct.pack("<6H",w,h,art.width,art.height,ident,colours)+words+bytes(texels)
 
 
+def rgb565(image):
+    """F-TITLE-SKY: 8-bit RGB rounded to 5/6/5, no dither."""
+    import numpy as np
+    return rgb565_float(np.asarray(image.convert("RGB"),np.float32)/255)
+
+
+def rgb565_float(c):
+    import numpy as np
+    r,g,b=np.rint(c[...,0]*31).astype(np.uint16),np.rint(c[...,1]*63).astype(np.uint16),np.rint(c[...,2]*31).astype(np.uint16)
+    return ((r<<11)|(g<<5)|b).astype("<u2").tobytes()
+
+
 def sky_rgb565(layers,scales):
     """F-TITLE-SKY: the space sky as RGB565: each layer sampled by wrapping bilinear at texel centres, space + stars * mask in float, rounded, no dither."""
     import numpy as np
@@ -336,9 +351,7 @@ def sky_rgb565(layers,scales):
         bottom=a[y1][:,x0]*(1-fx)+a[y1][:,x1]*fx
         return top*(1-fy)+bottom*fy
     mask,stars,space=[sample(im,s) for im,s in zip(layers,scales)]
-    c=np.clip(space+stars*mask,0,1)
-    r,g,b=np.rint(c[...,0]*31).astype(np.uint16),np.rint(c[...,1]*63).astype(np.uint16),np.rint(c[...,2]*31).astype(np.uint16)
-    return ((r<<11)|(g<<5)|b).astype("<u2").tobytes()
+    return rgb565_float(np.clip(space+stars*mask,0,1))
 
 
 def glint_block():
