@@ -96,6 +96,17 @@ $(X10PERF_STAMP): FORCE
 build/level.o: $(X10PERF_STAMP)
 build/level.o: EXTRA_CFLAGS += -DX10PERF=$(X10PERF)
 
+# TITLE_PITCH (her ask 2026-11-03, Gouache GOOD; FEATURE_GAPS F-TITLE-PITCH, DEPARTURE): degrees the title / main menu camera looks up from the ring_loop path, every
+# frame (src/scene.c); 7 the shipped framing, 0 the Xbox one (scene.o byte-identical to before). No player setting. The stamp rebuilds scene.o whenever the value changes.
+TITLE_PITCH ?= 7
+TITLE_PITCH_STAMP = build/title_pitch_stamp.txt
+$(TITLE_PITCH_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(TITLE_PITCH)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/scene.o: $(TITLE_PITCH_STAMP)
+build/scene.o: EXTRA_CFLAGS += -DTITLE_PITCH_DEG=$(TITLE_PITCH)
+
 # SERIAL_VERBOSE (src/serial_tier.h, docs/BUILD.md): 1 the image sends every serial row, 0 the QUIET rows only. A PARITYTEST image (its CDI_OUT name) is 1, make argument or environment overrides. The stamp rebuilds the three objects whenever the value changes.
 SERIAL_VERBOSE ?= $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)
 SERIAL_STAMP = build/serial_verbose_stamp.txt
