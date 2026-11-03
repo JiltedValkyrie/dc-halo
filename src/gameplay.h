@@ -373,6 +373,10 @@ typedef struct {
     uint16_t stun_ticks;          /* unit.body_stun_ticks, 30 Hz */
     float camo;                   /* unit.active_camouflage 0..1 */
     uint16_t camo_ticks;          /* the powerup's ticks left */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    float camo_regrowth;          /* MP (F15.k): the weapon in hand's active camo regrowth rate, 0 none (level.c sets it each frame of a match; src/mp_camo.h) */
+    uint8_t camo_cause;           /* MP: unit.cause_for_camo_regrowth, 1 shot fired (game_engine.c:5411), back to 0 at 1.0 (units.c:5664) */
+#endif
     uint8_t over_charging, hit_ownerless;   /* hit_ownerless: the last hit had no attacker (a fall, a script): player_effects.c :1282 shows no arrow */   /* object.damage_flags over charging bit */
 } gameplay_player_t;
 

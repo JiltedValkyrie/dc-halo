@@ -985,13 +985,15 @@ static int mp_mode;
 static mp_match_t *mp_live;
 static int mp_leave;             /* the match is over and its end shown: level_view leaves (status 6) */
 static int32_t mp_human_fired;   /* gameplay tick of the human's last shot: a firing unit shows on the bots' radar (motion_sensor.c:1018) */
-#define MP_HUMAN_FIRED() (mp_human_fired = (int32_t)gameplay.tick)
+static void mp_level_human_fired(void);   /* fire_player_shot: the radar tick and the camo ding (F15.k, below mp_level_bot_spawn) */
+#define MP_HUMAN_FIRED() mp_level_human_fired()
 static uint8_t mp_pause_open;    /* START's match pause is up over the running game (mp_pause_*, her b3 note 7) */
 static void mp_level_tick(void);   /* level_view, once a frame: the match's game ticks (below level_firefight) */
 static void mp_level_sounds_load(void);   /* the level's sound preload: the matg multiplayer sounds the HUD plays (S6) */
 #include "mp_items.h"
 #include "mp_loadout.h"   /* the human's spawn loadout (mp_level_human_loadout) */
 #include "mp_body.h"      /* a bot's weapon in hand and its move clip (F15.h) */
+#include "mp_camo.h"      /* a shot's camo ding and the regrowth after it (F15.k) */
 static uint32_t mp_item_rows(const uint32_t *table, uint32_t mcount, uint8_t *rows);   /* load_models: the netgame items as .pl rows after the map's own */
 static void mp_hook_attach(void) {   /* campaign_begin_state, right after gameplay_init (which clears the hook, gameplay.c) */
     gameplay_mp_set(mp_live ? &mp_live->hook : NULL);
@@ -16381,7 +16383,12 @@ static void draw_shield_arms(const model_t *arms) {
  * texture and the cached primary target); the PVR cannot, so the viewmodel only fades. The alpha is 1 with no camo (the draw is unchanged). Right after the
  * pickup it is VIEWMODEL_CAMO_MIN, and it rises back to 1 as camo_ticks run out. The minimum is a look value to tune on the test image. */
 #define VIEWMODEL_CAMO_MIN 0.15f
-static float camo_viewmodel_alpha(void) { return gameplay_camo_view_alpha(gameplay.player.camo_ticks, VIEWMODEL_CAMO_MIN); }   /* gameplay.c: the arithmetic, host tested */
+static float camo_viewmodel_alpha(void) {
+#if DCE_MULTIPLAYER
+    if (mp_mode) return gameplay.player.camo > 0.0f ? 1.0f - gameplay.player.camo * (1.0f - VIEWMODEL_CAMO_MIN) : 1.0f;   /* F15.k: by the value (render_objects.c:560, :787), so a shot's ding shows */
+#endif
+    return gameplay_camo_view_alpha(gameplay.player.camo_ticks, VIEWMODEL_CAMO_MIN);   /* gameplay.c: the arithmetic, host tested */
+}
 static void draw_viewmodel(int translucent) {
     if (!translucent) { fp_arms_detail = 0; fp_arms_detail_pass = 0; fp_arms_tier = MODEL_TIER_PERFORMANCE; }   /* F85 (her ruling 2026-10-31: 'you can't even really see his arms'): Halo's low hands at every preset; FRAME FAR's last drop is already taken */
     /* dead: the first person weapon is gone the tick the unit dies (first_person_weapons.c:654 render_update shows it only when the
@@ -38087,6 +38094,7 @@ typedef struct {
     mp_netgame_t ng;
     void *ng_buf, *nav_buf;
     uint32_t model_tag;                    /* the bots' model: the player body's (the cyborg) */
+    float camo_ding[WPN_TYPES], camo_rate[WPN_TYPES];   /* F15.k: each kind's active camo ding and regrowth rate (mpcamo.bin; 0: OpenCE's fallback) */
     float speed;                           /* the player's forward walk speed, wu a second */
     float radar_range, radar_speed2;
     uint32_t last_tick;
@@ -38273,7 +38281,32 @@ static void mp_level_human_spawn(const mp_start_t *s) {
     player_fall = 0; player_grounded = 0; walk_vel[0] = walk_vel[1] = 0.0f;
     memcpy(gameplay.player_pos, s->pos, 12);
     mp_level_human_loadout();
+    gameplay.player.camo = 0.0f; gameplay.player.camo_ticks = 0; gameplay.player.camo_cause = 0;   /* a new unit: no camo, cause default (units.c unit_new) */
     mp_match_human_spawned(mp_live);
+}
+
+/* game_engine.c:5378-5417 game_engine_weapon_fired, one shot of the human's weapon (weapons.c:2755-2765): the radar's firing tick (motion_sensor.c:1018) and the camo ding of the weapon in hand. */
+static void mp_level_human_fired(void) {
+    mp_human_fired = (int32_t)gameplay.tick;
+    const unsigned k = weapon.kind;
+    const wpn_def_t *d = k < WPN_TYPES ? weapon_def(k) : NULL;
+    mp_camo_fired(&gameplay.player.camo, &gameplay.player.camo_cause, mp_camo_decrease(mp_run && k < WPN_TYPES ? mp_run->camo_ding[k] : 0.0f, d ? d->flags : 0u));
+}
+
+/* mpcamo.bin (tools/assets/mp_weapons.py): each kind's ding and regrowth rate by its weap tag. No file or no row: 0, OpenCE's fallback (0.1, 1/120). One row a match. */
+static void mp_level_camo_load(mp_run_t *r) {
+    uint32_t len = 0;
+    void *buf = mp_level_read("mpcamo.bin", &len);
+    unsigned found = 0;
+    int bad = 0;
+    for (unsigned k = 0; k < WPN_TYPES; k++) {
+        const wpn_def_t *d = weapon_def(k);
+        const int got = buf && d && d->tag != WPN_NONE ? mp_camo_find(buf, len, d->tag, &r->camo_ding[k], &r->camo_rate[k]) : 0;
+        if (got < 0) bad = 1;
+        if (got > 0) found++;
+    }
+    free(buf);
+    printf("MP camo: %u of %u kinds from mpcamo.bin%s\n", found, (unsigned)WPN_TYPES, !len ? " (no file: OpenCE defaults 0.1 / 1/120)" : bad ? " (bad file: OpenCE defaults)" : "");
 }
 
 /* player_spawn of bot p: its row's unit at the start, a match player at once (the block's head). 0 made; -1 no actor (the 32 slots were full: asked again
@@ -38508,6 +38541,7 @@ static void mp_level_step(mp_run_t *r) {
 static void mp_level_tick(void) {
     mp_run_t *r = mp_run;
     if (!r || !mp_live) return;
+    gameplay.player.camo_regrowth = weapon.kind < WPN_TYPES ? r->camo_rate[weapon.kind] : 0.0f;   /* F15.k: units.c:5631-5645 reads the weapon in hand each tick */
     if (gameplay_mp_get() != &mp_live->hook) { printf("MP: match hook lost, put back\n"); gameplay_mp_set(&mp_live->hook); }
     if (!r->ready) {   /* the first frame: the map's tags are in */
         r->ready = 1;
@@ -38593,6 +38627,7 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
         mp_bot_gun_fill(&r->gun, r->gun_kind, weapon_def(r->gun_kind), weapon_trigger(r->gun_kind, 0));
         const wpn_def_t *gd = weapon_def(r->gun_kind);
         r->gun_reserve = (int16_t)(gd && gd->rounds_total_maximum > r->gun.magazine ? gd->rounds_total_maximum - r->gun.magazine : 0);   /* the human's give: the magazine from the total */
+        mp_level_camo_load(r);
         mp_level_human_loadout();
         campaign_armed = 1;
         loading_bsp = 0;

@@ -27,9 +27,10 @@ class ZoomHidePins(unittest.TestCase):
             self.assertNotIn(needle, self.level, needle)
         # the OpenCE camo fade (camo_viewmodel_alpha) is a separate feature: the only viewmodel_alpha is the camo one, and it never reads the zoom
         self.assertEqual(self.level.count("viewmodel_alpha"), self.level.count("camo_viewmodel_alpha"))
-        line = next(l for l in self.level.splitlines() if l.startswith("static float camo_viewmodel_alpha("))
-        self.assertIn("camo_ticks", line)
-        self.assertNotIn("zoom", line)
+        body = self.level[self.level.index("static float camo_viewmodel_alpha("):]
+        body = body[:body.index("\n}\n")]   # the function (a match fades by the camo value, F15.k; the campaign by camo_ticks)
+        self.assertIn("camo_ticks", body)
+        self.assertNotIn("zoom", body)
 
     def test_the_trace_row_names_the_struck_actor(self):
         self.assertIn("first %d kind %d variant %u faction %u world %d", self.level)

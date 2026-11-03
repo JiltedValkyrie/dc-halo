@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""MULTIPLAYER weapons step (F15.k): export_weapons.py for a multiplayer map, plus mpcamo.bin.
+
+  python tools/assets/mp_weapons.py --map bloodgulch    (build_map.steps: the MP maps' "weapons" step)
+
+mpcamo.bin holds each weap tag's `active camo ding` and `active camo regrowth rate` (OpenCE items/weapon_definitions.h:219-220), which a match reads for the shot's
+camo decrease and the regrowth after it (game/game_engine.c:5378-5417 game_engine_weapon_fired, units/units.c:5621-5670; src/mp_camo.h). The flag
+_weapon_does_not_depower_active_camo_bit (:41, bit 13) is already in weapons.bin (wpn_def_t.flags). Format: "DCMC", u32 row count, rows of u32 weap tag index,
+f32 ding, f32 regrowth rate (little endian); only the tags with a non-zero field (a missing tag reads 0 / 0, OpenCE's own fallback 0.1 / 1/120).
+
+A separate module and file, not an edit of export_weapons.py or of weapons.bin: the solo weapons.bin stays byte-identical (Lead, 2026-11-03), and so do the
+campaign weapon.c reader and every MP weapons.bin. The campaign maps never run this step."""
+import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import export_weapons  # noqa: E402
+import halotags as ht  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+MAGIC = b"DCMC"
+ROW = "<Iff"
+
+
+def camo_rows(m):
+    """[(weap tag index, ding, regrowth rate)] of every weap tag of map `m` with a non-zero field, in tag order."""
+    rows = []
+    for t in m.find("weap"):
+        n = t.node
+        ding, rate = float(n["active camo ding"]), float(n["active camo regrowth rate"])
+        if ding != 0.0 or rate != 0.0:
+            rows.append((t.index, ding, rate))
+    return rows
+
+
+def pack(rows):
+    return MAGIC + struct.pack("<I", len(rows)) + b"".join(struct.pack(ROW, *r) for r in rows)
+
+
+def main(argv):
+    name = argv[argv.index("--map") + 1]
+    export_weapons.main(argv)
+    m = ht.load_map(name)
+    rows = camo_rows(m)
+    data = pack(rows)
+    (ROOT / "assets_build" / name / "mpcamo.bin").write_bytes(data)
+    print(f"mp_weapons: {name}: mpcamo.bin {len(rows)} weapons, {len(data)} bytes")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
