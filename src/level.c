@@ -2973,10 +2973,10 @@ static int load_assets(const char *name) {
     if (firefight_mode) firefight_bsp_arena_before_models();   /* 69 ARENA: the barrier's headers, the vehicles, the scenery collision of a BSP arena */
     if (load_models(name) < 0)
         return -1;
-    xfar_load_meshes();   /* XFAR: the far-far props' meshes (gameplay only, optional; the cards after every texture, below) */
 #if DCE_MULTIPLAYER
-    if (mp_mode) mp_female_load();
+    if (mp_mode) mp_female_load();   /* before the XFAR load: its RAM still counts in the XFAR row, the row follows its own load (test_ram_priority) */
 #endif
+    xfar_load_meshes();   /* XFAR: the far-far props' meshes (gameplay only, optional; the cards after every texture, below) */
     ram_step_row(RAM_STEP_XFAR_MESHES);
     if (firefight_mode) firefight_bsp_arena_after_models();   /* ... its props as objcoll instances and the arena's hook over the level's collision */
     load_phase("models");
@@ -15717,9 +15717,9 @@ static void draw_models(int translucent) {
         draw_hide_mask = interior_hide_mask(m, dist2);
         cine_watch_row(m, k, 1, translucent ? "drawn (translucent pass)" : "drawn (opaque pass)");
         draw_regions(mp_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);
-#undef mp_dm   /* its last use (the campaign ELF's macro; a no-op in the MP ELF) */
         draw_hide_mask = 0;
         if (cortana_fx && !pose_skip) cortana_halos_draw(m, sh4der_knobs());   /* DRAW TEST: depth tested, never over a wall or the Chief */
+#undef mp_dm   /* after its last use, draw_regions above (the campaign ELF's macro; a no-op in the MP ELF) */
         if (translucent && m->ta) jet_glow_draw_placement(m, pl);   /* JET GLOW (extrawork): draw_ctx is still this placement's */
         cortana2_inner.on = 0;
         cortana_shade.on = 0;
@@ -32861,7 +32861,11 @@ resident_fallback:
         uint64_t now = timer_ms_gettime64();
         float dt = (now - last) * 0.001f;
         last = now;
+#if DCE_MULTIPLAYER
+        if (dt > GP_STEP * GP_MAX_STEPS) dt = GP_STEP * GP_MAX_STEPS;   /* MP: the walk and the look cover the frame the game ticks cover (200 ms), not 100 ms of it */
+#else
         if (dt > 0.1f) dt = 0.1f;
+#endif
         fps_acc += dt; fps_frames++;
         if (firefight_mode && ff_props_update(&ff_world, cam[0], cam[1])) firefight_props_sync();   /* b2: every placed prop goes live on the first frame and stays live (firefight.h ff_props_update: no live set, no pop-in) */
         if (fps_acc >= 0.5f) { fps_acc = 0; fps_frames = 0; }
@@ -38193,7 +38197,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
  *     mp_fire_as_actor (the trigger's projectile spawn only). It moves by the level's mover (actor_move_slot), not waypoints: direction x the player's
  *     walk speed (the tag's forward speed, pm_desired) x the match's speed multiplier, one tick at a time. Jump and crouch: not in v1.
  * S6 HUD (mp_hud.h): the kill feed into the message log, the state line (respawn count, the score line, the outcome), the respawn countdown sounds, the
- * multiplayer sound queue. Owed (F15): the netgame items (weapons on the map), the bots' grenades, the announcer heard (S8: dialogue stream), the bots' held
+ * multiplayer sound queue. Owed (F15): the netgame items (weapons on the map), the announcer heard (S8: dialogue stream), the bots' held
  * gun and walk clip (boot check: the cyborg as an actor needs its MP bake rows, Note A). */
 #include "level_mp.h"
 #include "map_mp.h"
@@ -38207,7 +38211,10 @@ static mp_dv_track_t mp_dv;  /* each player's recent body damage (the death soun
 
 #define MP_LEVEL_BOTS (MP_MAX_PLAYERS - 1)
 #define MP_LEVEL_RAYS 4            /* sight rays a tick for all the bots (mp_bots_think turns the first bot; HYPOTHESIS, Junior measures the ms on hardware) */
-#define MP_LEVEL_TURN 0.20f        /* radians a tick a bot turns at most (HYPOTHESIS: 344 degrees a second; the skill's reaction gates the first shot) */
+#define MP_LEVEL_DANGERS 8          /* live grenades the bots test a tick (mp_bot_avoid; the rest are not seen) */
+#define MP_LEVEL_TURN (5.894f / 30.0f)   /* radians a tick a bot turns at most: cyborg_mp bipd moving_turning_speed 5.894 rad/s (338 deg/s, bipeds.c:3428-3460, Parity read the tag 11-03). CONFIRMED:
+                                         * OpenCE aiming velocity 0, the aim vector snaps within +-90 deg (units.c:5835-5846). NOT DONE: the port has ONE vector, the body (yaw and
+                                         * pitch turn here, the shot goes along them, the fire gate is the body facing within MP_BOT_FIRE_COS): 90 deg off = 8 ticks, slower than OpenCE, never faster */
 /* The end of a match (F15.e): OpenCE game_engine_end_game holds the outcome 7 s (game_engine.c:5684-5687 postgame_timer 7, game_engine_mode_postgame_delay;
  * the score line says it), then the carnage report (:4876 rasterize delay 5 s, then postgame_rasterize until the shell's postgame menu). The port shows the
  * report from 7 s and leaves 10 s later (no postgame menu; HYPOTHESIS: long enough to read 8 rows). */
@@ -38222,6 +38229,8 @@ typedef struct {
     mp_bot_out_t out[MP_LEVEL_BOTS];
     mp_bot_trigger_t trig[MP_LEVEL_BOTS];
     float pitch[MP_LEVEL_BOTS];
+    uint8_t gren[MP_LEVEL_BOTS];           /* each bot's frags: the human's spawn count (mp_spawn_grenade_max) at each spawn */
+    gthrow_t gthrow[MP_LEVEL_BOTS];        /* a bot's throw under way (grenade_throw.h: the cyborg's wind-up, released at the key frame) */
     mp_body_t body[MP_MAX_PLAYERS];
     int16_t blow[MP_MAX_PLAYERS];          /* gameplay's attacker of the last hit on each player's unit (-1 the human, a slot, GP_TARGET_NONE) */
     mp_bot_gun_t gun;                      /* the gun every bot carries (the spawn loadout's assault rifle) */
@@ -38240,6 +38249,7 @@ typedef struct {
     uint32_t rng;
     uint16_t end_ticks;
     uint8_t ready, skill, row_checked;
+    uint8_t hitch_said;                    /* the MP HITCH row is printed (once a match) */
     mp_sound_queue_t sq;                   /* S6 HUD: the multiplayer sound queue (game_engine_multiplayer_sounds.c) */
     uint32_t sound_tag[MP_SOUND_COUNT];    /* matg multiplayer_information[0].sounds: the tag index of each (UINT32_MAX none) */
     uint64_t sound_said;                   /* a bit per sound whose "not resident" row was printed (once a match) */
@@ -38530,7 +38540,9 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
     a->ai_flags |= GP_AI_BRAINDEAD; a->goal_valid = 0;
     a->target = -2; a->last_seen = 0.0f;
     a->weapon = mp_body_weapon(r->gun_kind, WPN_TYPES, weapon_def(r->gun_kind) && weapon_def(r->gun_kind)->tag != WPN_NONE);   /* F15.h: its gun in hand, its class's clips (mp_body.h) */
-    a->grenades = 0;
+    a->grenades = 0;   /* the campaign actor's own count stays 0: gameplay.c grenade_update never runs for the braindead bot; its frags are r->gren */
+    r->gren[p - 1] = (uint8_t)mp_spawn_grenade_max(r->match.game.count, 2);   /* as the human (mp_level_human_loadout) */
+    memset(&r->gthrow[p - 1], 0, sizeof(r->gthrow[p - 1]));
     mp_match_bind(&r->match, p, slot);
     r->blow[p] = GP_TARGET_NONE;
     mp_bot_trigger_arm(&r->trig[p - 1], r->gun.magazine, r->gun_reserve);
@@ -38674,7 +38686,7 @@ static void mp_level_bodies(mp_run_t *r) {
         b->alive = m->game.p[p].alive;
         memcpy(b->pos, a->pos, 12);
         for (int k = 0; k < 3; k++) b->vel[k] = a->vel[k] * 30.0f;
-        b->firing = r->trig[p - 1].held;
+        b->firing = r->trig[p - 1].held || gthrow_busy(&r->gthrow[p - 1]);   /* a throw running shows on the radar (motion_sensor.c:1018) */
         b->noise = mp_level_noise(r->gun_kind);
     }
 }
@@ -38689,7 +38701,7 @@ static float mp_level_turn(float from, float to, float step) {   /* from towards
 /* One tick of bot p's body: turn, walk, fire (mp_bot_out_t of this tick). */
 static void mp_level_bot_act(mp_run_t *r, int p) {
     const int s = mp_level_bot_slot(p), b = p - 1;
-    if (s < 0) { r->trig[b].held = 0; return; }
+    if (s < 0) { r->trig[b].held = 0; r->gthrow[b].state = GTHROW_IDLE; return; }   /* a death in the wind-up cancels the throw (units.c:2847-2848) */
     gameplay_actor_t *a = &gameplay.actors[s];
     const mp_bot_out_t *o = &r->out[b];
     a->target = -2; a->last_seen = 0.0f;   /* no campaign target, ever (firefight_range_spawn) */
@@ -38716,7 +38728,18 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
         a->state = GP_MOVE;
         a->moving = 1;   /* control.moving for one tick (GP_MOVING_TICKS, gameplay.c: 1 with GP_MOVE_GROUPS 1) */
     } else a->vel[0] = a->vel[1] = a->vel[2] = 0.0f;
-    const int shots = mp_bot_trigger(&r->trig[b], &r->gun, o->fire, r->match.game.tick);
+    /* the frag (F15 bot grenades): the brain asks (o->grenade: its band, cooldown, the 30 degree facing and no body damage), the cyborg's throw clock releases it at the key frame
+     * aimed at where the target is known then (units.c:11877); the weapon is busy meanwhile, no shot (units.c:6007-6010). DEPARTURE: no throw clip is drawn (as the actors') */
+    gthrow_t *gt = &r->gthrow[b];
+    const uint32_t now = (uint32_t)r->match.game.tick;
+    if (o->grenade && r->gren[b] && !gthrow_busy(gt)) gthrow_begin(gt, now);
+    const int throwing = gthrow_busy(gt);
+    if (throwing && gthrow_step(gt, now) == GTHROW_EV_RELEASE) {
+        const float *k = r->bot[b].known;
+        const float to[3] = { k[0], k[1], k[2] + 0.2f };   /* the body + 0.2, as actor_combat.c:805 find_grenade_target (gameplay.c grenade_consider) */
+        if (gameplay_mp_bot_throw(&gameplay, s, eye, to) && r->gren[b]) r->gren[b]--;
+    }
+    const int shots = mp_bot_trigger(&r->trig[b], &r->gun, o->fire && !throwing, r->match.game.tick);
     if (shots > 0) {
         const shz_sincos_t y = shz_sincosf(a->yaw), pt = shz_sincosf(r->pitch[b]);
         const float dir[3] = { pt.cos * y.cos, pt.cos * y.sin, pt.sin };   /* where it looks: the skill's aim error is in aim_at */
@@ -38772,7 +38795,8 @@ static void mp_level_step(mp_run_t *r) {
         sf->shield = a->max_shield > 0.0f ? a->shield / a->max_shield : 0.0f;
         sf->range = range;
         sf->fight = range * 0.4f;   /* HYPOTHESIS: the rifle likes 40 % of its reach */
-        sf->grenades = 0;           /* v1: the bots throw none (owed) */
+        sf->grenades = gthrow_busy(&r->gthrow[b]) ? 0 : r->gren[b];
+        sf->hurt = a->current_body_damage > 0.0f;   /* actions.c:3311 try_to_throw: unit current_body_damage > 0 refuses */
     }
     mp_bot_world_t w;
     memset(&w, 0, sizeof(w));
@@ -38781,6 +38805,16 @@ static void mp_level_step(mp_run_t *r) {
     w.nav = r->nav.node_count ? &r->nav : NULL;
     w.radar_range = r->radar_range; w.radar_speed2 = r->radar_speed2;
     w.hearing = r->hearing;   /* actor_audibility_at_point (mp_bot_hears) */
+    gameplay_danger_t gd[MP_LEVEL_DANGERS];   /* the live grenades (mp_bot_avoid): who each is stuck to as a match player */
+    mp_danger_t danger[MP_LEVEL_DANGERS];
+    const int nd = gameplay_mp_dangers(&gameplay, gd, MP_LEVEL_DANGERS);
+    for (int i = 0; i < nd; i++) {
+        memcpy(danger[i].pos, gd[i].pos, sizeof(danger[i].pos)); memcpy(danger[i].vel, gd[i].vel, sizeof(danger[i].vel));
+        danger[i].radius = gd[i].radius;
+        danger[i].stuck = gd[i].attached == -1 ? 0 : MP_NONE;
+        for (int p = 1; p < n && gd[i].attached >= 0; p++) if (mp_level_bot_slot(p) == gd[i].attached) { danger[i].stuck = (int8_t)p; break; }
+    }
+    w.danger = danger; w.danger_count = nd;
     w.los = ff_bot_los;   /* the FIREFIGHT bots' sight ray: coll_trace, a point */
     w.tick = m->game.tick;
     mp_bots_think(r->bot, n - 1, &w, r->self, MP_LEVEL_RAYS, r->out);
@@ -38811,9 +38845,16 @@ static void mp_level_tick(void) {
                (double)r->hearing, (double)r->speed, r->gun_kind, mp_bot_gun_class(&r->gun), (unsigned)mp_level_noise(r->gun_kind), (unsigned)r->nav.node_count);
     }
     uint32_t due = gameplay.tick - r->last_tick;
-    if (due > 4u) due = 1u;   /* a load or a long frame: one tick, never a burst */
+    if (due > GP_MAX_STEPS) due = 1u;   /* a load: one tick, never a burst; a long frame runs every tick gameplay_update ran (up to GP_MAX_STEPS 6: frame skip) */
     r->last_tick = gameplay.tick;
+    const uint64_t hitch_t0 = due > 2u && !r->hitch_said ? timer_us_gettime64() : 0;
     for (uint32_t k = 0; k < due && !mp_leave; k++) mp_level_step(r);
+    if (hitch_t0) {   /* once a match: the first catch-up frame, what an extra tick costs on the console (Lead: Hitch / tick ms row) */
+        r->hitch_said = 1;
+        const double ms = (double)(timer_us_gettime64() - hitch_t0) * 0.001;
+        printf("MP HITCH: %lu ticks in one frame, match ticks %.2f ms (%.2f a tick), %lu game ticks dropped so far\n", (unsigned long)due, ms, ms / (double)due,
+               (unsigned long)gameplay.dropped_ticks);
+    }
     char state[96];   /* S6 HUD: the state line (hud.c:595 game_engine_get_state_message), once a frame */
     mp_hud_state_line(state, sizeof(state), &r->match.game, 0, r->match.game.p[0].alive && !gameplay.player.dead);
     hud_game_mp_state(state);

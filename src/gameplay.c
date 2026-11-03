@@ -4009,6 +4009,42 @@ int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float 
     return 1;
 }
 
+#if DCE_MULTIPLAYER
+/* MP bot slot's frag at the release (units.c:11837-11947 unit_throw_grenade_release, the aim read then): the unit's grenade velocity (the cyborg's 10 wu/s, GP_GRENADE_SPEED,
+ * the human's throw) on the low arc to `to` (projectiles.c:1878 projectile_aim, as the actors' grenade_arc), else straight at it when the speed does not reach.
+ * The owner is the bot's slot (its kills). 1 thrown. */
+int gameplay_mp_bot_throw(gameplay_t *g, int slot, const float origin[3], const float to[3]) {
+    const wpn_projectile_def_t *d = pdef(grenade_defs[0]);
+    if (!d || slot < 0 || slot >= GP_MAX_ACTORS || !valid_pos(origin) || !valid_pos(to)) return 0;
+    float v[3];
+    if (!grenade_arc(origin, to, GP_GRENADE_SPEED, d->grav_per_tick2 * gravity_scale, v)) {
+        const float dir[3] = { to[0] - origin[0], to[1] - origin[1], to[2] - origin[2] }, l2 = length2(dir);
+        if (l2 < 1e-8f) return 0;
+        const float k = shz_inv_sqrtf(l2) * GP_GRENADE_SPEED;
+        for (int i = 0; i < 3; i++) v[i] = dir[i] * k;
+    }
+    const int made = gameplay_fire_projectile(g, grenade_defs[0], origin, v, slot, GP_TARGET_NONE);
+    if (made < 0) return 0;
+    for (int i = 0; i < 3; i++) g->projectiles[made].vel[i] = v[i];
+    return 1;
+}
+
+int gameplay_mp_dangers(const gameplay_t *g, gameplay_danger_t *out, int max) {
+    int n = 0;
+    for (int i = 0; i < GP_MAX_PROJECTILES && n < max; i++) {
+        const gameplay_projectile_t *p = &g->projectiles[i];
+        if (!p->active || (p->def != grenade_defs[0] && p->def != grenade_defs[1])) continue;
+        const wpn_projectile_def_t *d = pdef(p->def);
+        if (!d || !(d->area_cutoff > 0.0f)) continue;
+        gameplay_danger_t *o = &out[n++];
+        memcpy(o->pos, p->pos, sizeof(o->pos)); memcpy(o->vel, p->vel, sizeof(o->vel));
+        o->radius = d->area_cutoff;
+        o->attached = (p->flags & GP_PF_ATTACHED) ? p->attached : GP_TARGET_NONE;
+    }
+    return n;
+}
+#endif
+
 int gameplay_switch_grenade(gameplay_t *g) {
     unsigned other = (g->player.grenade_type ^ 1u) & 1u;
     unsigned have = other == 0 ? g->player.grenades : g->player.plasma_grenades;
