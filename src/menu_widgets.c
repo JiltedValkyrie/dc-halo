@@ -204,6 +204,7 @@ void mw_help_strip(const mw_sink_t *s, const mw_hint_t *hints, int count, int x0
 }
 
 /* ---- text */
+static void hard_spaces(char *p, size_t n) { for (size_t i = 0; i < n; i++) if (p[i] == MW_HARD_SPACE) p[i] = ' '; }   /* a word's MW_HARD_SPACE is measured and drawn as ' ' */
 static int wrap(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int max_w, int lead, int max_lines, int scale_pct, int draw) {
     /* line and trial are 160 bytes; nothing is ever written past either: a word is taken in pieces of at most 158 bytes, a line only grows while it still has room for ' ' + the word + NUL, and a word that is
      * wider than the whole line (or longer than a piece) is broken hard at the width, never left to run past the box. NULL and empty text draw nothing. */
@@ -221,6 +222,7 @@ static int wrap(const mw_sink_t *s, mw_font_t font, int x, int baseline, const c
         if (len > sizeof(line) - 2) { len = sizeof(line) - 2; piece = 1; }
         memcpy(trial, text, len);
         trial[len] = 0;
+        hard_spaces(trial, len);
         if (piece || text_w(s, font, trial, scale_pct) > max_w) {   /* wider than a whole line: it starts a line of its own and is cut at the width */
             if (n) {   /* the open line ends first */
                 if (draw) s->text(s->user, font, x, baseline + lines * lead, line, argb, scale_pct);
@@ -241,6 +243,7 @@ static int wrap(const mw_sink_t *s, mw_font_t font, int x, int baseline, const c
         }
         if (n && (size_t)n + 1 + len <= sizeof(line) - 1) {
             memcpy(trial, line, (size_t)n); trial[n] = ' '; memcpy(trial + n + 1, text, len); trial[n + 1 + (int)len] = 0;
+            hard_spaces(trial + n + 1, len);
         }
         if (n && ((size_t)n + 1 + len > sizeof(line) - 1 || text_w(s, font, trial, scale_pct) > max_w)) {   /* the word does not fit (or the buffer is full): flush the line, retry the word on the next */
             if (draw) s->text(s->user, font, x, baseline + lines * lead, line, argb, scale_pct);

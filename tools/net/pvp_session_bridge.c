@@ -14,6 +14,7 @@ static net_session_t session;
 PROBE_API void pvp_init(int role, uint32_t build, uint32_t peer_ip, uint16_t port) {
     const net_match_t match = {1, 0, 1, 10, 0x13579BDFu, 0xA5A51234u};
     net_session_init(&session, role, 1, build, peer_ip, port, 0);
+    net_session_protocol(&session, NET_PROTO_LEGACY);
     if (role == NET_ROLE_HOST) net_session_set_match(&session, &match);
 }
 

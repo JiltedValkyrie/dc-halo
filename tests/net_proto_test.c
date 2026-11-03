@@ -114,6 +114,18 @@ int main(void) {
         int kind; const uint8_t *d; unsigned dl, rl; uint8_t reply[NET_MAX_PACKET];
         net_session_recv(&h.s, out, n, 0x0300007Fu, 5000, 0, &kind, &d, &dl, reply, &rl);
         CHECK(rl > NET_HDR_BYTES && reply[2] == NET_K_REJECT && reply[NET_HDR_BYTES] == NET_R_NEW && h.s.state == NET_S_WAITING);
+        {   /* Senior 2026-11-03: a proto 1 guest's 6 B HELLO (before the callsign / nonce) is told OLD, not dropped (it would see NO ANSWER) */
+            uint8_t old[NET_HELLO_MIN] = { 1, 1 };
+            net_put32(old + 2, BUILD);
+            n = net_session_wrap(&probe, NET_K_HELLO, old, NET_HELLO_MIN, out);
+            net_session_recv(&h.s, out, n, 0x0300007Fu, 5000, 0, &kind, &d, &dl, reply, &rl);
+            CHECK(NET_PROTO > 1 && rl > NET_HDR_BYTES && reply[2] == NET_K_REJECT && reply[NET_HDR_BYTES] == NET_R_OLD && h.s.state == NET_S_WAITING);
+            n = net_session_wrap(&probe, NET_K_HELLO, old, NET_HELLO_MIN - 1, out);   /* under the common start: dropped */
+            CHECK(net_session_recv(&h.s, out, n, 0x0300007Fu, 5000, 0, &kind, &d, &dl, reply, &rl) == NET_RX_DROP && rl == 0);
+            old[0] = NET_PROTO;   /* this version, short: dropped */
+            n = net_session_wrap(&probe, NET_K_HELLO, old, NET_HELLO_MIN, out);
+            CHECK(net_session_recv(&h.s, out, n, 0x0300007Fu, 5000, 0, &kind, &d, &dl, reply, &rl) == NET_RX_DROP && h.s.state == NET_S_WAITING);
+        }
         hb[0] = 0;
         n = net_session_wrap(&probe, NET_K_HELLO, hb, NET_HELLO_BYTES, out);
         net_session_recv(&h.s, out, n, 0x0300007Fu, 5000, 0, &kind, &d, &dl, reply, &rl);
@@ -254,6 +266,61 @@ int main(void) {
         net_session_init(&g.s, NET_ROLE_GUEST, 2, BUILD, IP_HOST, NET_PORT_DEFAULT, 0);
         n = net_session_wrap(&h.s, NET_K_WELCOME, p, 4, out);
         CHECK(net_session_recv(&g.s, out, n, IP_HOST, NET_PORT_DEFAULT, 0, &kind, &d, &dl, reply, &rl) == NET_RX_DROP && g.s.state == NET_S_JOINING);
+    }
+
+    /* Rejoin (Parity 2026-11-03, haiku 11-03): the joined guest restarted (line drop + rejoin inside the drop timer): its HELLO carries a new session
+     * nonce, so it resets once at any seq distance (3 behind: inside the window; 17 behind: below it): WELCOME again, the window starts at that HELLO,
+     * the callsign / colour come over again. The same nonce never resets: a plain repeat, and 17 behind is a late packet. */
+    {
+        int kind; const uint8_t *d; unsigned dl, rl; uint8_t reply[NET_MAX_PACKET], hb[NET_HELLO_BYTES] = { NET_PROTO, 1 };
+        static const uint8_t behind[2] = { 3, 17 };
+        for (int i = 0; i < 2; i++) {
+            lat_ms = 1; jit_ms = 0; loss_pct = 0; dup_pct = 0;
+            setup(&h, &g, BUILD);
+            run(&h, &g, 0, 2000, 1);
+            CHECK(h.s.state == NET_S_JOINED && h.s.peer_nonce == g.s.nonce && g.s.nonce != 0);
+            const uint16_t back = (uint16_t)(h.s.seq_in - behind[i]);
+            net_put32(hb + 2, BUILD); hb[6] = 4; memcpy(hb + 7, "REJOIN", 6);
+            net_session_t r; net_session_init(&r, NET_ROLE_GUEST, 1, BUILD, IP_HOST, NET_PORT_DEFAULT, 2000);
+            CHECK(r.nonce != g.s.nonce);
+            net_put32(hb + 19, r.nonce);
+            r.seq_out = (uint16_t)(back - 1u);
+            n = net_session_wrap(&r, NET_K_HELLO, hb, NET_HELLO_BYTES, out);
+            net_session_recv(&h.s, out, n, g.ip, g.port, 2000, &kind, &d, &dl, reply, &rl);
+            CHECK(rl && reply[2] == NET_K_WELCOME && h.s.state == NET_S_JOINED && h.s.seq_in == back && h.s.in_bits == 0 && h.s.peer_nonce == r.nonce);
+            CHECK(!strcmp(h.s.peer.name, "REJOIN") && h.s.peer.colour == 4);
+            n = net_session_wrap(&r, NET_K_HELLO, hb, NET_HELLO_BYTES, out);   /* back + 1, same nonce: the plain repeat */
+            net_session_recv(&h.s, out, n, g.ip, g.port, 2033, &kind, &d, &dl, reply, &rl);
+            CHECK(rl && reply[2] == NET_K_WELCOME && h.s.seq_in == (uint16_t)(back + 1u) && (h.s.in_bits & 1u));
+            r.seq_out = (uint16_t)(h.s.seq_in - 18u);                           /* 17 behind, same nonce: late, dropped, no reset */
+            n = net_session_wrap(&r, NET_K_HELLO, hb, NET_HELLO_BYTES, out);
+            CHECK(net_session_recv(&h.s, out, n, g.ip, g.port, 2066, &kind, &d, &dl, reply, &rl) == NET_RX_DROP);
+            CHECK(h.s.seq_in == (uint16_t)(back + 1u) && h.s.state == NET_S_JOINED);
+        }
+    }
+
+    /* callsign + colour both ways (HELLO -> host, WELCOME -> guest), a byte without a glyph read as '?', the host's player count */
+    {
+        setup(&h, &g, BUILD);
+        const net_player_t hm = { 7, "ALPHA" }, gm = { 2, "BR\001VO-LONGNA" };   /* 12 characters: cut to OpenCE's 11 (players.c:1249-1250) */
+        net_session_set_me(&h.s, &hm); net_session_set_me(&g.s, &gm);
+        run(&h, &g, 0, 1000, 0);
+        CHECK(h.s.state == NET_S_JOINED && g.s.state == NET_S_JOINED);
+        CHECK(!strcmp(h.s.peer.name, "BR?VO-LONGN") && h.s.peer.colour == 2 && h.s.peer_link == 2);
+        CHECK(!strcmp(g.s.peer.name, "ALPHA") && g.s.peer.colour == 7 && g.s.peer_link == 1 && g.s.players == NET_MAX_PLAYERS);
+    }
+    /* the wire field: 11 characters at most, the 12th byte always 0; a sender's 12th byte is never read; an empty name stays empty */
+    {
+        uint8_t f[NET_NAME_LEN];
+        char back[NET_NAME_LEN + 1];
+        net_put_name(f, "ABCDEFGHIJKL");
+        CHECK(f[NET_NAME_MAX - 1] == 'K' && f[NET_NAME_MAX] == 0);
+        memset(f, 'Z', sizeof f);   /* a sender that filled all 12 */
+        net_get_name(back, f);
+        CHECK(strlen(back) == NET_NAME_MAX);
+        net_put_name(f, "");
+        net_get_name(back, f);
+        CHECK(back[0] == 0 && f[0] == 0 && f[NET_NAME_MAX] == 0);
     }
 
     printf("net_proto: %d failures\n", failures);

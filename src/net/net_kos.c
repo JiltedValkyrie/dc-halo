@@ -29,7 +29,7 @@
  * + packet table 2,048 x 8 B = 83 KB (broadband_adapter.c:428-466) + the net work queue thread's stack 32 KB (workqueue.c:67-82, default THD_STACK_SIZE,
  * thread.c:414) + sockets / ARP / DHCP, small: about 116 KB. Modem: PPP thread stack 32 KB + work queue 32 KB + the modem's two 1 KB chain buffers:
  * about 67 KB. Plus the work thread's 16 KB while it runs (joined when its state is seen). All of it back at the close (the row says how much).
- * Resident (linked, MP ELF only, real SH-4 2026-11-03): +72,244 B text, +1,292 B data, +4,468 B bss for KOS net + BBA + modem + libppp + this file.
+ * Resident (linked, MP ELF only, real SH-4 2026-11-03): +72,436 B text, +1,296 B data, +4,468 B bss for KOS net + BBA + modem + libppp + this file.
  *
  * Threading: net_link_open(), net_link_state(), net_link_close() and every send / recv are game-thread calls. The work thread (bring-up, then close)
  * writes the link fields, then publishes net.state / work_done last (after a barrier); the game thread reads them first and joins it only once done.
@@ -83,6 +83,7 @@ static struct {
     volatile int state;                 /* NET_L_*; the work thread writes it last, after every field the game thread reads once it sees it */
     volatile int work_done;             /* the work thread finished (bring-up or close); the game thread joins it */
     int error, type;                    /* NET_E_* (meaningful in NET_L_FAILED), NET_LINK_* */
+    volatile int trying;                /* NET_LINK_* the bring-up is on (the work thread writes it; the page says "dialling") */
     int reported;                       /* the state the last serial row was for */
     int sock;                           /* -1 = none */
     uint16_t port;                      /* local UDP port */
@@ -256,8 +257,9 @@ static int net_up_socket(void) {
 
 static void *net_up_main(void *arg) {
     (void)arg;
+    net.trying = NET_LINK_BBA;
     int err = net_up_bba();
-    if (err == NET_E_NO_ADAPTER) err = net_up_modem();   /* the BBA and the modem share one port: no BBA means try the modem */
+    if (err == NET_E_NO_ADAPTER) { net.trying = NET_LINK_MODEM; err = net_up_modem(); }   /* the BBA and the modem share one port: no BBA means try the modem */
     if (!err) err = net_up_socket();
     net.t_up = net_link_ms();
     net.free_up = net_free_ram();
@@ -329,11 +331,12 @@ static void net_close_start(void) {
 /* ---- Public API (game thread). Docs: src/net.h ---- */
 
 int net_link_open(uint16_t local_port, const net_static_t *static_ip) {
+    if (net.state == NET_L_STARTING) { net.close_pending = 0; return 0; }   /* asked again during the bring-up: it goes on (a close asked meanwhile is off) */
     if (net.state != NET_L_DOWN) return -1;
     memset(&net.static_ip, 0, sizeof net.static_ip);
     if (static_ip) net.static_ip = *static_ip;
     net.port = local_port ? local_port : (uint16_t)NET_PORT_CLIENT;
-    net.error = NET_E_NONE; net.type = NET_LINK_NONE; net.reported = NET_L_DOWN; net.tx_dropped = 0;
+    net.error = NET_E_NONE; net.type = net.trying = NET_LINK_NONE; net.reported = NET_L_DOWN; net.tx_dropped = 0;
     net.t_open = net_link_ms();
     net.free_open = net_free_ram();
     if (net.free_open < NET_OPEN_MIN_FREE) { net.error = NET_E_NOMEM; net.state = NET_L_FAILED; return 0; }   /* nothing started: the row says why */
@@ -394,8 +397,21 @@ int net_link_state(void) {
 
 int net_link_error(void) { return net.error; }
 uint32_t net_link_tx_dropped(void) { return net.tx_dropped; }
+int net_link_trying(void) { return net.state == NET_L_STARTING ? net.trying : NET_LINK_NONE; }
 int net_link_type(void) { return net.state == NET_L_UP ? net.type : NET_LINK_NONE; }
 uint16_t net_link_port(void) { return net.port; }
+
+/* HOST <-> JOIN with the link up: only the socket moves (non-blocking calls, fast), the line stays up: no second dial. A bind that fails ends the link
+ * (FAILED, NET_E_BIND: the page says the port is in use; close, then open again). */
+int net_link_set_port(uint16_t port) {
+    if (net.state != NET_L_UP) return -1;
+    if (port == net.port) return 0;
+    if (net.sock >= 0) { close(net.sock); net.sock = -1; }
+    net.port = port;
+    const int err = net_up_socket();
+    if (err) { net.error = err; net.state = NET_L_FAILED; return -1; }
+    return 0;
+}
 
 uint32_t net_link_ip(void) {
     netif_t *dev = net_default_dev;

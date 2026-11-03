@@ -368,8 +368,9 @@ static const char *const lighting_notes[] = { "One grey sun in every room.",
 static const char *const video_shape_names[VIDEO_SHAPE_COUNT] = { "4:3", "16:10", "16:9" };
 
 /* One row of a VIDEO tab, by id (menu.h video_row_id_t): its label, its value text ("" for an action row) and the help line under the list. */
-static const char *const shadow_names[VIDEO_SHADOW_COUNT] = { "OFF", "", "", "ITALIAN", "FAIRY", "", "", "",
-                                                                "", "FOGGY HILL (HIGH)", "FOGGY HILL (LOW)", "", "WORLD SERIES", "CALIBUR", "" };   /* by stored value; "" = deprecated */
+static const char *const shadow_names[VIDEO_SHADOW_COUNT] = { "OFF", "", "", "CHAO", "FAIRY", "", "", "",
+                                                                "", "ROCKFORT (HIGH)", "ROCKFORT (LOW)", "", "WORLD SERIES", "CALIBUR", "", "YOKOSUKA" };   /* by stored value; "" = deprecated.
+                                                                 * CHAO was ITALIAN, ROCKFORT was FOGGY HILL (her 2026-11-03; identifiers keep the old names) */
 
 static void debug_row_text(const video_t *v, video_row_id_t id, const char **label, char *value, size_t cap, const char **note);   /* below the pages marker */
 static void video_row_text(const menu_t *m, video_row_id_t id, const char **label, char *value, size_t cap, const char **note) {
@@ -459,16 +460,17 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                 static const char *const notes[VIDEO_SHADOW_COUNT] = {
                     "No shadows at all.", "", "",
                     "A soft round blob under the 16 nearest characters.",
-                    "Foot cones to 61 m, up to 8 cones a character. SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie",
+                    "Foot cones to 61 m, up to 8 a character.",
                     "", "",
                     "",
                     "",
-                    "Fairy's cones and the soft limb shade (4 nearest). SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie",
-                    "Soft limb shade in cutscenes; Fairy's cones in play. SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie",
+                    "Foot cones; the nearest few shade their own bodies, in play too.",
+                    "Foot cones; in cutscenes characters softly shade their own bodies.",
                     "",
-                    "Soft blue-grey hero shadows in cutscenes. Applies on the next load. Used with permission by John Brooks.",
-                    "Heroes near the camera cast dark, hard shadows, flat on the floor, in cutscenes. Applies on the next load.",
-                    "" };
+                    "Body-shaped blue-grey shadows. Next load. Used with permission by John" MW_HARD_SPACE_S "Brooks.",   /* the credit's name never splits (menu_layout_test) */
+                    "Hard floor shadows under those near you, vehicles too. Next load.",
+                    "",
+                    "Experimental. Hard floor shadows on those near you; cutscenes add self-shading. Next load." };   /* MENU_WORDING.md G3 (Gouache + Scholar 2026-11-03); SH4DOW-DC's copyright sits in the credits */
                 const int s = video_shadow_kept[v->object_shadows < 0 ? 0 : v->object_shadows >= VIDEO_SHADOW_COUNT ? VIDEO_SHADOW_COUNT - 1 : v->object_shadows];
                 *note = notes[s];
                 snprintf(value, cap, "< %s >", names[s]);
@@ -900,6 +902,219 @@ static void page_firefight(page_t *p, const menu_t *m) {
 }
 
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* ---- HOST / JOIN / LEAVE MULTIPLAYER (F-NET-JOIN-UI; her sheet 3, 2026-11-03, option A: Cortana's look, Scholar's words). What they read is m->mp_net
+ * (src/net/menu_net.c, once a frame). The dot at the top right of every MULTIPLAYER page while a link dials, is open, closes or was lost: its colour and the 3 bars are the link
+ * quality (net_play.h NET_Q_*: GOOD green, OKAY amber, BAD red), the words the state; a dial, a join and a lost link blink the dot (menu_draw_time_key). */
+#define NET_DOT_GOOD 0xff6fd08cu   /* sheet 3's two new colours (option A) */
+#define NET_DOT_BAD 0xffff6b5eu
+#define NET_IND_BASE 56            /* the dot's baseline: beside the header, under the version */
+#define NET_BARS_W 13              /* the 3 bars: 3 px wide, 5 px apart */
+#define NET_BLINK_MS 500u          /* the dot blinks every half second (menu_draw_time_key redraws on the same beat) */
+#define NET_PLATE_H 44             /* a player plate; plates 6 px apart, from NET_PLATE_TOP */
+#define NET_PLATE_PITCH 50
+#define NET_PLATE_TOP 122
+static const mw_hint_t hints_digit[3] = { { MW_BTN_UPDOWN, "DIGIT" }, { MW_BTN_LEFTRIGHT, "MOVE" }, { MW_BTN_B, "BACK" } };
+static int net_blinks(const menu_net_view_t *v) { return v->ind.state == NET_IND_CONNECTING || v->ind.state == NET_IND_JOINING || v->ind.state == NET_IND_LOST; }
+static void net_dot(const mw_sink_t *s, int cx, int cy, uint32_t col) {
+    static const int half[9] = { 2, 3, 4, 4, 4, 4, 4, 3, 2 };
+    for (int i = 0; i < 9; i++) s->rect(s->user, cx - half[i], cy - 4 + i, half[i] * 2 + 1, 1, col);
+}
+static void net_bars(const mw_sink_t *s, int x, int base, int lit, uint32_t on) {
+    for (int b = 0; b < 3; b++) { const int h = 4 + b * 3; s->rect(s->user, x + b * 5, base - h, 3, h, b < lit ? on : MW_FAINT); }
+}
+static int net_bars_lit(int quality) { return quality == NET_Q_GOOD ? 3 : quality == NET_Q_OKAY ? 2 : quality == NET_Q_BAD ? 1 : 0; }
+static uint32_t net_q_colour(int quality) { return quality == NET_Q_GOOD ? NET_DOT_GOOD : quality == NET_Q_OKAY ? MW_ACCENT : NET_DOT_BAD; }
+static const char *net_link_word(int link) { return link == NET_LINK_MODEM ? "DIAL-UP" : link == NET_LINK_BBA ? "BBA" : ""; }
+
+/* offline: the word when no link is open after a lost one (JOIN says OFFLINE, the others CONNECTION LOST) */
+static void net_indicator(const page_t *p, const menu_net_view_t *v, const char *offline) {
+    const mw_sink_t *s = p->s;
+    const char *word = NULL;
+    int quality = NET_Q_NONE, ms = -1;
+    switch (v->ind.state) {
+    case NET_IND_CONNECTING: word = "CONNECTING"; quality = NET_Q_OKAY; break;
+    case NET_IND_JOINING: word = "JOINING"; quality = NET_Q_OKAY; break;
+    case NET_IND_LEAVING: word = "LEAVING"; quality = NET_Q_OKAY; break;
+    case NET_IND_LOST: word = "CONNECTION LOST"; quality = NET_Q_BAD; break;
+    case NET_IND_WAITING: word = "ONLINE"; quality = v->ind.quality; break;
+    case NET_IND_ONLINE: word = "ONLINE"; quality = v->ind.quality; ms = v->ind.ping_ms == NET_PING_NONE ? -1 : v->ind.ping_ms; break;
+    default: if (v->lost) { word = offline; quality = NET_Q_BAD; } break;
+    }
+    if (!word) return;
+    const int bars = v->ind.state == NET_IND_ONLINE || v->ind.state == NET_IND_WAITING ? net_bars_lit(quality) : 0;   /* CONNECTING / LEAVING / LOST: no bars */
+    const uint32_t col = net_q_colour(quality), txt = bars == 0 && quality == NET_Q_BAD ? NET_DOT_BAD : bars == 1 ? MW_WARN : MW_WHITE;   /* lost: red, alone */
+    char t[48];
+    if (ms >= 0) snprintf(t, sizeof(t), "%s  %s %d ms", word, net_link_word(v->link), ms); else snprintf(t, sizeof(t), "%s", word);
+    int r = CARD_R - 8;
+    net_bars(s, r - NET_BARS_W, NET_IND_BASE, bars, col);
+    r -= NET_BARS_W + 8;
+    mw_text_right(s, MW_FONT_SMALL, r + 1, NET_IND_BASE + 1, t, 0xff000000u, 100);   /* over a bright limb: a shadow, as the version */
+    mw_text_right(s, MW_FONT_SMALL, r, NET_IND_BASE, t, txt, 100);
+    if (!net_blinks(v) || !((p->info->now / NET_BLINK_MS) & 1u)) net_dot(s, r - tw(s, MW_FONT_SMALL, t, 100) - 10, NET_IND_BASE - 5, col);
+}
+
+static const char *net_error_text(int e) {
+    switch (e) {
+    case NET_E_NO_ADAPTER: return "NO NETWORK ADAPTER";
+    case NET_E_DHCP: return "NO ADDRESS FROM THE NETWORK";
+    case NET_E_NO_DIALTONE: return "NO DIAL TONE";
+    case NET_E_NO_CARRIER: return "NO ANSWER ON THE LINE";
+    case NET_E_PPP: return "LOGIN FAILED";
+    case NET_E_BIND: return "PORT IN USE";
+    case NET_E_NOMEM: return "NOT ENOUGH MEMORY";
+    case NET_E_NONE: return NULL;
+    default: return "CONNECTION LOST";   /* NET_E_LINK_LOST, NET_E_SOCKET */
+    }
+}
+/* STATUS while the link comes up, or after it closed; NULL when it is up (the caller says what the session does) */
+static const char *net_link_status(const menu_net_view_t *v) {
+    if (v->checking) return v->checking == 3 ? "CANCELLING DATA CHECK" : "CHECKING GAME DATA";
+    if (v->data_error) return v->data_error == NET_R_GAMETYPE ? "UNSUPPORTED MAP OR RULES" : "GAME DATA CHECK FAILED";
+    if (v->ind.state == NET_IND_CONNECTING) return v->trying == NET_LINK_MODEM ? "DIALLING, ABOUT 30 s" : "CONNECTING";
+    if (v->ind.state == NET_IND_LEAVING) return "LEAVING";
+    if (v->ind.state != NET_IND_NONE && v->ind.state != NET_IND_LOST) return NULL;
+    if (v->lost) return "CONNECTION LOST";
+    const char *e = net_error_text(v->error);
+    return e ? e : "OFFLINE";
+}
+static int net_joined(const menu_net_view_t *v) { return v->status == NET_PLAY_JOINED || v->status == NET_PLAY_PEER_QUIET; }
+static void net_ip_text(uint32_t ip, char out[16]) {   /* 3 digits an octet, as the JOIN page types it */
+    snprintf(out, 16, "%03u.%03u.%03u.%03u", (unsigned)(ip >> 24), (unsigned)(ip >> 16 & 0xFFu), (unsigned)(ip >> 8 & 0xFFu), (unsigned)(ip & 0xFFu));
+}
+/* a list line that is not a row (STATUS, the HOST address): its value on a second line when it does not fit beside the label; returns the next baseline */
+static int net_line(const page_t *p, int base, const char *label, const char *value, int selected, int dim) {
+    const list_item_t it = { label, value, two_line_value(p->s, label, NULL, 0, value), dim };
+    list_row_at(p, base, &it, selected);
+    return base + p->pitch + (it.two_line ? VALUE_LINE : 0);
+}
+
+/* a player plate: the colour swatch (the team's in TEAM SLAYER), callsign, YOU, HOST; the other player's ping and bars (no READY: the wire has no ready state, Lead 2026-11-03; the second line's word is Gouache's and Scholar's) */
+static void net_plate(const page_t *p, int x, int y, int w, const net_play_slot_t *sl) {
+    const mw_sink_t *s = p->s;
+    const int h = NET_PLATE_H;
+    mw_card(s, x, y, w, h);
+    if (!sl->present) { s->text(s->user, MW_FONT_SMALL, x + 16, y + h / 2 + 5, "WAITING", MW_FAINT, 100); return; }
+    s->rect(s->user, x, y, 6, h, opp_colour_argb(sl->colour));
+    s->text(s->user, MW_FONT_ITEM, x + 16, y + 19, sl->name, MW_WHITE, 90);
+    if (sl->is_you) s->text(s->user, MW_FONT_SMALL, x + 16 + tw(s, MW_FONT_ITEM, sl->name, 90) + 8, y + 19, "YOU", MW_MUTE, 100);
+    if (sl->is_host) mw_text_right(s, MW_FONT_SMALL, x + w - 8, y + 19, "HOST", MW_ACCENT, 100);
+    if (sl->ping_ms != NET_PING_NONE) {
+        char t[16];
+        snprintf(t, sizeof(t), "%u ms", (unsigned)sl->ping_ms);
+        mw_text_right(s, MW_FONT_SMALL, x + w - 26, y + 35, t, MW_MUTE, 100);
+        net_bars(s, x + w - 21, y + 35, net_bars_lit(sl->quality), MW_WHITE);
+    }
+}
+
+/* HOST: STATUS, this console's ADDRESS (the guest types it), START (dim until match play is wired). The plates once the link is up. */
+static void page_mp_host(page_t *p, const menu_t *m) {
+    const menu_net_view_t *v = &m->mp_net;
+    const char *st = net_link_status(v);
+    if (!st) st = net_joined(v) ? (v->status == NET_PLAY_PEER_QUIET ? "WAITING FOR THE OTHER PLAYER" : "PLAYER JOINED") : "WAITING FOR A PLAYER";
+    char ip[16], addr[32];
+    if (v->ip) net_ip_text(v->ip, ip); else snprintf(ip, sizeof(ip), "---");
+    snprintf(addr, sizeof(addr), "%s : %05u", ip, v->port ? (unsigned)v->port : (unsigned)NET_PORT_DEFAULT);
+    begin(p, "HOST", 0, 0);
+    int base = net_line(p, p->list_top, "STATUS", st, 0, 0);
+    base = net_line(p, base, "ADDRESS", addr, 0, LIST_DIM);
+    net_line(p, base, "START", NULL, 1, LIST_DIM); /* gameplay start is not wired yet */
+    net_indicator(p, v, "CONNECTION LOST");
+    if (v->players) {   /* the link is up: the plates */
+        const mw_sink_t *s = p->s;
+        char head[24];
+        snprintf(head, sizeof(head), "PLAYERS  %u / %u", (unsigned)v->players, (unsigned)NET_MAX_PLAYERS);
+        s->text(s->user, MW_FONT_ITEM, CARD_X, 104, head, MW_HEAD, 100);
+        s->rect(s->user, CARD_X, 112, CARD_W, 1, MW_RULE);
+        for (unsigned i = 0; i < NET_MAX_PLAYERS; i++) net_plate(p, CARD_X, NET_PLATE_TOP + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i]);
+        s->text(s->user, MW_FONT_SMALL, CARD_X, NET_PLATE_TOP + NET_MAX_PLAYERS * NET_PLATE_PITCH + 18, "Connected lobby. Match play is not available yet.", MW_MUTE, 100);
+    } else {
+        card_t c = { 0 };
+        c.name = "START";
+        c.note = v->ind.state == NET_IND_CONNECTING ? "Opening the connection." : v->ind.state == NET_IND_LEAVING ? "Closing the connection." : "Go back and HOST to try again.";
+        if (v->lost) { c.status = "CONNECTION LOST"; c.status_colour = MW_WARN; }
+        card_draw(p, &c);
+    }
+    footer(p, hints_select, 2, NULL, 0);
+}
+
+/* the address with the digit being typed in brackets: "192.168.[0]01.020" */
+static void net_digits_text(const menu_t *m, int at, int n, int dots, int edit_pos, char *out, size_t cap) {
+    size_t k = 0;
+    for (int i = 0; i < n && k + 4 < cap; i++) {
+        if (dots && i && i % 3 == 0) out[k++] = '.';
+        const int ed = edit_pos == at + i;
+        if (ed) out[k++] = '[';
+        out[k++] = (char)('0' + m->mp_join_digits[at + i] % 10);
+        if (ed) out[k++] = ']';
+    }
+    out[k] = 0;
+}
+
+/* JOIN: the host's ADDRESS and PORT (typed digit by digit), JOIN, and STATUS (with the host's setup once joined) */
+static void page_mp_join(page_t *p, const menu_t *m) {
+    static const char *const types[2] = { "SLAYER", "TEAM SLAYER" };
+    const menu_net_view_t *v = &m->mp_net;
+    const int edit = m->mp_join_edit ? m->mp_join_pos : -1, row = m->mp_join_row;
+    char addr[24], port[12], setup[48] = "";
+    net_digits_text(m, 0, MENU_MP_JOIN_ADDR, 1, edit, addr, sizeof(addr));
+    net_digits_text(m, MENU_MP_JOIN_ADDR, MENU_MP_JOIN_PORT, 0, edit, port, sizeof(port));
+    const char *st = net_link_status(v);
+    if (v->ind.state == NET_IND_NONE && !v->lost && !v->error && !v->checking && !v->data_error) st = "";   /* nothing tried yet */
+    if (v->lost && v->ind.state == NET_IND_NONE) st = "OFFLINE";
+    if (!st) switch (v->status) {
+        case NET_PLAY_JOINING: st = "JOINING..."; break;
+        case NET_PLAY_JOINED: st = "JOINED, WAITING FOR HOST"; break;
+        case NET_PLAY_PEER_QUIET: st = "WAITING FOR THE HOST"; break;
+        case NET_PLAY_REFUSED: st = v->reason == NET_R_FULL || v->reason == NET_R_CLOSED ? "GAME FULL" : v->reason == NET_R_MAP ? "DIFFERENT MAP DATA" : "DIFFERENT VERSION"; break;
+        case NET_PLAY_NO_ANSWER: st = "NO ANSWER"; break;
+        case NET_PLAY_LOST: st = "CONNECTION LOST"; break;
+        case NET_PLAY_ENDED: st = "THE HOST LEFT"; break;
+        default: st = ""; break;
+        }
+    if (net_joined(v)) {
+        const map_info_t *mi = v->match.map < MAP_MP_COUNT ? map_info((unsigned)(MAP_MP_FIRST + v->match.map)) : NULL;
+        snprintf(setup, sizeof(setup), "%s, %s, %u kills", types[v->match.gametype & 1u], mi ? mi->title : "?", (unsigned)v->match.score);
+    }
+    begin(p, "JOIN", 0, 0);
+    list_row(p, MP_JOIN_ADDRESS, "ADDRESS", addr, row == MP_JOIN_ADDRESS);
+    list_row(p, MP_JOIN_PORT, "PORT", port, row == MP_JOIN_PORT);
+    list_row_ex(p, MP_JOIN_GO, "JOIN", NULL, row == MP_JOIN_GO, net_joined(v) || v->status == NET_PLAY_JOINING ? LIST_DIM : 0);
+    const int st_base = p->list_top + MP_JOIN_ROWS * p->pitch;
+    const int two = net_line(p, st_base, "STATUS", st, 0, 0) - st_base > p->pitch;   /* the status on its own line: the setup under it */
+    if (setup[0]) mw_text_fit(p->s, MW_FONT_SMALL, LIST_X + LIST_W - 6, st_base + (two ? 2 : 1) * VALUE_LINE, setup, MW_MUTE, LIST_W - 12, 100, 80, 1);
+    net_indicator(p, v, "OFFLINE");
+    card_t c = { 0 };
+    switch (row) {
+    case MP_JOIN_ADDRESS: c.name = "ADDRESS"; c.value = addr; c.note = "The host console's address."; break;
+    case MP_JOIN_PORT: c.name = "PORT"; c.value = port; c.note = "Leave as is unless the host changed it."; break;
+    default:
+        c.name = "JOIN";
+        c.note = !menu_mp_join_ip(m) || !menu_mp_join_port(m) ? "Set the host's address first." :
+                 v->status == NET_PLAY_JOINING || v->ind.state == NET_IND_CONNECTING ? "Waiting for the host to answer." :
+                 net_joined(v) ? "Connected lobby. Match play is not available yet." :
+                 v->lost ? "Connection lost. JOIN to try again." :
+                 v->status == NET_PLAY_REFUSED || v->status == NET_PLAY_NO_ANSWER || v->error ? "Try again, or check the address." :
+                 "Play in a game another console started.";
+        break;
+    }
+    card_draw(p, &c);
+    if (m->mp_join_edit) footer(p, hints_digit, 3, NULL, 0); else footer(p, hints_select, 2, NULL, 0);
+}
+
+/* LEAVE MULTIPLAYER: B on the MULTIPLAYER page with a link up (leaving closes it; on dial-up, the phone line) */
+static void page_mp_leave(page_t *p, const menu_t *m) {
+    const menu_net_view_t *v = &m->mp_net;
+    const int leave = m->mp_leave_row == MP_LEAVE_DISCONNECT;
+    begin(p, "LEAVE MULTIPLAYER", 0, 0);
+    list_row(p, MP_LEAVE_STAY, "STAY CONNECTED", NULL, !leave);
+    list_row(p, MP_LEAVE_DISCONNECT, "DISCONNECT", NULL, leave);
+    net_indicator(p, v, "CONNECTION LOST");
+    card_t c = { 0 };
+    c.name = leave ? "DISCONNECT" : "STAY CONNECTED";
+    c.note = !leave ? "Back to the multiplayer screen." : net_joined(v) ? "Ends the game for the other player too." : "Closes the connection.";
+    card_draw(p, &c);
+    footer(p, hints_choose, 3, NULL, 0);
+}
 /* MULTIPLAYER (F15, MP ELF only; a DEPARTURE: offline, against bots): the match setup; START begins (menu.c PAGE_MP, main.c launch 17 level_multiplayer). */
 static void page_mp(page_t *p, const menu_t *m) {
     static const char *const types[2] = { "SLAYER", "TEAM SLAYER" };
@@ -942,6 +1157,7 @@ static void page_mp(page_t *p, const menu_t *m) {
     snprintf(score_value, sizeof(score_value), "< %s >", scores[score]);
     snprintf(skill_value, sizeof(skill_value), "< %s >", skills[skill]);
     begin(p, "MULTIPLAYER", 0, 0);
+    p->pitch = 36;   /* 9 rows (HOST, JOIN): 40 runs into the help strip */
     list_row(p, MP_ROW_TYPE, "GAME TYPE", type_value, m->mp_row == MP_ROW_TYPE);
     list_row(p, MP_ROW_MAP, "MAP", map_value, m->mp_row == MP_ROW_MAP);
     list_row(p, MP_ROW_BOTS, "BOTS", bots_value, m->mp_row == MP_ROW_BOTS);
@@ -949,7 +1165,9 @@ static void page_mp(page_t *p, const menu_t *m) {
     list_row(p, MP_ROW_SCORE, "SCORE", score_value, m->mp_row == MP_ROW_SCORE);
     list_row(p, MP_ROW_SKILL, "BOT SKILL", skill_value, m->mp_row == MP_ROW_SKILL);
     list_row(p, MP_ROW_START, "START", NULL, m->mp_row == MP_ROW_START);
-    list_row(p, MP_ROW_NETWORK, "NETWORK", NULL, m->mp_row == MP_ROW_NETWORK);
+    list_row(p, MP_ROW_HOST, "HOST", NULL, m->mp_row == MP_ROW_HOST);
+    list_row(p, MP_ROW_JOIN, "JOIN", NULL, m->mp_row == MP_ROW_JOIN);
+    net_indicator(p, &m->mp_net, "CONNECTION LOST");
     card_t c = { 0 };
     c.adjustable = 1;
     switch (m->mp_row) {
@@ -972,40 +1190,12 @@ static void page_mp(page_t *p, const menu_t *m) {
         c.name = "SCORE"; c.value = score_value; c.options = scores; c.option_count = MENU_MP_SCORES; c.option_current = score; c.note = note;
         break;
     case MP_ROW_SKILL: c.name = "BOT SKILL"; c.value = skill_value; c.options = skills; c.option_count = MENU_MP_SKILLS; c.option_current = skill; c.note = skill_notes[skill]; break;
-    case MP_ROW_NETWORK: c.name = "NETWORK"; c.adjustable = 0; c.note = "Host or join a connection. Match play is not available yet."; break;
-    default: c.name = "START"; c.adjustable = 0; c.note = "Begin the match. Pause to quit."; break;
+    case MP_ROW_HOST: c.name = "HOST"; c.adjustable = 0; c.note = "Let another console join this game."; break;
+    case MP_ROW_JOIN: c.name = "JOIN"; c.adjustable = 0; c.note = "Play in a game another console started."; break;
+    default: c.name = "START"; c.adjustable = 0; c.note = "Play against bots on this console."; break;
     }
     card_draw(p, &c);
-    footer(p, hints_adjust, 2, NULL, 0);
-}
-
-static void page_mp_net(page_t *p, const menu_t *m) {
-    static const char *const labels[MP_NET_ROWS] = {"ROLE", "ADDRESS 1", "ADDRESS 2", "ADDRESS 3", "ADDRESS 4", "CONNECT"};
-    static const char *const notes[4] = {"First number in the host's address.", "Second number in the host's address.",
-                                      "Third number in the host's address.", "Last number in the host's address."};
-    const int row = m->mp_net_busy ? MP_NET_CONNECT : m->mp_net_row;
-    const char *role = m->mp_net_role ? "< JOIN >" : "< HOST >";
-    begin(p, "NETWORK", 0, 0);
-    list_row_ex(p, MP_NET_ROLE, labels[0], role, row == MP_NET_ROLE, m->mp_net_busy ? LIST_DIM : 0);
-    for (int i = 0; i < 4; i++) {
-        char value[12];
-        snprintf(value, sizeof value, "< %u >", (unsigned)(m->mp_net_ip >> (24 - 8*i) & 255u));
-        list_row_ex(p, MP_NET_IP0+i, labels[MP_NET_IP0+i], value, row == MP_NET_IP0+i,
-                    !m->mp_net_role || m->mp_net_busy ? LIST_DIM : 0);
-    }
-    list_row(p, MP_NET_CONNECT, m->mp_net_busy ? "DISCONNECT" : "CONNECT", NULL, row == MP_NET_CONNECT);
-    card_t c = {0};
-    char address[32];
-    const uint32_t ip = m->mp_net_busy ? m->mp_net_local_ip : m->mp_net_ip;
-    snprintf(address, sizeof address, "%u.%u.%u.%u", (unsigned)(ip >> 24), (unsigned)(ip >> 16 & 255u),
-             (unsigned)(ip >> 8 & 255u), (unsigned)(ip & 255u));
-    c.name = m->mp_net_busy ? "YOUR ADDRESS" : "HOST ADDRESS";
-    c.value = address;
-    c.note = m->mp_net_status[0] ? m->mp_net_status : "Use matching builds on both players. B returns.";
-    if (!m->mp_net_busy && row >= MP_NET_IP0 && row <= MP_NET_IP3) c.note = notes[row - MP_NET_IP0];
-    else if (!m->mp_net_busy && row == MP_NET_ROLE) c.note = "One player hosts. The other joins using the host's address.";
-    card_draw(p, &c);
-    footer(p, hints_adjust, 2, NULL, 0);
+    if (m->mp_row >= MP_ROW_START) footer(p, hints_select, 2, NULL, 0); else footer(p, hints_adjust, 2, NULL, 0);
 }
 #endif
 
@@ -2201,6 +2391,9 @@ static unsigned title_pulse(uint64_t now) {
 
 unsigned menu_draw_time_key(const menu_t *m, uint64_t now) {
     if (m->page == PAGE_TITLE) return title_pulse(now) / 10;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if ((m->page == PAGE_MP || menu_mp_net_page(m->page)) && net_blinks(&m->mp_net)) return 1u + (unsigned)((now / NET_BLINK_MS) & 1u);   /* the dot blinks: 2 redraws a second */
+#endif
     if (m->page == PAGE_WIDE_TEST) return now < m->wide_deadline ? (unsigned)((m->wide_deadline - now + 999) / 1000) : 0;   /* the seconds the page shows */
     if (m->page == PAGE_VIDEO && m->video_tab >= 0 && m->video_tab < VIDEO_TABS_ALL && m->video_row >= 0 && m->video_row < VIDEO_TAB_MAX_ROWS) {   /* a DYNAMIC row's pips move: redraw when its level changes */
         const video_row_id_t r = video_tab_rows[m->video_tab][m->video_row];
@@ -2590,7 +2783,9 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
     mw_set_keyboard_keys(m->controls.scheme == SCHEME_KEY_MOUSE);   /* the chips name the keyboard's keys, the title says PRESS ENTER */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (m->page == PAGE_MP) { page_mp(&p, m); return 1; }   /* outside the menu_page_t list (menu.h) */
-    if (m->page == PAGE_MP_NET) { page_mp_net(&p, m); return 1; }
+    if (m->page == PAGE_MP_HOST) { page_mp_host(&p, m); return 1; }
+    if (m->page == PAGE_MP_JOIN) { page_mp_join(&p, m); return 1; }
+    if (m->page == PAGE_MP_LEAVE) { page_mp_leave(&p, m); return 1; }
 #endif
     switch (m->page) {
         case PAGE_TITLE: page_title(&p); return 1;

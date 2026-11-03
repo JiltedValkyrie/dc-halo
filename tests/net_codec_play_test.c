@@ -4,7 +4,7 @@
 #include "net_play.h"
 #include "net_input.h"
 #include "net_snap.h"
-#include "net_link_mock.h"
+#include "net_mock.h"
 
 static int failures;
 #define CHECK(c) do { if (!(c)) { failures++; printf("FAIL %d: %s\n", __LINE__, #c); } } while (0)
@@ -91,10 +91,12 @@ static void v1_control_bytes(void) {
     uint8_t b[NET_MAX_PACKET];
     net_session_t s;
     net_session_init(&s, NET_ROLE_GUEST, 2, 0x11223344u, IPS[0], NET_PORT_DEFAULT, 0);
+    CHECK(net_session_protocol(&s, NET_PROTO_LEGACY) == 0);
     CHECK(net_session_hello(&s, b) == sizeof hello && memcmp(b, hello, sizeof hello) == 0);
     net_session_init(&s, NET_ROLE_HOST, 1, 0x11223344u, 0, 0, 0);
     const net_match_t m = { 1,9,0,15,0x01020304u,0xA1B2C3D4u };
     net_session_set_match(&s, &m);
+    CHECK(net_session_protocol(&s, NET_PROTO_LEGACY) == 0);
     CHECK(net_session_welcome(&s, b) == sizeof welcome && memcmp(b, welcome, sizeof welcome) == 0);
     CHECK(NET_MAX_PAYLOAD == 200);
 }
@@ -102,15 +104,18 @@ static void v1_control_bytes(void) {
 int main(void) {
     v1_control_bytes();
     const net_match_t m = { 1,9,0,15,77,0xABCD };
-    mock_cur = 0; CHECK(net_play_host(&host, 1234, &m, 0) == 0);
-    mock_cur = 1; CHECK(net_play_join(&guest, 1234, IPS[0], NET_PORT_DEFAULT, 0) == 0);
+    mock_cur = 0; CHECK(net_play_host(&host, 1234, &m, NULL, 0) == 0);
+    CHECK(net_play_protocol(&host, NET_PROTO_LEGACY) == 0);
+    mock_cur = 1; CHECK(net_play_join(&guest, 1234, NULL, IPS[0], NET_PORT_DEFAULT, 0) == 0);
+    CHECK(net_play_protocol(&guest, NET_PROTO_LEGACY) == 0);
     for (unsigned i = 0; i < 35; i++) poll_frame();
     round_trip();
     round_trip(); /* rematch: payload tick state must reset without redialling */
     mock_cur = 1; net_play_leave(&guest, NET_R_QUIT);
     for (unsigned i = 0; i < 10; i++) poll_frame();
     CHECK(host.s.state == NET_S_CLOSED && links[1].state == NET_L_DOWN);
-    mock_cur = 1; CHECK(net_play_join(&guest, 1234, IPS[0], NET_PORT_DEFAULT, 0) == 0);
+    mock_cur = 1; CHECK(net_play_join(&guest, 1234, NULL, IPS[0], NET_PORT_DEFAULT, 0) == 0);
+    CHECK(net_play_protocol(&guest, NET_PROTO_LEGACY) == 0);
     for (unsigned i = 0; i < 35; i++) poll_frame();
     round_trip();
     printf("net_codec_play sizes: input=%u host=%u snapshot=%u\n", (unsigned)sizeof inputs, (unsigned)sizeof received, (unsigned)sizeof snapshots);

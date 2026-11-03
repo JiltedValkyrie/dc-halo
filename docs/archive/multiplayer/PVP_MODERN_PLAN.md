@@ -21,6 +21,60 @@ v2 default with an explicit v1 compatibility path; do not silently claim v2 is
 v1-compatible. Crossplay remains an explicit default-OFF mode, never an accidental
 change to the DC connection. Existing CPU/resource, review and runtime gates hold.
 
+### Upstream integration checkpoint (2026-11-03)
+
+Integrated upstream multiplayer `5a23bd3415cdbe6639cf69d02dfa530f8bdc9133`
+on top of our pushed `cc898cad` checkpoint, retaining both histories. The newer
+HOST/JOIN pages, link reuse, player metadata, reconnect handling and codecs are
+the base. Our discovery/transport tools, manifest reader/worker, codec float
+fixes and conservative modem policy remain. Crossplay is still unwired in the
+game; this merge does not claim a playable session.
+
+One `menu_net.c` controller now owns `mp_lobby`; the old `main.c` polling path
+is removed. It verifies boot/map bytes asynchronously, preserves upstream
+Slayer/Team Slayer lobby options on the 13 CE maps, assigns guest slot 1, and
+rejects unsupported metadata. B cancels/reaps a check while retaining an open
+link; offline START waits for link and worker cleanup. Network START stays dim.
+Strong implementation symbols fix the Windows/Clang weak-callback link failure;
+menu-only builds retain optional hooks. The v2 menu never silently downgrades;
+v1 compatibility is explicitly selected before the first packet.
+
+Final targeted test union: **80 tests, 72 PASS / 8 SKIP** (Windows native
+Zig 0.16 / Clang 21.1; one CPU, BelowNormal). Modules: `test_net` (17 with
+`test_pvp_probe`), `test_mp_lobby`, two menu cases from `test_mp_engine`,
+`test_net_manifest_reader`, `test_pvp_manifest`, `test_mp_makefile`,
+`test_no_local_paths`, `test_opence_discovery`, and `test_menu_text_pass`.
+Initial menu failures were corrected and their tests rerun; no failures remain
+in that union. The three oracle cases pass using the existing pinned OpenCE
+reference executable; that is native codec evidence, not a fresh OpenCE game
+session. Skips: seven GNU-make checks (make absent), one real-symlink check
+(Windows privilege absent). No full-suite, SH-4 or physical acceptance implied.
+After final menu wording and documentation corrections, nine overlapping menu
+renderer/text and private-path checks passed again (130.297 s); the unique union
+remains 72 PASS / 8 SKIP.
+
+Native sizes: controller 676 B, containing the 636 B upstream play state plus
+40 B admission request/control state; session 128 B. This replaces the old
+568 B controller instead of retaining two controllers. Worker still has one
+temporary 16 KiB stack, file-stream heap and <=64 B target static estimate;
+VRAM/AICA addition 0 B. Target text/stack, RAM offset and load-budget
+qualification remain open.
+Version stays 0.5.5: no campaign-progress evidence or image increment. Scholar/
+Parity campaign estimates were unavailable in this session; none were invented.
+Formal Haiku review remains pending (required reviewer unavailable).
+
+Recovery: no Halo process/build is left running at this checkpoint. Other WSL
+and Flycast jobs were observed active; keep the resource hold and all recurring
+automations stopped. Recheck those jobs before any Halo build or emulator run.
+Next source slice: trace synchronized pregame ready/start and carry the single
+controller into network match loading; keep polling during load and refuse
+mismatched rules/data. Then wire host-authoritative remote input and guest
+snapshots, reliable combat/match events, and leave/rejoin; preserve offline bots.
+Complete the native OpenCE reliable join/settings/start spike and default-OFF
+CROSSPLAY mode on this new base. Automatic manifest staging, full sharded tests,
+SH-4 build/campaign identity, memory gates, paired Flycast and physical DreamPi/
+WAN evidence still stand between this checkpoint and the playable demo goal.
+
 ### Admission checkpoint before upstream integration
 
 Added DPM1 producer, strict streaming C reader and MP-only worker. HOST checks
@@ -81,22 +135,18 @@ a BBA/Flycast demo alone cannot close that compatibility requirement.
 
 Priority is the DC baseline: trace and wire menu -> session -> gameplay in
 bounded slices, test faults and lifecycle, then validate actual paired runtime.
-S2 discovery is sufficient to checkpoint the optional crossplay exploration;
-finish its reliable join/settings/start feasibility separately, without holding
-the DC demo. This priority supersedes any older "resume S2 next" wording.
+S2 discovery is a checkpoint only. Complete reliable native join/settings/start
+feasibility and then the required OpenCE crossplay demonstration on top of the
+DC gameplay integration. The latest direction above supersedes the earlier
+optional-crossplay stopping point.
 
-**Current step:** upstream codecs are ported selectively to our v1 session;
-strict/fast-math host checks pass (see Codec checkpoint below). Next finish the
-host-only map manifest, then wire real build/map/rules admission and ready/start
-before the authoritative match loop. Our menu -> session lobby is host-tested;
-do not launch two independent offline matches after WELCOME. Keep DC v1 and
-offline behavior intact; the overlapping upstream v2 lobby is not merged.
-Checkpoint each slice to origin and
-verify its remote SHA. Keep the existing WSL resource hold until the competing
-build finishes; small Windows checks remain one CPU / BelowNormal. Recheck that
-condition before heavy builds. Preserve emulator, media, release and main-merge
-gates; a blocked runtime gate does not block independent source work. The required
-fresh Haiku review remains pending because the installed CLI is not signed in.
+**Current step:** upstream `feature/multiplayer` at `5a23bd34` is integrated
+into `feature/pvp-modern` after checkpoint `cc898cad`. The default menu uses
+upstream protocol v2 and one `menu_net` controller; the explicit v1 compatibility
+path retains the old control bytes for legacy probes. Admission checks live in
+that controller, with file I/O on the worker. Targeted merge checks pass;
+next trace and wire synchronized ready/start and network match loading. No new
+SH-4 image, Flycast play or physical DreamPi evidence yet.
 
 ## Starting point
 
@@ -112,6 +162,9 @@ review the merge, and retain both parent histories. Do not merge campaign/main
 changes opportunistically. Work in an isolated checkout; preserve other lanes.
 
 ### Upstream refresh (2026-11-03)
+
+Historical pre-merge inspection. The integration checkpoint at the top supersedes
+the pending merge, placeholder CRC and uncommitted-manifest statements below.
 
 Fresh origin fetch found `feature/multiplayer` at
 `5a23bd3415cdbe6639cf69d02dfa530f8bdc9133` (16:47 EST), with 16 commits absent
@@ -346,6 +399,11 @@ Campaign version stays unchanged: networking probes add no campaign progress.
 
 ### DC lobby checkpoint
 
+Historical first-lobby checkpoint. The later admission and upstream-integration
+checkpoints supersede its NETWORK page, main-loop ownership, version-string
+fingerprint, zero map CRC and memory figures. Preserve these as earlier evidence,
+not current instructions.
+
 `src/mp_lobby.h` is consumed by the MP-only title loop, once per frame after
 `menu_update`. NETWORK uses the existing list/card/footer, HOST/JOIN terminology
 and FEET FIRST / DOSSIER themes; no custom palette or parallel UI framework.
@@ -381,7 +439,7 @@ Reproduce the scoped checks with a host compiler in CC and SH4ZAM set:
 The shared mock link is in tests/net_link_mock.h and also drives the existing
 net_play tests. No game assets are used in these checks.
 
-### Resume at the latest checkpoint
+### Host-probe reproduction and resume constraints
 
 Fetch and check out `origin/feature/pvp-modern`; do not resume from main or
 feature/networking. The active contributor checkout is native Windows. Another
@@ -389,7 +447,7 @@ WSL build has priority: **do not start Halo WSL jobs, asset conversion, image
 builds or two Flycasts while it is active**. No recurring automation is authorized.
 Use one CPU core and below-normal priority for the small Windows host checks.
 
-S1 uses two OS processes, the unchanged `src/net_proto.h`, loopback UDP sockets,
+The earlier S1 receipt below used two OS processes, `src/net_proto.h`, loopback UDP sockets,
 and a synthetic marker payload. The C bridge is a host-only shared library.
 Build hashes and fixture CRCs are synthetic; no player simulation is present.
 All five new tests passed: data/leave/rejoin, build rejection, map rejection,
@@ -414,8 +472,8 @@ python tools/net/pvp_probe.py guest --library <built-library> --peer-port <ready
 Run the guest twice to complete the two-session host probe. Endpoint tools bind
 loopback only and stop at a deadline; do not use them as a game server. Resume
 the DC menu/session/gameplay wiring under the persistent demo goal above. S2's
-reliable join/settings/start boundary is a separate optional next step; its codec
-and live native discovery are tested, but no DCE player has joined. With GNU make,
+reliable join/settings/start boundary is required by the latest crossplay goal;
+its codec and live native discovery are tested, but no DCE player has joined. With GNU make,
 also run the seven deferred dry-run checks
 without invoking a full build. Complete the required Haiku review when that
 reviewer is available; do not silently substitute a different model. Campaign version

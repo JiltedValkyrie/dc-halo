@@ -21,26 +21,26 @@ static int width(void *u, mw_font_t font, const char *value, int pct) {
 }
 int main(void) {
     menu_t m; menu_init(&m);
+    m.mp_join_digits[MENU_MP_JOIN_ADDR-1]=1; /* joined fixture has a valid host address */
     mw_sink_t sink = {NULL, rect, label, width, NULL};
     menu_draw_info_t info = {0}; info.version = "test"; info.save_message = "";
     for (int theme = 0; theme < 2; theme++) {
         m.theme = theme;
-        m.page = PAGE_MP; m.mp_row = MP_ROW_NETWORK; text[0] = 0;
+        m.page = PAGE_MP; m.mp_row = MP_ROW_HOST; text[0] = 0;
         CHECK(menu_draw_page(&sink, &m, &info) == 1);
-        CHECK(strstr(text, "NETWORK") && strstr(text, "START"));
-        m.page = PAGE_MP_NET;
-        for (int role = 0; role < 2; role++) for (int row = 0; row < MP_NET_ROWS; row++) {
-            m.mp_net_role = role; m.mp_net_row = row; text[0] = 0;
-            CHECK(menu_draw_page(&sink, &m, &info) == 1);
-            CHECK(strstr(text, "NETWORK") && strstr(text, "CONNECT"));
-            CHECK(strstr(text, role ? "JOIN" : "HOST"));
+        CHECK(strstr(text,"HOST") && strstr(text,"JOIN") && strstr(text,"START"));
+        const menu_page_t pages[] = {PAGE_MP_HOST,PAGE_MP_JOIN};
+        for (unsigned i=0; i<2; i++) {
+            m.page=pages[i]; m.mp_join_row=MP_JOIN_GO;
+            m.mp_net.checking=1; text[0]=0;
+            CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(strstr(text,"CHECKING GAME DATA"));
+            m.mp_net.checking=0; m.mp_net.data_error=NET_R_MAP; text[0]=0;
+            CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(strstr(text,"GAME DATA CHECK FAILED"));
+            m.mp_net.data_error=0; m.mp_net.status=NET_PLAY_JOINED;
+            m.mp_net.ind.state=NET_IND_ONLINE; m.mp_net.players=2; text[0]=0;
+            CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(strstr(text,"not available yet"));
+            memset(&m.mp_net,0,sizeof m.mp_net);
         }
-        m.mp_net_busy = 1; m.mp_net_local_ip = 0xC0A80114u;
-        snprintf(m.mp_net_status, sizeof m.mp_net_status, "Connected. Match play is not available in this build.");
-        text[0] = 0; CHECK(menu_draw_page(&sink, &m, &info) == 1);
-        CHECK(strstr(text, "DISCONNECT") && strstr(text, "YOUR ADDRESS") && strstr(text, "192.168.1.20"));
-        CHECK(strstr(text, "Connected.") && strstr(text, "not available"));
-        m.mp_net_busy = 0;
     }
     printf("mp_lobby_draw: %d failures\n", failures);
     return failures != 0;
