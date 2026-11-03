@@ -238,6 +238,7 @@ def steps(name):
         order.insert(order.index("collision") + 1, "mp-nav")
         order += [k for k in mp if k not in order]   # a hosted Halo 2 map's netgame / nav steps (mp_maps.MP_H2_HOSTED): last, after the host's own
         table.update(mp)
+        table["anims"] = [T + "mp_anims.py"] + table["anims"][1:]   # convert_anims + the match's player unit's rig map (mp_anims.py; convert_anims.py untouched)
         table = {k: table[k] for k in order}
     return table
 
@@ -451,6 +452,7 @@ def stage_map(name, disc):
         dst.mkdir(parents=True, exist_ok=True)
         (dst / PREVIEW_MARKER).write_bytes(b"1")
     stage_h2_arenas(name, dst)
+    stage_mp_hosted(name, dst)
     return sum(p.stat().st_size for p in dst.rglob("*") if p.is_file())
 
 
@@ -494,6 +496,27 @@ def stage_h2_arenas(host, dst):
                 done.append(name)
             except (ValueError, FileNotFoundError) as exc:
                 print(f"Halo 2 arena {name} not staged into {dst}: {exc}")
+    return done
+
+
+def stage_mp_hosted(host, dst):
+    """MULTIPLAYER (F15; mp_maps.MP_H2_HOSTED): the Halo 2 match maps `host` carries (MIDSHIP in hangemhigh) into the staged folder dst, as stage_h2_arenas stages a FIREFIGHT
+    arena: bsp/<name>.dcb .dco .dcn .dcc, the .dcm with the host's biped physics and the .h2bm texture pak (stage_map's bsp copy leaves .h2bm out; level.c
+    h2_arena_textures_prepare reads it in a match too). RAISES when the hosted map is not converted or does not stage (Senior 2026-11-03): the menu offers the match
+    (map.c MP rows), and a match on a missing map is worse than a failed build. A campaign map hosts nothing: its stage is as before."""
+    import stage_h2_arena
+    done = []
+    for name, folder in mp_maps.MP_H2_HOSTED.items():
+        if folder != host:
+            continue
+        if not (B / "h2" / name / f"{name}.dcb").exists():
+            raise SystemExit(f"MULTIPLAYER: {host} hosts {name}, but assets_build/h2/{name}/{name}.dcb is not converted "
+                             f"(python tools/assets/convert_h2bsp.py <the Halo 2 {name}.map> --out assets_build/h2/{name})")
+        try:
+            stage_h2_arena.stage(B / "h2" / name, Path(dst), name, force=True)
+        except (ValueError, FileNotFoundError) as exc:
+            raise SystemExit(f"MULTIPLAYER: {name} did not stage into {dst}: {exc}") from None
+        done.append(name)
     return done
 
 
