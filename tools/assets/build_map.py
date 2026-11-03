@@ -3,6 +3,7 @@
 
   python tools/assets/build_map.py --map a30 [--only step,step] [--skip-audio]   convert one Alpha map into assets_build/<map>
   python tools/assets/build_map.py --all [--skip-audio]                            convert every Alpha map
+  python tools/assets/build_map.py --mp-all [--effort N]                           convert every MULTIPLAYER map (F15.content; with --all: both halves)
   python tools/assets/build_map.py --stage [DIR] [--disc N]                        stage built maps into DIR (default assets_build/disc)
   python tools/assets/build_map.py --map a10 [--only step,group] [--stage-only] [--bake-missing-cards] [--skip-audio] [--skip-video] [--force-audio]
 
@@ -1292,6 +1293,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--map", choices=list(MAPS) + list(mp_maps.MP_MAPS))
     parser.add_argument("--all", action="store_true", help="every map but a10")
+    parser.add_argument("--mp-all", action="store_true", help="every MULTIPLAYER map (mp_maps.MP_MAPS; F15.content: the multiplayer build profile), at once like --all")
     parser.add_argument("--effort", type=int, choices=(0, 1, 3), default=0,
                         help="map batches: 1 sequential, 3 at a time, 0 all concurrent (default)")
     parser.add_argument("--only", help="comma-separated steps (a10: also groups, profile-bake)")
@@ -1315,6 +1317,8 @@ def main(argv=None):
         build_a10_map(args.only.split(",") if args.only else None, args.stage_only, args.bake_missing_cards, args.skip_audio, args.skip_video, args.force_audio)
     only = set(args.only.split(",")) if args.only else None
     names = list(BUILDABLE if args.all else [args.map] if args.map and args.map != FULL_CAMPAIGN else [])
+    if args.mp_all:   # F15.content: the MULTIPLAYER half; with --all both halves in one batch run
+        names += [m for m in mp_maps.MP_MAPS if m not in names]
     build_batches(names, only, args.skip_audio, args.effort, args.bake_impostors)
     if args.stage:
         maps = [m for m in BUILDABLE + list(mp_maps.MP_MAPS) if args.disc is None or {**MAPS, **mp_maps.MP_MAPS}[m] == args.disc]

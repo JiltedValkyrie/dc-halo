@@ -185,6 +185,30 @@ Run these from an MSYS2 shell (`tools/build-game.ps1`) or from Windows Python / 
 Full step-by-step for a new developer (bake, stage, build, run, tests, source map): [MULTIPLAYER_BUILD.md](MULTIPLAYER_BUILD.md). Steps, times and boot checks: docs/archive/multiplayer/MP_PORT_PLAN.md section 13.
 Death voices (F15.y): an MP map's `aivox` step is `tools/assets/mp_deathvox.py` (its `audio` step converts the categories `sfx,aivox`). The male Spartan's are the map's own (the player unit's death sounds, 11025 Hz). The female Spartan's are a Halo 2 asset, a DEPARTURE like the Cortana import: eight wordless cries of the `marine_tough` bank, read from `maps/01b_spacestation.map` of your Halo 2 disc (the file step 5 already extracts) and kept at 22050 Hz. Without that map the female body uses the male voice. AICA cost per map: about 134 KB male + 44 KB female, in every area (sfx_areas.py counts it; its tier plan lowers sound-effect rates first). No disc profile cut.
 
+### Build profiles: campaign, multiplayer or both (F15.content, Lead 2026-11-03)
+
+The launcher's `BUILD_CONTENT` (setup question "What do you want to build?", step "What to build") picks the half or halves a build makes; `PLAY_MODE` still picks
+the image layout, and the CD-R cuts stay `gdrom` only. Unset is `campaign`: the build as before.
+
+| BUILD_CONTENT | Emulator / GDemu | GD-ROM (CD-R) |
+|---|---|---|
+| campaign | `halo-dce-v<M.m.p>-b<N>.cdi` (about 1,250 MB) | disc 1 + disc 2 |
+| multiplayer | `...-b<N>-mp.cdi` (about 300 MB with 13 maps; staged in `assets_build/disc_mp`, mkdcdisc `--no-padding`) | disc 3 only (padded) |
+| both | the two images above (one `-full` image once F15.exec lands) | disc 1, 2 and 3 |
+
+`tools/build-game.ps1 -Content multiplayer` bakes every MP map at once (`build_map.py --mp-all`), stages (`tools/stage_discs.py --mp-stage`, or `-MpRelease`
+for disc 3) and runs `make mp-disc` (`MP_PADDING=0` for the single image). The default `-Content campaign` also writes the image marker into
+`assets_build/disc` (`tools/stage_discs.py --marker`), and refuses a stage that holds an MP map. The marker says single image only over a whole half: a
+campaign stage missing any of the ten maps' map.bin gets single 0 (INSERT DISC prompts as before) and the names printed; a MULTIPLAYER or both stage
+missing any MP map is refused. Every staged folder gets `/image.bin` (16 B, src/disc_swap.h):
+a single image says which halves it holds (the game's "CAMPAIGN is not on this image" note and the hidden CREDITS / RECORDINGS rows read it; that menu.c wiring lands after the networking lane's menu hunk), each
+release disc says it is a release disc. GD-ROM discs are the same in every profile; each carries `/image.bin` since F15.content (16 B, single 0). OpenCE
+has no disc marker (one Xbox DVD); the marker is Dreamcast only. The MULTIPLAYER-only single image leaves out OUTPOST's opening and end theme, its story
+pictures and the CREDITS files (Lead 2026-11-03): a content scope cut (that image has no campaign half to read them), NOT a fit cut, so it applies in
+every PLAY_MODE; release disc 3 keeps them. `MP_PADDING=0` (`--no-padding`) on that single image is a load speed HYPOTHESIS until her GDemu check;
+release disc 3 stays padded. A stage folder is never deleted or overwritten: move it to
+the Recycle Bin and build again. Saved: about 238 MB (campaign only) or about 1,190 MB (multiplayer only) against both.
+
 ## Serial log tier
 
 `SERIAL_VERBOSE` picks the image's default (`src/serial_tier.h`, tracker F-SERIAL-TIER). `1`, FULL: every row. `0`, QUIET: errors and one line summaries, about 4 KB of the 40 KB a map load prints (a30, b25 log). Rows leave at 115200 baud, about 87 us a byte (measured in Flycast, 1081 B 94 ms; on a console with no cable it is read from KOS `scif.c`, not measured), so FULL costs about 3 s a load.

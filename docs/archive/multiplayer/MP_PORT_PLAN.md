@@ -328,7 +328,7 @@ Disc cost:
 | CD-R release disc 3 | `MP.BIN` 1,059 sectors next to its own `1ST_READ.BIN` (scrambled copy cannot be exec'd) | disc 3 total vs 392,850 limit: stager check owed |
 | disc 2 | 0 | already over the limit mid release bake (sec 12 note), not MP's |
 
-Way back (CAMPAIGN on the MP ELF's main menu), two options:
+Way back (CAMPAIGN on the MP ELF's main menu): **R1 chosen, her ok 2026-11-03, Lead call** (exec HALO.BIN back, +2.03 MB disc, campaign memory untouched). R2 dropped. The two options as weighed:
 | Option | Cost | Risk |
 |---|---|---|
 | R1 (recommended): exec `HALO.BIN` (same stub, MP ELF has it too) | +2.03 MB disc; one more hop (about 3-5 s) | campaign always runs in the campaign ELF: every campaign heap / UPFAIL gate already measured stays true |
