@@ -3,6 +3,7 @@
  * spelling, its one typo ("Addtional Voices:") included. Left out: the movie's closing "Bink Video (c)1997-2001 by RAD Game Tools, Inc." line (no Bink
  * video plays here). ASCII only (the HUD font). */
 #include "credits.h"
+#include "menu_widgets.h"   /* MW_DOSSIER_SAIRA */
 
 #define H(s) { CREDITS_HEADER, s }
 #define N(s) { CREDITS_NAME, s }
@@ -20,7 +21,9 @@ const credits_line_t credits_lines[] = {
     H("Dreamcast Disc Tool"), N("mkdcdisc"), N("Luke Benstead (Simulant)"), N("and the mkdcdisc contributors"), B,
     H("Shadow Technique"), N("John Brooks"), N("World Series 2K2 renderer"), N("Used with permission"), B,
     H("Halo Reference"), N("OpenCE by the OpenCE team"), N("bnunu and punpckhdq (halo)"), N("Invader by SnowyMouse and Kavawuvi"), N("Halo 64 by Jack Tulli"), B,
+#if MW_DOSSIER_SAIRA   /* F-DOSSIER-SAIRA-DISC: the typeface lines ship with dossier_fonts.pak only. At 0 Saira is on no theme (FEET FIRST loads nothing, DOSSIER v2 is the Halo fonts), the pak is not on the disc; the credit returns with the flag */
     H("Typeface"), N("Saira Semi Condensed"), N("The Saira Project Authors"), N("SIL Open Font License 1.1"), B,
+#endif
     H("Tools"), N("Blender"), N("Blender MCP Server"), N("FFmpeg"), N("Python"), N("Demul"), N("Claude Ultra"), N("ChatGPT Pro"), N("PaintShop Pro"), N("MS Paint"),
     N("VScode"), B,
     H("Additional Staff"), N("AI sessions of Claude"), N("Meridian, Project Lead"), N("Keel, Senior Programmer"), N("Archivist Threshold, Lore"),

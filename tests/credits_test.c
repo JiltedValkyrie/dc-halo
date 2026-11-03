@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "credits.h"
+#include "menu_widgets.h"   /* MW_DOSSIER_SAIRA */
 
 static int near(float a, float b, float e) { return a - b < e && b - a < e; }
 
@@ -17,6 +18,11 @@ int main(void) {
         while (music < credits_line_count && strcmp(credits_lines[music].text, "Music")) music++;
         assert(music == 5 && credits_lines[music].kind == CREDITS_HEADER && credits_lines[music - 1].kind == CREDITS_BLANK);
         assert(!strcmp(credits_lines[music + 1].text, "Jilted Valkyrie") && !strcmp(credits_lines[music + 2].text, "Grimfel") && credits_lines[music + 3].kind == CREDITS_BLANK);
+    }
+    {   /* F-DOSSIER-SAIRA-DISC: the Saira credit rolls only when its pak ships (MW_DOSSIER_SAIRA 1) */
+        int saira = 0;
+        for (unsigned i = 0; i < credits_line_count; i++) saira += !strcmp(credits_lines[i].text, "Saira Semi Condensed");
+        assert(saira == (MW_DOSSIER_SAIRA ? 1 : 0));
     }
     int port_end = -1, project_lead = -1, coffee = -1;
     for (unsigned i = 0; i < credits_line_count; i++) {

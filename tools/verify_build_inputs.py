@@ -418,6 +418,19 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
     bad, warn = [], []
     times = times or SourceTimes(root)
 
+    # F-DOSSIER-SAIRA-DISC: the disc carries dossier_fonts.pak (24,492 B) exactly when src/menu_widgets.h MW_DOSSIER_SAIRA is 1. At 0 Makefile DISC_ASSETS can
+    # fall back to assets_build/menu, where an old pak stays (nothing is deleted); at 1 a missing pak would leave DOSSIER in the Halo fonts with the Saira credit rolling
+    import convert_fonts
+    header = root / "src" / "menu_widgets.h"   # absent only in a fixture tree without sources: no check
+    known = header.is_file()
+    ships, staged = known and convert_fonts.dossier_ships(header), (disc / "dossier_fonts.pak").is_file()
+    if known and staged and not ships:
+        bad.append(f"menu: dossier_fonts.pak is in {disc} but src/menu_widgets.h MW_DOSSIER_SAIRA is 0 (the Halo fonts; the pak and its credit do not ship). "
+                   f"Fix: {stage_cmd()} (the stage skips it), or move the file out of {disc}")
+    elif known and ships and not staged:
+        bad.append(f"menu: src/menu_widgets.h MW_DOSSIER_SAIRA is 1 but dossier_fonts.pak is not in {disc} (DOSSIER would fall back to the Halo fonts). "
+                   f"Fix: python tools/assets/convert_fonts.py, then {stage_cmd()}")
+
     # the disc root: the gallery (her viewer, the H2 Chief and OUTPOST's bodies read it outside the viewer too)
     gpak = built / "gallery" / "disc1"
     stale = gallery_status(root, built, times)

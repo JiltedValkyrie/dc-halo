@@ -148,7 +148,8 @@ class BuildMap(unittest.TestCase):
         self.assertEqual(set(bm.RETIRED_MENU_FILES), {"dce_svet_sinteze.dcm", "dce_annih8tion.dcm"})
         a10 = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")
         a10 = a10[a10.index("def stage_a10_disc("):a10.index("def main(")]
-        self.assertIn("f.name not in RETIRED_MENU_FILES", a10)
+        self.assertIn("skip = RETIRED_MENU_FILES + ", a10)   # F-DOSSIER-SAIRA-DISC: the retired songs, and the DOSSIER pak while it does not ship
+        self.assertIn("f.name not in skip", a10)
         self.assertIn("for d in MENU_DIRS:", a10)
 
     def test_the_strip(self):
