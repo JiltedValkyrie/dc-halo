@@ -4,6 +4,63 @@ Owner: contributor lead. Started 2026-11-03. Branch: `feature/pvp-modern`.
 User authorized this branch, this plan commit, pushing the branch to origin,
 and iterative spikes. This is not approval to merge main or publish an image.
 
+## Latest direction (2026-11-03, after a49b8d86)
+
+The user explicitly requested the sensible changes from the newer upstream
+multiplayer branch, with our crossplay work layered on top and a demonstrable
+Flycast session. This supersedes deferring the upstream integration and treating
+crossplay as an optional stopping point: keep the persistent goal active through
+a real DCE-in-Flycast / native OpenCE playable demonstration, in addition to the
+DC baseline and required DreamPi qualification. Retail PC/MCC support is still
+not established or promised. Transport tests do not close this requirement.
+
+Immediate order: checkpoint admission work, merge/reconcile upstream
+`feature/multiplayer`, keep one active menu/session owner, carry forward codec
+fixes and modem policy, then wire match start and gameplay. Reconcile upstream's
+v2 default with an explicit v1 compatibility path; do not silently claim v2 is
+v1-compatible. Crossplay remains an explicit default-OFF mode, never an accidental
+change to the DC connection. Existing CPU/resource, review and runtime gates hold.
+
+### Admission checkpoint before upstream integration
+
+Added DPM1 producer, strict streaming C reader and MP-only worker. HOST checks
+the actual boot executable and selected CE map before listening. JOIN checks its
+boot executable before HELLO, then verifies the host's map after WELCOME while
+continuing network polling. Missing/corrupt data, mismatched fingerprints and
+unsupported slot/map/Slayer/score offers refuse admission. No match launches yet.
+CRC32 fingerprints detect accidental mismatch; they are not authentication.
+
+Producer: `python -m tools.net.pvp_manifest <staged-disc-root> beavercreek` (or
+another CE folder). Run after final staging, before packing an image; repeat for
+each network map. Exclusive output refuses existing/stale manifests. Immutable
+staging is required. Includes the selected map recursively and shared root BIN/PAK
+files; excludes executable/marker files handled separately. Required map files:
+map.bin, mpgame.bin, weapons.bin, tagindex.bin and bsp/<map>.dcc. No private data
+was converted, staged or packaged in this checkpoint. Automatic build-stage
+generation still needs integration after the upstream merge.
+
+Reader checks paths, order/duplicates, required entries, length/CRC and each
+actual file. Boot bytes come from /cd/1ST_READ.BIN, salted with size and DCV1,
+instead of the old version-label hash. The worker yields between 2 KiB reads;
+blocking disc latency never runs on the frame thread. Cancellation waits for
+worker completion before another job or leaving the page. No cache survives a
+session, and media must remain unchanged between validation and loading.
+
+Host evidence: 38 selected tests, **30 PASS / 8 SKIP**, 15.049 s. Skips: one actual
+symlink test (Windows privilege unavailable) and seven GNU-make dry-run checks
+(GNU make absent). Parser/producer agreement, file mutation, malformed manifests,
+cancel/reopen and actual production-worker lifecycle over Windows threads pass.
+Lobby strict/fast-math tests cover mismatched data, unsupported offers, cancel
+before dial, and >15 s map verification while keep-alives maintain the session.
+The Windows thread shim is not KOS ABI/scheduling or hardware evidence.
+
+Cost before target measurement: lobby 560 -> 568 B in host harness; parser 152 B
+temporary; worker <=64 B static on SH-4, one temporary 16 KiB thread stack plus
+KOS thread/FILE allocations; read buffer 2 KiB is inside that stack. VRAM/AICA 0 B.
+The worker is reaped before starting gameplay. SH-4 text/stack/memory offset,
+campaign object identity, physical timing and Haiku review remain pending.
+Campaign evidence/version unchanged at 0.5.5; no image was built or booted.
+
 ## Persistent demo goal (2026-11-03)
 
 The user requested a persistent goal until a playable demo exists. The active

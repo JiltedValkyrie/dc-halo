@@ -20,7 +20,7 @@ MP_OBJS      = $(patsubst build/%,build/mp/%,$(OBJS))
 MP_COLD_OBJS = $(patsubst build/%,build/mp/%,$(COLD_OBJS))
 MP_FLAGS     = -DDCE_MULTIPLAYER=1
 # MP-only objects (no campaign counterpart, built from src/net/, not src/*.c): the network link (F-NET-TRANSPORT, API src/net.h)
-MP_ONLY_OBJS = build/mp/net_kos.o
+MP_ONLY_OBJS = build/mp/net_kos.o build/mp/mp_data_kos.o
 # libppp (KOS addons) is the modem's PPP stack: net_kos.o calls ppp_init / ppp_connect, so only the MP link takes it (the campaign link has no -lppp)
 MP_LIBS      = -lppp
 MP_DISC_ASSETS ?= assets_build/discs/disc3
@@ -58,6 +58,11 @@ build/mp/%.o: src/%.c $(SHADERS_STAMP)
 
 # The network link lives in src/net/, outside the Makefile's src/*.c wildcard, so the campaign never builds it. Same flags as the rule above except the shader math flags (MATHFLAGS_SHADERS) and EXTRA_CFLAGS: it has no shader code
 build/mp/net_kos.o: src/net/net_kos.c $(SHADERS_STAMP)
+	@mkdir -p build/mp
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -MMD -MP -c $< -o $@
+
+# Admission I/O uses a worker and is linked only into the MP executable.
+build/mp/mp_data_kos.o: src/net/mp_data_kos.c $(SHADERS_STAMP)
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -MMD -MP -c $< -o $@
 

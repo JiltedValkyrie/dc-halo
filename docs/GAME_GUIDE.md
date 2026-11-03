@@ -410,11 +410,14 @@ START asks for disc 3 if another disc is in the drive.
 NETWORK: one player selects HOST and CONNECT. Once connected to the network,
 the host sees YOUR ADDRESS. The second player selects JOIN, enters that address
 using ADDRESS 1 through ADDRESS 4, then selects CONNECT. Both must use the same
-build. A disconnects; B closes the connection before returning. Failed joins
+build. CONNECT first checks the executable; the host also checks the selected
+map, and the guest checks that map after joining. A disconnects; B cancels checks
+and closes the connection before returning. Failed joins
 show the reason and require another CONNECT press to retry. Offline map, bots
 and score picks are retained. This branch checkpoint confirms a connection only;
 it does not start or synchronize a match. Network hosting currently accepts
-Slayer; the host's selected map is advertised but its data is not yet verified.
+Slayer on the 13 Halo CE maps. Missing, corrupt or mismatched map data refuses
+the connection. These checks are coded and host-tested; console checks remain.
 
 In a match, START opens the pause menu over the running match: the match does not stop (as in Halo's own multiplayer), the bots keep moving and can still hit you, and you get no input while it is open. Rows: CARNAGE REPORT, RESUME GAME, SETTINGS, QUIT MATCH. B or START resumes.
 
