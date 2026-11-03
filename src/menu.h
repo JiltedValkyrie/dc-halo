@@ -170,13 +170,22 @@ enum { DG_BUTTON_BACK, DG_BUTTON_PAUSE, DG_BUTTON_NEXT, DG_BUTTON_LOOP_ONE, DG_B
 enum { SROW_CONTROLS, SROW_VIDEO, SROW_AUDIO, SROW_CONSOLE, SROW_THEME, SROW_CHIEF, SROW_DEFAULTS, SROW_DEBUG, SROW_IDS };   /* the SETTINGS rows by id; an OUTPOST / FIREFIGHT run hides VIDEO and DEBUG */
 enum { AROW_VOLUME, AROW_SOUNDS, AROW_DEFAULTS, AUDIO_ROWS };   /* SETTINGS > AUDIO */
 enum { COROW_VMU, COROW_DEFAULTS, CONSOLE_ROWS };   /* SETTINGS > CONSOLE */
-/* VMU SCREENS page (from SETTINGS): what each controller VMU LCD shows while a level plays (vmu.c draws them). VMU 1..4 are the
- * LCDs in Maple enumeration order, port A first. Each VMU picks any screen on its own; the same screen may show on several VMUs. */
-enum { VMU_SCREEN_FPS, VMU_SCREEN_LOGO, VMU_SCREEN_GEOMETRY, VMU_SCREEN_POSITION, VMU_SCREEN_FRAME, VMU_SCREEN_CORTANA, VMU_SCREEN_COUNT };   /* saved as the id (a nibble): append only */
-#define VMU_SLOTS 4
-#define VMU_ROWS (VMU_SLOTS + 1)   /* the four VMUs, then restore defaults */
-const char *vmu_screen_name(int screen);               /* the menu label: FPS, HALO LOGO, TRIS / VERTS, POSITION, FRAME TIME, CORTANA */
-void vmu_screens_defaults(int screens[VMU_SLOTS]);    /* CORTANA, FPS, HALO LOGO, TRIS / VERTS */
+/* VMU SCREENS page (from SETTINGS): what each controller VMU LCD shows while a level plays (vmu.c draws them). VMU 1 and 2 are the first two
+ * LCDs in Maple enumeration order, port A first (her 11-03: two VMUs only; an LCD past them is dark in a level). Each VMU picks any offered screen on its own; the same
+ * screen may show on both. F-VMU-LOADOUT: the picker offers LOADOUT, CORTANA, FPS COUNTER, and the test screens (TRIS / VERTS, POSITION, FRAME TIME) only with
+ * menu_dev_image; HALO LOGO is the title / loading picture, never picked. A saved screen that is not offered stays in the save and shows as that VMU's default. */
+enum { VMU_SCREEN_FPS, VMU_SCREEN_LOGO, VMU_SCREEN_GEOMETRY, VMU_SCREEN_POSITION, VMU_SCREEN_FRAME, VMU_SCREEN_CORTANA, VMU_SCREEN_LOADOUT, VMU_SCREEN_COUNT };   /* saved as the id (a nibble): append only */
+#define VMU_SLOTS 2
+#define VMU_ROWS (VMU_SLOTS + 1)   /* the two VMUs, then restore defaults */
+#define VMU_SPARE_DEFAULT (VMU_SCREEN_LOGO | VMU_SCREEN_GEOMETRY << 4)   /* HALOCFG's old VMU 3 / 4 nibbles (settings byte 314) when there is no save: an older build reads its own defaults */
+#define VMU_SPARE_CHOSEN 0xFF   /* byte 314 once the player picked (or migration ran): never migrated again (Parity 11-03); an older build clamps nibble 15 */
+const char *vmu_screen_name(int screen);               /* the menu label: LOADOUT, CORTANA, FPS COUNTER, HALO LOGO, TRIS / VERTS, POSITION, FRAME TIME */
+const char *vmu_screen_note(int screen);               /* the card note of a screen */
+void vmu_screens_defaults(int screens[VMU_SLOTS]);    /* LOADOUT, CORTANA */
+int vmu_screen_offered(int screen);                    /* the picker lists it: LOADOUT, CORTANA, FPS; TRIS / VERTS, POSITION, FRAME TIME with menu_dev_image */
+int vmu_screen_effective(const int *screens, int slot);   /* what VMU `slot` shows: the saved screen when offered, else the slot's default (screens NULL: the defaults) */
+void vmu_screen_step(int screens[VMU_SLOTS], int slot, int back);   /* the next offered screen (back: the one before), wrapping */
+void vmu_screens_migrate(int screens[VMU_SLOTS], uint8_t *spare);   /* a save still holding the old four defaults (CORTANA, FPS, LOGO, TRIS / VERTS) takes the new ones, once (spare -> VMU_SPARE_CHOSEN) */
 /* The VIDEO page is tabs (L / R switch, wrapping), at most VIDEO_TAB_MAX_ROWS rows each, so a tab never scrolls. QUALITY is only DISPLAY's first
  * row; any change below reads CUSTOM. video_tab_rows names each tab's rows (menu.c handles a row by its id,
  * main.c draws it by the same table). */
@@ -436,7 +445,8 @@ typedef struct {
     uint8_t main_seen;   /* the campaign_active the MAIN MENU's rows were last laid out for (menu_main_rows): the cursor follows its row when it changes */
     int main_row, settings_row, controls_row, audio_row, console_row, video_row, video_tab, campaign_row;   /* video_row: the row within the video_tab */
     int pause_row, debug_info; /* diagnostics persistent. debug_info: 0 off, 1 simple, 2 verbose, 3 assets, 4 Foggy Hill, 5 KOS */
-    int vmu_screen[VMU_SLOTS], vmu_row;  /* VMU SCREENS: the screens persistent, the cursor session only */
+    int vmu_screen[VMU_SLOTS], vmu_row;  /* VMU SCREENS: the screens persistent (as saved: vmu_screen_effective says what shows), the cursor session only */
+    uint8_t vmu_spare;   /* HALOCFG byte 314: the old VMU 3 / 4 nibbles as read, VMU_SPARE_CHOSEN after a pick, RESTORE DEFAULTS or migration */
     int remap_row, remap_slot;      /* REMAP page cursor */
     int remap_capture;              /* 1: waiting for the next input to bind (main.c / level.c read the devices) */
     int wide_choice;                /* PAGE_WIDE_TEST: 0 ACCEPT CHANGES (left), 1 CANCEL (right; where the focus starts) */
