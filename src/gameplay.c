@@ -115,7 +115,19 @@ static uint32_t random_next(gameplay_t *g) { return aif_next(&g->rng); }   /* ai
  * the Flood and the player (c10 and c20 ally the player and the sentinels in their mission script). GP_NEUTRAL (no team) is nobody's enemy (the port's
  * non-combatants: the monitor, the cinematic wounded marines). Before the allegiance table the human and the sentinel were never enemies here,
  * a stand-in for a sentinel that no map spawned. */
+static const gameplay_mp_t *mp_match;   /* MULTIPLAYER (gameplay.h gameplay_mp_set): NULL outside a match */
+void gameplay_mp_set(const gameplay_mp_t *mp) { mp_match = mp; }
+const gameplay_mp_t *gameplay_mp_get(void) { return mp_match; }
+
+/* a match: the players' teams (game_team_is_enemy over player teams); a faction with no team (GP_NEUTRAL, -1) is nobody's enemy. Out of line and cold so
+ * the campaign's hostile() stays the small inline test it was (the one extra load and branch). */
+static __attribute__((noinline, cold)) int mp_hostile(unsigned a, unsigned b) {
+    if (!a || !b || a >= GP_MP_FACTION_SLOTS || b >= GP_MP_FACTION_SLOTS || mp_match->team[a] < 0 || mp_match->team[b] < 0) return 0;
+    return mp_match->team[a] != mp_match->team[b];
+}
+
 static int hostile(const gameplay_t *g, unsigned a, unsigned b) {
+    if (__builtin_expect(mp_match != NULL, 0)) return mp_hostile(a, b);
     if (!a || !b || a == b || a >= GP_FACTIONS || b >= GP_FACTIONS) return 0;
     return !((g->friend_mask[a] >> b) & 1u);
 }
@@ -348,6 +360,7 @@ static void perception_forget(int slot) {
 }
 void gameplay_init(gameplay_t *g, unsigned difficulty, uint32_t seed) {
     perception_reset();
+    mp_match = NULL;   /* every level start (campaign_begin_state) ends any match; a match sets its hook after this (gameplay.h gameplay_mp_set) */
     gameplay_persistent_t *pool = g->persistent;
     uint16_t cap = g->persistent_cap;
     if (!pool) { pool = calloc(GP_DEFAULT_PERSISTENT, sizeof(*pool)); cap = pool ? GP_DEFAULT_PERSISTENT : 0; }   /* no pool: an Alpha map or a host test */
@@ -941,11 +954,13 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         if (d->weapon && k->fire.damage_mod > 0.0f) total *= k->fire.damage_mod;   /* ai.c:636 the burst's damage modifier */
         if (k->ai_flags & GP_AI_PLAYFIGHT) total *= 0.3f;                          /* ai.c:643 */
     }
-    int enemy_attack = d->attacker_faction != GP_NEUTRAL && enemy_of_player(g, d->attacker_faction);
+    int enemy_attack = !mp_match && d->attacker_faction != GP_NEUTRAL && enemy_of_player(g, d->attacker_faction);   /* a match: no difficulty scale (damage.c:1504) */
     float enemy_damage = 1.0f;
     if (enemy_attack) { enemy_damage = team_row(g, WPN_DIFF_ENEMY_DAMAGE, 1); total *= enemy_damage; }   /* damage.c:1513 */
+    if (__builtin_expect(mp_match != NULL, 0)) total *= mp_match->damage_scale;   /* game_engine_get_damage_multiplier (game_engine.c:7694) */
     if (body < 0 && enemy_attack) total *= player_damage_scale;   /* FIREFIGHT's early waves: the player takes less (Halo: DCE DEPARTURE; 1 in the campaign) */
     if (!(total > 0.0f)) return;
+    if (mp_match && mp_match->damage) mp_match->damage(mp_match->user, body, d->attacker, total);   /* MULTIPLAYER kill credit (unit_record_damage); NULL outside a match */
     /* Phase 7: damage wakes a dormant actor this tick. Dreamcast stand-in: OpenCE wakes it through the stimulus of the player's shooting
      * (actors.c:3501-3507, actors_handle_unit_effect: a player prop heard shooting) and through the damage's own stimuli; the port has neither. */
     if (a) gameplay_actor_wake(a);
@@ -1171,9 +1186,10 @@ static int vehicle_cause_damage(gameplay_t *g, int vehicle, const dmg_t *d, cons
         if (d->weapon && k->fire.damage_mod > 0.0f) total *= k->fire.damage_mod;
         if (k->ai_flags & GP_AI_PLAYFIGHT) total *= 0.3f;
     }
-    const int enemy_attack = d->attacker_faction != GP_NEUTRAL && enemy_of_player(g, d->attacker_faction);
+    const int enemy_attack = !mp_match && d->attacker_faction != GP_NEUTRAL && enemy_of_player(g, d->attacker_faction);   /* as cause_damage */
     float enemy_damage = 1.0f;
     if (enemy_attack) { enemy_damage = team_row(g, WPN_DIFF_ENEMY_DAMAGE, 1); total *= enemy_damage; }
+    if (__builtin_expect(mp_match != NULL, 0)) total *= mp_match->damage_scale;
     if (!(total > 0.0f)) return 0;
     const int friendly = d->attacker_faction != GP_NEUTRAL && vi.faction != GP_NEUTRAL && !hostile(g, d->attacker_faction, vi.faction);
     const wpn_damage_def_t *def = d->def ? d->def : d->proj && tables_on() ? wpn_projectile_damage(d->proj, d->slot) : NULL;

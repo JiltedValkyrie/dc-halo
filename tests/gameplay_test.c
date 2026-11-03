@@ -110,6 +110,62 @@ static void shooting_and_persistence(void) {
     game.friendly_damage = 0;
 }
 
+/* MULTIPLAYER (gameplay.h gameplay_mp_set, docs/archive/multiplayer/MP_PORT_PLAN.md S2): every player has his own faction; enemies by team; the damage hook sees each hit.
+ * NULL (the campaign) leaves every relation as it was. */
+static struct { int calls, victim, attacker; float amount; } mp_seen;
+static void mp_damage_seen(void *user, int victim, int attacker, float amount) { (void)user; mp_seen.calls++; mp_seen.victim = victim; mp_seen.attacker = attacker; mp_seen.amount = amount; }
+static void multiplayer_teams(void) {
+    gameplay_init(&game, 1, 2);
+    CHECK(gameplay_factions_hostile(&game, GP_PLAYER, GP_COVENANT) && !gameplay_factions_hostile(&game, GP_PLAYER, GP_HUMAN) &&
+          !gameplay_factions_hostile(&game, GP_PLAYER, GP_MP_FACTION0), "no match: campaign relations, an MP faction is nobody's");
+    gameplay_mp_t mp;
+    memset(mp.team, -1, sizeof(mp.team));
+    mp.damage = mp_damage_seen; mp.user = NULL; mp.damage_scale = 1.0f;
+    mp.team[GP_PLAYER] = 0;
+    for (int i = 0; i < 7; i++) mp.team[GP_MP_FACTION0 + i] = (int8_t)(i + 1);   /* free for all: every slot its own team */
+    gameplay_mp_set(&mp);
+    CHECK(gameplay_factions_hostile(&game, GP_PLAYER, GP_MP_FACTION0) && gameplay_factions_hostile(&game, GP_MP_FACTION0 + 1, GP_MP_FACTION0 + 2), "free for all: all enemies");
+    CHECK(!gameplay_factions_hostile(&game, GP_PLAYER, GP_COVENANT) && !gameplay_factions_hostile(&game, GP_MP_FACTION0, GP_MP_FACTION0), "match: campaign factions have no team; self no enemy");
+    for (int i = 0; i < 7; i++) mp.team[GP_MP_FACTION0 + i] = (int8_t)((i + 1) & 1);   /* team game: player red, bots blue / red alternating */
+    CHECK(!gameplay_factions_hostile(&game, GP_PLAYER, GP_MP_FACTION0 + 1) && gameplay_factions_hostile(&game, GP_PLAYER, GP_MP_FACTION0), "team game: team mate / enemy");
+    float at[3] = {1, 0, 0};
+    const int bot = gameplay_spawn(&game, 90, 2, 401, GP_MARINE, GP_HUMAN, at, 0);
+    CHECK(bot >= 0, "bot actor");
+    if (bot >= 0) {
+        game.actors[bot].faction = GP_MP_FACTION0;   /* blue */
+        fixture_t f = {0}; gameplay_world_t w = world(&f);
+        mp_seen.calls = 0;
+        gameplay_hitscan(&game, eye, direction, 50, 20, &w);
+        CHECK(mp_seen.calls == 1 && mp_seen.victim == bot && mp_seen.attacker == -1 && mp_seen.amount > 0.0f, "hook: the player's hit on the bot");
+        const float full = mp_seen.amount;
+        game.actors[bot].health = 100.0f; game.actors[bot].shield = 0.0f;
+        mp.damage_scale = 0.5f;   /* variant health 2: game_engine_get_damage_multiplier 1 / 2 (game_engine.c:7694) */
+        gameplay_hitscan(&game, eye, direction, 50, 20, &w);
+        CHECK(mp_seen.calls == 2 && mp_seen.amount > 0.0f && mp_seen.amount < full * 0.5f + 0.001f && mp_seen.amount > full * 0.5f - 0.001f, "damage_scale: every hit x the match multiplier");
+        mp.damage_scale = 1.0f;
+        CHECK(gameplay_mp_get() == &mp, "gameplay_mp_get: the hook");
+    }
+    gameplay_mp_set(NULL);
+    CHECK(!gameplay_factions_hostile(&game, GP_PLAYER, GP_MP_FACTION0) && gameplay_factions_hostile(&game, GP_PLAYER, GP_COVENANT), "match over: campaign relations back");
+    /* NULL: hostile() equals the campaign friend_mask rule for every faction pair, before any match and after one, over random allegiance tables */
+    int same = 1;
+    for (int pass = 0; pass < 2; pass++) {
+        if (pass) { gameplay_mp_set(&mp); gameplay_mp_set(NULL); }
+        for (int t = 0; t < 64; t++) {
+            gameplay_init(&game, 1, (uint32_t)t);
+            for (unsigned a = 1; a < GP_FACTIONS; a++) for (unsigned b = a + 1; b < GP_FACTIONS; b++) if ((t * 7 + a * 3 + b) % 3 == 0) gameplay_set_allegiance(&game, a, b, 1);
+            for (unsigned a = 0; a < GP_MP_FACTION_SLOTS; a++) for (unsigned b = 0; b < GP_MP_FACTION_SLOTS; b++) {
+                const int want = a && b && a != b && a < GP_FACTIONS && b < GP_FACTIONS && !((game.friend_mask[a] >> b) & 1u);
+                if (gameplay_factions_hostile(&game, a, b) != want) same = 0;
+            }
+        }
+    }
+    CHECK(same, "no match: hostile() = the campaign friend_mask table, every pair, before and after a match");
+    gameplay_mp_set(&mp);
+    gameplay_init(&game, 1, 2);
+    CHECK(gameplay_factions_hostile(&game, GP_PLAYER, GP_COVENANT) && !gameplay_factions_hostile(&game, GP_PLAYER, GP_MP_FACTION0), "gameplay_init ends a match (hook NULL)");
+}
+
 static void body_vitality(void) {
     gameplay_init(&game, 1, 9);
     int slot = gameplay_spawn(&game, 1, 0, 400, GP_ELITE, GP_COVENANT, enemy, 0);
@@ -3944,7 +4000,7 @@ static void player_damage_scaled(void) {
 
 int main(int argc, char **argv) {
     player_damage_scaled();
-    vitals(); shooting_and_persistence(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); powerups(); weapons_on_ground(); seat_aim_clip();
+    vitals(); shooting_and_persistence(); multiplayer_teams(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); powerups(); weapons_on_ground(); seat_aim_clip();
     death_and_ping_tests(); voice_events(); disregard(); blind(); seated(); melee_fan(); perf_fidelity(); body_impact_normal();
     flood_relations(); allegiance_incidents(); script_berserk(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
     if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_ai(); backstab(); grenade_given_back(); projectile_water(); grenade_power(); projectiles_a10(); projectiles_bolts(); hitscan_defs(); body_impact_projectile(); impact_sounds(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10(); }
