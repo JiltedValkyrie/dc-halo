@@ -14,7 +14,10 @@
  *                     game_engine_get_distance_rating_for_spawn, :3472 game_engine_get_friendly_bonus, :3569 match_game_type
  *   item respawn      game/game_engine.c:8832 game_engine_update_item_spawn (period: the row's spawn time, else the item collection's, else 30 s)
  *   grenades          game/game_engine.c:3037 game_engine_remap_equipment (5+ players keep a grenade pickup 55 %, 9+ 30 %), :9073 postspawn (5+: 2 max)
- * Port differences (no network, at most MP_MAX_PLAYERS in one machine): no quit players, no distributed client, no betrayal penalty option (Xbox has none),
+ *   friendly fire     game/game_engine.c:4151-4153 game_variant_options_default (friendly_fire ON; friendly_fire_penalty 0: the csmemset), :7654-7691
+ *                     game_engine_friendly_damage; betrayal penalty :5088-5098 (a team kill sets the killer's penalty, friendly_fire_penalty x 30 ticks; it is
+ *                     added to his respawn timer at his next death)
+ * Port differences (no network, at most MP_MAX_PLAYERS in one machine): no quit players, no distributed client,
  * no lives / odd man out (Slayer uses neither). DEPARTURE in this mode is only the bots (her ask), which are players here like any other.
  * Math: SH4ZAM (shz_sqrtf, shz_powf, shz_vec3_distance). */
 #ifndef MP_ENGINE_H
@@ -53,6 +56,8 @@ typedef struct {
     int32_t score_to_win;
     int32_t respawn_time, respawn_time_growth, suicide_penalty;   /* ticks */
     int32_t time_limit_min;           /* game_variant_options.time_limit: 0 none */
+    int32_t betrayal_penalty;         /* game_variant_options.friendly_fire_penalty x TICKS_PER_SECOND (game_engine.c:5097); 0 by default (:4147 csmemset) */
+    uint8_t friendly_fire;            /* game_variant_options.friendly_fire: a team mate's hit does damage (game_engine.c:4153 _friendly_fire_on, :7654 game_engine_friendly_damage) */
     float health;
 } mp_variant_t;
 
@@ -71,6 +76,7 @@ typedef struct {
     mp_variant_t v;
     mp_player_t p[MP_MAX_PLAYERS];
     int32_t team_score[MP_MAX_PLAYERS];       /* slayer_globals.team_score: team index (free for all: the slot) */
+    int32_t betrayal[MP_MAX_PLAYERS];         /* game_engine_betrayal_penalty (game_engine.c:4976): ticks added to the player's next respawn timer */
     uint8_t count;                            /* players in the game, slots 0..count-1 */
     uint8_t over;                             /* game_engine_end_game called */
     int32_t tick;                             /* game_time */
@@ -85,6 +91,7 @@ static inline void mp_variant_slayer(mp_variant_t *v, int teams) {
     v->motion_sensor = 1;
     v->friendly_navpoints = 1;
     v->health = 1.0f;
+    v->friendly_fire = 1;   /* game_variant_options_default (game_engine.c:4153): ON; betrayal_penalty 0 (:4147) */
     v->suicide_penalty = 300;
     v->respawn_time = teams ? 300 : 0;
     v->score_to_win = teams ? 50 : 15;
@@ -189,6 +196,9 @@ static inline mp_kill_msgs_t mp_player_killed(mp_game_t *g, int killer, int dead
         }
     }
     if (!player_kill) d->respawn_timer += g->v.suicide_penalty;
+    d->respawn_timer += g->betrayal[dead];   /* game_engine.c:5088-5098: his own waiting penalty, then the team killer's new one */
+    g->betrayal[dead] = 0;
+    if (friendly && killer != MP_NONE && !same && g->v.teams) g->betrayal[killer] = g->v.betrayal_penalty;
     if (d->respawn_timer < MP_RESPAWN_MIN_TICKS) d->respawn_timer = MP_RESPAWN_MIN_TICKS;
     /* messages */
     if (killer == MP_NONE) m.to_dead = MP_MSG_KILLED_BY_UNKNOWN;

@@ -12,7 +12,9 @@ BODY ALIAS (S5, CODED): in a game engine the player unit is matg `multiplayer in
   ISO 2026-11-03; OpenCE game/players.c:1357 player_spawn); export_weapons.mp_player_body adds its body to a multiplayer scenario's weapons.bin (a solo
   scenario: nothing, byte for byte). Its collision model is the cyborg's (same 75 / 75 vitality).
 Bot fire (B7, RULED 2026-11-03 Lead): no actor variant row and no copy of a campaign actv. A bot fires like the player (the weapon tag's trigger, damage
-  1.0) through fire_as_actor (gameplay.c, S5b); its rounds / reload are src/mp_bot_gun.h. So the MP bake adds nothing for bot fire.
+  1.0) through mp_fire_as_actor (level.c, S5b); its rounds / reload are src/mp_bot_gun.h. Bot ACTOR (Lead ruling 2026-11-03 "A1 as data"): export_weapons
+  adds one synthetic variant row (tag 0, index 0: cyborg_mp body 75 / 75, marine kind, no trigger) to a multiplayer scenario's weapons.bin (+444 B on
+  bloodgulch and hangemhigh); the level links each bot actor to it (gameplay_set_actor_variant(slot, 0)), gameplay.c unchanged.
 Disc 3 staging: tools/stage_discs.py (DISC_MP, these folders + the root files every disc takes + MP.BIN)."""
 
 DISC_MP = 3

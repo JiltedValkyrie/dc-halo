@@ -13,8 +13,10 @@
 #include "mp_engine.h"
 #include "mp_netgame.h"
 #include "gameplay.h"
+#include "weapon.h"
 
-#define MP_LEVEL_MAX_STARTS 64   /* Slayer starts kept at load (BG 16, HEH 28, Midship 48 of their 71 / 67 / 48 rows); more are dropped with a note */
+#define MP_BOT_VARIANT_TAG 0u    /* the bots' actor variant row of an MP weapons.bin (tools/assets/export_weapons.py MP_BOT_VARIANT_TAG; Lead ruling 2026-11-03 "A1 as data"): tag 0 sorts first = variant index 0 */
+#define MP_LEVEL_MAX_STARTS 64  /* Slayer starts kept at load (BG 16, HEH 28, Midship 48 of their 71 / 67 / 48 rows); more are dropped with a note */
 
 typedef struct {
     mp_game_t game;
@@ -26,6 +28,12 @@ typedef struct {
     uint8_t starts;
     uint8_t dropped_starts;                 /* starts of the game type past MP_LEVEL_MAX_STARTS (the load prints it) */
 } mp_match_t;
+
+/* Senior note 4 (2026-11-03): the bots' row is really in this weapons.bin (export_weapons mp_bot_rows: variant 0 carries MP_BOT_VARIANT_TAG and no trigger) and
+ * the bot actor linked to it. A weapons.bin without the row (a solo map's, an old bake) has some actor variant at index 0, which would link without a word. */
+static inline int mp_bot_row_linked(const wpn_variant_t *v0, int vlink) {
+    return v0 && v0->variant_tag == MP_BOT_VARIANT_TAG && v0->ai_trigger == WPN_NO_TRIGGER && vlink == GP_VLINK_LINKED;
+}
 
 static inline int mp_faction_of(int player) { return player == 0 ? GP_PLAYER : GP_MP_FACTION0 + player - 1; }
 
@@ -112,7 +120,7 @@ static inline void mp_match_human_spawned(mp_match_t *m) {
  * game_engine_should_spawn_player (mp_should_spawn: the timer, the tick % 32 gate); a yes runs player_spawn, whose start is
  * find_best_starting_location_index (players.c:1427, mp_pick_start). No start rates above 0: the spawn fails and respawn_timer = 1 (players.c:4816), asked
  * again next tick. A spawn is seen by the next player's rating in the same tick (OpenCE makes the unit at once): pos / alive are copied and the new unit
- * added. pos[i] / alive[i]: the units' origins now. who[k] / start[k]: the k-th spawn (start: index into m->start); the level makes the unit (the human:
+ * added. pos / alive: MP_MAX_PLAYERS rows each, by player index (rows past the match count are ignored): the units' origins now. who[k] / start[k]: the k-th spawn (start: index into m->start); the level makes the unit (the human:
  * mp_match_human_spawned, a bot: an actor, then mp_match_bind). *human_sound: the human's countdown sound (MP_SND_*). Returns the spawn count. */
 static inline unsigned mp_match_respawns(mp_match_t *m, const float (*pos)[3], const uint8_t *alive, float (*rnd)(void *), void *user,
                                          int8_t who[MP_MAX_PLAYERS], uint8_t start[MP_MAX_PLAYERS], int *human_sound) {

@@ -1707,6 +1707,30 @@ def mp_player_body(m, bodies):
     return bodies.add(info[0]["unit"]) if len(info) and info[0]["unit"] else NO_DEF
 
 
+MP_BOT_VARIANT_TAG = 0   # the synthetic bot row's variant tag: below every real actv index, so it sorts first (weapon.c: variants ascending by tag) = variant index 0
+
+
+def mp_bot_rows(mp_body, bodies):
+    """MULTIPLAYER bot actor (F15 S5b; Lead ruling 2026-11-03 "A1 as data", Senior + Parity): ONE synthetic actor variant row for the match bots, only in a
+    multiplayer scenario (the caller's mp_body gate: a solo weapons.bin stays byte for byte). DEPARTURE, no OpenCE source (OpenCE has no bots); it is data so
+    gameplay.c stays as it is: the level spawns a bot actor and links it with gameplay_set_actor_variant(slot, 0), so actor_body is cyborg_mp's (the human's MP
+    body, 75 / 75) and the shield recharges on the same path as every actor. No campaign AI: ai_trigger NONE (no actor fire, gameplay.c melee_only / flat
+    shot paths need a weapon tag: none here), the level sets GP_AI_BRAINDEAD. Variant tag MP_BOT_VARIANT_TAG; the tag references are NONE (no actv, unit,
+    weapon, grenade or dialogue tag: 0 is a real tag index). Returns (variant, aifire, appear, pick, percep) rows and the info dict."""
+    body = bodies.infos[mp_body]
+    bv, sv = float(body["max_body"]), float(body["max_shield"])
+    variant = struct.pack(VARIANT, MP_BOT_VARIANT_TAG, NONE, NONE, NONE, NONE, NONE, 0, 0, 0.0, 0.0, 0.0, 0, 0, bv, sv,
+                          0, *([NONE] * 6), NO_DEF, NO_DEF, 0.0, b"", b"")
+    floats = (bv, sv) + (0.0,) * 50
+    aifire = struct.pack(AIFIRE, MP_BOT_VARIANT_TAG, mp_body, 0, actor_kinds.GP_MARINE, 0, 0, 0, *floats, 0xFF, 0, 0, 0)   # no defense row, no berserk
+    appear = struct.pack(APPEAR, *([255] * (3 * CHANGE_COLORS)), 0xFF, 0)
+    pick = struct.pack(CCPICK, *([0xFF, 0] * CHANGE_COLORS))
+    percep = struct.pack(PERCEP, 0, *([0.0] * 12))   # no actr: the level senses for the bot (src/mp_bot.h)
+    info = dict(tag=MP_BOT_VARIANT_TAG, path="(multiplayer bot)", synthetic=True, weapon=NONE, ai_trigger=NO_DEF, held_model=NO_DEF,
+                aifire=dict(tag=MP_BOT_VARIANT_TAG, body=mp_body, gp_kind=actor_kinds.GP_MARINE, body_vitality=bv, shield_vitality=sv))
+    return (variant, aifire, appear, pick, percep), info
+
+
 def build(m):
     ammo_rounds = {}
     reg = Projectiles()
@@ -1727,6 +1751,12 @@ def build(m):
     players = m.find("matg")[0].node["player information"]
     player_body = bodies.add(players[0]["unit"]) if len(players) else NO_DEF
     mp_body = mp_player_body(m, bodies)   # MULTIPLAYER: cyborg_mp after the cyborg (NO_DEF, nothing added, in a solo scenario)
+    if mp_body != NO_DEF:   # MULTIPLAYER: the bots' variant row first (tag 0 sorts first); a solo scenario adds nothing
+        if any(struct.unpack_from("<I", v, 0)[0] == MP_BOT_VARIANT_TAG for v in variants):
+            raise ValueError("an actor variant has tag index 0: the bot row needs it")
+        rows, binfo = mp_bot_rows(mp_body, bodies)
+        variants, aifire, appear[:0], picks[:0], percep[:0] = [rows[0], *variants], [rows[1], *aifire], [rows[2]], [rows[3]], [rows[4]]
+        vinfo = [binfo, *vinfo]
     # v6: the vehicle weapons after every player and actor trigger (the trigger and projectile indices of v5 stay as they were)
     vweapons, vfire, mounts, vwinfo, minfo = vehicle_weapon_records(m, triggers, reg)
     # v6 (G / V2 run-over): matg `falling damage` `vehicle collision damage` (physics.c:1150 physics_compute_biped_collision), its jpt! in the damage block
