@@ -995,6 +995,10 @@ static void mp_level_sounds_load(void);   /* the level's sound preload: the matg
 #include "mp_body.h"      /* a bot's weapon in hand and its move clip (F15.h) */
 #include "mp_camo.h"      /* a shot's camo ding and the regrowth after it (F15.k) */
 static uint32_t mp_item_rows(const uint32_t *table, uint32_t mcount, uint8_t *rows);   /* load_models: the netgame items as .pl rows after the map's own */
+#include "mp_vehicles.h"  /* which vehicle placements a match places (F15.v) */
+static uint64_t mp_veh_allowed;   /* F15.v: bit pi = vehicles.bin placement pi stands in this match (mp_vehicles_filter, each BSP load) */
+static void mp_vehicles_filter(void);   /* vehicle_models_load, before its models: the variant set's placements (below level_multiplayer) */
+#define MP_VEH_OK(pi) (!mp_mode || (pi) >= 64u || (mp_veh_allowed >> (pi) & 1u))
 static void mp_hook_attach(void) {   /* campaign_begin_state, right after gameplay_init (which clears the hook, gameplay.c) */
     gameplay_mp_set(mp_live ? &mp_live->hook : NULL);
     if (mp_live && gameplay_mp_get() != &mp_live->hook) printf("MP: match hook lost at the level start\n");   /* level_multiplayer's assert (plan S2 notes) */
@@ -1006,6 +1010,7 @@ static void mp_hook_attach(void) {   /* campaign_begin_state, right after gamepl
 static inline void mp_level_tick(void) {}
 #define mp_level_sounds_load() ((void)0)   /* a macro, not an inline stub: a new declaration moved GCC's choices in an unrelated function (lamp_bake_apply, 14 B, SH-4 2026-11-03) */
 static inline void mp_hook_attach(void) {}
+#define MP_VEH_OK(pi) 1
 #endif
 static float gameplay_half_fov(void) { return campaign_mode && !firefight_mode ? campaign_half_fov : BASE_HALF_FOV; }
 /* FFVEH (Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only; docs: <patches>/9c_ffveh_plan.md): the host's vehicles.bin is loaded for the run and FIREFIGHT owns its
@@ -8442,13 +8447,16 @@ static void vehicle_models_load(FILE *pakf, const uint32_t *table, uint32_t mcou
     vehicle_preview_placed = 0;
     if (!vehicle_ready) { vehicle_checkpoint_pending = 0; vehicle_switch_clear(); return; }
     if (carry) vehicle_switch_rows();
+#if DCE_MULTIPLAYER
+    if (mp_mode) mp_vehicles_filter();   /* F15.v: only the variant set's placements, so only their types' models load */
+#endif
     for (unsigned t = 0; t < vehicle_defs.type_count; t++) {
         const dcvh_type_t *ty = &vehicle_defs.types[t];
         if (!vehicle_type_simulated(ty) && !vehicle_type_kinematic(&vehicle_defs, t) && !vehicle_type_fixed(ty)) continue;   /* the lifepod_entry has its paths since P-C5, the Banshee since P-C4; the plain lifepod (no placement) has none; a50's gun turret is fixed (J2b) */
         int used = firefight_mode && ((int)t == ff_veh.hog_type || (int)t == ff_veh.ghost_type || (int)t == ff_veh.turret_type);   /* FFVEH: FIREFIGHT's own types (no BSP places them); O9: the MOTOR POOL's turret */
         for (unsigned p = 0; p < vehicle_defs.placement_count && !used && !firefight_mode; p++) {
             const dcvh_placement_t *pl = &vehicle_defs.placements[p];
-            used = pl->type == t && pl->bsp_mask != 0xFFFF && loading_bsp >= 0 && loading_bsp < 16 && (pl->bsp_mask >> loading_bsp & 1);
+            used = pl->type == t && pl->bsp_mask != 0xFFFF && loading_bsp >= 0 && loading_bsp < 16 && (pl->bsp_mask >> loading_bsp & 1) && MP_VEH_OK(p);
         }
         for (int i = 0; carry && !used && i < VEHICLE_MAX; i++) used = vehicles.v[i].created && vehicles.v[i].type == t;   /* a vehicle the switch carried needs its model here */
         if (!used) continue;
@@ -8668,7 +8676,7 @@ static void vehicles_reconcile(void) {
         int live = vehicle_find_placement(&vehicles, (int)pi);
         int carried = live >= 0 && vehicle_carried[live];   /* a BSP switch carried this row here (vehicle_switch_rows): it is alive, its placement is not in this BSP */
         int exists = (carried && vehicle_placement_alive(pi)) || (in_bsp && (vehicle_placement_alive(pi) || (vehicle_preview && (live >= 0 || vehicle_placement_grounded(pi)))));
-        int want = exists && vehicle_fixed_wanted(&vehicles, &vehicle_defs, pl, live >= 0);
+        int want = exists && vehicle_fixed_wanted(&vehicles, &vehicle_defs, pl, live >= 0) && MP_VEH_OK(pi);   /* F15.v: a match places its variant set only */
         if (!want && live >= 0) {
             vehicle_carried[live] = 0;
             printf("VEH DEL n%d vi%d %s (in_bsp %d alive %d tick %lu)\n", (int)pl->name_index, live, in_bsp && !exists ? "delete" : !in_bsp ? "destroy other bsp" : "destroy unwanted",
@@ -38224,6 +38232,30 @@ static void mp_items_tick(mp_run_t *r) {
     }
     for (unsigned s = 0; s < r->items.count; s++)
         if (r->items.spot[s].placement >= 0 && mp_item_spot_due(&r->items.spot[s], r->match.game.tick)) mp_item_refill(r, s);
+}
+
+/* F15.v: game_engine_vehicle_placement_allowed (object_types.c:1180-1240, game_engine.c:7617-7648; src/mp_vehicles.h) over this map's vehicles.bin placements, by the
+ * type of each palette row's vehi tag name. The set: MP_LEVEL_VEHICLE_SET (Slayer / Team Slayer: the warthog, game_engine.c:6058 / :6094). The Default set (all
+ * 8 on Blood Gulch: ghost + scorpion models +355 KB RAM, +120 KB VRAM) is a test only until a boot row passes the gate (Lead 2026-11-03). One row a BSP load. */
+#ifndef MP_LEVEL_VEHICLE_SET
+#define MP_LEVEL_VEHICLE_SET (-1)   /* -1: the variant's own (mp_vehicle_set_slayer); a test image may build it with MP_VEH_SET_DEFAULT */
+#endif
+static void mp_vehicles_filter(void) {
+    const int set = MP_LEVEL_VEHICLE_SET >= 0 ? MP_LEVEL_VEHICLE_SET : mp_vehicle_set_slayer(mp_live ? mp_live->game.v.teams : 0);
+    unsigned kept = 0, unnamed = 0, per[MP_VEH_TYPES + 1] = { 0 };
+    mp_veh_allowed = 0;
+    for (unsigned pi = 0; pi < vehicle_defs.placement_count && pi < 64u; pi++) {
+        const unsigned t = vehicle_defs.placements[pi].type;
+        const char *name = t < vehicle_defs.type_count ? asset_tag_name(vehicle_defs.types[t].vehi_tag) : NULL;
+        if (!name) { unnamed++; continue; }   /* no tag name in tagindex.bin: not placed (closed, so a missing name never puts the whole Default set down) */
+        const int type = mp_vehicle_type_of_name(name);
+        if (!mp_vehicle_placement_allowed(set, type)) continue;
+        mp_veh_allowed |= 1ull << pi;
+        kept++;
+        per[type >= 0 ? type : MP_VEH_TYPES]++;
+    }
+    printf("MP vehicles: set %d, %u of %u placements (warthog %u, ghost %u, scorpion %u, other %u, no name %u)\n", set, kept, (unsigned)vehicle_defs.placement_count,
+           per[MP_VEH_WARTHOG], per[MP_VEH_GHOST], per[MP_VEH_SCORPION], kept - per[MP_VEH_WARTHOG] - per[MP_VEH_GHOST] - per[MP_VEH_SCORPION], unnamed);
 }
 
 /* F15.r: the bots' item list, one row a spot (index = spot: a bot's goal_item stays the same spot), present while its placement shows. Weapon and power values

@@ -166,6 +166,36 @@ class MpBotItems(MpEngineHost):
         self.assertIn("#define MP_LEVEL_BOT_ITEM_GOALS 0", lv)
 
 
+class MpVehicles(MpEngineHost):
+    """F15.v (her b3 item 13): src/mp_vehicles.h (game_engine.c:7548-7588, :7617-7648) on the host, level.c's MP-only filter, and the MP vehicle maps' bake steps."""
+
+    def test_sets_and_names(self):
+        self.run_c([], test="mp_vehicles_test.c", tag="mp_vehicles")
+
+    def test_level_wiring(self):
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("#define MP_VEH_OK(pi) 1\n#endif", lv)   # the campaign ELF: no filter
+        self.assertIn("(pl->bsp_mask >> loading_bsp & 1) && MP_VEH_OK(p);", lv)   # only the set's types' models load
+        self.assertIn("vehicle_fixed_wanted(&vehicles, &vehicle_defs, pl, live >= 0) && MP_VEH_OK(pi);", lv)
+        self.assertIn("if (mp_mode) mp_vehicles_filter();", lv)
+        filt = lv[lv.index("static void mp_vehicles_filter(void) {"):]
+        filt = filt[:filt.index("\n}\n")]
+        self.assertIn("if (!name) { unnamed++; continue; }", filt)   # closed: a missing name never places the Default set
+        self.assertIn("mp_vehicle_set_slayer(", filt)
+
+    def test_bake_steps(self):
+        sys.path.insert(0, str(ROOT / "tools/assets"))
+        import build_map
+        self.assertEqual(build_map.MP_VEHICLE_MAPS, ("bloodgulch", "sidewinder"))
+        for name in build_map.MP_VEHICLE_MAPS:
+            s = build_map.steps(name)
+            for step in ("vehicles", "vehicle-collision", "vehicle-audio"):
+                self.assertIn(step, s, f"{name}: {step}")
+            self.assertIn("--vehicle-lod", s["models"])
+            self.assertIn("--vehicles", s["anims"])
+        self.assertNotIn("vehicles", build_map.steps("hangemhigh"))
+
+
 class MpLoadout(unittest.TestCase):
     """Her b3 note 15 (no way back to the assault rifle after the pistol): src/mp_loadout.h through the real weapon.c over a match map's weapons.bin."""
 
@@ -408,7 +438,7 @@ class LevelMatchWiring(unittest.TestCase):
         self.assertIn('#if DCE_MULTIPLAYER\n#include "mp_level.h"\nstatic int mp_mode;', self.lv)
         self.assertIn("#else\n#define mp_mode 0\n#define mp_leave 0\n#define MP_HUMAN_FIRED() ((void)0)\nstatic inline void mp_level_tick(void) {}\n"
                       "#define mp_level_sounds_load() ((void)0)", self.lv)   # a macro: an inline stub moved lamp_bake_apply's code (SH-4, S6)
-        self.assertIn("static inline void mp_hook_attach(void) {}\n#endif", self.lv)
+        self.assertIn("static inline void mp_hook_attach(void) {}\n#define MP_VEH_OK(pi) 1\n#endif", self.lv)   # F15.v: no vehicle filter in the campaign ELF
         self.assertEqual(self.lv.count('#include "mp_level.h"'), 1)
 
     def test_one_default_switch(self):   # Lead 2026-11-03: DCE_MULTIPLAYER defaults to 0 in ONE header both level.c and gameplay.c see (-Wundef clean)
