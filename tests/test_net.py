@@ -61,6 +61,10 @@ class NetProtoHost(unittest.TestCase):
     def test_modem_rate_policy(self):
         self.run_c([], "net_rate_test.c", "net_rate")
 
+    def test_pregame_barrier(self):
+        self.run_c([], "net_pregame_test.c", "net_pregame")
+        self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "net_pregame_test.c", "net_pregame")
+
     def test_pc_demo_builds(self):   # tools/net_pc (the network developer's localhost demo, net_demo.py): compiles warning-free; not run here (real ports 5150 / 5151)
         if not CC:
             self.skipTest("needs a host compiler")
