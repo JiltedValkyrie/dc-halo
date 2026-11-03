@@ -98,7 +98,7 @@ static uint64_t last_call;
  * textures load, and a choice that flipped back and forth with the free VRAM was the jump the real console showed. */
 static int text_rows=128;   /* text: texture rows 128 (4 lines), 64 (2 lines), 0 (none) */
 static unsigned session_draws,session_skips,session_worst_ms;
-#define LOADING_DRAW_MS 200   /* LOAD SPEED (F141): a loading screen at most this often (progress below) */
+#define LOADING_DRAW_MS 500   /* LOAD SPEED (F141): a loading screen at most this often (progress below) */
 static unsigned long session_min_free_kb=~0ul;
 
 static void session_end(void) {
