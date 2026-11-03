@@ -77,7 +77,7 @@ python -m unittest tests.test_mp_engine tests.test_mp_makefile tests.test_mp_dis
 
 ## 8. Network work: where to start
 
-Nothing is coded; the design and a test plan are written:
+Coded so far: the packet header and join handshake, `src/net_proto.h` (host tested, `python -m unittest tests.test_net`); its wire format, one table: `docs/archive/multiplayer/NET_PROTOCOL.md`. The design and a test plan:
 - `docs/archive/multiplayer/NETPLAY_SPIKE.md`: BBA over UDP, host-authoritative snapshots, about 5 KB/s for 2 players.
 - `docs/archive/multiplayer/OPENCE_REPLICATION_MODEL.md`: how OpenCE replicates, with source cites, and what we adapt.
 - `docs/archive/multiplayer/NETPLAY.md`: the first design (modem co-op for Firefight), with what KOS gives you (net stack, BBA driver, non-blocking UDP).

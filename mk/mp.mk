@@ -18,6 +18,10 @@ MP_TARGET    = $(DC_OUT)/$(MP_NAME).elf
 MP_OBJS      = $(patsubst build/%,build/mp/%,$(OBJS))
 MP_COLD_OBJS = $(patsubst build/%,build/mp/%,$(COLD_OBJS))
 MP_FLAGS     = -DDCE_MULTIPLAYER=1
+# MP-only objects (no campaign counterpart, built from src/net/, not src/*.c): the network link (F-NET-TRANSPORT, API src/net.h)
+MP_ONLY_OBJS = build/mp/net_kos.o
+# libppp (KOS addons) is the modem's PPP stack: net_kos.o calls ppp_init / ppp_connect, so only the MP link takes it (the campaign link has no -lppp)
+MP_LIBS      = -lppp
 MP_DISC_ASSETS ?= assets_build/discs/disc3
 MP_CDI_OUT   ?= $(DC_OUT)/$(patsubst %.cdi,%-PARITYTEST.cdi,$(shell "$(PYTHON)" tools/build_number.py name))
 MP_CDI_TMP    = $(basename $(MP_CDI_OUT)).tmp.cdi
@@ -48,6 +52,11 @@ build/mp/%.o: src/%.c $(SHADERS_STAMP)
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MATHFLAGS_SHADERS) $(MP_FLAGS) $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
 
+# The network link lives in src/net/, outside the Makefile's src/*.c wildcard, so the campaign never builds it. Same flags as the rule above except the shader math flags (MATHFLAGS_SHADERS) and EXTRA_CFLAGS: it has no shader code
+build/mp/net_kos.o: src/net/net_kos.c $(SHADERS_STAMP)
+	@mkdir -p build/mp
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -MMD -MP -c $< -o $@
+
 build/mp/sh4dow_dc.o: $(SH4DOW_DC)/src/sh4dow_dc.c
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -MMD -MP -c $< -o $@
@@ -56,9 +65,9 @@ build/mp/sh4der_%.o: $(SH4DER_CORE)/src/sh4der_%.c
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -MMD -MP -c $< -o $@
 
-$(MP_TARGET): $(MP_OBJS) $(SH4ZAM_LIB)
+$(MP_TARGET): $(MP_OBJS) $(MP_ONLY_OBJS) $(SH4ZAM_LIB)
 	@mkdir -p $(DC_OUT)
-	kos-cc $(if $(filter 1,$(SHADERS_TEST)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign) -o $@ $(MP_OBJS) $(SH4ZAM_LIB)
+	kos-cc $(if $(filter 1,$(SHADERS_TEST)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign) -o $@ $(MP_OBJS) $(MP_ONLY_OBJS) $(SH4ZAM_LIB) $(MP_LIBS)
 
 mp-elf: $(MP_TARGET)
 
@@ -77,8 +86,8 @@ mp-disc: $(MP_TARGET)
 # The MP build's own outputs only, as the campaign `clean` does (its listed files, never a folder wipe; AGENTS.md: build steps may rewrite their own output
 # in build/). Not part of `clean`: the campaign target stays as it was. Never touches a CDI (images are never deleted by the build).
 mp-clean:
-	rm -f $(MP_OBJS) $(MP_OBJS:.o=.d) $(MP_SERIAL_STAMP) "$(MP_TARGET)"
+	rm -f $(MP_OBJS) $(MP_OBJS:.o=.d) $(MP_ONLY_OBJS) $(MP_ONLY_OBJS:.o=.d) $(MP_SERIAL_STAMP) "$(MP_TARGET)"
 
--include $(MP_OBJS:.o=.d)
+-include $(MP_OBJS:.o=.d) $(MP_ONLY_OBJS:.o=.d)
 
 .PHONY: mp-elf mp-disc mp-clean

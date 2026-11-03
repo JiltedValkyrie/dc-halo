@@ -10,3 +10,4 @@ Halo 2 war games as arenas, modem netplay design. One row per item. Detail files
 | MP-04b | MULTIPLAYER build guide (for the network developer) | How to bake, build and run the MP image, source map, rules, where the net code starts | LIVING | 2026-11-03 | [MULTIPLAYER_BUILD.md](../MULTIPLAYER_BUILD.md) |
 | MP-04 | Disc 3 map picks (Scholar) | Blood Gulch, Hang 'Em High, Midship; H2 weapon swap; HEH no teleporters | DONE | 2026-11-02 | [MP_DISC3_MAP_PICKS.md](../archive/multiplayer/MP_DISC3_MAP_PICKS.md) |
 | MP-05 | Midship Slayer layout for hand placement (Scholar) | Callout table, CE swaps, 16 respawn points; decoded H2 data beats it | DONE | 2026-11-02 | [MIDSHIP_LAYOUT.md](../archive/multiplayer/MIDSHIP_LAYOUT.md) |
+| MP-06 | NET PROTOCOL: MULTIPLAYER wire format | Header, messages, reasons, timers, BBA / modem budget (src/net_proto.h) | CODED | 2026-11-03 | [NET_PROTOCOL.md](../archive/multiplayer/NET_PROTOCOL.md) |
