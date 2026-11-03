@@ -37,6 +37,9 @@ CINEMATIC_SCENES = (("x50", "x50", {"bsp": 2, "skippable": True, "movie_at": "ci
                                     "vm": ("set", "device_set_position", "object_destroy", "object_create_anew_containing", "switch_bsp", "object_teleport", "wake")}),
                     ("extraction", "cutscene_extraction", {"bsp": 5, "skippable": True, "movie_at": "cinematic_start",
                                                            "vm": ("wake", "switch_bsp", "object_teleport", "device_set_position")}))
+# the threads x50 wakes beside the camera thread, played inline from their wake tick (build_cinematics.py WAKE_INLINE, d40 precedent): door_open (sleep 234, then device_set_position 1.0:
+# the bashed door opens at 3:15 of the scene) and the_horror (Jenkins' 9 infection forms, FREE_ACTORS). control_infection is NOT listed (62-102 forms, Senior's call, 2026-11-02)
+CINEMATIC_WAKE_INLINE = ("door_open", "the_horror")
 strict_starts = False
 # The bipeds the scripts make actors with ai_attach_free (ai_script.c:3513: no encounter): the_horror: Jenkins' infection forms (9), the extraction cutscene's marines (skipped scenes keep theirs uncreated). Each is a named spawn row in no scenario encounter, made by its
 # object_create(_anew)(_containing), put on its flag by object_teleport and driven by ai_command_list_by_unit (convert_campaign.py FREE_ACTORS, docs/CAMPAIGN_RUNTIME.md "Free actors").
