@@ -41,6 +41,7 @@
 #define MP_BOT_TOO_CLOSE_WU 4.0f     /* FFA_TOO_CLOSE_WU */
 #define MP_BOT_STRAFE_WU 2.5f        /* FFA_STRAFE_WU */
 #define MP_BOT_NODE_WU 1.0f          /* a route node counts as reached this near (2D) */
+#define MP_BOT_ITEM_BITS 64          /* items_done covers w->item[0..63]: MP_ITEMS_MAX (mp_items.h) */
 #define MP_BOT_GRENADE_MIN_WU 6.0f   /* grenade throws between these (HYPOTHESIS) */
 #define MP_BOT_GRENADE_MAX_WU 18.0f
 #define MP_BOT_GRENADE_TICKS 180     /* one throw every 6 s at most (HYPOTHESIS) */
@@ -159,6 +160,8 @@ typedef struct {
     uint8_t persona;                /* mp_bot_personas row, MP_PERSONA_NONE (the level sets it after mp_bot_init) */
     int8_t follow;                  /* Team Slayer: the mate it follows (mp_bots_think), MP_NONE */
     int16_t anchor;                 /* nav node its wander centres on (set at each spawn), MP_NAV_NONE */
+    uint32_t items_done[MP_BOT_ITEM_BITS / 32];   /* Lead ruling B: bit i = it stood on w->item[i] (a bot takes nothing, the item stays for the human); not
+                                                   * wanted again until the spot refills (mp_bots_item_refill). Kept across its deaths: spot state, not unit state */
     uint32_t rng;
     uint16_t route[MP_BOT_ROUTE];
 } mp_bot_t;
@@ -333,10 +336,32 @@ static inline int mp_bot_plan(mp_bot_t *b, const mp_bot_world_t *w, mp_nav_work_
     return n;
 }
 
-/* Is item i worth walking to: up, or (a power_timer persona) a power item back within MP_BOT_POWER_EARLY_TICKS. */
+static inline int mp_bot_item_done(const mp_bot_t *b, int i) {
+    return (unsigned)i < MP_BOT_ITEM_BITS && (b->items_done[(unsigned)i >> 5] >> ((unsigned)i & 31u) & 1u);
+}
+/* The level, when spot i refills (mp_item_refill): every bot may want it again. */
+static inline void mp_bots_item_refill(mp_bot_t *bots, int n, int i) {
+    if ((unsigned)i >= MP_BOT_ITEM_BITS) return;
+    for (int k = 0; k < n; k++) bots[k].items_done[(unsigned)i >> 5] &= ~(1u << ((unsigned)i & 31u));
+}
+/* Every present item under the bot's feet (MP_BOT_NODE_WU in 2D, and its height within MP_BOT_EYE_WU of the feet: a pickup on the floor above or
+ * below is not touched, Parity 2026-11-03, Hang 'Em High / Midship) is done for it; its goal item among them is dropped. */
+static inline void mp_bot_items_touch(mp_bot_t *b, const mp_bot_world_t *w) {
+    const float *me = w->body[b->self].pos;
+    const int n = w->item_count < MP_BOT_ITEM_BITS ? w->item_count : MP_BOT_ITEM_BITS;
+    for (int i = 0; i < n; i++) {
+        const float *p = w->item[i].pos;
+        if (!w->item[i].present || shz_fabsf(p[2] - me[2]) > MP_BOT_EYE_WU ||
+            shz_vec2_distance_sqr(shz_vec2_init(p[0], p[1]), shz_vec2_init(me[0], me[1])) > MP_BOT_NODE_WU * MP_BOT_NODE_WU) continue;
+        b->items_done[(unsigned)i >> 5] |= 1u << ((unsigned)i & 31u);
+        if (b->goal_item == i) b->goal_item = -1;
+    }
+}
+
+/* Is item i worth walking to: not done, and up, or (a power_timer persona) a power item back within MP_BOT_POWER_EARLY_TICKS. */
 static inline int mp_bot_item_wanted(const mp_bot_t *b, const mp_bot_world_t *w, int i) {
     const mp_item_t *it = &w->item[i];
-    if (!it->value) return 0;
+    if (!it->value || mp_bot_item_done(b, i)) return 0;
     if (it->present) return 1;
     const mp_bot_persona_t *p = mp_bot_persona(b);
     const int32_t left = it->respawn_tick - w->tick;
@@ -417,7 +442,7 @@ static inline void mp_bot_retreat(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_o
     int pack = -1;
     float best = 3.4e38f;
     for (int i = 0; i < w->item_count; i++) {
-        if (!w->item[i].present || w->item[i].kind != MP_ITEM_HEALTH) continue;
+        if (!w->item[i].present || w->item[i].kind != MP_ITEM_HEALTH || mp_bot_item_done(b, i)) continue;
         const float d = shz_vec3_distance_sqr(mp_bot_v(me), mp_bot_v(w->item[i].pos));
         if (d < best) { best = d; pack = i; }
     }
@@ -501,6 +526,7 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
         return;
     }
     if (b->state == MP_BOT_DEAD) { b->state = MP_BOT_SPAWN; b->state_tick = w->tick; b->goal_pos[0] = 3.4e38f; mp_bot_set_anchor(b, w); }
+    mp_bot_items_touch(b, w);
     mp_bot_sense(b, w, s, rays);
     const int target = b->target != MP_NONE;
     int next = b->state;
