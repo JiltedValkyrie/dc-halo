@@ -103,6 +103,31 @@ class MpEngineHost(unittest.TestCase):
             self.assertIn(word, t)
 
 
+class MpLoadout(unittest.TestCase):
+    """Her b3 note 15 (no way back to the assault rifle after the pistol): src/mp_loadout.h through the real weapon.c over a match map's weapons.bin."""
+
+    def test_two_slot_cycle(self):
+        inc = sh4zam_include()
+        maps = [p for p in (ROOT / "assets_build/bloodgulch/weapons.bin", ROOT / "assets_build/hangemhigh/weapons.bin") if p.exists()]
+        if not CC or not inc or not maps:
+            self.skipTest("needs a host compiler, SH4ZAM and a baked MP map's weapons.bin")
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "t.exe"
+            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(inc),
+                            str(ROOT / "tests/mp_loadout_test.c"), str(ROOT / "src/weapon.c"), str(ROOT / "src/collision.c"), "-lm", "-o", str(exe)], check=True)
+            for m in maps:
+                run = subprocess.run([str(exe), str(m)], capture_output=True, text=True)
+                self.assertEqual(run.returncode, 0, f"{m}: {run.stdout}{run.stderr}")
+                self.assertIn("mp_loadout: 0 failures", run.stdout)
+
+    def test_level_uses_it(self):
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        body = lv[lv.index("static void mp_level_human_loadout(void) {"):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("mp_loadout_give(&weapon, WPN_RIFLE, WPN_PISTOL);", body)   # game_engine.c:4155-4156 primary / secondary
+        self.assertNotIn("weapon.kind =", body)   # the bug: the rifle in hand with its slot never owned
+
+
 class MpItemObjects(unittest.TestCase):
     """export_weapons.mp_item_objects (netgame items): a CE multiplayer map's empty palettes get the objects its item collections name; a solo map nothing.
     Reads the retail maps (HALO_XISO in config/config.local); skipped without them."""

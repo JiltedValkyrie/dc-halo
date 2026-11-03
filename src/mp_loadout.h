@@ -1,0 +1,45 @@
+/* MULTIPLAYER spawn loadout (F15, her b3 note 15: "cannot switch back to the assault rifle after the pistol"). MP ELF only (level.c mp_level_human_loadout).
+ * OpenCE players.c:1357 player_spawn gives the variant's starting equipment (game_variant_options_default, game/game_engine.c:4155-4156: primary the assault rifle,
+ * secondary the pistol) as two new weapon objects in the unit's inventory (MAXIMUM_WEAPONS_PER_UNIT 2), the primary in hand; units.c:7696 unit_inventory_next_weapon
+ * (unit_weapon_next_index) then cycles the carried ones, so the next-weapon press walks primary -> secondary -> primary. A new weapon's magazine
+ * (items/weapons.c:863-864 weapon_new): loaded = MIN(rounds total initial, rounds loaded maximum), the rest of the initial rounds in reserve.
+ * The bug: the loadout set weapon.kind to the rifle after weapon_init, which owns only the pistol (weapon.c), so the rifle's slot was never owned: the first press
+ * readied the pistol, and weapon_select refused the rifle from then on (its reserve top-up was refused too: weapon_ammo_room needs an owned slot).
+ * Here both are claimed through weapon.c's own inventory calls (weapon_give_raw, weapon_select). */
+#ifndef DCE_MP_LOADOUT_H
+#define DCE_MP_LOADOUT_H
+
+#include "weapon.h"
+
+/* weapons.c:863-864: a new weapon's loaded and reserve rounds */
+static inline void mp_loadout_rounds(unsigned kind, unsigned *loaded, unsigned *reserve) {
+    const wpn_def_t *d = weapon_def(kind);
+    const int initial = d->rounds_total_initial > 0 ? d->rounds_total_initial : 0, cap = d->rounds_loaded_maximum > 0 ? d->rounds_loaded_maximum : 0;
+    *loaded = (unsigned)(initial < cap ? initial : cap);
+    *reserve = (unsigned)initial - *loaded;
+}
+
+/* w: the human's weapon state. Returns the number of weapons carried (2 when the map's data has both kinds). */
+static inline unsigned mp_loadout_give(weapon_t *w, unsigned primary, unsigned secondary) {
+    unsigned loaded, reserve;
+    weapon_init(w);   /* weapon.c: the pistol owned and in hand */
+    if (primary == WPN_PISTOL || secondary == WPN_PISTOL) {   /* weapon_init's pistol is the carried one: its rounds as a new weapon's */
+        mp_loadout_rounds(WPN_PISTOL, &loaded, &reserve);
+        w->mag = (int)loaded; w->reserve = (int)reserve;
+    } else {
+        w->slots[WPN_PISTOL].owned = 0;   /* neither is the pistol: weapon_init's is not carried (its slot free for the two below) */
+    }
+    const unsigned give[2] = { primary, secondary };
+    for (int i = 0; i < 2; i++) {
+        if (give[i] == WPN_PISTOL || (i == 1 && give[1] == give[0])) continue;
+        mp_loadout_rounds(give[i], &loaded, &reserve);
+        weapon_give_raw(w, give[i], loaded, reserve);
+    }
+    if (weapon_has(w, primary) && w->kind != primary) {
+        weapon_select(w, primary);
+        w->cooldown = 0.0f;   /* spawned ready (weapon_select starts the ready animation's wait) */
+    }
+    return weapon_count(w);
+}
+
+#endif
