@@ -129,7 +129,7 @@ int main(void) {
     /* jig_age_params: the four anchors 1 / 30 / 50 / 99 exactly, continuous and monotone in gain and limit, the turn gain from 2.5 up to 10, clamped outside, nothing above 99 */
     {
         jig_params_t p1 = jig_age_params(1), p30 = jig_age_params(30), p50 = jig_age_params(50), p99 = jig_age_params(99);
-        CHECK(JIG_AGE_DEFAULT == 30 && JIG_AGE_MAX == 99 && NEAR(JIG_VIEWER_SCALE, 0.50f, 1e-6f), "default 30, top 99, viewer 50 %%");
+        CHECK(JIG_AGE_DEFAULT == 35 && JIG_AGE_MAX == 99 && NEAR(JIG_VIEWER_SCALE, 0.50f, 1e-6f), "default 35 (v43), top 99, viewer 50 %%");
         CHECK(NEAR(p1.gain, 0.03f, 1e-5f) && NEAR(p1.turn, 2.5f, 1e-5f) && NEAR(p1.limit, 0.0054f, 1e-6f), "AGE 1 (%g %g %g)", p1.gain, p1.turn, p1.limit);
         CHECK(NEAR(p30.gain, 1.0f, 1e-5f) && NEAR(p30.turn, 2.5f, 1e-5f) && NEAR(p30.limit, 0.18f, 1e-5f), "AGE 30 is the v2 NORMAL numbers (%g %g %g)", p30.gain, p30.turn, p30.limit);
         CHECK(NEAR(p50.gain, 1.1f, 1e-4f) && NEAR(p50.turn, 8.4f, 1e-3f) && NEAR(p50.limit, 0.25f, 1e-5f), "AGE 50 (%g %g %g)", p50.gain, p50.turn, p50.limit);

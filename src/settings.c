@@ -2,7 +2,12 @@
 #include <string.h>
 #include "theatre.h"
 
-#define VERSION 42   /* v42 (F-THEME-DOSSIER, 2026-11-02): byte 327 bit 0 theme, bit 1 theme asked; read by version, a v41 test save has GRASS there. Below v42: FEET FIRST, no question.
+#define VERSION 43   /* v43 (her picks 2026-11-02, F-PRESETS-V43): new presets (menu.c video_presets; the v42 rows are v42_presets), DRAW DISTANCE value DYNAMIC (byte 304 = 102; 101 is now
+                      * DYNAMIC (STRONG), the v39-42 DYNAMIC), OBJECT DETAIL value 5 = DYNAMIC (0 is now DYNAMIC (STRONG)), WATER RIPPLES a QUALITY knob, AGE default 35, byte 327 bit 2 the
+                      * EXPERIENCE question. A v42 (or older) save that is exactly a v42 preset (WATER RIPPLES not compared) takes the v43 preset, its WATER RIPPLES and, when the lens was
+                      * the preset's, its FOV; any other mix keeps every value (old DYNAMIC values read STRONG, what they did). AGE 30 (the old default) reads 35. Older saves count the
+                      * EXPERIENCE question as answered. An older build refuses a v43 save.
+                      * v42 (F-THEME-DOSSIER, 2026-11-02): byte 327 bit 0 theme, bit 1 theme asked; read by version, a v41 test save has GRASS there. Below v42: FEET FIRST, no question.
                       * v41 (user 2026-11-01): WATER RIPPLES in byte 326 (the blob grows to 327 bytes, 329 in the SHADERS_TEST image with GRASS and SNOW; still one VMU block); an older save loads OFF. An older build refuses a v41 save.
                       * v40 (user 2026-10-29): FAR PROPS ON once. Bytes unchanged. A v39 save held FAR PROPS (byte 319 bit 1) when every preset had it OFF, so a save of v39 or older
                       * loads with FAR PROPS ON (the default, all four presets) and every other option kept; set before the "was this save a preset" steps, so a v39 preset save stays
@@ -52,15 +57,50 @@ _Static_assert(VIDEO_MORE_AT + 16 <= SETTINGS_SIZE, "video options past the blob
 /* Byte 304, DRAW DISTANCE: the percent, 30 (v27; 50 before) to 100 in steps of 5. Saves before the 5% steps held the index of 60 / 80 / 100% (0, 1, 2),
  * which no percent can be, so either reads without a version step. Anything else reads past the last step (menu_sanitize clamps it). */
 static uint8_t draw_byte(int index) {
-    if (index == VIDEO_DRAW_DYNAMIC) return 101;   /* v39: past 100%, which no percent can be */
+    if (index == VIDEO_DRAW_DYNAMIC_STRONG) return 101;   /* v39: past 100%, which no percent can be */
+    if (index == VIDEO_DRAW_DYNAMIC) return 102;   /* v43 */
     return (uint8_t)(VIDEO_DRAW_PERCENT_MIN + 5 * index);
 }
 
 static int draw_index(uint8_t b) {
     if (b <= 2) return VIDEO_DRAW_60 + 4 * b;   /* 60 / 80 / 100% */
     if (b >= VIDEO_DRAW_PERCENT_MIN && b <= 100) return VIDEO_DRAW_INDEX(b);
-    if (b == 101) return VIDEO_DRAW_DYNAMIC;
+    if (b == 101) return VIDEO_DRAW_DYNAMIC_STRONG;
+    if (b == 102) return VIDEO_DRAW_DYNAMIC;
     return VIDEO_DRAW_VALUES;
+}
+
+/* The presets as HALOCFG v42 stored them (WATER RIPPLES was no QUALITY knob: its column is not read). v43_values reads each v42 preset value as the v43 one, so a save older than
+ * v43 that was a preset is still that preset for every older step (match_v42) and for the v43 step at the end of settings_unpack. */
+static const video_preset_t v42_presets[VIDEO_PRESETS] = {
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_PERFORMANCE, VIDEO_OBJECT_PERFORMANCE, 0, 0, 1, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 1, 0, VIDEO_VEH_PERFORMANCE, VIDEO_CUT_DEFAULT, 1, 0 },
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_DYNAMIC_STRONG, VIDEO_OBJECT_DYNAMIC_STRONG, VIDEO_PARTICLE_DEFAULT, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
+      VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_FULL, VIDEO_LIGHTING_DEFAULT, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_DISTANCE_DEFAULT, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_DEFAULT, VIDEO_CUT_DEFAULT, 1, 0 },
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_INDEX(90), VIDEO_OBJECT_DYNAMIC_STRONG, 2, 1, 5, 4, VIDEO_REFL_FULL, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 3, VIDEO_AA_2X, 4, 1, VIDEO_VEH_FIDELITY, 2, 1, 0 },
+    { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_XTREME, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 1, 0 },
+};
+static inline int v42_preset_fov(int preset) { return preset < 2 ? 60 : 70; }
+static int migrate_v42;   /* settings_unpack: the save is older than v43 */
+
+/* Preset p's v42 values read as its v43 ones (the fields v43 moved); WATER RIPPLES becomes the wildcard (no preset held it before v43) */
+static void v43_values(video_t *w, int p) {
+    const video_preset_t *o = &v42_presets[p], *n = &video_presets[p];
+#define V43(f) if (w->f == o->f) w->f = n->f
+    V43(draw_distance); V43(object_detail); V43(flash_objects); V43(detail_distance); V43(bump_distance); V43(reflection_environment); V43(reflection_distance); V43(object_distance);
+#undef V43
+    w->shader_water = VIDEO_WATER_ANY;
+}
+
+/* video_preset_match for a save older than v43: also a v42 preset (v43_values) */
+static int match_v42(const video_t *v, int ignore_res) {
+    const int p = video_preset_match(v, ignore_res);
+    if (p != VIDEO_PRESET_CUSTOM || !migrate_v42) return p;
+    for (int i = 0; i < VIDEO_PRESETS; i++) {
+        video_t w = *v;
+        v43_values(&w, i);
+        if (video_preset_match(&w, ignore_res) == i) return i;
+    }
+    return VIDEO_PRESET_CUSTOM;
 }
 
 /* Before CUTSCENE DETAIL existed, preset matching must also recognize the
@@ -68,14 +108,14 @@ static int draw_index(uint8_t b) {
 /* The OBJECT DETAIL each preset stored through v38 (all three upper presets had 90% draw distance): Performance LOW, Balanced MEDIUM, Fidelity HIGH, Xtreme SUPER HIGH. */
 static const uint8_t v38_object[VIDEO_PRESETS] = { VIDEO_OBJECT_PERFORMANCE, VIDEO_OBJECT_BALANCED, VIDEO_OBJECT_FIDELITY, VIDEO_OBJECT_XTREME };
 static int saved_preset_match(const video_t *v, int ignore_res) {
-    int p = video_preset_match(v, ignore_res);
+    int p = match_v42(v, ignore_res);
     if (p == VIDEO_PRESET_CUSTOM) {   /* v39: a v38 Balanced, Fidelity or Xtreme (draw 90%, OBJECT DETAIL MEDIUM / HIGH / SUPER HIGH) is still that preset for the older steps */
         for (int i = VIDEO_PRESET_DEFAULT; i < VIDEO_PRESETS; i++) {
             if ((v->draw_distance != VIDEO_DRAW_INDEX(90) && v->draw_distance != video_presets[i].draw_distance) || v->object_detail != v38_object[i]) continue;   /* the draw distance may already be today's */
             video_t w = *v;
             w.draw_distance = video_presets[i].draw_distance;
             w.object_detail = video_presets[i].object_detail;
-            if (video_preset_match(&w, ignore_res) == i) return i;
+            if (match_v42(&w, ignore_res) == i) return i;
         }
     }
     if (p != VIDEO_PRESET_CUSTOM || v->cutscene_detail != VIDEO_CUT_ANY) return p;
@@ -84,7 +124,7 @@ static int saved_preset_match(const video_t *v, int ignore_res) {
         video_t w = *v;
         if (w.draw_distance != VIDEO_DRAW_INDEX(old_draw[i])) continue;
         w.draw_distance = video_presets[i].draw_distance;
-        if (video_preset_match(&w, ignore_res) == i) return i;
+        if (match_v42(&w, ignore_res) == i) return i;
     }
     return VIDEO_PRESET_CUSTOM;
 }
@@ -95,9 +135,9 @@ static int saved_preset_of(const video_t *v) { return saved_preset_match(v, 0); 
  * presets migrate as presets; any custom mix is left exactly as the player saved it. OBJECT DETAIL in v39 menu values (settings_unpack shifts the old byte first). */
 static int video_preset_of_v9(const video_t *v) {
     static const video_preset_t old[3] = {
-        { 0, VIDEO_DRAW_60, VIDEO_OBJECT_PERFORMANCE, 0, 0, 0, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0, VIDEO_AA_OFF, 0, 0, 0, 0, 0 },   /* vehicle particles, anti-aliasing, object distance and armour detail: not compared (version 9 had none) */
-        { 1, VIDEO_DRAW_60, VIDEO_OBJECT_BALANCED, 1, 1, 3, 2, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_LIGHTMAP, 2, 2, VIDEO_AA_OFF, 0, 0, 0, 0, 0 },
-        { 1, VIDEO_DRAW_COUNT - 1, VIDEO_OBJECT_FIDELITY, 2, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 3, VIDEO_AA_OFF, 0, 0, 0, 0, 0 },
+        { 0, VIDEO_DRAW_60, VIDEO_OBJECT_PERFORMANCE, 0, 0, 0, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0, VIDEO_AA_OFF, 0, 0, 0, 0, 0, 0 },   /* vehicle particles, anti-aliasing, object distance and armour detail: not compared (version 9 had none) */
+        { 1, VIDEO_DRAW_60, VIDEO_OBJECT_BALANCED, 1, 1, 3, 2, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_LIGHTMAP, 2, 2, VIDEO_AA_OFF, 0, 0, 0, 0, 0, 0 },
+        { 1, VIDEO_DRAW_COUNT - 1, VIDEO_OBJECT_FIDELITY, 2, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 3, VIDEO_AA_OFF, 0, 0, 0, 0, 0, 0 },
     };
     for (int p = 0; p < 3; p++) {
         const video_preset_t *q = &old[p];
@@ -230,7 +270,7 @@ static int preset_of_v13(const video_t *v) {
 void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     memset(out, 0, SETTINGS_SIZE);
     out[324] = (uint8_t)m->video.campaign_fov;
-    out[327] = (uint8_t)((m->theme != 0) | (m->theme_asked ? 2 : 0));
+    out[327] = (uint8_t)((m->theme != 0) | (m->theme_asked ? 2 : 0) | (m->experience_asked ? 4 : 0));
     for (int i = 0; i < 4; i++) out[330 + i] = (uint8_t)(m->played >> (8 * i));
     out[326] = (uint8_t)(m->video.shader_water < 0 ? 0 : m->video.shader_water > VIDEO_WATER_RIPPLE_STEPS ? VIDEO_WATER_RIPPLE_STEPS : m->video.shader_water);
 #if SHADERS_TEST
@@ -297,10 +337,12 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     if (!data || size < 16 || memcmp(data, "HALO", 4) || data[4] < 1 || data[4] > VERSION)
         return -1;
     int version = data[4];
+    migrate_v42 = version < 43;
     if (version >= 2 && size < (version >= 38 ? (size_t)SETTINGS_SIZE_V38 : (size_t)SETTINGS_SIZE_V35)) return -1;   /* versions 2 to 4 share the 320 byte blob */
     m->played = size >= SETTINGS_SIZE_RECORDINGS ? ((uint32_t)data[330] | (uint32_t)data[331] << 8 | (uint32_t)data[332] << 16 | (uint32_t)data[333] << 24) & RECORDING_MASK : 0;
     m->theme = version >= 42 && size >= SETTINGS_SIZE_V42 ? data[327] & 1 : 0;
     m->theme_asked = version >= 42 && size >= SETTINGS_SIZE_V42 ? data[327] >> 1 & 1 : 1;
+    m->experience_asked = version >= 43 && size >= SETTINGS_SIZE_V42 ? data[327] >> 2 & 1 : 1;   /* v43; an older save has played: no question */
     m->video.campaign_fov = VIDEO_FOV_ANY;
     m->video.shader_water = size >= SETTINGS_SIZE_V40 + 1 && data[326] <= VIDEO_WATER_RIPPLE_STEPS ? data[326] : 0;
 #if SHADERS_TEST
@@ -377,6 +419,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
                          : version >= 35 ? (((data[VIDEO_MORE_AT + 15] >> 1) & 3) == 0 ? VIDEO_AGE_OFF : ((data[VIDEO_MORE_AT + 15] >> 1) & 3) == 1 ? VIDEO_AGE_DEFAULT : VIDEO_AGE_MAX)   /* v35 OFF -> 0 / NORMAL -> 30 / HIGH -> 99 */
                          : version >= 30 ? ((data[VIDEO_MORE_AT + 15] >> 1) & 1 ? VIDEO_AGE_DEFAULT : VIDEO_AGE_OFF)   /* v30-34 on / off */
                          : VIDEO_AGE_DEFAULT;   /* before v30 the bits did not exist */
+            if (version < 43 && m->video.age == VIDEO_AGE_DEFAULT_V42) m->video.age = VIDEO_AGE_DEFAULT;   /* v43: the old default 30 reads the new 35 */
         }
         if (version >= 18)   /* older saves keep the defaults (menu_init) */
             for (int i = 0; i < VMU_SLOTS; i++) m->vmu_screen[i] = (data[VIDEO_MORE_AT + 9 + i / 2] >> (4 * (i & 1))) & 15;
@@ -552,7 +595,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
             video_t w = m->video;
             w.draw_distance = video_presets[i].draw_distance;
             w.object_detail = video_presets[i].object_detail;
-            if (video_preset_match(&w, 1) == i) { m->video.draw_distance = w.draw_distance; m->video.object_detail = w.object_detail; break; }
+            if (match_v42(&w, 1) == i) { m->video.draw_distance = w.draw_distance; m->video.object_detail = w.object_detail; break; }
         }
     }
     if (!(m->unlocks & (int)MENU_FLAG_DRAW30)) {   /* 2026-10-25, once (byte 321, no version step): a save that was exactly Performance but for DRAW DISTANCE 50% takes the preset's 30%; any other mix keeps its percent */
@@ -603,9 +646,22 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
             }
         }
     }
-    if (version >= 38 && size >= SETTINGS_SIZE_V40 - 1 && data[324] >= VIDEO_FOV_MIN && data[324] <= VIDEO_FOV_MAX)
+    int v43_preset = -1;
+    if (version < 43) {   /* v43, once: exactly a v42 preset (any WATER RIPPLES) takes the v43 preset and its WATER RIPPLES; any other mix keeps every value */
+        for (int p = 0; p < VIDEO_PRESETS; p++) {
+            video_t w = m->video;
+            v43_values(&w, p);
+            if (video_preset_match(&w, 1) != p) continue;
+            w.shader_water = video_presets[p].shader_water;
+            m->video = w;
+            v43_preset = p;
+            break;
+        }
+    }
+    if (version >= 38 && size >= SETTINGS_SIZE_V40 - 1 && data[324] >= VIDEO_FOV_MIN && data[324] <= VIDEO_FOV_MAX) {
         m->video.campaign_fov = data[324];
-    else {
+        if (v43_preset >= 0 && m->video.campaign_fov == v42_preset_fov(v43_preset)) m->video.campaign_fov = video_preset_fov(v43_preset);   /* v43: Fidelity's 70 -> 60 */
+    } else {
         const int preset = video_preset_of(&m->video);
         m->video.campaign_fov = preset == VIDEO_PRESET_CUSTOM ? 70 : video_preset_fov(preset);
     }

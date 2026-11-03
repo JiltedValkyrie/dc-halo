@@ -11,7 +11,7 @@ static int old_unpack(menu_t *m, const uint8_t *data, size_t size) {
     uint8_t copy[SETTINGS_SIZE];
     if (!data || size > sizeof(copy) || size <= 305 || data[4] >= 39 || data[4] < 3) return (settings_unpack)(m, data, size);
     memcpy(copy, data, size);
-    copy[305] = copy[305] == VIDEO_OBJECT_DYNAMIC ? (copy[304] == 101 ? 1 : 2) : (uint8_t)(copy[305] - 1);   /* DYNAMIC with DYNAMIC draw distance is the Balanced preset (MEDIUM); DYNAMIC with a plain percent is Fidelity (HIGH) */
+    copy[305] = video_object_dynamic(copy[305]) ? (copy[304] >= 101 ? 1 : 2) : (uint8_t)(copy[305] - 1);   /* DYNAMIC with DYNAMIC draw distance is the Balanced preset (MEDIUM); DYNAMIC with a plain percent is Fidelity (HIGH) */
     return (settings_unpack)(m, copy, size);
 }
 #define settings_unpack(m, d, s) old_unpack(m, d, s)
@@ -22,9 +22,9 @@ int main(void) {
         menu_t f, g; uint8_t saved[SETTINGS_SIZE];
         menu_init(&f); menu_init(&g);
         for (int p = 0; p < VIDEO_PRESETS; p++) {
-            video_apply_preset(&f.video, p); settings_pack(&f, saved);
+            video_apply_preset(&f.video, p); settings_pack(&f, saved); saved[4] = 39;   /* a save this short is v39 (no lens byte, no WATER RIPPLES byte) */
             assert(settings_unpack(&g, saved, 324) == 0);
-            assert(g.video.campaign_fov == (p < 2 ? 60 : 70));
+            assert(g.video.campaign_fov == (p == VIDEO_PRESET_XTREME ? 70 : 60));
             assert(video_preset_of(&g.video) == p);
         }
         f.video.campaign_fov = 79; settings_pack(&f, saved);
@@ -66,7 +66,7 @@ int main(void) {
         assert(settings_unpack(&tr, tb, sizeof(tb)) == 0 && tr.theme == 0 && tr.theme_asked == 1);
         assert(settings_unpack(&tr, tb, SETTINGS_SIZE_V42 - 1) == 0 && tr.theme == 0 && tr.theme_asked == 1);
     }
-    assert((blob[SETTINGS_SIZE_V38] & MENU_UNLOCK_MASK) == 3 && blob[4] == 42 && settings_unpack(&b, blob, sizeof(blob)) == 0 && (b.unlocks & ~(int)MENU_FLAGS_NEW) == 3);
+    assert((blob[SETTINGS_SIZE_V38] & MENU_UNLOCK_MASK) == 3 && blob[4] == 43 && settings_unpack(&b, blob, sizeof(blob)) == 0 && (b.unlocks & ~(int)MENU_FLAGS_NEW) == 3);
     a.unlocks = 0; settings_pack(&a, blob); settings_unpack(&b, blob, sizeof(blob));
     assert(b.controls.maps[SCHEME_FACE_MOVE].slot[ACT_JUMP][1].input == IN_KEY + KEY_SPACE);
     assert(b.controls.maps[SCHEME_FACE_MOVE].slot[ACT_GRENADE][0].modifier == IN_PAD + PAD_DRIGHT);
@@ -76,10 +76,10 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.anti_aliasing == VIDEO_AA_OFF);
     blob[15] = 200;
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.anti_aliasing == VIDEO_AA_COUNT - 1);
-    {   /* a release image has no row for these two: a saved value goes */
+    {   /* a release image has no DEBUG INFO row: a saved value goes; FLASHLIGHT SENSITIVITY is a release row since v43: kept */
         const uint8_t sens = blob[325];
         menu_dev_image = 0; blob[325] = 0; blob[13] = 2;
-        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT && b.debug_info == 0);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.flash_sens == 0 && b.debug_info == 0);
         menu_dev_image = 1;
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.flash_sens == 0 && b.debug_info == 2);
         blob[325] = sens;
@@ -194,7 +194,7 @@ int main(void) {
     a.video.object_lighting = VIDEO_LIGHTING_SIMPLE; a.video.object_shadows = 3; a.video.reflection_distance = 5; a.video.object_distance = 4;
     a.video.armour_detail = 0;
     settings_pack(&a, blob);
-    assert(blob[4] == 42 && blob[318] == 4 && blob[319] == (2 | (VIDEO_VEH_DEFAULT + 1) << 3) && blob[320] == VIDEO_AGE_DEFAULT &&   /* AGE has its own byte (v38), byte 319 holds armour detail 0, VEHICLE PARTICLES + 1 in bits 3-6 (Balanced's 70 %) and frame rate 0 */
+    assert(blob[4] == 43 && blob[318] == 4 && blob[319] == (2 | (VIDEO_VEH_DEFAULT + 1) << 3) && blob[320] == VIDEO_AGE_DEFAULT &&   /* AGE has its own byte (v38), byte 319 holds armour detail 0, VEHICLE PARTICLES + 1 in bits 3-6 (Balanced's 70 %) and frame rate 0 */
            blob[304] == 30 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
            blob[310] == VIDEO_REFL_BASIC && blob[311] == VIDEO_REFL_OFF && blob[312] == VIDEO_REFL_FULL && blob[313] == (VMU_SCREEN_CORTANA | VMU_SCREEN_FPS << 4) && blob[314] == (VMU_SCREEN_LOGO | VMU_SCREEN_GEOMETRY << 4) &&   /* the default VMU screens, a nibble each */
            blob[315] == VIDEO_LIGHTING_SIMPLE && blob[316] == 3 && blob[317] == 5);
@@ -252,7 +252,7 @@ int main(void) {
     }
     assert(video_presets[VIDEO_PRESET_PERFORMANCE].object_distance == 1 && video_object_distance[2] == 24.0f &&
            video_presets[VIDEO_PRESET_DEFAULT].object_distance == 1 && video_object_distance[1] == 16.0f &&   /* 16 wu since v37 (24 wu in v28-36) */
-           video_presets[VIDEO_PRESET_FIDELITY].object_distance == 4 && video_object_distance[4] == 55.0f &&
+           video_presets[VIDEO_PRESET_FIDELITY].object_distance == 2 && video_object_distance[4] == 55.0f &&   /* Fidelity 24 wu since v43 (55 wu before) */
            video_presets[VIDEO_PRESET_XTREME].object_distance == VIDEO_OBJECT_DISTANCE_FAR && video_object_distance[VIDEO_OBJECT_DISTANCE_FAR] == 0.0f);
     menu_init(&a);
     video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
@@ -276,9 +276,9 @@ int main(void) {
     blob[4] = 15;
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM && b.video.object_detail == VIDEO_OBJECT_FIDELITY);
     video_apply_preset(&a.video, VIDEO_PRESET_FIDELITY);
-    a.video.object_detail = VIDEO_OBJECT_FIDELITY;   /* an older Fidelity stored HIGH; today's preset has DYNAMIC (v39) */
+    a.video.object_detail = VIDEO_OBJECT_FIDELITY;   /* an older Fidelity stored HIGH; today's preset has MEDIUM (v43; DYNAMIC in v39-42) */
     settings_pack(&a, blob); blob[4] = 14;
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.object_detail == VIDEO_OBJECT_DYNAMIC);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.object_detail == VIDEO_OBJECT_BALANCED);
     /* Version 17 (the chrome matcap): Performance WALL / VEHICLE REFLECTIONS OFF, Balanced walls BASIC. A v16 or older Performance save stored
      * BASIC / BASIC and takes OFF / OFF; a v16 Balanced save stored MEDIUM walls and takes BASIC; a v15 Balanced (BASIC) is Balanced as it is;
      * a hand-picked BASIC / BASIC mix stays; the same Performance-with-BASIC saved at v17 was hand-picked and stays CUSTOM. */
@@ -381,7 +381,7 @@ int main(void) {
     for (int i = 0; i < VIDEO_DRAW_VALUES; i++) {
         a.video.draw_distance = i;
         settings_pack(&a, blob);
-        assert(blob[304] == (i == VIDEO_DRAW_DYNAMIC ? 101 : (uint8_t)(video_draw_scale[i] * 100.0f + 0.5f)));   /* DYNAMIC (v39) is past 100% */
+        assert(blob[304] == (i == VIDEO_DRAW_DYNAMIC_STRONG ? 101 : i == VIDEO_DRAW_DYNAMIC ? 102 : (uint8_t)(video_draw_scale[i] * 100.0f + 0.5f)));   /* DYNAMIC (STRONG) (v39) and DYNAMIC (v43) are past 100% */
         menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.draw_distance == i);
     }
@@ -392,7 +392,7 @@ int main(void) {
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_draw_scale[b.video.draw_distance] == old_draw[old]);
     }
     assert(video_draw_scale[VIDEO_DRAW_60] == 0.6f && video_draw_scale[video_presets[VIDEO_PRESET_PERFORMANCE].draw_distance] == 0.3f &&
-           video_presets[VIDEO_PRESET_FIDELITY].draw_distance == VIDEO_DRAW_INDEX(90) && video_presets[VIDEO_PRESET_XTREME].draw_distance == VIDEO_DRAW_INDEX(90));
+           video_presets[VIDEO_PRESET_FIDELITY].draw_distance == VIDEO_DRAW_INDEX(75) && video_presets[VIDEO_PRESET_XTREME].draw_distance == VIDEO_DRAW_INDEX(90));
     assert(VIDEO_DRAW_DEFAULT == VIDEO_DRAW_DYNAMIC && video_particle_cap[VIDEO_PARTICLE_DEFAULT] == 64 &&   /* Balanced v28 (user 2026-10-21) */
            video_detail_distance[VIDEO_DETAIL_DISTANCE_DEFAULT] == 16.0f && video_bump_distance[VIDEO_BUMP_DISTANCE_DEFAULT] == 3.0f &&
            video_detail_distance[0] == 0.0f);
@@ -408,7 +408,7 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 0);
     blob[12] = 1;
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 1);
-    blob[4] = 43;
+    blob[4] = 44;
     assert(settings_unpack(&b, blob, sizeof(blob)) == -1);   /* a newer version is refused */
     blob[4] = 2;
     assert(settings_unpack(&b, blob, SETTINGS_SIZE_V35 - 1) == -1);
@@ -543,7 +543,7 @@ int main(void) {
     a.video.bump_distance = 0; a.video.reflection_vehicles = VIDEO_REFL_FULL;
     settings_pack(&a, blob); blob[4] = 24;
     menu_init(&b);
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.bump_distance == 4 &&
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.bump_distance == video_presets[VIDEO_PRESET_FIDELITY].bump_distance &&
            b.video.reflection_vehicles == VIDEO_REFL_MEDIUM);
     a.video.particles = 0;   /* hand-picked: keeps its v24 values */
     settings_pack(&a, blob); blob[4] = 24;
@@ -659,7 +659,7 @@ int main(void) {
     a.video.object_shadows = VIDEO_SHADOW_SOFT_FULL;
     settings_pack(&a, blob);
     menu_init(&b);
-    assert(blob[4] == 42 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);   /* since 2026-10-24 stored 9 is FOGGY HILL (HIGH) itself: on Balanced a mix (it loaded as FOGGY HILL before) */
+    assert(blob[4] == 43 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);   /* since 2026-10-24 stored 9 is FOGGY HILL (HIGH) itself: on Balanced a mix (it loaded as FOGGY HILL before) */
     a.video.object_shadows = VIDEO_SHADOW_SOFT_LIGHT;
     settings_pack(&a, blob);
     menu_init(&b);
@@ -668,7 +668,7 @@ int main(void) {
     a.video.object_shadows = VIDEO_SHADOW_WORLD_SERIES;
     settings_pack(&a, blob);
     menu_init(&b);
-    assert(blob[4] == 42 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_WORLD_SERIES && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
+    assert(blob[4] == 43 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_WORLD_SERIES && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
     video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
     settings_pack(&a, blob);
     menu_init(&b);
@@ -700,7 +700,7 @@ int main(void) {
         assert(a.unlocks == (int)MENU_FLAGS_NEW);   /* a new profile: the 2026-10-24 shadow presets need no move */
         a.unlocks = MENU_UNLOCK_H2_CHIEF;
         settings_pack(&a, blob);
-        assert(blob[4] == 42 && (blob[321] & MENU_UNLOCK_MASK) == MENU_UNLOCK_H2_CHIEF);
+        assert(blob[4] == 43 && (blob[321] & MENU_UNLOCK_MASK) == MENU_UNLOCK_H2_CHIEF);
         menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && (b.unlocks & ~(int)MENU_FLAGS_NEW) == MENU_UNLOCK_H2_CHIEF);
         b.unlocks = 7;
@@ -708,7 +708,7 @@ int main(void) {
         a.unlocks = (int)(MENU_UNLOCK_H2_CHIEF | MENU_FLAG_SCHEME_ASKED | MENU_FLAG_ALT_CHIEF);   /* SETTINGS > MASTER CHIEF = HALO 2: bit 2, no version step */
         settings_pack(&a, blob);
         menu_init(&b);
-        assert(blob[4] == 42 && (blob[321] & MENU_UNLOCK_MASK) == 7 && settings_unpack(&b, blob, sizeof(blob)) == 0 && (b.unlocks & ~(int)MENU_FLAGS_NEW) == 7);
+        assert(blob[4] == 43 && (blob[321] & MENU_UNLOCK_MASK) == 7 && settings_unpack(&b, blob, sizeof(blob)) == 0 && (b.unlocks & ~(int)MENU_FLAGS_NEW) == 7);
         menu_sanitize(&b);
         assert((b.unlocks & ~(int)MENU_FLAGS_NEW) == 7);   /* found and chosen: kept */
         a.unlocks = (int)MENU_FLAG_ALT_CHIEF;   /* chosen but never found: the first model */
@@ -760,15 +760,21 @@ int main(void) {
      * (the blob is 321 bytes now; older saves are 320). A v38 save is read from byte 320; v35-37 OFF -> 0, NORMAL -> 30, HIGH -> 99; a v30-34 ON -> 30, OFF -> 0; older -> 30. */
     {
         menu_init(&a);
-        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 30 && SETTINGS_SIZE == 334 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
+        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && VIDEO_AGE_DEFAULT_V42 == 30 && SETTINGS_SIZE == 334 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
         for (int fr = 0; fr < 2; fr++)
             for (int age = 0; age <= VIDEO_AGE_MAX; age++) {
                 a.video.armour_detail = age & 1; a.video.age = age; a.video.frame_rate = fr;
                 settings_pack(&a, blob);
-                assert(blob[4] == 42 && blob[320] == age && blob[319] == ((age & 1) | 2 | (VIDEO_VEH_DEFAULT + 1) << 3 | fr << 7));   /* bit 1 is FAR PROPS (default ON), bit 2 is no longer written */
+                assert(blob[4] == 43 && blob[320] == age && blob[319] == ((age & 1) | 2 | (VIDEO_VEH_DEFAULT + 1) << 3 | fr << 7));   /* bit 1 is FAR PROPS (default ON), bit 2 is no longer written */
                 menu_init(&b); b.video.age = -1;
                 assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.age == age && b.video.armour_detail == (age & 1) && b.video.frame_rate == fr);
             }
+        for (int age = 29; age <= 31; age++) {   /* v43: a v42 save at the old default 30 loads the new 35; any other value is a choice and stays */
+            a.video.age = age; settings_pack(&a, blob); blob[4] = 42;
+            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.age == (age == 30 ? 35 : age));
+            blob[4] = 43;
+            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.age == age);
+        }
         a.video.frame_rate = VIDEO_FPS_CAP30; a.video.armour_detail = 1;
         a.video.age = 42; settings_pack(&a, blob);
         assert(settings_unpack(&b, blob, SETTINGS_SIZE_V35) == -1);   /* a v38 blob needs its byte */
@@ -778,7 +784,7 @@ int main(void) {
             for (int bits = 0; bits < 4; bits++) {
                 blob[4] = (uint8_t)ver; blob[319] = (uint8_t)(1 | bits << 1);
                 menu_init(&b); b.video.age = 5;
-                assert(settings_unpack(&b, blob, SETTINGS_SIZE_V35) == 0 && b.video.age == (bits == 0 ? VIDEO_AGE_OFF : bits == 1 ? 30 : 99) && b.video.armour_detail == 1);   /* a 320 byte save loads */
+                assert(settings_unpack(&b, blob, SETTINGS_SIZE_V35) == 0 && b.video.age == (bits == 0 ? VIDEO_AGE_OFF : bits == 1 ? VIDEO_AGE_DEFAULT : 99) && b.video.armour_detail == 1);   /* a 320 byte save loads; NORMAL is the default (35 since v43) */
             }
         for (int old = 30; old < 35; old++) {   /* the v30-34 bit: ON is the default 30, OFF is 0 */
             blob[4] = (uint8_t)old; blob[319] = 3;
@@ -851,7 +857,7 @@ int main(void) {
             menu_init(&a);
             a.video.widescreen = shape;
             settings_pack(&a, blob);
-            assert(blob[4] == 42 && blob[11] == shape);
+            assert(blob[4] == 43 && blob[11] == shape);
             menu_init(&b);
             assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.widescreen == shape);
         }
@@ -881,7 +887,7 @@ int main(void) {
         assert(!(blob[319] & 0x80));
         a.video.frame_rate = VIDEO_FPS_UNCAPPED; a.video.age = 0; a.video.armour_detail = 1;
         settings_pack(&a, blob);
-        assert(blob[319] == (0x83 | (VIDEO_VEH_DEFAULT + 1) << 3) && blob[4] == 42);   /* armour detail bit 0, uncapped bit 7, chest motion clear */
+        assert(blob[319] == (0x83 | (VIDEO_VEH_DEFAULT + 1) << 3) && blob[4] == 43);   /* armour detail bit 0, uncapped bit 7, chest motion clear */
         menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.frame_rate == VIDEO_FPS_UNCAPPED && !b.video.age && b.video.armour_detail);
         for (int old = 2; old <= 33; old++) {   /* an older version never has the bit: whatever the byte holds, 30 CAP */
@@ -982,7 +988,7 @@ int main(void) {
             menu_init(&a);
             a.video.armour_detail = i & 1; a.video.frame_rate = VIDEO_FPS_UNCAPPED; a.video.vehicle_particles = i;
             settings_pack(&a, blob);
-            assert((blob[319] >> 3 & 15) == i + 1 && (blob[319] & 1) == (i & 1) && (blob[319] >> 7) == 1 && blob[4] == 42);
+            assert((blob[319] >> 3 & 15) == i + 1 && (blob[319] & 1) == (i & 1) && (blob[319] >> 7) == 1 && blob[4] == 43);
             menu_init(&b);
             assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.vehicle_particles == i && b.video.armour_detail == (i & 1) && b.video.frame_rate == VIDEO_FPS_UNCAPPED);
         }
@@ -1037,7 +1043,7 @@ int main(void) {
         menu_init(&a);
         assert(a.rumble_strength == RUMBLE_STRENGTH_DEFAULT && menu_rumble_percent(a.rumble_strength) == 75);   /* a new profile: 75 % */
         settings_pack(&a, blob);
-        assert(blob[4] == 42 && blob[321] == (MENU_FLAGS_NEW | (RUMBLE_STRENGTH_DEFAULT + 1) << MENU_RUMBLE_SHIFT) && blob[320] == a.video.age);   /* no other byte moved */
+        assert(blob[4] == 43 && blob[321] == (MENU_FLAGS_NEW | (RUMBLE_STRENGTH_DEFAULT + 1) << MENU_RUMBLE_SHIFT) && blob[320] == a.video.age);   /* no other byte moved */
         for (int i = 0; i < RUMBLE_STRENGTH_STEPS; i++) {
             menu_init(&a);
             a.rumble_strength = i; a.unlocks = (int)(MENU_UNLOCK_H2_CHIEF | MENU_FLAG_ALT_CHIEF);
@@ -1111,12 +1117,12 @@ int main(void) {
             b.video.draw_distance = VIDEO_DRAW_INDEX(90);
             settings_pack(&b, blob);
             menu_init(&a);
-            assert(blob[4] == 42 && settings_unpack(&a, blob, sizeof(blob)) == 0 && a.video.draw_distance == VIDEO_DRAW_INDEX(90));
-            assert((video_preset_of(&a.video) == p) == (p != VIDEO_PRESET_DEFAULT));   /* Fidelity and Xtreme ARE 90%; for Balanced it is a choice (CUSTOM) */
+            assert(blob[4] == 43 && settings_unpack(&a, blob, sizeof(blob)) == 0 && a.video.draw_distance == VIDEO_DRAW_INDEX(90));
+            assert((video_preset_of(&a.video) == p) == (p == VIDEO_PRESET_XTREME));   /* Xtreme IS 90%; for Balanced and Fidelity (75 % since v43) it is a choice (CUSTOM) */
         }
-        assert(video_presets[VIDEO_PRESET_DEFAULT].draw_distance == VIDEO_DRAW_DYNAMIC && video_presets[VIDEO_PRESET_FIDELITY].draw_distance == VIDEO_DRAW_INDEX(90) &&
+        assert(video_presets[VIDEO_PRESET_DEFAULT].draw_distance == VIDEO_DRAW_DYNAMIC && video_presets[VIDEO_PRESET_FIDELITY].draw_distance == VIDEO_DRAW_INDEX(75) &&
                video_presets[VIDEO_PRESET_XTREME].draw_distance == VIDEO_DRAW_INDEX(90) && video_presets[VIDEO_PRESET_PERFORMANCE].draw_distance == VIDEO_DRAW_INDEX(30));
-        assert(video_presets[VIDEO_PRESET_DEFAULT].object_detail == VIDEO_OBJECT_DYNAMIC && video_presets[VIDEO_PRESET_FIDELITY].object_detail == VIDEO_OBJECT_DYNAMIC &&
+        assert(video_presets[VIDEO_PRESET_DEFAULT].object_detail == VIDEO_OBJECT_DYNAMIC && video_presets[VIDEO_PRESET_FIDELITY].object_detail == VIDEO_OBJECT_BALANCED &&
                video_presets[VIDEO_PRESET_XTREME].object_detail == VIDEO_OBJECT_XTREME && video_presets[VIDEO_PRESET_PERFORMANCE].object_detail == VIDEO_OBJECT_PERFORMANCE);
         menu_init(&a);   /* a hand-picked mix with 90% stays at v38 */
         video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
@@ -1132,18 +1138,20 @@ int main(void) {
         menu_init(&a); a.video.draw_distance = VIDEO_DRAW_DYNAMIC;
         settings_pack(&a, blob);
         menu_init(&b);
-        assert(blob[304] == 101 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.draw_distance == VIDEO_DRAW_DYNAMIC);
+        assert(blob[304] == 102 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.draw_distance == VIDEO_DRAW_DYNAMIC);   /* v43 */
+        a.video.draw_distance = VIDEO_DRAW_DYNAMIC_STRONG; settings_pack(&a, blob);
+        assert(blob[304] == 101 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.draw_distance == VIDEO_DRAW_DYNAMIC_STRONG);   /* the v39-42 DYNAMIC's byte */
         menu_init(&a); video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);   /* a new profile is Balanced with DYNAMIC */
         assert(a.video.draw_distance == VIDEO_DRAW_DYNAMIC);
-        blob[304] = 102;   /* past DYNAMIC: clamps to it */
+        blob[304] = 103;   /* past the last value: clamps to the last stored value (DYNAMIC) */
         menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.draw_distance == VIDEO_DRAW_DYNAMIC);
     }
     {   /* v39 (user 2026-10-28): OBJECT DETAIL DYNAMIC is value 0, LOW .. SUPER HIGH moved from 0..3 to 1..4. Raw v38 bytes (old values) through the real loader. */
-        assert(video_object_tier(VIDEO_OBJECT_DYNAMIC) == 1 && video_object_tier(VIDEO_OBJECT_PERFORMANCE) == 0 && video_object_tier(VIDEO_OBJECT_BALANCED) == 1 &&
+        assert(video_object_tier(VIDEO_OBJECT_DYNAMIC) == 1 && video_object_tier(VIDEO_OBJECT_DYNAMIC_STRONG) == 1 && video_object_tier(VIDEO_OBJECT_PERFORMANCE) == 0 && video_object_tier(VIDEO_OBJECT_BALANCED) == 1 &&
                video_object_tier(VIDEO_OBJECT_FIDELITY) == 2 && video_object_tier(VIDEO_OBJECT_XTREME) == 3 && video_object_tier(-1) == 3 && video_object_tier(9) == 3);
         assert(video_presets[VIDEO_PRESET_PERFORMANCE].object_detail == VIDEO_OBJECT_PERFORMANCE && video_presets[VIDEO_PRESET_DEFAULT].object_detail == VIDEO_OBJECT_DYNAMIC &&
-               video_presets[VIDEO_PRESET_FIDELITY].object_detail == VIDEO_OBJECT_DYNAMIC && video_presets[VIDEO_PRESET_XTREME].object_detail == VIDEO_OBJECT_XTREME);
+               video_presets[VIDEO_PRESET_FIDELITY].object_detail == VIDEO_OBJECT_BALANCED && video_presets[VIDEO_PRESET_XTREME].object_detail == VIDEO_OBJECT_XTREME);
         static const uint8_t old_byte[VIDEO_PRESETS] = { 0, 1, 2, 3 };   /* what a v38 build stored for each preset */
         for (int p = 0; p < VIDEO_PRESETS; p++) {   /* an exact v38 preset loads as that preset: Balanced with DYNAMIC, the others their tier one value up */
             menu_init(&a);
@@ -1173,7 +1181,7 @@ int main(void) {
             menu_init(&a); a.video.object_detail = od;
             settings_pack(&a, blob);
             menu_init(&b);
-            assert(blob[4] == 42 && blob[305] == od && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_detail == od);
+            assert(blob[4] == 43 && blob[305] == od && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_detail == od);
         }
         menu_init(&a);   /* a v39 Balanced with MEDIUM picked by hand is a choice: CUSTOM, stays MEDIUM */
         a.video.object_detail = VIDEO_OBJECT_BALANCED;
@@ -1182,17 +1190,17 @@ int main(void) {
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_detail == VIDEO_OBJECT_BALANCED && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
         menu_init(&a);   /* a new profile: Balanced, DYNAMIC */
         assert(a.video.object_detail == VIDEO_OBJECT_DYNAMIC && video_preset_of(&a.video) == VIDEO_PRESET_DEFAULT);
-        blob[305] = 9;   /* past the last value: SUPER HIGH */
-        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_detail == VIDEO_OBJECT_XTREME);
+        blob[305] = 9;   /* past the last stored value: clamps to it (DYNAMIC since v43) */
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_detail == VIDEO_OBJECT_DETAIL_LEVELS - 1);
     }
     {   /* FAR PROPS (user 2026-10-29): HALOCFG v40 byte 319 bit 1 (written since v39, read since v40); every preset and a new profile ON; any v39 or older save ON, even with the bit clear there */
         menu_t a, b; uint8_t blob[SETTINGS_SIZE];
         menu_init(&a);
         assert(a.video.far_props == 1 && video_preset_of(&a.video) == VIDEO_PRESET_DEFAULT);
         settings_pack(&a, blob);
-        assert((blob[319] & 2) && blob[4] == 42);
+        assert((blob[319] & 2) && blob[4] == 43);
         a.video.far_props = 0; settings_pack(&a, blob);
-        assert(!(blob[319] & 2) && blob[4] == 42);
+        assert(!(blob[319] & 2) && blob[4] == 43);
         menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.far_props == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
         for (int ver = 19; ver < 40; ver++) {
@@ -1212,7 +1220,7 @@ int main(void) {
         a.video.draw_distance = VIDEO_DRAW_INDEX(85); a.video.object_detail = VIDEO_OBJECT_FIDELITY; a.video.detail_distance = 2; a.video.object_shadows = VIDEO_SHADOW_WORLD_SERIES;
         a.video.frame_rate = VIDEO_FPS_UNCAPPED; a.video.armour_detail = 0; a.video.age = 12; a.video.campaign_fov = 75; a.video.far_props = 0;
         settings_pack(&a, blob);
-        assert(blob[4] == 42 && !(blob[319] & 2));
+        assert(blob[4] == 43 && !(blob[319] & 2));
         menu_init(&c);
         assert(settings_unpack(&c, blob, sizeof(blob)) == 0 && c.video.far_props == 0 && video_preset_of(&c.video) == VIDEO_PRESET_CUSTOM);   /* v40: the bit is read, OFF stays OFF */
         blob[4] = 39;
@@ -1236,7 +1244,7 @@ int main(void) {
         menu_init(&a);
         assert(SETTINGS_SIZE == 334 && a.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT);
         settings_pack(&a, blob);
-        assert(blob[325] == VIDEO_FLASH_SENS_DEFAULT && blob[4] == 42);
+        assert(blob[325] == VIDEO_FLASH_SENS_DEFAULT && blob[4] == 43);
         for (int i = 0; i < VIDEO_FLASH_SENS_COUNT; i++) {
             a.video.flash_sens = i; settings_pack(&a, blob);
             menu_init(&b);
@@ -1249,6 +1257,52 @@ int main(void) {
         a.video.flash_sens = 5; settings_pack(&a, blob);
         menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == video_preset_of(&a.video) && b.video.flash_sens == 5);   /* no preset involvement */
+    }
+    {   /* HALOCFG v43 (her picks 2026-11-02): a v42 save that is exactly a v42 preset (WATER RIPPLES not compared) takes the v43 preset, its WATER RIPPLES and, with the preset's lens,
+         * its FOV; any other mix keeps every value (the old DYNAMIC values read STRONG); EXPERIENCE: byte 327 bit 2, a v42 save counts as answered, a new profile asks */
+        menu_t a, b; uint8_t blob[SETTINGS_SIZE];
+        static const struct { int draw, object, flash, detail, bump, wall, refl, objdist, fov; } v42[VIDEO_PRESETS] = {
+            { VIDEO_DRAW_INDEX(30), VIDEO_OBJECT_PERFORMANCE, 0, 1, 0, VIDEO_REFL_OFF, 0, 1, 60 },
+            { VIDEO_DRAW_DYNAMIC_STRONG, VIDEO_OBJECT_DYNAMIC_STRONG, 1, 5, 1, VIDEO_WALL_GLASS, 2, 1, 60 },
+            { VIDEO_DRAW_INDEX(90), VIDEO_OBJECT_DYNAMIC_STRONG, 1, 5, 4, VIDEO_REFL_FULL, 3, 4, 70 },
+            { VIDEO_DRAW_INDEX(90), VIDEO_OBJECT_XTREME, 1, 6, 6, VIDEO_REFL_FULL, 4, VIDEO_OBJECT_DISTANCE_FAR, 70 } };
+        for (int p = 0; p < VIDEO_PRESETS; p++)
+            for (int water = 0; water <= VIDEO_WATER_RIPPLE_STEPS; water += 2) {
+                menu_init(&a);
+                video_apply_preset(&a.video, p);
+                a.video.draw_distance = v42[p].draw; a.video.object_detail = v42[p].object; a.video.flash_objects = v42[p].flash; a.video.detail_distance = v42[p].detail;
+                a.video.bump_distance = v42[p].bump; a.video.reflection_environment = v42[p].wall; a.video.reflection_distance = v42[p].refl; a.video.object_distance = v42[p].objdist;
+                a.video.campaign_fov = v42[p].fov; a.video.shader_water = water; a.video.age = 30;
+                settings_pack(&a, blob); blob[4] = 42; blob[327] &= 3;
+                menu_init(&b);
+                assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == p && b.experience_asked && b.video.age == VIDEO_AGE_DEFAULT);
+                assert(b.video.shader_water == video_presets[p].shader_water && b.video.campaign_fov == video_preset_fov(p));
+                a.video.particles = (a.video.particles + 1) % VIDEO_PARTICLE_COUNT;   /* a hand-picked mix: every value kept */
+                settings_pack(&a, blob); blob[4] = 42;
+                menu_init(&b);
+                assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM && b.video.draw_distance == v42[p].draw &&
+                       b.video.object_detail == v42[p].object && b.video.flash_objects == v42[p].flash && b.video.detail_distance == v42[p].detail && b.video.shader_water == water &&
+                       b.video.campaign_fov == v42[p].fov);
+            }
+        assert(video_presets[VIDEO_PRESET_PERFORMANCE].flash_objects == 1 && video_presets[VIDEO_PRESET_PERFORMANCE].shader_water == 0 && video_presets[VIDEO_PRESET_DEFAULT].shader_water == 0 &&
+               video_presets[VIDEO_PRESET_FIDELITY].shader_water == VIDEO_WATER_RIPPLE_STEPS && video_presets[VIDEO_PRESET_XTREME].shader_water == VIDEO_WATER_RIPPLE_STEPS);
+        menu_init(&a);   /* the v42 Fidelity with a lens of its own: Fidelity's values, the lens kept (so CUSTOM by the lens alone) */
+        video_apply_preset(&a.video, VIDEO_PRESET_FIDELITY);
+        a.video.draw_distance = v42[2].draw; a.video.object_detail = v42[2].object; a.video.detail_distance = v42[2].detail; a.video.bump_distance = v42[2].bump;
+        a.video.reflection_environment = v42[2].wall; a.video.reflection_distance = v42[2].refl; a.video.object_distance = v42[2].objdist; a.video.campaign_fov = 80;
+        settings_pack(&a, blob); blob[4] = 42;
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.campaign_fov == 80 && video_preset_match(&b.video, 0) == VIDEO_PRESET_CUSTOM &&
+               b.video.draw_distance == VIDEO_DRAW_INDEX(75) && b.video.object_detail == VIDEO_OBJECT_BALANCED && b.video.shader_water == VIDEO_WATER_RIPPLE_STEPS);
+        /* EXPERIENCE */
+        menu_init(&a);
+        assert(!a.experience_asked);
+        settings_pack(&a, blob);
+        assert(!(blob[327] & 4) && settings_unpack(&b, blob, sizeof(blob)) == 0 && !b.experience_asked);
+        a.experience_asked = 1; a.theme = 1; a.theme_asked = 1; settings_pack(&a, blob);
+        assert(blob[327] == 7 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.experience_asked && b.theme == 1 && b.theme_asked);
+        blob[327] = 0; blob[4] = 42;
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.experience_asked && !b.theme_asked);   /* v42: the theme by its bits, the experience answered */
     }
     puts("Settings pack/unpack, clamping and rejection: PASS");
     return 0;

@@ -4,7 +4,7 @@
  * The source line of each block says where the numbers come from; "estimate" means no measurement exists and the figure is the ordering the row's own hint text gives
  * (little / more / most) or a count ratio. Distance rows scale a surface the distance reaches: ceil(4 * (value / largest)^2), at least 1 for any value above off. */
 /* Menu text pass 2026-10-24: the README, docs/CONTROLS.md and the value notes no longer carry cost wording (the pips ARE the cost). The wording these figures were first read from ("little CPU", "frees VRAM", "a quarter less texture memory", ...) is recorded in docs/PERF_NOTES.md "Video menu text pass"; the figures and their reasons below stand. */
-#define MAXV 16
+#define MAXV 17
 
 typedef struct { video_row_id_t row; int count; const char *source; video_cost_t cost[MAXV]; } row_cost_t;
 
@@ -20,8 +20,8 @@ static const row_cost_t table[] = {
     { VROW_ANTI_ALIASING, 2, "README Anti-aliasing row: twice the width", { { 0, 0, 0 }, { 0, 4, 4 } } },
     /* DRAW DISTANCE 30 .. 100 % in 5 % steps: the far clip, so the world surface (area, ceil(4 * pct^2)) that is submitted: CPU per transformed vertex and the GPU's polygons.
      * No memory. SOURCE: README Draw distance paragraph; PERF_NOTES "BSP is ~1.4-1.7 us per transformed vertex"; the area rule is an estimate. */
-    { VROW_DRAW_DISTANCE, 16, "PERF_NOTES BSP per vertex cost; area rule is an estimate; DYNAMIC (starts at 90%, up to 100%) is shown as the dearest step",
-      { { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 2, 2, 0 }, { 2, 2, 0 }, { 2, 2, 0 }, { 2, 2, 0 }, { 3, 3, 0 }, { 3, 3, 0 }, { 3, 3, 0 }, { 4, 4, 0 }, { 4, 4, 0 }, { 4, 4, 0 }, { 4, 4, 0 } } },
+    { VROW_DRAW_DISTANCE, 17, "PERF_NOTES BSP per vertex cost; area rule is an estimate; both DYNAMIC values (up to 90%) are shown as the dearest step",
+      { { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 2, 2, 0 }, { 2, 2, 0 }, { 2, 2, 0 }, { 2, 2, 0 }, { 3, 3, 0 }, { 3, 3, 0 }, { 3, 3, 0 }, { 4, 4, 0 }, { 4, 4, 0 }, { 4, 4, 0 }, { 4, 4, 0 }, { 4, 4, 0 } } },
     /* DETAIL DISTANCE off, 3, 6, 9, 12, 16, 24 wu: each wall in range gets one more pass (README): area rule, ceil(4 * (d / 24)^2). VRAM: about 8 KB per VQ detail map
      * (docs/archive/graphics/DETAIL_MAPS.md), a few maps: 1 for any distance above off. */
     { VROW_DETAIL_DISTANCE, 7, "README Detail distance row; docs/archive/graphics/DETAIL_MAPS.md 8 KB per map; area rule is an estimate",
@@ -41,7 +41,7 @@ static const row_cost_t table[] = {
      * person arms (990 / 1300 / 1618 / 1618) against the top level: round(4 * share) = 2, 2, 3, 4. CPU per model vertex 2.0-3.2 us (PERF_NOTES), GPU per triangle.
      * VRAM: no figure (the model textures do not change with the level, the cutscene exceptions are in the README). SOURCE: README presets table.
      * DYNAMIC (menu value 0, HALOCFG v39): MEDIUM's models, lighter only while frames are slow (level.c FRAME FAR): shown as MEDIUM, its dearest case. */
-    { VROW_OBJECT_DETAIL, 5, "README presets table: triangle counts; DYNAMIC shown as MEDIUM (its dearest case)", { { 2, 2, -1 }, { 2, 2, -1 }, { 2, 2, -1 }, { 3, 3, -1 }, { 4, 4, -1 } } },
+    { VROW_OBJECT_DETAIL, 6, "README presets table: triangle counts; both DYNAMIC values shown as MEDIUM (their dearest case)", { { 2, 2, -1 }, { 2, 2, -1 }, { 2, 2, -1 }, { 3, 3, -1 }, { 4, 4, -1 }, { 2, 2, -1 } } },
     /* OBJECT LIGHTING FIXED SUN, ROOM LIGHT, ROOM + LAMPS, ROOM + ALL LAMPS. The sun is the baseline (0). ROOM LIGHT is one lightmap lookup a model ("little CPU"). ROOM + LAMPS
      * lights at most DYN_WORLD_BUDGET = 1500 wall vertices a frame (docs/archive/campaign/CAMPAIGN_PRESENTATION.md) at the BSP's 1.2-2.1 us a vertex (PERF_NOTES): a few ms. ALL LAMPS has
      * no cap. GPU and VRAM: none (vertex colours; the lamps' glow is baked). */
@@ -131,7 +131,7 @@ int video_cost_of(const video_t *v, video_row_id_t row, video_cost_t *cost) {
 
 int video_cost_animate(const video_t *v, video_row_id_t row, uint32_t now_ms, video_cost_t *cost) {
     if (!video_cost_of(v, row, cost)) return 0;
-    const int dynamic = (row == VROW_DRAW_DISTANCE && v->draw_distance == VIDEO_DRAW_DYNAMIC) || (row == VROW_OBJECT_DETAIL && v->object_detail == VIDEO_OBJECT_DYNAMIC);
+    const int dynamic = (row == VROW_DRAW_DISTANCE && video_draw_dynamic(v->draw_distance)) || (row == VROW_OBJECT_DETAIL && video_object_dynamic(v->object_detail));
     if (dynamic) {   /* the worst case the table holds is the peak of the loop; a resource with no figure (-1) and the VRAM stay as they are */
         if (cost->cpu > 0) cost->cpu = (int8_t)pip_level_dynamic(now_ms, cost->cpu);
         if (cost->gpu > 0) cost->gpu = (int8_t)pip_level_dynamic(now_ms, cost->gpu);
