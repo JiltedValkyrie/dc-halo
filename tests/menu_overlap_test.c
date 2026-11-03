@@ -12,6 +12,12 @@
 #include "firefight_players.h"
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include "map_mp.h"   /* the MULTIPLAYER page (tests/test_menu_overlap.py builds it a second time with the MP ELF's -D) */
+/* src/net.h stubs: built without -O, every file that includes net_play.h keeps its noinline net_play_open / net_play_end, which call the link.
+ * The link never comes up here (DOWN), so the pages draw offline. */
+int net_link_open(uint16_t local_port, const net_static_t *static_ip) { (void)local_port; (void)static_ip; return -1; }
+int net_link_state(void) { return NET_L_DOWN; }
+uint16_t net_link_port(void) { return 0; }
+int net_link_send(uint32_t ip, uint16_t port, const void *buf, unsigned len) { (void)ip; (void)port; (void)buf; (void)len; return -1; }
 #endif
 
 static const font_id_t font_of[3] = { FONT_INTERSTATE, FONT_LARGE, FONT_SMALL };
