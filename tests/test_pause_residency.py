@@ -29,6 +29,7 @@ static float sky_zclip(int legacy) { return legacy ? 0.0001f : 1e-9f; }
 static void shadow_proxy_sync(void) {}   /* the shadow proxy rows follow the shadow option on resume (level.c; f2): stubbed */
 static void rumble_pause(int on) { (void)on; }   /* rumble.h: the pause silences the motor (2ca15e2, 72b3a8e): stubbed */
 static void rumble_apply_strength(void) {}   /* level.c: RUMBLE STRENGTH read every pause frame: stubbed */
+static void pause_fonts_sync(int open) { (void)open; }   /* level.c: the pause menu fonts in and out: stubbed */
 static int ff_profile_held;   /* FIREFIGHT FRAME RATE 60 holds its video profile in the menu: the resume does not save then (level.c; 77): 0 here */
 #define PROFILE_JOB(job, statement) do { statement; } while(0)
 #define MAPLE_FUNC_CONTROLLER 1
@@ -125,28 +126,27 @@ static void check(int action) {
 }
 int main(void) {
     begin();tap(CONT_B);check(2);
-    begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);   /* DEBUG INFO is row 4 since RESTART LEVEL */
-    tap(CONT_A);input(CONT_A);tap(CONT_B);check(2);assert(show_stats && menu.debug_info);
+    begin();show_stats=1;menu.dirty=1;tap(CONT_B);check(2);assert(show_stats && menu.debug_info);   /* the panel survives a pause (set on SETTINGS > DEBUG) */
     begin();tap(CONT_DPAD_DOWN);tap(CONT_A);check(3);
     begin();tap(CONT_DPAD_UP);tap(CONT_A);check(4);
-    begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);
+    begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);   /* MAIN MENU */
     tap(CONT_A); /* Regular menu campaign entry returns to pause, no reload. */
     tap(CONT_B);check(2);
     /* a VIDEO tab from the resident menu: an option change applies on resume without a PVR restart (a new resolution waits for the next level) */
-    begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);   /* SETTINGS / MAIN MENU */
-    for (int row = 0; row < 2; row++) tap(CONT_DPAD_DOWN);   /* a campaign running hides FIREFIGHT / DREAMCAST MAGIC / DISCOGRAPHY / CREDITS (menu.c main_hidden): CAMPAIGN, SETTINGS, VIDEO */
-    tap(CONT_A);                                                    /* VIDEO (the main menu order is menu_main_order, menu.h) */
-    tap(CONT_LTRIG);tap(CONT_LTRIG);                                /* L wraps from DISPLAY to SHADERS, then EFFECTS */
+    begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);   /* SETTINGS */
+    menu.settings_row=SROW_VIDEO;
+    tap(CONT_A);                                                    /* VIDEO */
+    tap(CONT_LTRIG);                                                /* L wraps from DISPLAY to EFFECTS */
     tap(CONT_DPAD_LEFT);                                            /* EFFECTS starts on particles: 128 -> 64 */
-    tap(CONT_B);tap(CONT_B);tap(CONT_B);                            /* main menu, pause, resume */
+    tap(CONT_B);tap(CONT_B);tap(CONT_B);                            /* hub, pause, resume */
     assert(resident_pause()==2);
     assert(menu.video.particles==VIDEO_PARTICLE_DEFAULT-1 && menu.page==PAGE_PAUSE);
     assert(!video_changes && option_applies==1 && saves==1 && !menu.dirty);
     assert(draws==length && !pause_active);
     /* XTREME at 320x240 in a running game: a failed save keeps the game, the options go back and the page says why; a saved one quits (4) */
     menu.video.res_index=1;
-    begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);   /* SETTINGS / MAIN MENU */
-    for (int row = 0; row < 2; row++) tap(CONT_DPAD_DOWN);   /* a campaign running hides FIREFIGHT / DREAMCAST MAGIC / DISCOGRAPHY / CREDITS (menu.c main_hidden): CAMPAIGN, SETTINGS, VIDEO */
+    begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);   /* SETTINGS */
+    menu.settings_row=SROW_VIDEO;
     tap(CONT_A);   /* VIDEO */
     video_apply_preset(&menu.video,VIDEO_PRESET_FIDELITY);menu.video.res_index=1;
     save_result=0;save_calls=0;

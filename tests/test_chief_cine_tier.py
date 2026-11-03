@@ -22,7 +22,7 @@ class ChiefTier(unittest.TestCase):
         self.assertIn("#define CHIEF_HIGH_NEAR 5.0f", level)
         self.assertIn("#define CHIEF_HIGH_FAR 5.5f", level)
         self.assertIn("#define CHIEF_HIGH_ALWAYS 1", level)
-        self.assertIn("chief_cine_near = video && video->object_detail == VIDEO_OBJECT_DYNAMIC && cine_tier == MODEL_TIER_BALANCED;", level)
+        self.assertIn("chief_cine_near = video && video_object_dynamic(video->object_detail) && cine_tier == MODEL_TIER_BALANCED;", level)
         self.assertIn("? chief_balanced_pick(m->tier.rows ? (int)placement_order[k].i + 1 : 0, dist2, model_tier_cinematic(&m->tier, cine_tier,", level)
         menu = read("src/menu.h")
         self.assertIn("#define VIDEO_CUT_DEFAULT 1", menu)   # CUTSCENE DETAIL of Balanced stays MEDIUM

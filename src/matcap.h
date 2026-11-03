@@ -89,4 +89,25 @@ static inline float matcap_glass_uv(shz_vec3_t n, shz_vec3_t p, float pole_start
     return shz_saturatef((pole_start - r.z * inv) * pole_slope);
 }
 
+/* The title ring's sheen (F-RING-SHEEN, src/scene.c): matcap_vertex's uv with n turned to the eye, -> the facing fade, smoothstep of cos over .05 .. .25 (kills the rim). n, p in VIEW space. */
+static inline float matcap_sheen(shz_vec3_t n, shz_vec3_t p, float *u, float *v) {
+    float e2 = shz_vec3_dot(p, p);
+    float inv = shz_inv_sqrtf(e2);
+    float l = e2 * inv;
+    float d = shz_vec3_dot(n, p);
+    if (d > 0.0f) {
+        n = shz_vec3_neg(n);
+        d = -d;
+    }
+    shz_vec3_t r = shz_vec3_reflect(p, n);
+    float s = 2.0f * l * (l - r.z);
+    if (s < 1e-12f)
+        s = 1e-12f;
+    float k = 0.5f * shz_inv_sqrtf(s);
+    *u = 0.5f + r.x * k;
+    *v = 0.5f - r.y * k;
+    float w = shz_saturatef((-d * inv - 0.05f) * 5.0f);
+    return w * w * (3.0f - 2.0f * w);
+}
+
 #endif

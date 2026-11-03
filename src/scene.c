@@ -10,11 +10,12 @@
 #include "cam_observer.h"
 #include "menu_widgets.h"
 #include "sky_depth.h"
+#include "matcap.h"
 #include "outpost_story_art.h"   /* the BRIEFING page's story picture, under the frame */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 typedef struct { float x,y,z,u,v; } vertex_t;
-typedef struct { pvr_ptr_t data; uint32_t w,h; } texture_t;
+typedef struct { pvr_ptr_t data; uint32_t w,h,format; } texture_t;   /* format: 0 ARGB4444, 1 RGB565 (F-TITLE-SKY) */
 typedef struct {
     uint32_t texture, blend, count, indices_count;
     uint32_t sky;   /* 0: the ring; k: the k-th sky_ui part (every vertex past SKY_RADIUS), drawn in the sky band (sky_depth.h) */
@@ -24,7 +25,9 @@ typedef struct {
 } part_t;
 typedef struct { float camera[7], duration, delay; } step_t;
 
-static texture_t textures[16], logo;
+static texture_t textures[16];
+typedef struct { void *data; pvr_poly_hdr_t header; unsigned art_w, art_h; float u, v; } logo_t;   /* tools/extract-menu-graphics.py bake_logo */
+static logo_t logo, logo_title;
 static part_t parts[16];
 static vertex_t *camera_vertices; /* shared scratch: largest part only */
 static uint32_t camera_capacity;
@@ -39,8 +42,9 @@ static pvr_ptr_t ui_texture;
  * (it was a static in the image .bss). Zeroed once: the margin the 640 x 480 frame never covers must reach the texture as transparent black. NULL when the heap said no. */
 #define UPLOAD_BYTES (1024*512*2)
 static uint16_t *upload;
-static pvr_poly_hdr_t ui_header,logo_header,glow_header;
+static pvr_poly_hdr_t ui_header,glow_header;
 static int glow_on,glow_x,glow_y,glow_w,glow_h;   /* scene_set_glow */
+static int wash_mode;   /* scene_set_wash */
 static int ui_uploaded,ui_hold;                    /* the frame texture holds the last upload; scene_hold_ui skips the next */
 
 /* sky_ui's parts sit 6900 .. 27000 wu out, the ring within 40 of the camera. Their own 1/w (3.7e-5 .. 1.5e-4) straddles the PVR's background plane
@@ -81,18 +85,50 @@ static int read_texture(FILE *f, texture_t *t, unsigned w, unsigned h) {
 static void make_header(pvr_poly_hdr_t *h, texture_t *t, int blend) {
     pvr_poly_cxt_t c;
     pvr_poly_cxt_txr(&c,blend ? PVR_LIST_TR_POLY : PVR_LIST_OP_POLY,
-        PVR_TXRFMT_ARGB4444|PVR_TXRFMT_NONTWIDDLED,t->w,t->h,t->data,PVR_FILTER_BILINEAR);
+        (t->format==1 ? PVR_TXRFMT_RGB565 : PVR_TXRFMT_ARGB4444)|PVR_TXRFMT_NONTWIDDLED,t->w,t->h,t->data,PVR_FILTER_BILINEAR);
     c.gen.culling=PVR_CULLING_NONE;
     if (blend) c.depth.write=PVR_DEPTHWRITE_DISABLE;
     if (blend==1) {
         c.blend.src=PVR_BLEND_ONE; c.blend.dst=PVR_BLEND_ONE;
     } else if (blend==2) {
         c.blend.src=PVR_BLEND_DESTCOLOR; c.blend.dst=PVR_BLEND_ZERO;
+    } else if (blend==4) {   /* a lens flare reflection */
+        c.blend.src=PVR_BLEND_SRCALPHA; c.blend.dst=PVR_BLEND_ONE;
+        c.txr.env=PVR_TXRENV_MODULATEALPHA;
+        c.txr.uv_clamp=PVR_UVCLAMP_UV;
     }
     pvr_poly_compile(h,&c);
 }
 
+/* F-RING-RELIEF: the title's star glint, when scene.bin carries it: 32x32 PAL4, 512 B VRAM, palette bank 31, additive at a world point, depth tested */
+static pvr_ptr_t glint_data;
+static pvr_poly_hdr_t glint_header;
+static float glint_point[3];
+
+/* F-TITLE-SUN, when scene.bin carries it: sky_ui light 0's lens, render_sky.c:218-232, rasterizer_lights.c:923-1192, on the menu's heap (no level carries it). The 7 bitmaps are scene textures from `first`.
+ * A row: mirror position, half size at unit depth, alpha, rgb | bitmap << 24; the exporter resolved reflection 0's brightness, the tints and the T^6 centre (last row, DEPARTURE: no such PVR combiner). */
+#define FLARE_BITMAPS 7
+#define FLARE_ROWS 14
+#define FLARE_OCCLUSION (50.0f/1023.875f)   /* the tag's occlusion radius at the sky light's distance (render_sky.c:230) */
+#define FLARE_Z 800.0f   /* over the ring, under the wash (900) */
+typedef struct { float position,half,alpha; uint32_t rgb_bitmap; } flare_row_t;
+typedef struct { pvr_poly_hdr_t header[FLARE_BITMAPS]; flare_row_t row[FLARE_ROWS]; float direction[3],shown; uint64_t last; } flare_t;
+static flare_t *flare;
+
+/* F-RING-SHEEN, when scene.bin carries it: the armour picture (matcap.h, 8 KB VRAM) additive on the hull, per vertex, on the menu's heap: no level carries it. Normals from the exporter. */
+#define SHEEN_GAIN 0.22f
+#define SHEEN_BLEND 5   /* triangle: between the hull (1) and its shadow (1.0001) */
+typedef struct { pvr_poly_hdr_t header; pvr_ptr_t texture; const part_t *part; uint32_t *colour; shz_vec3_t normal[]; } sheen_t;
+static sheen_t *sheen;
+
 static void unload_scene(void) {
+    free(flare);
+    flare=NULL;
+    if (sheen) pvr_mem_free(sheen->texture);
+    free(sheen);
+    sheen=NULL;
+    if (glint_data) pvr_mem_free(glint_data);
+    glint_data=NULL;
     for (unsigned i=0;i<16;++i) {
         if (textures[i].data) pvr_mem_free(textures[i].data);
         textures[i].data=NULL;
@@ -103,6 +139,82 @@ static void unload_scene(void) {
     part_count=texture_count=0;
     sky_parts=0;
     loaded=0;
+}
+
+/* A logo file: 'DCLG', canvas w h, art w h, format (0 ARGB4444, 1 PAL4, 2 PAL8), palette count, palette, texels. Banks of the 1024 entry palette: slot 0 PAL4 63 / PAL8 3, slot 1 PAL4 61 / PAL8 2. */
+static void load_logo(const char *path, logo_t *l, int slot) {
+    FILE *f=fopen(path,"rb");
+    if (!f) return;
+    uint16_t h[6], pal[256];
+    char magic[4];
+    void *pixels=NULL;
+    size_t size=0;
+    if (!read_exact(f,magic,4) || memcmp(magic,"DCLG",4) || !read_exact(f,h,sizeof(h)) || h[4]>2 || h[5]>(h[4]==1 ? 16 : 256) || !h[0] || !h[1] || h[0]>1024 || h[1]>1024 || h[0]&(h[0]-1) || h[1]&(h[1]-1) || !h[2] || !h[3] || h[2]>h[0] || h[3]>h[1] || !read_exact(f,pal,h[5]*2u)) printf("SCENE: %s is not a logo\n",path);
+    else {
+        size=(size_t)h[0]*h[1]*(h[4]==0 ? 16u : h[4]==1 ? 4u : 8u)/8u;
+        pixels=memalign(32,size);
+        if (pixels && !read_exact(f,pixels,size)) { free(pixels); pixels=NULL; }
+    }
+    fclose(f);
+    if (!pixels) return;
+    l->data=pvr_mem_malloc(size);
+    if (!l->data) printf("SCENE: no VRAM for %s (%lu KB)\n",path,(unsigned long)(size/1024));
+    else {
+        pvr_txr_load(pixels,l->data,size);
+        const int bank4=slot ? 61 : 63, bank8=slot ? 2 : 3;
+        if (h[4]) {
+            const int first=h[4]==1 ? bank4*16 : bank8*256;
+            pvr_set_pal_format(PVR_PAL_ARGB4444);
+            for (unsigned i=0; i<h[5]; i++) pvr_set_pal_entry(first+i,pal[i]);
+        }
+        pvr_poly_cxt_t c;
+        pvr_poly_cxt_txr(&c,PVR_LIST_TR_POLY,h[4]==0 ? PVR_TXRFMT_ARGB4444|PVR_TXRFMT_NONTWIDDLED : h[4]==1 ? PVR_TXRFMT_PAL4BPP|PVR_TXRFMT_4BPP_PAL(bank4) : PVR_TXRFMT_PAL8BPP|PVR_TXRFMT_8BPP_PAL(bank8),h[0],h[1],l->data,PVR_FILTER_BILINEAR);
+        c.gen.culling=PVR_CULLING_NONE;
+        c.depth.write=PVR_DEPTHWRITE_DISABLE;
+        pvr_poly_compile(&l->header,&c);
+        l->art_w=h[2]; l->art_h=h[3];
+        l->u=(float)h[2]/(float)h[0]; l->v=(float)h[3]/(float)h[1];
+    }
+    free(pixels);
+}
+
+/* No flare on anything short: the title is whole without it. */
+static void load_flare(FILE *f) {
+    uint32_t first;
+    flare=memalign(32,sizeof(*flare));
+    if (!flare) return;
+    memset(flare,0,sizeof(*flare));
+    int good=read_exact(f,&first,sizeof(first)) && first+FLARE_BITMAPS<=texture_count && read_exact(f,flare->direction,sizeof(flare->direction)) && read_exact(f,flare->row,sizeof(flare->row));
+    for (int i=0; good && i<FLARE_ROWS; i++) good=(flare->row[i].rgb_bitmap>>24)<FLARE_BITMAPS;
+    if (!good) { free(flare); flare=NULL; return; }
+    for (int i=0; i<FLARE_BITMAPS; i++) make_header(&flare->header[i],&textures[first+i],4);
+}
+
+/* 0: the file stops being read, no sheen; the title is whole without it. */
+static int load_sheen(FILE *f) {
+    const size_t texture_bytes=MATCAP_SIDE*MATCAP_SIDE*2;
+    uint32_t index;
+    if (!read_exact(f,&index,sizeof(index)) || index>=part_count) return 0;
+    const part_t *p=&parts[index];
+    sheen=memalign(32,sizeof(*sheen)+p->count*(sizeof(shz_vec3_t)+sizeof(uint32_t)));
+    uint16_t *texels=memalign(32,texture_bytes);
+    pvr_ptr_t texture=sheen && texels ? pvr_mem_malloc(texture_bytes) : NULL;
+    if (!texture || !read_exact(f,sheen->normal,p->count*sizeof(shz_vec3_t))) {
+        if (texture) pvr_mem_free(texture);
+        free(sheen); sheen=NULL;
+        free(texels);
+        printf("SCENE: no sheen\n");
+        return 0;
+    }
+    matcap_texture(texels,MATCAP_SIDE);
+    pvr_txr_load(texels,texture,texture_bytes);
+    free(texels);
+    texture_t t={texture,MATCAP_SIDE,MATCAP_SIDE,1};
+    make_header(&sheen->header,&t,1);
+    sheen->texture=texture;
+    sheen->part=p;
+    sheen->colour=(uint32_t *)&sheen->normal[p->count];
+    return 1;
 }
 
 int scene_init(void) {
@@ -126,12 +238,9 @@ int scene_init(void) {
         c.depth.write=PVR_DEPTHWRITE_DISABLE;
         pvr_poly_compile(&glow_header,&c);
     }
-    FILE *f=fopen("/cd/logo.argb","rb");
-    if (f) {
-        if (read_texture(f,&logo,512,256)) make_header(&logo_header,&logo,3);
-        fclose(f);
-    }
-    f=fopen("/cd/scene.bin","rb");
+    load_logo("/cd/logo.argb",&logo,0);
+    load_logo("/cd/logo_title.argb",&logo_title,1);   /* the title page's own art, when the disc has it */
+    FILE *f=fopen("/cd/scene.bin","rb");
     if (!f) return 0;
     uint32_t header[4];
     if (!read_exact(f,header,sizeof(header)) || memcmp(header,"DCS1",4) ||
@@ -145,10 +254,12 @@ int scene_init(void) {
             steps[i].duration<=0 || steps[i].delay<=0) goto bad;
         for (int j=0;j<7;++j) if (!finite_float(steps[i].camera[j])) goto bad;
     }
+    if (steps[0].delay>2.0f) steps[0].delay=2.0f;   /* Halo: DCE DEPARTURE (her ask): the ring_loop script sleeps 200 ticks, 6.67 s, on every step (extract-menu-graphics.py); step 0 at 2 s, every lap 4.67 s shorter */
     memcpy(start,current,sizeof(start));
     for (unsigned i=0;i<texture_count;++i) {
         uint32_t dim[2];
-        if (!read_exact(f,dim,sizeof(dim)) || !read_texture(f,&textures[i],dim[0],dim[1])) goto bad;
+        if (!read_exact(f,dim,sizeof(dim)) || dim[0]>>16>1 || !read_texture(f,&textures[i],dim[0]&0xffff,dim[1])) goto bad;
+        textures[i].format=dim[0]>>16;
     }
     for (unsigned i=0;i<part_count;++i) {
         part_t *p=&parts[i];
@@ -175,6 +286,26 @@ int scene_init(void) {
         if (p->sky) p->sky=++sky_parts;
         make_header(&p->header,&textures[p->texture],p->blend);
     }
+    {
+        char magic[4];
+        uint16_t pal[16];
+        uint8_t star[512] __attribute__((aligned(32)));
+        int tail=read_exact(f,magic,4);
+        if (tail && !memcmp(magic,"DCFL",4)) { load_flare(f); tail=read_exact(f,magic,4); }
+        if (tail && !memcmp(magic,"DCSH",4)) tail=load_sheen(f) && read_exact(f,magic,4);
+        if (tail && !memcmp(magic,"DCGL",4) && read_exact(f,glint_point,sizeof(glint_point)) && read_exact(f,pal,sizeof(pal)) && read_exact(f,star,sizeof(star))
+            && finite_float(glint_point[0]) && finite_float(glint_point[1]) && finite_float(glint_point[2]) && (glint_data=pvr_mem_malloc(sizeof(star)))) {
+            pvr_txr_load(star,glint_data,sizeof(star));
+            pvr_set_pal_format(PVR_PAL_ARGB4444);
+            for (int i=0; i<16; i++) pvr_set_pal_entry(496+i,pal[i]);
+            pvr_poly_cxt_t c;
+            pvr_poly_cxt_txr(&c,PVR_LIST_TR_POLY,PVR_TXRFMT_PAL4BPP|PVR_TXRFMT_4BPP_PAL(31),32,32,glint_data,PVR_FILTER_BILINEAR);
+            c.gen.culling=PVR_CULLING_NONE;
+            c.depth.write=PVR_DEPTHWRITE_DISABLE;
+            c.blend.src=PVR_BLEND_ONE;c.blend.dst=PVR_BLEND_ONE;
+            pvr_poly_compile(&glint_header,&c);
+        }
+    }
     fclose(f);
     loaded=1;
     printf("SCENE: loaded, %lu KB VRAM free\n",(unsigned long)(pvr_mem_available()/1024));
@@ -192,6 +323,8 @@ void scene_shutdown(void) {
     osa_menu_release();   /* OUTPOST's briefing picture (outpost_story_art.h) goes with the menu's video memory */
     if (logo.data) pvr_mem_free(logo.data);
     logo.data=NULL;
+    if (logo_title.data) pvr_mem_free(logo_title.data);
+    logo_title.data=NULL;
     if (ui_texture) pvr_mem_free(ui_texture);
     ui_texture=NULL;
     free(upload);   /* F1: the 1 MB staging copy goes with the menu */
@@ -257,10 +390,11 @@ static vertex_t intersection(vertex_t a,vertex_t b) {
     return v;
 }
 
-static void triangle(vertex_t *v,int blend,uint32_t sky) {
+static void triangle(vertex_t *v,int blend,uint32_t sky,const uint32_t *colour) {
     pvr_vertex_t out;
     out.argb=0xffffffff;out.oargb=0;
     for (int i=0;i<3;++i) {
+        if (colour) out.argb=colour[i];
         float inv=shz_invf_fsrra(v[i].z); /* clipped to positive near depth */
         out.flags=i==2 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
         out.x=x_off+320+v[i].x*inv*focal*x_squeeze;
@@ -268,7 +402,7 @@ static void triangle(vertex_t *v,int blend,uint32_t sky) {
         if (sky) {
             float k=inv*SKY_SCALE;
             out.z=(k<SKY_INV_MAX*1.6f ? k : SKY_INV_MAX*1.6f)*(float)sky*SKY_Z_UNIT;
-        } else out.z=inv*(blend==2 ? 1.0001f : 1);
+        } else out.z=inv*(blend==2 ? 1.0001f : blend==SHEEN_BLEND ? 1.00005f : 1);
         out.u=v[i].u;out.v=v[i].v;
         pvr_prim(&out,sizeof(out));
     }
@@ -289,17 +423,17 @@ static void draw_part(part_t *p) {
             if (cur.z>=0.05f) clipped[count++]=cur;
             last=cur;
         }
-        if (count>=3) triangle(clipped,p->blend,p->sky);
+        if (count>=3) triangle(clipped,p->blend,p->sky,NULL);
         if (count==4) {
             vertex_t second[3]={clipped[0],clipped[2],clipped[3]};
-            triangle(second,p->blend,p->sky);
+            triangle(second,p->blend,p->sky,NULL);
         }
     }
 }
 
-static void quad(pvr_poly_hdr_t *header,float x,float y,float w,float h,float u,float v,float z) {
+static void quad(pvr_poly_hdr_t *header,float x,float y,float w,float h,float u,float v,float z,uint32_t argb) {
     pvr_vertex_t p={0};
-    p.argb=0xffffffff;p.z=z;
+    p.argb=argb;p.z=z;
     pvr_prim(header,sizeof(*header));
     p.flags=PVR_CMD_VERTEX;p.x=x;p.y=y;p.u=0;p.v=0;pvr_prim(&p,sizeof(p));
     p.x=x+w;p.u=u;pvr_prim(&p,sizeof(p));
@@ -307,8 +441,91 @@ static void quad(pvr_poly_hdr_t *header,float x,float y,float w,float h,float u,
     p.flags=PVR_CMD_VERTEX_EOL;p.x=x+w;p.u=u;pvr_prim(&p,sizeof(p));
 }
 
+/* The hull's lit vertices: view space reflection into the armour picture, faded by facing. camera_vertices keeps the part's uv here. */
+static void draw_sheen(void) {
+    const part_t *h=sheen->part;
+    shz_xmtrx_load_3x4(&camera_matrix);
+    for (unsigned i=0;i<h->count;++i) {
+        vertex_t *o=&camera_vertices[i];
+        *o=camera_vertex(h->vertices[i]);
+        const uint32_t g=(uint32_t)(matcap_sheen(shz_xmtrx_transform_vec3(sheen->normal[i]),shz_vec3_init(o->x,o->y,o->z),&o->u,&o->v)*SHEEN_GAIN*255.0f+0.5f);
+        sheen->colour[i]=0xff000000u|g<<16|g<<8|g;
+    }
+    pvr_prim(&sheen->header,sizeof(sheen->header));
+    for (unsigned i=0;i<h->indices_count;i+=3) {
+        const uint16_t *t=&h->indices[i];
+        vertex_t v[3]={camera_vertices[t[0]],camera_vertices[t[1]],camera_vertices[t[2]]};
+        const uint32_t c[3]={sheen->colour[t[0]],sheen->colour[t[1]],sheen->colour[t[2]]};
+        if (v[0].z<0.05f || v[1].z<0.05f || v[2].z<0.05f || !((c[0]|c[1]|c[2])&255)) continue;
+        triangle(v,SHEEN_BLEND,0,c);
+    }
+}
+
+static void draw_glint(void) {
+    shz_vec3_t p=shz_vec3_dot3(shz_vec3_init(glint_point[0]-current[0],glint_point[1]-current[1],glint_point[2]-current[2]),
+        shz_vec3_init(right_axis[0],right_axis[1],right_axis[2]),shz_vec3_init(up_axis[0],up_axis[1],up_axis[2]),shz_vec3_init(forward_axis[0],forward_axis[1],forward_axis[2]));
+    if (p.z<0.05f) return;
+    const float inv=shz_invf_fsrra(p.z),x=x_off+320+p.x*inv*focal*x_squeeze,y=240-p.y*inv*focal,w=16*x_squeeze;
+    if (x<-w || x>640+w || y<-16 || y>496) return;
+    quad(&glint_header,x-w,y-16,2*w,32,1,1,inv*1.002f,0xffffffff);   /* the anchor is on the hull, whose 1/z is the same: a hair in front */
+}
+
+/* The occlusion test counts the box's pixels that pass against the whole box, off screen ones never pass (rasterizer_xbox_widgets.c:944-987, rasterizer_lights.c:660-672): on this path the ring never covers
+ * the box (host, every 0.1 s of a lap: within .012 of the clipped box), so the clipped box is the whole test, about 1.6 s a lap, top edge to right edge, peak .63. Up a quarter, down half a 30 Hz tick, none at once. */
+static void draw_flare(uint64_t now) {
+    const shz_vec3_t p=shz_vec3_dot3(shz_vec3_init(flare->direction[0],flare->direction[1],flare->direction[2]),
+        shz_vec3_init(right_axis[0],right_axis[1],right_axis[2]),shz_vec3_init(up_axis[0],up_axis[1],up_axis[2]),shz_vec3_init(forward_axis[0],forward_axis[1],forward_axis[2]));
+    const float ticks=(float)(now-flare->last)*0.03f;
+    flare->last=now;
+    float x=0,y=0,latest=0;
+    if (p.z>0.0f) {
+        const float inv=shz_invf(p.z),r=FLARE_OCCLUSION*focal;
+        x=p.x*inv*focal; y=p.y*inv*focal;
+        latest=shz_fmaxf(shz_fminf(x+r,320.0f)-shz_fmaxf(x-r,-320.0f),0.0f)*shz_fmaxf(shz_fminf(y+r,240.0f)-shz_fmaxf(y-r,-240.0f),0.0f)*shz_invf(4.0f*r*r);
+    }
+    if (!(latest>0.0f)) { flare->shown=0.0f; return; }
+    flare->shown+=(latest-flare->shown)*ticks*shz_invf(ticks+(latest>flare->shown ? 3.0f : 1.0f));
+    for (int i=0;i<FLARE_ROWS;i++) {
+        const flare_row_t *row=&flare->row[i];
+        const float m=1.0f-2.0f*row->position,h=row->half*focal,w=h*x_squeeze;
+        quad(&flare->header[row->rgb_bitmap>>24],x_off+320+x*m*x_squeeze-w,240-y*m-h,2*w,2*h,1,1,FLARE_Z,((uint32_t)(row->alpha*flare->shown*255.0f+0.5f)<<24)|(row->rgb_bitmap&0xffffff));
+    }
+}
+
 void scene_set_frame_offset(float x) { x_off=x; }
 void scene_set_glow(int on,int x,int y,int w,int h) { glow_on=on;glow_x=x;glow_y=y;glow_w=w;glow_h=h; }
+void scene_set_wash(int mode) { wash_mode=mode; }
+
+/* corners top left, top right, bottom left, bottom right; z 900: over the ring and the briefing picture, under the glow (940) and the frame (1000) */
+static void wash_quad(const float x[4],const float y[4],const uint32_t c[4]) {
+    pvr_prim(&glow_header,sizeof(glow_header));
+    pvr_vertex_t v={0};
+    v.z=900.0f;
+    for (int k=0;k<4;++k) {
+        v.flags=k==3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+        v.x=x[k];v.y=y[k];v.argb=c[k];
+        pvr_prim(&v,sizeof(v));
+    }
+}
+
+/* to the screen's own edges (0..768: past the frame's squeezed sides in widescreen; the PVR clips it), the ramp's end squeezed with the frame */
+static void draw_wash(float x_hold,float x_end,float band_x) {
+    const uint32_t ink=mw_wash_theme->wash_rgb,edge=((uint32_t)mw_wash_theme->vignette<<24)|ink;
+    if (wash_mode==MW_WASH_ALL) {
+        const uint32_t c=(MW_WASH_FULL<<24)|ink,cs[4]={c,c,c,c};
+        wash_quad((const float[4]){0,768,0,768},(const float[4]){0,0,480,480},cs);
+    } else {
+        const uint32_t c=((uint32_t)mw_wash_theme->wash_peak<<24)|ink,cs[4]={c,ink,c,ink};
+        const uint32_t flat[4]={c,c,c,c};
+        wash_quad((const float[4]){0,x_hold,0,x_hold},(const float[4]){0,0,480,480},flat);
+        wash_quad((const float[4]){x_hold,x_end,x_hold,x_end},(const float[4]){0,0,480,480},cs);
+        const uint32_t a=((uint32_t)mw_wash_theme->band_alpha<<24)|MW_BAND_RGB,as[4]={a,a,a,a};
+        if (mw_wash_theme->band_alpha) wash_quad((const float[4]){band_x+150,band_x+210,band_x-150,band_x-90},(const float[4]){0,0,480,480},as);
+    }
+    const uint32_t top[4]={edge,edge,ink,ink},bottom[4]={ink,ink,edge,edge};
+    wash_quad((const float[4]){0,768,0,768},(const float[4]){0,0,MW_VIGNETTE_H,MW_VIGNETTE_H},top);
+    wash_quad((const float[4]){0,768,0,768},(const float[4]){480-MW_VIGNETTE_H,480-MW_VIGNETTE_H,480,480},bottom);
+}
 void scene_hold_ui(void) { ui_hold=1; }
 
 void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
@@ -350,17 +567,21 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
     pvr_list_finish();
     pvr_list_begin(PVR_LIST_TR_POLY);
     if (loaded) for (unsigned i=0;i<part_count;++i) if (parts[i].blend) draw_part(&parts[i]);
+    if (loaded && sheen) draw_sheen();
+    if (loaded && flare) draw_flare(now);
+    if (loaded && glint_data && !compact_logo) draw_glint();
     /* the 4:3 overlay keeps its proportions in widescreen: squeezed about the centre so the TV stretch restores it */
     #define SX(x) (x_off+320+((x)-320)*x_squeeze)
     osa_menu_draw(x_off,x_squeeze);   /* OUTPOST BRIEFING: the contract's picture over the ring scene, under the logo, the glow and the frame (none on any other page) */
-    if (logo.data) {
-        /* the compact logo (every page but the title) is 200x80 from (40, 8): the list + card pages put their header under it (menu_draw.c) */
-        float w=compact_logo ? 200 : 400;
-        quad(&logo_header,SX(compact_logo ? 40 : 52),compact_logo ? 8 : 55,w*x_squeeze,compact_logo ? 80 : 160,1,1,1100);   /* above the frame (z 1000): never dimmed by the scrim */
+    if (wash_mode!=MW_WASH_OFF) draw_wash(SX(mw_wash_theme->wash_hold_x),SX(mw_wash_theme->wash_end_x),SX(340));
+    if (logo.data && compact_logo != 2) {   /* the art's own size on MAIN (1:1, no softening); the title page: its own art, else this one larger. Places wait her pick. */
+        logo_t *l=!compact_logo && logo_title.data ? &logo_title : &logo;
+        const float scale=compact_logo ? 1.0f : 400.0f/(float)l->art_w;
+        quad(&l->header,SX(compact_logo ? 44 : 52),compact_logo ? 44 : 105,(float)l->art_w*scale*x_squeeze,(float)l->art_h*scale,l->u,l->v,1100,0xffffffff);
     }
     if (glow_on) {   /* under the frame (z 1000), where the frame was cleared for it: the page's scrim colour, then the glow, and the row's text on top */
         const float gx=SX(glow_x),gw=glow_w*x_squeeze,gy=(float)glow_y,gh=(float)glow_h;
-        const uint32_t colors[2]={MW_SCRIM,((uint32_t)mw_glow_alpha(now)<<24)|0x0078cdf5u};
+        const uint32_t colors[2]={MW_SCRIM,((uint32_t)mw_glow_alpha(now)<<24)|MW_ACCENT_RGB};
         for (int k=0;k<2;++k) {
             pvr_prim(&glow_header,sizeof(glow_header));
             pvr_vertex_t v={0};
@@ -371,7 +592,7 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
             v.flags=PVR_CMD_VERTEX_EOL;v.x=gx+gw;pvr_prim(&v,sizeof(v));
         }
     }
-    quad(&ui_header,SX(0),0,640*x_squeeze,480,640.0f/1024,480.0f/512,1000);
+    quad(&ui_header,SX(0),0,640*x_squeeze,480,640.0f/1024,480.0f/512,1000,0xffffffff);
     #undef SX
     pvr_list_finish();
     pvr_scene_finish();

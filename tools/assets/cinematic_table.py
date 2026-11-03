@@ -232,6 +232,30 @@ def readable(text, inventory, tags):
     return re.sub(r"<type=(\d+),raw=0x([0-9a-f]+)>", name, text)
 
 
+def skip_window_scripts(scripts):
+    """The scripts OpenCE runs inside a skip window: reached from the body of an `(if (cinematic_skip_start) body)`, through every wrapper script (c20, d20: cinematic_intro -> cutscene_insertion).
+    `scripts`: scripts.json. A scene row's "skippable" must agree with this (CINEMATIC_SCENE_LOCKED otherwise; the caller decides, never the scene's own body)."""
+    by_name = {e.get("name"): e for e in scripts["expressions"] if e.get("category") == "script"}
+    def below(calls, node, found):
+        call = calls.get(node)
+        if not call:
+            return
+        if call["script_call"] and call["name"] not in found:
+            found.add(call["name"])
+            if call["name"] in by_name:
+                inner = by_name[call["name"]]
+                below({c["node"]: c for c in inner["calls"]}, inner["root"], found)
+        for a in call["arguments"]:
+            below(calls, a, found)
+    found = set()
+    for e in by_name.values():
+        calls = {c["node"]: c for c in e.get("calls", [])}
+        for c in e.get("calls", []):
+            if c["name"] == "if" and len(c["arguments"]) >= 2 and calls.get(c["arguments"][0], {}).get("name") == "cinematic_skip_start":
+                below(calls, c["arguments"][1], found)
+    return found
+
+
 def clock(tick):
     s = tick / 30.0
     return f"{int(s // 60)}:{s % 60:04.1f}"
@@ -250,6 +274,11 @@ def main(argv=None):
     scenes = campaign_maps.cinematic_scenes(module)
     inventory = json.loads((assets / "campaign/inventory.json").read_text(encoding="utf-8"))
     scripts = json.loads((assets / "campaign/scripts.json").read_text(encoding="utf-8"))
+    if a.map != "a10":   # a10 goes by its movies and tail rows
+        wrapped = skip_window_scripts(scripts)
+        for scene_name, script, options in scenes:
+            if (script in wrapped) != bool(options.get("skippable")):
+                raise ValueError(f"{a.map} {scene_name}: the \"skippable\" option disagrees with the script's callers (skip_window_scripts)")
     audio_path = ROOT / "assets_build/audio/audio_manifest.json" if a.map == "a10" else assets / "audio/audio_manifest.json"
     audio = json.loads(audio_path.read_text(encoding="utf-8"))
     models = json.loads((assets / "models.json").read_text(encoding="utf-8"))

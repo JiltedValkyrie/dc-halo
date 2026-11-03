@@ -3,6 +3,9 @@
 #include <stdint.h>
 #include "menu_widgets.h"
 #include "menu_icons.h"
+#include "font.h"
+
+font_id_t menu_page_font(mw_font_t font, int *pct);   /* F-DOSSIER-SAIRA: every width and every draw of a page ask here (both sinks), so a wrap and its text cannot disagree */
 
 /* The menu sink for the title menu's CPU frame (an ARGB4444 surface the scene composites): translucent rects blend into what is already
  * there (the backdrop, or nothing when the 3D scene shows through), text is Halo's fonts (font.h) at the widget's scale. The host test

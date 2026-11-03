@@ -46,6 +46,8 @@ void level_set_alt_chief(int alternate);   /* SETTINGS > MASTER CHIEF: the alter
 void level_set_debug_info(int enabled);
 /* CAMPAIGN_SECTIONS index (campaign.h) a new campaign begins at; 0 is the very beginning. Call before level_campaign(1, ...). */
 void level_set_start_section(int section);
+/* DEBUG > TOOLS > PLAY SCENE (F-THEATRE): the selected map's baked scene alone, no level, no campaign step, no save; back to the menu with no game in memory. */
+int level_theatre(unsigned scene, unsigned difficulty, const controls_t *controls, const video_t *video, int music_volume);
 /* Level select (map.h): the map the next new campaign loads. A different map drops the current game and every per-map table. */
 void level_set_map(unsigned map);
 /* Shared menu state and resident overlay renderer; callback runs in translucent list. */
