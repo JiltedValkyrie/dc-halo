@@ -12,7 +12,7 @@ Ready for the day she gives the go for (a) the net code in the MP ELF, (b) the P
 All rows carry the prefix `NET A|B`. Printed once per second at most; the standing 1 KB = 94 ms serial rule holds; no per-frame printf.
 ```
 NET <r> link: up after <ms> ms, hello rtt <ms>, host <ip:port> guest <ip:port>        # once
-NET <r> t=<own tick> htick=<last host tick heard> drift=<own-htick> rtt=<ms> txB/s <n> rxB/s <n> pkts <n> lost <n> late <n>   # 1 Hz
+NET <r> t=<link ms> (net_play.h traffic row; game tick comes with the pos/rem rows) htick=<last host tick heard> drift=<own-htick> rtt=<ms> txB/s <n> rxB/s <n> pkts <n> lost <n> late <n>   # 1 Hz
 NET <r> pos t=<tick> own <x y z> yaw <deg>       # own player's truth at that game tick (host: authoritative; guest: predicted)
 NET <r> rem t=<tick> <x y z> yaw <deg>           # where this machine DRAWS the other player at that tick
 NET <r> corr n=<count> max=<wu> snaps=<n>       # prediction corrections in the last second (guest), snaps = errors past 3.0 wu
@@ -50,7 +50,7 @@ Time per step: T0 5 min, T1-T9 about 3 min each, T10 12 min. A full pass about 1
 | Snaps (errors past 3.0 wu) | 0 in T1-T5, <= 1 a minute in T10 | same |
 | Tick drift | <= 2 ticks (66 ms); no growth over T10 | one datagram a tick, 30 Hz |
 | Update rate (distance rated, Lead's target) | every tick under 25 wu, every 2nd under 60 wu, every 3rd under 120 wu, 4th beyond | OpenCE port, replication 2.33 (network_distributed.c:270-288); Midship is small, expect all under 60 wu |
-| Bandwidth | <= 5.2 KB/s total on the wire (Lead) ; guest tx about 14 B/tick, host tx avg about 76 B/tick (cap 200) | NETPLAY_SPIKE sec 2 |
+| Bandwidth | <= 5.2 KB/s total PAYLOAD + session header, both ways (Lead; not wire: eth/ip/udp or ppp headers come on top, Parity 11-03). Step 5 design: INPUT 28 B + SNAP 36 B a player; BBA 2 humans 3.7 KB/s payload (6.2 KB/s on the wire), modem (INPUT 15 Hz, SNAP 10 Hz) 1.45 KB/s payload + header (2.35 KB/s on the wire) | NETPLAY_SPIKE sec 2; networking 5a/5b field list 11-03 |
 | Hitch | worst <= 40 ms (cap) with the net on; fps not below the MP baseline minus 2 | standing rule; the net cost +77,716 B resident (MP ELF only, MEASURED by Junior) is a heap hit to re-prove below |
 | Events | every kill/damage/pickup/score `ev` row on A has the same tick (+-2) row on B; scores equal at the end; zero duplicate kills | host-authoritative |
 | Heap | end-load heap >= 2 MB on both with the net resident, UPFAIL 0, VRAM >= 448 KB | review gate; +77.7 KB net text is code, heap cost of queues about 11.5 KB trimmed (replication 4.x) |
