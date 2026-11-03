@@ -104,9 +104,16 @@ def disc_sfx_files(sfx_dir):
 def has_vehicles(name):
     """True when the map's campaign module declares VEHICLES (vehicles spec D5): gameplay vehicles as meshes, vehicles.bin, the vehicle graphs.
     Every other map (a10 included) converts its models and anims exactly as before and gets no vehicles.bin."""
+    if name in MP_VEHICLE_MAPS:
+        return True
     import campaign_maps
     module = campaign_maps.load(name)
     return bool(module is not None and getattr(module, "VEHICLES", False))
+
+
+# F15.v (her b3 item 13): the multiplayer maps that place vehicles (docs/archive/multiplayer/MP_MAP_INVENTORY.md, ISO 2026-11-03: 2 warthog, 4 ghost_mp, 2 scorpion_mp each).
+# Every placement is baked (vehicles.bin, the campaign tools unchanged); the match places its variant set's (src/mp_vehicles.h, Slayer: the 2 Warthogs).
+MP_VEHICLE_MAPS = ("bloodgulch", "sidewinder")
 
 
 ALPHA = [m for m in MAPS if m not in CAMPAIGN]
