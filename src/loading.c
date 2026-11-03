@@ -4,6 +4,7 @@
 #include <string.h>
 #include <math.h>
 #include "loading.h"
+#include "loading_service.h"
 #include "assets.h"
 #include "hud.h"
 #include "font.h"
@@ -152,7 +153,7 @@ void loading_release_text_sheet(void) {
 void loading_forget_text_sheet(void) { held_sheet=NULL; }
 static void progress(size_t done,size_t total,int known) {
     const uint64_t t0=timer_us_gettime64();
-    if(loading_tick) loading_tick();
+    loading_service(loading_tick);
     const uint64_t t1=timer_us_gettime64();
     split_tick_us+=t1-t0;
     const uint64_t now_ms=t1/1000;
@@ -342,7 +343,7 @@ int loading_read(FILE *file,long offset,void *data,size_t bytes) {
 #endif
         size_t got=fread((unsigned char *)data+done,1,chunk,file);
         done+=got;
-        if(loading_tick) loading_tick();   /* the audio streams are fed after every chunk (64 KB, tens of ms of GD-ROM), not only when the screen is redrawn (every 200 ms): the cutscene stream (44100 Hz mono ADPCM, 22 KB/s) has 0.37 s between refills of its 8 KB half buffer */
+        loading_service(loading_tick);   /* audio and MP networking after every 64 KB chunk, even when the screen redraw is throttled */
         uint64_t now=timer_ms_gettime64();
         if(now-shown>=200 || done==bytes || got!=chunk) {
             progress(done,bytes,1);

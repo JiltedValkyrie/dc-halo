@@ -12,8 +12,10 @@ with explicit v1/v2 modes retained for compatibility probes. Guest slot is 1, ho
 Admission allows the 13 CE maps, Slayer/Team Slayer and the menu's score choices;
 `net_pregame.h` exchanges verification readiness, host LOAD, loader completion
 and RUN; its 24 B state reuses opening-request storage. The controller remains
-676 B in native tests. START stays disabled until actual loading and gameplay
-consume the barrier; cooperative loading and per-frame pump hooks remain to wire.
+676 B in native tests. Cooperative loading and the MP frame head now pump this
+same controller through mp_net_poll; INPUT/SNAP callbacks are gated on RUN.
+START stays disabled until actual load-ticket consumption and player replication
+are wired. Audio callbacks retain their own lifecycle; networking runs alongside.
 
 Upstream build/test reports below describe its earlier revision. This merged
 branch still needs target build, campaign identity checks, memory qualification

@@ -981,6 +981,7 @@ static int firefight_mode;
  * text and bss unchanged). mp_live: the match (mp_level.h, heap), NULL outside one; its hook goes back into gameplay.c after EVERY gameplay_init of the match. */
 #if DCE_MULTIPLAYER
 #include "mp_level.h"
+#include "mp_net.h"
 static int mp_mode;
 static mp_match_t *mp_live;
 static int mp_leave;             /* the match is over and its end shown: level_view leaves (status 6) */
@@ -32960,6 +32961,9 @@ resident_fallback:
     float fps_acc = 0;
     int fps_frames = 0;
     for (;;) {
+#if DCE_MULTIPLAYER
+        if (mp_mode) (void)mp_net_poll(NULL, NULL);   /* once per frame before controls/simulation; gameplay receiver follows in the replication slice */
+#endif
         static cont_state_t blank_pad;
         maple_device_t *dev = maple_enum_type(0, MAPLE_FUNC_CONTROLLER);
         cont_state_t *st = dev ? maple_dev_status(dev) : NULL;

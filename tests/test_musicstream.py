@@ -155,7 +155,8 @@ class SourceTests(unittest.TestCase):
         loading = (SRC / "loading.c").read_text(encoding="utf-8")
         self.assertIn("asset_set_read_tick(tick);", loading)
         assets = (SRC / "assets.c").read_text(encoding="utf-8")
-        self.assertIn("if (read_tick) read_tick();", assets)
+        self.assertIn("loading_service(read_tick);", assets)
+        self.assertIn("if (audio_tick) audio_tick();", (SRC / "loading_service.h").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

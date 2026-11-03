@@ -21,6 +21,59 @@ v2 default with an explicit v1 compatibility path; do not silently claim v2 is
 v1-compatible. Crossplay remains an explicit default-OFF mode, never an accidental
 change to the DC connection. Existing CPU/resource, review and runtime gates hold.
 
+### Loading/frame service checkpoint (2026-11-03, after 96e124bd)
+
+The production loading boundaries now pump the same session as the menu:
+`loading_service.h` preserves the current audio callback, then services MP
+networking. `loading.c` calls it on progress updates and 64 KiB read chunks;
+`assets.c` calls it on tag-index chunks. Clearing/replacing audio does not remove
+network service, and no saved callback needs restoring on load failure/retry.
+`level_view` polls once at the MP frame head, before controls/simulation, outside
+the fixed-step catch-up loop. Campaign builds have no network reference.
+
+`mp_lobby_poll` accepts a frame-local gameplay receiver. INPUT/SNAP reach it only
+after verification and RUN, with the current connection rebound before delivery;
+READY, loading and reconnects cannot deliver into a stale match. The menu and
+loading callers pass no gameplay receiver. The level's receiver is still the
+next slice: these hooks do not yet apply snapshots or drive a remote player.
+
+Cost: **0 B added resident controller RAM, heap, VRAM or AICA**. Native controller
+still 676 B. Dispatch context is three pointers on the stack (12 B SH-4 fields,
+24 B on the native 64-bit host); total target stack/text remains unmeasured.
+No extra worker or session. The existing receive cap applies per call; no catch-up
+send burst. Long raw reads/CPU-only work still need measured polling-gap coverage.
+
+Evidence: **16 unique focused checks PASS, zero skips**, Windows Zig/Clang,
+one CPU/BelowNormal. Original selection: 15 PASS and one fixture compile error
+(missing DISC_UNBUFFERED define in the extracted reader, fixed). Seven affected
+loader/campaign-guard checks then PASS in 4.472 s. Includes real production
+menu/session over mock links with menu updates stopped for 20.13 s, alternating
+audio/NULL service; real extracted loading_read with successful/short reads;
+strict/fast-math delivery gates; audio/throttle/campaign isolation. No real disc
+load, SH-4 build, full suite, Flycast gameplay or DreamPi evidence claimed.
+
+**Next action:** connect the online role/load ticket to `level_multiplayer`,
+consume LOAD once and finish LOADED/RUN before simulation. Then wire the host's
+slot 1 to received action and the guest to authoritative snapshots. Source trace:
+`level_view` controls/look/weapon updates are frame-based; `mp_level_tick` catches
+up to `gameplay.tick`, so sampling and sending must not multiply during catch-up.
+`mp_level_step` owns respawn/death/items/scores and bot decisions: guest must not
+run those independently. Host slot 1 can reuse the first actor row, while guest
+wire slot 1 maps to local player 0 and wire slot 0 to local actor 1. Reuse match
+storage where possible; measure any text/stack growth on SH-4.
+
+OpenCE trace (pinned source): `port/linux/game/network_distributed.c:2833-2872`
+routes inputs; `source/game/player_queues_new.c:431-463,1096-1145` owns tick queues
+and silence; `source/game/player_control.c:858-873,1403-1488` maps human controls.
+Snapshots originate at `network_distributed.c:1355-1420`. Existing actor movement
+is not full human parity: retain explicit work for inventory/pickups, swaps,
+jump/crouch, melee, reliable deaths/spawns/scores and prediction. Those gaps must
+be closed before the requested demonstration is accepted, not relabeled done.
+HOST START remains disabled until that consumer exists. Native OpenCE reliable
+join/settings/start and crossplay adapter follow. Another WSL workload remains
+active; no Halo heavy job or emulator launched. Owned tests finished. Formal
+Haiku review unavailable; campaign version 0.5.5, no new image or percent claim.
+
 ### Upstream follow-up checkpoint (2026-11-03, after 32289e0d)
 
 Merged `feature/multiplayer` through `63232b14` on our ready/load checkpoint.

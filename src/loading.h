@@ -13,7 +13,9 @@ const char *loading_last_asset(void);
 void loading_set_banner(const char *text);
 /* A BSP swap inside a scene (OpenCE player_effects.c:432/448: the fade's colour stays through switch_bsp): on, the screen is this colour alone, no text or bar. */
 void loading_set_hold_fill(int on, uint32_t argb);
-/* Keep streaming audio fed while a shot boundary loads assets. */
+/* Keep streaming audio fed while a shot boundary loads assets. In the MP ELF,
+ * networking is serviced alongside it; changing/clearing audio does not remove
+ * the network pump. Callbacks must not reenter loading or the session driver. */
 void loading_set_tick(void (*tick)(void));
 /* Called by loading_show when the STAGE text changes (not for every asset of one stage): the level prints the free RAM of that moment (LOADRAM rows). NULL clears. */
 void loading_set_stage_hook(void (*hook)(const char *stage, const char *asset));
