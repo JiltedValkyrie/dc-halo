@@ -988,6 +988,9 @@ static int32_t mp_human_fired;   /* gameplay tick of the human's last shot: a fi
 static void mp_level_human_fired(void);   /* fire_player_shot: the radar tick and the camo ding (F15.k, below mp_level_bot_spawn) */
 #define MP_HUMAN_FIRED() mp_level_human_fired()
 static uint8_t mp_pause_open;    /* START's match pause is up over the running game (mp_pause_*, her b3 note 7) */
+static uint8_t mp_carnage_open;  /* F15.e: the pause's CARNAGE REPORT is up over it (mp_pause_frame); mp_carnage_prev: the pad when it opened (edges only) */
+static unsigned mp_carnage_prev;
+static void mp_carnage_frame_draw(int in_pause);   /* the report of the running match (below mp_level_step: it reads mp_run) */
 static void mp_level_tick(void);   /* level_view, once a frame: the match's game ticks (below level_firefight) */
 static void mp_level_sounds_load(void);   /* the level's sound preload: the matg multiplayer sounds the HUD plays (S6) */
 #include "mp_items.h"
@@ -22781,6 +22784,7 @@ static int firefight_overlay_frame(void) {
  * silence, no render_drain, no settings_save: HALOCFG's dirty flag waits for the main menu, as FIREFIGHT's). START or B closes it. */
 static void mp_pause_close(void) {
     mp_pause_open = 0;
+    mp_carnage_open = 0;
     pause_menu->mp_pause = 0;
     pause_menu->launch_level = 0;
     video_apply_options(&pause_menu->video);   /* as the pause menu's resume: a bump or detail map switched off stops drawing, its textures stay until the match ends */
@@ -22800,6 +22804,13 @@ static int mp_pause_frame(void) {
     if (!mp_live || mp_live->game.over) { mp_pause_close(); return 2; }   /* the match ended under it */
     int have_input = 0;
     unsigned input = controls_dc_menu_input(&have_input);
+    if (mp_carnage_open) {   /* F15.e: A or B back to the pause rows (START closes the pause: level_view) */
+        controller_missing = !have_input;
+        const unsigned edge = input & ~mp_carnage_prev;
+        mp_carnage_prev = input;
+        if (edge & (INPUT_ACCEPT | INPUT_BACK)) { mp_carnage_open = 0; pause_menu->previous = ~0u; }
+        return 0;
+    }
     controls_dc_service_capture(pause_menu, &input);
     controller_missing = !have_input;
     menu_update(pause_menu, input, timer_ms_gettime64());
@@ -22808,12 +22819,14 @@ static int mp_pause_frame(void) {
     show_stats = pause_menu->debug_info;
     const int action = pause_menu->launch_level;
     if (!action) return 0;
+    if (action == MP_PAUSE_LAUNCH_CARNAGE) { pause_menu->launch_level = 0; mp_carnage_open = 1; mp_carnage_prev = ~0u; return 0; }   /* the held A opens nothing more */
     mp_pause_close();
     return action == 4 ? 1 : 2;
 }
 static void mp_pause_draw(void) {
     if (!mp_pause_open || !hud_text_ready()) return;
     rect(0, 0, 640, 480, 0xb0000810);   /* FIREFIGHT's settings dim: the match shows through */
+    if (mp_carnage_open) { mp_carnage_frame_draw(1); return; }
     if (pause_draw) pause_draw(pause_menu, !controller_missing, timer_ms_gettime64());
 }
 #endif
@@ -23512,6 +23525,7 @@ static void render_world(void) {
     firefight_overlay_draw();   /* ... and START's overlay over them: the game runs on behind it */
 #if DCE_MULTIPLAYER
     mp_pause_draw();   /* a match's pause, over the running match */
+    if (mp_live && mp_live->game.over && !mp_pause_open) mp_carnage_frame_draw(0);   /* F15.e: the postgame report (after OpenCE's 7 s delay) */
 #endif
     firefight_terminal_draw();  /* BUY TERMINAL: its prompt, and its menu during a wave */
     if(campaign_mode && !cinema_mode) {
@@ -38093,11 +38107,16 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
 #include "mp_bot_fill.h"
 #include "mp_hud.h"
 #include "mp_bot_items.h"   /* the bots' item list and persona (F15.r wiring) */
+#include "mp_carnage.h"   /* the CARNAGE REPORT (F15.e) */
 
 #define MP_LEVEL_BOTS (MP_MAX_PLAYERS - 1)
 #define MP_LEVEL_RAYS 4            /* sight rays a tick for all the bots (mp_bots_think turns the first bot; HYPOTHESIS, Junior measures the ms on hardware) */
 #define MP_LEVEL_TURN 0.20f        /* radians a tick a bot turns at most (HYPOTHESIS: 344 degrees a second; the skill's reaction gates the first shot) */
-#define MP_LEVEL_END_TICKS 150     /* the end of a match is held 5 s before level_view leaves (HYPOTHESIS until the S7 score screen) */
+/* The end of a match (F15.e): OpenCE game_engine_end_game holds the outcome 7 s (game_engine.c:5684-5687 postgame_timer 7, game_engine_mode_postgame_delay;
+ * the score line says it), then the carnage report (:4876 rasterize delay 5 s, then postgame_rasterize until the shell's postgame menu). The port shows the
+ * report from 7 s and leaves 10 s later (no postgame menu; HYPOTHESIS: long enough to read 8 rows). */
+#define MP_LEVEL_POSTGAME_DELAY_TICKS 210
+#define MP_LEVEL_END_TICKS (MP_LEVEL_POSTGAME_DELAY_TICKS + 300)
 #define MP_LEVEL_FILE_MAX (256u * 1024u)
 
 typedef struct {
@@ -38134,6 +38153,13 @@ typedef struct {
     mp_item_t bot_item[MP_ITEMS_MAX];      /* F15.r: the spots as the bots' brain reads them (mp_bot_items.h), rebuilt each game tick */
 } mp_run_t;
 static mp_run_t *mp_run;
+/* F15.e: the CARNAGE REPORT of the running match: the pause's (in_pause: its B BACK strip) or the postgame one (once the 7 s outcome is over). */
+static void mp_carnage_frame_draw(int in_pause) {
+    if (!mp_live || !hud_text_ready()) return;
+    if (!in_pause && (!mp_run || mp_run->end_ticks < MP_LEVEL_POSTGAME_DELAY_TICKS)) return;
+    const map_info_t *mi = map_info(map_current());
+    mp_carnage_draw(gallery_mw(), &mp_live->game, mi ? mi->title : "", in_pause);
+}
 #define MP_ITEM_PATHS 32
 
 /* ---- netgame items (mp_items.h; OpenCE game/game_engine.c:8832 game_engine_update_item_spawn) ----

@@ -88,11 +88,16 @@ int main(void) {
     tap(&c, 0);
     CHECK(menu_main_shown_row_of(&c, MAIN_MULTIPLAYER) == -1);
 
-    /* a match's pause (her b3 note 7, menu.h MP_PAUSE_*): RESUME GAME / SETTINGS / QUIT MATCH, wrapping; no checkpoint, level restart or main menu */
+    /* a match's pause (her b3 notes 6 + 7, menu.h MP_PAUSE_*): CARNAGE REPORT / RESUME GAME / SETTINGS / QUIT MATCH, wrapping; no checkpoint, level restart or main menu */
     static menu_t p;
     menu_init(&p);
     p.page = PAGE_PAUSE; p.pause_row = MP_PAUSE_RESUME; p.mp_pause = 1; p.campaign_active = 1; p.launch_level = 0;
+    CHECK(MP_PAUSE_CARNAGE == 0 && MP_PAUSE_ROWS == 4);   /* the report is the first row (her note 6) */
+    tap(&p, INPUT_UP); CHECK(p.pause_row == MP_PAUSE_CARNAGE);
+    CHECK(tap(&p, INPUT_ACCEPT) == MENU_ACCEPT && p.launch_level == MP_PAUSE_LAUNCH_CARNAGE && p.page == PAGE_PAUSE);   /* level.c opens the report */
+    p.launch_level = 0;
     tap(&p, INPUT_UP); CHECK(p.pause_row == MP_PAUSE_QUIT);
+    tap(&p, INPUT_DOWN); CHECK(p.pause_row == MP_PAUSE_CARNAGE);
     tap(&p, INPUT_DOWN); CHECK(p.pause_row == MP_PAUSE_RESUME);
     CHECK(tap(&p, INPUT_ACCEPT) == MENU_ACCEPT && p.launch_level == 2);   /* RESUME */
     p.launch_level = 0;

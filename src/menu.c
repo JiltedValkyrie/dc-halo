@@ -1042,7 +1042,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         }
         if (!(pressed&INPUT_ACCEPT)) return MENU_SILENT;
         if (m->pause_row==MP_PAUSE_SETTINGS) m->page=PAGE_SETTINGS;
-        else m->launch_level=m->pause_row==MP_PAUSE_QUIT?4:2;
+        else m->launch_level=m->pause_row==MP_PAUSE_CARNAGE?MP_PAUSE_LAUNCH_CARNAGE:m->pause_row==MP_PAUSE_QUIT?4:2;   /* CARNAGE REPORT: level.c draws it over the pause */
         return MENU_ACCEPT;
     }
 #endif

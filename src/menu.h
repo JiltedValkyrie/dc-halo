@@ -627,7 +627,7 @@ enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_SCORE, MP_ROW_S
 static inline int32_t menu_mp_score(int index) { return index == 0 ? 10 : index == 1 ? 15 : index == 2 ? 25 : 50; }
 static inline int menu_mp_score_default(int type) { return type ? 3 : 1; }
 /* A match's pause page (her b3 note 7): OpenCE's multiplayer pause widget pauses nothing (interface/ui_widget.c:3756-3759, 8268-8293 ui\shell\multiplayer_game\pause_game\1p_pause_game) and
- * only its player's input is cleared (game/player_control.c:606-621, :655-659). No checkpoint, no level restart, no main menu in a match: RESUME GAME (launch 2), SETTINGS, QUIT MATCH (launch 4). */
-enum { MP_PAUSE_RESUME, MP_PAUSE_SETTINGS, MP_PAUSE_QUIT, MP_PAUSE_ROWS };
+ * only its player's input is cleared (game/player_control.c:606-621, :655-659). No checkpoint, no level restart, no main menu: CARNAGE REPORT (launch 18, F15.e), RESUME GAME (2), SETTINGS, QUIT MATCH (4). */
+enum { MP_PAUSE_CARNAGE, MP_PAUSE_RESUME, MP_PAUSE_SETTINGS, MP_PAUSE_QUIT, MP_PAUSE_ROWS, MP_PAUSE_LAUNCH_CARNAGE = 18 };
 #endif
 #endif

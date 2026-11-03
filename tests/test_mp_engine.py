@@ -210,6 +210,53 @@ class MpVideo(unittest.TestCase):
             self.assertLessEqual(len(note), 60)
 
 
+class MpCarnage(MpEngineHost):
+    """F15.e (her b3 item 6): the match's CARNAGE REPORT (src/mp_carnage.h, OpenCE game/game_engine.c:2671-2900), the pause's first row and the postgame screen."""
+
+    def test_report(self):
+        self.run_c([], test="mp_carnage_test.c", tag="mp_carnage", sources=("src/menu_widgets.c",))
+        self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], test="mp_carnage_test.c", tag="mp_carnage", sources=("src/menu_widgets.c",))
+
+    def test_level_wiring(self):
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("if (action == MP_PAUSE_LAUNCH_CARNAGE) { pause_menu->launch_level = 0; mp_carnage_open = 1; mp_carnage_prev = ~0u; return 0; }", lv)
+        self.assertIn("    if (mp_carnage_open) { mp_carnage_frame_draw(1); return; }", lv)
+        self.assertIn("if (mp_live && mp_live->game.over && !mp_pause_open) mp_carnage_frame_draw(0);", lv)
+        self.assertIn("#define MP_LEVEL_POSTGAME_DELAY_TICKS 210\n", lv)   # game_engine.c:5684-5687: postgame_timer 7 s
+        body = lv[lv.index("static void mp_pause_close(void) {"):]
+        self.assertIn("mp_carnage_open = 0;", body[:body.index("\n}\n")])
+        for at in ("static uint8_t mp_carnage_open;", "static void mp_carnage_frame_draw(int in_pause) {"):
+            i = lv.index(at)
+            self.assertNotIn("#endif", lv[lv.rindex("#if DCE_MULTIPLAYER", 0, i):i])   # MP ELF only
+        draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
+        self.assertIn('mp_labels[MP_PAUSE_ROWS] = { "CARNAGE REPORT", "RESUME GAME", "SETTINGS", "QUIT MATCH" };', draw)
+        text = (ROOT / "src/mp_carnage.h").read_text(encoding="utf-8")
+        self.assertIsNone(re.search(r"^static (?!inline)", text, re.M), "no static data")
+
+    def test_table_frozen_after_the_end(self):   # Parity 11-03: the end hold is 17 s now; nothing may change a score, kill or death under the report
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        step = lv[lv.index("static void mp_level_step(mp_run_t *r) {"):]
+        step = step[:step.index("\n}\n")]
+        over = step.index("    if (m->game.over) {")
+        ret = step.index("        return;\n    }\n", over)
+        for after in ("mp_level_died(r, 0);", "mp_level_died(r, p);", "mp_bots_think(", "mp_tick(&m->game);"):
+            self.assertGreater(step.index(after), ret, after)   # after the end's early return: no death is scored, no bot thinks or fires
+        self.assertNotIn("mp_level_died(r, 0);", step[over:ret])
+        # the only scoring path: mp_player_killed <- mp_match_died <- mp_level_died <- mp_level_step (those two calls)
+        self.assertEqual(lv.count("mp_level_died("), 3)   # the definition and the two calls above
+        self.assertEqual(lv.count("mp_match_died("), 1)
+        self.assertEqual(lv.count("mp_player_killed("), 0)
+        mpl = (ROOT / "src/mp_level.h").read_text(encoding="utf-8")
+        self.assertEqual(mpl.count("mp_player_killed("), 1)
+        hook = lv[lv.index("static void mp_level_on_damage(void *user, int victim, int attacker, float amount) {"):]
+        hook = hook[:hook.index("\n}\n")]
+        for stat in ("kills", "deaths", "score"):
+            self.assertNotIn(stat, hook)   # a hit after the end only records the attacker (mp_match_on_damage)
+        eng = (ROOT / "src/mp_engine.h").read_text(encoding="utf-8")
+        self.assertIn("if (!p->in_game || g->over) return 0;", eng)   # mp_should_spawn: no respawn after the end
+        self.assertIn("    if (g->over) return;", eng)   # mp_tick
+
+
 class MpVehicles(MpEngineHost):
     """F15.v (her b3 item 13): src/mp_vehicles.h (game_engine.c:7548-7588, :7617-7648) on the host, level.c's MP-only filter, and the MP vehicle maps' bake steps."""
 
