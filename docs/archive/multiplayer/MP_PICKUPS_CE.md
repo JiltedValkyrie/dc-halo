@@ -22,15 +22,15 @@ Source: the staged `mpgame.bin` rows (export_netgame.py reads the real Xbox CE s
 
 So: sniper IS in the data, 2 rows, 120 s. Her "no sniper" = port side (staging / slot map / spawn), not the map. Rockets 1, not 2. MP session owns the why.
 
-**Vehicles (8 placements, flags 0, palette 0 / 1 / 2 = warthog, ghost, scorpion_mp in some order; models.json holds all three):**
+**Vehicles (8 placements, flags 0; scenario palette read 11-03: warthog 2, ghost_mp 4, scorpion_mp 2):**
 
-| palette | count | where | my read (MED) |
+| palette | count | where | which (data) |
 |---|---|---|---|
-| 2 | 4 | two per base, beside the base ramp: (27.0, -86.8) (51.1, -90.0) / (104.7, -149.3) (82.2, -154.0) | Warthog (Xbox BG: 2 hogs per base) |
-| 0 | 2 | one per base, base front: (29.1, -90.8) / (102.3, -144.6) | Ghost |
-| 1 | 2 | one per base, far behind: (40.4, -64.0) / (95.5, -174.4) | Scorpion |
+| 2 | 4 | two per base, beside the base ramp: (27.0, -86.8) (51.1, -90.0) / (104.7, -149.3) (82.2, -154.0) | Ghost (ghost_mp) |
+| 0 | 2 | one per base, base front: (29.1, -90.8) / (102.3, -144.6) | Warthog |
+| 1 | 2 | one per base, far behind: (40.4, -64.0) / (95.5, -174.4) | Scorpion (scorpion_mp) |
 
-OpenCE rule, "Default" vehicle set (game variant universal_variant.vehicle_set 0): a placement spawns when its type is NONE or <= scorpion (:7636), i.e. ALL EIGHT spawn on Xbox default Slayer: 4 Warthogs, 2 Ghosts, 2 Scorpions. Sets None / Warthogs / Ghosts / Scorpions spawn none or that type only (:7647). Respawn: empty vehicle left > 2 wu from its home (VEHICLE_HOME_AWAY_SQUARED 4.0) or dead comes back after the variant's vehicle_respawn_time (:4725). Her "no vehicles" = the port does not spawn the vehicle placements in a match (mpgame.bin carries NO vehicle rows: vehicles are scenario placements, not netgame equipment; the 8 are in placements.json). Bots cannot drive (MP_DISC3_MAP_PICKS: first cut on foot), but the vehicles must still stand there for her.
+OpenCE rule (game_engine.c:7620 game_engine_vehicle_placement_allowed): the variant's vehicle set decides. Xbox Slayer AND Team Slayer built-ins set vehicle_set = Warthogs (:6058, :6094), so retail Slayer on Blood Gulch spawns the 2 Warthogs ONLY (one per base). "Default" set (custom game, map's own) spawns all 8 (:7636); Ghosts / Scorpions sets spawn their 4 / 2 alone (:7647); None spawns none. Respawn: empty vehicle left > 2 wu from its home (VEHICLE_HOME_AWAY_SQUARED 4.0) or dead comes back after the variant's vehicle_respawn_time (:4725). Her "no vehicles" = the port does not spawn vehicle placements in a match (mpgame.bin carries NO vehicle rows: vehicles are scenario placements, not netgame equipment; the 8 are in placements.json). Expected on her b3 Slayer: 2 Warthogs. Bots cannot drive (first cut on foot), but the hogs must stand there for her. (My first "4 Warthogs" read was wrong: palette resolved 11-03, Parity A1.)
 
 ## Hang 'Em High (45 rows, 67 starts)
 

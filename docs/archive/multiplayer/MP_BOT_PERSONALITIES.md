@@ -1,6 +1,6 @@
 # How humans play CE Slayer -> bot personality table (Scholar, 2026-11-03; her note 5, P1). DATA ONLY, no code.
 
-Source: Xbox CE Slayer play (Blood Gulch, Hang 'Em High), MLG-era habits, OpenCE weapon numbers (pistol 3-shot headshot, shotgun 1-shot close, rockets splash, sniper 1 head / 2 body), our skill ladder mp_bot.h (react_ticks EASY 24 / NORMAL 15 / HEROIC 9 / LEGENDARY 5, aim_error 0.12 / 0.07 / 0.04 / 0.02 rad, fov 60 / 70 / 80 / 90). Personality = a multiplier on the skill row, never a new skill: skill stays the difficulty, personality is the flavour. Bots never pick up the sniper (mp_bot_gun.h zoom refusal): sniper rows below are "wants it, walks there, leaves it" until that changes.
+Source: Xbox CE Slayer play (Blood Gulch, Hang 'Em High), MLG-era habits, OpenCE weapon numbers (pistol 3-shot headshot, shotgun 1-shot close, rockets splash, sniper 1 head / 2 body), our skill ladder as coded in mp_bot.h (Lead accepted 11-03): react_ticks EASY 24 / NORMAL 15 / HEROIC 10 / LEGENDARY 7 (0.80 / 0.50 / 0.33 / 0.23 s), aim_error 0.140 / 0.080 / 0.050 / 0.035 rad, fov 60 / 70 / 80 / 90 deg, retreat_at 0.50 / 0.40 / 0.30 / 0.25 (resume 0.80 / 0.65 / 0.55 / 0.50). Personality = a multiplier on the skill row, never a new skill: skill stays the difficulty, personality is the flavour. Bots never pick up the sniper (mp_bot_gun.h zoom refusal): sniper rows below are "wants it, walks there, leaves it" until that changes.
 
 ## What humans do (the model)
 
@@ -30,7 +30,7 @@ Fields: aggression (0-1: chase vs hold), roam_radius (wu from spawn / chosen spo
 
 *sniper: pref kept for when the zoom refusal lifts; today Ranger falls to pistol.
 
-Skill scaling: roam_radius and aggression unchanged by skill; accuracy_mul times aim_error; retreat_hp +10 on EASY (bots run sooner), -10 on LEGENDARY. Team Slayer: Red gets odd rows, Blue even (MP_BOT_NAMES.md); Ultra leads, Bravo and Echo follow the nearest mate (stick_together 1).
+Skill scaling: roam_radius and aggression unchanged by skill; accuracy_mul times the skill aim_error; retreat_hp replaces the skill retreat_at only when it is higher than the skill's (a camper on LEGENDARY still runs at 60 %, a Zealot on EASY still holds to 20 %). Team Slayer: Red gets odd rows, Blue even (MP_BOT_NAMES.md); Ultra leads, Bravo and Echo follow the nearest mate (stick_together 1).
 
 ## Why 7 distinct shapes
 
