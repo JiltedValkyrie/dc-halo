@@ -14227,6 +14227,12 @@ static float object_reach_rule(const model_t *m, const placement_t *pl, int *fad
     if (firefight_mode && pl->bot) { *fades = 1; return object_reach(); }   /* a Chief bot (kind 1, no actor row) */
     if (pl->actor >= 0) {
         if (pl->actor >= GP_MAX_ACTORS || pl->cull || pl->corpse) return 0.0f;
+#if DCE_MULTIPLAYER
+        /* MULTIPLAYER (F15, her b3 item 8): every actor of a match is a player (the bots; mp_maps carry no AI rows), friend or foe, and OpenCE culls none by
+         * range (render_objects.c find_rendered_objects: PVS + frustum; models.c:991 render_model detail_cutoff_pixels[0] only). The far clip, no fade, so a
+         * team mate is no longer cut at OBJECT DISTANCE; the size switch stays the Halo LOD's pixels (model_tier_far) and the list budget still drops the farthest. */
+        if (mp_mode) return far_gameplay;
+#endif
         int veh = actor_vehicle[pl->actor];
         if (veh) {
             if (firefight_mode ? vehicle_player_aboard(veh - 1) : vehicle_reach_exempt(veh - 1)) return far_gameplay;
