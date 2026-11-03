@@ -124,7 +124,7 @@ int mw_text_fit(const mw_sink_t *s, mw_font_t font, int x, int baseline, const c
 int mw_wrap_fit(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int max_w, int lead, int bottom, int pct, int floor_pct);
 
 /* ---- text */
-#define MW_HARD_SPACE '\x1f'   /* in wrapped text: a space the wrap never breaks at, drawn as ' ' (MW_HARD_SPACE_S in a string literal: "John" MW_HARD_SPACE_S "Brooks.") */
+#define MW_HARD_SPACE '\x1f'   /* in wrapped text: a space the wrap never breaks at, drawn as ' ' (MW_HARD_SPACE_S in a string literal: "John" MW_HARD_SPACE_S "Brooks."); only in text drawn by mw_wrap / mw_wrap_fit (a stray \x1f shows as a glyph elsewhere) */
 #define MW_HARD_SPACE_S "\x1f"
 int mw_wrap(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int max_w, int lead, int max_lines, int scale_pct);   /* lines drawn */
 int mw_wrap_lines(const mw_sink_t *s, mw_font_t font, const char *text, int max_w, int scale_pct);                                                       /* lines it needs */
