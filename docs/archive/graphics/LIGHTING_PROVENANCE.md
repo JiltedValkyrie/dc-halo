@@ -47,4 +47,4 @@ D. Do nothing to the world and fix the object side first (the Chief calibration 
 
 ## 6. Unverified
 
-The packed pixel shader hex of the environment path (the real multiplier of the lightmap on the Xbox) is not decoded here; OpenCE sky ambient not audited; nothing measured on a frame; LIGHTMAP_LAYER's runtime gate not read.
+The packed pixel shader hex of the environment path (the real multiplier of the lightmap on the Xbox) is not decoded here; OpenCE sky ambient not audited; nothing measured on a frame; LIGHTMAP_LAYER's runtime gate not read. CHECKED 2026-11-02: the incident-radiosity debug flag defaults TRUE (OpenCE rasterizer/rasterizer.c:647), see LIGHTMAP_REDO 2.2; the combiner word 0x484B0A01 reading (bump normal against the vertex's incident direction) is still a hypothesis, Parity confirms before any bump-on-cliff fix.
