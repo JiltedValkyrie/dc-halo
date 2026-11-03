@@ -1667,7 +1667,42 @@ def mp_item_objects(m):
                 continue
             have.add(dep.tag.index)
             (weapons if dep.cls == "weap" else equipment).append(dep)
+    for tag in mp_hosted_item_tags(m):   # a hosted Halo 2 map's swapped items (MIDSHIP in hangemhigh: its plasma pistol row, bake 2026-11-03)
+        if tag.index not in have:
+            have.add(tag.index)
+            (weapons if tag.cls == "weap" else equipment).append(_TagDep(tag))
     return weapons, equipment
+
+
+class _TagDep:
+    """A dependency stand-in for a tag found by path (the .tag / .cls / .path a palette dependency has)."""
+
+    def __init__(self, tag):
+        self.tag, self.cls, self.path = tag, tag.cls, tag.path
+
+    def __bool__(self):
+        return True
+
+
+def mp_hosted_item_tags(m):
+    """MULTIPLAYER: the weap / eqip tags of this host map that its hosted Halo 2 maps' items are swapped onto (mp_maps.MP_H2_HOSTED, export_netgame_h2.H2_TO_CE,
+    Scholar's swap), in table order. MIDSHIP's rows name CE paths of hangemhigh (mpgame_midship.bin), and the runtime finds each spot's item in weapons.bin by
+    its object tag (level.c mp_item_of_object): a CE path no hangemhigh netgame row names (the plasma pistol) had no item, so its spot stayed empty. A map that
+    hosts nothing returns []."""
+    import mp_maps
+    scenario = m.by_id[m.scenario_id].path.rsplit("\\", 1)[-1]
+    if scenario not in mp_maps.MP_H2_HOSTED.values():
+        return []
+    import export_netgame_h2
+    by_path = {}
+    for t in m.tags:
+        if t.cls in ("weap", "eqip"):
+            by_path.setdefault(t.path, t)
+    out = []
+    for path in dict.fromkeys(export_netgame_h2.H2_TO_CE.values()):
+        if path in by_path:
+            out.append(by_path[path])
+    return out
 
 
 def item_records(m, weapon_tags, ammo_rounds):

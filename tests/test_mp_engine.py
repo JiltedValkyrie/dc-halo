@@ -129,6 +129,15 @@ class MpItemObjects(unittest.TestCase):
                                                            "weapons\\frag grenade\\frag grenade", "weapons\\plasma grenade\\plasma grenade"]))
         self.assertEqual(self.ew.mp_item_objects(self.ht.load_map("a30")), ([], []))   # solo: weapons.bin byte for byte
 
+    def test_host_gets_its_hosted_maps_swapped_items(self):   # MIDSHIP in hangemhigh: its plasma pistol row (MP bake 2026-11-03, 20 of 21 spots before)
+        self.assertEqual(self.ew.mp_hosted_item_tags(self.ht.load_map("bloodgulch")), [])   # hosts nothing: Blood Gulch's weapons.bin as before
+        heh = self.ht.load_map("hangemhigh")
+        hosted = [t.path for t in self.ew.mp_hosted_item_tags(heh)]
+        self.assertIn("weapons\\plasma pistol\\plasma pistol", hosted)
+        w, e = self.ew.mp_item_objects(heh)
+        self.assertIn("weapons\\plasma pistol\\plasma pistol", [d.path for d in w])
+        self.assertEqual(len({d.tag.index for d in w + e}), len(w) + len(e))   # each object once
+
 
 class MpEngineSource(unittest.TestCase):
     def setUp(self):

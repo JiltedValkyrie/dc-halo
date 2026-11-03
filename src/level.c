@@ -2578,7 +2578,12 @@ static int render_buffers_alloc(uint32_t v) {
  * host's tags) after the host's entries, once per index load; upload_texture reads them from that file. A Halo CE arena has no .h2bm, the campaign never gets here,
  * so the host's bitmaps.pak and the campaign's RAM stay as they are. */
 static void h2_arena_textures_prepare(const char *name) {
+#if DCE_MULTIPLAYER
+    /* MULTIPLAYER: a match on a hosted Halo 2 map (MIDSHIP in /cd/hangemhigh, mp_maps.MP_H2_HOSTED) needs its textures the same way; a CE match map has no .h2bm (fopen fails, quiet) */
+    if (!((firefight_mode && ff_world.bsp) || mp_mode) || h2_pak_file) return;
+#else
     if (!firefight_mode || !ff_world.bsp || h2_pak_file) return;
+#endif
     char path[96];
     snprintf(path, sizeof(path), "%s/bsp/%s.h2bm", map_root(), name);
     uint32_t head[2];

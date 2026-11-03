@@ -1,6 +1,7 @@
 """MULTIPLAYER S4 integration (docs/archive/multiplayer/MP_PORT_PLAN.md S4; tracker F15): the MP map set's bake steps (build_map.steps), the mp-nav step's
 --map paths (mp_nav_bake.map_paths), the staged files (build_map.stage_map) and disc 3 (tools/stage_discs.py). Synthetic folders only: no bake, no ISO."""
 import inspect
+import os
 import sys
 import tempfile
 import unittest
@@ -178,3 +179,127 @@ class MpBotRows(unittest.TestCase):
         import export_weapons as ew
         src = inspect.getsource(ew.build)
         self.assertIn("if mp_body != NO_DEF:   # MULTIPLAYER: the bots' variant row first", src)   # a solo scenario: no row (weapons.bin byte for byte, a30 checked 2026-11-03)
+
+
+class _Ref:   # a halotags dependency stand-in: .tag.index / .tag.node
+    def __init__(self, index, node=None):
+        self.tag = type("T", (), {"index": index, "node": node})()
+
+
+class _Map:
+    def __init__(self, info):
+        self.info = info
+
+    def find(self, cls):
+        return [type("N", (), {"node": {"multiplayer information": self.info}})()] if cls == "matg" else []
+
+
+class MpPlayerUnitPairs(unittest.TestCase):
+    """mp_anims.mp_player_unit_pairs (MP bake 2026-11-03: Hang 'Em High's empty biped palette left the cyborg model without its rig map)."""
+
+    def setUp(self):
+        import mp_anims
+        self.pairs = mp_anims.mp_player_unit_pairs
+        unit = {"model": _Ref(1176), "animation graph": _Ref(1185)}
+        self.map = _Map([{"unit": _Ref(1175, unit)}])
+
+    def test_multiplayer_scenario_pairs_the_unit(self):
+        self.assertEqual(self.pairs(self.map, {"type": 1}), {1176: 1185})
+
+    def test_solo_scenario_adds_nothing(self):
+        self.assertEqual(self.pairs(self.map, {"type": 0}), {})   # every campaign anims.pak byte for byte
+
+    def test_no_unit_no_pair(self):
+        self.assertEqual(self.pairs(_Map([]), {"type": 1}), {})
+        self.assertEqual(self.pairs(_Map([{"unit": None}]), {"type": 1}), {})
+
+    def test_palette_pair_wins(self):
+        import mp_anims
+        placed = mp_anims.with_pairs({151: 999, 1176: 1185}, lambda scn: {151: 160})
+        self.assertEqual(placed(None), {151: 160, 1176: 1185})   # setdefault: Blood Gulch's palette pair kept
+
+    def test_mp_maps_only_run_it_and_convert_anims_is_untouched(self):
+        for name in mp_maps.MP_MAPS:
+            self.assertEqual(build_map.steps(name)["anims"][0], "tools/assets/mp_anims.py")
+        for name in build_map.BUILDABLE:
+            self.assertEqual(build_map.steps(name)["anims"][0], "tools/assets/convert_anims.py", name)
+        import convert_anims
+        self.assertNotIn("mp_player_unit_pairs", inspect.getsource(convert_anims))   # a gallery input (GALLERY_SOURCES): byte-untouched
+        import verify_build_inputs as vbi
+        self.assertNotIn("tools/assets/mp_anims.py", vbi.GALLERY_SOURCES)
+
+
+class MpPlayerUnitPairsRetail(unittest.TestCase):
+    """mp_anims.mp_player_unit_pairs on her retail maps (HALO_XISO in config/config.local; skipped without it or the invader defs). Solo scenarios give {} (and the
+    campaign maps never run mp_anims: their anims step is convert_anims.py, untouched). Blood Gulch's pair is
+    already in its biped palette (its anims.pak unchanged); Hang 'Em High's is the missing rig map (OpenCE game/players.c:1442-1448 player_spawn, the game engine unit pick)."""
+
+    def setUp(self):
+        cfg = ROOT / "config/config.local"
+        xiso = next((l.split("=", 1)[1].strip() for l in cfg.read_text(encoding="utf-8").splitlines() if l.startswith("HALO_XISO=")), "") if cfg.exists() else ""
+        xiso = os.environ.get("HALO_XISO") or xiso
+        if not xiso or not Path(xiso).exists():
+            self.skipTest("needs HALO_XISO (config/config.local)")
+        os.environ["HALO_XISO"] = xiso
+        import halotags
+        if not Path(halotags.DEFS).exists():
+            self.skipTest("needs the invader tag definitions (third_party/invader)")
+        import convert_anims
+        import mp_anims
+        self.ht, self.ca, self.ma = halotags, convert_anims, mp_anims
+
+    def pairs(self, name):
+        m = self.ht.load_map(name)
+        scn = m.find("scnr")[0].node
+        return self.ma.mp_player_unit_pairs(m, scn), self.ca.placed_biped_graphs(scn)
+
+    def test_solo_maps_add_nothing(self):
+        for name in ("a10", "a30", "c10"):
+            with self.subTest(map=name):
+                self.assertEqual(self.pairs(name)[0], {})
+
+    def test_blood_gulch_already_paired(self):
+        got, palette = self.pairs("bloodgulch")
+        self.assertEqual(got, {151: 160})
+        self.assertEqual(palette.get(151), 160)   # setdefault keeps it: Blood Gulch's anims.pak as before
+
+    def test_hang_em_high_gets_the_rig_map(self):
+        got, palette = self.pairs("hangemhigh")
+        self.assertEqual(got, {1176: 1185})
+        self.assertNotIn(1176, palette)   # the empty biped palette: before the fix no model map for the cyborg
+
+
+class MpHostedArenaStage(unittest.TestCase):
+    """MIDSHIP in hangemhigh (MP bake 2026-11-03): stage_map's bsp copy left midship.h2bm off the disc and level.c loaded a Halo 2 arena's textures in FIREFIGHT only."""
+
+    def test_stage_map_stages_the_hosted_maps(self):
+        self.assertIn("stage_mp_hosted(name, dst)", inspect.getsource(build_map.stage_map))
+
+    def test_campaign_host_stages_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in build_map.MAPS:
+                self.assertEqual(build_map.stage_mp_hosted(name, Path(tmp)), [], name)
+
+    def test_host_without_its_hosted_map_fails_the_stage(self):   # Senior 2026-11-03: raise, never print and go on
+        old = build_map.B
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                build_map.B = Path(tmp)
+                (Path(tmp) / "dst").mkdir()
+                with self.assertRaises(SystemExit) as no_conversion:
+                    build_map.stage_mp_hosted("hangemhigh", Path(tmp) / "dst")
+                self.assertIn("not converted", str(no_conversion.exception))
+                tree(Path(tmp), ["h2/midship/midship.dcb"])   # converted, but no .dcc / .dcm / host bitmaps.pak: stage_h2_arena refuses
+                with self.assertRaises(SystemExit) as bad_stage:
+                    build_map.stage_mp_hosted("hangemhigh", Path(tmp) / "dst")
+                self.assertIn("did not stage", str(bad_stage.exception))
+        finally:
+            build_map.B = old
+
+    def test_level_loads_the_h2_textures_in_a_match(self):
+        src = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
+        body = src[src.index("static void h2_arena_textures_prepare(const char *name) {"):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("#if DCE_MULTIPLAYER\n", body)   # the campaign ELF keeps its line (level.o byte-identical)
+        self.assertIn("if (!((firefight_mode && ff_world.bsp) || mp_mode) || h2_pak_file) return;", body)
+        self.assertIn("#else\n    if (!firefight_mode || !ff_world.bsp || h2_pak_file) return;\n#endif", body)
