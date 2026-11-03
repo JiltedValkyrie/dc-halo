@@ -1647,11 +1647,34 @@ def variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodi
     return rows, infos, ai_rows
 
 
+def mp_item_objects(m):
+    """MULTIPLAYER netgame items (F15; src/mp_items.h, level.c mp_item_rows): the objects a multiplayer scenario's netgame equipment rows name through their
+    item collections (OpenCE game/game_engine.c:8832 game_engine_update_item_spawn, :8802 random_item), as (weapon deps, equipment deps) not in the palettes,
+    first-seen order. A CE multiplayer map has empty weapon / equipment palettes (Blood Gulch, Hang 'Em High, ISO 2026-11-03): without these rows the runtime
+    finds no item for a spot. A solo scenario returns nothing, so its weapons.bin stays byte for byte."""
+    scn = m.by_id[m.scenario_id].node
+    if enum(scn, "type") != SCENARIO_MULTIPLAYER:
+        return [], []
+    have = {e["name"].tag.index for e in list(scn["weapon palette"]) + list(scn["equipment palette"]) if e["name"]}
+    weapons, equipment = [], []
+    for row in scn["netgame equipment"]:
+        coll = row["item collection"]
+        if not coll:
+            continue
+        for perm in coll.tag.node["permutations"]:
+            dep = perm["item"]
+            if not dep or dep.tag.index in have or dep.cls not in ("weap", "eqip"):
+                continue
+            have.add(dep.tag.index)
+            (weapons if dep.cls == "weap" else equipment).append(dep)
+    return weapons, equipment
+
+
 def item_records(m, weapon_tags, ammo_rounds):
     scn = m.by_id[m.scenario_id].node
     items = {}
-    for entry in scn["weapon palette"]:
-        dep = entry["name"]
+    mp_weapons, mp_equipment = mp_item_objects(m)   # MULTIPLAYER: after the palettes (empty lists in a solo scenario)
+    for dep in [entry["name"] for entry in scn["weapon palette"]] + mp_weapons:
         if not dep:
             continue
         w = dep.tag.node
@@ -1661,8 +1684,7 @@ def item_records(m, weapon_tags, ammo_rounds):
         kind = weapon_tags.index(dep.tag.index) if dep.tag.index in weapon_tags else 0xFF
         items[idx(w["model"])] = (idx(w["model"]), dep.tag.index, ITEM_WEAPON, kind, 0xFF, 0xFF, initial - min(initial, loaded),
                                   int(w["pickup text index"]) & 0xFFFF)
-    for entry in scn["equipment palette"]:
-        dep = entry["name"]
+    for dep in [entry["name"] for entry in scn["equipment palette"]] + mp_equipment:
         if not dep:
             continue
         e = dep.tag.node
@@ -1683,7 +1705,7 @@ def item_records(m, weapon_tags, ammo_rounds):
         else:
             row = (ITEM_POWERUP, 0xFF, 0xFF, powerup, 0, message)
         items[idx(e["model"])] = (idx(e["model"]), dep.tag.index, *row)
-    objects = {e["name"].tag.index for e in list(scn["weapon palette"]) + list(scn["equipment palette"]) if e["name"]}
+    objects = {e["name"].tag.index for e in list(scn["weapon palette"]) + list(scn["equipment palette"]) if e["name"]} | {d.tag.index for d in mp_weapons + mp_equipment}
     if len(items) != len(objects):   # a palette may list one object twice (a30: the AR and its ammo)
         raise ValueError("two palette objects share a model: pickups are matched by model tag")
     rows = [struct.pack(ITEM, *items[k]) for k in sorted(items)]

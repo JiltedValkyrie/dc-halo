@@ -58,6 +58,10 @@ class MpEngineHost(unittest.TestCase):
     def test_mp_map_table(self):   # S7 src/map_mp.h + src/map.c MP rows (the MP ELF's -D)
         self.run_c(["-DDCE_MULTIPLAYER=1", "-Wundef"], "map_mp_test.c", "map_mp", ("src/map.c",))
 
+    def test_netgame_items(self):   # src/mp_items.h: spots, periods, refill ticks, random_item
+        self.run_c(["-Wundef"], "mp_items_test.c", "mp_items")
+        self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_items_test.c", "mp_items")
+
     def test_mp_menu_page(self):   # S7 the MULTIPLAYER row and PAGE_MP through the real menu.c (the MP ELF's -D)
         self.run_c(["-DDCE_MULTIPLAYER=1", "-Wundef"], "mp_menu_test.c", "mp_menu", ("src/menu.c", "src/controls.c", "src/map.c"))
 
@@ -97,6 +101,33 @@ class MpEngineHost(unittest.TestCase):
         self.assertIn("DEPARTURE, no OpenCE source", t)
         for word in ("heat_per_round > 0.0f", "charging_ticks", "zoom_levels >= 2"):
             self.assertIn(word, t)
+
+
+class MpItemObjects(unittest.TestCase):
+    """export_weapons.mp_item_objects (netgame items): a CE multiplayer map's empty palettes get the objects its item collections name; a solo map nothing.
+    Reads the retail maps (HALO_XISO in config/config.local); skipped without them."""
+
+    def setUp(self):
+        cfg = ROOT / "config/config.local"
+        xiso = next((l.split("=", 1)[1].strip() for l in cfg.read_text(encoding="utf-8").splitlines() if l.startswith("HALO_XISO=")), "") if cfg.exists() else ""
+        xiso = os.environ.get("HALO_XISO") or xiso
+        if not xiso or not Path(xiso).exists():
+            self.skipTest("needs HALO_XISO (config/config.local)")
+        os.environ["HALO_XISO"] = xiso
+        sys.path.insert(0, str(ROOT / "tools/assets"))
+        import halotags
+        import export_weapons
+        if not Path(halotags.DEFS).exists():
+            self.skipTest("needs the invader tag definitions (third_party/invader)")
+        self.ht, self.ew = halotags, export_weapons
+
+    def test_blood_gulch_and_solo(self):
+        w, e = self.ew.mp_item_objects(self.ht.load_map("bloodgulch"))
+        self.assertEqual(sorted(d.path for d in w), sorted(["weapons\\shotgun\\shotgun", "weapons\\assault rifle\\assault rifle", "weapons\\plasma rifle\\plasma rifle",
+                                                           "weapons\\pistol\\pistol", "weapons\\rocket launcher\\rocket launcher", "weapons\\sniper rifle\\sniper rifle"]))
+        self.assertEqual(sorted(d.path for d in e), sorted(["powerups\\active camouflage", "powerups\\over shield", "powerups\\health pack",
+                                                           "weapons\\frag grenade\\frag grenade", "weapons\\plasma grenade\\plasma grenade"]))
+        self.assertEqual(self.ew.mp_item_objects(self.ht.load_map("a30")), ([], []))   # solo: weapons.bin byte for byte
 
 
 class MpEngineSource(unittest.TestCase):
@@ -207,6 +238,20 @@ class LevelMatchWiring(unittest.TestCase):
     def setUp(self):
         self.lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
         self.ml = (ROOT / "src/mp_level.h").read_text(encoding="utf-8")
+
+    def test_netgame_items_wiring(self):   # src/mp_items.h in level.c: MP ELF only, the items are placements (load_models), refilled each tick of a match
+        early = self.lv[self.lv.index('#if DCE_MULTIPLAYER\n#include "mp_level.h"'):self.lv.index("#else\n#define mp_mode 0")]
+        self.assertIn('#include "mp_items.h"', early)
+        self.assertIn("static uint32_t mp_item_rows(const uint32_t *table, uint32_t mcount, uint8_t *rows);", early)
+        ring = self.lv.index("if (firefight_mode) pcount = ff_scenery + firefight_ring_rows(")
+        block = self.lv[ring:self.lv.index("#endif", ring)]
+        self.assertIn("#if DCE_MULTIPLAYER\n    if (mp_mode) {", block)
+        self.assertIn("pcount += mp_item_rows(table, mcount, rows + (size_t)pcount * PL_ROW_BYTES)", block)
+        step = self.lv[self.lv.index("static void mp_level_step(mp_run_t *r) {"):]
+        self.assertLess(step.index("mp_items_tick(r);"), step.index("mp_level_died(r, 0)"))   # after the game-over return: no refill once the match is over
+        self.assertLess(step.index("if (m->game.over) {"), step.index("mp_items_tick(r);"))
+        self.assertIn("mp_items_resolve(r);", self.lv)
+        self.assertIn("mp_grenade_pickup_kept((unsigned)r->match.game.count, mp_item_real_roll(&r->rng))", self.lv)   # game_engine_remap_equipment
 
     def test_campaign_build_has_no_match(self):
         self.assertIn('#if DCE_MULTIPLAYER\n#include "mp_level.h"\nstatic int mp_mode;', self.lv)
