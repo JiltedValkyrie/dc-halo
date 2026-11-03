@@ -38,6 +38,7 @@
 #include "menu_sink_frame.h"
 #include "menu_sink_hud.h"
 #include "menu_cache.h"
+#include "vmu.h"   /* F-VMU-LOADOUT: vmu_logo_all at the title */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* the MP ELF's -D (disc 3): MULTIPLAYER's launch (launch_level 17) */
 #include "map_mp.h"
 #include "level_mp.h"
@@ -461,6 +462,7 @@ int main(int argc, char **argv) {
         controls_dc_service_capture(&menu, &input);
         uint64_t now = timer_ms_gettime64();
         menu_sound_t event = menu_update(&menu, input, now);
+        { static uint64_t vmu_logo_ms; if (now >= vmu_logo_ms) { vmu_logo_ms = now + 500; vmu_logo_all(); } }   /* F-VMU-LOADOUT: the Halo logo on every VMU at the title and menus (a VMU plugged in later gets it too); a write only where it is not up */
         if (menu_dev_image) halo_version_set_dev(1);   /* the title's unlock code (menu.c) turned it on: "Debug Mode" beside the build */
         audio_update(&menu, event);
         story_sync(&menu);

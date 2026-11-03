@@ -70,14 +70,45 @@ int menu_settings_row_id(const menu_t *m, int row) {
     return SROW_DEFAULTS;
 }
 
-void vmu_screens_defaults(int screens[VMU_SLOTS]) {
-    static const int defaults[VMU_SLOTS] = { VMU_SCREEN_CORTANA, VMU_SCREEN_FPS, VMU_SCREEN_LOGO, VMU_SCREEN_GEOMETRY };
-    memcpy(screens, defaults, sizeof(defaults));
-}
+static const int vmu_defaults[VMU_SLOTS] = { VMU_SCREEN_LOADOUT, VMU_SCREEN_CORTANA };   /* F-VMU-LOADOUT (her 11-03) */
+void vmu_screens_defaults(int screens[VMU_SLOTS]) { memcpy(screens, vmu_defaults, sizeof(vmu_defaults)); }
 
 const char *vmu_screen_name(int screen) {
-    static const char *const names[VMU_SCREEN_COUNT] = { "FPS", "HALO LOGO", "TRIS / VERTS", "POSITION", "FRAME TIME", "CORTANA" };
+    static const char *const names[VMU_SCREEN_COUNT] = { "FPS COUNTER", "HALO LOGO", "TRIS / VERTS", "POSITION", "FRAME TIME", "CORTANA", "LOADOUT" };
     return screen >= 0 && screen < VMU_SCREEN_COUNT ? names[screen] : "?";
+}
+
+const char *vmu_screen_note(int screen) {   /* MENU_WORDING.md G3i and section 10 (Gouache + Scholar) */
+    static const char *const notes[VMU_SCREEN_COUNT] = { "Frames a second, big digits.", "The Halo mark.", "For testers.", "For testers.", "For testers.",
+                                                         "Cortana keeps you company.", "Your guns, ammo and grenades on the little screen." };
+    return screen >= 0 && screen < VMU_SCREEN_COUNT ? notes[screen] : "";
+}
+
+/* The picker's order: the player's three, then the test screens on a debug image. HALO LOGO is in no list. */
+static const int vmu_order[] = { VMU_SCREEN_LOADOUT, VMU_SCREEN_CORTANA, VMU_SCREEN_FPS, VMU_SCREEN_GEOMETRY, VMU_SCREEN_POSITION, VMU_SCREEN_FRAME };
+#define VMU_ORDER_PLAYER 3
+static int vmu_order_count(void) { return menu_dev_image ? (int)(sizeof(vmu_order) / sizeof(vmu_order[0])) : VMU_ORDER_PLAYER; }
+
+int vmu_screen_offered(int screen) {
+    for (int i = 0; i < vmu_order_count(); i++) if (vmu_order[i] == screen) return 1;
+    return 0;
+}
+
+int vmu_screen_effective(const int *screens, int slot) {
+    if (slot < 0 || slot >= VMU_SLOTS) return -1;
+    const int s = screens ? screens[slot] : vmu_defaults[slot];
+    return vmu_screen_offered(s) ? s : vmu_defaults[slot];   /* the save keeps what it holds; a test screen comes back with the debug code */
+}
+
+void vmu_screen_step(int screens[VMU_SLOTS], int slot, int back) {
+    const int n = vmu_order_count(), cur = vmu_screen_effective(screens, slot);
+    int at = 0;
+    while (at < n && vmu_order[at] != cur) at++;
+    screens[slot] = vmu_order[(at + (back ? n - 1 : 1)) % n];
+}
+
+void vmu_screens_migrate(int screens[VMU_SLOTS], uint8_t *spare) {   /* Lead 11-03: only all four nibbles at the old defaults; any choice the player made is kept */
+    if (screens[0] == VMU_SCREEN_CORTANA && screens[1] == VMU_SCREEN_FPS && *spare == VMU_SPARE_DEFAULT) { vmu_screens_defaults(screens); *spare = VMU_SPARE_CHOSEN; }
 }
 
 static void controls_defaults(menu_t *m) {
@@ -322,6 +353,7 @@ void menu_init(menu_t *m) {
     defaults(m);
     controls_defaults(m);
     video_defaults(m);
+    m->vmu_spare = VMU_SPARE_DEFAULT;
     ops_default(&m->op);
     m->difficulty = 1;
     m->con_present = OPC_ALL;   /* main.c sets the contracts whose map is on the disc in the drive */
@@ -340,7 +372,8 @@ void menu_sanitize(menu_t *m) {
     m->debug_info = menu_dev_image ? clamp(m->debug_info, 0, DEBUG_INFO_TIERS - 1) : 0;   /* OFF, SIMPLE, VERBOSE, ASSETS, FOGGY, KOS; a release image has no row to turn a saved panel off */
     if (!(m->unlocks & (int)MENU_UNLOCK_H2_CHIEF)) m->unlocks &= ~(int)MENU_FLAG_ALT_CHIEF;   /* the choice needs what it names */
     m->settings_row = clamp(m->settings_row, 0, menu_settings_rows(m) - 1);
-    for (int i = 0; i < VMU_SLOTS; i++) m->vmu_screen[i] = clamp(m->vmu_screen[i], 0, VMU_SCREEN_COUNT - 1);   /* any screen on any VMU, repeats allowed */
+    for (int i = 0; i < VMU_SLOTS; i++)   /* any screen on any VMU, repeats allowed; an id past the last (a damaged save, a newer build) is that VMU's default */
+        if (m->vmu_screen[i] < 0 || m->vmu_screen[i] >= VMU_SCREEN_COUNT) m->vmu_screen[i] = vmu_defaults[i];
     m->music_volume = clamp(m->music_volume, 0, 10);
     m->controls.scheme = clamp(m->controls.scheme, 0, CONTROLS_SCHEMES - 1);
     for (int s = 0; s < CONTROLS_SCHEMES; s++) controls_map_sanitize(&m->controls.maps[s]);
@@ -509,7 +542,7 @@ int menu_help_lines(const char *p) {
 menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
     struct { int a, b, c, d, e, f; controls_t controls; video_t video; int vmu[VMU_SLOTS]; } before = {
         m->music_enabled, m->music_volume, m->effects_enabled, m->debug_info, m->unlocks, m->rumble_strength, m->controls, m->video,
-        { m->vmu_screen[0], m->vmu_screen[1], m->vmu_screen[2], m->vmu_screen[3] }
+        { m->vmu_screen[0], m->vmu_screen[1] }
     };
     menu_sound_t sound = update(m, input, now);
     if (before.a != m->music_enabled || before.b != m->music_volume || before.c != m->effects_enabled || before.d != m->debug_info || before.e != m->unlocks || before.f != m->rumble_strength ||   /* e: SETTINGS > MASTER CHIEF (byte 321) */
@@ -1456,11 +1489,13 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->vmu_row == VMU_SLOTS) {
             if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
             vmu_screens_defaults(m->vmu_screen);
+            m->vmu_spare = VMU_SPARE_CHOSEN;
             return MENU_ACCEPT;
         }
         if (!(pressed & INPUT_ACCEPT) && !(movement & (INPUT_LEFT|INPUT_RIGHT))) return MENU_SILENT;
-        /* the next screen, wrapping (LEFT steps back); the other VMUs keep theirs */
-        m->vmu_screen[m->vmu_row] = (m->vmu_screen[m->vmu_row] + ((movement & INPUT_LEFT) ? VMU_SCREEN_COUNT - 1 : 1)) % VMU_SCREEN_COUNT;
+        /* the next offered screen, wrapping (LEFT steps back); the other VMU keeps its own; a pick is never migrated */
+        vmu_screen_step(m->vmu_screen, m->vmu_row, (movement & INPUT_LEFT) != 0);
+        m->vmu_spare = VMU_SPARE_CHOSEN;
         return MENU_ACCEPT;
     }
     if (m->page != PAGE_MAIN && m->page != PAGE_SETTINGS && m->page != PAGE_CONTROLS && m->page != PAGE_VIDEO && m->page != PAGE_DEBUG && m->page != PAGE_AUDIO && m->page != PAGE_CONSOLE) {   /* campaign, credits, guide: A leaves */
@@ -1812,7 +1847,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     if (m->page == PAGE_CONSOLE) {
         if (!accept) return MENU_SILENT;
         if (*row == COROW_VMU) { m->page = PAGE_VMU; m->vmu_row = 0; }
-        else vmu_screens_defaults(m->vmu_screen);
+        else { vmu_screens_defaults(m->vmu_screen); m->vmu_spare = VMU_SPARE_CHOSEN; }
         return MENU_ACCEPT;
     }
     switch (menu_settings_row_id(m, *row)) {

@@ -21314,6 +21314,45 @@ static int nav_actor_position(uint32_t flag, float pos[3]) {
     return 0;
 }
 
+/* The weapon the HUD shows (OpenCE's "empty" weapon HUD while unarmed: the cryo tube tutorial, a vehicle seat that cannot use it; 9c_hog_passenger_fire: a seat
+ * that can use the weapon shows it). One rule for the HUD frame and the VMU LOADOUT screen. */
+/* F-VMU-LOADOUT: the gun in hand by the HUD's own rule (draw_weapon_effects f.weapon_kind, same text, tests/test_vmu_loadout.py), so the VMU and the HUD agree; gameplay code untouched */
+static int held_weapon_kind(void) { return campaign_mode && (!campaign_armed || player_vehicle >= 0) && !player_seat_fire ? -1 : (int)weapon.kind; }
+
+/* F-VMU-LOADOUT (her 11-03; docs/archive/ui/VMU_LOADOUT.md): the guns and grenades the VMU LOADOUT screen draws, read-only from the same state the HUD frame reads.
+ * ADDITION, Dreamcast-side: OpenCE has no VMU screens; its HUD shows rounds loaded and rounds remaining apart (interface/hud_weapon.c:227-228), this shows their
+ * sum (her rule). The width is the weapon's maximum (rounds_loaded_maximum + rounds_total_maximum of weapons.bin); a battery weapon shows its charge %. */
+static void loadout_gun(vmu_loadout_t *l, int line, unsigned kind, int mag, int reserve, float age) {
+    const wpn_def_t *d = weapon_def(kind);
+    l->kind[line] = (int8_t)kind;
+    if (d->rounds_loaded_maximum > 0) {
+        int max = d->rounds_loaded_maximum + d->rounds_total_maximum, n = mag + reserve;
+        if (max > 9999) max = 9999;
+        n = n < 0 ? 0 : n > max ? max : n;
+        uint8_t w = 1;
+        for (int v = max; v >= 10; v /= 10) w++;
+        l->count[line] = (int16_t)n; l->width[line] = w;
+    } else {
+        const float charge = 1.0f - age;
+        l->count[line] = (int16_t)(charge <= 0.0f ? 0 : charge >= 1.0f ? 100 : (int)(charge * 100.0f + 0.5f));
+        l->width[line] = 0;
+    }
+}
+static void vmu_loadout_fill(vmu_loadout_t *l) {
+    memset(l, 0, sizeof(*l));   /* the LCD compares the struct whole */
+    l->kind[0] = l->kind[1] = -1;
+    if (!campaign_mode) return;   /* no player: LOADOUT centred */
+    l->valid = 1;
+    l->frag = (uint8_t)(gameplay.player.grenades < 0 ? 0 : gameplay.player.grenades);
+    l->plasma = (uint8_t)(gameplay.player.plasma_grenades < 0 ? 0 : gameplay.player.plasma_grenades);
+    l->grenade_type = gameplay.player.grenade_type != 0;
+    const int held = held_weapon_kind();
+    if (held < 0 || held >= WPN_TYPES || gameplay.player.dead || (scam.on && scam.have)) return;   /* nothing in hand, or the screen hides the HUD: the gun lines blank */
+    loadout_gun(l, 0, (unsigned)held, weapon.mag, weapon.reserve, weapon.age);
+    for (unsigned k = 0; k < WPN_TYPES; k++)   /* the other carried weapon (weapon_t.slots: the inactive inventory) */
+        if (k != (unsigned)held && weapon.slots[k].owned) { loadout_gun(l, 1, k, weapon.slots[k].mag, weapon.slots[k].reserve, weapon.slots[k].age); break; }
+}
+
 static void draw_weapon_effects(void) {
     uint64_t flash_now = timer_ms_gettime64();
     float flash_dt = flash_last_ms ? (flash_now - flash_last_ms) * 0.001f : 0.0f;
@@ -23742,11 +23781,19 @@ static void render_world(void) {
     ta_watch_frame();
     if(campaign_mode && show_stats) sample_resource_peaks();   /* mallinfo walks the free list: only when an overlay shows it (BSP loads sample too) */
     {   /* VMU screens (SETTINGS / VMU SCREENS): twice a second is plenty, maple writes are slow */
-        static uint64_t vmu_next_ms, vmu_anim_ms;
+        static uint64_t vmu_next_ms, vmu_anim_ms, vmu_loadout_ms;
         uint64_t now_ms = timer_ms_gettime64();
         if (now_ms >= vmu_anim_ms && vmu_screens_animated(pause_menu ? pause_menu->vmu_screen : NULL)) {   /* CORTANA: her frames change faster than the stats */
             vmu_anim_ms = now_ms + VMU_ANIM_MS;
             vmu_screens_animate(pause_menu ? pause_menu->vmu_screen : NULL);
+        }
+        if (now_ms >= vmu_loadout_ms) {   /* F-VMU-LOADOUT: sampled 4 times a second, written only when it changed */
+            vmu_loadout_ms = now_ms + VMU_LOADOUT_MS;
+            if (vmu_screens_loadout(pause_menu ? pause_menu->vmu_screen : NULL)) {
+                vmu_loadout_t lo;
+                vmu_loadout_fill(&lo);
+                vmu_loadout_tick(pause_menu ? pause_menu->vmu_screen : NULL, &lo);
+            }
         }
         if (now_ms >= vmu_next_ms) {
             vmu_next_ms = now_ms + 500;
@@ -32646,7 +32693,7 @@ resident_fallback:
     if (tex_cap_on)
         printf("TEXCAP: performance cap, %lu textures halved (%lu KB saved), %lu over 128 px kept (no mip chain)\n", (unsigned long)tex_cap_stats.capped,
                (unsigned long)(tex_cap_stats.saved_bytes / 1024), (unsigned long)tex_cap_stats.kept_no_mips);
-    vmu_screens_show(pause_menu ? pause_menu->vmu_screen : NULL, NULL);   /* the logo now; the live screens from the first frame */
+    vmu_logo_all();   /* F-VMU-LOADOUT: the logo while loading (loading_show puts it up too); the screens from the first frame */
     loading_show("Loading HUD","tags.pak");
     hud_game_ready();aim_tags_load();   /* the HUD and aim tags read here, not on the first frame */
     rumble_init();
