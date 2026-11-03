@@ -1380,3 +1380,18 @@ void hud_game_diag_row(char *out, int cap) {
              diag.item_set, diag.item_shown, diag.dropped, (unsigned)diag.tags_missing, hud_text_ready() ? "ok" : "NO", diag.frame_chars, diag.vtx_kb, diag.vtx_total_kb,
              diag.last_item[0] ? diag.last_item : diag.last_shown);
 }
+
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#include "level_mp.h"
+/* MULTIPLAYER (F15 S5b, MP ELF only; last in the file so the campaign's text is the same): the bots' radar reads what the player's motion tracker reads
+ * (should_draw_object, interface/motion_sensor.c:1011; the hud globals tag, interface/hud_definitions.h:111). */
+int hud_game_motion_sensor(float *range, float *velocity_sensitivity) {
+    uint32_t size;
+    const uint8_t *gb = hudg_tag == HUD_NONE ? NULL : tag_blob(NULL, hudg_tag, &size);
+    const hud_globals_t *hg = gb && size >= sizeof(hud_globals_t) ? (const hud_globals_t *)gb : NULL;
+    if (!hg) return 0;
+    *range = hg->motion_sensor_range;
+    *velocity_sensitivity = hg->motion_sensor_velocity_sensitivity;
+    return 1;
+}
+#endif

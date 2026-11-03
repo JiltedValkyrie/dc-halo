@@ -55,6 +55,27 @@ class MpEngineHost(unittest.TestCase):
     def test_mp_map_table(self):   # S7 src/map_mp.h + src/map.c MP rows (the MP ELF's -D)
         self.run_c(["-DDCE_MULTIPLAYER=1", "-Wundef"], "map_mp_test.c", "map_mp", ("src/map.c",))
 
+    def test_bot_actor(self):   # S5b bot actor as data (Lead ruling 2026-11-03 A1) on a built MP weapons.bin: assets_build/<map>/weapons.bin or DCE_MP_WEAPONS_BIN
+        bins = [Path(p) for p in os.environ.get("DCE_MP_WEAPONS_BIN", "").split(os.pathsep) if p]
+        bins += [ROOT / "assets_build" / m / "weapons.bin" for m in ("bloodgulch", "hangemhigh")]
+        bins = [b for b in bins if b.exists()]
+        inc = sh4zam_include()
+        if not CC or not inc or not bins:
+            self.skipTest("needs a host compiler, SH4ZAM and a built MP weapons.bin (DCE_MP_WEAPONS_BIN)")
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "t.exe"
+            subprocess.run([CC, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"), "-I", str(inc),
+                            str(ROOT / "tests/mp_bot_actor_test.c"), *(str(ROOT / "src" / s) for s in ("gameplay.c", "weapon.c", "collision.c")), "-lm", "-o", str(exe)], check=True)
+            for b in bins:
+                run = subprocess.run([str(exe), str(b)], capture_output=True, text=True)
+                self.assertEqual(run.returncode, 0, f"{b}: {run.stdout}{run.stderr}")
+                self.assertIn("mp_bot_actor: 0 failures", run.stdout)
+            solo = [Path(p) for p in os.environ.get("DCE_SOLO_WEAPONS_BIN", "").split(os.pathsep) if p] + [ROOT / "assets_build/a30/weapons.bin"]
+            for b in [b for b in solo if b.exists()][:1]:   # Senior note 4: a weapons.bin without the bots' row must not pass as linked
+                run = subprocess.run([str(exe), str(b), "solo"], capture_output=True, text=True)
+                self.assertEqual(run.returncode, 0, f"{b}: {run.stdout}{run.stderr}")
+                self.assertIn("mp_bot_actor solo: 0 failures", run.stdout)
+
     def test_bot_trigger(self):   # B7 src/mp_bot_gun.h (Lead ruling 2026-11-03, Senior's shape)
         self.run_c([], "mp_bot_gun_test.c", "mp_bot_gun")
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_bot_gun_test.c", "mp_bot_gun")
@@ -140,7 +161,8 @@ class LevelMatchWiring(unittest.TestCase):
 
     def test_campaign_build_has_no_match(self):
         self.assertIn('#if DCE_MULTIPLAYER\n#include "mp_level.h"\nstatic int mp_mode;', self.lv)
-        self.assertIn("#else\n#define mp_mode 0\nstatic inline void mp_hook_attach(void) {}\n#endif", self.lv)
+        self.assertIn("#else\n#define mp_mode 0\n#define mp_leave 0\n#define MP_HUMAN_FIRED() ((void)0)\nstatic inline void mp_level_tick(void) {}\n"
+                      "static inline void mp_hook_attach(void) {}\n#endif", self.lv)
         self.assertEqual(self.lv.count('#include "mp_level.h"'), 1)
 
     def test_one_default_switch(self):   # Lead 2026-11-03: DCE_MULTIPLAYER defaults to 0 in ONE header both level.c and gameplay.c see (-Wundef clean)
@@ -172,6 +194,49 @@ class LevelMatchWiring(unittest.TestCase):
     def test_hook_after_every_gameplay_init(self):   # gameplay_init clears the hook (gameplay.c); the match's level start puts it back at once
         self.assertIn("gameplay_init(&gameplay,difficulty,7);if(mp_mode) mp_hook_attach();", self.lv)
         self.assertIn("if (mp_live && gameplay_mp_get() != &mp_live->hook) printf(", self.lv)
+
+    def level_block(self):   # the match level: the file's last MP block (after level_firefight)
+        start = self.lv.rindex("#if DCE_MULTIPLAYER")
+        self.assertGreater(start, self.lv.index("int level_firefight("))
+        self.assertTrue(self.lv.rstrip().endswith("#endif"))
+        return self.lv[start:]
+
+    def test_level_view_sites_fold_in_the_campaign(self):   # S5b: every level_view site tests mp_mode (the constant 0 there)
+        self.assertIn("if(!firefight_mode && !mp_mode && death_timer_expired(&death_clock,", self.lv)   # a match respawns, never reverts
+        self.assertIn("if(mp_mode) {   /* MULTIPLAYER: the match's ticks", self.lv)
+        self.assertIn("PROFILE_JOB(FP_SCRIPT, mp_level_tick());\n                if(mp_leave) { paused=6;break; }", self.lv)
+        self.assertIn("if(mp_mode) MP_HUMAN_FIRED();", self.lv)
+
+    def test_bot_actor_per_ruling(self):   # Lead ruling 2026-11-03 "A1 as data": gameplay.c untouched, the variant row, no campaign AI, the level's mover
+        body = self.level_block()
+        for used in ("campaign_synth_unit(&campaign, row, r->model_tag, MP_BOT_VARIANT_TAG, GP_MARINE, GP_HUMAN, st->pos, st->facing, 1);",
+                     "a->faction = (uint8_t)mp_faction_of(p);\n    gameplay_set_actor_variant(&gameplay, slot, 0);",
+                     "a->ai_flags |= GP_AI_BRAINDEAD;", "a->target = -2; a->last_seen = 0.0f;", "actor_move_slot(NULL, s, a->pos, delta);",
+                     "mp_bot_trigger(&r->trig[b], &r->gun, o->fire, r->match.game.tick);", "mp_fire_as_actor(r->gun_kind, 0, eye, dir, s,",
+                     "mp_bots_think(", "mp_match_respawns(", "if (mp_bot_row_linked(wpn_variant_at(0), a->vlink)) printf(\"MP bot variant linked:",
+                     "printf(\"MP bot variant NOT linked (vlink", "r->row_checked = 0;", "mp_match_bind(&r->match, p, slot);", "campaign_begin_state(1)",
+                     "gameplay.friendly_damage = r->match.game.v.friendly_fire;", "game/game_engine.c:4151-4153"):
+            self.assertIn(used, body)
+        for banned in ("gameplay_set_spartan_actors", "gameplay_set_waypoints", "GP_AI_OBEY", "a->goal_valid = 1", "gameplay_spawn("):
+            self.assertNotIn(banned, body, banned)
+        self.assertLess(body.index("gameplay_mp_set(NULL);"), body.index("free(r->ng_buf); free(r->nav_buf); free(r);"))   # the hook goes before the struct
+        self.assertNotIn("__attribute__((unused))   /* until the bot tick", self.lv)
+
+    def test_bot_variant_tag_matches_export(self):   # the C row tag and the bake's are one number
+        ew = (ROOT / "tools/assets/export_weapons.py").read_text(encoding="utf-8")
+        py = int(re.search(r"^MP_BOT_VARIANT_TAG = (\d+)", ew, re.M).group(1))
+        c = int(re.search(r"#define MP_BOT_VARIANT_TAG (\d+)u", self.ml).group(1))
+        self.assertEqual(py, c)
+
+    def test_mp_entry_headers_mp_only(self):   # level.h / hud_game.h stay byte for byte; the radar accessor is last in hud_game.c, MP only
+        for h in ("level.h", "hud_game.h"):
+            self.assertNotIn("MULTIPLAYER", (ROOT / "src" / h).read_text(encoding="utf-8"))
+        hg = (ROOT / "src/hud_game.c").read_text(encoding="utf-8")
+        gate = hg.index('#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER\n#include "level_mp.h"')
+        self.assertGreater(gate, hg.index("void hud_game_diag_row("))
+        self.assertTrue(hg.rstrip().endswith("#endif"))
+        self.assertEqual(self.lv.count('#include "level_mp.h"'), 1)
+        self.assertGreater(self.lv.index('#include "level_mp.h"'), self.lv.index("int level_firefight("))
 
     def test_glue_is_pure(self):
         self.assertNotRegex(self.ml, r"#include <(kos|dc/|arch/)")

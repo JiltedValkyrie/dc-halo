@@ -146,3 +146,35 @@ class Disc3(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MpBotRows(unittest.TestCase):
+    """S5b bot actor as DATA (Lead ruling 2026-11-03 A1): export_weapons.mp_bot_rows, one synthetic variant row per MP weapons.bin, gameplay.c untouched.
+    The loader side runs in tests/mp_bot_actor_test.c on a built MP weapons.bin (test_mp_engine.MpEngineHost.test_bot_actor)."""
+
+    def test_rows(self):
+        import struct
+        import export_weapons as ew
+        import actor_kinds
+
+        class FakeBodies:
+            infos = [dict(index=0, max_body=75.0, max_shield=75.0), dict(index=1, max_body=75.0, max_shield=75.0)]
+        rows, info = ew.mp_bot_rows(1, FakeBodies())
+        variant, aifire, appear, pick, percep = rows
+        self.assertEqual([len(r) for r in rows], [struct.calcsize(f) for f in (ew.VARIANT, ew.AIFIRE, ew.APPEAR, ew.CCPICK, ew.PERCEP)])
+        v = struct.unpack(ew.VARIANT, variant)
+        self.assertEqual(v[0], ew.MP_BOT_VARIANT_TAG)
+        self.assertEqual(v[0], 0)   # sorts first: variant index 0 (level: gameplay_set_actor_variant(slot, 0))
+        self.assertEqual(v[1:6], (ew.NONE,) * 5)   # no actv, unit, weapon, grenade tag
+        self.assertEqual((v[13], v[14]), (75.0, 75.0))
+        self.assertEqual(v[22], ew.NO_DEF)   # ai_trigger NONE: no campaign actor fire
+        f = struct.unpack(ew.AIFIRE, aifire)
+        self.assertEqual((f[0], f[1], f[3]), (0, 1, actor_kinds.GP_MARINE))   # firing tag 0, body cyborg_mp, marine kind
+        self.assertEqual((f[7], f[8]), (75.0, 75.0))
+        self.assertEqual(f[-4], 0xFF)   # no defense row
+        self.assertEqual(info["path"], "(multiplayer bot)")
+
+    def test_gate_is_mp_body(self):
+        import export_weapons as ew
+        src = inspect.getsource(ew.build)
+        self.assertIn("if mp_body != NO_DEF:   # MULTIPLAYER: the bots' variant row first", src)   # a solo scenario: no row (weapons.bin byte for byte, a30 checked 2026-11-03)

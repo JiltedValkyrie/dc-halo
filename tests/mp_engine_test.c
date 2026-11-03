@@ -68,8 +68,24 @@ static void kills(void) {
     m = mp_player_killed(&g, 0, 2);
     CHECK(g.team_score[0] == -1 && g.p[0].score == -1 && g.p[0].betrayals == 1, "betrayal -1 to the team");
     CHECK(g.p[2].respawn_timer == 600 && m.to_dead == MP_MSG_KILLED_BY_FRIENDLY && m.to_killer == MP_MSG_KILLED_FRIENDLY, "betrayal: 300 + 300 suicide penalty");
+    CHECK(v.friendly_fire == 1 && v.betrayal_penalty == 0 && g.betrayal[0] == 0, "game_variant_options_default: friendly fire on, betrayal penalty 0");
     m = mp_player_killed(&g, 1, 0);
     CHECK(g.team_score[1] == 1 && g.p[0].respawn_timer == 300, "team kill: respawn 300");
+    /* the betrayal penalty (game_engine.c:5088-5098): friendly_fire_penalty 5 s */
+    v.betrayal_penalty = 5 * MP_TICKS_PER_SECOND;
+    mp_game_init(&g, &v, 4, NULL);
+    mp_player_killed(&g, 0, 2);   /* red kills red */
+    CHECK(g.betrayal[0] == 150 && g.p[2].respawn_timer == 600, "betrayal: the killer's penalty set, the dead's timer as before");
+    mp_player_killed(&g, 1, 0);   /* the team killer dies to an enemy */
+    CHECK(g.p[0].respawn_timer == 300 + 150 && g.betrayal[0] == 0, "his next respawn 150 ticks later, the penalty spent");
+    mp_player_killed(&g, 1, 0);
+    CHECK(g.p[0].respawn_timer == 300, "once only");
+    mp_player_killed(&g, 2, 2);   /* a suicide sets no penalty */
+    CHECK(g.betrayal[2] == 0, "suicide: no betrayal penalty");
+    mp_variant_slayer(&v, 0); v.betrayal_penalty = 150;
+    mp_game_init(&g, &v, 4, NULL);
+    mp_player_killed(&g, 0, 2);
+    CHECK(g.betrayal[0] == 0, "free for all: every kill an enemy kill, no penalty");
 }
 
 static void sprees(void) {

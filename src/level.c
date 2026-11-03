@@ -983,12 +983,19 @@ static int firefight_mode;
 #include "mp_level.h"
 static int mp_mode;
 static mp_match_t *mp_live;
+static int mp_leave;             /* the match is over and its end shown: level_view leaves (status 6) */
+static int32_t mp_human_fired;   /* gameplay tick of the human's last shot: a firing unit shows on the bots' radar (motion_sensor.c:1018) */
+#define MP_HUMAN_FIRED() (mp_human_fired = (int32_t)gameplay.tick)
+static void mp_level_tick(void);   /* level_view, once a frame: the match's game ticks (below level_firefight) */
 static void mp_hook_attach(void) {   /* campaign_begin_state, right after gameplay_init (which clears the hook, gameplay.c) */
     gameplay_mp_set(mp_live ? &mp_live->hook : NULL);
     if (mp_live && gameplay_mp_get() != &mp_live->hook) printf("MP: match hook lost at the level start\n");   /* level_multiplayer's assert (plan S2 notes) */
 }
 #else
 #define mp_mode 0
+#define mp_leave 0
+#define MP_HUMAN_FIRED() ((void)0)
+static inline void mp_level_tick(void) {}
 static inline void mp_hook_attach(void) {}
 #endif
 static float gameplay_half_fov(void) { return campaign_mode && !firefight_mode ? campaign_half_fov : BASE_HALF_FOV; }
@@ -29441,6 +29448,7 @@ static void fire_player_shot(const float aim[3], const float *origin_in, const f
     const float *from=origin_in ? origin_in : cam;
     if(!t) return;
     if(firefight_mode && weapon.kind<WPN_TYPES) ff.shots[weapon.kind]++;   /* FIREFIGHT: the favourite weapon is the one fired most */
+    if(mp_mode) MP_HUMAN_FIRED();
     float dirs[16][3];
     int n=weapon_shot_directions(&weapon,aim,zoom_level>=0,dirs,16);
     for(int i=0;i<n;i++) {
@@ -29495,7 +29503,6 @@ static void fire_player_shot(const float aim[3], const float *origin_in, const f
  * The pellets and their spread are weapon_shot_directions on a scratch weapon_t (kind, trigger, error 1 = a held automatic at the end of its ramp, 0 = a latched
  * gun's press: HYPOTHESIS, the player's error ramp is not run for a bot), seeded by the caller. The rounds and the reload are the bot's (mp_bot_gun.h).
  * The world impact is the player's hitscan impact (fx_impact_ex), no new look. Returns the pellets fired. */
-__attribute__((unused))   /* until the bot tick calls it (S5b body, owed) */
 static int mp_fire_as_actor(unsigned kind, unsigned trigger, const float origin[3], const float dir[3], int slot, uint32_t seed, int automatic) {
     const wpn_trigger_def_t *t = weapon_trigger(kind, trigger);
     if (!t || t->projectile_def == WPN_NO_PROJECTILE || slot < 0 || slot >= GP_MAX_ACTORS) return 0;   /* no weapons.bin row: no bot shot (the built-in table is the player's) */
@@ -33294,7 +33301,7 @@ after_input:
              * was saved (level_campaign), never a no-op. A pause extends it (advance 0; the modal pause never ticks the game anyway). */
             if(gameplay.player.dead || map_lost) {   /* map_lost: main.c:2169 main_lost_map_private reverts a mission the scripts failed the same way */
                 death_timer_start(&death_clock,gameplay.tick);   /* no-op once player_died started it */
-                if(!firefight_mode && death_timer_expired(&death_clock,gameplay.tick,!pause_active)) { if(level_resident_ok(video)) goto resident_revert;paused=5;break; }   /* FIREFIGHT: the CARNAGE REPORT ends the run (ff.leave), not the revert */
+                if(!firefight_mode && !mp_mode && death_timer_expired(&death_clock,gameplay.tick,!pause_active)) { if(level_resident_ok(video)) goto resident_revert;paused=5;break; }   /* FIREFIGHT: the CARNAGE REPORT ends the run (ff.leave), not the revert; a match: the respawn (mp_level_tick) */
             }
             /* OpenCE keeps the world running while the player is dead (game.c:330-403 game_tick has no death gate): scripts, encounters and
              * the AI go on. The old port skipped them (a departure, removed). Autosave stays blocked: game_safe_to_save is false while any
@@ -33325,6 +33332,10 @@ after_input:
                 PROFILE_JOB(FP_SCRIPT, firefight_tick(dt,ff_accept,ff_back));
                 if(ff.leave) { paused=6;break; }
                 if(ff.retry) { paused=5;break; }   /* RETRY on the all-dead screen: level_firefight's status 5 is a fresh run (same side, arena, PLAYERS) */
+            }
+            if(mp_mode) {   /* MULTIPLAYER: the match's ticks (deaths, respawns, the bots); its end leaves */
+                PROFILE_JOB(FP_SCRIPT, mp_level_tick());
+                if(mp_leave) { paused=6;break; }
             }
             int transition;PROFILE_JOB(FP_SCRIPT, transition=campaign_events(dt));
             if(opening_quiet_result) { transition=opening_quiet_result;opening_quiet_result=0; }
@@ -37938,3 +37949,391 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     printf("FIREFIGHT leave: result %d, %lu KB RAM free, %lu KB VRAM free\n", result, (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
     return result;
 }
+
+#if DCE_MULTIPLAYER
+/* ---- MULTIPLAYER: the match level (docs/archive/multiplayer/MP_PORT_PLAN.md S5b; tracker F15; MP ELF only) ----
+ * level_multiplayer hosts one match the way level_firefight hosts a run: a synthetic package (campaign_synth) whose rows are the bots' units, the map's own
+ * BSP, the human as the campaign player. The rules are OpenCE's (mp_engine.h / mp_level.h: game_engine.c, game_engine_slayer.c, game_statistics.c,
+ * players.c:4802-4816 respawns). The bots are the DEPARTURE (OpenCE has no bots; her ask 2026-11-02), per the Lead's ruling 2026-11-03 "A1 as data":
+ *   - a bot's unit is the actor of its row (campaign_synth_unit + populate_actors, the FIREFIGHT bot's path: populate_actors keeps only row actors and
+ *     load_models makes a row's model resident), made a match player at once: faction GP_MP_FACTION0 + p - 1 (gameplay_spawn takes campaign factions only,
+ *     so the row is GP_HUMAN until here), linked to the synthetic variant row (MP_BOT_VARIANT_TAG: cyborg_mp's body, 75 / 75 at normal; the match runs at
+ *     normal), full vitality. Its damage takes the human's shield / health path; who is hostile is the match's team table only (gameplay_mp_t, gameplay.c).
+ *   - no campaign AI: the row has no trigger (WPN_NO_PROJECTILE, gameplay.c), the actor is GP_AI_BRAINDEAD (no sensing, moving or firing; it never goes
+ *     dormant, gameplay.c:4111), its target cleared every tick (firefight_range_spawn's idiom). The brain is mp_bot.h, its finger mp_bot_gun.h, its shot
+ *     mp_fire_as_actor (the trigger's projectile spawn only). It moves by the level's mover (actor_move_slot), not waypoints: direction x the player's
+ *     walk speed (the tag's forward speed, pm_desired) x the match's speed multiplier, one tick at a time. Jump and crouch: not in v1.
+ * Owed (F15): the netgame items (weapons on the map), the bots' grenades, the respawn countdown sound and the score HUD (S7), the bots' held gun and walk
+ * clip (boot check: the cyborg as an actor needs its MP bake rows, Note A). */
+#include "level_mp.h"
+#include "map_mp.h"
+#include "mp_bot.h"
+#include "mp_bot_fill.h"
+
+#define MP_LEVEL_BOTS (MP_MAX_PLAYERS - 1)
+#define MP_LEVEL_RAYS 4            /* sight rays a tick for all the bots (mp_bots_think turns the first bot; HYPOTHESIS, Junior measures the ms on hardware) */
+#define MP_LEVEL_TURN 0.20f        /* radians a tick a bot turns at most (HYPOTHESIS: 344 degrees a second; the skill's reaction gates the first shot) */
+#define MP_LEVEL_END_TICKS 150     /* the end of a match is held 5 s before level_view leaves (HYPOTHESIS until the S7 score screen) */
+#define MP_LEVEL_FILE_MAX (256u * 1024u)
+
+typedef struct {
+    mp_match_t match;                      /* first: mp_live points at it */
+    mp_bot_t bot[MP_LEVEL_BOTS];           /* bot b is match player b + 1 */
+    mp_bot_self_t self[MP_LEVEL_BOTS];
+    mp_bot_out_t out[MP_LEVEL_BOTS];
+    mp_bot_trigger_t trig[MP_LEVEL_BOTS];
+    float pitch[MP_LEVEL_BOTS];
+    mp_body_t body[MP_MAX_PLAYERS];
+    int16_t blow[MP_MAX_PLAYERS];          /* gameplay's attacker of the last hit on each player's unit (-1 the human, a slot, GP_TARGET_NONE) */
+    mp_bot_gun_t gun;                      /* the gun every bot carries (the spawn loadout's assault rifle) */
+    unsigned gun_kind;
+    int16_t gun_reserve;
+    mp_nav_t nav;
+    mp_nav_work_t work;
+    mp_netgame_t ng;
+    void *ng_buf, *nav_buf;
+    uint32_t model_tag;                    /* the bots' model: the player body's (the cyborg) */
+    float speed;                           /* the player's forward walk speed, wu a second */
+    float radar_range, radar_speed2;
+    uint32_t last_tick;
+    uint32_t rng;
+    uint16_t end_ticks;
+    uint8_t ready, skill, row_checked;
+} mp_run_t;
+static mp_run_t *mp_run;
+
+static float mp_level_rand(void *user) {   /* the start picker's random (xorshift32, [0, 1)) */
+    mp_run_t *r = (mp_run_t *)user;
+    uint32_t x = r->rng ? r->rng : 0x9e3779b9u;
+    x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+    r->rng = x;
+    return (float)(x >> 8) * (1.0f / 16777216.0f);
+}
+
+/* The match's damage callback: the last hit on each player is kept for the kill (the blow), then the match records it (mp_match_on_damage). */
+static void mp_level_on_damage(void *user, int victim, int attacker, float amount) {
+    mp_run_t *r = (mp_run_t *)user;
+    const int v = mp_match_player(&r->match, victim);
+    if (v != MP_NONE && v < MP_MAX_PLAYERS && amount > 0.0f) r->blow[v] = (int16_t)attacker;
+    mp_match_on_damage(&r->match, victim, attacker, amount);
+}
+
+static void *mp_level_read(const char *rel, uint32_t *len) {   /* a whole file of the map's folder, heap; NULL none */
+    FILE *f = fopen(map_file(rel), "rb");
+    *len = 0;
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END);
+    const long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    void *buf = size > 0 && (unsigned long)size <= MP_LEVEL_FILE_MAX ? malloc((size_t)size) : NULL;
+    if (buf && fread(buf, 1, (size_t)size, f) != (size_t)size) { free(buf); buf = NULL; }
+    fclose(f);
+    if (buf) *len = (uint32_t)size;
+    return buf;
+}
+
+static int mp_level_bot_slot(int p) {   /* the live actor of bot p's row, -1 none */
+    const int s = p > 0 && p < MP_MAX_PLAYERS && mp_live ? mp_live->actor_of[p] : -1;
+    if (s < 0 || s >= GP_MAX_ACTORS) return -1;
+    const gameplay_actor_t *a = &gameplay.actors[s];
+    return a->occupied && a->id == (uint32_t)(p - 1) && a->state != GP_DEAD ? s : -1;
+}
+
+/* The human's spawn loadout (players.c player_spawn + the variant's starting equipment: game_variant_options_default, game/game_engine.c:4155-4156, primary the
+ * assault rifle, secondary the pistol; the frag grenades the globals' 2 under game_engine_postspawn_player_update's cap, mp_spawn_grenade_max, HYPOTHESIS the 2). */
+static void mp_level_human_loadout(void) {
+    weapon_init(&weapon);
+    weapon.kind = WPN_RIFLE;
+    weapon_add_ammo(&weapon, WPN_RIFLE, (unsigned)weapon_def(WPN_RIFLE)->rounds_total_maximum);
+    weapon_give(&weapon, WPN_PISTOL, (unsigned)weapon_def(WPN_PISTOL)->rounds_total_maximum);
+    gameplay.player.grenades = (uint8_t)mp_spawn_grenade_max(mp_live ? mp_live->game.count : 1u, 2);
+    gameplay.player.plasma_grenades = 0;
+    viewmodel_init(); zoom_level = -1;
+}
+
+/* player_spawn of the human: up at the start, full vitality, the loadout (CAMP_TELEPORT's camera move, object_reset). */
+static void mp_level_human_spawn(const mp_start_t *s) {
+    if (player_vehicle >= 0) vehicle_player_leave();
+    gameplay.player.dead = 0;
+    gameplay.player.health = 100.0f; gameplay.player.shield = 100.0f;   /* a percent of the maximum (gameplay.h) */
+    player_death_reset();
+    memcpy(cam, s->pos, 12); cam[2] += COLL_RADIUS + coll_eye_offset(player_head);
+    yaw = s->facing; pitch = 0.0f;
+    player_fall = 0; player_grounded = 0; walk_vel[0] = walk_vel[1] = 0.0f;
+    memcpy(gameplay.player_pos, s->pos, 12);
+    mp_level_human_loadout();
+    mp_match_human_spawned(mp_live);
+}
+
+/* player_spawn of bot p: its row's unit at the start, a match player at once (the block's head). 0 made; -1 no actor (the 32 slots were full: asked again
+ * next tick, players.c:4816). */
+static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
+    const uint32_t row = (uint32_t)(p - 1);
+    forget_actor(row);   /* the old body (OpenCE leaves the corpse; v1 takes it with the new unit) */
+    campaign_synth_unit(&campaign, row, r->model_tag, MP_BOT_VARIANT_TAG, GP_MARINE, GP_HUMAN, st->pos, st->facing, 1);
+    populate_actors();
+    int slot = -1;
+    for (int s = 0; s < GP_MAX_ACTORS; s++) if (gameplay.actors[s].occupied && gameplay.actors[s].id == row && gameplay.actors[s].state != GP_DEAD) { slot = s; break; }
+    if (slot < 0) { r->match.game.p[p].respawn_timer = 1; return -1; }
+    gameplay_actor_t *a = &gameplay.actors[slot];
+    a->faction = (uint8_t)mp_faction_of(p);
+    gameplay_set_actor_variant(&gameplay, slot, 0);   /* again with the match faction (the variant rows read it) */
+    if (!r->row_checked) {   /* one row a match (Senior note 4): a weapons.bin without the bots' row must not pass silently */
+        r->row_checked = 1;
+        if (mp_bot_row_linked(wpn_variant_at(0), a->vlink)) printf("MP bot variant linked: body %.0f / %.0f\n", (double)a->max_body, (double)a->max_shield);
+        else printf("MP bot variant NOT linked (vlink %u, row 0 tag %ld): this weapons.bin has no bot row, rebake the MP map\n", (unsigned)a->vlink,
+                    wpn_variant_at(0) ? (long)wpn_variant_at(0)->variant_tag : -1L);
+    }
+    a->health = a->max_body; a->shield = a->max_shield;
+    a->ai_flags |= GP_AI_BRAINDEAD; a->goal_valid = 0;
+    a->target = -2; a->last_seen = 0.0f;
+    a->weapon = GP_NO_WEAPON; a->grenades = 0;
+    mp_match_bind(&r->match, p, slot);
+    r->blow[p] = GP_TARGET_NONE;
+    mp_bot_trigger_arm(&r->trig[p - 1], r->gun.magazine, r->gun_reserve);
+    r->pitch[p - 1] = 0.0f;
+    return 0;
+}
+
+static void mp_level_died(mp_run_t *r, int p) {
+    int credited = MP_NONE;
+    const mp_kill_msgs_t msgs = mp_match_died(&r->match, p, r->blow[p], &credited);
+    r->blow[p] = GP_TARGET_NONE;
+    if (show_stats) printf("MP kill: player %d by %d (messages %u / %u), score %ld\n", p, credited, (unsigned)msgs.to_dead, (unsigned)msgs.to_killer,
+                           credited >= 0 ? (long)mp_score(&r->match.game, credited, 1) : 0L);
+}
+
+/* The bodies the bots sense (mp_bot.h): feet, wu a second, team, alive, firing. */
+static void mp_level_bodies(mp_run_t *r) {
+    const mp_match_t *m = &r->match;
+    memset(r->body, 0, sizeof(r->body));
+    for (int p = 0; p < m->game.count && p < MP_MAX_PLAYERS; p++) {
+        mp_body_t *b = &r->body[p];
+        b->team = m->game.p[p].team;
+        if (p == 0) {
+            b->alive = m->game.p[0].alive && !gameplay.player.dead;
+            memcpy(b->pos, gameplay.player_pos, 12);
+            for (int k = 0; k < 3; k++) b->vel[k] = gameplay.player_vel[k] * 30.0f;
+            b->firing = (int32_t)gameplay.tick - mp_human_fired <= 1;
+            continue;
+        }
+        const int s = mp_level_bot_slot(p);
+        if (s < 0) continue;
+        const gameplay_actor_t *a = &gameplay.actors[s];
+        b->alive = m->game.p[p].alive;
+        memcpy(b->pos, a->pos, 12);
+        for (int k = 0; k < 3; k++) b->vel[k] = a->vel[k] * 30.0f;
+        b->firing = r->trig[p - 1].held;
+    }
+}
+
+static float mp_level_turn(float from, float to, float step) {   /* from towards to, at most step radians, the short way */
+    float d = to - from;
+    while (d > 3.14159265f) d -= 6.28318531f;
+    while (d < -3.14159265f) d += 6.28318531f;
+    return from + shz_clampf(d, -step, step);
+}
+
+/* One tick of bot p's body: turn, walk, fire (mp_bot_out_t of this tick). */
+static void mp_level_bot_act(mp_run_t *r, int p) {
+    const int s = mp_level_bot_slot(p), b = p - 1;
+    if (s < 0) { r->trig[b].held = 0; return; }
+    gameplay_actor_t *a = &gameplay.actors[s];
+    const mp_bot_out_t *o = &r->out[b];
+    a->target = -2; a->last_seen = 0.0f;   /* no campaign target, ever (firefight_range_spawn) */
+    const float eye[3] = { a->pos[0], a->pos[1], a->pos[2] + MP_BOT_EYE_WU };
+    if (o->aim) {
+        const float dx = o->aim_at[0] - eye[0], dy = o->aim_at[1] - eye[1], dz = o->aim_at[2] - eye[2];
+        a->yaw = mp_level_turn(a->yaw, shz_atan2f(dy, dx), MP_LEVEL_TURN);
+        r->pitch[b] = mp_level_turn(r->pitch[b], shz_atan2f(dz, shz_sqrtf(dx * dx + dy * dy)), MP_LEVEL_TURN);
+    } else {
+        if (o->move) a->yaw = mp_level_turn(a->yaw, shz_atan2f(o->move_to[1] - a->pos[1], o->move_to[0] - a->pos[0]), MP_LEVEL_TURN);
+        r->pitch[b] = mp_level_turn(r->pitch[b], 0.0f, MP_LEVEL_TURN);
+    }
+    float delta[3] = { 0.0f, 0.0f, 0.0f };
+    if (o->move) {
+        const float dx = o->move_to[0] - a->pos[0], dy = o->move_to[1] - a->pos[1], len = shz_sqrtf(dx * dx + dy * dy);
+        const float step = r->speed * r->match.game.p[p].speed * GP_STEP;
+        if (len > 0.05f) { const float k = (len < step ? len : step) / len; delta[0] = dx * k; delta[1] = dy * k; }
+    }
+    if (delta[0] != 0.0f || delta[1] != 0.0f) {
+        const float was[3] = { a->pos[0], a->pos[1], a->pos[2] };
+        actor_move_slot(NULL, s, a->pos, delta);
+        for (int k = 0; k < 3; k++) a->vel[k] = a->pos[k] - was[k];   /* per tick: the lead of shots at it, the walk clip */
+        a->state = GP_MOVE;
+        a->moving = 1;   /* control.moving for one tick (GP_MOVING_TICKS, gameplay.c: 1 with GP_MOVE_GROUPS 1) */
+    } else a->vel[0] = a->vel[1] = a->vel[2] = 0.0f;
+    const int shots = mp_bot_trigger(&r->trig[b], &r->gun, o->fire, r->match.game.tick);
+    if (shots > 0) {
+        const shz_sincos_t y = shz_sincosf(a->yaw), pt = shz_sincosf(r->pitch[b]);
+        const float dir[3] = { pt.cos * y.cos, pt.cos * y.sin, pt.sin };   /* where it looks: the skill's aim error is in aim_at */
+        for (int k = 0; k < shots; k++) mp_fire_as_actor(r->gun_kind, 0, eye, dir, s, (uint32_t)gameplay.tick * 2654435761u + (uint32_t)p * 40503u + (uint32_t)k, r->gun.automatic);
+    }
+}
+
+/* One game tick of the match: deaths, respawns (players.c:4802-4816), the bots' brains and bodies, then the rules' clock (mp_tick). */
+static void mp_level_step(mp_run_t *r) {
+    mp_match_t *m = &r->match;
+    const int n = m->game.count;
+    if (m->game.over) {
+        if (r->end_ticks == 0) {
+            const int lead = mp_leader(&m->game);
+            printf("MULTIPLAYER end: %s %d wins at tick %ld; you %ld, %u kills %u deaths\n", m->game.v.teams ? "team" : "player", lead, (long)m->game.tick,
+                   (long)mp_score(&m->game, 0, 0), (unsigned)m->game.p[0].kills, (unsigned)m->game.p[0].deaths);
+        }
+        if (++r->end_ticks >= MP_LEVEL_END_TICKS) mp_leave = 1;
+        return;
+    }
+    if (m->game.p[0].alive && gameplay.player.dead) mp_level_died(r, 0);
+    for (int p = 1; p < n; p++) if (m->game.p[p].alive && mp_level_bot_slot(p) < 0) mp_level_died(r, p);
+    mp_level_bodies(r);
+    float pos[MP_MAX_PLAYERS][3];
+    uint8_t alive[MP_MAX_PLAYERS];
+    for (int p = 0; p < MP_MAX_PLAYERS; p++) { memcpy(pos[p], r->body[p].pos, 12); alive[p] = r->body[p].alive; }
+    int8_t who[MP_MAX_PLAYERS];
+    uint8_t at[MP_MAX_PLAYERS];
+    int sound = MP_SND_NONE;
+    const unsigned spawns = mp_match_respawns(m, (const float (*)[3])pos, alive, mp_level_rand, r, who, at, &sound);
+    for (unsigned k = 0; k < spawns; k++) {
+        if (who[k] == 0) mp_level_human_spawn(&m->start[at[k]]);
+        else mp_level_bot_spawn(r, who[k], &m->start[at[k]]);
+    }
+    if (spawns) mp_level_bodies(r);
+    const wpn_trigger_def_t *t = weapon_trigger(r->gun_kind, 0);
+    const wpn_projectile_def_t *pd = t && t->projectile_def != WPN_NO_PROJECTILE ? weapon_projectile(t->projectile_def) : NULL;
+    const float range = mp_bot_gun_class(&r->gun) == MP_GUN_REFUSED ? 0.0f : pd && pd->max_range > 0.0f ? pd->max_range : 60.0f;   /* its projectile's reach (60 wu: fire_player_shot's tracer default) */
+    for (int b = 0; b + 1 < n; b++) {   /* the bot's own numbers (mp_bot_self_t) */
+        mp_bot_self_t *sf = &r->self[b];
+        const int s = mp_level_bot_slot(b + 1);
+        memset(sf, 0, sizeof(*sf));
+        if (s < 0) continue;
+        const gameplay_actor_t *a = &gameplay.actors[s];
+        const shz_sincos_t y = shz_sincosf(a->yaw), pt = shz_sincosf(r->pitch[b]);
+        sf->facing[0] = pt.cos * y.cos; sf->facing[1] = pt.cos * y.sin; sf->facing[2] = pt.sin;
+        sf->health = a->max_body > 0.0f ? a->health / a->max_body : 0.0f;
+        sf->shield = a->max_shield > 0.0f ? a->shield / a->max_shield : 0.0f;
+        sf->range = range;
+        sf->fight = range * 0.4f;   /* HYPOTHESIS: the rifle likes 40 % of its reach */
+        sf->grenades = 0;           /* v1: the bots throw none (owed) */
+    }
+    mp_bot_world_t w;
+    memset(&w, 0, sizeof(w));
+    w.body = r->body; w.count = n;
+    w.nav = r->nav.node_count ? &r->nav : NULL;
+    w.radar_range = r->radar_range; w.radar_speed2 = r->radar_speed2;
+    w.los = ff_bot_los;   /* the FIREFIGHT bots' sight ray: coll_trace, a point */
+    w.tick = m->game.tick;
+    mp_bots_think(r->bot, n - 1, &w, r->self, MP_LEVEL_RAYS, r->out);
+    if (w.nav) mp_bots_plan_one(r->bot, n - 1, &w, &r->work, 1);
+    for (int p = 1; p < n; p++) mp_level_bot_act(r, p);
+    mp_tick(&m->game);
+}
+
+static void mp_level_tick(void) {
+    mp_run_t *r = mp_run;
+    if (!r || !mp_live) return;
+    if (gameplay_mp_get() != &mp_live->hook) { printf("MP: match hook lost, put back\n"); gameplay_mp_set(&mp_live->hook); }
+    if (!r->ready) {   /* the first frame: the map's tags are in */
+        r->ready = 1;
+        float range = 0.0f, vs = 0.0f;
+        if (hud_game_motion_sensor(&range, &vs)) { r->radar_range = range; r->radar_speed2 = vs * 30.0f * 30.0f; }   /* hud_game.c compares squared wu a tick; the bodies move in wu a second */
+        bipmove_player_info_t pi;
+        bipmove_kind_t pk;
+        float f = 0.0f, side = 0.0f, accel = 0.0f;
+        if (amove_player_tags(&pi, &pk)) pm_desired(&pi, 1.0f, 0.0f, 0.0f, &f, &side, &accel);
+        r->speed = f > 0.0f ? f : 1.6f;   /* no tag numbers: level_view's own walk speed */
+        r->last_tick = gameplay.tick;
+        printf("MULTIPLAYER bots: radar %.1f wu, walk %.2f wu/s, gun kind %u class %d, %u nav nodes\n", (double)r->radar_range, (double)r->speed, r->gun_kind,
+               mp_bot_gun_class(&r->gun), (unsigned)r->nav.node_count);
+    }
+    uint32_t due = gameplay.tick - r->last_tick;
+    if (due > 4u) due = 1u;   /* a load or a long frame: one tick, never a burst */
+    r->last_tick = gameplay.tick;
+    for (uint32_t k = 0; k < due && !mp_leave; k++) mp_level_step(r);
+}
+
+int level_multiplayer(const controls_t *controls, const video_t *video, unsigned mp_index, int teams, unsigned bots, int skill, int32_t score_to_win) {
+    campaign_error[0] = 0;
+    const unsigned map = MAP_MP_FIRST + mp_index;
+    const map_mp_t *mm = map_mp(map);
+    if (!mm) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: no match map %u", mp_index); return -1; }
+    release_menu_buffers();
+    const unsigned entry_map = map_current();
+    const int menu_campaign_active = pause_menu ? pause_menu->campaign_active : 0;
+    loading_error = 0;
+    mp_run_t *r = calloc(1, sizeof(*r));
+    if (!r) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: no RAM for the match (%u B)", (unsigned)sizeof(*r)); return -1; }
+    campaign_mode = 1;
+    mp_mode = 1; mp_leave = 0; mp_human_fired = INT32_MIN / 2;
+    mp_run = r;
+    r->rng = (uint32_t)timer_ms_gettime64() * 2654435761u + 0x2545f491u;
+    r->skill = (uint8_t)(skill >= 0 && skill < MP_SKILL_COUNT ? skill : MP_SKILL_NORMAL);
+    int result = -1;
+    level_set_map_folder(map, NULL);   /* Midship: hangemhigh's folder (map.c) */
+    level_set_start_section(0);
+    section_volume = NULL;
+    uint32_t ng_len = 0, nav_len = 0;
+    if (tag_index_needs_open() && asset_tagindex_open(map_file("tagindex.bin")) < 0) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: no tag index on %s", mm->info.id);
+    else if (!(r->ng_buf = mp_level_read(mm->netgame, &ng_len)) || mp_netgame_parse(r->ng_buf, ng_len, &r->ng) < 0) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: %s has no %s", mm->info.id, mm->netgame);
+    else if (!mp_match_load_starts(&r->match, &r->ng, MP_GT_SLAYER)) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: %s has no Slayer start", mm->info.id);
+    else {
+        if (r->match.dropped_starts) printf("MULTIPLAYER: %u Slayer starts past %d dropped\n", (unsigned)r->match.dropped_starts, MP_LEVEL_MAX_STARTS);
+        if ((r->nav_buf = mp_level_read(mm->nav, &nav_len)) && mp_nav_parse(r->nav_buf, nav_len, &r->nav) < 0) memset(&r->nav, 0, sizeof(r->nav));
+        if (!r->nav.node_count) printf("MULTIPLAYER: no %s, the bots steer straight\n", mm->nav);
+    }
+    if (!campaign_error[0]) for (;;) {   /* one pass = one match; status 5 (a restart) is a fresh one */
+        campaign_free(&campaign);
+        campaign_valid = checkpoint_valid = 0;
+        gameplay_release(&gameplay); gameplay_release(&checkpoint.combat); ai_state_release(&ai_state); ai_state_release(&checkpoint.ai); spawn_tables_reserve(0);
+        if (!map_data()->loaded && map_data_load() < 0) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: %s has no map.bin", mm->info.id); break; }
+        mp_match_begin(&r->match, teams, bots, 0, score_to_win);
+        r->match.hook.damage = mp_level_on_damage;
+        r->match.hook.user = r;
+        for (int p = 0; p < MP_MAX_PLAYERS; p++) r->blow[p] = GP_TARGET_NONE;
+        for (int b = 0; b < MP_LEVEL_BOTS; b++) mp_bot_init(&r->bot[b], b + 1, r->skill, r->rng ^ (0x9e3779b9u * (uint32_t)(b + 1)));
+        memset(r->trig, 0, sizeof(r->trig)); memset(r->pitch, 0, sizeof(r->pitch));
+        r->ready = 0; r->end_ticks = 0; r->row_checked = 0; mp_leave = 0;
+        campaign_point_t start;
+        memset(&start, 0, sizeof(start));
+        memcpy(start.pos, r->match.start[0].pos, sizeof(start.pos));   /* the level loads him here; the match's first tick spawns him at its pick */
+        start.yaw = r->match.start[0].facing;
+        const uint32_t rows = r->match.game.count > 1 ? (uint32_t)r->match.game.count - 1u : 1u;
+        if (campaign_synth(&campaign, &start, rows) < 0) { snprintf(campaign_error, sizeof(campaign_error), "%s", campaign.error); break; }
+        r->model_tag = named_tag("edom", PLAYER_BODY_NAME);
+        for (uint32_t row = 0; row < rows; row++) campaign_synth_unit(&campaign, row, r->model_tag, MP_BOT_VARIANT_TAG, GP_MARINE, GP_HUMAN, NULL, 0.0f, 0);   /* place 0: the model is made resident */
+        ai_free(&ai_data);   /* no ai.bin: nothing of the campaign's AI runs */
+        mp_live = &r->match;
+        if (campaign_begin_state(1) < 0) { campaign_fail("MULTIPLAYER start state failed (actor tables)"); break; }   /* normal: the bots' 75 / 75 */
+        gameplay.friendly_damage = r->match.game.v.friendly_fire;   /* the variant's friendly fire (Lead ruling 2026-11-03: ON, OpenCE game/game_engine.c:4151-4153, :7654-7691; free for all: everyone is an enemy anyway) */
+        campaign_valid = 1;
+        r->gun_kind = WPN_RIFLE;
+        mp_bot_gun_fill(&r->gun, r->gun_kind, weapon_def(r->gun_kind), weapon_trigger(r->gun_kind, 0));
+        const wpn_def_t *gd = weapon_def(r->gun_kind);
+        r->gun_reserve = (int16_t)(gd && gd->rounds_total_maximum > r->gun.magazine ? gd->rounds_total_maximum - r->gun.magazine : 0);   /* the human's give: the magazine from the total */
+        mp_level_human_loadout();
+        campaign_armed = 1;
+        loading_bsp = 0;
+        printf("MULTIPLAYER %s: %s, %u bots skill %u, score %ld, %u Slayer starts, nav %lu B, match %u B, %lu KB RAM free, %lu KB VRAM free\n", mm->info.id,
+               r->match.game.v.teams ? "Team Slayer" : "Slayer", (unsigned)(r->match.game.count - 1), (unsigned)r->skill, (long)r->match.game.v.score_to_win,
+               (unsigned)r->match.starts, (unsigned long)nav_len, (unsigned)sizeof(*r), (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
+        const int status = level_view(map_bsp_name(0), controls, video, 1);
+        if (status == 5) continue;
+        result = status == 6 || status == 1 ? 0 : -1;
+        break;
+    }
+    gameplay_mp_set(NULL);   /* before the match struct goes (mp_level.h) */
+    mp_live = NULL;
+    mp_run = NULL;
+    campaign_mode = 0;
+    mp_mode = 0; mp_leave = 0;
+    campaign_free(&campaign);
+    campaign_valid = checkpoint_valid = 0;
+    if (result < 0) printf("MULTIPLAYER: %s\n", campaign_error[0] ? campaign_error : "the match did not load");
+    level_set_map(entry_map);
+    asset_tagindex_close();
+    if (pause_menu) { pause_menu->campaign_active = menu_campaign_active; pause_menu->run_active = 0; }
+    free(r->ng_buf); free(r->nav_buf); free(r);
+    printf("MULTIPLAYER leave: result %d, %lu KB RAM free, %lu KB VRAM free\n", result, (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
+    return result;
+}
+#endif
