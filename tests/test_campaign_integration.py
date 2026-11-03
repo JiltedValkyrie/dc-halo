@@ -219,6 +219,9 @@ static void loading_show(const char *stage,const char *asset) { (void)stage;(voi
 static int disc_prompt_ensure(unsigned map) { (void)map; return 1; }   /* src/disc_prompt.c (6409e51): the map is on the inserted disc */
 static const char *loading_last_stage(void) { return ""; }   /* level_campaign's done: summary (c09c177) */
 static const char *loading_last_asset(void) { return ""; }
+static int theatre_scene=-1;   /* level.c: the theatre's single scene (F-THEATRE); this harness never plays one */
+static struct { uint32_t played; int dirty; } *pause_menu;   /* level.c: the pause menu (RECORDINGS mark); NULL here, so the mark is skipped */
+static uint32_t recording_mark(uint32_t played, unsigned map, unsigned scene) { (void)map;(void)scene; return played; }
 static void campaign_fail(const char *text) { if(!campaign_error[0]) snprintf(campaign_error,sizeof(campaign_error),"%s",text); }   /* level.c: a failing step names itself (c09c177) */
 static void rumble_scripted_values(float low,float high) { (void)low;(void)high; }
 static void rumble_scripted_start(float maximum,float attack) { (void)maximum;(void)attack; }
