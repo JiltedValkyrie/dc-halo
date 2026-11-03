@@ -30,7 +30,14 @@
  * PERF_PLAN phase 6 item 7, a Dreamcast departure: OpenCE runs every 30 Hz tick it owes. Below ~15 fps each extra tick lengthens the frame that
  * pays for it (2-3x sim cost per frame), so the port runs at most 2 ticks a frame and drops the rest (brief slow motion; dropped_ticks counts it).
  * The 30 Hz tick itself is unchanged. Was 4 (gameplay) and uncapped (AI). */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* MP ELF only; the campaign ELF keeps 2 (her ask 2026-11-03: a player who hitches must not lose out; Lead phase 1 D): 6 ticks a frame, a 200 ms frame
+ * still keeps the 30 Hz game time (OpenCE game_time.c:406-438 runs every owed tick up to 7 a frame on a local game, :419-420; 30 on a network game,
+ * :414-417, TICKS_PER_SECOND); only past that the ticks drop. The frame draws once (frame skip). Junior's model: at 2 a hitch of H ms loses H / 33.3 - 2 ticks for good. */
+#define GP_MAX_STEPS 6
+#else
 #define GP_MAX_STEPS 2
+#endif
 #define GP_PLAYER_HEIGHT 0.55f
 #define GP_PLAYER_CROUCH_HEIGHT 0.30f
 #define GP_PLAYER_RADIUS 0.20f
@@ -817,6 +824,14 @@ void gameplay_player_pools(const gameplay_t *g, float *body, float *shield);
 int gameplay_throw_grenade(gameplay_t *g, const float eye[3], const float dir[3]);
 /* The same thrown early (OpenCE units.c:11903-11916): power 0..1 scales the throw speed and (1 - power) of a 0.6 to 1.4 wu/s drop along the aim is added; power >= 1 is gameplay_throw_grenade. */
 int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float dir[3], float power);
+#if DCE_MULTIPLAYER
+/* MP: a bot's frag released from `origin` toward `to` on the low arc at the unit's grenade velocity; owner = the bot's actor slot. 1 thrown. */
+int gameplay_mp_bot_throw(gameplay_t *g, int slot, const float origin[3], const float to[3]);
+/* MP: the live grenades (frag and plasma defs) for the bots' danger test: position, velocity (wu a tick), blast radius (its jpt cutoff), parent (GP_PF_ATTACHED: -1 the
+ * player, an actor slot; GP_TARGET_NONE loose). Returns how many were written (at most max). */
+typedef struct { float pos[3], vel[3], radius; int16_t attached; } gameplay_danger_t;
+int gameplay_mp_dangers(const gameplay_t *g, gameplay_danger_t *out, int max);
+#endif
 /* Cycles the selected grenade type to the next one the player has (ACT_SWITCH_GRENADE). */
 int gameplay_switch_grenade(gameplay_t *g);
 

@@ -14,6 +14,24 @@
 #include <stdint.h>
 
 #include "controls.h"
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#include "net_play.h"   /* MULTIPLAYER HOST / JOIN: what the net pages draw (menu_net_view_t) */
+/* The net pages' view of the link and the session (src/net/menu_net.c menu_net_tick copies it from net_play once a frame), kept in menu_t so the page cache
+ * (menu_cache.c, a memcmp of menu_t) redraws when it changes: the ping moves once a second at most. */
+typedef struct {
+    net_ind_t ind;                          /* the dot: NET_IND_*, NET_Q_*, ping ms */
+    uint8_t status, trying, link, error;    /* NET_PLAY_*; the link being tried while connecting and the one up (NET_LINK_*); the NET_E_* that ended the last link (0 none) */
+    uint8_t reason, lost, players, busy;    /* REJECT / BYE reason; CONNECTION LOST, kept until the next HOST / JOIN; plates present; a link to close (LEAVE asks) */
+    uint8_t checking, data_error, verified; /* local admission only; no peer-ready/start claim */
+    uint16_t port;                          /* this console's port, once up */
+    uint32_t ip;                            /* this console's address, once up */
+    net_match_t match;                      /* JOIN: the host's setup from WELCOME */
+    net_play_slot_t slots[NET_MAX_PLAYERS];
+} menu_net_view_t;
+#define MENU_MP_JOIN_ADDR 12     /* JOIN: 4 octets x 3 digits ("192.168.001.020") */
+#define MENU_MP_JOIN_PORT 5      /* the port: 5 fixed digits ("05150") */
+#define MENU_MP_JOIN_DIGITS (MENU_MP_JOIN_ADDR + MENU_MP_JOIN_PORT)
+#endif
 typedef enum { PAGE_TITLE, PAGE_MAIN, PAGE_CAMPAIGN, PAGE_CAMPAIGN_START, PAGE_SETTINGS,
                PAGE_CONTROLS, PAGE_GUIDE, PAGE_VIDEO, PAGE_PAUSE, PAGE_REMAP,
                PAGE_HELP, PAGE_VIDEO_CONFIRM, PAGE_DEFAULTS_CONFIRM, PAGE_VMU, PAGE_WIDE_TEST,
@@ -302,7 +320,7 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_AGE_DEFAULT 35   /* HALOCFG v43 (her ask 2026-11-02; 30 before: a v42 save at 30 loads 35) */
 #define VIDEO_AGE_DEFAULT_V42 30
 #define VIDEO_AGE_MAX 99
-#define VIDEO_SHADOW_COUNT 15
+#define VIDEO_SHADOW_COUNT 16
 #define VIDEO_SHADOW_CAST 4         /* "16 CAST" */
 #define VIDEO_SHADOW_VOLUME_4 5     /* "4 VOLUME": the Balanced preset's (HALOCFG v24) */
 #define VIDEO_SHADOW_DEFAULT VIDEO_SHADOW_SOFT_LIGHT   /* Balanced: FOGGY HILL (user 2026-10-23: "Set Foggy Hills as default Balanced shadow"); FAIRY in v37-38 (v37, user 2026-10-22; FOGGY HILL = 16 + LIGHT LIMBS in v29-36, 16 + SOFT LIMBS in v28, 8 blobs in v25-27, 4 VOLUME in v24). No modifier list, no VRAM */
@@ -319,6 +337,9 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_SHADOW_CALIBUR 13   /* "CALIBUR" (user 2026-10-25: CALIBUR (LOW) removed, the HIGH one is the only CALIBUR, "(HIGH)" dropped from the label; its stored value never moved). Was "CALIBUR (HIGH)" (user 2026-10-23: "give vehicles shadows too. Offer it as new Low/High in shadow settings for both", appended: no saved index moved, no
                                         * HALOCFG step): CALIBUR (LOW) and the vehicles' own body outline as volumes too */
 #define VIDEO_SHADOW_WORLD_SERIES_HIGH 14   /* DEPRECATED 2026-10-25 (loads as WORLD SERIES). Was "WORLD SERIES (HIGH)" (user 2026-10-23, appended): WORLD SERIES (LOW) and the vehicle volumes */
+#define VIDEO_SHADOW_YOKOSUKA 15   /* "YOKOSUKA" (her order 2026-11-03, appended: no saved index moved, no HALOCFG step, in no preset; an older image clamps it to 14 and
+                                    * reads WORLD SERIES): EXPERIMENTAL, ROCKFORT (LOW) + CALIBUR. In play the nearest video_shadow_play_cap 3 characters with a shadow proxy
+                                    * get CALIBUR's layer, no soft shade; in cutscenes CALIBUR's heroes get the layer and ROCKFORT (LOW)'s soft columns; everyone else FAIRY's cones */
 /* Menu names (user 2026-10-22; Dreamcast-only values, OpenCE has no shadow option): 16 blobs ITALIAN, 16 CAST FAIRY, 16 VOLUME CALIBUR (HEDGEHOG (HIGH) until
  * 2026-10-23), 16 + LIGHT LIMBS FOGGY HILL. 4 and 8 blobs, 4 and 8 VOLUME (HEDGEHOG (LOW) / (MED)), 16 + SOFT LIMBS and 16 + FULL LIMBS are DEPRECATED: kept in the
  * code and the tables, never offered by the menu; menu_sanitize moves a saved one to the value that replaced it (video_shadow_kept). */
@@ -330,7 +351,8 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_SHADOW_HEDGEHOG_MED VIDEO_SHADOW_VOLUME_8
 #define VIDEO_SHADOW_FOGGY_HILL VIDEO_SHADOW_SOFT_LIGHT   /* "FOGGY HILL (LOW)" since 2026-10-24: a saved FOGGY HILL reads as it, no step */
 #define VIDEO_SHADOW_FOGGY_HILL_HIGH VIDEO_SHADOW_SOFT_FULL   /* "FOGGY HILL (HIGH)" (user 2026-10-24): LOW, and the nearest 4 characters' soft limb shade in gameplay */
-#define VIDEO_SHADOW_MENU 7   /* the values the menu steps through, cheapest first (video_shadow_order): OFF, ITALIAN, FAIRY, FOGGY HILL (LOW), FOGGY HILL (HIGH), CALIBUR, WORLD SERIES (user 2026-10-25) */
+#define VIDEO_SHADOW_MENU 8   /* the values the menu steps through (video_shadow_order): OFF, CHAO, FAIRY, ROCKFORT (LOW), ROCKFORT (HIGH), CALIBUR, WORLD SERIES (user 2026-10-25), YOKOSUKA
+                              * (appended 2026-11-03). Labels CHAO / ROCKFORT since 2026-11-03 (her call): the code keeps the ITALIAN / FOGGY_HILL identifiers */
 extern const uint8_t video_shadow_order[VIDEO_SHADOW_MENU];
 extern const uint8_t video_shadow_kept[VIDEO_SHADOW_COUNT];   /* a value -> itself, a deprecated one -> its replacement (4 / 8 blobs ITALIAN, 4 / 8 VOLUME CALIBUR, SOFT / FULL LIMBS FOGGY HILL) */
 extern const int video_shadow_cap[VIDEO_SHADOW_COUNT];   /* 0 (off) 4 8 16 16 8 16 16 16 16 16 16 objects with a round shadow per frame, nearest first */
@@ -344,6 +366,9 @@ extern const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT];
 /* 1: the round shadow leans away from the room's light (OpenCE's shadow vector, object_lights.c:2354-2368: the "16 CAST" value); 0: straight
  * under the object (the user's ruling 2026-10-21: round shadows directly beneath the characters). Packed in the OBJECT SHADOWS value, no new row. */
 extern const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT];
+/* CALIBUR's layer in play (level.c shadow_hero_of): the nearest this many characters with a shadow proxy row within CALIBUR_PLAY_RANGE; 0: cutscenes only. CALIBUR 6,
+ * YOKOSUKA 3 (her 2026-11-03). */
+extern const uint8_t video_shadow_play_cap[VIDEO_SHADOW_COUNT];
 /* 1 (FAIRY, user 2026-10-22): the nearest 6 characters cast two foot cones each, set by the nearest light (level.c fairy_capture, shadow.h shadow_foot_quad);
  * characters past the sixth cast none, vehicles keep their box. 2 (FOGGY HILL): the same cones for the nearest six, and the round blob for everything else
  * (shadow.h shadow_fairy_choice), on top of its soft limb shade (video_shadow_soft 3). */
@@ -489,10 +514,10 @@ typedef struct {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* the MP ELF's -D (disc 3): the MULTIPLAYER page (PAGE_MP, below); the campaign's menu_t is as it was */
     int mp_row, mp_type, mp_map, mp_bots, mp_team, mp_score, mp_skill;   /* the row (MP_ROW_*), SLAYER 0 / TEAM SLAYER 1, the match map (MAP_MP_FIRST + mp_map), 0..7 bots, RED 0 / BLUE 1, menu_mp_score index, MP_SKILL_*; session only (HALOCFG unchanged) */
     uint8_t mp_pause;                 /* PAGE_PAUSE is a match's (level.c mp_pause_*: over the running game): its rows are MP_PAUSE_* */
-    int mp_net_row, mp_net_role;       /* network lobby: HOST 0 / JOIN 1; session-only, never HALOCFG */
-    uint32_t mp_net_ip, mp_net_local_ip;
-    uint8_t mp_net_action, mp_net_busy;
-    char mp_net_status[80];
+    uint8_t mp_join_row, mp_join_pos, mp_join_edit, mp_leave_row;   /* JOIN: the row (MP_JOIN_*), the digit edited (0..16), editing; LEAVE MULTIPLAYER: the row */
+    uint8_t mp_start_wait;            /* START (bots) with a link up: the link closes first, then the match (menu_update, once the link is down) */
+    uint8_t mp_join_digits[MENU_MP_JOIN_DIGITS];   /* JOIN: the address and port as typed, session only */
+    menu_net_view_t mp_net;           /* HOST / JOIN / the dot: menu_net_tick */
 #endif
 } menu_t;
 /* PAGE_OP_IMPORT: the 64 case-sensitive symbols on a grid of 8 columns x 8 rows (cell k is opsh_alphabet[k]); the stages */
@@ -623,10 +648,32 @@ unsigned menu_pad_dpad(const controls_input_t *in);   /* only the D-pad's four d
  * multiplayer_game_set_text_box_for_map_name :2409 the map name, teams_no_teams_mp_game_bitmap_update :2995 teams or not): this page is its offline adaptation (DEPARTURE: bots, no network). START: launch_level 17, main.c level_multiplayer.
  * Outside the menu_page_t list (its line is pinned and the campaign's enum stays as it is): the next value after it. */
 #define PAGE_MP ((menu_page_t)(PAGE_DEBUG + 1))
-#define PAGE_MP_NET ((menu_page_t)(PAGE_DEBUG + 2))
-enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_SCORE, MP_ROW_SKILL, MP_ROW_START, MP_ROW_NETWORK, MP_ROWS };
-enum { MP_NET_ROLE, MP_NET_IP0, MP_NET_IP1, MP_NET_IP2, MP_NET_IP3, MP_NET_CONNECT, MP_NET_ROWS };
-enum { MP_NET_NONE, MP_NET_OPEN, MP_NET_CANCEL, MP_NET_BACK };
+enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_SCORE, MP_ROW_SKILL, MP_ROW_START, MP_ROW_HOST, MP_ROW_JOIN, MP_ROWS };   /* GAME TYPE, MAP, BOTS, TEAM (TEAM SLAYER only), SCORE, BOT SKILL, START (bots), HOST, JOIN */
+/* HOST / JOIN (F-NET-JOIN-UI, a DEPARTURE: OpenCE joins from a LAN broadcast list, network_client_manager.c:585 / :648; a broadcast never crosses a modem or a
+ * router, so the address is typed) and LEAVE MULTIPLAYER (the confirm when leaving would close the link). Look: her sheet 3 (2026-11-03). */
+#define PAGE_MP_HOST ((menu_page_t)(PAGE_DEBUG + 2))
+#define PAGE_MP_JOIN ((menu_page_t)(PAGE_DEBUG + 3))
+#define PAGE_MP_LEAVE ((menu_page_t)(PAGE_DEBUG + 4))
+enum { MP_JOIN_ADDRESS, MP_JOIN_PORT, MP_JOIN_GO, MP_JOIN_ROWS };   /* ADDRESS, PORT, JOIN (STATUS is a line, not a row) */
+enum { MP_LEAVE_STAY, MP_LEAVE_DISCONNECT, MP_LEAVE_ROWS };
+static inline int menu_mp_net_page(menu_page_t p) { return p == PAGE_MP_HOST || p == PAGE_MP_JOIN || p == PAGE_MP_LEAVE; }
+/* The link for those pages: src/net/menu_net.c (MP ELF only, over net_play.h). Weak: NULL in a host test that links menu.c alone, where HOST / JOIN do
+ * nothing. Game thread only; none of them waits (the bring-up and the close run on the link's work thread). */
+/* Definitions must be strong: COFF/Clang otherwise leaves these weak hooks
+ * unresolved even when menu_net.c is linked. Menu-only tests keep null hooks. */
+#ifdef MENU_NET_IMPLEMENTATION
+#define MENU_NET_OPTIONAL
+#else
+#define MENU_NET_OPTIONAL __attribute__((weak))
+#endif
+void menu_net_tick(menu_t *m) MENU_NET_OPTIONAL;    /* every frame (menu_update): poll, then m->mp_net; LINK FAILED closes the link (Senior) */
+int menu_net_host(menu_t *m) MENU_NET_OPTIONAL;     /* HOST: open or keep the link, wait for a player, this page's setup and callsign */
+int menu_net_join(menu_t *m) MENU_NET_OPTIONAL;     /* JOIN: the address and port typed (m->mp_join_digits) */
+void menu_net_end(void) MENU_NET_OPTIONAL;          /* B on HOST / JOIN: the session ends (BYE), the link stays */
+void menu_net_leave(void) MENU_NET_OPTIONAL;        /* DISCONNECT, or START with bots: the session ends, the link closes */
+#undef MENU_NET_OPTIONAL
+uint32_t menu_mp_join_ip(const menu_t *m);              /* the typed address (a << 24 | ...), 0 when it is not one a host can have */
+uint16_t menu_mp_join_port(const menu_t *m);            /* the typed port, 0 when none */
 #define MENU_MP_BOTS_MAX 7     /* MP_MAX_PLAYERS - 1 (mp_engine.h; main.c asserts it) */
 #define MENU_MP_SKILLS 4       /* EASY, NORMAL, HEROIC, LEGENDARY: MP_SKILL_* (mp_bot.h; main.c asserts it) */
 #define MENU_MP_SCORES 4

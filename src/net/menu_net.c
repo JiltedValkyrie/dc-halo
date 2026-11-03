@@ -1,0 +1,79 @@
+/* src/net/menu_net.c (F-NET-JOIN-UI, MP ELF only: mk/mp.mk, outside the Makefile wildcard of src/ files): the MULTIPLAYER HOST / JOIN / LEAVE pages' link.
+ * One mp_lobby_t (src/mp_lobby.h, bounded static state, no heap); menu.c calls these through weak hooks (menu.h), so a host test of menu.c alone links without it.
+ *
+ * Each frame menu_net_tick polls the link and the session and copies what the pages draw into m->mp_net (menu_t: the page cache sees a change). A failed link
+ * is closed here at once (Senior 2026-11-03: host / join refuse a FAILED link, so the player's next HOST / JOIN opens a fresh one, never a redial loop);
+ * its error and CONNECTION LOST stay on the page until the next HOST / JOIN.
+ *
+ * Who the player is on the wire (HELLO / WELCOME): the callsign is the OUTPOST profile's (m->op.tag, 1-4 characters; "SPARTAN" when there is none, Lead 2026-11-03: CE has no default player name, SPARTAN is the human default of MP_BOT_NAMES.md), the colour
+ * the team's in TEAM SLAYER (RED / BLUE, OpenCE game_engine.c:7150 team colour) else the profile's (m->op.colour, a hue, outpost_profile.h opp_colour_argb).
+ * The build fingerprint hashes the actual boot executable; selected map files are verified by mp_data before admission.
+ * The menu owns the only controller; main.c must not tick a second lobby. Networking remains pregame, never offline launch. */
+#define MENU_NET_IMPLEMENTATION
+#include "../menu.h"
+#include "../net_play.h"
+#include "../mp_lobby.h"
+#include <string.h>
+
+#ifndef SERIAL_VERBOSE
+#define SERIAL_VERBOSE 0
+#endif
+
+#define MENU_NET_HUE_RED 0u      /* opp_colour_argb hues: 0 red, 170 blue (240 degrees) */
+#define MENU_NET_HUE_BLUE 170u
+
+static mp_lobby_t lobby;
+#define np lobby.play
+
+static void menu_net_me(const menu_t *m, net_player_t *me) {
+    memset(me, 0, sizeof *me);
+    me->colour = m->mp_type ? (m->mp_team ? MENU_NET_HUE_BLUE : MENU_NET_HUE_RED) : m->op.colour;
+    const size_t n = strnlen(m->op.tag, OPS_TAG_LEN);
+    memcpy(me->name, n ? m->op.tag : "SPARTAN", n ? n : sizeof "SPARTAN" - 1);   /* no terminator copied: the memset keeps one */
+}
+
+/* a new HOST / JOIN: what the last link left on the page goes */
+static void menu_net_fresh(menu_t *m) { m->mp_net.error = 0; m->mp_net.lost = 0; m->mp_net.reason = 0; }
+
+void menu_net_tick(menu_t *m) {
+    menu_net_view_t *v = &m->mp_net;
+    const int st = mp_lobby_tick(&lobby);
+    if (st == NET_PLAY_LINK_FAILED) {
+        v->error = (uint8_t)net_link_error();
+        mp_lobby_end(&lobby, NET_R_QUIT, 1);   /* closes the FAILED link: the next HOST / JOIN is a new open */
+    }
+    if (net_play_take_lost(&np)) v->lost = 1;
+    v->ind = net_play_indicator(&np);
+    v->status = (uint8_t)st;
+    v->trying = (uint8_t)net_link_trying();
+    v->busy = (uint8_t)mp_lobby_busy(&lobby);
+    v->checking = lobby.preparing; v->data_error = lobby.data_error; v->verified = lobby.checked;
+    const int up = net_link_state() == NET_L_UP;
+    v->link = up ? (uint8_t)net_link_type() : (uint8_t)NET_LINK_NONE;
+    v->ip = up ? net_link_ip() : 0;
+    v->port = up ? net_link_port() : 0;
+    if (np.started) v->reason = (uint8_t)net_play_reason(&np);
+    v->match = np.role == NET_ROLE_GUEST && net_play_joined(&np) ? *net_play_match(&np) : (net_match_t){ 0 };
+    v->players = (uint8_t)net_play_slots(&np, v->slots);
+}
+
+int menu_net_host(menu_t *m) {
+    net_player_t me;
+    menu_net_me(m, &me);
+    const net_match_t match = { 1, (uint8_t)m->mp_map, (uint8_t)m->mp_type, (uint8_t)menu_mp_score(m->mp_score), net_link_ms() | 1u, 0u };   /* filled from verified map bytes before listening */
+    menu_net_fresh(m);
+    return mp_lobby_open(&lobby, NET_ROLE_HOST, &match, &me, 0, 0, SERIAL_VERBOSE);
+}
+
+int menu_net_join(menu_t *m) {
+    const uint32_t ip = menu_mp_join_ip(m);
+    const uint16_t port = menu_mp_join_port(m);
+    if (!ip || !port) return -1;
+    net_player_t me;
+    menu_net_me(m, &me);
+    menu_net_fresh(m);
+    return mp_lobby_open(&lobby, NET_ROLE_GUEST, NULL, &me, ip, port, SERIAL_VERBOSE);
+}
+
+void menu_net_end(void) { mp_lobby_end(&lobby, NET_R_QUIT, 0); }
+void menu_net_leave(void) { mp_lobby_end(&lobby, NET_R_QUIT, 1); }

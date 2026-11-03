@@ -1,10 +1,10 @@
 # NET PROTOCOL: the MULTIPLAYER wire format (F-NET-TRANSPORT, 2026-11-03)
 
-Source of truth: `src/net_proto.h` (pure C: no socket, no clock; host tested by `tests/test_net.py`). The link (socket, BBA / modem bring-up) is `src/net.h`. Change the code and this table in the same change; any wire change bumps `NET_PROTO` (now 1).
+Source of truth: `src/net_proto.h` (pure C; host tests in `tests/test_net.py`). Protocol v2 is the default. A per-session compatibility mode can select legacy v1, but both peers must select v1 before sending the first packet. v1 retains its old wire bytes exactly; there is no automatic fallback or downgrade. A v2 host refuses v1 with DIFFERENT VERSION. Both modes require matching peer build IDs; choosing v1 does not make arbitrary older builds compatible. v2 HELLO is 23 B and WELCOME 27 B; legacy v1 control payloads are HELLO 6 B and WELCOME 12 B. The shared `menu_net` admission coordinator and async `mp_data` worker have source/host-test integration; target behavior is not accepted.
 
 ## Topology and transport
 
-- One host, one guest in v1 (star: the guest talks only to the host). One UDP socket each side, non-blocking, drained once per frame. Host port 5150, guest port 5151: OpenCE's own (`NETWORK_GAME_SERVER_PORT` 0x141E, `NETWORK_GAME_CLIENT_PORT` 0x141F, `networking/network_game_protocol.h:15-16`); editable on the JOIN / HOST page.
+- One host and one guest in both modes (star: the guest talks only to the host). Player count is `NET_MAX_PLAYERS` (2). One UDP socket per side, non-blocking, drained once per frame. Host port 5150, guest port 5151: OpenCE's own (`NETWORK_GAME_SERVER_PORT` 0x141E, `NETWORK_GAME_CLIENT_PORT` 0x141F, `networking/network_game_protocol.h:15-16`); editable on the JOIN / HOST page.
 - Same packets over the BBA (Ethernet, DHCP or static) and the modem (PPP through DreamPi). A host behind a router or DreamPi needs UDP 5150 forwarded to the console.
 - Unreliable datagrams. Every packet carries a sequence number and acks the last 16 it got, so the game can see loss and resend what must arrive (events, later).
 - Why not OpenCE's TCP + UDP pair (`network_connection.c:239-267`): a lost TCP segment stalls everything behind it, which a 33.6k modem cannot hide (F-NET-SNAPSHOT row, DEPARTURE).
@@ -15,7 +15,7 @@ Source of truth: `src/net_proto.h` (pure C: no socket, no clock; host tested by 
 |---|---|---|---|
 | 0 | 2 | magic | `0x4E44` ("DN"); anything else on the port is dropped |
 | 2 | 1 | kind | message kind, table below |
-| 3 | 1 | flags | 0 in v1, ignored on receive |
+| 3 | 1 | flags | 0 in both modes, ignored on receive |
 | 4 | 2 | seq | sender's packet number, +1 per packet, wraps at 65536 |
 | 6 | 2 | ack | newest seq received from the other side (0 before it has received any) |
 | 8 | 2 | ack bits | bit n set = seq `ack - 1 - n` also received (16 seqs behind `ack`) |
@@ -28,18 +28,20 @@ Receive window: the first accepted packet starts it; a newer seq slides it (skip
 
 | Kind | Name | Dir | Payload | When |
 |---|---|---|---|---|
-| 1 | HELLO | guest -> host | proto u8, link u8 (BBA / modem), build hash u32 (6 B) | every 500 ms until WELCOME / REJECT; give up after 10 s. A host accepts it from a stranger (join) and from the joined guest (WELCOME was lost) |
-| 2 | WELCOME | host -> guest | slot u8, map u8, game type u8, score u8, seed u32, map crc u32 (12 B) | answer to a good HELLO (again if HELLO repeats); a guest takes it only while joining |
+| 1 | HELLO | guest -> host | proto u8, link u8 (BBA / modem), build hash u32, colour u8, callsign 12 B, session nonce u32 (23 B) | v2: every 500 ms until WELCOME / REJECT; give up after 10 s. A host accepts it from a stranger (join) and from the joined guest (WELCOME was lost) |
+| 2 | WELCOME | host -> guest | slot u8, map u8, game type u8, score u8, seed u32, map crc u32, players u8, host link u8, host colour u8, host callsign 12 B (27 B) | v2: answer to a good HELLO (again if HELLO repeats); guest takes it only while joining |
 | 3 | REJECT | host -> guest | reason u8 (1 B) | proto old / new, build differs, host full or quit. Sent to the sender of the HELLO, also to a stranger while a guest is joined (it does not disturb that guest); a guest takes it only while joining |
 | 4 | PING | both | sender ms u32 (4 B) | once a second when joined (also the keep-alive) |
 | 5 | PONG | both | the PING's ms echoed (4 B) | answer to PING; rtt = now - echoed ms, smoothed 1/8; a sample over 15 s or from the future is dropped |
 | 6 | BYE | both | reason u8 (1 B; none = quit) | leaving (quit, map data differs). The sender sends it 3 times (BYE is not acked; the copies drop as dups), only while joined or joining |
-| 7 | INPUT | guest -> host | 28 B player input (see INPUT below) | each tick (BBA 30 Hz, modem 15 Hz); the host takes it once joined |
-| 8 | SNAP | host -> guest | 4 B tick + 37 B per player (see SNAP below) | BBA 30 Hz, modem 10 Hz; the guest takes it once joined, never while joining |
+| 7 | INPUT | guest -> host | player u8, weapon s8, grenade s8, zoom s8, tick u32, host_time u32, buttons u16 x 4, yaw u16, pitch u16, throttle i / j s8, trigger u8, pad u8 (28 B; see INPUT below) | v2: BBA every tick (30 Hz), modem every 2nd tick (15 Hz); host takes it once joined |
+| 8 | SNAP | host -> guest | game tick u32, then 37 B per player (2 players = 78 B; see SNAP below) | v2: BBA 30 Hz, modem 10 Hz; guest takes it once joined, never while joining |
+
+Callsign in v2: at most 11 printable characters in a zero-padded 12 B field, final byte NUL; nonprintable bytes display as '?'. Empty names use SPARTAN. Colour is the sender's profile hue, or team hue in TEAM SLAYER. WELCOME carries the host's game type, map and score limit.
 
 Reasons: 1 old proto, 2 new proto, 3 build differs, 4 full, 5 closed, 6 map data differs, 7 game type, 8 quit (0 = none). Sent today: 1-4 in REJECT, 6 and 8 in BYE; 5 and 7 are reserved (a host that quit answers 4).
 
-The guest compares WELCOME's map crc with its own disc's map data and leaves with BYE 6 on a mismatch. A peer silent for 15 s is dropped (OpenCE `network_client_manager.c:411-414`, `network_server_manager.c:527-532`); the join itself must finish in 10 s.
+After WELCOME, admission requires a matching peer build ID, supported game rules, and successful asynchronous verification of the selected map's actual `mp_data` bytes. A map CRC mismatch can refuse early, but CRC or metadata alone does not admit the peer. Current host tests cover admission; target behavior is not accepted. A peer silent for 15 s is dropped (OpenCE `network_client_manager.c:411-414`, `network_server_manager.c:527-532`); join must finish in 10 s.
 
 ## Timers and host states
 
@@ -52,7 +54,7 @@ The guest compares WELCOME's map crc with its own disc's map data and leaves wit
 
 A host takes a new guest while waiting, and again after LOST (guest silent) or after the guest's BYE. It answers REJECT 4 (full) while a guest is joined, and after it sent its own BYE.
 
-- Rejoin: a guest whose line dropped and came back inside the host's 15 s drop timer sends HELLO with a restarted seq, older than the host's window. The host takes a HELLO from its joined guest that is more than 16 behind as a new join (build check again, window restarts).
+- Rejoin: v2 guests that return inside the 15 s peer timeout send a new nonce; the host rechecks the build and restarts its receive window. A matching nonce is a repeat (for a lost WELCOME) or a late packet. A very late old HELLO can reset the host to the old nonce; the guest then times out and joins again. Explicit v1 mode preserves old wire bytes and has no nonce fast-rejoin path. This is protocol test evidence, not DreamPi or target acceptance.
 
 ## Link lifetime (src/net.h, src/net/net_kos.c)
 
@@ -130,22 +132,20 @@ guest-to-host. PPP framing/escaping/compression and actual line quality require
 measurement. The 5.2 KB/s session-byte gate is not an on-wire bandwidth result;
 control and reliable-event traffic need budget before the match loop is accepted.
 
-`net_rate.h` implements these send intervals at a 30 Hz simulation tick. Both
-links must be known BBA to use the fast profile; never infer that from RTT. v1
-WELCOME has no host-link field, so its guest initially stays on the slow profile.
+`net_rate.h` implements v2 send intervals at a 30 Hz simulation tick. Both
+links must be known BBA to use the fast profile; never infer that from RTT. Legacy
+v1 WELCOME has no host-link field, so v1 stays on the conservative slow profile.
 Reset the scheduler and codec states at each match. A late tick produces at most
 one send, not a catch-up burst. This scheduler and these codecs are host-tested,
 not yet called by the game match loop.
 
 ### Branch compatibility and validation
 
-The INPUT/SNAP message kinds were already reserved by v1. This checkpoint ports
-upstream's payload codecs into those slots without changing v1 control bytes;
-golden-byte tests pin HELLO, WELCOME, the header and 200 B ceiling. It does not
-make our branch compatible with upstream NET_PROTO 2. A future change to a
-published layout needs explicit version/capability negotiation, and gameplay
-admission must identify the actual executable, codecs and map/rules together.
+The default v2 mode uses the upstream INPUT/SNAP codecs and v2 control layouts. Explicit v1 compatibility retains the previous v1 wire bytes and conservative link-rate behavior; it does not include the v2 session nonce or fast reconnect. Both peers choose v1 before the first packet. No automatic version switch or downgrade is allowed; peer build IDs and supported rules must match. Golden-byte and protocol host tests cover legacy v1 packet forms and v2 codecs.
 
+Admission requires the actual executable build ID, supported protocol, selected rules and the map's actual bytes. The check is asynchronous and must finish before admission; CRC or metadata alone is not acceptance. The shared `menu_net` coordinator owns lobby admission and the async `mp_data` worker. It does not hand off to gameplay: the match loop remains unwired. B cancels the worker; menu ticks reap it without blocking page navigation, and the link stays up. LEAVE / DISCONNECT returns to the main page while cleanup continues. Offline START waits for worker and link cleanup. HOST START remains dim because network match play is unavailable.
+
+The final unique host-test union ran 80 checks: 72 PASS and 8 SKIP (net 17; admission 38 = 30 PASS / 8 SKIP; OpenCE 19; menu text 6). There is no SH-4, Flycast gameplay or physical DreamPi acceptance.
 Sanitize outbound non-finite values by integer reads from struct storage before
 float arithmetic (Clang fast-math regression). Reject invalid raw position words
 on receive. Clamp velocity/vitality before multiplying; use unsigned tick

@@ -10,6 +10,7 @@
 #include "hud_game.h"
 #include "campaign.h"
 #include "hud_layout.h"
+#include "hud_help.h"
 #include "hud_scope.h"
 #include "hud_sound.h"
 #include "hud_sensor.h"
@@ -590,8 +591,10 @@ static void to_ascii(const uint16_t *s, int n, char *out, int cap) {
     int k = 0;
     for (int i = 0; i < n && k < cap - 1; i++) {
         unsigned c = s[i];
-        if (c == '|' && i + 1 < n && s[i + 1] == 'n') { out[k++] = '\n'; i++; }
-        else out[k++] = c == 0xbb ? '>' : (c >= 32 && c < 127) ? (char)c : '?';
+        if (c == '|' && i + 1 < n && s[i + 1] == 'n') { out[k++] = '\n'; i++; continue; }
+        char a[3];
+        const int m = hud_ascii_unit(c, a);   /* hud_layout.h: the typographic quotes, dashes and the objective's » as ASCII */
+        for (int j = 0; j < m && k < cap - 1; j++) out[k++] = a[j];
     }
     out[k] = 0;
 }
@@ -938,27 +941,10 @@ int hud_game_help_screen_text(int index, char *out, int cap) {
     uint32_t size;
     const uint8_t *ustr = hud_game_ready() < 0 ? NULL : tag_blob(NULL, help_text_tag, &size);
     const uint16_t *text;
-    int length, k = 0;
+    int length;
     out[0] = 0;
     if (!ustr || !hud_string_get(ustr, size, index, &text, &length)) return 0;
-    for (int i = 0; i < length && k < cap - 1; i++) {
-        unsigned c = text[i];
-        if (c == '\r') continue;
-        if (c != '%') { out[k++] = c == '\n' ? '\n' : (c >= 32 && c < 127) ? (char)c : '?'; continue; }
-        char name[24];
-        int n = 0;
-        while (i + 1 < length && n < 23 && ((text[i + 1] >= 'a' && text[i + 1] <= 'z') || text[i + 1] == '-')) name[n++] = (char)text[++i];
-        name[n] = 0;
-        static const struct { const char *name; int action; } controls[] = {
-            { "action", ACT_RELOAD }, { "rotate-weapons", ACT_SWITCH_WEAPON }, { "use-equipment", ACT_MELEE }, { "crouch", ACT_ZOOM },
-            { "jump", ACT_JUMP }, { "fire", ACT_FIRE }, { "grenade", ACT_GRENADE }
-        };
-        char label[40] = "?";
-        for (unsigned j = 0; j < sizeof(controls) / sizeof(controls[0]); j++)
-            if (!strcmp(name, controls[j].name) && controls_map) controls_binding_text(controls_map, controls[j].action, label, sizeof(label));
-        k += snprintf(out + k, (size_t)(cap - k), "%s", label);
-    }
-    out[k < cap ? k : cap - 1] = 0;
+    hud_help_expand(text, length, controls_map, out, cap);   /* hud_help.h: the %name tokens as this pad's controls */
     return 1;
 }
 

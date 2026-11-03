@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 INCLUDE = "-include mk/mp.mk"
-MP_ONLY = ("build/mp/net_kos.o", "build/mp/mp_data_kos.o")   # mk/mp.mk MP_ONLY_OBJS
+MP_ONLY = ("build/mp/net_kos.o", "build/mp/menu_net.o", "build/mp/mp_data_kos.o")
 
 
 def find_make():
@@ -88,7 +88,7 @@ class MpMakefile(unittest.TestCase):
             self.assertIn(" " + obj + " ", links[0] + " ")
         self.assertIn(" -lppp", links[0])   # libppp (modem PPP) only in the MP link
         camp_links = [l for l in dry("all").splitlines() if l.startswith("kos-cc") and " -c " not in l]
-        self.assertTrue(camp_links and all("-lppp" not in l and "net_kos" not in l for l in camp_links))
+        self.assertTrue(camp_links and all("-lppp" not in l and "net_kos" not in l and "menu_net" not in l for l in camp_links))
 
     def test_mp_clean_removes_only_the_mp_build_outputs(self):
         lines = [l for l in dry("mp-clean").splitlines() if l.strip()]

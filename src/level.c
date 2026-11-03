@@ -2973,10 +2973,10 @@ static int load_assets(const char *name) {
     if (firefight_mode) firefight_bsp_arena_before_models();   /* 69 ARENA: the barrier's headers, the vehicles, the scenery collision of a BSP arena */
     if (load_models(name) < 0)
         return -1;
-    xfar_load_meshes();   /* XFAR: the far-far props' meshes (gameplay only, optional; the cards after every texture, below) */
 #if DCE_MULTIPLAYER
-    if (mp_mode) mp_female_load();
+    if (mp_mode) mp_female_load();   /* before the XFAR load: its RAM still counts in the XFAR row, the row follows its own load (test_ram_priority) */
 #endif
+    xfar_load_meshes();   /* XFAR: the far-far props' meshes (gameplay only, optional; the cards after every texture, below) */
     ram_step_row(RAM_STEP_XFAR_MESHES);
     if (firefight_mode) firefight_bsp_arena_after_models();   /* ... its props as objcoll instances and the arena's hook over the level's collision */
     load_phase("models");
@@ -5773,7 +5773,7 @@ static const soft_figure_t *soft_figure_of(uint32_t placement) {
 #define FAIRY_HEEL_BACK 0.7f      /* the cone's start: this x the foot sphere's radius behind its centre, along the character's facing (the heel; boot check) */
 typedef struct { uint16_t placement; uint8_t feet, lit, extra; float foot[2][3], radius[2], light[3];
                  float xlight[SHADOW_FOOT_LAYERS][3], xweight[SHADOW_FOOT_LAYERS]; } fairy_figure_t;   /* extra: the further lights' cones (shadow.h SHADOW_FOOT_LAYERS): world position and darkness share each */
-#define FAIRY_CAPTURES (FAIRY_CASTERS + 4)   /* + WS_HEROES: CALIBUR / WORLD SERIES stand up to WS_HEROES of the nearest on a volume, the cones belong to the characters beyond the range (the six nearest of those) */
+#define FAIRY_CAPTURES (FAIRY_CASTERS + 8)   /* + WS_HEROES: CALIBUR / WORLD SERIES stand up to ws_heroes_cap() of the nearest on a volume, the cones belong to the characters beyond the range (the six nearest of those) */
 static fairy_figure_t fairy_figures[FAIRY_CAPTURES];
 static uint8_t fairy_count;
 static const fairy_figure_t *fairy_figure_of(uint32_t placement) {
@@ -5781,6 +5781,18 @@ static const fairy_figure_t *fairy_figure_of(uint32_t placement) {
         if (fairy_figures[i].placement == placement) return &fairy_figures[i];
     return NULL;
 }
+#define MESH_CALIBUR 3            /* our look: shadow.h shadow_calibur_scale, no blue-grey tint, no halo blob under the body */
+#define CALIBUR_LEANS 1           /* CALIBUR's light (her yes 2026-11-03, over 30be8b6a's straight down for CALIBUR only): OpenCE's shadow vector (objlight shadow_dir, light 0's,
+                                   * never past 45 degrees from straight down: object_lights.c:2354-2375), as SoulCalibur leans its per stage light (1ST_READ.BIN 0x8c01fe00 ->
+                                   * 0x8c03da80; its 9.9 degree floor never binds over 45). 0: straight down */
+#define WS_LEANS 1                /* WORLD SERIES's light (her call 2026-11-03 from the leaning sheet, over her 2026-10-23 straight down; F-WS-LEAN DEPARTURE): CALIBUR's vector,
+                                   * OpenCE's shadow vector. Brooks' World Series 2K2 has none: it extrudes straight down the screen (Render.c Ren_ShadowStrips :412-497). 0: straight down */
+static uint8_t shadow_play_cap;   /* menu.h video_shadow_play_cap: CALIBUR's layer in play (her 2026-11-03: "characters in CALIBUR that have the nice shadows don't get foot
+                                   * cones. Everyone else still should"): the nearest this many characters within CALIBUR_PLAY_RANGE that have a shadow proxy row cast the layer;
+                                   * every other one keeps FAIRY's cones. CALIBUR 6, YOKOSUKA 3 (her 2026-11-03), 0 cutscenes only. CPU about 0.17 ms a caster (boot gate:
+                                   * VERBOSE VOL's ms on c10 and d40, cut this past ~1.5 ms) */
+#define CALIBUR_PLAY_RANGE 10.0f  /* wu from the camera: shadow.h SHADOW_FOOT_LAYER_RANGE's 10 */
+static uint8_t calibur_play_n;    /* this frame's in-play CALIBUR casters (shadow_hero_of) */
 /* CALIBUR / WORLD SERIES (shadow.h SHADOW_VOLUME_RANGE): a character gets its volume only within the range of the camera, with a hysteresis band (a caster inside last
  * frame stays inside to SHADOW_VOLUME_HYSTERESIS x the range). sv_range_cur: this frame's, sv_range_prev: the last frame's (render() swaps them). */
 #define SV_RANGE_MAX 16
@@ -5792,8 +5804,11 @@ static uint8_t cine_lifepod_scene;   /* the cutscene being drawn has a lifepod (
 /* 0: no volume for this character; else SHADOW_CLASS_HERO or SHADOW_CLASS_OTHER (shadow.h shadow_character_class: the hero list, the enemies, Cortana, the extras), the character within
  * the range of its class with the hysteresis band. The volume values are cutscene only (user ruling 2026-10-21). */
 static int shadow_hero_of(const model_t *m, const placement_t *pl, uint32_t placement, float dist2) {
-    if (!shadow_volume_mode || !shadow_mod_cmd || m->cortana || !m->character || !(shadow_in_cutscene() || (pl->seated && shadow_hero_seated)) || pl->corpse)
+    const int calibur_play = shadow_mesh_mode == MESH_CALIBUR && !shadow_in_cutscene() && !pl->seated && m->proxy.nv && calibur_play_n < shadow_play_cap &&
+                             dist2 < CALIBUR_PLAY_RANGE * CALIBUR_PLAY_RANGE;   /* the opaque pass runs nearest first: the first 6 are the nearest 6 */
+    if (!shadow_volume_mode || !shadow_mod_cmd || m->cortana || !m->character || !(shadow_in_cutscene() || (pl->seated && shadow_hero_seated) || calibur_play) || pl->corpse)
         return 0;
+    if (calibur_play) { calibur_play_n++; return SHADOW_CLASS_OTHER; }   /* below the cutscene heroes and the vehicles in the slots; a lost slot keeps the cones (q->volume 0) */
     if (shadow_mesh_mode) {
         shadow_actor_t a = { 0 };
         a.cutscene = (cinema_mode || cinematic_on) ? 1 : 0; a.seated = pl->seated != 0;
@@ -5849,9 +5864,13 @@ static int shadow_vehicle_capture(uint32_t placement) {
     return 1;
 }
 /* WORLD SERIES (OBJECT SHADOWS value 11, shadow_mesh.h): a hero's posed far mesh as the volumes. ws_capture fills ws_hero[] in the opaque model pass (draw_ctx is that
- * placement's only then), draw_shadow_volumes sends them once the floor plane is known. WS_HEROES meshes a frame (the nearest; the rest keep their limb prisms):
- * ws_hero_t is about 10 KB, so 4 of them and ws_send's triangle scratch (SM_VOL_TRIS_MAX x 36 B = 27 KB) cost ~70 KB of RAM, no VRAM beyond the modifier bins. */
-#define WS_HEROES 4
+ * placement's only then), draw_shadow_volumes sends them once the floor plane is known. ws_heroes_cap() meshes a frame (the nearest; the rest keep their limb prisms):
+ * a slot keeps only the lit mesh (sm_lit_t, 3.1 KB), the walk is ws_tmp's (sm_t, 11.9 KB): 8 slots and the walk ~37 KB (4 whole sm_t slots and the walk were 59.7 KB),
+ * ws_send's triangle scratch (SM_VOL_TRIS_MAX x 36 B = 28.8 KB) beside, no VRAM beyond the modifier bins. WORLD SERIES keeps its 4 (WS_HEROES_WS); CALIBUR takes all 8:
+ * its in-play casters (shadow_play_cap) beside the cutscene heroes and the vehicles. */
+#define WS_HEROES 8
+#define WS_HEROES_WS 4
+#define ws_heroes_cap() (shadow_mesh_mode == MESH_CALIBUR ? WS_HEROES : WS_HEROES_WS)
 _Static_assert(FAIRY_CAPTURES - FAIRY_CASTERS == WS_HEROES, "fairy_figures keeps one slot for each character a WORLD SERIES / CALIBUR volume can take");
 /* WORLD SERIES' softer grey (the user 2026-10-22: "softer grey that it uses"): Brooks lights a shadowed vertex with the ambient term alone (Ren_fAmbient 0.40,
  * Render.c:1940, in-shadow intensity), so a surface keeps 40% (facing the sun) to 100% (facing away) of its lit brightness, about 60% on a body. The one
@@ -5860,13 +5879,13 @@ _Static_assert(FAIRY_CAPTURES - FAIRY_CASTERS == WS_HEROES, "fairy_figures keeps
 /* ... and its colour on the bodies (WORLD SERIES (LOW): the PVR cheap shadow is grey): the soft limb shade (head_ss_part_vertices) darkens toward Brooks'
  * in-shadow face colour 0.41 / 0.41 / 0.45 (Render.c two-volume parameter), per channel relative to blue. */
 static const float ws_tint[3] = { 0.41f / 0.45f, 0.41f / 0.45f, 1.0f };
-typedef struct { sm_t mesh; float dir[3]; uint16_t owner; uint8_t prio; float dist2; } ws_hero_t;   /* dir: the light's travel direction, view space (the capture frame's); owner: the placement, prio: its SHADOW_CLASS_*, dist2 how far (the slot's claim) */
-static ws_hero_t ws_tmp;   /* a capture is walked here and copied into its slot only when it fits: a better candidate that does not must not cost a held one its mesh */
+typedef struct { sm_lit_t mesh; float dir[3]; uint16_t owner; uint8_t prio; float dist2; } ws_hero_t;   /* dir: the light's travel direction, view space (the capture frame's); owner: the placement, prio: its SHADOW_CLASS_*, dist2 how far (the slot's claim) */
+typedef struct { sm_t mesh; float dir[3]; } ws_walk_t;
+static ws_walk_t ws_tmp;   /* a capture is walked here and copied (sm_lit_copy) into its slot only when it fits: a better candidate that does not must not cost a held one its mesh */
 static ws_hero_t ws_hero[WS_HEROES];
 static uint32_t ws_hero_count;
 static uint8_t shadow_mesh_mode;   /* menu.h video_shadow_mesh of OBJECT SHADOWS: 1 WORLD SERIES (LOW), 2 (HIGH), 3 CALIBUR */
 #define WS_SELF_CAST 1             /* WORLD SERIES: the body receives the volumes too (user 2026-10-23); 0 = the floor and the world only */
-#define MESH_CALIBUR 3            /* our look: shadow.h shadow_calibur_scale, no blue-grey tint, no halo blob under the body */
 #define MESH_WORLD_SERIES (shadow_mesh_mode == 1 || shadow_mesh_mode == 2)   /* Brooks' look: WS_SHADE_MIN, ws_tint */
 static sm_t *ws_cur;               /* ws_capture is walking a far mesh: draw_regions hands the opaque parts to ws_part and draws nothing */
 static uint32_t prof_ws_us, ws_us_f;   /* VERBOSE: ws_capture's cost (the mesh walk, weld, lit test and walls) */
@@ -6872,7 +6891,7 @@ static void xfar_load_meshes(void) {
 #if DCE_MULTIPLAYER
 static void mp_female_load(void) {
     mp_female_free();
-    if (!mp_female_players) return;   /* no female player this match: no RAM */
+    if (!(mp_female_players & 0xFEu)) return;   /* no female BOT this match: no RAM (bit 0, the human, only picks the death voice: the local body is never drawn, mp_body_pick takes actors) */
     const model_t *body = NULL;
     for (uint32_t i = 0; i < model_count && !body; i++) if (models[i].chief && models[i].data) body = &models[i];
     FILE *f = body ? fopen(map_file("spartan_f.bin"), "rb") : NULL;
@@ -13340,15 +13359,15 @@ static int ws_capture(const model_t *m, const placement_t *pl, uint32_t placemen
     if (!shadow_mesh_mode || (!draw_ctx.skinned && !shadow_is_vehicle(placement))) return -1;
     uint8_t sp[WS_HEROES]; float sd[WS_HEROES];   /* the slots by priority (shadow.h shadow_slot_pick): a hero takes the place of a vehicle or an other, a vehicle that of an other */
     for (unsigned i = 0; i < ws_hero_count; i++) { sp[i] = ws_hero[i].prio; sd[i] = ws_hero[i].dist2; }
-    const int slot = shadow_slot_pick(sp, sd, ws_hero_count, WS_HEROES, prio, dist2);
+    const int slot = shadow_slot_pick(sp, sd, ws_hero_count, ws_heroes_cap(), prio, dist2);
     if (slot < 0) return -1;   /* a vehicle may be unposed: its nodes are the placement's alone */
     const objlight_lighting_t *L = shadow_lighting(placement, m, pl);   /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review) */
     if (!L) return -1;
     const uint64_t t0 = show_stats ? timer_us_gettime64() : 0;
-    ws_hero_t *w = &ws_tmp;
-    static const float ws_down[3] = { 0.0f, 0.0f, -1.0f };   /* straight down, as World Series 2K2 and SoulCalibur (user 2026-10-23: "In WS is just go straight down. Direction only needed
+    ws_walk_t *w = &ws_tmp;
+    static const float ws_down[3] = { 0.0f, 0.0f, -1.0f };   /* a value with its switch 0: straight down, as World Series 2K2 (both lean since 2026-11-03: CALIBUR_LEANS, WS_LEANS) (user 2026-10-23: "In WS is just go straight down. Direction only needed
                                                               * for the extra FAIRY foot shadow"); was the room's shadow vector, leaning up to 45 degrees */
-    dir_to_camera(ws_down, w->dir);
+    dir_to_camera((shadow_mesh_mode == MESH_CALIBUR ? CALIBUR_LEANS : WS_LEANS) ? L->shadow_dir : ws_down, w->dir);
     float unit = 0.0f;   /* the cell is a multiple of the model's largest node sphere (sm_cell_size) */
     for (unsigned n = 0; m->node_r && n < m->nodes; n++)
         if (m->node_r[n] > unit) unit = m->node_r[n];
@@ -13377,8 +13396,10 @@ static int ws_capture(const model_t *m, const placement_t *pl, uint32_t placemen
     if ((unsigned)slot < ws_hero_count)   /* a better candidate takes a held slot: its owner loses its mesh (its box / cones / blob stay) */
         for (uint32_t j = 0; j < shadow_hero_count; j++)
             if (shadow_heroes[j].placement == ws_hero[slot].owner && shadow_heroes[j].mesh == slot) shadow_heroes[j].mesh = -1;
-    w->owner = (uint16_t)placement; w->prio = prio; w->dist2 = dist2;
-    ws_hero[slot] = *w;
+    ws_hero_t *h = &ws_hero[slot];
+    sm_lit_copy(&h->mesh, &w->mesh);
+    memcpy(h->dir, w->dir, sizeof(h->dir));
+    h->owner = (uint16_t)placement; h->prio = prio; h->dist2 = dist2;
     if ((unsigned)slot == ws_hero_count) ws_hero_count++;
     return slot;
 }
@@ -15633,7 +15654,7 @@ static void draw_models(int translucent) {
         if (cortana_fx) cortana_shade_prepare(m, sh4der_knobs(), 0);   /* after build_ctx: it reads her node rows; zero cost beyond 1.0 wu (the distance fade turns it off) */
         dyn_object_prepare(m, pl, placement_order[k].i);   /* its dynamic lights (OBJECT LIGHTING value 2), count 0 otherwise */
         if (m->chief && show_stats > 0 && !translucent && !pl->seated) chief_light_log(m, pl, lightmap_lit ? light : NULL);   /* CHIEF LIGHT row (DEBUG INFO) */
-        if (!translucent && shadow_fairy && fairy_count < FAIRY_CAPTURES && m->character && !pl->corpse && !pl->vehicle && shadow_caster(m, pl) && !pl->seated &&
+        if (!translucent && shadow_fairy && fairy_count < FAIRY_CASTERS + ws_heroes_cap() && m->character && !pl->corpse && !pl->vehicle && shadow_caster(m, pl) && !pl->seated &&
             !(pl->actor >= 0 && pl->actor < GP_MAX_ACTORS && actor_vehicle[pl->actor]))
             fairy_capture(m, pl, placement_order[k].i, dist2);   /* FAIRY: the nearest characters' feet, the opaque pass order (nearest first) */
         if (m->ta) texanim_object(m, pl, placement_order[k].i);   /* texanim.h: this object's function values for its animated shaders */
@@ -15717,9 +15738,9 @@ static void draw_models(int translucent) {
         draw_hide_mask = interior_hide_mask(m, dist2);
         cine_watch_row(m, k, 1, translucent ? "drawn (translucent pass)" : "drawn (opaque pass)");
         draw_regions(mp_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);
-#undef mp_dm   /* its last use (the campaign ELF's macro; a no-op in the MP ELF) */
         draw_hide_mask = 0;
         if (cortana_fx && !pose_skip) cortana_halos_draw(m, sh4der_knobs());   /* DRAW TEST: depth tested, never over a wall or the Chief */
+#undef mp_dm   /* after its last use, draw_regions above (the campaign ELF's macro; a no-op in the MP ELF) */
         if (translucent && m->ta) jet_glow_draw_placement(m, pl);   /* JET GLOW (extrawork): draw_ctx is still this placement's */
         cortana2_inner.on = 0;
         cortana_shade.on = 0;
@@ -18621,6 +18642,15 @@ static inline unsigned sv_out_bits(float x, float y, float z) {
 /* n view space triangles, already near clipped and closed, as ONE volume of the modifier list: projected as the vertices are (scr_*), the "other polygon" header
  * first, the "inclusion, last polygon" header before the last triangle. 0: under 4 triangles or over what the frame has left (tris_left). */
 /* The same volume already in screen space (x, y, 1/w): WORLD SERIES' apex lies far off the screen, past what a view space point projects to. */
+static void sv_mod_tri(float (*s)[3]) {   /* one screen space modifier triangle */
+    pvr_modifier_vol_t v;
+    v.flags = PVR_CMD_VERTEX_EOL;
+    v.ax = s[0][0]; v.ay = s[0][1]; v.az = s[0][2];
+    v.bx = s[1][0]; v.by = s[1][1]; v.bz = s[1][2];
+    v.cx = s[2][0]; v.cy = s[2][1]; v.cz = s[2][2];
+    v.d1 = v.d2 = v.d3 = v.d4 = v.d5 = v.d6 = 0;
+    pvr_prim(&v, sizeof(v));
+}
 static int sv_emit_screen(float (*tris)[3][3], int n, int *list_open, uint32_t *tris_left) {
     if (n < 4 || (uint32_t)n > *tris_left) return 0;
     if (!*list_open) {
@@ -18630,14 +18660,7 @@ static int sv_emit_screen(float (*tris)[3][3], int n, int *list_open, uint32_t *
     for (int t = 0; t < n; t++) {
         if (t == 0) pvr_prim(&sv_hdr_other, sizeof(sv_hdr_other));
         if (t == n - 1) pvr_prim(&sv_hdr_last, sizeof(sv_hdr_last));
-        pvr_modifier_vol_t v;
-        float (*s)[3] = tris[t];
-        v.flags = PVR_CMD_VERTEX_EOL;
-        v.ax = s[0][0]; v.ay = s[0][1]; v.az = s[0][2];
-        v.bx = s[1][0]; v.by = s[1][1]; v.bz = s[1][2];
-        v.cx = s[2][0]; v.cy = s[2][1]; v.cz = s[2][2];
-        v.d1 = v.d2 = v.d3 = v.d4 = v.d5 = v.d6 = 0;
-        pvr_prim(&v, sizeof(v));
+        sv_mod_tri(tris[t]);
     }
     *tris_left -= (uint32_t)n;
     sv_frame_tris += (uint32_t)n;
@@ -18656,6 +18679,38 @@ static int sv_emit(float (*tris)[3][3], int n, int *list_open, uint32_t *tris_le
     return sv_emit_screen(tris, n, list_open, tris_left);
 }
 
+/* CALIBUR's layer (sm_layer): n view space triangles sent as SoulCalibur sends them (0x8c03da98: ONE "inside last polygon" header, then every triangle, so each closes
+ * its own volume and they OR). A triangle with a corner before the near plane or wholly off one side is dropped by itself: a lone triangle needs no cover. 1: one sent. */
+static int sv_emit_layer(float (*tris)[3][3], unsigned n, int *list_open, uint32_t *tris_left) {
+    if (!n || n > *tris_left) return 0;
+    unsigned kept = 0;
+    for (unsigned t = 0; t < n; t++) {
+        unsigned out = 63u, behind = 0;
+        for (int k = 0; k < 3; k++) {
+            out &= sv_out_bits(tris[t][k][0], tris[t][k][1], tris[t][k][2]);
+            behind |= tris[t][k][2] < near_z;
+        }
+        if (out || behind) continue;
+        for (int k = 0; k < 3; k++) {   /* projected in place: kept <= t, and each corner reads its own three values before it writes them */
+            const float inv = shz_invf(tris[t][k][2]);
+            const float x = scr_cx + tris[t][k][0] * inv * scr_sx, y = scr_cy - tris[t][k][1] * inv * scr_sy;
+            tris[kept][k][0] = x; tris[kept][k][1] = y; tris[kept][k][2] = inv;
+        }
+        kept++;
+    }
+    if (!kept) return 0;
+    if (!*list_open) {
+        pvr_list_begin(PVR_LIST_OP_MOD);
+        *list_open = 1;
+    }
+    pvr_prim(&sv_hdr_last, sizeof(sv_hdr_last));
+    for (unsigned t = 0; t < kept; t++) sv_mod_tri(tris[t]);
+    *tris_left -= kept;
+    sv_frame_tris += kept;
+    sv_frame_volumes++;   /* one header (sv_vertex_units) */
+    return 1;
+}
+
 /* One view space volume: off-screen (every corner beyond one side plane or the far plane) is skipped; the rest is near clipped with its cover
  * (sv_clip_near), then sent (sv_emit). 1: sent. */
 static int sv_send(const sv_mesh_t *m, int *list_open, uint32_t *tris_left) {
@@ -18667,18 +18722,20 @@ static int sv_send(const sv_mesh_t *m, int *list_open, uint32_t *tris_left) {
     return sv_emit(tris, sv_clip_near(m, near_z, tris), list_open, tris_left);
 }
 
-/* WORLD SERIES / CALIBUR: hero w's posed-body mesh volume (sm_extrude, or sm_flatten when flat: CALIBUR's slab on the floor) down to the plane (point, normal) the caster's ray hit, all of it or none: the
- * frame's triangle budget must hold every volume, and no corner may lie behind the near plane (the limb prisms near clip, with a cover; these walls
- * need a cover, so a hero the camera has come that close to falls back to its limb prisms, which do). A volume wholly off-screen is skipped.
+/* WORLD SERIES / CALIBUR: hero w's posed-body mesh volume down to the plane (point, normal) the caster's ray hit. WORLD SERIES (flat 0): a prism per lit triangle (sm_prisms),
+ * all of it or none: the frame's triangle budget must hold every volume, and no corner may lie behind the near plane (these walls need a cover, so a hero the camera has come
+ * that close to falls back). A volume wholly off-screen is skipped. CALIBUR (flat 1): SoulCalibur's layer, one triangle per lit triangle (sm_layer, sv_emit_layer).
  * 1: at least one sent. */
 static int ws_send(const ws_hero_t *w, const float point[3], const float normal[3], int flat, int *list_open, uint32_t *tris_left) {
     static float tris[SM_VOL_TRIS_MAX][3][3];
     unsigned total = 0;
     for (unsigned v = 0; v < w->mesh.nvol; v++) {
-        const unsigned n = sm_prisms(&w->mesh, v, w->dir, point, normal, flat, tris + total);   /* Brooks: a closed prism per lit triangle (CALIBUR: laid flat on the floor) */
+        const unsigned n = flat ? sm_layer(&w->mesh, v, w->dir, point, normal, tris + total)   /* CALIBUR: flat on the floor, as SoulCalibur */
+                                : sm_prisms(&w->mesh, v, w->dir, point, normal, tris + total);   /* Brooks: a closed prism per lit triangle */
         if (!n) return 0;
         total += n;
     }
+    if (flat) return sv_emit_layer(tris, total, list_open, tris_left);
     if (!total || total > *tris_left) return 0;
     for (unsigned i = 0; i < total; i++)
         for (int k = 0; k < 3; k++)
@@ -20034,12 +20091,12 @@ static void draw_assets(float y) {
 static void foggy_build(float y) {
     char line[160];
     if (shadow_fairy != 2) {
-        vb_row(y, "FOGGY HILL off");
+        vb_row(y, "ROCKFORT off");
         return;
     }
     const double tubes = (foggy_prep_f + soft_us_f) * 0.001;
     const double floor = foggy_floor_f * 0.001;
-    vb_row(y, "FOGGY HILL");
+    vb_row(y, "ROCKFORT");
     snprintf(line, sizeof(line), "tubes %u  chars %u  verts %u", foggy_tubes_f, foggy_chars_f, foggy_verts_f);
     vb_row(y + 14, line);
     snprintf(line, sizeof(line), "ms tubes %.2f  floor %.2f  total %.2f", tubes, floor, tubes + floor);
@@ -21413,6 +21470,7 @@ static void shadow_options_set(int s) {
     shadow_tint = shadow_mesh_mode == 2;   /* WORLD SERIES (HIGH): two-volume receivers (prim_world, ta_mod2) */
     shadow_hero_cap = video_shadow_heroes[s];
     shadow_hero_seated = video_shadow_seated[s];
+    shadow_play_cap = video_shadow_play_cap[s];
     shadow_mod_cmd = shadow_mod_on && shadow_volume_mode ? PVR_TA_CMD_MODIFIER : 0;   /* no modifier list since the level started: the discs */
 }
 
@@ -23559,7 +23617,7 @@ static void render_world(void) {
     memcpy(sv_range_prev, sv_range_cur, sv_range_cur_count * sizeof(sv_range_cur[0]));   /* ... inside the volume range this frame / last (shadow_hero_of) */
     sv_range_prev_count = sv_range_cur_count;
     sv_range_cur_count = 0;
-    ws_hero_count = 0;
+    ws_hero_count = calibur_play_n = 0;
     hero512_frame();
     soft_casters = 0;   /* ... and its soft self-shadow characters (head_ss_prepare) */
     fairy_count = 0;    /* ... and its FAIRY feet (fairy_capture) */
@@ -32861,7 +32919,11 @@ resident_fallback:
         uint64_t now = timer_ms_gettime64();
         float dt = (now - last) * 0.001f;
         last = now;
+#if DCE_MULTIPLAYER
+        if (dt > GP_STEP * GP_MAX_STEPS) dt = GP_STEP * GP_MAX_STEPS;   /* MP: the walk and the look cover the frame the game ticks cover (200 ms), not 100 ms of it */
+#else
         if (dt > 0.1f) dt = 0.1f;
+#endif
         fps_acc += dt; fps_frames++;
         if (firefight_mode && ff_props_update(&ff_world, cam[0], cam[1])) firefight_props_sync();   /* b2: every placed prop goes live on the first frame and stays live (firefight.h ff_props_update: no live set, no pop-in) */
         if (fps_acc >= 0.5f) { fps_acc = 0; fps_frames = 0; }
@@ -38193,7 +38255,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
  *     mp_fire_as_actor (the trigger's projectile spawn only). It moves by the level's mover (actor_move_slot), not waypoints: direction x the player's
  *     walk speed (the tag's forward speed, pm_desired) x the match's speed multiplier, one tick at a time. Jump and crouch: not in v1.
  * S6 HUD (mp_hud.h): the kill feed into the message log, the state line (respawn count, the score line, the outcome), the respawn countdown sounds, the
- * multiplayer sound queue. Owed (F15): the netgame items (weapons on the map), the bots' grenades, the announcer heard (S8: dialogue stream), the bots' held
+ * multiplayer sound queue. Owed (F15): the netgame items (weapons on the map), the announcer heard (S8: dialogue stream), the bots' held
  * gun and walk clip (boot check: the cyborg as an actor needs its MP bake rows, Note A). */
 #include "level_mp.h"
 #include "map_mp.h"
@@ -38207,7 +38269,10 @@ static mp_dv_track_t mp_dv;  /* each player's recent body damage (the death soun
 
 #define MP_LEVEL_BOTS (MP_MAX_PLAYERS - 1)
 #define MP_LEVEL_RAYS 4            /* sight rays a tick for all the bots (mp_bots_think turns the first bot; HYPOTHESIS, Junior measures the ms on hardware) */
-#define MP_LEVEL_TURN 0.20f        /* radians a tick a bot turns at most (HYPOTHESIS: 344 degrees a second; the skill's reaction gates the first shot) */
+#define MP_LEVEL_DANGERS 8          /* live grenades the bots test a tick (mp_bot_avoid; the rest are not seen) */
+#define MP_LEVEL_TURN (5.894f / 30.0f)   /* radians a tick a bot turns at most: cyborg_mp bipd moving_turning_speed 5.894 rad/s (338 deg/s, bipeds.c:3428-3460, Parity read the tag 11-03). CONFIRMED:
+                                         * OpenCE aiming velocity 0, the aim vector snaps within +-90 deg (units.c:5835-5846). NOT DONE: the port has ONE vector, the body (yaw and
+                                         * pitch turn here, the shot goes along them, the fire gate is the body facing within MP_BOT_FIRE_COS): 90 deg off = 8 ticks, slower than OpenCE, never faster */
 /* The end of a match (F15.e): OpenCE game_engine_end_game holds the outcome 7 s (game_engine.c:5684-5687 postgame_timer 7, game_engine_mode_postgame_delay;
  * the score line says it), then the carnage report (:4876 rasterize delay 5 s, then postgame_rasterize until the shell's postgame menu). The port shows the
  * report from 7 s and leaves 10 s later (no postgame menu; HYPOTHESIS: long enough to read 8 rows). */
@@ -38222,6 +38287,8 @@ typedef struct {
     mp_bot_out_t out[MP_LEVEL_BOTS];
     mp_bot_trigger_t trig[MP_LEVEL_BOTS];
     float pitch[MP_LEVEL_BOTS];
+    uint8_t gren[MP_LEVEL_BOTS];           /* each bot's frags: the human's spawn count (mp_spawn_grenade_max) at each spawn */
+    gthrow_t gthrow[MP_LEVEL_BOTS];        /* a bot's throw under way (grenade_throw.h: the cyborg's wind-up, released at the key frame) */
     mp_body_t body[MP_MAX_PLAYERS];
     int16_t blow[MP_MAX_PLAYERS];          /* gameplay's attacker of the last hit on each player's unit (-1 the human, a slot, GP_TARGET_NONE) */
     mp_bot_gun_t gun;                      /* the gun every bot carries (the spawn loadout's assault rifle) */
@@ -38240,6 +38307,7 @@ typedef struct {
     uint32_t rng;
     uint16_t end_ticks;
     uint8_t ready, skill, row_checked;
+    uint8_t hitch_said;                    /* the MP HITCH row is printed (once a match) */
     mp_sound_queue_t sq;                   /* S6 HUD: the multiplayer sound queue (game_engine_multiplayer_sounds.c) */
     uint32_t sound_tag[MP_SOUND_COUNT];    /* matg multiplayer_information[0].sounds: the tag index of each (UINT32_MAX none) */
     uint64_t sound_said;                   /* a bit per sound whose "not resident" row was printed (once a match) */
@@ -38530,7 +38598,9 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
     a->ai_flags |= GP_AI_BRAINDEAD; a->goal_valid = 0;
     a->target = -2; a->last_seen = 0.0f;
     a->weapon = mp_body_weapon(r->gun_kind, WPN_TYPES, weapon_def(r->gun_kind) && weapon_def(r->gun_kind)->tag != WPN_NONE);   /* F15.h: its gun in hand, its class's clips (mp_body.h) */
-    a->grenades = 0;
+    a->grenades = 0;   /* the campaign actor's own count stays 0: gameplay.c grenade_update never runs for the braindead bot; its frags are r->gren */
+    r->gren[p - 1] = (uint8_t)mp_spawn_grenade_max(r->match.game.count, 2);   /* as the human (mp_level_human_loadout) */
+    memset(&r->gthrow[p - 1], 0, sizeof(r->gthrow[p - 1]));
     mp_match_bind(&r->match, p, slot);
     r->blow[p] = GP_TARGET_NONE;
     mp_bot_trigger_arm(&r->trig[p - 1], r->gun.magazine, r->gun_reserve);
@@ -38674,7 +38744,7 @@ static void mp_level_bodies(mp_run_t *r) {
         b->alive = m->game.p[p].alive;
         memcpy(b->pos, a->pos, 12);
         for (int k = 0; k < 3; k++) b->vel[k] = a->vel[k] * 30.0f;
-        b->firing = r->trig[p - 1].held;
+        b->firing = r->trig[p - 1].held || gthrow_busy(&r->gthrow[p - 1]);   /* a throw running shows on the radar (motion_sensor.c:1018) */
         b->noise = mp_level_noise(r->gun_kind);
     }
 }
@@ -38689,7 +38759,7 @@ static float mp_level_turn(float from, float to, float step) {   /* from towards
 /* One tick of bot p's body: turn, walk, fire (mp_bot_out_t of this tick). */
 static void mp_level_bot_act(mp_run_t *r, int p) {
     const int s = mp_level_bot_slot(p), b = p - 1;
-    if (s < 0) { r->trig[b].held = 0; return; }
+    if (s < 0) { r->trig[b].held = 0; r->gthrow[b].state = GTHROW_IDLE; return; }   /* a death in the wind-up cancels the throw (units.c:2847-2848) */
     gameplay_actor_t *a = &gameplay.actors[s];
     const mp_bot_out_t *o = &r->out[b];
     a->target = -2; a->last_seen = 0.0f;   /* no campaign target, ever (firefight_range_spawn) */
@@ -38716,7 +38786,18 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
         a->state = GP_MOVE;
         a->moving = 1;   /* control.moving for one tick (GP_MOVING_TICKS, gameplay.c: 1 with GP_MOVE_GROUPS 1) */
     } else a->vel[0] = a->vel[1] = a->vel[2] = 0.0f;
-    const int shots = mp_bot_trigger(&r->trig[b], &r->gun, o->fire, r->match.game.tick);
+    /* the frag (F15 bot grenades): the brain asks (o->grenade: its band, cooldown, the 30 degree facing and no body damage), the cyborg's throw clock releases it at the key frame
+     * aimed at where the target is known then (units.c:11877); the weapon is busy meanwhile, no shot (units.c:6007-6010). DEPARTURE: no throw clip is drawn (as the actors') */
+    gthrow_t *gt = &r->gthrow[b];
+    const uint32_t now = (uint32_t)r->match.game.tick;
+    if (o->grenade && r->gren[b] && !gthrow_busy(gt)) gthrow_begin(gt, now);
+    const int throwing = gthrow_busy(gt);
+    if (throwing && gthrow_step(gt, now) == GTHROW_EV_RELEASE) {
+        const float *k = r->bot[b].known;
+        const float to[3] = { k[0], k[1], k[2] + 0.2f };   /* the body + 0.2, as actor_combat.c:805 find_grenade_target (gameplay.c grenade_consider) */
+        if (gameplay_mp_bot_throw(&gameplay, s, eye, to) && r->gren[b]) r->gren[b]--;
+    }
+    const int shots = mp_bot_trigger(&r->trig[b], &r->gun, o->fire && !throwing, r->match.game.tick);
     if (shots > 0) {
         const shz_sincos_t y = shz_sincosf(a->yaw), pt = shz_sincosf(r->pitch[b]);
         const float dir[3] = { pt.cos * y.cos, pt.cos * y.sin, pt.sin };   /* where it looks: the skill's aim error is in aim_at */
@@ -38772,7 +38853,8 @@ static void mp_level_step(mp_run_t *r) {
         sf->shield = a->max_shield > 0.0f ? a->shield / a->max_shield : 0.0f;
         sf->range = range;
         sf->fight = range * 0.4f;   /* HYPOTHESIS: the rifle likes 40 % of its reach */
-        sf->grenades = 0;           /* v1: the bots throw none (owed) */
+        sf->grenades = gthrow_busy(&r->gthrow[b]) ? 0 : r->gren[b];
+        sf->hurt = a->current_body_damage > 0.0f;   /* actions.c:3311 try_to_throw: unit current_body_damage > 0 refuses */
     }
     mp_bot_world_t w;
     memset(&w, 0, sizeof(w));
@@ -38781,6 +38863,16 @@ static void mp_level_step(mp_run_t *r) {
     w.nav = r->nav.node_count ? &r->nav : NULL;
     w.radar_range = r->radar_range; w.radar_speed2 = r->radar_speed2;
     w.hearing = r->hearing;   /* actor_audibility_at_point (mp_bot_hears) */
+    gameplay_danger_t gd[MP_LEVEL_DANGERS];   /* the live grenades (mp_bot_avoid): who each is stuck to as a match player */
+    mp_danger_t danger[MP_LEVEL_DANGERS];
+    const int nd = gameplay_mp_dangers(&gameplay, gd, MP_LEVEL_DANGERS);
+    for (int i = 0; i < nd; i++) {
+        memcpy(danger[i].pos, gd[i].pos, sizeof(danger[i].pos)); memcpy(danger[i].vel, gd[i].vel, sizeof(danger[i].vel));
+        danger[i].radius = gd[i].radius;
+        danger[i].stuck = gd[i].attached == -1 ? 0 : MP_NONE;
+        for (int p = 1; p < n && gd[i].attached >= 0; p++) if (mp_level_bot_slot(p) == gd[i].attached) { danger[i].stuck = (int8_t)p; break; }
+    }
+    w.danger = danger; w.danger_count = nd;
     w.los = ff_bot_los;   /* the FIREFIGHT bots' sight ray: coll_trace, a point */
     w.tick = m->game.tick;
     mp_bots_think(r->bot, n - 1, &w, r->self, MP_LEVEL_RAYS, r->out);
@@ -38811,15 +38903,22 @@ static void mp_level_tick(void) {
                (double)r->hearing, (double)r->speed, r->gun_kind, mp_bot_gun_class(&r->gun), (unsigned)mp_level_noise(r->gun_kind), (unsigned)r->nav.node_count);
     }
     uint32_t due = gameplay.tick - r->last_tick;
-    if (due > 4u) due = 1u;   /* a load or a long frame: one tick, never a burst */
+    if (due > GP_MAX_STEPS) due = 1u;   /* a load: one tick, never a burst; a long frame runs every tick gameplay_update ran (up to GP_MAX_STEPS 6: frame skip) */
     r->last_tick = gameplay.tick;
+    const uint64_t hitch_t0 = due > 2u && !r->hitch_said ? timer_us_gettime64() : 0;
     for (uint32_t k = 0; k < due && !mp_leave; k++) mp_level_step(r);
+    if (hitch_t0) {   /* once a match: the first catch-up frame, what an extra tick costs on the console (Lead: Hitch / tick ms row) */
+        r->hitch_said = 1;
+        const double ms = (double)(timer_us_gettime64() - hitch_t0) * 0.001;
+        printf("MP HITCH: %lu ticks in one frame, match ticks %.2f ms (%.2f a tick), %lu game ticks dropped so far\n", (unsigned long)due, ms, ms / (double)due,
+               (unsigned long)gameplay.dropped_ticks);
+    }
     char state[96];   /* S6 HUD: the state line (hud.c:595 game_engine_get_state_message), once a frame */
     mp_hud_state_line(state, sizeof(state), &r->match.game, 0, r->match.game.p[0].alive && !gameplay.player.dead);
     hud_game_mp_state(state);
 }
 
-int level_multiplayer(const controls_t *controls, const video_t *video, unsigned mp_index, int teams, int team, unsigned bots, int skill, int32_t score_to_win) {
+int level_multiplayer(const controls_t *controls, const video_t *video, unsigned mp_index, int teams, int team, unsigned bots, int skill, int32_t score_to_win, int human_female) {
     campaign_error[0] = 0;
     release_menu_buffers();
     const unsigned map = MAP_MP_FIRST + mp_index;
@@ -38866,7 +38965,8 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
         {
             uint8_t persona[MP_LEVEL_BOTS];
             for (int b = 0; b < MP_LEVEL_BOTS; b++) persona[b] = r->bot[b].persona;
-            mp_female_players = mp_loadout_female_mask(0, persona, r->match.game.count - 1);   /* the female Spartan by persona row (mp_loadout.h); the human male */
+            mp_female_players = mp_loadout_female_mask(human_female != 0, persona, r->match.game.count - 1);   /* the female Spartan by persona row (mp_loadout.h); the human by main.c's profile bit
+                                                                                                          * (F-MP-HUMAN-GENDER; a remote human shows male until the wire carries it, part B) */
         }
         memset(r->trig, 0, sizeof(r->trig)); memset(r->pitch, 0, sizeof(r->pitch));
         r->ready = 0; r->end_ticks = 0; r->row_checked = 0; mp_leave = 0;

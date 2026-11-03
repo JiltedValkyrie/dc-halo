@@ -127,7 +127,10 @@ int main(void) {
     body[1].vel[0] = 2.0f;
     world.tick = 6;
     think(&b, 8, &o);
-    CHECK(b.target == 1 && !b.target_eyes && o.aim && !o.fire, "behind, moving, 10 wu: on the radar, aim, no fire");
+    CHECK(b.target == 1 && !b.target_eyes && !o.aim && !o.fire, "behind, moving, 10 wu: on the radar, not yet noticed: no aim, no fire");
+    world.tick = 6 + mp_bot_skill(MP_SKILL_NORMAL).react_ticks;
+    think(&b, 8, &o);
+    CHECK(b.target == 1 && !b.target_eyes && o.aim && !o.fire, "... noticed after react_ticks: aims, no fire");
     /* moving out of tracker range (2D): nothing */
     reset(2);
     body[1].pos[0] = -40.0f; body[1].vel[0] = 2.0f;
@@ -287,6 +290,93 @@ int main(void) {
     body[1].pos[0] = 30.0f;
     for (; world.tick < 3 * MP_BOT_GRENADE_TICKS; world.tick++) { think(&b, 8, &o); throws += o.grenade; turn(&o); }
     CHECK(throws == 1, "none at 30 wu (past the band)");
+
+    /* grenade gates (actions.c:3311-3331 try_to_throw): the facing within 30 degrees of the throw, no body damage this tick */
+    {
+        reset(2);
+        body[1].pos[0] = 10.0f;
+        self.grenades = 2; self.hurt = 0;
+        mp_bot_init(&b, 0, MP_SKILL_LEGENDARY, 1);
+        int asked = 0;
+        for (world.tick = 0; world.tick < 60; world.tick++) {   /* the look held 40 degrees off the target: never */
+            self.facing[0] = 0.766044f; self.facing[1] = 0.642788f; self.facing[2] = 0.0f;
+            think(&b, 8, &o); asked += o.grenade;
+        }
+        CHECK(asked == 0, "no throw with the facing 40 degrees off");
+        for (; world.tick < 120; world.tick++) {   /* 25 degrees off: inside the 30 */
+            self.facing[0] = 0.906308f; self.facing[1] = 0.422618f; self.facing[2] = 0.0f;
+            think(&b, 8, &o); asked += o.grenade;
+        }
+        CHECK(asked == 1, "a throw with the facing 25 degrees off");
+        mp_bot_init(&b, 0, MP_SKILL_LEGENDARY, 1);
+        self.hurt = 1; asked = 0;
+        for (world.tick = 0; world.tick < 60; world.tick++) { think(&b, 8, &o); asked += o.grenade; turn(&o); }
+        CHECK(asked == 0, "no throw while hurt");
+        self.hurt = 0;
+        for (; world.tick < 120; world.tick++) { think(&b, 8, &o); asked += o.grenade; turn(&o); }
+        CHECK(asked == 1, "a throw once the damage stops");
+        self.grenades = 0;
+        mp_bot_init(&b, 0, MP_SKILL_LEGENDARY, 1); asked = 0;
+        for (world.tick = 0; world.tick < 120; world.tick++) { think(&b, 8, &o); asked += o.grenade; turn(&o); }
+        CHECK(asked == 0, "no frags: no throw");
+    }
+
+    /* a target known by radar only (behind, walking): not turned to before the skill's react_ticks (acknowledgement, actor_perception.c:1460-1475), then turned to */
+    {
+        reset(2);
+        body[1].pos[0] = -10.0f; body[1].vel[0] = 2.0f;   /* behind the bot (it faces +x), on the radar */
+        self.facing[0] = 1.0f; self.facing[1] = 0.0f; self.facing[2] = 0.0f;
+        self.grenades = 0; self.hurt = 0;
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
+        b.state = MP_BOT_ROAM;
+        world.tick = 500;
+        const int react = mp_bot_skill(MP_SKILL_NORMAL).react_ticks;
+        int aimed_at = -1;
+        for (int t = 0; t < 2 * react && aimed_at < 0; t++, world.tick++) { think(&b, 8, &o); if (o.aim) aimed_at = t; }
+        CHECK(b.target == 1 && aimed_at == react, "radar only: the turn waits react_ticks");
+    }
+
+    /* grenade avoid (actions.c:4517-4532: the danger line within radius + 3.5 wu): a frag at rest 2 wu east of the bot, blast 5 wu */
+    {
+        reset(2);
+        body[1].alive = 0; body[1].pos[0] = -100.0f;
+        mp_danger_t frag = { { 2.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 5.0f, MP_NONE };
+        world.danger = &frag; world.danger_count = 1;
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
+        world.tick = 0;
+        think(&b, 8, &o);
+        world.tick = MP_BOT_SPAWN_TICKS;
+        think(&b, 8, &o);
+        CHECK(o.move && o.move_to[0] < body[0].pos[0] - 3.0f, "a frag 2 wu east: runs west");
+        frag.pos[0] = 9.0f;   /* 9 wu: past 5 + 3.5 */
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
+        world.tick = 1000; think(&b, 8, &o); world.tick += MP_BOT_SPAWN_TICKS; think(&b, 8, &o);
+        CHECK(b.avoid_tick <= world.tick, "9 wu away: not avoided");
+        frag.pos[0] = 12.0f; frag.vel[0] = -0.25f;   /* flying at the bot: the line reaches 12 - 11.25 = 0.75 wu */
+        think(&b, 8, &o);
+        CHECK(b.avoid_tick > world.tick && o.move && o.move_to[0] < body[0].pos[0] - 3.0f, "flying at it: avoided, away from the line's end at 0.75 wu");
+        frag.pos[0] = 4.0f; frag.vel[0] = 0.25f;   /* 4 wu, flying away: the segment starts at 4 */
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
+        world.tick = 2000; think(&b, 8, &o); world.tick += MP_BOT_SPAWN_TICKS; think(&b, 8, &o);
+        CHECK(b.avoid_tick > world.tick, "4 wu flying away: still inside 8.5 at its start");
+        frag.vel[0] = 0.0f; frag.stuck = 0;   /* stuck to the bot itself: not avoided */
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
+        world.tick = 3000; think(&b, 8, &o); world.tick += MP_BOT_SPAWN_TICKS; think(&b, 8, &o);
+        CHECK(b.avoid_tick <= world.tick, "stuck to itself: not run from");
+        frag.stuck = MP_NONE;
+        wall_on = 1; wall_x = 1.0f;   /* a wall between the bot and the frag: not seen */
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
+        world.tick = 4000; think(&b, 8, &o); world.tick += MP_BOT_SPAWN_TICKS; think(&b, 8, &o);
+        CHECK(b.avoid_tick <= world.tick, "unseen: not run from");
+        wall_on = 0;
+        think(&b, 8, &o);
+        const int32_t until = b.avoid_tick;
+        CHECK(until == world.tick + MP_BOT_AVOID_TICKS, "seen: 1 s");
+        world.danger_count = 0;
+        world.tick = until; think(&b, 8, &o);
+        CHECK(b.avoid_tick == until, "gone: no new avoid after the 1 s");
+        world.danger = NULL;
+    }
 
     /* strafe holds for 1.5-3.5 s */
     reset(2);

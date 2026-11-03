@@ -112,29 +112,30 @@ const uint8_t video_vehicle_particle_pct[VIDEO_VEHICLE_PARTICLE_COUNT] = { 25, 4
 const int video_particle_cap[VIDEO_PARTICLE_COUNT] = { 32, 64, 128, 256 };   /* index 3 XTREME: the whole pool (fx.h FX_MAX) */
 const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };
 const float video_bump_distance[VIDEO_BUMP_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };
-const int video_shadow_cap[VIDEO_SHADOW_COUNT] = { 0, 4, 8, 16, 32, 8, 16, 16, 16, 32, 32, 16, 16, 16, 16 };   /* FAIRY and both FOGGY HILL: every visible character up to 32 (user 2026-10-24) */
-const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
-const uint8_t video_shadow_fairy[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 0, 1, 0, 2, 2, 1, 1, 1, 1 };   /* FAIRY 1 (user 2026-10-22); FOGGY HILL (LOW) / (HIGH) 2: the cones for every visible character within 20 wu (2026-10-24; the nearest six before), the blob past it; CALIBUR and WORLD SERIES 1, plain FAIRY (user 2026-10-23: beyond the volume range a character takes FAIRY's behaviour; "I don't want Foggy Hill on anything except Foggy Hill": no blob for the rest) */
-const uint8_t video_shadow_volume[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 1, 1, 2, 0, 0, 0, 2, 2, 2, 2 };
-const uint8_t video_shadow_mesh[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 2, 3, 1 };   /* WORLD SERIES (LOW) / (HIGH) (user 2026-10-22); CALIBUR 3 (user 2026-10-23) */
-const uint8_t video_shadow_soft[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 3, 0, 0, 0, 0 };   /* only FOGGY HILL (10, and the deprecated 8 / 9 that load as it) has the soft limbs (user 2026-10-23: "I don't want Foggy Hill on anything except Foggy Hill"): ITALIAN, FAIRY, CALIBUR and WORLD SERIES none, not even in cutscenes */
-const uint8_t video_shadow_vehicles[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1 };   /* CALIBUR (HIGH), WORLD SERIES (HIGH) and (COLOUR): the vehicles' volumes too (user 2026-10-23) */
-const uint8_t video_shadow_heroes[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 4, 8, 16, 0, 0, 0, 16, 16, 16, 16 };
+const int video_shadow_cap[VIDEO_SHADOW_COUNT] = { 0, 4, 8, 16, 32, 8, 16, 16, 16, 32, 32, 16, 16, 16, 16, 32 };   /* FAIRY and both FOGGY HILL: every visible character up to 32 (user 2026-10-24) */
+const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
+const uint8_t video_shadow_play_cap[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 3 };   /* CALIBUR 6, YOKOSUKA 3 (level.c shadow_hero_of) */
+const uint8_t video_shadow_fairy[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 0, 1, 0, 2, 2, 1, 1, 1, 1, 1 };   /* FAIRY 1 (user 2026-10-22); FOGGY HILL (LOW) / (HIGH) 2: the cones for every visible character within 20 wu (2026-10-24; the nearest six before), the blob past it; CALIBUR and WORLD SERIES 1, plain FAIRY (user 2026-10-23: beyond the volume range a character takes FAIRY's behaviour; "I don't want Foggy Hill on anything except Foggy Hill": no blob for the rest) */
+const uint8_t video_shadow_volume[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 1, 1, 2, 0, 0, 0, 2, 2, 2, 2, 2 };
+const uint8_t video_shadow_mesh[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 2, 3, 1, 3 };   /* WORLD SERIES (LOW) / (HIGH) (user 2026-10-22); CALIBUR 3 (user 2026-10-23) */
+const uint8_t video_shadow_soft[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 3, 0, 0, 0, 0, 3 };   /* only FOGGY HILL (10, and the deprecated 8 / 9 that load as it) has the soft limbs (user 2026-10-23: "I don't want Foggy Hill on anything except Foggy Hill"): ITALIAN, FAIRY, CALIBUR and WORLD SERIES none, not even in cutscenes */
+const uint8_t video_shadow_vehicles[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1 };   /* CALIBUR (HIGH), WORLD SERIES (HIGH) and (COLOUR): the vehicles' volumes too (user 2026-10-23) */
+const uint8_t video_shadow_heroes[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 4, 8, 16, 0, 0, 0, 16, 16, 16, 16, 16 };
 /* FOGGY HILL (HIGH) (user 2026-10-24: stored value 9, the 16 + FULL LIMBS value retired 2026-10-23, so an older image reads it as FOGGY HILL): the soft limb shade
  * on the nearest 4 characters in gameplay too, enemies included (level.c shadow_soft_hero); cutscenes keep their 6 on both FOGGY HILL values. */
-const uint8_t video_shadow_soft_actors[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0 };
+const uint8_t video_shadow_soft_actors[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0 };
 /* The foot cones' tiers (her ruling 2026-10-25, shadow.h SHADOW_FOOT_LIGHTS): 1 = up to 4 lights a foot within half the cone range: FAIRY (4), both FOGGY HILL (9, 10;
  * her ruling 2026-10-26: LOW gets the 8 cones as MAX, Balanced pays them by default), CALIBUR and WORLD SERIES (12, 13, their characters past the volume range), and the
  * deprecated rows as the values they load as (8 -> 10); ITALIAN, the blob rows and OFF 0. No stored value changes meaning. */
-const uint8_t video_shadow_layers[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
+const uint8_t video_shadow_layers[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
 const uint8_t video_shadow_order[VIDEO_SHADOW_MENU] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH, VIDEO_SHADOW_CALIBUR,
-                                                         VIDEO_SHADOW_WORLD_SERIES };
+                                                         VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_YOKOSUKA };
 const uint8_t video_shadow_kept[VIDEO_SHADOW_COUNT] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, 3, 4, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 10,
-                                                         VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_WORLD_SERIES };   /* 2026-10-25: CALIBUR (LOW) -> CALIBUR (the former HIGH); WORLD SERIES (LOW) / (HIGH) -> WORLD SERIES (the former COLOUR) */
+                                                         VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_YOKOSUKA };   /* 2026-10-25: CALIBUR (LOW) -> CALIBUR (the former HIGH); WORLD SERIES (LOW) / (HIGH) -> WORLD SERIES (the former COLOUR) */
 const uint8_t video_wall_order[VIDEO_WALL_COUNT] = { VIDEO_REFL_OFF, VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL };
 const uint8_t video_wall_glass[VIDEO_WALL_COUNT] = { 0, 1, 1, 2, 1 };
 const uint8_t video_wall_shine[VIDEO_WALL_COUNT] = { VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_REFL_OFF };
-const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1 };   /* 1: the Chief in a vehicle's seat keeps his volume beside the vehicle's (CALIBUR (HIGH), WORLD SERIES (HIGH) and (COLOUR): the values with vehicle volumes; her rule 6c 2026-10-23). The LOW values: he casts none while he rides, the vehicle keeps its box. Cutscenes only otherwise (user ruling 2026-10-21) */
+const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1 };   /* 1: the Chief in a vehicle's seat keeps his volume beside the vehicle's (CALIBUR (HIGH), WORLD SERIES (HIGH) and (COLOUR): the values with vehicle volumes; her rule 6c 2026-10-23). The LOW values: he casts none while he rides, the vehicle keeps its box. Cutscenes only otherwise (user ruling 2026-10-21) */
 const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT] = { 12.0f, 16.0f, 24.0f, 36.0f, 55.0f, 0.0f };
 int menu_dev_image;
 int menu_debug_clusters, menu_debug_pick, menu_debug_teleport = -1;
@@ -327,10 +328,37 @@ void menu_init(menu_t *m) {
     m->unlocks = (int)(MENU_FLAG_SHADOW_PRESETS | MENU_FLAG_DRAW30);   /* a new profile already has the 2026-10-24 shadow presets (settings_unpack) */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     m->mp_map = MAP_MP_DEFAULT; m->mp_bots = 3; m->mp_score = menu_mp_score_default(0); m->mp_skill = 1;   /* MULTIPLAYER: SLAYER, BLOOD GULCH, 3 bots (4 players), 15 kills, NORMAL (MP_SKILL_NORMAL) */
+    static const uint8_t join_default[MENU_MP_JOIN_DIGITS] = { 1, 9, 2, 1, 6, 8, 0, 0, 1, 0, 0, 0, 0, 5, 1, 5, 0 };   /* JOIN: 192.168.001.000 : 05150 (NET_PORT_DEFAULT), the home LAN's usual start */
+    memcpy(m->mp_join_digits, join_default, sizeof join_default);
 #endif
 }
 
 static int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* JOIN: the typed digits as numbers. Octet k is digits 3k..3k+2, the port the last 5. */
+static unsigned mp_join_field(const menu_t *m, int at, int n) {
+    unsigned v = 0;
+    for (int i = 0; i < n; i++) v = v * 10u + m->mp_join_digits[at + i];
+    return v;
+}
+uint32_t menu_mp_join_ip(const menu_t *m) {
+    uint32_t ip = 0;
+    for (int k = 0; k < 4; k++) ip = ip << 8 | mp_join_field(m, 3 * k, 3);
+    const unsigned a = ip >> 24, d = ip & 0xFFu;
+    return a == 0 || d == 0 || d == 255u ? 0 : ip;   /* no host has a network's own number or a broadcast address */
+}
+uint16_t menu_mp_join_port(const menu_t *m) { return (uint16_t)mp_join_field(m, MENU_MP_JOIN_ADDR, MENU_MP_JOIN_PORT); }
+/* UP / DOWN on a digit: 0..9 wrapping; an octet over 255 reads 255, a port over 65535 reads 65535 (the digits change to say so) */
+static void mp_join_digit(menu_t *m, int step) {
+    const int pos = m->mp_join_pos, port = pos >= MENU_MP_JOIN_ADDR, at = port ? MENU_MP_JOIN_ADDR : pos / 3 * 3, n = port ? MENU_MP_JOIN_PORT : 3;
+    m->mp_join_digits[pos] = (uint8_t)((m->mp_join_digits[pos] + step + 10) % 10);
+    unsigned v = mp_join_field(m, at, n);
+    const unsigned max = port ? 65535u : 255u;
+    if (v <= max) return;
+    v = max;
+    for (int i = n - 1; i >= 0; i--, v /= 10u) m->mp_join_digits[at + i] = (uint8_t)(v % 10u);
+}
+#endif
 
 void menu_sanitize(menu_t *m) {
     m->music_enabled = m->music_enabled != 0;
@@ -510,6 +538,13 @@ menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
         m->music_enabled, m->music_volume, m->effects_enabled, m->debug_info, m->unlocks, m->rumble_strength, m->controls, m->video,
         { m->vmu_screen[0], m->vmu_screen[1], m->vmu_screen[2], m->vmu_screen[3] }
     };
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (menu_net_tick) menu_net_tick(m);   /* the link and the session (src/net/menu_net.c), every frame: none of it waits */
+    if (m->mp_start_wait && !m->mp_net.busy) {   /* START with bots asked while a link was up: the match once it is down */
+        m->mp_start_wait = 0;
+        if (m->page == PAGE_MP) { m->launch_level = 17; m->page = PAGE_MAIN; }
+    }
+#endif
     menu_sound_t sound = update(m, input, now);
     if (before.a != m->music_enabled || before.b != m->music_volume || before.c != m->effects_enabled || before.d != m->debug_info || before.e != m->unlocks || before.f != m->rumble_strength ||   /* e: SETTINGS > MASTER CHIEF (byte 321) */
        
@@ -985,10 +1020,23 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (movement & (INPUT_LEFT | INPUT_RIGHT)) { m->profile_pos = (m->profile_pos + ((movement & INPUT_RIGHT) ? 1 : OPS_TAG_LEN - 1)) % OPS_TAG_LEN; return MENU_MOVE; }
         return MENU_SILENT;
     }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (m->page == PAGE_MP_JOIN && m->mp_join_edit) {   /* ADDRESS / PORT: UP / DOWN the digit, LEFT / RIGHT the next one (wrapping in the field), A or B is done */
+        const int port = m->mp_join_row == MP_JOIN_PORT, lo = port ? MENU_MP_JOIN_ADDR : 0, n = port ? MENU_MP_JOIN_PORT : MENU_MP_JOIN_ADDR;
+        m->mp_join_pos = (uint8_t)clamp(m->mp_join_pos, lo, lo + n - 1);
+        if (pressed & (INPUT_ACCEPT | INPUT_BACK)) { m->mp_join_edit = 0; return MENU_ACCEPT; }
+        if (movement & (INPUT_UP | INPUT_DOWN)) { mp_join_digit(m, (movement & INPUT_UP) ? 1 : -1); return MENU_MOVE; }
+        if (movement & (INPUT_LEFT | INPUT_RIGHT)) { m->mp_join_pos = (uint8_t)(lo + (m->mp_join_pos - lo + ((movement & INPUT_RIGHT) ? 1 : n - 1)) % n); return MENU_MOVE; }
+        return MENU_SILENT;
+    }
+#endif
     if (pressed & INPUT_BACK) {
         if (m->page == PAGE_TITLE) return MENU_SILENT;
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-        if (m->page == PAGE_MP_NET) { m->mp_net_action = MP_NET_BACK; return MENU_BACK; }
+        if (m->page == PAGE_MP_HOST || m->page == PAGE_MP_JOIN) { if (menu_net_end) menu_net_end(); m->page = PAGE_MP; return MENU_BACK; }   /* the session ends, the link stays (no redial) */
+        if (m->page == PAGE_MP_LEAVE) { m->page = PAGE_MP; return MENU_BACK; }   /* as STAY CONNECTED */
+        if (m->page == PAGE_MP && m->mp_net.busy && m->mp_net.ind.state != NET_IND_LEAVING && !m->mp_start_wait) { m->page = PAGE_MP_LEAVE; m->mp_leave_row = MP_LEAVE_STAY; return MENU_BACK; }   /* leaving would close the link: ask */
+        if (m->page == PAGE_MP) m->mp_start_wait = 0;   /* B on MULTIPLAYER calls off a START waiting for the close: no match */
 #endif
         if (m->page == PAGE_PAUSE) { m->launch_level=2; return MENU_ACCEPT; }
         if (m->page == PAGE_MAIN && m->campaign_active) { m->page=PAGE_PAUSE; return MENU_BACK; }
@@ -1424,29 +1472,6 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_ACCEPT;
     }
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    if (m->page == PAGE_MP_NET) {
-        if (m->mp_net_busy) {
-            if (pressed & INPUT_ACCEPT) { m->mp_net_action = MP_NET_CANCEL; return MENU_ACCEPT; }
-            return MENU_SILENT;
-        }
-        if (movement & (INPUT_UP|INPUT_DOWN)) {
-            const int step = (movement & INPUT_DOWN) ? 1 : MP_NET_ROWS - 1;
-            do { m->mp_net_row = (m->mp_net_row + step) % MP_NET_ROWS; }
-            while (!m->mp_net_role && m->mp_net_row >= MP_NET_IP0 && m->mp_net_row <= MP_NET_IP3);
-            return MENU_MOVE;
-        }
-        if (movement & (INPUT_LEFT|INPUT_RIGHT)) {
-            if (m->mp_net_row == MP_NET_ROLE) { m->mp_net_role ^= 1; return MENU_MOVE; }
-            if (m->mp_net_role && m->mp_net_row >= MP_NET_IP0 && m->mp_net_row <= MP_NET_IP3) {
-                const unsigned shift = 24u - 8u * (unsigned)(m->mp_net_row - MP_NET_IP0);
-                const unsigned octet = ((m->mp_net_ip >> shift) + ((movement & INPUT_RIGHT) ? 1u : 255u)) & 255u;
-                m->mp_net_ip = (m->mp_net_ip & ~(255u << shift)) | (octet << shift);
-                return MENU_MOVE;
-            }
-        }
-        if ((pressed & INPUT_ACCEPT) && m->mp_net_row == MP_NET_CONNECT) { m->mp_net_action = MP_NET_OPEN; return MENU_ACCEPT; }
-        return MENU_SILENT;
-    }
     if (m->page == PAGE_MP) {   /* MULTIPLAYER: UP / DOWN the rows (TEAM only in TEAM SLAYER), LEFT / RIGHT the value, wrapping; A on START begins (B goes back, above) */
         if (movement & (INPUT_UP|INPUT_DOWN)) {
             const int step = (movement & INPUT_DOWN) ? 1 : MP_ROWS - 1;
@@ -1466,13 +1491,37 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             default: return MENU_SILENT;
             }
         }
-        if ((pressed & INPUT_ACCEPT) && m->mp_row == MP_ROW_NETWORK) {
-            m->page = PAGE_MP_NET; m->mp_net_row = MP_NET_ROLE;
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->mp_row == MP_ROW_HOST || m->mp_row == MP_ROW_JOIN) {   /* HOST opens the link at once (a dial takes about 30 s); JOIN first asks for the address */
+            if (!menu_net_host) return MENU_SILENT;   /* a build without the link */
+            if (m->mp_row == MP_ROW_HOST) { if (menu_net_host(m) != 0) return MENU_SILENT; m->page = PAGE_MP_HOST; }   /* -1: the link is still closing */
+            else { m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_ADDRESS; m->mp_join_edit = 0; }
+            m->mp_start_wait = 0;   /* HOST calls off a close START asked for; JOIN leaves the page the match would start from */
             return MENU_ACCEPT;
         }
-        if (!(pressed & INPUT_ACCEPT) || m->mp_row != MP_ROW_START) return MENU_SILENT;
+        if (m->mp_row != MP_ROW_START) return MENU_SILENT;
+        if (m->mp_net.busy) {   /* a match with bots on this console: the link closes first (its heap back before the load), then menu_update starts it */
+            if (menu_net_leave) menu_net_leave();
+            m->mp_start_wait = 1;
+            return MENU_ACCEPT;
+        }
         m->launch_level = 17;   /* main.c: INSERT DISC 3 if needed, then level_multiplayer; back to this page */
         m->page = PAGE_MAIN;
+        return MENU_ACCEPT;
+    }
+    if (m->page == PAGE_MP_HOST) return MENU_SILENT;   /* START: the network match is the next step (F-NET step 5); B goes back, above */
+    if (m->page == PAGE_MP_JOIN) {   /* ADDRESS, PORT, JOIN: UP / DOWN, wrapping; A on a field edits it, A on JOIN asks the host */
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_join_row = (uint8_t)((m->mp_join_row + ((movement & INPUT_DOWN) ? 1 : MP_JOIN_ROWS - 1)) % MP_JOIN_ROWS); return MENU_MOVE; }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->mp_join_row != MP_JOIN_GO) { m->mp_join_edit = 1; m->mp_join_pos = m->mp_join_row == MP_JOIN_PORT ? MENU_MP_JOIN_ADDR : 0; return MENU_ACCEPT; }
+        if (!menu_net_join || !menu_mp_join_ip(m) || !menu_mp_join_port(m)) return MENU_SILENT;   /* the card says to set the address first */
+        return menu_net_join(m) == 0 ? MENU_ACCEPT : MENU_SILENT;   /* -1: the link is still closing */
+    }
+    if (m->page == PAGE_MP_LEAVE) {   /* STAY CONNECTED / DISCONNECT */
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_leave_row ^= 1u; return MENU_MOVE; }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->mp_leave_row == MP_LEAVE_DISCONNECT) { if (menu_net_leave) menu_net_leave(); m->page = PAGE_MAIN; }
+        else m->page = PAGE_MP;
         return MENU_ACCEPT;
     }
 #endif

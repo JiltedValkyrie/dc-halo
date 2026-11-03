@@ -4,6 +4,12 @@ Her order (2026-11-01): at every commit Lead asks Scholar and Parity what percen
 (v0.5.0 = 50 %, docs/VERSIONING.md). Each answer is one line with a reason (levels beatable, OpenCE hooks wired, cinematics complete).
 Only Lead changes `src/version.h`.
 
+Contributor multiplayer integration, 2026-11-03: current Scholar and Parity
+sessions are unavailable; no new estimates were obtained and no older session
+was awakened. The merge of `5a23bd34` into `feature/pvp-modern` adds no verified
+campaign completion. Lead retains version 0.5.5 without an image increment;
+multiplayer source and host checks are not campaign-progress evidence.
+
 | Date | Commit | Scholar % | Parity % | Lead call | Version |
 |---|---|---|---|---|---|
 | 2026-11-01 | c789b3d | 52 % (10 levels compiled and matched to OpenCE, disc-2 maps and a50/b40 end counted half until her boot HEARs and sees end states, d40 docked for Echo 419) | 55 % (host/static route per level; a10 1.0, a30 and a50 0.6, b30 b40 c10 c20 0.5, c40 d20 0.45, d40 0.35) | 53 % (mean 53.5, floored; nothing booted by her since b22) | v0.5.3 |

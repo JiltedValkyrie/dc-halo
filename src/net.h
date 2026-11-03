@@ -2,8 +2,9 @@
  * source includes this file, tests/test_net.py pins it). The protocol on top is src/net_proto.h; the wire table docs/archive/multiplayer/NET_PROTOCOL.md.
  *
  * Who calls it: the MULTIPLAYER HOST / JOIN page opens the link, the match loop polls it once a frame. Lifetime (Lead + Parity ruling 2026-11-03): the link is
- * kept across net matches (dial once: a phone line stays busy for the whole session) and closed when the player leaves MULTIPLAYER, starts an offline
- * (bots) match, or on an error (NET_L_FAILED, also a dropped line: NET_E_LINK_LOST). One open per player action: never redial in a loop.
+ * kept across net matches and across HOST <-> JOIN and B on those pages (dial once: a phone line stays busy while the player is on the MULTIPLAYER page;
+ * net_link_set_port moves the socket), and closed when the player leaves MULTIPLAYER, starts an offline (bots) match, or on an error (NET_L_FAILED, also
+ * a dropped line: NET_E_LINK_LOST). One open per player action: never redial in a loop.
  * Threading: every function here is a game-thread call. net_link_open() starts a bring-up thread (DHCP, or dial + PPP, both block for seconds) and returns at
  * once; net_link_state() reads the result each frame and never blocks; net_link_close() runs the close on a thread too. Once NET_L_UP, send / recv are
  * non-blocking. The caller must keep polling net_link_state() after net_link_close(): that call sees the close finish and prints the serial row.
@@ -34,16 +35,21 @@ typedef struct { uint32_t ip, netmask, gateway; } net_static_t;
 
 /* Why UDP and not TCP: net_proto.h carries its own seq / ack bits (docs/archive/multiplayer/NET_PROTOCOL.md), so one datagram socket is all the backend needs. */
 /* Starts the link and binds local_port (host: the port it listens on; guest: any, 0 = NET_PORT_CLIENT 5151). Returns 0 when started, -1 when a link is already
- * open, still closing, or failed and not yet closed (net_link_close() first). */
+ * open, still closing, or failed and not yet closed (net_link_close() first). Asked again while NET_L_STARTING: 0, the bring-up goes on (a close asked
+ * meanwhile is called off; the port stays the first open's). */
 int net_link_open(uint16_t local_port, const net_static_t *static_ip);
 /* NET_L_*, cheap, poll each frame. Also prints the link's serial row once per state change (up / failed / closed) and joins the finished thread. */
 int net_link_state(void);
 int net_link_error(void);   /* NET_E_*, meaningful once NET_L_FAILED */
+int net_link_trying(void);   /* while NET_L_STARTING: the NET_LINK_* being brought up (MODEM = dialling), else NONE */
 uint32_t net_link_tx_dropped(void);   /* modem sends dropped since open (the ring was full or no carrier); 0 on the BBA */
 int net_link_type(void);    /* NET_LINK_*: the adapter found (sent in HELLO); NONE unless NET_L_UP */
 /* This console's IPv4 address (host byte order, a.b.c.d = a << 24 | ...) once NET_L_UP, else 0; the HOST page shows it with the port. */
 uint32_t net_link_ip(void);
 uint16_t net_link_port(void);   /* the bound local UDP port */
+/* Moves the socket to another local port while NET_L_UP (HOST 5150 <-> JOIN 5151), the line stays up: no second dial. -1 when not up, or the bind failed
+ * (then NET_L_FAILED, NET_E_BIND). */
+int net_link_set_port(uint16_t port);
 /* One datagram, never blocks: send returns bytes sent or -1 (also when not NET_L_UP, or the modem has no carrier); recv returns bytes read, 0 when nothing is
  * waiting, -1 on error or when not NET_L_UP. ip / port host byte order. On the modem a packet that does not fit the modem's ring is dropped at once, but
  * send still returns its bytes (libppp hides it): net_link_tx_dropped() counts those drops.

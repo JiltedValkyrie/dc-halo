@@ -1,6 +1,13 @@
 # MULTIPLAYER build guide (for the network developer)
 
-Status: 2026-11-03, branch `feature/multiplayer`. Everything below is host-tested or built; the MP image has been built once (b3, 3 maps) and not yet played end to end by a person. No network code exists yet: this guide is how to build and run what does exist, and where the network code will plug in.
+Status: 2026-11-03, branch `feature/multiplayer`. Everything below is host-tested or built; the MP image has been built once (b3, 3 maps) and not yet played end to end by a person. The network layer exists up to the match loop: start with [NET_START_HERE.md](archive/multiplayer/NET_START_HERE.md).
+
+
+Contributor integration: `feature/pvp-modern` merges the newer multiplayer base
+and adds the crossplay/admission work. Its target image and runtime gates remain
+open; use [PVP_MODERN_PLAN.md](archive/multiplayer/PVP_MODERN_PLAN.md) for current
+evidence and recovery steps. The upstream b3 report above does not certify the
+combined branch.
 
 ## 1. What this is
 
@@ -38,6 +45,10 @@ Work on branches off `feature/multiplayer`. `main` holds only what has been boot
 | 5 | Build the disc image. Disc 3 boots the MP ELF directly (no hop from the campaign ELF yet). It needs a baked `bloodgulch` or `hangemhigh` in the staged disc. | `make mp-disc` | `out/halo-dce-v<M.m.p>-b<N>-PARITYTEST.cdi` |
 
 Notes:
+- On `feature/pvp-modern`, after final staging and before `make mp-disc`, generate
+  each network map's manifest: `python -m tools.net.pvp_manifest <staged-disc-root> beavercreek`
+  (repeat with the actual CE map folders). Missing/corrupt manifests refuse network
+  admission. Generation is currently explicit, not automatic in the image recipe.
 - The MP image name always ends in `-PARITYTEST` and `make mp-disc` refuses any other name and any existing file: images are never overwritten. A PARITYTEST image prints every serial row (`SERIAL_VERBOSE 1`).
 - `make mp-clean` removes only the MP objects, stamps and ELF; it never touches an image. `make disc` / `make all` build exactly what they built before (`tests/test_mp_makefile.py` compares their `make -n` output).
 - GDemu and emulator get one full-quality image. The CD-R size cuts (lower music rates, `docs/BUILD.md` "Disc profiles") apply only when `PLAY_MODE` is `gdrom`.
@@ -77,7 +88,7 @@ python -m unittest tests.test_mp_engine tests.test_mp_makefile tests.test_mp_dis
 
 ## 8. Network work: where to start
 
-Coded so far: the packet header and join handshake, `src/net_proto.h` (host tested, `python -m unittest tests.test_net`); its wire format, one table: `docs/archive/multiplayer/NET_PROTOCOL.md`. The design and a test plan:
+Start with `docs/archive/multiplayer/NET_START_HERE.md`: what is coded (link, handshake, HOST / JOIN pages, input and snapshot encoders, a localhost demo), what is not wired (the match loop, prediction, reliable events), and the agreed design with its cost. The wire format, one table: `docs/archive/multiplayer/NET_PROTOCOL.md`. The design and a test plan:
 - `docs/archive/multiplayer/NETPLAY_SPIKE.md`: BBA over UDP, host-authoritative snapshots, about 5 KB/s for 2 players.
 - `docs/archive/multiplayer/OPENCE_REPLICATION_MODEL.md`: how OpenCE replicates, with source cites, and what we adapt.
 - `docs/archive/multiplayer/NETPLAY.md`: the first design (modem co-op for Firefight), with what KOS gives you (net stack, BBA driver, non-blocking UDP).
