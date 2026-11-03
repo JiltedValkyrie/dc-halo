@@ -1,0 +1,293 @@
+/* MULTIPLAYER network protocol: the packet header, the join handshake, rtt, sequence / ack bits and the drop timer (F-NET-TRANSPORT, Lead go 2026-11-03,
+ * docs/archive/multiplayer/NETPLAY_SPIKE.md, NETPLAY.md sec 4, OPENCE_REPLICATION_MODEL.md sec 6). The wire table is docs/archive/multiplayer/NET_PROTOCOL.md: change both together.
+ * Owns: net_session_t (one per match) and the pure functions on it. Does NOT own a socket, a clock or a printf: the caller passes the time in ms and moves the bytes
+ * (src/net.h backends: KOS UDP over BBA or modem PPP, the mock wire in tests/net_proto_test.c). MP ELF only. Host tested by tests/net_proto_test.c.
+ * Who calls it (the MULTIPLAYER match loop, game thread only, no locks, no globals here):
+ *   once a frame:   net_session_tick(now)  -> a HELLO / PING to send to the peer (also runs the join and drop timers), then
+ *                   net_session_recv()     for every datagram net_link_recv() has waiting -> NET_RX_DATA hands over INPUT / SNAP, *reply_len > 0 is an answer to send to
+ *                   the SENDER of that datagram (not always the peer: a stranger's HELLO gets a REJECT);
+ *   when it has data: net_session_wrap(kind, payload) -> a packet to send;
+ *   on leaving:     net_session_bye() -> send the packet 3 times (BYE is not acked, copies drop as dups).
+ * One host, one guest in v1 (star, the guest talks only to the host). OpenCE, CONFIRMED (cites in OPENCE_REPLICATION_MODEL.md):
+ * - join: join request -> machine accepted {random seed, machine index}, or rejected with a reason (version old / new, full, closed):
+ *   source/networking/network_client_manager.c:1836-1880, network_game_protocol.h:19-29. Here HELLO -> WELCOME / REJECT, same reasons, plus a build hash.
+ * - ping / pong datagrams (network_server_message_handler.c:1443-1545): PING / PONG, the pong echoes the sender's ms for the rtt.
+ * - join must finish in 10 s, a silent peer is dropped after 15 s (network_server_manager.c:527-532, network_client_manager.c:411-414).
+ * DEPARTURE (FEATURE_GAPS F-NET-SNAPSHOT): OpenCE runs a TCP reliable endpoint + a UDP endpoint per connection (network_connection.c:239-267); here one UDP socket,
+ * sequence + 16 ack bits on every packet, because TCP's retransmit stalls everything behind one lost segment on a 33.6k modem (NETPLAY.md sec 3).
+ * Wire: little-endian, byte packed, NET_HDR_BYTES header then at most NET_MAX_PAYLOAD bytes (fixed ceiling: one packet a frame stays under the 576 B IPv4 minimum
+ * MTU and under the modem's 1-1.4 KB/s at 10 Hz). */
+#ifndef DCE_NET_PROTO_H
+#define DCE_NET_PROTO_H
+
+#include <stdint.h>
+#include <string.h>
+
+/* ---- wire constants ---------------------------------------------------------------------------------------------------------------------------------------- */
+#define NET_MAGIC 0x4E44u            /* "DN" first two bytes: anything else on the port is dropped */
+#define NET_PROTO 1u                 /* bump on any wire change: an older build refuses cleanly (REJECT old / new) */
+#define NET_HDR_BYTES 10u            /* magic u16, kind u8, flags u8, seq u16, ack u16, ack bits u16 */
+#define NET_MAX_PAYLOAD 200u         /* fixed ceiling, NETPLAY_SPIKE sec 2 (snapshot cap 200 B) */
+#define NET_MAX_PACKET (NET_HDR_BYTES + NET_MAX_PAYLOAD)
+#define NET_PORT_DEFAULT 5150u       /* the host listens here: OpenCE NETWORK_GAME_SERVER_PORT 0x141E (networking/network_game_protocol.h:15); editable on the JOIN / HOST page */
+#define NET_PORT_CLIENT 5151u        /* the guest binds here: OpenCE NETWORK_GAME_CLIENT_PORT 0x141F (:16); distinct ports also keep two Flycasts on one PC apart */
+#define NET_ACK_BITS 16u             /* ack bits cover the 16 seqs before `ack`: bit n = seq ack - 1 - n */
+
+/* header byte offsets */
+enum { NET_O_MAGIC = 0, NET_O_KIND = 2, NET_O_FLAGS = 3, NET_O_SEQ = 4, NET_O_ACK = 6, NET_O_ACK_BITS = 8 };
+
+/* control payload sizes (bytes after the header) */
+#define NET_HELLO_BYTES 6u           /* proto u8, link u8, build u32 */
+#define NET_WELCOME_BYTES 12u        /* slot, map, gametype, score u8; seed u32; map crc u32 */
+#define NET_PING_BYTES 4u            /* PING and PONG: the sender's ms u32 (the PONG echoes it back unchanged) */
+#define NET_REASON_BYTES 1u          /* REJECT and BYE: a NET_R_* reason u8 (a BYE with no payload reads as NET_R_QUIT) */
+
+/* ---- timers (ms, from the caller's clock; all unsigned so the 32-bit wrap is harmless) ------------------------------------------------------------------------ */
+#define NET_HELLO_MS 500u            /* a guest sends HELLO every 500 ms until WELCOME / REJECT (NETPLAY.md sec 4); also lets a lost WELCOME be sent again */
+#define NET_JOIN_MS 10000u           /* join must finish in 10 s (network_server_manager.c:527-532) */
+#define NET_PING_MS 1000u            /* one PING a second once joined: the rtt and the keep-alive (the peer's PONG counts as traffic for the drop timer) */
+#define NET_DROP_MS 15000u           /* silent peer dropped after 15 s (network_client_manager.c:411-414); also the longest rtt sample kept */
+
+_Static_assert(NET_DROP_MS <= 0xFFFFu, "rtt samples (<= NET_DROP_MS) are stored in a u16");
+
+/* ---- enums ------------------------------------------------------------------------------------------------------------------------------------------------- */
+enum { NET_K_HELLO = 1, NET_K_WELCOME, NET_K_REJECT, NET_K_PING, NET_K_PONG, NET_K_BYE, NET_K_INPUT, NET_K_SNAP, NET_K_COUNT };   /* packet kinds, wire value = enum value */
+enum { NET_ROLE_HOST = 1, NET_ROLE_GUEST };
+/* session state. Host: WAITING -> JOINED -> (LOST | CLOSED) and back to taking a guest; guest: JOINING -> JOINED | REFUSED | TIMEOUT, then LOST | CLOSED. */
+enum { NET_S_IDLE = 0, NET_S_JOINING, NET_S_WAITING, NET_S_JOINED, NET_S_REFUSED, NET_S_TIMEOUT, NET_S_LOST, NET_S_CLOSED };
+/* reject / bye reasons (network_game_protocol.h:19-29 old / new / full / closed; build, map, game type ours). Sent today: OLD, NEW, BUILD, FULL (REJECT), MAP, QUIT (BYE);
+ * CLOSED and GAMETYPE are reserved wire values for the lobby (a host that quit answers FULL, a game type is part of WELCOME). */
+enum { NET_R_NONE = 0, NET_R_OLD, NET_R_NEW, NET_R_BUILD, NET_R_FULL, NET_R_CLOSED, NET_R_MAP, NET_R_GAMETYPE, NET_R_QUIT };
+enum { NET_RX_DROP = 0, NET_RX_CONTROL, NET_RX_DATA };   /* what net_session_recv did with a packet */
+
+/* The match the host sends in WELCOME (network_client_manager.c:1836-1880 accepted {random seed, machine index}, plus the lobby record's map and variant,
+ * network_game_manager.h:33-78). The guest checks map_crc against its own disc's map data and leaves with BYE NET_R_MAP on a mismatch. */
+typedef struct { uint8_t slot, map, gametype, score; uint32_t seed, map_crc; } net_match_t;
+
+typedef struct {
+    uint8_t role, state, reason, link;              /* reason: why REFUSED / CLOSED; link: NET_LINK_* of this machine (src/net.h), sent in HELLO for the row */
+    uint8_t self_closed;                            /* this machine sent BYE: a host that quit takes no new guest */
+    uint32_t build;                                 /* this build's hash (version + build number): equal or refuse */
+    uint32_t peer_ip; uint16_t peer_port;           /* host: learned from the first good HELLO; guest: what the player typed */
+    uint16_t seq_out, seq_in, in_bits; uint8_t in_any, peer_link;   /* seq_out: last seq sent; seq_in + in_bits: the receive window (newest seen, 16 before it); in_any: window started */
+    uint32_t t_start, t_rx, t_hello, t_ping;        /* ms: session start (join timer), last accepted packet (drop timer), last HELLO sent, last PING sent */
+    uint16_t rtt, srtt;                             /* last sample, smoothed (1/8, as TCP's srtt), ms */
+    uint32_t tx_pkts, rx_pkts, tx_bytes, rx_bytes, lost, dup, late;   /* counters for the debug row; lost = gaps not (yet) filled by a late packet */
+    net_match_t match;                              /* host: set before the join; guest: filled by WELCOME */
+} net_session_t;
+
+/* ---- byte order and sequence helpers ----------------------------------------------------------------------------------------------------------------------- */
+static inline void net_put16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+static inline void net_put32(uint8_t *p, uint32_t v) { net_put16(p, (uint16_t)v); net_put16(p + 2, (uint16_t)(v >> 16)); }
+static inline uint16_t net_get16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
+static inline uint32_t net_get32(const uint8_t *p) { return net_get16(p) | ((uint32_t)net_get16(p + 2) << 16); }
+/* a is newer than b across the 16-bit wrap */
+static inline int net_seq_newer(uint16_t a, uint16_t b) { return (int16_t)(uint16_t)(a - b) > 0; }
+
+/* ---- sending ----------------------------------------------------------------------------------------------------------------------------------------------- */
+/* host: listen; guest: join ip:port. now = ms. Call it once the link is NET_L_UP (src/net.h): the guest's 10 s join timer starts here, a dial must not eat it. */
+static inline void net_session_init(net_session_t *s, int role, uint8_t link, uint32_t build, uint32_t peer_ip, uint16_t peer_port, uint32_t now) {
+    memset(s, 0, sizeof *s);
+    s->role = (uint8_t)role; s->link = link; s->build = build; s->peer_ip = peer_ip; s->peer_port = peer_port;
+    s->state = role == NET_ROLE_HOST ? NET_S_WAITING : NET_S_JOINING;
+    s->t_start = s->t_rx = now; s->t_hello = now - NET_HELLO_MS;   /* the first HELLO goes on the first tick */
+}
+
+/* Wraps payload (len <= NET_MAX_PAYLOAD) into out (NET_MAX_PACKET bytes); returns the packet length, 0 if too long. Every packet carries seq / ack / ack bits. */
+static inline unsigned net_session_wrap(net_session_t *s, int kind, const void *payload, unsigned len, uint8_t *out) {
+    if (len > NET_MAX_PAYLOAD) return 0;
+    net_put16(out + NET_O_MAGIC, NET_MAGIC); out[NET_O_KIND] = (uint8_t)kind; out[NET_O_FLAGS] = 0;
+    net_put16(out + NET_O_SEQ, ++s->seq_out); net_put16(out + NET_O_ACK, s->seq_in); net_put16(out + NET_O_ACK_BITS, s->in_bits);
+    if (len) memcpy(out + NET_HDR_BYTES, payload, len);
+    s->tx_pkts++; s->tx_bytes += NET_HDR_BYTES + len;
+    return NET_HDR_BYTES + len;
+}
+
+static inline unsigned net_session_hello(net_session_t *s, uint8_t *out) {
+    uint8_t b[NET_HELLO_BYTES];
+    b[0] = NET_PROTO; b[1] = s->link; net_put32(b + 2, s->build);
+    return net_session_wrap(s, NET_K_HELLO, b, NET_HELLO_BYTES, out);
+}
+
+/* Host: the match to send in WELCOME (set before a guest joins). */
+static inline void net_session_set_match(net_session_t *s, const net_match_t *m) { s->match = *m; }
+
+static inline unsigned net_session_welcome(net_session_t *s, uint8_t *out) {
+    uint8_t r[NET_WELCOME_BYTES];
+    r[0] = s->match.slot; r[1] = s->match.map; r[2] = s->match.gametype; r[3] = s->match.score;
+    net_put32(r + 4, s->match.seed); net_put32(r + 8, s->match.map_crc);
+    return net_session_wrap(s, NET_K_WELCOME, r, NET_WELCOME_BYTES, out);
+}
+
+/* The control packet this tick needs (HELLO, PING, or none): returns its length in out, 0 for none. Also runs the join and drop timers. The host sends nothing
+ * until a guest has joined (it only answers). */
+static inline unsigned net_session_tick(net_session_t *s, uint32_t now, uint8_t *out) {
+    if (s->state == NET_S_JOINING) {
+        if (now - s->t_start >= NET_JOIN_MS) { s->state = NET_S_TIMEOUT; return 0; }
+        if (now - s->t_hello < NET_HELLO_MS) return 0;
+        s->t_hello = now;
+        return net_session_hello(s, out);
+    }
+    if (s->state != NET_S_JOINED) return 0;
+    if (now - s->t_rx >= NET_DROP_MS) { s->state = NET_S_LOST; return 0; }
+    if (now - s->t_ping < NET_PING_MS) return 0;
+    s->t_ping = now;
+    uint8_t b[NET_PING_BYTES];
+    net_put32(b, now);
+    return net_session_wrap(s, NET_K_PING, b, NET_PING_BYTES, out);
+}
+
+/* Leave (QUIT, or the guest's map check failed): one BYE with the reason; the session is closed. BYE is not acked: the caller sends the returned packet
+ * 3 times (the copies are dropped as dups); if all are lost the peer's 15 s drop timer ends it. Nothing to send (0) when not joined or joining. */
+static inline unsigned net_session_bye(net_session_t *s, int reason, uint8_t *out) {
+    const uint8_t r = (uint8_t)reason;
+    const unsigned n = (s->state == NET_S_JOINED || s->state == NET_S_JOINING) ? net_session_wrap(s, NET_K_BYE, &r, NET_REASON_BYTES, out) : 0;
+    s->state = NET_S_CLOSED; s->reason = (uint8_t)reason; s->self_closed = 1;
+    return n;
+}
+
+/* ---- receiving --------------------------------------------------------------------------------------------------------------------------------------------- */
+/* Which kinds this end takes from its peer: the host INPUT and a repeated HELLO, the guest WELCOME / REJECT (only while joining) and SNAP; both PING / PONG / BYE.
+ * While joining the guest takes only the answer to its HELLO, so data that overtakes WELCOME never moves the window past it. */
+static inline int net_kind_for(int role, int state, int k) {
+    if (k == NET_K_BYE) return 1;
+    if (state == NET_S_JOINING) return k == NET_K_WELCOME || k == NET_K_REJECT;
+    if (k == NET_K_PING || k == NET_K_PONG) return 1;
+    return role == NET_ROLE_HOST ? (k == NET_K_INPUT || k == NET_K_HELLO) : k == NET_K_SNAP;
+}
+
+/* A datagram is ours when it is long enough, short enough and starts with the magic; returns its kind, 0 if not. */
+static inline int net_pkt_kind(const uint8_t *pkt, unsigned len) {
+    if (len < NET_HDR_BYTES || len > NET_MAX_PACKET || net_get16(pkt + NET_O_MAGIC) != NET_MAGIC) return 0;
+    const int k = pkt[NET_O_KIND];
+    return (k >= NET_K_HELLO && k < NET_K_COUNT) ? k : 0;
+}
+
+/* The guest after join, or the host once a guest joined, only talks to ip:port. */
+static inline int net_from_peer(const net_session_t *s, uint32_t ip, uint16_t port) {
+    return (s->role == NET_ROLE_GUEST || s->state == NET_S_JOINED) && ip == s->peer_ip && port == s->peer_port;
+}
+
+/* Host, HELLO from someone who is not the joined guest: accept (WELCOME) or refuse (REJECT with the reason). b / n = the HELLO payload, seq / len from its header. */
+static inline int net_host_join_request(net_session_t *s, uint16_t seq, unsigned len, const uint8_t *b, unsigned n, uint32_t ip, uint16_t port, uint32_t now,
+                                        uint8_t *reply, unsigned *reply_len) {
+    /* a host whose guest left (BYE) or went silent (LOST) listens again: the same or another guest may join; one that quit itself (self_closed) does not */
+    const int open = s->state == NET_S_WAITING || s->state == NET_S_LOST || (s->state == NET_S_CLOSED && !s->self_closed);
+    int why = NET_R_NONE;
+    if (n < NET_HELLO_BYTES) return NET_RX_DROP;
+    if (b[0] < NET_PROTO) why = NET_R_OLD;
+    else if (b[0] > NET_PROTO) why = NET_R_NEW;
+    else if (net_get32(b + 2) != s->build) why = NET_R_BUILD;
+    else if (!open) why = NET_R_FULL;
+    if (why) {   /* answer with a stateless REJECT from a scratch copy: the joined guest's seq / ack stay untouched (no false gap on its side) */
+        net_session_t t = *s;
+        uint8_t r = (uint8_t)why;
+        t.seq_in = seq; t.in_bits = 0;
+        *reply_len = net_session_wrap(&t, NET_K_REJECT, &r, NET_REASON_BYTES, reply);
+        s->tx_pkts = t.tx_pkts; s->tx_bytes = t.tx_bytes;
+        return NET_RX_CONTROL;
+    }
+    s->peer_ip = ip; s->peer_port = port; s->peer_link = b[1]; s->reason = NET_R_NONE;
+    s->state = NET_S_JOINED; s->t_rx = s->t_ping = now;
+    s->seq_in = seq; s->in_bits = 0; s->in_any = 1;   /* the window starts at the HELLO, so the WELCOME acks it */
+    s->rx_pkts++; s->rx_bytes += len;
+    *reply_len = net_session_welcome(s, reply);
+    return NET_RX_CONTROL;
+}
+
+/* Moves the receive window for seq: a newer seq slides it (the skipped seqs count as lost), a seq inside the 16 behind fills its bit and gives one loss back,
+ * a repeat is a dup, older than the window is late. Returns 1 if the packet is to be used, 0 for a dup or one too old. */
+static inline int net_ack_window_update(net_session_t *s, uint16_t seq) {
+    if (!s->in_any) { s->seq_in = seq; s->in_bits = 0; s->in_any = 1; return 1; }
+    if (net_seq_newer(seq, s->seq_in)) {
+        const uint16_t d = (uint16_t)(seq - s->seq_in);
+        s->lost += d - 1u;   /* the gap, given back when a late one lands in the window */
+        s->in_bits = d > NET_ACK_BITS ? 0 : (uint16_t)(((uint32_t)s->in_bits << d) | (1u << (d - 1u)));   /* d = 16: the old seq_in is bit 15 */
+        s->seq_in = seq;
+        return 1;
+    }
+    const uint16_t d = (uint16_t)(s->seq_in - seq);
+    if (d == 0 || (d <= NET_ACK_BITS && (s->in_bits & (1u << (d - 1u))))) { s->dup++; return 0; }
+    if (d > NET_ACK_BITS) { s->late++; return 0; }
+    s->in_bits |= (uint16_t)(1u << (d - 1u));
+    if (s->lost) s->lost--;
+    s->late++;   /* arrived out of order: counted, still used */
+    return 1;
+}
+
+/* WELCOME (guest, joining): take the match, the join is done. */
+static inline int net_rx_welcome(net_session_t *s, const uint8_t *b, unsigned n, uint32_t now) {
+    if (n < NET_WELCOME_BYTES) return NET_RX_DROP;
+    s->match.slot = b[0]; s->match.map = b[1]; s->match.gametype = b[2]; s->match.score = b[3];
+    s->match.seed = net_get32(b + 4); s->match.map_crc = net_get32(b + 8);
+    s->state = NET_S_JOINED; s->t_ping = now;
+    return NET_RX_CONTROL;
+}
+
+/* PONG: rtt = now - the ms we put in the PING; srtt moves 1/8 of the way to each sample (first sample taken whole), as TCP's srtt. */
+static inline int net_rx_pong(net_session_t *s, const uint8_t *b, unsigned n, uint32_t now) {
+    if (n < NET_PING_BYTES) return NET_RX_DROP;
+    const uint32_t rtt = now - net_get32(b);
+    if (rtt > NET_DROP_MS) return NET_RX_DROP;   /* an echo from the future (bad peer clock) or older than the drop timer: no sample. Else rtt fits a u16 (15000). */
+    s->rtt = (uint16_t)rtt;
+    s->srtt = s->srtt ? (uint16_t)(s->srtt + ((int)s->rtt - (int)s->srtt) / 8) : s->rtt;
+    return NET_RX_CONTROL;
+}
+
+/* What an accepted packet of this kind does (the window has already moved). */
+static inline int net_rx_dispatch(net_session_t *s, int k, const uint8_t *b, unsigned n, uint32_t now,
+                                  int *kind, const uint8_t **data, unsigned *data_len, uint8_t *reply, unsigned *reply_len) {
+    switch (k) {
+    case NET_K_HELLO:   /* the joined guest again: its WELCOME was lost, send it again */
+        *reply_len = net_session_welcome(s, reply);
+        return NET_RX_CONTROL;
+    case NET_K_WELCOME:
+        return net_rx_welcome(s, b, n, now);
+    case NET_K_REJECT:
+        if (n < NET_REASON_BYTES) return NET_RX_DROP;
+        s->state = NET_S_REFUSED; s->reason = b[0];
+        return NET_RX_CONTROL;
+    case NET_K_PING:   /* the echo goes back as the PONG payload */
+        if (n < NET_PING_BYTES) return NET_RX_DROP;
+        *reply_len = net_session_wrap(s, NET_K_PONG, b, NET_PING_BYTES, reply);
+        return NET_RX_CONTROL;
+    case NET_K_PONG:
+        return net_rx_pong(s, b, n, now);
+    case NET_K_BYE:
+        s->state = NET_S_CLOSED; s->reason = n ? b[0] : NET_R_QUIT;
+        return NET_RX_CONTROL;
+    case NET_K_INPUT: case NET_K_SNAP:
+        *kind = k; *data = b; *data_len = n;
+        return NET_RX_DATA;
+    default:
+        return NET_RX_DROP;
+    }
+}
+
+/* Feeds one datagram from ip:port. Returns NET_RX_DATA with *data / *data_len / *kind for INPUT / SNAP, NET_RX_CONTROL when the session used it, NET_RX_DROP else.
+ * *reply_len > 0 when an answer is due to that sender (also for a REJECT to a stranger while a guest is joined). *data points into pkt. */
+static inline int net_session_recv(net_session_t *s, const uint8_t *pkt, unsigned len, uint32_t ip, uint16_t port, uint32_t now,
+                                   int *kind, const uint8_t **data, unsigned *data_len, uint8_t *reply, unsigned *reply_len) {
+    *reply_len = 0; *data = 0; *data_len = 0; *kind = 0;
+    const int k = net_pkt_kind(pkt, len);
+    if (!k) return NET_RX_DROP;
+    const uint16_t seq = net_get16(pkt + NET_O_SEQ);
+    const uint8_t *b = pkt + NET_HDR_BYTES;
+    const unsigned n = len - NET_HDR_BYTES;
+    const int from_peer = net_from_peer(s, ip, port);
+    if (s->role == NET_ROLE_HOST && k == NET_K_HELLO && !from_peer) return net_host_join_request(s, seq, len, b, n, ip, port, now, reply, reply_len);
+    if (s->role == NET_ROLE_HOST && k == NET_K_HELLO && s->state == NET_S_JOINED && !net_seq_newer(seq, s->seq_in) && (uint16_t)(s->seq_in - seq) > NET_ACK_BITS) {
+        /* the joined guest started a new session (its link dropped and came back inside the 15 s drop timer): its seq restarted, older than the window,
+         * so the window would drop every HELLO as late. Take it as a new join (build check again, the window starts at this HELLO). */
+        s->state = NET_S_WAITING;
+        return net_host_join_request(s, seq, len, b, n, ip, port, now, reply, reply_len);
+    }
+    if (!from_peer) return NET_RX_DROP;
+    if (s->state != NET_S_JOINED && s->state != NET_S_JOINING) return NET_RX_DROP;   /* refused, lost, closed: nothing more */
+    if (!net_kind_for(s->role, s->state, k)) return NET_RX_DROP;   /* checked before the window moves: a stray kind never shifts the acks */
+    if (!net_ack_window_update(s, seq)) return NET_RX_DROP;
+    s->t_rx = now; s->rx_pkts++; s->rx_bytes += len;
+    return net_rx_dispatch(s, k, b, n, now, kind, data, data_len, reply, reply_len);
+}
+
+#endif

@@ -15,6 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 INCLUDE = "-include mk/mp.mk"
+MP_ONLY = ("build/mp/net_kos.o",)   # mk/mp.mk MP_ONLY_OBJS
 
 
 def find_make():
@@ -66,6 +67,9 @@ class MpMakefile(unittest.TestCase):
     def test_mp_objects_are_the_campaign_lines_plus_the_flag(self):
         camp, mp = compiles(dry("all")), compiles(dry("mp-elf"))
         self.assertGreater(len(camp), 50)
+        for obj in MP_ONLY:   # the network link: MP ELF only, no campaign counterpart (F-NET-TRANSPORT)
+            self.assertIn(" -DDCE_MULTIPLAYER=1 ", mp.pop(obj), obj)
+            self.assertNotIn(obj.replace("build/mp/", "build/", 1), camp, obj)
         self.assertEqual(sorted(o.replace("build/", "build/mp/", 1) for o in camp), sorted(mp))
         for obj, line in camp.items():
             mobj = obj.replace("build/", "build/mp/", 1)
@@ -80,6 +84,11 @@ class MpMakefile(unittest.TestCase):
         self.assertEqual(len(links), 1)
         self.assertIn("-o out/halo-dce-mp.elf ", links[0])
         self.assertNotRegex(links[0], r" build/(?!mp/)\S+\.o")
+        for obj in MP_ONLY:
+            self.assertIn(" " + obj + " ", links[0] + " ")
+        self.assertIn(" -lppp", links[0])   # libppp (modem PPP) only in the MP link
+        camp_links = [l for l in dry("all").splitlines() if l.startswith("kos-cc") and " -c " not in l]
+        self.assertTrue(camp_links and all("-lppp" not in l and "net_kos" not in l for l in camp_links))
 
     def test_mp_clean_removes_only_the_mp_build_outputs(self):
         lines = [l for l in dry("mp-clean").splitlines() if l.strip()]

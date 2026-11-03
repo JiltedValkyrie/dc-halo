@@ -1,0 +1,87 @@
+# NET PROTOCOL: the MULTIPLAYER wire format (F-NET-TRANSPORT, 2026-11-03)
+
+Source of truth: `src/net_proto.h` (pure C: no socket, no clock; host tested by `tests/test_net.py`). The link (socket, BBA / modem bring-up) is `src/net.h`. Change the code and this table in the same change; any wire change bumps `NET_PROTO` (now 1).
+
+## Topology and transport
+
+- One host, one guest in v1 (star: the guest talks only to the host). One UDP socket each side, non-blocking, drained once per frame. Host port 5150, guest port 5151: OpenCE's own (`NETWORK_GAME_SERVER_PORT` 0x141E, `NETWORK_GAME_CLIENT_PORT` 0x141F, `networking/network_game_protocol.h:15-16`); editable on the JOIN / HOST page.
+- Same packets over the BBA (Ethernet, DHCP or static) and the modem (PPP through DreamPi). A host behind a router or DreamPi needs UDP 5150 forwarded to the console.
+- Unreliable datagrams. Every packet carries a sequence number and acks the last 16 it got, so the game can see loss and resend what must arrive (events, later).
+- Why not OpenCE's TCP + UDP pair (`network_connection.c:239-267`): a lost TCP segment stalls everything behind it, which a 33.6k modem cannot hide (F-NET-SNAPSHOT row, DEPARTURE).
+
+## Header (every packet, 10 B, little-endian)
+
+| Offset | Size | Field | Meaning |
+|---|---|---|---|
+| 0 | 2 | magic | `0x4E44` ("DN"); anything else on the port is dropped |
+| 2 | 1 | kind | message kind, table below |
+| 3 | 1 | flags | 0 in v1, ignored on receive |
+| 4 | 2 | seq | sender's packet number, +1 per packet, wraps at 65536 |
+| 6 | 2 | ack | newest seq received from the other side (0 before it has received any) |
+| 8 | 2 | ack bits | bit n set = seq `ack - 1 - n` also received (16 seqs behind `ack`) |
+
+Payload after the header: at most 200 B (`NET_MAX_PAYLOAD`), so a packet is at most 210 B (under the 576 B IPv4 minimum MTU). A datagram shorter than 10 B, longer than 210 B, with a wrong magic or a kind outside 1-8 is dropped without a trace.
+
+Receive window: the first accepted packet starts it; a newer seq slides it (skipped seqs count as lost, a late arrival inside the 16 gives one back); a repeat is a dup and is dropped; a seq more than 16 behind is late and dropped. A jump of more than 16 clears all ack bits. The window only moves for a kind the receiver accepts in its state (table below), so a stray packet never shifts the acks.
+
+## Messages
+
+| Kind | Name | Dir | Payload | When |
+|---|---|---|---|---|
+| 1 | HELLO | guest -> host | proto u8, link u8 (BBA / modem), build hash u32 (6 B) | every 500 ms until WELCOME / REJECT; give up after 10 s. A host accepts it from a stranger (join) and from the joined guest (WELCOME was lost) |
+| 2 | WELCOME | host -> guest | slot u8, map u8, game type u8, score u8, seed u32, map crc u32 (12 B) | answer to a good HELLO (again if HELLO repeats); a guest takes it only while joining |
+| 3 | REJECT | host -> guest | reason u8 (1 B) | proto old / new, build differs, host full or quit. Sent to the sender of the HELLO, also to a stranger while a guest is joined (it does not disturb that guest); a guest takes it only while joining |
+| 4 | PING | both | sender ms u32 (4 B) | once a second when joined (also the keep-alive) |
+| 5 | PONG | both | the PING's ms echoed (4 B) | answer to PING; rtt = now - echoed ms, smoothed 1/8; a sample over 15 s or from the future is dropped |
+| 6 | BYE | both | reason u8 (1 B; none = quit) | leaving (quit, map data differs). The sender sends it 3 times (BYE is not acked; the copies drop as dups), only while joined or joining |
+| 7 | INPUT | guest -> host | game input (format with step 5) | each tick (BBA 30 Hz, modem 15 Hz); the host takes it once joined |
+| 8 | SNAP | host -> guest | match snapshot (format with step 5) | BBA 30 Hz, modem 10 Hz; the guest takes it once joined, never while joining |
+
+Reasons: 1 old proto, 2 new proto, 3 build differs, 4 full, 5 closed, 6 map data differs, 7 game type, 8 quit (0 = none). Sent today: 1-4 in REJECT, 6 and 8 in BYE; 5 and 7 are reserved (a host that quit answers 4).
+
+The guest compares WELCOME's map crc with its own disc's map data and leaves with BYE 6 on a mismatch. A peer silent for 15 s is dropped (OpenCE `network_client_manager.c:411-414`, `network_server_manager.c:527-532`); the join itself must finish in 10 s.
+
+## Timers and host states
+
+| Timer | Value | Where |
+|---|---|---|
+| HELLO repeat | 500 ms | guest, while joining |
+| Join limit | 10 s | guest, then state TIMEOUT |
+| PING | 1 s | both, once joined |
+| Drop | 15 s without an accepted packet | both, once joined, then state LOST |
+
+A host takes a new guest while waiting, and again after LOST (guest silent) or after the guest's BYE. It answers REJECT 4 (full) while a guest is joined, and after it sent its own BYE.
+
+- Rejoin: a guest whose line dropped and came back inside the host's 15 s drop timer sends HELLO with a restarted seq, older than the host's window. The host takes a HELLO from its joined guest that is more than 16 behind as a new join (build check again, window restarts).
+
+## Link lifetime (src/net.h, src/net/net_kos.c)
+
+- Opened at HOST / JOIN (DHCP on the BBA, or dial + PPP on the modem, on a work thread; the frame never waits). Kept across net matches: on dial-up the phone line stays busy for the whole session.
+- Closed when the player leaves MULTIPLAYER, starts an offline (bots) match, or on an error (also a dropped modem line). One open per player action, never a redial loop.
+- The close also runs on a thread (the modem hang-up alone sleeps up to 7 s): state `NET_L_CLOSING`, then `NET_L_DOWN` when a later `net_link_state()` sees it done. Send and recv refuse from `CLOSING` on; a new open waits for `DOWN`. Asked during the bring-up (a dial waits up to 60 s) the close starts once the bring-up is done.
+- The keep-alive is the session's PING (1 s), so it exists only while a session exists (joined, between matches too). In the lobby, or a host waiting for a guest, nothing is sent: a DreamPi has no idle timer, a real ISP may hang up after some minutes idle (the line drop shows as `NET_E_LINK_LOST`).
+- Every open sends one 1-byte datagram to the gateway's UDP port 9 (discard) from the game port, so Flycast's NAT opens the PC-side socket before the first HELLO; a real LAN or ISP drops it.
+- Modem sends go through our own PPP device: KOS's loops forever on a dropped line (`ppp_modem.c:42`). A send runs on the game thread, so ours never waits: one write into the modem's 1 KB ring, a packet that does not fit (or no carrier) is dropped at once. Drops are counted and shown in the `NET link: closed` serial row. The sender keeps the modem rate under the ring: SNAP 10 Hz, INPUT 15 Hz.
+- Open refuses with `NET_E_NOMEM` under about 132 KB heap free (BBA 116 KB + the work thread's 16 KB). A close whose thread cannot start stays `CLOSING` and tries again each frame; the hang-up never runs on the game thread.
+- KOS libppp never joins its thread on shutdown (`ppp.c:686-715`): the link finds that thread, ends it (PPP dead phase) and joins it, so its 32 KB stack comes back. If it is not found, 32 KB stays per dial (the `NET link: up` serial row says which). The work thread and the PPP thread run one priority below the game thread, so their busy waits (dial, PPP poll) take the frame's idle time, not the frame.
+
+## Link quality (menu indicator, Lead ruling 2026-11-03)
+
+- Computed once a second (the 1 Hz traffic window), read by the menu as one byte a frame. Inputs: srtt, loss in the window (lost / (rx + lost)), ms since the last packet, modem sends dropped.
+- The colour means "good for this link"; the real ping in ms is always shown next to the dot (the number is the truth).
+
+| Link | GOOD (green) | OKAY (yellow) | BAD (red) |
+|---|---|---|---|
+| BBA | srtt <= 80 ms, loss < 2 %, last packet < 1.5 s, 0 drops | srtt <= 200 ms, loss < 10 %, last packet < 5 s | anything worse |
+| DIAL-UP | srtt <= 250 ms, loss < 2 %, last packet < 1.5 s, 0 drops | srtt <= 450 ms, loss < 10 %, last packet < 5 s | anything worse |
+
+- Mixed (one end on each): both ends use the DIAL-UP table. Drops two windows running cap it at OKAY. Worse shows at once, better only after 2 s steady. A host with no guest yet reads GOOD (nothing to measure).
+
+## Budget (2 players)
+
+| Link | Host -> guest | Guest -> host |
+|---|---|---|
+| BBA, 30 Hz | about 86 B payload + 42 B Ethernet / IP / UDP = 3.8 KB/s | 24 B + 42 B = 2.0 KB/s |
+| Modem, 10 / 15 Hz | about 100 B + 36 B PPP / IP / UDP = 1.4 KB/s | 24 B + 36 B = 0.9 KB/s |
+
+A 33.6k modem carries about 3 KB/s each way.
