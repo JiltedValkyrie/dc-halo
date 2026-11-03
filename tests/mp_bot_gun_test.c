@@ -1,0 +1,85 @@
+/* Host test of src/mp_bot_gun.h (MULTIPLAYER bot trigger, B7; docs/archive/multiplayer/MP_PORT_PLAN.md). Run by tests/test_mp_engine.py. */
+#include <stdio.h>
+#include "mp_bot_gun.h"
+
+static int failures;
+#define CHECK(c, msg) do { if (!(c)) { failures++; fprintf(stderr, "FAIL %s:%d %s\n", __FILE__, __LINE__, msg); } } while (0)
+
+static mp_bot_gun_t gun(float rate, int automatic, int mag, int reload, int cls) {
+    mp_bot_gun_t g = { 0 };
+    g.rate_of_fire = rate; g.automatic = (uint8_t)automatic; g.magazine = (int16_t)mag; g.rounds_per_shot = 1; g.reload_ticks = (int16_t)reload;
+    g.cls = (uint8_t)cls;
+    return g;
+}
+
+/* shots over n ticks with the trigger wanted every tick */
+static int hold(mp_bot_trigger_t *t, const mp_bot_gun_t *g, int32_t from, int n) {
+    int shots = 0;
+    for (int32_t k = from; k < from + n; k++) shots += mp_bot_trigger(t, g, 1, k);
+    return shots;
+}
+
+int main(void) {
+    const mp_bot_gun_t rifle = gun(10.0f, 1, 60, 45, MP_GUN_RIFLE);    /* 10 a second: one every 3 ticks */
+    const mp_bot_gun_t pistol = gun(5.0f, 0, 12, 36, MP_GUN_PISTOL);   /* semi, 5 a second: one every 6 ticks */
+    mp_bot_trigger_t t;
+
+    /* refusals: heat, charge, sniper, no magazine */
+    mp_bot_gun_t g = rifle; g.heat_per_round = 0.05f;
+    CHECK(mp_bot_gun_class(&g) == MP_GUN_REFUSED, "heat weapon refused (plasma rifle / pistol)");
+    g = pistol; g.charging_ticks = 20;
+    CHECK(mp_bot_gun_class(&g) == MP_GUN_REFUSED, "charge trigger refused");
+    g = pistol; g.zoom_levels = 2;
+    CHECK(mp_bot_gun_class(&g) == MP_GUN_REFUSED, "sniper (two zoom levels) refused");
+    g = pistol; g.zoom_levels = 1;
+    CHECK(mp_bot_gun_class(&g) == MP_GUN_PISTOL, "the pistol's one zoom level is kept");
+    g = rifle; g.magazine = 0;
+    CHECK(mp_bot_gun_class(&g) == MP_GUN_REFUSED, "no magazine refused");
+    CHECK(mp_bot_gun_class(NULL) == MP_GUN_REFUSED, "no gun");
+    CHECK(MP_GUN_RIFLE > MP_GUN_PISTOL && MP_GUN_PISTOL > MP_GUN_ROCKET && MP_GUN_ROCKET > MP_GUN_SHOTGUN && MP_GUN_SHOTGUN > MP_GUN_REFUSED,
+          "pick order rifle, pistol, rocket, shotgun (Senior 2026-11-03)");
+    g = rifle; g.heat_per_round = 1.0f;
+    mp_bot_trigger_arm(&t, 60, 0);
+    CHECK(hold(&t, &g, 0, 30) == 0 && t.rounds == 60, "a refused gun never fires");
+
+    /* automatic: held trigger at the gun's rate */
+    mp_bot_trigger_arm(&t, 60, 120);
+    CHECK(hold(&t, &rifle, 0, 30) == 10 && t.rounds == 50, "rifle 10 a second: 10 shots in 30 ticks");
+    {   /* 45 a second (above the tick rate): two shots some ticks, rate kept */
+        mp_bot_gun_t fast = gun(45.0f, 1, 200, 30, MP_GUN_RIFLE);
+        mp_bot_trigger_arm(&t, 200, 0);
+        int two = 0, shots = 0;
+        for (int32_t k = 0; k < 30; k++) { const int s = mp_bot_trigger(&t, &fast, 1, k); shots += s; two += s == 2; }
+        CHECK(shots == 45 && two > 0, "45 a second: 45 shots in 30 ticks, some ticks two");
+    }
+
+    /* reload: empty starts it, rounds come from the reserve, no shot while it runs */
+    mp_bot_trigger_arm(&t, 2, 100);
+    CHECK(hold(&t, &rifle, 0, 4) == 2 && t.rounds == 0, "two rounds: two shots (ticks 0, 3)");
+    CHECK(mp_bot_trigger(&t, &rifle, 1, 4) == 0 && t.reload_left == 45, "empty: a 45 tick reload starts");
+    CHECK(hold(&t, &rifle, 5, 44) == 0 && t.reload_left == 1, "no shot during the reload");
+    CHECK(mp_bot_trigger(&t, &rifle, 1, 49) == 0 && t.reload_left == 0 && t.rounds == 60 && t.reserve == 40, "reload done after 45 ticks: 60 in, 40 left");
+    CHECK(mp_bot_trigger(&t, &rifle, 1, 50) == 1, "fires the tick after");
+    mp_bot_trigger_arm(&t, 0, 20);
+    hold(&t, &rifle, 0, 46);
+    CHECK(t.rounds == 20 && t.reserve == 0, "a short reserve: all of it");
+    mp_bot_trigger_arm(&t, 0, 0);
+    CHECK(hold(&t, &rifle, 0, 100) == 0 && t.reload_left == 0, "dry: nothing, no reload");
+
+    /* semi: a press a shot, let go between, never above the gun's rate */
+    mp_bot_trigger_arm(&t, 12, 0);
+    CHECK(hold(&t, &pistol, 0, 30) == 5, "pistol 5 a second: 5 shots in 30 ticks");
+    {
+        mp_bot_gun_t quick = gun(30.0f, 0, 50, 30, MP_GUN_PISTOL);   /* a semi gun as fast as the ticks: the release halves it */
+        mp_bot_trigger_arm(&t, 50, 0);
+        CHECK(hold(&t, &quick, 0, 30) == 15, "semi at 30 a second: 15 (press, let go)");
+    }
+    mp_bot_trigger_arm(&t, 12, 0);
+    int idle = 0;
+    for (int32_t k = 0; k < 60; k++) idle += mp_bot_trigger(&t, &pistol, 0, k);
+    CHECK(idle == 0 && t.rounds == 12, "no want: no shot");
+    CHECK(mp_bot_trigger(&t, &pistol, 1, 60) == 1, "a press after waiting fires at once");
+
+    printf("mp_bot_gun: %d failures (mp_bot_trigger_t %u B, mp_bot_gun_t %u B)\n", failures, (unsigned)sizeof(mp_bot_trigger_t), (unsigned)sizeof(mp_bot_gun_t));
+    return failures != 0;
+}

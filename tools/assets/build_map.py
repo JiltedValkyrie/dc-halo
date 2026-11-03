@@ -236,6 +236,7 @@ def steps(name):
         mp = mp_maps.mp_step_commands(name, T)
         order.insert(order.index("map-info") + 1, "netgame")
         order.insert(order.index("collision") + 1, "mp-nav")
+        order += [k for k in mp if k not in order]   # a hosted Halo 2 map's netgame / nav steps (mp_maps.MP_H2_HOSTED): last, after the host's own
         table.update(mp)
         table = {k: table[k] for k in order}
     return table
@@ -411,7 +412,7 @@ def stage_map(name, disc):
     if (src / "bodymesh.bin").exists() and (src / "campaign" / "runtime_audit.json").exists():
         import body_mesh   # the lead's rule: a map over the floor tripwire drops its largest non-hero body mesh, never raises the tripwire
         body_mesh.fit(name)
-    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "models_a.pak", "models_x.pak", "cross_quads.pak", "cutscene_cards.pak", "anims.pak", "anims_ff.pak", "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin", "vehicles.bin", "vehpaths.bin", "vehcoll.pak", "vehfeat.pak", "ffbody.bin", "mpgame.bin", "mpnav.bin"):   # ffbody.bin: FIREFIGHT's extra clips of the Chief (convert_anims.py), never read by the campaign
+    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "models_a.pak", "models_x.pak", "cross_quads.pak", "cutscene_cards.pak", "anims.pak", "anims_ff.pak", "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin", "vehicles.bin", "vehpaths.bin", "vehcoll.pak", "vehfeat.pak", "ffbody.bin", "mpgame.bin", "mpnav.bin", *(f"mp{k}_{h2}.bin" for h2 in mp_maps.MP_H2_HOSTED for k in ("game", "nav"))):   # ffbody.bin: FIREFIGHT's extra clips of the Chief (convert_anims.py), never read by the campaign
         if (src / f).exists():
             copy(src / f, dst / f)
     if (src / "tags.pak").exists():

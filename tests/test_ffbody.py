@@ -73,7 +73,7 @@ class Wiring(unittest.TestCase):
 
     def test_staged(self):
         bm = read("tools/assets/build_map.py")
-        self.assertIn('"vehfeat.pak", "ffbody.bin"):', bm)                        # stage_map: d40 / b30 carry it
+        self.assertIn('"vehfeat.pak", "ffbody.bin", "mpgame.bin"', bm)            # stage_map: d40 / b30 carry it (the MULTIPLAYER rows follow, F15 S4)
         self.assertIn('"audio/dialogue_index.bin", "audio/music.bin", "ffbody.bin",', bm)   # ffmaw too (the FFVEH files follow)
         ca = read("tools/assets/convert_anims.py")
         self.assertNotIn("ffbody.unlink", ca)   # AGENTS.md: no script deletes a file

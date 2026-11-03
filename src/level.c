@@ -976,6 +976,21 @@ static int gallery_baked_entry;
  * cluster that carries the host map's sky (load_assets_firefight), load_models takes its placements (the weapon ring) from firefight_ring_rows, and the world
  * the player and the actors touch is ff_world through collision.c's extra hook (firefight_extra_trace). */
 static int firefight_mode;
+/* MULTIPLAYER (docs/archive/multiplayer/MP_PORT_PLAN.md S5; tracker F15; DEPARTURE: the bots): set only while a match runs, in the MP ELF (B1 option A: built with
+ * DCE_MULTIPLAYER=1, its own 1ST_READ on disc 3; the default 0 lives in gameplay.h). The campaign ELF has no match: mp_mode is the constant 0 there, so every `mp_mode` test folds away (campaign
+ * text and bss unchanged). mp_live: the match (mp_level.h, heap), NULL outside one; its hook goes back into gameplay.c after EVERY gameplay_init of the match. */
+#if DCE_MULTIPLAYER
+#include "mp_level.h"
+static int mp_mode;
+static mp_match_t *mp_live;
+static void mp_hook_attach(void) {   /* campaign_begin_state, right after gameplay_init (which clears the hook, gameplay.c) */
+    gameplay_mp_set(mp_live ? &mp_live->hook : NULL);
+    if (mp_live && gameplay_mp_get() != &mp_live->hook) printf("MP: match hook lost at the level start\n");   /* level_multiplayer's assert (plan S2 notes) */
+}
+#else
+#define mp_mode 0
+static inline void mp_hook_attach(void) {}
+#endif
 static float gameplay_half_fov(void) { return campaign_mode && !firefight_mode ? campaign_half_fov : BASE_HALF_FOV; }
 /* FFVEH (Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only; docs: <patches>/9c_ffveh_plan.md): the host's vehicles.bin is loaded for the run and FIREFIGHT owns its
  * vehicles (vehicles_reconcile leaves them alone): the friendly Warthog near the player at the start, again at a wave's end when it is gone or abandoned
@@ -13993,7 +14008,7 @@ static void actor_veil_frame(float dt) {
     const float reach = object_reach(), reach2 = reach * reach, step = dt * (1.0f / VEIL_FADE_S);
     const int hide_off = (dbg_bits & MENU_DBG_HIDE_OFF) != 0;   /* DEBUG COMPARE: ENEMY HIDE/SLEEP OFF */
     veil_on = campaign_mode && !cinema_mode && !firefight_mode && reach < far_gameplay && !hide_off;
-    gameplay_set_awake_range(campaign_mode && !firefight_mode && !cinema_mode && !cinematic_on && !hide_off ? AI_AWAKE_RANGE : 0.0f);
+    gameplay_set_awake_range(campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on && !hide_off ? AI_AWAKE_RANGE : 0.0f);   /* a match: no distance cap (her rule; plan section 5) */
     gameplay_set_perception((dbg_bits & MENU_DBG_PERCEPTION) != 0);   /* DEBUG COMPARE: ENEMY EYES FROM TAGS (session only, default off) */
     bipmove_set_surface_reject(!(dbg_bits & MENU_DBG_REJECT_OFF));   /* DEBUG COMPARE: SURFACE REJECT OFF (session only, default off = the reject is ON): the exact early out of q_test_surface */
     objcoll_set_mover_hulls((dbg_bits & MENU_DBG_BOULDER_HULLS) != 0);   /* DEBUG COMPARE: BOULDER HULLS (session only, default off): the movers read the baked convex hulls of the four a50 boulder types, shots keep the real rock */
@@ -34550,7 +34565,7 @@ static int campaign_begin_state(unsigned difficulty) {
     autosave_init(&autosave);campaign.saving=0;   /* main_reset_map clears saving_map (main.c:957); a new map starts with no request */
     amove_reset_all();
     if(!map_info(map_current())->alpha && gameplay_reserve(&gameplay,(campaign.spawn_count+31u)&~31u)<0) return -1;   /* the campaign's record pool, before gameplay_init (which keeps it): no default pool made and freed on the way */
-    energy_history_reset();gameplay_init(&gameplay,difficulty,7);gameplay_set_ping_clip_query(level_ping_clip,NULL);devices_init(&devices);devices_load_scenario(&devices,campaign.doors,campaign.door_count,campaign.groups,campaign.group_count);weapon_init(&weapon);
+    energy_history_reset();gameplay_init(&gameplay,difficulty,7);if(mp_mode) mp_hook_attach();gameplay_set_ping_clip_query(level_ping_clip,NULL);devices_init(&devices);devices_load_scenario(&devices,campaign.doors,campaign.door_count,campaign.groups,campaign.group_count);weapon_init(&weapon);
     gameplay.friendly_damage=1;   /* game_engine_friendly_damage (game_engine.c:7676): no game engine, the campaign hurts allies too; FIREFIGHT / OUTPOST do not start here and keep their ally rule */
     gameplay.player.god_mode=0;
     gameplay.player.invulnerable=0;   /* GODMODE comes back per frame from god_active (campaign only) */

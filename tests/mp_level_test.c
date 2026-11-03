@@ -1,0 +1,154 @@
+/* Host test of the MULTIPLAYER match glue (src/mp_level.h) and the fixed graphics profile (src/mp_video.h), S5. Built by tests/test_mp_engine.py with menu.c,
+ * settings.c, controls.c, map.c (video_apply_preset). Prints "mp_level: 0 failures". */
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include "mp_level.h"
+#include "mp_video.h"
+
+static int failures;
+#define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
+
+/* an mpgame.bin in memory: n starts with the given type[0], no other rows */
+static void *netgame(const int16_t *type0, unsigned n, uint32_t *len) {
+    *len = 20u + 28u * n;
+    uint8_t *b = malloc(*len + 4u);   /* malloc is at least 8-byte aligned (mp_netgame_parse wants 4) */
+    memset(b, 0, *len);
+    mp_netgame_header_t h = { { 'M', 'P', 'G', '1' }, 1, (uint16_t)n, 0, 0, 0, 0, 0, 0 };
+    memcpy(b, &h, sizeof(h));
+    for (unsigned i = 0; i < n; i++) {
+        mp_netgame_start_t s = { { (float)i, 0.0f, 0.0f }, 0.0f, (int16_t)(i & 1), 0, { type0[i], 0, 0, 0 } };
+        memcpy(b + 20 + 28 * i, &s, sizeof(s));
+    }
+    return b;
+}
+
+static void starts(void) {
+    /* Blood Gulch's mix (ISO 2026-11-03): 38 ctf (1), 17 race (5), 16 "all except race and ctf" (14) -> 16 Slayer starts */
+    int16_t t[71];
+    for (int i = 0; i < 71; i++) t[i] = i < 38 ? MP_GT_CTF : i < 55 ? MP_GT_RACE : MP_GT_ALL_NORMAL;
+    uint32_t len;
+    void *b = netgame(t, 71, &len);
+    mp_netgame_t ng;
+    CHECK(mp_netgame_parse(b, len, &ng) == 0);
+    static mp_match_t m;
+    CHECK(mp_match_load_starts(&m, &ng, MP_GT_SLAYER) == 16 && m.dropped_starts == 0);
+    CHECK(m.start[0].pos[0] == 55.0f && m.start[15].pos[0] == 70.0f);   /* scenario order kept */
+    CHECK(mp_match_load_starts(&m, &ng, MP_GT_CTF) == 38);
+    free(b);
+    /* Hang 'Em High: 39 ctf + 28 "all except ctf" (13) -> 28; Midship: 48 "all games" (12) -> 48 */
+    for (int i = 0; i < 67; i++) t[i] = i < 39 ? MP_GT_CTF : MP_GT_ALL_NON_TEAM;
+    b = netgame(t, 67, &len);
+    CHECK(mp_netgame_parse(b, len, &ng) == 0 && mp_match_load_starts(&m, &ng, MP_GT_SLAYER) == 28);
+    free(b);
+    for (int i = 0; i < 48; i++) t[i] = MP_GT_ALL;
+    b = netgame(t, 48, &len);
+    CHECK(mp_netgame_parse(b, len, &ng) == 0 && mp_match_load_starts(&m, &ng, MP_GT_SLAYER) == 48);
+    /* a begin keeps the starts */
+    mp_match_begin(&m, 0, 7, 0, 0);
+    CHECK(m.starts == 48 && m.start[47].pos[0] == 47.0f);
+    free(b);
+    /* more than the cap: kept up to it, the rest counted */
+    int16_t many[70];
+    for (int i = 0; i < 70; i++) many[i] = MP_GT_ALL;
+    b = netgame(many, 70, &len);
+    CHECK(mp_netgame_parse(b, len, &ng) == 0 && mp_match_load_starts(&m, &ng, MP_GT_SLAYER) == MP_LEVEL_MAX_STARTS && m.dropped_starts == 70 - MP_LEVEL_MAX_STARTS);
+    free(b);
+}
+
+static int kills_feed;
+static void match(void) {
+    static mp_match_t m;
+    memset(&m, 0, sizeof(m));
+    /* free for all, 7 bots: every player his own team, every faction mapped */
+    mp_match_begin(&m, 0, 7, 0, 0);
+    CHECK(m.game.count == 8 && m.game.v.score_to_win == 15 && m.hook.damage_scale == 1.0f && m.hook.user == &m && m.hook.damage == mp_match_on_damage);
+    CHECK(m.hook.team[GP_PLAYER] == 0);
+    for (int p = 1; p < 8; p++) CHECK(m.hook.team[GP_MP_FACTION0 + p - 1] == p && mp_faction_of(p) == GP_MP_FACTION0 + p - 1);
+    for (int f = 0; f < GP_MP_FACTION_SLOTS; f++)
+        if (f != GP_PLAYER && (f < GP_MP_FACTION0 || f >= GP_MP_FACTION0 + 7)) CHECK(m.hook.team[f] == -1);   /* campaign factions: no team, never hostile (gameplay.c mp_hostile) */
+    CHECK(GP_MP_FACTION0 + 6 < GP_MP_FACTION_SLOTS);
+    /* bots bound to actor slots 3 and 9 */
+    mp_match_bind(&m, 1, 3);
+    mp_match_bind(&m, 2, 9);
+    mp_match_human_spawned(&m);
+    CHECK(mp_match_player(&m, -1) == 0 && mp_match_player(&m, 3) == 1 && mp_match_player(&m, 9) == 2 && mp_match_player(&m, 4) == MP_NONE && mp_match_player(&m, GP_TARGET_NONE) == MP_NONE);
+    /* the human hits bot 1 (slot 3) and bot 2 hits it too, the human's damage is larger, bot 2's blow: an enemy's blow, so only the killer's row counts
+     * (game_statistics_record_kill: the other rows count only for a death with no enemy killer): bot 2 gets the kill */
+    m.game.tick = 400;
+    m.hook.damage(m.hook.user, 3, -1, 60.0f);
+    m.game.tick = 410;
+    m.hook.damage(m.hook.user, 3, 9, 20.0f);
+    int who = -9;
+    mp_kill_msgs_t msg = mp_match_died(&m, 1, 9, &who);
+    CHECK(who == 2 && m.game.p[2].score == 1 && m.game.p[0].score == 0 && m.game.p[1].deaths == 1);
+    CHECK(msg.to_dead == MP_MSG_KILLED_BY_PLAYER);
+    CHECK(m.actor_of[1] == -1 && m.player_of_actor[3] == -1);   /* the slot is free again */
+    CHECK(m.att[1].a[0].tick == MP_NONE && m.att[1].a[1].tick == MP_NONE);   /* a fresh unit has no attackers */
+    CHECK(m.game.p[1].respawn_timer >= MP_RESPAWN_MIN_TICKS);
+    /* own grenade: his own row, a suicide (-1, slayer_engine_player_killed_player: his 1 kill above, 0 now) */
+    m.game.tick = 900;
+    m.hook.damage(m.hook.user, 9, 9, 80.0f);
+    CHECK(m.att[2].a[0].player == 2 && m.att[2].a[0].tick == 900);
+    msg = mp_match_died(&m, 2, 9, &who);
+    CHECK(who == 2 && m.game.p[2].score == 0 && m.game.p[2].suicides == 1 && msg.to_dead == MP_MSG_KILLED_BY_SELF);
+    /* damage to a non-player actor slot, from none: nothing recorded, nothing breaks */
+    m.hook.damage(m.hook.user, 20, GP_TARGET_NONE, 5.0f);
+    m.hook.damage(m.hook.user, GP_TARGET_NONE, -1, 5.0f);
+    /* a fall (no killer): no credit, no score change for anyone (killer none) */
+    mp_match_bind(&m, 1, 5);
+    m.game.tick = 2000;
+    msg = mp_match_died(&m, 1, GP_TARGET_NONE, &who);
+    CHECK(who == MP_NONE && m.game.p[1].deaths == 2 && msg.to_dead == MP_MSG_KILLED_BY_UNKNOWN);
+    kills_feed = m.game.p[2].kills;
+    CHECK(kills_feed == 1 && m.game.p[0].kills == 0);
+
+    /* Team Slayer, 3 bots, the human blue: teams alternate from his, the score is 50, team mates share a team in the hook */
+    mp_match_begin(&m, 1, 3, 1, 0);
+    CHECK(m.game.count == 4 && m.game.v.score_to_win == 50 && m.game.v.respawn_time == 300);
+    CHECK(m.game.p[0].team == 1 && m.game.p[1].team == 0 && m.game.p[2].team == 1 && m.game.p[3].team == 0);
+    CHECK(m.hook.team[GP_PLAYER] == 1 && m.hook.team[GP_MP_FACTION0 + 1] == 1 && m.hook.team[GP_MP_FACTION0] == 0);
+    /* the menu's SCORE row */
+    mp_match_begin(&m, 1, 3, 0, 25);
+    CHECK(m.game.v.score_to_win == 25);
+    /* 9 players asked: 7 bots */
+    mp_match_begin(&m, 0, 12, 0, 0);
+    CHECK(m.game.count == MP_MAX_PLAYERS);
+    /* game_engine_get_damage_multiplier */
+    CHECK(mp_damage_multiplier(1.0f) == 1.0f && mp_damage_multiplier(2.0f) == 0.5f && mp_damage_multiplier(0.1f) == 4.0f && mp_damage_multiplier(9.0f) == 0.25f);
+    /* bind refuses the human and out of range slots */
+    mp_match_bind(&m, 0, 4);
+    mp_match_bind(&m, 3, GP_MAX_ACTORS);
+    CHECK(m.player_of_actor[4] == -1 && m.actor_of[3] == -1);
+}
+
+static void video(void) {
+    video_t saved, v;
+    memset(&saved, 0, sizeof(saved));
+    video_apply_preset(&saved, VIDEO_PRESET_XTREME);
+    saved.res_index = 2; saved.widescreen = 1; saved.hud_margin = 3; saved.age = 77; saved.frame_rate = VIDEO_FPS_UNCAPPED; saved.flash_sens = 4;
+    const video_t keep = saved;
+    video_mp_profile(&saved, &v);
+    const video_preset_t *p = &video_presets[VIDEO_PRESET_DEFAULT];
+    CHECK(v.object_detail == p->object_detail && v.draw_distance == p->draw_distance && v.particles == p->particles && v.object_distance == p->object_distance);
+    CHECK(v.object_shadows == p->object_shadows && v.reflection_armour == p->reflection_armour && v.cutscene_detail == p->cutscene_detail);
+    CHECK(v.res_index == 2 && v.widescreen == 1 && v.hud_margin == 3 && v.age == 77 && v.flash_sens == 4);   /* the player's picture */
+    CHECK(v.frame_rate == VIDEO_FPS_CAP30);
+    CHECK(!memcmp(&saved, &keep, sizeof(keep)));   /* the saved set is not touched */
+    video_t again = v;
+    video_mp_profile(&again, &again);   /* in place: the same */
+    CHECK(!memcmp(&again, &v, sizeof(v)));
+    video_t other = keep;   /* any saved quality gives the same quality knobs: no edge from a setting */
+    video_apply_preset(&other, VIDEO_PRESET_PERFORMANCE);
+    video_t w;
+    video_mp_profile(&other, &w);
+    CHECK(w.object_detail == v.object_detail && w.draw_distance == v.draw_distance && w.particles == v.particles && w.anti_aliasing == v.anti_aliasing);
+}
+
+int main(void) {
+    starts();
+    match();
+    video();
+    printf("mp_level: %d failures\n", failures);
+    return failures != 0;
+}

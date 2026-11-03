@@ -16,6 +16,8 @@ Halo 2 disc (12): Lockout, Ascension, Midship, Ivory Tower, Beaver Creek, Burial
 
 ### MIDSHIP weapon swap H2 -> CE
 
+SUPERSEDED 2026-11-03 for placements, counts and respawn: decoded data (21 equipment rows, 48 starts; MP_PORT_PLAN section 9, `export_netgame_h2.py`) beats the memory list below. CE swap roles stand.
+
 H2 placements: Battle Rifle x2 (bases), SMG x4 (start), Carbine x2 (side ledges), Plasma Rifle x2, Plasma Pistol x2, Needler x2, Energy Sword x1 (centre top), Brute Shot x1 (bottom mid), frag x4, plasma grenade x4; no vehicles, no equipment. CE swap: BR -> CE pistol (the BR is the pistol's heir); SMG start -> assault rifle (CE start); Carbine -> plasma rifle (Covenant precision stand-in, CE has no carbine); Plasma Rifle, Plasma Pistol, Needler stay; Energy Sword -> SHOTGUN (centre power weapon, close range, same role; the CE sword is Elite-only, not a pickup) or rocket launcher if she wants one weapon to fear; Brute Shot -> rocket launcher only if the sword slot became shotgun, else needler. Grenades 1:1. Start loadout AR + pistol like the CE maps. Overshield / camo: none on Midship in H2, add none. Respawn points: H2 Midship 16, use all.
 
 ## Shared rules

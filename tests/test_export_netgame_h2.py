@@ -1,0 +1,193 @@
+"""MULTIPLAYER S4b (docs/archive/multiplayer/MP_PORT_PLAN.md; tracker F15): the Halo 2 netgame rows (tools/assets/export_netgame_h2.py) on a synthetic scnr, the
+Slayer start filter (export_netgame.match_game_type = OpenCE game/game_engine.c:3569), and her Midship when DCE_H2_MAPS / export/h2/maps has midship.map.
+The body alias of S5 (export_weapons.mp_player_body) on stand-in tags. Run: python -m unittest tests.test_export_netgame_h2"""
+import struct
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools" / "assets"))
+import export_netgame as en  # noqa: E402
+import export_netgame_h2 as h2  # noqa: E402
+
+
+class FakeH2:
+    """Just what from_h2 reads of an h2map.H2Map: tags (group, datum, address, size, name), off, m, block, ref_name, tag_offset. Address = file offset."""
+
+    def __init__(self, starts, flags, items, collections):
+        buf = bytearray(0x400)
+        self.tags = [("scnr", 0, 0, 0x400, "scenarios\\multi\\test\\test")]
+
+        def put_block(rel, rows):
+            at = len(buf)
+            for r in rows:
+                buf.extend(r)
+            struct.pack_into("<iI", buf, rel, len(rows), at if rows else 0)
+
+        put_block(h2.START_BLOCK, [struct.pack("<4f10h4I", *pos, fac, team, 0, *types, 0, 0, 0, 0, 0, 0, 0, 0) for pos, fac, team, types in starts])
+        put_block(h2.FLAG_BLOCK, [struct.pack("<4f4h2I", *pos, 0.0, typ, 0, 0, 0, 0, 0) for pos, typ in flags])
+        # item collections: one itmc tag each, its permutation rows (weight, 'weap' + datum of an item tag)
+        datum = 1
+        names = {}
+        coll_datum = []
+        for perms in collections:
+            rows = []
+            for weight, item in perms:
+                names[datum] = item
+                rows.append(struct.pack("<f4sII", weight, b"paew", datum, 0))
+                datum += 1
+            at = len(buf)
+            buf.extend(bytes(16))
+            names[datum] = f"multiplayer\\single_weapons\\c{datum}"
+            self.tags.append(("itmc", datum, at, 16, names[datum]))
+            coll_datum.append(datum)
+            pa = len(buf)
+            for r in rows:
+                buf.extend(r)
+            struct.pack_into("<iI", buf, at, len(rows), pa)
+            datum += 1
+        rows = []
+        for pos, yaw, types, spawn, coll in items:
+            e = bytearray(h2.EQUIP_SIZE)
+            struct.pack_into("<I4h", e, 0, 0, *types)
+            struct.pack_into("<h", e, h2.EQUIP_SPAWN, spawn)
+            struct.pack_into("<4f", e, h2.EQUIP_POS, *pos, yaw)
+            struct.pack_into("<4sI", e, h2.EQUIP_ITMC, b"cmti", coll_datum[coll])
+            rows.append(bytes(e))
+        put_block(h2.EQUIP_BLOCK, rows)
+        self.m = bytes(buf)
+        self.names = names
+
+    def off(self, a):
+        return a
+
+    def block(self, base, rel):
+        n, a = struct.unpack_from("<iI", self.m, base + rel)
+        return (n, a) if n > 0 else (0, 0)
+
+    def ref_name(self, d):
+        return self.names.get(d & 0xFFFF, "")
+
+    def tag_offset(self, group, name):
+        return next(t[2] for t in self.tags if t[0] == group and t[4] == name)
+
+
+BR = "objects\\weapons\\rifle\\battle_rifle\\battle_rifle"
+SWORD = "objects\\weapons\\melee\\energy_blade\\energy_blade"
+NADE = "objects\\weapons\\grenade\\plasma_grenade\\plasma_grenade"
+
+
+class H2Rows(unittest.TestCase):
+    def test_synthetic_scnr(self):
+        starts = [((1.0, 2.0, 3.0), 0.5, 8, (12, 0, 0, 0)), ((4.0, 5.0, 6.0), -1.0, 8, (1, 0, 0, 0))]
+        items = [((7.0, 8.0, 9.0), 2.0, (12, 0, 0, 0), 90, 0), ((0.0, 1.0, 2.0), 0.0, (12, 0, 0, 0), 15, 1), ((3.0, 3.0, 3.0), 0.5, (12, 0, 0, 0), 30, 2),
+                 ((-7.0, 8.0, 9.0), 1.0, (12, 0, 0, 0), 90, 0)]
+        m = FakeH2(starts, [((0.0, 0.0, 0.0), 11), ((1.0, 0.0, 0.0), 0)], items, [[(100.0, BR)], [(100.0, SWORD)], [(100.0, NADE)]])
+        s, f, i, c, p = h2.from_h2(m)
+        self.assertEqual([(x[0], x[1], x[2], x[4]) for x in s], [((1.0, 2.0, 3.0), 0.5, 8, (12, 0, 0, 0)), ((4.0, 5.0, 6.0), -1.0, 8, (1, 0, 0, 0))])
+        self.assertEqual(f, [])   # hill / ctf markers: not Slayer rows
+        self.assertEqual(p, ["weapons\\pistol\\pistol", "weapons\\shotgun\\shotgun", "weapons\\plasma grenade\\plasma grenade"])   # Scholar's swap
+        self.assertEqual([(x[0], x[1], x[4], x[6]) for x in i], [((7.0, 8.0, 9.0), 2.0, 90, 0), ((0.0, 1.0, 2.0), 0.0, 15, 1), ((3.0, 3.0, 3.0), 0.5, 30, 2),
+                                                                  ((-7.0, 8.0, 9.0), 1.0, 90, 0)])
+        self.assertEqual(len(c), 3)   # one collection per itmc, shared by the rows naming it
+        data = en.pack(s, f, i, c, p)
+        self.assertEqual(en.unpack(data)[0][0][4], (12, 0, 0, 0))   # the same mpgame.bin v1 the CE maps get
+        self.assertEqual(sum(1 for x in s if en.slayer_start(x)), 1)
+
+    def test_unmapped_item_and_teleporter_refused(self):
+        m = FakeH2([], [], [((0.0, 0.0, 0.0), 0.0, (12, 0, 0, 0), 30, 0)], [[(100.0, "objects\\weapons\\unknown\\gun")]])
+        with self.assertRaises(ValueError):
+            h2.from_h2(m)
+        m = FakeH2([], [((0.0, 0.0, 0.0), h2.H2_TELEPORT_TYPES[0])], [], [])
+        with self.assertRaises(ValueError):
+            h2.from_h2(m)
+
+    def test_swap_targets_are_ce_paths(self):
+        for k, v in h2.H2_TO_CE.items():
+            self.assertTrue(k.startswith("objects\\weapons\\") and v.startswith("weapons\\"), (k, v))
+
+
+class SlayerFilter(unittest.TestCase):
+    def test_match_game_type(self):   # game_engine.c:3569 + :632 (_game_engine_all 12, all non team 13, all normal 14)
+        slayer = lambda *t: en.match_game_type(en.GT_SLAYER, t)
+        self.assertTrue(slayer(12, 0, 0, 0) and slayer(13, 0, 0, 0) and slayer(14, 0, 0, 0) and slayer(2, 0, 0, 0) and slayer(1, 2, 0, 0))
+        self.assertFalse(slayer(1, 0, 0, 0) or slayer(5, 0, 0, 0) or slayer(0, 0, 0, 0))
+        self.assertFalse(en.match_game_type(en.GT_CTF, (13, 0, 0, 0)) or en.match_game_type(en.GT_RACE, (14, 0, 0, 0)))
+        self.assertTrue(en.match_game_type(en.GT_RACE, (13, 0, 0, 0)))
+
+    def test_counts_her_iso(self):
+        """The counts the plan quotes (ISO 2026-11-03): Blood Gulch 16 of 71, Hang 'Em High 28 of 67 (mixes of the export_netgame census)."""
+        bg = [(None, 0, 0, 0, (1, 0, 0, 0))] * 38 + [(None, 0, 0, 0, (5, 0, 0, 0))] * 17 + [(None, 0, 0, 0, (14, 0, 0, 0))] * 16
+        heh = [(None, 0, 0, 0, (1, 0, 0, 0))] * 39 + [(None, 0, 0, 0, (13, 0, 0, 0))] * 28
+        self.assertEqual(sum(map(en.slayer_start, bg)), 16)
+        self.assertEqual(sum(map(en.slayer_start, heh)), 28)
+
+
+class HerMidship(unittest.TestCase):
+    def test_midship(self):
+        import h2map
+        path = h2map.find_map("midship.map")
+        if path is None:
+            self.skipTest("midship.map not extracted (DCE_H2_MAPS or export/h2/maps)")
+        with h2map.H2Map(path) as m:
+            s, f, i, c, p = h2.from_h2(m)
+        self.assertEqual(len(s), 48)
+        self.assertEqual(sum(1 for x in s if en.slayer_start(x)), 48)   # every row "all games" (12): the 48 vs Scholar's 16 is all game types
+        self.assertEqual(len(f), 0)
+        self.assertEqual(len(i), 21)
+        self.assertEqual(sorted(set(p)), sorted({"weapons\\pistol\\pistol", "weapons\\plasma rifle\\plasma rifle", "weapons\\shotgun\\shotgun",
+                                                 "weapons\\needler\\needler", "weapons\\plasma pistol\\plasma pistol", "weapons\\frag grenade\\frag grenade",
+                                                 "weapons\\plasma grenade\\plasma grenade"}))
+
+
+class BodyAlias(unittest.TestCase):
+    """export_weapons.mp_player_body: a multiplayer scenario adds the matg multiplayer unit's body; a solo one adds nothing."""
+
+    class Dep:
+        def __init__(self, path):
+            self.path = path
+
+    class Node(dict):
+        f = {}
+
+    def fake(self, scenario_type):
+        import export_weapons as ew
+        scn = {"type": scenario_type}
+        matg = {"multiplayer information": [{"unit": self.Dep("characters\\cyborg_mp\\cyborg_mp")}]}
+
+        class Tag:
+            def __init__(self, node):
+                self.node = node
+
+        class M:
+            scenario_id = 1
+            by_id = {1: Tag(scn)}
+
+            def find(self, cls):
+                return [Tag(matg)] if cls == "matg" else []
+
+        class Bodies:
+            def __init__(self):
+                self.added = []
+
+            def add(self, dep):
+                self.added.append(dep.path)
+                return 7
+
+        return ew, M(), Bodies()
+
+    def test_solo_adds_nothing(self):
+        ew, m, b = self.fake(0)
+        self.assertEqual(ew.mp_player_body(m, b), ew.NO_DEF)
+        self.assertEqual(b.added, [])
+
+    def test_multiplayer_adds_cyborg_mp(self):
+        ew, m, b = self.fake(ew_mp := 1)
+        self.assertEqual(ew_mp, ew.SCENARIO_MULTIPLAYER)
+        self.assertEqual(ew.mp_player_body(m, b), 7)
+        self.assertEqual(b.added, ["characters\\cyborg_mp\\cyborg_mp"])
+
+
+if __name__ == "__main__":
+    unittest.main()

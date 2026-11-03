@@ -582,8 +582,11 @@ int gameplay_factions_hostile(const gameplay_t *g, unsigned faction_a, unsigned 
  * damage takes game_engine_get_damage_multiplier instead, game/game_engine.c:7694 = 1 / PIN(variant health, 0.25, 4); Slayer has no player traits).
  * The struct is the caller's and must outlive the match; NULL ends it. gameplay_init clears it: the level calls gameplay_mp_set after every
  * gameplay_init of a match (level_multiplayer asserts it). Not part of the gameplay_t snapshot (a match has no checkpoint). */
+#ifndef DCE_MULTIPLAYER
+#define DCE_MULTIPLAYER 0   /* the one default: 1 only from the MP ELF's -D (disc 3); level.c and gameplay.c read it here (-Wundef clean) */
+#endif
 #define GP_MP_FACTION0 8
-#define GP_MP_FACTION_SLOTS 16    /* team[] covers factions 0..15: GP_PLAYER and GP_MP_FACTION0..+7 */
+#define GP_MP_FACTION_SLOTS 16   /* team[] covers factions 0..15: GP_PLAYER and GP_MP_FACTION0..+7 */
 typedef struct {
     int8_t team[GP_MP_FACTION_SLOTS];   /* the OpenCE team of each faction in the match; -1 none */
     void (*damage)(void *user, int victim, int attacker, float amount);
