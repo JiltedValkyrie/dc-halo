@@ -337,7 +337,7 @@ static const char *const level_notes[VIDEO_OBJECT_DETAIL_LEVELS] = { "Medium mod
                                            "Simpler characters. Only 2 enemies at once get sharp models: aimed, then nearest.",
                                            "Rounder models up close; Cortana glows. Applies on the next load.",
                                            "Sharpest models up close; Cortana glows. Applies on the next load.",
-                                           "Medium models. Far ones simplify when slow; your target stays." };   /* six values put the chips on two rows: each note fits under them (menu_layout_test) */
+                                           "Medium models. Far ones simplify when slow; the aimed one stays sharp." };   /* six values put the chips on two rows: each note fits under them (menu_layout_test) */
 static const char *const wall_levels[] = { "< OFF >", "< CHROME >", "< TINTED CHROME >", "< REAL MAP >", "< GLASS ONLY >" };   /* by stored value (menu.h) */
 static const char *const wall_notes[] = { "No shine; glass is only tinted.",
                                           "Chrome slides on metal walls and on glass.",
@@ -529,7 +529,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             snprintf(value, cap, "%s", v->flash_objects ? "ON" : "OFF"); break;
         case VROW_FLASHLIGHT_SENS:   /* Halo: DCE DEPARTURE (the auto-on threshold; 100 % = OpenCE); a release row since HALOCFG v43; no QUALITY preset sets it */
             *label = "FLASHLIGHT SENSITIVITY";
-            *note = "When the flashlight turns on alone. Higher: sooner.";
+            *note = "When it turns on alone. Higher: sooner.";
             snprintf(value, cap, "< %d%% >", video_flash_sens_pct[v->flash_sens >= 0 && v->flash_sens < VIDEO_FLASH_SENS_COUNT ? v->flash_sens : VIDEO_FLASH_SENS_DEFAULT]); break;
         case VROW_DEBUG_INFO:
             *label = "DEBUG INFO";
