@@ -489,6 +489,67 @@ int main(void) {
     }
     world.item = NULL; world.item_count = 0;
 
+    /* item mask (Lead ruling B): a bot stands on an item and takes nothing; it does not go back to it until the spot refills, across its deaths */
+    {
+        reset(2);
+        body[1].alive = 0; body[1].pos[0] = -100.0f;
+        mp_item_t two[2] = { { { 0.5f, 0.0f, 0.0f }, MP_ITEM_WEAPON, 1, 9, WPN_RIFLE, 0 }, { { 10.0f, 0.0f, 0.0f }, MP_ITEM_WEAPON, 1, 5, WPN_RIFLE, 0 } };
+        world.item = two; world.item_count = 2;
+        mp_bot_t bots[2];
+        mp_bot_init(&bots[0], 0, MP_SKILL_NORMAL, 1);
+        mp_bot_init(&bots[1], 1, MP_SKILL_NORMAL, 2);
+        CHECK(!bots[0].items_done[0] && !bots[0].items_done[1], "init: nothing done");
+        world.tick = 0;
+        think(&bots[0], 8, &o);
+        CHECK(mp_bot_item_done(&bots[0], 0) && !mp_bot_item_done(&bots[0], 1), "item under its feet: done");
+        world.tick = MP_BOT_SPAWN_TICKS;
+        think(&bots[0], 8, &o);
+        CHECK(bots[0].state == MP_BOT_ROAM && bots[0].goal_item == 1 && o.move && o.move_to[0] == 10.0f, "roam: the other item, not the one it stood on");
+        CHECK(two[0].present == 1, "took nothing: the item stays for the human");
+        body[0].pos[0] = 5.0f;   /* walked off */
+        world.tick++;
+        think(&bots[0], 8, &o);
+        CHECK(bots[0].goal_item == 1, "off the spot: still not wanted (the closer, higher value one)");
+        body[0].alive = 0;
+        world.tick++;
+        think(&bots[0], 8, &o);
+        CHECK(bots[0].state == MP_BOT_DEAD && mp_bot_item_done(&bots[0], 0), "dies: the mask stays (spot state)");
+        body[0].alive = 1;
+        bots[1].items_done[0] = 1u;
+        mp_bots_item_refill(bots, 2, 0);
+        CHECK(!mp_bot_item_done(&bots[0], 0) && !mp_bot_item_done(&bots[1], 0), "refill: every bot may want it again");
+        world.tick += MP_BOT_SPAWN_TICKS + 1;
+        think(&bots[0], 8, &o);
+        world.tick += MP_BOT_SPAWN_TICKS + 1;
+        think(&bots[0], 8, &o);
+        CHECK(bots[0].goal_item == 0 && o.move_to[0] == 0.5f, "after the refill: wanted again (9 at 4.5 wu beats 5 at 5 wu)");
+        /* another floor (Parity: Hang 'Em High / Midship): an item over or under the bot's head is not touched; one on its floor (a step up) is */
+        mp_item_t floors[3] = { { { 5.2f, 0.0f, 1.5f }, MP_ITEM_WEAPON, 1, 9, WPN_RIFLE, 0 }, { { 5.0f, 0.3f, -1.4f }, MP_ITEM_WEAPON, 1, 9, WPN_RIFLE, 0 },
+                                { { 4.8f, 0.0f, 0.3f }, MP_ITEM_WEAPON, 1, 9, WPN_RIFLE, 0 } };
+        world.item = floors; world.item_count = 3;
+        body[0].pos[0] = 5.0f; body[0].pos[1] = 0.0f; body[0].pos[2] = 0.0f;
+        mp_bot_init(&bots[1], 0, MP_SKILL_NORMAL, 3);
+        world.tick++;
+        think(&bots[1], 8, &o);
+        CHECK(!mp_bot_item_done(&bots[1], 0) && !mp_bot_item_done(&bots[1], 1) && mp_bot_item_done(&bots[1], 2), "floor above / below: not done; its own floor: done");
+        world.item = two; world.item_count = 2;
+        CHECK(!mp_bot_item_done(&bots[0], 64), "past 64 items: never masked");
+        mp_bots_item_refill(bots, 2, 64);   /* no-op, no write past the mask */
+        mp_bots_item_refill(bots, 2, -1);
+
+        /* a retreating bot passes over a done health pack */
+        reset(2);
+        body[1].pos[0] = 10.0f;
+        mp_item_t pack[1] = { { { 0.3f, 0.2f, 0.0f }, MP_ITEM_HEALTH, 1, 5, MP_PREF_NONE, 0 } };
+        world.item = pack; world.item_count = 1;
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
+        self.health = 0.6f; self.shield = 0.0f;
+        think(&b, 8, &o);
+        CHECK(b.state == MP_BOT_RETREAT && mp_bot_item_done(&b, 0) && !(o.move_to[0] == 0.3f && o.move_to[1] == 0.2f), "retreat: the pack it stands on gives nothing, it flees on");
+        self.health = 1.0f; self.shield = 1.0f;
+    }
+    world.item = NULL; world.item_count = 0;
+
     /* camper anchor: Ranger takes the highest node within 20 wu of his spawn and wanders only inside 20 wu of it; Zealot anchors at his spawn's node */
     reset(2);
     body[1].alive = 0;
